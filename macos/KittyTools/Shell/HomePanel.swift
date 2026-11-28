@@ -109,7 +109,8 @@ enum Home {
   /// 图标的颜色（拍板 A5）：彩色 = 家族色的色块（默认）；单色 = 中性灰底、符号用正文色。不做「统一用强调色」：强调色只标
   /// 现在该操作的东西（Whisker 原则 2）
   enum IconStyle: String, CaseIterable, Identifiable {
-    case color, mono
+    // 先单色后彩色：同一页上面菜单栏图标的样式也是这个顺序（StatusItem.IconStyle）
+    case mono, color
     var id: String { rawValue }
     var title: LocalizedStringResource {
       switch self {
