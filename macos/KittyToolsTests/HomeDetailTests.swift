@@ -100,8 +100,12 @@ struct HomeDetailTests {
     #expect(model.detailSelection == 2)
     model.handleDetail(.up)
     #expect(model.detailSelection == 1)
+    // 选中跟着进程走：前面多了一行，选中的还是 PID 200；它不在了就不选（不会落到别的进程上）
+    let early = Processes.Listener(entry: entry(50), ports: [22], directory: nil)
+    model.apply([early] + rows)
+    #expect(model.detailSelection == 2 && model.listeners[2].entry.pid == 200)
     model.apply(Array(rows.prefix(1)))
-    #expect(model.detailSelection == 0)
+    #expect(model.detailSelection == nil)
     #expect(model.size.height == HomeDetail.height(.ports, rows: 1))
     model.handleDetail(.back)
     #expect(model.detail == nil)

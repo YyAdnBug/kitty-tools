@@ -95,7 +95,8 @@ enum Home {
 
   /// 放到主界面的命令（Prefs.homeCommands，一行一个命令表的编号；读的时候同 Layout.ids 不信它）
   static func pinnedCommands(_ defaults: UserDefaults = .standard) -> [String] {
-    Layout.ids(defaults.string(forKey: Prefs.homeCommands) ?? "")
+    // 自己的脚本按路径编号，路径可能很深：放宽到 4096（同 PATH_MAX 量级）
+    Layout.ids(defaults.string(forKey: Prefs.homeCommands) ?? "", maxLength: 4096)
   }
 
   /// 放上 / 拿掉一条命令（启动器 ⌘K、命令表和快捷键页的右键、设置里的列表）：放上接在最后，拿掉删掉那一行
@@ -157,13 +158,13 @@ enum Home {
         iconStyle: defaults.string(forKey: Prefs.homeIconStyle) ?? "")
     }
 
-    /// 一行一个的编号：去掉首尾空白和空行、重复的只留第一个、超过 maxIDs 的不要（纯函数）
-    static func ids(_ stored: String) -> [String] {
+    /// 一行一个的编号：去掉首尾空白和空行、重复的只留第一个、超过 maxIDs 的不要、一个编号超过 maxLength 的不要（纯函数）
+    static func ids(_ stored: String, maxLength: Int = 512) -> [String] {
       var seen = Set<String>()
       var result: [String] = []
       for line in stored.split(whereSeparator: \.isNewline) {
         let id = line.trimmingCharacters(in: .whitespaces)
-        guard !id.isEmpty, id.count <= 512, seen.insert(id).inserted else { continue }
+        guard !id.isEmpty, id.count <= maxLength, seen.insert(id).inserted else { continue }
         result.append(id)
         if result.count == maxIDs { break }
       }

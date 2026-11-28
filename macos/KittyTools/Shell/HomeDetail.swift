@@ -102,6 +102,8 @@ extension HomeModel {
     refresher?.cancel()
     detail = kind
     detailSelection = nil
+    // 格子换成了列表，鼠标移出那一格的事件不会来：悬停底清掉，回到格子时不留在原来那一格上
+    hovered = nil
     armed = nil
     stubborn = []
     ended = [:]
@@ -114,9 +116,15 @@ extension HomeModel {
       refresher = Task { [weak self] in
         while !Task.isCancelled {
           guard let load = self?.loadPorts else { return }
+          // 「过了一会儿还在」按开始读的那一刻算（ps 在前、读工作目录的 lsof 最多再卡 2 秒）
+          let started = Date.now
           let snapshot = await load()
           guard let self, !Task.isCancelled, detail == .ports else { return }
-          if let snapshot { apply(Processes.listeners(snapshot)) } else { loading = false }
+          if let snapshot {
+            apply(Processes.listeners(snapshot), now: started)
+          } else {
+            loading = false
+          }
           try? await Task.sleep(for: .seconds(2))
         }
       }
@@ -136,7 +144,12 @@ extension HomeModel {
           .domestic: inside.map { .found($0) } ?? .failed,
           .overseas: outside.map { .found($0) } ?? .failed,
         ]
+        // 选中跟着那一行走（按 id），不按第几行
+        let selected = detailSelection.flatMap {
+          addresses.indices.contains($0) ? addresses[$0].id : nil
+        }
         addresses = local + IPAddresses.publicItems(lookups).map(HomeDetail.Address.init)
+        detailSelection = selected.flatMap { id in addresses.firstIndex { $0.id == id } }
         resized()
       }
     }
@@ -156,7 +169,8 @@ extension HomeModel {
     resized()
   }
 
-  /// 读回来一遍：结束过、过了一会儿还在的换成「强制结束」；上膛的那个不在了就退膛；选中的行夹在范围里
+  /// 读回来一遍：结束过、过了一会儿还在的换成「强制结束」；上膛的那个不在了就退膛；选中跟着那个进程走（按 PID，
+  /// 不按第几行：行挪了位置，⌘⌫ / ↩ 不能落到别的进程上），它不在了就不选
   func apply(_ new: [Processes.Listener], now: Date = .now) {
     let alive = Set(new.map(\.entry.pid))
     ended = ended.filter { alive.contains($0.key) }
@@ -164,11 +178,12 @@ extension HomeModel {
       ended.filter { now.timeIntervalSince($0.value) >= HomeDetail.stubbornAfter }.keys)
     if let armed, !alive.contains(armed) { self.armed = nil }
     let resizes = loading || new.count != listeners.count
+    let selected = detailSelection.flatMap {
+      listeners.indices.contains($0) ? listeners[$0].entry.pid : nil
+    }
     listeners = new
     loading = false
-    if let selection = detailSelection {
-      detailSelection = new.isEmpty ? nil : min(selection, new.count - 1)
-    }
+    detailSelection = selected.flatMap { pid in new.firstIndex { $0.entry.pid == pid } }
     if resizes { resized() }
   }
 
@@ -199,9 +214,11 @@ extension HomeModel {
     }
   }
 
-  /// 「结束」：第一下上膛（3 秒不点退回去），第二下才做；过了一会儿还在的这一下是强制
+  /// 「结束」：第一下上膛（3 秒不点退回去），第二下才做；过了一会儿还在的这一下是强制。按住 ⌘⌫ 的自动连发、三击的
+  /// 第三下不算第二下（同启动器的上膛，LauncherModel.isContinuation）
   func end(_ listener: Processes.Listener) {
     let pid = listener.entry.pid
+    if armed == pid, LauncherModel.isContinuation { return }
     guard armed == pid else {
       armed = pid
       armTimer?.cancel()
@@ -213,8 +230,10 @@ extension HomeModel {
       return
     }
     armed = nil
-    endProcess(listener.entry, stubborn.contains(pid))
-    ended[pid] = .now
+    let force = stubborn.contains(pid)
+    endProcess(listener.entry, force)
+    // 1.5 秒里又点了两下「结束」不把计时往后推（不然一直换不成强制）
+    if !force { ended[pid] = ended[pid] ?? .now }
     stubborn.remove(pid)
   }
 
@@ -278,20 +297,31 @@ struct HomeDetailView: View {
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, minHeight: height)
     } else {
-      ScrollView {
-        VStack(spacing: 0) {
-          if kind == .ports {
-            ForEach(Array(model.listeners.enumerated()), id: \.element.id) { index, listener in
-              PortRow(model: model, listener: listener, index: index)
-            }
-          } else {
-            ForEach(Array(model.addresses.enumerated()), id: \.element.id) { index, address in
-              AddressRow(model: model, address: address, index: index)
+      // 键盘选到看不见的行时滚过去（不然 ⌘⌫ 结束的是一个看不见的进程）
+      ScrollViewReader { proxy in
+        ScrollView {
+          VStack(spacing: 0) {
+            if kind == .ports {
+              ForEach(Array(model.listeners.enumerated()), id: \.element.id) { index, listener in
+                PortRow(model: model, listener: listener, index: index)
+              }
+            } else {
+              ForEach(Array(model.addresses.enumerated()), id: \.element.id) { index, address in
+                AddressRow(model: model, address: address, index: index)
+              }
             }
           }
         }
+        .scrollDisabled(model.detailRowCount <= HomeDetail.maxRows)
+        .onChange(of: model.detailSelection) { _, index in
+          guard let index else { return }
+          if kind == .ports, model.listeners.indices.contains(index) {
+            proxy.scrollTo(model.listeners[index].id)
+          } else if kind == .ip, model.addresses.indices.contains(index) {
+            proxy.scrollTo(model.addresses[index].id)
+          }
+        }
       }
-      .scrollDisabled(model.detailRowCount <= HomeDetail.maxRows)
       .frame(height: height)
     }
   }
@@ -315,10 +345,15 @@ struct HomeDetailView: View {
         .foregroundStyle(.secondary)
       }
       Spacer(minLength: 8)
-      if model.detailSelection != nil {
+      if let index = model.detailSelection {
         barButton("拷贝", key: "↩") { model.handleDetail(.copy) }
-        if kind == .ports {
-          barButton("结束", key: "⌘⌫", danger: true) { model.handleDetail(.end) }
+        if kind == .ports, model.listeners.indices.contains(index) {
+          // 危险色只给强制和上了膛的那一下（mac-whisker §3「危险色」：不带强制的结束 / 退出不算）
+          let pid = model.listeners[index].entry.pid
+          let armed = model.armed == pid
+          barButton(
+            "结束", key: "⌘⌫", danger: armed || model.stubborn.contains(pid), filled: armed
+          ) { model.handleDetail(.end) }
         }
       }
       barButton("返回", key: "Esc") { model.closeDetail() }
@@ -332,13 +367,13 @@ struct HomeDetailView: View {
   }
 
   private func barButton(
-    _ title: LocalizedStringResource, key: String, danger: Bool = false,
+    _ title: LocalizedStringResource, key: String, danger: Bool = false, filled: Bool = false,
     action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
       HStack(spacing: 6) {
         Text(title).foregroundStyle(danger ? Style.danger : .primary)
-        KeyCap(key).accessibilityHidden(true)
+        KeyCap(key, danger: filled).accessibilityHidden(true)
       }
       .contentShape(.rect)
     }
@@ -401,10 +436,11 @@ private struct PortRow: View {
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  /// 危险色文字；上了膛是危险色底（mac-whisker §3「危险色」两档）
+  /// 平时中性色；强制结束 / 强制退出是危险色文字，上了膛是危险色底（mac-whisker §3「危险色」两档：不带强制的结束不算危险）
   private var endButton: some View {
     let pid = listener.entry.pid
     let armed = model.armed == pid
+    let force = model.stubborn.contains(pid)
     return Button {
       model.end(listener)
     } label: {
@@ -413,7 +449,7 @@ private struct PortRow: View {
           app: listener.entry.app != nil, force: model.stubborn.contains(pid), armed: armed)
       )
       .font(.system(size: 11, weight: armed ? .semibold : .regular))
-      .foregroundStyle(armed ? Style.onDanger : Style.danger)
+      .foregroundStyle(armed ? Style.onDanger : force ? Style.danger : Color.secondary)
       .padding(.horizontal, armed ? 8 : 0)
       .padding(.vertical, 3)
       .background {
