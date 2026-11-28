@@ -1,5 +1,5 @@
 // 主界面（2026-10-29 拍板「全部按推荐」，拍板页 macos/build/research/home-panel-2026-10-29/decisions.html）：一眼看到全部功能、
-// 点一下就用的那块面板。内容和菜单栏菜单读同一份——HotKeyAction.sections 分节、同名同序（关着的功能不出现），每节末尾接上那一节
+// 点一下就用的那块面板。分节和快捷键页同一份——HotKeyAction.sections 分节、同名同序（关着的功能不出现），每节末尾接上那一节
 // 的 MenuExtra 里是动作的（有钉图时的两项）；有关着的功能时最下面一行「N 个功能关着 · 管理…」；别的 App 开着安全输入、
 // 只带 ⌥ 的快捷键收不到时（issue #27，HotKeyCenter.secureInputBlock）再上面一行橙字说是哪个 App；底栏左边有新版本
 // 时是「更新到 x」（UpdateBarHint），右边「设置 ⌘,」「退出 ⌘Q」。一格 = 30 pt 家族色块 + 名字 + 一行小字快捷键，一行 5 格；
@@ -174,7 +174,7 @@ enum Home {
     var isPlugins = false
   }
 
-  /// 分节（纯函数）：和菜单栏菜单同一份（AppDelegate.buildStatusMenu），关着的功能不出现，unlisted 的不列；
+  /// 分节（纯函数）：和快捷键页同一份（HotKeyAction.sections；右键菜单 2026-11-28 起改短了，见 StatusMenuLayout），关着的功能不出现，unlisted 的不列；
   /// 每节末尾接那一节的 MenuExtra 里是动作的（开关不列：isOn 不是 nil 的）。插件的格子不分节，按原来的先后全收进最后一节
   /// 「插件」。再照 layout 藏、排、分不分组（arranged）。
   /// keys：各动作当前生效的快捷键（HotKeyCenter.bindings 的 display）；fresh：这一版新加、还没碰过的动作（WhatsNew），格子标小圆点

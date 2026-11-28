@@ -1,0 +1,86 @@
+// 右键菜单的排法（Shell/StatusMenuLayout.swift，issue #60 第 2 批）：正在进行的在最上面、四个常用、每一族一行、两个开关、设置组。
+
+import Testing
+
+@testable import KittyTools
+
+struct StatusMenuLayoutTests {
+  private let all = Set(Feature.allCases)
+
+  private func entries(
+    _ features: Set<Feature>, recording: HotKeyAction? = nil, pins: Bool? = nil,
+    updates: Bool = false
+  ) -> [StatusMenuLayout.Entry] {
+    var state = LauncherItem.ActionState(
+      pinsHidden: pins, checksUpdates: updates, recording: recording)
+    state.features = features
+    return StatusMenuLayout.entries(state)
+  }
+
+  private func submenu(_ entries: [StatusMenuLayout.Entry], _ title: String)
+    -> (actions: [HotKeyAction], extras: [MenuExtra])?
+  {
+    for entry in entries {
+      if case .submenu(title, let actions, let extras) = entry { return (actions, extras) }
+    }
+    return nil
+  }
+
+  /// 全开：四个常用、每一族一行（只有一项的直接一行、三个插件自己的子菜单），剪贴板与启动器那一节不另列；
+  /// 复制即译在「翻译 ›」里，暂停记录剪贴板和停用快捷键一组，最后设置那一组（速查表不在菜单里）
+  @Test func everythingOn() {
+    let list = entries(all, updates: true)
+    #expect(Array(list.prefix(5)) == StatusMenuLayout.top.map { .action($0) } + [.separator])
+    let translate = submenu(list, "翻译")
+    #expect(translate?.actions.count == 4 && translate?.extras == [.copyToTranslate])
+    let shots = submenu(list, "截图与录制")
+    #expect(shots?.actions.first == .screenshot && shots?.extras == [])
+    // 暂停 / 继续录制只在录着时列
+    #expect(shots?.actions.contains(.recordPause) == false)
+    #expect(submenu(list, "便签")?.actions.count == 4)
+    #expect(submenu(list, "剪贴板与启动器") == nil)
+    for entry in [StatusMenuLayout.Entry.reminders, .statusScreen, .keepAwake] {
+      #expect(list.contains(entry))
+    }
+    for single in [HotKeyAction.launchpad, .appShortcuts, .island] {
+      #expect(list.contains(.action(single)))
+    }
+    #expect(!list.contains(.action(.home)))
+    let tail: [StatusMenuLayout.Entry] = [
+      .separator, .extra(.pauseClipboard), .hotKeyBlock, .separator, .extra(.settings),
+      .extra(.about), .extra(.updates), .extra(.quit),
+    ]
+    #expect(Array(list.suffix(tail.count)) == tail)
+    // 原来全开 32 项左右；现在外面 20 行以内（含分隔线）
+    #expect(list.count <= 24)
+  }
+
+  /// 录着屏、有钉图：停止和暂停、两项钉图放最上面（钉图不再在截图那一节里）
+  @Test func liveThingsFirst() {
+    let list = entries(all, recording: .screenRecord, pins: false)
+    #expect(
+      Array(list.prefix(5)) == [
+        .action(.screenRecord), .action(.recordPause), .extra(.pinsToggle), .extra(.pinsClose),
+        .separator,
+      ])
+    #expect(submenu(list, "截图与录制")?.actions.contains(.recordPause) == true)
+  }
+
+  /// 新装默认四个：没有剪贴板与启动器那一节、没有插件；截图那一节只剩截图的
+  @Test func newInstall() {
+    let list = entries(Feature.core)
+    #expect(Array(list.prefix(4)) == StatusMenuLayout.top.map { .action($0) })
+    #expect(submenu(list, "截图")?.actions.contains(.screenRecord) == false)
+    #expect(!list.contains(.reminders) && !list.contains(.action(.island)))
+  }
+
+  /// 功能全关：不以分隔线开头；没有暂停记录剪贴板；四个常用里关着的不列
+  @Test func featuresOff() {
+    let none = entries([])
+    #expect(none.first == .hotKeyBlock)
+    #expect(!none.contains(.extra(.pauseClipboard)))
+    let some = entries([.launcher, .translate])
+    #expect(Array(some.prefix(2)) == [.action(.launcher), .action(.selectionTranslate)])
+    #expect(!some.contains(.action(.clipboard)))
+  }
+}
