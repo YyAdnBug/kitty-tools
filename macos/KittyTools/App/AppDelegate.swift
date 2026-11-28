@@ -304,12 +304,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       content: AnyView(HomeView(model: model).environment(updater)))
     // ⌘, 设置、⌘Q 退出（主界面不激活本 App，主菜单收不到）
     panel.keyEquivalentHandler = { [unowned model] event in
+      // 端口那一页的 ⌘⌫（结束选中的那个进程，同点「结束」：第一下上膛）
+      if model.detail != nil,
+        HomeDetail.key(code: Int(event.keyCode), modifiers: event.modifierFlags) == .end
+      {
+        model.handleDetail(.end)
+        return true
+      }
       guard let extra = Home.command(code: event.typedKeyCode, modifiers: event.modifierFlags)
       else { return false }
       model.run(extra)
       return true
     }
-    panel.onHide = { [unowned self] in
+    panel.onHide = { [unowned self, unowned model] in
+      // 展开着端口 / IP 那一页时收起：停掉刷新，下次打开回到格子
+      model.closeDetail()
       statusItem?.homeDidClose()
       idleReclaim.schedule()
     }
@@ -331,6 +340,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           Home.Layout.text(hidden: layout.hiding(id, true)), forKey: Prefs.homeHidden)
       }
       refreshHome(appearing: false)
+    }
+    // 端口那一页（issue #60 第 4 批）：读端口占用、结束进程（程序坞里的 App 正常退出 / 强制退出，别的发信号）、换页时面板跟着变高
+    model.loadPorts = { await Processes.portSnapshot() }
+    model.endProcess = { [unowned self] entry, force in
+      if let app = entry.app {
+        SystemControl.perform(force ? .forceQuit(app.path) : .quit(app.path), island: island)
+      } else {
+        SystemControl.perform(
+          .signal(pid: entry.pid, name: entry.name, force: force), island: island)
+      }
+    }
+    model.resized = { [unowned panel, unowned model] in
+      panel.setContentHeight(model.size.height, animated: true)
     }
     model.editLayout = { [unowned self, unowned panel] in
       panel.hide()

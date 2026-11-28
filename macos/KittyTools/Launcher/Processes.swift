@@ -194,6 +194,55 @@ enum Processes {
   /// 受保护目录里、本进程列不了那个目录时照样取得到）。lsof 会碰各个挂载点，卡住的网络盘上可能回不来：2 秒没回就不带目录。
   /// 在监听的程序坞 App 的图标先放进缓存，行里不按路径读 App 包（同 quit 的行）
   static func portTargets() async -> [LauncherItem] {
+    let snapshot = await portSnapshot()
+    return portItems(
+      snapshot.entries, ports: snapshot.ports, directories: snapshot.directories,
+      apps: snapshot.apps)
+  }
+
+  /// 一次读到的端口占用：进程、各自在听的端口、在听的那几个的工作目录、其中程序坞里的普通 App（port 的行、主界面的端口那一页共用）
+  struct PortSnapshot: Sendable {
+    var entries: [Entry] = []
+    var ports: [Int32: [Int]] = [:]
+    var directories: [Int32: String] = [:]
+    var apps: [Int32: Entry.App] = [:]
+  }
+
+  /// 主界面端口那一页的一行（issue #60 第 4 批 C5）：一个进程和它在听的几个端口（父进程也在听的不算，同 portItems）
+  struct Listener: Equatable, Identifiable {
+    var entry: Entry
+    var ports: [Int]
+    /// 工作目录（家目录缩成 ~；根目录、程序坞里的 App 没有）
+    var directory: String?
+    var id: Int32 { entry.pid }
+  }
+
+  /// 按进程分组（纯函数）：不列本 App 和它起的子进程、unlisted；父进程也在听同一个端口的那个端口不算（结束子进程，父进程会再拉一个）；
+  /// 一个端口都不剩的不列；按最小的端口号排
+  static func listeners(_ snapshot: PortSnapshot) -> [Listener] {
+    let own = ProcessInfo.processInfo.processIdentifier
+    return snapshot.entries.filter {
+      $0.pid != own && $0.ppid != own && !unlisted.contains($0.path)
+    }
+    .compactMap { entry -> Listener? in
+      let ports = (snapshot.ports[entry.pid] ?? []).filter {
+        snapshot.ports[entry.ppid]?.contains($0) != true
+      }.sorted()
+      guard !ports.isEmpty else { return nil }
+      var entry = entry
+      entry.app = snapshot.apps[entry.pid]
+      let directory =
+        entry.app == nil
+        ? snapshot.directories[entry.pid].flatMap {
+          $0 == "/" ? nil : ($0 as NSString).abbreviatingWithTildeInPath
+        } : nil
+      return Listener(entry: entry, ports: ports, directory: directory)
+    }
+    .sorted { ($0.ports[0], $0.entry.pid) < ($1.ports[0], $1.entry.pid) }
+  }
+
+  /// 读一次端口占用（见 portTargets）
+  static func portSnapshot() async -> PortSnapshot {
     let (entries, ports) = await snapshot()
     var directories: [Int32: String] = [:]
     if !ports.isEmpty {
@@ -211,6 +260,6 @@ enum Processes {
       apps[app.processIdentifier] = Entry.App(
         path: url.path, name: app.localizedName ?? url.deletingPathExtension().lastPathComponent)
     }
-    return portItems(entries, ports: ports, directories: directories, apps: apps)
+    return PortSnapshot(entries: entries, ports: ports, directories: directories, apps: apps)
   }
 }

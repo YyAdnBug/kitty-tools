@@ -14641,6 +14641,26 @@
         }
       }
     },
+    "再点一次强制结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to Force End"
+          }
+        }
+      }
+    },
+    "再点一次强制退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to Force Quit"
+          }
+        }
+      }
+    },
     "再点一次放弃" : {
       "localizations" : {
         "en" : {
@@ -14657,6 +14677,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click again to discard without saving"
+          }
+        }
+      }
+    },
+    "再点一次结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to End"
+          }
+        }
+      }
+    },
+    "再点一次退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to Quit"
           }
         }
       }
@@ -29156,6 +29196,16 @@
         }
       }
     },
+    "拷贝 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy %@"
+          }
+        }
+      }
+    },
     "拷贝 %lld 项" : {
       "localizations" : {
         "en" : {
@@ -37535,6 +37585,16 @@
         }
       }
     },
+    "没有在听的端口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No listening ports"
+          }
+        }
+      }
+    },
     "没有复制" : {
       "localizations" : {
         "en" : {
@@ -42084,6 +42144,16 @@
         }
       }
     },
+    "端口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ports"
+          }
+        }
+      }
+    },
     "端口号或进程名" : {
       "localizations" : {
         "en" : {
@@ -42998,6 +43068,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use the accent color for the bar"
+          }
+        }
+      }
+    },
+    "结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End"
           }
         }
       }
@@ -46719,6 +46799,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back to %@"
+          }
+        }
+      }
+    },
+    "返回（Esc）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back (Esc)"
           }
         }
       }

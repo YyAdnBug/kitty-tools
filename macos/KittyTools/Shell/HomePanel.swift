@@ -498,6 +498,36 @@ enum Home {
   @ObservationIgnored var hideTile: (String) -> Void = { _ in }
   /// 「编辑主界面…」：设置 › 通用 › 菜单栏
   @ObservationIgnored var editLayout: () -> Void = {}
+
+  // MARK: 端口、IP 原地展开（issue #60 第 4 批，逻辑和视图在 HomeDetail.swift）
+
+  /// 正展开着的那一页；nil = 格子
+  var detail: HomeDetail.Kind?
+  /// 端口那一页的行（按进程分组）
+  var listeners: [Processes.Listener] = []
+  /// IP 那一页的行（本机的几个 + 外网）
+  var addresses: [HomeDetail.Address] = []
+  /// 第一次读回来之前（「正在读取…」）
+  var loading = false
+  /// 键盘选中的那一行
+  var detailSelection: Int?
+  /// 「结束」上了膛的那个进程（再点一次才结束；3 秒不点退回去）
+  var armed: Int32?
+  /// 结束过、下一次刷新还在的进程：按钮换成「强制结束」
+  var stubborn: Set<Int32> = []
+  /// 结束过的进程和结束的时刻（刷新时看它还在不在）
+  @ObservationIgnored var ended: [Int32: Date] = [:]
+  /// 底栏左边的就地提示（「已复制」）
+  var detailNotice: LocalizedStringResource?
+  /// 读端口占用（AppDelegate 接 Processes.portSnapshot；单测、截图自检不接）
+  @ObservationIgnored var loadPorts: () async -> Processes.PortSnapshot? = { nil }
+  /// 结束一个进程（force：强制）：AppDelegate 接 SystemControl
+  @ObservationIgnored var endProcess: (Processes.Entry, Bool) -> Void = { _, _ in }
+  /// 换了页、行数变了：面板跟着变高变矮
+  @ObservationIgnored var resized: () -> Void = {}
+  @ObservationIgnored var refresher: Task<Void, Never>?
+  @ObservationIgnored var armTimer: Task<Void, Never>?
+  @ObservationIgnored var noticeTimer: Task<Void, Never>?
   /// 收起面板（不放淡出：接下来要做的事要面板已经不在屏幕上）
   @ObservationIgnored var hidePanel: () -> Void = {}
   /// 打了字（X12）：收起主界面、打开启动器、把这一下按键原样交给它的输入框（AppDelegate 接；启动器关着时响一声）。
@@ -525,7 +555,10 @@ enum Home {
   var tiles: [Home.Tile] { sections.flatMap(\.tiles) }
   var tileHeight: CGFloat { Home.tileHeight(sections) }
   var size: CGSize {
-    CGSize(
+    if let detail {
+      return CGSize(width: Home.width, height: HomeDetail.height(detail, rows: detailRowCount))
+    }
+    return CGSize(
       width: Home.width,
       height: Home.height(
         sections, offCount: offCount, secureInput: secureInput != nil, emptied: emptied))
@@ -568,9 +601,12 @@ enum Home {
     }
   }
 
-  /// 点了 / 按了第 index 格：先收起面板再做
+  /// 点了 / 按了第 index 格：先收起面板再做；端口、IP 两格原地展开（HomeDetail）
   func activate(_ index: Int) {
     guard tiles.indices.contains(index) else { return }
+    if case .command(let id) = tiles[index].target, let kind = HomeDetail.Kind(command: id) {
+      return open(kind)
+    }
     hidePanel()
     perform(tiles[index].target)
   }
@@ -588,11 +624,15 @@ struct HomeView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      grid
-      if model.sections.isEmpty && model.emptied { emptied }
-      if let block = model.secureInput { secureInputNote(block) }
-      if model.offCount > 0 { offNote }
-      bar
+      if let detail = model.detail {
+        HomeDetailView(model: model, kind: detail)
+      } else {
+        grid
+        if model.sections.isEmpty && model.emptied { emptied }
+        if let block = model.secureInput { secureInputNote(block) }
+        if model.offCount > 0 { offNote }
+        bar
+      }
     }
     .background { HomeKeys(model: model) }
     .accessibilityElement(children: .contain)
@@ -861,6 +901,14 @@ private struct HomeKeys: NSViewRepresentable {
     }
 
     override func keyDown(with event: NSEvent) {
+      // 端口、IP 那一页：↑↓ 选行，↩ 拷贝，Esc / ← 回到格子；别的键不管（不转去启动器）
+      if let model, model.detail != nil {
+        switch HomeDetail.key(code: Int(event.keyCode), modifiers: event.modifierFlags) {
+        case let key?: model.handleDetail(key)
+        case nil: super.keyDown(with: event)
+        }
+        return
+      }
       switch Home.key(code: Int(event.keyCode), modifiers: event.modifierFlags) {
       // Esc 走面板现成的路（OverlayPanel.cancelOperation → dismiss）
       case .cancel?: window?.cancelOperation(nil)

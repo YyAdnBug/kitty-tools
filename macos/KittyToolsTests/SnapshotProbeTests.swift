@@ -2322,7 +2322,8 @@ struct SnapshotProbeTests {
     // 放进来的启动器命令（第 3 批）：单独一节「命令」，在插件前面
     let commands = [
       ("bundled:script-dark.sh", "切换深色模式", "circle.lefthalf.filled"),
-      ("bundled:script-uuid.sh", "UUID 生成器", "number.square"), ("builtin:port", "查看端口占用", "network"),
+      ("bundled:script-uuid.sh", "UUID 生成器", "number.square"),
+      ("builtin:port", "查看端口占用", "network"),
       ("builtin:ip", "IP 地址", "network"), ("system:lock", "锁定屏幕", "lock.fill"),
     ].map {
       Home.Tile(
@@ -2335,6 +2336,49 @@ struct SnapshotProbeTests {
         HomeView(model: model), size: model.size, dark: dark,
         to: "\(out)/home-commands\(dark ? "-dark" : "").png")
     }
+
+    // 端口、IP 原地展开（第 4 批）：一行上了膛、一行没退出要强制、一行选中；IP 那一页
+    func entry(_ pid: Int32, _ path: String, memory: Int64) -> Processes.Entry {
+      Processes.Entry(pid: pid, memory: memory, path: path)
+    }
+    var docker = entry(812, "/Applications/Docker.app/Contents/MacOS/Docker", memory: 512_000_000)
+    docker.app = .init(path: "/Applications/Docker.app", name: "Docker")
+    let listeners = [
+      Processes.Listener(
+        entry: entry(41233, "/usr/local/bin/node", memory: 186_000_000), ports: [3000, 3001],
+        directory: "~/work/blog"),
+      Processes.Listener(entry: docker, ports: [5432, 6379], directory: nil),
+      Processes.Listener(
+        entry: entry(9921, "/usr/bin/python3", memory: 412_000_000), ports: [8000],
+        directory: "~/ml/api"),
+    ]
+    for dark in [false, true] {
+      let ports = HomeModel()
+      ports.detail = .ports
+      ports.apply(listeners)
+      ports.detailSelection = 0
+      ports.armed = 9921
+      ports.stubborn = [812]
+      try snapshot(
+        HomeView(model: ports), size: ports.size, dark: dark,
+        to: "\(out)/home-ports\(dark ? "-dark" : "").png")
+    }
+    let ip = HomeModel()
+    ip.detail = .ip
+    ip.addresses = [
+      .init(
+        id: "en0", title: "192.168.1.23", subtitle: "局域网 · Wi-Fi（en0）", payload: "192.168.1.23"),
+      .init(id: "utun4", title: "10.8.0.6", subtitle: "内网 · VPN（utun4）", payload: "10.8.0.6"),
+      .init(id: "public", title: "外网 IP", subtitle: "正在查询…", payload: nil),
+    ]
+    ip.detailNotice = "已复制"
+    try snapshot(HomeView(model: ip), size: ip.size, dark: false, to: "\(out)/home-ip.png")
+    let empty = HomeModel()
+    empty.detail = .ports
+    empty.loading = true
+    try snapshot(
+      HomeView(model: empty), size: empty.size, dark: true, to: "\(out)/home-ports-loading-dark.png"
+    )
 
     let suite = "kitty-snapshot-\(UUID().uuidString)"
     let prefs = try #require(UserDefaults(suiteName: suite))
@@ -2352,7 +2396,8 @@ struct SnapshotProbeTests {
     prefs.set(false, forKey: Prefs.homeGrouped)
     try snapshot(
       NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 1400), dark: false, to: "\(out)/settings-menubar-ungrouped.png")
+      size: NSSize(width: 640, height: 1400), dark: false,
+      to: "\(out)/settings-menubar-ungrouped.png")
   }
 
   /// 选状态的面板（PLAN §10 第 4 批，Z13a Z14a）。单独一个测试函数：改这块面板时只跑它（十来秒）——

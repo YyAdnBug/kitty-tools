@@ -2,8 +2,8 @@
 // 面板的高、选中怎么移动、按键对应什么。
 
 import AppKit
-import Foundation
 import Carbon.HIToolbox
+import Foundation
 import Testing
 
 @testable import KittyTools
@@ -284,7 +284,10 @@ struct HomeTests {
       Home.Layout.text(order: ["clipboard", "screenshot"], keeping: layout.order)
         == "clipboard\nscreenshot\nfuture.action")
     #expect(layout.hiding("c", true) == ["a", "b", "c"] && layout.hiding("a", false) == ["b"])
-    #expect(Home.Layout.ids(String(repeating: "x\n", count: 10) + (0..<1000).map(String.init).joined(separator: "\n")).count == Home.Layout.maxIDs)
+    #expect(
+      Home.Layout.ids(
+        String(repeating: "x\n", count: 10) + (0..<1000).map(String.init).joined(separator: "\n")
+      ).count == Home.Layout.maxIDs)
     #expect(Home.Layout() == Home.Layout(order: "", hidden: "", grouped: true, iconStyle: "color"))
   }
 
@@ -327,7 +330,8 @@ struct HomeTests {
     let clipboard = try #require(flat.firstIndex(of: "clipboard"))
     #expect(flat[clipboard + 1] == "launcher")
     #expect(try #require(flat.firstIndex(of: "selectionTranslate")) > clipboard)
-    #expect(sections[0].tiles.count == Home.sections(state: allOn, keys: [:]).flatMap(\.tiles).count)
+    #expect(
+      sections[0].tiles.count == Home.sections(state: allOn, keys: [:]).flatMap(\.tiles).count)
     // 全藏光了：没有节
     let everything = Set(sections[0].tiles.map(\.id))
     #expect(Home.sections(state: allOn, keys: [:], layout: Home.Layout(hidden: everything)).isEmpty)
@@ -350,7 +354,10 @@ struct HomeTests {
     #expect(groups.map(\.title) == ["剪贴板与启动器", "翻译", "截图与录制", "插件"])
     #expect(groups.last?.isPlugins == true)
     let tiles = groups.flatMap(\.tiles)
-    #expect(!tiles.contains { $0.id == HotKeyAction.home.rawValue || $0.id == HotKeyAction.pinClipboard.rawValue })
+    #expect(
+      !tiles.contains {
+        $0.id == HotKeyAction.home.rawValue || $0.id == HotKeyAction.pinClipboard.rawValue
+      })
     // 暂停 / 继续录制只在录着时出现，这里也列（能先藏掉）；钉图那两项不列
     #expect(tiles.contains { $0.id == HotKeyAction.recordPause.rawValue })
     #expect(!tiles.contains { if case .extra = $0.target { true } else { false } })
@@ -374,9 +381,10 @@ struct HomeTests {
     state.pinsHidden = false
     let order = Home.ordered(Home.catalog(available: all), order: [], grouped: false)[0].tiles
       .map(\.id)
-    let flat = Home.sections(state: state, keys: [:], layout: Home.Layout(order: order, grouped: false))[
-      0
-    ].tiles.map(\.id)
+    let flat = Home.sections(
+      state: state, keys: [:], layout: Home.Layout(order: order, grouped: false))[
+        0
+      ].tiles.map(\.id)
     let pins = flat.firstIndex(of: "extra." + MenuExtra.pinsToggle.rawValue)
     let clothesline = flat.firstIndex(of: HotKeyAction.clothesline.rawValue)
     #expect(pins != nil && clothesline != nil && pins! == clothesline! + 1)
@@ -397,7 +405,10 @@ struct HomeTests {
       state: allOn, keys: [:], layout: Home.Layout(order: ["builtin:port"], grouped: false),
       commands: [port])
     #expect(flat[0].tiles.first?.id == "builtin:port")
-    #expect(Home.catalog(available: all, commands: [port]).map(\.isCommands) == [false, false, false, true, false])
+    #expect(
+      Home.catalog(available: all, commands: [port]).map(\.isCommands) == [
+        false, false, false, true, false,
+      ])
   }
 
   /// 放上接在最后、拿掉删掉那一行、不重复；读的时候不信偏好
