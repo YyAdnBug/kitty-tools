@@ -595,9 +595,9 @@ enum Prefs {
   /// 整点响一声、日程开始时响一声（2026-11-17 照 Alcove，「日程」一节，默认关；Shell/Chime.swift）
   static let islandHourlyChime = "islandHourlyChime"
   static let islandEventChime = "islandEventChime"
-  /// 截图、录屏里不出现刘海岛（2026-11-17 照 Alcove，默认关）
+  /// 截图、录屏里不出现刘海岛（2026-11-17 照 Alcove，默认关；设置 › 通用「提示」，2026-11-27 产品体检 D4 起不随刘海岛插件）
   static let islandHidesFromCapture = "islandHidesFromCapture"
-  /// 2026-11-17 第 4 批（照 Alcove 能调，默认同原来）：提示停多久（Island.DwellLength 的 rawValue）、停在刘海上多久展开（秒）、
+  /// 2026-11-17 第 4 批（照 Alcove 能调，默认同原来）：提示停多久（Island.DwellLength 的 rawValue；设置 › 通用「提示」，产品体检 D4）、停在刘海上多久展开（秒）、
   /// 音量 / 亮度那一行停多久（秒）、细条用强调色、细条旁写百分比、正在用放歌的 App 时刘海两边不显示正在播放
   static let islandNoticeLength = "islandNoticeLength"
   static let islandHoverDelay = "islandHoverDelay"
@@ -614,7 +614,7 @@ enum Prefs {
   static let islandHiddenCalendars = "islandHiddenCalendars"
   /// 刘海屏上的岛描一圈细边（2026-11-17 第 7 批，照 Alcove 的对比描边，默认关）
   static let islandOutlined = "islandOutlined"
-  /// 2026-11-18 最后一批（照 Alcove，默认关 / 同原来）：前台 App 全屏时藏起刘海岛、正在播放的颜色（Island.MediaColor 的
+  /// 2026-11-18 最后一批（照 Alcove，默认关 / 同原来）：前台 App 全屏时藏起刘海岛（设置 › 通用「提示」，产品体检 D4 起不随插件、每块屏都认）、正在播放的颜色（Island.MediaColor 的
   /// rawValue：封面的颜色 / 强调色 / 白色）、播放卡片上「音乐」的收藏按钮（默认开，只在放「音乐」时出）
   static let islandHidesInFullScreen = "islandHidesInFullScreen"
   static let islandMediaColor = "islandMediaColor"

@@ -783,6 +783,12 @@ struct SnapshotProbeTests {
         IslandTab(drawsAdvanced: true).defaultAppStorage(islandPrefs),
         size: NSSize(width: 480, height: 480), dark: dark,
         to: "\(out)/settings-island-advanced\(suffix).png")
+      // 没有刘海屏：最上面一组是「打开刘海岛」的快捷键（产品体检 A4；键读宿主的设置，没有默认键）
+      try snapshot(
+        IslandTab(notch: false).defaultAppStorage(islandPrefs).environment(islandNavigation)
+          .environment(HotKeyCenter()),
+        size: NSSize(width: 640, height: 900), dark: dark,
+        to: "\(out)/settings-island-nonotch\(suffix).png")
     }
     // 「音量和亮度」打开了、拦截却接不住（第五轮体检 U6）：建不起来、这一版系统认不出那两个字段，各一行橙字。
     // 状态是摆的（keyStatus），不建真的拦截；「没有辅助功能授权」那一行跟着本机测试宿主的真实授权
@@ -1065,14 +1071,28 @@ struct SnapshotProbeTests {
       GeneralTab().environment(\._colorSchemeContrast, .increased),
       size: NSSize(width: 640, height: 560), dark: true,
       to: "\(out)/settings-general-contrast-dark.png")
-    // 欢迎引导（N14）：第一屏（全部功能）、第二屏「授权」、第三屏「按一下试试」（两行已按过），各出深色
-    for (name, screen) in [
-      ("welcome", OnboardingView.Screen.welcome), ("permissions", .permissions), ("try", .tryIt),
+    // 通用页的「提示」那一组（产品体检 D4，从刘海岛 › 高级 挪来）：整页够高才露得出来
+    for dark in [false, true] {
+      try snapshot(
+        GeneralTab(), size: NSSize(width: 640, height: 900), dark: dark,
+        to: "\(out)/settings-general-notices\(dark ? "-dark" : "").png")
+    }
+    // 欢迎引导（N14）：第一屏（全部功能）、第二屏「授权」（新装那两项；勾了访达右键、睡眠关蓝牙时四项，产品体检 A3）、
+    // 第三屏「按一下试试」（两行已按过），各出深色
+    for (name, screen, permissions) in [
+      ("welcome", OnboardingView.Screen.welcome, [Permissions.Kind]?.none),
+      ("permissions", .permissions, [.accessibility, .screenRecording]),
+      (
+        "permissions-plugins", .permissions,
+        [.accessibility, .screenRecording, .bluetooth, .finderExtension]
+      ),
+      ("try", .tryIt, nil),
     ] {
       for dark in [false, true] {
         // 高至少 520、放不下时跟着内容长（第五轮体检 U3④）：按内容量
         let view = OnboardingView(
-          center: hotKeys, firstRun: true, screen: screen, tried: [.clipboard, .screenshot])
+          center: hotKeys, firstRun: true, screen: screen, tried: [.clipboard, .screenshot],
+          permissions: permissions)
         let height = max(
           OnboardingView.size.height, NSHostingView(rootView: view).fittingSize.height)
         try snapshot(
@@ -4346,6 +4366,19 @@ struct SnapshotProbeTests {
         size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
         to: "\(out)/launcher-favorites-only\(dark ? "-dark" : "").png")
       model.showsFrequent = { true }
+      // 新装第一次呼出（产品体检 A2）：还没有使用记录，「常用」先列系统记的常用 App
+      let firstApps = apps.enumerated().map { index, app in
+        var app = app
+        app.systemUse = Double(apps.count - index)
+        return app
+      }
+      let first = LauncherModel(
+        usage: try LauncherUsage(db: Database(path: ":memory:")), apps: firstApps)
+      first.query = ""
+      try snapshot(
+        LauncherPanelView(model: first),
+        size: NSSize(width: 720, height: LauncherPanelView.height(for: first)), dark: dark,
+        to: "\(out)/launcher-first\(dark ? "-dark" : "").png")
       let bare = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
       bare.query = ""
       try snapshot(
@@ -5574,7 +5607,9 @@ struct SnapshotProbeTests {
     navigation.page = .launchpad
     try snapshot(
       SettingsRoot(navigation: navigation) { page in
-        page == .launchpad ? AnyView(LaunchpadTab()) : AnyView(EmptyView())
+        // 第一组「快捷键」的录制框（产品体检 A4）：键读的是宿主的设置（启动台没有默认键，多半是空的）
+        page == .launchpad
+          ? AnyView(LaunchpadTab().environment(HotKeyCenter())) : AnyView(EmptyView())
       } onboarding: {
         AnyView(EmptyView())
       },
@@ -5690,6 +5725,15 @@ struct SnapshotProbeTests {
       intro(.island) { $0 == .automation ? nil : $0 == .calendar },
       size: NSSize(width: 600, height: 900), dark: false,
       to: "\(out)/plugins-intro-island.png")
+    // 没有刘海屏的 Mac 上换一套说法，不说「点刘海」（产品体检 A4）
+    try snapshot(
+      NavigationStack {
+        PluginIntroPage(
+          plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false)
+      }
+      .environment(navigation).defaultAppStorage(prefs),
+      size: NSSize(width: 600, height: 900), dark: false,
+      to: "\(out)/plugins-intro-island-nonotch.png")
     prefs.set(true, forKey: Feature.keepAwake.prefsKey)
     try snapshot(
       intro(.keepAwake) { _ in true }, size: NSSize(width: 600, height: 760), dark: false,

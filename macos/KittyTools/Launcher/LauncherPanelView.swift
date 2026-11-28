@@ -10,7 +10,7 @@
 // 底栏 36（N8，对标 Raycast）：左边选中项的种类（16 pt 家族色块 + 种类名；收藏、移除常用时换成就地提示，移除带
 // 「撤销 ⌘Z」），右边「主动作 ↩」（品牌粉实心键帽）·「操作 ⌘K」，都能点；⌘K 动作菜单（共用 ActionMenu）锚在右下，
 // 开着时面板至少高到放得下它。没有图钉、齿轮（⌘, 照样开设置）。有新版本时左边种类后面常驻「更新到 x」（UpdateBarHint）。
-// 面板高度随行数伸缩（带动画），顶边不动。空搜索框里一行都没有时（没收藏、没用过，或关了「列出常用」）只剩搜索框（isBare）。
+// 面板高度随行数伸缩（带动画），顶边不动。空搜索框里一行都没有时（没收藏、没用过、系统也没记过用哪些 App，或关了「列出常用」）只剩搜索框（isBare）。
 // 状态和操作都在 LauncherModel。⌘Y 快速查看的预览卡（LauncherQuickLookView）也在这里。
 // 脚本命令（2026-11-07）：行图标是头部写的 emoji / SF 符号 / 图片，没写是命令家族紫的 terminal 色块，右侧「脚本」；
 // 从网上下载的脚本第一次跑之前，列表换成它的全文（ScriptReviewView：等宽字、能滚，上面一句写明以用户的身份运行、
@@ -229,7 +229,7 @@ struct LauncherPanelView: View {
       CommandTextField(
         text: model.showsActions ? $model.actionQuery : $model.query,
         placeholder: model.showsActions
-          ? String(localized: "搜索操作") : String(localized: "搜索 App、网址、命令或文件"), fontSize: 20,
+          ? String(localized: "搜索操作") : String(localized: "搜索 App、算式；空格开头搜文件"), fontSize: 20,
         romanOnly: romanInput, onCommand: model.handleCommand)
     }
   }

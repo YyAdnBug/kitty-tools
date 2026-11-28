@@ -80,8 +80,9 @@ extension LauncherModel {
       apps = scanned
       appsSignature = signature
       appsScannedAt = .now
+      // 空搜索框还一行都没有（新装第一次呼出时还没扫完）也重排：系统记的常用 App 要等扫完才有（A2）
       if isShown, !userMovedSelection, armed == nil, fileRequest == nil, commandRequest == nil,
-        !query.trimmingCharacters(in: .whitespaces).isEmpty
+        !query.trimmingCharacters(in: .whitespaces).isEmpty || results.isEmpty
       {
         search()
       }
@@ -1011,7 +1012,8 @@ extension LauncherModel {
         return LauncherItem(
           kind: .prompt, target: pluginPrefix + plugin.rawValue,
           title: String(localized: "添加「\(plugin.page.title)」插件"),
-          subtitle: plugin.blurb)
+          // 没有刘海屏时刘海岛换一套不说「点刘海」的（产品体检 A4）
+          subtitle: String(localized: plugin.blurb(notch: Island.notchScreen != nil)))
       }
   }
   /// 下拉参数的一个选项那一行（第三轮 C1）：目标是「前缀 脚本路径⏎第几个参数⏎第几个选项」
@@ -1147,11 +1149,15 @@ extension LauncherModel {
   }
 
   /// 空查询（体检 A22 D13）：先「收藏」（按加入顺序），再按全局使用分（14 天衰减）用「常用」补足到 8 行；
-  /// 都只留还能还原的（App 还在、文件还在）。设置里关掉「列出常用」时只有收藏（issue #2；使用记录照记、照样给排序加成）
+  /// 都只留还能还原的（App 还在、文件还在）。设置里关掉「列出常用」时只有收藏（issue #2；使用记录照记、照样给排序加成）。
+  /// 还原得出来的常用一条都没有（新装、清空过、记的都还原不出来）时，「常用」先列这台 Mac 上系统记的最常用的 App（产品体检 A2：
+  /// 第一次按 ⌥Space 不再只有一个空框），用过一次就换成自己的记录。这次呼出里 ⌘⌫ 移除过（forgotten）就不换：删掉最后一条时
+  /// 首页突然冒出另一列会吓人（评审）
   private func home() -> [LauncherItem] {
     let actions = builtIns
     var items = favorites(actions)
     favoriteCount = items.count
+    suggestsApps = false
     guard showsFrequent() else { return items }
     // 从书签 / 快捷链接打开的只从它们现在的列表里找（issue #10）：源头删了就不列，记录留着、加回来照旧
     lazy var listed = bookmarkItems() + WebSearch.quicklinkItems(engines: engines())
@@ -1164,7 +1170,23 @@ extension LauncherModel {
       guard let item = restored, !items.contains(where: { $0.id == item.id }) else { continue }
       items.append(item)
     }
-    return items
+    guard items.count == favoriteCount, forgotten == nil else { return items }
+    let picks = Self.mostUsedApps(apps, limit: Self.recentLimit + items.count)
+      .filter { app in !items.contains { $0.id == app.id } }
+    suggestsApps = !picks.isEmpty
+    return items + picks.prefix(max(0, Self.recentLimit - items.count))
+  }
+
+  /// 系统记的最常用的几个 App（纯函数）：AppCatalog 扫的时候读的 systemUse 从大到小，没用过的（0）、本 App 自己不列；同分按标题
+  static func mostUsedApps(
+    _ apps: [LauncherItem], limit: Int, own: String = Bundle.main.bundlePath
+  ) -> [LauncherItem] {
+    let used = apps.filter { $0.kind == .app && $0.systemUse > 0 && $0.target != own }
+    return Array(
+      used.sorted {
+        $0.systemUse != $1.systemUse ? $0.systemUse > $1.systemUse : $0.title < $1.title
+      }
+      .prefix(limit))
   }
 
   /// 还原得出来的收藏。还原不出来的（App 没装 / 已卸载、文件已删）**只藏起来、不删**（全局同步：别的 Mac 收藏了这台没装的

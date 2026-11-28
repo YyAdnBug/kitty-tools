@@ -1,7 +1,8 @@
 // 设置 › 刘海岛（2026-11-12，PR #17 SeyoZhou 提的，收进来时改成本 App 的写法；2026-11-18 设置改版 S3 拆成子页）。
 // 外面：点刘海（点刘海打开、停在刘海上自动展开、停多久展开、列出最近的提示），「快捷动作 ›」，活动五个推进行
 // （正在播放、日程与月历、音量与亮度、专注模式、系统提示；子页在 IslandPages.swift，行尾写开着几样 / 关），「高级…」
-// （提示停多久、触感反馈、模糊四周、细边、全屏时藏起来、截图录屏时不显示）。
+// （触感反馈、模糊四周、细边）。没有刘海屏的 Mac 上最上面一组是「打开刘海岛」的快捷键（产品体检 A4：点刘海用不了，加了插件
+// 得有个入口）。「提示停多久」「全屏时藏起来」「截图录屏时不显示」2026-11-27 挪到 设置 › 通用「提示」（产品体检 D4：不随插件）。
 // 岛上的提示是全 App 的轻提示，没有总开关（mac-native §1）。2026-11-13 起这一页是刘海岛插件的页（点刘海那一张、两边的活动、
 // 系统提示归它，拍板 P1b）：没添加时不在侧栏，页底「关于这个插件」（后台、同步、移除）。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。悬停预览的舞台钉在页头下面（停到「活动」那几行时也看得见，
@@ -16,6 +17,8 @@ struct IslandTab: View {
   private let keyStatus: MediaKeys.Status?
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
   private let drawsAdvanced: Bool
+  /// 截图自检指定有没有刘海；nil = 看这台 Mac 的屏
+  private let notch: Bool?
   @AppStorage(Prefs.islandActionOrder) private var order = ""
   @AppStorage(Prefs.islandActionsOff) private var offText = ""
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
@@ -35,25 +38,25 @@ struct IslandTab: View {
   @AppStorage(Prefs.islandNoticeNetwork) private var noticeNetwork = false
   @AppStorage(Prefs.islandNoticeLowPower) private var noticeLowPower = false
   // 「高级…」
-  @AppStorage(Prefs.islandNoticeLength) private var noticeLength = Island.DwellLength.standard
-    .rawValue
   @AppStorage(Prefs.islandHaptics) private var haptics = true
   @AppStorage(Prefs.islandBlur) private var blur = true
   @AppStorage(Prefs.islandOutlined) private var outlined = false
-  @AppStorage(Prefs.islandHidesInFullScreen) private var hidesInFullScreen = false
-  @AppStorage(Prefs.islandHidesFromCapture) private var hidesFromCapture = false
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+  /// 没有刘海时第一组的快捷键录制框（AppDelegate 挂进环境；截图自检没挂就不画）
+  @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
   /// 本 App 回到前台时加一：「音量与亮度」行尾照现在的辅助功能授权重算（从系统设置授权回来）
   @State private var accessChecks = 0
   /// 悬停预览：页面最上面那一组顶上的舞台演停着的那一行（设置改版 S10）
   @State private var previewFocus = PreviewFocus()
 
   init(
-    mediaKeys: MediaKeys? = nil, keyStatus: MediaKeys.Status? = nil, drawsAdvanced: Bool = false
+    mediaKeys: MediaKeys? = nil, keyStatus: MediaKeys.Status? = nil, drawsAdvanced: Bool = false,
+    notch: Bool? = nil
   ) {
     self.mediaKeys = mediaKeys
     self.keyStatus = keyStatus
     self.drawsAdvanced = drawsAdvanced
+    self.notch = notch
   }
 
   var body: some View {
@@ -65,9 +68,15 @@ struct IslandTab: View {
     }
   }
 
+  /// 这台 Mac 有刘海屏（截图自检可以指定）
+  private var hasNotch: Bool { notch ?? (Island.notchScreen != nil) }
+
+  /// 没有刘海屏时页头那一句（不说「点刘海」，产品体检 A4）
+  static let notchlessSummary: LocalizedStringResource = "用快捷键叫出什么，菜单栏上挂什么"
+
   private var page: some View {
     VStack(spacing: 0) {
-      PageHeader(page: .island)
+      PageHeader(page: .island, summary: hasNotch ? nil : Self.notchlessSummary)
       PreviewStage(still: .notchClick).pinned()
       form
     }
@@ -90,9 +99,15 @@ struct IslandTab: View {
     ) { _ in accessChecks += 1 }
   }
 
-  /// 外面：点刘海、快捷动作、活动、高级…、关于这个插件
+  /// 外面：（没有刘海时）快捷键、点刘海、快捷动作、活动、高级…、关于这个插件
   private var form: some View {
     Form {
+      // 没有刘海屏（Mac mini、iMac、合盖只用外接屏）：点刘海用不了，打开它就靠这个键（没有默认键）
+      if let center, !hasNotch {
+        Section {
+          HotKeyRow(target: .global(.island), center: center, label: HotKeyRow.pluginLabel)
+        }
+      }
       Section {
         SettingRow(
           title: "点刘海打开", subtitle: "停上去鼓起一点，点一下打开",
@@ -177,20 +192,9 @@ struct IslandTab: View {
     }
   }
 
-  /// 「高级…」表单：提示停多久、触感、模糊、细边、全屏时藏起来、截图录屏时不显示
+  /// 「高级…」表单：触感、模糊、细边
   @ViewBuilder private var advanced: some View {
     Section {
-      SettingRow(
-        title: "提示停多久", subtitle: "「已复制」这类提示停多久",
-        info: "带按钮的、出错的跟着变长变短，进行中的不算。"
-      ) {
-        Picker("提示停多久", selection: $noticeLength) {
-          Text("短").tag(Island.DwellLength.short.rawValue)
-          Text("标准").tag(Island.DwellLength.standard.rawValue)
-          Text("长").tag(Island.DwellLength.long.rawValue)
-        }
-      }
-      .settingsAnchor(.islandNoticeLength)
       Toggle(isOn: $haptics) {
         Text("触感反馈")
         Text("切歌、展开时触控板轻轻一下")
@@ -211,19 +215,6 @@ struct IslandTab: View {
         Text("深色桌面上也看得清轮廓")
       }
       .settingsAnchor(.islandOutlined)
-      SettingRow(
-        title: "全屏时藏起来", subtitle: "刘海那块屏全屏时不出现",
-        info: "看视频、玩游戏时，刘海岛和它的提示都不出现；到点的提醒照常出现。"
-      ) {
-        Toggle("全屏时藏起来", isOn: $hidesInFullScreen)
-          .toggleStyle(.switch)
-      }
-      .settingsAnchor(.islandHidesInFullScreen)
-      Toggle(isOn: $hidesFromCapture) {
-        Text("截图、录屏时不显示刘海岛")
-        Text("截下来、录下来的画面里没有刘海岛和它上面的提示")
-      }
-      .settingsAnchor(.islandHidesFromCapture)
     }
   }
 

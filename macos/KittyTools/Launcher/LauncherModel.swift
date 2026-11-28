@@ -233,6 +233,8 @@ import UniformTypeIdentifiers
     return (aliases, items)
   }
   @ObservationIgnored var appsScannedAt: Date?
+  /// 空搜索框的「常用」此刻列的是系统记的常用 App（还没有使用记录，home()）：这几行没有记录可删，不给 ⌘⌫「从常用中移除」
+  @ObservationIgnored var suggestsApps = false
   /// 上次扫描时各应用程序目录的修改时间：呼出时变了就重扫（体检 B31）
   @ObservationIgnored var appsSignature: [Date?] = []
   /// 正在后台扫 App 目录（P3）：扫完换上；扫的时候再要不重复起

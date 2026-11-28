@@ -25,6 +25,48 @@ struct LauncherBatch5Tests {
         keyCode: UInt16(code)))
   }
 
+  /// 产品体检 A2：一条使用记录都还没有时「常用」先列系统记的最常用的 App（多的在前、没用过的不列、最多 8 个、收藏的不重复），
+  /// 这几行没有 ⌘⌫ 移除；用过一次就换成自己的记录；关了「列出常用」不列
+  @Test func emptyHistoryShowsMostUsedApps() throws {
+    let usage = try LauncherUsage(db: Database(path: ":memory:"))
+    let apps = (1...10).map { index in
+      var item = app("App\(index)")
+      item.systemUse = Double(index)
+      return item
+    }
+    var never = app("Never")
+    never.systemUse = 0
+    let model = LauncherModel(usage: usage, apps: apps + [never])
+    model.query = ""
+    #expect(model.results == Array(apps.reversed().prefix(8)))
+    #expect(model.groups.map(\.title) == ["常用"] && !model.isCommon(apps[9]))
+    usage.toggleFavorite(apps[9])
+    model.query = ""
+    #expect(model.results.first == apps[9] && model.results.count == 8)
+    #expect(model.results.filter { $0 == apps[9] }.count == 1)
+    // 用过一次：换成自己的记录
+    usage.record(apps[0], query: "")
+    model.query = ""
+    #expect(model.results == [apps[9], apps[0]] && model.isCommon(apps[0]))
+    // ⌘⌫ 移除最后一条常用：这次呼出里不换成建议（只剩收藏）；打字之后（撤销不了了）再回到空搜索框才给建议
+    model.forget(apps[0])
+    #expect(model.results == [apps[9]] && model.forgotten != nil)
+    model.query = ""
+    #expect(model.results.count == 8 && model.results.first == apps[9])
+    // 有记录、但都还原不出来（内置动作没了）：也给建议
+    let gone = LauncherItem(
+      kind: .action, target: "gone", title: "Gone", subtitle: "", names: ["gone"])
+    usage.record(gone, query: "")
+    model.query = ""
+    #expect(model.results.count == 8 && model.results.dropFirst().allSatisfy { $0.kind == .app })
+    model.showsFrequent = { false }
+    model.query = ""
+    #expect(model.results == [apps[9]])
+    #expect(LauncherModel.mostUsedApps(apps + [never], limit: 3) == [apps[9], apps[8], apps[7]])
+    // 本 App 自己不列
+    #expect(LauncherModel.mostUsedApps(apps, limit: 8, own: apps[9].target).first == apps[8])
+  }
+
   /// A22 D13：空查询先「收藏」（按加入顺序，⌥⌘↑↓ 调），再用「常用」补足到 8 行；收藏最多 8 个、存进库
   @Test func favoritesLeadTheHome() throws {
     let db = try Database(path: ":memory:")

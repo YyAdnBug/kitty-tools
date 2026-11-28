@@ -3777,6 +3777,24 @@
         }
       }
     },
+    "general.notices" : {
+      "comment" : "设置 › 通用 里一组的标题：屏幕顶上冒出来的那些提示",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notices"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "提示"
+          }
+        }
+      }
+    },
     "hidKey.brightnessDown" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -5044,6 +5062,24 @@
         }
       }
     },
+    "plugin.hotKey" : {
+      "comment" : "插件设置页第一组那一行：打开这个插件的快捷键录制框",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard shortcut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "快捷键"
+          }
+        }
+      }
+    },
     "record.audioStarted" : {
       "comment" : "读屏播报：录音已经开始了",
       "extractionState" : "extracted_with_value",
@@ -6119,6 +6155,40 @@
         }
       }
     },
+    "search.general.hidesFromCapture" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots,Screen Recording,Notices,Notch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "截图,录屏,提示,刘海岛"
+          }
+        }
+      }
+    },
+    "search.general.hidesInFullScreen" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full Screen,Notices,Notch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "全屏,提示,刘海岛"
+          }
+        }
+      }
+    },
     "search.general.iconStyle" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -6217,6 +6287,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "备份,文件夹,云盘"
+          }
+        }
+      }
+    },
+    "search.general.noticeLength" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notices,Notch,Duration"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "提示,刘海岛,停留"
           }
         }
       }
@@ -6612,40 +6699,6 @@
         }
       }
     },
-    "search.island.hidesFromCapture" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Screenshots,Screen Recording"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "截图,录屏"
-          }
-        }
-      }
-    },
-    "search.island.hidesInFullScreen" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Full Screen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "全屏"
-          }
-        }
-      }
-    },
     "search.island.hourlyChime" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -6846,23 +6899,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "耳机,AirPods"
-          }
-        }
-      }
-    },
-    "search.island.noticeLength" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notices,Hint"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "提示"
           }
         }
       }
@@ -10509,16 +10545,6 @@
         }
       }
     },
-    "「已复制」这类提示停多久" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "How long notices like “Copied” stay"
-          }
-        }
-      }
-    },
     "「常用」和按使用习惯的排序会从头开始学，收藏不动。" : {
       "localizations" : {
         "en" : {
@@ -10601,16 +10627,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "An Example: Weather"
-          }
-        }
-      }
-    },
-    "一个功能都没勾。以后用得上，到 设置 › 通用 › 功能 里打开。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No features are checked. When you need one, turn it on in Settings › General › Features."
           }
         }
       }
@@ -12212,6 +12228,16 @@
         }
       }
     },
+    "以后用得上，到 设置 › 通用 › 功能 里打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn features on anytime in Settings › General › Features"
+          }
+        }
+      }
+    },
     "以后自动翻译" : {
       "localizations" : {
         "en" : {
@@ -13618,6 +13644,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fill In Arguments"
+          }
+        }
+      }
+    },
+    "先开 %lld 项授权" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Permission First"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Permissions First"
+                }
+              }
+            }
           }
         }
       }
@@ -15240,16 +15288,6 @@
         }
       }
     },
-    "刘海那块屏全屏时不出现" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hidden when the notched screen is full screen"
-          }
-        }
-      }
-    },
     "刚刚" : {
       "localizations" : {
         "en" : {
@@ -16310,36 +16348,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The selected categories stay the same across your computers; deselecting one just stops syncing it. Each computer writes only to its own part and reads everyone’s; changes usually arrive within seconds to a few minutes (depending on the sync service; about once a minute with a server). When two computers change the same item, the later change wins (the other version of a note goes to Recently Deleted); snippets, favorites, and words deleted elsewhere are just no longer favorites on this Mac; if a round would delete too much, syncing pauses to ask first. After you stop syncing, the folder’s contents stay, and nothing on this Mac changes."
-          }
-        }
-      }
-    },
-    "勾上的功能没有默认快捷键：点菜单栏图标就能用，\n想用键叫出来到 设置 › 快捷键 里设一个。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The features you checked have no default shortcuts: use them from the menu bar icon,\nor set a key in Settings › Shortcuts."
-          }
-        }
-      }
-    },
-    "勾上的功能要用到它们，各管什么写在下面。\n点「去授权」后在系统设置里打开开关，回到这里状态会自己变。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The features you checked need these; what each is for is below.\nClick Grant Access, turn on the switch in System Settings, and the status here updates by itself."
-          }
-        }
-      }
-    },
-    "勾上的功能要用到它，管什么写在下面。\n点「去授权」后在系统设置里打开开关，回到这里状态会自己变。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The features you checked need this; what it’s for is below.\nClick Grant Access, turn on the switch in System Settings, and the status here updates by itself."
           }
         }
       }
@@ -19864,12 +19872,12 @@
         }
       }
     },
-    "在任何 App 里按下这些键，对应的功能就会出来。\n现在按一下，按过的会打勾。" : {
+    "在任何 App 里按下这些键，对应的功能就会出来" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Press these keys in any app to bring up the feature.\nTry one now; the ones you’ve pressed get a check mark."
+            "value" : "Press these keys in any app to bring up the feature"
           }
         }
       }
@@ -27379,16 +27387,6 @@
         }
       }
     },
-    "截下来、录下来的画面里没有刘海岛和它上面的提示" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Screenshots and recordings leave out the Notch and its notices"
-          }
-        }
-      }
-    },
     "截取上次区域" : {
       "localizations" : {
         "en" : {
@@ -27459,12 +27457,12 @@
         }
       }
     },
-    "截图、录屏时不显示刘海岛" : {
+    "截图、录屏时藏起来" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide the Notch in screenshots and recordings"
+            "value" : "Hide in screenshots and recordings"
           }
         }
       }
@@ -30417,16 +30415,6 @@
         }
       }
     },
-    "提示从屏幕顶部正中冒出来，有刘海时点一下刘海能看最近几条\n点菜单栏图标看全部功能；换键、看面板里的按键：设置 › 快捷键" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notices pop up at the top center of the screen; on a Mac with a notch, click it for the latest few\nClick the menu bar icon for all features; to change keys or see keys in panels: Settings › Shortcuts"
-          }
-        }
-      }
-    },
     "提示停多久" : {
       "localizations" : {
         "en" : {
@@ -30473,6 +30461,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reminders,Timer,Alarm,Countdown,Drink Water,Break,Eye Rest,Sitting,Walk,Snooze,Postpone,Interval,Every Day,Weekdays,Weekly,Monthly,Once,Notch,Glow,Full Screen,Sound,Alert Sound,Speak,Nag,Missed"
+          }
+        }
+      }
+    },
+    "提醒倒数、下一个日程挂在菜单栏上，点一下展开成卡片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder countdowns and your next event sit in the menu bar; click one to open a card"
           }
         }
       }
@@ -30697,12 +30695,12 @@
         }
       }
     },
-    "搜索 App、网址、命令或文件" : {
+    "搜索 App、算式；空格开头搜文件" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search apps, URLs, commands, or files"
+            "value" : "Search apps or do math; start with a space for files"
           }
         }
       }
@@ -39524,6 +39522,16 @@
         }
       }
     },
+    "点「去授权」，在系统设置里打开开关后回到这里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Grant Access, turn on the switch in System Settings, then come back here"
+          }
+        }
+      }
+    },
     "点「输入密码」再解压" : {
       "localizations" : {
         "en" : {
@@ -39760,6 +39768,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "clicking a thumbnail may not switch to that window"
+          }
+        }
+      }
+    },
+    "点菜单栏图标就能用；快捷键到 设置 › 快捷键 里设" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use them from the menu bar icon; set shortcuts in Settings › Shortcuts"
           }
         }
       }
@@ -40569,6 +40587,46 @@
         }
       }
     },
+    "用快捷键叫出什么，菜单栏上挂什么" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What a shortcut brings up and what sits in the menu bar"
+          }
+        }
+      }
+    },
+    "用快捷键叫出快捷动作和最近的提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a shortcut for quick actions and recent notices"
+          }
+        }
+      }
+    },
+    "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick actions from a shortcut; countdowns and events sit in the menu bar"
+          }
+        }
+      }
+    },
+    "用快捷键打开，添加后在它的设置页第一行设" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open it with a shortcut; after adding it, set one in the first row of its settings"
+          }
+        }
+      }
+    },
     "用户名" : {
       "localizations" : {
         "en" : {
@@ -41282,12 +41340,12 @@
         }
       }
     },
-    "看视频、玩游戏时，刘海岛和它的提示都不出现；到点的提醒照常出现。" : {
+    "看视频、玩游戏时提示不出现；到点的提醒照常出现。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While you watch videos or play games, the Notch and its notices stay hidden. Reminders still appear when they’re due."
+            "value" : "Notices stay hidden while you watch videos or play games. Reminders still appear when they’re due."
           }
         }
       }
@@ -41398,6 +41456,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bluetooth Sleep"
+          }
+        }
+      }
+    },
+    "睡眠关蓝牙：合上盖子时开关蓝牙" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth Sleep: turns Bluetooth off and on when you close the lid"
           }
         }
       }
@@ -45056,16 +45124,6 @@
         }
       }
     },
-    "触发角" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hot Corner"
-          }
-        }
-      }
-    },
     "触感反馈" : {
       "localizations" : {
         "en" : {
@@ -45524,6 +45582,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finder Menu needs to be turned on once in System Settings"
+          }
+        }
+      }
+    },
+    "访达右键：打开后，右键里才会出现那几项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder Menu: turn it on to see its items when you right-click"
           }
         }
       }
@@ -47880,12 +47948,12 @@
         }
       }
     },
-    "这些小工具都住在菜单栏里，用快捷键随叫随到。\n勾上要用的，以后在 设置 › 通用 › 功能 里随时改。" : {
+    "这些小工具都住在菜单栏里，用快捷键随叫随到" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These little tools live in the menu bar, a shortcut away.\nCheck the ones you want; change them anytime in Settings › General › Features."
+            "value" : "These little tools live in the menu bar, a shortcut away"
           }
         }
       }
@@ -50432,16 +50500,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Microphone"
-          }
-        }
-      }
-    },
-    "麦克风、文件夹这类授权等用到时再问；以后都在 设置 › 通用 › 权限 里" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permissions like the microphone and folders are asked for when needed; all are in Settings › General › Permissions"
           }
         }
       }

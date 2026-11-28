@@ -15,7 +15,7 @@ import FinderSync
 
 enum Permissions {
   /// 提示里「去系统设置授权」按钮要打开的那一项
-  enum Kind {
+  enum Kind: CaseIterable {
     case accessibility, screenRecording, filesAndFolders, automation, fullDiskAccess, microphone
     case calendar, bluetooth, finderExtension, inputMonitoring
 

@@ -293,16 +293,14 @@ extension AppDelegate {
     panelPrewarm.schedule()
   }
 
-  /// 设置 › 刘海岛的「停在刘海上自动展开」「触感反馈」跟上（启动时、偏好变了时）
+  /// 设置 › 刘海岛的「停在刘海上自动展开」「触感反馈」这些、设置 › 通用「提示」的三项跟上（启动时、偏好变了时）
   private func applyIslandFeel() {
     island.hoverExpands = UserDefaults.standard.bool(forKey: Prefs.islandHoverExpands)
     island.haptics = UserDefaults.standard.bool(forKey: Prefs.islandHaptics)
     island.blurs = UserDefaults.standard.bool(forKey: Prefs.islandBlur)
-    // 这两样归刘海岛插件：移除插件后不再藏起基本的提示（评审）
-    island.hidesFromCapture =
-      Feature.island.isOn && UserDefaults.standard.bool(forKey: Prefs.islandHidesFromCapture)
-    island.hidesInFullScreen =
-      Feature.island.isOn && UserDefaults.standard.bool(forKey: Prefs.islandHidesInFullScreen)
+    // 这两样和「提示停多久」在 设置 › 通用「提示」里，不随刘海岛插件（产品体检 D4：没添加插件的人也藏得掉提示）
+    island.hidesFromCapture = UserDefaults.standard.bool(forKey: Prefs.islandHidesFromCapture)
+    island.hidesInFullScreen = UserDefaults.standard.bool(forKey: Prefs.islandHidesInFullScreen)
     let defaults = UserDefaults.standard
     island.dwellScale =
       (defaults.string(forKey: Prefs.islandNoticeLength).flatMap(Island.DwellLength.init)

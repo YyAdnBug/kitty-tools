@@ -1,11 +1,11 @@
-// 设置 › 启动台（第八族，SPEC R10；2026-10-18）。五组：
-// 「启动台」——总开关（关掉后快捷键、菜单栏、触发角、捏合都不打开）、按键速查；
+// 设置 › 启动台（第八族，SPEC R10；2026-10-18）。四组：
+// 「启动台」——怎么打开它：快捷键（没有默认键）、触发角（选一个屏幕角，鼠标推到那里停一下打开，默认关），再一行按键速查
+//   （产品体检 A4，2026-11-27：添加插件后落到这一页，第一组就是入口；触发角原来单独一组）；
 // 「排列」——一页几列几行（变少时挤不下的顺到下一页开头、页边界不动，岛上能撤销；E12）、顶上一排常用的 App（默认关）、
 //   推进去的「隐藏的 App」（LaunchpadHiddenPage，issue #44）；
 // 「触控板」——手势 关闭 / 四指捏合 / 五指捏合、灵敏度三档，页脚说清怎么认（系统的开着时让给系统、唤醒后自己接上）；
 //   系统的捏合手势还开着时给一行提示：macOS 26 给「复制命令」让用户自己在终端里关，其他版本给「打开触控板设置」（只读系统设置，不改）；
 //   私有框架加载不了时这一行灰掉写明；
-// 「触发角」——选一个屏幕角，鼠标推到那里停一下打开（默认关）；
 // 「排列数据」——从系统旧启动台导入（确认，导入前留一份可撤销）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
 // 页头由 SettingsRoot 画（家族色薄荷绿）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
 
@@ -50,6 +50,8 @@ struct LaunchpadTab: View {
   @AppStorage(Prefs.launchpadHiddenApps) private var hiddenText = ""
   /// 推进去的「隐藏的 App」在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
+  /// 第一组的快捷键录制框（AppDelegate 挂进环境；截图自检没挂就不画这一行）
+  @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
 
   /// 「隐藏的 App」那一行的状态（先算好再传：可选参数里写三元式，抽字时第二个分支会漏掉）
   private var hiddenValue: LocalizedStringResource {
@@ -79,6 +81,13 @@ struct LaunchpadTab: View {
     // 关着时（Feature）变灰；「排列数据」里的导入、恢复、撤销管的是存着的排法，照常能用
     Form {
       Section {
+        Group {
+          if let center {
+            HotKeyRow(target: .global(.launchpad), center: center, label: HotKeyRow.pluginLabel)
+          }
+          cornerRows
+        }
+        .gated(by: .launchpad)
         LabeledContent {
           ShortcutsButton()
         } label: {
@@ -130,27 +139,6 @@ struct LaunchpadTab: View {
           InfoHeader("排列", info: "新装的 App 自动追加到最后一页末尾；卸掉的从布局里拿掉。拖动排序、建文件夹、删 App 都在启动台里做。")
         }
         pinchSection
-        Section {
-          Picker(selection: $corner) {
-            ForEach(LaunchpadCornerOption.allCases) { Text($0.title).tag($0.rawValue) }
-          } label: {
-            Text("屏幕角")
-            Text("鼠标推到角上停一下打开")
-          }
-          .settingsAnchor(.launchpadCorner)
-          if let option = LaunchpadCornerOption(rawValue: corner),
-            option != .off, LaunchpadCorner.systemCornerIsOn(option)
-          {
-            LabeledContent {
-              Text("已被系统占用").foregroundStyle(.orange)
-            } label: {
-              Text("这个角也设了系统的触发角")
-              Text("启动台不在这个角响应（免得两个一起出来）；要用，去 系统设置 › 桌面与程序坞 › 触发角 把那个角关掉")
-            }
-          }
-        } header: {
-          Text("触发角")
-        }
       }
       .gated(by: .launchpad)
       Section {
@@ -224,6 +212,27 @@ struct LaunchpadTab: View {
     // 和别的设置页（grouped：标题 + 说明堆叠、控件靠右）不一致——显式定成 grouped
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  /// 触发角（第一组里）：选一个屏幕角；那个角也设了系统的触发角时下面一行橙字
+  @ViewBuilder private var cornerRows: some View {
+    Picker(selection: $corner) {
+      ForEach(LaunchpadCornerOption.allCases) { Text($0.title).tag($0.rawValue) }
+    } label: {
+      Text("屏幕角")
+      Text("鼠标推到角上停一下打开")
+    }
+    .settingsAnchor(.launchpadCorner)
+    if let option = LaunchpadCornerOption(rawValue: corner),
+      option != .off, LaunchpadCorner.systemCornerIsOn(option)
+    {
+      LabeledContent {
+        Text("已被系统占用").foregroundStyle(.orange)
+      } label: {
+        Text("这个角也设了系统的触发角")
+        Text("启动台不在这个角响应（免得两个一起出来）；要用，去 系统设置 › 桌面与程序坞 › 触发角 把那个角关掉")
+      }
+    }
   }
 
   @ViewBuilder

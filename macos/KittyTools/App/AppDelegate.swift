@@ -975,7 +975,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sync: noteSyncer
           )
           .environment(island))
-      case .island: AnyView(IslandTab(mediaKeys: mediaKeys))
+      // 没有刘海屏时第一组是「打开刘海岛」的录制框（产品体检 A4）
+      case .island: AnyView(IslandTab(mediaKeys: mediaKeys).environment(hotKeys))
       case .plugins: AnyView(PluginsPage())
       case .clipboard:
         AnyView(
@@ -1005,7 +1006,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pinchAvailable: { [unowned self] in launchpad.pinchAvailable },
             systemPinchOn: { [unowned self] in launchpad.systemPinchIsOn },
             openTrackpadSettings: { [unowned self] in openTrackpadSettings() },
-            copyPinchCommand: { [unowned self] in launchpad.copyPinchCommand() }))
+            copyPinchCommand: { [unowned self] in launchpad.copyPinchCommand() }
+          )
+          // 第一组「快捷键」的录制框（产品体检 A4）
+          .environment(hotKeys))
       case .screenshot:
         AnyView(
           ScreenshotTab(shots: shotHistory, openHistory: { [unowned self] in showShotHistory() }))
@@ -1051,8 +1055,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       AnyView(pages($0).environment(island))
     } onboarding: { [unowned self] in
       AnyView(
-        OnboardingView(center: hotKeys, firstRun: firstInstall, screen: onboardingStart) {
-          [unowned self] screen in
+        OnboardingView(
+          center: hotKeys, firstRun: firstInstall, screen: onboardingStart,
+          // 蓝牙没问过时要先弹系统框（系统设置里还没有本 App 那一项），框由这个实例弹（同 设置 › 睡眠关蓝牙）
+          grant: { [unowned self] kind in
+            if kind == .bluetooth {
+              bluetoothSnooze.requestAccess()
+            } else {
+              Permissions.grant(kind)
+            }
+          }
+        ) { [unowned self] screen in
           // 首次安装：记做到了第几屏（引导只往前翻），没走完就退出、下次接着开（E1）
           if firstInstall {
             UserDefaults.standard.set(screen.rawValue, forKey: Prefs.onboardingScreen)
