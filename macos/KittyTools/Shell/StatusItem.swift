@@ -54,10 +54,12 @@ final class StatusItem: NSObject, NSMenuDelegate {
   var secureInput: HotKeyCenter.SecureInputBlock? {
     didSet { if secureInput != oldValue { applyBadge() } }
   }
-  /// 在状态屏里（issue #60 B5，不遮屏时屏幕上看得到菜单栏）：右下角状态屏家族色的小圆点（压过暂停角标，让小锁）
-  var statusScreenOn = false {
-    didSet { if statusScreenOn != oldValue { applyBadge() } }
+  /// 在状态屏里（issue #60 B5，不遮屏时屏幕上看得到菜单栏）：右下角状态屏家族色的小圆点（压过暂停角标，让小锁），
+  /// 悬停写怎么退出（StatusScreen.exitWording）；不在 nil
+  var statusScreenExit: String? {
+    didSet { if statusScreenExit != oldValue { applyBadge() } }
   }
+  private var statusScreenOn: Bool { statusScreenExit != nil }
 
   /// 图标样式（设置 › 通用「图标样式」）：单色 = 角色剪影模板图（跟着菜单栏深浅反色）；彩色 = 完整的 App 图标
   /// （不反色，菜单打开时的高亮上也保持原色）
@@ -146,7 +148,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
       secureInput.map { $0.summary + "\n" + $0.advice },
       updateVersion.map { String(localized: "有新版本 \($0)") },
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
-      statusScreenOn ? String(localized: "在状态屏里：按住 Esc 两秒退出") : nil,
+      statusScreenExit,
     ].compactMap(\.self)
     button.toolTip = tips.isEmpty ? nil : tips.joined(separator: "\n")
     let icon = button.image?.size
@@ -239,11 +241,12 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
   /// 按钮的动作：右键、⌃点弹菜单；15–26 的左键开 / 收主界面（27 上左键走 expandedInterfaceDelegate，到不了这里）
   @objc private func clicked() {
-    if Self.showsMenu(NSApp.currentEvent) || prefersMenu() { return showMenu() }
+    if Self.showsMenu(NSApp.currentEvent) { return showMenu() }
     // 27 上左键归 expandedInterfaceDelegate：哪天也送到这里来，别开两次
     #if compiler(>=6.4)
       if #available(macOS 27, *) { return }
     #endif
+    if prefersMenu() { return showMenu() }
     if homeIsOpen() { closeHome() } else { expand() }
   }
 

@@ -4,11 +4,11 @@
 
 ## 6. 各界面规范 · 状态屏
 
-- **皮肤**：HUD 家族，**永远深色**（`.environment(\.colorScheme, .dark)`，颜色只从 `Style.HUD` 取），不跟设置里的外观。整屏只有一处强调色：退出提示的进度环（`Style.Shot.accent`，截图家族那个不随深浅的强调色）。家族色 `Style.Family.statusScreen`（systemBrown，告示牌的木色）只用在种类色块上：设置侧栏和页头、快捷键页、速查表、启动器结果、菜单栏子菜单。功能本身的符号 `hand.raised.fill`；各个状态的图标是动画表情（见下「动画表情」）。
-- **三种样式**（`StatusPreset.Look`，底色 `StatusScreenPanel.backdrop`）：
+- **皮肤**：HUD 家族，**永远深色**（`.environment(\.colorScheme, .dark)`，颜色只从 `Style.HUD` 取），不跟设置里的外观。整屏只有一处强调色：退出提示的进度环（`Style.Shot.accent`，截图家族那个不随深浅的强调色）。家族色 `Style.Family.statusScreen`（systemBrown，告示牌的木色）只用在种类色块上：设置侧栏和页头、快捷键页、速查表、启动器结果、菜单栏子菜单，和在状态屏里时菜单栏图标右下角的小圆点。功能本身的符号 `hand.raised.fill`；各个状态的图标是动画表情（见下「动画表情」）。
+- **四种样式**（`StatusPreset.Look`，底色 `StatusScreenPanel.backdrop`）：
   - 熄屏 `blackout`：纯黑、**什么都不显示**（对着光擦屏幕要看得见灰）；有人碰了才在底部浮出退出提示。
   - 告示 `sign`：纯黑底，中间一列直接浮在黑底上。
-  - 不遮屏 `clear`（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 B1–B9）：不盖屏。每块屏顶部正中、菜单栏（刘海）下面 8 pt 一枚 HUD 胶囊（`StatusScreen.clearFrame`，面板 420 × 40、透明处点穿）：表情 22 pt（按住时外面一圈 30 pt 的进度环，`Style.Shot.accent`）+ 标题 13 semibold + 「按住 [Esc] 退出」secondary；进入时、挡下一次触碰时展开 3 秒（`snap`），平时收成只剩表情的小圆；被挡下时整枚晃一下（同标题的 `Shake`）。不藏指针、不冒眼睛、不解动画帧（表情是静止画面）、不从选状态的卡片长出来。设置里选它时样式下面一句「屏幕照常显示，只拦键盘（和触控板）」，再多一行开关「鼠标和触控板也拦」。预览是示意桌面 + 7 pt 菜单栏 + 展开的胶囊。菜单栏图标在状态屏里时右下角一个状态屏家族色（棕）底白色举手的小圆点（`StatusItem.statusScreenOn`）。截图自检 `status-screen-clear-*`。
+  - 不遮屏 `clear`（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 B1–B9）：不盖屏。每块屏顶部正中、菜单栏（刘海）下面 8 pt 一枚 HUD 胶囊（`StatusScreen.clearFrame`，面板 420 × 40、透明处点穿）：表情 22 pt（按住时外面一圈 30 pt 的进度环，`Style.Shot.accent`）+ 标题 13 semibold + 「按住 [Esc] 退出」secondary；进入时、挡下一次触碰时展开 3 秒（`snap`），平时收成只剩表情的小圆；被挡下时整枚晃一下（同标题的 `Shake`）。不藏指针、不冒眼睛（只解自己那个表情的动画帧）、不从选状态的卡片长出来；面板四周留 16 pt 透明的余量（`clearMargin`），按住认的只是看得见的胶囊（`clearHit`）；增强对比度时那句退出提示用 `HUD.text`。设置里选它时样式下面一句「屏幕照常显示，只拦键盘」（打开下面的开关后是「屏幕照常显示，拦住键盘、鼠标和触控板」），再多一行开关「鼠标和触控板也拦」。预览是示意桌面 + 24 pt 菜单栏（画布坐标，缩小后约 7 pt）+ 展开的胶囊。菜单栏图标在状态屏里时右下角一个状态屏家族色（棕）底白色举手的小圆点（`StatusItem.statusScreenExit`，悬停写 `StatusScreen.exitWording`）。截图自检 `status-screen-clear-*`。
   - 透出 `dim`：整屏压暗 `Style.HUD.scrim`（black 0.68，增强对比度 0.82），后面的窗口还看得见；中间一列**垫一块 HUD 底板**（`hudSkin` + `Style.Radius.panel` 连续圆角，内边距横 标题字号 × 0.7、纵 × 0.55）——不垫的话说明和小字会和后面窗口里的字叠在一起读不出来（第 1 批截图自检实测）。压暗不要为了「字更清楚」调深：这个样式就是要看得见后面的进度。不做模糊（拍板不做）。
 - **中间一列**（告示牌，要隔着三米看得清）：表情（选了才显示，边长 = 标题字号 × 1.3）→ 标题 → 说明 → 小字，居中，左右各留屏宽 10%。
   - 标题：SF Pro Rounded Bold，字号 = 屏高 × 0.075、夹在 44–96（`StatusScreenView.titleSize`），`HUD.text`，最多两行、放不下缩到一半。这是品牌 Rounded 字体在关于页、引导、空状态之外登记的第四处；中文没有圆体字形，只有拉丁字母和数字变圆。

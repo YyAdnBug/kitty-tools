@@ -84,7 +84,7 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
 
   /// 设置里样式下面那一句（不遮屏分拦不拦鼠标）
   var styleExplanation: String {
-    if style == .clear, blocksPointer { return String(localized: "屏幕照常显示，只拦键盘和触控板") }
+    if style == .clear, blocksPointer { return String(localized: "屏幕照常显示，拦住键盘、鼠标和触控板") }
     return style.explanation
   }
 
@@ -164,7 +164,7 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
     }
   }
 
-  /// 自带的三个（存进偏好、同步、导出的就是这份中文原文：拍板 D6 存原文、显示时翻。显示用 displayTitle / displayDetail，
+  /// 自带的四个（存进偏好、同步、导出的就是这份中文原文：拍板 D6 存原文、显示时翻。显示用 displayTitle / displayDetail，
   /// 按 id + 标题是不是自带标题的某种语言写法认出没改过的那几个）
   static let builtIn = [
     StatusPreset(

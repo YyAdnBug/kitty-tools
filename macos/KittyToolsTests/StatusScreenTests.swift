@@ -90,16 +90,28 @@ struct StatusScreenTests {
     #expect(keys.styleExplanation != StatusPreset.Look.clear.explanation)
   }
 
-  /// 不遮屏的胶囊：顶部正中、菜单栏（刘海）下面；只拦键盘时拦截只收键盘那几类；不冒眼睛、不解帧
+  /// 不遮屏的胶囊：顶部正中、菜单栏（刘海）下面，面板四周留出余量；按住认的只是看得见的那一块；
+  /// 只拦键盘时拦截只收键盘那几类；不冒眼睛，只解自己的表情
   @Test func clearStyleSession() {
-    let frame = StatusScreen.clearFrame(
-      screen: CGRect(x: 0, y: 0, width: 1512, height: 982), visibleTop: 945)
-    #expect(frame.midX == 756 && frame.maxY == 945 - StatusScreen.clearGap)
-    #expect(frame.size == StatusScreen.clearSize)
+    let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let margin = StatusScreen.clearMargin
+    let frame = StatusScreen.clearFrame(screen: screen, visibleTop: 945)
+    #expect(frame.midX == 756 && frame.maxY == 945 - StatusScreen.clearGap + margin)
+    #expect(frame.width == StatusScreen.clearSize.width + margin * 2)
+    #expect(frame.height == StatusScreen.clearSize.height + margin * 2)
+    // 菜单栏自动隐藏（看得见的顶到了屏幕顶）时仍躲开刘海
+    let hidden = StatusScreen.clearFrame(screen: screen, visibleTop: 982, safeTop: 37)
+    #expect(hidden.maxY == 982 - 37 - StatusScreen.clearGap + margin)
+    let collapsed = StatusScreen.clearHit(panel: frame, expanded: false)
+    #expect(collapsed.width == StatusScreen.clearSize.height && collapsed.midX == frame.midX)
+    #expect(collapsed.midY == frame.midY)
+    #expect(
+      StatusScreen.clearHit(panel: frame, expanded: true).width == StatusScreen.clearSize.width)
     #expect(Set(InputBlock.keyboardTypes).isSubset(of: Set(InputBlock.types)))
     #expect(!InputBlock.keyboardTypes.contains(CGEventType.leftMouseDown.rawValue))
     #expect(!StatusScreen.peeks(.clear, animates: true))
-    #expect(StatusScreen.emojiToDecode(StatusPreset.builtIn[3], animates: true).isEmpty)
+    #expect(StatusScreen.emojiToDecode(StatusPreset.builtIn[3], animates: true) == ["glowing-star"])
+    #expect(StatusScreen.emojiToDecode(StatusPreset.builtIn[3], animates: false).isEmpty)
   }
 
   @Test func builtInShownInInterfaceLanguage() throws {

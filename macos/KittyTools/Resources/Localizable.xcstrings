@@ -11432,7 +11432,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Uncovered"
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "不遮屏时：用鼠标按住屏幕顶上的胶囊 2 秒，或点菜单栏图标里的「退出」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Clear style: hold the pill at the top of the screen for 2 seconds, or choose Exit from the menu bar icon"
           }
         }
       }
@@ -20255,16 +20265,6 @@
         }
       }
     },
-    "在状态屏里：按住 Esc 两秒退出" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Status Screen is on: hold Esc for 2 seconds to exit"
-          }
-        }
-      }
-    },
     "在现在的键盘布局下 %@ 会打出「%@」，设成全局后别的 App 里就打不出这个字了" : {
       "localizations" : {
         "en" : {
@@ -22453,12 +22453,12 @@
         }
       }
     },
-    "屏幕照常显示，只拦键盘和触控板" : {
+    "屏幕照常显示，拦住键盘、鼠标和触控板" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The screen stays visible; only the keyboard and trackpad are blocked"
+            "value" : "The screen stays visible; the keyboard, mouse and trackpad are blocked"
           }
         }
       }
@@ -29550,12 +29550,12 @@
         }
       }
     },
-    "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒。到了自动结束的时间、解锁电脑回来时，也会结束。" : {
+    "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点菜单栏图标里的「退出」）。到了自动结束的时间、解锁电脑回来时，也会结束。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold Esc for 2 seconds, or move the mouse and hold the notice that appears at the bottom of the screen for 2 seconds. It also ends at its end time, or when you unlock your Mac."
+            "value" : "Hold Esc for 2 seconds, or move the mouse and hold the notice that appears at the bottom of the screen for 2 seconds (in the Clear style, hold the pill at the top, or choose Exit from the menu bar icon). It also ends at its end time, or when you unlock your Mac."
           }
         }
       }
@@ -48576,7 +48576,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exit %@"
+            "value" : "Exit “%@”"
           }
         }
       }

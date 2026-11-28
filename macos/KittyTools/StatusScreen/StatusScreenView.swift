@@ -307,7 +307,9 @@ struct StatusScreenView: View {
               KeyCap("Esc")
               Text(StatusScreen.hintExit)
             }
-            .foregroundStyle(Color(nsColor: Style.HUD.secondaryText))
+            .foregroundStyle(
+              Color(nsColor: contrast == .increased ? Style.HUD.text : Style.HUD.secondaryText)
+            )
             .fixedSize()
           }
         }

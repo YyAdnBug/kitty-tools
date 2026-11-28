@@ -11,7 +11,8 @@
 // 主线程外把这个状态的表情和「眼睛」的帧解好（进入不等它，解完之前画面显示静止画面），各块屏共用一份，锁屏、退出时放掉。
 // 不遮屏样式（2026-11-28 issue #60，拍板页 B1–B9）：面板不盖屏，每块屏顶部正中一枚小胶囊（表情 + 标题 + 怎么退出），它就是当 key
 // 的那块面板；进入时、挡下一次触碰时展开 3 秒，平时缩成只剩表情的小圆。不藏指针、不冒眼睛；「鼠标和触控板也拦」关着时拦截只收键盘，
-// 鼠标挪动不展开胶囊，菜单栏图标点开是菜单（最上面一项「退出「X」」，requestExit）。退出照旧：按住 Esc 或按住胶囊两秒。
+// 鼠标挪动不展开胶囊、点一下胶囊才展开；在状态屏里菜单栏图标点开是菜单、只有一项「退出「X」」（requestExit）。
+// 只拦键盘时别的窗口拿走 key 不抢回来，安全输入开着才抢（panelResignedKey）。退出照旧：按住 Esc 或按住胶囊两秒。
 
 import AppKit
 import Observation
@@ -336,22 +337,36 @@ import Observation
     animates && style != .blackout && style != .clear
   }
 
-  /// 不遮屏的胶囊面板多大：宽按最长的标题留够（字超出就截），高同退出提示
+  /// 不遮屏的胶囊最大多大：宽按最长的标题留够（字超出就截），高同退出提示
   static let clearSize = CGSize(width: 420, height: 40)
   /// 胶囊离菜单栏（刘海）下沿多远
   static let clearGap: CGFloat = 8
+  /// 面板比胶囊四周多出来的透明余量：放得下玻璃的边光、阴影和被碰时左右晃的那几点（透明处点穿）
+  static let clearMargin: CGFloat = 16
 
-  /// 不遮屏的胶囊面板放在哪（纯函数）：屏幕顶部正中、菜单栏下面（visibleTop = 那块屏 visibleFrame 的上沿，有刘海时它在刘海下面）
-  static func clearFrame(screen: CGRect, visibleTop: CGFloat) -> CGRect {
-    CGRect(
+  /// 不遮屏的面板放在哪（纯函数）：胶囊在屏幕顶部正中、菜单栏和刘海下面 clearGap，面板四周再多 clearMargin。
+  /// visibleTop = 那块屏 visibleFrame 的上沿；菜单栏自动隐藏时它是屏幕顶，有刘海的屏再按 safeTop（刘海那一截）兜一道
+  static func clearFrame(screen: CGRect, visibleTop: CGFloat, safeTop: CGFloat = 0) -> CGRect {
+    let top = min(visibleTop, screen.maxY - safeTop, screen.maxY)
+    return CGRect(
       x: screen.midX - clearSize.width / 2,
-      y: min(visibleTop, screen.maxY) - clearGap - clearSize.height,
-      width: clearSize.width, height: clearSize.height)
+      y: top - clearGap - clearSize.height,
+      width: clearSize.width, height: clearSize.height
+    ).insetBy(dx: -clearMargin, dy: -clearMargin)
   }
 
-  /// 菜单栏里的「退出「X」」：不遮屏、而且鼠标没拦着时才有（拦着的话点不到菜单栏）
+  /// 按住胶囊退出时认的那一块（纯函数）：面板正中、看得见的胶囊——收着时是表情那个小圆，展开时是整条（面板里透明的余量不算）
+  static func clearHit(panel: CGRect, expanded: Bool) -> CGRect {
+    let width = expanded ? clearSize.width : clearSize.height
+    return CGRect(
+      x: panel.midX - width / 2, y: panel.midY - clearSize.height / 2, width: width,
+      height: clearSize.height)
+  }
+
+  /// 菜单栏里的「退出「X」」：在状态屏里就只给它（平时只有不遮屏、鼠标没拦着时点得到菜单栏；拦截被系统短暂停用、
+  /// 读屏「显示菜单」时也别冒出截图这些用不了键盘的动作）
   var exitableTitle: String? {
-    guard isActive, let preset, preset.style == .clear, !preset.stopsPointer else { return nil }
+    guard isActive, let preset else { return nil }
     return preset.displayTitle
   }
 
@@ -363,8 +378,11 @@ import Observation
 
   /// 进入时要解哪些表情的帧（纯函数）：这个状态自己的（选了才有）和眼睛；熄屏样式什么都不显示、动画不做时一个都不解
   static func emojiToDecode(_ preset: StatusPreset, animates: Bool) -> [String] {
+    let own = preset.symbol.isEmpty ? [] : [preset.symbol]
+    // 不遮屏的胶囊上只有自己的表情、不冒眼睛
+    if preset.style == .clear { return animates ? own : [] }
     guard peeks(preset.style, animates: animates) else { return [] }
-    return (preset.symbol.isEmpty ? [] : [preset.symbol]) + [StatusEmoji.eyes]
+    return own + [StatusEmoji.eyes]
   }
 
   /// 哪块屏的面板当 key：鼠标所在的那块，都不在就第一块
@@ -448,7 +466,8 @@ import Observation
     if preset.style == .clear { revealHint() }
     // 菜单跟踪、模态期间也要走：定时器都挂 common 模式。小字精确到秒，每秒走一下；熄屏样式什么都不显示，
     // 每分钟一下就够（确认拦截还开着）
-    let beat: TimeInterval = preset.style == .blackout ? 60 : 1
+    // 不遮屏的胶囊上也没有读秒的东西
+    let beat: TimeInterval = preset.style == .blackout || preset.style == .clear ? 60 : 1
     tickTimer = schedule(
       Timer(fire: startedAt + beat, interval: beat, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.tick() }
@@ -530,7 +549,10 @@ import Observation
     guard isActive, !isLocked else { return }
     let clear = preset?.style == .clear
     let screens = NSScreen.screens.map {
-      clear ? Self.clearFrame(screen: $0.frame, visibleTop: $0.visibleFrame.maxY) : $0.frame
+      clear
+        ? Self.clearFrame(
+          screen: $0.frame, visibleTop: $0.visibleFrame.maxY, safeTop: $0.safeAreaInsets.top)
+        : $0.frame
     }
     let growing =
       Style.reduceMotion ? nil : card.map { Self.growingIndex(card: $0, screens: screens) }
@@ -568,8 +590,17 @@ import Observation
     keyTimer = schedule(
       Timer(timeInterval: 0.3, repeats: false) { [weak self] _ in
         MainActor.assumeIsolated {
-          self?.keyTimer = nil
-          self?.takeKey()
+          guard let self else { return }
+          self.keyTimer = nil
+          // 只拦键盘的不遮屏：鼠标能用，点了别的窗口是正常在用。普通按键拦截吞得到，只有安全输入开着（拦截看不到按键）时
+          // 才抢回 key；别的时候隔 0.3 秒再看一眼、不抢（不然别的 App 刚点开的弹出面板马上失焦收起、输入框光标一直闪没）。
+          // ponytail: 点进别的 App 的密码框到这里看到安全输入之间最多 0.3 秒，这期间打的字会进那个框
+          if self.preset?.stopsPointer == false, !self.panels.contains(where: \.isKeyWindow),
+            HotKeyCenter.SecureInputBlock.current() == nil
+          {
+            return self.panelResignedKey()
+          }
+          self.takeKey()
         }
       })
   }
@@ -591,7 +622,7 @@ import Observation
     // 不遮屏：胶囊一直在（收着时是小圆），按住它就是按住退出提示
     let hints =
       preset?.style == .clear
-      ? panels.map(\.frame)
+      ? panels.map { Self.clearHit(panel: $0.frame, expanded: showsHint || isHolding) }
       : showsHint ? panels.map { Self.hintFrame(in: $0.frame).insetBy(dx: -8, dy: -8) } : []
     let touched = hold.handle(event, at: now, hints: hints)
     syncHold()
@@ -833,6 +864,8 @@ import Observation
     releaseFrames()
     if hotKeysWereActive { hotKeys?.reload() }
     // 按着的键（按住退出的 esc / 左键）还没松：拦截留到松开，最多 lingerLimit 秒；App 要退出、没有键按着就当场作废
+    // 鼠标没拦着时用鼠标按住胶囊退出的：面板收掉了、拦截又不收鼠标，那一下松开谁都收不到，不等它
+    if preset.stopsPointer == false { _ = hold.handle(.leftUp, at: .now) }
     if reason == .quit || !hold.isAnythingDown(at: .now) {
       endLinger()
     } else {
