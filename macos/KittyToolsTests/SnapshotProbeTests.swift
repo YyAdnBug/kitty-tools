@@ -1740,6 +1740,19 @@ struct SnapshotProbeTests {
     try shot("status-screen-sign", presets[2], hint: true)
     try shot("status-screen-dim", presets[1], hint: true, held: 0.5)
     try shot("status-screen-dim-contrast", presets[1], hint: true, contrast: .increased)
+    // 不遮屏（issue #60）：胶囊面板本身那么大（展开、收着、按住到一半）；整块屏的样子看设置里的预览
+    for (name, hint, held) in [
+      ("expanded", true, 0.0), ("collapsed", false, 0.0), ("held", true, 0.5),
+    ] {
+      let screen = StatusScreen(
+        showing: presets[3], startedAt: startedAt, elapsed: 65, showsHint: hint, held: held)
+      try snapshot(
+        StatusScreenView(screen: screen), size: StatusScreen.clearSize, dark: false,
+        to: "\(out)/status-screen-clear-\(name).png")
+    }
+    try snapshot(
+      StatusPreview(preset: presets[3]).frame(width: 480), size: NSSize(width: 480, height: 300),
+      dark: false, to: "\(out)/status-screen-clear-preview.png")
     let custom = StatusPreset(
       id: "custom", title: "正在导出年度报告的全部视频素材，请不要合上盖子", detail: "预计下午四点半结束，有事打我手机；这台电脑不要断电、不要拔硬盘",
       symbol: "", style: .dim, power: .displayOn, autoEndMinutes: 0)

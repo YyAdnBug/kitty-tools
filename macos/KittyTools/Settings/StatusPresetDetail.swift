@@ -86,9 +86,13 @@ struct StatusPresetDetail: View {
           ForEach(StatusPreset.Look.allCases, id: \.self) { Text($0.title).tag($0) }
         } label: {
           Text("样式")
-          Text(editing.style.explanation)
+          Text(editing.styleExplanation)
         }
         .pickerStyle(.segmented)
+        // 不遮屏才分拦不拦鼠标（issue #60 B2）：键盘一直拦；关掉时鼠标能用，按住胶囊或从菜单栏退出
+        if editing.style == .clear {
+          Toggle("鼠标和触控板也拦", isOn: binding.blocksPointer)
+        }
         StatusPreview(preset: stored, animated: true)
       }
       Section {

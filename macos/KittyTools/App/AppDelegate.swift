@@ -183,7 +183,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     screen.onExit = { [unowned self] in
       if Feature.reminders.isOn { reminders.recheck() }
       mediaKeys.resume()
+      statusItem?.statusScreenOn = false
     }
+    // 菜单栏图标右下角挂状态屏的角标（不遮屏时屏幕上看得到它；issue #60 B5）
+    screen.onEnter = { [unowned self] in statusItem?.statusScreenOn = true }
     return screen
   }()
   /// 保持唤醒（第一个插件，PLAN §10「保持唤醒」）：起停跟着插件添没添加（applyFeatures），开始 / 结束在岛上说一声

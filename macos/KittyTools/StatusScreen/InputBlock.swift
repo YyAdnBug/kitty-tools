@@ -2,7 +2,8 @@
 // 只吞音量 / 亮度那五个键、SmoothScroll/ScrollTap.swift 只吞不连续的鼠标滚轮、FinderMenu/FinderKeys.swift 接访达里的 ⌘X / ⌘V；
 // 规矩见 mac-overlay-panel §11）。
 // 会话层、头插、会吞事件的拦截（只要「辅助功能」授权，第 0 批实测）：按键、修饰键、鼠标键、滚轮、手势一律吞，媒体 / 亮度这类键
-// 也吞；鼠标移动和左键、右键拖动不拦（退出提示靠鼠标移动浮出来）。吞掉之后别的 App、系统快捷键、注册成全局热键的组合都收不到。
+// 也吞；鼠标移动和左键、右键拖动不拦（退出提示靠鼠标移动浮出来）。不遮屏样式关了「鼠标和触控板也拦」时只收键盘那几类
+// （keyboardTypes，2026-11-28 issue #60）。吞掉之后别的 App、系统快捷键、注册成全局热键的组合都收不到。
 // 安全输入开着时（密码框、终端的「安全键盘输入」）拦截一个按键都看不到，那时按键靠 key 面板接（StatusScreenPanel）。
 // 向上只报退出判断和「挡下几次」要的那几样（Event）：修饰键也当键报（按下 / 松开看它那一位标志在不在），大写锁定每按一下
 // 翻一次、没有「按着」，报成一次触碰。回调在主线程（源加在主运行环上）；主线程卡住时系统会停用拦截、
@@ -28,6 +29,8 @@ final class InputBlock {
   /// 要拦的事件类型（CGEventType 的原始值）：左右键 1–4、按键和修饰键 10–12、媒体键 14、手势 18–20 / 29–31、滚轮 22、
   /// 其他鼠标键 25–27。都是第 0 批实测系统会留下的；**没有 5 / 6 / 7**（鼠标移动、左右键拖动）
   static let types: [UInt32] = [1, 2, 3, 4, 10, 11, 12, 14, 18, 19, 20, 22, 25, 26, 27, 29, 30, 31]
+  /// 只拦键盘时（不遮屏、鼠标和触控板不拦，issue #60）：按键、修饰键、媒体键。比 types 少收，不多收（mac-overlay-panel §11）
+  static let keyboardTypes: [UInt32] = [10, 11, 12, 14]
   /// 带了就算「带修饰键」的那四个：⇧ ⌃ ⌥ ⌘（大写锁定、fn 不算）
   private static let modifierMask =
     CGEventFlags.maskShift.rawValue | CGEventFlags.maskControl.rawValue
@@ -52,10 +55,12 @@ final class InputBlock {
   /// 暂停着（锁屏期间）：不吞、不报，系统的停用通知来了也不重新打开
   private(set) var isPaused = false
 
-  /// 建不起来（没有辅助功能授权）返回 nil
-  init?(onEvent: @escaping (Event) -> Void) {
+  /// 建不起来（没有辅助功能授权）返回 nil。pointer：鼠标和触控板也拦（不遮屏里能关，只拦键盘）
+  init?(pointer: Bool = true, onEvent: @escaping (Event) -> Void) {
     self.onEvent = onEvent
-    let mask = Self.types.reduce(CGEventMask(0)) { $0 | CGEventMask(1) << CGEventMask($1) }
+    let mask = (pointer ? Self.types : Self.keyboardTypes).reduce(CGEventMask(0)) {
+      $0 | CGEventMask(1) << CGEventMask($1)
+    }
     // 回调拿到的是这个指针：拦截活着就不能让自己被放掉，这一份引用到 invalidate 才还
     let retained = Unmanaged.passRetained(self)
     let created = CGEvent.tapCreate(

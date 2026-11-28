@@ -32,6 +32,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
   var openHome: (NSRect) -> Void = { _ in }
   var closeHome: () -> Void = {}
   var homeIsOpen: () -> Bool = { false }
+  /// 左键也出菜单（在状态屏里，issue #60 B6）
+  var prefersMenu: () -> Bool = { false }
   private var isWorking = false
   private var isApplying = false
   /// 按钮上现在是哪种图（nil = 还没设）
@@ -39,6 +41,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
   private let badge = BadgeDot(.update)
   private let pauseBadge = BadgeDot(.paused)
   private let lockBadge = BadgeDot(.lock)
+  private let statusBadge = BadgeDot(.statusScreen)
   /// 有新版本（Updater.available 的版本号，AppDelegate 给）：图标右上角出小圆点、悬停提示写版本号；nil = 没有
   var updateVersion: String? {
     didSet { if updateVersion != oldValue { applyBadge() } }
@@ -50,6 +53,10 @@ final class StatusItem: NSObject, NSMenuDelegate {
   /// 安全输入挡着只带 ⌥ 的快捷键（HotKeyCenter.onSecureInputChange）：右下角橙色小锁（压过暂停角标），悬停说是谁开着、怎么关
   var secureInput: HotKeyCenter.SecureInputBlock? {
     didSet { if secureInput != oldValue { applyBadge() } }
+  }
+  /// 在状态屏里（issue #60 B5，不遮屏时屏幕上看得到菜单栏）：右下角状态屏家族色的小圆点（压过暂停角标，让小锁）
+  var statusScreenOn = false {
+    didSet { if statusScreenOn != oldValue { applyBadge() } }
   }
 
   /// 图标样式（设置 › 通用「图标样式」）：单色 = 角色剪影模板图（跟着菜单栏深浅反色）；彩色 = 完整的 App 图标
@@ -139,12 +146,14 @@ final class StatusItem: NSObject, NSMenuDelegate {
       secureInput.map { $0.summary + "\n" + $0.advice },
       updateVersion.map { String(localized: "有新版本 \($0)") },
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
+      statusScreenOn ? String(localized: "在状态屏里：按住 Esc 两秒退出") : nil,
     ].compactMap(\.self)
     button.toolTip = tips.isEmpty ? nil : tips.joined(separator: "\n")
     let icon = button.image?.size
     for (view, shown, frame) in [
       (badge, updateVersion != nil, Self.badgeFrame),
-      (pauseBadge, clipboardPaused && secureInput == nil, Self.pauseFrame),
+      (pauseBadge, clipboardPaused && secureInput == nil && !statusScreenOn, Self.pauseFrame),
+      (statusBadge, statusScreenOn && secureInput == nil, Self.pauseFrame),
       (lockBadge, secureInput != nil, Self.pauseFrame),
     ] {
       guard shown, let icon else {
@@ -230,7 +239,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
 
   /// 按钮的动作：右键、⌃点弹菜单；15–26 的左键开 / 收主界面（27 上左键走 expandedInterfaceDelegate，到不了这里）
   @objc private func clicked() {
-    if Self.showsMenu(NSApp.currentEvent) { return showMenu() }
+    if Self.showsMenu(NSApp.currentEvent) || prefersMenu() { return showMenu() }
     // 27 上左键归 expandedInterfaceDelegate：哪天也送到这里来，别开两次
     #if compiler(>=6.4)
       if #available(macOS 27, *) { return }
@@ -331,6 +340,11 @@ final class StatusItem: NSObject, NSMenuDelegate {
       didBegin expandedInterfaceSession: NSStatusItemExpandedInterfaceSession
     ) {
       if Self.showsMenu(NSApp.currentEvent) { return expandedInterfaceSession.cancel() }
+      // 在状态屏里：左键也出菜单（收掉系统的展开，自己从按钮上弹）
+      if prefersMenu() {
+        expandedInterfaceSession.cancel()
+        return showMenu()
+      }
       expand()
     }
 
@@ -350,6 +364,8 @@ private final class BadgeDot: NSView {
     case paused
     /// 安全输入挡着快捷键：橙底白色小锁（警示色，同主界面那行橙字）
     case lock
+    /// 在状态屏里：状态屏家族色（棕）底白色举手
+    case statusScreen
   }
 
   private let kind: Kind
@@ -367,13 +383,15 @@ private final class BadgeDot: NSView {
     case .update:
       NSColor(Style.brand).setFill()
       NSBezierPath(ovalIn: bounds).fill()
-    case .lock:
-      NSColor.systemOrange.setFill()
+    case .lock, .statusScreen:
+      (kind == .lock ? NSColor.systemOrange : NSColor(Style.Family.statusScreen)).setFill()
       NSBezierPath(ovalIn: bounds).fill()
       let config = NSImage.SymbolConfiguration(pointSize: bounds.height * 0.55, weight: .bold)
         .applying(.init(paletteColors: [.white]))
       guard
-        let lock = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
+        let lock = NSImage(
+          systemSymbolName: kind == .lock ? "lock.fill" : "hand.raised.fill",
+          accessibilityDescription: nil)?
           .withSymbolConfiguration(config)
       else { return }
       let size = lock.size

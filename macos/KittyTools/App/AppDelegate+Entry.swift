@@ -198,6 +198,7 @@ extension AppDelegate {
       awake: Feature.keepAwake.isOn && keepAwake.sessionEnd != nil,
       statusPresets: StatusPreset.load(),
       statusEntersFirst: UserDefaults.standard.bool(forKey: Prefs.statusScreenHotKeyEntersFirst),
+      statusExitTitle: statusScreen.exitableTitle,
       features: Feature.enabled)
   }
 

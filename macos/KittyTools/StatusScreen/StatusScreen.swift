@@ -9,6 +9,9 @@
 // 两边喂给同一个 handle(_:)。退出之后拦截留到按着的键松开才作废（最多 2 秒），不然按住的 esc 连发会落进前台 App。
 // 告示上的动画（第 5 批，Z15a–Z18a）：做不做在进入时定（设置里的总开关、系统的「减弱动态效果」）；要做的话进入后在
 // 主线程外把这个状态的表情和「眼睛」的帧解好（进入不等它，解完之前画面显示静止画面），各块屏共用一份，锁屏、退出时放掉。
+// 不遮屏样式（2026-11-28 issue #60，拍板页 B1–B9）：面板不盖屏，每块屏顶部正中一枚小胶囊（表情 + 标题 + 怎么退出），它就是当 key
+// 的那块面板；进入时、挡下一次触碰时展开 3 秒，平时缩成只剩表情的小圆。不藏指针、不冒眼睛；「鼠标和触控板也拦」关着时拦截只收键盘，
+// 鼠标挪动不展开胶囊，菜单栏图标点开是菜单（最上面一项「退出「X」」，requestExit）。退出照旧：按住 Esc 或按住胶囊两秒。
 
 import AppKit
 import Observation
@@ -60,6 +63,8 @@ import Observation
   @ObservationIgnored var isBusy: () -> Bool = { false }
   /// 退出之后（App 退出时不调）：在状态屏里时到点的提醒这会儿再看（2026-11-04 提醒 C11）
   @ObservationIgnored var onExit: () -> Void = {}
+  /// 进入了（菜单栏图标挂角标）
+  @ObservationIgnored var onEnter: () -> Void = {}
 
   /// 在状态屏里（退出的那一刻就不算了，面板可能还在淡出、拦截可能还在等按着的键松开）
   @ObservationIgnored private(set) var isActive = false
@@ -328,7 +333,32 @@ import Observation
 
   /// 冒不冒眼睛（纯函数；隔一阵自己冒、有人碰键盘鼠标时冒都看它）：动画做着才冒，熄屏样式不冒（要保持纯黑）
   static func peeks(_ style: StatusPreset.Look, animates: Bool) -> Bool {
-    animates && style != .blackout
+    animates && style != .blackout && style != .clear
+  }
+
+  /// 不遮屏的胶囊面板多大：宽按最长的标题留够（字超出就截），高同退出提示
+  static let clearSize = CGSize(width: 420, height: 40)
+  /// 胶囊离菜单栏（刘海）下沿多远
+  static let clearGap: CGFloat = 8
+
+  /// 不遮屏的胶囊面板放在哪（纯函数）：屏幕顶部正中、菜单栏下面（visibleTop = 那块屏 visibleFrame 的上沿，有刘海时它在刘海下面）
+  static func clearFrame(screen: CGRect, visibleTop: CGFloat) -> CGRect {
+    CGRect(
+      x: screen.midX - clearSize.width / 2,
+      y: min(visibleTop, screen.maxY) - clearGap - clearSize.height,
+      width: clearSize.width, height: clearSize.height)
+  }
+
+  /// 菜单栏里的「退出「X」」：不遮屏、而且鼠标没拦着时才有（拦着的话点不到菜单栏）
+  var exitableTitle: String? {
+    guard isActive, let preset, preset.style == .clear, !preset.stopsPointer else { return nil }
+    return preset.displayTitle
+  }
+
+  /// 菜单栏「退出「X」」：没设退出密码直接退出，设了的同按住满了——浮出密码框
+  func requestExit() {
+    guard isActive, !isLocked else { return }
+    holdCompleted()
   }
 
   /// 进入时要解哪些表情的帧（纯函数）：这个状态自己的（选了才有）和眼睛；熄屏样式什么都不显示、动画不做时一个都不解
@@ -379,7 +409,10 @@ import Observation
     // 退出密码趁键盘鼠标还没被拦先读好（钥匙串万一要弹确认框，这时还点得了）。读不到就当没设：
     // 宁可少一道验证，也不把人关在里面
     let passcode = Passcode.load()
-    guard let block = InputBlock(onEvent: { [weak self] in self?.handle($0) }) else {
+    guard
+      let block = InputBlock(
+        pointer: preset.stopsPointer, onEvent: { [weak self] in self?.handle($0) })
+    else {
       island?.show("没能进入状态屏", detail: "键盘鼠标的拦截没建起来", tone: .error)
       return
     }
@@ -408,9 +441,11 @@ import Observation
     hidePanels()
     hotKeysWereActive = hotKeys?.isActive ?? false
     hotKeys?.suspend()
-    arrangePanels(growingFrom: card)
+    // 不遮屏的面板是顶上一枚小胶囊：不从卡片长出来；一进来先展开一会儿，说清楚怎么退出
+    arrangePanels(growingFrom: preset.style == .clear ? nil : card)
     setActivity(preset.power)
     hideCursor()
+    if preset.style == .clear { revealHint() }
     // 菜单跟踪、模态期间也要走：定时器都挂 common 模式。小字精确到秒，每秒走一下；熄屏样式什么都不显示，
     // 每分钟一下就够（确认拦截还开着）
     let beat: TimeInterval = preset.style == .blackout ? 60 : 1
@@ -431,6 +466,7 @@ import Observation
     // 真进来了才记：选状态的面板下次默认选中它（菜单栏、启动器进的也算）
     UserDefaults.standard.set(preset.id, forKey: Prefs.statusScreenLastPreset)
     decodeFrames(for: preset)
+    onEnter()
   }
 
   /// 在主线程外把要动的表情解好（先这个状态自己的，再眼睛；各约 0.2–0.4 s），解完一个画面上那个就动起来。
@@ -471,8 +507,12 @@ import Observation
     activity = next
   }
 
-  /// 鼠标指针藏到下一次挪动（进入时、退出提示收起时）。本 App 不在前台，系统不一定理会：藏不掉也不碍事
-  private func hideCursor() { NSCursor.setHiddenUntilMouseMoves(true) }
+  /// 鼠标指针藏到下一次挪动（进入时、退出提示收起时）。本 App 不在前台，系统不一定理会：藏不掉也不碍事。
+  /// 不遮屏不藏：屏幕上的东西还要看、要点
+  private func hideCursor() {
+    guard preset?.style != .clear else { return }
+    NSCursor.setHiddenUntilMouseMoves(true)
+  }
 
   /// 电源：照常不拦；不睡眠只防系统闲置睡眠；屏幕常亮连显示器闲置熄灭一起防（同录屏）
   static func activityOptions(_ power: StatusPreset.Power) -> ProcessInfo.ActivityOptions? {
@@ -488,7 +528,10 @@ import Observation
   fileprivate func arrangePanels(growingFrom card: CGRect? = nil) {
     // 锁着屏时面板收着，不重排：解锁就结束了
     guard isActive, !isLocked else { return }
-    let screens = NSScreen.screens.map(\.frame)
+    let clear = preset?.style == .clear
+    let screens = NSScreen.screens.map {
+      clear ? Self.clearFrame(screen: $0.frame, visibleTop: $0.visibleFrame.maxY) : $0.frame
+    }
     let growing =
       Style.reduceMotion ? nil : card.map { Self.growingIndex(card: $0, screens: screens) }
     while panels.count > screens.count { panels.removeLast().dismiss(fading: false) }
@@ -511,7 +554,10 @@ import Observation
   /// 安全输入开着时按键靠 key 面板接：key 被别的窗口拿走了就拿回来（只 makeKey，永远不激活本 App）
   private func takeKey() {
     guard isActive, !isLocked, !panels.contains(where: \.isKeyWindow) else { return }
-    let index = Self.keyIndex(mouse: NSEvent.mouseLocation, screens: panels.map(\.frame))
+    // 不遮屏的面板只是顶上一枚胶囊：按鼠标在哪块屏挑（面板和屏幕同序）
+    let frames =
+      preset?.style == .clear ? NSScreen.screens.map(\.frame) : panels.map(\.frame)
+    let index = Self.keyIndex(mouse: NSEvent.mouseLocation, screens: frames)
     if panels.indices.contains(index) { panels[index].makeKey() }
   }
 
@@ -542,7 +588,11 @@ import Observation
     // 锁着屏：拦截暂停、面板收着，不该有事件；有也不理
     guard !isLocked else { return }
     guard !isAsking else { return typePasscode(event, at: now) }
-    let hints = showsHint ? panels.map { Self.hintFrame(in: $0.frame).insetBy(dx: -8, dy: -8) } : []
+    // 不遮屏：胶囊一直在（收着时是小圆），按住它就是按住退出提示
+    let hints =
+      preset?.style == .clear
+      ? panels.map(\.frame)
+      : showsHint ? panels.map { Self.hintFrame(in: $0.frame).insetBy(dx: -8, dy: -8) } : []
     let touched = hold.handle(event, at: now, hints: hints)
     syncHold()
     guard touched else { return }
@@ -554,7 +604,8 @@ import Observation
 
   /// 面板报鼠标挪了：一阵里（中间停不超过 1 秒）累计超过 mouseTravel 就浮出退出提示。按位置算距离，同一下挪动报两次不重复算
   private func mouseMoved() {
-    guard isActive, !isLocked else { return }
+    // 鼠标没拦着（不遮屏、只拦键盘）：挪鼠标是正常在用，不算碰、不展开胶囊
+    guard isActive, !isLocked, preset?.stopsPointer != false else { return }
     let (point, now) = (NSEvent.mouseLocation, ContinuousClock.now)
     if let lastMouse, now - lastMouse.at < .seconds(1) {
       travelled += hypot(point.x - lastMouse.point.x, point.y - lastMouse.point.y)
@@ -647,7 +698,9 @@ import Observation
   /// 眼睛也探出来、和它同起同落（Z17a）；提示被设置关掉时眼睛照冒。密码框开着时都不出
   private func revealHint() {
     guard !isAsking else { return }
-    let hint = UserDefaults.standard.bool(forKey: Prefs.statusScreenExitHint)
+    // 不遮屏的胶囊就是提示：设置里关了提示也照样展开（不然屏幕上什么都看不出来）
+    let hint =
+      preset?.style == .clear || UserDefaults.standard.bool(forKey: Prefs.statusScreenExitHint)
     let eyes = preset.map { Self.peeks($0.style, animates: animates) } ?? false
     guard hint || eyes else { return }
     showsHint = hint

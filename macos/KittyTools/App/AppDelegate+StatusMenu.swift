@@ -231,6 +231,12 @@ extension AppDelegate {
       case .statusScreen:
         addStatusScreenMenu(to: menu, state: state, isNew: freshActions.contains(.statusScreen))
       case .hotKeyBlock: addHotKeyBlockItem(to: menu)
+      case .statusScreenExit(let title):
+        // 设了退出密码的同按住满了：浮出密码框（requestExit）
+        menu.addAction(
+          "退出「\(title)」", symbol: HotKeyAction.statusScreen.symbol,
+          color: NSColor(HotKeyAction.statusScreen.color)
+        ) { [unowned self] in statusScreen.requestExit() }
       case .separator:
         // 停用快捷键那一项画不出来时别留两条挨着的分隔线
         if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }

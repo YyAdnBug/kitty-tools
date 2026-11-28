@@ -26,6 +26,8 @@ enum StatusMenuLayout {
     case reminders, statusScreen, keepAwake
     /// 在「X」中停用 / 恢复快捷键（前台是普通 App 时才画得出来）
     case hotKeyBlock
+    /// 退出正在的不遮屏状态（鼠标没拦着时，issue #60 B6）
+    case statusScreenExit(String)
     case separator
   }
 
@@ -39,6 +41,8 @@ enum StatusMenuLayout {
       if !result.isEmpty { result.append(.separator) }
       result += entries
     }
+    // 在不遮屏的状态里（鼠标没拦着，键盘拦着）：菜单里只有「退出「X」」——别的动作这时用不了键盘，开了面板也白开
+    if let title = state.statusExitTitle { return [.statusScreenExit(title)] }
     // ① 正在进行的
     var live: [Entry] = []
     if let recording = state.recording {

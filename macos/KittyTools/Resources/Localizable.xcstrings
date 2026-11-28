@@ -11427,6 +11427,16 @@
         }
       }
     },
+    "不遮屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uncovered"
+          }
+        }
+      }
+    },
     "不限" : {
       "localizations" : {
         "en" : {
@@ -20245,6 +20255,16 @@
         }
       }
     },
+    "在状态屏里：按住 Esc 两秒退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status Screen is on: hold Esc for 2 seconds to exit"
+          }
+        }
+      }
+    },
     "在现在的键盘布局下 %@ 会打出「%@」，设成全局后别的 App 里就打不出这个字了" : {
       "localizations" : {
         "en" : {
@@ -22419,6 +22439,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopped automatically because the display changed"
+          }
+        }
+      }
+    },
+    "屏幕照常显示，只拦键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen stays visible; only the keyboard is blocked"
+          }
+        }
+      }
+    },
+    "屏幕照常显示，只拦键盘和触控板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen stays visible; only the keyboard and trackpad are blocked"
           }
         }
       }
@@ -39255,6 +39295,16 @@
         }
       }
     },
+    "清洁键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Keyboard"
+          }
+        }
+      }
+    },
     "清空" : {
       "localizations" : {
         "en" : {
@@ -48521,6 +48571,16 @@
         }
       }
     },
+    "退出「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit %@"
+          }
+        }
+      }
+    },
     "退出后重新打开即生效" : {
       "localizations" : {
         "en" : {
@@ -50623,6 +50683,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reverse the mouse on its own (Magic Mouse too); the trackpad stays the same"
+          }
+        }
+      }
+    },
+    "鼠标和触控板也拦" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block mouse and trackpad too"
           }
         }
       }

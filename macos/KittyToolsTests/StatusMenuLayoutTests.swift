@@ -83,4 +83,11 @@ struct StatusMenuLayoutTests {
     #expect(Array(some.prefix(2)) == [.action(.launcher), .action(.selectionTranslate)])
     #expect(!some.contains(.action(.clipboard)))
   }
+
+  /// 在不遮屏的状态里（鼠标没拦着）：菜单里只有「退出「X」」
+  @Test func statusScreenExitOnly() {
+    var state = LauncherItem.ActionState(statusExitTitle: "清洁键盘")
+    state.features = all
+    #expect(StatusMenuLayout.entries(state) == [.statusScreenExit("清洁键盘")])
+  }
 }
