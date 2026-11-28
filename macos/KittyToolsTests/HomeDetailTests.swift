@@ -84,6 +84,29 @@ struct HomeDetailTests {
     #expect(model.armed == nil && model.stubborn.isEmpty)
   }
 
+  /// 系统服务（控制中心占着 5000）照列，但「结束」和 ⌘⌫ 都不做；/usr/bin 下的照常能结束
+  @MainActor @Test func servicesCannotBeEnded() {
+    let model = HomeModel()
+    var calls: [Int32] = []
+    model.endProcess = { entry, _ in calls.append(entry.pid) }
+    let control = Processes.Listener(
+      entry: entry(
+        673, path: "/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"),
+      ports: [5000, 7000], directory: nil)
+    let netcat = Processes.Listener(
+      entry: entry(900, path: "/usr/bin/nc"), ports: [1234], directory: nil)
+    #expect(control.entry.isService && control.entry.isSystem)
+    #expect(!netcat.entry.isService && netcat.entry.isSystem)
+    #expect(entry(1, path: "/usr/libexec/rapportd").isService)
+    model.apply([control, netcat])
+    model.end(control)
+    model.end(control)
+    #expect(model.armed == nil && calls.isEmpty)
+    model.end(netcat)
+    model.end(netcat)
+    #expect(calls == [900])
+  }
+
   /// ↑↓ 在行里走、夹在头尾；刷新后行少了，选中的夹回范围
   @MainActor @Test func selectionMoves() {
     let model = HomeModel()

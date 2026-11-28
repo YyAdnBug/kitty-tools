@@ -36,12 +36,14 @@ enum Processes {
     var label: String { app?.name ?? name }
 
     /// 系统自带的（排在后面，免得几百个系统服务把 node、python 挤到下面）
-    var isSystem: Bool {
-      [
-        "/System/", "/usr/libexec/", "/usr/sbin/", "/usr/bin/", "/sbin/", "/bin/",
-        "/Library/Apple/",
-      ]
-      .contains { path.hasPrefix($0) }
+    var isSystem: Bool { isService || ["/usr/bin/", "/bin/"].contains { path.hasPrefix($0) } }
+
+    /// 系统自己的后台服务（控制中心的隔空播放接收占着 5000 / 7000、rapportd 这类）：主界面的端口页照列（「谁占了 5000」
+    /// 常常就是它），但不给结束——结束了隔空播放、接力这些要等系统再拉起来。/usr/bin、/bin 不算：nc -l、系统自带的
+    /// 解释器跑的开发服务器在那里
+    var isService: Bool {
+      ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"]
+        .contains { path.hasPrefix($0) }
     }
   }
 

@@ -42760,6 +42760,16 @@
         }
       }
     },
+    "系统服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Service"
+          }
+        }
+      }
+    },
     "系统的工具没能运行" : {
       "localizations" : {
         "en" : {

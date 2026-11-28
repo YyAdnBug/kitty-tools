@@ -217,6 +217,8 @@ extension HomeModel {
   /// 「结束」：第一下上膛（3 秒不点退回去），第二下才做；过了一会儿还在的这一下是强制。按住 ⌘⌫ 的自动连发、三击的
   /// 第三下不算第二下（同启动器的上膛，LauncherModel.isContinuation）
   func end(_ listener: Processes.Listener) {
+    // 系统服务没有「结束」（⌘⌫ 也不行，Processes.Entry.isService）
+    guard !listener.entry.isService else { return }
     let pid = listener.entry.pid
     if armed == pid, LauncherModel.isContinuation { return }
     guard armed == pid else {
@@ -419,7 +421,11 @@ private struct PortRow: View {
         }
       }
       Spacer(minLength: 8)
-      endButton
+      if entry.isService {
+        Text("系统服务").font(.system(size: 11)).foregroundStyle(.tertiary)
+      } else {
+        endButton
+      }
     }
     .padding(.horizontal, 6)
     .frame(height: HomeDetail.portRowHeight)
