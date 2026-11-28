@@ -1,0 +1,242 @@
+// 设置 › 通用 › 菜单栏（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 A6；右键菜单瘦身页 S1
+// 定的这个位置）：菜单栏图标两项（原来在 通用 › 高级…）和主界面怎么排——图标颜色、按功能分组、主界面里的格子（开关 = 显示
+// 不显示，拖动排先后，右键和读屏上移 / 下移，同刘海岛快捷动作那页）。藏 = 主界面上少一格，快捷键、菜单、启动器照旧；
+// 功能关着、插件没添加的那几格灰着、行尾「打开…」去功能页 / 插件页，和藏分开（A8）。排法、藏法的纯函数在 Home（HomePanel.swift）。
+
+import SwiftUI
+
+struct MenuBarPage: View {
+  @AppStorage(Prefs.statusItemVisible) private var statusItemVisible = true
+  @AppStorage(Prefs.statusItemStyle) private var statusItemStyle = StatusItem.IconStyle.template
+  @AppStorage(Prefs.homeOrder) private var orderText = ""
+  @AppStorage(Prefs.homeHidden) private var hiddenText = ""
+  @AppStorage(Prefs.homeGrouped) private var grouped = true
+  @AppStorage(Prefs.homeIconStyle) private var iconStyle = Home.IconStyle.color
+  /// 此刻开着的功能（灰哪几格）：偏好变了跟着重算
+  @State private var enabled = Feature.enabled
+  @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+
+  /// 推进行行尾、页头那一句：藏了几格（这一版认识的才算）
+  static func value(hidden: String) -> LocalizedStringResource {
+    let known = Set(catalog.flatMap(\.tiles).map(\.id))
+    let count = Home.Layout.ids(hidden).filter(known.contains).count
+    if count == 0 { return "全部显示" }
+    return "藏了 \(count) 格"
+  }
+
+  /// 这台系统上有的功能的全部格子（关着的也列）
+  private static var catalog: [Home.Group] {
+    Home.catalog(available: Set(Feature.allCases.filter(\.isAvailable)))
+  }
+
+  private var layout: Home.Layout {
+    Home.Layout(
+      order: orderText, hidden: hiddenText, grouped: grouped, iconStyle: iconStyle.rawValue)
+  }
+
+  var body: some View {
+    let groups = Home.ordered(Self.catalog, order: layout.order, grouped: grouped)
+    SubpageForm(subpage: .generalMenuBar, status: Self.value(hidden: hiddenText)) {
+      statusItemSection
+      Section("主界面") {
+        LabeledContent("主界面的图标") {
+          Picker("主界面的图标", selection: $iconStyle) {
+            ForEach(Home.IconStyle.allCases) { Text($0.title).tag($0) }
+          }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .fixedSize()
+        }
+        .settingsAnchor(.generalHomeIcons)
+        Toggle("按功能分组", isOn: $grouped)
+          .settingsAnchor(.generalHomeGrouped)
+      }
+      ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+        Section {
+          List {
+            ForEach(group.tiles) { tile in
+              TileRow(
+                tile: tile, active: isActive(tile), isShown: shows(tile.id),
+                isFirst: tile.id == group.tiles.first?.id,
+                isLast: tile.id == group.tiles.last?.id,
+                open: { open(tile) }
+              ) { move(tile.id, in: groups, by: $0) }
+            }
+            .onMove { from, to in
+              var all = groups
+              all[index].tiles.move(fromOffsets: from, toOffset: to)
+              save(all[index])
+            }
+          }
+          .listStyle(.plain)
+          .scrollContentBackground(.hidden)
+          .orderedListFrame(rows: group.tiles.count)
+        } header: {
+          // 第一节的标题后面挂说明（同 InfoHeader 的样子）；分组时标题就是那一节的名字，不分组时是「主界面里的格子」
+          if index == 0 {
+            HStack(spacing: 6) {
+              if grouped { Text(group.title) } else { Text("主界面里的格子") }
+              InfoButton(
+                "关掉的只是主界面上不显示，快捷键、菜单栏菜单和启动器里照旧有。拖动调整先后；不分组时整片一起排。",
+                about: "主界面里的格子")
+            }
+            .settingsAnchor(.generalHomeTiles)
+          } else {
+            Text(group.title)
+          }
+        }
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+      let now = Feature.enabled
+      if now != enabled { enabled = now }
+    }
+  }
+
+  /// 菜单栏图标：显示 / 隐藏、单色 / 彩色（原来在 通用 › 高级…）
+  @ViewBuilder private var statusItemSection: some View {
+    Section("菜单栏图标") {
+      SettingRow(
+        title: "在菜单栏显示图标", subtitle: "隐藏后快捷键照常能用",
+        info: "隐藏后，再打开一次 Kitty Tools（在启动器或访达里）会打开主界面。"
+      ) {
+        Toggle("在菜单栏显示图标", isOn: $statusItemVisible)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.generalMenuBarIcon)
+      // 分段左边是菜单栏上现在那张图（1:1 实时预览）：分段控件只显示文字，塞不进图。
+      // LabeledContent 的标签不随 .disabled 变淡，图标隐藏时自己淡成 .tertiary（同系统禁用文字）
+      LabeledContent {
+        HStack(spacing: 10) {
+          if let image = statusItemStyle.image {
+            Image(nsImage: image)
+              .opacity(statusItemVisible ? 1 : Style.disabledOpacity)
+              .accessibilityHidden(true)
+          }
+          Picker("图标样式", selection: $statusItemStyle) {
+            ForEach(StatusItem.IconStyle.allCases) { Text($0.title).tag($0) }
+          }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .fixedSize()
+        }
+      } label: {
+        Text("图标样式").foregroundStyle(statusItemVisible ? .primary : .tertiary)
+      }
+      .disabled(!statusItemVisible)
+      .settingsAnchor(.generalIconStyle)
+    }
+  }
+
+  /// 这一格的功能开着（插件添加着）
+  private func isActive(_ tile: Home.Tile) -> Bool {
+    guard case .action(let action) = tile.target, let feature = action.feature else { return true }
+    return enabled.contains(feature)
+  }
+
+  /// 主界面上显示不显示这一格
+  private func shows(_ id: String) -> Binding<Bool> {
+    Binding {
+      !layout.hidden.contains(id)
+    } set: { isOn in
+      hiddenText = Home.Layout.text(hidden: layout.hiding(id, !isOn))
+    }
+  }
+
+  /// 功能关着的那一格「打开…」去 通用 › 功能，插件没添加的「添加…」去插件页
+  private func open(_ tile: Home.Tile) {
+    guard case .action(let action) = tile.target, let feature = action.feature else { return }
+    if feature.isPlugin {
+      navigation?.page = .plugins
+    } else {
+      navigation?.path = [FeaturesPage.route]
+    }
+  }
+
+  /// 右键菜单和读屏的上移（-1）/ 下移（+1）：只在这一节里挪；到头了什么都不做
+  private func move(_ id: String, in groups: [Home.Group], by offset: Int) {
+    var all = groups
+    guard let section = all.firstIndex(where: { $0.tiles.contains { $0.id == id } }),
+      let index = all[section].tiles.firstIndex(where: { $0.id == id }),
+      all[section].tiles.indices.contains(index + offset)
+    else { return }
+    all[section].tiles.swapAt(index, index + offset)
+    save(all[section])
+  }
+
+  /// 存先后（挪的是 changed 这一节）：不分组时就是整片的新先后；分组时只把这一节的几格按新先后填回不分组时它们占的位置，
+  /// 别的格子不动（Home.merged：分组时挪一下不冲掉不分组时排好的跨节先后）。原来存着、这一版不认识的接在后面
+  private func save(_ changed: Home.Group) {
+    let ids = changed.tiles.map(\.id)
+    let order =
+      grouped
+      ? Home.merged(
+        Home.ordered(Self.catalog, order: layout.order, grouped: false)[0].tiles.map(\.id),
+        section: ids)
+      : ids
+    orderText = Home.Layout.text(order: order, keeping: layout.order)
+  }
+}
+
+/// 一行：色块、名字（功能关着时下面一行说明）、开关（关着的功能换成「打开…」、没添加的插件换成「添加…」）；右键和读屏能上移 / 下移
+private struct TileRow: View {
+  /// 关着的那一格行尾的按钮（别写成三元式：抽字会漏）
+  static func turnOn(_ feature: Feature) -> LocalizedStringResource {
+    if feature.isPlugin { return "添加…" }
+    return "打开…"
+  }
+
+  static func turnOnSpoken(_ feature: Feature) -> LocalizedStringResource {
+    if feature.isPlugin { return "添加「\(feature.title)」插件" }
+    return "打开「\(feature.title)」功能"
+  }
+
+  let tile: Home.Tile
+  let active: Bool
+  @Binding var isShown: Bool
+  let isFirst: Bool
+  let isLast: Bool
+  let open: () -> Void
+  /// 上移（-1）/ 下移（+1）
+  let move: (Int) -> Void
+
+  var body: some View {
+    HStack(spacing: 10) {
+      KindTile(symbol: tile.symbol, color: tile.color)
+        .opacity(active ? 1 : Style.disabledOpacity)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(tile.title).font(.system(size: 13))
+        if !active, case .action(let action) = tile.target, let feature = action.feature {
+          Text(feature.isPlugin ? "「\(feature.title)」插件没添加" : "「\(feature.title)」功能关着")
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+        }
+      }
+      .lineLimit(1)
+      .truncationMode(.tail)
+      .accessibilityElement(children: .combine)
+      Spacer(minLength: 8)
+      if active {
+        Toggle("在主界面显示「\(tile.title)」", isOn: $isShown)
+          .labelsHidden()
+          .toggleStyle(.switch)
+          .controlSize(.mini)
+      } else if case .action(let action) = tile.target, let feature = action.feature {
+        // 功能叫「打开」，插件叫「添加」（同插件页的说法）；读屏带上是哪一个
+        Button(action: open) { Text(Self.turnOn(feature)) }
+          .accessibilityLabel(Text(Self.turnOnSpoken(feature)))
+          .buttonStyle(.plain)
+          .foregroundStyle(Style.brandInk)
+          .pointerStyle(.link)
+          .font(.system(size: 12))
+      }
+    }
+    .frame(height: OrderedList.rowHeight - 8)
+    .contextMenu {
+      Button("上移") { move(-1) }.disabled(isFirst)
+      Button("下移") { move(1) }.disabled(isLast)
+    }
+    .accessibilityAction(named: "上移") { move(-1) }
+    .accessibilityAction(named: "下移") { move(1) }
+  }
+}

@@ -2286,6 +2286,58 @@ struct SnapshotProbeTests {
     try shot("home-update-page", HomeView(model: update).environment(stuck), update)
   }
 
+  /// 主界面自己挑、自己排（issue #60）：单色、藏掉几格 + 不分组 + 挪过先后、全藏光了，和 设置 › 通用 › 菜单栏 子页（临时偏好域：
+  /// 藏了两格、单色、挪过先后）。单独一个函数，改这块时只跑它：-only-testing:'KittyToolsTests/SnapshotProbeTests/homeLayout()'
+  @Test(.enabled(if: directory != nil)) func homeLayout() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var state = LauncherItem.ActionState()
+    state.features = Set(Feature.allCases)
+    let keys: [HotKeyAction: String] = [
+      .clipboard: "⌥C", .launcher: "⌥Space", .selectionTranslate: "⌥D", .inputTranslate: "⌥T",
+      .screenshotTranslate: "⌥S", .screenshot: "⌥A", .screenshotLastRegion: "⌥X",
+      .recognizeText: "⌥O", .screenRecord: "⌥R", .noteCapture: "⌥N",
+    ]
+    func shot(_ name: String, _ layout: Home.Layout, dark: Bool = false) throws {
+      let sections = Home.sections(state: state, keys: keys, layout: layout)
+      let model = HomeModel(
+        sections: sections, iconStyle: layout.iconStyle,
+        emptied: sections.isEmpty && !layout.hidden.isEmpty)
+      try snapshot(HomeView(model: model), size: model.size, dark: dark, to: "\(out)/\(name).png")
+    }
+    for dark in [false, true] {
+      try shot("home-mono\(dark ? "-dark" : "")", Home.Layout(iconStyle: .mono), dark: dark)
+    }
+    let custom = Home.Layout(
+      order: ["clipboard", "screenshot", "recognizeText", "launcher"],
+      hidden: ["screenshotLastRegion", "delayedScreenshot", "translateReplace", "noteNew"],
+      grouped: false)
+    try shot("home-custom", custom)
+    var monoCustom = custom
+    monoCustom.iconStyle = .mono
+    try shot("home-custom-mono-dark", monoCustom, dark: true)
+    let everything = Set(Home.sections(state: state, keys: keys).flatMap(\.tiles).map(\.id))
+    try shot("home-emptied", Home.Layout(hidden: everything))
+
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.set("screenshotLastRegion\ndelayedScreenshot", forKey: Prefs.homeHidden)
+    prefs.set("launcher\nclipboard", forKey: Prefs.homeOrder)
+    prefs.set(Home.IconStyle.mono.rawValue, forKey: Prefs.homeIconStyle)
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1400), dark: dark,
+        to: "\(out)/settings-menubar\(dark ? "-dark" : "").png")
+    }
+    prefs.set(false, forKey: Prefs.homeGrouped)
+    try snapshot(
+      NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 1400), dark: false, to: "\(out)/settings-menubar-ungrouped.png")
+  }
+
   /// 选状态的面板（PLAN §10 第 4 批，Z13a Z14a）。单独一个测试函数：改这块面板时只跑它（十来秒）——
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/statusPicker()'
   /// 卡片里的图标是表情的静止画面（第 5 批：卡片不动）。

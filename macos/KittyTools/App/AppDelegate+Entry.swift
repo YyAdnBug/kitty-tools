@@ -66,19 +66,26 @@ extension AppDelegate {
 
   /// 按现在的状态重排主界面（关着的功能、添加的插件、在不在录、钉图、当前生效的快捷键）。appearing：新呼出，直接定大小；
   /// 开着时再呼出一次，高度变了带动画
-  private func refreshHome(appearing: Bool) {
+  func refreshHome(appearing: Bool) {
     let fresh = WhatsNew.current()
+    let layout = Home.Layout.stored()
+    let sections = Home.sections(
+      state: menuState, keys: hotKeys.bindings.mapValues(\.display),
+      fresh: Set(fresh.flatMap(\.actions)), layout: layout)
     // 底栏「设置」的橙点直接读同步的状态（被观察的：主界面开着时也跟着变，U1）
     homeModel.syncer = noteSyncer
     homeModel.update(
-      Home.sections(
-        state: menuState, keys: hotKeys.bindings.mapValues(\.display),
-        fresh: Set(fresh.flatMap(\.actions))),
+      sections,
       offCount: Home.offCount(
         enabled: Feature.enabled, available: Set(Feature.listed)),
       // 快捷键没反应时人多半先点图标：这时看一眼安全输入（issue #27）
       secureInput: hotKeys.secureInputBlock(),
-      settingsIsNew: WhatsNew.inSettingsOnly(fresh), appearing: appearing)
+      settingsIsNew: WhatsNew.inSettingsOnly(fresh), iconStyle: layout.iconStyle,
+      // 不是功能全关着、而是格子全藏光了（不藏的话有格子）：中间给一颗「编辑主界面…」
+      emptied: sections.isEmpty
+        && !Home.sections(state: menuState, keys: [:], layout: Home.Layout(order: layout.order))
+          .isEmpty,
+      appearing: appearing)
     if appearing {
       homePanel.setContentSize(homeModel.size)
     } else {

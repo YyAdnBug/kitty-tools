@@ -17,6 +17,13 @@ enum Prefs {
   static let dockIconOnTahoe = "dockIconOnTahoe"
   /// 菜单栏图标样式（StatusItem.IconStyle.rawValue）：template 单色剪影（默认）/ color 彩色 App 图标（第 9 批 M2）
   static let statusItemStyle = "statusItemStyle"
+  /// 主界面（2026-11-28 issue #60，设置 › 通用 › 菜单栏）：格子挪过的先后、藏掉的格子（都是一行一个编号 = Home.Tile.id，
+  /// 读的时候过 Home.Layout；这一版不认识的编号留着）、按功能分组（默认开）、图标颜色（Home.IconStyle：color / mono）。
+  /// 空着 = 照原来的先后、全显示。跟着设置导出、同步
+  static let homeOrder = "homeOrder"
+  static let homeHidden = "homeHidden"
+  static let homeGrouped = "homeGrouped"
+  static let homeIconStyle = "homeIconStyle"
   /// 剪贴板面板点外即关；底栏图钉 / ⌘P = 把它关掉（固定）。设置页不再有这个开关（体检 A9），只存图钉状态
   static let clipboardHideOnUnfocus = "clipboardHideOnUnfocus"
   /// 启动器搜哪些浏览器的书签：开着的浏览器 id（Browsers.all 里的，换行分隔；第 12 批起一个键管全部）
@@ -670,6 +677,10 @@ enum Prefs {
       statusItemVisible: true,
       dockIconOnTahoe: true,
       statusItemStyle: StatusItem.IconStyle.template.rawValue,
+      homeOrder: "",
+      homeHidden: "",
+      homeGrouped: true,
+      homeIconStyle: Home.IconStyle.color.rawValue,
       clipboardHideOnUnfocus: true,
       launcherBrowserBookmarks: defaultBookmarkIDs,
       launcherBrowserHistory: "",

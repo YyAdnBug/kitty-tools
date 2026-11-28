@@ -17,6 +17,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalSqueeze = "general.squeeze"
   case generalMenuBarIcon = "general.menuBarIcon"
   case generalIconStyle = "general.iconStyle"
+  case generalHomeIcons = "general.homeIcons"
+  case generalHomeGrouped = "general.homeGrouped"
+  case generalHomeTiles = "general.homeTiles"
   case generalDockIcon = "general.dockIcon"
   case generalLogin = "general.login"
   case generalAccessibility = "general.accessibility"
@@ -312,12 +315,27 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .general, "在菜单栏显示图标",
         LocalizedStringResource("search.general.menuBarIcon", defaultValue: "菜单栏,状态栏,隐藏图标"),
-        keys: [Prefs.statusItemVisible], place: .advanced)
+        keys: [Prefs.statusItemVisible], place: .subpage(.generalMenuBar))
     case .generalIconStyle:
       Self.row(
         .general, "图标样式",
         LocalizedStringResource("search.general.iconStyle", defaultValue: "彩色,单色"),
-        keys: [Prefs.statusItemStyle], place: .advanced)
+        keys: [Prefs.statusItemStyle], place: .subpage(.generalMenuBar))
+    case .generalHomeIcons:
+      Self.row(
+        .general, "主界面的图标",
+        LocalizedStringResource("search.general.homeIcons", defaultValue: "主界面,彩色,单色,颜色"),
+        keys: [Prefs.homeIconStyle], place: .subpage(.generalMenuBar))
+    case .generalHomeGrouped:
+      Self.row(
+        .general, "按功能分组",
+        LocalizedStringResource("search.general.homeGrouped", defaultValue: "主界面,分组,分节"),
+        keys: [Prefs.homeGrouped], place: .subpage(.generalMenuBar))
+    case .generalHomeTiles:
+      Self.row(
+        .general, "主界面里的格子",
+        LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
+        keys: [Prefs.homeOrder, Prefs.homeHidden], place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       Self.row(
         .general, "在程序坞显示图标",

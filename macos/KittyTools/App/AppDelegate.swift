@@ -320,6 +320,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.openFeatures = { [unowned self] in
       showSettings(page: .general, path: [FeaturesPage.route])
     }
+    // 格子右键「从主界面隐藏」（issue #60 A1）：写偏好、当场重排（面板开着，高度带动画）
+    model.hideTile = { [unowned self] id in
+      let layout = Home.Layout.stored()
+      UserDefaults.standard.set(
+        Home.Layout.text(hidden: layout.hiding(id, true)), forKey: Prefs.homeHidden)
+      refreshHome(appearing: false)
+    }
+    model.editLayout = { [unowned self, unowned panel] in
+      panel.hide()
+      showSettings(page: .general, path: [SettingsSubpage.generalMenuBar.route])
+    }
     // 打字转到启动器（X12）：启动器这个功能关着就响一声。按键原样交给启动器输入框的字段编辑器（经输入法：开着拼音时
     // 这一下进组字，第一个字母不拆出去，同 issue #30）；框里原有的字先全选、被这一下替换。输入框没拿到焦点时
     // （toggleLauncher 之后照理已经是它，同那里的 selectAll）退回直接填这个字

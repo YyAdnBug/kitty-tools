@@ -6109,6 +6109,57 @@
         }
       }
     },
+    "search.general.homeGrouped" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home,Group,Sections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,分组,分节"
+          }
+        }
+      }
+    },
+    "search.general.homeIcons" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home,Color,Monochrome,Icons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,彩色,单色,颜色"
+          }
+        }
+      }
+    },
+    "search.general.homeTiles" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home,Hide,Reorder,Order,Left Click"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,隐藏,排序,顺序,左键"
+          }
+        }
+      }
+    },
     "search.general.iconStyle" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -10043,6 +10094,16 @@
         }
       }
     },
+    "「%@」功能关着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is off"
+          }
+        }
+      }
+    },
     "「%@」功能关着，这一排上不出现" : {
       "localizations" : {
         "en" : {
@@ -10121,6 +10182,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” shortcut not registered"
+          }
+        }
+      }
+    },
+    "「%@」插件没添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ plugin isn’t added"
           }
         }
       }
@@ -11616,6 +11687,26 @@
         }
       }
     },
+    "主界面的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home icons"
+          }
+        }
+      }
+    },
+    "主界面里的格子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items on Home"
+          }
+        }
+      }
+    },
     "举手" : {
       "localizations" : {
         "en" : {
@@ -11888,6 +11979,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Draw rectangles and ellipses from the center, or resize from the center"
+          }
+        }
+      }
+    },
+    "从主界面隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide from Home"
           }
         }
       }
@@ -13792,6 +13893,16 @@
         }
       }
     },
+    "全部显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All shown"
+          }
+        }
+      }
+    },
     "全部跳过了：%@" : {
       "localizations" : {
         "en" : {
@@ -13984,6 +14095,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Features that are off disappear from shortcuts, the menu bar, and the Launcher, and don’t run in the background; their data and settings stay and come back when you turn them on."
+          }
+        }
+      }
+    },
+    "关掉的只是主界面上不显示，快捷键、菜单栏菜单和启动器里照旧有。拖动调整先后；不分组时整片一起排。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning one off only hides it from Home; its shortcut, the menu bar menu, and the Launcher still have it. Drag to reorder; without grouping, all items are ordered together."
           }
         }
       }
@@ -19670,6 +19791,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adding it on one Mac adds it on all your synced Macs"
+          }
+        }
+      }
+    },
+    "在主界面显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show on Home"
+          }
+        }
+      }
+    },
+    "在主界面显示「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show %@ on Home"
           }
         }
       }
@@ -27949,12 +28090,32 @@
         }
       }
     },
+    "打开…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On…"
+          }
+        }
+      }
+    },
     "打开「%@」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens “%@”"
+          }
+        }
+      }
+    },
+    "打开「%@」功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on %@"
           }
         }
       }
@@ -29365,6 +29526,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press Delete to remove"
+          }
+        }
+      }
+    },
+    "按功能分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group by feature"
           }
         }
       }
@@ -38728,6 +38899,16 @@
         }
       }
     },
+    "添加…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add…"
+          }
+        }
+      }
+    },
     "添加「%@」" : {
       "localizations" : {
         "en" : {
@@ -42981,6 +43162,16 @@
         }
       }
     },
+    "编辑主界面…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Home…"
+          }
+        }
+      }
+    },
     "编辑内容" : {
       "localizations" : {
         "en" : {
@@ -44103,12 +44294,32 @@
         }
       }
     },
+    "菜单栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar"
+          }
+        }
+      }
+    },
     "菜单栏、主界面，或在启动器里打「awake 2小时」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "From the menu bar, Home, or by typing “awake 2h” in the Launcher"
+          }
+        }
+      }
+    },
+    "菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu bar icon"
           }
         }
       }
@@ -44220,6 +44431,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mint"
+          }
+        }
+      }
+    },
+    "藏了 %lld 格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld hidden"
           }
         }
       }

@@ -100,8 +100,30 @@ private struct HotKeyRow: View {
   let center: HotKeyCenter
   let withheld: (HotKeyAction) -> String?
   @State private var message: String?
+  /// 主界面藏掉的格子（右键「在主界面显示」，issue #60）
+  @AppStorage(Prefs.homeHidden) private var homeHidden = ""
 
   var body: some View {
+    row
+      // 右键「在主界面显示」（issue #60；#59 以后的「拷贝网址」到时候并排放在这里）：主界面里列的动作才有。录制框自己的右键菜单
+      // （恢复默认、清除）照旧，点在录制框上出它的
+      .contextMenu {
+        if case .global(let action) = target, !Home.unlisted.contains(action) {
+          Toggle(
+            "在主界面显示",
+            isOn: Binding {
+              !Home.Layout.ids(homeHidden).contains(action.rawValue)
+            } set: { isOn in
+              let hidden = Set(Home.Layout.ids(homeHidden))
+              homeHidden = Home.Layout.text(
+                hidden: isOn
+                  ? hidden.subtracting([action.rawValue]) : hidden.union([action.rawValue]))
+            })
+        }
+      }
+  }
+
+  private var row: some View {
     HStack(spacing: 10) {
       KindTile(symbol: symbol, color: color, size: 20)
         .accessibilityHidden(true)

@@ -464,19 +464,27 @@ struct KindTile: View {
   let symbol: String
   let color: Color
   var size: CGFloat = 24
+  /// 单色（主界面「图标：单色」，issue #60 拍板 A5）：中性灰底、符号用正文色，不带家族色
+  var mono = false
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Style.Radius.tile(size), style: .continuous)
     glyph
-      .foregroundStyle(Style.Family.onTile(color))
+      .foregroundStyle(mono ? Color.primary.opacity(0.8) : Style.Family.onTile(color))
       .frame(width: size, height: size)
-      .background(
-        shape.fill(
-          LinearGradient(
-            colors: [color.opacity(0.95), color.mix(with: .black, by: 0.18)], startPoint: .top,
-            endPoint: .bottom))
-      )
-      .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+      .background {
+        if mono {
+          shape.fill(Color.primary.opacity(0.08))
+        } else {
+          shape.fill(
+            LinearGradient(
+              colors: [color.opacity(0.95), color.mix(with: .black, by: 0.18)], startPoint: .top,
+              endPoint: .bottom))
+        }
+      }
+      .overlay(
+        shape.strokeBorder(
+          mono ? Color.primary.opacity(0.06) : .white.opacity(0.18), lineWidth: 0.5))
   }
 
   /// 自画的 kitty.* 用配好字号的 NSImage 画：设置侧栏的 List 里按名字取的资源符号（Image("kitty.…")）什么都不画
