@@ -2,6 +2,7 @@
 // 面板的高、选中怎么移动、按键对应什么。
 
 import AppKit
+import Foundation
 import Carbon.HIToolbox
 import Testing
 
@@ -379,5 +380,38 @@ struct HomeTests {
     let pins = flat.firstIndex(of: "extra." + MenuExtra.pinsToggle.rawValue)
     let clothesline = flat.firstIndex(of: HotKeyAction.clothesline.rawValue)
     #expect(pins != nil && clothesline != nil && pins! == clothesline! + 1)
+  }
+
+  /// 放进来的启动器命令（第 3 批）：单独一节「命令」，在功能之后、插件之前；只放了一条也带标题；不分组时照排的先后混在一起
+  @Test func commandsSection() {
+    let port = Home.Tile(
+      target: .command("builtin:port"), title: "查看端口占用", symbol: "network",
+      color: Style.Family.command, key: nil)
+    let sections = Home.sections(state: allOn, keys: [:], commands: [port])
+    #expect(sections.map(\.title) == ["剪贴板与启动器", "翻译", "截图与录制", "命令", "插件"])
+    #expect(ids(sections[3]) == ["builtin:port"])
+    var state = allOn
+    state.features = Feature.core
+    #expect(Home.sections(state: state, keys: [:], commands: [port]).last?.title == "命令")
+    let flat = Home.sections(
+      state: allOn, keys: [:], layout: Home.Layout(order: ["builtin:port"], grouped: false),
+      commands: [port])
+    #expect(flat[0].tiles.first?.id == "builtin:port")
+    #expect(Home.catalog(available: all, commands: [port]).map(\.isCommands) == [false, false, false, true, false])
+  }
+
+  /// 放上接在最后、拿掉删掉那一行、不重复；读的时候不信偏好
+  @Test func pinnedCommands() throws {
+    let suite = "kitty-home-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    Home.setPinned("builtin:port", true, defaults)
+    Home.setPinned("system:lock", true, defaults)
+    Home.setPinned("builtin:port", true, defaults)
+    #expect(Home.pinnedCommands(defaults) == ["system:lock", "builtin:port"])
+    Home.setPinned("system:lock", false, defaults)
+    #expect(Home.pinnedCommands(defaults) == ["builtin:port"])
+    defaults.set("a\n\n a \nb", forKey: Prefs.homeCommands)
+    #expect(Home.pinnedCommands(defaults) == ["a", "b"])
   }
 }

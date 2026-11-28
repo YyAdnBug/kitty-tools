@@ -322,9 +322,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // 格子右键「从主界面隐藏」（issue #60 A1）：写偏好、当场重排（面板开着，高度带动画）
     model.hideTile = { [unowned self] id in
-      let layout = Home.Layout.stored()
-      UserDefaults.standard.set(
-        Home.Layout.text(hidden: layout.hiding(id, true)), forKey: Prefs.homeHidden)
+      if Home.pinnedCommands().contains(id) {
+        // 放进来的命令：拿掉（再放要从启动器 ⌘K 或设置里放）
+        Home.setPinned(id, false)
+      } else {
+        let layout = Home.Layout.stored()
+        UserDefaults.standard.set(
+          Home.Layout.text(hidden: layout.hiding(id, true)), forKey: Prefs.homeHidden)
+      }
       refreshHome(appearing: false)
     }
     model.editLayout = { [unowned self, unowned panel] in
@@ -349,6 +354,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       switch target {
       case .action(let action): run(action)
       case .extra(let extra): run(extra)
+      // 放进来的启动器命令（issue #60 第 3 批）：同按它的快捷键——不用输东西的直接做，要参数 / 出列表的打开启动器填好关键词
+      case .command(let id): launcherModel.runHotKey(id)
       }
     }
     builtHomePanel = panel
@@ -981,7 +988,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               backupFolder: Backup.folder(in: dataDirectory),
               snapshot: { [unowned self] in try snapshotBeforeImport() },
               backupNow: { [unowned self] in await backupSettingsIfDue() }),
-            sync: noteSyncer
+            sync: noteSyncer, scripts: scriptLibrary
           )
           .environment(island))
       case .island: AnyView(IslandTab(mediaKeys: mediaKeys))

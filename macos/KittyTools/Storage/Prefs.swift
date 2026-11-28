@@ -24,6 +24,9 @@ enum Prefs {
   static let homeHidden = "homeHidden"
   static let homeGrouped = "homeGrouped"
   static let homeIconStyle = "homeIconStyle"
+  /// 放到主界面的启动器命令（issue #60 第 3 批）：一行一个命令表的编号（builtin:port、system:lock、bundled:…、script:~/…），
+  /// 放的先后；拿掉就是删掉那一行。这台 Mac 上没有的（别的 Mac 上的脚本）留着、不画。跟着设置导出、同步
+  static let homeCommands = "homeCommands"
   /// 剪贴板面板点外即关；底栏图钉 / ⌘P = 把它关掉（固定）。设置页不再有这个开关（体检 A9），只存图钉状态
   static let clipboardHideOnUnfocus = "clipboardHideOnUnfocus"
   /// 启动器搜哪些浏览器的书签：开着的浏览器 id（Browsers.all 里的，换行分隔；第 12 批起一个键管全部）
@@ -681,6 +684,7 @@ enum Prefs {
       homeHidden: "",
       homeGrouped: true,
       homeIconStyle: Home.IconStyle.color.rawValue,
+      homeCommands: "",
       clipboardHideOnUnfocus: true,
       launcherBrowserBookmarks: defaultBookmarkIDs,
       launcherBrowserHistory: "",

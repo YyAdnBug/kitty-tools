@@ -385,6 +385,15 @@ private struct CommandRow: View {
     }
     .opacity(isOn ? 1 : 0.55)
     .contextMenu {
+      // 放到主界面（issue #60 第 3 批）：点那一格 = 按这条命令的快捷键
+      Toggle(
+        "在主界面显示",
+        isOn: Binding {
+          Home.pinnedCommands().contains(row.id)
+        } set: {
+          Home.setPinned(row.id, $0)
+        })
+      Divider()
       if let script = row.script {
         Button("在访达中显示", action: reveal)
         if script.isBundled {

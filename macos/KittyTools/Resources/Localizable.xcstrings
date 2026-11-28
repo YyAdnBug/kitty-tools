@@ -11983,6 +11983,16 @@
         }
       }
     },
+    "从主界面拿掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Home"
+          }
+        }
+      }
+    },
     "从主界面隐藏" : {
       "localizations" : {
         "en" : {
@@ -19015,6 +19025,16 @@
         }
       }
     },
+    "命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commands"
+          }
+        }
+      }
+    },
     "命令和别名" : {
       "localizations" : {
         "en" : {
@@ -22693,6 +22713,16 @@
         }
       }
     },
+    "已从主界面拿掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from Home"
+          }
+        }
+      }
+    },
     "已从常用中移除" : {
       "localizations" : {
         "en" : {
@@ -24467,6 +24497,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tool put away"
+          }
+        }
+      }
+    },
+    "已放到主界面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to Home"
           }
         }
       }
@@ -31604,6 +31644,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put in Downloads"
+          }
+        }
+      }
+    },
+    "放到主界面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Home"
           }
         }
       }
@@ -39021,6 +39071,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Once added, it works on its own: rest the pointer on an icon in the Dock"
+          }
+        }
+      }
+    },
+    "添加命令…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Command…"
           }
         }
       }

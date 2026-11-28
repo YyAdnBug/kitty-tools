@@ -2,6 +2,8 @@
 // 定的这个位置）：菜单栏图标两项（原来在 通用 › 高级…）和主界面怎么排——图标颜色、按功能分组、主界面里的格子（开关 = 显示
 // 不显示，拖动排先后，右键和读屏上移 / 下移，同刘海岛快捷动作那页）。藏 = 主界面上少一格，快捷键、菜单、启动器照旧；
 // 功能关着、插件没添加的那几格灰着、行尾「打开…」去功能页 / 插件页，和藏分开（A8）。排法、藏法的纯函数在 Home（HomePanel.swift）。
+// 第 3 批：放进来的启动器命令单独一节「命令」（分组时在功能之后、插件之前），开关关掉 = 拿掉；最下面「添加命令…」按命令表的
+// 四组列出还没放的（同 设置 › 启动器 › 命令和别名 那张表的名字和组）。
 
 import SwiftUI
 
@@ -12,6 +14,9 @@ struct MenuBarPage: View {
   @AppStorage(Prefs.homeHidden) private var hiddenText = ""
   @AppStorage(Prefs.homeGrouped) private var grouped = true
   @AppStorage(Prefs.homeIconStyle) private var iconStyle = Home.IconStyle.color
+  @AppStorage(Prefs.homeCommands) private var commandsText = ""
+  /// 脚本库（「添加命令…」列脚本、放进来的脚本的名字）；截图自检、单测里没有：只列内置的
+  var library: ScriptLibrary? = nil
   /// 此刻开着的功能（灰哪几格）：偏好变了跟着重算
   @State private var enabled = Feature.enabled
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
@@ -29,13 +34,34 @@ struct MenuBarPage: View {
     Home.catalog(available: Set(Feature.allCases.filter(\.isAvailable)))
   }
 
+  /// 命令表的全部行（名字、符号、组）
+  private var commandRows: [LauncherCommandsSection.Row] {
+    LauncherCommandsSection.rows(scripts: library?.scripts ?? [])
+  }
+
+  /// 放进来的命令的格子（这台 Mac 上有的；先后是放的先后）
+  private var commandTiles: [Home.Tile] {
+    let rows = Dictionary(
+      commandRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return Home.Layout.ids(commandsText).compactMap { id in
+      rows[id].map {
+        Home.Tile(
+          target: .command(id), title: $0.title, symbol: $0.symbol, color: Style.Family.command,
+          key: nil)
+      }
+    }
+  }
+
   private var layout: Home.Layout {
     Home.Layout(
       order: orderText, hidden: hiddenText, grouped: grouped, iconStyle: iconStyle.rawValue)
   }
 
   var body: some View {
-    let groups = Home.ordered(Self.catalog, order: layout.order, grouped: grouped)
+    let groups = Home.ordered(
+      Home.catalog(
+        available: Set(Feature.allCases.filter(\.isAvailable)), commands: commandTiles),
+      order: layout.order, grouped: grouped)
     SubpageForm(subpage: .generalMenuBar, status: Self.value(hidden: hiddenText)) {
       statusItemSection
       Section("主界面") {
@@ -86,11 +112,35 @@ struct MenuBarPage: View {
           }
         }
       }
+      Section {
+        addCommandMenu
+      }
     }
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       let now = Feature.enabled
       if now != enabled { enabled = now }
     }
+  }
+
+  /// 「添加命令…」：命令表的四组（我的脚本、自带脚本、关键词命令、系统命令），已经放了的不列；选了接在「命令」那一节最后
+  private var addCommandMenu: some View {
+    let pinned = Set(Home.Layout.ids(commandsText))
+    let rows = commandRows.filter { !pinned.contains($0.id) }
+    return Menu("添加命令…") {
+      ForEach(LauncherCommandsSection.Row.Group.allCases, id: \.self) { group in
+        let members = rows.filter { $0.group == group }
+        if !members.isEmpty {
+          Section(String(localized: group.title)) {
+            ForEach(members) { row in
+              Button(row.title) { Home.setPinned(row.id, true) }
+            }
+          }
+        }
+      }
+    }
+    .menuStyle(.button)
+    .fixedSize()
+    .disabled(rows.isEmpty)
   }
 
   /// 菜单栏图标：显示 / 隐藏、单色 / 彩色（原来在 通用 › 高级…）
@@ -134,9 +184,16 @@ struct MenuBarPage: View {
     return enabled.contains(feature)
   }
 
-  /// 主界面上显示不显示这一格
+  /// 主界面上显示不显示这一格（放进来的命令：关掉 = 拿掉）
   private func shows(_ id: String) -> Binding<Bool> {
-    Binding {
+    if Home.Layout.ids(commandsText).contains(id) {
+      return Binding {
+        true
+      } set: { isOn in
+        if !isOn { Home.setPinned(id, false) }
+      }
+    }
+    return Binding {
       !layout.hidden.contains(id)
     } set: { isOn in
       hiddenText = Home.Layout.text(hidden: layout.hiding(id, !isOn))
@@ -171,7 +228,10 @@ struct MenuBarPage: View {
     let order =
       grouped
       ? Home.merged(
-        Home.ordered(Self.catalog, order: layout.order, grouped: false)[0].tiles.map(\.id),
+        Home.ordered(
+          Home.catalog(
+            available: Set(Feature.allCases.filter(\.isAvailable)), commands: commandTiles),
+          order: layout.order, grouped: false)[0].tiles.map(\.id),
         section: ids)
       : ids
     orderText = Home.Layout.text(order: order, keeping: layout.order)

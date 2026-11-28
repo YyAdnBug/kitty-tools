@@ -108,7 +108,15 @@ private struct HotKeyRow: View {
       // 右键「在主界面显示」（issue #60；#59 以后的「拷贝网址」到时候并排放在这里）：主界面里列的动作才有。录制框自己的右键菜单
       // （恢复默认、清除）照旧，点在录制框上出它的
       .contextMenu {
-        if case .global(let action) = target, !Home.unlisted.contains(action) {
+        if case .command(let id, _) = target {
+          Toggle(
+            "在主界面显示",
+            isOn: Binding {
+              Home.pinnedCommands().contains(id)
+            } set: {
+              Home.setPinned(id, $0)
+            })
+        } else if case .global(let action) = target, !Home.unlisted.contains(action) {
           Toggle(
             "在主界面显示",
             isOn: Binding {

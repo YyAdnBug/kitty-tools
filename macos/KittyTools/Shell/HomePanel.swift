@@ -51,6 +51,8 @@ enum Home {
     enum Target: Equatable {
       case action(HotKeyAction)
       case extra(MenuExtra)
+      /// 放到主界面的启动器命令（issue #60 第 3 批）：命令表的编号，点了 = 按它的快捷键（LauncherModel.runHotKey）
+      case command(String)
     }
 
     let target: Target
@@ -71,6 +73,7 @@ enum Home {
       switch target {
       case .action(let action): action.rawValue
       case .extra(let extra): "extra." + extra.rawValue
+      case .command(let id): id
       }
     }
   }
@@ -86,6 +89,21 @@ enum Home {
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）
   static var pluginsTitle: String { String(localized: "插件") }
+
+  /// 放进来的启动器命令那一节（在功能之后、插件之前）
+  static var commandsTitle: String { String(localized: "命令") }
+
+  /// 放到主界面的命令（Prefs.homeCommands，一行一个命令表的编号；读的时候同 Layout.ids 不信它）
+  static func pinnedCommands(_ defaults: UserDefaults = .standard) -> [String] {
+    Layout.ids(defaults.string(forKey: Prefs.homeCommands) ?? "")
+  }
+
+  /// 放上 / 拿掉一条命令（启动器 ⌘K、命令表和快捷键页的右键、设置里的列表）：放上接在最后，拿掉删掉那一行
+  static func setPinned(_ id: String, _ pinned: Bool, _ defaults: UserDefaults = .standard) {
+    var ids = pinnedCommands(defaults).filter { $0 != id }
+    if pinned { ids.append(id) }
+    defaults.set(ids.joined(separator: "\n"), forKey: Prefs.homeCommands)
+  }
 
   /// 图标的颜色（拍板 A5）：彩色 = 家族色的色块（默认）；单色 = 中性灰底、符号用正文色。不做「统一用强调色」：强调色只标
   /// 现在该操作的东西（Whisker 原则 2）
@@ -172,6 +190,8 @@ enum Home {
     let title: String
     var tiles: [Tile]
     var isPlugins = false
+    /// 放进来的启动器命令那一节：同插件那一节，一直带标题
+    var isCommands = false
   }
 
   /// 分节（纯函数）：和快捷键页同一份（HotKeyAction.sections；右键菜单 2026-11-28 起改短了，见 StatusMenuLayout），关着的功能不出现，unlisted 的不列；
@@ -180,7 +200,7 @@ enum Home {
   /// keys：各动作当前生效的快捷键（HotKeyCenter.bindings 的 display）；fresh：这一版新加、还没碰过的动作（WhatsNew），格子标小圆点
   static func sections(
     state: LauncherItem.ActionState, keys: [HotKeyAction: String], fresh: Set<HotKeyAction> = [],
-    layout: Layout = Layout()
+    layout: Layout = Layout(), commands: [Tile] = []
   ) -> [Section] {
     let extras = MenuExtra.allCases.filter {
       $0.section != nil && $0.isAvailable(state) && $0.isOn(state) == nil
@@ -208,6 +228,9 @@ enum Home {
         groups.append(Group(title: section.title, tiles: tiles))
       }
     }
+    if !commands.isEmpty {
+      groups.append(Group(title: commandsTitle, tiles: commands, isCommands: true))
+    }
     if !plugins.isEmpty {
       groups.append(Group(title: pluginsTitle, tiles: plugins, isPlugins: true))
     }
@@ -221,7 +244,7 @@ enum Home {
     let kept = groups.map { group in
       Group(
         title: group.title, tiles: group.tiles.filter { !layout.hidden.contains($0.id) },
-        isPlugins: group.isPlugins)
+        isPlugins: group.isPlugins, isCommands: group.isCommands)
     }
     let ordered = ordered(kept, order: layout.order, grouped: layout.grouped)
     guard layout.grouped else {
@@ -229,7 +252,7 @@ enum Home {
     }
     var result: [Section] = []
     for group in ordered where !group.tiles.isEmpty {
-      if group.isPlugins || group.tiles.count > 1 {
+      if group.isPlugins || group.isCommands || group.tiles.count > 1 {
         result.append(Section(title: group.title, tiles: group.tiles))
       } else if let last = result.last, last.title == nil {
         result[result.count - 1] = Section(title: nil, tiles: last.tiles + group.tiles)
@@ -260,7 +283,10 @@ enum Home {
         .map(\.tile)
     }
     guard grouped else { return [Group(title: "", tiles: sorted(groups))] }
-    return groups.map { Group(title: $0.title, tiles: sorted([$0]), isPlugins: $0.isPlugins) }
+    return groups.map {
+      Group(
+        title: $0.title, tiles: sorted([$0]), isPlugins: $0.isPlugins, isCommands: $0.isCommands)
+    }
   }
 
   /// 分组时在一节里挪完之后的全部先后（纯函数）：flat 是不分组时的整片先后，只把这一节的几格按新先后填回它们原来占的位置，
@@ -273,7 +299,7 @@ enum Home {
 
   /// 设置 › 通用 › 菜单栏 列的格子（纯函数）：这台系统上有的功能的全部动作（关着的也列，设置里灰着），分节同面板；
   /// 钉图那两项（有钉图时才有、不让藏）、unlisted 的不列。暂停 / 继续录制只在录着时出现，这里照样列（能先藏掉）
-  static func catalog(available: Set<Feature>) -> [Group] {
+  static func catalog(available: Set<Feature>, commands: [Tile] = []) -> [Group] {
     var groups: [Group] = []
     var plugins: [Tile] = []
     for section in HotKeyAction.visibleSections(enabled: available) {
@@ -288,6 +314,9 @@ enum Home {
       } else {
         groups.append(Group(title: section.title, tiles: tiles))
       }
+    }
+    if !commands.isEmpty {
+      groups.append(Group(title: commandsTitle, tiles: commands, isCommands: true))
     }
     if !plugins.isEmpty {
       groups.append(Group(title: pluginsTitle, tiles: plugins, isPlugins: true))
@@ -779,9 +808,11 @@ private struct HomeTile: View {
     // 右键（拍板 A1 A2 A8）：只放藏这一格和去设置排，不放「关掉这个功能」——藏 = 少一个入口，关 = 快捷键也停，两件事不挨着。
     // 钉图那两项（有钉图时才出现）不让藏
     .contextMenu {
-      if case .action = tile.target {
+      switch tile.target {
+      case .action, .command:
         Button("从主界面隐藏") { model.hideTile(tile.id) }
         Divider()
+      case .extra: EmptyView()
       }
       Button("编辑主界面…") { model.editLayout() }
     }

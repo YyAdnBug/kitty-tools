@@ -2319,6 +2319,22 @@ struct SnapshotProbeTests {
     try shot("home-custom-mono-dark", monoCustom, dark: true)
     let everything = Set(Home.sections(state: state, keys: keys).flatMap(\.tiles).map(\.id))
     try shot("home-emptied", Home.Layout(hidden: everything))
+    // 放进来的启动器命令（第 3 批）：单独一节「命令」，在插件前面
+    let commands = [
+      ("bundled:script-dark.sh", "切换深色模式", "circle.lefthalf.filled"),
+      ("bundled:script-uuid.sh", "UUID 生成器", "number.square"), ("builtin:port", "查看端口占用", "network"),
+      ("builtin:ip", "IP 地址", "network"), ("system:lock", "锁定屏幕", "lock.fill"),
+    ].map {
+      Home.Tile(
+        target: .command($0.0), title: $0.1, symbol: $0.2, color: Style.Family.command, key: nil)
+    }
+    for dark in [false, true] {
+      let sections = Home.sections(state: state, keys: keys, commands: commands)
+      let model = HomeModel(sections: sections)
+      try snapshot(
+        HomeView(model: model), size: model.size, dark: dark,
+        to: "\(out)/home-commands\(dark ? "-dark" : "").png")
+    }
 
     let suite = "kitty-snapshot-\(UUID().uuidString)"
     let prefs = try #require(UserDefaults(suiteName: suite))
@@ -2326,6 +2342,7 @@ struct SnapshotProbeTests {
     prefs.set("screenshotLastRegion\ndelayedScreenshot", forKey: Prefs.homeHidden)
     prefs.set("launcher\nclipboard", forKey: Prefs.homeOrder)
     prefs.set(Home.IconStyle.mono.rawValue, forKey: Prefs.homeIconStyle)
+    prefs.set("builtin:port\nsystem:lock", forKey: Prefs.homeCommands)
     for dark in [false, true] {
       try snapshot(
         NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),

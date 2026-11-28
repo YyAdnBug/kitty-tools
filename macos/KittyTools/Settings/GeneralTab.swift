@@ -18,6 +18,8 @@ struct GeneralTab: View {
   var sync: NoteSyncer?
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
   var drawsAdvanced = false
+  /// 脚本库（菜单栏子页「添加命令…」要列脚本；不给就只列内置的）
+  var scripts: ScriptLibrary? = nil
   @AppStorage(Prefs.appearance) private var appearance = AppAppearance.system
   /// 「备份与导出导入 ›」行尾：每天自动备份开没开、这台 Mac 上那份没备成的原因（不注册默认值，初值 true 同 SettingsBackup.isEnabled）
   @AppStorage(Prefs.settingsBackupEnabled) private var backsUp = true
@@ -74,7 +76,7 @@ struct GeneralTab: View {
             }
           }
         case .generalBackup?: transfer.map { GeneralBackupPage(transfer: $0) }
-        case .generalMenuBar?: MenuBarPage()
+        case .generalMenuBar?: MenuBarPage(library: scripts)
         default: EmptyView()
         }
       }

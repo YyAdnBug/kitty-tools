@@ -335,7 +335,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .general, "主界面里的格子",
         LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
-        keys: [Prefs.homeOrder, Prefs.homeHidden], place: .subpage(.generalMenuBar))
+        keys: [Prefs.homeOrder, Prefs.homeHidden, Prefs.homeCommands],
+        place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       Self.row(
         .general, "在程序坞显示图标",
