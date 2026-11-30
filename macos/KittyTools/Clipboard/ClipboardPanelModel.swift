@@ -65,6 +65,8 @@ import Observation
     case keyword(UUID)
     /// 片段里有 {input}：粘贴 / 复制前一个个填（X20）
     case fill(Fill)
+    /// ⌘K / 右键「清空普通历史…」的确认（issue #62）：↩ 清空、Esc 取消
+    case clearHistory
 
     var id: String { String(describing: self) }
   }
@@ -425,6 +427,8 @@ import Observation
       } else {
         return false
       }
+    // 清空的确认卡没有自己的输入框（焦点留在搜索框）：↩ 从这里进来
+    case #selector(NSResponder.insertNewline(_:)) where isConfirmingClear: clearHistory()
     case _ where dialog != nil: return false
     case #selector(NSResponder.insertTab(_:)):
       palette = palette == .filters ? nil : .filters
@@ -1438,7 +1442,38 @@ import Observation
       }
     }
     add("删除", "trash", "⌘⌫", section: 3, isDestructive: true) { [unowned self] in delete(ids) }
+    // 4 整个普通历史（issue #62，同翻译历史 ⌘K 的「清空历史…」）：「全部」范围里、还有普通历史时才给。
+    // contains 碰到第一条普通历史就停（通常就在最前面），右键每画一行算一次也不贵
+    if scope == .all, store.items.contains(where: { !$0.isRetained }) {
+      add("清空普通历史…", "xmark.bin", section: 4, isDestructive: true) { [unowned self] in
+        dialog = .clearHistory
+      }
+    }
     return actions
+  }
+
+  /// 清空的确认卡开着
+  var isConfirmingClear: Bool {
+    if case .clearHistory = dialog { true } else { false }
+  }
+
+  /// 确认卡上「清空」/ ↩：和 设置 › 剪贴板「立即清空普通历史…」同一个动作（先提交撤销栈，收藏和片段留着，不能撤销）
+  func clearHistory() {
+    dialog = nil
+    toastTask?.cancel()
+    toast = nil  // 「已删除 N 条 · 撤销 ⌘Z」不作数了：撤销栈跟着提交了
+    listMotion = .settle
+    var count = 0
+    changingList { count = store.clearOrdinary() }
+    Self.announceCleared(count, island: island)
+  }
+
+  /// 清空普通历史之后刘海岛那一句（面板和设置共用）
+  static func announceCleared(_ count: Int, island: Island?) {
+    island?.show(
+      count > 0 ? "已清空普通历史" : "没有可清空的普通历史",
+      detail: count > 0 ? "删了 \(count) 条，收藏和片段留着" : nil,
+      tone: count > 0 ? .success : .info, symbol: "trash.circle.fill")
   }
 
   /// 收藏夹列表（⌘K「移到收藏夹」的子列表、多选底栏「收藏夹…」同一份，按拖动排的顺序）：

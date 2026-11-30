@@ -156,11 +156,7 @@ struct ClipboardTab: View {
     }
     .confirmationDialog("清空所有普通历史？", isPresented: $confirmClear) {
       Button("清空", role: .destructive) {
-        let count = store.clearOrdinary()
-        island?.show(
-          count > 0 ? "已清空普通历史" : "没有可清空的普通历史",
-          detail: count > 0 ? "删了 \(count) 条，收藏和片段留着" : nil,
-          tone: count > 0 ? .success : .info, symbol: "trash.circle.fill")
+        ClipboardPanelModel.announceCleared(store.clearOrdinary(), island: island)
       }
     } message: {
       Text("收藏和片段会保留")

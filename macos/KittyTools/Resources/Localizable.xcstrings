@@ -1971,6 +1971,28 @@
         }
       }
     },
+    "%lld 条会删掉，收藏和片段保留；清空后不能撤销" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item will be deleted; favorites and snippets are kept. This can’t be undone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items will be deleted; favorites and snippets are kept. This can’t be undone."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld 条便签的文字，原样写进文件（不加密）；图片和「最近删除」里的不带" : {
       "localizations" : {
         "en" : {
@@ -14147,6 +14169,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quit All Applications"
+          }
+        }
+      }
+    },
+    "共 %lld 条 · 一直留着" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item · Kept forever"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld items · Kept forever"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "共 %lld 条 · 保留 %lld 天" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "共 %1$lld 条 · 保留 %2$lld 天"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$#@items@ · Kept for %2$#@days@"
+          },
+          "substitutions" : {
+            "items" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
+            },
+            "days" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg day"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg days"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -39689,6 +39791,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear all history?"
+          }
+        }
+      }
+    },
+    "清空普通历史…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear History…"
           }
         }
       }

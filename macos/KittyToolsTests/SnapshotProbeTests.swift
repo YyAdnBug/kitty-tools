@@ -302,6 +302,8 @@ struct SnapshotProbeTests {
         }
       ),
       ("dialog-new-group", { m in m.dialog = .newGroup([link.id]) }),
+      // 清空普通历史的确认（issue #62）：「清空 ↩」键帽和按钮是危险色
+      ("dialog-clear", { m in m.dialog = .clearHistory }),
       // 片段填空（X20）：第 2 / 2 个空，下面有「上一个」；只有一个空时没有 1/1
       (
         "dialog-fill",
@@ -356,8 +358,8 @@ struct SnapshotProbeTests {
         model.visibleItems.last.map(model.select)
         RunLoop.main.run(until: .now.addingTimeInterval(0.8))
       }
-      // ⌘K 选到最后的「删除」（2026-10-07）：菜单画出来以后再选（选中变了才滚），整行滚进来（以前只滚出它上面的
-      // 分节线），图标和字是危险色
+      // ⌘K 选到最后一行（2026-10-07 是「删除」，issue #62 起是它下面一节的「清空普通历史…」）：菜单画出来以后再选
+      // （选中变了才滚），整行滚进来（以前只滚出它上面的分节线），图标和字是危险色
       model.reset()
       model.isRecordingPaused = false
       model.showsActions = true
