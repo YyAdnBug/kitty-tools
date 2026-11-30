@@ -215,4 +215,60 @@ struct ClipboardFilterTests {
     #expect(!trigger(true, false, (nil, nil)))
     #expect(trigger(true, false, ("Safari", "com.apple.Safari")))
   }
+
+  /// 产品体检 N1：连按两下 ⌘C 的判定。两下落在两轮里（同一段字、隔得近、中间按过键）；落在同一轮里（changeCount 跳了这个
+  /// App 单按的两倍、这一轮按了两个键）；单按一下跳 2 的 App 学过之后，⌘A ⌘C 不再当成连按
+  @Test func copyTwiceDetection() {
+    /// observe 是 mutating 的，#expect 里不能直接调
+    func feed(
+      _ judge: inout CopyTwice, text: String, app: String?, changes: Int, presses: Int,
+      keyDowns: UInt32, at time: TimeInterval
+    ) -> Bool {
+      judge.observe(
+        text: text, app: app, changes: changes, presses: presses, keyDowns: keyDowns, at: time)
+    }
+    var judge = CopyTwice()
+    // 两轮：第一下不算，第二下同一段字、0.3 s 后、中间按了一个键 → 连按；第三下从头算
+    #expect(!feed(&judge, text: "hi", app: "a", changes: 1, presses: 1, keyDowns: 10, at: 0))
+    #expect(feed(&judge, text: "hi", app: "a", changes: 1, presses: 1, keyDowns: 11, at: 0.3))
+    #expect(!feed(&judge, text: "hi", app: "a", changes: 1, presses: 1, keyDowns: 12, at: 0.6))
+    // 隔太久、字不一样、中间没按过键（别的程序又写了一遍）都不算
+    var slow = CopyTwice()
+    #expect(!feed(&slow, text: "hi", app: "a", changes: 1, presses: 1, keyDowns: 10, at: 0))
+    #expect(!feed(&slow, text: "hi", app: "a", changes: 1, presses: 1, keyDowns: 11, at: 1.2))
+    var other = CopyTwice()
+    #expect(!feed(&other, text: "hi", app: "a", changes: 1, presses: 1, keyDowns: 10, at: 0))
+    #expect(!feed(&other, text: "yo", app: "a", changes: 1, presses: 1, keyDowns: 11, at: 0.3))
+    var program = CopyTwice()
+    #expect(!feed(&program, text: "hi", app: "a", changes: 1, presses: 1, keyDowns: 10, at: 0))
+    #expect(!feed(&program, text: "hi", app: "a", changes: 1, presses: 0, keyDowns: 10, at: 0.3))
+    // 同一轮：跳 2、按了两个键 → 连按；跳 2 却只按了一个键（单按一下就跳 2 的 App）不算，学下来
+    var same = CopyTwice()
+    #expect(feed(&same, text: "hi", app: "a", changes: 2, presses: 2, keyDowns: 12, at: 0))
+    #expect(!feed(&same, text: "x", app: "b", changes: 2, presses: 1, keyDowns: 13, at: 5))
+    #expect(same.bumps["b"] == 2)
+    // b 里 ⌘A ⌘C（一轮两个键、跳 2）不算；b 里真连按在同一轮（跳 4）算
+    #expect(!feed(&same, text: "y", app: "b", changes: 2, presses: 2, keyDowns: 15, at: 10))
+    #expect(feed(&same, text: "z", app: "b", changes: 4, presses: 2, keyDowns: 17, at: 20))
+    // 跳几取见过的最小：后来看到一次单按跳 1 就按 1 算
+    #expect(!feed(&same, text: "w", app: "b", changes: 1, presses: 1, keyDowns: 18, at: 30))
+    #expect(same.bumps["b"] == 1)
+    // 没有来源的（另一台设备）不学，按 1 算
+    var remote = CopyTwice()
+    #expect(!feed(&remote, text: "r", app: nil, changes: 2, presses: 1, keyDowns: 1, at: 0))
+    #expect(remote.bumps.isEmpty)
+  }
+
+  /// 产品体检 D8：没记下来的复制在面板底栏说一句，两种原因合成一句，都没有不说
+  @Test func skippedCopiesNotice() {
+    typealias Skipped = ClipboardWatcher.Skipped
+    #expect(ClipboardPanelModel.skippedText(Skipped()) == nil)
+    #expect(
+      ClipboardPanelModel.skippedText(Skipped(sensitive: 1)) == "刚才有 1 条疑似密钥或卡号没有记录")
+    #expect(
+      ClipboardPanelModel.skippedText(Skipped(tooLarge: 2)) == "刚才有 2 条超过 5 MB 的文字没有记录")
+    #expect(
+      ClipboardPanelModel.skippedText(Skipped(sensitive: 1, tooLarge: 2))
+        == "刚才有 3 条没有记录：疑似密钥或卡号、超过 5 MB")
+  }
 }

@@ -71,7 +71,11 @@ struct LauncherTab: View {
   /// 外面：搜索、浏览器、文件搜索、四个推进行、按键、高级…
   private var form: some View {
     Form {
-      Section { FeatureToggle(feature: .launcher, inPage: true) }
+      Section {
+        FeatureToggle(feature: .launcher, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .launcher).gated(by: .launcher)
+      }
       Group {
         Section {
           SettingRow(

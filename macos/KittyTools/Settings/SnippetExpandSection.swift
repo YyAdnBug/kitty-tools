@@ -2,7 +2,9 @@
 // 直接在剪贴板历史里加」：原来的插件页拆成这两节，PLAN §10「片段展开」）。行为在 SnippetExpand/。
 // - SnippetExpandSection（外面，「粘贴」下面）：开关「打关键词展开片段」（默认开：没有片段设关键词时根本不听键盘；ⓘ 说清只在
 //   内存里留最近十几个字）；开着时设了关键词的片段一行一条（关键词等宽字 + 片段的叫法，只读，关键词在剪贴板面板里设）；没有
-//   辅助功能授权时一行「去授权」；页脚橙字说这会儿为什么不展开（授权有却听不到键盘、有关键词重复、有 App 开着安全输入）
+//   辅助功能授权时一行「去授权」；页脚橙字说这会儿为什么不展开（授权有却听不到键盘、有关键词重复、有 App 开着安全输入）。
+//   产品体检 B4（2026-11-27）：最后一行「新建片段…」，点一行片段也能编辑——都是打开剪贴板面板、切到片段、弹出面板里现成的
+//   编辑框（AppDelegate.editSnippet），不在设置窗里另写一个编辑器
 // - SnippetExcludedSection（「高级…」里）：「在这些 App 里不展开片段」——同「不记录」那张名单的样子（AppListRow、「＋ −」、⌫ 删除），
 //   默认是那几个密码管理器；改的时候从偏好现读（同 E19）
 
@@ -12,6 +14,8 @@ struct SnippetExpandSection: View {
   let store: ClipboardStore
   /// 截图自检传 nil（不建拦截）
   var expander: SnippetExpander?
+  /// 新建（nil）/ 编辑一条片段：AppDelegate 打开剪贴板面板里的编辑框（B4）；截图自检不接
+  var editSnippet: (UUID?) -> Void = { _ in }
   /// 截图自检传固定的；正常是 nil = 现读
   private let fixedTrusted: Bool?
   private let fixedSecure: HotKeyCenter.SecureInputBlock??
@@ -24,11 +28,13 @@ struct SnippetExpandSection: View {
   @State private var secure: HotKeyCenter.SecureInputBlock?
 
   init(
-    store: ClipboardStore, expander: SnippetExpander? = nil, trusted: Bool? = nil,
+    store: ClipboardStore, expander: SnippetExpander? = nil,
+    editSnippet: @escaping (UUID?) -> Void = { _ in }, trusted: Bool? = nil,
     secure: HotKeyCenter.SecureInputBlock?? = nil
   ) {
     self.store = store
     self.expander = expander
+    self.editSnippet = editSnippet
     fixedTrusted = trusted
     fixedSecure = secure
   }
@@ -62,26 +68,36 @@ struct SnippetExpandSection: View {
             Text("给了才能认出打的关键词、换成片段")
           }
         }
-        if items.isEmpty {
-          Text("还没有片段设关键词").foregroundStyle(.secondary)
-        }
+        // 点一行：在剪贴板面板里编辑这条（不是推进设置里的页，所以不画 ›）
         ForEach(items) { item in
-          LabeledContent {
-            HStack(spacing: 6) {
-              if duplicates.contains(item.keyword ?? "") {
-                // 「重复」在提醒里是 Repeat：显式 key
-                Text(String(localized: "snippetExpand.duplicate", defaultValue: "重复"))
-                  .foregroundStyle(Color(nsColor: .systemOrange))
-              }
-              Text(verbatim: SnippetKeyword.title(note: item.note, text: item.text))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(.secondary)
-            }
+          Button {
+            editSnippet(item.id)
           } label: {
-            Text(verbatim: item.keyword ?? "")
-              .font(.body.monospaced())
+            LabeledContent {
+              HStack(spacing: 6) {
+                if duplicates.contains(item.keyword ?? "") {
+                  // 「重复」在提醒里是 Repeat：显式 key
+                  Text(String(localized: "snippetExpand.duplicate", defaultValue: "重复"))
+                    .foregroundStyle(Color(nsColor: .systemOrange))
+                }
+                Text(verbatim: SnippetKeyword.title(note: item.note, text: item.text))
+                  .lineLimit(1)
+                  .truncationMode(.tail)
+                  .foregroundStyle(.secondary)
+              }
+            } label: {
+              Text(verbatim: item.keyword ?? "")
+                .font(.body.monospaced())
+            }
+            .contentShape(.rect)
           }
+          .buttonStyle(.plain)
+          .help("在剪贴板面板里编辑")
+        }
+        LabeledContent {
+          Button("新建片段…") { editSnippet(nil) }
+        } label: {
+          if items.isEmpty { Text("还没有片段设关键词").foregroundStyle(.secondary) }
         }
       }
     } header: {

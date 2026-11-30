@@ -522,7 +522,10 @@ struct TranslatePanelView: View {
               explains: coordinator.explains(card.service),
               pronounce: wordStyle ? coordinator.translatedSource.flatMap(englishWord) : nil,
               isCollapsed: collapsed.contains(card.id),
-              copyTick: coordinator.copiedCard == card.id ? coordinator.copyTick : 0
+              copyTick: coordinator.copiedCard == card.id ? coordinator.copyTick : 0,
+              onUseFree: coordinator.freeFallback(for: card).map { kind in
+                { coordinator.useFreeService(kind) }
+              }
             ) {
               // 折叠着点重新翻译 = 展开并翻译（没翻的那张由展开去跑，见 onChange(of: collapsedServices)）
               if collapsed.contains(card.id) {

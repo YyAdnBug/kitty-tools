@@ -625,7 +625,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.translate.removeNewlines", defaultValue: "换行,PDF"),
         keys: [Prefs.translateRemoveNewlines], place: .advanced)
     case .translateCopyToTranslate:
-      Self.row(.translate, "复制即译", keys: [Prefs.translateCopyToTranslate])
+      Self.row(
+        .translate, "复制即译",
+        LocalizedStringResource("search.translate.copyTwice", defaultValue: "连按两下,⌘C,两次复制"),
+        keys: [Prefs.translateCopyToTranslate, Prefs.translateCopyTwice])
     case .translateAutoCopy: Self.row(.translate, "自动复制译文", keys: [Prefs.translateAutoCopy])
     case .translateOverlay:
       Self.row(

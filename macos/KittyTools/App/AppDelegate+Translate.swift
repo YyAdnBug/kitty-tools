@@ -253,17 +253,22 @@ extension AppDelegate {
 
   /// 复制即译：只露出浮窗、不抢键盘（用户可能正在别的 App 里继续打字）。网址、路径、纯数字 / 符号、超长的和刚翻过的同一段
   /// 静默跳过（体检 A12 B20；第一语言的照翻成第二语言，2026-10-29）；通用剪贴板过来的 watcher 不交过来（第四轮体检 E17）；
-  /// 这次的译文不自动复制（盖掉刚复制的原文，A19）
-  func copyToTranslate(_ text: String) {
+  /// 这次的译文不自动复制（盖掉刚复制的原文，A19）。
+  /// twice：连按两下 ⌘C 复制的（产品体检 N1）——复制即译关着、「连按两下 ⌘C 才翻」开着时只翻这种；是用户特意要的，
+  /// 刚翻过的同一段也照翻（网址、路径、纯数字照旧不翻）
+  func copyToTranslate(_ text: String, twice: Bool = false) {
     let defaults = UserDefaults.standard
+    let everyCopy = defaults.bool(forKey: Prefs.translateCopyToTranslate)
     // 状态屏里不弹：浮窗会在面板底下冒出来（透出样式看得见）
-    guard Feature.translate.isOn, defaults.bool(forKey: Prefs.translateCopyToTranslate),
+    guard Feature.translate.isOn,
+      everyCopy || (twice && defaults.bool(forKey: Prefs.translateCopyTwice)),
       !statusScreen.isActive
     else { return }
     let (first, second) = Lang.preferredPair
     guard
       TranslateCoordinator.worthTranslating(
-        copied: text, translated: coordinator.translatedSource, first: first, second: second)
+        copied: text, translated: everyCopy ? coordinator.translatedSource : nil, first: first,
+        second: second)
     else { return }
     coordinator.translate(text, fromCopy: true)
     presentTranslate(makingKey: false)

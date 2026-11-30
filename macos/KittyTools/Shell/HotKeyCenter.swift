@@ -637,6 +637,12 @@ enum HotKeyAction: String, CaseIterable {
     }
   }
 
+  /// 这一族的主快捷键（快捷键页里这个功能排在最前的那一项：剪贴板、启动器、划词翻译、截图、录屏…）：功能页「快捷键 ›」
+  /// 那一行行尾的键帽（产品体检 B5）。纯函数配单测
+  static func primary(of feature: Feature) -> HotKeyAction? {
+    allSections.lazy.flatMap(\.actions).first { $0.feature == feature }
+  }
+
   /// 这台系统上有没有这一项（启动台只在 macOS 26 起有）：没有的不注册、不参与查重
   var isAvailable: Bool { feature?.isAvailable ?? true }
 

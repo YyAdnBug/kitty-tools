@@ -16,12 +16,15 @@ extension AppDelegate {
       statusPicker.panel?.hide()
       noteCapture?.panel.hide()
     }
-    if !clipboardPanel.isVisible { clipboardStore.enforceLimits() }
+    let appearing = !clipboardPanel.isVisible
+    if appearing { clipboardStore.enforceLimits() }
     // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）
     let place = OverlayPanel.placement(
       UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
       hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
     clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    // 上次以来没记下来的复制（太大、像密钥），底栏说一次（产品体检 D8）
+    if appearing { clipboardModel.showSkipped(watcher.takeSkipped()) }
   }
 
   func toggleLauncher() {
@@ -90,6 +93,20 @@ extension AppDelegate {
   func searchClipboard(_ keyword: String) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
     clipboardModel.query = keyword
+  }
+
+  /// 设置 › 剪贴板「片段」里的「新建片段…」/ 点一行（产品体检 B4）：呼出剪贴板面板、切到片段，弹出面板里现成的编辑框
+  /// （新建片段 / 编辑内容）。设置窗留在后面，面板收起后还在原处
+  func editSnippet(_ id: UUID?) {
+    if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
+    // 换范围会把选中清回第一条：先换范围再选中
+    clipboardModel.scope = .snippets
+    if let id, let item = clipboardStore.items.first(where: { $0.id == id }) {
+      clipboardModel.select(item)
+      clipboardModel.dialog = .edit(id)
+    } else {
+      clipboardModel.dialog = .newSnippet
+    }
   }
 
   /// 启动器里的内置动作（id 见 LauncherItem.actions，体检 A26）；启动器已收起。和菜单栏走同一个 run

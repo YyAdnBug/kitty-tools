@@ -48,7 +48,7 @@ extension AppDelegate {
     clipboardStore.enforceLimits()
     clipboardStore.images.removeOrphans(
       keeping: Set(clipboardStore.items.map(\.id)), createdBefore: launchedAt)
-    watcher.onText = { [unowned self] text in copyToTranslate(text) }
+    watcher.onText = { [unowned self] text, twice in copyToTranslate(text, twice: twice) }
     DistributedNotificationCenter.default().addObserver(
       forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main
     ) { [weak self] _ in
@@ -337,15 +337,20 @@ extension AppDelegate {
   /// 启动时调一次（只起开着的，不碰关着的功能），之后偏好一变就调，只对变了的功能做事；数据层（库、备份、到期清理）不动
   private func applyFeatures() {
     let now = Feature.enabled
-    let copyToTranslate = UserDefaults.standard.bool(forKey: Prefs.translateCopyToTranslate)
+    // 复制即译、连按两下 ⌘C 才翻（N1）都要剪贴板的轮询：两样任一开着就算
+    let copyModes = (
+      every: UserDefaults.standard.bool(forKey: Prefs.translateCopyToTranslate),
+      twice: UserDefaults.standard.bool(forKey: Prefs.translateCopyTwice)
+    )
+    let copyToTranslate = copyModes.every || copyModes.twice
     let before = appliedFeatures
     let placement = Prefs.ShotPlacement.current()
     guard
-      now != before || copyToTranslate != appliedCopyToTranslate
+      now != before || copyModes != appliedCopyModes
         || placement != appliedPlacement
     else { return }
     appliedFeatures = now
-    appliedCopyToTranslate = copyToTranslate
+    appliedCopyModes = copyModes
     appliedPlacement = placement
     let turnedOn = now.subtracting(before ?? [])
     let turnedOff = (before ?? []).subtracting(now)
@@ -374,6 +379,8 @@ extension AppDelegate {
     if turnedOn.contains(.island), !launching, now.contains(.reminders) { reminders.recheck() }
     // 剪贴板的轮询：记历史要它，复制即译也要它（剪贴板关着时只为复制即译跑、不入库）
     watcher.records = now.contains(.clipboard)
+    // 连按两下 ⌘C：复制即译开着时每次都翻，用不着判
+    watcher.watchesCopyTwice = now.contains(.translate) && copyModes.twice && !copyModes.every
     if now.contains(.clipboard) || (now.contains(.translate) && copyToTranslate) {
       watcher.start()
     } else {

@@ -432,7 +432,9 @@ struct ClipboardPanelView: View {
 
   @ViewBuilder private func barStatus(count: Int) -> some View {
     if let toast = model.toast {
-      BarNoticeView(notice: toast, undo: model.undoDelete)
+      BarNoticeView(notice: toast, undo: model.undoDelete) {
+        model.openSetting(.clipboardBlockSensitive)
+      }
     } else if !model.multiSelection.isEmpty {
       multiSelectVerbs
     } else if count > 0, shownKeys.contains(.option) {

@@ -8706,6 +8706,23 @@
         }
       }
     },
+    "search.translate.copyTwice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Twice,⌘C,Copy Twice,Double Copy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "连按两下,⌘C,两次复制"
+          }
+        }
+      }
+    },
     "search.translate.dictionaryApp" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -15318,6 +15335,72 @@
         }
       }
     },
+    "刚才有 %lld 条没有记录：疑似密钥或卡号、超过 5 MB" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copy: likely secret or over 5 MB"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copies: likely secrets or over 5 MB"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "刚才有 %lld 条疑似密钥或卡号没有记录" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copy that looked like a secret or card number"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copies that looked like secrets or card numbers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "刚才有 %lld 条超过 5 MB 的文字没有记录" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld text copy over 5 MB"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld text copies over 5 MB"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "创建" : {
       "localizations" : {
         "en" : {
@@ -20002,6 +20085,16 @@
         }
       }
     },
+    "在剪贴板面板里编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit in the clipboard panel"
+          }
+        }
+      }
+    },
     "在卡片之间挑（←→ 前一张 / 后一张，↑↓ 上下一行；搜索框里打字时让给它）" : {
       "localizations" : {
         "en" : {
@@ -21000,16 +21093,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copying text shows its translation"
-          }
-        }
-      }
-    },
-    "复制文字就弹出翻译" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copying text pops up a translation"
           }
         }
       }
@@ -29133,16 +29216,6 @@
         }
       }
     },
-    "拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag to reorder; results appear in this order. The first service that translates successfully is used for history, auto-copy, and favorites. Click a row to open its settings. Removed built-in services can be added back with “+”, and their keys are kept."
-          }
-        }
-      }
-    },
     "拖左右两边改宽度，拖下边改最多显示几行。" : {
       "localizations" : {
         "en" : {
@@ -29927,6 +30000,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pinch to open, spread to close. Works with multiple trackpads."
+          }
+        }
+      }
+    },
+    "换一个免费服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try a Free Service"
           }
         }
       }
@@ -32697,6 +32780,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Snippet"
+          }
+        }
+      }
+    },
+    "新建片段…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Snippet…"
           }
         }
       }
@@ -36713,6 +36806,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Each item can also have url (↩ opens it in the browser), path (↩ opens the file, ⌘↩ shows it in Finder, ⌘Y Quick Look), icon (the item’s icon, written like @kitty.icon; {\"type\": \"fileicon\", \"path\": …} uses that file’s icon), autocomplete (⇥ fills it into the search field after the keyword), and copy inside text (what ⌘C copies)."
+          }
+        }
+      }
+    },
+    "每次复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every Copy"
           }
         }
       }
@@ -45032,6 +45135,16 @@
         }
       }
     },
+    "要翻译的文字会发到智谱的服务器；开着复制即译时，复制的文字也会发过去。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text you translate is sent to Zhipu’s servers. With Translate on Copy turned on, text you copy is sent too."
+          }
+        }
+      }
+    },
     "要翻译的文字和密钥会发到这些地址（共 %lld 个）：" : {
       "localizations" : {
         "en" : {
@@ -48548,6 +48661,16 @@
         }
       }
     },
+    "连按两下 ⌘C" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press ⌘C Twice"
+          }
+        }
+      }
+    },
     "连按两下要「辅助功能」授权" : {
       "localizations" : {
         "en" : {
@@ -50049,6 +50172,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Extra instructions"
+          }
+        }
+      }
+    },
+    "除了系统翻译，原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Except for System Translation, the source text is sent over the internet to the selected services. Drag to reorder; results appear in this order. The first service that translates successfully is used for history, auto-copy, and favorites. Click a row to open its settings. Removed built-in services can be added back with “+”, and their keys are kept."
           }
         }
       }

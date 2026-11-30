@@ -313,6 +313,14 @@ struct SnapshotProbeTests {
       ("toast-pinned", { m in m.toast = .message("已固定") }),
       // 含图片的多选 ⌘C 只写了第 1 条：警告，不带绿色对勾（体检 B3）
       ("toast-partial", { m in m.toast = .warning("只复制了第 1 条") }),
+      // 产品体检 D8：上次以来没记下来的复制（两种原因合成一句、带「设置…」）
+      (
+        "toast-skipped",
+        { m in
+          m.toast = .notice(
+            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1)) ?? "", settings: true)
+        }
+      ),
       ("empty-search", { m in m.query = "zzzz" }),
       (
         "snippets-empty-search",
@@ -867,6 +875,15 @@ struct SnapshotProbeTests {
         to: "\(out)/settings-hotkeys-recording\(dark ? "-dark" : "").png")
     }
     hotKeys.recording = nil
+    // 功能页「快捷键 ›」点过来（产品体检 B5）：翻译那一节的节标题描一圈（focusedHotKeys 摆着，截图时不会被两秒后清掉）
+    navigation.focusedHotKeys = .translate
+    for dark in [false, true] {
+      try snapshot(
+        SettingsRoot(navigation: navigation, page: pages) { AnyView(EmptyView()) },
+        size: NSSize(width: 780, height: 900), dark: dark,
+        to: "\(out)/settings-hotkeys-focused\(dark ? "-dark" : "").png")
+    }
+    navigation.focusedHotKeys = nil
     // 剪贴板页拉长看到底：保留普通历史一行、默认粘贴为纯文本、排除的 App 列表（图标 + 名字，体检 A4 A5 A11）
     navigation.page = .clipboard
     for dark in [false, true] {
@@ -3981,6 +3998,27 @@ struct SnapshotProbeTests {
         TranslatePanelView(coordinator: coordinator, speaker: speaker).defaultAppStorage(fold),
         size: NSSize(width: 420, height: 360), dark: dark,
         to: "\(out)/translate-collapsed\(dark ? "-dark" : "").png")
+    }
+    // 只有一家启用、它出了服务类的错（产品体检 D2）：错误卡多一个「换一个免费服务」；另一个只有智谱的列表，不碰上面那份
+    let lone = TranslateCoordinator(
+      services: TranslateServiceStore(services: [zhipu]),
+      history: try HistoryStore(db: Database(path: ":memory:")))
+    lone.sourceText = "The shared free quota is busy right now."
+    lone.translatedSource = lone.sourceText
+    lone.detected = .en
+    lone.target = .zhHans
+    lone.cards = [
+      .init(
+        service: zhipu,
+        state: .failed(
+          TranslateError(
+            message: String(localized: Self.key("请求太频繁或额度已用完")), status: 429)))
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        TranslatePanelView(coordinator: lone, speaker: speaker),
+        size: NSSize(width: 420, height: 300), dark: dark,
+        to: "\(out)/translate-free-fallback\(dark ? "-dark" : "").png")
     }
     // 复制即译开着（顶栏品牌粉状态胶囊）+ 固定（粉色图钉）：偏好放进临时的 suite，不碰 dev 版的真实设置
     let suiteName = "KittyToolsSnapshot.\(UUID().uuidString)"

@@ -384,6 +384,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   var focusedCommand: String?
   /// 侧栏搜索搜到的没添加的插件、刚移除的插件：「全部插件」滚到它那一行、描一圈强调色，过一会儿清掉
   var focusedPlugin: Feature?
+  /// 功能页第一组「快捷键 ›」点过来的那一族（产品体检 B5）：快捷键页滚到它那一节、节标题描一圈强调色，过一会儿清掉
+  var focusedHotKeys: Feature?
   /// 开着「高级…」表单的那一页（设置改版 S1；每页自己挂 sheet，AdvancedSheet.swift）
   var advanced: SettingsPage?
   /// 快捷键速查表（启动器里的「快捷键速查表」打开设置窗时盖上；页面里的「查看全部快捷键…」按钮自己管）

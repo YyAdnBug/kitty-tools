@@ -42,10 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var quitsAfterRecording = false
   /// 退出时在等装后台下好的新版本（replyQuit）：装完、到点两条路只回一次话
   var quitReplyPending = false
-  /// 上次按功能开关（Feature）起停过的样子和那时复制即译开没开（剪贴板的轮询看它）：applyFeatures 只对变了的做事；
+  /// 上次按功能开关（Feature）起停过的样子和那时复制即译 / 连按两下 ⌘C 开没开（剪贴板的轮询看它）：applyFeatures 只对变了的做事；
   /// nil = 还没起过（启动时）
   var appliedFeatures: Set<Feature>?
-  var appliedCopyToTranslate = false
+  var appliedCopyModes = (every: false, twice: false)
   var ocrMarkerWatcher: OCRPreparationMarkerWatcher?
   /// 上一次应用的「截完图放哪」：换了就重新起停晾衣绳（2026-10-27 用户手测）
   var appliedPlacement: Prefs.ShotPlacement?
@@ -791,6 +791,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // ⌘, 和底栏齿轮直达 设置 › 剪贴板（同翻译浮窗直达 设置 › 翻译）
     model.openSettings = { [unowned self] in showSettings(.clipboardPasteOnClick) }
+    model.openSetting = { [unowned self] in showSettings($0) }
     model.openQuickLook = { [unowned self] in showQuickLook() }
     // 图片条目「钉到屏幕」（体检 D1）：和截图的钉图同一块板
     model.pinImage = { [unowned self] in pins.pin($0, frame: $1) }
@@ -980,7 +981,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .plugins: AnyView(PluginsPage())
       case .clipboard:
         AnyView(
-          ClipboardTab(store: clipboardStore, expander: snippetExpander).environment(island))
+          ClipboardTab(
+            store: clipboardStore, expander: snippetExpander,
+            editSnippet: { [unowned self] in editSnippet($0) }
+          )
+          .environment(island))
       case .launcher:
         AnyView(
           LauncherTab(scripts: scriptLibrary) { [unowned self] in

@@ -6,6 +6,8 @@
 // 截图功能关着时不列，录屏那一行跟着录制功能；第二组底下「全部恢复默认」（第五轮体检 U5：先存一份旧的，岛上给「撤销」）。
 // 剪贴板、启动器、翻译浮窗里的按键不写进页里，一句话 +「查看全部快捷键…」打开速查表（N11）。
 // 最下面「在这些 App 里停用」（HotKeyBlockSection，2026-11-10）。
+// 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
+// 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
 
 import SwiftUI
 
@@ -14,14 +16,43 @@ struct HotkeysTab: View {
   /// 那一行为什么空着（E9；截图自检摆出橙字时换掉，不碰真的偏好和键盘布局）
   var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
   @Environment(Island.self) private var island: Island?
+  /// 截图自检单独画一页时没有导航状态
+  @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
   var body: some View {
+    ScrollViewReader { proxy in
+      form
+        .onChange(of: navigation?.focusedHotKeys, initial: true) {
+          guard let feature = navigation?.focusedHotKeys,
+            let key = HotKeyAction.sections.first(where: { Self.holds($0, feature) })?.key
+          else { return }
+          // 晚一拍再滚（同全部插件页）：页面刚换过来时表单的行还没排好，当场滚不动；描边留一会儿就收
+          Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            proxy.scrollTo(key, anchor: .top)
+            try? await Task.sleep(for: .seconds(2))
+            if navigation?.focusedHotKeys == feature { navigation?.focusedHotKeys = nil }
+          }
+        }
+    }
+  }
+
+  /// 这一节里有没有这个功能的快捷键
+  private static func holds(_ section: HotKeyAction.Section, _ feature: Feature) -> Bool {
+    section.actions.contains { $0.feature == feature }
+  }
+
+  private var form: some View {
     Form {
       ForEach(HotKeyAction.sections, id: \.title) { section in
-        Section(section.title) {
+        Section {
           ForEach(section.actions, id: \.self) {
             HotKeyRow(target: .global($0), center: center, withheld: withheld)
           }
+        } header: {
+          Text(section.title)
+            .id(section.key)
+            .settingsHighlight(navigation?.focusedHotKeys.map { Self.holds(section, $0) } ?? false)
         }
       }
       if Feature.screenshot.isOn {
@@ -91,6 +122,23 @@ struct HotkeysTab: View {
   /// 各行的录制框跟着 generation 重读；正在录的那一行录完自己会重新注册
   private func reloadKeys() {
     if center.recording == nil { center.reload() }
+  }
+}
+
+/// 功能页第一组的「快捷键 ›」（产品体检 B5）：行尾是这一族主快捷键的键帽（只读，没设就不画），点了换到快捷键页、
+/// 滚到这一族那一节描一圈。不在功能页上另放录制框（两处各一个，改了一处另一处要跟）
+struct HotKeysLink: View {
+  let feature: Feature
+  @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+
+  var body: some View {
+    SettingsPushRow(
+      title: SettingsPage.hotkeys.titleResource,
+      keys: HotKeyAction.primary(of: feature)?.hotKey?.display
+    ) {
+      navigation?.page = .hotkeys
+      navigation?.focusedHotKeys = feature
+    }
   }
 }
 

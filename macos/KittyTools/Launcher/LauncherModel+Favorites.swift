@@ -78,7 +78,7 @@ extension LauncherModel {
       let text = notice.text
       switch notice.kind {
       case .message: island.show("\(text)")
-      case .warning: island.show("\(text)", tone: .warning)
+      case .warning, .notice: island.show("\(text)", tone: .warning)
       case .undo:
         island.show("\(text)", detail: "⌘Z 撤销", tone: .info, symbol: "minus.circle.fill")
       }

@@ -90,7 +90,11 @@ struct ScreenshotTab: View {
   private var form: some View {
     // 关着时（Feature）变灰；存到哪个文件夹录制也在用，照常能改
     Form {
-      Section { FeatureToggle(feature: .screenshot, inPage: true) }
+      Section {
+        FeatureToggle(feature: .screenshot, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .screenshot).gated(by: .screenshot)
+      }
       Section {
         SaveDirectoryRow(
           title: "快速保存到", subtitle: "录屏、录音也存这里",

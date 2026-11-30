@@ -14,6 +14,8 @@ struct ClipboardTab: View {
   var expander: SnippetExpander?
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
   var drawsAdvanced = false
+  /// 「片段」一节的新建 / 编辑：AppDelegate 打开剪贴板面板里的编辑框（产品体检 B4）
+  var editSnippet: (UUID?) -> Void = { _ in }
   @AppStorage(Prefs.clipboardRetentionDays) private var retentionDays = 7
   @AppStorage(Prefs.clipboardImageBudgetMB) private var imageBudgetMB = 512
   @AppStorage(Prefs.clipboardShowPreview) private var showPreview = true
@@ -39,7 +41,11 @@ struct ClipboardTab: View {
   var body: some View {
     // 关着时（Feature）变灰的是「怎么记、面板怎么样」；保留多久、退出 / 锁屏清空、立即清空这些管已有数据的照常能改
     Form {
-      Section { FeatureToggle(feature: .clipboard, inPage: true) }
+      Section {
+        FeatureToggle(feature: .clipboard, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .clipboard).gated(by: .clipboard)
+      }
       Section {
         SettingRow(title: "保留普通历史", info: "收藏和片段一直留着，不算在里面。") {
           Picker("保留普通历史", selection: limited(.days)) {
@@ -83,7 +89,7 @@ struct ClipboardTab: View {
         .settingsAnchor(.clipboardPastePlain)
       }
       .gated(by: .clipboard)
-      SnippetExpandSection(store: store, expander: expander)
+      SnippetExpandSection(store: store, expander: expander, editSnippet: editSnippet)
         .gated(by: .clipboard)
       Section("隐私") {
         Toggle("不记录疑似密钥和银行卡号", isOn: $blockSensitive)

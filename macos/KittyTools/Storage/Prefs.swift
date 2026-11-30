@@ -144,6 +144,8 @@ enum Prefs {
   static let translateCollapsedServices = "translateCollapsedServices"
   /// 复制即译：复制文本后自动弹出翻译浮窗（不抢键盘）
   static let translateCopyToTranslate = "translateClipboardMonitor"
+  /// 连按两下 ⌘C 才翻（产品体检 N1，默认关）：复制即译关着时，选中后快速按两次 ⌘C 弹出翻译；复制即译开着时每次复制都翻，这一项不起作用
+  static let translateCopyTwice = "translateCopyTwice"
   /// 查单个词时在结果区最上面出系统词典的释义（D4）
   static let translateSystemDictionary = "translateSystemDictionary"
   /// 查单个词时大模型按词典格式回答：读音、词性释义、例句（D4）
@@ -765,6 +767,7 @@ enum Prefs {
       translateHistoryLimit: 5000,
       translatePanelPosition: "top",
       translateCopyToTranslate: false,
+      translateCopyTwice: false,
       translateSystemDictionary: true,
       translateWordMode: true,
       translateWordRecording: true,

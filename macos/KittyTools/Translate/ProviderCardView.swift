@@ -30,6 +30,9 @@ struct ProviderCardView: View {
   var isCollapsed = false
   /// 这张卡被复制时 = 协调器的复制计数（每次都不同，好重放闪光），平时 0
   var copyTick = 0
+  /// 「换一个免费服务」（产品体检 D2）：只有一家启用、它这次出了服务 / 网络类的错时浮窗给（TranslateCoordinator.freeFallback），
+  /// 别的时候 nil、不画
+  var onUseFree: (() -> Void)? = nil
   let onRetry: () -> Void
   var onCopy: () -> Void = {}
   var onToggleCollapse: () -> Void = {}
@@ -391,7 +394,7 @@ struct ProviderCardView: View {
   private static let iconSlot: CGFloat = 18
 
   /// 错误行：配置类橙色钥匙 + 只给「打开设置」（直达这个服务）；网络 / 服务类红色三角（晃一下）+「重试」，
-  /// 自建 AI 服务另给「打开设置」（地址可能填错）
+  /// 只有这一家启用时再给「换一个免费服务」（D2），自建 AI 服务另给「打开设置」（地址可能填错）
   private func failureRow(_ error: TranslateError) -> some View {
     let isConfig = error.kind == .config
     let tint = Color(nsColor: isConfig ? .systemOrange : .systemRed)
@@ -415,6 +418,10 @@ struct ProviderCardView: View {
           retries += 1
           onRetry()
         }
+      }
+      if let onUseFree {
+        Text("·").foregroundStyle(.tertiary)
+        Button("换一个免费服务", action: onUseFree)
       }
       if !isConfig, card.service.kind == .ai {
         Text("·").foregroundStyle(.tertiary)

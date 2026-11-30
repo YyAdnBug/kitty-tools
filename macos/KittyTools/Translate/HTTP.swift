@@ -29,6 +29,8 @@ nonisolated struct TranslateError: LocalizedError, Sendable, Equatable {
   static let truncated = TranslateError(message: String(localized: "只翻了前一部分：超出这个服务单次输出上限"))
   /// 浮窗收起、换了新会话时没出完的卡片（点重试、或再按输入翻译热键重新打开时自动重跑）
   static let interrupted = TranslateError(message: String(localized: "已中断，点重试重新翻译"))
+  /// 这台 Mac 断网了（不是哪一家连不上）：换一家也没用，错误卡不给「换一个免费服务」（产品体检 D2）
+  static let offline = TranslateError(message: String(localized: "网络不可用"), kind: .network)
 
   /// 配置类错误（缺密钥、地址或模型没填）
   static func config(_ message: String) -> TranslateError {
@@ -143,7 +145,7 @@ nonisolated enum HTTP {
     let message =
       switch urlError.code {
       case .timedOut: String(localized: "请求超时，请检查网络或服务地址")
-      case .notConnectedToInternet, .networkConnectionLost: String(localized: "网络不可用")
+      case .notConnectedToInternet, .networkConnectionLost: TranslateError.offline.message
       case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: String(localized: "连不上服务地址")
       case .secureConnectionFailed, .serverCertificateUntrusted:
         String(localized: "HTTPS 连接失败（证书问题）")

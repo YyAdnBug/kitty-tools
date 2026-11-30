@@ -29,7 +29,11 @@ struct RecordTab: View {
   var body: some View {
     // 关着时（Feature）变灰；存到哪个文件夹截图也在用，照常能改
     Form {
-      Section { FeatureToggle(feature: .record, inPage: true) }
+      Section {
+        FeatureToggle(feature: .record, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .record).gated(by: .record)
+      }
       Section {
         SaveDirectoryRow(
           title: "保存到", subtitle: "和截图的「快速保存到」是同一个",

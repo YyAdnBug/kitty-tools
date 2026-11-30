@@ -985,6 +985,39 @@ struct TranslateBatch4Tests {
     #expect(worth("Ship it", translated: "Ship"))
   }
 
+  /// 产品体检 D2：只有一家启用、它出了服务 / 网络类的错时，错误卡上「换一个免费服务」换成微软（没填 Key），微软不行换
+  /// 哔哩哔哩 Index；配置类、断网、被中断、启用了不止一家、挑不出来都不给
+  @Test func freeFallbackChoosesAnotherFreeService() {
+    let zhipu = TranslateService.zhipu
+    var microsoft = TranslateService.builtin(.microsoft)
+    let limited = TranslateError(message: "请求太频繁或额度已用完", status: 429)
+    func pick(
+      _ failing: TranslateService, _ error: TranslateError, in services: [TranslateService],
+      ownsKey: Bool = false
+    ) -> TranslateService.Kind? {
+      TranslateCoordinator.freeFallback(
+        failing: failing, error: error, services: services, ownsKey: { _ in ownsKey })
+    }
+    #expect(pick(zhipu, limited, in: [zhipu]) == .microsoft)
+    #expect(
+      pick(zhipu, TranslateError(message: "连不上服务地址", kind: .network), in: [zhipu]) == .microsoft)
+    // 列表里关着的微软：打开它；填了自己的 Key 就不算免费，换 Index
+    #expect(pick(zhipu, limited, in: [zhipu, microsoft]) == .microsoft)
+    #expect(pick(zhipu, limited, in: [zhipu, microsoft], ownsKey: true) == .bilibili)
+    // 出错的就是微软：换 Index
+    microsoft.isEnabled = true
+    #expect(pick(microsoft, limited, in: [microsoft]) == .bilibili)
+    // 不给的几种
+    #expect(pick(zhipu, .config("密钥无效或没有权限"), in: [zhipu]) == nil)
+    #expect(pick(zhipu, .offline, in: [zhipu]) == nil)
+    #expect(pick(zhipu, .interrupted, in: [zhipu]) == nil)
+    #expect(pick(zhipu, limited, in: [zhipu, microsoft]) == nil)  // 已经启用了两家
+    var index = TranslateService.builtin(.bilibili)
+    index.isEnabled = true
+    #expect(
+      pick(index, limited, in: [index, TranslateService.builtin(.microsoft)], ownsKey: true) == nil)
+  }
+
   /// 自动复制按来源（体检 A19）：复制即译带来、没改过的不复制；改过了、别的入口照设置；查词不复制
   @Test func autoCopyFollowsSessionOrigin() {
     #expect(

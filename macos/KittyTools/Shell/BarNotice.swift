@@ -1,6 +1,8 @@
 // 底栏左边的就地提示（mac-whisker §6 剪贴板 / 启动器）：剪贴板面板和启动器共用同一种提示和画法——
 // 「✓ 已复制」（systemGreen 圆底上的白对勾）/「⚠ 只复制了第 1 条」（只染三角）/「已删除 N 条 · 撤销 ⌘Z」；提示的字都是 secondary
 // （撤销是 brandInk 文字按钮）。带撤销的停 5 秒，其余 1.6 秒；计时和播报在各自的 model 里（焦点一直在搜索框，要主动播报）。
+// 「⚠ 刚才有 1 条疑似密钥或卡号没有记录 · 设置…」（剪贴板面板呼出时说一次，产品体检 D8）：同 warning 只染三角，要读一会儿、
+// 可能要点，停 5 秒。
 // 另有 UpdateBarHint：有新版本时两个面板底栏里常驻的「更新到 x」。
 
 import SwiftUI
@@ -13,6 +15,8 @@ struct BarNotice: Hashable {
     case warning
     /// 后面跟「撤销 ⌘Z」
     case undo
+    /// 没做的事要用户知道（剪贴板没记下来的复制，D8）：同 warning；settings 时后面跟「设置…」
+    case notice(settings: Bool)
   }
 
   let kind: Kind
@@ -30,8 +34,17 @@ struct BarNotice: Hashable {
     Self(kind: .undo, text: String(localized: text))
   }
 
-  /// 停多久：带撤销的 5 秒，其余 1.6 秒
-  var seconds: Double { kind == .undo ? 5 : 1.6 }
+  static func notice(_ text: String, settings: Bool) -> Self {
+    Self(kind: .notice(settings: settings), text: text)
+  }
+
+  /// 停多久：带撤销的、要读一会儿的 5 秒，其余 1.6 秒
+  var seconds: Double {
+    switch kind {
+    case .undo, .notice: 5
+    default: 1.6
+    }
+  }
 }
 
 /// 有新版本时底栏里常驻的「更新到 x」（剪贴板面板、启动器共用，2026-10-06；对标 Alfred 窗口底部的小提示）：跟在左边的
@@ -80,6 +93,8 @@ struct BarNoticeView: View {
   let notice: BarNotice
   /// 点「撤销」
   let undo: () -> Void
+  /// 点「设置…」（notice(settings: true)）
+  var settings: () -> Void = {}
 
   var body: some View {
     let text = notice.text
@@ -104,6 +119,23 @@ struct BarNoticeView: View {
       } icon: {
         Image(systemName: "exclamationmark.triangle.fill")
           .foregroundStyle(Color(nsColor: .systemOrange))
+      }
+    case .notice(let opensSettings):
+      HStack(spacing: 8) {
+        Label {
+          Text(text).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+        } icon: {
+          Image(systemName: "exclamationmark.triangle.fill")
+            .foregroundStyle(Color(nsColor: .systemOrange))
+        }
+        if opensSettings {
+          Text("·").foregroundStyle(.tertiary)
+          Button(action: settings) {
+            Text("设置…").foregroundStyle(Style.brandInk)
+          }
+          .pointerStyle(.link)
+          .accessibilityHint(text)
+        }
       }
     case .undo:
       HStack(spacing: 8) {
