@@ -490,7 +490,8 @@ enum Prefs {
   /// 触控板手势的边缘滑动（issue #59 E1，2026-11-30）：四条边各四个键，「trackpadEdgeLeft」（做什么，EdgeEffect 的原始值，默认 off）、
   /// 「trackpadEdgeLeftStep」（每步多远，归一化，0 = 跟着动作的默认）、「…Haptics」（触感，EdgeHaptics，默认 layered）、「…Fine」
   /// （细调，默认关）；键名在 FingerGesture.Edge.effectKey 那几个（TrackpadGestures/EdgeSlides.swift），默认值下面 defaults 里一起注册。
-  /// 跟着导出、同步（同手势的绑定；要辅助功能授权，没有时设置页橙字、不弹框）
+  /// 跟着导出；「做什么」那四个留在本机不同步（SettingsSync.localKeys：要这台的辅助功能授权、跟这台有没有触控板有关），
+  /// 每步、触感、细调照常同步
   nonisolated static let trackpadEdge = "trackpadEdge"
   /// 片段展开（剪贴板的一项，2026-11-22；11-24 用户：不做成插件）：打关键词展开片段（默认开：没有片段设关键词时根本不听键盘），
   /// 在这些 App 里不展开（bundle id 的数组，默认同剪贴板「不记录」的那几个密码管理器和钥匙串访问、「密码」；密码框不用放进来，

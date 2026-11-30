@@ -43,6 +43,9 @@ import Foundation
     // 另走一类（ReminderSync）
     Prefs.reminders,
   ])
+  // 触控板手势四条边做什么跟着这台 Mac：要这台的辅助功能授权、跟这台有没有触控板有关（同 smoothScroll 的反向；每步多远、触感、
+  // 细调照常同步，绑的手势照常同步）
+  .union(FingerGesture.Edge.allCases.map(\.effectKey))
   // 插件的添加状态只在这台的（启动台、程序坞预览、访达右键、睡眠关蓝牙：要这台给授权、跟这台的屏幕和触控板有关），
   // 插件自己声明（Feature.syncsAddition，插件页改版 F2；原来在这里一个个点名）
   .union(Feature.plugins.filter { !$0.syncsAddition }.map(\.prefsKey))
