@@ -23,8 +23,12 @@ enum Prefs {
   static let launcherBrowserBookmarks = "launcherBrowserBookmarks"
   /// 书签开着的浏览器里，哪些也搜浏览历史（同上，默认都关；书签开关关着的不算，体检 D8）
   static let launcherBrowserHistory = "launcherBrowserHistory"
-  /// 书签默认只开 Chrome（Chromium 系的书签不要额外授权，网址是启动器里用得最多的）；Safari 要完全磁盘访问权限，默认关
+  /// 书签默认只开 Chrome（Chromium 系的书签不要额外授权，网址是启动器里用得最多的）；Safari 要完全磁盘访问权限，默认关。
+  /// 新装时再加上系统默认浏览器那一家（seedNewInstall，产品体检 C2），注册的默认值不动
   static let defaultBookmarkIDs = "chrome"
+  /// 启动器里提示过一次「允许读取 Safari 书签」了（产品体检 C2：书签开着 Safari、没给完全磁盘访问权限时，搜索结果的第 2 行；
+  /// 露过一次就不再出）。这台电脑自己的状态，不注册默认值（不跟着导出、同步走）
+  static let launcherSafariAccessHinted = "launcherSafariAccessHinted"
   /// 旧键（第 12 批前每家一个开关，id、键名、当时的默认值）：migrate 里搬到上面两个列表
   static let launcherBookmarksLegacy = [
     ("chrome", "launcherBookmarksChrome", true), ("edge", "launcherBookmarksEdge", false),
@@ -81,7 +85,8 @@ enum Prefs {
   /// 翻译浮窗固定：失焦不隐藏（Esc、⌘W 照样关，体检 A9）
   static let floatingPinned = "floatingPinned"
 
-  /// 普通历史（非收藏 / 片段）保留天数：1 / 7 / 30 / 90 / 365，0 = 永久（体检 A4：只剩这一个旋钮，条数上限的旧键不再读）
+  /// 普通历史（非收藏 / 片段）保留天数：1 / 7 / 30 / 90 / 365，0 = 永久（体检 A4：只剩这一个旋钮，条数上限的旧键不再读）。
+  /// 注册的默认 7 天；新装明写成 30 天（seedNewInstall，产品体检 A7）
   static let clipboardRetentionDays = "clipboardHistoryRetentionDays"
   /// 「保留普通历史」的档位（天，0 = 永久）
   static let clipboardRetentionChoices = [1, 7, 30, 90, 365, 0]
@@ -212,15 +217,15 @@ enum Prefs {
   /// 窗口截图带阴影（第五轮体检 N1，默认开；设置 › 截图 › 高级）：单击窗口截下、出图时单独截那一扇窗口（四角透明）、
   /// 四周画上窗口阴影（WindowShot）；关着时照旧按矩形从冻结帧里裁
   static let screenshotWindowShadow = "screenshotWindowShadow"
-  /// 截图圆角（点，0 = 直角；默认和系统窗口的圆角一样，见 screenshotCornerRadiusDefault；2026-11-20 用户：「我想要圆角，截图后图片也有圆角，设置里能调」；设置 › 截图）：
+  /// 截图圆角（点，0 = 直角，默认直角，见 screenshotCornerRadiusDefault；2026-11-20 用户：「我想要圆角，截图后图片也有圆角，设置里能调」；设置 › 截图）：
   /// 框选时的框（悬停、拖动、选中）和截出来的图（拷贝 / 存储 / 钉图，四角透明）都按它；单击的整扇窗口开着阴影时按窗口自己的。
   /// 录屏、长截图、识字 / 翻译的输入不圆
   static let screenshotCornerRadius = "screenshotCornerRadius"
-  /// 截图圆角的默认值（点）：和系统窗口的圆角一样（用户 2026-11-20「和苹果统一」）——15 上的标准窗口 10，26 起 16
-  /// （27.0.1 实测各 App 的窗口 16.5，WindowRadiusProbeTests；滑块 2 一格取 16）。没公开的数，换系统大版本时再量一遍
-  nonisolated static var screenshotCornerRadiusDefault: Double {
-    if #available(macOS 26, *) { 16 } else { 10 }
-  }
+  /// 截图圆角的默认值（点）：直角（2026-11-27 产品体检 A6：系统 ⌘⇧4 截的区域也是直角；圆角会切掉表格、文档四角的字和标注，
+  /// 粘进不认透明的程序四角变黑 / 白）。原来跟系统窗口的圆角（11-20「和苹果统一」：15 上 10、26 起 16）——动过滑块的存着值、
+  /// 不变，没动过的跟着新默认。整扇窗口开着「窗口截图带阴影」时照旧按它量出来的真实圆角（SelectionView.selectionRadius），不读它。
+  /// 全 App 一套、不分系统版本（导出、同步里「没有这一项 = 默认值」）
+  nonisolated static let screenshotCornerRadiusDefault: Double = 0
   /// 截图圆角能调到多大（点；滑块按 2 一格）
   nonisolated static let screenshotCornerRadii: ClosedRange<Double> = 0...24
   /// 延时截图等几秒（第五轮体检 N2，默认 5；设置 › 截图 › 高级）：按「延时截图」后倒数这么久再冻结、进框选。
@@ -664,6 +669,28 @@ enum Prefs {
   nonisolated static let settingsBackupFolderProblem = "settingsBackupFolderProblem"
 
   static func registerDefaults() { UserDefaults.standard.register(defaults: defaults) }
+
+  /// 新装才明写的几项（2026-11-27 产品体检 A7、C2；时机、条件同 Feature.seedNewInstall：registerDefaults 之前，没看过任何一版、
+  /// 引导也没开过，只补没存过的）。注册的默认值不动——导出、同步里「没有这一项 = 默认值」，各台不同会把没动过的设置悄悄换掉；
+  /// 升级上来的不碰：
+  /// - 剪贴板普通历史留 30 天（注册的 7 天是迁移期沿用的一周；「上周复制的那段找不到了」是剪贴板工具最常见的失望）；
+  /// - 书签开 Chrome + 系统默认浏览器那一家（defaultBrowser：Browsers.all 里的 id；认不出、就是 Chrome 的不写）。Chrome 留着：
+  ///   Arc 的 Bookmarks 常常是空的（Browsers.all 的 ponytail），只开它会什么都搜不到；这台先开同步、老 Mac 后加入时也不会把
+  ///   老 Mac 的 Chrome 书签关掉。Safari 要完全磁盘访问权限，没给时启动器里提示一次（LauncherModel.safariAccessItem）。
+  ///   只在新装时问一次默认浏览器
+  static func seedNewInstall(
+    _ defaults: UserDefaults = .standard, domainName: String? = Bundle.main.bundleIdentifier,
+    defaultBrowser: () -> String? = { Browsers.defaultBrowser()?.id }
+  ) {
+    let stored = domainName.flatMap(defaults.persistentDomain(forName:)) ?? [:]
+    guard stored[lastSeenVersion] == nil, stored[onboardingScreen] == nil else { return }
+    if stored[clipboardRetentionDays] == nil { defaults.set(30, forKey: clipboardRetentionDays) }
+    if stored[launcherBrowserBookmarks] == nil, let id = defaultBrowser(), id != defaultBookmarkIDs
+    {
+      defaults.set(
+        Browsers.setting(id, on: true, in: defaultBookmarkIDs), forKey: launcherBrowserBookmarks)
+    }
+  }
 
   /// 各项设置的默认值（registerDefaults 注册的就是它）
   static var defaults: [String: Any] {

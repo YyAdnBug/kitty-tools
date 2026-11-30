@@ -464,6 +464,20 @@ import UniformTypeIdentifiers
   @ObservationIgnored var historyItems: () -> [LauncherItem] = { BrowserHistory.shared.items }
   /// 浏览器书签的行（开着书签开关、装着的各家合起来，按文件修改时间缓存）；单测、截图自检换成固定的
   @ObservationIgnored var bookmarkItems: () -> [LauncherItem] = { Bookmarks.items() }
+  /// Safari 书签读成什么样（产品体检 C2，「允许读取 Safari 书签」那一行看它）：没提示过、书签开着 Safari、装着时才读，
+  /// 别的 nil。单测、截图自检换成固定的
+  @ObservationIgnored var safariStatus: () -> Browsers.Status? = {
+    guard !UserDefaults.standard.bool(forKey: Prefs.launcherSafariAccessHinted),
+      let safari = Browsers.bookmarkBrowsers().first(where: { $0.format == .safari })
+    else { return nil }
+    return Bookmarks.status(of: safari)
+  }
+  /// 记下「提示过了」（这次打开露过那一行，收起时；或者读得到了，不用提示）；单测、截图自检里什么都不做
+  @ObservationIgnored var markSafariHinted: () -> Void = {
+    UserDefaults.standard.set(true, forKey: Prefs.launcherSafariAccessHinted)
+  }
+  /// 这次打开露过那一行：这次里一直留着（打字时不忽隐忽现），收起时记下、以后不再出
+  @ObservationIgnored var showsSafariHint = false
   /// 呼出时读 / 重读浏览历史和 Firefox 书签（进程外，读完才返回；返回换没换上新的）；单测、截图自检里什么都不做
   @ObservationIgnored var refreshHistory: () async -> Bool = {
     await BrowserHistory.shared.refresh()
@@ -556,6 +570,8 @@ import UniformTypeIdentifiers
       processTargets = { _ in [] }
       historyItems = { [] }
       bookmarkItems = { [] }
+      safariStatus = { nil }
+      markSafariHinted = {}
       refreshHistory = { false }
       fetchRates = { nil }
       showsFrequent = { true }

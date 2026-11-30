@@ -2228,7 +2228,7 @@ struct SnapshotProbeTests {
   /// 主界面（Shell/HomePanel.swift，2026-10-29 拍板）。单独一个测试函数，几秒：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/home()'
   /// 面板的大小取模型算出来的（和真面板一样）。出：全开浅 / 深色（键盘选中「截图」、鼠标停在「启动器」上；插件收在最后
-  /// 一节）、新装默认的四个功能（没有「插件」一节，多一行「1 个功能关着 · 管理…」）、只添加了一个插件（「插件」一节里一格）、
+  /// 一节）、新装默认的五个功能（没有「插件」一节；产品体检 A5 之前少录制、多一行「1 个功能关着 · 管理…」）、只添加了一个插件（「插件」一节里一格）、
   /// 在录屏、有钉图（深色；两个开关开着也不占格子）、没添加便签、关掉录制、增强对比度（选中描边、发丝线）、
   /// 有新版本（底栏左边「更新到 x」，Updater 从环境给）、别的 App 开着安全输入（issue #27，浅：知道是谁 + 关着的功能；深：不知道是谁）
   @Test(.enabled(if: directory != nil)) func home() throws {
@@ -4284,7 +4284,8 @@ struct SnapshotProbeTests {
   }
 
   /// 启动器：空查询的收藏 + 常用（底栏种类 + 主动作 ↩ + 操作 ⌘K）、⌘K 动作菜单（App、网址）、搜索结果（中文名 / 拼音）、
-  /// 没有结果、cb / fy 那一行、选中的内置动作带全局快捷键键帽、中文输入法打的算式、底栏「已从常用中移除 · 撤销」；
+  /// 没有结果、cb / fy 那一行、选中的内置动作带全局快捷键键帽、中文输入法打的算式、底栏「已从常用中移除 · 撤销」、
+  /// Safari 书签没授权时第 2 行的授权提示（launcher-safari-access，产品体检 C2）；
   /// 文件搜索（结果、最近的文件、find 按住 ⌘、只输 1 个字母、文件的 ⌘K，结果是假的、不查 Spotlight）；深浅色
   private func renderLauncher(_ out: String) async throws {
     let usage = try LauncherUsage(db: Database(path: ":memory:"))
@@ -4348,6 +4349,17 @@ struct SnapshotProbeTests {
         size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
         to: "\(out)/launcher-notice-undo\(dark ? "-dark" : "").png")
       model.undoForget()
+      // 书签开着 Safari、没给完全磁盘访问权限（产品体检 C2）：结果第 2 行「允许读取 Safari 书签」，选中它看底栏的「授权」
+      model.safariStatus = { .needsAccess }
+      model.query = "linux"
+      model.selection = 1
+      try snapshot(
+        LauncherPanelView(model: model),
+        size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+        to: "\(out)/launcher-safari-access\(dark ? "-dark" : "").png")
+      model.safariStatus = { nil }
+      model.showsSafariHint = false
+      model.query = ""
       // 有新版本（2026-10-06）：底栏种类后面常驻「更新到 x」
       try snapshot(
         LauncherPanelView(model: model).environment(try Self.pendingUpdate()),
@@ -4673,8 +4685,9 @@ struct SnapshotProbeTests {
   }
 
   /// 截图圆角（2026-11-20 用户：悬停是圆角、单击选中后变直角；要圆角、图也要圆角、设置里能调）：假桌面上一扇圆角 16.5 的
-  /// 窗口，「截图圆角」是默认值（和系统窗口一样，26 起 16）时悬停、单击选中、选中后悬停左上角（加粗的边和圆弧）、方向键挪过一点、悬停窗口里的元素、
-  /// 关着「窗口截图带阴影」时悬停、拖出来的选区（拖动中、选中），调成直角时拖出来的选区，和拷贝出去的那张图（垫棋盘格看透明的角），
+  /// 窗口，「截图圆角」调成 16 时悬停、单击选中、选中后悬停左上角（加粗的边和圆弧）、方向键挪过一点、悬停窗口里的元素、
+  /// 关着「窗口截图带阴影」时悬停、拖出来的选区（拖动中、选中），默认（直角，产品体检 A6）时拖出来的选区和悬停、单击窗口
+  /// （窗口照旧按它的圆角），和拷贝出去的那张图（调成 16，垫棋盘格看透明的角），
   /// 图以 corner- 开头，几秒：-only-testing:'KittyToolsTests/SnapshotProbeTests/windowCorners()'
   @Test(.enabled(if: directory != nil)) func windowCorners() async throws {
     let out = try #require(Self.directory)
@@ -4739,11 +4752,19 @@ struct SnapshotProbeTests {
       ),
       ("corner-region-selected", true, { $0.select(region) }),
       ("corner-region-square", true, { $0.select(region) }),
+      ("corner-window-hover-square", true, { $0.mouse = CGPoint(x: 300, y: 160) }),
+      (
+        "corner-window-selected-square", true,
+        {
+          $0.clickedWindow = (7, frame, 0)
+          $0.select(frame)
+        }
+      ),
     ]
     for (name, shadow, configure) in states {
       prefs.set(shadow, forKey: Prefs.screenshotWindowShadow)
       prefs.set(
-        name.hasSuffix("square") ? 0 : Prefs.screenshotCornerRadiusDefault,
+        name.hasSuffix("square") ? Prefs.screenshotCornerRadiusDefault : 16,
         forKey: Prefs.screenshotCornerRadius)
       let session = SelectionSession(mode: .capture, lastRegion: .zero)
       session.measureRadius = { _ in 16.5 }
@@ -4762,8 +4783,8 @@ struct SnapshotProbeTests {
       try renderLayers(
         view, size: size, dark: false, configure: configure, to: "\(out)/\(name).png")
     }
-    // 拷贝出去的那张：拖出来的选区按默认的圆角裁成透明的角，垫在棋盘格上
-    prefs.set(Prefs.screenshotCornerRadiusDefault, forKey: Prefs.screenshotCornerRadius)
+    // 拷贝出去的那张：拖出来的选区按调成 16 的圆角裁成透明的角，垫在棋盘格上
+    prefs.set(16, forKey: Prefs.screenshotCornerRadius)
     let session = SelectionSession(mode: .capture, lastRegion: .zero)
     let view = SelectionView(
       image: desktop, windows: [frame], session: session, keepsColors: false, showsHint: false,

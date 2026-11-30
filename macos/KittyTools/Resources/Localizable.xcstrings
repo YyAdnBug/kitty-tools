@@ -9885,12 +9885,22 @@
         }
       }
     },
+    "↩ 打开系统设置 › %@ › 完全磁盘访问权限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ opens %@ › Full Disk Access"
+          }
+        }
+      }
+    },
     "↩ 打开系统设置 › %@ › 文件和文件夹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "↩ opens System Settings › %@ › Files & Folders"
+            "value" : "↩ opens %@ › Files & Folders"
           }
         }
       }
@@ -13554,6 +13564,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow Reading"
+          }
+        }
+      }
+    },
+    "允许读取 Safari 书签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow reading Safari bookmarks"
           }
         }
       }

@@ -857,7 +857,7 @@ extension LauncherItem {
     case .prompt where target.hasPrefix(LauncherModel.awakePrefix): SettingsPage.keepAwake.symbol
     case .calculation: "equal"
     case .path where contentType?.conforms(to: .volume) == true: "externaldrive.fill"
-    case .prompt where target == FileSearch.accessTarget: "lock.open.fill"
+    case .prompt where LauncherModel.accessTargets.contains(target): "lock.open.fill"
     case .prompt where target.hasPrefix("file-"): "doc.text.magnifyingglass"
     case .prompt where target.hasPrefix("system-"):
       SystemCommands.Verb(rawValue: String(target.dropFirst("system-".count)))?.symbol ?? "power"
@@ -906,7 +906,7 @@ extension LauncherItem {
     case .url where isSettingsPane: Style.Family.general
     case .url: Style.Family.url
     // 配置 / 授权问题用橙色（Whisker §3 语义色）
-    case .prompt where target == FileSearch.accessTarget: Color(nsColor: .systemOrange)
+    case .prompt where LauncherModel.accessTargets.contains(target): Color(nsColor: .systemOrange)
     case .prompt where target.hasPrefix("file-"): Style.Family.general
     case .search, .prompt: Style.Family.search
     case .calculation: Style.Family.keyboard
@@ -942,7 +942,7 @@ extension LauncherItem {
     case .url where isSettingsPane:
       String(localized: "launcher.kind.settings", defaultValue: "设置", comment: "启动器行右侧的类型")
     case .url: String(localized: "launcher.kind.url", defaultValue: "网址", comment: "启动器行右侧的类型")
-    case .prompt where target == FileSearch.accessTarget:
+    case .prompt where LauncherModel.accessTargets.contains(target):
       String(localized: "launcher.kind.access", defaultValue: "授权", comment: "启动器行右侧的类型")
     case .prompt where target == ExchangeRates.promptTarget:
       String(localized: "launcher.kind.rates", defaultValue: "汇率", comment: "启动器行右侧的类型")

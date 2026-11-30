@@ -45,6 +45,9 @@ extension LauncherModel {
     case .prompt where item.target == FileSearch.accessTarget:
       close()
       requestFolderAccess()
+    case .prompt where item.target == Self.safariAccessTarget:
+      close()
+      Permissions.Kind.fullDiskAccess.openSettings()
     case .prompt where item.target == Self.reminderHint:
       NSSound.beep()
     case .prompt where item.target.hasPrefix(Self.pluginPrefix):
@@ -642,7 +645,7 @@ extension LauncherModel {
     case .prompt where item.target.hasPrefix(Self.pathOpenPrefix):
       Self.act("在访达中打开", "folder")
     case .prompt:
-      item.target == FileSearch.accessTarget
+      Self.accessTargets.contains(item.target)
         ? Self.act(
           LocalizedStringResource(
             "launcher.grantAccess", defaultValue: "授权", comment: "动作：允许访问文件夹"), "lock.open")

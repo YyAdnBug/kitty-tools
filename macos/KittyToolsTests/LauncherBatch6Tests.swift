@@ -182,7 +182,8 @@ struct LauncherBatch6Tests {
     // 危险色：结束（SIGTERM）不算，强制结束算
     #expect(
       !model.isDangerous(node, commandKey: false) && model.isDangerous(node, commandKey: true))
-    #expect(model.copyTitle(for: node).map { String(localized: $0) } == nil && !model.canFavorite(node))
+    #expect(
+      model.copyTitle(for: node).map { String(localized: $0) } == nil && !model.canFavorite(node))
     model.execute(node)
     #expect(performed == [.signal(pid: 4321, name: "node", force: false)] && hides == 1)
     #expect(usage.entries.isEmpty)  // 不记使用
@@ -324,7 +325,8 @@ struct LauncherBatch6Tests {
     #expect(model.commandReturnAction(for: node).map { String(localized: $0.title) } == "强制结束")
     #expect(
       !model.isDangerous(node, commandKey: false) && model.isDangerous(node, commandKey: true))
-    #expect(model.copyTitle(for: node).map { String(localized: $0) } == nil && !model.canFavorite(node))
+    #expect(
+      model.copyTitle(for: node).map { String(localized: $0) } == nil && !model.canFavorite(node))
     #expect(LauncherModel.completion(for: node) == "port 3000")
     model.execute(node)
     #expect(performed == [.signal(pid: 4321, name: "node", force: false)] && hides == 1)
@@ -437,7 +439,9 @@ struct LauncherBatch6Tests {
     let row = try #require(model.selectedItem)
     #expect(row == pane)
     #expect(String(localized: model.primaryAction(for: row).title) == "打开")
-    #expect(model.copyTitle(for: row).map { String(localized: $0) } == nil && model.commandReturnAction(for: row) == nil)
+    #expect(
+      model.copyTitle(for: row).map { String(localized: $0) } == nil
+        && model.commandReturnAction(for: row) == nil)
     #expect(!model.actions.contains { $0.title.hasPrefix("用「") })  // 不是网页，没有「用 X 打开」
     // 用过的进「常用」、从目录里还原（副标题仍是「系统设置」），搜索时不另出一行
     usage.record(pane, query: "")
@@ -619,6 +623,50 @@ struct LauncherBatch6Tests {
     model.query = "repo 7"
     #expect(model.results.first?.subtitle.hasPrefix("历史") == true)
     #expect(model.results.last?.kind == .search)
+  }
+
+  // MARK: 产品体检 C2 Safari 书签没授权
+
+  /// 书签开着 Safari、读的时候被拒：打够两个字的搜索结果第 2 行「允许读取 Safari 书签」（橙色锁、↩ 授权；↩ 按不到它），
+  /// 这次打开里一直留着；收起时记下提示过，以后不再出。别的结果一行都没有时不加（不然被默认选中）；没露过就收起的不记；
+  /// 读得到了（已经有权限）不出、顺手记成提示过
+  @Test func safariAccessHintShowsOnce() throws {
+    let (model, _) = try model()
+    var status: Browsers.Status? = .needsAccess
+    var marked = 0
+    model.safariStatus = { status }
+    model.markSafariHinted = {
+      marked += 1
+      status = nil
+    }
+    let isHint = { (item: LauncherItem) in item.target == LauncherModel.safariAccessTarget }
+    model.query = "k"
+    #expect(!model.results.contains(where: isHint))
+    model.engines = { [] }
+    model.query = "zzzz"
+    #expect(model.results.isEmpty)
+    model.didHide()
+    #expect(marked == 0)
+    model.engines = { WebSearch.defaults }
+    model.prepareForShow()
+    model.query = "kitty"
+    #expect(model.results.count > 2 && !isHint(model.results[0]) && isHint(model.results[1]))
+    #expect(model.results[1].kind == .prompt)
+    #expect(String(localized: model.primaryAction(for: model.results[1]).title) == "授权")
+    model.query = "kitty docs"
+    #expect(isHint(model.results[1]))
+    model.didHide()
+    #expect(marked == 1)
+    model.prepareForShow()
+    model.query = "kitty"
+    #expect(!model.results.contains(where: isHint))
+    model.didHide()
+    #expect(marked == 1)
+    // 授权之后（换个电脑、重置了标记）读得到：不出，顺手记成提示过
+    status = .read(3)
+    model.prepareForShow()
+    model.query = "kitty docs"
+    #expect(!model.results.contains(where: isHint) && marked == 2)
   }
 
   // MARK: issue #10 浏览器里删了的书签
