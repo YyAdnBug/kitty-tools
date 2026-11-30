@@ -194,8 +194,10 @@ struct ProviderCardView: View {
           // 用到才算（P5）：生成中每来一段字标题行都要重算一遍，去记号这一步不便宜，没在朗读时不用比
           let speech = { Speaker.speechText(text, wordStyle: wordStyle, explanation: explains) }
           let isSpeaking = speaker.speaking.map { $0 == speech() } ?? false
-          Button("朗读", systemImage: isSpeaking ? "speaker.wave.2.fill" : "speaker.wave.2") {
+          Button {
             speaker.toggle(speech(), language: language)
+          } label: {
+            SpeakerLabel(title: "朗读", isSpeaking: isSpeaking)
           }
           .symbolEffect(.variableColor.iterative.reversing, isActive: isSpeaking && !reduceMotion)
           // 读屏名字带上服务名（第四轮体检 U12）：几张卡的按钮一样，光读「复制」分不清是哪一张的

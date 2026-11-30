@@ -64,7 +64,7 @@ struct ScreenshotTab: View {
       .navigationDestination(for: String.self) { route in
         if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
       }
-      .advancedSheet(.screenshot, summary: "文件格式、框选和识别的细节", inline: drawsAdvanced) {
+      .advancedSheet(.screenshot, inline: drawsAdvanced) {
         advanced
       }
     }
@@ -337,7 +337,7 @@ struct ScreenshotTab: View {
     // 第五轮体检 N1 N2：单击窗口截下的样子、延时截图倒数多久
     Section {
       SettingRow(
-        title: "窗口截图带阴影", subtitle: "单击窗口截下时四角透明、四周带阴影",
+        title: "窗口截图带阴影",
         info:
           "画面就是框选时看到的；别的 App 的窗口挡住的地方换成这扇窗口自己的，拷贝、存储、钉图都带透明边。框选时这扇窗口的框照它自己的圆角画；选区拖动过、窗口有一部分在屏幕外、关掉这项时按「截图圆角」裁。"
       ) {
@@ -358,7 +358,7 @@ struct ScreenshotTab: View {
     .gated(by: .screenshot)
     Section {
       SettingRow(
-        title: "框选时显示操作提示", subtitle: "开始框选时屏幕上方的一行提示",
+        title: "框选时显示操作提示",
         info: "拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。"
       ) {
         Toggle("框选时显示操作提示", isOn: $showsHint)
@@ -375,7 +375,7 @@ struct ScreenshotTab: View {
       }
       .settingsAnchor(.screenshotLoupe)
       SettingRow(
-        title: "工具栏位置", subtitle: "框选完工具栏贴在选区下方",
+        title: "工具栏位置",
         info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。"
       ) {
         Picker("工具栏位置", selection: $toolbarAlign) {
@@ -421,7 +421,7 @@ struct ScreenshotTab: View {
     .gated(by: .screenshot)
     Section {
       SettingRow(
-        title: "钉图上的字可以直接选", subtitle: "在钉图的字上拖动就是选字",
+        title: "钉图上的字可以直接选",
         info: "⌘C 拷贝。空白处照旧拖着挪，按住 ⌥ 在哪都能挪。"
       ) {
         Toggle("钉图上的字可以直接选", isOn: $pinSelectsText)

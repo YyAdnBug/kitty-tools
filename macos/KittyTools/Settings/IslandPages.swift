@@ -140,7 +140,7 @@ struct IslandMediaPage: View {
     SubpageForm(subpage: .islandMedia, status: Self.value(on: nowPlaying), preview: .nowPlaying) {
       Section {
         SettingRow(
-          title: "在刘海上显示正在播放", subtitle: "刘海两边显示封面和跳动条",
+          title: "在刘海上显示正在播放",
           info:
             "音乐、播客、浏览器里的视频都认，点开能暂停、切歌、拖进度。读系统的「正在播放」要另起一个小进程（约 3 MB，没在放时不耗电），关掉就退出。暂停 30 秒后刘海两边收起；想接着放，点刘海再两指往下滑一次还找得到它。"
         ) {
@@ -175,7 +175,7 @@ struct IslandMediaPage: View {
           }
           .settingsAnchor(.islandMusicFavorite)
           SettingRow(
-            title: "正在用放歌的 App 时不显示", subtitle: "切到放歌的 App 时收起",
+            title: "正在用放歌的 App 时不显示",
             info: "比如音乐、浏览器里放视频的那个；切走再出来。"
           ) {
             Toggle("正在用放歌的 App 时不显示", isOn: $hidesWhenActive)
@@ -272,7 +272,7 @@ struct IslandCalendarPage: View {
         }
         .settingsAnchor(.islandHourlyChime)
         SettingRow(
-          title: "点刘海打开时显示月历", subtitle: "快捷动作下面一块这个月的日历",
+          title: "点刘海打开时显示月历",
           info: "点它打开「日历」；已经允许读取「日历」时，旁边还列今天的日程。"
         ) {
           Toggle("点刘海打开时显示月历", isOn: $monthCalendar)
@@ -449,7 +449,7 @@ struct IslandFocusPage: View {
     SubpageForm(subpage: .islandFocus, status: IslandMediaPage.value(on: focus)) {
       Section {
         SettingRow(
-          title: "在刘海上显示专注模式", subtitle: "换模式时在刘海两边显示 2 秒",
+          title: "在刘海上显示专注模式",
           info:
             "刘海两边显示模式的图标和名字；勿扰、睡眠、工作和自己建的模式都认。读的是系统日志里专注模式的切换记录，不要授权；开着时常驻一个约 4 MB 的小进程，这里和提醒都用不着时退出。"
         ) {
@@ -463,7 +463,7 @@ struct IslandFocusPage: View {
         }
         Group {
           SettingRow(
-            title: "开着时一直挂在刘海上", subtitle: "开着时刘海左边一直有它的图标",
+            title: "开着时一直挂在刘海上",
             info: "放歌、倒数时先让给它们；点开能去专注模式设置。"
           ) {
             Toggle("开着时一直挂在刘海上", isOn: $focusPinned)

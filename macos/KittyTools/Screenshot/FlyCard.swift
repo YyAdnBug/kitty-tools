@@ -307,8 +307,11 @@ struct VideoMarks: View {
         .accessibilityHidden(true)
     } else {
       let side: CGFloat = compact ? 22 : 28
+      let size: CGFloat = compact ? 9 : 12
       Image(systemName: "play.fill")
-        .font(.system(size: compact ? 9 : 12, weight: .bold))
+        .font(.system(size: size, weight: .bold))
+        // 三角按视觉重心摆（产品体检 V1）
+        .offset(Style.opticalOffset("play.fill", size: size))
         .frame(width: side, height: side)
         .hudMark(Circle())
         .frame(maxWidth: .infinity, maxHeight: .infinity)

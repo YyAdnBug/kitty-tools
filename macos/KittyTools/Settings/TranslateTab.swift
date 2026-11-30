@@ -62,7 +62,7 @@ struct TranslateTab: View {
         default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
         }
       }
-      .advancedSheet(.translate, summary: "字号、换行和截图翻译", inline: drawsAdvanced) { advanced }
+      .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
     }
     .onChange(of: navigation.path) { keysRevision += 1 }
     .confirmationDialog(
@@ -367,7 +367,7 @@ struct TranslateTab: View {
       }
       .settingsAnchor(.translateOverlay)
       SettingRow(
-        title: "截图翻译时复制识别出的原文", subtitle: "识别出的原文放进剪贴板", info: copyRecognizedInfo
+        title: "截图翻译时复制识别出的原文", info: copyRecognizedInfo
       ) {
         Toggle("截图翻译时复制识别出的原文", isOn: $copyRecognized)
           .toggleStyle(.switch)

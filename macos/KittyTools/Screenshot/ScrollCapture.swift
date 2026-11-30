@@ -865,7 +865,10 @@ final class ScrollCaptureHUD: NSView {
   var browseFrom: Int?
   var isAutoScrolling = false {
     didSet {
-      autoButton.image = Self.symbol(isAutoScrolling ? "pause.fill" : "play.fill")
+      let symbol = isAutoScrolling ? "pause.fill" : "play.fill"
+      autoButton.image = Self.symbol(symbol)
+      // 15：栏按钮的字号（barButton）；播放三角往右挪、暂停不挪（产品体检 V1）
+      autoButton.imageShift = Style.opticalOffset(symbol, size: 15)
       autoButton.contentTintColor = isAutoScrolling ? Style.Shot.accent : Style.HUD.text
     }
   }
@@ -901,8 +904,8 @@ final class ScrollCaptureHUD: NSView {
   private let rim = CALayer()
   private let status = NSTextField(wrappingLabelWithString: "")
   private let reading = HeightReading()
-  private var autoButton = NSButton()
-  private var buttons: [(item: Item, button: NSButton)] = []
+  private var autoButton = BarButton()
+  private var buttons: [(item: Item, button: BarButton)] = []
   /// 开着的存储菜单（点别处、按键时收起；别叫 menu，NSView 自己有一个同名的右键菜单属性）
   private var openMenu: HUDMenu?
   /// 上次预览时长图的高度（像素）：算这次往前推了多少
@@ -1014,11 +1017,16 @@ final class ScrollCaptureHUD: NSView {
         case .saveMenu: CGSize(width: 14, height: 32)
         default: CGSize(width: 32, height: 32)
         }
+      // 播放三角、存储箭头按视觉重心摆（产品体检 V1 V3；15 是栏按钮的字号）；自动滚动那颗换成暂停时不挪、也是它
+      let shift = primary ? .zero : Style.opticalOffset(symbol, size: 15)
       let button =
         primary
         ? barButton(
           Self.primaryImage(), tip: tip, action: #selector(clicked(_:)), size: size)
-        : barButton(Self.symbol(symbol), tip: tip, action: #selector(clicked(_:)), size: size)
+        : barButton(
+          Self.symbol(symbol), tip: tip, action: #selector(clicked(_:)), size: size,
+          shifted: shift != .zero)
+      button.imageShift = shift
       button.tag = buttons.count
       button.contentTintColor = Style.HUD.text
       if case .saveMenu = item {

@@ -417,7 +417,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .clipboardImageUsage: Self.row(.clipboard, "图片当前占用")
     case .clipboardLens:
       Self.row(
-        .clipboard, "显示透镜", LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
+        .clipboard, "选中时原地展开预览",
+        LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
         keys: [Prefs.clipboardShowPreview], place: .advanced)
     case .clipboardImageRows:
       Self.row(

@@ -113,7 +113,7 @@ struct RecordTab: View {
     .onAppear { microphones = ScreenRecorder.microphones() }
     .task { await reloadMicrophones(on: AVCaptureDevice.wasConnectedNotification) }
     .task { await reloadMicrophones(on: AVCaptureDevice.wasDisconnectedNotification) }
-    .advancedSheet(.record, summary: "文件大小和录音怎么开始", inline: drawsAdvanced) { advanced }
+    .advancedSheet(.record, inline: drawsAdvanced) { advanced }
   }
 
   /// 插上 / 拔掉设备时重读选单（异步序列在主线程上接：通知不一定在主线程上发）

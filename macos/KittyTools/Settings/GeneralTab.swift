@@ -91,7 +91,7 @@ struct GeneralTab: View {
         recheck()
       }
     }
-    .advancedSheet(.general, summary: "不常改的外观和图标", inline: drawsAdvanced) { advanced }
+    .advancedSheet(.general, inline: drawsAdvanced) { advanced }
   }
 
   /// 显式 key：翻译页也有一组「语言」（英文是复数）。新功能标记（WhatsNew，0.10.0）按它认这一行
@@ -285,7 +285,7 @@ struct GeneralTab: View {
     Section {
       PreviewStage(still: .squeeze)
       SettingRow(
-        title: "呼出面板时挤压弹开", subtitle: "面板从小一点弹到原尺寸",
+        title: "呼出面板时挤压弹开",
         info: "剪贴板、启动器和翻译浮窗都这样；减弱动态效果时不弹。"
       ) {
         Toggle("呼出面板时挤压弹开", isOn: $squeezeEntrance)

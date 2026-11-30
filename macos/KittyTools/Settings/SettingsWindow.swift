@@ -196,31 +196,16 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
   }
 
-  /// 页头下面的一句说明
-  var summary: LocalizedStringResource {
+  /// 页头下面的一句说明：只给光看名字猜不出是什么的那几页（2026-11-27 产品体检 L2），别的页只有标题。
+  /// 写 return：可选类型的 switch 表达式里的字面量抽不进目录（PLAN §10「设置改版」抽字的坑）
+  var summary: LocalizedStringResource? {
     switch self {
-    case .general: "这台 Mac 上 Kitty Tools 的样子、启动和授权"
-    case .plugins: "用得上的再添加；移除了，设置和数据也留着"
-    case .island: "点刘海叫出什么，刘海两边挂什么"
-    case .clipboard: "剪贴板历史留多久、怎么粘贴、哪些不记"
-    case .launcher: "一个搜索框打开 App、文件、网页和命令"
-    case .launchpad: "全屏的图标网格怎么排、怎么打开"
-    case .screenshot: "截完的图放哪、怎么拷、留不留历史"
-    case .record: "录屏的画质和声音，录音录什么"
-    case .notes: "便签长什么样、放在屏幕哪里"
-    case .statusScreen: "拦住键盘鼠标的全屏告示"
-    case .reminders: "到点提醒你，时间和方式你来定"
-    case .dockPreview: "停在程序坞图标上时弹出窗口缩略图"
-    case .finderMenu: "在访达里右键多出来的几项"
-    case .keepAwake: "不让电脑睡、不让屏幕熄"
-    case .bluetoothSnooze: "电脑睡下去时关蓝牙，醒来再打开"
-    case .smoothScroll: "让鼠标滚轮滑着滚"
-    case .appShortcuts: "按住一个键，看当前 App 的全部快捷键"
-    case .keyRemapping: "在选定键盘上把一个键改成另一个键"
-    case .trackpadGestures: "多指和四个角的轻点、双击、长按各做什么"
-    case .translate: "翻成什么语言、用哪些服务、怎么弹出来"
-    case .hotkeys: "所有全局快捷键"
-    case .about: "版本与更新内容"
+    case .island: return "点刘海叫出什么，刘海两边挂什么"
+    case .statusScreen: return "拦住键盘鼠标的全屏告示"
+    case .dockPreview: return "停在程序坞图标上时弹出窗口缩略图"
+    case .appShortcuts: return "按住一个键，看当前 App 的全部快捷键"
+    case .keyRemapping: return "在选定键盘上把一个键改成另一个键"
+    default: return nil
     }
   }
 
@@ -974,7 +959,7 @@ struct SettingsBackButton: ToolbarContent {
   }
 }
 
-/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout）
+/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout，只有几页有；没有时标题和色块竖向居中）
 struct PageHeader: View {
   let page: SettingsPage
   /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary
@@ -985,7 +970,9 @@ struct PageHeader: View {
       KindTile(symbol: page.symbol, color: page.color, size: 40)
       VStack(alignment: .leading, spacing: 2) {
         Text(page.title).font(.title2.weight(.semibold))
-        Text(plain: summary ?? page.summary).font(.callout).foregroundStyle(.secondary)
+        if let summary = summary ?? page.summary {
+          Text(plain: summary).font(.callout).foregroundStyle(.secondary)
+        }
       }
       Spacer(minLength: 0)
     }

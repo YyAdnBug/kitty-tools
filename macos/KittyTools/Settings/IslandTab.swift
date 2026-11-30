@@ -93,7 +93,7 @@ struct IslandTab: View {
       default: EmptyView()
       }
     }
-    .advancedSheet(.island, summary: "刘海岛的手感和样子", inline: drawsAdvanced) { advanced }
+    .advancedSheet(.island, inline: drawsAdvanced) { advanced }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
     ) { _ in accessChecks += 1 }
@@ -110,7 +110,7 @@ struct IslandTab: View {
       }
       Section {
         SettingRow(
-          title: "点刘海打开", subtitle: "停上去鼓起一点，点一下打开",
+          title: "点刘海打开",
           info: "两指往下滑也行；刘海两边挂着东西时打开它的卡片，没有时是快捷动作。装了别的刘海 App 时可以关掉：提示和挂在刘海两边的录制计时这些照常，快捷键照样能叫出快捷动作。"
         ) {
           Toggle("点刘海打开", isOn: $notchClicks)
@@ -119,7 +119,7 @@ struct IslandTab: View {
         .previews(.notchClick)
         .settingsAnchor(.islandNotchClicks)
         SettingRow(
-          title: "停在刘海上自动展开", subtitle: "停一下就展开，不用点",
+          title: "停在刘海上自动展开",
           info: "关着时停上去只鼓起一点、点一下才展开；打开后刘海两边挂着东西时，指针停一下就展开成卡片。"
         ) {
           Toggle("停在刘海上自动展开", isOn: $hoverExpands)
@@ -136,7 +136,7 @@ struct IslandTab: View {
         .previews(.hoverExpand)
         .settingsAnchor(.islandHoverDelay)
         SettingRow(
-          title: "列出最近的提示", subtitle: "快捷动作下面列最近 10 条",
+          title: "列出最近的提示",
           info: "本次启动以来的，新的在前；不列也不影响提示照常弹出。"
         ) {
           Toggle("列出最近的提示", isOn: $showsHistory)
@@ -203,7 +203,7 @@ struct IslandTab: View {
     }
     Section {
       SettingRow(
-        title: "展开时模糊四周", subtitle: "卡片背后越靠近越模糊",
+        title: "展开时模糊四周",
         info: "系统设置里开着「降低透明度」时不模糊。"
       ) {
         Toggle("展开时模糊四周", isOn: $blur)

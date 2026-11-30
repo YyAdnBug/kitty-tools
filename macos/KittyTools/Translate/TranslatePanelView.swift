@@ -361,9 +361,7 @@ struct TranslatePanelView: View {
           let key =
             word.map { Speaker.key(word: $0, accent: Speaker.preferredAccent) }
             ?? coordinator.sourceText
-          Button(
-            "朗读原文", systemImage: speaker.speaking == key ? "speaker.wave.2.fill" : "speaker.wave.2"
-          ) {
+          Button {
             if let word {
               speaker.toggleWord(word)
             } else {
@@ -371,6 +369,8 @@ struct TranslatePanelView: View {
                 coordinator.sourceText,
                 language: coordinator.fixedSource ?? coordinator.detected)
             }
+          } label: {
+            SpeakerLabel(title: "朗读原文", isSpeaking: speaker.speaking == key)
           }
           .symbolEffect(
             .variableColor.iterative.reversing,

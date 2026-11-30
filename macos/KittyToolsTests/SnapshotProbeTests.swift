@@ -432,7 +432,7 @@ struct SnapshotProbeTests {
           dark: dark, to: "\(out)/clip-\(name)\(dark ? "-dark" : "").png")
       }
     }
-    // 关掉透镜 = 纯列表（设置 › 剪贴板「显示透镜」）：在临时偏好域里关掉，不碰用户自己的设置
+    // 关掉透镜 = 纯列表（设置 › 剪贴板「选中时原地展开预览」）：在临时偏好域里关掉，不碰用户自己的设置
     let lensSuite = "kitty-snapshot-\(UUID().uuidString)"
     let noLens = try #require(UserDefaults(suiteName: lensSuite))
     defer { noLens.removePersistentDomain(forName: lensSuite) }
@@ -5823,7 +5823,7 @@ struct SnapshotProbeTests {
       to: "\(out)/plugins-list-focused.png")
     navigation.focusedPlugin = nil
     func intro(_ plugin: Feature, _ granted: @escaping (Permissions.Kind) -> Bool?) -> some View {
-      NavigationStack { PluginIntroPage(plugin: plugin, granted: granted) }
+      NavigationStack { PluginIntroPage(plugin: plugin, granted: granted, stillPreview: true) }
         .environment(navigation).defaultAppStorage(prefs)
     }
     for dark in [false, true] {
@@ -5839,11 +5839,18 @@ struct SnapshotProbeTests {
       intro(.island) { $0 == .automation ? nil : $0 == .calendar },
       size: NSSize(width: 600, height: 900), dark: false,
       to: "\(out)/plugins-intro-island.png")
+    // 看得见的插件顶上一块小预览（产品体检 L4）：状态屏是缩小的「马上回来」告示
+    for dark in [false, true] {
+      try snapshot(
+        intro(.statusScreen) { _ in false }, size: NSSize(width: 600, height: 900), dark: dark,
+        to: "\(out)/plugins-intro-status\(dark ? "-dark" : "").png")
+    }
     // 没有刘海屏的 Mac 上换一套说法，不说「点刘海」（产品体检 A4）
     try snapshot(
       NavigationStack {
         PluginIntroPage(
-          plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false)
+          plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false,
+          stillPreview: true)
       }
       .environment(navigation).defaultAppStorage(prefs),
       size: NSSize(width: 600, height: 900), dark: false,

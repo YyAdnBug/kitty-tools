@@ -944,6 +944,8 @@ struct IslandTransport: View {
       Image(systemName: symbol)
         .font(.system(size: size, weight: .semibold))
         .foregroundStyle(.white.opacity(enabled ? 0.95 : 0.3))
+        // 三角按视觉重心摆（产品体检 V1）：播放 ↔ 暂停换符号时偏移跟着换，和符号替换一起走动画
+        .offset(Style.opticalOffset(symbol, size: size))
         .contentTransition(.symbolEffect(.replace))
         // 符号替换只在带动画的事务里走（快照是播放器报回来才换的，不在 withAnimation 里）
         .animation(Style.Motion.snap.animation(), value: symbol)
@@ -1048,8 +1050,10 @@ struct IslandSkipArrow: View {
     RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
       .fill(.black.opacity(0.45))
       .overlay {
-        Image(systemName: skip?.forward ?? true ? "forward.fill" : "backward.fill")
+        let symbol = skip?.forward ?? true ? "forward.fill" : "backward.fill"
+        Image(systemName: symbol)
           .font(.system(size: size * 0.42, weight: .semibold))
+          .offset(Style.opticalOffset(symbol, size: size * 0.42))  // 产品体检 V1
           .foregroundStyle(.white)
       }
       .opacity(shown ? 1 : 0)

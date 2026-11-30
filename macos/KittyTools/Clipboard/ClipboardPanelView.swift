@@ -533,7 +533,7 @@ private struct ClipList: View, Equatable {
   let sections: [ClipboardPanelView.DaySection]
   /// 片段范围第一行「＋ 新建片段」
   let newSnippet: Bool
-  /// 选中行展开透镜（「显示透镜」开着、没有勾选）
+  /// 选中行展开透镜（「选中时原地展开预览」开着、没有勾选）
   let lensOpen: Bool
   /// 按住 ⌘：亮出 ⌘1–9 键帽
   let showsShortcut: Bool

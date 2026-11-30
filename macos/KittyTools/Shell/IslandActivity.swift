@@ -279,8 +279,10 @@ struct IslandWings: View {
             }
           }
           .opacity(peeking ? 0 : 1)
-          Image(systemName: media.snapshot.isPlaying ? "pause.fill" : "play.fill")
+          let symbol = media.snapshot.isPlaying ? "pause.fill" : "play.fill"
+          Image(systemName: symbol)
             .font(.system(size: 12, weight: .semibold))
+            .offset(Style.opticalOffset(symbol, size: 12))  // 三角按视觉重心摆（产品体检 V1）
             .foregroundStyle(.white.opacity(0.92))
             .scaleEffect(peeking ? 1 : 0.6)
             .opacity(peeking ? 1 : 0)

@@ -1016,7 +1016,8 @@ struct ShelfCardView: View {
   ) -> some View {
     Button(action: action) {
       let label = HStack(spacing: 6) {
-        Image(systemName: symbol)
+        // 只剩图标时按视觉重心摆（存储箭头往上 0.5，产品体检 V3）；和字排一行时跟着基线走
+        Image(systemName: symbol).offset(compact ? Style.opticalOffset(symbol, size: 12) : .zero)
         if !compact { Text(short ?? title) }
       }
       .font(.system(size: 12, weight: .medium))
