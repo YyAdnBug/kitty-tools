@@ -1058,23 +1058,30 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .trackpadThreeFingers:
       Self.row(
         .trackpadGestures, "三指",
-        LocalizedStringResource("search.trackpadGestures.fingers", defaultValue: "轻点,双击,长按,手势"),
+        LocalizedStringResource(
+          "search.trackpadGestures.fingers",
+          defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
     case .trackpadFourFingers:
       Self.row(
         .trackpadGestures, "四指",
-        LocalizedStringResource("search.trackpadGestures.fingers", defaultValue: "轻点,双击,长按,手势"),
+        LocalizedStringResource(
+          "search.trackpadGestures.fingers",
+          defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
     case .trackpadFiveFingers:
       Self.row(
         .trackpadGestures, "五指",
-        LocalizedStringResource("search.trackpadGestures.fingers", defaultValue: "轻点,双击,长按,手势"),
+        LocalizedStringResource(
+          "search.trackpadGestures.fingers",
+          defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
     case .trackpadCorners:
       Self.row(
         .trackpadGestures, "角落",
         LocalizedStringResource(
-          "search.trackpadGestures.corners", defaultValue: "左上角,右上角,左下角,右下角,单指,轻点,双击,手势"),
+          "search.trackpadGestures.corners",
+          defaultValue: "左上角,右上角,左下角,右下角,单指,轻点,双击,手势,发送快捷键,静音,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
     case .trackpadEdges:
       Self.row(

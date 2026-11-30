@@ -8625,13 +8625,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top-left,Top-right,Bottom-left,Bottom-right,Corner,One finger,Tap,Double-tap,Gesture"
+            "value" : "Top-left,Top-right,Bottom-left,Bottom-right,Corner,One finger,Tap,Double-tap,Gesture,Send shortcut,Mute,Only in app"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "左上角,右上角,左下角,右下角,单指,轻点,双击,手势"
+            "value" : "左上角,右上角,左下角,右下角,单指,轻点,双击,手势,发送快捷键,静音,只在App里"
           }
         }
       }
@@ -8727,13 +8727,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap,Double-tap,Hold,Gesture"
+            "value" : "Tap,Double-tap,Hold,Gesture,Press,Send shortcut,Mute,System screenshot,Full screen,Mission Control,Only in app"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "轻点,双击,长按,手势"
+            "value" : "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"
           }
         }
       }
@@ -10935,12 +10935,42 @@
         }
       }
     },
-    "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击，各打开一个功能或运行一条启动器命令" : {
+    "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击，各打开一个功能、运行一条启动器命令、发一个快捷键或做一样系统动作，也能只在某个 App 里做" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap, double-tap and hold with three, four or five fingers, plus one-finger taps and double-taps in the four corners, each opening a feature or running a Launcher command"
+            "value" : "Tap, double-tap, or hold with three, four, or five fingers, or tap and double-tap a corner with one finger, to open a feature, run a Launcher command, send a shortcut, or do a system action — everywhere or in just one app"
+          }
+        }
+      }
+    },
+    "三指双击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-Finger Double-Tap"
+          }
+        }
+      }
+    },
+    "三指轻点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-Finger Tap"
+          }
+        }
+      }
+    },
+    "三指长按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-Finger Hold"
           }
         }
       }
@@ -11957,12 +11987,42 @@
         }
       }
     },
+    "五指双击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Finger Double-Tap"
+          }
+        }
+      }
+    },
     "五指捏合" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Five-Finger Pinch"
+          }
+        }
+      }
+    },
+    "五指轻点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Finger Tap"
+          }
+        }
+      }
+    },
+    "五指长按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Finger Hold"
           }
         }
       }
@@ -15065,6 +15125,16 @@
         }
       }
     },
+    "切换全屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Full Screen"
+          }
+        }
+      }
+    },
     "切换静音" : {
       "localizations" : {
         "en" : {
@@ -17487,6 +17557,16 @@
         }
       }
     },
+    "发送快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Shortcut"
+          }
+        }
+      }
+    },
     "取下" : {
       "localizations" : {
         "en" : {
@@ -17791,6 +17871,26 @@
         }
       }
     },
+    "只在「%@」里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only in %@"
+          }
+        }
+      }
+    },
+    "只在「%@」里做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only in %@"
+          }
+        }
+      }
+    },
     "只在你右键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记" : {
       "localizations" : {
         "en" : {
@@ -17877,6 +17977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Used only in the Translate panel; Translate and Replace Selection and translations put right on screenshots still get plain translations. Explanations are longer than translations and use more of your quota."
+          }
+        }
+      }
+    },
+    "只在这个 App 在前台时做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only when this app is in front"
           }
         }
       }
@@ -19465,12 +19575,42 @@
         }
       }
     },
+    "四指双击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Four-Finger Double-Tap"
+          }
+        }
+      }
+    },
     "四指捏合" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Four-Finger Pinch"
+          }
+        }
+      }
+    },
+    "四指轻点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Four-Finger Tap"
+          }
+        }
+      }
+    },
+    "四指长按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Four-Finger Hold"
           }
         }
       }
@@ -20285,6 +20425,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Type a reminder in the Launcher, like “remind 10 min stretch” or “remind 2 h check the oven”: ↩ creates it (tx works too)"
+          }
+        }
+      }
+    },
+    "在哪个 App 里做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which App"
           }
         }
       }
@@ -27786,6 +27936,16 @@
         }
       }
     },
+    "截图和录屏选项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot and Recording Options"
+          }
+        }
+      }
+    },
     "截图圆角" : {
       "localizations" : {
         "en" : {
@@ -28078,6 +28238,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Captures window thumbnails. Without it, only window names are listed."
+          }
+        }
+      }
+    },
+    "所有 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Apps"
+          }
+        }
+      }
+    },
+    "所有 App 里都做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In all apps"
           }
         }
       }
@@ -36564,6 +36744,16 @@
         }
       }
     },
+    "正在运行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running"
+          }
+        }
+      }
+    },
     "正在运行…" : {
       "localizations" : {
         "en" : {
@@ -42798,6 +42988,16 @@
         }
       }
     },
+    "系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        }
+      }
+    },
     "系统 App 在前、其余按名字排" : {
       "localizations" : {
         "en" : {
@@ -42930,6 +43130,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uses brand pink when the system accent color is Multicolor"
+          }
+        }
+      }
+    },
+    "系统截图：整个屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Screenshot: Entire Screen"
+          }
+        }
+      }
+    },
+    "系统截图：选区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Screenshot: Selection"
           }
         }
       }
@@ -45611,12 +45831,12 @@
         }
       }
     },
-    "设了边缘滑动时调亮度、音量、快进快退，滑着时让指针停在原处" : {
+    "设了边缘滑动、发快捷键或系统动作时发按键，滑着时让指针停在原处" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changes brightness and volume and seeks when an edge swipe is set, and keeps the pointer in place while you slide"
+            "value" : "Sends keys when an edge swipe, a shortcut, or a system action is set, and keeps the pointer in place while you slide"
           }
         }
       }
@@ -46401,6 +46621,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume Down"
+          }
+        }
+      }
+    },
+    "调度中心" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mission Control"
           }
         }
       }
@@ -50456,6 +50686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Muted"
+          }
+        }
+      }
+    },
+    "静音 / 取消静音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute / Unmute"
           }
         }
       }

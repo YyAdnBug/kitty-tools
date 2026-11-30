@@ -2534,15 +2534,16 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
   https://claude.ai/artifact/YZGddAG3tNeKwEHBQwaLhg ，用户「全部按推荐」，这里只记手势插件这一块；三批：第 1 批触控板触点挪到
   `Shell/Touchpad`、几个识别器共用一路（58f0949c），第 2 批插件本身，第 3 批手测。
 - 范围：三指 / 四指 / 五指 × 轻点 / 双击 / 长按九种，加上四个角 × 轻点 / 双击八种（下面「角落」），各绑一个 Kitty 的动作；
-  2026-11-30 起另有四条边的滑动（下面「边缘滑动」）。不做：角落的长按、拦物理点按、按 App 不同的绑定、网址协议。
+  2026-11-30 起另有四条边的滑动（下面「边缘滑动」）和他的那几样目标、只在某个 App 里做（下面「E3」）。不做：角落的长按、
+  角落拦物理点按（角落照旧让给系统的点按）、按 App 各绑各的（一种手势只能限定一个 App，同他的）、网址协议。
 - B1 阈值照 Trackpad Edges：轻点 = 第一根手指落下后 0.34 s 内全抬起来；双击 = 同样手指数的第二下在 0.29 s 内；长按 = 按着 0.55 s；
   任何一根手指离起点横向超过 0.035、纵向超过 0.05（归一化坐标）就不算轻点和长按。某种手指数绑了轻点、没绑双击时抬起来当场做，
   不等 0.29 s。识别（`TrackpadGestures/FingerGesture.swift`）是他 `Gesture.swift` / `TapSequence` 多指那部分的改写（MIT，Copyright 2026
   Jiao77）：阈值和判断的先后照他的，长按改成看帧的时间（手指停着帧照样来）、双击不按前台 App 分开；他的自检搬进了单测。
   许可全文随包（`Resources/trackpad-gestures-LICENSE.txt`），关于页、README 的致谢各一行。
 - B4 能绑的：快捷键页的全局动作（`HotKeyAction`，只列开着的功能）+ 启动器命令（「命令和别名」里此刻能做事的，`LauncherModel.canRun`，
-  按下去走 `runHotKey`，同命令的快捷键）。不做「给前台 App 发一个按键」。绑着的东西用不了了（功能关了、脚本没了）照样存着、不响应，
-  菜单最上面写「现在用不了」。
+  按下去走 `runHotKey`，同命令的快捷键）。~~不做「给前台 App 发一个按键」~~（2026-11-30 E3 加了，见下）。绑着的东西用不了了
+  （功能关了、脚本没了）照样存着、不响应，菜单最上面写「现在用不了」。
 - B5 添加插件时四指轻点已经是剪贴板历史：就是偏好 `Prefs.trackpadGestureBindings` 注册的默认值（一行一种「4.tap=action:clipboard」，
   命令写 `command:<编号>`；认不出的行原样留着）。绑定跟着导出、同步走；插件添加没添加只在这台（`syncsAddition`，跟这台有没有触控板、
   系统的三指手势有关）。
@@ -2580,6 +2581,22 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
   设置页「角落」那组最上面一行橙字说这件事、带「打开触控板设置」（`TrackpadSystemConflicts.tapToClick`，读两个触控板域的 `Clicking`）。
   另一处：快快点两下时，前一根还在「正在离开」、后一根已经碰上，中间没有一帧是空的，原来被认成一下 0.35 s 的按着、双击认不出；
   改成单指时换了一根手指就算前一下抬起来了（`FingerGesture.update` 开头），上游 Trackpad Edges 也有这个问题。
+- **E3：他的那几样目标和只在某个 App 里**（2026-11-30，用户「按照提供的 App 来，他有的功能都放进来」，照他的 `PressEffect` /
+  `PressBinding` / `AppScope`）：
+  - 弹出菜单里 Kitty 的动作后面一节「系统」：「发送快捷键」（他的 shortcut；选了以后菜单左边一个录制框——`HotKeyRecorder` 的
+    `KeyTarget.gesture`，录什么键都行、不注册、不查重，录的时候全局热键照样停着；偏好写 `keys:<键码>.<Carbon 修饰键位>`，没录的是
+    `keys:`，没录时不听不做）、静音 / 取消静音（媒体键 7，刘海岛插件开着「音量和亮度」时 MediaKeys 接住）、系统截图：选区 / 整个
+    屏幕、截图和录屏选项（发 ⇧⌘4 / ⇧⌘3 / ⇧⌘5）、切换全屏（⌃⌘F）、调度中心（他发 ⌃↑；我们打开 /System/Applications/Mission
+    Control.app，系统设置里改过、关了这个键照样能开）；偏好写 `system:<原始值>`（`TrackpadSystemAction`，原始值别改）。发的按键照他的
+    `sendKey`：按下 + 抬起、带修饰键、发到 HID 层（`TrackpadGestures.send`），方向键另带小键盘、Fn 两位（真键盘就带，不带系统的 ⌃↑ 这类认
+    不出；F 键、Home 这些没补，ponytail）。系统设置里改过截图快捷键的，发的还是默认的（同他的）。
+  - 发按键的要「辅助功能」：插件的授权声明还是那一条（option `Prefs.trackpadEdge`，`PluginPermission.isOn` 认成「有边设了动作，或者有手势
+    发快捷键、系统动作」）。按 App 停用：快捷键、系统动作同命令，只跟「全部」。
+  - **只在某个 App 里做**（他的 AppScope：一种手势一个 App，不是按 App 各绑各的）：设了东西的行在弹出菜单左边多一个小菜单（图标是
+    限定的那个 App，没限定是空的 App 轮廓）：所有 App / 正在运行的 App / 选择 App…；限定了的行名字下面写「只在「X」里」。偏好写在
+    目标前面 `app:<bundle id>;`（bundle id 只认字母数字点连字符，坏的整行当认不出的留着）；清掉目标连 App 一起清。主线程上
+    `TrackpadGestureBindings.applies(_:front:)` 看前台：不是那个 App 时这一种当没设——轻点 / 双击怎么分也看它（双击只在别的 App 里
+    设了时这里的轻点不等），他也是这样。
 - **边缘滑动**（2026-11-30，issue #59 后续，用户：「按照提供的 App 来，他有的功能都放进来」；E1 = 识别 + 钉指针 + 亮度 / 音量，
   E2 = 切换 App、快进快退）：
   - 四条边（左边 / 右边 / 上边 / 下边）各选一种：关 / 亮度 / 音量 / 切换 App / 快进快退（方向键）。

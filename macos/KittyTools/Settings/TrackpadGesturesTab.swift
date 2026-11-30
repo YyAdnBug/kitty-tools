@@ -2,7 +2,9 @@
 // 私有框架不在、找不到触控板时最上面一行说一声；下面三组 三指 / 四指 / 五指，各三行 轻点 / 双击 / 长按，再一组「角落」八行
 // （四个角 × 轻点 / 双击，2026-11-28），每行一个弹出菜单：
 // 「没有设」、快捷键页那几节动作（只列开着的功能）、启动器命令（启动器开着时，分组同「命令和别名」，只列此刻能做事的，拍板 B4）。
-// 绑着的东西现在用不了（功能关了、脚本没了）时菜单最上面多一项写明，绑着的照样留着。
+// 绑着的东西现在用不了（功能关了、脚本没了）时菜单最上面多一项写明，绑着的照样留着。2026-11-30 E3 菜单里另有「系统」一节
+// （静音、系统截图三种、切换全屏、调度中心）和「发送快捷键」（选了以后菜单左边一个录制框，录什么键都行）；设了东西的行再多一个
+// App 图标的小菜单：所有 App / 只在某个 App 里（正在运行的、或从「应用程序」里选），限定了的那一行名字下面写着是哪个。
 // 系统自己也用三指时（三指轻点查询、三指拖移，拍板 B6）那几行下面橙字，照样能选；三指轻点那一行另给「打开触控板设置」。
 // 「角落」之后一组「边缘滑动」（2026-11-30 E1）：左边 / 右边 / 上边 / 下边四行，各一个选单（关 / 亮度 / 音量 / 切换 App / 快进快退）；有一条
 // 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
@@ -37,6 +39,8 @@ struct TrackpadGesturesTab: View {
   @AppStorage(Prefs.launcherCommandAliases) private var aliasesText = ""
   @AppStorage(Prefs.launcherCommandsOff) private var offText = ""
   @AppStorage private var launcherOn: Bool
+  /// 「发送快捷键」的录制框要它（录的时候停掉全局热键）；截图自检里没有，录制框换成只显示
+  @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
   /// 四条边各做什么（EdgeEffect 的原始值；这一页要看有没有哪条开着，四个都在这里）
   @AppStorage(FingerGesture.Edge.left.effectKey) private var leftEdge = EdgeEffect.off.rawValue
   @AppStorage(FingerGesture.Edge.right.effectKey) private var rightEdge = EdgeEffect.off.rawValue
@@ -285,9 +289,18 @@ struct TrackpadGesturesTab: View {
   ) -> some View {
     let lookUp = gesture.fingers == 3 && gesture.kind == .tap && conflicts.lookUp
     let drag = gesture.fingers == 3 && conflicts.drag
+    let target = bindings[gesture]
+    let app = bindings.apps[gesture]
     return HStack(spacing: 10) {
       VStack(alignment: .leading, spacing: 2) {
         Text(plain: gesture.title)
+        if let app {
+          Text("只在「\(AppIcons.name(for: app) ?? app)」里")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        }
         Group {
           if lookUp { Text(plain: Self.lookUpHint) }
           if drag { Text(plain: Self.dragHint) }
@@ -304,14 +317,77 @@ struct TrackpadGesturesTab: View {
         }
       }
       Spacer(minLength: 8)
+      if case .keys(let key) = target {
+        if let center {
+          HotKeyRecorder(
+            target: .gesture(gesture, key), center: center, message: .constant(nil), width: 120)
+        } else if let key {
+          KeyCombo(key.display)
+        } else {
+          Text("按下快捷键").foregroundStyle(.tertiary)
+        }
+      }
+      if target != nil { appMenu(gesture, app: app) }
       Picker(selection: binding(gesture, bindings)) {
-        options(bindings[gesture], commands)
+        options(target, commands)
       } label: {
         Text(plain: gesture.title)
       }
       .labelsHidden()
       .fixedSize()
     }
+  }
+
+  /// 在哪个 App 里做（他的 AppScope）：图标是限定的那个 App，没限定是一个空的 App 轮廓
+  private func appMenu(_ gesture: TrackpadGesture, app: String?) -> some View {
+    Menu {
+      Picker(selection: appBinding(gesture, app: app)) {
+        Text("所有 App").tag(String?.none)
+        if let app { Text(AppIcons.name(for: app) ?? app).tag(Optional(app)) }
+      } label: {
+      }
+      .pickerStyle(.inline)
+      let running = AppListRow.runningApps.filter { $0.bundleID != app }
+      if !running.isEmpty {
+        Section("正在运行") {
+          ForEach(running, id: \.bundleID) { item in
+            Button(item.name) { setApp(item.bundleID, for: gesture) }
+          }
+        }
+      }
+      Divider()
+      Button("选择 App…") {
+        if let id = AppListRow.chooseApps(prompt: "选择", message: "只在这个 App 在前台时做").first {
+          setApp(id, for: gesture)
+        }
+      }
+    } label: {
+      if let app, let icon = AppIcons.icon(for: app) {
+        Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+      } else {
+        Image(systemName: "app.dashed").foregroundStyle(.secondary)
+      }
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help(app == nil ? "所有 App 里都做" : "只在「\(AppIcons.name(for: app ?? "") ?? app ?? "")」里做")
+    .accessibilityLabel("在哪个 App 里做")
+  }
+
+  private func appBinding(_ gesture: TrackpadGesture, app: String?) -> Binding<String?> {
+    Binding {
+      app
+    } set: {
+      setApp($0, for: gesture)
+    }
+  }
+
+  /// 从偏好现读再改（同 binding）
+  private func setApp(_ app: String?, for gesture: TrackpadGesture) {
+    var fresh = TrackpadGestureBindings(text: text)
+    fresh.setApp(app, for: gesture)
+    text = fresh.text
   }
 
   /// 菜单里的项：没有设、（绑着的现在用不了时）它自己、快捷键页那几节、启动器命令
@@ -329,6 +405,12 @@ struct TrackpadGesturesTab: View {
         ForEach(section.actions, id: \.self) { action in
           Text(action.rowTitle).tag(Optional(TrackpadGestureTarget.action(action)))
         }
+      }
+    }
+    Section("系统") {
+      Text("发送快捷键").tag(Optional(TrackpadGestureTarget.keys(nil)))
+      ForEach(TrackpadSystemAction.allCases, id: \.self) { action in
+        Text(plain: action.title).tag(Optional(TrackpadGestureTarget.system(action)))
       }
     }
     ForEach(LauncherCommandsSection.Row.Group.allCases, id: \.self) { group in
@@ -352,6 +434,7 @@ struct TrackpadGesturesTab: View {
     switch target {
     case .action(let action): sections.contains { $0.actions.contains(action) }
     case .command(let id): commands.contains { $0.id == id }
+    case .keys, .system: true
     }
   }
 
@@ -359,6 +442,8 @@ struct TrackpadGesturesTab: View {
     switch target {
     case .action(let action): action.rowTitle
     case .command(let id): LauncherModel.commandTitle(id)
+    case .keys: String(localized: "发送快捷键")
+    case .system(let action): String(localized: action.title)
     }
   }
 
@@ -366,10 +451,13 @@ struct TrackpadGesturesTab: View {
   private func binding(_ gesture: TrackpadGesture, _ bindings: TrackpadGestureBindings)
     -> Binding<TrackpadGestureTarget?>
   {
+    // 「发送快捷键」在菜单里只有一项（keys(nil)）：录好的组合在菜单左边的录制框里，再选一次这一项不清掉它
     Binding {
-      bindings[gesture]
+      if case .keys = bindings[gesture] { return .keys(nil) }
+      return bindings[gesture]
     } set: { target in
       var fresh = TrackpadGestureBindings(text: text)
+      if target == .keys(nil), case .keys = fresh[gesture] { return }
       fresh[gesture] = target
       text = fresh.text
     }

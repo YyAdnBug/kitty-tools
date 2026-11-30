@@ -9,7 +9,7 @@ import Foundation
 struct PluginPermission {
   let kind: Permissions.Kind
   let reason: LocalizedStringResource
-  /// 打开这个偏好（Bool，没存过 = 关）才要；nil = 添加了就要。例外：Prefs.trackpadEdge 是「四条边里有一条设了动作」（isOn(_:in:)）
+  /// 打开这个偏好（Bool，没存过 = 关）才要；nil = 添加了就要。例外：Prefs.trackpadEdge 是「四条边里有一条设了动作，或者有手势发快捷键、系统动作」（isOn(_:in:)）
   var option: String? = nil
 
   /// 此刻缺不缺：要它（添加了就要，或开关开着）、而且这台确定没给（查不了的不算缺）
@@ -19,7 +19,12 @@ struct PluginPermission {
 
   /// option 开没开：一般是一个开关；触控板手势的边缘滑动不是一个开关，是四条边里有一条设了动作（issue #59 E1）
   static func isOn(_ option: String, in defaults: UserDefaults) -> Bool {
-    option == Prefs.trackpadEdge ? EdgeSlide.anyOn(in: defaults) : defaults.bool(forKey: option)
+    option == Prefs.trackpadEdge
+      ? EdgeSlide.anyOn(in: defaults)
+        || TrackpadGestureBindings(
+          text: defaults.string(forKey: Prefs.trackpadGestureBindings) ?? ""
+        ).needsAccessibility
+      : defaults.bool(forKey: option)
   }
 }
 
@@ -88,7 +93,8 @@ extension Feature {
     case .trackpadGestures:
       [
         PluginPermission(
-          kind: .accessibility, reason: "设了边缘滑动时调亮度、音量、快进快退，滑着时让指针停在原处", option: Prefs.trackpadEdge)
+          kind: .accessibility, reason: "设了边缘滑动、发快捷键或系统动作时发按键，滑着时让指针停在原处",
+          option: Prefs.trackpadEdge)
       ]
     default: []
     }
@@ -155,7 +161,7 @@ extension Feature {
       Self.points("为每把键盘分别选择源键和目标键", "支持 F1–F24 和苹果的 🌐 Globe / Fn")
     case .trackpadGestures:
       Self.points(
-        "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击，各打开一个功能或运行一条启动器命令",
+        "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击，各打开一个功能、运行一条启动器命令、发一个快捷键或做一样系统动作，也能只在某个 App 里做",
         "一根手指顺着触控板的边滑动调亮度、音量、切换 App、快进快退，滑着时指针停在原处", "在快捷键页里停用了快捷键的 App 里，轻点、长按同样不响应")
     case .island:
       Self.points(

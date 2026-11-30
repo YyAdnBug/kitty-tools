@@ -903,3 +903,104 @@ nonisolated private final class EventBox: Sendable {
     { [self] _, event, _ in events.withLock { $0.append(event) } }
   }
 }
+
+/// E3（2026-11-30）：发送快捷键、系统动作、只在某个 App 里做（他的 PressEffect / PressBinding / AppScope）
+@MainActor
+struct TrackpadGestureTargetTests {
+  private static let three = TrackpadGesture(fingers: 3, kind: .tap)
+  private static let corner = TrackpadGesture(corner: .bottomLeft, kind: .doubleTap)
+
+  /// 存法往返：快捷键（键码.Carbon 修饰键位，没录的是空的）、系统动作、限定的 App 写在前面；坏的行原样留着、不认
+  @Test func newTargetsRoundTrip() {
+    let text = [
+      "3.tap=app:com.apple.Safari;keys:13.256", "3.doubleTap=keys:", "4.hold=system:missionControl",
+      "bottomLeft.doubleTap=app:com.apple.finder;system:captureSelection",
+      "5.tap=keys:200.256", "5.doubleTap=keys:13.99999", "5.hold=app:;action:clipboard",
+      "4.tap=app:bad id;action:clipboard", "4.doubleTap=system:explode",
+      "topLeft.tap=app:com.apple.Safari", "3.hold=app:com.apple.Safari;action:clipboard",
+    ].joined(separator: "\n")
+    let bindings = TrackpadGestureBindings(text: text)
+    #expect(bindings[Self.three] == .keys(HotKey(keyCode: 13, modifiers: 256)))
+    #expect(bindings.apps[Self.three] == "com.apple.Safari")
+    #expect(bindings[TrackpadGesture(fingers: 3, kind: .doubleTap)] == .keys(nil))
+    #expect(bindings[TrackpadGesture(fingers: 4, kind: .hold)] == .system(.missionControl))
+    #expect(bindings[Self.corner] == .system(.captureSelection))
+    #expect(bindings.apps[Self.corner] == "com.apple.finder")
+    #expect(bindings[TrackpadGesture(fingers: 3, kind: .hold)] == .action(.clipboard))
+    // 键码超出、修饰键位不对、App 是空的 / 带空格、认不出的系统动作、只有 App 没有目标：都当认不出的行
+    for key in ["5.tap", "5.doubleTap", "5.hold", "4.tap", "4.doubleTap", "topLeft.tap"] {
+      #expect(TrackpadGesture(key: key).flatMap { bindings[$0] } == nil, "\(key)")
+      #expect(bindings.text.contains(key + "="), "\(key) 原样留着")
+    }
+    #expect(TrackpadGestureBindings(text: bindings.text) == bindings)
+    #expect(
+      bindings.text.hasPrefix(
+        "3.tap=app:com.apple.Safari;keys:13.256\n3.doubleTap=keys:\n3.hold=app:com.apple.Safari;"))
+  }
+
+  /// 用得上：快捷键要录好；限定了 App 的只在那个 App 在前台时做；清掉目标连 App 一起清，没目标设不上 App
+  @Test func appScopeAndActivity() {
+    var bindings = TrackpadGestureBindings(text: "")
+    bindings[Self.three] = .keys(nil)
+    #expect(!bindings.applies(Self.three, front: nil))
+    #expect(bindings.active.isEmpty)
+    bindings[Self.three] = .system(.mute)
+    #expect(bindings.applies(Self.three, front: nil))
+    bindings.setApp("com.apple.Safari", for: Self.three)
+    #expect(bindings.applies(Self.three, front: "com.apple.Safari"))
+    #expect(!bindings.applies(Self.three, front: "com.apple.finder"))
+    #expect(!bindings.applies(Self.three, front: nil))
+    bindings.setApp("bad;id", for: Self.three)
+    #expect(bindings.apps[Self.three] == "com.apple.Safari")
+    bindings.setApp(nil, for: Self.three)
+    #expect(bindings.applies(Self.three, front: "com.apple.finder"))
+    bindings.setApp("com.apple.Safari", for: Self.three)
+    bindings[Self.three] = nil
+    #expect(bindings.apps.isEmpty)
+    bindings.setApp("com.apple.Safari", for: Self.three)
+    #expect(bindings.apps.isEmpty)
+    #expect(TrackpadGestureBindings.isBundleID("com.google.Chrome.canary-1"))
+    #expect(!TrackpadGestureBindings.isBundleID("") && !TrackpadGestureBindings.isBundleID("a b"))
+  }
+
+  /// 发按键的才要辅助功能；按 App 停用只跟「全部」（同命令）；录好「发送快捷键」经偏好写回、不动别的行
+  @Test func accessibilityBlockingAndChange() throws {
+    #expect(TrackpadGestureTarget.keys(nil).needsAccessibility)
+    #expect(TrackpadGestureTarget.system(.mute).needsAccessibility)
+    #expect(!TrackpadGestureTarget.action(.clipboard).needsAccessibility)
+    #expect(!TrackpadGestureBindings(text: "4.tap=action:clipboard").needsAccessibility)
+    #expect(TrackpadGestureBindings(text: "4.tap=system:mute").needsAccessibility)
+    let some = HotKeyBlock.Rule.only([.clipboard])
+    #expect(!TrackpadGestureTarget.system(.mute).isBlocked(by: some))
+    #expect(TrackpadGestureTarget.keys(nil).isBlocked(by: .all))
+    let suite = "TrackpadGestureTargetTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("4.tap=action:clipboard\n9.tap=action:x", forKey: Prefs.trackpadGestureBindings)
+    TrackpadGestureBindings.change(Self.three, to: .keys(HotKey(keyCode: 0, modifiers: 0)), in: defaults)
+    #expect(
+      defaults.string(forKey: Prefs.trackpadGestureBindings)
+        == "3.tap=keys:0.0\n4.tap=action:clipboard\n9.tap=action:x")
+    // 插件要不要辅助功能：边都关着、只有发按键的手势也要
+    #expect(PluginPermission.isOn(Prefs.trackpadEdge, in: defaults))
+    defaults.set("4.tap=action:clipboard", forKey: Prefs.trackpadGestureBindings)
+    #expect(!PluginPermission.isOn(Prefs.trackpadEdge, in: defaults))
+  }
+
+  /// 系统动作发的组合（他的 systemShortcut）；发出去的按键带修饰键，方向键另带小键盘、Fn 两位。只造、不发
+  @Test func systemActionsAndKeyEvents() throws {
+    #expect(TrackpadSystemAction.mute.keys == nil)
+    #expect(TrackpadSystemAction.captureSelection.keys?.display == "⇧⌘4")
+    #expect(TrackpadSystemAction.captureScreen.keys?.display == "⇧⌘3")
+    #expect(TrackpadSystemAction.captureToolbar.keys?.display == "⇧⌘5")
+    #expect(TrackpadSystemAction.fullscreen.keys?.display == "⌃⌘F")
+    let close = try #require(
+      TrackpadGestures.keyEvent(HotKey(keyCode: 13, modifiers: 256), down: true))
+    #expect(close.getIntegerValueField(.keyboardEventKeycode) == 13)
+    #expect(close.type == .keyDown && close.flags == .maskCommand)
+    let up = try #require(
+      TrackpadGestures.keyEvent(HotKey(keyCode: 126, modifiers: 4096), down: false))
+    #expect(up.type == .keyUp)
+    #expect(up.flags == [.maskControl, .maskNumericPad, .maskSecondaryFn])
+  }
+}

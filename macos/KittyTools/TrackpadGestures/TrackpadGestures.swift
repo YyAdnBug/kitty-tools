@@ -23,6 +23,7 @@
 // 停下时 commit（抬起来）才换过去；换识别器、退订时不换、收起面板。
 
 import AppKit
+import Carbon.HIToolbox
 import Foundation
 import Synchronization
 
@@ -458,12 +459,51 @@ final class TrackpadGestures: NSObject {
     mouseDowns.append(time)
   }
 
+  /// 前台是这个 App 时这一种做不做（限定了 App 的只在那个 App 里，他的 applies(to:)）：轻点 / 双击怎么分也看它——双击只在别的
+  /// App 里设了时，这里的轻点不等
   private func isBound(_ gesture: TrackpadGesture) -> Bool {
-    bindings[gesture]?.isActive == true
+    bindings.applies(gesture, front: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
   }
 
   private func fire(_ gesture: TrackpadGesture) {
-    guard let target = bindings[gesture], target.isActive else { return }
+    guard isBound(gesture), let target = bindings[gesture] else { return }
     perform(target)
+  }
+
+  /// 发一个组合给前台 App（他的 sendKey）：按下、抬起各一条、带修饰键，发到 HID 层（同真按了一下；要「辅助功能」授权）
+  static func send(_ key: HotKey) {
+    for down in [true, false] { keyEvent(key, down: down)?.post(tap: .cghidEventTap) }
+  }
+
+  /// 一条按键事件。方向键照真键盘带上「小键盘」「Fn」两位（不带的话系统的 ⌃↑ 这类快捷键认不出）
+  /// ponytail: 只补了方向键；F 键、Home / End 这些真键盘也带 Fn 位，有人录了发出去不灵再补
+  static func keyEvent(_ key: HotKey, down: Bool) -> CGEvent? {
+    let event = CGEvent(
+      keyboardEventSource: nil, virtualKey: CGKeyCode(key.keyCode), keyDown: down)
+    var flags: CGEventFlags = []
+    if key.modifiers & UInt32(cmdKey) != 0 { flags.insert(.maskCommand) }
+    if key.modifiers & UInt32(shiftKey) != 0 { flags.insert(.maskShift) }
+    if key.modifiers & UInt32(optionKey) != 0 { flags.insert(.maskAlternate) }
+    if key.modifiers & UInt32(controlKey) != 0 { flags.insert(.maskControl) }
+    if (kVK_LeftArrow...kVK_UpArrow).contains(Int(key.keyCode)) {
+      flags.formUnion([.maskNumericPad, .maskSecondaryFn])
+    }
+    event?.flags = flags
+    return event
+  }
+
+  /// 系统动作（他的 PressEffect）：静音发媒体键（刘海岛插件开着「音量和亮度」时它接住、画在刘海上），调度中心打开系统自带的
+  /// 「调度中心」App（他发 ⌃↑；系统设置里改过这个键、关了的照样能开），别的发系统的快捷键
+  static func perform(_ action: TrackpadSystemAction) {
+    switch action {
+    case .mute:
+      for down in [true, false] {
+        EdgeEffect.mediaKey(.mute, down: down, fine: false)?.post(tap: .cghidEventTap)
+      }
+    case .missionControl:
+      NSWorkspace.shared.open(URL(filePath: "/System/Applications/Mission Control.app"))
+    default:
+      if let keys = action.keys { send(keys) }
+    }
   }
 }

@@ -5763,7 +5763,8 @@ struct SnapshotProbeTests {
   }
 
   /// 设置 › 触控板手势整页（插件，issue #59）：默认（四指轻点 = 剪贴板历史），系统的三指轻点查询、三指拖移都开着（橙字），浅 / 深；
-  /// 另绑了三指双击、左下角双击、一条已经没有了的脚本（菜单里写「现在用不了」），找不到触控板（最上面一行）；边缘滑动左边亮度、
+  /// 另绑了三指双击、左下角双击、一条已经没有了的脚本（菜单里写「现在用不了」），找不到触控板（最上面一行）；三指轻点发 ⌘W 只在
+  /// Safari 里、三指双击「发送快捷键」还没录、四指轻点调度中心、四指长按只在访达里（E3，trackpad-gestures-keys）；边缘滑动左边亮度、
   /// 右边音量、上边切换 App、下边快进快退（E2），没有辅助功能授权（橙字 + 去授权）、授权有却钉不住指针（橙字），和「高级…」表单
   /// （每步距离、触感、细调；上边、下边没有细调档变灰）。
   /// 几秒，图以 trackpad-gestures- 开头：
@@ -5794,6 +5795,18 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1480), dark: dark,
         to: "\(out)/trackpad-gestures-any\(dark ? "-dark" : "").png")
     }
+    // E3：发送快捷键（录好的、还没录的）、系统动作、只在某个 App 里（名字下面一行、右边换成那个 App 的图标）
+    let any = prefs.string(forKey: Prefs.trackpadGestureBindings) ?? ""
+    prefs.set(
+      "3.tap=app:com.apple.Safari;keys:13.256\n3.doubleTap=keys:\n4.tap=system:missionControl\n"
+        + "4.hold=app:com.apple.finder;action:clipboard", forKey: Prefs.trackpadGestureBindings)
+    for dark in [false, true] {
+      try snapshot(
+        TrackpadGesturesTab(fixed: .init()).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 760), dark: dark,
+        to: "\(out)/trackpad-gestures-keys\(dark ? "-dark" : "").png")
+    }
+    prefs.set(any, forKey: Prefs.trackpadGestureBindings)
     prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.effectKey)
     prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.effectKey)
     prefs.set(EdgeEffect.switchApps.rawValue, forKey: FingerGesture.Edge.top.effectKey)
