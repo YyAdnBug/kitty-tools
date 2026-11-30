@@ -1819,6 +1819,14 @@ struct SnapshotProbeTests {
     try shot("status-screen-sign-countdown", timed, elapsed: 28)
     // 做着动画的会话里小字是图层版（Shell/Ticker.swift）：该和上面那张、和 status-screen-dim 的小字对得上
     try shot("status-screen-sign-countdown-animated", timed, animates: true, elapsed: 28)
+    // 关了「显示时间」（issue #61）：没有那一行小字，表情、标题、说明照样在正中；透出的底板跟着变矮
+    var quiet = timed
+    quiet.showsTime = false
+    try shot("status-screen-sign-no-time", quiet, hint: true, elapsed: 28)
+    try shot("status-screen-sign-no-time-animated", quiet, animates: true, elapsed: 28)
+    var quietBusy = presets[1]
+    quietBusy.showsTime = false
+    try shot("status-screen-dim-no-time", quietBusy, hint: true)
     // 退出密码的输入框（设了密码、按住满了之后，占着退出提示的位置）：4 位刚打开、6 位打了 2 位、8 位刚输错；熄屏样式上一张
     try shot("status-screen-passcode", presets[2], asking: Passcode("1234"))
     try shot("status-screen-passcode-typing", presets[1], asking: Passcode("123456", typed: 2))
@@ -2154,6 +2162,13 @@ struct SnapshotProbeTests {
         StatusPresetDetail(id: id, fixed: list), size: NSSize(width: 590, height: 940), dark: dark,
         to: "\(out)/settings-status-detail-\(name).png")
     }
+    // 关了「显示时间」的告示（issue #61）：页头摘要多一段「不显示时间」，开关关着，预览里没有那行小字
+    var quiet = StatusPreset.builtIn[2]
+    quiet.showsTime = false
+    try snapshot(
+      StatusPresetDetail(id: "back", fixed: [quiet] + list.filter { $0.id != "back" }),
+      size: NSSize(width: 590, height: 940), dark: false,
+      to: "\(out)/settings-status-detail-no-time.png")
     // 视觉对齐 E8：颜色很深的两个表情（开会、黑猫）当小图标时深色外观下垫浅底、浅色不垫——列表行、详情页页头和
     // 图标格子里选中的那一格
     var talk = meeting

@@ -90,6 +90,37 @@ struct StatusScreenTests {
     #expect(keys.styleExplanation != StatusPreset.Look.clear.explanation)
   }
 
+  /// 「显示时间」（issue #61）：只在不显示时写 time 键，显示的（以前的全部、自带的四个）编出来和以前一个字节不差；
+  /// 只有告示、透出才分，别的样式收拾回默认；同步时新版本原样往返，旧版本认不出（这一类先停）
+  @Test func timeToggleCoding() throws {
+    for preset in StatusPreset.builtIn {
+      let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(preset))
+      #expect((json as? [String: Any])?["time"] == nil && preset.showsTime, "\(preset.id)")
+    }
+    #expect(StatusPreset.builtIn.map(\.showsClock) == [false, true, true, false])
+    var back = StatusPreset.builtIn[2]
+    back.showsTime = false
+    #expect(!back.showsClock)
+    let data = try JSONEncoder().encode(back)
+    let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(object["time"] as? Bool == false)
+    #expect(try JSONDecoder().decode(StatusPreset.self, from: data) == back)
+    #expect(StatusPreset.sanitized([back]) == [back])
+    // 透出同样能关；熄屏、不遮屏收拾回显示（内存里的和读回来的一样）
+    var busy = StatusPreset.builtIn[1]
+    busy.showsTime = false
+    #expect(StatusPreset.sanitized([busy])[0].showsTime == false)
+    for index in [0, 3] {
+      var preset = StatusPreset.builtIn[index]
+      preset.showsTime = false
+      #expect(StatusPreset.sanitized([preset])[0] == StatusPreset.builtIn[index])
+    }
+    // 同步：新版本原样往返；0.10.4 及以前那种编解码认不出、这一类先停（不会把这一项抹掉再传回来）
+    let synced = String(decoding: try SyncRecords.encoder.encode(back), as: UTF8.self)
+    #expect(SyncRecords.decodeExact(StatusPreset.self, from: synced) == back)
+    #expect(SyncRecords.decodeExact(OldPreset.self, from: synced) == nil)
+  }
+
   /// 不遮屏的胶囊：顶部正中、菜单栏（刘海）下面，面板四周留出余量；按住认的只是看得见的那一块；
   /// 只拦键盘时拦截只收键盘那几类；不冒眼睛，只解自己的表情
   @Test func clearStyleSession() {
@@ -528,6 +559,11 @@ struct StatusScreenTests {
     custom.power = .displayOn
     custom.autoEndMinutes = 60
     #expect(custom.summary == "告示 · 屏幕常亮 · 1 小时后结束")
+    // 关了「显示时间」的写一段（issue #61）；熄屏没有这一行，不写
+    custom.showsTime = false
+    #expect(custom.summary == "告示 · 不显示时间 · 屏幕常亮 · 1 小时后结束")
+    custom.style = .blackout
+    #expect(custom.summary == "熄屏 · 屏幕常亮 · 1 小时后结束")
     #expect(
       StatusPreset.autoEndChoices.map(StatusPreset.autoEndTitle) == [
         "不结束", "5 分钟", "15 分钟", "30 分钟", "1 小时",

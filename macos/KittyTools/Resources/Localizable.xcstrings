@@ -11383,6 +11383,16 @@
         }
       }
     },
+    "不显示时间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time Hidden"
+          }
+        }
+      }
+    },
     "不显示色值时 C 不取色，标注里的吸管照常能取。" : {
       "localizations" : {
         "en" : {
@@ -15065,6 +15075,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect each computer to the same folder on the same server to sync, even across networks."
+          }
+        }
+      }
+    },
+    "几点开始、过了多久；定了自动结束的是还剩多久" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When it started and how long it’s been, or the time left if it ends on its own"
           }
         }
       }
@@ -33724,6 +33744,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Layout"
+          }
+        }
+      }
+    },
+    "显示时间" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Time"
           }
         }
       }

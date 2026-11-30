@@ -25,7 +25,7 @@ import Observation
   /// 正在显示（或刚结束、还在淡出）的状态；nil = 没进过
   private(set) var preset: StatusPreset?
   private(set) var startedAt = Date.now
-  /// 进入后过了几秒（每秒更新，小字精确到秒；熄屏样式什么都不显示，每分钟才更新一次）
+  /// 进入后过了几秒（每秒更新，小字精确到秒；没有那行小字的——熄屏、不遮屏、关了「显示时间」的——每分钟才更新一次）
   private(set) var elapsed = 0
   /// 防残影：告示那一列此刻挪开了多少（每分钟换一次，drift(minute:)）
   private(set) var drift = CGSize.zero
@@ -464,10 +464,9 @@ import Observation
     setActivity(preset.power)
     hideCursor()
     if preset.style == .clear { revealHint() }
-    // 菜单跟踪、模态期间也要走：定时器都挂 common 模式。小字精确到秒，每秒走一下；熄屏样式什么都不显示，
-    // 每分钟一下就够（确认拦截还开着）
-    // 不遮屏的胶囊上也没有读秒的东西
-    let beat: TimeInterval = preset.style == .blackout || preset.style == .clear ? 60 : 1
+    // 菜单跟踪、模态期间也要走：定时器都挂 common 模式。小字精确到秒，每秒走一下；没有小字的（熄屏什么都不显示、
+    // 不遮屏的胶囊、关了「显示时间」的告示）每分钟一下就够（防残影挪位、确认拦截还开着）
+    let beat: TimeInterval = preset.showsClock ? 1 : 60
     tickTimer = schedule(
       Timer(fire: startedAt + beat, interval: beat, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.tick() }
@@ -784,7 +783,7 @@ import Observation
       })
   }
 
-  /// 每秒（熄屏样式每分钟）：更新「已经多久」；跨了分钟时告示挪个位置（防残影），顺手确认拦截还开着
+  /// 每秒（没有那行小字的每分钟）：更新「已经多久」；跨了分钟时告示挪个位置（防残影），顺手确认拦截还开着
   /// （系统停用它的通知万一没来）。定时器到点可能早到一丝，四舍五入到整秒
   private func tick() {
     let seconds = Int(Date.now.timeIntervalSince(startedAt).rounded())
