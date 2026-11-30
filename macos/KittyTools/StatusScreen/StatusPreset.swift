@@ -1,4 +1,5 @@
-// 状态屏的一个「状态」（PLAN §10「状态屏」Z3 Z4）：标题、说明、图标、样式、电源、自动结束六项，加一个不变的 id。
+// 状态屏的一个「状态」（PLAN §10「状态屏」Z3 Z4）：标题、说明、图标、样式、电源、自动结束六项，加一个不变的 id；
+// 不遮屏另有「鼠标和触控板也拦」（issue #60），告示、透出另有「显示时间」（issue #61）。
 // 自带三个：清洁屏幕、请勿触碰、马上回来；用户改过的整张列表存在一个偏好键里（Prefs.statusScreenPresets，JSON），
 // 没存过 / 解不出 / 为空时用自带的。读出来和导入的都过 sanitized：文件、偏好里的值按不可信输入对待。
 // 图标是一个动画表情（Z15a，清单在 StatusEmoji.swift）：字段还叫 symbol、JSON 里的键不变，存的是表情 id；
@@ -30,6 +31,9 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
       }
     }
     var title: String { String(localized: titleResource) }
+
+    /// 告示下面有没有那一行「几点开始 · 已经多久」（issue #61：只有告示、透出有；熄屏什么都不显示，不遮屏的胶囊上没有）
+    var hasClock: Bool { self == .sign || self == .dim }
 
     /// 设置里选中这一种时下面的一句话
     var explanation: String {
@@ -79,6 +83,13 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
   /// 鼠标和触控板也拦（只在不遮屏样式里有得选；别的样式一直拦）。键盘一直拦（issue #60 拍板 B2）
   var blocksPointer = true
 
+  /// 告示下面那一行「几点开始 · 已经多久 / 还剩多久」显示不显示（issue #61，2026-11-30：不想让人看出离开了多久）。
+  /// 只在告示、透出里有得选；别的样式收拾成默认值（开）
+  var showsTime = true
+
+  /// 这一次告示下面有没有那一行时间
+  var showsClock: Bool { style.hasClock && showsTime }
+
   /// 这一次拦不拦鼠标和触控板
   var stopsPointer: Bool { style != .clear || blocksPointer }
 
@@ -110,12 +121,12 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case id, title, detail, symbol, style, power, autoEndMinutes, emoji, clear, pointer
+    case id, title, detail, symbol, style, power, autoEndMinutes, emoji, clear, pointer, time
   }
 
   init(
     id: String, title: String, detail: String? = nil, symbol: String, style: Look, power: Power,
-    autoEndMinutes: Int, blocksPointer: Bool = true
+    autoEndMinutes: Int, blocksPointer: Bool = true, showsTime: Bool = true
   ) {
     self.id = id
     self.title = title
@@ -125,6 +136,7 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
     self.power = power
     self.autoEndMinutes = autoEndMinutes
     self.blocksPointer = blocksPointer
+    self.showsTime = showsTime
   }
 
   /// 和自动生成的一样严（缺一个必需的键整个解不出），另外认 emoji 键：有就是自己挑的系统表情
@@ -141,6 +153,7 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
     // 不遮屏：style 里写的是透出（给旧版本看的），clear 键说它其实是不遮屏
     if try c.decodeIfPresent(Bool.self, forKey: .clear) == true { style = .clear }
     blocksPointer = try c.decodeIfPresent(Bool.self, forKey: .pointer) ?? true
+    showsTime = try c.decodeIfPresent(Bool.self, forKey: .time) ?? true
   }
 
   /// 图标是 0.7.1 认得的那 16 个之一（或没有）的状态编出来和以前一个字节不差（旧版本照常同步它）；别的（新加的 12 个、
@@ -162,6 +175,9 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
       try c.encode(true, forKey: .clear)
       try c.encode(blocksPointer, forKey: .pointer)
     }
+    // 不显示时间才写 time 键（issue #61）：显示时间的（以前的全部）编出来和以前一个字节不差；旧版本读到不显示时间的照样显示，
+    // 它的同步认出多了键、这一类先停（同上）
+    if !showsTime { try c.encode(false, forKey: .time) }
   }
 
   /// 自带的四个（存进偏好、同步、导出的就是这份中文原文：拍板 D6 存原文、显示时翻。显示用 displayTitle / displayDetail，
@@ -199,6 +215,8 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
       if !autoEndChoices.contains(preset.autoEndMinutes) { preset.autoEndMinutes = 0 }
       // 只有不遮屏才分拦不拦鼠标：别的样式收拾成默认值，内存里的和存下来再读回来的一样
       if preset.style != .clear { preset.blocksPointer = true }
+      // 时间同理：只有告示、透出才分显示不显示
+      if !preset.style.hasClock { preset.showsTime = true }
       result.append(preset)
       if result.count == maxCount { break }
     }
@@ -248,8 +266,10 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
         ? String(localized: "\(minutes / 60) 小时") : String(localized: "\(minutes) 分钟")
   }
 
-  /// 列表行的一行小字：样式 · 电源 · 自动结束，照常、不结束的那一段不写（「透出 · 屏幕常亮」「熄屏 · 5 分钟后结束」）
+  /// 列表行的一行小字：样式 · 时间 · 电源 · 自动结束，显示时间、照常、不结束的那一段不写（「透出 · 屏幕常亮」
+  /// 「熄屏 · 5 分钟后结束」「告示 · 不显示时间 · 不睡眠」）
   var summary: String {
+    let time = style.hasClock && !showsTime ? String(localized: "不显示时间") : nil
     let power = power == .normal ? nil : power.title
     let end =
       autoEndMinutes == 0
@@ -258,7 +278,7 @@ nonisolated struct StatusPreset: Codable, Hashable, Identifiable {
         localized: "statusScreen.endsAfter",
         defaultValue: "\(Self.autoEndTitle(autoEndMinutes))后结束",
         comment: "状态列表行的摘要：几分钟后自动结束（%@ 是「5 分钟」「1 小时」）")
-    return [style.title, power, end].compactMap { $0 }.joined(separator: " · ")
+    return [style.title, time, power, end].compactMap { $0 }.joined(separator: " · ")
   }
 
   /// 新加的状态：标题「新状态」（存进去就是用户的，按加的那一刻的语言写）、告示样式、不睡眠、不自动结束、不带图标

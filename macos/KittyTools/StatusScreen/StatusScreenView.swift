@@ -1,5 +1,6 @@
 // 状态屏的面板和画面（PLAN §10「状态屏」Z5 Z7 Z8）：每块屏一张全屏面板，底色按样式（熄屏、告示纯黑，透出压暗），
-// 中间一列图标、标题、说明、「几点开始 · 已经多久」（精确到秒，数字滚着换——Shell/Ticker.swift；定了自动结束的是倒数。
+// 中间一列图标、标题、说明、「几点开始 · 已经多久」（精确到秒，数字滚着换——Shell/Ticker.swift；定了自动结束的是倒数；
+// 状态里关掉了「显示时间」的整行不画，issue #61。
 // 透出样式垫一块 HUD 底板：后面是别人的窗口，字会叠在一起），底部一枚平时不显示的退出提示（进度环 +「按住 Esc 退出」）；
 // 设了退出密码时按住满了，同一个位置换成密码框（一排圆点）。告示那一列每分钟挪几个点，防残影。
 // 永远深色，颜色取自 HUD 皮肤（Style.HUD），进度环是截图家族的强调色（Style.Shot.accent）。
@@ -388,10 +389,12 @@ struct StatusScreenView: View {
           .opacity(rest)
           .animation(restIn, value: entered)
       }
-      StatusFooter(screen: screen, size: max(13, title * 0.2), color: minorColor)
-        .padding(.top, title * 0.5)
-        .opacity(rest)
-        .animation(restIn, value: entered)
+      if preset.showsClock {
+        StatusFooter(screen: screen, size: max(13, title * 0.2), color: minorColor)
+          .padding(.top, title * 0.5)
+          .opacity(rest)
+          .animation(restIn, value: entered)
+      }
     }
     .multilineTextAlignment(.center)
   }
