@@ -135,6 +135,15 @@ enum WhatsNew {
     // 0.10.4 不标：钉图捏合缩放、⌘ 滚动调透明度（手势）、访达右键的新格式和选项（在访达的右键菜单里）、哔哩哔哩 Index
     // （设置 › 翻译「+」菜单里的一项，列表上没有一处能挂）、App 内更新接国内镜像、识字要等时的说明都没有能挂「新」的入口，
     // 交给更新日志
+    // 0.10.5：设置 › 通用 › 菜单栏（主界面能藏能排、放启动器命令：推进行挂，在那一页藏过 / 排过 / 换过图标或分组算看过，
+    // issue #60）和新插件「触控板手势」（issue #59，没添加时在侧栏「插件」那一行标）。不遮屏样式和自带的「清洁键盘」（状态屏的
+    // 列表里一行，没有能挂「新」的地方）、右键菜单改短、端口 / IP 原地展开（点了才看得到）不标，交给更新日志
+    Entry(
+      id: "home-layout", version: "0.10.5", feature: nil, page: .general,
+      section: SettingsSubpage.generalMenuBar.title),
+    Entry(
+      id: "plugin-trackpad-gestures", version: "0.10.5", feature: nil, page: .plugins,
+      plugin: .trackpadGestures),
   ]
 
   /// 一版最多标几个（拍板 B1：标多了到处都是「新」，等于没标）。同一版的几个新插件算一个：都只标在「全部插件」一处

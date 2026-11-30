@@ -120,6 +120,10 @@ struct MenuBarPage: View {
       let now = Feature.enabled
       if now != enabled { enabled = now }
     }
+    // 0.10.5 的「新」（WhatsNew home-layout）：藏过、排过一格，换过图标或分组就算看过（光打开这页不算）
+    .onChange(of: [orderText, hiddenText, commandsText, iconStyle.rawValue, String(grouped)]) {
+      WhatsNew.touch(section: SettingsSubpage.generalMenuBar.title, of: .general)
+    }
   }
 
   /// 「添加命令…」：命令表的四组（我的脚本、自带脚本、关键词命令、系统命令），已经放了的不列；选了接在「命令」那一节最后
