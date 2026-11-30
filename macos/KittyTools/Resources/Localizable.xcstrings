@@ -6119,6 +6119,57 @@
         }
       }
     },
+    "search.general.homeGrouped" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home,Group,Sections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,分组,分节"
+          }
+        }
+      }
+    },
+    "search.general.homeIcons" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home,Color,Monochrome,Icons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,彩色,单色,颜色"
+          }
+        }
+      }
+    },
+    "search.general.homeTiles" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home,Hide,Reorder,Order,Left Click"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主界面,隐藏,排序,顺序,左键"
+          }
+        }
+      }
+    },
     "search.general.iconStyle" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -10123,6 +10174,16 @@
         }
       }
     },
+    "「%@」功能关着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is off"
+          }
+        }
+      }
+    },
     "「%@」功能关着，这一排上不出现" : {
       "localizations" : {
         "en" : {
@@ -10201,6 +10262,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” shortcut not registered"
+          }
+        }
+      }
+    },
+    "「%@」插件没添加" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ plugin isn’t added"
           }
         }
       }
@@ -11466,6 +11537,26 @@
         }
       }
     },
+    "不遮屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "不遮屏时：用鼠标按住屏幕顶上的胶囊 2 秒，或点菜单栏图标里的「退出」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Clear style: hold the pill at the top of the screen for 2 seconds, or choose Exit from the menu bar icon"
+          }
+        }
+      }
+    },
     "不限" : {
       "localizations" : {
         "en" : {
@@ -11722,6 +11813,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home"
+          }
+        }
+      }
+    },
+    "主界面的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home icons"
+          }
+        }
+      }
+    },
+    "主界面里的格子" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items on Home"
           }
         }
       }
@@ -12008,6 +12119,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Draw rectangles and ellipses from the center, or resize from the center"
+          }
+        }
+      }
+    },
+    "从主界面拿掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Home"
+          }
+        }
+      }
+    },
+    "从主界面隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide from Home"
           }
         }
       }
@@ -13912,6 +14043,16 @@
         }
       }
     },
+    "全部显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All shown"
+          }
+        }
+      }
+    },
     "全部跳过了：%@" : {
       "localizations" : {
         "en" : {
@@ -14104,6 +14245,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Features that are off disappear from shortcuts, the menu bar, and the Launcher, and don’t run in the background; their data and settings stay and come back when you turn them on."
+          }
+        }
+      }
+    },
+    "关掉的只是主界面上不显示，快捷键、菜单栏菜单和启动器里照旧有。拖动调整先后；不分组时整片一起排。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turning one off only hides it from Home; its shortcut, the menu bar menu, and the Launcher still have it. Drag to reorder; without grouping, all items are ordered together."
           }
         }
       }
@@ -14630,6 +14781,26 @@
         }
       }
     },
+    "再点一次强制结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to Force End"
+          }
+        }
+      }
+    },
+    "再点一次强制退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to Force Quit"
+          }
+        }
+      }
+    },
     "再点一次放弃" : {
       "localizations" : {
         "en" : {
@@ -14646,6 +14817,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click again to discard without saving"
+          }
+        }
+      }
+    },
+    "再点一次结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to End"
+          }
+        }
+      }
+    },
+    "再点一次退出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Again to Quit"
           }
         }
       }
@@ -19054,6 +19245,16 @@
         }
       }
     },
+    "命令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commands"
+          }
+        }
+      }
+    },
     "命令和别名" : {
       "localizations" : {
         "en" : {
@@ -19840,6 +20041,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adding it on one Mac adds it on all your synced Macs"
+          }
+        }
+      }
+    },
+    "在主界面显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show on Home"
+          }
+        }
+      }
+    },
+    "在主界面显示「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show %@ on Home"
           }
         }
       }
@@ -22412,6 +22633,26 @@
         }
       }
     },
+    "屏幕照常显示，只拦键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen stays visible; only the keyboard is blocked"
+          }
+        }
+      }
+    },
+    "屏幕照常显示，拦住键盘、鼠标和触控板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The screen stays visible; the keyboard, mouse and trackpad are blocked"
+          }
+        }
+      }
+    },
     "屏幕照常熄" : {
       "localizations" : {
         "en" : {
@@ -22778,6 +23019,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "已从主界面拿掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from Home"
           }
         }
       }
@@ -24556,6 +24807,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tool put away"
+          }
+        }
+      }
+    },
+    "已放到主界面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to Home"
           }
         }
       }
@@ -28189,12 +28450,32 @@
         }
       }
     },
+    "打开…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On…"
+          }
+        }
+      }
+    },
     "打开「%@」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens “%@”"
+          }
+        }
+      }
+    },
+    "打开「%@」功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on %@"
           }
         }
       }
@@ -29195,6 +29476,16 @@
         }
       }
     },
+    "拷贝 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy %@"
+          }
+        }
+      }
+    },
     "拷贝 %lld 项" : {
       "localizations" : {
         "en" : {
@@ -29499,12 +29790,12 @@
         }
       }
     },
-    "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒。到了自动结束的时间、解锁电脑回来时，也会结束。" : {
+    "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点菜单栏图标里的「退出」）。到了自动结束的时间、解锁电脑回来时，也会结束。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold Esc for 2 seconds, or move the mouse and hold the notice that appears at the bottom of the screen for 2 seconds. It also ends at its end time, or when you unlock your Mac."
+            "value" : "Hold Esc for 2 seconds, or move the mouse and hold the notice that appears at the bottom of the screen for 2 seconds (in the Clear style, hold the pill at the top, or choose Exit from the menu bar icon). It also ends at its end time, or when you unlock your Mac."
           }
         }
       }
@@ -29605,6 +29896,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press Delete to remove"
+          }
+        }
+      }
+    },
+    "按功能分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group by feature"
           }
         }
       }
@@ -31673,6 +31974,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put in Downloads"
+          }
+        }
+      }
+    },
+    "放到主界面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Home"
           }
         }
       }
@@ -37574,6 +37885,16 @@
         }
       }
     },
+    "没有在听的端口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No listening ports"
+          }
+        }
+      }
+    },
     "没有复制" : {
       "localizations" : {
         "en" : {
@@ -38998,6 +39319,16 @@
         }
       }
     },
+    "添加…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add…"
+          }
+        }
+      }
+    },
     "添加「%@」" : {
       "localizations" : {
         "en" : {
@@ -39124,6 +39455,16 @@
         }
       }
     },
+    "添加命令…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Command…"
+          }
+        }
+      }
+    },
     "添加提醒" : {
       "localizations" : {
         "en" : {
@@ -39230,6 +39571,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clean Screen"
+          }
+        }
+      }
+    },
+    "清洁键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Keyboard"
           }
         }
       }
@@ -42143,6 +42494,16 @@
         }
       }
     },
+    "端口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ports"
+          }
+        }
+      }
+    },
     "端口号或进程名" : {
       "localizations" : {
         "en" : {
@@ -42709,6 +43070,16 @@
         }
       }
     },
+    "系统服务" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Service"
+          }
+        }
+      }
+    },
     "系统的三指拖移开着" : {
       "localizations" : {
         "en" : {
@@ -43091,6 +43462,16 @@
         }
       }
     },
+    "结束" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End"
+          }
+        }
+      }
+    },
     "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。合上盖子时系统照样会睡（接着电源和外接显示器时除外）。" : {
       "localizations" : {
         "en" : {
@@ -43307,6 +43688,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit…"
+          }
+        }
+      }
+    },
+    "编辑主界面…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Home…"
           }
         }
       }
@@ -44433,12 +44824,32 @@
         }
       }
     },
+    "菜单栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar"
+          }
+        }
+      }
+    },
     "菜单栏、主界面，或在启动器里打「awake 2小时」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "From the menu bar, Home, or by typing “awake 2h” in the Launcher"
+          }
+        }
+      }
+    },
+    "菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu bar icon"
           }
         }
       }
@@ -44550,6 +44961,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mint"
+          }
+        }
+      }
+    },
+    "藏了 %lld 格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld hidden"
           }
         }
       }
@@ -46822,6 +47243,16 @@
         }
       }
     },
+    "返回（Esc）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back (Esc)"
+          }
+        }
+      }
+    },
     "还剩 %lld 分" : {
       "localizations" : {
         "en" : {
@@ -48536,6 +48967,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quit Kitty Tools"
+          }
+        }
+      }
+    },
+    "退出「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit “%@”"
           }
         }
       }
@@ -50652,6 +51093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reverse the mouse on its own (Magic Mouse too); the trackpad stays the same"
+          }
+        }
+      }
+    },
+    "鼠标和触控板也拦" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block mouse and trackpad too"
           }
         }
       }

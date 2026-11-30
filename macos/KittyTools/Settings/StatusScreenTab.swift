@@ -124,7 +124,9 @@ struct StatusScreenTab: View {
             ShortcutsButton()
           } label: {
             Text("怎么退出")
-            Text("按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒。到了自动结束的时间、解锁电脑回来时，也会结束。")
+            Text(
+              "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点菜单栏图标里的「退出」）。到了自动结束的时间、解锁电脑回来时，也会结束。"
+            )
           }
           .settingsAnchor(.statusExit)
           Toggle(isOn: $exitHint) {

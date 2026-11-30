@@ -157,20 +157,28 @@ extension AppDelegate {
 
   // MARK: 菜单栏菜单
 
-  /// 每次打开菜单前重建（N15）：按 HotKeyAction.sections 分节，和快捷键页同名同序，标题、符号、家族色也取自那里；
-  /// 右边是当前生效的快捷键，没设 / 注册失败的留空；每节末尾接上那一节的 MenuExtra（暂停记录剪贴板、复制即译、
-  /// 有钉图时的两项）；有新版本时最上面是「更新到 x…」；最后是设置、关于、检查更新（正式版）、退出。
-  /// 状态屏那一节不画节标题，只有一项「状态屏」带子菜单：最上面「选择状态…」带全局快捷键（按它就是打开选状态的面板），
-  /// 分隔线下面每个状态一行、点了直接进入；设置里打开「按快捷键直接进入排在最前面的状态」时没有「选择状态…」，
-  /// 键位写在第一个状态右边（它进的就是那个）。各状态行的图标是它的表情（静止画面），没选的用家族色的符号垫。
-  /// 最下面「管理状态…」打开 设置 › 状态屏
+  /// 每次打开菜单前重建（N15）。排法是 StatusMenuLayout.entries（2026-11-28 issue #60 第 2 批：右键改短、固定）：最上面有新版本时
+  /// 「更新到 x…」，再是正在进行的、四个常用、每一族一行（多于一项的是二级菜单 = 快捷键页那一节）、两个开关、设置那一组。
+  /// 标题、符号、家族色取自 HotKeyAction / MenuExtra；右边是当前生效的快捷键，没设 / 注册失败的留空。
+  /// 状态屏的子菜单：最上面「选择状态…」带全局快捷键（按它就是打开选状态的面板），分隔线下面每个状态一行、点了直接进入；
+  /// 设置里打开「按快捷键直接进入排在最前面的状态」时没有「选择状态…」，键位写在第一个状态右边（它进的就是那个）。
+  /// 各状态行的图标是它的表情（静止画面），没选的用家族色的符号垫。最下面「管理状态…」打开 设置 › 状态屏
   func buildStatusMenu(_ menu: NSMenu) {
     let state = menuState
-    let extras = MenuExtra.allCases.filter { $0.isAvailable(state) }
-    // 新功能标记（WhatsNew）：这一版新加、还没碰过的动作挂系统的菜单徽标「新」；只在设置里才有入口的，挂在「设置…」上
+    // 新功能标记（WhatsNew）：这一版新加、还没碰过的动作挂系统的菜单徽标「新」；子菜单的父项跟着挂；
+    // 只在设置里才有入口的，挂在「设置…」上
     let fresh = WhatsNew.current()
     let freshActions = Set(fresh.flatMap(\.actions))
-    func addExtra(_ extra: MenuExtra) {
+    func addAction(_ action: HotKeyAction, to menu: NSMenu) {
+      let binding = hotKeys.bindings[action]
+      let item = menu.addAction(
+        "\(action.title(recording: state.isRunning(action)))", symbol: action.symbol,
+        color: NSColor(action.color),
+        key: binding?.menuKeyEquivalent ?? "", modifiers: binding?.modifierFlags ?? []
+      ) { [unowned self] in run(action) }
+      if freshActions.contains(action) { item.badge = WhatsNew.menuBadge }
+    }
+    func addExtra(_ extra: MenuExtra, to menu: NSMenu) {
       let item = menu.addAction(
         extra.titleResource(pinsHidden: state.pinsHidden == true), symbol: extra.symbol,
         color: NSColor(extra.color), key: extra == .settings ? "," : extra == .quit ? "q" : ""
@@ -178,9 +186,11 @@ extension AppDelegate {
       if let on = extra.isOn(state) { item.state = on ? .on : .off }
       if extra == .settings, WhatsNew.inSettingsOnly(fresh) { item.badge = WhatsNew.menuBadge }
     }
+    // 在状态屏里只给「退出「X」」（StatusMenuLayout），安全输入、更新这几行也不加
+    let inStatusScreen = state.statusExitTitle != nil
     // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键（issue #27）：最上面一行说是谁开着、小字说怎么关。只是说明，点不了
     // （没有动作的菜单项系统自动画成灰的）；和菜单栏图标的小锁、主界面那行橙字同一份字
-    if let block = hotKeys.secureInputBlock() {
+    if !inStatusScreen, let block = hotKeys.secureInputBlock() {
       let item = NSMenuItem(title: block.summary, action: nil, keyEquivalent: "")
       item.subtitle = block.advice
       item.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
@@ -189,7 +199,7 @@ extension AppDelegate {
       menu.addItem(.separator())
     }
     // 有新版本时最上面一项就是更新（强调色：现在该操作的东西）；跳过了的版本不挂（X11）
-    if let release = updater.nudge {
+    if !inStatusScreen, let release = updater.nudge {
       if let obstacle = updater.obstacle {
         // 这份 App 原地换不了（第五轮体检 E10）：改成去发布页，下面一行小字写原因
         let item = menu.addAction(
@@ -205,71 +215,69 @@ extension AppDelegate {
       }
       menu.addItem(.separator())
     }
-    // 「打开主界面」不进菜单：菜单和主界面是同一个图标的两半（右键 / 左键）
-    for (index, section) in HotKeyAction.sections.filter({ $0.actions != [.home] }).enumerated() {
-      if index > 0 { menu.addItem(.separator()) }
-      if section.actions == [.reminderNew] {
-        addReminderMenu(to: menu, isNew: freshActions.contains(.reminderNew))
-        continue
-      }
-      if section.actions == [.keepAwake] {
-        addKeepAwakeMenu(to: menu, isNew: freshActions.contains(.keepAwake))
-        continue
-      }
-      if section.actions == [.statusScreen] {
-        let family = HotKeyAction.statusScreen
-        let color = NSColor(family.color)
-        let item = menu.addAction(family.titleResource, symbol: family.symbol, color: color) {}
-        if freshActions.contains(family) { item.badge = WhatsNew.menuBadge }
+    for entry in StatusMenuLayout.entries(state) {
+      switch entry {
+      case .action(let action): addAction(action, to: menu)
+      case .extra(let extra): addExtra(extra, to: menu)
+      case .submenu(let title, let actions, let extras):
+        // 父项的符号、颜色用这一节的第一项（同快捷键页那一节的色块）
+        guard let first = actions.first else { continue }
+        let item = menu.addAction("\(title)", symbol: first.symbol, color: NSColor(first.color)) {}
         let submenu = NSMenu()
-        let hotKey = hotKeys.bindings[family]
-        if !state.statusEntersFirst {
-          submenu.addAction(
-            "选择状态…", symbol: "square.grid.2x2.fill", color: color,
-            key: hotKey?.menuKeyEquivalent ?? "", modifiers: hotKey?.modifierFlags ?? []
-          ) { [unowned self] in run(family) }
-          submenu.addItem(.separator())
-        }
-        for (row, preset) in state.statusPresets.enumerated() {
-          let binding = state.statusEntersFirst && row == 0 ? hotKey : nil
-          let entry = submenu.addAction(
-            "\(preset.displayTitle)", symbol: StatusPreset.plainSymbol,
-            color: color, key: binding?.menuKeyEquivalent ?? "",
-            modifiers: binding?.modifierFlags ?? []
-          ) { [unowned self] in statusScreen.enter(preset) }
-          if let emoji = StatusEmoji.menuImage(preset.symbol) { entry.image = emoji }
-        }
-        submenu.addItem(.separator())
-        submenu.addAction(
-          "管理状态…", symbol: MenuExtra.settings.symbol, color: NSColor(MenuExtra.settings.color)
-        ) { [unowned self] in showSettings(page: .statusScreen) }
+        for action in actions { addAction(action, to: submenu) }
+        for extra in extras { addExtra(extra, to: submenu) }
         item.submenu = submenu
-        continue
-      }
-      // 只有一项、节标题和它同名的不画节标题（F40：启动台那一节；关掉剪贴板后只剩「启动器」的那一节同理；
-      // 状态屏那一节在上面单独处理）
-      // 按目录的 key 比（不比显示的字）：节标题是「启动台」、唯一那一项也是「启动台」
-      if !(section.actions.count == 1 && section.key == section.actions[0].titleResource.key) {
-        menu.addItem(.sectionHeader(title: section.title))
-      }
-      for action in section.actions where state.lists(action) {
-        let binding = hotKeys.bindings[action]
-        let item = menu.addAction(
-          "\(action.title(recording: state.isRunning(action)))", symbol: action.symbol,
-          color: NSColor(action.color),
-          key: binding?.menuKeyEquivalent ?? "", modifiers: binding?.modifierFlags ?? []
-        ) { [unowned self] in run(action) }
-        if freshActions.contains(action) { item.badge = WhatsNew.menuBadge }
-      }
-      for extra in extras where section.actions.contains(where: { $0 == extra.section }) {
-        addExtra(extra)
+        if actions.contains(where: freshActions.contains) { item.badge = WhatsNew.menuBadge }
+      case .reminders: addReminderMenu(to: menu, isNew: freshActions.contains(.reminderNew))
+      case .keepAwake: addKeepAwakeMenu(to: menu, isNew: freshActions.contains(.keepAwake))
+      case .statusScreen:
+        addStatusScreenMenu(to: menu, state: state, isNew: freshActions.contains(.statusScreen))
+      case .hotKeyBlock: addHotKeyBlockItem(to: menu)
+      case .statusScreenExit(let title):
+        // 设了退出密码的同按住满了：浮出密码框（requestExit）
+        menu.addAction(
+          "退出「\(title)」", symbol: HotKeyAction.statusScreen.symbol,
+          color: NSColor(HotKeyAction.statusScreen.color)
+        ) { [unowned self] in statusScreen.requestExit() }
+      case .separator:
+        // 停用快捷键那一项画不出来时别留两条挨着的分隔线
+        if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
       }
     }
-    // 功能全关了时上面没有节：别让菜单以一条分隔线开头
-    if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
-    addHotKeyBlockItem(to: menu)
-    // 速查表只在启动器里（菜单里在 设置 › 快捷键）；退出排在最后
-    for extra in extras where extra.section == nil && extra != .shortcuts { addExtra(extra) }
+    if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
+  }
+
+  /// 菜单栏「状态屏」一项带子菜单（见 buildStatusMenu 的说明）
+  private func addStatusScreenMenu(
+    to menu: NSMenu, state: LauncherItem.ActionState, isNew: Bool
+  ) {
+    let family = HotKeyAction.statusScreen
+    let color = NSColor(family.color)
+    let item = menu.addAction(family.titleResource, symbol: family.symbol, color: color) {}
+    if isNew { item.badge = WhatsNew.menuBadge }
+    let submenu = NSMenu()
+    let hotKey = hotKeys.bindings[family]
+    if !state.statusEntersFirst {
+      submenu.addAction(
+        "选择状态…", symbol: "square.grid.2x2.fill", color: color,
+        key: hotKey?.menuKeyEquivalent ?? "", modifiers: hotKey?.modifierFlags ?? []
+      ) { [unowned self] in run(family) }
+      submenu.addItem(.separator())
+    }
+    for (row, preset) in state.statusPresets.enumerated() {
+      let binding = state.statusEntersFirst && row == 0 ? hotKey : nil
+      let entry = submenu.addAction(
+        "\(preset.displayTitle)", symbol: StatusPreset.plainSymbol,
+        color: color, key: binding?.menuKeyEquivalent ?? "",
+        modifiers: binding?.modifierFlags ?? []
+      ) { [unowned self] in statusScreen.enter(preset) }
+      if let emoji = StatusEmoji.menuImage(preset.symbol) { entry.image = emoji }
+    }
+    submenu.addItem(.separator())
+    submenu.addAction(
+      "管理状态…", symbol: MenuExtra.settings.symbol, color: NSColor(MenuExtra.settings.color)
+    ) { [unowned self] in showSettings(page: .statusScreen) }
+    item.submenu = submenu
   }
 
   /// 「在「某 App」中停用 / 恢复快捷键」（HotKeyBlock，2026-11-10）：点菜单栏图标不激活本 App，前台还是撞键的那个 App。

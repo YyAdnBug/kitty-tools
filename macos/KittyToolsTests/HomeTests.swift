@@ -3,6 +3,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import Foundation
 import Testing
 
 @testable import KittyTools
@@ -123,9 +124,10 @@ struct HomeTests {
     // 状态屏、启动台、保持唤醒、显示 App 快捷键、刘海岛）
     #expect(Home.rows(sections).map(\.count) == [2, 4, 5, 3, 5, 5])
     #expect(Home.rows(sections).flatMap { $0 } == Array(0..<24))
+    // 没传快捷键：每一行都不留快捷键那行小字（产品体检 V4）
     let rows: CGFloat = 6
     let expected =
-      Home.top + Home.bottom + 4 * Home.titleHeight + rows * Home.tile.height
+      Home.top + Home.bottom + 4 * Home.titleHeight + rows * (Home.tile.height - Home.keyLine)
       + (rows - 4) * Home.gap + Home.barHeight
     #expect(Home.height(sections, offCount: 0) == expected)
     #expect(Home.height(sections, offCount: 2) == expected + Home.noteHeight)
@@ -151,7 +153,8 @@ struct HomeTests {
     #expect(Home.tileHeight(wide) == Home.tile.height + Home.secondLine)
     #expect(
       Home.height(wide, offCount: 0)
-        == Home.top + Home.bottom + Home.tile.height + Home.secondLine + Home.barHeight)
+        == Home.top + Home.bottom + Home.tile.height + Home.secondLine - Home.keyLine
+        + Home.barHeight)
   }
 
   /// 菜单栏菜单「只有一项、节标题和它同名的不画节标题」按目录的 key 比（不比显示的字）：启动台那一节、只剩启动器的那一节
@@ -256,5 +259,170 @@ struct HomeTests {
     #expect(model.selection == nil)
     model.run(.quit)
     #expect(done.last == .extra(.quit) && hidden == 2)
+  }
+
+  // MARK: 自己挑、自己排（issue #60）
+
+  private var allOn: LauncherItem.ActionState {
+    var state = LauncherItem.ActionState()
+    state.features = all
+    return state
+  }
+
+  private func ids(_ section: Home.Section) -> [String] { section.tiles.map(\.id) }
+
+  /// 偏好按不可信的读：去空白和空行、去重；不认识的图标样式当彩色；写回去时藏掉的排好序、先后里这一版不认识的接在后面
+  @Test func layoutParsesStoredText() {
+    let layout = Home.Layout(
+      order: " screenshot\n\nclipboard\nscreenshot\nfuture.action\n", hidden: "b\na\n\na",
+      grouped: false, iconStyle: "rainbow")
+    #expect(layout.order == ["screenshot", "clipboard", "future.action"])
+    #expect(layout.hidden == ["a", "b"])
+    #expect(!layout.grouped && layout.iconStyle == .color)
+    #expect(Home.Layout.text(hidden: ["b", "a"]) == "a\nb")
+    #expect(
+      Home.Layout.text(order: ["clipboard", "screenshot"], keeping: layout.order)
+        == "clipboard\nscreenshot\nfuture.action")
+    #expect(layout.hiding("c", true) == ["a", "b", "c"] && layout.hiding("a", false) == ["b"])
+    #expect(
+      Home.Layout.ids(
+        String(repeating: "x\n", count: 10) + (0..<1000).map(String.init).joined(separator: "\n")
+      ).count == Home.Layout.maxIDs)
+    #expect(Home.Layout() == Home.Layout(order: "", hidden: "", grouped: true, iconStyle: "color"))
+  }
+
+  /// 藏掉的不出现；挪过的排在那一节前面、按挪过的先后，没挪过的跟在后面照原来的先后；不认识的编号不碍事
+  @Test func hiddenAndOrdered() {
+    let layout = Home.Layout(
+      order: ["recognizeText", "future.action", "screenshot"], hidden: ["screenshotLastRegion"])
+    let sections = Home.sections(state: allOn, keys: [:], layout: layout)
+    let shot = sections[2]
+    #expect(shot.title == "截图与录制")
+    #expect(Array(ids(shot).prefix(3)) == ["recognizeText", "screenshot", "delayedScreenshot"])
+    #expect(!sections.flatMap(\.tiles).contains { $0.id == "screenshotLastRegion" })
+    // 节和节之间不挪：分组时剪贴板那一节还是第一节
+    #expect(ids(sections[0]) == ["clipboard", "launcher"])
+  }
+
+  /// 挪过以后才有的新功能（先后里没有它）落在它那一节最后
+  @Test func newTilesFallToTheEndOfTheirSection() {
+    let order = ["launcher", "clipboard"]
+    let sections = Home.sections(state: allOn, keys: [:], layout: Home.Layout(order: order))
+    #expect(ids(sections[0]) == ["launcher", "clipboard"])
+    var state = allOn
+    state.features = all.subtracting([.launcher])
+    // 藏掉 / 关掉一格后那一节只剩一格：不画标题、和前后同样一格的并成一行（同原来的规矩）
+    let alone = Home.sections(state: state, keys: [:], layout: Home.Layout(order: order))
+    #expect(alone[0].title == nil && ids(alone[0]) == ["clipboard"])
+    let hidden = Home.sections(
+      state: allOn, keys: [:], layout: Home.Layout(hidden: ["launcher"]))
+    #expect(hidden[0].title == nil && ids(hidden[0]) == ["clipboard"])
+  }
+
+  /// 不分组：一整片、没有节标题，整片照挪过的先后（插件也能排到最前面）
+  @Test func ungrouped() throws {
+    let layout = Home.Layout(order: ["island", "clipboard"], grouped: false)
+    let sections = Home.sections(state: allOn, keys: [:], layout: layout)
+    #expect(sections.count == 1 && sections[0].title == nil)
+    // 没挪过的跟在它那一节挪过的最后一格后面：别的插件跟着刘海岛、启动器跟着剪贴板；一格都没挪过的节（翻译）排在最后
+    let flat = ids(sections[0])
+    #expect(flat.first == "island" && flat[1] == "noteCapture")
+    let clipboard = try #require(flat.firstIndex(of: "clipboard"))
+    #expect(flat[clipboard + 1] == "launcher")
+    #expect(try #require(flat.firstIndex(of: "selectionTranslate")) > clipboard)
+    #expect(
+      sections[0].tiles.count == Home.sections(state: allOn, keys: [:]).flatMap(\.tiles).count)
+    // 全藏光了：没有节
+    let everything = Set(sections[0].tiles.map(\.id))
+    #expect(Home.sections(state: allOn, keys: [:], layout: Home.Layout(hidden: everything)).isEmpty)
+  }
+
+  /// 一行里有一格带快捷键就留那行小字，一格都没有就矮一截（V4）；全藏光了时中间那一块
+  @Test func rowsWithoutKeysAreShorter() {
+    let sections = Home.sections(state: allOn, keys: [.screenshot: "⌥A"])
+    let base = Home.tileHeight(sections)
+    let shot = Home.chunks(sections[2].tiles)
+    #expect(Home.rowHeight(shot[0], base: base) == base)
+    #expect(Home.rowHeight(shot[1], base: base) == base - Home.keyLine)
+    let none = Home.height([], offCount: 0)
+    #expect(Home.height([], offCount: 0, emptied: true) == none + Home.emptyHeight)
+  }
+
+  /// 设置里列的格子：关着的功能、没添加的插件也列（设置里灰着），不列 unlisted；插件收在最后一节
+  @Test func catalogListsEverythingAvailable() {
+    let groups = Home.catalog(available: all)
+    #expect(groups.map(\.title) == ["剪贴板与启动器", "翻译", "截图与录制", "插件"])
+    #expect(groups.last?.isPlugins == true)
+    let tiles = groups.flatMap(\.tiles)
+    #expect(
+      !tiles.contains {
+        $0.id == HotKeyAction.home.rawValue || $0.id == HotKeyAction.pinClipboard.rawValue
+      })
+    // 暂停 / 继续录制只在录着时出现，这里也列（能先藏掉）；钉图那两项不列
+    #expect(tiles.contains { $0.id == HotKeyAction.recordPause.rawValue })
+    #expect(!tiles.contains { if case .extra = $0.target { true } else { false } })
+    // 不分组时整片一起排
+    let flat = Home.ordered(groups, order: ["island"], grouped: false)
+    #expect(flat.count == 1 && flat[0].tiles.first?.id == "island")
+  }
+
+  /// 分组时在一节里挪：只换这一节的几格在整片先后里的位置，别的格子（不分组时排到最前的刘海岛）不动
+  @Test func groupedMoveKeepsTheFlatOrder() {
+    let flat = ["island", "clipboard", "launcher", "selectionTranslate", "inputTranslate"]
+    #expect(
+      Home.merged(flat, section: ["inputTranslate", "selectionTranslate"])
+        == ["island", "clipboard", "launcher", "inputTranslate", "selectionTranslate"])
+    #expect(Home.merged(flat, section: []) == flat)
+  }
+
+  /// 不分组、挪过先后之后：钉图那两项（不在设置的列表里、没有位置）跟在截图那一节挪过的最后一格后面，不掉到插件后面
+  @Test func pinsStayWithScreenshotWhenUngrouped() {
+    var state = allOn
+    state.pinsHidden = false
+    let order = Home.ordered(Home.catalog(available: all), order: [], grouped: false)[0].tiles
+      .map(\.id)
+    let flat = Home.sections(
+      state: state, keys: [:], layout: Home.Layout(order: order, grouped: false))[
+        0
+      ].tiles.map(\.id)
+    let pins = flat.firstIndex(of: "extra." + MenuExtra.pinsToggle.rawValue)
+    let clothesline = flat.firstIndex(of: HotKeyAction.clothesline.rawValue)
+    #expect(pins != nil && clothesline != nil && pins! == clothesline! + 1)
+  }
+
+  /// 放进来的启动器命令（第 3 批）：单独一节「命令」，在功能之后、插件之前；只放了一条也带标题；不分组时照排的先后混在一起
+  @Test func commandsSection() {
+    let port = Home.Tile(
+      target: .command("builtin:port"), title: "查看端口占用", symbol: "network",
+      color: Style.Family.command, key: nil)
+    let sections = Home.sections(state: allOn, keys: [:], commands: [port])
+    #expect(sections.map(\.title) == ["剪贴板与启动器", "翻译", "截图与录制", "命令", "插件"])
+    #expect(ids(sections[3]) == ["builtin:port"])
+    var state = allOn
+    state.features = Feature.core
+    #expect(Home.sections(state: state, keys: [:], commands: [port]).last?.title == "命令")
+    let flat = Home.sections(
+      state: allOn, keys: [:], layout: Home.Layout(order: ["builtin:port"], grouped: false),
+      commands: [port])
+    #expect(flat[0].tiles.first?.id == "builtin:port")
+    #expect(
+      Home.catalog(available: all, commands: [port]).map(\.isCommands) == [
+        false, false, false, true, false,
+      ])
+  }
+
+  /// 放上接在最后、拿掉删掉那一行、不重复；读的时候不信偏好
+  @Test func pinnedCommands() throws {
+    let suite = "kitty-home-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    Home.setPinned("builtin:port", true, defaults)
+    Home.setPinned("system:lock", true, defaults)
+    Home.setPinned("builtin:port", true, defaults)
+    #expect(Home.pinnedCommands(defaults) == ["system:lock", "builtin:port"])
+    Home.setPinned("system:lock", false, defaults)
+    #expect(Home.pinnedCommands(defaults) == ["builtin:port"])
+    defaults.set("a\n\n a \nb", forKey: Prefs.homeCommands)
+    #expect(Home.pinnedCommands(defaults) == ["a", "b"])
   }
 }

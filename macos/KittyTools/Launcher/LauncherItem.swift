@@ -106,6 +106,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     var awake = false
     var statusPresets: [StatusPreset] = []
     var statusEntersFirst = false
+    /// 不遮屏、鼠标没拦着时正在的那个状态（菜单栏最上面「退出「X」」，issue #60 B6）；别的时候 nil
+    var statusExitTitle: String?
     var features = Set(Feature.allCases.filter(\.isAvailable))
 
     /// 这一项正在进行（标题换成「停止…」）：录屏 / 录音在录、保持唤醒手动开着；暂停 / 继续录制是「暂停着」（叫「继续录制」）

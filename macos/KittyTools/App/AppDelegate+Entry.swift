@@ -66,23 +66,55 @@ extension AppDelegate {
 
   /// 按现在的状态重排主界面（关着的功能、添加的插件、在不在录、钉图、当前生效的快捷键）。appearing：新呼出，直接定大小；
   /// 开着时再呼出一次，高度变了带动画
-  private func refreshHome(appearing: Bool) {
+  func refreshHome(appearing: Bool) {
     let fresh = WhatsNew.current()
+    let layout = Home.Layout.stored()
+    let commands = homeCommandTiles()
+    let sections = Home.sections(
+      state: menuState, keys: hotKeys.bindings.mapValues(\.display),
+      fresh: Set(fresh.flatMap(\.actions)), layout: layout, commands: commands)
     // 底栏「设置」的橙点直接读同步的状态（被观察的：主界面开着时也跟着变，U1）
     homeModel.syncer = noteSyncer
     homeModel.update(
-      Home.sections(
-        state: menuState, keys: hotKeys.bindings.mapValues(\.display),
-        fresh: Set(fresh.flatMap(\.actions))),
+      sections,
       offCount: Home.offCount(
         enabled: Feature.enabled, available: Set(Feature.listed)),
       // 快捷键没反应时人多半先点图标：这时看一眼安全输入（issue #27）
       secureInput: hotKeys.secureInputBlock(),
-      settingsIsNew: WhatsNew.inSettingsOnly(fresh), appearing: appearing)
+      settingsIsNew: WhatsNew.inSettingsOnly(fresh), iconStyle: layout.iconStyle,
+      // 不是功能全关着、而是格子全藏光了（不藏的话有格子）：中间给一颗「编辑主界面…」
+      emptied: sections.isEmpty
+        && !Home.sections(
+          state: menuState, keys: [:], layout: Home.Layout(order: layout.order), commands: commands
+        ).isEmpty,
+      appearing: appearing)
     if appearing {
       homePanel.setContentSize(homeModel.size)
     } else {
       homePanel.setContentHeight(homeModel.size.height, animated: true)
+    }
+  }
+
+  /// 放到主界面的启动器命令（issue #60 第 3 批）的格子：这一刻能做事的才有（启动器开着、那条开着、脚本这台 Mac 上有，
+  /// LauncherModel.canRunHotKey）；名字、符号同 设置 › 启动器 › 命令和别名 那张表，色块是命令的家族色，快捷键是给它设的那个。
+  /// 放了命令才建启动器的模型（同命令的快捷键）；脚本还没读过的先读，读完下次打开主界面就有
+  func homeCommandTiles() -> [Home.Tile] {
+    let ids = Home.pinnedCommands()
+    guard Feature.launcher.isOn, !ids.isEmpty else { return [] }
+    _ = launcherPanel
+    if Self.scriptsOn, !scriptLibrary.isLoaded { scriptLibrary.refresh() }
+    let rows = Dictionary(
+      LauncherCommandsSection.rows(scripts: Self.scriptsOn ? scriptLibrary.scripts : []).map {
+        ($0.id, $0)
+      }, uniquingKeysWith: { first, _ in first })
+    return ids.compactMap { id in
+      guard let row = rows[id], launcherModel.canRunHotKey(id) else { return nil }
+      // 脚本头部写的是系统符号就用它（深色模式的半圆、UUID 的数字框）；表情、图片放不进色块，用终端符号
+      var symbol = row.symbol
+      if case .symbol(let name)? = row.icon, NSImage.symbol(name) != nil { symbol = name }
+      return Home.Tile(
+        target: .command(id), title: row.title, symbol: symbol, color: Style.Family.command,
+        key: hotKeys.commandBindings[id]?.display)
     }
   }
 
@@ -166,6 +198,7 @@ extension AppDelegate {
       awake: Feature.keepAwake.isOn && keepAwake.sessionEnd != nil,
       statusPresets: StatusPreset.load(),
       statusEntersFirst: UserDefaults.standard.bool(forKey: Prefs.statusScreenHotKeyEntersFirst),
+      statusExitTitle: statusScreen.exitableTitle,
       features: Feature.enabled)
   }
 

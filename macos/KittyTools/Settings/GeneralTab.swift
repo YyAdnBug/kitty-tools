@@ -1,9 +1,10 @@
 // 设置 › 通用（2026-11-18 设置改版 S2：外面只留常用的，成组的推进子页，零散的收进「高级…」）。外面三组：
-// ① 功能 ›（各功能的开关，FeaturesPage；Shell/Feature.swift）、插件 ›（侧栏的「插件」那一页）；
+// ① 功能 ›（各功能的开关，FeaturesPage；Shell/Feature.swift）、插件 ›（侧栏的「插件」那一页）、菜单栏 ›（菜单栏图标和主界面怎么排，
+// MenuBarPage；2026-11-28 issue #60，菜单栏图标的两项从「高级…」挪过去）；
 // ② 语言（跟随系统 / 简体中文 / English，重新打开后生效；Shell/InterfaceLanguage.swift）、外观（三张缩略图）、强调色、登录时自动打开；
 // ③ 权限 ›（辅助功能、屏幕录制、麦克风、15.4 起的剪贴板访问，同一种 PermissionRow；缺授权时这一组挪到最上面、行尾橙字）、
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
-// 「高级…」：呼出面板时挤压弹开、菜单栏图标（显示 / 隐藏、单色 / 彩色）、程序坞图标（只在 26 上）、数据目录。
+// 「高级…」：呼出面板时挤压弹开、程序坞图标（只在 26 上）、数据目录。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
 
 import AVFoundation
@@ -17,15 +18,17 @@ struct GeneralTab: View {
   var sync: NoteSyncer?
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
   var drawsAdvanced = false
+  /// 脚本库（菜单栏子页「添加命令…」要列脚本；不给就只列内置的）
+  var scripts: ScriptLibrary? = nil
   @AppStorage(Prefs.appearance) private var appearance = AppAppearance.system
   /// 「备份与导出导入 ›」行尾：每天自动备份开没开、这台 Mac 上那份没备成的原因（不注册默认值，初值 true 同 SettingsBackup.isEnabled）
   @AppStorage(Prefs.settingsBackupEnabled) private var backsUp = true
   @AppStorage(Prefs.settingsBackupProblem) private var backupProblem: String?
   /// 最近一份自动备份是什么时候写的（出现、设置窗重新当 key 时重读）
   @State private var latestBackup: Date?
-  @AppStorage(Prefs.statusItemVisible) private var statusItemVisible = true
   @AppStorage(Prefs.dockIconOnTahoe) private var dockIconOnTahoe = true
-  @AppStorage(Prefs.statusItemStyle) private var statusItemStyle = StatusItem.IconStyle.template
+  /// 「菜单栏 ›」行尾：主界面藏了几格
+  @AppStorage(Prefs.homeHidden) private var homeHidden = ""
   @AppStorage(Prefs.panelSqueezeEntrance) private var squeezeEntrance = false
   /// 悬停预览：「高级…」里「挤压弹开」那一组顶上的舞台（设置改版 S10）
   @State private var previewFocus = PreviewFocus()
@@ -73,6 +76,7 @@ struct GeneralTab: View {
             }
           }
         case .generalBackup?: transfer.map { GeneralBackupPage(transfer: $0) }
+        case .generalMenuBar?: MenuBarPage(library: scripts)
         default: EmptyView()
         }
       }
@@ -146,6 +150,12 @@ struct GeneralTab: View {
           navigation?.page = .plugins
         }
         .settingsAnchor(.generalPlugins)
+        SettingsPushRow(
+          title: SettingsSubpage.generalMenuBar.title, isNew: isNew(.generalMenuBar),
+          value: MenuBarPage.value(hidden: homeHidden)
+        ) {
+          navigation?.path = [SettingsSubpage.generalMenuBar.route]
+        }
       }
       Section {
         languageRow
@@ -245,7 +255,7 @@ struct GeneralTab: View {
     navigation.map { SettingsItem.subpageIsNew(subpage, fresh: $0.fresh) } ?? false
   }
 
-  /// 「高级…」表单：动效、菜单栏和程序坞的图标、数据目录
+  /// 「高级…」表单：动效、程序坞的图标、数据目录（菜单栏图标挪进了「菜单栏 ›」）
   @ViewBuilder private var advanced: some View {
     Section {
       PreviewStage(still: .squeeze)
@@ -260,38 +270,9 @@ struct GeneralTab: View {
       .settingsAnchor(.generalSqueeze)
     }
     .environment(previewFocus)
-    Section {
-      SettingRow(
-        title: "在菜单栏显示图标", subtitle: "隐藏后快捷键照常能用",
-        info: "隐藏后，再打开一次 Kitty Tools（在启动器或访达里）会打开主界面。"
-      ) {
-        Toggle("在菜单栏显示图标", isOn: $statusItemVisible)
-          .toggleStyle(.switch)
-      }
-      .settingsAnchor(.generalMenuBarIcon)
-      // 分段左边是菜单栏上现在那张图（1:1 实时预览）：分段控件只显示文字，塞不进图。
-      // LabeledContent 的标签不随 .disabled 变淡，图标隐藏时自己淡成 .tertiary（同系统禁用文字）
-      LabeledContent {
-        HStack(spacing: 10) {
-          if let image = statusItemStyle.image {
-            Image(nsImage: image)
-              .opacity(statusItemVisible ? 1 : Style.disabledOpacity)
-              .accessibilityHidden(true)
-          }
-          Picker("图标样式", selection: $statusItemStyle) {
-            ForEach(StatusItem.IconStyle.allCases) { Text($0.title).tag($0) }
-          }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .fixedSize()
-        }
-      } label: {
-        Text("图标样式").foregroundStyle(statusItemVisible ? .primary : .tertiary)
-      }
-      .disabled(!statusItemVisible)
-      .settingsAnchor(.generalIconStyle)
-      // 只在 macOS 26 上有（PR #1）：别的系统没有关掉设置后面板接不到键盘的问题
-      if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+    // 只在 macOS 26 上有（PR #1）：别的系统没有关掉设置后面板接不到键盘的问题
+    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+      Section {
         SettingRow(
           title: "在程序坞显示图标", subtitle: "关掉后面板可能接不到键盘",
           info: "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着。关掉后，设置窗口关上时图标跟着收起。"

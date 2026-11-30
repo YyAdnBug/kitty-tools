@@ -185,6 +185,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     screen.onExit = { [unowned self] in
       if Feature.reminders.isOn { reminders.recheck() }
       mediaKeys.resume()
+      statusItem?.statusScreenExit = nil
+    }
+    // 菜单栏图标右下角挂状态屏的角标，悬停写怎么退出（不遮屏时屏幕上看得到它；issue #60 B5）
+    screen.onEnter = { [unowned self] in
+      statusItem?.statusScreenExit = StatusScreen.exitWording(
+        passcode: statusScreen.passcode != nil)
     }
     return screen
   }()
@@ -306,12 +312,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       content: AnyView(HomeView(model: model).environment(updater)))
     // ⌘, 设置、⌘Q 退出（主界面不激活本 App，主菜单收不到）
     panel.keyEquivalentHandler = { [unowned model] event in
+      // 端口那一页的 ⌘⌫（结束选中的那个进程，同点「结束」：第一下上膛）
+      if model.detail != nil,
+        HomeDetail.key(code: Int(event.keyCode), modifiers: event.modifierFlags) == .end
+      {
+        model.handleDetail(.end)
+        return true
+      }
       guard let extra = Home.command(code: event.typedKeyCode, modifiers: event.modifierFlags)
       else { return false }
       model.run(extra)
       return true
     }
-    panel.onHide = { [unowned self] in
+    panel.onHide = { [unowned self, unowned model] in
+      // 展开着端口 / IP 那一页时收起：停掉刷新，下次打开回到格子
+      model.closeDetail()
       statusItem?.homeDidClose()
       idleReclaim.schedule()
     }
@@ -321,6 +336,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 直接推进到「功能」那一页（第五轮体检 U12，原来停在通用页顶上、还要再点「功能 ›」）
     model.openFeatures = { [unowned self] in
       showSettings(page: .general, path: [FeaturesPage.route])
+    }
+    // 格子右键「从主界面隐藏」（issue #60 A1）：写偏好、当场重排（面板开着，高度带动画）
+    model.hideTile = { [unowned self] id in
+      if Home.pinnedCommands().contains(id) {
+        // 放进来的命令：拿掉（再放要从启动器 ⌘K 或设置里放）
+        Home.setPinned(id, false)
+      } else {
+        let layout = Home.Layout.stored()
+        UserDefaults.standard.set(
+          Home.Layout.text(hidden: layout.hiding(id, true)), forKey: Prefs.homeHidden)
+      }
+      refreshHome(appearing: false)
+    }
+    // 端口那一页（issue #60 第 4 批）：读端口占用、结束进程（程序坞里的 App 正常退出 / 强制退出，别的发信号）、换页时面板跟着变高
+    model.loadPorts = { await Processes.portSnapshot() }
+    model.endProcess = { [unowned self] entry, force in
+      if let app = entry.app {
+        SystemControl.perform(force ? .forceQuit(app.path) : .quit(app.path), island: island)
+      } else {
+        SystemControl.perform(
+          .signal(pid: entry.pid, name: entry.name, force: force), island: island)
+      }
+    }
+    model.resized = { [unowned panel, unowned model] in
+      panel.setContentHeight(model.size.height, animated: true)
+    }
+    model.editLayout = { [unowned self, unowned panel] in
+      panel.hide()
+      showSettings(page: .general, path: [SettingsSubpage.generalMenuBar.route])
     }
     // 打字转到启动器（X12）：启动器这个功能关着就响一声。按键原样交给启动器输入框的字段编辑器（经输入法：开着拼音时
     // 这一下进组字，第一个字母不拆出去，同 issue #30）；框里原有的字先全选、被这一下替换。输入框没拿到焦点时
@@ -340,6 +384,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       switch target {
       case .action(let action): run(action)
       case .extra(let extra): run(extra)
+      // 放进来的启动器命令（issue #60 第 3 批）：同按它的快捷键——不用输东西的直接做，要参数 / 出列表的打开启动器填好关键词
+      case .command(let id): launcherModel.runHotKey(id)
       }
     }
     builtHomePanel = panel
@@ -972,7 +1018,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               backupFolder: Backup.folder(in: dataDirectory),
               snapshot: { [unowned self] in try snapshotBeforeImport() },
               backupNow: { [unowned self] in await backupSettingsIfDue() }),
-            sync: noteSyncer
+            sync: noteSyncer, scripts: scriptLibrary
           )
           .environment(island))
       case .island: AnyView(IslandTab(mediaKeys: mediaKeys))

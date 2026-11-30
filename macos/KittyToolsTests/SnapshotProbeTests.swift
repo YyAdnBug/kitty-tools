@@ -1742,6 +1742,19 @@ struct SnapshotProbeTests {
     try shot("status-screen-sign", presets[2], hint: true)
     try shot("status-screen-dim", presets[1], hint: true, held: 0.5)
     try shot("status-screen-dim-contrast", presets[1], hint: true, contrast: .increased)
+    // 不遮屏（issue #60）：胶囊面板本身那么大（展开、收着、按住到一半）；整块屏的样子看设置里的预览
+    for (name, hint, held) in [
+      ("expanded", true, 0.0), ("collapsed", false, 0.0), ("held", true, 0.5),
+    ] {
+      let screen = StatusScreen(
+        showing: presets[3], startedAt: startedAt, elapsed: 65, showsHint: hint, held: held)
+      try snapshot(
+        StatusScreenView(screen: screen), size: StatusScreen.clearSize, dark: false,
+        to: "\(out)/status-screen-clear-\(name).png")
+    }
+    try snapshot(
+      StatusPreview(preset: presets[3]).frame(width: 480), size: NSSize(width: 480, height: 300),
+      dark: false, to: "\(out)/status-screen-clear-preview.png")
     let custom = StatusPreset(
       id: "custom", title: "正在导出年度报告的全部视频素材，请不要合上盖子", detail: "预计下午四点半结束，有事打我手机；这台电脑不要断电、不要拔硬盘",
       symbol: "", style: .dim, power: .displayOn, autoEndMinutes: 0)
@@ -2286,6 +2299,120 @@ struct SnapshotProbeTests {
           version: "0.7.1", archive: URL(string: "https://example.com/Kitty.zip")!,
           page: Updater.releasesPage)), obstacle: .notInstalled)
     try shot("home-update-page", HomeView(model: update).environment(stuck), update)
+  }
+
+  /// 主界面自己挑、自己排（issue #60）：单色、藏掉几格 + 不分组 + 挪过先后、全藏光了，和 设置 › 通用 › 菜单栏 子页（临时偏好域：
+  /// 藏了两格、单色、挪过先后）。单独一个函数，改这块时只跑它：-only-testing:'KittyToolsTests/SnapshotProbeTests/homeLayout()'
+  @Test(.enabled(if: directory != nil)) func homeLayout() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var state = LauncherItem.ActionState()
+    state.features = Set(Feature.allCases)
+    let keys: [HotKeyAction: String] = [
+      .clipboard: "⌥C", .launcher: "⌥Space", .selectionTranslate: "⌥D", .inputTranslate: "⌥T",
+      .screenshotTranslate: "⌥S", .screenshot: "⌥A", .screenshotLastRegion: "⌥X",
+      .recognizeText: "⌥O", .screenRecord: "⌥R", .noteCapture: "⌥N",
+    ]
+    func shot(_ name: String, _ layout: Home.Layout, dark: Bool = false) throws {
+      let sections = Home.sections(state: state, keys: keys, layout: layout)
+      let model = HomeModel(
+        sections: sections, iconStyle: layout.iconStyle,
+        emptied: sections.isEmpty && !layout.hidden.isEmpty)
+      try snapshot(HomeView(model: model), size: model.size, dark: dark, to: "\(out)/\(name).png")
+    }
+    for dark in [false, true] {
+      try shot("home-mono\(dark ? "-dark" : "")", Home.Layout(iconStyle: .mono), dark: dark)
+    }
+    let custom = Home.Layout(
+      order: ["clipboard", "screenshot", "recognizeText", "launcher"],
+      hidden: ["screenshotLastRegion", "delayedScreenshot", "translateReplace", "noteNew"],
+      grouped: false)
+    try shot("home-custom", custom)
+    var monoCustom = custom
+    monoCustom.iconStyle = .mono
+    try shot("home-custom-mono-dark", monoCustom, dark: true)
+    let everything = Set(Home.sections(state: state, keys: keys).flatMap(\.tiles).map(\.id))
+    try shot("home-emptied", Home.Layout(hidden: everything))
+    // 放进来的启动器命令（第 3 批）：单独一节「命令」，在插件前面
+    let commands = [
+      ("bundled:script-dark.sh", "切换深色模式", "circle.lefthalf.filled"),
+      ("bundled:script-uuid.sh", "UUID 生成器", "number.square"),
+      ("builtin:port", "查看端口占用", "network"),
+      ("builtin:ip", "IP 地址", "network"), ("system:lock", "锁定屏幕", "lock.fill"),
+    ].map {
+      Home.Tile(
+        target: .command($0.0), title: $0.1, symbol: $0.2, color: Style.Family.command, key: nil)
+    }
+    for dark in [false, true] {
+      let sections = Home.sections(state: state, keys: keys, commands: commands)
+      let model = HomeModel(sections: sections)
+      try snapshot(
+        HomeView(model: model), size: model.size, dark: dark,
+        to: "\(out)/home-commands\(dark ? "-dark" : "").png")
+    }
+
+    // 端口、IP 原地展开（第 4 批）：一行上了膛、一行没退出要强制、一行选中；IP 那一页
+    func entry(_ pid: Int32, _ path: String, memory: Int64) -> Processes.Entry {
+      Processes.Entry(pid: pid, memory: memory, path: path)
+    }
+    var docker = entry(812, "/Applications/Docker.app/Contents/MacOS/Docker", memory: 512_000_000)
+    docker.app = .init(path: "/Applications/Docker.app", name: "Docker")
+    let listeners = [
+      Processes.Listener(
+        entry: entry(41233, "/usr/local/bin/node", memory: 186_000_000), ports: [3000, 3001],
+        directory: "~/work/blog"),
+      Processes.Listener(entry: docker, ports: [5432, 6379], directory: nil),
+      Processes.Listener(
+        entry: entry(9921, "/usr/bin/python3", memory: 412_000_000), ports: [8000],
+        directory: "~/ml/api"),
+    ]
+    for dark in [false, true] {
+      let ports = HomeModel()
+      ports.detail = .ports
+      ports.apply(listeners)
+      ports.detailSelection = 0
+      ports.armed = 9921
+      ports.stubborn = [812]
+      try snapshot(
+        HomeView(model: ports), size: ports.size, dark: dark,
+        to: "\(out)/home-ports\(dark ? "-dark" : "").png")
+    }
+    let ip = HomeModel()
+    ip.detail = .ip
+    ip.addresses = [
+      .init(
+        id: "en0", title: "192.168.1.23", subtitle: "局域网 · Wi-Fi（en0）", payload: "192.168.1.23"),
+      .init(id: "utun4", title: "10.8.0.6", subtitle: "内网 · VPN（utun4）", payload: "10.8.0.6"),
+      .init(id: "public", title: "外网 IP", subtitle: "正在查询…", payload: nil),
+    ]
+    ip.detailNotice = "已复制"
+    try snapshot(HomeView(model: ip), size: ip.size, dark: false, to: "\(out)/home-ip.png")
+    let empty = HomeModel()
+    empty.detail = .ports
+    empty.loading = true
+    try snapshot(
+      HomeView(model: empty), size: empty.size, dark: true, to: "\(out)/home-ports-loading-dark.png"
+    )
+
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.set("screenshotLastRegion\ndelayedScreenshot", forKey: Prefs.homeHidden)
+    prefs.set("launcher\nclipboard", forKey: Prefs.homeOrder)
+    prefs.set(Home.IconStyle.mono.rawValue, forKey: Prefs.homeIconStyle)
+    prefs.set("builtin:port\nsystem:lock", forKey: Prefs.homeCommands)
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1400), dark: dark,
+        to: "\(out)/settings-menubar\(dark ? "-dark" : "").png")
+    }
+    prefs.set(false, forKey: Prefs.homeGrouped)
+    try snapshot(
+      NavigationStack { MenuBarPage() }.defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 1400), dark: false,
+      to: "\(out)/settings-menubar-ungrouped.png")
   }
 
   /// 选状态的面板（PLAN §10 第 4 批，Z13a Z14a）。单独一个测试函数：改这块面板时只跑它（十来秒）——

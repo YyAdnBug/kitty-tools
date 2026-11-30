@@ -484,7 +484,7 @@ extension LauncherModel {
   }
 
   /// 这次按键 / 点击是不是上一下的延续：键盘自动连发，或连击的第三下以后
-  private static var isContinuation: Bool {
+  static var isContinuation: Bool {
     if Style.isKeyRepeat { return true }
     guard let event = NSApp.currentEvent,
       event.type == .leftMouseDown || event.type == .leftMouseUp

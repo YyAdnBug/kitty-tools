@@ -38,8 +38,8 @@ final class StatusScreenPanel: NSPanel {
     worksWhenModal = true
     // 不透明的两种样式窗口自己也铺底色（画面出第一帧之前不漏桌面）；透出的底由画面画，窗口透明
     let style = session.preset?.style ?? .blackout
-    isOpaque = style != .dim
-    backgroundColor = style == .dim ? .clear : Self.backdrop(style)
+    isOpaque = style != .dim && style != .clear
+    backgroundColor = isOpaque ? Self.backdrop(style) : .clear
     let host = NSHostingView(rootView: StatusScreenView(screen: session))
     host.sizingOptions = []
     // 不是 key 的那几块屏也要报鼠标移动
@@ -58,7 +58,11 @@ final class StatusScreenPanel: NSPanel {
 
   /// 底色：熄屏、告示纯黑；透出是整屏压暗（Style.HUD.scrim，增强对比度时压得更深）
   static func backdrop(_ style: StatusPreset.Look) -> NSColor {
-    style == .dim ? Style.HUD.scrim : .black
+    switch style {
+    case .dim: Style.HUD.scrim
+    case .clear: .clear
+    case .blackout, .sign: .black
+    }
   }
 
   override var canBecomeKey: Bool { true }
@@ -220,20 +224,10 @@ struct StatusScreenView: View {
   var body: some View {
     let style = screen.preset?.style ?? .blackout
     GeometryReader { proxy in
-      ZStack {
-        Color(nsColor: StatusScreenPanel.backdrop(style))
-        if let preset = screen.preset, style != .blackout {
-          sign(preset, in: proxy.size)
-        }
-        // 眼睛垫在退出提示下面：它自己冒到底边正中时有人碰了键盘鼠标，提示浮出来压在它上面
-        if style != .blackout { eyes(in: proxy.size) }
-        ZStack {
-          hint
-          if let passcode = screen.passcode { prompt(passcode) }
-        }
-        .position(
-          x: proxy.size.width / 2,
-          y: proxy.size.height - StatusScreen.hintBottom - StatusScreen.hintSize.height / 2)
+      if style == .clear {
+        clearCapsule(in: proxy.size)
+      } else {
+        board(style, in: proxy)
       }
     }
     .ignoresSafeArea()
@@ -255,6 +249,84 @@ struct StatusScreenView: View {
       }
     }
     .onAppear { entered = true }
+  }
+
+  /// 盖屏的三种样式：底色、告示、眼睛、底部的退出提示和密码框
+  @ViewBuilder private func board(_ style: StatusPreset.Look, in proxy: GeometryProxy) -> some View
+  {
+    ZStack {
+      Color(nsColor: StatusScreenPanel.backdrop(style))
+      if let preset = screen.preset, style != .blackout {
+        sign(preset, in: proxy.size)
+      }
+      // 眼睛垫在退出提示下面：它自己冒到底边正中时有人碰了键盘鼠标，提示浮出来压在它上面
+      if style != .blackout { eyes(in: proxy.size) }
+      ZStack {
+        hint
+        if let passcode = screen.passcode { prompt(passcode) }
+      }
+      .position(
+        x: proxy.size.width / 2,
+        y: proxy.size.height - StatusScreen.hintBottom - StatusScreen.hintSize.height / 2)
+    }
+  }
+
+  /// 不遮屏（issue #60）：一枚 HUD 胶囊——表情（按住时外面一圈进度环）+ 标题 +「按住 Esc 退出」；没人碰时收成只剩表情的小圆，
+  /// 挡下一次触碰就晃一下、展开（同告示标题被碰时的 Shake）。设了退出密码、按住满了之后换成密码框。
+  /// 真的面板就是胶囊那么大（StatusScreen.clearSize）；预览里画面是整块屏，胶囊摆在顶上正中、菜单栏下面
+  @ViewBuilder private func clearCapsule(in size: CGSize) -> some View {
+    let inPreview = size.height > StatusScreen.clearSize.height * 2
+    let expanded = screen.showsHint || screen.isHolding
+    let ring = StrokeStyle(lineWidth: 2.5, lineCap: .round)
+    Group {
+      if screen.isAsking, let passcode = screen.passcode {
+        prompt(passcode)
+      } else {
+        HStack(spacing: 8) {
+          ZStack {
+            if let preset = screen.preset, !preset.symbol.isEmpty {
+              StatusEmojiView(id: preset.symbol, frames: screen.frames[preset.symbol])
+                .frame(width: 22, height: 22)
+            } else {
+              Image(systemName: "hand.raised.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color(nsColor: Style.HUD.text))
+            }
+            Circle().trim(from: 0, to: progress)
+              .stroke(Color(nsColor: Style.Shot.accent), style: ring)
+              .rotationEffect(.degrees(-90))
+              .frame(width: 30, height: 30)
+          }
+          .frame(width: 30, height: 30)
+          if expanded {
+            Text(verbatim: screen.preset?.displayTitle ?? "")
+              .fontWeight(.semibold)
+              .truncationMode(.tail)
+            HStack(spacing: 6) {
+              Text(StatusScreen.hintHold)
+              KeyCap("Esc")
+              Text(StatusScreen.hintExit)
+            }
+            .foregroundStyle(
+              Color(nsColor: contrast == .increased ? Style.HUD.text : Style.HUD.secondaryText)
+            )
+            .fixedSize()
+          }
+        }
+        .font(.system(size: 13, weight: .medium))
+        .lineLimit(1)
+        .padding(.horizontal, expanded ? 12 : 5)
+        .frame(height: StatusScreen.clearSize.height)
+        .hudSkin(Capsule())
+        .modifier(Shake(count: screen.shakes, enabled: !reduceMotion))
+        .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: expanded)
+      }
+    }
+    .frame(maxWidth: StatusScreen.clearSize.width)
+    .frame(
+      maxWidth: .infinity, maxHeight: .infinity, alignment: inPreview ? .top : .center
+    )
+    .padding(.top, inPreview ? StatusPreview.menuBar + StatusScreen.clearGap : 0)
   }
 
   /// 告示：中间一列。透出样式垫一块 HUD 底板（面板圆角；降低透明度、增强对比度由 HUD 皮肤自己管），告示样式底是纯黑、不用垫
@@ -594,6 +666,8 @@ struct StatusPreview: View {
   @State private var playing: (id: String, frames: StatusEmoji.Frames)?
 
   private static let screen = CGSize(width: 1200, height: 750)
+  /// 示意的菜单栏有多高（不遮屏的胶囊摆在它下面）
+  static let menuBar: CGFloat = 24
 
   /// 现在要动的表情；空 = 不动（没选表情、熄屏样式什么都不显示、动画关着、窗口不是 key）
   private var emoji: String {
@@ -609,10 +683,17 @@ struct StatusPreview: View {
     let target = emoji
     GeometryReader { proxy in
       ZStack {
-        if preset.style == .dim { Self.desktop }
+        if preset.style == .dim || preset.style == .clear { Self.desktop }
+        // 不遮屏：示意的菜单栏（胶囊摆在它下面）
+        if preset.style == .clear {
+          Rectangle().fill(.white.opacity(0.7)).frame(height: Self.menuBar)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
         StatusScreenView(
           screen: StatusScreen(
             showing: preset, startedAt: startedAt, elapsed: 83,
+            // 不遮屏的胶囊摆展开的样子（看得出上面写什么）
+            showsHint: preset.style == .clear,
             frames: playing.map { [$0.id: $0.frames] } ?? [:]))
       }
       .frame(width: Self.screen.width, height: Self.screen.height)

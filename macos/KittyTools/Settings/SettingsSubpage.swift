@@ -9,6 +9,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case generalPermissions = "general.permissions"
   case generalSync = "general.sync"
   case generalBackup = "general.backup"
+  case generalMenuBar = "general.menuBar"
   case screenshotHistory = "screenshot.history"
   case translateLookup = "translate.lookup"
   case translateHistory = "translate.history"
@@ -25,7 +26,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
 
   var page: SettingsPage {
     switch self {
-    case .generalPermissions, .generalSync, .generalBackup: .general
+    case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar: .general
     case .screenshotHistory: .screenshot
     case .translateLookup, .translateHistory: .translate
     case .launcherScripts: .launcher
@@ -40,6 +41,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalPermissions: "权限"
     case .generalSync: "同步"
     case .generalBackup: "备份与导出导入"
+    case .generalMenuBar: "菜单栏"
     case .screenshotHistory: "截图历史"
     case .translateLookup: "查词与朗读"
     case .translateHistory: "翻译历史"

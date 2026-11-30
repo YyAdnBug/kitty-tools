@@ -173,6 +173,8 @@ extension AppDelegate {
     statusItem.openHome = { [unowned self] in showHome(under: $0) }
     statusItem.closeHome = { [unowned self] in builtHomePanel?.dismiss(byKeyboard: false) }
     statusItem.homeIsOpen = { [unowned self] in builtHomePanel?.isVisible == true }
+    // 在状态屏里（不遮屏、鼠标没拦着时才点得到）：左键也出菜单，最上面就是「退出「X」」（issue #60 B6）
+    statusItem.prefersMenu = { [unowned self] in statusScreen.isActive }
     island.onToneChange = { [weak statusItem] in statusItem?.reflect($0) }
     self.statusItem = statusItem
     updater.island = island
