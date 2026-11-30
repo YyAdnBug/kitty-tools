@@ -158,14 +158,18 @@ enum AppCatalog {
     let wrapped: URL?
     let resources: URL
     let table: [String: [String: Any]]
-    /// 真的那个包（iPhone / iPad App 是里面那层）：没本地化的名字、有哪些语言
-    let bundle: Bundle?
+    /// 真的那个包（iPhone / iPad App 是里面那层）的 Info.plist（没本地化的名字）和有哪些语言。
+    /// 直接用 CF 按网址读，不建 Bundle（T3：Bundle(url:) 会在进程里常驻一份，扫一遍几百个 App 就留几百份）
+    let info: [String: Any]?
+    let localizations: [String]
 
     init(_ url: URL) {
       wrapped = AppCatalog.wrappedBundle(url)
       resources = wrapped ?? url.appending(path: "Contents/Resources")
       table = AppCatalog.loctable(resources.appending(path: "InfoPlist.loctable"))
-      bundle = Bundle(url: wrapped ?? url)
+      let bundle = (wrapped ?? url) as CFURL
+      info = CFBundleCopyInfoDictionaryForURL(bundle) as? [String: Any]
+      localizations = CFBundleCopyLocalizationsForURL(bundle) as? [String] ?? []
     }
 
     /// 某种语言的名字（-macos 是同一张表里给 Mac 的叫法：Image Playground 的英文表里不带它的是「Playground」）
@@ -183,7 +187,7 @@ enum AppCatalog {
     /// 简体中文名；中文名直接写在里面那层主 Info.plist 的也要自己读（外面那层的显示名不是它）
     var chinese: String? {
       if let name = ["zh_CN", "zh-Hans", "zh_Hans", "zh-CN"].firstNonNil(name) { return name }
-      if wrapped != nil, let info = bundle?.infoDictionary,
+      if wrapped != nil, let info,
         let name = (info["CFBundleDisplayName"] ?? info["CFBundleName"]) as? String,
         name.contains(/\p{Han}/)
       {
@@ -196,14 +200,13 @@ enum AppCatalog {
     /// 对不上（用户改过名、iTerm.app 里叫 iTerm2）也是文件名。本机 142 个 App 对着 LaunchServices 实测，英文只差
     /// TV（中国大陆机型叫 Videos：表里的 #CH 键）。ponytail: 不认 #<地区> 这种按机型的键，碰到再加
     func systemName(fileName: String, languages: [String]) -> String {
-      let info = bundle?.infoDictionary
       if let base = (info?["CFBundleDisplayName"] ?? info?["CFBundleName"]) as? String,
         base != fileName
       {
         return fileName
       }
       return Bundle.preferredLocalizations(
-        from: bundle?.localizations ?? [], forPreferences: languages
+        from: localizations, forPreferences: languages
       ).first.flatMap(name) ?? fileName
     }
   }

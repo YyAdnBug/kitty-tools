@@ -169,7 +169,11 @@ import Foundation
   func recordChanges() {
     pending = false
     let own = ownValues()
-    let changed = Set(own.keys).union(known.keys).filter { own[$0] != known[$0] }
+    // 按字节比（同 same）：String 的 == 按 Unicode 等价，只换了写法（NFC / NFD）的会被当成没改、不记时刻
+    let changed = Set(own.keys).union(known.keys).filter {
+      guard let mine = own[$0], let seen = known[$0] else { return true }
+      return !SyncRecords.sameBytes(mine, seen)
+    }
     known = own
     guard !changed.isEmpty else { return }
     // 下面写的两项是自己的账，不再引起一次比较

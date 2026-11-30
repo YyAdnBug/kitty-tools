@@ -144,7 +144,9 @@ nonisolated enum LongText {
         do {
           for piece in pieces {
             var latest = ""
-            let part = TranslateRequest(text: piece.text, from: request.from, to: request.to)
+            // 浮窗里的要带上 inPanel：附加要求只在浮窗里接（讲解不走分段，explainable 不用带）
+            let part = TranslateRequest(
+              text: piece.text, from: request.from, to: request.to, inPanel: request.inPanel)
             for try await text in translate(part) {
               latest = text
               // 后面几段开头的「思考中」（空串）只是没新字，不再让卡片回到「思考中」

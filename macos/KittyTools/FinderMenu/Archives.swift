@@ -990,9 +990,9 @@ import AppKit
     let actions =
       (made.isEmpty ? [] : [reveal])
       + (originals.isEmpty ? [] : [putBackOriginals(originals, island: island)])
-    let reason = outcomes.lazy.compactMap { outcome -> String? in
+    let reason = outcomes.firstNonNil { outcome -> String? in
       if case .failed(let reason) = outcome { reason } else { nil }
-    }.first
+    }
     if outcomes.contains(.stopped) || outcomes.count < total {
       // 可选参数里的三目只抽得到第一个分支：先放进不是可选的 let
       let detail: LocalizedStringResource =

@@ -123,7 +123,7 @@ nonisolated enum ReminderPhrase {
       if let minutes = clamp(hours * 60 + half + extra) { found.append((minutes, range)) }
     }
     for (word, minutes) in fixedSpans {
-      if let range = text.range(of: word, options: .caseInsensitive) {
+      if let range = wordRange(of: word, in: text) {
         found.append(
           (
             minutes,
@@ -190,6 +190,24 @@ nonisolated enum ReminderPhrase {
   private static let periodHours = [
     "早上": 8, "上午": 9, "中午": 12, "下午": 15, "傍晚": 18, "晚上": 20, "凌晨": 1,
   ]
+
+  /// 一个固定的时长词在哪：英文的前后不能紧挨着英文字母（「plan hour-long」「clean hourglass」里的 an hour 不算），中文的照原样找
+  private static func wordRange(of word: String, in text: String) -> Range<String.Index>? {
+    let latin = word.unicodeScalars.allSatisfy(\.isASCII)
+    let isLetter = { (character: Character?) in
+      character?.isASCII == true && character?.isLetter == true
+    }
+    var start = text.startIndex
+    while let range = text.range(of: word, options: .caseInsensitive, range: start..<text.endIndex)
+    {
+      let before =
+        range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : nil
+      let after = range.upperBound < text.endIndex ? text[range.upperBound] : nil
+      if !latin || (!isLetter(before) && !isLetter(after)) { return range }
+      start = text.index(after: range.lowerBound)
+    }
+    return nil
+  }
 
   /// 「哪天几点」是哪一刻、在原文的哪一段；没写哪天也没写几点、写错了（25 点、2 月 30 号）给 nil
   static func moment(in text: String, now: Date, calendar: Calendar) -> (Date, Range<String.Index>)?

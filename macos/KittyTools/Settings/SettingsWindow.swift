@@ -945,8 +945,9 @@ struct NativeHighlightOff: NSViewRepresentable {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func apply() {
-      let table = sequence(first: self as NSView, next: \.superview).lazy
-        .compactMap { $0 as? NSTableView }.first
+      let table = sequence(first: self as NSView, next: \.superview).firstNonNil {
+        $0 as? NSTableView
+      }
       table?.selectionHighlightStyle = .none
     }
   }

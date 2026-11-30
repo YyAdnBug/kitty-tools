@@ -1,5 +1,5 @@
 // 刘海岛的正在播放（2026-11-13，刘海岛扩展第 2 期）：两边抄的约定一样、快照怎么收拾、进度怎么外推、什么时候上耳朵，
-// 和它作为活动的先后（最低、不进菜单栏）。
+// 和它作为活动的先后（最低、不进菜单栏）、服务连着崩时数几次（crashWindow）。
 // 另有一个按需跑的实机自检 liveRoundTrip（TEST_RUNNER_KITTY_LIVE_NOW_PLAYING=1）：测试宿主（Dev 版）用公开的
 // MPNowPlayingInfoCenter 把自己挂成「正在播放」（不出声），经包里真的 XPC 服务读回来、发「切换」「跳到某一秒」命令收得到。
 // 不碰用户偏好：偏好用临时域，岛是摆出来的（不建窗口）。
@@ -39,6 +39,18 @@ struct NowPlayingTests {
     let app = try block("KittyTools/Shell/NowPlayingWire.swift")
     #expect(app == (try block("KittyToolsNowPlaying/NowPlayingWire.swift")))
     #expect(app.contains("struct NowPlayingSnapshot"))
+  }
+
+  /// 服务崩了几次：只数一分钟之内的（一分钟里第 3 次就不再拉起；隔得久的不累计）
+  @Test func crashWindow() {
+    let start = ContinuousClock.now
+    var crashes = NowPlaying.recentCrashes([], adding: start)
+    crashes = NowPlaying.recentCrashes(crashes, adding: start + .seconds(20))
+    #expect(crashes.count < NowPlaying.crashLimit)
+    crashes = NowPlaying.recentCrashes(crashes, adding: start + .seconds(40))
+    #expect(crashes.count == NowPlaying.crashLimit)
+    // 隔了两分钟：之前的都过期，从 1 重新数
+    #expect(NowPlaying.recentCrashes(crashes, adding: start + .seconds(160)).count == 1)
   }
 
   /// 进度：在播且速率 > 0 才往前走（缓冲时播放器报在播、速率 0；暂停时速率 0），夹在 0…时长

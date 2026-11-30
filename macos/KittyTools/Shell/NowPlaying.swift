@@ -2,7 +2,7 @@
 // 读系统的正在播放要 bundle id 以 com.apple. 开头（macOS 15.4 起），App 自己读不到：读和发命令都在包里的 XPC 服务
 // KittyToolsNowPlaying（bundle id com.apple.kittytools.nowplaying，mac-native §2），这里只连它、收它推来的快照、替按钮发命令。
 // 打开（刘海岛插件添加着 + 设置 › 刘海岛「正在播放」开着）才连；关掉就断开，服务跟着自己退出（它的 detach）。服务崩了（连接中断）过一秒
-// 再订一次（发消息就会被重新拉起）。
+// 再订一次（发消息就会被重新拉起）；一分钟里崩到第 3 次就不再拉起、改用退路（关掉再打开重来）。
 // 快照 → 刘海岛上的一个活动（Island.Activity，类别 .media 最低）：在播时上耳朵（封面 + 跳动条）；从在播变成暂停后耳朵上
 // 再留 pausedLinger，之后只在那一张里列着；没有在播的了（App 退了）活动结束。读到的歌名不进日志、不进提示的记录。
 // 退路（第 2-3 批，NowPlayingFallback.swift）：开着时一直听音乐 / Spotify 的分布式通知（不要授权）；服务说取不到 MediaRemote、
@@ -110,13 +110,21 @@ import OSLog
     connection.exportedObject = self
     // 只认这一条连接的回调：断开又马上连上时，旧连接晚到的「断了」不能把新的清掉（评审 2）
     let id = ObjectIdentifier(connection)
-    // 服务崩了：连接还在，先清掉崩之前那一份（连着崩时不一直挂着旧的），过一秒再订一次（发消息会把它重新拉起来）
+    // 服务崩了：连接还在，先清掉崩之前那一份（连着崩时不一直挂着旧的），过一秒再订一次（发消息会把它重新拉起来）。
+    // 连着崩（一分钟里第 3 次，同 SystemFocus 的三次放弃）就不再拉起：自己断开，走下面「断了」那条改用退路——
+    // 不然 MediaRemote 一换样子服务每订一次崩一次，一直重启、一直出崩溃报告。关掉再打开重来
     connection.interruptionHandler = { [weak self] in
       Task { @MainActor in
         guard let self, self.isCurrent(id) else { return }
         self.clear()
         // 已经在用退路的：照样挂着播放器那一份（不等下一条通知，评审 4）
         self.refresh()
+        self.crashes = Self.recentCrashes(self.crashes, adding: .now)
+        if self.crashes.count >= Self.crashLimit {
+          Log.nowPlaying.error("正在播放服务连着崩，不再拉起")
+          self.connection?.invalidate()
+          return
+        }
         try? await Task.sleep(for: .seconds(1))
         if self.isCurrent(id) { self.subscribe() }
       }
@@ -163,6 +171,18 @@ import OSLog
     } as? NowPlayingServing
   }
 
+  /// 服务一分钟里崩到第几次就不再拉起
+  static let crashLimit = 3
+  /// 服务最近一分钟里崩的那几次（关掉时清空）
+  private var crashes: [ContinuousClock.Instant] = []
+
+  /// 又崩了一次：只留一分钟之内的、加上这一次（纯函数）
+  nonisolated static func recentCrashes(
+    _ crashes: [ContinuousClock.Instant], adding now: ContinuousClock.Instant
+  ) -> [ContinuousClock.Instant] {
+    crashes.filter { now - $0 < .seconds(60) } + [now]
+  }
+
   private func isCurrent(_ id: ObjectIdentifier) -> Bool {
     connection.map { ObjectIdentifier($0) == id } ?? false
   }
@@ -183,6 +203,7 @@ import OSLog
     notices = [:]
     usesFallback = false
     available = nil
+    crashes = []
   }
 
   /// 清掉服务那一份和岛上的（断开、服务崩了）；退路的通知留着（播放器那边没变）

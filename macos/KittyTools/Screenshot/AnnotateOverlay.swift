@@ -35,8 +35,9 @@ import Carbon.HIToolbox
   private let outlineOuter = CAShapeLayer()
   /// 图在遮罩里占的那一块（点，面板坐标）
   private var box = CGRect.zero
-  /// Esc 第一下是「再按一次放弃」（改过时；遮罩里不弹系统框，同录屏放弃两下）
-  private var armedEscape = false
+  /// Esc 第一下是「再按一次放弃」（改过时；遮罩里不弹系统框，同录屏放弃两下）：约 2 秒内再按才放弃，期间画了、换了工具、
+  /// 按了别的键都解除（同长截图的 escapeArm）。原来是一个不过期的标记：按过一下 Esc 接着画，几分钟后再碰一下 Esc 就全丢了
+  private var escapeArm = RecordingHUD.Discard()
   /// 打开时就有的标注（历史里「改标注」给的）：没动过它们就算没改过（U7）
   private let opened: [Annotation]
   /// 「完成」：标注存回历史、不出图（只在从截图历史改标注时有，U7）
@@ -114,7 +115,10 @@ import Carbon.HIToolbox
       menu?.dismiss()
       canvas.renumberSelected(by: delta)
     }
-    canvas.onState = { [unowned self] in syncBars() }
+    canvas.onState = { [unowned self] in
+      escapeArm = .init()  // 画布上有了变化（画、选、换工具、撤销）：Esc 的上膛解除
+      syncBars()
+    }
 
     let content = AnnotateOverlayView()
     content.frame = CGRect(origin: .zero, size: target.frame.size)
@@ -389,7 +393,7 @@ import Carbon.HIToolbox
       NSSound.beep()
       return Island.announce("正在打码，稍等再出图")
     }
-    armedEscape = false
+    escapeArm = .init()
     // 裁剪框开着时点了出图：先收下这个框
     canvas.finishCropping(apply: true)
     output(action, composed(), scale, canvas.croppedOriginal()?.annotations ?? canvas.annotations)
@@ -416,8 +420,7 @@ import Carbon.HIToolbox
 
   /// 取消：改过的要按两下（遮罩里不弹系统框，同录屏的放弃；第一下提示音 + 播报）
   private func dismiss() {
-    guard isChanged, !armedEscape else { return close() }
-    armedEscape = true
+    guard isChanged, !escapeArm.press(at: .now) else { return close() }
     NSSound.beep()
     Island.announce("再按一次 Esc 放弃这些改动")
   }
@@ -446,7 +449,7 @@ import Carbon.HIToolbox
       setMagnification(scrollView.magnification / Self.zoomStep)
     default: return false
     }
-    if Int(event.keyCode) != kVK_Escape { armedEscape = false }  // 按了别的键就不再上膛
+    if Int(event.keyCode) != kVK_Escape { escapeArm = .init() }  // 按了别的键就不再上膛
     return true
   }
 

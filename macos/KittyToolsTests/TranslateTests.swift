@@ -164,6 +164,23 @@ struct LongTextTests {
     #expect(last == "a\n\nb")
   }
 
+  /// 浮窗里的长文切成几段后每段照样是浮窗里的请求（附加要求只在浮窗里接：漏了的话原文一长附加要求就没了）
+  @Test func piecesKeepInPanel() async throws {
+    let pieces = [LongText.Piece(text: "a", separator: "\n\n"), .init(text: "b", separator: "")]
+    for inPanel in [true, false] {
+      let request = TranslateRequest(text: "a\n\nb", from: nil, to: .zhHans, inPanel: inPanel)
+      let stream = LongText.stream(request, pieces: pieces) { part in
+        AsyncThrowingStream { continuation in
+          continuation.yield(part.inPanel ? "in" : "out")
+          continuation.finish()
+        }
+      }
+      var last = ""
+      for try await text in stream { last = text }
+      #expect(last == (inPanel ? "in\n\nin" : "out\n\nout"))
+    }
+  }
+
   @Test func onlyLanguageModelsSplit() {
     #expect(TranslateService.zhipu.outputTokens == 1024)
     #expect(TranslateService.builtin(.deepl).outputTokens == nil)

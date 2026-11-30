@@ -122,10 +122,9 @@ final class AppShortcuts {
           self.stay()
         }
       },
-      DistributedNotificationCenter.default().addObserver(
-        forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
-      ) { [weak self] _ in
-        // 系统改授权列表时发（不带是谁）；等一下再读，立刻读可能还是旧的
+      // 系统改授权列表时发（不带是谁）：要立即送达，闭包版的在本 App 不在前台时被系统攒着（授权了也不生效）
+      DistributedObserver(Notification.Name("com.apple.accessibility.api")) { [weak self] in
+        // 等一下再读，立刻读可能还是旧的
         Task { @MainActor [weak self] in
           try? await Task.sleep(for: .milliseconds(500))
           guard let self, isRunning else { return }

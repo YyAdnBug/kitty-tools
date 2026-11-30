@@ -164,9 +164,11 @@ import Synchronization
   nonisolated private static func describe(_ app: NSRunningApplication?) -> (
     id: String?, category: String?
   ) {
-    let category =
-      app?.bundleURL.flatMap(Bundle.init(url:))?
-      .object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String
+    // 按网址读 Info.plist，不建 Bundle（T3：Bundle(url:) 会常驻一份；这里每换一次前台都读）
+    let info = app?.bundleURL.flatMap {
+      CFBundleCopyInfoDictionaryForURL($0 as CFURL) as? [String: Any]
+    }
+    let category = info?["LSApplicationCategoryType"] as? String
     return (app?.bundleIdentifier, category)
   }
 

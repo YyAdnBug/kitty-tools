@@ -251,7 +251,10 @@ import SwiftUI
       let url = app.bundleURL
       if let url, appNames[url] == nil {
         appNames[url] = Self.names(
-          localizedName: nil, info: Bundle(url: url)?.infoDictionary, url: url)
+          // 按网址读 Info.plist，不建 Bundle（T3：Bundle(url:) 会常驻一份）
+          localizedName: nil,
+          info: CFBundleCopyInfoDictionaryForURL(url as CFURL) as? [String: Any],
+          url: url)
       }
       let names = [app.localizedName].compactMap(\.self) + (url.flatMap { appNames[$0] } ?? [])
       return names.contains(title)
@@ -286,7 +289,7 @@ import SwiftUI
     if let match = apps.first(where: { $0.bundleURL?.standardizedFileURL == path }) {
       return match
     }
-    if bundleIDs[url] == nil { bundleIDs[url] = Bundle(url: url)?.bundleIdentifier }
+    if bundleIDs[url] == nil { bundleIDs[url] = AppCatalog.bundleID(at: url.path) }
     guard let id = bundleIDs[url] else { return nil }
     return apps.first { $0.bundleIdentifier == id }
   }

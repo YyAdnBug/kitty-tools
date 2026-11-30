@@ -406,8 +406,9 @@ extension AppDelegate {
 
   /// 打开 设置 › 提醒 并推进到这一条（启动器 ⌘↩、建好之后岛上的「编辑」、菜单栏）
   func openReminder(_ id: String) {
-    showSettings(page: .reminders)
-    settingsNavigation.path = [id]
+    // 同 showSyncSettings：path 交给 show 一起设——设置窗挂着表单（确认框、速查表）时它不换页也不推，
+    // 原来先 show 再直接改 path，会把这条推进别的页的栈里、或者把提醒页上开着的删除确认框一起拆掉
+    showSettings(page: .reminders, path: [id])
   }
 
   /// 打开这个插件的介绍页（启动器「添加…插件」，插件拍板 A4、插件页改版 G1）：不直接添加，先看清能做什么、要什么授权
