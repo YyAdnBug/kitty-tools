@@ -917,7 +917,7 @@ struct SettingsArchive: Codable, Equatable {
   }
 
   /// 导入「设置」后哪些隐私保护会比现在弱（导入前橙字逐条说；没有就是空的）：不再过滤疑似密钥、剪贴板不记录的 App 变少、
-  /// 新打开复制即译。文件里没有的键按默认值算
+  /// 新打开复制即译、新打开抢先体验（产品体检 P1 评审）。文件里没有的键按默认值算
   func privacyLosses(comparedTo defaults: UserDefaults = .standard) -> [String] {
     guard preferences != nil else { return [] }
     var losses: [String] = []
@@ -948,6 +948,11 @@ struct SettingsArchive: Codable, Equatable {
     let emoji = Prefs.emojiPackDownloads
     if incoming(emoji) as? Bool != false, !local(emoji) {
       losses.append(String(localized: "会自动下载挑的表情的动画"))
+    }
+    // 抢先体验（产品体检 P1）：从关变开 = 会收到、装上还没正式发布的版本
+    let early = Prefs.updateEarlyAccess
+    if incoming(early) as? Bool == true, !defaults.bool(forKey: early) {
+      losses.append(String(localized: "会打开抢先体验"))
     }
     return losses
   }

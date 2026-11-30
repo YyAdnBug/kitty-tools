@@ -63,6 +63,24 @@ extension AppDelegate {
     }
   }
 
+  /// 上次闪退了（产品体检 P2，CrashReport）：启动 8 秒后看一眼本 App 的新崩溃报告——错开「已更新到」那座岛（带按钮停 6 秒），
+  /// 不挡启动，闪退后马上重开的话系统写报告的那几秒也等到了。有就问一次：「反馈」先在访达里选中那份报告（附不附用户定），
+  /// 再打开新建问题的页面（预填异常和前几帧，浏览器在最前）；不自动上传
+  func offerCrashFeedback() {
+    Task {
+      try? await Task.sleep(for: .seconds(8))
+      guard let found = CrashReport.lookForNew() else { return }
+      island.show(
+        "上次意外退出了", tone: .warning,
+        actions: [
+          .init("反馈", opens: true) {
+            NSWorkspace.shared.activateFileViewerSelecting([found.url])
+            NSWorkspace.shared.open(AboutTab.feedbackURL(crash: found.summary))
+          }
+        ])
+    }
+  }
+
   /// 一串加了引号的名字（「A」「B」）里两个名字之间的那一段：中文「」「」、英文「”, “」。外面再包一层「%@」。
   /// 默认值不能是空串：查不到译文、默认值又是空的时候系统显示 key 本身（实测）
   static var quotedSeparator: String {

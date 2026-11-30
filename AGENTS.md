@@ -346,6 +346,7 @@ defaults delete com.yy.kitty-tools.native.dev folderAccessRequested
 - commit 格式 `<type>: <description>`，type 取 feat / fix / ui / refactor / docs / perf / build / chore。**标题一行、70 字以内，空一行再写正文**：为什么改、改了什么、怎么验的都写进正文（会话开头会自动带上最近几条提交的标题，写长了每个会话都白读一遍）。旧提交不改。
 - **更新日志（必遵）**：改 `MARKETING_VERSION` 必须在 `macos/KittyTools/Resources/changelog.json` 追加该版本条目，`type` 只允许 feat / fix / perf / ui（refactor / build / chore 不进用户日志）；缺条目时 `build-dmg.sh` 直接中止。0.10.0 起中英两份（`summaryEn`、`textEn`，mac-native §7）。
 - 发布：本仓库 github.com/YyAdnBug/kitty-tools（不碰 Tauri 版的仓库），tag `macos-v*`，正式 release、标 latest，附 DMG、`_arm64.zip` 和更新清单 `macos-update.json`（App 内更新先读 latest 上的清单、读不到再走 API，mac-native §7）；不公证，发布说明固定附「系统设置 › 隐私与安全 › 仍要打开」步骤（只有第一次安装要，之后 App 内更新）。发完再跑 `macos/publish-gitcode.sh <tag>` 搬到 GitCode 镜像 gitcode.com/yyandbug/kitty-tools（国内用户，2026-11-25；往 GitCode 写之前先问用户）。
+- **预发布**（2026-11-27 产品体检 P1「抢先体验」）：同样打包、同样三个文件，`gh release create … --prerelease --latest=false`（不标 latest），版本号就是正式版要用的那个；三五天没大问题就编辑这个 release 去掉 prerelease、标 latest（`gh release edit macos-v<版本> --prerelease=false --latest`），包不重打；预发布不跑 `publish-gitcode.sh`。细节在 `build-dmg.sh` 头部；发预发布同样要用户点头。
 
 ## 给 agent 的工具
 

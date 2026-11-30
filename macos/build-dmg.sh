@@ -14,6 +14,13 @@
 #   macos-update.json，给打不开 GitHub 的国内用户下载和 App 内更新（Updater 两边一起问）。传 GitHub 时文件名别改：
 #   两边的下载地址只差主机，Updater 靠这一点换站。
 #   发布说明固定附「系统设置 › 隐私与安全 › 仍要打开」步骤（只有第一次安装要；之后 App 内更新下载的包不带隔离标记，不用再放行）。
+# 预发布（2026-11-27 产品体检 P1「抢先体验」：设置 › 关于 开着的人先收到，三五天没大问题再转正式版）：同样跑这个脚本、同样传
+#   三个文件（清单也传：转正式版时 latest/download 就指到它），只是 gh release create macos-v<版本> … --prerelease --latest=false
+#   （**不标 latest**：latest 一变，所有人的清单就是它）。版本号就写正式版要用的那个、不带 -beta 后缀：转正式版 = 编辑这个 release
+#   去掉 prerelease、标 latest（gh release edit macos-v<版本> --prerelease=false --latest），包不重打；tag 必须是 macos-v<包里的
+#   CFBundleShortVersionString>，Updater 装之前核这两个一样。预发布期间要改就发下一个号（0.11.1）的预发布，旧的那个不转正。
+#   开着抢先体验的 App 清单之外再读 API 的 release 列表（预发布只在那里），挑版本号最大的。预发布不跑 publish-gitcode.sh
+#   （GitCode 那边只认正式版的清单，国内打不开 GitHub 的人收不到预发布），转正式版之后再照常跑。
 # 发布说明 notes.txt（多语言，0.10.0 起）：中文在前、英文在后，各是摘要 + 更新内容 + 安装（「仍要打开」两份），中间一条分隔线；
 #   英文取 changelog.json 的 summaryEn / textEn，scope 按 String Catalog 取英文。这一版缺英文（或 scope 在目录里没有英文）直接中止。
 #   「从旧版升级」「感谢」这类每版不同的段落发布时手动插在「安装」前面（照 0.9.0 的发布说明）。

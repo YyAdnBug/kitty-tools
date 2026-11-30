@@ -233,6 +233,7 @@ extension AppDelegate {
     }
     snippetExpander.apply()
     showWelcomeIfNeeded()
+    offerCrashFeedback()
     // 有快捷键没注册上（15.0 / 15.1 上只带 ⌥ 的组合）：按了没反应又不知道为什么，启动时说一次
     // （放在「已更新」之后：同一座岛原地换内容，警告不能被盖掉）
     if let failed = hotKeys.failures.keys.first {
@@ -266,6 +267,8 @@ extension AppDelegate {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.applyFeatures()
+        // 抢先体验拨了（设置页、同步、导入）：手上的预发布按新口径收起、再查一次（产品体检 P1 评审）
+        self.updater.defaultsChanged()
         self.applyIdleOCRPreference()
         self.island.respondsToNotch = self.respondsToNotch
         self.applyIslandFeel()

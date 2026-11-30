@@ -248,6 +248,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case hotkeysBlocked = "hotkeys.blocked"
   case aboutAutoCheck = "about.autoCheck"
   case aboutInstallOnQuit = "about.installOnQuit"
+  case aboutEarlyAccess = "about.earlyAccess"
 
   var id: String { rawValue }
 
@@ -1299,6 +1300,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .about, "在后台下载新版本，退出时安装",
         LocalizedStringResource("search.about.installOnQuit", defaultValue: "更新,下载"),
         keys: [Prefs.updateInstallOnQuit])
+    case .aboutEarlyAccess:
+      Self.row(
+        .about, "抢先体验",
+        LocalizedStringResource("search.about.earlyAccess", defaultValue: "更新,预发布,测试版,beta"),
+        keys: [Prefs.updateEarlyAccess])
     }
   }
 

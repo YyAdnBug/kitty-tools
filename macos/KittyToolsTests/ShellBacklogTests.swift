@@ -25,12 +25,13 @@ struct ShellBacklogTests {
     #expect(Home.typed(nil, modifiers: []) == nil)
   }
 
-  /// X14：只带版本号、芯片和系统版本，别的什么都不带
+  /// X14：只带环境信息（产品体检 P3 起和「拷贝环境信息」同一份，AboutTab.environment，见 CrashReportTests），别的什么都不带
   @Test func feedbackURLCarriesOnlyVersions() throws {
-    let url = AboutTab.feedbackURL(
-      version: "0.10.0",
+    let environment = AboutTab.environment(
+      version: "0.10.0", build: "1", channel: "Release",
       system: OperatingSystemVersion(majorVersion: 15, minorVersion: 6, patchVersion: 1),
-      chip: "Apple silicon")
+      chip: "Apple silicon", language: "zh-Hans", features: [.clipboard])
+    let url = AboutTab.feedbackURL(version: "0.10.0", environment: environment)
     let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
     #expect(components.host == "github.com")
     #expect(components.path == "/YyAdnBug/kitty-tools/issues/new")
@@ -39,6 +40,7 @@ struct ShellBacklogTests {
     #expect(Set(items.keys) == ["title", "body"])
     #expect(items["title"] == "[macOS 0.10.0] ")
     let body = try #require(items["body"])
+    #expect(body.hasPrefix(environment))
     #expect(body.contains("0.10.0") && body.contains("Apple silicon"))
     #expect(body.contains("macOS 15.6.1"))
   }

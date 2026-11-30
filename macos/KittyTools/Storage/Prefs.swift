@@ -577,6 +577,12 @@ enum Prefs {
   static let updateSkippedVersion = "updateSkippedVersion"
   /// 发现新版本就在后台下载好，退出时装上（X11，默认开）
   static let updateInstallOnQuit = "updateInstallOnQuit"
+  /// 抢先体验（2026-11-27 产品体检 P1，默认关）：更新检查也认 GitHub 上的预发布。用户的选择，注册默认值、跟着导出和同步走
+  /// （同「自动检查更新」）
+  static let updateEarlyAccess = "updateEarlyAccess"
+  /// 上次看崩溃报告的时刻（Date，产品体检 P2，CrashReport）：比它新的本 App 的报告才问「反馈」。这台电脑自己的状态，不注册默认值；
+  /// 没有 = 还没看过，这次只记时间不问（不把装之前的旧报告翻出来）
+  static let crashReportsCheckedAt = "crashReportsCheckedAt"
   /// 上一次更新清单先回来的那个站（Updater.Site 的 rawValue，2026-11-25 GitCode 国内分发）：「打开发布页」、动画表情包先找它。
   /// 跟着这台电脑的网络走：不注册默认值（不导出、不同步），没有 = GitHub
   nonisolated static let updateSite = "updateSite"
@@ -750,6 +756,7 @@ enum Prefs {
       floatingPinned: false,
       updateAutoCheck: true,
       updateInstallOnQuit: true,
+      updateEarlyAccess: false,
       clipboardRetentionDays: 7,
       clipboardImageBudgetMB: 512,
       clipboardExcludedBundleIDs: ClipboardFilter.defaultExcluded,

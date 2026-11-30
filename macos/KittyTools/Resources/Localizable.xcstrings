@@ -5495,6 +5495,23 @@
         }
       }
     },
+    "search.about.earlyAccess" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update,Pre-release,Beta,Early access"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "更新,预发布,测试版,beta"
+          }
+        }
+      }
+    },
     "search.about.installOnQuit" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -11107,6 +11124,16 @@
         }
       }
     },
+    "上次意外退出了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit unexpectedly last time"
+          }
+        }
+      }
+    },
     "上班" : {
       "localizations" : {
         "en" : {
@@ -12539,6 +12566,16 @@
         }
       }
     },
+    "会打开抢先体验" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Early Access will turn on"
+          }
+        }
+      }
+    },
     "会自动下载挑的表情的动画" : {
       "localizations" : {
         "en" : {
@@ -13727,6 +13764,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy some text or an image first"
+          }
+        }
+      }
+    },
+    "先收到还没正式发布的版本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get new versions before their official release"
           }
         }
       }
@@ -16279,6 +16326,16 @@
         }
       }
     },
+    "功能：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Features: %@"
+          }
+        }
+      }
+    },
     "加了 Kitty Tools 滤镜的专注模式开着时，这一条照样按上面的方式提醒" : {
       "localizations" : {
         "en" : {
@@ -17303,6 +17360,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reversing applies only to the mouse on this Mac and doesn’t sync. It’s also off in the apps listed below."
+          }
+        }
+      }
+    },
+    "反馈" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report"
           }
         }
       }
@@ -19697,12 +19764,12 @@
         }
       }
     },
-    "在 GitHub 上新建一个问题（只预填版本号和系统版本）" : {
+    "在 GitHub 上新建一个问题（预填环境信息）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens a new issue on GitHub, prefilled with only the app and system versions"
+            "value" : "Open a new issue on GitHub with your system info filled in"
           }
         }
       }
@@ -21687,6 +21754,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done: save the annotations back to Screenshot History without exporting"
+          }
+        }
+      }
+    },
+    "完整的崩溃报告在访达里选中了，改成 .txt 就能拖进来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full crash report is selected in Finder; rename it to .txt to attach it here"
           }
         }
       }
@@ -24337,6 +24414,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied the new hash: %@…"
+          }
+        }
+      }
+    },
+    "已拷贝环境信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System info copied"
           }
         }
       }
@@ -28930,6 +29017,16 @@
         }
       }
     },
+    "抢先体验" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Early Access"
+          }
+        }
+      }
+    },
     "拉到最左：不平滑，只按下面的开关反向" : {
       "localizations" : {
         "en" : {
@@ -29228,6 +29325,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy File"
+          }
+        }
+      }
+    },
+    "拷贝环境信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy System Info"
           }
         }
       }
@@ -30588,6 +30695,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plugin removed; your Mac will sleep as usual"
+          }
+        }
+      }
+    },
+    "插件：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plugins: %@"
           }
         }
       }
@@ -39925,6 +40042,16 @@
         }
       }
     },
+    "版本、芯片、系统、语言和开着的功能" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version, chip, macOS, language and enabled features"
+          }
+        }
+      }
+    },
     "版本库，存着每一次改动的历史" : {
       "localizations" : {
         "en" : {
@@ -39935,18 +40062,18 @@
         }
       }
     },
-    "版本：Kitty Tools %@（%@）\n系统：%@\n\n遇到了什么：\n\n怎么能重现：\n" : {
+    "版本：Kitty Tools %@（%@，%@）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version: Kitty Tools %1$@ (%2$@)\nSystem: %3$@\n\nWhat happened:\n\nSteps to reproduce:\n"
+            "value" : "Version: Kitty Tools %1$@ (%2$@, %3$@)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "版本：Kitty Tools %1$@（%2$@）\n系统：%3$@\n\n遇到了什么：\n\n怎么能重现：\n"
+            "value" : "版本：Kitty Tools %1$@（%2$@，%3$@）"
           }
         }
       }
@@ -43006,6 +43133,16 @@
         }
       }
     },
+    "系统：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System: %@"
+          }
+        }
+      }
+    },
     "紧" : {
       "localizations" : {
         "en" : {
@@ -44373,6 +44510,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finnish"
+          }
+        }
+      }
+    },
+    "芯片：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chip: %@"
           }
         }
       }
@@ -45849,6 +45996,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Language,English,Chinese,Appearance,Light,Dark,Dark Mode,Theme,Auto,Accent Color,Color,Startup,Login,Open at Login,Permissions,Accessibility,Screen Recording,Microphone,Clipboard Access,Privacy,Menu Bar,Status Bar,Icon,Hide,Colorful,Monochrome,Squeeze,Bounce,Animation,Motion,Export,Import,Backup,Restore,Migrate,New Mac,Configuration,Features,Modules,Turn Off,Disable,Enable,Sync,iCloud,iCloud Drive,Multiple Macs,Another Mac,Data,Data Folder,Finder,Folder"
+          }
+        }
+      }
+    },
+    "语言：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language: %@"
           }
         }
       }
@@ -49355,6 +49512,16 @@
         }
       }
     },
+    "遇到了什么：\n\n怎么能重现：\n" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What happened:\n\nSteps to reproduce:\n"
+          }
+        }
+      }
+    },
     "那几天的数字下面一个小点" : {
       "localizations" : {
         "en" : {
@@ -49976,6 +50143,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lightning"
+          }
+        }
+      }
+    },
+    "闪退：%@，版本 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crash: %1$@, version %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "闪退：%1$@，版本 %2$@"
           }
         }
       }
