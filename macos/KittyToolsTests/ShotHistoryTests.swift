@@ -255,6 +255,21 @@ struct ShotHistoryTests {
     #expect(model.shown.map(\.id) == [items[0].id])
   }
 
+  /// 网格底下「清空历史…」（issue #62）：不看搜索和筛选，整个历史清掉、选中跟着清；左边那句的天数照设置
+  @Test func clearsWholeHistory() throws {
+    let (history, root) = try makeHistory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let items = [item(.shot, 0, source: "Safari"), item(.video, 1, source: "Xcode")]
+    history.seed(items)
+    let model = ShotHistoryModel(history: history)
+    model.filter = .shot
+    model.selection = items[0].id
+    model.clear()
+    #expect(history.items.isEmpty && model.picked.isEmpty && model.anchor == nil)
+    #expect(ShotHistoryView.countLine(count: 2, days: 30) == "共 2 条 · 保留 30 天")
+    #expect(ShotHistoryView.countLine(count: 2, days: 0) == "共 2 条 · 一直留着")
+  }
+
   /// 说明那两行：时间 · 尺寸 · 来源；第二行写存到哪、几条标注、钉过没有
   @Test func captions() {
     var shot = item(.shot, 0, source: "Safari")

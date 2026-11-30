@@ -1,4 +1,5 @@
-// 剪贴板面板内的对话框：备注、编辑正文、新建片段、片段的关键词（片段展开插件添加着时）、新建 / 管理收藏夹、片段填空（X20）
+// 剪贴板面板内的对话框：备注、编辑正文、新建片段、片段的关键词（片段展开插件添加着时）、新建 / 管理收藏夹、片段填空（X20）、
+// 清空普通历史的确认（issue #62）
 // （mac-whisker §6 剪贴板）。
 // 直接画在面板里、不开 sheet 窗口：非激活浮层的 sheet 拿不稳键盘焦点。一张宽 708、圆角 card 的卡从搜索栏下沿落下
 // （settle，y −8→0 + 淡入；关掉淡出），只压暗列表区；输入框焦点环品牌粉，保存是品牌粉主按钮。
@@ -103,6 +104,10 @@ struct DialogOverlay: View {
       FillDialog(labels: fill.labels, copies: fill.copies, onCancel: close) { values in
         model.finishFill(fill, values: values)
       }
+    case .clearHistory:
+      ClearHistoryDialog(
+        count: model.store.items.count { !$0.isRetained }, onCancel: close,
+        onClear: model.clearHistory)
     }
   }
 
@@ -326,6 +331,31 @@ private struct NoteDialog: View {
         Spacer()
         Button("取消", action: onCancel)
         Button("保存") { onSave(text) }.buttonStyle(BrandButtonStyle())
+      }
+    }
+  }
+}
+
+/// 清空普通历史的确认（issue #62）：没有输入框，焦点留在搜索框——↩ 和 Esc 由 ClipboardPanelModel.handleCommand 接。
+/// 二次确认用危险色（mac-whisker §3）：「清空 ↩」的键帽实心危险色、按钮是 DangerButton
+private struct ClearHistoryDialog: View {
+  let count: Int
+  let onCancel: () -> Void
+  let onClear: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("清空所有普通历史？").dialogTitle()
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        KeyHint("清空", "↩", danger: true)
+        Text("·").foregroundStyle(.tertiary)
+        Text("\(count) 条会删掉，收藏和片段保留；清空后不能撤销")
+      }
+      .dialogHint()
+      HStack {
+        Spacer()
+        Button("取消", action: onCancel)
+        DangerButton("清空", action: onClear)
       }
     }
   }
@@ -763,16 +793,19 @@ private struct GroupNameField: View {
 private struct KeyHint: View {
   let verb: LocalizedStringResource
   let key: String
+  /// 这一下是危险操作（清空的确认）：键帽实心危险色
+  var danger = false
 
-  init(_ verb: LocalizedStringResource, _ key: String) {
+  init(_ verb: LocalizedStringResource, _ key: String, danger: Bool = false) {
     self.verb = verb
     self.key = key
+    self.danger = danger
   }
 
   var body: some View {
     HStack(spacing: 6) {
       Text(plain: verb)
-      KeyCap(key)
+      KeyCap(key, primary: danger, danger: danger)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(String(localized: "\(String(localized: verb))：\(key)"))

@@ -1,5 +1,6 @@
 // 截图历史窗口的界面（历史第 2 批，拍板 C1）：左边按日期分组的缩略图网格（顶上搜索和筛选），
-// 选中一条右边是大预览、信息和一排操作。模型和窗口在 ShotHistoryWindow.swift。
+// 选中一条右边是大预览、信息和一排操作；网格底下一行「共 N 条 · 保留 N 天」+「清空历史…」（issue #62）。
+// 模型和窗口在 ShotHistoryWindow.swift。
 // 文件末尾的 ShotThumbnail（缩略图在主线程外读、读好再画）是这里和晾衣绳的卡片共用的。
 // Whisker：系统皮肤的窗口（同设置窗、全部便签窗口），卡片圆角 card，选中那张画 2 pt 强调色描边
 // （强调色只标「现在该操作的东西」，核心 §1.2），空状态用 EmptyState（按实际设置说：保留几天、历史关着时给打开的入口）。
@@ -24,7 +25,10 @@ struct ShotHistoryView: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      grid
+      VStack(spacing: 0) {
+        grid
+        if !model.history.items.isEmpty { clearBar }
+      }
       let chosen = model.chosen
       if chosen.count > 1 {
         Divider()
@@ -68,6 +72,12 @@ struct ShotHistoryView: View {
       }
     } message: {
       Text("历史里这几条连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。")
+    }
+    // 和 设置 › 截图 › 截图历史「现在清空…」同一句
+    .confirmationDialog("清空截图历史？", isPresented: $model.confirmsClear) {
+      Button("清空", role: .destructive) { model.clear() }
+    } message: {
+      Text("\(model.history.items.count) 条历史连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。")
     }
     .symbolEffectsRemoved(reduceMotion)
     .appAccent()
@@ -177,6 +187,32 @@ struct ShotHistoryView: View {
         proxy.scrollTo(now, anchor: nil)
       }
     }
+  }
+
+  /// 网格底下一行（issue #62，同全部便签窗口「最近删除」底下那一行）：一共几条、留多久 + 「清空历史…」。
+  /// 条数是整个历史的（清空不看搜索和筛选）；历史空了就不画
+  private var clearBar: some View {
+    VStack(spacing: 0) {
+      Hairline()
+      HStack(spacing: 8) {
+        Text(Self.countLine(count: model.history.items.count, days: historyDays))
+          .font(.system(size: 11))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+        Spacer(minLength: 4)
+        DangerButton("清空历史…") { model.confirmsClear = true }
+          .controlSize(.small)
+      }
+      .padding(.horizontal, 16)  // 和网格的边距一样
+      .frame(height: 36)
+    }
+  }
+
+  /// 底下那一行左边：共几条 · 保留几天（0 = 一直留着）
+  static func countLine(count: Int, days: Int) -> String {
+    days > 0
+      ? String(localized: "共 \(count) 条 · 保留 \(days) 天")
+      : String(localized: "共 \(count) 条 · 一直留着")
   }
 
   /// 网格里一条都没有时：搜不到 / 历史关着（给去设置的入口）/ 还没有（保留几天照设置说）

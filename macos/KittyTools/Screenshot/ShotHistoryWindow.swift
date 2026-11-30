@@ -58,6 +58,8 @@ import SwiftUI
   }
   /// 正在问「删掉这几条？」
   var deleting: [UUID] = []
+  /// 正在问「清空截图历史？」（网格底下那一行，issue #62）
+  var confirmsClear = false
   /// 缩略图重做好了要重画（改完标注那一下）：视图读它来建立依赖
   private(set) var redraws = 0
 
@@ -378,6 +380,13 @@ import SwiftUI
     picked.subtract(ids)
     if let anchor, ids.contains(anchor) { self.anchor = picked.first }
     history.remove(ids)
+  }
+
+  /// 清空整个历史（不看搜索和筛选；同 设置 › 截图 › 截图历史「现在清空…」）
+  func clear() {
+    picked = []
+    anchor = nil
+    history.clear()
   }
 }
 

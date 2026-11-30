@@ -250,9 +250,9 @@ struct ClipboardPanelTests {
     #expect(
       menu.map(\.title) == [
         "粘贴", "仅复制", "打开链接", "钉到屏幕", "翻译", "放大预览", "收藏", "放进新收藏夹…", "存为片段", "备注…", "编辑内容…",
-        "删除",
+        "删除", "清空普通历史…",
       ])
-    #expect(menu.map(\.section) == [0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3])
+    #expect(menu.map(\.section) == [0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4])
     #expect(menu.first { $0.title == "打开链接" }?.shortcut == "⌘O")
     #expect(menu.first { $0.title == "翻译" }?.shortcut == "⌘T")
     #expect(menu.last?.isDestructive == true)
@@ -285,6 +285,39 @@ struct ClipboardPanelTests {
     #expect(batch.first?.title == "依次粘贴")
     #expect(batch.contains { $0.title == "钉到屏幕" })
     #expect(!batch.contains { $0.title == "备注…" || $0.title == "放大预览" })
+  }
+
+  /// ⌘K / 右键最后一节的「清空普通历史…」（issue #62）：只在「全部」范围、还有普通历史时给；先开确认卡，Esc 取消，
+  /// ↩ 清空——收藏、片段留着，撤销栈先提交（之前删掉的那批也找不回来），勾选跟着清掉
+  @Test func clearsOrdinaryHistory() throws {
+    let (model, store) = try makeModel(["一", "二", "三", "四"])
+    store.toggleFavorite([try item(model, "一").id])
+    store.markSnippet(try item(model, "二").id)
+    let ordinary = try item(model, "三")
+    func clearAction(_ item: ClipItem) -> ActionMenu.Item? {
+      model.actions(for: item, targets: [item]).first { $0.title == "清空普通历史…" }
+    }
+    let action = try #require(clearAction(ordinary))
+    #expect(action.isDestructive && action.section == 4)
+    // 收藏 / 片段范围里不给（清的不是这一页上的东西）
+    model.scope = .favorites
+    #expect(clearAction(try item(model, "一")) == nil)
+    model.scope = .all
+    // 删掉一条（进撤销栈）再清空：Esc 只关确认卡，什么都不删
+    model.delete([try item(model, "四").id])
+    model.multiSelection = [ordinary.id, try item(model, "一").id]
+    action.run()
+    #expect(model.isConfirmingClear)
+    #expect(model.handleCommand(#selector(NSResponder.cancelOperation(_:))))
+    #expect(model.dialog == nil && store.items.count == 3)
+    action.run()
+    #expect(model.handleCommand(#selector(NSResponder.insertNewline(_:))))
+    #expect(model.dialog == nil && model.toast == nil)
+    #expect(Set(store.items.compactMap(\.text)) == ["一", "二"])
+    #expect(!store.canUndo)
+    #expect(model.multiSelection == [try item(model, "一").id])
+    // 只剩收藏和片段：不再给
+    #expect(clearAction(try item(model, "一")) == nil)
   }
 
   /// 文字条目也能钉到屏幕（2026-11-05，排成卡片，同「钉住剪贴板内容」）：只有空白的文字、文件不钉；
