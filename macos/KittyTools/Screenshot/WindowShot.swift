@@ -10,7 +10,9 @@
 //    地方底下的字没被认过）；单独截的那张只借它的形状（alpha ×4：圆角边上的抗锯齿留着，半透明的侧栏当实心）；
 // 3. 按形状裁，四周留边画两层阴影（往下偏的一大片淡的在四分之一大小上画再放大，贴边的一圈在原大小上画）。不用系统的窗口阴影：
 //    它往外扩多少、窗口落在图里的哪个位置拿不到，标注、钉图的位置就对不上。
-// 截不到（窗口没了、系统服务不答、受保护的内容截出来几乎全透明、尺寸和冻结时对不上）就交回原来的矩形裁切。
+// 截不到（窗口没了、系统服务不答、尺寸和冻结时对不上）就交回原来的矩形裁切。截到的不像这扇窗口（fits：受保护的内容几乎
+// 全透明；macOS 27 上截 sheet 给的是它的父窗口、缩小塞进 sheet 那么大，一边整条空着，issue #63）时形状改用冻结帧那一块
+// 自己（output 已按窗口圆角裁好四角），挡住的那几块也不拿它补，阴影照画。
 // 历史存的原图是带阴影、没标注的那张（另记一个「窗口截图」的标记，钉图按它不套框），标注跟着挪进留边；frame 往外扩出留边：
 // 飞行卡片、钉图按它摆，窗口落在原来的位置。合成在主线程（同 Annotation.render 出图）：阴影的大头挪到了四分之一大小上画，
 // 3000 × 1900 像素的窗口整次见 PLAN §10 的量测。
@@ -114,20 +116,22 @@ enum WindowShot {
   }
 
   /// 合成（文件头 2、3）。live 是单独截的那扇窗口，和 capture 里的冻结帧那一块同一个大小（差 tolerance 以内）；
-  /// covered 是要换成它的那几块（点，相对选区左下角）。截出来几乎全透明、尺寸对不上、合成失败 nil
+  /// covered 是要换成它的那几块（点，相对选区左下角）。尺寸对不上、合成失败 nil；live 不像这扇窗口（fits）时形状借冻结帧的
   static func compose(
     _ capture: RegionSelector.Capture, window live: CGImage, covered: [CGRect] = []
   ) -> RegionSelector.Capture? {
     let frozen = capture.original ?? capture.image
-    let size = CGSize(width: live.width, height: live.height)
     guard capture.frame.width > 0, abs(live.width - frozen.width) <= tolerance,
-      abs(live.height - frozen.height) <= tolerance, !isMostlyClear(live)
+      abs(live.height - frozen.height) <= tolerance
     else { return nil }
+    let fitting = fits(live)
+    let model = fitting ? live : frozen
+    let size = CGSize(width: model.width, height: model.height)
     let scale = size.width / capture.frame.width
     let redacts = capture.annotations.contains { $0.tool == .mosaic }
-    // 画面：冻结帧；别的 App 的窗口挡住的那几块换成单独截的（画了打码的不换）
+    // 画面：冻结帧；别的 App 的窗口挡住的那几块换成单独截的（画了打码的、单独截的不像这扇窗口的不换）
     let patched =
-      redacts || covered.isEmpty
+      redacts || covered.isEmpty || !fitting
       ? nil
       : patch(
         frozen, with: live,
@@ -144,7 +148,7 @@ enum WindowShot {
       : Annotation.render(
         capture.annotations, over: base, pixelRect: CGRect(origin: .zero, size: size),
         viewSize: capture.frame.size)
-    guard let annotated, let mask = shape(of: live),
+    guard let annotated, let mask = shape(of: model),
       let original = shadowed(cut(base, to: mask), shape: mask, scale: scale),
       let image =
         annotated === base
@@ -172,8 +176,10 @@ enum WindowShot {
 
   // MARK: 画（纯函数，配单测）
 
-  /// 截出来几乎全透明（受保护的内容、不让截的窗口）：缩成 16 × 16 看，有东西的格子不到一半
-  static func isMostlyClear(_ image: CGImage) -> Bool {
+  /// 单独截的这张像不像这扇窗口、能不能借它的形状：缩成 16 × 16 看，有东西的格子过半，且每一行、每一列都有。不像的两种：
+  /// 几乎全透明（受保护的内容、不让截的窗口）；一边整条空着（macOS 27.0.1 实测：截 sheet 给的是它的父窗口，按比例缩进
+  /// sheet 的大小，系统设置「电池健康」那张只占左边 56%，issue #63）。圆角、弹出框的箭头、半透明的侧栏都算像
+  static func fits(_ image: CGImage) -> Bool {
     let side = 16
     var pixels = [UInt8](repeating: 0, count: side * side * 4)
     let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
@@ -183,12 +189,16 @@ enum WindowShot {
           bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
       else { return false }
+      // 按面积平均地缩（弹出框的小箭头只占一格的一部分，只取格子中心那一点会漏掉）
+      context.interpolationQuality = .high
       context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
       return true
     }
-    guard drawn else { return true }
-    let solid = stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] > 24 }.count
-    return solid * 2 < side * side
+    guard drawn else { return false }
+    // 第 i 格（行优先）有没有东西
+    let solid = (0..<side * side).filter { pixels[$0 * 4 + 3] > 24 }
+    return solid.count * 2 >= side * side && Set(solid.map { $0 % side }).count == side
+      && Set(solid.map { $0 / side }).count == side
   }
 
   /// 窗口左上角的圆角半径（像素）：沿对角线从角往里走，alpha 到里面那一点（离角 side − 1 格）的一半处离角 t（像素中心、

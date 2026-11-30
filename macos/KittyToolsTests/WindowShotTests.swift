@@ -149,15 +149,71 @@ import Testing
     #expect(Self.pixel(shot.image, Int(pad.left) + 100, Int(pad.top) + 50) == [255, 0, 0, 255])
   }
 
-  // 尺寸和冻结时对不上（窗口这几秒变了大小）、截出来几乎全透明（受保护的内容）：不换
-  @Test func unusableSnapshotsFallBack() {
+  // 尺寸和冻结时对不上（窗口这几秒变了大小）：不换，交回矩形裁切
+  @Test func resizedSnapshotsFallBack() {
     let wide = Self.image(width: 260, height: 100, fill: Self.green, radius: 20)
     #expect(WindowShot.compose(Self.capture(), window: wide) == nil)
-    let clear = Self.image(width: 200, height: 100, fill: CGColor(gray: 0, alpha: 0))
-    #expect(WindowShot.isMostlyClear(clear))
-    #expect(WindowShot.compose(Self.capture(), window: clear) == nil)
+  }
+
+  // 单独截的像不像这扇窗口：圆角、半透明的侧栏、顶上一小块箭头（弹出框）都算像；几乎全透明（受保护的内容）、一边整条空着
+  // （macOS 27 截 sheet 给的是缩小的父窗口，issue #63）不像
+  @Test func snapshotsMustLookLikeTheWindow() {
+    #expect(WindowShot.fits(Self.image(width: 200, height: 100, fill: Self.green, radius: 20)))
     #expect(
-      !WindowShot.isMostlyClear(Self.image(width: 200, height: 100, fill: Self.green, radius: 20)))
+      WindowShot.fits(
+        Self.image(
+          width: 200, height: 100, fill: Self.green, radius: 20,
+          band: CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 0.4))))
+    #expect(WindowShot.fits(Self.popover(width: 300, height: 200, arrow: 12)))
+    #expect(!WindowShot.fits(Self.image(width: 200, height: 100, fill: CGColor(gray: 0, alpha: 0))))
+    #expect(!WindowShot.fits(Self.leftPart(width: 1000, height: 476, filled: 564)))
+    #expect(!WindowShot.fits(Self.leftPart(width: 1000, height: 476, filled: 900)))
+  }
+
+  // issue #63：系统设置「电池健康」的 sheet，单独截出来只有左边 56%（缩小的父窗口）。形状改用冻结帧自己，整扇都在、
+  // 照样带阴影；挡住的那几块不拿它补；几乎全透明的同样
+  @Test func misfitSnapshotsBorrowTheFrozenShape() throws {
+    let pad = WindowShot.padding(scale: 2)
+    let covered = [CGRect(x: 50, y: 0, width: 50, height: 50)]
+    let clear = Self.image(width: 200, height: 100, fill: CGColor(gray: 0, alpha: 0))
+    for live in [Self.leftPart(width: 200, height: 100, filled: 112), clear] {
+      let shot = try #require(WindowShot.compose(Self.capture(), window: live, covered: covered))
+      #expect(shot.isWindow && shot.scale == 2)
+      #expect(shot.image.width == 200 + Int(pad.left + pad.right))
+      // 右边、左边都是冻结帧（红），不是透明、也不是单独截的
+      #expect(Self.pixel(shot.image, Int(pad.left) + 180, Int(pad.top) + 50) == [255, 0, 0, 255])
+      #expect(Self.pixel(shot.image, Int(pad.left) + 150, Int(pad.top) + 75) == [255, 0, 0, 255])
+      #expect(Self.pixel(shot.image, Int(pad.left) + 20, Int(pad.top) + 50) == [255, 0, 0, 255])
+      // 正下方照样有阴影
+      let below = Self.pixel(shot.image, Int(pad.left) + 180, Int(pad.top) + 100 + 30)
+      #expect(below[3] > 20 && below[0] < 40)
+    }
+  }
+
+  /// 左边 filled 像素是实心的绿、右边全透明（截 sheet 拿到的缩小的父窗口）
+  static func leftPart(width: Int, height: Int, filled: Int) -> CGImage {
+    let context = CGContext(
+      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(green)
+    context.fill(CGRect(x: 0, y: 0, width: filled, height: height))
+    return context.makeImage()!
+  }
+
+  /// 弹出框：顶上 arrow 像素高的一条只有正中一个小三角，下面是圆角的框
+  static func popover(width: Int, height: Int, arrow: Int) -> CGImage {
+    let context = CGContext(
+      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(green)
+    let body = CGRect(x: 0, y: 0, width: width, height: height - arrow)
+    context.addPath(CGPath(roundedRect: body, cornerWidth: 12, cornerHeight: 12, transform: nil))
+    let mid = CGFloat(width) / 2
+    context.move(to: CGPoint(x: mid - CGFloat(arrow), y: body.maxY))
+    context.addLine(to: CGPoint(x: mid, y: CGFloat(height)))
+    context.addLine(to: CGPoint(x: mid + CGFloat(arrow), y: body.maxY))
+    context.fillPath()
+    return context.makeImage()!
   }
 
   // 截不到（窗口没了、系统服务不答）：交回矩形裁切
