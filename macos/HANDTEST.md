@@ -2119,7 +2119,7 @@ macOS 26 起才有这个菜单；要一个能往自己邮箱或手机发验证�
 - [ ] 11. 绑一条启动器的脚本命令 → 手势跑它；关掉启动器功能 → 那一格写明用不了、手势不做。
 - [ ] 12. 英文界面看一遍这一页（Trackpad Gestures、Three Fingers、Tap / Double-Tap / Hold），不截断。
 - [ ] 13. （B8）设置 › 关于 最底下有「触控板手势的识别改写自 Trackpad Edges（MIT 许可）」，「许可全文」打开随包的许可。
-- [ ] 14. （B2）真机探针：`TEST_RUNNER_KITTY_LIVE_GESTURES=/tmp/kitty-gestures` 跑 `TrackpadGesturesLiveTests/recordGestures()`（命令见 AGENTS.md，约 60 秒，照 report.md 开头的单子做）→ 每一下都认对，捏合、横扫、搭着手掌打字没被认成轻点 / 长按；角落那几行（落下多久、挪多远）和鼠标那几行（压力、连点数）给「角落」再拍板用。
+- [ ] 14. （B2）真机探针：`TEST_RUNNER_KITTY_LIVE_GESTURES=/tmp/kitty-gestures` 跑 `TrackpadGesturesLiveTests/recordGestures()`（命令见 AGENTS.md，约 90 秒，照 report.md 开头的单子做）→ 每一下都认对，捏合、横扫、搭着手掌打字没被认成轻点 / 长按；角落那几行（落下多久、挪多远）和鼠标那几行（压力、连点数）给「角落」再拍板用。
 - [ ] 15. （角落）左下角双击绑「截图」→ 一根手指在触控板最左下角快点两下 → 开始框选；轻点一下不截图。英文界面那一组是 Corners、行名 Bottom-Left Double-Tap 这样，不截断。
 - [ ] 16. （角落 · 让给点按）开着 系统设置 › 触控板「轻点来点按」：在左下角稍微往里一点（系统会当成点按的位置）轻点 → 只有系统的那次点按（指针下面的东西被点了），不截图、不弹别的。
 - [ ] 17. （角落 · 让给点按）拇指在左下角真按下去点一下、再点两下 → 只是点按 / 双击了指针下面的东西，不触发角落绑的动作。
