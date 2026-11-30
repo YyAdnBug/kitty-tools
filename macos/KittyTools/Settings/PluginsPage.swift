@@ -4,8 +4,9 @@
 // 没添加的按用途分组在下面（A2，Feature.PluginGroup，空组不画）。一行一个（A3）：28 pt 色块、名字（后面可挂「新」、橙色「要授权」）、
 // 一句话；没添加的右边「添加」；整行能点——没添加的推进介绍页（PluginIntroPage），添加了的换到它的设置页（navigation.page，
 // 侧栏仍亮「插件」，‹ / ⌘[ 回这一页）。
-// 「添加」：能当场弹系统框的授权由 AppDelegate.applyFeatures 去问，只能去系统设置打开的（辅助功能、屏幕录制、访达扩展）
-// 跳到它自己的设置页（C3，PluginsPage.add）。侧栏搜索搜到没添加的插件、启动器「添加…插件」带过来时描一圈强调色两秒（A4）。
+// 「添加」：直接推进它自己的设置页（产品体检 A4，2026-11-27；原来只在缺只能去系统设置打开的授权时才跳，C3）——缺授权时「权限」组
+// 在最上面，启动台、没有刘海时的刘海岛第一组是怎么打开它（快捷键、触发角）；能当场弹系统框的授权由 AppDelegate.applyFeatures 去问。
+// 侧栏搜索搜到没添加的插件、启动器「添加…插件」带过来时描一圈强调色两秒（A4）。
 // 页底两行链到 通用 › 功能（核心五个的开关，D1）和 启动器 › 脚本命令（D2）。页头画在自己的 NavigationStack 里，推进介绍页时一起换掉。
 
 import SwiftUI
@@ -48,15 +49,13 @@ struct PluginsPage: View {
     Set(Feature.plugins.filter { $0.isOn && !$0.missingPermissions().isEmpty })
   }
 
-  /// 添加（拍板 C3）：打开开关（AppDelegate 看着偏好起停，能弹框的授权它去问）；缺只能去系统设置打开的授权时，
-  /// 跳到它自己的设置页（「权限」那一组在最上面）
+  /// 添加：打开开关（AppDelegate 看着偏好起停，能弹框的授权它去问），换到它自己的设置页（产品体检 A4：添加了就有下一步——
+  /// 缺授权时「权限」那一组在最上面，启动台、没有刘海时的刘海岛第一组是快捷键）
   static func add(_ plugin: Feature, navigation: SettingsNavigation?) {
     UserDefaults.standard.set(true, forKey: plugin.prefsKey)
     // 0.9.0 的「新」（插件）现在标在通用页「插件 ›」那一行：添加 / 移除过一个插件就算看过
     WhatsNew.touch(section: "插件", of: .general)
-    if plugin.missingPermissions().contains(where: \.kind.grantsInSettings) {
-      navigation?.page = plugin.page
-    }
+    navigation?.page = plugin.page
   }
 
   private var plugins: [Feature] { Feature.plugins.filter(\.isAvailable) }
@@ -190,7 +189,7 @@ private struct PluginRow: View {
                 Text("要授权").font(.subheadline).foregroundStyle(.orange)
               }
             }
-            Text(plain: plugin.blurbResource)
+            Text(plain: plugin.blurb(notch: Island.notchScreen != nil))
               .font(.subheadline)
               .foregroundStyle(.secondary)
               .lineLimit(1)

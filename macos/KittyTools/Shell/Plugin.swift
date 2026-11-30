@@ -196,6 +196,28 @@ extension Feature {
     }
   }
 
+  // 没有刘海屏的 Mac 上刘海岛换一套说法（产品体检 A4，2026-11-27）：点刘海用不了，介绍页、插件页那一行、欢迎引导里不说「点刘海」。
+  // notch 由界面传（Island.notchScreen != nil；截图自检摆），别的插件照旧
+
+  /// 一句话（插件页那一行、介绍页页头、引导）
+  func blurb(notch: Bool) -> LocalizedStringResource {
+    guard self == .island, !notch else { return blurbResource }
+    return "用快捷键叫出快捷动作，提醒倒数、下一个日程挂在菜单栏上、点开是卡片"
+  }
+
+  /// 介绍页「能做什么」
+  func pluginPoints(notch: Bool) -> [LocalizedStringResource] {
+    guard self == .island, !notch else { return pluginPoints }
+    return Self.points(
+      "用快捷键叫出快捷动作和最近的提示", "提醒倒数、下一个日程挂在菜单栏上，点一下展开成卡片", "能另外打开下一个日程、音量和亮度")
+  }
+
+  /// 介绍页「怎么用」那一句
+  func pluginHowTo(notch: Bool) -> LocalizedStringResource? {
+    guard self == .island, !notch else { return pluginHowTo }
+    return "用快捷键打开，添加后在它的设置页第一行设"
+  }
+
   /// switch 的分支是数组字面量时只有第一个分支的字被抽进目录（同元组，TRANSLATION.md 二）：经这个收参数的小函数传
   private static func points(
     _ first: LocalizedStringResource, _ second: LocalizedStringResource,

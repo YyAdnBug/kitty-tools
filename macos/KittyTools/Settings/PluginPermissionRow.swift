@@ -49,11 +49,6 @@ extension Permissions.Kind {
     }
   }
 
-  /// 只能去系统设置里打开的（系统不给本 App 弹框问）：添加插件时缺这几样就跳到它自己的设置页（插件页改版 C3）
-  var grantsInSettings: Bool {
-    [.accessibility, .screenRecording, .finderExtension, .inputMonitoring].contains(self)
-  }
-
   /// 没给时那个按钮上的字（同通用 › 权限；访达扩展是去系统设置里自己打开）
   var grantTitle: LocalizedStringResource { self == .finderExtension ? "去打开…" : "去授权" }
 

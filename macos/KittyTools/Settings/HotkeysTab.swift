@@ -94,14 +94,20 @@ struct HotkeysTab: View {
   }
 }
 
-/// 一行快捷键：色块 + 名字（出问题时下面一行橙字）+ 录制器
-private struct HotKeyRow: View {
+/// 一行快捷键：色块 + 名字（出问题时下面一行橙字）+ 录制器。插件页第一组也用它（产品体检 A4：启动台、没有刘海时的刘海岛
+/// 添加了就落到这一行）：给了 label 就不画色块、行名写 label（页头已经是这个插件的色块）
+struct HotKeyRow: View {
   let target: KeyTarget
   let center: HotKeyCenter
-  let withheld: (HotKeyAction) -> String?
+  var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
+  var label: LocalizedStringResource? = nil
   @State private var message: String?
   /// 主界面藏掉的格子（右键「在主界面显示」，issue #60）
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
+
+  /// 插件页第一组那一行的行名（显式 key：页名「快捷键」英文是复数）
+  static let pluginLabel = LocalizedStringResource(
+    "plugin.hotKey", defaultValue: "快捷键", comment: "插件设置页第一组那一行：打开这个插件的快捷键录制框")
 
   var body: some View {
     row
@@ -133,10 +139,12 @@ private struct HotKeyRow: View {
 
   private var row: some View {
     HStack(spacing: 10) {
-      KindTile(symbol: symbol, color: color, size: 20)
-        .accessibilityHidden(true)
+      if label == nil {
+        KindTile(symbol: symbol, color: color, size: 20)
+          .accessibilityHidden(true)
+      }
       VStack(alignment: .leading, spacing: 2) {
-        Text(title)
+        if let label { Text(plain: label) } else { Text(title) }
         // 录制时的提示和注册不上的原因都写（录上连按两下时两样可能同时有：提醒 + 缺授权）
         ForEach(problems, id: \.self) { problem in
           Text(problem)

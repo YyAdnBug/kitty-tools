@@ -1,7 +1,9 @@
-// 设置 › 通用（2026-11-18 设置改版 S2：外面只留常用的，成组的推进子页，零散的收进「高级…」）。外面三组：
+// 设置 › 通用（2026-11-18 设置改版 S2：外面只留常用的，成组的推进子页，零散的收进「高级…」）。外面四组：
 // ① 功能 ›（各功能的开关，FeaturesPage；Shell/Feature.swift）、插件 ›（侧栏的「插件」那一页）、菜单栏 ›（菜单栏图标和主界面怎么排，
 // MenuBarPage；2026-11-28 issue #60，菜单栏图标的两项从「高级…」挪过去）；
 // ② 语言（跟随系统 / 简体中文 / English，重新打开后生效；Shell/InterfaceLanguage.swift）、外观（三张缩略图）、强调色、登录时自动打开；
+// 「提示」：屏幕顶上冒出来的提示停多久、全屏时藏起来、截图录屏时不显示（产品体检 D4，2026-11-27 从刘海岛页的「高级…」挪来：
+// 提示是全 App 的，不随刘海岛插件，偏好键照旧是 island… 那三个）；
 // ③ 权限 ›（辅助功能、屏幕录制、麦克风、15.4 起的剪贴板访问，同一种 PermissionRow；缺授权时这一组挪到最上面、行尾橙字）、
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
 // 「高级…」：呼出面板时挤压弹开、程序坞图标（只在 26 上）、数据目录。
@@ -30,6 +32,11 @@ struct GeneralTab: View {
   /// 「菜单栏 ›」行尾：主界面藏了几格
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
   @AppStorage(Prefs.panelSqueezeEntrance) private var squeezeEntrance = false
+  // 「提示」那一组
+  @AppStorage(Prefs.islandNoticeLength) private var noticeLength = Island.DwellLength.standard
+    .rawValue
+  @AppStorage(Prefs.islandHidesInFullScreen) private var hidesInFullScreen = false
+  @AppStorage(Prefs.islandHidesFromCapture) private var hidesFromCapture = false
   /// 悬停预览：「高级…」里「挤压弹开」那一组顶上的舞台（设置改版 S10）
   @State private var previewFocus = PreviewFocus()
   /// 界面语言（InterfaceLanguage：本 App 自己偏好域里的 AppleLanguages，不注册默认值，@AppStorage 读不到「没存过」）
@@ -93,6 +100,9 @@ struct GeneralTab: View {
 
   /// 显式 key：翻译页也有一组「语言」（英文是复数）。新功能标记（WhatsNew，0.10.0）按它认这一行
   static let languageLabel = LocalizedStringResource("general.language", defaultValue: "语言")
+  /// 「提示」那一组的标题（显式 key：「提示」单独一个词意思太多）
+  static let noticesLabel = LocalizedStringResource(
+    "general.notices", defaultValue: "提示", comment: "设置 › 通用 里一组的标题：屏幕顶上冒出来的那些提示")
 
   /// 语言（拍板 D2）：跟随系统 / 简体中文 / English，写本 App 自己的 AppleLanguages，重新打开后生效
   private var languageRow: some View {
@@ -125,7 +135,7 @@ struct GeneralTab: View {
     }
   }
 
-  /// 外面三组：功能和插件；语言、外观、强调色、登录时打开；权限、同步、备份三行推进行（缺授权时这一组挪到最上面）
+  /// 外面四组：功能和插件；语言、外观、强调色、登录时打开；提示；权限、同步、备份三行推进行（缺授权时这一组挪到最上面）
   private var form: some View {
     Form {
       if missing > 0 { Section { subpageRows } }
@@ -201,6 +211,7 @@ struct GeneralTab: View {
           SectionFootnote("正在从磁盘映像或临时位置运行。请先把 App 拖进「应用程序」文件夹，再开启这一项。")
         }
       }
+      notices
       if missing == 0 { Section { subpageRows } }
       Section {
       } footer: {
@@ -211,6 +222,30 @@ struct GeneralTab: View {
     .settingsScrollTarget()
     .onAppear(perform: recheck)
     .onSettingsBecameKey(perform: recheck)
+  }
+
+  /// 「提示」：停多久、全屏时藏起来、截图录屏时藏起来（D4）。说明照原来的 ⓘ，标题说清了的不写副标题（L1）；行名不提「刘海岛」
+  /// （没添加刘海岛插件的人看不懂，评审）
+  private var notices: some View {
+    Section {
+      SettingRow(title: "提示停多久", info: "带按钮的、出错的跟着变长变短，进行中的不算。") {
+        Picker("提示停多久", selection: $noticeLength) {
+          Text("短").tag(Island.DwellLength.short.rawValue)
+          Text("标准").tag(Island.DwellLength.standard.rawValue)
+          Text("长").tag(Island.DwellLength.long.rawValue)
+        }
+      }
+      .settingsAnchor(.generalNoticeLength)
+      SettingRow(title: "全屏时藏起来", info: "看视频、玩游戏时提示不出现；到点的提醒照常出现。") {
+        Toggle("全屏时藏起来", isOn: $hidesInFullScreen)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.generalHidesInFullScreen)
+      Toggle("截图、录屏时藏起来", isOn: $hidesFromCapture)
+        .settingsAnchor(.generalHidesFromCapture)
+    } header: {
+      Text(Self.noticesLabel)
+    }
   }
 
   /// 权限、同步、备份与导出导入三行推进行（设置改版 S2）：行尾写现在的状态
@@ -337,9 +372,12 @@ struct GeneralTab: View {
       let behavior = NSPasteboard.general.accessBehavior
       blocked = behavior == .ask || behavior == .alwaysDeny
     }
+    // 只数权限页里有的两项：访达扩展、蓝牙这些在插件自己的页里
+    let needs = OnboardingView.permissions(for: features).filter {
+      $0 == .accessibility || $0 == .screenRecording
+    }
     return missingPermissions(
-      needs: OnboardingView.permissions(for: features), granted: { $0.isGranted ?? true },
-      clipboardBlocked: blocked)
+      needs: needs, granted: { $0.isGranted ?? true }, clipboardBlocked: blocked)
   }
 
   /// 「权限 ›」行尾

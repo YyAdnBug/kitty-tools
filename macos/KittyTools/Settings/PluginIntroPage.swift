@@ -1,7 +1,8 @@
 // 设置 › 全部插件 › 一个插件的介绍（2026-11-17 插件页改版 A5，PLAN §10「插件页改版」）：没添加的插件点进来看到的那一页，
 // 启动器「添加…插件」也带到这里（G1）。页头（色块、名字、一句话）下面：「添加」那一行、能做什么（两三条）、怎么用（一句 +
 // 它的全局动作和现在的键，自动列）、要的授权（一项一行，现查这台给没给）、关于（后台、同步）。不放截图（拍板 A5）。
-// 添加了以后这一页留着，那一行换成「已添加」+「打开设置」。声明都在 Shell/Plugin.swift。
+// 添加了以后这一页留着，那一行换成「已添加」+「打开设置」。声明都在 Shell/Plugin.swift；没有刘海屏的 Mac 上刘海岛换一套说法
+// （产品体检 A4，Feature.blurb(notch:) 这几个）。
 
 import SwiftUI
 
@@ -9,15 +10,18 @@ struct PluginIntroPage: View {
   let plugin: Feature
   /// 截图自检给定的：各项授权给没给（nil = 现查）
   var granted: ((Permissions.Kind) -> Bool?)?
+  /// 截图自检指定有没有刘海；nil = 看这台 Mac 的屏
+  var notch: Bool?
   @AppStorage private var isAdded: Bool
   @Environment(\.dismiss) private var dismiss
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   /// 设置窗重新当 key 时重查授权（从系统设置回来）
   @State private var checks = 0
 
-  init(plugin: Feature, granted: ((Permissions.Kind) -> Bool?)? = nil) {
+  init(plugin: Feature, granted: ((Permissions.Kind) -> Bool?)? = nil, notch: Bool? = nil) {
     self.plugin = plugin
     self.granted = granted
+    self.notch = notch
     _isAdded = AppStorage(wrappedValue: plugin.defaultOn, plugin.prefsKey)
   }
 
@@ -25,8 +29,9 @@ struct PluginIntroPage: View {
   private var actions: [HotKeyAction] { HotKeyAction.allCases.filter { $0.feature == plugin } }
 
   var body: some View {
+    let notch = notch ?? (Island.notchScreen != nil)
     VStack(spacing: 0) {
-      DetailHeader(title: plugin.page.titleResource, status: plugin.blurbResource) {
+      DetailHeader(title: plugin.page.titleResource, status: plugin.blurb(notch: notch)) {
         KindTile(symbol: plugin.page.symbol, color: plugin.page.color, size: 40)
       }
       Form {
@@ -47,12 +52,12 @@ struct PluginIntroPage: View {
           }
         }
         Section("能做什么") {
-          ForEach(Array(plugin.pluginPoints.enumerated()), id: \.offset) { _, point in
+          ForEach(Array(plugin.pluginPoints(notch: notch).enumerated()), id: \.offset) { _, point in
             Text(plain: point)
           }
         }
         Section("怎么用") {
-          if let howTo = plugin.pluginHowTo { Text(plain: howTo) }
+          if let howTo = plugin.pluginHowTo(notch: notch) { Text(plain: howTo) }
           ForEach(actions, id: \.self) { action in
             LabeledContent(action.title) {
               if let hotKey = action.hotKey {

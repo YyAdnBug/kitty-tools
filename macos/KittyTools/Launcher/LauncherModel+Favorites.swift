@@ -19,7 +19,9 @@ extension LauncherModel {
 
   /// 空查询里「常用」那一组的（收藏的不算）：⌘⌫ 能移除
   func isCommon(_ item: LauncherItem) -> Bool {
-    guard isShowingRecent, item.kind.isRecorded, let index = results.firstIndex(of: item) else {
+    guard isShowingRecent, !suggestsApps, item.kind.isRecorded,
+      let index = results.firstIndex(of: item)
+    else {
       return false
     }
     return index >= favoriteCount
@@ -53,8 +55,9 @@ extension LauncherModel {
   /// 「常用」里 ⌘⌫：忘掉这一项的使用记录，底栏「已从常用中移除 · 撤销 ⌘Z」，⌘Z 原样放回（体检 B38）
   func forget(_ item: LauncherItem) {
     let entries = usage.forget(item)
-    refresh(keeping: nil)
+    // 先记下再重排：首页看 forgotten 决定删掉最后一条常用后换不换成系统记的常用 App（产品体检 A2，不换）
     forgotten = (item, entries)
+    refresh(keeping: nil)
     show(.undo("已从常用中移除"), spoken: String(localized: "已从常用中移除，按 Command-Z 撤销"))
   }
 

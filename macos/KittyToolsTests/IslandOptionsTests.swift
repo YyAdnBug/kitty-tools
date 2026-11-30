@@ -17,6 +17,18 @@ import Testing
     #expect(Island.DwellLength(rawValue: "long") == .long)
   }
 
+  /// 一条提示停多久（产品体检 D4）：出错 6 秒（原来不带按钮 3）、带说明的警告 4（原来 2）；别的照旧
+  @Test func errorsAndExplainedWarningsStayLonger() {
+    #expect(Island.dwell(tone: .error, hasDetail: false, hasActions: false) == 6)
+    #expect(Island.dwell(tone: .error, hasDetail: true, hasActions: true) == 6)
+    #expect(Island.dwell(tone: .warning, hasDetail: true, hasActions: false) == 4)
+    #expect(Island.dwell(tone: .warning, hasDetail: false, hasActions: false) == 1.4)
+    #expect(Island.dwell(tone: .warning, hasDetail: true, hasActions: true) == 6)
+    #expect(Island.dwell(tone: .success, hasDetail: true, hasActions: false) == 2)
+    #expect(Island.dwell(tone: .info, hasDetail: false, hasActions: false) == 1.4)
+    #expect(Island.dwell(tone: .progress, hasDetail: false, hasActions: false) == 60)
+  }
+
   @Test func sourceAppIsRecognizedByParent() {
     let music = NowPlayingSnapshot(
       bundleID: "com.apple.Music", parentBundleID: nil, appName: "音乐", title: "t", artist: nil,
@@ -146,27 +158,25 @@ import Testing
   }
 
   @Test func pinnedReminderNeverHidesInFullScreen() {
-    // 刘海屏全屏、岛在刘海屏上：平时藏
-    #expect(
-      Island.hides(fullScreen: true, onNotchScreen: true, board: false, level: false, pinned: false)
-    )
+    let notch = CGRect(x: 0, y: 0, width: 1710, height: 1112)
+    let external = CGRect(x: 1710, y: 0, width: 2560, height: 1440)
+    func hides(
+      on screen: CGRect?, _ full: [CGRect], board: Bool = false, level: Bool = false,
+      pinned: Bool = false
+    ) -> Bool {
+      Island.hides(screen: screen, fullScreens: full, board: board, level: level, pinned: pinned)
+    }
+    // 岛所在的那块屏全屏：平时藏——刘海屏、没有刘海的屏都一样（产品体检 D4：原来只认刘海屏）
+    #expect(hides(on: notch, [notch]))
+    #expect(hides(on: external, [external]))
     // 挂着提醒（边框亮着时能关它的只有岛上那张卡，issue #51）、那一张、音量 / 亮度提示：照常
-    #expect(
-      !Island.hides(fullScreen: true, onNotchScreen: true, board: false, level: false, pinned: true)
-    )
-    #expect(
-      !Island.hides(fullScreen: true, onNotchScreen: true, board: true, level: false, pinned: false)
-    )
-    #expect(
-      !Island.hides(fullScreen: true, onNotchScreen: true, board: false, level: true, pinned: false)
-    )
-    // 摆在别的屏上、不是全屏：照常
-    #expect(
-      !Island.hides(
-        fullScreen: true, onNotchScreen: false, board: false, level: false, pinned: false))
-    #expect(
-      !Island.hides(
-        fullScreen: false, onNotchScreen: true, board: false, level: false, pinned: false))
+    #expect(!hides(on: notch, [notch], pinned: true))
+    #expect(!hides(on: notch, [notch], board: true))
+    #expect(!hides(on: notch, [notch], level: true))
+    // 摆在没全屏的屏上、哪块都没全屏、窗口还没上屏：照常
+    #expect(!hides(on: external, [notch]))
+    #expect(!hides(on: notch, []))
+    #expect(!hides(on: nil, [notch]))
   }
 
   @Test func lostSpaceNeedsWindowServerToSayOff() {

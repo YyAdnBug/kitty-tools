@@ -22,6 +22,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalHomeTiles = "general.homeTiles"
   case generalDockIcon = "general.dockIcon"
   case generalLogin = "general.login"
+  case generalNoticeLength = "general.noticeLength"
+  case generalHidesInFullScreen = "general.hidesInFullScreen"
+  case generalHidesFromCapture = "general.hidesFromCapture"
   case generalAccessibility = "general.accessibility"
   case generalScreenRecording = "general.screenRecording"
   case generalMicrophone = "general.microphone"
@@ -231,12 +234,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandNotchClicks = "island.notchClicks"
   case islandHoverExpands = "island.hoverExpands"
   case islandHoverDelay = "island.hoverDelay"
-  case islandNoticeLength = "island.noticeLength"
   case islandHaptics = "island.haptics"
   case islandBlur = "island.blur"
   case islandOutlined = "island.outlined"
-  case islandHidesInFullScreen = "island.hidesInFullScreen"
-  case islandHidesFromCapture = "island.hidesFromCapture"
   case islandNoticePower = "island.noticePower"
   case islandNoticeBattery = "island.noticeBattery"
   case islandNoticeHeadphones = "island.noticeHeadphones"
@@ -351,6 +351,22 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .general, "登录时自动打开",
         LocalizedStringResource("search.general.login", defaultValue: "开机,登录,自启,登录项"))
+    // 「提示」三行（产品体检 D4，2026-11-27 从 刘海岛 › 高级 挪来，偏好键不变）
+    case .generalNoticeLength:
+      Self.row(
+        .general, "提示停多久",
+        LocalizedStringResource("search.general.noticeLength", defaultValue: "提示,刘海岛,停留"),
+        keys: [Prefs.islandNoticeLength])
+    case .generalHidesInFullScreen:
+      Self.row(
+        .general, "全屏时藏起来",
+        LocalizedStringResource("search.general.hidesInFullScreen", defaultValue: "全屏,提示,刘海岛"),
+        keys: [Prefs.islandHidesInFullScreen])
+    case .generalHidesFromCapture:
+      Self.row(
+        .general, "截图、录屏时藏起来",
+        LocalizedStringResource("search.general.hidesFromCapture", defaultValue: "截图,录屏,提示,刘海岛"),
+        keys: [Prefs.islandHidesFromCapture])
     case .generalAccessibility:
       Self.row(
         .general, "辅助功能",
@@ -1226,10 +1242,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.island.hoverExpands", defaultValue: "悬停,自动展开"),
         keys: [Prefs.islandHoverExpands])
     case .islandHoverDelay: Self.row(.island, "停多久展开", keys: [Prefs.islandHoverDelay])
-    case .islandNoticeLength:
-      Self.row(
-        .island, "提示停多久", LocalizedStringResource("search.island.noticeLength", defaultValue: "提示"),
-        keys: [Prefs.islandNoticeLength], place: .advanced)
     case .islandHaptics:
       Self.row(
         .island, "触感反馈", LocalizedStringResource("search.island.haptics", defaultValue: "触感,震动"),
@@ -1242,16 +1254,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .island, "描一圈细边", LocalizedStringResource("search.island.outlined", defaultValue: "细边,轮廓"),
         keys: [Prefs.islandOutlined], place: .advanced)
-    case .islandHidesInFullScreen:
-      Self.row(
-        .island, "全屏时藏起来",
-        LocalizedStringResource("search.island.hidesInFullScreen", defaultValue: "全屏"),
-        keys: [Prefs.islandHidesInFullScreen], place: .advanced)
-    case .islandHidesFromCapture:
-      Self.row(
-        .island, "截图、录屏时不显示刘海岛",
-        LocalizedStringResource("search.island.hidesFromCapture", defaultValue: "截图,录屏"),
-        keys: [Prefs.islandHidesFromCapture], place: .advanced)
     case .islandNoticePower:
       Self.row(
         .island, "接上、拔掉电源",

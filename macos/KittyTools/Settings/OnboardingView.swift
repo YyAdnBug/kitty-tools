@@ -1,12 +1,14 @@
 // 首次安装的欢迎引导（N14，Whisker 品牌时刻，对标 Apple 自家 App 的首次启动页 / Raycast）：盖在设置窗上的 sheet，奶油底，三屏。
 // 第一屏 = 品牌图标 + 大标题 + 全部功能两列（勾选框 + 家族色块 + 名字 + Feature.blurb，这台系统上有的都列，加了功能这里自己跟上；
 // 2026-10-26 用户报引导还停在四件套）。勾选框就是功能开关（同 设置 › 通用 › 功能，立即生效）：新装时只勾着常用的四样
-// （Feature.seedNewInstall），用得上的勾上（2026-11-04 功能管理拍板 M6，对标 PowerToys / Raycast 的首次引导）；
-// 第二屏「授权」= 勾上的功能用得着的辅助功能、屏幕录制（OnboardingView.permissions；PermissionRow，同 设置 › 通用 › 权限，
-// 每秒刷新），一项都用不着就跳过这一屏，别的授权用到时再问；
+// （Feature.seedNewInstall），用得上的勾上（2026-11-04 功能管理拍板 M6，对标 PowerToys / Raycast 的首次引导）；插件在下面
+// 同样两列带一句话，放不下的那一块自己滚（产品体检 A3）；
+// 第二屏「授权」= 勾上的功能、插件用得着的授权（OnboardingView.permissions：功能的写在这里，插件的读 Shell/Plugin.swift 的声明，
+// 访达扩展、蓝牙也在；PermissionRow，同 设置 › 通用 › 权限，每秒刷新），一项都用不着就跳过这一屏，别的授权用到时再问；
 // 第三屏「按一下试试」= 主要全局快捷键一行一个（Whisker 键帽），用户真的按下、热键触发时（热键照常执行，面板照样弹出）
 // 那一行弹出品牌粉 ✓（pop）：热键弹出的面板 / 截图遮罩正盖在引导上，所以 ✓ 等引导所在的 sheet 重新成为 key
-// （用户关掉面板、截完图回来）再弹，播报是即时的。屏与屏之间 settle 滑过去，减弱动态效果时只淡入淡出；
+// （用户关掉面板、截完图回来）再弹，播报是即时的。每屏标题下只留一句（产品体检 L3：勾选框、✓ 自己会说；第三屏底下原来那两行
+// 小字去掉了）。屏与屏之间 settle 滑过去，减弱动态效果时只淡入淡出；
 // 没有跳过、页码点、上一步 / 下一步，只有一个品牌粉主按钮（Esc 照样关：藏着一个 cancelAction 按钮）。「关于」页可以重看。
 // 第三屏底下一个勾选框「登录时自动打开」（体检 D20：不开机自启的话重启后快捷键全都没反应；勾不勾跟随当前状态——首次安装
 // 一启动就按默认（开）注册好了，第四轮体检 E1），点「开始使用」时生效（勾掉就取消注册），失败走刘海岛；从磁盘映像等
@@ -24,26 +26,25 @@ struct OnboardingView: View {
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
   }
 
-  /// 第二屏要开的授权（纯函数，M6）：勾上的功能里有用得着的才列，顺序固定（辅助功能在前）。辅助功能管粘贴回原 App（剪贴板、
-  /// 启动器）、划词、长截图自动滚动、录屏显示按键、状态屏拦键鼠、程序坞预览；屏幕录制管截图（截图翻译、识字也是）、录屏、
-  /// 程序坞预览的缩略图。便签、提醒、启动台用不着（提醒的「进入状态屏」到时候再问）
+  /// 第二屏要开的授权（纯函数，M6）：勾上的功能、插件里有用得着的才列，顺序固定（Permissions.Kind 的先后：辅助功能、屏幕录制在前）。
+  /// 功能的写在这里：辅助功能管粘贴回原 App（剪贴板、启动器）、划词、长截图自动滚动、录屏显示按键；屏幕录制管截图（截图翻译、
+  /// 识字也是）、录屏。插件的读 Shell/Plugin.swift 的声明（产品体检 A3：原来写死这两项，勾上访达右键没人带着去开扩展）——添加了
+  /// 就要的才算，只在打开某个开关时才要的（刘海岛的日历、访达右键的 ⌘X）等打开时再问；便签、提醒、启动台用不着
   static func permissions(for features: Set<Feature>) -> [Permissions.Kind] {
-    let accessibility: Set<Feature> = [
-      .clipboard, .launcher, .translate, .screenshot, .record, .statusScreen, .dockPreview,
-    ]
-    let screenRecording: Set<Feature> = [.translate, .screenshot, .record, .dockPreview]
-    return [
-      features.isDisjoint(with: accessibility) ? nil : .accessibility,
-      features.isDisjoint(with: screenRecording) ? nil : .screenRecording,
-    ].compactMap { $0 }
+    let accessibility: Set<Feature> = [.clipboard, .launcher, .translate, .screenshot, .record]
+    let screenRecording: Set<Feature> = [.translate, .screenshot, .record]
+    var needed: Set<Permissions.Kind> = []
+    if !features.isDisjoint(with: accessibility) { needed.insert(.accessibility) }
+    if !features.isDisjoint(with: screenRecording) { needed.insert(.screenRecording) }
+    for plugin in features where plugin.isPlugin {
+      needed.formUnion(plugin.pluginPermissions.filter { $0.option == nil }.map(\.kind))
+    }
+    return Permissions.Kind.allCases.filter(needed.contains)
   }
 
-  /// 那几项授权都给了没有（没走完的引导接着开时用）
+  /// 那几项授权都给了没有（没走完的引导接着开时用；查不了的不算缺）
   static func granted(_ kinds: [Permissions.Kind]) -> Bool {
-    kinds.allSatisfy {
-      $0 == .accessibility
-        ? Permissions.isAccessibilityTrusted : Permissions.isScreenRecordingAllowed
-    }
+    kinds.allSatisfy { $0.isGranted ?? true }
   }
 
   /// 没走完的引导下次接着开时从哪一屏起（纯函数，E1）：做到过第三屏的回第三屏；停在第二屏（授权）的，要的几项都已经授权了
@@ -59,6 +60,11 @@ struct OnboardingView: View {
   let center: HotKeyCenter
   /// 换到了哪一屏（AppDelegate 记进偏好，下次没走完接着开时用；截图自检里不记）
   var onScreen: (Screen) -> Void = { _ in }
+  /// 授权屏的「去授权」：蓝牙要 AppDelegate 那个 BluetoothSnooze 弹系统框（没问过时系统设置里还没有本 App 那一项），别的照
+  /// Permissions.grant
+  var grant: @MainActor (Permissions.Kind) -> Void = Permissions.grant
+  /// 截图自检摆授权屏列哪几项（nil = 按勾上的功能现算）
+  var fixedPermissions: [Permissions.Kind]?
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(Island.self) private var island: Island?
@@ -84,10 +90,14 @@ struct OnboardingView: View {
   /// screen：从哪一屏开始（没走完接着开的、截图自检摆状态）；tried：哪些已经按过（截图自检）
   init(
     center: HotKeyCenter, firstRun: Bool = false, screen: Screen = .welcome,
-    tried: Set<HotKeyAction> = [], onScreen: @escaping (Screen) -> Void = { _ in }
+    tried: Set<HotKeyAction> = [], permissions: [Permissions.Kind]? = nil,
+    grant: @escaping @MainActor (Permissions.Kind) -> Void = Permissions.grant,
+    onScreen: @escaping (Screen) -> Void = { _ in }
   ) {
     self.center = center
     self.onScreen = onScreen
+    self.grant = grant
+    fixedPermissions = permissions
     self.firstRun = firstRun
     _launchAtLogin = State(initialValue: firstRun || SMAppService.mainApp.status == .enabled)
     _screen = State(initialValue: screen)
@@ -100,7 +110,10 @@ struct OnboardingView: View {
         switch screen {
         case .welcome: WelcomeScreen().transition(slide)
         case .permissions:
-          PermissionScreen(kinds: Self.permissions(for: Feature.enabled)).transition(slide)
+          PermissionScreen(
+            kinds: fixedPermissions ?? Self.permissions(for: Feature.enabled), grant: grant
+          )
+          .transition(slide)
         case .tryIt:
           TryScreen(center: center, tried: tried, launchAtLogin: $launchAtLogin).transition(slide)
         }
@@ -243,40 +256,45 @@ private struct RowCard<Item: Hashable, Row: View>: View {
 
 /// 第一屏：品牌图标 + 大标题 + 这台系统上有的全部功能和插件，两列，每格一个勾选框（名字、色块取设置页的，一句话是 Feature.blurb）。
 /// 2026-11-13 便签、提醒也成了插件（拍板 P5）：只列功能的话新装的人看不到它们，所以插件也列，分在下面一组、默认不勾，勾了就是添加。
-/// 插件那组是紧凑的三列（勾选框 + 色块 + 名字，一句话在悬停提示和读屏里）：带上说明的话这一屏太高；名字放不下时折两行
-/// （英文，第五轮体检 U3④）。顶上留 10：引导的高跟着内容长时图标不贴边；行距收紧一点，英文（插件名折两行）也放得进默认大小的
-/// 设置窗工具栏下面（约 548）
+/// 插件那组和功能一样两列带一句话（产品体检 A3：原来紧凑三列只有名字，「状态屏」「键位映射」光看名字猜不出是什么），放不下的
+/// 那一块自己滚（pluginHeight，滚动条藏起来、底边渐隐），引导整体不因为它变高。顶上留 10：引导的高跟着内容长时图标不贴边
 private struct WelcomeScreen: View {
+  /// 插件那一块最多多高：两行半露出来，看得出下面还有（一行带一句话约 44，英文折得多些）
+  static let pluginHeight: CGFloat = 132
+  /// 底边渐隐多高
+  static let fade: CGFloat = 16
+
   var body: some View {
     let plugins = Feature.allCases.filter { $0.isPlugin && $0.isAvailable }
     let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
     VStack(spacing: 0) {
       BrandIcon(size: 64)
-      Heading(
-        title: "欢迎使用 Kitty Tools",
-        subtitle: "这些小工具都住在菜单栏里，用快捷键随叫随到。\n勾上要用的，以后在 设置 › 通用 › 功能 里随时改。"
-      )
-      .padding(.top, 8)
+      Heading(title: "欢迎使用 Kitty Tools", subtitle: "这些小工具都住在菜单栏里，用快捷键随叫随到")
+        .padding(.top, 8)
       VStack(alignment: .leading, spacing: 10) {
         Self.grid(Feature.listed)
         Divider()
         Text("插件 · 用得上再勾，以后也能在 设置 › 插件 里添加")
           .font(.subheadline).foregroundStyle(.secondary)
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-          ForEach(Array(stride(from: 0, to: plugins.count, by: 3)), id: \.self) { start in
-            GridRow {
-              ForEach(plugins[start..<min(start + 3, plugins.count)], id: \.self) {
-                FeatureChoice(feature: $0, compact: true)
-              }
+        // 滚动条藏起来、不占宽：两列和上面功能的两列逐像素对齐（系统设成「始终显示滚动条」时也不挤歪，评审）；底边一段渐隐
+        // 说明还能往下滚，内容底下多留同样高的一截，滚到底时最后一行完整露在渐隐上面
+        ScrollView { Self.grid(plugins).padding(.bottom, Self.fade) }
+          .scrollIndicators(.hidden)
+          .frame(maxHeight: Self.pluginHeight)
+          .scrollBounceBehavior(.basedOnSize)
+          .mask {
+            VStack(spacing: 0) {
+              Color.black
+              LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.fade)
             }
           }
-        }
       }
       .padding(14)
       .background(.background, in: shape)
       .overlay(shape.hairlineBorder())
       .padding(.horizontal, 36)
-      .padding(.top, 12)
+      .padding(.top, 16)
     }
     .padding(.top, 10)
   }
@@ -295,41 +313,17 @@ private struct WelcomeScreen: View {
 }
 
 /// 第一屏的一格：系统勾选框，标签是色块 + 名字 + 一句话（点哪里都勾）。绑功能开关的偏好，勾了立即生效（同 FeatureToggle）；
-/// 没勾的色块变淡（同设置侧栏「已关闭」那一行）
+/// 没勾的色块变淡（同设置侧栏「已关闭」那一行）。没有刘海屏时刘海岛那一句换一套说法（Feature.blurb(notch:)）
 private struct FeatureChoice: View {
   let feature: Feature
-  /// 插件那组：只有色块 + 名字，一句话放悬停提示和读屏
-  var compact = false
   @AppStorage private var isOn: Bool
 
-  init(feature: Feature, compact: Bool = false) {
+  init(feature: Feature) {
     self.feature = feature
-    self.compact = compact
     _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey)
   }
 
   var body: some View {
-    if compact {
-      Toggle(isOn: $isOn) {
-        HStack(spacing: 8) {
-          KindTile(symbol: feature.page.symbol, color: feature.page.color, size: 20)
-            .opacity(isOn ? 1 : Style.disabledOpacity)
-            .accessibilityHidden(true)
-          Text(feature.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-          Spacer(minLength: 0)
-        }
-        .contentShape(Rectangle())
-      }
-      .toggleStyle(.checkbox)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .help(feature.blurb)
-      .accessibilityHint(feature.blurb)
-    } else {
-      full
-    }
-  }
-
-  private var full: some View {
     Toggle(isOn: $isOn) {
       HStack(alignment: .top, spacing: 10) {
         KindTile(symbol: feature.page.symbol, color: feature.page.color, size: 24)
@@ -337,7 +331,7 @@ private struct FeatureChoice: View {
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
           Text(feature.title).fontWeight(.medium)
-          Text(feature.blurb)
+          Text(plain: feature.blurb(notch: Island.notchScreen != nil))
             .font(.subheadline).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -350,41 +344,87 @@ private struct FeatureChoice: View {
   }
 }
 
-/// 第二屏：勾上的功能用得着的辅助功能、屏幕录制（同 设置 › 通用 › 权限），每秒刷新（在系统设置里打开开关后，回到这里马上变）
+/// 第二屏：勾上的功能、插件用得着的授权（同 设置 › 通用 › 权限 那一种行）。辅助功能、屏幕录制每秒刷新（在系统设置里打开开关后，
+/// 回到这里马上变）；蓝牙、访达扩展这类查一次要跨进程问系统的，只在出现、窗口重新当 key、App 回到前台时查（同 Plugin.swift
+/// missingPermissions 的口径，评审）
 private struct PermissionScreen: View {
   let kinds: [Permissions.Kind]
-  @State private var trusted = Permissions.isAccessibilityTrusted
-  @State private var screenRecording = Permissions.isScreenRecordingAllowed
+  let grant: @MainActor (Permissions.Kind) -> Void
+  /// 各项给没给（查不了的当给了）；出现时填（不放进 State 的初值：父视图每重建一次都会再算一遍）
+  @State private var granted: [Permissions.Kind: Bool] = [:]
+
+  /// 每秒查的两项（便宜，同 设置 › 通用 › 权限）
+  private static let polled: Set<Permissions.Kind> = [.accessibility, .screenRecording]
+
+  /// 现查这几项
+  private static func read(_ kinds: [Permissions.Kind]) -> [Permissions.Kind: Bool] {
+    Dictionary(uniqueKeysWithValues: kinds.map { ($0, $0.isGranted ?? true) })
+  }
+
+  /// 查一遍这几项，变了才写
+  private func refresh(_ only: [Permissions.Kind]) {
+    let now = granted.merging(Self.read(only)) { $1 }
+    if now != granted { granted = now }
+  }
+
+  /// 标题按几项说（一律 return：switch 当表达式用时抽字会漏）
+  private var title: LocalizedStringResource {
+    switch kinds.count {
+    case 1: return "先开一项授权"
+    case 2: return "先开两项授权"
+    default: return "先开 \(kinds.count) 项授权"
+    }
+  }
 
   var body: some View {
     VStack(spacing: 0) {
-      Heading(
-        title: kinds.count > 1 ? "先开两项授权" : "先开一项授权",
-        subtitle: kinds.count > 1
-          ? "勾上的功能要用到它们，各管什么写在下面。\n点「去授权」后在系统设置里打开开关，回到这里状态会自己变。"
-          : "勾上的功能要用到它，管什么写在下面。\n点「去授权」后在系统设置里打开开关，回到这里状态会自己变。")
-      RowCard(items: kinds) { kind in
-        if kind == .accessibility {
-          PermissionRow.accessibility(granted: trusted)
-        } else {
-          PermissionRow.screenRecording(granted: screenRecording)
-        }
-      }
-      .padding(.top, 18)
-      Text("麦克风、文件夹这类授权等用到时再问；以后都在 设置 › 通用 › 权限 里")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.top, 12)
+      Heading(title: title, subtitle: "点「去授权」，在系统设置里打开开关后回到这里")
+      RowCard(items: kinds) { row($0) }
+        .padding(.top, 18)
     }
+    .onAppear { refresh(kinds) }
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+      refresh(kinds)
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+    ) { _ in refresh(kinds) }
     .task {
-      while !Task.isCancelled {
-        trusted = Permissions.isAccessibilityTrusted
-        screenRecording = Permissions.isScreenRecordingAllowed
+      let polled = kinds.filter(Self.polled.contains)
+      while !Task.isCancelled, !polled.isEmpty {
         try? await Task.sleep(for: .seconds(1))
+        refresh(polled)
       }
     }
   }
 
+  @ViewBuilder private func row(_ kind: Permissions.Kind) -> some View {
+    let isGranted = granted[kind] ?? true
+    switch kind {
+    case .accessibility: PermissionRow.accessibility(granted: isGranted)
+    case .screenRecording: PermissionRow.screenRecording(granted: isGranted)
+    default:
+      PermissionRow(
+        title: kind.name, detail: Self.detail(kind), symbol: kind.symbol, color: kind.color,
+        granted: isGranted, button: kind.grantTitle
+      ) { grant(kind) }
+    }
+  }
+
+  /// 插件要的那几项写明是哪个插件要的（插件页里那句说法放在这里看不出是谁要）；别的照插件声明里的理由
+  static func detail(_ kind: Permissions.Kind) -> LocalizedStringResource {
+    switch kind {
+    case .finderExtension: return "访达右键：打开后，右键里才会出现那几项"
+    case .bluetooth: return "睡眠关蓝牙：合上盖子时开关蓝牙"
+    default:
+      for plugin in Feature.allCases where plugin.isOn {
+        if let permission = plugin.pluginPermissions.first(where: { $0.kind == kind }) {
+          return permission.reason
+        }
+      }
+      return kind.name
+    }
+  }
 }
 
 /// 第三屏「按一下试试」：列的是设好的组合；注册失败的那一行下面橙字写原因（按了也不会响）
@@ -409,10 +449,10 @@ private struct TryScreen: View {
         Heading(
           title: "都准备好了",
           subtitle: Feature.enabled.isEmpty
-            ? "一个功能都没勾。以后用得上，到 设置 › 通用 › 功能 里打开。"
-            : "勾上的功能没有默认快捷键：点菜单栏图标就能用，\n想用键叫出来到 设置 › 快捷键 里设一个。")
+            ? "以后用得上，到 设置 › 通用 › 功能 里打开"
+            : "点菜单栏图标就能用；快捷键到 设置 › 快捷键 里设")
       } else {
-        Heading(title: "按一下试试", subtitle: "在任何 App 里按下这些键，对应的功能就会出来。\n现在按一下，按过的会打勾。")
+        Heading(title: "按一下试试", subtitle: "在任何 App 里按下这些键，对应的功能就会出来")
         RowCard(items: actions) { row($0) }
           .padding(.top, 18)
       }
@@ -427,12 +467,7 @@ private struct TryScreen: View {
             .foregroundStyle(.secondary)
         }
       }
-      .padding(.top, 12)
-      Text("提示从屏幕顶部正中冒出来，有刘海时点一下刘海能看最近几条\n点菜单栏图标看全部功能；换键、看面板里的按键：设置 › 快捷键")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-        .padding(.top, 10)
+      .padding(.top, 16)
     }
   }
 
