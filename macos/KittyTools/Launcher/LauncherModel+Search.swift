@@ -922,7 +922,8 @@ extension LauncherModel {
   }
 
   /// 「提醒 …」那几行（纯函数）：认出了时间的先是「建一条」，再是已有的提醒——没写别的时全列，写了的只列标题里带着这些字的；
-  /// 认不出、已经过了、写的是重复的给一行提示，排在已有的后面（「提醒 眼睛」是在找那一条，↩ 落在它上面）
+  /// 认出是重复的（「每天9点 吃药」）先是「新建提醒：吃药…」，↩ 推进详情页（产品体检 C4）；
+  /// 认不出、已经过了、认不出是哪种重复的给一行提示，排在已有的后面（「提醒 眼睛」是在找那一条，↩ 落在它上面）
   static func reminderItems(
     _ rest: String, list: [Reminder], now: Date, calendar: Calendar = .current
   ) -> [LauncherItem] {
@@ -938,6 +939,13 @@ extension LauncherModel {
             kind: .reminder, target: "", title: String(localized: "提醒我：\(parsed.title)"),
             subtitle: when,
             payload: rest))
+      } else if let draft = ReminderPhrase.repeating(rest, now: now, calendar: calendar) {
+        // 重复的（产品体检 C4）：不直接建，↩ 带着认出来的推进详情页、点「添加」才存
+        create.append(
+          LauncherItem(
+            kind: .prompt, target: Self.reminderRepeat,
+            title: String(localized: "新建提醒：\(draft.title)…"),
+            subtitle: draft.schedule.summary(now: now, calendar: calendar), payload: rest))
       } else {
         let repeating = ReminderPhrase.isRepeating(ReminderPhrase.halfWidth(rest))
         hint.append(
@@ -972,6 +980,8 @@ extension LauncherModel {
 
   /// 「提醒 …」认不出时那一行提示的目标（↩ 什么都不做，只响提示音）
   static let reminderHint = "reminder-hint"
+  /// 「提醒 每天9点 吃药」那一行的目标（产品体检 C4）：↩ 推进设置 › 提醒 的详情页，预填好、还没存
+  static let reminderRepeat = "reminder-repeat"
 
   /// 「添加…插件」那一行的目标前缀（后面是 Feature.rawValue）
   static let pluginPrefix = "plugin-"

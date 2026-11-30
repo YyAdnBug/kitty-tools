@@ -1,4 +1,5 @@
-// AppDelegate 里便签的入口（第五轮体检 H1 从 AppDelegate.swift 拆出）：快速记一条、全部便签窗口、新建便签、屏幕边缘那叠。
+// AppDelegate 里便签的入口（第五轮体检 H1 从 AppDelegate.swift 拆出）：快速记一条、全部便签窗口、新建便签、屏幕边缘那叠、
+// 把选中的字 / 翻译浮窗的原文记成一条便签（产品体检 C7）。
 
 import AppKit
 import SwiftUI
@@ -50,12 +51,64 @@ extension AppDelegate {
     model.reopen = { [unowned self, unowned panel] in
       if !(panel.isVisible && panel.isKeyWindow) { toggleNoteCapture() }
     }
-    // 这一下可能是很久以后在「那一张」里点的：那条已经归档 / 删掉了就去全部便签窗口里它在的地方（没了就只打开窗口）
-    model.openNote = { [unowned self] id in
-      if store.note(id)?.isActive == true, noteEdge?.open(id) == true { return }
-      showNotes(revealing: id)
-    }
+    model.openNote = { [unowned self] in openNote($0) }
     return (panel, model)
+  }
+
+  /// 岛上的「打开」：那叠开着就在那叠里打开这一条，关着在全部便签窗口里打开。这一下可能是很久以后在「那一张」里点的：
+  /// 那条已经归档 / 删掉了就去全部便签窗口里它在的地方（没了就只打开窗口）
+  func openNote(_ id: String) {
+    if noteStore?.note(id)?.isActive == true, noteEdge?.open(id) == true { return }
+    showNotes(revealing: id)
+  }
+
+  /// 把选中的字记成便签（全局动作，产品体检 C7）：读选区同划词翻译（自家浮层是 key 时先收起；便签正文里选的读便签自己的
+  /// 选区，不走 AX、不发 ⌘C），读到了记成一条新便签（recordAsNote）；没选中字、没给辅助功能授权时岛上说
+  func noteFromSelection() {
+    guard usableNotes() != nil else { return }
+    guard !isReadingSelection, !isCapturing else {
+      if isCapturing { NSSound.beep() }  // 被「正在截图」拦下的响一声（同划词翻译）
+      return
+    }
+    let note = noteSelection()
+    let noteFocused = NSApp.keyWindow?.firstResponder is NoteTextView
+    if let note { return recordAsNote(note.plain) }
+    if noteFocused { return island.show("没有选中文字", tone: .warning) }
+    guard Permissions.isAccessibilityTrusted else {
+      island.show(
+        "需要「辅助功能」授权", detail: "记下选中的字要用", tone: .warning,
+        actions: [.settings(for: .accessibility)])
+      return Permissions.requestAccessibility()
+    }
+    isReadingSelection = true
+    yieldKeyForSelection()
+    Task {
+      defer { isReadingSelection = false }
+      guard let text = await SelectionReader.read(pausing: watcher) else {
+        return island.show("没有选中文字", tone: .warning)
+      }
+      recordAsNote(text)
+    }
+  }
+
+  /// 把一段字记成一条新便签（选中的字、翻译浮窗的原文；产品体检 C7）：同快速记一条记成新便签——去掉首尾空白、标题空着
+  /// （列表里显示正文第一行），超过单条上限不存；岛上「已记下」+ 它的标题，带「打开」
+  func recordAsNote(_ text: String) {
+    guard let store = usableNotes() else { return }
+    let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !body.isEmpty else { return island.show("没有选中文字", tone: .warning) }
+    guard body.utf8.count <= Note.maxBodyBytes else {
+      return island.show("太长了，一条便签最多 1 MB", tone: .warning)
+    }
+    let id = store.create(body: body).id
+    if let problem = store.saveProblem {
+      // 字在内存里、仓库会自己再试（同快速记一条）
+      island.show("记下了，但还没存上", detail: "\(Island.excerpt(problem))", tone: .warning)
+    } else {
+      island.show(
+        "已记下", detail: store.note(id).map { "\($0.displayTitle)" },
+        actions: [.init("打开", opens: true) { [unowned self] in openNote(id) }])
+    }
   }
 
   /// 全部便签窗口（普通窗口，打开方式同设置窗：先收起浮层）。creating：先建一条空的、选中、焦点进正文（「新建便签」

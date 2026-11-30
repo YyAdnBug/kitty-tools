@@ -218,6 +218,7 @@ extension AppDelegate {
     case .noteNew: newNote()
     case .noteAll: showNotes()
     case .noteDeck: summonNoteDeck()
+    case .noteFromSelection: noteFromSelection()
     case .launchpad: launchpad.toggle()
     // 按键叫出的（全局快捷键；启动器、主界面里按 ↩——这一刻的事件是按键）：临时当 key，Esc / ←→ / ↩ 能用（U9）。
     // 用鼠标从菜单栏菜单、主界面点的，和点刘海叫出的一样不抢键盘
@@ -425,6 +426,19 @@ extension AppDelegate {
   func openReminder(_ id: String) {
     showSettings(page: .reminders)
     settingsNavigation.path = [id]
+  }
+
+  /// 打开 设置 › 提醒 并推进到一条还没存的（启动器一句话认出的重复提醒，产品体检 C4）：预填好，改一处或点「添加」才存。
+  /// 满了同 addReminder：岛上说，不推进（不然点「添加」存不进去、也没人说）
+  func openNewReminder(_ reminder: Reminder) {
+    guard Feature.reminders.isOn else { return }
+    guard Reminder.load().count < Reminder.maxCount else {
+      return island.show(
+        "提醒已经满了", detail: "最多 \(Reminder.maxCount) 条，先到 设置 › 提醒 里删掉几条", tone: .warning)
+    }
+    showSettings(page: .reminders)
+    settingsNavigation.freshReminder = reminder
+    settingsNavigation.path = [reminder.id]
   }
 
   /// 打开这个插件的介绍页（启动器「添加…插件」，插件拍板 A4、插件页改版 G1）：不直接添加，先看清能做什么、要什么授权

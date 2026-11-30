@@ -53,6 +53,14 @@ extension LauncherModel {
       NSWorkspace.shared.open(FileSearch.spotlightSettings)
     case .prompt where item.target == Self.reminderHint:
       NSSound.beep()
+    case .prompt where item.target == Self.reminderRepeat:
+      // 按 ↩ 的这一刻再认一遍（「每周」没写星期几的按今天算）
+      guard let text = item.payload, let draft = ReminderPhrase.repeating(text) else {
+        return NSSound.beep()
+      }
+      close()
+      openNewReminder(
+        Reminder(id: UUID().uuidString, title: draft.title, schedule: draft.schedule))
     case .prompt where item.target.hasPrefix(Self.pluginPrefix):
       guard let plugin = Feature(rawValue: String(item.target.dropFirst(Self.pluginPrefix.count)))
       else { return NSSound.beep() }
@@ -660,6 +668,7 @@ extension LauncherModel {
     case .search: Self.act("搜索", "magnifyingglass")
     case .prompt where item.target == Self.reminderHint:
       Self.act("改一下再建", "pencil")
+    case .prompt where item.target == Self.reminderRepeat: Self.act("在设置里确认", "alarm")
     case .prompt where item.target.hasPrefix(Self.pluginPrefix):
       Self.act("去设置里添加", "puzzlepiece.extension")
     case .prompt where item.target == Self.awakePrefix + "stop": Self.act("停止", "stop.circle")

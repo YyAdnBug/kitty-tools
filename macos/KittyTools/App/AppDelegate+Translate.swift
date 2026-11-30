@@ -64,7 +64,7 @@ extension AppDelegate {
   }
 
   /// key 窗口的第一响应者是便签正文、且有选中的字时，把它读出来（不动剪贴板、不碰前台 App）
-  private func noteSelection() -> NoteSelection? {
+  func noteSelection() -> NoteSelection? {
     guard let view = NSApp.keyWindow?.firstResponder as? NoteTextView else { return nil }
     return Self.noteSelection(in: view)
   }
@@ -83,14 +83,7 @@ extension AppDelegate {
     isReadingSelection = true
     // 本 App 从不激活：此刻的前台就是取词的 App（「替换原文」只粘回它）
     let sourceApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    if builtClipboardPanel?.isKeyWindow == true { builtClipboardPanel?.hide() }
-    if builtLauncherPanel?.isKeyWindow == true { builtLauncherPanel?.hide() }
-    launchpad.close(animated: false)
-    if noteCapture?.panel.isKeyWindow == true { noteCapture?.panel.hide() }
-    statusPicker.panel?.hide()
-    if translatePanel.isKeyWindow { translatePanel.orderOut(nil) }
-    // 指针停在缩略图 / 晾衣绳上、它们拿着键盘：还掉，不然合成的 ⌘C 落到卡片上、拷的是截图（第五轮体检 A3 评审 2）
-    HoverKeyPanel.releaseAll()
+    yieldKeyForSelection()
     Task {
       defer { isReadingSelection = false }
       if let note {
@@ -113,6 +106,18 @@ extension AppDelegate {
       }
       presentTranslate()
     }
+  }
+
+  /// 读别的 App 的选区之前：自家浮层是 key 的先收起（不然 AX 读到的、⌘C 发到的都是自己）；划词翻译、记下选中的字共用
+  func yieldKeyForSelection() {
+    if builtClipboardPanel?.isKeyWindow == true { builtClipboardPanel?.hide() }
+    if builtLauncherPanel?.isKeyWindow == true { builtLauncherPanel?.hide() }
+    launchpad.close(animated: false)
+    if noteCapture?.panel.isKeyWindow == true { noteCapture?.panel.hide() }
+    statusPicker.panel?.hide()
+    if translatePanel.isKeyWindow { translatePanel.orderOut(nil) }
+    // 指针停在缩略图 / 晾衣绳上、它们拿着键盘：还掉，不然合成的 ⌘C 落到卡片上、拷的是截图（第五轮体检 A3 评审 2）
+    HoverKeyPanel.releaseAll()
   }
 
   /// 浮窗「替换原文」（划词来的会话）：收起浮窗 → 写剪贴板 → ⌘V。浮窗从不激活本 App，前台一直是原 App，

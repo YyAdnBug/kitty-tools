@@ -5,7 +5,9 @@
 // （和示例一模一样的直接删，自己加的、改过的先确认）。
 // 改动即时写回偏好里的 JSON 列表（和 RemindersTab 读写同一个键），存之前过 Reminder.sanitized。输入框绑的是一份草稿
 // （同 StatusPresetDetail：边打边收拾会吃掉正在打的空格）。有问题（没标题、超长、时间已经过了）时页头的摘要换成橙色说明。
-// 「+」›「新提醒」推进来的（fresh）还没存：画的是它，第一次改动时才加进列表（Reminder.saving），没改就离开的不留。
+// 「+」›「新提醒」推进来的（fresh）还没存：画的是它，第一次改动、或点页头的「添加」时才加进列表（Reminder.saving），没改就
+// 离开的不留；启动器一句话认出的重复提醒也这样推进来、预填好（产品体检 C4：认出来不等于对，用户看一眼再存）。
+// 「进入状态屏」那一档靠状态屏插件：没添加时分段里没有它，下面一行灰着的「进入状态屏」+「添加状态屏」（P6，不写说明）。
 
 import AppKit
 import SwiftUI
@@ -16,9 +18,13 @@ struct ReminderDetail: View {
   /// 截图自检传一份固定的列表：只画，不读不写偏好。正常使用是 nil = 偏好里那份
   var fixed: [Reminder]?
   var now: Date?
+  /// 截图自检：添加了哪些插件；nil = 偏好里的
+  var plugins: Set<Feature>?
   /// 「+」›「新提醒」推进来、还没存的那一条；从列表点进来的是 nil
   var fresh: Reminder?
   @AppStorage(Prefs.reminders) private var data: Data?
+  @AppStorage(Feature.statusScreen.prefsKey) private var statusScreenOn = Feature.statusScreen
+    .defaultOn
   @Environment(\.dismiss) private var dismiss
   /// 正在改的这一份（输入框里的原样）；nil = 还没改过，用存着的
   @State private var draft: Reminder?
@@ -44,9 +50,12 @@ struct ReminderDetail: View {
     // 删掉之后、退回列表之前的这一帧（或者响过、点了「知道了」被拿掉了）没有这一条：什么都不画。
     // 还没存的新提醒画 fresh（改过一处就存进去了：之后不在列表里就是被删掉 / 拿掉了，不再画它）
     if let stored = list.first(where: { $0.id == id }) ?? (draft == nil ? fresh : nil) {
-      form(editing: draft ?? stored, stored: stored)
-        .navigationTitle(stored.displayTitle)
-        .toolbar { SettingsBackButton { dismiss() } }
+      form(
+        editing: draft ?? stored, stored: stored, unsaved: !list.contains { $0.id == id },
+        isFull: list.count >= Reminder.maxCount
+      )
+      .navigationTitle(stored.displayTitle)
+      .toolbar { SettingsBackButton { dismiss() } }
     }
   }
 
@@ -56,7 +65,7 @@ struct ReminderDetail: View {
     return statuses.first { $0.id == reminder.statusID } ?? statuses.first
   }
 
-  private func form(editing: Reminder, stored: Reminder) -> some View {
+  private func form(editing: Reminder, stored: Reminder, unsaved: Bool, isFull: Bool) -> some View {
     let binding = Binding {
       editing
     } set: {
@@ -75,6 +84,16 @@ struct ReminderDetail: View {
         isProblem: problem != nil
       ) {
         ReminderIcon(symbol: stored.symbol, size: 40)
+      } trailing: {
+        // 还没存的（新提醒、启动器认出来的重复提醒）：点了存进列表、退回列表（不改也能存）；满 50 条时存不进去，不给点
+        if unsaved {
+          Button("添加") {
+            save(editing)
+            dismiss()
+          }
+          .buttonStyle(BrandButtonStyle())
+          .disabled(problem != nil || isFull)
+        }
       }
       Form {
         Section {
@@ -102,9 +121,12 @@ struct ReminderDetail: View {
         ScheduleSection(schedule: binding.schedule, now: now ?? .now)
         alertSection(binding, editing: editing, statuses: statuses)
         soundSection(binding, editing: editing)
-        Section {
-          DangerButton(stored.isPristine ? "删除" : "删除…") {
-            if stored.isPristine { delete() } else { confirmsDelete = true }
+        // 还没存的没有可删的（退回就不留）
+        if !unsaved {
+          Section {
+            DangerButton(stored.isPristine ? "删除" : "删除…") {
+              if stored.isPristine { delete() } else { confirmsDelete = true }
+            }
           }
         }
       }
@@ -116,6 +138,9 @@ struct ReminderDetail: View {
       Text(Self.deleteMessage)
     }
   }
+
+  /// 状态屏插件添加着（截图自检按传进来的）
+  private var statusAdded: Bool { plugins.map { $0.contains(.statusScreen) } ?? statusScreenOn }
 
   private func alertSection(
     _ binding: Binding<Reminder>, editing: Reminder, statuses: [StatusPreset]
@@ -134,10 +159,11 @@ struct ReminderDetail: View {
           binding.wrappedValue = next
         }
       ) {
-        // 状态屏这个功能关着时不给「进入状态屏」（指向别的功能的东西跟着它的开关，mac-native §1）；已经选了的照旧显示
+        // 状态屏插件没添加时分段里不给「进入状态屏」（指向别的功能的东西跟着它的开关，mac-native §1；分段控件的一段
+        // 灰不了）；已经选了的照旧显示
         ForEach(
           Reminder.Alert.allCases.filter {
-            $0 != .status || Feature.statusScreen.isOn || editing.alert == .status
+            $0 != .status || statusAdded || editing.alert == .status
           }, id: \.self
         ) { Text($0.title).tag($0) }
       } label: {
@@ -145,6 +171,15 @@ struct ReminderDetail: View {
         Text(editing.alert.explanation)
       }
       .pickerStyle(.segmented)
+      // 产品体检 P6：没添加时灰着这一档、行尾「添加状态屏」（添加了留在这一页）
+      if !statusAdded {
+        LabeledContent {
+          Button("添加状态屏") { PluginsPage.add(.statusScreen, navigation: nil) }
+            .buttonStyle(BrandButtonStyle())
+        } label: {
+          Text(Reminder.Alert.status.titleResource).foregroundStyle(.secondary)
+        }
+      }
       if editing.alert == .full {
         Picker("多久自己收起", selection: binding.fullSeconds) {
           ForEach(Reminder.fullChoices, id: \.self) {

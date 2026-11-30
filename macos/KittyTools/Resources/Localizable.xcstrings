@@ -20501,6 +20501,16 @@
         }
       }
     },
+    "在设置里确认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review in Settings"
+          }
+        }
+      }
+    },
     "在设置里编辑" : {
       "localizations" : {
         "en" : {
@@ -22993,6 +23003,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "已从列表里拿掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from the list"
           }
         }
       }
@@ -32838,6 +32858,16 @@
         }
       }
     },
+    "新建提醒：%@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Reminder: %@…"
+          }
+        }
+      }
+    },
     "新建收藏夹" : {
       "localizations" : {
         "en" : {
@@ -35561,6 +35591,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Find"
+          }
+        }
+      }
+    },
+    "查看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View"
           }
         }
       }
@@ -39299,6 +39339,16 @@
         }
       }
     },
+    "添加刘海岛" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the Notch"
+          }
+        }
+      }
+    },
     "添加别名" : {
       "localizations" : {
         "en" : {
@@ -39425,6 +39475,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Status"
+          }
+        }
+      }
+    },
+    "添加状态屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Status Screen"
           }
         }
       }
@@ -40508,6 +40568,16 @@
         }
       }
     },
+    "现在：「%@」开着，到点的提醒不出声" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: “%@” is on, due reminders are silent"
+          }
+        }
+      }
+    },
     "现在：「%@」开着，到点的提醒只挂在刘海上" : {
       "localizations" : {
         "en" : {
@@ -40534,6 +40604,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Now: “%@” is on, reminding as usual"
+          }
+        }
+      }
+    },
+    "现在：专注模式开着，到点的提醒不出声" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: a Focus is on, due reminders are silent"
           }
         }
       }
@@ -45561,6 +45641,26 @@
         }
       }
     },
+    "记下选中的字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note Selected Text"
+          }
+        }
+      }
+    },
+    "记下选中的字要用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note Selected Text needs it"
+          }
+        }
+      }
+    },
     "记到" : {
       "localizations" : {
         "en" : {
@@ -45617,6 +45717,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep translation history"
+          }
+        }
+      }
+    },
+    "记成便签" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as Note"
           }
         }
       }

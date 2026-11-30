@@ -387,6 +387,19 @@ nonisolated struct Reminder: Codable, Hashable, Identifiable {
     list.count < maxCount ? list + [reminder] : list
   }
 
+  /// 撤销「知道了」（产品体检 C3）：拿掉的那几条按原来的位置放回（从前往后插，位置超出就接在末尾）；同一个编号已经在了的、
+  /// 满 maxCount 之后的不放
+  static func restoring(_ removed: [(index: Int, reminder: Reminder)], to list: [Reminder])
+    -> [Reminder]
+  {
+    var list = list
+    for (index, reminder) in removed.sorted(by: { $0.index < $1.index })
+    where list.count < maxCount && !list.contains(where: { $0.id == reminder.id }) {
+      list.insert(reminder, at: min(max(index, 0), list.count))
+    }
+    return list
+  }
+
   static func removing(_ id: String, from list: [Reminder]) -> [Reminder] {
     list.filter { $0.id != id }
   }

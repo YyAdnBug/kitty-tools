@@ -375,8 +375,13 @@ extension AppDelegate {
     for plugin in turnedOn where plugin.isPlugin { WhatsNew.touch(plugin: plugin) }
     // 刘海岛插件（2026-11-13）：没添加时活动、常驻的刘海监听都停（Island.hasExtras），提示照常
     island.hasExtras = now.contains(.island)
-    // 刚添加时提醒的倒数、专注模式里压着的那一个重新挂上（2026-11-17 评审）
-    if turnedOn.contains(.island), !launching, now.contains(.reminders) { reminders.recheck() }
+    // 刚添加时提醒的倒数、专注模式里压着的那一个重新挂上（2026-11-17 评审）；刚移除时耳朵上压着的改成照弹轻提醒、不出声
+    // （产品体检 D1：挂不上了，不能一直压到专注结束）
+    if turnedOn.contains(.island) || turnedOff.contains(.island), !launching,
+      now.contains(.reminders)
+    {
+      reminders.recheck()
+    }
     // 剪贴板的轮询：记历史要它，复制即译也要它（剪贴板关着时只为复制即译跑、不入库）
     watcher.records = now.contains(.clipboard)
     // 连按两下 ⌘C：复制即译开着时每次都翻，用不着判
@@ -556,6 +561,7 @@ extension AppDelegate {
       let syncer = NoteSyncer(store: noteStore)
       syncer.island = island
       syncer.openSettings = { [unowned self] in showSyncSettings() }
+      syncer.reveal = { [unowned self] in showNotes(revealing: $0) }
       // 上次停止同步、换服务器时没删完就退了的镜像（第五轮体检 E14）
       syncer.removeStaleMirrors()
       // 从只同步便签的版本升上来：新加的几类先没勾（NoteSyncer.isUpgrade），说一声去哪里勾。「已更新到」那座岛已经并进去

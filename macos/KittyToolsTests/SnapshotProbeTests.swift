@@ -1877,10 +1877,13 @@ struct SnapshotProbeTests {
     let list = [water, meeting, rent, call, nap] + Reminder.examples.dropFirst()
     let navigation = SettingsNavigation(defaults: nil)
     let hotKeys = HotKeyCenter()
-    func root(_ reminders: [Reminder]) -> some View {
+    // 刘海岛、状态屏插件都添加着（产品体检 P6：没添加的那几档灰着、行尾「添加」，另出 -noplugins 的图）
+    let added: Set<Feature> = [.reminders, .island, .statusScreen]
+    func root(_ reminders: [Reminder], plugins: Set<Feature> = added) -> some View {
       SettingsRoot(navigation: navigation) { page in
         page == .hotkeys
-          ? AnyView(HotkeysTab(center: hotKeys)) : AnyView(RemindersTab(fixed: reminders, now: now))
+          ? AnyView(HotkeysTab(center: hotKeys))
+          : AnyView(RemindersTab(fixed: reminders, now: now, plugins: plugins))
       } onboarding: {
         AnyView(EmptyView())
       }
@@ -1898,6 +1901,12 @@ struct SnapshotProbeTests {
     try snapshot(
       root(list), size: NSSize(width: 780, height: 1500), dark: false,
       to: "\(out)/reminders-settings-focus.png")
+    // 产品体检 D1 P6：刘海岛没添加——「专注模式开着时」菜单旁边一颗「添加刘海岛」；深色一张
+    for dark in [false, true] {
+      try snapshot(
+        root(list, plugins: [.reminders]), size: NSSize(width: 780, height: 1500), dark: dark,
+        to: "\(out)/reminders-settings-focus-noisland\(dark ? "-dark" : "").png")
+    }
     try snapshot(
       root(list), size: NSSize(width: 700, height: 460), dark: false,
       to: "\(out)/reminders-settings-min.png")
@@ -1908,8 +1917,29 @@ struct SnapshotProbeTests {
       ("interval-dark", "water", true),
     ] {
       try snapshot(
-        ReminderDetail(id: id, fixed: list, now: now), size: NSSize(width: 590, height: 1100),
-        dark: dark, to: "\(out)/reminders-detail-\(name).png")
+        ReminderDetail(id: id, fixed: list, now: now, plugins: added),
+        size: NSSize(width: 590, height: 1100), dark: dark,
+        to: "\(out)/reminders-detail-\(name).png")
+    }
+    // 产品体检 P6：状态屏没添加——分段里没有「进入状态屏」，下面一行灰字 +「添加状态屏」；选着它的那条分段里照旧有
+    for (name, id, dark) in [
+      ("noplugin", "meeting", false), ("noplugin-dark", "meeting", true),
+      ("noplugin-status", "nap", false),
+    ] {
+      try snapshot(
+        ReminderDetail(id: id, fixed: list, now: now, plugins: [.reminders]),
+        size: NSSize(width: 590, height: 1100), dark: dark,
+        to: "\(out)/reminders-detail-\(name).png")
+    }
+    // 产品体检 C4：启动器认出的重复提醒推进来、还没存——预填好，页头右边「添加」；「+」›「新提醒」同样
+    if let draft = ReminderPhrase.repeating("每周五下午4点 交周报", now: now, calendar: calendar) {
+      let fresh = Reminder(id: "fresh", title: draft.title, schedule: draft.schedule)
+      for dark in [false, true] {
+        try snapshot(
+          ReminderDetail(id: "fresh", fixed: list, now: now, plugins: added, fresh: fresh),
+          size: NSSize(width: 590, height: 1100), dark: dark,
+          to: "\(out)/reminders-detail-fresh\(dark ? "-dark" : "").png")
+      }
     }
     // 跨过半夜的时段（第五轮体检 U10）：22:00–6:00，「到」下面一行「第二天」，页头是摘要、不报「比间隔还短」
     let night = Reminder(
@@ -3693,6 +3723,8 @@ struct SnapshotProbeTests {
     // 读用户的服务列表来画，但传进去的一份不写回偏好（画的时候输入框会把绑定写一遍）
     let services = TranslateServiceStore(services: TranslateServiceStore().services)
     let coordinator = TranslateCoordinator(services: services, history: history)
+    // 历史 ⌘K 里的「记成便签」（产品体检 C7；App 里 AppDelegate 接上，这里只画）
+    coordinator.historyList.recordNote = { _ in }
     let speaker = Speaker()
     let zhipu = TranslateService.zhipu
     var gpt = TranslateService.newAI()

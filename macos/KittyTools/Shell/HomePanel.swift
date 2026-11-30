@@ -74,8 +74,9 @@ enum Home {
     let tiles: [Tile]
   }
 
-  /// 主界面里不列的动作：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉，这里不再摆一格）
-  static let unlisted: Set<HotKeyAction> = [.home, .pinClipboard]
+  /// 主界面里不列的动作：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉，这里不再摆一格）；
+  /// 「记下选中的字」（产品体检 C7）先不摆：插件那一节会多出只有一格的一行，等主界面自定义（#60）并进来再定
+  static let unlisted: Set<HotKeyAction> = [.home, .pinClipboard, .noteFromSelection]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）
   static var pluginsTitle: String { String(localized: "插件") }

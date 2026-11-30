@@ -375,6 +375,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 当前页推进的详情页（翻译服务 / 网页搜索 / 状态屏的状态的 id；TranslateTab、LauncherTab、StatusScreenTab 的
   /// NavigationStack 用它），换页时清空
   var path: [String] = []
+  /// 推进到提醒详情页的、还没存的那一条（「+」›「新提醒」、启动器一句话认出的重复提醒，产品体检 C4）：第一次改动或点「添加」
+  /// 才加进列表
+  var freshReminder: Reminder?
   var showsOnboarding = false {
     didSet { if oldValue, !showsOnboarding { onboardingClosed() } }
   }

@@ -646,6 +646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       Reminder.save(list)
     }
     model.openReminder = { [unowned self] in openReminder($0) }
+    model.openNewReminder = { [unowned self] in openNewReminder($0) }
     model.offerPlugin = { [unowned self] in showPlugin($0) }
     model.keepAwakeStatus = { [unowned self] in
       keepAwake.sessionEnd == nil ? nil : keepAwake.status()
@@ -884,6 +885,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       panel.makeFirstResponder(panel.initialFirstResponder)
     }
     coordinator.isPanelKey = { [unowned panel] in panel.isKeyWindow }
+    // 原文那一排、历史 ⌘K 的「记成便签」（产品体检 C7）：记原文
+    coordinator.recordNote = { [unowned self] in recordAsNote($0) }
+    coordinator.historyList.recordNote = { [unowned self] in recordAsNote($0) }
     panel.onHide = { [unowned self, unowned panel] in
       // 收起即作废进行中的请求（省额度）、停下朗读（体检 B23）；把 key 还给之前处于 key 的浮层（剪贴板面板 / 启动器）。
       // 已有别的窗口成了 key（因失焦而收起）就不抢

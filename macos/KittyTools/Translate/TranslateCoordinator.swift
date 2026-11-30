@@ -746,6 +746,8 @@ import Observation
   @ObservationIgnored var focusSource: () -> Void = {}
   /// 浮窗是不是 key（主结果出来时播报，U12），由 AppDelegate 接上
   @ObservationIgnored var isPanelKey: () -> Bool = { false }
+  /// 把原文记成一条新便签（原文那一排的「记成便签」，产品体检 C7），由 AppDelegate 接上
+  @ObservationIgnored var recordNote: (String) -> Void = { _ in }
 
   static let fontScales = 0.8...1.6
 

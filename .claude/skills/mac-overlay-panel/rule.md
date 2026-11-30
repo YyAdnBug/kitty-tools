@@ -115,7 +115,7 @@ M1 起的实测结论。代码：`Shell/OverlayPanel.swift`、`HotKeyCenter.swif
 
 ## 6. 划词时序（M4 实现，禁止回退）
 - **复制完成前禁止显示翻译浮窗**：先显示会取消原 App 的选区，⌘C 拿到空内容。
-- 取词前先把自家处于 key 的浮层收起（剪贴板面板 `hide()`、翻译浮窗 `orderOut`）：前台 App 一直是原 App（浮层从不激活本 App），收起后键盘焦点就回到它，不需要快照 / 再激活前台 App。
+- 取词前先把自家处于 key 的浮层收起（剪贴板面板 `hide()`、翻译浮窗 `orderOut`）：前台 App 一直是原 App（浮层从不激活本 App），收起后键盘焦点就回到它，不需要快照 / 再激活前台 App。划词翻译和「记下选中的字」（产品体检 C7）共用 `AppDelegate.yieldKeyForSelection`，以后再加读选区的动作也走它。
 - 取词顺序：AX `AXSelectedText`（`@concurrent`，先 `AXUIElementSetMessagingTimeout(0.5)`）→ 读不到再备份剪贴板、发 ⌘C、轮询 changeCount、经 `Paster.write` 还原（期间暂停 watcher）。详见 mac-translate 技能 §5。
 
 ## 7. Swift 6 细节
