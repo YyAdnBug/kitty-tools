@@ -487,6 +487,11 @@ enum Prefs {
   /// 触控板手势插件（issue #59）：九种手势各绑了什么，一行一种「4.tap=action:clipboard」（TrackpadGestureBindings；默认四指轻点
   /// 是剪贴板历史，拍板 B5）。跟着导出、同步（绑什么和这台有没有触控板无关；插件添加没添加只在这台，Feature.syncsAddition）
   nonisolated static let trackpadGestureBindings = "trackpadGestureBindings"
+  /// 触控板手势的边缘滑动（issue #59 E1，2026-11-30）：四条边各四个键，「trackpadEdgeLeft」（做什么，EdgeEffect 的原始值，默认 off）、
+  /// 「trackpadEdgeLeftStep」（每步多远，归一化，0 = 跟着动作的默认）、「…Haptics」（触感，EdgeHaptics，默认 layered）、「…Fine」
+  /// （细调，默认关）；键名在 FingerGesture.Edge.effectKey 那几个（TrackpadGestures/EdgeSlides.swift），默认值下面 defaults 里一起注册。
+  /// 跟着导出、同步（同手势的绑定；要辅助功能授权，没有时设置页橙字、不弹框）
+  nonisolated static let trackpadEdge = "trackpadEdge"
   /// 片段展开（剪贴板的一项，2026-11-22；11-24 用户：不做成插件）：打关键词展开片段（默认开：没有片段设关键词时根本不听键盘），
   /// 在这些 App 里不展开（bundle id 的数组，默认同剪贴板「不记录」的那几个密码管理器和钥匙串访问、「密码」；密码框不用放进来，
   /// 系统本来就不让看按键）。都跟着导出、同步
@@ -845,6 +850,7 @@ enum Prefs {
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in
         current
       }
+      .merging(EdgeSlide.defaults) { current, _ in current }
   }
 
   /// 截图工具栏贴选区右边（screenshotToolbarAlign 不是 center 都算靠右：没存过、认不出来按默认）

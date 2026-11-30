@@ -9,12 +9,17 @@ import Foundation
 struct PluginPermission {
   let kind: Permissions.Kind
   let reason: LocalizedStringResource
-  /// 打开这个偏好（Bool，没存过 = 关）才要；nil = 添加了就要
+  /// 打开这个偏好（Bool，没存过 = 关）才要；nil = 添加了就要。例外：Prefs.trackpadEdge 是「四条边里有一条设了动作」（isOn(_:in:)）
   var option: String? = nil
 
   /// 此刻缺不缺：要它（添加了就要，或开关开着）、而且这台确定没给（查不了的不算缺）
   func isMissing(isOn: (String) -> Bool, granted: (Permissions.Kind) -> Bool?) -> Bool {
     (option.map(isOn) ?? true) && granted(kind) == false
+  }
+
+  /// option 开没开：一般是一个开关；触控板手势的边缘滑动不是一个开关，是四条边里有一条设了动作（issue #59 E1）
+  static func isOn(_ option: String, in defaults: UserDefaults) -> Bool {
+    option == Prefs.trackpadEdge ? EdgeSlide.anyOn(in: defaults) : defaults.bool(forKey: option)
   }
 }
 
@@ -80,6 +85,11 @@ extension Feature {
         PluginPermission(
           kind: .automation, reason: "正在播放读不到时，控制「音乐」「Spotify」的播放", option: Prefs.islandNowPlaying),
       ]
+    case .trackpadGestures:
+      [
+        PluginPermission(
+          kind: .accessibility, reason: "设了边缘滑动时调亮度、音量，滑着时让指针停在原处", option: Prefs.trackpadEdge)
+      ]
     default: []
     }
   }
@@ -89,7 +99,7 @@ extension Feature {
   @MainActor func missingPermissions(_ defaults: UserDefaults = .standard) -> [PluginPermission] {
     guard isOn else { return [] }
     return pluginPermissions.filter {
-      $0.isMissing(isOn: defaults.bool(forKey:), granted: \.isGranted)
+      $0.isMissing(isOn: { PluginPermission.isOn($0, in: defaults) }, granted: \.isGranted)
     }
   }
 
@@ -145,8 +155,8 @@ extension Feature {
       Self.points("为每把键盘分别选择源键和目标键", "支持 F1–F24 和苹果的 🌐 Globe / Fn")
     case .trackpadGestures:
       Self.points(
-        "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击", "每一种都能打开一个功能或运行一条启动器命令",
-        "在快捷键页里停用了快捷键的 App 里同样不响应")
+        "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击，各打开一个功能或运行一条启动器命令",
+        "一根手指顺着触控板的边滑动调亮度、音量，滑着时指针停在原处", "在快捷键页里停用了快捷键的 App 里，轻点、长按同样不响应")
     case .island:
       Self.points(
         "点刘海叫出快捷动作和最近的提示", "录屏计时、提醒倒数、正在播放的歌挂在刘海两边", "能另外打开下一个日程、音量和亮度")
@@ -168,7 +178,7 @@ extension Feature {
     case .smoothScroll: "添加后拨鼠标滚轮就是；按住 ⌥ 滚动临时不平滑，按住 ⇧ 左右滚"
     case .appShortcuts: "单独按住 ⌘ 约 1 秒（按哪个键、多久都能改）；不想长按的话在快捷键页另设一个组合"
     case .keyRemapping: "选中键盘，再添加一条映射规则"
-    case .trackpadGestures: "添加后四指轻点触控板打开剪贴板历史；别的手势和四个角在这个插件的设置里选"
+    case .trackpadGestures: "添加后四指轻点触控板打开剪贴板历史；别的手势、四个角和四条边在这个插件的设置里选"
     case .island: "点刘海、指针停在刘海上，或用快捷键打开"
     default: nil
     }
@@ -189,7 +199,7 @@ extension Feature {
     case .appShortcuts: "看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台 App 的菜单，启动器收起半分钟后丢掉"
     case .keyRemapping: "映射交给系统做，不看你按了什么键；只在键盘连上、断开和电脑醒来时核对一遍"
     case .trackpadGestures:
-      "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；一个都没设时什么都不读"
+      "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；一个都没设时什么都不读"
     case .island:
       "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil

@@ -1,7 +1,8 @@
 // 触控板手势插件（issue #59 第 2 批，拍板页 https://claude.ai/artifact/YZGddAG3tNeKwEHBQwaLhg「全部按推荐」，
-// PLAN §10「触控板手势」）：三到五根手指轻点、双击、长按，单指在四个角轻点、双击（2026-11-28），做设置里给它们绑的全局动作或启动器命令。
+// PLAN §10「触控板手势」）：三到五根手指轻点、双击、长按，单指在四个角轻点、双击（2026-11-28），做设置里给它们绑的全局动作或启动器命令；
+// 单指顺着四条边滑动调亮度、音量（2026-11-30 E1，EdgeSlides.swift），滑着时指针钉在原处（EdgePointer.swift，第六处事件拦截）。
 // `Shell/Touchpad` 的一个订阅者（和启动台的捏合共用一路触点，macOS 15 上也能用）：插件添加着、至少有一种绑了此刻用得上的东西
-// 才订，不然退订（apply：启动时、偏好变了时 AppDelegate 调，没变不动）。
+// （或者至少一条边设了动作、有辅助功能授权）才订，不然退订（apply：启动时、偏好变了时 AppDelegate 调，没变不动）。
 // 框架线程上每帧交给 Mutex 里的识别器（GestureTracker：每个设备一个 FingerGesture），认出一下、而且这种手指数（这个角）绑了东西才
 // DispatchQueue.main.async 回主线程——收帧和派回去的闭包都在 nonisolated 的静态函数里建（G1：工程默认 MainActor 隔离，在主线程
 // 上下文里建的闭包到了框架线程上一执行就 trap），框架线程上不碰主线程状态（mac-native §3）。
@@ -12,6 +13,10 @@
 // 也像轻点；那次点按我们吞不掉（不建事件拦截、不要辅助功能），所以这一下不做。绑了角落时挂着鼠标按下的全局 + 本地监听（只记时刻，
 // 本地的原样放过），主线程收到角落的一下后等 ClickYield.after 再看前后有没有鼠标按下（ClickYield.coincides），有就扔掉、连这个角
 // 在等的第一下一起作废，没有才过 TapDispatch。
+// 边缘滑动：识别器每走满一步才派一次回主线程（不是每帧），主线程照这条边的设置打触感（HapticCadence，按设备记）、发媒体键
+// （EdgeEffect.perform）；状态屏开着、锁屏时不发（allowsEdges）。钉指针不经主线程：识别器每帧把这个设备上滑动走到哪了交给
+// EdgePointer 的共享状态。发键和钉指针都要辅助功能授权：没有授权时边缘不开滑动（当普通的挪指针），回到前台、醒来、
+// 辅助功能的名单变了（分布式通知，等一秒）时照现在的授权重来一遍（refresh，同平滑滚动）。
 
 import AppKit
 import Foundation
@@ -26,32 +31,43 @@ nonisolated final class GestureTracker: Sendable {
   private let holds: Set<Int>
   /// 哪几个角绑了轻点或双击
   private let corners: Set<FingerGesture.Corner>
+  /// 设了动作的边和每步多远
+  private let edges: [FingerGesture.Edge: Double]
+  /// 边缘滑动时钉指针（有边设了动作时才有）
+  private let pin: PointerPinShared?
   /// 设备、认出的那一下、那一帧的时间
   let onEvent: @Sendable (UInt, FingerGesture.Event, Double) -> Void
 
   init(
     taps: Set<Int>, holds: Set<Int>, corners: Set<FingerGesture.Corner>,
+    edges: [FingerGesture.Edge: Double] = [:], pin: PointerPinShared? = nil,
     onEvent: @escaping @Sendable (UInt, FingerGesture.Event, Double) -> Void
   ) {
     self.taps = taps
     self.holds = holds
     self.corners = corners
+    self.edges = edges
+    self.pin = pin
     self.onEvent = onEvent
   }
 
   func feed(device: UInt, frame: TouchFrame) {
-    let event = gestures.withLock { table -> FingerGesture.Event? in
+    let (event, phase) = gestures.withLock {
+      table -> (FingerGesture.Event?, FingerGesture.SlidePhase) in
       var gesture = table[device] ?? FingerGesture()
-      let event = gesture.update(frame.touches, at: frame.time)
+      let event = gesture.update(frame.touches, at: frame.time, slides: edges)
       table[device] = gesture.idle ? nil : gesture
-      return event
+      return (event, gesture.slidePhase)
     }
+    pin?.frame(device: device, phase: phase)
     guard let event else { return }
     let wanted =
       switch event {
       case .tap(let fingers): taps.contains(fingers)
       case .hold(let fingers): holds.contains(fingers)
       case .corner(let corner): corners.contains(corner)
+      // 只有设了动作的边开得了滑动
+      case .slide, .slideEnded: true
       }
     if wanted { onEvent(device, event, frame.time) }
   }
@@ -110,9 +126,9 @@ enum ClickYield {
   }
 }
 
-/// 触控板手势的监听（AppDelegate 拿着）
+/// 触控板手势的监听（AppDelegate 拿着）。NSObject：听分布式通知要 deliverImmediately（selector 的写法）
 @MainActor
-final class TrackpadGestures {
+final class TrackpadGestures: NSObject {
   /// 在 Touchpad 上订的那一份
   static let key = "trackpadGestures"
 
@@ -121,12 +137,22 @@ final class TrackpadGestures {
     var taps: Set<Int>
     var holds: Set<Int>
     var corners: Set<FingerGesture.Corner> = []
+    /// 设了动作的边和每步多远（有辅助功能授权时才有）
+    var edges: [FingerGesture.Edge: Double] = [:]
   }
 
   /// 真的去做（AppDelegate 接：动作走 run、命令走启动器；停用的 App、状态屏、录快捷键时不做）
   var perform: (TrackpadGestureTarget) -> Void = { _ in }
+  /// 此刻能不能发边缘滑动的键（AppDelegate 接：状态屏开着、锁屏时不发）
+  var allowsEdges: () -> Bool = { true }
 
+  /// 钉指针的拦截（设置页看它建没建起来）
+  let pointer = EdgePointer()
   private var bindings = TrackpadGestureBindings(text: "")
+  /// 四条边的设置（apply 时读好）
+  private var slides: [FingerGesture.Edge: EdgeSlide] = [:]
+  /// 每个设备的触感节奏
+  private var cadences: [UInt: HapticCadence] = [:]
   /// 订着时的那一份；nil = 没在听
   private var listening: Listening?
   private var tracker: GestureTracker?
@@ -137,9 +163,39 @@ final class TrackpadGestures {
   private var clickMonitors: [Any] = []
   private var mouseDowns: [Double] = []
 
-  /// 绑了这几种时听什么：轻点、双击都要认轻点；一种都没有 = 不听
-  static func listening(for gestures: [TrackpadGesture]) -> Listening? {
-    var listening = Listening(taps: [], holds: [], corners: [])
+  override init() {
+    super.init()
+    // 辅助功能授权可能刚给 / 刚收回、钉指针的拦截可能在睡着时被系统停了而通知没到：回到前台、醒来时照现在的授权重来一遍
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(refresh), name: NSApplication.didBecomeActiveNotification,
+      object: nil)
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(refresh), name: NSWorkspace.didWakeNotification, object: nil)
+    // 本 App 几乎从不在前台：分布式通知要 deliverImmediately（同平滑滚动）
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(accessibilityChanged), name: .init("com.apple.accessibility.api"),
+      object: nil, suspensionBehavior: .deliverImmediately)
+  }
+
+  /// 系统设置里改了辅助功能的名单：这一刻读授权可能还是旧的，等一秒再来
+  @objc nonisolated private func accessibilityChanged() {
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      self?.refresh()
+    }
+  }
+
+  /// 照现在的授权重来一遍：钉指针的拦截整条重建（建不起来那次也再试）
+  @objc private func refresh() {
+    pointer.reset()
+    apply()
+  }
+
+  /// 绑了这几种、这几条边设了动作时听什么：轻点、双击都要认轻点；一种都没有 = 不听
+  static func listening(
+    for gestures: [TrackpadGesture], edges: [FingerGesture.Edge: Double] = [:]
+  ) -> Listening? {
+    var listening = Listening(taps: [], holds: [], corners: [], edges: edges)
     for gesture in gestures {
       switch (gesture.source, gesture.kind) {
       case (.fingers(let fingers), .hold): listening.holds.insert(fingers)
@@ -150,23 +206,37 @@ final class TrackpadGestures {
     return listening == Listening(taps: [], holds: []) ? nil : listening
   }
 
-  /// 照插件添没添加、绑了什么订 / 退订（启动时、偏好变了时）：要听的没变不动（G8：别把正在按着的那一下清掉）
+  /// 照插件添没添加、绑了什么、边设了什么订 / 退订（启动时、偏好变了时）：要听的没变不动（G8：别把正在按着的那一下清掉）。
+  /// 边缘滑动要辅助功能授权（发键、钉指针）：没有就不开滑动，同时不建钉指针的拦截
   func apply() {
+    let defaults = UserDefaults.standard
     bindings = TrackpadGestureBindings(
-      text: UserDefaults.standard.string(forKey: Prefs.trackpadGestureBindings) ?? "")
-    let wanted = Feature.trackpadGestures.isOn ? Self.listening(for: bindings.active) : nil
+      text: defaults.string(forKey: Prefs.trackpadGestureBindings) ?? "")
+    slides = EdgeSlide.all(in: defaults)
+    let added = Feature.trackpadGestures.isOn
+    var edges = added ? EdgeSlide.steps(slides) : [:]
+    if !edges.isEmpty, !Permissions.isAccessibilityTrusted { edges = [:] }
+    let wanted = added ? Self.listening(for: bindings.active, edges: edges) : nil
+    pointer.apply(on: !edges.isEmpty)
     guard wanted != listening else { return }
     listening = wanted
     if wanted == nil { stop() } else { subscribe() }
   }
+
+  /// 授权显示有、钉指针的拦截却建不起来（设置页说一句）
+  var edgesFailed: Bool { pointer.failed }
 
   /// 换一个新的识别器订上（同一个 key：Touchpad 只换快照，设备不动）
   private func subscribe() {
     guard let listening else { return }
     generation += 1
     dispatch = TapDispatch()
+    cadences = [:]
+    // 换识别器（重新枚举过设备、编号变了）：旧的钉着的那一下松开
+    pointer.shared.pin.withLock { $0.release() }
     let tracker = GestureTracker(
       taps: listening.taps, holds: listening.holds, corners: listening.corners,
+      edges: listening.edges, pin: listening.edges.isEmpty ? nil : pointer.shared,
       onEvent: Self.forwarder(to: self, generation: generation))
     watchClicks(!listening.corners.isEmpty)
     self.tracker = tracker
@@ -182,6 +252,7 @@ final class TrackpadGestures {
   private func stop() {
     generation += 1
     dispatch = TapDispatch()
+    cadences = [:]
     watchClicks(false)
     guard tracker != nil else { return }
     tracker = nil
@@ -193,15 +264,17 @@ final class TrackpadGestures {
     { device, frame in tracker.feed(device: device, frame: frame) }
   }
 
-  /// 认出的那一下派回主线程：同上，在 nonisolated 的上下文里建（它是在框架线程上被调的，G1）
+  /// 认出的那一下派回主线程：同上，在 nonisolated 的上下文里建（它是在框架线程上被调的，G1）。带上框架线程交出来的那一刻
+  /// （开机以来的秒数：触感只跟着手指现在的位置，晚到的不打，HapticCadence）；帧自己的时间是另一个钟，不拿来比
   nonisolated static func forwarder(
     to owner: TrackpadGestures, generation: Int
   ) -> @Sendable (UInt, FingerGesture.Event, Double) -> Void {
-    { [weak owner] device, event, time in
+    { [weak owner] device, event, _ in
+      let sampled = ProcessInfo.processInfo.systemUptime
       DispatchQueue.main.async {
         MainActor.assumeIsolated {
           guard let owner, owner.generation == generation else { return }
-          owner.received(event, device: device, at: time)
+          owner.received(event, device: device, sampledAt: sampled)
         }
       }
     }
@@ -214,8 +287,11 @@ final class TrackpadGestures {
   /// 只挡长按：复制完马上四指轻点开剪贴板是常见用法，轻点不挡
   static func isTyping(secondsSinceKey: Double) -> Bool { secondsSinceKey < typingQuiet }
 
-  private func received(_ event: FingerGesture.Event, device: UInt, at time: Double) {
+  private func received(_ event: FingerGesture.Event, device: UInt, sampledAt sampled: Double) {
     switch event {
+    case .slide(let edge, let steps): slide(edge, steps: steps, device: device, sampledAt: sampled)
+    // E2 的切换 App 在这里照 commit 换不换过去
+    case .slideEnded: cadences[device]?.endStroke()
     case .hold(let fingers):
       let sinceKey = CGEventSource.secondsSinceLastEventType(
         .combinedSessionState, eventType: .keyDown)
@@ -237,6 +313,20 @@ final class TrackpadGestures {
         self.tap(.corner(corner), device: device)
       }
     }
+  }
+
+  /// 边缘滑动走了几步（他的 move）：照这条边的设置先打触感、再发键。状态屏开着、锁屏时不做
+  private func slide(
+    _ edge: FingerGesture.Edge, steps: Int, device: UInt, sampledAt sampled: Double
+  ) {
+    guard let slide = slides[edge], slide.effect != .off, allowsEdges() else { return }
+    var cadence = cadences[device] ?? HapticCadence()
+    let pulse = cadence.step(
+      slide.haptics, count: abs(steps), emphasis: false, sampledAt: sampled,
+      now: ProcessInfo.processInfo.systemUptime)
+    cadences[device] = cadence
+    pulse?.play(on: device)
+    slide.effect.perform(steps: steps, fine: slide.fineAdjust && slide.effect.hasFineAdjust)
   }
 
   /// 一下轻点过 TapDispatch。双击按主线程收到的时刻算（同他的 handleTap），不按框架给的帧时间：等第二下的 0.29 s 也是从主线程

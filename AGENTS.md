@@ -7,7 +7,7 @@
 **kitty-tools 原生 macOS 版**：Swift 6 + SwiftUI / AppKit 写的纯原生菜单栏工具，替代 Tauri 版的 macOS 端；基本自用，发布包以 Apple 芯片（arm64）为主，Intel 能自己编、能出 `_x86_64` 包（2026-11-16 收 PR #21，mac-native §2），最低 macOS 15.0。
 
 - **入口**：左键点菜单栏图标是主界面（`Shell/HomePanel.swift`，全部功能一格一格摆着），右键 / ⌃点是菜单（0.7.0，PLAN §10「主界面」）。
-- **功能**（括号里是加进来的版本；每个都能在 设置 › 通用 › 功能 里整个关掉或移除，`Shell/Feature.swift`；新装只开剪贴板、启动器、翻译、截图，侧栏分组、关着的标「已关闭」，PLAN §10「功能管理」；2026-11-13 起只有剪贴板、启动器、翻译、截图、录制是功能，便签、提醒、状态屏、启动台、程序坞预览、访达右键、保持唤醒、刘海岛（点刘海那一张、两边的活动、系统提示；岛上的提示不算）、触控板手势（三到五指的轻点、双击、长按，四个角的轻点、双击，issue #59，`TrackpadGestures/`）是插件，PLAN §10「插件与保持唤醒」）：
+- **功能**（括号里是加进来的版本；每个都能在 设置 › 通用 › 功能 里整个关掉或移除，`Shell/Feature.swift`；新装只开剪贴板、启动器、翻译、截图，侧栏分组、关着的标「已关闭」，PLAN §10「功能管理」；2026-11-13 起只有剪贴板、启动器、翻译、截图、录制是功能，便签、提醒、状态屏、启动台、程序坞预览、访达右键、保持唤醒、刘海岛（点刘海那一张、两边的活动、系统提示；岛上的提示不算）、触控板手势（三到五指的轻点、双击、长按，四个角的轻点、双击，四条边的滑动调亮度 / 音量、滑着时指针钉住（第六处事件拦截，2026-11-30），issue #59，`TrackpadGestures/`）是插件，PLAN §10「插件与保持唤醒」）：
   - 剪贴板历史 `Clipboard/`（0.1.0）
   - 翻译 `Translate/`：划词 / 输入 / 复制即译 / 截图翻译（0.1.0）
   - 启动器 `Launcher/`：⌥Space 的搜索框（0.1.0）；脚本命令（0.8.0，2026-11-07：一个脚本一条命令、9 个自带脚本（下一版起 awake 换成保持唤醒插件，剩 8 个）、设置里「命令」表改别名和开关，PLAN §10「脚本命令」，单测 `ScriptCommandTests`、截图自检 `SnapshotProbeTests/launcherScripts()`）
@@ -259,7 +259,7 @@ TEST_RUNNER_KITTY_LIVE_SCROLL_APP=/tmp/kitty-scroll xcodebuild -project macos/Ki
 
 # 触控板手势的真机探针（按需，约 60 秒，issue #59；**跑之前先问用户、要他在场**）：真的订触控板、只听不拦（不建事件拦截、不发合成输入，
 # 鼠标按下 / 抬起只用全局监听看），记插件认出的每一下、单指在四个角的落下 / 抬起、系统发给别的 App 的点按（压力、连点数），
-# 写进 <目录>/report.md；开头是要照着做的单子（多指轻点 / 双击 / 长按、捏合、横扫、角落轻点和按下去）。它自己转事件循环，
+# 写进 <目录>/report.md；开头是要照着做的单子（多指轻点 / 双击 / 长按、捏合、横扫、角落轻点和按下去、四条边滑动——边缘滑动只记步数，不发键、不钉指针）。它自己转事件循环，
 # 这一分钟里 Dev 版的启动活照跑（每日备份、「新」标记的起始时刻写进 Dev 版偏好），同打开一次 Dev 版
 TEST_RUNNER_KITTY_LIVE_GESTURES=/tmp/kitty-gestures xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/TrackpadGesturesLiveTests/recordGestures()'

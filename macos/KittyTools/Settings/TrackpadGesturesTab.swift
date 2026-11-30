@@ -4,6 +4,9 @@
 // 「没有设」、快捷键页那几节动作（只列开着的功能）、启动器命令（启动器开着时，分组同「命令和别名」，只列此刻能做事的，拍板 B4）。
 // 绑着的东西现在用不了（功能关了、脚本没了）时菜单最上面多一项写明，绑着的照样留着。
 // 系统自己也用三指时（三指轻点查询、三指拖移，拍板 B6）那几行下面橙字，照样能选；三指轻点那一行另给「打开触控板设置」。
+// 「角落」之后一组「边缘滑动」（2026-11-30 E1）：左边 / 右边 / 上边 / 下边四行，各一个选单（关 / 亮度 / 音量，E2 再加两种）；有一条
+// 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
+// 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰）。
 // 最后「关于这个插件」。行为在 TrackpadGestures/。
 
 import SwiftUI
@@ -12,15 +15,21 @@ struct TrackpadGesturesTab: View {
   /// 最上面那一行说的
   enum Status { case unsupported, noTrackpad }
 
-  /// 截图自检摆好的（不读这台的触控板设置、不看触控板在不在）
+  /// 截图自检摆好的（不读这台的触控板设置、不看触控板在不在、不查授权）
   struct Fixed {
     var conflicts = TrackpadSystemConflicts()
     var status: Status?
+    var trusted = true
+    var edgesFailed = false
   }
 
   /// 启动器的脚本（列脚本命令；nil = 只列内置的命令）
   let library: ScriptLibrary?
+  /// 运行着的那一份（钉指针的拦截建没建起来）；nil = 截图自检
+  let gestures: TrackpadGestures?
   let fixed: Fixed?
+  /// 截图自检直接画「高级…」表单本身
+  let drawsAdvanced: Bool
   let openTrackpadSettings: () -> Void
 
   @AppStorage(Prefs.trackpadGestureBindings) private var text = TrackpadGestureBindings.defaultText
@@ -28,15 +37,24 @@ struct TrackpadGesturesTab: View {
   @AppStorage(Prefs.launcherCommandAliases) private var aliasesText = ""
   @AppStorage(Prefs.launcherCommandsOff) private var offText = ""
   @AppStorage private var launcherOn: Bool
+  /// 四条边各做什么（EdgeEffect 的原始值；这一页要看有没有哪条开着，四个都在这里）
+  @AppStorage(FingerGesture.Edge.left.effectKey) private var leftEdge = EdgeEffect.off.rawValue
+  @AppStorage(FingerGesture.Edge.right.effectKey) private var rightEdge = EdgeEffect.off.rawValue
+  @AppStorage(FingerGesture.Edge.top.effectKey) private var topEdge = EdgeEffect.off.rawValue
+  @AppStorage(FingerGesture.Edge.bottom.effectKey) private var bottomEdge = EdgeEffect.off.rawValue
   /// 系统的三指手势：出现时、设置窗重新当 key 时（从系统设置改完回来）重读
   @State private var system = TrackpadSystemConflicts()
+  /// 设置窗重新当 key 时 +1：授权、拦截建没建起来跟着重查
+  @State private var checks = 0
 
   init(
-    library: ScriptLibrary? = nil, fixed: Fixed? = nil,
-    openTrackpadSettings: @escaping () -> Void = {}
+    library: ScriptLibrary? = nil, gestures: TrackpadGestures? = nil, fixed: Fixed? = nil,
+    drawsAdvanced: Bool = false, openTrackpadSettings: @escaping () -> Void = {}
   ) {
     self.library = library
+    self.gestures = gestures
     self.fixed = fixed
+    self.drawsAdvanced = drawsAdvanced
     self.openTrackpadSettings = openTrackpadSettings
     _launcherOn = AppStorage(wrappedValue: Feature.launcher.defaultOn, Feature.launcher.prefsKey)
   }
@@ -81,15 +99,127 @@ struct TrackpadGesturesTab: View {
         )
         .settingsAnchor(.trackpadCorners)
       }
+      edgesSection
+      Section {
+      } footer: {
+        AdvancedButton(page: .trackpadGestures)
+      }
       PluginAboutSection(plugin: .trackpadGestures)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+    .advancedSheet(.trackpadGestures, summary: "边缘滑动每一步多远、触感和细调", inline: drawsAdvanced) {
+      advanced
+    }
     .onAppear {
       system = .current()
       if scriptsOn, library?.isLoaded == false { library?.refresh() }
     }
-    .onSettingsBecameKey { system = .current() }
+    .onSettingsBecameKey {
+      system = .current()
+      checks += 1
+    }
+  }
+
+  // MARK: 边缘滑动
+
+  /// 那条边存着的做什么（认不出的——更新版本加的——当关）
+  private func effect(_ edge: FingerGesture.Edge) -> EdgeEffect {
+    let stored =
+      switch edge {
+      case .left: leftEdge
+      case .right: rightEdge
+      case .top: topEdge
+      case .bottom: bottomEdge
+      }
+    return EdgeEffect(rawValue: stored) ?? .off
+  }
+
+  private func effectBinding(_ edge: FingerGesture.Edge) -> Binding<EdgeEffect> {
+    Binding {
+      effect(edge)
+    } set: { value in
+      switch edge {
+      case .left: leftEdge = value.rawValue
+      case .right: rightEdge = value.rawValue
+      case .top: topEdge = value.rawValue
+      case .bottom: bottomEdge = value.rawValue
+      }
+    }
+  }
+
+  /// 「边缘滑动」一组：四条边各一个选单；有一条开着时缺授权、拦截建不起来各说一句
+  private var edgesSection: some View {
+    let anyOn = FingerGesture.Edge.allCases.contains { effect($0) != .off }
+    return Section {
+      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
+        Picker(selection: effectBinding(edge)) {
+          ForEach(EdgeEffect.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
+        } label: {
+          Text(plain: edge.title)
+        }
+      }
+      // 都关着时不去查授权
+      if anyOn {
+        let _ = checks
+        let trusted = fixed?.trusted ?? Permissions.isAccessibilityTrusted
+        if !trusted {
+          LabeledContent {
+            Button {
+              Permissions.grant(.accessibility)
+            } label: {
+              Text(plain: Permissions.Kind.accessibility.grantTitle)
+            }
+          } label: {
+            Text("没有「辅助功能」授权，滑边缘没反应").foregroundStyle(.orange)
+          }
+        } else if fixed?.edgesFailed ?? gestures?.edgesFailed ?? false {
+          Text("授权显示给了，却留不住指针：在系统设置里把 Kitty Tools 的「辅助功能」关掉再打开")
+            .foregroundStyle(.orange)
+        }
+      }
+    } header: {
+      InfoHeader(
+        "边缘滑动",
+        info:
+          "一根手指从触控板的某条边上落下、顺着这条边滑：往上、往右是加，往下、往左是减。滑着时指针停在原处；离开这条边、落下第二根手指就停。打开了 设置 › 刘海岛 › 音量与亮度 时显示在刘海上（细调的那一格照旧是系统的提示）。"
+      )
+      .settingsAnchor(.trackpadEdges)
+    } footer: {
+      SectionFootnote("要「辅助功能」授权。")
+    }
+    .gated(by: .trackpadGestures)
+  }
+
+  /// 「高级…」表单：每步距离、触感、细调各一组，每组四条边各一行（关着的边变灰）
+  @ViewBuilder private var advanced: some View {
+    Section {
+      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
+        EdgeStepRow(edge: edge, effect: effect(edge))
+      }
+    } header: {
+      InfoHeader("每步距离", info: "手指顺着边滑多远算一步，按这条边的长度算。越小越灵敏。")
+        .settingsAnchor(.trackpadEdgeStep)
+    }
+    Section {
+      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
+        EdgeHapticsRow(edge: edge, effect: effect(edge))
+      }
+    } header: {
+      InfoHeader(
+        "触感",
+        info: "滑过一步时触控板震一下。轻柔：每一步轻轻一下；层次：每四步重一下；强劲：每一步都重重一下，触控板不支持时换成系统的触感。"
+      )
+      .settingsAnchor(.trackpadEdgeHaptics)
+    }
+    Section {
+      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
+        EdgeFineRow(edge: edge, effect: effect(edge))
+      }
+    } header: {
+      InfoHeader("细调", info: "亮度、音量每一步只走系统的四分之一格，同按住 ⇧⌥ 再按亮度键、音量键。")
+        .settingsAnchor(.trackpadEdgeFine)
+    }
   }
 
   private var conflicts: TrackpadSystemConflicts { fixed?.conflicts ?? system }
@@ -235,5 +365,95 @@ struct TrackpadGesturesTab: View {
       fresh[gesture] = target
       text = fresh.text
     }
+  }
+}
+
+/// 「高级…」里一条边的每步距离：滑块 + 百分比（0 = 没调过，显示动作的默认）
+private struct EdgeStepRow: View {
+  let edge: FingerGesture.Edge
+  let effect: EdgeEffect
+  @AppStorage private var step: Double
+
+  init(edge: FingerGesture.Edge, effect: EdgeEffect) {
+    self.edge = edge
+    self.effect = effect
+    _step = AppStorage(wrappedValue: 0, edge.stepKey)
+  }
+
+  var body: some View {
+    let shown = EdgeSlide.step(stored: step, effect: effect)
+    LabeledContent {
+      HStack(spacing: 8) {
+        // 吸到 0.5% 一格（不用 Slider 的 step：会画一排刻度点）
+        Slider(
+          value: Binding {
+            shown
+          } set: {
+            step = ($0 * 200).rounded() / 200
+          },
+          in: EdgeSlide.stepRange
+        ) {
+          Text(plain: edge.title)
+        }
+        .labelsHidden()
+        .frame(width: 160)
+        Text(shown.formatted(.percent.precision(.fractionLength(1))))
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+          .frame(width: 44, alignment: .trailing)
+      }
+    } label: {
+      Text(plain: edge.title)
+    }
+    .disabled(effect == .off)
+  }
+}
+
+/// 「高级…」里一条边的触感
+private struct EdgeHapticsRow: View {
+  let edge: FingerGesture.Edge
+  let effect: EdgeEffect
+  @AppStorage private var haptics: String
+
+  init(edge: FingerGesture.Edge, effect: EdgeEffect) {
+    self.edge = edge
+    self.effect = effect
+    _haptics = AppStorage(wrappedValue: EdgeHaptics.layered.rawValue, edge.hapticsKey)
+  }
+
+  var body: some View {
+    Picker(
+      selection: Binding {
+        EdgeHaptics(rawValue: haptics) ?? .layered
+      } set: {
+        haptics = $0.rawValue
+      }
+    ) {
+      ForEach(EdgeHaptics.allCases, id: \.self) { Text(plain: $0.title).tag($0) }
+    } label: {
+      Text(plain: edge.title)
+    }
+    .disabled(effect == .off)
+  }
+}
+
+/// 「高级…」里一条边的细调（动作没有细调档时变灰）
+private struct EdgeFineRow: View {
+  let edge: FingerGesture.Edge
+  let effect: EdgeEffect
+  @AppStorage private var fine: Bool
+
+  init(edge: FingerGesture.Edge, effect: EdgeEffect) {
+    self.edge = edge
+    self.effect = effect
+    _fine = AppStorage(wrappedValue: false, edge.fineKey)
+  }
+
+  var body: some View {
+    Toggle(isOn: $fine) {
+      Text(plain: edge.title)
+    }
+    .toggleStyle(.switch)
+    .disabled(!effect.hasFineAdjust)
   }
 }

@@ -9,6 +9,9 @@
 // （丢掉做到一半的手势和旧的设备编号）。
 // 触点结构体照公开的逆向资料（OpenMultitouchSupport / LaunchNext 的思路，**一行代码都不拷**）；按传感器尺寸只认触控板
 // （去掉 Touch Bar、妙控鼠标）和插拔时重新连接的做法照 Trackpad Edges（MIT，Copyright 2026 Jiao77），按本仓库的写法重写。
+// 强触觉（触控板手势边缘滑动的「强劲」，issue #59 E1，用户 2026-11-30 同意用这几个私有函数）：同一个框架里的 MTDeviceGetDeviceID /
+// MTActuatorCreateFromDeviceID / MTActuatorOpen / MTActuatorClose / MTActuatorActuate（波形 6），照他的 TrackpadDriver；第一次要打时
+// 才给那个设备开执行器，停设备、重新枚举时关掉；没有这几个函数、设备不认、打失败时 actuate 交回 false，调用方退回系统的触感。
 // ponytail: 布局是逆向来的，系统改了字段顺序要重新核对（HANDTEST 10）。
 
 import AppKit
@@ -78,6 +81,13 @@ private typealias MTDeviceStopFn = @convention(c) (UnsafeMutableRawPointer) -> V
 private typealias MTDeviceDimensionsFn =
   @convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<Int32>, UnsafeMutablePointer<Int32>)
   -> Int32
+/// 强触觉：设备的编号、按编号建执行器（拿到的是 +1 的引用）、开 / 关、打一下（波形、两个没公开含义的参数照他的 0 / 0 / 2）
+private typealias MTDeviceGetDeviceIDFn =
+  @convention(c) (UnsafeMutableRawPointer, UnsafeMutablePointer<UInt64>) -> Int32
+private typealias MTActuatorCreateFn = @convention(c) (UInt64) -> Unmanaged<CFTypeRef>?
+private typealias MTActuatorControlFn = @convention(c) (CFTypeRef) -> Int32
+private typealias MTActuatorActuateFn =
+  @convention(c) (CFTypeRef, Int32, UInt32, Float, Float) -> Int32
 
 /// 交给框架线程的那一份订阅者：不可变，订阅者变了整份换掉。
 /// **必须 `nonisolated`**：工程默认 MainActor 隔离，不写的话它会被推成 @MainActor，框架线程一调进来就被 Swift 6 的隔离检查
@@ -183,6 +193,9 @@ final class Touchpad {
   private var notifyPort: IONotificationPortRef?
   private var iterators: [io_iterator_t] = []
   private var pendingRestart: Task<Void, Never>?
+  /// 开着的强触觉执行器（按设备编号），和开不起来的设备（别每打一下都再试）；停设备时清掉
+  private var actuators: [UInt: CFTypeRef] = [:]
+  private var noActuator: Set<UInt> = []
 
   private init() {}
 
@@ -275,7 +288,42 @@ final class Touchpad {
     availability = devices.isEmpty ? .unavailable : .available
   }
 
+  /// 在这个设备上打一下强触觉（他的 playStrongHaptic：波形 6）。打不了（没有这几个函数、设备不是在听的触控板、开不起来、
+  /// 打失败）就是 false，调用方退回系统的触感
+  func actuate(device: UInt) -> Bool {
+    guard let functions = Self.symbols?.actuator, !noActuator.contains(device),
+      let pointer = devices.first(where: { UInt(bitPattern: $0) == device })
+    else { return false }
+    let actuator: CFTypeRef
+    if let open = actuators[device] {
+      actuator = open
+    } else {
+      var id: UInt64 = 0
+      guard functions.deviceID(pointer, &id) == 0,
+        let created = functions.create(id)?.takeRetainedValue(),
+        functions.open(created) == 0
+      else {
+        noActuator.insert(device)
+        return false
+      }
+      actuators[device] = created
+      actuator = created
+    }
+    guard functions.actuate(actuator, 6, 0, 0, 2) == 0 else {
+      _ = functions.close(actuator)
+      actuators[device] = nil
+      noActuator.insert(device)
+      return false
+    }
+    return true
+  }
+
   private func stopDevices() {
+    if let functions = Self.symbols?.actuator {
+      for actuator in actuators.values { _ = functions.close(actuator) }
+    }
+    actuators = [:]
+    noActuator = []
     if let symbols = Self.symbols {
       for device in devices {
         symbols.unregister(device, contactCallback)
@@ -376,6 +424,16 @@ final class Touchpad {
     let stop: MTDeviceStopFn
     /// 可能没有：没有就不按尺寸筛
     let dimensions: MTDeviceDimensionsFn?
+    /// 强触觉的几个函数，缺一个就整个没有（边缘滑动的「强劲」退回系统的触感）
+    let actuator: Actuator?
+  }
+
+  private struct Actuator {
+    let deviceID: MTDeviceGetDeviceIDFn
+    let create: MTActuatorCreateFn
+    let open: MTActuatorControlFn
+    let close: MTActuatorControlFn
+    let actuate: MTActuatorActuateFn
   }
 
   /// 只 dlopen 一次、不 dlclose（设备开着时函数指针要一直有效）
@@ -402,6 +460,21 @@ final class Touchpad {
       stop: unsafeBitCast(stopSymbol, to: MTDeviceStopFn.self),
       dimensions: dlsym(handle, "MTDeviceGetSensorSurfaceDimensions").map {
         unsafeBitCast($0, to: MTDeviceDimensionsFn.self)
-      })
+      },
+      actuator: Touchpad.actuator(in: handle))
   }()
+
+  private static func actuator(in handle: UnsafeMutableRawPointer) -> Actuator? {
+    guard let deviceID = dlsym(handle, "MTDeviceGetDeviceID"),
+      let create = dlsym(handle, "MTActuatorCreateFromDeviceID"),
+      let open = dlsym(handle, "MTActuatorOpen"), let close = dlsym(handle, "MTActuatorClose"),
+      let actuate = dlsym(handle, "MTActuatorActuate")
+    else { return nil }
+    return Actuator(
+      deviceID: unsafeBitCast(deviceID, to: MTDeviceGetDeviceIDFn.self),
+      create: unsafeBitCast(create, to: MTActuatorCreateFn.self),
+      open: unsafeBitCast(open, to: MTActuatorControlFn.self),
+      close: unsafeBitCast(close, to: MTActuatorControlFn.self),
+      actuate: unsafeBitCast(actuate, to: MTActuatorActuateFn.self))
+  }
 }

@@ -1030,7 +1030,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: keyRemapping))
       case .trackpadGestures:
         AnyView(
-          TrackpadGesturesTab(library: scriptLibrary) { [unowned self] in openTrackpadSettings() })
+          TrackpadGesturesTab(library: scriptLibrary, gestures: trackpadGestures) {
+            [unowned self] in
+            openTrackpadSettings()
+          })
       case .translate:
         AnyView(
           TranslateTab(services: serviceStore, history: historyStore, speaker: speaker)

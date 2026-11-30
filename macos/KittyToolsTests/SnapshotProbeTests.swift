@@ -5763,8 +5763,10 @@ struct SnapshotProbeTests {
   }
 
   /// 设置 › 触控板手势整页（插件，issue #59）：默认（四指轻点 = 剪贴板历史），系统的三指轻点查询、三指拖移都开着（橙字），浅 / 深；
-  /// 另绑了三指双击、左下角双击、一条已经没有了的脚本（菜单里写「现在用不了」），找不到触控板（最上面一行）。几秒，图以 trackpad-gestures- 开头：
-  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGestures()'。偏好读临时偏好域；系统设置、触控板在不在传固定的
+  /// 另绑了三指双击、左下角双击、一条已经没有了的脚本（菜单里写「现在用不了」），找不到触控板（最上面一行）；边缘滑动（E1）左边亮度、
+  /// 右边音量，没有辅助功能授权（橙字 + 去授权）、授权有却钉不住指针（橙字），和「高级…」表单（每步距离、触感、细调；上边、下边关着变灰）。
+  /// 几秒，图以 trackpad-gestures- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGestures()'。偏好读临时偏好域；系统设置、触控板在不在、授权传固定的
   @Test(.enabled(if: directory != nil)) func trackpadGestures() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
@@ -5791,6 +5793,30 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1480), dark: dark,
         to: "\(out)/trackpad-gestures-any\(dark ? "-dark" : "").png")
     }
+    prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.effectKey)
+    prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.effectKey)
+    prefs.set(0.08, forKey: FingerGesture.Edge.left.stepKey)
+    prefs.set(EdgeHaptics.strong.rawValue, forKey: FingerGesture.Edge.right.hapticsKey)
+    prefs.set(true, forKey: FingerGesture.Edge.left.fineKey)
+    for dark in [false, true] {
+      try snapshot(
+        TrackpadGesturesTab(fixed: .init(trusted: false)).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1800), dark: dark,
+        to: "\(out)/trackpad-gestures-edges\(dark ? "-dark" : "").png")
+      try snapshot(
+        TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true).defaultAppStorage(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/trackpad-gestures-advanced\(dark ? "-dark" : "").png")
+      try snapshot(
+        TrackpadGesturesTab(fixed: .init(), drawsAdvanced: true).defaultAppStorage(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/trackpad-gestures-advanced-end\(dark ? "-dark" : "").png"
+      ) { Self.scrollToBottom($0) }
+    }
+    try snapshot(
+      TrackpadGesturesTab(fixed: .init(edgesFailed: true)).defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 1800), dark: false,
+      to: "\(out)/trackpad-gestures-edges-failed.png")
   }
 
   /// 设置 › 剪贴板「片段」一节（片段展开，2026-11-22；11-24 起不是插件）：开着、还没有关键词、没授权（浅 / 深）；授权了、
