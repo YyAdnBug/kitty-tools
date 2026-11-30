@@ -311,7 +311,8 @@ struct ScreenshotBatch7Tests {
     #expect(
       menu.items.map(\.title)
         == ["拷贝", "识字并拷贝"] + (translates ? ["翻译"] : []) + [
-          "存储到「\(folder)」", "另存为…", "", "透明度", "放大", "缩小", "原始大小", "", "关闭",
+          "存储到「\(folder)」", "另存为…", "共享…", "", "透明度", "放大", "缩小", "原始大小", "",
+          "关闭",
         ])
     func key(_ title: String) -> String? {
       menu.items.first { $0.title == title }.map {

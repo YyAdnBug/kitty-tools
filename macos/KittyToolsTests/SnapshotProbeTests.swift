@@ -704,6 +704,8 @@ struct SnapshotProbeTests {
     shotPrefs.set(inbox.path, forKey: Prefs.screenshotSaveDirectory)
     shotPrefs.set(Prefs.ShotPlacement.clothesline.rawValue, forKey: Prefs.screenshotPlacement)
     shotPrefs.set("file", forKey: Prefs.screenshotCopyAs)
+    // 存成 JPG（产品体检 C6）：「截图拷贝为」那一档跟着叫「JPG 文件」，「高级…」最上面那一节开着一项
+    shotPrefs.set(true, forKey: Prefs.screenshotSavesJPEG)
     shotPrefs.set(false, forKey: Prefs.screenshotShowsHint)
     shotPrefs.set(Prefs.Loupe.loupe.rawValue, forKey: Prefs.screenshotLoupe)
     shotPrefs.set(60, forKey: Prefs.screenRecordFrameRate)
@@ -1266,9 +1268,9 @@ struct SnapshotProbeTests {
       (
         "island-expanded-capsule",
         .init(
-          title: "需要「屏幕录制」授权", detail: "截图翻译要用，授权后可能要重新打开本 App", tone: .warning,
+          title: "需要「屏幕录制」授权", detail: "截图翻译要用", tone: .warning,
           symbol: "exclamationmark.triangle.fill", leading: .tone), .capsule(menuBar: 24),
-        ["打开系统设置"], true
+        ["重新打开本 App"], true
       ),
     ]
     // 识字慢、磁盘快满（2026-11-26）：系统清掉了编好的模型，挂着说明和「打开储存空间」，收着 / 悬停展开各一张
@@ -1331,7 +1333,7 @@ struct SnapshotProbeTests {
           leading: .tone), actions: [], at: .now.addingTimeInterval(-1500)),
       Island.Record(
         content: .init(
-          title: "需要「屏幕录制」授权", detail: "截图翻译要用，授权后可能要重新打开本 App", tone: .warning,
+          title: "需要「屏幕录制」授权", detail: "截图翻译要用", tone: .warning,
           symbol: "exclamationmark.triangle.fill", leading: .tone),
         actions: [.settings(for: .screenRecording)], at: .now.addingTimeInterval(-4000)),
     ]

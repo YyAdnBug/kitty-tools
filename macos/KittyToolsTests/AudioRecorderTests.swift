@@ -139,7 +139,7 @@ struct AudioRecorderTests {
     #expect(summary(nil, .discarded) == ["已放弃录音", "没有保存", "info"])
     #expect(summary(nil, .noMicrophoneAccess) == ["需要麦克风授权", "到 系统设置 › 麦克风 里打开", "warning"])
     // 第 6 批：录系统声音走录屏管线，开录报授权问题是屏幕录制
-    #expect(summary(nil, .denied) == ["需要「屏幕录制」授权", "录系统声音要用，授权后可能要重新打开本 App", "warning"])
+    #expect(summary(nil, .denied) == ["需要「屏幕录制」授权", "录系统声音要用", "warning"])
     // 音轨没能导出成 m4a：存的是 mp4，正常停也是警告（卡片上有文件，省掉文件名）
     let mp4 = URL(filePath: "/tmp/录音 2026-09-30 10.00.00.mp4")
     #expect(summary(mp4, .user) == ["已保存录音", "没能转成 m4a，存的是 mp4 · 1:05", "warning"])

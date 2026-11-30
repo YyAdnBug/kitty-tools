@@ -2,7 +2,8 @@
 // 手柄调整与平移、上次区域落到哪块屏、放大镜取色（sRGB、y 方向）、快速保存不覆盖，以及 Vision 识别多语种
 // （锁住 §11 #21：写死一组语言、或给语言提示时，混排图里日文假名、韩文、俄文会丢）；
 // 钉住剪贴板里的图（第二轮体检 F1）：从剪贴板取图、解码、钉在哪（用临时的具名剪贴板，不碰系统剪贴板）；
-// 截图拷贝为 PNG 文件（2026-11-06）：偏好、那份文件放哪叫什么、换日删哪些。
+// 截图拷贝为 PNG 文件（2026-11-06）：偏好、那份文件放哪叫什么、换日删哪些；
+// 存出去的文件存成 JPG、Retina 屏按 1 倍（产品体检 C6，ScreenshotOutput.Format）。
 
 import AppKit
 import CoreImage.CIFilterBuiltins
@@ -480,7 +481,7 @@ struct ScreenshotTests {
 
     // 拷成文件那一份放哪：拖出目录里每次一个新子文件夹（拖进废纸篓许可那一条认得它），名字照快速保存或用给的
     let named = ScreenshotOutput.copyFileURL(name: "截图 2026-11-06 14.03.22.png")
-    let fresh = ScreenshotOutput.copyFileURL(name: nil)
+    let fresh = ScreenshotOutput.copyFileURL(name: nil, format: .init())
     defer {
       for url in [named, fresh] {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
@@ -505,7 +506,8 @@ struct ScreenshotTests {
     let image = try #require(context.makeImage())
     let pasteboard = NSPasteboard(name: .init("kitty-test-offer-\(UUID().uuidString)"))
     defer { pasteboard.releaseGlobally() }
-    let offer = ScreenshotOutput.FileOffer(url: named, source: .image(image, scale: 2))
+    let offer = ScreenshotOutput.FileOffer(
+      url: named, source: .image(image, scale: 2), format: .init())
     let item = NSPasteboardItem()
     item.setDataProvider(offer, forTypes: [.fileURL])
     pasteboard.clearContents()
@@ -519,7 +521,7 @@ struct ScreenshotTests {
     #expect(try Data(contentsOf: named) == written)
     // 后台先编好：写的就是这一份
     let png = Data([0x89, 0x50, 0x4E, 0x47])
-    let early = ScreenshotOutput.FileOffer(url: fresh, source: .png(png))
+    let early = ScreenshotOutput.FileOffer(url: fresh, source: .png(png), format: .init())
     #expect(await early.fulfill(png))
     #expect(try Data(contentsOf: fresh) == png)
 
@@ -533,6 +535,81 @@ struct ScreenshotTests {
         (future, now.addingTimeInterval(3600)),
       ], now: now)
     #expect(stale == [old])
+  }
+
+  /// 存出去的文件（产品体检 C6）：默认原样给回那份 PNG；1 倍长宽按倍率缩、DPI 写 72；JPG 是 JPEG、透明处铺白、DPI 照倍率；
+  /// 文件名换扩展名；两项默认关；读偏好用临时偏好域
+  @Test func outputFormat() throws {
+    // 16 × 8 像素、倍率 2：左半红、右半透明
+    let context = try #require(
+      CGContext(
+        data: nil, width: 16, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+    let image = try #require(context.makeImage())
+    let png = try #require(ScreenshotOutput.encode(image, scale: 2))
+    #expect(ScreenshotOutput.exported(png, as: .init()) == png)
+
+    func read(_ data: Data) throws -> (type: String?, image: CGImage, dpi: Double?) {
+      let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+      return (
+        CGImageSourceGetType(source) as String?,
+        try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)),
+        properties?[kCGImagePropertyDPIWidth] as? Double
+      )
+    }
+    // 1 倍：8 × 4、72 DPI，照旧是 PNG、透明的还透明
+    let small = try read(try #require(ScreenshotOutput.exported(png, as: .init(oneX: true))))
+    #expect(small.type == UTType.png.identifier)
+    #expect(small.image.width == 8 && small.image.height == 4 && small.dpi == 72)
+    #expect(small.image.alphaInfo != .none && small.image.alphaInfo != .noneSkipLast)
+    // JPG：原大小、144 DPI；右半透明处是白的（不是黑的）、左半还是红的
+    let jpeg = try read(
+      try #require(ScreenshotOutput.encode(image, scale: 2, as: .init(jpeg: true))))
+    #expect(jpeg.type == UTType.jpeg.identifier)
+    #expect(jpeg.image.width == 16 && jpeg.image.height == 8 && jpeg.dpi == 144)
+    let rgba = try #require(
+      CGContext(
+        data: nil, width: 16, height: 8, bitsPerComponent: 8, bytesPerRow: 64,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    rgba.draw(jpeg.image, in: CGRect(x: 0, y: 0, width: 16, height: 8))
+    let bytes = try #require(rgba.data).assumingMemoryBound(to: UInt8.self)
+    let right = (0..<3).map { Int(bytes[4 * 64 + 15 * 4 + $0]) }  // 第 4 行最右一格
+    let left = (0..<3).map { Int(bytes[4 * 64 + 1 * 4 + $0]) }  // 第 4 行左起第 2 格
+    #expect(right.allSatisfy { $0 > 240 }, "透明处铺白：\(right)")
+    #expect(left[0] > 200 && left[1] < 60 && left[2] < 60, "左半是红的：\(left)")
+    // 1 倍 + JPG 一起
+    let both = try read(
+      try #require(ScreenshotOutput.exported(png, as: .init(jpeg: true, oneX: true))))
+    #expect(both.type == UTType.jpeg.identifier && both.image.width == 8 && both.dpi == 72)
+    // 1 倍对 1 倍屏的图不缩
+    let plain = try read(
+      try #require(ScreenshotOutput.encode(image, scale: 1, as: .init(oneX: true))))
+    #expect(plain.image.width == 16)
+
+    #expect(
+      ScreenshotOutput.Format(jpeg: true).named("截图 2026-11-27 10.00.00.png")
+        == "截图 2026-11-27 10.00.00.jpg")
+    #expect(ScreenshotOutput.Format().named("截图.jpg") == "截图.png")
+    #expect(
+      ScreenshotOutput.Format(jpeg: true).type == .jpeg && ScreenshotOutput.Format().ext == "png")
+    // 拷贝成图像只跟 1 倍
+    #expect(ScreenshotOutput.Format(jpeg: true, oneX: true).forClipboard == .init(oneX: true))
+    #expect(Prefs.defaults[Prefs.screenshotSavesJPEG] as? Bool == false)
+    #expect(Prefs.defaults[Prefs.screenshotSavesOneX] as? Bool == false)
+    let suite = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(ScreenshotOutput.Format.current(defaults) == .init())
+    defaults.set(true, forKey: Prefs.screenshotSavesJPEG)
+    #expect(ScreenshotOutput.Format.current(defaults) == .init(jpeg: true))
+    // 拷成文件那一份的名字跟格式
+    let named = ScreenshotOutput.copyFileURL(name: nil, format: .init(jpeg: true))
+    #expect(named.pathExtension == "jpg")
   }
 
   @Test func keepingColorsDropsTheShade() {

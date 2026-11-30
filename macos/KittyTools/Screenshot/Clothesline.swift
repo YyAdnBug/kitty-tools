@@ -49,24 +49,26 @@ import SwiftUI
 
   func touch() { redraws += 1 }
 
-  /// 右键菜单和旁白动作（一节一组，节间分隔线）：截图「改标注 / 拷贝 / 存储 / 钉图 /（存过的）在访达中显示 /
+  /// 右键菜单和旁白动作（一节一组，节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 钉图 /（存过的）在访达中显示 /
   /// 在历史里看 ｜ 取下 ｜ 从历史里删掉」——同常驻缩略图那一整套（拍板 C3），多了「改标注」和末尾两条；
-  /// 录制的那几条没有图，只有「拷贝 / 打开 / 在访达中显示 / 在历史里看」，录屏另有「转成 GIF / 压缩」（同视频卡，
-  /// 第四轮体检 U1；压缩出来的那段没有「压缩」）。纯函数，配单测
+  /// 录制的那几条没有图，只有「拷贝 / 共享… / 打开 / 在访达中显示 / 在历史里看」，录屏另有「转成 GIF / 压缩」（同视频卡，
+  /// 第四轮体检 U1；压缩出来的那段没有「压缩」）和「用 QuickTime Player 修剪」（产品体检 N2）。纯函数，配单测
   static func menu(for item: ShotHistory.Item, screenshotOn: Bool = Feature.screenshot.isOn)
     -> [[ShelfCard.Command]]
   {
     guard item.filePath == nil else {
       let convert = VideoJob.available(
         for: item.kind, file: item.filePath.map { URL(filePath: $0) })
+      let trim: [ShelfCard.Command] = ShotHistory.canTrim(item) ? [.trim] : []
       return [
-        [.copy] + convert.map(\.command) + [.open, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share] + convert.map(\.command) + [.open] + trim + [.reveal, .history], [.unpeg],
+        [.forget],
       ]
     }
     let saved: [ShelfCard.Command] = item.savedPath == nil ? [] : [.reveal]
     // 截图这个功能关掉时绳子整个就没了，这里仍按开关给（同常驻缩略图）
     let pin: [ShelfCard.Command] = screenshotOn ? [.pin] : []
-    return [[.edit, .copy, .save] + pin + saved + [.history], [.unpeg], [.forget]]
+    return [[.edit, .copy, .save, .share] + pin + saved + [.history], [.unpeg], [.forget]]
   }
 
   /// 挂着、而且历史里还在的那几条（历史里删掉的跟着没，B2；按编号找，P2）
@@ -76,6 +78,22 @@ import SwiftUI
   }
 
   var isEmpty: Bool { items.isEmpty }
+
+  /// 拖的那一下要的文件（ShotHistory.dragFileNow，挂上来时就备好了）。还没有（刚改完标注、改了存成的格式，产品体检 C6）
+  /// 就现在去做一份、同一张只做一次，做好了接着拖就有了
+  func dragFile(for item: ShotHistory.Item) -> URL? {
+    guard let history else { return nil }
+    if let file = history.dragFileNow(for: item) { return file }
+    guard preparing.insert(item.id).inserted else { return nil }
+    Task {
+      _ = await history.dragFile(for: item)
+      preparing.remove(item.id)
+    }
+    return nil
+  }
+
+  /// 正在做拖出文件的那几张
+  @ObservationIgnored private var preparing: Set<UUID> = []
 
   /// 挂着的这一条（每帧每张卡都要找：按编号，不在整个历史里线性找，P2）
   func item(_ id: UUID) -> ShotHistory.Item? {
@@ -171,6 +189,8 @@ import SwiftUI
     case .history: actions.openHistory()
     case .reveal: ShotHistory.reveal(item, notice: actions.notice)
     case .open: ShotHistory.open(item, notice: actions.notice)
+    case .share: actions.share(item)
+    case .trim: ShotHistory.trim(item, notice: actions.notice)
     case .unpeg: unpeg(item.id)
     case .gif: actions.convert(item, .gif)
     case .compress: actions.convert(item, .compress)

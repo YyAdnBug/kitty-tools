@@ -99,6 +99,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotShutter = "screenshot.shutter"
   case screenshotCursor = "screenshot.cursor"
   case screenshotHideDesktop = "screenshot.hideDesktop"
+  case screenshotJPEG = "screenshot.jpeg"
+  case screenshotOneX = "screenshot.oneX"
   case screenshotWindowShadow = "screenshot.windowShadow"
   case screenshotDelay = "screenshot.delay"
   case screenshotHistory = "screenshot.history"
@@ -696,6 +698,16 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "截图、录屏时隐藏桌面图标",
         LocalizedStringResource("search.screenshot.hideDesktop", defaultValue: "桌面图标,隐藏"),
         keys: [Prefs.captureHideDesktopIcons], place: .advanced)
+    case .screenshotJPEG:
+      Self.row(
+        .screenshot, "存成 JPG",
+        LocalizedStringResource("search.screenshot.jpeg", defaultValue: "JPG,JPEG,格式,文件大小,压缩"),
+        keys: [Prefs.screenshotSavesJPEG], place: .advanced)
+    case .screenshotOneX:
+      Self.row(
+        .screenshot, "Retina 屏按 1 倍大小存",
+        LocalizedStringResource("search.screenshot.oneX", defaultValue: "1 倍,一倍,缩小,尺寸,分辨率,文件大小"),
+        keys: [Prefs.screenshotSavesOneX], place: .advanced)
     case .screenshotWindowShadow:
       Self.row(
         .screenshot, "窗口截图带阴影",

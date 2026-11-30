@@ -140,7 +140,7 @@ private struct ClotheslineCard: View {
   /// 鼠标：悬停、单击 / 双击、点 ✕、拖出去（见 CardMouse）
   private func mouse(_ image: NSImage?) -> some View {
     CardMouse(
-      image: image, file: { [model] in model.history?.dragFileNow(for: item) },
+      image: image, file: { [model] in model.dragFile(for: item) },
       // 从一张直接挪到相邻那张：后到的「离开」别把新停的那张清掉（停着的那张接着键盘，A3）
       onHover: { inside in
         if inside {

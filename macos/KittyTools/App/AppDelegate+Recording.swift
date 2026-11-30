@@ -176,9 +176,12 @@ extension AppDelegate {
       }
     }
     let symbol = medium == .screen ? "video.circle.fill" : "waveform.circle.fill"
-    // 挪不进去是没有写权限（U7）：出路换成「打开系统设置」「更改保存位置」（文件已经在访达里选中了）
+    // 挪不进去是没有写权限（U7）：出路换成「打开系统设置」「更改保存位置」（文件已经在访达里选中了）。
+    // 开录时报没有屏幕录制授权（上面已经打开了系统设置）：多半是开关开着、还没重开本 App——给「重新打开本 App」（产品体检 D5）
     let actions =
-      result.moveDenied ? saveFolderActions : result.file.map([Island.Action].file) ?? []
+      result.reason == .denied
+      ? [.relaunch]
+      : result.moveDenied ? saveFolderActions : result.file.map([Island.Action].file) ?? []
     island.show(
       "\(summary.title)", detail: "\(summary.detail)", tone: summary.tone,
       symbol: summary.tone == .success ? symbol : nil, leading: leading, actions: actions)

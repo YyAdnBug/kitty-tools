@@ -1240,6 +1240,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       }
     }
+    // 共享…（产品体检 C5）：给拖出去的那一份（截图按设置的格式现做，录制的给克隆），面板在点的地方出来
+    actions.share = { [unowned self] item in
+      let point = NSEvent.mouseLocation
+      Task {
+        if item.filePath != nil, !ShotHistory.fileExists(item) { return missingShotFile() }
+        guard let url = await shotHistory.dragFile(for: item) else { return missingShot() }
+        SharePicker.show([url], at: point)
+      }
+    }
     actions.forget = { [unowned self] item in showShotHistory(deleting: item) }
     actions.openHistory = { [unowned self] in showShotHistory() }
     return actions

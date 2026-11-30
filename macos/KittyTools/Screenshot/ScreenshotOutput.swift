@@ -1,8 +1,10 @@
 // 截图的文件输出：PNG 编码（写 DPI，Retina 截图在预览里、粘贴后都按原来的大小显示）、⌘S 快速保存、另存为。
-// 只出 PNG（修旧版 JPEG 透明变黑、WebP 无视质量，§11 #45）；重名追加序号，不覆盖（§11 #46）。
+// 默认出 PNG（修旧版 JPEG 透明变黑、WebP 无视质量，§11 #45）；设置 › 截图 › 高级可以改成存 JPG（透明处铺白）、
+// Retina 屏按 1 倍大小存（产品体检 C6，Format）：截图那条路上照旧先编一份原样的 PNG（历史、钉图、改标注要它），
+// 落到盘上的那一刻（快速保存、另存为、拷贝成文件、拖出去、共享）才按 Format 换。重名追加序号，不覆盖（§11 #46）。
 // 快速保存的目录 = 设置 › 截图「快速保存到」选的文件夹 → 系统截屏的存储位置 → 桌面（不存在的跳过）。
 // 「另存为」不改它（体检 A28）：存储面板自己记住上次访问的文件夹。
-// 拷贝成 PNG 文件（设置 › 截图「截图拷贝为」，2026-11-06）：按下拷贝的那一刻剪贴板里就承诺好一个文件（FileOffer），
+// 拷贝成文件（设置 › 截图「截图拷贝为」，2026-11-06；存成 JPG 时是 JPG）：按下拷贝的那一刻剪贴板里就承诺好一个文件（FileOffer），
 // 文件在拖出目录里，编码、写盘在后面做。
 
 import AppKit
@@ -23,11 +25,115 @@ enum ScreenshotOutput {
   }
 
   /// 拷贝成文件时那一份放哪：拖出目录（ShotShelf.dragDirectory）里一个新的子文件夹，各放各的不撞名；name 给了用给的
-  /// （历史里存过的借存的文件名），没给照快速保存起「截图 日期 时间.png」。**用的时候不删**：对方可能过一会儿才粘
-  /// （跨电脑的剪贴板工具粘的那一刻才来读），启动时清空、换日时删一天以前的（ShotShelf.purgeStaleDragFiles）
-  static func copyFileURL(name: String?) -> URL {
+  /// （历史里存过的借存的文件名），没给照快速保存起「截图 日期 时间.png」（存成 JPG 时 .jpg）。**用的时候不删**：
+  /// 对方可能过一会儿才粘（跨电脑的剪贴板工具粘的那一刻才来读），启动时清空、换日时删一天以前的
+  /// （ShotShelf.purgeStaleDragFiles）。共享钉图时的那一份也放这里
+  static func copyFileURL(name: String?, format: Format = .current()) -> URL {
     let folder = ShotShelf.dragDirectory.appending(path: UUID().uuidString)
-    return name.map { folder.appending(path: $0) } ?? availableURL(in: folder)
+    return name.map { folder.appending(path: $0) } ?? availableURL(in: folder, ext: format.ext)
+  }
+
+  /// 存出去的文件长什么样（产品体检 C6，设置 › 截图 › 高级「存成 JPG」「Retina 屏按 1 倍大小存」；默认都关 = 原大小的 PNG）。
+  /// 管落到盘上的那几份：存储、快速保存、另存为、拖出去、拷贝成文件、共享；拷贝成图像只跟 1 倍（剪贴板里照旧放 PNG：
+  /// 收图像的程序认 PNG / TIFF，JPG 不是都认），截图历史里留的原图不跟（要清晰）
+  nonisolated struct Format: Equatable, Sendable {
+    var jpeg = false
+    var oneX = false
+
+    static func current(_ defaults: UserDefaults = .standard) -> Format {
+      Format(
+        jpeg: defaults.bool(forKey: Prefs.screenshotSavesJPEG),
+        oneX: defaults.bool(forKey: Prefs.screenshotSavesOneX))
+    }
+
+    var type: UTType { jpeg ? .jpeg : .png }
+    var ext: String { jpeg ? "jpg" : "png" }
+
+    /// 拷贝成图像时用的：只跟 1 倍
+    var forClipboard: Format { Format(oneX: oneX) }
+
+    /// 文件名换成这个格式的扩展名（借存过的文件名时：存的时候是 PNG、现在改成了 JPG）
+    func named(_ name: String) -> String {
+      (name as NSString).deletingPathExtension + "." + ext
+    }
+  }
+
+  /// JPG 的质量：常用的 0.85（文件比 PNG 小一个数量级，字边上看不出毛刺）
+  nonisolated static let jpegQuality = 0.85
+
+  /// 按 format 编（白名单第 1 类，@concurrent）。scale 是像素 / 点
+  @concurrent nonisolated static func encoded(_ image: CGImage, scale: CGFloat, as format: Format)
+    async -> Data?
+  {
+    encode(image, scale: scale, as: format)
+  }
+
+  /// 同上，当场编（FileOffer 被读到时、单测）：1 倍时先高质量缩到点的大小，JPG 透明处铺白（窗口截图的阴影、圆角）
+  nonisolated static func encode(_ image: CGImage, scale: CGFloat, as format: Format) -> Data? {
+    guard format != Format() else { return encode(image, scale: scale) }
+    let shrinks = format.oneX && scale > 1
+    let width = shrinks ? max(1, Int((CGFloat(image.width) / scale).rounded())) : image.width
+    let height = shrinks ? max(1, Int((CGFloat(image.height) / scale).rounded())) : image.height
+    var output = image
+    if shrinks || format.jpeg {
+      guard let redrawn = redraw(image, width: width, height: height, opaque: format.jpeg) else {
+        return nil
+      }
+      output = redrawn
+    }
+    let dpi = 72 * (shrinks ? 1 : scale)
+    let data = NSMutableData()
+    guard
+      let destination = CGImageDestinationCreateWithData(
+        data, format.type.identifier as CFString, 1, nil)
+    else { return nil }
+    var properties: [CFString: Any] = [
+      kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi,
+    ]
+    if format.jpeg { properties[kCGImageDestinationLossyCompressionQuality] = jpegQuality }
+    CGImageDestinationAddImage(destination, output, properties as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return data as Data
+  }
+
+  /// 编好的 PNG → 按 format 存出去的那份（默认原样给回）。倍率从 PNG 里写的 DPI 认（72 × 倍率，没写按 1）
+  nonisolated static func exported(_ png: Data, as format: Format) -> Data? {
+    guard format != Format() else { return png }
+    guard let source = CGImageSourceCreateWithData(png as CFData, nil),
+      let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { return nil }
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    let dpi = properties?[kCGImagePropertyDPIWidth] as? Double ?? 72
+    return encode(image, scale: max(1, dpi / 72), as: format)
+  }
+
+  /// 同上，在主线程外（解码、重编是第 1 类）
+  @concurrent nonisolated static func exporting(_ png: Data, as format: Format) async -> Data? {
+    exported(png, as: format)
+  }
+
+  /// 画进一张新图：缩放用高质量插值；opaque 先铺白（JPG 没有透明，不铺的话透明处是黑的）
+  nonisolated private static func redraw(_ image: CGImage, width: Int, height: Int, opaque: Bool)
+    -> CGImage?
+  {
+    // 照原图的色彩空间画；8 位的画布建不起来（扩展范围的空间）就退到 sRGB
+    let alpha: CGImageAlphaInfo = opaque ? .noneSkipLast : .premultipliedLast
+    let spaces = [image.colorSpace, CGColorSpace(name: CGColorSpace.sRGB)].compactMap { $0 }
+    guard
+      let context = spaces.lazy.filter({ $0.model == .rgb }).compactMap({
+        CGContext(
+          data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: $0,
+          bitmapInfo: alpha.rawValue)
+      }).first
+    else { return nil }
+    let rect = CGRect(x: 0, y: 0, width: width, height: height)
+    context.interpolationQuality = .high
+    if opaque {
+      context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+      context.fill(rect)
+    }
+    context.draw(image, in: rect)
+    return context.makeImage()
   }
 
   /// 编码成 PNG（白名单第 1 类，@concurrent）。scale 是像素 / 点，写成 DPI（2x → 144）
@@ -160,14 +266,17 @@ enum ScreenshotOutput {
   /// ⌘S：存进快速保存目录（首次写桌面 / 下载等目录时系统会问一次文件夹访问授权）。
   /// 看保存目录在不在、起名、写盘一起在主线程外（第四轮体检 F4：用户另选的文件夹可能在卡住的网络盘上，mac-native §3）。
   /// 不覆盖（.withoutOverwriting）：同一秒里连存两张，后一张起到了同一个名字的话写的时候报错，重新起名（最多试几次）
+  /// 存出去的是 format 那样的（存成 JPG、1 倍，C6）：换格式也在主线程外
   @discardableResult
-  @concurrent nonisolated static func quickSave(_ png: Data) async throws -> URL {
+  @concurrent nonisolated static func quickSave(_ png: Data, as format: Format) async throws -> URL
+  {
     let folder = directory(
       saved: UserDefaults.standard.string(forKey: Prefs.screenshotSaveDirectory))
+    guard let data = exported(png, as: format) else { throw CocoaError(.fileWriteUnknown) }
     for attempt in 1...5 {
-      let url = availableURL(in: folder)
+      let url = availableURL(in: folder, ext: format.ext)
       do {
-        try png.write(to: url, options: .withoutOverwriting)
+        try data.write(to: url, options: .withoutOverwriting)
         return url
       } catch CocoaError.fileWriteFileExists where attempt < 5 {
         continue
@@ -202,18 +311,20 @@ enum ScreenshotOutput {
   /// 存储面板按 App 记住上次访问的文件夹（系统行为）；选的文件夹也不记成快速保存的目录（体检 A28，同 ⌘⇧5）。
   /// 用不模态的 begin 而不是 runModal：runModal 在主 actor 的任务里会卡住其它主线程任务（流式译文、截图热键）。
   /// 返回存到的文件（取消时为 nil）
+  /// 存的是 format 那样的（C6）：面板只给这一种类型
   @discardableResult
-  static func saveAs(_ png: Data) async throws -> URL? {
+  static func saveAs(_ png: Data, as format: Format) async throws -> URL? {
     let panel = NSSavePanel()
-    panel.allowedContentTypes = [.png]
+    panel.allowedContentTypes = [format.type]
     panel.canCreateDirectories = true
     // ponytail: 建议文件名在主线程上起（saveDirectory 看在不在 + availableURL 查重名），保存目录在卡住的网络盘上时会卡一下
     // 才出面板；升级路径：在主线程外起好名字再开面板
-    panel.nameFieldStringValue = availableURL(in: saveDirectory).lastPathComponent
+    panel.nameFieldStringValue = availableURL(in: saveDirectory, ext: format.ext).lastPathComponent
     // 本 App 不在前台（截图遮罩、钉图都不激活）：激活、提到最前、关掉后还回去都在 FilePanel 里
     let response = await FilePanel.begin(panel)
     guard response == .OK, let url = panel.url else { return nil }
-    try await write(png, to: url, options: .atomic)
+    guard let data = await exporting(png, as: format) else { throw CocoaError(.fileWriteUnknown) }
+    try await write(data, to: url, options: .atomic)
     return url
   }
 }
@@ -232,17 +343,20 @@ extension ScreenshotOutput {
     }
 
     let url: URL
+    /// 文件存成什么样（存成 JPG、1 倍，C6；按下拷贝那一刻的设置）
+    let format: Format
     /// 还没写到盘上的那一份；写好了是 nil（同时放掉图）
     private let pending: Mutex<Source?>
 
-    init(url: URL, source: Source) {
+    init(url: URL, source: Source, format: Format) {
       self.url = url
+      self.format = format
       pending = Mutex(source)
     }
 
     /// 后台编好了：用这份写盘（来读时已经当场写过就不再写）。写好了（或早就写好了）返回 true
     @concurrent func fulfill(_ png: Data) async -> Bool {
-      write { _ in png }
+      write { [format] _ in ScreenshotOutput.exported(png, as: format) }
     }
 
     func pasteboard(
@@ -250,10 +364,10 @@ extension ScreenshotOutput {
       provideDataForType type: NSPasteboard.PasteboardType
     ) {
       // 有人来读、还没写好：当场编码写（只有赶在后台编完之前来读才碰得上，几十到几百毫秒）。写不成就不给
-      let written = write { source in
+      let written = write { [format] source in
         switch source {
-        case .png(let data): data
-        case .image(let image, let scale): ScreenshotOutput.encode(image, scale: scale)
+        case .png(let data): ScreenshotOutput.exported(data, as: format)
+        case .image(let image, let scale): ScreenshotOutput.encode(image, scale: scale, as: format)
         }
       }
       if written { item.setString(url.absoluteString, forType: type) }

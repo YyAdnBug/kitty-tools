@@ -298,6 +298,7 @@ struct ShotHistoryView: View {
         row(String(localized: "另存为…"), "square.and.arrow.down.on.square", key: "⇧⌘S") {
           model.actions.saveAs(item)
         }
+        row(ShelfCard.Command.share.title, "square.and.arrow.up") { model.actions.share(item) }
         row(String(localized: "钉到屏幕"), "pin", key: "T") { model.actions.pin(item) }
         row(String(localized: "识字并拷贝"), "text.viewfinder", key: "⌘O") {
           model.actions.recognize(item)
@@ -306,8 +307,12 @@ struct ShotHistoryView: View {
         row(String(localized: "打开"), "play.rectangle", key: "↩") { model.open(item) }
         // 录制的拷的是文件（第四轮体检 U1：原来只有 ⌘C，这里没有）；录屏另有转成 GIF、压缩（同视频卡）
         row(String(localized: "拷贝"), "doc.on.doc", key: "⌘C") { model.actions.copy(item) }
+        row(ShelfCard.Command.share.title, "square.and.arrow.up") { model.actions.share(item) }
         ForEach(model.jobs(for: item), id: \.self) { job in
           row(job.title, job.symbol) { model.actions.convert(item, job) }
+        }
+        if ShotHistory.canTrim(item) {
+          row(ShelfCard.Command.trim.title, "scissors") { model.trim(item) }
         }
       }
       row(String(localized: "在访达中显示"), "folder", key: "⇧⌘R") { model.reveal(item) }
@@ -353,13 +358,18 @@ struct ShotHistoryView: View {
       Button("拷贝") { model.actions.copy(item) }
       Button(ScreenshotOutput.saveTitle) { model.actions.save(item) }
       Button("另存为…") { model.actions.saveAs(item) }
+      Button(ShelfCard.Command.share.title) { model.actions.share(item) }
       Button("钉到屏幕") { model.actions.pin(item) }
       Button("识字并拷贝") { model.actions.recognize(item) }
     } else {
       Button("打开") { model.open(item) }
       Button("拷贝") { model.actions.copy(item) }
+      Button(ShelfCard.Command.share.title) { model.actions.share(item) }
       ForEach(model.jobs(for: item), id: \.self) { job in
         Button(job.title) { model.actions.convert(item, job) }
+      }
+      if ShotHistory.canTrim(item) {
+        Button(ShelfCard.Command.trim.title) { model.trim(item) }
       }
     }
     Button("在访达中显示") { model.reveal(item) }

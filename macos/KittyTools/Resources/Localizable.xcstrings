@@ -567,12 +567,12 @@
         }
       }
     },
-    "%@要用，授权后可能要重新打开本 App" : {
+    "%@要用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ needs it. You may need to reopen the app after allowing access."
+            "value" : "%@ needs it"
           }
         }
       }
@@ -3021,6 +3021,16 @@
         }
       }
     },
+    "JPG 文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JPG File"
+          }
+        }
+      }
+    },
     "JSON" : {
       "shouldTranslate" : false
     },
@@ -3221,6 +3231,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Virtual environment of a Python project"
+          }
+        }
+      }
+    },
+    "Retina 屏按 1 倍大小存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Retina screenshots at 1x"
           }
         }
       }
@@ -8315,6 +8335,23 @@
         }
       }
     },
+    "search.screenshot.jpeg" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JPG,JPEG,Format,File Size,Compress"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "JPG,JPEG,格式,文件大小,压缩"
+          }
+        }
+      }
+    },
     "search.screenshot.keepsColors" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8362,6 +8399,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "放大镜,取色,色值"
+          }
+        }
+      }
+    },
+    "search.screenshot.oneX" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1x,Scale,Shrink,Size,Resolution,File Size"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 倍,一倍,缩小,尺寸,分辨率,文件大小"
           }
         }
       }
@@ -14029,6 +14083,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "共 %1$lld 条 · 收藏 %2$lld"
+          }
+        }
+      }
+    },
+    "共享…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share…"
           }
         }
       }
@@ -21626,6 +21690,26 @@
         }
       }
     },
+    "存储、拖出去、拷贝、共享的都按这个大小。截图历史里留的原图不变。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used for saving, dragging out, copying and sharing. Originals kept in Screenshot History don’t change."
+          }
+        }
+      }
+    },
+    "存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving, dragging out, copying as a file and sharing all use JPG; copied images stay PNG. Originals kept in Screenshot History don’t change."
+          }
+        }
+      }
+    },
     "存储到「%@」" : {
       "localizations" : {
         "en" : {
@@ -21652,6 +21736,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save options"
+          }
+        }
+      }
+    },
+    "存成 JPG" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as JPG"
           }
         }
       }
@@ -26565,12 +26659,12 @@
         }
       }
     },
-    "录屏要用，授权后可能要重新打开本 App" : {
+    "录屏要用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needed to record the screen. You may need to reopen the app after allowing it."
+            "value" : "Needed to record the screen"
           }
         }
       }
@@ -26615,12 +26709,12 @@
         }
       }
     },
-    "录系统声音要用，授权后可能要重新打开本 App" : {
+    "录系统声音要用" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needed to record system audio. You may need to reopen the app after allowing it."
+            "value" : "Needed to record system audio"
           }
         }
       }
@@ -32442,6 +32536,16 @@
         }
       }
     },
+    "文件格式、框选和识别的细节" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File format, and details for selecting and detecting"
+          }
+        }
+      }
+    },
     "文件没有按时写完" : {
       "localizations" : {
         "en" : {
@@ -35736,16 +35840,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select like a screenshot; double-clicking the selection also starts, and Esc cancels."
-          }
-        }
-      }
-    },
-    "框选和识别的细节" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Details for selecting and detecting"
           }
         }
       }
@@ -40586,6 +40680,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use Backup from %@"
+          }
+        }
+      }
+    },
+    "用 QuickTime Player 修剪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim in QuickTime Player"
           }
         }
       }
@@ -48851,6 +48955,16 @@
         }
       }
     },
+    "选 JPG 文件能粘进聊天和文件夹" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JPG File pastes into chats and folders"
+          }
+        }
+      }
+    },
     "选 PNG 文件时，剪贴板里是一个图片文件，和拷贝一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。" : {
       "localizations" : {
         "en" : {
@@ -49501,6 +49615,16 @@
         }
       }
     },
+    "透明的地方铺白" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transparent areas turn white"
+          }
+        }
+      }
+    },
     "逐级退出，最后取消截图" : {
       "localizations" : {
         "en" : {
@@ -49739,6 +49863,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kitty Tools switches to the new language after it relaunches."
+          }
+        }
+      }
+    },
+    "重新打开本 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch"
           }
         }
       }
@@ -50072,6 +50206,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Long"
+          }
+        }
+      }
+    },
+    "长宽各减半" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Half the width and height"
           }
         }
       }

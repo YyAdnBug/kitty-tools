@@ -194,6 +194,13 @@ enum Prefs {
   /// 同在访达里拷贝一个文件——只搬文字和文件的跨电脑剪贴板（USB 对拷线的配套软件、有的远程工具）也传得过去。
   /// 读它用 copiesShotAsFile
   static let screenshotCopyAs = "screenshotCopyAs"
+  /// 截图存成 JPG（2026-11-27 产品体检 C6，默认关；设置 › 截图 › 高级）：存储、快速保存、另存为、拖出去、拷贝成文件、
+  /// 共享出去的文件是 JPG（质量 ScreenshotOutput.jpegQuality，透明处铺白）；拷贝成图像照旧是 PNG，截图历史里留的原图不跟。
+  /// 读它用 ScreenshotOutput.Format.current
+  nonisolated static let screenshotSavesJPEG = "screenshotSavesJPEG"
+  /// Retina 屏的截图按 1 倍大小存（产品体检 C6，默认关）：同上那几份 + 拷贝成图像都缩成点的大小（长宽各除以倍率）；
+  /// 截图历史里留的原图不跟
+  nonisolated static let screenshotSavesOneX = "screenshotSavesOneX"
   /// 长截图自动滚动的速度（长截图面板按钮行上面那一行，记住上次；2026-11-04 用户反馈太快；ScrollSpeed 的 rawValue）：
   /// 每秒滚出 0.3 / 0.6 / 1.2 个选区高，normal 是默认
   static let scrollCaptureSpeed = "scrollCaptureSpeed"
@@ -783,6 +790,8 @@ enum Prefs {
       screenshotPlacement: ShotPlacement.corner.rawValue,
       screenshotToolbarAlign: "right",
       screenshotCopyAs: "image",
+      screenshotSavesJPEG: false,
+      screenshotSavesOneX: false,
       scrollCaptureSpeed: ScrollSpeed.normal.rawValue,
       screenshotKeepsColors: false,
       screenshotShowsHint: true,
