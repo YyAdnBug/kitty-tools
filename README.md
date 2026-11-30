@@ -9,7 +9,7 @@
 <h1 align="center">Kitty Tools</h1>
 
 <p align="center">
-  纯原生的效率工具，macOS 版和 Windows 版各写一套：剪贴板历史 · 启动器 · 翻译 · 截图 · 录屏录音 · 便签 · 提醒 · 启动台 · 状态屏 · 程序坞预览 · 访达右键 · 刘海岛 · 保持唤醒 · 平滑滚动 · App 快捷键 · 键位映射 · 睡眠关蓝牙
+  剪贴板、截图、翻译、搜索，一个菜单栏 App 都管了：纯原生、轻、免费，数据存在你自己的电脑上。macOS 版和 Windows 版各写一套。
 </p>
 
 <p align="center">

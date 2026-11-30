@@ -9,7 +9,7 @@
 <h1 align="center">Kitty Tools</h1>
 
 <p align="center">
-  Native productivity tools, written separately for macOS and Windows: Clipboard History · Launcher · Translate · Screenshot · Screen and Audio Recording · Notes · Reminders · Launchpad · Status Screen · Dock Preview · Finder Menu · Notch · Keep Awake · Smooth Scrolling · App Shortcuts · Key Remapping · Bluetooth Sleep
+  Clipboard, screenshots, translation and search in one menu bar app — fully native, lightweight and free, with your data kept on your own computer. Written separately for macOS and Windows.
 </p>
 
 <p align="center">
