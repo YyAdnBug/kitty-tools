@@ -65,7 +65,7 @@
 | 刘海岛的系统一瞬提示（2026-11-13，§10「刘海岛扩展」D1，只在 `Shell/SystemNotices.swift`）：IOKit `IOPSNotificationCreateRunLoopSource` / `IOPSCopyPowerSourcesInfo` / `IOPSCopyPowerSourcesList` / `IOPSGetPowerSourceDescription`；CoreAudio `AudioObjectAddPropertyListenerBlock`（默认输出设备）/ `AudioObjectGetPropertyData`（设备名、传输类型）；Network `NWPathMonitor` | 10.x / 10.x / 10.14 | 接上 / 拔掉电源和电量、耳机连上、断网 / 恢复；都是有变化才通知，开关开着才监听、不要授权 |
 | 平滑滚动插件（2026-11-17，§10「平滑滚动」）：CoreGraphics `CGEvent.tapCreate`（只在 `SmoothScroll/ScrollTap.swift`，第三处事件拦截）、`CGEvent(scrollWheelEvent2Source:)` + `post`（合成的像素滚动）；Synchronization `Mutex` / `Atomic`（主线程和滚动线程之间） | 10.4 / 10.5 / 15 | 接住鼠标滚轮、在单独的线程上滑出去；要「辅助功能」授权，插件添加着才建拦截 |
 | 剪贴板的片段展开（2026-11-22，§10「片段展开」）：CoreGraphics `CGEvent.tapCreate`（只在 `SnippetExpand/KeywordTap.swift`，第五处事件拦截，先只听）、Carbon TIS（当前输入源是不是输入法，只在主线程）、辅助功能 `AXTextInputMarkedRange`（正在组字的范围）、`CGWindowListCopyWindowInfo`（输入法候选窗，只读属主和层级）；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 认出打的关键词、换成片段；要「辅助功能」授权，设置 › 剪贴板「打关键词展开片段」开着（默认开）、有片段设了关键词才建拦截 |
-| 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，只收指针移动）、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键；快进快退的 ← / → 是 `CGEvent(keyboardEventSource:)`）、`NSRunningApplication.activate`（切换 App）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、切换 App、快进快退、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
+| 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，只收指针移动和左右键：钉指针、三到五指按下去的点按算轻点）、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键；快进快退的 ← / → 是 `CGEvent(keyboardEventSource:)`）、`NSRunningApplication.activate`（切换 App）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、切换 App、快进快退、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
 | 提醒的专注模式滤镜（2026-11-17，§10「提醒」B1，只在 `Reminders/ReminderFocus.swift`）：AppIntents `SetFocusFilterIntent`、`AppEnum`（`current`、`suggestedFocusFilters`） | 13 | 用户在 系统设置 › 专注模式 里给某个模式加「提醒」滤镜，那个模式开着时到点的提醒先压着；不要授权，构建时 Xcode 自动抽 `Metadata.appintents`（没做 App Intents 扩展） |
 | 系统专注模式（2026-11-17，§10「专注模式」，只在 `Shell/SystemFocus.swift`）：系统自带的 `/usr/bin/log`（`stream` 常驻、`show --last 7d` 起来时查一次，都只放 donotdisturbd 的「Did receive state update」那一行进来；`Subprocess.lines` / `run`） | — | 认出现在开着哪个专注模式（编号、名字、SF 符号名、颜色名，自定义的也有）：刘海上提示、提醒按它压着；不要授权、不用私有接口。日志的写法不是接口，读不到退回滤镜 |
 | `os.Logger`、Swift Testing | 11 / Xcode 16 | 日志、单元测试 |
@@ -2597,6 +2597,13 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
     目标前面 `app:<bundle id>;`（bundle id 只认字母数字点连字符，坏的整行当认不出的留着）；清掉目标连 App 一起清。主线程上
     `TrackpadGestureBindings.applies(_:front:)` 看前台：不是那个 App 时这一种当没设——轻点 / 双击怎么分也看它（双击只在别的 App 里
     设了时这里的轻点不等），他也是这样。
+  - **三到五指按下去的点按算轻点**（他的 capturedClick / consumePress；扩大第六处拦截，用户 2026-11-30「吞掉，算轻点」）：原来真按下去时系统照样点一下指针下面的东西、手势也算一下；
+    现在第六处拦截（`EdgePointer`）在有手指数绑了轻点或双击、有辅助功能授权时另收左右键：鼠标按下的那一刻，哪个触控板上正按着
+    三到五根没挪过的手指（长按的候选）、这种手指数的轻点或双击在前台这个 App 里做，识别器就把那一下记成用掉了
+    （`FingerGesture.consumePress`：抬手不再算轻点、按久了不再算长按），这次点按的按下、拖动、抬起都吞掉，抬起时交一次轻点
+    （`GestureTracker.deliverTap`，主线程照样分轻点 / 双击）。不认领的照常。角落不认领（照旧让给点按，上面「角落」）；系统的三指
+    拖移开着时三指不认领（三指一放上去系统就发按下、拖动，认领了三指拖移就整个没了；开关只在 apply 时读，ponytail）。
+    没有辅助功能授权时不接（不为它要授权：默认的四指轻点不该一添加就要授权），按下去照旧两边都响应。
 - **边缘滑动**（2026-11-30，issue #59 后续，用户：「按照提供的 App 来，他有的功能都放进来」；E1 = 识别 + 钉指针 + 亮度 / 音量，
   E2 = 切换 App、快进快退）：
   - 四条边（左边 / 右边 / 上边 / 下边）各选一种：关 / 亮度 / 音量 / 切换 App / 快进快退（方向键）。

@@ -162,6 +162,14 @@ nonisolated struct FingerGesture {
     return fingers
   }
 
+  /// 这几根手指按下去了（他的 consumePress，E3）：正是长按的候选时记成用掉了——抬起来不再算轻点、按久了不再算长按，那一下由
+  /// 按下去的点按算（EdgePointer 吞掉点按、抬起时交一次轻点）；返回几根手指，不是候选 nil
+  mutating func consumePress() -> Int? {
+    guard let fingers = holdCandidate else { return nil }
+    consumed = true
+    return fingers
+  }
+
   /// 喂一帧（时间是框架给的，秒）：全抬起来的那一帧可能是轻点、滑动停了，按着的那几帧可能到了长按、滑动走了几步。
   /// slides：设了动作的边和每步多远（归一化），只有它们开得了滑动；allowed false = 正在滑的这一段不许了（停下、不算数）
   mutating func update(

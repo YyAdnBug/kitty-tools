@@ -21,6 +21,8 @@
 // 切换 App、快进快退要知道前台换到了谁：有边设了这两种时听 NSWorkspace 的激活通知（watchFront），记进切换 App 的先后、告诉识别器
 // （快进快退的边只在前台是浏览器、视频播放器时开，开了以后前台换了就停）。切换 App 每一步都重重地打一下触感（他的 emphasis），
 // 停下时 commit（抬起来）才换过去；换识别器、退订时不换、收起面板。
+// 三到五指按下去的点按算轻点（E3，他的 capturedClick）：有手指数绑了轻点或双击、有辅助功能授权时，EdgePointer 那处拦截另收鼠标键，
+// 按下时问识别器认不认领（claimClick），认领了的那次点按整个吞掉、抬起时交一次轻点（clickFingers 定哪几种手指数接）。
 
 import AppKit
 import Carbon.HIToolbox
@@ -31,9 +33,10 @@ import Synchronization
 /// 快进快退的边只在前台是浏览器、视频播放器时开，开了以后前台换了 App 就停（他的 permitsSlide / slideTargets）：前台是谁由主线程
 /// 在它换了时写进来（setFront），每个设备记下开这一段时的前台。**必须 `nonisolated`**（G1，同 PinchTracker）
 nonisolated final class GestureTracker: Sendable {
-  /// 前台 App：pid（0 = 不知道）、能不能快进快退
+  /// 前台 App：pid（0 = 不知道）、bundle id（按下去的点按看限定的 App）、能不能快进快退
   struct Front: Equatable, Sendable {
     var pid: pid_t = 0
+    var bundle: String?
     var seeks = false
   }
 
@@ -54,6 +57,8 @@ nonisolated final class GestureTracker: Sendable {
   private let edges: [FingerGesture.Edge: Double]
   private let withoutSeek: [FingerGesture.Edge: Double]
   private let seekEdges: Set<FingerGesture.Edge>
+  /// 几根手指按下去的点按算轻点（E3）：手指数 → 它的轻点、双击各限定在哪个 App（nil = 哪里都做）
+  private let clicks: [Int: [String?]]
   /// 边缘滑动时钉指针（有边设了动作时才有）
   private let pin: PointerPinShared?
   /// 设备、认出的那一下、那一帧的时间
@@ -62,7 +67,7 @@ nonisolated final class GestureTracker: Sendable {
   init(
     taps: Set<Int>, holds: Set<Int>, corners: Set<FingerGesture.Corner>,
     edges: [FingerGesture.Edge: Double] = [:], seekEdges: Set<FingerGesture.Edge> = [],
-    pin: PointerPinShared? = nil,
+    clicks: [Int: [String?]] = [:], pin: PointerPinShared? = nil,
     onEvent: @escaping @Sendable (UInt, FingerGesture.Event, Double) -> Void
   ) {
     self.taps = taps
@@ -71,12 +76,36 @@ nonisolated final class GestureTracker: Sendable {
     self.edges = edges
     self.seekEdges = seekEdges
     withoutSeek = edges.filter { !seekEdges.contains($0.key) }
+    self.clicks = clicks
     self.pin = pin
     self.onEvent = onEvent
   }
 
   /// 前台换了（主线程，NSWorkspace 的激活通知）
   func setFront(_ value: Front) { front.withLock { $0 = value } }
+
+  /// 拦截线程上来了一次鼠标按下（他的 mouseEvent 里按下那一段）：哪个设备上正按着三到五根没挪过的手指、这种手指数的轻点或双击
+  /// 在前台这个 App 里做，就把那一下记成用掉了（抬起来不再算轻点）、返回设备和手指数，这次点按归它；不是 nil（点按照常）
+  func claimClick() -> (device: UInt, fingers: Int)? {
+    guard !clicks.isEmpty else { return nil }
+    let bundle = front.withLock { $0.bundle }
+    return gestures.withLock { table in
+      for (device, var entry) in table {
+        guard let fingers = entry.gesture.holdCandidate,
+          clicks[fingers]?.contains(where: { $0 == nil || $0 == bundle }) == true,
+          entry.gesture.consumePress() != nil
+        else { continue }
+        table[device] = entry
+        return (device, fingers)
+      }
+      return nil
+    }
+  }
+
+  /// 吞掉的那次点按抬起来了：交一次轻点（同全抬起来时认出的轻点，主线程照样分轻点 / 双击）
+  func deliverTap(device: UInt, fingers: Int) {
+    onEvent(device, .tap(fingers: fingers), ProcessInfo.processInfo.systemUptime)
+  }
 
   func feed(device: UInt, frame: TouchFrame) {
     let front = self.front.withLock { $0 }
@@ -175,6 +204,8 @@ final class TrackpadGestures: NSObject {
     var edges: [FingerGesture.Edge: Double] = [:]
     /// 其中设了快进快退的（只在浏览器、视频播放器在前台时开）
     var seekEdges: Set<FingerGesture.Edge> = []
+    /// 几根手指按下去的点按算轻点（有辅助功能授权时才有，clickFingers）
+    var clicks: [Int: [String?]] = [:]
   }
 
   /// 真的去做（AppDelegate 接：动作走 run、命令走启动器；停用的 App、状态屏、录快捷键时不做）
@@ -258,13 +289,32 @@ final class TrackpadGestures: NSObject {
     if !edges.isEmpty, !Permissions.isAccessibilityTrusted { edges = [:] }
     let effects = Set(edges.keys.compactMap { slides[$0]?.effect })
     let seekEdges = Set(edges.keys.filter { slides[$0]?.effect == .seek })
-    let wanted =
+    var wanted =
       added ? Self.listening(for: bindings.active, edges: edges, seekEdges: seekEdges) : nil
-    pointer.apply(on: !edges.isEmpty)
-    watchFront(effects.contains(.switchApps) || effects.contains(.seek))
+    if wanted != nil, Permissions.isAccessibilityTrusted {
+      wanted?.clicks = Self.clickFingers(
+        bindings, threeFingerDrag: TrackpadSystemConflicts.current().drag)
+    }
+    let clicks = !(wanted?.clicks.isEmpty ?? true)
+    pointer.apply(pin: !edges.isEmpty, clicks: clicks)
+    watchFront(effects.contains(.switchApps) || effects.contains(.seek) || clicks)
     guard wanted != listening else { return }
     listening = wanted
     if wanted == nil { stop() } else { subscribe() }
+  }
+
+  /// 哪几种手指数按下去的点按算轻点（他的 mouseEvent：绑了轻点或双击的）、各限定在哪个 App。系统的三指拖移开着时三指不算——
+  /// 三指一放上去系统就发按下、拖动，算成轻点就把三指拖移整个吞了
+  /// ponytail: 三指拖移的开关只在 apply 时读（偏好变了、回到前台、醒来）；在系统设置里刚打开、还没切回来的那一阵三指拖移会被吞
+  static func clickFingers(_ bindings: TrackpadGestureBindings, threeFingerDrag: Bool) -> [Int:
+    [String?]]
+  {
+    var clicks: [Int: [String?]] = [:]
+    for gesture in bindings.active where gesture.kind != .hold {
+      guard let fingers = gesture.fingers, !(fingers == 3 && threeFingerDrag) else { continue }
+      clicks[fingers, default: []].append(bindings.apps[gesture])
+    }
+    return clicks
   }
 
   /// 授权显示有、钉指针的拦截却建不起来（设置页说一句）
@@ -281,10 +331,13 @@ final class TrackpadGestures: NSObject {
     switcher.cancel()
     let tracker = GestureTracker(
       taps: listening.taps, holds: listening.holds, corners: listening.corners,
-      edges: listening.edges, seekEdges: listening.seekEdges,
+      edges: listening.edges, seekEdges: listening.seekEdges, clicks: listening.clicks,
       pin: listening.edges.isEmpty ? nil : pointer.shared,
       onEvent: Self.forwarder(to: self, generation: generation))
     tracker.setFront(Self.front(NSWorkspace.shared.frontmostApplication))
+    pointer.shared.clicks.withLock {
+      $0 = ClickCapture(tracker: listening.clicks.isEmpty ? nil : tracker)
+    }
     watchClicks(!listening.corners.isEmpty)
     self.tracker = tracker
     Touchpad.shared.subscribe(
@@ -302,6 +355,7 @@ final class TrackpadGestures: NSObject {
     cadences = [:]
     switcher.cancel()
     watchClicks(false)
+    pointer.shared.clicks.withLock { $0 = ClickCapture() }
     guard tracker != nil else { return }
     tracker = nil
     Touchpad.shared.unsubscribe(Self.key)
@@ -430,7 +484,8 @@ final class TrackpadGestures: NSObject {
   /// 交给识别器的前台：pid、能不能快进快退
   static func front(_ app: NSRunningApplication?) -> GestureTracker.Front {
     GestureTracker.Front(
-      pid: app?.processIdentifier ?? 0, seeks: EdgeEffect.seeks(app?.bundleIdentifier))
+      pid: app?.processIdentifier ?? 0, bundle: app?.bundleIdentifier,
+      seeks: EdgeEffect.seeks(app?.bundleIdentifier))
   }
 
   /// 挂上 / 摘掉鼠标按下的监听（绑了角落才挂；不要授权）。只记时刻，本地的原样放过

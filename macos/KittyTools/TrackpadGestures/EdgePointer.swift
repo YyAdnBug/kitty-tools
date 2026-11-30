@@ -3,8 +3,12 @@
 // Jiao77）main.swift 的 updateCursor / warpCursor / mouseEvent：一根手指落在设了动作的边上时记下指针在哪，认出是滑动的那一刻把指针
 // 挪回那里，之后滑着的每一次「指针移动」都吞掉、再挪回去；滑动停了（抬起来、离开这条边、落下第二根手指）就松开；0.35 秒没收到这个
 // 触控板的帧也松开（触控板断开时可能收不到抬手那一帧，指针要能自己恢复）。
+// 同一处拦截另管「几根手指按下去的点按算轻点」（E3，2026-11-30，照他的 capturedClick）：三到五根手指没挪过、按了下去，这种手指数
+// 绑了轻点或双击（在前台这个 App 里做）时，把这次点按的按下、拖动、抬起都吞掉，抬起时交一次轻点（ClickCapture；识别器那一下
+// 记成用掉了，抬手时不再重复算）。角落不接（照旧让给系统的点按）。
 // **全仓库第六处事件拦截**（mac-overlay-panel §11）。红线：
-// - 只收「指针移动」（mouseMoved），只在钉着时吞；拖动、点按、滚轮、按键一概不收。会话层、头插、会吞事件
+// - 只收「指针移动」（mouseMoved，有边设了动作时），只在钉着时吞；有手指数要接按下去的点按时另收左右键的按下、拖动、抬起，只吞
+//   归了手势的那一次。滚轮、按键一概不收。会话层、头插、会吞事件
 // - 拦截在**单独的线程**上（Thread + 自己的 run loop，同 MediaKeys / ScrollTap / FinderKeys / KeywordTap）：Kitty 主线程卡住时
 //   全系统的指针不跟着卡；回调里不碰主线程、不碰 AppKit，只读写 PointerPinShared（Mutex 护着的钉在哪、Atomic 的「拦截建着」）
 // - 钉没钉、钉在哪由框架线程（识别器，GestureTracker）写：读指针位置（CGEvent(source: nil).location）、认出滑动那一刻挪回去
@@ -75,10 +79,52 @@ nonisolated struct PointerPin: Equatable, Sendable {
   mutating func release() { pin = nil }
 }
 
-/// 框架线程、拦截线程、主线程共用的：钉在哪、拦截建着几个（重建时新的建好了、旧的还没撤完那一下会是 2，同 ScrollShared）。
-/// NSObject：主线程要往拦截线程上排 wake
+/// 按下去的点按算轻点（他的 capturedClick；纯的，单测喂）：拦截线程上每来一次鼠标键的事件问它吞不吞
+nonisolated struct ClickCapture: Sendable {
+  /// 吞着的这一次：哪个键的抬起、拖动，归哪个设备几根手指
+  struct Held: Equatable, Sendable {
+    var up: CGEventType
+    var drag: CGEventType
+    var device: UInt
+    var fingers: Int
+  }
+
+  /// 在接点按的识别器（主线程订阅时放进来；没有手指数要接时 nil）
+  var tracker: GestureTracker?
+  private(set) var held: Held?
+
+  /// 一次鼠标键的事件：吞不吞，吞掉的那次抬起来了交给谁。claim 是识别器认领（GestureTracker.claimClick）
+  mutating func event(_ type: CGEventType, claim: () -> (device: UInt, fingers: Int)?)
+    -> (swallow: Bool, tap: (device: UInt, fingers: Int)?)
+  {
+    if let current = held {
+      if type == current.drag { return (true, nil) }
+      if type == current.up {
+        held = nil
+        return (true, (current.device, current.fingers))
+      }
+      return (false, nil)
+    }
+    let pair: (CGEventType, CGEventType)? =
+      switch type {
+      case .leftMouseDown: (.leftMouseUp, .leftMouseDragged)
+      case .rightMouseDown: (.rightMouseUp, .rightMouseDragged)
+      default: nil
+      }
+    guard let (up, drag) = pair, let claimed = claim() else { return (false, nil) }
+    held = Held(up: up, drag: drag, device: claimed.device, fingers: claimed.fingers)
+    return (true, nil)
+  }
+
+  /// 拦截被系统停了一下：吞着的那次作废（抬起照常放行，他的做法）
+  mutating func reset() { held = nil }
+}
+
+/// 框架线程、拦截线程、主线程共用的：钉在哪、接点按的那一份、拦截建着几个（重建时新的建好了、旧的还没撤完那一下会是 2，同
+/// ScrollShared）。NSObject：主线程要往拦截线程上排 wake
 nonisolated final class PointerPinShared: NSObject, Sendable {
   let pin = Mutex(PointerPin())
+  let clicks = Mutex(ClickCapture())
   let listening = Atomic<Int>(0)
 
   /// 框架线程上，一个设备的一帧识别完之后：照这个设备上滑动走到哪了钉 / 松，认出滑动的那一刻把指针挪回去。拦截没建着时不钉
@@ -108,20 +154,37 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
   private var generation = 0
   /// 授权显示有、拦截却建不起来（或者端口自己失效了）：不每次偏好变化都重试，等下一次 reset（设置页照它说一句）
   private(set) var failed = false
+  /// 建着的拦截收哪些事件
+  private var mask: CGEventMask = 0
 
-  /// 要不要拦（至少一条边设了动作、有辅助功能授权）：没变不动
-  func apply(on: Bool) {
-    guard on else {
+  /// 要不要拦：pin = 至少一条边设了动作，clicks = 有手指数要接按下去的点按（都要辅助功能授权，调用方看）。没变不动，要收的变了重建
+  func apply(pin: Bool, clicks: Bool) {
+    let wanted = Self.mask(pin: pin, clicks: clicks)
+    guard wanted != 0 else {
       failed = false
       stop()
       return
     }
+    if thread != nil, wanted != mask { stop() }
     guard thread == nil, !failed else { return }
     generation += 1
+    mask = wanted
     let current = generation
-    thread = Self.start(shared: shared) { [weak self] in
+    thread = Self.start(shared: shared, mask: wanted) { [weak self] in
       Task { @MainActor in self?.tapFailed(current) }
     }
+  }
+
+  /// 收哪些：钉指针收指针移动，接点按收左右键的按下、拖动、抬起
+  nonisolated static func mask(pin: Bool, clicks: Bool) -> CGEventMask {
+    var types: [CGEventType] = pin ? [.mouseMoved] : []
+    if clicks {
+      types += [
+        .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp,
+        .rightMouseDragged,
+      ]
+    }
+    return types.reduce(0) { $0 | CGEventMask(1) << CGEventMask($1.rawValue) }
   }
 
   /// 回到前台、醒来、辅助功能的名单变了：拆掉，下一次 apply 重建（建不起来那次也再试）
@@ -155,10 +218,10 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
 
   /// 起一条拦截线程：建拦截、转 run loop，直到 stop。建不起来、端口自己失效了（不是 stop 停的）时调 failed（在那条线程上调）
   nonisolated private static func start(
-    shared: PointerPinShared, failed: @escaping @Sendable () -> Void
+    shared: PointerPinShared, mask: CGEventMask, failed: @escaping @Sendable () -> Void
   ) -> Thread {
     let thread = Thread {
-      if !run(shared: shared) { failed() }
+      if !run(shared: shared, mask: mask) { failed() }
     }
     thread.name = "kitty.edge-pointer"
     thread.qualityOfService = .userInteractive
@@ -167,12 +230,12 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
   }
 
   /// 线程的全部；false = 拦截没建起来，或者没让它停它自己停了
-  nonisolated private static func run(shared: PointerPinShared) -> Bool {
+  nonisolated private static func run(shared: PointerPinShared, mask: CGEventMask) -> Bool {
     let box = Box(shared: shared)
     guard
       let port = CGEvent.tapCreate(
         tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-        eventsOfInterest: CGEventMask(1) << CGEventMask(CGEventType.mouseMoved.rawValue),
+        eventsOfInterest: mask,
         callback: { _, type, event, refcon in
           guard let refcon else { return Unmanaged.passUnretained(event) }
           let box = Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue()
@@ -192,6 +255,7 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
     }
     shared.listening.subtract(1, ordering: .relaxed)
     shared.pin.withLock { $0.release() }
+    shared.clicks.withLock { $0.reset() }
     CGEvent.tapEnable(tap: port, enable: false)
     CFMachPortInvalidate(port)
     withExtendedLifetime(box) {}
@@ -205,6 +269,7 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
       // 先判这个（这时 event 里是什么没有保证），当场重新打开、松开
       if let port = box.port { CGEvent.tapEnable(tap: port, enable: true) }
       box.shared.pin.withLock { $0.release() }
+      box.shared.clicks.withLock { $0.reset() }
       return false
     case .mouseMoved:
       let now = ProcessInfo.processInfo.systemUptime
@@ -214,6 +279,16 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
         return false
       }
       return true
+    case .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp,
+      .rightMouseDragged:
+      // 认领在锁外面做（识别器有自己的锁；吞着一次时、不是按下时不认领）。held 只在这条线程上改，两次进锁之间不会变
+      let (tracker, idle) = box.shared.clicks.withLock { ($0.tracker, $0.held == nil) }
+      guard let tracker else { return false }
+      let claimed =
+        idle && (type == .leftMouseDown || type == .rightMouseDown) ? tracker.claimClick() : nil
+      let result = box.shared.clicks.withLock { $0.event(type) { claimed } }
+      if let tap = result.tap { tracker.deliverTap(device: tap.device, fingers: tap.fingers) }
+      return result.swallow
     default:
       return false
     }

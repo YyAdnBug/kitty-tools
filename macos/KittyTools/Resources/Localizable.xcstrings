@@ -45821,12 +45821,12 @@
         }
       }
     },
-    "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；一个都没设时什么都不读" : {
+    "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；有辅助功能授权时另看鼠标键，几根手指一起按下去的那一下算轻点、不再点到东西；一个都没设时什么都不读" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads your fingers on the trackpad only while a gesture is set, and only acts on taps and holds that don’t move. With a corner set, it also watches when the mouse button goes down and skips taps the system turned into a click. With an edge swipe set, it also watches pointer movement and holds the pointer in place only while you slide. With Switch Apps or Seek set, it also notes which app comes to the front. Reads nothing when none is set"
+            "value" : "Reads your fingers on the trackpad only while a gesture is set, and only acts on taps and holds that don’t move. With a corner set, it also watches when the mouse button goes down and skips taps the system turned into a click. With an edge swipe set, it also watches pointer movement and holds the pointer in place only while you slide. With Switch Apps or Seek set, it also notes which app comes to the front. With Accessibility access, it also watches the mouse button, so a press with several fingers counts as a tap and doesn’t click anything. Reads nothing when none is set"
           }
         }
       }

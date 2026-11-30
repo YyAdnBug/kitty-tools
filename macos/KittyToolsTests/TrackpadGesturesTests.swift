@@ -1004,3 +1004,102 @@ struct TrackpadGestureTargetTests {
     #expect(up.flags == [.maskControl, .maskNumericPad, .maskSecondaryFn])
   }
 }
+
+/// E3：三到五根手指按下去的点按算轻点（他的 capturedClick / consumePress）
+@MainActor
+struct TrackpadClickTests {
+  private static func fingers(_ count: Int, x: Double = 0.4) -> [TouchPoint] {
+    (0..<count).map { TouchPoint(id: Int32($0 + 1), x: x + Double($0) * 0.08, y: 0.5, state: 4) }
+  }
+
+  /// 识别器：按下去认领了的那一下抬起来不再算轻点、按久了不再算长按；没挪过的三到五指才认领，单指、挪过的不认
+  @Test func consumedPressIsNotATapOrHold() {
+    var gesture = FingerGesture()
+    #expect(gesture.update(Self.fingers(4), at: 0) == nil)
+    #expect(gesture.consumePress() == 4)
+    #expect(gesture.consumePress() == nil)
+    #expect(gesture.update(Self.fingers(4), at: 1) == nil)
+    #expect(gesture.update([], at: 1.1) == nil)
+    var quick = FingerGesture()
+    _ = quick.update(Self.fingers(3), at: 0)
+    #expect(quick.consumePress() == 3)
+    #expect(quick.update([], at: 0.1) == nil)
+    var single = FingerGesture()
+    _ = single.update(Self.fingers(1), at: 0)
+    #expect(single.consumePress() == nil)
+    var moved = FingerGesture()
+    _ = moved.update(Self.fingers(4), at: 0)
+    _ = moved.update(Self.fingers(4, x: 0.5), at: 0.05)
+    #expect(moved.consumePress() == nil)
+  }
+
+  /// 拦截那一半：认领了的按下吞掉、拖动吞掉、抬起吞掉并交一次轻点；没认领的、别的键照常；被系统停了一下作废
+  @Test func captureSwallowsTheWholeClick() {
+    var capture = ClickCapture()
+    #expect(capture.event(.leftMouseDown) { nil }.swallow == false)
+    #expect(capture.event(.leftMouseUp) { (1, 4) }.swallow == false)
+    #expect(capture.event(.leftMouseDown) { (7, 4) }.swallow)
+    #expect(capture.event(.leftMouseDragged) { nil }.swallow)
+    #expect(capture.event(.rightMouseUp) { nil }.swallow == false)
+    let up = capture.event(.leftMouseUp) { nil }
+    #expect(up.swallow && up.tap?.device == 7 && up.tap?.fingers == 4)
+    #expect(capture.held == nil)
+    #expect(capture.event(.rightMouseDown) { (2, 5) }.swallow)
+    #expect(capture.event(.leftMouseUp) { nil }.swallow == false)
+    capture.reset()
+    #expect(capture.event(.rightMouseUp) { nil }.swallow == false)
+    #expect(EdgePointer.mask(pin: false, clicks: false) == 0)
+    #expect(EdgePointer.mask(pin: true, clicks: false) == 1 << CGEventType.mouseMoved.rawValue)
+    #expect(EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.mouseMoved.rawValue) == 0)
+    #expect(EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.rightMouseDown.rawValue) != 0)
+  }
+
+  /// 哪几种手指数接点按：绑了轻点或双击的（长按不算），各带限定的 App；三指拖移开着时三指不接
+  @Test func clickFingersFollowTheBindings() {
+    let bindings = TrackpadGestureBindings(
+      text: "3.tap=action:clipboard\n4.hold=action:clipboard\n5.doubleTap=app:com.apple.Safari;system:mute")
+    #expect(
+      TrackpadGestures.clickFingers(bindings, threeFingerDrag: false) == [
+        3: [nil], 5: ["com.apple.Safari"],
+      ])
+    #expect(TrackpadGestures.clickFingers(bindings, threeFingerDrag: true) == [5: ["com.apple.Safari"]])
+  }
+
+  /// 识别器认领：按着的手指数要接、前台在限定的 App 里才认领；认领了的那一下抬手不再出轻点，抬起交的那一次才是
+  @Test func trackerClaimsOnlyBoundPresses() {
+    let box = ClickEventBox()
+    let tracker = GestureTracker(
+      taps: [4, 5], holds: [], corners: [], clicks: [4: [nil], 5: ["com.apple.Safari"]],
+      onEvent: box.onEvent)
+    tracker.setFront(.init(pid: 1, bundle: "com.apple.finder"))
+    tracker.feed(device: 3, frame: TouchFrame(time: 0, touches: Self.fingers(5)))
+    #expect(tracker.claimClick() == nil)
+    tracker.feed(device: 3, frame: TouchFrame(time: 0.1, touches: []))
+    #expect(box.take() == [.tap(fingers: 5)])
+    tracker.setFront(.init(pid: 2, bundle: "com.apple.Safari"))
+    tracker.feed(device: 3, frame: TouchFrame(time: 1, touches: Self.fingers(5)))
+    let claimed = tracker.claimClick()
+    #expect(claimed?.device == 3 && claimed?.fingers == 5)
+    tracker.feed(device: 3, frame: TouchFrame(time: 1.1, touches: []))
+    #expect(box.take().isEmpty)
+    tracker.deliverTap(device: 3, fingers: 5)
+    #expect(box.take() == [.tap(fingers: 5)])
+    tracker.feed(device: 4, frame: TouchFrame(time: 2, touches: Self.fingers(3)))
+    #expect(tracker.claimClick() == nil)
+  }
+}
+
+nonisolated private final class ClickEventBox: Sendable {
+  let events = Mutex<[FingerGesture.Event]>([])
+
+  var onEvent: @Sendable (UInt, FingerGesture.Event, Double) -> Void {
+    { [self] _, event, _ in events.withLock { $0.append(event) } }
+  }
+
+  func take() -> [FingerGesture.Event] {
+    events.withLock {
+      defer { $0 = [] }
+      return $0
+    }
+  }
+}
