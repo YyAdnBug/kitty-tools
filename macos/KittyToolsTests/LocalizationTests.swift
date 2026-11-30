@@ -790,7 +790,8 @@ struct LocalizationTests {
     #expect(!chose.kept && chose.after[Prefs.appleLanguages] as? [String] == ["en"])
   }
 
-  /// 翻译的第一 / 第二语言：新装、系统英文在中文前面时明写成英语 / 简体中文；别的情况不写（注册的默认值不动）
+  /// 翻译的第一 / 第二语言（产品体检 A8）：新装时第一语言跟系统语言列表里最靠前的、支持的那一种，第二语言英语（第一语言是
+  /// 英语时简体中文）；推出来就是注册的默认值（简体中文 / 英语）、或者一种都不支持的不写
   @Test func seedsTranslateLanguagesOnNewInstall() throws {
     func run(_ stored: [String: Any], system: [String]) throws -> [String: Any] {
       let name = "kitty-tests.translate-lang.\(UUID().uuidString)"
@@ -800,13 +801,36 @@ struct LocalizationTests {
       Lang.seedNewInstall(defaults, domainName: name, system: system)
       return defaults.persistentDomain(forName: name) ?? [:]
     }
-    let fresh = try run([:], system: ["en-CN", "zh-Hans-CN"])
-    #expect(fresh[Prefs.translateFirst] as? String == "en")
-    #expect(fresh[Prefs.translateSecond] as? String == "zh-Hans")
-    #expect(try run([:], system: ["ja-JP", "en-US"])[Prefs.translateFirst] as? String == "en")
-    // 中文在前、没有中英文：不写
+    func pair(_ system: [String]) throws -> [String?] {
+      let after = try run([:], system: system)
+      return [after[Prefs.translateFirst] as? String, after[Prefs.translateSecond] as? String]
+    }
+    // 简体中文（不管后面有没有英语）：就是注册的默认值，不写
     #expect(try run([:], system: ["zh-Hans-CN", "en-CN"]).isEmpty)
-    #expect(try run([:], system: ["de-DE"]).isEmpty)
+    #expect(try run([:], system: ["zh-Hans-CN"]).isEmpty)
+    // 繁体：写明的书写体、按地区补的都算
+    #expect(try pair(["zh-Hant-TW"]) == ["zh-Hant", "en"])
+    #expect(try pair(["zh-HK", "en-HK"]) == ["zh-Hant", "en"])
+    // 英语：第二语言简体中文
+    #expect(try pair(["en-CN", "zh-Hans-CN"]) == ["en", "zh-Hans"])
+    #expect(try pair(["en-US"]) == ["en", "zh-Hans"])
+    // 德语、德语 + 英语、日语 + 英语：第一语言是它，第二语言英语
+    #expect(try pair(["de-DE"]) == ["de", "en"])
+    #expect(try pair(["de-DE", "en-US"]) == ["de", "en"])
+    #expect(try pair(["ja-JP", "en-US"]) == ["ja", "en"])
+    // 每种支持的语言自己的代号都认得回来；旧写法、no、nn 归过去
+    #expect(Lang.allCases.allSatisfy { Lang(system: $0.rawValue) == $0 })
+    #expect(try pair(["no-NO"]) == ["nb", "en"])
+    #expect(try pair(["nn-NO"]) == ["nb", "en"])
+    // 粤语按书写体：繁体是繁体中文；简体是简体中文（= 注册的默认值，不写）
+    #expect(try pair(["yue-Hant-HK"]) == ["zh-Hant", "en"])
+    #expect(Lang(system: "yue-Hans-CN") == .zhHans)
+    #expect(try run([:], system: ["yue-Hans-CN", "en-US"]).isEmpty)
+    #expect(try pair(["in-ID"]) == ["id", "en"])
+    // 系统第一语言不支持：跳过它看下一种；一种都不支持就不写
+    #expect(try pair(["ca-ES", "es-ES"]) == ["es", "en"])
+    #expect(try run([:], system: ["ca-ES"]).isEmpty)
+    #expect(try run([:], system: []).isEmpty)
     // 升级上来的、引导开过的、自己选过的：不碰
     #expect(
       try run([Prefs.lastSeenVersion: "0.9.0"], system: ["en-US"]).keys.sorted() == [

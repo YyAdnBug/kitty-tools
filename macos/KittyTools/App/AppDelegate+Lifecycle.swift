@@ -13,12 +13,14 @@ extension AppDelegate {
     // 单测以本 App 为宿主运行：不碰真实数据、不起热键
     if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
     if yieldToOlderInstance() { return }
-    // 新装把功能开关明写进偏好（只开四个；升级上来的不碰），在注册默认值之前（功能管理拍板 M4 M5）
+    // 新装把功能开关明写进偏好（五个功能开、插件不添加；升级上来的不碰），在注册默认值之前（功能管理拍板 M4 M5、产品体检 A5）
     Feature.seedNewInstall()
     // 新装：会吞掉这台的布局、系统语言要用的字母的默认 ⌥ 键先不注册（第五轮体检 E9）
     HotKeyAction.seedNewInstall()
-    // 新装、系统英文在前：第一 / 第二语言明写成英语 / 简体中文（注册的默认值不动，多语言第 4 批）
+    // 新装：翻译的第一语言跟系统语言，第二语言英语（注册的默认值不动，多语言第 4 批、产品体检 A8）
     Lang.seedNewInstall()
+    // 新装：剪贴板留 30 天、书签开默认浏览器那一家（产品体检 A7、C2）
+    Prefs.seedNewInstall()
     Prefs.registerDefaults()
     Task { await EmojiPack.trim() }  // 动画表情的缓存收到上限以内（主线程外）
     Prefs.migrate()

@@ -73,6 +73,57 @@ struct BrowsersTests {
   }
 
   /// 旧的每家一个开关搬进两个列表、删掉旧键；已经有新值不覆盖；没动过旧键的不写新键（跟着默认走）
+  /// 新装（产品体检 A7、C2）：剪贴板留 30 天、书签开 Chrome + 系统默认浏览器那一家（按表的顺序；就是 Chrome、认不出的
+  /// 不写，用注册的默认值）；
+  /// 存过的、升级上来的不碰；不是新装的连默认浏览器都不问
+  @Test func seedsNewInstallDefaults() throws {
+    func run(_ stored: [String: Any], browser: String?) throws -> (
+      after: [String: Any], asked: Bool
+    ) {
+      let name = "kitty-test-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: name))
+      defer { defaults.removePersistentDomain(forName: name) }
+      defaults.setPersistentDomain(stored, forName: name)
+      var asked = false
+      Prefs.seedNewInstall(defaults, domainName: name) {
+        asked = true
+        return browser
+      }
+      return (defaults.persistentDomain(forName: name) ?? [:], asked)
+    }
+    let safari = try run([:], browser: "safari").after
+    #expect(safari[Prefs.clipboardRetentionDays] as? Int == 30)
+    #expect(safari[Prefs.launcherBrowserBookmarks] as? String == "safari\nchrome")
+    #expect(
+      try run([:], browser: "arc").after[Prefs.launcherBrowserBookmarks] as? String
+        == "chrome\narc")
+    for browser in ["chrome", nil] {
+      let after = try run([:], browser: browser).after
+      #expect(after.keys.sorted() == [Prefs.clipboardRetentionDays])
+    }
+    // 存过的不换
+    let chose = try run(
+      [Prefs.clipboardRetentionDays: 7, Prefs.launcherBrowserBookmarks: "brave"], browser: "safari"
+    ).after
+    #expect(chose[Prefs.clipboardRetentionDays] as? Int == 7)
+    #expect(chose[Prefs.launcherBrowserBookmarks] as? String == "brave")
+    // 升级上来的、开过引导的：一个都不写，也不问默认浏览器
+    for stored in [[Prefs.lastSeenVersion: "0.10.4"], [Prefs.onboardingScreen: 1]]
+      as [[String: Any]]
+    {
+      let upgraded = try run(stored, browser: "safari")
+      #expect(upgraded.after.keys.sorted() == stored.keys.sorted() && !upgraded.asked)
+    }
+  }
+
+  /// 默认浏览器按 App 的 bundle id 对到表里那一家；别的 App、没有的 nil（读系统自带 App 的 Info.plist，不碰偏好）
+  @Test func defaultBrowserFromApp() {
+    #expect(Browsers.defaultBrowser(app: URL(filePath: "/Applications/Safari.app"))?.id == "safari")
+    #expect(
+      Browsers.defaultBrowser(app: URL(filePath: "/System/Applications/Calculator.app")) == nil)
+    #expect(Browsers.defaultBrowser(app: nil) == nil)
+  }
+
   @Test func migratesLegacyToggles() throws {
     let suite = "kitty-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))

@@ -84,9 +84,11 @@ struct HomeTests {
     state.features = all.subtracting([.screenshot])
     #expect(Home.sections(state: state, keys: [:]).contains { $0.title == "录制" })
 
-    // 新装默认（四个功能）：三节，没有「插件」；再添加一个提醒：最后多一节「插件」，里面一格
+    // 新装默认（五个功能，产品体检 A5 并进录制）：三节，没有「插件」；再添加一个提醒：最后多一节「插件」，里面一格
     state.features = Feature.core
-    #expect(Home.sections(state: state, keys: [:]).map(\.title) == ["剪贴板与启动器", "翻译", "截图"])
+    #expect(
+      Home.sections(state: state, keys: [:]).map(\.title) == ["剪贴板与启动器", "翻译", "截图与录制"])
+    #expect(Home.offCount(enabled: Feature.core, available: all) == 0)
     state.features = Feature.core.union([.reminders])
     let one = Home.sections(state: state, keys: [:])
     #expect(

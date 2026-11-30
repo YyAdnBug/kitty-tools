@@ -157,7 +157,7 @@ struct FeatureTests {
     #expect(none[0].globals.isEmpty && none[0].entries.count == 1)
   }
 
-  /// 新装（没看过任何一版）第一次启动把开关明写进偏好：常用的四个开、别的关（功能管理拍板 M4 M5）；已经存过的不动
+  /// 新装（没看过任何一版）第一次启动把开关明写进偏好：五个功能开、插件关（功能管理拍板 M4 M5，产品体检 A5 并进录制）；已经存过的不动
   /// （引导里改过、中途退出再开）；升级上来的（看过某一版，或 0.7.1 开过引导）一个都不写，没动过的照旧按 defaultOn
   @Test func seedsNewInstallOnly() throws {
     let suite = "kitty-test-\(UUID().uuidString)"
@@ -168,7 +168,7 @@ struct FeatureTests {
     Feature.seedNewInstall(defaults, domainName: suite)
     #expect(
       Feature.allCases.filter { stored()[$0.prefsKey] as? Bool == true }
-        == [.clipboard, .launcher, .translate, .screenshot, .notes])
+        == [.clipboard, .launcher, .translate, .screenshot, .record, .notes])
     #expect(Feature.allCases.allSatisfy { stored()[$0.prefsKey] is Bool })
     // 再来一次不变
     defaults.set(false, forKey: Feature.clipboard.prefsKey)

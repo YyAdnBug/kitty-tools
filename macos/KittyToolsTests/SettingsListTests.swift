@@ -337,7 +337,7 @@ struct SettingsListTests {
     #expect(OnboardingView.granted([]))
   }
 
-  /// 引导第二屏只讲勾上的功能用得着的授权（功能管理 M6）：新装那四样两项都要；只勾便签、提醒、启动台一项都不要（跳过这一屏）；
+  /// 引导第二屏只讲勾上的功能用得着的授权（功能管理 M6）：新装那五个功能两项都要；只勾便签、提醒、启动台一项都不要（跳过这一屏）；
   /// 状态屏只要辅助功能；顺序固定。插件的读 Plugin.swift 的声明（产品体检 A3）：访达右键要访达扩展、睡眠关蓝牙要蓝牙；
   /// 只在打开某个开关时才要的（刘海岛的日历、访达右键的 ⌘X 要的辅助功能）不算
   @MainActor @Test func onboardingAsksOnlyNeededPermissions() {

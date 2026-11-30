@@ -76,6 +76,15 @@ enum Browsers {
     NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.bundleID)
   }
 
+  /// 系统的默认浏览器（打开 https 网址的那个 App）是表里的哪一家；别的浏览器、读不出 bundle id 的 nil。
+  /// 新装时书签除了 Chrome 再开它（产品体检 C2，Prefs.seedNewInstall）；app 单测里换成固定的
+  static func defaultBrowser(
+    app: URL? = URL(string: "https:").flatMap(NSWorkspace.shared.urlForApplication(toOpen:))
+  ) -> Browser? {
+    guard let id = app.flatMap({ Bundle(url: $0)?.bundleIdentifier }) else { return nil }
+    return all.first { $0.bundleID.caseInsensitiveCompare(id) == .orderedSame }
+  }
+
   /// 装了的和它的 App 位置（表的顺序，设置只列这些、行上画它的图标）
   static func installed(_ locate: (Browser) -> URL? = { Browsers.locate($0) }) -> [(
     browser: Browser, app: URL

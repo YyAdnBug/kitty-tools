@@ -246,8 +246,10 @@ extension Lang {
 }
 
 extension Lang {
-  /// 新装第一次启动时（AppDelegate 里、Prefs.registerDefaults 之前，同 Feature.seedNewInstall）：系统语言列表里英文排在
-  /// 中文前面的 Mac，把第一 / 第二语言明写成英语 / 简体中文；中文在前（或者都没有）的照旧不写，用注册的默认值（简体中文 / 英语）。
+  /// 新装第一次启动时（AppDelegate 里、Prefs.registerDefaults 之前，同 Feature.seedNewInstall）：第一语言跟系统语言列表里
+  /// 最靠前的、支持的那一种（2026-11-27 产品体检 A8；繁体中文系统是繁体），第二语言英语——第一语言本身是英语时用简体中文。
+  /// 列表里一种都不支持、或者推出来的就是简体中文 / 英语的不写，用注册的默认值。原来只管「英文排在中文前面」这一种
+  /// （多语言第 4 批），繁体系统上英文被译成简体、只有德语的系统上德文英文都被译成中文。
   /// 注册的默认值全 App 一套、不改（mac-native §1：导出、同步里「没有这一项 = 默认值」，各台不同会把没动过的设置悄悄换掉）。
   /// 新装 = 还没看过任何一版、引导也没开过（同 Feature.seedNewInstall）；升级上来的、已经存过的都不碰。只看持久域
   @MainActor static func seedNewInstall(
@@ -257,9 +259,22 @@ extension Lang {
     let stored = domainName.flatMap(defaults.persistentDomain(forName:)) ?? [:]
     guard stored[Prefs.lastSeenVersion] == nil, stored[Prefs.onboardingScreen] == nil,
       stored[Prefs.translateFirst] == nil, stored[Prefs.translateSecond] == nil,
-      system.first(where: { $0.hasPrefix("en") || $0.hasPrefix("zh") })?.hasPrefix("en") == true
+      let first = system.lazy.compactMap(Lang.init(system:)).first, first != .zhHans
     else { return }
-    defaults.set(Lang.en.rawValue, forKey: Prefs.translateFirst)
-    defaults.set(Lang.zhHans.rawValue, forKey: Prefs.translateSecond)
+    defaults.set(first.rawValue, forKey: Prefs.translateFirst)
+    defaults.set((first == .en ? Lang.zhHans : .en).rawValue, forKey: Prefs.translateSecond)
+  }
+
+  /// 系统语言列表里的一项（zh-HK、pt-BR、nb-NO 这样的 BCP 47）是哪种翻译语言；不支持的 nil。中文、粤语按书写体分简繁
+  /// （没写书写体的按地区补：zh-HK、zh-TW、yue 是繁体），旧写法（in、iw）和 no、nn 归到 id、he、nb
+  init?(system identifier: String) {
+    let language = Locale.Language(
+      identifier: Locale.Language(identifier: identifier).maximalIdentifier)
+    switch language.languageCode?.identifier {
+    case "zh", "yue": self = language.script?.identifier == "Hant" ? .zhHant : .zhHans
+    case "no", "nn": self = .nb
+    case let code?: self.init(rawValue: code)
+    case nil: return nil
+    }
   }
 }

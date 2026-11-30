@@ -7,7 +7,7 @@
 - 检测 `Lang.detect(_:preferring:)`：NaturalLanguage 限定 `Lang.allCases` + 第一 / 第二语言先验（languageHints 0.5 / 0.3 / 其余 0.02），**不设置信度门槛**；只有纯数字 / 符号返回 nil。别删先验：不加时「你好」判繁体、「API」判意大利语。中日韩文夹英文词（CJK 字数 ≥ 拉丁词数）时只看 CJK 部分，否则「请帮我 review 一下这个 PR」判成英语、自动模式中译中。
 - 解析只在 `Lang.resolve` → `Plan`：目标自动 = 原文是第一语言译第二语言、否则译第一语言；源自动且固定目标 == 原文（同一种写法，简→繁是转换不算）→ 按自动译并 `fellBack`（标签写「原文已是 X」）；源和目标都固定且相同 → 目标按自动。源自动时 `from = nil`，让服务自己识别。
 - 交换按钮原样互换（自动也照换），两侧都自动时禁用；两侧选成同一种固定语言时自动互换。
-- **多语言**（2026-11-15 第 4 批，TRANSLATION.md）：`Lang.title` 跟界面语言（目录），**给大模型的提示词不跟着变**——智谱的中文提示词用 `Lang.chineseName`（中文原文），大模型的英文提示词用 `englishName`。第一 / 第二语言注册的默认值（简体中文 / 英语）全 App 一套不动；**新装**第一次启动时系统语言列表里英文排在中文前面的，`Lang.seedNewInstall` 把两项明写成英语 / 简体中文（同 `Feature.seedNewInstall`，升级上来的不碰）。
+- **多语言**（2026-11-15 第 4 批，TRANSLATION.md）：`Lang.title` 跟界面语言（目录），**给大模型的提示词不跟着变**——智谱的中文提示词用 `Lang.chineseName`（中文原文），大模型的英文提示词用 `englishName`。第一 / 第二语言注册的默认值（简体中文 / 英语）全 App 一套不动；**新装**第一次启动时 `Lang.seedNewInstall` 让第一语言跟系统语言列表里最靠前的、支持的那一种（`Lang(system:)`：繁体中文系统是繁体，zh-HK、zh-TW 按地区补成繁体，粤语按书写体分简繁，no、nn 归到书面挪威语），第二语言英语、第一语言是英语时简体中文，推出来就是简体中文 / 英语、或者一种都不支持的不写（2026-11-27 产品体检 A8；原来只管「英文排在中文前面」这一种；同 `Feature.seedNewInstall`，升级上来的不碰）。
 
 ## 2. 服务
 - 分发只有 `TranslateService.translate` 的一个 `switch`；加服务 = 一个 `Providers/*.swift` + 一个 case，不建 registry / factory / protocol。**新的 `Kind` 只能加在 `ai` 前面的末尾**（原值就是存下来的 id）；旧版本解不出新种类：同步里当「更新版本写的」整个暂停，设置导出文件整份报读不了（2026-11-05 加 apple / youdaoDict 时定的不升 `currentFormat`，理由在它的注释里）。

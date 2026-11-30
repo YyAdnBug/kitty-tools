@@ -110,7 +110,7 @@ extension LauncherModel {
     guard !items.isEmpty else { return NSSound.beep() }
     // 先取消多选：一个个挪的时候再按 ↩、再移一次都不会对着它们
     checked = []
-    Task {
+    Task { [self] in
       var moved: [(trashed: URL, original: URL)] = []
       var gone = Set<String>()
       var failed = 0
