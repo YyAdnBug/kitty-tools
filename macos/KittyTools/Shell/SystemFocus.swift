@@ -252,9 +252,9 @@ import os
         captures: true, timeout: .seconds(60), quality: .utility),
       result.status == 0
     else { return .failed }
-    let last = result.output.split(separator: "\n").reversed().lazy.compactMap {
+    let last = result.output.split(separator: "\n").reversed().firstNonNil {
       update(fromJSONLine: String($0), user: user)
-    }.first
+    }
     return last.map { .found($0.mode) } ?? .nothing
   }
 

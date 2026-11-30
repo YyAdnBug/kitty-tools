@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var appliedFeatures: Set<Feature>?
   var appliedCopyToTranslate = false
   var ocrMarkerWatcher: OCRPreparationMarkerWatcher?
+  /// 锁屏时清空剪贴板、落下便签、到点备份（startup 里建；要存着，放掉就不听了）
+  var lockObserver: DistributedObserver?
   /// 上一次应用的「截完图放哪」：换了就重新起停晾衣绳（2026-10-27 用户手测）
   var appliedPlacement: Prefs.ShotPlacement?
   /// 屏幕边缘的便签起过没有：便签开着才起（start 会把固定着的浮动便签放回屏幕上），启动时关着的打开时再起

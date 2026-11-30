@@ -818,7 +818,7 @@ enum HotKeyAction: String, CaseIterable {
   @ObservationIgnored private var taps = ModifierTaps()
   @ObservationIgnored private var tapMonitors: [Any] = []
   /// 设了连按时盯着辅助功能授权的变化（系统改授权列表时发的分布式通知）：给了就装上监听，收回了就写橙字
-  @ObservationIgnored private var trustObserver: NSObjectProtocol?
+  @ObservationIgnored private var trustObserver: DistributedObserver?
   @ObservationIgnored private var trustedWhenLoaded = false
   /// 热键停着（录快捷键、截图框选、状态屏）：授权变了也先不重新注册，等停的那一方自己 reload
   @ObservationIgnored private var suspended = false
@@ -1155,12 +1155,12 @@ enum HotKeyAction: String, CaseIterable {
   /// 变了就重新注册一遍（录快捷键时热键停着，录完自己会重来）
   private func watchTrust(_ needed: Bool) {
     guard needed != (trustObserver != nil) else { return }
-    if let trustObserver { DistributedNotificationCenter.default().removeObserver(trustObserver) }
+    trustObserver?.cancel()
     trustObserver = nil
     guard needed else { return }
-    trustObserver = DistributedNotificationCenter.default().addObserver(
-      forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
-    ) { [weak self] _ in
+    // 要立即送达（DistributedObserver）：闭包版在本 App 不在前台时被系统攒着，给了授权也不重新注册
+    trustObserver = DistributedObserver(Notification.Name("com.apple.accessibility.api")) {
+      [weak self] in
       Task { @MainActor [weak self] in
         try? await Task.sleep(for: .milliseconds(500))
         guard let self, !self.suspended,

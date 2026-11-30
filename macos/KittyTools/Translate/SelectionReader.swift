@@ -39,13 +39,7 @@ enum SelectionReader {
     let pasteboard = NSPasteboard.general
     watcher.pause()
     defer { watcher.resume() }
-    let backup = (pasteboard.pasteboardItems ?? []).map { item in
-      let copy = NSPasteboardItem()
-      for type in item.types {
-        if let data = item.data(forType: type) { copy.setData(data, forType: type) }
-      }
-      return copy
-    }
+    let backup = Paster.snapshot()
     pasteboard.clearContents()
     let cleared = pasteboard.changeCount
     let source = CGEventSource(stateID: .combinedSessionState)
@@ -59,7 +53,7 @@ enum SelectionReader {
       try? await Task.sleep(for: .milliseconds(12))
     }
     let text = pasteboard.changeCount == cleared ? nil : pasteboard.string(forType: .string)
-    if backup.isEmpty { pasteboard.clearContents() } else { Paster.write(backup, transient: true) }
+    Paster.restore(backup)
     return text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
   }
 }

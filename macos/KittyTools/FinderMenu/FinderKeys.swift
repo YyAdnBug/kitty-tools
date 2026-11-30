@@ -285,9 +285,13 @@ import Synchronization
       AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &value)
         == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID()
     else { return true }
-    var role: CFTypeRef?
     // 上面认过类型
-    AXUIElementCopyAttributeValue(value as! AXUIElement, kAXRoleAttribute as CFString, &role)
+    let focused = value as! AXUIElement
+    // 超时是按对象设的（同 SnippetExpander.markedLength）：不设的话问焦点元素按系统默认等 6 秒，
+    // 这是在拦截的回调里同步问的，访达一卡全局键盘就跟着卡、拦截被系统停用
+    AXUIElementSetMessagingTimeout(focused, 0.1)
+    var role: CFTypeRef?
+    AXUIElementCopyAttributeValue(focused, kAXRoleAttribute as CFString, &role)
     return isTextRole(role as? String)
   }
 

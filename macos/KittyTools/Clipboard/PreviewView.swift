@@ -644,10 +644,31 @@ private struct ReadOnlyTextView: NSViewRepresentable {
     return scroll
   }
 
+  /// 排进去的是哪一版（原文、样式、高亮词、字号）
+  struct Rendered: Equatable {
+    let text: String
+    let style: SyntaxHighlight.Language
+    let highlights: [String]
+    let fontScale: CGFloat
+  }
+
+  final class Coordinator {
+    var rendered: Rendered?
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  /// SwiftUI 每刷新一次大卡都会来这里（⌘D 收藏、新条目进列表、页脚变了…）：排的东西没变就不动——重排会清掉选中的字；
+  /// 原文换了才滚回顶上（只是搜索词变了的，留在原来看到的地方）
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let textView = scroll.documentView as? CopyPlainTextView else { return }
     textView.onCopy = onCopy
     textView.onSpace = onSpace
+    let rendered = Rendered(
+      text: text, style: style, highlights: highlights, fontScale: fontScale)
+    let previous = context.coordinator.rendered
+    guard rendered != previous else { return }
+    context.coordinator.rendered = rendered
     let font: NSFont =
       style == .plain
       ? .systemFont(ofSize: 13 * fontScale)
@@ -670,7 +691,7 @@ private struct ReadOnlyTextView: NSViewRepresentable {
       }
     }
     textView.textStorage?.setAttributedString(attributed)
-    textView.scrollToBeginningOfDocument(nil)
+    if previous?.text != text { textView.scrollToBeginningOfDocument(nil) }
   }
 }
 

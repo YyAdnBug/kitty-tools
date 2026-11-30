@@ -735,6 +735,15 @@ import AppKit
     _ center: NotificationCenter, _ name: Notification.Name,
     _ handle: @escaping @MainActor (ReminderCenter) -> Void
   ) {
+    // 锁屏 / 解锁是分布式通知：要立即送达，闭包版的在本 App 不在前台时被系统攒着（锁着照样响、解锁后不重新数）
+    if center is DistributedNotificationCenter {
+      let observer = DistributedObserver(name) { [weak self] in
+        guard let self, self.isRunning else { return }
+        handle(self)
+      }
+      observers.append((center, observer))
+      return
+    }
     let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self, self.isRunning else { return }

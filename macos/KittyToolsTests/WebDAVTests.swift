@@ -1,5 +1,6 @@
 // WebDAV 客户端的纯函数（Storage/WebDAV.swift，issue #18）：设置里填的地址拼成文件夹网址、几家服务器回的 multistatus
-// （前缀不同、href 是路径还是整个网址、中文名、404 的那组属性不算）认出自己和子项、HTTP 日期、状态码对应的出错。
+// （前缀不同、href 是路径还是整个网址、中文名、404 的那组属性不算）认出自己和子项、HTTP 日期、状态码对应的出错、
+// 用户名密码只给填的那个服务器（sameServer）。
 
 import Foundation
 import Testing
@@ -21,6 +22,24 @@ struct WebDAVTests {
     #expect(WebDAV.folder(address: "ftp://example.com", path: "a") == nil)
     #expect(WebDAV.folder(address: "dav.example.com", path: "a") == nil)
     #expect(WebDAV.folder(address: "", path: "a") == nil)
+  }
+
+  /// 只给填的那个服务器递用户名密码：跳到别的主机 / 端口、https 降成 http 都不算；同主机升到 https、主机大小写、
+  /// 默认端口写不写（认证的保护空间没端口时是 0）都算
+  @Test func sameServer() throws {
+    let https = try #require(URL(string: "https://Dav.Example.com/dav/"))
+    #expect(WebDAV.sameServer(scheme: "https", host: "dav.example.com", port: 443, as: https))
+    #expect(WebDAV.sameServer(scheme: "HTTPS", host: "DAV.example.com", port: 0, as: https))
+    #expect(WebDAV.sameServer(scheme: "https", host: "dav.example.com", port: nil, as: https))
+    #expect(!WebDAV.sameServer(scheme: "http", host: "dav.example.com", port: 80, as: https))
+    #expect(!WebDAV.sameServer(scheme: "https", host: "evil.example.com", port: 443, as: https))
+    #expect(!WebDAV.sameServer(scheme: "https", host: "dav.example.com", port: 8443, as: https))
+    #expect(!WebDAV.sameServer(scheme: nil, host: "dav.example.com", port: 443, as: https))
+    let nas = try #require(URL(string: "http://nas.local:5005/"))
+    #expect(WebDAV.sameServer(scheme: "http", host: "nas.local", port: 5005, as: nas))
+    #expect(WebDAV.sameServer(scheme: "https", host: "nas.local", port: 5006, as: nas))
+    #expect(!WebDAV.sameServer(scheme: "http", host: "nas.local", port: 80, as: nas))
+    #expect(!WebDAV.sameServer(scheme: "http", host: "cdn.local", port: 5005, as: nas))
   }
 
   /// 子项的网址：一段一段编码，文件夹带 /

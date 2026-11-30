@@ -348,24 +348,27 @@ struct ShotHistoryView: View {
       Button("删除 \(chosen.count) 项", role: .destructive) {
         model.deleting = chosen.map(\.id)
       }
-    } else if item.filePath == nil {
-      Button("改标注") { edit(item) }
-      Button("拷贝") { model.actions.copy(item) }
-      Button(ScreenshotOutput.saveTitle) { model.actions.save(item) }
-      Button("另存为…") { model.actions.saveAs(item) }
-      Button("钉到屏幕") { model.actions.pin(item) }
-      Button("识字并拷贝") { model.actions.recognize(item) }
     } else {
-      Button("打开") { model.open(item) }
-      Button("拷贝") { model.actions.copy(item) }
-      ForEach(model.jobs(for: item), id: \.self) { job in
-        Button(job.title) { model.actions.convert(item, job) }
+      // 单张：「在访达中显示」「删除」只在这一支（原来写在 if 外面，多选时菜单底下又多一套单张的）
+      if item.filePath == nil {
+        Button("改标注") { edit(item) }
+        Button("拷贝") { model.actions.copy(item) }
+        Button(ScreenshotOutput.saveTitle) { model.actions.save(item) }
+        Button("另存为…") { model.actions.saveAs(item) }
+        Button("钉到屏幕") { model.actions.pin(item) }
+        Button("识字并拷贝") { model.actions.recognize(item) }
+      } else {
+        Button("打开") { model.open(item) }
+        Button("拷贝") { model.actions.copy(item) }
+        ForEach(model.jobs(for: item), id: \.self) { job in
+          Button(job.title) { model.actions.convert(item, job) }
+        }
       }
+      Button("在访达中显示") { model.reveal(item) }
+        .disabled(!model.hasFile(item))
+      Divider()
+      Button("删除", role: .destructive) { model.deleting = [item.id] }
     }
-    Button("在访达中显示") { model.reveal(item) }
-      .disabled(!model.hasFile(item))
-    Divider()
-    Button("删除", role: .destructive) { model.deleting = [item.id] }
   }
 
   /// 双击 / 「改标注」：录制的那几条双击是用默认 App 打开（拍板 C3）

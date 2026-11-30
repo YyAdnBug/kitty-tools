@@ -575,6 +575,9 @@ struct ReminderTests {
     #expect(parse("half an hour from now tea") == after(30, "tea"))
     #expect(parse("in an hour Lunch") == after(60, "Lunch"))
     #expect(parse("1 hour 20 min leave") == after(80, "leave"))
+    // 单词里夹着的 an hour 不算（原来「plan hour-long meeting」被认成一小时后，后面的 10m 反倒没用上）
+    #expect(parse("plan hour-long meeting in 10m") == after(10, "plan hour-long meeting"))
+    #expect(parse("clean hourglass 5 min") == after(5, "clean hourglass"))
     // remind me … to …
     #expect(ReminderPhrase.query("remind me in 10 min to stretch") == "in 10 min to stretch")
     #expect(ReminderPhrase.query("Remind me 5m") == "5m")

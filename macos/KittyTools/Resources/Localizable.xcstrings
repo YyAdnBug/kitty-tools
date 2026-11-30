@@ -46925,6 +46925,16 @@
         }
       }
     },
+    "转到了 %@，请直接填这个地址" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "it redirects to %@; enter that address instead"
+          }
+        }
+      }
+    },
     "转成 GIF" : {
       "localizations" : {
         "en" : {

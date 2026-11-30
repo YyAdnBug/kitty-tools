@@ -315,7 +315,8 @@ nonisolated enum NotesRecovery {
     return folder
   }
 
-  /// 用备份之后：备份里有、图片目录里没有的图片补回来（原地已有的不动、不覆盖）。补不成只记日志——便签的文字已经回来了
+  /// 用备份之后：备份里有、图片目录里没有的图片补回来（原地已有的不动、不覆盖）。补不成只记日志——便签的文字已经回来了。
+  /// 一张一张补：一张拷不成（坏了、读不出来）不连累后面的（原来整圈一个 catch，碰到一张就停）
   private static func restoreImages(from backup: NotesBackup.Copy, in directory: URL) {
     let manager = FileManager.default
     guard let names = try? manager.contentsOfDirectory(atPath: backup.images.path), !names.isEmpty
@@ -323,13 +324,21 @@ nonisolated enum NotesRecovery {
     let images = directory.appending(path: NotesBackup.imagesName)
     do {
       try manager.createDirectory(at: images, withIntermediateDirectories: true)
-      for name in names where !manager.fileExists(atPath: images.appending(path: name).path) {
+    } catch {
+      return Log.storage.error("用便签的备份时没能把图片补回来：\(error)")
+    }
+    var failed = 0
+    // 按名字排好再补（目录列出来的顺序是文件系统的，按它走单测就抓不稳「碰到一张就停」）
+    for name in names.sorted() where !manager.fileExists(atPath: images.appending(path: name).path)
+    {
+      do {
         try manager.copyItem(
           at: backup.images.appending(path: name), to: images.appending(path: name))
+      } catch {
+        failed += 1
       }
-    } catch {
-      Log.storage.error("用便签的备份时没能把图片补回来：\(error)")
     }
+    if failed > 0 { Log.storage.error("用便签的备份时有 \(failed) 张图片没能补回来") }
   }
 
   /// 弹框的文字和按钮（纯函数，配单测）；按钮和 choices 一一对应，第一个是默认，最后一个总是「这次先不用便签」（Esc）。

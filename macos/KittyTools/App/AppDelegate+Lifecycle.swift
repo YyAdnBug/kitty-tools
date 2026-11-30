@@ -47,19 +47,15 @@ extension AppDelegate {
     clipboardStore.images.removeOrphans(
       keeping: Set(clipboardStore.items.map(\.id)), createdBefore: launchedAt)
     watcher.onText = { [unowned self] text in copyToTranslate(text) }
-    DistributedNotificationCenter.default().addObserver(
-      forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main
-    ) { [weak self] _ in
-      // weak + 里面再 guard（同 Launchpad 的换屏通知）：Swift 6.4（Xcode 27.1）起 unowned self 在 assumeIsolated 里用会报
-      // 「sending 'self' risks causing data races」。AppDelegate 和 App 同寿命，行为不变
-      MainActor.assumeIsolated {
-        guard let self else { return }
-        if UserDefaults.standard.bool(forKey: Prefs.clipboardClearOnLock) {
-          self.clipboardStore.clearOrdinary()
-        }
-        self.noteStore?.flush()
-        self.backupIfDue()
+    // 锁屏是分布式通知：要立即送达（DistributedObserver）。原来的闭包版在本 App 不在前台时被系统攒着，锁屏时剪贴板没清、
+    // 便签没落盘，要等 App 下次被激活才一起补上
+    lockObserver = DistributedObserver(.init("com.apple.screenIsLocked")) { [weak self] in
+      guard let self else { return }
+      if UserDefaults.standard.bool(forKey: Prefs.clipboardClearOnLock) {
+        self.clipboardStore.clearOrdinary()
       }
+      self.noteStore?.flush()
+      self.backupIfDue()
     }
     // 睡眠前把便签攒着没落盘的改动落下去（锁屏、退出同）
     NSWorkspace.shared.notificationCenter.addObserver(
@@ -469,6 +465,9 @@ extension AppDelegate {
     guard !launching else { return }
     // 正在录快捷键时热键停着，录完它自己会重新注册；只是复制即译开关变了不用重新注册
     if now != before, hotKeys.recording == nil { hotKeys.reload() }
+    // 同步不跟着功能开关起停（设置那部分一直在合）：关着的功能那部分一轮里跳过（featureOn）；打开的那一刻合一轮。
+    // 要在下面「没关掉什么就返回」之前：原来写在后面，只打开功能时走不到
+    if !turnedOn.isDisjoint(with: Self.syncFeatures.values) { noteSyncer?.syncNow() }
     guard !turnedOff.isEmpty else { return }
     if turnedOff.contains(.clipboard) {
       builtClipboardPanel?.hide()
@@ -512,8 +511,6 @@ extension AppDelegate {
       // 浮动便签先藏起来（固定着的位置记录不清，打开后放回原处）；那叠看着偏好自己收起
       noteEdge?.floats.suspend(covering: .infinite)
     }
-    // 同步不跟着功能开关起停（设置那部分一直在合）：关着的功能那部分一轮里跳过（featureOn）；打开的那一刻合一轮
-    if !launching, !turnedOn.isDisjoint(with: Self.syncFeatures.values) { noteSyncer?.syncNow() }
     if turnedOff.contains(.launchpad) { launchpad.turnOff() }
     if turnedOff.contains(.statusScreen) { statusPicker.panel?.hide() }
     if turnedOff.contains(.dockPreview) { dockPreview.stop() }

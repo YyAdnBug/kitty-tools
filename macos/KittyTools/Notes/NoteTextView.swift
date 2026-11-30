@@ -1747,10 +1747,9 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
   private func linkAtCaret() -> URL? {
     guard let storage = textStorage else { return nil }
     let caret = selectedRange().location
-    return [caret, caret - 1].lazy
-      .filter { $0 >= 0 && $0 < storage.length }
-      .compactMap { storage.attribute(NoteStyles.linkKey, at: $0, effectiveRange: nil) as? URL }
-      .first
+    return [caret, caret - 1].filter { $0 >= 0 && $0 < storage.length }.firstNonNil {
+      storage.attribute(NoteStyles.linkKey, at: $0, effectiveRange: nil) as? URL
+    }
   }
 
   @objc private func openLink(_ sender: NSMenuItem) {
