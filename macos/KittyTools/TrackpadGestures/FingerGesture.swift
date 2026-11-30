@@ -132,8 +132,10 @@ nonisolated struct FingerGesture {
   /// 这一帧按着几根
   private var count = 0
   private var still = true
-  /// 长按已经算过了
+  /// 长按已经算过了（或者被按下去的点按认领了）
   private var consumed = false
+  /// 被按下去的点按认领过：手指不离开、连按第二下时还能再认领（不然第二下漏给前台 App、带着连击数 2，在访达里就是双击打开）
+  private var pressed = false
   private var candidate: Int?
   private var candidateSince = 0.0
   /// 第一根手指落在的角；那根手指出了这个角、又落下别的手指就清掉
@@ -163,12 +165,22 @@ nonisolated struct FingerGesture {
   }
 
   /// 这几根手指按下去了（他的 consumePress，E3）：正是长按的候选时记成用掉了——抬起来不再算轻点、按久了不再算长按，那一下由
-  /// 按下去的点按算（EdgePointer 吞掉点按、抬起时交一次轻点）；返回几根手指，不是候选 nil
+  /// 按下去的点按算（EdgePointer 吞掉点按、抬起时交一次轻点）；手指没离开又按一下的也认（长按算过了的不认）。返回几根手指，不是 nil
   mutating func consumePress() -> Int? {
-    guard let fingers = holdCandidate else { return nil }
+    guard let fingers = pressCandidate else { return nil }
     consumed = true
+    pressed = true
     return fingers
   }
+
+  /// 按下去的点按能不能认领（consumePress 之前看）：同长按的候选，另加「被点按认领过的还能再认」
+  var pressCandidate: Int? {
+    guard still, count == peak, !consumed || pressed else { return nil }
+    return fingers
+  }
+
+  /// 还没挪过（认领了的点按抬起时看：按着拖过的不算轻点）
+  var isStill: Bool { still }
 
   /// 喂一帧（时间是框架给的，秒）：全抬起来的那一帧可能是轻点、滑动停了，按着的那几帧可能到了长按、滑动走了几步。
   /// slides：设了动作的边和每步多远（归一化），只有它们开得了滑动；allowed false = 正在滑的这一段不许了（停下、不算数）

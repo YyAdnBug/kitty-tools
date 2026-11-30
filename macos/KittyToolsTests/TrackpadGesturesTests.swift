@@ -960,6 +960,7 @@ struct TrackpadGestureTargetTests {
     bindings.setApp("com.apple.Safari", for: Self.three)
     #expect(bindings.apps.isEmpty)
     #expect(TrackpadGestureBindings.isBundleID("com.google.Chrome.canary-1"))
+    #expect(TrackpadGestureBindings.isBundleID("com.old_app.Name"))
     #expect(!TrackpadGestureBindings.isBundleID("") && !TrackpadGestureBindings.isBundleID("a b"))
   }
 
@@ -1017,7 +1018,6 @@ struct TrackpadClickTests {
     var gesture = FingerGesture()
     #expect(gesture.update(Self.fingers(4), at: 0) == nil)
     #expect(gesture.consumePress() == 4)
-    #expect(gesture.consumePress() == nil)
     #expect(gesture.update(Self.fingers(4), at: 1) == nil)
     #expect(gesture.update([], at: 1.1) == nil)
     var quick = FingerGesture()
@@ -1031,6 +1031,17 @@ struct TrackpadClickTests {
     _ = moved.update(Self.fingers(4), at: 0)
     _ = moved.update(Self.fingers(4, x: 0.5), at: 0.05)
     #expect(moved.consumePress() == nil)
+    // 手指不离开连按两下：第二下也认领（评审：不然漏给 App、带着连击数 2）；长按算过了的不认
+    var twice = FingerGesture()
+    _ = twice.update(Self.fingers(4), at: 0)
+    #expect(twice.consumePress() == 4)
+    _ = twice.update(Self.fingers(4), at: 0.2)
+    #expect(twice.pressCandidate == 4)
+    #expect(twice.consumePress() == 4)
+    var held = FingerGesture()
+    _ = held.update(Self.fingers(4), at: 0)
+    #expect(held.update(Self.fingers(4), at: 0.6) == .hold(fingers: 4))
+    #expect(held.consumePress() == nil)
   }
 
   /// 拦截那一半：认领了的按下吞掉、拖动吞掉、抬起吞掉并交一次轻点；没认领的、别的键照常；被系统停了一下作废
@@ -1086,6 +1097,20 @@ struct TrackpadClickTests {
     #expect(box.take() == [.tap(fingers: 5)])
     tracker.feed(device: 4, frame: TouchFrame(time: 2, touches: Self.fingers(3)))
     #expect(tracker.claimClick() == nil)
+    // 手指不离开连按两下：两下都认领、各交一次轻点（主线程凑成双击）
+    tracker.feed(device: 3, frame: TouchFrame(time: 3, touches: Self.fingers(5)))
+    #expect(tracker.claimClick()?.fingers == 5)
+    tracker.deliverTap(device: 3, fingers: 5)
+    tracker.feed(device: 3, frame: TouchFrame(time: 3.2, touches: Self.fingers(5)))
+    #expect(tracker.claimClick()?.fingers == 5)
+    tracker.deliverTap(device: 3, fingers: 5)
+    #expect(box.take() == [.tap(fingers: 5), .tap(fingers: 5)])
+    // 认领了以后按着拖：抬起时不交轻点（点按照样吞掉）
+    tracker.feed(device: 3, frame: TouchFrame(time: 3.3, touches: Self.fingers(5, x: 0.2)))
+    tracker.deliverTap(device: 3, fingers: 5)
+    #expect(box.take().isEmpty)
+    tracker.feed(device: 3, frame: TouchFrame(time: 3.4, touches: []))
+    #expect(box.take().isEmpty)
   }
 }
 

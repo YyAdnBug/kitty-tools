@@ -267,12 +267,12 @@ struct TrackpadGestureBindings: Equatable {
     return (app, target)
   }
 
-  /// bundle id 只有字母、数字、点、连字符（同步、导入来的也只认这样的：不会混进分号、换行）
+  /// bundle id 只有字母、数字、点、连字符（老 App 里还见得到下划线，也认；同步、导入来的也只认这样的：不会混进分号、换行）
   static func isBundleID(_ text: String) -> Bool {
     !text.isEmpty && text.count <= 255
       && text.unicodeScalars.allSatisfy {
         ("a"..."z").contains($0) || ("A"..."Z").contains($0) || ("0"..."9").contains($0)
-          || $0 == "." || $0 == "-"
+          || $0 == "." || $0 == "-" || $0 == "_"
       }
   }
 

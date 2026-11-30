@@ -91,7 +91,7 @@ nonisolated final class GestureTracker: Sendable {
     let bundle = front.withLock { $0.bundle }
     return gestures.withLock { table in
       for (device, var entry) in table {
-        guard let fingers = entry.gesture.holdCandidate,
+        guard let fingers = entry.gesture.pressCandidate,
           clicks[fingers]?.contains(where: { $0 == nil || $0 == bundle }) == true,
           entry.gesture.consumePress() != nil
         else { continue }
@@ -102,8 +102,10 @@ nonisolated final class GestureTracker: Sendable {
     }
   }
 
-  /// 吞掉的那次点按抬起来了：交一次轻点（同全抬起来时认出的轻点，主线程照样分轻点 / 双击）
+  /// 吞掉的那次点按抬起来了：手指一直没挪过（按着拖过的不算；手指已经全抬起来了的当没挪过）才交一次轻点（同全抬起来时认出的
+  /// 轻点，主线程照样分轻点 / 双击）
   func deliverTap(device: UInt, fingers: Int) {
+    guard gestures.withLock({ $0[device]?.gesture.isStill ?? true }) else { return }
     onEvent(device, .tap(fingers: fingers), ProcessInfo.processInfo.systemUptime)
   }
 

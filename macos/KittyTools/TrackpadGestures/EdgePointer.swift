@@ -10,7 +10,8 @@
 // - 只收「指针移动」（mouseMoved，有边设了动作时），只在钉着时吞；有手指数要接按下去的点按时另收左右键的按下、拖动、抬起，只吞
 //   归了手势的那一次。滚轮、按键一概不收。会话层、头插、会吞事件
 // - 拦截在**单独的线程**上（Thread + 自己的 run loop，同 MediaKeys / ScrollTap / FinderKeys / KeywordTap）：Kitty 主线程卡住时
-//   全系统的指针不跟着卡；回调里不碰主线程、不碰 AppKit，只读写 PointerPinShared（Mutex 护着的钉在哪、Atomic 的「拦截建着」）
+//   全系统的指针不跟着卡；回调里不碰主线程、不碰 AppKit，只读写 PointerPinShared（Mutex 护着的钉在哪、接点按的那一份，Atomic 的
+//   「拦截建着」），接点按时另调识别器（GestureTracker 的 claimClick / deliverTap，它自己的锁；轻点经它投回主线程）
 // - 钉没钉、钉在哪由框架线程（识别器，GestureTracker）写：读指针位置（CGEvent(source: nil).location）、认出滑动那一刻挪回去
 //   （CGWarpMouseCursorPosition）都在那条线程上；拦截没建起来时不钉（光挪不吞，指针会一跳一跳）
 // - 被系统停掉（回调超时、用户输入）当场重新打开，同时松开（他的做法：停的那一阵钉不住，别留着半截）；回到前台、醒来、辅助功能的
@@ -255,7 +256,8 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
     }
     shared.listening.subtract(1, ordering: .relaxed)
     shared.pin.withLock { $0.release() }
-    shared.clicks.withLock { $0.reset() }
+    // 吞着的那次点按不在这里作废：重建时旧线程退出得晚，会清掉新拦截刚吞下的按下（那次抬起就漏给 App、轻点丢了）；
+    // 留着由新的拦截接住抬起，换识别器、退订时 TrackpadGestures 整份换掉
     CGEvent.tapEnable(tap: port, enable: false)
     CFMachPortInvalidate(port)
     withExtendedLifetime(box) {}
