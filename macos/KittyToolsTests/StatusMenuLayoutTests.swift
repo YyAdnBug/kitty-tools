@@ -66,12 +66,15 @@ struct StatusMenuLayoutTests {
     #expect(submenu(list, "截图与录制")?.actions.contains(.recordPause) == true)
   }
 
-  /// 新装默认四个：没有剪贴板与启动器那一节、没有插件；截图那一节只剩截图的
+  /// 新装默认五个（2026-11-27 产品体检 A5 起录制也开着）：没有剪贴板与启动器那一节、没有插件；截图和录制同在一节。
+  /// 关了录制的那一节叫「截图」、只剩截图的
   @Test func newInstall() {
     let list = entries(Feature.core)
     #expect(Array(list.prefix(4)) == StatusMenuLayout.top.map { .action($0) })
-    #expect(submenu(list, "截图")?.actions.contains(.screenRecord) == false)
+    #expect(submenu(list, "截图与录制")?.actions.contains(.screenRecord) == true)
     #expect(!list.contains(.reminders) && !list.contains(.action(.island)))
+    let noRecord = entries(Feature.core.subtracting([.record]))
+    #expect(submenu(noRecord, "截图")?.actions.contains(.screenRecord) == false)
   }
 
   /// 功能全关：不以分隔线开头；没有暂停记录剪贴板；四个常用里关着的不列
