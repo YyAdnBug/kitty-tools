@@ -1,6 +1,7 @@
 // 平滑滚动的事件拦截（拍板 C2：放在 Kitty 里单独的一条线程上；全仓库第三处事件拦截，mac-overlay-panel §11）。
-// 会话层加了注解的那一点、头插、会吞事件的拦截，只收滚轮和鼠标按下（2026-11-24 issue #50 从会话层挪过来：这一点上的滚轮带着
-// 系统定好的目标进程，帧要照它投）。
+// 会话层加了注解的那一点、头插、会吞事件的拦截，只收滚轮（2026-11-24 issue #50 从会话层挪过来：这一点上的滚轮带着
+// 系统定好的目标进程，帧要照它投）；三种鼠标按下另走同一点上一个只听的（2026-11-30，企业微信点聊天卡片卡顿：鼠标按下
+// 进了会吞事件的拦截，就算原样放行，每一下点击也要等这条线程回话才往下送；同类工具同一个坑，改成只听才好）。
 // 为什么不在主线程（同状态屏的 InputBlock 那样）：会吞事件的拦截在回调返回之前，这一下滚动谁都收不到；挂在主线程上，Kitty 一忙
 // （同步一轮、导入设置、排一篇长便签）全系统的滚轮都会顿，超时系统还会停掉拦截。这里一条专门的线程（Thread + 它自己的运行环，
 // 照刘海岛 MediaKeys 的写法）：拦截的回调、出帧的定时器都在它上面。红线：
@@ -21,12 +22,12 @@
 // - 帧上照抄原滚轮「方向已经按自然滚动翻过」的标记（没公开的字段 137，NSEvent.isDirectionInvertedFromDevice；
 //   反向开关反过的再翻一次）：按物理方向算的地方（截图框选里滚轮换层）才不会反
 // - 鼠标按下、触控板来了（连续的滚动）、按着修饰键拨了一格（缩放，issue #37）时把正在滑的那一段停掉（同触控板上手指一碰，
-//   惯性就停；ScrollSmoothing.halts）
+//   惯性就停；ScrollSmoothing.halts）。鼠标按下是只听的那个报来的：系统不等它，点击照常往下送，这边停晚一帧也无妨
 // - 妙控鼠标和触控板发的滚动一模一样（连续、带开始 / 变化 / 结束和惯性阶段，2026-11-18 只听的探针实测）：按发送设备分——没公开的
 //   字段 87 是 IORegistry 里那台设备（AppleMultitouchDevice）的编号，惯性阶段的也带着；它挂在妙控鼠标的驱动
 //   （AppleMultitouchMouseHIDEventDriver）下就是妙控鼠标（触控板挂 …TrackpadHIDEventDriver）。查一次 IOKit、按编号记下
 // - 只就地改的（按着修饰键时的反向、妙控鼠标的反向）三种距离要先全读出来再按 行 → 像素 → 定点 写：写行数时系统会按新的行数重算后两个
-// - 拦截被系统停用（回调超时、用户输入）就当场重新打开；醒来、本 App 回到前台时 SmoothScroll 整条重建
+// - 拦截被系统停用（回调超时、用户输入）就当场把两个都重新打开；醒来、本 App 回到前台时 SmoothScroll 整条重建
 // - 停：主线程 cancel 线程、往它上面排一个 wake 把运行环转停，这边撤定时器、停用并作废拦截，线程退出
 // - 探针（SmoothScrollTests/liveProbe，按需）：probe 开着时真的滚轮一概原样放过，只认带探针记号的事件（也不看前台 App 停没停用）；
 //   放出去的帧换一个探针帧的记号、回到这里记下时刻和距离再吞掉——一个都到不了别的 App，同时开着的另一个 Kitty 的帧照常放过
@@ -60,7 +61,7 @@ nonisolated final class ScrollShared: NSObject, Sendable {
   }
 
   let state = Mutex(State())
-  /// 建成了、正在听的拦截有几个（滚动线程写；重建时新的建好了、旧的还没撤完那一下会是 2）
+  /// 拦截建成了、正在听的滚动线程有几条（滚动线程写；重建时新的建好了、旧的还没撤完那一下会是 2）
   let listening = Atomic<Int>(0)
   var isListening: Bool { listening.load(ordering: .relaxed) > 0 }
 
@@ -84,7 +85,8 @@ nonisolated final class ScrollTap: NSObject {
   private let shared: ScrollShared
   /// 发送设备的编号 → 是不是妙控鼠标（只记连续滚动的；重连换编号，多一条）
   private var magicMice: [Int64: Bool] = [:]
-  private var port: CFMachPort?
+  /// 吞滚轮的那个、只听鼠标按下的那个（建得起来的话）
+  private var ports: [CFMachPort] = []
   private var timer: Timer?
   private var motion = ScrollSmoothing.Motion()
   private var bounce = ScrollSmoothing.Bounce()
@@ -116,35 +118,51 @@ nonisolated final class ScrollTap: NSObject {
     shared.perform(#selector(ScrollShared.wake), on: thread, with: nil, waitUntilDone: false)
   }
 
+  /// 会吞事件的那个拦截只收滚轮；鼠标按下（只用来停掉正在滑的那一段）另走只听的（见文件头，单测锁住）
+  static let swallowedTypes: [CGEventType] = [.scrollWheel]
+  static let listenedTypes: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+
+  static func mask(_ types: [CGEventType]) -> CGEventMask {
+    types.reduce(CGEventMask(0)) { $0 | CGEventMask(1) << CGEventMask($1.rawValue) }
+  }
+
   /// 线程的全部；返回 false = 拦截没建起来，或者没让它停它自己停了
   private static func run(shared: ScrollShared) -> Bool {
     let tap = ScrollTap(shared: shared)
-    let types: [CGEventType] = [.scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown]
-    let mask = types.reduce(CGEventMask(0)) { $0 | CGEventMask(1) << CGEventMask($1.rawValue) }
-    guard
-      let port = CGEvent.tapCreate(
-        tap: .cgAnnotatedSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
-        eventsOfInterest: mask,
-        callback: { _, type, event, refcon in
-          guard let refcon else { return Unmanaged.passUnretained(event) }
-          let tap = Unmanaged<ScrollTap>.fromOpaque(refcon).takeUnretainedValue()
-          // 这条线程只转 CFRunLoop：每下点击、每格滚轮自动释放的东西要自己清
-          let swallow = autoreleasepool { tap.handle(type, event) }
-          return swallow ? nil : Unmanaged.passUnretained(event)
-        }, userInfo: Unmanaged.passUnretained(tap).toOpaque())
-    else { return false }
-    tap.port = port
-    CFRunLoopAddSource(
-      CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
-    CGEvent.tapEnable(tap: port, enable: true)
+    let callback: CGEventTapCallBack = { _, type, event, refcon in
+      guard let refcon else { return Unmanaged.passUnretained(event) }
+      let tap = Unmanaged<ScrollTap>.fromOpaque(refcon).takeUnretainedValue()
+      // 这条线程只转 CFRunLoop：每下点击、每格滚轮自动释放的东西要自己清
+      let swallow = autoreleasepool { tap.handle(type, event) }
+      return swallow ? nil : Unmanaged.passUnretained(event)
+    }
+    func create(_ types: [CGEventType], _ place: CGEventTapPlacement, _ options: CGEventTapOptions)
+      -> CFMachPort?
+    {
+      CGEvent.tapCreate(
+        tap: .cgAnnotatedSessionEventTap, place: place, options: options,
+        eventsOfInterest: mask(types), callback: callback,
+        userInfo: Unmanaged.passUnretained(tap).toOpaque())
+    }
+    guard let port = create(swallowedTypes, .headInsertEventTap, .defaultTap) else { return false }
+    // 只听鼠标按下的建不起来也照样平滑，只是点一下不停
+    tap.ports = [port] + [create(listenedTypes, .tailAppendEventTap, .listenOnly)].compactMap { $0 }
+    for port in tap.ports {
+      CFRunLoopAddSource(
+        CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
+      CGEvent.tapEnable(tap: port, enable: true)
+    }
     shared.listening.add(1, ordering: .relaxed)
-    // 一直转到 stop（cancel + 排一个 wake 把这一轮转停）。端口失效了（.finished：没有源了）就退出，不空转
-    while !Thread.current.isCancelled {
-      if CFRunLoopRunInMode(.defaultMode, 3600, false) == .finished { break }
+    // 一直转到 stop（cancel + 排一个 wake 把这一轮转停）。吞滚轮的端口失效了就退出、不空转：只听的那个还挂着时运行环不会因为
+    // 没有源了自己停，所以每处理一个事件回来看一眼
+    while !Thread.current.isCancelled, CFMachPortIsValid(port) {
+      _ = CFRunLoopRunInMode(.defaultMode, 3600, true)
     }
     tap.timer?.invalidate()
-    CGEvent.tapEnable(tap: port, enable: false)
-    CFMachPortInvalidate(port)
+    for port in tap.ports {
+      CGEvent.tapEnable(tap: port, enable: false)
+      CFMachPortInvalidate(port)
+    }
     shared.listening.subtract(1, ordering: .relaxed)
     withExtendedLifetime(tap) {}
     return Thread.current.isCancelled
@@ -155,7 +173,7 @@ nonisolated final class ScrollTap: NSObject {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       // 先判这个（这时 event 里是什么没有保证），当场重新打开
-      if let port { CGEvent.tapEnable(tap: port, enable: true) }
+      for port in ports { CGEvent.tapEnable(tap: port, enable: true) }
       return false
     case .leftMouseDown, .rightMouseDown, .otherMouseDown:
       halt()

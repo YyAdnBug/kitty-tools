@@ -1,7 +1,7 @@
 // 片段展开的事件拦截（剪贴板的一项，2026-11-22，拍板页 https://claude.ai/artifact/PNApPJNxAgNG36JcSC1q1B Q3 Q4 Q12；PLAN §10「片段展开」）：
 // **全仓库第五处事件拦截**（mac-overlay-panel §11）。它看得到每一个按键，红线：
 // - 不吞、不改任何事件：先建「只听」的（系统不等它，Kitty 卡住也绝不拖慢打字）；只有辅助功能、建不起只听的时，换成
-//   会话层不吞键的那种（同访达那处，只要辅助功能，第 0 批实测）
+//   会话层不吞键的那种（同访达那处，只要辅助功能，第 0 批实测），这时它只收按键，鼠标按下另建一个只听的（2026-11-30）
 // - 打的字只进 KeyBuffer（内存里最长的关键词那么多个字）：不存盘、不进日志、不出这条线程；认出关键词才把「哪个关键词、
 //   发给哪个进程、第几个键」投回主线程（SnippetExpander 决定展不展开）
 // - 只收按下（keyDown）和鼠标按下（清空）；建在会话层加了注解的那一点（.cgAnnotatedSessionEventTap），事件上带着要送去的
@@ -41,10 +41,10 @@ nonisolated enum KeywordTap {
     @objc func wake() { CFRunLoopStop(CFRunLoopGetCurrent()) }
   }
 
-  /// 只在拦截线程上用的：端口（被系统停掉时拿它重新打开）、攒着的字、上一个键发给的进程
+  /// 只在拦截线程上用的：端口（收键的那个，另有只听鼠标按下的那个；被系统停掉时拿它们重新打开）、攒着的字、上一个键发给的进程
   private final class Box {
     let shared: Shared
-    var port: CFMachPort?
+    var ports: [CFMachPort] = []
     var buffer = KeyBuffer()
     var pid: Int32 = 0
 
@@ -55,43 +55,47 @@ nonisolated enum KeywordTap {
   static func start(shared: Shared, failed: @escaping @Sendable () -> Void) -> Thread {
     let thread = Thread {
       let box = Box(shared: shared)
-      let mask =
-        (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.leftMouseDown.rawValue)
-        | (1 << CGEventType.rightMouseDown.rawValue) | (1 << CGEventType.otherMouseDown.rawValue)
+      let keys = CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue)
+      let clicks = [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(
+        CGEventMask(0)
+      ) { $0 | CGEventMask(1) << CGEventMask($1.rawValue) }
       let callback: CGEventTapCallBack = { _, type, event, refcon in
         guard let refcon else { return Unmanaged.passUnretained(event) }
         let box = Unmanaged<Box>.fromOpaque(refcon).takeUnretainedValue()
         autoreleasepool { KeywordTap.handle(box, type, event) }
         return Unmanaged.passUnretained(event)
       }
-      let refcon = Unmanaged.passUnretained(box).toOpaque()
+      func create(_ mask: CGEventMask, _ options: CGEventTapOptions) -> CFMachPort? {
+        CGEvent.tapCreate(
+          tap: .cgAnnotatedSessionEventTap, place: .tailAppendEventTap, options: options,
+          eventsOfInterest: mask, callback: callback,
+          userInfo: Unmanaged.passUnretained(box).toOpaque())
+      }
       // 先只听；没有「输入监控」授权时不试（试了系统可能弹一个没人要的授权框），直接建只要辅助功能、不吞键的那种
-      let listening =
-        CGPreflightListenEventAccess()
-        ? CGEvent.tapCreate(
-          tap: .cgAnnotatedSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
-          eventsOfInterest: CGEventMask(mask), callback: callback, userInfo: refcon) : nil
-      guard
-        let port = listening
-          ?? CGEvent.tapCreate(
-            tap: .cgAnnotatedSessionEventTap, place: .tailAppendEventTap, options: .defaultTap,
-            eventsOfInterest: CGEventMask(mask), callback: callback, userInfo: refcon)
-      else {
+      let listening = CGPreflightListenEventAccess() ? create(keys | clicks, .listenOnly) : nil
+      guard let port = listening ?? create(keys, .defaultTap) else {
         Log.clipboard.error("片段展开：事件拦截建不起来")
         return failed()
       }
       Log.clipboard.notice(
         "片段展开：事件拦截是\(listening == nil ? "不吞键的" : "只听的", privacy: .public)")
-      box.port = port
-      CFRunLoopAddSource(
-        CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
-      CGEvent.tapEnable(tap: port, enable: true)
-      // 一直转到 stop（cancel + 往这条线程上排一个 wake 把这一轮转停）；端口失效了（.finished）就退出
-      while !Thread.current.isCancelled {
-        if CFRunLoopRunInMode(.defaultMode, 3600, false) == .finished { break }
+      // 不吞键的那种只收按键，鼠标按下另建只听的（同 ScrollTap）：鼠标按下进了会吞事件的拦截，就算原样放行，每一下点击也要
+      // 等这条线程回话才往下送（2026-11-30 企业微信点聊天卡片卡顿）
+      box.ports = [port] + (listening == nil ? [create(clicks, .listenOnly)].compactMap { $0 } : [])
+      for port in box.ports {
+        CFRunLoopAddSource(
+          CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
+        CGEvent.tapEnable(tap: port, enable: true)
       }
-      CGEvent.tapEnable(tap: port, enable: false)
-      CFMachPortInvalidate(port)
+      // 一直转到 stop（cancel + 往这条线程上排一个 wake 把这一轮转停）；收键的端口失效了就退出（另一个还挂着时运行环不会
+      // 因为没有源了自己停，每处理一个事件回来看一眼，同 ScrollTap）
+      while !Thread.current.isCancelled, CFMachPortIsValid(port) {
+        _ = CFRunLoopRunInMode(.defaultMode, 3600, true)
+      }
+      for port in box.ports {
+        CGEvent.tapEnable(tap: port, enable: false)
+        CFMachPortInvalidate(port)
+      }
       withExtendedLifetime(box) {}
       if !Thread.current.isCancelled { failed() }
     }
@@ -127,7 +131,7 @@ nonisolated enum KeywordTap {
 
   private static func handle(_ box: Box, _ type: CGEventType, _ event: CGEvent) {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-      if let port = box.port { CGEvent.tapEnable(tap: port, enable: true) }
+      for port in box.ports { CGEvent.tapEnable(tap: port, enable: true) }
       return
     }
     guard event.getIntegerValueField(.eventSourceUserData) != marker else { return }

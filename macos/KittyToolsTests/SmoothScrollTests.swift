@@ -343,6 +343,14 @@ struct SmoothScrollTests {
     #expect(sent == 10)
   }
 
+  /// 会吞事件的拦截不收鼠标按下（企业微信点聊天卡片卡顿，2026-11-30：收了的话每一下点击都要等滚动线程回话）；
+  /// 按下只在只听的那个里
+  @Test func clicksAreOnlyListened() {
+    let clicks = ScrollTap.mask([.leftMouseDown, .rightMouseDown, .otherMouseDown])
+    #expect(ScrollTap.mask(ScrollTap.swallowedTypes) == ScrollTap.mask([.scrollWheel]))
+    #expect(ScrollTap.mask(ScrollTap.listenedTypes) == clicks)
+  }
+
   /// 帧是最近那一格滚轮的拷贝（issue #50）：位置和系统记的目标都跟着那一格——滑着时鼠标挪走，帧还投到原处；距离、连续、
   /// 修饰键清空、「方向已经翻过」和新建的像素滚动一样；时刻是现在；记号写在帧的事件源上（拷贝带着原滚轮的事件源，发出去时
   /// 按事件源上的记号算，字段上写的留不住：liveProbe 实测，这里只能看事件源）。目标从那一格上读。只建事件、不发
@@ -496,6 +504,8 @@ struct SmoothScrollTests {
     defaults.set(true, forKey: Feature.smoothScroll.prefsKey)
     let scroll = SmoothScroll(defaults: defaults)
     scroll.shared.state.withLock { $0.probe = true }
+    // 起之前本进程已有的拦截（片段展开没有输入监控时也有一个同掩码的只听鼠标按下）：下面按多出来的算
+    let before = Self.ownTaps()
     scroll.apply()
     defer {
       defaults.set(false, forKey: Feature.smoothScroll.prefsKey)
@@ -507,6 +517,22 @@ struct SmoothScrollTests {
     }
     let listening = scroll.shared.isListening
     try #require(listening, "拦截没建起来")
+
+    // 系统记下的、本进程的拦截：滚动线程多建了两个——会吞的只收滚轮，三种鼠标按下在只听的那个里（企业微信点卡片卡顿）
+    let taps = Self.ownTaps()
+    print(
+      "smooth-scroll-probe 拦截 "
+        + taps.map { "\($0.listen ? "只听" : "会吞") 0x\(String($0.mask, radix: 16))" }
+        .joined(separator: "、") + "；输入监控 \(CGPreflightListenEventAccess())")
+    let added = { (listen: Bool, types: [CGEventType]) in
+      let count = { (list: [(listen: Bool, mask: CGEventMask)]) in
+        list.filter { $0.listen == listen && $0.mask == ScrollTap.mask(types) }.count
+      }
+      return count(taps) - count(before)
+    }
+    #expect(added(false, ScrollTap.swallowedTypes) == 1)
+    #expect(added(true, ScrollTap.listenedTypes) == 1)
+    #expect(!taps.contains { !$0.listen && $0.mask & ScrollTap.mask(ScrollTap.listenedTypes) != 0 })
 
     // 一格：第一帧多快、一共多远、多久滑完
     let posted = ProcessInfo.processInfo.systemUptime
@@ -554,6 +580,18 @@ struct SmoothScrollTests {
     let stillListening = scroll.shared.isListening
     #expect(!stillListening)
     #expect(scroll.status == .off)
+  }
+
+  /// 本进程开着的事件拦截（只听不听、掩码），只读系统的列表
+  private static func ownTaps() -> [(listen: Bool, mask: CGEventMask)] {
+    var count: UInt32 = 0
+    CGGetEventTapList(0, nil, &count)
+    // 多留几格：两次调用之间别处可能又建了拦截
+    var list = [CGEventTapInformation](repeating: .init(), count: Int(count) + 16)
+    CGGetEventTapList(UInt32(list.count), &list, &count)
+    return list.prefix(Int(count))
+      .filter { $0.tappingProcess == getpid() && $0.enabled }
+      .map { ($0.options == .listenOnly, $0.eventsOfInterest) }
   }
 
   /// 带探针记号的合成滚轮（行单位：不连续，同鼠标滚轮）；返回它的位置（光标那里）
