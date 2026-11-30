@@ -4359,6 +4359,24 @@ struct SnapshotProbeTests {
         to: "\(out)/launcher-safari-access\(dark ? "-dark" : "").png")
       model.safariStatus = { nil }
       model.showsSafariHint = false
+      // 在运行的 App 那一行的 ⌘K：退出、隐藏、强制退出（红）；按了强制退出之后上膛（副标题、底栏「确认强制退出」，产品体检 C1）
+      model.runningApp = { (path: $0, verbs: [.quit, .hide, .forcequit]) }
+      model.query = "huo"
+      model.showsActions = true
+      try snapshot(
+        LauncherPanelView(model: model),
+        size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+        to: "\(out)/launcher-actions-running\(dark ? "-dark" : "").png")
+      if let force = model.actions.first(where: { $0.title == SystemCommands.Verb.forcequit.title })
+      {
+        model.run(force)
+      }
+      try snapshot(
+        LauncherPanelView(model: model),
+        size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+        to: "\(out)/launcher-force-armed\(dark ? "-dark" : "").png")
+      model.armed = nil
+      model.runningApp = { _ in nil }
       model.query = ""
       // 有新版本（2026-10-06）：底栏种类后面常驻「更新到 x」
       try snapshot(
@@ -4424,6 +4442,8 @@ struct SnapshotProbeTests {
         ("launcher-files", "open 报告", found), ("launcher-files-recent", " ", recent),
         ("launcher-files-find", "find 报告", found), ("launcher-files-short", "open a", []),
         ("launcher-files-actions", "open 报告", found),
+        // 带词一个都没找到：「打开 Spotlight 设置」，副标题写搜了哪些地方（产品体检 B2）
+        ("launcher-files-none", "open 报告", []),
         // 多选（拍板 3A）：勾了 3 个（行首勾选圆、勾中的品牌粉淡底、底栏「已选 3 个」「打开 3 个 ↩」）和勾着时的 ⌘K
         ("launcher-files-multi", "open 报告", found),
         ("launcher-files-multi-actions", "open 报告", found),
@@ -4523,8 +4543,9 @@ struct SnapshotProbeTests {
     let model = LauncherModel(
       usage: try LauncherUsage(db: Database(path: ":memory:")), apps: apps)
     model.boundHotKey = { $0.defaultHotKey }
-    // 没有搜索引擎：搜不到时没有网页搜索兜底行，列表整个换成「没有匹配」（reset 要的就是这个）
+    // 没有搜索引擎、关掉 open（不出「在文件里搜」，产品体检 B1）：搜不到时列表整个换成「没有匹配」（reset 要的就是这个）
     model.engines = { [] }
+    model.commandSettings = { .init(off: ["builtin:open"]) }
     func press(_ selector: Selector, times: Int) {
       for _ in 0..<times {
         _ = model.handleCommand(selector)

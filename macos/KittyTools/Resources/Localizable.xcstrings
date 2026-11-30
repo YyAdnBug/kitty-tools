@@ -20192,6 +20192,16 @@
         }
       }
     },
+    "在文件里搜「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Files for “%@”"
+          }
+        }
+      }
+    },
     "在时段里自动开始、出了时段自动停；手动开的那一段优先" : {
       "localizations" : {
         "en" : {
@@ -28137,6 +28147,16 @@
         }
       }
     },
+    "打开 Spotlight 设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Spotlight Settings"
+          }
+        }
+      }
+    },
     "打开 设置 › 便签（同工具栏的「便签设置」）" : {
       "localizations" : {
         "en" : {
@@ -30705,6 +30725,16 @@
         }
       }
     },
+    "搜的是主目录里 Spotlight 收录的文件，不含外接盘和 build、dist 这类目录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home folder only, not external drives or build/dist folders"
+          }
+        }
+      }
+    },
     "搜索" : {
       "localizations" : {
         "en" : {
@@ -30841,6 +30871,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search collections"
+          }
+        }
+      }
+    },
+    "搜索文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Files"
           }
         }
       }
@@ -37368,16 +37408,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No matching collections"
-          }
-        }
-      }
-    },
-    "没有匹配的文件" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No matching files"
           }
         }
       }

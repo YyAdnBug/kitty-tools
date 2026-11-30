@@ -48,6 +48,9 @@ extension LauncherModel {
     case .prompt where item.target == Self.safariAccessTarget:
       close()
       Permissions.Kind.fullDiskAccess.openSettings()
+    case .prompt where item.target == FileSearch.spotlightTarget:
+      close()
+      NSWorkspace.shared.open(FileSearch.spotlightSettings)
     case .prompt where item.target == Self.reminderHint:
       NSSound.beep()
     case .prompt where item.target.hasPrefix(Self.pluginPrefix):
@@ -92,6 +95,8 @@ extension LauncherModel {
       usage.record(item, query: query)
       close()
       perform(.command(command))
+    case .app where armed?.id == item.id && armed?.commandKey == false:
+      control(item, .forcequit)  // ⌘K 里按过「强制退出」：这一下 ↩ 是确认
     case .app, .path:
       if revealsOnReturn(item) {
         reveal(item)
@@ -452,6 +457,25 @@ extension LauncherModel {
     perform(action)
   }
 
+  /// ⌘K 里对着正在运行的 App 退出 / 隐藏 / 强制退出（产品体检 C1）：同带对象模式，不记使用；强制退出先上膛，
+  /// 再按 ↩（或在 ⌘K 里再选一次）才放行。按的时候已经不在运行了只响提示音
+  func control(_ item: LauncherItem, _ verb: SystemCommands.Verb) {
+    guard let running = runningApp(item.target) else { return NSSound.beep() }
+    if verb == .forcequit,
+      !confirm(item, commandKey: false, text: SystemCommands.forceQuitConfirmation(key: "↩"))
+    {
+      return
+    }
+    let action: SystemControl.Action =
+      switch verb {
+      case .forcequit: .forceQuit(running.path)
+      case .hide: .hide(running.path)
+      default: .quit(running.path)
+      }
+    close()
+    perform(action)
+  }
+
   /// 不可撤销的：第一下只上膛（选中这一行、副标题换成确认提示、播报），同一行同一个键再按一次才放行
   private func confirm(_ item: LauncherItem, commandKey: Bool, text: String) -> Bool {
     let armed = Armed(id: item.id, commandKey: commandKey, text: text)
@@ -616,6 +640,8 @@ extension LauncherModel {
       return Self.act(confirming ? "确认\(verb.title)" : verb.titleResource, verb.symbol)
     }
     return switch item.kind {
+    // ⌘K 里按过「强制退出」（产品体检 C1）
+    case .app where confirming: Self.act("确认强制退出", "xmark.octagon")
     case .app, .path:
       revealsOnReturn(item)
         ? Self.act("在访达中显示", "folder")
@@ -644,6 +670,9 @@ extension LauncherModel {
     case .prompt where item.target == Self.pathVolumes: Self.act("允许读取", "externaldrive")
     case .prompt where item.target.hasPrefix(Self.pathOpenPrefix):
       Self.act("在访达中打开", "folder")
+    case .prompt where item.target == FileSearch.searchTarget:
+      Self.act("搜索文件", "doc.text.magnifyingglass")
+    case .prompt where item.target == FileSearch.spotlightTarget: Self.act("打开", "gearshape")
     case .prompt:
       Self.accessTargets.contains(item.target)
         ? Self.act(

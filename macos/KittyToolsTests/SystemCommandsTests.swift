@@ -234,4 +234,113 @@ struct SystemCommandsTests {
     try #require(model.actions.first { $0.shortcut == "⌘↩" }).run()
     #expect(performed.last == .forceQuit(safari.target) && performed.count == 4)
   }
+
+  // MARK: 产品体检 B3 中文叫法接空格
+
+  /// 带汉字的叫法后面接空格换成关键词；全拼、不接空格的、关掉的、别名改过 / 清空的不换
+  @Test func spokenKeywords() {
+    let none = LauncherCommands.Settings()
+    let spoken = { LauncherCommands.spoken($0, settings: none) }
+    #expect(spoken("退出 微信") == "quit 微信")
+    #expect(spoken("退出 ") == "quit ")
+    #expect(spoken("强制退出 微信") == "forcequit 微信")
+    #expect(spoken("隐藏应用 访达") == "hide 访达")
+    #expect(spoken("弹出 U盘") == "eject U盘")
+    #expect(spoken("进程 node") == "kill node")
+    #expect(spoken("端口 3000") == "port 3000")
+    #expect(spoken("文件 报告") == "open 报告")
+    #expect(spoken("查找文件 报告 2025") == "find 报告 2025")
+    #expect(spoken("在访达中显示　报告") == "find　报告")  // 全角空格也算
+    for query in ["退出", "退出微信", "tuichu 微信", "wenjian 报告", "quit 微信", "打开 报告", " 文件 报告"] {
+      #expect(spoken(query) == nil, "\(query)")
+    }
+    #expect(LauncherCommands.spoken("退出 微信", settings: .init(off: ["builtin:quit"])) == nil)
+    #expect(
+      LauncherCommands.spoken("退出 微信", settings: .init(aliases: ["builtin:quit": "q"])) == nil)
+    #expect(LauncherCommands.spoken("文件 报告", settings: .init(aliases: ["builtin:open": ""])) == nil)
+    // 改的是别的命令：不影响这一条
+    #expect(
+      LauncherCommands.spoken("进程 x", settings: .init(aliases: ["builtin:quit": "q"])) == "kill x")
+  }
+
+  /// 进模式同英文关键词；整句对得上 App、内置动作的让给它们；用户把别的命令的别名改成这个词时听用户的
+  @Test func spokenKeywordsYieldToApps() throws {
+    let scanner = app("PortScan", chinese: "端口扫描器")
+    let model = LauncherModel(
+      usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [scanner])
+    let wechat = app("WeChat", chinese: "微信")
+    var performed: [SystemControl.Action] = []
+    model.commandTargets = { $0 == .eject ? [] : [wechat] }
+    model.perform = { performed.append($0) }
+    model.query = "退出 "
+    #expect(model.commandRequest?.verb == .quit && model.results == [wechat])
+    model.query = "退出 微"
+    #expect(model.commandRequest == .init(verb: .quit, terms: ["微"]))
+    model.execute(try #require(model.selectedItem))
+    #expect(performed == [.quit(wechat.target)])
+    model.query = "推出 "
+    #expect(model.commandRequest?.verb == .eject)
+    // App 优先：「端口 扫描」是那个 App，不是 port；「退出 kitty」是退出 Kitty Tools 那一行
+    model.query = "端口 扫描"
+    #expect(model.commandRequest == nil && model.results.first?.id == scanner.id)
+    model.query = "端口 3000"
+    #expect(model.commandRequest == .init(verb: .port, terms: ["3000"]))
+    model.query = "退出 kitty"
+    #expect(model.commandRequest == nil && model.results.first?.target == MenuExtra.quit.rawValue)
+    model.query = "文件 季度"
+    #expect(model.fileRequest == .init(mode: .open, terms: ["季度"]))
+    // 用户把 hide 的别名改成「退出」：「退出 微信」是隐藏
+    model.commandSettings = { .init(aliases: ["builtin:hide": "退出"]) }
+    model.query = "退出 微信"
+    #expect(model.commandRequest?.verb == .hide)
+    // 关掉 quit：中文叫法也不认
+    model.commandSettings = { .init(off: ["builtin:quit"]) }
+    model.query = "退出 微信"
+    #expect(model.commandRequest == nil)
+  }
+
+  // MARK: 产品体检 C1 App 那一行的退出 / 隐藏 / 强制退出
+
+  /// 在运行的 App：⌘K 里有退出、隐藏、强制退出（危险色）；退出、隐藏直接做、收起；强制退出先上膛，↩ 才放行。
+  /// 没在运行的不出；带对象模式里不另加（那里的 ↩ / ⌘↩ 就是这几样）
+  @Test func runningAppActions() throws {
+    let wechat = app("WeChat", chinese: "微信")
+    let model = LauncherModel(
+      usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [wechat])
+    var running: [SystemCommands.Verb]? = [.quit, .hide, .forcequit]
+    var performed: [SystemControl.Action] = []
+    var hides = 0
+    model.runningApp = { path in running.map { (path: "/real" + path, verbs: $0) } }
+    model.perform = { performed.append($0) }
+    model.hidePanel = { hides += 1 }
+    model.query = "weixin"
+    let row = try #require(model.selectedItem)
+    let control = { (title: String) in model.actions(for: row).first { $0.title == title } }
+    #expect(control("退出")?.isDestructive == false && control("隐藏")?.isDestructive == false)
+    #expect(control("强制退出")?.isDestructive == true)
+    model.run(try #require(control("退出")))
+    #expect(performed == [.quit("/real" + wechat.target)] && hides == 1)
+    model.query = "weixin"
+    model.run(try #require(control("隐藏")))
+    #expect(performed.last == .hide("/real" + wechat.target) && hides == 2)
+    model.query = "weixin"
+    model.run(try #require(control("强制退出")))
+    #expect(performed.count == 2 && hides == 2 && model.isArmed(row))
+    #expect(model.alternateSubtitle(for: row) == "再按 ↩ 强制退出，没存的内容会丢失")
+    #expect(String(localized: model.primaryAction(for: row).title) == "确认强制退出")
+    #expect(model.isDangerous(row, commandKey: false))
+    model.execute(row)
+    #expect(performed.last == .forceQuit("/real" + wechat.target) && hides == 3)
+    // 访达这类只能隐藏的只给隐藏；没在运行的什么都不加，↩ 照旧打开
+    model.query = "weixin"
+    running = [.hide]
+    #expect(control("隐藏") != nil && control("退出") == nil && control("强制退出") == nil)
+    running = nil
+    #expect(["退出", "隐藏", "强制退出"].allSatisfy { control($0) == nil })
+    running = [.quit, .hide, .forcequit]
+    model.commandTargets = { _ in [wechat] }
+    model.query = "quit "
+    let target = try #require(model.selectedItem)
+    #expect(!model.actions(for: target).contains { $0.title == "隐藏" })
+  }
 }

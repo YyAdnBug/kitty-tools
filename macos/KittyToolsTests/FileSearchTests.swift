@@ -362,16 +362,69 @@ struct FileSearchTests {
     model.hidePanel = { hidden += 1 }
     model.folderHint = FileSearch.accessHint(denied: nil)
     model.query = "open report"
-    model.showFiles([hit("/Desktop/report.md")], for: try #require(model.fileRequest))
-    // 提示排在文件后面；没有文件时只剩它（不显示「没有匹配」）
-    #expect(model.results.map(\.target).last == FileSearch.accessTarget)
+    let report = hit("/Desktop/report.md")
+    model.showFiles([report], for: try #require(model.fileRequest))
+    // 还没问过：提示排第一（产品体检 B2，原来接在最多 50 条后面）；没有文件时后面接「打开 Spotlight 设置」
+    #expect(model.results.map(\.target) == [FileSearch.accessTarget, report.path])
     model.showFiles([], for: try #require(model.fileRequest))
-    #expect(model.results.map(\.target) == [FileSearch.accessTarget])
+    #expect(model.results.map(\.target) == [FileSearch.accessTarget, FileSearch.spotlightTarget])
     model.execute(model.results[0])
     #expect(requested == 1 && hidden == 1)
+    // 问过、有被拒的：排最后；只输关键词（最近的文件）一个都没有时不接 Spotlight 那一行
+    model.folderHint = FileSearch.accessHint(denied: ["下载"])
+    model.query = "open report"
+    model.showFiles([report], for: try #require(model.fileRequest))
+    #expect(model.results.map(\.target) == [report.path, FileSearch.accessTarget])
+    model.showFiles([], for: try #require(model.fileRequest))
+    #expect(model.results.map(\.target) == [FileSearch.spotlightTarget, FileSearch.accessTarget])
+    model.folderHint = nil
+    model.query = "open "
+    model.showFiles([], for: try #require(model.fileRequest))
+    #expect(model.results.isEmpty && model.emptyText == "最近没有打开或下载的文件")
     // 普通搜索不出提示
     model.query = "report"
     #expect(!model.results.contains { $0.target == FileSearch.accessTarget })
+  }
+
+  /// 产品体检 B2：搜不到时那一行写搜了哪些地方、↩ 打开 系统设置 › Spotlight（种类「设置」、主动作「打开」）
+  @Test func spotlightRowWhenNothingFound() throws {
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    model.query = " zzqq"
+    model.showFiles([], for: try #require(model.fileRequest))
+    let row = try #require(model.results.first)
+    #expect(model.results.count == 1 && row.target == FileSearch.spotlightTarget)
+    #expect(row.title == "打开 Spotlight 设置" && row.subtitle.contains("build"))
+    #expect(String(localized: model.primaryAction(for: row).title) == "打开" && row.kindTitle == "设置")
+    #expect(FileSearch.spotlightSettings.absoluteString.hasPrefix(AppCatalog.settingsScheme))
+  }
+
+  /// 产品体检 B1（issue #58）：普通搜索没有本地结果时，兜底后面一行「在文件里搜「x」」，↩ 换成空格开头的文件搜索；
+  /// 有本地结果、算式、1 个字母、关掉了 open 的都不出
+  @Test func fileSearchRowWhenNothingLocal() throws {
+    let model = LauncherModel(
+      usage: try LauncherUsage(db: Database(path: ":memory:")),
+      apps: [AppCatalog.item(path: "/System/Applications/Calculator.app")])
+    let isRow = { (item: LauncherItem) in item.target == FileSearch.searchTarget }
+    model.query = "季度汇总 2025 "
+    let index = try #require(model.results.firstIndex(where: isRow))
+    #expect(model.results[index].title == "在文件里搜「季度汇总 2025」")
+    #expect(model.results.first?.kind == .search && model.selection == 0)  // ↩ 照旧是网页兜底
+    #expect(model.results[..<index].allSatisfy { $0.kind == .search })
+    #expect(String(localized: model.primaryAction(for: model.results[index]).title) == "搜索文件")
+    model.execute(model.results[index])
+    #expect(model.query == " 季度汇总 2025" && model.fileRequest?.terms == ["季度汇总", "2025"])
+    for query in ["calc", "1+1", "x", "http://zz"] {
+      model.query = query
+      #expect(!model.results.contains(where: isRow), "\(query)")
+    }
+    model.commandSettings = { .init(off: ["builtin:open"]) }
+    model.query = "季度汇总"
+    #expect(!model.results.contains(where: isRow))
+    // 没有兜底搜索时就它一行
+    model.commandSettings = { .init() }
+    model.engines = { [] }
+    model.query = "季度汇总"
+    #expect(model.results.map(\.target) == [FileSearch.searchTarget])
   }
 
   /// 本机冒烟：宿主是本 App，能看到本 App 的身份下 Spotlight 给不给桌面 / 文稿 / 下载里的结果、弹不弹授权框

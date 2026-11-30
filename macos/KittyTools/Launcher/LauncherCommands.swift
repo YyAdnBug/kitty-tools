@@ -146,6 +146,22 @@ nonisolated enum LauncherCommands {
     return (rewritten ?? query, blocked)
   }
 
+  /// 中文叫法后面接空格也当关键词（产品体检 B3）：「退出 微信」→「quit 微信」、「文件 报告」→「open 报告」，叫法是提示行另外认的
+  /// 那几个（SystemCommands.Verb.aliases、FileSearch.aliases）里带汉字的——全拼不算（tuichu 是退出也是推出）。那条关掉了、别名
+  /// 改过或清空了的不认（改了以后旧词不再认）。脚本、网页搜索关键词、整句对得上的 App 优先，由调用方先看（LauncherModel.search）
+  static func spoken(_ query: String, settings: Settings) -> String? {
+    let token = query.prefix { !$0.isWhitespace }
+    let rest = query.dropFirst(token.count)
+    let word = LauncherMatch.fold(String(token))
+    guard rest.first?.isWhitespace == true, word.unicodeScalars.contains(where: { !$0.isASCII })
+    else { return nil }
+    let spoken = SystemCommands.Verb.allCases.map { ($0.rawValue, $0.aliases) } + FileSearch.aliases
+    guard let keyword = spoken.first(where: { $0.1.contains(word) })?.0 else { return nil }
+    let id = "builtin:" + keyword
+    guard settings.isOn(id), settings.alias(id, default: keyword) == keyword else { return nil }
+    return keyword + rest
+  }
+
   /// 提示行（「输入「kill 空格 进程名」」）里的关键词换成别名；那条关掉了、或者别名清空了返回 nil（不出这一行）
   static func relabel(_ item: LauncherItem, settings: Settings) -> LauncherItem? {
     guard let command = builtIn(forPrompt: item.target) else { return item }

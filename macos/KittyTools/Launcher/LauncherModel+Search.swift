@@ -30,8 +30,11 @@ extension LauncherModel {
     if let commandRequest, commandRequest.terms.isEmpty {
       return [Group(row: 0, title: commandRequest.verb.groupTitle)]
     }
-    return fileRequest?.terms.isEmpty == true
-      ? [Group(row: 0, title: String(localized: "最近打开和下载的文件"))] : []
+    guard fileRequest?.terms.isEmpty == true else { return [] }
+    // 还没问过授权时那一行排在最前（产品体检 B2）：分组标题接在它下面，只剩它一行时不要标题
+    let row = results.first?.target == FileSearch.accessTarget ? 1 : 0
+    return row < max(results.count, 1)
+      ? [Group(row: row, title: String(localized: "最近打开和下载的文件"))] : []
   }
 
   /// 第一个分组标题
@@ -236,7 +239,11 @@ extension LauncherModel {
     definitionTask?.cancel()
     // 「命令」表（拍板 C3 C4）：开头是改过的别名的换回原关键词交给原来那一套；原关键词改掉了 / 关掉的挡掉
     let settings = commandSettings()
-    let (command, blocked) = LauncherCommands.canonical(query, settings: settings)
+    var (command, blocked) = LauncherCommands.canonical(query, settings: settings)
+    // 中文叫法接空格（「退出 微信」「文件 报告」，产品体检 B3）：被脚本、网页搜索关键词、整句对得上的 App 占着时让给它们
+    if let spoken = LauncherCommands.spoken(command, settings: settings), !spokenTaken(query) {
+      command = spoken
+    }
     func allowed(_ id: String) -> Bool { settings.isOn(id) && !blocked.contains(id) }
     // 打字路过 ip（「iphone」）时还没查完的不要了
     if !(allowed("builtin:ip") && IPAddresses.matches(command)) { cancelIPLookups() }
@@ -400,7 +407,12 @@ extension LauncherModel {
     }
     // 菜单项不当默认选中的第一行（↩ 不会误按下菜单里的命令）：前面一条本地结果都没有时排到兜底搜索后面
     let head = leading + aliasedApps + aliased + ordered + trailing
-    let tail = tx + history + partialPrompts + offers + fallback
+    // 没有本地结果：兜底后面一行「在文件里搜「x」」，↩ 才去查（产品体检 B1；普通搜索照旧不混排文件）。排在兜底后面：
+    // 没有本地结果时 ↩ 照旧是网页搜索，默认只有一个兜底，它就在第 2 行
+    let files =
+      head.isEmpty && !explicit && settings.isOn("builtin:open")
+      ? [FileSearch.searchItem(for: query)].compactMap { $0 } : []
+    let tail = tx + history + partialPrompts + offers + fallback + files
     var rows =
       (head.isEmpty ? tail + menus : head + menus + tail).filter { seen.insert($0.id).inserted }
     // 书签开着 Safari、没给完全磁盘访问权限：插在第 2 行提示一次去授权（产品体检 C2；↩ 按不到它、又一定看得见）。
@@ -411,6 +423,20 @@ extension LauncherModel {
     }
     results = rows
     if let invocation { startList(invocation) }
+  }
+
+  /// 「退出 微信」这类中文叫法接空格的一句被别的占着（产品体检 B3）：带参数的脚本（别名或名字）、网页搜索的关键词，
+  /// 或者整句就对得上一个 App、内置动作、系统命令、脚本（「退出 kitty」是退出 Kitty Tools，「推出 全」是推出全部磁盘）。
+  /// 只打了「退出 」时不看最后这一样：「退出」两个字本身就对得上「退出 Kitty Tools」，要的是列出来（同 quit 空格）
+  private func spokenTaken(_ query: String) -> Bool {
+    if ScriptCommand.invocation(for: query, in: activeScripts, alias: scriptAlias) != nil
+      || WebSearch.keywordItem(for: query, engines: engines()) != nil
+    {
+      return true
+    }
+    guard query.split(whereSeparator: \.isWhitespace).count > 1 else { return false }
+    let local = searchableApps.items + builtIns + systemItems + scriptItems
+    return local.contains { LauncherMatch.score(query, item: $0) > 0 }
   }
 
   /// 前台 App 的菜单项里对上 query 的（N3，MenuSearch）：读过、没过期的直接过滤；没读过、过期了在后台读一次（读完开着就
@@ -822,11 +848,11 @@ extension LauncherModel {
     let selected = results.indices.contains(selection) ? results[selection].id : nil
     var seen = Set<String>()
     let aliased = named.filter { searchable.aliases.exactlyMatches($0, query: whole) }
-    results = (aliased + named + found + [folderHint].compactMap { $0 }).filter {
-      seen.insert($0.id).inserted
-    }
-    emptyText =
-      request.terms.isEmpty ? String(localized: "最近没有打开或下载的文件") : String(localized: "没有匹配的文件")
+    // 授权提示：还没问过排第一、问过的排最后；一个文件都没有时接「打开 Spotlight 设置」（产品体检 B2）
+    results = (aliased + named + FileSearch.rows(found, hint: folderHint, terms: request.terms))
+      .filter { seen.insert($0.id).inserted }
+    // 带词搜不到时有「打开 Spotlight 设置」那一行，只有最近的文件会是空的
+    emptyText = String(localized: "最近没有打开或下载的文件")
     selectionMotion = .instant
     selection =
       request == shownFileRequest && userMovedSelection

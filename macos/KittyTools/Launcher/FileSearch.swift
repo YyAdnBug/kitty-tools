@@ -251,20 +251,52 @@ final class FileSearch {
     String(localized: "list.quoted", defaultValue: "」「", comment: "「A」「B」这样一串名字里两个名字之间的那一段")
   }
 
+  /// 「打开 Spotlight 设置」那一行（产品体检 B2）：文件搜索一个都没找到时接在后面，副标题写搜了哪些地方（照查询的范围和
+  /// isExcluded 写），↩ 打开 系统设置 › Spotlight；不另写一段说明
+  static let spotlightTarget = "spotlight-settings"
+  static let spotlightSettings = URL(
+    string: AppCatalog.settingsScheme + "com.apple.Spotlight-Settings.extension")!
+  static var spotlightItem: LauncherItem {
+    LauncherItem(
+      kind: .prompt, target: spotlightTarget, title: String(localized: "打开 Spotlight 设置"),
+      subtitle: String(localized: "搜的是主目录里 Spotlight 收录的文件，不含外接盘和 build、dist 这类目录"))
+  }
+
+  /// 文件结果的几行（产品体检 B2）：还没问过授权时授权那一行排第一（接在最多 50 条后面看不见），问过、有被拒的照旧排最后；
+  /// 一个文件都没找到时接「打开 Spotlight 设置」（只输了关键词、列最近的文件时不接）
+  static func rows(_ found: [LauncherItem], hint: LauncherItem?, terms: [String]) -> [LauncherItem]
+  {
+    let rows = found + (found.isEmpty && !terms.isEmpty ? [spotlightItem] : [])
+    guard let hint else { return rows }
+    return hint == accessHint(denied: nil) ? [hint] + rows : rows + [hint]
+  }
+
+  /// 普通搜索没有本地结果时，网页兜底后面那一行「在文件里搜「x」」（产品体检 B1，issue #58）：普通搜索照旧不混排文件、
+  /// 不提前查 Spotlight，↩ / Tab 才把输入换成空格开头的文件搜索。查不了的（1 个字母）不出
+  static let searchTarget = "file-search"
+  static func searchItem(for query: String) -> LauncherItem? {
+    guard let request = request(for: " " + query), !request.terms.isEmpty, !request.isTooShort
+    else { return nil }
+    return LauncherItem(
+      kind: .prompt, target: searchTarget, title: String(localized: "在文件里搜「\(query)」"),
+      subtitle: "", completion: " " + query)
+  }
+
+  /// open / find 另外认的中文叫法和全拼：提示行里只算打了一半（LauncherMatch.promptMatch）；带汉字的后面接空格也当关键词
+  /// （「文件 报告」，LauncherCommands.spoken，产品体检 B3）
+  nonisolated static let aliases = [
+    ("open", ["搜索文件", "打开文件", "文件", "sousuowenjian", "wenjian"]),
+    ("find", ["查找文件", "在访达中显示", "chazhaowenjian", "chazhao"]),
+  ]
+
   /// 单输（或拼到一半）「open」「find」时的补全提示，同网页搜索的关键词提示：正好是关键词的放最前，
   /// ≥ 2 个字的开头放本地结果后面
   static func promptItems(for query: String) -> (exact: [LauncherItem], partial: [LauncherItem]) {
     var exact: [LauncherItem] = []
     var partial: [LauncherItem] = []
-    // 中文叫法和全拼只算打了一半（LauncherMatch.promptMatch）
-    let prompts = [
-      ("open", String(localized: "搜索文件并打开…"), ["搜索文件", "打开文件", "文件", "sousuowenjian", "wenjian"]),
-      (
-        "find", String(localized: "搜索文件并在访达中显示…"),
-        ["查找文件", "在访达中显示", "chazhaowenjian", "chazhao"]
-      ),
-    ]
-    for (keyword, title, aliases) in prompts {
+    for (keyword, aliases) in aliases {
+      let title =
+        keyword == "open" ? String(localized: "搜索文件并打开…") : String(localized: "搜索文件并在访达中显示…")
       let item = LauncherItem(
         kind: .prompt, target: "file-" + keyword, title: title,
         subtitle: LauncherCommands.promptSubtitle("file-" + keyword, keyword: keyword) ?? "",
