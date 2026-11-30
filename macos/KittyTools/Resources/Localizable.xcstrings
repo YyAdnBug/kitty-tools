@@ -8670,6 +8670,23 @@
         }
       }
     },
+    "search.trackpadGestures.edgeSlots" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge swipe,Switch Apps,App switcher,Icons,Width,Count"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边缘滑动,切换App,图标,宽度,个数"
+          }
+        }
+      }
+    },
     "search.trackpadGestures.edgeStep" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8693,13 +8710,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Left,Right,Top,Bottom,Brightness,Volume,Swipe,Slide,Edge,One finger"
+            "value" : "Left,Right,Top,Bottom,Brightness,Volume,Switch Apps,App switcher,Seek,Fast-forward,Rewind,Arrow keys,Video,Swipe,Slide,Edge,One finger"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "左边,右边,上边,下边,亮度,音量,滑动,边缘,单指"
+            "value" : "左边,右边,上边,下边,亮度,音量,切换App,快进,快退,方向键,视频,滑动,边缘,单指"
           }
         }
       }
@@ -10743,22 +10760,22 @@
         }
       }
     },
-    "一根手指从触控板的某条边上落下、顺着这条边滑：往上、往右是加，往下、往左是减。滑着时指针停在原处；离开这条边、落下第二根手指就停。打开了 设置 › 刘海岛 › 音量与亮度 时显示在刘海上（细调的那一格照旧是系统的提示）。" : {
+    "一根手指从触控板的某条边上落下、顺着这条边滑：往上、往右是加，往下、往左是减。滑着时指针停在原处；离开这条边、落下第二根手指就停。切换 App 抬起手指才换过去，离开这条边就不换；快进快退只在浏览器、视频播放器里按左右方向键。打开了 设置 › 刘海岛 › 音量与亮度 时亮度、音量显示在刘海上（细调的那一格照旧是系统的提示）。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Put one finger down on an edge of the trackpad and slide along it: up and right raise, down and left lower. The pointer stays put while you slide; moving off the edge or adding a second finger stops it. With Settings › Notch › Volume & Brightness on, the level shows on the Notch (fine steps still show the system’s own indicator)."
+            "value" : "Put one finger down on an edge of the trackpad and slide along it: up and right raise, down and left lower. The pointer stays put while you slide; moving off the edge or adding a second finger stops it. “Switch Apps” switches when you lift your finger and doesn’t if you move off the edge; “Seek” presses the Left and Right Arrow keys, only in browsers and video players. With Settings › Notch › Volume & Brightness on, brightness and volume show on the Notch (fine steps still show the system’s own indicator)."
           }
         }
       }
     },
-    "一根手指顺着触控板的边滑动调亮度、音量，滑着时指针停在原处" : {
+    "一根手指顺着触控板的边滑动调亮度、音量、切换 App、快进快退，滑着时指针停在原处" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slide one finger along a trackpad edge to change brightness or volume; the pointer stays put while you slide"
+            "value" : "Slide one finger along a trackpad edge to change brightness or volume, switch apps, or seek; the pointer stays put while you slide"
           }
         }
       }
@@ -15008,12 +15025,42 @@
         }
       }
     },
+    "切换 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Apps"
+          }
+        }
+      }
+    },
+    "切换 App 一排几个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps per Row in Switcher"
+          }
+        }
+      }
+    },
     "切换 App 时，在切换器上方显示选中那个 App 的窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shows the selected app’s windows above the app switcher"
+          }
+        }
+      }
+    },
+    "切换 App 的面板一排最多摆几个图标；屏幕摆不下时少摆几个。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The most app icons the switcher shows in one row; fewer if they don’t fit on the screen."
           }
         }
       }
@@ -27032,6 +27079,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "快进快退" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seek"
           }
         }
       }
@@ -45544,22 +45601,22 @@
         }
       }
     },
-    "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；一个都没设时什么都不读" : {
+    "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；一个都没设时什么都不读" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads your fingers on the trackpad only while a gesture is set, and only acts on taps and holds that don’t move. With a corner set, it also watches when the mouse button goes down and skips taps the system turned into a click. With an edge swipe set, it also watches pointer movement and holds the pointer in place only while you slide. Reads nothing when none is set"
+            "value" : "Reads your fingers on the trackpad only while a gesture is set, and only acts on taps and holds that don’t move. With a corner set, it also watches when the mouse button goes down and skips taps the system turned into a click. With an edge swipe set, it also watches pointer movement and holds the pointer in place only while you slide. With Switch Apps or Seek set, it also notes which app comes to the front. Reads nothing when none is set"
           }
         }
       }
     },
-    "设了边缘滑动时调亮度、音量，滑着时让指针停在原处" : {
+    "设了边缘滑动时调亮度、音量、快进快退，滑着时让指针停在原处" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changes brightness and volume when an edge swipe is set, and keeps the pointer in place while you slide"
+            "value" : "Changes brightness and volume and seeks when an edge swipe is set, and keeps the pointer in place while you slide"
           }
         }
       }

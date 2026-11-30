@@ -5,8 +5,9 @@
 // （Dev 版偏好里的 whatsNewStarted）会照常写，同打开一次 Dev 版（2026-11-28 实测）；全量单测不写。
 // 记三样，写进 <目录>/report.md：
 // - 插件的识别器认出的每一下（三到五指的轻点、长按，四个角的单指轻点 `corner(...)`，四条边的滑动 `slide(边, steps: n)` /
-//   `slideEnded(边, commit:)`——四条边都按 Trackpad Edges 的默认每步距离开着（左右 0.055、上 0.12、下 0.017），只记、不发键、
-//   不钉指针（不传钉指针的共享状态，指针照常跟着手指走）；双击是主线程上两下轻点凑的，看时间就知道；
+//   `slideEnded(边, commit:)`——四条边按各自动作的默认每步距离开着（左右 0.055、上 0.12 切换 App、下 0.02 快进快退），只记、不发键、
+//   不弹切换 App 的面板、不钉指针（不传钉指针的共享状态，指针照常跟着手指走）；下边照插件的规矩只在前台是浏览器、视频播放器时开、
+//   滑到一半换了 App 就停（commit false），前台每换一次记一行 `front <bundle id> seeks 0/1`；双击是主线程上两下轻点凑的，看时间就知道；
 //   角落的那一下让不让给点按是主线程上看鼠标按下定的，对着下面鼠标那几行看）；
 // - 单指在四个角（各 9%，同 Trackpad Edges）落下、抬起的时刻和挪了多远——拍板 B2「角落」要的数；
 // - 系统发给别的 App 的鼠标按下 / 抬起：时刻、压力、阶段、连点数——看「轻点来点按」造出来的那次点按和真按下去的能不能分开。
@@ -26,6 +27,7 @@ struct TrackpadGesturesLiveTests {
     "左下角、右下角各真按下去点一下、再连点两下（只点按，手势不算）", "两手搭在触控板边上打几个字（不该认成长按）",
     "一根手指从左边、右边、上边、下边各落下、顺着边慢慢滑一段再抬起（记下滑了几步；不会真的调亮度音量、指针照常动）",
     "从左边往中间横着挪指针、从右边斜着往里挪（不该认成滑动）；滑着时落下第二根手指、滑出边（该停、不算数）",
+    "在浏览器或视频播放器里顺着下边滑一段、在访达里也滑一段（只有前者认成滑动）；在浏览器里滑着时按 ⌘Tab 换到别的 App（该停、不算数）",
   ]
 
   @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_GESTURES"] != nil))
@@ -35,8 +37,24 @@ struct TrackpadGesturesLiveTests {
     let start = ProcessInfo.processInfo.systemUptime
     let tracker = GestureTracker(
       taps: [3, 4, 5], holds: [3, 4, 5], corners: Set(FingerGesture.Corner.allCases),
-      edges: [.left: 0.055, .right: 0.055, .top: 0.12, .bottom: 0.017],
+      edges: [.left: 0.055, .right: 0.055, .top: 0.12, .bottom: 0.02], seekEdges: [.bottom],
       onEvent: Self.events(into: log))
+    tracker.setFront(TrackpadGestures.front(NSWorkspace.shared.frontmostApplication))
+    let activations = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { note in
+      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+      let (pid, bundle) = (app?.processIdentifier ?? 0, app?.bundleIdentifier)
+      MainActor.assumeIsolated {
+        let seeks = EdgeEffect.seeks(bundle)
+        tracker.setFront(.init(pid: pid, seeks: seeks))
+        log.add(
+          String(
+            format: "%.3f front %@ seeks %d", ProcessInfo.processInfo.systemUptime, bundle ?? "-",
+            seeks ? 1 : 0))
+      }
+    }
+    defer { NSWorkspace.shared.notificationCenter.removeObserver(activations) }
     Touchpad.shared.subscribe(
       "probe.gestures", consumer: Self.consumer(tracker: tracker, log: log), onReset: {})
     defer { Touchpad.shared.unsubscribe("probe.gestures") }

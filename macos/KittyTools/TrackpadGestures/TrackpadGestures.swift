@@ -1,6 +1,7 @@
 // 触控板手势插件（issue #59 第 2 批，拍板页 https://claude.ai/artifact/YZGddAG3tNeKwEHBQwaLhg「全部按推荐」，
 // PLAN §10「触控板手势」）：三到五根手指轻点、双击、长按，单指在四个角轻点、双击（2026-11-28），做设置里给它们绑的全局动作或启动器命令；
-// 单指顺着四条边滑动调亮度、音量（2026-11-30 E1，EdgeSlides.swift），滑着时指针钉在原处（EdgePointer.swift，第六处事件拦截）。
+// 单指顺着四条边滑动调亮度、音量（2026-11-30 E1，EdgeSlides.swift）、切换 App（E2，AppSwitcher.swift）、快进快退（E2，方向键），
+// 滑着时指针钉在原处（EdgePointer.swift，第六处事件拦截）。
 // `Shell/Touchpad` 的一个订阅者（和启动台的捏合共用一路触点，macOS 15 上也能用）：插件添加着、至少有一种绑了此刻用得上的东西
 // （或者至少一条边设了动作、有辅助功能授权）才订，不然退订（apply：启动时、偏好变了时 AppDelegate 调，没变不动）。
 // 框架线程上每帧交给 Mutex 里的识别器（GestureTracker：每个设备一个 FingerGesture），认出一下、而且这种手指数（这个角）绑了东西才
@@ -17,22 +18,41 @@
 // （EdgeEffect.perform）；状态屏开着、锁屏时不发（allowsEdges）。钉指针不经主线程：识别器每帧把这个设备上滑动走到哪了交给
 // EdgePointer 的共享状态。发键和钉指针都要辅助功能授权：没有授权时边缘不开滑动（当普通的挪指针），回到前台、醒来、
 // 辅助功能的名单变了（分布式通知，等一秒）时照现在的授权重来一遍（refresh，同平滑滚动）。
+// 切换 App、快进快退要知道前台换到了谁：有边设了这两种时听 NSWorkspace 的激活通知（watchFront），记进切换 App 的先后、告诉识别器
+// （快进快退的边只在前台是浏览器、视频播放器时开，开了以后前台换了就停）。切换 App 每一步都重重地打一下触感（他的 emphasis），
+// 停下时 commit（抬起来）才换过去；换识别器、退订时不换、收起面板。
 
 import AppKit
 import Foundation
 import Synchronization
 
 /// 框架线程上的那一半：每个设备一个识别器（Mutex 里），认出一下、这种手指数（这个角）要听才交给 `onEvent`。
-/// **必须 `nonisolated`**（G1，同 PinchTracker）
+/// 快进快退的边只在前台是浏览器、视频播放器时开，开了以后前台换了 App 就停（他的 permitsSlide / slideTargets）：前台是谁由主线程
+/// 在它换了时写进来（setFront），每个设备记下开这一段时的前台。**必须 `nonisolated`**（G1，同 PinchTracker）
 nonisolated final class GestureTracker: Sendable {
-  private let gestures = Mutex<[UInt: FingerGesture]>([:])
+  /// 前台 App：pid（0 = 不知道）、能不能快进快退
+  struct Front: Equatable, Sendable {
+    var pid: pid_t = 0
+    var seeks = false
+  }
+
+  /// 一个设备上的识别器，和快进快退开这一段时的前台（没在快进快退是 nil）
+  private struct Entry {
+    var gesture = FingerGesture()
+    var target: pid_t?
+  }
+
+  private let gestures = Mutex<[UInt: Entry]>([:])
+  private let front = Mutex(Front())
   /// 哪几种手指数绑了轻点或双击、绑了长按
   private let taps: Set<Int>
   private let holds: Set<Int>
   /// 哪几个角绑了轻点或双击
   private let corners: Set<FingerGesture.Corner>
-  /// 设了动作的边和每步多远
+  /// 设了动作的边和每步多远；前台不能快进快退时开得了的那几条（去掉快进快退的边）
   private let edges: [FingerGesture.Edge: Double]
+  private let withoutSeek: [FingerGesture.Edge: Double]
+  private let seekEdges: Set<FingerGesture.Edge>
   /// 边缘滑动时钉指针（有边设了动作时才有）
   private let pin: PointerPinShared?
   /// 设备、认出的那一下、那一帧的时间
@@ -40,24 +60,37 @@ nonisolated final class GestureTracker: Sendable {
 
   init(
     taps: Set<Int>, holds: Set<Int>, corners: Set<FingerGesture.Corner>,
-    edges: [FingerGesture.Edge: Double] = [:], pin: PointerPinShared? = nil,
+    edges: [FingerGesture.Edge: Double] = [:], seekEdges: Set<FingerGesture.Edge> = [],
+    pin: PointerPinShared? = nil,
     onEvent: @escaping @Sendable (UInt, FingerGesture.Event, Double) -> Void
   ) {
     self.taps = taps
     self.holds = holds
     self.corners = corners
     self.edges = edges
+    self.seekEdges = seekEdges
+    withoutSeek = edges.filter { !seekEdges.contains($0.key) }
     self.pin = pin
     self.onEvent = onEvent
   }
 
+  /// 前台换了（主线程，NSWorkspace 的激活通知）
+  func setFront(_ value: Front) { front.withLock { $0 = value } }
+
   func feed(device: UInt, frame: TouchFrame) {
+    let front = self.front.withLock { $0 }
     let (event, phase) = gestures.withLock {
       table -> (FingerGesture.Event?, FingerGesture.SlidePhase) in
-      var gesture = table[device] ?? FingerGesture()
-      let event = gesture.update(frame.touches, at: frame.time, slides: edges)
-      table[device] = gesture.idle ? nil : gesture
-      return (event, gesture.slidePhase)
+      var entry = table[device] ?? Entry()
+      let event = entry.gesture.update(
+        frame.touches, at: frame.time, slides: front.seeks ? edges : withoutSeek,
+        allowed: entry.target.map { $0 == front.pid } ?? true)
+      // 快进快退的一段开出来的那一帧记下前台；停了清掉
+      entry.target =
+        entry.gesture.slideEdge.map(seekEdges.contains) == true
+        ? entry.target ?? front.pid : nil
+      table[device] = entry.gesture.idle ? nil : entry
+      return (event, entry.gesture.slidePhase)
     }
     pin?.frame(device: device, phase: phase)
     guard let event else { return }
@@ -139,6 +172,8 @@ final class TrackpadGestures: NSObject {
     var corners: Set<FingerGesture.Corner> = []
     /// 设了动作的边和每步多远（有辅助功能授权时才有）
     var edges: [FingerGesture.Edge: Double] = [:]
+    /// 其中设了快进快退的（只在浏览器、视频播放器在前台时开）
+    var seekEdges: Set<FingerGesture.Edge> = []
   }
 
   /// 真的去做（AppDelegate 接：动作走 run、命令走启动器；停用的 App、状态屏、录快捷键时不做）
@@ -148,6 +183,9 @@ final class TrackpadGestures: NSObject {
 
   /// 钉指针的拦截（设置页看它建没建起来）
   let pointer = EdgePointer()
+  private let switcher = AppSwitcher()
+  /// 在听 NSWorkspace 的激活通知（有边设了切换 App、快进快退）
+  private var watchingFront = false
   private var bindings = TrackpadGestureBindings(text: "")
   /// 四条边的设置（apply 时读好）
   private var slides: [FingerGesture.Edge: EdgeSlide] = [:]
@@ -193,9 +231,10 @@ final class TrackpadGestures: NSObject {
 
   /// 绑了这几种、这几条边设了动作时听什么：轻点、双击都要认轻点；一种都没有 = 不听
   static func listening(
-    for gestures: [TrackpadGesture], edges: [FingerGesture.Edge: Double] = [:]
+    for gestures: [TrackpadGesture], edges: [FingerGesture.Edge: Double] = [:],
+    seekEdges: Set<FingerGesture.Edge> = []
   ) -> Listening? {
-    var listening = Listening(taps: [], holds: [], corners: [], edges: edges)
+    var listening = Listening(taps: [], holds: [], corners: [], edges: edges, seekEdges: seekEdges)
     for gesture in gestures {
       switch (gesture.source, gesture.kind) {
       case (.fingers(let fingers), .hold): listening.holds.insert(fingers)
@@ -216,8 +255,12 @@ final class TrackpadGestures: NSObject {
     let added = Feature.trackpadGestures.isOn
     var edges = added ? EdgeSlide.steps(slides) : [:]
     if !edges.isEmpty, !Permissions.isAccessibilityTrusted { edges = [:] }
-    let wanted = added ? Self.listening(for: bindings.active, edges: edges) : nil
+    let effects = Set(edges.keys.compactMap { slides[$0]?.effect })
+    let seekEdges = Set(edges.keys.filter { slides[$0]?.effect == .seek })
+    let wanted =
+      added ? Self.listening(for: bindings.active, edges: edges, seekEdges: seekEdges) : nil
     pointer.apply(on: !edges.isEmpty)
+    watchFront(effects.contains(.switchApps) || effects.contains(.seek))
     guard wanted != listening else { return }
     listening = wanted
     if wanted == nil { stop() } else { subscribe() }
@@ -232,12 +275,15 @@ final class TrackpadGestures: NSObject {
     generation += 1
     dispatch = TapDispatch()
     cadences = [:]
-    // 换识别器（重新枚举过设备、编号变了）：旧的钉着的那一下松开
+    // 换识别器（重新枚举过设备、编号变了）：旧的钉着的那一下松开，切到一半的不换
     pointer.shared.pin.withLock { $0.release() }
+    switcher.cancel()
     let tracker = GestureTracker(
       taps: listening.taps, holds: listening.holds, corners: listening.corners,
-      edges: listening.edges, pin: listening.edges.isEmpty ? nil : pointer.shared,
+      edges: listening.edges, seekEdges: listening.seekEdges,
+      pin: listening.edges.isEmpty ? nil : pointer.shared,
       onEvent: Self.forwarder(to: self, generation: generation))
+    tracker.setFront(Self.front(NSWorkspace.shared.frontmostApplication))
     watchClicks(!listening.corners.isEmpty)
     self.tracker = tracker
     Touchpad.shared.subscribe(
@@ -253,6 +299,7 @@ final class TrackpadGestures: NSObject {
     generation += 1
     dispatch = TapDispatch()
     cadences = [:]
+    switcher.cancel()
     watchClicks(false)
     guard tracker != nil else { return }
     tracker = nil
@@ -290,8 +337,10 @@ final class TrackpadGestures: NSObject {
   private func received(_ event: FingerGesture.Event, device: UInt, sampledAt sampled: Double) {
     switch event {
     case .slide(let edge, let steps): slide(edge, steps: steps, device: device, sampledAt: sampled)
-    // E2 的切换 App 在这里照 commit 换不换过去
-    case .slideEnded: cadences[device]?.endStroke()
+    case .slideEnded(_, let commit):
+      cadences[device]?.endStroke()
+      // 切换 App：抬起来才换过去（这个触控板上没在切时什么都不做）；状态屏开着、锁屏时不换
+      switcher.finish(device: device, commit: commit && allowsEdges())
     case .hold(let fingers):
       let sinceKey = CGEventSource.secondsSinceLastEventType(
         .combinedSessionState, eventType: .keyDown)
@@ -315,14 +364,24 @@ final class TrackpadGestures: NSObject {
     }
   }
 
-  /// 边缘滑动走了几步（他的 move）：照这条边的设置先打触感、再发键。状态屏开着、锁屏时不做
+  /// 边缘滑动走了几步（他的 move）：照这条边的设置先打触感、再发键（切换 App 是挪选中、弹出面板）。状态屏开着、锁屏时不做；
+  /// 快进快退时前台不是浏览器、视频播放器了不发（识别器那边按激活通知停这一段，这里是通知还没到的那一下）
   private func slide(
     _ edge: FingerGesture.Edge, steps: Int, device: UInt, sampledAt sampled: Double
   ) {
     guard let slide = slides[edge], slide.effect != .off, allowsEdges() else { return }
+    switch slide.effect {
+    case .switchApps:
+      guard switcher.move(device: device, steps: steps, slots: slide.slots) else { return }
+    case .seek:
+      guard EdgeEffect.seeks(NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else {
+        return
+      }
+    case .off, .brightness, .volume: break
+    }
     var cadence = cadences[device] ?? HapticCadence()
     let pulse = cadence.step(
-      slide.haptics, count: abs(steps), emphasis: false, sampledAt: sampled,
+      slide.haptics, count: abs(steps), emphasis: slide.effect == .switchApps, sampledAt: sampled,
       now: ProcessInfo.processInfo.systemUptime)
     cadences[device] = cadence
     pulse?.play(on: device)
@@ -346,6 +405,31 @@ final class TrackpadGestures: NSObject {
       }
     case .none: break
     }
+  }
+
+  /// 开始 / 停止听前台换成了谁（有边设了切换 App、快进快退才听）
+  private func watchFront(_ on: Bool) {
+    guard on != watchingFront else { return }
+    watchingFront = on
+    let center = NSWorkspace.shared.notificationCenter
+    let name = NSWorkspace.didActivateApplicationNotification
+    if on {
+      center.addObserver(self, selector: #selector(appActivated(_:)), name: name, object: nil)
+    } else {
+      center.removeObserver(self, name: name, object: nil)
+    }
+  }
+
+  @objc private func appActivated(_ note: Notification) {
+    let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+    if let app { switcher.activated(app) }
+    tracker?.setFront(Self.front(app))
+  }
+
+  /// 交给识别器的前台：pid、能不能快进快退
+  static func front(_ app: NSRunningApplication?) -> GestureTracker.Front {
+    GestureTracker.Front(
+      pid: app?.processIdentifier ?? 0, seeks: EdgeEffect.seeks(app?.bundleIdentifier))
   }
 
   /// 挂上 / 摘掉鼠标按下的监听（绑了角落才挂；不要授权）。只记时刻，本地的原样放过

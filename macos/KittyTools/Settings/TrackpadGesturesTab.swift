@@ -4,9 +4,9 @@
 // 「没有设」、快捷键页那几节动作（只列开着的功能）、启动器命令（启动器开着时，分组同「命令和别名」，只列此刻能做事的，拍板 B4）。
 // 绑着的东西现在用不了（功能关了、脚本没了）时菜单最上面多一项写明，绑着的照样留着。
 // 系统自己也用三指时（三指轻点查询、三指拖移，拍板 B6）那几行下面橙字，照样能选；三指轻点那一行另给「打开触控板设置」。
-// 「角落」之后一组「边缘滑动」（2026-11-30 E1）：左边 / 右边 / 上边 / 下边四行，各一个选单（关 / 亮度 / 音量，E2 再加两种）；有一条
+// 「角落」之后一组「边缘滑动」（2026-11-30 E1）：左边 / 右边 / 上边 / 下边四行，各一个选单（关 / 亮度 / 音量 / 切换 App / 快进快退）；有一条
 // 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
-// 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰）。
+// 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰），加切换 App 一排几个（不是切换 App 的边变灰）。
 // 最后「关于这个插件」。行为在 TrackpadGestures/。
 
 import SwiftUI
@@ -182,7 +182,7 @@ struct TrackpadGesturesTab: View {
       InfoHeader(
         "边缘滑动",
         info:
-          "一根手指从触控板的某条边上落下、顺着这条边滑：往上、往右是加，往下、往左是减。滑着时指针停在原处；离开这条边、落下第二根手指就停。打开了 设置 › 刘海岛 › 音量与亮度 时显示在刘海上（细调的那一格照旧是系统的提示）。"
+          "一根手指从触控板的某条边上落下、顺着这条边滑：往上、往右是加，往下、往左是减。滑着时指针停在原处；离开这条边、落下第二根手指就停。切换 App 抬起手指才换过去，离开这条边就不换；快进快退只在浏览器、视频播放器里按左右方向键。打开了 设置 › 刘海岛 › 音量与亮度 时亮度、音量显示在刘海上（细调的那一格照旧是系统的提示）。"
       )
       .settingsAnchor(.trackpadEdges)
     } footer: {
@@ -219,6 +219,14 @@ struct TrackpadGesturesTab: View {
     } header: {
       InfoHeader("细调", info: "亮度、音量每一步只走系统的四分之一格，同按住 ⇧⌥ 再按亮度键、音量键。")
         .settingsAnchor(.trackpadEdgeFine)
+    }
+    Section {
+      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
+        EdgeSlotsRow(edge: edge, effect: effect(edge))
+      }
+    } header: {
+      InfoHeader("切换 App 一排几个", info: "切换 App 的面板一排最多摆几个图标；屏幕摆不下时少摆几个。")
+        .settingsAnchor(.trackpadEdgeSlots)
     }
   }
 
@@ -434,6 +442,41 @@ private struct EdgeHapticsRow: View {
       Text(plain: edge.title)
     }
     .disabled(effect == .off)
+  }
+}
+
+/// 「高级…」里一条边的切换 App 一排几个（不是切换 App 时变灰）
+private struct EdgeSlotsRow: View {
+  let edge: FingerGesture.Edge
+  let effect: EdgeEffect
+  @AppStorage private var slots: Int
+
+  init(edge: FingerGesture.Edge, effect: EdgeEffect) {
+    self.edge = edge
+    self.effect = effect
+    _slots = AppStorage(wrappedValue: EdgeSlide.defaultSlots, edge.slotsKey)
+  }
+
+  var body: some View {
+    let value = Binding {
+      EdgeSlide.slots(stored: slots)
+    } set: {
+      slots = $0
+    }
+    LabeledContent {
+      HStack(spacing: 8) {
+        Text("\(value.wrappedValue) 个")
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+        Stepper(value: value, in: EdgeSlide.slotRange) {
+          Text(plain: edge.title)
+        }
+        .labelsHidden()
+      }
+    } label: {
+      Text(plain: edge.title)
+    }
+    .disabled(effect != .switchApps)
   }
 }
 

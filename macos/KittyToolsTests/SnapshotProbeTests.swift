@@ -5763,8 +5763,9 @@ struct SnapshotProbeTests {
   }
 
   /// 设置 › 触控板手势整页（插件，issue #59）：默认（四指轻点 = 剪贴板历史），系统的三指轻点查询、三指拖移都开着（橙字），浅 / 深；
-  /// 另绑了三指双击、左下角双击、一条已经没有了的脚本（菜单里写「现在用不了」），找不到触控板（最上面一行）；边缘滑动（E1）左边亮度、
-  /// 右边音量，没有辅助功能授权（橙字 + 去授权）、授权有却钉不住指针（橙字），和「高级…」表单（每步距离、触感、细调；上边、下边关着变灰）。
+  /// 另绑了三指双击、左下角双击、一条已经没有了的脚本（菜单里写「现在用不了」），找不到触控板（最上面一行）；边缘滑动左边亮度、
+  /// 右边音量、上边切换 App、下边快进快退（E2），没有辅助功能授权（橙字 + 去授权）、授权有却钉不住指针（橙字），和「高级…」表单
+  /// （每步距离、触感、细调；上边、下边没有细调档变灰）。
   /// 几秒，图以 trackpad-gestures- 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGestures()'。偏好读临时偏好域；系统设置、触控板在不在、授权传固定的
   @Test(.enabled(if: directory != nil)) func trackpadGestures() throws {
@@ -5795,6 +5796,8 @@ struct SnapshotProbeTests {
     }
     prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.effectKey)
     prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.effectKey)
+    prefs.set(EdgeEffect.switchApps.rawValue, forKey: FingerGesture.Edge.top.effectKey)
+    prefs.set(EdgeEffect.seek.rawValue, forKey: FingerGesture.Edge.bottom.effectKey)
     prefs.set(0.08, forKey: FingerGesture.Edge.left.stepKey)
     prefs.set(EdgeHaptics.strong.rawValue, forKey: FingerGesture.Edge.right.hapticsKey)
     prefs.set(true, forKey: FingerGesture.Edge.left.fineKey)
@@ -5817,6 +5820,40 @@ struct SnapshotProbeTests {
       TrackpadGesturesTab(fixed: .init(edgesFailed: true)).defaultAppStorage(prefs),
       size: NSSize(width: 640, height: 1800), dark: false,
       to: "\(out)/trackpad-gestures-edges-failed.png")
+  }
+
+  /// 边缘滑动「切换 App」的面板（触控板手势，issue #59 E2）：十二个 App 选中第七个（一排摆九个、选中的在中间）、
+  /// 三个 App（最窄的面板、名字放得下），浅 / 深。图标借系统自带的几个 App 的（只读图标，不碰它们）。
+  /// 几秒，图以 trackpad-switcher- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadSwitcher()'
+  @Test(.enabled(if: directory != nil)) func trackpadSwitcher() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let names = [
+      "Finder", "Safari", "Mail", "Notes", "Calendar", "Music", "Photos", "Preview", "TextEdit",
+      "Terminal", "Maps", "Messages",
+    ]
+    let icons = names.map { name in
+      let base = name == "Finder" ? "/System/Library/CoreServices" : "/System/Applications"
+      let utility = ["Terminal"].contains(name) ? "/Utilities" : ""
+      return NSWorkspace.shared.icon(forFile: "\(base)\(utility)/\(name).app")
+    }
+    func shot(_ name: String, count: Int, moves: Int) throws {
+      let apps = names.prefix(count).enumerated().map {
+        AppSwitch.App(
+          pid: pid_t($0.offset + 1), name: $0.element == "Safari" ? "Safari 浏览器" : $0.element)
+      }
+      var state = try #require(AppSwitch(apps: Array(apps), front: 1, device: 1))
+      state.move(moves)
+      let model = AppSwitcherModel()
+      model.show(state, slots: EdgeSlide.defaultSlots) { icons[Int($0) - 1] }
+      for dark in [false, true] {
+        try snapshot(
+          AppSwitcherView(model: model), size: model.size, dark: dark,
+          to: "\(out)/trackpad-switcher-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+    try shot("many", count: 12, moves: 6)
+    try shot("few", count: 3, moves: 1)
   }
 
   /// 设置 › 剪贴板「片段」一节（片段展开，2026-11-22；11-24 起不是插件）：开着、还没有关键词、没授权（浅 / 深）；授权了、

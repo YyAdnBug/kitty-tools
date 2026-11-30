@@ -13,7 +13,8 @@
 // - 边缘滑动：一根手指刚落下就在某条边上（离边 6.5% 以内、不在角上——角先认），而且这条边设了动作，就开一段候选；顺着边挪够
 //   min(0.022, 每步距离)、顺着的比横着的多，才认成滑动（这一下从此不算轻点、角落）；还没认出来就横着挪过 0.038 而且比顺着的多，
 //   这段候选作废（当普通的挪指针）。认出来以后每顺着边走满一步距离交一次「走了几步」（往上、往右是正）；离开这条边（离边超过 14%）、
-//   落下第二根手指 = 停下、不算数（commit false），抬起来 = 停下（commit true）。
+//   落下第二根手指 = 停下、不算数（commit false），抬起来 = 停下（commit true）。调用方说这一段不许了（allowed false：快进快退开着时
+//   前台换了 App，他的 slideAllowed）也停下、不算数，抬起来那一下的 commit 照它。
 // - 双击：同一个设备、同样手指数（同一个角）的两下轻点，第二下在第一下之后 0.29 s 内（他的还按前台 App 分开，这里不分）。
 // 都是纯的、时间从外面给：FingerGesture 在框架线程上的 Mutex 里跑，TapSequence 在主线程上跑；他的自检（GestureChecks.swift
 // 里多指、角落、边缘的那几条）照搬进了 TrackpadGesturesTests。
@@ -98,7 +99,7 @@ nonisolated struct FingerGesture {
     case corner(Corner)
     /// 边缘滑动又走了几步（往上、往右是正；不会是 0）
     case slide(Edge, steps: Int)
-    /// 边缘滑动停了：抬起来是 commit，离开这条边、落下第二根手指不是（E2 的切换 App 照它定换不换过去）
+    /// 边缘滑动停了：抬起来是 commit，离开这条边、落下第二根手指、不许了不是（切换 App 照它定换不换过去）
     case slideEnded(Edge, commit: Bool)
   }
 
@@ -146,6 +147,9 @@ nonisolated struct FingerGesture {
     return slide.recognized ? .sliding : .pending
   }
 
+  /// 正在滑（或候选）的是哪条边
+  var slideEdge: Edge? { slide?.edge }
+
   /// 按手指数算的那一种：同时按着最多的那一刻有三到五根，而且一共就碰过这么多根
   private var fingers: Int? {
     guard peak == origins.count, Self.fingerCounts.contains(peak) else { return nil }
@@ -159,9 +163,9 @@ nonisolated struct FingerGesture {
   }
 
   /// 喂一帧（时间是框架给的，秒）：全抬起来的那一帧可能是轻点、滑动停了，按着的那几帧可能到了长按、滑动走了几步。
-  /// slides：设了动作的边和每步多远（归一化），只有它们开得了滑动
+  /// slides：设了动作的边和每步多远（归一化），只有它们开得了滑动；allowed false = 正在滑的这一段不许了（停下、不算数）
   mutating func update(
-    _ touches: [TouchPoint], at time: Double, slides: [Edge: Double] = [:]
+    _ touches: [TouchPoint], at time: Double, slides: [Edge: Double] = [:], allowed: Bool = true
   ) -> Event? {
     // 只认真按在面上的（3 = 刚碰上、4 = 按着；悬着、正在离开的不算）、坐标在面内的（同他的驱动）
     let touching = touches.filter {
@@ -171,7 +175,7 @@ nonisolated struct FingerGesture {
     guard !touching.isEmpty else {
       if let slide, slide.recognized {
         self = FingerGesture()
-        return .slideEnded(slide.edge, commit: true)
+        return .slideEnded(slide.edge, commit: allowed)
       }
       let quick = still && !consumed && time - started <= Self.tapDuration
       let event: Event? =
@@ -190,7 +194,7 @@ nonisolated struct FingerGesture {
     // 单指的一下还没等到全抬起来的那一帧，下一下就落下了：快快点两下时前一根还在「正在离开」，后一根已经碰上，中间没有一帧是空的
     // （2026-11-28 真机探针：角上双击被认成了一下 0.35 s 的按着）。换了一根手指 = 前一下已经抬起来了：按抬起算完它，再从这一帧起算新的
     if peak == 1, origins.count == 1, touching.count == 1, origins[touching[0].id] == nil {
-      let lifted = update([], at: time, slides: slides)
+      let lifted = update([], at: time, slides: slides, allowed: allowed)
       let next = update(touches, at: time, slides: slides)
       return lifted ?? next
     }
@@ -216,7 +220,7 @@ nonisolated struct FingerGesture {
       }
     }
     // 滑动只有一根手指，长按要三根以上：同一帧里不会两样都有
-    let slid = advanceSlide(touching)
+    let slid = advanceSlide(touching, allowed: allowed)
     let current = holdCandidate
     if current != candidate {
       candidate = current
@@ -228,10 +232,11 @@ nonisolated struct FingerGesture {
   }
 
   /// 边缘滑动往前走一帧（他的 Gesture.update 后半段）：没有、刚作废、没走满一步都是 nil
-  private mutating func advanceSlide(_ touching: [TouchPoint]) -> Event? {
+  private mutating func advanceSlide(_ touching: [TouchPoint], allowed: Bool) -> Event? {
     guard var current = slide else { return nil }
     let touch = touching[0]
-    guard touching.count == 1, touch.id == current.id, current.edge.keeps(x: touch.x, y: touch.y)
+    guard allowed, touching.count == 1, touch.id == current.id,
+      current.edge.keeps(x: touch.x, y: touch.y)
     else {
       slide = nil
       return current.recognized ? .slideEnded(current.edge, commit: false) : nil

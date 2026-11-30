@@ -591,7 +591,7 @@ struct TrackpadEdgeTests {
     let suite = "kitty-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    #expect(EdgeSlide.defaults.count == 16)
+    #expect(EdgeSlide.defaults.count == 20)
     #expect(FingerGesture.Edge.left.effectKey == "trackpadEdgeLeft")
     #expect(FingerGesture.Edge.bottom.fineKey == "trackpadEdgeBottomFine")
     let fresh = EdgeSlide.all(in: defaults)
@@ -602,7 +602,8 @@ struct TrackpadEdgeTests {
     defaults.set(0.5, forKey: FingerGesture.Edge.left.stepKey)
     defaults.set("strong", forKey: FingerGesture.Edge.left.hapticsKey)
     defaults.set(true, forKey: FingerGesture.Edge.left.fineKey)
-    defaults.set("switchApps", forKey: FingerGesture.Edge.top.effectKey)
+    // 他的「实时视频预览」我们不做：当成认不出的（更新版本加的）动作
+    defaults.set("preview", forKey: FingerGesture.Edge.top.effectKey)
     defaults.set("rumble", forKey: FingerGesture.Edge.top.hapticsKey)
     defaults.set("volume", forKey: FingerGesture.Edge.right.effectKey)
     defaults.set(0.003, forKey: FingerGesture.Edge.right.stepKey)
@@ -615,7 +616,7 @@ struct TrackpadEdgeTests {
     #expect(EdgeSlide.steps(slides) == [.left: 0.2, .right: 0.01])
     #expect(EdgeSlide.anyOn(in: defaults))
     // 更新版本写的动作留着，没被读的时候改掉
-    #expect(defaults.string(forKey: FingerGesture.Edge.top.effectKey) == "switchApps")
+    #expect(defaults.string(forKey: FingerGesture.Edge.top.effectKey) == "preview")
     #expect(EdgeSlide.step(stored: .nan, effect: .volume) == 0.055)
     #expect(EdgeSlide.step(stored: -1, effect: .volume) == 0.055)
     #expect(EdgeSlide.step(stored: 0.07, effect: .volume) == 0.07)
@@ -651,12 +652,16 @@ struct TrackpadEdgeTests {
     #expect(EdgeEffect.off.key(up: true) == nil)
   }
 
-  /// 听哪几种：边只在设了动作（并且有授权，apply 里定）时才算；只设了边也要订触控板
+  /// 听哪几种：边只在设了动作（并且有授权，apply 里定）时才算；只设了边也要订触控板；快进快退的边另记一份（换了要重订）
   @Test func listensForEdges() {
     #expect(
       TrackpadGestures.listening(for: [], edges: [.left: 0.055])
         == TrackpadGestures.Listening(taps: [], holds: [], edges: [.left: 0.055]))
     #expect(TrackpadGestures.listening(for: [], edges: [:]) == nil)
+    let seeking = TrackpadGestures.listening(
+      for: [], edges: [.left: 0.055, .bottom: 0.02], seekEdges: [.bottom])
+    #expect(seeking?.seekEdges == [.bottom])
+    #expect(seeking != TrackpadGestures.listening(for: [], edges: [.left: 0.055, .bottom: 0.02]))
   }
 
   /// G1：经插件真正用的收帧闭包在后台线程上喂一段左边的滑动（带钉指针的共享状态，拦截没建着：不读指针、不挪），不能 trap；
@@ -681,6 +686,204 @@ struct TrackpadEdgeTests {
     }
     #expect(
       box.events.withLock { $0 } == [.slide(.left, steps: 2), .slideEnded(.left, commit: true)])
+  }
+}
+
+/// 边缘滑动 E2：切换 App（先后、走过头接上、一排摆哪一段、换不换过去）、快进快退（哪些 App、前台换了就停、发的方向键）
+@MainActor
+struct TrackpadEdgeSwitchTests {
+  private static func finger(_ x: Double, _ y: Double) -> [TouchPoint] {
+    [TouchPoint(id: 1, x: x, y: y, state: 4)]
+  }
+
+  private static func apps(_ names: [String]) -> [AppSwitch.App] {
+    names.enumerated().map { AppSwitch.App(pid: pid_t($0.offset + 1), name: $0.element) }
+  }
+
+  /// 两个新动作：默认每步（切换 App 他的 0.12，快进快退 0.02），没有细调档、不发媒体键；原始值和他的同名
+  @Test func newEffects() {
+    #expect(EdgeEffect.allCases == [.off, .brightness, .volume, .switchApps, .seek])
+    #expect(EdgeEffect.switchApps.rawValue == "switchApps" && EdgeEffect.seek.rawValue == "seek")
+    #expect(EdgeEffect.switchApps.defaultStep == 0.12 && EdgeEffect.seek.defaultStep == 0.02)
+    #expect(!EdgeEffect.switchApps.hasFineAdjust && !EdgeEffect.seek.hasFineAdjust)
+    #expect(EdgeEffect.switchApps.key(up: true) == nil && EdgeEffect.seek.key(up: false) == nil)
+    #expect(EdgeSlide(effect: .seek).step == 0.02)
+    #expect(EdgeSlide.step(stored: 0, effect: .switchApps) == 0.12)
+  }
+
+  /// 切换 App 一排几个（他的切换栏宽度）：没存过 9 个、不是正数当默认、多了夹到 20；屏幕摆不下时按屏宽少摆、至少一个
+  @Test func switcherSlots() throws {
+    let suite = "TrackpadEdgeSwitchTests.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.register(defaults: EdgeSlide.defaults)
+    #expect(EdgeSlide(.top, in: defaults).slots == 9)
+    defaults.set(12, forKey: FingerGesture.Edge.top.slotsKey)
+    #expect(EdgeSlide(.top, in: defaults).slots == 12)
+    defaults.set("wide", forKey: FingerGesture.Edge.top.slotsKey)
+    #expect(EdgeSlide(.top, in: defaults).slots == 9)
+    #expect(EdgeSlide.slots(stored: -3) == 9 && EdgeSlide.slots(stored: 99) == 20)
+    #expect(AppSwitcherModel.fitting(width: 1512) == 21)
+    #expect(AppSwitcherModel.fitting(width: 632 + 32) == 9)
+    #expect(AppSwitcherModel.fitting(width: 10) == 1)
+  }
+
+  /// 最近用过的在前（同一个再用一次挪回最前），没记过的按名字；排的时候忘掉不在跑的
+  @Test func recentAppsComeFirst() {
+    var recent = RecentApps()
+    for pid: pid_t in [1, 2, 3, 1] { recent.activated(pid) }
+    #expect(recent.pids == [1, 3, 2])
+    let running = [
+      AppSwitch.App(pid: 4, name: "Zed"), AppSwitch.App(pid: 2, name: "B"),
+      AppSwitch.App(pid: 5, name: "alpha"), AppSwitch.App(pid: 1, name: "Z"),
+    ]
+    #expect(recent.ordered(running).map(\.pid) == [1, 2, 5, 4])
+    #expect(recent.pids == [1, 2])
+  }
+
+  /// 不到两个 App 不开；从前台那个起（前台不在里面从第一个起），每步挪一格，走过头从另一头接上（两个方向、一次好几步）
+  @Test func selectionWrapsAround() throws {
+    #expect(AppSwitch(apps: Self.apps(["A"]), front: 1, device: 7) == nil)
+    var state = try #require(
+      AppSwitch(apps: Self.apps(["A", "B", "C", "D"]), front: 2, device: 7))
+    #expect(state.selected == 1 && state.device == 7)
+    state.move(1)
+    #expect(state.current.name == "C")
+    state.move(2)
+    #expect(state.current.name == "A")
+    state.move(-1)
+    #expect(state.current.name == "D")
+    state.move(-9)
+    #expect(state.current.name == "C")
+    #expect(AppSwitch(apps: Self.apps(["A", "B"]), front: 99, device: 1)?.selected == 0)
+  }
+
+  /// 一排摆得下 9 个：选中的尽量在中间，两头不留空；App 不够 9 个全摆
+  @Test func windowKeepsSelectionInView() throws {
+    var state = try #require(
+      AppSwitch(apps: Self.apps((1...12).map { "\($0)" }), front: 1, device: 1))
+    #expect(state.window(slots: 9) == 0..<9)
+    state.move(6)
+    #expect(state.window(slots: 9) == 2..<11)
+    state.move(5)
+    #expect(state.selected == 11 && state.window(slots: 9) == 3..<12)
+    let few = try #require(AppSwitch(apps: Self.apps(["A", "B", "C"]), front: 1, device: 1))
+    #expect(few.window(slots: 9) == 0..<3)
+  }
+
+  /// 换不换过去：抬起来（commit）、选中的不是原来的前台才换；滑出边、第二根手指（不 commit）不换；绕一圈回到原来的也不换
+  @Test func commitOnlySwitchesToAnotherApp() throws {
+    var state = try #require(AppSwitch(apps: Self.apps(["A", "B", "C"]), front: 1, device: 1))
+    state.move(1)
+    #expect(state.target(commit: true) == 2)
+    #expect(state.target(commit: false) == nil)
+    state.move(2)
+    #expect(state.target(commit: true) == nil)
+  }
+
+  /// 面板多大：一格 48 + 两边 8，格间 4，四周 12，下面名字一行；只有两三个 App 时至少 220 宽
+  @Test func panelSize() {
+    #expect(AppSwitcherModel.size(count: 9) == NSSize(width: 632, height: 112))
+    #expect(AppSwitcherModel.size(count: 2) == NSSize(width: 220, height: 112))
+  }
+
+  /// 快进快退认哪些 App：浏览器（含启动器认的那些）、视频播放器；访达、不知道是谁的不认
+  @Test func seekOnlyInBrowsersAndPlayers() {
+    for id in [
+      "com.apple.Safari", "com.google.Chrome", "company.thebrowser.Browser", "org.mozilla.firefox",
+      "com.colliderli.iina", "com.apple.QuickTimePlayerX", "org.videolan.vlc",
+    ] {
+      #expect(EdgeEffect.seeks(id), "\(id)")
+    }
+    #expect(Browsers.all.allSatisfy { EdgeEffect.seeks($0.bundleID) })
+    #expect(!EdgeEffect.seeks("com.apple.finder"))
+    #expect(!EdgeEffect.seeks(nil))
+  }
+
+  /// 一步发什么：快进快退是 → / ←（124 / 123）按下 + 抬起，不带修饰键；切换 App、关不发键。只造、不发
+  @Test func seekStepsAreArrowKeys() throws {
+    for (up, code) in [(true, Int64(124)), (false, 123)] {
+      let events = EdgeEffect.seek.events(up: up, fine: true)
+      #expect(events.count == 2)
+      #expect(events.allSatisfy { $0.getIntegerValueField(.keyboardEventKeycode) == code })
+      #expect(events.map { $0.type } == [.keyDown, .keyUp])
+      #expect(events.allSatisfy { $0.flags.isEmpty })
+    }
+    #expect(EdgeEffect.switchApps.events(up: true, fine: false).isEmpty)
+    #expect(EdgeEffect.off.events(up: true, fine: false).isEmpty)
+    #expect(EdgeEffect.volume.events(up: true, fine: false).count == 2)
+  }
+
+  /// 识别器那一半：调用方说不许了（快进快退时前台换了 App）就停、不算数，抬起来那一下也不算 commit
+  @Test func disallowedSlideStops() {
+    var gesture = FingerGesture()
+    let bottom: [FingerGesture.Edge: Double] = [.bottom: 0.02]
+    #expect(gesture.update(Self.finger(0.3, 0.03), at: 1, slides: bottom) == nil)
+    #expect(gesture.slideEdge == .bottom)
+    #expect(
+      gesture.update(Self.finger(0.35, 0.03), at: 1.1, slides: bottom) == .slide(.bottom, steps: 2))
+    #expect(
+      gesture.update(Self.finger(0.4, 0.03), at: 1.2, slides: bottom, allowed: false)
+        == .slideEnded(.bottom, commit: false))
+    #expect(gesture.slideEdge == nil)
+    #expect(gesture.update(Self.finger(0.5, 0.03), at: 1.3, slides: bottom) == nil)
+    #expect(gesture.update([], at: 1.4, slides: bottom) == nil)
+    #expect(gesture.update(Self.finger(0.3, 0.03), at: 2, slides: bottom) == nil)
+    #expect(
+      gesture.update(Self.finger(0.35, 0.03), at: 2.1, slides: bottom) == .slide(.bottom, steps: 2))
+    #expect(
+      gesture.update([], at: 2.2, slides: bottom, allowed: false)
+        == .slideEnded(.bottom, commit: false))
+  }
+
+  /// 识别器（经插件真正用的收帧闭包、在后台线程上喂，G1）：前台不能快进快退时下边不开滑动（左边的亮度照常）；能的时候开，
+  /// 滑到一半前台换了 App 就停（不 commit）、之后这一下不再走；换回能快进快退的 App 以后，新的一下照常
+  @Test func trackerGatesSeekOnTheFrontApp() async {
+    let box = SwitchEventBox()
+    let tracker = GestureTracker(
+      taps: [], holds: [], corners: [], edges: [.left: 0.055, .bottom: 0.02], seekEdges: [.bottom],
+      onEvent: box.onEvent)
+    let consumer = TrackpadGestures.consumer(feeding: tracker)
+    func feed(_ frames: [[TouchPoint]], from start: Double) async {
+      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        DispatchQueue.global().async {
+          for (index, touches) in frames.enumerated() {
+            consumer(1, TouchFrame(time: start + Double(index) / 10, touches: touches))
+          }
+          continuation.resume()
+        }
+      }
+    }
+    let bottom = [Self.finger(0.3, 0.03), Self.finger(0.35, 0.03), []]
+    tracker.setFront(.init(pid: 10, seeks: false))
+    await feed(bottom + [Self.finger(0.03, 0.3), Self.finger(0.03, 0.42), []], from: 1)
+    #expect(box.take() == [.slide(.left, steps: 2), .slideEnded(.left, commit: true)])
+    tracker.setFront(.init(pid: 10, seeks: true))
+    await feed(bottom, from: 2)
+    #expect(box.take() == [.slide(.bottom, steps: 2), .slideEnded(.bottom, commit: true)])
+    await feed([Self.finger(0.3, 0.03), Self.finger(0.35, 0.03)], from: 3)
+    tracker.setFront(.init(pid: 11, seeks: true))
+    await feed([Self.finger(0.4, 0.03), Self.finger(0.5, 0.03), []], from: 3.2)
+    #expect(
+      box.take() == [.slide(.bottom, steps: 2), .slideEnded(.bottom, commit: false)])
+    await feed(bottom, from: 4)
+    #expect(box.take() == [.slide(.bottom, steps: 2), .slideEnded(.bottom, commit: true)])
+  }
+}
+
+nonisolated private final class SwitchEventBox: Sendable {
+  let events = Mutex<[FingerGesture.Event]>([])
+
+  var onEvent: @Sendable (UInt, FingerGesture.Event, Double) -> Void {
+    { [self] _, event, _ in events.withLock { $0.append(event) } }
+  }
+
+  /// 拿走记下的那几下
+  func take() -> [FingerGesture.Event] {
+    events.withLock {
+      defer { $0 = [] }
+      return $0
+    }
   }
 }
 

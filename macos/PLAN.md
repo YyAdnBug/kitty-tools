@@ -65,7 +65,7 @@
 | 刘海岛的系统一瞬提示（2026-11-13，§10「刘海岛扩展」D1，只在 `Shell/SystemNotices.swift`）：IOKit `IOPSNotificationCreateRunLoopSource` / `IOPSCopyPowerSourcesInfo` / `IOPSCopyPowerSourcesList` / `IOPSGetPowerSourceDescription`；CoreAudio `AudioObjectAddPropertyListenerBlock`（默认输出设备）/ `AudioObjectGetPropertyData`（设备名、传输类型）；Network `NWPathMonitor` | 10.x / 10.x / 10.14 | 接上 / 拔掉电源和电量、耳机连上、断网 / 恢复；都是有变化才通知，开关开着才监听、不要授权 |
 | 平滑滚动插件（2026-11-17，§10「平滑滚动」）：CoreGraphics `CGEvent.tapCreate`（只在 `SmoothScroll/ScrollTap.swift`，第三处事件拦截）、`CGEvent(scrollWheelEvent2Source:)` + `post`（合成的像素滚动）；Synchronization `Mutex` / `Atomic`（主线程和滚动线程之间） | 10.4 / 10.5 / 15 | 接住鼠标滚轮、在单独的线程上滑出去；要「辅助功能」授权，插件添加着才建拦截 |
 | 剪贴板的片段展开（2026-11-22，§10「片段展开」）：CoreGraphics `CGEvent.tapCreate`（只在 `SnippetExpand/KeywordTap.swift`，第五处事件拦截，先只听）、Carbon TIS（当前输入源是不是输入法，只在主线程）、辅助功能 `AXTextInputMarkedRange`（正在组字的范围）、`CGWindowListCopyWindowInfo`（输入法候选窗，只读属主和层级）；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 认出打的关键词、换成片段；要「辅助功能」授权，设置 › 剪贴板「打关键词展开片段」开着（默认开）、有片段设了关键词才建拦截 |
-| 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，只收指针移动）、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
+| 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，只收指针移动）、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键；快进快退的 ← / → 是 `CGEvent(keyboardEventSource:)`）、`NSRunningApplication.activate`（切换 App）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、切换 App、快进快退、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
 | 提醒的专注模式滤镜（2026-11-17，§10「提醒」B1，只在 `Reminders/ReminderFocus.swift`）：AppIntents `SetFocusFilterIntent`、`AppEnum`（`current`、`suggestedFocusFilters`） | 13 | 用户在 系统设置 › 专注模式 里给某个模式加「提醒」滤镜，那个模式开着时到点的提醒先压着；不要授权，构建时 Xcode 自动抽 `Metadata.appintents`（没做 App Intents 扩展） |
 | 系统专注模式（2026-11-17，§10「专注模式」，只在 `Shell/SystemFocus.swift`）：系统自带的 `/usr/bin/log`（`stream` 常驻、`show --last 7d` 起来时查一次，都只放 donotdisturbd 的「Did receive state update」那一行进来；`Subprocess.lines` / `run`） | — | 认出现在开着哪个专注模式（编号、名字、SF 符号名、颜色名，自定义的也有）：刘海上提示、提醒按它压着；不要授权、不用私有接口。日志的写法不是接口，读不到退回滤镜 |
 | `os.Logger`、Swift Testing | 11 / Xcode 16 | 日志、单元测试 |
@@ -123,7 +123,7 @@
 
 | `AppShortcuts/` | （App 快捷键，插件，2026-11-17；拍板和做法在 §10「App 快捷键」）`AppShortcuts.swift`（控制器：看着 ⌘ 单独按住、到点再确认、读菜单、弹 / 收面板）、`CommandHold.swift`（单独按住 ⌘ 的状态机，纯函数）、`MenuShortcuts.swift`（主线程外读前台 App 菜单栏里的快捷键，还原成符号的纯函数 `keys`）、`AppShortcutsView.swift`（面板内容、`AppShortcutsModel`、排版的纯函数 `AppShortcutsLayout`）。设置页是 `Settings/AppShortcutsTab.swift` |
 | `KeyRemapping/` | （键位映射插件，PR #43，2026-11-22；做法在 §10「键位映射」）`HIDKey.swift`（源键 / 目标键的 HID 用法目录：键帽名、🌐、F1–F24、媒体键）、`HIDKeyMapping.swift`（读写一个键盘服务的 `UserKeyMapping`，纯函数 `plan`：只撤自己写的、和规则一模一样的已有条目算自己的）、`KeyRemapping.swift`（插件的起停、每把键盘的规则、键盘连上 / 断开的 IOKit 通知、移除和退出时撤销）；设置页 `Settings/KeyRemappingTab.swift` |
-| `TrackpadGestures/` | （触控板手势插件，issue #59，2026-11-28；拍板和做法在 §10「触控板手势」）`FingerGesture.swift`（识别的纯函数：一个设备上三到五指的轻点 / 长按、单指在四个角的轻点 `FingerGesture`、同一种连着两下算双击 `TapSequence`；改写自 Trackpad Edges（MIT），许可全文 `Resources/trackpad-gestures-LICENSE.txt`）、`TrackpadGestureBindings.swift`（十七种手势各绑了什么：全局动作或启动器命令，偏好里一行一种、认不出的行原样留着；系统的三指手势占没占着 `TrackpadSystemConflicts`）、`TrackpadGestures.swift`（`Shell/Touchpad` 的订阅者：框架线程上的识别器 `GestureTracker`、主线程上轻点 / 双击怎么分 `TapDispatch`、角落的一下让给系统的点按 `ClickYield`、边缘滑动发键打触感、跟着插件和绑定订 / 退订）、`EdgeSlides.swift`（边缘滑动每条边做什么、每步距离、触感、细调 `EdgeSlide`，触感节奏 `HapticCadence`，发媒体键 `EdgeEffect.perform`；2026-11-30 E1）、`EdgePointer.swift`（边缘滑动时钉住指针：第六处事件拦截，`PointerPin` 纯状态 + 拦截线程）；设置页 `Settings/TrackpadGesturesTab.swift`（另有「高级…」：每步距离、触感、细调） |
+| `TrackpadGestures/` | （触控板手势插件，issue #59，2026-11-28；拍板和做法在 §10「触控板手势」）`FingerGesture.swift`（识别的纯函数：一个设备上三到五指的轻点 / 长按、单指在四个角的轻点 `FingerGesture`、同一种连着两下算双击 `TapSequence`；改写自 Trackpad Edges（MIT），许可全文 `Resources/trackpad-gestures-LICENSE.txt`）、`TrackpadGestureBindings.swift`（十七种手势各绑了什么：全局动作或启动器命令，偏好里一行一种、认不出的行原样留着；系统的三指手势占没占着 `TrackpadSystemConflicts`）、`TrackpadGestures.swift`（`Shell/Touchpad` 的订阅者：框架线程上的识别器 `GestureTracker`、主线程上轻点 / 双击怎么分 `TapDispatch`、角落的一下让给系统的点按 `ClickYield`、边缘滑动发键打触感、跟着插件和绑定订 / 退订）、`EdgeSlides.swift`（边缘滑动每条边做什么、每步距离、触感、细调 `EdgeSlide`，触感节奏 `HapticCadence`，发媒体键 / 方向键 `EdgeEffect.perform`；2026-11-30 E1、E2）、`EdgePointer.swift`（边缘滑动时钉住指针：第六处事件拦截，`PointerPin` 纯状态 + 拦截线程）、`AppSwitcher.swift`（边缘滑动的切换 App：最近用过的先后 `RecentApps`、一轮 `AppSwitch`（纯的）、面板；E2）；设置页 `Settings/TrackpadGesturesTab.swift`（另有「高级…」：每步距离、触感、细调、切换 App 一排几个） |
 | `SnippetExpand/` | （剪贴板的片段展开，2026-11-22；11-24 起不是插件；拍板和做法在 §10「片段展开」，规矩在 mac-overlay-panel §11 第五处）`SnippetKeyword.swift`（关键词的规矩：能打出来的字、长度、重名 / 撞前缀 / 全是字母的提醒，纯函数）、`KeyBuffer.swift`（拦截线程上攒的那几个字：哪些键清空、词首、取最长，纯状态）、`KeywordTap.swift`（拦截线程：只听的事件拦截、认出关键词投回主线程、删关键词的 ⌫ 带记号）、`SnippetExpander.swift`（主线程：跟着插件、剪贴板、授权和关键词起停；展不展开、输入法组字、删再粘贴并还原剪贴板、便签正文里就地换、带填空的交给剪贴板面板）。设置在 设置 › 剪贴板 `Settings/SnippetExpandSection.swift`（「片段」一节 + 「高级…」里不展开的 App）；关键词存在片段上（`ClipItem.keyword`，clips.keyword 列） |
 | `macos/KittyToolsNowPlaying/` | 正在播放服务 target（XPC，不在 `KittyTools/` 里，2026-11-13 刘海岛扩展第 2 期）：`main.swift`（入口、`NSXPCListener`、合并通知再读、推给 App、替 App 发命令）、`MediaRemote.swift`（全仓库唯一碰私有框架 MediaRemote 的文件：读、通知、封面、支持的命令）、`NowPlayingWire.swift`（和 App 那份逐字一样的约定）；设置在 `Config/NowPlaying.xcconfig`、`NowPlaying-Info.plist` |
 | `macos/KittyToolsFinder/` | 访达扩展 target（不在 `KittyTools/` 里）：`FinderMenu.swift`（只画菜单，点了用 App 的网址交过去）；设置在 `Config/Finder.xcconfig`、`Finder-Info.plist`、`Finder.entitlements` |
@@ -2582,9 +2582,10 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
   改成单指时换了一根手指就算前一下抬起来了（`FingerGesture.update` 开头），上游 Trackpad Edges 也有这个问题。
 - **边缘滑动**（2026-11-30，issue #59 后续，用户：「按照提供的 App 来，他有的功能都放进来」；E1 = 识别 + 钉指针 + 亮度 / 音量，
   E2 = 切换 App、快进快退）：
-  - 四条边（左边 / 右边 / 上边 / 下边）各选一种：关 / 亮度 / 音量 / 切换 App / 快进快退（方向键）；E1 的选单里只有前三种。
+  - 四条边（左边 / 右边 / 上边 / 下边）各选一种：关 / 亮度 / 音量 / 切换 App / 快进快退（方向键）。
     **添加插件后四条边都是「关」**（偏好 `trackpadEdgeLeft` 这四个注册的默认值是 off）。设置页第五组「边缘滑动」（排在角落后面）
-    四行选单；每步距离、触感、细调一年改一次，收进页底「高级…」（按这三样各一组、每组四条边各一行，那条边关着时变灰）。
+    四行选单；每步距离、触感、细调一年改一次，收进页底「高级…」（按这三样各一组、每组四条边各一行，那条边关着时变灰），另一组
+    「切换 App 一排几个」（他的切换栏宽度，默认 9、能调 1–20，不是切换 App 的边变灰）。
   - 认法照 Trackpad Edges 的 `Edge` / `Gesture.update`（阈值和先后不改，他的边缘自检搬进了 `TrackpadEdgeTests`）：一根手指刚落下就在
     某条边上（离边 6.5% 以内、不在 9% 的角上——角先认）、这条边设了动作，就开一段候选；顺着边挪够 min(0.022, 每步距离) 且顺着的
     比横着的多才认成滑动（从此这一下不算轻点、角落）；认出来之前横着挪过 0.038 且比顺着的多就作废（当普通挪指针）；认出来后
@@ -2607,12 +2608,24 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
     `MTActuatorOpen` / `MTActuatorClose` / `MTActuatorActuate`，用户 2026-11-30 同意用；`dlsym` 取，第一次要打时才给那个设备开执行器，
     停设备、重新枚举时关；取不到、设备不认、打失败退回系统的 `.levelChange`，`Touchpad.actuate`）。两下至少隔 35 ms（强劲 54 ms），
     派回主线程已经晚过 55 ms 的那一步不打（照他的）。
-  - 偏好：每条边四个键 `trackpadEdge<边>`（做什么）、`…Step`（0 = 跟着动作的默认）、`…Haptics`、`…Fine`，都注册默认值、跟着导出；
+  - **切换 App**（E2，`TrackpadGestures/AppSwitcher.swift`，照他的 `AppSwitcher`）：顺着这条边滑，在正在跑的普通 App
+    （activationPolicy .regular）里挪选中，每步默认 12%（他的 0.12），走过头从另一头接上；先后按最近用过的（有边设了切换 App、快进快退
+    时听 NSWorkspace 的激活通知记，开一轮时前台先记一次，没记过的按名字排后面）。第一步弹出面板（`OverlayPanel`，Panel 皮肤、
+    不拿键盘、不接鼠标，居中在指针所在的屏）：一排图标 + 选中那个的名字，选中是一块中性高亮、滑过去（snap）；App 多了只摆选中的
+    那一段，屏幕摆不下时按屏宽少摆（他的 fittingSlots）。**抬起来才换过去**（`NSRunningApplication.activate`，隐藏着的先取消隐藏；
+    选中的还是原来那个不换），滑出边、落下第二根手指、点了别处收起都不换。每一步都重重打一下触感（他的 emphasis）。不到两个 App 不开。
+  - **快进快退**（E2）：一步一个 ← / →（键码 123 / 124，不带修饰键，他的 `sendKey`）发到 HID 层、落到前台 App；往上、往右是快进。
+    每步默认 2%（他没有：他的下边默认是视频预览 0.017）。**只在前台是浏览器、视频播放器时开**（`EdgeEffect.seekApps`：启动器认的
+    那些浏览器 `Browsers.all` + 另几个浏览器 + QuickTime、TV、VLC、IINA、mpv、Infuse、Movist；写死的名单，ponytail）：识别器
+    （`GestureTracker`）记着前台（主线程在激活通知里写进去），前台不在名单里时这条边不开滑动、照常挪指针；开了以后前台换了 App
+    这一段就停、不算数（`FingerGesture.update(allowed:)`，他的 permitsSlide / slideTargets），主线程发键前再看一眼。
+  - 偏好：每条边五个键 `trackpadEdge<边>`（做什么）、`…Step`（0 = 跟着动作的默认）、`…Haptics`、`…Fine`、`…Slots`（切换 App
+    一排几个），都注册默认值、跟着导出；
     「做什么」那四个留在本机不同步（`SettingsSync.localKeys`：要这台的辅助功能授权、跟这台有没有触控板有关，同平滑滚动的反向），
     每步、触感、细调照常同步；认不出的值（更新版本加的动作、触感）当默认，存着的不动。
-  - 不做：他的「实时视频预览」（要装他的浏览器扩展）——下边在 E2 发 ← / →（快进快退）。按 App 停用不管边缘滑动（亮度、音量是
-    系统级的）。没做的：锁屏时滑边缘照样钉住指针（发键挡住了，ponytail）；真机没试，手测「触控板手势」21–34，探针
-    `TrackpadGesturesLiveTests` 加了四条边（只记、不发键、不钉指针）。
+  - 不做：他的「实时视频预览」（要装他的浏览器扩展，用户定）——下边改成快进快退。按 App 停用不管边缘滑动（亮度、音量是
+    系统级的）。没做的：锁屏时滑边缘照样钉住指针（发键挡住了，ponytail）；真机没试，手测「触控板手势」21–43，探针
+    `TrackpadGesturesLiveTests` 加了四条边（只记、不发键、不弹切换面板、不钉指针；下边照规矩只在浏览器、播放器在前台时开）。
 
 ### App 快捷键（插件，2026-11-17）
 

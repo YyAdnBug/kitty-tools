@@ -205,6 +205,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case trackpadEdgeStep = "trackpadGestures.edgeStep"
   case trackpadEdgeHaptics = "trackpadGestures.edgeHaptics"
   case trackpadEdgeFine = "trackpadGestures.edgeFine"
+  case trackpadEdgeSlots = "trackpadGestures.edgeSlots"
   // 刘海岛
   case islandNowPlaying = "island.nowPlaying"
   case islandTrackPeek = "island.trackPeek"
@@ -1079,7 +1080,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .trackpadGestures, "边缘滑动",
         LocalizedStringResource(
-          "search.trackpadGestures.edges", defaultValue: "左边,右边,上边,下边,亮度,音量,滑动,边缘,单指"),
+          "search.trackpadGestures.edges",
+          defaultValue: "左边,右边,上边,下边,亮度,音量,切换App,快进,快退,方向键,视频,滑动,边缘,单指"),
         keys: FingerGesture.Edge.allCases.map(\.effectKey))
     case .trackpadEdgeStep:
       Self.row(
@@ -1098,6 +1100,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.trackpadGestures.edgeFine", defaultValue: "边缘滑动,亮度,音量,四分之一"),
         keys: FingerGesture.Edge.allCases.map(\.fineKey), place: .advanced)
+    case .trackpadEdgeSlots:
+      Self.row(
+        .trackpadGestures, "切换 App 一排几个",
+        LocalizedStringResource(
+          "search.trackpadGestures.edgeSlots", defaultValue: "边缘滑动,切换App,图标,宽度,个数"),
+        keys: FingerGesture.Edge.allCases.map(\.slotsKey), place: .advanced)
     case .appShortcutsHold:
       Self.row(
         .appShortcuts, "按住一个键叫出来",
