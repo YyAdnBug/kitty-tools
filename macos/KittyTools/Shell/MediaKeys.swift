@@ -455,8 +455,6 @@ extension Island {
     var stay: Duration?
     /// toggle：图标和「开」的颜色（系统的颜色名，SystemFocus.color）
     var tint: String?
-    /// 刘海两边各伸出多宽（toggle 的名字长短不一，量好给：SystemFocus.wing；别的都是 Island.levelWing）
-    var wing = Island.levelWing
 
     /// 是不是「同一条」（不看数）：同一条原地换数，不是同一条的两个 device 提示换的时候糊着进出
     var identity: String { "\(kind)|\(caption ?? "")|\(glyph ?? "")|\(label ?? "")" }

@@ -1519,6 +1519,17 @@ struct SnapshotProbeTests {
         IslandView(island: island), size: notch.windowSize, dark: false,
         to: "\(out)/island-level-volume-options.png")
     }
+    // issue #64：到 100% 时旁边的百分比整个放得下（原来被截成「10…」）；音量、亮度，浅深都出
+    for (name, kind) in [("volume", Island.Level.Kind.volume), ("brightness", .brightness)] {
+      for dark in [false, true] {
+        let island = Island(showing: nil, geometry: notch)
+        island.levelPercent = true
+        island.showLevel(Island.Level(kind: kind, fraction: 1))
+        try snapshot(
+          IslandView(island: island), size: notch.windowSize, dark: dark,
+          to: "\(out)/island-level-full-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
     for (name, level) in [
       ("island-level-volume", Island.Level(kind: .volume, fraction: 0.625)),
       ("island-level-muted", Island.Level(kind: .volume, fraction: 0.625, muted: true)),
@@ -1588,6 +1599,11 @@ struct SnapshotProbeTests {
       try snapshot(
         IslandView(island: island), size: capsule.windowSize, dark: false,
         to: "\(out)/island-level-capsule.png")
+      let full = Island(showing: nil, geometry: capsule)
+      full.showLevel(Island.Level(kind: .volume, fraction: 1))
+      try snapshot(
+        IslandView(island: full), size: capsule.windowSize, dark: false,
+        to: "\(out)/island-level-full-capsule.png")
       let device = Island(showing: nil, geometry: capsule)
       device.showLevel(
         Island.Level(kind: .device, fraction: 0.85, label: "AirPods Pro", glyph: "airpodspro"))
@@ -1710,6 +1726,15 @@ struct SnapshotProbeTests {
         .environment(\.colorScheme, .dark),
         size: NSSize(width: 340, height: 134), dark: true,
         to: "\(out)/island-media-card-volume.png")
+      // issue #64：音量 100%
+      try snapshot(
+        IslandMediaCard(
+          island: Island(showing: nil, geometry: notch), media: volume, stagedVolume: 1
+        )
+        .background(.black)
+        .environment(\.colorScheme, .dark),
+        size: NSSize(width: 340, height: 134), dark: true,
+        to: "\(out)/island-media-card-volume-full.png")
     }
     // 进度条正拖着（拖到 2:30）：细条变粗、露出圆点、左边的时间是拖到的位置。卡片单独垫黑底出一张
     if let scrubbing = media(playing: true, artwork: cover).media {

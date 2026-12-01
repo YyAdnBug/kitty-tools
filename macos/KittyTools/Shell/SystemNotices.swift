@@ -99,7 +99,7 @@ import Network
     let name = String(localized: "低电量模式")
     return Island.Level(
       kind: .toggle, fraction: on ? 1 : 0, glyph: "battery.25percent", caption: name,
-      stay: .seconds(3), tint: "systemYellowColor", wing: SystemFocus.wing(for: name))
+      stay: .seconds(3), tint: "systemYellowColor")
   }
 
   // MARK: 电源
@@ -172,8 +172,7 @@ import Network
         : String(localized: "电池供电")
     return Island.Level(
       kind: .device, fraction: Double(min(max(percent, 0), 100)) / 100, caption: caption,
-      tone: low ? .low : plugged ? .good : .plain, stay: .seconds(5),
-      wing: SystemFocus.wing(for: caption, extra: 21))
+      tone: low ? .low : plugged ? .good : .plain, stay: .seconds(5))
   }
 
   /// 内建电池还能用多少分钟（系统算的；还在算、接着电源、没有电池是 nil）
