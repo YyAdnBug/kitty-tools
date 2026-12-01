@@ -468,16 +468,15 @@ struct IslandLevelWings: View {
             .animation(Style.Motion.snap.animation(), value: level.fraction > 0)
         } else {
           HStack(spacing: 6) {
-            IslandLevelBar(level: level, accent: accent, bumps: bumps).frame(
-              width: percent ? 40 : 68)
+            IslandLevelBar(level: level, accent: accent, bumps: bumps)
             if percent {
-              Text(verbatim: "\(Int((level.shown * 100).rounded()))%")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.92))
-                .lineLimit(1)
-                .frame(width: 30, alignment: .trailing)
+              IslandPercent(
+                fraction: level.shown, font: .system(size: 11, weight: .semibold).monospacedDigit())
             }
           }
+          // 细条 68；写百分比时那一格（按「100%」排出来的宽，IslandPercent）从同一段里让出来：整段 76——同原来的
+          // 40 + 6 + 30，离外缘 12、离刘海 2，细条起点不动——细条拿剩下的，37（issue #64）
+          .frame(width: percent ? 76 : 68)
         }
       }
       .padding(.trailing, 12)
@@ -488,6 +487,26 @@ struct IslandLevelWings: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(level.reading.label)
     .accessibilityValue(level.reading.value)
+  }
+}
+
+/// 音量 / 亮度旁边的百分比（刘海两边、没有刘海的那一行、播放卡片的音量滑杆共用）：右对齐，那一格由藏着的「100%」用同一个
+/// 字体撑开——等宽数字，0–99% 都比它窄：换数不挪位置，到 100% 也整个放得下，字号字重换了跟着变。原来三处各拍一个宽度，
+/// 刘海两边那格 11 pt semibold 给了 30，「100%」排出来 32.9，被截成「10…」（issue #64）
+struct IslandPercent: View {
+  let fraction: Double
+  let font: Font
+  var opacity = 0.92
+
+  var body: some View {
+    Text(verbatim: "100%").hidden()
+      .overlay(alignment: .trailing) {
+        Text(verbatim: "\(Int((fraction * 100).rounded()))%").fixedSize()
+      }
+      .font(font)
+      .foregroundStyle(.white.opacity(opacity))
+      .lineLimit(1)
+      .fixedSize()
   }
 }
 
@@ -602,11 +621,8 @@ struct IslandLevelRow: View {
         IslandBattery(fraction: level.battery, tone: level.tone)
       } else {
         IslandLevelBar(level: level, accent: accent, bumps: bumps).frame(width: 160)
-        Text("\(Int((level.shown * 100).rounded()))%")
-          .font(.system(size: 12, weight: .semibold).monospacedDigit())
-          .foregroundStyle(.white.opacity(0.92))
-          .lineLimit(1)
-          .frame(width: 40, alignment: .trailing)
+        IslandPercent(
+          fraction: level.shown, font: .system(size: 12, weight: .semibold).monospacedDigit())
       }
     }
     .frame(height: Island.chin)
@@ -661,11 +677,7 @@ struct IslandVolume: View {
         }
         .frame(height: 18)
       }
-      Text("\(Int((shown * 100).rounded()))%")
-        .font(.system(size: 11).monospacedDigit())
-        .foregroundStyle(.white.opacity(0.5))
-        .lineLimit(1)
-        .frame(width: 34, alignment: .trailing)
+      IslandPercent(fraction: shown, font: .system(size: 11).monospacedDigit(), opacity: 0.5)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("输出音量")

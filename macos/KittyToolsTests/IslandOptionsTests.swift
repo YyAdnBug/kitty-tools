@@ -106,6 +106,25 @@ import Testing
     #expect(activity.color != nil)
     #expect(NextEvent.activity(declined, join: { _ in }, openCalendar: {}).color == nil)
   }
+
+  /// issue #64：音量 / 亮度旁边的百分比那一格放得下最宽的「100%」，0–99% 都和它一样宽（换数不挪位置）。三处用的字体各量一遍：
+  /// 刘海两边 11 semibold（原来定死 30，「100%」要 32.9，被截成「10…」）、没刘海的那一行 12 semibold、播放卡片的音量 11 regular
+  @Test func percentColumnHoldsHundred() {
+    let fonts: [(CGFloat, Font.Weight, NSFont.Weight)] = [
+      (11, .semibold, .semibold), (12, .semibold, .semibold), (11, .regular, .regular),
+    ]
+    for (size, weight, appKit) in fonts {
+      let font = Font.system(size: size, weight: weight).monospacedDigit()
+      let measure = { (fraction: Double) in
+        NSHostingView(rootView: IslandPercent(fraction: fraction, font: font)).fittingSize.width
+      }
+      let hundred = ("100%" as NSString).size(withAttributes: [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: appKit)
+      ]).width
+      #expect(measure(1) >= hundred, "\(size) \(appKit.rawValue)")
+      for fraction in [0, 0.08, 0.99] { #expect(measure(fraction) == measure(1), "\(fraction)") }
+    }
+  }
 }
 
 /// 最后一批（2026-11-18）：全屏时藏起的认法（数是用户在场把 Safari 全屏时探针记的）、正在播放的颜色样式
