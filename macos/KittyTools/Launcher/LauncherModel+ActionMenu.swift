@@ -52,6 +52,14 @@ extension LauncherModel {
     if isPathRow(item) {
       add("在终端中打开", "terminal", "⌘T", section: 0) { [unowned self] in openInTerminal(item) }
     }
+    // 1 正在运行的 App（产品体检 C1）：退出、隐藏、强制退出（再按一次确认），同 quit / hide / forcequit；没在运行的不出
+    if item.kind == .app, commandRequest == nil, let running = runningApp(item.target) {
+      for verb in running.verbs {
+        add(verb.titleResource, verb.symbol, section: 1, destructive: verb == .forcequit) {
+          [unowned self] in control(item, verb)
+        }
+      }
+    }
     // 1 脚本（第二轮 D1）：发现一条不对劲，就地改它、换个词、关掉；自带的复制一份成自己的。
     // 脚本没有「用别的 App 打开」，接在打开后面，不用滚就看得到
     if let script = script(of: item) {

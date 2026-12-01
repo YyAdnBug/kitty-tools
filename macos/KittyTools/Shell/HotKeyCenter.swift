@@ -391,7 +391,8 @@ enum HotKeyAction: String, CaseIterable {
   case clipboard, selectionTranslate, inputTranslate, screenshotTranslate, launcher, screenshot,
     screenshotLastRegion, recognizeText, translateReplace, screenRecord, audioRecord, pinClipboard,
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
-    reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause
+    reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
+    noteFromSelection
 
   var title: String { String(localized: titleResource) }
 
@@ -421,6 +422,8 @@ enum HotKeyAction: String, CaseIterable {
     case .noteNew: "新建便签"
     case .noteAll: "全部便签"
     case .noteDeck: "屏幕边缘的便签"
+    // 产品体检 C7：主界面的格子一行放得下（「把选中的字记成便签」放不下，整块面板的格子会跟着高一行）
+    case .noteFromSelection: "记下选中的字"
     case .launchpad: "启动台"
     case .island: "打开刘海岛"
     case .home: "打开主界面"
@@ -502,6 +505,8 @@ enum HotKeyAction: String, CaseIterable {
     case .noteNew, .noteAll: nil
     // 屏幕边缘那叠（第四轮体检 X16）不设默认键：主入口是鼠标靠过去，键给键盘用户自己设
     case .noteDeck: nil
+    // 把选中的字记成便签（产品体检 C7）不设默认键：要的人到 设置 › 快捷键 里自己设
+    case .noteFromSelection: nil
     // 启动台（第八族）不设默认键：触控板捏合是主入口（系统那项开着时设置页会提示关），快捷键到 设置 › 快捷键 里自己设（SPEC R8）
     case .launchpad: nil
     // 新建提醒（2026-11-04，提醒 D5）不设默认键：打开启动器、填好「提醒 」，要快捷键到 设置 › 快捷键 里自己设
@@ -625,7 +630,7 @@ enum HotKeyAction: String, CaseIterable {
       .shotHistory, .clothesline:
       .screenshot
     case .screenRecord, .audioRecord, .recordPause: .record
-    case .noteCapture, .noteNew, .noteAll, .noteDeck: .notes
+    case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: .notes
     case .launchpad: .launchpad
     case .statusScreen: .statusScreen
     case .reminderNew: .reminders
@@ -635,6 +640,12 @@ enum HotKeyAction: String, CaseIterable {
     case .island: .island
     case .home: nil
     }
+  }
+
+  /// 这一族的主快捷键（快捷键页里这个功能排在最前的那一项：剪贴板、启动器、划词翻译、截图、录屏…）：功能页「快捷键 ›」
+  /// 那一行行尾的键帽（产品体检 B5）。纯函数配单测
+  static func primary(of feature: Feature) -> HotKeyAction? {
+    allSections.lazy.flatMap(\.actions).first { $0.feature == feature }
   }
 
   /// 这台系统上有没有这一项（启动台只在 macOS 26 起有）：没有的不注册、不参与查重
@@ -656,7 +667,7 @@ enum HotKeyAction: String, CaseIterable {
       ]
     ),
     // 便签（PLAN §10「便签」F②）：菜单栏、启动器、快捷键页、速查表各一节，三项同名同序
-    ("便签", [.noteCapture, .noteNew, .noteAll, .noteDeck]),
+    ("便签", [.noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection]),
     // 提醒（2026-11-04）：菜单栏里这一节同状态屏，只有一项「提醒」带子菜单（AppDelegate.addReminderMenu）。
     // 便签、提醒、状态屏挨着（功能管理拍板 M3，和设置侧栏同序）
     ("提醒", [.reminderNew]),
@@ -731,6 +742,8 @@ enum HotKeyAction: String, CaseIterable {
     case .noteAll: "kitty.notes"
     // 屏幕边缘那一列（X16）：SF 的侧栏
     case .noteDeck: "sidebar.right"
+    // 自画的那套里没有「带字的便签 +」：用 SF 的
+    case .noteFromSelection: "note.text.badge.plus"
     case .launchpad: "kitty.launchpad"
     case .island: "kitty.island"
     // 从菜单栏垂下来的那一块
@@ -752,7 +765,7 @@ enum HotKeyAction: String, CaseIterable {
       .audioRecord, .recordPause, .pinClipboard, .shotHistory, .clothesline:
       Style.Family.screenshot
     case .statusScreen: Style.Family.statusScreen
-    case .noteCapture, .noteNew, .noteAll, .noteDeck: Style.Family.notes
+    case .noteCapture, .noteNew, .noteAll, .noteDeck, .noteFromSelection: Style.Family.notes
     case .launchpad: Style.Family.launchpad
     case .reminderNew: Style.Family.reminders
     case .keepAwake: Style.Family.keepAwake

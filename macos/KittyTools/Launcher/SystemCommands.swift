@@ -263,6 +263,24 @@ enum SystemCommands {
     policy == .regular && !isCurrent && (verb == .hide || bundleID != "com.apple.finder")
   }
 
+  /// 这个路径上的 App 正在运行时（启动器 App 那一行的 ⌘K，产品体检 C1）：它自己报的包路径（退出、隐藏按这个找它；Safari 这类
+  /// 经符号链接装的，报的可能是解开链接后的那个）和能做的几样——和带对象模式同一套 lists（不含本 App、菜单栏 App，访达只能隐藏），
+  /// 已经隐藏着的不再给「隐藏」。不读 App 包：路径是 App 目录里扫出来的
+  static func running(at path: String) -> (path: String, verbs: [Verb])? {
+    let paths = [path, URL(filePath: path).resolvingSymlinksInPath().path]
+    let current = ProcessInfo.processInfo.processIdentifier
+    guard
+      let app = NSWorkspace.shared.runningApplications.first(where: {
+        $0.bundleURL.map { paths.contains($0.path) } == true && $0.processIdentifier != current
+      }), let url = app.bundleURL
+    else { return nil }
+    let verbs = [Verb.quit, .hide, .forcequit].filter {
+      lists(bundleID: app.bundleIdentifier, policy: app.activationPolicy, isCurrent: false, for: $0)
+        && !($0 == .hide && app.isHidden)
+    }
+    return verbs.isEmpty ? nil : (url.path, verbs)
+  }
+
   /// 正在运行的 App 那一行：名字（LaunchServices 给的，已是中文名）、图标都从 NSRunningApplication 来，
   /// 不读 App 包里的文件——桌面 / 文稿 / 下载里跑着的 App（本地编译、解压出来的）读一下就会弹文件夹授权框
   static func appItem(name: String, path: String) -> LauncherItem {

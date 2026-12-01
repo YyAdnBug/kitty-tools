@@ -619,10 +619,11 @@ struct LauncherBatch6Tests {
     // 1 个字不搜历史
     model.query = "g"
     #expect(!model.results.contains { $0.subtitle.hasPrefix("历史") })
-    // 只有历史匹配上：兜底搜索照样在最后
+    // 只有历史匹配上：兜底搜索照样在最后，后面只接「在文件里搜」（产品体检 B1）
     model.query = "repo 7"
     #expect(model.results.first?.subtitle.hasPrefix("历史") == true)
-    #expect(model.results.last?.kind == .search)
+    #expect(model.results.dropLast().last?.kind == .search)
+    #expect(model.results.last?.target == FileSearch.searchTarget)
   }
 
   // MARK: 产品体检 C2 Safari 书签没授权
@@ -642,12 +643,15 @@ struct LauncherBatch6Tests {
     let isHint = { (item: LauncherItem) in item.target == LauncherModel.safariAccessTarget }
     model.query = "k"
     #expect(!model.results.contains(where: isHint))
+    // 没有兜底、也不出「在文件里搜」（产品体检 B1）：一行都没有
     model.engines = { [] }
+    model.commandSettings = { .init(off: ["builtin:open"]) }
     model.query = "zzzz"
     #expect(model.results.isEmpty)
     model.didHide()
     #expect(marked == 0)
     model.engines = { WebSearch.defaults }
+    model.commandSettings = { .init() }
     model.prepareForShow()
     model.query = "kitty"
     #expect(model.results.count > 2 && !isHint(model.results[0]) && isHint(model.results[1]))

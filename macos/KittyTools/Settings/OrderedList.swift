@@ -82,33 +82,48 @@ struct ListEditBar<Add: View>: View {
 }
 
 /// 详情页的页头：40 pt 图标 + 名称（title2）+ 状态（callout；缺配置时橙色），和列表页的页头 PageHeader 同一套排版、
-/// 同一个位置（pageHeaderInsets）。放在表单外面：`VStack(spacing: 0) { DetailHeader; Form }`，别放回 Section 的 header 里
-struct DetailHeader<Icon: View>: View {
+/// 同一个位置（pageHeaderInsets）。放在表单外面：`VStack(spacing: 0) { DetailHeader; Form }`，别放回 Section 的 header 里。
+/// trailing：行尾的按钮（还没存的新提醒的「添加」，产品体检 C4）；没有的用不带它的那个 init
+struct DetailHeader<Icon: View, Trailing: View>: View {
   /// 用户起的名字、别处算好的字传 "\(x)"（TRANSLATION.md 二）
   let title: LocalizedStringResource
   let status: LocalizedStringResource
   var isProblem = false
   @ViewBuilder let icon: Icon
+  @ViewBuilder var trailing: Trailing
 
   var body: some View {
     HStack(spacing: 12) {
-      icon
-      VStack(alignment: .leading, spacing: 2) {
-        Text(plain: title)
-          .font(.title2.weight(.semibold))
-          .foregroundStyle(.primary)
-          .lineLimit(1)
-          .truncationMode(.tail)
-        Text(plain: status)
-          .font(.callout)
-          .foregroundStyle(OrderedList.statusStyle(isProblem: isProblem))
-          .lineLimit(1)
-          .truncationMode(.tail)
+      HStack(spacing: 12) {
+        icon
+        VStack(alignment: .leading, spacing: 2) {
+          Text(plain: title)
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+          Text(plain: status)
+            .font(.callout)
+            .foregroundStyle(OrderedList.statusStyle(isProblem: isProblem))
+            .lineLimit(1)
+            .truncationMode(.tail)
+        }
+        Spacer(minLength: 0)
       }
-      Spacer(minLength: 0)
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      trailing
     }
     .pageHeaderInsets()
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
+  }
+}
+
+extension DetailHeader where Trailing == EmptyView {
+  init(
+    title: LocalizedStringResource, status: LocalizedStringResource, isProblem: Bool = false,
+    @ViewBuilder icon: () -> Icon
+  ) {
+    self.init(
+      title: title, status: status, isProblem: isProblem, icon: icon, trailing: { EmptyView() })
   }
 }

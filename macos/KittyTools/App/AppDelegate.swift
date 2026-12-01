@@ -42,10 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   var quitsAfterRecording = false
   /// 退出时在等装后台下好的新版本（replyQuit）：装完、到点两条路只回一次话
   var quitReplyPending = false
-  /// 上次按功能开关（Feature）起停过的样子和那时复制即译开没开（剪贴板的轮询看它）：applyFeatures 只对变了的做事；
+  /// 上次按功能开关（Feature）起停过的样子和那时复制即译 / 连按两下 ⌘C 开没开（剪贴板的轮询看它）：applyFeatures 只对变了的做事；
   /// nil = 还没起过（启动时）
   var appliedFeatures: Set<Feature>?
-  var appliedCopyToTranslate = false
+  var appliedCopyModes = (every: false, twice: false)
   var ocrMarkerWatcher: OCRPreparationMarkerWatcher?
   /// 锁屏时清空剪贴板、落下便签、到点备份（startup 里建；要存着，放掉就不听了）
   var lockObserver: DistributedObserver?
@@ -694,6 +694,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       Reminder.save(list)
     }
     model.openReminder = { [unowned self] in openReminder($0) }
+    model.openNewReminder = { [unowned self] in openNewReminder($0) }
     model.offerPlugin = { [unowned self] in showPlugin($0) }
     model.keepAwakeStatus = { [unowned self] in
       keepAwake.sessionEnd == nil ? nil : keepAwake.status()
@@ -839,6 +840,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // ⌘, 和底栏齿轮直达 设置 › 剪贴板（同翻译浮窗直达 设置 › 翻译）
     model.openSettings = { [unowned self] in showSettings(.clipboardPasteOnClick) }
+    model.openSetting = { [unowned self] in showSettings($0) }
     model.openQuickLook = { [unowned self] in showQuickLook() }
     // 图片条目「钉到屏幕」（体检 D1）：和截图的钉图同一块板
     model.pinImage = { [unowned self] in pins.pin($0, frame: $1) }
@@ -931,6 +933,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       panel.makeFirstResponder(panel.initialFirstResponder)
     }
     coordinator.isPanelKey = { [unowned panel] in panel.isKeyWindow }
+    // 原文那一排、历史 ⌘K 的「记成便签」（产品体检 C7）：记原文
+    coordinator.recordNote = { [unowned self] in recordAsNote($0) }
+    coordinator.historyList.recordNote = { [unowned self] in recordAsNote($0) }
     panel.onHide = { [unowned self, unowned panel] in
       // 收起即作废进行中的请求（省额度）、停下朗读（体检 B23）；把 key 还给之前处于 key 的浮层（剪贴板面板 / 启动器）。
       // 已有别的窗口成了 key（因失焦而收起）就不抢
@@ -1028,7 +1033,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .plugins: AnyView(PluginsPage())
       case .clipboard:
         AnyView(
-          ClipboardTab(store: clipboardStore, expander: snippetExpander).environment(island))
+          ClipboardTab(
+            store: clipboardStore, expander: snippetExpander,
+            editSnippet: { [unowned self] in editSnippet($0) }
+          )
+          .environment(island))
       case .launcher:
         AnyView(
           LauncherTab(scripts: scriptLibrary) { [unowned self] in
@@ -1284,6 +1293,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await shotHistory.record(file: output.file, poster: output.poster, kind: job.kind)
           }
         }
+      }
+    }
+    // 共享…（产品体检 C5）：给拖出去的那一份（截图按设置的格式现做，录制的给克隆），面板在点的地方出来
+    actions.share = { [unowned self] item in
+      let point = NSEvent.mouseLocation
+      Task {
+        if item.filePath != nil, !ShotHistory.fileExists(item) { return missingShotFile() }
+        guard let url = await shotHistory.dragFile(for: item) else { return missingShot() }
+        SharePicker.show([url], at: point)
       }
     }
     actions.forget = { [unowned self] item in showShotHistory(deleting: item) }

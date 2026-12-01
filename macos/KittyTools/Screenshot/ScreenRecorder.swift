@@ -1799,9 +1799,7 @@ final class ScreenRecorder: NSObject {
     case .denied:
       return (
         String(localized: "需要「屏幕录制」授权"),
-        screen
-          ? String(localized: "录屏要用，授权后可能要重新打开本 App")
-          : String(localized: "录系统声音要用，授权后可能要重新打开本 App"),
+        screen ? String(localized: "录屏要用") : String(localized: "录系统声音要用"),
         .warning
       )
     case .noMicrophoneAccess:

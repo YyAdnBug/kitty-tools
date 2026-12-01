@@ -21,7 +21,7 @@
 //   才再弹），设置页也有；「继续」只放行不超过当时那么多条的）→ **正在编辑的那几条先不换、也先不写出去**（key 窗口里拿着
 //   焦点的、还挂着没确认的组字的：换进去之后编辑器会拿旧底 + 新打的字整段写回、钟又 +1，把同步来的盖掉；写出去的话别的
 //   电脑每轮多一条另存的半截；等焦点离开再合）→ 落下去（applySync；没落下去就停，不写文件）→ 冲突另存了就在刘海岛说一句
-//   （A3）→ 主线程外写出去（NoteSyncDisk.write）。
+//   （A3；带「查看」，产品体检 D7）→ 主线程外写出去（NoteSyncDisk.write）。
 // - **认出库被退回去了**（时间机器把数据目录恢复成旧的）：① 文件夹里哪一版本机那一格的钟比库里的大；② 写出去的是第几轮
 //   （epoch，只增不减）：便签文件、墓碑文件要动的那一轮先在库里 +1、device.json 最后写——自己子文件夹里记的比库里的大，
 //   就是库退回去了（写到一半停了、换过文件夹、文件夹被恢复成旧的，都是文件夹里的小，不会认错）。
@@ -139,6 +139,8 @@ import Observation
   @ObservationIgnored var island: Island?
   /// 刘海岛「打开同步设置」：设置 › 通用，落到同步那一节（AppDelegate 给）
   @ObservationIgnored var openSettings: () -> Void = {}
+  /// 刘海岛「查看」：在全部便签窗口里选中这一条（冲突另存的那一版，在「最近删除」里；AppDelegate 给）
+  @ObservationIgnored var reveal: (String) -> Void = { _ in }
   /// 正在编辑的便签（这一轮先不换它们）；单测换成自己给的
   @ObservationIgnored var editing: () -> Set<String> = { NoteSyncer.editingNotes() }
   @ObservationIgnored var clock: () -> Date = { .now }
@@ -654,13 +656,15 @@ import Observation
         guard store.applySync(merges, tombstones: round.tombstones) else {
           return halt(.failed(store.saveProblem ?? String(localized: "便签没存上")))
         }
-        let copied = merges.values.flatMap(\.copies).contains {
-          !before.contains($0.id) && store.note($0.id) != nil
+        let copied = merges.values.flatMap(\.copies).map(\.id).filter {
+          !before.contains($0) && store.note($0) != nil
         }
-        if copied {
+        // 「查看」（产品体检 D7）：在全部便签窗口的「最近删除」里选中另存的那一版（几条的选第一条）；打开类，那一张的列表里也点得到
+        if let first = copied.first {
           island?.show(
             "两台电脑改了同一条便签", detail: "另一版放进了「最近删除」", tone: .info,
-            symbol: "arrow.triangle.2.circlepath.circle.fill")
+            symbol: "arrow.triangle.2.circlepath.circle.fill",
+            actions: [.init("查看", opens: true) { [weak self] in self?.reveal(first) }])
         }
       }
       plan = NoteSyncFolder.publish(

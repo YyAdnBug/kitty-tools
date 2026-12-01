@@ -22,12 +22,16 @@ struct VideoCardTests {
 
   @Test func menuHasNoSaveOrPinButTrash() throws {
     let video = card(URL(filePath: "/tmp/录屏 a.mp4"))
-    // 第 7 批：「转成 GIF」紧跟「拷贝」；第二轮体检 R1：后面再跟「压缩」；2026-10-26：末尾多「在历史里看」
+    // 第 7 批：「转成 GIF」紧跟「拷贝」；第二轮体检 R1：后面再跟「压缩」；2026-10-26：末尾多「在历史里看」；
+    // 产品体检 C5 N2：「拷贝」后面「共享…」，「打开」后面「用 QuickTime Player 修剪」
     #expect(
-      video.menu == [[.copy, .gif, .compress, .open, .reveal, .history], [.trash], [.close]])
+      video.menu == [
+        [.copy, .share, .gif, .compress, .open, .trim, .reveal, .history], [.trash], [.close],
+      ])
     #expect(
       video.menu.flatMap { $0 }.map(\.title) == [
-        "拷贝", "转成 GIF", "压缩", "打开", "在访达中显示", "在历史里看", "移到废纸篓", "关闭",
+        "拷贝", "共享…", "转成 GIF", "压缩", "打开", "用 QuickTime Player 修剪", "在访达中显示", "在历史里看",
+        "移到废纸篓", "关闭",
       ])
     #expect(video.canCompress)
     // 压缩出来的那张视频卡：能转 GIF，不能再压
@@ -35,21 +39,27 @@ struct VideoCardTests {
       file: .video(URL(filePath: "/tmp/录屏 a 压缩版.mp4"), seconds: 83), poster: nil,
       source: Self.rect, rect: Self.rect, screen: nil, panel: NSPanel(), shelf: ShotShelf(),
       isCompressed: true)
-    #expect(compressed.menu == [[.copy, .gif, .open, .reveal, .history], [.trash], [.close]])
+    #expect(
+      compressed.menu == [
+        [.copy, .share, .gif, .open, .trim, .reveal, .history], [.trash], [.close],
+      ])
     #expect(!compressed.canCompress && compressed.accessibilityName == "录屏，1 分 23 秒")
     #expect(video.accessibilityName == "录屏，1 分 23 秒")
     #expect(video.badge.folder == FileManager.default.displayName(atPath: "/tmp"))
-    // 截图卡的菜单不变：拷贝 / 存储 / 钉图 /（存过的）在访达中显示 ｜ 关闭，没有移到废纸篓
+    // 截图卡的菜单：拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过的）在访达中显示 ｜ 关闭，没有移到废纸篓
     let image = try #require(
       CGContext(
         data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
         space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
     for (badge, menu) in [
-      (FlyCard.Badge.copied, [[ShelfCard.Command.copy, .save, .edit, .pin, .history], [.close]]),
+      (
+        FlyCard.Badge.copied,
+        [[ShelfCard.Command.copy, .save, .share, .edit, .pin, .history], [.close]]
+      ),
       (
         .saved(URL(filePath: "/nonexistent/a.png")),
-        [[.copy, .save, .edit, .pin, .reveal, .history], [.close]]
+        [[.copy, .save, .share, .edit, .pin, .reveal, .history], [.close]]
       ),
     ] {
       let shot = ShelfCard(
@@ -65,7 +75,8 @@ struct VideoCardTests {
     let shelf = ShotShelf()
     shelf.historyIsOn = { false }
     let video = card(URL(filePath: "/tmp/录屏 a.mp4"), shelf: shelf)
-    #expect(video.menu == [[.copy, .gif, .compress, .open, .reveal], [.trash], [.close]])
+    #expect(
+      video.menu == [[.copy, .share, .gif, .compress, .open, .trim, .reveal], [.trash], [.close]])
     let image = try #require(
       CGContext(
         data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
@@ -130,7 +141,7 @@ struct VideoCardTests {
     #expect(audio.kind == .audio(file, seconds: 83))
     #expect(audio.kind.recording?.medium == .audio)
     // 没有「转成 GIF」；末尾同别的卡多一条「在历史里看」（2026-10-26）
-    #expect(audio.menu == [[.copy, .open, .reveal, .history], [.trash], [.close]])
+    #expect(audio.menu == [[.copy, .share, .open, .reveal, .history], [.trash], [.close]])
     #expect(audio.accessibilityName == "录音，1 分 23 秒")
     #expect(audio.badge.folder == FileManager.default.displayName(atPath: folder.path))
     audio.perform(.copy)
@@ -153,7 +164,7 @@ struct VideoCardTests {
       file: .gif(file), poster: nil, source: Self.rect, rect: Self.rect, screen: nil,
       panel: NSPanel(), shelf: shelf)
     #expect(gif.kind.file == file && gif.kind.recording == nil)
-    #expect(gif.menu == [[.copy, .open, .reveal, .history], [.trash], [.close]])
+    #expect(gif.menu == [[.copy, .share, .open, .reveal, .history], [.trash], [.close]])
     #expect(!gif.canCompress)
     #expect(gif.accessibilityName == "GIF 动图")
     #expect(gif.badge.folder == FileManager.default.displayName(atPath: folder.path))

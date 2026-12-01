@@ -126,6 +126,22 @@ nonisolated struct ReminderState: Codable, Equatable {
     return next
   }
 
+  /// 这几条的记录（处理到哪一刻、推到几点）：撤销「知道了」时原样放回（产品体检 C3）
+  func records(of ids: Set<String>) -> ReminderState {
+    var part = ReminderState()
+    part.marks = marks.filter { ids.contains($0.key) }
+    part.snoozed = snoozed.filter { ids.contains($0.key) }
+    return part
+  }
+
+  /// 放回 records(of:) 存下的、ids 里那几条的记录（纯函数）
+  func restoring(_ part: ReminderState, ids: Set<String>) -> ReminderState {
+    var next = self
+    for (id, mark) in part.marks where ids.contains(id) { next.marks[id] = mark }
+    for (id, date) in part.snoozed where ids.contains(id) { next.snoozed[id] = date }
+    return next
+  }
+
   /// 时钟往回调多少以内不算（对时的几秒、几十秒）
   static let clockSlack: TimeInterval = 60
   /// 暂停最远到哪：「暂停到明天」到明天第一个时段开始，不会超过后天零点；调回去之后不会一停好几天

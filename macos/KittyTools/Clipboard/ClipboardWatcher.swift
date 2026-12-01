@@ -8,6 +8,8 @@
 // 两种暂停互不相干：pause() / resume() 给划词取词用；isUserPaused 是菜单栏「暂停记录剪贴板」（不存盘，重启自动恢复）。
 // 剪贴板这个功能关着（Feature）时 records 是 false：还在跑只为复制即译——过滤照旧（隐私标记、排除的 App、疑似密钥），
 // 只把新文字交给 onText、不入库；复制即译也用不上时 AppDelegate 直接 stop()。
+// 连按两下 ⌘C（产品体检 N1，CopyTwice）：轮询看到的 changeCount 跳了几、这一轮里按过几个键（系统的按键计数，不要授权、
+// 不看是哪个键），判定是不是连按了两下，随新文字一起交给 onText。
 
 import AppKit
 
@@ -81,8 +83,40 @@ final class ClipboardWatcher {
     (FileWrapper(serializedRepresentation: data)?.fileWrappers?.count ?? 0) > 1
   }
 
-  /// 新文本入库后回调（复制即译，M4）
-  var onText: ((String) -> Void)?
+  /// 没记下来的复制（产品体检 D8）：超过上限的、被当成疑似密钥 / 卡号的。只记条数，不记内容、不进偏好；下次打开剪贴板面板时
+  /// 底栏说一次（takeSkipped 取走就清零）。暂停记录、排除的 App、本 App 自己写的、带隐私标记的是用户自己要的，不算。
+  /// ponytail: 只在这次运行的内存里、两种各一个计数（几次没开面板就累加），要分时段、分来源再改成一张小表
+  struct Skipped {
+    var sensitive = 0
+    var tooLarge = 0
+  }
+
+  private(set) var skipped = Skipped()
+
+  /// 取走攒下的没记下来的条数（剪贴板面板呼出时，AppDelegate.toggleClipboard）
+  func takeSkipped() -> Skipped {
+    defer { skipped = Skipped() }
+    return skipped
+  }
+
+  /// 新文本入库后回调（复制即译，M4）；第二个参数：这次是连按两下 ⌘C 复制的（N1，watchesCopyTwice 开着才判）
+  var onText: ((String, Bool) -> Void)?
+  /// 判不判连按两下 ⌘C（翻译开着、「连按两下 ⌘C 才翻」开着；AppDelegate.applyFeatures 设）：开着时每一轮多读一次系统的按键计数
+  var watchesCopyTwice = false {
+    didSet {
+      guard watchesCopyTwice != oldValue else { return }
+      copyTwice = CopyTwice()
+      lastKeyDowns = Self.keyDowns
+    }
+  }
+
+  /// 系统累计的按键数（不要授权：只是个计数，不知道是哪个键）
+  private static var keyDowns: UInt32 {
+    CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+  }
+  private var copyTwice = CopyTwice()
+  /// 上一轮时系统累计的按键数（只在 watchesCopyTwice 时读）
+  private var lastKeyDowns: UInt32 = 0
   /// 用户在菜单栏暂停了记录：changeCount 照走，但不记、也不触发复制即译
   var isUserPaused = false
   /// 记不记进历史（剪贴板这个功能开着没有）
@@ -100,6 +134,7 @@ final class ClipboardWatcher {
   func start() {
     guard timer == nil else { return }
     lastChangeCount = NSPasteboard.general.changeCount
+    lastKeyDowns = Self.keyDowns
     timer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.poll() }
     }
@@ -146,7 +181,15 @@ final class ClipboardWatcher {
   private func poll() {
     let pasteboard = NSPasteboard.general
     let changeCount = pasteboard.changeCount
+    // 这一轮里按了几个键（不分哪个键；修饰键是 flagsChanged、不算，自动连发不算）：约 20 µs 一次，只在判连按时读
+    var presses = 0
+    if watchesCopyTwice {
+      let keyDowns = Self.keyDowns
+      presses = Int(keyDowns &- lastKeyDowns)
+      lastKeyDowns = keyDowns
+    }
     guard !isPaused, changeCount != lastChangeCount else { return }
+    let changes = changeCount - lastChangeCount
     lastChangeCount = changeCount
     guard !isUserPaused, changeCount != Paster.ownChangeCount, let types = pasteboard.types,
       !Self.isPrivate(types)
@@ -183,11 +226,18 @@ final class ClipboardWatcher {
     }
 
     if let text = pasteboard.string(forType: .string) {
-      guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-        text.utf8.count <= Self.maxTextBytes,
+      guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+      guard text.utf8.count <= Self.maxTextBytes else {
+        if records { skipped.tooLarge += 1 }
+        return
+      }
+      guard
         !(defaults.bool(forKey: Prefs.clipboardBlockSensitive)
           && ClipboardFilter.looksSensitive(text))
-      else { return }
+      else {
+        if records { skipped.sensitive += 1 }
+        return
+      }
       item.text = text
       // 格式总是记下来（体检 A5）：粘贴时用不用由「默认粘贴为纯文本」和 ⌥↩ 决定。只在要记的时候读（暂停、只为复制即译时不读）
       if records {
@@ -196,7 +246,12 @@ final class ClipboardWatcher {
         store.record(item, rich: format.rich)
       }
       if Self.triggersCopyToTranslate(ownWindow: ownWindow, remote: remote, source: source) {
-        onText?(text)
+        let twice =
+          watchesCopyTwice
+          && copyTwice.observe(
+            text: text, app: source.bundleID, changes: changes, presses: presses,
+            keyDowns: lastKeyDowns, at: ProcessInfo.processInfo.systemUptime)
+        onText?(text, twice)
       }
       return
     }
@@ -214,5 +269,44 @@ final class ClipboardWatcher {
       }
       return
     }
+  }
+}
+
+/// 连按两下 ⌘C 的判定（产品体检 N1）：纯状态机，watcher 每次看到剪贴板换成一段（要交给复制即译的）文字时喂一次，配单测。
+/// 剪贴板是 0.3 s 轮询 changeCount 的，连按的两下有两种样子：
+/// - 落在两轮里：两次看到同一段字、隔得近（window）、中间按过键——两下中间别的程序写了剪贴板、选了别的字再复制都不算；
+/// - 落在同一轮里：这一轮 changeCount 跳了这个 App 按一下 ⌘C 跳的两倍、这一轮里按了至少两个键。各 App 按一下跳几不一样
+///   （本机屏外量的：AppKit 的文本框 / 文本视图 1；先 clearContents 再 declareTypes 的写法 2；网页、Electron、访达没量），
+///   所以按 App 记：看到「这一轮只按了一个键」的那次复制跳了几，取最小的；没见过的 App 当 1。⌘A ⌘C 也是一轮里两个键，
+///   在按一下跳 2 的 App 里第一次会被当成连按，见过它一次单按之后就不会了。
+/// 判成连按后清掉，第三下从头算。ponytail: 每个 App 跳几只记在内存里（重新打开 App 再学一遍）；轮询间隔改了要跟着改 window
+nonisolated struct CopyTwice {
+  /// 两轮之间最多隔多久还算连按（两下真实间隔 0.5 s 以内的，加上一轮 0.3 s 的轮询误差）
+  static let window: TimeInterval = 0.8
+
+  private var last: (time: TimeInterval, keyDowns: UInt32, text: String)?
+  /// 各 App（bundle ID）按一下 ⌘C changeCount 跳几
+  private(set) var bumps: [String: Int] = [:]
+
+  /// - Parameters:
+  ///   - app: 来源 App 的 bundle ID（没有时按 1 算、不学）
+  ///   - changes: 这一轮 changeCount 跳了几；presses: 这一轮里按了几个键；keyDowns: 系统此刻累计的按键数；at: 开机以来的秒数
+  mutating func observe(
+    text: String, app: String?, changes: Int, presses: Int, keyDowns: UInt32, at time: TimeInterval
+  ) -> Bool {
+    if presses == 1, let app { bumps[app] = min(bumps[app] ?? changes, changes) }
+    let single = app.flatMap { bumps[$0] } ?? 1
+    if changes >= 2 * single, presses >= 2 {
+      last = nil
+      return true
+    }
+    if let last, time - last.time <= Self.window, text == last.text,
+      keyDowns &- last.keyDowns >= 1
+    {
+      self.last = nil
+      return true
+    }
+    last = (time, keyDowns, text)
+    return false
   }
 }

@@ -79,6 +79,10 @@ struct TranslateServiceDetail: View {
             "要翻译的文字会发到哔哩哔哩的服务器。官方没有公布这个接口的使用条款和隐私说明；默认的 35B-A3B 是官方标明的预览版，效果和能不能用都可能变化。"
           )
         }
+        // 智谱同样口径（产品体检 D3）：新装默认就是它，开着复制即译时每次复制的外语都发过去
+        if current.kind == .zhipu {
+          SectionFootnote("要翻译的文字会发到智谱的服务器；开着复制即译时，复制的文字也会发过去。")
+        }
       }
       // 讲解和附加要求（issue #35）：只有大模型服务有；只在翻译浮窗里用
       if current.isStreaming { answerSection(service) }

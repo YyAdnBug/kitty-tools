@@ -2,7 +2,7 @@
 // 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪、
 // 快门声（可试听）；「截图历史 ›」推进子页（开关、保留多久、最多占用、打开历史、现在清空；改短保留期 / 改小占用会删掉东西时
 // 先问，第四轮体检 E24，改了当场清一次）；按键两行（N11：速查表、「截图里的快捷键…」跳快捷键页）。
-// 「高级…」：带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
+// 「高级…」：存成 JPG、Retina 屏按 1 倍大小存（产品体检 C6，存出去的文件）、带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
 // 框选时的提示和放大镜（2026-11-17）、工具栏靠哪边（录屏的录制条同一个设置）、保持屏幕原色、悬停时识别（窗口里的元素 /
 // 连网页里的也认，两个开关合成一个选单，S6；要辅助功能授权：没授权时下面出授权那一行）、钉图上的字可选、识字后接换行
 // （旁边实时对照效果，体检 A32）、空闲时释放识字模型。录屏、录音的设置在「录制」页（RecordTab）。
@@ -27,6 +27,8 @@ struct ScreenshotTab: View {
     .rawValue
   @AppStorage(Prefs.screenshotToolbarAlign) private var toolbarAlign = "right"
   @AppStorage(Prefs.screenshotCopyAs) private var copyAs = "image"
+  @AppStorage(Prefs.screenshotSavesJPEG) private var savesJPEG = false
+  @AppStorage(Prefs.screenshotSavesOneX) private var savesOneX = false
   @AppStorage(Prefs.screenshotKeepsColors) private var keepsColors = false
   @AppStorage(Prefs.screenshotShowsHint) private var showsHint = true
   @AppStorage(Prefs.pinSelectsText) private var pinSelectsText = true
@@ -62,7 +64,9 @@ struct ScreenshotTab: View {
       .navigationDestination(for: String.self) { route in
         if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
       }
-      .advancedSheet(.screenshot, summary: "框选和识别的细节", inline: drawsAdvanced) { advanced }
+      .advancedSheet(.screenshot, inline: drawsAdvanced) {
+        advanced
+      }
     }
     // 从系统设置授权回来（只认设置窗自己，同通用页）；「高级…」表单开着时当 key 的是表单、设置窗收不到，再认 App 回到前台
     .onSettingsBecameKey { trusted = Permissions.isAccessibilityTrusted }
@@ -90,7 +94,11 @@ struct ScreenshotTab: View {
   private var form: some View {
     // 关着时（Feature）变灰；存到哪个文件夹录制也在用，照常能改
     Form {
-      Section { FeatureToggle(feature: .screenshot, inPage: true) }
+      Section {
+        FeatureToggle(feature: .screenshot, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .screenshot).gated(by: .screenshot)
+      }
       Section {
         SaveDirectoryRow(
           title: "快速保存到", subtitle: "录屏、录音也存这里",
@@ -101,13 +109,14 @@ struct ScreenshotTab: View {
       Group {
         Section {
           SettingRow(
-            title: "截图拷贝为", subtitle: "选 PNG 文件能粘进聊天和文件夹",
+            title: "截图拷贝为", subtitle: copyAsSubtitle,
             info: "选 PNG 文件时，剪贴板里是一个图片文件，和拷贝一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。",
             isNew: WhatsNew.marks(section: "截图拷贝为", of: .screenshot, in: navigation.fresh)
           ) {
             Picker("截图拷贝为", selection: $copyAs) {
               Text("图像").tag("image")
-              Text("PNG 文件").tag("file")
+              // 拷成的文件跟「存成 JPG」（产品体检 C6）
+              (savesJPEG ? Text("JPG 文件") : Text("PNG 文件")).tag("file")
             }
             .pickerStyle(.segmented)
           }
@@ -281,8 +290,34 @@ struct ScreenshotTab: View {
     }
   }
 
-  /// 「高级…」表单：框选时的细节、识别、钉图、识字
+  /// 「截图拷贝为」的小字：拷成的文件跟「存成 JPG」（产品体检 C6）
+  private var copyAsSubtitle: LocalizedStringResource {
+    if savesJPEG { return "选 JPG 文件能粘进聊天和文件夹" }
+    return "选 PNG 文件能粘进聊天和文件夹"
+  }
+
+  /// 「高级…」表单：存出去的文件、框选时的细节、识别、钉图、识字
   @ViewBuilder private var advanced: some View {
+    // 产品体检 C6：存出去的文件（存储、拖出去、拷贝成文件、共享）；截图历史里留的原图不跟
+    Section {
+      SettingRow(
+        title: "存成 JPG", subtitle: "透明的地方铺白",
+        info: "存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。"
+      ) {
+        Toggle("存成 JPG", isOn: $savesJPEG)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.screenshotJPEG)
+      SettingRow(
+        title: "Retina 屏按 1 倍大小存", subtitle: "长宽各减半",
+        info: "存储、拖出去、拷贝、共享的都按这个大小。截图历史里留的原图不变。"
+      ) {
+        Toggle("Retina 屏按 1 倍大小存", isOn: $savesOneX)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.screenshotOneX)
+    }
+    .gated(by: .screenshot)
     Section {
       SettingRow(title: "截图带上鼠标指针", info: "带上的是按快捷键那一刻的指针；识字、截图翻译不带。") {
         Toggle("截图带上鼠标指针", isOn: $cursor)
@@ -302,7 +337,7 @@ struct ScreenshotTab: View {
     // 第五轮体检 N1 N2：单击窗口截下的样子、延时截图倒数多久
     Section {
       SettingRow(
-        title: "窗口截图带阴影", subtitle: "单击窗口截下时四角透明、四周带阴影",
+        title: "窗口截图带阴影",
         info:
           "画面就是框选时看到的；别的 App 的窗口挡住的地方换成这扇窗口自己的，拷贝、存储、钉图都带透明边。框选时这扇窗口的框照它自己的圆角画；选区拖动过、窗口有一部分在屏幕外、关掉这项时按「截图圆角」裁。"
       ) {
@@ -323,7 +358,7 @@ struct ScreenshotTab: View {
     .gated(by: .screenshot)
     Section {
       SettingRow(
-        title: "框选时显示操作提示", subtitle: "开始框选时屏幕上方的一行提示",
+        title: "框选时显示操作提示",
         info: "拖动框选、单击选中、双击直接拷贝这些，3 秒后自己淡出。"
       ) {
         Toggle("框选时显示操作提示", isOn: $showsHint)
@@ -340,7 +375,7 @@ struct ScreenshotTab: View {
       }
       .settingsAnchor(.screenshotLoupe)
       SettingRow(
-        title: "工具栏位置", subtitle: "框选完工具栏贴在选区下方",
+        title: "工具栏位置",
         info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。"
       ) {
         Picker("工具栏位置", selection: $toolbarAlign) {
@@ -386,7 +421,7 @@ struct ScreenshotTab: View {
     .gated(by: .screenshot)
     Section {
       SettingRow(
-        title: "钉图上的字可以直接选", subtitle: "在钉图的字上拖动就是选字",
+        title: "钉图上的字可以直接选",
         info: "⌘C 拷贝。空白处照旧拖着挪，按住 ⌥ 在哪都能挪。"
       ) {
         Toggle("钉图上的字可以直接选", isOn: $pinSelectsText)

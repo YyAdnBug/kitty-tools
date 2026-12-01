@@ -102,6 +102,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case screenshotShutter = "screenshot.shutter"
   case screenshotCursor = "screenshot.cursor"
   case screenshotHideDesktop = "screenshot.hideDesktop"
+  case screenshotJPEG = "screenshot.jpeg"
+  case screenshotOneX = "screenshot.oneX"
   case screenshotWindowShadow = "screenshot.windowShadow"
   case screenshotDelay = "screenshot.delay"
   case screenshotHistory = "screenshot.history"
@@ -254,6 +256,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case hotkeysBlocked = "hotkeys.blocked"
   case aboutAutoCheck = "about.autoCheck"
   case aboutInstallOnQuit = "about.installOnQuit"
+  case aboutEarlyAccess = "about.earlyAccess"
 
   var id: String { rawValue }
 
@@ -439,7 +442,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .clipboardImageUsage: Self.row(.clipboard, "图片当前占用")
     case .clipboardLens:
       Self.row(
-        .clipboard, "显示透镜", LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
+        .clipboard, "选中时原地展开预览",
+        LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
         keys: [Prefs.clipboardShowPreview], place: .advanced)
     case .clipboardImageRows:
       Self.row(
@@ -649,7 +653,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.translate.removeNewlines", defaultValue: "换行,PDF"),
         keys: [Prefs.translateRemoveNewlines], place: .advanced)
     case .translateCopyToTranslate:
-      Self.row(.translate, "复制即译", keys: [Prefs.translateCopyToTranslate])
+      Self.row(
+        .translate, "复制即译",
+        LocalizedStringResource("search.translate.copyTwice", defaultValue: "连按两下,⌘C,两次复制"),
+        keys: [Prefs.translateCopyToTranslate, Prefs.translateCopyTwice])
     case .translateAutoCopy: Self.row(.translate, "自动复制译文", keys: [Prefs.translateAutoCopy])
     case .translateOverlay:
       Self.row(
@@ -717,6 +724,16 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .screenshot, "截图、录屏时隐藏桌面图标",
         LocalizedStringResource("search.screenshot.hideDesktop", defaultValue: "桌面图标,隐藏"),
         keys: [Prefs.captureHideDesktopIcons], place: .advanced)
+    case .screenshotJPEG:
+      Self.row(
+        .screenshot, "存成 JPG",
+        LocalizedStringResource("search.screenshot.jpeg", defaultValue: "JPG,JPEG,格式,文件大小,压缩"),
+        keys: [Prefs.screenshotSavesJPEG], place: .advanced)
+    case .screenshotOneX:
+      Self.row(
+        .screenshot, "Retina 屏按 1 倍大小存",
+        LocalizedStringResource("search.screenshot.oneX", defaultValue: "1 倍,一倍,缩小,尺寸,分辨率,文件大小"),
+        keys: [Prefs.screenshotSavesOneX], place: .advanced)
     case .screenshotWindowShadow:
       Self.row(
         .screenshot, "窗口截图带阴影",
@@ -1344,6 +1361,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .about, "在后台下载新版本，退出时安装",
         LocalizedStringResource("search.about.installOnQuit", defaultValue: "更新,下载"),
         keys: [Prefs.updateInstallOnQuit])
+    case .aboutEarlyAccess:
+      Self.row(
+        .about, "抢先体验",
+        LocalizedStringResource("search.about.earlyAccess", defaultValue: "更新,预发布,测试版,beta"),
+        keys: [Prefs.updateEarlyAccess])
     }
   }
 

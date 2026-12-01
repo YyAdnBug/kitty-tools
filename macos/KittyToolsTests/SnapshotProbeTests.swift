@@ -315,6 +315,14 @@ struct SnapshotProbeTests {
       ("toast-pinned", { m in m.toast = .message("已固定") }),
       // 含图片的多选 ⌘C 只写了第 1 条：警告，不带绿色对勾（体检 B3）
       ("toast-partial", { m in m.toast = .warning("只复制了第 1 条") }),
+      // 产品体检 D8：上次以来没记下来的复制（两种原因合成一句、带「设置…」）
+      (
+        "toast-skipped",
+        { m in
+          m.toast = .notice(
+            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1)) ?? "", settings: true)
+        }
+      ),
       ("empty-search", { m in m.query = "zzzz" }),
       (
         "snippets-empty-search",
@@ -426,7 +434,7 @@ struct SnapshotProbeTests {
           dark: dark, to: "\(out)/clip-\(name)\(dark ? "-dark" : "").png")
       }
     }
-    // 关掉透镜 = 纯列表（设置 › 剪贴板「显示透镜」）：在临时偏好域里关掉，不碰用户自己的设置
+    // 关掉透镜 = 纯列表（设置 › 剪贴板「选中时原地展开预览」）：在临时偏好域里关掉，不碰用户自己的设置
     let lensSuite = "kitty-snapshot-\(UUID().uuidString)"
     let noLens = try #require(UserDefaults(suiteName: lensSuite))
     defer { noLens.removePersistentDomain(forName: lensSuite) }
@@ -698,6 +706,8 @@ struct SnapshotProbeTests {
     shotPrefs.set(inbox.path, forKey: Prefs.screenshotSaveDirectory)
     shotPrefs.set(Prefs.ShotPlacement.clothesline.rawValue, forKey: Prefs.screenshotPlacement)
     shotPrefs.set("file", forKey: Prefs.screenshotCopyAs)
+    // 存成 JPG（产品体检 C6）：「截图拷贝为」那一档跟着叫「JPG 文件」，「高级…」最上面那一节开着一项
+    shotPrefs.set(true, forKey: Prefs.screenshotSavesJPEG)
     shotPrefs.set(false, forKey: Prefs.screenshotShowsHint)
     shotPrefs.set(Prefs.Loupe.loupe.rawValue, forKey: Prefs.screenshotLoupe)
     shotPrefs.set(60, forKey: Prefs.screenRecordFrameRate)
@@ -869,6 +879,15 @@ struct SnapshotProbeTests {
         to: "\(out)/settings-hotkeys-recording\(dark ? "-dark" : "").png")
     }
     hotKeys.recording = nil
+    // 功能页「快捷键 ›」点过来（产品体检 B5）：翻译那一节的节标题描一圈（focusedHotKeys 摆着，截图时不会被两秒后清掉）
+    navigation.focusedHotKeys = .translate
+    for dark in [false, true] {
+      try snapshot(
+        SettingsRoot(navigation: navigation, page: pages) { AnyView(EmptyView()) },
+        size: NSSize(width: 780, height: 900), dark: dark,
+        to: "\(out)/settings-hotkeys-focused\(dark ? "-dark" : "").png")
+    }
+    navigation.focusedHotKeys = nil
     // 剪贴板页拉长看到底：保留普通历史一行、默认粘贴为纯文本、排除的 App 列表（图标 + 名字，体检 A4 A5 A11）
     navigation.page = .clipboard
     for dark in [false, true] {
@@ -1251,9 +1270,9 @@ struct SnapshotProbeTests {
       (
         "island-expanded-capsule",
         .init(
-          title: "需要「屏幕录制」授权", detail: "截图翻译要用，授权后可能要重新打开本 App", tone: .warning,
+          title: "需要「屏幕录制」授权", detail: "截图翻译要用", tone: .warning,
           symbol: "exclamationmark.triangle.fill", leading: .tone), .capsule(menuBar: 24),
-        ["打开系统设置"], true
+        ["重新打开本 App"], true
       ),
     ]
     // 识字慢、磁盘快满（2026-11-26）：系统清掉了编好的模型，挂着说明和「打开储存空间」，收着 / 悬停展开各一张
@@ -1316,7 +1335,7 @@ struct SnapshotProbeTests {
           leading: .tone), actions: [], at: .now.addingTimeInterval(-1500)),
       Island.Record(
         content: .init(
-          title: "需要「屏幕录制」授权", detail: "截图翻译要用，授权后可能要重新打开本 App", tone: .warning,
+          title: "需要「屏幕录制」授权", detail: "截图翻译要用", tone: .warning,
           symbol: "exclamationmark.triangle.fill", leading: .tone),
         actions: [.settings(for: .screenRecording)], at: .now.addingTimeInterval(-4000)),
     ]
@@ -1881,10 +1900,13 @@ struct SnapshotProbeTests {
     let list = [water, meeting, rent, call, nap] + Reminder.examples.dropFirst()
     let navigation = SettingsNavigation(defaults: nil)
     let hotKeys = HotKeyCenter()
-    func root(_ reminders: [Reminder]) -> some View {
+    // 刘海岛、状态屏插件都添加着（产品体检 P6：没添加的那几档灰着、行尾「添加」，另出 -noplugins 的图）
+    let added: Set<Feature> = [.reminders, .island, .statusScreen]
+    func root(_ reminders: [Reminder], plugins: Set<Feature> = added) -> some View {
       SettingsRoot(navigation: navigation) { page in
         page == .hotkeys
-          ? AnyView(HotkeysTab(center: hotKeys)) : AnyView(RemindersTab(fixed: reminders, now: now))
+          ? AnyView(HotkeysTab(center: hotKeys))
+          : AnyView(RemindersTab(fixed: reminders, now: now, plugins: plugins))
       } onboarding: {
         AnyView(EmptyView())
       }
@@ -1902,6 +1924,12 @@ struct SnapshotProbeTests {
     try snapshot(
       root(list), size: NSSize(width: 780, height: 1500), dark: false,
       to: "\(out)/reminders-settings-focus.png")
+    // 产品体检 D1 P6：刘海岛没添加——「专注模式开着时」菜单旁边一颗「添加刘海岛」；深色一张
+    for dark in [false, true] {
+      try snapshot(
+        root(list, plugins: [.reminders]), size: NSSize(width: 780, height: 1500), dark: dark,
+        to: "\(out)/reminders-settings-focus-noisland\(dark ? "-dark" : "").png")
+    }
     try snapshot(
       root(list), size: NSSize(width: 700, height: 460), dark: false,
       to: "\(out)/reminders-settings-min.png")
@@ -1912,8 +1940,29 @@ struct SnapshotProbeTests {
       ("interval-dark", "water", true),
     ] {
       try snapshot(
-        ReminderDetail(id: id, fixed: list, now: now), size: NSSize(width: 590, height: 1100),
-        dark: dark, to: "\(out)/reminders-detail-\(name).png")
+        ReminderDetail(id: id, fixed: list, now: now, plugins: added),
+        size: NSSize(width: 590, height: 1100), dark: dark,
+        to: "\(out)/reminders-detail-\(name).png")
+    }
+    // 产品体检 P6：状态屏没添加——分段里没有「进入状态屏」，下面一行灰字 +「添加状态屏」；选着它的那条分段里照旧有
+    for (name, id, dark) in [
+      ("noplugin", "meeting", false), ("noplugin-dark", "meeting", true),
+      ("noplugin-status", "nap", false),
+    ] {
+      try snapshot(
+        ReminderDetail(id: id, fixed: list, now: now, plugins: [.reminders]),
+        size: NSSize(width: 590, height: 1100), dark: dark,
+        to: "\(out)/reminders-detail-\(name).png")
+    }
+    // 产品体检 C4：启动器认出的重复提醒推进来、还没存——预填好，页头右边「添加」；「+」›「新提醒」同样
+    if let draft = ReminderPhrase.repeating("每周五下午4点 交周报", now: now, calendar: calendar) {
+      let fresh = Reminder(id: "fresh", title: draft.title, schedule: draft.schedule)
+      for dark in [false, true] {
+        try snapshot(
+          ReminderDetail(id: "fresh", fixed: list, now: now, plugins: added, fresh: fresh),
+          size: NSSize(width: 590, height: 1100), dark: dark,
+          to: "\(out)/reminders-detail-fresh\(dark ? "-dark" : "").png")
+      }
     }
     // 跨过半夜的时段（第五轮体检 U10）：22:00–6:00，「到」下面一行「第二天」，页头是摘要、不报「比间隔还短」
     let night = Reminder(
@@ -3818,6 +3867,8 @@ struct SnapshotProbeTests {
     // 读用户的服务列表来画，但传进去的一份不写回偏好（画的时候输入框会把绑定写一遍）
     let services = TranslateServiceStore(services: TranslateServiceStore().services)
     let coordinator = TranslateCoordinator(services: services, history: history)
+    // 历史 ⌘K 里的「记成便签」（产品体检 C7；App 里 AppDelegate 接上，这里只画）
+    coordinator.historyList.recordNote = { _ in }
     let speaker = Speaker()
     let zhipu = TranslateService.zhipu
     var gpt = TranslateService.newAI()
@@ -4125,6 +4176,27 @@ struct SnapshotProbeTests {
         TranslatePanelView(coordinator: coordinator, speaker: speaker).defaultAppStorage(fold),
         size: NSSize(width: 420, height: 360), dark: dark,
         to: "\(out)/translate-collapsed\(dark ? "-dark" : "").png")
+    }
+    // 只有一家启用、它出了服务类的错（产品体检 D2）：错误卡多一个「换一个免费服务」；另一个只有智谱的列表，不碰上面那份
+    let lone = TranslateCoordinator(
+      services: TranslateServiceStore(services: [zhipu]),
+      history: try HistoryStore(db: Database(path: ":memory:")))
+    lone.sourceText = "The shared free quota is busy right now."
+    lone.translatedSource = lone.sourceText
+    lone.detected = .en
+    lone.target = .zhHans
+    lone.cards = [
+      .init(
+        service: zhipu,
+        state: .failed(
+          TranslateError(
+            message: String(localized: Self.key("请求太频繁或额度已用完")), status: 429)))
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        TranslatePanelView(coordinator: lone, speaker: speaker),
+        size: NSSize(width: 420, height: 300), dark: dark,
+        to: "\(out)/translate-free-fallback\(dark ? "-dark" : "").png")
     }
     // 复制即译开着（顶栏品牌粉状态胶囊）+ 固定（粉色图钉）：偏好放进临时的 suite，不碰 dev 版的真实设置
     let suiteName = "KittyToolsSnapshot.\(UUID().uuidString)"
@@ -4503,6 +4575,24 @@ struct SnapshotProbeTests {
         to: "\(out)/launcher-safari-access\(dark ? "-dark" : "").png")
       model.safariStatus = { nil }
       model.showsSafariHint = false
+      // 在运行的 App 那一行的 ⌘K：退出、隐藏、强制退出（红）；按了强制退出之后上膛（副标题、底栏「确认强制退出」，产品体检 C1）
+      model.runningApp = { (path: $0, verbs: [.quit, .hide, .forcequit]) }
+      model.query = "huo"
+      model.showsActions = true
+      try snapshot(
+        LauncherPanelView(model: model),
+        size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+        to: "\(out)/launcher-actions-running\(dark ? "-dark" : "").png")
+      if let force = model.actions.first(where: { $0.title == SystemCommands.Verb.forcequit.title })
+      {
+        model.run(force)
+      }
+      try snapshot(
+        LauncherPanelView(model: model),
+        size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+        to: "\(out)/launcher-force-armed\(dark ? "-dark" : "").png")
+      model.armed = nil
+      model.runningApp = { _ in nil }
       model.query = ""
       // 有新版本（2026-10-06）：底栏种类后面常驻「更新到 x」
       try snapshot(
@@ -4568,6 +4658,8 @@ struct SnapshotProbeTests {
         ("launcher-files", "open 报告", found), ("launcher-files-recent", " ", recent),
         ("launcher-files-find", "find 报告", found), ("launcher-files-short", "open a", []),
         ("launcher-files-actions", "open 报告", found),
+        // 带词一个都没找到：「打开 Spotlight 设置」，副标题写搜了哪些地方（产品体检 B2）
+        ("launcher-files-none", "open 报告", []),
         // 多选（拍板 3A）：勾了 3 个（行首勾选圆、勾中的品牌粉淡底、底栏「已选 3 个」「打开 3 个 ↩」）和勾着时的 ⌘K
         ("launcher-files-multi", "open 报告", found),
         ("launcher-files-multi-actions", "open 报告", found),
@@ -4667,8 +4759,9 @@ struct SnapshotProbeTests {
     let model = LauncherModel(
       usage: try LauncherUsage(db: Database(path: ":memory:")), apps: apps)
     model.boundHotKey = { $0.defaultHotKey }
-    // 没有搜索引擎：搜不到时没有网页搜索兜底行，列表整个换成「没有匹配」（reset 要的就是这个）
+    // 没有搜索引擎、关掉 open（不出「在文件里搜」，产品体检 B1）：搜不到时列表整个换成「没有匹配」（reset 要的就是这个）
     model.engines = { [] }
+    model.commandSettings = { .init(off: ["builtin:open"]) }
     func press(_ selector: Selector, times: Int) {
       for _ in 0..<times {
         _ = model.handleCommand(selector)
@@ -5874,7 +5967,7 @@ struct SnapshotProbeTests {
       to: "\(out)/plugins-list-focused.png")
     navigation.focusedPlugin = nil
     func intro(_ plugin: Feature, _ granted: @escaping (Permissions.Kind) -> Bool?) -> some View {
-      NavigationStack { PluginIntroPage(plugin: plugin, granted: granted) }
+      NavigationStack { PluginIntroPage(plugin: plugin, granted: granted, stillPreview: true) }
         .environment(navigation).defaultAppStorage(prefs)
     }
     for dark in [false, true] {
@@ -5890,11 +5983,18 @@ struct SnapshotProbeTests {
       intro(.island) { $0 == .automation ? nil : $0 == .calendar },
       size: NSSize(width: 600, height: 900), dark: false,
       to: "\(out)/plugins-intro-island.png")
+    // 看得见的插件顶上一块小预览（产品体检 L4）：状态屏是缩小的「马上回来」告示
+    for dark in [false, true] {
+      try snapshot(
+        intro(.statusScreen) { _ in false }, size: NSSize(width: 600, height: 900), dark: dark,
+        to: "\(out)/plugins-intro-status\(dark ? "-dark" : "").png")
+    }
     // 没有刘海屏的 Mac 上换一套说法，不说「点刘海」（产品体检 A4）
     try snapshot(
       NavigationStack {
         PluginIntroPage(
-          plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false)
+          plugin: .island, granted: { $0 == .automation ? nil : $0 == .calendar }, notch: false,
+          stillPreview: true)
       }
       .environment(navigation).defaultAppStorage(prefs),
       size: NSSize(width: 600, height: 900), dark: false,

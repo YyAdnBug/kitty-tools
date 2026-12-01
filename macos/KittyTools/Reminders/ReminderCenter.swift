@@ -1,7 +1,7 @@
 // 提醒的执行层（PLAN §10「提醒」）：只挂一个计时任务，指向最近要响的那一刻；醒来、解锁、改系统时间、换时区、换日、
 // 列表变了时重新看一遍（ReminderCheck.check，纯函数）。到点的挂在刘海岛上直到处理（Island.pin，C2），几条同时到点合成一条
 // （B5），错过的（晚了超过 5 分钟：睡着、锁着屏、App 没开）合成一条「错过了 N 个提醒」（B4）。
-// 「知道了」（或在岛上双指上滑）：一次的从列表里删掉（D7），间隔的从这一刻重新数；「稍后」推 N 分钟（C8，设置 › 提醒）。
+// 「知道了」（或在岛上双指上滑）：一次的从列表里删掉（D7，岛上给「撤销」），间隔的从这一刻重新数；「稍后」推 N 分钟（C8，设置 › 提醒）。
 // 间隔提醒碰上锁屏、醒来、5 分钟没碰键盘鼠标，算休息过了，回来重新数（B3）：有开着的间隔提醒时每分钟看一眼空闲了多久，
 // 没有就不看。锁着屏时一条都不响，解锁后再看（晚了 5 分钟以内照常响）。
 // 方式（C1，第 2 批）：几条一起到点时按最显眼的那条（状态屏 > 全屏 > 边框 > 轻提醒）；轻提醒挂在岛上，边框 = 四边的光 + 岛，
@@ -22,6 +22,9 @@
 // 第五轮体检：暂停全部提醒时间隔类也不攒、暂停结束从那一刻重新数，「暂停到明天」到明天第一个时段开始（E6）；
 // 全屏倒数完自己收起时，倒数期间没人碰过键盘鼠标（或会话切走、锁着屏）不算知道了，挂到刘海岛上等处理（E7）；
 // 接上 / 拔掉显示器、合上盖子时全屏和边框按现在的屏重摆（E13）；时钟明显往回调才收回将来的时刻（E5）。
+// 产品体检（2026-11-27）：「只在刘海上挂图标」而刘海岛没添加时耳朵挂不上，不再压到专注结束——没开「专注模式时也照常提醒」的
+// 照弹轻提醒、不出声、不升方式、不催（D1，focusOutcome / audible；间隔类照旧歇着）；「知道了」拿掉的一次性提醒，岛上给
+// 「撤销」，原样放回原处（连推到的时刻）、原样挂回去（C3，Removal）。
 
 import AppKit
 
@@ -68,6 +71,8 @@ import AppKit
   /// 专注模式里到点、先压着的（按出现的顺序）：到点的、错过的
   private var heldFired: [String] = []
   private var heldMissed: [String] = []
+  /// 上一次看的时候专注模式让间隔提醒歇着：变成照常时，歇着的那些从那一刻重新数（B6）
+  private var focusResting = false
   private var wake: Task<Void, Never>?
   private var idlePoll: Task<Void, Never>?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -159,6 +164,7 @@ import AppKit
     ReminderFocus.shared.onChange = nil
     heldFired = []
     heldMissed = []
+    focusResting = false
     ReminderSound.stop()
     hideSurfaces()
     firing = []
@@ -253,12 +259,17 @@ import AppKit
     }
     let paused = pausedUntil
     let holding = isLocked || isStatusActive() || paused != nil
+    // 压着到点的（不弹）看 holds；间隔类歇着（不攒）看 rests：没添加刘海岛、照弹轻提醒时也照旧歇着（D1 保留 B6）
+    let outcome = Self.focusOutcome(focus, islandAdded: island?.hasExtras == true)
+    let quiet = outcome.holds
+    // 专注模式结束了：期间歇着的间隔提醒从这一刻重新数（同离开电脑，B6）
+    if focusResting, !outcome.rests { restartIntervals(at: now, quietOnly: true) }
+    focusResting = outcome.rests
     if !holding { releaseHeld() }
-    let quiet = focus != .normal
     // 暂停着的间隔类同离开电脑：不响也不等，暂停结束重新数（E6）
     let result = ReminderCheck.check(
       list, state: state, anchors: anchors, showing: showing, now: now,
-      held: holding, away: isAway || paused != nil, focus: quiet,
+      held: holding, away: isAway || paused != nil, focus: outcome.rests,
       calendar: .current)
     // 过了点、已经出了时段的间隔类：不补响，从现在数（下一个时段，ReminderCheck.check）
     for id in result.rested { anchors[id] = now }
@@ -356,7 +367,7 @@ import AppKit
         symbol: "alarm.fill",
         trailing: .countdown(to: at),
         actions: [
-          Island.Action("提前结束") { [weak self] in self?.finish([reminder.id]) },
+          Island.Action("提前结束") { [weak self] in self?.finish([reminder.id], undo: Shelf()) },
           Island.Action("推后 5 分钟") { [weak self] in
             self?.postpone(reminder.id, by: Self.postponeStep)
           },
@@ -389,15 +400,42 @@ import AppKit
   private func focusChanged(_ next: ReminderFocusStyle) {
     guard isRunning, next != focus else { return }
     focus = next
-    if next == .normal { restartIntervals(at: .now, quietOnly: true) }
     presentHeld()
     check()
+  }
+
+  /// 专注模式这会儿怎么算（纯函数，产品体检 D1），都只管没开「专注模式时也照常提醒」的：holds = 到点的先压着（不弹、不响、
+  /// 不升方式、不催）；silent = 照弹轻提醒、不出声、不升方式、不催；rests = 间隔类歇着、不攒（B6）。「只在刘海上挂图标」而刘海岛
+  /// 插件没添加（耳朵挂不上）时不压着、改成 silent——原来一直压到专注结束；间隔类照旧歇着（不然每 N 分钟静音弹一次）
+  nonisolated static func focusOutcome(_ style: ReminderFocusStyle, islandAdded: Bool) -> (
+    holds: Bool, silent: Bool, rests: Bool
+  ) {
+    switch style {
+    case .normal, .follow: (false, false, false)
+    case .light: islandAdded ? (true, false, true) : (false, true, true)
+    case .hold: (true, false, true)
+    }
+  }
+
+  /// 到点的先压着（专注模式，B2 B4）：只在这里认，各处都读它
+  private var focusHolds: Bool {
+    Self.focusOutcome(focus, islandAdded: island?.hasExtras == true).holds
+  }
+
+  /// 这几条里照常出声、升方式、催的（纯函数，D1）：silent（专注模式里挂图标却没添加刘海岛）时只有开了「专注模式时也照常提醒」的
+  nonisolated static func audible(_ reminders: [Reminder], silent: Bool) -> [Reminder] {
+    silent ? reminders.filter(\.duringFocus) : reminders
+  }
+
+  private func audible(_ reminders: [Reminder]) -> [Reminder] {
+    Self.audible(
+      reminders, silent: Self.focusOutcome(focus, islandAdded: island?.hasExtras == true).silent)
   }
 
   /// 专注模式已经结束、压着的这会儿能弹了（check 里调，锁着屏、在状态屏里、暂停着时不弹，回来那一下的 check 再弹——
   /// 2026-11-17 评审：定时的睡眠专注 7:00 结束时还锁着屏，原来当场在锁屏上响了）：照轻提醒的样子弹一次、响一声（B5）
   private func releaseHeld() {
-    guard focus == .normal, !heldFired.isEmpty || !heldMissed.isEmpty else { return }
+    guard !focusHolds, !heldFired.isEmpty || !heldMissed.isEmpty else { return }
     let fired = heldFired
     firing += fired
     missed += heldMissed
@@ -416,7 +454,7 @@ import AppKit
   private func presentHeld() {
     let fired = heldFired.compactMap { id in list.first { $0.id == id } }
     let lost = heldMissed.compactMap { id in list.first { $0.id == id } }
-    guard focus == .light, let notice = Self.notice(fired: fired, missed: lost) else {
+    guard focus == .light, focusHolds, let notice = Self.notice(fired: fired, missed: lost) else {
       island?.endActivity(Self.heldActivity)
       return
     }
@@ -434,10 +472,11 @@ import AppKit
   /// 耳朵上那张卡片的「知道了」：压着的都算处理了（一次的删掉、间隔的从这一刻数）
   private func acknowledgeHeld() {
     let handled = heldFired + heldMissed
+    let shelf = Shelf(heldFired: heldFired, heldMissed: heldMissed)
     heldFired = []
     heldMissed = []
     island?.endActivity(Self.heldActivity)
-    finish(handled)
+    finish(handled, undo: shelf)
   }
 
   /// 「稍后」：压着的到点的推 N 分钟（到点时专注模式还开着就再压着），错过的算处理了
@@ -445,10 +484,11 @@ import AppKit
     let until = Date.now.addingTimeInterval(TimeInterval(snoozeMinutes * 60))
     for id in heldFired { state.snoozed[id] = until }
     let handled = heldMissed
+    let shelf = Shelf(heldMissed: heldMissed)
     heldFired = []
     heldMissed = []
     island?.endActivity(Self.heldActivity)
-    finish(handled)
+    finish(handled, undo: shelf)
   }
 
   // MARK: 方式
@@ -457,8 +497,10 @@ import AppKit
   /// 进不去退成全屏、记下原因
   private func escalate(with newly: [Reminder]) -> Bool {
     guard !newly.isEmpty else { return false }
-    var target = Self.alert(for: newly, recording: isRecording())
-    if target == .status, let preset = newly.first(where: { $0.alert == .status })?.statusID {
+    // 专注模式里静音的那几条（D1）不算：只按照常提醒的那几条升方式
+    let loud = audible(newly)
+    var target = Self.alert(for: loud, recording: isRecording())
+    if target == .status, let preset = loud.first(where: { $0.alert == .status })?.statusID {
       guard let failure = enterStatus(preset) else { return true }
       target = .full
       note = (failure.reason, failure.grants)
@@ -545,9 +587,9 @@ import AppKit
   private func scheduleNag() {
     nagTask?.cancel()
     nagTask = nil
-    let minutes = firing.compactMap { id in list.first { $0.id == id }?.nagMinutes }.filter {
-      $0 > 0
-    }
+    // 专注模式里静音的那几条（D1）不催：催就是再响一声
+    let minutes = audible(firing.compactMap { id in list.first { $0.id == id } }).map(\.nagMinutes)
+      .filter { $0 > 0 }
     guard mode != .full, let every = minutes.min() else { return }
     nagTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(every * 60), tolerance: .seconds(5))
@@ -561,6 +603,8 @@ import AppKit
     guard isRunning, !firing.isEmpty, mode != .full else { return }
     if isLocked || isStatusActive() || pausedUntil != nil { return scheduleNag() }
     let fired = firing.compactMap { id in list.first { $0.id == id } }
+    // 排下这一次之后专注模式开了、剩下的都静音（D1）：不催
+    guard !audible(fired).isEmpty else { return }
     nags += 1
     sound(for: fired)
     if nags >= 2 {
@@ -631,9 +675,10 @@ import AppKit
   func acknowledge() {
     ReminderSound.stop()  // 自己选的长音频：用户处理了才停（进入状态屏、只剩错过的那几条收面板时不停：刚响的那声还要响完）
     let handled = firing + missed
+    let shelf = Shelf(firing: firing, missed: missed)
     firing = []
     missed = []
-    finish(handled)
+    finish(handled, undo: shelf)
   }
 
   /// 「稍后」：到点的推 N 分钟（岛上是设置里定的那个，全屏上能另选）；一起挂着的错过的算处理了
@@ -642,15 +687,19 @@ import AppKit
     let until = Date.now.addingTimeInterval(TimeInterval((minutes ?? snoozeMinutes) * 60))
     for id in firing { state.snoozed[id] = until }
     let handled = missed
+    let shelf = Shelf(missed: missed)
     firing = []
     missed = []
-    finish(handled)
+    finish(handled, undo: shelf)
   }
 
-  /// 处理完：一次的从列表里删掉（D7；推过的不删，它还要再响），间隔的从这一刻重新数，岛收掉，再看一遍
-  private func finish(_ handled: [String]) {
+  /// 处理完：一次的从列表里删掉（D7；推过的不删，它还要再响），间隔的从这一刻重新数，岛收掉，再看一遍。
+  /// undo：用户点的「知道了」（岛上、全屏的 ↩ / Esc、耳朵上的卡片、提前结束）——拿掉了一次性的就在岛上给「撤销」，
+  /// shelf 是它们处理前挂在哪儿（产品体检 C3）；进入状态屏算处理了的不给
+  private func finish(_ handled: [String], undo shelf: Shelf? = nil) {
     let now = Date.now
     var removed: Set<String> = []
+    var removal: Removal?
     for id in handled {
       guard let reminder = list.first(where: { $0.id == id }) else { continue }
       switch reminder.schedule.kind {
@@ -662,6 +711,13 @@ import AppKit
       }
     }
     if !removed.isEmpty {
+      if let shelf {
+        removal = Removal(
+          reminders: list.enumerated().filter { removed.contains($0.element.id) }.map {
+            (index: $0.offset, reminder: $0.element)
+          },
+          records: state.records(of: removed), shelf: shelf)
+      }
       list.removeAll { removed.contains($0.id) }
       listData = Reminder.encoded(list)
       defaults.set(listData, forKey: Prefs.reminders)
@@ -675,15 +731,72 @@ import AppKit
     } else {
       present()
     }
+    if let removal { offerUndo(removal) }
     check()
   }
 
-  /// 声音（C9，只响一声）：几条一起到点时按第一条要出声的——提示音，或者把这几条的标题念出来。录屏录音时不出声（C11）
+  // MARK: 撤销「知道了」（产品体检 C3）
+
+  /// 处理前挂在哪儿：到点的 / 错过的 / 专注模式里压着的
+  struct Shelf {
+    var firing: [String] = []
+    var missed: [String] = []
+    var heldFired: [String] = []
+    var heldMissed: [String] = []
+  }
+
+  /// 「知道了」拿掉的一次性提醒：原样（编号、说明、声音、时间规则都在）和在列表里的位置、处理到哪一刻和推到几点的记录、
+  /// 处理前挂在哪儿
+  private struct Removal {
+    var reminders: [(index: Int, reminder: Reminder)]
+    var records: ReminderState
+    var shelf: Shelf
+  }
+
+  /// 岛上说一声、带「撤销」（带按钮的提示停 6 秒 ×「提示停多久」；不进那一张的列表：不是打开类）。几条一起拿掉的，一次全回来
+  private func offerUndo(_ removal: Removal) {
+    let titles = removal.reminders.map(\.reminder.displayTitle)
+    island?.show(
+      "已从列表里拿掉", detail: "\(titles.joined(separator: " · "))", tone: .info,
+      symbol: "checkmark.circle.fill",
+      actions: [Island.Action("撤销") { [weak self] in self?.undo(removal) }])
+  }
+
+  /// 撤销：放回原处（不是新建一条），原样挂回去——到点的、错过的回到岛上（这一下不出声、不升方式），压着的回到耳朵上
+  /// （专注模式这会儿已经不压着了就挂到岛上）；列表里已经有同一个编号的、满 50 条之后的不放
+  private func undo(_ removal: Removal) {
+    guard isRunning else { return }
+    let back = Reminder.restoring(removal.reminders, to: list)
+    let restored = Set(back.map(\.id)).subtracting(list.map(\.id))
+    guard !restored.isEmpty else { return }
+    list = back
+    listData = Reminder.encoded(list)
+    defaults.set(listData, forKey: Prefs.reminders)
+    // 推后过的（倒数上「推后 5 分钟」再「提前结束」）连推到的时刻一起放回，不然回到原来的时刻、当场就响
+    state = state.restoring(removal.records, ids: restored)
+    let shelf = removal.shelf
+    let holds = focusHolds
+    firing += (shelf.firing + (holds ? [] : shelf.heldFired)).filter(restored.contains)
+    missed += (shelf.missed + (holds ? [] : shelf.heldMissed)).filter(restored.contains)
+    if holds {
+      heldFired += shelf.heldFired.filter(restored.contains)
+      heldMissed += shelf.heldMissed.filter(restored.contains)
+    }
+    reconcile()
+    saveState()
+    present()
+    presentHeld()
+    check()
+  }
+
+  /// 声音（C9，只响一声）：几条一起到点时按第一条要出声的——提示音，或者把这几条的标题念出来。录屏录音时不出声（C11）；
+  /// 专注模式里没添加刘海岛时只有开了「专注模式时也照常提醒」的出声（D1）
   private func sound(for reminders: [Reminder]) {
-    guard !isRecording(), let first = reminders.first(where: { $0.sound != .none }) else { return }
+    let loud = audible(reminders)
+    guard !isRecording(), let first = loud.first(where: { $0.sound != .none }) else { return }
     switch first.sound {
     case .chime: ReminderSound.play(first.chime)
-    case .speak: speak(reminders.map(\.displayTitle).joined(separator: Island.comma))
+    case .speak: speak(loud.map(\.displayTitle).joined(separator: Island.comma))
     case .none: break
     }
   }

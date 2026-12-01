@@ -726,6 +726,21 @@ struct SettingsArchiveTests {
           + #""clipboardExcludedBundleIDs": [\#(more)]"#) == [])
     // 不带「设置」这一类的文件不提醒
     #expect(try archive(json: file(#""hotkeys": {}"#)).privacyLosses(comparedTo: target) == [])
+    // 抢先体验从关变开（产品体检 P1 评审）：说「会打开抢先体验」；本机已经开着、文件里关着的不说
+    target.set(false, forKey: Prefs.updateEarlyAccess)
+    let early = try losses(
+      #""clipboardBlockSensitive": false, "translateClipboardMonitor": true, "#
+        + #""clipboardExcludedBundleIDs": [\#(more)], "updateEarlyAccess": true"#)
+    #expect(early == ["会打开抢先体验"])
+    #expect(
+      try losses(
+        #""clipboardBlockSensitive": false, "translateClipboardMonitor": true, "#
+          + #""clipboardExcludedBundleIDs": [\#(more)], "updateEarlyAccess": false"#) == [])
+    target.set(true, forKey: Prefs.updateEarlyAccess)
+    #expect(
+      try losses(
+        #""clipboardBlockSensitive": false, "translateClipboardMonitor": true, "#
+          + #""clipboardExcludedBundleIDs": [\#(more)], "updateEarlyAccess": true"#) == [])
   }
 
   /// 导入「设置」会添加的插件（插件页改版 F1）：文件里添加着、本机没添加的；文件里没写的按默认值算

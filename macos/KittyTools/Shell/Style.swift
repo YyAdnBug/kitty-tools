@@ -279,6 +279,27 @@ enum Style {
   static let onDanger = dynamic(
     light: .white, dark: .white, contrast: (.white, .black.withAlphaComponent(0.85)))
 
+  /// 不对称符号的视觉居中（2026-11-27 产品体检 V1–V3；量法和数在 build/research/product-checkup-2026-11-27/glyphs/）：
+  /// 单独居中在圆、胶囊、方块、按钮里的符号按外框居中摆看着偏，返回该挪多少（SwiftUI 的 offset：x 正 = 往右，y 正 = 往下；
+  /// AppKit 的栏按钮走 barButton(shifted: true) + imageShift，同一个口径）。和字排在一行的跟着基线走，不用它。
+  /// - 播放三角重心偏左：往右挪三角宽的一成，同苹果自己在 play.circle.fill 里的挪法；三角宽约 0.78 × 字号（0.73–0.81，看字重）
+  /// - 上一首 / 下一首：双三角宽约 1.42 × 字号，挪宽的 0.055（同 forward / backward.circle.fill）
+  /// - 实心喇叭（朗读中）重心偏左约 0.08 × 字号，挪一半：空心那一态是平衡的，换态时图标不再往左跳
+  /// - 存储箭头单独放时重心偏下 1.2–1.6 点：往上 0.5（星形实测偏 0.5 以内，不挪）
+  /// 横向按画出来的字号算、取到 0.5 点；别的符号（含对称的暂停）是 0，播放 ↔ 暂停换符号时偏移跟着换
+  static func opticalOffset(_ symbol: String, size: CGFloat) -> CGSize {
+    let x: CGFloat =
+      switch symbol {
+      case "play.fill": 0.78 * size * 0.1
+      case "forward.fill": 1.42 * size * 0.055
+      case "backward.fill": -1.42 * size * 0.055
+      case "speaker.wave.2.fill": 0.04 * size
+      default: 0
+      }
+    return CGSize(
+      width: (x * 2).rounded() / 2, height: symbol == "square.and.arrow.down" ? -0.5 : 0)
+  }
+
   /// 功能家族色：启动器种类色块、设置页头、菜单图标全 App 统一
   enum Family {
     static let clipboard = Color(nsColor: .systemBlue)

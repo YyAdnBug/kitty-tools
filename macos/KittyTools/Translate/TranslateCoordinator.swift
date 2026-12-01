@@ -530,6 +530,53 @@ import Observation
     run(service)
   }
 
+  /// 错误卡上的「换一个免费服务」换成哪一家（产品体检 D2）：只有一家启用、就是出错的这家、错的是限流 / 额度 / 服务出错 /
+  /// 连不上那家这一类时才有（密钥不对、地址没填这种配置类，断网、被中断的不给：换一家也没用）
+  func freeFallback(for card: Card) -> TranslateService.Kind? {
+    guard case .failed(let error) = card.state else { return nil }
+    return Self.freeFallback(
+      failing: card.service, error: error, services: services.services,
+      ownsKey: { $0.secret("subscriptionKey") != nil })
+  }
+
+  /// freeFallback 的纯函数（单测）：候选是微软（没填 Key 走 Edge 接口）、哔哩哔哩 Index——不用密钥、整句能翻的两家，
+  /// 微软在前（成熟的机器翻译；Index 官方标着预览版）。系统翻译要先下载语言、有道词典只查单词，不算。已经在列表里关着的
+  /// 也算（打开它），微软填了自己的 Key 不算免费；挑不出来是 nil（不出这个按钮）。
+  /// ponytail: 不分地区——代码里翻译服务没有按地区的口径，这两家也没实测过哪里连不上（微软是 Edge 浏览器自带翻译用的接口，
+  /// Index 是哔哩哔哩的公网接口）；哪天有一家在某地连不上，在这里按 Locale.current.region 筛
+  static func freeFallback(
+    failing: TranslateService, error: TranslateError, services: [TranslateService],
+    ownsKey: (TranslateService) -> Bool
+  ) -> TranslateService.Kind? {
+    let enabled = services.filter(\.isEnabled)
+    guard enabled.count == 1, enabled[0].id == failing.id, error.kind != .config,
+      error != .offline, error != .interrupted
+    else { return nil }
+    return [TranslateService.Kind.microsoft, .bilibili].first { kind in
+      guard kind != failing.kind else { return false }
+      guard let existing = services.first(where: { $0.id == kind.rawValue }) else { return true }
+      return kind != .microsoft || !ownsKey(existing)
+    }
+  }
+
+  /// 点了「换一个免费服务」：加上这一家（排在列表末尾；已在列表里就原地打开）、当场翻这次的原文（只开它这一张新卡）；
+  /// 出错的那家照旧启用（不替用户关）
+  func useFreeService(_ kind: TranslateService.Kind) {
+    let service: TranslateService
+    if let index = services.services.firstIndex(where: { $0.id == kind.rawValue }) {
+      services.services[index].isEnabled = true
+      service = services.services[index]
+    } else {
+      var added = TranslateService.builtin(kind)
+      added.isEnabled = true
+      services.services.append(added)
+      service = added
+    }
+    guard request != nil, !cards.contains(where: { $0.id == service.id }) else { return }
+    cards.append(Card(service: service, state: .waiting))
+    run(service)
+  }
+
   /// 停掉还在跑的服务，没出完的卡片标成中断（不然卡片一直是「生成中」，隐藏的浮窗里骨架、彗星、光标动画停不下来）
   func cancel() {
     dictionaryTask?.cancel()
@@ -699,6 +746,8 @@ import Observation
   @ObservationIgnored var focusSource: () -> Void = {}
   /// 浮窗是不是 key（主结果出来时播报，U12），由 AppDelegate 接上
   @ObservationIgnored var isPanelKey: () -> Bool = { false }
+  /// 把原文记成一条新便签（原文那一排的「记成便签」，产品体检 C7），由 AppDelegate 接上
+  @ObservationIgnored var recordNote: (String) -> Void = { _ in }
 
   static let fontScales = 0.8...1.6
 

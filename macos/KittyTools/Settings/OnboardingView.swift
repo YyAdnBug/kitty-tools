@@ -483,17 +483,15 @@ private struct TryScreen: View {
         }
       }
       Spacer(minLength: 8)
-      KeyCombo(action.hotKey?.display ?? "")
-      ZStack {
-        if done {
-          // 16：和第一屏授权状态的 ✓ 一样大（PermissionStatus）
-          Image(systemName: "checkmark.circle.fill")
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(Style.brand)
-            .transition(reduceMotion ? .opacity : .scale(scale: 0.3).combined(with: .opacity))
-        }
+      // 键帽贴齐行的右边（和分隔线右端一条线）；按过之后 ✓ 出在键帽左边，平时不留空列（2026-11-27 产品体检 V5）
+      if done {
+        // 16：和第一屏授权状态的 ✓ 一样大（PermissionStatus）
+        Image(systemName: "checkmark.circle.fill")
+          .font(.system(size: 16, weight: .medium))
+          .foregroundStyle(Style.brand)
+          .transition(reduceMotion ? .opacity : .scale(scale: 0.3).combined(with: .opacity))
       }
-      .frame(width: 20, height: 20)
+      KeyCombo(action.hotKey?.display ?? "")
     }
     .accessibilityElement(children: .combine)
     .accessibilityValue(done ? "已试过" : "还没按过")

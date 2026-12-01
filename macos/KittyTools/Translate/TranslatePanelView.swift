@@ -3,7 +3,7 @@
 // 按 glide 交换位置，体检 B26），右边只有复制即译开着时的品牌粉状态胶囊（点一下关掉）、图钉、「⋯」菜单
 // （翻译历史 ⌘Y、条数、清空与导出、复制即译、设置 ⌘,）；
 // 原文卡片（15 pt，↩ 就是翻译，⇧↩ / ⌘↩ 换行；只在出乎所选时写一行方向说明；平时中性，点进去改字才亮焦点环，美化 V7）
-// + 原文操作（收藏、划词来的可「替换原文」），
+// + 原文操作（朗读、复制、记成便签（产品体检 C7，便签开着时）、清空、收藏、划词来的可「替换原文」），
 // 没有常驻「翻译」按钮（N5）：原文改过还没重译时右下角才弹出品牌粉「翻译 ↩」胶囊（pop），开始翻译就收回（settle）；
 // 下方是各服务结果卡片（折叠状态记住；折叠着的不自动翻译，点开才翻；查单个词时最上面多一张系统词典卡）。翻译历史（N7，HistoryView）整块替换结果区，
 // 开 / 关时只有这块 settle 交叉淡变、原文区不动。高度随内容伸缩（Bob 的做法：只让人拖宽度），结果卡不超过三张时
@@ -25,6 +25,8 @@ struct TranslatePanelView: View {
   @AppStorage(Prefs.floatingPinned) private var pinned = false
   /// 和菜单栏的勾、设置 › 翻译读写同一个偏好
   @AppStorage(Prefs.translateCopyToTranslate) private var copyToTranslate = false
+  /// 原文那一排的「记成便签」跟着便签的开关（产品体检 C7，mac-native §1）
+  @AppStorage(Feature.notes.prefsKey) private var notesOn = Feature.notes.defaultOn
   @AppStorage(Prefs.translateFontScale) private var fontScale = 1.0
   /// 拖下边定的最高多高（W2，0 = 自动）
   @AppStorage(Prefs.translatePanelMaxHeight) private var maxHeight = 0.0
@@ -359,9 +361,7 @@ struct TranslatePanelView: View {
           let key =
             word.map { Speaker.key(word: $0, accent: Speaker.preferredAccent) }
             ?? coordinator.sourceText
-          Button(
-            "朗读原文", systemImage: speaker.speaking == key ? "speaker.wave.2.fill" : "speaker.wave.2"
-          ) {
+          Button {
             if let word {
               speaker.toggleWord(word)
             } else {
@@ -369,6 +369,8 @@ struct TranslatePanelView: View {
                 coordinator.sourceText,
                 language: coordinator.fixedSource ?? coordinator.detected)
             }
+          } label: {
+            SpeakerLabel(title: "朗读原文", isSpeaking: speaker.speaking == key)
           }
           .symbolEffect(
             .variableColor.iterative.reversing,
@@ -376,6 +378,11 @@ struct TranslatePanelView: View {
           Button("复制原文", systemImage: "doc.on.doc") {
             Paster.write(string: coordinator.sourceText, record: true)
             island?.show("已复制原文", detail: "\(Island.excerpt(coordinator.sourceText))")
+          }
+          if notesOn {
+            Button("记成便签", systemImage: HotKeyAction.noteFromSelection.symbol) {
+              coordinator.recordNote(coordinator.sourceText)
+            }
           }
           Button("清空", systemImage: "xmark.circle") { coordinator.beginInput() }
         }
@@ -522,7 +529,10 @@ struct TranslatePanelView: View {
               explains: coordinator.explains(card.service),
               pronounce: wordStyle ? coordinator.translatedSource.flatMap(englishWord) : nil,
               isCollapsed: collapsed.contains(card.id),
-              copyTick: coordinator.copiedCard == card.id ? coordinator.copyTick : 0
+              copyTick: coordinator.copiedCard == card.id ? coordinator.copyTick : 0,
+              onUseFree: coordinator.freeFallback(for: card).map { kind in
+                { coordinator.useFreeService(kind) }
+              }
             ) {
               // 折叠着点重新翻译 = 展开并翻译（没翻的那张由展开去跑，见 onChange(of: collapsedServices)）
               if collapsed.contains(card.id) {

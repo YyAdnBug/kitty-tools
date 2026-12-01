@@ -589,8 +589,8 @@ struct ReminderTests {
     #expect(ReminderPhrase.isRepeating("daily standup"))
     #expect(!ReminderPhrase.isRepeating("check everything 10 min"))
     #expect(parse("begin 10 min") == after(10, "begin"))
-    // 英文的「哪天几点」这一版不认（ponytail，ReminderPhrase 文件头）
-    #expect(parse("tomorrow stretch") == nil)
+    // 英文的「哪天几点」（产品体检 C4）在 phraseEnglishMoments 里
+    #expect(parse("tomorrow stretch") == .init(date: Self.at(3, 9), title: "stretch"))
     // 没写内容：标题是建的那一刻的语言（单测宿主是中文）
     #expect(parse("10 min")?.title == "时间到了")
   }
@@ -646,6 +646,192 @@ struct ReminderTests {
     _ = now
   }
 
+  /// 英文的「哪天几点」（产品体检 C4）：today / tonight / tomorrow、星期几、next，at 3、3pm、9:30、10:30am；12 小时制；
+  /// 没写哪天、没写 am pm 的取最近的将来；光写一个数不算几点（tonight 后面的算）
+  @Test func phraseEnglishMoments() {
+    func parse(_ text: String, at time: Date = Self.at(2, 10)) -> ReminderPhrase.Parsed? {
+      ReminderPhrase.parse(text, now: time, calendar: Self.calendar)
+    }
+    #expect(parse("tomorrow 9am call mom") == .init(date: Self.at(3, 9), title: "call mom"))
+    #expect(parse("call mom at 3pm") == .init(date: Self.at(2, 15), title: "call mom"))
+    #expect(parse("to call mom at 3pm") == .init(date: Self.at(2, 15), title: "call mom"))
+    #expect(parse("tonight 8 movie") == .init(date: Self.at(2, 20), title: "movie"))
+    #expect(parse("tonight gym")?.date == Self.at(2, 20))
+    // 今天就是周一、10:30 还没到：今天（同中文「周一 11点」）
+    #expect(parse("monday 10:30 standup") == .init(date: Self.at(2, 10, 30), title: "standup"))
+    #expect(parse("monday 9am standup")?.date == Self.at(9, 9))
+    #expect(parse("Friday 4pm report")?.date == Self.at(6, 16))
+    #expect(parse("next monday report")?.date == Self.at(9, 9))
+    #expect(parse("wed at 9:15 dentist")?.date == Self.at(4, 9, 15))
+    #expect(parse("today 5 pm tea")?.date == Self.at(2, 17))
+    #expect(parse("12am")?.date == Self.at(3, 0))
+    #expect(parse("12pm lunch")?.date == Self.at(2, 12))
+    #expect(parse("11:30pm")?.date == Self.at(2, 23, 30))
+    // 没写哪天、没写 am pm：最近的将来（10:00 说 at 9 是今晚 21:00）；过了今天的就是明天
+    #expect(parse("at 9 standup")?.date == Self.at(2, 21))
+    #expect(parse("at 9am standup")?.date == Self.at(3, 9))
+    #expect(parse("9:30pm", at: Self.at(2, 22))?.date == Self.at(3, 21, 30))
+    // 光写一个数：没写哪天的不算时间，写了哪天的那个数留在标题里
+    #expect(parse("buy 3 apples") == nil)
+    #expect(parse("tomorrow 3 apples") == .init(date: Self.at(3, 9), title: "3 apples"))
+    // 写错了；单词里带着这些字的不误认
+    #expect(parse("13pm") == nil)
+    #expect(parse("monthly") == nil)
+    #expect(parse("friends") == nil && parse("mondays") == nil)
+    // 中文那一套照旧；「多久之后」先出现时按它
+    #expect(parse("明天9点 交周报") == .init(date: Self.at(3, 9), title: "交周报"))
+    #expect(parse("in 10 min stretch tomorrow")?.date == Self.at(2, 10, 10))
+  }
+
+  /// 重复的（产品体检 C4）：认成详情页的草稿——哪种、哪几天、几点、标题；几点不按「最近的将来」挑；认不出是哪种的给 nil
+  @Test func phraseRepeating() {
+    func draft(_ text: String) -> ReminderPhrase.Repeating? {
+      ReminderPhrase.repeating(text, now: Self.at(2, 10), calendar: Self.calendar)
+    }
+    func weekly(_ days: [Int], _ hour: Int, _ minute: Int = 0) -> Schedule {
+      Schedule(kind: .weekly, time: hour * 60 + minute, days: days)
+    }
+    #expect(draft("每天9点 吃药") == .init(schedule: weekly(Schedule.allDays, 9), title: "吃药"))
+    #expect(draft("每天早上8点半 跑步")?.schedule == weekly(Schedule.allDays, 8, 30))
+    #expect(draft("每晚10点 背单词") == .init(schedule: weekly(Schedule.allDays, 22), title: "背单词"))
+    #expect(draft("每晚 泡脚")?.schedule == weekly(Schedule.allDays, 20))
+    #expect(draft("天天 喝水")?.schedule == weekly(Schedule.allDays, 9))
+    #expect(
+      draft("工作日 18:30 写日报") == .init(schedule: weekly(Schedule.workdays, 18, 30), title: "写日报"))
+    #expect(draft("每周五下午4点 交周报") == .init(schedule: weekly([6], 16), title: "交周报"))
+    #expect(draft("每周一三五 健身")?.schedule == weekly([2, 4, 6], 9))
+    #expect(draft("每周 打扫")?.schedule == weekly([2], 9))  // 今天周一
+    #expect(draft("每个周末 买菜")?.schedule == weekly([1, 7], 9))
+    #expect(
+      draft("每月1号 交房租")
+        == .init(schedule: Schedule(kind: .monthly, time: 9 * 60, day: 1), title: "交房租"))
+    #expect(draft("每月 还信用卡")?.schedule == Schedule(kind: .monthly, time: 9 * 60, day: 2))
+    #expect(
+      draft("每隔45分钟 站一会儿")
+        == .init(schedule: Schedule(kind: .interval, every: 45), title: "站一会儿"))
+    #expect(draft("每半小时 喝水")?.schedule == Schedule(kind: .interval, every: 30))
+    #expect(draft("每小时 活动")?.schedule == Schedule(kind: .interval, every: 60))
+    #expect(draft("每隔25分钟")?.schedule.every == 20)  // 取详情页有的最近一档
+    #expect(draft("每隔40分钟 喝水")?.title == "喝水")
+    // 英文
+    #expect(
+      draft("every day at 9am to take pills")
+        == .init(schedule: weekly(Schedule.allDays, 9), title: "take pills"))
+    #expect(draft("daily standup")?.schedule == weekly(Schedule.allDays, 9))
+    #expect(draft("weekdays 6pm wrap up")?.schedule == weekly(Schedule.workdays, 18))
+    #expect(
+      draft("every monday 10:30 standup") == .init(schedule: weekly([2], 10, 30), title: "standup"))
+    #expect(draft("every evening walk")?.schedule == weekly(Schedule.allDays, 20))
+    #expect(
+      draft("every 30 min stretch")
+        == .init(schedule: Schedule(kind: .interval, every: 30), title: "stretch"))
+    #expect(draft("hourly water")?.schedule == Schedule(kind: .interval, every: 60))
+    #expect(
+      draft("every month on the 5th rent")?.schedule
+        == Schedule(kind: .monthly, time: 9 * 60, day: 5))
+    #expect(draft("weekly review")?.schedule == weekly([2], 9))
+    // 没写内容：标题是「时间到了」
+    #expect(draft("每天9点")?.title == ReminderPhrase.defaultTitle)
+    // 认不出是哪种的；不是重复的；写错的钟点
+    #expect(draft("每隔一天 浇花") == nil && ReminderPhrase.isRepeating("每隔一天 浇花"))
+    #expect(draft("every other day") == nil && ReminderPhrase.isRepeating("every other day"))
+    #expect(draft("明天9点 交周报") == nil)
+    #expect(draft("每天25点") == nil)
+    // 这些都算重复的（一次性的那条路不拿它们建）
+    for text in ["每45分钟 站起来", "天天 喝水", "weekdays 6pm", "every monday 10am", "monthly rent"] {
+      #expect(ReminderPhrase.isRepeating(text) && ReminderPhrase.parse(text) == nil, "\(text)")
+    }
+    #expect(!ReminderPhrase.isRepeating("this weekend groceries"))
+    // 评审：「每」后面不是时间单位、英文的 weekly 不在开头也不挨着钟点——照旧是一次性的
+    let now = Self.at(2, 10)
+    for (text, date) in [
+      ("10分钟后 检查每一项", now.addingTimeInterval(600)), ("下午3点 把每一份合同签了", Self.at(2, 15)),
+      ("in 10 min to send the weekly report", now.addingTimeInterval(600)),
+      ("in 30 min weekly sync", now.addingTimeInterval(1800)),
+    ] {
+      #expect(!ReminderPhrase.isRepeating(text) && draft(text) == nil, "\(text)")
+      #expect(
+        ReminderPhrase.parse(text, now: now, calendar: Self.calendar)?.date == date, "\(text)")
+    }
+    #expect(
+      ReminderPhrase.isRepeating("standup daily at 9am")
+        && ReminderPhrase.isRepeating("6pm weekdays"))
+    #expect(!ReminderPhrase.isRepeating("下午3点 处理工作日报") && !ReminderPhrase.isRepeating("每一分钱都记下"))
+    // 评审：只写了哪段时间、没写几点——那段的钟点（同一次性的口径），时段词不留在标题里
+    #expect(draft("每周五下午 开会") == .init(schedule: weekly([6], 15), title: "开会"))
+    #expect(draft("每天晚上 遛狗") == .init(schedule: weekly(Schedule.allDays, 20), title: "遛狗"))
+    #expect(draft("工作日中午 吃药")?.schedule == weekly(Schedule.workdays, 12))
+    #expect(draft("每月1号上午 交房租")?.schedule == Schedule(kind: .monthly, time: 9 * 60, day: 1))
+  }
+
+  /// 专注模式这会儿怎么算（产品体检 D1）：「只在刘海上挂图标」而刘海岛没添加时不压着、照弹轻提醒不出声，间隔类照旧歇着
+  @Test func focusWithoutIslandStillAlerts() {
+    #expect(ReminderCenter.focusOutcome(.light, islandAdded: true) == (true, false, true))
+    #expect(ReminderCenter.focusOutcome(.light, islandAdded: false) == (false, true, true))
+    #expect(ReminderCenter.focusOutcome(.hold, islandAdded: false) == (true, false, true))
+    #expect(ReminderCenter.focusOutcome(.normal, islandAdded: false) == (false, false, false))
+    #expect(ReminderCenter.focusOutcome(.follow, islandAdded: true) == (false, false, false))
+    // 评审：开了「专注模式时也照常提醒」的不静音、照常升方式（全屏）；没开的降成轻提醒
+    let quiet = Reminder(
+      id: "q", title: "q", schedule: .init(kind: .once, date: Self.at(2, 9)), alert: .full)
+    var urgent = quiet
+    urgent.id = "u"
+    urgent.duringFocus = true
+    let silent = ReminderCenter.focusOutcome(.light, islandAdded: false).silent
+    #expect(ReminderCenter.audible([quiet, urgent], silent: silent).map(\.id) == ["u"])
+    #expect(ReminderCenter.audible([quiet, urgent], silent: false).map(\.id) == ["q", "u"])
+    #expect(
+      ReminderCenter.alert(
+        for: ReminderCenter.audible([quiet], silent: silent), recording: false) == .light)
+    #expect(
+      ReminderCenter.alert(
+        for: ReminderCenter.audible([quiet, urgent], silent: silent), recording: false) == .full)
+    // 评审：没添加刘海岛时间隔类照旧歇着（不每 N 分钟静音弹一次），开了照常提醒的照响
+    let every = Schedule(kind: .interval, time: 0, until: 1440, every: 20)
+    let rest = Reminder(id: "i", title: "i", schedule: every)
+    let loud = Reminder(id: "l", title: "l", schedule: every, duringFocus: true)
+    let result = ReminderCheck.check(
+      [rest, loud], state: ReminderState(),
+      anchors: ["i": Self.at(2, 8, 30), "l": Self.at(2, 8, 30)], showing: [], now: Self.at(2, 9, 3),
+      focus: ReminderCenter.focusOutcome(.light, islandAdded: false).rests, calendar: Self.calendar)
+    #expect(result.fire == ["l"])
+  }
+
+  /// 撤销「知道了」（产品体检 C3）：原样放回原来的位置，已经有同一个编号的、满 50 条之后的不放
+  @Test func undoPutsRemindersBack() {
+    func once(_ id: String) -> Reminder {
+      Reminder(id: id, title: id, schedule: .init(kind: .once, date: Self.at(2, 9)))
+    }
+    let list = ["a", "c", "e"].map(once)
+    let back = Reminder.restoring([(1, once("b")), (3, once("d"))], to: list)
+    #expect(back.map(\.id) == ["a", "b", "c", "d", "e"])
+    #expect(Reminder.restoring([(9, once("z"))], to: list).map(\.id) == ["a", "c", "e", "z"])
+    #expect(Reminder.restoring([(0, once("a"))], to: list).map(\.id) == ["a", "c", "e"])
+    var rich = once("f")
+    rich.detail = "带上周报"
+    rich.sound = .speak
+    #expect(Reminder.restoring([(0, rich)], to: list).first == rich)
+    let full = (0..<Reminder.maxCount).map { once("r\($0)") }
+    #expect(Reminder.restoring([(0, once("x"))], to: full).count == Reminder.maxCount)
+    // 评审：推后过的（倒数上推到 10:10、10:03 提前结束）撤销后照旧 10:10 才响，不是回到 10:00 当场响
+    let call = Reminder(id: "c", title: "c", schedule: .init(kind: .once, date: Self.at(2, 10)))
+    var state = ReminderState()
+    state.marks["c"] = .init(at: Self.at(2, 9), schedule: call.schedule)
+    state.snoozed["c"] = Self.at(2, 10, 10)
+    let now = Self.at(2, 10, 3)
+    let part = state.records(of: ["c"])
+    let removed = ReminderCheck.reconciled(state, with: [], now: now)
+    #expect(removed.snoozed["c"] == nil)
+    let undone = ReminderCheck.reconciled(
+      removed.restoring(part, ids: ["c"]), with: [call], now: now)
+    #expect(
+      ReminderCheck.due(call, state: undone, anchors: [:], calendar: Self.calendar)
+        == Self.at(2, 10, 10))
+    let result = ReminderCheck.check(
+      [call], state: undone, anchors: [:], showing: [], now: now, calendar: Self.calendar)
+    #expect(result.fire.isEmpty && result.missed.isEmpty && result.next == Self.at(2, 10, 10))
+  }
+
   /// 启动器「提醒 …」那几行：认出时间的先是「建一条」，认不出 / 已经过了是一行提示，后面是已有的（写了字的只列标题里带着的）
   @Test func launcherRows() throws {
     let now = Self.at(2, 10)
@@ -663,9 +849,16 @@ struct ReminderTests {
     let filtered = LauncherModel.reminderItems("眼睛", list: list, now: now, calendar: Self.calendar)
     #expect(filtered.map(\.target) == ["eyes", LauncherModel.reminderHint])
     #expect(filtered.last?.title == "认不出时间")
+    // 重复的（产品体检 C4）：「新建提醒：吃药…」，副标题是认出来的时间规则，↩ 推进详情页；认不出是哪种的照旧提示
     let repeating = LauncherModel.reminderItems(
       "每天9点 吃药", list: [], now: now, calendar: Self.calendar)
-    #expect(repeating.map(\.title) == ["重复的提醒到设置里建"])
+    #expect(repeating.map(\.title) == ["新建提醒：吃药…"])
+    #expect(
+      repeating.first?.target == LauncherModel.reminderRepeat
+        && repeating.first?.payload == "每天9点 吃药" && repeating.first?.subtitle == "每天 9:00")
+    let unknown = LauncherModel.reminderItems(
+      "每隔一天 浇花", list: [], now: now, calendar: Self.calendar)
+    #expect(unknown.map(\.title) == ["重复的提醒到设置里建"])
     let past = LauncherModel.reminderItems("今天上午8点", list: [], now: now, calendar: Self.calendar)
     #expect(past.map(\.title) == ["这个时间已经过了"])
     #expect(LauncherModel.reminderPrompts(for: "tx").first?.completion == "tx ")

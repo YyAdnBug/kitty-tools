@@ -680,7 +680,7 @@ struct ClipboardStoreTests {
     }
   }
 
-  /// 剪贴板面板挂进屏外窗口（不弹面板、不抢键盘）；「显示透镜」等用临时偏好域，不读 Dev 版里手测时改过的设置
+  /// 剪贴板面板挂进屏外窗口（不弹面板、不抢键盘）；「选中时原地展开预览」等用临时偏好域，不读 Dev 版里手测时改过的设置
   private func showPanel(_ model: ClipboardPanelModel) throws -> (
     window: NSWindow, close: () -> Void
   ) {

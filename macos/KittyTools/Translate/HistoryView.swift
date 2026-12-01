@@ -35,6 +35,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var retranslate: (HistoryStore.Entry) -> Void = { _ in }
   /// 「清空历史…」：开确认框（协调器接上，确认框挂在浮窗根视图上）
   @ObservationIgnored var confirmClear: () -> Void = {}
+  /// 「记成便签」：把这条的原文记成一条新便签（产品体检 C7，AppDelegate 接上；便签关着时这一行不出现）
+  @ObservationIgnored var recordNote: ((String) -> Void)?
 
   /// ⌘K 动作菜单（体检 C6）开着：搜索框这时改成过滤它（actionQuery），↑↓ ↩ 选择执行
   var showsActions = false {
@@ -260,6 +262,15 @@ import UniformTypeIdentifiers
       Item(title: "复制原文", symbol: "text.quote", shortcut: "⇧⌘C") { [unowned self] in
         copy(entry, source: true)
       },
+    ]
+    // 指向便签的那一行跟着便签的开关（mac-native §1）
+    if Feature.notes.isOn, let recordNote {
+      items.append(
+        Item(title: "记成便签", symbol: HotKeyAction.noteFromSelection.symbol) {
+          recordNote(entry.source)
+        })
+    }
+    items += [
       Item(
         title: entry.favorite ? "取消收藏" : "收藏", symbol: entry.favorite ? "star.slash" : "star",
         shortcut: "⌘D"

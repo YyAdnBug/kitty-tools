@@ -60,7 +60,7 @@ struct LauncherTab: View {
         default: SearchEngineDetail(id: id)
         }
       }
-      .advancedSheet(.launcher, summary: "输入法、面板和使用记录", inline: drawsAdvanced) { advanced }
+      .advancedSheet(.launcher, inline: drawsAdvanced) { advanced }
     }
     .onAppear(perform: recheck)
     .onSettingsBecameKey(perform: recheck)
@@ -71,11 +71,15 @@ struct LauncherTab: View {
   /// 外面：搜索、浏览器、文件搜索、四个推进行、按键、高级…
   private var form: some View {
     Form {
-      Section { FeatureToggle(feature: .launcher, inPage: true) }
+      Section {
+        FeatureToggle(feature: .launcher, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .launcher).gated(by: .launcher)
+      }
       Group {
         Section {
           SettingRow(
-            title: "空搜索框里列出常用", subtitle: "关掉后只有搜索框和收藏",
+            title: "空搜索框里列出常用",
             info:
               "启动器按用过的次数和时间排序，空搜索框里先列收藏（⌘D 加入），再列「常用」。在「常用」里选中一项按 ⌘⌫ 可以单独移除，⌘Z 撤销。关掉后排序照样按用过的学。",
             isNew: WhatsNew.marks(section: "空搜索框里列出常用", of: .launcher, in: navigation.fresh)

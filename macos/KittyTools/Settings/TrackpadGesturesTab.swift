@@ -112,9 +112,7 @@ struct TrackpadGesturesTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .advancedSheet(.trackpadGestures, summary: "边缘滑动每一步多远、触感和细调", inline: drawsAdvanced) {
-      advanced
-    }
+    .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
     .onAppear {
       system = .current()
       if scriptsOn, library?.isLoaded == false { library?.refresh() }

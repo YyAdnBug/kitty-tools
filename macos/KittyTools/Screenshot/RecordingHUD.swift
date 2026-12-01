@@ -106,7 +106,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   private lazy var pauseButton = barButton(
     NSImage(systemSymbolName: "pause.fill", accessibilityDescription: pauseName(false))!,
     tip: pauseName(false), label: pauseName(false),
-    action: #selector(pauseClicked(_:)), size: CGSize(width: 32, height: 32))
+    action: #selector(pauseClicked(_:)), size: CGSize(width: 32, height: 32), shifted: true)
   private lazy var pauseSeparator = barSeparator()
   private lazy var pauseMark = makePauseMark()
   private lazy var silence = makeSilence()
@@ -425,8 +425,10 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     if paused { dot.stop() } else { dot.start() }
     if medium == .audio { meter.isPaused = paused }
     let name = pauseName(paused)
-    pauseButton.image = NSImage(
-      systemSymbolName: paused ? "play.fill" : "pause.fill", accessibilityDescription: name)
+    let symbol = paused ? "play.fill" : "pause.fill"
+    pauseButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)
+    // 「继续」的三角往右挪、暂停不挪（产品体检 V1；15 是栏按钮的字号）
+    pauseButton.imageShift = Style.opticalOffset(symbol, size: 15)
     pauseButton.toolTip = name
     pauseButton.setAccessibilityLabel(name)
     applyClock()

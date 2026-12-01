@@ -197,6 +197,8 @@ import SwiftUI
 
   func open(_ item: ShotHistory.Item) { ShotHistory.open(item, notice: actions.notice) }
 
+  func trim(_ item: ShotHistory.Item) { ShotHistory.trim(item, notice: actions.notice) }
+
   /// 拖到别的 App 里去（同晾衣绳，见 ShotHistory.dragFile：截图拖现合成的成品、录制的拖一份克隆）。右边的大预览用它
   func dragProvider(for item: ShotHistory.Item) -> NSItemProvider {
     history.dragProvider(for: item)

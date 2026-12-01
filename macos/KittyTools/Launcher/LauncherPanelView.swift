@@ -397,9 +397,11 @@ struct LauncherPanelView: View {
 
   /// 看脚本全文时的底栏：左边写这是什么，右边「运行 ↩」「返回 Esc」
   @ViewBuilder private var reviewBar: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 10) {
       KindTile(
-        symbol: "exclamationmark.shield.fill", color: Color(nsColor: .systemOrange), size: 16)
+        symbol: "exclamationmark.shield.fill", color: Color(nsColor: .systemOrange), size: 16
+      )
+      .frame(width: 24)
       Text("从网上下载的脚本").foregroundStyle(.secondary)
     }
     .accessibilityElement(children: .combine)
@@ -426,8 +428,9 @@ struct LauncherPanelView: View {
 
   /// 全文输出那一页的底栏：跑完是「粘贴 ↩」「复制 ⌘C」「返回 Esc」，还在跑时只有「停止 Esc」
   @ViewBuilder private func outputBar(_ output: LauncherModel.ScriptOutput) -> some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 10) {
       KindTile(symbol: "terminal.fill", color: Style.Family.command, size: 16)
+        .frame(width: 24)
       Text("脚本输出").foregroundStyle(.secondary)
     }
     .accessibilityElement(children: .combine)
@@ -500,8 +503,10 @@ struct LauncherPanelView: View {
       }
       .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
     } else if let selected = model.selectedItem, model.notice == nil {
-      HStack(spacing: 8) {
+      // 色块放进和行图标一样宽的格子、间距同行：中心对上结果行的图标那一列，字对上行的标题（产品体检 V7）
+      HStack(spacing: 10) {
         KindTile(symbol: selected.familySymbol, color: selected.familyColor, size: 16)
+          .frame(width: 24)
         Text(selected.kindTitle).foregroundStyle(.secondary)
       }
       .accessibilityElement(children: .combine)
@@ -858,6 +863,7 @@ extension LauncherItem {
     case .calculation: "equal"
     case .path where contentType?.conforms(to: .volume) == true: "externaldrive.fill"
     case .prompt where LauncherModel.accessTargets.contains(target): "lock.open.fill"
+    case .prompt where target == FileSearch.spotlightTarget: "gearshape.fill"
     case .prompt where target.hasPrefix("file-"): "doc.text.magnifyingglass"
     case .prompt where target.hasPrefix("system-"):
       SystemCommands.Verb(rawValue: String(target.dropFirst("system-".count)))?.symbol ?? "power"
@@ -907,7 +913,8 @@ extension LauncherItem {
     case .url: Style.Family.url
     // 配置 / 授权问题用橙色（Whisker §3 语义色）
     case .prompt where LauncherModel.accessTargets.contains(target): Color(nsColor: .systemOrange)
-    case .prompt where target.hasPrefix("file-"): Style.Family.general
+    case .prompt where target.hasPrefix("file-") || target == FileSearch.spotlightTarget:
+      Style.Family.general
     case .search, .prompt: Style.Family.search
     case .calculation: Style.Family.keyboard
     case .clip: Style.Family.clipboard
@@ -939,7 +946,7 @@ extension LauncherItem {
       String(localized: "launcher.kind.translate", defaultValue: "翻译", comment: "启动器行右侧的类型")
     case .prompt where target == "translate-fy":
       String(localized: "launcher.kind.translate", defaultValue: "翻译", comment: "启动器行右侧的类型")
-    case .url where isSettingsPane:
+    case .url where isSettingsPane, .prompt where target == FileSearch.spotlightTarget:
       String(localized: "launcher.kind.settings", defaultValue: "设置", comment: "启动器行右侧的类型")
     case .url: String(localized: "launcher.kind.url", defaultValue: "网址", comment: "启动器行右侧的类型")
     case .prompt where LauncherModel.accessTargets.contains(target):

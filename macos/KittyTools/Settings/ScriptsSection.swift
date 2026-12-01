@@ -288,6 +288,8 @@ struct SettingsPushRow: View {
   var value: LocalizedStringResource? = nil
   /// 状态是要处理的问题：橙字（同有序列表的状态副标题）
   var valueIsProblem = false
+  /// 行尾的键帽（只读：功能页第一组「快捷键 ›」那一行带这一族主快捷键，产品体检 B5）
+  var keys: String? = nil
   let action: () -> Void
 
   var body: some View {
@@ -299,6 +301,7 @@ struct SettingsPushRow: View {
               .foregroundStyle(OrderedList.statusStyle(isProblem: valueIsProblem))
               .lineLimit(1)
           }
+          if let keys { KeyCombo(keys) }
           // 同可排序列表里推进的那种箭头（翻译服务、网页搜索、提醒）
           Image(systemName: "chevron.forward")
             .foregroundStyle(.tertiary)
@@ -315,7 +318,7 @@ struct SettingsPushRow: View {
     }
     .buttonStyle(.plain)
     // 读屏：行尾的状态读成值（「权限，缺 1 项」）
-    .accessibilityValue(value.map { String(localized: $0) } ?? "")
+    .accessibilityValue(value.map { String(localized: $0) } ?? keys ?? "")
     .accessibilityHint("打开「\(String(localized: title))」")
   }
 }

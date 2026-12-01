@@ -1,7 +1,7 @@
 // CleanShot 式常驻缩略图（Whisker D8）：截图飞到右下角、角标弹完以后由这里接手，留在原地（同一个位置、同样的圆角阴影）。
 // 悬停时出 HUD 操作：中间「拷贝」「存储」两个胶囊和「改标注」圆钮（第四轮体检 X7：连到截图历史里那一条接着改，历史关着就
 // 对着这张图开标注、不回写），左上关闭、右下钉图（右上角是品牌粉角标），存过的左下「在访达中显示」；
-// 拖出去是一个 PNG 文件（拖进访达、邮件、聊天窗口），双击用默认 App 打开；触控板往右扫跟手，松手时扫得够远或够快就滑走、否则弹回；
+// 拖出去是一个文件（PNG，设置里选了存成 JPG 就是 JPG；拖进访达、邮件、聊天窗口），右键能「共享…」（产品体检 C5），双击用默认 App 打开；触控板往右扫跟手，松手时扫得够远或够快就滑走、否则弹回；
 // 鼠标不在上面时 6 s 后自己滑走（移开后 2.5 s；读屏开着时不自己走，第五轮体检 A3）。同一块屏上连截几张时往上叠，最多 3 张，
 // 更早的滑走。窗口是 HoverKeyPanel（不激活本 App；层级状态栏，之后的截图冻结帧会排除它）：指针在卡片上停够、最近没在别处
 // 打字时临时当 key 接 ⌘C 拷贝、⌘S 存储、Esc 关，移开就把键盘还回去（A3）。用完放回复用池（挂过 NSHostingView 的窗口 close 后 AppKit 不释放，
@@ -218,11 +218,16 @@ final class ShotShelf {
   /// 右键菜单和 VoiceOver 自定义动作（同一份 menu）。
   /// edit / unpeg / forget 是晾衣绳（第十族，2026-10-26）用的：同一个动作全 App 一个名字，不各写一份
   enum Command {
-    case copy, gif, compress, save, pin, open, reveal, history, trash, close, edit, unpeg, forget
+    case copy, gif, compress, save, share, pin, open, trim, reveal, history, trash, close
+    case edit, unpeg, forget
 
     var title: String {
       switch self {
       case .copy: String(localized: "拷贝")
+      // 系统的共享面板（产品体检 C5，SharePicker）：同系统各 App 的「共享…」
+      case .share: String(localized: "共享…")
+      // 录屏固定用 QuickTime Player 打开来剪掉首尾（产品体检 N2）：系统自带 App 的名字照写
+      case .trim: String(localized: "用 QuickTime Player 修剪")
       case .gif: String(localized: "转成 GIF")
       case .compress: String(localized: "压缩")
       case .save: String(localized: "存储")
@@ -368,20 +373,27 @@ final class ShotShelf {
     return recording.medium.noun + Island.comma + ScreenRecorder.spoken(recording.seconds)
   }
 
-  /// 右键菜单（一节一组，节间分隔线）：截图「拷贝 / 存储 / 钉图 /（存过的）在访达中显示 / 在历史里看 ｜ 关闭」；
-  /// 录屏「拷贝 / 转成 GIF / 压缩 / 打开 / 在访达中显示 / 在历史里看 ｜ 移到废纸篓 ｜ 关闭」（压缩出来的那张没有「压缩」），
-  /// 录音、GIF 同录屏但没有「转成 GIF」「压缩」（已经存了，没有存储；不是图，没有钉图）。截图历史关着时没有「在历史里看」
+  /// 右键菜单（一节一组，节间分隔线）：截图「拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过的）在访达中显示 / 在历史里看 ｜ 关闭」；
+  /// 录屏「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 用 QuickTime Player 修剪 / 在访达中显示 / 在历史里看 ｜ 移到废纸篓 ｜ 关闭」
+  /// （压缩出来的那张没有「压缩」），录音、GIF 同录屏但没有「转成 GIF」「压缩」「修剪」（已经存了，没有存储；不是图，没有钉图）。
+  /// 截图历史关着时没有「在历史里看」
   var menu: [[Command]] {
     let history: [Command] = shelf?.historyIsOn() == false ? [] : [.history]
     guard kind.file == nil else {
       var convert: [Command] = []
-      if case .video = kind { convert = canCompress ? [.gif, .compress] : [.gif] }
-      return [[.copy] + convert + [.open, .reveal] + history, [.trash], [.close]]
+      var trim: [Command] = []
+      if case .video = kind {
+        convert = canCompress ? [.gif, .compress] : [.gif]
+        trim = [.trim]
+      }
+      return [
+        [.copy, .share] + convert + [.open] + trim + [.reveal] + history, [.trash], [.close],
+      ]
     }
     let saved = if case .saved = badge { true } else { false }
     // 截图这个功能关掉之后还留在角落的：没有钉图、改标注（Feature）
     let pin: [Command] = Feature.screenshot.isOn ? [.edit, .pin] : []
-    return [[.copy, .save] + pin + (saved ? [.reveal] : []) + history, [.close]]
+    return [[.copy, .save, .share] + pin + (saved ? [.reveal] : []) + history, [.close]]
   }
 
   func perform(_ command: Command) {
@@ -390,8 +402,10 @@ final class ShotShelf {
     case .gif: convertToGIF()
     case .compress: compress()
     case .save: save()
+    case .share: share()
     case .pin: pin()
     case .open: open()
+    case .trim: trim()
     case .reveal: revealInFinder()
     case .history: shelf?.openHistory()
     case .trash: moveToTrash()
@@ -520,6 +534,30 @@ final class ShotShelf {
     }
   }
 
+  /// 共享…（产品体检 C5）：录屏 / 录音 / GIF 给那个文件；截图给存过的那个文件，没存过给拖出去的那份（还没写好就先写，
+  /// 写成什么格式跟设置，C6）——那份标成拖出去过，卡片走的时候不删（别的 App 可能过一会儿才读）。面板在点的地方出来
+  func share() {
+    let point = NSEvent.mouseLocation
+    var file = kind.file
+    if file == nil, case .saved(let url) = badge { file = url }
+    if let file {
+      guard exists(file) else { return }
+      return SharePicker.show([file], at: point)
+    }
+    Task {
+      if fileURL == nil { await writeDragFile() }
+      guard let fileURL else { return }
+      if fileURL == dragFile { dragged = true }
+      SharePicker.show([fileURL], at: point)
+    }
+  }
+
+  /// 用 QuickTime Player 修剪（产品体检 N2）：只有录屏
+  func trim() {
+    guard case .video(let url, _) = kind, exists(url) else { return }
+    VideoExport.trimInQuickTime(url)
+  }
+
   /// 存过的文件还在不在；被移走 / 删掉了用刘海说（访达、打开都会什么也不做）
   private func exists(_ url: URL) -> Bool {
     guard !FileManager.default.fileExists(atPath: url.path) else { return true }
@@ -614,10 +652,13 @@ final class ShotShelf {
     return png
   }
 
+  /// 拖出去的这份按设置存（存成 JPG、1 倍，产品体检 C6）；卡片手上留的照旧是原样的 PNG（钉图、改标注要它）
   private func writeDragFile() async {
     guard let png = await encoded() else { return }
-    let url = ScreenshotOutput.availableURL(in: ShotShelf.dragDirectory)
-    guard await Self.write(png, to: url) else { return }
+    let format = ScreenshotOutput.Format.current()
+    guard let data = await ScreenshotOutput.exporting(png, as: format) else { return }
+    let url = ScreenshotOutput.availableURL(in: ShotShelf.dragDirectory, ext: format.ext)
+    guard await Self.write(data, to: url) else { return }
     // 写的这一会儿存过了（拖存的那个文件）、或者卡片已经走了：这份没人用，删掉
     guard fileURL == nil, !isLeaving else {
       try? FileManager.default.removeItem(at: url)
@@ -975,7 +1016,8 @@ struct ShelfCardView: View {
   ) -> some View {
     Button(action: action) {
       let label = HStack(spacing: 6) {
-        Image(systemName: symbol)
+        // 只剩图标时按视觉重心摆（存储箭头往上 0.5，产品体检 V3）；和字排一行时跟着基线走
+        Image(systemName: symbol).offset(compact ? Style.opticalOffset(symbol, size: 12) : .zero)
         if !compact { Text(short ?? title) }
       }
       .font(.system(size: 12, weight: .medium))

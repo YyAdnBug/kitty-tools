@@ -271,6 +271,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var createReminder: (Reminder) -> Void = { _ in }
   @ObservationIgnored var toggleReminder: (String) -> Void = { _ in }
   @ObservationIgnored var openReminder: (String) -> Void = { _ in }
+  /// 推进设置 › 提醒 的详情页，这一条预填好、还没存（「提醒 每天9点 吃药」，产品体检 C4）
+  @ObservationIgnored var openNewReminder: (Reminder) -> Void = { _ in }
   /// 「添加…插件」（2026-11-12 拍板 A4）：打开 设置 › 全部插件 里它的介绍页（2026-11-17 插件页改版 G1；原来是 设置 › 通用 › 功能 那张卡）（AppDelegate 给）
   @ObservationIgnored var offerPlugin: (Feature) -> Void = { _ in }
   /// 「awake …」（保持唤醒插件 B2）：手动开着时还剩多久（没开 nil）、开一段（结束时刻，nil = 无限期；行上的说法）、停掉
@@ -452,6 +454,10 @@ import UniformTypeIdentifiers
   /// 带对象模式列哪些（正在运行的 App / 可推出的宗卷）；单测、截图自检换成固定的
   @ObservationIgnored var commandTargets: @MainActor (SystemCommands.Verb) -> [LauncherItem] =
     SystemCommands.targets(for:)
+  /// App 那一行的 ⌘K 里退出 / 隐藏 / 强制退出（产品体检 C1）：这个路径上的 App 在不在运行、能做哪几样；单测、截图自检换成固定的
+  @ObservationIgnored var runningApp:
+    @MainActor (String) -> (path: String, verbs: [SystemCommands.Verb])? =
+      SystemCommands.running(at:)
   /// 这次带对象模式列出来的：进模式时列一次，之后打字只过滤，列表不跟着重排
   @ObservationIgnored var commandItems: (verb: SystemCommands.Verb, items: [LauncherItem])?
   /// kill / port 空格列哪些进程（ps、lsof 在进程外跑，异步到）；单测、截图自检换成固定的，不跑命令
@@ -568,6 +574,7 @@ import UniformTypeIdentifiers
       appsScannedAt = .now
       engines = { WebSearch.defaults }
       processTargets = { _ in [] }
+      runningApp = { _ in nil }
       historyItems = { [] }
       bookmarkItems = { [] }
       safariStatus = { nil }

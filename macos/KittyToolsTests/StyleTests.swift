@@ -25,6 +25,22 @@ struct StyleTests {
     #expect(Style.hairlineWidth(.increased) == 1)
   }
 
+  /// 不对称符号的视觉居中（产品体检 V1–V3）：用到的那几个字号上挪多少，取到 0.5 点；对称的（暂停）、别的符号不挪
+  @MainActor @Test func opticalOffsets() {
+    #expect(Style.opticalOffset("play.fill", size: 9) == CGSize(width: 0.5, height: 0))
+    #expect(Style.opticalOffset("play.fill", size: 12) == CGSize(width: 1, height: 0))
+    #expect(Style.opticalOffset("play.fill", size: 15) == CGSize(width: 1, height: 0))
+    #expect(Style.opticalOffset("play.fill", size: 26) == CGSize(width: 2, height: 0))
+    #expect(Style.opticalOffset("forward.fill", size: 21) == CGSize(width: 1.5, height: 0))
+    #expect(Style.opticalOffset("backward.fill", size: 21) == CGSize(width: -1.5, height: 0))
+    #expect(Style.opticalOffset("speaker.wave.2.fill", size: 13) == CGSize(width: 0.5, height: 0))
+    #expect(Style.opticalOffset("speaker.wave.2", size: 13) == .zero)
+    #expect(
+      Style.opticalOffset("square.and.arrow.down", size: 12) == CGSize(width: 0, height: -0.5))
+    #expect(Style.opticalOffset("pause.fill", size: 26) == .zero)
+    #expect(Style.opticalOffset("star", size: 13) == .zero)
+  }
+
   /// 主按钮（BrandButtonStyle）常规档和旁边的系统带边框按钮一样高（2026-10-12 视觉对齐：原来 22，
   /// 剪贴板对话框、导入导出表单里比旁边的「取消」高 2 pt）
   @MainActor @Test func brandButtonIsAsTallAsSystemButton() {

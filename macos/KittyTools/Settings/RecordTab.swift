@@ -29,7 +29,11 @@ struct RecordTab: View {
   var body: some View {
     // 关着时（Feature）变灰；存到哪个文件夹截图也在用，照常能改
     Form {
-      Section { FeatureToggle(feature: .record, inPage: true) }
+      Section {
+        FeatureToggle(feature: .record, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .record).gated(by: .record)
+      }
       Section {
         SaveDirectoryRow(
           title: "保存到", subtitle: "和截图的「快速保存到」是同一个",
@@ -109,7 +113,7 @@ struct RecordTab: View {
     .onAppear { microphones = ScreenRecorder.microphones() }
     .task { await reloadMicrophones(on: AVCaptureDevice.wasConnectedNotification) }
     .task { await reloadMicrophones(on: AVCaptureDevice.wasDisconnectedNotification) }
-    .advancedSheet(.record, summary: "文件大小和录音怎么开始", inline: drawsAdvanced) { advanced }
+    .advancedSheet(.record, inline: drawsAdvanced) { advanced }
   }
 
   /// 插上 / 拔掉设备时重读选单（异步序列在主线程上接：通知不一定在主线程上发）

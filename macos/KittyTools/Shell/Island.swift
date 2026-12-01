@@ -1456,6 +1456,14 @@ extension Island.Action {
     Self("打开系统设置", opens: true) { kind.openSettings() }
   }
 
+  /// 重新打开本 App（产品体检 D5：屏幕录制授权后系统让重开，点了「稍后」的从这里重开）。不算打开类：点岛本身不会退出本 App
+  static var relaunch: Self {
+    Self("重新打开本 App") {
+      // 起不了「等退出后重新打开」的那个 sh 就不退（同 设置 › 通用 换语言后的「现在重新打开」）
+      if (try? Updater.relaunch(Bundle.main.bundleURL)) != nil { NSApp.terminate(nil) }
+    }
+  }
+
   /// 在访达里选中这个文件 / 文件夹（点岛本身也是它）
   static func reveal(_ url: URL) -> Self {
     Self("在访达中显示", opens: true) { NSWorkspace.shared.activateFileViewerSelecting([url]) }

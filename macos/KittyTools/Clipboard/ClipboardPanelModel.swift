@@ -100,6 +100,8 @@ import Observation
   @ObservationIgnored var resize: (CGFloat) -> Void = { _ in }
   @ObservationIgnored var openTranslate: (String) -> Void = { _ in }
   @ObservationIgnored var openSettings: () -> Void = {}
+  /// 打开设置、落到那一行（底栏「没记下来」那句的「设置…」，D8）
+  @ObservationIgnored var openSetting: (SettingsItem) -> Void = { _ in }
   @ObservationIgnored var openQuickLook: () -> Void = {}
   /// 钉到屏幕（AppDelegate 接 PinBoard.pin，单测里什么都不做）：图、点尺寸的全局 frame
   @ObservationIgnored var pinImage: (CGImage, CGRect) -> Void = { _, _ in }
@@ -1302,6 +1304,23 @@ import Observation
       try? await Task.sleep(for: .seconds(toast.seconds))
       guard !Task.isCancelled else { return }
       self.toast = nil
+    }
+  }
+
+  /// 呼出面板时说一次上次以来没记下来的复制（产品体检 D8）：不带内容，只说条数和原因；有疑似密钥的带「设置…」去那个开关
+  func showSkipped(_ skipped: ClipboardWatcher.Skipped) {
+    guard let text = Self.skippedText(skipped) else { return }
+    showToast(.notice(text, settings: skipped.sensitive > 0))
+  }
+
+  /// 那一句（纯函数配单测）：两种原因合成一句；都没有是 nil
+  static func skippedText(_ skipped: ClipboardWatcher.Skipped) -> String? {
+    let count = skipped.sensitive + skipped.tooLarge
+    switch (skipped.sensitive > 0, skipped.tooLarge > 0) {
+    case (true, true): return String(localized: "刚才有 \(count) 条没有记录：疑似密钥或卡号、超过 5 MB")
+    case (true, false): return String(localized: "刚才有 \(count) 条疑似密钥或卡号没有记录")
+    case (false, true): return String(localized: "刚才有 \(count) 条超过 5 MB 的文字没有记录")
+    case (false, false): return nil
     }
   }
 

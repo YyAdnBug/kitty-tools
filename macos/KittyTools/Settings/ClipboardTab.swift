@@ -14,6 +14,8 @@ struct ClipboardTab: View {
   var expander: SnippetExpander?
   /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
   var drawsAdvanced = false
+  /// 「片段」一节的新建 / 编辑：AppDelegate 打开剪贴板面板里的编辑框（产品体检 B4）
+  var editSnippet: (UUID?) -> Void = { _ in }
   @AppStorage(Prefs.clipboardRetentionDays) private var retentionDays = 7
   @AppStorage(Prefs.clipboardImageBudgetMB) private var imageBudgetMB = 512
   @AppStorage(Prefs.clipboardShowPreview) private var showPreview = true
@@ -39,7 +41,11 @@ struct ClipboardTab: View {
   var body: some View {
     // 关着时（Feature）变灰的是「怎么记、面板怎么样」；保留多久、退出 / 锁屏清空、立即清空这些管已有数据的照常能改
     Form {
-      Section { FeatureToggle(feature: .clipboard, inPage: true) }
+      Section {
+        FeatureToggle(feature: .clipboard, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .clipboard).gated(by: .clipboard)
+      }
       Section {
         SettingRow(title: "保留普通历史", info: "收藏和片段一直留着，不算在里面。") {
           Picker("保留普通历史", selection: limited(.days)) {
@@ -67,7 +73,7 @@ struct ClipboardTab: View {
       }
       Section("粘贴") {
         SettingRow(
-          title: "单击条目直接粘贴", subtitle: "点一下就粘贴，不用双击",
+          title: "单击条目直接粘贴",
           info: "想先看内容用 ↑↓；⌘ 单击、⇧ 单击照常多选。"
         ) {
           Toggle("单击条目直接粘贴", isOn: $pasteOnClick)
@@ -83,7 +89,7 @@ struct ClipboardTab: View {
         .settingsAnchor(.clipboardPastePlain)
       }
       .gated(by: .clipboard)
-      SnippetExpandSection(store: store, expander: expander)
+      SnippetExpandSection(store: store, expander: expander, editSnippet: editSnippet)
         .gated(by: .clipboard)
       Section("隐私") {
         Toggle("不记录疑似密钥和银行卡号", isOn: $blockSensitive)
@@ -131,7 +137,7 @@ struct ClipboardTab: View {
     .formStyle(.grouped)
     .settingsScrollTarget()
     .onChange(of: imageOCR) { store.recognizePendingImages() }
-    .advancedSheet(.clipboard, summary: "面板的样子和图片里的字", inline: drawsAdvanced) { advanced }
+    .advancedSheet(.clipboard, inline: drawsAdvanced) { advanced }
     // 同步、导入落下了新的排除列表：页面跟上（异步序列在主线程上接：偏好不一定是在主线程上改的）。
     // object 不填：UserDefaults 不是 Sendable，填 .standard 会报警告；别的偏好域发来的也只是多比一次
     .task {
@@ -169,9 +175,9 @@ struct ClipboardTab: View {
       ClipboardPanelSketch(showsLens: showPreview, showsLinkPreview: linkPreview)
         .frame(maxWidth: .infinity)
       SettingRow(
-        title: "显示透镜", subtitle: "选中的条目在原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
+        title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
       ) {
-        Toggle("显示透镜", isOn: $showPreview)
+        Toggle("选中时原地展开预览", isOn: $showPreview)
           .toggleStyle(.switch)
       }
       .settingsAnchor(.clipboardLens)
@@ -455,7 +461,7 @@ struct AppListRow: View {
   }
 }
 
-/// 剪贴板面板的示意图（实时预览，Sleeve 式）：单列 + 一块透镜 + 底栏，跟着「显示透镜」「链接显示网页标题和图片」变——
+/// 剪贴板面板的示意图（实时预览，Sleeve 式）：单列 + 一块透镜 + 底栏，跟着「选中时原地展开预览」「链接显示网页标题和图片」变——
 /// 关掉透镜时选中行只是一条中性高亮（纯列表，多露出几行）；透镜里的链接有没有头图。只是线框，不画真内容
 /// 剪贴板面板的示意（「高级…」里跟着开关变；设置里的悬停预览也拿它演「挤压弹开」）
 struct ClipboardPanelSketch: View {

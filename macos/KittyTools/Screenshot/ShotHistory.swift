@@ -33,6 +33,8 @@ import UniformTypeIdentifiers
   var saveMany: @MainActor ([ShotHistory.Item]) -> Void = { _ in }
   /// 「从历史里删掉」：照历史的规矩问一次（AppDelegate 打开历史窗口、在那里问，拍板 D2）
   var forget: @MainActor (ShotHistory.Item) -> Void = { _ in }
+  /// 「共享…」（产品体检 C5）：系统的共享面板，给的是拖出去的那一份（录制的给文件本身的克隆）
+  var share: @MainActor (ShotHistory.Item) -> Void = { _ in }
   /// 「在历史里看」：打开截图历史窗口
   var openHistory: @MainActor () -> Void = {}
   /// 说一句（接到刘海岛上，第二个参数是警告不警告）：Island.announce 只给读屏，用户看不见
@@ -357,22 +359,24 @@ import UniformTypeIdentifiers
   /// （ShotShelf 的老规矩），留给下次启动时清空整个目录、换日时删一天以前的——改完标注、删掉一条只是不再用旧的那份。
   /// - 截图 / 长截图：**一律是历史里的原图 + 现在的标注**（第三轮体检 R2：原来存过的就拖存的那个文件，改完标注
   ///   拖出去的还是旧图）。存过的只借它的文件名。没画标注的直接克隆那张原图（不解码再编码：长截图整张解开要几百 MB）。
-  ///   做好的记着，同一条再拖不重做。
+  ///   按设置存（存成 JPG、1 倍，产品体检 C6）：不是原样的 PNG 时不能克隆，照成品重编。
+  ///   做好的记着（连同当时的格式），同一条、同一种格式再拖不重做。
   /// - 录屏 / 录音 / GIF：拖的那一下才克隆（dragFileNow；R3：晾衣绳允许拖进废纸篓，拖原文件的话扔掉的就是用户的录像）。
   ///   不先备着：克隆和原文件共用数据块，用户删了原录像、空间要等克隆也没了才回来
   func dragFile(for item: Item) async -> URL? {
     if item.filePath != nil { return dragFileNow(for: item) }
     if let made = dragFileNow(for: item) { return made }
     let version = versions[item.id]
-    let target = Self.freshFolder().appending(path: dragName(for: item))
+    let format = ScreenshotOutput.Format.current()
+    let target = Self.freshFolder().appending(path: dragName(for: item, format: format))
     var cloned = false
-    if item.annotations.isEmpty {
+    if item.annotations.isEmpty, format == .init() {
       cloned = await Self.cloneOriginal(url(for: item.id), scale: item.scale, to: target)
     }
     if !cloned {
       guard let image = await composed(item),
-        let png = await ScreenshotOutput.png(image, scale: item.scale),
-        await Self.write(png, to: target)
+        let data = await ScreenshotOutput.encoded(image, scale: item.scale, as: format),
+        await Self.write(data, to: target)
       else { return nil }
     }
     // 做的这一会儿删了、又改了标注：这份是旧的，不记（文件照旧不删）；改了的照新标注重做。按改过几回认，不按标注比：
@@ -381,7 +385,7 @@ import UniformTypeIdentifiers
     guard versions[item.id] == version, now.annotations == item.annotations else {
       return await dragFile(for: now)
     }
-    dragFiles[item.id] = target
+    dragFiles[item.id] = (target, format)
     return target
   }
 
@@ -396,17 +400,18 @@ import UniformTypeIdentifiers
       return Self.clone(file, to: Self.freshFolder().appending(path: file.lastPathComponent))
         ?? file
     }
-    guard let made = dragFiles[item.id], FileManager.default.fileExists(atPath: made.path) else {
-      return nil
-    }
-    return made
+    guard let made = dragFiles[item.id], made.format == .current(),
+      FileManager.default.fileExists(atPath: made.url.path)
+    else { return nil }
+    return made.url
   }
 
-  /// 截图拖出去叫什么：存过的借它的文件名，没存过的照快速保存起
-  func dragName(for item: Item) -> String {
-    item.savedPath.map { ($0 as NSString).lastPathComponent }
-      ?? ScreenshotOutput.availableURL(in: ShotShelf.dragDirectory, date: item.createdAt)
-      .lastPathComponent
+  /// 截图拖出去叫什么：存过的借它的文件名，没存过的照快速保存起；扩展名跟现在存成的格式（C6）
+  func dragName(for item: Item, format: ScreenshotOutput.Format = .current()) -> String {
+    item.savedPath.map { format.named(($0 as NSString).lastPathComponent) }
+      ?? ScreenshotOutput.availableURL(
+        in: ShotShelf.dragDirectory, date: item.createdAt, ext: format.ext
+      ).lastPathComponent
   }
 
   /// 历史窗口网格里拖的那一下，每条一份（多选时整批一起拖，ShotHistoryModel.beginDrag 起 AppKit 拖放会话）：
@@ -417,15 +422,16 @@ import UniformTypeIdentifiers
     let item = self.item(item.id) ?? item  // 按现在的标注（正在打码时马赛克还在标注里，不克隆没打码的原图）
     if let url = dragFileNow(for: item) { return url as NSURL }
     guard item.filePath == nil else { return nil }
-    if item.annotations.isEmpty {
-      let target = Self.freshFolder().appending(path: dragName(for: item))
+    let format = ScreenshotOutput.Format.current()
+    if item.annotations.isEmpty, format == .init() {
+      let target = Self.freshFolder().appending(path: dragName(for: item, format: format))
       if Self.cloneOriginalNow(url(for: item.id), scale: item.scale, to: target) {
-        dragFiles[item.id] = target
+        dragFiles[item.id] = (target, format)
         return target as NSURL
       }
     }
     let promise = ShotPromise(item: item, history: self)
-    let provider = NSFilePromiseProvider(fileType: UTType.png.identifier, delegate: promise)
+    let provider = NSFilePromiseProvider(fileType: format.type.identifier, delegate: promise)
     provider.userInfo = promise  // 代理是弱引用，靠它留住
     return provider
   }
@@ -488,10 +494,12 @@ import UniformTypeIdentifiers
   /// **文件是落到别人手上那一刻才做的**：历史里成百上千条，不像绳子上那 8 张能先备好
   func dragProvider(for item: Item) -> NSItemProvider {
     let provider = NSItemProvider()
-    let path = item.filePath ?? item.savedPath
-    provider.suggestedName = path.map { ($0 as NSString).lastPathComponent }  // 自己写上，不是每次都有
+    // 自己写上，不是每次都有；截图的叫法同拖出去的那份（扩展名跟存成的格式，C6）
+    provider.suggestedName =
+      item.filePath.map { ($0 as NSString).lastPathComponent } ?? dragName(for: item)
     let type =
-      item.filePath.flatMap { UTType(filenameExtension: ($0 as NSString).pathExtension) } ?? .png
+      item.filePath.flatMap { UTType(filenameExtension: ($0 as NSString).pathExtension) }
+      ?? ScreenshotOutput.Format.current().type
     provider.registerFileRepresentation(
       for: type, visibility: .all, openInPlace: false
     ) { [weak self] completion in
@@ -509,8 +517,9 @@ import UniformTypeIdentifiers
     return provider
   }
 
-  /// 已经做好的截图那几份（按 id，都在拖出目录里）：同一条拖第二次不重做
-  @ObservationIgnored private var dragFiles: [UUID: URL] = [:]
+  /// 已经做好的截图那几份（按 id，都在拖出目录里）和做的时候的格式：同一条、同一种格式拖第二次不重做
+  @ObservationIgnored private var dragFiles: [UUID: (url: URL, format: ScreenshotOutput.Format)] =
+    [:]
 
   // MARK: 读
 
@@ -580,6 +589,16 @@ import UniformTypeIdentifiers
     }
     NSWorkspace.shared.open(URL(filePath: path))
   }
+
+  /// 「用 QuickTime Player 修剪」（产品体检 N2；历史窗口、晾衣绳共用）：只有录屏有这一项（canTrim）
+  static func trim(_ item: Item, notice: (String, Bool) -> Void) {
+    guard let path = item.filePath, fileExists(item) else {
+      return notice(String(localized: "文件已经不在了"), true)
+    }
+    VideoExport.trimInQuickTime(URL(filePath: path))
+  }
+
+  static func canTrim(_ item: Item) -> Bool { item.kind == .video && item.filePath != nil }
 
   func url(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString).png") }
 
@@ -774,7 +793,8 @@ private final class ShotPromise: NSObject, NSFilePromiseProviderDelegate {
   func filePromiseProvider(_ provider: NSFilePromiseProvider, fileNameForType fileType: String)
     -> String
   {
-    history?.dragName(for: item) ?? ScreenshotOutput.fileNoun + ".png"
+    history?.dragName(for: item)
+      ?? ScreenshotOutput.fileNoun + "." + ScreenshotOutput.Format.current().ext
   }
 
   nonisolated func filePromiseProvider(

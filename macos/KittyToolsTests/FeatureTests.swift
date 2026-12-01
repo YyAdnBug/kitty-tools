@@ -79,6 +79,16 @@ struct FeatureTests {
     #expect(noTranslate.count == full.count - 1)
   }
 
+  /// 产品体检 B5：功能页「快捷键 ›」那一行带的主快捷键是快捷键页里这一族排最前的那一项
+  @Test func primaryHotKeyOfFeature() {
+    #expect(HotKeyAction.primary(of: .clipboard) == .clipboard)
+    #expect(HotKeyAction.primary(of: .launcher) == .launcher)
+    #expect(HotKeyAction.primary(of: .translate) == .selectionTranslate)
+    #expect(HotKeyAction.primary(of: .screenshot) == .screenshot)
+    #expect(HotKeyAction.primary(of: .record) == .screenRecord)
+    #expect(HotKeyAction.primary(of: .finderMenu) == nil)
+  }
+
   /// 启动器的内置动作（和菜单栏同一份）：关掉的功能的动作、它那一节的菜单栏项、状态屏的各个状态都不列；
   /// 同样的其它状态换了开着的功能不吃旧缓存
   @Test func launcherActionsFollowFeatures() {

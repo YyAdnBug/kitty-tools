@@ -48,7 +48,7 @@ extension AppDelegate {
     clipboardStore.enforceLimits()
     clipboardStore.images.removeOrphans(
       keeping: Set(clipboardStore.items.map(\.id)), createdBefore: launchedAt)
-    watcher.onText = { [unowned self] text in copyToTranslate(text) }
+    watcher.onText = { [unowned self] text, twice in copyToTranslate(text, twice: twice) }
     // 锁屏是分布式通知：要立即送达（DistributedObserver）。原来的闭包版在本 App 不在前台时被系统攒着，锁屏时剪贴板没清、
     // 便签没落盘，要等 App 下次被激活才一起补上
     lockObserver = DistributedObserver(.init("com.apple.screenIsLocked")) { [weak self] in
@@ -235,6 +235,7 @@ extension AppDelegate {
     }
     snippetExpander.apply()
     showWelcomeIfNeeded()
+    offerCrashFeedback()
     // 有快捷键没注册上（15.0 / 15.1 上只带 ⌥ 的组合）：按了没反应又不知道为什么，启动时说一次
     // （放在「已更新」之后：同一座岛原地换内容，警告不能被盖掉）
     if let failed = hotKeys.failures.keys.first {
@@ -268,6 +269,8 @@ extension AppDelegate {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.applyFeatures()
+        // 抢先体验拨了（设置页、同步、导入）：手上的预发布按新口径收起、再查一次（产品体检 P1 评审）
+        self.updater.defaultsChanged()
         self.applyIdleOCRPreference()
         self.island.respondsToNotch = self.respondsToNotch
         self.applyIslandFeel()
@@ -339,15 +342,20 @@ extension AppDelegate {
   /// 启动时调一次（只起开着的，不碰关着的功能），之后偏好一变就调，只对变了的功能做事；数据层（库、备份、到期清理）不动
   private func applyFeatures() {
     let now = Feature.enabled
-    let copyToTranslate = UserDefaults.standard.bool(forKey: Prefs.translateCopyToTranslate)
+    // 复制即译、连按两下 ⌘C 才翻（N1）都要剪贴板的轮询：两样任一开着就算
+    let copyModes = (
+      every: UserDefaults.standard.bool(forKey: Prefs.translateCopyToTranslate),
+      twice: UserDefaults.standard.bool(forKey: Prefs.translateCopyTwice)
+    )
+    let copyToTranslate = copyModes.every || copyModes.twice
     let before = appliedFeatures
     let placement = Prefs.ShotPlacement.current()
     guard
-      now != before || copyToTranslate != appliedCopyToTranslate
+      now != before || copyModes != appliedCopyModes
         || placement != appliedPlacement
     else { return }
     appliedFeatures = now
-    appliedCopyToTranslate = copyToTranslate
+    appliedCopyModes = copyModes
     appliedPlacement = placement
     let turnedOn = now.subtracting(before ?? [])
     let turnedOff = (before ?? []).subtracting(now)
@@ -372,10 +380,17 @@ extension AppDelegate {
     for plugin in turnedOn where plugin.isPlugin { WhatsNew.touch(plugin: plugin) }
     // 刘海岛插件（2026-11-13）：没添加时活动、常驻的刘海监听都停（Island.hasExtras），提示照常
     island.hasExtras = now.contains(.island)
-    // 刚添加时提醒的倒数、专注模式里压着的那一个重新挂上（2026-11-17 评审）
-    if turnedOn.contains(.island), !launching, now.contains(.reminders) { reminders.recheck() }
+    // 刚添加时提醒的倒数、专注模式里压着的那一个重新挂上（2026-11-17 评审）；刚移除时耳朵上压着的改成照弹轻提醒、不出声
+    // （产品体检 D1：挂不上了，不能一直压到专注结束）
+    if turnedOn.contains(.island) || turnedOff.contains(.island), !launching,
+      now.contains(.reminders)
+    {
+      reminders.recheck()
+    }
     // 剪贴板的轮询：记历史要它，复制即译也要它（剪贴板关着时只为复制即译跑、不入库）
     watcher.records = now.contains(.clipboard)
+    // 连按两下 ⌘C：复制即译开着时每次都翻，用不着判
+    watcher.watchesCopyTwice = now.contains(.translate) && copyModes.twice && !copyModes.every
     if now.contains(.clipboard) || (now.contains(.translate) && copyToTranslate) {
       watcher.start()
     } else {
@@ -552,6 +567,7 @@ extension AppDelegate {
       let syncer = NoteSyncer(store: noteStore)
       syncer.island = island
       syncer.openSettings = { [unowned self] in showSyncSettings() }
+      syncer.reveal = { [unowned self] in showNotes(revealing: $0) }
       // 上次停止同步、换服务器时没删完就退了的镜像（第五轮体检 E14）
       syncer.removeStaleMirrors()
       // 从只同步便签的版本升上来：新加的几类先没勾（NoteSyncer.isUpgrade），说一声去哪里勾。「已更新到」那座岛已经并进去

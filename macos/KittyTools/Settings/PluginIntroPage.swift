@@ -1,6 +1,7 @@
 // 设置 › 全部插件 › 一个插件的介绍（2026-11-17 插件页改版 A5，PLAN §10「插件页改版」）：没添加的插件点进来看到的那一页，
 // 启动器「添加…插件」也带到这里（G1）。页头（色块、名字、一句话）下面：「添加」那一行、能做什么（两三条）、怎么用（一句 +
-// 它的全局动作和现在的键，自动列）、要的授权（一项一行，现查这台给没给）、关于（后台、同步）。不放截图（拍板 A5）。
+// 它的全局动作和现在的键，自动列）、要的授权（一项一行，现查这台给没给）、关于（后台、同步）。不放截图（拍板 A5）；
+// 看得见的插件（刘海岛、状态屏）最上面一块现成的小预览，一直演，「能做什么」里它演了的那条就不再写（2026-11-27 产品体检 L4）。
 // 添加了以后这一页留着，那一行换成「已添加」+「打开设置」。声明都在 Shell/Plugin.swift；没有刘海屏的 Mac 上刘海岛换一套说法
 // （产品体检 A4，Feature.blurb(notch:) 这几个）。
 
@@ -12,16 +13,24 @@ struct PluginIntroPage: View {
   var granted: ((Permissions.Kind) -> Bool?)?
   /// 截图自检指定有没有刘海；nil = 看这台 Mac 的屏
   var notch: Bool?
+  /// 截图自检：小预览不演，停在静止帧
+  var stillPreview = false
   @AppStorage private var isAdded: Bool
   @Environment(\.dismiss) private var dismiss
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
   /// 设置窗重新当 key 时重查授权（从系统设置回来）
   @State private var checks = 0
+  /// 刘海岛那块舞台演哪一幕（同设置页的悬停预览，这里一进来就一直演）
+  @State private var previewFocus = PreviewFocus()
 
-  init(plugin: Feature, granted: ((Permissions.Kind) -> Bool?)? = nil, notch: Bool? = nil) {
+  init(
+    plugin: Feature, granted: ((Permissions.Kind) -> Bool?)? = nil, notch: Bool? = nil,
+    stillPreview: Bool = false
+  ) {
     self.plugin = plugin
     self.granted = granted
     self.notch = notch
+    self.stillPreview = stillPreview
     _isAdded = AppStorage(wrappedValue: plugin.defaultOn, plugin.prefsKey)
   }
 
@@ -35,6 +44,7 @@ struct PluginIntroPage: View {
         KindTile(symbol: plugin.page.symbol, color: plugin.page.color, size: 40)
       }
       Form {
+        if Self.previewed.contains(plugin) { Section { preview } }
         Section {
           LabeledContent {
             if isAdded {
@@ -99,5 +109,29 @@ struct PluginIntroPage: View {
     .navigationTitle(plugin.title)
     .toolbar { SettingsBackButton { dismiss() } }
     .onSettingsBecameKey { checks += 1 }
+  }
+
+  /// 有现成预览件的插件。程序坞预览、便签那一叠这些要真窗口、真便签才画得出来，没有摆出来的预览件，不放
+  static let previewed: Set<Feature> = [.island, .statusScreen]
+
+  /// 最上面的小预览：只用现成的——刘海岛是设置页的悬停舞台（点刘海打开那一幕），状态屏是改状态时那块缩小的告示（自带的
+  /// 「马上回来」）。减弱动态效果、设置窗不在前面时两块都停在静止帧；离开这一页就跟着视图放掉（表情的帧、摆出来的岛）
+  @ViewBuilder private var preview: some View {
+    switch plugin {
+    case .island:
+      PreviewStage(still: .notchClick, notch: notch)
+        .environment(previewFocus)
+        .onAppear { if !stillPreview { previewFocus.enter(.notchClick) } }
+    case .statusScreen:
+      // 和刘海岛的舞台一样高（120），居中：整行宽的话有三百多点高
+      StatusPreview(
+        preset: StatusPreset.builtIn.first { $0.id == "back" } ?? StatusPreset.builtIn[0],
+        animated: !stillPreview
+      )
+      .frame(height: PreviewStage.height)
+      .frame(maxWidth: .infinity)
+    default:
+      EmptyView()
+    }
   }
 }

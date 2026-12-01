@@ -10,12 +10,19 @@
 //   只写「9点」没说上午下午时取最近的那个将来时刻（现在 10:00 输「9点」= 今晚 21:00，拍板 D3；只有 1–11 点两可，0 点、12 点不）；
 //   只写哪天没写几点 = 那天 9:00，写了「中午 / 下午 / 晚上」没写几点 = 12 / 15 / 20 点。
 // - 一句话里既有「多久之后」又有「哪天几点」时，按先出现的那个（「周五下午3点 开会1小时」是周五 15:00）。
-// 不认：重复（「每天…」：去设置里建，isRepeating 给提示）、年份、农历、汉字数字（「十分钟」）。全角数字和冒号先换成半角。
+// 不认：年份、农历、汉字数字（「十分钟」）。全角数字和冒号先换成半角。
 // 时间去掉之后剩下的就是标题，没剩下就是「时间到了」（按建的那一刻的界面语言写）。
-// 英文（2026-11-15 多语言第 8 批，只补「多久之后」）：remind 后面可带 me（「remind me in 10 min to stretch」）；
-// 10 min / 10 minutes / 2 h / 1.5 hours / half an hour / an hour，前面可带 in、后面可带 later / from now，标题开头的 to 去掉；
-// every day / daily 这类当重复。ponytail: 英文的「哪天几点」（tomorrow 9am、at 3pm、next Monday）不认，给「认不出时间」的提示；
-// 要认的话在 moment 旁边另写一套英文的，别往中文的那条正则里塞。
+// 英文（2026-11-15 多语言第 8 批）：remind 后面可带 me（「remind me in 10 min to stretch」）；
+// 10 min / 10 minutes / 2 h / 1.5 hours / half an hour / an hour，前面可带 in、后面可带 later / from now，标题开头的 to 去掉。
+// 英文的「哪天几点」（产品体检 C4，2026-11-27）：today / tonight / tomorrow、monday…sunday（mon tue wed thu fri 也认）、
+// next monday，几点是 at 3、3pm、9:30、10:30am（12 小时制：12am = 0 点、12pm = 12 点）；没写哪天也没写 am / pm 的 1–11 点同中文
+// 取最近的将来时刻，没写几点 = 9:00（tonight 20:00），「tonight 8」= 20:00。光写一个数（「tomorrow 3 things」）不算几点，
+// 没写哪天时要带 at、am / pm 或分钟才算。和中文那条分开认（englishMoment），同一句里两套都认出来时取先出现的、同一处取长的。
+// ponytail: sat / sun 是常用词，不当星期的缩写（要写 saturday / sunday）；标题里带着 today 这类词时先出现的那个算时间。
+// 重复的（产品体检 C4）：「每天 / 每晚 / 工作日 / 周末 / 每周五 / 每周一三五 / 每月1号 / 每隔45分钟 / 每小时」「every day / daily /
+// weekdays / every monday / weekly / monthly / every 30 min / hourly」认成详情页的一份草稿（repeating），启动器带着它推进
+// 设置 › 提醒 的详情页、用户点「添加」才存（认出来不等于对）；认不出是哪种重复的（「每隔一天」「every other day」）照旧提示
+// 去设置里建（isRepeating）。
 
 import Foundation
 
@@ -42,13 +49,29 @@ nonisolated enum ReminderPhrase {
     keywords.contains(text.trimmingCharacters(in: .whitespaces).lowercased())
   }
 
-  /// 写的是重复的提醒（「每天9点 吃药」「每隔一小时」）：启动器只建一次性的，提示去设置里建
+  /// 写的是重复的提醒（「每天9点 吃药」「每隔一小时」「每45分钟」）：启动器不直接建——认得出的（repeating）推进详情页，
+  /// 认不出的提示去设置里建。「每」后面要跟着时间单位才算（「检查每一项」「把每一份合同签了」不算，产品体检 C4 评审）；
+  /// 天天、工作日只在开头算（「工作日报」不算）；英文的 daily / weekly / weekdays… 只在开头、或紧挨着钟点时算
+  /// （「send the weekly report」「in 30 min weekly sync」不算）
   static func isRepeating(_ text: String) -> Bool {
-    ["每天", "每周", "每月", "每隔", "每小时", "每个", "每晚", "每早", "工作日"].contains { text.contains($0) }
+    text.contains(
+      /每\s*(?:隔\s*)?(?:个\s*)?(?:[0-9]+(?:\.[0-9]+)?|半|一|两|几)?\s*(?:个\s*)?(?:分钟|分(?!钱)|小时|钟头|刻钟|天|日|周|星期|礼拜|月|晚|早|工作日)/
+    )
+      || text.contains(/^\s*(?:天天|工作日)/)
       || text.contains(
-        /(?i)\bevery\s+(?:day|week|month|hour|morning|evening|night|weekday|weekend|other|[0-9])|\b(?:daily|hourly|everyday)\b/
+        /(?i)\bevery\s+(?:day|week|month|hour|half|morning|evening|night|weekday|weekend|other|mon|tue|wed|thu|fri|sat|sun|[0-9])/
       )
+      || standaloneRepeat.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
   }
+
+  /// 英文的 daily / weekly / weekdays… 当重复：在开头，或者紧挨着一个钟点（「weekdays at 6pm」「6pm weekdays」）
+  private static let standaloneRepeat: NSRegularExpression = {
+    let words = "(?:daily|hourly|everyday|weekdays|weekends|weekly|monthly)"
+    let clock = #"(?:[0-9]{1,2}(?::[0-9]{2})?\s*[ap]\.?m\.?|[0-9]{1,2}:[0-9]{2})"#
+    return try! NSRegularExpression(
+      pattern: #"^\s*"# + words + #"\b|\b"# + words + #"\s+(?:at\s+)?"# + clock + #"(?![a-z0-9])|"#
+        + clock + #"\s+(?:on\s+)?"# + words + #"\b"#, options: [.caseInsensitive])
+  }()
 
   struct Parsed: Equatable {
     var date: Date
@@ -209,9 +232,56 @@ nonisolated enum ReminderPhrase {
     return nil
   }
 
-  /// 「哪天几点」是哪一刻、在原文的哪一段；没写哪天也没写几点、写错了（25 点、2 月 30 号）给 nil
+  /// 「哪天几点」认出来的几样（中文、英文各一套写法，算成哪一刻都走 date(of:)）
+  private struct Moment {
+    var range: Range<String.Index>
+    /// 今天 0、明天 1…
+    var offset: Int?
+    var nextWeek = false
+    /// Calendar 的 weekday（1 = 周日）
+    var weekday: Int?
+    var month: Int?
+    var dayOfMonth: Int?
+    /// 早上…凌晨（英文的 am / pm 记成上午 / 下午、tonight 记成晚上）
+    var period: String?
+    /// 写了的钟点（原样，没按上午下午换算）
+    var hour: Int?
+    var minute = 0
+
+    var hasDay: Bool { offset != nil || weekday != nil || month != nil }
+  }
+
+  /// 「哪天几点」是哪一刻、在原文的哪一段；没写哪天也没写几点、写错了（25 点、2 月 30 号）给 nil。
+  /// 中文、英文的写法各认一遍，都认出来时取先出现的、同一处取长的
   static func moment(in text: String, now: Date, calendar: Calendar) -> (Date, Range<String.Index>)?
   {
+    guard let found = earliest([chineseMoment(in: text), englishMoment(in: text)]) else {
+      return nil
+    }
+    return date(of: found, now: now, calendar: calendar).map { ($0, found.range) }
+  }
+
+  private static func earliest(_ moments: [Moment?]) -> Moment? {
+    moments.compactMap { $0 }.min {
+      $0.range.lowerBound != $1.range.lowerBound
+        ? $0.range.lowerBound < $1.range.lowerBound : $0.range.upperBound > $1.range.upperBound
+    }
+  }
+
+  /// 认出来的几样算成哪一刻：写了哪段时间没写几点取那段的钟点（没写是 9 点）；没说上午下午的 1–11 点两可（0 点、12 点不）
+  private static func date(of moment: Moment, now: Date, calendar: Calendar) -> Date? {
+    var hour = moment.period.flatMap { periodHours[$0] } ?? 9
+    if let written = moment.hour { hour = adjusted(written, period: moment.period) }
+    guard (0...23).contains(hour), (0...59).contains(moment.minute) else { return nil }
+    let ambiguous = moment.hour != nil && moment.period == nil && (1...11).contains(hour)
+    return resolveDay(
+      offset: moment.offset, nextWeek: moment.nextWeek, weekday: moment.weekday,
+      month: moment.month, dayOfMonth: moment.dayOfMonth, hour: hour, minute: moment.minute,
+      ambiguous: ambiguous, now: now, calendar: calendar)
+  }
+
+  /// 中文的「哪天几点」：第一处写了哪天或几点的（只有「下午」这类词的不算）
+  private static func chineseMoment(in text: String) -> Moment? {
     let ns = text as NSString
     var location = 0
     while location < ns.length {
@@ -236,27 +306,88 @@ nonisolated enum ReminderPhrase {
         location = match.range.location + match.range.length
         continue
       }
-      let period = group(6) ?? relative?.period
-      var hour = period.flatMap { periodHours[$0] } ?? 9
-      var minute = 0
-      if let h = group(7), let m = group(8) {
-        (hour, minute) = (Int(h) ?? -1, Int(m) ?? -1)
-      } else if let h = group(9) {
-        hour = Int(h) ?? -1
-        minute = group(10) != nil ? 30 : (group(11) ?? group(12)).flatMap { Int($0) } ?? 0
-      }
-      if hasTime { hour = adjusted(hour, period: period) }
-      guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
-      // 没说上午下午的 1–11 点两可（0 点、12 点不）
-      let ambiguous = hasTime && period == nil && (1...11).contains(hour)
-      let day = resolveDay(
-        offset: relative?.days, nextWeek: group(2) != nil, weekday: group(3).flatMap { $0.first },
+      var moment = Moment(
+        range: range, offset: relative?.days, nextWeek: group(2) != nil,
+        weekday: group(3).flatMap { $0.first }.flatMap { weekdays[$0] },
         month: group(4).flatMap { Int($0) }, dayOfMonth: group(5).flatMap { Int($0) },
-        hour: hour, minute: minute, ambiguous: ambiguous, now: now, calendar: calendar)
-      return day.map { ($0, range) }
+        period: group(6) ?? relative?.period)
+      if let h = group(7), let m = group(8) {
+        (moment.hour, moment.minute) = (Int(h) ?? -1, Int(m) ?? -1)
+      } else if let h = group(9) {
+        moment.hour = Int(h) ?? -1
+        moment.minute = group(10) != nil ? 30 : (group(11) ?? group(12)).flatMap { Int($0) } ?? 0
+      }
+      return moment
     }
     return nil
   }
+
+  // 组：1 today / tonight / tomorrow  2 next  3 星期几  4 at  5 时  6 分  7 a / p
+  private static let englishPattern = try! NSRegularExpression(
+    pattern:
+      #"(?<![a-z0-9])(?:(today|tonight|tomorrow|tmrw|tmr)|(next\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues|tue|wed|thurs|thur|thu|fri))?(?:\s*(?:(at|@)\s*)?([0-9]{1,2})(?::([0-9]{2}))?(?:\s*([ap])\.?m\.?)?)?(?![a-z0-9])"#,
+    options: [.caseInsensitive])
+
+  /// 英文的「哪天几点」（产品体检 C4）：第一处写了哪天、或者带 at / am pm / 分钟写了几点的。写了哪天、后面跟着光一个数的，
+  /// 只有 tonight 后面的算几点（「tonight 8」），别的那个数留在标题里
+  private static func englishMoment(in text: String) -> Moment? {
+    let ns = text as NSString
+    var location = 0
+    while location < ns.length {
+      guard
+        let match = englishPattern.firstMatch(
+          in: text, range: NSRange(location: location, length: ns.length - location))
+      else { return nil }
+      guard match.range.length > 0 else {
+        location = match.range.location + 1
+        continue
+      }
+      let group = { (index: Int) -> String? in
+        let range = match.range(at: index)
+        return range.location == NSNotFound ? nil : ns.substring(with: range).lowercased()
+      }
+      let day = group(1)
+      let hasDay = day != nil || group(3) != nil
+      let marked = group(4) != nil || group(6) != nil || group(7) != nil
+      let bare = group(5) != nil && !marked
+      guard hasDay || (group(5) != nil && marked) else {
+        location = match.range.location + match.range.length
+        continue
+      }
+      // 「tomorrow 3 things」：那个数不算几点，时间那一段只到 tomorrow
+      let keepsNumber = bare && day != "tonight"
+      let dayEnd = [match.range(at: 1), match.range(at: 3)].filter { $0.location != NSNotFound }
+        .map { $0.location + $0.length }.max()
+      let end = keepsNumber ? dayEnd ?? match.range.upperBound : match.range.upperBound
+      guard
+        let range = Range(
+          NSRange(location: match.range.location, length: end - match.range.location), in: text)
+      else { return nil }
+      var moment = Moment(range: range, nextWeek: group(2) != nil)
+      switch day {
+      case "today": moment.offset = 0
+      case "tonight": (moment.offset, moment.period) = (0, "晚上")
+      case .some: moment.offset = 1
+      case nil: break
+      }
+      moment.weekday = group(3).flatMap { englishWeekdays[String($0.prefix(3))] }
+      if !keepsNumber, let hour = group(5).flatMap({ Int($0) }) {
+        moment.hour = hour
+        moment.minute = group(6).flatMap { Int($0) } ?? 0
+        if let half = group(7) {
+          // 12 小时制：1–12 才对（「13pm」写错了；记成 99，按下午换算也出不了 0–23）
+          moment.hour = (1...12).contains(hour) ? hour : 99
+          moment.period = half == "a" ? "上午" : "下午"
+        }
+      }
+      return moment
+    }
+    return nil
+  }
+
+  private static let englishWeekdays = [
+    "sun": 1, "mon": 2, "tue": 3, "wed": 4, "thu": 5, "fri": 6, "sat": 7,
+  ]
 
   /// 按「下午 / 晚上」改成 24 小时制：下午 3 点 = 15 点；中午 1 点 = 13 点；晚上 / 凌晨 / 早上 12 点 = 0 点
   private static func adjusted(_ hour: Int, period: String?) -> Int {
@@ -270,7 +401,7 @@ nonisolated enum ReminderPhrase {
   }
 
   private static func resolveDay(
-    offset: Int?, nextWeek: Bool, weekday: Character?, month: Int?, dayOfMonth: Int?,
+    offset: Int?, nextWeek: Bool, weekday: Int?, month: Int?, dayOfMonth: Int?,
     hour: Int, minute: Int, ambiguous: Bool, now: Date, calendar: Calendar
   ) -> Date? {
     let today = calendar.startOfDay(for: now)
@@ -281,7 +412,7 @@ nonisolated enum ReminderPhrase {
     if let offset {
       return plus(offset).flatMap { at($0, hour) }
     }
-    if let weekday, let target = weekdays[weekday] {
+    if let target = weekday {
       let current = calendar.component(.weekday, from: today)
       if nextWeek {
         // 下周 = 从下周一起的那一周（周一算一周的开始）
@@ -315,12 +446,134 @@ nonisolated enum ReminderPhrase {
     return plus(1).flatMap { at($0, hour) }
   }
 
+  // MARK: 重复的（产品体检 C4）
+
+  /// 重复的那句认出来的样子：详情页的一份草稿（时间规则 + 标题）
+  struct Repeating: Equatable {
+    var schedule: Reminder.Schedule
+    var title: String
+  }
+
+  /// 写的是重复的提醒时认出来的部分（纯函数）：哪种重复、哪几天、几点、标题。几点没写的 9:00（「每晚」20:00、「每早」8:00），
+  /// 写了的不按「最近的将来」挑上午下午（「每天9点」是早上 9 点）；间隔的时段用详情页的默认（9:00–18:00）、间隔取详情页
+  /// 有的那几档里最近的；「每周」没写星期几的是今天那一天、「每月」没写几号的是今天这个号。认不出是哪种的给 nil
+  static func repeating(_ raw: String, now: Date = .now, calendar: Calendar = .current)
+    -> Repeating?
+  {
+    let text = halfWidth(raw)
+    guard isRepeating(text), let rule = repeatRule(in: text, now: now, calendar: calendar) else {
+      return nil
+    }
+    var rest = text
+    rest.removeSubrange(rule.range)
+    var schedule = rule.schedule
+    if schedule.kind != .interval {
+      // 只认几点：认出来的只有哪天的（「每周五 明天」）不算
+      var clock = earliest([chineseMoment(in: rest), englishMoment(in: rest)])
+      if clock?.hour == nil, clock?.period == nil { clock = nil }
+      var period = clock?.period ?? rule.period
+      // 只写了哪段时间、没写几点（「每周五下午 开会」）：那段的钟点，同一次性的（periodHours）；时段词不留在标题里
+      if clock == nil, let word = rest.firstMatch(of: /早上|上午|中午|下午|傍晚|晚上|凌晨/) {
+        period = String(word.output)
+        rest.removeSubrange(word.range)
+      }
+      if let clock {
+        var hour = period.flatMap { periodHours[$0] } ?? 9
+        if let written = clock.hour { hour = adjusted(written, period: period) }
+        guard (0...23).contains(hour), (0...59).contains(clock.minute) else { return nil }
+        schedule.time = hour * 60 + clock.minute
+        rest.removeSubrange(clock.range)
+      } else if let hour = period.flatMap({ periodHours[$0] }) {
+        schedule.time = hour * 60
+      }
+    }
+    return Repeating(schedule: schedule, title: title(rest))
+  }
+
+  /// 哪种重复、在原文的哪一段，自带哪段时间（「每晚」= 晚上）
+  private static func repeatRule(in text: String, now: Date, calendar: Calendar) -> (
+    schedule: Reminder.Schedule, range: Range<String.Index>, period: String?
+  )? {
+    typealias Schedule = Reminder.Schedule
+    // 每隔 45 分钟 / 每半小时 / every 30 min：「每 / every」后面紧跟着一段「多久」
+    for match in text.matches(of: /每\s*隔?\s*|(?i)\bevery\s+/) {
+      let after = String(text[match.range.upperBound...])
+      guard let span = duration(in: after), span.1.lowerBound == after.startIndex else { continue }
+      let end = text.index(
+        match.range.upperBound,
+        offsetBy: after.distance(from: after.startIndex, to: span.1.upperBound))
+      return (interval(span.0), match.range.lowerBound..<end, nil)
+    }
+    if let match = text.firstMatch(of: /每\s*[个一]?\s*小时|(?i)\bhourly\b|\bevery\s+hour\b/) {
+      return (interval(60), match.range, nil)
+    }
+    if let match = text.firstMatch(of: /(?:每\s*个?\s*)?工作日|(?i)\bevery\s+weekday\b|\bweekdays\b/) {
+      return (Schedule(kind: .weekly, days: Schedule.workdays), match.range, nil)
+    }
+    if let match = text.firstMatch(of: /每\s*个?\s*周末|(?i)\bevery\s+weekend\b|\bweekends\b/) {
+      return (Schedule(kind: .weekly, days: [1, 7]), match.range, nil)
+    }
+    let today = calendar.component(.weekday, from: now)
+    if let match = text.firstMatch(
+      of: /每\s*个?\s*(?:周|星期|礼拜)((?:\s*[、,，和及]?\s*[一二三四五六日天])*)/)
+    {
+      let days = Set(match.output.1.compactMap { weekdays[$0] }).sorted()
+      return (Schedule(kind: .weekly, days: days.isEmpty ? [today] : days), match.range, nil)
+    }
+    if let match = text.firstMatch(
+      of:
+        /(?i)\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues|tue|wed|thurs|thur|thu|fri)s?\b/
+    ) {
+      let day = englishWeekdays[String(match.output.1.lowercased().prefix(3))] ?? today
+      return (Schedule(kind: .weekly, days: [day]), match.range, nil)
+    }
+    if let match = text.firstMatch(
+      of:
+        /每\s*(?:天|日)|天天|每\s*(晚|早)上?|(?i)\bevery\s*day\b|\bdaily\b|\bevery\s+(morning|evening|night)\b/
+    ) {
+      let word = match.output.1.map(String.init) ?? match.output.2.map { $0.lowercased() }
+      let period: String? =
+        switch word {
+        case "晚", "evening", "night": "晚上"
+        case "早", "morning": "早上"
+        default: nil
+        }
+      return (Schedule(kind: .weekly, days: Schedule.allDays), match.range, period)
+    }
+    if let match = text.firstMatch(
+      of:
+        /每\s*个?\s*月\s*(?:([0-9]{1,2})\s*[号日])?|(?i)\b(?:monthly|every\s+month)\b(?:\s+on\s+the\s+([0-9]{1,2})(?:st|nd|rd|th)?\b)?/
+    ) {
+      let day = (match.output.1 ?? match.output.2).flatMap { Int($0) }
+      guard (1...31).contains(day ?? 1) else { return nil }
+      return (
+        Schedule(kind: .monthly, day: day ?? calendar.component(.day, from: now)), match.range, nil
+      )
+    }
+    if let match = text.firstMatch(of: /(?i)\b(?:weekly|every\s+week)\b/) {
+      return (Schedule(kind: .weekly, days: [today]), match.range, nil)
+    }
+    return nil
+  }
+
+  /// 间隔几分钟：详情页「每隔」那几档里最近的一档
+  private static func interval(_ minutes: Double) -> Reminder.Schedule {
+    let every = Reminder.Schedule.everyChoices.min {
+      abs(Double($0) - minutes) < abs(Double($1) - minutes)
+    }
+    return Reminder.Schedule(kind: .interval, every: every ?? 60)
+  }
+
   // MARK: 标题
 
   /// 去掉时间那一段，剩下的收拾一下当标题；没剩下就是「时间到了」
   private static func title(_ text: String, removing range: Range<String.Index>) -> String {
     var rest = text
     rest.removeSubrange(range)
+    return title(rest)
+  }
+
+  private static func title(_ rest: String) -> String {
     var trimmed = rest.trimmingCharacters(
       in: .whitespacesAndNewlines.union(.init(charactersIn: "，,、。:：")))
     // 「remind me in 10 min to stretch」：开头的 to 不算标题

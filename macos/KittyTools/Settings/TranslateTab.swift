@@ -1,7 +1,7 @@
 // 设置 › 翻译（2026-11-18 设置改版 S4）：外面是语言（第一 / 第二语言；源、目标只在浮窗顶部切换）、翻译服务列表（N12：
 // 行 = 图标 / 名称 / 状态 / 开关，拖动排序；「+」菜单加回没加的内置服务或新建 AI 服务（厂商预设，D15），「−」/ ⌫ 删：
 // 内置的直接删、密钥留着，AI 服务先确认、连密钥一起删（体检 B21）；单击一行推进到 TranslateServiceDetail）、
-// 行为（复制即译、自动复制译文、浮窗位置），「查词与朗读 ›」「翻译历史 ›」两个子页，按键行。
+// 行为（复制即译三档：关 / 每次复制 / 连按两下 ⌘C（产品体检 N1）、自动复制译文、浮窗位置），「查词与朗读 ›」「翻译历史 ›」两个子页，按键行。
 // 「查词与朗读」：系统词典、大模型按词典回答、打开「词典」、英文单词发音（真人 / 系统声音 × 美音 / 英音合成一个选单，S6）、
 // 朗读速度。「翻译历史」：记不记、保留条数、导出、清空（关着翻译也能导出、清空）。
 // 「高级…」：译文字号（真卡片实时预览，和浮窗 ⌘± 是同一个值）、面板大小、段内换行、截图翻译盖回截图、截图翻译复制原文。
@@ -30,6 +30,7 @@ struct TranslateTab: View {
   @AppStorage(Prefs.translateRemoveNewlines) private var removeNewlines = false
   /// 和翻译浮窗「⋯」菜单、状态胶囊、菜单栏的勾是同一个偏好
   @AppStorage(Prefs.translateCopyToTranslate) private var copyToTranslate = false
+  @AppStorage(Prefs.translateCopyTwice) private var copyTwice = false
   @AppStorage(Prefs.translateAutoCopy) private var autoCopy = false
   @AppStorage(Prefs.translateCopyRecognized) private var copyRecognized = false
   @AppStorage(Prefs.translateScreenshotOverlay) private var screenshotOverlay = false
@@ -61,7 +62,7 @@ struct TranslateTab: View {
         default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
         }
       }
-      .advancedSheet(.translate, summary: "字号、换行和截图翻译", inline: drawsAdvanced) { advanced }
+      .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
     }
     .onChange(of: navigation.path) { keysRevision += 1 }
     .confirmationDialog(
@@ -89,7 +90,11 @@ struct TranslateTab: View {
   /// 外面：语言、翻译服务、行为、两个子页、按键、高级…
   private var form: some View {
     Form {
-      Section { FeatureToggle(feature: .translate, inPage: true) }
+      Section {
+        FeatureToggle(feature: .translate, inPage: true)
+        // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
+        HotKeysLink(feature: .translate).gated(by: .translate)
+      }
       Group {
         Section {
           Picker("第一语言", selection: $first) {
@@ -121,14 +126,18 @@ struct TranslateTab: View {
           InfoHeader(
             "翻译服务",
             info:
-              "拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"
+              "除了系统翻译，原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。"
           )
           .settingsAnchor(.translateServices)
         }
         Section("行为") {
-          SettingRow(title: "复制即译", subtitle: "复制文字就弹出翻译", info: "网址、路径和数字不翻。") {
-            Toggle("复制即译", isOn: $copyToTranslate)
-              .toggleStyle(.switch)
+          // 三档（产品体检 N1）：关 / 每次复制（原来的开关，菜单栏、浮窗上的勾还是它）/ 连按两下 ⌘C（另一个偏好）
+          SettingRow(title: "复制即译", info: "网址、路径和数字不翻。") {
+            Picker("复制即译", selection: copyMode) {
+              Text("关").tag(CopyMode.off)
+              Text("每次复制").tag(CopyMode.every)
+              Text("连按两下 ⌘C").tag(CopyMode.twice)
+            }
           }
           .settingsAnchor(.translateCopyToTranslate)
           SettingRow(title: "自动复制译文", info: "复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。") {
@@ -187,6 +196,18 @@ struct TranslateTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  /// 复制即译的三档（N1）：两个偏好合成一个选单——复制即译开着就是每次复制（连按那个不起作用），关着再看连按两下 ⌘C
+  enum CopyMode: Hashable { case off, every, twice }
+
+  private var copyMode: Binding<CopyMode> {
+    Binding {
+      copyToTranslate ? .every : copyTwice ? .twice : .off
+    } set: {
+      copyToTranslate = $0 == .every
+      copyTwice = $0 == .twice
+    }
   }
 
   /// 设置 › 翻译 › 查词与朗读
@@ -346,7 +367,7 @@ struct TranslateTab: View {
       }
       .settingsAnchor(.translateOverlay)
       SettingRow(
-        title: "截图翻译时复制识别出的原文", subtitle: "识别出的原文放进剪贴板", info: copyRecognizedInfo
+        title: "截图翻译时复制识别出的原文", info: copyRecognizedInfo
       ) {
         Toggle("截图翻译时复制识别出的原文", isOn: $copyRecognized)
           .toggleStyle(.switch)

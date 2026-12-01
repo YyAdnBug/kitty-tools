@@ -457,14 +457,17 @@ extension AppDelegate {
 
   /// 有「屏幕录制」授权（截图家族、录系统声音开始前查）；没有就同设置 › 通用、引导里的授权按钮（Permissions.grant：没问过
   /// 只弹系统框，问过了才打开系统设置的「屏幕录制」；第五轮体检 U11，原来两样一起来，第一次截图就是两个窗叠着）+ 警告岛说
-  /// feature 要用，返回 false
+  /// feature 要用，返回 false。
+  /// 问过了的（产品体检 D5）：多半是在系统设置里打开了、系统让重开时点了「稍后」——开关开着、本 App 这边照旧当没授权。
+  /// 这时系统设置那一页已经打开在眼前，岛上只给「重新打开本 App」（两个按钮时展开的卡片放不下标题）；
+  /// 详情原来那半句「授权后可能要重新打开本 App」由按钮说清，去掉
   func screenRecordingAllowed(for feature: LocalizedStringResource) -> Bool {
     guard !Permissions.isScreenRecordingAllowed else { return true }
+    let asked = UserDefaults.standard.bool(forKey: Prefs.screenRecordingRequested)
     Permissions.grant(.screenRecording)
     island.show(
-      "需要「屏幕录制」授权", detail: "\(String(localized: feature))要用，授权后可能要重新打开本 App",
-      tone: .warning,
-      actions: [.settings(for: .screenRecording)])
+      "需要「屏幕录制」授权", detail: "\(String(localized: feature))要用", tone: .warning,
+      actions: [asked ? .relaunch : .settings(for: .screenRecording)])
     return false
   }
 
@@ -534,8 +537,11 @@ extension AppDelegate {
     -> ScreenshotOutput.FileOffer?
   {
     guard Prefs.copiesShotAsFile() else { return nil }
+    // 文件存成什么样跟设置（存成 JPG、1 倍，产品体检 C6）：借来的文件名换成这个格式的扩展名
+    let format = ScreenshotOutput.Format.current()
     let offer = ScreenshotOutput.FileOffer(
-      url: ScreenshotOutput.copyFileURL(name: name), source: source)
+      url: ScreenshotOutput.copyFileURL(name: name.map(format.named), format: format),
+      source: source, format: format)
     Paster.write(promising: offer)
     return offer
   }
@@ -544,7 +550,9 @@ extension AppDelegate {
   /// （watcher 会跳过），所以自己记进剪贴板历史。设置 › 截图「截图拷贝为」选了 PNG 文件时剪贴板里只有一个文件
   /// （同在访达里拷贝一个文件，2026-11-06 拍板 Q3）：offer 是按下时已经占好的（offerShotFile），没给就在这里占；
   /// 写不成文件就改放图像。剪贴板历史两种都记成图片（Q5：临时文件清掉以后这条照样能用）
-  /// ticket：按下拷贝那一刻取的号（nextCopy；没给 = 现在取）——写图像时已经有更新的一次拷贝就不写剪贴板
+  /// ticket：按下拷贝那一刻取的号（nextCopy；没给 = 现在取）——写图像时已经有更新的一次拷贝就不写剪贴板。
+  /// 拷贝成图像时只跟「Retina 屏按 1 倍大小存」（产品体检 C6：剪贴板里照旧放 PNG，见 ScreenshotOutput.Format），
+  /// 剪贴板历史记的就是放进去的那张
   @discardableResult
   func copyPNG(
     _ png: Data, name: String? = nil, offer: ScreenshotOutput.FileOffer? = nil,
@@ -552,10 +560,13 @@ extension AppDelegate {
   ) async -> ScreenshotOutput.Copied {
     let ticket = ticket ?? nextCopy()
     var copied = ScreenshotOutput.Copied.image
+    var png = png
     if let offer = offer ?? offerShotFile(.png(png), name: name), await offer.fulfill(png) {
       copied = .file(offer.url)
-    } else if ticket == copies {
-      Paster.write([.png: png])
+    } else {
+      let format = ScreenshotOutput.Format.current().forClipboard
+      png = await ScreenshotOutput.exporting(png, as: format) ?? png
+      if ticket == copies { Paster.write([.png: png]) }
     }
     guard recordsClipboard else { return copied }  // 菜单栏暂停了记录、剪贴板关着
     var item = ClipItem(kind: .image)
@@ -596,9 +607,12 @@ extension AppDelegate {
   func savePNG(_ png: Data, asking: Bool) async -> URL? {
     // 另存为的面板要拿键盘：下一次截图的遮罩这时开着就等它收起（E3）
     if asking { await untilCaptureEnds() }
+    // 存成什么样跟设置（存成 JPG、1 倍，产品体检 C6）；失败时放进剪贴板的照旧是这份 PNG
+    let format = ScreenshotOutput.Format.current()
     do {
       return asking
-        ? try await ScreenshotOutput.saveAs(png) : try await ScreenshotOutput.quickSave(png)
+        ? try await ScreenshotOutput.saveAs(png, as: format)
+        : try await ScreenshotOutput.quickSave(png, as: format)
     } catch {
       await copyPNG(png)
       // 另存为是自己选的位置：只给授权，不给「更改保存位置」（那是快速保存的设置）

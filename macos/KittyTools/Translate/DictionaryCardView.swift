@@ -53,14 +53,14 @@ struct DictionaryCardView: View {
         let key =
           isEnglish
           ? Speaker.key(word: entry.headword, accent: Speaker.preferredAccent) : entry.headword
-        Button(
-          "朗读", systemImage: speaker.speaking == key ? "speaker.wave.2.fill" : "speaker.wave.2"
-        ) {
+        Button {
           if isEnglish {
             speaker.toggleWord(entry.headword)
           } else {
             speaker.toggle(entry.headword, language: language)
           }
+        } label: {
+          SpeakerLabel(title: "朗读", isSpeaking: speaker.speaking == key)
         }
         .symbolEffect(
           .variableColor.iterative.reversing, isActive: speaker.speaking == key && !reduceMotion)
@@ -182,6 +182,22 @@ struct DictionaryCardView: View {
   }
 }
 
+/// 朗读按钮的样子（翻译浮窗的原文、译文卡、词典卡共用）：朗读中换实心喇叭，实心那一态按视觉重心往右挪（产品体检 V2：
+/// 空心的墨迹是平衡的，实心的重心偏左，原来一开始朗读图标就往左跳一下）。字号跟着外面（13 pt）
+struct SpeakerLabel: View {
+  let title: LocalizedStringResource
+  let isSpeaking: Bool
+
+  var body: some View {
+    let symbol = isSpeaking ? "speaker.wave.2.fill" : "speaker.wave.2"
+    Label {
+      Text(title)
+    } icon: {
+      Image(systemName: symbol).offset(Style.opticalOffset(symbol, size: 13))
+    }
+  }
+}
+
 /// 读音旁边的小喇叭（R2）：放这个英文词的美音 / 英音真人录音，词典卡和大模型单词卡的读音行共用。
 /// 跟卡片右上角的按钮一样平时 0.45 透明度，念的时候波纹动
 struct PronounceButton: View {
@@ -195,8 +211,10 @@ struct PronounceButton: View {
     Button {
       speaker.toggleWord(word, accent: accent)
     } label: {
-      Image(systemName: isSpeaking ? "speaker.wave.2.fill" : "speaker.wave.2")
+      let symbol = isSpeaking ? "speaker.wave.2.fill" : "speaker.wave.2"
+      Image(systemName: symbol)
         .font(.system(size: 11, weight: .medium))
+        .offset(Style.opticalOffset(symbol, size: 11))  // 实心那一态往右，换态时不跳（产品体检 V2）
         .symbolRenderingMode(.hierarchical)
         .symbolEffect(.variableColor.iterative.reversing, isActive: isSpeaking && !reduceMotion)
         .frame(width: 18, height: 16)

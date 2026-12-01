@@ -77,8 +77,9 @@ import Testing
     model.query = "导出"
     await model.menuLookup()
     #expect(model.results.contains { $0.kind == .menuItem && $0.title == "导出为 PDF" })
-    // 没有本地结果：菜单项排在兜底搜索后面，读完重搜选中还在第一行（↩ 不会按下菜单里的命令）
+    // 没有本地结果：菜单项排在兜底搜索和「在文件里搜」（产品体检 B1）后面，读完重搜选中还在第一行（↩ 不会按下菜单里的命令）
     #expect(model.results.first?.kind == .search && model.selection == 0)
+    #expect(model.results.last?.kind == .menuItem)
     // 全量跑时主线程很忙，两步之间可能隔了不止 staleAfter：把读的时刻拨回现在，只看「没过期就不重读」
     model.menuRows?.readAt = .now
     model.query = "标尺"

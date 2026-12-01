@@ -64,7 +64,7 @@ extension AppDelegate {
   }
 
   /// key 窗口的第一响应者是便签正文、且有选中的字时，把它读出来（不动剪贴板、不碰前台 App）
-  private func noteSelection() -> NoteSelection? {
+  func noteSelection() -> NoteSelection? {
     guard let view = NSApp.keyWindow?.firstResponder as? NoteTextView else { return nil }
     return Self.noteSelection(in: view)
   }
@@ -83,14 +83,7 @@ extension AppDelegate {
     isReadingSelection = true
     // 本 App 从不激活：此刻的前台就是取词的 App（「替换原文」只粘回它）
     let sourceApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    if builtClipboardPanel?.isKeyWindow == true { builtClipboardPanel?.hide() }
-    if builtLauncherPanel?.isKeyWindow == true { builtLauncherPanel?.hide() }
-    launchpad.close(animated: false)
-    if noteCapture?.panel.isKeyWindow == true { noteCapture?.panel.hide() }
-    statusPicker.panel?.hide()
-    if translatePanel.isKeyWindow { translatePanel.orderOut(nil) }
-    // 指针停在缩略图 / 晾衣绳上、它们拿着键盘：还掉，不然合成的 ⌘C 落到卡片上、拷的是截图（第五轮体检 A3 评审 2）
-    HoverKeyPanel.releaseAll()
+    yieldKeyForSelection()
     Task {
       defer { isReadingSelection = false }
       if let note {
@@ -113,6 +106,18 @@ extension AppDelegate {
       }
       presentTranslate()
     }
+  }
+
+  /// 读别的 App 的选区之前：自家浮层是 key 的先收起（不然 AX 读到的、⌘C 发到的都是自己）；划词翻译、记下选中的字共用
+  func yieldKeyForSelection() {
+    if builtClipboardPanel?.isKeyWindow == true { builtClipboardPanel?.hide() }
+    if builtLauncherPanel?.isKeyWindow == true { builtLauncherPanel?.hide() }
+    launchpad.close(animated: false)
+    if noteCapture?.panel.isKeyWindow == true { noteCapture?.panel.hide() }
+    statusPicker.panel?.hide()
+    if translatePanel.isKeyWindow { translatePanel.orderOut(nil) }
+    // 指针停在缩略图 / 晾衣绳上、它们拿着键盘：还掉，不然合成的 ⌘C 落到卡片上、拷的是截图（第五轮体检 A3 评审 2）
+    HoverKeyPanel.releaseAll()
   }
 
   /// 浮窗「替换原文」（划词来的会话）：收起浮窗 → 写剪贴板 → ⌘V。浮窗从不激活本 App，前台一直是原 App，
@@ -253,17 +258,22 @@ extension AppDelegate {
 
   /// 复制即译：只露出浮窗、不抢键盘（用户可能正在别的 App 里继续打字）。网址、路径、纯数字 / 符号、超长的和刚翻过的同一段
   /// 静默跳过（体检 A12 B20；第一语言的照翻成第二语言，2026-10-29）；通用剪贴板过来的 watcher 不交过来（第四轮体检 E17）；
-  /// 这次的译文不自动复制（盖掉刚复制的原文，A19）
-  func copyToTranslate(_ text: String) {
+  /// 这次的译文不自动复制（盖掉刚复制的原文，A19）。
+  /// twice：连按两下 ⌘C 复制的（产品体检 N1）——复制即译关着、「连按两下 ⌘C 才翻」开着时只翻这种；是用户特意要的，
+  /// 刚翻过的同一段也照翻（网址、路径、纯数字照旧不翻）
+  func copyToTranslate(_ text: String, twice: Bool = false) {
     let defaults = UserDefaults.standard
+    let everyCopy = defaults.bool(forKey: Prefs.translateCopyToTranslate)
     // 状态屏里不弹：浮窗会在面板底下冒出来（透出样式看得见）
-    guard Feature.translate.isOn, defaults.bool(forKey: Prefs.translateCopyToTranslate),
+    guard Feature.translate.isOn,
+      everyCopy || (twice && defaults.bool(forKey: Prefs.translateCopyTwice)),
       !statusScreen.isActive
     else { return }
     let (first, second) = Lang.preferredPair
     guard
       TranslateCoordinator.worthTranslating(
-        copied: text, translated: coordinator.translatedSource, first: first, second: second)
+        copied: text, translated: everyCopy ? coordinator.translatedSource : nil, first: first,
+        second: second)
     else { return }
     coordinator.translate(text, fromCopy: true)
     presentTranslate(makingKey: false)

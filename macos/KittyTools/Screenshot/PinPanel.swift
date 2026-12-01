@@ -2,7 +2,8 @@
 // 拖动移动，双击或 Esc 关闭（Esc、按键要先点一下钉图）。缩放（2026-11-24 拍板，按系统手势规范）：触控板捏合、鼠标滚轮以鼠标为锚点；
 // 触控板两指滑不缩放（系统里它是滚动），妙控鼠标没有捏合、滑动照旧缩放；按住 ⌘ 滚动 / 两指滑是调透明度（scrollUse）。
 // 按键和截图出图一致（体检 C9 D17）：⌘C 拷贝、O 识字并拷贝、⌘S 存储到快速保存的文件夹、⇧⌘S 另存为…、⌘+ / ⌘- 放大 / 缩小（以钉图中心）、
-// ⌘0 原始大小、⌘W 关闭；右键菜单：拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… ｜ 透明度 / 放大 / 缩小 / 原始大小 ｜ 关闭，
+// ⌘0 原始大小、⌘W 关闭；右键菜单：拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享…（产品体检 C5）｜ 透明度 / 放大 / 缩小 /
+// 原始大小 ｜ 关闭，
 // VoiceOver 的自定义动作同一份（B45）。
 // 透明度是 10–100% 的滑块（2026-10-03 用户要求，原来点一下换一档；对标 CleanShot 的钉图）：悬停圆钮点开、右键「透明度 ▸」里是同一行，
 // 拖动实时生效。滑块放在菜单里：菜单是自己的窗口，钉图整个窗口按透明度变淡，滑块放进钉图里会跟着一起淡。
@@ -748,7 +749,7 @@ private final class PinView: NSView {
     var available = true
   }
 
-  /// 选中了字时的拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… ｜
+  /// 选中了字时的拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝 / 识字并拷贝 / 翻译 / 存储到「桌面」/ 另存为… / 共享… ｜
   /// 放大 / 缩小 / 原始大小 ｜ 关闭（体检 B41 C9 D17：截图家族同名同键）。选中了字时 ⌘C 拷贝字，拷贝整张图改叫「拷贝图像」、不带键
   private var commands: [Command] {
     let text = selectedText ?? ""
@@ -792,6 +793,9 @@ private final class PinView: NSView {
         title: String(localized: "另存为…"), key: "s", keyCode: kVK_ANSI_S,
         modifiers: [.command, .shift],
         action: #selector(saveImageAs)),
+      Command(
+        title: ShelfCard.Command.share.title, key: "", keyCode: nil, modifiers: [],
+        action: #selector(shareImage)),
       Command(
         title: String(localized: "放大"), key: "+", keyCode: kVK_ANSI_Equal, modifiers: .command,
         action: #selector(zoomIn), group: 2),
@@ -896,6 +900,20 @@ private final class PinView: NSView {
   }
   @objc private func saveImage() { board.output(.save, image, scale) }
   @objc private func saveImageAs() { board.output(.saveAs, image, scale) }
+
+  /// 共享…（产品体检 C5）：钉图没有文件，先按设置的格式（C6）写一份进拖出目录，再弹系统的共享面板（在点的地方）
+  @objc private func shareImage() {
+    let point = NSEvent.mouseLocation
+    let (image, scale) = (image, scale)
+    let format = ScreenshotOutput.Format.current()
+    let url = ScreenshotOutput.copyFileURL(name: nil, format: format)
+    Task {
+      guard let data = await ScreenshotOutput.encoded(image, scale: scale, as: format),
+        await ShotHistory.write(data, to: url)
+      else { return }
+      SharePicker.show([url], at: point)
+    }
+  }
   @objc private func recognizeText() { board.output(.recognize, image, scale) }
   @objc private func translateImage() { board.output(.translate, image, scale) }
 

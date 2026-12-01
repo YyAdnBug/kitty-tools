@@ -16,12 +16,15 @@ extension AppDelegate {
       statusPicker.panel?.hide()
       noteCapture?.panel.hide()
     }
-    if !clipboardPanel.isVisible { clipboardStore.enforceLimits() }
+    let appearing = !clipboardPanel.isVisible
+    if appearing { clipboardStore.enforceLimits() }
     // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）
     let place = OverlayPanel.placement(
       UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
       hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
     clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    // 上次以来没记下来的复制（太大、像密钥），底栏说一次（产品体检 D8）
+    if appearing { clipboardModel.showSkipped(watcher.takeSkipped()) }
   }
 
   func toggleLauncher() {
@@ -122,6 +125,20 @@ extension AppDelegate {
   func searchClipboard(_ keyword: String) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
     clipboardModel.query = keyword
+  }
+
+  /// 设置 › 剪贴板「片段」里的「新建片段…」/ 点一行（产品体检 B4）：呼出剪贴板面板、切到片段，弹出面板里现成的编辑框
+  /// （新建片段 / 编辑内容）。设置窗留在后面，面板收起后还在原处
+  func editSnippet(_ id: UUID?) {
+    if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
+    // 换范围会把选中清回第一条：先换范围再选中
+    clipboardModel.scope = .snippets
+    if let id, let item = clipboardStore.items.first(where: { $0.id == id }) {
+      clipboardModel.select(item)
+      clipboardModel.dialog = .edit(id)
+    } else {
+      clipboardModel.dialog = .newSnippet
+    }
   }
 
   /// 启动器里的内置动作（id 见 LauncherItem.actions，体检 A26）；启动器已收起。和菜单栏走同一个 run
@@ -234,6 +251,7 @@ extension AppDelegate {
     case .noteNew: newNote()
     case .noteAll: showNotes()
     case .noteDeck: summonNoteDeck()
+    case .noteFromSelection: noteFromSelection()
     case .launchpad: launchpad.toggle()
     // 按键叫出的（全局快捷键；启动器、主界面里按 ↩——这一刻的事件是按键）：临时当 key，Esc / ←→ / ↩ 能用（U9）。
     // 用鼠标从菜单栏菜单、主界面点的，和点刘海叫出的一样不抢键盘
@@ -444,6 +462,19 @@ extension AppDelegate {
     // 同 showSyncSettings：path 交给 show 一起设——设置窗挂着表单（确认框、速查表）时它不换页也不推，
     // 原来先 show 再直接改 path，会把这条推进别的页的栈里、或者把提醒页上开着的删除确认框一起拆掉
     showSettings(page: .reminders, path: [id])
+  }
+
+  /// 打开 设置 › 提醒 并推进到一条还没存的（启动器一句话认出的重复提醒，产品体检 C4）：预填好，改一处或点「添加」才存。
+  /// 满了同 addReminder：岛上说，不推进（不然点「添加」存不进去、也没人说）
+  func openNewReminder(_ reminder: Reminder) {
+    guard Feature.reminders.isOn else { return }
+    guard Reminder.load().count < Reminder.maxCount else {
+      return island.show(
+        "提醒已经满了", detail: "最多 \(Reminder.maxCount) 条，先到 设置 › 提醒 里删掉几条", tone: .warning)
+    }
+    showSettings(page: .reminders)
+    settingsNavigation.freshReminder = reminder
+    settingsNavigation.path = [reminder.id]
   }
 
   /// 打开这个插件的介绍页（启动器「添加…插件」，插件拍板 A4、插件页改版 G1）：不直接添加，先看清能做什么、要什么授权

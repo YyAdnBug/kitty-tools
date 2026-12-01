@@ -1330,11 +1330,15 @@ private final class HUDMenuRow: NSView {
 extension NSView {
   /// 栏里的图标按钮（截图工具栏、录制条、录制 HUD、长截图面板、钉图圆钮共用）：SF Symbols 分层 15 pt medium、
   /// HUD 主文字色，默认 32 × 32（各条 HUD 栏同一个大小）
+  /// shifted：图要按视觉重心挪的那几颗（imageShift 只对它们生效，产品体检 V1 V3）
   func barButton(
     _ image: NSImage, tip: String, label: String? = nil, action: Selector,
-    size: CGSize = CGSize(width: 32, height: 32)
+    size: CGSize = CGSize(width: 32, height: 32), shifted: Bool = false
   ) -> BarButton {
-    let button = BarButton(image: image, target: self, action: action)
+    let button =
+      shifted
+      ? ShiftedBarButton(image: image, target: self, action: action)
+      : BarButton(image: image, target: self, action: action)
     button.toolTip = tip
     button.setAccessibilityLabel(label ?? tip)
     button.isBordered = false
@@ -1361,12 +1365,39 @@ extension NSView {
   }
 }
 
+/// 图按视觉重心挪的栏按钮：格子换成 BarButtonCell。只给要挪的那几颗用——格子换成自己的之后 AppKit 画图的路子跟着变，
+/// 不挪的钮也会差 1 级灰（截图自检实测：截图工具栏整排都差），所以别的钮照旧是 BarButton
+final class ShiftedBarButton: BarButton {
+  override class var cellClass: AnyClass? {
+    get { BarButtonCell.self }
+    set {}
+  }
+}
+
+/// 栏按钮的格子：画图时挪 shift（符号照旧按按钮的配置画：分层、着色都不变，只是位置）
+final class BarButtonCell: NSButtonCell {
+  var shift = CGSize.zero
+
+  override func drawImage(_ image: NSImage, withFrame frame: NSRect, in controlView: NSView) {
+    let dy = controlView.isFlipped ? shift.height : -shift.height
+    super.drawImage(image, withFrame: frame.offsetBy(dx: shift.width, dy: dy), in: controlView)
+  }
+}
+
 /// 栏里的按钮：遮罩不是 key 的那块屏上也一点就响应；悬停出 control 圆角的 white 0.10 底（0.10 s 淡入），
 /// 按下缩到 0.90，禁用 0.35
 class BarButton: NSButton {
   /// 主按钮、当前工具、色点不出悬停底
   var showsHover = true {
     didSet { if !showsHover { setHover(false) } }
+  }
+  /// 图按视觉重心挪多少（Style.opticalOffset 的口径：x 正 = 往右，y 正 = 往下；产品体检 V1 V3）。换图时跟着换；
+  /// 只有 ShiftedBarButton（barButton(shifted: true)）挪得动
+  var imageShift = CGSize.zero {
+    didSet {
+      (cell as? BarButtonCell)?.shift = imageShift
+      needsDisplay = true
+    }
   }
   private var hovering = false
 

@@ -154,6 +154,8 @@ enum Prefs {
   static let translateCollapsedServices = "translateCollapsedServices"
   /// 复制即译：复制文本后自动弹出翻译浮窗（不抢键盘）
   static let translateCopyToTranslate = "translateClipboardMonitor"
+  /// 连按两下 ⌘C 才翻（产品体检 N1，默认关）：复制即译关着时，选中后快速按两次 ⌘C 弹出翻译；复制即译开着时每次复制都翻，这一项不起作用
+  static let translateCopyTwice = "translateCopyTwice"
   /// 查单个词时在结果区最上面出系统词典的释义（D4）
   static let translateSystemDictionary = "translateSystemDictionary"
   /// 查单个词时大模型按词典格式回答：读音、词性释义、例句（D4）
@@ -202,6 +204,13 @@ enum Prefs {
   /// 同在访达里拷贝一个文件——只搬文字和文件的跨电脑剪贴板（USB 对拷线的配套软件、有的远程工具）也传得过去。
   /// 读它用 copiesShotAsFile
   static let screenshotCopyAs = "screenshotCopyAs"
+  /// 截图存成 JPG（2026-11-27 产品体检 C6，默认关；设置 › 截图 › 高级）：存储、快速保存、另存为、拖出去、拷贝成文件、
+  /// 共享出去的文件是 JPG（质量 ScreenshotOutput.jpegQuality，透明处铺白）；拷贝成图像照旧是 PNG，截图历史里留的原图不跟。
+  /// 读它用 ScreenshotOutput.Format.current
+  nonisolated static let screenshotSavesJPEG = "screenshotSavesJPEG"
+  /// Retina 屏的截图按 1 倍大小存（产品体检 C6，默认关）：同上那几份 + 拷贝成图像都缩成点的大小（长宽各除以倍率）；
+  /// 截图历史里留的原图不跟
+  nonisolated static let screenshotSavesOneX = "screenshotSavesOneX"
   /// 长截图自动滚动的速度（长截图面板按钮行上面那一行，记住上次；2026-11-04 用户反馈太快；ScrollSpeed 的 rawValue）：
   /// 每秒滚出 0.3 / 0.6 / 1.2 个选区高，normal 是默认
   static let scrollCaptureSpeed = "scrollCaptureSpeed"
@@ -584,6 +593,12 @@ enum Prefs {
   static let updateSkippedVersion = "updateSkippedVersion"
   /// 发现新版本就在后台下载好，退出时装上（X11，默认开）
   static let updateInstallOnQuit = "updateInstallOnQuit"
+  /// 抢先体验（2026-11-27 产品体检 P1，默认关）：更新检查也认 GitHub 上的预发布。用户的选择，注册默认值、跟着导出和同步走
+  /// （同「自动检查更新」）
+  static let updateEarlyAccess = "updateEarlyAccess"
+  /// 上次看崩溃报告的时刻（Date，产品体检 P2，CrashReport）：比它新的本 App 的报告才问「反馈」。这台电脑自己的状态，不注册默认值；
+  /// 没有 = 还没看过，这次只记时间不问（不把装之前的旧报告翻出来）
+  static let crashReportsCheckedAt = "crashReportsCheckedAt"
   /// 上一次更新清单先回来的那个站（Updater.Site 的 rawValue，2026-11-25 GitCode 国内分发）：「打开发布页」、动画表情包先找它。
   /// 跟着这台电脑的网络走：不注册默认值（不导出、不同步），没有 = GitHub
   nonisolated static let updateSite = "updateSite"
@@ -762,6 +777,7 @@ enum Prefs {
       floatingPinned: false,
       updateAutoCheck: true,
       updateInstallOnQuit: true,
+      updateEarlyAccess: false,
       clipboardRetentionDays: 7,
       clipboardImageBudgetMB: 512,
       clipboardExcludedBundleIDs: ClipboardFilter.defaultExcluded,
@@ -786,6 +802,7 @@ enum Prefs {
       translateHistoryLimit: 5000,
       translatePanelPosition: "top",
       translateCopyToTranslate: false,
+      translateCopyTwice: false,
       translateSystemDictionary: true,
       translateWordMode: true,
       translateWordRecording: true,
@@ -801,6 +818,8 @@ enum Prefs {
       screenshotPlacement: ShotPlacement.corner.rawValue,
       screenshotToolbarAlign: "right",
       screenshotCopyAs: "image",
+      screenshotSavesJPEG: false,
+      screenshotSavesOneX: false,
       scrollCaptureSpeed: ScrollSpeed.normal.rawValue,
       screenshotKeepsColors: false,
       screenshotShowsHint: true,
