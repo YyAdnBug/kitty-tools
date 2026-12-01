@@ -435,7 +435,7 @@ struct IslandLevelWings: View {
           IslandLevelSymbol(level: level, size: 14).frame(width: level.kind == .toggle ? 16 : 22)
         }
         if level.kind == .toggle {
-          // 专注模式的名字长短不一：每侧伸出多宽已经照名字量过（SystemFocus.wing），再长的截掉尾巴
+          // 专注模式的名字长短不一：每侧伸出多宽已经照名字量过（Level.wing），再长的截掉尾巴
           Text(verbatim: level.title)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.white.opacity(0.95))
@@ -565,6 +565,17 @@ extension Island.Level {
     on
       ? String(localized: "island.focusOn", defaultValue: "开", comment: "刘海岛：专注模式打开了")
       : String(localized: "island.focusOff", defaultValue: "关", comment: "刘海岛：专注模式关掉了")
+  }
+
+  /// 刘海两边各伸出多宽：照左边的名字量（SystemFocus.wing：最窄 90、最宽 160），每一种都一样——左边是前边距（电源的提示
+  /// 13，别的 11）+ 符号的框（专注模式 16、别的 22，电源的没有）+ 6 + 名字，离刘海再留 8，同 IslandLevelWings 的排法。
+  /// 音量和静音原地换，取两个名字里宽的那个（按静音时不变宽窄）。原来只有专注模式、电源量过，音量、亮度、耳机定死 90：
+  /// 英文的「Brightness」「Connected」要 107、108，多出来的伸进刘海底下看不见（issue #64 排查时）
+  var wing: CGFloat {
+    let bare = kind == .device && glyph == nil
+    let extra: CGFloat = bare ? 13 + 8 : 11 + (kind == .toggle ? 16 : 22) + 6 + 8
+    let names = kind == .volume ? [String(localized: "音量"), String(localized: "静音")] : [title]
+    return names.map { SystemFocus.wing(for: $0, extra: extra) }.max() ?? Island.levelWing
   }
 
   /// 开 / 关那一类的颜色：开着是它自己的颜色（专注模式的颜色、低电量模式的黄），关掉是暗白

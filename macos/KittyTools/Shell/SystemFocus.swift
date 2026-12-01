@@ -288,11 +288,12 @@ import os
     let name = mode.displayName
     return Island.Level(
       kind: .toggle, fraction: on ? 1 : 0, glyph: symbol(mode.symbol, id: mode.id), caption: name,
-      stay: .seconds(2), tint: mode.tint, wing: wing(for: name))
+      stay: .seconds(2), tint: mode.tint)
   }
 
   /// 每侧伸出多宽（纯函数，量名字）：左边 11 边距 + 16 图标 + 6 间距 + 名字 + 8，最窄同音量提示的 90、最宽 160（再长的截尾）
-  /// extra：名字之外左边还占多少（有图标 41；电量低那种只有一句话的 21）
+  /// extra：名字之外左边还占多少（专注模式的图标 41；电量低那种只有一句话的 21；音量、亮度、耳机的符号框宽 47）——
+  /// 各种提示用哪个在 Island.Level.wing
   static func wing(for name: String, extra: CGFloat = 41) -> CGFloat {
     let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
     let width = (name as NSString).size(withAttributes: [.font: font]).width.rounded(.up)

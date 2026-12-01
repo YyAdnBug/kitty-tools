@@ -55,6 +55,23 @@ import Testing
       SystemNotices.powerLevel(plugged: true, percent: 50, low: false).wing == Island.levelWing)
   }
 
+  /// 刘海左边放得下名字（issue #64 排查时：英文的「Brightness」「Connected」原来定死 90，伸进刘海底下）。中文的音量、静音、
+  /// 亮度、耳机照旧 90；名字长的照名字加宽：前边距 11 + 符号框 22 + 6 + 名字，离刘海还留 8
+  @Test func levelWingsFitTheirNames() {
+    let short: [Island.Level] = [
+      .init(kind: .volume, fraction: 0.5), .init(kind: .volume, fraction: 0.5, muted: true),
+      .init(kind: .brightness, fraction: 0.5),
+      .init(kind: .device, fraction: -1, glyph: "airpodspro"),
+    ]
+    for level in short { #expect(level.wing == Island.levelWing, "\(level.kind)") }
+    let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+    for name in ["Connected", "Brightness"] {
+      let level = Island.Level(kind: .device, fraction: -1, glyph: "headphones", caption: name)
+      let width = (name as NSString).size(withAttributes: [.font: font]).width
+      #expect(level.wing >= 11 + 22 + 6 + width + 8, "\(name)")
+    }
+  }
+
   static let tokyo: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
