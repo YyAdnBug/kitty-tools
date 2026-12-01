@@ -2,7 +2,7 @@
 # 把 GitHub 上已经发好的 release 原样搬到 GitCode 的镜像仓库 gitcode.com/yyandbug/kitty-tools（GitCode 2026 年改名 AtomGit，
 #   gitcode.com = atomgit.com），给打不开 GitHub 的国内用户下载和 App 内更新用（2026-11-25 拍板 A1 / D1）。
 # 用法：macos/publish-gitcode.sh [tag…]，例如 macos/publish-gitcode.sh macos-v0.10.4 windows-v0.3.1 emoji-pack-1。
-#   不带参数就只换两个清单。DRY_RUN=1 只读不写（不要令牌），列出会做什么。
+#   不带参数就只换两个清单。DRY_RUN=1 只读不写，列出会做什么（钥匙串里有令牌就带着读，没有也照跑）。
 # 什么时候跑：GitHub 上的 release 发完、build-dmg.sh / build-release.ps1 头部那两条 curl 核过之后（mac-native §7）。重跑同一条
 #   命令就是补发：已经在 GitCode 上、大小对得上的附件跳过。
 # 做的事：
@@ -37,10 +37,9 @@ TMP=$(mktemp -d) && trap 'rm -rf "$TMP"' EXIT
 fail() { echo "✗ $*" >&2; FAILED=1; }
 uri() { jq -rn --arg s "$1" '$s | @uri'; }
 
-TOKEN=""
+TOKEN=$(security find-generic-password -s kitty-tools-gitcode -w 2>/dev/null || true)
+TOKEN="${TOKEN:-${GITCODE_TOKEN:-}}"
 if [[ "$DRY" != 1 ]]; then
-  TOKEN=$(security find-generic-password -s kitty-tools-gitcode -w 2>/dev/null || true)
-  TOKEN="${TOKEN:-${GITCODE_TOKEN:-}}"
   [[ -n "$TOKEN" ]] || {
     echo "没找到 GitCode 令牌：在 GitCode 个人设置 › 访问令牌 里建一个，再执行"
     echo '  security add-generic-password -a "$USER" -s kitty-tools-gitcode -w'
@@ -61,10 +60,19 @@ api() {
   fi
 }
 
-# GitCode 上这个标签的 release（JSON，匿名读）；没有就什么都不输出
+# 读 GitCode 的接口：有令牌就带上（2026-12-01 起匿名读接口一律 429，带令牌照常），试跑没令牌时匿名读
+gc_read() {
+  if [[ -n "$TOKEN" ]]; then
+    printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl -K - "$@"
+  else
+    curl "$@"
+  fi
+}
+
+# GitCode 上这个标签的 release（JSON）；没有就什么都不输出
 gc_release() {
   local status
-  status=$(curl -sS --retry 3 -o "$TMP/rel.json" -w '%{http_code}' "$API/releases/tags/$(uri "$1")") || return 1
+  status=$(gc_read -sS --retry 3 -o "$TMP/rel.json" -w '%{http_code}' "$API/releases/tags/$(uri "$1")") || return 1
   case "$status" in
     200) cat "$TMP/rel.json" ;;
     404) ;;
@@ -72,11 +80,11 @@ gc_release() {
   esac
 }
 
-# GitCode 上的全部标签（匿名，一行一个）
+# GitCode 上的全部标签（一行一个）
 gc_tags() {
   local page=1 out
   while ((page <= 20)); do
-    out=$(curl -sS --fail --retry 3 "$API/tags?per_page=100&page=$page") || return 1
+    out=$(gc_read -sS --fail --retry 3 "$API/tags?per_page=100&page=$page") || return 1
     [[ "$(jq length <<<"$out")" -gt 0 ]] || break
     jq -r '.[].name' <<<"$out"
     page=$((page + 1))
