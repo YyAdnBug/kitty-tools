@@ -804,6 +804,9 @@ body::before {
 .i-key-remapping {
   --i: url("icons/kitty.hotkeys.svg");
 }
+.i-trackpad-gestures {
+  --i: url("icons/kitty.trackpad.gestures.svg");
+}
 .i-launcher {
   --i: url("icons/kitty.launcher.svg");
 }
