@@ -220,6 +220,10 @@ extension AppDelegate {
     mediaKeys.apply()
     smoothScroll.apply()
     trackpadGestures.perform = { [unowned self] in performGesture($0) }
+    // 边缘滑动发亮度、音量键：状态屏开着（键会被它的拦截吞掉、算一次触碰）、锁屏时不发
+    trackpadGestures.allowsEdges = { [unowned self] in
+      !statusScreen.isActive && !InputBlock.isSessionAway
+    }
     trackpadGestures.apply()
     finderKeys.apply()
     // 状态屏里键盘被拦着、录快捷键时按的是要录的组合：都不展开

@@ -8734,13 +8734,98 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top-left,Top-right,Bottom-left,Bottom-right,Corner,One finger,Tap,Double-tap,Gesture"
+            "value" : "Top-left,Top-right,Bottom-left,Bottom-right,Corner,One finger,Tap,Double-tap,Gesture,Send shortcut,Mute,Only in app"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "左上角,右上角,左下角,右下角,单指,轻点,双击,手势"
+            "value" : "左上角,右上角,左下角,右下角,单指,轻点,双击,手势,发送快捷键,静音,只在App里"
+          }
+        }
+      }
+    },
+    "search.trackpadGestures.edgeFine" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge swipes,Brightness,Volume,Quarter step,Fine"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边缘滑动,亮度,音量,四分之一"
+          }
+        }
+      }
+    },
+    "search.trackpadGestures.edgeHaptics" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge swipes,Vibration,Feedback,Strong,Haptic"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边缘滑动,震动,反馈,强劲"
+          }
+        }
+      }
+    },
+    "search.trackpadGestures.edgeSlots" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge swipe,Switch Apps,App switcher,Icons,Width,Count"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边缘滑动,切换App,图标,宽度,个数"
+          }
+        }
+      }
+    },
+    "search.trackpadGestures.edgeStep" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge swipes,Sensitivity,Step"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边缘滑动,灵敏度,步长"
+          }
+        }
+      }
+    },
+    "search.trackpadGestures.edges" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left,Right,Top,Bottom,Brightness,Volume,Switch Apps,App switcher,Seek,Fast-forward,Rewind,Arrow keys,Video,Swipe,Slide,Edge,One finger"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左边,右边,上边,下边,亮度,音量,切换App,快进,快退,方向键,视频,滑动,边缘,单指"
           }
         }
       }
@@ -8751,13 +8836,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap,Double-tap,Hold,Gesture"
+            "value" : "Tap,Double-tap,Hold,Gesture,Press,Send shortcut,Mute,System screenshot,Full screen,Mission Control,Only in app"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "轻点,双击,长按,手势"
+            "value" : "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"
           }
         }
       }
@@ -10794,6 +10879,26 @@
         }
       }
     },
+    "一根手指从触控板的某条边上落下、顺着这条边滑：往上、往右是加，往下、往左是减。滑着时指针停在原处；离开这条边、落下第二根手指就停。切换 App 抬起手指才换过去，离开这条边就不换；快进快退只在浏览器、视频播放器里按左右方向键。打开了 设置 › 刘海岛 › 音量与亮度 时亮度、音量显示在刘海上（细调的那一格照旧是系统的提示）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put one finger down on an edge of the trackpad and slide along it: up and right raise, down and left lower. The pointer stays put while you slide; moving off the edge or adding a second finger stops it. “Switch Apps” switches when you lift your finger and doesn’t if you move off the edge; “Seek” presses the Left and Right Arrow keys, only in browsers and video players. With Settings › Notch › Volume & Brightness on, brightness and volume show on the Notch (fine steps still show the system’s own indicator)."
+          }
+        }
+      }
+    },
+    "一根手指顺着触控板的边滑动调亮度、音量、切换 App、快进快退，滑着时指针停在原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide one finger along a trackpad edge to change brightness or volume, switch apps, or seek; the pointer stays put while you slide"
+          }
+        }
+      }
+    },
     "一次" : {
       "localizations" : {
         "en" : {
@@ -10949,12 +11054,42 @@
         }
       }
     },
-    "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击" : {
+    "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击，各打开一个功能、运行一条启动器命令、发一个快捷键或做一样系统动作，也能只在某个 App 里做" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap, double-tap and hold with three, four or five fingers, plus one-finger taps and double-taps in the four corners"
+            "value" : "Tap, double-tap, or hold with three, four, or five fingers, or tap and double-tap a corner with one finger, to open a feature, run a Launcher command, send a shortcut, or do a system action — everywhere or in just one app"
+          }
+        }
+      }
+    },
+    "三指双击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-Finger Double-Tap"
+          }
+        }
+      }
+    },
+    "三指轻点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-Finger Tap"
+          }
+        }
+      }
+    },
+    "三指长按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-Finger Hold"
           }
         }
       }
@@ -11159,6 +11294,16 @@
         }
       }
     },
+    "上边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top"
+          }
+        }
+      }
+    },
     "下一个" : {
       "localizations" : {
         "en" : {
@@ -11241,6 +11386,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download failed (%lld)"
+          }
+        }
+      }
+    },
+    "下边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom"
           }
         }
       }
@@ -12001,12 +12156,42 @@
         }
       }
     },
+    "五指双击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Finger Double-Tap"
+          }
+        }
+      }
+    },
     "五指捏合" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Five-Finger Pinch"
+          }
+        }
+      }
+    },
+    "五指轻点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Finger Tap"
+          }
+        }
+      }
+    },
+    "五指长按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Finger Hold"
           }
         }
       }
@@ -12037,6 +12222,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brightness"
+          }
+        }
+      }
+    },
+    "亮度、音量每一步只走系统的四分之一格，同按住 ⇧⌥ 再按亮度键、音量键。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each step moves brightness or volume by a quarter of the system’s step, like pressing the brightness or volume keys while holding ⇧⌥."
           }
         }
       }
@@ -15271,12 +15466,52 @@
         }
       }
     },
+    "切换 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Apps"
+          }
+        }
+      }
+    },
+    "切换 App 一排几个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps per Row in Switcher"
+          }
+        }
+      }
+    },
     "切换 App 时，在切换器上方显示选中那个 App 的窗口" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shows the selected app’s windows above the app switcher"
+          }
+        }
+      }
+    },
+    "切换 App 的面板一排最多摆几个图标；屏幕摆不下时少摆几个。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The most app icons the switcher shows in one row; fewer if they don’t fit on the screen."
+          }
+        }
+      }
+    },
+    "切换全屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Full Screen"
           }
         }
       }
@@ -17663,6 +17898,16 @@
         }
       }
     },
+    "发送快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Shortcut"
+          }
+        }
+      }
+    },
     "取下" : {
       "localizations" : {
         "en" : {
@@ -17967,6 +18212,26 @@
         }
       }
     },
+    "只在「%@」里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only in %@"
+          }
+        }
+      }
+    },
+    "只在「%@」里做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only in %@"
+          }
+        }
+      }
+    },
     "只在你右键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记" : {
       "localizations" : {
         "en" : {
@@ -18053,6 +18318,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Used only in the Translate panel; Translate and Replace Selection and translations put right on screenshots still get plain translations. Explanations are longer than translations and use more of your quota."
+          }
+        }
+      }
+    },
+    "只在这个 App 在前台时做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only when this app is in front"
           }
         }
       }
@@ -19651,12 +19926,42 @@
         }
       }
     },
+    "四指双击" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Four-Finger Double-Tap"
+          }
+        }
+      }
+    },
     "四指捏合" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Four-Finger Pinch"
+          }
+        }
+      }
+    },
+    "四指轻点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Four-Finger Tap"
+          }
+        }
+      }
+    },
+    "四指长按" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Four-Finger Hold"
           }
         }
       }
@@ -20495,6 +20800,16 @@
         }
       }
     },
+    "在哪个 App 里做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which App"
+          }
+        }
+      }
+    },
     "在图标之间挪选中（鼠标指着不高亮），到页边接着翻页" : {
       "localizations" : {
         "en" : {
@@ -20515,12 +20830,12 @@
         }
       }
     },
-    "在快捷键页里停用了快捷键的 App 里同样不响应" : {
+    "在快捷键页里停用了快捷键的 App 里，轻点、长按同样不响应" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Also ignored in apps where you turned off shortcuts on the Shortcuts page"
+            "value" : "Taps and holds are also ignored in apps where you turned off shortcuts on the Shortcuts page"
           }
         }
       }
@@ -21577,12 +21892,12 @@
         }
       }
     },
-    "多指和四个角的轻点、双击、长按各做什么" : {
+    "多指和四个角的轻点、双击、长按，四条边的滑动各做什么" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What multi-finger and corner taps, double-taps and holds do"
+            "value" : "What multi-finger and corner taps, double-taps and holds, and edge swipes do"
           }
         }
       }
@@ -22669,6 +22984,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "LAN · %@"
+          }
+        }
+      }
+    },
+    "层次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Layered"
           }
         }
       }
@@ -26547,6 +26872,16 @@
         }
       }
     },
+    "强劲" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strong"
+          }
+        }
+      }
+    },
     "强调色" : {
       "localizations" : {
         "en" : {
@@ -27309,6 +27644,16 @@
         }
       }
     },
+    "快进快退" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seek"
+          }
+        }
+      }
+    },
     "快速保存" : {
       "localizations" : {
         "en" : {
@@ -27992,6 +28337,16 @@
         }
       }
     },
+    "截图和录屏选项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot and Recording Options"
+          }
+        }
+      }
+    },
     "截图圆角" : {
       "localizations" : {
         "en" : {
@@ -28288,6 +28643,26 @@
         }
       }
     },
+    "所有 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Apps"
+          }
+        }
+      }
+    },
+    "所有 App 里都做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In all apps"
+          }
+        }
+      }
+    },
     "所有便签里正文的大小" : {
       "localizations" : {
         "en" : {
@@ -28344,6 +28719,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manual Order"
+          }
+        }
+      }
+    },
+    "手指顺着边滑多远算一步，按这条边的长度算。越小越灵敏。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How far your finger slides along the edge for one step, as a share of the edge’s length. Smaller is more sensitive."
           }
         }
       }
@@ -30584,6 +30969,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Access shows as granted, but these keys can’t be caught: turn Kitty Tools off and on again in System Settings › %@ › Accessibility."
+          }
+        }
+      }
+    },
+    "授权显示给了，却留不住指针：在系统设置里把 Kitty Tools 的「辅助功能」关掉再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access shows as granted, but the pointer can’t be held in place: turn Accessibility for Kitty Tools off and on again in System Settings"
           }
         }
       }
@@ -36810,6 +37205,16 @@
         }
       }
     },
+    "正在运行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running"
+          }
+        }
+      }
+    },
     "正在运行…" : {
       "localizations" : {
         "en" : {
@@ -36972,16 +37377,6 @@
         }
       }
     },
-    "每一种都能打开一个功能或运行一条启动器命令" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Each one can open a feature or run a Launcher command"
-          }
-        }
-      }
-    },
     "每个脚本是启动器里的一条命令" : {
       "localizations" : {
         "en" : {
@@ -37126,6 +37521,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turns off at every sleep: with the lid open, only the built-in keyboard and trackpad can wake your Mac"
+          }
+        }
+      }
+    },
+    "每步距离" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step Distance"
           }
         }
       }
@@ -37671,6 +38076,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Accessibility permission, so these keys can’t be caught"
+          }
+        }
+      }
+    },
+    "没有「辅助功能」授权，滑边缘没反应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Accessibility permission, so edge swipes do nothing"
           }
         }
       }
@@ -39555,12 +39970,12 @@
         }
       }
     },
-    "添加后四指轻点触控板打开剪贴板历史；别的手势和四个角在这个插件的设置里选" : {
+    "添加后四指轻点触控板打开剪贴板历史；别的手势、四个角和四条边在这个插件的设置里选" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Once added, a four-finger tap opens Clipboard History; choose other gestures and the corners in this plugin’s settings"
+            "value" : "Once added, a four-finger tap opens Clipboard History; choose other gestures, the corners and the edges in this plugin’s settings"
           }
         }
       }
@@ -39921,6 +40336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Source key"
+          }
+        }
+      }
+    },
+    "滑过一步时触控板震一下。轻柔：每一步轻轻一下；层次：每四步重一下；强劲：每一步都重重一下，触控板不支持时换成系统的触感。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The trackpad taps back for each step. Gentle: a light tap every step. Layered: a stronger tap every fourth step. Strong: a strong tap every step, falling back to the system’s feedback when the trackpad doesn’t support it."
           }
         }
       }
@@ -43154,6 +43579,16 @@
         }
       }
     },
+    "系统" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        }
+      }
+    },
     "系统 App 在前、其余按名字排" : {
       "localizations" : {
         "en" : {
@@ -43286,6 +43721,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uses brand pink when the system accent color is Multicolor"
+          }
+        }
+      }
+    },
+    "系统截图：整个屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Screenshot: Entire Screen"
+          }
+        }
+      }
+    },
+    "系统截图：选区" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Screenshot: Selection"
           }
         }
       }
@@ -43688,6 +44143,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use the accent color for the bar"
+          }
+        }
+      }
+    },
+    "细调" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fine Steps"
           }
         }
       }
@@ -45707,6 +46172,16 @@
         }
       }
     },
+    "触感" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haptics"
+          }
+        }
+      }
+    },
     "触感反馈" : {
       "localizations" : {
         "en" : {
@@ -45727,12 +46202,12 @@
         }
       }
     },
-    "触控板,手势,多指,三指,四指,五指,轻点,双击,长按,查询,三指拖移,妙控板,角落,左下角,右下角,左上角,右上角" : {
+    "触控板,手势,多指,三指,四指,五指,轻点,双击,长按,查询,三指拖移,妙控板,角落,左下角,右下角,左上角,右上角,边缘,边缘滑动,滑动,亮度,音量,触感" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trackpad,Gesture,Multi-finger,Three fingers,Four fingers,Five fingers,Tap,Double-tap,Hold,Look up,Three finger drag,Magic Trackpad,Corner,Bottom-left,Bottom-right,Top-left,Top-right"
+            "value" : "Trackpad,Gesture,Multi-finger,Three fingers,Four fingers,Five fingers,Tap,Double-tap,Hold,Look up,Three finger drag,Magic Trackpad,Corner,Bottom-left,Bottom-right,Top-left,Top-right,Edge,Edge swipe,Swipe,Brightness,Volume,Haptics"
           }
         }
       }
@@ -45987,12 +46462,22 @@
         }
       }
     },
-    "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；一个都没设时什么都不读" : {
+    "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；有辅助功能授权时另看鼠标键，几根手指一起按下去的那一下算轻点、不再点到东西；一个都没设时什么都不读" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads your fingers on the trackpad only while a gesture is set, and only acts on taps and holds that don’t move. With a corner set, it also watches when the mouse button goes down and skips taps the system turned into a click. Reads nothing when none is set"
+            "value" : "Reads your fingers on the trackpad only while a gesture is set, and only acts on taps and holds that don’t move. With a corner set, it also watches when the mouse button goes down and skips taps the system turned into a click. With an edge swipe set, it also watches pointer movement and holds the pointer in place only while you slide. With Switch Apps or Seek set, it also notes which app comes to the front. With Accessibility access, it also watches the mouse button, so a press with several fingers counts as a tap and doesn’t click anything. Reads nothing when none is set"
+          }
+        }
+      }
+    },
+    "设了边缘滑动、发快捷键或系统动作时发按键，滑着时让指针停在原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends keys when an edge swipe, a shortcut, or a system action is set, and keeps the pointer in place while you slide"
           }
         }
       }
@@ -46791,6 +47276,16 @@
         }
       }
     },
+    "调度中心" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mission Control"
+          }
+        }
+      }
+    },
     "调高音量" : {
       "localizations" : {
         "en" : {
@@ -47195,6 +47690,16 @@
         }
       }
     },
+    "轻柔" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gentle"
+          }
+        }
+      }
+    },
     "轻点" : {
       "localizations" : {
         "en" : {
@@ -47399,6 +47904,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing is drawn on the edge; moving the pointer there still expands the tabs"
+          }
+        }
+      }
+    },
+    "边缘滑动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge Swipes"
+          }
+        }
+      }
+    },
+    "边缘滑动每一步多远、触感和细调" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge swipe step distance, haptics and fine steps"
           }
         }
       }
@@ -50842,6 +51367,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Muted"
+          }
+        }
+      }
+    },
+    "静音 / 取消静音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute / Unmute"
           }
         }
       }

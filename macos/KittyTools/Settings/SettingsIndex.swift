@@ -207,6 +207,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case trackpadFourFingers = "trackpadGestures.four"
   case trackpadFiveFingers = "trackpadGestures.five"
   case trackpadCorners = "trackpadGestures.corners"
+  case trackpadEdges = "trackpadGestures.edges"
+  case trackpadEdgeStep = "trackpadGestures.edgeStep"
+  case trackpadEdgeHaptics = "trackpadGestures.edgeHaptics"
+  case trackpadEdgeFine = "trackpadGestures.edgeFine"
+  case trackpadEdgeSlots = "trackpadGestures.edgeSlots"
   // 刘海岛
   case islandNowPlaying = "island.nowPlaying"
   case islandTrackPeek = "island.trackPeek"
@@ -1088,24 +1093,61 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .trackpadThreeFingers:
       Self.row(
         .trackpadGestures, "三指",
-        LocalizedStringResource("search.trackpadGestures.fingers", defaultValue: "轻点,双击,长按,手势"),
+        LocalizedStringResource(
+          "search.trackpadGestures.fingers",
+          defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
     case .trackpadFourFingers:
       Self.row(
         .trackpadGestures, "四指",
-        LocalizedStringResource("search.trackpadGestures.fingers", defaultValue: "轻点,双击,长按,手势"),
+        LocalizedStringResource(
+          "search.trackpadGestures.fingers",
+          defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
     case .trackpadFiveFingers:
       Self.row(
         .trackpadGestures, "五指",
-        LocalizedStringResource("search.trackpadGestures.fingers", defaultValue: "轻点,双击,长按,手势"),
+        LocalizedStringResource(
+          "search.trackpadGestures.fingers",
+          defaultValue: "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
     case .trackpadCorners:
       Self.row(
         .trackpadGestures, "角落",
         LocalizedStringResource(
-          "search.trackpadGestures.corners", defaultValue: "左上角,右上角,左下角,右下角,单指,轻点,双击,手势"),
+          "search.trackpadGestures.corners",
+          defaultValue: "左上角,右上角,左下角,右下角,单指,轻点,双击,手势,发送快捷键,静音,只在App里"),
         keys: [Prefs.trackpadGestureBindings])
+    case .trackpadEdges:
+      Self.row(
+        .trackpadGestures, "边缘滑动",
+        LocalizedStringResource(
+          "search.trackpadGestures.edges",
+          defaultValue: "左边,右边,上边,下边,亮度,音量,切换App,快进,快退,方向键,视频,滑动,边缘,单指"),
+        keys: FingerGesture.Edge.allCases.map(\.effectKey))
+    case .trackpadEdgeStep:
+      Self.row(
+        .trackpadGestures, "每步距离",
+        LocalizedStringResource("search.trackpadGestures.edgeStep", defaultValue: "边缘滑动,灵敏度,步长"),
+        keys: FingerGesture.Edge.allCases.map(\.stepKey), place: .advanced)
+    case .trackpadEdgeHaptics:
+      Self.row(
+        .trackpadGestures, "触感",
+        LocalizedStringResource(
+          "search.trackpadGestures.edgeHaptics", defaultValue: "边缘滑动,震动,反馈,强劲"),
+        keys: FingerGesture.Edge.allCases.map(\.hapticsKey), place: .advanced)
+    case .trackpadEdgeFine:
+      Self.row(
+        .trackpadGestures, "细调",
+        LocalizedStringResource(
+          "search.trackpadGestures.edgeFine", defaultValue: "边缘滑动,亮度,音量,四分之一"),
+        keys: FingerGesture.Edge.allCases.map(\.fineKey), place: .advanced)
+    case .trackpadEdgeSlots:
+      Self.row(
+        .trackpadGestures, "切换 App 一排几个",
+        LocalizedStringResource(
+          "search.trackpadGestures.edgeSlots", defaultValue: "边缘滑动,切换App,图标,宽度,个数"),
+        keys: FingerGesture.Edge.allCases.map(\.slotsKey), place: .advanced)
     case .appShortcutsHold:
       Self.row(
         .appShortcuts, "按住一个键叫出来",

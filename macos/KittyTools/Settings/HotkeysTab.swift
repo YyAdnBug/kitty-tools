@@ -171,6 +171,8 @@ struct HotKeyRow: View {
     case .global(let action): action.rowTitle
     case .shot(let key): key.title
     case .command(_, let title): title
+    // 快捷键页不列触控板手势发的键
+    case .gesture: target.title
     }
   }
 
@@ -178,7 +180,7 @@ struct HotKeyRow: View {
     switch target {
     case .global(let action): action.symbol
     case .shot(let key): key.symbol
-    case .command: "terminal.fill"
+    case .command, .gesture: "terminal.fill"
     }
   }
 
@@ -186,7 +188,7 @@ struct HotKeyRow: View {
     switch target {
     case .global(let action): action.color
     case .shot: Style.Family.screenshot
-    case .command: Style.Family.command
+    case .command, .gesture: Style.Family.command
     }
   }
 

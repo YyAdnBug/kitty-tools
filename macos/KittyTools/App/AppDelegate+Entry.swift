@@ -263,6 +263,8 @@ extension AppDelegate {
       guard Feature.launcher.isOn else { return }
       _ = launcherPanel  // 启动器的模型在建面板时接好（同命令的快捷键）
       launcherModel.runHotKey(id)
+    case .keys(let key): key.map(TrackpadGestures.send)
+    case .system(let action): TrackpadGestures.perform(action)
     }
   }
 
