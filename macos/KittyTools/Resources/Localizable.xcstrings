@@ -14440,38 +14440,12 @@
     },
     "共 %lld 条 · 保留 %lld 天" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "共 %1$lld 条 · 保留 %2$lld 天"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$#@items@ · Kept for %2$#@days@"
           },
           "substitutions" : {
-            "items" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg item"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "%arg items"
-                    }
-                  }
-                }
-              }
-            },
             "days" : {
               "argNum" : 2,
               "formatSpecifier" : "lld",
@@ -14491,7 +14465,33 @@
                   }
                 }
               }
+            },
+            "items" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg item"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg items"
+                    }
+                  }
+                }
+              }
             }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "共 %1$lld 条 · 保留 %2$lld 天"
           }
         }
       }
@@ -21952,16 +21952,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Probably left over from the lock screen or login: lock the screen and unlock it; if that doesn’t help, log out and back in"
-          }
-        }
-      }
-    },
-    "多指和四个角的轻点、双击、长按，四条边的滑动各做什么" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What multi-finger and corner taps, double-taps and holds, and edge swipes do"
           }
         }
       }
@@ -48028,16 +48018,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edge Swipes"
-          }
-        }
-      }
-    },
-    "边缘滑动每一步多远、触感和细调" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edge swipe step distance, haptics and fine steps"
           }
         }
       }
