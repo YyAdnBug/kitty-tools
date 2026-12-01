@@ -5,7 +5,8 @@
 // - 先后（RecentApps）：前台换到哪个 App 就把它挪到最前（NSWorkspace 的激活通知，TrackpadGestures 只在有边设了切换 App、快进快退时听）；
 //   开一轮时前台那个先记一次，没记过的按名字排在后面。只列普通 App（activationPolicy .regular，程序坞里有图标的那些）。
 // - 一轮（AppSwitch，纯的）：第一步时开，至少两个 App 才开；从前台那个起、每一步挪一格（往右、往上是下一个）；只认开它的那个触控板。
-//   抬起来（commit）换过去：隐藏着的先取消隐藏；选中的还是原来那个时什么都不做。
+//   抬起来（commit）换过去：隐藏着的先取消隐藏，走 LaunchServices 打开（同启动器；公开的 activate() 从后台调常被驳回）；
+//   选中的还是原来那个时什么都不做。
 // - 面板：一块 OverlayPanel（TransientPanel 拿着：用时建、收起两秒后放掉，同 App 快捷键），Panel 皮肤；出来时不拿键盘
 //   （present(makingKey: false)，前台 App 不变）、不接鼠标（指针钉着，按下去穿过面板），居中在指针所在的屏。一排 App 图标
 //   （最多「高级…」里这条边设的个数（他的切换栏宽度，默认 9），屏幕摆不下时按屏宽少摆；多了只摆选中的那一段，选中的尽量在中间）
@@ -134,7 +135,21 @@ final class AppSwitcher {
     end()
     guard let app, !app.isTerminated else { return }
     if app.isHidden { app.unhide() }
-    app.activate()
+    Self.bringForward(app)
+  }
+
+  /// 换到这个 App：照启动器、启动台走 LaunchServices 打开它（同点程序坞里它的图标）。本 App 从不在前台，macOS 14 起公开的
+  /// activate() 是协作式的，前台 App 不让出就被驳回：面板收了、App 没换过来（2026-12-01 用户真机报的，0.10.5）。
+  /// ponytail: 同点程序坞，一扇窗口都没有的 App 会照它自己的习惯新开一扇（访达、Safari），⌘Tab 不会；嫌这个再换成
+  /// 窗口服务器那条（DockPreview/WindowServer.bringToFront，要那个 App 最前面的窗口编号，私有接口要用户点头）
+  static func bringForward(_ app: NSRunningApplication) {
+    guard let url = app.bundleURL else {
+      app.activate()
+      return
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = true
+    NSWorkspace.shared.openApplication(at: url, configuration: configuration)
   }
 
   /// 不换、直接收起（换了识别器、插件移除）
