@@ -3163,6 +3163,32 @@ P8、V8 以后。材料（追问稿、实测报告、sample、对标、图标样
 - **P3 拷贝环境信息**：关于页「反馈问题」旁边「拷贝环境信息」，`Paster.write(string:record: true)` + 岛上「已拷贝环境信息」。内容是 `AboutTab.environment`：版本（构建号、Release / Dev）、芯片、系统、界面语言、开着的功能和添加了的插件（写 id，不跟界面语言变）；不带路径、用户名、密钥、服务地址。「反馈问题」和 P2 的「反馈」预填的是同一个函数拼的。
 - 手测 `HANDTEST.md`「产品体检手测」68–75。
 
+### 截图工具栏能拖开、能临时藏起来（issue #65，2026-12-03）
+- 外部用户：全屏或上下占满整屏截图时，工具栏盖在选区里挡内容、那一块也没法标注；希望能拖开、能临时隐藏。拍板页
+  https://claude.ai/artifact/Sfi2Wd2CUXrwpgfRrggC3d （A1–A6），同日用户「全部按推荐」。对标：系统截图（⌘⇧5）的栏能拖、不跟选区；
+  开源 macshot 有同样的请求（它的 #490），只加了「设置里整个藏掉工具那一条」；eSearch 右键拖；CleanShot / iShot / Snipaste / PixPin
+  公开资料里没查到。分支 `claude/issue-65-toolbar-drag-5a823a`（从本地 macos a9220575 切出）。
+- A3 放旁边：`SelectionView.toolbarPlacement` 在「下方 → 上方」之后、「进选区」之前加一档——旁边放得下整条（栏宽 + 两边各 10）
+  就放旁边、和选区底边对齐（选区没到屏幕底就对齐选区底边），靠右先试右边、居中先试空得多的那边，从底边长出、锚点对着离选区近的那头。
+  录制条（tray 0）和录制 HUD 的摆位（`RecordingHUD.origin`）同一个函数，一起放旁边；标注遮罩的图只占可见区 78% 高，上方总放得下，
+  不受影响。托盘横向夹在栏那一侧（`placeBars` 的 lane：栏在选区里夹在选区里、在旁边夹在那一侧、否则屏内）。真全屏照旧进选区底部。
+  加把手后栏约 757 宽：14 寸 MacBook Pro（1512）半屏宽的窗口差一点、照旧进选区。
+- A1 / A2 拖：栏最左头一个把手（`BarGrip`，两列三行 2 pt 圆点，白 0.40，10 × 32，只在截图框选的 `EditorToolbar(mode: .capture)` 里）；
+  把手和栏上没按钮的地方（按钮间隙、两头、分隔线）本来就不接按下、顺着响应链落到遮罩（原来 `isOverBars` 直接 return），现在按下是
+  `Drag.moveToolbar`，按钮照常自己接点按，所以不和画标注、挪选区、点按钮抢。拖到的左下角记在 `SelectionView.toolbarOrigin`（只管这一个
+  选区：挪选区、改大小不跳回去，挪选区时照旧淡出再在原处长出来；`isAdjusting` 变 false（重新框、右键回到待选）和 `select`（D、单击窗口）
+  作废），摆的时候夹在屏内 10、取整（`draggedToolbar`，纯函数），托盘叠在离选区中线远的一侧；双击空白处 / 把手回到贴着选区。光标：
+  没按钮的地方张开的手、拖着握拳（`EditorToolbar.isBlank`）。拖动只在这块屏里（每块屏一个遮罩）。不记到下次、不加设置项。
+- A4 藏：新的截图快捷键 `ShotKey.hideBars`（默认 H，`shotkey.hideBars`，设置 › 快捷键「截图时：出图和操作」自动列出、速查表「截图 · 框选」
+  一行；加在枚举末尾，0.10.5 及之前的导出 / 同步不认、原样忽略）。按了 `SelectionView.barsHidden` 切换：工具栏、样式托盘、尺寸胶囊藏起
+  （选区的框和手柄留着，框选 / 悬停时尺寸胶囊照常），快捷键照常；藏的那一下 `flashHint`「按 H 显示工具栏」+ 播报，这一次截图里一直藏着
+  （重新框也是）。只在截图框选里（`perform` 里 `annotates` 挡着：录屏、截图翻译 / 识字不管）；标注遮罩不接。把手的悬停提示写着键。
+- A5 画到栏底下自动淡出：不做。A6 标注遮罩（长截图、截图历史改标注）、截图翻译 / 识字不动；录制条只跟着「放旁边」，不加把手、不接 H。
+- 自检：`ShotChromeTests/toolbarPlacementBesideTallSelection()`、`draggedToolbarClampsAndPicksTraySide()`，
+  `SelectionInteractionTests/toolbarDragsByGripAndResets()`（事件发给命中的把手 / 空隙、顺着响应链到遮罩，macOS 27 玻璃下实测通）、
+  `hideKeyTogglesBars()`；截图自检 `renderOverlay()` 新加 `toolbar-beside`、`toolbar-dragged`、`toolbar-grip`（深浅色）。手测见 HANDTEST
+  「截图工具栏拖开与隐藏」。没做：拖到另一块屏、记住全屏时拖到的位置（拍板 A2 的备选）。
+
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 
 已归档到 `docs/archive/PLAN-12.md` §11½（A–E 各阶段的内容、状态和 2026-09-26 的交接）。现状：A 基础与招牌时刻、B 界面重做、C 品牌、E 截图重设计都已完成（待手测）；D 深度只剩「macOS 26 玻璃 + `.icon`」——玻璃分支第 11 批已写好，等 26 测试机按 `HANDTEST.md`「macOS 26 手测」实测；`.icon` 2026-11-24 已进包（§10「美化与提速」第 6 批）。规范正文在 `.claude/skills/mac-whisker/rule.md`（核心）和各 `mac-whisker/<界面>.md`。

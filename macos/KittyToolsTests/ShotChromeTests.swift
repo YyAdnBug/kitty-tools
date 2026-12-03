@@ -98,6 +98,65 @@ struct ShotChromeTests {
     #expect(Prefs.toolbarAlignsRight(defaults))
   }
 
+  // 上下占满、旁边放得下（issue #65）：放到选区旁边、和选区底边对齐，不进选区；靠右先试右边，居中先试空得多的那边；
+  // 两边都放不下才进选区。长出来的点对着离选区近的那头
+  @Test func toolbarPlacementBesideTallSelection() {
+    let bounds = CGRect(x: 0, y: 0, width: 1600, height: 800)
+    let size = CGSize(width: 700, height: 40)
+    func place(_ selection: CGRect, alignRight: Bool = true, tray: CGFloat = 40) -> (
+      origin: CGPoint, edge: PopView.Edge, anchorX: CGFloat
+    ) {
+      SelectionView.toolbarPlacement(
+        size: size, selection: selection, in: bounds, tray: tray, alignRight: alignRight)
+    }
+    // 左半屏的窗口：右边空 800，放右边
+    let left = place(CGRect(x: 0, y: 0, width: 800, height: 800))
+    #expect(left.origin == CGPoint(x: 810, y: 10) && left.edge == .bottom && left.anchorX == 0)
+    // 右半屏：右边没地方，放左边，长出来的点在栏的右头
+    let right = place(CGRect(x: 800, y: 0, width: 800, height: 800))
+    #expect(right.origin == CGPoint(x: 90, y: 10) && right.anchorX == 700)
+    // 居中：先试空得多的那边（左边 760、右边 280 → 左边）
+    let centered = place(CGRect(x: 760, y: 0, width: 560, height: 800), alignRight: false)
+    #expect(centered.origin == CGPoint(x: 50, y: 10))
+    // 靠右时右边放得下就放右边，即使左边更空
+    let prefersRight = place(CGRect(x: 760, y: 0, width: 120, height: 800))
+    #expect(prefersRight.origin == CGPoint(x: 890, y: 10))
+    // 选区没到屏幕底：和选区底边对齐；小数点的选区落在整点上
+    let raised = place(CGRect(x: 100.4, y: 60.3, width: 600, height: 739.7))
+    #expect(raised.origin == CGPoint(x: 710, y: 60))
+    // 旁边差一点放不下（要栏宽 + 两边各 10）：照旧进选区底部
+    let tight = place(CGRect(x: 0, y: 0, width: 881, height: 800))
+    #expect(tight.origin == CGPoint(x: 171, y: 10) && tight.edge == .bottom)
+    let fits = place(CGRect(x: 0, y: 0, width: 880, height: 800))
+    #expect(fits.origin == CGPoint(x: 890, y: 10))
+    // 整屏：照旧进选区
+    #expect(place(bounds).origin == CGPoint(x: 890, y: 10))
+    // 录制条（tray 0）同一个摆法
+    #expect(place(CGRect(x: 0, y: 0, width: 800, height: 800), tray: 0).origin.x == 810)
+    // 选区下方 / 上方放得下时不变
+    #expect(place(CGRect(x: 0, y: 200, width: 800, height: 400)).edge == .top)
+  }
+
+  // 拖过的工具栏（issue #65）：夹在屏内 10、取整；托盘叠在离选区远的一侧（栏在选区中线下面 → .top，往下叠）
+  @Test func draggedToolbarClampsAndPicksTraySide() {
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let size = CGSize(width: 700, height: 40)
+    let selection = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let low = SelectionView.draggedToolbar(
+      CGPoint(x: 120.6, y: 300.2), size: size, selection: selection, in: bounds)
+    #expect(low.origin == CGPoint(x: 121, y: 300) && low.edge == .top && low.anchorX == 350)
+    let high = SelectionView.draggedToolbar(
+      CGPoint(x: 120, y: 500), size: size, selection: selection, in: bounds)
+    #expect(high.edge == .bottom)
+    // 拖出屏幕：夹回屏内 10
+    let out = SelectionView.draggedToolbar(
+      CGPoint(x: 900, y: -50), size: size, selection: selection, in: bounds)
+    #expect(out.origin == CGPoint(x: 490, y: 10))
+    let corner = SelectionView.draggedToolbar(
+      CGPoint(x: -40, y: 900), size: size, selection: selection, in: bounds)
+    #expect(corner.origin == CGPoint(x: 10, y: 750))
+  }
+
   // 纯图层画的 HUD 小控件（尺寸胶囊、提示、信息卡）也有外圈 0.5 pt black 0.5：边外 0.5、圆角大 0.5，跟着尺寸走，不重复加
   @Test func hudSkinHasOuterStroke() throws {
     let layer = CALayer()

@@ -128,6 +128,21 @@ struct ScreenshotSnapshotTests {
     h = capture()
     h.view.select(CGRect(x: 0, y: 0, width: 1200, height: 800))
     try shoot(h.window, "toolbar-inside")
+    // issue #65：上下占满、旁边放得下 → 栏和托盘放到选区旁边（托盘不伸进选区）；整屏选区里拖开的栏（托盘跟着、叠在离选区
+    // 中线远的一侧），另裁一张看栏最左头的把手。深浅色
+    for dark in [false, true] {
+      h = capture()
+      h.view.select(CGRect(x: 0, y: 0, width: 400, height: 800))
+      h.view.tool = .rectangle
+      try shoot(h.window, "toolbar-beside", dark: dark)
+      h = capture()
+      h.view.select(CGRect(x: 0, y: 0, width: 1200, height: 800))
+      h.view.tool = .arrow
+      h.view.toolbarOrigin = CGPoint(x: 220, y: 520)
+      try shoot(h.window, "toolbar-dragged", dark: dark)
+      try shoot(
+        h.window, "toolbar-grip", dark: dark, crop: CGRect(x: 200, y: 500, width: 260, height: 80))
+    }
 
     // 样式托盘：矩形（色点 + 三档 + 空心 / 实心）、文字（三个选项）、马赛克（没有色点）、聚光灯（浅 / 中 / 深）
     let trays: [(String, Annotation.Tool, Annotation.Style)] = [

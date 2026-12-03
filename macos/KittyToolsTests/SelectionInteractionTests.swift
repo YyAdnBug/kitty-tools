@@ -516,6 +516,100 @@ struct SelectionInteractionTests {
     #expect(h.view.selection == Self.initial)
   }
 
+  /// 工具栏的把手（issue #65）在遮罩里的中心点
+  private static func gripCenter(_ h: Harness) throws -> CGPoint {
+    let toolbar = try #require(h.toolbar)
+    func find(_ view: NSView) -> BarGrip? {
+      view as? BarGrip ?? view.subviews.firstNonNil(find)
+    }
+    let grip = try #require(find(toolbar))
+    return grip.convert(CGPoint(x: grip.bounds.midX, y: grip.bounds.midY), to: h.view)
+  }
+
+  /// 按在不接按下的子视图上（把手、栏的空隙）：同 AppKit，事件发给命中的视图，它顺着响应链交给遮罩
+  private static func forwardDrag(
+    _ h: Harness, from start: CGPoint, by delta: CGVector = .zero, clicks: Int = 1
+  ) throws {
+    let hit = try #require(h.window.contentView?.hitTest(start))
+    #expect(!(hit is NSControl) && hit !== h.view, "命中了 \(hit)")
+    hit.mouseDown(with: h.event(.leftMouseDown, start, clicks: clicks))
+    let end = CGPoint(x: start.x + delta.dx, y: start.y + delta.dy)
+    if delta != .zero {
+      for step in 1...4 {
+        let t = CGFloat(step) / 4
+        hit.mouseDragged(
+          with: h.event(
+            .leftMouseDragged, CGPoint(x: start.x + delta.dx * t, y: start.y + delta.dy * t)))
+      }
+    }
+    hit.mouseUp(with: h.event(.leftMouseUp, end, clicks: clicks))
+  }
+
+  // issue #65：按住把手（或按钮之间的空隙）拖，栏跟着走，选区、标注、工具都不动；之后挪选区栏留在原地；双击把手回到贴着
+  // 选区的位置；重新选区域也回去
+  @Test func toolbarDragsByGripAndResets() throws {
+    let h = Harness()
+    h.view.select(CGRect(x: 200, y: 200, width: 600, height: 400))
+    h.view.tool = .rectangle
+    let toolbar = try #require(h.toolbar)
+    let auto = toolbar.frame.origin
+    #expect(toolbar.isBlank(at: h.view.convert(try Self.gripCenter(h), to: toolbar)))
+    let rectangle = try #require(toolbar.button(for: .tool(.rectangle)))
+    #expect(!toolbar.isBlank(at: rectangle.convert(CGPoint(x: 16, y: 16), to: toolbar)))
+    try Self.forwardDrag(h, from: try Self.gripCenter(h), by: CGVector(dx: 0, dy: 300))
+    #expect(toolbar.frame.origin == CGPoint(x: auto.x, y: auto.y + 300))
+    #expect(toolbar.isShown)
+    #expect(h.view.selection == CGRect(x: 200, y: 200, width: 600, height: 400))
+    #expect(h.view.annotations.isEmpty && h.view.tool == .rectangle)
+    // 样式托盘跟着栏：栏挪到选区中线上面，托盘叠在栏上面
+    let tray = try #require(h.styleBar)
+    #expect(tray.frame.minY >= toolbar.frame.maxY)
+    // 挪选区（不拿工具）：栏留在拖到的地方
+    h.view.tool = nil
+    h.drag(CGPoint(x: 300, y: 300), CGPoint(x: 320, y: 310))
+    #expect(h.view.selection == CGRect(x: 220, y: 210, width: 600, height: 400))
+    #expect(toolbar.frame.origin == CGPoint(x: auto.x, y: auto.y + 300))
+    // 双击把手：回到贴着（挪过的）选区
+    try Self.forwardDrag(h, from: try Self.gripCenter(h), clicks: 2)
+    #expect(toolbar.frame.origin == CGPoint(x: auto.x + 20, y: auto.y + 10))
+    // 拖出屏幕：夹回屏内 10
+    try Self.forwardDrag(h, from: try Self.gripCenter(h), by: CGVector(dx: -2000, dy: -2000))
+    #expect(toolbar.frame.origin == CGPoint(x: 10, y: 10))
+    // 重新选区域（D、单击窗口都走 select）：回到贴着选区
+    h.view.select(CGRect(x: 200, y: 200, width: 600, height: 400))
+    #expect(toolbar.frame.origin == auto)
+    // 按钮之间的空隙也能拖（撤销钮和重做钮之间的 2 pt）
+    let undo = try #require(toolbar.button(for: .undo))
+    let gap = undo.convert(CGPoint(x: undo.bounds.maxX + 1, y: undo.bounds.midY), to: h.view)
+    try Self.forwardDrag(h, from: gap, by: CGVector(dx: 30, dy: 0))
+    #expect(toolbar.frame.origin == CGPoint(x: auto.x + 30, y: auto.y))
+    // 右键回到待选、重新框：回到贴着新选区
+    h.view.rightMouseDown(with: h.event(.rightMouseDown, CGPoint(x: 100, y: 100)))
+    h.drag(CGPoint(x: 200, y: 200), CGPoint(x: 800, y: 600))
+    #expect(toolbar.frame.origin == auto)
+  }
+
+  // issue #65：H 藏起工具栏、样式托盘和尺寸胶囊，快捷键、画标注照常，再按一次回来（录屏不管 H：perform 里 annotates 挡着）
+  @Test func hideKeyTogglesBars() throws {
+    let h = Harness()
+    h.makeSelection()
+    h.view.tool = .rectangle
+    let toolbar = try #require(h.toolbar)
+    let tray = try #require(h.styleBar)
+    let size = try #require(h.sizeField)
+    #expect(toolbar.isShown && tray.isShown && !size.isHidden)
+    h.key(kVK_ANSI_H, "h")
+    #expect(!toolbar.isShown && !tray.isShown && size.isHidden)
+    #expect(h.view.announcement?.contains("H") == true)
+    h.key(kVK_ANSI_2, "2")
+    #expect(h.view.tool == .ellipse)
+    h.drag(CGPoint(x: 350, y: 250), CGPoint(x: 450, y: 350))
+    #expect(h.view.annotations.count == 1)
+    #expect(!toolbar.isShown && size.isHidden)
+    h.key(kVK_ANSI_H, "h")
+    #expect(toolbar.isShown && tray.isShown && !size.isHidden)
+  }
+
   // 认元素（2026-11-08 拍板）：悬停停在最小那层，滚轮往上大一层、往下小一层（到窗口为止），单击选中停着的那层
   @Test func hoverPicksSmallestElementAndWheelChangesLayer() {
     let window = CGRect(x: 100, y: 100, width: 600, height: 500)

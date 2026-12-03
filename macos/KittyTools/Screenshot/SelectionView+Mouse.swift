@@ -67,7 +67,18 @@ extension SelectionView {
       session.activate(self)
       mouse = point
     }
-    // 两条栏的按钮间隙、边距、分隔线不接事件，会顺着响应链落到这里：当作点在栏上，什么也不做
+    // 工具栏上没按钮的地方（把手、按钮间隙、两头、分隔线）不接事件，顺着响应链落到这里：按住拖是挪开工具栏，双击回到
+    // 贴着选区的位置（issue #65）。按钮自己接点按，到不了这里
+    if let toolbar, toolbar.isShown, toolbar.frame.contains(point) {
+      if event.clickCount == 2 {
+        toolbarOrigin = nil
+        return
+      }
+      NSCursor.closedHand.set()
+      drag = .moveToolbar(start: point, origin: toolbar.frame.origin)
+      return
+    }
+    // 别的栏（样式托盘、菜单、译文卡片）的间隙、边距同样落到这里：当作点在栏上，什么也不做
     if isOverBars(point) { return }
     // 在输入文字时点了输入框外面：先把文字收下，这一下不做别的
     if editor != nil { return endEditing() }
@@ -167,6 +178,9 @@ extension SelectionView {
       resize(handle, from: original, to: point)
     case .annotate?, .moveAnnotation?, .resizeAnnotation?:
       dragAnnotation(to: point)
+    case .moveToolbar(let start, let origin)?:
+      NSCursor.closedHand.set()
+      toolbarOrigin = CGPoint(x: origin.x + point.x - start.x, y: origin.y + point.y - start.y)
     case nil:
       break
     }
@@ -338,7 +352,7 @@ extension SelectionView {
         replace(original)
       }
       recordUndo(from: before)
-    case .move?, .resize?, nil:
+    case .move?, .resize?, .moveToolbar?, nil:
       break
     }
     if adjusts { refreshCursor() }
@@ -366,6 +380,12 @@ extension SelectionView {
     guard isAdjusting, let selection, let point = mouse else { return NSCursor.crosshair.set() }
     if let translationCard, translationCard.hasText(at: point, in: self) {
       return NSCursor.iBeam.set()
+    }
+    // 工具栏上拖得动的地方（没按钮的）是张开的手（issue #65）
+    if let toolbar, toolbar.isShown, toolbar.frame.contains(point),
+      toolbar.isBlank(at: convert(point, to: toolbar))
+    {
+      return NSCursor.openHand.set()
     }
     if isOverControls(point) { return NSCursor.arrow.set() }
     if pickingColor { return NSCursor.crosshair.set() }

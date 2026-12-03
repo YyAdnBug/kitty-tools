@@ -450,6 +450,7 @@ struct ShortcutsSheet: View {
           Entry(String(localized: "⌘方向键"), text: "把那条边往外推（按住 ⇧ 10 点）"),
           Entry(String(localized: "⌥方向键"), text: "把那条边往里收（按住 ⇧ 10 点）"),
           Entry(key(.pickColor), text: "复制放大镜里的色值"),
+          Entry(key(.hideBars), text: "隐藏 / 显示工具栏（按住工具栏左头的把手能拖开，双击回原位）"),
           Entry("Esc", text: "逐级退出，最后取消截图"),
         ]),
       // mac-whisker §6 截图「工具」「标注编辑」

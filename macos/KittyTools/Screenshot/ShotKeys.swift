@@ -1,6 +1,6 @@
 // 截图时的快捷键（2026-11-06 用户：「截图之后的工具条支持自定义快捷键」；拍板页 A1–A5 全部按推荐）：
 // 工具栏上看得到的都能改——十种标注工具、钉图、长截图、识字、录屏、拷贝、存储、另存为、撤销、重做，加上同样是单字母的
-// 「上次区域」「取色」。Esc ↩ ⌫ Tab 空格、方向键、⌘D、标注遮罩的缩放键固定不改（reserved）。
+// 「上次区域」「取色」，和藏起工具栏的 H（issue #65）。Esc ↩ ⌫ Tab 空格、方向键、⌘D、标注遮罩的缩放键固定不改（reserved）。
 // 截图框选（SelectionView）和标注遮罩（ScrollCanvas、AnnotateOverlay）用同一份；长截图面板没有工具栏，不变。
 // 存在偏好的 shotkey.<名字>（同全局快捷键：组合的 JSON，空数据 = 清除了，没存过 = 默认），跟设置导出 / 导入、同步的
 // 「快捷键」一类走（SettingsArchive 里记成 shot.<名字>，同步里是 shotkey:<名字>；0.7.2 及之前都不认、原样忽略）。
@@ -14,6 +14,8 @@ enum ShotKey: String, CaseIterable {
   case copy, save, saveAs, pin, recognize, scroll, record, undo, redo, lastRegion, pickColor
   /// 标注遮罩（长截图、截图历史的改标注）里的裁剪（第四轮体检 X17，默认 X，Windows 同一个键）
   case crop
+  /// 截图框选时藏起 / 叫回工具栏、样式托盘和尺寸胶囊（issue #65，默认 H）。只在截图框选里有，标注遮罩、录屏不管它
+  case hideBars
 
   /// 设置页的两组：十种标注工具，出图和别的
   static var tools: [ShotKey] { Annotation.Tool.allCases.map { ShotKey($0) } }
@@ -54,6 +56,7 @@ enum ShotKey: String, CaseIterable {
     case .lastRegion: String(localized: "选中上次的区域")
     case .pickColor: String(localized: "复制放大镜里的色值")
     case .crop: String(localized: "裁剪")
+    case .hideBars: String(localized: "隐藏 / 显示工具栏")
     default: ""
     }
   }
@@ -74,6 +77,7 @@ enum ShotKey: String, CaseIterable {
     case .lastRegion: "arrow.counterclockwise"
     case .pickColor: "eyedropper"
     case .crop: "crop"
+    case .hideBars: "eye.slash"
     default: "keyboard"
     }
   }
@@ -96,6 +100,7 @@ enum ShotKey: String, CaseIterable {
       case .lastRegion: (kVK_ANSI_D, 0)
       case .pickColor: (kVK_ANSI_C, 0)
       case .crop: (kVK_ANSI_X, 0)
+      case .hideBars: (kVK_ANSI_H, 0)
       default: (kVK_ANSI_1, 0)
       }
     return HotKey(keyCode: code, modifiers: modifiers)
