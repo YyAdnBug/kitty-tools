@@ -3,8 +3,9 @@
 // 注册失败（-9868 等）或录制时的提示用 systemOrange 小字写在那一行下面；连按两下缺辅助功能授权时再给一个「去授权」；
 // 默认键在这台的键盘布局下会吞字母、没设键的（第五轮体检 E9，HotKeyAction.withheldNote）也写一行。
 // 全局的下面是「截图时」两组（2026-11-06 拍板 A3，ShotKeys）：标注工具、出图和操作，只在截图框选和标注里有效；
-// 截图功能关着时不列，录屏那一行跟着录制功能；第二组底下「全部恢复默认」（第五轮体检 U5：先存一份旧的，岛上给「撤销」）。
-// 剪贴板、启动器、翻译浮窗里的按键不写进页里，一句话 +「查看全部快捷键…」打开速查表（N11）。
+// 截图功能关着时不列，录屏那一行跟着录制功能。
+// 剪贴板、启动器、翻译浮窗里的按键不写进页里，一句话 +「查看全部快捷键…」打开速查表（N11）；这一组页脚右边「全部恢复默认」
+// 管整页的键（第五轮体检 U5：先存一份旧的，岛上给「撤销」；issue #67 之前只管截图时的、放在截图那组底下，删掉的全局键点了不回来）。
 // 最下面「在这些 App 里停用」（HotKeyBlockSection，2026-11-10）。
 // 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
 // 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
@@ -73,15 +74,7 @@ struct HotkeysTab: View {
           Text("截图时：出图和操作")
             .settingsAnchor(.hotkeysShotOutput)
         } footer: {
-          HStack(alignment: .firstTextBaseline) {
-            SectionFootnote("↩ 拷贝、Esc 退出、⌫ 删除标注、方向键微调、⌘D 复制标注固定不改。")
-            Spacer(minLength: 8)
-            Button("全部恢复默认", action: resetShotKeys)
-              .buttonStyle(.plain)
-              .foregroundStyle(Style.brandInk)
-              .pointerStyle(.link)
-              .font(.subheadline)
-          }
+          SectionFootnote("↩ 拷贝、Esc 退出、⌫ 删除标注、方向键微调、⌘D 复制标注固定不改。")
         }
       }
       Section {
@@ -93,8 +86,16 @@ struct HotkeysTab: View {
         }
         .settingsAnchor(.hotkeysPanels)
       } footer: {
-        SectionFootnote(
-          "点录制框后按下新组合，或者快速连按两下 ⌘ ⌥ ⌃ ⇧ 中的一个；Esc 取消，⌫ 清除，右键可恢复默认。连按两下要「辅助功能」授权。")
+        HStack(alignment: .firstTextBaseline) {
+          SectionFootnote(
+            "点录制框后按下新组合，或者快速连按两下 ⌘ ⌥ ⌃ ⇧ 中的一个；Esc 取消，⌫ 清除，右键可恢复默认。连按两下要「辅助功能」授权。")
+          Spacer(minLength: 8)
+          Button("全部恢复默认", action: resetAll)
+            .buttonStyle(.plain)
+            .foregroundStyle(Style.brandInk)
+            .pointerStyle(.link)
+            .font(.subheadline)
+        }
       }
       HotKeyBlockSection(center: center)
     }
@@ -102,18 +103,18 @@ struct HotkeysTab: View {
     .settingsScrollTarget()
   }
 
-  /// 截图时的键全部换回默认（U5）：先存一份旧的，岛上「已恢复默认」带「撤销」，撤销时整份放回。本来就都是默认的不弹岛
-  private func resetShotKeys() {
-    let before = ShotKey.snapshot()
-    for key in ShotKey.allCases { key.set(key.defaultKey) }
+  /// 这一页的键（全局的和截图时的）全部换回默认（U5；issue #67）：先存一份旧的，岛上「已恢复默认」带「撤销」，撤销时整份放回。
+  /// 本来就都是默认的不弹岛
+  private func resetAll() {
+    let before = HotKeyAction.resetAll()
     reloadKeys()
     guard !before.isEmpty else { return }
     island?.show(
-      "已恢复默认", detail: "截图时的 \(before.count) 个快捷键", tone: .success,
+      "已恢复默认", detail: "\(before.count) 个快捷键", tone: .success,
       symbol: "arrow.counterclockwise.circle.fill",
       actions: [
         .init("撤销") {
-          ShotKey.restore(before)
+          HotKeyAction.restore(before)
           reloadKeys()
         }
       ])

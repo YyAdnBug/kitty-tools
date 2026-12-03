@@ -2288,6 +2288,13 @@ struct SnapshotProbeTests {
     try snapshot(
       root(list), size: NSSize(width: 780, height: 1000), dark: false,
       to: "\(out)/settings-status-hotkeys.png")
+    // 滚到底：「面板里的按键」那组页脚右边「全部恢复默认」（issue #67 起管整页，截图那组底下不再有）
+    for dark in [false, true] {
+      try snapshot(
+        HotkeysTab(center: hotKeys), size: NSSize(width: 590, height: 560), dark: dark,
+        to: "\(out)/settings-hotkeys-bottom\(dark ? "-dark" : "").png"
+      ) { Self.scrollToBottom($0) }
+    }
     // 新装时会吞字母、替用户空着的默认键（第五轮体检 E9）：那一行下面写为什么空着（录制框里照旧是 Dev 版现在的键）
     let swallowed: [HotKeyAction: Character] = [.clipboard: "ç", .screenshot: "å"]
     for dark in [false, true] {

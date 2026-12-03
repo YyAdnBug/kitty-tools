@@ -584,6 +584,27 @@ enum HotKeyAction: String, CaseIterable {
     hotKey.flatMap { try? JSONEncoder().encode($0) } ?? Data()
   }
 
+  /// 设置 › 快捷键「全部恢复默认」（第五轮体检 U5；issue #67 起全局动作的也算，原来只管截图时的，删掉的全局键点了不回来）：
+  /// 全局动作和截图时的键里存着的（改过的、清除了的空数据）删掉、回到「没存过」= 默认，交回原样给「撤销」；空的 = 本来就都是默认的。
+  /// 关着的功能、没添加的插件的也删：留着的话它的键可能正是某个默认键，resolve 会把那一行让成空的。删不写默认值（同 ShotKey.set，
+  /// 同步那边「改回默认 = 删掉这一条」），E9 替这台 Mac 空着的默认键照旧空着
+  static func resetAll(in defaults: UserDefaults = .standard) -> [String: Data] {
+    var before: [String: Data] = [:]
+    for key in allCases.map(\.prefsKey) + ShotKey.allCases.map(\.prefsKey) {
+      guard let data = defaults.data(forKey: key) else { continue }
+      before[key] = data
+      defaults.removeObject(forKey: key)
+    }
+    return before
+  }
+
+  /// 撤销 resetAll：只放回现在还是「没存过」的，恢复默认之后又录的、同步落下的不盖
+  static func restore(_ before: [String: Data], in defaults: UserDefaults = .standard) {
+    for (key, data) in before where defaults.data(forKey: key) == nil {
+      defaults.set(data, forKey: key)
+    }
+  }
+
   /// stored：各动作存的数据（nil = 没存过）。没存过取默认，但默认键已被别的动作自己设走时让给它、这个当没设：
   /// 改了默认键（A15 输入翻译 ⌘⇧I → ⌥T）以后，早先把 ⌥T 手动给了别的动作的人不该被新默认顶掉（抢先注册会让那个动作
   /// 每次启动都注册失败）。只比别的动作存下的值，不递归取默认。withheld：这台 Mac 上替用户空着的默认键（E9），没存过也当没设

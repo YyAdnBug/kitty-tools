@@ -121,20 +121,6 @@ enum ShotKey: String, CaseIterable {
     }
   }
 
-  /// 改过的键（偏好里存着的）原样拷一份：设置 › 快捷键「全部恢复默认」的撤销用（第五轮体检 U5）。空的 = 本来就都是默认的
-  static func snapshot(in defaults: UserDefaults = .standard) -> [ShotKey: Data] {
-    var stored: [ShotKey: Data] = [:]
-    for key in allCases { stored[key] = defaults.data(forKey: key.prefsKey) }
-    return stored
-  }
-
-  /// 换回 snapshot 拷的那几个：只放回现在还是「没存过」（恢复默认之后没再动过）的，之后又录的、同步落下的不盖
-  static func restore(_ snapshot: [ShotKey: Data], in defaults: UserDefaults = .standard) {
-    for (key, data) in snapshot where defaults.data(forKey: key.prefsKey) == nil {
-      defaults.set(data, forKey: key.prefsKey)
-    }
-  }
-
   /// 悬停提示、菜单、速查表里写的键（清除了是 nil）
   var label: String? { key()?.display }
 

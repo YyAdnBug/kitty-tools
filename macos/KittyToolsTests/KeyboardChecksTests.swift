@@ -235,34 +235,54 @@ struct KeyboardChecksTests {
     #expect(ShotKey.isReserved(HotKey(keyCode: kVK_Escape, modifiers: 0), typing: "\u{1b}"))
   }
 
-  /// 「全部恢复默认」的撤销（U5）：拷下改过的那几个，恢复默认后放回；只放回现在还是「没存过」的——恢复默认之后又录的、
-  /// 同步落下的不盖；拷的时候就是默认的不动
-  @Test func shotKeysRestoreAfterReset() throws {
+  /// 「全部恢复默认」（U5；issue #67）：全局动作和截图时的键一起回到默认——删掉的「剪贴板历史」回到 ⌥C，关着的功能占着的
+  /// 默认键也让出来（录音拿走了录屏的 ⌥R）；热键中心 reload 注册的就是 resolve 出来的这个。撤销只放回现在还是「没存过」的：
+  /// 恢复默认之后又录的、同步落下的不盖；拷的时候就是默认的不动
+  @Test func resetAllRestoresEveryHotKey() throws {
     let suite = "kitty-test-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    #expect(ShotKey.snapshot(in: defaults).isEmpty)
+    let resolved = { (action: HotKeyAction) in
+      action.resolve(withheld: HotKeyAction.withheld(in: defaults)) {
+        defaults.data(forKey: $0.prefsKey)
+      }
+    }
+    #expect(HotKeyAction.resetAll(in: defaults).isEmpty)
+    defaults.set(HotKeyAction.stored(nil), forKey: HotKeyAction.clipboard.prefsKey)
+    defaults.set(
+      HotKeyAction.stored(HotKeyAction.screenRecord.defaultHotKey),
+      forKey: HotKeyAction.audioRecord.prefsKey)
+    #expect(resolved(.clipboard) == nil)
+    #expect(resolved(.screenRecord) == nil)
     let pin = HotKey(keyCode: kVK_ANSI_P, modifiers: 0)
     ShotKey.pin.set(pin, in: defaults)
     ShotKey.crop.set(nil, in: defaults)
-    let before = ShotKey.snapshot(in: defaults)
-    #expect(Set(before.keys) == [.pin, .crop])
-    for key in ShotKey.allCases { key.set(key.defaultKey, in: defaults) }
-    #expect(ShotKey.pin.key(in: defaults) == ShotKey.pin.defaultKey)
+
+    let before = HotKeyAction.resetAll(in: defaults)
+    #expect(
+      Set(before.keys) == [
+        HotKeyAction.clipboard.prefsKey, HotKeyAction.audioRecord.prefsKey, ShotKey.pin.prefsKey,
+        ShotKey.crop.prefsKey,
+      ])
+    for action in HotKeyAction.allCases { #expect(resolved(action) == action.defaultHotKey) }
+    for key in ShotKey.allCases { #expect(key.key(in: defaults) == key.defaultKey) }
+    #expect(HotKeyAction.resetAll(in: defaults).isEmpty)
+
     // 恢复默认之后：拷贝改了一个新键（拷的时候是默认），裁剪又录了一个（拷的时候是清除了）
     let copyKey = HotKey(keyCode: kVK_ANSI_K, modifiers: cmdKey)
     let cropKey = HotKey(keyCode: kVK_ANSI_J, modifiers: 0)
     ShotKey.copy.set(copyKey, in: defaults)
     ShotKey.crop.set(cropKey, in: defaults)
-    ShotKey.restore(before, in: defaults)
+    HotKeyAction.restore(before, in: defaults)
+    #expect(resolved(.clipboard) == nil)
+    #expect(resolved(.audioRecord) == HotKeyAction.screenRecord.defaultHotKey)
     #expect(ShotKey.pin.key(in: defaults) == pin)
     #expect(ShotKey.crop.key(in: defaults) == cropKey)
     #expect(ShotKey.copy.key(in: defaults) == copyKey)
     // 没被后来改过的：清除了的放回成清除了
-    for key in ShotKey.allCases { key.set(key.defaultKey, in: defaults) }
-    ShotKey.restore(before, in: defaults)
+    _ = HotKeyAction.resetAll(in: defaults)
+    HotKeyAction.restore(before, in: defaults)
     #expect(ShotKey.crop.key(in: defaults) == nil)
-    #expect(Set(ShotKey.snapshot(in: defaults).keys) == [.pin, .crop])
   }
 
   /// 装没成的原因（E10）：断网、服务器不是 200、校验值对不上 = 网络（给重试）；没空间（错误链上哪一层说的都算）、写不了临时文件 /

@@ -28441,28 +28441,6 @@
         }
       }
     },
-    "截图时的 %lld 个快捷键" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld screenshot shortcut"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld screenshot shortcuts"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "截图时的按键能自己改" : {
       "localizations" : {
         "en" : {
