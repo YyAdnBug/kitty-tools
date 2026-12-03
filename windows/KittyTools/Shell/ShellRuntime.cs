@@ -1799,5 +1799,7 @@ internal sealed class ShellRuntime
                 .Concat((settings.LauncherCommandHotKeys ?? new Dictionary<string, string>())
                     .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                     .Select(pair => $"{pair.Key}={pair.Value}"))
-                .Concat(settings.LauncherCommandsOff ?? new List<string>()));
+                .Concat(settings.LauncherCommandsOff ?? new List<string>())
+                // 用 Win+V 打开剪贴板（issue #66）：一改就重注册，钩子跟着 RegisterAll 起停
+                .Append($"winv:{settings.ClipboardWinV}"));
 }

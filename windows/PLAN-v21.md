@@ -144,6 +144,7 @@ mac 的全部 `hotkey:*` 和 `shotkey:*`，以及以后 mac 新加、这一版�
   `NotesDeckHintShown` `NotesRecentColors` `LauncherRecentCurrencies` `StatusScreenLastPreset` `RemindersState` `SettingsCollapsedGroups`
   `SettingsShowsOffFeatures`）。
 - mac 也不同步的：`ScreenshotToolStyles`（mac 没注册默认值，不导出也不同步）。
+- Windows 独有、装在这台电脑上的：`ClipboardWinV`（用 Win+V 打开剪贴板，issue #66，2026-12-03 补；会装键盘钩子，别的电脑不该替这台打开）。
 - 已经各自成一类的：`TranslateServices`、`LauncherSearchEngines`、`StatusScreenPresets`、`Reminders`（mac 也是）。
 
 ### 快捷键：动作编号对照（D2 选 B 时才用得上）

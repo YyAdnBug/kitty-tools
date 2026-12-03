@@ -4,6 +4,7 @@
 // 规则和上次一样就什么都不做，不一样只动变了的那几个 id（失败原因留着，设置页那几行橙字不闪）。
 // 截图框选、录快捷键这些时候 UnregisterAll 停着全部热键，这期间前台变了只记规则，RegisterAll 时按那时的前台注册。
 // 设成连按两下修饰键的（PLAN-v18 L9，HotKeyRules.IsDoubleTap）不走 RegisterHotKey，交给 ModifierTapListener（Raw Input）。
+// 「用 Win+V 打开剪贴板」（issue #66）也不走 RegisterHotKey（系统占着），交给 WinVHook（低级钩子），起停同上。
 // 启动器每条命令的快捷键（PLAN-v18 L3）也在这里注册：动作名是「cmd:编号」，热键号从 1000 起、每条命令这次运行里一个固定的号、不复用；
 // 停用名单选「全部」时连它们一起停（PLAN-v17 H3），只停几个的不管它们。
 using System.Diagnostics;
@@ -102,7 +103,7 @@ internal sealed class HotKeyManager
             RegisterBinding(CommandHotKeyId(command), CommandPrefix + command, binding, _rule?.BlocksCommands == true);
         }
 
-        SyncTaps();
+        SyncListeners();
         LastApplyMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
@@ -119,8 +120,8 @@ internal sealed class HotKeyManager
         _failures.Clear();
         _blocked.Clear();
         _taps.Clear();
-        SyncTaps();
         _suspended = true;
+        SyncListeners();
     }
 
     /// <summary>
@@ -188,7 +189,7 @@ internal sealed class HotKeyManager
             }
         }
 
-        SyncTaps();
+        SyncListeners();
         LastApplyMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         Log.Info($"hotkey.block-applied rule={(rule is null ? "none" : rule.AllActions ? "all" : rule.Only.Count.ToString())} ms={LastApplyMilliseconds:F2}");
     }
@@ -262,7 +263,17 @@ internal sealed class HotKeyManager
         }
     }
 
-    private void SyncTaps() => ModifierTapListener.Set(_taps, OnDoubleTap);
+    /// <summary>不走 RegisterHotKey 的那两样跟着此刻的状态起停：连按两下的监听、Win+V 的钩子。</summary>
+    private void SyncListeners()
+    {
+        ModifierTapListener.Set(_taps, OnDoubleTap);
+        // 用 Win+V 打开剪贴板（issue #66）：设置开着、剪贴板功能开着、没停着（截图、录快捷键、状态屏）、前台不在停用名单里才装钩子；
+        // 和剪贴板自己的键（默认 Alt+C）设没设、注册成没成无关。
+        WinVHook.Set(
+            SettingsService.Current.ClipboardWinV && !_suspended && Features.IsOnFor(HotKeyActions.Clipboard) &&
+                _rule?.Blocks(HotKeyActions.Clipboard) != true,
+            () => Fire(HotKeyActions.Clipboard));
+    }
 
     private void OnDoubleTap(string action)
     {

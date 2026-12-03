@@ -124,6 +124,22 @@ public static class HotKeyRules
         _ => null,
     };
 
+    /// <summary>
+    /// 录上之后那一行下面的提醒：连按两下 Alt / Shift 的副作用（D6），和 Ctrl+空格（issue #66：中文输入法常拿它切换输入法，
+    /// 注册成全局热键后切换就到不了输入法；照样让设，只提醒）。没有要提醒的 null。
+    /// </summary>
+    public static string? Hint(uint virtualKey, HotKeyModifiers modifiers)
+    {
+        if (IsDoubleTap(virtualKey, modifiers))
+        {
+            return DoubleTapHint(virtualKey);
+        }
+
+        return virtualKey == VkSpace && modifiers == HotKeyModifiers.Control
+            ? "中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样"
+            : null;
+    }
+
     private static string DoubleTapName(uint virtualKey) => virtualKey switch
     {
         0x11 => "Ctrl",

@@ -10,7 +10,12 @@
 
 ## issue #66（外部反馈，0.4.0，2026-12-03）
 
-反馈三条：用 Win+V 打开剪贴板、启动器能设成 Ctrl+空格、启动器里鼠标点选一个应用后按 Enter 打不开。前两条等用户拍板，拍板后另写；第三条审查方在 Mac 上改了，**没编译**。
+反馈三条：用 Win+V 打开剪贴板、启动器能设成 Ctrl+空格、启动器里鼠标点选一个应用后按 Enter 打不开。
+三条审查方都在 Mac 上写了，**都没编译**（R117–R119）；Win+V、Ctrl+空格 用户 2026-12-03「全部按推荐」。进哪一版、更新日志怎么写等用户定（0.5.0 的包已经打好、没发），
+核验完 `STATUS.md`「现在能做什么」的剪贴板那条补一句 Win+V。
+
+**给 Windows agent**：`git fetch origin`，把分支 `claude/issue-66-win-launcher-7d8721` 并进本地 `windows`（从 `e0840fe7` 切的），
+Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照下面三条和 HANDTEST 2170–2184 真机测；编译错直接修，改了什么在对应条目下面写一句。
 
 ### R117 启动器点选一行后按 Enter（待核验）
 
@@ -21,6 +26,31 @@
   2. 复现得出来就在 Enter 那一刻打日志看 `FocusManager.GetFocusedElement(XamlRoot)` 是谁、`_selected` 是几，确认这一句修好了；修不好照实际原因改，改完在这里写一句；
   3. 复现不出来也写上，审查方回头问反馈人。
 - **核验**：Debug x64 零警告、`dotnet test` 全过；HANDTEST 2170–2173。
+
+### R118 用 Win+V 打开剪贴板（待核验）
+
+- **做法**（用户拍板：可选、默认关）：设置 › 剪贴板「粘贴」一组第一行「用 Win+V 打开剪贴板」（`Settings.ClipboardWinV`，这台电脑自己的：不进同步对照表、不导出、不恢复默认，PLAN-v21 E 组补了一行）。
+  Win+V 归系统的剪贴板历史，RegisterHotKey 注册不上，所以是常驻的 `WH_KEYBOARD_LL`（`Shell/WinVHook.cs`，写法照 `Screenshot/EscapeKeyWatch.cs`：单独线程的消息循环），
+  只吞 Win+V 本身（判断在 Core `WinVKey`，单测 `WinVKeyTests`），吞了之后在钩子线程上 `Paster.TapUnassigned()` 敲一下 vkE8，免得松开 Win 弹开始菜单；打开剪贴板走 `HotKeyManager.Fire(clipboard)`（全屏游戏那条照样管）。
+- **起停**：`HotKeyManager.SyncListeners()`（原来的 `SyncTaps`，连按两下的监听也在里面）：设置开着、剪贴板功能开着、没停着（截图、录快捷键、状态屏）、
+  前台不在停用名单里才装。设置一改：`ShellRuntime.HotKeySignature` 里加了它 → 重注册 → 跟着起停。`UnregisterAll` 里 `_suspended = true` 挪到了同步之前（不然截图时钩子还装着）。
+- **要在真机上看的**：
+  1. 打开开关 → Win+V 打开 Kitty 的剪贴板、不弹系统的；再按一次收起；Win 松开时开始菜单不弹（Win11 和 Win10 虚拟机都看）；Win+Shift+V、单按 V 照旧。
+  2. 关掉开关 / 关掉剪贴板功能 / 前台是停用名单里的程序 / 截图框选中 / 设置窗录快捷键中：Win+V 回到系统的（日志 `winv.hook-off`）。
+  3. 管理员身份运行的窗口在前台时 Win+V 是系统的（预期如此）；系统剪贴板历史关着时按 Win+V 不弹「打开剪贴板历史」的那块。
+  4. 打字、游戏、远程桌面里键盘没有卡顿；`--a11y-audit`、内存探针、空闲 CPU 和上一批比（钩子线程空闲时不该有 CPU）。
+  5. 用 Windows 安全中心 / Defender 扫一遍 0.5.x 的包，记一句有没有报（常驻键盘钩子有被当成键盘记录的风险）。
+- **ponytail**：系统摘掉超时的钩子不通知，没做自检；每次重注册热键（截图结束、改快捷键……）会关掉重装一遍，真碰到了再加定时重装（文件头写着）。日志里截图前后会各有一对 `winv.hook-off` / `winv.hook-on`，是预期的。
+
+### R119 启动器（任何全局动作）设成 Ctrl+空格（待核验）
+
+- **做法**（用户拍板：照旧让设、录上时提醒）：录制框的规则本来就让设 Ctrl+空格（`HotKeyRules.Validate` 只拦 Win 组合）；`HotKeyRules.Hint` 把连按两下的提醒和 Ctrl+空格 的提醒合在一起，
+  快捷键页那一行下面写「中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样」。单测 `HintsCoverDoubleTapsAndCtrlSpace`。
+- **要在真机上看的**（读代码没法确认的两处）：
+  1. 微软拼音设成「Ctrl+空格 切换中英文」（或者系统「输入语言热键」里 Ctrl+空格 是开 / 关输入法）、设置窗里当前是中文输入法时，点启动器的录制框按 Ctrl+空格 → 录不录得上。
+     录不上的话录制期间临时挂一个低级键盘钩子收这一下（同 WinVHook 的写法），改完在这里写一句。
+  2. 录制框是个 Button，空格松开会触发 Click：录上 Ctrl+空格 之后看是不是又自己开始录了一次；是的话在 `box.Click` 里挡掉「刚录完那一下的空格松开」。
+  3. 设成 Ctrl+空格 之后在别的程序里按 → 打开启动器；那一行下面是这句提醒，录成别的键提醒消失。
 
 ## PLAN-v28（设置窗照 mac 0.10.1 的设置改版再对一遍，2026-11-27）
 
