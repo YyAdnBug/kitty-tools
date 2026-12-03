@@ -516,6 +516,10 @@ body::before {
 [data-os="windows"] .for-win {
   display: revert;
 }
+/* kbd 的 display 是作者样式，revert 会退回浏览器默认的 inline */
+[data-os="windows"] kbd.for-win {
+  display: inline-flex;
+}
 [data-os="windows"] .for-mac {
   display: none;
 }
