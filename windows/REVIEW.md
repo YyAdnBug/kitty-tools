@@ -8,6 +8,20 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## issue #66（外部反馈，0.4.0，2026-12-03）
+
+反馈三条：用 Win+V 打开剪贴板、启动器能设成 Ctrl+空格、启动器里鼠标点选一个应用后按 Enter 打不开。前两条等用户拍板，拍板后另写；第三条审查方在 Mac 上改了，**没编译**。
+
+### R117 启动器点选一行后按 Enter（待核验）
+
+- **改了什么**：`Launcher/LauncherPanel.xaml.cs` 的 `_list.ItemTapped` 末尾补一句 `FocusSearch()`——剪贴板面板点选后一直有这句（`ClipboardPanel.xaml.cs` 选中之后），启动器没有。
+- **根因没坐实**：Enter 在面板上收（`AddHandler(KeyDown, …, handledEventsToo: true)`）、按 `_selected` 执行，单击确实改了 `_selected`。WinUI 的 `ScrollViewer::OnPointerReleased`
+  在焦点不在它里面时会 `Focus(FocusState_Pointer)` 自己（IsTabStop=false 时转给它里面第一个能拿焦点的）；读代码看焦点出不了面板，Enter 应该照样到得了。所以：
+  1. **先在 0.4.0 上复现**（HANDTEST 2170 前面那段），记下是「点了没反应」「打开了别的行」还是「只是鼠标停着（悬停的底色 #0A 和选中的 #12 几乎一样，高对比度下一样）」；
+  2. 复现得出来就在 Enter 那一刻打日志看 `FocusManager.GetFocusedElement(XamlRoot)` 是谁、`_selected` 是几，确认这一句修好了；修不好照实际原因改，改完在这里写一句；
+  3. 复现不出来也写上，审查方回头问反馈人。
+- **核验**：Debug x64 零警告、`dotnet test` 全过；HANDTEST 2170–2173。
+
 ## PLAN-v28（设置窗照 mac 0.10.1 的设置改版再对一遍，2026-11-27）
 
 方案在 `PLAN-v28.md`（§1 逐页每一行放哪、§2 通用件 X1–X10、§3 五批、§4 拍板题）。用户：「windows 的设置界面还有好多和 macos 不一致呀，给指令让 windows agent 实现和优化」。
