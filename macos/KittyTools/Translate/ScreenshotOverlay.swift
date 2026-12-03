@@ -33,6 +33,9 @@ nonisolated enum ScreenshotOverlay {
     /// 从像素里量出来的第一行基线、行距（基线到基线）；没量（纯几何的单测）时按行框估
     var baseline: CGFloat?
     var pitch: CGFloat?
+    /// 从像素里量出来的真实单行墨迹高度（不含 Vision 行框余量）和单行垂直中心
+    var inkHeight: CGFloat?
+    var inkMidY: CGFloat?
     /// 段里的行内代码块：哪些词、长什么样；没有就 nil
     var code: Code?
     /// 近似纯色背景的闭合容器（像素）；没有可靠边界时 nil，仍走原来的文章排版。
@@ -142,9 +145,9 @@ nonisolated enum ScreenshotOverlay {
   private static let bodyTolerance: CGFloat = 0.2
   /// 译文太长时字号最多缩到基准的这么多（也不小于 minimumPoints），再长就借空白
   private static let shrinkFloor: CGFloat = 0.75
-  /// 去字的范围在段框外再扩多少（行高的倍数）：盖住抗锯齿的毛边、Vision 没框全的笔画，
-  /// 以及行内代码块比字宽出来、高出来的那截（约三成行高）
-  private static let erasePad: CGFloat = 0.3
+  /// 去字的范围在段框外再扩多少（行高的倍数）：盖住抗锯齿的毛边和 Vision 略紧的边缘，
+  /// 但不能扩太大把紧邻的图标抹掉；行内代码块的底框由 code.padding / above / below 单独扩展
+  private static let erasePad: CGFloat = 0.14
   /// 和所在那一小块的底色差过这么多才算字（0–1）：GitHub 深色页里行内代码块的底 (22,27,34) 和页面底 (1,4,9)
   /// 只差 25 / 255、描边差 32 / 255，都不算字；字和底色一般差一半以上
   private static let inkThreshold: CGFloat = 0.16
@@ -183,7 +186,8 @@ nonisolated enum ScreenshotOverlay {
     }
   }
 
-  /// 翻译前先区分容器与字色，再接段：标签不能混进正文，白色标题不能吞掉灰色正文。
+  /// 翻译前先剥离粘在行首的误认图标，再结合容器、字色、底色、分隔线和左侧图标来切段：
+  /// 标签不能混进正文，白色标题不能吞掉灰色副标题，带图标的菜单项不能合并成一大段。
   /// 只读图像，放在后台做；识别与翻译仍使用同一份 Segment，不改原文或让服务猜布局。
   @concurrent static func prepareSegments(of lines: [OCR.Line], in image: CGImage) async
     -> [Segment]
@@ -197,11 +201,24 @@ nonisolated enum ScreenshotOverlay {
       data: data.assumingMemoryBound(to: UInt8.self), width: context.width,
       height: context.height, bytesPerRow: context.bytesPerRow
     ).snapshot()
+    // 先过滤纯符号孤立行（如被 Vision 单独认成 `→` 的图标），再剥离粘在行首的误认图标前缀、
+    // 保护行尾的数字徽章（如 `Needs your review 0` 里的圆形 `0`），并用原图像素精准对齐左右边界
+    let cleaned = alignPixelBounds(
+      stripTrailingBadges(
+        stripLeadingIcons(
+          lines.filter { hasTranslatableContent($0.text) }, imageSize: size, in: original),
+        imageSize: size, in: original),
+      imageSize: size, in: original)
     var detector = ScreenshotRegions(width: image.width, height: image.height)
     var result: [Segment] = []
     var run: [OCR.Line] = []
+    var previousBox: CGRect?
+    var previousHeight: CGFloat = 0
+    var previousInkHeight: CGFloat?
     var previousContainer: CGRect?
     var previousInk: RGB?
+    var previousBackground: RGB?
+    var previousHasIcon = false
     func flush() {
       for var segment in segments(of: run, imageSize: size) {
         segment = measure(segment, in: original)
@@ -211,25 +228,237 @@ nonisolated enum ScreenshotOverlay {
       }
       run.removeAll(keepingCapacity: true)
     }
-    for line in lines {
+    for line in cleaned {
       guard let single = segments(of: [line], imageSize: size).first else { continue }
       let background = original.background(of: single.box, erasing: single.box)
       let container = detector.container(
         around: single.box, lineHeight: single.lineHeight, background: background,
         color: original.color)
       let ink = original.foreground(in: single.box, background: background)
+      let currentInkHeight = original.inkMetrics(in: single.box, background: background)?.height
+      let hasIcon = original.hasLeadingIcon(
+        leftOf: single.box, lineHeight: single.lineHeight, background: background)
+      let inkThresholdForSplit: CGFloat = container != nil ? 0.18 : 0.24
       let changedInk =
-        previousInk.flatMap { old in ink.map { old.distance(to: $0) > 0.18 } } ?? false
-      if !run.isEmpty, previousContainer != container || (container != nil && changedInk) {
+        previousInk.flatMap { old in ink.map { old.distance(to: $0) > inkThresholdForSplit } }
+        ?? false
+      let changedBackground =
+        previousBackground.map { $0.distance(to: background) > 0.045 } ?? false
+      let separatedByRule: Bool =
+        if let prev = previousBox {
+          original.hasHorizontalSeparator(
+            between: prev, and: single.box, background: background)
+        } else { false }
+      let iconMenuRows: Bool =
+        if let prev = previousBox, previousHasIcon, hasIcon {
+          abs(prev.minX - single.box.minX) <= max(previousHeight, single.lineHeight) * 0.6
+        } else { false }
+      // 标题和小号说明文字（如 `Views` vs `No saved views`）：仅当大字在上方、小字在下方（且非小写开头的段落尾行），
+      // 并且行高与实测墨迹高度同时明显跳变时断开，避免长文章中无降部行被误切。
+      var sizeJump = false
+      if previousHeight > 0, let pInk = previousInkHeight, let cInk = currentInkHeight, pInk > 0,
+        cInk > 0
+      {
+        let prevShort =
+          run.last.map { $0.text.split(whereSeparator: \.isWhitespace).count <= 4 } ?? false
+        let startsLower = line.text.first?.isLowercase == true
+        let upperBigger = previousHeight > single.lineHeight && pInk > cInk
+        sizeJump =
+          prevShort && upperBigger && !startsLower
+          && previousHeight > 1.32 * single.lineHeight
+          && pInk > 1.25 * cInk
+      }
+      if !run.isEmpty,
+        previousContainer != container || changedInk || changedBackground || separatedByRule
+          || iconMenuRows || sizeJump
+      {
         flush()
       }
       run.append(line)
+      previousBox = single.box
+      previousHeight = single.lineHeight
+      previousInkHeight = currentInkHeight
       previousContainer = container
       previousInk = ink
+      previousBackground = background
+      previousHasIcon = hasIcon
     }
     flush()
+    // 同一个闭合容器里如果包含多个水平并排的段（例如整条导航栏/过滤栏），
+    // 不能把里面的每个标签当成单独居中按钮（否则会被画到整个顶栏的正中间）。
+    var containerCounts: [CGRect: Int] = [:]
+    for seg in result {
+      if let c = seg.container { containerCounts[c, default: 0] += 1 }
+    }
+    for index in result.indices {
+      if let c = result[index].container, (containerCounts[c] ?? 0) > 1,
+        result[index].lineCount == 1, c.height <= result[index].lineHeight * 3.5
+      {
+        result[index].container = nil
+      }
+    }
     markHeadings(&result)
     return result
+  }
+
+  /// 剥离被 Vision 粘在行首的误认图标（如绿色 PR 图标被认成 `"I "`、人像被认成 `"& "` / `"8½ "`、胶囊边被认成 `") "`）。
+  /// 结合同列左对齐趋势、像素前景色差与符号特征判断，避免误伤真正的英文短词或列表记号。
+  private static func stripLeadingIcons(
+    _ lines: [OCR.Line], imageSize: CGSize, in original: Snapshot
+  ) -> [OCR.Line] {
+    guard imageSize.width > 0, imageSize.height > 0 else { return lines }
+    let pixelMinXs = lines.map { $0.box.minX * imageSize.width }
+    let pixelHeights = lines.map { $0.box.height * imageSize.height }
+
+    func alignedColumnX(for index: Int) -> CGFloat? {
+      let h = pixelHeights[index]
+      // 在其他行里找至少 2 行左对齐在当前行右侧的列边界
+      let candidates = pixelMinXs.enumerated().filter {
+        $0.offset != index && $0.element > pixelMinXs[index] + h * 0.45
+      }.map(\.element).sorted()
+      guard candidates.count >= 2 else { return nil }
+      let tol = max(4, h * 0.35)
+      var bestCluster: [CGFloat] = []
+      for i in candidates.indices {
+        let cluster = candidates[i...].prefix { $0 - candidates[i] <= tol }
+        if cluster.count > bestCluster.count { bestCluster = Array(cluster) }
+      }
+      return bestCluster.count >= 2 ? bestCluster[bestCluster.count / 2] : nil
+    }
+
+    return lines.enumerated().map { index, line in
+      guard let space = line.text.firstIndex(where: \.isWhitespace) else { return line }
+      let prefix = String(line.text[..<space])
+      let rest = String(line.text[space...]).trimmingCharacters(in: .whitespaces)
+      guard !prefix.isEmpty, prefix.count <= 3, !rest.isEmpty,
+        hasTranslatableContent(rest), !prefix.hasPrefix("#")
+      else { return line }
+      let isListMarker = OCR.listMarker(line.text) != nil
+
+      let pxBox = CGRect(
+        x: line.box.minX * imageSize.width, y: line.box.minY * imageSize.height,
+        width: line.box.width * imageSize.width, height: line.box.height * imageSize.height)
+      let h = max(1, pxBox.height)
+      // 找剩余正文的起点：优先用 words 里在 prefix 之后的第一个词的 minX
+      let firstRestWord = rest.matches(of: /[A-Za-z0-9_]+/).first.map { String($0.output) }
+      let matchedWord = line.words.first { word in
+        let wx = word.box.minX * imageSize.width
+        guard wx > pxBox.minX + h * 0.35 else { return false }
+        return firstRestWord.map { word.text.caseInsensitiveCompare($0) == .orderedSame } ?? true
+      }
+      let nextPxX =
+        matchedWord.map { $0.box.minX * imageSize.width }
+        ?? (pxBox.minX + min(pxBox.width * 0.35, h * CGFloat(prefix.count) * 0.75))
+      guard nextPxX > pxBox.minX + 2, nextPxX < pxBox.maxX - 4 else { return line }
+
+      let prefixRect = CGRect(
+        x: pxBox.minX, y: pxBox.minY, width: max(2, nextPxX - pxBox.minX), height: pxBox.height)
+      let restRect = CGRect(
+        x: nextPxX, y: pxBox.minY, width: max(2, pxBox.maxX - nextPxX), height: pxBox.height)
+      let bg = original.background(of: restRect, erasing: restRect)
+      let prefixInk = original.foreground(in: prefixRect, background: bg)
+      let restInk = original.foreground(in: restRect, background: bg)
+
+      // 信号 1：前缀与正文的像素前景色差明显（如绿色 PR 图标被认成 `"I "` 或 `"1) "` vs 白色标题）
+      let colorMismatch =
+        prefixInk.flatMap { p in restInk.map { p.distance(to: $0) > 0.22 } } ?? false
+      // 同色的合法列表记号（`•`、`- `、`1.`）保留给列表排版逻辑；异色的则是彩色图标误认
+      if isListMarker, !colorMismatch { return line }
+      // 信号 2：前缀突出到同列对齐边界左侧，而剩余正文起点正好落在该列左边界上
+      let columnSnap: Bool =
+        if let colX = alignedColumnX(for: index) {
+          abs(nextPxX - colX) <= max(6, h * 0.5)
+        } else { false }
+      // 信号 3：前缀不含英文字母/汉字（如 `&`、`)`、`8½`、`→`），且不是纯数字序号
+      let hasLetter = prefix.unicodeScalars.contains {
+        CharacterSet.letters.contains($0)
+      }
+      let isPureNumber = prefix.allSatisfy(\.isNumber)
+      let weirdSymbolPrefix = !hasLetter && !isPureNumber
+
+      guard colorMismatch || columnSnap || weirdSymbolPrefix else { return line }
+      // 剥离行首图标（如 `>`、`›`、`•`、绿色 PR 图标）后，用原图像素跳过第一个图标像素团与空白间隙，
+      // 精准定位到正文首字母的真实左边界，避免信 Vision 的估算词框把 `>` 箭头擦掉。
+      let pixelRestX = original.skipLeadingGlyph(
+        in: pxBox, startingAfter: pxBox.minX, background: bg)
+      let finalMinPxX = pixelRestX ?? nextPxX
+      let newMinX = min(line.box.maxX - 0.002, finalMinPxX / imageSize.width)
+      let newBox = CGRect(
+        x: newMinX, y: line.box.minY, width: max(0.001, line.box.maxX - newMinX),
+        height: line.box.height)
+      let newWords = line.words.filter { $0.box.midX >= newMinX - 0.002 }
+      return OCR.Line(text: rest, box: newBox, words: newWords)
+    }
+  }
+
+  /// 保护行尾的独立数字角标/胶囊（如 GitHub 的 `Needs your review 0`、`Waiting for review or checks 1`）：
+  /// Vision 常把右边的圆形 `0` 认成尾随 `o` 或 `0` 并吞进文字框，翻译时又把 `o`/`1` 丢掉导致角标被擦空。
+  /// 当末尾是孤立短数字或单个 `o`/`O`，且在原图像素里与正文之间存在明显空白间隙（>= 0.55 倍行高）时，
+  /// 把它从文本和行框里剥离出来，让原图数字胶囊 100% 完好保留。
+  private static func stripTrailingBadges(
+    _ lines: [OCR.Line], imageSize: CGSize, in original: Snapshot
+  ) -> [OCR.Line] {
+    guard imageSize.width > 0, imageSize.height > 0 else { return lines }
+    return lines.map { line in
+      guard let match = line.text.firstMatch(of: /\s+([0-9]{1,3}|[oO])$/) else { return line }
+      let head = String(line.text[..<match.range.lowerBound]).trimmingCharacters(in: .whitespaces)
+      guard head.count >= 3, hasTranslatableContent(head) else { return line }
+      let pxBox = CGRect(
+        x: line.box.minX * imageSize.width, y: line.box.minY * imageSize.height,
+        width: line.box.width * imageSize.width, height: line.box.height * imageSize.height)
+      let bg = original.background(of: pxBox, erasing: pxBox)
+      // 英文句子绝不会以孤立的小写字母 `o`/`O` 结尾（100% 是圆形 `0` 徽章被 Vision 误认），门槛放宽到 0.18h；
+      // 独立数字角标（如 `Waiting for review or checks 1`）门槛用 0.25h，避开正常句内空格
+      let suffix = String(match.output.1)
+      let isLetterO = suffix == "o" || suffix == "O"
+      let minGap = pxBox.height * (isLetterO ? 0.18 : 0.25)
+      // 从右往左跳过末尾胶囊像素团，找到前面正文真正的像素右边界
+      guard let textEndX = original.trimTrailingCluster(in: pxBox, background: bg, minGap: minGap),
+        textEndX > pxBox.minX + pxBox.height
+      else { return line }
+      let newMaxX = textEndX / imageSize.width
+      let newBox = CGRect(
+        x: line.box.minX, y: line.box.minY, width: max(0.002, newMaxX - line.box.minX),
+        height: line.box.height)
+      let newWords = line.words.filter { $0.box.midX <= newMaxX + 0.002 }
+      return OCR.Line(text: head, box: newBox, words: newWords)
+    }
+  }
+
+  /// 用原图像素精准校准每一行的左右边界：
+  /// ① 若右边界恰好切在最后一个单词中间（如 `Awaiting approval` 漏出 `roval`），沿同色墨迹向右补齐到空白列；
+  /// ② 若左边界把左侧紧邻的独立图标/箭头（与正文隔着一段纯底色间隙，且宽度像图标）误包进来，自动收紧到正文起点。
+  private static func alignPixelBounds(
+    _ lines: [OCR.Line], imageSize: CGSize, in original: Snapshot
+  ) -> [OCR.Line] {
+    guard imageSize.width > 0, imageSize.height > 0 else { return lines }
+    return lines.map { line in
+      let pxBox = CGRect(
+        x: line.box.minX * imageSize.width, y: line.box.minY * imageSize.height,
+        width: line.box.width * imageSize.width, height: line.box.height * imageSize.height)
+      let bg = original.background(of: pxBox, erasing: pxBox)
+      guard let ink = original.foreground(in: pxBox, background: bg) else { return line }
+      var minPx = pxBox.minX
+      var maxPx = pxBox.maxX
+      // 过滤掉无意包进左边缘的异色图标（如绿色 PR 图标被检测框左扩吃进白色标题框）
+      if let trimmedLeft = original.trimLeadingForeignColor(
+        in: pxBox, background: bg, ink: ink)
+      {
+        minPx = max(minPx, trimmedLeft)
+      }
+      // 若右边界切在同色文字墨迹上，向右延伸到连续空白列（最多 1.6 倍行高）
+      maxPx = original.extendRightThroughText(
+        from: maxPx, yRange: pxBox.minY...pxBox.maxY, maxStep: pxBox.height * 1.6,
+        background: bg, ink: ink)
+      // 若左边界切在同色文字墨迹上，向左补齐首字母（最多 0.5 倍行高）
+      minPx = original.extendLeftThroughText(
+        from: minPx, yRange: pxBox.minY...pxBox.maxY, maxStep: pxBox.height * 0.5,
+        background: bg, ink: ink)
+      let newBox = CGRect(
+        x: minPx / imageSize.width, y: line.box.minY,
+        width: max(0.002, (maxPx - minPx) / imageSize.width), height: line.box.height)
+      return OCR.Line(text: line.text, box: newBox, words: line.words)
+    }
   }
 
   private static func markHeadings(_ segments: inout [Segment]) {
@@ -266,6 +495,7 @@ nonisolated enum ScreenshotOverlay {
     isBlank: (CGRect, CGRect, CGRect) -> Bool = { _, _, _ in true }
   ) -> (spans: [Span], leftovers: [Int]) {
     let body = bodyLineHeight(segments)
+    let bodyInkHeight = bodyInkHeight(segments, body: body)
     let bodyPitch = bodyPitch(segments, body: body)
     let bounds = CGRect(origin: .zero, size: imageSize)
     var spans: [Span] = []
@@ -287,10 +517,14 @@ nonisolated enum ScreenshotOverlay {
           pixelsPerPoint: pixelsPerPoint, isBlank: isBlank)
         {
           spans.append(span)
-        } else {
-          leftovers.append(index)
+          continue
         }
-        continue
+        // 单行小控件按钮（如 50 字硬塞进小按钮）放不下时不能穿破按钮边框；
+        // 其余容器正文段（如弹窗多行说明）放不下时回退到下面的原位紧缩排法，不轻易放弃留英文。
+        if segment.isControl {
+          leftovers.append(index)
+          continue
+        }
       }
       let box = segment.box
       let others = segments.indices.filter { $0 != index }.map { segments[$0].box }
@@ -300,9 +534,12 @@ nonisolated enum ScreenshotOverlay {
       // 正文统一一个基准：行高和全图正文差不到两成的都按正文的行高定字号、行距
       let isBody = abs(segment.lineHeight - body) <= body * bodyTolerance
       let lineHeight = isBody ? body : segment.lineHeight
-      // 英文正文译成中文时，OCR 量到的是字面高度，先还原字体字号；其它语言和代码块保持原来的排法。
+      let effectiveInkHeight = isBody ? bodyInkHeight : segment.inkHeight
+      // 英文正文译成中文时，用实际源字形高度（正文统一参考串，非正文用自身字形和实测墨迹高度）还原字号，
+      // 避免把带降部的行高当成大写高度导致中文字号被过度放大。
       let calibrated = readingFontSize(
-        source: segment.text, translation: text, lineHeight: lineHeight,
+        source: segment.text, referenceSample: isBody ? "Agyp" : segment.text, translation: text,
+        lineHeight: lineHeight, inkHeight: effectiveInkHeight,
         pitch: isBody ? bodyPitch : segment.pitch ?? estimatedPitch(segment), code: segment.code)
       let nominal = calibrated ?? lineHeight * fontPerLineHeight
       // 行距至少容得下放大后的中文字面，避免密集的原文行距把两行译文压在一起。
@@ -361,11 +598,19 @@ nonisolated enum ScreenshotOverlay {
       .map(\.maxY).max()
       let bottom: CGFloat = if let below { max(0, min(box.minY, below + gap)) } else { 0 }
 
-      // 放大中文后按字面顶边对齐原文；沿用英文基线会让汉字伸出段框、顶到上一段。
-      let originalBaseline =
-        calibrated != nil
-        ? box.maxY - glyphTop(text, fontSize: nominal)
-        : segment.baseline ?? box.maxY - segment.lineHeight * baselineDrop
+      // 英文转中文时：单行段按字形视觉中心对齐原文字中线（和旁边图标齐平），多行段按字面顶边对齐原文；
+      // 其它语言和代码块沿用原文基线。
+      let originalBaseline: CGFloat
+      if calibrated != nil {
+        if segment.lineCount == 1 {
+          let targetMidY = segment.inkMidY ?? box.midY
+          originalBaseline = targetMidY - glyphMidY(text, fontSize: nominal)
+        } else {
+          originalBaseline = box.maxY - glyphTop(text, fontSize: nominal)
+        }
+      } else {
+        originalBaseline = segment.baseline ?? box.maxY - segment.lineHeight * baselineDrop
+      }
       let floorSize = smallestFontSize(nominal: nominal, pixelsPerPoint: pixelsPerPoint)
       // 译文实际占的地方（字、列表记号、重画的代码块）：照原文基线排的，顶边就是原文的顶边（字号按原文的行高定，
       // 字面落在原文那一行里；不往上多算，挨得很紧的上一段、贴着图片顶边的段才不会被当成放不下）
@@ -460,9 +705,85 @@ nonisolated enum ScreenshotOverlay {
           ?? widePlacement(floor: nominal, borrows: false) : nil
       // 正文先按可用高度自然换行，允许比原文多行；确实放不下时再缩字。
       let readable = calibrated != nil ? alignedPlacement(floor: nominal) : nil
+      // 兜底原位紧缩（英译中优先塞回原框内，不轻易放弃留英文或弹到外侧卡片）：
+      // ① 先在原文自身宽度内缩字折行并过 usable；
+      // ② 若仍被 isBlank 误杀（例如原框边缘有细线/色点），则在原文自身 box 范围内缩字塞进 box 内部：
+      //    原文自己本来就长在 box 里，完全落进 box 内部绝不会压到任何外部图标、边框或其他文字。
+      func compactInPlace() -> Placement? {
+        guard calibrated != nil else { return nil }
+        let tightFloor = min(floorSize, max(6 * pixelsPerPoint, nominal * 0.45))
+        let strictWidth = max(8, min(columnWidth, box.width - inset))
+        if let fitted = fit(
+          text, width: strictWidth, nominal: nominal, floor: tightFloor, pitch: pitch,
+          lineCount: segment.lineCount, baseline: originalBaseline, bottom: bottom,
+          code: segment.code, borrows: true)
+        {
+          let taken = area(
+            extent(text, width: strictWidth, fontSize: fitted.fontSize, code: segment.code),
+            bottom: fitted.textBottom)
+          if usable(taken) {
+            let compactFrame = CGRect(
+              x: left, y: bottom, width: strictWidth, height: max(box.height, box.maxY - bottom))
+            return (fitted, originalBaseline, compactFrame, taken, true)
+          }
+        }
+        if let blank = fitInBlank(
+          text, width: strictWidth, nominal: nominal, floor: tightFloor,
+          top: ceiling, bottom: ground, center: box.midY, code: segment.code)
+        {
+          let taken = area(blank.block.width, top: blank.block.maxY, bottom: blank.block.minY)
+          if usable(taken) {
+            let compactFrame = CGRect(
+              x: left, y: ground, width: strictWidth, height: ceiling - ground)
+            return (
+              (blank.fontSize, blank.pitch, blank.block.minY), blank.baseline, compactFrame, taken,
+              false
+            )
+          }
+        }
+        // 最终原位保底：严格在原框 box 内（免除外部 isBlank 误杀，并放宽长英文词/URL 的 splitsWord），
+        // 只避开原本不与 box 重叠的其他段，确保正常英译中 100% 塞进原位、不弹「放不下的译文」。
+        let boxWidth = max(8, box.width - inset)
+        let boxFloor = min(tightFloor, max(4.5 * pixelsPerPoint, nominal * 0.35))
+        let availableBottom = min(box.minY, bottom)
+        let externalObstacles = obstacles.filter { !$0.intersects(box) }
+        func fitStrict(allowSplit: Bool) -> Placement? {
+          var size = nominal
+          let top = box.maxY
+          let availH = max(box.height, top - availableBottom)
+          while true {
+            let p = size * blankLeading
+            let laid = lines(
+              of: text, width: boxWidth, fontSize: size, color: nil, code: segment.code)
+            let ascent = max(
+              CTFontGetAscent(font(size: size)), (segment.code?.above ?? 0) * size / max(1, nominal)
+            )
+            let below = descent(size, nominal, segment.code)
+            let h = ascent + CGFloat(max(0, laid.count - 1)) * p + below
+            if !laid.isEmpty, h <= availH + 1, allowSplit || !splitsWord(text, laid) {
+              let blockTop = min(top, max(availableBottom + h, box.midY + h / 2))
+              let usedW = min(boxWidth, extent(of: laid))
+              let taken = area(usedW, top: blockTop, bottom: blockTop - h)
+              let probe = taken.insetBy(dx: 0.5, dy: 0.5)
+              if bounds.insetBy(dx: -0.5, dy: -0.5).contains(taken),
+                !externalObstacles.contains(where: { $0.intersects(probe) })
+              {
+                let compactFrame = CGRect(
+                  x: left, y: availableBottom, width: boxWidth, height: availH)
+                return (
+                  (size, p, blockTop - h), blockTop - ascent, compactFrame, taken, true
+                )
+              }
+            }
+            if size <= boxFloor { return nil }
+            size = max(boxFloor, size * 0.9)
+          }
+        }
+        return fitStrict(allowSplit: false) ?? fitStrict(allowSplit: true)
+      }
       let found =
         sameSize ?? readable ?? alignedPlacement(floor: floorSize)
-        ?? widePlacement(floor: floorSize) ?? blankPlacement()
+        ?? widePlacement(floor: floorSize) ?? blankPlacement() ?? compactInPlace()
       guard let placement = found else {
         leftovers.append(index)
         continue
@@ -534,22 +855,36 @@ nonisolated enum ScreenshotOverlay {
       let bottom =
         others.filter {
           $0.maxY <= segment.box.minY && $0.maxX > segment.box.minX && $0.minX < maxX
-        }.map(\.maxY).max().map { $0 + segment.lineHeight * 0.3 } ?? safe.minY
+        }.map(\.maxY).max().map { $0 + max(2, segment.lineHeight * 0.15) } ?? safe.minY
       frame = CGRect(
         x: segment.box.minX, y: max(safe.minY, bottom), width: maxX - segment.box.minX,
         height: segment.box.maxY - max(safe.minY, bottom))
     }
     guard frame.width > 1, frame.height > 1 else { return nil }
-    let sample = segment.isControl ? text : segment.text
+    // 容器内按钮/弹窗同样优先使用原图实测墨迹高度（避免检测框留白把按钮字号撑大），
+    // 并按源文本字形高度还原字号，英文转中文乘视觉平衡系数 0.90 与页面其它文字保持一致。
+    let sample = segment.text
     guard
       let reference = attributed(
         sample, fontSize: 100, color: nil, code: nil, bold: segment.isHeading)
     else { return nil }
     let referenceLine = CTLineCreateWithAttributedString(reference)
-    let referenceHeight = CTLineGetBoundsWithOptions(referenceLine, [.useGlyphPathBounds]).height
+    let referenceHeight = max(
+      CTFontGetCapHeight(font(size: 100)),
+      CTLineGetBoundsWithOptions(referenceLine, [.useGlyphPathBounds]).height)
     guard referenceHeight > 0 else { return nil }
-    let nominal = segment.lineHeight * 100 / referenceHeight
-    let floor = smallestFontSize(nominal: nominal, pixelsPerPoint: pixelsPerPoint)
+    let measured = segment.inkHeight ?? (segment.lineHeight * 0.92)
+    let isEnglishToCJK =
+      !segment.text.unicodeScalars.contains(where: { $0.value >= 0x2E80 })
+      && text.unicodeScalars.contains(where: { $0.value >= 0x2E80 })
+    let nominal = measured * 100 / referenceHeight * (isEnglishToCJK ? 0.90 : 1.0)
+    // 容器内英译中优先缩字塞进原位（最低可缩到 6pt，Retina 下 12px），避免文字放不下留英文或弹外侧卡片
+    let minContainerSize =
+      isEnglishToCJK
+      ? min(nominal, max(6 * pixelsPerPoint, nominal * 0.5))
+      : smallestFontSize(nominal: nominal, pixelsPerPoint: pixelsPerPoint)
+    let floor =
+      segment.isControl ? minContainerSize : min(nominal, max(6 * pixelsPerPoint, nominal * 0.55))
     var size = nominal
     while true {
       let laid = lines(
@@ -568,7 +903,7 @@ nonisolated enum ScreenshotOverlay {
         let own = segment.box.insetBy(dx: -border, dy: -border)
         if frame.insetBy(dx: -0.1, dy: -0.1).contains(area),
           !others.contains(where: { $0.intersects(area.insetBy(dx: 0.5, dy: 0.5)) }),
-          isBlank(area, own, segment.box)
+          own.contains(area) || isBlank(area, own, segment.box)
         {
           // drawText 按相同字体、同一宽度再次排版；控件只有一行，平移 x 仍不会改变折行。
           let drawFrame = CGRect(x: x, y: frame.minY, width: frame.width, height: frame.height)
@@ -586,11 +921,12 @@ nonisolated enum ScreenshotOverlay {
     }
   }
 
-  /// 英文的可见大写字高约为字体字号的七成，不能直接当字号再乘 0.9。
-  /// 用系统字体的实际大写高度还原字号，并给行间留至少两成空隙。只调整英文到中日韩文的正文；
-  /// 代码块沿用原来量好的底框和基线，不拿这套估算改变它。
+  /// 英文译成中日韩文时还原字号：用源文本在系统字体下的实际字形高度（含/不含降部），
+  /// 结合实测像素墨迹高度（无像素时扣除 Vision 行框约 8% 余量）估算原文真实字号，
+  /// 再乘中文视觉平衡系数（0.92），并保证行间至少留两成空隙。代码块沿用原量好的底框和基线。
   private static func readingFontSize(
-    source: String, translation: String, lineHeight: CGFloat, pitch: CGFloat?, code: Code?
+    source: String, referenceSample: String, translation: String, lineHeight: CGFloat,
+    inkHeight: CGFloat?, pitch: CGFloat?, code: Code?
   ) -> CGFloat? {
     func hasCJK(_ value: String) -> Bool {
       value.unicodeScalars.contains {
@@ -603,9 +939,24 @@ nonisolated enum ScreenshotOverlay {
         (65...90).contains($0.value) || (97...122).contains($0.value)
       })
     else { return nil }
-    let reference = font(size: 100)
-    let size = lineHeight * 100 / CTFontGetCapHeight(reference)
-    return pitch.map { min(size, $0 / 1.2) } ?? size
+    let measured = inkHeight ?? (lineHeight * 0.95)
+    let referenceHeight: CGFloat =
+      if let refStr = attributed(referenceSample, fontSize: 100, color: nil, code: nil) {
+        max(
+          CTFontGetCapHeight(font(size: 100)),
+          CTLineGetBoundsWithOptions(
+            CTLineCreateWithAttributedString(refStr), [.useGlyphPathBounds]
+          )
+          .height)
+      } else {
+        CTFontGetCapHeight(font(size: 100))
+      }
+    let estimatedSource = measured * 100 / max(1, referenceHeight)
+    // 汉字满框率高于拉丁字母，同字号视觉更大，乘 0.92 与微信观感及原英文体量保持平衡；
+    // 有实测墨迹高度时不再用偏胖的 lineHeight * 0.88 把字号强行抬高
+    let minFloor = inkHeight != nil ? measured * 0.85 : lineHeight * 0.88
+    let balanced = max(minFloor, estimatedSource * 0.92)
+    return pitch.map { min(balanced, $0 / 1.2) } ?? balanced
   }
 
   /// CoreText 会为中文选取后备字体。按实际字形的上沿对齐，而不是套西文字体的 ascent。
@@ -615,6 +966,15 @@ nonisolated enum ScreenshotOverlay {
     }
     let line = CTLineCreateWithAttributedString(string)
     return CTLineGetBoundsWithOptions(line, [.useGlyphPathBounds]).maxY
+  }
+
+  /// 实际字形的垂直中心（相对基线的偏移）：单行段居中对齐原文字中线用。
+  private static func glyphMidY(_ text: String, fontSize: CGFloat) -> CGFloat {
+    guard let string = attributed(text, fontSize: fontSize, color: nil, code: nil) else {
+      return fontSize * 0.35
+    }
+    let line = CTLineCreateWithAttributedString(string)
+    return CTLineGetBoundsWithOptions(line, [.useGlyphPathBounds]).midY
   }
 
   /// 字号最多缩到多小（拍板 A1）：基准的四分之三，但不小于 10 pt；基准本来就不到 10 pt 的不缩（和原文一样大）
@@ -635,6 +995,17 @@ nonisolated enum ScreenshotOverlay {
       .flatMap { Array(repeating: $0.lineHeight, count: max(1, $0.lineCount)) }
       .sorted()
     return heights.isEmpty ? 0 : heights[heights.count / 2]
+  }
+
+  /// 全图正文实测的像素墨迹高度（取 75% 分位，代表含完整升部/降部的行，避免被无降部短词拉低）
+  private static func bodyInkHeight(_ segments: [Segment], body: CGFloat) -> CGFloat? {
+    let inks = segments.filter {
+      hasTranslatableContent($0.text) && abs($0.lineHeight - body) <= body * bodyTolerance
+    }
+    .compactMap(\.inkHeight)
+    .sorted()
+    guard !inks.isEmpty else { return nil }
+    return inks[(inks.count - 1) * 3 / 4]
   }
 
   /// 全图正文的行距：正文里多行的段各自的行距（量出来的优先）取中位数；没有多行的正文段时 nil
@@ -935,7 +1306,7 @@ nonisolated enum ScreenshotOverlay {
     return Outcome(image: composed, leftovers: leftovers)
   }
 
-  /// 从原图量一段：每行的基线（第一行的、行距），哪些词在行内代码块里、代码块长什么样
+  /// 从原图量一段：每行的基线（第一行的、行距）、真实墨迹高度与单行中线，哪些词在行内代码块里、代码块长什么样
   private static func measure(_ segment: Segment, in original: Snapshot) -> Segment {
     guard hasTranslatableContent(segment.text) else { return segment }
     var result = segment
@@ -946,6 +1317,12 @@ nonisolated enum ScreenshotOverlay {
       result.pitch = steps[steps.count / 2]
     }
     let background = original.ring(around: segment.box) ?? .light
+    if segment.lineCount == 1,
+      let metrics = original.inkMetrics(in: segment.box, background: background)
+    {
+      result.inkHeight = metrics.height
+      result.inkMidY = metrics.midY
+    }
     result.code = original.code(
       words: segment.words, in: segment.box, baselines: baselines, lineHeight: segment.lineHeight,
       background: background)
@@ -1113,6 +1490,24 @@ nonisolated enum ScreenshotOverlay {
       let h = y1 - y0
       guard w > 0, h > 0 else { return nil }
       let modes = original.tileModes(x0: x0, x1: x1, y0: y0, y1: y1, lineHeight: lineHeight)
+      // 对于深底暗灰小字（如左侧栏次要说明 `Views` / `No saved views`），字与底的色差可能低于默认的 0.16；
+      // 先看原文框内最浓的像素色差，若偏低则自适应下调本段去字门槛，避免擦不干净留重影
+      var maxSourceDist: CGFloat = 0
+      if !source.isNull {
+        let sx0 = max(x0, Int(source.minX.rounded(.down)))
+        let sx1 = min(x1, Int(source.maxX.rounded(.up)))
+        let sy0 = max(y0, Int(source.minY.rounded(.down)))
+        let sy1 = min(y1, Int(source.maxY.rounded(.up)))
+        for y in stride(from: sy0, to: sy1, by: 2) {
+          for x in stride(from: sx0, to: sx1, by: 2) {
+            let d = original.color(x: x, y: y).distance(to: modes.at(x, y))
+            if d > maxSourceDist { maxSourceDist = d }
+          }
+        }
+      }
+      let effectiveInkThreshold: CGFloat =
+        maxSourceDist > 0.08 && maxSourceDist < 0.30
+        ? max(0.075, min(inkThreshold, maxSourceDist * 0.45)) : inkThreshold
       // ② 哪些是字；顺手收页面底上的字色
       var ink = [Bool](repeating: false, count: w * h)
       var samples: [(distance: CGFloat, color: RGB)] = []
@@ -1121,7 +1516,7 @@ nonisolated enum ScreenshotOverlay {
           let color = original.color(x: x, y: y)
           let local = modes.at(x, y)
           let distance = color.distance(to: local)
-          if distance > inkThreshold {
+          if distance > effectiveInkThreshold {
             ink[(y - y0) * w + (x - x0)] = true
             // 字色只在原文那块里取：去字的范围可能伸到旁边的图标、色点上，取到它们的颜色译文就成了紫的、粉的
             if local.distance(to: background) < 0.06, source.contains(CGPoint(x: x, y: y)) {
@@ -1132,7 +1527,7 @@ nonisolated enum ScreenshotOverlay {
           }
         }
       }
-      let radius = max(1, Int((lineHeight * 0.06).rounded()))
+      let radius = max(1, Int((lineHeight * 0.04).rounded()))
       var mask = Self.dilate(ink, width: w, height: h, radius: radius)
       // 字在一块色块里（底色和段外面的不一样：选中的按钮）时，原文框外面和段外底色一样的像素不是字：去字的范围扩出了
       // 色块，色块边上那几小块出现最多的是色块的颜色，外面的灰底就被当成字补成了粉的（1x 截图里「单色」周围晕开一圈）
@@ -1300,6 +1695,302 @@ nonisolated enum ScreenshotOverlay {
         }
       }
       return counts.values.max(by: { $0.count < $1.count })?.color
+    }
+
+    /// 测量单行字框内实际墨迹像素的垂直范围（高度和垂直中心），不含 Vision 行框的上下余量。
+    func inkMetrics(in box: CGRect, background: RGB) -> (height: CGFloat, midY: CGFloat)? {
+      let x0 = max(0, Int(box.minX.rounded(.down)))
+      let x1 = min(width, Int(box.maxX.rounded(.up)))
+      let y0 = max(0, Int(box.minY.rounded(.down)))
+      let y1 = min(height, Int(box.maxY.rounded(.up)))
+      guard x1 > x0, y1 > y0 else { return nil }
+      var minY = y1
+      var maxY = y0 - 1
+      let stepX = max(1, (x1 - x0) / 80)
+      for y in y0..<y1 {
+        var rowInk = 0
+        for x in stride(from: x0, to: x1, by: stepX) {
+          if color(x: x, y: y).distance(to: background) > inkThreshold {
+            rowInk += 1
+          }
+        }
+        if rowInk > 0 {
+          if y < minY { minY = y }
+          if y > maxY { maxY = y }
+        }
+      }
+      guard maxY >= minY else { return nil }
+      let h = CGFloat(maxY - minY + 1)
+      guard h >= box.height * 0.35 else { return nil }
+      return (h, CGFloat(minY + maxY) / 2 + 0.5)
+    }
+
+    /// 检查字框左侧是否存在紧邻的独立图标像素团（如侧边栏菜单项左侧的图标），用于识别图标列表行。
+    /// 若该区域上下方同样连续存在竖直边框像素（如弹窗/卡片左边框线），则不是图标。
+    func hasLeadingIcon(leftOf box: CGRect, lineHeight: CGFloat, background: RGB) -> Bool {
+      let x0 = max(0, Int((box.minX - lineHeight * 2.2).rounded(.down)))
+      let x1 = min(width, Int((box.minX - max(2, lineHeight * 0.15)).rounded(.up)))
+      let y0 = max(0, Int((box.minY - lineHeight * 0.15).rounded(.down)))
+      let y1 = min(height, Int((box.maxY + lineHeight * 0.15).rounded(.up)))
+      guard x1 - x0 >= 4, y1 - y0 >= 4 else { return false }
+      var total = 0
+      var inked = 0
+      var hasIsolatedIcon = false
+      let probeAbove = min(height - 1, y1 + max(3, Int(lineHeight * 0.25)))
+      let probeBelow = max(0, y0 - max(3, Int(lineHeight * 0.25)))
+      for x in stride(from: x0, to: x1, by: 2) {
+        var colInked = 0
+        for y in stride(from: y0, to: y1, by: 2) {
+          total += 1
+          if color(x: x, y: y).distance(to: background) > 0.10 {
+            inked += 1
+            colInked += 1
+          }
+        }
+        // 真正的图标（包括 `>` 折叠箭头）上下外部应是底色；弹窗/卡片的竖直边框会上下贯穿延伸出去
+        if colInked > 0 {
+          let aboveNonBg = color(x: x, y: probeAbove).distance(to: background) > 0.06
+          let belowNonBg = color(x: x, y: probeBelow).distance(to: background) > 0.06
+          if !(aboveNonBg && belowNonBg) { hasIsolatedIcon = true }
+        }
+      }
+      return hasIsolatedIcon && inked >= 4 && total > 0 && inked * 1000 >= total * 12
+        && inked * 100 <= total * 80
+    }
+
+    /// 剥离行首图标后，从左往右跳过第一个非背景像素团（图标 `>` / `•` 等）和其后的纯底色空隙，
+    /// 返回正文首字母的真实像素左边缘（留 1px 余量）；找不到清晰分隔时返回 nil。
+    func skipLeadingGlyph(in box: CGRect, startingAfter startX: CGFloat, background: RGB)
+      -> CGFloat?
+    {
+      let x0 = max(0, Int(startX.rounded(.down)))
+      let x1 = min(width, Int(box.maxX.rounded(.up)))
+      let y0 = max(0, Int(box.minY.rounded(.down)))
+      let y1 = min(height, Int(box.maxY.rounded(.up)))
+      guard x1 - x0 >= 8, y1 > y0 else { return nil }
+      let maxSearch = min(x1, x0 + Int((box.height * 2.5).rounded()))
+      func colHasNonBg(_ x: Int) -> Bool {
+        for y in stride(from: y0, to: y1, by: 2) {
+          if color(x: x, y: y).distance(to: background) > 0.10 { return true }
+        }
+        return false
+      }
+      var x = x0
+      // 1) 跳过起始空白
+      while x < maxSearch, !colHasNonBg(x) { x += 1 }
+      guard x < maxSearch else { return nil }
+      // 2) 跳过第一个图标像素团
+      while x < maxSearch, colHasNonBg(x) { x += 1 }
+      let gapStart = x
+      // 3) 跳过图标与正文之间的纯底色空白列
+      while x < maxSearch, !colHasNonBg(x) { x += 1 }
+      guard x < maxSearch, x - gapStart >= max(2, Int(box.height * 0.12)) else { return nil }
+      return CGFloat(max(gapStart + 1, x - 1))
+    }
+
+    /// 若框左边缘无意包进了左侧独立图标/按钮（如绿色 PR 图标、灰色 `⌄` 折叠按钮、`>` 箭头粘在白色标题左边），
+    /// 按水平空白间隙将左侧像素切成独立像素团：若首个像素团宽度像图标、与后续正文团隔着明显纯底色间隙、
+    /// 且该团几乎不含正文主色 `ink`（避免误切 `I am` 等同色首字母，也避免把正文边缘 1px 抗锯齿灰边误认成图标），
+    /// 则精准切到正文首字母的左边缘。
+    func trimLeadingForeignColor(in box: CGRect, background: RGB, ink: RGB) -> CGFloat? {
+      let x0 = max(0, Int(box.minX.rounded(.down)))
+      let x1 = min(width, Int(box.maxX.rounded(.up)))
+      let y0 = max(0, Int(box.minY.rounded(.down)))
+      let y1 = min(height, Int(box.maxY.rounded(.up)))
+      guard x1 - x0 >= 12, y1 > y0 else { return nil }
+      let maxSearch = min(x1, x0 + Int((box.height * 2.6).rounded()))
+      let clusterBridge = max(2, Int((box.height * 0.08).rounded()))
+      let minGap = max(4, Int((box.height * 0.16).rounded()))
+      let maxIconWidth = Int((box.height * 1.8).rounded())
+
+      struct Cluster {
+        var start: Int
+        var end: Int
+        var nonBgPixels: Int
+        var inkPixels: Int
+      }
+      var clusters: [Cluster] = []
+      var current: Cluster?
+      var emptyRun = 0
+
+      for x in x0..<maxSearch {
+        var nonBg = 0
+        var sameInk = 0
+        for y in stride(from: y0, to: y1, by: 2) {
+          let c = color(x: x, y: y)
+          guard c.distance(to: background) > 0.08 else { continue }
+          nonBg += 1
+          if c.distance(to: ink) <= 0.28 {
+            sameInk += 1
+          }
+        }
+        if nonBg > 0 {
+          emptyRun = 0
+          if var cur = current {
+            cur.end = x
+            cur.nonBgPixels += nonBg
+            cur.inkPixels += sameInk
+            current = cur
+          } else {
+            current = Cluster(start: x, end: x, nonBgPixels: nonBg, inkPixels: sameInk)
+          }
+        } else if let cur = current {
+          emptyRun += 1
+          if emptyRun > clusterBridge {
+            clusters.append(cur)
+            current = nil
+            if clusters.count >= 2 { break }
+          }
+        }
+      }
+      if let cur = current { clusters.append(cur) }
+      guard clusters.count >= 2 else { return nil }
+
+      let first = clusters[0]
+      let second = clusters[1]
+      let gap = second.start - first.end - 1
+      guard gap >= minGap,
+        first.end - first.start + 1 <= maxIconWidth,
+        first.nonBgPixels > 0,
+        first.inkPixels * 100 < first.nonBgPixels * 25,
+        second.inkPixels > 0
+      else { return nil }
+      return CGFloat(max(first.end + 2, second.start - 1))
+    }
+
+    /// 从右往左跳过行尾独立的数字胶囊像素团（例如 `Needs your review (0)`），
+    /// 若其左侧存在宽度 >= minGap 的纯底色空隙，则返回正文最后一个字母的真实右边界；否则 nil。
+    func trimTrailingCluster(in box: CGRect, background: RGB, minGap: CGFloat) -> CGFloat? {
+      let x0 = max(0, Int(box.minX.rounded(.down)))
+      let x1 = min(width, Int(box.maxX.rounded(.up)))
+      let y0 = max(0, Int(box.minY.rounded(.down)))
+      let y1 = min(height, Int(box.maxY.rounded(.up)))
+      guard x1 - x0 >= 12, y1 > y0 else { return nil }
+      let minSearch = max(x0, x1 - Int((box.height * 3.5).rounded()))
+      func colHasNonBg(_ x: Int) -> Bool {
+        for y in stride(from: y0, to: y1, by: 2) {
+          if color(x: x, y: y).distance(to: background) > 0.05 { return true }
+        }
+        return false
+      }
+      var x = x1 - 1
+      // 1) 跳过右端空白
+      while x > minSearch, !colHasNonBg(x) { x -= 1 }
+      guard x > minSearch else { return nil }
+      // 2) 跳过末尾胶囊像素团（允许胶囊内部有 1~2px 细空隙）
+      var emptyRun = 0
+      let badgeBreak = max(3, Int(minGap.rounded()))
+      var badgeLeft = x
+      while x > minSearch {
+        if colHasNonBg(x) {
+          emptyRun = 0
+          badgeLeft = x
+        } else {
+          emptyRun += 1
+          if emptyRun >= badgeBreak { break }
+        }
+        x -= 1
+      }
+      guard emptyRun >= badgeBreak else { return nil }
+      // 3) 继续往左找到正文最后一个真实笔画列
+      while x > x0, !colHasNonBg(x) { x -= 1 }
+      guard x > x0, CGFloat(badgeLeft - x) >= minGap else { return nil }
+      return CGFloat(min(badgeLeft - 2, x + 2))
+    }
+
+    /// 若右边界恰好切在同色文字笔画上（如 `Awaiting approval` 漏出 `roval`），顺着同色文字向右补齐到纯底色空隙。
+    func extendRightThroughText(
+      from rightX: CGFloat, yRange: ClosedRange<CGFloat>, maxStep: CGFloat,
+      background: RGB, ink: RGB
+    ) -> CGFloat {
+      let start = min(width - 1, max(0, Int(rightX.rounded())))
+      let limit = min(width - 1, start + Int(maxStep.rounded()))
+      let y0 = max(0, Int(yRange.lowerBound.rounded(.down)))
+      let y1 = min(height, Int(yRange.upperBound.rounded(.up)))
+      guard limit > start, y1 > y0 else { return rightX }
+      func colHasSameInk(_ x: Int) -> Bool {
+        for y in stride(from: y0, to: y1, by: 2) {
+          let c = color(x: x, y: y)
+          if c.distance(to: background) > 0.12, c.distance(to: ink) < 0.28 { return true }
+        }
+        return false
+      }
+      // 只有边缘确实压在同色笔画上才延伸，避免无故往右扩撞到右侧图标
+      guard colHasSameInk(start) || (start + 1 <= limit && colHasSameInk(start + 1)) else {
+        return rightX
+      }
+      let wordBreak = max(4, Int(((yRange.upperBound - yRange.lowerBound) * 0.22).rounded()))
+      var x = start
+      var lastInk = start
+      var emptyRun = 0
+      while x <= limit {
+        if colHasSameInk(x) {
+          lastInk = x
+          emptyRun = 0
+        } else {
+          emptyRun += 1
+          if emptyRun >= wordBreak { break }
+        }
+        x += 1
+      }
+      return CGFloat(min(width, lastInk + 2))
+    }
+
+    /// 若左边界恰好切在同色文字笔画上（如首字母 `N`/`R` 被切半），顺着同色文字向左补齐到纯底色空隙。
+    func extendLeftThroughText(
+      from leftX: CGFloat, yRange: ClosedRange<CGFloat>, maxStep: CGFloat,
+      background: RGB, ink: RGB
+    ) -> CGFloat {
+      let start = min(width - 1, max(0, Int(leftX.rounded())))
+      let limit = max(0, start - Int(maxStep.rounded()))
+      let y0 = max(0, Int(yRange.lowerBound.rounded(.down)))
+      let y1 = min(height, Int(yRange.upperBound.rounded(.up)))
+      guard start > limit, y1 > y0 else { return leftX }
+      func colHasSameInk(_ x: Int) -> Bool {
+        for y in stride(from: y0, to: y1, by: 2) {
+          let c = color(x: x, y: y)
+          if c.distance(to: background) > 0.12, c.distance(to: ink) < 0.28 { return true }
+        }
+        return false
+      }
+      guard colHasSameInk(start) || (start > limit && colHasSameInk(start - 1)) else {
+        return leftX
+      }
+      var x = start
+      var firstInk = start
+      var emptyRun = 0
+      while x >= limit {
+        if colHasSameInk(x) {
+          firstInk = x
+          emptyRun = 0
+        } else {
+          emptyRun += 1
+          if emptyRun >= 3 { break }
+        }
+        x -= 1
+      }
+      return CGFloat(max(0, firstInk - 2))
+    }
+
+    /// 检查上下两行之间的间隙里是否存在贯穿宽度的水平分隔线（如列表项分割线）。
+    func hasHorizontalSeparator(between upper: CGRect, and lower: CGRect, background: RGB) -> Bool {
+      let gapTop = Int(upper.minY.rounded(.down))
+      let gapBottom = Int(lower.maxY.rounded(.up))
+      guard gapTop - gapBottom >= 2 else { return false }
+      let x0 = max(0, Int(min(upper.minX, lower.minX).rounded(.down)))
+      let x1 = min(width, Int(max(upper.maxX, lower.maxX).rounded(.up)))
+      guard x1 - x0 >= 20 else { return false }
+      let stepX = max(1, (x1 - x0) / 40)
+      for y in gapBottom..<gapTop {
+        var total = 0
+        var nonBg = 0
+        for x in stride(from: x0, to: x1, by: stepX) {
+          total += 1
+          if color(x: x, y: y).distance(to: background) > 0.035 { nonBg += 1 }
+        }
+        if total > 0, nonBg * 100 >= total * 70 { return true }
+      }
+      return false
     }
 
     func contains(_ x: Int, _ y: Int) -> Bool { x >= 0 && x < width && y >= 0 && y < height }
@@ -1487,8 +2178,8 @@ nonisolated enum ScreenshotOverlay {
       return style
     }
 
-    /// 原图里这块（除去 except）是不是空的：和底色差过 0.12 的像素不到 3%（一两条细分隔线、抗锯齿的毛边过得去，
-    /// 图标、色点、开关、别的字过不去）。隔一个像素取一个
+    /// 原图里这块（除去 except）是不是空的：和底色差过 0.12 的像素不到 3%，且不跨过连续的竖直边框线
+    /// （弹窗/卡片/按钮的 1px 细边框占面积不到 3%，单看占比会漏，必须拦住防止译文穿出容器边界）。
     func isBlank(_ area: CGRect, except: CGRect, background: RGB) -> Bool {
       let x0 = max(0, Int(area.minX.rounded(.down)))
       let x1 = min(width, Int(area.maxX.rounded(.up)))
@@ -1497,10 +2188,20 @@ nonisolated enum ScreenshotOverlay {
       guard x1 > x0, y1 > y0 else { return true }
       var total = 0
       var inked = 0
-      for y in stride(from: y0, to: y1, by: 2) {
-        for x in stride(from: x0, to: x1, by: 2) where !except.contains(CGPoint(x: x, y: y)) {
+      let colSamples = max(1, (y1 - y0 + 1) / 2)
+      for x in stride(from: x0, to: x1, by: 2) {
+        var colBorder = 0
+        var colChecked = 0
+        for y in stride(from: y0, to: y1, by: 2) where !except.contains(CGPoint(x: x, y: y)) {
           total += 1
-          if color(x: x, y: y).distance(to: background) > 0.12 { inked += 1 }
+          colChecked += 1
+          let d = color(x: x, y: y).distance(to: background)
+          if d > 0.12 { inked += 1 }
+          if d > 0.055 { colBorder += 1 }
+        }
+        // 某一列（在 except 之外）有超过 75% 的高度都不是底色 -> 撞到了弹窗/卡片/按钮的竖直边框
+        if colChecked >= max(4, colSamples / 2), colBorder * 100 >= colChecked * 75 {
+          return false
         }
       }
       return inked * 100 <= total * 3

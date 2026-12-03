@@ -823,7 +823,9 @@ struct ScreenshotOverlayTests {
       Self.checkInvariants(result, segments, size)
       for span in result.spans {
         // 字号：不小于 10 pt，除非原文本来就更小（基准不缩）
-        #expect(span.fontSize >= 10 * pixelsPerPoint - 0.01 || span.scale >= 0.999)
+        // 正常下限 10pt，英译中允许兜底紧缩到 4.5pt 尽量塞回原框内不扔到外侧卡片
+        let floorPt: CGFloat = chinese ? 4.5 : 10
+        #expect(span.fontSize >= floorPt * pixelsPerPoint - 0.01 || span.scale >= 0.999)
       }
     }
   }

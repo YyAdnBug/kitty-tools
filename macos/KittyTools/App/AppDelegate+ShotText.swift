@@ -94,37 +94,106 @@ extension AppDelegate {
     guard !services.isEmpty else {
       throw TranslateError(message: String(localized: "没有启用的翻译服务，先在设置 › 翻译里开一个"))
     }
-    let plan = TranslateCoordinator.plan(for: source, inPanel: false).request
-    // 纯符号段不发请求（有道这类接口会回错误码，一段失败整张图就白翻了），原样占位；覆盖那一步也会跳过它
-    var results = segments.map(\.text)
-    let pending = segments.indices.filter {
-      ScreenshotOverlay.hasTranslatableContent(segments[$0].text)
+    // 截图原位覆盖始终译成第一语言（或用户显式指定的目标语言），避免图中混有少量第一语言文字
+    // （或误认的汉字）导致整张图反向自动翻成第二语言（例如整图翻成全英文）。
+    let defaults = UserDefaults.standard
+    let fixedSource = defaults.string(forKey: Prefs.translateSource).flatMap(Lang.init(rawValue:))
+    let chosenTarget = defaults.string(forKey: Prefs.translateTarget).flatMap(Lang.init(rawValue:))
+    let targetLang = chosenTarget ?? Lang.preferredPair.first
+    let (first, second) = Lang.preferredPair
+    // 纯符号/纯数字段不发请求（例如角标数字 `3`、`19`）；本身已经是纯目标语言（例如纯中文）的段也跳过、原样保留在图上
+    var results = Array(repeating: "", count: segments.count)
+    let pending = segments.indices.filter { index in
+      let text = segments[index].text
+      guard text.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) }) else {
+        return false
+      }
+      let detected = Lang.detect(text, preferring: [first, second])
+      if detected?.isSameLanguage(as: targetLang) == true {
+        // 如果目标语言是中文且该段不含连续拉丁词（纯中文），留原文不动；中英混排照常翻译
+        let hasForeignWord = text.contains(/[A-Za-z]{2,}/)
+        if !hasForeignWord { return false }
+      }
+      return true
     }
-    // 同时最多 3 段一起请求（2026-11-08 第二轮拍板 G1：以前一段一段等，整屏十几段要十秒上下）：免费服务会限流，不开太多。
-    // 每段自己按启用顺序换服务，所有服务都失败才算整张图失败（同原来）
-    let requests = pending.map {
-      TranslateRequest(text: segments[$0].text, from: plan.from, to: plan.to)
+    guard !pending.isEmpty else { return results }
+
+    // 优先合并为多批按行分隔的并发批量翻译请求：大幅提速并避免免费接口限流。
+    // 若某一小批偶发返回行数不一致，只对那几段回退逐段兜底。
+    let tryBatch: @Sendable ([Int]) async -> (lines: [String], service: TranslateService)? = {
+      indices in
+      guard indices.count > 1 else { return nil }
+      let joined = indices.map {
+        segments[$0].text.replacingOccurrences(of: "\n", with: " ")
+      }.joined(separator: "\n")
+      guard joined.utf8.count <= 4096,
+        let batch = try? await Self.translateSegment(
+          TranslateRequest(text: joined, from: fixedSource, to: targetLang), services: services)
+      else { return nil }
+      let lines = batch.text
+        .components(separatedBy: .newlines)
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .filter { !$0.isEmpty }
+      return lines.count == indices.count ? (lines, batch.service) : nil
     }
-    // 要翻好几轮（段数多过同时请求的数）才出进度岛：一轮就翻完的不弹，免得一闪而过；翻完、失败、取消都收掉
-    let showsProgress = requests.count > Self.overlayConcurrency
-    if showsProgress {
+
+    var used: TranslateService?
+    var unresolved = pending
+    if pending.count > 1 {
       island.show(
-        Self.overlayTitle, detail: "0/\(requests.count)", tone: .progress, symbol: "translate")
+        Self.overlayTitle, detail: "共 \(pending.count) 段", tone: .progress,
+        symbol: "translate")
+      defer { island.dismiss(ifShowing: Self.overlayTitle) }
+      // 适当并发分批（每批最多 6 段，最多 4 批同时发出）：
+      // 既避免单批 20+ 段偶发拆行把整批带崩，又把 1 次长等待变成多路并行 1 个 RTT（~150ms），
+      // 就算其中某一小批行数不对齐，也只需对那几段兜底。
+      let chunkSize = 6
+      let chunks = stride(from: 0, to: pending.count, by: chunkSize).map {
+        Array(pending[$0..<min($0 + chunkSize, pending.count)])
+      }
+      let batchConcurrency = min(4, chunks.count)
+      let chunkResults = try await Self.inParallel(
+        chunks.count, limit: batchConcurrency,
+        work: { ci in await tryBatch(chunks[ci]) })
+      var remaining: [Int] = []
+      for (chunk, res) in zip(chunks, chunkResults) {
+        if let res {
+          for (index, line) in zip(chunk, res.lines) { results[index] = line }
+          if used == nil { used = res.service }
+        } else {
+          remaining.append(contentsOf: chunk)
+        }
+      }
+      unresolved = remaining
     }
-    defer { if showsProgress { island.dismiss(ifShowing: Self.overlayTitle) } }
-    let outputs = try await Self.inParallel(
-      requests.count, limit: Self.overlayConcurrency,
-      finished: { [island] done in
-        if showsProgress { island.progress(Self.overlayTitle, detail: "\(done)/\(requests.count)") }
-      },
-      work: { index in try await Self.translateSegment(requests[index], services: services) })
-    for (index, output) in zip(pending, outputs) { results[index] = output.text }
-    // 历史里记的服务：按段的顺序第一个用上的那个（同原来串行时）
-    let used = outputs.first?.service
+
+    if !unresolved.isEmpty {
+      // 逐段兜底并发（仅针对未能批量对齐的极少数段）
+      let requests = unresolved.map {
+        TranslateRequest(text: segments[$0].text, from: fixedSource, to: targetLang)
+      }
+      let showsProgress = requests.count > Self.overlayConcurrency
+      if showsProgress {
+        island.show(
+          Self.overlayTitle, detail: "0/\(requests.count)", tone: .progress, symbol: "translate")
+      }
+      defer { if showsProgress { island.dismiss(ifShowing: Self.overlayTitle) } }
+      let outputs = try await Self.inParallel(
+        requests.count, limit: max(Self.overlayConcurrency, 5),
+        finished: { [island] done in
+          if showsProgress {
+            island.progress(Self.overlayTitle, detail: "\(done)/\(requests.count)")
+          }
+        },
+        work: { index in try await Self.translateSegment(requests[index], services: services) })
+      for (index, output) in zip(unresolved, outputs) { results[index] = output.text }
+      if used == nil { used = outputs.first?.service }
+    }
     // 和浮窗那条一样记一份翻译历史（整段原文 + 整段译文），不然截图翻译在翻译历史里会凭空消失
     if let used, UserDefaults.standard.bool(forKey: Prefs.translateHistoryEnabled) {
       coordinator.history.add(
-        source: source, target: plan.to, result: results.joined(separator: "\n\n"),
+        source: source, target: targetLang,
+        result: results.filter { !$0.isEmpty }.joined(separator: "\n\n"),
         service: used.name,
         limit: UserDefaults.standard.integer(forKey: Prefs.translateHistoryLimit))
     }
