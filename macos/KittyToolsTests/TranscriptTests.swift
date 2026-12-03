@@ -1,0 +1,311 @@
+// 转文字（插件，2026-12-03）的纯函数：清理格式、长段拆开、时间写法、.md 存了再读回来、字幕切法（7 秒、两行、
+// 不切开词、句末断、中文末尾不留逗号句号）、没有逐字时间时按字数均分、SRT / VTT 的写法、「听起来是英文」、存哪。
+// 识别引擎本身另有按需的实录自检 TranscribeLiveTests。
+
+import Foundation
+import Testing
+
+@testable import KittyTools
+
+struct TranscriptTests {
+  /// 一段带逐字时间的中文：每个字 0.25 秒
+  private func chinese(_ text: String, from start: Double = 0) -> Transcript.Segment {
+    let words = Array(text).enumerated().map { i, c in
+      Transcript.Word(
+        start: start + Double(i) * 0.25, end: start + Double(i + 1) * 0.25, text: String(c))
+    }
+    return Transcript.Segment(start: start, end: words.last?.end ?? start, text: text, words: words)
+  }
+
+  @Test func cleansSpacesBeforePunctuation() {
+    #expect(Transcript.clean("冬天 ，大北风 。 ") == "冬天，大北风。")
+    #expect(Transcript.clean(" ，然后呢") == "然后呢")
+    #expect(Transcript.clean("此次 Librevox录音  由公众所有") == "此次 Librevox录音 由公众所有")
+    #expect(Transcript.clean("Hello , world.") == "Hello , world.")  // 英文的逗号不管
+  }
+
+  @Test func splitsLongSegmentsAtSentenceEnds() {
+    let text = String(repeating: "我们今天讨论一下这个问题。", count: 8)  // 104 个字、26 秒
+    let parts = Transcript.split(chinese(text))
+    #expect(parts.count > 1)
+    #expect(parts.allSatisfy { $0.text.hasSuffix("。") })
+    #expect(parts.map(\.text).joined() == text)
+    #expect(parts.first?.start == 0)
+    #expect(parts.last?.end == 26)
+    // 短的不拆
+    #expect(Transcript.split(chinese("短的一句。")).count == 1)
+  }
+
+  @Test func stamps() {
+    #expect(Transcript.stamp(9.6) == "0:09")
+    #expect(Transcript.stamp(725) == "12:05")
+    #expect(Transcript.stamp(3723) == "1:02:03")
+    #expect(Transcript.seconds(fromStamp: "1:02:03") == 3723)
+    #expect(Transcript.seconds(fromStamp: "0:09") == 9)
+    #expect(Transcript.seconds(fromStamp: "x") == nil)
+  }
+
+  @Test func markdownRoundTrip() throws {
+    var t = Transcript(
+      locale: "zh_CN",
+      segments: [chinese("大家好，我们开始。"), chinese("第二段在这里。", from: 21)],
+      duration: 166, created: Date(timeIntervalSince1970: 1_764_700_000), summary: nil)
+    let md = t.markdown(title: "录音 2026-12-03 10.21.07", language: "中文（普通话）")
+    #expect(md.hasPrefix(Transcript.marker))
+    #expect(md.contains("**[0:21]** 第二段在这里。"))
+    var back = try #require(Transcript(markdown: md))
+    #expect(back.locale == "zh_CN")
+    #expect(back.duration == 166)
+    #expect(back.created == t.created)
+    #expect(back.summary == nil)
+    #expect(back.segments.map(\.text) == t.segments.map(\.text))
+    #expect(back.segments.map(\.start) == [0, 21])
+    #expect(back.segments.map(\.end) == [21, 166])  // 结束取下一段的开始，最后一段到结尾
+    // 加了总结再存一遍，总结原样读回来
+    t.summary = "**一句话**\n\n要点：\n- 第一条"
+    back = try #require(Transcript(markdown: t.markdown(title: "x", language: "y")))
+    #expect(back.summary == t.summary)
+    // 不是 Kitty 写的不认
+    #expect(Transcript(markdown: "# 随便一个笔记\n\n**[0:01]** 不算") == nil)
+  }
+
+  @Test func cuesStayWithinLimits() {
+    let text = "我从乡下跑到京城里一转眼已经六年了期间耳闻目睹的所谓国家大事算起来也很不少但在我心里都不留什么痕迹"
+    let cues = Transcript.cues(for: chinese(text))
+    #expect(cues.count > 1)
+    for cue in cues {
+      #expect(cue.end - cue.start <= Transcript.cueMaxSeconds + 0.001)
+      let lines = cue.text.split(separator: "\n")
+      #expect(lines.count <= 2)
+      #expect(lines.allSatisfy { $0.count <= Transcript.cueLineCJK + 2 })
+    }
+    #expect(cues.map { $0.text.replacingOccurrences(of: "\n", with: "") }.joined() == text)
+  }
+
+  @Test func cuesDoNotSplitWords() {
+    // 「国家大事」「京城」这类词不该被切开：每条的开头和结尾都落在系统分词的边界上
+    let text = "我从乡下跑到京城里一转眼已经六年了期间耳闻目睹的所谓国家大事算起来也很不少但在我心里都不留什么痕迹"
+    let words = Transcript.words(of: chinese(text)).map(\.text)
+    #expect(words.joined() == text)
+    #expect(words.contains("京城") || words.contains("京城里"))
+    let cues = Transcript.cues(for: chinese(text)).map {
+      $0.text.replacingOccurrences(of: "\n", with: "")
+    }
+    var offset = 0
+    var boundaries = Set<Int>([0])
+    for w in words {
+      offset += w.count
+      boundaries.insert(offset)
+    }
+    offset = 0
+    for cue in cues {
+      offset += cue.count
+      #expect(boundaries.contains(offset), "字幕在词中间断开了：\(cue)")
+    }
+  }
+
+  @Test func cuesBreakAtSentenceEndsAndTrimChinesePunctuation() {
+    let cues = Transcript.cues(for: chinese("今天天气很好。我们出去走走吧，好不好？"))
+    #expect(cues.first?.text == "今天天气很好")  // 句末断开，末尾句号去掉
+    #expect(cues.last?.text.hasSuffix("？") == true)  // 问号留着
+  }
+
+  @Test func cuesBreakOnLongPauses() {
+    var a = chinese("第一句话")
+    let b = chinese("隔了一秒的第二句", from: a.end + 1.0)
+    a.words += b.words
+    a.end = b.end
+    a.text += b.text
+    let cues = Transcript.cues(for: a)
+    #expect(cues.map(\.text) == ["第一句话", "隔了一秒的第二句"])
+  }
+
+  @Test func cuesWithoutWordTimesShareTheSegment() {
+    // 从 .md 读回来没有逐字时间：按字数均分
+    let segment = Transcript.Segment(start: 10, end: 20, text: "前一半的字。后一半的字。")
+    let cues = Transcript.cues(for: segment)
+    #expect(cues.count == 2)
+    #expect(cues[0].start == 10)
+    #expect(abs(cues[0].end - 15) < 0.01)
+    #expect(cues[1].end == 20)
+  }
+
+  @Test func englishCues() {
+    let words =
+      "So it's the distance. Actually I did not consider about the distance problem when I faced this problem of choosing universities but my parents preferred Hong Kong."
+      .split(separator: " ").enumerated().map { i, w in
+        Transcript.Word(
+          start: Double(i) * 0.3, end: Double(i + 1) * 0.3, text: (i == 0 ? "" : " ") + w)
+      }
+    let segment = Transcript.Segment(
+      start: 0, end: words.last!.end, text: words.map(\.text).joined(), words: words)
+    let cues = Transcript.cues(for: segment)
+    #expect(cues.first?.text == "So it's the distance.")
+    for cue in cues {
+      #expect(cue.text.split(separator: "\n").allSatisfy { $0.count <= Transcript.cueLineLatin })
+      #expect(cue.end - cue.start <= Transcript.cueMaxSeconds + 0.001)
+    }
+  }
+
+  @Test func srtAndVtt() {
+    let t = Transcript(
+      locale: "zh_CN", segments: [chinese("你好。", from: 1.5)], duration: 3, created: .now,
+      summary: nil)
+    #expect(t.srt() == "1\n00:00:01,500 --> 00:00:02,250\n你好\n")
+    #expect(t.vtt() == "WEBVTT\n\n00:00:01.500 --> 00:00:02.250\n你好\n")
+    #expect(Transcript.cueTime(3723.4567, comma: true) == "01:02:03,457")
+  }
+
+  @Test func suggestsEnglishWhenChineseModelHeardEnglish() {
+    let heard = [
+      Transcript.Segment(
+        start: 0, end: 8, text: "doing homemorks and un unimitated exams so it's the distance"),
+      Transcript.Segment(
+        start: 9, end: 20,
+        text: "actually I did not consider about the distance problem when I face this problem"),
+    ]
+    let zh = Locale(identifier: "zh_CN")
+    let candidates = [
+      Locale(identifier: "zh_CN"), Locale(identifier: "en_US"), Locale(identifier: "en_GB"),
+    ]
+    #expect(
+      Transcript.suggestedLocale(for: heard, current: zh, candidates: candidates)?.identifier
+        == "en_US")
+    // 中文里夹几个英文词：不提示
+    let mixed = [
+      Transcript.Segment(start: 0, end: 8, text: "你的 consent，然后就是说你同不同意我们去 collect 你的这些 data。")
+    ]
+    #expect(Transcript.suggestedLocale(for: mixed, current: zh, candidates: candidates) == nil)
+    // 那种语言没装：不提示
+    #expect(Transcript.suggestedLocale(for: heard, current: zh, candidates: [zh]) == nil)
+    // 30 秒以后的不看
+    let late = heard.map {
+      Transcript.Segment(start: $0.start + 40, end: $0.end + 40, text: $0.text)
+    }
+    #expect(Transcript.suggestedLocale(for: late, current: zh, candidates: candidates) == nil)
+  }
+
+  @Test func whereTranscriptsGo() {
+    let media = URL(fileURLWithPath: "/Users/x/Movies/录屏 2026-12-03 10.21.07.mp4")
+    #expect(TranscriptFiles.sidecar(for: media).path == "/Users/x/Movies/录屏 2026-12-03 10.21.07.md")
+    let data = URL(fileURLWithPath: "/tmp/kitty-data")
+    let a = TranscriptFiles.fallback(for: media, in: data)
+    #expect(a.deletingLastPathComponent().path == "/tmp/kitty-data/transcripts")
+    #expect(a.lastPathComponent.hasPrefix("录屏 2026-12-03 10.21.07-"))
+    #expect(a.pathExtension == "md")
+    // 不同文件夹里的同名文件不撞
+    let other = URL(fileURLWithPath: "/Volumes/U盘/录屏 2026-12-03 10.21.07.mp4")
+    #expect(TranscriptFiles.fallback(for: other, in: data) != a)
+  }
+
+  @Test func writesBesideOrFallsBack() async throws {
+    let root = URL.temporaryDirectory.appending(path: "transcript-files-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let folder = root.appending(path: "media")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let media = folder.appending(path: "录音.m4a")
+    let data = root.appending(path: "data")
+    let md = Transcript(
+      locale: "zh_CN", segments: [chinese("你好。")], duration: 1, created: .now, summary: nil
+    ).markdown(title: "录音", language: "中文")
+    let url = try await TranscriptFiles.write(md, for: media, dataDirectory: data)
+    #expect(url == TranscriptFiles.sidecar(for: media))
+    #expect(await TranscriptFiles.existing(for: media, dataDirectory: data)?.0 == url)
+    // 文件夹写不进：落到数据目录
+    try FileManager.default.removeItem(at: url)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+    }
+    let fallback = try await TranscriptFiles.write(md, for: media, dataDirectory: data)
+    #expect(fallback == TranscriptFiles.fallback(for: media, in: data))
+    #expect(await TranscriptFiles.existing(for: media, dataDirectory: data)?.0 == fallback)
+  }
+  // MARK: - 评审补的（第 1 批）
+
+  @Test func summaryTimestampsAreNotSegments() throws {
+    var t = Transcript(
+      locale: "zh_CN", segments: [chinese("正文第一段。", from: 2)], duration: 60, created: .now,
+      summary: "**[0:05]** 开场\n**[0:40]** 结尾", media: "a.m4a")
+    let back = try #require(Transcript(markdown: t.markdown(title: "a", language: "中文")))
+    #expect(back.segments.map(\.text) == ["正文第一段。"])
+    #expect(back.summary == t.summary)
+    #expect(back.media == "a.m4a")
+    t.media = "录音 2026-12-03 10.21.07.m4a"  // 空格、中文都认得回来
+    #expect(Transcript(markdown: t.markdown(title: "a", language: "中文"))?.media == t.media)
+  }
+
+  @Test func readsWindowsLineEndings() throws {
+    let t = Transcript(
+      locale: "zh_CN", segments: [chinese("第一段。"), chinese("第二段。", from: 9)], duration: 20,
+      created: .now, summary: "要点", media: "a.m4a")
+    let crlf = t.markdown(title: "a", language: "中文").replacingOccurrences(of: "\n", with: "\r\n")
+    let back = try #require(Transcript(markdown: crlf))
+    #expect(back.segments.map(\.text) == ["第一段。", "第二段。"])
+    #expect(back.summary == "要点")
+  }
+
+  @Test func untrustedNumbersDoNotCrash() throws {
+    let bad = """
+      <!-- kitty-transcript v1 locale=zh_CN duration=inf created=1e300 media=x -->
+      **[999999999999999999:0]** 不认
+      **[0:05]** 认
+      """
+    let t = try #require(Transcript(markdown: bad))
+    #expect(t.duration == 0)
+    #expect(t.created == Date(timeIntervalSince1970: 0))
+    #expect(t.segments.map(\.text) == ["认"])
+    _ = t.markdown(title: "x", language: "y")
+    _ = t.srt()
+    #expect(Transcript.stamp(.infinity) == "0:00")
+    #expect(Transcript.cueTime(.nan, comma: true) == "00:00:00,000")
+  }
+
+  @Test func reopenedCuesStayUnderSevenSeconds() {
+    // .md 读回来：「好的。」从 0:01 到下一段 1:30
+    let segment = Transcript.Segment(start: 1, end: 90, text: "好的。")
+    let cues = Transcript.cues(for: segment)
+    #expect(!cues.isEmpty)
+    #expect(cues.allSatisfy { $0.end - $0.start <= Transcript.cueMaxSeconds + 0.001 })
+  }
+
+  @Test func neverOverwritesSomeoneElsesMarkdown() async throws {
+    let root = URL.temporaryDirectory.appending(path: "transcript-own-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let data = root.appending(path: "data")
+    // 用户自己的同名笔记
+    let notes = root.appending(path: "会议.md")
+    try "我自己的笔记".write(to: notes, atomically: true, encoding: .utf8)
+    let audio = root.appending(path: "会议.m4a")
+    let md = Transcript(
+      locale: "zh_CN", segments: [chinese("你好。")], duration: 1, created: .now, summary: nil,
+      media: audio.lastPathComponent
+    ).markdown(title: "会议", language: "中文")
+    let saved = try await TranscriptFiles.write(md, for: audio, dataDirectory: data)
+    #expect(saved == TranscriptFiles.fallback(for: audio, in: data))
+    #expect(try String(contentsOf: notes, encoding: .utf8) == "我自己的笔记")
+    #expect(await TranscriptFiles.existing(for: audio, dataDirectory: data)?.0 == saved)
+    // a.mp4 的文字稿占着 a.md：a.m4a 的不覆盖它、也不把它当成自己的
+    let video = root.appending(path: "a.mp4")
+    let videoMd = Transcript(
+      locale: "zh_CN", segments: [chinese("视频。")], duration: 1, created: .now, summary: nil,
+      media: "a.mp4"
+    ).markdown(title: "a", language: "中文")
+    #expect(
+      try await TranscriptFiles.write(videoMd, for: video, dataDirectory: data)
+        == root.appending(path: "a.md"))
+    let other = root.appending(path: "a.m4a")
+    #expect(await TranscriptFiles.existing(for: other, dataDirectory: data) == nil)
+    let otherMd = Transcript(
+      locale: "zh_CN", segments: [chinese("录音。")], duration: 1, created: .now, summary: nil,
+      media: "a.m4a"
+    ).markdown(title: "a", language: "中文")
+    #expect(
+      try await TranscriptFiles.write(otherMd, for: other, dataDirectory: data)
+        != root.appending(path: "a.md"))
+    #expect(
+      await TranscriptFiles.existing(for: video, dataDirectory: data)?.1.segments.first?.text
+        == "视频。")
+  }
+}

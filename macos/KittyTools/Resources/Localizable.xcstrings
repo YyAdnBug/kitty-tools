@@ -14,6 +14,26 @@
         }
       }
     },
+    "## 总结" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "## Summary"
+          }
+        }
+      }
+    },
+    "## 文字稿" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "## Transcript"
+          }
+        }
+      }
+    },
     "%@" : {
       "shouldTranslate" : false
     },
@@ -2788,6 +2808,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "60 fps is smoother, and files are about half again as large; large displays may not reach 60."
+          }
+        }
+      }
+    },
+    "> 转文字：%@ · 本机识别 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "> Transcribed: %1$@ · On this Mac · %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "> 转文字：%1$@ · 本机识别 · %2$@"
           }
         }
       }
