@@ -1,6 +1,7 @@
-// 读剪贴板：隐私标记 → 来源 → 内容（文件 → 文本 + 格式 → 图片）。
+// 读剪贴板：来源（不用打开剪贴板）→ 隐私标记 → 内容（文件 → 文本 + 格式 → 图片）。
 // 一次更新只开一次剪贴板：隐私标记和内容在同一次打开里读完（第二版 §2 P3）。
-// 只读要用的那几种格式（读格式可能触发对方的延迟渲染）。OpenClipboard 失败时隔 30 ms 重试，最多 5 次。
+// 只读要用的那几种格式：读一种格式可能让写入方现画（延迟渲染），画的时候我们占着剪贴板（issue #68）。
+// 只为复制即译、划词取字时只读文字。OpenClipboard 失败时隔 30 ms 重试，最多 5 次。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -78,10 +79,10 @@ internal static unsafe partial class ClipboardFormats
     }
 
     /// <summary>
-    /// 一次更新只开一次剪贴板：先看隐私标记，不是隐私的就把内容读出来。
+    /// 一次更新只开一次剪贴板：先看隐私标记，不是隐私的就把内容读出来；<paramref name="textOnly"/> 时只读文字（复制即译用不着图和格式）。
     /// 打开失败返回 null（调用方当这次更新没发生）。
     /// </summary>
-    public static ClipboardCapture? Capture()
+    public static ClipboardCapture? Capture(bool textOnly)
     {
         if (!OpenClipboard())
         {
@@ -96,7 +97,7 @@ internal static unsafe partial class ClipboardFormats
                 return new ClipboardCapture(true, null);
             }
 
-            return new ClipboardCapture(false, ReadCore());
+            return new ClipboardCapture(false, textOnly ? ReadTextOnly() : ReadCore());
         }
         finally
         {
@@ -199,8 +200,8 @@ internal static unsafe partial class ClipboardFormats
         }
     }
 
-    /// <summary>读一次剪贴板内容；没有可记录的内容（空文本、读不到图片等）返回 null。</summary>
-    public static ClipboardRead? Read()
+    /// <summary>划词取字那次 Ctrl+C 之后读剪贴板里的文字；只读文字，不让对方现画图（CAD 里 Ctrl+C 复制的是图元）。没有返回 null。</summary>
+    public static string? ReadPlainText()
     {
         if (!OpenClipboard())
         {
@@ -210,13 +211,41 @@ internal static unsafe partial class ClipboardFormats
 
         try
         {
-            return ReadCore();
+            return ReadTextOnly()?.Text;
         }
         finally
         {
             PInvoke.CloseClipboard();
         }
     }
+
+    /// <summary>调用方已经打开着剪贴板。只要文字：有文件时同 <see cref="ReadCore"/> 算文件（不译），不碰图片和格式。</summary>
+    private static ClipboardRead? ReadTextOnly()
+    {
+        if (Has(CF_HDROP) || !Has(CF_UNICODETEXT))
+        {
+            return null;
+        }
+
+        var text = ReadText();
+        return string.IsNullOrWhiteSpace(text) || Encoding.UTF8.GetByteCount(text) > MaxTextBytes
+            ? null
+            : new ClipboardRead(ClipKind.Text, text, null, null, null, null, false);
+    }
+
+    /// <summary>
+    /// 剪贴板的写入方 100 ms 内回不了消息：它还在忙着复制（issue #68）。这时打开剪贴板、要它现画图，我们会占着剪贴板等它，
+    /// 它下一步要开剪贴板就开不了。没有写入方窗口时当不忙。最多等 100 ms，在后台线程调。
+    /// </summary>
+    public static bool OwnerBusy()
+    {
+        var owner = PInvoke.GetClipboardOwner();
+        return owner != default &&
+               SendMessageTimeoutW((IntPtr)owner.Value, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero, 0x2 /* SMTO_ABORTIFHUNG */, 100, out _) == IntPtr.Zero;
+    }
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    private static partial IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
 
     /// <summary>调用方已经打开着剪贴板。</summary>
     private static ClipboardRead? ReadCore()
@@ -352,14 +381,17 @@ internal static unsafe partial class ClipboardFormats
         }
     }
 
-    /// <summary>剪贴板写入方（拿不到时用当时的前台窗口，标成推测值）。本 App 自己的窗口返回 null。</summary>
-    public static (string? Exe, string? Name, uint Pid) Source()
+    /// <summary>
+    /// 剪贴板写入方（拿不到时用复制那一刻的前台窗口 <paramref name="fallback"/>，标成推测值）。本 App 自己的窗口返回 null。
+    /// 不用打开剪贴板。
+    /// </summary>
+    public static (string? Exe, string? Name, uint Pid) Source(HWND fallback)
     {
         var owner = PInvoke.GetClipboardOwner();
         var hwnd = owner;
         if (hwnd == default)
         {
-            hwnd = Foreground.Get();
+            hwnd = fallback;
         }
 
         if (hwnd == default)

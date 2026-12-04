@@ -214,8 +214,7 @@ internal static class SelectionReader
                 return null;
             }
 
-            var read = ClipboardFormats.Read();
-            var text = read?.Text;
+            var text = ClipboardFormats.ReadPlainText();
             return string.IsNullOrWhiteSpace(text) ? null : text;
         }
         finally

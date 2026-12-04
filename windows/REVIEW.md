@@ -8,6 +8,56 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## issue #68（外部反馈，0.4.0，2026-12-04）：CAD 里复制的图元被读成图片
+
+反馈：两张 CAD 图纸之间复制粘贴图元，粘出来是图片；关掉剪贴板功能还这样，退出 Kitty Tools 才好；重启多次都复现。没说是哪个 CAD、哪个版本（回复里问了）。
+审查方在 Mac 上查的、改的，**没编译，复现脚本也没跑过**（R120、R121）。进哪一版、更新日志怎么写等用户定。
+
+**给 Windows agent**：分支 `claude/issue-68-win-cad-clipboard-13b38a`（从 issue #66 的分支 `4d8fe7fa` 切的，R117–R119 那两个提交也在上面；用户让推了才在 origin 上），
+Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照 R120 跑复现脚本、HANDTEST 2185–2192 真机测；编译错直接修，改了什么在条目下面写一句。
+
+### R120 剪贴板等写入方忙完再读，排除的应用不打开剪贴板（待核验）
+
+- **根因（读代码推的 + 复现脚本，没在真 CAD 上看过）**：0.4.0 收到 `WM_CLIPBOARDUPDATE` 就在窗口过程里马上 `OpenClipboard`，没有文字就 `GetClipboardData(CF_DIBV5)`。
+  CAD 这类程序的图是延迟渲染的（先放占位，有人要才现画），这一下要 CAD 当场画；CAD 要是还在忙着复制（一次复制分几步写剪贴板，中间不回消息），
+  我们就占着剪贴板干等，CAD 下一步要开剪贴板放「图元」那一份就开不了 → 剪贴板里只剩图，粘贴出来是图片；我们这边读到图、历史里记一张（用户说的「被拦截成图片」）。
+  同类工具也有这一项：别的剪贴板历史工具有「剪贴板更新后延迟读取」的设置（建议约 100 ms 起），就是因为一更新就读会让 Excel、PDF 阅读器复制时报剪贴板错误；
+  Autodesk 对复制粘贴卡住的建议之一是关掉系统的剪贴板历史（它也会来要图）。
+- **「关掉剪贴板功能还这样」**：0.4.0 关掉剪贴板后，只在「复制即译」开着时还读，而且读的是全部格式（复制即译只要文字）——这种情况同一个根因。
+  复制即译关着时 0.4.0 关掉剪贴板就完全不打开剪贴板了；反馈人要是这样还复现，原因不在这条路上，见 R121 最后一条。
+- **「把 CAD 加进不记录的应用」在 0.4.0 上也挡不住**：0.4.0 是先打开剪贴板读完内容，再看来源、再看排不排除。
+- **改了什么**（`Clipboard/ClipboardService.cs`、`Clipboard/ClipboardFormats.cs`、`Translate/SelectionReader.cs`，`PLAN.md` §6.1 跟着改）：
+  1. 更新后不马上读（`OnClipboardUpdate` → `SettleThenProcessAsync`）：等 150 ms，序号又变了再等；稳了给写入方窗口发 `WM_NULL`（`ClipboardFormats.OwnerBusy`：`SendMessageTimeout` 100 ms、
+     `SMTO_ABORTIFHUNG`，在线程池里发，不卡界面），回不了就接着等；最多 5 秒，还不行这一次不读（日志 `clipboard.skip-unsettled`）。等完再看一遍暂停、划词、功能开关、自家写入。
+  2. 来源和排除应用挪到打开剪贴板之前（`GetClipboardOwner` 不用打开剪贴板）：排除的应用复制的东西一个格式都不读。拿不到写入方窗口时的「前台窗口」改成复制那一刻的（以前是读的那一刻）。
+  3. 剪贴板关着、只为复制即译读时只读 `CF_UNICODETEXT`（`Capture(textOnly: true)`）；划词那次 Ctrl+C 之后也只读文字（`ClipboardFormats.Read()` 换成 `ReadPlainText()`）。
+  4. 处理挪进了一个没人等的任务，出错自己记 `clipboard.process-failed`（以前由窗口过程记 `wndproc.exception`）。
+- **替用户定的**：150 ms 内连着复制两次只记后一次（以前两次都记）；写入方忙超过 5 秒的那一次不记（读一个卡住的程序的延迟格式会把我们的界面一起卡住）。
+- **先核对**（编译）：`(IntPtr)owner.Value`（HWND）、`Task.Run(() => ClipboardFormats.OwnerBusy())`、`LibraryImport` 的 `out IntPtr`；`Capture()`、`Read()`、`Source()` 改了签名，别处没有调用（grep 过）。
+- **复现和核验**：`pwsh windows/tools/fake-cad-clipboard.ps1`（新加的，不用装 CAD：一个假 CAD 窗口分两步写剪贴板、图是延迟渲染的，每轮报「第 2 步开没开成剪贴板、占着的是谁、图元那份在不在、谁在第几毫秒来要图」，
+  退出码 0 = 全过）。跑之前**关掉系统的剪贴板历史**（设置 › 系统 › 剪贴板），它也会来要图、把结果搅乱；先跑第 1 行当基线。用 Debug 版（.Dev 数据），跑完把历史里 4×4 的粉色小图删掉。
+  0.4.0（装好的那份或 `windows-v0.4.0` 编的）和这个分支各跑一遍，输出贴在这里：
+
+  | # | Kitty 怎么开着 | 0.4.0 预期 | 这个分支预期 |
+  |---|---|---|---|
+  | 1 | 没开 Kitty | 全过，被要：没有 | 同左 |
+  | 2 | 剪贴板开着（默认） | 第 2 步失败（占着的是 KittyTools）、图元那份不在，图在第 300 ms 左右被要（= #68） | 全过，图在第 2 步之后（第 450 ms 以后）才被要 |
+  | 3 | 剪贴板关、复制即译开；再加 `-TextToo` 跑一遍 | 同 2 | 全过，被要：没有；`-TextToo` 时只被要文字 |
+  | 4 | 剪贴板关、复制即译关 | 全过，被要：没有 | 同左 |
+  | 5 | 剪贴板开着，把 `pwsh` 加进「不记录这些应用里的复制」 | 同 2 | 全过，被要：没有，日志 `clipboard.skip-excluded` |
+  | 6 | 剪贴板开着，`-BusyMs 8000 -Rounds 2` | 同 2 | 全过；日志每轮一次 `clipboard.skip-unsettled`，图在第 8000 ms 以后才被要 |
+
+  第 2 行 0.4.0 复现不出来（第 2 步照样成功）：把 `-BusyMs` 加到 1000 再试；还复现不出来就写上，审查方再想。
+- **回归**：HANDTEST 2185–2192。
+
+### R121 真 CAD 上看一眼（有条件才做，装任何试用版之前先问用户）
+
+- AutoCAD（30 天试用，要 Autodesk 账号）、中望 CAD、浩辰 CAD 都有试用版。免费的开源 CAD 复制图元时放不放系统剪贴板没核实过，用之前先确认它 Ctrl+C 之后剪贴板里有它自己的格式。
+- 在 CAD 里选几个图元 Ctrl+C，马上在 pwsh 里跑 `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::GetDataObject().GetFormats()`
+  （只列格式、不读内容，不会让 CAD 现画）。Kitty 没开 / 0.4.0 / 这个分支各一次，记下格式列表、到另一张图纸 Ctrl+V 粘出来的是图元还是图片。格式列表用来定用户那边的 D3（要不要对 CAD 特殊处理）。
+- 0.4.0 剪贴板关、复制即译关时真 CAD 还复现的话：记下那段时间日志里有没有 `clipboard.`、`selection.`、`snippet-typing.` 开头的行。划词翻译和打关键词展开片段会「备份剪贴板 → 写别的 → 还原」，
+  还原只带文字、HTML、RTF、PNG、DIB、文件这几样，CAD 的图元会丢、只剩图——这一条已知、**没改**（用户拍板 D2 之前别动）。
+
 ## issue #66（外部反馈，0.4.0，2026-12-03）
 
 反馈三条：用 Win+V 打开剪贴板、启动器能设成 Ctrl+空格、启动器里鼠标点选一个应用后按 Enter 打不开。
