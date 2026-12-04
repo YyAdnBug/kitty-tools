@@ -52,7 +52,7 @@ extension Feature {
   /// 归哪一组；不是插件的 nil
   var pluginGroup: PluginGroup? {
     switch self {
-    case .notes, .reminders: .notesAndReminders
+    case .notes, .reminders, .transcribe: .notesAndReminders
     case .launchpad, .dockPreview, .finderMenu, .island: .desktop
     case .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures: .keyboardAndMouse
     case .statusScreen, .keepAwake, .bluetoothSnooze: .sleepAndScreen
@@ -162,6 +162,11 @@ extension Feature {
       Self.points(
         "三指、四指、五指的轻点、双击、长按，和单指在四个角的轻点、双击，各打开一个功能、运行一条启动器命令、发一个快捷键或做一样系统动作，也能只在某个 App 里做",
         "一根手指顺着触控板的边滑动调亮度、音量、切换 App、快进快退，滑着时指针停在原处", "在快捷键页里停用了快捷键的 App 里，轻点、长按同样不响应")
+    case .transcribe:
+      Self.points(
+        "录音、录屏转成文字：在这台 Mac 上识别，不联网，录音不上传",
+        "任意音频、视频文件也能转；导出文字、SRT 和 VTT 字幕",
+        "文字稿按段带时间，点一下从那里播放；1 小时的录音约 1 分钟转完")
     case .island:
       // 「点刘海叫出快捷动作和最近的提示」交给介绍页顶上的小预览（产品体检 L4）
       Self.points("录屏计时、提醒倒数、正在播放的歌挂在刘海两边", "能另外打开下一个日程、音量和亮度")
@@ -184,6 +189,7 @@ extension Feature {
     case .appShortcuts: "单独按住 ⌘ 约 1 秒（按哪个键、多久都能改）；不想长按的话在快捷键页另设一个组合"
     case .keyRemapping: "选中键盘，再添加一条映射规则"
     case .trackpadGestures: "添加后四指轻点触控板打开剪贴板历史；别的手势、四个角和四条边在这个插件的设置里选"
+    case .transcribe: "录音卡、视频卡上点「转文字」，或者从菜单栏打开文件、把音频视频拖进转文字窗口"
     case .island: "点刘海、指针停在刘海上，或用快捷键打开"
     default: nil
     }
@@ -205,6 +211,7 @@ extension Feature {
     case .keyRemapping: "映射交给系统做，不看你按了什么键；只在键盘连上、断开和电脑醒来时核对一遍"
     case .trackpadGestures:
       "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；有辅助功能授权时另看鼠标键，几根手指一起按下去的那一下算轻点、不再点到东西；一个都没设时什么都不读"
+    case .transcribe: "没在转的时候什么都不跑；识别在系统服务里做"
     case .island:
       "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil

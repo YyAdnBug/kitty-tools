@@ -152,6 +152,15 @@ struct FinderMenuTab: View {
           .settingsAnchor(.finderCopy)
       }
       .gated(by: .finderMenu)
+      // 转文字插件在这台 Mac 上有才列（macOS 26 起的 Apple 芯片）
+      if Feature.transcribe.isAvailable {
+        Section {
+          ItemToggle(.transcribe)
+        } header: {
+          Text("转文字")
+        }
+        .gated(by: .finderMenu)
+      }
       Section {
         ItemToggle(.transfer)
         ItemToggle(.cut)

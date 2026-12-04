@@ -350,6 +350,8 @@ enum Prefs {
 
   /// 保持唤醒（第一个插件，2026-11-12，KeepAwake/）：屏幕也不熄（默认开；关掉只防系统睡眠）
   nonisolated static let keepAwakeDisplay = "keepAwakeDisplay"
+  /// 转文字的识别语言（Locale.identifier，如 zh_CN；空 = 跟翻译的第一语言）
+  nonisolated static let transcribeLanguage = "transcribeLanguage"
   /// 保持唤醒的定时（KeepAwakePlan.Schedule 的 JSON；注册默认值 "" = 关着、工作日 9:00–18:00）：跟着设置导出，
   /// **不同步**（SettingsSync.localKeys，拍板 B4：台式机要、笔记本不一定要）
   nonisolated static let keepAwakeSchedule = "keepAwakeSchedule"
@@ -907,6 +909,7 @@ enum Prefs {
       islandFocusQuiet: false,
       islandFocusPinned: true,
       keepAwakeDisplay: true,
+      transcribeLanguage: "",
       keepAwakeSchedule: "",
     ].merging(Feature.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in current }
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in

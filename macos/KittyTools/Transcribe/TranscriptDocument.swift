@@ -1,0 +1,181 @@
+// 一个录音 / 视频的文字稿（插件「转文字」第 2 批，拍板 T5 / T6 / E1）：文字稿窗口看的就是它——转到哪了、文字稿、
+// 播放到哪段、查找、导出。转文字本身由 TranscribeCenter 排队做（一次一个），做完把结果放回这里。
+// 播放用 AVPlayer（音频、视频都只放声音；看画面去 QuickTime Player），每 0.25 秒更新当前时刻、亮当前那段（T6）。
+
+import AVFoundation
+import AppKit
+import Observation
+
+@MainActor @Observable final class TranscriptDocument: Identifiable {
+  enum State: Equatable {
+    /// 刚打开、正在看旁边有没有转过的那份
+    case loading
+    /// 排着队（前面还有几个）
+    case queued(Int)
+    /// 正在转（0–1）
+    case running(Double)
+    /// 正在下载语言模型（0–1）
+    case downloading(Double)
+    /// 这种语言的模型没装：等用户点「下载」
+    case needsDownload(Locale)
+    case ready
+    case failed(Transcriber.Failure)
+  }
+
+  let media: URL
+  var id: URL { media }
+  var state: State = .loading
+  /// 转好的（或转到一半已经出来的段）
+  var transcript: Transcript?
+  /// 转到一半时已经出来的段（转完换成 transcript）
+  var partial: [Transcript.Segment] = []
+  /// 存在哪（旁边的 .md，或数据目录里那份）
+  var saved: URL?
+  /// 识别用的语言
+  var locale: Locale?
+  /// 文件里有几条音轨、这次读哪条
+  var trackCount = 1
+  var track: Transcriber.Track = .first
+  /// 「听起来是英文」：转完前 30 秒像另一种装好的语言时给出它，用户关掉或重转后清掉
+  var suggestion: Locale?
+  /// 查找框里的字（空 = 不在找）
+  var query = ""
+  /// 正在播放到的时刻、在不在放
+  var now: Double = 0
+  var isPlaying = false
+
+  @ObservationIgnored private var player: AVPlayer?
+  @ObservationIgnored private var observer: Any?
+  @ObservationIgnored private var end: (any NSObjectProtocol)?
+
+  init(media: URL) {
+    self.media = media
+  }
+
+  var title: String { media.deletingPathExtension().lastPathComponent }
+
+  /// 窗口里列的段：转完用文字稿的，转到一半用已经出来的
+  var segments: [Transcript.Segment] { transcript?.segments ?? partial }
+
+  /// 文件的时长（打开时先读出来；转好以后用文字稿记的）
+  var mediaDuration: Double = 0
+  var duration: Double { transcript?.duration ?? mediaDuration }
+
+  /// 现在播到的那一段（亮它）
+  var currentIndex: Int? {
+    guard isPlaying || now > 0 else { return nil }
+    return segments.lastIndex { $0.start <= now + 0.05 }
+  }
+
+  /// 查找：每段里有没有这几个字（不分大小写）；空查询返回 nil
+  var matches: [Int]? {
+    let q = query.trimmingCharacters(in: .whitespaces)
+    guard !q.isEmpty else { return nil }
+    return segments.indices.filter { segments[$0].text.localizedCaseInsensitiveContains(q) }
+  }
+
+  // MARK: - 播放
+
+  func playOrPause() {
+    let player = ensurePlayer()
+    if isPlaying {
+      player.pause()
+    } else {
+      // 放完了再按：从头放（AVPlayer 停在结尾不会自己倒回去）
+      if let item = player.currentItem, item.duration.isNumeric,
+        item.currentTime() >= item.duration - CMTime(seconds: 0.1, preferredTimescale: 600)
+      {
+        player.seek(to: .zero)
+        now = 0
+      }
+      player.play()
+    }
+    isPlaying.toggle()
+  }
+
+  /// 点一段前面的时间：从那里开始放
+  func play(from seconds: Double) {
+    let player = ensurePlayer()
+    player.seek(
+      to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero,
+      toleranceAfter: .zero)
+    now = seconds
+    player.play()
+    isPlaying = true
+  }
+
+  func stopPlaying() {
+    player?.pause()
+    isPlaying = false
+  }
+
+  private func ensurePlayer() -> AVPlayer {
+    if let player { return player }
+    let player = AVPlayer(url: media)
+    observer = player.addPeriodicTimeObserver(
+      forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
+    ) { [weak self] time in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.now = time.seconds
+        if let item = self.player?.currentItem, item.duration.isNumeric, time >= item.duration {
+          self.isPlaying = false
+        }
+      }
+    }
+    // 放到结尾：按钮回到「播放」
+    end = NotificationCenter.default.addObserver(
+      forName: AVPlayerItem.didPlayToEndTimeNotification, object: player.currentItem, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.isPlaying = false }
+    }
+    self.player = player
+    return player
+  }
+
+  /// 窗口关掉：停掉播放、放掉播放器
+  func close() {
+    if let observer { player?.removeTimeObserver(observer) }
+    if let end { NotificationCenter.default.removeObserver(end) }
+    player?.pause()
+    player = nil
+    observer = nil
+    end = nil
+    isPlaying = false
+  }
+
+  // MARK: - 导出
+
+  enum Format: CaseIterable {
+    case text, markdown, srt, vtt
+
+    var fileExtension: String {
+      switch self {
+      case .text: "txt"
+      case .markdown: "md"
+      case .srt: "srt"
+      case .vtt: "vtt"
+      }
+    }
+
+    var title: LocalizedStringResource {
+      switch self {
+      case .text: "纯文本（.txt）"
+      case .markdown: "Markdown（.md）"
+      case .srt: "字幕（.srt）"
+      case .vtt: "网页字幕（.vtt）"
+      }
+    }
+  }
+
+  /// 导出的内容（纯函数一样只看 transcript）
+  func exported(_ format: Format, language: String) -> String? {
+    guard let transcript else { return nil }
+    switch format {
+    case .text: return transcript.plainText
+    case .markdown: return transcript.markdown(title: title, language: language)
+    case .srt: return transcript.srt()
+    case .vtt: return transcript.vtt()
+    }
+  }
+}

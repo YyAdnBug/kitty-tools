@@ -206,6 +206,10 @@ import UniformTypeIdentifiers
     #expect(parse("do=compressmore&key=K-123") == nil)
     #expect(parse("do=ocr&key=K-123&file=/a/b.png")?.action == .copyImageText)
     #expect(parse("do=ocr&key=K-123") == nil)
+    // 转文字（插件「转文字」，2026-12-03）：同拷贝图中文字，要有文件
+    #expect(parse("do=transcribe&key=K-123&file=/a/b.m4a&file=/a/c.mp4")?.action == .transcribe)
+    #expect(parse("do=transcribe&key=K-123&file=/a/b.m4a")?.action.item == .transcribe)
+    #expect(parse("do=transcribe&key=K-123") == nil)
     #expect(parse("do=tgz&key=K-123") == nil)
     #expect(parse("do=zip&key=K-123") == nil)
     #expect(parse("do=extract&key=K-123&file=/a/b.zip")?.action == .extract(choose: false))
@@ -378,6 +382,7 @@ import UniformTypeIdentifiers
       "do", "key", "app", "file", "copy", "open", "new", "template", "mine", "suffix", "name",
       "move",
       "copyto", "to", "choose", "cut", "paste", "alias", "zip", "7z", "tgz", "compressmore", "ocr",
+      "transcribe",
       "extract",
       "finder", "auto", "items", "folder",
       "fixnames",

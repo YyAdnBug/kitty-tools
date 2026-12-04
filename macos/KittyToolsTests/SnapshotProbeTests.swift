@@ -617,6 +617,7 @@ struct SnapshotProbeTests {
       case .appShortcuts: AnyView(AppShortcutsTab(trusted: false))
       // 没 start()：不列键盘、不碰系统的键位
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: KeyRemapping(rulesKey: "unused")))
+      case .transcribe: AnyView(EmptyView())
       // 系统的三指手势、触控板在不在按固定的画（图不跟着机器变）
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
@@ -7580,6 +7581,79 @@ private struct InitialFocusProbe: NSViewRepresentable {
 
     @objc private func focus() {
       window?.makeFirstResponder(window?.initialFirstResponder)
+    }
+  }
+}
+
+// MARK: - 转文字（插件，2026-12-03 第 2 批）
+
+extension SnapshotProbeTests {
+  /// 文字稿窗口的几种样子（转好、在放第三段并查找、转到一半、排队、要下载模型、没声音、「听起来是英文」）和设置页，
+  /// 浅深各一张，图以 transcribe- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/transcribe()'
+  @Test(.enabled(if: directory != nil)) func transcribe() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let center = TranscribeCenter(
+      dataDirectory: URL.temporaryDirectory.appending(path: "kitty-snap"))
+    let lines: [(Double, String)] = [
+      (0, "鲁迅小说集呐喊一件小事此次 Librevox录音由公众所有。"),
+      (9, "我从乡下跑到京城里。一转眼已经六年了，期间二闻目睹的所谓国家大事算起来也很不少，但在我心里都不留什么痕迹。"),
+      (27, "老实说便是叫我一天比一天的看不起人。但有一件小事却与我有意义，将我从坏脾气里脱开，使我至今忘记不得。"),
+      (41, "这是民国六年的冬天，大北风刮得阵猛，我因为生计关系不得不一早在路上走。一路几乎遇不见人好容易才固定了一辆人力车叫他拉到 S门去"),
+      (56, "不一会北风小了，路上浮沉早已刮尽，剩下一条洁白的大道来车夫也跑得更快。"),
+    ]
+    let segments = lines.enumerated().map { i, line in
+      Transcript.Segment(
+        start: line.0, end: i + 1 < lines.count ? lines[i + 1].0 : 70, text: line.1)
+    }
+    func document(_ state: TranscriptDocument.State) -> TranscriptDocument {
+      let doc = TranscriptDocument(
+        media: URL(fileURLWithPath: "/tmp/录音 2026-12-03 10.21.07.m4a"))
+      doc.state = state
+      doc.locale = Locale(identifier: "zh_CN")
+      if state == .ready {
+        doc.transcript = Transcript(
+          locale: "zh_CN", segments: segments, duration: 263, created: .now, summary: nil)
+        doc.saved = URL(fileURLWithPath: "/tmp/录音 2026-12-03 10.21.07.md")
+      }
+      return doc
+    }
+    let size = NSSize(width: 720, height: 560)
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      try snapshot(
+        TranscriptView(document: document(.ready), center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-ready\(suffix).png")
+      let playing = document(.ready)
+      playing.now = 30
+      playing.query = "坏脾气"
+      try snapshot(
+        TranscriptView(document: playing, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-playing-find\(suffix).png")
+      let running = document(.running(0.37))
+      running.partial = Array(segments.prefix(2))
+      try snapshot(
+        TranscriptView(document: running, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-running\(suffix).png")
+      try snapshot(
+        TranscriptView(
+          document: document(.needsDownload(Locale(identifier: "ja_JP"))), center: center),
+        size: size, dark: dark, to: "\(out)/transcribe-download\(suffix).png")
+      try snapshot(
+        TranscriptView(document: document(.failed(.noAudio)), center: center), size: size,
+        dark: dark, to: "\(out)/transcribe-noaudio\(suffix).png")
+      try snapshot(
+        TranscriptView(document: document(.queued(2)), center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-queued\(suffix).png")
+      let suggested = document(.ready)
+      suggested.suggestion = Locale(identifier: "en_US")
+      try snapshot(
+        TranscriptView(document: suggested, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-suggestion\(suffix).png")
+      try snapshot(
+        TranscribeTab(center: center), size: NSSize(width: 620, height: 520), dark: dark,
+        to: "\(out)/transcribe-settings\(suffix).png")
     }
   }
 }

@@ -66,6 +66,13 @@ nonisolated enum TranscriptFiles {
     throw lastError ?? CocoaError(.fileWriteUnknown)
   }
 
+  /// 录音 / 录屏移到废纸篓时：旁边那份是 Kitty 为它写的文字稿就一起移走（用户自己的同名笔记不动）
+  @concurrent static func trashSidecar(for media: URL) async {
+    let url = sidecar(for: media)
+    guard ours(at: url, for: media) != nil else { return }
+    try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+  }
+
   /// 导出（文字、字幕）：用户在存储面板里选的地方
   @concurrent static func export(_ text: String, to url: URL) async throws {
     try Data(text.utf8).write(to: url, options: .atomic)

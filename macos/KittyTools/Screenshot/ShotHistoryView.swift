@@ -347,6 +347,11 @@ struct ShotHistoryView: View {
         ForEach(model.jobs(for: item), id: \.self) { job in
           row(job.title, job.symbol) { model.actions.convert(item, job) }
         }
+        if ShotHistory.canTranscribe(item) {
+          row(ShelfCard.Command.transcribe.title, TranscribeCenter.symbol) {
+            model.actions.transcribe(item)
+          }
+        }
         if ShotHistory.canTrim(item) {
           row(ShelfCard.Command.trim.title, "scissors") { model.trim(item) }
         }
@@ -405,6 +410,9 @@ struct ShotHistoryView: View {
         Button(ShelfCard.Command.share.title) { model.actions.share(item) }
         ForEach(model.jobs(for: item), id: \.self) { job in
           Button(job.title) { model.actions.convert(item, job) }
+        }
+        if ShotHistory.canTranscribe(item) {
+          Button(ShelfCard.Command.transcribe.title) { model.actions.transcribe(item) }
         }
         if ShotHistory.canTrim(item) {
           Button(ShelfCard.Command.trim.title) { model.trim(item) }

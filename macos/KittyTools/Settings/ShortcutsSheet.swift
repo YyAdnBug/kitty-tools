@@ -738,6 +738,15 @@ struct ShortcutsSheet: View {
           Entry(text: "留住时按列表里有的组合（比如 ⌘S）：执行那一项"),
           Entry("Esc", text: "先清空搜索，再按一次收起；点外面、切 App 也收起"),
         ]),
+      // 转文字（插件，2026-12-03）：文字稿窗口里的键（TranscriptView）；全局键「转文字…」默认不设
+      Group(
+        title: "转文字", symbol: HotKeyAction.transcribe.symbol, color: Style.Family.screenshot,
+        globals: [.transcribe],
+        entries: [
+          Entry("␣", text: "文字稿窗口里播放 / 暂停（不在查找框里时）"),
+          Entry("⌘F", text: "在文字稿里查找"),
+          Entry("⌘W", text: "关掉文字稿窗口"),
+        ]),
       // 刘海岛（mac-whisker S2，2026-10-26）：一直列；2026-11-13 起点刘海那一行和全局键归刘海岛插件，没添加时只剩提示那一行
       Group(
         title: "刘海岛", symbol: HotKeyAction.island.symbol, color: Style.Family.general,

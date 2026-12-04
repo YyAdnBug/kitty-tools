@@ -392,7 +392,7 @@ enum HotKeyAction: String, CaseIterable {
     screenshotLastRegion, recognizeText, translateReplace, screenRecord, audioRecord, pinClipboard,
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
-    noteFromSelection
+    noteFromSelection, transcribe
 
   var title: String { String(localized: titleResource) }
 
@@ -429,6 +429,7 @@ enum HotKeyAction: String, CaseIterable {
     case .home: "打开主界面"
     case .reminderNew: "新建提醒"
     case .keepAwake: "保持唤醒"
+    case .transcribe: "转文字…"
     case .appShortcuts: "显示 App 快捷键"
     }
   }
@@ -513,6 +514,8 @@ enum HotKeyAction: String, CaseIterable {
     case .reminderNew: nil
     // 保持唤醒（第一个插件，2026-11-12 拍板 B2）不设默认键：按一下开（无限期）、再按一下停
     case .keepAwake: nil
+    // 转文字（插件，2026-12-03）不设默认键：主入口是录音卡、视频卡和访达右键
+    case .transcribe: nil
     // 刘海岛（2026-10-26）：刘海屏点刘海就能打开，键给没有刘海的屏用，到 设置 › 快捷键 里自己设
     case .island: nil
     // 主界面（2026-10-29）：主入口是点菜单栏图标，键给把图标藏起来的人自己设
@@ -635,6 +638,7 @@ enum HotKeyAction: String, CaseIterable {
     case .statusScreen: .statusScreen
     case .reminderNew: .reminders
     case .keepAwake: .keepAwake
+    case .transcribe: .transcribe
     case .appShortcuts: .appShortcuts
     // 「打开刘海岛」2026-11-13 起归刘海岛插件（原来 nil、一直在）；岛上的提示不归它
     case .island: .island
@@ -680,6 +684,8 @@ enum HotKeyAction: String, CaseIterable {
     ("保持唤醒", [.keepAwake]),
     // App 快捷键（插件，2026-11-17）：排在启动台后面、刘海岛前面（同设置侧栏）
     ("App 快捷键", [.appShortcuts]),
+    // 转文字（插件，2026-12-03）：排在刘海岛前面（同设置侧栏）
+    ("转文字", [.transcribe]),
     // 刘海岛（2026-10-26）：2026-11-13 起归刘海岛插件，没添加时不列
     ("刘海岛", [.island]),
     // 主界面（2026-10-29）：不属于哪个功能、一直在；菜单栏菜单里不列（菜单就是图标的另一半），主界面里也不列它自己
@@ -750,6 +756,7 @@ enum HotKeyAction: String, CaseIterable {
     case .home: "kitty.home"
     case .reminderNew: SettingsPage.reminders.symbol
     case .keepAwake: SettingsPage.keepAwake.symbol
+    case .transcribe: TranscribeCenter.symbol
     case .appShortcuts: SettingsPage.appShortcuts.symbol
     }
   }
@@ -769,6 +776,7 @@ enum HotKeyAction: String, CaseIterable {
     case .launchpad: Style.Family.launchpad
     case .reminderNew: Style.Family.reminders
     case .keepAwake: Style.Family.keepAwake
+    case .transcribe: Style.Family.screenshot
     case .appShortcuts: Style.Family.keyboard
     case .island, .home: Style.Family.general
     }

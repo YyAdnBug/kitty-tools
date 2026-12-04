@@ -37,14 +37,15 @@ enum Transcriber {
   }
 
   /// 这台 Mac 能不能用：macOS 26 起、硬件支持（插件的 isAvailable 读它）
-  nonisolated static var isAvailable: Bool {
+  /// 查一次存起来：功能开关、插件列表一刷新就要读它（同 Launchpad、BluetoothSnooze）
+  nonisolated static let isAvailable: Bool = {
     #if arch(x86_64)
       return false
     #else
       guard #available(macOS 26, *) else { return false }
       return SpeechTranscriber.isAvailable
     #endif
-  }
+  }()
 
   /// 文件里有几条音轨（打不开算 0）
   static func audioTrackCount(_ url: URL) async -> Int {

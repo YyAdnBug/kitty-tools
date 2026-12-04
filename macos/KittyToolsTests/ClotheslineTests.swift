@@ -236,22 +236,37 @@ struct ClotheslineTests {
     video.kind = .video
     video.filePath = "/tmp/录屏.mp4"
     #expect(
-      ClotheslineModel.menu(for: video, screenshotOn: true) == [
+      ClotheslineModel.menu(for: video, screenshotOn: true, transcribeOn: false) == [
         [.copy, .share, .gif, .compress, .open, .trim, .reveal, .history], [.unpeg], [.forget],
       ])
     var compressed = video
     compressed.filePath = "/tmp/录屏 压缩版 2.mp4"
     #expect(
-      ClotheslineModel.menu(for: compressed, screenshotOn: true) == [
+      ClotheslineModel.menu(for: compressed, screenshotOn: true, transcribeOn: false) == [
         [.copy, .share, .gif, .open, .trim, .reveal, .history], [.unpeg], [.forget],
       ])
     var audio = video
     audio.kind = .audio
     audio.filePath = "/tmp/录音.m4a"
     #expect(
-      ClotheslineModel.menu(for: audio, screenshotOn: true) == [
+      ClotheslineModel.menu(for: audio, screenshotOn: true, transcribeOn: false) == [
         [.copy, .share, .open, .reveal, .history], [.unpeg], [.forget],
       ])
+    // 添加了转文字插件：录屏、录音多「转文字」，排在转成 GIF / 压缩后面（2026-12-03）
+    #expect(
+      ClotheslineModel.menu(for: video, screenshotOn: true, transcribeOn: true) == [
+        [.copy, .share, .gif, .compress, .transcribe, .open, .trim, .reveal, .history], [.unpeg],
+        [.forget],
+      ])
+    #expect(
+      ClotheslineModel.menu(for: audio, screenshotOn: true, transcribeOn: true) == [
+        [.copy, .share, .transcribe, .open, .reveal, .history], [.unpeg], [.forget],
+      ])
+    #expect(ShotHistory.canTranscribe(audio, pluginOn: true))
+    #expect(!ShotHistory.canTranscribe(audio, pluginOn: false))
+    var gif = video
+    gif.kind = .gif
+    #expect(!ShotHistory.canTranscribe(gif, pluginOn: true))
     // 名字、符号和视频卡同一份
     #expect(VideoJob.gif.title == "转成 GIF" && VideoJob.compress.title == "压缩")
     #expect(VideoJob.gif.symbol == ShelfCard.gifSymbol)

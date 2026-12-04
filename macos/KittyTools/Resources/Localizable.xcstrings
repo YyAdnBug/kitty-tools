@@ -80,6 +80,22 @@
       },
       "shouldTranslate" : false
     },
+    "%@ / %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ / %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ / %2$@"
+          }
+        }
+      }
+    },
     "%@ / 另存为…" : {
       "localizations" : {
         "en" : {
@@ -127,6 +143,22 @@
         }
       },
       "shouldTranslate" : false
+    },
+    "%@ · %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld%%"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$lld%%"
+          }
+        }
+      }
     },
     "%@ · 压缩包没能移到废纸篓" : {
       "localizations" : {
@@ -804,6 +836,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ (continued)"
+          }
+        }
+      }
+    },
+    "%@（要下载）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (not downloaded)"
           }
         }
       }
@@ -3219,6 +3261,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Markdown styling, task lists, and inline images; export, import, and sync across your Macs"
+          }
+        }
+      }
+    },
+    "Markdown（.md）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown (.md)"
           }
         }
       }
@@ -8954,6 +9006,40 @@
         }
       }
     },
+    "search.transcribe.language" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "language,Chinese,English,language model,download"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "语言,中文,英文,语言模型,下载"
+          }
+        }
+      }
+    },
+    "search.transcribe.open" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "file,audio,video,open,choose"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "文件,音频,视频,打开,选择"
+          }
+        }
+      }
+    },
     "search.translate.copyRecognized" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -11033,6 +11119,16 @@
         }
       }
     },
+    "一次只认一种语言，中文里夹几个英文词用中文就行。没装的语言第一次转时会问你要不要下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizes one language at a time; for Chinese with a few English words, choose Chinese. A language that isn’t installed is downloaded only after you confirm."
+          }
+        }
+      }
+    },
     "一次最多 %lld 项" : {
       "localizations" : {
         "en" : {
@@ -11700,6 +11796,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide the pill"
+          }
+        }
+      }
+    },
+    "不用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss"
           }
         }
       }
@@ -12420,6 +12526,16 @@
         }
       }
     },
+    "从 %@ 播放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play from %@"
+          }
+        }
+      }
+    },
     "从 Markdown 导入" : {
       "localizations" : {
         "en" : {
@@ -12660,6 +12776,16 @@
         }
       }
     },
+    "从这里播放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play from here"
+          }
+        }
+      }
+    },
     "代码" : {
       "localizations" : {
         "en" : {
@@ -12782,6 +12908,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Task: turn the line with the cursor into a task, press again to turn it back"
+          }
+        }
+      }
+    },
+    "任意音频、视频文件也能转；导出文字、SRT 和 VTT 字幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe any audio or video file; export text, SRT, and VTT subtitles"
           }
         }
       }
@@ -14090,6 +14226,16 @@
         }
       }
     },
+    "先在设置 › 插件里添加「转文字」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the Transcribe plugin in Settings › Plugins first"
+          }
+        }
+      }
+    },
     "先在访达里选中文件，再点工具栏按钮" : {
       "localizations" : {
         "en" : {
@@ -14432,6 +14578,16 @@
         }
       }
     },
+    "全部混在一起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Tracks Mixed"
+          }
+        }
+      }
+    },
     "全部跳过了：%@" : {
       "localizations" : {
         "en" : {
@@ -14684,6 +14840,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close the open note and put the tabs away; keep typing in the app you were using"
+          }
+        }
+      }
+    },
+    "关掉文字稿窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close the transcript window"
           }
         }
       }
@@ -19032,6 +19198,16 @@
         }
       }
     },
+    "右键音频、视频：转成文字，存在它旁边的同名 .md；只在选中的都是音频或视频、添加了「转文字」插件时出现" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click audio or video to transcribe it into a .md with the same name next to it; appears only when everything selected is audio or video and the Transcribe plugin is added"
+          }
+        }
+      }
+    },
     "号角" : {
       "localizations" : {
         "en" : {
@@ -19420,6 +19596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skip Back 15 Seconds"
+          }
+        }
+      }
+    },
+    "听起来是%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sounds like %@"
           }
         }
       }
@@ -20970,6 +21156,16 @@
         }
       }
     },
+    "在文字稿里查找" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find in Transcript"
+          }
+        }
+      }
+    },
     "在时段里自动开始、出了时段自动停；手动开的那一段优先" : {
       "localizations" : {
         "en" : {
@@ -22199,6 +22395,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Font size"
+          }
+        }
+      }
+    },
+    "字幕（.srt）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitles (.srt)"
           }
         }
       }
@@ -26076,6 +26282,42 @@
         }
       }
     },
+    "已转好 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld transcribed"
+          }
+        }
+      }
+    },
+    "已转好 %lld 个，%lld 个没转成" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld transcribed, %2$lld failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已转好 %1$lld 个，%2$lld 个没转成"
+          }
+        }
+      }
+    },
+    "已转成文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribed"
+          }
+        }
+      }
+    },
     "已运行「%@」" : {
       "localizations" : {
         "en" : {
@@ -27370,12 +27612,42 @@
         }
       }
     },
+    "录音、录屏和音视频文件转成文字，能导出字幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn recordings and audio or video files into text, with subtitle export"
+          }
+        }
+      }
+    },
+    "录音、录屏转成文字：在这台 Mac 上识别，不联网，录音不上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn recordings into text on this Mac: no internet needed, nothing uploaded"
+          }
+        }
+      }
+    },
     "录音中" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recording Audio"
+          }
+        }
+      }
+    },
+    "录音卡、视频卡上点「转文字」，或者从菜单栏打开文件、把音频视频拖进转文字窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click “Transcribe” on a recording thumbnail, open a file from the menu bar, or drag audio or video into a transcript window"
           }
         }
       }
@@ -30133,6 +30405,26 @@
         }
       }
     },
+    "拷贝全文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy All"
+          }
+        }
+      }
+    },
+    "拷贝全文，或存成文字、字幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy all, or save as text or subtitles"
+          }
+        }
+      }
+    },
     "拷贝命令" : {
       "localizations" : {
         "en" : {
@@ -30829,6 +31121,16 @@
         }
       }
     },
+    "换一种语言重新转" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe again in another language"
+          }
+        }
+      }
+    },
     "换个文件试试" : {
       "localizations" : {
         "en" : {
@@ -31129,6 +31431,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t read the layout, opened with the default one"
+          }
+        }
+      }
+    },
+    "排在第 %lld 个，前面的转完就开始" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queued (#%lld); starts when the earlier ones finish"
           }
         }
       }
@@ -32017,6 +32329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play"
+          }
+        }
+      }
+    },
+    "播放 / 暂停" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play / Pause"
           }
         }
       }
@@ -33357,6 +33679,46 @@
         }
       }
     },
+    "文字稿" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcript"
+          }
+        }
+      }
+    },
+    "文字稿按段带时间，点一下从那里播放；1 小时的录音约 1 分钟转完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timestamped paragraphs: click one to play from there. An hour of audio takes about a minute."
+          }
+        }
+      }
+    },
+    "文字稿没存上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save the transcript"
+          }
+        }
+      }
+    },
+    "文字稿窗口里播放 / 暂停（不在查找框里时）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play or pause in the transcript window (when not in the search field)"
+          }
+        }
+      }
+    },
     "文字识别失败" : {
       "localizations" : {
         "en" : {
@@ -34231,6 +34593,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show “Extract Here”"
+          }
+        }
+      }
+    },
+    "显示「转文字」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show “Transcribe”"
           }
         }
       }
@@ -36145,6 +36517,16 @@
         }
       }
     },
+    "本机识别，录音不上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribed on this Mac; nothing uploaded"
+          }
+        }
+      }
+    },
     "本次启动以来的，新的在前；不列也不影响提示照常弹出。" : {
       "localizations" : {
         "en" : {
@@ -36741,6 +37123,16 @@
         }
       }
     },
+    "模型由系统下载和更新，不占这个 App 的空间；识别在这台 Mac 上做，录音不上传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS downloads and updates the model, so it doesn’t take up this app’s space. Transcription happens on this Mac and nothing is uploaded."
+          }
+        }
+      }
+    },
     "模板文件夹" : {
       "localizations" : {
         "en" : {
@@ -36833,6 +37225,26 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "正在下载 %1$@ · %2$lld%%"
+          }
+        }
+      }
+    },
+    "正在下载语言模型 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading language model %lld%%"
+          }
+        }
+      }
+    },
+    "正在下载语言模型…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading Language Model…"
           }
         }
       }
@@ -37311,6 +37723,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Converting to GIF…"
+          }
+        }
+      }
+    },
+    "正在转文字 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribing %lld%%"
+          }
+        }
+      }
+    },
+    "正在转文字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribing…"
           }
         }
       }
@@ -38016,6 +38448,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep Awake is off"
+          }
+        }
+      }
+    },
+    "没在转的时候什么都不跑；识别在系统服务里做" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing runs unless it’s transcribing; recognition happens in a system service"
           }
         }
       }
@@ -39152,6 +39594,26 @@
         }
       }
     },
+    "没能下载语言模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t download the language model"
+          }
+        }
+      }
+    },
+    "没能下载语言模型，检查网络后再试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t download the language model. Check your connection and try again."
+          }
+        }
+      }
+    },
     "没能先备份现在的设置和数据（%@），所以没有导入" : {
       "localizations" : {
         "en" : {
@@ -39298,6 +39760,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t copy to “%@”"
+          }
+        }
+      }
+    },
+    "没能存上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save"
           }
         }
       }
@@ -39670,6 +40142,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t convert to GIF"
+          }
+        }
+      }
+    },
+    "没能转成文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t transcribe"
           }
         }
       }
@@ -41521,6 +42003,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translate again with %@"
+          }
+        }
+      }
+    },
+    "用%@重新转" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe in %@"
           }
         }
       }
@@ -44227,6 +44719,16 @@
         }
       }
     },
+    "纯文本（.txt）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plain Text (.txt)"
+          }
+        }
+      }
+    },
     "纯黑，什么都不显示，适合擦屏幕" : {
       "localizations" : {
         "en" : {
@@ -44693,6 +45195,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Network error (%@)"
+          }
+        }
+      }
+    },
+    "网页字幕（.vtt）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web Subtitles (.vtt)"
           }
         }
       }
@@ -46000,6 +46512,16 @@
         }
       }
     },
+    "要从 Apple 下载「%@」的语言模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ language model needs to be downloaded from Apple"
+          }
+        }
+      }
+    },
     "要先允许访问「%@」才能列出里面的东西" : {
       "localizations" : {
         "en" : {
@@ -46924,6 +47446,16 @@
         }
       }
     },
+    "识别语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition language"
+          }
+        }
+      }
+    },
     "识字" : {
       "localizations" : {
         "en" : {
@@ -47688,6 +48220,16 @@
         }
       }
     },
+    "跟翻译的第一语言" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same as first translation language"
+          }
+        }
+      }
+    },
     "跟随系统截屏的存储位置" : {
       "localizations" : {
         "en" : {
@@ -47800,6 +48342,16 @@
         }
       }
     },
+    "转一个文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe a file"
+          }
+        }
+      }
+    },
     "转到了 %@，请直接填这个地址" : {
       "localizations" : {
         "en" : {
@@ -47816,6 +48368,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Convert to GIF"
+          }
+        }
+      }
+    },
+    "转文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe"
+          }
+        }
+      }
+    },
+    "转文字,转写,语音识别,语音转文字,字幕,SRT,VTT,录音,录屏,视频,语言,语言模型,下载,文字稿,transcribe,subtitles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "transcribe,transcription,speech recognition,speech to text,subtitles,captions,SRT,VTT,recording,screen recording,video,language,language model,download,transcript"
+          }
+        }
+      }
+    },
+    "转文字…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe…"
           }
         }
       }
@@ -49056,6 +49638,16 @@
         }
       }
     },
+    "这个文件有几条音轨：换一条重新转" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file has several audio tracks; transcribe another one"
+          }
+        }
+      }
+    },
     "这个文件来自更新版本的 Kitty Tools，先更新再导入" : {
       "localizations" : {
         "en" : {
@@ -49102,6 +49694,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This file has bytes that aren’t UTF-8, so what’s shown may differ from what actually runs."
+          }
+        }
+      }
+    },
+    "这个文件里没有声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file has no audio"
           }
         }
       }
@@ -49336,6 +49938,16 @@
         }
       }
     },
+    "这台 Mac 不支持本机转文字（要 macOS 26 起的 Apple 芯片 Mac）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac can’t transcribe on device (it needs a Mac with Apple silicon and macOS 26 or later)"
+          }
+        }
+      }
+    },
     "这台 Mac 的系统设置里没有访达扩展的入口（macOS 15.2 起才有）：在终端里运行「%@」打开它。" : {
       "localizations" : {
         "en" : {
@@ -49542,6 +50154,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This video can’t be compressed"
+          }
+        }
+      }
+    },
+    "这种格式打不开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This format can’t be opened"
+          }
+        }
+      }
+    },
+    "这种语言没有本机识别，换一种语言再转" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This language can’t be recognized on device. Choose another language and try again."
+          }
+        }
+      }
+    },
+    "这种语言的模型还没下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This language’s model isn’t downloaded yet"
           }
         }
       }
@@ -50128,6 +50770,16 @@
         }
       }
     },
+    "选中的不是音频或视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selection isn’t audio or video"
+          }
+        }
+      }
+    },
     "选中的东西不在了" : {
       "localizations" : {
         "en" : {
@@ -50556,6 +51208,16 @@
         }
       }
     },
+    "选要转成文字的音频或视频" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose audio or video to transcribe"
+          }
+        }
+      }
+    },
     "选过的麦克风（没接着）" : {
       "localizations" : {
         "en" : {
@@ -50924,6 +51586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reload Model List"
+          }
+        }
+      }
+    },
+    "重新转" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe Again"
           }
         }
       }
@@ -51688,6 +52360,26 @@
         }
       }
     },
+    "音轨" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio Track"
+          }
+        }
+      }
+    },
+    "音轨 %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track %lld"
+          }
+        }
+      }
+    },
     "音量" : {
       "localizations" : {
         "en" : {
@@ -51714,6 +52406,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume & Brightness"
+          }
+        }
+      }
+    },
+    "音频、视频都行，能一次选好几个。文字稿存在它旁边，同名的 .md" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio or video, one or several at a time. Each transcript is saved next to its file as a .md with the same name."
           }
         }
       }

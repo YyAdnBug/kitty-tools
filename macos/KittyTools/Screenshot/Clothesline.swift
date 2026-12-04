@@ -53,16 +53,23 @@ import SwiftUI
   /// 在历史里看 ｜ 取下 ｜ 从历史里删掉」——同常驻缩略图那一整套（拍板 C3），多了「改标注」和末尾两条；
   /// 录制的那几条没有图，只有「拷贝 / 共享… / 打开 / 在访达中显示 / 在历史里看」，录屏另有「转成 GIF / 压缩」（同视频卡，
   /// 第四轮体检 U1；压缩出来的那段没有「压缩」）和「用 QuickTime Player 修剪」（产品体检 N2）。纯函数，配单测
-  static func menu(for item: ShotHistory.Item, screenshotOn: Bool = Feature.screenshot.isOn)
+  static func menu(
+    for item: ShotHistory.Item, screenshotOn: Bool = Feature.screenshot.isOn,
+    transcribeOn: Bool = Feature.transcribe.isOn
+  )
     -> [[ShelfCard.Command]]
   {
     guard item.filePath == nil else {
       let convert = VideoJob.available(
         for: item.kind, file: item.filePath.map { URL(filePath: $0) })
       let trim: [ShelfCard.Command] = ShotHistory.canTrim(item) ? [.trim] : []
+      let transcribe: [ShelfCard.Command] =
+        ShotHistory.canTranscribe(item, pluginOn: transcribeOn) ? [.transcribe] : []
       return [
-        [.copy, .share] + convert.map(\.command) + [.open] + trim + [.reveal, .history], [.unpeg],
-        [.forget],
+        [.copy, .share] + convert.map(\.command) + transcribe + [.open] + trim + [
+          .reveal, .history,
+        ],
+        [.unpeg], [.forget],
       ]
     }
     let saved: [ShelfCard.Command] = item.savedPath == nil ? [] : [.reveal]
@@ -194,6 +201,7 @@ import SwiftUI
     case .unpeg: unpeg(item.id)
     case .gif: actions.convert(item, .gif)
     case .compress: actions.convert(item, .compress)
+    case .transcribe: actions.transcribe(item)
     // 绳子上没有这几样（menu 里不给）
     case .trash, .close: break
     }

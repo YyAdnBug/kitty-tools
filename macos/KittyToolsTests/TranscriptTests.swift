@@ -308,4 +308,50 @@ struct TranscriptTests {
       await TranscriptFiles.existing(for: video, dataDirectory: data)?.1.segments.first?.text
         == "视频。")
   }
+
+  // MARK: - 第 2 批：调度和窗口的纯部分
+
+  @Test func centerWording() {
+    #expect(TranscribeCenter.progressDetail(0.374, name: "录音", waiting: 0) == "37% · 录音")
+    #expect(TranscribeCenter.progressDetail(1, name: "录音", waiting: 2).hasPrefix("100% · 录音 · "))
+    #expect(TranscribeCenter.canOpen(URL(fileURLWithPath: "/a/b.m4a")))
+    #expect(TranscribeCenter.canOpen(URL(fileURLWithPath: "/a/b.mov")))
+    #expect(TranscribeCenter.canOpen(URL(fileURLWithPath: "/a/b.mp3")))
+    #expect(!TranscribeCenter.canOpen(URL(fileURLWithPath: "/a/b.txt")))
+    #expect(!TranscribeCenter.canOpen(URL(string: "https://example.com/a.mp4")!))
+    for failure in [
+      Transcriber.Failure.unavailable, .noAudio, .unreadable, .cancelled, .failed("x"),
+    ] {
+      #expect(!TranscribeCenter.reason(failure).isEmpty)
+    }
+  }
+
+  @Test func defaultLanguageFollowsTranslation() throws {
+    let name = "kitty-transcribe-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set("en", forKey: Prefs.translateFirst)
+    #expect(TranscribeCenter.defaultLocale(defaults).identifier == "en")
+    defaults.set("ja_JP", forKey: Prefs.transcribeLanguage)
+    #expect(TranscribeCenter.defaultLocale(defaults).identifier == "ja_JP")
+  }
+
+  @Test func documentHighlightsAndFinds() {
+    let doc = TranscriptDocument(media: URL(fileURLWithPath: "/tmp/a.m4a"))
+    doc.transcript = Transcript(
+      locale: "zh_CN",
+      segments: [chinese("第一段坏脾气。"), chinese("第二段。", from: 9), chinese("第三段坏脾气。", from: 20)],
+      duration: 30, created: .now, summary: nil)
+    #expect(doc.currentIndex == nil)  // 没放过不亮
+    doc.now = 12
+    #expect(doc.currentIndex == 1)
+    #expect(doc.matches == nil)
+    doc.query = "坏脾气"
+    #expect(doc.matches == [0, 2])
+    doc.query = "  "
+    #expect(doc.matches == nil)
+    #expect(doc.exported(.text, language: "中文") == "第一段坏脾气。\n\n第二段。\n\n第三段坏脾气。")
+    #expect(doc.exported(.srt, language: "中文")?.hasPrefix("1\n00:00:00,000 --> ") == true)
+  }
+
 }

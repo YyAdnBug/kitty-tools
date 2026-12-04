@@ -190,6 +190,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case keepAwakeNow = "keepAwake.now"
   case keepAwakeDisplay = "keepAwake.display"
   case keepAwakeSchedule = "keepAwake.schedule"
+  case transcribeLanguage = "transcribe.language"
+  case transcribeOpen = "transcribe.open"
   // 睡眠关蓝牙
   case bluetoothLidOnly = "bluetoothSnooze.lidOnly"
   case bluetoothReopen = "bluetoothSnooze.reopen"
@@ -1069,6 +1071,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .keepAwake, "按时段自动保持唤醒",
         LocalizedStringResource("search.keepAwake.schedule", defaultValue: "定时,时段,工作日"),
         keys: [Prefs.keepAwakeSchedule])
+    case .transcribeLanguage:
+      Self.row(
+        .transcribe, "识别语言",
+        LocalizedStringResource("search.transcribe.language", defaultValue: "语言,中文,英文,语言模型,下载"),
+        keys: [Prefs.transcribeLanguage])
+    case .transcribeOpen:
+      Self.row(
+        .transcribe, "转一个文件",
+        LocalizedStringResource("search.transcribe.open", defaultValue: "文件,音频,视频,打开,选择"))
     case .bluetoothLidOnly:
       Self.row(
         .bluetoothSnooze, "只在合上盖子时关",

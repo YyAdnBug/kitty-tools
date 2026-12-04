@@ -144,6 +144,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   lazy var keyRemapping = KeyRemapping(rulesKey: Prefs.keyRemappingRules)
   /// 触控板手势（插件，TrackpadGestures/）：订不订触控板跟着插件添没添加、绑了什么（apply），做的那一下是 performGesture
   private(set) lazy var trackpadGestures = TrackpadGestures()
+  /// 转文字（插件，2026-12-03）：排队、刘海岛进度、文字稿窗口
+  private(set) lazy var transcribeCenter: TranscribeCenter = {
+    let center = TranscribeCenter(dataDirectory: dataDirectory)
+    center.island = island
+    return center
+  }()
   /// 片段展开（剪贴板的一项，2026-11-22）：起停在 apply（启动、偏好变了、剪贴板条目变了）
   private(set) lazy var snippetExpander = SnippetExpander(store: clipboardStore)
   /// 应用内更新（读本仓库的 GitHub release）
@@ -1084,6 +1090,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .finderMenu:
         AnyView(FinderMenuTab(keysFailed: { [unowned self] in finderKeys.hasFailed }))
       case .keepAwake: AnyView(KeepAwakeTab(keepAwake: keepAwake))
+      case .transcribe: AnyView(TranscribeTab(center: transcribeCenter))
       case .bluetoothSnooze:
         AnyView(BluetoothSnoozeTab { [unowned self] in bluetoothSnooze.requestAccess() })
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: smoothScroll))
@@ -1294,6 +1301,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           }
         }
       }
+    }
+    // 转文字（插件「转文字」第 3 批）：录屏、录音开文字稿窗口
+    actions.transcribe = { [unowned self] item in
+      guard let path = item.filePath, ShotHistory.fileExists(item) else { return missingShotFile() }
+      transcribe([URL(filePath: path)])
     }
     // 共享…（产品体检 C5）：给拖出去的那一份（截图按设置的格式现做，录制的给克隆），面板在点的地方出来
     actions.share = { [unowned self] item in

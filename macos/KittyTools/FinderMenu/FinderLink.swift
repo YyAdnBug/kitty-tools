@@ -34,6 +34,8 @@ nonisolated struct FinderLink: Equatable {
     case copyNames(stem: Bool)
     /// 认出图里的字（二维码的内容）拷进剪贴板
     case copyImageText
+    /// 音频、视频转成文字（插件「转文字」）
+    case transcribe
     /// 扩展里一次选了超过 maxFiles 个
     case tooMany
     /// 交给这个 App 打开（bundle id）
@@ -70,6 +72,7 @@ nonisolated struct FinderLink: Equatable {
       case .copyPaths: .copyPath
       case .copyNames: .copyName
       case .copyImageText: .copyText
+      case .transcribe: .transcribe
       case .open, .tooMany: nil
       case .newFile, .customSuffix, .showTemplates, .newFromClipboard: .newFile
       case .transfer: .transfer
@@ -92,6 +95,8 @@ nonisolated struct FinderLink: Equatable {
   static let host = "finder"
   /// 「拷贝图中文字」交给 App 做（识字要等模型、空闲回收这些在 AppDelegate；单测里是 nil）
   @MainActor static var copyImageText: (([URL]) -> Void)?
+  /// 「转文字」交给 App 的转文字插件（单测里是 nil）
+  @MainActor static var transcribe: (([URL]) -> Void)?
   /// 一次最多这么多个：访达里全选几万个文件再右键，网址长得离谱，拷贝的字也没人要
   static let maxFiles = 2000
 
@@ -124,6 +129,8 @@ nonisolated struct FinderLink: Equatable {
       action = .copyNames(stem: one("style") == "stem")
     case "ocr" where !files.isEmpty:
       action = .copyImageText
+    case "transcribe" where !files.isEmpty:
+      action = .transcribe
     case "toomany" where files.isEmpty:
       action = .tooMany
     case "open" where !files.isEmpty:
@@ -560,6 +567,8 @@ nonisolated struct FinderLink: Equatable {
       }
     case .copyImageText:
       copyImageText?(link.files)
+    case .transcribe:
+      transcribe?(link.files)
     case .fixNames:
       NameRepair.fix(link.files, island: island)
     case .toggleHiddenFiles:
