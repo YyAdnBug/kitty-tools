@@ -33,10 +33,11 @@ extension AppDelegate {
       guard composed.image != nil || !composed.leftovers.isEmpty else {
         return .init(message: String(localized: "合成失败"))
       }
-      // 卡片的「拷贝译文」拷全部段（纯符号段原样占位，不算）
-      composed.translation = zip(segments, translations)
-        .filter { ScreenshotOverlay.hasTranslatableContent($0.0.text) }
-        .map { $0.1.trimmingCharacters(in: .whitespacesAndNewlines) }
+      // 卡片的「拷贝译文」拷全部翻了的段（纯符号、本来就是目标语言的段没翻，不算）
+      composed.translation =
+        translations
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
         .joined(separator: "\n\n")
       return composed
     } catch {
@@ -83,8 +84,8 @@ extension AppDelegate {
   /// 截图翻译盖回时的进度岛：和划词翻译并替换那条「翻译中…」分开（同名的话进度会写到那条上）
   private static let overlayTitle: LocalizedStringResource = "截图翻译中…"
 
-  /// 逐段翻译（原位覆盖用）：整段原文检测一次语种，各段用同一个方向；同时最多 3 段一起请求（inParallel），
-  /// 每段按顺序试启用的服务（没折叠的在前）。
+  /// 逐段翻译（原位覆盖用）：每段定方向（overlayRequests），同方向相邻的几段合成一批按行请求（PR #69），
+  /// 同时最多 3 个请求（批和对不上时逐段补的都算，inParallel），每个请求按顺序试启用的服务（没折叠的在前）。
   /// 不走 coordinator.translate：那条路按服务写翻译历史，一块图拆成十几段会往历史里塞十几条碎片
   private func translateSegments(
     _ segments: [ScreenshotOverlay.Segment], source: String
@@ -94,114 +95,138 @@ extension AppDelegate {
     guard !services.isEmpty else {
       throw TranslateError(message: String(localized: "没有启用的翻译服务，先在设置 › 翻译里开一个"))
     }
-    // 截图原位覆盖始终译成第一语言（或用户显式指定的目标语言），避免图中混有少量第一语言文字
-    // （或误认的汉字）导致整张图反向自动翻成第二语言（例如整图翻成全英文）。
     let defaults = UserDefaults.standard
-    let fixedSource = defaults.string(forKey: Prefs.translateSource).flatMap(Lang.init(rawValue:))
-    let chosenTarget = defaults.string(forKey: Prefs.translateTarget).flatMap(Lang.init(rawValue:))
-    let targetLang = chosenTarget ?? Lang.preferredPair.first
     let (first, second) = Lang.preferredPair
-    // 纯符号/纯数字段不发请求（例如角标数字 `3`、`19`）；本身已经是纯目标语言（例如纯中文）的段也跳过、原样保留在图上
+    let requests = Self.overlayRequests(
+      segments.map(\.text),
+      source: defaults.string(forKey: Prefs.translateSource).flatMap(Lang.init(rawValue:)),
+      target: defaults.string(forKey: Prefs.translateTarget).flatMap(Lang.init(rawValue:)),
+      first: first, second: second)
+    // 不翻的段（纯符号、本来就是目标语言）交回空串：覆盖那一步跳过它、图上留原文
     var results = Array(repeating: "", count: segments.count)
-    let pending = segments.indices.filter { index in
-      let text = segments[index].text
-      guard text.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) }) else {
-        return false
-      }
-      let detected = Lang.detect(text, preferring: [first, second])
-      if detected?.isSameLanguage(as: targetLang) == true {
-        // 如果目标语言是中文且该段不含连续拉丁词（纯中文），留原文不动；中英混排照常翻译
-        let hasForeignWord = text.contains(/[A-Za-z]{2,}/)
-        if !hasForeignWord { return false }
-      }
-      return true
-    }
-    guard !pending.isEmpty else { return results }
-
-    // 优先合并为多批按行分隔的并发批量翻译请求：大幅提速并避免免费接口限流。
-    // 若某一小批偶发返回行数不一致，只对那几段回退逐段兜底。
-    let tryBatch: @Sendable ([Int]) async -> (lines: [String], service: TranslateService)? = {
-      indices in
-      guard indices.count > 1 else { return nil }
-      let joined = indices.map {
-        segments[$0].text.replacingOccurrences(of: "\n", with: " ")
-      }.joined(separator: "\n")
-      guard joined.utf8.count <= 4096,
-        let batch = try? await Self.translateSegment(
-          TranslateRequest(text: joined, from: fixedSource, to: targetLang), services: services)
-      else { return nil }
-      let lines = batch.text
-        .components(separatedBy: .newlines)
-        .map { $0.trimmingCharacters(in: .whitespaces) }
-        .filter { !$0.isEmpty }
-      return lines.count == indices.count ? (lines, batch.service) : nil
-    }
-
-    var used: TranslateService?
-    var unresolved = pending
-    if pending.count > 1 {
+    let batches = Self.overlayBatches(requests)
+    guard !batches.isEmpty else { return results }
+    // 要翻好几轮（批数多过同时请求的数）才出进度岛：一轮就翻完的不弹，免得一闪而过；翻完、失败、取消都收掉
+    let showsProgress = batches.count > Self.overlayConcurrency
+    if showsProgress {
       island.show(
-        Self.overlayTitle, detail: "共 \(pending.count) 段", tone: .progress,
-        symbol: "translate")
-      defer { island.dismiss(ifShowing: Self.overlayTitle) }
-      // 适当并发分批（每批最多 6 段，最多 4 批同时发出）：
-      // 既避免单批 20+ 段偶发拆行把整批带崩，又把 1 次长等待变成多路并行 1 个 RTT（~150ms），
-      // 就算其中某一小批行数不对齐，也只需对那几段兜底。
-      let chunkSize = 6
-      let chunks = stride(from: 0, to: pending.count, by: chunkSize).map {
-        Array(pending[$0..<min($0 + chunkSize, pending.count)])
-      }
-      let batchConcurrency = min(4, chunks.count)
-      let chunkResults = try await Self.inParallel(
-        chunks.count, limit: batchConcurrency,
-        work: { ci in await tryBatch(chunks[ci]) })
-      var remaining: [Int] = []
-      for (chunk, res) in zip(chunks, chunkResults) {
-        if let res {
-          for (index, line) in zip(chunk, res.lines) { results[index] = line }
-          if used == nil { used = res.service }
-        } else {
-          remaining.append(contentsOf: chunk)
-        }
-      }
-      unresolved = remaining
+        Self.overlayTitle, detail: "0/\(batches.count)", tone: .progress, symbol: "translate")
     }
-
-    if !unresolved.isEmpty {
-      // 逐段兜底并发（仅针对未能批量对齐的极少数段）
-      let requests = unresolved.map {
-        TranslateRequest(text: segments[$0].text, from: fixedSource, to: targetLang)
-      }
-      let showsProgress = requests.count > Self.overlayConcurrency
-      if showsProgress {
-        island.show(
-          Self.overlayTitle, detail: "0/\(requests.count)", tone: .progress, symbol: "translate")
-      }
-      defer { if showsProgress { island.dismiss(ifShowing: Self.overlayTitle) } }
-      let outputs = try await Self.inParallel(
-        requests.count, limit: max(Self.overlayConcurrency, 5),
-        finished: { [island] done in
-          if showsProgress {
-            island.progress(Self.overlayTitle, detail: "\(done)/\(requests.count)")
-          }
-        },
-        work: { index in try await Self.translateSegment(requests[index], services: services) })
-      for (index, output) in zip(unresolved, outputs) { results[index] = output.text }
-      if used == nil { used = outputs.first?.service }
+    defer { if showsProgress { island.dismiss(ifShowing: Self.overlayTitle) } }
+    let outputs = try await Self.inParallel(
+      batches.count, limit: Self.overlayConcurrency,
+      finished: { [island] done in
+        if showsProgress { island.progress(Self.overlayTitle, detail: "\(done)/\(batches.count)") }
+      },
+      work: { index in
+        let batch = batches[index]
+        return try await Self.translateBatch(
+          batch.compactMap { requests[$0] }, services: services)
+      })
+    for (batch, output) in zip(batches, outputs) {
+      for (index, text) in zip(batch, output.texts) { results[index] = text }
     }
-    // 和浮窗那条一样记一份翻译历史（整段原文 + 整段译文），不然截图翻译在翻译历史里会凭空消失
-    if let used, UserDefaults.standard.bool(forKey: Prefs.translateHistoryEnabled) {
+    // 历史里记的服务和方向：按段的顺序第一个用上的那个（同原来串行时）
+    if let used = outputs.first?.service, let target = batches.first.flatMap({ requests[$0[0]] }),
+      defaults.bool(forKey: Prefs.translateHistoryEnabled)
+    {
+      // 和浮窗那条一样记一份翻译历史（整段原文 + 整段译文），不然截图翻译在翻译历史里会凭空消失
       coordinator.history.add(
-        source: source, target: targetLang,
+        source: source, target: target.to,
         result: results.filter { !$0.isEmpty }.joined(separator: "\n\n"),
-        service: used.name,
-        limit: UserDefaults.standard.integer(forKey: Prefs.translateHistoryLimit))
+        service: used.name, limit: defaults.integer(forKey: Prefs.translateHistoryLimit))
     }
     return results
   }
 
-  /// 截图翻译盖回时同时最多请求几段（第二轮 G1）
+  /// 截图翻译盖回时同时最多几个请求（第二轮 G1；PR #69 合批后批和逐段补的一起算）
   private static let overlayConcurrency = 3
+  /// 一批最多几段、原文最多多少字节（PR #69）。ponytail: 1500 字节是照智谱 max_tokens 1024 留的——中文译文大约
+  /// 原文字节数的一半个 token；服务按行翻对不上（大模型把两行并成一行）时整批改成逐段，费一倍请求
+  private static let batchSegments = 6
+  private static let batchBytes = 1500
+
+  /// 截图盖回时每段的方向（PR #69 拍板第 4 条，纯函数配单测）：nil = 这段不翻（纯符号；本来就是目标语言的）。
+  /// 目标自动：不是第一语言的段译成第一语言、第一语言的段留原文；整张都是第一语言时照旧译第二语言——
+  /// 整张原文只定一次方向的话，英文界面里夹几个汉字会整张翻成英文。浮窗顶部固定了目标的：已经是那种语言的段留原文，
+  /// 别的译成它。方向都经 Lang.resolve（源语言固定、简繁转换的规矩同浮窗）
+  static func overlayRequests(
+    _ texts: [String], source: Lang?, target: Lang?, first: Lang, second: Lang
+  ) -> [TranslateRequest?] {
+    // 纯符号、纯数字（Lang.detect 是 nil）不发请求：有道这类接口会回错误码，一段失败整张图就白翻了
+    let detected = texts.map { text -> Lang? in
+      ScreenshotOverlay.hasTranslatableContent(text)
+        ? Lang.detect(text, preferring: [first, second]) : nil
+    }
+    let allFirst = detected.compactMap { $0 }.allSatisfy { $0.isSameLanguage(as: first) }
+    return zip(texts, detected).map { text, detected -> TranslateRequest? in
+      guard let detected else { return nil }
+      if let target {
+        if source == nil, detected.isSameLanguage(as: target) { return nil }
+      } else if !allFirst, detected.isSameLanguage(as: first) {
+        return nil
+      }
+      let plan = Lang.resolve(
+        source: source, target: target, detected: detected, first: first, second: second)
+      return TranslateRequest(text: text, from: plan.from, to: plan.to)
+    }
+  }
+
+  /// 把要翻的段按原顺序分批（下标）：同方向、相邻、每批不超过 batchSegments 段 / batchBytes 字节
+  static func overlayBatches(_ requests: [TranslateRequest?]) -> [[Int]] {
+    var batches: [[Int]] = []
+    var bytes = 0
+    for (index, request) in requests.enumerated() {
+      guard let request else { continue }
+      let size = request.text.utf8.count
+      if let last = batches.last, let head = requests[last[0]], head.from == request.from,
+        head.to == request.to, last.count < batchSegments, bytes + size <= batchBytes
+      {
+        batches[batches.count - 1].append(index)
+        bytes += size
+      } else {
+        batches.append([index])
+        bytes = size
+      }
+    }
+    return batches
+  }
+
+  /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段）就在这一批里逐段翻，
+  /// 不另开并发。取消照样往外抛
+  nonisolated static func translateBatch(
+    _ requests: [TranslateRequest], services: [TranslateService]
+  ) async throws -> (texts: [String], service: TranslateService) {
+    if requests.count > 1, let first = requests.first {
+      let joined = requests.map { $0.text.replacingOccurrences(of: "\n", with: " ") }
+        .joined(separator: "\n")
+      do {
+        let batch = try await translateSegment(
+          TranslateRequest(text: joined, from: first.from, to: first.to), services: services)
+        if let lines = splitBatch(batch.text, count: requests.count) {
+          return (lines, batch.service)
+        }
+      } catch {
+        if error is CancellationError || Task.isCancelled { throw error }
+      }
+    }
+    var texts: [String] = []
+    var used: TranslateService?
+    for request in requests {
+      let output = try await translateSegment(request, services: services)
+      texts.append(output.text)
+      used = used ?? output.service
+    }
+    return (texts, used ?? services[0])
+  }
+
+  /// 合批的译文按行分回去：去掉空行和首尾空白后正好 count 行才算对得上
+  nonisolated static func splitBatch(_ text: String, count: Int) -> [String]? {
+    let lines = text.components(separatedBy: .newlines)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
+    return lines.count == count ? lines : nil
+  }
 
   /// 最多 limit 个一起跑、一个完成补下一个，结果按下标放回（第二轮 G1）；任何一个抛错就整个抛（其余的取消）。
   /// finished(完成了几个) 每完成一个调一次（在调用方这边，可以直接动界面）。纯调度，配单测

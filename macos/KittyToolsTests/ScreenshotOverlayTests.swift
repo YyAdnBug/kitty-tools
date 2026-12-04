@@ -726,6 +726,51 @@ struct ScreenshotOverlayTests {
     }
   }
 
+  /// 截图盖回每段的方向（PR #69 拍板第 4 条）：目标自动时不是第一语言的段译成第一语言、第一语言的段留原文；
+  /// 整张都是第一语言照旧译第二语言；纯符号不翻；浮窗里固定了目标的，已经是那种语言的段留原文
+  @Test func overlayRequestsPickDirectionPerSegment() {
+    func plan(_ texts: [String], source: Lang? = nil, target: Lang? = nil) -> [String] {
+      AppDelegate.overlayRequests(
+        texts, source: source, target: target, first: .zhHans, second: .en
+      )
+      .map { $0.map { "\($0.from?.rawValue ?? "auto")→\($0.to.rawValue)" } ?? "-" }
+    }
+    let zh = Lang.zhHans.rawValue
+    let en = Lang.en.rawValue
+    // 英文界面里夹着一段中文：中文那段不动，英文的译成中文（原来整张定一次方向，会整张翻成英文）
+    #expect(
+      plan(["Pull requests", "设置", "Open in Finder", "—", "42"])
+        == ["auto→\(zh)", "-", "auto→\(zh)", "-", "-"])
+    // 整张都是中文：照旧译成英文
+    #expect(plan(["设置", "通用", "—"]) == ["auto→\(en)", "auto→\(en)", "-"])
+    // 中文里夹英文词（CJK 字多）算中文：留原文
+    #expect(plan(["请帮我 review 一下这个 PR", "Settings"]) == ["-", "auto→\(zh)"])
+    // 浮窗里固定了目标英语：已经是英语的段不动，别的译成英语
+    #expect(plan(["Settings", "设置"], target: .en) == ["-", "auto→\(en)"])
+    // 源语言也固定了：照用户选的，一段不跳
+    #expect(
+      plan(["Settings", "设置"], source: .zhHans, target: .en) == ["\(zh)→\(en)", "\(zh)→\(en)"])
+  }
+
+  /// 合批：同方向、相邻的段按原顺序拼，每批不超过 6 段 / 1500 字节；按行分回去时行数对不上就算失败
+  @Test func overlayBatchesGroupNeighboursWithSameDirection() {
+    func request(_ text: String, to: Lang = .zhHans) -> TranslateRequest {
+      TranslateRequest(text: text, from: nil, to: to)
+    }
+    let eight = (0..<8).map { Optional(request("Item \($0)")) }
+    #expect(AppDelegate.overlayBatches(eight) == [Array(0..<6), [6, 7]])
+    // 不翻的段跳过；换了方向另起一批
+    let mixed: [TranslateRequest?] = [
+      request("a"), nil, request("b"), request("c", to: .en), request("d"),
+    ]
+    #expect(AppDelegate.overlayBatches(mixed) == [[0, 2], [3], [4]])
+    // 字节数到上限另起一批
+    let long = String(repeating: "word ", count: 200)  // 1000 字节
+    #expect(AppDelegate.overlayBatches([request(long), request(long)]) == [[0], [1]])
+    #expect(AppDelegate.splitBatch("译文一\n\n  译文二 \n", count: 2) == ["译文一", "译文二"])
+    #expect(AppDelegate.splitBatch("译文一 译文二", count: 2) == nil)
+  }
+
   // MARK: 不变式（2026-11-08 独立复查：按方向筛障碍会漏掉跨过本段边的，随机版面里两段译文叠过 14 次）
 
   /// 排出来的每段：译文占的地方在图里、互不相交、不碰别的段的原文；每段不是画了就是进了卡片

@@ -287,6 +287,20 @@ struct AIServiceTests {
     #expect(result.contains("你好"), "\(result)")
   }
 
+  /// 截图盖回的合批（PR #69）：几段按行拼成一个请求，智谱交回的行数要对得上（对不上会整批改成逐段、多费一倍请求）
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_TRANSLATE"] != nil))
+  func liveZhipuBatchKeepsLines() async throws {
+    let texts = [
+      "Pull requests", "Authored by me", "Review requests", "Open in Finder",
+      "Show icon in menu bar", "When hidden, open Kitty Tools again to show Home.",
+    ]
+    let request = TranslateRequest(text: texts.joined(separator: "\n"), from: nil, to: .zhHans)
+    var result = ""
+    for try await text in TranslateService.zhipu.translate(request) { result = text }
+    print("合批「\(texts.count) 段」→\n\(result)\n")
+    #expect(AppDelegate.splitBatch(result, count: texts.count) != nil, "\(result)")
+  }
+
   /// 单词模式（D4）：按词典格式回答——有音标行、词性行、例句行，打印出来人工看格式
   @Test(.enabled(if: ProcessInfo.processInfo.environment["KITTY_LIVE_TRANSLATE"] != nil))
   func liveZhipuWordMode() async throws {
