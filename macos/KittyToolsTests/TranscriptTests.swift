@@ -601,4 +601,56 @@ struct TranscriptTests {
       for await onMain in group { #expect(!onMain) }
     }
   }
+
+  // MARK: - 翻译（第 6 批）
+
+  @Test func translationTargetsTheOtherLanguage() {
+    #expect(TranscriptAI.translationTarget(locale: "en_US", first: .zhHans, second: .en) == .zhHans)
+    #expect(TranscriptAI.translationTarget(locale: "zh_CN", first: .zhHans, second: .en) == .en)
+    #expect(TranscriptAI.translationTarget(locale: "zh_TW", first: .zhHans, second: .en) == .en)
+    #expect(TranscriptAI.translationTarget(locale: "ja_JP", first: .en, second: .zhHans) == .en)
+    #expect(TranscriptAI.translationPrompt(to: .en, glossary: []).contains("翻译成英语"))
+  }
+
+  @Test func translationsSurviveTheMarkdown() throws {
+    var first = chinese("迅哥儿来了。")
+    first.original = "训格儿来了。"
+    first.translation = "Brother Xun\nis here."  // 换行并成空格，一行写下
+    var second = chinese("第二段。", from: 5)
+    second.translation = "Paragraph two."
+    let t = Transcript(
+      locale: "zh_CN", segments: [first, second, chinese("第三段。", from: 9)], duration: 12,
+      created: .now, summary: "要点")
+    let md = t.markdown(title: "a", language: "中文")
+    #expect(md.contains("> Brother Xun is here."))
+    let back = try #require(Transcript(markdown: md))
+    #expect(back.segments.map(\.translation) == ["Brother Xun is here.", "Paragraph two.", nil])
+    #expect(back.segments.map(\.original) == ["训格儿来了。", nil, nil])
+    #expect(back.segments.map(\.text) == ["迅哥儿来了。", "第二段。", "第三段。"])
+    // 开头那行「> 转文字：…」不是哪段的译文
+    #expect(back.summary == "要点")
+  }
+
+  @Test func bilingualSubtitles() {
+    #expect(
+      Transcript.distribute("one two three four", over: [1, 1]) == ["one two", "three four"])
+    #expect(Transcript.distribute("短", over: [5, 5, 5]).filter { !$0.isEmpty } == ["短"])
+    #expect(Transcript.distribute("whole", over: [3]) == ["whole"])
+    #expect(Transcript.distribute("x", over: []) == [])
+    var segment = chinese(String(repeating: "我们今天讨论一下这个问题，", count: 3))
+    segment.translation = "Today we discuss this problem, today we discuss this problem, and again."
+    let t = Transcript(
+      locale: "zh_CN", segments: [segment, chinese("没有译文。", from: 20)], duration: 25,
+      created: .now, summary: nil)
+    let original = t.cues(.original)
+    let both = t.cues(.both)
+    #expect(both.count == original.count)
+    #expect(zip(both, original).allSatisfy { $0.text.hasPrefix($1.text) && $0.start == $1.start })
+    #expect(both.contains { $0.text.contains("Today") })
+    #expect(both.last?.text == original.last?.text)  // 没有译文的段照原文
+    let translated = t.cues(.translation)
+    #expect(translated.first?.text.contains("Today") == true)
+    #expect(translated.allSatisfy { $0.end - $0.start <= Transcript.cueMaxSeconds + 0.001 })
+    #expect(t.srt(.both).hasPrefix("1\n00:00:00,000 --> "))
+  }
 }

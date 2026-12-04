@@ -16393,6 +16393,16 @@
         }
       }
     },
+    "删掉译文" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Translation"
+          }
+        }
+      }
+    },
     "删掉选中的那条" : {
       "localizations" : {
         "en" : {
@@ -18205,6 +18215,16 @@
         }
       }
     },
+    "双语字幕（.srt）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilingual Subtitles (.srt)"
+          }
+        }
+      }
+    },
     "反向只管这台 Mac 接的鼠标，不跟着同步；停用的 App 里也不反向。" : {
       "localizations" : {
         "en" : {
@@ -18955,6 +18975,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partly translated: this service’s output limit was reached"
+          }
+        }
+      }
+    },
+    "只要译文的字幕（.srt）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translated Subtitles Only (.srt)"
           }
         }
       }
@@ -37944,6 +37974,32 @@
         }
       }
     },
+    "正在翻译 %lld / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translating %1$lld of %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "正在翻译 %1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "正在翻译…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translating…"
+          }
+        }
+      }
+    },
     "正在装上新版本 %@" : {
       "localizations" : {
         "en" : {
@@ -38400,6 +38456,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Step Distance"
+          }
+        }
+      }
+    },
+    "每段下面对照译文，能导出双语字幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show a translation under each paragraph; export bilingual subtitles"
           }
         }
       }
@@ -47949,6 +48015,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Glossary"
+          }
+        }
+      }
+    },
+    "译成%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate into %@"
           }
         }
       }

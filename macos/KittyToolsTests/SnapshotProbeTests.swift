@@ -7664,6 +7664,15 @@ extension SnapshotProbeTests {
       try snapshot(
         TranscriptView(document: corrected, center: center), size: size, dark: dark,
         to: "\(out)/transcribe-corrected\(suffix).png")
+      // 第 6 批：翻译过的两段，原文下面对照译文
+      let translated = document(.ready)
+      translated.transcript?.segments[0].translation =
+        "Lu Xun's story collection Call to Arms: A Small Incident. This LibriVox recording is in the public domain."
+      translated.transcript?.segments[1].translation =
+        "I came from the countryside to the capital, and six years have passed in a blink."
+      try snapshot(
+        TranscriptView(document: translated, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-translated\(suffix).png")
       let correcting = document(.ready)
       correcting.aiWork = .correcting(done: 1, total: 3)
       try snapshot(

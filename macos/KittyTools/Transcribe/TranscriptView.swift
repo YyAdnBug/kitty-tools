@@ -170,6 +170,9 @@ struct TranscriptView: View {
       case .transcript:
         VStack(spacing: 0) {
           aiBars(for: .correct)
+          if document.aiWork == nil, document.aiFailure?.step == .translate {
+            aiBars(for: .translate)
+          }
           segmentList
         }
       case .summary:
@@ -196,6 +199,14 @@ struct TranscriptView: View {
         case .summarizing:
           ProgressView().controlSize(.small)
           Text("正在总结…").font(.system(size: 12)).foregroundStyle(.secondary)
+        case .translating(let done, let total) where total > 0:
+          ProgressView(value: Double(done), total: Double(total)).frame(maxWidth: 200)
+          Text("正在翻译 \(done) / \(total)")
+            .font(.system(size: 12).monospacedDigit())
+            .foregroundStyle(.secondary)
+        case .translating:
+          ProgressView().controlSize(.small)
+          Text("正在翻译…").font(.system(size: 12)).foregroundStyle(.secondary)
         case .saving:
           ProgressView().controlSize(.small)
           Text("正在存…").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -217,8 +228,14 @@ struct TranscriptView: View {
           .lineLimit(2)
           .truncationMode(.tail)
         Spacer(minLength: 0)
-        Button("重试") { step == .correct ? center.correct(document) : center.summarize(document) }
-          .controlSize(.small)
+        Button("重试") {
+          switch step {
+          case .correct: center.correct(document)
+          case .summarize: center.summarize(document)
+          case .translate: center.translate(document)
+          }
+        }
+        .controlSize(.small)
         dismissButton { document.aiFailure = nil }
       }
       .padding(.horizontal, 14)
@@ -440,6 +457,7 @@ struct TranscriptView: View {
       }
       .help("让大模型改识别错的字，改过的字标出来，能撤回")
       .disabled(!center.canRunAI(document))
+      translateMenu
       exportMenu
       Button {
         center.retranscribe(document)
@@ -457,6 +475,28 @@ struct TranscriptView: View {
     case .running, .queued, .downloading, .loading: return true
     default: return false
     }
+  }
+
+  /// 翻译（第 6 批，X1）：译成第一语言（文字稿本来就是第一语言就译成第二语言），每段下面对照；翻译过的能删掉译文
+  private var translateMenu: some View {
+    let target: Lang? = document.transcript.map { transcript in
+      let pair = Lang.preferredPair
+      return TranscriptAI.translationTarget(
+        locale: transcript.locale, first: pair.first, second: pair.second)
+    }
+    return Menu {
+      Button(target.map { String(localized: "译成\($0.title)") } ?? String(localized: "翻译")) {
+        center.translate(document)
+      }
+      if document.hasTranslations {
+        Divider()
+        Button("删掉译文") { center.removeTranslations(document) }
+      }
+    } label: {
+      Label("翻译", systemImage: "translate")
+    }
+    .help("每段下面对照译文，能导出双语字幕")
+    .disabled(!center.canRunAI(document))
   }
 
   /// 纠错、总结临时换一个大模型（只在启用了两个以上时出现）
@@ -511,7 +551,12 @@ struct TranscriptView: View {
     Menu {
       Button(copied ? "已拷贝" : "拷贝全文") { copyAll() }
       Divider()
-      ForEach(TranscriptDocument.Format.allCases, id: \.self) { format in
+      ForEach(
+        TranscriptDocument.Format.allCases.filter {
+          !$0.needsTranslation || document.hasTranslations
+        },
+        id: \.self
+      ) { format in
         Button(String(localized: format.title)) { export(format) }
       }
     } label: {
@@ -580,12 +625,21 @@ private struct SegmentRow: View {
           .lineLimit(1)
           .frame(minWidth: 28, alignment: .leading)
       }
-      Text(highlighted)
-        .font(.system(size: 14))
-        .lineSpacing(3)
-        .textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .help(original.map { String(localized: "纠错前：\($0)") } ?? "")
+      VStack(alignment: .leading, spacing: 4) {
+        Text(highlighted)
+          .font(.system(size: 14))
+          .lineSpacing(3)
+          .textSelection(.enabled)
+          .help(original.map { String(localized: "纠错前：\($0)") } ?? "")
+        if let translation = segment.translation {
+          Text(verbatim: translation)
+            .font(.system(size: 13))
+            .lineSpacing(2)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.horizontal, 8)
     .padding(.vertical, 6)

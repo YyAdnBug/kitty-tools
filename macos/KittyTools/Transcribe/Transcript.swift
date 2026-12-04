@@ -33,6 +33,8 @@ nonisolated struct Transcript: Equatable, Sendable {
     /// 大模型纠错前的字（改过才有；第 4 批的「纠错」、第 5 批的边录边改）：.md 里那段后面一行看不见的注释，
     /// 重新打开时照样标出改过的字、能撤回
     var original: String?
+    /// 译文（第 6 批「翻译」，X1）：窗口里每段下面对照，.md 里那段后面一行「> 译文」，能导出双语字幕
+    var translation: String?
   }
 
   /// 识别用的语言（Locale.identifier，如 zh_CN）
@@ -162,6 +164,11 @@ nonisolated extension Transcript {
       if let original = segment.original {
         lines.append("\(Self.originalPrefix)\(Self.encode(original)) -->")
       }
+      if let translation = segment.translation?.replacing(/\s*\n\s*/, with: " "),
+        !translation.isEmpty
+      {
+        lines.append("> \(translation)")
+      }
       lines.append("")
     }
     return lines.joined(separator: "\n")
@@ -199,13 +206,16 @@ nonisolated extension Transcript {
       summaryLines = a..<(b + 1)
     }
     var segments: [Segment] = []
-    // 上一行是不是刚读出来的段（「纠错前」那行只认紧跟在段后面的，别处的不挂到不相干的段上）
+    // 是不是还紧跟在刚读出来的段后面（「纠错前」「> 译文」只认段后面挨着的几行、空行之前，别处的不挂到不相干的段上）
     var afterSegment = false
     for (i, line) in lines.enumerated() where !summaryLines.contains(i) {
-      if line.hasPrefix(Self.originalPrefix), line.hasSuffix(" -->"), afterSegment {
+      if afterSegment, line.hasPrefix(Self.originalPrefix), line.hasSuffix(" -->") {
         let encoded = line.dropFirst(Self.originalPrefix.count).dropLast(4)
         segments[segments.count - 1].original = String(encoded).removingPercentEncoding
-        afterSegment = false
+        continue
+      }
+      if afterSegment, line.hasPrefix("> ") {
+        segments[segments.count - 1].translation = String(line.dropFirst(2))
         continue
       }
       afterSegment = false
@@ -238,6 +248,54 @@ nonisolated extension Transcript {
   static let cueMaxSeconds = 7.0
   static let cueLineCJK = 16
   static let cueLineLatin = 42
+
+  /// 字幕里放什么（第 6 批）：原文、只要译文、原文下面跟着译文。没有译文的段照原文
+  enum SubtitleText: Sendable {
+    case original, translation, both
+  }
+
+  func cues(_ text: SubtitleText) -> [Cue] {
+    segments.flatMap { segment -> [Cue] in
+      let cues = Self.cues(for: segment)
+      guard text != .original, let translation = segment.translation, !translation.isEmpty else {
+        return cues
+      }
+      if text == .translation {
+        // 译文没有逐字时间：按字数均分这段的时长（同重新打开的 .md）
+        return Self.cues(
+          for: Segment(start: segment.start, end: segment.end, text: translation))
+      }
+      // 双语：译文按原文每条的字数分到各条下面（不切开一个词）
+      let pieces = Self.distribute(translation, over: cues.map { $0.text.count })
+      return zip(cues, pieces).map { cue, piece in
+        var cue = cue
+        if !piece.isEmpty { cue.text += "\n" + piece }
+        return cue
+      }
+    }
+  }
+
+  /// 把一段字按权重分成几截（纯函数）：按系统分词的边界，每个词放进它中点落在的那一截；可能有空的截
+  static func distribute(_ text: String, over weights: [Int]) -> [String] {
+    guard weights.count > 1 else { return weights.isEmpty ? [] : [clean(text)] }
+    let tokens = words(of: Segment(start: 0, end: 1, text: text)).map(\.text)
+    let total = Double(max(1, tokens.reduce(0) { $0 + $1.count }))
+    let weightTotal = Double(max(1, weights.reduce(0, +)))
+    var bounds: [Double] = []
+    var sum = 0
+    for weight in weights {
+      sum += weight
+      bounds.append(Double(sum) / weightTotal)
+    }
+    var out = [String](repeating: "", count: weights.count)
+    var position = 0
+    for token in tokens {
+      let middle = (Double(position) + Double(token.count) / 2) / total
+      out[bounds.firstIndex { middle <= $0 } ?? weights.count - 1] += token
+      position += token.count
+    }
+    return out.map(clean)
+  }
 
   /// 切字幕：每段先拿到一串「词」（有逐字时间就把相邻的字按系统分词并成词，没有就按字数均分这段的时间），
   /// 攒到放不下（两行）、超过 7 秒、碰到句末、停顿超过 0.6 秒，或者攒够半条又碰到逗号就出一条
@@ -408,16 +466,16 @@ nonisolated extension Transcript {
   }
 
   /// SRT：序号、「00:00:01,234 --> 00:00:03,000」、文字、空行
-  func srt() -> String {
-    cues().enumerated().map { i, cue in
+  func srt(_ text: SubtitleText = .original) -> String {
+    cues(text).enumerated().map { i, cue in
       "\(i + 1)\n\(Self.cueTime(cue.start, comma: true)) --> \(Self.cueTime(cue.end, comma: true))\n\(cue.text)\n"
     }.joined(separator: "\n")
   }
 
   /// VTT：开头「WEBVTT」，时间用句点
-  func vtt() -> String {
+  func vtt(_ text: SubtitleText = .original) -> String {
     "WEBVTT\n\n"
-      + cues().map { cue in
+      + cues(text).map { cue in
         "\(Self.cueTime(cue.start, comma: false)) --> \(Self.cueTime(cue.end, comma: false))\n\(cue.text)\n"
       }.joined(separator: "\n")
   }

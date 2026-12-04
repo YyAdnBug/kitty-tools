@@ -54,11 +54,13 @@ import Observation
   /// 窗口里看的是文字稿还是总结
   var page = Page.transcript
 
-  enum Step: Equatable { case correct, summarize }
+  enum Step: Equatable { case correct, summarize, translate }
   enum AIWork: Equatable {
     /// 纠错：几组里做完了几组
     case correcting(done: Int, total: Int)
     case summarizing
+    /// 翻译：几组里做完了几组
+    case translating(done: Int, total: Int)
     /// 撤回纠错后正在存
     case saving
   }
@@ -113,6 +115,9 @@ import Observation
     }
     return transcript
   }
+
+  /// 有没有翻译过（哪怕只有一段有译文）
+  var hasTranslations: Bool { transcript?.segments.contains { $0.translation != nil } == true }
 
   /// 窗口里列的段：转完用文字稿的，转到一半用已经出来的
   var segments: [Transcript.Segment] { transcript?.segments ?? partial }
@@ -209,12 +214,17 @@ import Observation
 
   enum Format: CaseIterable {
     case text, markdown, srt, vtt
+    /// 有译文时（第 6 批）：原文下面跟着译文的字幕、只要译文的字幕
+    case bilingualSRT, translatedSRT
+
+    /// 只在翻译过时出现在「导出」菜单里
+    var needsTranslation: Bool { self == .bilingualSRT || self == .translatedSRT }
 
     var fileExtension: String {
       switch self {
       case .text: "txt"
       case .markdown: "md"
-      case .srt: "srt"
+      case .srt, .bilingualSRT, .translatedSRT: "srt"
       case .vtt: "vtt"
       }
     }
@@ -225,6 +235,8 @@ import Observation
       case .markdown: "Markdown（.md）"
       case .srt: "字幕（.srt）"
       case .vtt: "网页字幕（.vtt）"
+      case .bilingualSRT: "双语字幕（.srt）"
+      case .translatedSRT: "只要译文的字幕（.srt）"
       }
     }
   }
@@ -237,6 +249,8 @@ import Observation
     case .markdown: return transcript.markdown(title: title, language: language)
     case .srt: return transcript.srt()
     case .vtt: return transcript.vtt()
+    case .bilingualSRT: return transcript.srt(.both)
+    case .translatedSRT: return transcript.srt(.translation)
     }
   }
 }
