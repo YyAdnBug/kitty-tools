@@ -352,6 +352,8 @@ enum Prefs {
   nonisolated static let keepAwakeDisplay = "keepAwakeDisplay"
   /// 转文字的识别语言（Locale.identifier，如 zh_CN；空 = 跟翻译的第一语言）
   nonisolated static let transcribeLanguage = "transcribeLanguage"
+  /// 转文字的词表（一行一个人名、产品名、术语；纠错和总结时交给大模型，TranscriptAI.glossary）
+  nonisolated static let transcribeGlossary = "transcribeGlossary"
   /// 保持唤醒的定时（KeepAwakePlan.Schedule 的 JSON；注册默认值 "" = 关着、工作日 9:00–18:00）：跟着设置导出，
   /// **不同步**（SettingsSync.localKeys，拍板 B4：台式机要、笔记本不一定要）
   nonisolated static let keepAwakeSchedule = "keepAwakeSchedule"
@@ -910,6 +912,7 @@ enum Prefs {
       islandFocusPinned: true,
       keepAwakeDisplay: true,
       transcribeLanguage: "",
+      transcribeGlossary: "",
       keepAwakeSchedule: "",
     ].merging(Feature.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in current }
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in

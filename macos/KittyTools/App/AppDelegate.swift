@@ -148,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private(set) lazy var transcribeCenter: TranscribeCenter = {
     let center = TranscribeCenter(dataDirectory: dataDirectory)
     center.island = island
+    center.translateServices = { [unowned self] in serviceStore.services }
     return center
   }()
   /// 片段展开（剪贴板的一项，2026-11-22）：起停在 apply（启动、偏好变了、剪贴板条目变了）

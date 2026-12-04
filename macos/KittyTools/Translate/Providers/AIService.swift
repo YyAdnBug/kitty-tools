@@ -11,20 +11,6 @@ nonisolated enum AIService {
   static func stream(_ request: TranslateRequest, service: TranslateService)
     -> AsyncThrowingStream<String, Error>
   {
-    let aiProtocol = service.aiProtocol ?? .openai
-    let model = service.model?.trimmingCharacters(in: .whitespaces) ?? ""
-    let key = service.secret()?.trimmingCharacters(in: .whitespaces) ?? ""
-    guard let url = endpoint(service.baseURL ?? "", aiProtocol), !model.isEmpty else {
-      return AsyncThrowingStream {
-        $0.finish(throwing: TranslateError.config(String(localized: "请先在设置里填写服务地址和模型")))
-      }
-    }
-    // 不是本机 / 局域网的地址没有 Key 一定 401：不发请求，直接是配置错误（第四轮体检 E20）
-    guard !key.isEmpty || HTTP.isLocalNetwork(url) else {
-      return AsyncThrowingStream {
-        $0.finish(throwing: TranslateError.config(String(localized: "请先在设置里填写 API Key")))
-      }
-    }
     let target = request.to.englishName
     let from = request.from.map { " from \($0.englishName)" } ?? ""
     let base =
@@ -47,6 +33,27 @@ nonisolated enum AIService {
           ["role": "user", "content": example.sentence],
           ["role": "assistant", "content": example.entry],
         ] : []) + [["role": "user", "content": request.text]]
+    return chat(system: system, conversation: conversation, service: service)
+  }
+
+  /// 发一次对话：翻译和转文字的纠错、总结共用（插件「转文字」第 4 批）。地址、模型、Key 没填好的直接是配置错误
+  static func chat(system: String, conversation: [[String: String]], service: TranslateService)
+    -> AsyncThrowingStream<String, Error>
+  {
+    let aiProtocol = service.aiProtocol ?? .openai
+    let model = service.model?.trimmingCharacters(in: .whitespaces) ?? ""
+    let key = service.secret()?.trimmingCharacters(in: .whitespaces) ?? ""
+    guard let url = endpoint(service.baseURL ?? "", aiProtocol), !model.isEmpty else {
+      return AsyncThrowingStream {
+        $0.finish(throwing: TranslateError.config(String(localized: "请先在设置里填写服务地址和模型")))
+      }
+    }
+    // 不是本机 / 局域网的地址没有 Key 一定 401：不发请求，直接是配置错误（第四轮体检 E20）
+    guard !key.isEmpty || HTTP.isLocalNetwork(url) else {
+      return AsyncThrowingStream {
+        $0.finish(throwing: TranslateError.config(String(localized: "请先在设置里填写 API Key")))
+      }
+    }
     switch aiProtocol {
     case .openai, .azure:
       var body: [String: Any] = [

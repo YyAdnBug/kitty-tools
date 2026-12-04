@@ -3355,6 +3355,16 @@
         }
       }
     },
+    "SwiftUI\n张伟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SwiftUI\nJane Doe"
+          }
+        }
+      }
+    },
     "SwiftUI 提供了声明 App 界面所需的视图、控件和布局结构。" : {
       "localizations" : {
         "en" : {
@@ -9002,6 +9012,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "轻点,双击,长按,手势,按下,发送快捷键,静音,系统截图,全屏,调度中心,只在App里"
+          }
+        }
+      }
+    },
+    "search.transcribe.glossary" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "glossary,names,terms,fix,summary,AI,typos"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "词表,人名,术语,纠错,总结,大模型,错字"
           }
         }
       }
@@ -18458,6 +18485,16 @@
         }
       }
     },
+    "只写了前一部分：超出这个服务单次输出上限" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the first part was written: it hit this service’s output limit"
+          }
+        }
+      }
+    },
     "只列出了「%@」" : {
       "localizations" : {
         "en" : {
@@ -22224,6 +22261,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Large screens can fit more rows"
+          }
+        }
+      }
+    },
+    "大模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Model"
           }
         }
       }
@@ -26616,6 +26663,16 @@
         }
       }
     },
+    "常用的人名、产品名、术语，一行一个。纠错和总结时交给大模型，照这个写法改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Names, product names and terms you use often, one per line. They’re given to the AI model when fixing and summarizing, so it spells them this way"
+          }
+        }
+      }
+    },
     "常用：%@" : {
       "localizations" : {
         "en" : {
@@ -28203,6 +28260,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Performance"
+          }
+        }
+      }
+    },
+    "总结" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary"
           }
         }
       }
@@ -32205,6 +32272,16 @@
         }
       }
     },
+    "撤回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        }
+      }
+    },
     "撤回导入" : {
       "localizations" : {
         "en" : {
@@ -32429,6 +32506,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supports {date}, {time}, {clipboard}, {cursor}, and more"
+          }
+        }
+      }
+    },
+    "收下这些改动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep these changes"
           }
         }
       }
@@ -32699,6 +32786,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit First"
+          }
+        }
+      }
+    },
+    "改了 %lld 段，改过的字画了线，指着能看原来的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragraphs fixed: %lld. Changed words are underlined; hover to see the original"
           }
         }
       }
@@ -33369,6 +33466,16 @@
         }
       }
     },
+    "整理成一句话、要点和待办" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sum it up in one sentence, key points and action items"
+          }
+        }
+      }
+    },
     "整理文件" : {
       "localizations" : {
         "en" : {
@@ -33685,6 +33792,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transcript"
+          }
+        }
+      }
+    },
+    "文字稿会发给「%@」，录音不上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transcript is sent to “%@”; the recording isn’t uploaded"
+          }
+        }
+      }
+    },
+    "文字稿太长，只总结了前 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transcript is too long; only the first %@ was summarized"
           }
         }
       }
@@ -37347,6 +37474,16 @@
         }
       }
     },
+    "正在存…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        }
+      }
+    },
     "正在存储录屏…" : {
       "localizations" : {
         "en" : {
@@ -37445,6 +37582,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "正在总结…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summarizing…"
           }
         }
       }
@@ -37623,6 +37770,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Computing %@…"
+          }
+        }
+      }
+    },
+    "正在纠错 %lld / %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixing %1$lld of %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "正在纠错 %1$lld / %2$lld"
+          }
+        }
+      }
+    },
+    "正在纠错…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixing…"
           }
         }
       }
@@ -38568,6 +38741,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing to blur found"
+          }
+        }
+      }
+    },
+    "没找到要改的字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to fix"
           }
         }
       }
@@ -42267,6 +42450,16 @@
         }
       }
     },
+    "由「%@」生成，可能有错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Written by “%@”; it may contain mistakes"
+          }
+        }
+      }
+    },
     "电池供电" : {
       "localizations" : {
         "en" : {
@@ -44699,6 +44892,46 @@
         }
       }
     },
+    "纠错" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix Errors"
+          }
+        }
+      }
+    },
+    "纠错前：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before fixing: %@"
+          }
+        }
+      }
+    },
+    "纠错和总结用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix and Summarize With"
+          }
+        }
+      }
+    },
+    "纠错和总结用哪个大模型" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI model used to fix and summarize"
+          }
+        }
+      }
+    },
     "红" : {
       "localizations" : {
         "en" : {
@@ -45426,6 +45659,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translation Services"
+          }
+        }
+      }
+    },
+    "翻译服务里第一个启用的大模型，文字稿窗口里能临时换。文字稿会发给它，录音不上传" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first AI model turned on in Translation services; you can switch for now in the transcript window. The transcript is sent to it; the recording isn’t uploaded"
           }
         }
       }
@@ -46954,6 +47197,16 @@
         }
       }
     },
+    "让大模型改识别错的字，改过的字标出来，能撤回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have an AI model fix misrecognized words; changes are marked and can be undone"
+          }
+        }
+      }
+    },
     "记下" : {
       "localizations" : {
         "en" : {
@@ -47512,6 +47765,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dictionary · %@"
+          }
+        }
+      }
+    },
+    "词表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glossary"
           }
         }
       }
@@ -49738,6 +50001,16 @@
         }
       }
     },
+    "这个服务没按要求的格式回答，换一个服务试试" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This service didn’t answer in the expected format. Try another service"
+          }
+        }
+      }
+    },
     "这个脚本刚换成了从网上下载的：重新打开启动器，先看一眼全文再运行" : {
       "localizations" : {
         "en" : {
@@ -51516,6 +51789,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start Over: everything starts empty; the current database file, images, and backups are moved aside and kept."
+          }
+        }
+      }
+    },
+    "重新总结" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summarize Again"
           }
         }
       }

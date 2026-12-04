@@ -3,6 +3,8 @@
 // 工具栏：语言（换了就重转）、音轨（文件有两条以上时）、导出（拷贝全文 / TXT / Markdown / SRT / VTT）、重新转；⌘F 查找（搜索框）。
 // 转的时候段落边转边出来，顶上一条进度、能停；模型没装时问一句再下载；没转成的说原因、能重转。
 // 拖音频 / 视频文件进来：另开一扇窗口转它。
+// 第 4 批（S1–S3）：工具栏中间「文字稿 | 总结」两页；「纠错」逐组改、改过的字标品牌色下划线（悬停看原来的），
+// 改完一条横幅「撤回」；总结页流式出字、能拷贝、重新总结；启用了几个大模型时工具栏能临时换一个。
 
 import AppKit
 import SwiftUI
@@ -13,6 +15,7 @@ struct TranscriptView: View {
   let center: TranscribeCenter
   @State private var languages: [Locale] = []
   @State private var copied = false
+  @State private var copiedSummary = false
   /// 光标在不在查找框里：在的话空格让给它（键快捷键比输入框先看到键）
   @FocusState private var searching: Bool
 
@@ -28,6 +31,19 @@ struct TranscriptView: View {
     }
     .frame(minWidth: 520, minHeight: 380)
     .toolbar { toolbar }
+    .toolbar {
+      if document.transcript != nil {
+        ToolbarItem(placement: .principal) {
+          Picker("显示", selection: $document.page) {
+            Text("文字稿").tag(TranscriptDocument.Page.transcript)
+            Text("总结").tag(TranscriptDocument.Page.summary)
+          }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .fixedSize()
+        }
+      }
+    }
     .searchable(text: $document.query, placement: .toolbar, prompt: "在文字稿里查找")
     .searchFocused($searching)
     .dropDestination(for: URL.self) { urls, _ in
@@ -150,8 +166,160 @@ struct TranscriptView: View {
         segmentList
       }
     case .ready:
-      segmentList
+      switch document.page {
+      case .transcript:
+        VStack(spacing: 0) {
+          aiBars(for: .correct)
+          segmentList
+        }
+      case .summary:
+        summaryPage
+      }
     }
+  }
+
+  // MARK: - 纠错、总结的进度和横幅
+
+  /// 顶上的条：正在做（进度 + 停止）、没成（原因 + 重试）、纠错改完（撤回 / 收下）
+  @ViewBuilder private func aiBars(for step: TranscriptDocument.Step) -> some View {
+    if let work = document.aiWork {
+      HStack(spacing: 10) {
+        switch work {
+        case .correcting(let done, let total) where total > 0:
+          ProgressView(value: Double(done), total: Double(total)).frame(maxWidth: 200)
+          Text("正在纠错 \(done) / \(total)")
+            .font(.system(size: 12).monospacedDigit())
+            .foregroundStyle(.secondary)
+        case .correcting:
+          ProgressView().controlSize(.small)
+          Text("正在纠错…").font(.system(size: 12)).foregroundStyle(.secondary)
+        case .summarizing:
+          ProgressView().controlSize(.small)
+          Text("正在总结…").font(.system(size: 12)).foregroundStyle(.secondary)
+        case .saving:
+          ProgressView().controlSize(.small)
+          Text("正在存…").font(.system(size: 12)).foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        if work != .saving {
+          Button("停止") { center.stopAI(document) }.controlSize(.small)
+        }
+      }
+      .padding(.horizontal, 14)
+      .padding(.vertical, 8)
+      Divider()
+    } else if let failure = document.aiFailure, failure.step == step {
+      HStack(spacing: 10) {
+        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(
+          Color(nsColor: .systemOrange))
+        Text(failure.message)
+          .font(.system(size: 12.5))
+          .lineLimit(2)
+          .truncationMode(.tail)
+        Spacer(minLength: 0)
+        Button("重试") { step == .correct ? center.correct(document) : center.summarize(document) }
+          .controlSize(.small)
+        dismissButton { document.aiFailure = nil }
+      }
+      .padding(.horizontal, 14)
+      .padding(.vertical, 7)
+      .background(Style.controlFill)
+    } else if step == .correct, !document.originals.isEmpty {
+      HStack(spacing: 10) {
+        Image(systemName: "text.badge.checkmark").foregroundStyle(Style.brandInk)
+        Text("改了 \(document.originals.count) 段，改过的字画了线，指着能看原来的")
+          .font(.system(size: 12.5))
+          .lineLimit(1)
+          .truncationMode(.tail)
+        Spacer(minLength: 0)
+        Button("撤回") { center.undoCorrection(document) }.controlSize(.small)
+        dismissButton { document.originals = [:] }
+          .help("收下这些改动")
+      }
+      .padding(.horizontal, 14)
+      .padding(.vertical, 7)
+      .background(Style.controlFill)
+    }
+  }
+
+  private func dismissButton(_ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(.secondary)
+    .accessibilityLabel("关闭")
+  }
+
+  // MARK: - 总结页
+
+  @ViewBuilder private var summaryPage: some View {
+    let text = document.summaryDraft ?? document.transcript?.summary ?? ""
+    VStack(spacing: 0) {
+      aiBars(for: .summarize)
+      if text.isEmpty, document.aiWork == nil {
+        VStack(spacing: 12) {
+          Image(systemName: "list.bullet.rectangle")
+            .font(.system(size: 28, weight: .light))
+            .foregroundStyle(.secondary)
+          Text("整理成一句话、要点和待办").font(.system(size: 14, weight: .medium))
+          Text("文字稿会发给「\(center.aiService(for: document).displayName)」，录音不上传")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+          Button("总结") { center.summarize(document) }
+            .buttonStyle(.borderedProminent)
+            .tint(Style.brand)
+            .disabled(!center.canRunAI(document))
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 12) {
+            Text(ProviderCardView.markdown(text))
+              .font(.system(size: 14))
+              .lineSpacing(4)
+              .textSelection(.enabled)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            if document.aiWork == nil, let until = document.summaryUntil {
+              note("文字稿太长，只总结了前 \(Transcript.stamp(until))")
+            }
+            if document.aiWork == nil, document.summaryTruncated {
+              note("只写了前一部分：超出这个服务单次输出上限")
+            }
+          }
+          .padding(20)
+        }
+        Divider()
+        HStack(spacing: 8) {
+          Text("由「\(center.aiService(for: document).displayName)」生成，可能有错")
+            .font(.system(size: 11))
+            .foregroundStyle(.tertiary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+          Spacer(minLength: 0)
+          Button(copiedSummary ? "已拷贝" : "拷贝") {
+            Paster.write(string: text, record: true)
+            copiedSummary = true
+            Task {
+              try? await Task.sleep(for: .seconds(1.5))
+              copiedSummary = false
+            }
+          }
+          .disabled(document.aiWork != nil)
+          Button("重新总结") { center.summarize(document) }
+            .disabled(!center.canRunAI(document))
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+      }
+    }
+  }
+
+  private func note(_ text: LocalizedStringResource) -> some View {
+    Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary)
   }
 
   private var segmentList: some View {
@@ -162,8 +330,8 @@ struct TranscriptView: View {
         LazyVStack(alignment: .leading, spacing: 2) {
           ForEach(Array(document.segments.enumerated()), id: \.offset) { index, segment in
             SegmentRow(
-              segment: segment, query: document.query, isCurrent: index == current,
-              dimmed: matches.map { !$0.contains(index) } ?? false
+              segment: segment, original: document.originals[index]?.text, query: document.query,
+              isCurrent: index == current, dimmed: matches.map { !$0.contains(index) } ?? false
             ) {
               document.play(from: segment.start)
             }
@@ -264,6 +432,14 @@ struct TranscriptView: View {
     ToolbarItemGroup(placement: .primaryAction) {
       languageMenu
       if document.trackCount > 1 { trackMenu }
+      if TranscriptAI.services(center.translateServices()).count > 1 { serviceMenu }
+      Button {
+        center.correct(document)
+      } label: {
+        Label("纠错", systemImage: "text.badge.checkmark")
+      }
+      .help("让大模型改识别错的字，改过的字标出来，能撤回")
+      .disabled(!center.canRunAI(document))
       exportMenu
       Button {
         center.retranscribe(document)
@@ -276,10 +452,31 @@ struct TranscriptView: View {
   }
 
   private var isBusy: Bool {
+    if document.aiWork != nil { return true }
     switch document.state {
-    case .running, .queued, .downloading, .loading: true
-    default: false
+    case .running, .queued, .downloading, .loading: return true
+    default: return false
     }
+  }
+
+  /// 纠错、总结临时换一个大模型（只在启用了两个以上时出现）
+  private var serviceMenu: some View {
+    Menu {
+      Picker(
+        "大模型",
+        selection: Binding(
+          get: { center.aiService(for: document).id }, set: { document.serviceID = $0 })
+      ) {
+        ForEach(TranscriptAI.services(center.translateServices())) { service in
+          Text(service.displayName).tag(service.id)
+        }
+      }
+      .pickerStyle(.inline)
+    } label: {
+      Label("大模型", systemImage: "sparkles")
+    }
+    .help("纠错和总结用哪个大模型")
+    .disabled(document.aiWork != nil)
   }
 
   private var languageMenu: some View {
@@ -358,6 +555,8 @@ struct TranscriptView: View {
 /// 一段：前面的时间（点它从那里放），后面的字（能选中拷贝）；正在放的这段灰底，查找时没有的段变淡、找到的字标出来
 private struct SegmentRow: View {
   let segment: Transcript.Segment
+  /// 纠错前的字（这段改过时）：改过的字画线，悬停看原来的
+  let original: String?
   let query: String
   let isCurrent: Bool
   let dimmed: Bool
@@ -379,6 +578,7 @@ private struct SegmentRow: View {
         .lineSpacing(3)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .help(original.map { String(localized: "纠错前：\($0)") } ?? "")
     }
     .padding(.horizontal, 8)
     .padding(.vertical, 6)
@@ -389,9 +589,19 @@ private struct SegmentRow: View {
     .opacity(dimmed ? 0.35 : 1)
   }
 
-  /// 查找的字在这段里标出来
+  /// 纠错改过的字画品牌色的线，查找的字在这段里标出来
   private var highlighted: AttributedString {
     var text = AttributedString(segment.text)
+    if let original {
+      let characters = text.characters
+      for range in TranscriptAI.inserted(from: original, to: segment.text)
+      where range.upperBound <= characters.count {
+        let lower = characters.index(characters.startIndex, offsetBy: range.lowerBound)
+        let upper = characters.index(characters.startIndex, offsetBy: range.upperBound)
+        text[lower..<upper].underlineStyle = Text.LineStyle(pattern: .solid, color: Style.brand)
+        text[lower..<upper].foregroundColor = Style.brandInk
+      }
+    }
     let q = query.trimmingCharacters(in: .whitespaces)
     guard !q.isEmpty else { return text }
     var searchStart = text.startIndex

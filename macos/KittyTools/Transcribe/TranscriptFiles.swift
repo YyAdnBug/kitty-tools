@@ -37,12 +37,16 @@ nonisolated enum TranscriptFiles {
     return transcript
   }
 
-  /// 写到旁边，写不进就写到数据目录；返回实际写到的地方。replacing：上次写的那份（重新转、加了总结时原地覆盖）
+  /// 写到旁边，写不进就写到数据目录；返回实际写到的地方。replacing：上次写的那份（重新转、加了总结时原地覆盖）。
+  /// 录音 / 视频已经不在了（移到废纸篓、删了）不写：不在空了的地方留一份没有主人的 .md
   @concurrent static func write(
     _ markdown: String, for media: URL, dataDirectory: URL, replacing: URL? = nil
   )
     async throws -> URL
   {
+    guard FileManager.default.fileExists(atPath: media.path) else {
+      throw CocoaError(.fileNoSuchFile)
+    }
     let data = Data(markdown.utf8)
     var targets = [sidecar(for: media), fallback(for: media, in: dataDirectory)]
     if let replacing, let i = targets.firstIndex(of: replacing) { targets.swapAt(0, i) }
@@ -64,6 +68,16 @@ nonisolated enum TranscriptFiles {
       }
     }
     throw lastError ?? CocoaError(.fileWriteUnknown)
+  }
+
+  /// 文件的修改时间（不在了是 nil）
+  @concurrent static func modified(_ url: URL) async -> Date? {
+    (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+  }
+
+  /// 重新读那一份（别处改过时）：还是 Kitty 为这个文件写的文字稿才算
+  @concurrent static func reload(_ url: URL, for media: URL) async -> Transcript? {
+    ours(at: url, for: media)
   }
 
   /// 录音 / 录屏移到废纸篓时：旁边那份是 Kitty 为它写的文字稿就一起移走（用户自己的同名笔记不动）

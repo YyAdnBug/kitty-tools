@@ -21,6 +21,8 @@ import Observation
   private(set) var running: TranscriptDocument?
 
   @ObservationIgnored var island: Island?
+  /// 翻译服务列表（纠错、总结从里面挑大模型，TranscriptAI.services）
+  @ObservationIgnored var translateServices: () -> [TranslateService] = { [] }
   @ObservationIgnored let dataDirectory: URL
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private var downloads: [URL: Task<Void, Never>] = [:]
@@ -76,6 +78,7 @@ import Observation
       {
         document.transcript = transcript
         document.saved = url
+        document.savedModified = await TranscriptFiles.modified(url)
         document.locale = Locale(identifier: transcript.locale)
         document.state = .ready
         if batch?.members.contains(document.media) == true {
@@ -193,6 +196,8 @@ import Observation
   /// force：重新转时（已经转过、上次没成也排）；不然正在转的、已经排着的不再排一遍
   private func enqueue(_ document: TranscriptDocument, force: Bool = false) {
     guard force || (running !== document && !queue.contains { $0 === document }) else { return }
+    // 重新转时停掉正在做的纠错 / 总结：做完的结果是按这一份文字稿的段算的，换了稿子对不上
+    document.aiTask?.cancel()
     queue.removeAll { $0 === document }
     queue.append(document)
     refreshQueued()
@@ -264,6 +269,7 @@ import Observation
         },
         segment: { document.partial.append($0) })
       document.transcript = transcript
+      document.originals = [:]
       document.partial = []
       document.state = .ready
       document.suggestion = Transcript.suggestedLocale(
@@ -283,6 +289,7 @@ import Observation
       island?.dismiss(ifShowing: Self.progressTitle)
       guard restart !== document else { return }  // 换语言重转：收尾时重新排队
       document.transcript = previous
+      if let previous { document.locale = Locale(identifier: previous.locale) }
       document.state = previous == nil ? .failed(.cancelled) : .ready
     } catch let failure as Transcriber.Failure {
       fail(document, failure)
@@ -302,14 +309,27 @@ import Observation
     }
   }
 
-  /// 存进录音旁边的 .md（重新转、加了总结时原地覆盖上次那份）
+  /// 存进录音旁边的 .md（重新转、纠错、加了总结时原地覆盖上次那份）。同一份文字稿的几次存一个接一个（先开始的先写完：
+  /// 纠错刚存完马上撤回，不能让前一次后落盘）；写的语言名按文字稿自己的（换语言没转成时 document.locale 是新的那种）
   func save(_ document: TranscriptDocument) async {
+    let previous = document.saving
+    let task = Task {
+      await previous?.value
+      await write(document)
+    }
+    document.saving = task
+    await task.value
+  }
+
+  private func write(_ document: TranscriptDocument) async {
     guard let transcript = document.transcript else { return }
-    let language = document.locale.map(Self.languageName) ?? transcript.locale
+    let language = Self.languageName(Locale(identifier: transcript.locale))
     do {
-      document.saved = try await TranscriptFiles.write(
+      let url = try await TranscriptFiles.write(
         transcript.markdown(title: document.title, language: language), for: document.media,
         dataDirectory: dataDirectory, replacing: document.saved)
+      document.saved = url
+      document.savedModified = await TranscriptFiles.modified(url)
     } catch {
       Log.storage.error("文字稿没存上：\(error.localizedDescription, privacy: .public)")
       island?.show("文字稿没存上", detail: "\(error.localizedDescription)", tone: .warning)

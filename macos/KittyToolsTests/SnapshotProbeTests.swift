@@ -7588,7 +7588,8 @@ private struct InitialFocusProbe: NSViewRepresentable {
 // MARK: - 转文字（插件，2026-12-03 第 2 批）
 
 extension SnapshotProbeTests {
-  /// 文字稿窗口的几种样子（转好、在放第三段并查找、转到一半、排队、要下载模型、没声音、「听起来是英文」）和设置页，
+  /// 文字稿窗口的几种样子（转好、在放第三段并查找、转到一半、排队、要下载模型、没声音、「听起来是英文」；第 4 批的纠错、
+  /// 总结页）和设置页，
   /// 浅深各一张，图以 transcribe- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/transcribe()'
   @Test(.enabled(if: directory != nil)) func transcribe() throws {
     let out = try #require(Self.directory)
@@ -7651,8 +7652,60 @@ extension SnapshotProbeTests {
       try snapshot(
         TranscriptView(document: suggested, center: center), size: size, dark: dark,
         to: "\(out)/transcribe-suggestion\(suffix).png")
+      // 第 4 批：纠错改过的两段（画线、横幅）、正在纠错、总结页的空着 / 出字中 / 出完 / 出错
+      let corrected = document(.ready)
+      for (i, text) in [
+        (1, "我从乡下跑到京城里。一转眼已经六年了，期间耳闻目睹的所谓国家大事算起来也很不少，但在我心里都不留什么痕迹。"),
+        (3, "这是民国六年的冬天，大北风刮得正猛，我因为生计关系不得不一早在路上走。一路几乎遇不见人，好容易才雇定了一辆人力车，叫他拉到S门去。"),
+      ] {
+        corrected.originals[i] = segments[i]
+        corrected.transcript?.segments[i].text = text
+      }
       try snapshot(
-        TranscribeTab(center: center), size: NSSize(width: 620, height: 520), dark: dark,
+        TranscriptView(document: corrected, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-corrected\(suffix).png")
+      let correcting = document(.ready)
+      correcting.aiWork = .correcting(done: 1, total: 3)
+      try snapshot(
+        TranscriptView(document: correcting, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-correcting\(suffix).png")
+      let empty = document(.ready)
+      empty.page = .summary
+      try snapshot(
+        TranscriptView(document: empty, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary-empty\(suffix).png")
+      let summary = """
+        **一句话**
+        作者讲一件小事：车夫扶起摔倒的老女人，让他惭愧、也给了他勇气。
+
+        **要点**
+        - 进京六年，所谓国家大事在心里都没留下痕迹
+        - 冬天一早坐人力车，车把带倒了一个老女人
+        - 作者怪她多事，车夫却扶她去巡警分驻所
+        - 这件小事让作者至今惭愧，催他自新
+        """
+      let streaming = document(.ready)
+      streaming.page = .summary
+      streaming.aiWork = .summarizing
+      streaming.summaryDraft = String(summary.prefix(60))
+      try snapshot(
+        TranscriptView(document: streaming, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary-streaming\(suffix).png")
+      let done = document(.ready)
+      done.page = .summary
+      done.transcript?.summary = summary
+      done.summaryUntil = 7200
+      try snapshot(
+        TranscriptView(document: done, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary\(suffix).png")
+      let failed = document(.ready)
+      failed.page = .summary
+      failed.aiFailure = (.summarize, "请先在设置里填写 API Key")
+      try snapshot(
+        TranscriptView(document: failed, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary-failed\(suffix).png")
+      try snapshot(
+        TranscribeTab(center: center), size: NSSize(width: 620, height: 760), dark: dark,
         to: "\(out)/transcribe-settings\(suffix).png")
     }
   }

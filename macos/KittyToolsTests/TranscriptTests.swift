@@ -1,5 +1,6 @@
 // 转文字（插件，2026-12-03）的纯函数：清理格式、长段拆开、时间写法、.md 存了再读回来、字幕切法（7 秒、两行、
-// 不切开词、句末断、中文末尾不留逗号句号）、没有逐字时间时按字数均分、SRT / VTT 的写法、「听起来是英文」、存哪。
+// 不切开词、句末断、中文末尾不留逗号句号）、没有逐字时间时按字数均分、SRT / VTT 的写法、「听起来是英文」、存哪；
+// 第 4 批的大模型那几步（TranscriptAI）：挑服务、词表、纠错的分组 / 编号 / 对回去 / 收不收 / 标哪几个字、总结发多少和示例。
 // 识别引擎本身另有按需的实录自检 TranscribeLiveTests。
 
 import Foundation
@@ -204,6 +205,7 @@ struct TranscriptTests {
     let folder = root.appending(path: "media")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let media = folder.appending(path: "录音.m4a")
+    try Data().write(to: media)  // 录音本身得在：不在了不写（录音移到废纸篓之后）
     let data = root.appending(path: "data")
     let md = Transcript(
       locale: "zh_CN", segments: [chinese("你好。")], duration: 1, created: .now, summary: nil
@@ -220,6 +222,13 @@ struct TranscriptTests {
     let fallback = try await TranscriptFiles.write(md, for: media, dataDirectory: data)
     #expect(fallback == TranscriptFiles.fallback(for: media, in: data))
     #expect(await TranscriptFiles.existing(for: media, dataDirectory: data)?.0 == fallback)
+    // 录音不在了：不写
+    try FileManager.default.removeItem(at: fallback)
+    let gone = root.appending(path: "data/不在了.m4a")
+    await #expect(throws: (any Error).self) {
+      try await TranscriptFiles.write(md, for: gone, dataDirectory: data)
+    }
+    #expect(!FileManager.default.fileExists(atPath: TranscriptFiles.sidecar(for: gone).path))
   }
   // MARK: - 评审补的（第 1 批）
 
@@ -278,6 +287,7 @@ struct TranscriptTests {
     let notes = root.appending(path: "会议.md")
     try "我自己的笔记".write(to: notes, atomically: true, encoding: .utf8)
     let audio = root.appending(path: "会议.m4a")
+    for name in ["会议.m4a", "a.mp4", "a.m4a"] { try Data().write(to: root.appending(path: name)) }
     let md = Transcript(
       locale: "zh_CN", segments: [chinese("你好。")], duration: 1, created: .now, summary: nil,
       media: audio.lastPathComponent
@@ -354,4 +364,83 @@ struct TranscriptTests {
     #expect(doc.exported(.srt, language: "中文")?.hasPrefix("1\n00:00:00,000 --> ") == true)
   }
 
+  // MARK: - 大模型那几步（第 4 批）
+
+  @Test func picksTheFirstEnabledModel() {
+    var deepl = TranslateService.builtin(.deepl)
+    deepl.isEnabled = true
+    #expect(TranscriptAI.services([]).map(\.id) == ["zhipu"])
+    #expect(TranscriptAI.services([deepl]).map(\.id) == ["zhipu"])  // 没有大模型：内置智谱兜底
+    var ai = TranslateService.newAI()
+    ai.isEnabled = true
+    var zhipu = TranslateService.zhipu
+    zhipu.isEnabled = false
+    #expect(TranscriptAI.services([deepl, zhipu, ai]).map(\.id) == [ai.id])
+    zhipu.isEnabled = true
+    #expect(TranscriptAI.services([ai, deepl, zhipu]).map(\.id) == [ai.id, "zhipu"])  // 按列表顺序
+    #expect(TranscriptAI.outputTokens(zhipu) == 1024)
+  }
+
+  @Test func glossaryTerms() {
+    #expect(
+      TranscriptAI.glossary(" SwiftUI\n张伟，李雷、SwiftUI\n\n  ; Kitty Tools ")
+        == ["SwiftUI", "张伟", "李雷", "Kitty Tools"])
+    #expect(TranscriptAI.glossary("") == [])
+    #expect(TranscriptAI.correctionPrompt(glossary: []).contains("照这个写法") == false)
+    #expect(TranscriptAI.correctionPrompt(glossary: ["SwiftUI", "张伟"]).contains("SwiftUI、张伟"))
+  }
+
+  @Test func correctionGroupsAndNumbering() {
+    let segments = (0..<5).map { chinese(String(repeating: "字", count: 10), from: Double($0) * 5) }
+    // 每段 10 + 2（编号）= 12：预算 30 一组两段
+    #expect(TranscriptAI.groups(segments, budget: 30) == [0..<2, 2..<4, 4..<5])
+    #expect(TranscriptAI.groups(segments, budget: 5) == [0..<1, 1..<2, 2..<3, 3..<4, 4..<5])
+    #expect(TranscriptAI.groups([], budget: 30) == [])
+    #expect(
+      TranscriptAI.correctionInput(["训格儿来了。", "第二\n段"])
+        == "<文字稿>\n[1] 训格儿来了。\n[2] 第二 段\n</文字稿>")
+    let reply = "好的：\n[1] 迅哥儿来了。\n随便说的\n[2]  第二段 。\n[9] 越界\n[1] 重复的\n[3]   "
+    #expect(TranscriptAI.corrections(reply, count: 2) == [0: "迅哥儿来了。", 1: "第二段。"])
+  }
+
+  @Test func acceptsSmallFixesOnly() {
+    #expect(TranscriptAI.accepts("训格儿来了。", "迅哥儿来了。"))
+    #expect(TranscriptAI.accepts("I give my concent.", "I give my consent."))
+    #expect(!TranscriptAI.accepts("我从乡下跑到京城里，一转眼已经六年了。", "好的，这段话讲的是作者进城六年的经历。"))
+    // 把下一段并进来、在后面补说明：加的字太多，不收
+    #expect(!TranscriptAI.accepts("那我们开始吧", "那我们开始吧，今天主要说一下新版本上线的事"))
+    #expect(!TranscriptAI.accepts("今天天气不错。", "今天天气不错。（注：原文可能是在说下午的安排）"))
+    #expect(TranscriptAI.stripTags("<文字稿>**一句话**\n好</文字稿>") == "**一句话**\n好")
+    #expect(TranscriptAI.inserted(from: "训格儿来了。", to: "迅哥儿来了。") == [0..<2])
+    // I 留着，只有 U 是新的
+    #expect(TranscriptAI.inserted(from: "SwiftIX 很好", to: "SwiftUI 很好") == [5..<6])
+    #expect(TranscriptAI.inserted(from: "一样", to: "一样") == [])
+    // 只补的标点不标
+    #expect(TranscriptAI.inserted(from: "不一会北风小了", to: "不一会，北风小了。") == [])
+    #expect(TranscriptAI.inserted(from: "大北风刮得阵猛", to: "大北风刮得正猛，") == [5..<6])
+  }
+
+  @Test func summaryInputAndPrompt() {
+    let segments = (0..<4).map {
+      chinese(String(repeating: "字", count: 100), from: Double($0) * 30)
+    }
+    let all = TranscriptAI.summaryInput(segments)
+    #expect(all.until == nil && all.text.split(separator: "\n").count == 4)
+    let clipped = TranscriptAI.summaryInput(segments, limit: 250)
+    #expect(clipped.text.split(separator: "\n").count == 2)
+    #expect(clipped.until == segments[1].end)
+    let zh = TranscriptAI.summaryConversation("正文", language: .zhHans, glossary: [])
+    #expect(zh.conversation.count == 3)
+    #expect(zh.conversation.last?["content"] == "<文字稿>正文</文字稿>")
+    #expect(zh.conversation[1]["content"]?.hasPrefix("**一句话**") == true)
+    let en = TranscriptAI.summaryConversation("text", language: .en, glossary: ["Kitty"])
+    #expect(en.conversation[1]["content"]?.hasPrefix("**In one sentence**") == true)
+    #expect(en.system.contains("三个小标题也换成") && en.system.contains("Kitty"))
+    // 待办那一节只写了「无」：整节去掉；有事的留着
+    let none = "**一句话**\n讲了一件小事。\n\n**要点**\n- 车夫扶起老人\n\n**待办**\n- 无\n"
+    #expect(TranscriptAI.tidySummary(none) == "**一句话**\n讲了一件小事。\n\n**要点**\n- 车夫扶起老人")
+    let todo = "**要点**\n- 上线\n\n**待办**\n- 小王：查白屏"
+    #expect(TranscriptAI.tidySummary(todo) == todo)
+    #expect(TranscriptAI.tidySummary("只有一段") == "只有一段")
+  }
 }

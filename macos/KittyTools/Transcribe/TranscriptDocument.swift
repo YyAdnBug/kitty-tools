@@ -31,6 +31,10 @@ import Observation
   var partial: [Transcript.Segment] = []
   /// 存在哪（旁边的 .md，或数据目录里那份）
   var saved: URL?
+  /// 那份 .md 上次读进来 / 写出去时的修改时间：大模型那几步开始前比一下，别处改过就先读回来（不拿旧的盖掉）
+  @ObservationIgnored var savedModified: Date?
+  /// 正在存的那一次（几次存一个接一个）
+  @ObservationIgnored var saving: Task<Void, Never>?
   /// 识别用的语言
   var locale: Locale?
   /// 文件里有几条音轨、这次读哪条
@@ -43,6 +47,35 @@ import Observation
   /// 正在播放到的时刻、在不在放
   var now: Double = 0
   var isPlaying = false
+
+  // MARK: 大模型那几步（第 4 批，TranscriptAI）
+
+  enum Page: Hashable { case transcript, summary }
+  /// 窗口里看的是文字稿还是总结
+  var page = Page.transcript
+
+  enum Step: Equatable { case correct, summarize }
+  enum AIWork: Equatable {
+    /// 纠错：几组里做完了几组
+    case correcting(done: Int, total: Int)
+    case summarizing
+    /// 撤回纠错后正在存
+    case saving
+  }
+  /// 正在跑的大模型那一步
+  var aiWork: AIWork?
+  /// 上一次没成的那一步和原因（窗口里一条，能重试）
+  var aiFailure: (step: Step, message: String)?
+  /// 纠错前的那几段（下标 → 原样，带逐字时间）：标出改过的字、撤回；窗口关掉就不记了（.md 里只存改好的）
+  var originals: [Int: Transcript.Segment] = [:]
+  /// 正在出的总结
+  var summaryDraft: String?
+  /// 这次总结的附注：太长只总结到哪（秒）、输出到上限被截断了
+  var summaryUntil: Double?
+  var summaryTruncated = false
+  /// 窗口里临时换的大模型服务（id）；nil = 第一个
+  var serviceID: String?
+  @ObservationIgnored var aiTask: Task<Void, Never>?
 
   @ObservationIgnored private var player: AVPlayer?
   @ObservationIgnored private var observer: Any?
@@ -133,8 +166,9 @@ import Observation
     return player
   }
 
-  /// 窗口关掉：停掉播放、放掉播放器
+  /// 窗口关掉：停掉播放、放掉播放器，停掉大模型那一步（纠错已经改好的照样存）
   func close() {
+    aiTask?.cancel()
     if let observer { player?.removeTimeObserver(observer) }
     if let end { NotificationCenter.default.removeObserver(end) }
     player?.pause()

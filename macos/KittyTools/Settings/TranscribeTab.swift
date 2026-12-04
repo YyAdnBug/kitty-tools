@@ -1,7 +1,8 @@
 // 设置 › 转文字（插件，2026-12-03 拍板页「全部按推荐」，PLAN §10「转文字」）。页头由 SettingsRoot 画（录制的家族色）。
 // 「语言」——识别用哪种语言：默认跟翻译的第一语言（T3），能选别的；没装的语言第一次转时问一句再下载（R2）。
-// 「文字稿」——转一个文件（音频、视频都行），文字稿存在它旁边的同名 .md（T7）。最后「关于这个插件」。
-// 大模型（纠错、总结、词表）和边录边转的设置在后面几批加。
+// 「文字稿」——转一个文件（音频、视频都行），文字稿存在它旁边的同名 .md（T7）。
+// 「大模型」——纠错、总结用哪个服务（翻译服务里第一个启用的大模型，S1；这里只显示）和词表（A3）。最后「关于这个插件」。
+// 边录边转的设置在后面几批加。
 
 import AppKit
 import SwiftUI
@@ -10,6 +11,7 @@ import UniformTypeIdentifiers
 struct TranscribeTab: View {
   let center: TranscribeCenter
   @AppStorage(Prefs.transcribeLanguage) private var language = ""
+  @AppStorage(Prefs.transcribeGlossary) private var glossary = ""
   @State private var languages: [Locale] = []
   @State private var installed: Set<String> = []
 
@@ -40,6 +42,28 @@ struct TranscribeTab: View {
         .settingsAnchor(.transcribeOpen)
       } header: {
         Text("文字稿")
+      }
+      Section {
+        LabeledContent {
+          Text(TranscriptAI.services(center.translateServices())[0].displayName)
+            .foregroundStyle(.secondary)
+        } label: {
+          Text("纠错和总结用")
+          Text("翻译服务里第一个启用的大模型，文字稿窗口里能临时换。文字稿会发给它，录音不上传")
+        }
+        VStack(alignment: .leading, spacing: 6) {
+          Text("词表")
+          Text("常用的人名、产品名、术语，一行一个。纠错和总结时交给大模型，照这个写法改")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+          TextField("词表", text: $glossary, prompt: Text("SwiftUI\n张伟"), axis: .vertical)
+            .labelsHidden()
+            .lineLimit(3...8)
+            .textFieldStyle(.roundedBorder)
+        }
+        .settingsAnchor(.transcribeGlossary)
+      } header: {
+        Text("大模型")
       }
       PluginAboutSection(plugin: .transcribe)
     }

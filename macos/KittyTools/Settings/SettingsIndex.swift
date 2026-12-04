@@ -192,6 +192,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case keepAwakeSchedule = "keepAwake.schedule"
   case transcribeLanguage = "transcribe.language"
   case transcribeOpen = "transcribe.open"
+  case transcribeGlossary = "transcribe.glossary"
   // 睡眠关蓝牙
   case bluetoothLidOnly = "bluetoothSnooze.lidOnly"
   case bluetoothReopen = "bluetoothSnooze.reopen"
@@ -1080,6 +1081,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .transcribe, "转一个文件",
         LocalizedStringResource("search.transcribe.open", defaultValue: "文件,音频,视频,打开,选择"))
+    case .transcribeGlossary:
+      Self.row(
+        .transcribe, "词表",
+        LocalizedStringResource(
+          "search.transcribe.glossary", defaultValue: "词表,人名,术语,纠错,总结,大模型,错字"),
+        keys: [Prefs.transcribeGlossary])
     case .bluetoothLidOnly:
       Self.row(
         .bluetoothSnooze, "只在合上盖子时关",
