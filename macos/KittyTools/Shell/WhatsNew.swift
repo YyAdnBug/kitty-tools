@@ -144,6 +144,11 @@ enum WhatsNew {
     Entry(
       id: "plugin-trackpad-gestures", version: "0.10.5", feature: nil, page: .plugins,
       plugin: .trackpadGestures),
+    // 下一版：新插件「转文字」（没添加时在侧栏「插件」那一行标，同触控板手势）。版本号先按 0.10.6 写，发版时按真的改
+    // （entriesAreWellFormed 要求版本在更新日志里或者比现在这一版新，忘了改会拦住）
+    Entry(
+      id: "plugin-transcribe", version: "0.10.6", feature: nil, page: .plugins,
+      plugin: .transcribe),
   ]
 
   /// 一版最多标几个（拍板 B1：标多了到处都是「新」，等于没标）。同一版的几个新插件算一个：都只标在「全部插件」一处
