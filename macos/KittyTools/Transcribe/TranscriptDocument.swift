@@ -87,6 +87,33 @@ import Observation
 
   var title: String { media.deletingPathExtension().lastPathComponent }
 
+  /// 换上从 .md 读进来的文字稿：带「纠错前」的那几段记进 originals（标出改过的字、能撤回），文字稿里的那一项去掉
+  /// （存盘时 TranscribeCenter 再按 originals 写回去）
+  func adopt(_ transcript: Transcript) {
+    var transcript = transcript
+    var originals: [Int: Transcript.Segment] = [:]
+    for i in transcript.segments.indices {
+      guard let original = transcript.segments[i].original else { continue }
+      var before = transcript.segments[i]
+      before.text = original
+      before.original = nil
+      before.words = []
+      originals[i] = before
+      transcript.segments[i].original = nil
+    }
+    self.transcript = transcript
+    self.originals = originals
+  }
+
+  /// 存进 .md 的样子：originals 里的原文写进各段的 original
+  var transcriptToSave: Transcript? {
+    guard var transcript else { return nil }
+    for (i, before) in originals where transcript.segments.indices.contains(i) {
+      transcript.segments[i].original = before.text
+    }
+    return transcript
+  }
+
   /// 窗口里列的段：转完用文字稿的，转到一半用已经出来的
   var segments: [Transcript.Segment] { transcript?.segments ?? partial }
 

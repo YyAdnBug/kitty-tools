@@ -121,6 +121,11 @@ final class AudioRecorder: NSObject {
   /// 真正开始那一刻问能不能开始（AppDelegate 给：录系统声音要的屏幕录制授权、正在装更新；这时才挡更新）。来源可能在控制条
   /// 上改过，所以到这时才问；不允许就按取消收尾（控制条收掉）
   var allowsStart: (Source) -> Bool = { _ in true }
+  /// 边录边转（转文字第 5 批）：真正开始那一刻按来源要一个口子（AppDelegate 建 LiveCaptions；不要就是 nil）
+  var makeLive: (Source) -> LiveHooks? = { _ in nil }
+  private var live: LiveHooks?
+  /// 只录麦克风时另开的那路输入（AVAudioRecorder 拿不到样本）：边录边转才有
+  private var micTap: MicrophoneTap?
   private let directory: URL
   /// 只录麦克风时写的文件；系统声音 / 两者的文件在 engine 里（这里只拿它查磁盘剩余，同一个卷）。用到才定（workFile 会建
   /// 目录，待录时不碰磁盘）
@@ -222,6 +227,7 @@ final class AudioRecorder: NSObject {
     dropEscape()
     source = Source(defaults)
     guard allowsStart(source) else { return stop(.cancelled) }
+    live = makeLive(source)
     isStarted = true
     hud?.setStarting()
     if source != .microphone { return startEngine() }
@@ -275,9 +281,15 @@ final class AudioRecorder: NSObject {
     if let engine { return engine.togglePause() }
     guard let recorder else { return }
     if isPaused {
+      micTap?.resume()
       guard recorder.record() else { return stop(.failed(String(localized: "没能继续录音"))) }
+      if micTap != nil { live?.span(true) }
     } else {
       recorder.pause()
+      if let micTap {
+        micTap.pause()
+        live?.span(false)
+      }
     }
     showPaused(!isPaused)
   }
@@ -350,12 +362,23 @@ final class AudioRecorder: NSObject {
       return finish(.failed(String(localized: "没能开始录音")))
     }
     recorder.isMeteringEnabled = true
+    // 边录边转：另一路输入先开起来（AVAudioEngine 起来要几十到几百毫秒），再开始写，文字稿的时间才不偏早
+    if let live {
+      let tap = MicrophoneTap()
+      if tap.start(live.tap) {
+        micTap = tap
+      } else {
+        island?.show(
+          "这次没能边录边出字", detail: "麦克风的输入开不起来", tone: .warning, symbol: TranscribeCenter.symbol)
+      }
+    }
     guard recorder.prepareToRecord(), recorder.record() else {
       Log.record.error("录音 record() 失败")
       return finish(.failed(String(localized: "没能开始录音")))
     }
     self.recorder = recorder
     resumedAt = .now
+    if micTap != nil { live?.span(true) }
     showChrome()
     // 开录这一刻的默认输入（麦克风跟随系统输入）：它断开了才停。第一次查约 70 ms（第 4 批实测），放在 HUD 出来之后
     microphoneID = AVCaptureDevice.default(for: .audio)?.uniqueID
@@ -368,7 +391,7 @@ final class AudioRecorder: NSObject {
       let engine = ScreenRecorder(
         region: ScreenRecorder.audioOnlyRegion(screen.frame), directory: directory,
         defaults: defaults, island: island,
-        audioOnly: .init(systemAudio: true, microphone: source == .both),
+        audioOnly: .init(systemAudio: true, microphone: source == .both), live: live,
         onFinish: { [weak self] in self?.engineFinished($0) })
     else { return finish(.failed(String(localized: "找不到要录的屏幕"))) }
     engine.microphoneStatus = microphoneStatus
@@ -606,6 +629,8 @@ final class AudioRecorder: NSObject {
   /// HUD、停止项、计时、防睡眠、中断监听收掉（收 HUD 前记下飞入的起点）；可以重复调
   private func tearDown() {
     dropEscape()
+    micTap?.stop()
+    micTap = nil
     if let hud { region = Self.flightStart(hud: hud.screenFrame) }
     timer?.invalidate()
     timer = nil

@@ -233,7 +233,7 @@ struct TranscriptView: View {
           .truncationMode(.tail)
         Spacer(minLength: 0)
         Button("撤回") { center.undoCorrection(document) }.controlSize(.small)
-        dismissButton { document.originals = [:] }
+        dismissButton { center.acceptCorrections(document) }
           .help("收下这些改动")
       }
       .padding(.horizontal, 14)
@@ -573,6 +573,13 @@ private struct SegmentRow: View {
       .buttonStyle(.plain)
       .help("从这里播放")
       .accessibilityLabel("从 \(Transcript.stamp(segment.start)) 播放")
+      if let speaker = segment.speaker {
+        Text(verbatim: speaker)
+          .font(.system(size: 12, weight: .medium))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .frame(minWidth: 28, alignment: .leading)
+      }
       Text(highlighted)
         .font(.system(size: 14))
         .lineSpacing(3)

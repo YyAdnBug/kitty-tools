@@ -794,6 +794,17 @@ struct SettingsArchiveTests {
     // 本机已经在跑：不提醒
     target.removeObject(forKey: Feature.translate.prefsKey)
     #expect(try losses(#""translateClipboardMonitor": true"#) == [])
+    // 边录边改（转文字 A1）：插件、边录边出字、边录边改三样都开才算；本机没开过时提醒
+    let live = #""feature.transcribe": true, "transcribeLive": true, "transcribeLiveCorrect": true"#
+    #expect(try losses(live).contains { $0.hasPrefix("会打开录着时让大模型跟着改") })
+    #expect(
+      try !losses(#""feature.transcribe": true, "transcribeLiveCorrect": true"#).contains {
+        $0.hasPrefix("会打开录着时让大模型跟着改")
+      })
+    for key in [Feature.transcribe.prefsKey, Prefs.transcribeLive, Prefs.transcribeLiveCorrect] {
+      target.set(true, forKey: key)
+    }
+    #expect(try !losses(live).contains { $0.hasPrefix("会打开录着时让大模型跟着改") })
   }
 
   // MARK: 密钥

@@ -1,8 +1,10 @@
 // 转文字（插件，2026-12-03）的纯函数：清理格式、长段拆开、时间写法、.md 存了再读回来、字幕切法（7 秒、两行、
 // 不切开词、句末断、中文末尾不留逗号句号）、没有逐字时间时按字数均分、SRT / VTT 的写法、「听起来是英文」、存哪；
-// 第 4 批的大模型那几步（TranscriptAI）：挑服务、词表、纠错的分组 / 编号 / 对回去 / 收不收 / 标哪几个字、总结发多少和示例。
+// 第 4 批的大模型那几步（TranscriptAI）：挑服务、词表、纠错的分组 / 编号 / 对回去 / 收不收 / 标哪几个字、总结发多少和示例；
+// 第 5 批边录边转：样本换成 16 kHz 单声道、主机时刻换成文件时刻（暂停不算）、说话人写进 .md 再读回来。
 // 识别引擎本身另有按需的实录自检 TranscribeLiveTests。
 
+import AVFoundation
 import Foundation
 import Testing
 
@@ -442,5 +444,161 @@ struct TranscriptTests {
     let todo = "**要点**\n- 上线\n\n**待办**\n- 小王：查白屏"
     #expect(TranscriptAI.tidySummary(todo) == todo)
     #expect(TranscriptAI.tidySummary("只有一段") == "只有一段")
+  }
+
+  // MARK: - 边录边转（第 5 批）
+
+  @Test func resamplesToSixteenKilohertzMono() {
+    // 48 kHz 立体声交错：左 0.5、右 0.3 → 单声道 0.4，三个点并一个
+    let interleaved = [Float](Array(repeating: [Float(0.5), Float(0.3)], count: 960).joined())
+    let out = LiveAudio.resample(interleaved, channels: 2, interleaved: true, rate: 48_000)
+    #expect(out.count == 320)
+    #expect(out.allSatisfy { abs(Int($0) - Int(0.4 * 32767)) <= 1 })
+    // 不交错：左声道放完放右声道
+    let planar =
+      Array(repeating: Float(0.5), count: 960) + Array(repeating: Float(-0.5), count: 960)
+    #expect(
+      LiveAudio.resample(planar, channels: 2, interleaved: false, rate: 48_000).allSatisfy {
+        $0 == 0
+      })
+    // 8 kHz（蓝牙麦克风）升到 16 kHz：点数翻倍；超出 ±1 的夹住
+    let low = LiveAudio.resample(
+      [Float](repeating: 2, count: 80), channels: 1, interleaved: true, rate: 8_000)
+    #expect(low.count == 160 && low.allSatisfy { $0 == 32767 })
+    #expect(LiveAudio.resample([], channels: 2, interleaved: true, rate: 48_000).isEmpty)
+    #expect(LiveAudio.resample([1], channels: 0, interleaved: true, rate: 48_000).isEmpty)
+  }
+
+  @Test func liveChunksNeverOverlap() {
+    // 按时刻放：离 origin 1 s = 第 16000 个采样点
+    #expect(LiveAudio.startSample(101, origin: 100, after: nil) == 16_000)
+    // 比上一块的结尾早（舍入、抖动）：接在结尾
+    #expect(LiveAudio.startSample(100.999_99, origin: 100, after: 16_000) == 16_000)
+    // 中间有空：照时刻放（空着的那段分析器当没声音）
+    #expect(LiveAudio.startSample(102, origin: 100, after: 16_000) == 32_000)
+    // 开始之前来的、没有时刻的、时刻是 nan 的：不早于 0、接着上一块
+    #expect(LiveAudio.startSample(99, origin: 100, after: nil) == 0)
+    #expect(LiveAudio.startSample(nil, origin: 100, after: 480) == 480)
+    #expect(LiveAudio.startSample(.nan, origin: 100, after: 480) == 480)
+    #expect(LiveAudio.startSample(1e300, origin: 100, after: 480) == 480)
+  }
+
+  @Test func liveTimelineSkipsPauses() {
+    var timeline = LiveTimeline()
+    #expect(timeline.fileTime(500) == 0)  // 还没开始
+    timeline.began(at: 100)
+    timeline.paused(at: 110)
+    timeline.began(at: 200)
+    timeline.began(at: 300)  // 没暂停又说开始：不算
+    #expect(timeline.spans.count == 2)
+    #expect(timeline.fileTime(50) == 0)
+    #expect(timeline.fileTime(105) == 5)
+    #expect(timeline.fileTime(150) == 10)  // 暂停里的算下一段开头
+    #expect(timeline.fileTime(205) == 15)
+    #expect(timeline.fileTime(1_000) == 810)  // 最后一段还在录
+    let segment = Transcript.Segment(
+      start: 108, end: 203, text: "你好",
+      words: [
+        Transcript.Word(start: 108, end: 109, text: "你"), .init(start: 202, end: 203, text: "好"),
+      ])
+    let mapped = timeline.mapped(segment)
+    #expect(mapped.start == 8 && mapped.end == 13)
+    #expect(mapped.words.map(\.start) == [8, 12] && mapped.words.map(\.end) == [9, 13])
+  }
+
+  @Test func speakersRoundTrip() throws {
+    var me = chinese("我先说两句。")
+    me.speaker = "我"
+    var them = chinese("好的你说。", from: 5)
+    them.speaker = "对*方\n"  // 会弄断粗体的字去掉
+    let plain = chinese("没有标的。", from: 9)
+    let t = Transcript(
+      locale: "zh_CN", segments: [me, them, plain], duration: 12, created: .now, summary: nil)
+    let md = t.markdown(title: "会议", language: "中文")
+    #expect(md.contains("**[0:00] 我** 我先说两句。"))
+    #expect(md.contains("**[0:05] 对方** 好的你说。"))
+    #expect(md.contains("**[0:09]** 没有标的。"))
+    let back = try #require(Transcript(markdown: md))
+    #expect(back.segments.map(\.speaker) == ["我", "对方", nil])
+    #expect(back.segments.map(\.text) == ["我先说两句。", "好的你说。", "没有标的。"])
+    #expect(t.plainText.hasPrefix("我：我先说两句。"))
+    #expect(Transcript.cleanSpeaker("**") == "")
+  }
+
+  // MARK: - 第 5 批评审补的、边录边改
+
+  @Test func splitKeepsTheSpeaker() {
+    var long = chinese(String(repeating: "我们今天讨论一下这个问题。", count: 8))
+    long.speaker = "对方"
+    let parts = Transcript.split(long)
+    #expect(parts.count > 1 && parts.allSatisfy { $0.speaker == "对方" })
+  }
+
+  @Test func originalsSurviveTheMarkdown() throws {
+    var fixed = chinese("迅哥儿来了。")
+    fixed.original = "训格儿来了。 -->"  // 注释的结尾也编掉
+    let t = Transcript(
+      locale: "zh_CN", segments: [fixed, chinese("第二段。", from: 5)], duration: 9, created: .now,
+      summary: nil)
+    let md = t.markdown(title: "a", language: "中文")
+    #expect(!md.contains("训格儿"))  // 看不见的注释里是编过的
+    let back = try #require(Transcript(markdown: md))
+    #expect(back.segments.map(\.text) == ["迅哥儿来了。", "第二段。"])
+    #expect(back.segments.map(\.original) == ["训格儿来了。 -->", nil])
+    // 窗口换上它：原文记进 originals、文字稿里不留；存的时候写回去
+    let doc = TranscriptDocument(media: URL(fileURLWithPath: "/tmp/a.m4a"))
+    doc.adopt(back)
+    #expect(doc.originals[0]?.text == "训格儿来了。 -->" && doc.originals[1] == nil)
+    #expect(doc.transcript?.segments.allSatisfy { $0.original == nil } == true)
+    #expect(doc.transcriptToSave?.segments.map(\.original) == ["训格儿来了。 -->", nil])
+    doc.originals = [:]
+    #expect(doc.transcriptToSave?.segments.allSatisfy { $0.original == nil } == true)
+    // 「纠错前」只认紧跟在段后面的：中间隔着别的行（段被删了、时间改坏了）就不挂到上一段
+    let stray = md.replacingOccurrences(of: "**[0:00]** 迅哥儿来了。\n", with: "**[x]** 迅哥儿来了。\n")
+    #expect(Transcript(markdown: stray)?.segments.allSatisfy { $0.original == nil } == true)
+  }
+
+  @Test func echoesAreDropped() {
+    func line(_ text: String, _ start: Double, _ end: Double) -> Transcript.Segment {
+      Transcript.Segment(start: start, end: end, text: text)
+    }
+    let theirs = line("好的，我这边已经整理好了，马上发到群里。", 10, 14)
+    // 外放被麦克风又录了一遍：时间挨着、字差不多
+    #expect(LiveEcho.isEcho(line("好的我这边已经整理好了马上发到群里", 10.3, 14.2), of: theirs))
+    #expect(LiveEcho.isEcho(line("好的，我这边已经整好了，马上发到裙里。", 10.1, 14), of: theirs))
+    // 自己说的另一句、隔得远的、太短的都不算
+    #expect(!LiveEcho.isEcho(line("那我们先从留存率开始说吧。", 10.5, 13), of: theirs))
+    #expect(!LiveEcho.isEcho(line("好的我这边已经整理好了马上发到群里", 30, 34), of: theirs))
+    #expect(!LiveEcho.isEcho(line("好的", 10, 11), of: line("好的", 10, 11)))
+    // 短句在长句里凑得出来的不算（长短差得多）
+    #expect(!LiveEcho.isEcho(line("整理好了", 11, 12), of: theirs))
+  }
+
+  @Test func liveLanesAndBackgroundTap() async throws {
+    guard #available(macOS 26, *) else { return }
+    let live = LiveTranscriber(sources: [.microphone, .system])
+    #expect(live.labels && live.hasLanes)
+    // 麦克风没拿到授权：只剩系统声音一路，不标「我」「对方」
+    live.hooks.lanes(false, true)
+    #expect(!live.labels && live.hasLanes)
+    live.hooks.lanes(false, false)
+    #expect(!live.hasLanes)
+    // 回声只在两路都录时去：一路时照收
+    var mine = Transcript.Segment(start: 0, end: 2, text: "好的我这边整理好了")
+    mine.speaker = nil
+    live.insert(mine, from: .microphone)
+    #expect(live.finals.count == 1)
+    // tap 在音频线程上调（不是主线程）：不能带主线程隔离，不然一调就闪退
+    let tap = live.hooks.tap
+    await withTaskGroup(of: Bool.self) { group in
+      group.addTask {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800)!
+        buffer.frameLength = 4_800
+        tap(buffer, AVAudioTime(hostTime: mach_absolute_time()))
+        return pthread_main_np() != 0
+      }
+      for await onMain in group { #expect(!onMain) }
+    }
   }
 }

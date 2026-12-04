@@ -527,6 +527,11 @@ extension AppDelegate {
       island.show("选中的不是音频或视频", tone: .warning, symbol: TranscribeCenter.symbol)
       return
     }
-    transcribeCenter.open(media)
+    // 刚录完、边录边转的文字稿还在收尾（最多十几秒）：等它写好再开，直接打开它、不整篇重转
+    guard let pending = liveFinishing else { return transcribeCenter.open(media) }
+    Task {
+      await pending.value
+      transcribeCenter.open(media)
+    }
   }
 }

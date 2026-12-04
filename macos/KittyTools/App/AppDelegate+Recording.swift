@@ -84,6 +84,14 @@ extension AppDelegate {
       self?.recorded($0, .audio)
     }
     audioRecorder = recorder
+    // 边录边转（转文字第 5 批）：真正开始那一刻按来源建（控制条上可能改过来源），字幕窗摆在鼠标所在的屏
+    recorder.makeLive = { [weak self] source in
+      guard let self, LiveCaptions.wanted() else { return nil }
+      liveCaptions = LiveCaptions(
+        microphone: source != .system, system: source != .microphone, screen: NSScreen.underMouse,
+        island: island, services: serviceStore.services)
+      return liveCaptions?.hooks
+    }
     ReminderSound.stop()  // 正在放的长提示音别录进去（提醒 C11）
     if immediately { return recorder.start() }
     // 先出控制条：来源可能在控制条上改，真正开始那一刻（点 ●、再触发一次）才查
@@ -119,11 +127,22 @@ extension AppDelegate {
     closeReadyAudio()  // 录音控制条开着、还没开始：收掉，照常录屏（录屏和录音只留一个）
     UserDefaults.standard.set(NSStringFromRect(region), forKey: Prefs.screenshotLastRegion)
     shelf.dismiss(covering: region)
+    // 边录边转（转文字第 5 批）：录制条上开着的那几路声音；字幕窗摆在被录的屏
+    let options = ScreenRecorder.Options(.standard)
+    liveCaptions =
+      LiveCaptions.wanted()
+      ? LiveCaptions(
+        microphone: options.microphone, system: options.systemAudio,
+        screen: RegionSelector.placement(of: region, in: NSScreen.screens.map(\.frame)).map {
+          NSScreen.screens[$0.0]
+        }, island: island, services: serviceStore.services) : nil
     guard
       let recorder = ScreenRecorder(
         region: region, directory: ScreenshotOutput.saveDirectory, hotKeys: hotKeys,
-        island: island, onFinish: { [weak self] in self?.recorded($0, .screen) })
+        island: island, live: liveCaptions?.hooks,
+        onFinish: { [weak self] in self?.recorded($0, .screen) })
     else {
+      liveCaptions = nil
       return island.show("没能开始录屏", detail: "找不到选区所在的屏幕", tone: .warning)
     }
     self.recorder = recorder
@@ -138,6 +157,20 @@ extension AppDelegate {
   /// 系统设置的麦克风页（录音被拒时岛说「需要麦克风授权」，第 5 批）；开着显示按键但没有辅助功能授权的同样这时去授权（Permissions.grant）
   private func recorded(_ result: ScreenRecorder.Result, _ medium: ScreenRecorder.Medium) {
     if medium == .screen { recorder = nil } else { audioRecorder = nil }
+    // 边录边转：等识别收尾，文字稿存到录下的文件旁边（取消、放弃的不存）
+    // ponytail: 暂停过的几段没能拼成一个文件时（pieces > 1）文字稿按全程写在第一个文件旁边，后几段的时刻对不上它；
+    // 要准就按 RecordingJoin 的分段把文字稿也拆开
+    if let live = liveCaptions {
+      liveCaptions = nil
+      let duration = Double(result.duration.components.seconds)
+      let file = result.reason == .discarded ? nil : result.file
+      let previous = liveFinishing
+      let data = dataDirectory
+      liveFinishing = Task {
+        await previous?.value
+        await live.finish(file: file, duration: duration, dataDirectory: data)
+      }
+    }
     // 关掉待录的录音控制条也走到这里（按取消收尾）：另一种在录时不替它放开更新
     if recorder == nil, audioRecorder?.isStarted != true { updater.blocker = nil }
     defer {

@@ -1108,6 +1108,16 @@
         }
       }
     },
+    "%@：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: "
+          }
+        }
+      }
+    },
     "%@：%@" : {
       "localizations" : {
         "en" : {
@@ -9050,6 +9060,40 @@
         }
       }
     },
+    "search.transcribe.live" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "live,real time,captions,screen recording,audio recording,meeting,me,them"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边录边转,实时,字幕,录屏,录音,会议,我,对方"
+          }
+        }
+      }
+    },
+    "search.transcribe.liveCorrect" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "live fix,real-time correction,AI,typos,meeting"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边录边改,实时纠错,大模型,错字,会议"
+          }
+        }
+      }
+    },
     "search.transcribe.open" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13123,6 +13167,16 @@
         }
       }
     },
+    "会打开录着时让大模型跟着改（录到的话一句句发给大模型）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will turn on Fix Errors with AI While Recording (what’s recorded is sent to an AI model sentence by sentence)"
+          }
+        }
+      }
+    },
     "会打开抢先体验" : {
       "localizations" : {
         "en" : {
@@ -14827,6 +14881,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turning it off can stop panels getting keys"
+          }
+        }
+      }
+    },
+    "关掉字幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Captions"
+          }
+        }
+      }
+    },
+    "关掉字幕（照录照转）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close captions (recording and transcribing continue)"
           }
         }
       }
@@ -21013,6 +21087,16 @@
         }
       }
     },
+    "在听…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening…"
+          }
+        }
+      }
+    },
     "在启动台里显示" : {
       "localizations" : {
         "en" : {
@@ -22995,6 +23079,16 @@
         }
       }
     },
+    "对方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Them"
+          }
+        }
+      }
+    },
     "导入" : {
       "localizations" : {
         "en" : {
@@ -23457,6 +23551,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep Display On"
+          }
+        }
+      }
+    },
+    "屏幕底部出字，录完就是文字稿，存在录下的文件旁边。系统声音和麦克风都录时分开标「我」「对方」。录屏的录制条上也能开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text appears at the bottom of the screen, and the transcript is ready when you stop, saved next to the recording. When both system audio and the microphone are recorded, lines are marked “Me” and “Them”. You can also turn this on or off in the recording bar"
           }
         }
       }
@@ -27503,6 +27607,16 @@
         }
       }
     },
+    "录屏、录音时边录边出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Captions While Recording"
+          }
+        }
+      }
+    },
     "录屏不带标注，先撤销或 Esc 退出" : {
       "localizations" : {
         "en" : {
@@ -27625,6 +27739,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record the screen (same selection; not when there are annotations)"
+          }
+        }
+      }
+    },
+    "录着时把文字发给大模型？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Text to an AI Model While Recording?"
+          }
+        }
+      }
+    },
+    "录着时让大模型跟着改" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix Errors with AI While Recording"
           }
         }
       }
@@ -28550,6 +28684,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slow"
+          }
+        }
+      }
+    },
+    "我" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me"
           }
         }
       }
@@ -38270,6 +38414,26 @@
         }
       }
     },
+    "每说完一句就交给大模型改错字，录完的文字稿就是改过的；改过的字照样标出来、能撤回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each finished sentence goes to an AI model to fix misrecognized words, so the transcript is already fixed when you stop; changes are still marked and can be undone"
+          }
+        }
+      }
+    },
+    "每说完一句，文字就发给「%@」，录到的是别人的话也一样。录音本身不上传。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After each sentence, the text is sent to “%@”, including what other people say. The recording itself isn’t uploaded."
+          }
+        }
+      }
+    },
     "每隔" : {
       "localizations" : {
         "en" : {
@@ -47669,6 +47833,16 @@
         }
       }
     },
+    "识别器要的声音格式变了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recognizer now expects a different audio format"
+          }
+        }
+      }
+    },
     "识别图片中的文字，用于搜索" : {
       "localizations" : {
         "en" : {
@@ -48889,6 +49063,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing is drawn on the edge; moving the pointer there still expands the tabs"
+          }
+        }
+      }
+    },
+    "边录边出字：关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live captions: off"
+          }
+        }
+      }
+    },
+    "边录边出字：开\n录完就是文字稿，存在录屏旁边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live captions: on\nThe transcript is ready when you stop, saved next to the recording"
+          }
+        }
+      }
+    },
+    "边录边改停了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Fixing Stopped"
+          }
+        }
+      }
+    },
+    "边录边转" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Transcription"
           }
         }
       }
@@ -50351,6 +50565,16 @@
         }
       }
     },
+    "这次没能边录边出字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t Show Live Captions This Time"
+          }
+        }
+      }
+    },
     "这次用系统默认的输入；设置 › 录制 里能换" : {
       "localizations" : {
         "en" : {
@@ -50457,6 +50681,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This language’s model isn’t downloaded yet"
+          }
+        }
+      }
+    },
+    "这种语言的模型还没下载：先用「转文字」转一个文件，按提示下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This language’s model isn’t downloaded yet: transcribe a file with Transcribe first and follow the prompt to download it"
           }
         }
       }
@@ -52859,6 +53093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopped automatically because the microphone disconnected"
+          }
+        }
+      }
+    },
+    "麦克风的输入开不起来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t open the microphone input"
           }
         }
       }

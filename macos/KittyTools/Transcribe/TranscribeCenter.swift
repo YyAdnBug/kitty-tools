@@ -76,7 +76,7 @@ import Observation
       if let (url, transcript) = await TranscriptFiles.existing(
         for: document.media, dataDirectory: dataDirectory)
       {
-        document.transcript = transcript
+        document.adopt(transcript)
         document.saved = url
         document.savedModified = await TranscriptFiles.modified(url)
         document.locale = Locale(identifier: transcript.locale)
@@ -322,7 +322,7 @@ import Observation
   }
 
   private func write(_ document: TranscriptDocument) async {
-    guard let transcript = document.transcript else { return }
+    guard let transcript = document.transcriptToSave else { return }
     let language = Self.languageName(Locale(identifier: transcript.locale))
     do {
       let url = try await TranscriptFiles.write(

@@ -2,7 +2,7 @@
 // 「语言」——识别用哪种语言：默认跟翻译的第一语言（T3），能选别的；没装的语言第一次转时问一句再下载（R2）。
 // 「文字稿」——转一个文件（音频、视频都行），文字稿存在它旁边的同名 .md（T7）。
 // 「大模型」——纠错、总结用哪个服务（翻译服务里第一个启用的大模型，S1；这里只显示）和词表（A3）。最后「关于这个插件」。
-// 边录边转的设置在后面几批加。
+// 「边录边转」——录屏、录音时边录边出字（第 5 批，L1；和录制条上的开关是同一个偏好）。
 
 import AppKit
 import SwiftUI
@@ -12,6 +12,10 @@ struct TranscribeTab: View {
   let center: TranscribeCenter
   @AppStorage(Prefs.transcribeLanguage) private var language = ""
   @AppStorage(Prefs.transcribeGlossary) private var glossary = ""
+  @AppStorage(Prefs.transcribeLive) private var live = false
+  @AppStorage(Prefs.transcribeLiveCorrect) private var liveCorrect = false
+  /// 打开「录着时让大模型跟着改」前的那一问（A1：说清楚文字会一段段发出去）
+  @State private var confirmingCorrect = false
   @State private var languages: [Locale] = []
   @State private var installed: Set<String> = []
 
@@ -44,6 +48,27 @@ struct TranscribeTab: View {
         Text("文字稿")
       }
       Section {
+        Toggle(isOn: $live) {
+          Text("录屏、录音时边录边出字")
+          Text("屏幕底部出字，录完就是文字稿，存在录下的文件旁边。系统声音和麦克风都录时分开标「我」「对方」。录屏的录制条上也能开关")
+        }
+        .settingsAnchor(.transcribeLive)
+        Toggle(
+          isOn: Binding(
+            get: { liveCorrect },
+            set: { on in
+              if on { confirmingCorrect = true } else { liveCorrect = false }
+            })
+        ) {
+          Text("录着时让大模型跟着改")
+          Text("每说完一句就交给大模型改错字，录完的文字稿就是改过的；改过的字照样标出来、能撤回")
+        }
+        .disabled(!live)
+        .settingsAnchor(.transcribeLiveCorrect)
+      } header: {
+        Text("边录边转")
+      }
+      Section {
         LabeledContent {
           Text(TranscriptAI.services(center.translateServices())[0].displayName)
             .foregroundStyle(.secondary)
@@ -68,6 +93,14 @@ struct TranscribeTab: View {
       PluginAboutSection(plugin: .transcribe)
     }
     .formStyle(.grouped)
+    .alert("录着时把文字发给大模型？", isPresented: $confirmingCorrect) {
+      Button("打开") { liveCorrect = true }
+      Button("取消", role: .cancel) {}
+    } message: {
+      Text(
+        "每说完一句，文字就发给「\(TranscriptAI.services(center.translateServices())[0].displayName)」，录到的是别人的话也一样。录音本身不上传。"
+      )
+    }
     .task {
       guard #available(macOS 26, *) else { return }
       languages = await Transcriber.languages()

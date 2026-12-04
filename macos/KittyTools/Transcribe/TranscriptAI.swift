@@ -329,12 +329,15 @@ extension TranscribeCenter {
   /// 撤回纠错：改过的那几段换回原样（带逐字时间），存回 .md（存完才算做完，免得接着又点纠错）
   func undoCorrection(_ document: TranscriptDocument) {
     guard canRunAI(document), !document.originals.isEmpty else { return }
-    for (i, segment) in document.originals where i < (document.transcript?.segments.count ?? 0) {
-      document.transcript?.segments[i] = segment
-    }
-    document.originals = [:]
     document.aiWork = .saving
     document.aiTask = Task { [weak self] in
+      // .md 在别处改过就先读回来（那份里也记着纠错前的字），不拿内存里的旧稿盖掉
+      await self?.reloadIfChanged(document)
+      for (i, segment) in document.originals
+      where i < (document.transcript?.segments.count ?? 0) {
+        document.transcript?.segments[i] = segment
+      }
+      document.originals = [:]
       await self?.save(document)
       finish(document)
     }
@@ -384,6 +387,18 @@ extension TranscribeCenter {
     }
   }
 
+  /// 收下纠错：不再标出改过的字、不能撤回；.md 里的「纠错前」也去掉（不然重新打开又标出来）
+  func acceptCorrections(_ document: TranscriptDocument) {
+    guard canRunAI(document), !document.originals.isEmpty else { return }
+    document.aiWork = .saving
+    document.aiTask = Task { [weak self] in
+      await self?.reloadIfChanged(document)
+      document.originals = [:]
+      await self?.save(document)
+      finish(document)
+    }
+  }
+
   /// 窗口里的「停止」
   func stopAI(_ document: TranscriptDocument) {
     document.aiTask?.cancel()
@@ -396,8 +411,7 @@ extension TranscribeCenter {
     guard let modified, modified != document.savedModified,
       let transcript = await TranscriptFiles.reload(url, for: document.media)
     else { return }
-    document.transcript = transcript
-    document.originals = [:]
+    document.adopt(transcript)
     document.savedModified = modified
   }
 }

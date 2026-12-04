@@ -38,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 录音会话（录音第 5 批，开录到文件挪好）：在录时录音的入口都是停止；和录屏互斥（C9-a）。手测反馈第 3 批起它可能还在
   /// 待录（控制条出来了、没开始，isStarted 为 false）：这时录音的入口是开始，不算在录（菜单标题、互斥、更新、退出都不看它）
   var audioRecorder: AudioRecorder?
+  /// 这次录制的边录边转（转文字第 5 批；录屏、录音同一时间只有一个）
+  var liveCaptions: LiveCaptions?
+  /// 边录边转的收尾（等识别定稿、写 .md，零点几秒到一秒多）：退出前等它（replyQuit）
+  var liveFinishing: Task<Void, Never>?
   /// 退出时在等录屏 / 录音收尾（applicationShouldTerminate 返回了 .terminateLater）
   var quitsAfterRecording = false
   /// 退出时在等装后台下好的新版本（replyQuit）：装完、到点两条路只回一次话

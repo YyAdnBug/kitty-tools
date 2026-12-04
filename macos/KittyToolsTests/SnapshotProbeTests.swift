@@ -7704,8 +7704,23 @@ extension SnapshotProbeTests {
       try snapshot(
         TranscriptView(document: failed, center: center), size: size, dark: dark,
         to: "\(out)/transcribe-summary-failed\(suffix).png")
+      // 第 5 批：边录边转的字幕窗（两路都录：标「我」「对方」，最后一行是草稿）；真的窗口底下是深色玻璃，这里垫深色底
+      if #available(macOS 26, *) {
+        let live = LiveTranscriber(sources: [.microphone, .system])
+        var mine = Transcript.Segment(start: 0, end: 3, text: "我们先看一下上周的数据，主要是留存和转化。")
+        mine.speaker = LiveTranscriber.speaker(.microphone)
+        var theirs = Transcript.Segment(
+          start: 3.5, end: 7, text: "好的，我这边已经整理好了，马上发到群里，大家可以先看第二页。")
+        theirs.speaker = LiveTranscriber.speaker(.system)
+        live.insert(mine)
+        live.insert(theirs)
+        live.drafts[.microphone] = "那我们先从留存率开始说"
+        try snapshot(
+          LiveCaptionView(live: live) {}.background(Color(nsColor: Style.HUD.solidFill)),
+          size: LiveCaptions.panelSize, dark: true, to: "\(out)/transcribe-live\(suffix).png")
+      }
       try snapshot(
-        TranscribeTab(center: center), size: NSSize(width: 620, height: 760), dark: dark,
+        TranscribeTab(center: center), size: NSSize(width: 620, height: 880), dark: dark,
         to: "\(out)/transcribe-settings\(suffix).png")
     }
   }

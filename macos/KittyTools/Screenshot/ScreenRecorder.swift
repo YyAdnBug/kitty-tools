@@ -76,10 +76,17 @@ nonisolated final class RecordingEvents: NSObject, SCRecordingOutputDelegate, SC
   let feed: AsyncStream<Event>.Continuation
   /// 算不算电平（只录声音时；录屏不算，样本照旧直接丢）
   let meters: Bool
+  /// 边录边转（转文字第 5 批，LiveHooks.listen）：声音的每一块交给它（它在这个线程里换好格式、只投 Sendable 的输入）；
+  /// 第二个参数是不是麦克风那一路
+  let listen: (@Sendable (CMSampleBuffer, Bool) -> Void)?
 
-  init(feed: AsyncStream<Event>.Continuation, meters: Bool = false) {
+  init(
+    feed: AsyncStream<Event>.Continuation, meters: Bool = false,
+    listen: (@Sendable (CMSampleBuffer, Bool) -> Void)? = nil
+  ) {
     self.feed = feed
     self.meters = meters
+    self.listen = listen
   }
 
   func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {
@@ -99,12 +106,15 @@ nonisolated final class RecordingEvents: NSObject, SCRecordingOutputDelegate, SC
     feed.yield(.stopped(domain: error.domain, code: error.code, text: error.localizedDescription))
   }
 
-  /// 空输出：样本直接丢（录制管线自己写文件）；只录声音时声音的每一块算完电平就投（录音 HUD 的电平条、「没听到声音」）
+  /// 空输出：样本直接丢（录制管线自己写文件）；只录声音时声音的每一块算完电平就投（录音 HUD 的电平条、「没听到声音」）；
+  /// 边录边转时声音的每一块另交给 listen
   func stream(
     _ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
     of type: SCStreamOutputType
   ) {
-    guard meters, type != .screen, let samples = Self.floatSamples(sampleBuffer) else { return }
+    guard type != .screen else { return }
+    listen?(sampleBuffer, type == .microphone)
+    guard meters, let samples = Self.floatSamples(sampleBuffer) else { return }
     feed.yield(.level(AudioRecorder.power(samples), microphone: type == .microphone))
   }
 
@@ -423,17 +433,20 @@ final class ScreenRecorder: NSObject {
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
   /// 当前过滤器里列进例外的窗口号（每秒和此刻的比，变了换过滤器）
   private var exceptedWindows: Set<CGWindowID> = []
+  /// 边录边转（转文字第 5 批）：样本交给它，每段开始写、暂停时告诉它
+  private let live: LiveHooks?
   private var isRefreshingFilter = false
   /// 录制中重取窗口表、换过滤器的次数（实录探针看）
   private(set) var filterRefreshes = 0
 
   /// region：选区（点，AppKit 全局坐标）；directory：快速保存目录；defaults：录屏设置从这里读、「进行中」记在这里；
   /// hotKeys：倒数时临时注册 Esc；island：没有麦克风授权时的警告岛（只录声音时还有「正在存储录音…」）；audioOnly：给了就是
-  /// 录音的只录声音模式（region 用 audioOnlyRegion，声音开关按它、不读录制条的偏好）。选区不在任何屏上时 nil
+  /// 录音的只录声音模式（region 用 audioOnlyRegion，声音开关按它、不读录制条的偏好）；live：边录边转（转文字第 5 批）的
+  /// 口子，声音样本交给它、每段开始写和暂停时告诉它。选区不在任何屏上时 nil
   init?(
     region: CGRect, directory: URL, defaults: UserDefaults = .standard,
     hotKeys: HotKeyCenter? = nil, island: Island? = nil, audioOnly: Options? = nil,
-    onFinish: @escaping (Result) -> Void
+    live: LiveHooks? = nil, onFinish: @escaping (Result) -> Void
   ) {
     let screens = NSScreen.screens
     guard let (index, _) = RegionSelector.placement(of: region, in: screens.map(\.frame)),
@@ -482,7 +495,8 @@ final class ScreenRecorder: NSObject {
     self.onFinish = onFinish
     let (events, feed) = AsyncStream<RecordingEvents.Event>.makeStream()
     self.events = events
-    delegate = RecordingEvents(feed: feed, meters: audioOnly != nil)
+    delegate = RecordingEvents(feed: feed, meters: audioOnly != nil, listen: live?.listen)
+    self.live = live
     super.init()
   }
 
@@ -548,6 +562,8 @@ final class ScreenRecorder: NSObject {
     options.microphone = await microphoneAllowed()
     if stoppedWhileAsking { return .cancelled }
     if options.microphone { watchMicrophone() }
+    // 边录边转：麦克风开着但没拿到授权时没有那一路（不空开分析器、不标「我」「对方」）
+    live?.lanes(options.microphone, options.systemAudio)
     // 显示按键：没有辅助功能授权就这次不显示（警告岛、开关弹回），录屏照常；麦克风刚才也没拿到的话两件事并成一条岛
     options.showsKeys = keysAllowed(withoutMicrophone: wantsMicrophone && !options.microphone)
     if countdown > 0 {
@@ -582,6 +598,7 @@ final class ScreenRecorder: NSObject {
         guard phase == .starting || phase == .resuming else { continue }
         startDeadline?.cancel()
         resumedAt = .now
+        live?.span(true)
         if phase == .starting {
           startedAt = .now
           showChrome()
@@ -723,6 +740,7 @@ final class ScreenRecorder: NSObject {
 
   /// 暂停：计时停住、停流（这一段写完，等 .finished；10 s 没写完按失败收尾，已录的照样保住），换成暂停的样子
   private func pause(_ stream: SCStream) {
+    live?.span(false)
     recordedBefore = recorded(until: .now)
     resumedAt = nil
     self.stream = nil

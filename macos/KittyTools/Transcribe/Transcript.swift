@@ -27,6 +27,12 @@ nonisolated struct Transcript: Equatable, Sendable {
     var text: String
     /// 逐字时间；从 .md 读回来的没有
     var words: [Word] = []
+    /// 谁说的（边录边转时两路各认各的：「我」是麦克风、「对方」是系统声音，第 5 批 A2；只有一路、转文件时没有）。
+    /// 存的是写进 .md 的那几个字（以后分说话人能改名）
+    var speaker: String?
+    /// 大模型纠错前的字（改过才有；第 4 批的「纠错」、第 5 批的边录边改）：.md 里那段后面一行看不见的注释，
+    /// 重新打开时照样标出改过的字、能撤回
+    var original: String?
   }
 
   /// 识别用的语言（Locale.identifier，如 zh_CN）
@@ -41,8 +47,12 @@ nonisolated struct Transcript: Equatable, Sendable {
   /// 转的是哪个文件（文件名）：录音旁边的 .md 认它，a.mp4 和 a.m4a 不会互相当成自己的；读回来没有这一项是空的
   var media = ""
 
-  /// 全文（段与段空一行），拷贝全文、纯文本导出用
-  var plainText: String { segments.map(\.text).joined(separator: "\n\n") }
+  /// 全文（段与段空一行；分了说话人的段前面带「我：」），拷贝全文、纯文本导出用
+  var plainText: String {
+    segments.map { segment in
+      segment.speaker.map { String(localized: "\($0)：") + segment.text } ?? segment.text
+    }.joined(separator: "\n\n")
+  }
 }
 
 // MARK: - 清理和分段
@@ -72,7 +82,9 @@ nonisolated extension Transcript {
       let ended = word.text.last.map { "。？！.?!".contains($0) } ?? false
       if ended, text.count >= 20 || word.end - (current.first?.start ?? word.end) >= 5 {
         out.append(
-          Segment(start: current[0].start, end: word.end, text: clean(text), words: current))
+          Segment(
+            start: current[0].start, end: word.end, text: clean(text), words: current,
+            speaker: segment.speaker))
         current = []
       }
     }
@@ -80,7 +92,7 @@ nonisolated extension Transcript {
       out.append(
         Segment(
           start: current[0].start, end: current.last!.end,
-          text: clean(current.map(\.text).joined()), words: current))
+          text: clean(current.map(\.text).joined()), words: current, speaker: segment.speaker))
     }
     return out.filter { !$0.text.isEmpty }
   }
@@ -116,6 +128,7 @@ nonisolated extension Transcript {
 nonisolated extension Transcript {
   /// 第一行看不见的标记：读回来靠它认出是 Kitty 写的文字稿、拿到语言和时长（标题、小节名会翻译，不拿来认）
   static let marker = "<!-- kitty-transcript v1"
+  private static let originalPrefix = "<!-- kitty-original "
   private static let summaryStart = "<!-- kitty-summary -->"
   private static let summaryEnd = "<!-- /kitty-summary -->"
 
@@ -143,9 +156,21 @@ nonisolated extension Transcript {
     }
     lines += [String(localized: "## 文字稿"), ""]
     for segment in segments {
-      lines += ["**[\(Self.stamp(segment.start))]** \(segment.text)", ""]
+      let speaker =
+        segment.speaker.map(Self.cleanSpeaker).flatMap { $0.isEmpty ? nil : " " + $0 } ?? ""
+      lines.append("**[\(Self.stamp(segment.start))]\(speaker)** \(segment.text)")
+      if let original = segment.original {
+        lines.append("\(Self.originalPrefix)\(Self.encode(original)) -->")
+      }
+      lines.append("")
     }
     return lines.joined(separator: "\n")
+  }
+
+  /// 说话人写进粗体里：去掉会把格式弄断的 * 和换行，最多 40 个字
+  static func cleanSpeaker(_ name: String) -> String {
+    String(
+      name.filter { $0 != "*" && !$0.isNewline }.trimmingCharacters(in: .whitespaces).prefix(40))
   }
 
   /// 读回 markdown(title:language:) 写的 .md；不是 Kitty 写的（第一行没有标记）返回 nil。段的结束时间取下一段的开始
@@ -174,12 +199,25 @@ nonisolated extension Transcript {
       summaryLines = a..<(b + 1)
     }
     var segments: [Segment] = []
+    // 上一行是不是刚读出来的段（「纠错前」那行只认紧跟在段后面的，别处的不挂到不相干的段上）
+    var afterSegment = false
     for (i, line) in lines.enumerated() where !summaryLines.contains(i) {
-      guard let match = line.firstMatch(of: /^\*\*\[([0-9:]+)\]\*\* (.*)$/),
+      if line.hasPrefix(Self.originalPrefix), line.hasSuffix(" -->"), afterSegment {
+        let encoded = line.dropFirst(Self.originalPrefix.count).dropLast(4)
+        segments[segments.count - 1].original = String(encoded).removingPercentEncoding
+        afterSegment = false
+        continue
+      }
+      afterSegment = false
+      guard let match = line.firstMatch(of: /^\*\*\[([0-9:]+)\](?: ([^*]{1,40}))?\*\* (.*)$/),
         let start = Self.seconds(fromStamp: match.output.1)
       else { continue }
       if !segments.isEmpty { segments[segments.count - 1].end = start }
-      segments.append(Segment(start: start, end: start, text: String(match.output.2)))
+      segments.append(
+        Segment(
+          start: start, end: start, text: String(match.output.3),
+          speaker: match.output.2.map(String.init)))
+      afterSegment = true
     }
     if !segments.isEmpty { segments[segments.count - 1].end = max(segments.last!.start, duration) }
     self.segments = segments
