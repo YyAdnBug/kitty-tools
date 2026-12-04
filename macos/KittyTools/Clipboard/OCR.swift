@@ -27,23 +27,20 @@ nonisolated enum OCR {
 
   /// 截图翻译、识字：带行框的一行行（Vision 顺序，左右分栏时先左栏后右栏；同一行被拆开的碎块已经接回去，见 mergingRows）；
   /// 识别失败 nil、没有文字 []
-  /// droppingIcons：截图翻译原位覆盖模式——优先用轻量 CoreML DBNet 检测精准文本框再交给 Vision 认字，
-  /// 模型不可用时退回纯 Vision 并去掉图标误认单字、按大空隙拆分。
+  /// droppingIcons：截图翻译盖回截图上时用——去掉图标被认成的单字（droppingIconLines），并把 Vision 粘成一行的
+  /// 横排菜单按大空隙拆开（splitWideGaps，PR #69）
   @concurrent static func recognizeLines(in image: CGImage, droppingIcons: Bool = false) async
     -> [Line]?
   {
     enter()
     defer { leave() }
-    if droppingIcons, let detected = await recognizeWithDetector(in: image) {
-      return detected
-    }
     guard let observations = try? await request().perform(on: image) else { return nil }
     let size = CGSize(width: image.width, height: image.height)
     let lines = observations.flatMap { observation -> [Line] in
       guard let candidate = observation.topCandidates(1).first else { return [] }
       let text = candidate.string.trimmingCharacters(in: .whitespaces)
       guard !text.isEmpty else { return [] }
-      // 截图原位覆盖兜底路径：先把同一行里被 Vision 粘在一起的横向菜单/多列短标签按大空隙拆开
+      // 截图翻译盖回时：先把同一行里被 Vision 粘在一起的横向菜单 / 多列短标签按大空隙拆开
       if droppingIcons {
         let split = splitWideGaps(
           candidate: candidate, box: observation.boundingBox.cgRect, imageSize: size)
@@ -62,185 +59,6 @@ nonisolated enum OCR {
     // 去图标要在接回同一行的碎块之前：不然图标先并进旁边的字里
     return mergingRows(
       droppingIcons ? droppingIconLines(lines, imageSize: size) : lines, imageSize: size)
-  }
-
-  /// 路线 B（极速版）：1 次 DBNet 检测（~8 ms）+ 1 次整图 Vision 认字（~200 ms）。
-  /// 1 对 1 匹配上的文字块直接复用整图 Vision 的识别结果（0 次额外调用）；
-  /// 只有被 Vision 粘连成一整行的水平菜单等极少数块（1 条 Vision 行覆盖多个 DBNet 框）才串行按小框补认，
-  /// 彻底避免并发多次调用 Vision 触发系统内部锁竞争导致卡顿数十秒。
-  private static func recognizeWithDetector(in image: CGImage) async -> [Line]? {
-    guard let boxes = TextBoxDetector.detect(in: image) else { return nil }
-    if boxes.isEmpty { return [] }
-    guard boxes.count <= 160 else { return nil }
-
-    guard let observations = try? await request().perform(on: image) else { return nil }
-    let imgW = CGFloat(image.width)
-    let imgH = CGFloat(image.height)
-    let visionLines: [Line] = observations.compactMap { obs in
-      guard let candidate = obs.topCandidates(1).first else { return nil }
-      let text = candidate.string.trimmingCharacters(in: .whitespaces)
-      guard !text.isEmpty else { return nil }
-      let words = candidate.string.matches(of: wordPattern).compactMap { match -> Word? in
-        guard let box = candidate.boundingBox(for: match.range)?.boundingBox.cgRect else {
-          return nil
-        }
-        return Word(text: String(match.output), box: box)
-      }
-      return Line(text: text, box: obs.boundingBox.cgRect, words: words)
-    }
-
-    // 把每个 DBNet 框映射到与其重叠面积最大的 Vision 行，再把落在同一条 Vision 行上、
-    // 彼此横向间隙很小（< 1.8 倍行高）的 DBNet 碎片框合并回来——避免 4K 缩放后把单个词或按钮
-    // （如 `Select repositories` / `Updated: Last month`）切碎成两半导致半截英文残留。
-    var visionToDet: [Int: [CGRect]] = [:]
-    for dBox in boxes {
-      var bestV: Int?
-      var bestOverlap: CGFloat = 0
-      for (vIdx, vLine) in visionLines.enumerated() {
-        let inter = dBox.intersection(vLine.box)
-        guard !inter.isNull else { continue }
-        let overlapY = inter.height / max(0.0001, min(dBox.height, vLine.box.height))
-        guard overlapY >= 0.45 else { continue }
-        let area = inter.width * inter.height
-        if area > bestOverlap {
-          bestOverlap = area
-          bestV = vIdx
-        }
-      }
-      if let bestV {
-        visionToDet[bestV, default: []].append(dBox)
-      }
-    }
-
-    var result: [Line] = []
-    result.reserveCapacity(visionLines.count + 8)
-    var cropCount = 0
-    let maxCrops = 20
-
-    for (vIdx, vLine) in visionLines.enumerated() {
-      guard let rawDets = visionToDet[vIdx], !rawDets.isEmpty else {
-        // DBNet 未覆盖但整图 Vision 认出的极小字（如 `Awaiting approval`）：只要含有效字母就保留
-        if vLine.text.count >= 2,
-          vLine.text.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) })
-        {
-          result.append(trimTrailingDropdownSymbol(vLine))
-        }
-        continue
-      }
-      // 合并同一 Vision 行内相邻较近的 DBNet 碎片框；只有真正相隔 >= 1.8 倍行高的多块（如横排菜单）才保持分开
-      let sorted = rawDets.sorted { $0.minX < $1.minX }
-      var merged: [CGRect] = []
-      for box in sorted {
-        if let last = merged.last {
-          let gapPx = (box.minX - last.maxX) * imgW
-          let hPx = max(last.height, box.height) * imgH
-          if gapPx < 1.8 * hPx {
-            merged[merged.count - 1] = last.union(box)
-            continue
-          }
-        }
-        merged.append(box)
-      }
-
-      if merged.count == 1 {
-        let dBox = merged[0]
-        // 完整复用整图 Vision 文字，避免小图裁剪截断单词；若 Vision 框未向左吃进图标，取并集完整擦除首尾字母
-        let safeToUnion = vLine.box.minX >= dBox.minX - dBox.height * 0.45
-        let box = safeToUnion ? dBox.union(vLine.box) : dBox
-        result.append(
-          trimTrailingDropdownSymbol(Line(text: vLine.text, box: box, words: vLine.words)))
-      } else {
-        // 真正的横排粘连行（例如 `Author ▾ Label ▾ Projects ▾ ...`）：对各独立大间距块串行小图补认
-        for dBox in merged {
-          if cropCount < maxCrops {
-            cropCount += 1
-            if let croppedLine = await recognizeSingleBox(dBox, in: image, imgW: imgW, imgH: imgH) {
-              result.append(croppedLine)
-            }
-          }
-        }
-      }
-    }
-
-    // 保留 Vision 原生的分栏阅读顺序（先左栏、再中栏、再右栏/弹窗），不按全图 Y 重排，
-    // 避免多栏页面的同栏相邻行被其他栏插队打断、导致弹窗/栏内多行正文无法合并。
-    return droppingIconLines(result, imageSize: CGSize(width: imgW, height: imgH))
-  }
-
-  /// 清理行尾紧邻的孤立下拉箭头/点号误认（如 `"• Updated: Last month -"` / `"Author •"`），
-  /// 避免翻译成多余的破折号 `——` 或覆盖原图小三角。
-  private static func trimTrailingDropdownSymbol(_ line: Line) -> Line {
-    guard let match = line.text.firstMatch(of: /\s+[•·・\-—–▾▸>°]+$/) else { return line }
-    let trimmed = String(line.text[..<match.range.lowerBound]).trimmingCharacters(in: .whitespaces)
-    guard !trimmed.isEmpty else { return line }
-    let ratio = CGFloat(trimmed.count) / CGFloat(max(1, line.text.count))
-    let newBox = CGRect(
-      x: line.box.minX, y: line.box.minY,
-      width: max(line.box.width * 0.5, line.box.width * ratio), height: line.box.height)
-    return Line(text: trimmed, box: newBox, words: line.words)
-  }
-
-  private static func recognizeSingleBox(
-    _ normBox: CGRect, in image: CGImage, imgW: CGFloat, imgH: CGFloat
-  ) async -> Line? {
-    // 归一化左下原点 -> CGImage.cropping 使用的像素左上原点
-    let pxW = normBox.width * imgW
-    let pxH = normBox.height * imgH
-    let pxX = normBox.minX * imgW
-    let pxTopY = imgH - normBox.maxY * imgH
-
-    let padX = max(1.0, min(pxH * 0.08, 2.0))
-    let padY = max(2.0, min(pxH * 0.14, 4.0))
-    let cropRect = CGRect(
-      x: pxX - padX, y: pxTopY - padY, width: pxW + padX * 2, height: pxH + padY * 2
-    )
-    .intersection(CGRect(x: 0, y: 0, width: imgW, height: imgH))
-    .integral
-    guard cropRect.width >= 4, cropRect.height >= 4, let cropped = image.cropping(to: cropRect)
-    else { return nil }
-
-    guard let observations = try? await request().perform(on: cropped), !observations.isEmpty
-    else { return nil }
-
-    var parts: [String] = []
-    var mappedWords: [Word] = []
-    for obs in observations {
-      guard let candidate = obs.topCandidates(1).first else { continue }
-      let s = candidate.string.trimmingCharacters(in: .whitespaces)
-      guard !s.isEmpty else { continue }
-      parts.append(s)
-      for match in candidate.string.matches(of: wordPattern) {
-        guard let localBox = candidate.boundingBox(for: match.range)?.boundingBox.cgRect else {
-          continue
-        }
-        // 小图归一化左下坐标 -> 原图归一化左下坐标
-        let origMinX = (cropRect.minX + localBox.minX * cropRect.width) / imgW
-        let origWidth = (localBox.width * cropRect.width) / imgW
-        let cropBottomY = imgH - cropRect.maxY
-        let origMinY = (cropBottomY + localBox.minY * cropRect.height) / imgH
-        let origHeight = (localBox.height * cropRect.height) / imgH
-        mappedWords.append(
-          Word(
-            text: String(match.output),
-            box: CGRect(x: origMinX, y: origMinY, width: origWidth, height: origHeight)))
-      }
-    }
-    var text = joinLine(parts).trimmingCharacters(in: .whitespaces)
-    guard !text.isEmpty else { return nil }
-
-    // 清理行尾紧邻的孤立下拉箭头/点号误认（如 `"Author •"` / `"Label -"` / `"Assignee・"`），避免覆盖原图小三角
-    var finalBox = normBox
-    if let match = text.firstMatch(of: /\s+[•·・\-▾▸>°]$/) {
-      let trimmed = String(text[..<match.range.lowerBound]).trimmingCharacters(in: .whitespaces)
-      if !trimmed.isEmpty {
-        let ratio = CGFloat(trimmed.count) / CGFloat(max(1, text.count))
-        text = trimmed
-        finalBox = CGRect(
-          x: normBox.minX, y: normBox.minY,
-          width: max(normBox.width * 0.5, normBox.width * ratio), height: normBox.height)
-      }
-    }
-    return Line(text: text, box: finalBox, words: mappedWords)
   }
 
   /// 截图原位覆盖专用：Vision 常把同一水平线上的多个独立菜单项（如 `Author ▾ Label ▾ Projects ▾ Milestones`）
@@ -280,7 +98,7 @@ nonisolated enum OCR {
       let leftGap = (token.box.minX - prev.box.maxX) * imageSize.width
       let rightGap = (next.box.minX - token.box.maxX) * imageSize.width
       let spanGap = (next.box.minX - prev.box.maxX) * imageSize.width
-      // 两侧都有明显空白、或跨越了超过 1.35 倍行高，说明不是正常标点/连接符
+      // 两侧都有明显空白、或跨越了超过 1.45 倍行高，说明不是正常标点 / 连接符
       return (leftGap >= 0.35 * lineH && rightGap >= 0.35 * lineH) || spanGap >= 1.45 * lineH
     }
 
@@ -375,15 +193,12 @@ nonisolated enum OCR {
       let overlap = min(last.box.maxY, line.box.maxY) - max(last.box.minY, line.box.minY)
       let sameRow = overlap >= 0.5 * min(last.box.height, line.box.height)
       let height = max(last.box.height, line.box.height) * imageSize.height
-      let minHeight = min(last.box.height, line.box.height) * imageSize.height
-      // 高度差超过 1.35 倍的不是同一句的碎块（比如标签和旁边的小角标数字）
-      let compatibleHeight = minHeight > 0 && height <= 1.35 * minHeight
       // 两块之间的横向空隙（像素）：在右边是 line.minX - last.maxX，在左边是 last.minX - line.maxX；
       // 稍微叠在一起（行框的毛边）算挨着，叠得多的不是左右关系
       let rightGap = (line.box.minX - last.box.maxX) * imageSize.width
       let leftGap = (last.box.minX - line.box.maxX) * imageSize.width
       let touches = { (gap: CGFloat) in gap >= -0.5 * height && gap <= 1.2 * height }
-      guard sameRow, compatibleHeight, touches(rightGap) || touches(leftGap) else {
+      guard sameRow, touches(rightGap) || touches(leftGap) else {
         result.append(line)
         continue
       }
@@ -490,8 +305,7 @@ nonisolated enum OCR {
   /// 整个过程拿着记账的锁，这期间新来的识别在门口等，不会和它撞上。
   /// 只由空闲回收调（AppDelegate.idleReclaim）；`ScreenshotTests.modelReleasesWhenIdleAndReloads` 锁住放得掉、放完还能识
   @concurrent @discardableResult static func releaseModel() async -> Bool {
-    TextBoxDetector.releaseModel()
-    return inProcess.withLock { state in
+    inProcess.withLock { state in
       guard state.loaded, state.running == 0,
         let session = NSClassFromString("VNSession") as? NSObject.Type,
         session.responds(to: Selector(("globalSession"))),
@@ -632,13 +446,7 @@ nonisolated enum OCR {
       return [group]
     }
     let widths = group.dropLast().map(\.box.width)
-    let variedWidths = (widths.max() ?? 0) > 1.5 * (widths.min() ?? .infinity)
-    // 稀疏菜单项（如侧边栏各项长度相近，但每行之间空出超过 0.7 倍行高）同样按独立标签拆开
-    let heights = boxes.map(\.height).sorted()
-    let medianHeight = heights[heights.count / 2]
-    let gaps = zip(group, group.dropFirst()).map { $0.0.box.minY - $0.1.box.maxY }.sorted()
-    let sparseMenu = !gaps.isEmpty && gaps[gaps.count / 2] >= 0.7 * medianHeight
-    guard variedWidths || sparseMenu else {
+    guard let widest = widths.max(), let thinnest = widths.min(), widest > 1.5 * thinnest else {
       return [group]
     }
     for (previous, line) in zip(group, group.dropFirst()) {
