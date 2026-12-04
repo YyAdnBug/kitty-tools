@@ -11,10 +11,10 @@
 ## issue #68（外部反馈，0.4.0，2026-12-04）：CAD 里复制的图元被读成图片
 
 反馈：两张 CAD 图纸之间复制粘贴图元，粘出来是图片；关掉剪贴板功能还这样，退出 Kitty Tools 才好；重启多次都复现。没说是哪个 CAD、哪个版本（回复里问了）。
-审查方在 Mac 上查的、改的，**没编译，复现脚本也没跑过**（R120、R121）。进哪一版、更新日志怎么写等用户定。
+审查方在 Mac 上查的、改的，**没编译，复现脚本也没跑过**（R120–R122）。进哪一版、更新日志怎么写等用户定。
 
 **给 Windows agent**：分支 `claude/issue-68-win-cad-clipboard-13b38a`（从 issue #66 的分支 `4d8fe7fa` 切的，R117–R119 那两个提交也在上面；用户让推了才在 origin 上），
-Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照 R120 跑复现脚本、HANDTEST 2185–2192 真机测；编译错直接修，改了什么在条目下面写一句。
+Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照 R120 跑复现脚本、R122 量格式，HANDTEST 2185–2196 真机测；编译错直接修，改了什么在条目下面写一句。
 
 ### R120 剪贴板等写入方忙完再读，排除的应用不打开剪贴板（待核验）
 
@@ -56,7 +56,24 @@ Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 t
 - 在 CAD 里选几个图元 Ctrl+C，马上在 pwsh 里跑 `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::GetDataObject().GetFormats()`
   （只列格式、不读内容，不会让 CAD 现画）。Kitty 没开 / 0.4.0 / 这个分支各一次，记下格式列表、到另一张图纸 Ctrl+V 粘出来的是图元还是图片。格式列表用来定用户那边的 D3（要不要对 CAD 特殊处理）。
 - 0.4.0 剪贴板关、复制即译关时真 CAD 还复现的话：记下那段时间日志里有没有 `clipboard.`、`selection.`、`snippet-typing.` 开头的行。划词翻译和打关键词展开片段会「备份剪贴板 → 写别的 → 还原」，
-  还原只带文字、HTML、RTF、PNG、DIB、文件这几样，CAD 的图元会丢、只剩图——这一条已知、**没改**（用户拍板 D2 之前别动）。
+  还原只带文字、HTML、RTF、PNG、DIB、文件这几样，CAD 的图元会丢、只剩图——这一条 R122 改了（剪贴板里是还原不回去的东西时不借）。
+
+### R122 划词、片段展开碰到还原不回去的剪贴板就不借（待核验）
+
+- **用户 2026-12-04 拍板**（三题都照推荐）：D1 不默认把 CAD 加进「不记录这些应用里的复制」，等反馈人用新版试；D3 CAD 的图照旧记进历史，等 R121 量了格式再说；
+  **D2**：划词取字的 Ctrl+C 兜底、打关键词展开片段都要「备份剪贴板 → 写别的 → 还原」，备份只带文字、HTML、RTF、PNG、DIB、文件，CAD 的图元、表格里的图表、邮件里复制的附件还原回去就没了——
+  剪贴板里是这种东西时不借。
+- **改了什么**：
+  1. Core `ClipboardRestore.Loses(hasText, hasFiles, 注册格式名)`：没有文字和文件、又有一个不在「无害」表里的注册格式 → 会丢。无害表：备份带得回去的（HTML、RTF、PNG）、跟着文件和隐私标记走的、
+     OLE 给图套的壳（Embed Source、Object Descriptor、Ole Private Data……，画图复制的图带着）、浏览器复制图片带的来源记录（`Chromium `、`text/_moz_`、`text/x-moz-url` 开头）。单测 `ClipboardRestoreTests`。
+  2. `ClipboardFormats.SnapshotLoses()`：`GetUpdatedClipboardFormats` + `GetClipboardFormatNameW` 拿格式名（不打开剪贴板、不让对方现画），问不到当不丢。
+  3. `SelectionReader`：发 Ctrl+C 之前看，会丢就不发（日志 `selection.skip-clipboard reason=unrestorable`），翻译浮窗照常出「没取到选中的字」的输入框。
+  4. `SnippetTyping`：退格删关键词之前看（带 `{input}` 的走剪贴板面板、本来就不还原，不管），会丢就不展开、关键词原样留着，底部提示「片段没展开 · 展开要借用剪贴板，里面的 CAD 图元这类内容借完放不回去」。
+- **ponytail**：无害表是照常见程序猜的，认错了的代价是划词少一次兜底、片段少展开一次，不丢数据。
+- **要你们做**：编译、单测；然后量一遍格式补表——Edge / Chrome 里右键复制图片、Firefox 复制图片（有的话）、截图工具复制截图、画图复制一块、Excel 复制一张图表、Word 复制一段字、
+  Outlook 复制一个附件（有的话）、有 CAD 的话 CAD 图元，各复制一次后跑 R121 那句 `GetFormats()`，格式列表贴在这里。**只是一张图的那几种**（浏览器、截图工具、画图）要是被判成会丢
+  （HANDTEST 2196 划词不走兜底、日志 `selection.skip-clipboard`），把多出来的格式名补进 `ClipboardRestore` 的无害表、单测加一行；图表、附件、CAD 判成会丢是对的。
+- **回归**：HANDTEST 2193–2196。
 
 ## issue #66（外部反馈，0.4.0，2026-12-03）
 

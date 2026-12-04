@@ -181,6 +181,13 @@ internal static class SelectionReader
             return null;
         }
 
+        if (ClipboardFormats.SnapshotLoses())
+        {
+            // 剪贴板里是 CAD 图元这类还原不回去的东西：不发 Ctrl+C，免得还原后只剩一张图（issue #68 D2）。
+            Log.Info("selection.skip-clipboard reason=unrestorable");
+            return null;
+        }
+
         service.PauseForSelection();
         var backup = ClipboardFormats.CaptureSnapshot();
         try

@@ -115,7 +115,50 @@ internal static unsafe partial class ClipboardFormats
         return Has(CanIncludeInHistoryFormat) && ReadDword(CanIncludeInHistoryFormat) == 0;
     }
 
-    /// <summary>备份常用格式（划词时 Ctrl+C 会覆盖剪贴板）。</summary>
+    /// <summary>
+    /// 用 <see cref="CaptureSnapshot"/> 备份、借完再还原，会不会丢东西（issue #68 D2，判断在 Core 的 ClipboardRestore）。
+    /// 只看格式编号和名字：不打开剪贴板、不让对方现画。问不到格式时当不丢（照旧借）。
+    /// </summary>
+    public static bool SnapshotLoses()
+    {
+        var formats = new uint[256];
+        uint count;
+        fixed (uint* list = formats)
+        {
+            if (!GetUpdatedClipboardFormats(list, (uint)formats.Length, out count))
+            {
+                Log.Warn($"clipboard.formats-failed {Marshal.GetLastWin32Error()}");
+                return false;
+            }
+        }
+
+        var names = new List<string>();
+        var buffer = stackalloc char[256];
+        foreach (var format in formats.AsSpan(0, (int)Math.Min(count, (uint)formats.Length)))
+        {
+            if (format < 0xC000)
+            {
+                continue;
+            }
+
+            var length = GetClipboardFormatNameW(format, buffer, 256);
+            if (length > 0)
+            {
+                names.Add(new string(buffer, 0, length));
+            }
+        }
+
+        return ClipboardRestore.Loses(Has(CF_UNICODETEXT), Has(CF_HDROP), names);
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetUpdatedClipboardFormats(uint* formats, uint size, out uint count);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetClipboardFormatNameW(uint format, char* name, int size);
+
+    /// <summary>备份常用格式（划词时 Ctrl+C 会覆盖剪贴板）。借之前先看 <see cref="SnapshotLoses"/>。</summary>
     public static ClipboardSnapshot? CaptureSnapshot()
     {
         if (!OpenClipboard())
