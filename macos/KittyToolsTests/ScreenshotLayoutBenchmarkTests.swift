@@ -226,7 +226,39 @@ struct ScreenshotLayoutBenchmarkTests {
     }
   }
 
-  /// 真实图片批测入口：设置 KITTY_BENCHMARK_OUT 环境变量时，对真实截图跑一遍 OCR + 分段 + 渲染并输出对照图
+  /// 场景 3：正文里的数字和短词不能当图标、角标剥掉（PR #69 修正：原来「instead of 3」「macOS 15」的数字、
+  /// 「40% faster」的 40%、左对齐那列里「We will」的 We 都被剥了，原文少字、译文跟着少）；有胶囊底的角标照旧剥出来留在图上
+  @Test func numbersAndShortWordsStayInTheText() async throws {
+    let ctx = try makeContext(width: 760, height: 360, background: (1, 1, 1))
+    let ink: (CGFloat, CGFloat, CGFloat) = (0.1, 0.1, 0.1)
+    let rows = [
+      "Upgrade to macOS 15", "Send renewal reminders 7 days ahead instead of 3",
+      "We will release the redesigned flow next week.", "40% faster setup for new users.",
+    ]
+    for (index, row) in rows.enumerated() {
+      drawText(row, at: CGPoint(x: 40, y: 310 - CGFloat(index) * 52), size: 26, color: ink, in: ctx)
+    }
+    // 计数胶囊：灰底圆角里一个 0
+    drawText("Needs your review", at: CGPoint(x: 40, y: 82), size: 26, color: ink, in: ctx)
+    ctx.setFillColor(CGColor(srgbRed: 0.84, green: 0.86, blue: 0.88, alpha: 1))
+    ctx.addPath(
+      CGPath(
+        roundedRect: CGRect(x: 300, y: 74, width: 40, height: 34), cornerWidth: 17,
+        cornerHeight: 17, transform: nil))
+    ctx.fillPath()
+    drawText("0", at: CGPoint(x: 312, y: 82), size: 26, color: ink, in: ctx)
+    let source = try #require(ctx.makeImage())
+    let lines = try #require(await OCR.recognizeLines(in: source, droppingIcons: true))
+    let texts = await ScreenshotOverlay.prepareSegments(of: lines, in: source).map(\.text)
+    let joined = texts.joined(separator: " | ")
+    for kept in ["macOS 15", "instead of 3", "We will", "40%"] {
+      #expect(joined.contains(kept), "\(kept) 不该被剥掉：\(joined)")
+    }
+    #expect(texts.contains { $0.hasSuffix("Needs your review") }, "胶囊里的 0 该剥出来：\(joined)")
+  }
+
+  /// 真实图片批测入口（按需）：xcodebuild 加 TEST_RUNNER_KITTY_BENCHMARK_OUT=<输出目录>
+  /// TEST_RUNNER_KITTY_BENCHMARK_INPUTS=<a.png:b.png>，对真实截图跑一遍 OCR + 分段 + 渲染并输出对照图
   @Test func realScreenshotsBenchmarkWhenRequested() async throws {
     guard let outPath = ProcessInfo.processInfo.environment["KITTY_BENCHMARK_OUT"],
       let inputsRaw = ProcessInfo.processInfo.environment["KITTY_BENCHMARK_INPUTS"]

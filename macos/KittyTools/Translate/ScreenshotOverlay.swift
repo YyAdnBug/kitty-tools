@@ -128,6 +128,9 @@ nonisolated enum ScreenshotOverlay {
       max(abs(red - other.red), abs(green - other.green), abs(blue - other.blue))
     }
 
+    /// 有多「彩」：最大通道减最小通道（灰、黑、白都接近 0）
+    var chroma: CGFloat { max(red, green, blue) - min(red, green, blue) }
+
     static let light = RGB(red: 1, green: 1, blue: 1)
   }
 
@@ -201,13 +204,14 @@ nonisolated enum ScreenshotOverlay {
       data: data.assumingMemoryBound(to: UInt8.self), width: context.width,
       height: context.height, bytesPerRow: context.bytesPerRow
     ).snapshot()
-    // 先过滤纯符号孤立行（如被 Vision 单独认成 `→` 的图标），再剥离粘在行首的误认图标前缀、
-    // 保护行尾的数字徽章（如 `Needs your review 0` 里的圆形 `0`），并用原图像素精准对齐左右边界
+    // 先剥离粘在行首的误认图标前缀、保护行尾的数字角标（如 `Needs your review 0` 里的圆形 `0`），再用原图像素
+    // 对齐有字的行的左右边界（PR #69）。纯符号的行（图标被单独认成 `→`）照旧留着当段：不翻、不擦，别的段去字时
+    // 也绕开它（render 的 protecting）
+    // ponytail: 这几步和下面切段的门槛（字色 0.18 / 0.24、底色 0.045、分隔线、图标列、字号跳变 1.32 / 1.25）只在
+    // GitHub 深色页和官网的应用截图上调过；换了版面切错、擦错时拿那张截图回来调，样本多了再建一套带标注的截图集跑回归
     let cleaned = alignPixelBounds(
       stripTrailingBadges(
-        stripLeadingIcons(
-          lines.filter { hasTranslatableContent($0.text) }, imageSize: size, in: original),
-        imageSize: size, in: original),
+        stripLeadingIcons(lines, imageSize: size, in: original), imageSize: size, in: original),
       imageSize: size, in: original)
     var detector = ScreenshotRegions(width: image.width, height: image.height)
     var result: [Segment] = []
@@ -301,32 +305,15 @@ nonisolated enum ScreenshotOverlay {
     return result
   }
 
-  /// 剥离被 Vision 粘在行首的误认图标（如绿色 PR 图标被认成 `"I "`、人像被认成 `"& "` / `"8½ "`、胶囊边被认成 `") "`）。
-  /// 结合同列左对齐趋势、像素前景色差与符号特征判断，避免误伤真正的英文短词或列表记号。
+  /// 剥离被 Vision 粘在行首的误认图标（如绿色 PR 图标被认成 `"I "`、人像被认成 `"& "`、胶囊边被认成 `") "`）。
+  /// 前缀里没有字母、数字的（`&`、`)`、`→`）直接剥；有字母或数字的（`We`、`40%`、`1)`）只在和正文颜色明显不同时才剥
+  /// ——同色的多半是真字，宁可留一个怪字也不丢字（PR #69 修正：原来按左对齐列判断，把 `We will…` 的 We、
+  /// `40% faster` 的 40% 剥掉了）。同色的列表记号留给列表排版。
   private static func stripLeadingIcons(
     _ lines: [OCR.Line], imageSize: CGSize, in original: Snapshot
   ) -> [OCR.Line] {
     guard imageSize.width > 0, imageSize.height > 0 else { return lines }
-    let pixelMinXs = lines.map { $0.box.minX * imageSize.width }
-    let pixelHeights = lines.map { $0.box.height * imageSize.height }
-
-    func alignedColumnX(for index: Int) -> CGFloat? {
-      let h = pixelHeights[index]
-      // 在其他行里找至少 2 行左对齐在当前行右侧的列边界
-      let candidates = pixelMinXs.enumerated().filter {
-        $0.offset != index && $0.element > pixelMinXs[index] + h * 0.45
-      }.map(\.element).sorted()
-      guard candidates.count >= 2 else { return nil }
-      let tol = max(4, h * 0.35)
-      var bestCluster: [CGFloat] = []
-      for i in candidates.indices {
-        let cluster = candidates[i...].prefix { $0 - candidates[i] <= tol }
-        if cluster.count > bestCluster.count { bestCluster = Array(cluster) }
-      }
-      return bestCluster.count >= 2 ? bestCluster[bestCluster.count / 2] : nil
-    }
-
-    return lines.enumerated().map { index, line in
+    return lines.map { line in
       guard let space = line.text.firstIndex(where: \.isWhitespace) else { return line }
       let prefix = String(line.text[..<space])
       let rest = String(line.text[space...]).trimmingCharacters(in: .whitespaces)
@@ -359,24 +346,18 @@ nonisolated enum ScreenshotOverlay {
       let prefixInk = original.foreground(in: prefixRect, background: bg)
       let restInk = original.foreground(in: restRect, background: bg)
 
-      // 信号 1：前缀与正文的像素前景色差明显（如绿色 PR 图标被认成 `"I "` 或 `"1) "` vs 白色标题）
+      // 前缀与正文的像素前景色差明显（如绿色 PR 图标被认成 `"I "` 或 `"1) "` vs 白色标题）：还得彩度也差得多——
+      // 小字的抗锯齿让同一种黑字量出深浅不同的灰（1 倍图上「Top 10」的 Top 被当成异色剥掉过）
       let colorMismatch =
-        prefixInk.flatMap { p in restInk.map { p.distance(to: $0) > 0.22 } } ?? false
+        prefixInk.flatMap { p in
+          restInk.map { p.distance(to: $0) > 0.22 && abs(p.chroma - $0.chroma) > 0.15 }
+        } ?? false
       // 同色的合法列表记号（`•`、`- `、`1.`）保留给列表排版逻辑；异色的则是彩色图标误认
       if isListMarker, !colorMismatch { return line }
-      // 信号 2：前缀突出到同列对齐边界左侧，而剩余正文起点正好落在该列左边界上
-      let columnSnap: Bool =
-        if let colX = alignedColumnX(for: index) {
-          abs(nextPxX - colX) <= max(6, h * 0.5)
-        } else { false }
-      // 信号 3：前缀不含英文字母/汉字（如 `&`、`)`、`8½`、`→`），且不是纯数字序号
-      let hasLetter = prefix.unicodeScalars.contains {
-        CharacterSet.letters.contains($0)
+      let hasLetterOrDigit = prefix.unicodeScalars.contains {
+        CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0)
       }
-      let isPureNumber = prefix.allSatisfy(\.isNumber)
-      let weirdSymbolPrefix = !hasLetter && !isPureNumber
-
-      guard colorMismatch || columnSnap || weirdSymbolPrefix else { return line }
+      guard colorMismatch || !hasLetterOrDigit else { return line }
       // 剥离行首图标（如 `>`、`›`、`•`、绿色 PR 图标）后，用原图像素跳过第一个图标像素团与空白间隙，
       // 精准定位到正文首字母的真实左边界，避免信 Vision 的估算词框把 `>` 箭头擦掉。
       let pixelRestX = original.skipLeadingGlyph(
@@ -393,8 +374,9 @@ nonisolated enum ScreenshotOverlay {
 
   /// 保护行尾的独立数字角标/胶囊（如 GitHub 的 `Needs your review 0`、`Waiting for review or checks 1`）：
   /// Vision 常把右边的圆形 `0` 认成尾随 `o` 或 `0` 并吞进文字框，翻译时又把 `o`/`1` 丢掉导致角标被擦空。
-  /// 当末尾是孤立短数字或单个 `o`/`O`，且在原图像素里与正文之间存在明显空白间隙（>= 0.55 倍行高）时，
-  /// 把它从文本和行框里剥离出来，让原图数字胶囊 100% 完好保留。
+  /// 当末尾是单个 `o`/`O`、或者外面有一圈胶囊底的短数字，且在原图像素里与正文之间隔着明显的空白时，把它从文本和
+  /// 行框里剥离出来，让原图的角标留着。光秃秃的数字（`macOS 15`、`Chapter 3`、`instead of 3`）是正文，不剥
+  /// （PR #69 修正：原来只看空隙，把这些数字从原文里剥掉、译文跟着少了）。
   private static func stripTrailingBadges(
     _ lines: [OCR.Line], imageSize: CGSize, in original: Snapshot
   ) -> [OCR.Line] {
@@ -407,14 +389,20 @@ nonisolated enum ScreenshotOverlay {
         x: line.box.minX * imageSize.width, y: line.box.minY * imageSize.height,
         width: line.box.width * imageSize.width, height: line.box.height * imageSize.height)
       let bg = original.background(of: pxBox, erasing: pxBox)
-      // 英文句子绝不会以孤立的小写字母 `o`/`O` 结尾（100% 是圆形 `0` 徽章被 Vision 误认），门槛放宽到 0.18h；
-      // 独立数字角标（如 `Waiting for review or checks 1`）门槛用 0.25h，避开正常句内空格
+      // 英文句子几乎不会以孤立的 `o`/`O` 结尾（多半是圆形 `0` 角标被 Vision 认错），门槛放宽到 0.18h；
+      // 数字角标（如 `Waiting for review or checks 1`）门槛用 0.25h，避开正常句内空格
       let suffix = String(match.output.1)
       let isLetterO = suffix == "o" || suffix == "O"
       let minGap = pxBox.height * (isLetterO ? 0.18 : 0.25)
       // 从右往左跳过末尾胶囊像素团，找到前面正文真正的像素右边界
-      guard let textEndX = original.trimTrailingCluster(in: pxBox, background: bg, minGap: minGap),
+      guard
+        let (textEndX, badge) = original.trimTrailingCluster(
+          in: pxBox, background: bg, minGap: minGap),
         textEndX > pxBox.minX + pxBox.height
+      else { return line }
+      // 数字要有胶囊底（isCapsule）：光秃秃的数字是正文
+      // ponytail: 描边不填色的胶囊会被当成正文、角标数字跟着翻；真遇到再加「四周一圈都是描边色」那种判断
+      guard isLetterO || original.isCapsule(columns: badge, in: pxBox, background: bg)
       else { return line }
       let newMaxX = textEndX / imageSize.width
       let newBox = CGRect(
@@ -433,6 +421,7 @@ nonisolated enum ScreenshotOverlay {
   ) -> [OCR.Line] {
     guard imageSize.width > 0, imageSize.height > 0 else { return lines }
     return lines.map { line in
+      guard hasTranslatableContent(line.text) else { return line }
       let pxBox = CGRect(
         x: line.box.minX * imageSize.width, y: line.box.minY * imageSize.height,
         width: line.box.width * imageSize.width, height: line.box.height * imageSize.height)
@@ -705,13 +694,14 @@ nonisolated enum ScreenshotOverlay {
           ?? widePlacement(floor: nominal, borrows: false) : nil
       // 正文先按可用高度自然换行，允许比原文多行；确实放不下时再缩字。
       let readable = calibrated != nil ? alignedPlacement(floor: nominal) : nil
-      // 兜底原位紧缩（英译中优先塞回原框内，不轻易放弃留英文或弹到外侧卡片）：
+      // 兜底原位紧缩（英译中优先塞回原框内，PR #69）：
       // ① 先在原文自身宽度内缩字折行并过 usable；
       // ② 若仍被 isBlank 误杀（例如原框边缘有细线/色点），则在原文自身 box 范围内缩字塞进 box 内部：
       //    原文自己本来就长在 box 里，完全落进 box 内部绝不会压到任何外部图标、边框或其他文字。
+      // 字号同样不低于 floorSize（拍板 A1：3/4、不小于 10 pt）：再放不下就留原文、交给译文卡片（B1）
       func compactInPlace() -> Placement? {
         guard calibrated != nil else { return nil }
-        let tightFloor = min(floorSize, max(6 * pixelsPerPoint, nominal * 0.45))
+        let tightFloor = floorSize
         let strictWidth = max(8, min(columnWidth, box.width - inset))
         if let fitted = fit(
           text, width: strictWidth, nominal: nominal, floor: tightFloor, pitch: pitch,
@@ -744,7 +734,7 @@ nonisolated enum ScreenshotOverlay {
         // 最终原位保底：严格在原框 box 内（免除外部 isBlank 误杀，并放宽长英文词/URL 的 splitsWord），
         // 只避开原本不与 box 重叠的其他段，确保正常英译中 100% 塞进原位、不弹「放不下的译文」。
         let boxWidth = max(8, box.width - inset)
-        let boxFloor = min(tightFloor, max(4.5 * pixelsPerPoint, nominal * 0.35))
+        let boxFloor = tightFloor
         let availableBottom = min(box.minY, bottom)
         let externalObstacles = obstacles.filter { !$0.intersects(box) }
         func fitStrict(allowSplit: Bool) -> Placement? {
@@ -861,8 +851,7 @@ nonisolated enum ScreenshotOverlay {
         height: segment.box.maxY - max(safe.minY, bottom))
     }
     guard frame.width > 1, frame.height > 1 else { return nil }
-    // 容器内按钮/弹窗同样优先使用原图实测墨迹高度（避免检测框留白把按钮字号撑大），
-    // 并按源文本字形高度还原字号，英文转中文乘视觉平衡系数 0.90 与页面其它文字保持一致。
+    // 容器内按钮/弹窗同样优先使用原图实测墨迹高度（避免行框留白把按钮字号撑大），并按源文本字形高度还原字号
     let sample = segment.text
     guard
       let reference = attributed(
@@ -874,17 +863,9 @@ nonisolated enum ScreenshotOverlay {
       CTLineGetBoundsWithOptions(referenceLine, [.useGlyphPathBounds]).height)
     guard referenceHeight > 0 else { return nil }
     let measured = segment.inkHeight ?? (segment.lineHeight * 0.92)
-    let isEnglishToCJK =
-      !segment.text.unicodeScalars.contains(where: { $0.value >= 0x2E80 })
-      && text.unicodeScalars.contains(where: { $0.value >= 0x2E80 })
-    let nominal = measured * 100 / referenceHeight * (isEnglishToCJK ? 0.90 : 1.0)
-    // 容器内英译中优先缩字塞进原位（最低可缩到 6pt，Retina 下 12px），避免文字放不下留英文或弹外侧卡片
-    let minContainerSize =
-      isEnglishToCJK
-      ? min(nominal, max(6 * pixelsPerPoint, nominal * 0.5))
-      : smallestFontSize(nominal: nominal, pixelsPerPoint: pixelsPerPoint)
-    let floor =
-      segment.isControl ? minContainerSize : min(nominal, max(6 * pixelsPerPoint, nominal * 0.55))
+    let nominal = measured * 100 / referenceHeight
+    // 缩字的下限同正文（拍板 A1），放不下交给译文卡片
+    let floor = smallestFontSize(nominal: nominal, pixelsPerPoint: pixelsPerPoint)
     var size = nominal
     while true {
       let laid = lines(
@@ -922,8 +903,8 @@ nonisolated enum ScreenshotOverlay {
   }
 
   /// 英文译成中日韩文时还原字号：用源文本在系统字体下的实际字形高度（含/不含降部），
-  /// 结合实测像素墨迹高度（无像素时扣除 Vision 行框约 8% 余量）估算原文真实字号，
-  /// 再乘中文视觉平衡系数（0.92），并保证行间至少留两成空隙。代码块沿用原量好的底框和基线。
+  /// 结合实测像素墨迹高度（无像素时扣除 Vision 行框约 5% 余量）估算原文真实字号，并保证行间至少留两成空隙
+  /// （PR #69；不再乘 0.92：13 pt 的界面正文会翻成 11.7 pt，比系统自己的中文界面小一号）。代码块沿用原量好的底框和基线。
   private static func readingFontSize(
     source: String, referenceSample: String, translation: String, lineHeight: CGFloat,
     inkHeight: CGFloat?, pitch: CGFloat?, code: Code?
@@ -952,10 +933,9 @@ nonisolated enum ScreenshotOverlay {
         CTFontGetCapHeight(font(size: 100))
       }
     let estimatedSource = measured * 100 / max(1, referenceHeight)
-    // 汉字满框率高于拉丁字母，同字号视觉更大，乘 0.92 与微信观感及原英文体量保持平衡；
     // 有实测墨迹高度时不再用偏胖的 lineHeight * 0.88 把字号强行抬高
     let minFloor = inkHeight != nil ? measured * 0.85 : lineHeight * 0.88
-    let balanced = max(minFloor, estimatedSource * 0.92)
+    let balanced = max(minFloor, estimatedSource)
     return pitch.map { min(balanced, $0 / 1.2) } ?? balanced
   }
 
@@ -1860,7 +1840,10 @@ nonisolated enum ScreenshotOverlay {
 
     /// 从右往左跳过行尾独立的数字胶囊像素团（例如 `Needs your review (0)`），
     /// 若其左侧存在宽度 >= minGap 的纯底色空隙，则返回正文最后一个字母的真实右边界；否则 nil。
-    func trimTrailingCluster(in box: CGRect, background: RGB, minGap: CGFloat) -> CGFloat? {
+    /// 交回正文的右边界和末尾那一团的列范围
+    func trimTrailingCluster(in box: CGRect, background: RGB, minGap: CGFloat) -> (
+      CGFloat, ClosedRange<Int>
+    )? {
       let x0 = max(0, Int(box.minX.rounded(.down)))
       let x1 = min(width, Int(box.maxX.rounded(.up)))
       let y0 = max(0, Int(box.minY.rounded(.down)))
@@ -1877,6 +1860,7 @@ nonisolated enum ScreenshotOverlay {
       // 1) 跳过右端空白
       while x > minSearch, !colHasNonBg(x) { x -= 1 }
       guard x > minSearch else { return nil }
+      let badgeRight = x
       // 2) 跳过末尾胶囊像素团（允许胶囊内部有 1~2px 细空隙）
       var emptyRun = 0
       let badgeBreak = max(3, Int(minGap.rounded()))
@@ -1895,7 +1879,27 @@ nonisolated enum ScreenshotOverlay {
       // 3) 继续往左找到正文最后一个真实笔画列
       while x > x0, !colHasNonBg(x) { x -= 1 }
       guard x > x0, CGFloat(badgeLeft - x) >= minGap else { return nil }
-      return CGFloat(min(badgeLeft - 2, x + 2))
+      return (CGFloat(min(badgeLeft - 2, x + 2)), badgeLeft...badgeRight)
+    }
+
+    /// 这几列是不是一个填了色的胶囊 / 圆点（行尾的计数角标）：不比高窄多少，非底色那几行的上四分之一、正中、下四分之一
+    /// 三条横线都几乎填满。光秃秃的数字过不去——「1」太窄，「10」「15」「3」中间那几条横线上有空（字怀、字间）；
+    /// 只看非底色的像素占多少分不开：1 倍小字的抗锯齿边会把整个字框都染上
+    func isCapsule(columns: ClosedRange<Int>, in box: CGRect, background: RGB) -> Bool {
+      let x0 = max(0, columns.lowerBound)
+      let x1 = min(width - 1, columns.upperBound)
+      let y0 = max(0, Int(box.minY.rounded(.down)))
+      let y1 = min(height, Int(box.maxY.rounded(.up)))
+      guard x1 >= x0, y1 > y0 else { return false }
+      func filled(_ x: Int, _ y: Int) -> Bool { color(x: x, y: y).distance(to: background) > 0.05 }
+      let rows = (y0..<y1).filter { y in (x0...x1).contains { filled($0, y) } }
+      guard let top = rows.first, let bottom = rows.last, bottom > top else { return false }
+      guard CGFloat(x1 - x0 + 1) >= 0.8 * CGFloat(bottom - top + 1) else { return false }
+      return [0.25, 0.5, 0.75].allSatisfy { fraction in
+        let y = top + Int((CGFloat(bottom - top) * fraction).rounded())
+        let hits = (x0...x1).filter { filled($0, y) }.count
+        return CGFloat(hits) >= 0.85 * CGFloat(x1 - x0 + 1)
+      }
     }
 
     /// 若右边界恰好切在同色文字笔画上（如 `Awaiting approval` 漏出 `roval`），顺着同色文字向右补齐到纯底色空隙。
@@ -2189,14 +2193,18 @@ nonisolated enum ScreenshotOverlay {
       var total = 0
       var inked = 0
       let colSamples = max(1, (y1 - y0 + 1) / 2)
-      for x in stride(from: x0, to: x1, by: 2) {
+      // 竖线每一列都查（1 px 的边框落在奇数列也拦得住）；占比照旧隔一个像素取一个
+      for x in x0..<x1 {
+        let counts = (x - x0) % 2 == 0
         var colBorder = 0
         var colChecked = 0
         for y in stride(from: y0, to: y1, by: 2) where !except.contains(CGPoint(x: x, y: y)) {
-          total += 1
           colChecked += 1
           let d = color(x: x, y: y).distance(to: background)
-          if d > 0.12 { inked += 1 }
+          if counts {
+            total += 1
+            if d > 0.12 { inked += 1 }
+          }
           if d > 0.055 { colBorder += 1 }
         }
         // 某一列（在 except 之外）有超过 75% 的高度都不是底色 -> 撞到了弹窗/卡片/按钮的竖直边框
