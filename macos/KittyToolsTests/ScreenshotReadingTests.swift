@@ -25,8 +25,8 @@ struct ScreenshotReadingTests {
     #expect(result.leftovers.isEmpty)
     let upper = try #require(result.spans.first)
     let lower = try #require(result.spans.last)
-    // 14 像素的英文字面不应被当成 12.6 像素的中文字号。
-    #expect(upper.fontSize >= 18 && upper.fontSize <= 22)
+    // 14 像素的带降部英文字面应按真实字形高度还原（约 13~17 px），既不压小，也不按大写高度暴力放大到 20 px 炸框。
+    #expect(upper.fontSize >= 13 && upper.fontSize <= 17)
     #expect(abs(upper.fontSize - lower.fontSize) < 0.01)
     #expect(upper.frame.minX == first.box.minX)
     #expect(upper.area.maxY == first.box.maxY)
