@@ -192,7 +192,7 @@ extension AppDelegate {
     // （没有动作的菜单项系统自动画成灰的）；和菜单栏图标的小锁、主界面那行橙字同一份字
     if !inStatusScreen, let block = hotKeys.secureInputBlock() {
       let item = NSMenuItem(title: block.summary, action: nil, keyEquivalent: "")
-      item.subtitle = block.advice
+      item.subtitle = [block.instead, block.advice].compactMap(\.self).joined(separator: "\n")
       item.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(hierarchicalColor: .systemOrange))
       menu.addItem(item)

@@ -86,15 +86,67 @@ struct ShortcutsTests {
       #expect(key.yieldsToSecureInput == (action != .launcher), "\(action)")
     }
     // 录制框的提示跟着同一个判断走
-    #expect(
-      HotKey(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey)).secureInputHint != nil)
-    #expect(HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)).secureInputHint == nil)
-    #expect(
-      HotKey(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey | controlKey)).secureInputHint
-        == nil)
+    let optionC = HotKey(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey))
+    let controlOptionC = HotKey(
+      keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(optionKey | controlKey))
+    for fallback in [true, false] {
+      #expect(optionC.secureInputHint(fallback: fallback) != nil)
+      #expect(
+        HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey))
+          .secureInputHint(fallback: fallback) == nil)
+      #expect(controlOptionC.secureInputHint(fallback: fallback) == nil)
+    }
+    // 开着「输密码时加按 ⌃」时提示写出那时按的组合
+    #expect(optionC.secureInputHint(fallback: true)?.contains(controlOptionC.display) == true)
+    #expect(optionC.secureInputHint(fallback: false)?.contains(controlOptionC.display) == false)
   }
 
-  /// 按开着安全输入的 App 给关法：认 bundle id（不分大小写、浏览器和 1Password 认前缀），认不出的说切回那个 App
+  /// 输密码时临时改按的组合：只带 ⌥ / ⌥⇧ 的出字的键加 ⌃（⌥C → ⌃⌥C、⌥⇧1 → ⌃⌥⇧1），别的没有；和别的快捷键、和前面要挂的撞了的不挂，
+  /// 先后照给的顺序
+  @Test func secureInputFallbacks() {
+    let key = { (code: Int, modifiers: Int) in
+      HotKey(keyCode: UInt32(code), modifiers: UInt32(modifiers))
+    }
+    #expect(
+      key(kVK_ANSI_C, optionKey).secureInputFallback == key(kVK_ANSI_C, optionKey | controlKey))
+    #expect(
+      key(kVK_ANSI_1, optionKey | shiftKey).secureInputFallback
+        == key(kVK_ANSI_1, optionKey | shiftKey | controlKey))
+    #expect(key(kVK_Space, optionKey).secureInputFallback == nil)
+    #expect(key(kVK_ANSI_C, cmdKey | optionKey).secureInputFallback == nil)
+    #expect(HotKey(doubleTap: .option).secureInputFallback == nil)
+
+    let planned = HotKeyCenter.secureInputFallbacks(for: [
+      (id: 1, hotKey: key(kVK_ANSI_C, optionKey)),  // ⌃⌥C 被 4 占了：不挂
+      (id: 2, hotKey: key(kVK_ANSI_A, optionKey)),  // → ⌃⌥A
+      (id: 3, hotKey: key(kVK_Space, optionKey)),  // 不出字，本来就收得到
+      (id: 4, hotKey: key(kVK_ANSI_C, optionKey | controlKey)),
+      (id: 5, hotKey: key(kVK_ANSI_D, optionKey)),  // → ⌃⌥D
+      (id: 6, hotKey: key(kVK_ANSI_D, optionKey)),  // 和 5 一样（另一处设了同一个键）：只挂前面那个
+    ])
+    #expect(planned.map(\.id) == [2, 5])
+    #expect(
+      planned.map(\.hotKey) == [
+        key(kVK_ANSI_A, optionKey | controlKey), key(kVK_ANSI_D, optionKey | controlKey),
+      ])
+    #expect(
+      HotKeyCenter.secureInputFallbacks(for: [(id: 1, hotKey: key(kVK_Space, optionKey))]).isEmpty)
+  }
+
+  /// 挂着「加 ⌃」时，一句话和悬停说明里写出那时按什么（最多列 4 个）；没挂时照旧
+  @Test func secureInputBlockMentionsFallbacks() {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    let plain = Block(holder: "Safari", bundleID: "com.apple.Safari")
+    #expect(plain.instead == nil)
+    var with = plain
+    with.fallbacks = ["⌃⌥C", "⌃⌥A", "⌃⌥D", "⌃⌥T", "⌃⌥S"]
+    #expect(with.summary != plain.summary && with.summary.contains("Safari"))
+    let instead = try? #require(with.instead)
+    #expect(instead?.contains("⌃⌥T") == true && instead?.contains("⌃⌥S") == false)
+    #expect(with.explanation.contains(instead ?? "-"))
+    #expect(!plain.explanation.contains("⌃⌥C"))
+  }
+
   @Test func secureInputAdvice() {
     typealias Block = HotKeyCenter.SecureInputBlock
     let holder = { (id: String?) in Block.Holder(bundleID: id) }

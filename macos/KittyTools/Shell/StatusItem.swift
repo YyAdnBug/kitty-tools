@@ -145,7 +145,9 @@ final class StatusItem: NSObject, NSMenuDelegate {
   private func applyBadge() {
     guard let button = item.button else { return }
     let tips = [
-      secureInput.map { $0.summary + "\n" + $0.advice },
+      secureInput.map {
+        [$0.summary, $0.instead, $0.advice].compactMap(\.self).joined(separator: "\n")
+      },
       updateVersion.map { String(localized: "有新版本 \($0)") },
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
       statusScreenExit,

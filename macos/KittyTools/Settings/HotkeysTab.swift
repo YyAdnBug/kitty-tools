@@ -6,6 +6,7 @@
 // 截图功能关着时不列，录屏那一行跟着录制功能。
 // 剪贴板、启动器、翻译浮窗里的按键不写进页里，一句话 +「查看全部快捷键…」打开速查表（N11）；这一组页脚右边「全部恢复默认」
 // 管整页的键（第五轮体检 U5：先存一份旧的，岛上给「撤销」；issue #67 之前只管截图时的、放在截图那组底下，删掉的全局键点了不回来）。
+// 「输密码时加按 ⌃」（2026-12-04，issue #27 第三轮，HotKeyCenter.applyFallbacks）一行开关在速查表那一组前面。
 // 最下面「在这些 App 里停用」（HotKeyBlockSection，2026-11-10）。
 // 功能页第一组的「快捷键 ›」（HotKeysLink，产品体检 B5）点过来时滚到那一族的那一节、节标题描一圈强调色（navigation.focusedHotKeys，
 // 同「全部插件」的 focusedPlugin）：录制框只在这一页，功能页上不另放。
@@ -19,6 +20,7 @@ struct HotkeysTab: View {
   @Environment(Island.self) private var island: Island?
   /// 截图自检单独画一页时没有导航状态
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+  @AppStorage(Prefs.hotkeysSecureInputFallback) private var secureInputFallback = true
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -76,6 +78,19 @@ struct HotkeysTab: View {
         } footer: {
           SectionFootnote("↩ 拷贝、Esc 退出、⌫ 删除标注、方向键微调、⌘D 复制标注固定不改。")
         }
+      }
+      Section {
+        SettingRow(
+          title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
+          info:
+            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。"
+        ) {
+          Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
+            .toggleStyle(.switch)
+        }
+        // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
+        .onChange(of: secureInputFallback) { center.checkSecureInput() }
+        .settingsAnchor(.hotkeysSecureInput)
       }
       Section {
         LabeledContent {

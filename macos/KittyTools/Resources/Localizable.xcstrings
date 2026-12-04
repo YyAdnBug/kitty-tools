@@ -6571,6 +6571,23 @@
         }
       }
     },
+    "search.hotkeys.secureInput" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "password,Secure Input,not responding,does nothing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "密码,安全输入,不响应,没反应"
+          }
+        }
+      }
+    },
     "search.hotkeys.shotOutput" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -10477,6 +10494,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” has Secure Input on, so ⌥ shortcuts won’t respond for now"
+          }
+        }
+      }
+    },
+    "「%@」开着安全输入，⌥ 快捷键这时加按 ⌃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” has Secure Input on, so add ⌃ to ⌥ shortcuts for now"
           }
         }
       }
@@ -16330,6 +16357,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This shortcut won’t work while another app is taking a password. To use it anytime, add ⌃ or ⌘, or use a double-press modifier instead."
+          }
+        }
+      }
+    },
+    "别的 App 在输密码时这个组合收不到，那时加按 ⌃（%@）照样能用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This shortcut doesn’t get through while another app is taking a password; add ⌃ then (%@) and it works"
+          }
+        }
+      }
+    },
+    "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While another app is taking a password, ⌥-only shortcuts still work with ⌃ added"
+          }
+        }
+      }
+    },
+    "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While another app’s password field has the keyboard (macOS has Secure Input on), macOS doesn’t pass shortcuts that use only ⌥ with a letter, number or symbol to any app, so passwords can’t be watched. With this on, each such shortcut temporarily also works with ⌃ added (press ⌃⌥C instead of ⌥C) until Secure Input turns off, so those combinations aren’t taken the rest of the time; any that would clash with another shortcut are skipped."
           }
         }
       }
@@ -35227,6 +35284,16 @@
         }
       }
     },
+    "有 App 开着安全输入，⌥ 快捷键这时加按 ⌃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An app has Secure Input on, so add ⌃ to ⌥ shortcuts for now"
+          }
+        }
+      }
+    },
     "有 App 开着安全输入，这会儿哪里都不展开：%@。" : {
       "localizations" : {
         "en" : {
@@ -47980,6 +48047,16 @@
         }
       }
     },
+    "输密码时加按 ⌃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add ⌃ While Typing a Password"
+          }
+        }
+      }
+    },
     "边上什么都不画，鼠标靠过去照样展开" : {
       "localizations" : {
         "en" : {
@@ -49334,6 +49411,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This one isn’t saved as a file yet. Save it first."
+          }
+        }
+      }
+    },
+    "这时加按 ⌃：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add ⌃ for now: %@"
           }
         }
       }
