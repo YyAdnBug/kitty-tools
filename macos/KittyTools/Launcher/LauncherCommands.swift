@@ -33,6 +33,8 @@ nonisolated enum LauncherCommands {
     builtIn("builtin:port", "查看端口占用", "port", "network"),
     builtIn("builtin:ip", "IP 地址", "ip", "network"),
     builtIn("builtin:cb", "在剪贴板历史里搜索", "cb", "doc.on.clipboard.fill"),
+    // 片段（2026-12-05 单独的功能）：sn = snippet
+    builtIn("builtin:sn", "在片段里搜索", "sn", "text.badge.star"),
     builtIn("builtin:fy", "翻译", "fy", "character.bubble.fill"),
     // 默认别名一律英文（不用切输入法；2026-11-08 用户「为什么这两个是中文，不应该统一英文吗」）。中文的「提醒」「汇率」和
     // tx、huilv 这些照旧认（ReminderPhrase.keywords、ExchangeRates.keywords）

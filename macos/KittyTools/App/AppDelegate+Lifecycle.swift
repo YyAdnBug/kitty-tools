@@ -488,8 +488,12 @@ extension AppDelegate {
     if now != before, hotKeys.recording == nil { hotKeys.reload() }
     // 同步不跟着功能开关起停（设置那部分一直在合）：关着的功能那部分一轮里跳过（featureOn）；打开的那一刻合一轮。
     // 要在下面「没关掉什么就返回」之前：原来写在后面，只打开功能时走不到
-    if !turnedOn.isDisjoint(with: Self.syncFeatures.values) { noteSyncer?.syncNow() }
+    if !turnedOn.isDisjoint(with: Self.syncFeatures.values.joined()) { noteSyncer?.syncNow() }
+    // 剪贴板、片段刚打开：开着（固定着）的面板收起，下次呼出按新开关换样子（面板只在呼出时读两个开关，2026-12-05 评审）
+    if !turnedOn.isDisjoint(with: [.clipboard, .snippets]) { builtClipboardPanel?.hide() }
     guard !turnedOff.isEmpty else { return }
+    // 片段关掉时面板也收（片段范围、⌘N 这些下次呼出时才按开关换；只剩片段的面板更是整个用不了了）
+    if turnedOff.contains(.snippets) { builtClipboardPanel?.hide() }
     if turnedOff.contains(.clipboard) {
       builtClipboardPanel?.hide()
       quickLookPanel.panel?.hide()
@@ -602,19 +606,22 @@ extension AppDelegate {
         clipboardStore, historyStore, WebSearchSync(), TranslateServiceSync(store: serviceStore),
         launcherUsage, StatusPresetSync(), ReminderSync(), settings,
       ]
-      syncer.featureOn = { Self.syncFeatures[$0]?.isOn ?? true }
+      syncer.featureOn = { Self.syncFeatures[$0]?.contains(where: \.isOn) ?? true }
       noteSyncer = syncer
       syncer.start()
     }
   }
 
-  /// 同步的每一部分跟着哪个功能（NoteSyncer.featureOn：关着的那部分不合；设置不跟任何功能，一直合）
-  private static let syncFeatures: [String: Feature] = [
-    NoteSyncer.notesPart: .notes, SyncRecords.Kind.clips.rawValue: .clipboard,
-    SyncRecords.Kind.vocabulary.rawValue: .translate, SyncRecords.Kind.engines.rawValue: .launcher,
-    SyncRecords.Kind.services.rawValue: .translate, SyncRecords.Kind.launcher.rawValue: .launcher,
-    SyncRecords.Kind.statuses.rawValue: .statusScreen,
-    SyncRecords.Kind.reminders.rawValue: .reminders,
+  /// 同步的每一部分跟着哪个功能（NoteSyncer.featureOn：几个都关着的那部分不合；设置不跟任何功能，一直合）。
+  /// 片段与收藏跟着剪贴板、片段两个（2026-12-05）：哪个开着都合——这一类是一份记录，只交片段的话别的电脑会当成收藏被取消了
+  static let syncFeatures: [String: [Feature]] = [
+    NoteSyncer.notesPart: [.notes], SyncRecords.Kind.clips.rawValue: [.clipboard, .snippets],
+    SyncRecords.Kind.vocabulary.rawValue: [.translate],
+    SyncRecords.Kind.engines.rawValue: [.launcher],
+    SyncRecords.Kind.services.rawValue: [.translate],
+    SyncRecords.Kind.launcher.rawValue: [.launcher],
+    SyncRecords.Kind.statuses.rawValue: [.statusScreen],
+    SyncRecords.Kind.reminders.rawValue: [.reminders],
   ]
 
   /// 便签的定期清理：「最近删除」里放满 30 天的真删；图片目录里没人引用满 30 天的文件删掉

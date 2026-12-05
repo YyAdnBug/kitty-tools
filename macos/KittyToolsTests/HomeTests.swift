@@ -21,7 +21,10 @@ struct HomeTests {
     #expect(sections.map(\.title) == ["剪贴板与启动器", "翻译", "截图与录制", "插件"])
     let tiles = sections.flatMap(\.tiles)
     #expect(!tiles.contains { $0.target == .action(.home) || $0.target == .action(.pinClipboard) })
-    #expect(sections[0].tiles.map(\.target) == [.action(.clipboard), .action(.launcher)])
+    #expect(
+      sections[0].tiles.map(\.target) == [
+        .action(.clipboard), .action(.snippets), .action(.launcher),
+      ])
     #expect(sections[1].tiles.last?.target == .action(.screenshotTranslate))
     #expect(
       sections.last?.tiles.map(\.target) == [
@@ -73,13 +76,18 @@ struct HomeTests {
   /// 插件只添加了一个也是带标题的「插件」一节，一个都没添加就没有这一节
   @Test func sectionsFollowFeatures() {
     var state = LauncherItem.ActionState()
-    state.features = all.subtracting([.clipboard, .notes])
+    state.features = all.subtracting([.clipboard, .snippets, .notes])
     let sections = Home.sections(state: state, keys: [:])
     // 只剩「启动器」一格：不画标题，排在原来的位置
     #expect(
       sections.first?.title == nil && sections.first?.tiles.map(\.target) == [.action(.launcher)])
     #expect(sections.last?.title == Home.pluginsTitle)
     #expect(!sections.flatMap(\.tiles).contains { $0.target == .action(.noteCapture) })
+    // 剪贴板关、片段开（2026-12-05）：那一节剩两格，节名是两个的名字连起来
+    state.features = all.subtracting([.clipboard])
+    let snippets = Home.sections(state: state, keys: [:])
+    #expect(snippets.first?.title == "片段与启动器")
+    #expect(snippets.first?.tiles.map(\.target) == [.action(.snippets), .action(.launcher)])
 
     state.features = all.subtracting([.screenshot])
     #expect(Home.sections(state: state, keys: [:]).contains { $0.title == "录制" })
@@ -122,10 +130,10 @@ struct HomeTests {
     var state = LauncherItem.ActionState()
     state.features = all
     let sections = Home.sections(state: state, keys: [:])
-    // 2 / 4 / 8 / 9（截图与录制 8 格折成 5 + 3，第五轮体检 N2 加了延时截图；插件 9 格折成 5 + 4：便签三格、新建提醒、
-    // 状态屏、启动台、保持唤醒、显示 App 快捷键、刘海岛）
-    #expect(Home.rows(sections).map(\.count) == [2, 4, 5, 3, 5, 5])
-    #expect(Home.rows(sections).flatMap { $0 } == Array(0..<24))
+    // 3 / 4 / 8 / 9（2026-12-05 剪贴板那一节加了片段；截图与录制 8 格折成 5 + 3，第五轮体检 N2 加了延时截图；插件 9 格折成
+    // 5 + 4：便签三格、新建提醒、状态屏、启动台、保持唤醒、显示 App 快捷键、刘海岛）
+    #expect(Home.rows(sections).map(\.count) == [3, 4, 5, 3, 5, 5])
+    #expect(Home.rows(sections).flatMap { $0 } == Array(0..<25))
     // 没传快捷键：每一行都不留快捷键那行小字（产品体检 V4）
     let rows: CGFloat = 6
     let expected =
@@ -303,21 +311,22 @@ struct HomeTests {
     #expect(Array(ids(shot).prefix(3)) == ["recognizeText", "screenshot", "delayedScreenshot"])
     #expect(!sections.flatMap(\.tiles).contains { $0.id == "screenshotLastRegion" })
     // 节和节之间不挪：分组时剪贴板那一节还是第一节
-    #expect(ids(sections[0]) == ["clipboard", "launcher"])
+    #expect(ids(sections[0]) == ["clipboard", "snippets", "launcher"])
   }
 
   /// 挪过以后才有的新功能（先后里没有它）落在它那一节最后
   @Test func newTilesFallToTheEndOfTheirSection() {
     let order = ["launcher", "clipboard"]
     let sections = Home.sections(state: allOn, keys: [:], layout: Home.Layout(order: order))
-    #expect(ids(sections[0]) == ["launcher", "clipboard"])
+    // 片段（2026-12-05）就是这种：先后里没有它，落在那一节最后
+    #expect(ids(sections[0]) == ["launcher", "clipboard", "snippets"])
     var state = allOn
-    state.features = all.subtracting([.launcher])
+    state.features = all.subtracting([.launcher, .snippets])
     // 藏掉 / 关掉一格后那一节只剩一格：不画标题、和前后同样一格的并成一行（同原来的规矩）
     let alone = Home.sections(state: state, keys: [:], layout: Home.Layout(order: order))
     #expect(alone[0].title == nil && ids(alone[0]) == ["clipboard"])
     let hidden = Home.sections(
-      state: allOn, keys: [:], layout: Home.Layout(hidden: ["launcher"]))
+      state: allOn, keys: [:], layout: Home.Layout(hidden: ["launcher", "snippets"]))
     #expect(hidden[0].title == nil && ids(hidden[0]) == ["clipboard"])
   }
 
@@ -330,7 +339,7 @@ struct HomeTests {
     let flat = ids(sections[0])
     #expect(flat.first == "island" && flat[1] == "noteCapture")
     let clipboard = try #require(flat.firstIndex(of: "clipboard"))
-    #expect(flat[clipboard + 1] == "launcher")
+    #expect(flat[clipboard + 1] == "snippets" && flat[clipboard + 2] == "launcher")
     #expect(try #require(flat.firstIndex(of: "selectionTranslate")) > clipboard)
     #expect(
       sections[0].tiles.count == Home.sections(state: allOn, keys: [:]).flatMap(\.tiles).count)

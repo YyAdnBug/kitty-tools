@@ -23,6 +23,7 @@ struct SyncSection: View {
   /// 几部分跟着的功能开着没有（关着的那部分不同步：勾下面说一声）
   @AppStorage(Feature.notes.prefsKey) private var notesOn = true
   @AppStorage(Feature.clipboard.prefsKey) private var clipboardOn = true
+  @AppStorage(Feature.snippets.prefsKey) private var snippetsOn = true
   @AppStorage(Feature.translate.prefsKey) private var translateOn = true
   @AppStorage(Feature.launcher.prefsKey) private var launcherOn = true
   @AppStorage(Feature.statusScreen.prefsKey) private var statusScreenOn = true
@@ -82,7 +83,7 @@ struct SyncSection: View {
           isOn: notesOn)
         part(
           SyncRecords.Kind.clips.rawValue, title: SyncRecords.Kind.clips.titleResource,
-          detail: "文字的片段、收藏和收藏夹；图片和文件的收藏不同步", feature: .clipboard, isOn: clipboardOn)
+          detail: clipsDetail)
         part(
           SyncRecords.Kind.vocabulary.rawValue, title: SyncRecords.Kind.vocabulary.titleResource,
           detail: "翻译里收藏的词句", feature: .translate, isOn: translateOn)
@@ -334,6 +335,12 @@ struct SyncSection: View {
       )
       .toggleStyle(.switch)
     }
+  }
+
+  /// 片段与收藏那一句：剪贴板、片段哪个开着都同步（2026-12-05），两个都关着才说先不同步（别写成三元式：抽字会漏）
+  private var clipsDetail: LocalizedStringResource {
+    if clipboardOn || snippetsOn { return "文字的片段、收藏和收藏夹；图片和文件的收藏不同步" }
+    return "剪贴板和片段都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步"
   }
 
   /// 一类的那一句：它跟着的功能关着（插件没添加）时说先不同步、去哪打开（别写成三元式：抽字会漏）

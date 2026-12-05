@@ -52,8 +52,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case clipboardAutoClear = "clipboard.autoClear"
   case clipboardClearNow = "clipboard.clearNow"
   case clipboardExcludedApps = "clipboard.excludedApps"
-  case clipboardSnippetExpand = "clipboard.snippetExpand"
-  case clipboardSnippetExcluded = "clipboard.snippetExcluded"
+  // 片段（2026-12-05 从剪贴板页挪过来）
+  case snippetsExpand = "snippets.expand"
+  case snippetsExcluded = "snippets.excluded"
   // 启动器
   case launcherRomanInput = "launcher.romanInput"
   case launcherPanelPosition = "launcher.panelPosition"
@@ -500,15 +501,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .clipboard, "不记录这些 App 里的复制",
         LocalizedStringResource("search.clipboard.excludedApps", defaultValue: "排除,不记录"))
-    case .clipboardSnippetExpand:
+    case .snippetsExpand:
       Self.row(
-        .clipboard, "打关键词展开片段",
+        .snippets, "打关键词展开片段",
         LocalizedStringResource(
           "search.clipboard.snippetExpand", defaultValue: "片段,关键词,展开,自动展开,缩写,文本扩展,文字替换"),
         keys: [Prefs.clipboardSnippetExpand])
-    case .clipboardSnippetExcluded:
+    case .snippetsExcluded:
       Self.row(
-        .clipboard, "在这些 App 里不展开片段",
+        .snippets, "在这些 App 里不展开片段",
         LocalizedStringResource("search.clipboard.snippetExcluded", defaultValue: "不展开,密码管理器,终端"),
         keys: [Prefs.clipboardSnippetExcluded], place: .advanced)
     case .launcherRomanInput:

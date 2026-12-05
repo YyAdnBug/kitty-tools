@@ -419,6 +419,22 @@
         }
       }
     },
+    "%@与%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ & %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@与%2$@"
+          }
+        }
+      }
+    },
     "%@关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步" : {
       "localizations" : {
         "en" : {
@@ -4734,6 +4750,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "设置"
+          }
+        }
+      }
+    },
+    "launcher.kind.snippets" : {
+      "comment" : "启动器行右侧的类型",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "片段"
           }
         }
       }
@@ -9224,6 +9258,24 @@
         }
       }
     },
+    "settings.page.snippets" : {
+      "comment" : "设置页名、功能名",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "片段"
+          }
+        }
+      }
+    },
     "settings.restoreDefaults" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -9452,6 +9504,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "重复"
+          }
+        }
+      }
+    },
+    "snippets.keywords" : {
+      "comment" : "设置 › 片段的节标题",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keywords"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "关键词"
           }
         }
       }
@@ -10144,6 +10214,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "↩ opens the clipboard panel; type “cb <keyword>” to search it directly"
+          }
+        }
+      }
+    },
+    "↩ 打开片段；输入「sn 空格 关键词」直接搜" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ opens Snippets; type “sn <keyword>” to search them directly"
           }
         }
       }
@@ -14825,12 +14905,12 @@
         }
       }
     },
-    "关键词在剪贴板面板里设：新建片段时填上，已有的片段在 ⌘K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。" : {
+    "关键词在面板里设：新建片段时填上，已有的片段在 ⌘K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set keywords in Clipboard History: fill one in when you create a snippet, or choose “Keyword…” in ⌘K for an existing one. A keyword expands as soon as you type its last character, but not right after a letter or digit, in password fields, or while an input method is still composing. Only the last dozen or so characters you type stay in memory for matching; nothing is saved, uploaded or logged, and when no snippet has a keyword the keyboard isn’t watched at all."
+            "value" : "Set keywords in the panel: fill one in when you create a snippet, or choose “Keyword…” in ⌘K for an existing one. A keyword expands as soon as you type its last character, but not right after a letter or digit, in password fields, or while an input method is still composing. Only the last dozen or so characters you type stay in memory for matching; nothing is saved, uploaded or logged, and when no snippet has a keyword the keyboard isn’t watched at all."
           }
         }
       }
@@ -16741,6 +16821,16 @@
         }
       }
     },
+    "剪贴板和片段都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard and Snippets are both off, so they aren’t synced for now; turn one on in Settings › General › Features to resume"
+          }
+        }
+      }
+    },
     "剪贴板图片" : {
       "localizations" : {
         "en" : {
@@ -17351,12 +17441,12 @@
         }
       }
     },
-    "历史,天数,保留,永久,图片,占用,预览,链接,网页,格式,纯文本,识别,文字,OCR,隐私,密钥,银行卡,清空,退出,锁屏,排除,App,收藏,收藏夹,片段,密码,敏感,网站,标题,透镜,单击,双击,点击,粘贴,位置,面板位置,鼠标,跟随鼠标,上次位置" : {
+    "历史,天数,保留,永久,图片,占用,预览,链接,网页,格式,纯文本,识别,文字,OCR,隐私,密钥,银行卡,清空,退出,锁屏,排除,App,收藏,收藏夹,密码,敏感,网站,标题,透镜,单击,双击,点击,粘贴,位置,面板位置,鼠标,跟随鼠标,上次位置" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "History,Days,Keep,Forever,Images,Storage,Preview,Links,Web Page,Format,Plain Text,Recognize,Text,OCR,Privacy,Keys,Bank Card,Clear,Quit,Lock Screen,Exclude,App,Favorites,Collections,Snippets,Password,Sensitive,Website,Title,Lens,Click,Double-click,Paste,Position,Panel Position,Mouse,Follow Mouse,Last Position"
+            "value" : "History,Days,Keep,Forever,Images,Storage,Preview,Links,Web Page,Format,Plain Text,Recognize,Text,OCR,Privacy,Keys,Bank Card,Clear,Quit,Lock Screen,Exclude,App,Favorites,Collections,Password,Sensitive,Website,Title,Lens,Click,Double-click,Paste,Position,Panel Position,Mouse,Follow Mouse,Last Position"
           }
         }
       }
@@ -19375,12 +19465,12 @@
         }
       }
     },
-    "后台记录剪贴板历史要它" : {
+    "后台记录剪贴板历史、展开片段要它" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needed to record Clipboard History"
+            "value" : "Needed to record Clipboard History and expand snippets"
           }
         }
       }
@@ -20741,16 +20831,6 @@
         }
       }
     },
-    "在剪贴板面板里编辑" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit in the clipboard panel"
-          }
-        }
-      }
-    },
     "在卡片之间挑（←→ 前一张 / 后一张，↑↓ 上下一行；搜索框里打字时让给它）" : {
       "localizations" : {
         "en" : {
@@ -21017,6 +21097,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Leaves apps that handle the wheel themselves, like games and virtual machines, alone automatically, and you can add your own"
+          }
+        }
+      }
+    },
+    "在片段里搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Snippets"
+          }
+        }
+      }
+    },
+    "在片段里搜索「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Snippets for “%@”"
           }
         }
       }
@@ -21351,6 +21451,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Map one key to another on the selected keyboard"
+          }
+        }
+      }
+    },
+    "在面板里编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit in the panel"
           }
         }
       }
@@ -25923,12 +26033,12 @@
         }
       }
     },
-    "已被拒绝，剪贴板历史不再记新的" : {
+    "已被拒绝，剪贴板历史和片段展开都会受影响" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Denied: Clipboard History stops recording"
+            "value" : "Denied: Clipboard History and snippet expansion are affected"
           }
         }
       }
@@ -26371,6 +26481,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frequent"
+          }
+        }
+      }
+    },
+    "常用的文字存成片段，打关键词就展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save text you use often as snippets and expand it by typing a keyword"
           }
         }
       }
@@ -28924,6 +29044,16 @@
         }
       }
     },
+    "打开 / 关闭筛选面板（形态、来源）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show / hide the filter panel (content, source)"
+          }
+        }
+      }
+    },
     "打开 / 关闭筛选面板（范围、收藏夹、类型、来源）" : {
       "localizations" : {
         "en" : {
@@ -29010,6 +29140,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Settings › Launcher"
+          }
+        }
+      }
+    },
+    "打开 设置 › 片段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings › Snippets"
           }
         }
       }
@@ -29310,6 +29450,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Calendars Settings"
+          }
+        }
+      }
+    },
+    "打开片段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Snippets"
           }
         }
       }
@@ -31818,6 +31968,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "With the search field empty: select the last filter tag; press again to remove it"
+          }
+        }
+      }
+    },
+    "搜索片段，Tab 筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search snippets, Tab to filter"
           }
         }
       }
@@ -35504,12 +35664,12 @@
         }
       }
     },
-    "有片段的关键词重复：打出来时用最近用过的那条。在剪贴板面板里给其中一条换个关键词。" : {
+    "有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some snippets share a keyword: typing it uses the one used most recently. Give one of them a different keyword in Clipboard History."
+            "value" : "Some snippets share a keyword: typing it uses the one used most recently. Give one of them a different keyword in the panel."
           }
         }
       }
@@ -40899,6 +41059,16 @@
         }
       }
     },
+    "片段,模板,常用语,关键词,展开,自动展开,替换,缩写,文本扩展,文字替换,邮箱,签名,占位符,填空,光标,不展开,密码管理器,输入法" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets,Templates,Boilerplate,Keywords,Expand,Auto-expand,Replace,Abbreviation,Text Expansion,Text Replacement,Email,Signature,Placeholder,Fill In,Cursor,Don’t Expand,Password Manager,Input Method"
+          }
+        }
+      }
+    },
     "片段、收藏、生词和便签原样写在里面。" : {
       "localizations" : {
         "en" : {
@@ -40935,6 +41105,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "More than %lld snippets and text favorites. Deselect “Snippets and Favorites” first."
+          }
+        }
+      }
+    },
+    "片段指令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the snippets command"
           }
         }
       }
@@ -43404,6 +43584,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filter"
+          }
+        }
+      }
+    },
+    "筛选形态、来源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter by content or source"
           }
         }
       }

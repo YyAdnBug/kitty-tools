@@ -1,10 +1,11 @@
-// 设置 › 剪贴板里片段展开的两节（2026-11-22 拍板页 https://claude.ai/artifact/PNApPJNxAgNG36JcSC1q1B；11-24 用户「没必要做成插件，
-// 直接在剪贴板历史里加」：原来的插件页拆成这两节，PLAN §10「片段展开」）。行为在 SnippetExpand/。
-// - SnippetExpandSection（外面，「粘贴」下面）：开关「打关键词展开片段」（默认开：没有片段设关键词时根本不听键盘；ⓘ 说清只在
+// 设置 › 片段里片段展开的两节（2026-11-22 拍板页 https://claude.ai/artifact/PNApPJNxAgNG36JcSC1q1B；11-24 用户「没必要做成插件，
+// 直接在剪贴板历史里加」：原来的插件页拆成这两节放进剪贴板页，PLAN §10「片段展开」；2026-12-05 片段成了单独的功能，两节跟着
+// 挪到 设置 › 片段，SnippetsTab）。行为在 SnippetExpand/。
+// - SnippetExpandSection（外面，「启用片段」下面）：开关「打关键词展开片段」（默认开：没有片段设关键词时根本不听键盘；ⓘ 说清只在
 //   内存里留最近十几个字）；开着时设了关键词的片段一行一条（关键词等宽字 + 片段的叫法，只读，关键词在剪贴板面板里设）；没有
 //   辅助功能授权时一行「去授权」；页脚橙字说这会儿为什么不展开（授权有却听不到键盘、有关键词重复、有 App 开着安全输入）。
 //   产品体检 B4（2026-11-27）：最后一行「新建片段…」，点一行片段也能编辑——都是打开剪贴板面板、切到片段、弹出面板里现成的
-//   编辑框（AppDelegate.editSnippet），不在设置窗里另写一个编辑器
+//   编辑框（AppDelegate.editSnippet），不在设置窗里另写一个编辑器。「新建片段…」不跟着展开开关藏（2026-12-05：这一页就是片段的）
 // - SnippetExcludedSection（「高级…」里）：「在这些 App 里不展开片段」——同「不记录」那张名单的样子（AppListRow、「＋ −」、⌫ 删除），
 //   默认是那几个密码管理器；改的时候从偏好现读（同 E19）
 
@@ -50,15 +51,15 @@ struct SnippetExpandSection: View {
       SettingRow(
         title: Self.title, subtitle: "在任何 App 里打出片段的关键词，换成片段的内容",
         info:
-          "关键词在剪贴板面板里设：新建片段时填上，已有的片段在 ⌘K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。",
-        isNew: navigation.map { WhatsNew.marks(section: Self.title, of: .clipboard, in: $0.fresh) }
+          "关键词在面板里设：新建片段时填上，已有的片段在 ⌘K 里选「关键词…」。打完关键词的最后一个字就展开，前面紧挨着字母或数字时不展开；密码框里、输入法正在打拼音时不展开。只在内存里留最近打的十几个字用来比对，不存盘、不上传、不写进日志；没有片段设关键词时完全不听键盘。",
+        isNew: navigation.map { WhatsNew.marks(section: Self.title, of: .snippets, in: $0.fresh) }
           ?? false
       ) {
         Toggle(Self.title, isOn: $expands)
           .toggleStyle(.switch)
       }
-      .settingsAnchor(.clipboardSnippetExpand)
-      .onChange(of: expands) { WhatsNew.touch(section: Self.title, of: .clipboard) }
+      .settingsAnchor(.snippetsExpand)
+      .onChange(of: expands) { WhatsNew.touch(section: Self.title, of: .snippets) }
       if expands {
         if !isTrusted {
           LabeledContent {
@@ -92,16 +93,18 @@ struct SnippetExpandSection: View {
             .contentShape(.rect)
           }
           .buttonStyle(.plain)
-          .help("在剪贴板面板里编辑")
-        }
-        LabeledContent {
-          Button("新建片段…") { editSnippet(nil) }
-        } label: {
-          if items.isEmpty { Text("还没有片段设关键词").foregroundStyle(.secondary) }
+          .help("在面板里编辑")
         }
       }
+      LabeledContent {
+        Button("新建片段…") { editSnippet(nil) }
+      } label: {
+        if expands, items.isEmpty { Text("还没有片段设关键词").foregroundStyle(.secondary) }
+      }
     } header: {
-      Text("片段")
+      // 「关键词」在输入框上是单数（Keyword）：节标题显式 key 分开
+      Text(
+        LocalizedStringResource("snippets.keywords", defaultValue: "关键词", comment: "设置 › 片段的节标题"))
     } footer: {
       if expands,
         let warning = Self.warning(
@@ -145,7 +148,7 @@ struct SnippetExpandSection: View {
           localized: "授权显示给了，却听不到键盘：到 系统设置 › \(Permissions.privacyPane) › 辅助功能 里把它关掉再打开。"))
     }
     if duplicated {
-      lines.append(String(localized: "有片段的关键词重复：打出来时用最近用过的那条。在剪贴板面板里给其中一条换个关键词。"))
+      lines.append(String(localized: "有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"))
     }
     if let secure {
       lines.append(
@@ -197,7 +200,7 @@ struct SnippetExcludedSection: View {
         "在这些 App 里不展开片段",
         info: "列表里的 App 在前台时，打关键词照原样留着。密码框不用放进来：输密码时系统不让任何程序看到按键。默认放着几个密码管理器。"
       )
-      .settingsAnchor(.clipboardSnippetExcluded)
+      .settingsAnchor(.snippetsExcluded)
     }
     // 同步、导入落下了新的名单：页面跟上（偏好里是字符串数组，@AppStorage 存不了，自己读）
     .task {

@@ -27,11 +27,13 @@ struct OnboardingView: View {
   }
 
   /// 第二屏要开的授权（纯函数，M6）：勾上的功能、插件里有用得着的才列，顺序固定（Permissions.Kind 的先后：辅助功能、屏幕录制在前）。
-  /// 功能的写在这里：辅助功能管粘贴回原 App（剪贴板、启动器）、划词、长截图自动滚动、录屏显示按键；屏幕录制管截图（截图翻译、
+  /// 功能的写在这里：辅助功能管粘贴回原 App（剪贴板、启动器）、认出片段的关键词、划词、长截图自动滚动、录屏显示按键；屏幕录制管截图（截图翻译、
   /// 识字也是）、录屏。插件的读 Shell/Plugin.swift 的声明（产品体检 A3：原来写死这两项，勾上访达右键没人带着去开扩展）——添加了
   /// 就要的才算，只在打开某个开关时才要的（刘海岛的日历、访达右键的 ⌘X）等打开时再问；便签、提醒、启动台用不着
   static func permissions(for features: Set<Feature>) -> [Permissions.Kind] {
-    let accessibility: Set<Feature> = [.clipboard, .launcher, .translate, .screenshot, .record]
+    let accessibility: Set<Feature> = [
+      .clipboard, .snippets, .launcher, .translate, .screenshot, .record,
+    ]
     let screenRecording: Set<Feature> = [.translate, .screenshot, .record]
     var needed: Set<Permissions.Kind> = []
     if !features.isDisjoint(with: accessibility) { needed.insert(.accessibility) }

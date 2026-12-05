@@ -18,7 +18,9 @@ struct ClipboardStoreTests {
   private func makeStore(_ db: Database? = nil) throws -> (ClipboardStore, Database) {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let db = try db ?? Database(path: ":memory:")
-    return (try ClipboardStore(db: db, images: ImageStore(directory: directory)), db)
+    let store = try ClipboardStore(db: db, images: ImageStore(directory: directory))
+    store.historyOn = { true }  // 不读宿主 App 的剪贴板开关
+    return (store, db)
   }
 
   private func text(_ text: String, ago seconds: TimeInterval = 0) -> ClipItem {
@@ -652,10 +654,13 @@ struct ClipboardStoreTests {
     for lens in lenses {
       let full = ListLayout(leading: 40, sections: sections, lens: lens)
       let cached = ListLayout(base: base, lens: lens)
-      #expect((0...full.entries.count).map(full.top(of:)) == (0...cached.entries.count).map(cached.top(of:)))
+      #expect(
+        (0...full.entries.count).map(full.top(of:))
+          == (0...cached.entries.count).map(cached.top(of:)))
       #expect(full.sectionTops == cached.sectionTops && full.totalHeight == cached.totalHeight)
       for band in [0, 3, 40] {
-        #expect(full.window(band: band, viewport: 427.5) == cached.window(band: band, viewport: 427.5))
+        #expect(
+          full.window(band: band, viewport: 427.5) == cached.window(band: band, viewport: 427.5))
       }
     }
     let (a, b) = (text("a"), text("b"))
@@ -710,7 +715,8 @@ struct ClipboardStoreTests {
     let ids = Set(model.store.items.map(\.id))
     let height = window.contentView?.bounds.height ?? 0
     return ClipRowFrames.frames.values.filter { ids.contains($0.item) }.map {
-      CGRect(x: $0.frame.minX, y: height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
+      CGRect(
+        x: $0.frame.minX, y: height - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height)
     }
   }
 
@@ -949,6 +955,18 @@ struct ClipboardStoreTests {
     store.record(reply)
     let replied = model.payload(for: [store.items[0]], plainText: false)
     #expect(replied.writes[0][0].string(forType: .string) == "第二段 已收到")
+  }
+
+  /// 剪贴板关着时 {clipboard:N} 展开成空（2026-12-05：历史不再记新的，取到的会是关之前的旧东西）；{clipboard} 照常读当前剪贴板
+  @Test func historyPlaceholdersNeedClipboard() throws {
+    let (store, _) = try makeStore()
+    store.record(text("刚复制的"))
+    #expect(store.historyText(1) == "刚复制的")
+    store.historyOn = { false }
+    #expect(store.historyText(1) == nil)
+    let expanded = Snippet.expand(
+      "[{clipboard:1}][{clipboard}]", clipboard: { "现在" }, history: store.historyText)
+    #expect(expanded.text == "[][现在]")
   }
 
   /// ⌘C 只写剪贴板，列表不动；收起面板（reset）时才把它挪到最前（体检 A8），剪贴板在这之后被换掉就不挪；

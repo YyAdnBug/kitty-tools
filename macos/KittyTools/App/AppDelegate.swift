@@ -539,7 +539,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcherModel.search()
       panel.prewarm()
     }
-    if Feature.clipboard.isOn, builtClipboardPanel == nil { clipboardPanel.prewarm() }
+    // 剪贴板关着、片段开着时面板照样要（只剩片段）
+    if !Feature.enabled.isDisjoint(with: [.clipboard, .snippets]), builtClipboardPanel == nil {
+      clipboardPanel.prewarm()
+    }
   }
 
   /// 上一次看到的「空闲时释放识字模型」。AppDelegate 建出来时默认值还没注册（bool(forKey:) 读到 false），先按注册的
@@ -674,9 +677,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.actionState = { [unowned self] in menuState }
     // ⌘, 和内置「设置」：设置 › 启动器，停在「空搜索框里列出常用」（设置改版 S8）
     model.openSettings = { [unowned self] in showSettings(.launcherFrequent) }
-    // cb、fy 两行只在剪贴板 / 翻译开着（Feature）时列出来，这里再挡一道
-    model.openClipboard = { [unowned self] in
-      if Feature.clipboard.isOn { searchClipboard($0) }
+    // cb、sn、fy 三行只在剪贴板 / 片段 / 翻译开着（Feature）时列出来，这里再挡一道
+    model.openClipboard = { [unowned self] keyword, snippets in
+      if snippets {
+        if Feature.snippets.isOn { searchSnippets(keyword) }
+      } else if Feature.clipboard.isOn {
+        searchClipboard(keyword)
+      }
     }
     // fy 那一行（体检 D10）：翻译浮窗直接翻译，位置照「浮窗位置」设置（跟随鼠标 / 上次位置）
     model.translate = { [unowned self] text in
@@ -838,8 +845,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       coordinator.translate(text)
       presentTranslate()
     }
-    // ⌘, 和底栏齿轮直达 设置 › 剪贴板（同翻译浮窗直达 设置 › 翻译）
-    model.openSettings = { [unowned self] in showSettings(.clipboardPasteOnClick) }
+    // ⌘, 和底栏齿轮直达 设置 › 剪贴板（同翻译浮窗直达 设置 › 翻译）；只剩片段时（剪贴板关着）直达 设置 › 片段
+    model.openSettings = { [unowned self] in
+      showSettings(Feature.clipboard.isOn ? .clipboardPasteOnClick : .snippetsExpand)
+    }
     model.openSetting = { [unowned self] in showSettings($0) }
     model.openQuickLook = { [unowned self] in showQuickLook() }
     // 图片条目「钉到屏幕」（体检 D1）：和截图的钉图同一块板
@@ -1033,7 +1042,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .plugins: AnyView(PluginsPage())
       case .clipboard:
         AnyView(
-          ClipboardTab(
+          ClipboardTab(store: clipboardStore).environment(island))
+      case .snippets:
+        AnyView(
+          SnippetsTab(
             store: clipboardStore, expander: snippetExpander,
             editSnippet: { [unowned self] in editSnippet($0) }
           )

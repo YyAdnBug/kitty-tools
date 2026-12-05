@@ -982,4 +982,59 @@ struct ClipboardPanelTests {
     store.assign([try item(model, "一").id], to: group.id)
     #expect(!model.isEmptyGroup && model.visibleItems.map(\.text) == ["一"])
   }
+
+  /// 剪贴板、片段两个功能各自关（2026-12-05）：只剩片段时范围锁在片段、普通历史和收藏都看不到、没有收藏 / 收藏夹 / 移出片段 /
+  /// 清空历史、⇧Tab 和删标签不动、收藏点了没用、复位还是片段；片段关着时只是片段的不列（又是收藏的照列）、没有片段范围、
+  /// 存为 / 移出片段、关键词、新建片段那一行
+  @Test func snippetsAndHistoryModes() throws {
+    let (model, store) = try makeModel(["普通", "片段", "收藏的片段"])
+    let plain = try item(model, "普通")
+    store.markSnippet(try item(model, "片段").id)
+    store.markSnippet(try item(model, "收藏的片段").id)
+    _ = store.toggleFavorite([try item(model, "收藏的片段").id])
+    model.keywordsOn = { true }
+
+    model.showsHistory = false
+    #expect(model.scope == .snippets && model.tokens.isEmpty && model.scopes == [.snippets])
+    #expect(model.visibleItems.map(\.text) == ["片段", "收藏的片段"])
+    model.cycleScope()
+    model.remove(.scope)
+    #expect(model.scope == .snippets)
+    let snippet = try item(model, "片段")
+    let menu = model.actions(for: snippet, targets: [snippet]).map(\.title)
+    for title in ["收藏", "放进新收藏夹…", "移出片段", "清空普通历史…"] {
+      #expect(!menu.contains(title), "\(title)")
+    }
+    #expect(menu.contains("关键词…") && menu.contains("编辑内容…") && menu.contains("删除"))
+    #expect(
+      !model.filterItems.contains {
+        ["scope.favorites", "scope.snippets", "manage"].contains($0.id) || $0.id.hasPrefix("kind.")
+      })
+    #expect(model.showsNewSnippetRow(in: model.visibleItems) && model.totalCount == 2)
+    model.toggleFavorite([snippet.id])
+    #expect(try item(model, "片段").favorite == false)
+    // 多条合成一段复制：收起时不记成新的一条历史（剪贴板关着，评审 1）
+    var changeCount = 0
+    model.writeClipboard = { _ in changeCount += 1 }
+    model.clipboardChangeCount = { changeCount }
+    model.multiSelection = Set(model.visibleItems.map(\.id))
+    model.copySelection()
+    model.reset()
+    #expect(store.items.count == 3)
+    #expect(model.scope == .snippets)
+
+    model.showsHistory = true
+    model.showsSnippets = false
+    #expect(model.scope == .all && model.scopes == [.all, .favorites])
+    #expect(model.visibleItems.map(\.text) == ["普通", "收藏的片段"])
+    #expect(!model.actions(for: plain, targets: [plain]).contains { $0.title == "存为片段" })
+    let both = try item(model, "收藏的片段")
+    let bothMenu = model.actions(for: both, targets: [both]).map(\.title)
+    #expect(!bothMenu.contains("移出片段") && !bothMenu.contains("关键词…") && bothMenu.contains("取消收藏"))
+    #expect(!model.filterItems.contains { $0.id == "scope.snippets" })
+    #expect(!model.showsNewSnippetRow(in: model.visibleItems) && model.totalCount == 2)
+    model.cycleScope()
+    model.cycleScope()
+    #expect(model.scope == .all)
+  }
 }

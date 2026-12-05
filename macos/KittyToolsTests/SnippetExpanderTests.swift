@@ -99,6 +99,21 @@ struct SnippetExpanderTests {
     #expect(SnippetExpander.keywords(in: [snippet, removed, plain]) == [";a1"])
   }
 
+  /// 展开跟着「打关键词展开片段」和片段这个功能走，剪贴板关着不管（2026-12-05 片段成了单独的功能）。临时偏好域
+  @Test func expandsWithSnippetsFeatureNotClipboard() throws {
+    let suite = "kitty-test-snippets-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(SnippetExpander.isOn(defaults))
+    defaults.set(false, forKey: Feature.clipboard.prefsKey)
+    #expect(SnippetExpander.isOn(defaults))
+    defaults.set(false, forKey: Feature.snippets.prefsKey)
+    #expect(!SnippetExpander.isOn(defaults))
+    defaults.set(true, forKey: Feature.snippets.prefsKey)
+    defaults.set(false, forKey: Prefs.clipboardSnippetExpand)
+    #expect(!SnippetExpander.isOn(defaults))
+  }
+
   /// 便签正文里：插入点紧前面是刚打的关键词才换（UTF-16 的范围；有选中的、前面不是它的不换）
   @Test func typedRangeInNotes() {
     #expect(

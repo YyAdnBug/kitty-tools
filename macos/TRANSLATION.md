@@ -137,7 +137,8 @@ LaunchServices 按调用方 App 自己的语言给，界面定成中文时英文
 | 睡眠关蓝牙 | Bluetooth Sleep | 插件 |
 | 平滑滚动 | Smooth Scrolling | 插件 |
 | App 快捷键 / 显示 App 快捷键 | App Shortcuts / Show App Shortcuts | 插件（2026-11-17）；句子里说「当前 App 的快捷键」时照常写 the app’s shortcuts |
-| 打关键词展开片段 / （片段的）关键词 | Expand snippets by keyword / Keyword | 剪贴板的一项（2026-11-22；11-24 起不是插件）；「展开」动词写 expand |
+| 打关键词展开片段 / （片段的）关键词 | Expand snippets by keyword / Keyword | 2026-11-22；2026-12-05 起归功能「片段」；「展开」动词写 expand；设置 › 片段的节标题「关键词」是复数 Keywords（显式 key `snippets.keywords`） |
+| 片段（功能名、页名、全局动作） | Snippets | 2026-12-05 从剪贴板里分出来的功能；显式 key `settings.page.snippets`（普通的「片段」key 是条目的种类，单数 Snippet）；启动器命令 sn |
 | 键盘与鼠标（全部插件的分组） | Keyboard and Mouse | 同「记录与提醒」Notes and Reminders |
 | 触控板手势 / 轻点 / 双击 / 长按 / 三指 · 四指 · 五指 / 角落 · 左下角轻点 | Trackpad Gestures / Tap / Double-Tap / Hold / Three · Four · Five Fingers / Corners · Bottom-Left Tap | 插件（2026-11-28，issue #59）；插件名、「双击」用显式 key（启动台那一行「触控板手势」是 Trackpad gesture、鼠标的「双击」是 Double-click）；系统的「轻点来点按」照系统设置写 “Tap to click” |
 | 边缘滑动 / 每步距离 / 触感 / 细调 · 轻柔 / 层次 / 强劲 · 左边 / 右边 / 上边 / 下边 | Edge Swipes / Step Distance / Haptics / Fine Steps · Gentle / Layered / Strong · Left / Right / Top / Bottom | 触控板手势插件（2026-11-30，issue #59 E1）；句子里写 edge swipes |

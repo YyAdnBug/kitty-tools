@@ -85,6 +85,7 @@ extension LauncherModel {
       let needs: Feature? =
         switch builtIn.keyword {
         case "cb": .clipboard
+        case "sn": .snippets
         case "fy": .translate
         case "remind": .reminders
         default: nil

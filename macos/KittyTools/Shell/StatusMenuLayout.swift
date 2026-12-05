@@ -71,8 +71,11 @@ enum StatusMenuLayout {
           section.actions.contains { $0 == extra.section }
         }
         if extras.isEmpty, actions.allSatisfy(top.contains) { continue }
-        if actions.count == 1, extras.isEmpty {
-          families.append(.action(actions[0]))
+        // 只有一项不在最上面那组：单列它（一个动作的节；剪贴板与启动器里的「片段」，2026-12-05——不为它开一个把上面两项
+        // 再列一遍的子菜单）
+        let rest = actions.filter { !top.contains($0) }
+        if rest.count == 1, extras.isEmpty {
+          families.append(.action(rest[0]))
         } else {
           families.append(.submenu(title: section.title, actions: actions, extras: extras))
         }

@@ -124,9 +124,10 @@ enum WhatsNew {
     // 0.10.3：新插件「键位映射」（没添加时在侧栏「插件」那一行标，添加了算碰过）、剪贴板的片段展开和新的全局动作
     // 「暂停 / 继续录制」（不设默认快捷键，录制时菜单、主界面、快捷键页标，用过一次算看过）。启动台「隐藏的 App」
     // （推进行没接「新」）、录屏暂停本身（HUD 上的按钮）、美化与提速（改样子、提速）不标，交给更新日志
-    // 片段展开（11-24 起是剪贴板的一项，不是插件）：设置 › 剪贴板「打关键词展开片段」那一行标，拨过、存过一个关键词算看过
+    // 片段展开（11-24 起是剪贴板的一项，不是插件）：设置 › 剪贴板「打关键词展开片段」那一行标，拨过、存过一个关键词算看过；
+    // 2026-12-05 片段成了单独的功能、这一行挪到 设置 › 片段，从 0.10.2 及以前跳着升上来的标在那里（id 不变）
     Entry(
-      id: "snippet-expand", version: "0.10.3", feature: .clipboard, page: .clipboard,
+      id: "snippet-expand", version: "0.10.3", feature: .snippets, page: .snippets,
       section: "打关键词展开片段"),
     Entry(
       id: "plugin-key-remapping", version: "0.10.3", feature: nil, page: .plugins,
@@ -144,6 +145,9 @@ enum WhatsNew {
     Entry(
       id: "plugin-trackpad-gestures", version: "0.10.5", feature: nil, page: .plugins,
       plugin: .trackpadGestures),
+    // 下一版（2026-12-05 写的 0.10.6；发版时版本号不是它就改）：片段成了单独的功能，侧栏「片段」那一行标（进过、拨过算看过）。
+    // 全局动作「片段」没设默认键，菜单、主界面里不标
+    Entry(id: "snippets", version: "0.10.6", feature: .snippets, page: .snippets),
   ]
 
   /// 一版最多标几个（拍板 B1：标多了到处都是「新」，等于没标）。同一版的几个新插件算一个：都只标在「全部插件」一处

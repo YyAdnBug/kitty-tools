@@ -59,9 +59,20 @@ struct FeatureTests {
     #expect(HotKeyAction.visibleSections(enabled: []).map(\.title) == ["主界面"])
     #expect(HotKeyAction.visibleSections(enabled: [.island]).map(\.title) == ["刘海岛", "主界面"])
 
+    #expect(full.first?.actions == [.clipboard, .snippets, .launcher])
+    // 剪贴板、片段、启动器一节（2026-12-05）：关掉一个时剩下两个的名字连起来，只剩一个时是它的名字
     let noClipboard = HotKeyAction.visibleSections(enabled: all.subtracting([.clipboard]))
-    #expect(noClipboard.first?.title == "启动器")
-    #expect(noClipboard.first?.actions == [.launcher])
+    #expect(noClipboard.first?.title == "片段与启动器")
+    #expect(noClipboard.first?.actions == [.snippets, .launcher])
+    let noLauncher = HotKeyAction.visibleSections(enabled: all.subtracting([.launcher]))
+    #expect(noLauncher.first?.title == "剪贴板与片段")
+    let onlyLauncher = HotKeyAction.visibleSections(
+      enabled: all.subtracting([.clipboard, .snippets]))
+    #expect(onlyLauncher.first?.title == "启动器")
+    #expect(onlyLauncher.first?.actions == [.launcher])
+    #expect(
+      HotKeyAction.visibleSections(enabled: all.subtracting([.clipboard, .launcher])).first?.title
+        == "片段")
 
     let noRecord = HotKeyAction.visibleSections(enabled: all.subtracting([.record]))
     let shots = noRecord.first { $0.actions.contains(.screenshot) }
@@ -79,9 +90,19 @@ struct FeatureTests {
     #expect(noTranslate.count == full.count - 1)
   }
 
+  /// 同步的「片段与收藏」跟着剪贴板、片段两个功能，哪个开着都合（2026-12-05：这一类是一份记录，拆不开）；别的部分各跟一个
+  @Test func clipsSyncFollowsClipboardOrSnippets() {
+    #expect(AppDelegate.syncFeatures[SyncRecords.Kind.clips.rawValue] == [.clipboard, .snippets])
+    #expect(AppDelegate.syncFeatures[NoteSyncer.notesPart] == [.notes])
+    for (part, features) in AppDelegate.syncFeatures where part != SyncRecords.Kind.clips.rawValue {
+      #expect(features.count == 1, "\(part)")
+    }
+  }
+
   /// 产品体检 B5：功能页「快捷键 ›」那一行带的主快捷键是快捷键页里这一族排最前的那一项
   @Test func primaryHotKeyOfFeature() {
     #expect(HotKeyAction.primary(of: .clipboard) == .clipboard)
+    #expect(HotKeyAction.primary(of: .snippets) == .snippets)
     #expect(HotKeyAction.primary(of: .launcher) == .launcher)
     #expect(HotKeyAction.primary(of: .translate) == .selectionTranslate)
     #expect(HotKeyAction.primary(of: .screenshot) == .screenshot)
@@ -161,13 +182,34 @@ struct FeatureTests {
     #expect(
       noRecord.first { $0.title.key == "截图 · 出图" }?.entries.contains { $0.keys == ["R"] } == false)
 
+    // 片段（2026-12-05）：剪贴板那一组两个都开着时带「片段」的全局键和 ⌘N；只剩片段时组名换成「片段」、收藏和范围那几行不列；
+    // 片段关着时没有 ⌘N、启动器没有 sn
+    let clipboardGroup = full.first { $0.title.key == "剪贴板" }
+    #expect(clipboardGroup?.globals == [.clipboard, .snippets])
+    #expect(clipboardGroup?.entries.contains { $0.keys == ["⌘N"] } == true)
+    let onlySnippets = ShortcutsSheet.groups(enabled: all.subtracting([.clipboard]))
+    #expect(!onlySnippets.contains { $0.title.key == "剪贴板" })
+    let snippetsGroup = onlySnippets.first { $0.title.key == "settings.page.snippets" }
+    #expect(snippetsGroup?.globals == [.snippets] && snippetsGroup?.page == .snippets)
+    #expect(snippetsGroup?.entries.contains { $0.keys == ["⌘N"] } == true)
+    #expect(snippetsGroup?.entries.contains { $0.keys == ["⌘D"] || $0.keys == ["⇧Tab"] } == false)
+    #expect(
+      snippetsGroup?.entries.first { $0.keys == ["Tab"] }?.text.key == "打开 / 关闭筛选面板（形态、来源）")
+    #expect(snippetsGroup?.entries.first { $0.keys == ["⌘,"] }?.text.key == "打开 设置 › 片段")
+    let noSnippets = ShortcutsSheet.groups(enabled: all.subtracting([.snippets]))
+    #expect(noSnippets.first { $0.title.key == "剪贴板" }?.globals == [.clipboard])
+    #expect(
+      noSnippets.first { $0.title.key == "剪贴板" }?.entries.contains { $0.keys == ["⌘N"] } == false)
+    #expect(
+      noSnippets.first { $0.title.key == "启动器" }?.entries.contains { $0.keys == ["sn"] } == false)
+
     // 都关掉只剩不归功能的那几组；刘海岛那一组一直列，没添加插件时只剩「提示怎么停住、收起」那一行（评审 5）
     let none = ShortcutsSheet.groups(enabled: [])
     #expect(none.map(\.title.key) == ["刘海岛", "主界面", "设置"])
     #expect(none[0].globals.isEmpty && none[0].entries.count == 1)
   }
 
-  /// 新装（没看过任何一版）第一次启动把开关明写进偏好：五个功能开、插件关（功能管理拍板 M4 M5，产品体检 A5 并进录制）；已经存过的不动
+  /// 新装（没看过任何一版）第一次启动把开关明写进偏好：六个功能开（2026-12-05 加了片段）、插件关（功能管理拍板 M4 M5，产品体检 A5 并进录制）；已经存过的不动
   /// （引导里改过、中途退出再开）；升级上来的（看过某一版，或 0.7.1 开过引导）一个都不写，没动过的照旧按 defaultOn
   @Test func seedsNewInstallOnly() throws {
     let suite = "kitty-test-\(UUID().uuidString)"
@@ -178,7 +220,7 @@ struct FeatureTests {
     Feature.seedNewInstall(defaults, domainName: suite)
     #expect(
       Feature.allCases.filter { stored()[$0.prefsKey] as? Bool == true }
-        == [.clipboard, .launcher, .translate, .screenshot, .record, .notes])
+        == [.clipboard, .snippets, .launcher, .translate, .screenshot, .record, .notes])
     #expect(Feature.allCases.allSatisfy { stored()[$0.prefsKey] is Bool })
     // 再来一次不变
     defaults.set(false, forKey: Feature.clipboard.prefsKey)
@@ -256,10 +298,10 @@ struct FeatureTests {
     for plugin in Feature.plugins {
       #expect(defaults.object(forKey: plugin.prefsKey) as? Bool == false, "\(plugin)")
     }
-    // 功能剩核心五个（2026-11-13 插件化 P1）
+    // 功能剩核心五个（2026-11-13 插件化 P1），2026-12-05 片段从剪贴板里分出来是第六个
     #expect(
       Feature.allCases.filter { !$0.isPlugin } == [
-        .clipboard, .launcher, .translate, .screenshot, .record,
+        .clipboard, .snippets, .launcher, .translate, .screenshot, .record,
       ])
     // 搜插件的名字：没添加时落到「全部插件」、描出它那一行（插件页改版 A4），添加了停在它自己那页
     #expect(SettingsPage.page(for: "保持唤醒", current: .about, hidden: [.keepAwake]) == .plugins)

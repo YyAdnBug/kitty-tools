@@ -40,7 +40,8 @@ struct SettingsListTests {
     let pages = SettingsPage.allCases
     #expect(
       pages == [
-        .general, .clipboard, .launcher, .translate, .screenshot, .record, .plugins, .notes,
+        .general, .clipboard, .snippets, .launcher, .translate, .screenshot, .record, .plugins,
+        .notes,
         .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
         .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures, .island,
         .hotkeys, .about,
@@ -52,8 +53,8 @@ struct SettingsListTests {
         + Feature.allCases.filter(\.isPlugin).map(\.page))
     let sidebar =
       [
-        [.general], [.clipboard, .launcher, .translate], [.screenshot, .record], [.plugins],
-        [.hotkeys, .about],
+        [.general], [.clipboard, .snippets, .launcher, .translate], [.screenshot, .record],
+        [.plugins], [.hotkeys, .about],
       ] as [[SettingsPage]]
     #expect(
       SettingsPage.sidebar(SettingsPage.visible(launchpad: false), off: []).map(\.pages) == sidebar)
@@ -66,8 +67,8 @@ struct SettingsListTests {
     let closed = SettingsPage.sidebar(SettingsPage.allCases, off: [.translate, .record])
     #expect(
       closed.map(\.pages) == [
-        [.general], [.clipboard, .launcher], [.screenshot], [.plugins], [.hotkeys, .about],
-        [.translate, .record],
+        [.general], [.clipboard, .snippets, .launcher], [.screenshot], [.plugins],
+        [.hotkeys, .about], [.translate, .record],
       ])
     let titles = { (groups: [SettingsPage.SidebarGroup]) in
       groups.map { $0.title.map { String(localized: $0) } }
@@ -346,6 +347,8 @@ struct SettingsListTests {
     #expect(OnboardingView.permissions(for: []).isEmpty)
     #expect(OnboardingView.permissions(for: [.statusScreen, .notes]) == [.accessibility])
     #expect(OnboardingView.permissions(for: [.clipboard]) == [.accessibility])
+    // 片段：认关键词、粘贴回去都要辅助功能（2026-12-05）
+    #expect(OnboardingView.permissions(for: [.snippets]) == [.accessibility])
     #expect(
       OnboardingView.permissions(for: [.dockPreview]) == [.accessibility, .screenRecording])
     #expect(OnboardingView.permissions(for: [.finderMenu]) == [.finderExtension])
