@@ -1033,7 +1033,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .plugins: AnyView(PluginsPage())
       case .clipboard:
         AnyView(
-          ClipboardTab(
+          ClipboardTab(store: clipboardStore).environment(island))
+      case .snippets:
+        AnyView(
+          SnippetsTab(
             store: clipboardStore, expander: snippetExpander,
             editSnippet: { [unowned self] in editSnippet($0) }
           )

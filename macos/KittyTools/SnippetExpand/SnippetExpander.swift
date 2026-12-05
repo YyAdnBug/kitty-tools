@@ -1,5 +1,5 @@
-// 片段展开（剪贴板的一项，2026-11-22 拍板页；11-24 用户「没必要做成插件，直接在剪贴板历史里加」，拍板页 https://claude.ai/artifact/PNApPJNxAgNG36JcSC1q1B「全部按推荐」；PLAN §10「片段展开」）的主线程这一半：
-// 跟着 设置 › 剪贴板「打关键词展开片段」、剪贴板开没开、授权、有没有片段设了关键词起停那条拦截线程（KeywordTap），把关键词写给它；它认出一个关键词时
+// 片段展开（2026-11-22 拍板页；2026-12-05 起归单独的功能「片段」；11-24 用户「没必要做成插件，直接在剪贴板历史里加」，拍板页 https://claude.ai/artifact/PNApPJNxAgNG36JcSC1q1B「全部按推荐」；PLAN §10「片段展开」）的主线程这一半：
+// 跟着 设置 › 片段「打关键词展开片段」、片段这个功能开没开、授权、有没有片段设了关键词起停那条拦截线程（KeywordTap），把关键词写给它；它认出一个关键词时
 // 在这里决定展不展开、怎么填进去。
 // - 起停只有 apply 一个口子：启动时、偏好一变（AppDelegate 的偏好监听）、剪贴板的条目变了（看着 store.items）都调，没变不动。
 //   一条片段都没设关键词时不建拦截（Q13 页的「完全不听键盘」）
@@ -28,11 +28,11 @@ import Synchronization
 
 @MainActor @Observable final class SnippetExpander: NSObject {
   enum Status: Equatable {
-    /// 「打关键词展开片段」关着，或者剪贴板关着
+    /// 「打关键词展开片段」关着，或者片段这个功能关着
     case off
     /// 添加了，没有辅助功能授权
     case needsPermission
-    /// 添加了、有授权，没有片段设关键词（或者剪贴板关着）：不听键盘
+    /// 开着、有授权，没有片段设关键词：不听键盘
     case idle
     /// 授权有，拦截建不起来（或者自己失效了）
     case failed
@@ -113,11 +113,12 @@ import Synchronization
     Set(items.lazy.filter { $0.isSnippet && $0.kind == .text }.compactMap(\.keyword))
   }
 
-  /// 打关键词展开片段开没开（设置 › 剪贴板；默认开）、剪贴板开没开：两样都开着才算（剪贴板面板的关键词入口也看它）
+  /// 打关键词展开片段开没开（设置 › 片段；默认开）、片段这个功能开没开：两样都开着才算（面板的关键词入口也看它）。
+  /// 剪贴板关着不管（2026-12-05 片段成了单独的功能）
   static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
     (defaults.object(forKey: Prefs.clipboardSnippetExpand) as? Bool ?? true)
-      && (defaults.object(forKey: Feature.clipboard.prefsKey) as? Bool
-        ?? Feature.clipboard.defaultOn)
+      && (defaults.object(forKey: Feature.snippets.prefsKey) as? Bool
+        ?? Feature.snippets.defaultOn)
   }
 
   /// 照开关、授权和关键词起 / 停（启动时、偏好变了、条目变了时调）：没变不动

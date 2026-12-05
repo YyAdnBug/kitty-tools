@@ -837,6 +837,7 @@ private final class Probe {
       case .island: AnyView(IslandTab())
       case .plugins: AnyView(PluginsPage())
       case .clipboard: AnyView(ClipboardTab(store: store))
+      case .snippets: AnyView(SnippetsTab(store: store))
       case .launcher: AnyView(EmptyView())
       case .launchpad: AnyView(EmptyView())
       case .screenshot: AnyView(ScreenshotTab(shots: nil))

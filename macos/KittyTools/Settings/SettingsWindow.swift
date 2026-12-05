@@ -19,9 +19,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   // 便签、提醒、状态屏一组，启动台、程序坞预览一组（启动台原来在便签后面）
   // 2026-11-13 起便签之后都是插件（Feature.plugins），刘海岛（2026-11-12 PR #17 加的页）也成了插件、挪到最后。
   // 2026-11-17 插件页改版（A1）：插件组第一行固定是「全部插件」（plugins，不是哪个功能的页）
-  case general, clipboard, launcher, translate, screenshot, record, plugins, notes, reminders,
-    statusScreen, launchpad, dockPreview, finderMenu, keepAwake, bluetoothSnooze, smoothScroll,
-    appShortcuts, keyRemapping, trackpadGestures,
+  // 片段（2026-12-05 从剪贴板里分出来的功能）紧跟在剪贴板后面
+  case general, clipboard, snippets, launcher, translate, screenshot, record, plugins, notes,
+    reminders, statusScreen, launchpad, dockPreview, finderMenu, keepAwake, bluetoothSnooze,
+    smoothScroll, appShortcuts, keyRemapping, trackpadGestures,
     island,
     hotkeys, about
 
@@ -35,7 +36,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 拍板页 https://claude.ai/artifact/Rq4GQz9jMdPrVK18HmxLAY「全部按推荐」L1：全添加 13 个时侧栏 22 行、默认窗口要滚）：
   /// 各插件的页不进侧栏，从插件页推进（sidebarPage），侧栏亮「插件」那一行
   static let groups: [[SettingsPage]] = [
-    [.general], [.clipboard, .launcher, .translate], [.screenshot, .record], [.plugins],
+    [.general], [.clipboard, .snippets, .launcher, .translate], [.screenshot, .record], [.plugins],
     [.hotkeys, .about],
   ]
 
@@ -69,7 +70,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// 导航的分组）。通用、快捷键与关于两组没有：一头一尾，收起来也省不了地方；「插件」只剩一行（2026-11-23 L1），也不要标题
   var section: SidebarSection? {
     switch self {
-    case .clipboard, .launcher, .translate: .text
+    case .clipboard, .snippets, .launcher, .translate: .text
     case .screenshot, .record: .capture
     default: nil
     }
@@ -118,6 +119,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .plugins: "插件"
     case .island: "刘海岛"
     case .clipboard: "剪贴板"
+    // 「片段」在别处是单数（Snippet，条目的种类）：页名、功能名显式 key 分开
+    case .snippets:
+      LocalizedStringResource("settings.page.snippets", defaultValue: "片段", comment: "设置页名、功能名")
     case .launcher: "启动器"
     case .launchpad: "启动台"
     case .screenshot: "截图"
@@ -148,6 +152,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .plugins: "puzzlepiece.extension.fill"
     case .island: HotKeyAction.island.symbol
     case .clipboard: HotKeyAction.clipboard.symbol
+    // 自己画的（2026-11-22 片段展开插件时画的，12-05 拿回来）：左上一颗闪光 + 三行字
+    case .snippets: "kitty.snippets"
     case .launcher: HotKeyAction.launcher.symbol
     case .launchpad: HotKeyAction.launchpad.symbol
     case .screenshot: HotKeyAction.screenshot.symbol
@@ -176,7 +182,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: Style.Family.general
     case .plugins: Style.Family.general
     case .island: Style.Family.general
-    case .clipboard: Style.Family.clipboard
+    // 片段是剪贴板库里的东西：用剪贴板的家族色
+    case .clipboard, .snippets: Style.Family.clipboard
     case .launcher: Style.Family.command
     case .launchpad: Style.Family.launchpad
     case .screenshot, .record: Style.Family.screenshot
@@ -222,7 +229,9 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       // 不放快捷动作的名字（截图、录屏…）：搜它们要停在那个功能的页，这一页排在前面会先被选中
       "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音"
     case .clipboard:
-      "历史,天数,保留,永久,图片,占用,预览,链接,网页,格式,纯文本,识别,文字,OCR,隐私,密钥,银行卡,清空,退出,锁屏,排除,App,收藏,收藏夹,片段,密码,敏感,网站,标题,透镜,单击,双击,点击,粘贴,位置,面板位置,鼠标,跟随鼠标,上次位置"
+      "历史,天数,保留,永久,图片,占用,预览,链接,网页,格式,纯文本,识别,文字,OCR,隐私,密钥,银行卡,清空,退出,锁屏,排除,App,收藏,收藏夹,密码,敏感,网站,标题,透镜,单击,双击,点击,粘贴,位置,面板位置,鼠标,跟随鼠标,上次位置"
+    case .snippets:
+      "片段,模板,常用语,关键词,展开,自动展开,替换,缩写,文本扩展,文字替换,邮箱,签名,占位符,填空,光标,不展开,密码管理器,输入法"
     case .launcher:
       "英文,输入法,书签,浏览历史,历史,浏览器,Safari,Chrome,Edge,Arc,Brave,Firefox,完全磁盘访问,搜索,引擎,快捷链接,关键词,兜底,使用记录,常用,最近,收藏,文件,open,find,Spotlight,位置,面板位置,鼠标,跟随鼠标,上次位置,脚本,脚本命令,命令,别名,写法,AI,新建脚本,导入,快捷指令,Shortcuts"
     case .launchpad:

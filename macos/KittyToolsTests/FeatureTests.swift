@@ -34,6 +34,8 @@ struct FeatureTests {
           == ![
             .dockPreview, .finderMenu, .bluetoothSnooze, .smoothScroll, .keyRemapping,
             .trackpadGestures,
+            // ponytail: 片段的全局动作「片段」在第 2 批加，加了就从这里去掉
+            .snippets,
           ].contains(feature))
       #expect(feature.page.rawValue == feature.rawValue)
     }
@@ -77,6 +79,15 @@ struct FeatureTests {
     let noTranslate = HotKeyAction.visibleSections(enabled: all.subtracting([.translate]))
     #expect(!noTranslate.contains { $0.title == "翻译" })
     #expect(noTranslate.count == full.count - 1)
+  }
+
+  /// 同步的「片段与收藏」跟着剪贴板、片段两个功能，哪个开着都合（2026-12-05：这一类是一份记录，拆不开）；别的部分各跟一个
+  @Test func clipsSyncFollowsClipboardOrSnippets() {
+    #expect(AppDelegate.syncFeatures[SyncRecords.Kind.clips.rawValue] == [.clipboard, .snippets])
+    #expect(AppDelegate.syncFeatures[NoteSyncer.notesPart] == [.notes])
+    for (part, features) in AppDelegate.syncFeatures where part != SyncRecords.Kind.clips.rawValue {
+      #expect(features.count == 1, "\(part)")
+    }
   }
 
   /// 产品体检 B5：功能页「快捷键 ›」那一行带的主快捷键是快捷键页里这一族排最前的那一项
@@ -167,7 +178,7 @@ struct FeatureTests {
     #expect(none[0].globals.isEmpty && none[0].entries.count == 1)
   }
 
-  /// 新装（没看过任何一版）第一次启动把开关明写进偏好：五个功能开、插件关（功能管理拍板 M4 M5，产品体检 A5 并进录制）；已经存过的不动
+  /// 新装（没看过任何一版）第一次启动把开关明写进偏好：六个功能开（2026-12-05 加了片段）、插件关（功能管理拍板 M4 M5，产品体检 A5 并进录制）；已经存过的不动
   /// （引导里改过、中途退出再开）；升级上来的（看过某一版，或 0.7.1 开过引导）一个都不写，没动过的照旧按 defaultOn
   @Test func seedsNewInstallOnly() throws {
     let suite = "kitty-test-\(UUID().uuidString)"
@@ -178,7 +189,7 @@ struct FeatureTests {
     Feature.seedNewInstall(defaults, domainName: suite)
     #expect(
       Feature.allCases.filter { stored()[$0.prefsKey] as? Bool == true }
-        == [.clipboard, .launcher, .translate, .screenshot, .record, .notes])
+        == [.clipboard, .snippets, .launcher, .translate, .screenshot, .record, .notes])
     #expect(Feature.allCases.allSatisfy { stored()[$0.prefsKey] is Bool })
     // 再来一次不变
     defaults.set(false, forKey: Feature.clipboard.prefsKey)
@@ -256,10 +267,10 @@ struct FeatureTests {
     for plugin in Feature.plugins {
       #expect(defaults.object(forKey: plugin.prefsKey) as? Bool == false, "\(plugin)")
     }
-    // 功能剩核心五个（2026-11-13 插件化 P1）
+    // 功能剩核心五个（2026-11-13 插件化 P1），2026-12-05 片段从剪贴板里分出来是第六个
     #expect(
       Feature.allCases.filter { !$0.isPlugin } == [
-        .clipboard, .launcher, .translate, .screenshot, .record,
+        .clipboard, .snippets, .launcher, .translate, .screenshot, .record,
       ])
     // 搜插件的名字：没添加时落到「全部插件」、描出它那一行（插件页改版 A4），添加了停在它自己那页
     #expect(SettingsPage.page(for: "保持唤醒", current: .about, hidden: [.keepAwake]) == .plugins)

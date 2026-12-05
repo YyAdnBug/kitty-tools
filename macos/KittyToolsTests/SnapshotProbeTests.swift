@@ -587,6 +587,7 @@ struct SnapshotProbeTests {
       case .plugins:
         AnyView(PluginsPage(fixed: .init(added: [.notes, .reminders, .island], lacking: [])))
       case .clipboard: AnyView(ClipboardTab(store: store))
+      case .snippets: AnyView(SnippetsTab(store: store))
       case .launcher: AnyView(LauncherTab())
       case .launchpad: AnyView(LaunchpadTab())
       case .screenshot: AnyView(ScreenshotTab(shots: nil))
@@ -6210,8 +6211,9 @@ struct SnapshotProbeTests {
     try shot("few", count: 3, moves: 1)
   }
 
-  /// 设置 › 剪贴板「片段」一节（片段展开，2026-11-22；11-24 起不是插件）：开着、还没有关键词、没授权（浅 / 深）；授权了、
-  /// 三条关键词里两条重复、有 App 开着安全输入（橙字），浅 / 深；关着；「高级…」里不展开的 App。几秒，图以 snippet- 开头：
+  /// 设置 › 片段（片段展开，2026-11-22；2026-12-05 起片段是单独的功能、有自己的页）「关键词」一节：开着、还没有关键词、没授权
+  /// （浅 / 深）；授权了、三条关键词里两条重复、有 App 开着安全输入（橙字），浅 / 深；整页（浅 / 深、「高级…」表单、片段这个
+  /// 功能关着时变灰）；展开关着；「高级…」里不展开的 App。几秒，图以 snippet- 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/snippetExpandSettings()'。偏好读临时偏好域；授权、安全输入传固定的
   @Test(.enabled(if: directory != nil)) func snippetExpandSettings() throws {
     let out = try #require(Self.directory)
@@ -6252,6 +6254,21 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 500), dark: dark,
         to: "\(out)/snippet-settings-any\(dark ? "-dark" : "").png")
     }
+    // 设置 › 片段整页（2026-12-05 片段成了单独的功能）：开着、关着（变灰）、「高级…」表单
+    for dark in [false, true] {
+      try snapshot(
+        SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 520),
+        dark: dark, to: "\(out)/snippet-settings-page\(dark ? "-dark" : "").png")
+    }
+    try snapshot(
+      SnippetsTab(store: store, drawsAdvanced: true).defaultAppStorage(prefs),
+      size: NSSize(width: 480, height: 480), dark: false,
+      to: "\(out)/snippet-settings-advanced.png")
+    prefs.set(false, forKey: Feature.snippets.prefsKey)
+    try snapshot(
+      SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 520),
+      dark: false, to: "\(out)/snippet-settings-page-feature-off.png")
+    prefs.removeObject(forKey: Feature.snippets.prefsKey)
     prefs.set(false, forKey: Prefs.clipboardSnippetExpand)
     try snapshot(
       section(trusted: true, secure: nil), size: NSSize(width: 640, height: 300), dark: false,

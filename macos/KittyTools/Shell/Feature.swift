@@ -16,6 +16,8 @@
 // 访达右键也改成插件，另加刘海岛（只管点刘海那一张、两边的活动、系统提示；岛上的提示是全 App 的，不归它）。功能剩剪贴板、
 // 启动器、翻译、截图、录制。转过来的照旧用原来的偏好键和默认值：开着的就是添加着，升级上来什么都不变（P2）。
 // 插件的分组、授权、同步、介绍页的几行在 Shell/Plugin.swift（2026-11-17 插件页改版）。
+// 2026-12-05 片段从剪贴板里分出来成了第六个功能（外部反馈：拿 Kitty 替代那类效率工具，关掉剪贴板历史片段也跟着没了；
+// 用户「全部按推荐」，PLAN §10「片段开关」）：片段的数据仍在剪贴板库里，界面仍是剪贴板面板（剪贴板关着时只剩片段）。
 
 import Foundation
 
@@ -23,7 +25,8 @@ import Foundation
 nonisolated enum Feature: String, CaseIterable {
   // 顺序 = 设置侧栏、通用页「功能」、菜单栏、快捷键页、速查表的顺序（2026-11-04 功能管理拍板 M3：便签、提醒、状态屏一组，
   // 启动台、程序坞预览一组）。rawValue 是偏好键，不能改
-  case clipboard, launcher, translate, screenshot, record, notes, reminders, statusScreen
+  // 片段（2026-12-05）紧跟在剪贴板后面：同一组「文字与搜索」，侧栏、快捷键页里挨着
+  case clipboard, snippets, launcher, translate, screenshot, record, notes, reminders, statusScreen
   case launchpad, dockPreview, finderMenu
   // 2026-11-13 起便签之后这几个都是插件（isPlugin），保持唤醒、睡眠关蓝牙、平滑滚动（2026-11-17）、触控板手势（2026-11-28）新加在
   // 刘海岛前面（刘海岛那一节一直排在菜单栏、快捷键页最后）
@@ -43,6 +46,7 @@ nonisolated enum Feature: String, CaseIterable {
   var blurbResource: LocalizedStringResource {
     switch self {
     case .clipboard: "记下复制过的文字、图片和文件，随时找回来粘贴"
+    case .snippets: "常用的文字存成片段，打关键词就展开"
     case .launcher: "一个搜索框：打开 App、文件和网页，顺手算算式"
     case .translate: "划词、输入、截图翻译，复制即译"
     case .screenshot: "框选截图、识别图中文字、钉在屏幕上"
@@ -63,7 +67,7 @@ nonisolated enum Feature: String, CaseIterable {
     }
   }
 
-  /// 插件（2026-11-12 起新的大模块；2026-11-13 起除了核心五个都是）
+  /// 插件（2026-11-12 起新的大模块；2026-11-13 起除了核心五个都是，2026-12-05 片段成了第六个核心功能）
   static let plugins: Set<Feature> = [
     .notes, .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
     .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures, .island,
@@ -123,7 +127,8 @@ nonisolated enum Feature: String, CaseIterable {
     .contains(self)
   }
 
-  /// 新装默认开着的：五个功能全开（功能管理拍板 M4 是前四个，产品体检 A5 并进录制），插件一个都不添加
+  /// 新装默认开着的：功能全开（功能管理拍板 M4 是前四个，产品体检 A5 并进录制，2026-12-05 加了片段），插件一个都不添加。
+  /// 片段升级上来也是开着（defaultOn，不迁移：剪贴板关着的人片段原来就用不了，打开只多一个入口，没片段设关键词时不听键盘）
   static let core = Set(allCases).subtracting(plugins)
 
   /// 启动时最先做（在 Prefs.registerDefaults 之前，持久域之外还没有别的值）：新装把每个功能的开关明写进偏好，core 开、

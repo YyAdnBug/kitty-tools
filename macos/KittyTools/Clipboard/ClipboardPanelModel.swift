@@ -61,7 +61,7 @@ import Observation
     case edit(UUID)
     case newSnippet, manageGroups
     case newGroup(Set<UUID>)
-    /// 片段的关键词（设置 › 剪贴板「打关键词展开片段」开着时）
+    /// 片段的关键词（设置 › 片段「打关键词展开片段」开着时）
     case keyword(UUID)
     /// 片段里有 {input}：粘贴 / 复制前一个个填（X20）
     case fill(Fill)
@@ -1020,7 +1020,7 @@ import Observation
       keywordCheck(keyword, editing: saved.id).problem == nil
     {
       store.update([saved.id]) { $0.keyword = keyword }
-      WhatsNew.touch(section: "打关键词展开片段", of: .clipboard)
+      WhatsNew.touch(section: "打关键词展开片段", of: .snippets)
     }
     guard !visibleItems.contains(where: { $0.id == saved.id }) else { return }
     island?.show("已存为片段", detail: "\(Island.excerpt(text))", symbol: "text.badge.star")
@@ -1260,8 +1260,8 @@ import Observation
     let keyword = SnippetKeyword.normalized(raw)
     guard keyword == nil || keywordCheck(raw, editing: id).problem == nil else { return }
     store.update([id]) { $0.keyword = keyword }
-    // 0.10.3 的「新」挂在 设置 › 剪贴板「打关键词展开片段」：存过一个关键词就算看过
-    if keyword != nil { WhatsNew.touch(section: "打关键词展开片段", of: .clipboard) }
+    // 0.10.3 的「新」挂在「打关键词展开片段」（2026-12-05 起在 设置 › 片段）：存过一个关键词就算看过
+    if keyword != nil { WhatsNew.touch(section: "打关键词展开片段", of: .snippets) }
     noteActivity()
   }
 

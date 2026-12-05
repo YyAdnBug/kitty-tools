@@ -368,7 +368,8 @@ struct GeneralTab: View {
   static func missingPermissions() -> Int {
     let features = Feature.enabled
     var blocked = false
-    if #available(macOS 15.4, *), features.contains(.clipboard) {
+    // 片段展开也读剪贴板（借用前存下原来的、{clipboard}）：剪贴板关着、片段开着时同样算（2026-12-05）
+    if #available(macOS 15.4, *), !features.isDisjoint(with: [.clipboard, .snippets]) {
       let behavior = NSPasteboard.general.accessBehavior
       blocked = behavior == .ask || behavior == .alwaysDeny
     }
@@ -498,8 +499,8 @@ private struct GeneralPermissionsPage: View {
 
   /// 剪贴板访问那一行的一句（别写成三元式：抽字会漏）
   private static func pasteboardDetail(denied: Bool) -> LocalizedStringResource {
-    if denied { return "已被拒绝，剪贴板历史不再记新的" }
-    return "后台记录剪贴板历史要它"
+    if denied { return "已被拒绝，剪贴板历史和片段展开都会受影响" }
+    return "后台记录剪贴板历史、展开片段要它"
   }
 
   private static var currentPasteboardBehavior: Int? {

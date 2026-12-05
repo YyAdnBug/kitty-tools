@@ -127,7 +127,7 @@ extension AppDelegate {
     clipboardModel.query = keyword
   }
 
-  /// 设置 › 剪贴板「片段」里的「新建片段…」/ 点一行（产品体检 B4）：呼出剪贴板面板、切到片段，弹出面板里现成的编辑框
+  /// 设置 › 片段「关键词」一组里的「新建片段…」/ 点一行（产品体检 B4）：呼出剪贴板面板、切到片段，弹出面板里现成的编辑框
   /// （新建片段 / 编辑内容）。设置窗留在后面，面板收起后还在原处
   func editSnippet(_ id: UUID?) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
