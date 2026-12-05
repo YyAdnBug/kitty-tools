@@ -199,6 +199,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case smoothReverseVertical = "smoothScroll.reverseVertical"
   case smoothReverseHorizontal = "smoothScroll.reverseHorizontal"
   case smoothExcluded = "smoothScroll.excluded"
+  case smoothEdges = "smoothScroll.edges"
   // App 快捷键
   case appShortcutsHold = "appShortcuts.hold"
   case appShortcutsKey = "appShortcuts.key"
@@ -1103,6 +1104,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .smoothScroll, "在这些 App 里停用",
         LocalizedStringResource("search.smoothScroll.excluded", defaultValue: "停用,游戏,虚拟机,远程桌面"))
+    case .smoothEdges:
+      Self.row(
+        .smoothScroll, "屏幕边上的滚轮",
+        LocalizedStringResource(
+          "search.smoothScroll.edges", defaultValue: "边缘,左边,右边,上边,下边,菜单栏,亮度,音量,滚轮"),
+        keys: FingerGesture.Edge.allCases.map(\.wheelEffectKey))
     case .keyRemappingKeyboard:
       Self.row(
         .keyRemapping, "键盘",

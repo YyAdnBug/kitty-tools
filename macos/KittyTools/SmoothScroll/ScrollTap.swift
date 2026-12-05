@@ -27,6 +27,10 @@
 //   字段 87 是 IORegistry 里那台设备（AppleMultitouchDevice）的编号，惯性阶段的也带着；它挂在妙控鼠标的驱动
 //   （AppleMultitouchMouseHIDEventDriver）下就是妙控鼠标（触控板挂 …TrackpadHIDEventDriver）。查一次 IOKit、按编号记下
 // - 只就地改的（按着修饰键时的反向、妙控鼠标的反向）三种距离要先全读出来再按 行 → 像素 → 定点 写：写行数时系统会按新的行数重算后两个
+// - 屏幕边上的滚轮（issue #71，2026-12-05 用户同意这一处「多吞一种」）：指针顶在设了动作的那条外沿上时，一格一格的鼠标滚轮
+//   （没按修饰键、前台没停用、不是探针）整格吞掉——平滑关着（程度 0）时也吞——投回主线程发一下系统的亮度 / 音量键
+//   （SmoothScroll.edgeScrolled）。哪几条边开着、各块屏在哪由主线程写进 ScrollShared；认边、算方向是纯函数（ScrollSmoothing）。
+//   四条边都关着时一格都不多吞
 // - 拦截被系统停用（回调超时、用户输入）就当场把两个都重新打开；醒来、本 App 回到前台时 SmoothScroll 整条重建
 // - 停：主线程 cancel 线程、往它上面排一个 wake 把运行环转停，这边撤定时器、停用并作废拦截，线程退出
 // - 探针（SmoothScrollTests/liveProbe，按需）：probe 开着时真的滚轮一概原样放过，只认带探针记号的事件（也不看前台 App 停没停用）；
@@ -46,6 +50,9 @@ nonisolated final class ScrollShared: NSObject, Sendable {
     var excluded = false
     /// 一帧多久（秒）：最快那块屏的一帧
     var frameInterval = 1.0 / 60
+    /// 屏幕边上拨滚轮调亮度 / 音量开着的边（issue #71），和各块屏的全局坐标（ScrollSmoothing.globalFrames）
+    var edges: Set<FingerGesture.Edge> = []
+    var displays: [CGRect] = []
     /// 探针模式（只给 SmoothScrollProbeTests）：真的滚轮放过，只认探针的；放出去的帧记下来、吞掉
     var probe = false
     var probeFrames: [ProbeFrame] = []
@@ -185,7 +192,9 @@ nonisolated final class ScrollTap: NSObject {
     }
     let marker = event.getIntegerValueField(.eventSourceUserData)
     if marker == Self.ownMarker { return false }
-    let (settings, excluded, probe) = shared.state.withLock { ($0.settings, $0.excluded, $0.probe) }
+    let (settings, excluded, probe, edges, displays) = shared.state.withLock {
+      ($0.settings, $0.excluded, $0.probe, $0.edges, $0.displays)
+    }
     if marker == Self.probeFrameMarker {
       guard probe else { return false }
       let frame = ScrollShared.ProbeFrame(event)
@@ -195,6 +204,15 @@ nonisolated final class ScrollTap: NSObject {
     // 探针开着时只认探针的：真的滚轮原样放过
     if probe, marker != Self.probeMarker { return false }
     let wheel = Self.wheel(event, isMagicMouse: isMagicMouse(_:))
+    let inverted = Self.invertedField.map { event.getIntegerValueField($0) != 0 } ?? false
+    // 顶在设了动作的边上：这一格换成调一档，投回主线程发键（issue #71）
+    if !probe, !edges.isEmpty,
+      let step = ScrollSmoothing.edgeStep(wheel, inverted: inverted, excluded: excluded),
+      let edge = ScrollSmoothing.edge(at: event.location, displays: displays, wanted: edges)
+    {
+      Task { @MainActor in SmoothScroll.edgeScrolled(edge, step: step) }
+      return true
+    }
     let decision = ScrollSmoothing.decide(wheel, settings: settings, excluded: excluded && !probe)
     if ScrollSmoothing.halts(wheel, decision: decision) { halt() }
     switch decision {
@@ -209,8 +227,7 @@ nonisolated final class ScrollTap: NSObject {
       // 抖的那一格也吞掉：交给系统的话它会按原样反着滚一下
       let time = Double(event.timestamp) / 1e9
       guard bounce.accept(dx: dx, dy: dy, time: time) else { return true }
-      let device = Self.invertedField.map { event.getIntegerValueField($0) != 0 } ?? false
-      inverted = device != flipped ? 1 : 0
+      self.inverted = inverted != flipped ? 1 : 0
       motion.add(dx: dx, dy: dy, to: Self.target(event))
       template = event.copy()
       if timer == nil { begin() }

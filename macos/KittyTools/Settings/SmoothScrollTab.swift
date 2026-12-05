@@ -3,6 +3,8 @@
 // 「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、几个修饰键、点一下停下；
 //   页脚右边「恢复默认」只管这两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
+// 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
+//   页脚一句怎么挑边；
 // 「在这些 App 里停用」——同快捷键页那张停用名单的样子（AppListRow、「＋ −」、⌫ 删除）；页脚说虚拟机、远程桌面、游戏自动照原样；
 // 「权限」——辅助功能（PluginPermissionSection，按 Shell/Plugin.swift 的声明；没有它用不了）；授权有却接不住滚轮、别的改滚轮的
 //   工具开着时页脚橙字说；
@@ -22,6 +24,13 @@ struct SmoothScrollTab: View {
   @AppStorage(Prefs.smoothScrollSpeed) private var speed = 100
   @AppStorage(Prefs.smoothScrollReverseVertical) private var reverseVertical = false
   @AppStorage(Prefs.smoothScrollReverseHorizontal) private var reverseHorizontal = false
+  /// 屏幕四条边上拨滚轮做什么（EdgeEffect 的原始值，issue #71）
+  @AppStorage(FingerGesture.Edge.left.wheelEffectKey) private var leftEdge = EdgeEffect.off.rawValue
+  @AppStorage(FingerGesture.Edge.right.wheelEffectKey) private var rightEdge = EdgeEffect.off
+    .rawValue
+  @AppStorage(FingerGesture.Edge.top.wheelEffectKey) private var topEdge = EdgeEffect.off.rawValue
+  @AppStorage(FingerGesture.Edge.bottom.wheelEffectKey) private var bottomEdge = EdgeEffect.off
+    .rawValue
   /// 设置窗重新当 key 时 +1：「权限」组重查（从系统设置授权回来）
   @State private var accessChecks = 0
   /// 别的改滚轮的工具：出现时、设置窗当 key 时现读（不放在初值里：视图每次重建都会求一遍）
@@ -133,6 +142,7 @@ struct SmoothScrollTab: View {
         InfoHeader("方向", info: "反向只管这台 Mac 接的鼠标，不跟着同步；停用的 App 里也不反向。")
       }
       .gated(by: .smoothScroll)
+      edgesSection.gated(by: .smoothScroll)
       excludedSection.gated(by: .smoothScroll)
       permissions(at: .bottom)
       PluginAboutSection(plugin: .smoothScroll)
@@ -189,6 +199,45 @@ struct SmoothScrollTab: View {
       Double(min(max(value.wrappedValue, range.lowerBound), range.upperBound))
     } set: {
       value.wrappedValue = Int(($0 / Double(step)).rounded()) * step
+    }
+  }
+
+  // MARK: 屏幕边上的滚轮
+
+  private var edgesSection: some View {
+    Section {
+      ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
+        Picker(selection: edgeBinding(edge)) {
+          ForEach(SmoothScroll.wheelEffects, id: \.self) { Text(plain: $0.title).tag($0) }
+        } label: {
+          Text(plain: edge.title)
+        }
+      }
+    } header: {
+      InfoHeader(
+        "屏幕边上的滚轮",
+        info:
+          "鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 ⌘ ⌥ ⌃ ⇧ 时、在下面停用的 App 里照常滚。打开了 设置 › 刘海岛 › 音量与亮度 时显示在刘海上。"
+      )
+      .settingsAnchor(.smoothEdges)
+    } footer: {
+      SectionFootnote("右边常贴着窗口的滚动条；上边（菜单栏）最不容易碰到。")
+    }
+  }
+
+  private func edgeBinding(_ edge: FingerGesture.Edge) -> Binding<EdgeEffect> {
+    let stored: Binding<String> =
+      switch edge {
+      case .left: $leftEdge
+      case .right: $rightEdge
+      case .top: $topEdge
+      case .bottom: $bottomEdge
+      }
+    return Binding {
+      let effect = EdgeEffect(rawValue: stored.wrappedValue) ?? .off
+      return SmoothScroll.wheelEffects.contains(effect) ? effect : .off
+    } set: {
+      stored.wrappedValue = $0.rawValue
     }
   }
 

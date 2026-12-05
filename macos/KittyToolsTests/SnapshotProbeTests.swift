@@ -6069,8 +6069,8 @@ struct SnapshotProbeTests {
       size: NSSize(width: 640, height: 640), dark: false, to: "\(out)/bt-settings-any.png")
   }
 
-  /// 设置 › 平滑滚动整页：没授权、默认值（浅 / 深），授权了、调过两条滑块、上下反向、停用了两个 App、系统关着「自然滚动」、
-  /// 有别的改滚轮的工具开着（橙字）。几秒，图以 smooth- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/smoothScrollSettings()'。
+  /// 设置 › 平滑滚动整页：没授权、默认值（浅 / 深），授权了、调过两条滑块、上下反向、屏幕边上的滚轮左边亮度 / 右边音量（issue #71）、
+  /// 停用了两个 App、系统关着「自然滚动」、有别的改滚轮的工具开着（橙字）。几秒，图以 smooth- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/smoothScrollSettings()'。
   /// 偏好读临时偏好域；授权、别的工具、系统方向、停用名单都传固定的
   @Test(.enabled(if: directory != nil)) func smoothScrollSettings() throws {
     let out = try #require(Self.directory)
@@ -6086,19 +6086,21 @@ struct SnapshotProbeTests {
         SmoothScrollTab(
           smoothScroll: scroll, authorized: false, others: [], natural: true, excluded: []
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1000), dark: dark,
+        size: NSSize(width: 640, height: 1250), dark: dark,
         to: "\(out)/smooth-settings\(dark ? "-dark" : "").png")
     }
     prefs.set(80, forKey: Prefs.smoothScrollStrength)
     prefs.set(150, forKey: Prefs.smoothScrollSpeed)
     prefs.set(true, forKey: Prefs.smoothScrollReverseVertical)
+    prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.wheelEffectKey)
+    prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.wheelEffectKey)
     for dark in [false, true] {
       try snapshot(
         SmoothScrollTab(
           smoothScroll: scroll, authorized: true, others: ["另一个滚轮工具"], natural: false,
           excluded: ["com.apple.TextEdit", "com.apple.Preview"]
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1100), dark: dark,
+        size: NSSize(width: 640, height: 1350), dark: dark,
         to: "\(out)/smooth-settings-any\(dark ? "-dark" : "").png")
     }
   }

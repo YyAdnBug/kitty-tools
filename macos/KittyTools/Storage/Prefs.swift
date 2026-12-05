@@ -498,6 +498,10 @@ enum Prefs {
   nonisolated static let smoothScrollReverseVertical = "smoothScrollReverseVertical"
   nonisolated static let smoothScrollReverseHorizontal = "smoothScrollReverseHorizontal"
   nonisolated static let smoothScrollExcluded = "smoothScrollExcluded"
+  /// 平滑滚动：鼠标指针顶在屏幕某条边上时拨滚轮做什么（issue #71，2026-12-05）：四个键「smoothScrollEdgeLeft」…
+  /// （FingerGesture.Edge.wheelEffectKey，EdgeEffect 的原始值，只认 off / brightness / volume），默认 off，下面 defaults 里一起注册。
+  /// 跟着导出；留在本机不同步（SettingsSync.localKeys：跟着这台的屏幕和鼠标，右边常贴着滚动条）
+  nonisolated static let smoothScrollEdge = "smoothScrollEdge"
   /// App 快捷键（插件，2026-11-17）：按住 ⌘ 叫出来（默认开）、按住多久（毫秒，AppShortcuts.delayChoices，默认 1000；
   /// 读它走 AppShortcuts.delay，认不出的按 1 秒）。跟着导出、同步
   nonisolated static let appShortcutsHold = "appShortcutsHold"
@@ -913,6 +917,7 @@ enum Prefs {
         current
       }
       .merging(EdgeSlide.defaults) { current, _ in current }
+      .merging(SmoothScroll.edgeDefaults) { current, _ in current }
   }
 
   /// 截图工具栏贴选区右边（screenshotToolbarAlign 不是 center 都算靠右：没存过、认不出来按默认）

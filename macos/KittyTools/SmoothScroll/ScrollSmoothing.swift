@@ -11,6 +11,8 @@
 // - 怎么滑（Motion）：每格加进「还没滚完的」，按屏幕刷新一帧帧放出去，每帧放剩下的 1 - e^(-dt/τ)（先快后慢），τ 由「平滑程度」
 //   定；剩不到一个点就一次放完、停下。像素只能整数地发，零头攒着下一帧补：放出去的加起来一点不差。
 //   往回拨一格把没滚完的扔掉、马上往回走；但紧跟在一串里的单独一格反向当成滚轮抖了一下，不理（Bounce）。
+// - 屏幕边上的滚轮（issue #71，edgeStep / edge）：指针顶在设了动作的那条外沿上时，一格一格的鼠标滚轮换成调一档亮度或音量
+//   （ScrollTap 吞掉这一格、主线程发系统的音量 / 亮度键，SmoothScroll.edgeScrolled）；按着修饰键、停用的 App、触控板、妙控鼠标照常。
 // ponytail: 每行 40 点、一格至少一行是按浏览器内核的换算定的，没拿真鼠标量过系统给的行数（SmoothScrollProbeTests 的
 // record() 能量）；量出来不对就改 pointsPerLine 和 lines(_:)。
 
@@ -99,6 +101,54 @@ nonisolated enum ScrollSmoothing {
   /// 一格至少按一行算：系统的加速在慢慢拨时可能给不到一行
   static func lines(_ value: Double) -> Double {
     value == 0 ? 0 : (value < 0 ? -1 : 1) * max(abs(value), 1)
+  }
+
+  // MARK: 屏幕边上的滚轮（issue #71）
+
+  /// 离屏幕外沿多近算「顶在边上」（点）：指针推到边上就停在最边上那一两个点里
+  static let edgeWidth: CGFloat = 2
+
+  /// 这一格要不要换成调一档（issue #71）：一格一格的鼠标滚轮、没按修饰键、前台没停用、拨的是上下那个滚轮才换；返回调高（+1）还是
+  /// 调低（-1），nil = 照常滚。按手上的方向算——往前拨（远离自己）是调高，不管「自然滚动」：inverted 是滚轮上「方向已经按
+  /// 自然滚动翻过」的标记（ScrollTap.invertedField），翻过的翻回来；也不管插件里的反向开关
+  static func edgeStep(_ wheel: Wheel, inverted: Bool, excluded: Bool) -> Int? {
+    guard !excluded, !wheel.continuous, !wheel.phased, !wheel.option, !wheel.shift, !wheel.command,
+      wheel.dy != 0
+    else { return nil }
+    return (inverted ? -wheel.dy : wheel.dy) > 0 ? 1 : -1
+  }
+
+  /// 指针顶在哪条外沿上（issue #71）：在某块屏里、离它这条边不到 edgeWidth 点，且这条边外面紧挨着的不是别的屏（两块屏相接的
+  /// 那一段不算）；角上几条都沾到时先看离得近的。只认设了动作的边（wanted），离得近的那条没设就看另一条。
+  /// displays 是全局坐标（左上角是主屏的左上角，y 往下，同 CGEvent.location），由 globalFrames 换好
+  static func edge(at point: CGPoint, displays: [CGRect], wanted: Set<FingerGesture.Edge>)
+    -> FingerGesture.Edge?
+  {
+    guard !wanted.isEmpty, let screen = displays.first(where: { $0.contains(point) }) else {
+      return nil
+    }
+    // 每条边：离它多远、它外面紧挨着的一点（CGRect 右、下两边是开的：外面那一点就是 maxX / maxY 本身）
+    let sides: [(edge: FingerGesture.Edge, distance: CGFloat, outside: CGPoint)] = [
+      (.left, point.x - screen.minX, CGPoint(x: screen.minX - 1, y: point.y)),
+      (.right, screen.maxX - point.x, CGPoint(x: screen.maxX, y: point.y)),
+      (.top, point.y - screen.minY, CGPoint(x: point.x, y: screen.minY - 1)),
+      (.bottom, screen.maxY - point.y, CGPoint(x: point.x, y: screen.maxY)),
+    ]
+    return
+      sides
+      .filter { side in
+        wanted.contains(side.edge) && side.distance < edgeWidth
+          && !displays.contains { $0.contains(side.outside) }
+      }
+      .min { $0.distance < $1.distance }?.edge
+  }
+
+  /// 各块屏在 AppKit 里的 frame（左下角原点、y 往上，第一块是主屏）换成全局坐标（左上角原点、y 往下）
+  static func globalFrames(_ frames: [CGRect]) -> [CGRect] {
+    guard let main = frames.first else { return [] }
+    return frames.map {
+      CGRect(x: $0.minX, y: main.maxY - $0.maxY, width: $0.width, height: $0.height)
+    }
   }
 
   // MARK: 停用的 App

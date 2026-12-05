@@ -8646,6 +8646,23 @@
         }
       }
     },
+    "search.smoothScroll.edges" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edge,Left,Right,Top,Bottom,Menu bar,Brightness,Volume,Scroll wheel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "边缘,左边,右边,上边,下边,菜单栏,亮度,音量,滚轮"
+          }
+        }
+      }
+    },
     "search.smoothScroll.excluded" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -18886,6 +18903,16 @@
         }
       }
     },
+    "右边常贴着窗口的滚动条；上边（菜单栏）最不容易碰到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window scroll bars often sit along the right edge; the top (menu bar) is the hardest to hit by accident."
+          }
+        }
+      }
+    },
     "右键 zip、7z、rar、tar.gz、iso、dmg 这类压缩包；带密码的 zip、dmg 会先问密码" : {
       "localizations" : {
         "en" : {
@@ -23238,6 +23265,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No eyes peek from the edges either; the title still wiggles. With Reduce Motion on in System Settings, none of these animations play and the title doesn’t wiggle."
+          }
+        }
+      }
+    },
+    "屏幕边上的滚轮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll Wheel at Screen Edges"
           }
         }
       }
@@ -51980,12 +52017,12 @@
         }
       }
     },
-    "鼠标单独反向（妙控鼠标也行），触控板不变" : {
+    "鼠标单独反向（妙控鼠标也行），触控板不变；指针顶在屏幕边上拨滚轮能调亮度、音量" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reverse the mouse on its own (Magic Mouse too); the trackpad stays the same"
+            "value" : "Reverse the mouse on its own (Magic Mouse too) while the trackpad stays the same; scroll with the pointer against a screen edge to change brightness or volume"
           }
         }
       }
@@ -52026,6 +52063,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reverse horizontal mouse scrolling"
+          }
+        }
+      }
+    },
+    "鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 ⌘ ⌥ ⌃ ⇧ 时、在下面停用的 App 里照常滚。打开了 设置 › 刘海岛 › 音量与亮度 时显示在刘海上。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the pointer pushed against an edge of the screen, each notch of the wheel changes brightness or volume by one step; rolling it away from you turns it up. With several displays only the outer edges count, and the wheel scrolls as usual where two displays meet. Only notched mouse wheels: while you hold ⌘ ⌥ ⌃ ⇧, or in the apps turned off below, the wheel scrolls as usual. With Settings › Notch › Volume & Brightness on, the levels show on the Notch."
           }
         }
       }

@@ -6,6 +6,9 @@
 //   刚给 / 刚收回，拦截可能在睡着时被系统停了而通知没到
 // - 授权显示有、拦截却建不起来（Dev 版重签后系统记的还是旧的那份），或者端口自己失效了：记成 failed，不每次偏好变化都重起，
 //   等下一次 refresh
+// - 屏幕边上的滚轮（issue #71）：哪几条边设了动作、各块屏在哪（换屏、改分辨率时跟上）写给滚动线程；它认出来一格就投回
+//   edgeScrolled，照这条边的动作发一下系统的亮度 / 音量键。偏好四个键 smoothScrollEdgeLeft…（wheelEffectKey），默认关，
+//   跟着这台 Mac 的屏幕和鼠标、不同步（SettingsSync.localKeys）
 // - Kitty 自己要一格一格滚轮的面板当 key 时（启动台：一格一页；截图框选：一格换一层）当成停用（pausesSmoothing）：
 //   这两块面板不激活本 App，前台还是别的 App
 
@@ -56,6 +59,9 @@ import Synchronization
       self, selector: #selector(keyChanged), name: NSWindow.didBecomeKeyNotification, object: nil)
     local.addObserver(
       self, selector: #selector(keyChanged), name: NSWindow.didResignKeyNotification, object: nil)
+    local.addObserver(
+      self, selector: #selector(screensChanged),
+      name: NSApplication.didChangeScreenParametersNotification, object: nil)
     // 本 App 几乎从不在前台：分布式通知要 deliverImmediately，不然被系统压着等下次激活（同 MediaKeys）
     DistributedNotificationCenter.default().addObserver(
       self, selector: #selector(accessibilityChanged), name: .init("com.apple.accessibility.api"),
@@ -77,6 +83,9 @@ import Synchronization
     }
     push()
   }
+
+  /// 接上 / 拔掉屏幕、改了分辨率和排列：屏幕边上的滚轮认的外沿跟上
+  @objc private func screensChanged() { push() }
 
   /// 系统设置里改了辅助功能的名单：这一刻读授权可能还是旧的，等一秒再重建
   @objc nonisolated private func accessibilityChanged() {
@@ -146,9 +155,35 @@ import Synchronization
     status = .failed
   }
 
-  /// 设置、前台 App 停没停用写给滚动线程（没变不写）
+  /// 屏幕边上拨滚轮能做的（issue #71）：关、亮度、音量（触控板手势那几种别的不要）
+  static let wheelEffects: [EdgeEffect] = [.off, .brightness, .volume]
+
+  /// 注册的默认值（Prefs.defaults 并进去）：四条边都关
+  static var edgeDefaults: [String: Any] {
+    Dictionary(
+      uniqueKeysWithValues: FingerGesture.Edge.allCases.map {
+        ($0.wheelEffectKey, EdgeEffect.off.rawValue as Any)
+      })
+  }
+
+  /// 屏幕这条边上拨滚轮做什么：偏好里是别的、认不出的都当关
+  static func wheelEffect(_ edge: FingerGesture.Edge, in defaults: UserDefaults) -> EdgeEffect {
+    let effect = EdgeEffect(rawValue: defaults.string(forKey: edge.wheelEffectKey) ?? "") ?? .off
+    return wheelEffects.contains(effect) ? effect : .off
+  }
+
+  /// 滚动线程认出指针顶在边上拨了一格（issue #71）：照这条边设的动作发一下系统的亮度 / 音量键（同触控板手势的边缘滑动：
+  /// 刘海岛插件开着「音量和亮度」时岛上显示，不然是系统自己的提示）。现读偏好：滚动线程只知道哪几条边开着
+  static func edgeScrolled(_ edge: FingerGesture.Edge, step: Int) {
+    wheelEffect(edge, in: .standard).perform(steps: step, fine: false)
+  }
+
+  /// 设置、前台 App 停没停用、屏幕边上的滚轮写给滚动线程（没变不写）
   private func push() {
     let settings = Self.settings(defaults)
+    let edges = Set(
+      FingerGesture.Edge.allCases.filter { Self.wheelEffect($0, in: defaults) != .off })
+    let displays = ScrollSmoothing.globalFrames(NSScreen.screens.map(\.frame))
     let excluded =
       pausingPanel != nil
       || ScrollSmoothing.isExcluded(
@@ -157,6 +192,8 @@ import Synchronization
     shared.state.withLock {
       if $0.settings != settings { $0.settings = settings }
       if $0.excluded != excluded { $0.excluded = excluded }
+      if $0.edges != edges { $0.edges = edges }
+      if $0.displays != displays { $0.displays = displays }
     }
   }
 
@@ -181,5 +218,12 @@ import Synchronization
   /// 系统设置里的「自然滚动」开着没有（鼠标和触控板是同一个开关；没存过 = 开着）
   static var naturalScrolling: Bool {
     UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
+  }
+}
+
+extension FingerGesture.Edge {
+  /// 屏幕这条边上拨滚轮做什么的偏好键（issue #71）：「smoothScrollEdgeLeft」…，值是 EdgeEffect 的原始值（只认关 / 亮度 / 音量）
+  nonisolated var wheelEffectKey: String {
+    Prefs.smoothScrollEdge + rawValue.prefix(1).uppercased() + rawValue.dropFirst()
   }
 }

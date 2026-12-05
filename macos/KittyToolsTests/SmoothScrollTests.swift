@@ -1,5 +1,6 @@
 // 平滑滚动（插件，2026-11-17）：哪些滚轮归它管、修饰键和反向、滚多远、怎么滑（指数逼近、整数像素不丢）、滚轮抖一下不理、
-// 停用的 App、别的改滚轮的工具、设置页的橙字。平时的单测不建拦截、不发事件。
+// 停用的 App、别的改滚轮的工具、设置页的橙字、屏幕边上的滚轮（issue #71：认外沿、哪一格换成调一档、四条边的偏好）。
+// 平时的单测不建拦截、不发事件。
 // 另有两个按需的实机自检（要测试宿主有「辅助功能」授权；**跑之前先跟用户说一声**）：
 // - liveProbe（TEST_RUNNER_KITTY_LIVE_SMOOTH_SCROLL=1）：真的起滚动线程、建拦截（探针模式：真的滚轮原样放过），发几个带探针
 //   记号的**合成**滚轮事件，量第一帧多快出来、一共滑多远、主线程卡住半秒时帧还在不在出、停了之后线程退没退。帧也带记号、
@@ -488,6 +489,83 @@ struct SmoothScrollTests {
     #expect(SettingsReset.differs(SmoothScrollTab.resetKeys, in: defaults))
     _ = SettingsReset.reset(SmoothScrollTab.resetKeys, in: defaults, domain: suite)
     #expect(SmoothScroll.settings(defaults) == S.Settings(reverseVertical: true))
+  }
+
+  // MARK: 屏幕边上的滚轮（issue #71）
+
+  /// AppKit 的 frame 换成全局坐标；认外沿：两块屏相接的那段不算、角上先看近的那条、只认设了动作的、离边 2 点以内
+  @Test func edgesAreOuterSidesOnly() {
+    // 主屏 1440×900；右边接一块 1920×1080（底对齐）；主屏上面还有一块 1440×900
+    let displays = S.globalFrames([
+      CGRect(x: 0, y: 0, width: 1440, height: 900),
+      CGRect(x: 1440, y: 0, width: 1920, height: 1080),
+      CGRect(x: 0, y: 900, width: 1440, height: 900),
+    ])
+    #expect(
+      displays == [
+        CGRect(x: 0, y: 0, width: 1440, height: 900),
+        CGRect(x: 1440, y: -180, width: 1920, height: 1080),
+        CGRect(x: 0, y: -900, width: 1440, height: 900),
+      ])
+    let all = Set(FingerGesture.Edge.allCases)
+    func edge(_ x: CGFloat, _ y: CGFloat, _ wanted: Set<FingerGesture.Edge> = all)
+      -> FingerGesture.Edge?
+    {
+      S.edge(at: CGPoint(x: x, y: y), displays: displays, wanted: wanted)
+    }
+    #expect(edge(0, 450) == .left)
+    #expect(edge(1.5, 450) == .left)
+    #expect(edge(2, 450) == nil)
+    #expect(edge(3359.5, 500) == .right)
+    #expect(edge(700, -900) == .top)
+    #expect(edge(700, 899) == .bottom)
+    // 主屏右边接着另一块、上边接着另一块，右边那块的左边整段贴着别的屏：都不算
+    #expect(edge(1439, 450) == nil)
+    #expect(edge(700, 0) == nil)
+    #expect(edge(1440, -100) == nil)
+    // 角上：先看离得近的；它没设动作就看另一条
+    #expect(edge(0, 899) == .left)
+    #expect(edge(0, 899, [.bottom]) == .bottom)
+    #expect(edge(0, 450, [.right]) == nil)
+    #expect(edge(0, 450, []) == nil)
+    // 不在任何一块屏里
+    #expect(edge(-50, 450) == nil)
+  }
+
+  /// 哪一格换成调一档：只要一格一格的鼠标滚轮、不带修饰键、没停用、拨的是上下那个；往前拨是调高，自然滚动翻过的翻回来
+  @Test func edgeStepFollowsTheHand() {
+    #expect(S.edgeStep(S.Wheel(dy: 1), inverted: false, excluded: false) == 1)
+    #expect(S.edgeStep(S.Wheel(dy: -3), inverted: false, excluded: false) == -1)
+    #expect(S.edgeStep(S.Wheel(dy: -1), inverted: true, excluded: false) == 1)
+    #expect(S.edgeStep(S.Wheel(dy: 1), inverted: false, excluded: true) == nil)
+    #expect(S.edgeStep(S.Wheel(dx: 1), inverted: false, excluded: false) == nil)
+    #expect(S.edgeStep(S.Wheel(continuous: true, dy: 1), inverted: false, excluded: false) == nil)
+    #expect(S.edgeStep(S.Wheel(phased: true, dy: 1), inverted: false, excluded: false) == nil)
+    for wheel in [
+      S.Wheel(dy: 1, option: true), S.Wheel(dy: 1, shift: true), S.Wheel(dy: 1, command: true),
+    ] {
+      #expect(S.edgeStep(wheel, inverted: false, excluded: false) == nil)
+    }
+  }
+
+  /// 四条边的偏好：键名、默认关、只认关 / 亮度 / 音量（别的当关）、留在本机不同步（临时偏好域）
+  @Test func edgePreferences() throws {
+    #expect(FingerGesture.Edge.left.wheelEffectKey == "smoothScrollEdgeLeft")
+    #expect(FingerGesture.Edge.bottom.wheelEffectKey == "smoothScrollEdgeBottom")
+    let suite = "smooth-scroll-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    for edge in FingerGesture.Edge.allCases {
+      #expect(Prefs.defaults[edge.wheelEffectKey] as? String == EdgeEffect.off.rawValue)
+      #expect(SettingsSync.localKeys.contains(edge.wheelEffectKey))
+      #expect(SmoothScroll.wheelEffect(edge, in: defaults) == .off)
+    }
+    defaults.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.wheelEffectKey)
+    defaults.set(EdgeEffect.switchApps.rawValue, forKey: FingerGesture.Edge.top.wheelEffectKey)
+    defaults.set("later", forKey: FingerGesture.Edge.left.wheelEffectKey)
+    #expect(SmoothScroll.wheelEffect(.right, in: defaults) == .volume)
+    #expect(SmoothScroll.wheelEffect(.top, in: defaults) == .off)
+    #expect(SmoothScroll.wheelEffect(.left, in: defaults) == .off)
   }
 
   // MARK: 按需的实机自检
