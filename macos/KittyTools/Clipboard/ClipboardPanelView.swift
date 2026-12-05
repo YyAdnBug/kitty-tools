@@ -268,10 +268,13 @@ struct ClipboardPanelView: View {
   private var placeholder: String {
     let text: LocalizedStringResource =
       switch model.palette {
+      case .filters where !model.showsHistory: "筛选形态、来源"
       case .filters: "筛选范围、收藏夹、类型、来源"
       // 子列表只有「移到收藏夹」这一个
       case .actions: model.submenuTitle == nil ? "搜索操作" : "搜索收藏夹"
       case .groups: "搜索收藏夹"
+      // 剪贴板关着、只剩片段时（2026-12-05）
+      case nil where !model.showsHistory: model.tokens.isEmpty ? "搜索片段，Tab 筛选" : "搜索"
       case nil: model.tokens.isEmpty ? "搜索剪贴板，Tab 筛选" : "搜索"
       }
     return String(localized: text)
@@ -479,20 +482,23 @@ struct ClipboardPanelView: View {
       Button(action: { model.pasteSelection() }) {
         hint(ClipboardPanelModel.PasteMode(items).verb, key: "↩", primary: true)
       }
-      Button(action: { model.toggleFavorite(ids) }) {
-        hint(items.allSatisfy(\.favorite) ? "取消收藏" : "收藏", key: "⌘D")
+      // 收藏、收藏夹是剪贴板的：只剩片段时没有（2026-12-05）
+      if model.showsHistory {
+        Button(action: { model.toggleFavorite(ids) }) {
+          hint(items.allSatisfy(\.favorite) ? "取消收藏" : "收藏", key: "⌘D")
+        }
+        Button {
+          model.palette = model.palette == .groups ? nil : .groups
+        } label: {
+          Text("收藏夹…").foregroundStyle(.primary).contentShape(.rect)
+        }
+        .onGeometryChange(for: CGFloat.self) {
+          $0.frame(in: .named(Self.space)).minX
+        } action: {
+          groupsButtonX = $0
+        }
+        .accessibilityAddTraits(model.palette == .groups ? .isSelected : [])
       }
-      Button {
-        model.palette = model.palette == .groups ? nil : .groups
-      } label: {
-        Text("收藏夹…").foregroundStyle(.primary).contentShape(.rect)
-      }
-      .onGeometryChange(for: CGFloat.self) {
-        $0.frame(in: .named(Self.space)).minX
-      } action: {
-        groupsButtonX = $0
-      }
-      .accessibilityAddTraits(model.palette == .groups ? .isSelected : [])
       Button(action: { model.delete(ids) }) { hint("删除", key: "⌘⌫", danger: true) }
       Button(action: { model.multiSelection = [] }) { hint("取消", key: "Esc") }
     }
@@ -517,7 +523,7 @@ struct ClipboardPanelView: View {
   }
 
   private func countText(_ count: Int) -> LocalizedStringResource {
-    let total = model.store.items.count
+    let total = model.totalCount
     return count == total ? "\(total) 条" : "\(count) / \(total) 条"
   }
 }
@@ -1048,7 +1054,9 @@ private struct ClipListRow: View, Equatable {
         model.select(item)
         model.toggleQuickLook()
       }
-      Button(item.favorite ? "取消收藏" : "收藏") { model.toggleFavorite([item.id]) }
+      if model.showsHistory {
+        Button(item.favorite ? "取消收藏" : "收藏") { model.toggleFavorite([item.id]) }
+      }
     }
     // 右键菜单和 ⌘K 同一份动作（体检 B12）；包成视图：菜单打开时才算，不在每次画行时建一遍。挂在无障碍那几样外面
     // （同原来）：在合并朗读的元素里面的话，旁白 VO-⇧-M 可能打不开

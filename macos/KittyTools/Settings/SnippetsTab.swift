@@ -18,6 +18,8 @@ struct SnippetsTab: View {
     Form {
       Section {
         FeatureToggle(feature: .snippets, inPage: true)
+        // 「片段」的快捷键（默认没设）：跳到快捷键页那一节（产品体检 B5）
+        HotKeysLink(feature: .snippets).gated(by: .snippets)
       }
       SnippetExpandSection(store: store, expander: expander, editSnippet: editSnippet)
         .gated(by: .snippets)

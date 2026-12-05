@@ -23,7 +23,7 @@ extension LauncherModel {
       paste { Paster.write(string: address, record: true) }
     case .clip:
       close()
-      openClipboard(item.target)
+      openClipboard(item.target, item.isSnippetsClip)
     case .translate:
       close()
       translate(item.target)
@@ -557,7 +557,8 @@ extension LauncherModel {
     let features = features
     if features.contains(.translate), let text = Self.translateQuery(query) { return text }
     let query = query.trimmingCharacters(in: .whitespaces)
-    guard !features.contains(.clipboard) || Self.clipQuery(query) == nil, commandRequest == nil
+    guard !features.contains(.clipboard) || Self.clipQuery(query) == nil,
+      !features.contains(.snippets) || Self.snippetQuery(query) == nil, commandRequest == nil
     else { return "" }
     return fileRequest.map { $0.terms.joined(separator: " ") } ?? query
   }

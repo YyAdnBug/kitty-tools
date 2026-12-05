@@ -145,6 +145,34 @@ import Observation
     now - queriedAt < LauncherModel.typingGap
   }
   var scope = Scope.all { didSet { restartBrowsing() } }
+  /// 剪贴板历史、片段两个功能此刻开没开（2026-12-05 片段成了单独的功能，PLAN §10「片段开关」）：AppDelegate 每次呼出前设，
+  /// 截图自检、单测直接设。剪贴板关着时面板里只剩片段（范围锁在片段，收藏、收藏夹、普通历史都不出现）；片段关着时面板里
+  /// 看不到片段（片段范围、⌘N、存为 / 移出片段、关键词都没有，只是片段、不是收藏的条目不列）
+  var showsHistory = true { didSet { normalizeScope() } }
+  var showsSnippets = true { didSet { normalizeScope() } }
+
+  /// 范围的起点：复位、删掉范围标签、再选一次已选的范围都回到它。剪贴板关着时是片段
+  var homeScope: Scope { showsHistory ? .all : .snippets }
+
+  /// 这会儿能切的范围（⇧Tab、筛选面板）
+  var scopes: [Scope] {
+    switch (showsHistory, showsSnippets) {
+    case (true, true): Scope.allCases
+    case (true, false): [.all, .favorites]
+    case (false, _): [.snippets]
+    }
+  }
+
+  /// 底栏「N / 总数」的总数：这会儿面板里看得到的全部（只剩片段时是片段数；片段关着时不算只是片段的）
+  var totalCount: Int {
+    if !showsHistory { return store.items.count(where: \.isSnippet) }
+    if !showsSnippets { return store.items.count { !$0.isSnippet || $0.favorite } }
+    return store.items.count
+  }
+
+  private func normalizeScope() {
+    if !scopes.contains(scope) { scope = homeScope }
+  }
   /// nil = 全部类型。选了图片 / 文件就清掉形态筛选（形态只对文本有意义）
   var kind: ClipItem.Kind? {
     didSet {
@@ -251,8 +279,11 @@ import Observation
     // 范围是「全部」、没有筛选时就是搜索结果，不再逐条判断（每次按键要取好几次，800 条一次约 1 ms）
     guard
       scope != .all || kind != nil || form != nil || sourceBundleID != nil || groupFilter != .all
+        || !showsSnippets
     else { return found }
     return found.filter { item in
+      // 片段关着：只是片段的不列（又是收藏的照收藏列）
+      if !showsSnippets, item.isSnippet, !item.favorite { return false }
       switch scope {
       case .all: break
       case .favorites: guard item.favorite else { return false }
@@ -291,13 +322,13 @@ import Observation
 
   /// 片段范围第一行的「＋ 新建片段」：片段范围里搜索 / 筛选没有结果时不画，让位给「没有匹配的条目」和清除按钮
   func showsNewSnippetRow(in items: [ClipItem]) -> Bool {
-    scope == .snippets && !(items.isEmpty && isFiltered)
+    scope == .snippets && showsSnippets && !(items.isEmpty && isFiltered)
   }
 
   /// 空态的「清除搜索和筛选」：不像 reset() 那样提交删除、关对话框
   func clearSearchAndFilters() {
     query = ""
-    scope = .all
+    scope = homeScope
     kind = nil
     form = nil
     sourceBundleID = nil
@@ -326,7 +357,9 @@ import Observation
   /// 来源 App 筛选的候选（出现过的 App，按条目数多→少）
   var sources: [(bundleID: String, name: String, count: Int)] {
     var counts: [String: (name: String, count: Int)] = [:]
-    for item in store.items {
+    // 只数面板里看得到的：只剩片段时只数片段，片段关着时不数只是片段的
+    for item in store.items
+    where (showsHistory || item.isSnippet) && (showsSnippets || !item.isSnippet || item.favorite) {
       guard let id = item.sourceBundleID else { continue }
       counts[id, default: (item.sourceTitle ?? id, 0)].count += 1
     }
@@ -340,7 +373,7 @@ import Observation
   /// 生效的范围 / 筛选，按 范围 → 类型或形态 → 来源 → 收藏夹 排
   var tokens: [Token] {
     var tokens: [Token] = []
-    if scope != .all { tokens.append(Token(kind: .scope, title: scope.title)) }
+    if scope != homeScope { tokens.append(Token(kind: .scope, title: scope.title)) }
     if let form {
       tokens.append(Token(kind: .type, title: form.title))
     } else if let kind {
@@ -362,7 +395,7 @@ import Observation
   func remove(_ token: Token.Kind) {
     armsLastToken = false
     switch token {
-    case .scope: scope = .all
+    case .scope: scope = homeScope
     case .type:
       form = nil
       kind = nil
@@ -371,9 +404,10 @@ import Observation
     }
   }
 
-  /// ⇧Tab：范围在 全部 → 收藏 → 片段 之间循环
+  /// ⇧Tab：范围在 全部 → 收藏 → 片段 之间循环（片段关着时只有前两个；剪贴板关着时只有片段，不动）
   func cycleScope() {
-    let all = Scope.allCases
+    let all = scopes
+    guard all.count > 1 else { return }
     palette = nil
     scope = all[((all.firstIndex(of: scope) ?? 0) + 1) % all.count]
   }
@@ -538,13 +572,17 @@ import Observation
     // 焦点在放大预览的正文里（不是搜索框）时 ⌘A 是全选那段文字
     case kVK_ANSI_A where query.isEmpty && fieldEditor?.isFieldEditor != false:
       multiSelection = Set(visibleItems.map(\.id))
-    case kVK_ANSI_D: toggleFavorite(targetIDs)
+    case kVK_ANSI_D:
+      guard showsHistory else { return beep() }
+      toggleFavorite(targetIDs)
     case kVK_Delete, kVK_ForwardDelete: delete(targetIDs)
     case kVK_ANSI_Z where store.canUndo: undoDelete()
     case kVK_ANSI_E:
       guard let single = singleTarget, single.kind == .text else { return true }
       dialog = .edit(single.id)
-    case kVK_ANSI_N: dialog = .newSnippet
+    case kVK_ANSI_N:
+      guard showsSnippets else { return beep() }
+      dialog = .newSnippet
     case kVK_ANSI_P: togglePinned()
     case kVK_ANSI_Comma: openSettings()
     // 按类型的动作（体检 B14 D2）：不适用时提示音
@@ -848,12 +886,12 @@ import Observation
   }
 
   /// 粘贴 / 收起面板时：写进剪贴板的那条挪到最前，合成的记一条新历史（时间按现在，排在最前也按时间对得上；
-  /// 菜单栏暂停记录时不记新的，D4）
+  /// 菜单栏暂停记录时不记新的，D4；剪贴板关着、只剩片段时也不记，同 AppDelegate.recordsClipboard，2026-12-05）
   private func remember(_ entry: Payload.Entry?) {
     switch entry {
     case .existing(let id): store.bump(id)
     case .new(var item):
-      guard !isRecordingPaused else { return }
+      guard showsHistory, !isRecordingPaused else { return }
       item.copiedAt = .now
       store.record(item)
     case nil: break
@@ -1206,6 +1244,7 @@ import Observation
 
   /// ⌘D / 收藏按钮：取消收藏同时移出收藏夹，备注不动（体检 A1 A3）
   func toggleFavorite(_ ids: Set<UUID>) {
+    guard showsHistory else { return }  // 收藏是剪贴板的：只剩片段时哪里都没有这个按钮
     var expiring = 0
     changingList { expiring = store.toggleFavorite(ids) }
     warnExpiring(expiring)
@@ -1422,27 +1461,29 @@ import Observation
     } else if canPin, targets.contains(where: Self.isPinnable) {
       add("钉到屏幕", "pin", section: 1) { [unowned self] in pin(targets) }
     }
-    // 2 收藏、收藏夹、片段、备注、编辑
-    let favorite = targets.allSatisfy(\.favorite)
-    add(favorite ? "取消收藏" : "收藏", favorite ? "star.slash" : "star", "⌘D", section: 2) {
-      [unowned self] in toggleFavorite(ids)
-    }
-    // 收藏夹：有收藏夹时是一级子列表（当前的 ✓、移出、新建，体检 C3），一个都没有就直接新建
-    if store.groups.isEmpty {
-      add("放进新收藏夹…", "folder.badge.plus", section: 2) { [unowned self] in
-        dialog = .newGroup(ids)
+    // 2 收藏、收藏夹、片段、备注、编辑。收藏和收藏夹是剪贴板的、片段的几项是片段的：那个功能关着就没有（2026-12-05）
+    if showsHistory {
+      let favorite = targets.allSatisfy(\.favorite)
+      add(favorite ? "取消收藏" : "收藏", favorite ? "star.slash" : "star", "⌘D", section: 2) {
+        [unowned self] in toggleFavorite(ids)
       }
-    } else {
-      add("移到收藏夹", "folder", section: 2, id: "groups", submenu: groupItems(for: targets))
+      // 收藏夹：有收藏夹时是一级子列表（当前的 ✓、移出、新建，体检 C3），一个都没有就直接新建
+      if store.groups.isEmpty {
+        add("放进新收藏夹…", "folder.badge.plus", section: 2) { [unowned self] in
+          dialog = .newGroup(ids)
+        }
+      } else {
+        add("移到收藏夹", "folder", section: 2, id: "groups", submenu: groupItems(for: targets))
+      }
     }
-    if let single, single.kind == .text, !single.isSnippet {
+    if showsSnippets, let single, single.kind == .text, !single.isSnippet {
       add("存为片段", "text.badge.star", section: 2) { [unowned self] in
         store.markSnippet(single.id)
       }
     }
-    // 移出片段（体检 C1）：多选时有片段就给
+    // 移出片段（体检 C1）：多选时有片段就给。只剩片段时不给：移出去就成了看不见、到期会清掉的普通历史，要删用删除
     let snippets = Set(targets.filter(\.isSnippet).map(\.id))
-    if !snippets.isEmpty {
+    if showsHistory, showsSnippets, !snippets.isEmpty {
       add("移出片段", "text.badge.minus", section: 2) { [unowned self] in
         removeFromSnippets(snippets)
       }
@@ -1451,7 +1492,7 @@ import Observation
       // 备注：所有条目都能写（体检 A3），不设快捷键（⌘R 给了在访达中显示）
       add("备注…", "note.text", section: 2) { [unowned self] in dialog = .note(single.id) }
       // 片段的关键词：打关键词展开片段开着才有（关键词只在它那里有用）
-      if single.isSnippet, keywordsOn() {
+      if single.isSnippet, showsSnippets, keywordsOn() {
         add("关键词…", "keyboard", section: 2) { [unowned self] in dialog = .keyword(single.id) }
       }
       if single.kind == .text {
@@ -1537,12 +1578,13 @@ import Observation
         title: scope.titleResource, symbol: scope.symbol, detail: "范围",
         isChecked: self.scope == scope,
         id: "scope.\(scope.rawValue)"
-      ) { [unowned self] in self.scope = self.scope == scope ? .all : scope }
+      ) { [unowned self] in self.scope = self.scope == scope ? homeScope : scope }
     }
-    var items = [scopeItem(.favorites)]
+    // 收藏、收藏夹、管理收藏夹是剪贴板的；范围「片段」两个都开着才有（只剩片段时范围就是它）；类型只剩片段时没有（片段都是文字）
+    var items = showsHistory ? [scopeItem(.favorites)] : []
     var groupCounts: [UUID: Int] = [:]
     for item in store.items { if let id = item.groupID { groupCounts[id, default: 0] += 1 } }
-    for group in store.groups {
+    for group in store.groups where showsHistory {
       let isOn = groupFilter == .group(group.id)
       items.append(
         ActionMenu.Item(
@@ -1550,8 +1592,8 @@ import Observation
           isChecked: isOn, id: "group.\(group.id)"
         ) { [unowned self] in groupFilter = isOn ? .all : .group(group.id) })
     }
-    items.append(scopeItem(.snippets))
-    for kind in [ClipItem.Kind.text, .image, .file] {
+    if showsHistory, showsSnippets { items.append(scopeItem(.snippets)) }
+    for kind in [ClipItem.Kind.text, .image, .file] where showsHistory {
       let isOn = self.kind == kind && form == nil
       items.append(
         ActionMenu.Item(
@@ -1582,12 +1624,14 @@ import Observation
           section: 2
         ) { [unowned self] in sourceBundleID = isOn ? nil : source.bundleID })
     }
-    items.append(
-      ActionMenu.Item(
-        title: "管理收藏夹…", symbol: "folder.badge.gearshape", id: "manage", section: 3
-      ) {
-        [unowned self] in dialog = .manageGroups
-      })
+    if showsHistory {
+      items.append(
+        ActionMenu.Item(
+          title: "管理收藏夹…", symbol: "folder.badge.gearshape", id: "manage", section: 3
+        ) {
+          [unowned self] in dialog = .manageGroups
+        })
+    }
     return items
   }
 
@@ -1705,7 +1749,7 @@ import Observation
     }
     pendingCopy = nil
     query = ""
-    scope = .all
+    scope = homeScope
     kind = nil
     form = nil
     sourceBundleID = nil

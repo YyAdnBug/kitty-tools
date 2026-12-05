@@ -529,7 +529,7 @@ struct LauncherTests {
     let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
     var opened: [String] = []
     var hidden = 0
-    model.openClipboard = { opened.append($0) }
+    model.openClipboard = { keyword, snippets in if !snippets { opened.append(keyword) } }
     model.hidePanel = { hidden += 1 }
     model.query = "cb  发票 抬头"
     #expect(model.results.map(\.title) == ["在剪贴板历史里搜索「发票 抬头」"])
@@ -550,6 +550,40 @@ struct LauncherTests {
         && LauncherModel.completion(for: row) == nil)
     model.toggleActions()
     #expect(model.actions.map(\.shortcut) == ["↩"])
+  }
+
+  /// sn（2026-12-05 片段成了单独的功能）：同 cb，呼出面板停在片段；片段关着时没有这一行，剪贴板关着照样有
+  @Test func snippetCommandOpensSnippets() throws {
+    #expect(LauncherModel.snippetQuery("sn") == "")
+    #expect(LauncherModel.snippetQuery("SN  邮箱") == "邮箱")
+    #expect(LauncherModel.snippetQuery("snap") == nil)
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    var opened: [(String, Bool)] = []
+    model.openClipboard = { opened.append(($0, $1)) }
+    model.hidePanel = {}
+    var state = LauncherItem.ActionState()
+    state.features.remove(.clipboard)
+    model.actionState = { state }
+    model.query = "sn 邮箱"
+    #expect(model.results.map(\.title) == ["在片段里搜索「邮箱」"])
+    let row = try #require(model.results.first)
+    #expect(row.isSnippetsClip && row.hotKeyAction == .snippets && row.symbol == "kitty.snippets")
+    model.execute(row)
+    #expect(opened.count == 1 && opened[0] == ("邮箱", true))
+    model.query = "sn"
+    #expect(model.results.first?.title == "打开片段")
+    // cb 跟着剪贴板：剪贴板关着时只有 sn
+    model.query = "cb"
+    #expect(model.results.first?.kind != .clip)
+    state.features.remove(.snippets)
+    model.query = "sn 邮箱"
+    #expect(model.results.first?.isSnippetsClip != true)
+    // 设了快捷键的「sn」命令跟着片段
+    let settings = LauncherCommands.Settings()
+    #expect(
+      LauncherModel.canRun("builtin:sn", settings: settings, scripts: [], features: [.snippets]))
+    #expect(
+      !LauncherModel.canRun("builtin:sn", settings: settings, scripts: [], features: [.clipboard]))
   }
 
   /// N8：⌘K 列出主动作和全部替代动作（连同键位），搜索框过滤，Esc 只关菜单；没有选中项时不打开

@@ -487,7 +487,11 @@ extension AppDelegate {
     // 同步不跟着功能开关起停（设置那部分一直在合）：关着的功能那部分一轮里跳过（featureOn）；打开的那一刻合一轮。
     // 要在下面「没关掉什么就返回」之前：原来写在后面，只打开功能时走不到
     if !turnedOn.isDisjoint(with: Self.syncFeatures.values.joined()) { noteSyncer?.syncNow() }
+    // 剪贴板、片段刚打开：开着（固定着）的面板收起，下次呼出按新开关换样子（面板只在呼出时读两个开关，2026-12-05 评审）
+    if !turnedOn.isDisjoint(with: [.clipboard, .snippets]) { builtClipboardPanel?.hide() }
     guard !turnedOff.isEmpty else { return }
+    // 片段关掉时面板也收（片段范围、⌘N 这些下次呼出时才按开关换；只剩片段的面板更是整个用不了了）
+    if turnedOff.contains(.snippets) { builtClipboardPanel?.hide() }
     if turnedOff.contains(.clipboard) {
       builtClipboardPanel?.hide()
       quickLookPanel.panel?.hide()

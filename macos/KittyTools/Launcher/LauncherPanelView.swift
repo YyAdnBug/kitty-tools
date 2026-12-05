@@ -970,6 +970,8 @@ extension LauncherItem {
       subtitle.isEmpty
         ? String(localized: "launcher.kind.calculation", defaultValue: "计算", comment: "启动器行右侧的类型")
         : subtitle
+    case .clip where isSnippetsClip:
+      String(localized: "launcher.kind.snippets", defaultValue: "片段", comment: "启动器行右侧的类型")
     case .clip:
       String(localized: "launcher.kind.clipboard", defaultValue: "剪贴板", comment: "启动器行右侧的类型")
     case .process:

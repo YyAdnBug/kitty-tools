@@ -292,6 +292,13 @@ extension LauncherModel {
       results = [Self.clipItem(keyword)]
       return
     }
+    // 「sn 词」同上，搜片段（2026-12-05）
+    if features.contains(.snippets), allowed("builtin:sn"),
+      let keyword = Self.snippetQuery(command), command.count > 2
+    {
+      results = [Self.clipItem(keyword, snippets: true)]
+      return
+    }
     // 「提醒 …」（带空格）只列提醒：能认出时间的先是「建一条」，再是已有的提醒（D2 D4）；单输「提醒」出补全提示
     if features.contains(.reminders), allowed("builtin:reminder"),
       let rest = ReminderPhrase.query(command)
@@ -342,8 +349,10 @@ extension LauncherModel {
     let filePrompts = FileSearch.promptItems(for: typed)
     let systemPrompts = SystemCommands.promptItems(for: typed)
     let clip =
-      features.contains(.clipboard) && allowed("builtin:cb") && Self.clipQuery(typed) != nil
-      ? [Self.clipItem("")] : []
+      (features.contains(.clipboard) && allowed("builtin:cb") && Self.clipQuery(typed) != nil
+        ? [Self.clipItem("")] : [])
+      + (features.contains(.snippets) && allowed("builtin:sn") && Self.snippetQuery(typed) != nil
+        ? [Self.clipItem("", snippets: true)] : [])
     let fy = Self.translatePrompts(for: features.contains(.translate) ? typed : "")
     let currency = ExchangeRates.promptItems(for: typed)
     // 「新建提醒…」提示排在本地结果后面：输「提醒」想打开系统「提醒事项」的，↩ 照旧打开它
@@ -861,20 +870,35 @@ extension LauncherModel {
   }
 
   /// 「cb」或「cb 关键词」（不分大小写：「CB 会议」也算）
-  static func clipQuery(_ query: String) -> String? {
+  static func clipQuery(_ query: String) -> String? { commandQuery(query, "cb") }
+
+  /// 「sn」或「sn 关键词」（2026-12-05，片段）
+  static func snippetQuery(_ query: String) -> String? { commandQuery(query, "sn") }
+
+  private static func commandQuery(_ query: String, _ command: String) -> String? {
     let lower = query.lowercased()
-    guard lower == "cb" || lower.hasPrefix("cb ") else { return nil }
-    return String(query.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+    guard lower == command || lower.hasPrefix(command + " ") else { return nil }
+    return String(query.dropFirst(command.count)).trimmingCharacters(in: .whitespaces)
   }
 
-  /// cb 那一行：启动器里不再列剪贴板条目，↩ 交给剪贴板面板去搜（类型图标、透镜、⌘K、多选都在那边）
-  static func clipItem(_ keyword: String) -> LauncherItem {
-    LauncherItem(
-      kind: .clip, target: keyword,
-      title: keyword.isEmpty
-        ? String(localized: "打开剪贴板历史") : String(localized: "在剪贴板历史里搜索「\(keyword)」"),
-      // 只输 cb 时说一下还能带关键词（2026-11-04：每个提示行都写怎么用）
-      subtitle: keyword.isEmpty ? String(localized: "↩ 打开剪贴板面板；输入「cb 空格 关键词」直接搜") : "")
+  /// cb 那一行：启动器里不再列剪贴板条目，↩ 交给剪贴板面板去搜（类型图标、透镜、⌘K、多选都在那边）。
+  /// snippets：sn 那一行，面板停在片段
+  static func clipItem(_ keyword: String, snippets: Bool = false) -> LauncherItem {
+    var item =
+      snippets
+      ? LauncherItem(
+        kind: .clip, target: keyword,
+        title: keyword.isEmpty
+          ? String(localized: "打开片段") : String(localized: "在片段里搜索「\(keyword)」"),
+        subtitle: keyword.isEmpty ? String(localized: "↩ 打开片段；输入「sn 空格 关键词」直接搜") : "")
+      : LauncherItem(
+        kind: .clip, target: keyword,
+        title: keyword.isEmpty
+          ? String(localized: "打开剪贴板历史") : String(localized: "在剪贴板历史里搜索「\(keyword)」"),
+        // 只输 cb 时说一下还能带关键词（2026-11-04：每个提示行都写怎么用）
+        subtitle: keyword.isEmpty ? String(localized: "↩ 打开剪贴板面板；输入「cb 空格 关键词」直接搜") : "")
+    if snippets { item.payload = LauncherItem.snippetsPayload }
+    return item
   }
 
   /// 「fy 文本」的文本（不分大小写；只输 fy 不算，出补全提示）

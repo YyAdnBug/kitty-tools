@@ -419,6 +419,22 @@
         }
       }
     },
+    "%@与%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ & %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@与%2$@"
+          }
+        }
+      }
+    },
     "%@关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步" : {
       "localizations" : {
         "en" : {
@@ -4734,6 +4750,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "设置"
+          }
+        }
+      }
+    },
+    "launcher.kind.snippets" : {
+      "comment" : "启动器行右侧的类型",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "片段"
           }
         }
       }
@@ -10163,6 +10197,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "↩ opens the clipboard panel; type “cb <keyword>” to search it directly"
+          }
+        }
+      }
+    },
+    "↩ 打开片段；输入「sn 空格 关键词」直接搜" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ opens Snippets; type “sn <keyword>” to search them directly"
           }
         }
       }
@@ -21030,6 +21074,26 @@
         }
       }
     },
+    "在片段里搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Snippets"
+          }
+        }
+      }
+    },
+    "在片段里搜索「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Snippets for “%@”"
+          }
+        }
+      }
+    },
     "在现在的键盘布局下 %@ 会打出「%@」，设成全局后别的 App 里就打不出这个字了" : {
       "localizations" : {
         "en" : {
@@ -28943,6 +29007,16 @@
         }
       }
     },
+    "打开 / 关闭筛选面板（形态、来源）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show / hide the filter panel (content, source)"
+          }
+        }
+      }
+    },
     "打开 / 关闭筛选面板（范围、收藏夹、类型、来源）" : {
       "localizations" : {
         "en" : {
@@ -29029,6 +29103,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Settings › Launcher"
+          }
+        }
+      }
+    },
+    "打开 设置 › 片段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings › Snippets"
           }
         }
       }
@@ -29329,6 +29413,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open Calendars Settings"
+          }
+        }
+      }
+    },
+    "打开片段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Snippets"
           }
         }
       }
@@ -31837,6 +31931,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "With the search field empty: select the last filter tag; press again to remove it"
+          }
+        }
+      }
+    },
+    "搜索片段，Tab 筛选" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search snippets, Tab to filter"
           }
         }
       }
@@ -40968,6 +41072,16 @@
         }
       }
     },
+    "片段指令" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the snippets command"
+          }
+        }
+      }
+    },
     "版本 %@" : {
       "localizations" : {
         "en" : {
@@ -43433,6 +43547,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filter"
+          }
+        }
+      }
+    },
+    "筛选形态、来源" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter by content or source"
           }
         }
       }

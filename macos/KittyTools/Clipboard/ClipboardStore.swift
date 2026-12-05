@@ -202,10 +202,14 @@ import Observation
     record(item)
   }
 
+  /// 剪贴板这个功能开没开（2026-12-05 片段成了单独的功能）：关着时 historyText 一律没有——历史不再记新的，取到的会是关之前的
+  /// 旧东西（同那类工具：往前数要开着剪贴板历史）。单测换成固定的
+  @ObservationIgnored var historyOn: () -> Bool = { Feature.clipboard.isOn }
+
   /// 片段 {clipboard:N}：历史第 N 条文本（按全部历史、不看筛选，跳过图片、文件和片段：片段是模板不是复制来的字，刚粘过的
-  /// 片段排在最前，不跳过的话 {clipboard:1} 会取到它自己）。剪贴板面板的粘贴、片段展开都用它
+  /// 片段排在最前，不跳过的话 {clipboard:1} 会取到它自己）。剪贴板面板的粘贴、片段展开都用它；剪贴板关着时没有（展开成空）
   func historyText(_ n: Int) -> String? {
-    guard n > 0 else { return nil }
+    guard n > 0, historyOn() else { return nil }
     return items.lazy.filter { $0.kind == .text && !$0.isSnippet }.dropFirst(n - 1).first?.text
   }
 

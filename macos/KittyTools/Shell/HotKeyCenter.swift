@@ -392,7 +392,7 @@ enum HotKeyAction: String, CaseIterable {
     screenshotLastRegion, recognizeText, translateReplace, screenRecord, audioRecord, pinClipboard,
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
-    noteFromSelection
+    noteFromSelection, snippets
 
   var title: String { String(localized: titleResource) }
 
@@ -400,6 +400,8 @@ enum HotKeyAction: String, CaseIterable {
   var titleResource: LocalizedStringResource {
     switch self {
     case .clipboard: "剪贴板历史"
+    // 「片段」这个 key 别处是单数（条目的种类）：和页名同一个显式 key（Snippets）
+    case .snippets: SettingsPage.snippets.titleResource
     case .selectionTranslate: "划词翻译"
     case .inputTranslate: "输入翻译"
     case .screenshotTranslate: "截图翻译"
@@ -507,6 +509,8 @@ enum HotKeyAction: String, CaseIterable {
     case .noteDeck: nil
     // 把选中的字记成便签（产品体检 C7）不设默认键：要的人到 设置 › 快捷键 里自己设
     case .noteFromSelection: nil
+    // 片段（2026-12-05）不设默认键：剪贴板开着时 ⌥C 后 ⇧Tab 就到；剪贴板关着、要用面板的人到 设置 › 快捷键 里自己设
+    case .snippets: nil
     // 启动台（第八族）不设默认键：触控板捏合是主入口（系统那项开着时设置页会提示关），快捷键到 设置 › 快捷键 里自己设（SPEC R8）
     case .launchpad: nil
     // 新建提醒（2026-11-04，提醒 D5）不设默认键：打开启动器、填好「提醒 」，要快捷键到 设置 › 快捷键 里自己设
@@ -627,17 +631,29 @@ enum HotKeyAction: String, CaseIterable {
   typealias Section = (title: String, key: String, actions: [HotKeyAction])
 
   /// 单测喂集合：关着的功能的动作去掉、空了的节去掉；两个功能合一节的（剪贴板与启动器、截图与录制）只剩一个功能时，
-  /// 节标题换成它的名字
+  /// 节标题换成它的名字。三个功能合一节的（剪贴板、片段与启动器）关掉一个时剩下两个的名字连起来（「片段与启动器」）
   static func visibleSections(enabled: Set<Feature>) -> [Section] {
     allSections.compactMap { section in
       let actions = section.actions.filter { $0.feature.map(enabled.contains) ?? true }
       guard let first = actions.first else { return nil }
-      let shared = Set(section.actions.map(\.feature)).count > 1
-      let alone = Set(actions.map(\.feature)).count == 1
-      let title =
-        shared && alone ? first.feature.map(\.page.titleResource) ?? section.title : section.title
+      let owners = features(of: section.actions)
+      let left = features(of: actions)
+      let title: LocalizedStringResource =
+        if owners.count > 1, left.count == 1 {
+          first.feature.map(\.page.titleResource) ?? section.title
+        } else if owners.count > 2, left.count == 2 {
+          "\(left[0].page.title)与\(left[1].page.title)"
+        } else {
+          section.title
+        }
       return (String(localized: title), title.key, actions)
     }
+  }
+
+  /// 这几个动作归的功能：按出现的先后、不重复
+  private static func features(of actions: [HotKeyAction]) -> [Feature] {
+    var seen = Set<Feature>()
+    return actions.compactMap(\.feature).filter { seen.insert($0).inserted }
   }
 
   /// 归哪个功能（Feature）：就是它所在的那一节——截图翻译归翻译（截图关了它照样能用）、钉住剪贴板里的图归截图。
@@ -645,6 +661,7 @@ enum HotKeyAction: String, CaseIterable {
   var feature: Feature? {
     switch self {
     case .clipboard: .clipboard
+    case .snippets: .snippets
     case .launcher: .launcher
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate: .translate
     case .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .pinClipboard,
@@ -677,7 +694,8 @@ enum HotKeyAction: String, CaseIterable {
   var isActive: Bool { feature?.isOn ?? true }
 
   private static let allSections: [(title: LocalizedStringResource, actions: [HotKeyAction])] = [
-    ("剪贴板与启动器", [.clipboard, .launcher]),
+    // 片段（2026-12-05 从剪贴板里分出来的功能）跟剪贴板挨着；三个都开着时节名照旧（片段是剪贴板里的东西）
+    ("剪贴板与启动器", [.clipboard, .snippets, .launcher]),
     ("翻译", [.selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate]),
     // 钉住剪贴板里的图排在最后：菜单栏、启动器里有钉图时紧接着是「隐藏 / 关闭全部钉图」（MenuExtra），钉图的几项挨在一起
     (
@@ -765,6 +783,7 @@ enum HotKeyAction: String, CaseIterable {
     case .noteDeck: "sidebar.right"
     // 自画的那套里没有「带字的便签 +」：用 SF 的
     case .noteFromSelection: "note.text.badge.plus"
+    case .snippets: SettingsPage.snippets.symbol
     case .launchpad: "kitty.launchpad"
     case .island: "kitty.island"
     // 从菜单栏垂下来的那一块
@@ -778,7 +797,7 @@ enum HotKeyAction: String, CaseIterable {
   /// 功能家族色（截图翻译算翻译，和菜单栏一致）
   var color: Color {
     switch self {
-    case .clipboard: Style.Family.clipboard
+    case .clipboard, .snippets: Style.Family.clipboard
     case .launcher: Style.Family.command
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate:
       Style.Family.translate

@@ -15,7 +15,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     case search
     /// 计算结果：↩ 粘贴 payload
     case calculation
-    /// 「cb [关键词]」那一行（目标是关键词）：↩ 呼出剪贴板面板并把关键词填进它的搜索框（N9）
+    /// 「cb [关键词]」那一行（目标是关键词）：↩ 呼出剪贴板面板并把关键词填进它的搜索框（N9）。「sn [关键词]」（2026-12-05）
+    /// 也是它，payload 是 snippetsPayload：呼出面板停在片段
     case clip
     /// 有关键词的网页搜索、文件搜索的提示：↩ / Tab 把「关键词 」补进输入框
     case prompt
@@ -213,7 +214,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
 
   /// 英文别名（只进 names）
   private static let aliases: [HotKeyAction: String] = [
-    .clipboard: "Clipboard History", .selectionTranslate: "Selection Translate",
+    .clipboard: "Clipboard History", .snippets: "Snippets Text Expansion Templates",
+    .selectionTranslate: "Selection Translate",
     .inputTranslate: "Translate Input", .translateReplace: "Translate Replace",
     .screenshotTranslate: "Screenshot Translate", .screenshot: "Screenshot Capture",
     .screenshotLastRegion: "Capture Last Region",
@@ -306,10 +308,14 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     }
   }
 
-  /// 对应的全局热键：内置动作、cb 那一行（剪贴板）、fy 那一行（输入翻译）选中时右侧显示它的键帽（N10）
+  /// 「sn」那一行的 payload（同是 .clip，搜的是片段）
+  static let snippetsPayload = "snippets"
+  var isSnippetsClip: Bool { kind == .clip && payload == Self.snippetsPayload }
+
+  /// 对应的全局热键：内置动作、cb 那一行（剪贴板）、sn 那一行（片段）、fy 那一行（输入翻译）选中时右侧显示它的键帽（N10）
   var hotKeyAction: HotKeyAction? {
     switch kind {
-    case .clip: .clipboard
+    case .clip: isSnippetsClip ? .snippets : .clipboard
     case .translate: .inputTranslate
     case .action:
       isFirstStatusPreset

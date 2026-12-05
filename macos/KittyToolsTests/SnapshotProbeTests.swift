@@ -280,6 +280,33 @@ struct SnapshotProbeTests {
       // 菜单栏暂停了记录（D4）
       ("paused", { m in m.isRecordingPaused = true }),
       ("snippets", { m in m.scope = .snippets }),
+      // 剪贴板关着、片段开着（2026-12-05）：只剩片段——没有范围标签、搜索框写「搜索片段」；⌘K 里没有收藏 / 收藏夹 / 移出片段，
+      // 筛选面板没有收藏、范围、类型
+      ("snippets-only", { m in m.showsHistory = false }),
+      (
+        "snippets-only-actions",
+        { m in
+          m.showsHistory = false
+          m.keywordsOn = { true }
+          m.showsActions = true
+        }
+      ),
+      (
+        "snippets-only-filters",
+        { m in
+          m.showsHistory = false
+          m.palette = .filters
+        }
+      ),
+      // 片段关着：列表里没有只是片段的条目、筛选面板没有「片段」
+      ("no-snippets", { m in m.showsSnippets = false }),
+      (
+        "no-snippets-filters",
+        { m in
+          m.showsSnippets = false
+          m.palette = .filters
+        }
+      ),
       ("dialog", { m in m.dialog = .note(link.id) }),
       // 编辑（没改动时「保存」置灰、不带格式的不提丢格式）、新建片段（顶上可选的名称，体检 C2）
       ("dialog-edit", { m in m.dialog = .edit(code.id) }),
@@ -346,6 +373,8 @@ struct SnapshotProbeTests {
         model.reset()
         model.isRecordingPaused = false  // 不归 reset 管（App 级的开关）
         model.keywordsOn = { false }  // 片段展开没添加：别的图和以前一样
+        model.showsHistory = true  // 两个开关也不归 reset 管
+        model.showsSnippets = true
         configure(model)
         try snapshot(
           ClipboardPanelView(model: model),

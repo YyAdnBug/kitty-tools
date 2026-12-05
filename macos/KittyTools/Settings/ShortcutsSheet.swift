@@ -284,6 +284,20 @@ struct ShortcutsSheet: View {
         return nil
       }
       var group = group
+      // 剪贴板那一组只剩片段（2026-12-05）：组名、图标、归哪一页换成片段的
+      if group.features == [.clipboard, .snippets], !enabled.contains(.clipboard) {
+        // 筛选面板只剩形态、来源，⌘, 去的是 设置 › 片段：这两行换说法（Tab 那一行原来跟着剪贴板，下面会被滤掉）
+        let entries = group.entries.map { entry in
+          switch entry.keys {
+          case ["Tab"]: Entry("Tab", text: "打开 / 关闭筛选面板（形态、来源）")
+          case ["⌘,"]: Entry("⌘,", text: "打开 设置 › 片段")
+          default: entry
+          }
+        }
+        group = Group(
+          title: SettingsPage.snippets.titleResource, symbol: SettingsPage.snippets.symbol,
+          color: group.color, features: [.snippets], globals: group.globals, entries: entries)
+      }
       group.globals = group.globals.filter { $0.feature.map(enabled.contains) ?? true }
       group.entries = group.entries.filter { $0.needs.map(enabled.contains) ?? true }
       return group
@@ -312,10 +326,11 @@ struct ShortcutsSheet: View {
   /// 每次打开现算：录屏组里「停止」那行写当前设的录屏快捷键、截图里能改的键写现在设的
   private static var allGroups: [Group] {
     [
-      // mac-clipboard §4 面板交互表（Lens Bar，N1–N4）；代码在 ClipboardPanelModel
+      // mac-clipboard §4 面板交互表（Lens Bar，N1–N4）；代码在 ClipboardPanelModel。片段（2026-12-05 单独的功能）用同一块面板：
+      // 剪贴板、片段哪个开着都列；只剩片段时组名换成「片段」、收藏和范围那几行不列（groups(enabled:)）
       Group(
         title: "剪贴板", symbol: HotKeyAction.clipboard.symbol, color: Style.Family.clipboard,
-        globals: [.clipboard],
+        features: [.clipboard, .snippets], globals: [.clipboard, .snippets],
         entries: [
           Entry("↩", text: "粘贴选中的条目（双击同样，设置里可改成点一下就粘贴；多选时全是文本合并、全是文件一起粘贴，其余依次粘贴）"),
           Entry("⌥↩", text: "粘贴为纯文本（打开「默认粘贴为纯文本」后是保留格式粘贴）"),
@@ -323,8 +338,8 @@ struct ShortcutsSheet: View {
           Entry("⌘1–9", text: "直接粘贴第 1–9 条"),
           Entry("↑↓", text: "移动选中，透镜跟着走"),
           Entry("⇧↑↓", text: "扩展多选（⇧ 单击选一段，⌘ 单击逐条勾选）"),
-          Entry("Tab", text: "打开 / 关闭筛选面板（范围、收藏夹、类型、来源）"),
-          Entry("⇧Tab", text: "在 全部 / 收藏 / 片段 之间切换"),
+          Entry("Tab", text: "打开 / 关闭筛选面板（范围、收藏夹、类型、来源）", needs: .clipboard),
+          Entry("⇧Tab", text: "在 全部 / 收藏 / 片段 之间切换", needs: .clipboard),
           Entry("⌘K", "→", text: "打开 / 关闭操作菜单（→ 要在搜索词末尾按；在「移到收藏夹 ›」上按 → 或 ↩ 进去）"),
           Entry("←", text: "操作菜单开着、过滤词为空时回上一级 / 关掉它"),
           Entry("⌫", text: "搜索框为空时：选中最后一个筛选标签，再按一次删掉"),
@@ -333,9 +348,9 @@ struct ShortcutsSheet: View {
           Entry("⌘O", text: "打开链接，或用默认 App 打开文件"),
           Entry("⌘R", text: "在访达中显示（文件）"),
           Entry("⌥⌘C", text: "复制文件路径（多个按换行分开）"),
-          Entry("⌘D", text: "收藏 / 取消收藏（取消时也移出收藏夹）"),
+          Entry("⌘D", text: "收藏 / 取消收藏（取消时也移出收藏夹）", needs: .clipboard),
           Entry("⌘E", text: "编辑"),
-          Entry("⌘N", text: "新建片段"),
+          Entry("⌘N", text: "新建片段", needs: .snippets),
           Entry("⌘⌫", text: "删除（管理收藏夹里是删掉选中的收藏夹，条目留在收藏里）"),
           Entry("⌘Z", text: "撤销（删除、删收藏夹，以及取消收藏后会被清理的；收起面板前可以一步步连着撤）"),
           Entry("⌘A", text: "全选（搜索框为空时）"),
@@ -343,7 +358,8 @@ struct ShortcutsSheet: View {
           Entry("⌘,", text: "打开 设置 › 剪贴板"),
           Entry("Esc", text: "逐级退出：放大预览、菜单、对话框、待删标签、搜索词、多选，最后关闭（固定着也关）"),
           Entry("⌘W", text: "关闭（固定着也关；对话框开着时先关对话框）"),
-          Entry("↑↓", "↩", text: "管理收藏夹里：选择 / 给选中的改名（双击同样；输入框里有字时 ↩ 是新建）"),
+          Entry(
+            "↑↓", "↩", text: "管理收藏夹里：选择 / 给选中的改名（双击同样；输入框里有字时 ↩ 是新建）", needs: .clipboard),
         ]),
       // mac-whisker §6 启动器（N8–N10，体检第 5 批）；代码在 LauncherModel.handleCommand / handleKeyEquivalent
       Group(
@@ -375,6 +391,7 @@ struct ShortcutsSheet: View {
           Entry("open", text: "搜文件并打开（空格开头同样）"),
           Entry("find", text: "搜文件并在访达中显示"),
           Entry("cb", text: "在剪贴板历史里搜索", needs: .clipboard),
+          Entry("sn", text: "在片段里搜索", needs: .snippets),
           Entry("fy", text: "翻译输入的文字（单个英文词另有词典释义）", needs: .translate),
         ]),
       // mac-whisker §6 启动器「系统命令」；代码在 SystemCommands / SystemControl。在启动器里输入关键词（中文名、拼音也行）

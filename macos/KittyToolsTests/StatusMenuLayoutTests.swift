@@ -40,6 +40,8 @@ struct StatusMenuLayoutTests {
     // 快速记一条、新建、全部便签、屏幕边缘那叠，和产品体检第 6 批的「记下选中的字」
     #expect(submenu(list, "便签")?.actions.count == 5)
     #expect(submenu(list, "剪贴板与启动器") == nil)
+    // 片段（2026-12-05）：剪贴板与启动器那一节只有它不在最上面，单列一项
+    #expect(list.contains(.action(.snippets)))
     for entry in [StatusMenuLayout.Entry.reminders, .statusScreen, .keepAwake] {
       #expect(list.contains(entry))
     }

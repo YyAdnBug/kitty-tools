@@ -198,7 +198,7 @@ struct PreviewView: View {
       Pill(title: model.prettyJSON ? "原文" : "美化", symbol: "curlybraces") {
         model.prettyJSON.toggle()
       }
-    } else {
+    } else if model.showsHistory {  // 收藏是剪贴板的：只剩片段时不给（2026-12-05）
       Pill(title: item.favorite ? "取消收藏" : "收藏", symbol: item.favorite ? "star.fill" : "star") {
         model.toggleFavorite([item.id])
       }

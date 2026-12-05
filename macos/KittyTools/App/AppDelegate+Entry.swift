@@ -10,6 +10,11 @@ extension AppDelegate {
   /// 启动器和剪贴板面板在同一位置，只开一个：呼出一个就收起另一个，固定着的剪贴板面板也收
   /// （两块叠在同一处没法用，固定只管点外不关；mac-overlay-panel §2）。选状态的面板和它们也互斥（pickStatus）
   func toggleClipboard() {
+    // 剪贴板、片段哪个开着（2026-12-05）：剪贴板关着时面板只剩片段，片段关着时看不到片段。两个都关着不开
+    let features = Feature.enabled
+    guard !features.isDisjoint(with: [.clipboard, .snippets]) else { return }
+    clipboardModel.showsHistory = features.contains(.clipboard)
+    clipboardModel.showsSnippets = features.contains(.snippets)
     // 已开着但不是 key 时 toggle 是「聚焦」而不是收起：同样要收起另一个
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) {
       builtLauncherPanel?.hide()
@@ -127,6 +132,23 @@ extension AppDelegate {
     clipboardModel.query = keyword
   }
 
+  /// 全局动作「片段」（2026-12-05）：呼出剪贴板面板、停在片段（剪贴板关着时面板本来就只剩片段）；已经开着、是 key、停在片段时
+  /// 再按一次收起，同 ⌥C
+  func toggleSnippets() {
+    if clipboardPanel.isVisible, clipboardPanel.isKeyWindow, clipboardModel.scope == .snippets {
+      return toggleClipboard()
+    }
+    if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
+    clipboardModel.scope = .snippets
+  }
+
+  /// 启动器「sn 关键词」：呼出面板、停在片段、带上搜索词
+  func searchSnippets(_ keyword: String) {
+    if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
+    clipboardModel.scope = .snippets
+    clipboardModel.query = keyword
+  }
+
   /// 设置 › 片段「关键词」一组里的「新建片段…」/ 点一行（产品体检 B4）：呼出剪贴板面板、切到片段，弹出面板里现成的编辑框
   /// （新建片段 / 编辑内容）。设置窗留在后面，面板收起后还在原处
   func editSnippet(_ id: UUID?) {
@@ -231,6 +253,7 @@ extension AppDelegate {
     if action != .home { builtHomePanel?.hide() }
     switch action {
     case .clipboard: toggleClipboard()
+    case .snippets: toggleSnippets()
     case .launcher: toggleLauncher()
     case .selectionTranslate: selectionTranslate()
     case .inputTranslate: showInputTranslate()

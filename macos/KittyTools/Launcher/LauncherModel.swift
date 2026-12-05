@@ -263,7 +263,8 @@ import UniformTypeIdentifiers
   /// 面板按内容伸缩高度（顶边不动）
   @ObservationIgnored var resize: (CGFloat) -> Void = { _ in }
   /// cb 那一行 ↩（启动器已收起）：呼出剪贴板面板，把关键词填进它的搜索框
-  @ObservationIgnored var openClipboard: (String) -> Void = { _ in }
+  /// 呼出剪贴板面板带上搜索词；第二个参数 true = 停在片段（sn）
+  @ObservationIgnored var openClipboard: (String, Bool) -> Void = { _, _ in }
   /// fy 那一行 ↩（启动器已收起）：翻译浮窗直接翻译这段
   @ObservationIgnored var translate: (String) -> Void = { _ in }
   /// 「提醒 …」：现在的提醒列表、建一条、打开 / 暂停一条、到设置里编辑一条（AppDelegate 给；提醒关着时列表是空的）

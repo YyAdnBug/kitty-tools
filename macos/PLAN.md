@@ -2893,6 +2893,18 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
   （`SettingsItem.snippetsExpand` / `snippetsExcluded`）。展开只看片段（`SnippetExpander.isOn`）；同步的片段与收藏那部分剪贴板、片段
   **任一**开着就合（`AppDelegate.syncFeatures` 一部分可以跟几个功能；这一类是一份记录，只交片段的话别的电脑会当成收藏被取消），
   两个都关着时同步那一行说「剪贴板和片段都关着」。引导的授权屏：片段要辅助功能。0.10.3 的「新」条目 snippet-expand 改指 设置 › 片段（id 不变）。
+- 第 2 批（入口和面板）：全局动作「片段」（`HotKeyAction.snippets`，加在枚举末尾；默认不设键；在「剪贴板与启动器」那一节，三个都开着时
+  节名照旧，关掉一个时剩下两个的名字连起来「片段与启动器」，`visibleSections`），快捷键页一行、主界面一格、右键菜单单列一项（那一节只有
+  它不在最上面四项里，不为它开一个把上面两项再列一遍的子菜单，`StatusMenuLayout`）、片段页第一组「快捷键 ›」。面板还是剪贴板那一块
+  （`ClipboardPanelModel.showsHistory` / `showsSnippets`，细节在 mac-clipboard §4「剪贴板、片段两个开关」）：剪贴板关时只剩片段，片段关时
+  看不到片段。`{clipboard:N}`（N ≥ 1）剪贴板关着时展开成空（`ClipboardStore.historyOn`；`{clipboard}` 照常）。启动器「sn [关键词]」
+  （`builtin:sn`，同 cb：`.clip` 行、payload `snippets`）。速查表：剪贴板那一组两个哪个开着都列，只剩片段时组名换成「片段」、收藏和范围
+  那几行不列（Tab、⌘, 两行换成片段的说法）；启动器组多一行 sn。「新」：0.10.6 条目 `snippets` 只标侧栏「片段」那一行（发版时版本号不是
+  0.10.6 就改）。评审后补的：只剩片段时多条合并粘贴 / 复制不记成新的一条历史（`remember` 看 `showsHistory`，同 `recordsClipboard`）；
+  剪贴板、片段刚打开时开着的面板也收起（面板只在呼出时读两个开关）；`sn` 进网页搜索的保留关键词（同 cb，原来自己设了 sn 的网页搜索会被
+  片段指令盖住）；来源筛选只数看得到的条目。
+  已知取舍：剪贴板关、片段开时，系统「从其他 App 粘贴」设成拒绝的话，展开借用剪贴板后放回去的是空的（读不到原来的内容）——这和剪贴板开着
+  时一样，原来就有，权限页那一行现在把片段也算上了。Windows 版没跟（发版后记进 Windows 的 MAC-DIFF）。
 
 ### 第五轮体检（2026-11-18 拍板、11-18–19 做完，进 0.10.1）
 
