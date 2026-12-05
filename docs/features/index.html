@@ -49,7 +49,7 @@
 
 <nav class="subnav" aria-label="功能目录">
   <div class="wrap subnav-in">
-    <a href="#home">主界面</a><a href="#clipboard">剪贴板</a><a href="#launcher">启动器</a><a href="#translate">翻译</a><a href="#screenshot">截图</a><a href="#record">录屏录音</a><a href="#notes">便签</a><a href="#reminders">提醒</a><a href="#launchpad">启动台</a><a href="#status-screen">状态屏</a><a href="#dock-preview">程序坞预览</a><a href="#finder-menu">访达右键</a><a href="#island">刘海岛</a><a href="#keep-awake">保持唤醒</a><a href="#smooth-scroll">平滑滚动</a><a href="#app-shortcuts">App 快捷键</a><a href="#key-remapping">键位映射</a><a href="#trackpad-gestures">触控板手势</a><a href="#bluetooth-snooze">睡眠关蓝牙</a><a href="#settings">设置与同步</a><a href="#shortcuts">快捷键</a>
+    <a href="#home">主界面</a><a href="#clipboard">剪贴板</a><a href="#launcher">启动器</a><a href="#translate">翻译</a><a href="#screenshot">截图</a><a href="#record">录屏录音</a><a href="#notes">便签</a><a href="#reminders">提醒</a><a href="#transcribe">转文字</a><a href="#launchpad">启动台</a><a href="#status-screen">状态屏</a><a href="#dock-preview">程序坞预览</a><a href="#finder-menu">访达右键</a><a href="#island">刘海岛</a><a href="#keep-awake">保持唤醒</a><a href="#smooth-scroll">平滑滚动</a><a href="#app-shortcuts">App 快捷键</a><a href="#key-remapping">键位映射</a><a href="#trackpad-gestures">触控板手势</a><a href="#bluetooth-snooze">睡眠关蓝牙</a><a href="#settings">设置与同步</a><a href="#shortcuts">快捷键</a>
   </div>
 </nav>
 
@@ -73,14 +73,15 @@
 
 <section class="fsec" id="clipboard">
   <div class="fsec-copy">
-    <div class="fsec-head"><span class="ico lg i-clipboard" style="--c:var(--blue)"></span><div><h2>剪贴板历史 <kbd class="for-mac">⌥C</kbd><kbd class="for-win">Alt+C</kbd></h2><p class="plat"><span>Mac</span><span>Windows</span></p></div></div>
+    <div class="fsec-head"><span class="ico lg i-clipboard" style="--c:var(--blue)"></span><div><h2>剪贴板历史与片段 <kbd class="for-mac">⌥C</kbd><kbd class="for-win">Alt+C</kbd></h2><p class="plat"><span>Mac</span><span>Windows</span></p></div></div>
     <p class="fsec-lead">复制过的文字（保留格式）、图片和文件都记下来，重复的只挪到最前面。</p>
     <ul class="points">
       <li>↩ 粘回原来的 App，⌥↩ 粘成纯文本，⌘1–9 直接粘第几条；多选后合并粘贴；删了能 ⌘Z 撤回</li>
       <li>选中哪条就原地展开预览：代码带行号和着色，颜色给出 HEX / RGB / HSL，链接带标题和头图，⌘Y 放大看；图片条目直接显示成一张小图</li>
       <li>正文、图片里的字（本机识别）、文件路径、备注、来源 App 都能搜；Tab 按类型、来源、收藏夹筛选</li>
       <li>收藏夹、片段和备注；片段能带日期（能加减几天）、时间、光标位置、前几条剪贴板这类占位符，粘贴前还能弹框填空；收藏和片段不会被自动清理</li>
-      <li>片段能设关键词：在任何 App 里打出它（比如「;addr」）就换成片段的内容；不想要能在 设置 › 剪贴板 关掉，Mac 版要辅助功能授权</li>
+      <li>片段能设关键词：在任何 App 里打出它（比如「;addr」）就换成片段的内容；不想要能在设置里关掉，Mac 版要辅助功能授权</li>
+      <li>Mac 版的片段是单独的功能（设置 › 片段）：关掉剪贴板，片段和打关键词展开照样能用，这时面板里只剩片段；全局动作「片段」直接打开片段，启动器里输「sn」也一样</li>
       <li>文件 ⌘O 打开、⌘R 在访达中显示，⌘T 翻译这一条，图片和文字都能钉到屏幕上，条目直接拖进别的 App</li>
       <li>面板出现在屏幕上方、跟着鼠标，或停在上次拖到的地方；拖边改大小</li>
       <li>跳过密码管理器和带隐私标记的内容，拦下看着像密钥、银行卡号的文本；能排除 App、暂停记录，退出或锁屏时清空</li>
@@ -121,7 +122,7 @@
       <li>查单个词给词典释义，英文单词放真人发音；译文能直接替换原文，也能设一个快捷键一按就替换</li>
       <li>翻译历史和生词本：能搜、能收藏，导出成表格或背单词卡片</li>
       <li>目标语言选「自动」时在你的第一、第二语言之间互译；能朗读、自动复制译文</li>
-      <li>Mac 版另有：复制即译能设成很快连按两下 ⌘C 才译；只开了一家服务、它连不上时，错误卡上一键换成免费的服务</li>
+      <li>Mac 版另有：复制即译能设成很快连按两下 ⌘C 才译；只开了一家服务、它连不上时，错误卡上一键换成免费的服务；5 分钟内再翻同一段直接给上次的结果、不再请求，想重新请求点「重新翻译」或按 ⌘R</li>
       <li>能翻 30 种语言（越南语、泰语、阿拉伯语、荷兰语、波兰语……），很长的文字按段切开依次翻，不会翻到一半就断；大模型能讲解外文句子（列出重点词和句型），每个大模型服务能写附加要求，朗读能放慢、加快</li>
     </ul>
   </div>
@@ -142,7 +143,7 @@
       <li>延时截图：数 5 或 10 秒再框选，能截到工具提示；截出来的图能带圆角，单击整扇窗口截下时带窗口自己的圆角和阴影</li>
       <li>长截图：框好后按 S，在选区里往下滚就自动拼接，按空格自动滚（速度能调）；拼完照样能标注</li>
       <li>截图历史：截图、长截图、钉过的图、录屏录音都收在一处，能搜能筛；双击一张接着改标注</li>
-      <li>Mac 版另有：钉图能捏合缩放、按住 ⌘ 滚动调透明度；标注里能裁剪；截完图在角落缩略图上直接改标注；能带上鼠标指针、隐藏桌面图标；拖框截图默认直角，能调成圆角；右键「共享…」；能存成 JPG、Retina 屏按 1 倍大小存；截图历史窗口底下一键清空</li>
+      <li>Mac 版另有：钉图能捏合缩放、按住 ⌘ 滚动调透明度；标注里能裁剪；截完图在角落缩略图上直接改标注；能带上鼠标指针、隐藏桌面图标；拖框截图默认直角，能调成圆角；右键「共享…」；能存成 JPG、Retina 屏按 1 倍大小存；截图历史窗口底下一键清空；工具栏按住最左边的把手能拖开，按 H 临时藏起来</li>
     </ul>
   </div>
   <div class="stage feature-stage full"><picture><source srcset="../assets/shots/screenshot-annotate-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="../assets/shots/screenshot-annotate-light.avif" type="image/avif"><img class="screen" src="../assets/shots/screenshot-annotate-light.jpg" width="1600" height="1000" alt="截图标注：选区里有矩形框、箭头、序号和一段文字，一块马赛克盖住了邮箱，工具栏在选区下方" loading="lazy"></picture></div>
@@ -200,6 +201,19 @@
       <li>提示音能选系统声音、自己放的声音或任意音频文件</li>
       <li>菜单栏和主界面有「新提醒」，也能设快捷键；开着同步时跟着同步</li>
       <li>Mac 版认专注模式：开着任何专注模式时，到点的提醒只在刘海上挂个图标、不弹不响，结束后一起弹（没添加刘海岛时照样弹出来，只是不出声）；也能改成结束后再响或照常提醒，要紧的那条单独设成照常提醒；点了「知道了」几秒内能撤销</li>
+    </ul>
+  </div>
+</section>
+
+<section class="fsec wide" id="transcribe">
+  <div class="fsec-copy">
+    <div class="fsec-head"><span class="ico lg i-transcribe" style="--c:var(--pink)"></span><div><h2>转文字</h2><p class="plat"><span>仅 Mac</span><span>插件</span><span>macOS 26 起</span><span>Apple 芯片</span></p></div></div>
+    <p class="fsec-lead">录音、录屏和任意音视频文件，在这台 Mac 上转成文字，不联网、不上传。</p>
+    <ul class="points cols">
+      <li>文字稿存在旁边的同名 .md；访达右键、录音卡、视频卡、截图历史里都能转</li>
+      <li>按段带时间，点一下从那里播放，能查找；导出 TXT、Markdown、SRT、VTT 字幕；1 小时的录音约 1 分钟转完</li>
+      <li>能让大模型纠错（改过的字标出来、能撤回）、总结、逐段翻译，出双语字幕</li>
+      <li>录屏、录音时能边录边出字，麦克风标「我」、系统声音标「对方」，录完文字稿就在录下的文件旁边</li>
     </ul>
   </div>
 </section>
@@ -310,6 +324,7 @@
       <li>滑多久、拨一格滚多远都能调</li>
       <li>鼠标能单独反向（妙控鼠标也行），触控板不变</li>
       <li>按住 ⌥ 临时不平滑，按住 ⇧ 左右滚</li>
+      <li>鼠标指针顶在屏幕边上拨滚轮，一格调一档亮度或音量；每条边单独选，默认都关</li>
       <li>游戏、虚拟机、远程桌面里自动照原样，别的 App 也能加进停用名单；要辅助功能授权</li>
     </ul>
   </div>
@@ -389,7 +404,7 @@
 <section class="fsec-table" id="shortcuts">
   <div class="section-head">
     <h2>默认快捷键</h2>
-    <p class="muted">都能在 设置 › 快捷键 里改。没列出来的（录音、暂停 / 继续录制、截图历史、划词翻译并替换、新建便签、新建提醒、启动台、状态屏……）默认不设，需要时自己录一个。功能关着、插件没添加时它的快捷键不生效，Mac 版新装默认只开剪贴板、启动器、翻译、截图。</p>
+    <p class="muted">都能在 设置 › 快捷键 里改。没列出来的（录音、暂停 / 继续录制、截图历史、划词翻译并替换、片段、转文字、新建便签、新建提醒、启动台、状态屏……）默认不设，需要时自己录一个。功能关着、插件没添加时它的快捷键不生效；Mac 版新装开着剪贴板、片段、启动器、翻译、截图、录制，插件一个都没添加。</p>
   </div>
   <div class="table-scroll">
     <table class="keys">
@@ -408,7 +423,7 @@
       </tbody>
     </table>
   </div>
-  <p class="small muted">macOS 15.0 和 15.1 不允许只带 ⌥ 的组合，在这两个版本上请改成带 ⌘ 或 ⌃ 的组合，快捷键页会提示。别的 App 在输密码时（系统开着安全输入），Mac 上只带 ⌥ 的字母、数字、符号快捷键按不出来，这是系统的规定；这时菜单栏图标会出一把橙色小锁，说是哪个 App 开着、怎么关。要在密码框里也能用，换成带 ⌃ 或 ⌘ 的组合，或连按两下修饰键（⌥Space 不受影响）。</p>
+  <p class="small muted">macOS 15.0 和 15.1 不允许只带 ⌥ 的组合，在这两个版本上请改成带 ⌘ 或 ⌃ 的组合，快捷键页会提示。别的 App 在输密码时（系统开着安全输入），Mac 上只带 ⌥ 的字母、数字、符号快捷键按不出来，这是系统的规定；这时加按 ⌃ 照样能用（⌥C 按 ⌃⌥C，设置 › 快捷键「输密码时加按 ⌃」默认开着），菜单栏图标会出一把橙色小锁，说是哪个 App 开着、该按哪个。也可以换成带 ⌃ 或 ⌘ 的组合，或连按两下修饰键（⌥Space 不受影响）。</p>
 </section>
 
 </div>

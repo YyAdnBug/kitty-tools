@@ -49,7 +49,7 @@
 
 <nav class="subnav" aria-label="Features">
   <div class="wrap subnav-in">
-    <a href="#home">Home</a><a href="#clipboard">Clipboard</a><a href="#launcher">Launcher</a><a href="#translate">Translate</a><a href="#screenshot">Screenshot</a><a href="#record">Recording</a><a href="#notes">Notes</a><a href="#reminders">Reminders</a><a href="#launchpad">Launchpad</a><a href="#status-screen">Status Screen</a><a href="#dock-preview">Dock Preview</a><a href="#finder-menu">Finder Menu</a><a href="#island">Notch</a><a href="#keep-awake">Keep Awake</a><a href="#smooth-scroll">Smooth Scrolling</a><a href="#app-shortcuts">App Shortcuts</a><a href="#key-remapping">Key Remapping</a><a href="#trackpad-gestures">Trackpad Gestures</a><a href="#bluetooth-snooze">Bluetooth Sleep</a><a href="#settings">Settings &amp; Sync</a><a href="#shortcuts">Shortcuts</a>
+    <a href="#home">Home</a><a href="#clipboard">Clipboard</a><a href="#launcher">Launcher</a><a href="#translate">Translate</a><a href="#screenshot">Screenshot</a><a href="#record">Recording</a><a href="#notes">Notes</a><a href="#reminders">Reminders</a><a href="#transcribe">Transcribe</a><a href="#launchpad">Launchpad</a><a href="#status-screen">Status Screen</a><a href="#dock-preview">Dock Preview</a><a href="#finder-menu">Finder Menu</a><a href="#island">Notch</a><a href="#keep-awake">Keep Awake</a><a href="#smooth-scroll">Smooth Scrolling</a><a href="#app-shortcuts">App Shortcuts</a><a href="#key-remapping">Key Remapping</a><a href="#trackpad-gestures">Trackpad Gestures</a><a href="#bluetooth-snooze">Bluetooth Sleep</a><a href="#settings">Settings &amp; Sync</a><a href="#shortcuts">Shortcuts</a>
   </div>
 </nav>
 
@@ -73,14 +73,15 @@
 
 <section class="fsec" id="clipboard">
   <div class="fsec-copy">
-    <div class="fsec-head"><span class="ico lg i-clipboard" style="--c:var(--blue)"></span><div><h2>Clipboard History <kbd class="for-mac">⌥C</kbd><kbd class="for-win">Alt+C</kbd></h2><p class="plat"><span>Mac</span><span>Windows</span></p></div></div>
+    <div class="fsec-head"><span class="ico lg i-clipboard" style="--c:var(--blue)"></span><div><h2>Clipboard History and Snippets <kbd class="for-mac">⌥C</kbd><kbd class="for-win">Alt+C</kbd></h2><p class="plat"><span>Mac</span><span>Windows</span></p></div></div>
     <p class="fsec-lead">Text (with its formatting), images and files you copy are all kept, and copying something again just moves it to the top.</p>
     <ul class="points">
       <li>↩ pastes back into your app, ⌥↩ pastes plain text, ⌘1–9 pastes the Nth item; select several to paste them together; ⌘Z brings back what you deleted</li>
       <li>The selected item expands in place: code with line numbers and coloring, colors in HEX / RGB / HSL, links with a title and image; ⌘Y for a closer look; image items show as small pictures</li>
       <li>Search text, text inside images (recognized on your device), file paths, labels and source apps; press Tab to filter by type, source or collection</li>
       <li>Collections, snippets and labels; snippets can include placeholders for the date (shifted by a few days if you like), the time, where the cursor goes or earlier clipboard items, and can ask you to fill in blanks before pasting; favorites and snippets are never cleaned up automatically</li>
-      <li>Snippets can have keywords: type one (such as “;addr”) in any app and it’s replaced with the snippet; turn it off in Settings › Clipboard if you don’t want it (on the Mac it needs Accessibility access)</li>
+      <li>Snippets can have keywords: type one (such as “;addr”) in any app and it’s replaced with the snippet; turn it off in Settings if you don’t want it (on the Mac it needs Accessibility access)</li>
+      <li>On the Mac, Snippets is a feature of its own (Settings › Snippets): with Clipboard turned off, snippets and keyword expansion keep working and the panel shows only snippets; the global action Snippets opens straight to them, as does typing “sn” in the Launcher</li>
       <li>⌘O opens a file and ⌘R shows it in Finder, ⌘T translates the item; images and text can be pinned to the screen, and items drag straight into other apps</li>
       <li>The panel appears at the top of the screen, at the pointer, or where you last left it; drag its edges to resize</li>
       <li>Skips password managers and content marked private, and blocks text that looks like keys or bank card numbers; exclude apps, pause recording, or clear history when you quit or lock the screen</li>
@@ -121,7 +122,7 @@
       <li>Look up a single word for a dictionary entry, with real-voice pronunciation for English words; replace the original text with the translation, or set a shortcut that does it in one press</li>
       <li>Translation history and the Word List: searchable, with favorites, and exportable as a spreadsheet or flashcards</li>
       <li>With the target set to Auto it translates between your first and second languages; translations can be read aloud or copied automatically</li>
-      <li>On the Mac, Translate on Copy can wait for ⌘C pressed twice quickly, and if your only service can’t be reached, the error card switches you to a free one in one click</li>
+      <li>On the Mac, Translate on Copy can wait for ⌘C pressed twice quickly, and if your only service can’t be reached, the error card switches you to a free one in one click; translating the same text again within 5 minutes shows the last result right away without another request (Translate Again or ⌘R requests again)</li>
       <li>Translates 30 languages (Vietnamese, Thai, Arabic, Dutch, Polish…), and very long texts are translated in parts so they don’t stop halfway; language models can explain foreign sentences (key words and the sentence pattern), each language model service can take extra instructions, and reading aloud can go slower or faster</li>
     </ul>
   </div>
@@ -142,7 +143,7 @@
       <li>Timed Screenshot counts down 5 or 10 seconds before you select, so you can capture tooltips; screenshots can have rounded corners, and clicking a whole window captures its own rounded corners and shadow</li>
       <li>Scrolling Capture: after selecting, press S and scroll inside the selection to stitch it together, or press Space to scroll automatically (speed adjustable); annotate the result afterwards</li>
       <li>Screenshot History: screenshots, scrolling captures, pinned images and recordings all in one place, searchable and filterable; double-click one to keep annotating</li>
-      <li>On the Mac, you can also pinch to zoom a pin and scroll with ⌘ held to change its opacity, crop while annotating, edit annotations from the thumbnail in the corner, and include the pointer or hide desktop icons; drag-to-select screenshots are square by default (rounded corners are adjustable); Share… in the right-click menu; save as JPG or at 1x on Retina displays; clear Screenshot History from the bottom of its window</li>
+      <li>On the Mac, you can also pinch to zoom a pin and scroll with ⌘ held to change its opacity, crop while annotating, edit annotations from the thumbnail in the corner, and include the pointer or hide desktop icons; drag-to-select screenshots are square by default (rounded corners are adjustable); Share… in the right-click menu; save as JPG or at 1x on Retina displays; clear Screenshot History from the bottom of its window; drag the toolbar away by the grip at its left end, or press H to hide it for a moment</li>
     </ul>
   </div>
   <div class="stage feature-stage full"><picture><source srcset="../../assets/shots/en/screenshot-annotate-dark.avif" media="(prefers-color-scheme: dark)" type="image/avif"><source srcset="../../assets/shots/en/screenshot-annotate-light.avif" type="image/avif"><img class="screen" src="../../assets/shots/en/screenshot-annotate-light.jpg" width="1600" height="1000" alt="Screenshot annotation: a rectangle, an arrow, counters and a note inside the selection, an email address blurred out, and the toolbar below" loading="lazy"></picture></div>
@@ -200,6 +201,19 @@
       <li>Alert sounds can be system sounds, sounds you’ve added or any audio file</li>
       <li>“New Reminder” is in the menu bar and on Home, and can have a shortcut; reminders sync when sync is on</li>
       <li>On the Mac, reminders recognize your Focus: during any Focus, a due reminder only shows an icon on the Notch, without popping up or making a sound, and they all come up when it ends (without the Notch plugin they still pop up, just silently); you can have them wait until it ends or ring as usual instead, and set an important reminder to always ring; Undo brings back one you dismissed by mistake for a few seconds</li>
+    </ul>
+  </div>
+</section>
+
+<section class="fsec wide" id="transcribe">
+  <div class="fsec-copy">
+    <div class="fsec-head"><span class="ico lg i-transcribe" style="--c:var(--pink)"></span><div><h2>Transcribe</h2><p class="plat"><span>Mac only</span><span>Plugin</span><span>macOS 26 and later</span><span>Apple silicon</span></p></div></div>
+    <p class="fsec-lead">Turn audio recordings, screen recordings and any audio or video file into text on your Mac—no internet needed, nothing uploaded.</p>
+    <ul class="points cols">
+      <li>The transcript is saved next to the file as a .md with the same name; transcribe from Finder Menu, recording cards, video cards and Screenshot History</li>
+      <li>Timestamped paragraphs: click a time to play from there, and search; export TXT, Markdown, SRT or VTT; an hour of audio takes about a minute</li>
+      <li>An AI service can correct it (changes are marked and can be undone), summarize it, translate it paragraph by paragraph and make bilingual subtitles</li>
+      <li>See text live while you record the screen or audio, with the microphone marked “Me” and system audio “Them”; the transcript is ready next to the recording when you stop</li>
     </ul>
   </div>
 </section>
@@ -310,6 +324,7 @@
       <li>Adjust how long it glides and how far each notch scrolls</li>
       <li>Reverse the mouse on its own (the Magic Mouse too), leaving the trackpad as it is</li>
       <li>Hold ⌥ to scroll without smoothing for a moment, or ⇧ to scroll sideways</li>
+      <li>With the pointer pushed against a screen edge, each notch of the wheel changes brightness or volume; choose for each edge, all off by default</li>
       <li>Games, virtual machines and remote desktops are left alone automatically, and you can add other apps; needs Accessibility access</li>
     </ul>
   </div>
@@ -389,7 +404,7 @@
 <section class="fsec-table" id="shortcuts">
   <div class="section-head">
     <h2>Default shortcuts</h2>
-    <p class="muted">Change any of them in Settings › Shortcuts. The ones not listed (Record Audio, Pause / Resume Recording, Screenshot History, Translate and Replace Selection, New Note, New Reminder, Launchpad, Status Screen…) have no shortcut by default; record one when you need it. A shortcut doesn’t work while its feature is off or its plugin isn’t added, and new Mac installs only turn on Clipboard, Launcher, Translate and Screenshot.</p>
+    <p class="muted">Change any of them in Settings › Shortcuts. The ones not listed (Record Audio, Pause / Resume Recording, Screenshot History, Translate and Replace Selection, Snippets, Transcribe, New Note, New Reminder, Launchpad, Status Screen…) have no shortcut by default; record one when you need it. A shortcut doesn’t work while its feature is off or its plugin isn’t added; new Mac installs turn on Clipboard, Snippets, Launcher, Translate, Screenshot and Recording, with no plugins added.</p>
   </div>
   <div class="table-scroll">
     <table class="keys">
@@ -408,7 +423,7 @@
       </tbody>
     </table>
   </div>
-  <p class="small muted">macOS 15.0 and 15.1 don’t allow shortcuts with only ⌥; on those versions, use a combination with ⌘ or ⌃ (the Shortcuts page tells you). While another app is taking a password (macOS has Secure Input on), shortcuts on the Mac that use only ⌥ with a letter, number or symbol can’t fire—macOS doesn’t allow it. The menu bar icon then shows a small orange lock that tells you which app has Secure Input on and how to turn it off. To use a shortcut even in password fields, give it ⌃ or ⌘, or make it a double press of a modifier (⌥Space isn’t affected).</p>
+  <p class="small muted">macOS 15.0 and 15.1 don’t allow shortcuts with only ⌥; on those versions, use a combination with ⌘ or ⌃ (the Shortcuts page tells you). While another app is taking a password (macOS has Secure Input on), shortcuts on the Mac that use only ⌥ with a letter, number or symbol can’t fire—macOS doesn’t allow it. They still work if you add ⌃ (press ⌃⌥C for ⌥C; Add ⌃ While Typing a Password in Settings › Shortcuts is on by default), and the menu bar icon shows a small orange lock that tells you which app has Secure Input on and what to press. You can also give a shortcut ⌃ or ⌘, or make it a double press of a modifier (⌥Space isn’t affected).</p>
 </section>
 
 </div>

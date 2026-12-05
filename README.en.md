@@ -32,7 +32,7 @@
   <img src="docs/images/en/welcome.png" width="580" alt="First launch: pick the features you want">
 </p>
 
-The macOS version is written in Swift 6 with SwiftUI and AppKit. It lives in the menu bar: click the menu bar icon to open Home, where every feature sits in its own tile (you can hide and reorder tiles and add Launcher commands; just start typing to search in the Launcher), or call any of them up with a global shortcut or from the Launcher. Panels don’t take focus from the app you’re using, so what you pick can be pasted straight back into it. There are five features—Clipboard, Launcher, Translate, Screenshot and Recording (all on in new installs)—while Notes, Reminders, Status Screen, Launchpad, Dock Preview, Finder Menu, the Notch, Keep Awake, Bluetooth Sleep, Smooth Scrolling, App Shortcuts, Key Remapping and Trackpad Gestures are plugins: add them in Settings › Plugins when you want them, and until then they don’t appear or run. First-run setup lets you pick both. The interface is available in English and Simplified Chinese and follows the system language by default. Text recognition, language detection and sensitive-content detection all happen on your Mac, and keys are stored in the system keychain. Notices grow out of the notch at the top of the screen, settings and data are backed up every day, and everything can sync between Macs (through a folder on a synced drive or a WebDAV server). Light and dark appearance are supported and you can choose the accent color; from macOS 26 the app icon is a layered icon that follows the system icon style (Dark, Tinted, Clear). New versions install from inside the app in one click, switching to a mirror in China when GitHub is blocked.
+The macOS version is written in Swift 6 with SwiftUI and AppKit. It lives in the menu bar: click the menu bar icon to open Home, where every feature sits in its own tile (you can hide and reorder tiles and add Launcher commands; just start typing to search in the Launcher), or call any of them up with a global shortcut or from the Launcher. Panels don’t take focus from the app you’re using, so what you pick can be pasted straight back into it. There are six features—Clipboard, Snippets, Launcher, Translate, Screenshot and Recording (all on in new installs)—while Notes, Reminders, Transcribe, Status Screen, Launchpad, Dock Preview, Finder Menu, the Notch, Keep Awake, Bluetooth Sleep, Smooth Scrolling, App Shortcuts, Key Remapping and Trackpad Gestures are plugins: add them in Settings › Plugins when you want them, and until then they don’t appear or run. First-run setup lets you pick both. The interface is available in English and Simplified Chinese and follows the system language by default. Text recognition, language detection and sensitive-content detection all happen on your Mac, and keys are stored in the system keychain. Notices grow out of the notch at the top of the screen, settings and data are backed up every day, and everything can sync between Macs (through a folder on a synced drive or a WebDAV server). Light and dark appearance are supported and you can choose the accent color; from macOS 26 the app icon is a layered icon that follows the system icon style (Dark, Tinted, Clear). New versions install from inside the app in one click, switching to a mirror in China when GitHub is blocked.
 
 > A personal project, updated regularly. The macOS version runs on macOS 15 or later, with separate packages for Apple silicon and Intel (Intel from 0.10.0); the Windows version runs on Windows 11 22H2 or later (x64 / ARM64). The Windows version is currently in Chinese only.
 
@@ -55,9 +55,9 @@ In [Releases](https://github.com/YyAdnBug/kitty-tools/releases), find a version 
 
 ## macOS features
 
-Clipboard History, Launcher, Translate, Screenshot and Screen and Audio Recording are the features. Each can be turned off entirely in Settings › General › Features: its entry points, shortcuts and background work stop together, and its data and settings are kept.
+Clipboard History, Snippets, Launcher, Translate, Screenshot and Screen and Audio Recording are the features. Each can be turned off entirely in Settings › General › Features: its entry points, shortcuts and background work stop together, and its data and settings are kept.
 
-### 📋 Clipboard History
+### 📋 Clipboard History and Snippets
 
 <p align="center">
   <img src="docs/images/en/clipboard.png" width="720" alt="The Clipboard History panel">
@@ -69,7 +69,8 @@ Clipboard History, Launcher, Translate, Screenshot and Screen and Audio Recordin
 - **Images you can see**: image items show as small pictures (you can see the top of long or phone screenshots) and grow in place when selected; turn this off in Settings if you prefer
 - **Search**: text, text inside images (recognized on your Mac, no network), file paths, labels and source apps are all searchable; press Tab to filter by type, kind of content, source app or collection
 - **Collections, snippets and labels**: favorites can go into several collections and any item can have a label; snippets support placeholders such as `{date}`, `{time}`, `{uuid}`, `{clipboard:N}` and `{cursor}`, dates and times can be offset and formatted (`{date+1d}`, `{date-1w:yyyy/MM/dd}`), and `{input:Name}` asks you to fill in a blank before pasting; favorites and snippets are never cleaned up automatically
-- **Expand snippets by keyword**: give a snippet a keyword and typing it in any app replaces it with the snippet (`{cursor}` and `{input}` still work, and it works in Notes too); set it when creating a snippet, or choose Keyword… from ⌘K for an existing one; Snippets in Settings › Clipboard can create and edit them too. Needs Accessibility access; turn off “Expand snippets by keyword” in Settings › Clipboard if you don’t want it
+- **Expand snippets by keyword**: give a snippet a keyword and typing it in any app replaces it with the snippet (`{cursor}` and `{input}` still work, and it works in Notes too); set it when creating a snippet, or choose Keyword… from ⌘K for an existing one; Settings › Snippets can create and edit them too. Needs Accessibility access; turn off “Expand snippets by keyword” in Settings › Snippets if you don’t want it
+- **Snippets on their own**: Snippets is a feature of its own with its own page, Settings › Snippets; with Clipboard turned off, snippets and keyword expansion keep working and the panel shows only snippets; the global action Snippets (no default shortcut) opens straight to them, as does typing `sn` in the Launcher
 - **Handy actions**: ⌘O opens a file and ⌘R shows it in Finder, ⌘T translates the selected item, images and text can be pinned to the screen, and items can be dragged straight into other apps; the last item in ⌘K, Clear History…, clears everything at once (favorites and snippets stay)
 - **Where the panel appears**: at the top of the screen, at the pointer, or wherever you last dragged it; drag the left, right or bottom edge to resize
 - **Privacy**: skips password managers and content marked private, lets you exclude apps and pause recording (the menu bar icon shows a pause badge), and automatically blocks sensitive text such as API keys, bearer tokens and bank card numbers; regular history is kept from 1 day to forever, image storage can be capped, and history can be cleared when you quit or lock the screen
@@ -110,6 +111,7 @@ Clipboard History, Launcher, Translate, Screenshot and Screen and Audio Recordin
 - **Replace the original**: replace the selected text in the original app with the translation, or set a silent shortcut that replaces it in one press
 - **History and Word List**: searchable, with favorites; export as CSV or as a TSV you can import straight into Anki
 - 30 languages (including Vietnamese, Thai, Indonesian, Arabic, Turkish, Dutch, Polish and Ukrainian); with the target language set to Auto it translates between your first and second languages; very long texts are translated in parts, by paragraph and sentence, so they don’t stop halfway; read aloud (slower or faster if you like) and copy translations automatically
+- **No waiting the second time**: translating the same text with the same service and languages again within 5 minutes shows the last complete result right away, without another request; click Translate Again at the top right of a card or press ⌘R to request again
 
 <br clear="right">
 
@@ -126,7 +128,7 @@ Clipboard History, Launcher, Translate, Screenshot and Screen and Audio Recordin
 - **10 annotation tools**: rectangle, ellipse, arrow (bend it into an arc, or make it double-headed), line, pen, highlighter, text (adjustable font size), counter, blur and spotlight, switched with the number keys 1–0. Annotations stay editable—move them, drag corners and edges to resize (⇧ keeps proportions, ⌥ resizes from the center), duplicate them—with undo and redo; an eyedropper picks colors from the screenshot; crop too, trimming a scrolling capture or an older screenshot
 - **Blur**: a real Gaussian blur that keeps text unreadable even at the light setting, or pixelate instead; “Auto” covers phone numbers, email addresses, bank card numbers and ID numbers in one go
 - **Output**: ↩ copies (or copies a PNG file, which gets through clipboards shared between computers), ⌘S saves a PNG, T pins it to the screen for reference (drag to select text right on a pin, ⌘C to copy, or right-click to translate, search or look it up; pinch to zoom, scroll with ⌘ held to change opacity), O captures text (QR codes included), and one click sends it to Translate; Share… in the right-click menu sends it by AirDrop, Messages or Mail, and it can save as JPG or at 1x on Retina displays (Settings › Screenshot › Advanced)
-- **Change the keys used while capturing**: right-click any button on the toolbar to change its key—21 in all; the toolbar sits to the right of the selection by default, or centered if you prefer
+- **Toolbar**: change the keys used while capturing by right-clicking any button on the toolbar (23 in all; Settings › Shortcuts has them too); the toolbar sits to the right of the selection by default, or centered if you prefer; hold the grip at its left end to drag it away (for this selection only), and press H to hide the toolbar, style tray and size for a moment, then again to bring them back; for selections spanning the full height of the screen, the toolbar sits beside them
 - **Scrolling Capture**: after selecting, press S and scroll inside the selection to stitch it together, or press Space to scroll automatically (at a speed you choose); annotate the result afterwards with the same ten tools; Kitty Tools’ own Settings and All Notes windows can be captured too
 - **Timed Screenshot**: counts down 5 or 10 seconds before you select, so you can capture tooltips and pop-ups that disappear at a keypress
 - **Screenshot History**: screenshots, scrolling captures, pinned screenshots, screen and audio recordings and GIFs all in one place, sorted by date, searchable and filterable; double-click one to keep editing its annotations on the original, copy it again or pin it back where it was; clear it all from the bottom of the window
@@ -186,6 +188,13 @@ These are plugins: add them in Settings › Plugins. A plugin you haven’t adde
 - Create one in a sentence from the Launcher: `remind me in 10 min to stretch` (English understands how long and a day and time, such as `tomorrow 9am` or `monday 10:30`; Chinese also understands repeats like every day at 9 or every 45 minutes, and opens the filled-in reminder for you to check); “New Reminder” is in the menu bar and on Home, and can have a shortcut
 - Alert sounds can be system sounds, sounds you’ve added or any audio file; reminders sync when sync is on
 - **Focus aware**: during any Focus (Do Not Disturb, Sleep, Work or ones you made), a due reminder only shows an icon on the Notch, without popping up or making a sound, and they all come up when the Focus ends (without the Notch plugin they still pop up, just silently). In Settings › Reminders you can have them wait until it ends or ring as usual instead, or choose per Focus with a Focus filter in System Settings; turn on “Ring as usual during a Focus” for an important one
+
+### 💬 Transcribe (macOS 26 and later, Apple silicon)
+
+- Turn audio recordings, screen recordings and any audio or video file into text on your Mac—no internet needed, nothing uploaded—saved next to it as a .md file with the same name; transcribe from Finder Menu, recording cards, video cards and Screenshot History, or open a file from the menu bar or drag audio or video into a transcript window
+- Timestamped paragraphs: click a time to play from there, and search the transcript; export TXT, Markdown, SRT or VTT; an hour of audio takes about a minute
+- An AI service can correct it (changes are marked and can be undone), summarize it, translate it paragraph by paragraph and make bilingual subtitles
+- **Live while you record**: see text as you record the screen or audio, with the microphone marked “Me” and system audio “Them”; the transcript is ready next to the recording when you stop, and an AI service can tidy it as you go
 
 ### 🔲 Launchpad (macOS 26 and later)
 
@@ -250,6 +259,7 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 
 - A regular mouse wheel glides like a trackpad, with adjustable glide time and distance per notch; reverse the mouse on its own (the Magic Mouse too) while the trackpad stays the same
 - Hold ⌥ to scroll without smoothing for a moment, or ⇧ to scroll sideways; games, virtual machines and remote desktops are left alone automatically, and you can add other apps
+- **Scroll wheel at screen edges**: with the pointer pushed against a screen edge, each notch of the wheel changes brightness or volume, and rolling it away from you turns it up; choose for each edge in Settings › Smooth Scrolling › Scroll Wheel at Screen Edges (all off by default)
 - Needs Accessibility access
 
 ### ⌨️ App Shortcuts
@@ -291,9 +301,9 @@ Copied, saved, something went wrong—notices grow out of the notch, and hoverin
 | Record Screen | `⌥R` |
 | Quick Note (Notes) | `⌥N` |
 
-Translate and Replace Selection, Record Audio, Pause / Resume Recording, Screenshot History, Clothesline, Pin Clipboard Content, New Note, All Notes, New Reminder, Launchpad, Status Screen, Open Notch, Open Home, Keep Awake, App Shortcuts and the notes stack on the screen edge have no shortcut by default—record one in Settings › Shortcuts when you need it. Every shortcut can be changed there, including to a double press of a modifier key. Shortcuts don’t work while their feature is off or their plugin isn’t added: new installs only turn on Clipboard, Launcher, Translate and Screenshot, so turn on Recording in Settings › General › Features for Record Screen, and add the Notes plugin for Quick Note. macOS 15.0 and 15.1 don’t allow shortcuts with only ⌥; on those versions, use a combination with ⌘ or ⌃ (the Shortcuts page tells you).
+Translate and Replace Selection, Record Audio, Pause / Resume Recording, Screenshot History, Clothesline, Pin Clipboard Content, Snippets, Transcribe, New Note, All Notes, New Reminder, Launchpad, Status Screen, Open Notch, Open Home, Keep Awake, App Shortcuts and the notes stack on the screen edge have no shortcut by default—record one in Settings › Shortcuts when you need it. Every shortcut can be changed there, including to a double press of a modifier key. Shortcuts don’t work while their feature is off or their plugin isn’t added: new installs turn on Clipboard, Snippets, Launcher, Translate, Screenshot and Recording with no plugins added, so add the Notes plugin for Quick Note. macOS 15.0 and 15.1 don’t allow shortcuts with only ⌥; on those versions, use a combination with ⌘ or ⌃ (the Shortcuts page tells you).
 
-While another app is taking a password (macOS has Secure Input on), shortcuts that use only ⌥ with a letter, number or symbol can’t fire—macOS doesn’t allow it, and there’s no way around it. When that happens, the menu bar icon shows a small orange lock; hover over it to see which app has Secure Input on and how to turn it off. To use a shortcut even in password fields, give it ⌃ or ⌘, or make it a double press of a modifier (⌥Space isn’t affected).
+While another app is taking a password (macOS has Secure Input on), shortcuts that use only ⌥ with a letter, number or symbol can’t fire—macOS doesn’t allow it. They still work if you add ⌃ (press ⌃⌥C for ⌥C); Add ⌃ While Typing a Password in Settings › Shortcuts is on by default. The menu bar icon shows a small orange lock; hover over it to see which app has Secure Input on and what to press. You can also give a shortcut ⌃ or ⌘, or make it a double press of a modifier (⌥Space isn’t affected).
 
 ## Installing the macOS version
 
@@ -348,7 +358,7 @@ On the `macos` branch:
 
 ```
 macos/
-├── KittyTools/          # App/ Shell/ Storage/ Clipboard/ SnippetExpand/ Launcher/ Launchpad/ Translate/ Screenshot/ StatusScreen/ Notes/ Reminders/ DockPreview/ FinderMenu/ KeepAwake/ SmoothScroll/ AppShortcuts/ KeyRemapping/ BluetoothSnooze/ Settings/ Resources/
+├── KittyTools/          # App/ Shell/ Storage/ Clipboard/ SnippetExpand/ Launcher/ Launchpad/ Translate/ Screenshot/ StatusScreen/ Notes/ Reminders/ DockPreview/ FinderMenu/ KeepAwake/ SmoothScroll/ AppShortcuts/ KeyRemapping/ TrackpadGestures/ BluetoothSnooze/ Transcribe/ Settings/ Resources/
 ├── KittyToolsFinder/    # Finder extension: only draws the context menu and hands clicks to the app
 ├── KittyToolsNowPlaying/ # XPC service for the Notch’s Now Playing: reads what’s playing and sends playback commands for the app
 ├── KittyToolsTests/     # Unit tests and UI snapshots (Swift Testing)

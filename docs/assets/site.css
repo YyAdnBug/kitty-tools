@@ -811,6 +811,9 @@ body::before {
 .i-trackpad-gestures {
   --i: url("icons/kitty.trackpad.gestures.svg");
 }
+.i-transcribe {
+  --i: url("icons/kitty.transcribe.svg");
+}
 .i-launcher {
   --i: url("icons/kitty.launcher.svg");
 }
