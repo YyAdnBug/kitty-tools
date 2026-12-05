@@ -56,6 +56,8 @@ extension AppDelegate {
       if UserDefaults.standard.bool(forKey: Prefs.clipboardClearOnLock) {
         self.clipboardStore.clearOrdinary()
       }
+      // 翻译的短时缓存锁屏就清（issue #70：只是少请求一次，不看剪贴板那个开关）
+      self.coordinator.forgetCache()
       self.noteStore?.flush()
       self.backupIfDue()
     }

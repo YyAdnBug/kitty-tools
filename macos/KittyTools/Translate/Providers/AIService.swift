@@ -394,7 +394,7 @@ nonisolated struct StreamDelta: Equatable, Sendable {
 }
 
 /// 一次翻译请求：from 为 nil 表示交给服务自动识别
-nonisolated struct TranslateRequest: Sendable {
+nonisolated struct TranslateRequest: Hashable, Sendable {
   let text: String
   let from: Lang?
   let to: Lang

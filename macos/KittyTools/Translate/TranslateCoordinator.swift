@@ -9,6 +9,7 @@
 // 折叠着的服务不自动翻译（2026-11-15，有用户问折叠了还耗不耗 token）：开会话时它们是「没翻」的卡（.idle）、不发请求，
 // 点开（expand）才翻当前原文；点开后才翻的卡不当主结果（不写历史、不自动复制），静默替换和截图盖回先用没折叠的服务。
 // 流式的字一帧最多写一次进 cards、几张卡一起写（美化与提速 P5，stage / flushStaged）：完成、出错、重跑、取消都把攒着的扔掉。
+// 短时缓存（issue #70，TranslateCache）：同一个服务、同一次请求 5 分钟内再翻直接给上次完整的结果；卡片「重新翻译」、⌘R 绕过。
 
 import AppKit
 import Carbon.HIToolbox
@@ -127,6 +128,9 @@ import Observation
   @ObservationIgnored var flushFrame: CFTimeInterval = 1.0 / 60
   /// 这次会话已经按哪个服务写过历史 / 自动复制过（U1：第一个翻成功的服务定下来时只做一次）
   @ObservationIgnored private var recordedPrimary: String?
+  /// 短时缓存（issue #70）和它是在第几次清空翻译历史之后存的：历史清空过就整个作废（清空历史也要清掉这里）
+  @ObservationIgnored private var cache = TranslateCache()
+  @ObservationIgnored private var cacheClears = 0
   /// 翻译用的流（单测换成假的；默认就是 TranslateService.translate 的那个 switch）
   @ObservationIgnored
   var stream: (TranslateService, TranslateRequest) -> AsyncThrowingStream<String, Error> = {
@@ -324,7 +328,7 @@ import Observation
       if collapsed.contains(card.id) {
         update(card.id, .idle)
       } else {
-        retry(card.id)
+        retry(card.id, fresh: false)
       }
     }
   }
@@ -334,7 +338,7 @@ import Observation
     guard let index = cards.firstIndex(where: { $0.id == id }), cards[index].state == .idle
     else { return }
     cards[index].opened = true
-    retry(id)
+    retry(id, fresh: false)
   }
 
   /// selectedIn：原文是从这个 App 划词取来的（浮窗里给「替换原文」）；fromCopy：复制即译带来的（不自动复制）
@@ -345,8 +349,8 @@ import Observation
     start()
   }
 
-  /// 用当前原文开新会话（语言设置变了也调它重译）
-  func start() {
+  /// 用当前原文开新会话（语言设置变了也调它重译）。fresh：绕过短时缓存、用新结果覆盖（⌘R；issue #70）
+  func start(fresh: Bool = false) {
     languageChanged = false
     sourceTouched = false
     cancel()
@@ -378,19 +382,19 @@ import Observation
       Card(service: $0, state: collapsed.contains($0.id) ? .idle : .waiting)
     }
     onlyDictionaries = cards.isEmpty && !services.enabled.isEmpty
-    runAll(text)
+    runAll(text, fresh: fresh)
   }
 
   /// 开跑、查系统词典（首查要加载词典，最多约 0.3 s）：单个词先开跑、后台查，查到就在结果区最上面出词典卡片；
   /// 2–3 个词的先查词典，查到同一个词头才算查词（词典卡 + 大模型单词模式，第四轮体检 U2），定了再开跑
-  private func runAll(_ text: String) {
+  private func runAll(_ text: String, fresh: Bool) {
     dictionaryTask?.cancel()
     dictionary = nil
     let defaults = UserDefaults.standard
     let showsDictionary = defaults.bool(forKey: Prefs.translateSystemDictionary)
     let wordMode = defaults.bool(forKey: Prefs.translateWordMode)
     guard WordLookup.isPhrase(text), showsDictionary || wordMode else {
-      for card in cards where card.state != .idle { run(card.service) }
+      for card in cards where card.state != .idle { run(card.service, fresh: fresh) }
       guard WordLookup.isWord(text), showsDictionary else { return }
       dictionaryTask = Task {
         let entry = await WordLookup.systemDictionary(text)
@@ -410,7 +414,7 @@ import Observation
           isWordLookup = true
         }
       }
-      for card in cards where card.state != .idle { run(card.service) }
+      for card in cards where card.state != .idle { run(card.service, fresh: fresh) }
     }
   }
 
@@ -518,8 +522,9 @@ import Observation
   }
 
   /// 重试 / 重跑一张卡：用设置里现在的那一份（第四轮体检 E20：改了 Key、地址、模型再点重试，以前还拿着开跑时的旧配置）；
-  /// 这个服务已经删掉或关掉了就把卡收掉、不跑
-  func retry(_ id: String) {
+  /// 这个服务已经删掉或关掉了就把卡收掉、不跑。fresh：卡片上的「重新翻译」绕过短时缓存（issue #70）；
+  /// 点开折叠卡、重跑被中断的卡传 false
+  func retry(_ id: String, fresh: Bool = true) {
     guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
     guard let service = services.enabled.first(where: { $0.id == id }) else {
       cards.remove(at: index)
@@ -527,7 +532,7 @@ import Observation
       return settlePrimary()
     }
     cards[index].service = service
-    run(service)
+    run(service, fresh: fresh)
   }
 
   /// 错误卡上的「换一个免费服务」换成哪一家（产品体检 D2）：只有一家启用、就是出错的这家、错的是限流 / 额度 / 服务出错 /
@@ -591,11 +596,25 @@ import Observation
     }
   }
 
-  private func run(_ service: TranslateService) {
+  /// 锁屏时清空短时缓存（AppDelegate；退出时内存自然没了，清空翻译历史在 run 里认出来）
+  func forgetCache() { cache.removeAll() }
+
+  private func run(_ service: TranslateService, fresh: Bool = false) {
     tasks[service.id]?.task.cancel()
+    tasks[service.id] = nil
     guard let request else { return }
     // 重跑的正是记过历史的那个：出来了照常再记一次、再复制一次（和以前重试第一个服务一样）
     if recordedPrimary == service.id { recordedPrimary = nil }
+    if history.clears != cacheClears {
+      cache.removeAll()
+      cacheClears = history.clears
+    }
+    // 5 分钟内同一个服务、同一次请求翻完过：直接给那一份（不模拟逐字出、不加标记），写历史、自动复制照旧
+    let key = TranslateCache.Key(service: service, request: request)
+    if !fresh, let text = cache.text(for: key, now: .now) {
+      update(service.id, .done(text))
+      return settlePrimary()
+    }
     update(service.id, .waiting)
     runs += 1
     let run = runs
@@ -613,6 +632,7 @@ import Observation
         // 取消时流会正常结束而不是抛错：这里不能把半截结果当成完成
         guard current() else { return }
         update(service.id, .done(latest))
+        if !latest.isEmpty { cache.store(latest, for: key, now: .now) }
       } catch {
         guard current(), !(error is CancellationError) else { return }
         // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（primaryResult 不认它）
@@ -774,7 +794,7 @@ import Observation
       if sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         NSSound.beep()
       } else {
-        start()
+        start(fresh: true)
       }
     case kVK_ANSI_D:
       if !toggleFavorite() { NSSound.beep() }
