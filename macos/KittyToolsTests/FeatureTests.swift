@@ -269,7 +269,7 @@ struct FeatureTests {
     #expect(
       Feature.allCases.filter { !$0.defaultOn } == [
         .dockPreview, .finderMenu, .keepAwake, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-        .keyRemapping, .trackpadGestures,
+        .keyRemapping, .trackpadGestures, .transcribe,
       ])
     #expect(
       [Feature.notes, .reminders, .statusScreen, .launchpad, .island].allSatisfy {

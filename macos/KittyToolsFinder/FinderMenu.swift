@@ -392,6 +392,24 @@ final class FinderMenu: FIFinderSync {
       && UTType(filenameExtension: url.pathExtension).map { $0.conforms(to: .package) } != true
   }
 
+  /// 是音频或视频（只看扩展名，不碰文件）
+  private static func isMedia(_ url: URL) -> Bool {
+    guard !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else {
+      return false
+    }
+    return type.conforms(to: .audiovisualContent)
+  }
+
+  /// 转文字插件添加着、这台 Mac 支持（macOS 26 起的 Apple 芯片；App 那边 Transcriber.isAvailable 更严，转不了时它会说）
+  private static var transcribeOn: Bool {
+    #if arch(x86_64)
+      return false
+    #else
+      guard #available(macOS 26, *) else { return false }
+      return appDefaults?.bool(forKey: "feature.transcribe") == true
+    #endif
+  }
+
   /// 是图片（只看扩展名，不碰文件）：系统读得了的图片，不算 SVG 这类矢量图（读不成位图）
   private static func isImage(_ url: URL) -> Bool {
     guard !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else {
@@ -457,6 +475,13 @@ final class FinderMenu: FIFinderSync {
       Self.add(
         "拷贝图中文字", #selector(copyImageText(_:)), symbol: "text.viewfinder", color: Tint.copy,
         to: menu)
+    }
+    // 转文字（插件「转文字」，2026-12-03）：添加了插件、选中的都是音频或视频时才出现
+    if items, Self.transcribeOn, Self.shows("finderMenuTranscribe", default: true),
+      blind || (!selected.isEmpty && selected.allSatisfy(Self.isMedia))
+    {
+      Self.add(
+        "转文字", #selector(transcribe(_:)), symbol: "captions.bubble", color: Tint.media, to: menu)
     }
     if Self.shows("finderMenuHash", default: false),
       blind || (!selected.isEmpty && !selected.contains(where: \.hasDirectoryPath))
@@ -589,6 +614,7 @@ final class FinderMenu: FIFinderSync {
     static let hide = rgb(142, 142, 147)  // 隐藏、扩展名、选择文件夹：灰
     static let alias = rgb(88, 86, 214)  // 替身：靛
     static let erase = rgb(255, 59, 48)  // 彻底删除：红
+    static let media = rgb(255, 45, 85)  // 转文字：录制的粉红
 
     static func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {
       NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
@@ -836,6 +862,10 @@ final class FinderMenu: FIFinderSync {
 
   @objc private func copyImageText(_ sender: AnyObject?) {
     hand("ocr", container: false)
+  }
+
+  @objc private func transcribe(_ sender: AnyObject?) {
+    hand("transcribe", container: false)
   }
 
   @objc private func moveTo(_ sender: AnyObject?) {

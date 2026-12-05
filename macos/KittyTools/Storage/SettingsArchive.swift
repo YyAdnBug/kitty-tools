@@ -944,6 +944,18 @@ struct SettingsArchive: Codable, Equatable {
     if copiesAfter, !copiesNow {
       losses.append(String(localized: "会打开复制即译（复制的外语文字自动发给翻译服务）"))
     }
+    // 边录边改（转文字第 5 批 A1）：转文字插件、边录边出字、边录边改三样都开着才把录到的话发给大模型
+    let transcribe = Feature.transcribe.prefsKey
+    let sendsNow =
+      (defaults.object(forKey: transcribe) as? Bool ?? Feature.transcribe.defaultOn)
+      && defaults.bool(forKey: Prefs.transcribeLive)
+      && defaults.bool(forKey: Prefs.transcribeLiveCorrect)
+    let sendsAfter = [transcribe, Prefs.transcribeLive, Prefs.transcribeLiveCorrect].allSatisfy {
+      incoming($0) as? Bool == true
+    }
+    if sendsAfter, !sendsNow {
+      losses.append(String(localized: "会打开录着时让大模型跟着改（录到的话一句句发给大模型）"))
+    }
     // 动画表情包（EmojiPack）：从关变开 = 挑到有动画版的表情时会联网下载
     let emoji = Prefs.emojiPackDownloads
     if incoming(emoji) as? Bool != false, !local(emoji) {

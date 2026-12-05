@@ -365,6 +365,16 @@
         }
       }
     },
+    "转文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe"
+          }
+        }
+      }
+    },
     "选择文件夹…" : {
       "localizations" : {
         "en" : {

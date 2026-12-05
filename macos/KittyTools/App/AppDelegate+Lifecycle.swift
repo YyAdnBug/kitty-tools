@@ -35,6 +35,8 @@ extension AppDelegate {
 
     // 访达右键「拷贝图中文字」交给这里：识字要等模型、做完排空闲回收（recognizing）
     FinderLink.copyImageText = { [unowned self] urls in copyRecognizedText(inFiles: urls) }
+    // 访达右键「转文字」（插件「转文字」）：选中的音频、视频一个开窗口、几个排队转
+    FinderLink.transcribe = { [unowned self] urls in transcribe(urls) }
     // 本 App 生成的新文字写剪贴板时同时记进历史（Paster.write(string:record:)，mac-native §5）；暂停记录、剪贴板关着时不记
     Paster.recordText = { [unowned self] in
       if recordsClipboard { clipboardStore.recordOwnText($0) }
@@ -167,6 +169,7 @@ extension AppDelegate {
       Paster.write(files: [url])
       if recordsClipboard { clipboardStore.recordFiles([url]) }
     }
+    shelf.transcribe = { [unowned self] url in transcribe([url]) }
     let statusItem = StatusItem()
     statusItem.buildMenu = { [unowned self] in buildStatusMenu($0) }
     // 左键：主界面（右键、⌃点是菜单）
@@ -471,6 +474,11 @@ extension AppDelegate {
 
     // 插件移除：停掉、不再听（手动开着的那一段也停）
     if turnedOff.contains(.keepAwake) { keepAwake.stop() }
+    // 转文字移除了：停掉正在转的、排着的，关掉文字稿窗口（转好的 .md 留着）
+    if turnedOff.contains(.transcribe) {
+      transcribeCenter.closeAll()
+      liveCaptions?.stop()  // 录着时移除：字幕窗收起、不再听、不再发给大模型（录制照常）
+    }
 
     // 平滑滚动：起停在 smoothScroll.apply（偏好监听里调）。运行中添加时缺授权就当场要（同程序坞预览；启动时、欢迎引导里不问）；
     // 别的改滚轮的工具开着时说一声（两层平滑会叠在一起、两层反向会反回去）
@@ -665,7 +673,8 @@ extension AppDelegate {
     noteCapture?.model.saveDraft()
     closeReadyAudio()  // 待录的录音控制条没有东西要收尾：直接收掉，不等它回调
     guard recorder != nil || audioRecorder != nil else {
-      guard updater.hasPrepared else { return .terminateNow }
+      // 边录边转的文字稿还在收尾（录完那一下就退出）：也等它，replyQuit 里等
+      guard updater.hasPrepared || liveFinishing != nil else { return .terminateNow }
       replyQuit()
       return .terminateLater
     }
@@ -691,6 +700,7 @@ extension AppDelegate {
       NSApp.reply(toApplicationShouldTerminate: true)
     }
     Task {
+      await liveFinishing?.value  // 边录边转的文字稿存完再退（转文字第 5 批）
       await updater.installPrepared()
       finish()
     }

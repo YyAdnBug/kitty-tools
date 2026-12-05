@@ -577,10 +577,14 @@ final class EditorToolbar: PopView {
 /// 同样只记偏好，开录时没授权就这次不显示、开关弹回
 final class RecordBar: HUDBar {
   enum Item: CaseIterable {
-    case systemAudio, microphone, clicks, keys, cancel, start
+    case systemAudio, microphone, clicks, keys, captions, cancel, start
 
-    /// 前面那几个开关
-    static let toggles: [Item] = [.systemAudio, .microphone, .clicks, .keys]
+    /// 前面那几个开关：边录边出字（转文字第 5 批，拍板 L1）只在添加了转文字插件、这台 Mac 支持时有
+    static var toggles: [Item] {
+      [.systemAudio, .microphone, .clicks, .keys] + (showsCaptions ? [.captions] : [])
+    }
+
+    static var showsCaptions: Bool { Feature.transcribe.isOn && Transcriber.isAvailable }
   }
 
   var onClick: (Item) -> Void = { _ in }
@@ -588,15 +592,16 @@ final class RecordBar: HUDBar {
   var defaults: UserDefaults {
     didSet { applyToggles(animated: false) }
   }
-  private let items = Item.allCases
+  /// 栏上按顺序的钮（按钮的 tag 是这里的下标）
+  private let items = Item.toggles + [.cancel, .start]
   /// 系统当前的输入设备（名字、是不是蓝牙）：第一次查要几十毫秒（实测约 70 ms），不在建栏、悬停、点击时查，提示要弹出 / 读屏时
   /// 才查，这一次框选里记住
   private lazy var input = Self.currentInput()
 
-  /// 栏宽：按钮都是定宽的——左边 4 + 四个开关 32（间距 2）+ 分隔线 9（两边各 2）+ ✕ 32 + 4 + ● 28 + 右边 6，再加材质的
+  /// 栏宽：按钮都是定宽的——左边 4 + 四个开关 32（间距 2；有边录边出字时五个，多 34）+ 分隔线 9（两边各 2）+ ✕ 32 + 4 + ● 28 + 右边 6，再加材质的
   /// 内缩。录制 HUD 接在录制条的位置、右边线对着它的右边线时用（RecordingHUD.origin：那时录制条已经随遮罩收了）；
   /// 单测锁住它和真的栏一样宽——往栏里加减钮要跟着改
-  static var width: CGFloat { 221 + 2 * materialInset }
+  static var width: CGFloat { 221 + (Item.showsCaptions ? 34 : 0) + 2 * materialInset }
 
   /// 系统当前的输入设备（录制条、录音控制条待录时的麦克风开关共用；慢，见上）
   static func currentInput() -> (name: String, bluetooth: Bool)? {
@@ -672,6 +677,7 @@ final class RecordBar: HUDBar {
     case .microphone: options.microphone
     case .clicks: options.showsClicks
     case .keys: options.showsKeys
+    case .captions: defaults.bool(forKey: Prefs.transcribeLive)
     case .cancel, .start: false
     }
   }
@@ -682,6 +688,7 @@ final class RecordBar: HUDBar {
     case .microphone: Prefs.screenRecordMicrophone
     case .clicks: Prefs.screenRecordShowsClicks
     case .keys: Prefs.screenRecordShowsKeys
+    case .captions: Prefs.transcribeLive
     case .cancel, .start: nil
     }
   }
@@ -696,6 +703,7 @@ final class RecordBar: HUDBar {
         case .systemAudio: on ? "speaker.wave.2.fill" : "speaker.slash.fill"
         case .microphone: on ? "mic.fill" : "mic.slash.fill"
         case .keys: on ? "keyboard.fill" : "keyboard"
+        case .captions: on ? "captions.bubble.fill" : "captions.bubble"
         default: on ? "cursorarrow.click.2" : "cursorarrow"
         }
       button.show(symbol, on: on, animated: animated)
@@ -714,6 +722,9 @@ final class RecordBar: HUDBar {
     case .keys:
       return Self.keysTip(
         on: on, shortcutsOnly: defaults.bool(forKey: Prefs.screenRecordKeysShortcutsOnly))
+    case .captions:
+      return on
+        ? String(localized: "边录边出字：开\n录完就是文字稿，存在录屏旁边") : String(localized: "边录边出字：关")
     default: return on ? String(localized: "显示点按：开") : String(localized: "显示点按：关")
     }
   }

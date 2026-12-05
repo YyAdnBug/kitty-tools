@@ -86,7 +86,8 @@ enum Home {
 
   /// 主界面里不列的动作：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉，这里不再摆一格）；
   /// 「记下选中的字」（产品体检 C7）先不摆：插件那一节会多出只有一格的一行，等主界面自定义（#60）并进来再定
-  static let unlisted: Set<HotKeyAction> = [.home, .pinClipboard, .noteFromSelection]
+  /// 「转文字…」（2026-12-03）是选文件，主入口在录音卡、视频卡和访达右键；摆进来插件那一节也会多出只有一格的一行
+  static let unlisted: Set<HotKeyAction> = [.home, .pinClipboard, .noteFromSelection, .transcribe]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）
   static var pluginsTitle: String { String(localized: "插件") }

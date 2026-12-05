@@ -429,11 +429,11 @@ struct HistoryStoreTests {
     // 暂停 / 继续录制（issue #48，不设默认键）接在后面，记下选中的字（产品体检 C7，不设默认键）接在后面，
     // 片段（2026-12-05，不设默认键）接在最后
     #expect(
-      Array(HotKeyAction.allCases.suffix(21)) == [
+      Array(HotKeyAction.allCases.suffix(22)) == [
         .translateReplace, .screenRecord, .audioRecord, .pinClipboard, .statusScreen, .noteCapture,
         .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home, .reminderNew,
         .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause, .noteFromSelection,
-        .snippets,
+        .snippets, .transcribe,
       ])
     #expect(HotKeyAction.snippets.defaultHotKey == nil)
     #expect(HotKeyAction.noteFromSelection.defaultHotKey == nil)

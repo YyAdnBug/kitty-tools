@@ -21,6 +21,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   case hide = "Hide"
   case hash = "Hash"
   case erase = "Erase"
+  /// 转文字（插件「转文字」第 3 批，2026-12-03）
+  case transcribe = "Transcribe"
 
   var prefsKey: String { "finderMenu" + rawValue }
 
@@ -44,6 +46,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .hide: "显示「隐藏」和「隐藏扩展名」"
     case .hash: "显示「拷贝哈希」"
     case .erase: "显示「彻底删除…」"
+    case .transcribe: "显示「转文字」"
     }
   }
 
@@ -64,6 +67,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .hide: "右键文件、文件夹：隐藏 / 取消隐藏它，隐藏 / 显示扩展名"
     case .hash: "右键文件：算 SHA-256、MD5 或 SHA-1 拷进剪贴板；剪贴板里原来有校验值就顺带比一下"
     case .erase: "不进废纸篓、删了找不回来；一定先问一遍"
+    case .transcribe: "右键音频、视频：转成文字，存在它旁边的同名 .md；只在选中的都是音频或视频、添加了「转文字」插件时出现"
     }
   }
 

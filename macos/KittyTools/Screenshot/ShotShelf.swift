@@ -32,6 +32,8 @@ final class ShotShelf {
   /// 钉图（图、位置、是不是透明圆角带阴影的窗口截图：是的话钉上去不套圆角和描边，N1）
   var pin: (CGImage, CGRect, Bool) -> Void = { _, _, _ in }
   var copyFile: (URL) -> Void = { _ in }
+  /// 录屏、录音卡上的「转文字」（AppDelegate 给：交给 TranscribeCenter）
+  var transcribe: (URL) -> Void = { _ in }
   /// 「改标注」（X7，AppDelegate 给）：这张图、像素 / 点、记历史的那个任务（等它给出编号就接着改历史里那一条；没记成是 nil）
   var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Void = { _, _, _ in }
   /// 刘海岛（AppDelegate 给）：缩略图看起来没变的结果（再拷贝、存到同一个文件夹）、文件已不在时用它说
@@ -220,6 +222,8 @@ final class ShotShelf {
   enum Command {
     case copy, gif, compress, save, share, pin, open, trim, reveal, history, trash, close
     case edit, unpeg, forget
+    /// 转文字（插件「转文字」第 3 批，2026-12-03）：录屏、录音转成文字，开文字稿窗口
+    case transcribe
 
     var title: String {
       switch self {
@@ -229,6 +233,7 @@ final class ShotShelf {
       // 录屏固定用 QuickTime Player 打开来剪掉首尾（产品体检 N2）：系统自带 App 的名字照写
       case .trim: String(localized: "用 QuickTime Player 修剪")
       case .gif: String(localized: "转成 GIF")
+      case .transcribe: String(localized: "转文字")
       case .compress: String(localized: "压缩")
       case .save: String(localized: "存储")
       // 动作「钉图」（Pin）和速查表的组名「钉图」（Pinned Screenshots）英文不同：显式 key
@@ -386,8 +391,10 @@ final class ShotShelf {
         convert = canCompress ? [.gif, .compress] : [.gif]
         trim = [.trim]
       }
+      let transcribe: [Command] = canTranscribe ? [.transcribe] : []
       return [
-        [.copy, .share] + convert + [.open] + trim + [.reveal] + history, [.trash], [.close],
+        [.copy, .share] + convert + transcribe + [.open] + trim + [.reveal] + history, [.trash],
+        [.close],
       ]
     }
     let saved = if case .saved = badge { true } else { false }
@@ -411,6 +418,7 @@ final class ShotShelf {
     case .trash: moveToTrash()
     case .close: close()
     case .edit: edit()
+    case .transcribe: transcribe()
     // 晾衣绳那边的两个（menu 里不给，常驻缩略图没有这几样）
     case .unpeg, .forget: break
     }
@@ -608,6 +616,8 @@ final class ShotShelf {
         shelf?.island?.show("没能移到废纸篓", detail: "\(error.localizedDescription)", tone: .error)
         return
       }
+      // 旁边转文字写的同名 .md 一起走（只认 Kitty 为这个文件写的，用户自己的同名笔记不动）
+      await TranscriptFiles.trashSidecar(for: url)
       shelf?.island?.show("已移到废纸篓", detail: "\(url.lastPathComponent)", symbol: "trash.circle.fill")
       close()
     }
@@ -693,6 +703,20 @@ final class ShotShelf {
   /// 晾衣绳共用一份）。这张卡开始的那件做的时候卡片不自己滑走、卡片被关掉就取消；做好了在角落叠一张 GIF 卡 / 压缩版的视频卡
   /// （最新的在最下面，这张往上让位）、记进截图历史。这一段已经在做了（这张卡或者历史里开始的）只让岛再说一次
   func convertToGIF() { run(.gif) }
+
+  /// 能不能转文字：录屏、录音，转文字插件添加着（这台 Mac 支持）
+  var canTranscribe: Bool {
+    switch kind {
+    case .video, .audio: Feature.transcribe.isOn
+    default: false
+    }
+  }
+
+  /// 「转文字」：开文字稿窗口（转过的直接打开）
+  func transcribe() {
+    guard canTranscribe, let url = kind.file, exists(url) else { return }
+    shelf?.transcribe(url)
+  }
 
   func compress() {
     guard canCompress else { return }
@@ -980,6 +1004,17 @@ struct ShelfCardView: View {
               localized: "shot.shelf.gifPill", defaultValue: "转成 GIF",
               comment: "短说法：视频卡悬停时「拷贝」旁边的胶囊（卡片宽 200，放不下全称）"),
             action: card.convertToGIF)
+          // 转文字：三个带字的胶囊放不下，只放图标（同截图卡的「改标注」）
+          if card.canTranscribe {
+            pill(
+              ShelfCard.Command.transcribe.title, TranscribeCenter.symbol, compact: true,
+              action: card.transcribe)
+          }
+        } else if card.canTranscribe {
+          // 录音卡只有「拷贝」，放得下带字的「转文字」
+          pill(
+            ShelfCard.Command.transcribe.title, TranscribeCenter.symbol, compact: compact,
+            action: card.transcribe)
         }
       }
       .opacity(card.isBusy ? 0.5 : 1)

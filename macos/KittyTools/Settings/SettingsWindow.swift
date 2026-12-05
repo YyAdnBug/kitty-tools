@@ -22,7 +22,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   // 片段（2026-12-05 从剪贴板里分出来的功能）紧跟在剪贴板后面
   case general, clipboard, snippets, launcher, translate, screenshot, record, plugins, notes,
     reminders, statusScreen, launchpad, dockPreview, finderMenu, keepAwake, bluetoothSnooze,
-    smoothScroll, appShortcuts, keyRemapping, trackpadGestures,
+    smoothScroll, appShortcuts, keyRemapping, trackpadGestures, transcribe,
     island,
     hotkeys, about
 
@@ -140,6 +140,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .trackpadGestures:
       LocalizedStringResource(
         "trackpadGestures.title", defaultValue: "触控板手势", comment: "插件名：三到五指轻点、双击、长按")
+    case .transcribe: "转文字"
     case .translate: "翻译"
     case .hotkeys: "快捷键"
     case .about: "关于"
@@ -170,6 +171,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .appShortcuts: "kitty.app.shortcuts"
     case .keyRemapping: "keyboard"
     case .trackpadGestures: "hand.tap.fill"
+    case .transcribe: TranscribeCenter.symbol
     case .translate: "kitty.translate"
     case .hotkeys: "kitty.hotkeys"
     case .about: "kitty.about"  // 品牌页：猫头
@@ -186,7 +188,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .clipboard, .snippets: Style.Family.clipboard
     case .launcher: Style.Family.command
     case .launchpad: Style.Family.launchpad
-    case .screenshot, .record: Style.Family.screenshot
+    // 转文字接着录制：同一个家族色
+    case .screenshot, .record, .transcribe: Style.Family.screenshot
     case .notes: Style.Family.notes
     case .statusScreen: Style.Family.statusScreen
     case .reminders: Style.Family.reminders
@@ -260,6 +263,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
       "按住,长按,⌘,Command,菜单,菜单栏,快捷键列表,快捷键提示,当前 App,多久,辅助功能"
     case .keyRemapping:
       "键位映射,改键,键盘,源键,目标键,Globe,Fn,F24"
+    case .transcribe:
+      "转文字,转写,语音识别,语音转文字,字幕,SRT,VTT,录音,录屏,视频,语言,语言模型,下载,文字稿,transcribe,subtitles"
     case .trackpadGestures:
       "触控板,手势,多指,三指,四指,五指,轻点,双击,长按,查询,三指拖移,妙控板,角落,左下角,右下角,左上角,右上角,边缘,边缘滑动,滑动,亮度,音量,触感"
     case .translate:

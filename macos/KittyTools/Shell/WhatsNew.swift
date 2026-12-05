@@ -148,6 +148,11 @@ enum WhatsNew {
     // 下一版（2026-12-05 写的 0.10.6；发版时版本号不是它就改）：片段成了单独的功能，侧栏「片段」那一行标（进过、拨过算看过）。
     // 全局动作「片段」没设默认键，菜单、主界面里不标
     Entry(id: "snippets", version: "0.10.6", feature: .snippets, page: .snippets),
+    // 下一版：新插件「转文字」（没添加时在侧栏「插件」那一行标，同触控板手势）。版本号先按 0.10.6 写，发版时按真的改
+    // （entriesAreWellFormed 要求版本在更新日志里或者比现在这一版新，忘了改会拦住）
+    Entry(
+      id: "plugin-transcribe", version: "0.10.6", feature: nil, page: .plugins,
+      plugin: .transcribe),
   ]
 
   /// 一版最多标几个（拍板 B1：标多了到处都是「新」，等于没标）。同一版的几个新插件算一个：都只标在「全部插件」一处

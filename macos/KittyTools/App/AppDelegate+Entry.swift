@@ -284,6 +284,7 @@ extension AppDelegate {
     case .reminderNew: newReminder()
     case .keepAwake: keepAwake.toggle()
     case .appShortcuts: appShortcuts.toggle()
+    case .transcribe: transcribeCenter.chooseFiles()
     }
   }
 
@@ -534,5 +535,26 @@ extension AppDelegate {
     statusPicker.panel?.hide()
     noteCapture?.panel.hide()
     builtTranslatePanel?.hide()
+  }
+}
+
+extension AppDelegate {
+  /// 各个入口的「转文字」（插件「转文字」第 3 批）：插件没添加（或这台 Mac 不支持）、选的不是音频视频时岛上说一声
+  func transcribe(_ urls: [URL]) {
+    guard Feature.transcribe.isOn else {
+      island.show("先在设置 › 插件里添加「转文字」", tone: .warning, symbol: TranscribeCenter.symbol)
+      return
+    }
+    let media = urls.filter(TranscribeCenter.canOpen)
+    guard !media.isEmpty else {
+      island.show("选中的不是音频或视频", tone: .warning, symbol: TranscribeCenter.symbol)
+      return
+    }
+    // 刚录完、边录边转的文字稿还在收尾（最多十几秒）：等它写好再开，直接打开它、不整篇重转
+    guard let pending = liveFinishing else { return transcribeCenter.open(media) }
+    Task {
+      await pending.value
+      transcribeCenter.open(media)
+    }
   }
 }

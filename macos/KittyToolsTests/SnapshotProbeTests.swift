@@ -647,6 +647,7 @@ struct SnapshotProbeTests {
       case .appShortcuts: AnyView(AppShortcutsTab(trusted: false))
       // 没 start()：不列键盘、不碰系统的键位
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: KeyRemapping(rulesKey: "unused")))
+      case .transcribe: AnyView(EmptyView())
       // 系统的三指手势、触控板在不在按固定的画（图不跟着机器变）
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
@@ -7635,6 +7636,156 @@ private struct InitialFocusProbe: NSViewRepresentable {
 
     @objc private func focus() {
       window?.makeFirstResponder(window?.initialFirstResponder)
+    }
+  }
+}
+
+// MARK: - 转文字（插件，2026-12-03 第 2 批）
+
+extension SnapshotProbeTests {
+  /// 文字稿窗口的几种样子（转好、在放第三段并查找、转到一半、排队、要下载模型、没声音、「听起来是英文」；第 4 批的纠错、
+  /// 总结页）和设置页，
+  /// 浅深各一张，图以 transcribe- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/transcribe()'
+  @Test(.enabled(if: directory != nil)) func transcribe() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let center = TranscribeCenter(
+      dataDirectory: URL.temporaryDirectory.appending(path: "kitty-snap"))
+    let lines: [(Double, String)] = [
+      (0, "鲁迅小说集呐喊一件小事此次 Librevox录音由公众所有。"),
+      (9, "我从乡下跑到京城里。一转眼已经六年了，期间二闻目睹的所谓国家大事算起来也很不少，但在我心里都不留什么痕迹。"),
+      (27, "老实说便是叫我一天比一天的看不起人。但有一件小事却与我有意义，将我从坏脾气里脱开，使我至今忘记不得。"),
+      (41, "这是民国六年的冬天，大北风刮得阵猛，我因为生计关系不得不一早在路上走。一路几乎遇不见人好容易才固定了一辆人力车叫他拉到 S门去"),
+      (56, "不一会北风小了，路上浮沉早已刮尽，剩下一条洁白的大道来车夫也跑得更快。"),
+    ]
+    let segments = lines.enumerated().map { i, line in
+      Transcript.Segment(
+        start: line.0, end: i + 1 < lines.count ? lines[i + 1].0 : 70, text: line.1)
+    }
+    func document(_ state: TranscriptDocument.State) -> TranscriptDocument {
+      let doc = TranscriptDocument(
+        media: URL(fileURLWithPath: "/tmp/录音 2026-12-03 10.21.07.m4a"))
+      doc.state = state
+      doc.locale = Locale(identifier: "zh_CN")
+      if state == .ready {
+        doc.transcript = Transcript(
+          locale: "zh_CN", segments: segments, duration: 263, created: .now, summary: nil)
+        doc.saved = URL(fileURLWithPath: "/tmp/录音 2026-12-03 10.21.07.md")
+      }
+      return doc
+    }
+    let size = NSSize(width: 720, height: 560)
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      try snapshot(
+        TranscriptView(document: document(.ready), center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-ready\(suffix).png")
+      let playing = document(.ready)
+      playing.now = 30
+      playing.query = "坏脾气"
+      try snapshot(
+        TranscriptView(document: playing, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-playing-find\(suffix).png")
+      let running = document(.running(0.37))
+      running.partial = Array(segments.prefix(2))
+      try snapshot(
+        TranscriptView(document: running, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-running\(suffix).png")
+      try snapshot(
+        TranscriptView(
+          document: document(.needsDownload(Locale(identifier: "ja_JP"))), center: center),
+        size: size, dark: dark, to: "\(out)/transcribe-download\(suffix).png")
+      try snapshot(
+        TranscriptView(document: document(.failed(.noAudio)), center: center), size: size,
+        dark: dark, to: "\(out)/transcribe-noaudio\(suffix).png")
+      try snapshot(
+        TranscriptView(document: document(.queued(2)), center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-queued\(suffix).png")
+      let suggested = document(.ready)
+      suggested.suggestion = Locale(identifier: "en_US")
+      try snapshot(
+        TranscriptView(document: suggested, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-suggestion\(suffix).png")
+      // 第 4 批：纠错改过的两段（画线、横幅）、正在纠错、总结页的空着 / 出字中 / 出完 / 出错
+      let corrected = document(.ready)
+      for (i, text) in [
+        (1, "我从乡下跑到京城里。一转眼已经六年了，期间耳闻目睹的所谓国家大事算起来也很不少，但在我心里都不留什么痕迹。"),
+        (3, "这是民国六年的冬天，大北风刮得正猛，我因为生计关系不得不一早在路上走。一路几乎遇不见人，好容易才雇定了一辆人力车，叫他拉到S门去。"),
+      ] {
+        corrected.originals[i] = segments[i]
+        corrected.transcript?.segments[i].text = text
+      }
+      try snapshot(
+        TranscriptView(document: corrected, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-corrected\(suffix).png")
+      // 第 6 批：翻译过的两段，原文下面对照译文
+      let translated = document(.ready)
+      translated.transcript?.segments[0].translation =
+        "Lu Xun's story collection Call to Arms: A Small Incident. This LibriVox recording is in the public domain."
+      translated.transcript?.segments[1].translation =
+        "I came from the countryside to the capital, and six years have passed in a blink."
+      try snapshot(
+        TranscriptView(document: translated, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-translated\(suffix).png")
+      let correcting = document(.ready)
+      correcting.aiWork = .correcting(done: 1, total: 3)
+      try snapshot(
+        TranscriptView(document: correcting, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-correcting\(suffix).png")
+      let empty = document(.ready)
+      empty.page = .summary
+      try snapshot(
+        TranscriptView(document: empty, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary-empty\(suffix).png")
+      let summary = """
+        **一句话**
+        作者讲一件小事：车夫扶起摔倒的老女人，让他惭愧、也给了他勇气。
+
+        **要点**
+        - 进京六年，所谓国家大事在心里都没留下痕迹
+        - 冬天一早坐人力车，车把带倒了一个老女人
+        - 作者怪她多事，车夫却扶她去巡警分驻所
+        - 这件小事让作者至今惭愧，催他自新
+        """
+      let streaming = document(.ready)
+      streaming.page = .summary
+      streaming.aiWork = .summarizing
+      streaming.summaryDraft = String(summary.prefix(60))
+      try snapshot(
+        TranscriptView(document: streaming, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary-streaming\(suffix).png")
+      let done = document(.ready)
+      done.page = .summary
+      done.transcript?.summary = summary
+      done.summaryUntil = 7200
+      try snapshot(
+        TranscriptView(document: done, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary\(suffix).png")
+      let failed = document(.ready)
+      failed.page = .summary
+      failed.aiFailure = (.summarize, "请先在设置里填写 API Key")
+      try snapshot(
+        TranscriptView(document: failed, center: center), size: size, dark: dark,
+        to: "\(out)/transcribe-summary-failed\(suffix).png")
+      // 第 5 批：边录边转的字幕窗（两路都录：标「我」「对方」，最后一行是草稿）；真的窗口底下是深色玻璃，这里垫深色底
+      if #available(macOS 26, *) {
+        let live = LiveTranscriber(sources: [.microphone, .system])
+        var mine = Transcript.Segment(start: 0, end: 3, text: "我们先看一下上周的数据，主要是留存和转化。")
+        mine.speaker = LiveTranscriber.speaker(.microphone)
+        var theirs = Transcript.Segment(
+          start: 3.5, end: 7, text: "好的，我这边已经整理好了，马上发到群里，大家可以先看第二页。")
+        theirs.speaker = LiveTranscriber.speaker(.system)
+        live.insert(mine)
+        live.insert(theirs)
+        live.drafts[.microphone] = "那我们先从留存率开始说"
+        try snapshot(
+          LiveCaptionView(live: live) {}.background(Color(nsColor: Style.HUD.solidFill)),
+          size: LiveCaptions.panelSize, dark: true, to: "\(out)/transcribe-live\(suffix).png")
+      }
+      try snapshot(
+        TranscribeTab(center: center), size: NSSize(width: 620, height: 880), dark: dark,
+        to: "\(out)/transcribe-settings\(suffix).png")
     }
   }
 }

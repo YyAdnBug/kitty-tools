@@ -234,6 +234,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .noteFromSelection: "Note Selected Text Selection 便签 划词 选中 记成便签",
     // 第八族：搜「启动台」「launchpad」「应用」都找得到它（和现有的「启动器」是两个东西，名字分开）
     .launchpad: "Launchpad 启动台 应用",
+    // 转文字（插件，2026-12-03）：搜「字幕」「转写」「语音」都找得到
+    .transcribe: "Transcribe Speech to Text Subtitles Captions 字幕 转写 语音转文字 录音转文字 视频转文字",
     // 主界面（2026-10-29）：搜「全部功能」「功能」也找得到
     .home: "Home Main Window 全部功能",
     // 保持唤醒（插件）：搜「awake」「防息屏」「不睡眠」都找得到这一项（按一下开无限期，开着时叫「停止保持唤醒」）

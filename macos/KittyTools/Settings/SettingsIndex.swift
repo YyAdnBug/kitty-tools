@@ -191,6 +191,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case keepAwakeNow = "keepAwake.now"
   case keepAwakeDisplay = "keepAwake.display"
   case keepAwakeSchedule = "keepAwake.schedule"
+  case transcribeLanguage = "transcribe.language"
+  case transcribeOpen = "transcribe.open"
+  case transcribeGlossary = "transcribe.glossary"
+  case transcribeLive = "transcribe.live"
+  case transcribeLiveCorrect = "transcribe.liveCorrect"
   // 睡眠关蓝牙
   case bluetoothLidOnly = "bluetoothSnooze.lidOnly"
   case bluetoothReopen = "bluetoothSnooze.reopen"
@@ -1072,6 +1077,33 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .keepAwake, "按时段自动保持唤醒",
         LocalizedStringResource("search.keepAwake.schedule", defaultValue: "定时,时段,工作日"),
         keys: [Prefs.keepAwakeSchedule])
+    case .transcribeLanguage:
+      Self.row(
+        .transcribe, "识别语言",
+        LocalizedStringResource("search.transcribe.language", defaultValue: "语言,中文,英文,语言模型,下载"),
+        keys: [Prefs.transcribeLanguage])
+    case .transcribeOpen:
+      Self.row(
+        .transcribe, "转一个文件",
+        LocalizedStringResource("search.transcribe.open", defaultValue: "文件,音频,视频,打开,选择"))
+    case .transcribeLive:
+      Self.row(
+        .transcribe, "录屏、录音时边录边出字",
+        LocalizedStringResource(
+          "search.transcribe.live", defaultValue: "边录边转,实时,字幕,录屏,录音,会议,我,对方"),
+        keys: [Prefs.transcribeLive])
+    case .transcribeLiveCorrect:
+      Self.row(
+        .transcribe, "录着时让大模型跟着改",
+        LocalizedStringResource(
+          "search.transcribe.liveCorrect", defaultValue: "边录边改,实时纠错,大模型,错字,会议"),
+        keys: [Prefs.transcribeLiveCorrect])
+    case .transcribeGlossary:
+      Self.row(
+        .transcribe, "词表",
+        LocalizedStringResource(
+          "search.transcribe.glossary", defaultValue: "词表,人名,术语,纠错,总结,大模型,错字"),
+        keys: [Prefs.transcribeGlossary])
     case .bluetoothLidOnly:
       Self.row(
         .bluetoothSnooze, "只在合上盖子时关",

@@ -38,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 录音会话（录音第 5 批，开录到文件挪好）：在录时录音的入口都是停止；和录屏互斥（C9-a）。手测反馈第 3 批起它可能还在
   /// 待录（控制条出来了、没开始，isStarted 为 false）：这时录音的入口是开始，不算在录（菜单标题、互斥、更新、退出都不看它）
   var audioRecorder: AudioRecorder?
+  /// 这次录制的边录边转（转文字第 5 批；录屏、录音同一时间只有一个）
+  var liveCaptions: LiveCaptions?
+  /// 边录边转的收尾（等识别定稿、写 .md，零点几秒到一秒多）：退出前等它（replyQuit）
+  var liveFinishing: Task<Void, Never>?
   /// 退出时在等录屏 / 录音收尾（applicationShouldTerminate 返回了 .terminateLater）
   var quitsAfterRecording = false
   /// 退出时在等装后台下好的新版本（replyQuit）：装完、到点两条路只回一次话
@@ -144,6 +148,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   lazy var keyRemapping = KeyRemapping(rulesKey: Prefs.keyRemappingRules)
   /// 触控板手势（插件，TrackpadGestures/）：订不订触控板跟着插件添没添加、绑了什么（apply），做的那一下是 performGesture
   private(set) lazy var trackpadGestures = TrackpadGestures()
+  /// 转文字（插件，2026-12-03）：排队、刘海岛进度、文字稿窗口
+  private(set) lazy var transcribeCenter: TranscribeCenter = {
+    let center = TranscribeCenter(dataDirectory: dataDirectory)
+    center.island = island
+    center.translateServices = { [unowned self] in serviceStore.services }
+    return center
+  }()
   /// 片段展开（剪贴板的一项，2026-11-22）：起停在 apply（启动、偏好变了、剪贴板条目变了）
   private(set) lazy var snippetExpander = SnippetExpander(store: clipboardStore)
   /// 应用内更新（读本仓库的 GitHub release）
@@ -1096,6 +1107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .finderMenu:
         AnyView(FinderMenuTab(keysFailed: { [unowned self] in finderKeys.hasFailed }))
       case .keepAwake: AnyView(KeepAwakeTab(keepAwake: keepAwake))
+      case .transcribe: AnyView(TranscribeTab(center: transcribeCenter))
       case .bluetoothSnooze:
         AnyView(BluetoothSnoozeTab { [unowned self] in bluetoothSnooze.requestAccess() })
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: smoothScroll))
@@ -1306,6 +1318,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           }
         }
       }
+    }
+    // 转文字（插件「转文字」第 3 批）：录屏、录音开文字稿窗口
+    actions.transcribe = { [unowned self] item in
+      guard let path = item.filePath, ShotHistory.fileExists(item) else { return missingShotFile() }
+      transcribe([URL(filePath: path)])
     }
     // 共享…（产品体检 C5）：给拖出去的那一份（截图按设置的格式现做，录制的给克隆），面板在点的地方出来
     actions.share = { [unowned self] item in

@@ -28,6 +28,8 @@ import UniformTypeIdentifiers
   var edit: @MainActor (ShotHistory.Item) -> Void = { _ in }
   /// 录屏转成 GIF / 压缩（第四轮体检 U1：原来只有角落的视频卡上有，卡片滑走就找不到了；VideoJob.available 给哪几件）
   var convert: @MainActor (ShotHistory.Item, VideoJob) -> Void = { _, _ in }
+  /// 录屏、录音转文字（插件「转文字」第 3 批）：开文字稿窗口
+  var transcribe: @MainActor (ShotHistory.Item) -> Void = { _ in }
   /// 多选时一起做（2026-10-27）：拷贝写成几个文件进剪贴板（剪贴板只装得下一张图），存储一次说一句话
   var copyMany: @MainActor ([ShotHistory.Item]) -> Void = { _ in }
   var saveMany: @MainActor ([ShotHistory.Item]) -> Void = { _ in }
@@ -599,6 +601,11 @@ import UniformTypeIdentifiers
   }
 
   static func canTrim(_ item: Item) -> Bool { item.kind == .video && item.filePath != nil }
+
+  /// 能不能转文字（插件「转文字」）：录屏、录音，有文件，插件添加着。纯函数（插件开没开传进来），配单测
+  static func canTranscribe(_ item: Item, pluginOn: Bool = Feature.transcribe.isOn) -> Bool {
+    pluginOn && (item.kind == .video || item.kind == .audio) && item.filePath != nil
+  }
 
   func url(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString).png") }
 

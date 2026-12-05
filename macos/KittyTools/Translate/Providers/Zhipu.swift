@@ -21,6 +21,16 @@ nonisolated enum Zhipu {
   static func stream(_ request: TranslateRequest, service: TranslateService)
     -> AsyncThrowingStream<String, Error>
   {
+    chat(
+      messages(
+        request, explain: service.explains(request), extra: service.extraPrompt(for: request)),
+      service: service)
+  }
+
+  /// 发一次对话：翻译和转文字的纠错、总结共用（插件「转文字」第 4 批）
+  static func chat(_ messages: [[String: String]], service: TranslateService)
+    -> AsyncThrowingStream<String, Error>
+  {
     guard let key = service.secret().flatMap({ $0.isEmpty ? nil : $0 }) ?? builtinKey else {
       return AsyncThrowingStream {
         $0.finish(throwing: TranslateError.config(String(localized: "没有可用的智谱 API Key")))
@@ -28,9 +38,7 @@ nonisolated enum Zhipu {
     }
     let model = TranslateService.zhipuModel(service.model)
     let body: [String: Any] = [
-      "model": model, "max_tokens": maxTokens, "stream": true,
-      "messages": messages(
-        request, explain: service.explains(request), extra: service.extraPrompt(for: request)),
+      "model": model, "max_tokens": maxTokens, "stream": true, "messages": messages,
     ]
     return AIService.chatStream(
       url: endpoint, headers: ["Authorization": "Bearer \(key)"], body: body,
