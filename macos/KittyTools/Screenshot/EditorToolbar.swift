@@ -238,6 +238,8 @@ final class EditorToolbar: PopView {
   private let tools = HUDBar(radius: Style.Radius.panel, height: 40)
   private let outputs = HUDBar(radius: Style.Radius.panel, height: 40)
   private var buttons: [(item: Item, button: BarButton)] = []
+  /// 最左头的把手（issue #65，只在截图框选里：栏能拖）
+  private var grip: BarGrip?
   /// 当前工具的粉色底块（全 App 唯一一处强调色填满的块），在工具间滑动
   private let toolHighlight = CALayer()
   private var state: (tool: Annotation.Tool?, canUndo: Bool, canRedo: Bool, cropping: Bool)?
@@ -294,7 +296,12 @@ final class EditorToolbar: PopView {
         (.output(.copy), "checkmark", String(localized: "拷贝"), String(localized: "拷贝（↩）")),
       ],
     ]
-    tools.install(makeButtons(left))
+    if mode == .capture {
+      let grip = BarGrip()
+      grip.toolTip = Self.gripTip
+      self.grip = grip
+    }
+    tools.install([grip].compactMap { $0 } + makeButtons(left))
     outputs.install(makeButtons(right))
     if let save = button(for: .output(.save)) { outputs.stack.setCustomSpacing(0, after: save) }
     if let cancel = button(for: .cancel) { outputs.stack.setCustomSpacing(4, after: cancel) }
@@ -438,6 +445,20 @@ final class EditorToolbar: PopView {
   func refreshTips() {
     for (item, button) in buttons where Self.shotKey(for: item) != nil {
       button.toolTip = Self.tip(for: item, name: button.accessibilityLabel() ?? "")
+    }
+    grip?.toolTip = Self.gripTip
+  }
+
+  /// 把手的悬停提示：怎么拖、怎么回去，带上藏起工具栏的键（清除了就不写）
+  static var gripTip: String {
+    ShotKey.hideBars.label.map { String(localized: "拖动挪开，双击回到原位（\($0) 隐藏）") }
+      ?? String(localized: "拖动挪开，双击回到原位")
+  }
+
+  /// 这一点（自身坐标）不在哪颗按钮上：把手、按钮之间、两头、分隔线——按住能拖动整条栏的地方（issue #65）
+  func isBlank(at point: CGPoint) -> Bool {
+    !buttons.contains {
+      !$0.button.isHidden && $0.button.convert($0.button.bounds, to: self).contains(point)
     }
   }
 
@@ -767,6 +788,33 @@ final class ToggleButton: BarButton, NSViewToolTipOwner {
   ) -> String { describe() }
 
   override func accessibilityLabel() -> String? { describe() }
+}
+
+/// 工具栏最左头的把手（issue #65）：两列三行小圆点，告诉人这条栏拖得动。它不接按下（不重写 mouseDown）：按下顺着响应链
+/// 落到遮罩，SelectionView 当作按在栏的空白处、开始拖。拖不了的人用 H 藏起工具栏，所以不进旁白
+final class BarGrip: NSView {
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    setAccessibilityElement(false)
+    // 点 2 × 2，列距 / 行距 4（圆心）：6 × 10 的一小块，竖直居中、横向在 10 宽里居中
+    for column in 0..<2 {
+      for row in 0..<3 {
+        let dot = CALayer()
+        dot.frame = CGRect(
+          x: 2 + CGFloat(column) * 4, y: 11 + CGFloat(row) * 4, width: 2, height: 2)
+        dot.cornerRadius = 1
+        dot.backgroundColor = Style.HUD.tertiaryText.cgColor
+        layer?.addSublayer(dot)
+      }
+    }
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override var intrinsicContentSize: NSSize { NSSize(width: 10, height: 32) }
+  /// 遮罩不是 key 的那块屏上也一按就拖（同栏上的按钮）
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// 只显示、不接鼠标的图像视图：点击落到外面的按钮上

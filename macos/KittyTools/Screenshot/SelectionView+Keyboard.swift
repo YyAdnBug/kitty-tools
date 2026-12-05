@@ -88,6 +88,7 @@ extension SelectionView {
       return true
     }
     switch key {
+    case .hideBars: toggleBars()
     case .pin: output(.pin)
     case .scroll: startScroll()
     case .recognize: output(.recognize)

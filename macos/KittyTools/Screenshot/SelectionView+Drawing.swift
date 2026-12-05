@@ -178,7 +178,7 @@ extension SelectionView {
     let adjusting = adjusts && isAdjusting
     updateHandles(adjusting ? shown : nil)
     updateAnnotationChrome()
-    placeBars(showing: adjusting && !movesSelection)
+    placeBars(showing: adjusting && !movesSelection && !barsHidden)
     updateSizeField(for: selection ?? hovered)
     updateMagnifier()
     updateCrosshair()
@@ -186,9 +186,10 @@ extension SelectionView {
 
   /// 尺寸：选区（或悬停的窗口）旁边，见 sizeFieldOrigin；哪儿都放不下时放进里面、只读（不挡拖边和平移）。调整时可输入
   private func updateSizeField(for measured: CGRect?) {
-    sizeField.isHidden = measured == nil
-    guard let measured else { return }
     let adjusting = adjusts && isAdjusting
+    // 按 H 藏起工具栏时它也藏（issue #65）；框选、悬停时照常
+    sizeField.isHidden = measured == nil || (adjusting && barsHidden)
+    guard let measured, !sizeField.isHidden else { return }
     let pixels = pixelSize(of: measured)
     let show = { (interactive: Bool) in
       self.sizeField.show(
@@ -627,7 +628,7 @@ extension SelectionView {
   private var magnifierMoment: Bool {
     guard let mouse, !isOverBars(mouse) else { return false }
     switch drag {
-    case .move?, .annotate?, .moveAnnotation?, .resizeAnnotation?: return false
+    case .move?, .annotate?, .moveAnnotation?, .resizeAnnotation?, .moveToolbar?: return false
     case .pending?, .draw?, .resize?: return true
     case nil: return !isAdjusting || pickingColor
     }

@@ -23581,6 +23581,26 @@
         }
       }
     },
+    "工具栏已显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolbar shown"
+          }
+        }
+      }
+    },
+    "工具栏已隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toolbar hidden"
+          }
+        }
+      }
+    },
     "工具栏按钮要它才知道你选中了什么：在 系统设置 › %@ › 自动化 里打开" : {
       "localizations" : {
         "en" : {
@@ -30020,6 +30040,26 @@
         }
       }
     },
+    "拖动挪开，双击回到原位" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to move, double-click to put it back"
+          }
+        }
+      }
+    },
+    "拖动挪开，双击回到原位（%@ 隐藏）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to move, double-click to put it back (%@ to hide)"
+          }
+        }
+      }
+    },
     "拖动排序" : {
       "localizations" : {
         "en" : {
@@ -30400,6 +30440,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hang on Clothesline"
+          }
+        }
+      }
+    },
+    "按 %@ 显示工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press %@ to show the toolbar"
           }
         }
       }
@@ -51572,6 +51622,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide"
+          }
+        }
+      }
+    },
+    "隐藏 / 显示工具栏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide / show toolbar"
+          }
+        }
+      }
+    },
+    "隐藏 / 显示工具栏（按住工具栏左头的把手能拖开，双击回原位）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide / show the toolbar (drag the handle at its left end to move it, double-click to put it back)"
           }
         }
       }

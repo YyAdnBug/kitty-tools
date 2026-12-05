@@ -74,7 +74,8 @@ extension SelectionView {
 
   /// 工具栏在选区下方 10 pt，水平按设置 › 截图「工具栏位置」靠右（右边线对齐选区右边线）或居中；样式托盘锚在当前工具
   /// （或选中标注的工具、输入中的文字）按钮外侧 6 pt，水平以按钮为中心（夹在屏内 10 pt），换工具时 settle 滑过去。
-  /// 出现 / 收起都带动画（PopView.setShown）。录屏只有录制条，位置同工具栏
+  /// 出现 / 收起都带动画（PopView.setShown）。拖过工具栏（toolbarOrigin）就按拖到的地方摆；按 H 藏起时（barsHidden）
+  /// 调用方传 showing false。录屏只有录制条，位置同工具栏（不能拖）
   func placeBars(showing: Bool) {
     let alignRight = Prefs.toolbarAlignsRight(styleDefaults)
     if let recordBar {
@@ -100,8 +101,13 @@ extension SelectionView {
     // 输入文字时重做钮灰掉：点它会先收下文字（记一步、清空重做），什么也重做不了（⇧⌘Z 归输入框自己）
     toolbar.update(
       tool: tool, canUndo: !undoStack.isEmpty, canRedo: !redoStack.isEmpty && editor == nil)
-    let (origin, edge, anchorX) = Self.toolbarPlacement(
-      size: toolbar.frame.size, selection: selection, in: bounds, alignRight: alignRight)
+    // 拖过就按拖到的地方（issue #65），否则贴着选区
+    let (origin, edge, anchorX) =
+      toolbarOrigin.map {
+        Self.draggedToolbar($0, size: toolbar.frame.size, selection: selection, in: bounds)
+      }
+      ?? Self.toolbarPlacement(
+        size: toolbar.frame.size, selection: selection, in: bounds, alignRight: alignRight)
     let moved = toolbar.frame.origin != origin
     if moved { toolbar.setFrameOrigin(origin) }
     toolbar.grow(true, from: edge, anchorX: anchorX)
@@ -110,11 +116,23 @@ extension SelectionView {
     styleBar.update(tool: owner, style: shownStyle, number: selectedCounterNumber)
     let button = toolbar.toolButtonFrame(owner).offsetBy(dx: origin.x, dy: origin.y)
     let size = styleBar.preferredSize
-    // 栏放进了选区里（上下都放不下）：托盘也夹在选区里、离四边 8 pt，不压能拖的边；否则夹在屏内 10 pt
-    let inner = selection.insetBy(dx: 8, dy: 8)
-    let lane =
-      origin.y >= selection.minY && origin.y < selection.maxY && size.width <= inner.width
-      ? inner : bounds.insetBy(dx: 10, dy: 0)
+    // 托盘跟着栏横向夹：栏在选区里（上下都放不下）就夹在选区里、离四边 8 pt，不压能拖的边；栏在选区旁边就夹在那一侧，
+    // 不伸进选区；否则（或那一块放不下托盘）夹在屏内 10 pt
+    let bar = CGRect(origin: origin, size: toolbar.frame.size)
+    let screen = bounds.insetBy(dx: 10, dy: 0)
+    var lane = screen
+    if bar.minY >= selection.minY, bar.minY < selection.maxY {
+      if bar.maxX <= selection.minX {
+        lane = CGRect(
+          x: screen.minX, y: 0, width: max(0, selection.minX - 10 - screen.minX), height: 1)
+      } else if bar.minX >= selection.maxX {
+        lane = CGRect(
+          x: selection.maxX + 10, y: 0, width: max(0, screen.maxX - selection.maxX - 10), height: 1)
+      } else {
+        lane = selection.insetBy(dx: 8, dy: 8)
+      }
+    }
+    if lane.width < size.width { lane = screen }
     let x = max(lane.minX, min(button.midX - size.width / 2, lane.maxX - size.width)).rounded()
     // 栏在选区下方就往下叠，在上方 / 选区里就往上叠；叠不下换另一边
     let below = origin.y - 6 - size.height
@@ -127,7 +145,8 @@ extension SelectionView {
     styleBar.setShown(true, anchorX: button.midX - x, growingFrom: y < origin.y ? .top : .bottom)
   }
 
-  /// 工具栏放哪、从哪条边长出来：选区下方 10 pt（从顶边长出），放不下放上方，都放不下放进选区底部（这两种从底边长出）；
+  /// 工具栏放哪、从哪条边长出来：选区下方 10 pt（从顶边长出），放不下放上方，再放不下、选区旁边放得下就放旁边（issue #65），
+  /// 都放不下放进选区底部（后三种从底边长出）；
   /// 「放得下」连栏外侧的样式托盘（tray，6 + 34；录制条没有托盘传 0）一起算：托盘在栏外放不下只能翻到栏里侧，压住选区的边、
   /// 那段边就拖不动了。
   /// 水平（夹在屏内 10 pt）：alignRight 时栏的右边线对齐选区右边线（2026-11-05 拍板：从左上往右下拖完，✓ 就在鼠标旁边），
@@ -153,8 +172,43 @@ extension SelectionView {
     if below - tray >= bounds.minY { return placed(x, below, .top) }
     let above = (selection.maxY + margin).rounded()
     if above + size.height + tray <= bounds.maxY { return placed(x, above, .bottom) }
+    // 上下都放不下、旁边放得下整条（issue #65：外接屏上半屏宽的窗口、竖长的聊天窗口）：放到选区旁边、和选区底边对齐，
+    // 不进选区；靠右先试右边，居中先试空得多的那边。长出来的点对着离选区近的那头
+    let room = (left: selection.minX - bounds.minX, right: bounds.maxX - selection.maxX)
+    let bottom = max(selection.minY, bounds.minY + margin).rounded()
+    for right in alignRight || room.right >= room.left ? [true, false] : [false, true]
+    where (right ? room.right : room.left) >= size.width + 2 * margin {
+      let sideX = right ? selection.maxX + margin : selection.minX - margin - size.width
+      return (CGPoint(x: sideX.rounded(), y: bottom), .bottom, right ? 0 : size.width)
+    }
     let inside = alignRight ? left(selection.maxX - margin - size.width) : x
     return placed(inside, (selection.minY + margin).rounded(), .bottom)
+  }
+
+  /// 拖过的工具栏（issue #65）：左下角夹在屏内 10 pt（不压整屏选区贴着屏幕边的那条能拖的边）、取整到整点；样式托盘照
+  /// toolbarPlacement 的规矩叠在离选区远的那一侧（栏在选区中线下面就往下叠），长出来的点是中点。纯函数，配单测
+  static func draggedToolbar(
+    _ origin: CGPoint, size: CGSize, selection: CGRect, in bounds: CGRect
+  ) -> (origin: CGPoint, edge: PopView.Edge, anchorX: CGFloat) {
+    let margin: CGFloat = 10
+    let x = max(bounds.minX + margin, min(origin.x, bounds.maxX - margin - size.width))
+    let y = max(bounds.minY + margin, min(origin.y, bounds.maxY - margin - size.height))
+    let placed = CGPoint(x: x.rounded(), y: y.rounded())
+    return (placed, placed.y + size.height / 2 < selection.midY ? .top : .bottom, size.width / 2)
+  }
+
+  /// H（issue #65）：藏起 / 叫回工具栏、样式托盘和尺寸胶囊，选区的框和手柄留着；藏着时快捷键照常。藏的那一下顶上说一句
+  /// 怎么叫回来（键清除了就不说键）
+  func toggleBars() {
+    finishSizeEditing(commit: true)
+    hudMenu?.dismiss()
+    barsHidden.toggle()
+    guard barsHidden else { return announce(String(localized: "工具栏已显示")) }
+    let back =
+      ShotKey.hideBars.label.map { String(localized: "按 \($0) 显示工具栏") }
+      ?? String(localized: "工具栏已隐藏")
+    flashHint([back])
+    announce(back)
   }
 
   /// 两个 HUD 菜单的名字（旁白读它，也用来认开着的是哪个）
