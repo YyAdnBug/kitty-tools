@@ -87,6 +87,9 @@ public sealed class PlanV22Tests
         Assert.IsTrue(TranslateSession.IsFreeKind("zhipu"));
         Assert.IsTrue(TranslateSession.IsFreeKind("microsoft"));
         Assert.IsTrue(TranslateSession.IsFreeKind("youdaoDict"));
+        // PLAN-v29 R127：哔哩哔哩 Index 是免费的；mac 也认这个种类（导出给 mac 的文件里有它照样读得了）
+        Assert.IsTrue(TranslateSession.IsFreeKind("bilibili"));
+        Assert.IsTrue(ArchiveMacCheck.ServiceKinds.Contains("bilibili"));
         Assert.IsFalse(TranslateSession.IsFreeKind("deepl"));
         Assert.IsFalse(TranslateSession.IsFreeKind("ai"));
         Assert.IsTrue(TranslateSession.ShowsFree("microsoft", hasOwnKey: false));

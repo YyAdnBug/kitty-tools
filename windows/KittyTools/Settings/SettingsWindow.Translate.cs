@@ -555,6 +555,7 @@ internal sealed partial class SettingsWindow
             // 「免费」是服务行上的标签（PLAN-v22 F3），这里不再写
             TranslateKinds.Microsoft => (store.Secret(service) is null ? "Edge 接口" : "Azure 翻译", false),
             TranslateKinds.YoudaoDict => ("只查单词", false),
+            TranslateKinds.Bilibili => (BiliIndexProvider.Model(service.Model), false),
             // 系统翻译、不认识的种类：留在列表里（同步、导出原样带回去），翻译时不开卡（V2、V3）
             TranslateKinds.Apple => ("只在 Mac 上能用", false),
             _ when !TranslateKinds.IsRunnable(service.Kind) => ("这一版不认识这个服务，更新后可用", false),
@@ -652,6 +653,19 @@ internal sealed partial class SettingsWindow
                         service.Model = zhipuModels[index];
                         Save();
                     }, "模型")));
+                break;
+            case TranslateKinds.Bilibili:
+                // 三种规模，段上的字去掉共同的前缀（Index-Translate-35B-A3B → 35B-A3B），不然放不下；
+                // 说明里写隐私（同 mac 详情页第一组的页脚，2026-11-27 用户要的）
+                var indexModels = BiliIndexProvider.Models;
+                _content.Children.Add(SettingsUi.Card("模型",
+                    "要翻译的文字会发到哔哩哔哩的服务器。官方没有公布这个接口的使用条款和隐私说明；默认的 35B-A3B 是官方标明的预览版，效果和能不能用都可能变化。",
+                    SettingsUi.Segmented(indexModels.Select(model => model.Replace("Index-Translate-", string.Empty)).ToArray(),
+                        Array.IndexOf(indexModels, BiliIndexProvider.Model(service.Model)), index =>
+                        {
+                            service.Model = indexModels[index];
+                            Save();
+                        }, "模型")));
                 break;
             case TranslateKinds.Ai:
                 var name = Field(service.Name, "名称", text =>

@@ -76,9 +76,9 @@ public static class TranslateSession
 
     /// <summary>
     /// 不花钱、不用自己申请 key 就能用的种类（PLAN-v22 F1，mac Kind.isFree）：智谱内置的免费模型、微软（没填 Key 时走 Edge 接口）、
-    /// 有道词典。mac 的系统翻译也算，但 Windows 上用不了（不开卡），不标。
+    /// 有道词典、哔哩哔哩 Index（PLAN-v29 R127）。mac 的系统翻译也算，但 Windows 上用不了（不开卡），不标。
     /// </summary>
-    public static bool IsFreeKind(string kind) => kind is "zhipu" or "microsoft" or "youdaoDict";
+    public static bool IsFreeKind(string kind) => kind is "zhipu" or "microsoft" or "youdaoDict" or "bilibili";
 
     /// <summary>设置里服务行标不标「免费」（F3）：免费的种类，微软填了自己的 Key（走 Azure）就不算。</summary>
     public static bool ShowsFree(string kind, bool hasOwnKey) => IsFreeKind(kind) && !(kind == "microsoft" && hasOwnKey);

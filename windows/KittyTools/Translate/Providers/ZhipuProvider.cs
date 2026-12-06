@@ -27,6 +27,27 @@ internal static class ZhipuProvider
         }
 
         var model = TranslatePresets.ZhipuModel(service.Model);
+        var body = new JsonObject
+        {
+            ["model"] = model,
+            ["max_tokens"] = MaxTokens,
+            ["stream"] = true,
+            ["messages"] = Messages(service, request),
+        };
+        var headers = new Dictionary<string, string> { ["Authorization"] = $"Bearer {key}" };
+        var tiers = AiEndpoint.Tiers(Endpoint, AiProtocol.OpenAi, model);
+        await foreach (var piece in AiStreamRunner.RunAsync(
+                           Endpoint, headers, body, tiers, model, AiStreamRunner.OpenAiDelta, cancellationToken))
+        {
+            yield return piece;
+        }
+    }
+
+    /// <summary>
+    /// 中文提示词（翻译、查词、讲解，附加要求接在规则后面）。哔哩哔哩 Index（BiliIndexProvider）也用这一份（PLAN-v29 R127）。
+    /// </summary>
+    internal static JsonArray Messages(TranslateServiceConfig service, TranslateRequest request)
+    {
         var from = request.From is { } source ? source.Title() : string.Empty;
         var target = request.To.Title();
         // 附加要求只在浮窗里接上（划词翻译并替换、截图盖回要干净的译文）
@@ -68,19 +89,6 @@ internal static class ZhipuProvider
                 original);
         }
 
-        var body = new JsonObject
-        {
-            ["model"] = model,
-            ["max_tokens"] = MaxTokens,
-            ["stream"] = true,
-            ["messages"] = messages,
-        };
-        var headers = new Dictionary<string, string> { ["Authorization"] = $"Bearer {key}" };
-        var tiers = AiEndpoint.Tiers(Endpoint, AiProtocol.OpenAi, model);
-        await foreach (var piece in AiStreamRunner.RunAsync(
-                           Endpoint, headers, body, tiers, model, AiStreamRunner.OpenAiDelta, cancellationToken))
-        {
-            yield return piece;
-        }
+        return messages;
     }
 }

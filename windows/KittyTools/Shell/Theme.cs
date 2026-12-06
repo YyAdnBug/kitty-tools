@@ -409,6 +409,7 @@ internal static class Theme
             "volcengine" => Color.FromArgb(255, 22, 93, 255),
             "tencent" => Color.FromArgb(255, 0, 91, 234),
             "youdaoDict" => Color.FromArgb(255, 0xE1, 0x25, 0x1B),
+            "bilibili" => Color.FromArgb(255, 0x00, 0xA1, 0xD6),
             "apple" => Color.FromArgb(255, 0x5E, 0x5C, 0xE6),
             "ai:azure" => Color.FromArgb(255, 0, 120, 212),
             "ai:anthropic" => Color.FromArgb(255, 209, 128, 69),

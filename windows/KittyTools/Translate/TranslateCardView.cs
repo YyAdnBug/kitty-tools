@@ -265,14 +265,15 @@ internal sealed partial class TranslateCardView
     private static string? ModelName(TranslateServiceConfig service) => service.Kind switch
     {
         TranslateKinds.Zhipu => TranslatePresets.ZhipuModel(service.Model),
+        TranslateKinds.Bilibili => BiliIndexProvider.Model(service.Model),
         TranslateKinds.Ai => service.Model?.Trim(),
         _ => null,
     };
 
-    /// <summary>流式的服务（大模型：智谱、AI）：彗星边框、完成闪一下、Markdown 都只给它们。</summary>
+    /// <summary>流式的服务（大模型：智谱、哔哩哔哩 Index、AI）：彗星边框、完成闪一下、Markdown、单词模式和讲解都只给它们。</summary>
     private bool IsStreaming => IsStreamingKind(_service.Kind);
 
-    public static bool IsStreamingKind(string kind) => kind is TranslateKinds.Zhipu or TranslateKinds.Ai;
+    public static bool IsStreamingKind(string kind) => kind is TranslateKinds.Zhipu or TranslateKinds.Bilibili or TranslateKinds.Ai;
 
     private double FontSize => 15 * _fontScale;
 

@@ -14,7 +14,7 @@ public static partial class ArchiveMacCheck
     /// <summary>mac TranslateService.Kind 的全部值。</summary>
     public static readonly IReadOnlySet<string> ServiceKinds = new HashSet<string>
     {
-        "zhipu", "baidu", "youdao", "google", "deepl", "microsoft", "volcengine", "tencent", "apple", "youdaoDict", "ai",
+        "zhipu", "baidu", "youdao", "google", "deepl", "microsoft", "volcengine", "tencent", "apple", "youdaoDict", "bilibili", "ai",
     };
 
     /// <summary>mac TranslateService.AIProtocol 的全部值。</summary>

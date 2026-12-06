@@ -11,18 +11,18 @@
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
-**Q1–Q4 还没回：照推荐做**（英文界面先不做、表情包照旧藏着、抢先体验先不跟、B 站分支由审查方改号后拣进来）；用户改了哪一条，审查方写在这一节下面，每批开始前看一眼。
+**Q1–Q3 还没回：照推荐做**（英文界面先不做、表情包照旧藏着、抢先体验先不跟）；**Q4 用户 2026-12-06 选了 A**：B 站分支改号后拣进来了（R127）；用户改了哪一条，审查方写在这一节下面，每批开始前看一眼。
 
 ### 给 Windows agent 的开工指令
 
-这一版大半**你们自己写、自己编译、自己验**，照 `AGENTS.md`「每一批的流程」一批接一批做到第 9 批，中间不等审查；**第 0 批要核验的 R117–R126 是审查方在 Mac 上写的、一行没编译过**。
+这一版大半**你们自己写、自己编译、自己验**，照 `AGENTS.md`「每一批的流程」一批接一批做到第 9 批，中间不等审查；**第 0 批要核验的 R117–R127 是审查方在 Mac 上写的、一行没编译过**。
 
 1. **开工**：`git fetch origin && git rebase origin/windows`，读 `PLAN-v29.md` 全文、`AGENTS.md` 第 29 条、本节。
 2. **第 0 批（核验与合并）**：
    1. `git merge --no-ff origin/claude/issue-68-win-cad-clipboard-13b38a`（它叠在 #66 的分支上，#66 的两个提交一起进来）。冲突只会在 `AGENTS.md`、`HANDTEST.md`、`REVIEW.md`、`MAC-DIFF.md` 追加的段落，两边都留、按号排。
       然后照 R117–R122 各条「要你们做」核验（R121 要真 CAD，没有就写「没测」；装任何试用版之前先问用户）。
-   2. 核验下面的 R123–R126：Debug x64 编译、`dotnet test`；编译错直接修，改了什么在条目下面写一句。**单测里标了「在 Mac 上真编的」golden 不许改**：对不上就是 C# 写错了，改代码。
-   3. B 站分支（`claude/win-bili-index`）等用户回 Q4；推上来之前跳过。
+   2. 核验下面的 R123–R127：Debug x64 编译、`dotnet test`；编译错直接修，改了什么在条目下面写一句。**单测里标了「在 Mac 上真编的」golden 不许改**：对不上就是 C# 写错了，改代码。
+   3. 核验 R127（哔哩哔哩 Index，已经在这条分支里，不用另外并）。
 3. **然后照 `PLAN-v29.md` §2 第 1–9 批做**。第 1 批（状态屏的窗口那一半）要紧跟第 0 批：**R123 进来以后、第 1 批做完之前，「不遮屏」的状态会被画成熄屏**，这中间别打包给用户。
 4. **硬规矩**：
    - 新的全局动作（`snippets`、记下选中的字）和截图键（`hideBars`）**加在表的最后**（插在中间，用户设过的键会错位）；名字照 mac。
@@ -89,6 +89,24 @@
 - **没写的（第 9 批 G6 G7）**：关于页的按钮；`CrashLog` 写 crash-*.log 时能读回异常类型和前 10 帧（一帧一行、140 字截断、不带路径），启动时那条「上次意外退出了」加「反馈」（打开网址 + 资源管理器里选中那份 log）。
   功能 / 插件的 id 照 mac 的 rawValue：`clipboard`、`snippets`、`launcher`、`translate`、`screenshot`、`record`、`notes`、`reminders`、`statusScreen`、`keepAwake`。
 - **要你们做**：编译、`FeedbackLinkTests` 过；第 9 批接上后走 HANDTEST 2360 起那几条。
+
+### R127（P2）加哔哩哔哩 Index 免费翻译服务（mac 0.10.4）→ 待核验（审查方写的、没编译）
+
+拣自 `claude/win-bili-index`（`5011e714` `8bdbbdaf`，2026-11-27 写的、只在审查方那台 Mac 上；原来的编号 PLAN-v28 / R117 / 手测 2100–2108 和这边撞了，用户 2026-12-06 选 PLAN-v29 Q4 = A，
+改成 R127、手测 2197–2205、方案挪进 `PLAN-v29.md` §6）。拣的时候代码文件都是自动合上的，审查方对着 PLAN-v28 第 3 批挪过的翻译设置页看过一遍：模型分段和隐私说明还在
+「点开一个服务」的详情页里（`SettingsWindow.Translate.cs` 那一段没被挪走）。**要你们做**：
+
+1. Debug x64 编译零警告、`dotnet test` 全过、x64 / ARM64 AOT 零警告。**先核对**：
+   - `BiliIndexProvider.cs` 里 `tiers` 是 `Dictionary<string, object?>[]` 赋给 `IReadOnlyList<IReadOnlyDictionary<string, object?>>`（同 `AiEndpoint.Tiers` 的写法，靠协变）；
+     `AiStreamRunner.RunAsync` 序列化嵌套的 `Dictionary<string, object?>`（`chat_template_kwargs`）时要和本机地址那一档一样写成 JSON 对象——看一眼请求体。
+   - `ZhipuProvider.Messages` 是从 `StreamAsync` 原样抽出来的，智谱的请求体应该一字不差（`--translate-live-probe` 或抓一次请求比）。
+   - `SettingsWindow.Translate.cs` 的模型分段：`Segmented` 的参数顺序照智谱那段；PLAN-v28 之后详情页的布局变过，放不下就照智谱「模型」那一行的写法改。
+   - 设置项登记表（`Core/SettingsIndex`）：「模型」那一行要不要登记（单测查每一项都挂在页面上），照智谱的模型行处理。
+   - 「模型」那张卡的说明是两句隐私说明（2026-11-27 写的，早于 PLAN-v28 第 4 批）：照第 4 批的口径压成一句 + 行尾 ⓘ（mac 详情页同样是页脚一段），和智谱那张卡一致。
+2. 真请求一次（`--translate-live-probe` 加一个 `TranslateServiceStore.Builtin(TranslateKinds.Bilibili)` 的英译中和一句「你能帮我写一首关于秋天的诗吗？」中译英：
+   前者出中文，后者只出一句英文、不写诗）。
+3. 走 HANDTEST 2197–2205；设置窗截图（`--ui-snapshots`）看「+」菜单、服务行、详情页的三段模型放不放得下。
+4. 和 mac 互通：mac 导出 / 同步过来的列表里有 `bilibili` 时这一版能用；旧版本（0.5.0 及以前）里它是「这一版不认识这个服务，更新后可用」、不开卡（PLAN-v14 V3），不报错。
 
 ## PLAN-v28（设置窗照 mac 0.10.1 的设置改版再对一遍，2026-11-27）
 
