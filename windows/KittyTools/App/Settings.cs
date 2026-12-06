@@ -594,6 +594,20 @@ internal sealed class Settings
 
     public double BluetoothSnoozeOnAt { get; set; }
 
+    // App 快捷键（插件，PLAN-v32，键同 mac Prefs.appShortcuts*）。
+
+    /// <summary>单独按住一个键叫出来（默认开；关了只能用快捷键页设的组合打开）。跟着导出导入、同步（和 mac 互认）。</summary>
+    public bool AppShortcutsHold { get; set; } = true;
+
+    /// <summary>按住多久（毫秒，Core HoldKeys.DelayChoices：600 / 1000 / 2000，默认 1000；认不出的按 1 秒）。跟着导出导入、同步（和 mac 互认）。</summary>
+    public int AppShortcutsDelay { get; set; } = 1000;
+
+    /// <summary>
+    /// 按住哪个键（Core HoldKeys：control / alt / shift / win，默认 control；认不出的按 Ctrl）。跟着导出导入，只在 Windows 之间同步
+    /// （mac 存的是 command / option / control / shift，⌘ 在 Windows 上没有对应，同全局快捷键）。
+    /// </summary>
+    public string AppShortcutsHoldKey { get; set; } = "control";
+
     /// <summary>上次进入的状态（选状态的面板默认选中它）。这台电脑自己的状态，不导出。</summary>
     public string? StatusScreenLastPreset { get; set; }
 

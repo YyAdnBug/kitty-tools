@@ -633,6 +633,10 @@ internal static class ArchiveService
             writer.WriteEndArray();
             writer.WriteBoolean("bluetoothSnoozeLidOnly", settings.BluetoothSnoozeLidOnly);
             writer.WriteBoolean("bluetoothSnoozeReopen", settings.BluetoothSnoozeReopen);
+            // PLAN-v32 App 快捷键：按不按住、按多久键名同 mac；按哪个键两边的键不一样，用 Windows 自己的键名（mac 读到不认识的键丢掉）
+            writer.WriteBoolean("appShortcutsHold", settings.AppShortcutsHold);
+            writer.WriteNumber("appShortcutsDelay", HoldKeys.Delay(settings.AppShortcutsDelay));
+            writer.WriteString("appShortcutsWinHoldKey", HoldKeys.Key(HoldKeys.Parse(settings.AppShortcutsHoldKey)));
             if (settings.StatusScreenPresets is { } presets)
             {
                 writer.WriteStartArray("statusScreenPresets");
@@ -887,6 +891,17 @@ internal static class ArchiveService
                     break;
                 case "bluetoothSnoozeReopen" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.BluetoothSnoozeReopen = value.GetBoolean();
+                    break;
+                case "appShortcutsHold" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.AppShortcutsHold = value.GetBoolean();
+                    break;
+                case "appShortcutsDelay" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var holdDelay) &&
+                                              HoldKeys.DelayChoices.Contains(holdDelay):
+                    settings.AppShortcutsDelay = holdDelay;
+                    break;
+                case "appShortcutsWinHoldKey" when value.ValueKind == JsonValueKind.String:
+                    // 认不出的按 Ctrl（读一遍再存规范的写法）
+                    settings.AppShortcutsHoldKey = HoldKeys.Key(HoldKeys.Parse(value.GetString()));
                     break;
                 case "keepAwakeSchedule" when value.ValueKind == JsonValueKind.String:
                     // 读一遍再存规范的写法（越界的夹回来）；空的 = 默认

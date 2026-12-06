@@ -215,6 +215,10 @@ internal static class SettingsSyncFields
         Number("RemindersSnoozeMinutes", s => s.RemindersSnoozeMinutes, (s, v) => s.RemindersSnoozeMinutes = v);
         Flag("EmojiPackDownloads", s => s.EmojiPackDownloads, (s, v) => s.EmojiPackDownloads = v);
         Flag("KeepAwakeDisplay", s => s.KeepAwakeDisplay, (s, v) => s.KeepAwakeDisplay = v);
+        // App 快捷键（插件，PLAN-v32）
+        Flag("AppShortcutsHold", s => s.AppShortcutsHold, (s, v) => s.AppShortcutsHold = v);
+        Number("AppShortcutsDelay", s => s.AppShortcutsDelay, (s, v) => s.AppShortcutsDelay = v);
+        Text("AppShortcutsHoldKey", s => s.AppShortcutsHoldKey, (s, v) => s.AppShortcutsHoldKey = v ?? "control");
 
         // 平滑滚动、睡眠关蓝牙（插件，PLAN-v31）
         Number("SmoothScrollStrength", s => s.SmoothScrollStrength, (s, v) => s.SmoothScrollStrength = v);

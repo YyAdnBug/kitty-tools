@@ -727,6 +727,7 @@ internal static class SettingsUi
         "保持唤醒" => "keepAwake",
         "睡眠关蓝牙" => "bluetoothSnooze",
         "平滑滚动" => "smoothScroll",
+        "App 快捷键" => "shortcut",
         _ => "general",
     };
 

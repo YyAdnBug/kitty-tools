@@ -37,6 +37,7 @@ public static class SettingsIndex
         ["reminders"] = "提醒",
         ["statusScreen"] = "状态屏",
         ["keepAwake"] = "保持唤醒",
+        ["appShortcuts"] = "App 快捷键",
         ["hotkeys"] = "快捷键",
         ["about"] = "关于",
         ["plugins"] = "插件",
@@ -407,6 +408,10 @@ public static class SettingsIndex
         Row("smoothScroll.reverseHorizontal", null, "鼠标左右反向", "反向,横向");
         Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面");
         Row("smoothScroll.edges", null, "屏幕边上的滚轮", "边缘,左边,右边,上边,下边,亮度,音量,滚轮");
+        // App 快捷键（插件，PLAN-v32，id 同 mac SettingsIndex appShortcuts.*）
+        Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
+        Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
+        Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         Row("hotkeys.panels", null, "面板里的按键", "速查");

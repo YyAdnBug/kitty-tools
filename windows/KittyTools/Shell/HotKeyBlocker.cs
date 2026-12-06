@@ -58,6 +58,9 @@ internal static partial class HotKeyBlocker
         => SettingsService.Current.HotKeyBlockFullscreen &&
            SHQueryUserNotificationState(out var state) == 0 && HotKeyBlock.IsFullscreenGame(state);
 
+    /// <summary>最后一个外部应用的窗口（还开着的；没有是 0）：从托盘、主界面打开 App 快捷键时对着它（PLAN-v32）。</summary>
+    public static IntPtr LastAppWindow => _lastApp is { } app && IsWindow(app.Hwnd) ? app.Hwnd : IntPtr.Zero;
+
     /// <summary>托盘那一项要用的应用：最后一个外部应用，还开着、不是资源管理器；没有就 null。</summary>
     public static (string Exe, string Name, bool Blocked)? MenuApp()
     {

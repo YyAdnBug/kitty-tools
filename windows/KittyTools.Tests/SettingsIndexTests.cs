@@ -21,6 +21,8 @@ public sealed class SettingsIndexTests
         "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "keepAwake", "hotkeys", "about",
         // PLAN-v31 两个插件的页
         "bluetoothSnooze", "smoothScroll",
+        // PLAN-v32
+        "appShortcuts",
     };
 
     [TestMethod]

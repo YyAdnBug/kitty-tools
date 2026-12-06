@@ -108,7 +108,8 @@ internal static class Theme
             "launcher" or "command" => Launcher,
             "capture" or "screenshot" or "recording" => Capture,
             "translate" => Translate,
-            "shortcut" or "hotkey" or "calculator" => Shortcut,
+            // App 快捷键（插件，PLAN-v32）：键盘的橙（mac Style.Family.keyboard 就是快捷键页那一色）；插件的键也当家族名用（「添加…插件」那一行）
+            "shortcut" or "hotkey" or "calculator" or "appShortcuts" => Shortcut,
             "url" => Url,
             "search" or "web" => Search,
             "statusScreen" => StatusScreen,

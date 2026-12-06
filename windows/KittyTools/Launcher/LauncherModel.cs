@@ -165,6 +165,7 @@ internal sealed partial class LauncherModel
         Executed = false;
         _executedFile = false;
         UserMovedSelection = false;
+        PrepareMenus();
         LauncherOpeners.ForgetBrowsers();
         ResetIp();
         var keeps = _keptAt != 0 && Environment.TickCount64 - _keptAt <= KeepQueryMs && _keptQuery.Trim().Length > 0;
@@ -248,6 +249,7 @@ internal sealed partial class LauncherModel
         _armed = null;
         _forgotten = null;
         _bareHome = false;
+        ForgetMenusLater();
         _targetsCts?.Cancel();
         _filesCts?.Cancel();
         _targets = null;
@@ -564,12 +566,16 @@ internal sealed partial class LauncherModel
         // 「新建提醒…」提示排在本地结果后面：输「提醒」想打开别的「提醒」应用的，Enter 照旧打开它（mac）。
         var reminderPrompts = remindersOn && !remindBlocked ? ReminderLauncher.Prompts(command) : Array.Empty<LauncherItem>();
         var translatePartial = translateOn ? LauncherCommands.TranslatePromptsPartial(command) : new List<LauncherItem>();
-        return ordered.Concat(history).Concat(prompts.Partial).Concat(Relabeled(commandPrompts.Partial)).Concat(Relabeled(translatePartial))
+        var tail = history.Concat(prompts.Partial).Concat(Relabeled(commandPrompts.Partial)).Concat(Relabeled(translatePartial))
             .Concat(Relabeled(currencyPrompts.Partial))
             .Concat(Relabeled(reminderPrompts))
             // 没添加的插件打到名字或关键词：「添加…插件」一行，本地结果后面、兜底前面（PLAN-v20 K2）
             .Concat(PluginOffers.For(trimmed, Features.PluginInfos, Features.Plugins.Where(Features.IsOn).Select(Features.Key).ToHashSet()))
             .Concat(fallback)
+            .ToList();
+        // 前台程序的菜单项（PLAN-v32，mac N3）：同书签至少 2 个字才搜；排在本地结果后面、浏览历史前面，本地结果一条都没有时排到兜底后面
+        var menus = longEnough ? MenuMatches(trimmed) : new List<LauncherItem>();
+        return MenuSearch.Place(ordered, menus, tail)
             .Where(item => !Hidden(item) && seen.Add(item.Id))
             .ToList();
     }
@@ -1586,6 +1592,9 @@ internal sealed partial class LauncherModel
                 break;
             case LauncherKind.Script:
                 RunScript(item);
+                break;
+            case LauncherKind.MenuItem:
+                RunMenuItem(item);
                 break;
             case LauncherKind.Prompt:
                 if (item.Completion is { } completion)

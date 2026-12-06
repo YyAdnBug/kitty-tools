@@ -53,6 +53,7 @@ internal static class ShortcutsSheet
         ("reminders", "提醒", FeatureIcons.Reminders),
         ("statusScreen", "状态屏", FeatureIcons.StatusScreen),
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
+        ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
         ("general", "通用", FeatureIcons.General),
     };
 
@@ -686,6 +687,19 @@ internal static class ShortcutsSheet
         {
             new("awake 2小时", "保持唤醒 到18点", "启动器里开一段（也认「防息屏」「awake 30m」「awake 无限期」）"),
             new("Enter", "开这一段；开着时第一行是「停止保持唤醒」"),
+        }),
+
+        // AppShortcuts/（插件，PLAN-v32，mac ShortcutsSheet 的 appShortcuts 那一组）：按住的键按此刻设的写。
+        new("appShortcuts", "App 快捷键", "shortcut", FeatureIcons.AppShortcuts, new[] { HotKeyActions.AppShortcuts }, new ShortcutEntry[]
+        {
+            new(HoldKeys.Name(AppShortcutsHost.CurrentHoldKey), "单独按住一会儿：弹出当前程序菜单里的全部快捷键，松开就收（按哪个键、按多久在设置里改）"),
+            new(Array.Empty<string>(), "弹出后按着它再按别的键：这一下照常给程序，面板收起"),
+            new(Array.Empty<string>(), "点一行：执行它"),
+            new(Array.Empty<string>(), "点一下搜索框：留住，打字搜菜单里的名字（中文也认拼音和首字母）"),
+            new("↑↓", "留住时：换选中的一行"),
+            new("Enter", "留住时：执行选中的那一行"),
+            new(Array.Empty<string>(), "留住时按列表里有的组合（比如 Ctrl+S）：执行那一项"),
+            new("Esc", "先清空搜索，再按一次收起；点外面、切走也收起"),
         }),
 
         // Shell/HomePanel.cs（PLAN-v10 §5）：托盘左键打开；全局的「打开主界面」不设默认键。

@@ -63,6 +63,8 @@ internal static class HotKeyActions
 
     /// <summary>晾衣绳（PLAN-v35 D4，同 mac clothesline）：出来 / 收起；主入口是鼠标停到屏幕最上沿，不设默认键。</summary>
     public const string Clothesline = "clothesline";
+    /// <summary>显示 App 快捷键（插件，PLAN-v32，同 mac appShortcuts）：直接打开成留住的样子、开着时再按收起；不设默认键。</summary>
+    public const string AppShortcuts = "appShortcuts";
 }
 
 internal sealed record HotKeyDefault(
@@ -105,6 +107,7 @@ internal static class SettingsDefaults
         new(HotKeyActions.Snippets, "片段", HotKeyModifiers.None, 0),
         new(HotKeyActions.NoteFromSelection, "记下选中的字", HotKeyModifiers.None, 0),
         new(HotKeyActions.Clothesline, "晾衣绳", HotKeyModifiers.None, 0),
+        new(HotKeyActions.AppShortcuts, "显示 App 快捷键", HotKeyModifiers.None, 0),
     };
 
     public static void Apply(Settings settings)

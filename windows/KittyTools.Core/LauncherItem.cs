@@ -35,6 +35,12 @@ public enum LauncherKind
 
     /// <summary>脚本命令（PLAN-v18 L1，Target = 脚本路径；带参数时 Payload 是参数，\u001F 隔开）。</summary>
     Script,
+
+    /// <summary>
+    /// 前台程序的一个菜单项（PLAN-v32，mac menuItem；Target = MenuSearch.Prefix + 菜单项的编号，菜单项本身在启动器这次读到的那一份里）：
+    /// Enter 收起启动器、切回那个程序再执行它；不记使用。
+    /// </summary>
+    MenuItem,
 }
 
 public static class LauncherKinds

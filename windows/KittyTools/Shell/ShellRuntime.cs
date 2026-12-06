@@ -192,6 +192,12 @@ internal sealed class ShellRuntime
         BluetoothSnoozeHost.Apply();
         SmoothScrollHost.Apply();
 
+        // App 快捷键（插件，PLAN-v32）：添加了才听键盘；起停跟着 ApplyFeatures
+        if (Features.IsOn(Feature.AppShortcuts))
+        {
+            AppShortcutsHost.Start();
+        }
+
         HiddenWindow.Message += OnHiddenMessage;
         Tray.Add();
         // 托盘图标跟着录制 / 暂停记录换（PLAN-v11 F9）。
@@ -1345,6 +1351,15 @@ internal sealed class ShellRuntime
         // 睡眠关蓝牙、平滑滚动（插件，PLAN-v31）：添加了才跑，移除了停（没变不动）
         BluetoothSnoozeHost.Apply();
         SmoothScrollHost.Apply();
+        // App 快捷键（插件，PLAN-v32）
+        if (Features.IsOn(Feature.AppShortcuts))
+        {
+            AppShortcutsHost.Start();
+        }
+        else
+        {
+            AppShortcutsHost.Stop();
+        }
 
         NotesHost.ApplyFeature();
 
@@ -1761,6 +1776,9 @@ internal sealed class ShellRuntime
             case HotKeyActions.KeepAwake:
                 KeepAwakeHost.Toggle();
                 break;
+            case HotKeyActions.AppShortcuts:
+                AppShortcutsHost.Toggle();
+                break;
             case HotKeyActions.NoteCapture:
                 NoteCaptureWindow.Toggle();
                 break;
@@ -1832,6 +1850,9 @@ internal sealed class ShellRuntime
             _awakeSignature = awake;
             KeepAwakeHost.Evaluate();
         }
+
+        // App 快捷键「按住一个键叫出来」开关：该听键盘就订、不该听就退订（PLAN-v32）
+        AppShortcutsHost.Apply();
 
         if (_autoCheck != SettingsService.Current.AutoCheckUpdates)
         {

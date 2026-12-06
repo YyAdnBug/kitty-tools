@@ -26,6 +26,8 @@ public static class ActionSections
         new("提醒", new[] { "reminderNew" }),
         new("状态屏", new[] { "statusScreen" }),
         new("保持唤醒", new[] { "keepAwake" }),
+        // App 快捷键（插件，PLAN-v32，同 mac：排在保持唤醒后面、主界面前面）
+        new("App 快捷键", new[] { "appShortcuts" }),
         new("主界面", new[] { "home" }),
     };
 

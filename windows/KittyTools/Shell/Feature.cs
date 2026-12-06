@@ -35,6 +35,8 @@ internal enum Feature
 
     /// <summary>平滑滚动（插件，PLAN-v31）。</summary>
     SmoothScroll,
+    /// <summary>App 快捷键（插件，PLAN-v32）：单独按住一个修饰键，看前台程序菜单里的全部快捷键；启动器里搜前台程序的菜单项。</summary>
+    AppShortcuts,
 }
 
 internal static class Features
@@ -52,11 +54,13 @@ internal static class Features
         Feature.KeepAwake => "keepAwake",
         Feature.BluetoothSnooze => "bluetoothSnooze",
         Feature.SmoothScroll => "smoothScroll",
+        Feature.AppShortcuts => "appShortcuts",
         _ => "screenshot",
     };
 
     /// <summary>插件（没存过 = 没添加）；别的是功能。</summary>
-    public static bool IsPlugin(Feature feature) => feature is Feature.KeepAwake or Feature.BluetoothSnooze or Feature.SmoothScroll;
+    public static bool IsPlugin(Feature feature)
+        => feature is Feature.KeepAwake or Feature.BluetoothSnooze or Feature.SmoothScroll or Feature.AppShortcuts;
 
     /// <summary>这台电脑上有没有这个插件（mac Feature.isAvailable）：睡眠关蓝牙只在有盖子的电脑上有。没有的不进全部插件、启动器，开关读成关。</summary>
     public static bool IsAvailable(Feature feature) => feature != Feature.BluetoothSnooze || BluetoothSnoozeHost.HasLid;
@@ -72,6 +76,8 @@ internal static class Features
         // PLAN-v31：后台那一句同 mac pluginBackground；授权换成 Windows 上真要的
         Feature.BluetoothSnooze => ("设置 › 隐私和安全性 › 无线电「允许应用控制设备无线电」", "等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"),
         Feature.SmoothScroll => ("不要", "接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做"),
+        // App 快捷键（PLAN-v32，mac pluginFacts）：Windows 不用另外授权
+        Feature.AppShortcuts => ("不要", "看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉"),
         _ => ("不要", "开着时让系统别睡；没开时什么都不跑"),
     };
 
@@ -85,6 +91,7 @@ internal static class Features
             "平滑滚动", "平滑", "滚轮", "鼠标滚轮", "鼠标反向", "滚动方向", "smooth", "scroll", "smooth scrolling", "mouse wheel", "scroll wheel",
             "reverse scrolling",
         },
+        Feature.AppShortcuts => new[] { "快捷键", "快捷键列表", "app 快捷键", "按住", "cheatsheet", "shortcuts", "app shortcuts", "菜单项" },
         _ => new[] { "awake", "保持唤醒", "防息屏", "防止睡眠", "不睡眠", "唤醒", "咖啡因", "caffeinate" },
     };
 
@@ -104,6 +111,7 @@ internal static class Features
         Feature.KeepAwake => "保持唤醒",
         Feature.BluetoothSnooze => "睡眠关蓝牙",
         Feature.SmoothScroll => "平滑滚动",
+        Feature.AppShortcuts => "App 快捷键",
         _ => "截图",
     };
 
@@ -120,6 +128,7 @@ internal static class Features
         Feature.KeepAwake => "不让电脑睡、不让屏幕熄：手动开一段，或按时段自动开",
         Feature.BluetoothSnooze => "合上盖子睡着时关掉蓝牙，醒来再打开：放进包里不会被蓝牙键鼠弄醒",
         Feature.SmoothScroll => "鼠标滚轮像触控板那样滑着滚，鼠标单独反向，按程序停用",
+        Feature.AppShortcuts => "单独按住 Ctrl（能换成 Alt、Shift、Win）一会儿，列出当前程序菜单里的全部快捷键",
         _ => "框选截图、识别图中文字、钉在屏幕上",
     };
 
@@ -144,6 +153,7 @@ internal static class Features
         "keepAwake" => Feature.KeepAwake,
         "bluetoothSnooze" => Feature.BluetoothSnooze,
         "smoothScroll" => Feature.SmoothScroll,
+        "appShortcuts" => Feature.AppShortcuts,
         _ => null,
     };
 
@@ -176,6 +186,7 @@ internal static class Features
         HotKeyActions.NoteCapture or HotKeyActions.NoteNew or HotKeyActions.NoteAll or HotKeyActions.NoteDeck
             or HotKeyActions.NoteFromSelection => Feature.Notes,
         HotKeyActions.KeepAwake => Feature.KeepAwake,
+        HotKeyActions.AppShortcuts => Feature.AppShortcuts,
         _ => Feature.Screenshot,
     };
 }

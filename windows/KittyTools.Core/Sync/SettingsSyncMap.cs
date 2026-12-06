@@ -231,6 +231,10 @@ public static class SettingsSyncMap
         Number("remindersSnoozeMinutes", "RemindersSnoozeMinutes");
         // R107：「自动下载动画表情」Windows 也有了，从 D 组（mac 独有、透传）挪过来（mac 注册了默认值、跟着同步）
         Flag("emojiPackDownloads", "EmojiPackDownloads");
+        // App 快捷键（插件，PLAN-v32）：按不按住、按多久和 mac 互认；按哪个键两边的键不一样，归 C 组
+        Flag("appShortcutsHold", "AppShortcutsHold");
+        keys.Add(new(PrefPrefix + "appShortcutsDelay", "AppShortcutsDelay", SettingType.Int, true, Same,
+            value => value.Number is 600 or 1000 or 2000 ? value : null));
 
         // 便签（放在哪块屏幕留在本机）
         Number("notesFontSize", "NotesFontSize");
@@ -314,6 +318,10 @@ public static class SettingsSyncMap
         List("ClipboardSnippetExcluded");
         // 平滑滚动的停用名单（PLAN-v31）：存 exe 名，mac 存 bundle id，只在 Windows 之间同步
         List("SmoothScrollExcludedApps");
+        // App 快捷键（插件，PLAN-v32）：按哪个键（Ctrl / Alt / Shift / Win，mac 是 ⌘ ⌥ ⌃ ⇧，对不上）和添加没添加，只在 Windows 之间
+        keys.Add(new(PrefPrefix + "AppShortcutsHoldKey", "AppShortcutsHoldKey", SettingType.Text, false, Same,
+            value => value.Text is "control" or "alt" or "shift" or "win" ? value : null));
+        keys.Add(new(PrefPrefix + "feature.appShortcuts", "feature.appShortcuts", SettingType.Bool, false, Same, Same));
         return keys;
     }
 

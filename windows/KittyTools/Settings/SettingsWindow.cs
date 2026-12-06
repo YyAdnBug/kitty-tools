@@ -93,6 +93,8 @@ internal sealed partial class SettingsWindow : Window
         // PLAN-v31 插件（同 mac 排在保持唤醒后面）：也从全部插件推进去
         ("bluetoothSnooze", "睡眠关蓝牙", FeatureIcons.BluetoothSnooze),
         ("smoothScroll", "平滑滚动", FeatureIcons.SmoothScroll),
+        // App 快捷键（插件，PLAN-v32）：同保持唤醒，从全部插件推进去
+        ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
         ("hotkeys", "快捷键", FeatureIcons.Hotkeys),
         ("about", "关于", FeatureIcons.About),
     };
@@ -127,6 +129,8 @@ internal sealed partial class SettingsWindow : Window
             "平滑", "滚动", "滚轮", "鼠标", "反向", "方向", "惯性", "距离", "速度", "停用", "游戏", "虚拟机", "远程桌面", "亮度", "音量", "边缘",
             "插件", "移除",
         },
+        // App 快捷键（PLAN-v32，mac SettingsPage.appShortcuts 的词，⌘ 换成 Windows 的键）
+        ["appShortcuts"] = new[] { "按住", "长按", "Ctrl", "Alt", "Win", "菜单", "菜单栏", "快捷键列表", "快捷键提示", "当前程序", "多久", "插件", "移除" },
         ["keepAwake"] = new[]
         {
             "awake", "防息屏", "防止睡眠", "不睡眠", "唤醒", "咖啡因", "屏幕", "熄屏", "睡眠", "定时", "时段", "工作日", "全天", "插件", "移除",
@@ -665,8 +669,8 @@ internal sealed partial class SettingsWindow : Window
 
                 BuildKeepAwake();
                 break;
-            case "bluetoothSnooze" or "smoothScroll":
-                // PLAN-v31 插件：没添加（移除了、从搜索里点过来、这台电脑上没有）回到全部插件
+            case "bluetoothSnooze" or "smoothScroll" or "appShortcuts":
+                // PLAN-v31 / v32 插件：没添加（移除了、从搜索里点过来、这台电脑上没有）回到全部插件
                 if (Features.ForPage(_currentPage) is not { } plugin || !Features.IsOn(plugin))
                 {
                     _currentPage = "plugins";
@@ -677,6 +681,10 @@ internal sealed partial class SettingsWindow : Window
                 if (plugin == Feature.SmoothScroll)
                 {
                     BuildSmoothScroll();
+                }
+                else if (plugin == Feature.AppShortcuts)
+                {
+                    BuildAppShortcuts();
                 }
                 else
                 {
@@ -4053,6 +4061,8 @@ internal sealed partial class SettingsWindow : Window
             ("状态屏", new List<string> { HotKeyActions.StatusScreen }),
             // 保持唤醒（插件，PLAN-v20 K1）：添加了才出（Features.IsOnFor）
             ("保持唤醒", new List<string> { HotKeyActions.KeepAwake }),
+            // App 快捷键（插件，PLAN-v32）：添加了才出
+            ("App 快捷键", new List<string> { HotKeyActions.AppShortcuts }),
             // 主界面（PLAN-v10 §5）：不归哪个功能、一直在（同 mac 那一节）。
             ("主界面", new List<string> { HotKeyActions.Home }),
         };
@@ -5239,6 +5249,7 @@ internal sealed partial class SettingsWindow : Window
             Feature.Reminders => "reminders",
             Feature.Notes => "notes",
             Feature.KeepAwake => "keepAwake",
+            Feature.AppShortcuts => "shortcut",
             _ => "capture",
         };
 
@@ -5267,6 +5278,7 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.NoteNew => FeatureIcons.NotesNew,
             HotKeyActions.NoteAll or HotKeyActions.NoteDeck => FeatureIcons.Notes,
             HotKeyActions.KeepAwake => FeatureIcons.KeepAwake,
+            HotKeyActions.AppShortcuts => FeatureIcons.AppShortcuts,
             HotKeyActions.Snippets => FeatureIcons.Snippets,
             HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
             _ => FeatureIcons.Screenshot,
@@ -5286,6 +5298,8 @@ internal sealed partial class SettingsWindow : Window
         "keepAwake" => "keepAwake",
         "bluetoothSnooze" => "bluetoothSnooze",
         "smoothScroll" => "smoothScroll",
+        // App 快捷键：键盘的橙（mac Style.Family.keyboard，同快捷键页）
+        "appShortcuts" => "shortcut",
         "about" => "general",
         _ => "general",
     };

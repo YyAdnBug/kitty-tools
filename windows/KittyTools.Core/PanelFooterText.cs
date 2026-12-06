@@ -48,6 +48,8 @@ public static class PanelFooterText
         LauncherKind.Process => "进程",
         LauncherKind.Ip => "网络",
         LauncherKind.Script => "脚本",
+        // 前台程序的菜单项（PLAN-v32，mac launcher.kind.menuItem）
+        LauncherKind.MenuItem => "菜单项",
         LauncherKind.Prompt when target.StartsWith("system-", StringComparison.Ordinal) => "系统",
         // 脚本下拉参数的选项（PLAN-v18 L1）
         LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => "选项",
@@ -92,6 +94,8 @@ public static class PanelFooterText
             LauncherKind.Prompt when target == FileSearchHints.NoneTarget => "知道了",
             LauncherKind.Prompt => "补全关键词",
             LauncherKind.Process => "结束",
+            // 前台程序的菜单项（PLAN-v32，mac launcher.menuItem.press）
+            LauncherKind.MenuItem => "执行",
             _ => "打开",
         };
         if (armed)

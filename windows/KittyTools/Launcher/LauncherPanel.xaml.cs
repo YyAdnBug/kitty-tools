@@ -691,6 +691,11 @@ public sealed partial class LauncherPanel : UserControl
                 key = "path:" + exe;
                 bytes = PathIcon(exe);
                 break;
+            case LauncherKind.MenuItem when item.IconPath is { } menuApp:
+                // 前台程序的菜单项（PLAN-v32）：那个程序的图标
+                key = "path:" + menuApp;
+                bytes = PathIcon(menuApp);
+                break;
             default:
                 return null;
         }

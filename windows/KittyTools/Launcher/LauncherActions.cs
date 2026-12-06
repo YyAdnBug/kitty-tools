@@ -46,6 +46,9 @@ internal static class LauncherActions
     /// <summary>记下选中的字（PLAN-v29 N1，mac 内置动作 noteFromSelection）：启动器收起、前台还回去之后取字。</summary>
     public const string NoteFromSelection = "action:note-from-selection";
     public const string KeepAwake = "action:keep-awake";
+
+    /// <summary>显示 App 快捷键（插件，PLAN-v32，mac 内置动作 appShortcuts）：启动器收起、前台还回去之后读那个程序的菜单。</summary>
+    public const string AppShortcuts = "action:app-shortcuts";
     public const string Home = "action:home";
     public const string Settings = "action:settings";
     public const string Shortcuts = "action:shortcuts";
@@ -189,6 +192,13 @@ internal static class LauncherActions
                 KeepAwakeHost.IsActive ? "保持唤醒中 · " + KeepAwakeHost.Status() : "Kitty Tools"));
         }
 
+        // App 快捷键（插件，PLAN-v32）：读的是启动器收起后回到前台的那个程序
+        if (Features.IsOn(Feature.AppShortcuts))
+        {
+            items.Add(Item(new(AppShortcuts, "显示 App 快捷键", "App Shortcuts Cheat Sheet Menu", FeatureIcons.AppShortcuts,
+                "shortcut", HotKeyActions.AppShortcuts, new[] { "快捷键列表", "菜单快捷键", "cheatsheet" })));
+        }
+
         // 脚本命令的两条（mac LauncherItem.scriptActions）：脚本命令关着时不列
         if (Features.IsOn(Feature.Launcher) && SettingsService.Current.LauncherScripts)
         {
@@ -222,6 +232,7 @@ internal static class LauncherActions
         ReminderNew => "reminders",
         ScriptNew or ScriptGuide => "launcher",
         KeepAwake => "keepAwake",
+        AppShortcuts => "shortcut",
         _ when KeepAwakeLauncher.IsKeepAwake(target) => "keepAwake",
         // 「添加…插件」那一行：那个插件的家族色（插件的键就是家族名，PLAN-v31）
         _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
@@ -258,11 +269,13 @@ internal static class LauncherActions
         NoteAll or NoteDeck => FeatureIcons.Notes,
         NoteFromSelection => Glyphs.NoteFromSelection,
         KeepAwake => FeatureIcons.KeepAwake,
+        AppShortcuts => FeatureIcons.AppShortcuts,
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
         _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..] switch
         {
             "bluetoothSnooze" => FeatureIcons.BluetoothSnooze,
             "smoothScroll" => FeatureIcons.SmoothScroll,
+            "appShortcuts" => FeatureIcons.AppShortcuts,
             _ => FeatureIcons.KeepAwake,
         },
         About => Glyphs.Info,
@@ -355,6 +368,10 @@ internal static class LauncherActions
                 break;
             case KeepAwake:
                 KeepAwakeHost.Toggle();
+                break;
+            case AppShortcuts:
+                // 先收起启动器、把前台还回去，再读那个程序的菜单
+                StartLater(AppShortcutsHost.Toggle);
                 break;
             case ReminderNew:
                 runtime?.NewReminder();

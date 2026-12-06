@@ -200,6 +200,8 @@ internal static class KindTile
         LauncherKind.Calculation => "calculator",
         LauncherKind.Clip => "clipboard",
         LauncherKind.Translate => "translate",
+        // 前台程序的菜单项（PLAN-v32）：归 App 快捷键插件，键盘的橙（mac Style.Family.keyboard）
+        LauncherKind.MenuItem => "shortcut",
         _ => "general",
     };
 
@@ -218,6 +220,7 @@ internal static class KindTile
         LauncherKind.Process => Glyphs.Process,
         LauncherKind.Ip => Glyphs.Port,
         LauncherKind.Script => Glyphs.Code,
+        LauncherKind.MenuItem => FeatureIcons.AppShortcuts,
         _ => Glyphs.App,
     };
 
@@ -258,7 +261,9 @@ internal static class KindTile
             "translate-fy" => FeatureIcons.Translate,
             ReminderLauncher.HintTarget or ReminderLauncher.KeywordTarget or ReminderLauncher.RepeatTarget => FeatureIcons.Reminders,
             _ when target.StartsWith(ExchangeRates.PromptTarget, StringComparison.Ordinal) => Glyphs.Calculator,
-            _ when KeepAwakeLauncher.IsKeepAwake(target) || target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => FeatureIcons.KeepAwake,
+            _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
+            // 「添加…插件」：那个插件自己的图标（同 LauncherActions 那一张，PLAN-v31 / v32）
+            _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => LauncherActions.GlyphOf(target),
             _ => Glyphs.Search,
         },
         _ => GlyphOf(kind),
