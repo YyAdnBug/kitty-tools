@@ -26,14 +26,14 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        _content.Children.Add(Anchor("hotkeys.shotTools", (FrameworkElement)SettingsUi.Section("截图时：标注工具")));
-        _content.Children.Add(SettingsUi.Footnote("只在截图框选和标注里有效，单个键也行"));
+        _content.Children.Add(Anchor("hotkeys.shotTools", (FrameworkElement)SettingsUi.Section(T("截图时：标注工具"))));
+        _content.Children.Add(SettingsUi.Footnote(T("只在截图框选和标注里有效，单个键也行")));
         foreach (var entry in ShotKeys.Tools)
         {
             _content.Children.Add(ShotKeyRow(entry));
         }
 
-        _content.Children.Add(Anchor("hotkeys.shotOutput", (FrameworkElement)SettingsUi.Section("截图时：出图和操作")));
+        _content.Children.Add(Anchor("hotkeys.shotOutput", (FrameworkElement)SettingsUi.Section(T("截图时：出图和操作"))));
         foreach (var entry in ShotKeys.Others.Where(entry => entry.Id switch
                  {
                      "record" => Features.IsOn(Feature.Recording),
@@ -45,7 +45,7 @@ internal sealed partial class SettingsWindow
         }
 
         _content.Children.Add(SettingsUi.Footnote(
-            "Enter 复制、Esc 退出、Backspace / Delete 删除标注、方向键微调、Ctrl+D 复制标注、Ctrl+= / Ctrl+- 换字号固定不改。截图工具栏上右键一颗钮也能改它的键。"));
+            T("Enter 复制、Esc 退出、Backspace / Delete 删除标注、方向键微调、Ctrl+D 复制标注、Ctrl+= / Ctrl+- 换字号固定不改。截图工具栏上右键一颗钮也能改它的键。")));
     }
 
     private Border ShotKeyRow(ShotKeyEntry entry)
@@ -75,12 +75,12 @@ internal sealed partial class SettingsWindow
                 StopRecording(action, null);
             }
         };
-        var restore = new MenuFlyoutItem { Text = "恢复默认", IsEnabled = current != entry.Default };
+        var restore = new MenuFlyoutItem { Text = T("恢复默认"), IsEnabled = current != entry.Default };
         restore.Click += (_, _) => RestoreHotKey(action);
-        var clearItem = new MenuFlyoutItem { Text = "清除", IsEnabled = current is not null };
+        var clearItem = new MenuFlyoutItem { Text = T("清除"), IsEnabled = current is not null };
         clearItem.Click += (_, _) => ClearHotKey(action);
         box.ContextFlyout = new MenuFlyout { Items = { restore, clearItem } };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(box, "点一下后按新的键；右键可恢复默认");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(box, T("点一下后按新的键；右键可恢复默认"));
 
         var clear = new Button
         {
@@ -98,7 +98,7 @@ internal sealed partial class SettingsWindow
         var recorder = new Grid { VerticalAlignment = VerticalAlignment.Center };
         recorder.Children.Add(box);
         recorder.Children.Add(clear);
-        var card = SettingsUi.Card(entry.Title, string.Empty, recorder, leading: KindTile.Create("capture", ShotKeyGlyph(entry), 20));
+        var card = SettingsUi.Card(T(entry.Title), string.Empty, recorder, leading: KindTile.Create("capture", ShotKeyGlyph(entry), 20));
         _hotKeyCards[action] = card;
         return card;
     }
@@ -113,12 +113,12 @@ internal sealed partial class SettingsWindow
         var settings = SettingsService.Current;
         var button = new Button
         {
-            Content = "全部恢复默认",
+            Content = T("全部恢复默认"),
             IsEnabled = ChangedHotKeys(settings).Count > 0 || settings.ScreenshotKeys is { Count: > 0 },
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 8, 0, 0),
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "快捷键全部恢复默认");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("快捷键全部恢复默认"));
         button.Click += (_, _) => ResetAllHotKeys();
         _content.Children.Add(button);
     }
@@ -147,7 +147,7 @@ internal sealed partial class SettingsWindow
         SettingsDefaults.Apply(settings);
         settings.ScreenshotKeys = null;
         SaveHotKeys($"settings.hotkeys-reset keys={count}");
-        NoticeHost.Show("已恢复默认", $"{count} 个快捷键", NoticeTone.Normal, new NoticeAction("撤销", () =>
+        NoticeHost.Show(T("已恢复默认"), T("{0} 个快捷键", count), NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
         {
             foreach (var (action, binding) in globals)
             {
@@ -205,7 +205,7 @@ internal sealed partial class SettingsWindow
             .Where(definition => Features.IsOnFor(definition.Action))
             .Select(definition => (definition.Action, SettingsDefaults.BindingFor(SettingsService.Current, definition.Action)))
             .Where(item => item.Item2.VirtualKey != 0)
-            .Select(item => (SettingsDefaults.RowTitle(item.Action), new ShotKeyBinding(item.Item2.VirtualKey, item.Item2.Modifiers)));
+            .Select(item => (SettingsDefaults.RowTitleShown(item.Action), new ShotKeyBinding(item.Item2.VirtualKey, item.Item2.Modifiers)));
 
     /// <summary>录下截图时的一个键：不行就在那一行下面写橙字、接着录。</summary>
     private void RecordShotKey(string action, uint key, HotKeyModifiers modifiers)

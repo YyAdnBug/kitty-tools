@@ -98,7 +98,7 @@ internal static class SettingsSyncState
             {
                 dispatcher.TryEnqueue(DispatcherQueuePriority.Low, () =>
                 {
-                    NoticeHost.Show("设置跟着已经在同步的电脑换了", $"换了 {_followed} 项；之后两边都改过的，后改的留下", NoticeTone.Normal);
+                    NoticeHost.Show(T("设置跟着已经在同步的电脑换了"), T("换了 {0} 项；之后两边都改过的，后改的留下", _followed), NoticeTone.Normal);
                     _followed = 0;
                 });
             }
@@ -136,8 +136,8 @@ internal static class SettingsSyncState
                     entry.Action, SettingsSyncFields.Read(Current, SettingsSyncMap.HotKey(entry.Action))?.Text ?? string.Empty));
                 if (SettingsSync.Clash(bindings) is { } clash)
                 {
-                    NoticeHost.Show("同步来的两个快捷键撞了",
-                        $"「{SettingsDefaults.RowTitle(clash.First)}」和「{SettingsDefaults.RowTitle(clash.Second)}」用了同一个组合，后一个注册不上",
+                    NoticeHost.Show(T("同步来的两个快捷键撞了"),
+                        T("「{0}」和「{1}」用了同一个组合，后一个注册不上", SettingsDefaults.RowTitleShown(clash.First), SettingsDefaults.RowTitleShown(clash.Second)),
                         NoticeTone.Warning);
                 }
             }

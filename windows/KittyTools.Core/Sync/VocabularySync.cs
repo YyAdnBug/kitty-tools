@@ -85,7 +85,7 @@ public static class VocabularySync
 
             if (Decode(id, value) is not { } word)
             {
-                failure = ClipSync.Unreadable;
+                failure = T(ClipSync.Unreadable);
                 return null;
             }
 

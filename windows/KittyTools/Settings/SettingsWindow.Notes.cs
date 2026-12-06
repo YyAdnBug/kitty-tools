@@ -27,7 +27,7 @@ internal sealed partial class SettingsWindow
         var settings = SettingsService.Current;
         if (NotesRecovery.Unavailable is { } reason)
         {
-            _content.Children.Add(SettingsUi.Card("便签这次用不了", reason, problem: true));
+            _content.Children.Add(SettingsUi.Card(T("便签这次用不了"), reason, problem: true));
         }
 
         void Save(Action change)
@@ -38,38 +38,37 @@ internal sealed partial class SettingsWindow
         }
 
         // 便签
-        _content.Children.Add(SettingsUi.Section("便签"));
-        Anchor("notes.fontSize", AddRadios("正文字号", "所有便签里正文的大小",
-            new[] { "小", "标准", "大", "特大" }, Math.Max(Array.IndexOf(NoteFontSizes, settings.NotesFontSize), 1),
+        _content.Children.Add(SettingsUi.Section(T("便签")));
+        Anchor("notes.fontSize", AddRadios(T("正文字号"), T("所有便签里正文的大小"),
+            new[] { T("小"), T("标准"), T("大"), T("特大") }, Math.Max(Array.IndexOf(NoteFontSizes, settings.NotesFontSize), 1),
             index => Save(() => settings.NotesFontSize = NoteFontSizes[index])));
         var spacing = NoteStyles.SpacingFromName(settings.NotesLineSpacing) ?? NoteSpacing.Standard;
-        Anchor("notes.lineSpacing", AddRadios("行距", "所有便签里正文的行距",
+        Anchor("notes.lineSpacing", AddRadios(T("行距"), T("所有便签里正文的行距"),
             NoteStyles.AllSpacings.Select(NoteStyles.SpacingTitle).ToArray(), Array.IndexOf(NoteStyles.AllSpacings, spacing),
             index => Save(() => settings.NotesLineSpacing = NoteStyles.SpacingName(NoteStyles.AllSpacings[index]))));
-        Anchor("notes.markdown", AddToggle("Markdown 样式", "写法显示成样式，光标那行露出标记",
+        Anchor("notes.markdown", AddToggle(T("Markdown 样式"), T("写法显示成样式，光标那行露出标记"),
             settings.NotesMarkdown, isOn => Save(() => settings.NotesMarkdown = isOn),
-            "# 标题、**粗体**、*斜体*、`代码`、[链接](地址)、三个反引号围起来的代码块，这些写法直接显示成样式，标记只在光标所在的那一行露出来。"));
+            T("# 标题、**粗体**、*斜体*、`代码`、[链接](地址)、三个反引号围起来的代码块，这些写法直接显示成样式，标记只在光标所在的那一行露出来。")));
 
         // 打开全部便签…、屏幕边缘 ›（同 mac：全部便签在屏幕边缘上面）
         _content.Children.Add(new Border { Height = 8 });
-        _content.Children.Add(Anchor("notes.openAll", SettingsUi.Card("打开全部便签…", "看、改、搜索、归档，找回删掉的", null, NotesWindow.ShowWindow)));
-        AddSubpageRow("屏幕边缘", string.Empty, () => OpenSubpage("notes", "deck"), SettingsSummary.Deck(settings.NotesDeckEnabled, settings.NotesDeckEdge));
+        _content.Children.Add(Anchor("notes.openAll", SettingsUi.Card(T("打开全部便签…"), T("看、改、搜索、归档，找回删掉的"), null, NotesWindow.ShowWindow)));
+        AddSubpageRow(T("屏幕边缘"), string.Empty, () => OpenSubpage("notes", "deck"), SettingsSummary.Deck(settings.NotesDeckEnabled, settings.NotesDeckEdge));
 
         // 数据（导出 / 导入不套开关）
-        _content.Children.Add(Ungated(SettingsUi.Section("数据", null,
-            "便签存在这台电脑上，和剪贴板历史分开：清空历史、保留天数都碰不到它。每天自动备份一份，留最近 7 份（正文里的图片跟着一起备）。" +
-            $"删掉的便签在「最近删除」里留 {NoteBook.TrashDays} 天。设置 › 通用 › 备份与导出导入 带便签的文字、不带图片；要连图片一起带走、或者拿别的工具看，" +
-            "用这里的 Markdown 导出。在几台电脑之间同步到 设置 › 通用 › 同步 里选文件夹。")));
-        var export = new Button { Content = "导出…", IsEnabled = NoteStore.Instance is not null };
+        _content.Children.Add(Ungated(SettingsUi.Section(T("数据"), null,
+            T("便签存在这台电脑上，和剪贴板历史分开：清空历史、保留天数都碰不到它。每天自动备份一份，留最近 7 份（正文里的图片跟着一起备）。删掉的便签在「最近删除」里留 {0} 天。设置 › 通用 › 备份与导出导入 带便签的文字、不带图片；要连图片一起带走、或者拿别的工具看，用这里的 Markdown 导出。在几台电脑之间同步到 设置 › 通用 › 同步 里选文件夹。",
+                NoteBook.TrashDays))));
+        var export = new Button { Content = T("导出…"), IsEnabled = NoteStore.Instance is not null };
         export.Click += (_, _) => _ = NotesTransfer.ExportAllAsync(this);
-        _content.Children.Add(Ungated(Anchor("notes.export", SettingsUi.Card("导出为 Markdown", "每条一个 .md 文件，图片放在旁边", export))));
+        _content.Children.Add(Ungated(Anchor("notes.export", SettingsUi.Card(T("导出为 Markdown"), T("每条一个 .md 文件，图片放在旁边"), export))));
         // Windows 的选择框不能同时选文件和文件夹：「导入…」弹两项（选择文件… / 选择文件夹…）
-        var import = new DropDownButton { Content = "导入…", IsEnabled = NoteStore.Instance is not null, Flyout = NotesTransfer.ImportMenu(this) };
-        _content.Children.Add(Ungated(Anchor("notes.import", SettingsUi.Card("从 Markdown 导入", "导回导出过的不会重复", import,
-            info: "别处的 .md 文件每个变成一条新便签。"))));
+        var import = new DropDownButton { Content = T("导入…"), IsEnabled = NoteStore.Instance is not null, Flyout = NotesTransfer.ImportMenu(this) };
+        _content.Children.Add(Ungated(Anchor("notes.import", SettingsUi.Card(T("从 Markdown 导入"), T("导回导出过的不会重复"), import,
+            info: T("别处的 .md 文件每个变成一条新便签。")))));
 
         _content.Children.Add(new Border { Height = 8 });
-        Anchor("notes.keys", AddShortcutsRow("notes", "便签的按键", "快速记一条和便签窗口里的按键"));
+        Anchor("notes.keys", AddShortcutsRow("notes", T("便签的按键"), T("快速记一条和便签窗口里的按键")));
     }
 
     /// <summary>
@@ -80,7 +79,9 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var value = SettingsSummary.Deck(settings.NotesDeckEnabled, settings.NotesDeckEdge);
-        AddSubpageHeader("notes", "deck", value.Text == "关" ? "关着：屏幕边上不显示便签" : value.Text.Replace("开着 · ", "开着，在屏幕") );
+        // 按设置认、不按显示的字比（PLAN-v37：字跟着语言变）；中文和以前一样是「开着，在屏幕左边 / 右边」
+        AddSubpageHeader("notes", "deck", !settings.NotesDeckEnabled ? T("关着：屏幕边上不显示便签")
+            : settings.NotesDeckEdge == "left" ? T("开着，在屏幕左边") : T("开着，在屏幕右边"));
 
         void Save(Action change)
         {
@@ -89,16 +90,14 @@ internal sealed partial class SettingsWindow
             NoteDeck.Refresh();
         }
 
-        _content.Children.Add(SettingsUi.Section("屏幕边缘", null,
-            "鼠标靠到屏幕边上的药丸就展开一列标签，点一张，便签在边上打开。按住 Alt 拖药丸可以换边、换高度。右键一张标签可以直接固定、换颜色、" +
-            "浮到屏幕上、归档、删除；右键「+」或标签之间的空处有新建便签、全部便签和设置。不挡任务栏。打开的便签点别处就收起，" +
-            "固定（Ctrl+P）之后不收。按住打开的便签顶上的空白处往外拖，它就浮在屏幕上、可以拉大小。浮着的便签一直在别的窗口上面；固定之后，重启还回到原处。"));
-        Anchor("notes.deckEnabled", AddToggle("在屏幕边缘显示便签", "有了第一条便签才出现",
+        _content.Children.Add(SettingsUi.Section(T("屏幕边缘"), null,
+            T("鼠标靠到屏幕边上的药丸就展开一列标签，点一张，便签在边上打开。按住 Alt 拖药丸可以换边、换高度。右键一张标签可以直接固定、换颜色、浮到屏幕上、归档、删除；右键「+」或标签之间的空处有新建便签、全部便签和设置。不挡任务栏。打开的便签点别处就收起，固定（Ctrl+P）之后不收。按住打开的便签顶上的空白处往外拖，它就浮在屏幕上、可以拉大小。浮着的便签一直在别的窗口上面；固定之后，重启还回到原处。")));
+        Anchor("notes.deckEnabled", AddToggle(T("在屏幕边缘显示便签"), T("有了第一条便签才出现"),
             settings.NotesDeckEnabled, isOn =>
             {
                 Save(() => settings.NotesDeckEnabled = isOn);
                 BuildPage("notes");
-            }, "关掉后便签照样能从快捷键、启动器和全部便签窗口打开。"));
+            }, T("关掉后便签照样能从快捷键、启动器和全部便签窗口打开。")));
         var deckCards = new List<UIElement>();
         void Deck(Action add)
         {
@@ -111,12 +110,12 @@ internal sealed partial class SettingsWindow
         }
 
         // 照屏幕上的方位左边在前（mac 9acd4306）；默认仍是右边，存的值不变。
-        Deck(() => Anchor("notes.deckEdge", AddSegmented("位置", string.Empty, new[] { "左边", "右边" },
+        Deck(() => Anchor("notes.deckEdge", AddSegmented(T("位置"), string.Empty, new[] { T("左边"), T("右边") },
             settings.NotesDeckEdge == "left" ? 0 : 1, index => Save(() => settings.NotesDeckEdge = index == 0 ? "left" : "right"))));
         var displays = Displays.All().Select(display => display.Name).ToList();
         if (displays.Count > 1)
         {
-            var choices = new List<string> { "主显示器", "所有显示器" };
+            var choices = new List<string> { T("主显示器"), T("所有显示器") };
             choices.AddRange(displays);
             var selected = settings.NotesDeckDisplay switch
             {
@@ -124,7 +123,7 @@ internal sealed partial class SettingsWindow
                 "chosen" when settings.NotesDeckChosenDisplay is { } chosen && displays.Contains(chosen) => displays.IndexOf(chosen) + 2,
                 _ => 0,
             };
-            Deck(() => Anchor("notes.deckDisplay", AddCombo("显示器", string.Empty, choices.ToArray(), selected, index => Save(() =>
+            Deck(() => Anchor("notes.deckDisplay", AddCombo(T("显示器"), string.Empty, choices.ToArray(), selected, index => Save(() =>
             {
                 settings.NotesDeckDisplay = index switch
                 {
@@ -139,18 +138,18 @@ internal sealed partial class SettingsWindow
             }))));
         }
 
-        Deck(() => Anchor("notes.deckStyle", AddSegmented("样式", string.Empty, new[] { "带标题的标签", "只有色块" },
+        Deck(() => Anchor("notes.deckStyle", AddSegmented(T("样式"), string.Empty, new[] { T("带标题的标签"), T("只有色块") },
             settings.NotesDeckStyle == "chips" ? 1 : 0, index => Save(() => settings.NotesDeckStyle = index == 1 ? "chips" : "tabs"))));
         var sizes = new[] { "small", "standard", "large" };
-        Deck(() => Anchor("notes.deckSize", AddSegmented("大小", string.Empty, new[] { "小", "标准", "大" },
+        Deck(() => Anchor("notes.deckSize", AddSegmented(T("大小"), string.Empty, new[] { T("小"), T("标准"), T("大") },
             Math.Max(Array.IndexOf(sizes, settings.NotesDeckSize), 1), index => Save(() => settings.NotesDeckSize = sizes[index]))));
-        Deck(() => Anchor("notes.deckSense", AddRadios("感应范围", "鼠标离屏幕边缘多近就展开", new[] { "窄", "标准", "宽", "很宽" },
+        Deck(() => Anchor("notes.deckSense", AddRadios(T("感应范围"), T("鼠标离屏幕边缘多近就展开"), new[] { T("窄"), T("标准"), T("宽"), T("很宽") },
             Math.Max(Array.IndexOf(NoteDeckOptions.SenseChoices, settings.NotesDeckSense), 1),
             index => Save(() => settings.NotesDeckSense = NoteDeckOptions.SenseChoices[index]))));
         // 「一直展开」开着时「不显示药丸」没意义、「悬停即打开」开着时「悬停预览」没意义：跟着变灰（PLAN-v23 L5，mac NotesTab .disabled）
         Border? hidesPill = null;
         Border? preview = null;
-        Deck(() => Anchor("notes.deckAlwaysFanned", AddToggle("一直展开", "不缩成药丸，标签一直排在边上", settings.NotesDeckAlwaysFanned,
+        Deck(() => Anchor("notes.deckAlwaysFanned", AddToggle(T("一直展开"), T("不缩成药丸，标签一直排在边上"), settings.NotesDeckAlwaysFanned,
             isOn =>
             {
                 Save(() => settings.NotesDeckAlwaysFanned = isOn);
@@ -159,11 +158,11 @@ internal sealed partial class SettingsWindow
                     SetCardEnabled(hidesPill, !isOn);
                 }
             })));
-        Deck(() => hidesPill = Anchor("notes.deckHidesPill", AddToggle("不显示药丸", "边上什么都不画，鼠标靠过去照样展开", settings.NotesDeckHidesPill,
+        Deck(() => hidesPill = Anchor("notes.deckHidesPill", AddToggle(T("不显示药丸"), T("边上什么都不画，鼠标靠过去照样展开"), settings.NotesDeckHidesPill,
             isOn => Save(() => settings.NotesDeckHidesPill = isOn))));
-        Deck(() => preview = Anchor("notes.deckPreview", AddToggle("悬停预览", "停在标签上时显示开头几行", settings.NotesDeckPreview,
+        Deck(() => preview = Anchor("notes.deckPreview", AddToggle(T("悬停预览"), T("停在标签上时显示开头几行"), settings.NotesDeckPreview,
             isOn => Save(() => settings.NotesDeckPreview = isOn))));
-        Deck(() => Anchor("notes.deckOpensOnHover", AddToggle("悬停即打开", "在标签上停一下就打开，不用点", settings.NotesDeckOpensOnHover,
+        Deck(() => Anchor("notes.deckOpensOnHover", AddToggle(T("悬停即打开"), T("在标签上停一下就打开，不用点"), settings.NotesDeckOpensOnHover,
             isOn =>
             {
                 Save(() => settings.NotesDeckOpensOnHover = isOn);
@@ -181,10 +180,10 @@ internal sealed partial class SettingsWindow
         {
             SetCardEnabled(preview, false);
         }
-        Deck(() => Anchor("notes.deckOverFullScreen", AddToggle("盖在全屏程序上", "别的程序全屏时边缘也有便签", settings.NotesDeckOverFullScreen,
+        Deck(() => Anchor("notes.deckOverFullScreen", AddToggle(T("盖在全屏程序上"), T("别的程序全屏时边缘也有便签"), settings.NotesDeckOverFullScreen,
             isOn => Save(() => settings.NotesDeckOverFullScreen = isOn))));
         var noteSizes = new[] { "small", "medium", "large", "extraLarge" };
-        Deck(() => Anchor("notes.deckNoteSize", AddRadios("便签大小", "从边缘打开的便签多大", new[] { "小", "中", "大", "特大" },
+        Deck(() => Anchor("notes.deckNoteSize", AddRadios(T("便签大小"), T("从边缘打开的便签多大"), new[] { T("小"), T("中"), T("大"), T("特大") },
             Math.Max(Array.IndexOf(noteSizes, settings.NotesDeckNoteSize), 1), index => Save(() => settings.NotesDeckNoteSize = noteSizes[index]))));
         if (!settings.NotesDeckEnabled)
         {
@@ -206,7 +205,7 @@ internal sealed partial class SettingsWindow
     /// <summary>UI 截图自检（mac 9acd4306）：滚到「屏幕边缘」、展开「位置」下拉框看选项的先后；CloseDeckEdgeForProbe 收起。</summary>
     internal void OpenDeckEdgeForProbe()
     {
-        ScrollToSectionForProbe("屏幕边缘");
+        ScrollToSectionForProbe(T("屏幕边缘"));
         if (DeckEdgeCombo(_content) is { } combo)
         {
             // 平时下拉列表是单独的弹出窗口，只抓设置窗拍不到：自检里关在窗口里画（同 OpenAddServiceMenuForProbe）。
@@ -243,7 +242,7 @@ internal sealed partial class SettingsWindow
 
     private static ComboBox? DeckEdgeCombo(DependencyObject node)
     {
-        if (node is ComboBox combo && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(combo) == "位置")
+        if (node is ComboBox combo && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(combo) == T("位置"))
         {
             return combo;
         }

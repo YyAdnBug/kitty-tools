@@ -48,7 +48,7 @@ public static class HotKeyRules
     {
         if (virtualKey == 0)
         {
-            return HotKeyValidation.Fail("没有按键");
+            return HotKeyValidation.Fail(T("没有按键"));
         }
 
         // 连按两下 Ctrl / Alt / Shift（PLAN-v18 L9）：记成修饰键自己、不带修饰键
@@ -59,12 +59,12 @@ public static class HotKeyRules
 
         if ((modifiers & HotKeyModifiers.Win) != 0)
         {
-            return HotKeyValidation.Fail("不能使用 Win 键组合");
+            return HotKeyValidation.Fail(T("不能使用 Win 键组合"));
         }
 
         if (IsModifierKey(virtualKey))
         {
-            return HotKeyValidation.Fail("只能按修饰键本身");
+            return HotKeyValidation.Fail(T("只能按修饰键本身"));
         }
 
         var hasCtrl = (modifiers & HotKeyModifiers.Control) != 0;
@@ -74,39 +74,39 @@ public static class HotKeyRules
         {
             if (modifiers != HotKeyModifiers.None)
             {
-                return HotKeyValidation.Fail("要带 Ctrl 或 Alt，或者单独一个 F1–F24");
+                return HotKeyValidation.Fail(T("要带 Ctrl 或 Alt，或者单独一个 F1–F24"));
             }
 
             if (virtualKey is < VkF1 or > VkF24)
             {
-                return HotKeyValidation.Fail("单独一个键只允许 F1–F24");
+                return HotKeyValidation.Fail(T("单独一个键只允许 F1–F24"));
             }
         }
 
         // Ctrl / Ctrl+Shift 加这几个字母是各应用的通用快捷键；Ctrl+Alt 加它们不是（issue #29：Ctrl+Alt+A 被挡掉了）
         if (hasCtrl && !hasAlt && IsGenericCtrlKey(virtualKey))
         {
-            return HotKeyValidation.Fail($"{Format(virtualKey, modifiers)} 是应用里的通用快捷键");
+            return HotKeyValidation.Fail(T("{0} 是应用里的通用快捷键", Format(virtualKey, modifiers)));
         }
 
         if (hasAlt && virtualKey is 0x73 or VkTab or VkEscape) // F4 / Tab / Esc
         {
-            return HotKeyValidation.Fail($"{Format(virtualKey, modifiers)} 是系统快捷键");
+            return HotKeyValidation.Fail(T("{0} 是系统快捷键", Format(virtualKey, modifiers)));
         }
 
         if (hasCtrl && virtualKey == VkEscape)
         {
-            return HotKeyValidation.Fail("Ctrl+Esc 是系统快捷键");
+            return HotKeyValidation.Fail(T("Ctrl+Esc 是系统快捷键"));
         }
 
         if (hasCtrl && hasAlt && virtualKey == VkDelete)
         {
-            return HotKeyValidation.Fail("Ctrl+Alt+Delete 是系统保留组合");
+            return HotKeyValidation.Fail(T("Ctrl+Alt+Delete 是系统保留组合"));
         }
 
         if (hasCtrl && (modifiers & HotKeyModifiers.Shift) != 0 && virtualKey == VkEscape)
         {
-            return HotKeyValidation.Fail("Ctrl+Shift+Esc 是系统快捷键");
+            return HotKeyValidation.Fail(T("Ctrl+Shift+Esc 是系统快捷键"));
         }
 
         return HotKeyValidation.Pass;
@@ -119,8 +119,8 @@ public static class HotKeyRules
     /// <summary>录上连按两下之后那一行下面的提醒（D6）；Ctrl 没有。</summary>
     public static string? DoubleTapHint(uint virtualKey) => virtualKey switch
     {
-        0x12 => "很多软件里单按 Alt 会先激活菜单栏，连按两下会开了又关",
-        0x10 => "中文输入法里单按 Shift 切中英文，连按两下会切过去再切回来",
+        0x12 => T("很多软件里单按 Alt 会先激活菜单栏，连按两下会开了又关"),
+        0x10 => T("中文输入法里单按 Shift 切中英文，连按两下会切过去再切回来"),
         _ => null,
     };
 
@@ -275,6 +275,6 @@ public static class HotKeyRules
     /// </summary>
     public static string SectionTitle(string title, IReadOnlyList<string> owners, IReadOnlyList<string> left)
         => owners.Count > 1 && left.Count == 1 ? left[0]
-            : owners.Count > 2 && left.Count == 2 ? $"{left[0]}与{left[1]}"
+            : owners.Count > 2 && left.Count == 2 ? T("{0}与{1}", left[0], left[1])
             : title;
 }

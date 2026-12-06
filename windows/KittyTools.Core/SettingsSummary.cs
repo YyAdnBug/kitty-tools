@@ -104,35 +104,35 @@ public static class SettingsSummary
     {
         if (!on)
         {
-            return new RowValue("关");
+            return new RowValue(T("关"));
         }
 
-        var keep = days <= 0 ? "一直留着" : $"{days} 天";
-        var size = megabytes <= 0 ? "不限" : megabytes % 1024 == 0 ? $"{megabytes / 1024} GB" : $"{megabytes} MB";
+        var keep = days <= 0 ? T("一直留着") : T("{0} 天", days);
+        var size = megabytes <= 0 ? T("不限") : megabytes % 1024 == 0 ? $"{megabytes / 1024} GB" : $"{megabytes} MB";
         return new RowValue($"{keep} · {size}");
     }
 
     /// <summary>翻译 › 翻译历史：开「最多 5000 条」/「不限」/ 关「关」。</summary>
     public static RowValue TranslateHistory(bool on, int limit)
-        => !on ? new RowValue("关") : limit <= 0 ? new RowValue("不限") : new RowValue($"最多 {limit} 条");
+        => !on ? new RowValue(T("关")) : limit <= 0 ? new RowValue(T("不限")) : new RowValue(T("最多 {0} 条", limit));
 
     /// <summary>翻译 › 查词与朗读：发音那一项的短名，大模型按词典回答开着时前面加「词典 · 」。</summary>
     public static RowValue Lookup(bool wordMode, int voice)
     {
         var name = WordVoiceChoice.Short[Math.Clamp(voice, 0, WordVoiceChoice.Short.Length - 1)];
-        return new RowValue(wordMode ? "词典 · " + name : name);
+        return new RowValue(wordMode ? T("词典 · {0}", name) : name);
     }
 
     /// <summary>启动器 › 脚本命令：开「n 个脚本」，有读不成的橙「n 个有问题」；关「关」。</summary>
     public static RowValue Scripts(bool enabled, int count, int broken)
-        => !enabled ? new RowValue("关")
-            : broken > 0 ? new RowValue($"{broken} 个有问题", true)
-            : new RowValue(count == 0 ? "还没有脚本" : $"{count} 个脚本");
+        => !enabled ? new RowValue(T("关"))
+            : broken > 0 ? new RowValue(T("{0} 个有问题", broken), true)
+            : new RowValue(count == 0 ? T("还没有脚本") : T("{0} 个脚本", count));
 
     /// <summary>便签 › 屏幕边缘：「开着 · 右边」/「开着 · 左边」/「关」。</summary>
     public static RowValue Deck(bool enabled, string? edge)
-        => !enabled ? new RowValue("关") : new RowValue(edge == "left" ? "开着 · 左边" : "开着 · 右边");
+        => !enabled ? new RowValue(T("关")) : new RowValue(edge == "left" ? T("开着 · 左边") : T("开着 · 右边"));
 
     /// <summary>启动器 › 应用：「n 个别名」（没有时不写）。</summary>
-    public static RowValue Apps(int aliases) => new(aliases > 0 ? $"{aliases} 个别名" : string.Empty);
+    public static RowValue Apps(int aliases) => new(aliases > 0 ? T("{0} 个别名", aliases) : string.Empty);
 }

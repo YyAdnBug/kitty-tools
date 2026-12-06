@@ -447,7 +447,7 @@ internal static class SettingsUi
                     buttons[at + step].Focus(FocusState.Keyboard);
                 }
             };
-            AutomationProperties.SetName(button, $"{automationName}：{items[index]}");
+            AutomationProperties.SetName(button, T("{0}：{1}", automationName, items[index]));
             buttons.Add(button);
             row.Children.Add(button);
         }

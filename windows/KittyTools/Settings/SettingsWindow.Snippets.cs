@@ -28,7 +28,7 @@ internal sealed partial class SettingsWindow
         {
             _content.Children.Add(new TextBlock
             {
-                Text = "剪贴板数据库打不开，片段暂时用不了。看看数据目录里的 kitty.sqlite3 是不是被占着。",
+                Text = T("剪贴板数据库打不开，片段暂时用不了。看看数据目录里的 kitty.sqlite3 是不是被占着。"),
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Theme.SecondaryText(),
             });
@@ -37,8 +37,8 @@ internal sealed partial class SettingsWindow
 
         var settings = SettingsService.Current;
         var expands = settings.ClipboardSnippetExpand;
-        _content.Children.Add(SettingsUi.Section("关键词"));
-        Anchor("snippets.expand", AddToggle("打关键词展开片段", "在任何程序里打出片段的关键词，换成片段的内容",
+        _content.Children.Add(SettingsUi.Section(T("关键词")));
+        Anchor("snippets.expand", AddToggle(T("打关键词展开片段"), T("在任何程序里打出片段的关键词，换成片段的内容"),
             expands,
             isOn =>
             {
@@ -47,8 +47,7 @@ internal sealed partial class SettingsWindow
                 // 设了关键词的那几行跟着开关出没
                 BuildPage("snippets");
             },
-            "关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开；密码框里、输入法正在打拼音时、" +
-            "「高级」里列的程序里不展开。只在内存里留最近打的几个字用来比对，不存盘、不写进日志；没有片段设关键词时完全不听键盘。"));
+            T("关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开；密码框里、输入法正在打拼音时、「高级」里列的程序里不展开。只在内存里留最近打的几个字用来比对，不存盘、不写进日志；没有片段设关键词时完全不听键盘。")));
 
         // 设了关键词的片段：按关键词排；同一个关键词有几条（同步合进来的）写「重复」，打出来时用最近用过的那条
         var keyed = store.Items
@@ -68,20 +67,20 @@ internal sealed partial class SettingsWindow
                     item.Keyword!,
                     SnippetKeyword.Title(item.Note, item.Text),
                     duplicated.Contains(item.Keyword!)
-                        ? new TextBlock { Text = "重复", Foreground = Theme.Caution(), VerticalAlignment = VerticalAlignment.Center }
+                        ? new TextBlock { Text = L10n.Id("snippets.duplicate", "重复"), Foreground = Theme.Caution(), VerticalAlignment = VerticalAlignment.Center }
                         : null,
                     () => EditSnippetInPanel(id));
-                ToolTipService.SetToolTip(card, "在面板里编辑");
+                ToolTipService.SetToolTip(card, T("在面板里编辑"));
                 _content.Children.Add(card);
             }
         }
 
-        var create = new Button { Content = "新建片段…" };
+        var create = new Button { Content = T("新建片段…") };
         create.Click += (_, _) => EditSnippetInPanel(null);
-        _content.Children.Add(SettingsUi.Card(expands && keyed.Count == 0 ? "还没有片段设关键词" : string.Empty, string.Empty, create));
+        _content.Children.Add(SettingsUi.Card(expands && keyed.Count == 0 ? T("还没有片段设关键词") : string.Empty, string.Empty, create));
         if (expands && duplicated.Count > 0)
         {
-            _content.Children.Add(SettingsUi.Footnote("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"));
+            _content.Children.Add(SettingsUi.Footnote(T("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。")));
         }
 
         AddAdvancedRow("snippets");
@@ -96,9 +95,9 @@ internal sealed partial class SettingsWindow
         AddAdvancedHeader("snippets");
         var settings = SettingsService.Current;
         settings.ClipboardSnippetExcluded ??= settings.ClipboardExcludedApps.ToList();
-        _content.Children.Add(Anchor("snippets.excluded", (FrameworkElement)SettingsUi.Section("在这些应用里不展开片段", null,
-            "列表里的程序在前台时，打关键词照原样留着。密码框不用放进来：焦点在密码框里时本来就不展开。默认放着几个密码管理器。")));
-        BuildExcludedApps(settings.ClipboardSnippetExcluded, "snippets", "在所有程序里都展开");
+        _content.Children.Add(Anchor("snippets.excluded", (FrameworkElement)SettingsUi.Section(T("在这些应用里不展开片段"), null,
+            T("列表里的程序在前台时，打关键词照原样留着。密码框不用放进来：焦点在密码框里时本来就不展开。默认放着几个密码管理器。"))));
+        BuildExcludedApps(settings.ClipboardSnippetExcluded, "snippets", T("在所有程序里都展开"));
     }
 
     /// <summary>新建（id 是 null）/ 编辑一条片段：打开剪贴板面板里现成的编辑框；回到设置窗时这一页按改过的重建。</summary>

@@ -79,7 +79,7 @@ public static class StatusPresetSync
 
                 if (SyncValues.DecodeOrder(value) is not { } ids)
                 {
-                    failure = ClipSync.Unreadable;
+                    failure = T(ClipSync.Unreadable);
                     return null;
                 }
 
@@ -95,7 +95,7 @@ public static class StatusPresetSync
 
             if (Decode(value) is not { } preset || preset.Id != id)
             {
-                failure = ClipSync.Unreadable;
+                failure = T(ClipSync.Unreadable);
                 return null;
             }
 

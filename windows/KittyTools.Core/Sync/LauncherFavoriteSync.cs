@@ -101,7 +101,7 @@ public static class LauncherFavoriteSync
 
                 if (SyncValues.DecodeOrder(value) is not { } ids)
                 {
-                    failure = "启动器收藏是更新版本写的，先更新";
+                    failure = T("启动器收藏是更新版本写的，先更新");
                     return null;
                 }
 
@@ -117,7 +117,7 @@ public static class LauncherFavoriteSync
 
             if (Decode(id, value) is not { } favorite)
             {
-                failure = "启动器收藏是更新版本写的，先更新";
+                failure = T("启动器收藏是更新版本写的，先更新");
                 return null;
             }
 

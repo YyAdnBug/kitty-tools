@@ -23,26 +23,26 @@ internal sealed partial class SettingsWindow
         var parts = new List<string>();
         if (settings.LauncherAppAliases is { Count: > 0 } aliases)
         {
-            parts.Add($"{aliases.Count} 个别名");
+            parts.Add(T("{0} 个别名", aliases.Count));
         }
 
         if (settings.LauncherAppFolders is { Count: > 0 } folders)
         {
-            parts.Add($"{folders.Count} 个文件夹或程序");
+            parts.Add(T("{0} 个文件夹或程序", folders.Count));
         }
 
         if (settings.LauncherHiddenApps is { Count: > 0 } hidden)
         {
-            parts.Add($"隐藏了 {hidden.Count} 个");
+            parts.Add(T("隐藏了 {0} 个", hidden.Count));
         }
 
-        return parts.Count == 0 ? "应用别名、便携软件的文件夹、隐藏的应用" : string.Join("，", parts);
+        return parts.Count == 0 ? T("应用别名、便携软件的文件夹、隐藏的应用") : string.Join(L10n.Id("list.separator", "，"), parts);
     }
 
     private void BuildLauncherApps()
     {
         var settings = SettingsService.Current;
-        _content.Children.Add(SettingsUi.BackButton("启动器", "返回启动器设置", () => OpenLauncherSubpage(null)));
+        _content.Children.Add(SettingsUi.BackButton(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null)));
         _content.Children.Add(Header(T("应用"), T("应用别名、便携软件的文件夹、隐藏的应用")));
         var apps = AppCatalog.Instance?.Apps ?? Array.Empty<LauncherItem>();
 
@@ -50,7 +50,7 @@ internal sealed partial class SettingsWindow
         // 以前是一个搜索框，打了字才在下拉里出几个、点 + 没反应（「应用别名不列出装的应用」）。
         // 行多（几百个）：先出页面，行在空闲时 40 个一批往下补；筛选只换显隐，不重建。
         // ponytail: 不画图标、不虚拟化；上千个应用嫌慢再换 ItemsRepeater。
-        _content.Children.Add(SettingsUi.Section("应用别名"));
+        _content.Children.Add(SettingsUi.Section(T("应用别名")));
         var aliases = new Dictionary<string, string>(settings.LauncherAppAliases ?? new Dictionary<string, string>());
         void Store()
         {
@@ -67,11 +67,11 @@ internal sealed partial class SettingsWindow
             .ToList();
         // 应用还没读出来时不列「这台电脑上没有」（没得比）；别名都还在设置里，读完重画这一页
         var missing = installed.Count == 0 ? new List<string>() : aliases.Keys.Where(key => installed.All(app => app.AliasKey != key)).ToList();
-        var filter = new TextBox { PlaceholderText = "按应用名或别名找" };
-        AutomationProperties.SetName(filter, "搜索应用");
+        var filter = new TextBox { PlaceholderText = T("按应用名或别名找") };
+        AutomationProperties.SetName(filter, T("搜索应用"));
         _appsFilterForProbe = filter;
         _content.Children.Add(filter);
-        _content.Children.Add(SettingsUi.Footnote("多个别名用逗号隔开，例如 wx, 聊天。原来的名字照样能搜，清空就是去掉别名。"));
+        _content.Children.Add(SettingsUi.Footnote(T("多个别名用逗号隔开，例如 wx, 聊天。原来的名字照样能搜，清空就是去掉别名。")));
         var list = new StackPanel { Spacing = 2 };
         var empty = new TextBlock { Foreground = Theme.SecondaryText(), Margin = new Thickness(4), TextWrapping = TextWrapping.Wrap };
         list.Children.Add(empty);
@@ -89,8 +89,8 @@ internal sealed partial class SettingsWindow
         {
             var any = missing.Any(key => Shows(null, key)) || installed.Any(app => Shows(app, app.AliasKey!));
             empty.Text = installed.Count == 0
-                ? AppCatalog.Instance?.HasScanned == false ? "正在读取应用…" : "没有找到装着的应用"
-                : any ? string.Empty : "没有匹配的应用，试试别的名字或别名";
+                ? AppCatalog.Instance?.HasScanned == false ? T("正在读取应用…") : T("没有找到装着的应用")
+                : any ? string.Empty : T("没有匹配的应用，试试别的名字或别名");
             empty.Visibility = empty.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -100,7 +100,7 @@ internal sealed partial class SettingsWindow
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var title = new TextBlock { Text = app?.Title ?? "（这台电脑上没有）", TextTrimming = TextTrimming.CharacterEllipsis };
+            var title = new TextBlock { Text = app?.Title ?? T("（这台电脑上没有）"), TextTrimming = TextTrimming.CharacterEllipsis };
             if (app is null)
             {
                 title.Foreground = Theme.SecondaryText();
@@ -108,18 +108,18 @@ internal sealed partial class SettingsWindow
 
             names.Children.Add(title);
             // 同一个 exe、参数不同的那几个，键是「exe:路径|参数」：显示成命令行的样子（路径 空格 参数）
-            var place = key.StartsWith("aumid:", StringComparison.Ordinal) ? "商店应用" : key[4..].Replace('|', ' ');
+            var place = key.StartsWith("aumid:", StringComparison.Ordinal) ? T("商店应用") : key[4..].Replace('|', ' ');
             names.Children.Add(new TextBlock { Text = place, FontSize = 11, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
             ToolTipService.SetToolTip(names, app?.Target ?? key);
             row.Children.Add(names);
             var alias = new TextBox
             {
                 Text = aliases.GetValueOrDefault(key) ?? string.Empty,
-                PlaceholderText = "添加别名",
+                PlaceholderText = T("添加别名"),
                 MaxLength = AppAliases.EntryLimit,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            AutomationProperties.SetName(alias, $"「{app?.Title ?? key}」的别名");
+            AutomationProperties.SetName(alias, T("「{0}」的别名", app?.Title ?? key));
             alias.TextChanged += (_, _) =>
             {
                 aliases[key] = alias.Text;
@@ -176,7 +176,7 @@ internal sealed partial class SettingsWindow
         UpdateEmpty();
         More();
         _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(6), Background = Theme.CardBackground(), Child = list });
-        _content.Children.Add(SettingsUi.Footnote("输完整的别名时那个应用排第一（「vs」→ Visual Studio Code）。认的是应用本身，更新、挪了快捷方式照样认；跟着设置导出导入。每个应用最多 256 字。"));
+        _content.Children.Add(SettingsUi.Footnote(T("输完整的别名时那个应用排第一（「vs」→ Visual Studio Code）。认的是应用本身，更新、挪了快捷方式照样认；跟着设置导出导入。每个应用最多 256 字。")));
 
         // 还没扫过（刚装、第一次开）：扫完重画这一页；扫过的照旧用手上这份，顺手看要不要重扫（下次进来用新的）
         if (AppCatalog.Instance is { } catalog)
@@ -199,19 +199,19 @@ internal sealed partial class SettingsWindow
         }
 
         // ---- 应用文件夹
-        _content.Children.Add(SettingsUi.Section("应用文件夹"));
-        AddToggle("把运行过的程序也列出来", "双击运行过的便携软件也能搜到",
+        _content.Children.Add(SettingsUi.Section(T("应用文件夹")));
+        AddToggle(T("把运行过的程序也列出来"), T("双击运行过的便携软件也能搜到"),
             settings.LauncherRecentPrograms, isOn =>
             {
                 settings.LauncherRecentPrograms = isOn;
                 SettingsService.Save();
                 AppCatalog.Instance?.Rescan();
-            }, "在资源管理器里双击运行过的程序也列进来；读的是 Windows 记的运行记录，只在这台电脑上。");
+            }, T("在资源管理器里双击运行过的程序也列进来；读的是 Windows 记的运行记录，只在这台电脑上。"));
         var folders = settings.LauncherAppFolders ?? new List<string>();
         var folderList = new StackPanel { Spacing = 2 };
         if (folders.Count == 0)
         {
-            folderList.Children.Add(new TextBlock { Text = "还没有加文件夹或程序", Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
+            folderList.Children.Add(new TextBlock { Text = T("还没有加文件夹或程序"), Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
         }
 
         void StoreFolders(List<string> updated)
@@ -238,12 +238,12 @@ internal sealed partial class SettingsWindow
             names.Children.Add(pathText);
             names.Children.Add(new TextBlock
             {
-                Text = exists ? (File.Exists(path) ? "单个程序" : "文件夹（往下两层）") : "找不到",
+                Text = exists ? (File.Exists(path) ? T("单个程序") : T("文件夹（往下两层）")) : T("找不到"),
                 FontSize = 11,
                 Foreground = Theme.SecondaryText(),
             });
             row.Children.Add(names);
-            var remove = new Button { Content = "移除", Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
+            var remove = new Button { Content = T("移除"), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
             var target = path;
             remove.Click += (_, _) => StoreFolders(folders.Where(item => !string.Equals(item, target, StringComparison.OrdinalIgnoreCase)).ToList());
             Grid.SetColumn(remove, 1);
@@ -253,7 +253,7 @@ internal sealed partial class SettingsWindow
 
         _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(6), Background = Theme.CardBackground(), Child = folderList });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var addFolder = new Button { Content = "添加文件夹…" };
+        var addFolder = new Button { Content = T("添加文件夹…") };
         addFolder.Click += async (_, _) =>
         {
             var picker = new FolderPicker(AppWindow.Id);
@@ -263,7 +263,7 @@ internal sealed partial class SettingsWindow
                 StoreFolders(folders.Append(chosen).ToList());
             }
         };
-        var addProgram = new Button { Content = "添加程序…" };
+        var addProgram = new Button { Content = T("添加程序…") };
         addProgram.Click += async (_, _) =>
         {
             var picker = new FileOpenPicker(AppWindow.Id);
@@ -278,15 +278,15 @@ internal sealed partial class SettingsWindow
         buttons.Children.Add(addFolder);
         buttons.Children.Add(addProgram);
         _content.Children.Add(buttons);
-        _content.Children.Add(SettingsUi.Footnote("便携软件放在哪就加哪个文件夹（往下扫两层，每个文件夹最多 500 个）；卸载、安装、更新这类程序不收。"));
+        _content.Children.Add(SettingsUi.Footnote(T("便携软件放在哪就加哪个文件夹（往下扫两层，每个文件夹最多 500 个）；卸载、安装、更新这类程序不收。")));
 
         // ---- 隐藏的应用
-        _content.Children.Add(SettingsUi.Section("隐藏的应用"));
+        _content.Children.Add(SettingsUi.Section(T("隐藏的应用")));
         var hidden = settings.LauncherHiddenApps ?? new List<string>();
         var hiddenList = new StackPanel { Spacing = 2 };
         if (hidden.Count == 0)
         {
-            hiddenList.Children.Add(new TextBlock { Text = "没有隐藏的应用（启动器里 Ctrl+K「从启动器里隐藏」）", Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
+            hiddenList.Children.Add(new TextBlock { Text = T("没有隐藏的应用（启动器里 Ctrl+K「从启动器里隐藏」）"), Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
         }
 
         foreach (var target in hidden.ToList())
@@ -301,7 +301,7 @@ internal sealed partial class SettingsWindow
             names.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
             names.Children.Add(new TextBlock { Text = target, FontSize = 11, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
             row.Children.Add(names);
-            var restore = new Button { Content = "恢复", Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
+            var restore = new Button { Content = T("恢复"), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
             var current = target;
             restore.Click += (_, _) =>
             {

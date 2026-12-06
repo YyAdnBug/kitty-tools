@@ -41,7 +41,7 @@ internal static class Recovery
         long? size = File.Exists(databasePath) ? new FileInfo(databasePath).Length : null;
         if (BackupPlan.LooksLost(size, backup is not null))
         {
-            reason = size is null ? "数据库文件不见了" : "数据库文件是空的";
+            reason = size is null ? T("数据库文件不见了") : T("数据库文件是空的");
         }
         else
         {
@@ -109,7 +109,7 @@ internal static class Recovery
         catch (Exception ex)
         {
             Log.Error("recovery.still-broken", ex);
-            Show("还是打不开", ex.Message + "\n\n出问题的文件都挪开了，没有删。");
+            Show(T("还是打不开"), T("{0}\n\n出问题的文件都挪开了，没有删。", ex.Message));
         }
     }
 
@@ -117,9 +117,9 @@ internal static class Recovery
     private static async Task<Choice> AskAsync(string reason, DateTime? backupDay, bool lost)
     {
         var wording = BackupPlan.Wording(reason, backupDay, lost, DateTime.Now);
-        var primary = backupDay is not null ? wording.Buttons[0] : "重新开始";
-        var secondary = backupDay is not null ? "重新开始" : "退出";
-        var close = backupDay is not null ? "退出" : string.Empty;
+        var primary = backupDay is not null ? wording.Buttons[0] : T("重新开始");
+        var secondary = backupDay is not null ? T("重新开始") : T("退出");
+        var close = backupDay is not null ? T("退出") : string.Empty;
         var choice = await PromptAsync(wording.Title, wording.Text, primary, secondary, close);
         if (backupDay is null)
         {

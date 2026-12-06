@@ -56,7 +56,7 @@ internal sealed partial class SettingsWindow
             yield break;
         }
 
-        yield return new NavigationViewItemHeader { Content = $"设置项（{results.Count}）" };
+        yield return new NavigationViewItemHeader { Content = T("设置项（{0}）", results.Count) };
         foreach (var item in results)
         {
             var location = SettingsIndex.Location(item);

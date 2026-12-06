@@ -2280,3 +2280,42 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
 2668. **中文界面没变**：选回简体中文重开，托盘菜单、设置窗外框、通用页逐项和 0.5.0 比（截图对着看）：字、顺序、色块颜色一样；只多了「语言」一行。
       同步、备份那两行的「12 分钟前」「11月3日」「今天 09:12」照旧。
 2669. 英文界面浅色、深色、高对比度各看一眼通用页和侧栏：长一点的英文（Backup, Export & Import、Screenshot & Recording）不被截断到看不懂；截不下的记下来（交给 B / C 换短说法）。
+
+## PLAN-v37 B：设置窗各页的英文（2670–2689）
+
+英文界面用测试档临时指定（`$env:KITTY_LANGUAGE = "en"` 再启动 Dev 版），或 设置 › 通用「语言」选 English 再「现在重新打开」。每一页都看三样：**没有剩下的中文**（用户自己写的名字、片段、便签标题、服务名除外）、
+**字没被截断到看不懂**（卡片标题一行、说明两行、下拉框和分段按钮里的字）、**ⓘ 点开是英文**。看到截断的记下页和行，交给审查方换短说法。浅色看一遍，深色、高对比度各挑两页看。
+
+2670. **通用 › Sync**：没开时页头「Off: choose a folder or connect to a server」，「Choose Folder…」「Connect to Server…」两个按钮；开着时那一行写「Last synced: 3 minutes ago」（连服务器、还有没下完的：「…; 2 files not yet fetched from the server」，中间是「; 」）；
+      下面九类各一行（Notes、Snippets and Favorites、Word List、Web Search…），把剪贴板功能关掉：「Snippets and Favorites」那行说明变成「Clipboard is off, so it’s not syncing; …」。最下面「Other computers」和脚注是英文。
+2671. 接着 2670：勾「Settings and Shortcuts」（已经在同步时）：弹「Merge “Settings and Shortcuts” with the PCs already syncing?」，按钮 Merge / Cancel。
+2672. **通用 › Backup, Export & Import**：页头「Latest daily backup: Today 9:12 AM」这类；「Export…」→ 对话框（标题 Export、密码框、按钮 Choose File…），导出后提示「Exported」「No keys in the file」；
+      「Restore from Backup」下拉里每份的名字「Dec 7 (Today)」「Before Import · Dec 7 (Today) 3:05 PM」，那一行写「Latest: … , 3 backups in total」。
+2673. 接着 2672：「Import…」选刚导出的文件：对话框标题 Import，每一类下面一句英文（Replaced entirely with the file’s / Merged: …），最上面「Importing can’t be undone. …」；导入后提示「Imported」「7 categories, …」。
+      再从「Restore from Backup」选一份：对话框标题「Restore from Backup · Dec 7 (Today)」、按钮 Restore。
+2674. **通用 › Advanced**：「Squeeze open when panels appear」这类和「Data folder」「Show in File Explorer」。**通用 › Home**：图标单色 / 彩色、按功能分组、每组「Tiles on Home: …」的格子开关、「Add Command…」下拉（My Scripts / Built-in Commands / Keyword Commands / System Commands）。
+      **从这台电脑移除**：对话框「Remove Kitty Tools from This PC?」、按钮 Uninstall Only / Uninstall and Delete Data / Cancel（看一眼就点 Cancel）。
+2675. **剪贴板**：保留普通历史下拉（1 Day…Forever）、改小时那一问英文；「Images about 120 MB · 3,456 items in total」（数字照旧不加千分位也行）；隐私一组、「Clear History Now…」那一问；
+      「Don’t Record Copies from These Apps」下面「Choose App…」下拉（Running Apps / Browse for .exe…）；高级里面板位置（Top of Screen / Near Pointer / Last Position）和面板大小。
+2676. **片段**：「Expand snippets by keyword」一组、重复的关键词标「Duplicate」（显式键 snippets.duplicate：「重复」在提醒里是 Repeat）、「New Snippet…」、高级里「Don’t Expand Snippets in These Apps」。剪贴板数据库打不开时（测试档把 `kitty.sqlite3` 占住）那句英文。
+2677. **启动器**：常用、浏览器（每个浏览器「Read Edge bookmarks」、读到几条「Read 120 bookmarks」）、文件搜索（Everything 那行「Found Everything 1.4…」或「Everything isn’t running: using Windows Search」）；
+      子页 Apps（别名列表、App Folders、Hidden Apps）、Commands & Aliases（表头 Name / Alias / Shortcut / Enabled、分段 All / My Scripts / Built-in Commands / Built-in）、
+      Script Commands（「How to Write Scripts」子页的三步、例子、各段说明；「New Script…」对话框：Name、Keyword (optional)、Where the result goes、Language）、Web Search and Quicklinks（编辑页 Name / Keyword (optional) / URL、删除那一问）。
+2678. **翻译**：服务列表（Not set: key、Official API、Edge API…）、「+ Add Service」菜单、服务详情（Model、Protocol、Service address、Test Connection 的结果英文）；查词与朗读子页页头「English words: Human · US」；
+      翻译历史子页（On, up to 5,000 / Off: …）、导出和清空；服务名、语言下拉是英文（Zhipu GLM、Google Translate…，改过名的服务照旧是你写的名字）。
+2679. **截图 / 录制**：快速保存到、截图拷贝为（Image / PNG File）、圆角、截完图放哪、快门声；截图历史子页（Keep 30 days · 2 GB、两个上限改小的那一问、Clear Now…）；高级里各行；
+      录制：保存到（「Change the Recording folder」读屏名）、清晰度、倒数、声音、录音来源、显示点按 / 按键、帧率；麦克风那一行下拉第一项「System Default」。
+2680. **便签 / 提醒 / 状态屏**（和 E 一起并之后）：便签页、Screen Edge 子页页头「On, at the right edge」；提醒列表（示例提醒的名字是英文）、详情（Repeat、星期几按钮 Mon…Sun，讲述人念 Monday…；Alert style 下面的说明是一整句）；
+      状态屏列表（自带的四个状态名英文）、详情（Style、Power and Ending、退出密码）、「The Status Screen isn’t a security measure」的 ⓘ。（动画表情 / 系统表情两个挑选面板是 E 做的，在 E 的手测里。）
+2681. **快捷键页**：节名（Clipboard & Launcher、Translate、Screenshot & Recording…），每行名字英文（截图那行是 Take Screenshot、片段是 Snippets）；点录制框「Press a shortcut…」，按一个撞了的组合：橙字「Already used by “Clipboard History”」；
+      按 Win+A：「Win key combinations can’t be used」；连按两下 Alt：下面那句「In many apps, pressing Alt alone activates the menu bar, …」。
+2682. 快捷键页 › 截图时的键：两节「While Taking Screenshots: Annotation Tools」「…: Output and Actions」，每行名字英文（Rectangle、Copy、Pin to Screen…），录一个和截图里别的键一样的：橙字「Same as “…” in screenshots」；
+      「Restore All Defaults」→ 提示「Restored defaults」「12 shortcuts」带 Undo。**在这些应用里停用**：「Choose App…」、每个应用的读屏名「Shortcuts turned off in “…”」。
+2683. **速查表**：任意一页「Show All Shortcuts…」：标题 Keyboard Shortcuts、左栏页名英文、每一行说明英文、没设的全局键写「Not Set」；搜「copy」跨类出结果、搜「zzzz」出「No matching shortcuts」「Try another search term」。
+2684. 速查表的提醒、保持唤醒两类：例句「remind me in 10 min to drink water」「awake 2h」在启动器里真打一遍，能认出来（认不出的记下，交给审查方换例句）。
+2685. **同步出错（英文）**：连一个不存在的 WebDAV 地址：测试连接写「Can’t connect to the server: …」；同步文件夹拔掉 / 改名：那一行橙字「The folder is gone」，30 分钟后提示「Sync stopped」带「Open Sync Settings」。
+2686. 同步刹车（英文）：在另一台删掉 30 条便签再同步：这台橙字「Sync would delete 30 items; waiting for you to confirm」，按钮 Continue Syncing。中文界面同一步照旧是「同步要删掉 30 条，等你确认」。
+2687. **两边版本不同的同步文件夹（英文）**：拿一份 `kitty-sync.json` 写了更大格式号的文件夹：橙字「The sync folder was written by a newer version…」，**马上**弹提示（不等 30 分钟）——这一步验 `SyncAttention.Classify` 认翻好的字。
+2688. **数据库打不开（英文）**：测试档退出，把 `kitty.sqlite3` 换成一个乱码文件再打开：弹框标题「Data can’t be opened」、正文（有备份时「Use Backup: …」一段 + 「Start Over: …」）、按钮「Use Backup from Dec 6 (Yesterday)」/ Start Over / Quit；看完点 Quit，把原文件放回去。
+2689. **中文界面不变**：选回简体中文重开，2670–2683 走过的页逐页和 0.5.0（或 A 之前）的截图比：字、顺序一样；同步状态那一行「上次同步：3 分钟前；还有 2 个文件没从服务器拿下来」、备份名「12 月 7 日（今天）」照旧；
+      截图历史 / 翻译历史 / 脚本命令 / 便签边缘四个子页的页头和以前一样（它们改成了按设置判断）。

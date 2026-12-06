@@ -37,7 +37,7 @@ internal sealed partial class SettingsWindow
         if (store is null)
         {
             _content.Children.Add(PageHeader("translate"));
-            _content.Children.Add(new TextBlock { Text = "翻译服务还没准备好。", Foreground = Theme.SecondaryText() });
+            _content.Children.Add(new TextBlock { Text = T("翻译服务还没准备好。"), Foreground = Theme.SecondaryText() });
             return;
         }
 
@@ -70,24 +70,23 @@ internal sealed partial class SettingsWindow
         AddFeatureToggle(Feature.Translate);
 
         // ---- 语言
-        _content.Children.Add(SettingsUi.Section("语言", null,
-            "目标语言选「自动」时：原文是第一语言就译成第二语言，否则译成第一语言（简繁中文算同一种）。源语言和目标语言在翻译浮窗顶部切换，会一直记住。"));
+        _content.Children.Add(SettingsUi.Section(T("语言"), null,
+            T("目标语言选「自动」时：原文是第一语言就译成第二语言，否则译成第一语言（简繁中文算同一种）。源语言和目标语言在翻译浮窗顶部切换，会一直记住。")));
         var langs = Enum.GetValues<Lang>();
-        var titles = langs.Select(lang => lang.Title()).ToArray();
+        var titles = langs.Select(lang => lang.DisplayTitle()).ToArray(); // Title() 是中文（给提示词），显示用 C 的 DisplayTitle
         var (first, second) = store.Languages;
-        Anchor("translate.first", AddCombo("第一语言", string.Empty, titles, Array.IndexOf(langs, first), index => SetLanguage(isFirst: true, langs[index])));
-        Anchor("translate.second", AddCombo("第二语言", string.Empty, titles, Array.IndexOf(langs, second), index => SetLanguage(isFirst: false, langs[index])));
+        Anchor("translate.first", AddCombo(T("第一语言"), string.Empty, titles, Array.IndexOf(langs, first), index => SetLanguage(isFirst: true, langs[index])));
+        Anchor("translate.second", AddCombo(T("第二语言"), string.Empty, titles, Array.IndexOf(langs, second), index => SetLanguage(isFirst: false, langs[index])));
 
         // ---- 翻译服务
         // PLAN-v29 T5：第一句同 mac（mac 是「除了系统翻译，原文都要…」；Windows 没有能用的系统翻译，去掉前半句）
-        _content.Children.Add(Anchor("translate.services", (FrameworkElement)SettingsUi.Section("翻译服务", null,
-            "原文都要联网发给所选的服务。结果按这个顺序显示，拖动一行改顺序；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置，右键可以上移、下移和删除。" +
-            "删掉的内置服务可以从「添加服务」加回来，密钥还在。")));
+        _content.Children.Add(Anchor("translate.services", (FrameworkElement)SettingsUi.Section(T("翻译服务"), null,
+            T("原文都要联网发给所选的服务。结果按这个顺序显示，拖动一行改顺序；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置，右键可以上移、下移和删除。删掉的内置服务可以从「添加服务」加回来，密钥还在。"))));
         if (TranslateServiceStore.BuiltinZhipuKey is null)
         {
             _content.Children.Add(new TextBlock
             {
-                Text = "这个构建没有内置智谱 key：要使用免费的智谱，请点进去填自己的 API Key。",
+                Text = T("这个构建没有内置智谱 key：要使用免费的智谱，请点进去填自己的 API Key。"),
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 12,
@@ -97,12 +96,12 @@ internal sealed partial class SettingsWindow
         // 拖动排序（mac 有序列表，N12）；右键的上移 / 下移照旧。
         var services = store.Services.ToList();
         var serviceRows = services.Select((service, index) => ServiceRow(store, service, index, services.Count)).ToList();
-        _content.Children.Add(ReorderableList(serviceRows, "翻译服务（拖动排序）", order =>
+        _content.Children.Add(ReorderableList(serviceRows, T("翻译服务（拖动排序）"), order =>
         {
             // 页面开着时同步换了列表：别拿建页时那份把别的电脑刚改的盖掉，换成新的（第四轮体检 E19）。
             if (!ReferenceEquals(store.Services, _shownServices))
             {
-                NoticeHost.Show("翻译服务刚从别的电脑同步过来", "这一页换成了最新的，再拖一次", NoticeTone.Warning);
+                NoticeHost.Show(T("翻译服务刚从别的电脑同步过来"), T("这一页换成了最新的，再拖一次"), NoticeTone.Warning);
             }
             else
             {
@@ -115,40 +114,40 @@ internal sealed partial class SettingsWindow
         _addServiceButton = AddServiceButton(store);
         _content.Children.Add(_addServiceButton);
         // ---- 行为
-        _content.Children.Add(SettingsUi.Section("行为"));
+        _content.Children.Add(SettingsUi.Section(T("行为")));
         // 复制即译三档（PLAN-v29 T3，同 mac）：两个设置合成一个下拉——CopyTranslate 开着就是每次复制（托盘、浮窗上的开关也是它），
         // 关着再看连按两下 Ctrl+C
-        Anchor("translate.copyToTranslate", AddCombo("复制即译", string.Empty, new[] { "关", "每次复制", "连按两下 Ctrl+C" },
+        Anchor("translate.copyToTranslate", AddCombo(T("复制即译"), string.Empty, new[] { T("关"), T("每次复制"), T("连按两下 Ctrl+C") },
             settings.CopyTranslate ? 1 : settings.TranslateCopyTwice ? 2 : 0, index =>
             {
                 settings.CopyTranslate = index == 1;
                 settings.TranslateCopyTwice = index == 2;
                 SettingsService.Save();
                 TranslateHost.ApplyCopyTranslate();
-            }, "网址、路径和数字不翻。"));
-        Anchor("translate.autoCopy", AddToggle("自动复制译文", string.Empty, settings.TranslateAutoCopy, isOn =>
+            }, T("网址、路径和数字不翻。")));
+        Anchor("translate.autoCopy", AddToggle(T("自动复制译文"), string.Empty, settings.TranslateAutoCopy, isOn =>
         {
             settings.TranslateAutoCopy = isOn;
             SettingsService.Save();
-        }, "复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。"));
+        }, T("复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。")));
         var positions = new[] { PanelPositions.Top, PanelPositions.Mouse, PanelPositions.Last };
-        Anchor("translate.panelPosition", AddSegmented("浮窗位置", string.Empty,
-            new[] { "屏幕上方", "跟随鼠标", "上次位置" }, Math.Max(0, Array.IndexOf(positions, settings.TranslateWindowPosition)), index =>
+        Anchor("translate.panelPosition", AddSegmented(T("浮窗位置"), string.Empty,
+            new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") }, Math.Max(0, Array.IndexOf(positions, settings.TranslateWindowPosition)), index =>
             {
                 settings.TranslateWindowPosition = positions[index];
                 SettingsService.Save();
-            }, "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。"));
+            }, T("划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。")));
 
         // ---- 查词与朗读、翻译历史（推进去的子页；历史管数据，翻译关着也进得去）
         _content.Children.Add(new Border { Height = 8 });
-        AddSubpageRow("查词与朗读", string.Empty, () => OpenSubpage("translate", "lookup"),
+        AddSubpageRow(T("查词与朗读"), string.Empty, () => OpenSubpage("translate", "lookup"),
             SettingsSummary.Lookup(settings.TranslateWordLookup, WordVoiceChoice.Index(settings.TranslateWordRecording, settings.TranslateWordAccent)));
-        Ungated(AddSubpageRow("翻译历史", string.Empty, () => OpenSubpage("translate", "history"),
+        Ungated(AddSubpageRow(T("翻译历史"), string.Empty, () => OpenSubpage("translate", "history"),
             SettingsSummary.TranslateHistory(settings.TranslateHistoryEnabled, settings.TranslateHistoryLimit)));
 
         _content.Children.Add(new Border { Height = 8 });
-        Ungated(Anchor("translate.keys", AddShortcutsRow("translate", "翻译浮窗里的按键",
-            "Enter 翻译，Ctrl+1–9 复制结果，Ctrl+H 看历史")));
+        Ungated(Anchor("translate.keys", AddShortcutsRow("translate", T("翻译浮窗里的按键"),
+            T("Enter 翻译，Ctrl+1–9 复制结果，Ctrl+H 看历史"))));
         AddAdvancedRow("translate");
         Log.Info($"settings.translate.build-done services={store.Services.Count}");
     }
@@ -158,15 +157,16 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var voice = WordVoiceChoice.Index(settings.TranslateWordRecording, settings.TranslateWordAccent);
-        AddSubpageHeader("translate", "lookup", (settings.TranslateWordLookup ? "查单个词时按词典回答；" : string.Empty) +
-            "英文单词：" + WordVoiceChoice.Titles[voice]);
-        Anchor("translate.wordMode", AddToggle("查单个词时大模型按词典回答", "读音、词性、例句", settings.TranslateWordLookup, isOn =>
+        AddSubpageHeader("translate", "lookup", settings.TranslateWordLookup
+            ? T("查单个词时按词典回答；英文单词：{0}", WordVoiceChoice.Titles[voice])
+            : T("英文单词：{0}", WordVoiceChoice.Titles[voice]));
+        Anchor("translate.wordMode", AddToggle(T("查单个词时大模型按词典回答"), T("读音、词性、例句"), settings.TranslateWordLookup, isOn =>
         {
             settings.TranslateWordLookup = isOn;
             SettingsService.Save();
-        }, "查单个词时不自动复制、不给「替换原文」。"));
+        }, T("查单个词时不自动复制、不给「替换原文」。")));
         // 英文单词发音（PLAN-v28 X7：真人发音的开关和美音 / 英音合成一个下拉，键不变、只写变了的那个）
-        Anchor("translate.pronunciation", AddCombo("英文单词发音", "真人发音会把单词发给有道", WordVoiceChoice.Titles, voice, index =>
+        Anchor("translate.pronunciation", AddCombo(T("英文单词发音"), T("真人发音会把单词发给有道"), WordVoiceChoice.Titles, voice, index =>
         {
             var (recording, accent) = WordVoiceChoice.Writes(settings.TranslateWordRecording, settings.TranslateWordAccent, index);
             if (recording is { } on)
@@ -180,13 +180,13 @@ internal sealed partial class SettingsWindow
             }
 
             SettingsService.Save();
-        }, "取不到录音时用系统声音。句子用系统声音：在 Windows 设置 › 时间和语言 › 语音 里添加语音，可以换更自然的声音。"));
-        _content.Children.Add(Anchor("translate.speechSpeed", SettingsUi.Card("朗读速度", "所有喇叭都按它读", SettingsUi.Segmented(
-            SpeechSpeed.Titles, SpeechSpeed.IndexOf(settings.TranslateSpeechSpeed), index =>
+        }, T("取不到录音时用系统声音。句子用系统声音：在 Windows 设置 › 时间和语言 › 语音 里添加语音，可以换更自然的声音。")));
+        _content.Children.Add(Anchor("translate.speechSpeed", SettingsUi.Card(T("朗读速度"), T("所有喇叭都按它读"), SettingsUi.Segmented(
+            SpeechSpeed.Titles.Select(speed => speed.Any(c => c is >= '\u4e00' and <= '\u9fff') ? T(speed) : speed).ToArray(), SpeechSpeed.IndexOf(settings.TranslateSpeechSpeed), index =>
             {
                 settings.TranslateSpeechSpeed = SpeechSpeed.Choices[index];
                 SettingsService.Save();
-            }, "朗读速度"), info: "英文单词的真人录音照原速。")));
+            }, T("朗读速度")), info: T("英文单词的真人录音照原速。"))));
     }
 
     /// <summary>设置 › 翻译 › 翻译历史：记录翻译历史、最多保留几条、导出和清空。翻译关着也能进来导出、清空（管数据）。</summary>
@@ -194,14 +194,12 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var value = SettingsSummary.TranslateHistory(settings.TranslateHistoryEnabled, settings.TranslateHistoryLimit);
-        AddSubpageHeader("translate", "history", value.Text switch
-        {
-            "关" => "关着：新的翻译不记，已有的留着",
-            "不限" => "记着，不限条数",
-            _ => "记着，" + value.Text,
-        });
+        // 按设置认、不按显示的字比（PLAN-v37：字跟着语言变）
+        AddSubpageHeader("translate", "history", !settings.TranslateHistoryEnabled ? T("关着：新的翻译不记，已有的留着")
+            : settings.TranslateHistoryLimit <= 0 ? T("记着，不限条数")
+            : T("记着，{0}", value.Text));
         Border? limitCard = null;
-        Anchor("translate.history", AddToggle("记录翻译历史", string.Empty, settings.TranslateHistoryEnabled, isOn =>
+        Anchor("translate.history", AddToggle(T("记录翻译历史"), string.Empty, settings.TranslateHistoryEnabled, isOn =>
         {
             settings.TranslateHistoryEnabled = isOn;
             SettingsService.Save();
@@ -211,15 +209,15 @@ internal sealed partial class SettingsWindow
             }
         }));
         var limits = new[] { 1000, 5000, 0 };
-        limitCard = SettingsUi.Card("历史最多保留", string.Empty,
-            SettingsUi.Segmented(new[] { "1000 条", "5000 条", "不限" },
+        limitCard = SettingsUi.Card(T("历史最多保留"), string.Empty,
+            SettingsUi.Segmented(new[] { T("1000 条"), T("5000 条"), T("不限") },
                 Math.Max(0, Array.IndexOf(limits, settings.TranslateHistoryLimit)), index =>
                 {
                     settings.TranslateHistoryLimit = limits[index];
                     SettingsService.Save();
-                }, "历史最多保留"),
+                }, T("历史最多保留")),
             enabled: settings.TranslateHistoryEnabled,
-            info: "收藏的记录不算在保留条数里、永不清理。");
+            info: T("收藏的记录不算在保留条数里、永不清理。"));
         _content.Children.Add(Ungated(Anchor("translate.historyLimit", limitCard)));
 
         var exportMenu = new MenuFlyout();
@@ -230,14 +228,14 @@ internal sealed partial class SettingsWindow
             exportMenu.Items.Add(item);
         }
 
-        var export = new DropDownButton { Content = "导出…", Flyout = exportMenu };
+        var export = new DropDownButton { Content = T("导出…"), Flyout = exportMenu };
         // 关着「记录翻译历史」也能清（旧记录还在）；和浮窗「⋯」菜单同一个确认框、同一句结果。
-        var clear = new Button { Content = "清空翻译历史…", Foreground = Theme.Critical() };
+        var clear = new Button { Content = T("清空翻译历史…"), Foreground = Theme.Critical() };
         clear.Click += (_, _) => _ = HistoryMenu.ConfirmClearAsync(_content.XamlRoot);
         var historyButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         historyButtons.Children.Add(export);
         historyButtons.Children.Add(clear);
-        _content.Children.Add(Ungated(Anchor("translate.historyExport", SettingsUi.Card("导出和清空", "CSV、Anki 或生词本", historyButtons))));
+        _content.Children.Add(Ungated(Anchor("translate.historyExport", SettingsUi.Card(T("导出和清空"), T("CSV、Anki 或生词本"), historyButtons))));
     }
 
     /// <summary>设置 › 翻译 › 高级：译文字号（连一张真卡片预览）、面板大小、翻译前接换行、截图翻译时盖回 / 复制原文。</summary>
@@ -272,7 +270,7 @@ internal sealed partial class SettingsWindow
             Width = 220,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetName(slider, "译文字号");
+        AutomationProperties.SetName(slider, T("译文字号"));
         slider.ValueChanged += (_, args) =>
         {
             var scale = Math.Round(args.NewValue, 1);
@@ -286,36 +284,36 @@ internal sealed partial class SettingsWindow
         sizeControls.Children.Add(percent);
         Preview(settings.TranslateFontScale);
         _content.Children.Add(preview.Root);
-        _content.Children.Add(Anchor("translate.fontScale", SettingsUi.Card("译文字号", string.Empty, sizeControls)));
+        _content.Children.Add(Anchor("translate.fontScale", SettingsUi.Card(T("译文字号"), string.Empty, sizeControls)));
         Anchor("translate.panelSize", AddPanelSizeCard(
             () => Math.Abs(settings.TranslateWindowWidth - TranslateSession.DefaultWidth) > 0.5 || settings.TranslateWindowMaxHeight is not null,
             () =>
             {
                 settings.TranslateWindowWidth = TranslateSession.DefaultWidth;
                 settings.TranslateWindowMaxHeight = null;
-            }, "拖浮窗的边改大小", "拖左右两边改宽度，拖下边改最高多高。"));
-        Anchor("translate.removeNewlines", AddToggle("翻译前把同一段里的换行接起来", "适合 PDF 复制的文字", settings.TranslateJoinLines, isOn =>
+            }, T("拖浮窗的边改大小"), T("拖左右两边改宽度，拖下边改最高多高。")));
+        Anchor("translate.removeNewlines", AddToggle(T("翻译前把同一段里的换行接起来"), T("适合 PDF 复制的文字"), settings.TranslateJoinLines, isOn =>
         {
             settings.TranslateJoinLines = isOn;
             SettingsService.Save();
         }));
 
-        _content.Children.Add(SettingsUi.Section("截图翻译"));
+        _content.Children.Add(SettingsUi.Section(T("截图翻译")));
         // PLAN-v16 S1（mac d4901574）：默认关
-        Anchor("translate.overlay", AddToggle("截图翻译时把译文直接盖回截图上", "译文盖回原处，能接着标注",
+        Anchor("translate.overlay", AddToggle(T("截图翻译时把译文直接盖回截图上"), T("译文盖回原处，能接着标注"),
             settings.TranslateScreenshotOverlay, isOn =>
             {
                 settings.TranslateScreenshotOverlay = isOn;
                 SettingsService.Save();
-            }, "截图翻译和截图工具栏里的「翻译」都留在截图页里，可以接着标注、复制、保存；关着时在翻译浮窗里看，能对比几个服务、复制译文。"));
-        Anchor("translate.copyRecognized", AddToggle("截图翻译时复制识别出的原文", string.Empty,
+            }, T("截图翻译和截图工具栏里的「翻译」都留在截图页里，可以接着标注、复制、保存；关着时在翻译浮窗里看，能对比几个服务、复制译文。")));
+        Anchor("translate.copyRecognized", AddToggle(T("截图翻译时复制识别出的原文"), string.Empty,
             settings.TranslateCopyRecognized, isOn =>
             {
                 settings.TranslateCopyRecognized = isOn;
                 SettingsService.Save();
             }, settings.TranslateAutoCopy
-                ? "识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着「自动复制译文」）。"
-                : "识别出来就放进剪贴板，Ctrl+V 能直接粘贴；关着时只记进剪贴板历史。"));
+                ? T("识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着「自动复制译文」）。")
+                : T("识别出来就放进剪贴板，Ctrl+V 能直接粘贴；关着时只记进剪贴板历史。")));
     }
 
     /// <summary>第一 / 第二语言选成同一种（简繁也算）就互换，免得「自动」变成中译中。</summary>
@@ -357,7 +355,7 @@ internal sealed partial class SettingsWindow
                 var (text, bad) = ServiceStatus(store, service);
                 SettingsUi.SetDescription(statusCard, text, bad);
             }
-        }, $"启用「{service.Name}」"));
+        }, T("启用「{0}」", TranslateKinds.DisplayName(service.Name))));
         controls.Children.Add(new FontIcon
         {
             Glyph = Glyphs.ChevronRight,
@@ -368,13 +366,14 @@ internal sealed partial class SettingsWindow
         // 不花钱的标「免费」（PLAN-v22 F3）：微软填了自己的 Key 走 Azure 就不标；标了时智谱默认名里的「（免费）」去掉，不说两遍
         var free = TranslateSession.ShowsFree(service.Kind, hasOwnKey: store.Secret(service) is not null);
         var card = SettingsUi.Card(
-            free && service.Name.EndsWith("（免费）", StringComparison.Ordinal) ? service.Name[..^"（免费）".Length] : service.Name,
+            // 显示名用 C 的（没改过名的内置服务按界面语言翻，PLAN-v37 C）；标了「免费」时去掉括号里的说明，同卡片标题的短名
+            free && service.Name.EndsWith("（免费）", StringComparison.Ordinal) ? TranslateCardView.DisplayName(service.Name) : TranslateKinds.DisplayName(service.Name),
             status,
             controls,
             () => OpenServiceDetail(service.Id),
             leading: ServiceTile.Create(service, 24),
             problem: problem,
-            tag: free ? "免费" : null);
+            tag: free ? T("免费") : null);
         statusCard = card;
 
         var menu = new MenuFlyout();
@@ -395,12 +394,12 @@ internal sealed partial class SettingsWindow
             BuildPage("translate");
         }
 
-        Add("设置…", true, () => OpenServiceDetail(service.Id));
+        Add(T("设置…"), true, () => OpenServiceDetail(service.Id));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("上移", index > 0, () => Move(-1));
-        Add("下移", index < count - 1, () => Move(1));
+        Add(T("上移"), index > 0, () => Move(-1));
+        Add(T("下移"), index < count - 1, () => Move(1));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(service.Kind == TranslateKinds.Ai ? "删除…" : "删除", true, () => _ = RemoveServiceAsync(store, service));
+        Add(service.Kind == TranslateKinds.Ai ? T("删除…") : T("删除"), true, () => _ = RemoveServiceAsync(store, service));
         card.ContextFlyout = menu;
         return card;
     }
@@ -427,10 +426,10 @@ internal sealed partial class SettingsWindow
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
-                Title = $"删除「{service.Name}」？",
-                Content = "会同时删除它保存在凭据管理器里的密钥。",
-                PrimaryButtonText = "删除",
-                CloseButtonText = "取消",
+                Title = T("删除「{0}」？", TranslateKinds.DisplayName(service.Name)),
+                Content = T("会同时删除它保存在凭据管理器里的密钥。"),
+                PrimaryButtonText = T("删除"),
+                CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Close,
                 XamlRoot = _content.XamlRoot,
             };
@@ -456,8 +455,8 @@ internal sealed partial class SettingsWindow
         var missing = store.MissingBuiltins.ToList();
         foreach (var (title, kinds) in new[]
                  {
-                     ("免费", missing.Where(TranslateSession.IsFreeKind).ToList()),
-                     ("要填密钥", missing.Where(kind => !TranslateSession.IsFreeKind(kind)).ToList()),
+                     (T("免费"), missing.Where(TranslateSession.IsFreeKind).ToList()),
+                     (T("要填密钥"), missing.Where(kind => !TranslateSession.IsFreeKind(kind)).ToList()),
                  })
         {
             if (kinds.Count == 0)
@@ -488,7 +487,7 @@ internal sealed partial class SettingsWindow
             menu.Items.Add(new MenuFlyoutSeparator());
         }
 
-        var ai = new MenuFlyoutSubItem { Text = "AI 服务" };
+        var ai = new MenuFlyoutSubItem { Text = T("AI 服务") };
         foreach (var preset in TranslatePresets.Ai)
         {
             var item = new MenuFlyoutItem { Text = preset.Name, Icon = MenuLogo(preset.Create()) };
@@ -497,7 +496,7 @@ internal sealed partial class SettingsWindow
         }
 
         ai.Items.Add(new MenuFlyoutSeparator());
-        var custom = new MenuFlyoutItem { Text = "自定义（OpenAI 兼容）…" };
+        var custom = new MenuFlyoutItem { Text = T("自定义（OpenAI 兼容）…") };
         custom.Click += (_, _) => OpenServiceDetail(store.AddCustomAi().Id, focusKey: true);
         ai.Items.Add(custom);
         var azure = new MenuFlyoutItem { Text = "Azure OpenAI…" };
@@ -511,7 +510,7 @@ internal sealed partial class SettingsWindow
         };
         ai.Items.Add(azure);
         menu.Items.Add(ai);
-        return new Button { Content = "＋ 添加服务", Flyout = menu };
+        return new Button { Content = T("＋ 添加服务"), Flyout = menu };
     }
 
     private Button? _addServiceButton;
@@ -519,7 +518,7 @@ internal sealed partial class SettingsWindow
     /// <summary>UI 截图自检（PLAN-v22 F2）：滚到「翻译服务」、打开「添加服务」的菜单；CloseAddServiceMenuForProbe 关它。</summary>
     internal void OpenAddServiceMenuForProbe()
     {
-        ScrollToSectionForProbe("翻译服务");
+        ScrollToSectionForProbe(T("翻译服务"));
         if (_addServiceButton is { Flyout: { } flyout } button)
         {
             // 平时菜单是单独的弹出窗口（可以伸出设置窗），只抓设置窗拍不到：自检里关在窗口里画。
@@ -550,22 +549,22 @@ internal sealed partial class SettingsWindow
         var (text, missing) = service.Kind switch
         {
             TranslateKinds.Zhipu => store.Secret(service) is null && TranslateServiceStore.BuiltinZhipuKey is null
-                ? ("未填密钥", true)
+                ? (T("未填密钥"), true)
                 : (TranslatePresets.ZhipuModel(service.Model), false),
             TranslateKinds.Ai => AiProviderStatus(store, service),
             TranslateKinds.DeepL => service.UsesDeepLX == true
-                ? string.IsNullOrWhiteSpace(service.BaseUrl) ? ("未填 DeepLX 地址", true) : ("DeepLX（自建）", false)
-                : store.Secret(service) is null ? ("未填密钥", true) : ("官方 API", false),
+                ? string.IsNullOrWhiteSpace(service.BaseUrl) ? (T("未填 DeepLX 地址"), true) : (T("DeepLX（自建）"), false)
+                : store.Secret(service) is null ? (T("未填密钥"), true) : (T("官方 API"), false),
             // 「免费」是服务行上的标签（PLAN-v22 F3），这里不再写
-            TranslateKinds.Microsoft => (store.Secret(service) is null ? "Edge 接口" : "Azure 翻译", false),
-            TranslateKinds.YoudaoDict => ("只查单词", false),
+            TranslateKinds.Microsoft => (store.Secret(service) is null ? T("Edge 接口") : T("Azure 翻译"), false),
+            TranslateKinds.YoudaoDict => (T("只查单词"), false),
             TranslateKinds.Bilibili => (BiliIndexProvider.Model(service.Model), false),
             // 系统翻译、不认识的种类：留在列表里（同步、导出原样带回去），翻译时不开卡（V2、V3）
-            TranslateKinds.Apple => ("只在 Mac 上能用", false),
-            _ when !TranslateKinds.IsRunnable(service.Kind) => ("这一版不认识这个服务，更新后可用", false),
+            TranslateKinds.Apple => (T("只在 Mac 上能用"), false),
+            _ when !TranslateKinds.IsRunnable(service.Kind) => (T("这一版不认识这个服务，更新后可用"), false),
             _ => TranslateKinds.SecretFields(service.Kind).All(field => store.Secret(service, field) is not null)
-                ? ("已填密钥", false)
-                : ("未填密钥", true),
+                ? (T("已填密钥"), false)
+                : (T("未填密钥"), true),
         };
         return (text, missing && service.Enabled);
     }
@@ -575,19 +574,19 @@ internal sealed partial class SettingsWindow
         var protocol = AiEndpoint.ParseProtocol(service.Protocol);
         if (protocol != AiProtocol.Anthropic && string.IsNullOrWhiteSpace(service.BaseUrl))
         {
-            return ("未填服务地址", true);
+            return (T("未填服务地址"), true);
         }
 
         if (string.IsNullOrWhiteSpace(service.Model))
         {
-            return ("未填模型", true);
+            return (T("未填模型"), true);
         }
 
         // 公网地址没填 Key 的不发请求（第四轮体检 E20，AiServiceProvider 同一条），这里先说清楚。
         if (store.Secret(service) is null && AiEndpoint.Resolve(service.BaseUrl, protocol) is { } url &&
             !AiEndpoint.IsLocalNetwork(url))
         {
-            return ("未填 API Key", true);
+            return (T("未填 API Key"), true);
         }
 
         return ($"{ProtocolTitle(protocol)} · {service.Model.Trim()}", false);
@@ -597,22 +596,22 @@ internal sealed partial class SettingsWindow
     {
         AiProtocol.Azure => "Azure OpenAI",
         AiProtocol.Anthropic => "Anthropic",
-        _ => "OpenAI 兼容",
+        _ => T("OpenAI 兼容"),
     };
 
     // ---- 服务详情（子页）
 
     private void BuildServiceDetail(TranslateServiceStore store, TranslateServiceConfig service)
     {
-        _content.Children.Add(SettingsUi.BackButton("翻译", "返回翻译设置", () => CloseServiceDetail()));
+        _content.Children.Add(SettingsUi.BackButton(T("翻译"), T("返回翻译设置"), () => CloseServiceDetail()));
 
         // 页头：40 的服务图标 + 名称 + 状态（改了就跟着变）
-        var title = new TextBlock { Text = service.Name, FontSize = 24, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { Text = TranslateKinds.DisplayName(service.Name), FontSize = 24, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         void RefreshStatus()
         {
             var (text, problem) = ServiceStatus(store, service);
-            title.Text = service.Name;
+            title.Text = TranslateKinds.DisplayName(service.Name);
             status.Text = text;
             status.Foreground = problem ? Theme.Caution() : Theme.SecondaryText();
         }
@@ -637,8 +636,8 @@ internal sealed partial class SettingsWindow
         {
             service.Enabled = isOn;
             Save();
-        }, "启用");
-        _content.Children.Add(SettingsUi.Card("启用", string.Empty, enabled));
+        }, T("启用"));
+        _content.Children.Add(SettingsUi.Card(T("启用"), string.Empty, enabled));
 
         AutoSuggestBox? modelBox = null;
         var models = new List<string>();
@@ -651,28 +650,28 @@ internal sealed partial class SettingsWindow
         {
             case TranslateKinds.Zhipu:
                 var zhipuModels = new[] { "glm-4-flash", "glm-4.7-flash" };
-                _content.Children.Add(SettingsUi.Card("模型", string.Empty,
+                _content.Children.Add(SettingsUi.Card(T("模型"), string.Empty,
                     SettingsUi.Segmented(zhipuModels, Array.IndexOf(zhipuModels, TranslatePresets.ZhipuModel(service.Model)), index =>
                     {
                         service.Model = zhipuModels[index];
                         Save();
-                    }, "模型")));
+                    }, T("模型"))));
                 break;
             case TranslateKinds.Bilibili:
                 // 三种规模，段上的字去掉共同的前缀（Index-Translate-35B-A3B → 35B-A3B），不然放不下；
                 // 说明里写隐私（同 mac 详情页第一组的页脚，2026-11-27 用户要的）
                 var indexModels = BiliIndexProvider.Models;
-                _content.Children.Add(SettingsUi.Card("模型",
-                    "要翻译的文字会发到哔哩哔哩的服务器。官方没有公布这个接口的使用条款和隐私说明；默认的 35B-A3B 是官方标明的预览版，效果和能不能用都可能变化。",
+                _content.Children.Add(SettingsUi.Card(T("模型"),
+                    T("要翻译的文字会发到哔哩哔哩的服务器。官方没有公布这个接口的使用条款和隐私说明；默认的 35B-A3B 是官方标明的预览版，效果和能不能用都可能变化。"),
                     SettingsUi.Segmented(indexModels.Select(model => model.Replace("Index-Translate-", string.Empty)).ToArray(),
                         Array.IndexOf(indexModels, BiliIndexProvider.Model(service.Model)), index =>
                         {
                             service.Model = indexModels[index];
                             Save();
-                        }, "模型")));
+                        }, T("模型"))));
                 break;
             case TranslateKinds.Ai:
-                var name = Field(service.Name, "名称", text =>
+                var name = Field(service.Name, T("名称"), text =>
                 {
                     if (text.Trim().Length > 0)
                     {
@@ -680,7 +679,7 @@ internal sealed partial class SettingsWindow
                         Save();
                     }
                 });
-                _content.Children.Add(SettingsUi.Card("名称", string.Empty, name));
+                _content.Children.Add(SettingsUi.Card(T("名称"), string.Empty, name));
                 var protocols = new[] { AiProtocol.OpenAi, AiProtocol.Azure, AiProtocol.Anthropic };
                 var address = Field(service.BaseUrl ?? string.Empty, AddressHint(AiEndpoint.ParseProtocol(service.Protocol)), text =>
                 {
@@ -688,7 +687,7 @@ internal sealed partial class SettingsWindow
                     Save();
                     autoFetch?.Restart();
                 });
-                _content.Children.Add(SettingsUi.Card("协议", string.Empty,
+                _content.Children.Add(SettingsUi.Card(T("协议"), string.Empty,
                     SettingsUi.Segmented(protocols.Select(ProtocolTitle).ToArray(),
                         Array.IndexOf(protocols, AiEndpoint.ParseProtocol(service.Protocol)), index =>
                         {
@@ -696,17 +695,17 @@ internal sealed partial class SettingsWindow
                             address.PlaceholderText = AddressHint(protocols[index]);
                             Save();
                             autoFetch?.Restart();
-                        }, "协议")));
-                _content.Children.Add(SettingsUi.Card("服务地址", string.Empty, address));
+                        }, T("协议"))));
+                _content.Children.Add(SettingsUi.Card(T("服务地址"), string.Empty, address));
 
                 modelBox = new AutoSuggestBox
                 {
                     Text = service.Model ?? string.Empty,
-                    PlaceholderText = "如 gpt-4o-mini",
+                    PlaceholderText = T("如 gpt-4o-mini"),
                     Width = 236,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
-                AutomationProperties.SetName(modelBox, "模型");
+                AutomationProperties.SetName(modelBox, T("模型"));
                 modelBox.TextChanged += (box, args) =>
                 {
                     if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
@@ -733,33 +732,33 @@ internal sealed partial class SettingsWindow
                     Background = new SolidColorBrush(Colors.Transparent),
                     BorderThickness = new Thickness(0),
                 };
-                ToolTipService.SetToolTip(refresh, "重新读取服务端的模型列表");
-                AutomationProperties.SetName(refresh, "重新读取模型列表");
+                ToolTipService.SetToolTip(refresh, T("重新读取服务端的模型列表"));
+                AutomationProperties.SetName(refresh, T("重新读取模型列表"));
                 var modelRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
                 modelRow.Children.Add(modelBox);
                 modelRow.Children.Add(refresh);
                 modelRow.Children.Add(fetching);
-                _content.Children.Add(SettingsUi.Card("模型", string.Empty, modelRow));
+                _content.Children.Add(SettingsUi.Card(T("模型"), string.Empty, modelRow));
                 break;
             case TranslateKinds.DeepL:
-                var deepLx = Field(service.BaseUrl ?? string.Empty, "如 http://127.0.0.1:1188/translate", text =>
+                var deepLx = Field(service.BaseUrl ?? string.Empty, T("如 http://127.0.0.1:1188/translate"), text =>
                 {
                     service.BaseUrl = text.Trim();
                     Save();
                 });
-                var deepLxCard = SettingsUi.Card("DeepLX 地址", string.Empty, deepLx);
+                var deepLxCard = SettingsUi.Card(T("DeepLX 地址"), string.Empty, deepLx);
                 deepLxCard.Visibility = service.UsesDeepLX == true ? Visibility.Visible : Visibility.Collapsed;
-                _content.Children.Add(SettingsUi.Card("接口", string.Empty,
-                    SettingsUi.Segmented(new[] { "官方 API", "DeepLX（自建）" }, service.UsesDeepLX == true ? 1 : 0, index =>
+                _content.Children.Add(SettingsUi.Card(T("接口"), string.Empty,
+                    SettingsUi.Segmented(new[] { T("官方 API"), T("DeepLX（自建）") }, service.UsesDeepLX == true ? 1 : 0, index =>
                     {
                         service.UsesDeepLX = index == 1;
                         deepLxCard.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
                         Save();
-                    }, "接口")));
+                    }, T("接口"))));
                 _content.Children.Add(deepLxCard);
                 break;
             case TranslateKinds.Microsoft:
-                _content.Children.Add(SettingsUi.Card("区域", string.Empty, Field(service.Region ?? string.Empty, "填了 Key 才需要，如 eastasia", text =>
+                _content.Children.Add(SettingsUi.Card(T("区域"), string.Empty, Field(service.Region ?? string.Empty, T("填了 Key 才需要，如 eastasia"), text =>
                 {
                     service.Region = text.Trim().Length == 0 ? null : text.Trim();
                     Save();
@@ -771,42 +770,42 @@ internal sealed partial class SettingsWindow
         if (!TranslateKinds.IsRunnable(service.Kind))
         {
             _content.Children.Add(SettingsUi.Footnote(service.Kind == TranslateKinds.Apple
-                ? "系统翻译用的是 Mac 自带的翻译，这台电脑上用不了；留着是为了同步和导出时原样带回 Mac。"
-                : "这一版不认识这个服务（可能来自更新版本或 Mac），更新后可用；留着是为了同步和导出时原样带回去。"));
+                ? T("系统翻译用的是 Mac 自带的翻译，这台电脑上用不了；留着是为了同步和导出时原样带回 Mac。")
+                : T("这一版不认识这个服务（可能来自更新版本或 Mac），更新后可用；留着是为了同步和导出时原样带回去。")));
             return;
         }
 
         // ---- 浮窗里的回答（PLAN-v26 T3，mac 0.10.1 issue #35）：大模型服务才有；讲解关着存 null，附加要求空着存 null、截到上限
         if (TranslateCardView.IsStreamingKind(service.Kind))
         {
-            _content.Children.Add(SettingsUi.Section("浮窗里的回答"));
-            _content.Children.Add(SettingsUi.Card("讲解外文句子", "查一句外文时给出译文、三到五个重点词和句型；单个词照 查词 的设置",
+            _content.Children.Add(SettingsUi.Section(T("浮窗里的回答")));
+            _content.Children.Add(SettingsUi.Card(T("讲解外文句子"), T("查一句外文时给出译文、三到五个重点词和句型；单个词照 查词 的设置"),
                 SettingsUi.Toggle(service.ExplainsSentences == true, isOn =>
                 {
                     service.ExplainsSentences = isOn ? true : null;
                     Save();
-                }, "讲解外文句子")));
+                }, T("讲解外文句子"))));
             // 一段话：标题和说明在上、整行宽的输入框在下（右对齐的单行框放不下几句话）
             var extra = new TextBox
             {
                 Text = service.ExtraPrompt ?? string.Empty,
-                PlaceholderText = "如：术语保留英文；每个词多给一个例句",
+                PlaceholderText = T("如：术语保留英文；每个词多给一个例句"),
                 AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
                 MinHeight = 64,
                 MaxHeight = 150,
             };
-            AutomationProperties.SetName(extra, "附加要求");
+            AutomationProperties.SetName(extra, T("附加要求"));
             extra.TextChanged += (_, _) =>
             {
                 service.ExtraPrompt = ExtraPrompt.Stored(extra.Text);
                 Save();
             };
             var extraPanel = new StackPanel { Spacing = 6 };
-            extraPanel.Children.Add(new TextBlock { Text = "附加要求", FontWeight = FontWeights.SemiBold });
+            extraPanel.Children.Add(new TextBlock { Text = T("附加要求"), FontWeight = FontWeights.SemiBold });
             extraPanel.Children.Add(new TextBlock
             {
-                Text = "接在内置的提示词后面，翻译、查词、讲解都用",
+                Text = T("接在内置的提示词后面，翻译、查词、讲解都用"),
                 FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
@@ -814,14 +813,14 @@ internal sealed partial class SettingsWindow
             extraPanel.Children.Add(extra);
             _content.Children.Add(new Border { Style = Theme.Style("Kitty.CardStyle"), Child = extraPanel });
             _content.Children.Add(SettingsUi.Footnote(
-                "只在翻译浮窗里用；划词翻译并替换、截图翻译盖回截图照旧只要译文。讲解比译文长，用的额度也多。"));
+                T("只在翻译浮窗里用；划词翻译并替换、截图翻译盖回截图照旧只要译文。讲解比译文长，用的额度也多。")));
         }
 
         // ---- 密钥：预先填好已存的（掩码显示），改了就存；清空就删掉。不用 key 的（有道词典）没有这一节
         var secretFields = TranslateKinds.SecretFields(service.Kind);
         if (secretFields.Length > 0)
         {
-            _content.Children.Add(SettingsUi.Section("密钥"));
+            _content.Children.Add(SettingsUi.Section(T("密钥")));
         }
 
         foreach (var field in secretFields)
@@ -847,12 +846,12 @@ internal sealed partial class SettingsWindow
 
         if (secretFields.Length > 0)
         {
-            _content.Children.Add(SettingsUi.Footnote("只存在这台电脑的凭据管理器里。"));
+            _content.Children.Add(SettingsUi.Footnote(T("只存在这台电脑的凭据管理器里。")));
         }
 
         // ---- 测试连接
-        _content.Children.Add(SettingsUi.Section("测试"));
-        var test = new Button { Content = "测试连接" };
+        _content.Children.Add(SettingsUi.Section(T("测试")));
+        var test = new Button { Content = T("测试连接") };
         var busy = new ProgressRing { Width = 16, Height = 16, IsActive = false, Visibility = Visibility.Collapsed };
         var resultIcon = new FontIcon { FontSize = 13, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         var resultText = new TextBlock
@@ -901,12 +900,12 @@ internal sealed partial class SettingsWindow
         testRow.Children.Add(resultText);
         _content.Children.Add(testRow);
         _content.Children.Add(SettingsUi.Footnote(TranslateKinds.IsDictionary(service.Kind)
-            ? "查一次 hello。"
-            : "用「Hello, world」做一次英译中。"));
+            ? T("查一次 hello。")
+            : T("用「Hello, world」做一次英译中。")));
 
         if (service.Kind == TranslateKinds.Ai)
         {
-            var delete = new Button { Content = "删除…", Foreground = Theme.Critical(), Margin = new Thickness(0, 12, 0, 0) };
+            var delete = new Button { Content = T("删除…"), Foreground = Theme.Critical(), Margin = new Thickness(0, 12, 0, 0) };
             delete.Click += (_, _) => _ = RemoveServiceAsync(store, service);
             _content.Children.Add(delete);
         }
@@ -923,7 +922,7 @@ internal sealed partial class SettingsWindow
                 {
                     if (!quiet)
                     {
-                        ShowResult(false, "先填服务地址和 API Key");
+                        ShowResult(false, T("先填服务地址和 API Key"));
                     }
 
                     return;
@@ -944,7 +943,7 @@ internal sealed partial class SettingsWindow
                     models.AddRange(list);
                     if (!quiet)
                     {
-                        ShowResult(list.Count > 0, list.Count > 0 ? $"找到 {list.Count} 个模型，在「模型」里打字时会列出来" : "服务端没有返回模型");
+                        ShowResult(list.Count > 0, list.Count > 0 ? T("找到 {0} 个模型，在「模型」里打字时会列出来", list.Count) : T("服务端没有返回模型"));
                     }
                 }
                 catch (Exception ex)
@@ -987,18 +986,18 @@ internal sealed partial class SettingsWindow
 
     private static string AddressHint(AiProtocol protocol) => protocol switch
     {
-        AiProtocol.Azure => "https://<资源名>.openai.azure.com/openai/v1",
-        AiProtocol.Anthropic => "留空即 https://api.anthropic.com",
-        _ => "https://api.openai.com/v1 或本机 http://127.0.0.1:11434/v1",
+        AiProtocol.Azure => T("https://<资源名>.openai.azure.com/openai/v1"),
+        AiProtocol.Anthropic => T("留空即 https://api.anthropic.com"),
+        _ => T("https://api.openai.com/v1 或本机 http://127.0.0.1:11434/v1"),
     };
 
     /// <summary>密钥框的提示（mac SecretField.prompt）。</summary>
     private static string SecretPrompt(string kind) => kind switch
     {
-        TranslateKinds.Zhipu => TranslateServiceStore.BuiltinZhipuKey is not null ? "留空使用内置免费额度" : string.Empty,
-        TranslateKinds.Ai => "本机模型可留空",
-        TranslateKinds.DeepL => "免费版以 :fx 结尾",
-        TranslateKinds.Microsoft => "留空使用免费的 Edge 接口",
+        TranslateKinds.Zhipu => TranslateServiceStore.BuiltinZhipuKey is not null ? T("留空使用内置免费额度") : string.Empty,
+        TranslateKinds.Ai => T("本机模型可留空"),
+        TranslateKinds.DeepL => T("免费版以 :fx 结尾"),
+        TranslateKinds.Microsoft => T("留空使用免费的 Edge 接口"),
         _ => string.Empty,
     };
 
@@ -1058,7 +1057,7 @@ internal sealed partial class SettingsWindow
                 latest = piece;
             }
 
-            return string.IsNullOrWhiteSpace(latest) ? (false, "服务没有返回内容") : (true, latest);
+            return string.IsNullOrWhiteSpace(latest) ? (false, T("服务没有返回内容")) : (true, latest);
         }
         catch (TranslateError error)
         {
@@ -1066,7 +1065,7 @@ internal sealed partial class SettingsWindow
         }
         catch (OperationCanceledException)
         {
-            return (false, "超时（20 秒）");
+            return (false, T("超时（20 秒）"));
         }
         catch (Exception ex)
         {

@@ -1,12 +1,13 @@
 // 设置里两个开关合成一个下拉的三处（PLAN-v28 X7，照 mac 规格 §3 / ClipboardTab.AutoClear、ScreenshotTab.ElementDetection、TranslateTab.WordVoice）：
 // 设置的键一个不改，照旧读写原来那两个；从两个键读出选的是哪一项，换了一项只给出**变了的那个键**（没变的不写，同步不会当成刚改的发出去）。
 // 纯函数配单测：两个键的全部组合读一遍、每对「旧 → 新」写一遍。
+// 选项的说法是属性、每次按界面语言现取（PLAN-v37 B：静态字段可能在定语言之前就初始化了）。
 namespace KittyTools.Core;
 
 /// <summary>剪贴板「自动清空普通历史」：从不 / 退出时 / 锁屏时 / 退出或锁屏时（ClipboardClearOnQuit、ClipboardClearOnLock）。</summary>
 public static class AutoClearChoice
 {
-    public static readonly string[] Titles = { "从不", "退出 Kitty Tools 时", "锁屏时", "退出或锁屏时" };
+    public static string[] Titles => new[] { T("从不"), T("退出 Kitty Tools 时"), T("锁屏时"), T("退出或锁屏时") };
 
     public static int Index(bool onQuit, bool onLock) => (onQuit ? 1 : 0) + (onLock ? 2 : 0);
 
@@ -25,7 +26,7 @@ public static class AutoClearChoice
 /// </summary>
 public static class ElementChoice
 {
-    public static readonly string[] Titles = { "关", "窗口里的元素", "连网页里的也认" };
+    public static string[] Titles => new[] { T("关"), T("窗口里的元素"), T("连网页里的也认") };
 
     public static int Index(bool finds, bool web) => !finds ? 0 : web ? 2 : 1;
 
@@ -47,10 +48,10 @@ public static class ElementChoice
 /// </summary>
 public static class WordVoiceChoice
 {
-    public static readonly string[] Titles = { "真人 · 美音", "真人 · 英音", "系统声音 · 美音", "系统声音 · 英音" };
+    public static string[] Titles => new[] { T("真人 · 美音"), T("真人 · 英音"), T("系统声音 · 美音"), T("系统声音 · 英音") };
 
     /// <summary>推进行行尾的短说法。</summary>
-    public static readonly string[] Short = { "真人美音", "真人英音", "系统美音", "系统英音" };
+    public static string[] Short => new[] { T("真人美音"), T("真人英音"), T("系统美音"), T("系统英音") };
 
     public static int Index(bool recording, string? accent) => (recording ? 0 : 2) + (accent == "uk" ? 1 : 0);
 

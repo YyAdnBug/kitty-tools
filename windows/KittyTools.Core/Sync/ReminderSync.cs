@@ -69,7 +69,7 @@ public static class ReminderSync
 
                 if (SyncValues.DecodeOrder(value) is not { } ids)
                 {
-                    failure = ClipSync.Unreadable;
+                    failure = T(ClipSync.Unreadable);
                     return null;
                 }
 
@@ -85,7 +85,7 @@ public static class ReminderSync
 
             if (Decode(value) is not { } reminder || reminder.Id != id)
             {
-                failure = ClipSync.Unreadable;
+                failure = T(ClipSync.Unreadable);
                 return null;
             }
 

@@ -2,7 +2,8 @@
 // - Warnings：会让剪贴板历史留得更少、隐私保护变弱的，各一句（只看 Windows 导出的「设置」，mac 的那一类本来就不导）；
 //   会打开抢先体验的也说一句（PLAN-v35 D5，mac e772f475 privacyLosses「会打开抢先体验」：从关变开 = 会收到、装上还没正式发布的版本）；
 // - Addresses：文件里的翻译服务会把要翻的字发到的自己填的地址（去重，不省略）；
-// - BackupTitle：备份清单里一份的名字（「10 月 7 日（昨天）」「导入前 · 10 月 8 日（今天） 15:30」）。
+// - BackupTitle：备份清单里一份的名字（「10 月 7 日（昨天）」「导入前 · 10 月 8 日（今天） 15:30」；PLAN-v37 B：整句带参数，日期是格式项）。
+// 给人看的字都包了 T（PLAN-v37 B）；文件名前缀 DailyPrefix / BeforeImportPrefix 是认文件用的，永远不翻。
 using System.Globalization;
 using System.Text.Json;
 
@@ -28,13 +29,13 @@ public static class ImportReview
         if (preferences.TryGetValue("clipboardRetentionDays", out var days) && days.ValueKind == JsonValueKind.Number &&
             days.TryGetInt32(out var incoming) && incoming > 0 && (retentionDays <= 0 || incoming < retentionDays))
         {
-            warnings.Add($"剪贴板的普通历史会改成只留 {incoming} 天，更早的会清掉");
+            warnings.Add(T("剪贴板的普通历史会改成只留 {0} 天，更早的会清掉", incoming));
         }
 
         if (blockSensitive && preferences.TryGetValue("clipboardBlockSensitive", out var sensitive) &&
             sensitive.ValueKind == JsonValueKind.False)
         {
-            warnings.Add("会关掉「不记录疑似密钥和银行卡号」");
+            warnings.Add(T("会关掉「不记录疑似密钥和银行卡号」"));
         }
 
         if (preferences.TryGetValue("clipboardExcludedApps", out var apps) && apps.ValueKind == JsonValueKind.Array)
@@ -46,7 +47,7 @@ public static class ImportReview
             var dropped = excludedApps.Count(app => !kept.Contains(app));
             if (dropped > 0)
             {
-                warnings.Add($"「不记录这些应用里的复制」会少掉 {dropped} 个应用");
+                warnings.Add(T("「不记录这些应用里的复制」会少掉 {0} 个应用", dropped));
             }
         }
 
@@ -54,7 +55,7 @@ public static class ImportReview
         if (!earlyAccess && preferences.TryGetValue("pref:updateEarlyAccess", out var early) &&
             early.ValueKind == JsonValueKind.String && early.GetString() == "true")
         {
-            warnings.Add("会打开抢先体验（收到还没正式发布的版本）");
+            warnings.Add(T("会打开抢先体验（收到还没正式发布的版本）"));
         }
 
         return warnings;
@@ -84,7 +85,7 @@ public static class ImportReview
             DateTime.TryParseExact(name[BeforeImportPrefix.Length..], "yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var at))
         {
-            return $"导入前 · {Day(at, now)} {at.ToString("HH':'mm", CultureInfo.InvariantCulture)}";
+            return T("导入前 · {0} {1:HH:mm}", Day(at, now), at);
         }
 
         return null;
@@ -96,10 +97,10 @@ public static class ImportReview
         var ago = (now.Date - day.Date).Days;
         var relative = ago switch
         {
-            <= 0 => "今天",
-            1 => "昨天",
-            _ => $"{ago} 天前",
+            <= 0 => T("今天"),
+            1 => T("昨天"),
+            _ => T("{0} 天前", ago),
         };
-        return $"{day.Month} 月 {day.Day} 日（{relative}）";
+        return T("{0:M 月 d 日}（{1}）", day, relative);
     }
 }

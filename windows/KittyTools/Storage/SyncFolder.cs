@@ -171,7 +171,7 @@ internal sealed partial class Syncer
         // 表单收起了（「取消」、Esc）：什么都不记（这之后没有 await，过了这里就是开成了）
         if (cancelled?.Invoke() == true)
         {
-            return "已取消";
+            return T("已取消");
         }
 
         var mirror = Path.Combine(MirrorsRoot, Guid.NewGuid().ToString("D").ToUpperInvariant());
@@ -182,12 +182,12 @@ internal sealed partial class Syncer
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"sync.server-mirror-failed {ex.GetType().Name}");
-            return "数据目录写不进去";
+            return T("数据目录写不进去");
         }
 
         if (!Credentials.Set(Credentials.Target(PasswordName), account.Password))
         {
-            return "密码存不进凭据管理器";
+            return T("密码存不进凭据管理器");
         }
 
         _password = account.Password;
@@ -254,7 +254,7 @@ internal sealed partial class Syncer
 
         if (!Credentials.Set(Credentials.Target(PasswordName), password))
         {
-            return "密码存不进凭据管理器";
+            return T("密码存不进凭据管理器");
         }
 
         _password = password;
@@ -319,7 +319,7 @@ internal sealed partial class Syncer
         {
             Log.Warn($"sync.round-failed {ex.GetType().Name}");
             Status.State = "stopped";
-            Status.Message = "同步出错";
+            Status.Message = T("同步出错");
         }
         finally
         {
@@ -355,8 +355,8 @@ internal sealed partial class Syncer
             var problem = _problem ?? SyncAttention.Classify(Status.Message);
             if (_attention.Stopped(problem, Uptime()))
             {
-                NoticeHost.Show("同步停了", SyncAttention.Notice(problem, Status.Message), NoticeTone.Warning,
-                    NoticeActions.AppSettingsSubpage("general", "sync", "打开同步设置"));
+                NoticeHost.Show(T("同步停了"), SyncAttention.Notice(problem, Status.Message), NoticeTone.Warning,
+                    NoticeActions.AppSettingsSubpage("general", "sync", T("打开同步设置")));
             }
         }
         else
@@ -404,7 +404,7 @@ internal sealed partial class Syncer
         {
             _problem = SyncAttention.NoPassword;
             Status.NeedsPassword = true;
-            Halt("stopped", "凭据管理器里没有服务器的密码，点「更新密码…」重新填");
+            Halt("stopped", T("凭据管理器里没有服务器的密码，点「更新密码…」重新填"));
             return;
         }
 
@@ -450,12 +450,12 @@ internal sealed partial class Syncer
         Status.NeedsPassword = false;
         if (round.Missing)
         {
-            Halt("stopped", "服务器上找不到同步的那个文件夹：被挪走或删了，找到了自己接着同步");
+            Halt("stopped", T("服务器上找不到同步的那个文件夹：被挪走或删了，找到了自己接着同步"));
         }
         else if (round.MarkerGone)
         {
             _problem = SyncAttention.NotTheFolder;
-            Halt("stopped", "服务器上那个文件夹里的同步记录被换掉或删了：先停止同步，再连一个新的空文件夹（每台电脑都换过去）");
+            Halt("stopped", T("服务器上那个文件夹里的同步记录被换掉或删了：先停止同步，再连一个新的空文件夹（每台电脑都换过去）"));
         }
     }
 
@@ -482,7 +482,9 @@ internal sealed partial class Syncer
             var unauthorized = failure.Error == WebDavError.Unauthorized;
             Status.NeedsPassword = unauthorized;
             _problem = unauthorized ? SyncAttention.Unauthorized : SyncAttention.Forbidden;
-            Halt("stopped", failure.Message + "；先不再自动重试，" + (unauthorized ? "点「更新密码…」或「立即同步」" : "改好权限后点「立即同步」"));
+            Halt("stopped", unauthorized
+                ? T("{0}；先不再自动重试，点「更新密码…」或「立即同步」", failure.Message)
+                : T("{0}；先不再自动重试，改好权限后点「立即同步」", failure.Message));
             Log.Info($"sync.server-rejected status={(unauthorized ? 401 : 403)}");
             return;
         }
@@ -498,7 +500,7 @@ internal sealed partial class Syncer
         Halt("busy", BusyMessage(until));
     }
 
-    internal static string BusyMessage(DateTimeOffset until) => $"服务器说请求太多，{until.ToLocalTime():HH:mm} 后接着同步";
+    internal static string BusyMessage(DateTimeOffset until) => T("服务器说请求太多，{0:HH:mm} 后接着同步", until.ToLocalTime());
 
     private void Halt(string state, string message)
     {
@@ -547,7 +549,7 @@ internal sealed partial class Syncer
             // 条数变了才再提示一次（照 mac：每 20 秒弹一次太吵）。
             if (_braked != Status.PendingDeletions)
             {
-                NoticeHost.Show("同步先停下了", result.Message + "（设置 › 通用 › 同步）", NoticeTone.Warning);
+                NoticeHost.Show(T("同步先停下了"), T("{0}（设置 › 通用 › 同步）", result.Message), NoticeTone.Warning);
             }
 
             _braked = Status.PendingDeletions;
@@ -620,8 +622,8 @@ internal sealed partial class Syncer
             Apply = store.ApplySync,
             Published = ids => store.Book.Published(ids),
             // 冲突另存了一版（PLAN-v29 N2，mac 4322f41d）：「查看」在全部便签窗口的「最近删除」里选中它
-            Copied = id => NoticeHost.Show("两台电脑改了同一条便签", "另一版放进了「最近删除」", NoticeTone.Normal,
-                new NoticeAction("查看", () => NotesWindow.ShowNote(id), Opens: true)),
+            Copied = id => NoticeHost.Show(T("两台电脑改了同一条便签"), T("另一版放进了「最近删除」"), NoticeTone.Normal,
+                new NoticeAction(T("查看"), () => NotesWindow.ShowNote(id), Opens: true)),
             ImagesArrived = NoteEditing.ImagesArrived,
             ImagesDirectory = store.Images?.Directory,
             ReadLedger = () => store.Meta(NoteSyncFolder.ImageLedgerKey),
@@ -783,7 +785,7 @@ internal sealed partial class Syncer
         {
             if (ClipboardService.Instance?.Store is not { } store)
             {
-                return "剪贴板历史还没准备好";
+                return T("剪贴板历史还没准备好");
             }
 
             // 按落地这一刻的样子算（合在线程池上的那一会儿用户可能又改了）。
@@ -814,7 +816,7 @@ internal sealed partial class Syncer
         {
             if (TranslationHistory.Instance is not { } history)
             {
-                return "生词本还没准备好";
+                return T("生词本还没准备好");
             }
 
             var ops = VocabularySync.Plan(changes, history.SyncRows(), out var failure);
@@ -867,7 +869,7 @@ internal sealed partial class Syncer
         {
             if (LauncherFavorites.Instance is not { } favorites)
             {
-                return "启动器收藏还没准备好";
+                return T("启动器收藏还没准备好");
             }
 
             var list = LauncherFavoriteSync.Plan(changes, favorites.SyncRows(), out var failure);
@@ -942,7 +944,7 @@ internal sealed partial class Syncer
         {
             if (TranslateServiceStore.Instance is not { } store)
             {
-                return "翻译服务还没准备好";
+                return T("翻译服务还没准备好");
             }
 
             var plan = ServiceSync.Plan(changes, store.Services.Select(ToSync).ToList(), out var failure);

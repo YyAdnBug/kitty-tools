@@ -44,18 +44,18 @@ internal sealed partial class SettingsWindow
         var parts = new List<string>();
         if (mine.Count > 0)
         {
-            parts.Add($"{mine.Count} 个我的脚本");
+            parts.Add(T("{0} 个我的脚本", mine.Count));
         }
 
         if (bundled.Count > 0)
         {
-            parts.Add($"{bundled.Count} 个自带的命令");
+            parts.Add(T("{0} 个自带的命令", bundled.Count));
         }
 
-        parts.Add($"{keyword.Count} 个关键词命令");
-        parts.Add($"{system.Count} 个系统命令");
+        parts.Add(T("{0} 个关键词命令", keyword.Count));
+        parts.Add(T("{0} 个系统命令", system.Count));
         var closed = mine.Concat(bundled).Concat(keyword).Concat(system).Count(row => !settings.IsOn(row.Id));
-        Anchor("launcher.commands", AddSubpageRow("命令和别名", string.Join("、", parts) + (closed > 0 ? $"，关了 {closed} 个" : string.Empty),
+        Anchor("launcher.commands", AddSubpageRow(T("命令和别名"), L10n.List(parts) + (closed > 0 ? T("，关了 {0} 个", closed) : string.Empty),
             () => OpenLauncherSubpage("commands")));
     }
 
@@ -158,19 +158,19 @@ internal sealed partial class SettingsWindow
 
     private void BuildLauncherCommands()
     {
-        _content.Children.Add(SettingsUi.BackButton("启动器", "返回启动器设置", () => OpenLauncherSubpage(null)));
+        _content.Children.Add(SettingsUi.BackButton(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null)));
         _content.Children.Add(Header(T("命令和别名"), T("启动器里要打的词、开关和快捷键")));
 
-        var search = new TextBox { PlaceholderText = "按名字或别名找", Text = _commandFilter };
-        AutomationProperties.SetName(search, "搜索命令");
-        var onlyOn = new CheckBox { Content = "只看开着的", IsChecked = _commandOnlyOn, Margin = new Thickness(12, 0, 0, 0) };
+        var search = new TextBox { PlaceholderText = T("按名字或别名找"), Text = _commandFilter };
+        AutomationProperties.SetName(search, T("搜索命令"));
+        var onlyOn = new CheckBox { Content = T("只看开着的"), IsChecked = _commandOnlyOn, Margin = new Thickness(12, 0, 0, 0) };
         // 一排筛选（同 mac 的分段控件）；Fill 在下面定义，先占个位
         Action fill = () => { };
-        var group = SettingsUi.Segmented(new[] { "全部", "我的脚本", "自带的命令", "内置" }, _commandGroup, index =>
+        var group = SettingsUi.Segmented(new[] { T("全部"), T("我的脚本"), T("自带的命令"), T("内置") }, _commandGroup, index =>
         {
             _commandGroup = index;
             fill();
-        }, "只看哪一种命令");
+        }, T("只看哪一种命令"));
         group.Margin = new Thickness(12, 0, 0, 0);
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -193,15 +193,15 @@ internal sealed partial class SettingsWindow
             var filter = LauncherMatch.Fold(_commandFilter);
             bool Shown(LauncherBuiltIn row)
                 => (!_commandOnlyOn || settings.IsOn(row.Id)) &&
-                   (filter.Length == 0 || LauncherMatch.Fold(row.Title).Contains(filter, StringComparison.Ordinal) ||
+                   (filter.Length == 0 || LauncherMatch.Fold(CommandSearchText(row)).Contains(filter, StringComparison.Ordinal) ||
                     (settings.Alias(row.Id, row.Keyword) ?? string.Empty).Contains(filter, StringComparison.Ordinal) ||
                     row.Keyword.Contains(filter, StringComparison.Ordinal));
             var groups = new[]
             {
-                ("我的脚本", LauncherCommandKeys.ScriptRows, 1),
-                ("自带的命令", LauncherCommandKeys.BundledRows, 2),
-                ("关键词命令", LauncherCommandTable.BuiltIns.AsEnumerable(), 3),
-                ("系统命令", SystemCommands.Rows(), 3),
+                (T("我的脚本"), LauncherCommandKeys.ScriptRows, 1),
+                (T("自带的命令"), LauncherCommandKeys.BundledRows, 2),
+                (T("关键词命令"), LauncherCommandTable.BuiltIns.AsEnumerable(), 3),
+                (T("系统命令"), SystemCommands.Rows(), 3),
             };
             var any = false;
             foreach (var (title, rows, kind) in groups)
@@ -211,15 +211,15 @@ internal sealed partial class SettingsWindow
                     continue;
                 }
 
-                var shown = rows.Where(Shown).OrderBy(row => row.Title, StringComparer.CurrentCulture).ToList();
+                var shown = rows.Where(Shown).OrderBy(CommandTitle, StringComparer.CurrentCulture).ToList();
                 // 「我的脚本」是空的时候照样列这一组、一行「还没有自己的脚本 · 用例子新建」（mac LauncherCommandsSection，REVIEW R93）
                 if (kind == 1 && shown.Count == 0 && !rows.Any() && filter.Length == 0 && !_commandOnlyOn && SettingsService.Current.LauncherScripts)
                 {
                     any = true;
                     table.Children.Add(SettingsUi.Section(title));
-                    var example = new HyperlinkButton { Content = "用例子新建" };
+                    var example = new HyperlinkButton { Content = T("用例子新建") };
                     example.Click += (_, _) => NewScriptExample();
-                    table.Children.Add(SettingsUi.Card("还没有自己的脚本", "把脚本放进脚本文件夹就是一条命令", example));
+                    table.Children.Add(SettingsUi.Card(T("还没有自己的脚本"), T("把脚本放进脚本文件夹就是一条命令"), example));
                     continue;
                 }
 
@@ -239,7 +239,7 @@ internal sealed partial class SettingsWindow
 
             if (!any)
             {
-                table.Children.Add(new TextBlock { Text = "没有匹配的命令", Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
+                table.Children.Add(new TextBlock { Text = T("没有匹配的命令"), Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
             }
 
             MarkAliasConflicts();
@@ -258,8 +258,7 @@ internal sealed partial class SettingsWindow
         fill = Fill;
         Fill();
         _content.Children.Add(SettingsUi.Footnote(
-            "别名就是在启动器里要打的那个词：改了以后旧词不再认，清空就只能按名字搜；和别的命令、网页搜索的关键词撞了那一格描橙框。" +
-            "关掉 = 不出现在搜索、常用、收藏里，关键词也不认。快捷键按了直接跑；要参数、要确认的打开启动器做那一步。"));
+            T("别名就是在启动器里要打的那个词：改了以后旧词不再认，清空就只能按名字搜；和别的命令、网页搜索的关键词撞了那一格描橙框。关掉 = 不出现在搜索、常用、收藏里，关键词也不认。快捷键按了直接跑；要参数、要确认的打开启动器做那一步。")));
     }
 
     private const double AliasWidth = 120;
@@ -269,7 +268,7 @@ internal sealed partial class SettingsWindow
     {
         var header = CommandGrid();
         header.Margin = new Thickness(46, 0, 12, 0);
-        foreach (var (text, column) in new[] { ("名称", 0), ("别名", 1), ("快捷键", 2), ("启用", 3) })
+        foreach (var (text, column) in new[] { (T("名称"), 0), (T("别名"), 1), (T("快捷键"), 2), (T("启用"), 3) })
         {
             var label = new TextBlock { Text = text, FontSize = 11, Foreground = Theme.SecondaryText() };
             Grid.SetColumn(label, column);
@@ -296,18 +295,18 @@ internal sealed partial class SettingsWindow
         var grid = CommandGrid();
         var names = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         names.Children.Add(KindTile.Create("launcher", row.Glyph, 24));
-        names.Children.Add(new TextBlock { Text = row.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        names.Children.Add(new TextBlock { Text = CommandTitle(row), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         grid.Children.Add(names);
 
         settings.Aliases.TryGetValue(row.Id, out var raw);
         var alias = new TextBox
         {
             Text = raw ?? row.Keyword,
-            PlaceholderText = "无",
+            PlaceholderText = T("无"),
             VerticalAlignment = VerticalAlignment.Center,
             IsEnabled = on,
         };
-        AutomationProperties.SetName(alias, $"「{row.Title}」的别名");
+        AutomationProperties.SetName(alias, T("「{0}」的别名", CommandTitle(row)));
         alias.TextChanged += (_, _) =>
         {
             var current = LauncherCommandKeys.Settings.WithAlias(row.Id, alias.Text, row.Keyword);
@@ -344,7 +343,7 @@ internal sealed partial class SettingsWindow
                 StopRecording(action, null);
             }
         };
-        var clear = new MenuFlyoutItem { Text = "清除快捷键", IsEnabled = CommandHotKey(row.Id) is not null };
+        var clear = new MenuFlyoutItem { Text = T("清除快捷键"), IsEnabled = CommandHotKey(row.Id) is not null };
         clear.Click += (_, _) => ClearHotKey(action);
         key.ContextFlyout = new MenuFlyout { Items = { clear } };
         Grid.SetColumn(key, 2);
@@ -355,7 +354,7 @@ internal sealed partial class SettingsWindow
             StoreCommands(LauncherCommandKeys.Settings.WithOn(row.Id, isOn));
             alias.IsEnabled = isOn;
             key.IsEnabled = isOn;
-        }, $"启用「{row.Title}」");
+        }, T("启用「{0}」", CommandTitle(row)));
         toggle.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(toggle, 3);
         grid.Children.Add(toggle);
@@ -422,7 +421,7 @@ internal sealed partial class SettingsWindow
             if (conflicts.Contains(id))
             {
                 box.BorderBrush = Theme.Caution();
-                ToolTipService.SetToolTip(box, "和别的命令、网页搜索的关键词或应用别名撞了");
+                ToolTipService.SetToolTip(box, T("和别的命令、网页搜索的关键词或应用别名撞了"));
             }
             else
             {
@@ -438,13 +437,13 @@ internal sealed partial class SettingsWindow
         var validation = HotKeyRules.Validate(key, modifiers);
         if (!validation.Ok)
         {
-            SetCommandMessage(action, validation.Reason ?? "这个组合不能用");
+            SetCommandMessage(action, validation.Reason ?? T("这个组合不能用"));
             return;
         }
 
         if (HotKeyRules.IsDoubleTap(key, modifiers))
         {
-            SetCommandMessage(action, "命令的快捷键不能是连按两下");
+            SetCommandMessage(action, T("命令的快捷键不能是连按两下"));
             return;
         }
 
@@ -475,4 +474,15 @@ internal sealed partial class SettingsWindow
 
         BuildPage("launcher");
     }
+
+    /// <summary>
+    /// 命令的名字（PLAN-v37，同 C 的主界面格子 HomeTiles）：关键词命令、系统命令存中文、显示时翻；脚本的标题是脚本自己写的
+    /// （自带的已经按界面语言给了），原样。
+    /// </summary>
+    private static string CommandTitle(LauncherBuiltIn row) => IsScriptRow(row) ? row.Title : T(row.Title);
+
+    /// <summary>筛选认的字：关键词 / 系统命令拿中文原文 + 当前语言 + 英文（C 的 L10n.SearchText），脚本只认它的标题。</summary>
+    private static string CommandSearchText(LauncherBuiltIn row) => IsScriptRow(row) ? row.Title : L10n.SearchText(row.Title);
+
+    private static bool IsScriptRow(LauncherBuiltIn row) => row.Id.StartsWith("script:", StringComparison.Ordinal);
 }

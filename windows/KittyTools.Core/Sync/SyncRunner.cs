@@ -59,8 +59,10 @@ public sealed class SyncRunner(
     ISyncDevice device, IReadOnlyList<ISyncSource> sources, string deviceName, Action<string>? log = null,
     NoteSyncPart? notes = null)
 {
+    /// <summary>停下时的那句（中文原文当键：用的地方一律 T(NewerFormat)，SyncAttention.Classify 也按翻好的比，PLAN-v37 B）。</summary>
     public const string NewerFormat = "同步文件夹是新版本写的，请更新 Kitty Tools";
 
+    /// <summary>同 NewerFormat：用的地方 T(ForeignFolder)。</summary>
     public const string ForeignFolder = "这个文件夹里已经有别的东西了";
 
     // ponytail: 四类都没给「真正改的时刻」（剪贴板的复制时间不是改动时间，mac 也不拿它当改于），所以 changed 交空表：
@@ -69,15 +71,15 @@ public sealed class SyncRunner(
 
     public static string Title(string kind) => kind switch
     {
-        ClipSync.Kind => "片段与收藏",
-        VocabularySync.Kind => "生词本",
-        EngineSync.Kind => "网页搜索",
-        ServiceSync.Kind => "翻译服务",
-        NoteSyncFolder.NotesPart => "便签",
-        StatusPresetSync.Kind => "状态屏的状态",
-        ReminderSync.Kind => "提醒",
-        SettingsSync.Kind or SettingsSync.WindowsKind => "设置与快捷键",
-        LauncherFavoriteSync.Kind => "启动器收藏",
+        ClipSync.Kind => T("片段与收藏"),
+        VocabularySync.Kind => T("生词本"),
+        EngineSync.Kind => T("网页搜索"),
+        ServiceSync.Kind => T("翻译服务"),
+        NoteSyncFolder.NotesPart => T("便签"),
+        StatusPresetSync.Kind => T("状态屏的状态"),
+        ReminderSync.Kind => T("提醒"),
+        SettingsSync.Kind or SettingsSync.WindowsKind => T("设置与快捷键"),
+        LauncherFavoriteSync.Kind => T("启动器收藏"),
         _ => kind,
     };
 
@@ -99,7 +101,7 @@ public sealed class SyncRunner(
 
         if (!snapshot.Usable)
         {
-            return result.Stop("文件夹不在了");
+            return result.Stop(T("文件夹不在了"));
         }
 
         var library = snapshot.Library;
@@ -108,24 +110,24 @@ public sealed class SyncRunner(
             // 标记是更新的格式写的（SyncFolderRules.ParseMarker 只认格式 1，便签的读法分得出来）：整轮不动
             if (snapshot.Notes?.Folder.Marker is { Format: > NoteSyncFolder.Format })
             {
-                return result.Stop(NewerFormat);
+                return result.Stop(T(NewerFormat));
             }
 
             if (snapshot.MarkerPending)
             {
-                return result.Stop("同步文件夹还没下载完");
+                return result.Stop(T("同步文件夹还没下载完"));
             }
 
             if (snapshot.Foreign)
             {
-                return result.Stop(ForeignFolder);
+                return result.Stop(T(ForeignFolder));
             }
 
             library = Guid.NewGuid().ToString("D").ToUpperInvariant();
             var marker = SyncFolderRules.Marker(library);
             if (!await Task.Run(() => disk.WriteText(SyncFolderRules.MarkerFile, marker)))
             {
-                return result.Stop("同步文件夹写不进去");
+                return result.Stop(T("同步文件夹写不进去"));
             }
 
             if (snapshot.Notes is { } fresh)
@@ -160,7 +162,7 @@ public sealed class SyncRunner(
             if (!notes!.SwitchDevice(bump, oldId, newId))
             {
                 // 那几条没落下去：这一轮便签先不合（留在内存里照常重试），下一轮再认一遍
-                notesProblem = "便签没存上";
+                notesProblem = T("便签没存上");
                 if (rolledBack)
                 {
                     device.Rotate();
@@ -189,7 +191,7 @@ public sealed class SyncRunner(
             }
             else
             {
-                notesProblem = "便签没存上";
+                notesProblem = T("便签没存上");
             }
         }
 
@@ -306,7 +308,7 @@ public sealed class SyncRunner(
 
             if (!written.Item1)
             {
-                return result.Stop("同步文件夹写不进去");
+                return result.Stop(T("同步文件夹写不进去"));
             }
 
             result.Written.AddRange(writes.Keys.OrderBy(kind => kind, StringComparer.Ordinal));
@@ -319,7 +321,7 @@ public sealed class SyncRunner(
         if (result.Waiting.Count > 0)
         {
             result.State = "confirm";
-            result.Message = $"同步要删掉 {result.Waiting.Values.Sum()} 条，等你确认";
+            result.Message = T("同步要删掉 {0} 条，等你确认", result.Waiting.Values.Sum());
             return result;
         }
 
@@ -354,7 +356,7 @@ public sealed class SyncRunner(
         catch (Exception ex)
         {
             log?.Invoke($"sync.ledger-unreadable {kind} {ex.GetType().Name}");
-            return new KindStep(0, $"{Title(kind)}的同步记录读不出来", null);
+            return new KindStep(0, T("{0}的同步记录读不出来", Title(kind)), null);
         }
 
         // PLAN-v21 D3：别的电脑还没有这一类、本机也没合过，先不写
@@ -383,7 +385,7 @@ public sealed class SyncRunner(
         // 编出来的自己那份太大（别的电脑读不进来）：这一类不合、不写，说清楚。
         if (Encoding.UTF8.GetByteCount(merged.OwnText) > SyncFile.MaxBytes)
         {
-            return new KindStep(0, $"{Title(kind)}超过 {SyncFile.MaxBytes >> 20} MB，同步不了", null);
+            return new KindStep(0, T("{0}超过 {1} MB，同步不了", Title(kind), SyncFile.MaxBytes >> 20), null);
         }
 
         var ledgerChanged = ledger is null || SyncLedgerText.Encode(ledger) != merged.LedgerText;
@@ -397,7 +399,7 @@ public sealed class SyncRunner(
             catch (Exception ex)
             {
                 log?.Invoke($"sync.apply-failed {kind} {ex.GetType().Name}");
-                failure = $"{Title(kind)}没存上";
+                failure = T("{0}没存上", Title(kind));
             }
 
             if (failure is not null)
@@ -422,7 +424,7 @@ public sealed class SyncRunner(
             var file = SyncFile.Decode(ownText, kind);
             if (file is { IsNewer: true })
             {
-                return new Merged(null, NewerFormat, string.Empty, string.Empty);
+                return new Merged(null, T(NewerFormat), string.Empty, string.Empty);
             }
 
             own = ToData(file, kind);
@@ -439,7 +441,7 @@ public sealed class SyncRunner(
             var file = SyncFile.Decode(text, kind);
             if (file is { IsNewer: true })
             {
-                return new Merged(null, NewerFormat, string.Empty, string.Empty);
+                return new Merged(null, T(NewerFormat), string.Empty, string.Empty);
             }
 
             if (ToData(file, kind) is { } data)
@@ -464,12 +466,12 @@ public sealed class SyncRunner(
     {
         if (!saved)
         {
-            return "便签没存上";
+            return T("便签没存上");
         }
 
         if (snapshot.Notes is not { } part || part.MarkerUnreadable || snapshot.BrokenDevices.Contains(device.Id))
         {
-            return "同步文件夹还没下载完";
+            return T("同步文件夹还没下载完");
         }
 
         return null;
@@ -508,9 +510,9 @@ public sealed class SyncRunner(
         {
             return new NoteStep(0, stop.Kind switch
             {
-                NoteSyncFolder.StopKind.NewerFormat => NewerFormat,
-                NoteSyncFolder.StopKind.UnreadableTombstones => "同步文件夹还没下载完",
-                _ => "这个文件夹不是这一组同步用的",
+                NoteSyncFolder.StopKind.NewerFormat => T(NewerFormat),
+                NoteSyncFolder.StopKind.UnreadableTombstones => T("同步文件夹还没下载完"),
+                _ => T("这个文件夹不是这一组同步用的"),
             }, null);
         }
 
@@ -530,7 +532,7 @@ public sealed class SyncRunner(
 
         if (round.Merges.Count > 0 && !part.Apply(round.Merges, round.Tombstones))
         {
-            return new NoteStep(0, "便签没存上", null);
+            return new NoteStep(0, T("便签没存上"), null);
         }
 
         var after = part.Notes();

@@ -216,7 +216,7 @@ internal sealed class HotKeyManager
         var validation = HotKeyRules.Validate(binding.VirtualKey, binding.Modifiers);
         if (!validation.Ok)
         {
-            _failures[action] = validation.Reason ?? "组合无效";
+            _failures[action] = validation.Reason ?? T("组合无效");
             return;
         }
 
@@ -233,7 +233,7 @@ internal sealed class HotKeyManager
         {
             if (!_taps.TryAdd(tap, action))
             {
-                _failures[action] = $"和「{SettingsDefaults.RowTitle(_taps[tap])}」重复";
+                _failures[action] = T("和「{0}」重复", SettingsDefaults.RowTitleShown(_taps[tap]));
                 return;
             }
 
@@ -257,7 +257,7 @@ internal sealed class HotKeyManager
         else
         {
             var error = Marshal.GetLastWin32Error();
-            _failures[action] = error == 1409 ? "被占用" : $"注册失败（{error}）";
+            _failures[action] = error == 1409 ? T("被占用") : T("注册失败（{0}）", error);
             Log.Warn($"hotkey.failed {action} {error}");
         }
     }
@@ -319,6 +319,10 @@ internal sealed class HotKeyManager
 
     public string? FailureFor(string action) => _failures.GetValueOrDefault(action);
 
+    /// <summary>
+    /// 这个动作现在的组合（「Ctrl+Alt+K」）；没设是标记 "未设置"——调用方拿它比（== "未设置"），**显示时再 T("未设置")**
+    /// （PLAN-v37 B：标记不跟语言变，比对才不会在英文界面里失灵；SettingsUi.KeyCaps 两样都认）。
+    /// </summary>
     public static string FormatFor(string action)
     {
         var binding = SettingsDefaults.BindingFor(SettingsService.Current, action);

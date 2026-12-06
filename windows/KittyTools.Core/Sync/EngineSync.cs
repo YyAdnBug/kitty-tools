@@ -68,7 +68,7 @@ public static class EngineSync
 
                 if (SyncValues.DecodeOrder(value) is not { } ids)
                 {
-                    failure = ClipSync.Unreadable;
+                    failure = T(ClipSync.Unreadable);
                     return null;
                 }
 
@@ -84,7 +84,7 @@ public static class EngineSync
 
             if (Decode(id, value) is not { } engine)
             {
-                failure = ClipSync.Unreadable;
+                failure = T(ClipSync.Unreadable);
                 return null;
             }
 

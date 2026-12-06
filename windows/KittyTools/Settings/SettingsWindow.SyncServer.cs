@@ -13,8 +13,8 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    private const string SyncServerExplanation =
-        "文件夹没有的话连接时新建，每台电脑填同一个。密码存在这台电脑的凭据管理器里；有的服务要在网页上另外生成给第三方应用用的密码。";
+    private static string SyncServerExplanation =>
+        T("文件夹没有的话连接时新建，每台电脑填同一个。密码存在这台电脑的凭据管理器里；有的服务要在网页上另外生成给第三方应用用的密码。");
 
     /// <summary>UI 截图自检：对话框打开后填的东西和要按的按钮（"test" / "connect" / "join" / 别的 = 只填不按）。</summary>
     internal sealed record SyncServerProbeFill(string Address, string Folder, string User, string Password, string Action);
@@ -68,10 +68,10 @@ internal sealed partial class SettingsWindow
 
         try
         {
-            var address = new TextBox { Header = "服务器地址", PlaceholderText = "https://dav.example.com/dav/" };
-            var folder = new TextBox { Header = "文件夹", Text = "Kitty Tools 同步", PlaceholderText = "Kitty Tools 同步" };
-            var user = new TextBox { Header = "用户名" };
-            var password = new PasswordBox { Header = "密码", MaxLength = 256 };
+            var address = new TextBox { Header = T("服务器地址"), PlaceholderText = "https://dav.example.com/dav/" };
+            var folder = new TextBox { Header = T("文件夹"), Text = "Kitty Tools 同步", PlaceholderText = "Kitty Tools 同步" }; // 默认文件夹名：存进设置、几台电脑要填同一个，永远不翻（PLAN-v37 §3）
+            var user = new TextBox { Header = T("用户名") };
+            var password = new PasswordBox { Header = T("密码"), MaxLength = 256 };
             var note = new TextBlock
             {
                 Text = SyncServerExplanation,
@@ -81,7 +81,7 @@ internal sealed partial class SettingsWindow
             };
             var insecure = new TextBlock
             {
-                Text = "这个地址没加密（http），密码和同步的内容在网上都是明文的",
+                Text = T("这个地址没加密（http），密码和同步的内容在网上都是明文的"),
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Theme.Caution(),
@@ -109,15 +109,15 @@ internal sealed partial class SettingsWindow
             form.Children.Add(line);
             form.Children.Add(insecure);
 
-            const string title = "连接 WebDAV 服务器";
+            var title = T("连接 WebDAV 服务器");
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
                 Title = title,
                 Content = form,
-                PrimaryButtonText = "连接",
-                SecondaryButtonText = "测试连接",
-                CloseButtonText = "取消",
+                PrimaryButtonText = T("连接"),
+                SecondaryButtonText = T("测试连接"),
+                CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = _shell.XamlRoot,
             };
@@ -173,8 +173,8 @@ internal sealed partial class SettingsWindow
                 joining = null;
                 dialog.Title = title;
                 dialog.Content = form;
-                dialog.PrimaryButtonText = "连接";
-                dialog.SecondaryButtonText = "测试连接";
+                dialog.PrimaryButtonText = T("连接");
+                dialog.SecondaryButtonText = T("测试连接");
                 Say(problem, problem: true);
                 Refresh();
             }
@@ -199,9 +199,9 @@ internal sealed partial class SettingsWindow
                 Say(
                     test switch
                     {
-                        ServerTest.Ready => "连上了，能读能写",
-                        ServerTest.Missing => "连上了；服务器上还没有这个文件夹，连接时会新建",
-                        _ => failure?.Message ?? "没连上",
+                        ServerTest.Ready => T("连上了，能读能写"),
+                        ServerTest.Missing => T("连上了；服务器上还没有这个文件夹，连接时会新建"),
+                        _ => failure?.Message ?? T("没连上"),
                     },
                     problem: test == ServerTest.Failed);
                 Refresh();
@@ -258,17 +258,17 @@ internal sealed partial class SettingsWindow
                 if (seen.Marker is { } marker && marker.Format <= NoteSyncFolder.Format && seen.Devices > 0)
                 {
                     joining = account;
-                    dialog.Title = "和服务器上这个文件夹里已经在同步的电脑合在一起？";
+                    dialog.Title = T("和服务器上这个文件夹里已经在同步的电脑合在一起？");
                     dialog.Content = new TextBlock
                     {
                         Text = (seen.Notes > 0
-                            ? $"这个文件夹里已经有 {seen.Devices} 台电脑在同步，有 {seen.Notes} 条便签（含「最近删除」里的）。"
-                            : $"这个文件夹里已经有 {seen.Devices} 台电脑在同步。") + JoinNote,
+                            ? T("这个文件夹里已经有 {0} 台电脑在同步，有 {1} 条便签（含「最近删除」里的）。", seen.Devices, seen.Notes)
+                            : T("这个文件夹里已经有 {0} 台电脑在同步。", seen.Devices)) + JoinNote,
                         TextWrapping = TextWrapping.Wrap,
                         MaxWidth = 420,
                         HorizontalAlignment = HorizontalAlignment.Left,
                     };
-                    dialog.PrimaryButtonText = "合在一起";
+                    dialog.PrimaryButtonText = T("合在一起");
                     dialog.SecondaryButtonText = string.Empty;
                     Refresh();
                     return;
@@ -356,15 +356,15 @@ internal sealed partial class SettingsWindow
         var dialog = new ContentDialog
         {
             RequestedTheme = _shell.ActualTheme,
-            Title = "停止和服务器同步？",
+            Title = T("停止和服务器同步？"),
             Content = new TextBlock
             {
-                Text = "服务器上的东西留着，这台电脑上的也不动；凭据管理器里的密码会删掉，以后再连要重新填，同步的东西也要整份重新下载一遍。",
+                Text = T("服务器上的东西留着，这台电脑上的也不动；凭据管理器里的密码会删掉，以后再连要重新填，同步的东西也要整份重新下载一遍。"),
                 TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 420,
             },
-            PrimaryButtonText = "停止同步",
-            CloseButtonText = "取消",
+            PrimaryButtonText = T("停止同步"),
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = _shell.XamlRoot,
         };
@@ -384,10 +384,10 @@ internal sealed partial class SettingsWindow
 
         try
         {
-            var password = new PasswordBox { Header = "新密码", MaxLength = 256, Width = 360 };
+            var password = new PasswordBox { Header = T("新密码"), MaxLength = 256, Width = 360 };
             var note = new TextBlock
             {
-                Text = $"用户名 {SettingsService.Current.SyncServerUser}。有的服务要在网页上另外生成给第三方应用用的密码。",
+                Text = T("用户名 {0}。有的服务要在网页上另外生成给第三方应用用的密码。", SettingsService.Current.SyncServerUser),
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Theme.SecondaryText(),
@@ -398,10 +398,10 @@ internal sealed partial class SettingsWindow
             var dialog = new ContentDialog
             {
                 RequestedTheme = _shell.ActualTheme,
-                Title = "更新服务器的密码",
+                Title = T("更新服务器的密码"),
                 Content = form,
-                PrimaryButtonText = "更新并同步",
-                CloseButtonText = "取消",
+                PrimaryButtonText = T("更新并同步"),
+                CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
                 IsPrimaryButtonEnabled = false,
                 XamlRoot = _shell.XamlRoot,
