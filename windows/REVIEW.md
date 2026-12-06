@@ -609,6 +609,7 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 `L10nSettingsTests` 里「5 days ago」用的是 E 表里的 `{0} 天前`：**E 并进来之前编不过**，B 和 E 一起并、一起核。
 **和 D 的约定**（D 的共用说明）：截图键名、标注工具名存中文、显示时 `T(entry.Title)`；`ShotKeys.Problem` 的三句 D 在 Core 里包了，B 没改 `ShotKeys.cs`；
 `已清空截图历史`、`显示按键`、`显示点按`、`Alt+滚轮`、`这个键在截图里另有用处…` 的英文在 D 的表里，B 的表里没写。
+**和 E 的分工**：设置 › 便签 / 提醒 / 状态屏三页 B 做；动画表情 / 系统表情两个选择器（`EmojiChoice.cs`、`AnimatedEmojiPicker.cs`）E 做（`861922fe`），B 没改。
 
 **共用大文件里 B 动了的地方**：`Settings/SettingsWindow.cs`（A 没做的各页：通用的同步 / 备份 / 高级、移除对话框、剪贴板、启动器、截图、录制、快捷键页、末尾的速查表入口 / 面板位置 / 面板大小；
 `AddPanelSizeCard` 的两个参数默认值改成 `null` + 方法里取字）、`App/HotKeyDefaults.cs`（只有 `RowTitle`）、`SettingsUi.cs`（分段按钮的读屏名一行）。`SettingsIndex`、`SettingsSyncMap`、`Settings.cs` 没动，`SettingsSyncTests` 条数不变。
@@ -658,7 +659,7 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 
 - `SettingsSummary` 余下的（截图历史、翻译历史、查词、脚本、便签边缘、应用别名）包了 `T`；`SettingsChoices` 三张选项表（自动清空、悬停时识别、英文单词发音）改成每次现取的属性（`Titles` / `Short`），`SettingsSummary.Lookup` 跟着不再自己 `T`。
 - `KittyTools.Tests/L10nSettingsTests.cs` 3 个：英文界面里 `Classify` 照样认出要你处理的两种、备份名和数据库弹框的日期（Oct 8 (Today)、5 days ago）、摘要和选项（单复数、切回中文马上是中文）。现有的中文断言一条没改。
-- 英文表 `L10nTable.Settings.cs` 650 条（mac 表里已有、英文合适的没重写）；审查方在 Mac 上照 `L10nTests` 的检查跑过（占位符、汉字、直撇号、挑完复数后格式合法、和 D / E 已推的表不重复）。
+- 英文表 `L10nTable.Settings.cs` 646 条（mac 表里已有、英文合适的没重写）；审查方在 Mac 上照 `L10nTests` 的检查跑过（占位符、汉字、直撇号、挑完复数后格式合法、和 D / E 已推的表不重复）。
 - **要你们做**：`dotnet test`（`L10nTests` 的「包了的都有英文」会扫到 B 的全部 `T(…)`）；2670–2689。
 
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）

@@ -2306,7 +2306,7 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
 2679. **截图 / 录制**：快速保存到、截图拷贝为（Image / PNG File）、圆角、截完图放哪、快门声；截图历史子页（Keep 30 days · 2 GB、两个上限改小的那一问、Clear Now…）；高级里各行；
       录制：保存到（「Change the Recording folder」读屏名）、清晰度、倒数、声音、录音来源、显示点按 / 按键、帧率；麦克风那一行下拉第一项「System Default」。
 2680. **便签 / 提醒 / 状态屏**（和 E 一起并之后）：便签页、Screen Edge 子页页头「On, at the right edge」；提醒列表（示例提醒的名字是英文）、详情（Repeat、星期几按钮 Mon…Sun，讲述人念 Monday…；Alert style 下面的说明是一整句）；
-      状态屏列表（自带的四个状态名英文）、详情（Style、Power and Ending、退出密码）、「The Status Screen isn’t a security measure」的 ⓘ。动画表情 / 系统表情挑选的面板和读屏名。
+      状态屏列表（自带的四个状态名英文）、详情（Style、Power and Ending、退出密码）、「The Status Screen isn’t a security measure」的 ⓘ。（动画表情 / 系统表情两个挑选面板是 E 做的，在 E 的手测里。）
 2681. **快捷键页**：节名（Clipboard & Launcher、Translate、Screenshot & Recording…），每行名字英文（截图那行是 Take Screenshot、片段是 Snippets）；点录制框「Press a shortcut…」，按一个撞了的组合：橙字「Already used by “Clipboard History”」；
       按 Win+A：「Win key combinations can’t be used」；连按两下 Alt：下面那句「In many apps, pressing Alt alone activates the menu bar, …」。
 2682. 快捷键页 › 截图时的键：两节「While Taking Screenshots: Annotation Tools」「…: Output and Actions」，每行名字英文（Rectangle、Copy、Pin to Screen…），录一个和截图里别的键一样的：橙字「Same as “…” in screenshots」；

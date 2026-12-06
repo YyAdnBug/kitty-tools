@@ -632,12 +632,6 @@ public static partial class L10nTable
         ("录快捷键时取消；按下带 Ctrl / Alt / Shift / Win 的组合就存成新的", "Cancel while recording a shortcut; pressing a combination with Ctrl / Alt / Shift / Win saves it as the new one"),
 
         // 设置 › 便签、提醒、状态屏，表情选择（动画表情、系统表情）
-        ("已选", "Selected"),
-        ("当前", "Current"),
-        ("搜索动画表情", "Search animated emoji"),
-        ("也可以粘贴一个表情。没弹出面板时按 Win + 句号。", "You can also paste an emoji. If the panel doesn’t open, press Win + period."),
-        ("只认一个表情，再挑一次。", "Only one emoji is allowed; pick again."),
-        ("在弹出的面板里挑一个表情", "Pick an emoji in the panel that opens"),
         ("便签存在这台电脑上，和剪贴板历史分开：清空历史、保留天数都碰不到它。每天自动备份一份，留最近 7 份（正文里的图片跟着一起备）。删掉的便签在「最近删除」里留 {0} 天。设置 › 通用 › 备份与导出导入 带便签的文字、不带图片；要连图片一起带走、或者拿别的工具看，用这里的 Markdown 导出。在几台电脑之间同步到 设置 › 通用 › 同步 里选文件夹。",
             "Notes are stored on this PC, separately from clipboard history: clearing history and retention don’t touch them. They’re backed up automatically every day, keeping the latest 7 (images in notes included). Deleted notes stay in Recently Deleted for {0|{0} day|{0} days}. Settings › General › Backup, Export & Import carries note text but not images; to take images along or open notes in other tools, use the Markdown export here. To sync across PCs, choose a folder in Settings › General › Sync."),
         ("关掉后便签照样能从快捷键、启动器和全部便签窗口打开。", "When off, notes still open from shortcuts, the Launcher, and the All Notes window."),
