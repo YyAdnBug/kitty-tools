@@ -608,7 +608,7 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 **依赖 E**：设置 › 提醒 / 状态屏两页显示自带状态和示例提醒的名字调了 E 分支上的 `StatusPresets.DisplayTitle` / `Reminders.DisplayTitle`，
 `L10nSettingsTests` 里「5 days ago」用的是 E 表里的 `{0} 天前`：**E 并进来之前编不过**，B 和 E 一起并、一起核。
 **依赖 C**：设置 › 翻译 的语言下拉用 C 的 `Lang.DisplayTitle()`，服务名用 `TranslateKinds.DisplayName(service.Name)`（标「免费」的那行用 `TranslateCardView.DisplayName` 的短名），
-命令和别名表的筛选用 C 的 `L10n.SearchText(row.Title)`（`LauncherBuiltIn.Title` 存中文、显示 `T(row.Title)`）：**C 并进来之前也编不过**。`WebSearch.Title / Summary / Problem / KindTitle`、`Retention.PruneWarning` C 在 Core 里翻好了，页里直接用、没再包 T。
+命令和别名表的筛选用 C 的 `L10n.SearchText(row.Title)`（`LauncherBuiltIn.Title` 存中文、显示 `T(row.Title)`；脚本的标题原样，同 C 的主界面格子 0291a2a7，`CommandTitle` / `CommandSearchText`）：**C 并进来之前也编不过**。`WebSearch.Title / Summary / Problem / KindTitle`、`Retention.PruneWarning` C 在 Core 里翻好了，页里直接用、没再包 T。
 **和 D 的约定**（D 的共用说明）：截图键名、标注工具名存中文、显示时 `T(entry.Title)`；`ShotKeys.Problem` 的三句 D 在 Core 里包了，B 没改 `ShotKeys.cs`；
 `已清空截图历史`、`显示按键`、`显示点按`、`Alt+滚轮`、`这个键在截图里另有用处…` 的英文在 D 的表里，B 的表里没写。
 **和 E 的分工**：设置 › 便签 / 提醒 / 状态屏三页 B 做；动画表情 / 系统表情两个选择器（`EmojiChoice.cs`、`AnimatedEmojiPicker.cs`）E 做（`861922fe`），B 没改。

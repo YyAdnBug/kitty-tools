@@ -4176,7 +4176,7 @@ internal sealed partial class SettingsWindow : Window
     {
         var shot = IsShot(action) ? ShotKeys.Find(ShotId(action)) : null;
         var command = IsCommand(action) ? LauncherCommandKeys.Rows.FirstOrDefault(row => row.Id == CommandId(action)) : null;
-        var name = (shot is null ? null : T(shot.Title)) ?? (command is null ? null : T(command.Title)) ?? SettingsDefaults.RowTitleShown(action);
+        var name = (shot is null ? null : T(shot.Title)) ?? (command is null ? null : CommandTitle(command)) ?? SettingsDefaults.RowTitleShown(action);
         var shortcut = shot is not null
             ? ShotKeys.Current(shot.Id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"
             : command is not null
@@ -4430,7 +4430,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>启动器各条命令此刻的键（这台电脑上没有那一条的不算：没有那一行、清不掉，会一直挡着，同 mac knowsCommand）。</summary>
     private static IEnumerable<CommandKeyOwner> CommandOwners()
     {
-        var rows = LauncherCommandKeys.Rows.ToDictionary(row => row.Id, row => T(row.Title)); // 撞键的橙字里显示，按界面语言
+        var rows = LauncherCommandKeys.Rows.ToDictionary(row => row.Id, CommandTitle); // 撞键的橙字里显示，按界面语言
         foreach (var (id, text) in SettingsService.Current.LauncherCommandHotKeys ?? new Dictionary<string, string>())
         {
             if (rows.TryGetValue(id, out var title) && HotKeyRules.TryParse(text, out var virtualKey, out var modifiers))

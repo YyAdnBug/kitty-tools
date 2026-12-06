@@ -154,9 +154,6 @@ internal static class SettingsDefaults
             : action == HotKeyActions.Snippets ? Core.L10n.Id("settings.page.snippets", "片段")
             : T(RowTitle(action));
 
-    /// <summary>同 RowTitle（中文原文）：C 的 SearchPages 用的这个名字（ca40a756），两个都留着。</summary>
-    public static string RowTitleSource(string action) => RowTitle(action);
-
     public static HotKeyBinding BindingFor(Settings settings, string action)
     {
         var stored = settings.HotKeys.FirstOrDefault(h => h.Action == action);

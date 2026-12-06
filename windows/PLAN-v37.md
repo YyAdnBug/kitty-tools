@@ -115,7 +115,7 @@ B 替用户定的（并进 §6 时看）：
 3. 「数据打不开了」那段 Windows 的中文写的是「钥匙串」（从 mac 搬过来的笔误），**中文没改**；英文写成 Credential Manager。
 4. 提醒详情里星期几的单字按钮用显式键 `reminders.day.N`（Mon…Sun），读屏念全名 `reminders.dayName.N`；录屏麦克风的「跟随系统」用 `settings.microphone.system`（System Default）。
 5. 速查表里「提醒 10分钟 喝水」这类启动器例句，英文写成英文界面能认的说法（remind me in 10 min to drink water、awake 2h、awake until 6pm），不是逐字翻。
-6. 设置 › 翻译 的服务名、语言名、命令和别名表的命令名用 C 的显示名函数（`TranslateKinds.DisplayName`、`Lang.DisplayTitle`、`T(row.Title)`），B 依赖 C 一起并；网页搜索的预设名 C 在 `WebSearch.Title` 里翻好了。
+6. 设置 › 翻译 的服务名、语言名、命令和别名表的命令名用 C 的显示名函数（`TranslateKinds.DisplayName`、`Lang.DisplayTitle`；命令名关键词 / 系统命令 `T(row.Title)`、脚本标题原样，同 C 的主界面格子），B 依赖 C 一起并；网页搜索的预设名 C 在 `WebSearch.Title` 里翻好了。
 
 ## 5. 收尾（B–E 都并完以后，主会话）
 
