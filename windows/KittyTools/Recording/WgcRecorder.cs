@@ -188,7 +188,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         note = null;
         if (window == IntPtr.Zero && region is null)
         {
-            error = "没有选择录制范围";
+            error = T("没有选择录制范围");
             return null;
         }
 
@@ -210,7 +210,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         recorder._thread.Start();
         if (!recorder._ready.Wait(TimeSpan.FromSeconds(12)))
         {
-            error = "录制线程没有启动起来";
+            error = T("录制线程没有启动起来");
             recorder._stop.Set();
             recorder._thread.Join(TimeSpan.FromSeconds(3));
             recorder.Dispose();
@@ -264,7 +264,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             initializedCom = !com.Failed;
             if (PInvoke.MFStartup(MfVersion, 0).Failed)
             {
-                _startupError = "媒体组件没有启动起来";
+                _startupError = T("媒体组件没有启动起来");
                 return;
             }
 
@@ -273,7 +273,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             _context = context;
             if (context is null)
             {
-                _startupError = "没建起 D3D 设备（" + d3dError + "）";
+                _startupError = T("没建起 D3D 设备（{0}）", d3dError);
                 return;
             }
 
@@ -282,7 +282,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 : WgcInterop.ForMonitor(MonitorHandle());
             if (item is null)
             {
-                _startupError = "抓不到这块屏幕";
+                _startupError = T("抓不到这块屏幕");
                 return;
             }
 
@@ -292,7 +292,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             _sourceHeight = item.Size.Height;
             if (_sourceWidth < 2 || _sourceHeight < 2)
             {
-                _startupError = "录制范围太小";
+                _startupError = T("录制范围太小");
                 return;
             }
 
@@ -318,7 +318,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                     info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom);
                 if (crop is null)
                 {
-                    _startupError = "选区不在屏幕里";
+                    _startupError = T("选区不在屏幕里");
                     return;
                 }
 
@@ -342,7 +342,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 var texture = context.CreateTexture(_outputWidth, _outputHeight, renderTarget: true);
                 if (texture is null)
                 {
-                    _startupError = "建不出录制纹理";
+                    _startupError = T("建不出录制纹理");
                     return;
                 }
 
@@ -363,7 +363,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
             if (!CreateSinkWriter(context, &writer, &manager, &attributes, out var writerError))
             {
-                _startupError = writerError ?? "没建起 MP4 写入器";
+                _startupError = writerError ?? T("没建起 MP4 写入器");
                 return;
             }
 
@@ -374,7 +374,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 _audioStream = audioStream;
                 if (!_hasAudio)
                 {
-                    AppendNote(audioError ?? "音轨没建起来");
+                    AppendNote(audioError ?? T("音轨没建起来"));
                     Log.Warn("wgc.audio-stream-failed");
                 }
             }
@@ -521,7 +521,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                     var time = nextWrite;
                     if (!WriteFrame(writer, lastTexture, time, interval))
                     {
-                        _note = "编码器停止接收画面";
+                        _note = T("编码器停止接收画面");
                         break;
                     }
 
@@ -767,7 +767,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             {
                 if (_window == IntPtr.Zero)
                 {
-                    _note = "屏幕尺寸变了，录制已停止";
+                    _note = T("屏幕尺寸变了，录制已停止");
                     _stop.Set();
                     return;
                 }
@@ -777,7 +777,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
                 _sourceHeight = content.Height;
                 _cropLeft = 0;
                 _cropTop = 0;
-                _note = "窗口尺寸变了";
+                _note = T("窗口尺寸变了");
             }
 
             var time = frame.SystemRelativeTime.Ticks;
@@ -877,7 +877,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         {
             ReturnTexture(target);
             _stop.Set();
-            _note = "裁不出选区";
+            _note = T("裁不出选区");
             return null;
         }
 
@@ -1005,7 +1005,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = $"MP4 写入器不接受 AAC 音轨（0x{ex.HResult:X8}）";
+            error = T("MP4 写入器不接受 AAC 音轨（0x{0:X8}）", ex.HResult);
             return false;
         }
         finally
@@ -1032,7 +1032,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = $"AAC 编码器不接受 48 kHz 16 位 PCM（0x{ex.HResult:X8}）";
+            error = T("AAC 编码器不接受 48 kHz 16 位 PCM（0x{0:X8}）", ex.HResult);
             return false;
         }
         finally
@@ -1065,7 +1065,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             var sampleTime = startFrame * 10_000_000L / AudioRules.SampleRate;
             if (!WriteAudio(writer, stream, pcm, frames, sampleTime))
             {
-                AppendNote("音轨写到一半失败了");
+                AppendNote(T("音轨写到一半失败了"));
                 Log.Warn("wgc.audio-write-failed");
                 _hasAudio = false;
                 return;
@@ -1135,7 +1135,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
 
     private void AppendNote(string note)
     {
-        _note = string.IsNullOrEmpty(_note) ? note : _note + "；" + note;
+        _note = string.IsNullOrEmpty(_note) ? note : L10n.Clauses(new[] { _note, note });
     }
 
     private void ReturnTexture(ID3D11Texture2D* texture)
@@ -1213,7 +1213,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         var hr = PInvoke.MFCreateDXGIDeviceManager(out var token, manager);
         if (hr.Failed)
         {
-            error = "没能建 DXGI 设备管理器";
+            error = T("没能建 DXGI 设备管理器");
             return false;
         }
 
@@ -1233,14 +1233,14 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = $"设备管理器不接受 D3D 设备（0x{ex.HResult:X8}）";
+            error = T("设备管理器不接受 D3D 设备（0x{0:X8}）", ex.HResult);
             return false;
         }
 
         hr = PInvoke.MFCreateAttributes(attributes, 3);
         if (hr.Failed)
         {
-            error = "没能建写入器属性";
+            error = T("没能建写入器属性");
             return false;
         }
 
@@ -1260,7 +1260,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
             hr = PInvoke.MFCreateSinkWriterFromURL(_temporary, null, *attributes, (IMFSinkWriter**)writer);
             if (hr.Failed)
             {
-                error = $"没能建 MP4 写入器（0x{hr.Value:X8}）";
+                error = T("没能建 MP4 写入器（0x{0:X8}）", hr.Value);
                 return false;
             }
         }
@@ -1291,7 +1291,7 @@ internal sealed unsafe class WgcRecorder : IVideoRecorder
         }
         catch (Exception ex)
         {
-            error = $"编码器不接受 H.264 / 这个尺寸（0x{ex.HResult:X8}）";
+            error = T("编码器不接受 H.264 / 这个尺寸（0x{0:X8}）", ex.HResult);
             Log.Warn($"wgc.streams-failed 0x{ex.HResult:X8}");
             return false;
         }

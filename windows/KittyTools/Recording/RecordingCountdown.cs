@@ -93,7 +93,7 @@ internal static class RecordingCountdown
         Finish();
         RecordingFrame.Hide();
         RecordingHud.Hide();
-        NoticeHost.Show("已取消录屏", string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已取消录屏"), string.Empty, NoticeTone.Normal);
     }
 
     private static void Finish()

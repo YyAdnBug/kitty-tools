@@ -179,7 +179,7 @@ internal sealed unsafe class WasaCapture : IDisposable
 
             capture.AccessDenied = ex.HResult == unchecked((int)0x80070005);
             error = capture.AccessDenied
-                ? "没有权限"
+                ? T("没有权限")
                 : $"0x{ex.HResult:X8}";
             Log.Warn($"audio.{(loopback ? "loopback" : "mic")}-open-failed stage={stage} hr=0x{ex.HResult:X8}");
             capture.Dispose();

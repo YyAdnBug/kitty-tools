@@ -31,14 +31,14 @@ internal sealed class AudioCaptureSet : IDisposable
 
     public long MicrophonePackets => Packets(loopback: false);
 
-    public string? Note => _notes.Count == 0 ? null : string.Join("；", _notes);
+    public string? Note => _notes.Count == 0 ? null : L10n.Clauses(_notes);
 
     /// <summary>
     /// 录屏选的麦克风不在、用了系统默认的（PLAN-v11 F12）：录制条上的橙字（声音是完整的，所以不进 Note、不弹「没有完整声音」）。
     /// </summary>
     public string? FallbackNote { get; private set; }
 
-    public const string MicrophoneFallbackText = "选的麦克风没连着，用的是系统默认的";
+    public static string MicrophoneFallbackText => T("选的麦克风没连着，用的是系统默认的");
 
     /// <param name="microphoneDevice">录屏选的麦克风（WASAPI 端点 Id，F12）；null = 系统默认（录音一直是 null）。</param>
     public static AudioCaptureSet Open(bool systemSound, bool microphone, string? microphoneDevice = null)
@@ -49,7 +49,7 @@ internal sealed class AudioCaptureSet : IDisposable
             var loopback = WasaCapture.Open(loopback: true, out var error);
             if (loopback is null)
             {
-                set._notes.Add("系统声音没打开（" + (error ?? "未知原因") + "）");
+                set._notes.Add(T("系统声音没打开（{0}）", error ?? T("未知原因")));
             }
             else
             {
@@ -63,7 +63,7 @@ internal sealed class AudioCaptureSet : IDisposable
             if (mic is null)
             {
                 set.MicrophoneDenied = true;
-                set._notes.Add("麦克风没打开（" + (error ?? "未知原因") + "）");
+                set._notes.Add(T("麦克风没打开（{0}）", error ?? T("未知原因")));
             }
             else
             {
@@ -77,7 +77,7 @@ internal sealed class AudioCaptureSet : IDisposable
 
         if (!set.HasSource)
         {
-            set._notes.Add("这段录屏只有画面");
+            set._notes.Add(T("这段录屏只有画面"));
         }
 
         return set;
@@ -122,7 +122,7 @@ internal sealed class AudioCaptureSet : IDisposable
             catch (Exception ex)
             {
                 Log.Warn($"audio.poll-failed loopback={_sources[index].Loopback} hr=0x{ex.HResult:X8}");
-                _notes.Add(_sources[index].Loopback ? "系统声音断了" : "麦克风断开了");
+                _notes.Add(_sources[index].Loopback ? T("系统声音断了") : T("麦克风断开了"));
                 _sources[index].Dispose();
                 _sources.RemoveAt(index);
             }
@@ -150,7 +150,7 @@ internal sealed class AudioCaptureSet : IDisposable
             catch (Exception ex)
             {
                 Log.Warn($"audio.resume-failed loopback={_sources[index].Loopback} hr=0x{ex.HResult:X8}");
-                _notes.Add(_sources[index].Loopback ? "系统声音断了" : "麦克风断开了");
+                _notes.Add(_sources[index].Loopback ? T("系统声音断了") : T("麦克风断开了"));
                 _sources[index].Dispose();
                 _sources.RemoveAt(index);
             }

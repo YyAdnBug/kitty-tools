@@ -122,7 +122,7 @@ internal static class AudioHost
         {
             IsArmed = false;
             AudioHud.Hide();
-            NoticeHost.Show("没能开始录音", error ?? "未知原因", NoticeTone.Error,
+            NoticeHost.Show(T("没能开始录音"), error ?? T("未知原因"), NoticeTone.Error,
                 NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
             Changed?.Invoke();
             return;
@@ -132,7 +132,7 @@ internal static class AudioHost
         {
             settings.AudioSource = "system";
             SettingsService.Save();
-            note = "麦克风用不了，改成录系统声音（设置 › 隐私和安全性 › 麦克风）";
+            note = T("麦克风用不了，改成录系统声音（设置 › 隐私和安全性 › 麦克风）");
         }
 
         _recorder = recorder;
@@ -148,11 +148,11 @@ internal static class AudioHost
         AudioHud.Show(note);
         if (string.IsNullOrEmpty(note))
         {
-            NoticeHost.Show("正在录音", "托盘「停止录音」结束", NoticeTone.Normal);
+            NoticeHost.Show(T("正在录音"), T("托盘「停止录音」结束"), NoticeTone.Normal);
         }
         else
         {
-            NoticeHost.Show("正在录音", note, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+            NoticeHost.Show(T("正在录音"), note, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
         }
 
         Changed?.Invoke();
@@ -203,7 +203,7 @@ internal static class AudioHost
             if (ReferenceEquals(_recorder, recorder) && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
             {
                 Log.Info("audio.interrupted disk");
-                StopCore("磁盘剩余不到 1 GB");
+                StopCore(T("磁盘剩余不到 1 GB"));
             }
         };
         _diskTimer.Start();
@@ -244,7 +244,7 @@ internal static class AudioHost
         }
 
         Log.Info("audio.abandoned");
-        NoticeHost.Show("已放弃这段录音", string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已放弃这段录音"), string.Empty, NoticeTone.Normal);
     }
 
     private static void StopCore(string? reason)
@@ -276,7 +276,7 @@ internal static class AudioHost
         Changed?.Invoke();
         if (path is null || !File.Exists(path))
         {
-            NoticeHost.Show("录音失败", "没有写出文件", NoticeTone.Error);
+            NoticeHost.Show(T("录音失败"), T("没有写出文件"), NoticeTone.Error);
             return;
         }
 
@@ -284,8 +284,8 @@ internal static class AudioHost
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Audio);
         ScreenshotCard.ShowFile(path, Core.ShotKind.Audio);
         // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-        NoticeHost.Show("录音已保存",
-            reason is null ? Path.GetFileName(path) : $"{reason}，已录的部分存在 {Path.GetFileName(path)}",
+        NoticeHost.Show(T("录音已保存"),
+            reason is null ? Path.GetFileName(path) : T("{0}，已录的部分存在 {1}", reason, Path.GetFileName(path)),
             reason is null ? NoticeTone.Normal : NoticeTone.Warning,
             NoticeActions.Reveal(path), NoticeActions.Open(path));
     }
@@ -324,7 +324,7 @@ internal static class AudioHost
             }
 
             Log.Info($"audio.recovered size={(File.Exists(final) ? new FileInfo(final).Length : 0)}");
-            NoticeHost.Show("上次的录音已保存", Path.GetFileName(final), NoticeTone.Normal, NoticeActions.Reveal(final));
+            NoticeHost.Show(T("上次的录音已保存"), Path.GetFileName(final), NoticeTone.Normal, NoticeActions.Reveal(final));
         }
         catch (Exception ex)
         {

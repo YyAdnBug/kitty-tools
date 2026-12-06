@@ -131,7 +131,7 @@ internal static class RecordingHost
         }
         else
         {
-            NoticeHost.Show("没有在录制", "录屏或录音时按它暂停、再按继续", NoticeTone.Normal);
+            NoticeHost.Show(T("没有在录制"), T("录屏或录音时按它暂停、再按继续"), NoticeTone.Normal);
         }
     }
 
@@ -161,7 +161,7 @@ internal static class RecordingHost
         if (!PInvoke.GetWindowRect(new HWND(hwnd), out var rect))
         {
             RecordingFrame.Hide();
-            NoticeHost.Show("没能开始录屏", "拿不到这个窗口的位置", NoticeTone.Error);
+            NoticeHost.Show(T("没能开始录屏"), T("拿不到这个窗口的位置"), NoticeTone.Error);
             return;
         }
 
@@ -203,7 +203,7 @@ internal static class RecordingHost
             icons?.Dispose();
             RecordingFrame.Hide();
             RecordingHud.Hide();
-            NoticeHost.Show("没能开始录屏", error ?? "未知原因", NoticeTone.Error);
+            NoticeHost.Show(T("没能开始录屏"), error ?? T("未知原因"), NoticeTone.Error);
             return;
         }
 
@@ -216,7 +216,7 @@ internal static class RecordingHost
 
         if (note is not null)
         {
-            NoticeHost.Show("这段录屏没有完整声音", note, NoticeTone.Warning);
+            NoticeHost.Show(T("这段录屏没有完整声音"), note, NoticeTone.Warning);
         }
 
         if (recorder is WgcRecorder { MicrophoneDenied: true } ||
@@ -258,7 +258,7 @@ internal static class RecordingHost
 
         WatchForInterruptions(recorder);
         Log.Info("record.begin");
-        NoticeHost.Show("正在录屏", "Alt+R 或托盘「停止录屏」结束", NoticeTone.Normal);
+        NoticeHost.Show(T("正在录屏"), T("Alt+R 或托盘「停止录屏」结束"), NoticeTone.Normal);
         Changed?.Invoke();
     }
 
@@ -284,7 +284,7 @@ internal static class RecordingHost
             {
                 if (ReferenceEquals(_recorder, wgc))
                 {
-                    StopFor(wgc.RecordsWindow ? "录的窗口关了" : "录的屏幕断开了");
+                    StopFor(wgc.RecordsWindow ? T("录的窗口关了") : T("录的屏幕断开了"));
                 }
             });
         }
@@ -301,7 +301,7 @@ internal static class RecordingHost
         {
             if (ReferenceEquals(_recorder, recorder) && !HasRoomFor(recorder.TemporaryPath))
             {
-                StopFor("磁盘剩余不到 1 GB");
+                StopFor(T("磁盘剩余不到 1 GB"));
             }
         };
         _diskTimer.Start();
@@ -353,7 +353,7 @@ internal static class RecordingHost
         Changed?.Invoke();
         if (path is null)
         {
-            NoticeHost.Show("录屏失败", "没有写出文件", NoticeTone.Error);
+            NoticeHost.Show(T("录屏失败"), T("没有写出文件"), NoticeTone.Error);
             return;
         }
 
@@ -361,8 +361,8 @@ internal static class RecordingHost
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Video);
         ScreenshotCard.ShowFile(path, Core.ShotKind.Video);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-        NoticeHost.Show("录屏已保存",
-            reason is null ? Path.GetFileName(path) : $"{reason}，已录的部分存在 {Path.GetFileName(path)}",
+        NoticeHost.Show(T("录屏已保存"),
+            reason is null ? Path.GetFileName(path) : T("{0}，已录的部分存在 {1}", reason, Path.GetFileName(path)),
             reason is null ? NoticeTone.Normal : NoticeTone.Warning,
             NoticeActions.Reveal(path), NoticeActions.Open(path));
         OpenMicrophoneSettingsIfPending();
@@ -404,7 +404,7 @@ internal static class RecordingHost
         }
 
         Log.Info("record.abandoned");
-        NoticeHost.Show("已放弃这段录屏", string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已放弃这段录屏"), string.Empty, NoticeTone.Normal);
         OpenMicrophoneSettingsIfPending();
     }
 
@@ -466,7 +466,7 @@ internal static class RecordingHost
             }
 
             Log.Info($"record.recovered size={(File.Exists(path) ? new FileInfo(path).Length : 0)}");
-            NoticeHost.Show("上次的录屏已保存", Path.GetFileName(path), NoticeTone.Normal, NoticeActions.Reveal(path));
+            NoticeHost.Show(T("上次的录屏已保存"), Path.GetFileName(path), NoticeTone.Normal, NoticeActions.Reveal(path));
         }
         catch (Exception ex)
         {
