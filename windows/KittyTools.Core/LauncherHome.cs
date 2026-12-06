@@ -57,12 +57,12 @@ public static class LauncherHome
 
         if (favoriteCount > 0)
         {
-            groups.Add(new LauncherGroup(0, "收藏"));
+            groups.Add(new LauncherGroup(0, L10n.Id("launcher.group.favorites", "收藏")));
         }
 
         if (favoriteCount == 0 || count > favoriteCount)
         {
-            groups.Add(new LauncherGroup(favoriteCount, "常用"));
+            groups.Add(new LauncherGroup(favoriteCount, T("常用")));
         }
 
         return groups;

@@ -16,6 +16,9 @@ internal sealed record RecycledItem(string Original, string Info, string Data);
 
 internal static partial class LauncherOpeners
 {
+    /// <summary>用户在 UAC 框里点了「否」时 Start 返回的这一句（以管理员身份运行时调用方认出它就不提示）。</summary>
+    public static string Cancelled => T("已取消");
+
     /// <summary>交给系统打开（应用、文件、网址、ms-settings:）。打不开返回给用户看的原因。</summary>
     public static string? Start(string target, string? verb = null)
     {
@@ -38,12 +41,12 @@ internal static partial class LauncherOpeners
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
             // 用户在 UAC 框里点了「否」。
-            return "已取消";
+            return Cancelled;
         }
         catch (Exception ex)
         {
             Log.Warn($"launcher.start-failed {ex.GetType().Name}");
-            return verb == "runas" ? "没能以管理员身份运行" : "系统打不开它";
+            return verb == "runas" ? T("没能以管理员身份运行") : T("系统打不开它");
         }
     }
 
@@ -89,7 +92,7 @@ internal static partial class LauncherOpeners
         catch (Exception ex)
         {
             Log.Warn($"launcher.terminal-failed {ex.GetType().Name}");
-            return "系统打不开终端";
+            return T("系统打不开终端");
         }
     }
 
@@ -201,7 +204,7 @@ internal static partial class LauncherOpeners
         catch (Exception ex)
         {
             Log.Warn($"launcher.open-with-failed {ex.GetType().Name}");
-            return $"「{browser.Name}」打不开它";
+            return T("「{0}」打不开它", browser.Name);
         }
     }
 
@@ -247,12 +250,12 @@ internal static partial class LauncherOpeners
                     Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
             }
 
-            return File.Exists(path) || Directory.Exists(path) ? "它还在原处（可能正被别的程序打开着）" : null;
+            return File.Exists(path) || Directory.Exists(path) ? T("它还在原处（可能正被别的程序打开着）") : null;
         }
         catch (Exception ex)
         {
             Log.Warn($"launcher.recycle-failed {ex.GetType().Name}");
-            return ex is UnauthorizedAccessException ? "没有权限" : "它可能正被别的程序打开着";
+            return ex is UnauthorizedAccessException ? L10n.Id("launcher.noPermission", "没有权限") : T("它可能正被别的程序打开着");
         }
     }
 
@@ -382,7 +385,7 @@ internal static partial class LauncherOpeners
         catch (Exception ex)
         {
             Log.Warn($"launcher.put-back-failed {ex.GetType().Name}");
-            return File.Exists(item.Original) || Directory.Exists(item.Original) ? "原处已经有同名的了，没有覆盖" : "原来的文件夹写不了";
+            return File.Exists(item.Original) || Directory.Exists(item.Original) ? T("原处已经有同名的了，没有覆盖") : T("原来的文件夹写不了");
         }
 
         try

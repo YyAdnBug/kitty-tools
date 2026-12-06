@@ -153,6 +153,7 @@ public static class SettingsIndex
     /// <summary>
     /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；null 没对上。
     /// 子页的名字算在这个子页第一行的搜索词里（搜「截图历史」落进那个子页）。
+    /// 搜索中英都认（PLAN-v37 C，mac SettingsItem.titles）：标题、搜索词都拿当前语言、中文原文、英文三种说法去对。
     /// </summary>
     public static int? Rank(SettingsItem item, string query)
     {
@@ -162,17 +163,19 @@ public static class SettingsIndex
             return null;
         }
 
-        if (item.Title.StartsWith(text, StringComparison.CurrentCultureIgnoreCase))
+        var titles = L10n.SearchForms(item.Title);
+        if (titles.Any(title => title.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)))
         {
             return 0;
         }
 
-        if (item.Title.Contains(text, StringComparison.CurrentCultureIgnoreCase))
+        if (titles.Any(title => title.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
         {
             return 1;
         }
 
-        return Words(item).Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)) ? 2 : null;
+        return Words(item).SelectMany(word => L10n.SearchForms(word))
+            .Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)) ? 2 : null;
     }
 
     /// <summary>这一行认的搜索词（登记的 + 它是子页第一行时子页的名字、「高级」第一行时「高级」）。</summary>

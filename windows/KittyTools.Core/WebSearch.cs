@@ -110,9 +110,9 @@ public static class WebSearch
             {
                 Kind = isPath ? LauncherKind.Path : LauncherKind.Url,
                 Target = target,
-                Title = engine.Name,
+                Title = DisplayName(engine),
                 Subtitle = engine.Keyword.Length == 0 ? engine.UrlTemplate.Trim() : $"{engine.Keyword} · {engine.UrlTemplate.Trim()}",
-                Names = new[] { engine.Name, engine.Keyword, pinyin?.Full }
+                Names = SearchNames(engine).Append(engine.Keyword)
                     .Where(name => !string.IsNullOrEmpty(name)).Select(name => LauncherMatch.Fold(name!)).Distinct().ToList(),
                 Initials = new[] { LauncherMatch.Initials(engine.Name), pinyin?.Initials }
                     .Where(value => !string.IsNullOrEmpty(value)).Select(value => value!).Distinct().ToList(),
@@ -145,12 +145,11 @@ public static class WebSearch
             {
                 Kind = LauncherKind.Prompt,
                 Target = engine.Id,
-                Title = $"用 {engine.Name} 搜索…",
-                Subtitle = $"输入「{engine.Keyword} 空格 内容」，Enter 或 Tab 补全关键词",
+                Title = T("用 {0} 搜索…", DisplayName(engine)),
+                Subtitle = T("输入「{0} 空格 内容」，Enter 或 Tab 补全关键词", engine.Keyword),
                 Completion = engine.Keyword + " ",
             };
-            var names = new[] { engine.Name, Pinyin.For(engine.Name)?.Full }
-                .Where(name => !string.IsNullOrEmpty(name)).Select(name => LauncherMatch.Fold(name!));
+            var names = SearchNames(engine).Select(LauncherMatch.Fold);
             if (folded == LauncherMatch.Fold(engine.Keyword))
             {
                 exact.Add(item);
@@ -187,12 +186,26 @@ public static class WebSearch
         ["防息屏"] = "保持唤醒",
     };
 
-    /// <summary>设置里一行的名字（没填名称写「未命名」）。</summary>
-    public static string Title(SearchEngine engine) => engine.Name.Trim() is { Length: > 0 } name ? name : "未命名";
+    /// <summary>设置里一行的名字（没填名称写「未命名」）：没改过名字的预设按界面语言翻（DisplayName）。</summary>
+    public static string Title(SearchEngine engine) => engine.Name.Trim() is { Length: > 0 } ? DisplayName(engine) : T("未命名");
+
+    /// <summary>
+    /// 显示的名字（PLAN-v37 C，mac presetTitle / displayName）：存的名字还是预设那个中文名的按界面语言翻（「百度」Baidu）；
+    /// 品牌名本来就是英文的、改过名字的、自己加的原样。存的名字永远不变（默认列表全 App 一套）。
+    /// </summary>
+    public static string DisplayName(SearchEngine engine)
+        => Presets.FirstOrDefault(preset => preset.Id == engine.Id) is { } preset && preset.Name == engine.Name && preset.Name.Any(Pinyin.IsHan)
+            ? preset.Id == "maps" ? L10n.Id("search.maps", "地图") : T(preset.Name)
+            : engine.Name;
+
+    /// <summary>搜索认的名字（中英都认）：存的名字、显示的名字、存的名字的全拼。</summary>
+    public static IEnumerable<string> SearchNames(SearchEngine engine)
+        => new[] { engine.Name, DisplayName(engine), Pinyin.For(engine.Name)?.Full }
+            .Where(name => !string.IsNullOrEmpty(name)).Select(name => name!).Distinct();
 
     /// <summary>没问题时那一行的说明（mac kindTitle）：行上开关的含义也靠它。</summary>
     public static string KindTitle(SearchEngine engine)
-        => engine.IsQuicklink ? "快捷链接" : engine.Fallback ? "搜索 · 没有本地结果时兜底" : "搜索 · 只用关键词";
+        => engine.IsQuicklink ? T("快捷链接") : engine.Fallback ? T("搜索 · 没有本地结果时兜底") : T("搜索 · 只用关键词");
 
     /// <summary>
     /// 启动器页「网页搜索与快捷链接」那一行的小字（PLAN-v18 L4，mac WebSearchPage.summary）：几个搜索、几个快捷链接、兜底的是哪几个、
@@ -202,18 +215,19 @@ public static class WebSearch
     {
         if (engines.Count == 0)
         {
-            return "还没有，点进去添加";
+            return T("还没有，点进去添加");
         }
 
         var searches = engines.Where(engine => !engine.IsQuicklink).ToList();
         var links = engines.Count - searches.Count;
-        var text = $"{searches.Count} 个搜索" + (links > 0 ? $"、{links} 个快捷链接" : string.Empty);
+        var head = links > 0 ? T("{0} 个搜索、{1} 个快捷链接", searches.Count, links) : T("{0} 个搜索", searches.Count);
         var fallback = searches.Where(engine => engine.Fallback).Select(Title).ToList();
-        text += fallback.Count == 0
-            ? "，不兜底"
-            : "；兜底：" + string.Join("、", fallback.Take(3)) + (fallback.Count > 3 ? $" 等 {fallback.Count} 个" : string.Empty);
+        var names = L10n.List(fallback.Take(3));
+        var text = fallback.Count == 0 ? T("{0}，不兜底", head)
+            : fallback.Count > 3 ? T("{0}；兜底：{1} 等 {2} 个", head, names, fallback.Count)
+            : T("{0}；兜底：{1}", head, names);
         var problems = engines.Count(engine => Problem(engine, engines) is not null);
-        return problems > 0 ? text + $"；{problems} 条要改一下" : text;
+        return problems > 0 ? T("{0}；{1} 条要改一下", text, problems) : text;
     }
 
     /// <summary>预置的（「+」里能加回来，删除不用确认）。</summary>
@@ -227,7 +241,7 @@ public static class WebSearch
     {
         if (engine.Name.Trim().Length == 0)
         {
-            return "还没填名称";
+            return T("还没填名称");
         }
 
         var url = engine.UrlTemplate.Trim();
@@ -236,13 +250,13 @@ public static class WebSearch
                         (parsed.Scheme is not ("http" or "https") || parsed.Host.Length > 0);
         if (!hasScheme && !(engine.IsQuicklink && IsPathLink(url)))
         {
-            return "网址不完整";
+            return T("网址不完整");
         }
 
         var keyword = engine.Keyword.Trim().ToLowerInvariant();
         if (ReservedKeywords.TryGetValue(keyword, out var owner))
         {
-            return $"关键词「{keyword}」留给{owner}";
+            return T("关键词「{0}」留给{1}", keyword, T(owner));
         }
 
         if (!engine.IsQuicklink && keyword.Length > 0)
@@ -253,11 +267,11 @@ public static class WebSearch
                 : list.Take(index).FirstOrDefault(item => !item.IsQuicklink && item.Keyword.Trim().ToLowerInvariant() == keyword);
             if (earlier is not null)
             {
-                return $"关键词和「{Title(earlier)}」重复，用的是靠前的那个";
+                return T("关键词和「{0}」重复，用的是靠前的那个", Title(earlier));
             }
         }
 
-        return !engine.IsQuicklink && keyword.Length == 0 && !engine.Fallback ? "没有关键词也不兜底，用不上" : null;
+        return !engine.IsQuicklink && keyword.Length == 0 && !engine.Fallback ? T("没有关键词也不兜底，用不上") : null;
     }
 
     public static string Url(SearchEngine engine, string text)
@@ -276,8 +290,8 @@ public static class WebSearch
     {
         Kind = LauncherKind.Search,
         Target = Url(engine, text),
-        Title = $"用 {engine.Name} 搜索「{text}」",
-        Subtitle = "网页搜索",
+        Title = T("用 {0} 搜索「{1}」", DisplayName(engine), text),
+        Subtitle = T("网页搜索"),
         Completion = engine.Keyword.Length == 0 ? null : $"{engine.Keyword} {text}",
     };
 

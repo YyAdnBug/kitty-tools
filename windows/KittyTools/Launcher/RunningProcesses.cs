@@ -272,7 +272,7 @@ internal static unsafe partial class RunningProcesses
         var windows = AppWindows();
         if (!windows.TryGetValue(pid, out var list) || list.Count == 0)
         {
-            return "它已经没有打开的窗口了";
+            return T("它已经没有打开的窗口了");
         }
 
         foreach (var hwnd in list)
@@ -289,7 +289,7 @@ internal static unsafe partial class RunningProcesses
         var windows = AppWindows();
         if (!windows.TryGetValue(pid, out var list) || list.Count == 0)
         {
-            return "它已经没有打开的窗口了";
+            return T("它已经没有打开的窗口了");
         }
 
         foreach (var hwnd in list)
@@ -313,10 +313,10 @@ internal static unsafe partial class RunningProcesses
         {
             return ex switch
             {
-                System.ComponentModel.Win32Exception => "没有权限（它属于别的用户，或是用管理员身份运行的）",
-                UnauthorizedAccessException => "没有权限（它属于别的用户，或是用管理员身份运行的）",
-                InvalidOperationException => "它已经不在运行了",
-                ArgumentException => "它已经不在运行了",
+                System.ComponentModel.Win32Exception => T("没有权限（它属于别的用户，或是用管理员身份运行的）"),
+                UnauthorizedAccessException => T("没有权限（它属于别的用户，或是用管理员身份运行的）"),
+                InvalidOperationException => T("它已经不在运行了"),
+                ArgumentException => T("它已经不在运行了"),
                 _ => ex.GetType().Name,
             };
         }

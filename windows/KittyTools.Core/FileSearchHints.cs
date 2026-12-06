@@ -80,10 +80,10 @@ public static class FileSearchHints
             case FileSearchSource.Walk:
                 return status?.Service switch
                 {
-                    IndexService.Missing => Item(NoneTarget, "这台电脑没有 Windows 搜索服务，只找了桌面、文档这几个文件夹", "结果可能不全"),
+                    IndexService.Missing => Item(NoneTarget, T("这台电脑没有 Windows 搜索服务，只找了桌面、文档这几个文件夹"), T("结果可能不全")),
                     IndexService.Stopped or IndexService.Disabled => Item(ServiceTarget,
-                        "Windows 搜索服务没开，只找了桌面、文档这几个文件夹", "↩ 启用 Windows 搜索（要管理员确认）"),
-                    _ => Item(SettingsTarget, "Windows 搜索的索引现在用不了，只找了桌面、文档这几个文件夹", "↩ 打开搜索设置"),
+                        T("Windows 搜索服务没开，只找了桌面、文档这几个文件夹"), T("↩ 启用 Windows 搜索（要管理员确认）")),
+                    _ => Item(SettingsTarget, T("Windows 搜索的索引现在用不了，只找了桌面、文档这几个文件夹"), T("↩ 打开搜索设置")),
                 };
         }
 
@@ -95,19 +95,19 @@ public static class FileSearchHints
         if (IsIndexing(status))
         {
             return Item(SettingsTarget,
-                status.ItemsToIndex > 0 ? $"Windows 还在建索引（还剩约 {Items(status.ItemsToIndex)}），结果可能不全" : "Windows 还在建索引，结果可能不全",
-                "↩ 打开搜索设置看进度");
+                status.ItemsToIndex > 0 ? T("Windows 还在建索引（还剩约 {0}），结果可能不全", Items(status.ItemsToIndex)) : T("Windows 还在建索引，结果可能不全"),
+                T("↩ 打开搜索设置看进度"));
         }
 
         if (IsPaused(status))
         {
-            return Item(SettingsTarget, $"Windows 的索引暂停了{PauseReason(status.PausedReason)}，新文件可能搜不到", "↩ 打开搜索设置");
+            return Item(SettingsTarget, T("Windows 的索引暂停了{0}，新文件可能搜不到", PauseReason(status.PausedReason)), T("↩ 打开搜索设置"));
         }
 
         if (resultCount < FewResults && status.UncoveredDrives.Count > 0)
         {
-            return Item(SettingsTarget, $"{Quoted(status.UncoveredDrives)}不在 Windows 搜索的索引里，里面的文件搜不到",
-                "↩ 打开搜索设置，选「增强」或把它们加进索引");
+            return Item(SettingsTarget, T("{0}不在 Windows 搜索的索引里，里面的文件搜不到", Quoted(status.UncoveredDrives)),
+                T("↩ 打开搜索设置，选「增强」或把它们加进索引"));
         }
 
         return null;
@@ -118,36 +118,37 @@ public static class FileSearchHints
     {
         if (status is null)
         {
-            return ("读不出 Windows 搜索的状态", false);
+            return (T("读不出 Windows 搜索的状态"), false);
         }
 
         switch (status.Service)
         {
             case IndexService.Missing:
-                return ("这台电脑没有 Windows 搜索服务：只能找桌面、文档这几个文件夹", true);
+                return (T("这台电脑没有 Windows 搜索服务：只能找桌面、文档这几个文件夹"), true);
             case IndexService.Stopped:
-                return ("Windows 搜索服务没开：只能找桌面、文档这几个文件夹", true);
+                return (T("Windows 搜索服务没开：只能找桌面、文档这几个文件夹"), true);
             case IndexService.Disabled:
-                return ("Windows 搜索服务被禁用了：只能找桌面、文档这几个文件夹", true);
+                return (T("Windows 搜索服务被禁用了：只能找桌面、文档这几个文件夹"), true);
         }
 
-        var items = status.ItemCount >= 0 ? $" · 已编入约 {Items(status.ItemCount)}" : string.Empty;
+        // 后面接的「 · 已编入约 N 项」（PLAN-v37 C：整句带参数，两段各自翻）
+        string WithItems(string text) => status.ItemCount >= 0 ? T("{0} · 已编入约 {1}", text, Items(status.ItemCount)) : text;
         if (IsIndexing(status))
         {
-            return (status.ItemsToIndex > 0 ? $"正在建索引，还剩约 {Items(status.ItemsToIndex)}" : "正在建索引", false);
+            return (status.ItemsToIndex > 0 ? T("正在建索引，还剩约 {0}", Items(status.ItemsToIndex)) : T("正在建索引"), false);
         }
 
         if (IsPaused(status))
         {
-            return ($"索引暂停了{PauseReason(status.PausedReason)}" + items, false);
+            return (WithItems(T("索引暂停了{0}", PauseReason(status.PausedReason))), false);
         }
 
         if (status.UncoveredDrives.Count > 0)
         {
-            return ($"{Quoted(status.UncoveredDrives)}不在索引里，里面的文件搜不到" + items, true);
+            return (WithItems(T("{0}不在索引里，里面的文件搜不到", Quoted(status.UncoveredDrives))), true);
         }
 
-        return ("正常" + items, false);
+        return (WithItems(T("正常")), false);
     }
 
     /// <summary>日志一行（不写路径：常用文件夹只记个数，盘只记盘符）。</summary>
@@ -163,8 +164,8 @@ public static class FileSearchHints
     {
         Kind = LauncherKind.Prompt,
         Target = FallbackTarget,
-        Title = $"在文件里找「{query}」",
-        Subtitle = "空格开头也能直接搜文件",
+        Title = T("在文件里找「{0}」", query),
+        Subtitle = T("空格开头也能直接搜文件"),
         Completion = " " + query,
     };
 
@@ -179,24 +180,24 @@ public static class FileSearchHints
     /// <summary>searchapi.h CatalogPausedReason → 括号里的原因；不认识的不写。</summary>
     private static string PauseReason(int reason) => reason switch
     {
-        1 or 2 or 3 => "（电脑正忙）",
-        4 => "（在用电池）",
-        5 => "（内存不够）",
-        6 => "（磁盘空间不够）",
-        8 => "（你正在用电脑，空闲时会接着建）",
-        10 => "（Windows 正在更新）",
+        1 or 2 or 3 => T("（电脑正忙）"),
+        4 => T("（在用电池）"),
+        5 => T("（内存不够）"),
+        6 => T("（磁盘空间不够）"),
+        8 => T("（你正在用电脑，空闲时会接着建）"),
+        10 => T("（Windows 正在更新）"),
         _ => string.Empty,
     };
 
-    /// <summary>项数：「2000 项」，1 万以上「1.2 万项」。</summary>
+    /// <summary>项数：「2000 项」，1 万以上「1.2 万项」；英文界面「12,000 items」（没有「万」，PLAN-v37 C）。</summary>
     public static string Items(int value)
-        => value >= 10_000
+        => value >= 10_000 && !L10n.IsEnglish
             ? (value / 10_000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " 万项"
-            : value.ToString(System.Globalization.CultureInfo.InvariantCulture) + " 项";
+            : T("{0} 项", value);
 
     /// <summary>「D:」「E:」，多于 3 个写前 3 个 +「等」。</summary>
     private static string Quoted(IReadOnlyList<string> names)
-        => string.Concat(names.Take(3).Select(name => $"「{name}」")) + (names.Count > 3 ? "等" : string.Empty);
+        => T("「{0}」", string.Join(L10n.Id("list.quoted", "」「"), names.Take(3))) + (names.Count > 3 ? L10n.Id("list.etc", "等") : string.Empty);
 
     private static LauncherItem Item(string target, string title, string subtitle) => new()
     {

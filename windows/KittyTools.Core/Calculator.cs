@@ -43,7 +43,7 @@ public static partial class Calculator
                 Kind = LauncherKind.Calculation,
                 Target = query,
                 Title = result.Display,
-                Subtitle = "计算结果 · Enter 粘贴 · Tab 接着算",
+                Subtitle = T("计算结果 · Enter 粘贴 · Tab 接着算"),
                 Payload = result.Payload,
                 Completion = result.Payload,
                 Note = result.Note,
@@ -234,7 +234,8 @@ public static partial class Calculator
     /// 「10 km to mi」「30 摄氏度 转 华氏度」「1.5GB in MB」：左边一个数加单位，右边单位；两边要是同一类量。
     /// 结果：大字「6.2137 mi」（分组）、Enter 粘贴 / Tab 写回「6.2137 mi」（不分组，接着能换算）、「复制原始数字」6.2137。
     /// </summary>
-    public static Result? Convert(string query)
+    /// <param name="english">结果里只有中文名的单位写英文（EnglishSymbols；null = 看界面语言，PLAN-v37 C，mac convert(english:)）。</param>
+    public static Result? Convert(string query, bool? english = null)
     {
         var match = ConvertRegex().Match(TrimSpaces(Normalize(query)));
         if (!match.Success
@@ -257,11 +258,20 @@ public static partial class Calculator
         }
 
         var plain = Quantity(converted, grouped: false);
+        var symbol = (english ?? L10n.IsEnglish) ? EnglishSymbols.GetValueOrDefault(target.Symbol, target.Symbol) : target.Symbol;
         return new Result(
-            Quantity(converted, grouped: true) + " " + target.Symbol,
-            plain + " " + target.Symbol,
+            Quantity(converted, grouped: true) + " " + symbol,
+            plain + " " + symbol,
             new[] { new CalcCopy(RawNumberTitle, plain) });
     }
+
+    /// <summary>
+    /// 只有中文名的单位在英文界面里的写法（mac englishSymbols）：结果、粘贴的都用它；它们也是能输入的名字（BuildUnits 里加了），写回去还能接着换算。
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> EnglishSymbols = new Dictionary<string, string>
+    {
+        ["里"] = "li", ["尺"] = "chi", ["寸"] = "cun", ["斤"] = "jin", ["两"] = "liang", ["天"] = "d", ["周"] = "wk", ["亩"] = "mu",
+    };
 
     /// <summary>换算结果的数：≥ 1 的最多 4 位小数（6.2137），小于 1 的 6 位有效数字（0.000621371），太大太小科学计数。</summary>
     public static string Quantity(double value, bool grouped)
@@ -317,9 +327,9 @@ public static partial class Calculator
         Add("length", "in", 0.0254, 0, "in", "inch", "inches", "英寸", "\"");
         Add("length", "yd", 0.9144, 0, "yd", "yard", "yards", "码");
         Add("length", "nmi", 1852, 0, "nmi", "海里");
-        Add("length", "里", 500, 0, "里", "华里");
-        Add("length", "尺", 1.0 / 3, 0, "尺", "市尺");
-        Add("length", "寸", 1.0 / 30, 0, "寸", "市寸");
+        Add("length", "里", 500, 0, "里", "华里", "li");
+        Add("length", "尺", 1.0 / 3, 0, "尺", "市尺", "chi");
+        Add("length", "寸", 1.0 / 30, 0, "寸", "市寸", "cun");
 
         Add("mass", "g", 0.001, 0, "g", "克", "gram", "grams");
         Add("mass", "kg", 1, 0, "kg", "公斤", "千克", "kilogram", "kilograms", "kilo", "kilos");
@@ -327,8 +337,8 @@ public static partial class Calculator
         Add("mass", "t", 1000, 0, "t", "吨", "ton", "tons", "tonne", "tonnes");
         Add("mass", "lb", 0.453592, 0, "lb", "lbs", "pound", "pounds", "磅");
         Add("mass", "oz", 0.0283495, 0, "oz", "ounce", "ounces", "盎司");
-        Add("mass", "斤", 0.5, 0, "斤", "市斤");
-        Add("mass", "两", 0.05, 0, "两");
+        Add("mass", "斤", 0.5, 0, "斤", "市斤", "jin");
+        Add("mass", "两", 0.05, 0, "两", "liang");
 
         Add("temperature", "°C", 1, 273.15, "c", "°c", "℃", "celsius", "摄氏度", "摄氏", "度");
         Add("temperature", "°F", 0.55555555555556, 255.37222222222428, "f", "°f", "℉", "fahrenheit", "华氏度", "华氏");
@@ -364,7 +374,7 @@ public static partial class Calculator
         Add("area", "mi²", 2589988.110336, 0, "mi2", "mi²", "平方英里");
         Add("area", "ha", 10000, 0, "ha", "hectare", "hectares", "公顷");
         Add("area", "ac", 4046.8564224, 0, "ac", "acre", "acres", "英亩");
-        Add("area", "亩", 2000.0 / 3, 0, "亩");
+        Add("area", "亩", 2000.0 / 3, 0, "亩", "mu");
 
         Add("volume", "L", 1, 0, "l", "liter", "liters", "litre", "litres", "升", "公升");
         Add("volume", "mL", 0.001, 0, "ml", "milliliter", "milliliters", "毫升");

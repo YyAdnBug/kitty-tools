@@ -3,6 +3,7 @@
 // 两台电脑上手感一样）；英文名、口语叫法（锁屏、重启、屏保…）和拼音只进匹配。同分排在应用、网址、书签、内置动作后面。
 // 不可撤销的（清空回收站、注销、重启、关机）第一下只上膛，同一个再按一次才执行（Windows 不像 mac 会自己弹确认框）。
 // 不做「全部退出」「推出全部磁盘」（PLAN-v9 L5 已定）。目标 id 沿用旧的六个（使用记录按它累计），新加的用 mac 的关键词。
+// 搜索中英都认（PLAN-v37 C，mac SystemCommands.items）：标题按界面语言，中文原文、口语叫法（连拼音、首字母）、关键词、英文名都进搜索名。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -47,7 +48,10 @@ internal static partial class SystemCommands
         new(DarkMode, "切换深色模式", "dark", "Toggle Dark Mode Appearance", new[] { "深色模式", "浅色模式", "暗色模式", "夜间模式" }, Glyphs.Brightness, null),
     };
 
-    private static readonly List<LauncherItem> Cached = Table.Select(Command).ToList();
+    // 第一次用到时才建（标题按界面语言翻：别在 L10n.Start 之前建）
+    private static List<LauncherItem>? _cached;
+
+    private static List<LauncherItem> Cached => _cached ??= Table.Select(Command).ToList();
 
     public static List<LauncherItem> Items() => Cached;
 
@@ -90,7 +94,8 @@ internal static partial class SystemCommands
     public static LauncherItem? Find(string target) => Cached.FirstOrDefault(item => item.Target == target);
 
     /// <summary>上膛后选中行的副标题；不用确认的是 null。</summary>
-    public static string? Confirmation(string target) => Table.FirstOrDefault(entry => entry.Target == target)?.Confirmation;
+    public static string? Confirmation(string target)
+        => Table.FirstOrDefault(entry => entry.Target == target)?.Confirmation is { } text ? T(text) : null;
 
     public static string GlyphOf(string target) => Table.FirstOrDefault(entry => entry.Target == target)?.Glyph ?? Glyphs.Shutdown;
 
@@ -138,7 +143,7 @@ internal static partial class SystemCommands
                 case DarkMode:
                     return ToggleDarkMode(out error);
                 default:
-                    error = "不认识的系统命令";
+                    error = T("不认识的系统命令");
                     return false;
             }
         }
@@ -157,7 +162,7 @@ internal static partial class SystemCommands
         var path = key?.GetValue("SCRNSAVE.EXE") as string;
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(Environment.ExpandEnvironmentVariables(path)))
         {
-            error = "还没有选屏幕保护程序（设置 › 个性化 › 锁屏界面 › 屏幕保护程序）";
+            error = T("还没有选屏幕保护程序（设置 › 个性化 › 锁屏界面 › 屏幕保护程序）");
             return false;
         }
 
@@ -187,7 +192,7 @@ internal static partial class SystemCommands
         using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         if (key is null)
         {
-            error = "读不到主题设置";
+            error = T("读不到主题设置");
             return false;
         }
 
@@ -212,13 +217,14 @@ internal static partial class SystemCommands
     {
         var chinese = new[] { entry.Title }.Concat(entry.Synonyms).ToList();
         var pinyin = chinese.Select(text => Pinyin.For(text)).Where(value => value is not null).Select(value => value!.Value).ToList();
+        var title = T(entry.Title);
         return new LauncherItem
         {
             Kind = LauncherKind.Command,
             Target = entry.Target,
-            Title = entry.Title,
+            Title = title,
             Subtitle = entry.Keyword,
-            Names = chinese.Concat(new[] { entry.Keyword, entry.English })
+            Names = new[] { title }.Concat(chinese).Concat(new[] { entry.Keyword, entry.English, L10n.InEnglish(entry.Title) })
                 .Select(LauncherMatch.Fold)
                 .Concat(pinyin.Select(value => value.Full))
                 .Where(name => name.Length > 0)

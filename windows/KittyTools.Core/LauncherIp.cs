@@ -39,6 +39,8 @@ public static partial class LauncherIp
     private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
         "ip", "ip地址", "本机ip", "局域网ip", "内网ip", "外网ip",
+        // 英文关键词（PLAN-v37 C，同 mac IPAddresses.keywords）
+        "ipaddress", "myip", "localip", "publicip",
     };
 
     public static Uri Url(IpService service) => service switch
@@ -74,7 +76,7 @@ public static partial class LauncherIp
         {
             return new List<LauncherItem>
             {
-                new() { Kind = LauncherKind.Ip, Target = "lan", Title = "局域网 IP", Subtitle = "没有连上网络" },
+                new() { Kind = LauncherKind.Ip, Target = "lan", Title = T("局域网 IP"), Subtitle = T("没有连上网络") },
             };
         }
 
@@ -86,7 +88,9 @@ public static partial class LauncherIp
                 // 目标以 vpn: / lan: 开头：行首的图标按它取（VPN 是锁、局域网是网络）。
                 Target = (local.Vpn ? "vpn:" : "lan:") + local.Interface + " " + local.Address,
                 Title = local.Address,
-                Subtitle = (local.Vpn ? "内网" : "局域网") + " · " + (local.Name.Length > 0 ? local.Name : local.Vpn ? "VPN" : local.Interface),
+                Subtitle = local.Vpn
+                    ? T("内网 · {0}", local.Name.Length > 0 ? local.Name : "VPN")
+                    : T("局域网 · {0}", local.Name.Length > 0 ? local.Name : local.Interface),
                 Payload = local.Address,
             })
             .ToList();
@@ -109,7 +113,7 @@ public static partial class LauncherIp
                 Kind = LauncherKind.Ip,
                 Target = entry.Service == IpService.Domestic ? "public" : "public-overseas",
                 Title = entry.Address,
-                Subtitle = entry.Service == IpService.Domestic ? "外网 · 访问国内网站时" : "外网 · 访问国外网站时",
+                Subtitle = entry.Service == IpService.Domestic ? T("外网 · 访问国内网站时") : T("外网 · 访问国外网站时"),
                 Payload = entry.Address,
             }).ToList();
         }
@@ -118,7 +122,7 @@ public static partial class LauncherIp
         {
             return new List<LauncherItem>
             {
-                new() { Kind = LauncherKind.Ip, Target = "public", Title = found[0].Address, Subtitle = "外网", Payload = found[0].Address },
+                new() { Kind = LauncherKind.Ip, Target = "public", Title = found[0].Address, Subtitle = T("外网"), Payload = found[0].Address },
             };
         }
 
@@ -129,8 +133,8 @@ public static partial class LauncherIp
             {
                 Kind = LauncherKind.Ip,
                 Target = "public",
-                Title = "外网 IP",
-                Subtitle = pending ? "正在查询…" : "没查到：没有联网，或查询超时",
+                Title = T("外网 IP"),
+                Subtitle = pending ? T("正在查询…") : T("没查到：没有联网，或查询超时"),
             },
         };
     }

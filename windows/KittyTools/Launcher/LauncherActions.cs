@@ -68,9 +68,12 @@ internal static class LauncherActions
 
     public static bool IsStatusPreset(string target) => target.StartsWith(StatusPrefix, StringComparison.Ordinal);
 
-    /// <summary>一个内置动作：标题、英文别名、图标、家族色、对得上的全局快捷动作。</summary>
+    /// <summary>
+    /// 一个内置动作：标题（中文原文，显示时按界面语言翻；Id 是显式键）、英文别名、图标、家族色、对得上的全局快捷动作。
+    /// </summary>
     private sealed record Definition(
-        string Target, string Title, string English, string Glyph, string Family, string? HotKey = null, string[]? Aliases = null);
+        string Target, string Title, string English, string Glyph, string Family, string? HotKey = null, string[]? Aliases = null,
+        string? Id = null);
 
     /// <summary>按此刻的状态列（暂停没有、复制即译开没开、在不在录、有没有新版本、哪些功能开着）。</summary>
     public static List<LauncherItem> Items()
@@ -82,12 +85,13 @@ internal static class LauncherActions
             items.Add(Item(new(Clipboard, "剪贴板历史", "Clipboard History", FeatureIcons.Clipboard, "clipboard", HotKeyActions.Clipboard)));
             items.Add(Item(
                 new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard", Glyphs.Pause, "clipboard"),
-                runtime?.Clipboard?.Paused == true ? "已暂停" : "正在记录"));
+                runtime?.Clipboard?.Paused == true ? T("已暂停") : T("正在记录")));
         }
 
         if (Features.IsOn(Feature.Snippets))
         {
-            items.Add(Item(new(Snippets, "片段", "Snippets Text Expansion Templates", FeatureIcons.Snippets, "clipboard", HotKeyActions.Snippets)));
+            items.Add(Item(new(Snippets, "片段", "Snippets Text Expansion Templates", FeatureIcons.Snippets, "clipboard", HotKeyActions.Snippets,
+                Id: "settings.page.snippets")));
         }
 
         if (Features.IsOn(Feature.Translate))
@@ -98,14 +102,15 @@ internal static class LauncherActions
                 HotKeyActions.ScreenshotTranslate)));
             items.Add(Item(
                 new(CopyTranslate, "复制即译", "Copy to Translate", Glyphs.Translate, "translate"),
-                SettingsService.Current.CopyTranslate ? "已开启" : "已关闭"));
+                SettingsService.Current.CopyTranslate ? T("已开启") : T("已关闭")));
         }
 
         // 截图与录制的先后同 mac（截图、截取上次区域、识字、录屏、录音、钉住剪贴板内容、截图历史、钉图两项，REVIEW R90）
         var screenshot = Features.IsOn(Feature.Screenshot);
         if (screenshot)
         {
-            items.Add(Item(new(Screenshot, "截图", "Screenshot Capture", FeatureIcons.Screenshot, "capture", HotKeyActions.Screenshot)));
+            items.Add(Item(new(Screenshot, "截图", "Screenshot Capture", FeatureIcons.Screenshot, "capture", HotKeyActions.Screenshot,
+                Id: "action.screenshot")));
             items.Add(Item(new(ScreenshotLast, "截取上次区域", "Capture Last Region", FeatureIcons.ScreenshotLast, "capture", HotKeyActions.ScreenshotLast)));
             items.Add(Item(new(DelayedScreenshot, "延时截图", "Delayed Screenshot Timer", FeatureIcons.Screenshot, "capture", HotKeyActions.DelayedScreenshot)));
             items.Add(Item(new(Ocr, "识字", "OCR Recognize Text", FeatureIcons.ScreenshotText, "capture", HotKeyActions.Ocr)));
@@ -171,7 +176,7 @@ internal static class LauncherActions
                 var item = Item(
                     new(StatusPrefix + presets[index].Id, presets[index].Title, "Status Screen", FeatureIcons.StatusScreen, "statusScreen",
                         entersFirst && index == 0 ? HotKeyActions.StatusScreen : null),
-                    priority: 1);
+                    priority: 1, user: true);
                 item.Names.Add(LauncherMatch.Fold("状态屏"));
                 if (family is { } spelled)
                 {
@@ -180,7 +185,7 @@ internal static class LauncherActions
                 }
 
                 var symbol = presets[index].Symbol;
-                items.Add(item with { Note = "状态屏", Emoji = symbol.Length > 0 ? symbol : null });
+                items.Add(item with { Note = T("状态屏"), Emoji = symbol.Length > 0 ? symbol : null });
             }
         }
 
@@ -189,7 +194,7 @@ internal static class LauncherActions
         {
             items.Add(Item(new(KeepAwake, KeepAwakeHost.HasSession ? "停止保持唤醒" : "保持唤醒", "Keep Awake caffeinate", FeatureIcons.KeepAwake,
                     "keepAwake", HotKeyActions.KeepAwake, new[] { "awake", "防息屏", "防止睡眠", "不睡眠" }),
-                KeepAwakeHost.IsActive ? "保持唤醒中 · " + KeepAwakeHost.Status() : "Kitty Tools"));
+                KeepAwakeHost.IsActive ? T("保持唤醒中 · {0}", KeepAwakeHost.Status()) : "Kitty Tools"));
         }
 
         // App 快捷键（插件，PLAN-v32）：读的是启动器收起后回到前台的那个程序
@@ -210,9 +215,8 @@ internal static class LauncherActions
         items.Add(Item(new(Settings, "设置", "Settings Preferences", Glyphs.Settings, "general")));
         items.Add(Item(new(Shortcuts, "快捷键速查表", "Keyboard Shortcuts", Glyphs.Keyboard, "shortcut")));
         items.Add(Item(new(About, "关于 Kitty Tools", "About Kitty Tools", Glyphs.Info, "general")));
-        items.Add(Item(new(Update,
-            UpdateService.OfferedVersion is { } available ? $"更新到 {available}" : "检查更新",
-            "Check for Updates", Glyphs.Update, "general")));
+        items.Add(Item(new(Update, "检查更新", "Check for Updates", Glyphs.Update, "general"),
+            display: UpdateService.OfferedVersion is { } available ? T("更新到 {0}", available) : null));
         items.Add(Item(new(Quit, "退出 Kitty Tools", "Quit Kitty Tools", Glyphs.Close, "general"), priority: 1));
         return items;
     }
@@ -382,7 +386,7 @@ internal static class LauncherActions
                 break;
             case ScriptGuide:
                 Paster.WriteText(ScriptTemplates.AIGuide);
-                NoticeHost.Show("已复制脚本写法说明", "贴给你常用的 AI，在最后一段写上想做什么", NoticeTone.Normal);
+                NoticeHost.Show(T("已复制脚本写法说明"), T("贴给你常用的 AI，在最后一段写上想做什么"), NoticeTone.Normal);
                 break;
             case Settings:
                 runtime?.ShowSettings(welcome: false);
@@ -431,28 +435,40 @@ internal static class LauncherActions
         start();
     }
 
-    private static LauncherItem Item(Definition definition, string subtitle = "Kitty Tools", int priority = 0)
+    /// <summary>
+    /// 搜索中英都认（PLAN-v37 C，mac LauncherItem.action + searchTerms）：标题按界面语言（display 给了就用它，「更新到 x」），
+    /// 中文原文和全拼、表里的英文、英文别名、中文别名（连全拼）都进搜索名。状态屏的状态是用户写的标题：不翻（user = true）。
+    /// </summary>
+    private static LauncherItem Item(
+        Definition definition, string subtitle = "Kitty Tools", int priority = 0, string? display = null, bool user = false)
     {
-        var pinyin = Pinyin.For(definition.Title);
+        var aliases = new[] { definition.English }.Concat(definition.Aliases ?? System.Array.Empty<string>());
+        string title;
+        List<string> names;
+        List<string> initials;
+        if (user)
+        {
+            title = definition.Title;
+            (names, initials) = LauncherMatch.SearchTerms(title, null, null, aliases);
+        }
+        else
+        {
+            (title, names, initials) = LauncherMatch.Localized(definition.Title, aliases, definition.Id);
+        }
+
+        if (display is not null)
+        {
+            names.Insert(0, LauncherMatch.Fold(display));
+        }
+
         return new LauncherItem
         {
             Kind = LauncherKind.Action,
             Target = definition.Target,
-            Title = definition.Title,
+            Title = display ?? title,
             Subtitle = subtitle,
-            Names = new[]
-            {
-                LauncherMatch.Fold(definition.Title),
-                LauncherMatch.Fold(definition.English),
-                pinyin?.Full,
-            }.Concat((definition.Aliases ?? System.Array.Empty<string>())
-                    .SelectMany(alias => new[] { LauncherMatch.Fold(alias), Pinyin.For(alias)?.Full }))
-            .Where(name => !string.IsNullOrEmpty(name)).Select(name => name!).Distinct().ToList(),
-            Initials = new[]
-            {
-                LauncherMatch.Initials(definition.English),
-                pinyin?.Initials,
-            }.Where(value => !string.IsNullOrEmpty(value)).Select(value => value!).Distinct().ToList(),
+            Names = names.Distinct().ToList(),
+            Initials = initials,
             Priority = priority,
             HotKeyAction = definition.HotKey,
         };

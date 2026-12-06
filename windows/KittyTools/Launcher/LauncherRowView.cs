@@ -118,14 +118,14 @@ internal sealed partial class LauncherRowView : Grid
         }
 
         _marked = marked;
-        AutomationProperties.SetItemStatus(this, marked ? "已勾选" : _selected ? "已选中" : string.Empty);
+        AutomationProperties.SetItemStatus(this, marked ? T("已勾选") : _selected ? T("已选中") : string.Empty);
         ApplyHover();
     }
 
     public void SetSelected(bool selected)
     {
         _selected = selected;
-        AutomationProperties.SetItemStatus(this, selected ? "已选中" : string.Empty);
+        AutomationProperties.SetItemStatus(this, selected ? T("已选中") : string.Empty);
         ApplyHover();
     }
 
@@ -201,7 +201,7 @@ internal sealed partial class LauncherRowView : Grid
 
         _hotKey = KeyCap.Create(hotKey);
         _hotKey.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetName(_hotKey, "快捷键 " + hotKey);
+        AutomationProperties.SetName(_hotKey, T("快捷键 {0}", hotKey));
         _trailing.Children.Insert(0, _hotKey);
     }
 

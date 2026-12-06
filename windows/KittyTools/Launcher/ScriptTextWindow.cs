@@ -80,24 +80,24 @@ internal sealed class ScriptTextWindow : Window
     public static void Review(ScriptCommand script, string text, Action run)
     {
         var (shown, blocked) = ScriptText.Revealed(text);
-        var window = new ScriptTextWindow($"看一眼再运行：{script.Title}");
+        var window = new ScriptTextWindow(T("看一眼再运行：{0}", script.Title));
         window._text.Text = shown;
         window._status.Text = blocked
-            ? "里面有看不见的字（标成 ⟦U+…⟧）：显示出来的和真会跑的不一样，不能运行。用编辑器删掉它们再试"
-            : $"这个脚本是从网上下载的（{script.FileName}）。看过、确认没问题再运行；运行后以后不再问";
+            ? T("里面有看不见的字（标成 ⟦U+…⟧）：显示出来的和真会跑的不一样，不能运行。用编辑器删掉它们再试")
+            : T("这个脚本是从网上下载的（{0}）。看过、确认没问题再运行；运行后以后不再问", script.FileName);
         if (blocked)
         {
             window._status.Foreground = Theme.Caution();
         }
 
-        var runButton = window.AddButton("运行", () =>
+        var runButton = window.AddButton(T("运行"), () =>
         {
             window.Close();
             run();
         }, accent: true);
         runButton.IsEnabled = !blocked;
-        window.AddButton("取消", window.Close);
-        AutomationProperties.SetName(window._text, "脚本全文");
+        window.AddButton(T("取消"), window.Close);
+        AutomationProperties.SetName(window._text, T("脚本全文"));
         window.Activate();
         Log.Info($"script.review blocked={blocked}");
     }
@@ -106,24 +106,24 @@ internal sealed class ScriptTextWindow : Window
     public static void ReviewNew(string name, string text, string summary, Action save)
     {
         var (shown, blocked) = ScriptText.Revealed(text);
-        var window = new ScriptTextWindow($"看一眼再存：{name}");
+        var window = new ScriptTextWindow(T("看一眼再存：{0}", name));
         window._text.Text = shown;
         window._status.Text = blocked
-            ? "里面有看不见的字（标成 ⟦U+…⟧）：显示出来的和真会跑的不一样，不能存。让 AI 重新给一份，或者自己删掉它们"
-            : $"{summary}。脚本以你的身份运行、能用 Kitty Tools 已有的权限，看过、确认没问题再存";
+            ? T("里面有看不见的字（标成 ⟦U+…⟧）：显示出来的和真会跑的不一样，不能存。让 AI 重新给一份，或者自己删掉它们")
+            : T("{0}。脚本以你的身份运行、能用 Kitty Tools 已有的权限，看过、确认没问题再存", summary);
         if (blocked)
         {
             window._status.Foreground = Theme.Caution();
         }
 
-        var saveButton = window.AddButton("存进脚本文件夹", () =>
+        var saveButton = window.AddButton(T("存进脚本文件夹"), () =>
         {
             window.Close();
             save();
         }, accent: true);
         saveButton.IsEnabled = !blocked;
-        window.AddButton("取消", window.Close);
-        AutomationProperties.SetName(window._text, "脚本全文");
+        window.AddButton(T("取消"), window.Close);
+        AutomationProperties.SetName(window._text, T("脚本全文"));
         window.Activate();
         Log.Info($"script.review-new blocked={blocked}");
     }
@@ -133,18 +133,18 @@ internal sealed class ScriptTextWindow : Window
     {
         var window = new ScriptTextWindow(script.Title);
         var raw = new System.Text.StringBuilder();
-        window._status.Text = "正在运行…";
-        var stopButton = window.AddButton("停止", stop);
-        window.AddButton("复制全部", () =>
+        window._status.Text = T("正在运行…");
+        var stopButton = window.AddButton(T("停止"), stop);
+        window.AddButton(T("复制全部"), () =>
         {
             if (ClipboardWriter.WriteText(ScriptText.Payload(raw.ToString())))
             {
                 ClipboardService.Instance?.MarkOwnWrite();
                 ClipboardService.Instance?.Store.RecordOwnText(ScriptText.Payload(raw.ToString()));
-                window._status.Text = "已复制";
+                window._status.Text = T("已复制");
             }
         });
-        window.AddButton("再运行", () =>
+        window.AddButton(T("再运行"), () =>
         {
             window.Close();
             rerun();
@@ -173,7 +173,7 @@ internal sealed class ScriptTextWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         }, 16);
-        AutomationProperties.SetName(scroller, "全部输出");
+        AutomationProperties.SetName(scroller, T("全部输出"));
         var root = (Grid)window.Content;
         root.Children.Remove(window._text);
         root.Children.Insert(0, scroller);

@@ -93,6 +93,9 @@ public sealed record ScriptCommand
 
     public required string Title { get; init; }
 
+    /// <summary>另一种语言的标题（自带命令：中文界面里是英文、英文界面里是中文原文；PLAN-v37 C，mac otherTitle）：只进搜索名。</summary>
+    public string? OtherTitle { get; init; }
+
     /// <summary>头部写的关键词（「命令」表里的默认别名）：折叠过、不带空白。</summary>
     public string? Keyword { get; init; }
 

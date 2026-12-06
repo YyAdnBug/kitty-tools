@@ -15,21 +15,25 @@ public static class BuiltinTools
 {
     public const string Interpreter = "kitty-builtin";
 
+    /// <summary>
+    /// 标题、说明、参数的占位按界面语言（PLAN-v37 C，mac 自带脚本头部的 @kitty.title.en 那一套）；另一种语言的标题进搜索名（OtherTitle）。
+    /// </summary>
     private static ScriptCommand Tool(string id, string title, string keyword, ScriptMode mode, string description, params ScriptArgument[] arguments)
         => new()
         {
             Path = "kitty-builtin:" + id,
-            Title = title,
+            Title = T(title),
+            OtherTitle = L10n.IsEnglish ? title : L10n.Has(title) ? L10n.InEnglish(title) : null,
             Keyword = keyword,
             Mode = mode,
-            Summary = description,
-            Arguments = arguments,
+            Summary = T(description),
+            Arguments = arguments.Select(argument => argument with { Placeholder = T(argument.Placeholder) }).ToArray(),
             Interpreter = new[] { Interpreter },
             IsBundled = true,
         };
 
-    /// <summary>自带的命令（排在自己的脚本后面：同一个关键词时用自己的）。</summary>
-    public static readonly IReadOnlyList<ScriptCommand> Commands = new[]
+    /// <summary>自带的命令（排在自己的脚本后面：同一个关键词时用自己的）。每次现建：标题跟着界面语言（单测里中英来回切）。</summary>
+    public static IReadOnlyList<ScriptCommand> Commands => new[]
     {
         Tool("time", "Unix 时间戳", "time", ScriptMode.List, "时间戳和日期互转", new ScriptArgument("时间戳或日期", IsOptional: true)),
         Tool("json", "JSON 格式化", "json", ScriptMode.Full, "把 JSON 排成好读的样子；不带参数时排剪贴板里的", new ScriptArgument("JSON", IsOptional: true)),
@@ -45,7 +49,7 @@ public static class BuiltinTools
     /// 切换深色模式（系统命令 dark，D8）：此刻的 AppsUseLightTheme（没有这个值 = 浅色）→ 应用和系统两项都写成的值、提示那一句。
     /// </summary>
     public static (int LightTheme, string Message) DarkModeToggle(int? appsUseLightTheme)
-        => (appsUseLightTheme ?? 1) == 0 ? (1, "已切换到浅色模式") : (0, "已切换到深色模式");
+        => (appsUseLightTheme ?? 1) == 0 ? (1, T("已切换到浅色模式")) : (0, T("已切换到深色模式"));
 
     public static bool IsBuiltin(ScriptCommand script) => script.Interpreter.Count > 0 && script.Interpreter[0] == Interpreter;
 
@@ -61,10 +65,10 @@ public static class BuiltinTools
                 "json" => Json(first.Length > 0 ? string.Join(" ", arguments) : clipboard ?? string.Empty),
                 "uuid" => (0, Guid.NewGuid().ToString()),
                 "bcvt" => Numbers(first),
-                "url" => (0, Lines((Uri.EscapeDataString(first), "编码"), (Decode(first), "解码"))),
+                "url" => (0, Lines((Uri.EscapeDataString(first), L10n.Id("builtin.encoded", "编码")), (Decode(first), L10n.Id("builtin.decoded", "解码")))),
                 "b64" => (0, Base64(first)),
                 "regt" => Regex(first, arguments.Count > 1 ? arguments[1] : clipboard ?? string.Empty),
-                _ => (1, "不认识的命令"),
+                _ => (1, T("不认识的命令")),
             };
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
@@ -107,22 +111,22 @@ public static class BuiltinTools
         }
         else
         {
-            return Lines(("认不出", "写时间戳（秒或毫秒）或日期，如 2026-11-14 10:30"));
+            return Lines((L10n.Id("builtin.unrecognized", "认不出"), T("写时间戳（秒或毫秒）或日期，如 2026-11-14 10:30")));
         }
 
         var local = TimeZoneInfo.ConvertTime(moment, zone);
         return Lines(
-            (moment.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), "秒"),
-            (moment.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture), "毫秒"),
-            (local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), "本地时间"),
-            (moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), "UTC（ISO 8601）"));
+            (moment.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), L10n.Id("builtin.seconds", "秒")),
+            (moment.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture), L10n.Id("builtin.milliseconds", "毫秒")),
+            (local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), L10n.Id("builtin.localTime", "本地时间")),
+            (moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), T("UTC（ISO 8601）")));
     }
 
     public static (int, string) Json(string text)
     {
         if (text.Trim().Length == 0)
         {
-            return (1, "剪贴板里没有文字：在 json 后面贴上 JSON");
+            return (1, T("剪贴板里没有文字：在 json 后面贴上 JSON"));
         }
 
         try
@@ -138,7 +142,7 @@ public static class BuiltinTools
         }
         catch (JsonException ex)
         {
-            return (1, $"不是 JSON：{ex.Message}");
+            return (1, T("不是 JSON：{0}", ex.Message));
         }
     }
 
@@ -182,7 +186,7 @@ public static class BuiltinTools
 
         if (!ok)
         {
-            return (1, "写一个整数：十进制，或者 0x / 0b / 0o 开头");
+            return (1, T("写一个整数：十进制，或者 0x / 0b / 0o 开头"));
         }
 
         string Radix(int radix)
@@ -203,10 +207,10 @@ public static class BuiltinTools
 
         var sign = negative ? "-" : string.Empty;
         return (0, Lines(
-            (sign + value.ToString(CultureInfo.InvariantCulture), "十进制"),
-            (sign + "0x" + Radix(16), "十六进制"),
-            (sign + "0b" + Radix(2), "二进制"),
-            (sign + "0o" + Radix(8), "八进制")));
+            (sign + value.ToString(CultureInfo.InvariantCulture), L10n.Id("builtin.decimal", "十进制")),
+            (sign + "0x" + Radix(16), L10n.Id("builtin.hex", "十六进制")),
+            (sign + "0b" + Radix(2), L10n.Id("builtin.binary", "二进制")),
+            (sign + "0o" + Radix(8), L10n.Id("builtin.octal", "八进制"))));
     }
 
     public static string Base64(string text)
@@ -220,10 +224,10 @@ public static class BuiltinTools
         }
         catch (Exception ex) when (ex is FormatException or DecoderFallbackException)
         {
-            return Lines((encoded, "编码"));
+            return Lines((encoded, L10n.Id("builtin.encoded", "编码")));
         }
 
-        return Lines((encoded, "编码"), (decoded, "解码"));
+        return Lines((encoded, L10n.Id("builtin.encoded", "编码")), (decoded, L10n.Id("builtin.decoded", "解码")));
     }
 
     /// <summary>正则：每个匹配一行（副标题写第几个、在哪），带分组的再把分组各列一行。最多 1 秒、200 行。</summary>
@@ -231,7 +235,7 @@ public static class BuiltinTools
     {
         if (pattern.Length == 0)
         {
-            return (1, "写一个正则");
+            return (1, T("写一个正则"));
         }
 
         System.Text.RegularExpressions.Regex regex;
@@ -241,7 +245,7 @@ public static class BuiltinTools
         }
         catch (ArgumentException ex)
         {
-            return (1, "正则写错了：" + ex.Message);
+            return (1, T("正则写错了：{0}", ex.Message));
         }
 
         var lines = new List<(string, string)>();
@@ -251,11 +255,13 @@ public static class BuiltinTools
             foreach (Match match in regex.Matches(text))
             {
                 count++;
-                lines.Add((match.Value, $"匹配 {count}（第 {match.Index + 1} 个字起）"));
+                lines.Add((match.Value, T("匹配 {0}（第 {1} 个字起）", count, match.Index + 1)));
                 for (var group = 1; group < match.Groups.Count; group++)
                 {
                     var name = regex.GroupNameFromNumber(group);
-                    lines.Add((match.Groups[group].Value, $"  分组 {(name == group.ToString(CultureInfo.InvariantCulture) ? name : $"{group}「{name}」")}"));
+                    lines.Add((match.Groups[group].Value, name == group.ToString(CultureInfo.InvariantCulture)
+                        ? T("  分组 {0}", name)
+                        : T("  分组 {0}「{1}」", group, name)));
                 }
 
                 if (lines.Count >= ScriptCommand.LineLimit)
@@ -266,9 +272,11 @@ public static class BuiltinTools
         }
         catch (RegexMatchTimeoutException)
         {
-            return (1, "匹配超过 1 秒，停了：正则可能回溯太多");
+            return (1, T("匹配超过 1 秒，停了：正则可能回溯太多"));
         }
 
-        return (0, lines.Count == 0 ? Lines(("没有匹配", text.Length == 0 ? "剪贴板里没有文字" : $"在 {text.Length} 个字里")) : Lines(lines.ToArray()));
+        return (0, lines.Count == 0
+            ? Lines((L10n.Id("builtin.noMatches", "没有匹配"), text.Length == 0 ? T("剪贴板里没有文字") : T("在 {0} 个字里", text.Length)))
+            : Lines(lines.ToArray()));
     }
 }

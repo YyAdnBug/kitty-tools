@@ -1,18 +1,38 @@
 // 设置侧栏「搜索设置」筛哪几页、停在哪一页（PLAN-v23 W4 W5，照 mac SettingsPage.matches / matching / page(for:current:)，纯函数配单测）：
 // 页名或关键词包含搜的字就算对上；没添加的插件不进侧栏，但对上了它的词就算通用页对上（「功能 ›」里有它的卡）。
 // 停在哪：页名包含搜的字的优先（「录」停在录制、「唤醒」停在保持唤醒），否则当前页还在结果里就不动，不在就去第一个，一页都没有也不动。
+// 搜索中英都认（PLAN-v37 C，mac SettingsPage.titles / searchWords，拍板 D7）：页名另有中文原文、英文、全拼（OtherTitles），
+// 关键词每个都带上当前语言、中文、英文三种说法（Page 建）；英文界面里打中文、中文界面里打英文都停得到。
 namespace KittyTools.Core;
 
 /// <summary>侧栏的一页：标签、页名、关键词（顺序就是侧栏的顺序）。</summary>
-public sealed record SettingsSearchPage(string Tag, string Title, IReadOnlyList<string> Keywords);
+public sealed record SettingsSearchPage(string Tag, string Title, IReadOnlyList<string> Keywords)
+{
+    /// <summary>页名的别的说法（中文原文、英文、全拼）：和 Title 一样算「页名对上」。</summary>
+    public IReadOnlyList<string> OtherTitles { get; init; } = Array.Empty<string>();
+
+    /// <summary>页名的全部说法：显示的在前。</summary>
+    public IEnumerable<string> Titles => OtherTitles.Prepend(Title);
+}
 
 public static class SettingsSearch
 {
+    /// <summary>
+    /// 侧栏一页的搜索词（PLAN-v37 C）：chinese 是页名的中文原文（页的身份），title 是显示的（英文界面里是英文）；
+    /// 关键词是中文原文，每个都加上当前语言和英文的说法。
+    /// </summary>
+    public static SettingsSearchPage Page(string tag, string chinese, string title, IEnumerable<string> keywords)
+        => new(tag, title, keywords.SelectMany(word => L10n.SearchForms(word)).Distinct().ToList())
+        {
+            OtherTitles = L10n.SearchForms(chinese).Append(Pinyin.For(chinese)?.Full ?? string.Empty)
+                .Where(name => name.Length > 0 && name != title).Distinct().ToList(),
+        };
+
     /// <summary>这一页对不对得上（空的、只有空白的算全对上）。</summary>
     public static bool Matches(SettingsSearchPage page, string query)
     {
         var text = query.Trim();
-        return text.Length == 0 || page.Title.Contains(text, StringComparison.CurrentCultureIgnoreCase) ||
+        return text.Length == 0 || page.Titles.Any(name => name.Contains(text, StringComparison.CurrentCultureIgnoreCase)) ||
                page.Keywords.Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase));
     }
 
@@ -58,7 +78,7 @@ public static class SettingsSearch
         var text = query.Trim();
         var matches = Matching(pages, text, hidden);
         if (text.Length > 0 && pages.FirstOrDefault(page => matches.Contains(page.Tag) &&
-                page.Title.Contains(text, StringComparison.CurrentCultureIgnoreCase)) is { } named)
+                page.Titles.Any(name => name.Contains(text, StringComparison.CurrentCultureIgnoreCase))) is { } named)
         {
             return named.Tag;
         }

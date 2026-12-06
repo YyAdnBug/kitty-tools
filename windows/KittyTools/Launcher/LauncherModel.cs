@@ -130,7 +130,7 @@ internal sealed partial class LauncherModel
     public int FavoriteCount { get; private set; }
 
     /// <summary>没有结果时那一行字。</summary>
-    public string EmptyText { get; private set; } = "没有匹配的结果";
+    public string EmptyText { get; private set; } = T("没有匹配的结果");
 
     /// <summary>空查询：「收藏」+「常用」。</summary>
     public bool IsShowingHome => Mode == LauncherMode.Normal && Query.Trim().Length == 0;
@@ -219,12 +219,23 @@ internal sealed partial class LauncherModel
             names.Add(pinyin.Full);
         }
 
+        // 另一种语言的标题和它的全拼（自带命令，PLAN-v37 C）
+        if (script.OtherTitle is { } other)
+        {
+            names.Add(LauncherMatch.Fold(other));
+            if (Pinyin.For(other) is { } otherPinyin)
+            {
+                names.Add(otherPinyin.Full);
+            }
+        }
+
         var subtitle = arguments is null
             ? script.Summary ?? script.Package ?? alias ?? string.Empty
             : script.Arguments.Count == 0
                 ? string.Join(" ", arguments)
-                : string.Join("，", script.Arguments.Select((argument, index) =>
-                    $"{argument.Placeholder}：{(index < arguments.Count ? (argument.IsSecret ? new string('•', arguments[index].Length) : arguments[index]) : "（还没填）")}"));
+                : string.Join(L10n.Id("launcher.argumentSeparator", "，"), script.Arguments.Select((argument, index) =>
+                    T("{0}：{1}", argument.Placeholder,
+                        index < arguments.Count ? (argument.IsSecret ? new string('•', arguments[index].Length) : arguments[index]) : T("（还没填）"))));
         return new LauncherItem
         {
             Kind = LauncherKind.Script,
@@ -367,7 +378,7 @@ internal sealed partial class LauncherModel
             return;
         }
 
-        EmptyText = "没有匹配的结果";
+        EmptyText = T("没有匹配的结果");
         Results = Assemble(query, canonical);
         if (IsShowingHome)
         {
@@ -935,7 +946,7 @@ internal sealed partial class LauncherModel
         if (_pathEntries is not { } entries)
         {
             Results = new List<LauncherItem>();
-            EmptyText = _pathProblem ?? "正在读这个文件夹…";
+            EmptyText = _pathProblem ?? T("正在读这个文件夹…");
             return;
         }
 
@@ -948,7 +959,7 @@ internal sealed partial class LauncherModel
             {
                 Kind = LauncherKind.Path,
                 Target = browse.Folder,
-                Title = name.Length > 0 ? $"打开「{name}」" : $"打开 {browse.Folder}",
+                Title = name.Length > 0 ? T("打开「{0}」", name) : T("打开 {0}", browse.Folder),
                 Subtitle = LauncherText.MiddleEllipsis(browse.Folder),
                 IsFileResult = true,
                 IsFolder = true,
@@ -960,16 +971,16 @@ internal sealed partial class LauncherModel
             Kind = LauncherKind.Path,
             Target = browse.Folder + entry.Name,
             Title = entry.Name,
-            Subtitle = entry.IsFolder ? "文件夹 · Tab 进入" : Path.GetExtension(entry.Name) is { Length: > 1 } extension
-                ? extension[1..].ToUpperInvariant() + " 文件"
-                : "文件",
+            Subtitle = entry.IsFolder ? T("文件夹 · Tab 进入") : Path.GetExtension(entry.Name) is { Length: > 1 } extension
+                ? T("{0} 文件", extension[1..].ToUpperInvariant())
+                : L10n.Id("launcher.kind.file", "文件"),
             Completion = PathBrowse.Completion(browse, entry),
             IsFileResult = true,
             IsFolder = entry.IsFolder,
         }));
         Results = rows;
         Groups = new List<LauncherGroup> { new(0, LauncherText.MiddleEllipsis(browse.Folder)) };
-        EmptyText = entries.Count == 0 ? "这个文件夹是空的" : "没有名字对得上的";
+        EmptyText = entries.Count == 0 ? T("这个文件夹是空的") : T("没有名字对得上的");
     }
 
     /// <summary>
@@ -994,7 +1005,7 @@ internal sealed partial class LauncherModel
             }
 
             _pathEntries = entries;
-            _pathProblem = entries is null ? problem ?? "读不出这个文件夹" : null;
+            _pathProblem = entries is null ? problem ?? T("读不出这个文件夹") : null;
             if (_shown && InPathMode)
             {
                 Search(Query);
@@ -1011,7 +1022,7 @@ internal sealed partial class LauncherModel
             {
                 if (!task.IsCanceled)
                 {
-                    Done(null, "这个网络文件夹 1 秒内没有回应");
+                    Done(null, T("这个网络文件夹 1 秒内没有回应"));
                 }
             }, TaskScheduler.Default);
         }
@@ -1023,7 +1034,7 @@ internal sealed partial class LauncherModel
         {
             if (!Directory.Exists(folder))
             {
-                return (null, "没有这个文件夹");
+                return (null, T("没有这个文件夹"));
             }
 
             var entries = new List<PathBrowse.Entry>();
@@ -1043,12 +1054,12 @@ internal sealed partial class LauncherModel
         }
         catch (UnauthorizedAccessException)
         {
-            return (null, "没有权限读这个文件夹");
+            return (null, T("没有权限读这个文件夹"));
         }
         catch (Exception ex)
         {
             Log.Warn($"launcher.path-read {ex.GetType().Name}");
-            return (null, "读不出这个文件夹");
+            return (null, T("读不出这个文件夹"));
         }
     }
 
@@ -1091,7 +1102,7 @@ internal sealed partial class LauncherModel
         Close();
         if (LauncherOpeners.OpenTerminal(folder) is { } error)
         {
-            NoticeHost.Show("没能打开终端", error, NoticeTone.Error);
+            NoticeHost.Show(T("没能打开终端"), error, NoticeTone.Error);
         }
     }
 
@@ -1107,13 +1118,13 @@ internal sealed partial class LauncherModel
 
         if (!ClipboardWriter.WriteFiles(paths))
         {
-            NoticeHost.Show("没能拷贝", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
         Close();
-        NoticeHost.Show(paths.Count == 1 ? "已拷贝文件" : $"已拷贝 {paths.Count} 个文件",
-            paths.Count == 1 ? Path.GetFileName(paths[0].TrimEnd('\\')) : "到资源管理器里粘贴", NoticeTone.Normal);
+        NoticeHost.Show(paths.Count == 1 ? T("已拷贝文件") : T("已拷贝 {0} 个文件", paths.Count),
+            paths.Count == 1 ? Path.GetFileName(paths[0].TrimEnd('\\')) : T("到资源管理器里粘贴"), NoticeTone.Normal);
     }
 
     /// <summary>Ctrl+Alt+C：复制 PowerShell 写法的路径（单引号括起，多个用空格隔开）。</summary>
@@ -1135,14 +1146,14 @@ internal sealed partial class LauncherModel
 
         if (!ClipboardWriter.WriteText(text))
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
         Close();
-        NoticeHost.Show("已" + title, LauncherText.MiddleEllipsis(text, 80), NoticeTone.Normal);
+        NoticeHost.Show(CopiedTitle(title), LauncherText.MiddleEllipsis(text, 80), NoticeTone.Normal);
     }
 
     /// <summary>多选时 Enter：一起打开（一个打不开不挡别的，最后说哪几个没打开）。</summary>
@@ -1166,7 +1177,7 @@ internal sealed partial class LauncherModel
 
         if (failed > 0)
         {
-            NoticeHost.Show($"有 {failed} 个没能打开", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("有 {0} 个没能打开", failed), string.Empty, NoticeTone.Warning);
         }
     }
 
@@ -1208,7 +1219,7 @@ internal sealed partial class LauncherModel
 
         if (removed.Count == 0)
         {
-            NoticeHost.Show("没能移到回收站", error ?? string.Empty, NoticeTone.Error);
+            NoticeHost.Show(T("没能移到回收站"), error ?? string.Empty, NoticeTone.Error);
             return;
         }
 
@@ -1218,9 +1229,9 @@ internal sealed partial class LauncherModel
         ResultsChanged(null);
         var undo = moved.Count == 0
             ? Array.Empty<NoticeAction>()
-            : new[] { new NoticeAction("撤销", () => PutBackAll(moved)) };
-        NoticeHost.Show(error is null ? $"已把 {removed.Count} 项移到回收站" : $"移到回收站 {removed.Count} 项，有的没删成",
-            error ?? (moved.Count == 0 ? "在回收站里能还原" : string.Empty), error is null ? NoticeTone.Normal : NoticeTone.Warning, undo);
+            : new[] { new NoticeAction(T("撤销"), () => PutBackAll(moved)) };
+        NoticeHost.Show(error is null ? T("已把 {0} 项移到回收站", removed.Count) : T("移到回收站 {0} 项，有的没删成", removed.Count),
+            error ?? (moved.Count == 0 ? T("在回收站里能还原") : string.Empty), error is null ? NoticeTone.Normal : NoticeTone.Warning, undo);
     }
 
     /// <summary>多选「移到回收站」的「撤销」：能放回的都放回，原处有同名的、原来的文件夹不在了的跳过并说一声（mac 同）。</summary>
@@ -1229,11 +1240,11 @@ internal sealed partial class LauncherModel
         var back = moved.Count(item => LauncherOpeners.PutBack(item) is null);
         if (back == moved.Count)
         {
-            NoticeHost.Show($"已放回 {back} 项", string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("已放回 {0} 项", back), string.Empty, NoticeTone.Normal);
         }
         else
         {
-            NoticeHost.Show($"放回了 {back} 项", "有的原处已经有同名的了、或者原来的文件夹不在了", NoticeTone.Warning);
+            NoticeHost.Show(T("放回了 {0} 项", back), T("有的原处已经有同名的了、或者原来的文件夹不在了"), NoticeTone.Warning);
         }
 
         AfterPutBack();
@@ -1258,15 +1269,15 @@ internal sealed partial class LauncherModel
     {
         var actions = new List<PaletteItem>
         {
-            new($"打开这 {items.Count} 项", Glyphs.OpenInNewWindow, 0, () => OpenAll(items), "Enter"),
-            new("在资源管理器中显示", Glyphs.Folder, 0, () => RevealAll(items), "Ctrl+Enter"),
-            new("复制路径", Glyphs.Link, 2, () => CopyPaths(items), "Ctrl+C"),
-            new("拷贝文件", Glyphs.Copy, 2, () => CopyFiles(items), "Ctrl+Shift+C"),
-            new("复制终端写法的路径", Glyphs.CommandPrompt, 2, () => CopyShellPaths(items), "Ctrl+Alt+C"),
+            new(T("打开这 {0} 项", items.Count), Glyphs.OpenInNewWindow, 0, () => OpenAll(items), "Enter"),
+            new(T("在资源管理器中显示"), Glyphs.Folder, 0, () => RevealAll(items), "Ctrl+Enter"),
+            new(T("复制路径"), Glyphs.Link, 2, () => CopyPaths(items), "Ctrl+C"),
+            new(T("拷贝文件"), Glyphs.Copy, 2, () => CopyFiles(items), "Ctrl+Shift+C"),
+            new(T("复制终端写法的路径"), Glyphs.CommandPrompt, 2, () => CopyShellPaths(items), "Ctrl+Alt+C"),
         };
         if (items.All(item => LauncherOpeners.CanRecycle(item.Target)))
         {
-            actions.Add(new($"把这 {items.Count} 项移到回收站", Glyphs.Delete, 4, () => RecycleAll(items), Danger: true));
+            actions.Add(new(T("把这 {0} 项移到回收站", items.Count), Glyphs.Delete, 4, () => RecycleAll(items), Danger: true));
         }
 
         return actions;
@@ -1657,7 +1668,7 @@ internal sealed partial class LauncherModel
                 Close();
                 if (!SystemCommands.Execute(item.Target, out var error))
                 {
-                    NoticeHost.Show($"没能{item.Title}", error.Length == 0 ? "系统没有接受这个命令" : error, NoticeTone.Warning);
+                    NoticeHost.Show(T("没能{0}", item.Title), error.Length == 0 ? T("系统没有接受这个命令") : error, NoticeTone.Warning);
                 }
 
                 break;
@@ -1689,7 +1700,10 @@ internal sealed partial class LauncherModel
     private void RunKeepAwake(LauncherItem item)
     {
         var command = item.Target[KeepAwakeLauncher.Prefix.Length..];
-        var label = item.Title.StartsWith("保持唤醒 ", StringComparison.Ordinal) ? item.Title["保持唤醒 ".Length..] : item.Title;
+        // 行标题是「保持唤醒 2 小时」：去掉前面那一段（界面语言的和中文的都认，PLAN-v37）
+        var prefix = new[] { T("保持唤醒 {0}", string.Empty), "保持唤醒 " }
+            .FirstOrDefault(head => item.Title.StartsWith(head, StringComparison.Ordinal));
+        var label = prefix is null ? item.Title : item.Title[prefix.Length..];
         switch (command)
         {
             case "stop":
@@ -1755,7 +1769,7 @@ internal sealed partial class LauncherModel
         SettingsService.Save();
         Search(Query);
         ResultsChanged(item.Id);
-        Announce(found.IsOn ? $"已打开「{found.Title}」" : $"已暂停「{found.Title}」");
+        Announce(found.IsOn ? T("已打开「{0}」", found.Title) : T("已暂停「{0}」", found.Title));
     }
 
     /// <summary>Ctrl+Enter（mac ⌘↩）：应用 / 文件在资源管理器中显示（find 反过来是打开）、计算只复制、网址用第二个浏览器打开；
@@ -1831,9 +1845,9 @@ internal sealed partial class LauncherModel
         Close();
         if (LauncherOpeners.Start(item.Target, "runas") is { } error)
         {
-            if (error != "已取消")
+            if (error != LauncherOpeners.Cancelled)
             {
-                NoticeHost.Show($"打不开「{item.Title}」", error, NoticeTone.Error);
+                NoticeHost.Show(T("打不开「{0}」", item.Title), error, NoticeTone.Error);
             }
 
             return;
@@ -1883,11 +1897,11 @@ internal sealed partial class LauncherModel
                 : RunningProcesses.Quit(process.Pid);
         if (error is not null)
         {
-            NoticeHost.Show($"没能{(mode == LauncherMode.Hide ? "最小化" : "结束")}「{process.Label}」", error, NoticeTone.Warning);
+            NoticeHost.Show(mode == LauncherMode.Hide ? T("没能最小化「{0}」", process.Label) : T("没能结束「{0}」", process.Label), error, NoticeTone.Warning);
         }
         else if (mode == LauncherMode.Kill || force)
         {
-            NoticeHost.Show($"已结束 {process.Label}", $"PID {process.Pid}", NoticeTone.Normal);
+            NoticeHost.Show(T("已结束 {0}", process.Label), $"PID {process.Pid}", NoticeTone.Normal);
         }
     }
 
@@ -1899,7 +1913,7 @@ internal sealed partial class LauncherModel
         // 地图预设存的是 mac 的 maps://…，打开时换成 Windows 的地图协议（PLAN-v3 §1.5）。
         if (LauncherOpeners.Start(WebSearch.OpenUrl(target)) is { } error)
         {
-            NoticeHost.Show($"打不开「{item?.Title ?? target}」", error, NoticeTone.Error);
+            NoticeHost.Show(T("打不开「{0}」", item?.Title ?? target), error, NoticeTone.Error);
             return;
         }
 
@@ -1915,7 +1929,7 @@ internal sealed partial class LauncherModel
         Close();
         if (LauncherOpeners.OpenWith(browser, item.Target) is { } error)
         {
-            NoticeHost.Show($"打不开「{item.Title}」", error, NoticeTone.Error);
+            NoticeHost.Show(T("打不开「{0}」", item.Title), error, NoticeTone.Error);
             return;
         }
 
@@ -2007,11 +2021,11 @@ internal sealed partial class LauncherModel
         var result = await SearchIndexStatus.EnableServiceAsync();
         if (result == true)
         {
-            NoticeHost.Show("Windows 搜索已启用", "索引要过一会儿才建好，建好之前结果可能不全", NoticeTone.Normal);
+            NoticeHost.Show(T("Windows 搜索已启用"), T("索引要过一会儿才建好，建好之前结果可能不全"), NoticeTone.Normal);
         }
         else if (result == false)
         {
-            NoticeHost.Show("没能启用 Windows 搜索", "可以在服务管理器里把「Windows Search」设成「自动（延迟启动）」再启动", NoticeTone.Warning);
+            NoticeHost.Show(T("没能启用 Windows 搜索"), T("可以在服务管理器里把「Windows Search」设成「自动（延迟启动）」再启动"), NoticeTone.Warning);
         }
     }
 
@@ -2028,10 +2042,10 @@ internal sealed partial class LauncherModel
         Open(WebSearch.Url(engine, text), null);
     }
 
-    private string? FinderSearchTitle => SearchText is { Length: > 0 } text ? $"在资源管理器里搜索「{text}」" : null;
+    private string? FinderSearchTitle => SearchText is { Length: > 0 } text ? T("在资源管理器里搜索「{0}」", text) : null;
 
     private string? WebSearchTitle
-        => SearchText is { Length: > 0 } text && WebSearch.Primary(Engines) is { } engine ? $"用 {engine.Name} 搜索「{text}」" : null;
+        => SearchText is { Length: > 0 } text && WebSearch.Primary(Engines) is { } engine ? T("用 {0} 搜索「{1}」", WebSearch.DisplayName(engine), text) : null;
 
     /// <summary>Tab：把选中项（右键里是被点的那一项）补进输入框。</summary>
     public void Complete(LauncherItem item)
@@ -2051,7 +2065,9 @@ internal sealed partial class LauncherModel
         Title,
     }
 
-    /// <summary>Ctrl+C 复制什么；内置动作、提示、cb / fy、进程、设置页没有（Ctrl+C 交给输入框）。</summary>
+    /// <summary>
+    /// Ctrl+C 复制什么（中文原文：显示时 T，提示「已复制路径」按它挑，CopiedTitle）；内置动作、提示、cb / fy、进程、设置页没有（Ctrl+C 交给输入框）。
+    /// </summary>
     public string? CopyTitle(LauncherItem item) => item.Kind switch
     {
         LauncherKind.App when !IsStoreApp(item) => "复制路径",
@@ -2062,6 +2078,27 @@ internal sealed partial class LauncherModel
         // 列表脚本的一行（PLAN-v20 L3，mac text.copy）：拷它的值，没有值拷标题；「没有结果」那一行不算
         LauncherKind.Script when IsScriptLine(item) => "复制这一行",
         _ => null,
+    };
+
+    /// <summary>
+    /// 复制完提示的标题：动作名（中文原文）→「已复制路径」（PLAN-v37 C：一句一个键，英文 Copied path；没列到的写「已复制」）。
+    /// </summary>
+    private static string CopiedTitle(string action) => action switch
+    {
+        "复制路径" => T("已复制路径"),
+        "复制网址" => T("已复制网址"),
+        "复制结果" => T("已复制结果"),
+        "复制地址" => T("已复制地址"),
+        "复制这一行" => T("已复制这一行"),
+        "复制为 Markdown 链接" => T("已复制为 Markdown 链接"),
+        "复制标题" => T("已复制标题"),
+        "复制终端写法的路径" => T("已复制终端写法的路径"),
+        "复制原始数字" => T("已复制原始数字"),
+        "复制汇率" => T("已复制汇率"),
+        "复制十进制" => T("已复制十进制"),
+        "复制十六进制" => T("已复制十六进制"),
+        "复制二进制" => T("已复制二进制"),
+        _ => T("已复制"),
     };
 
     /// <summary>列表脚本跑出来的一行（scriptline:0…；-1 是「没有结果 / 出错」那一行）。</summary>
@@ -2099,9 +2136,10 @@ internal sealed partial class LauncherModel
                 CopyFormat.Title => (item.Title, "复制标题"),
                 _ => (IsScriptLine(item) ? item.Payload ?? item.Title : item.Payload ?? item.Target, CopyTitle(item) ?? "复制"),
             };
+
         if (!ClipboardWriter.WriteText(text))
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
@@ -2109,7 +2147,7 @@ internal sealed partial class LauncherModel
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
         Close();
-        NoticeHost.Show("已" + title, LauncherText.MiddleEllipsis(text, 80), NoticeTone.Normal);
+        NoticeHost.Show(CopiedTitle(title), LauncherText.MiddleEllipsis(text, 80), NoticeTone.Normal);
     }
 
     // ---- 收藏和常用
@@ -2145,12 +2183,12 @@ internal sealed partial class LauncherModel
         if (adding && !LauncherHome.CanAddFavorite(VisibleFavorites().Count(favorite => favorite is not null)))
         {
             Beep();
-            ShowBarNotice($"收藏最多 {LauncherHome.FavoriteLimit} 个，先取消一个", null, null, false);
+            ShowBarNotice(T("收藏最多 {0} 个，先取消一个", LauncherHome.FavoriteLimit), null, null, false);
             return;
         }
 
         favorites.Toggle(item.Target, item.Kind.ToString(), item.Title);
-        ShowBarNotice(adding ? "已加入收藏" : "已取消收藏", null, null, true);
+        ShowBarNotice(adding ? T("已加入收藏") : T("已取消收藏"), null, null, true);
         if (IsShowingHome)
         {
             Search(Query);
@@ -2195,7 +2233,7 @@ internal sealed partial class LauncherModel
         Search(Query);
         _forgotten = (item, rows);
         ResultsChanged(null);
-        ShowBarNotice("已从常用中移除", "撤销 Ctrl+Z", UndoForget, false);
+        ShowBarNotice(T("已从常用中移除"), T("撤销 Ctrl+Z"), UndoForget, false);
     }
 
     public bool CanUndoForget => _forgotten is not null && Query.Length == 0;
@@ -2211,7 +2249,7 @@ internal sealed partial class LauncherModel
         _bareHome = false;
         Search(Query);
         ResultsChanged(forgotten.Item.Id);
-        Announce("已撤销移除");
+        Announce(T("已撤销移除"));
     }
 
     // ---- 底栏、副标题、Ctrl+K
@@ -2230,45 +2268,45 @@ internal sealed partial class LauncherModel
                 LauncherMode.Quit => Glyphs.Close,
                 _ => Glyphs.Stop,
             };
-            return ((confirming ? "确认" : string.Empty) + title, glyph,
+            return (confirming ? T("确认{0}", title) : title, glyph,
                 confirming || mode is LauncherMode.Kill or LauncherMode.ForceQuit);
         }
 
         // Ctrl+K 里按过「强制退出」的应用（PLAN-v29 L2）
         if (item.Kind == LauncherKind.App && confirming)
         {
-            return ("确认强制退出", Glyphs.Error, true);
+            return (T("确认强制退出"), Glyphs.Error, true);
         }
 
         if (RevealsOnReturn(item))
         {
-            return ("在资源管理器中显示", Glyphs.Folder, false);
+            return (T("在资源管理器中显示"), Glyphs.Folder, false);
         }
 
         // 「提醒 …」的行（PLAN-v12 N6）：建好提醒 / 暂停 / 打开 / 改一下再建。
         if (item.Kind == LauncherKind.Action && ReminderLauncher.IsReminder(item.Target))
         {
             // 图标给 Segoe 的（动作菜单里是字体图标，画不了功能图标的路径）。
-            return item.Target == ReminderLauncher.NewTarget ? ("建好提醒", Glyphs.Clock, false)
-                : item.Payload == "on" ? ("暂停", Glyphs.Pause, false)
-                : ("打开", Glyphs.Play, false);
+            return item.Target == ReminderLauncher.NewTarget ? (T("建好提醒"), Glyphs.Clock, false)
+                : item.Payload == "on" ? (T("暂停"), Glyphs.Pause, false)
+                : (T("打开"), Glyphs.Play, false);
         }
 
         if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.HintTarget)
         {
-            return ("改一下再建", Glyphs.Edit, false);
+            return (T("改一下再建"), Glyphs.Edit, false);
         }
 
         // 「提醒 每天9点 吃药」（PLAN-v29 E1，mac 4322f41d）
         if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.RepeatTarget)
         {
-            return ("在设置里确认", Glyphs.Clock, false);
+            return (T("在设置里确认"), Glyphs.Clock, false);
         }
 
         // 状态那一行「进入状态屏」；要参数的脚本只打了关键词时「补全关键词」，必填的没填够「先填参数」（mac primaryAction，REVIEW R92）
         if (item.Kind == LauncherKind.Action && item.Target.StartsWith(LauncherActions.StatusPrefix, StringComparison.Ordinal))
         {
-            return ("进入状态屏", Ui.KindTile.GlyphOf(item.Kind, item.Target), false);
+            return (T("进入状态屏"), Ui.KindTile.GlyphOf(item.Kind, item.Target), false);
         }
 
         if (item.Kind == LauncherKind.Script && !item.Target.StartsWith("scriptline:", StringComparison.Ordinal) &&
@@ -2276,12 +2314,12 @@ internal sealed partial class LauncherModel
         {
             if (script.TakesInput && item.Payload is null)
             {
-                return ("补全关键词", Glyphs.Edit, false);
+                return (T("补全关键词"), Glyphs.Edit, false);
             }
 
             if ((item.Payload ?? string.Empty).Split('\u001F', StringSplitOptions.RemoveEmptyEntries).Length < script.RequiredCount)
             {
-                return ("先填参数", Glyphs.Edit, false);
+                return (T("先填参数"), Glyphs.Edit, false);
             }
         }
 
@@ -2295,25 +2333,25 @@ internal sealed partial class LauncherModel
         var confirming = _armed is { CommandKey: true } armed && armed.Id == item.Id;
         if (InTargetMode(item))
         {
-            return CanForceQuit(item) ? ((confirming ? "确认" : string.Empty) + "强制退出", Glyphs.Error, true) : null;
+            return CanForceQuit(item) ? (confirming ? T("确认强制退出") : T("强制退出"), Glyphs.Error, true) : null;
         }
 
         if (LauncherText.IsWebLink(item))
         {
             return LauncherOpeners.OtherBrowsers().FirstOrDefault() is { } browser
-                ? ($"用「{browser.Name}」打开", Glyphs.Globe, false)
+                ? (T("用「{0}」打开", browser.Name), Glyphs.Globe, false)
                 : null;
         }
 
         return item.Kind switch
         {
-            LauncherKind.App when !IsStoreApp(item) => ("打开文件所在位置", Glyphs.Folder, false),
+            LauncherKind.App when !IsStoreApp(item) => (T("打开文件所在位置"), Glyphs.Folder, false),
             LauncherKind.Path => RevealsOnReturn(item)
-                ? ("打开", Glyphs.OpenInNewWindow, false)
-                : ("在资源管理器中显示", Glyphs.Folder, false),
-            LauncherKind.Calculation => ("只复制，不粘贴", Glyphs.Copy, false),
-            LauncherKind.Action when ReminderLauncher.IdOf(item.Target) is not null => ("在设置里编辑", Glyphs.Settings, false),
-            LauncherKind.Ip when item.Payload is not null => ("只复制，不粘贴", Glyphs.Copy, false),
+                ? (T("打开"), Glyphs.OpenInNewWindow, false)
+                : (T("在资源管理器中显示"), Glyphs.Folder, false),
+            LauncherKind.Calculation => (T("只复制，不粘贴"), Glyphs.Copy, false),
+            LauncherKind.Action when ReminderLauncher.IdOf(item.Target) is not null => (T("在设置里编辑"), Glyphs.Settings, false),
+            LauncherKind.Ip when item.Payload is not null => (T("只复制，不粘贴"), Glyphs.Copy, false),
             _ => null,
         };
     }
@@ -2353,13 +2391,13 @@ internal sealed partial class LauncherModel
 
         if (item.Kind == LauncherKind.App && !IsStoreApp(item))
         {
-            actions.Add(new PaletteItem("以管理员身份运行", Glyphs.App, 0, () => RunAsAdmin(item), "Ctrl+Shift+Enter"));
+            actions.Add(new PaletteItem(T("以管理员身份运行"), Glyphs.App, 0, () => RunAsAdmin(item), "Ctrl+Shift+Enter"));
         }
 
         // 文件搜索最后一行「服务没开」（PLAN-v25 F10）：自己去服务管理器里改
         if (item.Kind == LauncherKind.Prompt && item.Target == FileSearchHints.ServiceTarget)
         {
-            actions.Add(new PaletteItem("打开服务管理器", Glyphs.Settings, 1, () =>
+            actions.Add(new PaletteItem(T("打开服务管理器"), Glyphs.Settings, 1, () =>
             {
                 Close();
                 LauncherOpeners.Start("services.msc");
@@ -2372,14 +2410,14 @@ internal sealed partial class LauncherModel
             var first = true;
             foreach (var browser in LauncherOpeners.OtherBrowsers())
             {
-                actions.Add(new PaletteItem($"用「{browser.Name}」打开", Glyphs.Globe, 1, () => OpenWithBrowser(item, browser),
+                actions.Add(new PaletteItem(T("用「{0}」打开", browser.Name), Glyphs.Globe, 1, () => OpenWithBrowser(item, browser),
                     first ? "Ctrl+Enter" : null));
                 first = false;
             }
         }
         else if (item.Kind == LauncherKind.Path && File.Exists(item.Target))
         {
-            actions.Add(new PaletteItem("打开方式…", Glyphs.OpenInNewWindow, 1, () =>
+            actions.Add(new PaletteItem(T("打开方式…"), Glyphs.OpenInNewWindow, 1, () =>
             {
                 Close();
                 LauncherOpeners.ShowOpenWith(item.Target);
@@ -2388,7 +2426,7 @@ internal sealed partial class LauncherModel
 
         if (IsFileRow(item))
         {
-            actions.Add(new PaletteItem("在终端中打开", Glyphs.CommandPrompt, 1, () => OpenInTerminal(item), "Ctrl+T"));
+            actions.Add(new PaletteItem(T("在终端中打开"), Glyphs.CommandPrompt, 1, () => OpenInTerminal(item), "Ctrl+T"));
         }
 
         // 1 正在运行的应用（PLAN-v29 L2）：退出、最小化、强制退出（LauncherModel.Verbs.cs）
@@ -2398,34 +2436,34 @@ internal sealed partial class LauncherModel
         // 计算结果、ip 的 Ctrl+C 和 Ctrl+Enter 一样，不重复列。
         if (item.Kind is not (LauncherKind.Calculation or LauncherKind.Ip) && CopyTitle(item) is { } copyTitle)
         {
-            actions.Add(new PaletteItem(copyTitle, item.Kind is LauncherKind.App or LauncherKind.Path ? Glyphs.Link : Glyphs.Copy, 2,
+            actions.Add(new PaletteItem(T(copyTitle), item.Kind is LauncherKind.App or LauncherKind.Path ? Glyphs.Link : Glyphs.Copy, 2,
                 () => Copy(item), "Ctrl+C"));
         }
 
         if (IsFileRow(item))
         {
-            actions.Add(new PaletteItem("拷贝文件", Glyphs.Copy, 2, () => CopyFiles(new[] { item }), "Ctrl+Shift+C"));
-            actions.Add(new PaletteItem("复制终端写法的路径", Glyphs.CommandPrompt, 2, () => CopyShellPaths(new[] { item }), "Ctrl+Alt+C"));
+            actions.Add(new PaletteItem(T("拷贝文件"), Glyphs.Copy, 2, () => CopyFiles(new[] { item }), "Ctrl+Shift+C"));
+            actions.Add(new PaletteItem(T("复制终端写法的路径"), Glyphs.CommandPrompt, 2, () => CopyShellPaths(new[] { item }), "Ctrl+Alt+C"));
         }
 
         if (web)
         {
-            actions.Add(new PaletteItem("复制为 Markdown 链接", Glyphs.Code, 2, () => Copy(item, CopyFormat.Markdown), "Ctrl+Shift+C"));
-            actions.Add(new PaletteItem("复制标题", Glyphs.Text, 2, () => Copy(item, CopyFormat.Title)));
+            actions.Add(new PaletteItem(T("复制为 Markdown 链接"), Glyphs.Code, 2, () => Copy(item, CopyFormat.Markdown), "Ctrl+Shift+C"));
+            actions.Add(new PaletteItem(T("复制标题"), Glyphs.Text, 2, () => Copy(item, CopyFormat.Title)));
         }
 
         if (item.Kind == LauncherKind.Calculation && Calculator.ResultFor(item.Target, Rates, HomeCurrency) is { } result)
         {
             foreach (var extra in result.Copies)
             {
-                actions.Add(new PaletteItem(extra.Title, Glyphs.Copy, 2, () => Copy(item, calculation: extra), Detail: extra.Text));
+                actions.Add(new PaletteItem(T(extra.Title), Glyphs.Copy, 2, () => Copy(item, calculation: extra), Detail: extra.Text));
             }
         }
 
         // 3 搜索框：提示行的主动作就是补全。
         if (item.Kind != LauncherKind.Prompt && LauncherText.Completion(item) is not null)
         {
-            actions.Add(new PaletteItem("补全到搜索框", Glyphs.ChevronRight, 3, () => Complete(item), "Tab"));
+            actions.Add(new PaletteItem(T("补全到搜索框"), Glyphs.ChevronRight, 3, () => Complete(item), "Tab"));
         }
 
         if (FinderSearchTitle is { } finder)
@@ -2442,38 +2480,38 @@ internal sealed partial class LauncherModel
         if (CanFavorite(item))
         {
             var favorite = IsFavorite(item);
-            actions.Add(new PaletteItem(favorite ? "取消收藏" : "加入收藏", favorite ? Glyphs.FavoriteFilled : Glyphs.Favorite, 4,
+            actions.Add(new PaletteItem(favorite ? T("取消收藏") : T("加入收藏"), favorite ? Glyphs.FavoriteFilled : Glyphs.Favorite, 4,
                 () => ToggleFavorite(item), "Ctrl+D"));
         }
 
         if (IsCommon(item))
         {
-            actions.Add(new PaletteItem("从常用中移除", Glyphs.Remove, 4, () => Forget(item), "Ctrl+Delete"));
+            actions.Add(new PaletteItem(T("从常用中移除"), Glyphs.Remove, 4, () => Forget(item), "Ctrl+Delete"));
         }
 
         // 系统文件夹本身、Windows / Program Files 里的不给（PLAN-v30 §3，mac canTrash）
         if (item.IsFileResult && LauncherOpeners.CanRecycle(item.Target))
         {
-            actions.Add(new PaletteItem("移到回收站", Glyphs.Delete, 4, () => MoveToRecycleBin(item), Danger: true));
+            actions.Add(new PaletteItem(T("移到回收站"), Glyphs.Delete, 4, () => MoveToRecycleBin(item), Danger: true));
         }
 
         // 便携软件（PLAN-v18 §6 A4 A5）：搜到的 exe 能加成启动器的应用；不想看到的应用藏起来（设置 › 启动器 › 应用 里能恢复）
         if (item.IsFileResult && item.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
-            actions.Add(new PaletteItem("添加到启动器的应用", Glyphs.Add, 4, () => AddToApps(item)));
+            actions.Add(new PaletteItem(T("添加到启动器的应用"), Glyphs.Add, 4, () => AddToApps(item)));
         }
 
         if (item.Kind == LauncherKind.App)
         {
-            actions.Add(new PaletteItem("从启动器里隐藏", Glyphs.Remove, 4, () => HideApp(item)));
+            actions.Add(new PaletteItem(T("从启动器里隐藏"), Glyphs.Remove, 4, () => HideApp(item)));
         }
 
         // 自己的脚本（PLAN-v18 L1 第 8 批，mac ⌘E / 在访达中显示）：用编辑器改（Ctrl+E）、在资源管理器里找到它；自带的没有文件
         if (item.Kind == LauncherKind.Script &&
             Scripts.FirstOrDefault(script => string.Equals(script.Path, item.Target, StringComparison.OrdinalIgnoreCase)) is { IsBundled: false } own)
         {
-            actions.Add(new PaletteItem("编辑脚本", Glyphs.Edit, 1, () => EditScript(item), "Ctrl+E"));
-            actions.Add(new PaletteItem("在资源管理器中显示", Glyphs.Folder, 1, () =>
+            actions.Add(new PaletteItem(T("编辑脚本"), Glyphs.Edit, 1, () => EditScript(item), "Ctrl+E"));
+            actions.Add(new PaletteItem(T("在资源管理器中显示"), Glyphs.Folder, 1, () =>
             {
                 HidePanel();
                 LauncherOpeners.Reveal(own.Path);
@@ -2485,14 +2523,14 @@ internal sealed partial class LauncherModel
         if (CommandIdFor(item) is { } commandId && LauncherCommandKeys.Rows.Any(row => row.Id == commandId))
         {
             var isScript = item.Kind == LauncherKind.Script;
-            actions.Add(new PaletteItem("改别名…", Glyphs.Edit, isScript ? 1 : 4, () =>
+            actions.Add(new PaletteItem(T("改别名…"), Glyphs.Edit, isScript ? 1 : 4, () =>
             {
                 HidePanel();
                 ShellRuntime.Instance?.FocusCommand(commandId);
             }));
             if (isScript)
             {
-                actions.Add(new PaletteItem("关掉这条命令", Glyphs.Remove, 1, () => DisableCommand(commandId, item.Title)));
+                actions.Add(new PaletteItem(T("关掉这条命令"), Glyphs.Remove, 1, () => DisableCommand(commandId, item.Title)));
             }
         }
 
@@ -2501,11 +2539,11 @@ internal sealed partial class LauncherModel
         if (CommandIdFor(item) is { } homeId && LauncherCommandKeys.Rows.Any(row => row.Id == homeId))
         {
             var pinned = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands).Contains(homeId);
-            actions.Add(new PaletteItem(pinned ? "从主界面拿掉" : "放到主界面", Glyphs.Home, 4, () =>
+            actions.Add(new PaletteItem(pinned ? T("从主界面拿掉") : T("放到主界面"), Glyphs.Home, 4, () =>
             {
                 SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, homeId, !pinned);
                 SettingsService.Save();
-                NoticeHost.Show(pinned ? "已从主界面拿掉" : "已放到主界面", string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(pinned ? T("已从主界面拿掉") : T("已放到主界面"), string.Empty, NoticeTone.Normal);
             }));
         }
 
@@ -2533,8 +2571,8 @@ internal sealed partial class LauncherModel
     {
         LauncherCommandKeys.SetOn(id, false);
         Search(Query);
-        NoticeHost.Show($"已关掉「{title}」", "设置 › 启动器「命令和别名」里能再打开", NoticeTone.Normal,
-            new NoticeAction("撤销", () =>
+        NoticeHost.Show(T("已关掉「{0}」", title), T("设置 › 启动器「命令和别名」里能再打开"), NoticeTone.Normal,
+            new NoticeAction(T("撤销"), () =>
             {
                 LauncherCommandKeys.SetOn(id, true);
                 // 收起着就不搜（留着的查询可能正好会跑一个列表脚本）；下次呼出自己会搜
@@ -2624,7 +2662,7 @@ internal sealed partial class LauncherModel
                 });
             }
 
-            return rows.Count > 0 ? rows : new List<LauncherItem> { ListNote(script, "没有结果") };
+            return rows.Count > 0 ? rows : new List<LauncherItem> { ListNote(script, L10n.Id("script.noResults", "没有结果")) };
         }
 
         if (invocation.IsMissing)
@@ -2633,7 +2671,7 @@ internal sealed partial class LauncherModel
         }
 
         StartList(script, invocation.Arguments, key);
-        return new List<LauncherItem> { ListNote(script, "正在运行…") };
+        return new List<LauncherItem> { ListNote(script, T("正在运行…")) };
     }
 
     private LauncherItem ListNote(ScriptCommand script, string text) => new()
@@ -2671,7 +2709,7 @@ internal sealed partial class LauncherModel
 
                 var failure = outcome.Succeeded
                     ? null
-                    : outcome.Reason ?? ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? $"退出码 {outcome.ExitCode}";
+                    : outcome.Reason ?? ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? T("退出码 {0}", outcome.ExitCode);
                 var lines = ScriptText.Lines(outcome.Output, script.Folder);
                 dispatcher?.TryEnqueue(() =>
                 {
@@ -2714,7 +2752,7 @@ internal sealed partial class LauncherModel
             HidePanel();
             if (LauncherOpeners.Start(open) is { } error)
             {
-                NoticeHost.Show("打不开", error, NoticeTone.Warning);
+                NoticeHost.Show(T("打不开"), error, NoticeTone.Warning);
             }
 
             return;
@@ -2753,7 +2791,7 @@ internal sealed partial class LauncherModel
         if (arguments.Length < script.RequiredCount || script.InvalidChoice(arguments) is not null)
         {
             Beep();
-            Announce(arguments.Length < script.RequiredCount ? $"还要填「{script.Arguments[arguments.Length].Placeholder}」" : "选项里没有这个");
+            Announce(arguments.Length < script.RequiredCount ? T("还要填「{0}」", script.Arguments[arguments.Length].Placeholder) : T("选项里没有这个"));
             return;
         }
 
@@ -2788,7 +2826,7 @@ internal sealed partial class LauncherModel
         AppCatalog.Instance?.Remove(item.Target);
         Results = Results.Where(row => row.Id != item.Id).ToList();
         ResultsChanged(null);
-        NoticeHost.Show($"已从启动器里隐藏「{item.Title}」", "设置 › 启动器 › 应用 里能恢复", NoticeTone.Normal);
+        NoticeHost.Show(T("已从启动器里隐藏「{0}」", item.Title), T("设置 › 启动器 › 应用 里能恢复"), NoticeTone.Normal);
     }
 
     /// <summary>「添加到启动器的应用」：这个 exe 记进应用文件夹那一节（单个程序），重新扫一遍应用。</summary>
@@ -2803,7 +2841,7 @@ internal sealed partial class LauncherModel
         SettingsService.Current.LauncherAppFolders = folders;
         SettingsService.Save();
         AppCatalog.Instance?.Rescan();
-        NoticeHost.Show($"已添加「{Path.GetFileNameWithoutExtension(item.Target)}」", "过一会儿就能当应用搜到", NoticeTone.Normal);
+        NoticeHost.Show(T("已添加「{0}」", Path.GetFileNameWithoutExtension(item.Target)), T("过一会儿就能当应用搜到"), NoticeTone.Normal);
     }
 
     /// <summary>
@@ -2814,26 +2852,26 @@ internal sealed partial class LauncherModel
     {
         if (LauncherOpeners.Recycle(item.Target, out var recycled) is { } error)
         {
-            NoticeHost.Show("没能移到回收站", error, NoticeTone.Error);
+            NoticeHost.Show(T("没能移到回收站"), error, NoticeTone.Error);
             return;
         }
 
         if (recycled is null)
         {
-            NoticeHost.Show($"已移到回收站「{item.Title}」", "在回收站里能还原", NoticeTone.Normal);
+            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), T("在回收站里能还原"), NoticeTone.Normal);
         }
         else
         {
             var name = Path.GetFileName(recycled.Original);
-            NoticeHost.Show($"已移到回收站「{item.Title}」", string.Empty, NoticeTone.Normal, new NoticeAction("撤销", () =>
+            NoticeHost.Show(T("已移到回收站「{0}」", item.Title), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
             {
                 if (LauncherOpeners.PutBack(recycled) is { } problem)
                 {
-                    NoticeHost.Show($"没能放回「{name}」", problem, NoticeTone.Warning);
+                    NoticeHost.Show(T("没能放回「{0}」", name), problem, NoticeTone.Warning);
                     return;
                 }
 
-                NoticeHost.Show($"已放回「{name}」", string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("已放回「{0}」", name), string.Empty, NoticeTone.Normal);
                 AfterPutBack();
             }));
         }

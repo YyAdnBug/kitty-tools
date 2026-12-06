@@ -157,8 +157,17 @@ public static partial class ExchangeRates
         return NameTable.Value.TryGetValue(key, out var code) ? code : null;
     }
 
-    /// <summary>货币的中文名（结果右侧小字写它）：「人民币」「新台币」「沙特里亚尔」；不认识的原样。</summary>
-    public static string Name(string code) => Currencies.TryGetValue(code, out var currency) ? currency.Chinese : code;
+    /// <summary>
+    /// 货币名（结果右侧小字、候选的标题写它）：按界面语言——中文「人民币」「新台币」，英文「Chinese Yuan」（PLAN-v37 C，mac name(code)）；不认识的原样。
+    /// </summary>
+    public static string Name(string code)
+        => Currencies.TryGetValue(code, out var currency) ? L10n.IsEnglish ? currency.English : currency.Chinese : code;
+
+    /// <summary>货币的中文名（补全进搜索框的写它：换算按中文名认得最全）；不认识的原样。</summary>
+    public static string ChineseName(string code) => Currencies.TryGetValue(code, out var currency) ? currency.Chinese : code;
+
+    /// <summary>用法提示里的示例（mac launcher.currencyExample）：中文、英文都能直接算（单测管）。</summary>
+    public static string Example => L10n.Id("launcher.currencyExample", "100 美元 转 日元");
 
     private sealed record Side(double? Amount, string Code);
 
@@ -315,9 +324,9 @@ public static partial class ExchangeRates
         {
             Kind = LauncherKind.Prompt,
             Target = PromptTarget,
-            Title = "汇率换算…",
-            Subtitle = "输入「100 美元 转 日元」，Enter 或 Tab 填进示例",
-            Completion = "100 美元 转 日元",
+            Title = T("汇率换算…"),
+            Subtitle = T("输入「{0}」，Enter 或 Tab 填进示例", Example),
+            Completion = Example,
         };
         return LauncherMatch.PromptMatch(query, Keywords) switch
         {
@@ -433,13 +442,14 @@ public static partial class ExchangeRates
         var prefix = before.Trim();
         var joiner = partial.Length == 0 || (before.Length > 0 && char.IsWhiteSpace(before[^1])) ? " " : string.Empty;
         var typedLetters = key.Length > 0 && key.All(character => character < 0x80);
+        // 英文界面里标题就是英文名：副标题只写代码（mac）；补全进去的是代码或中文名（换算认得）
         return codes.Select(code => new LauncherItem
         {
             Kind = LauncherKind.Prompt,
             Target = SuggestionPrefix + code,
             Title = Name(code),
-            Subtitle = $"{code} · {Currencies[code].English}",
-            Completion = prefix + joiner + (typedLetters ? code : Name(code)),
+            Subtitle = Name(code) == Currencies[code].English ? code : $"{code} · {Currencies[code].English}",
+            Completion = prefix + joiner + (typedLetters ? code : ChineseName(code)),
         }).ToList();
     }
 
@@ -493,7 +503,7 @@ public static partial class ExchangeRates
                 new CalcCopy("复制原始数字", plain),
                 new CalcCopy("复制汇率", $"1 {request.From} = {Calculator.Quantity(rate, grouped: false)} {to}"),
             },
-            $"{Name(to)} · {date} 汇率");
+            T("{0} · {1} 汇率", Name(to), date));
     }
 
     /// <summary>
@@ -524,9 +534,9 @@ public static partial class ExchangeRates
     {
         Kind = LauncherKind.Calculation,
         Target = query,
-        Title = failed ? "没取到汇率，检查一下网络" : "正在取汇率…",
-        Subtitle = "汇率",
-        Note = "汇率",
+        Title = failed ? T("没取到汇率，检查一下网络") : T("正在取汇率…"),
+        Subtitle = L10n.Id("launcher.kind.rates", "汇率"),
+        Note = L10n.Id("launcher.kind.rates", "汇率"),
     };
 
     // MARK: 表的编解码

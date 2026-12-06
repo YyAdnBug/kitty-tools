@@ -8,17 +8,17 @@ public readonly record struct FooterVerb(string Text, bool Danger);
 public static class PanelFooterText
 {
     /// <summary>按住 Shift 时剪贴板底栏左边换成这一句。</summary>
-    public const string ShiftHint = "Shift+Enter 粘贴为纯文本";
+    public static string ShiftHint => T("Shift+Enter 粘贴为纯文本");
 
     /// <summary>打开「默认粘贴为纯文本」后 Shift+Enter 是保留格式（mac 体检 A5）。</summary>
-    public const string ShiftHintRich = "Shift+Enter 保留格式粘贴";
+    public static string ShiftHintRich => T("Shift+Enter 保留格式粘贴");
 
     /// <summary>剪贴板底栏左边：「N 条」，暂停记录时前面加「⏸ 已暂停记录 ·」。</summary>
     public static string ClipStatus(int count, bool paused)
-        => paused ? $"⏸ 已暂停记录 · {count} 条" : $"{count} 条";
+        => paused ? T("⏸ 已暂停记录 · {0} 条", count) : T("{0} 条", count);
 
     /// <summary>多选时左边的字。</summary>
-    public static string ClipSelected(int count) => $"已选 {count} 条";
+    public static string ClipSelected(int count) => T("已选 {0} 条", count);
 
     /// <summary>
     /// 呼出剪贴板面板时说一次上次以来没记下来的复制（PLAN-v29 C3，mac ClipboardPanelModel.skippedText，003b3778）：
@@ -26,41 +26,42 @@ public static class PanelFooterText
     /// </summary>
     public static string? ClipSkipped(int sensitive, int tooLarge) => (sensitive > 0, tooLarge > 0) switch
     {
-        (true, true) => $"刚才有 {sensitive + tooLarge} 条没有记录：疑似密钥或卡号、超过 5 MB",
-        (true, false) => $"刚才有 {sensitive} 条疑似密钥或卡号没有记录",
-        (false, true) => $"刚才有 {tooLarge} 条超过 5 MB 的文字没有记录",
+        (true, true) => T("刚才有 {0} 条没有记录：疑似密钥或卡号、超过 5 MB", sensitive + tooLarge),
+        (true, false) => T("刚才有 {0} 条疑似密钥或卡号没有记录", sensitive),
+        (false, true) => T("刚才有 {0} 条超过 5 MB 的文字没有记录", tooLarge),
         _ => null,
     };
 
     /// <summary>启动器的种类名：行尾和底栏左边是同一个字（照 mac kindTitle）。文件按扩展名（文件夹写「文件夹」）。</summary>
     public static string LauncherKindName(LauncherKind kind, string target) => kind switch
     {
-        LauncherKind.App => "应用",
-        LauncherKind.Setting => "设置",
-        LauncherKind.Command => "系统",
-        LauncherKind.Action => "命令",
-        LauncherKind.Url => "网址",
+        // 显式键照 mac launcher.kind.*（PLAN-v37 C：同一个中文在别处英文不一样，「设置」「命令」「系统」）
+        LauncherKind.App => L10n.Id("launcher.kind.app", "应用"),
+        LauncherKind.Setting => L10n.Id("launcher.kind.settings", "设置"),
+        LauncherKind.Command => L10n.Id("launcher.kind.system", "系统"),
+        LauncherKind.Action => L10n.Id("launcher.kind.command", "命令"),
+        LauncherKind.Url => L10n.Id("launcher.kind.url", "网址"),
         LauncherKind.Path => LauncherText.FileKindTitle(target, target.EndsWith('\\')),
-        LauncherKind.Search => "搜索",
-        LauncherKind.Calculation => "计算",
-        LauncherKind.Clip => "剪贴板",
-        LauncherKind.Translate => "翻译",
-        LauncherKind.Process => "进程",
-        LauncherKind.Ip => "网络",
-        LauncherKind.Script => "脚本",
+        LauncherKind.Search => L10n.Id("launcher.kind.search", "搜索"),
+        LauncherKind.Calculation => L10n.Id("launcher.kind.calculation", "计算"),
+        LauncherKind.Clip => L10n.Id("launcher.kind.clipboard", "剪贴板"),
+        LauncherKind.Translate => L10n.Id("launcher.kind.translate", "翻译"),
+        LauncherKind.Process => L10n.Id("launcher.kind.process", "进程"),
+        LauncherKind.Ip => L10n.Id("launcher.kind.network", "网络"),
+        LauncherKind.Script => L10n.Id("launcher.kind.script", "脚本"),
         // 前台程序的菜单项（PLAN-v32，mac launcher.kind.menuItem）
-        LauncherKind.MenuItem => "菜单项",
-        LauncherKind.Prompt when target.StartsWith("system-", StringComparison.Ordinal) => "系统",
+        LauncherKind.MenuItem => L10n.Id("launcher.kind.menuItem", "菜单项"),
+        LauncherKind.Prompt when target.StartsWith("system-", StringComparison.Ordinal) => L10n.Id("launcher.kind.system", "系统"),
         // 脚本下拉参数的选项（PLAN-v18 L1）
-        LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => "选项",
-        LauncherKind.Prompt when target == "translate-fy" => "翻译",
-        LauncherKind.Prompt when target == ExchangeRates.PromptTarget => "汇率",
-        LauncherKind.Prompt when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => "货币",
-        LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => "保持唤醒",
-        LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => "插件",
+        LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => L10n.Id("launcher.kind.option", "选项"),
+        LauncherKind.Prompt when target == "translate-fy" => L10n.Id("launcher.kind.translate", "翻译"),
+        LauncherKind.Prompt when target == ExchangeRates.PromptTarget => L10n.Id("launcher.kind.rates", "汇率"),
+        LauncherKind.Prompt when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => L10n.Id("launcher.kind.currency", "货币"),
+        LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => L10n.Id("launcher.kind.keepAwake", "保持唤醒"),
+        LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => L10n.Id("launcher.kind.plugin", "插件"),
         // 文件搜索的说明行、普通搜索兜底里的「在文件里找」（PLAN-v25 F9、F15）
-        LauncherKind.Prompt when target == FileSearchHints.FallbackTarget || FileSearchHints.IsHint(target) => "文件",
-        LauncherKind.Prompt => "搜索",
+        LauncherKind.Prompt when target == FileSearchHints.FallbackTarget || FileSearchHints.IsHint(target) => L10n.Id("launcher.kind.file", "文件"),
+        LauncherKind.Prompt => L10n.Id("launcher.kind.search", "搜索"),
         _ => string.Empty,
     };
 
@@ -73,34 +74,34 @@ public static class PanelFooterText
     {
         var verb = kind switch
         {
-            LauncherKind.Action or LauncherKind.Command or LauncherKind.Script => "运行",
-            LauncherKind.Url => "打开网址",
-            LauncherKind.Search => "搜索",
-            LauncherKind.Calculation or LauncherKind.Ip => "粘贴",
-            LauncherKind.Clip => target.Length == 0 ? "打开" : "搜索",
-            LauncherKind.Translate => "翻译",
-            LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => "选这个",
+            LauncherKind.Action or LauncherKind.Command or LauncherKind.Script => T("运行"),
+            LauncherKind.Url => T("打开网址"),
+            LauncherKind.Search => T("搜索"),
+            LauncherKind.Calculation or LauncherKind.Ip => T("粘贴"),
+            LauncherKind.Clip => target.Length == 0 ? T("打开") : T("搜索"),
+            LauncherKind.Translate => T("翻译"),
+            LauncherKind.Prompt when target.StartsWith("script-option:", StringComparison.Ordinal) => T("选这个"),
             // 保持唤醒那几行、「添加…插件」（PLAN-v20 K1 K2）
-            LauncherKind.Prompt when target == KeepAwakeLauncher.Prefix + "stop" => "停止",
-            LauncherKind.Prompt when target == KeepAwakeLauncher.Prefix + "hint" => "改一下",
-            LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => "开始",
-            LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => "去设置里添加",
+            LauncherKind.Prompt when target == KeepAwakeLauncher.Prefix + "stop" => T("停止"),
+            LauncherKind.Prompt when target == KeepAwakeLauncher.Prefix + "hint" => T("改一下"),
+            LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => T("开始"),
+            LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => T("去设置里添加"),
             // 汇率的用法提示「填进示例」、货币候选「补全货币」（mac primaryAction，REVIEW R92）
-            LauncherKind.Prompt when target == ExchangeRates.PromptTarget => "填进示例",
-            LauncherKind.Prompt when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => "补全货币",
-            LauncherKind.Prompt when target == FileSearchHints.FallbackTarget => "搜文件",
-            LauncherKind.Prompt when target == FileSearchHints.ServiceTarget => "启用",
-            LauncherKind.Prompt when target == FileSearchHints.SettingsTarget => "打开设置",
-            LauncherKind.Prompt when target == FileSearchHints.NoneTarget => "知道了",
-            LauncherKind.Prompt => "补全关键词",
-            LauncherKind.Process => "结束",
+            LauncherKind.Prompt when target == ExchangeRates.PromptTarget => T("填进示例"),
+            LauncherKind.Prompt when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => T("补全货币"),
+            LauncherKind.Prompt when target == FileSearchHints.FallbackTarget => T("搜文件"),
+            LauncherKind.Prompt when target == FileSearchHints.ServiceTarget => L10n.Id("launcher.enable", "启用"),
+            LauncherKind.Prompt when target == FileSearchHints.SettingsTarget => T("打开设置"),
+            LauncherKind.Prompt when target == FileSearchHints.NoneTarget => T("知道了"),
+            LauncherKind.Prompt => T("补全关键词"),
+            LauncherKind.Process => L10n.Id("launcher.endProcess", "结束"),
             // 前台程序的菜单项（PLAN-v32，mac launcher.menuItem.press）
-            LauncherKind.MenuItem => "执行",
-            _ => "打开",
+            LauncherKind.MenuItem => L10n.Id("launcher.menuItem.press", "执行"),
+            _ => T("打开"),
         };
         if (armed)
         {
-            return new FooterVerb(kind == LauncherKind.Command && title.Length > 0 ? "确认" + title : "确认" + verb, Danger: true);
+            return new FooterVerb(T("确认{0}", kind == LauncherKind.Command && title.Length > 0 ? title : verb), Danger: true);
         }
 
         return new FooterVerb(verb, Danger: false);

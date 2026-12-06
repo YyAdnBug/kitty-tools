@@ -205,18 +205,23 @@ internal static class ShortcutsSheet
         return list;
     }
 
-    /// <summary>搜索：说明、按键、组名里都要有每一个词；整组标题命中就整组留着。</summary>
+    /// <summary>
+    /// 搜索：说明、按键、组名里都要有每一个词；整组标题命中就整组留着。
+    /// 搜索中英都认（PLAN-v37 C，mac ShortcutsSheet.matching）：组名、说明、动作名都拿当前语言 + 中文原文 + 英文去对（L10n.SearchText；
+    /// 交进来的是中文原文，显示时才翻）。
+    /// </summary>
     private static ShortcutGroup? Filter(ShortcutGroup group, string query)
     {
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        bool Hits(string text) => words.All(word => (group.Title + " " + text).Contains(word, StringComparison.OrdinalIgnoreCase));
+        var title = L10n.SearchText(group.Title);
+        bool Hits(string text) => words.All(word => (title + " " + text).Contains(word, StringComparison.OrdinalIgnoreCase));
         if (Hits(string.Empty))
         {
             return group;
         }
 
-        var globals = group.Globals.Where(action => Hits(GlobalTitle(action) + " " + GlobalKeys(action))).ToList();
-        var entries = group.Entries.Where(entry => Hits(entry.Text + " " + string.Join(' ', entry.Keys))).ToList();
+        var globals = group.Globals.Where(action => Hits(L10n.SearchText(GlobalTitle(action)) + " " + GlobalKeys(action))).ToList();
+        var entries = group.Entries.Where(entry => Hits(L10n.SearchText(entry.Text) + " " + string.Join(' ', entry.Keys))).ToList();
         return globals.Count + entries.Count == 0 ? null : group with { Globals = globals, Entries = entries };
     }
 
