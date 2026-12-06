@@ -32,6 +32,40 @@ internal static class KindTile
     }
 
     /// <summary>
+    /// 单色的色块（PLAN-v29 M1 主界面「图标：单色」，mac KindTile mono）：中性灰底、符号用正文色 80%、细描边，不带家族色。mono 为 false 同上。
+    /// </summary>
+    public static Border Create(string family, string? glyph, double size, bool mono)
+    {
+        if (!mono)
+        {
+            return Create(family, glyph, size);
+        }
+
+        var symbol = Symbol(glyph ?? Glyphs.App, size, Colors.White);
+        var ink = Theme.PrimaryText();
+        if (symbol is FontIcon icon)
+        {
+            icon.Foreground = ink;
+        }
+        else if (symbol is Viewbox { Child: Microsoft.UI.Xaml.Shapes.Path path })
+        {
+            path.Fill = ink;
+        }
+
+        symbol.Opacity = 0.8;
+        return new Border
+        {
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(size * 0.225),
+            Background = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 128, 128, 128)),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128)),
+            BorderThickness = new Thickness(0.5),
+            Child = symbol,
+        };
+    }
+
+    /// <summary>
     /// 色块里的符号：功能图标（<see cref="FeatureIcons"/>）画成路径，24 格放进色块的 0.6（同 mac KindTile：20 → 12、24 → 14.4、
     /// 32 → 19.2）；Segoe 字形照旧，字号是色块的一半。
     /// </summary>

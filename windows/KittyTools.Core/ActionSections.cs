@@ -1,0 +1,62 @@
+// 全局动作的分节（PLAN-v29 M1 M4，照 mac Shell/HotKeyCenter.swift 的 HotKeyAction.sections / visibleSections）：主界面的格子、
+// 托盘右键菜单按这一份分节、同名同序。编号是 Windows 的动作名（App/HotKeyDefaults.cs 的 HotKeyActions；mac 的 screenRecord、
+// recognizeText、screenshotLastRegion 这里叫 record、ocr、screenshotLast），所以主界面那五个设置只在 Windows 之间同步。
+// 表里先写上了这一版还没有的动作：片段 snippets（PLAN-v29 第 2 批，mac 的位置：剪贴板和启动器中间）、记下选中的字 noteFromSelection
+// （第 8 批，mac 在便签那一节最后）。App 传进来的 isOn 对不认识的动作给 false，它们不出现；那两批并进来就落在这里写的位置。
+// ponytail: 快捷键页（Settings/SettingsWindow.cs 的 VisibleHotKeySections）还是自己那一份同样的表，改分节时两处一起改；以后让它也读这里。
+namespace KittyTools.Core;
+
+/// <summary>一节：标题（节里有的功能关掉一部分时换成剩下的功能名）、动作（按表里的先后）。</summary>
+public sealed record ActionSection(string Title, IReadOnlyList<string> Actions);
+
+public static class ActionSections
+{
+    /// <summary>全部的节（快捷键页、托盘、主界面同名同序）。</summary>
+    public static readonly IReadOnlyList<ActionSection> All = new ActionSection[]
+    {
+        new("剪贴板与启动器", new[] { "clipboard", "snippets", "launcher" }),
+        new("翻译", new[] { "selectionTranslate", "inputTranslate", "translateReplace", "screenshotTranslate" }),
+        new("截图与录制", new[]
+        {
+            "screenshot", "screenshotLast", "delayedScreenshot", "ocr", "record", "audioRecord", "recordPause", "pinClipboard", "shotHistory",
+        }),
+        new("便签", new[] { "noteCapture", "noteNew", "noteAll", "noteDeck", "noteFromSelection" }),
+        new("提醒", new[] { "reminderNew" }),
+        new("状态屏", new[] { "statusScreen" }),
+        new("保持唤醒", new[] { "keepAwake" }),
+        new("主界面", new[] { "home" }),
+    };
+
+    /// <summary>
+    /// 这一刻的节（mac visibleSections）：isOn 给 false 的动作去掉、空了的节去掉；featureOf 给动作归的功能名（null = 不归哪个功能，
+    /// 或者这一版没有这个动作）。一节里的功能不止一个、只剩一个开着时节名换成它的名字（「截图」「录制」）；三个只剩两个时两个名字
+    /// 连起来（「片段与启动器」）。
+    /// </summary>
+    public static List<ActionSection> Visible(Func<string, bool> isOn, Func<string, string?> featureOf)
+    {
+        var result = new List<ActionSection>();
+        foreach (var section in All)
+        {
+            var actions = section.Actions.Where(isOn).ToList();
+            if (actions.Count == 0)
+            {
+                continue;
+            }
+
+            var owners = Owners(section.Actions, featureOf);
+            var left = Owners(actions, featureOf);
+            var title = owners.Count > 1 && left.Count == 1
+                ? left[0]
+                : owners.Count > 2 && left.Count == 2
+                    ? left[0] + "与" + left[1]
+                    : section.Title;
+            result.Add(new ActionSection(title, actions));
+        }
+
+        return result;
+    }
+
+    /// <summary>这几个动作归的功能：按出现的先后、不重复。</summary>
+    private static List<string> Owners(IEnumerable<string> actions, Func<string, string?> featureOf)
+        => actions.Select(featureOf).OfType<string>().Distinct().ToList();
+}

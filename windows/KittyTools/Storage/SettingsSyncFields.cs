@@ -101,6 +101,12 @@ internal static class SettingsSyncFields
         Flag("PanelSqueezeEntrance", s => s.PanelSqueezeEntrance, (s, v) => s.PanelSqueezeEntrance = v);
         Flag("UpdateInstallOnQuit", s => s.UpdateInstallOnQuit, (s, v) => s.UpdateInstallOnQuit = v);
         Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "top" ? "top" : "bottom");
+        // 主界面（PLAN-v29 M1 M2）：一行一个编号的字照存，读的时候 HomeLayout.Ids 再过一遍
+        Text("HomeOrder", s => s.HomeOrder, (s, v) => s.HomeOrder = v ?? string.Empty);
+        Text("HomeHidden", s => s.HomeHidden, (s, v) => s.HomeHidden = v ?? string.Empty);
+        Flag("HomeGrouped", s => s.HomeGrouped, (s, v) => s.HomeGrouped = v);
+        Text("HomeIconStyle", s => s.HomeIconStyle, (s, v) => s.HomeIconStyle = v is "mono" ? "mono" : "color");
+        Text("HomeCommands", s => s.HomeCommands, (s, v) => s.HomeCommands = v ?? string.Empty);
 
         // 剪贴板
         Number("ClipboardRetentionDays", s => s.ClipboardRetentionDays, (s, v) => s.ClipboardRetentionDays = v);

@@ -1082,6 +1082,9 @@ internal sealed partial class SettingsWindow : Window
             case SettingsIndex.Advanced:
                 BuildGeneralAdvanced();
                 return;
+            case "home":
+                BuildGeneralHome();
+                return;
         }
 
         _content.Children.Add(Header("通用", "这台电脑上 Kitty Tools 的样子、提示和启动"));
@@ -1099,6 +1102,7 @@ internal sealed partial class SettingsWindow : Window
         var addedPlugins = Features.Plugins.Where(Features.IsOn).Select(Features.Title).ToList();
         Anchor("general.plugins", AddSubpageRow("插件", string.Empty, () => BuildPage("plugins"),
             new SettingsSummary.RowValue(addedPlugins.Count == 0 ? "没添加" : string.Join("、", addedPlugins))));
+        AddHomeRow(); // 主界面 ›（PLAN-v29 M1，SettingsWindow.Home.cs）
         BuildGeneralRest();
     }
 

@@ -60,6 +60,8 @@ public static class SettingsIndex
         new SettingsSubpage("launcher", "script-guide", "怎么写脚本"),
         new SettingsSubpage("launcher", "commands", "命令和别名"),
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
+        // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
+        new SettingsSubpage("general", "home", "主界面"),
     };
 
     /// <summary>子页的上一层（怎么写脚本 → 脚本命令；别的都回到页本身 = null）。</summary>
@@ -246,6 +248,10 @@ public static class SettingsIndex
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
         Row("general.notice", A, "提示显示在", "提示,轻提示,通知,灵动岛,刘海,顶部,底部", "NoticePosition");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
+        // 主界面（PLAN-v29 M1 M2，mac general.homeIcons / homeGrouped / homeTiles）
+        Row("general.homeIcons", "home", "主界面的图标", "主界面,彩色,单色,颜色", "HomeIconStyle");
+        Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
+        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden", "HomeCommands");
 
         // 剪贴板
         Row("clipboard.retention", null, "保留普通历史", "历史,天数,保留,永久", "ClipboardRetentionDays");

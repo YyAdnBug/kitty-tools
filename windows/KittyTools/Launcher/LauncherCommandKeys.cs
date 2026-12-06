@@ -58,6 +58,13 @@ internal static class LauncherCommandKeys
         }
     }
 
+    /// <summary>
+    /// 这一条此刻按得动（PLAN-v29 M2，mac canRunHotKey）：启动器开着、这条开着、表里有它（脚本这台电脑上有）。
+    /// 主界面放上来的命令格子只在这时出现，点了就是 Run。
+    /// </summary>
+    public static bool CanRun(string id)
+        => Features.IsOn(Feature.Launcher) && Settings.IsOn(id) && Rows.Any(row => row.Id == id);
+
     public static void Run(string id)
     {
         var settings = Settings;
@@ -67,7 +74,8 @@ internal static class LauncherCommandKeys
         }
 
         var alias = settings.Alias(id, row.Keyword);
-        Log.Info($"launcher.command-hotkey {id}");
+        // 脚本的编号里是路径，日志里不写（AGENTS 红线）
+        Log.Info($"launcher.command-hotkey {(id.StartsWith("script:", StringComparison.Ordinal) ? "script" : id)}");
         // 脚本：不要参数、不用确认、看过全文的直接跑；别的打开启动器填好「别名 」（参数、确认、看全文在那里做）
         if (id.StartsWith("script:", StringComparison.Ordinal) && ScriptLibrary.Scripts.FirstOrDefault(script => ScriptId(script) == id) is { } script)
         {

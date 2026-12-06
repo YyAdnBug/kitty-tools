@@ -1,13 +1,32 @@
 // 主界面（托盘左键，PLAN-v10 §5，照 mac Shell/HomePanel.swift 的 enum Home）的纯函数，配单测：
 // 分节（只有一格的节不画标题、连着的并成一行）、每行哪几格、面板多高、选中怎么移动、贴着任务栏摆在哪。
 // 尺寸是 DIP：mac 的数按 PLAN-v7 §2 1:1 换算，字号最小 12（mac 11），所以格子比 mac 宽一点（104，mac 92），放得下「钉住剪贴板里的图」。
+// 自己挑、自己排（PLAN-v29 M1 M2，mac ab0614f7 442973a1 1a197929，issue #60）：藏掉的格子、挪过的先后、按不按功能分组、单色图标、
+// 放上来的启动器命令（HomeArrangement、Arranged、Ordered、Merged、PinnedCommands）。编号就是 HomeTile.Id；存的是一行一个编号
+// （Settings.HomeOrder / HomeHidden / HomeCommands，同 mac 的存法），读的时候不信它（Ids）：这一版不认识的编号留着、不画，写回去时接在后面。
 namespace KittyTools.Core;
 
 /// <summary>一格。Id 是执行时认的（全局动作名，或 extra:* 这几个钉图项）。主界面只放点一下就做的动作，开关不占格子（mac 0.9.0，REVIEW R88）。</summary>
 public sealed record HomeTile(string Id, string Title, string Glyph, string Family, string? Key = null);
 
-/// <summary>一节；Title 为 null 不画标题（只有一格的节并成的那一行）。Plugin：插件的格子，收进最后一节「插件」。</summary>
-public sealed record HomeSection(string? Title, IReadOnlyList<HomeTile> Tiles, bool Plugin = false);
+/// <summary>
+/// 一节；Title 为 null 不画标题（只有一格的节并成的那一行）。Plugin：插件的格子，收进最后一节「插件」。
+/// Commands：放上来的启动器命令（PLAN-v29 M2），单独一节「命令」，在功能之后、插件之前。
+/// </summary>
+public sealed record HomeSection(string? Title, IReadOnlyList<HomeTile> Tiles, bool Plugin = false, bool Commands = false);
+
+/// <summary>
+/// 主界面怎么排（PLAN-v29 M1，mac Home.Layout）：挪过的先后、藏掉的格子（都是 HomeTile.Id）、按不按功能分组、单色图标。
+/// 不做「统一用强调色」：强调色只标现在该操作的东西（同 mac）。
+/// </summary>
+public sealed record HomeArrangement(IReadOnlyList<string> Order, IReadOnlySet<string> Hidden, bool Grouped = true, bool Mono = false)
+{
+    public static readonly HomeArrangement Default = new(Array.Empty<string>(), new HashSet<string>(StringComparer.Ordinal));
+
+    /// <summary>设置里存的样子（一行一个编号；认不出的图标样式当彩色）。从导入、同步来的，不信它（HomeLayout.Ids）。</summary>
+    public static HomeArrangement Parse(string? order, string? hidden, bool grouped, string? iconStyle)
+        => new(HomeLayout.Ids(order), HomeLayout.Ids(hidden).ToHashSet(StringComparer.Ordinal), grouped, iconStyle == HomeLayout.MonoStyle);
+}
 
 public enum HomeMove
 {
@@ -48,45 +67,247 @@ public static class HomeLayout
     /// <summary>插件那一节的标题（同设置侧栏那一组的名字，mac Home.pluginsTitle）。</summary>
     public const string PluginsTitle = "插件";
 
+    /// <summary>放上来的启动器命令那一节（PLAN-v29 M2，mac Home.commandsTitle）。</summary>
+    public const string CommandsTitle = "命令";
+
+    /// <summary>格子全藏光了时中间那一块（只有一颗「编辑主界面…」，mac Home.emptyHeight）。</summary>
+    public const double EmptyHeight = 64;
+
+    /// <summary>图标的两种样子（Settings.HomeIconStyle，同 mac 的值）：彩色 = 家族色的色块（默认），单色 = 中性灰底、符号用正文色。</summary>
+    public const string ColorStyle = "color";
+
+    public const string MonoStyle = "mono";
+
+    /// <summary>一份设置最多认这么多个编号（主界面全开不到 40 格；文件、同步来的再多也不读，mac maxIDs）。</summary>
+    public const int MaxIds = 400;
+
+    /// <summary>
+    /// 主界面里不放的动作（mac Home.unlisted）：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉）；「记下选中的字」（第 8 批，mac 同）。
+    /// Windows 的主界面原来就没有「暂停 / 继续录制」「屏幕边缘的便签」两格（mac 有），这里照旧不放。
+    /// </summary>
+    public static readonly IReadOnlySet<string> Unlisted = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "home", "pinClipboard", "noteFromSelection", "recordPause", "noteDeck",
+    };
+
     /// <summary>
     /// 分节：空的节去掉；两格以上的节照原样带标题；只有一格的节不画标题，和前面同样不画标题的并成一行（同 mac Home.sections）。
     /// 插件的格子不分节，按原来的先后全收进最后一节「插件」，只添加了一个也带标题（mac 0.9.0，REVIEW R88）。
     /// </summary>
-    public static List<HomeSection> Sections(IEnumerable<HomeSection> sections)
+    public static List<HomeSection> Sections(IEnumerable<HomeSection> sections) => Arranged(sections, HomeArrangement.Default);
+
+    /// <summary>
+    /// 排之前的节（mac Home.sections 里收插件的那一段）：功能的节照原样；放上来的命令收成一节「命令」、插件收成最后一节「插件」，
+    /// 都按原来的先后。空的节去掉（设置里列格子也用它）。
+    /// </summary>
+    public static List<HomeSection> Grouped(IEnumerable<HomeSection> sections)
     {
         var result = new List<HomeSection>();
+        var commands = new List<HomeTile>();
         var plugins = new List<HomeTile>();
         foreach (var section in sections)
         {
-            if (section.Tiles.Count == 0)
-            {
-                continue;
-            }
-
             if (section.Plugin)
             {
                 plugins.AddRange(section.Tiles);
             }
-            else if (section.Tiles.Count > 1)
+            else if (section.Commands)
+            {
+                commands.AddRange(section.Tiles);
+            }
+            else if (section.Tiles.Count > 0)
             {
                 result.Add(section);
             }
-            else if (result.Count > 0 && result[^1].Title is null)
-            {
-                result[^1] = new HomeSection(null, result[^1].Tiles.Concat(section.Tiles).ToList());
-            }
-            else
-            {
-                result.Add(new HomeSection(null, section.Tiles));
-            }
+        }
+
+        if (commands.Count > 0)
+        {
+            result.Add(new HomeSection(CommandsTitle, commands, Commands: true));
         }
 
         if (plugins.Count > 0)
         {
-            result.Add(new HomeSection(PluginsTitle, plugins));
+            result.Add(new HomeSection(PluginsTitle, plugins, Plugin: true));
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// 照 layout 排（mac Home.arranged）：藏掉的去掉；照挪过的先后排，没挪过的跟在挪过的后面、照原来的先后（新加的功能、刚添加的插件
+    /// 就落在那一节最后）。不分组时一整片、没有节标题。分组时功能只剩一格的节不画标题、和前面同样是一格的并成一行；
+    /// 插件、命令那两节一直带标题（只有一格也带）。
+    /// </summary>
+    public static List<HomeSection> Arranged(IEnumerable<HomeSection> sections, HomeArrangement layout)
+    {
+        var kept = Grouped(sections)
+            .Select(group => group with { Tiles = group.Tiles.Where(tile => !layout.Hidden.Contains(tile.Id)).ToList() })
+            .ToList();
+        var ordered = Ordered(kept, layout.Order, layout.Grouped);
+        if (!layout.Grouped)
+        {
+            return ordered.Where(group => group.Tiles.Count > 0).Select(group => new HomeSection(null, group.Tiles)).ToList();
+        }
+
+        var result = new List<HomeSection>();
+        foreach (var group in ordered.Where(group => group.Tiles.Count > 0))
+        {
+            if (group.Plugin || group.Commands || group.Tiles.Count > 1)
+            {
+                result.Add(group);
+            }
+            else if (result.Count > 0 && result[^1].Title is null)
+            {
+                result[^1] = new HomeSection(null, result[^1].Tiles.Concat(group.Tiles).ToList());
+            }
+            else
+            {
+                result.Add(new HomeSection(null, group.Tiles));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// 照挪过的先后排（mac Home.ordered；面板和设置里的列表共用）：每节里挪过的在前、按挪过的先后，没挪过的跟在后面、照原来的先后。
+    /// 不分组时并成一节（标题空着）、整片一起排；没挪过的（以后新加的格子、钉图那两项）跟在它原来那一节里挪过的最后一格后面，
+    /// 不掉到整片最后（那一节一格都没挪过的才排到最后）。
+    /// </summary>
+    public static List<HomeSection> Ordered(IReadOnlyList<HomeSection> groups, IReadOnlyList<string> order, bool grouped)
+    {
+        var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < order.Count; index++)
+        {
+            rank.TryAdd(order[index], index);
+        }
+
+        List<HomeTile> Sorted(IEnumerable<HomeSection> part)
+        {
+            // 排序键：挪过的位置（没挪过的取这一节挪过的最后一格的位置，排在它后面）、原来的先后
+            var keyed = new List<(HomeTile Tile, int Key, int Unranked, int Offset)>();
+            foreach (var group in part)
+            {
+                var ranks = group.Tiles.Where(tile => rank.ContainsKey(tile.Id)).Select(tile => rank[tile.Id]).ToList();
+                var last = ranks.Count > 0 ? ranks.Max() : int.MaxValue;
+                foreach (var tile in group.Tiles)
+                {
+                    var ranked = rank.TryGetValue(tile.Id, out var position);
+                    keyed.Add((tile, ranked ? position : last, ranked ? 0 : 1, keyed.Count));
+                }
+            }
+
+            return keyed.OrderBy(entry => entry.Key).ThenBy(entry => entry.Unranked).ThenBy(entry => entry.Offset)
+                .Select(entry => entry.Tile).ToList();
+        }
+
+        if (!grouped)
+        {
+            return new List<HomeSection> { new(string.Empty, Sorted(groups)) };
+        }
+
+        return groups.Select(group => group with { Tiles = Sorted(new[] { group }) }).ToList();
+    }
+
+    /// <summary>
+    /// 分组时在一节里挪完之后的全部先后（mac Home.merged）：flat 是不分组时的整片先后，只把这一节的几格按新先后填回它们原来占的位置，
+    /// 别的格子位置不动——分组时挪一下，不会冲掉不分组时排好的跨节先后。
+    /// </summary>
+    public static List<string> Merged(IReadOnlyList<string> flat, IReadOnlyList<string> section)
+    {
+        var ids = section.ToHashSet(StringComparer.Ordinal);
+        var next = 0;
+        return flat.Select(id => ids.Contains(id) && next < section.Count ? section[next++] : id).ToList();
+    }
+
+    /// <summary>
+    /// 设置里挪完一节之后要存的先后（mac MenuBarPage.save）：不分组时就是整片的新先后；分组时只把这一节按新先后填回不分组时
+    /// 它们占的位置（Merged）。原来存着、这一版不认识的接在后面（OrderText）。catalog：设置里列的全部格子（Grouped 过的）。
+    /// </summary>
+    public static string Reordered(IReadOnlyList<HomeSection> catalog, HomeArrangement layout, IReadOnlyList<string> changed)
+    {
+        var order = layout.Grouped
+            ? Merged(Ordered(catalog, layout.Order, grouped: false)[0].Tiles.Select(tile => tile.Id).ToList(), changed)
+            : changed.ToList();
+        return OrderText(order, layout.Order);
+    }
+
+    /// <summary>
+    /// 一行一个的编号（mac Layout.ids）：去掉首尾空白和空行、重复的只留第一个、超过 MaxIds 的不要、一个编号长过 maxLength 的不要。
+    /// ponytail: 长度按 UTF-16 算（mac 按字算），编号基本是 ASCII，脚本路径里有生僻字时上限略紧一点。
+    /// </summary>
+    public static List<string> Ids(string? stored, int maxLength = 512)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>();
+        foreach (var line in (stored ?? string.Empty).Split(LineBreaks))
+        {
+            var id = line.Trim();
+            if (id.Length == 0 || id.Length > maxLength || !seen.Add(id))
+            {
+                continue;
+            }
+
+            result.Add(id);
+            if (result.Count == MaxIds)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>算换行的字（mac Character.isNewline）。</summary>
+    private static readonly char[] LineBreaks = { '\n', '\r', '\v', '\f', '\u0085', ' ', ' ' };
+
+    /// <summary>藏掉的写回去的字：按编号排好（同步按字节比，别每次换个排法）。</summary>
+    public static string HiddenText(IEnumerable<string> hidden) => string.Join("\n", hidden.OrderBy(id => id, StringComparer.Ordinal));
+
+    /// <summary>设置里拖完之后写回去的先后：shown 是这一版认识的、按新先后排好的全部编号；原来存着的、这一版不认识的接在后面。</summary>
+    public static string OrderText(IReadOnlyList<string> shown, IReadOnlyList<string> old)
+    {
+        var known = shown.ToHashSet(StringComparer.Ordinal);
+        return string.Join("\n", shown.Concat(old.Where(id => !known.Contains(id))));
+    }
+
+    /// <summary>藏 / 显示一格之后藏掉的那一份。</summary>
+    public static HashSet<string> Hiding(IReadOnlySet<string> hidden, string id, bool hide)
+    {
+        var result = new HashSet<string>(hidden, StringComparer.Ordinal);
+        if (hide)
+        {
+            result.Add(id);
+        }
+        else
+        {
+            result.Remove(id);
+        }
+
+        return result;
+    }
+
+    /// <summary>放到主界面的命令（Settings.HomeCommands，一行一个命令表的编号）：自己的脚本按路径编号，可能很深，放宽到 4096（mac 同）。</summary>
+    public static List<string> PinnedCommands(string? stored) => Ids(stored, 4096);
+
+    /// <summary>放上 / 拿掉一条命令（启动器 Ctrl+K、设置里的列表、格子右键）：放上接在最后，拿掉删掉那一行；返回要存的字。</summary>
+    public static string SetPinned(string? stored, string id, bool pinned)
+    {
+        var ids = PinnedCommands(stored).Where(item => item != id).ToList();
+        if (pinned)
+        {
+            ids.Add(id);
+        }
+
+        return string.Join("\n", ids);
+    }
+
+    /// <summary>「主界面 ›」那一行行尾、子页页头那一句（mac MenuBarPage.value）：藏了几格（这一版认识的才算）。</summary>
+    public static string Summary(string? hidden, IEnumerable<string> known)
+    {
+        var count = Ids(hidden).Intersect(known, StringComparer.Ordinal).Count();
+        return count == 0 ? "全部显示" : $"藏了 {count} 格";
     }
 
     /// <summary>每一行有哪几格（全部格子按顺序从 0 编号；每节自己折行，一行最多 Columns 格）。</summary>
@@ -134,8 +355,8 @@ public static class HomeLayout
         return (Inset, Top);
     }
 
-    /// <summary>面板的高：格子那一块 +「N 个功能关着」那一行（有才有）+ 底栏。</summary>
-    public static double Height(IReadOnlyList<HomeSection> sections, int offCount)
+    /// <summary>面板的高：格子那一块（全藏光了是「编辑主界面…」那一块，emptied）+「N 个功能关着」那一行（有才有）+ 底栏。</summary>
+    public static double Height(IReadOnlyList<HomeSection> sections, int offCount, bool emptied = false)
     {
         var height = Top + Bottom;
         for (var index = 0; index < sections.Count; index++)
@@ -143,6 +364,11 @@ public static class HomeLayout
             height += sections[index].Title is not null ? TitleHeight : index == 0 ? 0 : UntitledGap;
             var rows = (sections[index].Tiles.Count + Columns - 1) / Columns;
             height += rows * TileHeight + (rows - 1) * Gap;
+        }
+
+        if (sections.Count == 0 && emptied)
+        {
+            height += EmptyHeight;
         }
 
         return height + (offCount > 0 ? NoteHeight : 0) + BarHeight;

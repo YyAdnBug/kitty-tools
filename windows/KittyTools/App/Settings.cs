@@ -79,6 +79,23 @@ internal sealed class Settings
     public string NoticePosition { get; set; } = "bottom";
 
     /// <summary>
+    /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 主界面；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeIconStyle / homeCommands）：
+    /// 格子挪过的先后、藏掉的格子、放上来的启动器命令都是一行一个编号（读的时候过 Core HomeLayout.Ids，不信它）；空着 = 照原来的先后、全显示。
+    /// 格子的编号是 Windows 的动作名，和 mac 的不一样：只在 Windows 之间同步（C 组），跟着导出导入。
+    /// </summary>
+    public string HomeOrder { get; set; } = string.Empty;
+
+    public string HomeHidden { get; set; } = string.Empty;
+
+    /// <summary>主界面按功能分组（默认开）；关掉是一整片、没有节标题。</summary>
+    public bool HomeGrouped { get; set; } = true;
+
+    /// <summary>主界面的图标：color 彩色（默认）/ mono 单色。</summary>
+    public string HomeIconStyle { get; set; } = "color";
+
+    public string HomeCommands { get; set; } = string.Empty;
+
+    /// <summary>
     /// 剪贴板面板、启动器上次被拖到的左上角（物理像素；null = 没拖过）。这台电脑自己的状态，不在导出清单里
     /// （同 mac 的 frameName：只有用户拖过才记）。
     /// </summary>

@@ -159,6 +159,78 @@ internal static unsafe partial class RunningProcesses
     public static List<LauncherItem> PortTargets(ProcessSnapshot snapshot)
         => LauncherCommands.PortItems(snapshot.Processes.Where(process => process.Ports.Count > 0).ToList(), snapshot.Parents);
 
+    /// <summary>
+    /// 主界面端口那一页（PLAN-v29 M3，mac Processes.portSnapshot + listeners）：在监听的 TCP 端口按进程分好（Core HomeDetail.Listeners：
+    /// 父进程也在听的不算、本 App 和它的子进程不列）。和启动器 port 的行不同，别的会话、服务、PID 4 的 System 也列（「谁占了 445」常常就是它们），
+    /// 标成系统服务、只列不结束（HomeDetail.IsService）。线程池里调（端口表 + 一次进程快照，几十毫秒）。
+    /// </summary>
+    public static List<PortListener> PortListeners()
+    {
+        var ports = new Dictionary<int, List<int>>();
+        foreach (var row in PortTable.Read().Where(row => row.Protocol == "TCP"))
+        {
+            if (!ports.TryGetValue(row.Pid, out var list))
+            {
+                ports[row.Pid] = list = new List<int>();
+            }
+
+            if (!list.Contains(row.Port))
+            {
+                list.Add(row.Port);
+            }
+        }
+
+        if (ports.Count == 0)
+        {
+            return new List<PortListener>();
+        }
+
+        var snapshot = ClipboardFormats.SnapshotProcesses();
+        var windows = AppWindows();
+        var owners = new List<PortOwner>();
+        foreach (var (pid, list) in ports)
+        {
+            snapshot.TryGetValue((uint)pid, out var entry);
+            var exe = entry.Name ?? string.Empty;
+            var label = Path.GetFileNameWithoutExtension(exe);
+            var session = -1;
+            long memory = 0;
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                session = process.SessionId;
+                if (label.Length == 0)
+                {
+                    label = process.ProcessName;
+                }
+
+                try
+                {
+                    memory = process.WorkingSet64;
+                }
+                catch
+                {
+                    // 别的用户、受保护的进程读不到内存，记 0（行上不写）。
+                }
+            }
+            catch
+            {
+                // 进程刚好退出，或者连会话都读不到：当系统服务（不给结束）。
+            }
+
+            var hasWindow = windows.ContainsKey(pid) && !exe.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase);
+            if (hasWindow && ClipboardFormats.ProcessImage((uint)pid) is { } path)
+            {
+                label = ClipboardFormats.DisplayName(path);
+            }
+
+            owners.Add(new PortOwner(pid, (int)entry.Parent, string.IsNullOrWhiteSpace(label) ? $"PID {pid}" : label, memory, list,
+                hasWindow, HomeDetail.IsService(pid, session, exe)));
+        }
+
+        return HomeDetail.Listeners(owners, Environment.ProcessId);
+    }
+
     /// <summary>quit / hide / forcequit 的行：有窗口的程序，前台那个排第一；quit / forcequit 不列资源管理器。</summary>
     public static List<LauncherItem> AppTargets(ProcessSnapshot snapshot, LauncherMode mode, string keyword)
         => LauncherCommands.AppTargets(

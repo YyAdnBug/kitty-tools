@@ -284,6 +284,14 @@ public static class SettingsSyncMap
         // 保持唤醒：开关和「屏幕也不熄」同步，定时每台的作息不一样、不同步（PLAN-v20 D3）
         Flag("KeepAwakeDisplay");
         keys.Add(new(PrefPrefix + "feature.keepAwake", "feature.keepAwake", SettingType.Bool, false, Same, Same));
+        // 主界面（PLAN-v29 M1 M2，mac homeOrder 那五个，存法同 mac：一行一个编号）：格子的编号两边不一样（mac 有启动台、刘海岛那些格子，
+        // 录屏叫 screenRecord），只在 Windows 之间同步；编号照 C 组的规矩用 Windows 的设置名，不和 mac 透传过来的 pref:homeOrder 撞
+        keys.Add(new(PrefPrefix + "HomeOrder", "HomeOrder", SettingType.Text, false, Same, Same));
+        keys.Add(new(PrefPrefix + "HomeHidden", "HomeHidden", SettingType.Text, false, Same, Same));
+        Flag("HomeGrouped");
+        keys.Add(new(PrefPrefix + "HomeIconStyle", "HomeIconStyle", SettingType.Text, false, Same,
+            value => value.Text is "color" or "mono" ? value : null));
+        keys.Add(new(PrefPrefix + "HomeCommands", "HomeCommands", SettingType.Text, false, Same, Same));
         return keys;
     }
 

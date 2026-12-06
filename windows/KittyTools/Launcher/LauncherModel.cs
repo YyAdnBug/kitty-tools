@@ -2429,6 +2429,19 @@ internal sealed partial class LauncherModel
             }
         }
 
+        // 放到主界面 / 从主界面拿掉（PLAN-v29 M2，mac 442973a1，同 mac 在第 4 节）：「命令和别名」表里的那几种行（脚本、系统命令、关键词命令的提示行）。
+        // 放上去的格子点了 = 按它的快捷键（LauncherCommandKeys.Run）；端口、IP 两格在主界面里原地展开
+        if (CommandIdFor(item) is { } homeId && LauncherCommandKeys.Rows.Any(row => row.Id == homeId))
+        {
+            var pinned = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands).Contains(homeId);
+            actions.Add(new PaletteItem(pinned ? "从主界面拿掉" : "放到主界面", Glyphs.Home, 4, () =>
+            {
+                SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, homeId, !pinned);
+                SettingsService.Save();
+                NoticeHost.Show(pinned ? "已从主界面拿掉" : "已放到主界面", string.Empty, NoticeTone.Normal);
+            }));
+        }
+
         return actions;
     }
 
