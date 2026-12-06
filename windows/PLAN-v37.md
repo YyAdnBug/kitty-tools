@@ -98,6 +98,24 @@
 | A4 | **外壳样板**：托盘菜单全部；底部提示的固定字（按钮、读屏名、播报的接法）；设置窗外框——窗口标题、搜索框、侧栏（页名、组名、读屏名）、页头（`PageHeader(tag)` 按 tag 取页名、符号和家族色）、子页页头和返回、「高级」、恢复默认、`SettingsUi` 共用部件的读屏名和提示；通用页主页（功能、插件、主界面三行，语言、外观、强调色、登录时打开，提示和顶部胶囊两组，同步、备份、麦克风、移除）和「功能」子页；Core 里跟着显示的（`Features.Title` / `Blurb`、`SettingsSummary` 的功能 / 同步 / 备份、`WhatsNew.Label`、`ActionSections.Visible` 的节名、`HomeLayout.Summary`、`SettingsIndex.PageTitle` / `SubpageTitle` / `Location`）；Windows 自己的英文 80 条 | `Shell/TrayMenu.cs`、`Shell/Notice.cs`、`Shell/Feature.cs`、`Settings/SettingsWindow.cs`（外框、通用页）、`.Subpages.cs`、`SettingsUi.cs`、各页一行 `PageHeader`、`Core/SettingsSummary.cs` 等 | R170 |
 | A5 | **单测** `L10nTests`（12 个）；文档 | `KittyTools.Tests/L10nTests.cs` | R171 |
 
+## 4C. C 部分清单（剪贴板、启动器、翻译、主界面，搜索中英都认；审查方在 Mac 上写的，没编译）
+
+分支 `claude/win-v37c-panels-149b42`（起点 A 的 `4d884dcf`），英文都写在 `L10nTable.Panels.cs`（330 条）。
+
+| # | 做什么 | 文件 | 交接 |
+|---|---|---|---|
+| C1 | **启动器**：内置动作、系统命令（标题照 Windows 英文版的叫法：Lock、Turn Off Display、Sign Out…）、系统设置页（英文界面写英文名，副标题 `launcher.windowsSettings`）、关键词命令（open / find / quit / kill / port / fy 的提示、空状态、上膛的确认）、自带命令（照 mac 自带脚本的 `.en`）、文件搜索的说明行、路径模式、脚本运行的提示和看全文的窗口、Ctrl+K、底栏的种类和动词（mac `launcher.kind.*`）、复制完的提示（`CopiedTitle` 一句一个键）；计算器英文界面里市制单位写 li / chi / cun / jin / liang / mu / d / wk（也能输入），货币名按界面语言，汇率示例 `launcher.currencyExample`，网页搜索的预设没改过名的按 id 翻（`WebSearch.DisplayName`） | `Launcher/*`、Core `LauncherCommands`、`LauncherText`、`LauncherHome`、`LauncherIp`、`DirectItems`、`PanelFooterText`、`FileSearchHints`、`BuiltinTools`、`ScriptCommand`（`OtherTitle`）、`WebSearch`、`ExchangeRates`、`Calculator` | R176 |
+| C2 | **搜索中英都认**（mac D7）：Core `LauncherMatch.SearchTerms` / `Localized`、`L10n.SearchForms` / `SearchText`；内置动作、系统命令、设置页、自带命令（另一种语言的标题）、网页搜索预设、设置侧栏（`SettingsSearch.Page` 页名多几种说法、`SettingsIndex.Rank` 行认三种说法）、速查表 `Filter`；ip 补 `ipaddress / myip / localip / publicip`，fy 补 `translate`（提醒 remind、保持唤醒 awake 原来就有） | 同上 + `SettingsSearch.cs`、`SettingsIndex.Rank`、`SettingsWindow.SearchPages`、`ShortcutsSheet.Filter` | R177 |
+| C3 | **剪贴板**：面板（底栏、提示、筛选标签、Ctrl+K、右键）、透镜、放大预览、行、对话框；日期格式项；范围用 mac `clipboard.scope.*`；新建片段的来源存中文、显示时翻（`ClipEntry.SourceTitle`）；拖出去的临时文件名跟界面语言；XAML 的「清除搜索和筛选」在代码里设；Core `MultiPaste`、`ContentForms`、`SnippetKeyword`、`Retention.PruneWarning`（整句键） | `Clipboard/*`、Core 那几个 | R178 |
+| C4 | **翻译**：浮窗、卡片、错误卡、划词翻译并替换的提示、历史和生词本、导出（文件名、CSV 表头照 mac `translate.csv.*` 跟导出那一刻的语言）、各家服务的错误句；内置服务存中文默认名、显示时翻（`TranslateKinds.DisplayName`），厂商预设按建的那一刻的语言写；`Lang.DisplayTitle` 给界面用（`Title` 照旧中文给提示词）；共用的 `TranslateError` 存中文、`Message` 取时才翻；缺密钥那几句照 mac 补上「请先在设置里填写」。**主界面、托盘提示、共用部件**：格子名、右键、底栏、端口 / IP 原地展开、托盘图标悬停、搜索线、Ctrl+K 读屏说明 | `Translate/*`、`Shell/Speech.cs`、Core `HistoryExport`、`HistoryListLayout`、`Lang`；`Shell/HomePanel*`、`HomeTiles`、`Tray.cs`、`Ui/SearchLine.cs`，Core `HomeDetail`、`HomeLayout`、`SelectionAnnouncement` | R179 |
+
+**C 没做、留给别人的**：设置窗各页里和这几块相关的字（翻译服务详情、网页搜索、命令和别名表、剪贴板页的 `SpeechSpeed.Titles`、`Retention` 那句的用处）归 B；
+状态屏的状态标题（启动器里那几行）、提醒和保持唤醒的启动器行（`ReminderLauncher`、`KeepAwakeLauncher`，E 的文件）、截图翻译的盖回（`SelectionChrome`，D）不在 C。
+**不翻的**（C 这几块里留着中文的，收尾的漏网检查白名单用）：解析中文输入的词（单位、货币、连接词、命令的中文叫法）、给大模型的提示词（智谱、讲解、查词）、
+词典词条里朗读认的「美 / 英」、服务的品牌首字（`ServiceBadge`）、截图自检摆的样例（`TranslateWindow.ShowProbe`、启动器 / 剪贴板的探针词）、存下来要认的中文（「片段」来源、内置服务默认名、`CopyTitle` 的键）、片段占位符展开出来的「星期一」（`SnippetRules`，内容，mac 跟着 `Locale.current`，Windows 先不动）。
+
+更新日志可以在 §7 那条后面接半句：「启动器、设置的搜索中英文都认」。
+
 ## 5. 收尾（B–E 都并完以后，主会话）
 
 - **漏网检查**（mac `sourceStringsAreInCatalog`，第 9 批）：`KittyTools` / `KittyTools.Core` 里带汉字的字面量要么在 `T(` / `L10n.Id(` 里，要么在一张「不翻的」白名单上（每条写理由），日志自己跳过；

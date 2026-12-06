@@ -2280,3 +2280,29 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
 2668. **中文界面没变**：选回简体中文重开，托盘菜单、设置窗外框、通用页逐项和 0.5.0 比（截图对着看）：字、顺序、色块颜色一样；只多了「语言」一行。
       同步、备份那两行的「12 分钟前」「11月3日」「今天 09:12」照旧。
 2669. 英文界面浅色、深色、高对比度各看一眼通用页和侧栏：长一点的英文（Backup, Export & Import、Screenshot & Recording）不被截断到看不懂；截不下的记下来（交给 B / C 换短说法）。
+
+## PLAN-v37 C：剪贴板、启动器、翻译、主界面的英文，搜索中英都认（2690–2709）
+
+审查方在 Mac 上写的、没编译（REVIEW R176–R179）。英文界面 = 设置 › 通用「语言」选 English 后「现在重新打开」（或测试档 `$env:KITTY_LANGUAGE = "en"`）；中文界面的样子应该一点没变。
+
+2690. **启动器（英文）**：Alt+Space 呼出：占位「Search apps and math; start with a space to search files」；空搜索的两组标题 Favorites / Frequent；底栏左边色块 + 种类（App、Settings、System、Command、URL、File…），右边「Open ↩」「Actions Ctrl+K」。
+2691. 打「lock」：第一行「Lock」（副标题 lock）；再打「锁屏」「suoping」「锁定」：照样是它。打「empty」→「Empty Recycle Bin」，Enter 一次：副标题变「Press Enter again to empty the Recycle Bin. This can’t be undone」、底栏「Confirm Empty Recycle Bin」红字；Esc 不执行。
+2692. 打「clipboard」「剪贴板」「jianqieban」都出「Clipboard History」那一行（右边写它的快捷键）；打「截图」：「Take Screenshot」排前面；打「jietu」也出。打「screenshot history」「截图历史」「jtls」：「Screenshot History」。
+2693. 打「display」「显示」：「Display」那一行副标题「Windows Settings」，Enter 打开 Windows 设置的显示页。打「设置」：本 App 的「Settings」也在（中文、英文都认）。
+2694. 打「100 usd to jpy」「100 美元 转 日元」：都出换算结果，右边小字「Japanese Yen · MM-DD rates」；打「currency」：一行「Convert Currency…」副标题「Type “100 USD to JPY”; Enter or Tab fills in the example」，Enter 填进的是「100 USD to JPY」、能算。打「100 usd to japa」：候选「Japanese Yen」副标题只写 JPY，Tab 补成「100 usd to JPY」。
+2695. 打「48 h to 天」：结果「2 d」；Tab 写回后接着打成「2 d to h」能算。打「1 kg to 斤」：「2 jin」；打「2 jin to g」：「1,000 g」。中文界面里「48 h to 天」照旧「2 天」。
+2696. 打「kill」：提示行「End a Process…」，Enter 补成「kill 」后列后台进程（组标题 Background Processes）；选一个 Ctrl+K：「End」「Force Quit」… 打「port」「端口」：都出「Show Port Usage…」那一行。打「ip」「myip」「publicip」：都列 IP（LAN · 网卡名、Public）。
+2697. 打空格开头「 报告」（文件搜索）：最后一行说明（Windows 搜索没开 / 还在建索引…）是英文；Ctrl+K 里「Open With…」「Copy Path」「Copy Path for Terminal」「Move to Recycle Bin」，移到回收站后提示「Moved “…” to the Recycle Bin」带「Undo」。脚本命令（time、json、bcvt…）标题是英文（Unix Timestamp、Format JSON、Number Base Converter），打「时间戳」「进制」也搜得到。
+2698. **设置侧栏搜索（英文界面）**：搜「剪贴板」「jiantieban」「clipboard」：都停在 Clipboard 页；搜「外观」「appearance」：停在 General，结果里有「Appearance」那一行。搜「强调色」：结果第一个是「Accent color」。
+2699. **设置侧栏搜索（中文界面）**：搜「accent」「clipboard」「language」：照样找得到对应的页和行（中文界面里打英文也认）；搜中文和以前一样。
+2700. **速查表搜索**：设置 › 快捷键 ›「快捷键速查表」（或托盘里的那一项），英文界面里搜「截图」「剪贴板」、中文界面里搜「screenshot」「copy」：都有结果（前提是 B 把速查表的组名、说明保持中文原文、显示时翻，见 R177）。
+2701. 网页搜索预设（英文界面）：打「bd 你好」：「Search Baidu for “你好”」；改过名的（设置里把百度改成「我的百度」）照样写「我的百度」；打「百度」「baidu」都出补全提示「Search with Baidu…」。
+2702. **剪贴板（英文）**：呼出：占位「Search clipboard, Tab to filter」；底栏「N items」「Paste ↩」「Actions Ctrl+K」、齿轮悬停「Open Clipboard Settings」、图钉「Pin Panel (Ctrl+P)」；Ctrl+P 后底栏「Pinned · Esc still closes it」。
+2703. Tab 打开筛选：Favorites、Snippets、Text / Image / File、来源；选一个后搜索线上的标签是英文，读屏「Filter: Image」；再按两次退格：第一次底栏「Press Delete again to remove this tag」。搜不到：「No matching items · Clear Search and Filters」。
+2704. Ctrl+K：Paste、Paste as Plain Text、Copy Only、Open / Show in File Explorer、Pin to Screen、Translate、Enlarge Preview、Favorite、Move to Collection ›、Save as Snippet、Label…、Keyword…、Edit Content…、Delete、Clear History…；
+      删一条：底栏「Deleted · Undo Ctrl+Z」；多选三条：左边「3 selected」、右边「Paste Each ↩」或「Paste as One」；清空普通历史的确认卡「Clear all history?」「· N items will be deleted; favorites and snippets stay. This can’t be undone」。
+2705. 行的时间：刚复制「just now」、「5 minutes ago」、昨天的「Yesterday」、一周外的「Nov 28」（跨年「Nov 28, 2025」）；透镜下面一行「Text · 70 characters · 2:05 PM」（en-GB 是 14:05）。新建片段（Ctrl+N）后行尾来源写「Snippets」（中文界面「片段」）。拖一张图片到桌面：文件名「Kitty Tools Image 2026-12-07 14.05.33-123.png」（中文界面照旧「Kitty Tools 图片 …」）。
+2706. **翻译浮窗（英文）**：划词翻译：标题栏语言胶囊「Detect Language」→ 翻译后写检测到的语言（English / Chinese…，旁边灰字 Auto）；占位「Type or paste text. Enter translates, Shift+Enter adds a line break」；卡片标题「Zhipu GLM」「Google Translate」（设置里改过名的照写）、按钮悬停 Read Aloud / Copy (Ctrl+1) / Translate Again。
+2707. 错误卡：把 Google 打开但不填 key → 卡片「Enter a Google API key in Settings first」+「Open Settings」（**中文界面也变了**：以前只写「Google 的 API Key」，现在「请先在设置里填写 Google 的 API Key」）。断网翻译：「Network unavailable」，没有「Try a Free Service」。
+2708. 翻译历史（Ctrl+H）：「All / Favorites」两个胶囊、占位「Search originals or translations」、空状态英文；Ctrl+K：Translate Again、Copy Translation、Copy Original、Favorite、Delete、Export ›（All History · CSV…）；导出 CSV：建议的文件名「Translation History.csv」，表头 Original,Translation,Target Language,Service,Time,Favorite，「Service」列是英文名（中文界面导出的照旧中文表头）。
+2709. **主界面（英文）**：托盘左键：格子名同托盘（Take Screenshot、Clipboard History…）、节名英文、底栏「Settings Ctrl+,」「Quit」；有关着的功能：「2 features off · Manage…」；放上来的「端口」格子：点开标题「Ports」、空的时候「No listening ports」、按钮「Copy」「End」（有窗口的「Quit」），点一次「End」变「Click Again to End」。托盘图标悬停：暂停记录时「Kitty Tools · Clipboard recording paused」。

@@ -393,3 +393,7 @@
 - **升级保持中文按 `settings.json` 的 `version`**（3 → 4 时做一次），mac 按 `languageIntroduced` 标记；效果一样。没走 App 内更新的（安装包装的）单独提示一次，mac 只在「已更新到」那座岛里说。
 - **日期**：英文界面用用户自己的英文区域格式（en-GB 日 / 月），系统区域不是英文时 en-US；mac 是 en_<地区>。中文界面一律 zh-CN。
 - 英文名：「资源管理器右键」Explorer Menu（mac 访达右键 Finder Menu）、「顶部胶囊」Top Capsule（mac 刘海岛 Notch）；路径照 Windows 英文界面（Settings › Privacy & security › Microphone）。
+- **C（剪贴板、启动器、翻译、主界面，2026-12-07）**：设置侧栏、速查表的搜索除了当前语言 + 中文原文（mac），还认英文和全拼（中文界面里打英文也找得到）；
+  Ctrl+K 菜单的过滤只认显示的那种语言（mac 两种都认，Windows 的菜单项没存中文原文）。系统命令的英文名照 Windows 英文版（Lock、Turn Off Display、Sign Out），
+  系统设置页的副标题 Windows Settings；剪贴板拖出去的图片、翻译历史导出的建议文件名跟导出那一刻的语言（同 mac 的规矩）。
+  片段占位符 `{weekday}` 展开出来的「星期一」英文界面里还是中文（mac 跟着界面语言的 Locale），没动。
