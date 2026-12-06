@@ -194,6 +194,8 @@ internal sealed class ShellRuntime
         // 托盘图标跟着录制 / 暂停记录换（PLAN-v11 F9）。
         RecordingHost.Changed += Tray.Refresh;
         AudioHost.Changed += Tray.Refresh;
+        // 顶部胶囊的活动（PLAN-v34）：听录屏录音、设置的变化，按设置起正在播放
+        NoticeHost.StartActivities();
         HotKeys.Pressed += OnHotKey;
         _clipMode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
         _syncedOn = SyncedFeaturesOn();

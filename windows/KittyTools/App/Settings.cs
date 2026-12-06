@@ -114,6 +114,19 @@ internal sealed class Settings
     public bool NoticeHidesFromCapture { get; set; }
 
     /// <summary>
+    /// 顶部胶囊的活动（PLAN-v34，设置 › 通用「顶部胶囊」；只在 NoticePosition 是 top 时挂，Shell/NoticeActivities.cs）：录屏录音的计时、
+    /// 一小时以内的提醒倒数（默认开；mac 刘海岛上一直挂、没有这两个开关：Windows 独有，进 C 组）、正在播放（mac islandNowPlaying，默认关）
+    /// 和它的跳动条、进度条的颜色（mac islandMediaColor：artwork 封面的颜色 / accent 强调色 / white 白色）。
+    /// </summary>
+    public bool CapsuleRecording { get; set; } = true;
+
+    public bool CapsuleReminder { get; set; } = true;
+
+    public bool CapsuleNowPlaying { get; set; }
+
+    public string CapsuleMediaColor { get; set; } = "artwork";
+
+    /// <summary>
     /// 剪贴板面板、启动器上次被拖到的左上角（物理像素；null = 没拖过）。这台电脑自己的状态，不在导出清单里
     /// （同 mac 的 frameName：只有用户拖过才记）。
     /// </summary>

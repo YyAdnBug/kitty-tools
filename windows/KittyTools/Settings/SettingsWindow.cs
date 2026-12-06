@@ -1328,6 +1328,32 @@ internal sealed partial class SettingsWindow : Window
             settings.NoticeHidesFromCapture = isOn;
             SettingsService.Save();
         }, "开着时别的程序截图、录屏、共享屏幕也拍不到提示。Kitty Tools 自己截图、录屏时一直不拍进去。"));
+
+        // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）：只在提示显示在屏幕顶部时挂。改了 SettingsService.Changed 自己跟上
+        _content.Children.Add(SettingsUi.Section("顶部胶囊", "提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片"));
+        Anchor("general.capsuleRecording", AddToggle("录屏、录音的计时", "点开能停止、暂停", settings.CapsuleRecording, isOn =>
+        {
+            settings.CapsuleRecording = isOn;
+            SettingsService.Save();
+        }, "几样同时有时露最要紧的（录制、提醒、正在播放），卡片上滚轮或「下一个」换着看。胶囊不进截图和录屏。"));
+        Anchor("general.capsuleReminder", AddToggle("一小时内的提醒倒数", "点开能提前结束、推后 5 分钟", settings.CapsuleReminder, isOn =>
+        {
+            settings.CapsuleReminder = isOn;
+            SettingsService.Save();
+        }, "只算一次性的提醒。十分钟以上只写分钟，最后十分钟按秒走。"));
+        Anchor("general.capsuleNowPlaying", AddToggle("正在播放", "点开能暂停、切歌、拖进度", settings.CapsuleNowPlaying, isOn =>
+        {
+            settings.CapsuleNowPlaying = isOn;
+            SettingsService.Save();
+        }, "音乐、播客、浏览器里的视频都认（系统音量浮层里能看到的那一个）。暂停 30 秒后胶囊收起。"));
+        Anchor("general.capsuleMediaColor", AddSegmented("跳动条和进度条的颜色", string.Empty,
+            new[] { "封面的颜色", "强调色", "白色" },
+            Array.IndexOf(MediaRules.Colors, settings.CapsuleMediaColor) is var color and >= 0 ? color : 0,
+            index =>
+            {
+                settings.CapsuleMediaColor = MediaRules.Colors[index];
+                SettingsService.Save();
+            }, "封面的颜色跟着每首歌变，封面太灰时用强调色。"));
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>

@@ -111,6 +111,11 @@ internal static class SettingsSyncFields
         Text("NoticeLength", s => s.NoticeLength, (s, v) => s.NoticeLength = v is "short" or "long" ? v : "standard");
         Flag("NoticeHidesInFullScreen", s => s.NoticeHidesInFullScreen, (s, v) => s.NoticeHidesInFullScreen = v);
         Flag("NoticeHidesFromCapture", s => s.NoticeHidesFromCapture, (s, v) => s.NoticeHidesFromCapture = v);
+        // 顶部胶囊的活动（PLAN-v34）：颜色认不出的按封面
+        Flag("CapsuleRecording", s => s.CapsuleRecording, (s, v) => s.CapsuleRecording = v);
+        Flag("CapsuleReminder", s => s.CapsuleReminder, (s, v) => s.CapsuleReminder = v);
+        Flag("CapsuleNowPlaying", s => s.CapsuleNowPlaying, (s, v) => s.CapsuleNowPlaying = v);
+        Text("CapsuleMediaColor", s => s.CapsuleMediaColor, (s, v) => s.CapsuleMediaColor = v is "accent" or "white" ? v : "artwork");
 
         // 剪贴板
         Number("ClipboardRetentionDays", s => s.ClipboardRetentionDays, (s, v) => s.ClipboardRetentionDays = v);

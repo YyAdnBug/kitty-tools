@@ -244,6 +244,11 @@ public static class SettingsIndex
         Row("general.noticeLength", null, "提示停多久", "提示,轻提示,停留,多久", "NoticeLength");
         Row("general.hidesInFullScreen", null, "全屏时藏起来", "全屏,提示,游戏,视频", "NoticeHidesInFullScreen");
         Row("general.hidesFromCapture", null, "截图、录屏时藏起来", "截图,录屏,提示,共享屏幕", "NoticeHidesFromCapture");
+        // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
+        Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时", "CapsuleRecording");
+        Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数", "CapsuleReminder");
+        Row("general.capsuleNowPlaying", null, "正在播放", "顶部胶囊,灵动岛,刘海,活动,音乐,歌,媒体,播放", "CapsuleNowPlaying");
+        Row("general.capsuleMediaColor", null, "跳动条和进度条的颜色", "顶部胶囊,正在播放,封面,颜色", "CapsuleMediaColor");
         Row("general.microphone", null, "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
         Row("general.syncSettings", "sync", "设置与快捷键", "同步设置,同步快捷键");

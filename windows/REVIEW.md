@@ -163,6 +163,76 @@
   蓝牙的三个账（`BluetoothSnoozeHeld`、`…OffAt`、`…OnAt`）不导出、不同步。`SettingsSyncTests`：Shared 98 → 102、C 组 21 → 22，`MacKeys` 加那 4 个、`MacLocalKeys` 加反向、四条边、两个 `feature.*`（**现有断言只改了条数，是这一版加了键**）。
 - **要你们做**：`SettingsSyncTests`、`SettingsIndexTests` 过；`--sync-settings-probe` 里 `SettingsSyncFields.Missing` 是空的；和 mac 0.10.6 同一个同步文件夹改一下平滑程度，另一边跟上（手测 2474）。
 
+## PLAN-v34（顶部胶囊的活动：录制计时、提醒倒数、正在播放，2026-12-06）
+
+方案在 `PLAN-v34.md`（§1 清单 A1–A10，§2 替用户定的 10 条，§4 更新日志）。用户在拍板页 https://claude.ai/artifact/DD9ngF2bzEQUBYPwsSm542 选了「全部按推荐」，D3 = 现在做这三样活动、只在提示在屏幕顶部时挂。
+**审查方在 Mac 上写的，一行没编译、没跑单测、没上机**；分支 `claude/win-v34-capsule-99cfdc`（起点 `claude/win-align-fc540b` 47ef3ab6），进 0.6.0，手测 2570–2609（R159 没用）。
+你们的活：编译、修编译错、`dotnet test`、AOT 零警告，照下面各条「Windows 那边要先核对的」先看，再走手测。和别的分支并在一起时，共用的大文件都是只追加的（冲突两边都留）；
+`SettingsSyncTests` 的条数这条分支单独算是 Shared 104、C 组 25（这条加了 2 + 2：`islandNowPlaying`、`islandMediaColor`；`CapsuleRecording`、`CapsuleReminder`；并的时候和别的分支加的合数）。
+
+### R154（P2）读数、先后、正在播放的纯函数 → 待核验（审查方写的、没编译）
+
+- **mac**：`Shell/IslandActivity.swift`（`reading` / `wingReading` / `isClosing` / `top`）、`Shell/NowPlaying.swift`（`position` / `showsOnWings` / `seekTarget` / `holding` / `tint`）、
+  `Shell/IslandMedia.swift`（`ArtworkTint.dominant`、`IslandScrubber.fraction` / `remaining`、`IslandMediaCard.clock`）。
+- **写了什么**：`Core/CapsuleActivity.cs`——`CapsuleActivityKind`（Media < Reminder < Record）、`CapsuleReading`、`CapsuleSlot`、`CapsuleActivities`（`Clock`、`Reading`、`WingReading`、`IsClosing`、
+  `Ranked`、`Top`、`Next`，倒数窗口一小时、推后 5 分钟）、`MediaSnapshot`、`MediaHold`、`MediaRules`（`Sanitized`、`Position`、`ShowsOnWings`、`SeekTarget`、`Holding`、`Fraction`、`Remaining`、
+  `Clock`、`AppLabel`、`Byline`、`Tint`、`Dominant`、`FromHsb`）。`KittyTools.Tests/CapsuleActivityTests.cs` 13 条，期望值照搬 mac 的单测（时刻换成 UTC 的 `DateTime`）。
+- **Windows 那边要先核对的**：`Dominant` 里一样重的两桶取前面那一桶（同 Swift `max(by:)`）；`Hue` 里 `%` 对负数同 Swift `truncatingRemainder`；`FromHsb(2.0 / 3, 1, 1)` 浮点误差落在 3.999… 时也是纯蓝（断言写的 0x0000FF）。
+- **要你们做**：`CapsuleActivityTests` 全过（对不上先查 C#，别改期望值）。
+
+### R155（P1）胶囊上的活动层（`Shell/NoticeActivities.cs` + `Notice.cs` 的几个钩子）→ 待核验（审查方写的、没编译）
+
+- **写了什么**：`NoticeHost` 的另一个分部文件。同一扇提示窗口多三种样子：收着的胶囊（`_wings`，32 高，左图标 / 封面、中间空 40、右读数 / 跳动条）、活动的卡片（`_cardId`，录制和提醒借提示那一套排法，
+  标题后面加读数、按钮前面加「下一个」）、正在播放的卡片（`_mediaPanel`，封面 52、歌名、第二行、`Slider` 进度条、上一首 / 播放暂停 / 下一首）。`_content.Child` 在三者和提示的排法之间换，`_content` 那个 Border 照旧是胶囊的形状。
+  `Notice.cs` 只加了几句：构造函数最后 `BuildActivityViews()`；`ShowCore` 先 `LeaveActivityView()`（原地换回提示、滑过去、不重新 Reveal）；`Hide` 先 `FallBackToWings()`（还有活动就原地换回胶囊、不收窗口）；
+  `Place` 的收着高度 / 圆角用 `CollapsedHeight`、展开最高用 `ExpandedMaxHeight`、胶囊露着时按窗口所在的屏摆；`OnTapped` 先 `TapActivity`；`HoverStart` / `HoverEnd` 先问 `CardHoverStart` / `CardHoverEnd`（卡片照旧展开着、到点合回胶囊）。
+  每秒一跳的 `_tick` 只在胶囊或卡片露着时转（读数、进度、全屏、屏幕拔掉）。`Motion.cs` 加了 `Bounce` / `Still`（跳动条在合成器里伸缩）。
+- **Windows 那边要先核对的**：
+  - 分部类：`Notice.cs` 那边是 `internal sealed unsafe partial class`，这边是 `internal sealed partial class`；新字段都在这边、`= null!` 在 `BuildActivityViews` 里赋（不是 readonly）。
+  - `((Panel)_title.Parent).Children.Add(_cardReading)`、`row.Children.Insert(row.Children.IndexOf(_close), _nextActivity)`：构造函数里排好的那两个 StackPanel，建完才调所以 `Parent` 不是 null。
+  - `Slider` 的已播那一段是不是画 `Foreground`（WinUI 3 的模板里 `HorizontalDecreaseRect` 绑的 Foreground——没核实；不是的话换成改 `SliderTrackValueFill` 那几个资源）；
+    `AddHandler(PointerPressedEvent, …, handledEventsToo: true)` 在 Slider 上收得到按下 / 松开（拖动时 `_scrubbing`，松手才跳）。
+  - `Rectangle`（`Microsoft.UI.Xaml.Shapes`）和 `Windows.UI.Color` 一起用、`Microsoft.UI.Colors` 写全名——有歧义报错就照 `Notice.cs` 的写法。
+  - `Motion.Bounce` 的 `CenterPoint` 用的是 `bar.Width / Height`（建的时候写死 3 × 14），关键帧动画 "Scale" + `AnimationIterationBehavior.Forever`。
+  - 胶囊在全屏时隐身用的是 `SetCloaked`（同 Reveal 的那个 `_cloaked`）；`Hide` 里原来那句 `if (_cloaked) SetCloaked(false)` 会顺手放开。
+  - 读屏：胶囊的名字是「录屏中，0:42」这样，展开时 `Announce` 念标题和读数；只有图标的按钮（下一个、上一首、播放、下一首）都设了 `AutomationProperties.Name`。
+- **要你们做**：`--ui-snapshots` 多了三张（`capsule-wings.png`、`capsule-card.png`、`capsule-media.png`，假数据，不起系统的媒体会话），浅色 / 深色下看一遍（胶囊一律黑底）；
+  `--notice-anim-test` 顶部、底部各跑一遍，提示的样子没变；空闲 CPU：没有活动时为 0（`_tick` 不转），挂着录制胶囊时每秒一跳；手测 2570–2589。
+
+### R156（P1）正在播放（`Shell/NowPlayingHost.cs`）→ 待核验（审查方写的、没编译）
+
+- **写了什么**：提示在顶部 + 「正在播放」开着才 `GlobalSystemMediaTransportControlsSessionManager.RequestAsync()`、订 `CurrentSessionChanged`；当前会话订 `MediaPropertiesChanged`、`PlaybackInfoChanged`、
+  `TimelinePropertiesChanged`，事件一律 `DispatcherQueue.TryEnqueue` 回 UI 线程再读（读着又来了读完再读一遍）。读：`TryGetMediaPropertiesAsync`（Title、Artist、AlbumTitle、Thumbnail）、
+  `GetPlaybackInfo`（PlaybackStatus、PlaybackRate、Controls 的 IsPreviousEnabled / IsNextEnabled / IsPlaybackPositionEnabled / IsPlayPauseToggleEnabled）、`GetTimelineProperties`（StartTime、EndTime、Position、LastUpdatedTime）。
+  封面：`Thumbnail.OpenReadAsync()` 读成字节（> 4 MB 不要），`BitmapImage { DecodePixelWidth = 104 }.SetSourceAsync` 给界面，`BitmapDecoder.GetPixelDataAsync(Rgba8, Premultiplied, 24 × 24)` 数主色。
+  按钮 `TryTogglePlayPauseAsync` / `TrySkipPreviousAsync` / `TrySkipNextAsync`，进度条 `TryChangePlaybackPositionAsync((StartTime + 秒).Ticks)`。歌名、艺人不进日志。
+- **Windows 那边要先核对的**：
+  - **AOT 下 WinRT 投影**：`Windows.Media.Control` 这几个类型和三个 `TypedEventHandler<GlobalSystemMediaTransportControlsSession, …EventArgs>` 事件、`IReference<double>`（`PlaybackRate` 是 `double?`）
+    在 `CsWinRTAotOptimizerEnabled` 下零警告（仓库里同类用法：`BluetoothSnoozeHost` 的 `Windows.Devices.Radios`）。
+  - 没有包身份的桌面程序调 `RequestAsync()` 不弹框、拿得到会话（文档说要 `globalMediaControl` 能力的只是 UWP；桌面程序能直接用——**没在真机上核实**，拿不到就 `Log.Warn nowplaying.start-failed`）。
+  - `LastUpdatedTime` 有的程序给 0001 年：当成刚读到；`Position` 是相对 `StartTime` 的（一般是 0）。浏览器里的视频 `Controls.IsPlaybackPositionEnabled` 多半是 false（进度条灰着，正常）。
+  - `PlaybackStatus == Playing` 而速率 0（缓冲）时跳动条不动、进度不走（同 mac）。
+- **要你们做**：Spotify（或 网易云 / QQ 音乐）、系统自带的媒体播放器、Edge / Chrome 里的视频各试一遍手测 2590–2601；内存探针：开着正在播放、放着歌时比关着多多少（封面 104 宽一张，应当 < 2 MB）。
+
+### R157（P2）录制计时、提醒倒数接线 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`NoticeActivities.cs` 的 `StartActivities`（`ShellRuntime` 启动时调，在 `Tray.Add` 后面）订 `RecordingHost.Changed`、`AudioHost.Changed`、`SettingsService.Changed`：
+  录屏 / 录音（不算待录）各一个活动，计时 = `UtcNow - ElapsedMs`（暂停时写死那一刻），按钮「停止」→ `RecordingHost.Stop` / `AudioHost.Stop`、「暂停 / 继续」→ `RecordingHost.TogglePause` / `AudioHost.Pause/Resume` + `AudioHud.RefreshPause`。
+  `Reminders/ReminderCenter.Countdown.cs`：`UpdateCountdown(now)` 照 `NextUp` 的口径只挑一次性的，`Check` 末尾调、返回值并进下一次醒来的时刻；`Stop` 里撤掉活动；「提前结束」= `Finish([id], 空 Shelf)`（给撤销）；
+  「推后 5 分钟」= `_state.Snoozed[id] = 原来要响的那一刻 + 5 分钟`、`SaveState`、`Check`。
+- **Windows 那边要先核对的**：`RecordingHost.Changed` / `AudioHost.Changed` 在 UI 线程上触发（`Tray.Refresh` 也挂在上面，应当是）；`UpdateCountdown` 里 `default` 和元组 `(Reminder, DateTime?)` 的条件表达式；
+  `ReminderCheck.Due` 对推过的（`Snoozed`）返回推到的时刻（倒数跟着变）。
+- **要你们做**：手测 2575–2589。
+
+### R158（P2）设置、同步、索引 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`App/Settings.cs` 四个属性（`CapsuleRecording` / `CapsuleReminder` 默认开、`CapsuleNowPlaying` 默认关、`CapsuleMediaColor` 默认 artwork）；
+  `Core/Sync/SettingsSyncMap.cs` Shared 加 `islandNowPlaying` → CapsuleNowPlaying、`islandMediaColor` → CapsuleMediaColor（`MediaRules.Colors` 三个值），C 组加 `CapsuleRecording`、`CapsuleReminder`；
+  `Storage/SettingsSyncFields.cs` 四行；`Core/SettingsIndex.cs` 通用页四行（`general.capsule*`，mac 是 `island.*`：Windows 按 id 前缀认页）；
+  `Settings/SettingsWindow.cs` 的 `BuildNoticeRows` 末尾一组「顶部胶囊」（三个开关 + 颜色三选一）；`App/UiSnapshotProbe.cs` 三张图；`SettingsSyncTests` 条数 104 / 25、MacKeys 加两个。
+- **Windows 那边要先核对的**：`SettingsIndexTests.EveryItemIsAnchoredOnce`（四个 `Anchor("general.capsule…")` 各一次）、`KeysAreKnownSettings`。
+- **要你们做**：手测 2602–2609。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」

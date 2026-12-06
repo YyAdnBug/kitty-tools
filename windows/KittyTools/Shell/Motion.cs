@@ -444,6 +444,40 @@ internal static class Motion
     }
 
     /// <summary>元素还没进可视树时等它 Loaded；已经有了就直接做。</summary>
+    /// <summary>
+    /// 正在播放的跳动条（PLAN-v34 顶部胶囊，mac IslandBars）：一根竖条底边不动、在 low 和满高之间来回伸缩，转一圈 seconds 秒，一直转到 Still。
+    /// 系统关了动画效果时不动（停在 0.6）。只在合成器里跑，不占 UI 线程。
+    /// </summary>
+    public static void Bounce(FrameworkElement bar, double seconds, float low)
+    {
+        if (Reduced)
+        {
+            Still(bar, 0.6f);
+            return;
+        }
+
+        WhenReady(bar, visual =>
+        {
+            visual.CenterPoint = new Vector3((float)bar.Width / 2, (float)bar.Height, 0);
+            var scale = visual.Compositor.CreateVector3KeyFrameAnimation();
+            scale.InsertKeyFrame(0f, new Vector3(1, low, 1));
+            scale.InsertKeyFrame(0.5f, Vector3.One);
+            scale.InsertKeyFrame(1f, new Vector3(1, low, 1));
+            scale.Duration = TimeSpan.FromSeconds(seconds);
+            scale.IterationBehavior = AnimationIterationBehavior.Forever;
+            visual.StartAnimation("Scale", scale);
+        });
+    }
+
+    /// <summary>跳动条停住（暂停着、换成别的活动）：停在 level 那么高。</summary>
+    public static void Still(FrameworkElement bar, float level)
+        => WhenReady(bar, visual =>
+        {
+            visual.StopAnimation("Scale");
+            visual.CenterPoint = new Vector3((float)bar.Width / 2, (float)bar.Height, 0);
+            visual.Scale = new Vector3(1, level, 1);
+        });
+
     private static void WhenReady(FrameworkElement element, Action<Visual> apply)
     {
         void Run()

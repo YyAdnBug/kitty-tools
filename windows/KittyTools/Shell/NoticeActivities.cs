@@ -1,0 +1,1067 @@
+// 顶部胶囊的活动（PLAN-v34 D3，2026-12-06 用户「全部按推荐」）：mac 刘海岛挂在刘海两边的「活动」在 Windows 顶部胶囊上的样子。
+// 规格：mac Shell/IslandActivity.swift、Island+Activity.swift、IslandMedia.swift（e4e7ecaa 活动、40895f7e 录制计时和提醒倒数、700f046f 正在播放的耳朵和卡片、
+// c6af22d6 耳朵上播放暂停、efda705d 停上去不展开点了才展开）。读数、先后的规则在 Core CapsuleActivities，期望值照 mac 的单测。
+// - 只在 设置 › 通用「提示显示在：屏幕顶部」时挂（底部那种不挂）。三样各一个开关（设置 › 通用「顶部胶囊」）：录屏 / 录音的计时（这里听 RecordingHost /
+//   AudioHost 的变化）、一小时以内的一次性提醒倒数（Reminders/ReminderCenter.Countdown.cs）、正在播放（Shell/NowPlayingHost.cs，系统媒体会话）。
+// - 收着：同一扇提示窗口变成一颗矮胶囊（32 高）——左边图标 / 封面，中间空一截（收着的胶囊），右边计时 / 倒数 / 跳动条（mac 刘海两边的「耳朵」）。
+//   几样同时有时只露最要紧的（录制 > 提醒 > 正在播放，同一类后开始的先）。
+// - 让位：有提示要出时同一扇窗口原地换成提示（ShowCore 里 LeaveActivityView），提示收起时换回胶囊（Hide 里 FallBackToWings），同 mac 提示从刘海长出来盖住耳朵。
+//   挂着的提醒（Pin）在胶囊前面。
+// - 点一下（或滚轮往下）展开成它的卡片：录制「停止」「暂停 / 继续」，提醒「提前结束」「推后 5 分钟」，正在播放是封面、歌名、能拖的进度条、上一首 / 播放暂停 / 下一首。
+//   停在上面不展开（mac efda705d）；正在播放停上去时右边的跳动条换成播放 / 暂停，点它直接切换。卡片开着时滚轮、或卡片上的「下一个」换到下一个活动
+//   （mac 两指下滑；Windows 没有「那一张」，轮完回到第一个）。离开以后照提示停多久合回胶囊（至少 1.5 秒）。点按钮先合回胶囊再执行（同 mac）。
+// - 胶囊和卡片一律不进截图、录屏（WDA_EXCLUDEFROMCAPTURE）：一直挂在屏幕顶上，Kitty Tools 自己截图也只有这一个开关能把它滤掉；提示照旧按「截图、录屏时藏起来」。
+// - 读数每秒推一次（只在胶囊或卡片露着时转）；「全屏时藏起来」开着、前台全屏时胶囊先藏起（DWM cloak），出了全屏再露。
+// - 胶囊放在出现那一刻指针所在的屏上，之后不跟着指针走；那块屏拔掉了挪到指针那块屏。
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.UI;
+
+namespace KittyTools;
+
+internal enum MediaCommand
+{
+    Toggle,
+    Previous,
+    Next,
+}
+
+/// <summary>正在播放带的东西（NowPlayingHost 给）：快照、封面、跳动条和进度条的颜色（null = 强调色）、发命令、跳到第几秒。</summary>
+internal sealed record CapsuleMedia(MediaSnapshot Snapshot, ImageSource? Cover, Color? Tint, Action<MediaCommand> Send, Action<double> Seek);
+
+/// <summary>
+/// 一个活动（mac Island.Activity 里 Windows 用得到的）：同一个 Id 再 SetActivity 一次 = 原地换，开始的时刻不变。
+/// Glyph 是 Segoe 字形；Tint 是左边图标、最后一分钟读数的颜色（null = 强调色）；Actions 第一个最主要。
+/// </summary>
+internal sealed record CapsuleActivity(string Id, CapsuleActivityKind Kind, string Title, string Glyph)
+{
+    public string Detail { get; init; } = string.Empty;
+
+    public Color? Tint { get; init; }
+
+    public CapsuleReading Reading { get; init; }
+
+    public NoticeAction[] Actions { get; init; } = Array.Empty<NoticeAction>();
+
+    public DateTime Started { get; init; } = DateTime.UtcNow;
+
+    public CapsuleMedia? Media { get; init; }
+
+    /// <summary>上不上胶囊：正在播放暂停 30 秒后 false，卡片照样轮得到。</summary>
+    public bool OnWings { get; init; } = true;
+
+    public CapsuleSlot Slot => new(Id, Kind, Started, OnWings);
+}
+
+internal sealed unsafe partial class NoticeHost
+{
+    /// <summary>收着的胶囊多高（DIP；mac 刘海高，提示那一行是 46）。</summary>
+    private const double WingsHeight = 32;
+
+    /// <summary>正在播放的卡片多宽、最高多少。</summary>
+    private const double MediaCardWidth = 320;
+
+    private const double MediaCardHeight = 190;
+
+    /// <summary>卡片上滚轮换下一个：两次之间至少隔这么久（一下滚好几格不一口气跳过好几个；mac turnGuard 0.8 s，滚轮一格一格来，短一点）。</summary>
+    private const long TurnGuardMs = 400;
+
+    private const string ScreenRecordId = "screen-record";
+    private const string AudioRecordId = "audio-record";
+
+    // Segoe Fluent Icons / MDL2 都有的几个字形（Glyphs.cs 里没有的）
+    private const string PreviousGlyph = "\uE892";
+    private const string NextGlyph = "\uE893";
+    internal const string MusicGlyph = "\uEC4F";
+    internal const string AlarmGlyph = "\uEA8F";
+
+    /// <summary>录制的红（mac 深色里的 systemRed：黑底上比提示出错的红亮）。</summary>
+    private static readonly Color RecordRed = Color.FromArgb(255, 255, 69, 58);
+
+    private static readonly List<CapsuleActivity> Activities = new();
+
+    // 下面这些在 BuildActivityViews 里建（构造函数调），之后不换
+    private UIElement _noticeLayout = null!;
+    private Thickness _noticePadding;
+    private Grid _wingsPanel = null!;
+    private FontIcon _wingGlyph = null!;
+    private Border _wingCover = null!;
+    private Grid _wingRight = null!;
+    private TextBlock _wingText = null!;
+    private StackPanel _wingBars = null!;
+    private FontIcon _wingPlay = null!;
+    private TextBlock _cardReading = null!;
+    private Button _nextActivity = null!;
+    private StackPanel _mediaPanel = null!;
+    private Border _mediaCover = null!;
+    private TextBlock _mediaTitle = null!;
+    private TextBlock _mediaByline = null!;
+    private Slider _mediaSlider = null!;
+    private TextBlock _mediaElapsed = null!;
+    private TextBlock _mediaRemaining = null!;
+    private Button _mediaPrevious = null!;
+    private Button _mediaToggle = null!;
+    private Button _mediaNext = null!;
+    private Button _mediaNextActivity = null!;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer _tick = null!;
+
+    /// <summary>现在是收着的胶囊（不是提示、不是卡片）；露的是哪个活动。</summary>
+    private bool _wings;
+    private string? _wingsId;
+
+    /// <summary>卡片开着时是哪个活动的（_visible 也是 true）。</summary>
+    private string? _cardId;
+
+    /// <summary>指针停在胶囊上（正在播放的右边换成播放 / 暂停）。</summary>
+    private bool _peeking;
+
+    /// <summary>前台全屏、「全屏时藏起来」开着：胶囊隐身着。</summary>
+    private bool _fullScreenHidden;
+
+    /// <summary>跳动条现在在不在动（换了才去开 / 停动画）。</summary>
+    private bool? _barsMoving;
+
+    /// <summary>正在拖进度条：拖着时不往回写位置、不到点合回胶囊；程序自己改位置时 ValueChanged 不当成拖。</summary>
+    private bool _scrubbing;
+    private bool _settingSlider;
+    private long _turnedAt;
+
+    /// <summary>
+    /// 开始听录屏、录音、设置的变化，按设置起正在播放（启动时调一次，ShellRuntime）。提醒倒数由 ReminderCenter 自己挂。
+    /// </summary>
+    public static void StartActivities()
+    {
+        RecordingHost.Changed += OnRecordingChanged;
+        AudioHost.Changed += OnRecordingChanged;
+        SettingsService.Changed += OnActivitySettingsChanged;
+        NowPlayingHost.Apply();
+        OnRecordingChanged();
+    }
+
+    /// <summary>开始 / 更新一个活动（同一个 Id 再来一次 = 原地换，开始的时刻不变）。只在 UI 线程调。</summary>
+    public static void SetActivity(CapsuleActivity activity)
+    {
+        var index = Activities.FindIndex(item => item.Id == activity.Id);
+        if (index >= 0)
+        {
+            Activities[index] = activity with { Started = Activities[index].Started };
+        }
+        else
+        {
+            Activities.Add(activity);
+        }
+
+        RefreshActivities();
+    }
+
+    /// <summary>活动结束：它的卡片开着就收起；没有活动了胶囊收掉。</summary>
+    public static void EndActivity(string id)
+    {
+        if (Activities.RemoveAll(item => item.Id == id) > 0)
+        {
+            RefreshActivities();
+        }
+    }
+
+    /// <summary>--ui-snapshots 用：不用鼠标，直接展开这个活动的卡片。</summary>
+    internal static void ExpandActivityForProbe(string id)
+    {
+        if (_current is { } host && FindVisible(id) is { } activity)
+        {
+            host.ExpandActivity(activity);
+        }
+    }
+
+    /// <summary>挂得出来的活动：提示在顶部、这一样的开关开着。</summary>
+    private static List<CapsuleActivity> VisibleActivities()
+    {
+        var settings = SettingsService.Current;
+        if (settings.NoticePosition != "top")
+        {
+            return new List<CapsuleActivity>();
+        }
+
+        return Activities.Where(activity => activity.Kind switch
+        {
+            CapsuleActivityKind.Record => settings.CapsuleRecording,
+            CapsuleActivityKind.Reminder => settings.CapsuleReminder,
+            _ => settings.CapsuleNowPlaying,
+        }).ToList();
+    }
+
+    private static CapsuleActivity? FindVisible(string? id)
+        => id is null ? null : VisibleActivities().FirstOrDefault(activity => activity.Id == id);
+
+    private static CapsuleActivity? TopVisible()
+    {
+        var visible = VisibleActivities();
+        var id = CapsuleActivities.Top(visible.Select(activity => activity.Slot));
+        return visible.FirstOrDefault(activity => activity.Id == id);
+    }
+
+    /// <summary>活动、设置变了：胶囊 / 卡片跟上（提示露着时什么都不做，它收起时自己换回胶囊）。</summary>
+    private static void RefreshActivities()
+    {
+        ApplyPosition();
+        if (VisibleActivities().Count == 0)
+        {
+            if (_current is { } host && (host._wings || host._cardId is not null))
+            {
+                host.Hide();
+            }
+
+            return;
+        }
+
+        _current ??= new NoticeHost();
+        _current.UpdateActivityView();
+    }
+
+    private static void OnActivitySettingsChanged()
+    {
+        NowPlayingHost.Apply();
+        RefreshActivities();
+    }
+
+    /// <summary>录屏、录音开始 / 暂停 / 继续 / 停了（mac ScreenRecorder.islandState、AudioRecorder.islandState）：待录的录音不算。</summary>
+    private static void OnRecordingChanged()
+    {
+        if (RecordingHost.IsRecording)
+        {
+            SetActivity(RecordActivity(screen: true));
+        }
+        else
+        {
+            EndActivity(ScreenRecordId);
+        }
+
+        if (AudioHost.IsRecording && !AudioHost.IsArmed)
+        {
+            SetActivity(RecordActivity(screen: false));
+        }
+        else
+        {
+            EndActivity(AudioRecordId);
+        }
+    }
+
+    /// <summary>录制的活动：左边红色的录制记号、右边计时（不算暂停的时间）；暂停时停在那一刻；按钮「停止」「暂停 / 继续」。</summary>
+    private static CapsuleActivity RecordActivity(bool screen)
+    {
+        var paused = screen ? RecordingHost.IsPaused : AudioHost.IsPaused;
+        var elapsed = screen ? RecordingHost.ElapsedMs : AudioHost.ElapsedMs;
+        var title = screen ? (paused ? "录屏已暂停" : "录屏中") : (paused ? "录音已暂停" : "录音中");
+        return new CapsuleActivity(screen ? ScreenRecordId : AudioRecordId, CapsuleActivityKind.Record, title, screen ? Glyphs.Record : Glyphs.Microphone)
+        {
+            Tint = RecordRed,
+            Reading = paused
+                ? CapsuleReading.Fixed(CapsuleActivities.Clock(elapsed / 1000))
+                : CapsuleReading.Since(DateTime.UtcNow.AddMilliseconds(-elapsed)),
+            Actions = new[]
+            {
+                new NoticeAction("停止", screen ? new Action(RecordingHost.Stop) : AudioHost.Stop),
+                new NoticeAction(paused ? "继续" : "暂停", screen ? new Action(RecordingHost.TogglePause) : ToggleAudioPause),
+            },
+        };
+    }
+
+    private static void ToggleAudioPause()
+    {
+        if (AudioHost.IsPaused)
+        {
+            AudioHost.Resume();
+        }
+        else
+        {
+            AudioHost.Pause();
+        }
+
+        AudioHud.RefreshPause();
+    }
+
+    /// <summary>建胶囊、卡片上的东西（构造函数在内容挂上之后调）。</summary>
+    private void BuildActivityViews()
+    {
+        _noticeLayout = _content.Child;
+        _noticePadding = _content.Padding;
+
+        // 收着的胶囊：左 24 一个图标或封面，中间空 40（收着的那颗），右边读数或跳动条
+        _wingGlyph = new FontIcon { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _wingCover = new Border
+        {
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(4),
+            Visibility = Visibility.Collapsed,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var left = new Grid { Width = 24, Height = WingsHeight };
+        left.Children.Add(_wingGlyph);
+        left.Children.Add(_wingCover);
+        _wingText = new TextBlock
+        {
+            FontSize = 12,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextLineBounds = TextLineBounds.Tight,
+        };
+        _wingBars = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 2,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
+        foreach (var _ in Enumerable.Range(0, 4))
+        {
+            _wingBars.Children.Add(new Rectangle { Width = 3, Height = 14, RadiusX = 1.5, RadiusY = 1.5 });
+        }
+
+        _wingPlay = new FontIcon
+        {
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
+            Visibility = Visibility.Collapsed,
+        };
+        // ponytail: 数字不是等宽的（WinUI 的 TextBlock 没有等宽数字的开关），右对齐、最少 44 宽，每秒换字时只有最左边那一位会挪一点
+        _wingRight = new Grid { MinWidth = 44, Height = WingsHeight, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        _wingRight.Children.Add(_wingText);
+        _wingRight.Children.Add(_wingBars);
+        _wingRight.Children.Add(_wingPlay);
+        // 正在播放：点右边那一截直接播放 / 暂停（mac 右耳是一个按钮），别处点了展开
+        _wingRight.Tapped += (_, args) =>
+        {
+            if (_wings && FindVisible(_wingsId)?.Media is { } media)
+            {
+                args.Handled = true;
+                media.Send(MediaCommand.Toggle);
+            }
+        };
+        _wingsPanel = new Grid { Height = WingsHeight };
+        _wingsPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _wingsPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+        _wingsPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_wingRight, 2);
+        _wingsPanel.Children.Add(left);
+        _wingsPanel.Children.Add(_wingRight);
+
+        // 活动的卡片（录制、提醒）用提示那一套排法：标题后面跟着读数，按钮前面一个「下一个」
+        _cardReading = new TextBlock
+        {
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
+        ((Panel)_title.Parent).Children.Add(_cardReading);
+        _nextActivity = MakeIconButton(Glyphs.ChevronDown, "下一个活动", () => TurnActivity(1));
+        _nextActivity.Visibility = Visibility.Collapsed;
+        var row = (Panel)_close.Parent;
+        row.Children.Insert(row.Children.IndexOf(_close), _nextActivity);
+
+        BuildMediaCard();
+
+        _tick = _window.DispatcherQueue.CreateTimer();
+        _tick.Interval = TimeSpan.FromSeconds(1);
+        _tick.IsRepeating = true;
+        _tick.Tick += (_, _) => OnActivityTick();
+        _root.PointerWheelChanged += OnActivityWheel;
+        _root.PointerEntered += (_, _) => SetPeeking(_wings);
+        _root.PointerExited += (_, _) => SetPeeking(false);
+    }
+
+    /// <summary>正在播放的卡片（mac IslandMediaCard）：封面 52、歌名和「艺人 · 程序」；进度条两边是已播和还剩；上一首 / 播放暂停 / 下一首。</summary>
+    private void BuildMediaCard()
+    {
+        _mediaCover = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Theme.Shot.HudStroke) };
+        _mediaTitle = new TextBlock
+        {
+            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+        };
+        _mediaByline = new TextBlock
+        {
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+        };
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) };
+        texts.Children.Add(_mediaTitle);
+        texts.Children.Add(_mediaByline);
+        _mediaNextActivity = MakeIconButton(Glyphs.ChevronDown, "下一个活动", () => TurnActivity(1));
+        var top = new Grid();
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(texts, 1);
+        Grid.SetColumn(_mediaNextActivity, 2);
+        top.Children.Add(_mediaCover);
+        top.Children.Add(texts);
+        top.Children.Add(_mediaNextActivity);
+
+        _mediaElapsed = TimeLabel();
+        _mediaRemaining = TimeLabel();
+        _mediaSlider = new Slider
+        {
+            Minimum = 0,
+            Maximum = 1,
+            StepFrequency = 1,
+            IsThumbToolTipEnabled = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 8, 0),
+        };
+        AutomationProperties.SetName(_mediaSlider, "播放进度");
+        // 拖着时不往回写位置；松手才跳（拖的过程中不连着发）。键盘调（读屏）一步一跳
+        _mediaSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => _scrubbing = true), true);
+        _mediaSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndScrub()), true);
+        _mediaSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndScrub()), true);
+        _mediaSlider.ValueChanged += (_, args) =>
+        {
+            if (_scrubbing)
+            {
+                ShowScrubTime(args.NewValue);
+            }
+            else if (!_settingSlider)
+            {
+                SeekCard(args.NewValue);
+            }
+        };
+        var progress = new Grid();
+        progress.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        progress.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        progress.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_mediaSlider, 1);
+        Grid.SetColumn(_mediaRemaining, 2);
+        progress.Children.Add(_mediaElapsed);
+        progress.Children.Add(_mediaSlider);
+        progress.Children.Add(_mediaRemaining);
+
+        _mediaPrevious = MakeIconButton(PreviousGlyph, "上一首", () => SendCard(MediaCommand.Previous), 40);
+        _mediaToggle = MakeIconButton(Glyphs.Play, "播放", () => SendCard(MediaCommand.Toggle), 40);
+        _mediaNext = MakeIconButton(NextGlyph, "下一首", () => SendCard(MediaCommand.Next), 40);
+        ((FontIcon)_mediaToggle.Content).FontSize = 18;
+        var transport = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center };
+        transport.Children.Add(_mediaPrevious);
+        transport.Children.Add(_mediaToggle);
+        transport.Children.Add(_mediaNext);
+
+        _mediaPanel = new StackPanel { Width = MediaCardWidth, Spacing = 8 };
+        _mediaPanel.Children.Add(top);
+        _mediaPanel.Children.Add(progress);
+        _mediaPanel.Children.Add(transport);
+
+        static TextBlock TimeLabel() => new()
+        {
+            FontSize = 11,
+            MinWidth = 36,
+            Foreground = new SolidColorBrush(Theme.Shot.HudTextFaint),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+        };
+    }
+
+    /// <summary>只有图标的透明按钮（卡片上的「下一个」、播放控制）：读屏名字是 name。</summary>
+    private static Button MakeIconButton(string glyph, string name, Action click, double size = 28)
+    {
+        var button = new Button
+        {
+            Content = new FontIcon { Glyph = glyph, FontSize = 12 },
+            Width = size,
+            Height = size,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, name);
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>收着的胶囊高 32，提示那一行 46（Place 用）。</summary>
+    private double CollapsedHeight => _wings ? WingsHeight : RowHeight;
+
+    /// <summary>展开时最高多少（正在播放的卡片比提示高）。</summary>
+    private double ExpandedMaxHeight => ReferenceEquals(_content.Child, _mediaPanel) ? MediaCardHeight : MaxCardHeight;
+
+    /// <summary>活动、设置变了时胶囊 / 卡片跟上。</summary>
+    private void UpdateActivityView()
+    {
+        if (_cardId is { } id)
+        {
+            if (FindVisible(id) is { } card)
+            {
+                FillCard(card);
+                Place(expanded: true);
+            }
+            else
+            {
+                Hide();
+            }
+
+            return;
+        }
+
+        // 提示露着：等它收起再换回胶囊（Hide → FallBackToWings）
+        if (_visible)
+        {
+            return;
+        }
+
+        if (TopVisible() is { } top)
+        {
+            ShowWings(top, inPlace: _wings);
+        }
+        else if (_wings)
+        {
+            Hide();
+        }
+    }
+
+    /// <summary>
+    /// 换成收着的胶囊。inPlace：窗口本来就露着（提示、卡片收起，或者胶囊换了内容），原地换、滑过去；否则从藏着出场（同提示的 Reveal）。
+    /// </summary>
+    private void ShowWings(CapsuleActivity activity, bool inPlace)
+    {
+        var before = _window.AppWindow.Position;
+        var entering = !_wings;
+        _wings = true;
+        _wingsId = activity.Id;
+        if (!ReferenceEquals(_content.Child, _wingsPanel))
+        {
+            _content.Child = _wingsPanel;
+            _content.Padding = new Thickness(10, 0, 10, 0);
+        }
+
+        FillWings(activity, DateTime.UtcNow);
+        Place(expanded: false, atCursor: !inPlace);
+        // 一直挂在屏幕顶上：谁截图、录屏都不进
+        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, 0x11u /* WDA_EXCLUDEFROMCAPTURE */);
+        if (!inPlace)
+        {
+            Reveal();
+        }
+        else if (entering)
+        {
+            SlideFrom(before, MotionCurve.Retract);
+        }
+
+        StartTick();
+    }
+
+    /// <summary>胶囊上的两边：左边图标或封面（暂停时暗一半），右边读数（最后 1 分钟强调色）、跳动条或播放 / 暂停。</summary>
+    private void FillWings(CapsuleActivity activity, DateTime now)
+    {
+        var tint = activity.Media?.Tint ?? activity.Tint ?? Theme.AccentColor;
+        if (activity.Media is { } media)
+        {
+            _wingGlyph.Visibility = media.Cover is null ? Visibility.Visible : Visibility.Collapsed;
+            _wingGlyph.Glyph = MusicGlyph;
+            _wingGlyph.Foreground = new SolidColorBrush(tint);
+            _wingCover.Visibility = media.Cover is null ? Visibility.Collapsed : Visibility.Visible;
+            _wingCover.Background = media.Cover is { } cover ? new ImageBrush { ImageSource = cover, Stretch = Stretch.UniformToFill } : null;
+            _wingCover.Opacity = media.Snapshot.IsPlaying ? 1 : 0.5;
+            _wingText.Visibility = Visibility.Collapsed;
+            _wingPlay.Glyph = media.Snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play;
+            _wingPlay.Visibility = _peeking ? Visibility.Visible : Visibility.Collapsed;
+            _wingBars.Visibility = _peeking ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var bar in _wingBars.Children.OfType<Rectangle>())
+            {
+                bar.Fill = new SolidColorBrush(tint);
+            }
+
+            SetBars(media.Snapshot.IsPlaying && media.Snapshot.Rate > 0);
+        }
+        else
+        {
+            _wingGlyph.Visibility = Visibility.Visible;
+            _wingGlyph.Glyph = activity.Glyph;
+            _wingGlyph.Foreground = new SolidColorBrush(tint);
+            _wingCover.Visibility = Visibility.Collapsed;
+            _wingCover.Background = null;
+            _wingBars.Visibility = Visibility.Collapsed;
+            _wingPlay.Visibility = Visibility.Collapsed;
+            SetBars(false);
+            _wingText.Visibility = Visibility.Visible;
+            FillWingReading(activity, now);
+        }
+
+        AutomationProperties.SetName(_root, string.Join("，", new[]
+        {
+            activity.Title, activity.Media is null ? null : activity.Detail, CapsuleActivities.Reading(activity.Reading, now),
+        }.Where(part => !string.IsNullOrEmpty(part))));
+    }
+
+    /// <summary>右边的字：胶囊上的写法（倒数一小时以上「N小时」、十分钟以上「N分」）；最后 1 分钟用活动的颜色，别的白 85%。字数变了重新摆。</summary>
+    private void FillWingReading(CapsuleActivity activity, DateTime now)
+    {
+        var text = CapsuleActivities.WingReading(activity.Reading, now) ?? string.Empty;
+        var closing = CapsuleActivities.IsClosing(activity.Reading, now);
+        _wingText.Foreground = new SolidColorBrush(closing ? activity.Tint ?? Theme.AccentColor : Theme.Shot.HudTextMuted);
+        if (_wingText.Text != text)
+        {
+            var relayout = _wingText.Text.Length != text.Length;
+            _wingText.Text = text;
+            if (relayout && _wings)
+            {
+                Place(expanded: false);
+            }
+        }
+    }
+
+    /// <summary>跳动条开 / 停（在播且速率 &gt; 0 才动；四根各自的快慢错开）。</summary>
+    private void SetBars(bool moving)
+    {
+        if (_barsMoving == moving)
+        {
+            return;
+        }
+
+        _barsMoving = moving;
+        var index = 0;
+        foreach (var bar in _wingBars.Children.OfType<Rectangle>())
+        {
+            if (moving)
+            {
+                Motion.Bounce(bar, 0.62 + index * 0.13, 0.3f);
+            }
+            else
+            {
+                Motion.Still(bar, 0.35f + index % 2 * 0.2f);
+            }
+
+            index++;
+        }
+    }
+
+    /// <summary>指针进出胶囊：正在播放的右边换成播放 / 暂停（mac 指针停在刘海上时鼓起、右耳换成播放 / 暂停）。</summary>
+    private void SetPeeking(bool peeking)
+    {
+        if (_peeking == peeking)
+        {
+            return;
+        }
+
+        _peeking = peeking;
+        if (_wings && FindVisible(_wingsId) is { Media: not null } activity)
+        {
+            FillWings(activity, DateTime.UtcNow);
+        }
+    }
+
+    /// <summary>
+    /// 展开成这个活动的卡片（点胶囊、滚轮、「下一个」）。指针就在上面：当它停着，离开以后照提示停多久合回胶囊。
+    /// </summary>
+    private void ExpandActivity(CapsuleActivity activity)
+    {
+        var before = _window.AppWindow.Position;
+        UnhideFromFullScreen();
+        _wings = false;
+        _peeking = false;
+        _cardId = activity.Id;
+        _turnedAt = Environment.TickCount64;
+        _generation++;
+        _pending = null;
+        _progress = false;
+        _showingPin = false;
+        _visible = true;
+        _hovered = true;
+        _hideTimer.Stop();
+        _follow.Stop();
+        FillCard(activity);
+        var seconds = NoticeRules.Seconds(false, false, false, hasDetail: !string.IsNullOrEmpty(activity.Detail), hasActions: true,
+            length: SettingsService.Current.NoticeLength);
+        _remainingMs = (long)(seconds * 1000);
+        _contentChangedAt = Environment.TickCount64;
+        Place(expanded: true);
+        SlideFrom(before, MotionCurve.Island);
+        if (_content.Child is FrameworkElement card)
+        {
+            Motion.Appear(card);
+        }
+
+        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, 0x11u /* WDA_EXCLUDEFROMCAPTURE */);
+        StartTick();
+        Announce(activity.Title, activity.Media is null ? CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow) ?? activity.Detail : activity.Detail);
+    }
+
+    /// <summary>卡片的内容：正在播放换成播放卡片，别的用提示那一套（图标、标题、读数、说明、按钮）。原地换内容时也走这里。</summary>
+    private void FillCard(CapsuleActivity activity)
+    {
+        var more = VisibleActivities().Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (activity.Media is { } media)
+        {
+            if (!ReferenceEquals(_content.Child, _mediaPanel))
+            {
+                _content.Child = _mediaPanel;
+                _content.Padding = new Thickness(14, 12, 14, 10);
+            }
+
+            _actions = Array.Empty<NoticeAction>();
+            _buttons.Children.Clear();
+            _mediaNextActivity.Visibility = more;
+            FillMediaCard(media, activity.Title);
+            AutomationProperties.SetName(_root, activity.Title + "，" + activity.Detail);
+            return;
+        }
+
+        if (!ReferenceEquals(_content.Child, _noticeLayout))
+        {
+            _content.Child = _noticeLayout;
+            _content.Padding = _noticePadding;
+        }
+
+        _actions = activity.Actions;
+        BuildButtons();
+        _title.Text = activity.Title;
+        _detail.Text = activity.Detail;
+        _detailFull.Text = activity.Detail;
+        _detailFull.Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary);
+        _progressBar.Visibility = Visibility.Collapsed;
+        _icon.Glyph = activity.Glyph;
+        _icon.Foreground = new SolidColorBrush(activity.Tint ?? Theme.AccentColor);
+        var reading = CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow);
+        _cardReading.Text = reading ?? string.Empty;
+        _cardReading.Visibility = reading is null ? Visibility.Collapsed : Visibility.Visible;
+        _nextActivity.Visibility = more;
+        AutomationProperties.SetName(_root, activity.Title);
+    }
+
+    /// <summary>播放卡片：封面（没有就是音符）、歌名、第二行、进度（拖着时不动）、播放 / 暂停、上一首 / 下一首能不能按。</summary>
+    private void FillMediaCard(CapsuleMedia media, string title)
+    {
+        var snapshot = media.Snapshot;
+        var tint = media.Tint ?? Theme.AccentColor;
+        _mediaCover.Background = media.Cover is { } cover
+            ? new ImageBrush { ImageSource = cover, Stretch = Stretch.UniformToFill }
+            : new SolidColorBrush(Theme.Shot.HudStroke);
+        _mediaCover.Child = media.Cover is null
+            ? new FontIcon { Glyph = MusicGlyph, FontSize = 20, Foreground = new SolidColorBrush(tint) }
+            : null;
+        _mediaTitle.Text = title;
+        _mediaByline.Text = MediaRules.Byline(snapshot);
+        _mediaByline.Visibility = string.IsNullOrEmpty(_mediaByline.Text) ? Visibility.Collapsed : Visibility.Visible;
+        ((FontIcon)_mediaToggle.Content).Glyph = snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play;
+        AutomationProperties.SetName(_mediaToggle, snapshot.IsPlaying ? "暂停" : "播放");
+        _mediaToggle.IsEnabled = snapshot.CanToggle;
+        _mediaPrevious.IsEnabled = snapshot.CanPrevious;
+        _mediaNext.IsEnabled = snapshot.CanNext;
+        // 进度条填的颜色跟封面（Slider 的已播那一段画的是 Foreground）
+        _mediaSlider.Foreground = new SolidColorBrush(tint);
+        _mediaSlider.IsEnabled = MediaRules.SeekTarget(0, snapshot) is not null;
+        UpdateMediaProgress(snapshot, DateTime.UtcNow);
+    }
+
+    /// <summary>每秒推一次进度（拖着时不动）；没有进度的（直播）两边不写字。</summary>
+    private void UpdateMediaProgress(MediaSnapshot snapshot, DateTime now)
+    {
+        if (_scrubbing)
+        {
+            return;
+        }
+
+        var duration = snapshot.Duration ?? 0;
+        var position = MediaRules.Position(snapshot, now);
+        _settingSlider = true;
+        _mediaSlider.Maximum = Math.Max(duration, 1);
+        _mediaSlider.Value = position is { } value && duration > 0 ? Math.Clamp(value, 0, duration) : 0;
+        _settingSlider = false;
+        _mediaElapsed.Text = position is { } at && duration > 0 ? MediaRules.Clock(at) : string.Empty;
+        _mediaRemaining.Text = position is { } left && duration > 0 ? MediaRules.Remaining(left, duration) : string.Empty;
+    }
+
+    private void ShowScrubTime(double seconds)
+    {
+        if (FindVisible(_cardId)?.Media?.Snapshot is { Duration: { } duration })
+        {
+            _mediaElapsed.Text = MediaRules.Clock(seconds);
+            _mediaRemaining.Text = MediaRules.Remaining(seconds, duration);
+        }
+    }
+
+    /// <summary>松开进度条：跳过去；指针已经不在卡片上了就照常开始计时合回胶囊。</summary>
+    private void EndScrub()
+    {
+        if (!_scrubbing)
+        {
+            return;
+        }
+
+        _scrubbing = false;
+        SeekCard(_mediaSlider.Value);
+        if (!_hovered && _cardId is not null)
+        {
+            StartHideTimer(1500);
+        }
+    }
+
+    private void SeekCard(double seconds)
+    {
+        if (FindVisible(_cardId)?.Media is { } media)
+        {
+            media.Seek(seconds);
+        }
+    }
+
+    private void SendCard(MediaCommand command)
+    {
+        _contentChangedAt = Environment.TickCount64;
+        FindVisible(_cardId)?.Media?.Send(command);
+    }
+
+    /// <summary>卡片开着时换到下一个（往回）活动；只有一个时不动。</summary>
+    private void TurnActivity(int step)
+    {
+        if (_cardId is null)
+        {
+            return;
+        }
+
+        var visible = VisibleActivities();
+        if (CapsuleActivities.Next(visible.Select(activity => activity.Slot), _cardId, step) is { } next &&
+            visible.FirstOrDefault(activity => activity.Id == next) is { } activity)
+        {
+            ExpandActivity(activity);
+        }
+    }
+
+    /// <summary>滚轮：胶囊上往下滚 = 点它；卡片上往下 / 往上换下一个 / 上一个活动。</summary>
+    private void OnActivityWheel(object sender, PointerRoutedEventArgs args)
+    {
+        var delta = args.GetCurrentPoint(_root).Properties.MouseWheelDelta;
+        if (_wings)
+        {
+            args.Handled = true;
+            if (delta < 0 && FindVisible(_wingsId) is { } activity)
+            {
+                ExpandActivity(activity);
+            }
+
+            return;
+        }
+
+        if (_cardId is null || _scrubbing)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        if (Environment.TickCount64 - _turnedAt >= TurnGuardMs && delta != 0)
+        {
+            TurnActivity(delta < 0 ? 1 : -1);
+        }
+    }
+
+    /// <summary>点胶囊（OnTapped 先问这里）：展开最要紧的那个。返回 true = 这一下是胶囊的。</summary>
+    private bool TapActivity(TappedRoutedEventArgs args)
+    {
+        if (!_wings)
+        {
+            return false;
+        }
+
+        args.Handled = true;
+        if (FindVisible(_wingsId) is { } activity)
+        {
+            ExpandActivity(activity);
+        }
+
+        return true;
+    }
+
+    /// <summary>卡片上指针回来（HoverStart 先问这里）：停住计时，别的不动（卡片本来就展开着）。</summary>
+    private bool CardHoverStart()
+    {
+        if (_cardId is null)
+        {
+            return false;
+        }
+
+        _hovered = true;
+        _hideTimer.Stop();
+        _remainingMs = Math.Max(0, _hideDeadline - Environment.TickCount64);
+        return true;
+    }
+
+    /// <summary>卡片上指针离开（HoverEnd 先换上排着的提示，再问这里）：卡片照旧展开着，照提示停多久（至少 1.5 秒）合回胶囊；拖进度条时不算。</summary>
+    private bool CardHoverEnd()
+    {
+        if (_cardId is null)
+        {
+            return false;
+        }
+
+        if (!_scrubbing)
+        {
+            StartHideTimer(Math.Max(1500, _remainingMs));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 要出提示了（ShowCore 先调）：胶囊、卡片原地换回提示那一套。返回 true = 窗口本来就露着（胶囊或卡片），不用重新出场、从原来的位置滑过去。
+    /// </summary>
+    private bool LeaveActivityView()
+    {
+        if (!_wings && _cardId is null)
+        {
+            return false;
+        }
+
+        _wings = false;
+        _cardId = null;
+        _peeking = false;
+        _scrubbing = false;
+        UnhideFromFullScreen();
+        RestoreNoticeView();
+        _tick.Stop();
+        return true;
+    }
+
+    /// <summary>
+    /// 提示、卡片收起（Hide 先调）：还有挂得出来的活动、没有挂着的提醒，就原地换回胶囊，返回 true（窗口不收）。
+    /// 不换的话把活动那一套状态清掉，让 Hide 照常收窗口。
+    /// </summary>
+    private bool FallBackToWings()
+    {
+        var top = _top && _pin is null ? TopVisible() : null;
+        if (top is null)
+        {
+            if (!_wings && _cardId is null)
+            {
+                return false;
+            }
+
+            _wings = false;
+            _cardId = null;
+            _peeking = false;
+            _scrubbing = false;
+            _fullScreenHidden = false;
+            _tick.Stop();
+            RestoreNoticeView();
+            return false;
+        }
+
+        var shown = _visible || _wings;
+        _visible = false;
+        _progress = false;
+        _hovered = false;
+        _pending = null;
+        _actions = Array.Empty<NoticeAction>();
+        _buttons.Children.Clear();
+        _showingPin = false;
+        _cardId = null;
+        _scrubbing = false;
+        _wings = false;
+        ShowWings(top, inPlace: shown);
+        return true;
+    }
+
+    /// <summary>内容换回提示那一套（胶囊、卡片用过的东西收起）。</summary>
+    private void RestoreNoticeView()
+    {
+        if (!ReferenceEquals(_content.Child, _noticeLayout))
+        {
+            _content.Child = _noticeLayout;
+            _content.Padding = _noticePadding;
+        }
+
+        _cardReading.Visibility = Visibility.Collapsed;
+        _nextActivity.Visibility = Visibility.Collapsed;
+        SetBars(false);
+        AutomationProperties.SetName(_root, Paths.ProductName + " 提示");
+    }
+
+    /// <summary>每秒一次：读数、进度往前走；胶囊上再看一眼全屏和屏幕在不在。</summary>
+    private void OnActivityTick()
+    {
+        var now = DateTime.UtcNow;
+        if (_wings && FindVisible(_wingsId) is { } wings)
+        {
+            if (wings.Media is null)
+            {
+                FillWingReading(wings, now);
+            }
+
+            FollowFullScreen();
+            FollowLostScreen();
+        }
+        else if (_cardId is not null && FindVisible(_cardId) is { } card)
+        {
+            if (card.Media is { } media)
+            {
+                UpdateMediaProgress(media.Snapshot, now);
+            }
+            else if (CapsuleActivities.Reading(card.Reading, now) is { } reading)
+            {
+                _cardReading.Text = reading;
+            }
+        }
+        else
+        {
+            _tick.Stop();
+        }
+    }
+
+    /// <summary>「全屏时藏起来」开着、胶囊所在的屏上前台全屏：隐身；出了全屏再露（Core NoticeRules，同提示的口径）。</summary>
+    private void FollowFullScreen()
+    {
+        var position = _window.AppWindow.Position;
+        var size = _window.AppWindow.Size;
+        var hides = NoticeRules.HidesInFullScreen(SettingsService.Current.NoticeHidesInFullScreen, ForegroundBounds(),
+            Displays.MonitorBoundsAt(position.X + size.Width / 2, position.Y + size.Height / 2), pinned: false);
+        if (hides == _fullScreenHidden)
+        {
+            return;
+        }
+
+        _fullScreenHidden = hides;
+        SetCloaked(hides);
+    }
+
+    private void UnhideFromFullScreen()
+    {
+        if (_fullScreenHidden)
+        {
+            _fullScreenHidden = false;
+            SetCloaked(false);
+        }
+    }
+
+    /// <summary>胶囊所在的那块屏拔掉了：挪到指针那块屏上（同挂着的提醒，E3）。</summary>
+    private void FollowLostScreen()
+    {
+        var position = _window.AppWindow.Position;
+        var size = _window.AppWindow.Size;
+        if (!Displays.IsOnScreen(position.X + size.Width / 2, position.Y + size.Height / 2))
+        {
+            Place(expanded: false, atCursor: true);
+        }
+    }
+
+    /// <summary>每秒一跳（已经在转就不重起：活动一秒变好几次时重起会一直跳不到）。</summary>
+    private void StartTick()
+    {
+        if (!_tick.IsRunning)
+        {
+            _tick.Start();
+        }
+    }
+}

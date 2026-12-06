@@ -127,6 +127,9 @@ public static class SettingsSyncMap
         Choice("islandNoticeLength", "NoticeLength", NoticeRules.Lengths);
         Flag("islandHidesInFullScreen", "NoticeHidesInFullScreen");
         Flag("islandHidesFromCapture", "NoticeHidesFromCapture");
+        // 顶部胶囊上的正在播放和它的颜色（PLAN-v34，mac 刘海岛的「正在播放」，键照 mac）
+        Flag("islandNowPlaying", "CapsuleNowPlaying");
+        Choice("islandMediaColor", "CapsuleMediaColor", MediaRules.Colors);
 
         // 剪贴板
         Number("clipboardHistoryRetentionDays", "ClipboardRetentionDays");
@@ -291,6 +294,9 @@ public static class SettingsSyncMap
         // 轻提示出在哪（PLAN-v27 I1）：mac 的刘海岛没有这个选项，只在 Windows 之间
         keys.Add(new(PrefPrefix + "NoticePosition", "NoticePosition", SettingType.Text, false, Same,
             value => value.Text is "bottom" or "top" ? value : null));
+        // 顶部胶囊挂不挂录制计时、提醒倒数（PLAN-v34）：mac 刘海岛上一直挂、没有这两个开关，只在 Windows 之间
+        Flag("CapsuleRecording");
+        Flag("CapsuleReminder");
         // 保持唤醒：开关和「屏幕也不熄」同步，定时每台的作息不一样、不同步（PLAN-v20 D3）
         Flag("KeepAwakeDisplay");
         keys.Add(new(PrefPrefix + "feature.keepAwake", "feature.keepAwake", SettingType.Bool, false, Same, Same));

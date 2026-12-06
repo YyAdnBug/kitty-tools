@@ -18,6 +18,8 @@
 // 它收起之后挂着的那条再露出来；Nudge = 再出一次、左右晃一下（催促）；Unpin 撤下。
 // 挂着的那条跟着指针换屏（PLAN-v29 E3，mac Island.followPointer，issue #51）：边框亮在每块屏上，能关它的提示却只在到点那一刻指针所在的屏上；
 // 露着时每秒看一眼指针在哪块屏，换了（或原来那块屏拔掉了）就挪过去，鼠标在提示上时不挪。全屏时本来就不藏（I4：置顶的小窗照常出）。
+// 顶部样式上还挂「活动」（PLAN-v34：录制计时、一小时内的提醒倒数、正在播放）：没有提示时同一扇窗口收成一颗矮胶囊，提示来了原地让位，
+// 点它展开成卡片。都在 NoticeActivities.cs（这里只在 ShowCore / Hide / Place / 点按 / 悬停各问它一句）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -344,6 +346,7 @@ internal sealed unsafe partial class NoticeHost
         _follow.Interval = TimeSpan.FromSeconds(1);
         _follow.IsRepeating = true;
         _follow.Tick += (_, _) => FollowPointer();
+        BuildActivityViews();
     }
 
     /// <summary>马上收起正露着的这一条（延时截图到点：提示不能进冻结帧）。挂着的那条（Pin）不动。</summary>
@@ -507,13 +510,24 @@ internal sealed unsafe partial class NoticeHost
         var dwell = NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
+        // 顶部胶囊上挂着活动（胶囊、卡片露着，PLAN-v34）：原地换成这一条、从原来的位置滑过去，不重新出场
+        var before = _window.AppWindow.Position;
+        var fromActivity = LeaveActivityView();
         Place(_hovered);
+        if (fromActivity)
+        {
+            SlideFrom(before, MotionCurve.Island);
+        }
+
         // 进不进截图和录屏每条按当时的设置和状态设（ExcludedFromCapture）：以前一律不进——开录那条「正在录屏」会录进每段视频的开头。
         SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ExcludedFromCapture ? 0x11u /* WDA_EXCLUDEFROMCAPTURE */ : 0u /* WDA_NONE */);
         if (!_visible)
         {
             _visible = true;
-            Reveal();
+            if (!fromActivity)
+            {
+                Reveal();
+            }
         }
 
         if (_showingPin)
@@ -559,22 +573,23 @@ internal sealed unsafe partial class NoticeHost
     /// 排好收着 / 展开的样子，把窗口摆成卡片那么大：鼠标所在屏的工作区底部居中、底边离任务栏 12，
     /// 展开时底边不动往上长（H10）。窗口带系统边框，客户区比窗口小一圈，按客户区算再把边框加回去。
     /// 灵动岛样式：工作区顶部居中、离上沿 8，展开时顶边不动往下长；真胶囊收着时圆角是高的一半，展开成卡片是 20。
+    /// 收着的活动胶囊矮一点（CollapsedHeight 32），正在播放的卡片高一点（ExpandedMaxHeight），PLAN-v34。
     /// </summary>
     private void Place(bool expanded, bool atCursor = false)
     {
         ApplyLayout(expanded: false);
         _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
-        var width = Math.Clamp(_content.DesiredSize.Width, RowHeight, MaxCardWidth);
-        var height = RowHeight;
+        var width = Math.Clamp(_content.DesiredSize.Width, CollapsedHeight, MaxCardWidth);
+        var height = CollapsedHeight;
         if (expanded)
         {
             ApplyLayout(expanded: true);
             _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
             width = Math.Clamp(Math.Max(width, _content.DesiredSize.Width), RowHeight, MaxCardWidth);
-            height = Math.Clamp(_content.DesiredSize.Height, RowHeight, MaxCardHeight);
+            height = Math.Clamp(_content.DesiredSize.Height, RowHeight, ExpandedMaxHeight);
         }
 
-        var display = _visible && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
+        var display = (_visible || _wings) && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
         var scale = display.Scale;
         var frameX = Math.Max(0, _window.AppWindow.Size.Width - _window.AppWindow.ClientSize.Width) / scale;
         var frameY = Math.Max(0, _window.AppWindow.Size.Height - _window.AppWindow.ClientSize.Height) / scale;
@@ -583,7 +598,7 @@ internal sealed unsafe partial class NoticeHost
             : MonitorLayout.Notice(display.Work, scale, width + frameX, height + frameY, BottomGap);
         if (_capsule)
         {
-            _content.CornerRadius = new CornerRadius(expanded ? IslandCardRadius : RowHeight / 2);
+            _content.CornerRadius = new CornerRadius(expanded ? IslandCardRadius : CollapsedHeight / 2);
         }
 
         _window.AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
@@ -704,6 +719,12 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>点卡片本身（不在按钮上）：只执行第一个「打开」类的按钮（H12）；刚换内容 / 刚展开 0.3 s 内不算。</summary>
     private void OnTapped(object sender, TappedRoutedEventArgs args)
     {
+        // 收着的活动胶囊：点了展开成卡片（PLAN-v34）
+        if (TapActivity(args))
+        {
+            return;
+        }
+
         if (IsInsideButton(args.OriginalSource as DependencyObject) ||
             Environment.TickCount64 - _contentChangedAt < ClickGraceMs)
         {
@@ -733,6 +754,12 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>悬停（H10）：停住计时，往上长成卡片，按钮全露出来、加 ×。</summary>
     private void HoverStart()
     {
+        // 活动的卡片本来就展开着：只停住计时（PLAN-v34）
+        if (CardHoverStart())
+        {
+            return;
+        }
+
         _hovered = true;
         _hideTimer.Stop();
         _remainingMs = Math.Max(0, _hideDeadline - Environment.TickCount64);
@@ -763,6 +790,12 @@ internal sealed unsafe partial class NoticeHost
             {
                 return;
             }
+        }
+
+        // 活动的卡片：照旧展开着，到点合回胶囊（PLAN-v34）
+        if (CardHoverEnd())
+        {
+            return;
         }
 
         _contentChangedAt = Environment.TickCount64;
@@ -896,6 +929,12 @@ internal sealed unsafe partial class NoticeHost
     {
         _hideTimer.Stop();
         _follow.Stop();
+        // 顶部胶囊上还有活动（PLAN-v34）：不收窗口，原地换回胶囊
+        if (FallBackToWings())
+        {
+            return;
+        }
+
         _window.AppWindow.Hide();
         // 还藏着就收了：不再等帧，下次露面重新隐身。
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;

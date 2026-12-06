@@ -236,6 +236,40 @@ internal static class UiSnapshotProbe
             await Task.Delay(900);
             await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "island-top-progress.png"));
             NoticeHost.HideNow();
+            // PLAN-v34：顶部胶囊的活动——录屏计时的胶囊、它的卡片、正在播放的卡片（假数据：只改内存里的开关，不起系统的媒体会话）
+            var capsule = (SettingsService.Current.CapsuleRecording, SettingsService.Current.CapsuleNowPlaying);
+            SettingsService.Current.CapsuleRecording = true;
+            SettingsService.Current.CapsuleNowPlaying = true;
+            await Task.Delay(300);
+            NoticeHost.SetActivity(new CapsuleActivity("probe-record", CapsuleActivityKind.Record, "录屏中", Glyphs.Record)
+            {
+                Tint = Theme.Argb(255, 255, 69, 58),
+                Reading = CapsuleReading.Since(DateTime.UtcNow.AddSeconds(-42)),
+                Actions = new[] { new NoticeAction("停止", () => { }), new NoticeAction("暂停", () => { }) },
+            });
+            await Task.Delay(900);
+            await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "capsule-wings.png"));
+            NoticeHost.ExpandActivityForProbe("probe-record");
+            await Task.Delay(700);
+            await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "capsule-card.png"));
+            NoticeHost.SetActivity(new CapsuleActivity("probe-media", CapsuleActivityKind.Media, "一首歌的名字", NoticeHost.MusicGlyph)
+            {
+                Detail = "艺人 · Spotify",
+                Media = new CapsuleMedia(
+                    new MediaSnapshot
+                    {
+                        Title = "一首歌的名字", Artist = "艺人", App = "Spotify", Duration = 240, Elapsed = 65, Timestamp = DateTime.UtcNow,
+                        IsPlaying = true, CanPrevious = true, CanNext = true, CanSeek = true,
+                    },
+                    null, Theme.Argb(255, 255, 159, 10), _ => { }, _ => { }),
+            });
+            NoticeHost.ExpandActivityForProbe("probe-media");
+            await Task.Delay(700);
+            await WindowShot.SaveAsync(NoticeHost.HandleForProbe, Path.Combine(directory, "capsule-media.png"));
+            NoticeHost.EndActivity("probe-media");
+            NoticeHost.EndActivity("probe-record");
+            (SettingsService.Current.CapsuleRecording, SettingsService.Current.CapsuleNowPlaying) = capsule;
+            await Task.Delay(300);
             SettingsService.Current.NoticePosition = position;
 
             RecordingHud.Show(new PixelBounds(200, 200, 1000, 700));

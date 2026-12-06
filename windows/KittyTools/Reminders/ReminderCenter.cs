@@ -90,6 +90,7 @@ internal static partial class ReminderCenter
         }
 
         _running = false;
+        NoticeHost.EndActivity(CountdownActivity);
         SettingsService.Changed -= OnSettingsChanged;
         StatusScreenHost.Exited -= Recheck;
         _wake?.Stop();
@@ -413,8 +414,10 @@ internal static partial class ReminderCenter
             ScheduleNag();
         }
 
+        // 顶部胶囊上一小时以内的倒数（PLAN-v34，ReminderCenter.Countdown.cs）：还早时到该开始倒数的那一刻再看一眼
+        var countdown = UpdateCountdown(now);
         // 暂停着的到点了要再看一眼（那时补响 / 合成错过的）。
-        var next = new[] { result.Next, paused }.Where(at => at is not null).Select(at => at!.Value).DefaultIfEmpty(DateTime.MaxValue).Min();
+        var next = new[] { result.Next, paused, countdown }.Where(at => at is not null).Select(at => at!.Value).DefaultIfEmpty(DateTime.MaxValue).Min();
         if (next == DateTime.MaxValue)
         {
             return;
