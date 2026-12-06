@@ -2302,7 +2302,7 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
       子页 Apps（别名列表、App Folders、Hidden Apps）、Commands & Aliases（表头 Name / Alias / Shortcut / Enabled、分段 All / My Scripts / Built-in Commands / Built-in）、
       Script Commands（「How to Write Scripts」子页的三步、例子、各段说明；「New Script…」对话框：Name、Keyword (optional)、Where the result goes、Language）、Web Search and Quicklinks（编辑页 Name / Keyword (optional) / URL、删除那一问）。
 2678. **翻译**：服务列表（Not set: key、Official API、Edge API…）、「+ Add Service」菜单、服务详情（Model、Protocol、Service address、Test Connection 的结果英文）；查词与朗读子页页头「English words: Human · US」；
-      翻译历史子页（On, up to 5,000 / Off: …）、导出和清空。**注意**：服务名（智谱（免费）、DeepL…）还是存着的中文名，C 接上显示名之前不算漏。
+      翻译历史子页（On, up to 5,000 / Off: …）、导出和清空；服务名、语言下拉是英文（Zhipu GLM、Google Translate…，改过名的服务照旧是你写的名字）。
 2679. **截图 / 录制**：快速保存到、截图拷贝为（Image / PNG File）、圆角、截完图放哪、快门声；截图历史子页（Keep 30 days · 2 GB、两个上限改小的那一问、Clear Now…）；高级里各行；
       录制：保存到（「Change the Recording folder」读屏名）、清晰度、倒数、声音、录音来源、显示点按 / 按键、帧率；麦克风那一行下拉第一项「System Default」。
 2680. **便签 / 提醒 / 状态屏**（和 E 一起并之后）：便签页、Screen Edge 子页页头「On, at the right edge」；提醒列表（示例提醒的名字是英文）、详情（Repeat、星期几按钮 Mon…Sun，讲述人念 Monday…；Alert style 下面的说明是一整句）；

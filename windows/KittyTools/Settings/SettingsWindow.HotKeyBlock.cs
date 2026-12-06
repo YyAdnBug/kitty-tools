@@ -72,7 +72,7 @@ internal sealed partial class SettingsWindow
                 foreach (var action in actions)
                 {
                     var blocked = block.Actions is not null && block.Blocks(action);
-                    var item = new ToggleMenuFlyoutItem { Text = SettingsDefaults.RowTitle(action), IsChecked = blocked };
+                    var item = new ToggleMenuFlyoutItem { Text = SettingsDefaults.RowTitleShown(action), IsChecked = blocked };
                     var chosen = action;
                     item.Click += (_, _) => Store(current => current.Select(entry =>
                             string.Equals(entry.Exe, exe, StringComparison.OrdinalIgnoreCase)

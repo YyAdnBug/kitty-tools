@@ -607,6 +607,8 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 审查方在 Mac 上写的，**没编译、没跑单测、没上机**。分支 `claude/win-v37b-settings-c88938`（起点 A 的 `4d884dcf`），清单在 `PLAN-v37.md` §4b。
 **依赖 E**：设置 › 提醒 / 状态屏两页显示自带状态和示例提醒的名字调了 E 分支上的 `StatusPresets.DisplayTitle` / `Reminders.DisplayTitle`，
 `L10nSettingsTests` 里「5 days ago」用的是 E 表里的 `{0} 天前`：**E 并进来之前编不过**，B 和 E 一起并、一起核。
+**依赖 C**：设置 › 翻译 的语言下拉用 C 的 `Lang.DisplayTitle()`，服务名用 `TranslateKinds.DisplayName(service.Name)`（标「免费」的那行用 `TranslateCardView.DisplayName` 的短名），
+命令和别名表的筛选用 C 的 `L10n.SearchText(row.Title)`（`LauncherBuiltIn.Title` 存中文、显示 `T(row.Title)`）：**C 并进来之前也编不过**。`WebSearch.Title / Summary / Problem / KindTitle`、`Retention.PruneWarning` C 在 Core 里翻好了，页里直接用、没再包 T。
 **和 D 的约定**（D 的共用说明）：截图键名、标注工具名存中文、显示时 `T(entry.Title)`；`ShotKeys.Problem` 的三句 D 在 Core 里包了，B 没改 `ShotKeys.cs`；
 `已清空截图历史`、`显示按键`、`显示点按`、`Alt+滚轮`、`这个键在截图里另有用处…` 的英文在 D 的表里，B 的表里没写。
 **和 E 的分工**：设置 › 便签 / 提醒 / 状态屏三页 B 做；动画表情 / 系统表情两个选择器（`EmojiChoice.cs`、`AnimatedEmojiPicker.cs`）E 做（`861922fe`），B 没改。
@@ -632,9 +634,10 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 ### R173（P2）速查表、快捷键页、录键报错 → 待核验（审查方写的、没编译）
 
 - **做了什么**：`ShortcutsSheet`：页名、组名、每一行的说明、带汉字的键（「Ctrl+单击」「空格」「右键」「未设置」）**存中文、显示时 T**（同 mac 的 LocalizedStringResource；C 的 `Filter` 拿中文原文 + 当前语言 + 英文去搜，B 没动 `Filter`）：
-  组名 `T(group.Title)`、说明 `T(entry.Text)`、键帽 `Shown(key)`（带汉字的才查表）、截图键名跟着说明一起翻（D 的约定 `T(entry.Title)`）、全局动作显示用 `RowTitle`、搜索用新的 `SettingsDefaults.RowTitleSource`（中文原文）；
+  组名 `T(group.Title)`、说明 `T(entry.Text)`、键帽 `Shown(key)`（带汉字的才查表）、截图键名跟着说明一起翻（D 的约定 `T(entry.Title)`）、全局动作显示用 `RowTitleShown`、搜索用 `SettingsDefaults.RowTitle`（中文原文）；
   英文在 `L10nTable.Settings.cs`，但这几百个字面量不在 `T(…)` 里——§5 的漏网检查给 `ShortcutsSheet.Groups()` 开白名单（理由「存中文、显示时 T」）。
-  `HotKeyDefaults.RowTitle` 按界面语言（「截图」「片段」用 mac 的显式键 Take Screenshot / Snippets，同托盘），`RowTitleSource` 是原来的中文（**C**：`SettingsWindow.SearchPages` 交给搜索的关键词建议换成 `RowTitleSource`，已跟 C 说）；
+  `HotKeyDefaults.RowTitle` **照旧是中文原文**（C 的 `SettingsWindow.SearchPages` 拿它给侧栏搜索认中英），新加 `RowTitleShown` 按界面语言（「截图」「片段」用 mac 的显式键 Take Screenshot / Snippets，同托盘），
+  快捷键页的行、撞键的橙字、按应用停用的菜单、速查表、同步撞键的提示都换成 `RowTitleShown`；
   `HotKeyRules.Validate` / `DoubleTapHint` / `SectionTitle`（「{0}与{1}」）、`HotKeyConflicts` 四句、`HotKeyManager` 的注册失败（组合无效 / 被占用 / 注册失败（错误号）/ 连按两下撞了）包了 `T`。
   速查表里的启动器例句英文写成英文界面能认的说法（remind me in 10 min to drink water、tx tomorrow 9am…、awake 2h、awake until 6pm），不是逐字翻。
 - **Windows 那边要先核对的**：`HotKeyRules` / `HotKeyConflicts` 现在在 Core 里调 `T`（Core 的 csproj 有 `using static Loc`）；单测按中文断言，测试宿主是中文，照旧过。
@@ -659,7 +662,7 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 
 - `SettingsSummary` 余下的（截图历史、翻译历史、查词、脚本、便签边缘、应用别名）包了 `T`；`SettingsChoices` 三张选项表（自动清空、悬停时识别、英文单词发音）改成每次现取的属性（`Titles` / `Short`），`SettingsSummary.Lookup` 跟着不再自己 `T`。
 - `KittyTools.Tests/L10nSettingsTests.cs` 3 个：英文界面里 `Classify` 照样认出要你处理的两种、备份名和数据库弹框的日期（Oct 8 (Today)、5 days ago）、摘要和选项（单复数、切回中文马上是中文）。现有的中文断言一条没改。
-- 英文表 `L10nTable.Settings.cs` 646 条（mac 表里已有、英文合适的没重写）；审查方在 Mac 上照 `L10nTests` 的检查跑过（占位符、汉字、直撇号、挑完复数后格式合法、和 D / E 已推的表不重复）。
+- 英文表 `L10nTable.Settings.cs` 645 条（mac 表里已有、英文合适的没重写）；审查方在 Mac 上照 `L10nTests` 的检查跑过（占位符、汉字、直撇号、挑完复数后格式合法、和 D / E 已推的表不重复）。
 - **要你们做**：`dotnet test`（`L10nTests` 的「包了的都有英文」会扫到 B 的全部 `T(…)`）；2670–2689。
 
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）

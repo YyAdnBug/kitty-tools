@@ -138,18 +138,21 @@ internal static class SettingsDefaults
     /// <summary>
     /// 快捷键页、速查表里这一行的名字（mac HotKeyAction.rowTitle，PLAN-v12 第 7 批）：状态屏的键照它实际做的事写——
     /// 默认「选一个状态进入」，设置 › 状态屏开了直接进入时「进入排在最前面的状态」；别的同 DisplayName。
-    /// 给人看的：按界面语言翻（PLAN-v37 B；DisplayName 表里存中文，「截图」「片段」用 mac 的显式键 Take Screenshot / Snippets，同托盘）。
+    /// 这里是**中文原文**（PLAN-v37：侧栏搜索、速查表搜索拿它去认中文、当前语言和英文，C 的 L10n.SearchForms）；显示用 RowTitleShown。
     /// </summary>
     public static string RowTitle(string action)
-        => action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图")
-            : action == HotKeyActions.Snippets ? Core.L10n.Id("settings.page.snippets", "片段")
-            : T(RowTitleSource(action));
-
-    /// <summary>同 RowTitle 的中文原文（不翻）：搜索拿它去认中文、当前语言和英文（PLAN-v37 C 的 L10n.SearchForms）。</summary>
-    public static string RowTitleSource(string action)
         => action == HotKeyActions.StatusScreen
             ? SettingsService.Current.StatusScreenHotKeyEntersFirst ? "进入排在最前面的状态" : "选一个状态进入"
             : Find(action)?.DisplayName ?? action;
+
+    /// <summary>
+    /// 给人看的 RowTitle：按界面语言翻（PLAN-v37 B；DisplayName 表里存中文，「截图」「片段」用 mac 的显式键 Take Screenshot / Snippets，同托盘）。
+    /// 快捷键页、速查表、撞键的橙字和提示都用它。
+    /// </summary>
+    public static string RowTitleShown(string action)
+        => action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图")
+            : action == HotKeyActions.Snippets ? Core.L10n.Id("settings.page.snippets", "片段")
+            : T(RowTitle(action));
 
     public static HotKeyBinding BindingFor(Settings settings, string action)
     {

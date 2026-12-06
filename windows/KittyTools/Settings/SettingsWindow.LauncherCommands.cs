@@ -193,7 +193,7 @@ internal sealed partial class SettingsWindow
             var filter = LauncherMatch.Fold(_commandFilter);
             bool Shown(LauncherBuiltIn row)
                 => (!_commandOnlyOn || settings.IsOn(row.Id)) &&
-                   (filter.Length == 0 || LauncherMatch.Fold(row.Title).Contains(filter, StringComparison.Ordinal) ||
+                   (filter.Length == 0 || LauncherMatch.Fold(L10n.SearchText(row.Title)).Contains(filter, StringComparison.Ordinal) || // 中文原文 + 当前语言 + 英文都认（PLAN-v37 C）
                     (settings.Alias(row.Id, row.Keyword) ?? string.Empty).Contains(filter, StringComparison.Ordinal) ||
                     row.Keyword.Contains(filter, StringComparison.Ordinal));
             var groups = new[]
@@ -211,7 +211,7 @@ internal sealed partial class SettingsWindow
                     continue;
                 }
 
-                var shown = rows.Where(Shown).OrderBy(row => row.Title, StringComparer.CurrentCulture).ToList();
+                var shown = rows.Where(Shown).OrderBy(row => T(row.Title), StringComparer.CurrentCulture).ToList();
                 // 「我的脚本」是空的时候照样列这一组、一行「还没有自己的脚本 · 用例子新建」（mac LauncherCommandsSection，REVIEW R93）
                 if (kind == 1 && shown.Count == 0 && !rows.Any() && filter.Length == 0 && !_commandOnlyOn && SettingsService.Current.LauncherScripts)
                 {
@@ -295,7 +295,7 @@ internal sealed partial class SettingsWindow
         var grid = CommandGrid();
         var names = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         names.Children.Add(KindTile.Create("launcher", row.Glyph, 24));
-        names.Children.Add(new TextBlock { Text = row.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        names.Children.Add(new TextBlock { Text = T(row.Title), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         grid.Children.Add(names);
 
         settings.Aliases.TryGetValue(row.Id, out var raw);
@@ -306,7 +306,7 @@ internal sealed partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center,
             IsEnabled = on,
         };
-        AutomationProperties.SetName(alias, T("「{0}」的别名", row.Title));
+        AutomationProperties.SetName(alias, T("「{0}」的别名", T(row.Title)));
         alias.TextChanged += (_, _) =>
         {
             var current = LauncherCommandKeys.Settings.WithAlias(row.Id, alias.Text, row.Keyword);
@@ -354,7 +354,7 @@ internal sealed partial class SettingsWindow
             StoreCommands(LauncherCommandKeys.Settings.WithOn(row.Id, isOn));
             alias.IsEnabled = isOn;
             key.IsEnabled = isOn;
-        }, T("启用「{0}」", row.Title));
+        }, T("启用「{0}」", T(row.Title)));
         toggle.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(toggle, 3);
         grid.Children.Add(toggle);

@@ -200,7 +200,7 @@ internal sealed partial class SettingsWindow
             var sub = new MenuFlyoutSubItem { Text = title };
             foreach (var row in members)
             {
-                var item = new MenuFlyoutItem { Text = row.Title };
+                var item = new MenuFlyoutItem { Text = T(row.Title) }; // 命令名存中文、显示时翻（PLAN-v37 C）
                 item.Click += (_, _) =>
                 {
                     var settings = SettingsService.Current;

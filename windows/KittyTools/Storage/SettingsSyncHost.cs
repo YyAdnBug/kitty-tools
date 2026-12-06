@@ -137,7 +137,7 @@ internal static class SettingsSyncState
                 if (SettingsSync.Clash(bindings) is { } clash)
                 {
                     NoticeHost.Show(T("同步来的两个快捷键撞了"),
-                        T("「{0}」和「{1}」用了同一个组合，后一个注册不上", SettingsDefaults.RowTitle(clash.First), SettingsDefaults.RowTitle(clash.Second)),
+                        T("「{0}」和「{1}」用了同一个组合，后一个注册不上", SettingsDefaults.RowTitleShown(clash.First), SettingsDefaults.RowTitleShown(clash.Second)),
                         NoticeTone.Warning);
                 }
             }

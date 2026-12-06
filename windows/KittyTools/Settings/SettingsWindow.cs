@@ -4166,7 +4166,7 @@ internal sealed partial class SettingsWindow : Window
         // 连按两下 Alt / Shift 的副作用写在那一行下面（PLAN-v18 D6）
         var hint = HotKeyRules.IsDoubleTap(binding.VirtualKey, binding.Modifiers) ? HotKeyRules.DoubleTapHint(binding.VirtualKey) : null;
         var card = SettingsUi.Card(
-            SettingsDefaults.RowTitle(action), failure ?? hint ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
+            SettingsDefaults.RowTitleShown(action), failure ?? hint ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
         _hotKeyCards[action] = card;
         return card;
     }
@@ -4176,7 +4176,7 @@ internal sealed partial class SettingsWindow : Window
     {
         var shot = IsShot(action) ? ShotKeys.Find(ShotId(action)) : null;
         var command = IsCommand(action) ? LauncherCommandKeys.Rows.FirstOrDefault(row => row.Id == CommandId(action)) : null;
-        var name = (shot is null ? null : T(shot.Title)) ?? command?.Title ?? SettingsDefaults.RowTitle(action);
+        var name = (shot is null ? null : T(shot.Title)) ?? (command is null ? null : T(command.Title)) ?? SettingsDefaults.RowTitleShown(action);
         var shortcut = shot is not null
             ? ShotKeys.Current(shot.Id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"
             : command is not null
@@ -4423,14 +4423,14 @@ internal sealed partial class SettingsWindow : Window
         => SettingsDefaults.DefaultHotKeys.Select(definition =>
         {
             var binding = SettingsDefaults.BindingFor(SettingsService.Current, definition.Action);
-            return new HotKeyOwner(definition.Action, SettingsDefaults.RowTitle(definition.Action), binding.VirtualKey, binding.Modifiers,
+            return new HotKeyOwner(definition.Action, SettingsDefaults.RowTitleShown(definition.Action), binding.VirtualKey, binding.Modifiers,
                 Features.IsOnFor(definition.Action) ? null : Features.Title(Features.ForHotKey(definition.Action)));
         });
 
     /// <summary>启动器各条命令此刻的键（这台电脑上没有那一条的不算：没有那一行、清不掉，会一直挡着，同 mac knowsCommand）。</summary>
     private static IEnumerable<CommandKeyOwner> CommandOwners()
     {
-        var rows = LauncherCommandKeys.Rows.ToDictionary(row => row.Id, row => row.Title);
+        var rows = LauncherCommandKeys.Rows.ToDictionary(row => row.Id, row => T(row.Title)); // 撞键的橙字里显示，按界面语言
         foreach (var (id, text) in SettingsService.Current.LauncherCommandHotKeys ?? new Dictionary<string, string>())
         {
             if (rows.TryGetValue(id, out var title) && HotKeyRules.TryParse(text, out var virtualKey, out var modifiers))

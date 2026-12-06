@@ -238,7 +238,7 @@ internal static class ShortcutsSheet
         foreach (var action in group.Globals)
         {
             var keys = GlobalKeys(action);
-            panel.Children.Add(Row(SettingsDefaults.RowTitle(action), keys.Length == 0 ? null : new[] { keys }, global: true));
+            panel.Children.Add(Row(SettingsDefaults.RowTitleShown(action), keys.Length == 0 ? null : new[] { keys }, global: true));
         }
 
         foreach (var entry in group.Entries)
@@ -316,8 +316,8 @@ internal static class ShortcutsSheet
             ? combo.Split('+')
             : new[] { combo };
 
-    /// <summary>全局动作的名字（中文原文，搜索用；显示的是 SettingsDefaults.RowTitle）。</summary>
-    private static string GlobalTitle(string action) => SettingsDefaults.RowTitleSource(action);
+    /// <summary>全局动作的名字（中文原文，搜索用；显示的是 SettingsDefaults.RowTitleShown）。</summary>
+    private static string GlobalTitle(string action) => SettingsDefaults.RowTitle(action);
 
     /// <summary>键帽上带汉字的（「空格」「Ctrl+单击」「未设置」）显示时翻；「Ctrl+C」这种原样（不去查表）。</summary>
     private static string Shown(string key) => key.Any(c => c is >= '\u4e00' and <= '\u9fff') ? T(key) : key;

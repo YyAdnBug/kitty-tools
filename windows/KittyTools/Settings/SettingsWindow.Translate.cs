@@ -73,7 +73,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.Section(T("语言"), null,
             T("目标语言选「自动」时：原文是第一语言就译成第二语言，否则译成第一语言（简繁中文算同一种）。源语言和目标语言在翻译浮窗顶部切换，会一直记住。")));
         var langs = Enum.GetValues<Lang>();
-        var titles = langs.Select(lang => lang.Title()).ToArray();
+        var titles = langs.Select(lang => lang.DisplayTitle()).ToArray(); // Title() 是中文（给提示词），显示用 C 的 DisplayTitle
         var (first, second) = store.Languages;
         Anchor("translate.first", AddCombo(T("第一语言"), string.Empty, titles, Array.IndexOf(langs, first), index => SetLanguage(isFirst: true, langs[index])));
         Anchor("translate.second", AddCombo(T("第二语言"), string.Empty, titles, Array.IndexOf(langs, second), index => SetLanguage(isFirst: false, langs[index])));
@@ -182,7 +182,7 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
         }, T("取不到录音时用系统声音。句子用系统声音：在 Windows 设置 › 时间和语言 › 语音 里添加语音，可以换更自然的声音。")));
         _content.Children.Add(Anchor("translate.speechSpeed", SettingsUi.Card(T("朗读速度"), T("所有喇叭都按它读"), SettingsUi.Segmented(
-            SpeechSpeed.Titles, SpeechSpeed.IndexOf(settings.TranslateSpeechSpeed), index =>
+            SpeechSpeed.Titles.Select(speed => speed.Any(c => c is >= '\u4e00' and <= '\u9fff') ? T(speed) : speed).ToArray(), SpeechSpeed.IndexOf(settings.TranslateSpeechSpeed), index =>
             {
                 settings.TranslateSpeechSpeed = SpeechSpeed.Choices[index];
                 SettingsService.Save();
@@ -355,7 +355,7 @@ internal sealed partial class SettingsWindow
                 var (text, bad) = ServiceStatus(store, service);
                 SettingsUi.SetDescription(statusCard, text, bad);
             }
-        }, T("启用「{0}」", service.Name)));
+        }, T("启用「{0}」", TranslateKinds.DisplayName(service.Name))));
         controls.Children.Add(new FontIcon
         {
             Glyph = Glyphs.ChevronRight,
@@ -366,7 +366,8 @@ internal sealed partial class SettingsWindow
         // 不花钱的标「免费」（PLAN-v22 F3）：微软填了自己的 Key 走 Azure 就不标；标了时智谱默认名里的「（免费）」去掉，不说两遍
         var free = TranslateSession.ShowsFree(service.Kind, hasOwnKey: store.Secret(service) is not null);
         var card = SettingsUi.Card(
-            free && service.Name.EndsWith("（免费）", StringComparison.Ordinal) ? service.Name[..^"（免费）".Length] : service.Name,
+            // 显示名用 C 的（没改过名的内置服务按界面语言翻，PLAN-v37 C）；标了「免费」时去掉括号里的说明，同卡片标题的短名
+            free && service.Name.EndsWith("（免费）", StringComparison.Ordinal) ? TranslateCardView.DisplayName(service.Name) : TranslateKinds.DisplayName(service.Name),
             status,
             controls,
             () => OpenServiceDetail(service.Id),
@@ -425,7 +426,7 @@ internal sealed partial class SettingsWindow
             var dialog = new ContentDialog
             {
                 RequestedTheme = Theme.ElementTheme,
-                Title = T("删除「{0}」？", service.Name),
+                Title = T("删除「{0}」？", TranslateKinds.DisplayName(service.Name)),
                 Content = T("会同时删除它保存在凭据管理器里的密钥。"),
                 PrimaryButtonText = T("删除"),
                 CloseButtonText = T("取消"),
@@ -605,12 +606,12 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.BackButton(T("翻译"), T("返回翻译设置"), () => CloseServiceDetail()));
 
         // 页头：40 的服务图标 + 名称 + 状态（改了就跟着变）
-        var title = new TextBlock { Text = service.Name, FontSize = 24, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { Text = TranslateKinds.DisplayName(service.Name), FontSize = 24, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         void RefreshStatus()
         {
             var (text, problem) = ServiceStatus(store, service);
-            title.Text = service.Name;
+            title.Text = TranslateKinds.DisplayName(service.Name);
             status.Text = text;
             status.Foreground = problem ? Theme.Caution() : Theme.SecondaryText();
         }

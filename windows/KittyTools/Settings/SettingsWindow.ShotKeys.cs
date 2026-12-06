@@ -205,7 +205,7 @@ internal sealed partial class SettingsWindow
             .Where(definition => Features.IsOnFor(definition.Action))
             .Select(definition => (definition.Action, SettingsDefaults.BindingFor(SettingsService.Current, definition.Action)))
             .Where(item => item.Item2.VirtualKey != 0)
-            .Select(item => (SettingsDefaults.RowTitle(item.Action), new ShotKeyBinding(item.Item2.VirtualKey, item.Item2.Modifiers)));
+            .Select(item => (SettingsDefaults.RowTitleShown(item.Action), new ShotKeyBinding(item.Item2.VirtualKey, item.Item2.Modifiers)));
 
     /// <summary>录下截图时的一个键：不行就在那一行下面写橙字、接着录。</summary>
     private void RecordShotKey(string action, uint key, HotKeyModifiers modifiers)

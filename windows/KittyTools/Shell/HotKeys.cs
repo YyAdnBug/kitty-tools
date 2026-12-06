@@ -233,7 +233,7 @@ internal sealed class HotKeyManager
         {
             if (!_taps.TryAdd(tap, action))
             {
-                _failures[action] = T("和「{0}」重复", SettingsDefaults.RowTitle(_taps[tap]));
+                _failures[action] = T("和「{0}」重复", SettingsDefaults.RowTitleShown(_taps[tap]));
                 return;
             }
 
