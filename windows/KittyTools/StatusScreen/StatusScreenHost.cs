@@ -56,7 +56,7 @@ internal static partial class StatusScreenHost
     /// <summary>退出之后（App 退出时不发）：在状态屏里时到点的提醒这会儿再出（mac onExit，提醒 C11）。</summary>
     public static event Action? Exited;
 
-    /// <summary>设置里的状态列表（收拾过的；没存过 = 自带的三个）。</summary>
+    /// <summary>设置里的状态列表（收拾过的；没存过 = 自带的四个）。</summary>
     public static List<StatusPreset> Presets => StatusPresets.Load(SettingsService.Current.StatusScreenPresets);
 
     // ---- 退出密码（凭据管理器；不进设置文件、不跟导出和备份走）

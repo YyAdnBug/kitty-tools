@@ -1,7 +1,7 @@
 // 状态屏的状态列表接进同步（PLAN-v12 第 7 批，照 mac StatusScreen/StatusPresetSync.swift，格式一字不差）：一个状态一条记录
-// （编号 = StatusPreset.Id；自带的三个每台都是同一个编号），内容是 mac SyncRecords.encoder 编出来的那一行（StatusPresets.Canonical）；
+// （编号 = StatusPreset.Id；自带的四个每台都是同一个编号），内容是 mac SyncRecords.encoder 编出来的那一行（StatusPresets.Canonical）；
 // 顺序单独一条（~order）。第一次合时标题一样的只留文件夹里那个（JoinKey = 标题）。
-// 和提醒不同：设置里没存过列表（null）时交出去的是自带的三个（mac StatusPreset.load 也是这样）。
+// 和提醒不同：设置里没存过列表（null）时交出去的是自带的四个（R123 起；0.5.0 及以前三个）（mac StatusPreset.load 也是这样）。
 // 落地：改了的换掉、新来的加上、别处删了的拿掉，按顺序那条排，再收拾一遍（最多 20 个……；收拾掉的下一轮当本机删了传出去，
 // ponytail 同 mac：两台同时加满超过 20 个会删掉多出来的）；有一条解不出来（或者编回去和原来的字节不一样）整个不落。
 using System.Text.Json;
@@ -12,7 +12,7 @@ public static class StatusPresetSync
 {
     public const string Kind = "statuses";
 
-    /// <summary>stored：设置里存着的（null = 没存过，交出去的是自带的三个）。</summary>
+    /// <summary>stored：设置里存着的（null = 没存过，交出去的是自带的四个）。</summary>
     public static Dictionary<string, string> Values(IReadOnlyList<StatusPreset>? stored)
     {
         var presets = StatusPresets.Load(stored);

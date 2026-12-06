@@ -1,5 +1,5 @@
 // 状态屏的一个「状态」（PLAN-v12 N5，照 mac StatusScreen/StatusPreset.swift）：标题、说明、图标、样式、电源、自动结束六项，加一个不变的 id。
-// 自带三个：清洁屏幕、请勿触碰、马上回来；用户改过的整张列表存在设置里（Settings.StatusScreenPresets，null = 自带的三个），
+// 自带四个：清洁屏幕、请勿触碰、马上回来、清洁键盘（R123）；用户改过的整张列表存在设置里（Settings.StatusScreenPresets，null = 自带的四个），
 // 读出来和导入的都过 Sanitized：文件、设置里的值按不可信输入对待。图标是动画表情 id（清单在 StatusEmojiCatalog），
 // 字段叫 Symbol、JSON 里的键 symbol 同 mac（mac 第 5 批之前存的是系统符号名，Emoji 里换过来）。
 // 样式、电源存字符串（blackout / sign / dim、normal / awake / displayOn），和 mac 的 JSON 一字不差：设置导出文件、同步文件夹两边互读。
@@ -7,6 +7,10 @@
 // PLAN-v16 E1（mac 0aea7ec8 / 7c203b88）：图标还能是任意一个系统表情（那个字，由系统表情字体画）。JSON 里自带的 16 个照旧放 symbol 键，
 // 别的（系统表情、mac 后来加的 12 个、动画表情包的「pack:编号」）放新的 emoji 键、symbol 写空——mac 0.7.x / Windows 旧版收拾 symbol 时会把
 // 认不得的置空再同步回来；放在它们不认识的键里，它们的同步认出是更新版本写的、这一类先停。没挑的编出来和以前逐字一样。
+// PLAN-v29 R123（mac 0.10.5 efca5e46 issue #61、ab0614f7… issue #60 的 B 线）：第四种样式「不遮屏」（clear：屏幕照常显示、只拦键盘，可选连鼠标），
+// 另有「鼠标和触控板也拦」（BlocksPointer，只有不遮屏分）、「显示时间」（ShowsTime，只有告示、透出分）；自带的多一个「清洁键盘」（keys）。
+// JSON 照 mac：不遮屏写成 style "dim" + clear:true + pointer（旧版本读成透出照样能用）；不显示时间才写 time:false。别的编出来和以前逐字一样。
+// 设置里（settings.json）存的是内存里的样子（Style 就是 "clear"）。
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -35,12 +39,22 @@ public sealed class StatusPreset
     /// <summary>几分钟后自动结束（AutoEndChoices 里的一个）；0 = 不结束。</summary>
     public int AutoEndMinutes { get; set; }
 
+    /// <summary>鼠标和触控板也拦（R123，mac blocksPointer）：只在不遮屏样式里有得选，别的样式一直拦（Sanitized 收拾成 true）；键盘一直拦。</summary>
+    public bool BlocksPointer { get; set; } = true;
+
+    /// <summary>
+    /// 告示下面那一行「几点开始 · 已经多久 / 还剩多久」显示不显示（R123，mac showsTime，issue #61）：只在告示、透出里有得选，
+    /// 别的样式收拾成 true。不显示时定了自动结束的也不倒数，到点照样结束。
+    /// </summary>
+    public bool ShowsTime { get; set; } = true;
+
     public StatusPreset Copy() => (StatusPreset)MemberwiseClone();
 
-    /// <summary>六项加 id 都一样（mac 的 Hashable 相等）。</summary>
+    /// <summary>六项加 id、拦不拦鼠标、显不显示时间都一样（mac 的 Hashable 相等）。</summary>
     public bool SameAs(StatusPreset other)
         => Id == other.Id && Title == other.Title && Detail == other.Detail && Symbol == other.Symbol &&
-           Style == other.Style && Power == other.Power && AutoEndMinutes == other.AutoEndMinutes;
+           Style == other.Style && Power == other.Power && AutoEndMinutes == other.AutoEndMinutes &&
+           BlocksPointer == other.BlocksPointer && ShowsTime == other.ShowsTime;
 }
 
 public static class StatusPresets
@@ -48,11 +62,16 @@ public static class StatusPresets
     public const string Blackout = "blackout";
     public const string Sign = "sign";
     public const string Dim = "dim";
+
+    /// <summary>不遮屏（R123）：屏幕照常显示、只拦键盘（可选连鼠标），顶上一枚小胶囊说怎么退出。JSON 里写成 dim + clear 键。</summary>
+    public const string Clear = "clear";
+
     public const string Normal = "normal";
     public const string Awake = "awake";
     public const string DisplayOn = "displayOn";
 
-    public static readonly string[] Styles = { Blackout, Sign, Dim };
+    /// <summary>四种样式，设置里的先后同 mac Look（熄屏、告示、透出、不遮屏）。</summary>
+    public static readonly string[] Styles = { Blackout, Sign, Dim, Clear };
     public static readonly string[] Powers = { Normal, Awake, DisplayOn };
     public static readonly int[] AutoEndChoices = { 0, 5, 15, 30, 60 };
 
@@ -92,12 +111,19 @@ public static class StatusPresets
         {
             Id = "back", Title = "马上回来", Symbol = "alarm-clock", Style = Sign, Power = Awake, AutoEndMinutes = 0,
         },
+        // R123（mac issue #60）：擦键盘时屏幕照常显示、只拦键盘，5 分钟兜底自动结束；鼠标留着，按住胶囊两秒就能退出
+        new StatusPreset
+        {
+            Id = "keys", Title = "清洁键盘", Symbol = "glowing-star", Style = Clear, Power = Normal, AutoEndMinutes = 5,
+            BlocksPointer = false,
+        },
     };
 
     public static string StyleTitle(string style) => style switch
     {
         Blackout => "熄屏",
         Dim => "透出",
+        Clear => "不遮屏",
         _ => "告示",
     };
 
@@ -106,8 +132,22 @@ public static class StatusPresets
     {
         Blackout => "纯黑，什么都不显示，适合擦屏幕",
         Dim => "屏幕压暗，还看得见后面的窗口",
+        Clear => "屏幕照常显示，只拦键盘",
         _ => "黑底大字，看不到屏幕内容",
     };
+
+    /// <summary>样式下面那一句（mac styleExplanation）：不遮屏按拦不拦鼠标分两种说法。</summary>
+    public static string StyleExplanation(StatusPreset preset)
+        => preset.Style == Clear && preset.BlocksPointer ? "屏幕照常显示，拦住键盘、鼠标和触控板" : StyleExplanation(preset.Style);
+
+    /// <summary>这种样式的告示下面有没有那一行时间（mac Look.hasClock）：只有告示、透出有；熄屏什么都不显示，不遮屏的胶囊上没有。</summary>
+    public static bool HasClock(string style) => style is Sign or Dim;
+
+    /// <summary>这一次告示下面有没有那一行时间（mac showsClock）。</summary>
+    public static bool ShowsClock(StatusPreset preset) => HasClock(preset.Style) && preset.ShowsTime;
+
+    /// <summary>这一次拦不拦鼠标和触控板（mac stopsPointer）：不遮屏看开关，别的样式一直拦。</summary>
+    public static bool StopsPointer(StatusPreset preset) => preset.Style != Clear || preset.BlocksPointer;
 
     public static string PowerTitle(string power) => power switch
     {
@@ -160,6 +200,17 @@ public static class StatusPresets
                 preset.AutoEndMinutes = 0;
             }
 
+            // 只有不遮屏才分拦不拦鼠标、只有告示和透出才分显不显示时间：别的收拾成默认值，内存里的和存下来再读回来的一样（同 mac）
+            if (preset.Style != Clear)
+            {
+                preset.BlocksPointer = true;
+            }
+
+            if (!HasClock(preset.Style))
+            {
+                preset.ShowsTime = true;
+            }
+
             result.Add(preset);
             if (result.Count == MaxCount)
             {
@@ -188,10 +239,18 @@ public static class StatusPresets
     public static string AutoEndTitle(int minutes)
         => minutes == 0 ? "不结束" : minutes % 60 == 0 ? $"{minutes / 60} 小时" : $"{minutes} 分钟";
 
-    /// <summary>列表行的一行小字：样式 · 电源 · 自动结束，照常、不结束的那一段不写（「透出 · 屏幕常亮」「熄屏 · 5 分钟后结束」）。</summary>
+    /// <summary>
+    /// 列表行的一行小字：样式 · 时间 · 电源 · 自动结束，显示时间、照常、不结束的那一段不写（「透出 · 屏幕常亮」「熄屏 · 5 分钟后结束」
+    /// 「告示 · 不显示时间 · 不睡眠」）。
+    /// </summary>
     public static string Summary(StatusPreset preset)
     {
         var parts = new List<string> { StyleTitle(preset.Style) };
+        if (HasClock(preset.Style) && !preset.ShowsTime)
+        {
+            parts.Add("不显示时间");
+        }
+
         if (preset.Power != Normal)
         {
             parts.Add(PowerTitle(preset.Power));
@@ -291,7 +350,13 @@ public static class StatusPresets
     public static string Canonical(StatusPreset preset)
     {
         var builder = new StringBuilder(160);
+        var clear = preset.Style == Clear;
         builder.Append("{\"autoEndMinutes\":").Append(preset.AutoEndMinutes.ToString(CultureInfo.InvariantCulture));
+        if (clear)
+        {
+            builder.Append(",\"clear\":true");
+        }
+
         if (preset.Detail is { } detail)
         {
             builder.Append(",\"detail\":");
@@ -307,12 +372,22 @@ public static class StatusPresets
 
         builder.Append(",\"id\":");
         CanonicalJson.WriteString(preset.Id, builder);
+        if (clear)
+        {
+            builder.Append(",\"pointer\":").Append(preset.BlocksPointer ? "true" : "false");
+        }
+
         builder.Append(",\"power\":");
         CanonicalJson.WriteString(preset.Power, builder);
         builder.Append(",\"style\":");
-        CanonicalJson.WriteString(preset.Style, builder);
+        CanonicalJson.WriteString(WireStyle(preset.Style), builder);
         builder.Append(",\"symbol\":");
         CanonicalJson.WriteString(custom ? string.Empty : preset.Symbol, builder);
+        if (!preset.ShowsTime)
+        {
+            builder.Append(",\"time\":false");
+        }
+
         builder.Append(",\"title\":");
         CanonicalJson.WriteString(preset.Title, builder);
         builder.Append('}');
@@ -331,7 +406,7 @@ public static class StatusPresets
 
         var custom = UsesEmojiKey(preset.Symbol);
         writer.WriteString("symbol", custom ? string.Empty : preset.Symbol);
-        writer.WriteString("style", preset.Style);
+        writer.WriteString("style", WireStyle(preset.Style));
         writer.WriteString("power", preset.Power);
         writer.WriteNumber("autoEndMinutes", preset.AutoEndMinutes);
         if (custom)
@@ -339,10 +414,28 @@ public static class StatusPresets
             writer.WriteString("emoji", preset.Symbol);
         }
 
+        if (preset.Style == Clear)
+        {
+            writer.WriteBoolean("clear", true);
+            writer.WriteBoolean("pointer", preset.BlocksPointer);
+        }
+
+        if (!preset.ShowsTime)
+        {
+            writer.WriteBoolean("time", false);
+        }
+
         writer.WriteEndObject();
     }
 
-    /// <summary>读一个（同 mac 的 Codable：除 detail 外每个键都要有、类型要对；样式、电源认不出来也算解不出）。</summary>
+    /// <summary>JSON 里 style 键写的：不遮屏写成透出（给旧版本看，mac encode），别的原样。</summary>
+    private static string WireStyle(string style) => style == Clear ? Dim : style;
+
+    /// <summary>
+    /// 读一个（同 mac 的 Codable：除 detail、emoji、clear、pointer、time 外每个键都要有、类型要对；样式、电源认不出来也算解不出）。
+    /// 不遮屏在文件里写成 dim + clear:true（style 直接写 clear 的也认，同 mac 的枚举；同步里编回去不一样、照旧算读不懂）；
+    /// clear、pointer、time 有就得是 true / false（null 当没有）。
+    /// </summary>
     public static StatusPreset? Read(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object ||
@@ -379,10 +472,36 @@ public static class StatusPresets
             symbol = emojiElement.GetString() ?? string.Empty;
         }
 
+        // 不遮屏：style 里写的是透出（给旧版本看的），clear 键说它其实是不遮屏（mac decode）
+        if (!TryFlag(element, "clear", out var clear) || !TryFlag(element, "pointer", out var pointer) ||
+            !TryFlag(element, "time", out var time))
+        {
+            return null;
+        }
+
         return new StatusPreset
         {
-            Id = id, Title = title, Detail = detail, Symbol = symbol, Style = style, Power = power, AutoEndMinutes = autoEnd,
+            Id = id, Title = title, Detail = detail, Symbol = symbol, Style = clear == true ? Clear : style, Power = power,
+            AutoEndMinutes = autoEnd, BlocksPointer = pointer ?? true, ShowsTime = time ?? true,
         };
+    }
+
+    /// <summary>可有可无的布尔键：没有 = null（返回 true），是 true / false 就是它，别的类型算解不出（返回 false，同 mac decodeIfPresent）。</summary>
+    private static bool TryFlag(JsonElement element, string name, out bool? value)
+    {
+        value = null;
+        if (!element.TryGetProperty(name, out var property) || property.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (property.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            value = property.GetBoolean();
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>一组（设置导出文件里的 statusScreenPresets）：有一个解不出整组算解不出（同 mac：不连累整个文件，只是这组不导）。</summary>

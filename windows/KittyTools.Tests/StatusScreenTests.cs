@@ -49,26 +49,30 @@ public sealed class StatusScreenTests
     [TestMethod]
     public void Load_FallsBackToBuiltIn()
     {
-        CollectionAssert.AreEqual(new[] { "clean", "busy", "back" }, StatusPresets.Load(null).Select(p => p.Id).ToList());
-        CollectionAssert.AreEqual(new[] { "clean", "busy", "back" }, StatusPresets.Load(new List<StatusPreset>()).Select(p => p.Id).ToList());
+        // R123：自带的第四个「清洁键盘」（mac issue #60）
+        CollectionAssert.AreEqual(new[] { "clean", "busy", "back", "keys" }, StatusPresets.Load(null).Select(p => p.Id).ToList());
+        CollectionAssert.AreEqual(new[] { "clean", "busy", "back", "keys" }, StatusPresets.Load(new List<StatusPreset>()).Select(p => p.Id).ToList());
         var builtIn = StatusPresets.BuiltIn();
         Assert.AreEqual("blackout", builtIn[0].Style);
         Assert.AreEqual(5, builtIn[0].AutoEndMinutes);
         Assert.AreEqual("displayOn", builtIn[1].Power);
         Assert.AreEqual("电脑正在跑任务，别动键盘和鼠标", builtIn[1].Detail);
+        Assert.AreEqual(StatusPresets.Clear, builtIn[3].Style);
+        Assert.IsFalse(builtIn[3].BlocksPointer, "清洁键盘只拦键盘，鼠标留着按胶囊退出");
+        Assert.AreEqual(5, builtIn[3].AutoEndMinutes);
     }
 
     [TestMethod]
     public void ListOperations()
     {
         var list = StatusPresets.Load(null);
-        Assert.AreEqual(4, StatusPresets.Adding(StatusPresets.New("x"), list).Count);
-        CollectionAssert.AreEqual(new[] { "busy", "clean", "back" }, StatusPresets.Moving("clean", 1, list).Select(p => p.Id).ToList());
-        CollectionAssert.AreEqual(new[] { "clean", "busy", "back" }, StatusPresets.Moving("clean", -1, list).Select(p => p.Id).ToList());
-        var one = StatusPresets.Removing("busy", StatusPresets.Removing("clean", list));
+        Assert.AreEqual(5, StatusPresets.Adding(StatusPresets.New("x"), list).Count);
+        CollectionAssert.AreEqual(new[] { "busy", "clean", "back", "keys" }, StatusPresets.Moving("clean", 1, list).Select(p => p.Id).ToList());
+        CollectionAssert.AreEqual(new[] { "clean", "busy", "back", "keys" }, StatusPresets.Moving("clean", -1, list).Select(p => p.Id).ToList());
+        var one = StatusPresets.Removing("keys", StatusPresets.Removing("busy", StatusPresets.Removing("clean", list)));
         Assert.AreEqual(1, one.Count);
         Assert.AreEqual(1, StatusPresets.Removing("back", one).Count, "至少留一个");
-        CollectionAssert.AreEqual(new[] { "back", "clean", "busy" }, StatusPresets.RestoringBuiltIns(one).Select(p => p.Id).ToList());
+        CollectionAssert.AreEqual(new[] { "back", "clean", "busy", "keys" }, StatusPresets.RestoringBuiltIns(one).Select(p => p.Id).ToList());
         Assert.IsTrue(StatusPresets.IsPristine(list[0]));
         var renamed = list[0].Copy();
         renamed.Title = "   ";
@@ -86,6 +90,10 @@ public sealed class StatusScreenTests
         Assert.AreEqual("熄屏 · 5 分钟后结束", StatusPresets.Summary(list[0]));
         Assert.AreEqual("透出 · 屏幕常亮", StatusPresets.Summary(list[1]));
         Assert.AreEqual("告示 · 不睡眠", StatusPresets.Summary(list[2]));
+        Assert.AreEqual("不遮屏 · 5 分钟后结束", StatusPresets.Summary(list[3]));
+        var quiet = list[2].Copy();
+        quiet.ShowsTime = false;
+        Assert.AreEqual("告示 · 不显示时间 · 不睡眠", StatusPresets.Summary(quiet));
         Assert.AreEqual("不结束", StatusPresets.AutoEndTitle(0));
         Assert.AreEqual("1 小时", StatusPresets.AutoEndTitle(60));
         Assert.AreEqual("15 分钟", StatusPresets.AutoEndTitle(15));
@@ -102,7 +110,7 @@ public sealed class StatusScreenTests
             new() { Id = "new", Title = "新来的", Style = "dim", Power = "normal" },
         };
         var merged = StatusPresets.Merged(incoming, local);
-        CollectionAssert.AreEqual(new[] { "back", "new", "clean", "busy", "mine" }, merged.Select(p => p.Id).ToList());
+        CollectionAssert.AreEqual(new[] { "back", "new", "clean", "busy", "keys", "mine" }, merged.Select(p => p.Id).ToList());
         Assert.AreEqual("外出", merged[0].Title);
     }
 
@@ -126,8 +134,11 @@ public sealed class StatusScreenTests
         StringAssert.StartsWith(text, "[{\"id\":\"clean\",\"title\":\"清洁屏幕\",\"symbol\":\"glowing-star\",\"style\":\"blackout\",\"power\":\"normal\",\"autoEndMinutes\":5}");
         using var document = JsonDocument.Parse(text);
         var read = StatusPresets.ReadList(document.RootElement)!;
-        Assert.AreEqual(3, read.Count);
+        Assert.AreEqual(4, read.Count);
         Assert.IsTrue(read.Zip(StatusPresets.BuiltIn()).All(pair => pair.First.SameAs(pair.Second)));
+        StringAssert.EndsWith(text,
+            "{\"id\":\"keys\",\"title\":\"清洁键盘\",\"symbol\":\"glowing-star\",\"style\":\"dim\",\"power\":\"normal\",\"autoEndMinutes\":5,\"clear\":true,\"pointer\":false}]",
+            "不遮屏写成透出 + clear、pointer（同 mac encode）");
 
         // mac 写出来的一条（detail 是 null、键顺序不同）也认；缺键、样式不认识的整组不要。
         using var mac = JsonDocument.Parse(
@@ -405,10 +416,12 @@ public sealed class StatusScreenTests
     public void Sync_MatchesMacAndPlans()
     {
         var builtIn = StatusPresets.BuiltIn();
-        for (var index = 0; index < builtIn.Count; index++)
+        for (var index = 0; index < 3; index++)
         {
             Assert.AreEqual(SyncGolden[index], StatusPresets.Canonical(builtIn[index]), $"自带的第 {index + 1} 个");
         }
+
+        Assert.AreEqual(ClearGolden[0], StatusPresets.Canonical(builtIn[3]), "自带的第 4 个（清洁键盘）");
 
         var custom = new StatusPreset
         {
@@ -423,11 +436,12 @@ public sealed class StatusScreenTests
         Assert.IsNull(StatusPresetSync.Decode(SyncGolden[0].Replace("\"blackout\"", "\"glass\"")));
         Assert.IsNull(StatusPresetSync.Decode(SyncGolden[0].Replace("{\"autoEndMinutes\"", "{\"zzz\":1,\"autoEndMinutes\"")));
 
-        // 没存过：交出去的是自带的三个 + 顺序。
+        // 没存过：交出去的是自带的四个 + 顺序。
         var values = StatusPresetSync.Values(null);
-        Assert.AreEqual(4, values.Count);
+        Assert.AreEqual(5, values.Count);
         Assert.AreEqual(SyncGolden[1], values["busy"]);
-        Assert.AreEqual("[\"clean\",\"busy\",\"back\"]", values[SyncEngine.OrderID]);
+        Assert.AreEqual(ClearGolden[0], values["keys"]);
+        Assert.AreEqual("[\"clean\",\"busy\",\"back\",\"keys\"]", values[SyncEngine.OrderID]);
 
         var changes = new Dictionary<string, string?>
         {
@@ -438,10 +452,74 @@ public sealed class StatusScreenTests
         };
         var planned = StatusPresetSync.Plan(changes, null, out var failure);
         Assert.IsNull(failure);
-        CollectionAssert.AreEqual(new[] { "7F3A-B", "back", "busy" }, planned!.Select(preset => preset.Id).ToList());
+        // 顺序那条没提到的 keys 接在后面（SyncEngine.Arranged）
+        CollectionAssert.AreEqual(new[] { "7F3A-B", "back", "busy", "keys" }, planned!.Select(preset => preset.Id).ToList());
         Assert.AreEqual("午饭去了", planned![1].Title);
         Assert.IsNull(StatusPresetSync.Plan(new Dictionary<string, string?> { ["x"] = "{" }, null, out failure));
         Assert.IsNotNull(failure);
+    }
+
+    /// <summary>
+    /// R123：mac 0.10.5 的不遮屏、不显示时间（issue #60、#61）。下面几行是在 Mac 上照 mac StatusPreset.encode(to:)（origin/macos 5af12c37）+
+    /// SyncRecords.encoder（sortedKeys、withoutEscapingSlashes）真编出来的（2026-12-06）：清洁键盘、拦鼠标的不遮屏、不显示时间的告示、
+    /// 不显示时间且图标在 emoji 键的透出。
+    /// </summary>
+    private static readonly string[] ClearGolden =
+    {
+        "{\"autoEndMinutes\":5,\"clear\":true,\"id\":\"keys\",\"pointer\":false,\"power\":\"normal\",\"style\":\"dim\",\"symbol\":\"glowing-star\",\"title\":\"清洁键盘\"}",
+        "{\"autoEndMinutes\":15,\"clear\":true,\"id\":\"C1\",\"pointer\":true,\"power\":\"awake\",\"style\":\"dim\",\"symbol\":\"\",\"title\":\"擦键盘 / 鼠标\"}",
+        "{\"autoEndMinutes\":0,\"detail\":\"别打扰\",\"id\":\"T1\",\"power\":\"awake\",\"style\":\"sign\",\"symbol\":\"busts\",\"time\":false,\"title\":\"开会\"}",
+        "{\"autoEndMinutes\":60,\"emoji\":\"cook\",\"id\":\"T2\",\"power\":\"normal\",\"style\":\"dim\",\"symbol\":\"\",\"time\":false,\"title\":\"午休\"}",
+    };
+
+    [TestMethod]
+    public void Sync_ClearStyleAndHiddenTime_RoundTripWithMac()
+    {
+        // mac 编的四条：读得出、编回去逐字一样（不再整类停下）
+        foreach (var golden in ClearGolden)
+        {
+            var preset = StatusPresetSync.Decode(golden);
+            Assert.IsNotNull(preset, golden);
+            Assert.AreEqual(golden, StatusPresets.Canonical(preset!));
+        }
+
+        var keys = StatusPresetSync.Decode(ClearGolden[0])!;
+        Assert.AreEqual(StatusPresets.Clear, keys.Style, "style 写的 dim + clear:true = 不遮屏");
+        Assert.IsFalse(keys.BlocksPointer);
+        Assert.IsFalse(StatusPresets.StopsPointer(keys));
+        Assert.IsTrue(StatusPresets.StopsPointer(StatusPresetSync.Decode(ClearGolden[1])!));
+        Assert.IsTrue(StatusPresets.StopsPointer(StatusPresets.BuiltIn()[1]), "别的样式一直拦鼠标");
+        var meeting = StatusPresetSync.Decode(ClearGolden[2])!;
+        Assert.IsFalse(meeting.ShowsTime);
+        Assert.IsFalse(StatusPresets.ShowsClock(meeting));
+        Assert.IsTrue(StatusPresets.ShowsClock(StatusPresets.BuiltIn()[2]));
+        Assert.IsFalse(StatusPresets.ShowsClock(StatusPresets.BuiltIn()[3]), "不遮屏的胶囊上没有时间");
+        Assert.AreEqual("cook", StatusPresetSync.Decode(ClearGolden[3])!.Symbol);
+
+        // 写错类型、多写了默认值（clear:false、time:true、不是不遮屏却写 pointer）：编回去不一样 = 读不懂，这一类先停（同 mac decodeExact）
+        Assert.IsNull(StatusPresetSync.Decode(ClearGolden[0].Replace("\"clear\":true", "\"clear\":1")));
+        Assert.IsNull(StatusPresetSync.Decode(ClearGolden[0].Replace("\"clear\":true", "\"clear\":false")));
+        Assert.IsNull(StatusPresetSync.Decode(ClearGolden[2].Replace("\"time\":false", "\"time\":true")));
+        Assert.IsNull(StatusPresetSync.Decode(SyncGolden[2].Replace("\"power\"", "\"pointer\":true,\"power\"")));
+
+        // 收拾：只有不遮屏分拦不拦鼠标、只有告示和透出分显不显示时间（同 mac sanitized）
+        var odd = new List<StatusPreset>
+        {
+            new() { Id = "a", Title = "熄屏", Style = StatusPresets.Blackout, Power = StatusPresets.Normal, BlocksPointer = false, ShowsTime = false },
+            new() { Id = "b", Title = "不遮屏", Style = StatusPresets.Clear, Power = StatusPresets.Normal, BlocksPointer = false, ShowsTime = false },
+            new() { Id = "c", Title = "透出", Style = StatusPresets.Dim, Power = StatusPresets.Normal, BlocksPointer = false, ShowsTime = false },
+        };
+        var cleaned = StatusPresets.Sanitized(odd);
+        Assert.IsTrue(cleaned[0].BlocksPointer && cleaned[0].ShowsTime);
+        Assert.IsTrue(!cleaned[1].BlocksPointer && cleaned[1].ShowsTime);
+        Assert.IsTrue(cleaned[2].BlocksPointer && !cleaned[2].ShowsTime);
+
+        // 导出文件里 style 直接写 clear 的也认（mac 的枚举认得 clear）
+        using var direct = JsonDocument.Parse(
+            "[{\"autoEndMinutes\":0,\"id\":\"D\",\"power\":\"normal\",\"style\":\"clear\",\"symbol\":\"\",\"title\":\"直接写\"}]");
+        Assert.AreEqual(StatusPresets.Clear, StatusPresets.ReadList(direct.RootElement)![0].Style);
+        Assert.AreEqual("屏幕照常显示，只拦键盘", StatusPresets.StyleExplanation(keys));
+        Assert.AreEqual("屏幕照常显示，拦住键盘、鼠标和触控板", StatusPresets.StyleExplanation(StatusPresetSync.Decode(ClearGolden[1])!));
     }
 
     [TestMethod]
