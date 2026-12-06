@@ -29,6 +29,18 @@ internal sealed class TranslateError : Exception
         Status = status;
     }
 
+    /// <summary>下面几个全 App 一份的（按引用认）：存中文原文，Message 取的时候才翻（静态字段可能在定语言之前就建了，PLAN-v37 §3）。</summary>
+    private TranslateError(string chinese, TranslateErrorKind kind, bool shared)
+        : base(chinese)
+    {
+        Kind = kind;
+        _chinese = shared ? chinese : null;
+    }
+
+    private readonly string? _chinese;
+
+    public override string Message => _chinese is { } chinese ? T(chinese) : base.Message;
+
     public TranslateErrorKind Kind { get; }
 
     public int? Status { get; }
@@ -36,17 +48,17 @@ internal sealed class TranslateError : Exception
     public static TranslateError Config(string message) => new(message, TranslateErrorKind.Config);
 
     public static readonly TranslateError EmptyResult =
-        new("服务没有返回译文（输出额度可能被思考过程占满，可换非推理模型）");
+        new("服务没有返回译文（输出额度可能被思考过程占满，可换非推理模型）", TranslateErrorKind.Service, shared: true);
 
     /// <summary>流正常结束但服务说输出到上限了：半截照常显示，但不算完成。</summary>
     public static readonly TranslateError Truncated =
-        new("只翻了前一部分：超出这个服务单次输出上限");
+        new("只翻了前一部分：超出这个服务单次输出上限", TranslateErrorKind.Service, shared: true);
 
     public static readonly TranslateError Interrupted =
-        new("已中断，点重试重新翻译");
+        new("已中断，点重试重新翻译", TranslateErrorKind.Service, shared: true);
 
     /// <summary>这台电脑断网了（不是哪一家连不上）：换一家也没用，错误卡不给「换一个免费服务」（PLAN-v29 T4，mac TranslateError.offline）。</summary>
-    public static readonly TranslateError Offline = new("网络不可用", TranslateErrorKind.Network);
+    public static readonly TranslateError Offline = new("网络不可用", TranslateErrorKind.Network, shared: true);
 }
 
 internal static class TranslateHttp
@@ -88,7 +100,7 @@ internal static class TranslateHttp
                     throw Describe(response.StatusCode, null);
                 }
 
-                throw new TranslateError("服务返回的不是 JSON", TranslateErrorKind.Service, (int)response.StatusCode);
+                throw new TranslateError(T("服务返回的不是 JSON"), TranslateErrorKind.Service, (int)response.StatusCode);
             }
 
             var serverMessage = (string?)null;
@@ -105,7 +117,7 @@ internal static class TranslateHttp
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TranslateError("请求超时，请检查网络或服务地址", TranslateErrorKind.Network);
+            throw new TranslateError(T("请求超时，请检查网络或服务地址"), TranslateErrorKind.Network);
         }
         catch (HttpRequestException ex)
         {
@@ -166,7 +178,7 @@ internal static class TranslateHttp
                     throw Describe(response.StatusCode, null);
                 }
 
-                throw new TranslateError("服务返回的不是 JSON", TranslateErrorKind.Service, (int)response.StatusCode);
+                throw new TranslateError(T("服务返回的不是 JSON"), TranslateErrorKind.Service, (int)response.StatusCode);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -182,7 +194,7 @@ internal static class TranslateHttp
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TranslateError("请求超时，请检查网络或服务地址", TranslateErrorKind.Network);
+            throw new TranslateError(T("请求超时，请检查网络或服务地址"), TranslateErrorKind.Network);
         }
         catch (HttpRequestException ex)
         {
@@ -230,7 +242,7 @@ internal static class TranslateHttp
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TranslateError("请求超时，请检查网络或服务地址", TranslateErrorKind.Network);
+            throw new TranslateError(T("请求超时，请检查网络或服务地址"), TranslateErrorKind.Network);
         }
         catch (HttpRequestException ex)
         {
@@ -258,7 +270,7 @@ internal static class TranslateHttp
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new TranslateError("请求超时，请检查网络或服务地址", TranslateErrorKind.Network);
+                throw new TranslateError(T("请求超时，请检查网络或服务地址"), TranslateErrorKind.Network);
             }
             catch (HttpRequestException ex)
             {
@@ -301,7 +313,7 @@ internal static class TranslateHttp
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    throw new TranslateError("服务太久没有返回内容，请检查网络后再试", TranslateErrorKind.Network);
+                    throw new TranslateError(T("服务太久没有返回内容，请检查网络后再试"), TranslateErrorKind.Network);
                 }
                 catch (OperationCanceledException)
                 {
@@ -309,7 +321,7 @@ internal static class TranslateHttp
                 }
                 catch (IOException)
                 {
-                    throw new TranslateError("连接中断了，请重试", TranslateErrorKind.Network);
+                    throw new TranslateError(T("连接中断了，请重试"), TranslateErrorKind.Network);
                 }
 
                 if (line is null)
@@ -437,11 +449,11 @@ internal static class TranslateHttp
         var kind = code is 401 or 403 or 404 ? TranslateErrorKind.Config : TranslateErrorKind.Service;
         var text = code switch
         {
-            401 or 403 => "密钥无效或没有权限",
-            404 => "服务地址或模型不存在",
-            429 => "请求太频繁或额度已用完",
-            >= 500 => $"服务暂时不可用（{code}）",
-            _ => $"请求失败（{code}）",
+            401 or 403 => T("密钥无效或没有权限"),
+            404 => T("服务地址或模型不存在"),
+            429 => T("请求太频繁或额度已用完"),
+            >= 500 => T("服务暂时不可用（{0}）", code),
+            _ => T("请求失败（{0}）", code),
         };
         if (!string.IsNullOrWhiteSpace(serverMessage))
         {
@@ -464,14 +476,14 @@ internal static class TranslateHttp
         {
             return socket.SocketErrorCode switch
             {
-                SocketError.HostNotFound or SocketError.NoData => new TranslateError("连不上服务地址", TranslateErrorKind.Network),
-                SocketError.ConnectionRefused => new TranslateError("服务没有在监听（连接被拒绝）", TranslateErrorKind.Network),
+                SocketError.HostNotFound or SocketError.NoData => new TranslateError(T("连不上服务地址"), TranslateErrorKind.Network),
+                SocketError.ConnectionRefused => new TranslateError(T("服务没有在监听（连接被拒绝）"), TranslateErrorKind.Network),
                 SocketError.NetworkUnreachable or SocketError.HostUnreachable => TranslateError.Offline,
-                _ => new TranslateError("网络错误，请检查连接", TranslateErrorKind.Network),
+                _ => new TranslateError(T("网络错误，请检查连接"), TranslateErrorKind.Network),
             };
         }
 
-        return new TranslateError("网络不可用", TranslateErrorKind.Network);
+        return new TranslateError(T("网络不可用"), TranslateErrorKind.Network);
     }
 
     private static JsonNode? ToNode(object? value) => value switch

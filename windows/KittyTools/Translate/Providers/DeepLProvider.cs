@@ -22,7 +22,7 @@ internal static class DeepLProvider
             var raw = service.BaseUrl?.Trim() ?? string.Empty;
             if (raw.Length == 0)
             {
-                throw TranslateError.Config("没填 DeepLX 地址");
+                throw TranslateError.Config(T("请先在设置里填写 DeepLX 地址"));
             }
 
             if (!raw.Contains("://", StringComparison.Ordinal))
@@ -32,7 +32,7 @@ internal static class DeepLProvider
 
             if (!Uri.TryCreate(raw, UriKind.Absolute, out var target))
             {
-                throw TranslateError.Config("DeepLX 地址不正确");
+                throw TranslateError.Config(T("DeepLX 地址不正确"));
             }
 
             url = target;
@@ -48,7 +48,7 @@ internal static class DeepLProvider
             var key = TranslateServiceStore.Instance?.Secret(service);
             if (string.IsNullOrEmpty(key))
             {
-                throw TranslateError.Config("DeepL 的 Auth Key");
+                throw TranslateError.Config(T("请先在设置里填写 DeepL 的 Auth Key"));
             }
 
             // 免费版 key 以 :fx 结尾，走 api-free 域名。

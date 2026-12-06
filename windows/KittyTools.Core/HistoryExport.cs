@@ -26,22 +26,29 @@ public static partial class HistoryExport
         (false, false), (false, true), (true, false), (true, true),
     };
 
-    public static string ScopeTitle(bool favoritesOnly) => favoritesOnly ? "只导收藏（生词本）" : "全部历史";
+    public static string ScopeTitle(bool favoritesOnly) => favoritesOnly ? T("只导收藏（生词本）") : T("全部历史");
 
-    public static string FormatTitle(bool anki) => anki ? "TSV（Anki 卡片）…" : "CSV（表格）…";
+    public static string FormatTitle(bool anki) => anki ? T("TSV（Anki 卡片）…") : T("CSV（表格）…");
 
+    /// <summary>建议的文件名跟导出那一刻的界面语言（mac TRANSLATION.md「存下来的字」：导出的文件名按当时的语言）。</summary>
     public static string FileName(bool favoritesOnly, bool anki)
-        => (favoritesOnly ? "翻译收藏" : "翻译历史") + (anki ? ".tsv" : ".csv");
+        => (favoritesOnly ? T("翻译收藏") : T("翻译历史")) + (anki ? ".tsv" : ".csv");
 
     public static string Csv(IReadOnlyList<HistoryRow> rows, TimeZoneInfo? timeZone = null)
     {
-        var lines = new List<string> { "原文,译文,目标语言,服务,时间,收藏" };
+        // 表头、「是」跟导出那一刻的界面语言（mac translate.csv.* 显式键）；目标语言的名字同样
+        var header = new[]
+        {
+            L10n.Id("translate.csv.source", "原文"), L10n.Id("translate.csv.result", "译文"), L10n.Id("translate.csv.target", "目标语言"),
+            L10n.Id("translate.csv.service", "服务"), L10n.Id("translate.csv.time", "时间"), L10n.Id("translate.csv.favorite", "收藏"),
+        };
+        var lines = new List<string> { string.Join(',', header.Select(CsvField)) };
         foreach (var row in rows)
         {
             var fields = new[]
             {
-                row.Source, row.Result, Langs.FromCode(row.TargetLang)?.Title() ?? row.TargetLang, row.Service,
-                Time(row.CreatedAt, timeZone), row.Favorite ? "是" : string.Empty,
+                row.Source, row.Result, Langs.FromCode(row.TargetLang)?.DisplayTitle() ?? row.TargetLang, row.Service,
+                Time(row.CreatedAt, timeZone), row.Favorite ? L10n.Id("translate.csv.yes", "是") : string.Empty,
             };
             lines.Add(string.Join(',', fields.Select(CsvField)));
         }

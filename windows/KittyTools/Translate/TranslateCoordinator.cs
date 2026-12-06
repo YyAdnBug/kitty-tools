@@ -276,7 +276,7 @@ internal sealed class TranslateCoordinator
 
         if (System.Text.Encoding.UTF8.GetByteCount(text) > CopyTranslateRules.MaxSourceBytes)
         {
-            Notice = "原文太长（上限 32 KB），请分段翻译";
+            Notice = T("原文太长（上限 32 KB），请分段翻译");
             _cards.Clear();
             Changed?.Invoke();
             return;
@@ -425,7 +425,7 @@ internal sealed class TranslateCoordinator
 
         if (!ClipboardWriter.WriteText(card.Text))
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
             return true;
         }
 
@@ -435,7 +435,7 @@ internal sealed class TranslateCoordinator
         CopiedCard = id;
         if (announces)
         {
-            Announce?.Invoke("已复制译文");
+            Announce?.Invoke(T("已复制译文"));
         }
 
         var tick = ++_copyTick;
@@ -462,7 +462,7 @@ internal sealed class TranslateCoordinator
             history.SetFavorite(request.Text, request.From?.Code(), request.To.Code(), primary.Text, primary.Service.Name, favorite);
         }
 
-        Announce?.Invoke(favorite ? "已收藏" : "已取消收藏");
+        Announce?.Invoke(favorite ? T("已收藏") : T("已取消收藏"));
         Changed?.Invoke();
         return true;
     }
@@ -477,13 +477,13 @@ internal sealed class TranslateCoordinator
         var text = Preprocess(source, joinLines: false);
         if (text.Length == 0 || System.Text.Encoding.UTF8.GetByteCount(text) > CopyTranslateRules.MaxSourceBytes)
         {
-            throw new TranslateError("原文为空或太长");
+            throw new TranslateError(T("原文为空或太长"));
         }
 
         var services = ReplaceServices();
         if (services.Count == 0)
         {
-            throw TranslateError.Config("没有启用的翻译服务");
+            throw TranslateError.Config(T("没有启用的翻译服务"));
         }
 
         var request = PlanFor(text, wordMode: false).Request;
@@ -694,7 +694,7 @@ internal sealed class TranslateCoordinator
             }
 
             // 截断：半截照常显示、另写一行说明；不写历史、不自动复制（主结果不认它）。
-            var error = ex as TranslateError ?? new TranslateError("翻译失败，请重试");
+            var error = ex as TranslateError ?? new TranslateError(T("翻译失败，请重试"));
             var truncated = error == TranslateError.Truncated && latest.Length > 0;
             card.State = truncated ? CardState.Truncated : CardState.Failed;
             card.Text = truncated ? latest : string.Empty;

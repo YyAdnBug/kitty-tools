@@ -24,12 +24,12 @@ internal static class BaiduProvider
         var secret = store?.Secret(service, "secret");
         if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(secret))
         {
-            throw TranslateError.Config("百度翻译的 App ID 和密钥");
+            throw TranslateError.Config(T("请先在设置里填写百度翻译的 App ID 和密钥"));
         }
 
         if (request.Text.Length > Limit)
         {
-            throw new TranslateError($"一次最多 {Limit} 个字", TranslateErrorKind.Config);
+            throw new TranslateError(T("一次最多 {0} 个字", Limit), TranslateErrorKind.Config);
         }
 
         var salt = Random.Shared.Next(1_000_000, 10_000_000).ToString(
@@ -74,14 +74,14 @@ internal static class BaiduProvider
 
     public static TranslateError Error(string code) => code switch
     {
-        "52001" => new TranslateError("百度翻译请求超时，请重试", TranslateErrorKind.Network),
-        "52002" => new TranslateError("百度翻译系统出错，请重试", TranslateErrorKind.Service),
-        "52003" or "54001" or "90107" => TranslateError.Config("App ID 或密钥不对"),
-        "54003" => new TranslateError("请求太频繁，稍后再试", TranslateErrorKind.Service),
-        "54004" => new TranslateError("百度翻译账户余额不足", TranslateErrorKind.Config),
-        "58001" => new TranslateError("百度翻译不支持这个语言方向", TranslateErrorKind.Service),
-        "58002" => TranslateError.Config("服务已关闭，请到百度翻译开放平台开通"),
-        _ => new TranslateError($"百度翻译出错（错误码 {code}）", TranslateErrorKind.Service),
+        "52001" => new TranslateError(T("百度翻译请求超时，请重试"), TranslateErrorKind.Network),
+        "52002" => new TranslateError(T("百度翻译系统出错，请重试"), TranslateErrorKind.Service),
+        "52003" or "54001" or "90107" => TranslateError.Config(T("App ID 或密钥不对")),
+        "54003" => new TranslateError(T("请求太频繁，稍后再试"), TranslateErrorKind.Service),
+        "54004" => new TranslateError(T("百度翻译账户余额不足"), TranslateErrorKind.Config),
+        "58001" => new TranslateError(T("百度翻译不支持这个语言方向"), TranslateErrorKind.Service),
+        "58002" => TranslateError.Config(T("服务已关闭，请到百度翻译开放平台开通")),
+        _ => new TranslateError(T("百度翻译出错（错误码 {0}）", code), TranslateErrorKind.Service),
     };
 }
 
@@ -99,12 +99,12 @@ internal static class YoudaoProvider
         var appSecret = store?.Secret(service, "appSecret");
         if (string.IsNullOrWhiteSpace(appKey) || string.IsNullOrWhiteSpace(appSecret))
         {
-            throw TranslateError.Config("有道翻译的应用 ID 和应用密钥");
+            throw TranslateError.Config(T("请先在设置里填写有道翻译的应用 ID 和应用密钥"));
         }
 
         if (request.Text.Length > Limit)
         {
-            throw new TranslateError($"一次最多 {Limit} 个字", TranslateErrorKind.Config);
+            throw new TranslateError(T("一次最多 {0} 个字", Limit), TranslateErrorKind.Config);
         }
 
         var salt = Guid.NewGuid().ToString();
@@ -129,10 +129,10 @@ internal static class YoudaoProvider
         var root = document.RootElement;
         var code = root.TryGetProperty("errorCode", out var value)
             ? value.ValueKind == JsonValueKind.String ? value.GetString() : value.ToString()
-            : "未知";
+            : T("未知");
         if (code != "0")
         {
-            throw Error(code ?? "未知");
+            throw Error(code ?? T("未知"));
         }
 
         var text = root.TryGetProperty("translation", out var translation) &&
@@ -151,10 +151,10 @@ internal static class YoudaoProvider
 
     public static TranslateError Error(string code) => code switch
     {
-        "101" or "108" or "202" => TranslateError.Config("应用 ID 或应用密钥不对"),
-        "401" => new TranslateError("有道翻译账户已欠费", TranslateErrorKind.Config),
-        "411" => new TranslateError("请求太频繁，稍后再试", TranslateErrorKind.Service),
-        _ => new TranslateError($"有道翻译出错（错误码 {code}）", TranslateErrorKind.Service),
+        "101" or "108" or "202" => TranslateError.Config(T("应用 ID 或应用密钥不对")),
+        "401" => new TranslateError(T("有道翻译账户已欠费"), TranslateErrorKind.Config),
+        "411" => new TranslateError(T("请求太频繁，稍后再试"), TranslateErrorKind.Service),
+        _ => new TranslateError(T("有道翻译出错（错误码 {0}）", code), TranslateErrorKind.Service),
     };
 }
 
@@ -170,7 +170,7 @@ internal static class VolcengineProvider
         var secretKey = store?.Secret(service, "secretKey");
         if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey))
         {
-            throw TranslateError.Config("火山引擎的 Access Key 和 Secret Key");
+            throw TranslateError.Config(T("请先在设置里填写火山引擎的 Access Key 和 Secret Key"));
         }
 
         var body = new JsonObject
@@ -192,13 +192,13 @@ internal static class VolcengineProvider
         if (root.TryGetProperty("ResponseMetadata", out var metadata) &&
             metadata.TryGetProperty("Error", out var error))
         {
-            var message = error.TryGetProperty("Message", out var value) ? value.GetString() : "未知";
+            var message = error.TryGetProperty("Message", out var value) ? value.GetString() : T("未知");
             var code = error.TryGetProperty("Code", out var codeValue) ? codeValue.GetString() ?? "" : "";
             var config = code.Contains("Signature", StringComparison.Ordinal) ||
                          code.Contains("AccessKey", StringComparison.Ordinal) ||
                          code.Contains("Auth", StringComparison.Ordinal);
             throw new TranslateError(
-                $"火山翻译错误：{Trim(message)}",
+                T("火山翻译错误：{0}", Trim(message)),
                 config ? TranslateErrorKind.Config : TranslateErrorKind.Service);
         }
 
@@ -216,7 +216,7 @@ internal static class VolcengineProvider
     }
 
     private static string Trim(string? message)
-        => string.IsNullOrEmpty(message) ? "未知" : message.Length <= 160 ? message : message[..160];
+        => string.IsNullOrEmpty(message) ? T("未知") : message.Length <= 160 ? message : message[..160];
 }
 
 internal static class TencentProvider
@@ -231,7 +231,7 @@ internal static class TencentProvider
         var secretKey = store?.Secret(service, "secretKey");
         if (string.IsNullOrWhiteSpace(secretId) || string.IsNullOrWhiteSpace(secretKey))
         {
-            throw TranslateError.Config("腾讯云的 SecretId 和 SecretKey");
+            throw TranslateError.Config(T("请先在设置里填写腾讯云的 SecretId 和 SecretKey"));
         }
 
         var body = new JsonObject
@@ -253,10 +253,10 @@ internal static class TencentProvider
         if (root.TryGetProperty("Response", out var response) &&
             response.TryGetProperty("Error", out var error))
         {
-            var message = error.TryGetProperty("Message", out var value) ? value.GetString() : "未知";
+            var message = error.TryGetProperty("Message", out var value) ? value.GetString() : T("未知");
             var code = error.TryGetProperty("Code", out var codeValue) ? codeValue.GetString() ?? "" : "";
             throw new TranslateError(
-                $"腾讯翻译错误：{(string.IsNullOrEmpty(message) ? "未知" : message.Length <= 160 ? message : message[..160])}",
+                T("腾讯翻译错误：{0}", string.IsNullOrEmpty(message) ? T("未知") : message.Length <= 160 ? message : message[..160]),
                 code.StartsWith("AuthFailure", StringComparison.Ordinal)
                     ? TranslateErrorKind.Config
                     : TranslateErrorKind.Service);

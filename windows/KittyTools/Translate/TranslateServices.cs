@@ -38,6 +38,14 @@ internal static class TranslateKinds
     /// <summary>这一版能跑的种类：内置的和 AI 服务。系统翻译、不认识的种类不开卡（V2、V3）。</summary>
     public static bool IsRunnable(string kind) => IsBuiltin(kind) || kind == Ai;
 
+    /// <summary>
+    /// 显示的名字（PLAN-v37 C，mac TranslateService.displayName / displayName(stored:)）：存着的名字（服务列表、翻译历史里写入那一刻的）
+    /// 还是哪个内置服务的中文默认名就按界面语言翻；改过名的是用户写的，原样。存的不动（同步、导出照旧是中文）。
+    /// </summary>
+    public static string DisplayName(string stored)
+        => All.Append(Apple).Any(kind => DefaultName(kind) == stored) ? T(stored) : stored;
+
+    /// <summary>内置服务的默认名（存进设置的是这个中文原文，显示用 DisplayName）。</summary>
     public static string DefaultName(string kind) => kind switch
     {
         Zhipu => "智谱 GLM（免费）",
@@ -79,9 +87,9 @@ internal static class TranslateKinds
         (DeepL, _) => "Auth Key",
         (Microsoft, _) => "Key",
         (Baidu, "appId") => "App ID",
-        (Baidu, _) => "密钥",
-        (Youdao, "appKey") => "应用 ID",
-        (Youdao, _) => "应用密钥",
+        (Baidu, _) => T("密钥"),
+        (Youdao, "appKey") => T("应用 ID"),
+        (Youdao, _) => T("应用密钥"),
         (Volcengine, "accessKey") => "Access Key",
         (Volcengine, _) => "Secret Key",
         (Tencent, "secretId") => "SecretId",
@@ -211,7 +219,7 @@ internal sealed class TranslateServiceStore
         {
             Id = "ai:" + Guid.NewGuid().ToString("N")[..8],
             Kind = TranslateKinds.Ai,
-            Name = "AI 服务",
+            Name = "AI 服务", // 存中文默认名：没改过名时显示跟界面语言（DisplayName，同 mac）
             Enabled = false,
             Model = string.Empty,
             BaseUrl = string.Empty,
@@ -383,8 +391,8 @@ internal sealed class TranslateServiceStore
     {
         await Task.CompletedTask;
         throw TranslateError.Config(service.Kind == TranslateKinds.Apple
-            ? "系统翻译只在 Mac 上能用"
-            : "这一版不认识这个服务，更新后可用");
+            ? T("系统翻译只在 Mac 上能用")
+            : T("这一版不认识这个服务，更新后可用"));
 #pragma warning disable CS0162 // 迭代器要有 yield 才算迭代器
         yield break;
 #pragma warning restore CS0162

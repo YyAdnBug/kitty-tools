@@ -127,6 +127,9 @@ public static partial class Langs
         };
     }
 
+    /// <summary>界面上显示的语言名（跟界面语言，PLAN-v37 C：英文界面写 Japanese）；Title 是中文原文，给提示词用、不翻。</summary>
+    public static string DisplayTitle(this Lang lang) => T(lang.Title());
+
     public static string Title(this Lang lang) => lang switch
     {
         Lang.ZhHans => "简体中文",

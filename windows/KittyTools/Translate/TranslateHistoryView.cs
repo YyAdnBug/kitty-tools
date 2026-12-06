@@ -70,7 +70,7 @@ internal sealed partial class TranslateHistoryView : Grid
         // ---- 搜索框 + 范围胶囊
         _search = new TextBox
         {
-            PlaceholderText = "搜索原文或译文",
+            PlaceholderText = T("搜索原文或译文"),
             FontSize = 13,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
@@ -79,7 +79,7 @@ internal sealed partial class TranslateHistoryView : Grid
             VerticalAlignment = VerticalAlignment.Center,
         };
         SearchLine.MakePlain(_search);
-        AutomationProperties.SetName(_search, "搜索翻译历史");
+        AutomationProperties.SetName(_search, T("搜索翻译历史"));
         _search.TextChanged += (_, _) => OnSearchChanged();
         var field = new Grid
         {
@@ -101,8 +101,8 @@ internal sealed partial class TranslateHistoryView : Grid
         Grid.SetColumn(_search, 1);
         field.Children.Add(magnifier);
         field.Children.Add(_search);
-        _all = ScopeCapsule("全部", () => SetScope(false));
-        _favorites = ScopeCapsule("收藏", () => SetScope(true));
+        _all = ScopeCapsule(T("全部"), () => SetScope(false));
+        _favorites = ScopeCapsule(L10n.Id("translate.scope.favorites", "收藏"), () => SetScope(true));
         var top = new Grid { ColumnSpacing = 6, Margin = new Thickness(SideInset, 0, SideInset, 0) };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -467,7 +467,7 @@ internal sealed partial class TranslateHistoryView : Grid
         var copied = entry.Id == _copiedId;
         meta.Children.Add(new TextBlock
         {
-            Text = copied ? "✓ 已复制" : HistoryListLayout.RowTime(DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime),
+            Text = copied ? T("✓ 已复制") : HistoryListLayout.RowTime(DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime),
             FontSize = 11,
             Foreground = copied ? new SolidColorBrush(Theme.AccentTextColor) : Theme.TertiaryText(),
         });
@@ -484,7 +484,9 @@ internal sealed partial class TranslateHistoryView : Grid
         Grid.SetColumn(meta, 1);
         row.Children.Add(texts);
         row.Children.Add(meta);
-        AutomationProperties.SetName(row, $"{entry.Source}，译文：{entry.Result}" + (entry.Favorite ? "，已收藏" : string.Empty));
+        AutomationProperties.SetName(row, entry.Favorite
+            ? T("{0}，译文：{1}，已收藏", entry.Source, entry.Result)
+            : T("{0}，译文：{1}", entry.Source, entry.Result));
 
         row.PointerEntered += (_, _) => SetHover(index, true);
         row.PointerExited += (_, _) => SetHover(index, false);
@@ -601,10 +603,10 @@ internal sealed partial class TranslateHistoryView : Grid
         }
 
         _empty = _search.Text.Length > 0 && !_palette.IsOpen
-            ? EmptyState.Create(Glyphs.Search, "没有匹配的记录", string.Empty)
+            ? EmptyState.Create(Glyphs.Search, T("没有匹配的记录"), string.Empty)
             : _favoritesOnly
-                ? EmptyState.Create(Glyphs.Star, "还没有收藏", "翻译完按 Ctrl+D 收藏，收藏就是生词本")
-                : EmptyState.Create(Glyphs.History, "还没有翻译历史", "翻译过的原文和译文会记在这里");
+                ? EmptyState.Create(Glyphs.Star, T("还没有收藏"), T("翻译完按 Ctrl+D 收藏，收藏就是生词本"))
+                : EmptyState.Create(Glyphs.History, T("还没有翻译历史"), T("翻译过的原文和译文会记在这里"));
         _listHost.Children.Insert(0, _empty);
     }
 
@@ -615,7 +617,7 @@ internal sealed partial class TranslateHistoryView : Grid
         var text = source ? entry.Source : entry.Result;
         if (!ClipboardWriter.WriteText(text))
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
             return;
         }
 
@@ -625,7 +627,7 @@ internal sealed partial class TranslateHistoryView : Grid
         _copiedId = entry.Id;
         var tick = ++_copyTick;
         RebuildRow(entry.Id);
-        Announce(source ? "已复制原文" : "已复制译文");
+        Announce(source ? T("已复制原文") : T("已复制译文"));
         _ = ClearCopiedAsync(tick, entry.Id);
     }
 
@@ -658,14 +660,14 @@ internal sealed partial class TranslateHistoryView : Grid
         }
 
         TranslationHistory.Instance?.SetFavorite(entry.Id, !entry.Favorite);
-        Announce(entry.Favorite ? "已取消收藏" : "已收藏");
+        Announce(entry.Favorite ? T("已取消收藏") : T("已收藏"));
     }
 
     private void Delete(TranslationEntry entry)
     {
         MoveSelectionAway(entry);
         TranslationHistory.Instance?.Delete(entry.Id);
-        NoticeHost.Show("已删除", "Ctrl+Z 可以撤销", NoticeTone.Normal, new NoticeAction("撤销", UndoDelete));
+        NoticeHost.Show(T("已删除"), T("Ctrl+Z 可以撤销"), NoticeTone.Normal, new NoticeAction(T("撤销"), UndoDelete));
     }
 
     private void UndoDelete()
@@ -675,7 +677,7 @@ internal sealed partial class TranslateHistoryView : Grid
             _selectedId = entry.Id;
             Refresh(keepSelection: true);
             Reveal();
-            Announce("已恢复");
+            Announce(T("已恢复"));
         }
     }
 
@@ -700,24 +702,24 @@ internal sealed partial class TranslateHistoryView : Grid
             .ToList();
         var items = new List<PaletteItem>
         {
-            new("重新翻译", Glyphs.Refresh, 0, () => _retranslate(entry), "Enter"),
-            new("复制译文", Glyphs.Copy, 0, () => Copy(entry, source: false), "Ctrl+C"),
-            new("复制原文", Glyphs.Copy, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
-            new(entry.Favorite ? "取消收藏" : "收藏", entry.Favorite ? Glyphs.StarFilled : Glyphs.Star, 0,
+            new(T("重新翻译"), Glyphs.Refresh, 0, () => _retranslate(entry), "Enter"),
+            new(T("复制译文"), Glyphs.Copy, 0, () => Copy(entry, source: false), "Ctrl+C"),
+            new(T("复制原文"), Glyphs.Copy, 0, () => Copy(entry, source: true), "Ctrl+Shift+C"),
+            new(entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.StarFilled : Glyphs.Star, 0,
                 () => ToggleFavorite(entry), "Ctrl+D"),
-            new("删除", Glyphs.Delete, 0, () => Delete(entry), "Ctrl+Delete", Danger: true),
-            new("导出", Glyphs.Save, 1, null, Submenu: exports),
+            new(T("删除"), Glyphs.Delete, 0, () => Delete(entry), "Ctrl+Delete", Danger: true),
+            new(T("导出"), Glyphs.Save, 1, null, Submenu: exports),
         };
         // 记成便签（PLAN-v29 N1，mac 4322f41d）：原文记成一条新便签，排在「复制原文」后面；跟着便签的开关
         if (Features.IsOn(Feature.Notes))
         {
-            items.Insert(3, new PaletteItem("记成便签", Glyphs.NoteFromSelection, 0, () => NotesHost.RecordAsNote(entry.Source)));
+            items.Insert(3, new PaletteItem(T("记成便签"), Glyphs.NoteFromSelection, 0, () => NotesHost.RecordAsNote(entry.Source)));
         }
 
         var (total, favorites) = TranslationHistory.Instance?.Counts() ?? (0, 0);
         if (total > favorites)
         {
-            items.Add(new PaletteItem("清空历史…", Glyphs.Delete, 1, () => _ = ClearAsync(), Danger: true));
+            items.Add(new PaletteItem(T("清空历史…"), Glyphs.Delete, 1, () => _ = ClearAsync(), Danger: true));
         }
 
         return items;
@@ -762,7 +764,7 @@ internal sealed partial class TranslateHistoryView : Grid
         _savedQuery = _search.Text;
         SetSearchQuietly(string.Empty);
         _palette.Open("actions", Actions(entry));
-        _search.PlaceholderText = "搜索操作";
+        _search.PlaceholderText = T("搜索操作");
         FocusSearch();
     }
 
@@ -770,7 +772,7 @@ internal sealed partial class TranslateHistoryView : Grid
     {
         SetSearchQuietly(_savedQuery);
         _savedQuery = string.Empty;
-        _search.PlaceholderText = "搜索原文或译文";
+        _search.PlaceholderText = T("搜索原文或译文");
         FocusSearch();
     }
 
@@ -886,7 +888,7 @@ internal sealed partial class TranslateHistoryView : Grid
             IsTabStop = false,
         };
         button.Click += (_, _) => select();
-        AutomationProperties.SetName(button, "范围：" + title);
+        AutomationProperties.SetName(button, T("范围：{0}", title));
         return button;
     }
 

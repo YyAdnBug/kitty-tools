@@ -16,7 +16,7 @@ internal static class GoogleProvider
         var key = TranslateServiceStore.Instance?.Secret(service);
         if (string.IsNullOrEmpty(key))
         {
-            throw TranslateError.Config("Google 的 API Key");
+            throw TranslateError.Config(T("请先在设置里填写 Google 的 API Key"));
         }
 
         var url = new Uri(
