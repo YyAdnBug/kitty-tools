@@ -12,42 +12,42 @@ public enum NotesScope
 
 public static class NotesWindowRules
 {
-    public const string NewTitle = "新建便签";
-    public const string DeleteTitle = "删除";
-    public const string RestoreTitle = "放回";
-    public const string EraseTitle = "永久删除…";
-    public const string EmptyTrashTitle = "清空最近删除…";
-    public const string ColorTitle = "颜色";
-    public const string TaskTitle = "任务";
-    public const string TaskHelp = "任务：把这一行变成任务，或变回普通行（Ctrl+T）";
-    public const string SettingsTitle = "便签设置";
-    public const string OpenInWindowTitle = "在全部便签里打开";
-    public const string SingleExportTitle = "导出为 Markdown…";
-    public const string OverLimitText = "一条便签最多 1 MB，这次输入没有记进去";
+    public static string NewTitle => T("新建便签");
+    public static string DeleteTitle => T("删除");
+    public static string RestoreTitle => T("放回");
+    public static string EraseTitle => T("永久删除…");
+    public static string EmptyTrashTitle => T("清空最近删除…");
+    public static string ColorTitle => T("颜色");
+    public static string TaskTitle => T("任务");
+    public static string TaskHelp => T("任务：把这一行变成任务，或变回普通行（Ctrl+T）");
+    public static string SettingsTitle => T("便签设置");
+    public static string OpenInWindowTitle => T("在全部便签里打开");
+    public static string SingleExportTitle => T("导出为 Markdown…");
+    public static string OverLimitText => T("一条便签最多 1 MB，这次输入没有记进去");
 
     /// <summary>底行：编辑器里的图片和正文对不上，之后的改动交不出去（R73）。</summary>
-    public const string UnsavedText = "这条便签有改动没存上";
+    public static string UnsavedText => T("这条便签有改动没存上");
 
     /// <summary>底行：落盘失败、正在隔一会儿重试（R75，同 mac）。</summary>
-    public const string SaveRetryText = "没存上，正在重试";
+    public static string SaveRetryText => T("没存上，正在重试");
 
     public static string ScopeTitle(NotesScope scope) => scope switch
     {
-        NotesScope.All => "全部",
-        NotesScope.Archive => "归档",
-        _ => "最近删除",
+        NotesScope.All => T("全部"),
+        NotesScope.Archive => T("归档"),
+        _ => T("最近删除"),
     };
 
     public static string FloatTitle(bool isFloating, bool hasEdge = true)
-        => isFloating ? (hasEdge ? "收回边缘" : "取消浮动") : "浮在屏幕上";
+        => isFloating ? (hasEdge ? T("收回边缘") : T("取消浮动")) : T("浮在屏幕上");
 
-    public static string PinTitle(Note? note) => note?.IsPinned == true ? "取消固定" : "固定";
+    public static string PinTitle(Note? note) => note?.IsPinned == true ? T("取消固定") : T("固定");
 
-    public static string ArchiveTitle(Note? note) => note?.IsArchived == true ? "取消归档" : "归档";
+    public static string ArchiveTitle(Note? note) => note?.IsArchived == true ? T("取消归档") : T("归档");
 
-    public static string ArchivedTitle(int count) => count > 1 ? $"已归档 {count} 条" : "已归档";
+    public static string ArchivedTitle(int count) => count > 1 ? T("已归档 {0} 条", count) : T("已归档");
 
-    public static string DeletedTitle(int count) => count > 1 ? $"已删除 {count} 条" : "已删除";
+    public static string DeletedTitle(int count) => count > 1 ? T("已删除 {0} 条", count) : T("已删除");
 
     public static bool Belongs(Note note, NotesScope scope) => scope switch
     {
@@ -100,12 +100,12 @@ public static class NotesWindowRules
         var seconds = Math.Max(now - date, 0) / 1000;
         if (seconds < 60)
         {
-            return "现在";
+            return T("现在");
         }
 
         if (seconds < 3600)
         {
-            return $"{seconds / 60} 分钟前";
+            return T("{0} 分钟前", seconds / 60);
         }
 
         var local = TimeZoneInfo.ConvertTimeFromUtc(Note.Date(date).UtcDateTime, zone);
@@ -113,16 +113,16 @@ public static class NotesWindowRules
         var days = (today - local.Date).Days;
         if (days <= 0)
         {
-            return $"{seconds / 3600} 小时前";
+            return T("{0} 小时前", seconds / 3600);
         }
 
         return days switch
         {
-            1 => "昨天",
-            < 7 => $"{days} 天前",
-            < 14 => "上周",
-            < 30 => $"{days / 7} 周前",
-            _ => local.Year == today.Year ? $"{local.Month} 月 {local.Day} 日" : $"{local.Year} 年 {local.Month} 月 {local.Day} 日",
+            1 => T("昨天"),
+            < 7 => T("{0} 天前", days),
+            < 14 => T("上周"),
+            < 30 => T("{0} 周前", days / 7),
+            _ => local.Year == today.Year ? T("{0:M 月 d 日}", local) : T("{0:yyyy 年 M 月 d 日}", local),
         };
     }
 
@@ -134,8 +134,8 @@ public static class NotesWindowRules
         var days = (current.Date - local.Date).Days;
         return days switch
         {
-            <= 0 => $"今天 {local:HH:mm}",
-            1 => $"昨天 {local:HH:mm}",
+            <= 0 => L10n.Id("notes.when.today", "今天 {0:HH:mm}", local),
+            1 => L10n.Id("notes.when.yesterday", "昨天 {0:HH:mm}", local),
             _ => BackupPlan.Describe(local.Date, current),
         };
     }
@@ -163,11 +163,11 @@ public static class NotesWindowRules
     {
         if (note.DeletedAt is not { } deleted)
         {
-            return $"改于 {When(note.ModifiedAt, now, zone)} · {count ?? CharacterCount(note.Body)} 字";
+            return T("改于 {0} · {1} 字", When(note.ModifiedAt, now, zone), count ?? CharacterCount(note.Body));
         }
 
         var left = deleted + NoteBook.TrashDays * 86_400_000L - now;
         var days = (int)Math.Ceiling(left / 86_400_000.0);
-        return $"删于 {When(deleted, now, zone)} · " + (days > 0 ? $"{days} 天后永久删除" : "即将永久删除");
+        return days > 0 ? T("删于 {0} · {1} 天后永久删除", When(deleted, now, zone), days) : T("删于 {0} · 即将永久删除", When(deleted, now, zone));
     }
 }

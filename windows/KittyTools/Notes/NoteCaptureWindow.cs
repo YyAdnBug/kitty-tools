@@ -65,7 +65,7 @@ internal sealed class NoteCaptureWindow : Window
 
     private NoteCaptureWindow()
     {
-        Title = Paths.ProductName + " 快速记一条";
+        Title = T("{0} 快速记一条", Paths.ProductName);
         ExtendsContentIntoTitleBar = true;
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;
@@ -110,12 +110,12 @@ internal sealed class NoteCaptureWindow : Window
         var icon = KindTile.Create("notes", FeatureIcons.NotesCapture, 20);
         icon.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(icon);
-        var label = new TextBlock { Text = "记到", Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { Text = T("记到"), Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(label, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         Grid.SetColumn(label, 1);
         header.Children.Add(label);
-        _title = new TextBox { PlaceholderText = "标题（可不填）", FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, "新便签的标题");
+        _title = new TextBox { PlaceholderText = T("标题（可不填）"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, T("新便签的标题"));
         SearchLine.MakePlain(_title);
         SearchLine.HideClearButton(_title);
         _title.TextChanged += (_, _) => DraftChanged();
@@ -139,11 +139,11 @@ internal sealed class NoteCaptureWindow : Window
         {
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
-            PlaceholderText = "记点什么…",
+            PlaceholderText = T("记点什么…"),
             FontSize = 15,
             IsSpellCheckEnabled = false,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_body, "便签内容");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_body, T("便签内容"));
         SearchLine.MakePlain(_body);
         ScrollViewer.SetVerticalScrollBarVisibility(_body, ScrollBarVisibility.Auto);
         _body.TextChanged += (_, _) =>
@@ -197,7 +197,7 @@ internal sealed class NoteCaptureWindow : Window
 
         if (NoteStore.Instance is null)
         {
-            NoticeHost.Show("便签这次用不了", NotesRecovery.Unavailable ?? "便签的数据打不开", NoticeTone.Warning);
+            NoticeHost.Show(T("便签这次用不了"), NotesRecovery.Unavailable ?? T("便签的数据打不开"), NoticeTone.Warning);
             return;
         }
 
@@ -313,7 +313,7 @@ internal sealed class NoteCaptureWindow : Window
         RefreshHeader();
         RefreshFooter();
         _body.Focus(FocusState.Programmatic);
-        Announce(index == 0 ? "记成新便签" : $"记到「{list[index - 1].DisplayTitle}」");
+        Announce(index == 0 ? T("记成新便签") : T("记到「{0}」", list[index - 1].DisplayTitle));
     }
 
     private void RefreshHeader()
@@ -365,8 +365,8 @@ internal sealed class NoteCaptureWindow : Window
             Background = new SolidColorBrush(Colors.Transparent),
             IsTabStop = false,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, note is null ? "新便签" : $"记到「{note.DisplayTitle}」");
-        ToolTipService.SetToolTip(button, note is null ? "新便签（Ctrl+1）" : $"{note.DisplayTitle}（Ctrl+{index + 1}）");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, note is null ? T("新便签") : T("记到「{0}」", note.DisplayTitle));
+        ToolTipService.SetToolTip(button, note is null ? T("新便签（Ctrl+1）") : T("{0}（Ctrl+{1}）", note.DisplayTitle, index + 1));
         button.Click += (_, _) => Select(index);
         return button;
     }
@@ -437,7 +437,7 @@ internal sealed class NoteCaptureWindow : Window
 
         if (_storing > 0)
         {
-            _footer.ShowNotice("图片还没存好，稍等一下", success: false);
+            _footer.ShowNotice(T("图片还没存好，稍等一下"), success: false);
             return;
         }
 
@@ -473,12 +473,12 @@ internal sealed class NoteCaptureWindow : Window
         Hide(clear: false);
         if (store.SaveProblem is { } problem)
         {
-            NoticeHost.Show("记下了，但还没存上", problem, NoticeTone.Warning);
+            NoticeHost.Show(T("记下了，但还没存上"), problem, NoticeTone.Warning);
         }
         else
         {
-            NoticeHost.Show("已记下", store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
-                new NoticeAction("打开", () => NotesHost.Open(id), Opens: true));
+            NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
+                new NoticeAction(T("打开"), () => NotesHost.Open(id), Opens: true));
         }
     }
 
@@ -490,8 +490,8 @@ internal sealed class NoteCaptureWindow : Window
         Hide(clear: false);
         if (!cleared.IsEmpty)
         {
-            NoticeHost.Show("已清空草稿", "几秒内点「恢复」能放回来", NoticeTone.Normal,
-                new NoticeAction("恢复", () => Restore(cleared)));
+            NoticeHost.Show(T("已清空草稿"), T("几秒内点「恢复」能放回来"), NoticeTone.Normal,
+                new NoticeAction(T("恢复"), () => Restore(cleared)));
         }
     }
 
@@ -655,7 +655,7 @@ internal sealed class NoteCaptureWindow : Window
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, -4, -4, 0),
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, "去掉这张图");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, T("去掉这张图"));
             remove.Click += (_, _) =>
             {
                 _images.Remove(token);
@@ -726,26 +726,26 @@ internal sealed class NoteCaptureWindow : Window
             var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             item.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
             item.Children.Add(KeyCap.Create(key));
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, $"{text}：{key}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, T("{0}：{1}", text, key));
             hints.Children.Add(item);
         }
 
-        Hint("换行", "Shift+Enter");
+        Hint(T("换行"), "Shift+Enter");
         if (Target is null)
         {
-            Hint("标题", "Tab");
+            Hint(T("标题"), "Tab");
         }
 
-        Hint("新便签", "Ctrl+1");
+        Hint(T("新便签"), "Ctrl+1");
         var count = Destinations.Count;
         if (count > 0)
         {
-            Hint("记到已有的", count == 1 ? "Ctrl+2" : $"Ctrl+2–{count + 1}");
+            Hint(T("记到已有的"), count == 1 ? "Ctrl+2" : $"Ctrl+2–{count + 1}");
         }
 
-        Hint("取消", "Esc");
+        Hint(T("取消"), "Esc");
         _footer.SetLeading(hints);
-        _footer.AddVerb("记下", "Enter", primary: true, Save);
+        _footer.AddVerb(T("记下"), "Enter", primary: true, Save);
     }
 
     private void Announce(string text)

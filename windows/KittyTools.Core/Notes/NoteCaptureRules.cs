@@ -157,7 +157,7 @@ public static class NoteCaptureRules
         if (Encoding.UTF8.GetByteCount(body) > Note.MaxBodyBytes)
         {
             return (Outcome.TooLong, body,
-                target is null ? "太长了，一条便签最多 1 MB" : "接上这段就超过一条便签 1 MB 的上限了，换一条记");
+                target is null ? T("太长了，一条便签最多 1 MB") : T("接上这段就超过一条便签 1 MB 的上限了，换一条记"));
         }
 
         return (Outcome.Saved, body, null);

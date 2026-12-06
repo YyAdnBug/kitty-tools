@@ -49,7 +49,7 @@ public sealed record NotePaper(string Name, NoteTone Light, NoteTone Dark)
     public const double TaskStrokeOpacity = 0.72;
 
     /// <summary>颜色菜单末尾那一项的名字（打开系统取色）。</summary>
-    public const string OtherColorTitle = "其他颜色…";
+    public static string OtherColorTitle => T("其他颜色…");
 
     /// <summary>颜色菜单里自定义的那一节最多几个（这条现在用的 + 最近用过的；mac NoteColorPicker.recentLimit）。</summary>
     public const int RecentLimit = 8;
@@ -251,18 +251,18 @@ public sealed record NotePaper(string Name, NoteTone Light, NoteTone Dark)
         var color = PaperMath.Oklch(rgb);
         if (color.C < 0.02)
         {
-            return "自定义 · 灰";
+            return T("自定义 · {0}", T("灰"));
         }
 
         foreach (var (upTo, word) in HueWords)
         {
             if (color.H < upTo)
             {
-                return "自定义 · " + word;
+                return T("自定义 · {0}", T(word));
             }
         }
 
-        return "自定义 · 粉";
+        return T("自定义 · {0}", T("粉"));
     }
 
     // ---- 颜色菜单（所有选颜色的地方共用一份，mac NotePaper.colorItems）----
@@ -279,7 +279,8 @@ public sealed record NotePaper(string Name, NoteTone Light, NoteTone Dark)
         var items = new List<ColorChoice>();
         for (var index = 0; index < All.Count; index++)
         {
-            items.Add(new ColorChoice($"color-{index}", All[index].Name, index, index == current, 0));
+            // 预设的名字存中文、显示时翻（PLAN-v37 §3：static 的表可能在定语言之前就建好了）
+            items.Add(new ColorChoice($"color-{index}", T(All[index].Name), index, index == current, 0));
         }
 
         var candidates = new List<int>();

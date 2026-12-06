@@ -163,16 +163,16 @@ public static class NoteImageRules
 
     public static string NoticeTitle(Rejection rejection) => rejection switch
     {
-        Rejection.TooLarge or Rejection.TooManyPixels => "图片太大了",
-        Rejection.Unreadable => "读不出这张图片",
-        _ => "裁好的图存不下",
+        Rejection.TooLarge or Rejection.TooManyPixels => T("图片太大了"),
+        Rejection.Unreadable => T("读不出这张图片"),
+        _ => T("裁好的图存不下"),
     };
 
     public static string NoticeDetail(Rejection rejection) => rejection switch
     {
-        Rejection.TooLarge => "单张最多 20 MB",
-        Rejection.TooManyPixels => "像素太多",
-        Rejection.Unreadable => "换个文件试试",
-        _ => "看看磁盘还有没有地方",
+        Rejection.TooLarge => T("单张最多 20 MB"),
+        Rejection.TooManyPixels => T("像素太多"),
+        Rejection.Unreadable => T("换个文件试试"),
+        _ => T("看看磁盘还有没有地方"),
     };
 }

@@ -64,7 +64,7 @@ internal sealed class NoteSheetView
         public Action<PointerRoutedEventArgs>? TabPressed { get; init; }
 
         /// <summary>那张标签读屏念什么（同头部的关闭钮：那叠里「关闭便签」，浮着时「收回边缘」/「取消浮动」）。</summary>
-        public Func<string> TabName { get; init; } = () => "关闭便签";
+        public Func<string> TabName { get; init; } = () => T("关闭便签");
     }
 
     /// <summary>它带着的那张标签在哪一侧：没有（全部便签窗口）/ 左边（那叠在右边缘时，朝屏幕里面）/ 右边。</summary>
@@ -90,7 +90,7 @@ internal sealed class NoteSheetView
         _dot = HeaderButton(string.Empty, NotesWindowRules.ColorTitle, ShowColors);
         _title = new TextBox
         {
-            PlaceholderText = "标题",
+            PlaceholderText = T("标题"),
             FontSize = 15,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             MinWidth = 40,
@@ -98,7 +98,7 @@ internal sealed class NoteSheetView
         };
         SearchLine.MakePlain(_title);
         SearchLine.HideClearButton(_title);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, "便签标题");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, T("便签标题"));
         _title.TextChanged += (_, _) =>
         {
             if (!_settingTitle && _id is { } id)
@@ -115,9 +115,9 @@ internal sealed class NoteSheetView
             }
         };
         _task = HeaderButton("\uE9D5", NotesWindowRules.TaskHelp, () => Editor.ToggleTask());
-        _pin = HeaderButton(Glyphs.Pin, "固定（Ctrl+P）", TogglePin);
-        _more = HeaderButton(Glyphs.More, "操作（Ctrl+K）", ShowActions);
-        _close = HeaderButton(Glyphs.Close, "关闭（Esc）", () => _host.Close(false));
+        _pin = HeaderButton(Glyphs.Pin, T("固定（Ctrl+P）"), TogglePin);
+        _more = HeaderButton(Glyphs.More, T("操作（Ctrl+K）"), ShowActions);
+        _close = HeaderButton(Glyphs.Close, T("关闭（Esc）"), () => _host.Close(false));
         _close.Visibility = host.ShowsClose ? Visibility.Visible : Visibility.Collapsed;
 
         var header = new Grid { Padding = new Thickness(10, 6, 6, 0), ColumnSpacing = 2 };
@@ -370,7 +370,7 @@ internal sealed class NoteSheetView
             StrokeThickness = 2,
         };
         ((FontIcon)_pin.Content).Glyph = note.IsPinned ? Glyphs.Unpin : Glyphs.Pin;
-        ToolTipService.SetToolTip(_pin, NotesWindowRules.PinTitle(note) + "（Ctrl+P）");
+        ToolTipService.SetToolTip(_pin, T("{0}（Ctrl+P）", NotesWindowRules.PinTitle(note)));
         var readOnly = note.DeletedAt is not null;
         _task.IsEnabled = !readOnly;
         _title.IsReadOnly = readOnly;
@@ -382,7 +382,7 @@ internal sealed class NoteSheetView
             _settingTitle = false;
         }
 
-        _title.PlaceholderText = note.Title.Length == 0 ? note.DisplayTitle : "标题";
+        _title.PlaceholderText = note.Title.Length == 0 ? note.DisplayTitle : T("标题");
         var settings = SettingsService.Current;
         Editor.Images = NoteStore.Instance?.Images;
         Editor.Configure(paper, dark, contrast,
@@ -485,7 +485,7 @@ internal sealed class NoteSheetView
         {
             _host.Close(false);
             NoticeHost.Show(NotesWindowRules.ArchivedTitle(1), note.DisplayTitle, NoticeTone.Normal,
-                new NoticeAction("取消归档", () => NoteStore.Instance?.SetArchived(note.Id, false, toFront: false)));
+                new NoticeAction(T("取消归档"), () => NoteStore.Instance?.SetArchived(note.Id, false, toFront: false)));
         }
     }
 
@@ -528,7 +528,7 @@ internal sealed class NoteSheetView
         Item(menu.Items, NotesWindowRules.OpenInWindowTitle, "\uE8A5", null, () => NotesWindow.ShowNote(note.Id));
         Item(menu.Items, NotesWindowRules.SingleExportTitle, Glyphs.Save, null, () => _ = NotesTransfer.ExportOneAsync(note.Id, _more.XamlRoot));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item(menu.Items, NotesWindowRules.SettingsTitle + "…", Glyphs.Settings, "Ctrl+,",
+        Item(menu.Items, T("便签设置…"), Glyphs.Settings, "Ctrl+,",
             () => ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize"));
         menu.Closed += (_, _) => Editor.Focus();
         menu.ShowAt(_more);

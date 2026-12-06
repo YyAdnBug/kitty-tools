@@ -832,10 +832,10 @@ public static class NoteMarkdown
     /// <summary>右键菜单「格式」里的名字。</summary>
     public static string Title(Wrap wrap) => wrap switch
     {
-        Wrap.Bold => "粗体",
-        Wrap.Italic => "斜体",
-        Wrap.Strike => "删除线",
-        _ => "代码",
+        Wrap.Bold => T("粗体"),
+        Wrap.Italic => T("斜体"),
+        Wrap.Strike => T("删除线"),
+        _ => T("代码"),
     };
 
     /// <summary>扫描器认出来的这种样式（「已经包着」问的是它）。</summary>
@@ -1599,14 +1599,14 @@ public static class NoteMarkdown
     {
         BlockKind.Heading => format.Level switch
         {
-            1 => "标题 1",
-            2 => "标题 2",
-            3 => "标题 3",
-            _ => "标题",
+            1 => T("标题 1"),
+            2 => T("标题 2"),
+            3 => T("标题 3"),
+            _ => T("标题"),
         },
-        BlockKind.Quote => "引用",
-        BlockKind.Bullet => "无序列表",
-        _ => "有序列表",
+        BlockKind.Quote => T("引用"),
+        BlockKind.Bullet => T("无序列表"),
+        _ => T("有序列表"),
     };
 
     /// <summary>一行开头原有的块标记（缩进之后）：引用、标题、任务 / 列表可以一层层套（`> # 标题`、`- ☐ 任务`），转换时整串换掉；

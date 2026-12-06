@@ -30,9 +30,21 @@ public static class NoteSample
         return isDeckEnabled ? Step.Add : Step.Skip;
     }
 
-    /// <summary>示例的正文：标题留空、第一行就是标题。edgeName：「右」/「左」；hotKey：「快速记一条」现在的快捷键（「Alt + N」），没设键是 null。</summary>
-    public static string Body(string edgeName, string? hotKey)
+    /// <summary>示例的正文：标题留空、第一行就是标题。edgeName：「右」/「左」（英文是 right / left）；hotKey：「快速记一条」现在的快捷键（「Alt + N」），没设键是 null。
+    /// english：放进库就是用户自己的便签，按放的那一刻的界面语言写一份，以后不跟着换（mac NoteSample.body 的 english，PLAN-v37 E）。</summary>
+    public static string Body(string edgeName, string? hotKey, bool english = false)
     {
+        if (english)
+        {
+            var press = hotKey is null ? "Choose “Quick Note” in the tray menu or Launcher to jot something down" : $"Press {hotKey} to jot something down";
+            return "Welcome to Notes\n" +
+                   $"Move the pointer to the {edgeName} edge of the screen to fan out this stack, then click a tab to open it.\n" +
+                   $"☐ {press}\n" +
+                   "☐ Drag tabs to reorder them\n" +
+                   "☐ Click the pin to keep a note open when you click elsewhere\n" +
+                   "Don’t need this note anymore? Choose Delete in the “⋯” menu.";
+        }
+
         var capture = hotKey is null ? "在托盘菜单或启动器里选「快速记一条」随手记" : $"按 {hotKey} 随手记一条";
         return "欢迎使用便签\n" +
                $"鼠标靠到屏幕{edgeName}边缘，这一叠就会展开，点一张标签打开它。\n" +

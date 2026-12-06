@@ -445,7 +445,7 @@ public static class NoteFloatSet
     public const int Limit = 5;
 
     /// <summary>超过上限收回一张时的轻提示。</summary>
-    public static (string Title, string Detail) EvictionNotice(string title) => ($"最多同时浮 {Limit} 张", $"「{title}」收回了边缘");
+    public static (string Title, string Detail) EvictionNotice(string title) => (T("最多同时浮 {0} 张", Limit), T("「{0}」收回了边缘", title));
 
     /// <summary>碰了一下：挪到最后（最近碰过的）。</summary>
     public static List<string> Touched(IReadOnlyList<string> order, string id)

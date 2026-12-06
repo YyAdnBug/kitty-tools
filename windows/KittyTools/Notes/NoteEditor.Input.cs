@@ -538,34 +538,34 @@ internal sealed partial class NoteEditor
             menu.Items.Clear();
             if (_readOnly)
             {
-                Add(menu.Items, "拷贝", Glyphs.Copy, () => CopySelection(cut: false), Selection.Length > 0, "Ctrl+C");
+                Add(menu.Items, T("拷贝"), Glyphs.Copy, () => CopySelection(cut: false), Selection.Length > 0, "Ctrl+C");
                 return;
             }
 
             // 选区里有图：先是图片那几项（宽度五档、裁切…、拷贝图片，第 7 批）
             AddImageItems(menu.Items);
-            Add(menu.Items, "剪切", Glyphs.Cut, () => CopySelection(cut: true), Selection.Length > 0, "Ctrl+X");
-            Add(menu.Items, "拷贝", Glyphs.Copy, () => CopySelection(cut: false), Selection.Length > 0, "Ctrl+C");
-            Add(menu.Items, "粘贴", Glyphs.Paste, () => _ = PasteAsync(), true, "Ctrl+V");
-            Add(menu.Items, "粘贴为纯文本", Glyphs.Paste, () => _ = PasteAsync(plain: true), true, "Ctrl+Alt+Shift+V");
+            Add(menu.Items, T("剪切"), Glyphs.Cut, () => CopySelection(cut: true), Selection.Length > 0, "Ctrl+X");
+            Add(menu.Items, T("拷贝"), Glyphs.Copy, () => CopySelection(cut: false), Selection.Length > 0, "Ctrl+C");
+            Add(menu.Items, T("粘贴"), Glyphs.Paste, () => _ = PasteAsync(), true, "Ctrl+V");
+            Add(menu.Items, T("粘贴为纯文本"), Glyphs.Paste, () => _ = PasteAsync(plain: true), true, "Ctrl+Alt+Shift+V");
             // 「打开链接」「插入图片…」（mac 正文右键，REVIEW R98）：键盘、读屏用户打开链接靠它
             if (LinkAtSelection() is { } link)
             {
-                Add(menu.Items, "打开链接", Glyphs.Link, () => _ = Windows.System.Launcher.LaunchUriAsync(link), true, null);
+                Add(menu.Items, T("打开链接"), Glyphs.Link, () => _ = Windows.System.Launcher.LaunchUriAsync(link), true, null);
             }
 
-            Add(menu.Items, "插入图片…", Glyphs.Image, () => _ = PickImagesAsync(), Images is not null, null);
+            Add(menu.Items, T("插入图片…"), Glyphs.Image, () => _ = PickImagesAsync(), Images is not null, null);
             menu.Items.Add(new MenuFlyoutSeparator());
 
             // 格式（同 mac NoteTextView 的格式菜单）：粗体、斜体、删除线、代码、链接 ｜ 标题 1–3、引用、无序列表、有序列表、代码块 ｜ 清除格式；
             // 在代码块里只留「代码块」（拿掉围栏）
             var inCode = InCodeBlock(BlockOfSelection().Start);
-            var format = new MenuFlyoutSubItem { Text = "格式" };
-            Add(format.Items, "粗体", null, () => Wrap(NoteMarkdown.Wrap.Bold), !inCode, "Ctrl+B");
-            Add(format.Items, "斜体", null, () => Wrap(NoteMarkdown.Wrap.Italic), !inCode, "Ctrl+I");
-            Add(format.Items, "删除线", null, () => Wrap(NoteMarkdown.Wrap.Strike), !inCode, "Ctrl+Shift+X");
-            Add(format.Items, "代码", null, () => Wrap(NoteMarkdown.Wrap.Code), !inCode, "Ctrl+E");
-            Add(format.Items, "链接", null, ApplyLink, !inCode, null);
+            var format = new MenuFlyoutSubItem { Text = T("格式") };
+            Add(format.Items, T("粗体"), null, () => Wrap(NoteMarkdown.Wrap.Bold), !inCode, "Ctrl+B");
+            Add(format.Items, T("斜体"), null, () => Wrap(NoteMarkdown.Wrap.Italic), !inCode, "Ctrl+I");
+            Add(format.Items, T("删除线"), null, () => Wrap(NoteMarkdown.Wrap.Strike), !inCode, "Ctrl+Shift+X");
+            Add(format.Items, T("代码"), null, () => Wrap(NoteMarkdown.Wrap.Code), !inCode, "Ctrl+E");
+            Add(format.Items, T("链接"), null, ApplyLink, !inCode, null);
             format.Items.Add(new MenuFlyoutSeparator());
             for (var level = 1; level <= 3; level++)
             {
@@ -576,12 +576,12 @@ internal sealed partial class NoteEditor
             Add(format.Items, NoteMarkdown.Title(NoteMarkdown.BlockFormat.Quote), null, () => ApplyBlock(NoteMarkdown.BlockFormat.Quote), !inCode, null);
             Add(format.Items, NoteMarkdown.Title(NoteMarkdown.BlockFormat.Bullet), null, () => ApplyBlock(NoteMarkdown.BlockFormat.Bullet), !inCode, null);
             Add(format.Items, NoteMarkdown.Title(NoteMarkdown.BlockFormat.Ordered), null, () => ApplyBlock(NoteMarkdown.BlockFormat.Ordered), !inCode, null);
-            Add(format.Items, "代码块", null, ToggleCodeBlock, true, null);
+            Add(format.Items, T("代码块"), null, ToggleCodeBlock, true, null);
             format.Items.Add(new MenuFlyoutSeparator());
-            Add(format.Items, "清除格式", null, ClearFormat, !inCode, null);
+            Add(format.Items, T("清除格式"), null, ClearFormat, !inCode, null);
             menu.Items.Add(format);
 
-            var tasks = new MenuFlyoutSubItem { Text = "任务状态" };
+            var tasks = new MenuFlyoutSubItem { Text = T("任务状态") };
             var current = NoteTasks.StateIn(BlockOfSelection().Block, BlockOfSelection().Selection);
             foreach (var state in NoteTasks.AllStates)
             {
@@ -596,7 +596,7 @@ internal sealed partial class NoteEditor
 
             menu.Items.Add(tasks);
 
-            var colors = new MenuFlyoutSubItem { Text = "文字颜色" };
+            var colors = new MenuFlyoutSubItem { Text = T("文字颜色") };
             foreach (var color in NoteColors.All)
             {
                 var item = new MenuFlyoutItem
@@ -617,7 +617,7 @@ internal sealed partial class NoteEditor
             }
 
             colors.Items.Add(new MenuFlyoutSeparator());
-            var plain = new MenuFlyoutItem { Text = "默认颜色" };
+            var plain = new MenuFlyoutItem { Text = T("默认颜色") };
             plain.Click += (_, _) => SetTextColor(null);
             colors.Items.Add(plain);
             menu.Items.Add(colors);
@@ -645,7 +645,7 @@ internal sealed partial class NoteEditor
         {
             _find = new TextBox
             {
-                PlaceholderText = "在这条便签里查找",
+                PlaceholderText = T("在这条便签里查找"),
                 Margin = new Thickness(12, 8, 12, 0),
             };
             _find.KeyDown += (_, e) =>

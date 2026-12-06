@@ -55,31 +55,31 @@ public static class NotesBackupPlan
     public static (string Title, string Text, string[] Buttons, Choice[] Choices) Wording(
         string reason, DateTime? backupDay, bool lost, (DateTime Day, int Count)? exported, DateTime now)
     {
-        const string title = "便签打不开了";
-        const string head = "便签的数据读不出来了。剪贴板、翻译和别的功能不受影响。";
-        const string fresh = "重新开始：便签从空的开始；现在的便签数据、图片和备份一起挪开留着。";
-        const string skip = "这次先不用便签：什么都不动，便签这次用不了，下次打开 Kitty Tools 时再试。";
-        const string kept = "挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。";
+        var title = T("便签打不开了");
+        var fresh = T("重新开始：便签从空的开始；现在的便签数据、图片和备份一起挪开留着。");
+        var skip = T("这次先不用便签：什么都不动，便签这次用不了，下次打开 Kitty Tools 时再试。");
+        var kept = T("挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。");
         var tail = new List<string> { kept };
         if (exported is { } saved)
         {
             tail.Add(
-                $"选了重新开始，便签的文字之后还能导回来：到 设置 › 通用 点「从备份恢复」，选 {BackupPlan.Describe(saved.Day, now)}那份，只勾「便签」" +
-                $"（{saved.Count} 条；图片和「最近删除」里的不在里面）。");
+                T("选了重新开始，便签的文字之后还能导回来：到 设置 › 通用 点「从备份恢复」，选 {0}那份，只勾「便签」（{1} 条；图片和「最近删除」里的不在里面）。",
+                    BackupPlan.Describe(saved.Day, now), saved.Count));
         }
 
-        tail.Add("原因：" + reason);
+        tail.Add(T("原因：{0}", reason));
         if (backupDay is not { } day)
         {
-            return (title, string.Join("\n\n", new[] { head + "也没有可用的备份。", fresh + "\n" + skip }.Concat(tail)),
-                new[] { "重新开始", "这次先不用便签" }, new[] { Choice.StartFresh, Choice.Skip });
+            return (title, string.Join("\n\n", new[] { T("便签的数据读不出来了。剪贴板、翻译和别的功能不受影响。也没有可用的备份。"), fresh + "\n" + skip }.Concat(tail)),
+                new[] { T("重新开始"), T("这次先不用便签") }, new[] { Choice.StartFresh, Choice.Skip });
         }
 
         var describe = BackupPlan.Describe(day, now);
-        var restore = $"用备份：便签回到 {describe}备份时的样子，那之后写的、改的不在里面。" +
-                      (lost ? string.Empty : "出问题的便签数据留在「damaged-日期-时间」文件夹里。");
-        return (title, string.Join("\n\n", new[] { head, string.Join("\n", restore, fresh, skip) }.Concat(tail)),
-            new[] { $"用 {describe}的备份", "重新开始", "这次先不用便签" },
+        var restore = lost
+            ? T("用备份：便签回到 {0}备份时的样子，那之后写的、改的不在里面。", describe)
+            : T("用备份：便签回到 {0}备份时的样子，那之后写的、改的不在里面。出问题的便签数据留在「damaged-日期-时间」文件夹里。", describe);
+        return (title, string.Join("\n\n", new[] { T("便签的数据读不出来了。剪贴板、翻译和别的功能不受影响。"), string.Join("\n", restore, fresh, skip) }.Concat(tail)),
+            new[] { T("用 {0}的备份", describe), T("重新开始"), T("这次先不用便签") },
             new[] { Choice.Restore, Choice.StartFresh, Choice.Skip });
     }
 }

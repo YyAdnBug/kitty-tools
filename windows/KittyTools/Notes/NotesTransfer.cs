@@ -64,22 +64,22 @@ internal static class NotesTransfer
             var result = await Task.Run(() => Export(notes, images, parent, today, zone));
             if (result.Failure is { } failure)
             {
-                NoticeHost.Show(result.Count > 0 ? "导出到一半" : "导出没成", failure, NoticeTone.Error);
+                NoticeHost.Show(result.Count > 0 ? T("导出到一半") : T("导出没成"), failure, NoticeTone.Error);
                 return;
             }
 
-            var detail = $"「{Path.GetFileName(result.Folder)}」";
+            var detail = T("「{0}」", Path.GetFileName(result.Folder));
             if (result.MissingImages > 0)
             {
-                detail += $" · {result.MissingImages} 张图片不在，没导出";
+                detail += " · " + T("{0} 张图片不在，没导出", result.MissingImages);
             }
 
-            NoticeHost.Show($"已导出 {result.Count} 条便签", detail, NoticeTone.Normal, NoticeActions.Reveal(result.Folder!));
+            NoticeHost.Show(T("已导出 {0} 条便签", result.Count), detail, NoticeTone.Normal, NoticeActions.Reveal(result.Folder!));
         }
         catch (Exception ex)
         {
             Log.Error("notes.export-failed", ex);
-            NoticeHost.Show("导出没成", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("导出没成"), ex.GetType().Name, NoticeTone.Error);
         }
         finally
         {
@@ -105,12 +105,12 @@ internal static class NotesTransfer
         }
         catch (Exception ex)
         {
-            return new ExportResult(null, 0, 0, $"没能新建导出文件夹（{ex.GetType().Name}）");
+            return new ExportResult(null, 0, 0, T("没能新建导出文件夹（{0}）", ex.GetType().Name));
         }
 
         if (folder is null)
         {
-            return new ExportResult(null, 0, 0, "没能新建导出文件夹");
+            return new ExportResult(null, 0, 0, T("没能新建导出文件夹"));
         }
 
         var names = NoteMarkdownFiles.FileNames(notes);
@@ -128,7 +128,7 @@ internal static class NotesTransfer
             }
             catch (Exception ex)
             {
-                return new ExportResult(folder, count, missing, $"「{names[index]}.md」写不进去（{ex.GetType().Name}）");
+                return new ExportResult(folder, count, missing, T("「{0}.md」写不进去（{1}）", names[index], ex.GetType().Name));
             }
 
             foreach (var image in images)
@@ -211,27 +211,27 @@ internal static class NotesTransfer
             var name = Path.GetFileName(path);
             if (result.Failure is { } failure)
             {
-                NoticeHost.Show("导出没成", failure, NoticeTone.Error);
+                NoticeHost.Show(T("导出没成"), failure, NoticeTone.Error);
                 return;
             }
 
             var parts = new List<string>();
             if (result.Images > 0)
             {
-                parts.Add($"{result.Images} 张图片在旁边的 attachments 文件夹");
+                parts.Add(T("{0} 张图片在旁边的 attachments 文件夹", result.Images));
             }
 
             if (result.MissingImages > 0)
             {
-                parts.Add($"{result.MissingImages} 张图片不在，没导出");
+                parts.Add(T("{0} 张图片不在，没导出", result.MissingImages));
             }
 
-            NoticeHost.Show($"已导出「{name}」", string.Join(" · ", parts), NoticeTone.Normal, NoticeActions.Reveal(path));
+            NoticeHost.Show(T("已导出「{0}」", name), string.Join(" · ", parts), NoticeTone.Normal, NoticeActions.Reveal(path));
         }
         catch (Exception ex)
         {
             Log.Error("notes.export-one-failed", ex);
-            NoticeHost.Show("导出没成", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("导出没成"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -246,7 +246,7 @@ internal static class NotesTransfer
         }
         catch (Exception ex)
         {
-            return new SingleResult(0, 0, $"「{Path.GetFileName(path)}」写不进去（{ex.GetType().Name}）");
+            return new SingleResult(0, 0, T("「{0}」写不进去（{1}）", Path.GetFileName(path), ex.GetType().Name));
         }
 
         if (imageDirectory is null)
@@ -284,9 +284,9 @@ internal static class NotesTransfer
     public static MenuFlyout ImportMenu(Window owner)
     {
         var menu = new MenuFlyout();
-        var files = new MenuFlyoutItem { Text = "选择文件…" };
+        var files = new MenuFlyoutItem { Text = T("选择文件…") };
         files.Click += (_, _) => _ = ImportAsync(owner, folder: false);
-        var folder = new MenuFlyoutItem { Text = "选择文件夹…" };
+        var folder = new MenuFlyoutItem { Text = T("选择文件夹…") };
         folder.Click += (_, _) => _ = ImportAsync(owner, folder: true);
         menu.Items.Add(files);
         menu.Items.Add(folder);
@@ -351,18 +351,18 @@ internal static class NotesTransfer
             var (title, detail, warning) = NoteMarkdownFiles.ImportMessage(sources.Count, result, added, updated);
             if (!saved)
             {
-                NoticeHost.Show("便签没存上", "导入的内容在内存里，稍后会自动再试", NoticeTone.Warning);
+                NoticeHost.Show(T("便签没存上"), T("导入的内容在内存里，稍后会自动再试"), NoticeTone.Warning);
             }
             else
             {
                 if (fresh.Count > 0)
                 {
                     NoticeHost.Show(title, detail ?? string.Empty, warning ? NoticeTone.Warning : NoticeTone.Normal,
-                        new NoticeAction("撤回导入", () =>
+                        new NoticeAction(T("撤回导入"), () =>
                         {
                             // 已经永久删了的不算；放进最近删除，30 天里还能放回
                             var count = NoteStore.Instance?.Batch(fresh, (book, id, at) => book.Delete(id, at)) ?? 0;
-                            NoticeHost.Show($"已撤回导入的 {count} 条", "在最近删除里", NoticeTone.Normal);
+                            NoticeHost.Show(T("已撤回导入的 {0} 条", count), T("在最近删除里"), NoticeTone.Normal);
                         }));
                 }
                 else
@@ -376,7 +376,7 @@ internal static class NotesTransfer
         catch (Exception ex)
         {
             Log.Error("notes.import-failed", ex);
-            NoticeHost.Show("没有导入", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没有导入"), ex.GetType().Name, NoticeTone.Error);
         }
         finally
         {

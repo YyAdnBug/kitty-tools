@@ -156,7 +156,7 @@ internal static partial class NoteDeck
 
         SettingsService.Current.NotesDeckHintShown = true;
         SettingsService.Save();
-        NoticeHost.Show($"便签在屏幕{edge.Title()}边缘", "鼠标靠过去就能看到", NoticeTone.Normal);
+        NoticeHost.Show(edge == NoteDeckEdge.Right ? T("便签在屏幕右边缘") : T("便签在屏幕左边缘"), T("鼠标靠过去就能看到"), NoticeTone.Normal);
     }
 
     // ---- 浮动便签、几叠之间 ----
@@ -193,20 +193,20 @@ internal static partial class NoteDeck
     {
         if (!SettingsService.Current.NotesDeckEnabled)
         {
-            NoticeHost.Show("屏幕边缘的便签关着", "在 设置 › 便签 › 屏幕边缘 里打开", NoticeTone.Normal,
-                new NoticeAction("打开设置", () => ShellRuntime.Instance?.ShowSettingsItem("notes.deckEnabled")));
+            NoticeHost.Show(T("屏幕边缘的便签关着"), T("在 设置 › 便签 › 屏幕边缘 里打开"), NoticeTone.Normal,
+                new NoticeAction(T("打开设置"), () => ShellRuntime.Instance?.ShowSettingsItem("notes.deckEnabled")));
             return;
         }
 
         if (Bays.Count == 0)
         {
-            NoticeHost.Show("还没有便签", string.Empty, NoticeTone.Normal, new NoticeAction("新建便签", () => NotesHost.NewNote()));
+            NoticeHost.Show(T("还没有便签"), string.Empty, NoticeTone.Normal, new NoticeAction(T("新建便签"), () => NotesHost.NewNote()));
             return;
         }
 
         if (!CanFan())
         {
-            NoticeHost.Show("现在展开不了屏幕边缘的便签", "截图、录屏、状态屏结束后再试", NoticeTone.Warning);
+            NoticeHost.Show(T("现在展开不了屏幕边缘的便签"), T("截图、录屏、状态屏结束后再试"), NoticeTone.Warning);
             return;
         }
 
