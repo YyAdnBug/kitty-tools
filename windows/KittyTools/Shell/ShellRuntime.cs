@@ -1543,6 +1543,8 @@ internal sealed class ShellRuntime
                     Log.Info($"clipboard.cleared-on-lock count={locked.ClearOrdinary()}");
                 }
 
+                // 翻译浮窗的短时缓存锁屏就清（PLAN-v29 T1，同 mac：只是少请求一次，不看剪贴板那个开关）
+                TranslateCoordinator.ForgetCache();
                 ScheduleBackup();
             }
             else if (wParam.Value == 8)

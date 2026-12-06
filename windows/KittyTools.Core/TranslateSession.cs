@@ -83,6 +83,27 @@ public static class TranslateSession
     /// <summary>设置里服务行标不标「免费」（F3）：免费的种类，微软填了自己的 Key（走 Azure）就不算。</summary>
     public static bool ShowsFree(string kind, bool hasOwnKey) => IsFreeKind(kind) && !(kind == "microsoft" && hasOwnKey);
 
+    /// <summary>
+    /// 错误卡上的「换一个免费服务」换成哪一种（PLAN-v29 T4，mac TranslateCoordinator.freeFallback 003b3778）：只有一家启用、就是出错的这家、
+    /// 错的能换（switchable：不是配置类、断网、被中断）时，候选微软（没填 Key 走 Edge 接口）→ 哔哩哔哩 Index，跳过出错的那种；
+    /// 不在列表里的直接算，在列表里关着的也算（打开它），微软填了自己的 Key 不算免费。挑不出来是 null（不出按钮）。
+    /// services：列表里的服务（内置的 id 就是种类）；Enabled 由调用方只给启用着、能整句翻的（有道词典只查词，不数）。
+    /// ponytail: 不分地区（同 mac）；哪天有一家在某地连不上，在这里按地区筛。
+    /// </summary>
+    public static string? FreeFallback(
+        string failingId, string failingKind, bool switchable, IReadOnlyList<(string Id, string Kind, bool Enabled)> services,
+        Func<bool> microsoftHasKey)
+    {
+        var enabled = services.Where(service => service.Enabled).ToList();
+        if (!switchable || enabled.Count != 1 || enabled[0].Id != failingId)
+        {
+            return null;
+        }
+
+        return new[] { "microsoft", "bilibili" }.FirstOrDefault(kind =>
+            kind != failingKind && (services.All(service => service.Id != kind) || kind != "microsoft" || !microsoftHasKey()));
+    }
+
     /// <summary>替换原文用：译文去掉首尾空白，套上原选区的首尾空白（三击选中的整行带着换行，替换后段落不能被接起来）。</summary>
     public static string Rewrap(string translation, string original)
     {

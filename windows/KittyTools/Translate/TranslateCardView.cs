@@ -2,7 +2,8 @@
 // 这种括号）+ 大模型的模型名 11 tertiary，右边一组图标：朗读（开关）、复制（Ctrl+N，复制后换对勾）、重新翻译、收起 / 展开（按服务记住）；
 // 每格 20 × 18、间距 4、平时 0.45 透明。正文：等待是两根骨架条 + 扫光（模型在思考时上面多一行「思考中」）；生成中新字直接出现、末尾一根
 // 光标；截断的照常显示、下面一行说明；出错只显示错误行（配置问题橙色钥匙 + 「打开设置」直达这个服务，网络 / 服务问题红色三角 + 「重试」，
-// 自建 AI 另给「打开设置」），整张卡染橙 / 红。大模型生成中边框上一段强调色光绕行（2.4 s 一圈，同一条描边上叠几层虚线、合成器上动），完成时整圈闪一下；
+// 只有这一家启用时再给「换一个免费服务」（PLAN-v29 T4），自建 AI 另给「打开设置」），整张卡染橙 / 红。
+// 大模型生成中边框上一段强调色光绕行（2.4 s 一圈，同一条描边上叠几层虚线、合成器上动），完成时整圈闪一下；
 // 复制时整卡闪一下；折叠着（= 不自动翻译，PLAN-v22）不画彗星、不闪完成那一圈。换状态时正文淡变 0.18 s；重新翻译时骨架先撑到上次正文的高。正文最多 8 行，再长在卡里滚（不做上下渐隐，见构造函数里的说明）。
 // 大模型的结果有 Markdown 时按 Markdown 显示（Core 的 InlineMarkdown：行内记号 + 标题、列表、引用、代码块）。
 // 单词卡（大模型单词模式、有道词典，PLAN-v14 V5 V6）：右上角的喇叭只读第一行释义；第一行整行是「美 /…/ 英 /…/」时换成一行
@@ -44,6 +45,9 @@ internal sealed partial class TranslateCardView
     private readonly Action _copy;
     private readonly Action _toggleCollapse;
     private readonly Action _openSettings;
+
+    /// <summary>错误卡的「换一个免费服务」（PLAN-v29 T4）：浮窗每次 Update 给，不给就是 null、不画。</summary>
+    private Action? _useFree;
 
     private readonly Border _card;
     private readonly Grid _host;
@@ -283,12 +287,14 @@ internal sealed partial class TranslateCardView
 
     /// <param name="wordStyle">单词卡：喇叭只读释义（V5）。</param>
     /// <param name="pronounce">单词卡第一行是读音时，小喇叭念的英文词（V6）；不是英文词时 null。</param>
+    /// <param name="useFree">错误卡上的「换一个免费服务」（PLAN-v29 T4）；null = 不给。</param>
     public void Update(
         TranslateCard card, int index, double fontScale, bool collapsed, bool copied, Lang? language,
-        bool wordStyle = false, string? pronounce = null)
+        bool wordStyle = false, string? pronounce = null, Action? useFree = null)
     {
         var previous = _last?.State;
         _last = card;
+        _useFree = useFree;
         _language = language;
         _wordStyle = wordStyle;
         _pronounce = pronounce;
@@ -566,7 +572,10 @@ internal sealed partial class TranslateCardView
         }
     }
 
-    /// <summary>错误行：配置类橙色钥匙 + 只给「打开设置」；网络 / 服务类红色三角（出现时晃一下）+「重试」，自建 AI 另给「打开设置」。</summary>
+    /// <summary>
+    /// 错误行：配置类橙色钥匙 + 只给「打开设置」；网络 / 服务类红色三角（出现时晃一下）+「重试」，只有这一家启用时再给「换一个免费服务」
+    /// （PLAN-v29 T4，同 mac 的位置），自建 AI 另给「打开设置」。
+    /// </summary>
     private void BuildFailure(TranslateError error, bool appeared)
     {
         _failure.Children.Clear();
@@ -594,6 +603,12 @@ internal sealed partial class TranslateCardView
         if (!config)
         {
             buttons.Children.Add(LinkButton("重试", _retry));
+        }
+
+        if (_useFree is { } useFree)
+        {
+            buttons.Children.Add(new TextBlock { Text = "·", FontSize = 12, Foreground = Theme.TertiaryText() });
+            buttons.Children.Add(LinkButton("换一个免费服务", useFree));
         }
 
         if (!config && _service.Kind == TranslateKinds.Ai)

@@ -284,7 +284,7 @@ public static class SettingsIndex
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
         Row("translate.second", null, "第二语言", "语言", "TranslateSecondLanguage");
         Row("translate.services", null, "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,AI,模型");
-        Row("translate.copyToTranslate", null, "复制即译", "复制", "CopyTranslate");
+        Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,屏幕上方", "TranslateWindowPosition");
         Row("translate.keys", null, "翻译浮窗里的按键", "按键,速查");

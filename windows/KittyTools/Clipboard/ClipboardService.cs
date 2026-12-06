@@ -75,9 +75,10 @@ internal sealed class ClipboardService
             return;
         }
 
-        // 剪贴板功能关着时照样监听：只为复制即译，只是不入库（REVIEW R57，照 mac 的 records）。
+        // 剪贴板功能关着时照样监听：只为复制即译（每次复制、连按两下 Ctrl+C 两档，PLAN-v29 T3），只是不入库（REVIEW R57，照 mac 的 records）。
         var records = !Suspended;
-        if (!records && !(SettingsService.Current.CopyTranslate && Features.IsOn(Feature.Translate)))
+        var copyTranslates = SettingsService.Current.CopyTranslate || SettingsService.Current.TranslateCopyTwice;
+        if (!records && !(copyTranslates && Features.IsOn(Feature.Translate)))
         {
             // 两样都用不上：照 mac 的 stop()，连读都不读。
             return;

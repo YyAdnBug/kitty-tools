@@ -6,8 +6,12 @@
 // 流式的片段合并成 33 ms 刷一次窗口（REVIEW R45）；换状态（出完、出错、重试）照旧当场刷。
 // 折叠着的服务不自动翻译（PLAN-v22，同 mac）：开会话时它们是「没翻」的卡（Idle）、不发请求，点开（Expand）才翻当前原文；
 // 点开后才翻的卡不当主结果（不写历史、不自动复制），静默替换和截图翻译盖回先用没折叠的服务（ReplaceServices）。
+// 短时缓存（PLAN-v29 T1，照 mac 76d734ce，issue #70；Core TranslateCache）：同一个服务（整份非密钥配置）、同一次请求 5 分钟内再翻，
+// 卡片当场是上次完整翻好的结果；卡片「重新翻译」、Ctrl+R 绕过并覆盖；静默替换、截图盖回不查不存；锁屏、清空翻译历史后不命中。
+// 错误卡「换一个免费服务」（PLAN-v29 T4，mac 003b3778 D2）：FreeFallback 挑哪一家、UseFreeService 加上并打开、当场翻这次的原文。
 // ponytail: 读流、解析 JSON 还在 UI 线程上（每段很小）；量出来还卡再挪进线程池，只把累积好的字交回来。
 using KittyTools.Core;
+using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;
 using Windows.Win32.Foundation;
 
@@ -41,6 +45,13 @@ internal sealed class TranslateCoordinator
 {
     /// <summary>复制后卡上的对勾留多久（mac Style.copiedHold）。</summary>
     public static readonly TimeSpan CopiedHold = TimeSpan.FromSeconds(1.2);
+
+    /// <summary>
+    /// 短时缓存（PLAN-v29 T1）和它是在第几次清空翻译历史之后存的（清空过就整个作废）。只有一扇浮窗，静态的好让锁屏时清（ShellRuntime）；
+    /// 只在 UI 线程上读写。
+    /// </summary>
+    private static readonly TranslateCache Cache = new();
+    private static int _cacheClears;
 
     private readonly List<TranslateCard> _cards = new();
     private readonly Dictionary<string, (int Run, CancellationTokenSource Cts)> _runs = new();
@@ -233,7 +244,7 @@ internal sealed class TranslateCoordinator
         }
 
         card.Opened = true;
-        Retry(serviceId);
+        Retry(serviceId, fresh: false);
     }
 
     /// <summary>浮窗里折叠着的服务（按服务 id 记住、跨重启；同步也带着）。</summary>
@@ -248,8 +259,8 @@ internal sealed class TranslateCoordinator
         Start();
     }
 
-    /// <summary>用当前原文开新会话（Enter、Ctrl+R、换了语言）。</summary>
-    public void Start()
+    /// <summary>用当前原文开新会话（Enter、Ctrl+R、换了语言）。fresh：绕过短时缓存、用新结果覆盖（Ctrl+R，PLAN-v29 T1）。</summary>
+    public void Start(bool fresh = false)
     {
         LanguageChanged = false;
         Cancel();
@@ -297,15 +308,16 @@ internal sealed class TranslateCoordinator
         Changed?.Invoke();
         foreach (var card in _cards.Where(card => card.State != CardState.Idle).ToList())
         {
-            _ = RunAsync(card);
+            _ = RunAsync(card, fresh);
         }
     }
 
     /// <summary>
     /// 重试用设置里现在的那份配置（第四轮体检 E20）：删掉或关掉了的服务，卡片收掉；同步换过服务列表的
-    /// （卡上还是旧的那个对象），换成新的那份再跑。
+    /// （卡上还是旧的那个对象），换成新的那份再跑。fresh：卡片上的「重新翻译」、错误卡的「重试」绕过短时缓存（PLAN-v29 T1，同 mac 默认 true）；
+    /// 点开折叠卡传 false。
     /// </summary>
-    public void Retry(string serviceId)
+    public void Retry(string serviceId, bool fresh = true)
     {
         var index = _cards.FindIndex(card => card.Service.Id == serviceId);
         if (index < 0)
@@ -331,7 +343,53 @@ internal sealed class TranslateCoordinator
             _cards[index] = new TranslateCard { Service = current, Opened = _cards[index].Opened };
         }
 
-        _ = RunAsync(_cards[index]);
+        _ = RunAsync(_cards[index], fresh);
+    }
+
+    /// <summary>锁屏时清空短时缓存（ShellRuntime；退出时内存自然没了，清空翻译历史在 RunAsync 里认出来）。</summary>
+    public static void ForgetCache() => Cache.Clear();
+
+    /// <summary>
+    /// 错误卡上的「换一个免费服务」换成哪一种（PLAN-v29 T4，TranslateSession.FreeFallback）：null = 不给按钮。配置类、断网（TranslateError.Offline）、
+    /// 被中断的不给；「只开了一家」只数能整句翻的（有道词典只查词、系统翻译这台跑不了，不数）。
+    /// </summary>
+    public static string? FreeFallback(TranslateCard card)
+    {
+        if (card.State != CardState.Failed || card.Error is not { } error || TranslateServiceStore.Instance is not { } store)
+        {
+            return null;
+        }
+
+        var switchable = error.Kind != TranslateErrorKind.Config && error != TranslateError.Offline && error != TranslateError.Interrupted;
+        return TranslateSession.FreeFallback(card.Service.Id, card.Service.Kind, switchable,
+            store.Services.Select(service => (service.Id, service.Kind,
+                service.Enabled && TranslateKinds.IsRunnable(service.Kind) && !TranslateKinds.IsDictionary(service.Kind))).ToList(),
+            () => store.Find(TranslateKinds.Microsoft) is { } microsoft && store.Secret(microsoft) is not null);
+    }
+
+    /// <summary>
+    /// 点了「换一个免费服务」：加上这一种（排在列表末尾；已在列表里就原地打开）、当场翻这次的原文（只开它这一张新卡）；出错的那家照旧启用。
+    /// </summary>
+    public void UseFreeService(string kind)
+    {
+        if (TranslateServiceStore.Instance is not { } store)
+        {
+            return;
+        }
+
+        var service = store.AddBuiltin(kind);
+        service.Enabled = true;
+        store.Save();
+        Log.Info($"translate.use-free kind={kind}");
+        if (_request is null || _cards.Any(card => card.Service.Id == service.Id))
+        {
+            Changed?.Invoke();
+            return;
+        }
+
+        var added = new TranslateCard { Service = service };
+        _cards.Add(added);
+        _ = RunAsync(added);
     }
 
     /// <summary>停掉还在跑的服务，没出完的卡标成中断（不然隐藏的浮窗里骨架、彗星、光标停不下来）。</summary>
@@ -535,7 +593,7 @@ internal sealed class TranslateCoordinator
         return SentenceExplain.Applies(request.Text, request.From ?? Detected, request.To, first);
     }
 
-    private async Task RunAsync(TranslateCard card)
+    private async Task RunAsync(TranslateCard card, bool fresh = false)
     {
         if (_request is not { } request)
         {
@@ -555,15 +613,34 @@ internal sealed class TranslateCoordinator
             _recordedPrimary = null;
         }
 
+        // 浮窗里的请求：接上这个服务的附加要求；打开了讲解、这次是一句外文译成第一语言时换成讲解（PLAN-v26 T3）
+        request = request with { InPanel = true, Explains = Explains(card.Service, request) };
+        card.Explained = request.Explains;
+        card.Error = null;
+
+        // 短时缓存（PLAN-v29 T1）：清空过翻译历史就整个作废；5 分钟内同一个服务、同一次请求翻完过就直接给那一份（不模拟逐字出），
+        // 写历史、自动复制照旧。
+        if (TranslationHistory.Instance is { } history && history.Clears != _cacheClears)
+        {
+            Cache.Clear();
+            _cacheClears = history.Clears;
+        }
+
+        var key = CacheKey(card.Service, request);
+        if (!fresh && Cache.Text(key, CacheNow) is { } cached)
+        {
+            card.State = CardState.Done;
+            card.Text = cached;
+            Changed?.Invoke();
+            SettlePrimary();
+            return;
+        }
+
         var run = ++_runCounter;
         var cts = new CancellationTokenSource();
         _runs[id] = (run, cts);
         card.State = CardState.Waiting;
         card.Text = string.Empty;
-        card.Error = null;
-        // 浮窗里的请求：接上这个服务的附加要求；打开了讲解、这次是一句外文译成第一语言时换成讲解（PLAN-v26 T3）
-        request = request with { InPanel = true, Explains = Explains(card.Service, request) };
-        card.Explained = request.Explains;
         Changed?.Invoke();
 
         // 取消后流里缓冲的增量照样会交出来：每一段都先看还是不是自己的，不然标成「已中断」的卡被改回生成中。
@@ -601,6 +678,7 @@ internal sealed class TranslateCoordinator
 
             card.State = CardState.Done;
             card.Text = latest;
+            Cache.Store(latest, key, CacheNow);
             _streamTimer?.Stop();
             Changed?.Invoke();
         }
@@ -637,6 +715,18 @@ internal sealed class TranslateCoordinator
         // 这一张成了、或者没成让后面已经出来的那张轮上：都在这里定主结果。
         SettlePrimary();
     }
+
+    /// <summary>
+    /// 短时缓存的键（PLAN-v29 T1）：服务的非密钥字段照同步的写法编成一行（改了模型、地址、附加要求、讲解开关、名字都对不上；密钥不在里面）+ 这次的请求。
+    /// </summary>
+    private static string CacheKey(TranslateServiceConfig service, TranslateRequest request)
+        => TranslateCache.Key(
+            ServiceSync.Service(new SyncService(service.Id, service.Kind, service.Name, service.Enabled, service.Model, service.BaseUrl,
+                service.Protocol, service.Region, service.UsesDeepLX, service.ExplainsSentences, service.ExtraPrompt)),
+            request.Text, request.From?.Code(), request.To.Code(), request.IsWord, request.Explains);
+
+    /// <summary>缓存的钟：开机以来的毫秒（睡眠也走，同 mac ContinuousClock）。</summary>
+    private static TimeSpan CacheNow => TimeSpan.FromMilliseconds(Environment.TickCount64);
 
     /// <summary>主结果定下来（或换成了另一个服务的）时写历史、自动复制，同一个服务只做一次：后面的服务再出来不各复制一次。</summary>
     private void SettlePrimary()

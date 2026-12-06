@@ -51,7 +51,6 @@ internal static partial class SnippetTyping
             ModifierTapListener.RawKey -= OnKey;
         }
 
-        ModifierTapListener.SetKeysWanted(wanted);
         Log.Info($"snippet-typing.listening={wanted} keywords={_keywords.Count}");
     }
 

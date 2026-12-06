@@ -709,7 +709,8 @@ internal sealed partial class TranslateWindow : Window
                 }
                 else
                 {
-                    _coordinator.Start();
+                    // 绕过短时缓存、用新结果覆盖（PLAN-v29 T1）
+                    _coordinator.Start(fresh: true);
                 }
 
                 break;
@@ -1241,10 +1242,14 @@ internal sealed partial class TranslateWindow : Window
                 // 单词卡：大模型的单词模式、词典类服务（有道词典）
                 var wordStyle = TranslateKinds.IsDictionary(card.Service.Kind) ||
                                 (_coordinator.IsWordLookup && TranslateCardView.IsStreamingKind(card.Service.Kind));
+                // 「换一个免费服务」（PLAN-v29 T4）：只有一家启用、它出了能换的错时才给
+                var useFree = TranslateCoordinator.FreeFallback(card) is { } freeKind
+                    ? () => _coordinator.UseFreeService(freeKind)
+                    : (Action?)null;
                 // 讲解卡同单词卡（喇叭只读第一行），但第一行是译文、不是读音
                 view.Update(card, index, SettingsService.Current.TranslateFontScale, collapsed.Contains(card.Service.Id),
                     _coordinator.CopiedCard == card.Service.Id, _coordinator.Target, wordStyle || card.Explained,
-                    wordStyle ? SpeechText.EnglishWord(_coordinator.TranslatedSource, _coordinator.SourceLanguage) : null);
+                    wordStyle ? SpeechText.EnglishWord(_coordinator.TranslatedSource, _coordinator.SourceLanguage) : null, useFree);
             }
         }
     }

@@ -79,8 +79,9 @@ internal sealed partial class SettingsWindow
         Anchor("translate.second", AddCombo("第二语言", string.Empty, titles, Array.IndexOf(langs, second), index => SetLanguage(isFirst: false, langs[index])));
 
         // ---- 翻译服务
+        // PLAN-v29 T5：第一句同 mac（mac 是「除了系统翻译，原文都要…」；Windows 没有能用的系统翻译，去掉前半句）
         _content.Children.Add(Anchor("translate.services", (FrameworkElement)SettingsUi.Section("翻译服务", null,
-            "结果按这个顺序显示，拖动一行改顺序；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置，右键可以上移、下移和删除。" +
+            "原文都要联网发给所选的服务。结果按这个顺序显示，拖动一行改顺序；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置，右键可以上移、下移和删除。" +
             "删掉的内置服务可以从「添加服务」加回来，密钥还在。")));
         if (TranslateServiceStore.BuiltinZhipuKey is null)
         {
@@ -115,13 +116,16 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(_addServiceButton);
         // ---- 行为
         _content.Children.Add(SettingsUi.Section("行为"));
-        Anchor("translate.copyToTranslate", AddToggle("复制即译", "复制文字就弹出翻译",
-            settings.CopyTranslate, isOn =>
+        // 复制即译三档（PLAN-v29 T3，同 mac）：两个设置合成一个下拉——CopyTranslate 开着就是每次复制（托盘、浮窗上的开关也是它），
+        // 关着再看连按两下 Ctrl+C
+        Anchor("translate.copyToTranslate", AddCombo("复制即译", string.Empty, new[] { "关", "每次复制", "连按两下 Ctrl+C" },
+            settings.CopyTranslate ? 1 : settings.TranslateCopyTwice ? 2 : 0, index =>
             {
-                settings.CopyTranslate = isOn;
+                settings.CopyTranslate = index == 1;
+                settings.TranslateCopyTwice = index == 2;
                 SettingsService.Save();
                 TranslateHost.ApplyCopyTranslate();
-            }, "在别的程序里复制文字，浮窗自动弹出翻译；网址、路径和数字不翻。"));
+            }, "网址、路径和数字不翻。"));
         Anchor("translate.autoCopy", AddToggle("自动复制译文", string.Empty, settings.TranslateAutoCopy, isOn =>
         {
             settings.TranslateAutoCopy = isOn;

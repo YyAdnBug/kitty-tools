@@ -22,7 +22,7 @@ public sealed class SettingsSyncTests
         "clipboardImageOcr", "clipboardClearOnExit", "clipboardClearOnLock", "clipboardShowPreview", "clipboardLinkPreview",
         "clipboardPasteOnClick", "clipboardPanelPosition", "launcherPanelPosition", "translateNativeLang",
         "translateForeignLang", "translateDeleteNewline", "autoCopy", "translateCopyRecognized", "translateScreenshotOverlay",
-        "translateHistoryEnabled", "translateHistoryLimit", "translatePanelPosition", "translateClipboardMonitor",
+        "translateHistoryEnabled", "translateHistoryLimit", "translatePanelPosition", "translateClipboardMonitor", "translateCopyTwice",
         "translateSystemDictionary", "translateWordMode", "translateWordRecording", "translateWordAccent",
         "translateFontScale", "translateSpeechSpeed", "clipboardImageRows", "clipboardSnippetExpand",
         "screenshotShowsHint", "screenshotLoupe", "screenshotWindowShadow", "screenshotDelay", "screenshotFindsWebElements", "pinSelectsText", "translateCollapsedServices", "ocrJoinLines", "screenshotShutterSound", "screenshotPlacement",
@@ -54,7 +54,7 @@ public sealed class SettingsSyncTests
     public void MapCoversRealMacKeysOnly()
     {
         var ids = SettingsSyncMap.Shared.Select(key => key.Id).ToList();
-        Assert.AreEqual(91, ids.Count, "PLAN-v21 §1 A、B 组（含 7 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项）");
+        Assert.AreEqual(92, ids.Count, "PLAN-v21 §1 A、B 组（含 7 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice）");
         Assert.AreEqual(16, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition）");
         CollectionAssert.AllItemsAreUnique(ids);
         CollectionAssert.AllItemsAreUnique(SettingsSyncMap.Shared.Select(key => key.Field).ToList());

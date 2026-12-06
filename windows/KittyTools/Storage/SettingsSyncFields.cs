@@ -147,6 +147,7 @@ internal static class SettingsSyncFields
         Number("TranslateHistoryLimit", s => s.TranslateHistoryLimit, (s, v) => s.TranslateHistoryLimit = v);
         Text("TranslateWindowPosition", s => s.TranslateWindowPosition, (s, v) => s.TranslateWindowPosition = v ?? "top");
         Flag("CopyTranslate", s => s.CopyTranslate, (s, v) => s.CopyTranslate = v);
+        Flag("TranslateCopyTwice", s => s.TranslateCopyTwice, (s, v) => s.TranslateCopyTwice = v);
         Flag("TranslateWordLookup", s => s.TranslateWordLookup, (s, v) => s.TranslateWordLookup = v);
         Flag("TranslateWordRecording", s => s.TranslateWordRecording, (s, v) => s.TranslateWordRecording = v);
         Text("TranslateWordAccent", s => s.TranslateWordAccent, (s, v) => s.TranslateWordAccent = v ?? "us");

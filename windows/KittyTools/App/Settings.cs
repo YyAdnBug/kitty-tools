@@ -31,6 +31,12 @@ internal sealed class Settings
 
     public bool CopyTranslate { get; set; }
 
+    /// <summary>
+    /// 复制即译「连按两下 Ctrl+C」（PLAN-v29 T3，mac translateCopyTwice，默认关）：CopyTranslate（= 每次复制）关着时，选中后很快按两次
+    /// Ctrl+C 才弹翻译；CopyTranslate 开着时这一项不起作用。托盘、浮窗上的「复制即译」只管 CopyTranslate（同 mac）。
+    /// </summary>
+    public bool TranslateCopyTwice { get; set; }
+
     /// <summary>保留天数：1 / 7 / 30 / 90 / 365 / 0（永久）。</summary>
     public int ClipboardRetentionDays { get; set; } = 7;
 

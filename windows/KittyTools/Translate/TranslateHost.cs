@@ -1,5 +1,7 @@
 // 翻译浮窗的入口：划词 / 输入 / 复制即译 / 截图翻译 / 剪贴板里的「翻译」，还有不开浮窗的「划词翻译并替换」。
 // 划词取到词之前不显示浮窗（先显示会抢走原窗口的焦点，选区就没了）。
+// 复制即译三档（PLAN-v29 T3，同 mac 存法）：CopyTranslate = 每次复制；TranslateCopyTwice = 连按两下 Ctrl+C（CopyTranslate 关着时才起作用）——
+// 只在这一档、翻译开着时订 ModifierTapListener.RawKey（键盘的 Raw Input，只听不拦），按键喂给 Core CopyTwice，复制来了问它是不是连按的那一次。
 using KittyTools.Core;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
@@ -8,8 +10,10 @@ namespace KittyTools;
 
 internal static class TranslateHost
 {
+    private static readonly CopyTwice Twice = new();
     private static TranslateWindow? _window;
     private static bool _copyTranslateHooked;
+    private static bool _copyTwiceHooked;
     private static bool _selectionBusy;
 
     /// <summary>正在跑的「划词翻译并替换」：再按一次热键取消。</summary>
@@ -25,25 +29,49 @@ internal static class TranslateHost
 
     public static void Initialize() => ApplyCopyTranslate();
 
+    /// <summary>设置一变就调（ShellRuntime、设置页、浮窗的开关）：复制即译两档任一开着就挂剪贴板；连按两下那一档才听键盘。</summary>
     public static void ApplyCopyTranslate()
     {
         var service = ClipboardService.Instance;
-        if (service is null || _copyTranslateHooked == SettingsService.Current.CopyTranslate)
+        if (service is null)
         {
             return;
         }
 
-        if (SettingsService.Current.CopyTranslate)
+        var settings = SettingsService.Current;
+        var copies = settings.CopyTranslate || settings.TranslateCopyTwice;
+        if (copies != _copyTranslateHooked)
         {
-            service.TextCopied += OnTextCopied;
-        }
-        else
-        {
-            service.TextCopied -= OnTextCopied;
+            if (copies)
+            {
+                service.TextCopied += OnTextCopied;
+            }
+            else
+            {
+                service.TextCopied -= OnTextCopied;
+            }
+
+            _copyTranslateHooked = copies;
         }
 
-        _copyTranslateHooked = SettingsService.Current.CopyTranslate;
+        // 每次复制那一档开着时每次都翻，用不着认连按（同 mac watchesCopyTwice）
+        var twice = settings.TranslateCopyTwice && !settings.CopyTranslate && Features.IsOn(Feature.Translate);
+        if (twice != _copyTwiceHooked)
+        {
+            if (twice)
+            {
+                ModifierTapListener.RawKey += OnRawKey;
+            }
+            else
+            {
+                ModifierTapListener.RawKey -= OnRawKey;
+            }
+
+            _copyTwiceHooked = twice;
+        }
     }
+
+    private static void OnRawKey(uint key, bool up) => Twice.Key(key, up, Environment.TickCount64);
 
     /// <summary>设置里换了第一 / 第二语言：浮窗收着的话，下次输入翻译照新语言重译（mac languageChanged）。</summary>
     public static void MarkLanguagesChanged() => _window?.MarkLanguagesChanged();
@@ -298,20 +326,25 @@ internal static class TranslateHost
 
     private static void OnTextCopied(string text)
     {
+        // 每次复制都问一下（顺手消掉过期的连按）
+        var twice = Twice.Copied(Environment.TickCount64);
+
         // REVIEW R57：翻译功能关着就别弹浮窗（托盘里那个开关这时候也是藏着的，关不掉）。状态屏里也不弹（PLAN-v12 N5，mac 同样）。
         if (!Features.IsOn(Feature.Translate) || StatusScreenHost.Active)
         {
             return;
         }
 
-        if (!SettingsService.Current.CopyTranslate || string.IsNullOrWhiteSpace(text))
+        var everyCopy = SettingsService.Current.CopyTranslate;
+        if (!(everyCopy || (twice && SettingsService.Current.TranslateCopyTwice)) || string.IsNullOrWhiteSpace(text))
         {
             return;
         }
 
         // 去重跟最近一次翻译的原文比，不管它是从哪个入口来的（F18，mac worthTranslating 的 translated）。
+        // 连按两下 Ctrl+C 是用户特意要的：刚翻过的同一段也照翻（网址、路径、纯数字照旧不翻，PLAN-v29 T3 同 mac）。
         var (first, second) = TranslateServiceStore.Instance?.Languages ?? (Lang.ZhHans, Lang.En);
-        if (!CopyTranslateRules.WorthTranslating(text, _window?.TranslatedSource, first, second))
+        if (!CopyTranslateRules.WorthTranslating(text, everyCopy ? _window?.TranslatedSource : null, first, second))
         {
             return;
         }

@@ -44,6 +44,9 @@ internal sealed class TranslateError : Exception
 
     public static readonly TranslateError Interrupted =
         new("已中断，点重试重新翻译");
+
+    /// <summary>这台电脑断网了（不是哪一家连不上）：换一家也没用，错误卡不给「换一个免费服务」（PLAN-v29 T4，mac TranslateError.offline）。</summary>
+    public static readonly TranslateError Offline = new("网络不可用", TranslateErrorKind.Network);
 }
 
 internal static class TranslateHttp
@@ -451,14 +454,19 @@ internal static class TranslateHttp
 
     private static TranslateError NetworkError(HttpRequestException ex)
     {
+        // 这台没有能用的网卡：断网时多半报的是 DNS 失败，和「那一家连不上」分不开，另外看一眼（PLAN-v29 T4）。
+        if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+        {
+            return TranslateError.Offline;
+        }
+
         if (ex.InnerException is SocketException socket)
         {
             return socket.SocketErrorCode switch
             {
                 SocketError.HostNotFound or SocketError.NoData => new TranslateError("连不上服务地址", TranslateErrorKind.Network),
                 SocketError.ConnectionRefused => new TranslateError("服务没有在监听（连接被拒绝）", TranslateErrorKind.Network),
-                SocketError.NetworkUnreachable or SocketError.HostUnreachable =>
-                    new TranslateError("网络不可用", TranslateErrorKind.Network),
+                SocketError.NetworkUnreachable or SocketError.HostUnreachable => TranslateError.Offline,
                 _ => new TranslateError("网络错误，请检查连接", TranslateErrorKind.Network),
             };
         }

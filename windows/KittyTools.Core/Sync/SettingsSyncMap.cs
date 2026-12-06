@@ -162,6 +162,7 @@ public static class SettingsSyncMap
         keys.Add(new(PrefPrefix + "translatePanelPosition", "TranslateWindowPosition", SettingType.Text, true,
             value => SettingValue.Of(PanelPositions.Normalize(value.Text)), value => Positions.Contains(value.Text) ? value : null));
         Flag("translateClipboardMonitor", "CopyTranslate");
+        Flag("translateCopyTwice", "TranslateCopyTwice");
         Flag("translateWordMode", "TranslateWordLookup");
         Flag("translateWordRecording", "TranslateWordRecording");
         Choice("translateWordAccent", "TranslateWordAccent", "us", "uk");

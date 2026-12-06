@@ -5,6 +5,7 @@
 // ponytail: 只听键盘，不听鼠标（听鼠标要收每一下移动）；两下 Ctrl 中间点了一下鼠标也算连按，要细就加鼠标的 Raw Input 只看按键位。
 // PLAN-v26 C5：打关键词展开片段（SnippetTyping）也要听键盘，共用这一份注册（同一扇窗口对同一种设备只能登记一次）：
 // 两边谁要就登记、都不要了才撤；按键另外发给 RawKey（只有真键盘的，SendInput 的照样滤掉）。
+// PLAN-v29 T3：复制即译「连按两下 Ctrl+C」（TranslateHost）也订 RawKey；RawKey 改成订了就登记、都退订了才撤（原来另调 SetKeysWanted）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -26,16 +27,24 @@ internal static unsafe partial class ModifierTapListener
     private static Action<string>? _pressed;
     private static bool _win;
     private static bool _listening;
-    private static bool _keysWanted;
+    private static Action<uint, bool>? _rawKey;
 
-    /// <summary>真键盘的每一下按下 / 松开（虚拟键码、是不是松开），UI 线程上发；SetKeysWanted(true) 之后才有。</summary>
-    public static event Action<uint, bool>? RawKey;
-
-    /// <summary>别的功能（打关键词展开片段）要不要听键盘。</summary>
-    public static void SetKeysWanted(bool wanted)
+    /// <summary>
+    /// 真键盘的每一下按下 / 松开（虚拟键码、是不是松开），UI 线程上发。有人订就登记键盘的 Raw Input、都退订了才撤
+    /// （打关键词展开片段、复制即译的连按两下 Ctrl+C）；只在 UI 线程上订 / 退订。
+    /// </summary>
+    public static event Action<uint, bool>? RawKey
     {
-        _keysWanted = wanted;
-        Update();
+        add
+        {
+            _rawKey += value;
+            Update();
+        }
+        remove
+        {
+            _rawKey -= value;
+            Update();
+        }
     }
 
     /// <summary>设成连按两下的动作（键 → 动作 id）；空的就停掉 Raw Input。pressed 在界面线程上回调。</summary>
@@ -48,7 +57,7 @@ internal static unsafe partial class ModifierTapListener
 
     private static void Update()
     {
-        var wanted = _actions.Count > 0 || _keysWanted;
+        var wanted = _actions.Count > 0 || _rawKey is not null;
         if (wanted == _listening)
         {
             return;
@@ -80,7 +89,7 @@ internal static unsafe partial class ModifierTapListener
             HiddenWindow.Message -= OnMessage;
         }
 
-        Log.Info($"hotkey.double-tap listening={wanted} keys={_actions.Count} typing={_keysWanted}");
+        Log.Info($"hotkey.double-tap listening={wanted} keys={_actions.Count} raw={_rawKey?.GetInvocationList().Length ?? 0}");
     }
 
     private static void OnMessage(uint msg, WPARAM wParam, LPARAM lParam)
@@ -109,7 +118,7 @@ internal static unsafe partial class ModifierTapListener
         var flags = *(ushort*)(buffer + 26);
         var key = (uint)*(ushort*)(buffer + 30);
         var up = (flags & 1) != 0;
-        RawKey?.Invoke(key, up);
+        _rawKey?.Invoke(key, up);
         if (_actions.Count > 0)
         {
             Feed(key, up, Environment.TickCount64);

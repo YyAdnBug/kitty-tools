@@ -230,8 +230,12 @@ internal sealed class TranslationHistory
         return entry;
     }
 
+    /// <summary>清空过几次（mac HistoryStore.clears）：翻译浮窗的短时缓存比它，清空过就整个作废（PLAN-v29 T1）。</summary>
+    public int Clears { get; private set; }
+
     public void ClearNonFavorites()
     {
+        Clears++;
         using var statement = _database.Connection.Prepare("DELETE FROM translations WHERE favorite = 0;");
         statement.Step();
         _deleted.Clear();
