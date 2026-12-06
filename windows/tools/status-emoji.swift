@@ -9,6 +9,11 @@
 // 素材同 mac 版：Microsoft Fluent Emoji Animated 的动画 PNG（MIT，https://github.com/microsoft/fluentui-emoji-animated），
 // 原文件每个 0.8–2.8 MB、256 × 256、37–73 帧、每帧 1/24 s，不进仓库（自带那 29 个本机在 kitty-tools-macos-modules/macos/build/status-emoji/src/；
 // 表情包的 746 个共 1.6 GB，mac 发完 emoji-pack-1 就删了，要重新下）。
+// 表情包怎么下（2026-12-06 发 emoji-pack-1-win 时，PLAN-v36）：素材仓库是 Git LFS，不装 git-lfs 的话按
+// https://media.githubusercontent.com/media/microsoft/fluentui-emoji-animated/main/<路径> 一个一个下，只取默认肤色——不分肤色的
+// assets/<名字>/animated/*_animated.png 和分肤色的 assets/<名字>/Default/animated/*_animated_default.png，别的肤色不下（不然多出一千多个编号）；
+// 上游 assets/Person wrestling/Medium-Light/ 里那个文件名少了肤色后缀，编号会和 Default 的撞，别下它。media 地址个别回 404 的（当时是
+// Drooling face），POST https://github.com/microsoft/fluentui-emoji-animated.git/info/lfs/objects/batch 拿下载地址；下好按 LFS 指针的 sha256 核。
 // WinUI 放 GIF 只有一位透明，边缘难看；每个表情出的是帧图集：
 //   <id>.png        隔一帧取一帧（12 fps，每帧时长是两帧之和），每帧缩到 cell × cell，按行排（列数 = ceil(√帧数)），透明通道照留。
 //                   160 像素、12 fps 自带的 28 个约 15 MB（png-squeeze 之后）；原样 24 fps 要翻倍、192 像素再多一半（mac 的 HEICS

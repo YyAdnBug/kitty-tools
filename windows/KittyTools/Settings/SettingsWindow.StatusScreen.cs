@@ -100,7 +100,7 @@ internal sealed partial class SettingsWindow
 
         // 动画
         _content.Children.Add(SettingsUi.Section("动画", null,
-            "系统设置里关了「动画效果」时，这些动画都不做，标题也不晃。" + (EmojiPack.IsPublished ? EmojiPackFootnote : string.Empty)));
+            "系统设置里关了「动画效果」时，这些动画都不做，标题也不晃。"));
         Anchor("statusScreen.animations", AddToggle("告示上的动画", "关掉后表情不动、不做出场",
             settings.StatusScreenAnimations,
             isOn =>

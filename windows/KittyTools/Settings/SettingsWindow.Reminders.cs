@@ -105,12 +105,9 @@ internal sealed partial class SettingsWindow
             _content.Children.Add(SettingsUi.Footnote($"最多 {Reminders.MaxCount} 条，已经满了，删掉一条才能再加。"));
         }
 
-        // 图标（R107，mac RemindersTab「图标」）：自动下载动画表情，和状态屏页那一行是同一个设置；表情包没发时整节不出
-        if (EmojiPack.IsPublished)
-        {
-            _content.Children.Add(SettingsUi.Section("图标", null, EmojiPackFootnote.TrimStart()));
-            AddEmojiPackToggle();
-        }
+        // 图标（R107，mac RemindersTab「图标」）：自动下载动画表情，和状态屏页那一行是同一个设置（说明在那一行的 ⓘ 里，同 mac）
+        _content.Children.Add(SettingsUi.Section("图标"));
+        AddEmojiPackToggle();
 
         // 到点之后（mac RemindersTab「到点之后」，REVIEW R102）
         _content.Children.Add(SettingsUi.Section("到点之后", null,

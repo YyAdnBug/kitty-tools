@@ -168,19 +168,17 @@ internal sealed partial class SettingsWindow
         });
     }
 
-    /// <summary>「自动下载动画表情」的说明（R107，mac EmojiPackToggle.footnote；状态屏页「动画」、提醒页「图标」两处）。</summary>
+    /// <summary>
+    /// 「自动下载动画表情」的说明（R107，mac EmojiPackToggle.footnote）：照 mac 设置改版 S5 放在那一行的 ⓘ 里（R166，原来写在节的说明里）。
+    /// 一个多大照 release emoji-pack-1-win 实际的平均。
+    /// </summary>
     private const string EmojiPackFootnote =
-        " 在「动画表情」里挑的，第一次用到时从 Kitty Tools 在 GitHub 上的发布页下载那个动画（一个约 0.5 MB，不带任何个人信息），" +
-        "存在这台电脑上、最多 50 MB；没下好、没联网时先显示系统表情。";
+        "在「动画表情」里挑的，第一次用到时从 Kitty Tools 在 GitHub 上的发布页下载那个动画（一个约 0.5 MB，不带任何个人信息），" +
+        "存在这台电脑上、最多 50 MB；没下好、没联网时先显示系统表情，已经下好的照样动。";
 
-    /// <summary>「自动下载动画表情」那一行（R107，mac EmojiPackToggle；两页是同一个设置）。</summary>
+    /// <summary>「自动下载动画表情」那一行（R107，mac EmojiPackToggle；状态屏页「动画」、提醒页「图标」两处是同一个设置）。</summary>
     private void AddEmojiPackToggle()
     {
-        if (!EmojiPack.IsPublished)
-        {
-            return;
-        }
-
         var settings = SettingsService.Current;
         AddToggle("自动下载动画表情", "关掉后没下好的先显示系统表情",
             settings.EmojiPackDownloads,
@@ -188,7 +186,7 @@ internal sealed partial class SettingsWindow
             {
                 settings.EmojiPackDownloads = isOn;
                 SettingsService.Save();
-            }, "还没下好的动画表情先显示系统表情、不动；已经下好的照样动。");
+            }, EmojiPackFootnote);
     }
 
     /// <summary>详情页里的一节：组名 + 这几样（控件左对齐、不拉满）。</summary>

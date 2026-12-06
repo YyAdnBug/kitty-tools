@@ -494,6 +494,45 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 - **Windows 那边要先核对的**：`SettingsIndexTests.EveryItemIsAnchoredOnce`（四个 `Anchor("general.capsule…")` 各一次）、`KeysAreKnownSettings`。
 - **要你们做**：手测 2602–2609。
 
+## PLAN-v36（发动画表情包 `emoji-pack-1-win`，2026-12-06）
+
+方案在 `PLAN-v36.md`。用户 2026-12-06 在拍板页（https://claude.ai/artifact/DD9ngF2bzEQUBYPwsSm542）选了「全部按推荐」，D6 的推荐是「发：下原文件、生成、发一个预发布 release、把『动画表情』放出来」——这就是 R107「要用户点头的」那两步的点头。
+**release 是审查方真的发了的（在 GitHub 上）；放开入口的代码在 Mac 上写的，没编译、没跑单测、没上机**。分支 `claude/win-v36-emoji-a4663b`（起点 `claude/win-align-fc540b`），进 0.6.0，手测 2640–2649（外加 0.3.0 起藏着没走的 1544–1553、1555）。
+改的文件都是小改动（删闸门），和别的分支并的时候 `SettingsWindow.Details.cs` / `.StatusScreen.cs` / `.Reminders.cs` 各一两处，不涉及共用表（`SettingsIndex`、`SettingsSyncMap`、`HotKeyDefaults` 都没动，`SettingsSyncTests` 条数不变）。
+
+### R166（P2）release `emoji-pack-1-win` → 已发（审查方），待 Windows 真下载核验
+
+- **发了什么**：https://github.com/YyAdnBug/kitty-tools/releases/tag/emoji-pack-1-win，**预发布、不标 latest**（`gh release create … --prerelease --latest=false`），tag 打在 `origin/windows` 当时的头 `e0840fe7`（同 mac `emoji-pack-1` 打在 mac 主线 `macos` 当时的头；tag 指哪个提交不影响下载）。
+  747 个附件 = 746 个 `<编号>.png` + `LICENSE.txt`，共 412,917,206 字节（约 413 MB）；一个平均 553,506 字节（约 0.55 MB）、最大 1,365,142 字节（1.3 MB）（App 收 3 MB）。标题、说明照 mac `emoji-pack-1` 的写法。
+- **怎么来的**：
+  1. 原文件：microsoft/fluentui-emoji-animated（MIT）`main` 的 746 个默认肤色动画 PNG（不分肤色的 `*_animated.png` 446 个 + 分肤色的取 `Default/animated/*_animated_default.png` 300 个），共 1.69 GB，
+     仓库是 Git LFS 存的（本机没 git-lfs、不装），从 `media.githubusercontent.com` 一个一个下（`Drooling face` 那一个一直回 404，改走 LFS 的 batch 接口 `…/info/lfs/objects/batch` 拿地址），下好按 LFS 指针里的 sha256 和大小逐个核过，按仓库的 `assets/<名字>/…` 摆在仓库外 `~/Desktop/yy/Codes/Tauri/emoji-src/`（没进仓库）。
+     **上游有一个坑**：`assets/Person wrestling/Medium-Light/animated/person_wrestling_animated.png` 名字少了肤色后缀，编号和 Default 那个撞成 `person-wrestling`——只下了 Default 那个。和 `emoji-pack.json` 的 746 个编号逐个对上，一个不多一个不少。
+  2. 生成：`swift windows/tools/status-emoji.swift --pack <原文件> <输出> --catalog windows/KittyTools/Resources/StatusEmoji/emoji-pack.json`（没改脚本），746 个全成、对照表里的编号一个不缺也不多，共 521,582,784 字节（约 522 MB）。
+  3. 无损再压：R107 写的是在 Windows 上跑 `png-squeeze.cs`，这台没 dotnet，**用同一个算法的一次性 numpy 版**（每行五种滤波挑残差最小 + 整张全不滤波 / 全 Paeth 取最小 → zlib 9，别的块原样、顺序不变，写之前自己解一遍逐字节比像素），746 个全部变小、一个没跳过：521,582,784 → 412,915,856 字节（−20.8 %）。
+  4. 核对（全部 746 个）：用 ImageIO（和压缩脚本不是同一个解码器）解压前、压后两份，像素逐字节一样；每个文件照 Core `EmojiPackFile.Read` 的口径核：签名、头一块 IHDR（8 位 RGBA 不隔行）、每块 CRC、有 IDAT、正好以 IEND 收尾、
+     tEXt `kitty-emoji` 那一行格子 160、帧数 2–256、列 / 行不超过 16、每帧毫秒个数对、宽高 = 列数 × 160 / 行数 × 160、不超过 3 MB。帧数分布 7–61 帧（隔帧取之后），36 帧的最多（458 个）、37 帧 113 个。
+  5. 发完：`curl -I` 拿 `https://github.com/YyAdnBug/kitty-tools/releases/download/emoji-pack-1-win/rocket.png` → 302 到 `release-assets.githubusercontent.com`（在 `UpdateTrust.AssetHosts` 里）→ 200，`content-length: 655235`，整个下回来和本地那份 sha256 一样；
+     附件数、每个的大小和本地一样（`gh release view --json assets` 比过）。
+- **Windows 那边要先核对的**：
+  1. **真下载一个**（HANDTEST 2643）：App 自己跳转、每一跳过白名单，`Content-Length` 不超过 3 MB；下下来的过 `EmojiPackFile.Read`；Win2D / `LoadedImageSurface` 解得开（压缩后 IDAT 是单独一块 zlib 9，和包里自带那 28 个被 png-squeeze 压过的是同一种写法）。
+  2. **缓存**（2644）：`emoji-pack\<编号>.png`，第二次用到不联网、碰一下修改时间。
+  3. **断网时的系统样子**（2645）：没下好时画 Segoe UI Emoji 的那个字、不报错；下不成的 10 分钟内不再试。
+- **要你们做**：走 2643–2648；发现哪个文件有问题（解不开、切错格子），报编号，审查方在 Mac 上重新生成那一个、`gh release upload --clobber` 换掉（编号、地址不变，已经缓存坏文件的会因为解不开删掉、10 分钟后重下）。
+
+### R167（P2）放开「动画表情」那一格和「自动下载动画表情」 → 待核验（审查方写的、没编译）
+
+- **mac**：`StatusPresetDetail.swift` 的 `EmojiPackToggle`（设置改版 S5 起说明在那一行的 ⓘ 里：`info: Self.footnote`），状态屏页「动画」节、提醒页「图标」节各一行；`AnimatedEmojiPicker` 那一格一直在。
+- **改了什么**（单测没有写死 `IsPublished` 的：grep 过 `KittyTools.Tests`，一处都没有，所以没改断言）：
+  - `StatusScreen/EmojiPack.cs`：**删了 `IsPublished`**（写死 false 的闸门，R107 的 ponytail），`IsEnabled` 只看 `Settings.EmojiPackDownloads`。
+  - `Settings/AnimatedEmojiPicker.cs`：`Create` 只在对照表读不出来时返回 null（「动画表情」那一格回来了）。
+  - `Settings/SettingsWindow.Details.cs`：`AddEmojiPackToggle` 去掉闸门；`EmojiPackFootnote` 去掉开头的空格、末尾并进原来 ⓘ 那句（「已经下好的照样动」），**整段当这一行的 ⓘ**（同 mac S5；原来的 ⓘ 是另一句短话）。
+  - `Settings/SettingsWindow.StatusScreen.cs`：「动画」节的说明不再拼下载那段（mac 那一节没有说明，下载的事在 ⓘ 里）。
+  - `Settings/SettingsWindow.Reminders.cs`：「图标」节无条件出、节标题下面没有说明（同 mac），里面一行开关。
+  - 下载地址、对照表没动：`EmojiPackRemote.Url` = `https://github.com/YyAdnBug/kitty-tools/releases/download/{tag}/{id}.png`，tag 取对照表里的 `emoji-pack-1-win`，和刚发的 release 对得上。
+- **Windows 那边要先核对的**：`SettingsUi.Section("图标")` 单参数的重载（同页里的 `Section("进入")` 用法）；ⓘ 里那段长话在弹出框里换行正常；`--ui-snapshots` 拍到的 设置 › 状态屏 / 提醒 页多了一行（有基线图的更新）。
+- **要你们做**：编译零警告、`dotnet test` 全过（`EmojiPackTests` 8 个照旧）、AOT 零警告；截 设置 › 状态屏「动画」、设置 › 提醒「图标」、详情页的图标格子（带「动画表情」那一格）和气泡（浅 / 深），推 `windows-shots` 的 `0.6.0-v36/`；走 2640–2642、2649 和 1544–1553、1555。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
