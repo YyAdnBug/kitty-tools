@@ -1,6 +1,7 @@
 // 启动器空查询的那一屏（纯函数，配单测；照 mac LauncherModel.home / groups、LauncherUsage.toggleFavorite）：
 // 先「收藏」（按加入顺序，最多 8 个；还原不出来的——应用卸了、文件删了——藏起来、不删、不占名额），
 // 再按全局使用分用「常用」补足到 8 行（和收藏重复的跳过）。两组各有一个 28 的分组标题。
+// 常用一条都还原不出来时，「常用」先列系统记的最近运行过的应用（MostUsedApps，PLAN-v29 L1）。
 namespace KittyTools.Core;
 
 public readonly record struct LauncherGroup(int Row, string Title);
@@ -105,4 +106,19 @@ public static class LauncherHome
     /// <summary>「常用」里 listed 的那一行只从现在的书签 / 快捷链接里找（找不到就不列，记录留着，加回来照旧，副标题是书签那一行的）。</summary>
     public static LauncherItem? RestoreListed(LauncherKind kind, string target, IEnumerable<LauncherItem> listed)
         => listed.FirstOrDefault(item => item.Kind == kind && item.Target == target);
+
+    /// <summary>
+    /// 还原得出来的常用一条都没有（新装、清空过）时首页先列的应用（PLAN-v29 L1，mac LauncherModel.mostUsedApps，a200851e）：
+    /// SystemUse 从大到小（Windows 是资源管理器记的最后一次运行，mac 是 Spotlight 记的、按天衰减的使用），没记过的（0）、本 App 自己不列；同分按标题。
+    /// own：本 App 的 exe 路径（比 ResolvedExe 和 Target，不分大小写）。
+    /// </summary>
+    public static List<LauncherItem> MostUsedApps(IEnumerable<LauncherItem> apps, int limit, string? own)
+        => apps.Where(app => app.Kind == LauncherKind.App && app.SystemUse > 0 &&
+                             !(own is { Length: > 0 } &&
+                               (string.Equals(app.ResolvedExe, own, StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(app.Target, own, StringComparison.OrdinalIgnoreCase))))
+            .OrderByDescending(app => app.SystemUse)
+            .ThenBy(app => app.Title, StringComparer.Ordinal)
+            .Take(Math.Max(0, limit))
+            .ToList();
 }

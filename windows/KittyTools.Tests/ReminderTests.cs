@@ -594,11 +594,18 @@ public sealed class ReminderTests
         StringAssert.EndsWith(items[0].Subtitle, " · 已暂停");
         Assert.AreEqual("water", ReminderLauncher.IdOf(items[0].Target));
 
-        // 认不出时间：按标题筛已有的，末尾一行提示；重复的叫去设置里建。
+        // 认不出时间：按标题筛已有的，末尾一行提示。
         items = ReminderLauncher.Items("喝水", list, Now, Zone);
         CollectionAssert.AreEqual(new[] { "reminder:water", ReminderLauncher.HintTarget }, items.Select(item => item.Target).ToList());
         Assert.AreEqual("认不出时间", items[^1].Title);
-        Assert.AreEqual("重复的提醒到设置里建", ReminderLauncher.Items("每天9点 喝水", list, Now, Zone)[^1].Title);
+        // 重复的（PLAN-v29 E1，同 mac ReminderTests.launcherRows 4322f41d 那一处）：「新建提醒：喝水…」，副标题是认出来的时间规则，
+        // Enter 推进详情页；认不出是哪种的照旧叫去设置里建
+        var repeating = ReminderLauncher.Items("每天9点 喝水", list, Now, Zone);
+        CollectionAssert.AreEqual(new[] { "新建提醒：喝水…" }, repeating.Select(item => item.Title).ToList());
+        Assert.AreEqual(ReminderLauncher.RepeatTarget, repeating[0].Target);
+        Assert.AreEqual("每天9点 喝水", repeating[0].Payload);
+        Assert.AreEqual("每天 9:00", repeating[0].Subtitle);
+        Assert.AreEqual("重复的提醒到设置里建", ReminderLauncher.Items("每隔一天 浇花", list, Now, Zone)[^1].Title);
 
         Assert.AreEqual(1, ReminderLauncher.Prompts("TX").Count);
         Assert.AreEqual("提醒 ", ReminderLauncher.Prompts(" 提醒 ")[0].Completion);

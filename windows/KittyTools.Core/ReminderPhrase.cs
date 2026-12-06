@@ -729,7 +729,9 @@ public static partial class ReminderPhrase
 
 /// <summary>
 /// 启动器里「提醒 …」那几行（PLAN-v12 N6，mac LauncherModel.reminderItems / reminderPrompts，纯函数）：认出了时间的先是「建一条」，再是已有的提醒——
-/// 没写别的时全列，写了的只列标题里带着这些字的；认不出、已经过了、写的是重复的给一行提示，排在已有的后面。单输关键词出补全提示。
+/// 没写别的时全列，写了的只列标题里带着这些字的；认不出、已经过了、认不出是哪种重复的给一行提示，排在已有的后面。单输关键词出补全提示。
+/// 认出是重复的（「每天9点 吃药」，PLAN-v29 E1，mac 4322f41d C4）先是「新建提醒：吃药…」（补全提示的种类，目标 RepeatTarget）：
+/// Enter 推进 设置 › 提醒 里预填好的一条，用户点「添加」才存。
 /// 行都借现成的种类：「建一条」和已有的是内置动作（目标 reminder:new / reminder:&lt;id&gt;，右侧小字「提醒」），提示是补全提示。
 /// </summary>
 public static class ReminderLauncher
@@ -738,6 +740,9 @@ public static class ReminderLauncher
     public const string NewTarget = "reminder:new";
     public const string HintTarget = "reminder-hint";
     public const string KeywordTarget = "reminder-new";
+
+    /// <summary>「提醒 每天9点 吃药」那一行（PLAN-v29 E1，mac reminderRepeat）：Payload 是「提醒 」后面那一句，Enter 的这一刻再认一遍。</summary>
+    public const string RepeatTarget = "reminder-repeat";
 
     public const string EmptyText = "还没有提醒：在「提醒 」后面接着写时间和内容，如「10分钟 喝水」";
 
@@ -779,6 +784,19 @@ public static class ReminderLauncher
                 create.Add(new LauncherItem
                 {
                     Kind = LauncherKind.Action, Target = NewTarget, Title = "提醒我：" + value.Title, Subtitle = when, Payload = rest, Note = "提醒",
+                });
+            }
+            else if (ReminderPhrase.Repeating(rest, nowUtc, zone) is { } draft)
+            {
+                // 重复的（PLAN-v29 E1）：不直接建，Enter 带着认出来的推进详情页、点「添加」才存
+                create.Add(new LauncherItem
+                {
+                    Kind = LauncherKind.Prompt,
+                    Target = RepeatTarget,
+                    Title = $"新建提醒：{draft.Title}…",
+                    Subtitle = Reminders.ScheduleSummary(draft.Schedule, nowUtc, zone),
+                    Payload = rest,
+                    Note = "提醒",
                 });
             }
             else

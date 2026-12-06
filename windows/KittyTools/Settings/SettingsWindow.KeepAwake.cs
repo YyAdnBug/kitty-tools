@@ -242,6 +242,12 @@ internal sealed partial class SettingsWindow
     /// <summary>从启动器「添加…插件」来（mac SettingsNavigation.focusedPlugin）：打开全部插件，滚到那张卡，描两秒强调色。</summary>
     public void FocusPlugin(string key)
     {
+        // 开着对话框时不换页（PLAN-v29 E5，同 OpenReminder）
+        if (HasOpenPopups())
+        {
+            return;
+        }
+
         _focusPlugin = key;
         BuildPage("plugins");
         if (_content.Children.OfType<Border>().FirstOrDefault(card => card.Tag as string == "plugin:" + key) is not { } target)

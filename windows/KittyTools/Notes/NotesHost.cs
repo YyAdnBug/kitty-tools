@@ -4,7 +4,10 @@
 // - **数据层不跟着功能开关走**（mac-native §1「功能开关」）：便签功能关着时库照开、每日备份照做、到期照删，只是入口全藏。
 // - Flush：锁屏、睡眠、退出前把攒着的打字落下去。
 // - 每日维护（ScheduleBackup 时跟着走：启动、锁屏 / 解锁、睡眠唤醒）：到期清理 + 便签库的每日备份（线程池上）。
+// - 记下选中的字（PLAN-v29 N1，mac noteFromSelection / recordAsNote，4322f41d）：全局动作、启动器、托盘；翻译浮窗原文那一排、翻译历史的
+//   Ctrl+K「记成便签」也走 RecordAsNote。取字同划词翻译（SelectionReader）；便签正文里选的读便签自己的选区，不发 Ctrl+C。
 using System.Runtime.InteropServices;
+using System.Text;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
@@ -14,6 +17,9 @@ namespace KittyTools;
 internal static partial class NotesHost
 {
     private static DateTime _maintainedDay;
+
+    /// <summary>正在取选中的字（备份剪贴板 → Ctrl+C → 还原）：忙时忽略重复的。</summary>
+    private static bool _readingSelection;
 
     public static NoteStore? Store => NoteStore.Instance;
 
@@ -96,6 +102,104 @@ internal static partial class NotesHost
         }
 
         NotesWindow.ShowNote(id);
+    }
+
+    /// <summary>
+    /// 把选中的字记成一条便签（全局动作「记下选中的字」、启动器、托盘）：读选区同划词翻译——自家浮层在前台时先收起、把前台还给原来的程序；
+    /// 便签正文里选的读便签自己的选区。没选中字时底部提示说一声。正在截图时响一声（同划词翻译）。
+    /// ponytail: 和划词翻译各有各的「忙」：两个键在半秒内一起按，两次「备份剪贴板 → Ctrl+C → 还原」会交错；真碰上再合成一把锁
+    /// </summary>
+    public static async void NoteFromSelection()
+    {
+        if (Usable() is null || _readingSelection || TranslateHost.IsSelectionBusy)
+        {
+            return;
+        }
+
+        if (ScreenshotSession.IsActive)
+        {
+            SystemSound.Beep();
+            return;
+        }
+
+        if (NoteEditing.Focused() is { } editor)
+        {
+            // 便签正文里：读它自己的选区（图片令牌去掉，同划词翻译）
+            var selected = NoteImages.Stripping(editor.SelectedText);
+            if (string.IsNullOrWhiteSpace(selected))
+            {
+                NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+                return;
+            }
+
+            RecordAsNote(selected);
+            return;
+        }
+
+        _readingSelection = true;
+        try
+        {
+            OverlayHost.Hide(restoreForeground: true);
+            if (TranslateHost.IsVisible && Foreground.IsOurs(Foreground.Get()))
+            {
+                TranslateHost.Hide(restoreForeground: true);
+            }
+
+            var text = await SelectionReader.ReadAsync(CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+                return;
+            }
+
+            RecordAsNote(text);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("notes.selection-failed", ex);
+        }
+        finally
+        {
+            _readingSelection = false;
+        }
+    }
+
+    /// <summary>
+    /// 把一段字记成一条新便签（选中的字、翻译浮窗的原文、翻译历史的原文；mac recordAsNote）：同快速记一条记成新便签——去掉首尾空白、
+    /// 标题空着（列表里显示正文第一行），超过单条上限不存；底部提示「已记下」+ 它的标题，带「打开」。
+    /// </summary>
+    public static void RecordAsNote(string text)
+    {
+        if (Usable() is not { } store)
+        {
+            return;
+        }
+
+        var body = NoteText.TrimSpacesAndNewlines(text.Replace("\r\n", "\n").Replace('\r', '\n'));
+        if (body.Length == 0)
+        {
+            NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+            return;
+        }
+
+        if (Encoding.UTF8.GetByteCount(body) > Note.MaxBodyBytes)
+        {
+            NoticeHost.Show("太长了，一条便签最多 1 MB", string.Empty, NoticeTone.Warning);
+            return;
+        }
+
+        var id = store.Create(body).Id;
+        Log.Info("notes.recorded-selection");
+        if (store.SaveProblem is { } problem)
+        {
+            // 字在内存里、仓库会自己再试（同快速记一条）
+            NoticeHost.Show("记下了，但还没存上", problem, NoticeTone.Warning);
+        }
+        else
+        {
+            NoticeHost.Show("已记下", store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
+                new NoticeAction("打开", () => Open(id), Opens: true));
+        }
     }
 
     /// <summary>功能开关改了（ShellRuntime.ApplyFeatures 调）：关 = 落盘、收起快速记一条、关掉全部便签窗口、浮着的收起（固定着的位置留着，

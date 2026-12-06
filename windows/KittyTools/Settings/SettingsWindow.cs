@@ -3878,7 +3878,11 @@ internal sealed partial class SettingsWindow : Window
                 HotKeyActions.Audio, HotKeyActions.RecordPause, HotKeyActions.PinClipboard, HotKeyActions.ShotHistory,
             }),
             // 便签（PLAN-v13）：三项同名同序（同 mac 那一节、托盘、速查表）。
-            ("便签", new List<string> { HotKeyActions.NoteCapture, HotKeyActions.NoteNew, HotKeyActions.NoteAll, HotKeyActions.NoteDeck }),
+            ("便签", new List<string>
+            {
+                HotKeyActions.NoteCapture, HotKeyActions.NoteNew, HotKeyActions.NoteAll, HotKeyActions.NoteDeck,
+                HotKeyActions.NoteFromSelection,
+            }),
             // 提醒、状态屏各一节（同 mac，原来掉进兜底、追加在截图与录制最后，REVIEW R90）
             ("提醒", new List<string> { HotKeyActions.ReminderNew }),
             ("状态屏", new List<string> { HotKeyActions.StatusScreen }),
@@ -5062,6 +5066,7 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.NoteAll or HotKeyActions.NoteDeck => FeatureIcons.Notes,
             HotKeyActions.KeepAwake => FeatureIcons.KeepAwake,
             HotKeyActions.Snippets => FeatureIcons.Snippets,
+            HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
             _ => FeatureIcons.Screenshot,
         };
 
@@ -5162,7 +5167,8 @@ internal sealed partial class SettingsWindow : Window
     {
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (_content.XamlRoot is { } root)
+            // 开着别的对话框时不弹（PLAN-v29 E5：同一时刻只能开一个 ContentDialog）
+            if (_content.XamlRoot is { } root && !HasOpenPopups())
             {
                 _ = ShortcutsSheet.ShowAsync(root, null);
             }

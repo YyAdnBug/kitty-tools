@@ -500,6 +500,24 @@ public static class Reminders
     public static List<Reminder> Adding(Reminder reminder, IReadOnlyList<Reminder> list)
         => list.Count < MaxCount ? list.Append(reminder).ToList() : list.ToList();
 
+    /// <summary>
+    /// 撤销「知道了」（PLAN-v29 E2，mac Reminder.restoring，4322f41d）：拿掉的那几条按原来的位置放回（从前往后插，位置超出就接在末尾）；
+    /// 同一个编号已经在了的、满 MaxCount 之后的不放。
+    /// </summary>
+    public static List<Reminder> Restoring(IEnumerable<(int Index, Reminder Reminder)> removed, IReadOnlyList<Reminder> list)
+    {
+        var result = list.ToList();
+        foreach (var (index, reminder) in removed.OrderBy(item => item.Index))
+        {
+            if (result.Count < MaxCount && result.All(item => item.Id != reminder.Id))
+            {
+                result.Insert(Math.Clamp(index, 0, result.Count), reminder);
+            }
+        }
+
+        return result;
+    }
+
     public static List<Reminder> Removing(string id, IReadOnlyList<Reminder> list)
         => list.Where(reminder => reminder.Id != id).ToList();
 

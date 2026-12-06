@@ -1171,6 +1171,27 @@ internal sealed class ShellRuntime
         _settingsWindow?.OpenReminder(id);
     }
 
+    /// <summary>
+    /// 打开 设置 › 提醒、推进一条预填好还没存的（启动器「提醒 每天9点 吃药」，PLAN-v29 E1，mac openNewReminder）：点「添加」才存。
+    /// 满了同 AddAndAnnounce 先说、不推进（不然点「添加」存不进去也没人说）。
+    /// </summary>
+    public void OpenNewReminder(Reminder draft)
+    {
+        if (!Features.IsOn(Feature.Reminders))
+        {
+            return;
+        }
+
+        if (Reminders.Load(SettingsService.Current.Reminders).Count >= Reminders.MaxCount)
+        {
+            NoticeHost.Show("提醒已经满了", $"最多 {Reminders.MaxCount} 条，先到 设置 › 提醒 里删掉几条", NoticeTone.Warning);
+            return;
+        }
+
+        ShowSettings(welcome: false, "reminders");
+        _settingsWindow?.OpenNewReminder(draft);
+    }
+
     public void NewScript()
     {
         ShowSettings(welcome: false, "launcher");
@@ -1712,6 +1733,10 @@ internal sealed class ShellRuntime
             case HotKeyActions.Snippets:
                 // 片段（PLAN-v29 C1）：呼出面板停在片段，开着且停在片段时收起
                 OverlayHost.ToggleSnippets();
+                break;
+            case HotKeyActions.NoteFromSelection:
+                // 记下选中的字（PLAN-v29 N1）：取字同划词翻译，记成一条便签
+                NotesHost.NoteFromSelection();
                 break;
         }
     }

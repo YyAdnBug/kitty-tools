@@ -11,6 +11,9 @@
 // 状态（每条处理到哪一刻、推到几点、暂停到几点）存在 Settings.RemindersState：这台电脑自己的，不导出、不同步；间隔的锚点只在内存里。
 // 起停跟着功能开关（ShellRuntime.ApplyFeatures）；关掉时挂着的收掉，数据和状态不动。
 // ponytail: 已经出来的边框 / 全屏，之后才开始录屏的不收（会录进去）；要的话在录屏开始时调一次 Present。
+// 撤销「知道了」（PLAN-v29 E2，mac 4322f41d C3）：「知道了」/ × / 全屏里 Enter、Esc 拿掉了一次性的，底部提示「已从列表里拿掉」带「撤销」，
+// 原样放回原处（连处理进度、推到的时刻），原样挂回去（不出声、不升方式）；几条一起拿掉的一次全回来。倒数完自己收起、进了状态屏算处理的不给。
+// 挂着的那条也给托盘用（CurrentNotice / Acknowledge / Snooze，mac issue #51：边框亮着、提示看不见时总还有一条路关掉）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -42,7 +45,8 @@ internal static partial class ReminderCenter
 
     private static TimeZoneInfo Zone => TimeZoneInfo.Local;
 
-    private static int SnoozeMinutes
+    /// <summary>「稍后」推几分钟（设置 › 提醒；托盘「稍后 N 分钟」也用，PLAN-v29 E3）。</summary>
+    public static int SnoozeMinutes
         => Reminders.SnoozeChoices.Contains(SettingsService.Current.RemindersSnoozeMinutes)
             ? SettingsService.Current.RemindersSnoozeMinutes
             : Reminders.SnoozeChoices[0];
@@ -611,19 +615,44 @@ internal static partial class ReminderCenter
     /// <summary>全屏自己收起后挂在提示上的那几条：不再催（E7）；有新的到点时清掉。</summary>
     private static bool _quiet;
 
-    /// <summary>「知道了」：挂着的都算处理了。</summary>
-    private static void Acknowledge()
+    /// <summary>
+    /// 现在挂着的那一条（提示 / 边框 / 全屏写的标题）、能不能「稍后」（有到点的才能）；没挂着是 null。
+    /// 托盘「提醒」里也能处理它（PLAN-v29 E3，mac currentNotice，issue #51：边框亮着、提示找不到时总还有这一条路）。
+    /// </summary>
+    public static (string Title, bool Snoozes)? CurrentNotice
     {
-        StopSound();
-        var handled = Firing.Concat(Missed).ToList();
-        Firing.Clear();
-        Missed.Clear();
-        Finish(handled);
+        get
+        {
+            var fired = Firing.Select(Find).OfType<Reminder>().ToList();
+            var lost = Missed.Select(Find).OfType<Reminder>().ToList();
+            return ReminderAlerts.Notice(fired, lost) is { } notice ? (notice.Title, fired.Count > 0) : null;
+        }
     }
 
-    /// <summary>「稍后」：到点的推 N 分钟（提示上是设置里定的那个，全屏上能另选）；一起挂着的错过的算处理了。</summary>
-    private static void Snooze(int? minutes)
+    /// <summary>「知道了」：挂着的都算处理了（拿掉的一次性的给「撤销」）。托盘也调（E3）。</summary>
+    public static void Acknowledge()
     {
+        if (!_running)
+        {
+            return;
+        }
+
+        StopSound();
+        var handled = Firing.Concat(Missed).ToList();
+        var shelf = new Shelf(Firing.ToList(), Missed.ToList());
+        Firing.Clear();
+        Missed.Clear();
+        Finish(handled, shelf);
+    }
+
+    /// <summary>「稍后」：到点的推 N 分钟（提示上是设置里定的那个，全屏上能另选；null = 设置里的）；一起挂着的错过的算处理了。托盘也调（E3）。</summary>
+    public static void Snooze(int? minutes)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
         StopSound();
         var until = ReminderTime.FromUtc(DateTime.UtcNow.AddMinutes(minutes ?? SnoozeMinutes));
         foreach (var id in Firing)
@@ -632,9 +661,10 @@ internal static partial class ReminderCenter
         }
 
         var handled = Missed.ToList();
+        var shelf = new Shelf(new List<string>(), Missed.ToList());
         Firing.Clear();
         Missed.Clear();
-        Finish(handled);
+        Finish(handled, shelf);
     }
 
     /// <summary>处理了就别再响：自己选的长提示音停下，念标题的也停（Speaker 里正在念的只会是它，或者用户自己点的朗读，一并停掉）。</summary>
@@ -647,8 +677,18 @@ internal static partial class ReminderCenter
         }
     }
 
-    /// <summary>处理完：一次的从列表里删掉（推过的不删，它还要再响），间隔的从这一刻重新数，提示收掉，再看一遍。</summary>
-    private static void Finish(IReadOnlyList<string> handled)
+    /// <summary>处理前挂在哪儿（撤销时原样挂回去）：到点的、错过的。</summary>
+    private sealed record Shelf(List<string> Firing, List<string> Missed);
+
+    /// <summary>「知道了」拿掉的一次性提醒：原样和在列表里的位置、处理进度和推到几点的记录、处理前挂在哪儿。</summary>
+    private sealed record Removal(List<(int Index, Reminder Reminder)> Items, ReminderState Records, Shelf Shelf);
+
+    /// <summary>
+    /// 处理完：一次的从列表里删掉（推过的不删，它还要再响），间隔的从这一刻重新数，提示收掉，再看一遍。
+    /// shelf：用户点的「知道了」/「稍后」（提示上、全屏的 Enter / Esc、托盘）——拿掉了一次性的就在底部提示上给「撤销」；倒数完自己收起、
+    /// 进了状态屏算处理的是 null，不给。
+    /// </summary>
+    private static void Finish(IReadOnlyList<string> handled, Shelf? shelf = null)
     {
         if (!_running)
         {
@@ -675,8 +715,18 @@ internal static partial class ReminderCenter
             }
         }
 
+        Removal? removal = null;
         if (removed.Count > 0)
         {
+            if (shelf is not null)
+            {
+                removal = new Removal(
+                    _list.Select((reminder, index) => (Index: index, Reminder: reminder.Copy()))
+                        .Where(item => removed.Contains(item.Reminder.Id)).ToList(),
+                    _state.Records(removed),
+                    shelf);
+            }
+
             _list.RemoveAll(reminder => removed.Contains(reminder.Id));
             SettingsService.Current.Reminders = _list.Select(reminder => reminder.Copy()).ToList();
             _signature = Signature(SettingsService.Current.Reminders);
@@ -695,6 +745,50 @@ internal static partial class ReminderCenter
             Present();
         }
 
+        if (removal is not null)
+        {
+            OfferUndo(removal);
+        }
+
+        Check();
+    }
+
+    // ---- 撤销「知道了」（PLAN-v29 E2）
+
+    /// <summary>底部提示说一声、带「撤销」（mac 刘海岛；带按钮的提示停 6 秒）。几条一起拿掉的，一次全回来。</summary>
+    private static void OfferUndo(Removal removal)
+        => NoticeHost.Show("已从列表里拿掉", string.Join(" · ", removal.Items.Select(item => item.Reminder.Title)), NoticeTone.Normal,
+            new NoticeAction("撤销", () => Undo(removal)));
+
+    /// <summary>
+    /// 撤销：放回原处（不是新建一条），连处理进度和推到的时刻（不然回到原来的时刻、当场就响）；原来挂着的原样挂回去——这一下不出声、不升方式。
+    /// 列表里已经有同一个编号的、满 50 条之后的不放。
+    /// </summary>
+    private static void Undo(Removal removal)
+    {
+        if (!_running)
+        {
+            return;
+        }
+
+        var back = Reminders.Restoring(removal.Items, _list);
+        var restored = back.Select(reminder => reminder.Id).ToHashSet(StringComparer.Ordinal);
+        restored.ExceptWith(_list.Select(reminder => reminder.Id));
+        if (restored.Count == 0)
+        {
+            return;
+        }
+
+        _list = back;
+        SettingsService.Current.Reminders = _list.Select(reminder => reminder.Copy()).ToList();
+        _signature = Signature(SettingsService.Current.Reminders);
+        _state = _state.Restoring(removal.Records, restored);
+        Firing.AddRange(removal.Shelf.Firing.Where(restored.Contains));
+        Missed.AddRange(removal.Shelf.Missed.Where(restored.Contains));
+        Log.Info($"reminder.undo count={restored.Count}");
+        Reconcile();
+        SaveState();
+        Present();
         Check();
     }
 

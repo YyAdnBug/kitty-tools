@@ -92,6 +92,12 @@ internal sealed partial class SettingsWindow
     /// </summary>
     public void FocusCommand(string id)
     {
+        // 开着对话框时不推子页（PLAN-v29 E5，同 OpenReminder）
+        if (HasOpenPopups())
+        {
+            return;
+        }
+
         _commandOnlyOn = false;
         OpenLauncherSubpage("commands");
         _scroll.UpdateLayout();

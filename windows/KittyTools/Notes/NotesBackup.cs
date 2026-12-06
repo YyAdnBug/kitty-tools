@@ -413,20 +413,35 @@ internal static class NotesRecovery
         }
     }
 
-    /// <summary>用备份时把备份里的图补回来：只补缺的、不覆盖本地已有的。</summary>
+    /// <summary>
+    /// 用备份时把备份里的图补回来：只补缺的、不覆盖本地已有的。一张一张补（PLAN-v29 N3，mac 1df3d20b）：一张拷不成（坏了、读不出来）
+    /// 不连累后面的——原来整圈一个 catch，碰到一张就停；按名字排好再补（目录列出来的顺序不定）。补不成只记日志，便签的文字已经回来了。
+    /// </summary>
     private static void RestoreImages(string backup, string directory)
     {
         var source = Path.Combine(backup, NotesBackupPlan.CopiedImagesName);
-        if (!Directory.Exists(source))
+        var images = Path.Combine(directory, NotesBackupPlan.ImagesName);
+        List<string> files;
+        try
         {
+            if (!Directory.Exists(source))
+            {
+                return;
+            }
+
+            files = Directory.EnumerateFiles(source).Order(StringComparer.Ordinal).ToList();
+            Directory.CreateDirectory(images);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"notes.recovery-images-failed {ex.GetType().Name}");
             return;
         }
 
-        var images = Path.Combine(directory, NotesBackupPlan.ImagesName);
-        try
+        var failed = 0;
+        foreach (var file in files)
         {
-            Directory.CreateDirectory(images);
-            foreach (var file in Directory.EnumerateFiles(source))
+            try
             {
                 var target = Path.Combine(images, Path.GetFileName(file));
                 if (!File.Exists(target))
@@ -434,10 +449,15 @@ internal static class NotesRecovery
                     File.Copy(file, target);
                 }
             }
+            catch
+            {
+                failed++;
+            }
         }
-        catch (Exception ex)
+
+        if (failed > 0)
         {
-            Log.Warn($"notes.recovery-images-failed {ex.GetType().Name}");
+            Log.Warn($"notes.recovery-images-failed count={failed} total={files.Count}");
         }
     }
 

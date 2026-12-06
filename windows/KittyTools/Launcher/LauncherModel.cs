@@ -50,6 +50,12 @@ internal sealed partial class LauncherModel
     private readonly List<LauncherItem> _settings = SettingsPages.Items();
     private Armed? _armed;
     private (LauncherItem Item, List<LauncherUsageRow> Rows)? _forgotten;
+
+    /// <summary>空搜索框的「常用」此刻列的是系统记的最近运行的应用（PLAN-v29 L1）：这几行没有记录可删，不给 Ctrl+Delete。</summary>
+    private bool _suggestsApps;
+
+    /// <summary>这次呼出里移除过常用、还没打别的字：删掉最后一条常用时首页不突然换成建议（mac forgotten，a200851e 评审）。</summary>
+    private bool _bareHome;
     private bool _shown;
     private long _keptAt;
     private string _keptQuery = string.Empty;
@@ -83,7 +89,8 @@ internal sealed partial class LauncherModel
         BrowserIndex.Changed += () => RefreshIfIdle(minLength: 2);
         if (AppCatalog.Instance is { } catalog)
         {
-            catalog.Changed += () => RefreshIfIdle(minLength: 1);
+            // 空搜索框还一行都没有（新装第一次呼出时还没扫完）也重排：系统记的最近运行的应用要等扫完才有（PLAN-v29 L1）
+            catalog.Changed += () => RefreshIfIdle(minLength: 1, whenBare: true);
         }
 
         ScriptLibrary.Changed += ScriptsChanged;
@@ -240,6 +247,7 @@ internal sealed partial class LauncherModel
         _shown = false;
         _armed = null;
         _forgotten = null;
+        _bareHome = false;
         _targetsCts?.Cancel();
         _filesCts?.Cancel();
         _targets = null;
@@ -268,9 +276,10 @@ internal sealed partial class LauncherModel
     }
 
     /// <summary>后台换上了新的应用目录 / 浏览器数据：开着、在搜、用户还没挑过、没上膛时按新的重搜。</summary>
-    private void RefreshIfIdle(int minLength)
+    private void RefreshIfIdle(int minLength, bool whenBare = false)
     {
-        if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal && Query.Trim().Length >= minLength)
+        if (_shown && !UserMovedSelection && _armed is null && Mode == LauncherMode.Normal &&
+            (Query.Trim().Length >= minLength || (whenBare && IsShowingHome && Results.Count == 0)))
         {
             Search(Query);
             ResultsChanged(null);
@@ -281,6 +290,7 @@ internal sealed partial class LauncherModel
 
     public void Search(string query)
     {
+        _bareHome &= query == Query;
         Query = query;
         _armed = null;
         _forgotten = null;
@@ -289,6 +299,12 @@ internal sealed partial class LauncherModel
         // 「命令」表（PLAN-v18 L2）：改过的别名换回原关键词交给原来那一套；原关键词改掉 / 关掉的那几条挡住
         _commands = LauncherCommandTable.FromStored(SettingsService.Current.LauncherCommandAliases, SettingsService.Current.LauncherCommandsOff);
         var (canonical, blocked) = LauncherCommandTable.Canonical(query, _commands);
+        // 中文叫法接空格（「退出 微信」「端口 3000」「文件 报告」，PLAN-v29 L2）：被脚本、网页搜索关键词、整句对得上的应用占着时让给它们
+        if (LauncherCommandTable.Spoken(canonical, _commands) is { } spoken && !SpokenTaken(query))
+        {
+            canonical = spoken;
+        }
+
         _blocked = blocked;
         var (mode, terms) = LauncherCommands.Classify(canonical);
         if (mode != LauncherMode.Normal && !char.IsWhiteSpace(canonical.FirstOrDefault()) &&
@@ -844,6 +860,19 @@ internal sealed partial class LauncherModel
                 : Restore(LauncherUsageStore.KindFromText(row.Kind), row.Target, row.Title));
         var (items, favoriteCount) = LauncherHome.Merge(VisibleFavorites(), frequent);
         FavoriteCount = favoriteCount;
+        _suggestsApps = false;
+        // 还原得出来的常用一条都没有（新装、清空过）：「常用」先列系统记的最近运行的应用（PLAN-v29 L1，mac a200851e），用过一次就换成自己的记录；
+        // 这次呼出里移除过常用的不换（删掉最后一条时首页突然冒出另一列会吓人）
+        if (SettingsService.Current.LauncherShowsFrequent && items.Count == favoriteCount && !_bareHome && AppCatalog.Instance is { } catalog)
+        {
+            var picks = LauncherHome.MostUsedApps(catalog.Apps, LauncherHome.RecentLimit + items.Count, Environment.ProcessPath)
+                .Where(app => items.All(item => item.Id != app.Id))
+                .Take(Math.Max(0, LauncherHome.RecentLimit - items.Count))
+                .ToList();
+            _suggestsApps = picks.Count > 0;
+            items.AddRange(picks);
+        }
+
         return items;
     }
 
@@ -1447,6 +1476,13 @@ internal sealed partial class LauncherModel
             return;
         }
 
+        // Ctrl+K 里按过「强制退出」的应用（PLAN-v29 L2）：这一下 Enter 是确认
+        if (item.Kind == LauncherKind.App && _armed is { CommandKey: false } armedApp && armedApp.Id == item.Id)
+        {
+            Control(item, LauncherMode.ForceQuit);
+            return;
+        }
+
         switch (item.Kind)
         {
             case LauncherKind.Calculation:
@@ -1503,6 +1539,10 @@ internal sealed partial class LauncherModel
                 {
                     // 「认不出时间」那一行：只响一声，改一下再建。
                     Beep();
+                }
+                else if (item.Target == ReminderLauncher.RepeatTarget)
+                {
+                    OpenRepeatingReminder(item);
                 }
                 else if (FileSearchHints.IsHint(item.Target))
                 {
@@ -2017,7 +2057,7 @@ internal sealed partial class LauncherModel
     /// <summary>空查询里「常用」那一组的（收藏的不算）：Ctrl+Delete 能移除。</summary>
     public bool IsCommon(LauncherItem item)
     {
-        if (!IsShowingHome || !item.Kind.IsRecorded())
+        if (!IsShowingHome || !item.Kind.IsRecorded() || _suggestsApps)
         {
             return false;
         }
@@ -2085,6 +2125,7 @@ internal sealed partial class LauncherModel
         }
 
         var rows = store.Forget(item);
+        _bareHome = true;
         Search(Query);
         _forgotten = (item, rows);
         ResultsChanged(null);
@@ -2101,6 +2142,7 @@ internal sealed partial class LauncherModel
         }
 
         LauncherUsageStore.Instance?.Restore(forgotten.Rows);
+        _bareHome = false;
         Search(Query);
         ResultsChanged(forgotten.Item.Id);
         Announce("已撤销移除");
@@ -2126,6 +2168,12 @@ internal sealed partial class LauncherModel
                 confirming || mode is LauncherMode.Kill or LauncherMode.ForceQuit);
         }
 
+        // Ctrl+K 里按过「强制退出」的应用（PLAN-v29 L2）
+        if (item.Kind == LauncherKind.App && confirming)
+        {
+            return ("确认强制退出", Glyphs.Error, true);
+        }
+
         if (RevealsOnReturn(item))
         {
             return ("在资源管理器中显示", Glyphs.Folder, false);
@@ -2143,6 +2191,12 @@ internal sealed partial class LauncherModel
         if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.HintTarget)
         {
             return ("改一下再建", Glyphs.Edit, false);
+        }
+
+        // 「提醒 每天9点 吃药」（PLAN-v29 E1，mac 4322f41d）
+        if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.RepeatTarget)
+        {
+            return ("在设置里确认", Glyphs.Clock, false);
         }
 
         // 状态那一行「进入状态屏」；要参数的脚本只打了关键词时「补全关键词」，必填的没填够「先填参数」（mac primaryAction，REVIEW R92）
@@ -2270,6 +2324,9 @@ internal sealed partial class LauncherModel
         {
             actions.Add(new PaletteItem("在终端中打开", Glyphs.CommandPrompt, 1, () => OpenInTerminal(item), "Ctrl+T"));
         }
+
+        // 1 正在运行的应用（PLAN-v29 L2）：退出、最小化、强制退出（LauncherModel.Verbs.cs）
+        actions.AddRange(RunningAppActions(item));
 
         // 2 复制（计算结果的 Ctrl+C 和 Ctrl+Enter 一样，不重复列）。
         // 计算结果、ip 的 Ctrl+C 和 Ctrl+Enter 一样，不重复列。

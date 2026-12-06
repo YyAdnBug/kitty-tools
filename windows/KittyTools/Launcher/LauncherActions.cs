@@ -1,8 +1,10 @@
 // 启动器里本 App 自己的动作（PLAN-v9-launcher R12 = PLAN-v9 L8，照 mac LauncherItem.actions）：和托盘菜单同名同序——
 // 剪贴板历史、暂停记录剪贴板（副标题写正在记录 / 已暂停）、片段（PLAN-v29 C1）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
-// 识字、截图历史、钉住剪贴板内容、隐藏 / 显示全部钉图和关闭全部钉图（有钉图时，PLAN-v9 S10）、录屏、录音｜打开主界面（PLAN-v10 §5）、设置、快捷键速查表、
+// 识字、截图历史、钉住剪贴板内容、隐藏 / 显示全部钉图和关闭全部钉图（有钉图时，PLAN-v9 S10）、录屏、录音｜便签（快速记一条、新建便签、全部便签、
+// 屏幕边缘的便签、记下选中的字 PLAN-v29 N1）｜打开主界面（PLAN-v10 §5）、设置、快捷键速查表、
 // 关于 Kitty Tools、检查更新（有新版本时「更新到 x」）、退出 Kitty Tools。
 // 关着的功能那一节不列（Feature）；启动器自己、划词翻译不列（点了启动器，原来的程序就不在前台了，取不到选中的字，同托盘 G1）。
+// 记下选中的字照 mac 列着（PLAN-v29 N1）：启动器收起时把前台还给原来的程序，200 ms 后再取字（StartLater）——它要的只是那段字，不怕前台换过一次。
 // 副标题只写「Kitty Tools」，英文名和拼音只进匹配；对得上全局快捷动作的，选中时右边显示它的键帽。
 // 退出排在最后（同系统命令），避免回车误退；退出不记使用。老的 9 个 id 不改（使用记录按 id 累计）。
 // 状态屏（PLAN-v12 N5，mac LauncherItem.statusPreset）：每个状态一行，id 是「statusScreen:」+ 状态的 id（收藏按它认），标题是状态的标题、
@@ -37,6 +39,9 @@ internal static class LauncherActions
     public const string NoteNew = "action:note-new";
     public const string NoteAll = "action:note-all";
     public const string NoteDeck = "action:note-deck";
+
+    /// <summary>记下选中的字（PLAN-v29 N1，mac 内置动作 noteFromSelection）：启动器收起、前台还回去之后取字。</summary>
+    public const string NoteFromSelection = "action:note-from-selection";
     public const string KeepAwake = "action:keep-awake";
     public const string Home = "action:home";
     public const string Settings = "action:settings";
@@ -136,6 +141,9 @@ internal static class LauncherActions
             items.Add(Item(new(NoteNew, "新建便签", "New Note Sticky", FeatureIcons.NotesNew, "notes", HotKeyActions.NoteNew)));
             items.Add(Item(new(NoteAll, "全部便签", "All Notes Sticky", FeatureIcons.Notes, "notes", HotKeyActions.NoteAll)));
             items.Add(Item(new(NoteDeck, "屏幕边缘的便签", "Notes Edge Deck Sticky", FeatureIcons.Notes, "notes", HotKeyActions.NoteDeck)));
+            // 搜「便签」「划词」「选中」都找得到（同 mac LauncherItem 给它的搜索词）
+            items.Add(Item(new(NoteFromSelection, "记下选中的字", "Note Selected Text Selection", Glyphs.NoteFromSelection, "notes",
+                HotKeyActions.NoteFromSelection, new[] { "便签", "划词", "选中", "记成便签" })));
         }
 
         // 提醒（mac 内置动作 reminderNew，排在状态屏前面）：同它的快捷键，打开启动器填好「提醒 」（REVIEW R92）
@@ -205,7 +213,7 @@ internal static class LauncherActions
         Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or PinClipboard or PinsToggle or PinsClose
             or Record or Audio => "capture",
         Shortcuts => "shortcut",
-        NoteCapture or NoteNew or NoteAll or NoteDeck => "notes",
+        NoteCapture or NoteNew or NoteAll or NoteDeck or NoteFromSelection => "notes",
         ReminderNew => "reminders",
         ScriptNew or ScriptGuide => "launcher",
         KeepAwake => "keepAwake",
@@ -241,6 +249,7 @@ internal static class LauncherActions
         NoteCapture => FeatureIcons.NotesCapture,
         NoteNew => FeatureIcons.NotesNew,
         NoteAll or NoteDeck => FeatureIcons.Notes,
+        NoteFromSelection => Glyphs.NoteFromSelection,
         KeepAwake => FeatureIcons.KeepAwake,
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
         _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => FeatureIcons.KeepAwake,
@@ -324,6 +333,10 @@ internal static class LauncherActions
                 break;
             case NoteAll:
                 NotesWindow.ShowWindow();
+                break;
+            case NoteFromSelection:
+                // 先收起启动器、把前台还给原来的程序，再取它选中的字
+                StartLater(NotesHost.NoteFromSelection);
                 break;
             case KeepAwake:
                 KeepAwakeHost.Toggle();

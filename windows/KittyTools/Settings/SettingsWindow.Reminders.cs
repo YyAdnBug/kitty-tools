@@ -2,6 +2,8 @@
 // 一行摘要「工作日 9:00–18:00 每 60 分钟 · 轻提醒」+ 开关；点一行编辑，右键 编辑… / 上移 / 下移 / 删除，下面「＋」新提醒 / 恢复示例提醒）｜
 // 「稍后」推多久。编辑是一张对话框：标题、说明、图标、什么时候（一次 / 每周 / 每月 / 间隔）、怎么提醒（+ 全屏多久自己收 / 进哪个状态）、声音、催促。
 // 下一次什么时候响写在每行的摘要里不写（mac 也只写规则）；启动器「提醒 …」、托盘「提醒」子菜单另有入口（第 6 批）。
+// 还没存的一条（PLAN-v29 E1，启动器「提醒 每天9点 吃药」认出的重复提醒，mac ReminderDetail 的 fresh）：照它推进详情页，页头下面「添加」「取消」，
+// 点「添加」才进列表，「取消」、返回、换页什么都不留。状态屏关着时「进入状态屏」那一档灰着、旁边「打开」（PLAN-v29 E4，mac P6）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -17,6 +19,9 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
+    /// <summary>推进到详情页、还没存的那一条（PLAN-v29 E1）：改的只记在这一份上，点「添加」才进列表；回列表就扔掉。</summary>
+    private Reminder? _pendingReminder;
+
     private void BuildReminders()
     {
         _content.Children.Add(Header("提醒", "到点提醒你，时间和方式你来定"));
@@ -27,6 +32,13 @@ internal sealed partial class SettingsWindow
         // 详情页（PLAN-v23 E1）：那一条还在就推进它，不在了（被删、同步换掉）回列表
         if (_detail is { Page: "reminders" } open)
         {
+            if (_pendingReminder is { } pending && pending.Id == open.Id)
+            {
+                _content.Children.Clear();
+                BuildReminderDetail(pending, unsaved: true);
+                return;
+            }
+
             if (reminders.FirstOrDefault(item => item.Id == open.Id) is { } shown)
             {
                 _content.Children.Clear();
@@ -36,6 +48,8 @@ internal sealed partial class SettingsWindow
 
             _detail = null;
         }
+
+        _pendingReminder = null;
 
         void Persist(List<Reminder> next)
         {
@@ -182,18 +196,32 @@ internal sealed partial class SettingsWindow
     /// <summary>打开某一条的详情（REVIEW R100，mac openReminder）。ShowPage 之后调；找不到那一条（刚被删）时只停在列表。</summary>
     internal void OpenReminder(string id)
     {
-        if (_currentPage == "reminders" && Reminders.Load(SettingsService.Current.Reminders).Any(item => item.Id == id))
+        // 开着对话框（删除确认、编辑）时不推（PLAN-v29 E5，mac 1df3d20b）：推进去会把底下那页连同对话框一起换掉
+        if (_currentPage == "reminders" && !HasOpenPopups() && Reminders.Load(SettingsService.Current.Reminders).Any(item => item.Id == id))
         {
             OpenDetail("reminders", id);
         }
     }
 
+    /// <summary>推进一条还没存的（PLAN-v29 E1，mac openNewReminder）。ShowPage 之后调；开着对话框时不推（E5）。</summary>
+    internal void OpenNewReminder(Reminder draft)
+    {
+        if (_currentPage != "reminders" || HasOpenPopups())
+        {
+            return;
+        }
+
+        _pendingReminder = draft;
+        OpenDetail("reminders", draft.Id);
+    }
+
     /// <summary>
     /// 一条提醒的详情页（PLAN-v23 E1 + REVIEW R101，照 mac ReminderDetail）：页头写标题和下一次 / 有问题的橙字；
     /// 标题、说明 ｜ 图标 ｜ 时间（重复 = 一次 / 每天 / 工作日 / 每周 / 每月 / 每隔一阵，各带一句脚注）｜ 提醒方式 ｜ 声音和催促 ｜ 删除。
-    /// 改了就存（SaveDetailSoon）；标题空着时页头橙字、存的标题留原来的。
+    /// 改了就存（SaveDetailSoon）；标题空着时页头橙字、存的标题留原来的。unsaved（PLAN-v29 E1）：还没存的那一条，页头下面「添加」「取消」、
+    /// 改的只记在 _pendingReminder 上，没有删除。
     /// </summary>
-    private void BuildReminderDetail(Reminder stored)
+    private void BuildReminderDetail(Reminder stored, bool unsaved = false)
     {
         var zone = TimeZoneInfo.Local;
         var draft = stored.Copy();
@@ -204,6 +232,28 @@ internal sealed partial class SettingsWindow
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var headerIcon = new ContentControl { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Center };
         var (headerTitle, hint) = AddDetailHeader("提醒", stored.Title, headerIcon);
+        Button? addButton = null;
+        if (unsaved)
+        {
+            // 还没存的（启动器认出来的重复提醒）：看一眼再点「添加」，「取消」不留东西（mac 页头行尾的「添加」；Windows 另给「取消」）
+            addButton = new Button { Content = "添加", Style = Theme.Style("AccentButtonStyle") };
+            addButton.Click += (_, _) => AddPendingReminder();
+            var cancel = new Button { Content = "取消" };
+            cancel.Click += (_, _) =>
+            {
+                ReminderSound.StopPreview();
+                _pendingReminder = null;
+                CloseDetail();
+            };
+            _content.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Margin = new Thickness(0, 0, 0, 8),
+                Children = { addButton, cancel },
+            });
+        }
+
         var title = new TextBox { Header = "标题", Text = draft.Title, PlaceholderText = "如 喝水", MaxLength = Reminders.MaxTitle };
         var detail = new TextBox { Header = "说明", Text = draft.Detail ?? string.Empty, PlaceholderText = "可不填", MaxLength = Reminders.MaxDetail };
 
@@ -312,6 +362,26 @@ internal sealed partial class SettingsWindow
         var alerts = Reminders.AlertChoices(draft.Alert, Features.IsOn(Feature.StatusScreen));
         // 提醒方式、声音同 mac 的分段
         var alert = SettingsUi.Choice("提醒方式", alerts.Select(Reminders.AlertTitle).ToArray(), Math.Max(0, Array.IndexOf(alerts, draft.Alert)));
+        // 状态屏关着（PLAN-v29 E4，mac P6 插件没添加时灰着 +「添加」）：分段里没有「进入状态屏」，下面一行灰字 +「打开」，打开后留在这一页
+        var statusOff = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 4, 0, 4), Visibility = Visibility.Collapsed };
+        if (!Features.IsOn(Feature.StatusScreen))
+        {
+            var turnOn = new Button { Content = "打开" };
+            AutomationProperties.SetName(turnOn, "打开状态屏");
+            turnOn.Click += (_, _) =>
+            {
+                Features.Set(Feature.StatusScreen, true);
+                BuildPage("reminders");
+            };
+            statusOff.Children.Add(new TextBlock
+            {
+                Text = Reminders.AlertTitle(Reminder.Status),
+                Foreground = Theme.SecondaryText(),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            statusOff.Children.Add(turnOn);
+            statusOff.Visibility = Visibility.Visible;
+        }
         var alertNote = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
         var fullSeconds = new ComboBox
         {
@@ -439,17 +509,21 @@ internal sealed partial class SettingsWindow
         AddDetailSection(null, title, detail, SettingsUi.Footnote($"标题最多 {Reminders.MaxTitle} 个字，说明最多 {Reminders.MaxDetail} 个字。"));
         AddDetailSection("图标", iconRow);
         AddDetailSection("时间", kind, date, monthDay, every, daysRow, allDay, time, until, timeNote);
-        AddDetailSection("提醒方式", alert.View, fullSeconds, status, alertNote);
+        AddDetailSection("提醒方式", alert.View, statusOff, fullSeconds, status, alertNote);
         AddDetailSection("声音和催促", sound.View, chime, chimeNote, nag, nagCustom,
             SettingsUi.Footnote("没点「知道了」或「稍后」就再响一次，第 3 次换成全屏，之后不再催。声音只响一遍，自己选的文件最多放 30 秒。"));
-        AddDetailDelete("删除", !Reminders.IsPristine(stored), $"删除「{stored.Title}」？", "自己加的、改过的提醒删掉就找不回来了。", () =>
+        // 还没存的没有可删的（「取消」就不留，mac 同）
+        if (!unsaved)
         {
-            ReminderSound.StopPreview();
-            var settings = SettingsService.Current;
-            settings.Reminders = Reminders.Sanitized(Reminders.Removing(stored.Id, Reminders.Load(settings.Reminders)));
-            SaveOwn();
-            BuildPage("reminders");
-        });
+            AddDetailDelete("删除", !Reminders.IsPristine(stored), $"删除「{stored.Title}」？", "自己加的、改过的提醒删掉就找不回来了。", () =>
+            {
+                ReminderSound.StopPreview();
+                var settings = SettingsService.Current;
+                settings.Reminders = Reminders.Sanitized(Reminders.Removing(stored.Id, Reminders.Load(settings.Reminders)));
+                SaveOwn();
+                BuildPage("reminders");
+            });
+        }
 
         // 换重复方式（mac repeating）：每天 / 工作日改勾那几天，换回每周只勾今天，换成一次而时间过了给下一个整点
         kind.SelectionChanged += (_, _) =>
@@ -585,8 +659,20 @@ internal sealed partial class SettingsWindow
             headerTitle.Text = saving.Title;
             hint.Text = problem ?? Reminders.Summary(saving, DateTime.UtcNow, zone, statusTitle);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
+            if (addButton is not null)
+            {
+                addButton.IsEnabled = problem is null && Reminders.Load(SettingsService.Current.Reminders).Count < Reminders.MaxCount;
+            }
+
             if (!ready)
             {
+                return;
+            }
+
+            if (unsaved)
+            {
+                // 还没存：改的只记在这一份上（换主题、同步重建这一页时照它画），点「添加」才进列表
+                _pendingReminder = saving;
                 return;
             }
 
@@ -629,5 +715,24 @@ internal sealed partial class SettingsWindow
         changed = Refresh;
         SelectIcon(draft.Symbol);
         ready = true;
+    }
+
+    /// <summary>「添加」（PLAN-v29 E1）：还没存的那一条进列表、回列表；满了（这期间别处加满的）响一声不加。</summary>
+    private void AddPendingReminder()
+    {
+        ReminderSound.StopPreview();
+        var settings = SettingsService.Current;
+        var list = Reminders.Load(settings.Reminders);
+        if (_pendingReminder is not { } adding || list.Count >= Reminders.MaxCount)
+        {
+            SystemSound.Beep();
+            return;
+        }
+
+        settings.Reminders = Reminders.Sanitized(Reminders.Adding(adding, list));
+        _pendingReminder = null;
+        _detail = null;
+        SaveOwn();
+        BuildPage("reminders");
     }
 }

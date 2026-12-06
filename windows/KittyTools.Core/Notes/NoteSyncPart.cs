@@ -8,7 +8,7 @@
 //    那几条去掉旧编号那一格、记一笔新编号的改动，先落盘再记新编号），**要在写出去之前做**；
 // 5. Round → Stop 就停；刹车（Trashing 超过上次点「继续」时的条数）就停下来问；
 // 6. 正在编辑的先不换（Editing：拿着焦点的编辑器里的、挂着没确认组字的），也先不写出去；
-// 7. Apply（仓库 ApplySync + 落盘）；没落下去就停、不写；
+// 7. Apply（仓库 ApplySync + 落盘）；没落下去就停、不写；冲突另存了一版就说一声（Copied，带「查看」）；
 // 8. Publish 出写的计划（图片两头补齐、共用 images/ 里满期没人引用的删：账在便签库的 note_meta）；
 // 9. 写（线程池上）：便签文件、要删的、erased.json、图片——都先写临时名再改名；device.json 由 SyncRunner 最后写；
 // 10. 写成了的告诉仓库（Published）；拿下来的图告诉编辑器（ImagesArrived）。
@@ -42,6 +42,12 @@ public sealed class NoteSyncPart
 
     /// <summary>这几条写进同步文件夹了。</summary>
     public Action<IReadOnlyCollection<string>>? Published { get; init; }
+
+    /// <summary>
+    /// 两台改了同一条、输的那一版另存进了「最近删除」（这一轮新出现的；几条的给第一条的编号）：提示里带「查看」打开它
+    /// （PLAN-v29 N2，mac NoteSyncer.reveal，4322f41d）。
+    /// </summary>
+    public Action<string>? Copied { get; init; }
 
     /// <summary>这几张图从同步文件夹拿下来了。</summary>
     public Action<IReadOnlySet<Guid>>? ImagesArrived { get; init; }

@@ -372,6 +372,12 @@ internal sealed partial class SettingsWindow
     /// <summary>启动器「新建脚本」：停在脚本命令那一页、弹新建的小表单（同 mac 的 NewScriptSheet 从启动器打开）。</summary>
     internal void NewScriptFromLauncher()
     {
+        // 开着对话框时不推子页、不再弹一个（PLAN-v29 E5；同一时刻只能开一个 ContentDialog）
+        if (HasOpenPopups())
+        {
+            return;
+        }
+
         OpenLauncherSubpage("scripts");
         _ = NewScriptAsync();
     }

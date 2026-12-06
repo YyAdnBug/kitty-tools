@@ -200,6 +200,34 @@ public sealed class ReminderState
            Marks.All(pair => other.Marks.TryGetValue(pair.Key, out var mark) && mark.At.Equals(pair.Value.At) &&
                              mark.Schedule.SameAs(pair.Value.Schedule));
 
+    /// <summary>这几条的记录（处理到哪一刻、推到几点）：撤销「知道了」时原样放回（PLAN-v29 E2，mac ReminderState.records，4322f41d）。</summary>
+    public ReminderState Records(IReadOnlySet<string> ids)
+    {
+        var copy = Copy();
+        return new ReminderState
+        {
+            Marks = copy.Marks.Where(pair => ids.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+            Snoozed = copy.Snoozed.Where(pair => ids.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+        };
+    }
+
+    /// <summary>放回 Records 存下的、ids 里那几条的记录（推后过的连推到的时刻一起回来，不然回到原来的时刻、当场就响）。</summary>
+    public ReminderState Restoring(ReminderState part, IReadOnlySet<string> ids)
+    {
+        var next = Copy();
+        foreach (var (id, mark) in part.Marks.Where(pair => ids.Contains(pair.Key)))
+        {
+            next.Marks[id] = new ReminderMark { At = mark.At, Schedule = mark.Schedule.Copy() };
+        }
+
+        foreach (var (id, at) in part.Snoozed.Where(pair => ids.Contains(pair.Key)))
+        {
+            next.Snoozed[id] = at;
+        }
+
+        return next;
+    }
+
     /// <summary>时钟往回调多少秒以内不算（对时的几秒、几十秒；PLAN-v26 E1，同 mac 0.10.1 E5）。</summary>
     public const double ClockSlack = 60;
 

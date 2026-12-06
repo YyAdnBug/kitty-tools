@@ -50,7 +50,7 @@ public sealed partial class LauncherPanel : UserControl
         InitializeComponent();
         SearchLineControl.ExtendHairline();
         SearchBox.PlaceholderText = Placeholder;
-        AutomationProperties.SetName(SearchBox, "搜索应用、网址、命令或文件");
+        AutomationProperties.SetName(SearchBox, Placeholder);
         SearchBox.TextChanged += OnSearchTextChanged;
         AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: true);
         AddHandler(UIElement.KeyUpEvent, new KeyEventHandler(OnKeyUp), handledEventsToo: true);
@@ -133,7 +133,8 @@ public sealed partial class LauncherPanel : UserControl
     /// <summary>内容高度变了（DIP，是否带动画）：浮层窗口据此改高度、顶边不动。</summary>
     public event Action<double, bool>? HeightRequested;
 
-    private const string Placeholder = "搜索应用、网址、命令或文件";
+    /// <summary>搜索框的占位（PLAN-v29 L1，mac a200851e「搜索 App、算式；空格开头搜文件」，App 在 Windows 上叫应用）。</summary>
+    private const string Placeholder = "搜索应用、算式；空格开头搜文件";
 
     private TextBox SearchBox => SearchLineControl.Box;
 

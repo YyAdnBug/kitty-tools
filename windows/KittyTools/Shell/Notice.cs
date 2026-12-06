@@ -13,6 +13,8 @@
 // 只换我们自己的提示，不碰系统通知（I5）；全屏不另做（I4）。设置改了 ApplyPosition 关掉重建。
 // 挂着（Pin，PLAN-v12 N6 提醒的轻提醒，mac Island.pin）：不自己收，等点按钮或 ×（× = dismiss，「知道了」）；别处来的提示照常出，
 // 它收起之后挂着的那条再露出来；Nudge = 再出一次、左右晃一下（催促）；Unpin 撤下。
+// 挂着的那条跟着指针换屏（PLAN-v29 E3，mac Island.followPointer，issue #51）：边框亮在每块屏上，能关它的提示却只在到点那一刻指针所在的屏上；
+// 露着时每秒看一眼指针在哪块屏，换了（或原来那块屏拔掉了）就挪过去，鼠标在提示上时不挪。全屏时本来就不藏（I4：置顶的小窗照常出）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -159,6 +161,9 @@ internal sealed unsafe partial class NoticeHost
     private readonly ProgressBar _progressBar;
     private readonly HWND _hwnd;
     private readonly DispatcherQueueTimer _hideTimer;
+
+    /// <summary>挂着的那条露着时每秒看一眼指针换没换屏（E3）。</summary>
+    private readonly DispatcherQueueTimer _follow;
 
     private bool _visible;
 
@@ -331,6 +336,11 @@ internal sealed unsafe partial class NoticeHost
         _hideTimer = _window.DispatcherQueue.CreateTimer();
         _hideTimer.IsRepeating = false;
         _hideTimer.Tick += (_, _) => Hide();
+        // ponytail: 每秒轮询一次指针（只在挂着的那条露着时转）；要更跟手就挂鼠标钩子，不值得
+        _follow = _window.DispatcherQueue.CreateTimer();
+        _follow.Interval = TimeSpan.FromSeconds(1);
+        _follow.IsRepeating = true;
+        _follow.Tick += (_, _) => FollowPointer();
     }
 
     /// <summary>马上收起正露着的这一条（延时截图到点：提示不能进冻结帧）。挂着的那条（Pin）不动。</summary>
@@ -426,6 +436,15 @@ internal sealed unsafe partial class NoticeHost
             Reveal();
         }
 
+        if (_showingPin)
+        {
+            _follow.Start();
+        }
+        else
+        {
+            _follow.Stop();
+        }
+
         if (_hovered)
         {
             // 悬停着（进行中那条原地换了结果）：计时停着，离开时再走。
@@ -459,7 +478,7 @@ internal sealed unsafe partial class NoticeHost
     /// 展开时底边不动往上长（H10）。窗口带系统边框，客户区比窗口小一圈，按客户区算再把边框加回去。
     /// 灵动岛样式：工作区顶部居中、离上沿 8，展开时顶边不动往下长；真胶囊收着时圆角是高的一半，展开成卡片是 20。
     /// </summary>
-    private void Place(bool expanded)
+    private void Place(bool expanded, bool atCursor = false)
     {
         ApplyLayout(expanded: false);
         _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
@@ -473,7 +492,7 @@ internal sealed unsafe partial class NoticeHost
             height = Math.Clamp(_content.DesiredSize.Height, RowHeight, MaxCardHeight);
         }
 
-        var display = _visible ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
+        var display = _visible && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
         var scale = display.Scale;
         var frameX = Math.Max(0, _window.AppWindow.Size.Width - _window.AppWindow.ClientSize.Width) / scale;
         var frameY = Math.Max(0, _window.AppWindow.Size.Height - _window.AppWindow.ClientSize.Height) / scale;
@@ -770,10 +789,29 @@ internal sealed unsafe partial class NoticeHost
         DwmSetWindowAttribute((IntPtr)_hwnd.Value, 13 /* DWMWA_CLOAK */, ref value, sizeof(int));
     }
 
+    /// <summary>挂着的那条露着、指针换了屏（或那块屏拔掉了）：挪到指针那块屏上重新摆（E3）。鼠标在提示上时不挪。</summary>
+    private void FollowPointer()
+    {
+        if (!_visible || !_showingPin || _hovered)
+        {
+            return;
+        }
+
+        // 那块屏拔掉了：系统不一定把这扇工具窗挪回来，中心点不在任何一块屏上就算丢了
+        var position = _window.AppWindow.Position;
+        var size = _window.AppWindow.Size;
+        var lost = !Displays.IsOnScreen(position.X + size.Width / 2, position.Y + size.Height / 2);
+        if (lost || Displays.AtCursor() != Displays.AtWindow(_hwnd))
+        {
+            Place(expanded: false, atCursor: true);
+        }
+    }
+
     /// <summary>收起：交给系统（DWM 给窗口自己的淡出）。</summary>
     private void Hide()
     {
         _hideTimer.Stop();
+        _follow.Stop();
         _window.AppWindow.Hide();
         // 还藏着就收了：不再等帧，下次露面重新隐身。
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;

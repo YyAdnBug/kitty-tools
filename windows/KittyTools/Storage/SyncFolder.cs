@@ -619,6 +619,9 @@ internal sealed partial class Syncer
             SwitchDevice = store.SwitchDevice,
             Apply = store.ApplySync,
             Published = ids => store.Book.Published(ids),
+            // 冲突另存了一版（PLAN-v29 N2，mac 4322f41d）：「查看」在全部便签窗口的「最近删除」里选中它
+            Copied = id => NoticeHost.Show("两台电脑改了同一条便签", "另一版放进了「最近删除」", NoticeTone.Normal,
+                new NoticeAction("查看", () => NotesWindow.ShowNote(id), Opens: true)),
             ImagesArrived = NoteEditing.ImagesArrived,
             ImagesDirectory = store.Images?.Directory,
             ReadLedger = () => store.Meta(NoteSyncFolder.ImageLedgerKey),

@@ -4,6 +4,7 @@
 // 不列本 App 和它起的子进程。kill 不列有窗口的程序（它们在 quit 里，同 mac 不列程序坞里的 App）；
 // quit / forcequit 不列资源管理器（关掉它 = 任务栏、桌面一起没了，同 mac 的访达只能隐藏）。
 // ponytail: 商店应用的窗口挂在 ApplicationFrameHost 名下，一个进程装着好几个应用，先不列；要列得按窗口拆行。
+// 应用那一行的 Ctrl+K（退出 / 最小化 / 强制退出，PLAN-v29 L2）按 exe 路径找它在不在运行（RunningApp）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -168,6 +169,30 @@ internal static unsafe partial class RunningProcesses
             keyword);
 
     private static string WindowsDirectory => Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+    /// <summary>
+    /// 启动器应用那一行的 Ctrl+K（PLAN-v29 L2，mac SystemCommands.running(at:)）：这个 exe 正在运行、有应用窗口时是那个进程，没有给 null。
+    /// 本 App 自己、商店应用（不是 .exe 的目标；窗口挂在 ApplicationFrameHost 名下）不算。UI 线程上调：只枚举窗口、查有窗口的那几个进程的路径。
+    /// </summary>
+    public static LauncherProcess? RunningApp(string? exe)
+    {
+        if (string.IsNullOrEmpty(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        foreach (var (pid, _) in AppWindows())
+        {
+            if (ClipboardFormats.ProcessImage((uint)pid) is { } path && string.Equals(path, exe, StringComparison.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileNameWithoutExtension(path);
+                var label = ClipboardFormats.DisplayName(path);
+                return new LauncherProcess(pid, name, string.IsNullOrWhiteSpace(label) ? name : label, 0, Array.Empty<int>(), true, path);
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>退出：给它每一扇应用窗口发 WM_CLOSE（有没存的内容它自己会问）。成功返回 null，否则给用户看的原因。</summary>
     public static string? Quit(int pid)

@@ -31,6 +31,9 @@ public sealed class NoteSyncRunnerTests
 
         public List<(HashSet<string> Ids, string Old, string Fresh)> Switches { get; } = new();
 
+        /// <summary>冲突另存的那一版说过几次、是哪一条（PLAN-v29 N2）。</summary>
+        public List<string> Copied { get; } = new();
+
         public NoteSyncPart Part => new()
         {
             Flush = () =>
@@ -54,6 +57,7 @@ public sealed class NoteSyncRunnerTests
                 return true;
             },
             Published = ids => Book.Published(ids),
+            Copied = id => Copied.Add(id),
             Zone = TimeZoneInfo.Utc,
         };
 
@@ -129,6 +133,9 @@ public sealed class NoteSyncRunnerTests
             Assert.AreEqual("B 的（后改）", b.Book.Find(note.Id)?.Body);
             CollectionAssert.AreEqual(new[] { "A 的" }, a.Book.Trashed.Select(item => item.Body).ToArray());
             Assert.AreEqual(Contents(a.Book), Contents(b.Book), "几台各自另存的是同一条（编号由那一版推出来）");
+            // 另存了一版：各说一次，「查看」打开的就是「最近删除」里那一条；之后几轮不再说（PLAN-v29 N2，mac 4322f41d）
+            CollectionAssert.AreEqual(new[] { a.Book.Trashed[0].Id }, a.Copied);
+            CollectionAssert.AreEqual(new[] { a.Book.Trashed[0].Id }, b.Copied);
         }
         finally
         {

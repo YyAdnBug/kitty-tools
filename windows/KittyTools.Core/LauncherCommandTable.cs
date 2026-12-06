@@ -5,6 +5,7 @@
 // 跟着导出导入）：没改过的跟着新版的默认走。提醒、汇率的默认别名是英文 remind、currency（中文「提醒」「汇率」、tx、huilv 照旧认）。
 // 内置命令的解析各有各的（LauncherCommands.Classify、ReminderPhrase、ExchangeRates…），不为别名改它们：搜索一开头把「别名 …」换回
 // 「原关键词 …」交给原来那一套（Canonical），原关键词已经改掉 / 关掉的那几条记在 Blocked 里，各解析处按它挡掉。
+// 中文叫法接空格（「退出 微信」「端口 3000」）在 Canonical 之后换成英文关键词（Spoken，PLAN-v29 L2）。
 namespace KittyTools.Core;
 
 public sealed record LauncherBuiltIn(string Id, string Title, string Keyword, string Glyph);
@@ -155,6 +156,45 @@ public static class LauncherCommandTable
         }
 
         return (rewritten ?? query, blocked);
+    }
+
+    /// <summary>
+    /// 中文叫法后面接空格也当关键词（PLAN-v29 L2，mac LauncherCommands.spoken，18347b49）：「退出 微信」→「quit 微信」、「端口 3000」→「port 3000」、
+    /// 「文件 报告」→「open 报告」。叫法是提示行另外认的那几个（LauncherCommands.Aliases）里带汉字的——全拼不算（tuichu 是退出也是推出）。
+    /// 那条关掉了、别名改过或清空了的不认（改了以后旧词不再认）。在 Canonical 之后调；脚本、网页搜索关键词、整句对得上的应用优先，由调用方先看。
+    /// </summary>
+    public static string? Spoken(string query, LauncherCommandSettings settings)
+    {
+        var tokenLength = query.TakeWhile(ch => !char.IsWhiteSpace(ch)).Count();
+        if (tokenLength == 0 || tokenLength == query.Length)
+        {
+            return null;
+        }
+
+        var word = LauncherMatch.Fold(query[..tokenLength]);
+        if (word.All(char.IsAscii))
+        {
+            return null;
+        }
+
+        LauncherMode[] verbs =
+        {
+            LauncherMode.Quit, LauncherMode.Hide, LauncherMode.ForceQuit, LauncherMode.Kill, LauncherMode.Port,
+            LauncherMode.FileSearch, LauncherMode.FileFind,
+        };
+        foreach (var mode in verbs)
+        {
+            if (!LauncherCommands.Aliases(mode).Contains(word))
+            {
+                continue;
+            }
+
+            var keyword = LauncherCommands.Keyword(mode);
+            var id = "builtin:" + keyword;
+            return settings.IsOn(id) && settings.Alias(id, keyword) == keyword ? keyword + query[tokenLength..] : null;
+        }
+
+        return null;
     }
 
     /// <summary>提示行是哪条内置命令的（Target：system-kill、file-open、translate-fy、reminder-new、currency）。</summary>

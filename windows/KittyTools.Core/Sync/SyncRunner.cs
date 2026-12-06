@@ -534,6 +534,18 @@ public sealed class SyncRunner(
         }
 
         var after = part.Notes();
+        // 冲突另存了一版（PLAN-v29 N2，mac 4322f41d D7）：这一轮新出现、落下去了的第一条，提示里「查看」打开它
+        if (part.Copied is { } copied)
+        {
+            var before = local.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
+            var present = after.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
+            if (round.Merges.Values.SelectMany(merge => merge.Copies).Select(copy => copy.Id)
+                    .FirstOrDefault(id => !before.Contains(id) && present.Contains(id)) is { } first)
+            {
+                copied(first);
+            }
+        }
+
         var afterErased = part.Erased();
         var me = device.Id;
         folder.Devices.TryGetValue(me, out var own);

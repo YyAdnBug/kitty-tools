@@ -1,7 +1,8 @@
 // 翻译浮窗（照 mac TranslatePanelView，PLAN-v9-translate 8b–8d）：三层、没有分割线（内边距 12、层间距 10）——
 // 顶栏：两个 28 高的语言胶囊（显示实际语言，自动时带「自动」标签）+ 圆形互换钮（转半圈、两个胶囊滑着换位），右边是复制即译开着时的
 // 状态胶囊（点一下关掉）、图钉、「⋯」菜单（翻译历史 Ctrl+H、清空历史…、导出、条数、复制即译、设置… Ctrl+,）；
-// 原文框（高 76，Enter 翻译，Shift+Enter / Ctrl+Enter 换行；只在出乎所选时写一行方向说明）+ 框内一行操作（朗读原文、复制原文、清空 ｜
+// 原文框（高 76，Enter 翻译，Shift+Enter / Ctrl+Enter 换行；只在出乎所选时写一行方向说明）+ 框内一行操作（朗读原文、复制原文、
+// 记成便签（PLAN-v29 N1，便签开着时）、清空 ｜
 // 收藏 Ctrl+D、划词来的「替换原文」），原文改过还没重译时右下角才出「翻译 ↩」；下面是各服务的结果卡（TranslateCardView，折叠按服务记住）。
 // 翻译历史（TranslateHistoryView）整块替换结果区，原文区不动。宽 420 起（只能往宽里拖，记住），高度随内容（TranslateSession.PanelHeight：
 // 最矮 220，结果卡不超过三张时全放下、多于三张时至少放下前三张）。字号可调（Ctrl+= / Ctrl+- / Ctrl+0）。
@@ -66,6 +67,7 @@ internal sealed partial class TranslateWindow : Window
     private readonly Button _speakSource;
     private readonly FontIcon _speakIcon;
     private readonly Button _copySource;
+    private readonly Button _noteSource;
     private readonly Button _clearSource;
     private readonly Button _star;
     private readonly FontIcon _starIcon;
@@ -235,6 +237,9 @@ internal sealed partial class TranslateWindow : Window
         };
         _copySource = IconButton(new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 }, "复制原文");
         _copySource.Click += (_, _) => CopySource();
+        // 记成便签（PLAN-v29 N1，mac 原文那一排）：把原文记成一条新便签；跟着便签的开关（RefreshSourceArea）
+        _noteSource = IconButton(new FontIcon { Glyph = Glyphs.NoteFromSelection, FontSize = 13 }, "记成便签");
+        _noteSource.Click += (_, _) => NotesHost.RecordAsNote(_coordinator.SourceText);
         _clearSource = IconButton(new FontIcon { Glyph = Glyphs.ClearInput, FontSize = 13 }, "清空");
         _clearSource.Click += (_, _) =>
         {
@@ -268,6 +273,7 @@ internal sealed partial class TranslateWindow : Window
         var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         leftActions.Children.Add(_speakSource);
         leftActions.Children.Add(_copySource);
+        leftActions.Children.Add(_noteSource);
         leftActions.Children.Add(_clearSource);
         var rightActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         rightActions.Children.Add(_star);
@@ -1000,7 +1006,8 @@ internal sealed partial class TranslateWindow : Window
         _note.Text = note ?? string.Empty;
         _note.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
         var hasSource = _coordinator.SourceText.Length > 0;
-        _speakSource.IsEnabled = _copySource.IsEnabled = _clearSource.IsEnabled = hasSource;
+        _speakSource.IsEnabled = _copySource.IsEnabled = _noteSource.IsEnabled = _clearSource.IsEnabled = hasSource;
+        _noteSource.Visibility = Features.IsOn(Feature.Notes) ? Visibility.Visible : Visibility.Collapsed;
         var voiced = Speech.HasVoice(_coordinator.SourceLanguage?.Code());
         _speakSource.IsEnabled = hasSource && voiced;
         ToolTipService.SetToolTip(_speakSource, voiced ? "朗读原文" : Speech.NoVoiceHint(_coordinator.SourceLanguage));

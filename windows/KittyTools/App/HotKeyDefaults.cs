@@ -57,6 +57,9 @@ internal static class HotKeyActions
 
     /// <summary>片段（PLAN-v29 C1，同 mac 名字）：呼出剪贴板面板停在片段，开着时再按收起；不设默认键。</summary>
     public const string Snippets = "snippets";
+
+    /// <summary>记下选中的字（PLAN-v29 N1，同 mac noteFromSelection）：选中一段字按一下，记成一条便签；不设默认键。</summary>
+    public const string NoteFromSelection = "noteFromSelection";
 }
 
 internal sealed record HotKeyDefault(
@@ -97,6 +100,7 @@ internal static class SettingsDefaults
         new(HotKeyActions.RecordPause, "暂停 / 继续录制", HotKeyModifiers.None, 0),
         new(HotKeyActions.NoteDeck, "屏幕边缘的便签", HotKeyModifiers.None, 0),
         new(HotKeyActions.Snippets, "片段", HotKeyModifiers.None, 0),
+        new(HotKeyActions.NoteFromSelection, "记下选中的字", HotKeyModifiers.None, 0),
     };
 
     public static void Apply(Settings settings)

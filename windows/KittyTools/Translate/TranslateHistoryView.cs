@@ -705,6 +705,12 @@ internal sealed partial class TranslateHistoryView : Grid
             new("删除", Glyphs.Delete, 0, () => Delete(entry), "Ctrl+Delete", Danger: true),
             new("导出", Glyphs.Save, 1, null, Submenu: exports),
         };
+        // 记成便签（PLAN-v29 N1，mac 4322f41d）：原文记成一条新便签，排在「复制原文」后面；跟着便签的开关
+        if (Features.IsOn(Feature.Notes))
+        {
+            items.Insert(3, new PaletteItem("记成便签", Glyphs.NoteFromSelection, 0, () => NotesHost.RecordAsNote(entry.Source)));
+        }
+
         var (total, favorites) = TranslationHistory.Instance?.Counts() ?? (0, 0);
         if (total > favorites)
         {
