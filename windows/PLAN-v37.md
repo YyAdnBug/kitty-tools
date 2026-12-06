@@ -98,6 +98,25 @@
 | A4 | **外壳样板**：托盘菜单全部；底部提示的固定字（按钮、读屏名、播报的接法）；设置窗外框——窗口标题、搜索框、侧栏（页名、组名、读屏名）、页头（`PageHeader(tag)` 按 tag 取页名、符号和家族色）、子页页头和返回、「高级」、恢复默认、`SettingsUi` 共用部件的读屏名和提示；通用页主页（功能、插件、主界面三行，语言、外观、强调色、登录时打开，提示和顶部胶囊两组，同步、备份、麦克风、移除）和「功能」子页；Core 里跟着显示的（`Features.Title` / `Blurb`、`SettingsSummary` 的功能 / 同步 / 备份、`WhatsNew.Label`、`ActionSections.Visible` 的节名、`HomeLayout.Summary`、`SettingsIndex.PageTitle` / `SubpageTitle` / `Location`）；Windows 自己的英文 80 条 | `Shell/TrayMenu.cs`、`Shell/Notice.cs`、`Shell/Feature.cs`、`Settings/SettingsWindow.cs`（外框、通用页）、`.Subpages.cs`、`SettingsUi.cs`、各页一行 `PageHeader`、`Core/SettingsSummary.cs` 等 | R170 |
 | A5 | **单测** `L10nTests`（12 个）；文档 | `KittyTools.Tests/L10nTests.cs` | R171 |
 
+## 4b. B 部分清单（设置窗各页，审查方在 Mac 上写的，没编译）
+
+分支 `claude/win-v37b-settings-c88938`（起点 A 的 `4d884dcf`）。英文写进 `L10nTable.Settings.cs`（650 条；mac 表里已有的直接用，不重写）。
+
+| # | 做什么 | 文件 | 交接 |
+|---|---|---|---|
+| B1 | **设置窗各页**：通用的同步 / 备份与导出导入 / 高级 / 主界面子页、移除 Kitty Tools 的对话框；剪贴板、片段、启动器（应用、命令和别名、脚本命令和写法说明、网页搜索、浏览器、文件搜索）、翻译（服务详情、查词与朗读、翻译历史）、截图（截图历史）、录制、便签（屏幕边缘）、提醒（详情）、状态屏（详情、退出密码）、快捷键页（按应用停用、截图时的键）、动画表情 / 系统表情的挑选、设置搜索的结果头。拿显示的字比的改成按设置比（截图历史、翻译历史、脚本命令、便签边缘的页头）；`const` 的说明改成属性；静态表（脚本的结果方式、写法字段、速查表的页）改成每次现取 | `Settings/SettingsWindow*.cs`（A 做过的外框、通用主页，E 的插件页、关于、引导不动）、`EmojiChoice.cs`、`AnimatedEmojiPicker.cs`、`SettingsUi.cs` 一行 | R172 |
+| B2 | **速查表、录快捷键**：`ShortcutsSheet` 全部（页、组、每一行；截图键名 `T(entry.Title)`，同 D 的约定）；`HotKeyDefaults.RowTitle` 翻（截图、片段用 mac 的显式键）；录键报错（`HotKeyRules.Validate` / `DoubleTapHint` / `SectionTitle`、`HotKeyConflicts`、`HotKeyManager` 的注册失败）；`HotKeyManager.FormatFor` 的「未设置」**照旧是中文标记**（调用方拿它比），显示的地方才 `T("未设置")` | `Settings/ShortcutsSheet.cs`、`App/HotKeyDefaults.cs`、`Shell/HotKeys.cs`、`Core/HotKeyRules.cs`、`Core/HotKeyConflicts.cs` | R173 |
+| B3 | **Storage 和同步**：导入导出（`ArchiveService` 的提示、`ImportReview` 的提醒和备份名、`SettingsArchive.FailureText`）、每日备份另存失败的原因、数据库打不开的弹框（`BackupPlan.Wording` / `Describe`、`Recovery`）、同步的状态和出错（`SyncRunner`、`SyncAttention`、`SyncServer`、`WebDav`、`SyncFolder`、`SettingsSyncHost`、各类 `failure`）。**同步停下的那几句是常量（`NewerFormat` 等）、`SyncAttention.Classify` 按它认**：常量照旧存中文当键，用的地方一律 `T(常量)`，`Classify` 跟翻好的比。备份文件名「Kitty Tools 自动备份 / 导入前 …」、WebDAV 默认文件夹「Kitty Tools 同步」**永远不翻** | `Storage/*.cs`、`Core/Sync/*.cs`、`Core/ImportReview.cs`、`Core/BackupPlan.cs`、`Core/SettingsArchive.cs` | R174 |
+| B4 | **Core 里设置用的**：`SettingsSummary` 余下的（截图历史、翻译历史、查词、脚本、便签边缘、应用别名）、`SettingsChoices` 的三张选项表（改成属性、每次现取）；单测；文档 | `Core/SettingsSummary.cs`、`Core/SettingsChoices.cs`；REVIEW、HANDTEST 2670–2689 | R175 |
+
+B 替用户定的（并进 §6 时看）：
+1. **WebDAV 默认文件夹「Kitty Tools 同步」不翻**（几台电脑要填同一个；mac 同）；备份文件名同 A 的约定不翻。
+2. 截图存储 / 录屏的文件名说明在英文里不写出中文文件名，改成「named with the date and time」（文件名本身归 D）。
+3. 「数据打不开了」那段 Windows 的中文写的是「钥匙串」（从 mac 搬过来的笔误），**中文没改**；英文写成 Credential Manager。
+4. 提醒详情里星期几的单字按钮用显式键 `reminders.day.N`（Mon…Sun），读屏念全名 `reminders.dayName.N`；录屏麦克风的「跟随系统」用 `settings.microphone.system`（System Default）。
+5. 速查表里「提醒 10分钟 喝水」这类启动器例句，英文写成英文界面能认的说法（remind me in 10 min to drink water、awake 2h、awake until 6pm），不是逐字翻。
+6. 设置 › 翻译 的服务名、网页搜索的预设名（`service.Name`、`WebSearch.Title`）没翻：自带服务 / 预设按 id 认、显示时翻归 C（搜索、翻译那一块），C 有了显示名函数后在这里换上。
+
 ## 5. 收尾（B–E 都并完以后，主会话）
 
 - **漏网检查**（mac `sourceStringsAreInCatalog`，第 9 批）：`KittyTools` / `KittyTools.Core` 里带汉字的字面量要么在 `T(` / `L10n.Id(` 里，要么在一张「不翻的」白名单上（每条写理由），日志自己跳过；

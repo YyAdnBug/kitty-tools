@@ -602,6 +602,65 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 - 文档：`PLAN-v37.md`（整版方案、B–E 的分工和约定、A 的清单）、这一节、HANDTEST 2650–2669、MAC-DIFF「英文界面」、AGENTS「顺序」37。
 - **要你们做**：B–E 并进来之前，A 先单独核验过（编译、单测、2650–2669），B–E 各节的核验在它们自己那一节。
 
+### PLAN-v37 B：设置窗各页（R172–R175，手测 2670–2689）
+
+审查方在 Mac 上写的，**没编译、没跑单测、没上机**。分支 `claude/win-v37b-settings-c88938`（起点 A 的 `4d884dcf`），清单在 `PLAN-v37.md` §4b。
+**依赖 E**：设置 › 提醒 / 状态屏两页显示自带状态和示例提醒的名字调了 E 分支上的 `StatusPresets.DisplayTitle` / `Reminders.DisplayTitle`，
+`L10nSettingsTests` 里「5 days ago」用的是 E 表里的 `{0} 天前`：**E 并进来之前编不过**，B 和 E 一起并、一起核。
+**和 D 的约定**（D 的共用说明）：截图键名、标注工具名存中文、显示时 `T(entry.Title)`；`ShotKeys.Problem` 的三句 D 在 Core 里包了，B 没改 `ShotKeys.cs`；
+`已清空截图历史`、`显示按键`、`显示点按`、`Alt+滚轮`、`这个键在截图里另有用处…` 的英文在 D 的表里，B 的表里没写。
+
+**共用大文件里 B 动了的地方**：`Settings/SettingsWindow.cs`（A 没做的各页：通用的同步 / 备份 / 高级、移除对话框、剪贴板、启动器、截图、录制、快捷键页、末尾的速查表入口 / 面板位置 / 面板大小；
+`AddPanelSizeCard` 的两个参数默认值改成 `null` + 方法里取字）、`App/HotKeyDefaults.cs`（只有 `RowTitle`）、`SettingsUi.cs`（分段按钮的读屏名一行）。`SettingsIndex`、`SettingsSyncMap`、`Settings.cs` 没动，`SettingsSyncTests` 条数不变。
+
+### R172（P1）设置窗各页的字 → 待核验（审查方写的、没编译）
+
+- **做了什么**：`Settings/SettingsWindow*.cs` 里 A 没做的页全部包了 `T(…)`（逐页见 PLAN-v37 §4b B1）；拼接的改成整句带参数（「导入 / 恢复不能撤销……」四种整句用 mac 的键、
+  「从备份恢复 · {0}」「最近一份：{0} {1:HH:mm}，共 {2} 份」「{0}（找不到）」「主界面里的格子：{0}」「返回{0}」……）；并列的名字用 `L10n.List`、几句用 `L10n.Clauses`（同步状态那一行）。
+  拿显示的字比的改成按数据比：截图历史页头（以前 `value.Text == "关"`）、翻译历史页头（以前 `switch` 显示的字）、脚本命令页头、便签边缘页头（以前 `Replace("开着 · ", …)`）、最近一份备份是不是「导入前」（看文件名前缀）。
+  `const string` 的说明（`JoinNote`、`SettingsJoinTitle`、`SettingsJoinNote`、`SyncServerExplanation`）和 `const string title` 改成属性 / 局部变量；`ScriptModeTitles`、`ScriptFields`、速查表的 `AllPages` 从 `static readonly` 改成每次现取的属性。
+  `WhatsNewHost.TouchSection("…", "同步" / "脚本命令")` 的节名照旧是中文（新功能标记按中文认）。设置搜索落行用的 `ScrollToSectionForProbe(T("…"))` 和节名同一个字；探针认 ⓘ 按钮改成按 `T("「{0}」的说明")` 的前后两截认。
+  提醒详情的星期几用显式键 `reminders.day.N` / `reminders.dayName.N`；录屏麦克风的「跟随系统」用 `settings.microphone.system`。
+- **Windows 那边要先核对的**：
+  1. `SettingsWindow.Home.cs` 的 `RefreshHomeReset`：原来是常量模式 `Button { Content: "恢复默认" }`，改成 `Button { Content: string text } reset && text == L10n.Id("settings.restoreDefaults", "恢复默认")`（和 Subpages.cs 建按钮时同一个键）。
+  2. `SettingsWindow.Scripts.cs` / `ShortcutsSheet.cs`：`static readonly (…)[] X = { … };` 改成 `static (…)[] X => new (…)[] { … };`，元组元素名照旧；`ScriptModeTitles[i].Mode` 这些用法不变。
+  3. `SettingsWindow.Reminders.cs` / `StatusScreen.cs` 调 E 的 `StatusPresets.DisplayTitle`（方法组 `presets.Select(StatusPresets.DisplayTitle)`）、`Reminders.DisplayTitle`：E 并进来后编得过。
+  4. `HotKeyManager.FormatFor` 没设时照旧返回中文标记 `"未设置"`（`SettingsWindow` / `TranslateWindow` 拿它比）；显示的地方 `T("未设置")`（`SettingsUi.KeyCaps` 两样都认）。**C**：`TranslateWindow.cs:1200` 那个 `Text = "未设置"` 要包 `T`，比对的那句别动。
+- **要你们做**：编译（和 E 一起并之后）；`KITTY_LANGUAGE=en` 把设置窗每一页点一遍（2670–2680），中文界面逐页和以前比（2689）；截图推 `windows-shots` 的 `0.6.0-v37b/`。
+
+### R173（P2）速查表、快捷键页、录键报错 → 待核验（审查方写的、没编译）
+
+- **做了什么**：`ShortcutsSheet`：页名、组名、每一行的说明、带汉字的键（「Ctrl+单击」「空格」「右键」「未设置」）**存中文、显示时 T**（同 mac 的 LocalizedStringResource；C 的 `Filter` 拿中文原文 + 当前语言 + 英文去搜，B 没动 `Filter`）：
+  组名 `T(group.Title)`、说明 `T(entry.Text)`、键帽 `Shown(key)`（带汉字的才查表）、截图键名跟着说明一起翻（D 的约定 `T(entry.Title)`）、全局动作显示用 `RowTitle`、搜索用新的 `SettingsDefaults.RowTitleSource`（中文原文）；
+  英文在 `L10nTable.Settings.cs`，但这几百个字面量不在 `T(…)` 里——§5 的漏网检查给 `ShortcutsSheet.Groups()` 开白名单（理由「存中文、显示时 T」）。
+  `HotKeyDefaults.RowTitle` 按界面语言（「截图」「片段」用 mac 的显式键 Take Screenshot / Snippets，同托盘），`RowTitleSource` 是原来的中文（**C**：`SettingsWindow.SearchPages` 交给搜索的关键词建议换成 `RowTitleSource`，已跟 C 说）；
+  `HotKeyRules.Validate` / `DoubleTapHint` / `SectionTitle`（「{0}与{1}」）、`HotKeyConflicts` 四句、`HotKeyManager` 的注册失败（组合无效 / 被占用 / 注册失败（错误号）/ 连按两下撞了）包了 `T`。
+  速查表里的启动器例句英文写成英文界面能认的说法（remind me in 10 min to drink water、tx tomorrow 9am…、awake 2h、awake until 6pm），不是逐字翻。
+- **Windows 那边要先核对的**：`HotKeyRules` / `HotKeyConflicts` 现在在 Core 里调 `T`（Core 的 csproj 有 `using static Loc`）；单测按中文断言，测试宿主是中文，照旧过。
+  英文界面里快捷键页的节名「Clipboard & Launcher」之类关掉一个功能后变成「{0} & {1}」两个功能名连起来。
+- **要你们做**：英文界面打开速查表（每一类点一遍，搜「copy」能搜到）、快捷键页录一个撞键的组合看橙字是英文（2681–2684）。
+
+### R174（P2）Storage、同步、导入导出、数据库打不开 → 待核验（审查方写的、没编译）
+
+- **做了什么**：导出导入的对话框和结果提示、导入前的「会让……」提醒（`ImportReview.Warnings`）、备份清单的名字（`ImportReview.BackupTitle`：「{0:M 月 d 日}（{1}）」「导入前 · {0} {1:HH:mm}」）、
+  每日备份另存失败的原因、`SettingsArchive.FailureText`；数据库打不开的弹框（`BackupPlan.Wording` 用 mac 的两种整句键、`Describe` 同备份名的写法；`Recovery` 的按钮和「还是打不开」）；
+  同步：`SyncRunner` 停下的每一句、分类名（`Title(kind)`）、刹车那句（单复数）、`SyncAttention.Notice`、`SyncServer` 认文件夹的五句、`WebDav` 的出错、`SyncFolder` 的状态和提示、`SettingsSyncHost` 的两条提示。
+  **同步停下的三句常量（`SyncRunner.NewerFormat` / `ForeignFolder`、`ClipSync.Unreadable`）照旧是中文常量当键**，产生的地方一律 `T(常量)`（`ClipSync` / `EngineSync` / `ServiceSync` / `VocabularySync` / `StatusPresetSync` / `ReminderSync` 的 `failure = T(…)`、`SyncRunner` 的 `Stop` / `Merged` / 便签那一支），
+  `SyncAttention.Classify` 改成跟 `T(常量)` 比（中文界面和以前完全一样）。
+  **不翻**：「Kitty Tools 自动备份 …」「Kitty Tools 导入前 …」（认文件名）、WebDAV 默认文件夹「Kitty Tools 同步」、`Sqlite` / `BackupRunner` / `SettingsArchive` 里给开发者看的异常、日志。
+- **Windows 那边要先核对的**：
+  1. 同步的 `Status.Message` 现在是当时界面语言的字；换语言重开后，上一次停下的那句是旧语言的，下一轮就换掉（不存盘）。
+  2. `SyncSourceTests` / `PlanV26SyncTests` 里 `Assert.AreEqual(ClipSync.Unreadable, failure)`：中文宿主里 `T(常量) == 常量`，照旧过。
+  3. 「数据打不开了」那段 Windows 中文写着「钥匙串」（从 mac 搬来的），中文没改；英文写的是 Credential Manager。要不要把中文也改成「凭据管理器」，主会话定。
+- **要你们做**：英文界面导出 → 导入一次（对话框、提示、「Before Import · …」备份名）、断网让同步停一次看橙字和提示（2685–2687）；数据库打不开的弹框用测试档造一次（把 `kitty.sqlite3` 换成乱码文件）看英文（2688）。
+
+### R175（P3）Core 的摘要和选项、单测、文档 → 待核验
+
+- `SettingsSummary` 余下的（截图历史、翻译历史、查词、脚本、便签边缘、应用别名）包了 `T`；`SettingsChoices` 三张选项表（自动清空、悬停时识别、英文单词发音）改成每次现取的属性（`Titles` / `Short`），`SettingsSummary.Lookup` 跟着不再自己 `T`。
+- `KittyTools.Tests/L10nSettingsTests.cs` 3 个：英文界面里 `Classify` 照样认出要你处理的两种、备份名和数据库弹框的日期（Oct 8 (Today)、5 days ago）、摘要和选项（单复数、切回中文马上是中文）。现有的中文断言一条没改。
+- 英文表 `L10nTable.Settings.cs` 650 条（mac 表里已有、英文合适的没重写）；审查方在 Mac 上照 `L10nTests` 的检查跑过（占位符、汉字、直撇号、挑完复数后格式合法、和 D / E 已推的表不重复）。
+- **要你们做**：`dotnet test`（`L10nTests` 的「包了的都有英文」会扫到 B 的全部 `T(…)`）；2670–2689。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
