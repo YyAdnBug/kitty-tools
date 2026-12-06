@@ -1,14 +1,27 @@
-// 启动器里一句话建提醒（PLAN-v12 N6，照 mac Reminders/ReminderPhrase.swift，纯函数，单测锁住）：「提醒 10分钟 喝水」「tx 明天9点 交周报」
-// 「提醒 下午3点半 开会」。关键词「提醒」「tx」「remind」后面要有空格（这三个词也不能再当网页搜索的关键词，WebSearch.ReservedKeywords）。
+// 启动器里一句话建提醒（PLAN-v12 N6，照 mac Reminders/ReminderPhrase.swift 到 4322f41d（0.10.5 产品体检第 6 批 C4），纯函数，单测锁住）：
+// 「提醒 10分钟 喝水」「tx 明天9点 交周报」「提醒 下午3点半 开会」「remind me in 10 min to stretch」。关键词「提醒」「tx」「remind」后面要有空格
+// （这三个词也不能再当网页搜索的关键词，WebSearch.ReservedKeywords）；remind 后面可带 me（mac f6a3f7e8）。
 // 认的写法：
 // - 多久之后：10分钟 / 10分 / 10m / 半小时 / 一刻钟 / 1小时 / 1.5小时 / 1个半小时 / 1小时20分 / 2h，后面可带「后 / 以后 / 之后」；
+//   英文（mac f6a3f7e8，0.10.0）：10 min / 10 minutes / 2 h / 1.5 hours / half an hour / an hour，前面可带 in、后面可带 later / from now；
+//   an hour 这类词前后紧挨着英文字母的不算（「clean hourglass」「plan hour-long」，mac 1df3d20b）；
 // - 哪天：今天 / 明天 / 后天 / 大后天、今晚 / 明晚 / 今早 / 明早、周五 / 星期五 / 礼拜五（今天就是周五而时间还没过就是今天，否则下一个）、
 //   下周一、12月25日（过了就是明年）；
 // - 几点：9点 / 9点半 / 9点15 / 9点5分 / 9:30，前面可带 早上 / 上午 / 中午 / 下午 / 傍晚 / 晚上 / 凌晨；「点」和分钟之间不许有空格、
 //   不带「分」时分钟要两位；只写「9点」没说上午下午时取最近的那个将来时刻（只有 1–11 点两可）；只写哪天没写几点 = 那天 9:00，
 //   写了「中午 / 下午 / 晚上」没写几点 = 12 / 15 / 20 点。
-// - 两样都有时按先出现的那个。不认：重复（「每天…」）、年份、农历、汉字数字。全角数字和冒号先换成半角。
-// 时间去掉之后剩下的就是标题，没剩下就是「时间到了」。
+// - 英文的哪天几点（mac 4322f41d）：today / tonight / tomorrow（tmrw、tmr）、monday…sunday（mon tue wed thu fri 也认）、next monday，
+//   几点是 at 3、3pm、9:30、10:30am（12 小时制：12am = 0 点、12pm = 12 点）；没写哪天也没写 am / pm 的 1–11 点同中文取最近的将来时刻，
+//   没写几点 = 9:00（tonight 20:00），「tonight 8」= 20:00。光写一个数（「tomorrow 3 things」）不算几点，没写哪天时要带 at、am / pm 或分钟才算。
+//   中文、英文各认一遍，都认出来时取先出现的、同一处取长的。ponytail: sat / sun 是常用词，不当星期的缩写（要写 saturday / sunday）。
+// - 两样都有时按先出现的那个。不认：年份、农历、汉字数字。全角数字和冒号先换成半角。
+// - 重复的（mac 4322f41d）：「每天 / 每晚 / 天天 / 工作日 / 周末 / 每周五 / 每周一三五 / 每月1号 / 每隔45分钟 / 每半小时 / 每小时」
+//   「every day / daily / weekdays / every monday / every evening / weekly / monthly / every 30 min / hourly」：Parse 不建（给 null），
+//   Repeating 认成详情页的一份草稿（时间规则 + 标题），调用方推进 设置 › 提醒、用户看一眼再添加；认不出是哪种的（「每隔一天」「every other day」）
+//   只有 IsRepeating 是 true，照旧提示去设置里建。「每」后面要跟着时间单位才算（「检查每一项」不算），英文的 daily / weekly… 只在开头或挨着钟点时算。
+// 时间去掉之后剩下的就是标题（开头的 to 去掉），没剩下就是「时间到了」。
+// ponytail: .NET 的 \b 把汉字也当单词字符（mac 一部分是 Swift 正则，按 UAX#29 分词）：英文紧贴着汉字写（「every day喝水」）时可能认不出，
+// 中间有空格就一样；真有人这么写再把 \b 换成只看 ASCII 字母的前后断言。
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -22,26 +35,45 @@ public static partial class ReminderPhrase
 
     public const string DefaultTitle = "时间到了";
 
-    /// <summary>「提醒 …」后面的部分；只输关键词（没空格）、不是这几个关键词开头的给 null。</summary>
+    /// <summary>「提醒 …」后面的部分；只输关键词（没空格）、不是这几个关键词开头的给 null。「remind me …」的 me 不算内容。</summary>
     public static string? Query(string text)
     {
         foreach (var keyword in Keywords)
         {
             if (text.StartsWith(keyword + " ", StringComparison.OrdinalIgnoreCase))
             {
-                return text[keyword.Length..].Trim();
+                var rest = text[keyword.Length..].Trim();
+                return keyword == "remind" && RemindMe().Match(rest) is { Success: true } me ? rest[me.Length..] : rest;
             }
         }
 
         return null;
     }
 
+    [GeneratedRegex(@"^me(?:\s+|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex RemindMe();
+
     /// <summary>只输了关键词：出补全提示。</summary>
     public static bool IsKeyword(string text) => Keywords.Contains(text.Trim().ToLowerInvariant());
 
-    /// <summary>写的是重复的提醒：启动器只建一次性的，提示去设置里建。</summary>
-    public static bool IsRepeating(string text)
-        => new[] { "每天", "每周", "每月", "每隔", "每小时", "每个", "每晚", "每早", "工作日" }.Any(text.Contains);
+    /// <summary>
+    /// 写的是重复的提醒（「每天9点 吃药」「每隔一小时」「每45分钟」）：启动器不直接建——认得出的（Repeating）推进详情页，认不出的提示去设置里建。
+    /// 「每」后面要跟着时间单位才算（「检查每一项」「把每一份合同签了」不算）；天天、工作日只在开头算（「工作日报」不算）；
+    /// 英文的 daily / weekly / weekdays… 只在开头、或紧挨着钟点时算（「send the weekly report」「in 30 min weekly sync」不算）。
+    /// </summary>
+    public static bool IsRepeating(string text) => RepeatPattern().IsMatch(text);
+
+    // mac 是四段（三段 Swift 正则 + standaloneRepeat）各 contains 一次，这里并成一条：
+    // 每…单位 | 开头的天天 / 工作日 | every + 单位或星期 | 开头的 daily… | daily… + 钟点 | 钟点 + daily…
+    [GeneratedRegex(
+        @"每\s*(?:隔\s*)?(?:个\s*)?(?:[0-9]+(?:\.[0-9]+)?|半|一|两|几)?\s*(?:个\s*)?(?:分钟|分(?!钱)|小时|钟头|刻钟|天|日|周|星期|礼拜|月|晚|早|工作日)" +
+        @"|^\s*(?:天天|工作日)" +
+        @"|\bevery\s+(?:day|week|month|hour|half|morning|evening|night|weekday|weekend|other|mon|tue|wed|thu|fri|sat|sun|[0-9])" +
+        @"|^\s*(?:daily|hourly|everyday|weekdays|weekends|weekly|monthly)\b" +
+        @"|\b(?:daily|hourly|everyday|weekdays|weekends|weekly|monthly)\s+(?:at\s+)?(?:[0-9]{1,2}(?::[0-9]{2})?\s*[ap]\.?m\.?|[0-9]{1,2}:[0-9]{2})(?![a-z0-9])" +
+        @"|(?:[0-9]{1,2}(?::[0-9]{2})?\s*[ap]\.?m\.?|[0-9]{1,2}:[0-9]{2})\s+(?:on\s+)?(?:daily|hourly|everyday|weekdays|weekends|weekly|monthly)\b",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex RepeatPattern();
 
     /// <summary>解析一句话（关键词后面的部分）：认不出时间、写的是重复的给 null。算出来的时刻可能已经过了，调用方自己看。</summary>
     public static (DateTime At, string Title)? Parse(string raw, DateTime nowUtc, TimeZoneInfo zone)
@@ -81,20 +113,31 @@ public static partial class ReminderPhrase
 
     // ---- 多久之后
 
-    /// <summary>汉字写的几个常用的；「一个半小时」排在「半小时」前面。</summary>
+    /// <summary>汉字写的几个常用的；「一个半小时」排在「半小时」前面。英文的不分大小写。</summary>
     private static readonly (string Word, double Minutes)[] FixedSpans =
     {
         ("一个半小时", 90), ("一个半钟头", 90), ("半个小时", 30), ("半小时", 30), ("一刻钟", 15), ("一个小时", 60), ("一小时", 60),
+        ("half an hour", 30), ("half hour", 30), ("an hour", 60),
     };
 
     [GeneratedRegex(
-        @"([0-9]+(?:\.[0-9]+)?)\s*(?:个\s*)?(半\s*)?(?:小时|钟头|(?:hours?|hrs?|h)(?![a-z]))(?:\s*([0-9]+)\s*(?:分钟|分|minutes?|mins?|m)(?![a-z]))?(?:\s*(?:以后|之后|后))?",
+        @"(?:\bin\s+)?([0-9]+(?:\.[0-9]+)?)\s*(?:个\s*)?(半\s*)?(?:小时|钟头|(?:hours?|hrs?|h)(?![a-z]))(?:\s*([0-9]+)\s*(?:分钟|分|minutes?|mins?|m)(?![a-z]))?(?:\s*(?:以后|之后|后)|\s+later\b|\s+from\s+now\b)?",
         RegexOptions.IgnoreCase)]
     private static partial Regex HoursPattern();
 
     /// <summary>前面紧挨着「点」的不算（「3点15分」是钟点，不是 15 分钟后）。</summary>
-    [GeneratedRegex(@"(?<![0-9.点])(?<!点\s)([0-9]+)\s*(?:分钟|分|minutes?|mins?|m)(?![a-z])(?:\s*(?:以后|之后|后))?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(
+        @"(?<![0-9.点])(?<!点\s)(?:\bin\s+)?([0-9]+)\s*(?:分钟|分|minutes?|mins?|m)(?![a-z])(?:\s*(?:以后|之后|后)|\s+later\b|\s+from\s+now\b)?",
+        RegexOptions.IgnoreCase)]
     private static partial Regex MinutesPattern();
+
+    /// <summary>「half an hour later」「an hour from now」：从给的位置起（\G）。</summary>
+    [GeneratedRegex(@"\G\s+(?:later|from\s+now)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex LaterPattern();
+
+    /// <summary>「in an hour」的 in：只认紧挨在末尾的。</summary>
+    [GeneratedRegex(@"\bin\s+$", RegexOptions.IgnoreCase)]
+    private static partial Regex InPattern();
 
     /// <summary>「多久之后」有几分钟、在原文的哪一段（夹在 1 分钟…7 天）。</summary>
     public static (double Minutes, int Start, int Length)? Duration(string text)
@@ -115,10 +158,10 @@ public static partial class ReminderPhrase
 
         foreach (var (word, minutes) in FixedSpans)
         {
-            var index = text.IndexOf(word, StringComparison.Ordinal);
-            if (index >= 0)
+            if (WordIndex(text, word) is { } index)
             {
-                found.Add((minutes, index, Suffix(text, index + word.Length) - index));
+                var start = Prefix(text, index);
+                found.Add((minutes, start, Suffix(text, index + word.Length) - start));
                 break;
             }
         }
@@ -134,7 +177,26 @@ public static partial class ReminderPhrase
         return found.Count == 0 ? null : found.OrderBy(item => item.Start).ThenByDescending(item => item.Length).First();
     }
 
-    /// <summary>「半小时后」的「后」也算进时间那一段。</summary>
+    /// <summary>一个固定的时长词在哪：英文的前后不能紧挨着英文字母（「plan hour-long」「clean hourglass」里的 an hour 不算），中文的照原样找。</summary>
+    private static int? WordIndex(string text, string word)
+    {
+        var latin = word.All(char.IsAscii);
+        for (var index = text.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+             index >= 0;
+             index = text.IndexOf(word, index + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!latin || (!IsLetterAt(index - 1) && !IsLetterAt(index + word.Length)))
+            {
+                return index;
+            }
+        }
+
+        return null;
+
+        bool IsLetterAt(int at) => at >= 0 && at < text.Length && char.IsAsciiLetter(text[at]);
+    }
+
+    /// <summary>「半小时后」的「后」、「an hour later」的 later 也算进时间那一段。</summary>
     private static int Suffix(string text, int index)
     {
         foreach (var word in new[] { "以后", "之后", "后" })
@@ -145,8 +207,13 @@ public static partial class ReminderPhrase
             }
         }
 
-        return index;
+        var later = LaterPattern().Match(text, index);
+        return later.Success ? later.Index + later.Length : index;
     }
+
+    /// <summary>「in an hour」的 in 也算进时间那一段。</summary>
+    private static int Prefix(string text, int index)
+        => InPattern().Match(text[..index]) is { Success: true } match ? match.Index : index;
 
     private static double? Clamp(double minutes) => minutes is >= 1 and <= 7 * 24 * 60 ? minutes : null;
 
@@ -157,10 +224,22 @@ public static partial class ReminderPhrase
         @"(?:(大后天|后天|明天|今天|今晚|明晚|今早|明早)|(下\s*)?(?:周|星期|礼拜)([一二三四五六日天1-7])|([0-9]{1,2})\s*月\s*([0-9]{1,2})\s*[日号])?\s*(早上|上午|中午|下午|傍晚|晚上|凌晨)?\s*(?:([0-9]{1,2})\s*:\s*([0-9]{2})|([0-9]{1,2})\s*点(?:(半)|([0-9]{1,2})分|([0-9]{2})(?![0-9]))?)?")]
     private static partial Regex MomentPattern();
 
+    // 组：1 today / tonight / tomorrow  2 next  3 星期几  4 at  5 时  6 分  7 a / p
+    [GeneratedRegex(
+        @"(?<![a-z0-9])(?:(today|tonight|tomorrow|tmrw|tmr)|(next\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues|tue|wed|thurs|thur|thu|fri))?(?:\s*(?:(at|@)\s*)?([0-9]{1,2})(?::([0-9]{2}))?(?:\s*([ap])\.?m\.?)?)?(?![a-z0-9])",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex EnglishPattern();
+
+    /// <summary>星期几（mac Calendar 的 weekday：1 = 周日）。</summary>
     private static readonly Dictionary<char, int> Weekdays = new()
     {
         ['日'] = 1, ['天'] = 1, ['一'] = 2, ['二'] = 3, ['三'] = 4, ['四'] = 5, ['五'] = 6, ['六'] = 7,
         ['1'] = 2, ['2'] = 3, ['3'] = 4, ['4'] = 5, ['5'] = 6, ['6'] = 7, ['7'] = 1,
+    };
+
+    private static readonly Dictionary<string, int> EnglishWeekdays = new(StringComparer.Ordinal)
+    {
+        ["sun"] = 1, ["mon"] = 2, ["tue"] = 3, ["wed"] = 4, ["thu"] = 5, ["fri"] = 6, ["sat"] = 7,
     };
 
     private static readonly Dictionary<string, (int Days, string? Period)> RelativeDays = new(StringComparer.Ordinal)
@@ -174,8 +253,58 @@ public static partial class ReminderPhrase
         ["早上"] = 8, ["上午"] = 9, ["中午"] = 12, ["下午"] = 15, ["傍晚"] = 18, ["晚上"] = 20, ["凌晨"] = 1,
     };
 
-    /// <summary>「哪天几点」是哪一刻、在原文的哪一段；没写哪天也没写几点、写错了（25 点、2 月 30 号）给 null。</summary>
+    /// <summary>「哪天几点」认出来的几样（mac ReminderPhrase.Moment）：中文、英文各一套写法，算成哪一刻都走 DateOf。</summary>
+    private sealed class MomentParts
+    {
+        public int Start;
+        public int Length;
+        /// <summary>今天 0、明天 1…</summary>
+        public int? Offset;
+        public bool NextWeek;
+        /// <summary>1 = 周日。</summary>
+        public int? Weekday;
+        public int? Month;
+        public int? DayOfMonth;
+        /// <summary>早上…凌晨（英文的 am / pm 记成上午 / 下午、tonight 记成晚上）。</summary>
+        public string? Period;
+        /// <summary>写了的钟点（原样，没按上午下午换算）。</summary>
+        public int? Hour;
+        public int Minute;
+    }
+
+    /// <summary>
+    /// 「哪天几点」是哪一刻、在原文的哪一段；没写哪天也没写几点、写错了（25 点、2 月 30 号、13pm）给 null。
+    /// 中文、英文的写法各认一遍，都认出来时取先出现的、同一处取长的。
+    /// </summary>
     public static (DateTime At, int Start, int Length)? Moment(string text, DateTime nowUtc, TimeZoneInfo zone)
+        => Earliest(ChineseMoment(text), EnglishMoment(text)) is { } found && DateOf(found, nowUtc, zone) is { } at
+            ? (at, found.Start, found.Length)
+            : null;
+
+    private static MomentParts? Earliest(MomentParts? chinese, MomentParts? english)
+        => new[] { chinese, english }.OfType<MomentParts>().OrderBy(item => item.Start).ThenByDescending(item => item.Length).FirstOrDefault();
+
+    /// <summary>认出来的几样算成哪一刻：写了哪段时间没写几点取那段的钟点（没写是 9 点）；没说上午下午的 1–11 点两可（0 点、12 点不）。</summary>
+    private static DateTime? DateOf(MomentParts moment, DateTime nowUtc, TimeZoneInfo zone)
+    {
+        var hour = moment.Period is { } period && PeriodHours.TryGetValue(period, out var periodHour) ? periodHour : 9;
+        if (moment.Hour is { } written)
+        {
+            hour = Adjusted(written, moment.Period);
+        }
+
+        if (hour is < 0 or > 23 || moment.Minute is < 0 or > 59)
+        {
+            return null;
+        }
+
+        var ambiguous = moment.Hour is not null && moment.Period is null && hour is >= 1 and <= 11;
+        return ResolveDay(
+            moment.Offset, moment.NextWeek, moment.Weekday, moment.Month, moment.DayOfMonth, hour, moment.Minute, ambiguous, nowUtc, zone);
+    }
+
+    /// <summary>中文的「哪天几点」：第一处写了哪天或几点的（只有「下午」这类词的不算）。</summary>
+    private static MomentParts? ChineseMoment(string text)
     {
         var location = 0;
         while (location < text.Length)
@@ -204,36 +333,102 @@ public static partial class ReminderPhrase
                 continue;
             }
 
-            var period = Group(6) ?? relative?.Period;
-            var hour = period is not null && PeriodHours.TryGetValue(period, out var periodHour) ? periodHour : 9;
-            var minute = 0;
+            var moment = new MomentParts
+            {
+                Start = match.Index,
+                Length = match.Length,
+                Offset = relative?.Days,
+                NextWeek = Group(2) is not null,
+                Weekday = Group(3) is { } name ? Weekdays[name[0]] : null,
+                Month = Group(4) is { } month ? int.Parse(month, CultureInfo.InvariantCulture) : null,
+                DayOfMonth = Group(5) is { } date ? int.Parse(date, CultureInfo.InvariantCulture) : null,
+                Period = Group(6) ?? relative?.Period,
+            };
             if (Group(7) is { } h && Group(8) is { } m)
             {
-                hour = int.TryParse(h, out var parsedHour) ? parsedHour : -1;
-                minute = int.TryParse(m, out var parsedMinute) ? parsedMinute : -1;
+                moment.Hour = int.Parse(h, CultureInfo.InvariantCulture);
+                moment.Minute = int.Parse(m, CultureInfo.InvariantCulture);
             }
             else if (Group(9) is { } clock)
             {
-                hour = int.TryParse(clock, out var parsedHour) ? parsedHour : -1;
-                minute = Group(10) is not null ? 30 : (Group(11) ?? Group(12)) is { } minuteText && int.TryParse(minuteText, out var parsed) ? parsed : 0;
+                moment.Hour = int.Parse(clock, CultureInfo.InvariantCulture);
+                moment.Minute = Group(10) is not null ? 30
+                    : (Group(11) ?? Group(12)) is { } minuteText ? int.Parse(minuteText, CultureInfo.InvariantCulture)
+                    : 0;
             }
 
-            if (hasTime)
-            {
-                hour = Adjusted(hour, period);
-            }
+            return moment;
+        }
 
-            if (hour is < 0 or > 23 || minute is < 0 or > 59)
+        return null;
+    }
+
+    /// <summary>
+    /// 英文的「哪天几点」：第一处写了哪天、或者带 at / am pm / 分钟写了几点的。写了哪天、后面跟着光一个数的，
+    /// 只有 tonight 后面的算几点（「tonight 8」），别的那个数留在标题里。
+    /// </summary>
+    private static MomentParts? EnglishMoment(string text)
+    {
+        var location = 0;
+        while (location < text.Length)
+        {
+            // 只在 location 之后找、前面的字看不见（同 mac 的 NSRegularExpression 只给一段 range）
+            var match = EnglishPattern().Match(text, location, text.Length - location);
+            if (!match.Success)
             {
                 return null;
             }
 
-            // 没说上午下午的 1–11 点两可（0 点、12 点不）。
-            var ambiguous = hasTime && period is null && hour is >= 1 and <= 11;
-            var day = ResolveDay(
-                relative?.Days, Group(2) is not null, Group(3)?[0], Group(4) is { } month ? int.Parse(month, CultureInfo.InvariantCulture) : null,
-                Group(5) is { } date ? int.Parse(date, CultureInfo.InvariantCulture) : null, hour, minute, ambiguous, nowUtc, zone);
-            return day is { } at ? (at, match.Index, match.Length) : null;
+            if (match.Length == 0)
+            {
+                location = match.Index + 1;
+                continue;
+            }
+
+            string? Group(int index) => match.Groups[index].Success ? match.Groups[index].Value.ToLowerInvariant() : null;
+            var day = Group(1);
+            var hasDay = day is not null || Group(3) is not null;
+            var marked = Group(4) is not null || Group(6) is not null || Group(7) is not null;
+            if (!hasDay && !(Group(5) is not null && marked))
+            {
+                location = match.Index + match.Length;
+                continue;
+            }
+
+            // 「tomorrow 3 things」：那个数不算几点，时间那一段只到 tomorrow
+            var keepsNumber = Group(5) is not null && !marked && day != "tonight";
+            var dayGroup = match.Groups[1].Success ? match.Groups[1] : match.Groups[3];
+            var end = keepsNumber && dayGroup.Success ? dayGroup.Index + dayGroup.Length : match.Index + match.Length;
+            var moment = new MomentParts { Start = match.Index, Length = end - match.Index, NextWeek = Group(2) is not null };
+            if (day == "today")
+            {
+                moment.Offset = 0;
+            }
+            else if (day == "tonight")
+            {
+                moment.Offset = 0;
+                moment.Period = "晚上";
+            }
+            else if (day is not null)
+            {
+                moment.Offset = 1;
+            }
+
+            moment.Weekday = Group(3) is { } name ? EnglishWeekdays[name[..3]] : null;
+            if (!keepsNumber && Group(5) is { } written)
+            {
+                var hour = int.Parse(written, CultureInfo.InvariantCulture);
+                moment.Hour = hour;
+                moment.Minute = Group(6) is { } minute ? int.Parse(minute, CultureInfo.InvariantCulture) : 0;
+                if (Group(7) is { } half)
+                {
+                    // 12 小时制：1–12 才对（「13pm」写错了；记成 99，按下午换算也出不了 0–23）
+                    moment.Hour = hour is >= 1 and <= 12 ? hour : 99;
+                    moment.Period = half == "a" ? "上午" : "下午";
+                }
+            }
+
+            return moment;
         }
 
         return null;
@@ -250,7 +445,7 @@ public static partial class ReminderPhrase
     };
 
     private static DateTime? ResolveDay(
-        int? offset, bool nextWeek, char? weekday, int? month, int? dayOfMonth, int hour, int minute, bool ambiguous,
+        int? offset, bool nextWeek, int? weekday, int? month, int? dayOfMonth, int hour, int minute, bool ambiguous,
         DateTime nowUtc, TimeZoneInfo zone)
     {
         var today = ReminderMath.Local(nowUtc, zone).Date;
@@ -261,7 +456,7 @@ public static partial class ReminderPhrase
             return At(Plus(days), hour);
         }
 
-        if (weekday is { } name && Weekdays.TryGetValue(name, out var target))
+        if (weekday is { } target)
         {
             var current = ReminderMath.Weekday(today);
             if (nextWeek)
@@ -307,13 +502,201 @@ public static partial class ReminderPhrase
         return soonest ?? At(Plus(1), hour);
     }
 
+    // ---- 重复的（mac 4322f41d，产品体检 C4）
+
+    /// <summary>
+    /// 写的是重复的提醒时认出来的部分（mac ReminderPhrase.repeating）：哪种重复、哪几天、几点、标题——详情页的一份草稿，调用方让用户看一眼再添加。
+    /// 几点没写的 9:00（「每晚」20:00、「每早」8:00），写了的不按「最近的将来」挑上午下午（「每天9点」是早上 9 点）；间隔的时段用详情页的
+    /// 默认（9:00–18:00）、间隔取详情页有的那几档（EveryChoices）里最近的；「每周」没写星期几的是今天那一天、「每月」没写几号的是今天这个号。
+    /// 不是重复的、认不出是哪种的（「每隔一天」）、钟点写错的（「每天25点」）给 null。
+    /// </summary>
+    public static (ReminderSchedule Schedule, string Title)? Repeating(string raw, DateTime nowUtc, TimeZoneInfo zone)
+    {
+        var text = HalfWidth(raw);
+        if (!IsRepeating(text) || RepeatRule(text, nowUtc, zone) is not { } rule)
+        {
+            return null;
+        }
+
+        var rest = text.Remove(rule.Start, rule.Length);
+        var schedule = rule.Schedule;
+        if (schedule.Kind != ReminderSchedule.Interval)
+        {
+            // 只认几点：认出来的只有哪天的（「每周五 明天」）不算
+            var clock = Earliest(ChineseMoment(rest), EnglishMoment(rest));
+            if (clock is { Hour: null, Period: null })
+            {
+                clock = null;
+            }
+
+            var period = clock?.Period ?? rule.Period;
+            // 只写了哪段时间、没写几点（「每周五下午 开会」）：那段的钟点，同一次性的（PeriodHours）；时段词不留在标题里
+            if (clock is null && PeriodWord().Match(rest) is { Success: true } word)
+            {
+                period = word.Value;
+                rest = rest.Remove(word.Index, word.Length);
+            }
+
+            if (clock is not null)
+            {
+                var hour = period is not null && PeriodHours.TryGetValue(period, out var periodHour) ? periodHour : 9;
+                if (clock.Hour is { } written)
+                {
+                    hour = Adjusted(written, period);
+                }
+
+                if (hour is < 0 or > 23 || clock.Minute is < 0 or > 59)
+                {
+                    return null;
+                }
+
+                schedule.Time = hour * 60 + clock.Minute;
+                rest = rest.Remove(clock.Start, clock.Length);
+            }
+            else if (period is not null && PeriodHours.TryGetValue(period, out var only))
+            {
+                schedule.Time = only * 60;
+            }
+        }
+
+        return (schedule, Title(rest));
+    }
+
+    [GeneratedRegex("早上|上午|中午|下午|傍晚|晚上|凌晨")]
+    private static partial Regex PeriodWord();
+
+    /// <summary>每隔 45 分钟 / 每半小时 / every 30 min：「每 / every」后面紧跟着一段「多久」。</summary>
+    [GeneratedRegex(@"每\s*隔?\s*|\bevery\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex EveryPattern();
+
+    [GeneratedRegex(@"每\s*[个一]?\s*小时|\bhourly\b|\bevery\s+hour\b", RegexOptions.IgnoreCase)]
+    private static partial Regex HourlyPattern();
+
+    [GeneratedRegex(@"(?:每\s*个?\s*)?工作日|\bevery\s+weekday\b|\bweekdays\b", RegexOptions.IgnoreCase)]
+    private static partial Regex WorkdayPattern();
+
+    [GeneratedRegex(@"每\s*个?\s*周末|\bevery\s+weekend\b|\bweekends\b", RegexOptions.IgnoreCase)]
+    private static partial Regex WeekendPattern();
+
+    /// <summary>每周五 / 每周一三五 / 每个星期二、四：组 1 是那几个星期几（可以没有）。</summary>
+    [GeneratedRegex(@"每\s*个?\s*(?:周|星期|礼拜)((?:\s*[、,，和及]?\s*[一二三四五六日天])*)")]
+    private static partial Regex WeekPattern();
+
+    [GeneratedRegex(
+        @"\bevery\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues|tue|wed|thurs|thur|thu|fri)s?\b", RegexOptions.IgnoreCase)]
+    private static partial Regex EveryWeekdayPattern();
+
+    /// <summary>组 1 晚 / 早，组 2 morning / evening / night。</summary>
+    [GeneratedRegex(@"每\s*(?:天|日)|天天|每\s*(晚|早)上?|\bevery\s*day\b|\bdaily\b|\bevery\s+(morning|evening|night)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex DailyPattern();
+
+    /// <summary>组 1 中文写的几号，组 2 英文 on the 5th 的几号。</summary>
+    [GeneratedRegex(
+        @"每\s*个?\s*月\s*(?:([0-9]{1,2})\s*[号日])?|\b(?:monthly|every\s+month)\b(?:\s+on\s+the\s+([0-9]{1,2})(?:st|nd|rd|th)?\b)?",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex MonthlyPattern();
+
+    [GeneratedRegex(@"\b(?:weekly|every\s+week)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex WeeklyPattern();
+
+    /// <summary>哪种重复、在原文的哪一段，自带哪段时间（「每晚」= 晚上）。先后照 mac repeatRule：间隔、每小时、工作日、周末、每周几、每天、每月、每周。</summary>
+    private static (ReminderSchedule Schedule, int Start, int Length, string? Period)? RepeatRule(string text, DateTime nowUtc, TimeZoneInfo zone)
+    {
+        foreach (Match every in EveryPattern().Matches(text))
+        {
+            var after = every.Index + every.Length;
+            if (Duration(text[after..]) is { } span && span.Start == 0)
+            {
+                return (Interval(span.Minutes), every.Index, every.Length + span.Length, null);
+            }
+        }
+
+        if (HourlyPattern().Match(text) is { Success: true } hourly)
+        {
+            return (Interval(60), hourly.Index, hourly.Length, null);
+        }
+
+        if (WorkdayPattern().Match(text) is { Success: true } workday)
+        {
+            return (Weekly(ReminderSchedule.Workdays), workday.Index, workday.Length, null);
+        }
+
+        if (WeekendPattern().Match(text) is { Success: true } weekend)
+        {
+            return (Weekly(new[] { 1, 7 }), weekend.Index, weekend.Length, null);
+        }
+
+        var local = ReminderMath.Local(nowUtc, zone);
+        var today = ReminderMath.Weekday(local);
+        if (WeekPattern().Match(text) is { Success: true } week)
+        {
+            var days = week.Groups[1].Value.Where(Weekdays.ContainsKey).Select(name => Weekdays[name]).Distinct().Order().ToList();
+            if (days.Count == 0)
+            {
+                days.Add(today);
+            }
+
+            return (Weekly(days), week.Index, week.Length, null);
+        }
+
+        if (EveryWeekdayPattern().Match(text) is { Success: true } named)
+        {
+            var day = EnglishWeekdays.TryGetValue(named.Groups[1].Value[..3].ToLowerInvariant(), out var value) ? value : today;
+            return (Weekly(new[] { day }), named.Index, named.Length, null);
+        }
+
+        if (DailyPattern().Match(text) is { Success: true } daily)
+        {
+            var word = daily.Groups[1].Success ? daily.Groups[1].Value
+                : daily.Groups[2].Success ? daily.Groups[2].Value.ToLowerInvariant()
+                : null;
+            string? period = word switch
+            {
+                "晚" or "evening" or "night" => "晚上",
+                "早" or "morning" => "早上",
+                _ => null,
+            };
+            return (Weekly(ReminderSchedule.AllDays), daily.Index, daily.Length, period);
+        }
+
+        if (MonthlyPattern().Match(text) is { Success: true } monthly)
+        {
+            var written = monthly.Groups[1].Success ? monthly.Groups[1] : monthly.Groups[2];
+            int? day = written.Success ? int.Parse(written.Value, CultureInfo.InvariantCulture) : null;
+            if (day is < 1 or > 31)
+            {
+                return null;
+            }
+
+            return (new ReminderSchedule { Kind = ReminderSchedule.Monthly, Day = day ?? local.Day }, monthly.Index, monthly.Length, null);
+        }
+
+        if (WeeklyPattern().Match(text) is { Success: true } weekly)
+        {
+            return (Weekly(new[] { today }), weekly.Index, weekly.Length, null);
+        }
+
+        return null;
+    }
+
+    /// <summary>每周勾这几天（时刻、时段等照默认：9:00）。</summary>
+    private static ReminderSchedule Weekly(IEnumerable<int> days) => new() { Kind = ReminderSchedule.Weekly, Days = days.ToList() };
+
+    /// <summary>间隔几分钟：详情页「每隔」那几档里最近的一档（一样近取小的）。</summary>
+    private static ReminderSchedule Interval(double minutes)
+        => new() { Kind = ReminderSchedule.Interval, Every = ReminderSchedule.EveryChoices.MinBy(choice => Math.Abs(choice - minutes)) };
+
     // ---- 标题
 
     /// <summary>去掉时间那一段，剩下的收拾一下当标题；没剩下就是「时间到了」。</summary>
-    private static string Title(string text, int start, int length)
+    private static string Title(string text, int start, int length) => Title(text.Remove(start, length));
+
+    [GeneratedRegex(@"^to\s+", RegexOptions.IgnoreCase)]
+    private static partial Regex ToPrefix();
+
+    private static string Title(string rest)
     {
         // 首尾一次去掉「空白 ∪ ，,、。:：」（mac trimmingCharacters(in: .whitespaces ∪ 这几个标点)：两种交错着也去干净）。
-        var rest = text.Remove(start, length);
         static bool Junk(char c) => char.IsWhiteSpace(c) || "，,、。:：".Contains(c);
         int begin = 0, end = rest.Length;
         while (begin < end && Junk(rest[begin]))
@@ -326,7 +709,14 @@ public static partial class ReminderPhrase
             end--;
         }
 
-        var title = StatusPresets.OneLine(rest[begin..end]);
+        var trimmed = rest[begin..end];
+        // 「remind me in 10 min to stretch」：开头的 to 不算标题
+        if (ToPrefix().Match(trimmed) is { Success: true } to)
+        {
+            trimmed = trimmed[to.Length..];
+        }
+
+        var title = StatusPresets.OneLine(trimmed);
         if (title.Length == 0)
         {
             return DefaultTitle;

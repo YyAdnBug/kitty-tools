@@ -1,6 +1,8 @@
 // PLAN-v12 第 5 批：提醒的纯逻辑（照 mac ReminderTests.swift 的口径）。时区固定 UTC+8，「现在」是 2026-11-05（周四）10:00。
 // 同步的那一行和 mac 一字不差：Golden 里的几行是在 Mac 上用 mac 的 Reminder 结构 + SyncRecords.encoder（sortedKeys、withoutEscapingSlashes）
 // 真编出来的（2026-11-05）。
+// 一句话建提醒在 mac 0.10.0–0.10.5 新加的（英文、英文的哪天几点、重复的草稿）逐条照搬 mac 的 phraseEnglish / phraseEnglishMoments /
+// phraseRepeating，「现在」也照 mac 用 2026-11-02（周一）10:00（At）。
 using System.Text;
 using System.Text.Json;
 using KittyTools.Core;
@@ -19,6 +21,9 @@ public sealed class ReminderTests
 
     private static DateTime Local(int year, int month, int day, int hour, int minute)
         => new DateTime(year, month, day, hour, minute, 0, DateTimeKind.Utc).AddHours(-8);
+
+    /// <summary>mac ReminderTests.at(day, hour, minute, month:, year:)：从 mac 搬来的一句话测试用它，「现在」同 mac 是 2026-11-02（周一）10:00。</summary>
+    private static DateTime At(int day, int hour, int minute = 0, int month = 11, int year = 2026) => Local(year, month, day, hour, minute);
 
     private static readonly string[] Golden =
     {
@@ -359,6 +364,175 @@ public sealed class ReminderTests
         Assert.AreEqual((Local(2026, 11, 5, 18, 30), "下班"), Parse("18:30 下班"));
         Assert.IsNull(ReminderPhrase.Parse("2月30日 不存在", Now, Zone));
         Assert.IsNull(ReminderPhrase.Parse("25点 不存在", Now, Zone));
+    }
+
+    /// <summary>mac phraseEnglish（f6a3f7e8，0.10.0 多语言第 8 批：英文的「多久之后」、remind me … to …；1df3d20b：夹在单词里的 an hour 不算）。</summary>
+    [TestMethod]
+    public void Phrase_English()
+    {
+        var now = At(2, 10);
+        (DateTime At, string Title) Parse(string text) => ReminderPhrase.Parse(text, now, Zone)!.Value;
+        (DateTime At, string Title) After(double minutes, string title) => (now.AddMinutes(minutes), title);
+        // 启动器提示行里举的两个例子
+        Assert.AreEqual(After(10, "stretch"), Parse("10 min stretch"));
+        Assert.AreEqual(After(120, "check the oven"), Parse("2 h check the oven"));
+        Assert.AreEqual(After(10, "stretch"), Parse("in 10 minutes stretch"));
+        Assert.AreEqual(After(15, "stretch"), Parse("stretch in 15 mins"));
+        Assert.AreEqual(After(90, "call mom"), Parse("1.5 hours call mom"));
+        Assert.AreEqual(After(20, "tea"), Parse("tea 20 min later"));
+        Assert.AreEqual(After(30, "tea"), Parse("half an hour from now tea"));
+        Assert.AreEqual(After(60, "Lunch"), Parse("in an hour Lunch"));
+        Assert.AreEqual(After(80, "leave"), Parse("1 hour 20 min leave"));
+        // 单词里夹着的 an hour 不算（原来「plan hour-long meeting」被认成一小时后，后面的 10m 反倒没用上）
+        Assert.AreEqual(After(10, "plan hour-long meeting"), Parse("plan hour-long meeting in 10m"));
+        Assert.AreEqual(After(5, "clean hourglass"), Parse("clean hourglass 5 min"));
+        // remind me … to …
+        Assert.AreEqual("in 10 min to stretch", ReminderPhrase.Query("remind me in 10 min to stretch"));
+        Assert.AreEqual("5m", ReminderPhrase.Query("Remind me 5m"));
+        Assert.AreEqual("meeting 9:30", ReminderPhrase.Query("remind meeting 9:30"));
+        Assert.AreEqual(After(10, "stretch"), Parse("in 10 min to stretch"));
+        // 重复的去设置里建；单词里带着 every、in 的不误认
+        Assert.IsTrue(ReminderPhrase.IsRepeating("every day 9:00 pills"));
+        Assert.IsNull(ReminderPhrase.Parse("every 30 min stretch", now, Zone));
+        Assert.IsTrue(ReminderPhrase.IsRepeating("daily standup"));
+        Assert.IsFalse(ReminderPhrase.IsRepeating("check everything 10 min"));
+        Assert.AreEqual(After(10, "begin"), Parse("begin 10 min"));
+        Assert.AreEqual((At(3, 9), "stretch"), Parse("tomorrow stretch"));
+        // 没写内容：标题是「时间到了」
+        Assert.AreEqual(ReminderPhrase.DefaultTitle, Parse("10 min").Title);
+    }
+
+    /// <summary>
+    /// mac phraseEnglishMoments（4322f41d，产品体检 C4）：today / tonight / tomorrow、星期几、next，at 3、3pm、9:30、10:30am；12 小时制；
+    /// 没写哪天、没写 am pm 的取最近的将来；光写一个数不算几点（tonight 后面的算）。
+    /// </summary>
+    [TestMethod]
+    public void Phrase_EnglishMoments()
+    {
+        (DateTime At, string Title) Parse(string text, int hour = 10) => ReminderPhrase.Parse(text, At(2, hour), Zone)!.Value;
+        Assert.AreEqual((At(3, 9), "call mom"), Parse("tomorrow 9am call mom"));
+        Assert.AreEqual((At(2, 15), "call mom"), Parse("call mom at 3pm"));
+        Assert.AreEqual((At(2, 15), "call mom"), Parse("to call mom at 3pm"));
+        Assert.AreEqual((At(2, 20), "movie"), Parse("tonight 8 movie"));
+        Assert.AreEqual(At(2, 20), Parse("tonight gym").At);
+        // 今天就是周一、10:30 还没到：今天（同中文「周一 11点」）
+        Assert.AreEqual((At(2, 10, 30), "standup"), Parse("monday 10:30 standup"));
+        Assert.AreEqual(At(9, 9), Parse("monday 9am standup").At);
+        Assert.AreEqual(At(6, 16), Parse("Friday 4pm report").At);
+        Assert.AreEqual(At(9, 9), Parse("next monday report").At);
+        Assert.AreEqual(At(4, 9, 15), Parse("wed at 9:15 dentist").At);
+        Assert.AreEqual(At(2, 17), Parse("today 5 pm tea").At);
+        Assert.AreEqual(At(3, 0), Parse("12am").At);
+        Assert.AreEqual(At(2, 12), Parse("12pm lunch").At);
+        Assert.AreEqual(At(2, 23, 30), Parse("11:30pm").At);
+        // 没写哪天、没写 am pm：最近的将来（10:00 说 at 9 是今晚 21:00）；过了今天的就是明天
+        Assert.AreEqual(At(2, 21), Parse("at 9 standup").At);
+        Assert.AreEqual(At(3, 9), Parse("at 9am standup").At);
+        Assert.AreEqual(At(3, 21, 30), Parse("9:30pm", hour: 22).At);
+        // 光写一个数：没写哪天的不算时间，写了哪天的那个数留在标题里
+        Assert.IsNull(ReminderPhrase.Parse("buy 3 apples", At(2, 10), Zone));
+        Assert.AreEqual((At(3, 9), "3 apples"), Parse("tomorrow 3 apples"));
+        // 写错了；单词里带着这些字的不误认
+        foreach (var text in new[] { "13pm", "monthly", "friends", "mondays" })
+        {
+            Assert.IsNull(ReminderPhrase.Parse(text, At(2, 10), Zone), text);
+        }
+
+        // 中文那一套照旧；「多久之后」先出现时按它
+        Assert.AreEqual((At(3, 9), "交周报"), Parse("明天9点 交周报"));
+        Assert.AreEqual(At(2, 10, 10), Parse("in 10 min stretch tomorrow").At);
+    }
+
+    /// <summary>
+    /// mac phraseRepeating（4322f41d，产品体检 C4）：重复的认成详情页的草稿——哪种、哪几天、几点、标题；几点不按「最近的将来」挑；
+    /// 认不出是哪种的给 null。mac 只比了时间规则的那几条这里也只比时间规则。
+    /// </summary>
+    [TestMethod]
+    public void Phrase_Repeating()
+    {
+        var now = At(2, 10);
+        (ReminderSchedule Schedule, string Title)? Draft(string text) => ReminderPhrase.Repeating(text, now, Zone);
+        static ReminderSchedule Weekly(int[] days, int hour, int minute = 0)
+            => new() { Kind = ReminderSchedule.Weekly, Time = hour * 60 + minute, Days = days.ToList() };
+        static ReminderSchedule Every(int minutes) => new() { Kind = ReminderSchedule.Interval, Every = minutes };
+        static ReminderSchedule Monthly(int day) => new() { Kind = ReminderSchedule.Monthly, Time = 9 * 60, Day = day };
+        void Expect(ReminderSchedule schedule, string text, string? title = null)
+        {
+            var draft = Draft(text) ?? throw new AssertFailedException(text + "：认不出");
+            var actual = draft.Schedule;
+            Assert.IsTrue(
+                schedule.SameAs(actual), $"{text}：{actual.Kind} {actual.Time} [{string.Join(",", actual.Days)}] {actual.Day} {actual.Every}");
+            if (title is not null)
+            {
+                Assert.AreEqual(title, draft.Title, text);
+            }
+        }
+
+        Expect(Weekly(ReminderSchedule.AllDays, 9), "每天9点 吃药", "吃药");
+        Expect(Weekly(ReminderSchedule.AllDays, 8, 30), "每天早上8点半 跑步");
+        Expect(Weekly(ReminderSchedule.AllDays, 22), "每晚10点 背单词", "背单词");
+        Expect(Weekly(ReminderSchedule.AllDays, 20), "每晚 泡脚");
+        Expect(Weekly(ReminderSchedule.AllDays, 9), "天天 喝水");
+        Expect(Weekly(ReminderSchedule.Workdays, 18, 30), "工作日 18:30 写日报", "写日报");
+        Expect(Weekly(new[] { 6 }, 16), "每周五下午4点 交周报", "交周报");
+        Expect(Weekly(new[] { 2, 4, 6 }, 9), "每周一三五 健身");
+        Expect(Weekly(new[] { 2 }, 9), "每周 打扫"); // 今天周一
+        Expect(Weekly(new[] { 1, 7 }, 9), "每个周末 买菜");
+        Expect(Monthly(1), "每月1号 交房租", "交房租");
+        Expect(Monthly(2), "每月 还信用卡");
+        Expect(Every(45), "每隔45分钟 站一会儿", "站一会儿");
+        Expect(Every(30), "每半小时 喝水");
+        Expect(Every(60), "每小时 活动");
+        Assert.AreEqual(20, Draft("每隔25分钟")!.Value.Schedule.Every, "取详情页有的最近一档");
+        Assert.AreEqual("喝水", Draft("每隔40分钟 喝水")!.Value.Title);
+        // 英文
+        Expect(Weekly(ReminderSchedule.AllDays, 9), "every day at 9am to take pills", "take pills");
+        Expect(Weekly(ReminderSchedule.AllDays, 9), "daily standup");
+        Expect(Weekly(ReminderSchedule.Workdays, 18), "weekdays 6pm wrap up");
+        Expect(Weekly(new[] { 2 }, 10, 30), "every monday 10:30 standup", "standup");
+        Expect(Weekly(ReminderSchedule.AllDays, 20), "every evening walk");
+        Expect(Every(30), "every 30 min stretch", "stretch");
+        Expect(Every(60), "hourly water");
+        Expect(Monthly(5), "every month on the 5th rent");
+        Expect(Weekly(new[] { 2 }, 9), "weekly review");
+        // 没写内容：标题是「时间到了」
+        Assert.AreEqual(ReminderPhrase.DefaultTitle, Draft("每天9点")!.Value.Title);
+        // 认不出是哪种的；不是重复的；写错的钟点
+        Assert.IsNull(Draft("每隔一天 浇花"));
+        Assert.IsTrue(ReminderPhrase.IsRepeating("每隔一天 浇花"));
+        Assert.IsNull(Draft("every other day"));
+        Assert.IsTrue(ReminderPhrase.IsRepeating("every other day"));
+        Assert.IsNull(Draft("明天9点 交周报"));
+        Assert.IsNull(Draft("每天25点"));
+        // 这些都算重复的（一次性的那条路不拿它们建）
+        foreach (var text in new[] { "每45分钟 站起来", "天天 喝水", "weekdays 6pm", "every monday 10am", "monthly rent" })
+        {
+            Assert.IsTrue(ReminderPhrase.IsRepeating(text), text);
+            Assert.IsNull(ReminderPhrase.Parse(text, now, Zone), text);
+        }
+
+        Assert.IsFalse(ReminderPhrase.IsRepeating("this weekend groceries"));
+        // 评审：「每」后面不是时间单位、英文的 weekly 不在开头也不挨着钟点——照旧是一次性的
+        foreach (var (text, date) in new[]
+                 {
+                     ("10分钟后 检查每一项", now.AddMinutes(10)), ("下午3点 把每一份合同签了", At(2, 15)),
+                     ("in 10 min to send the weekly report", now.AddMinutes(10)), ("in 30 min weekly sync", now.AddMinutes(30)),
+                 })
+        {
+            Assert.IsFalse(ReminderPhrase.IsRepeating(text), text);
+            Assert.IsNull(Draft(text), text);
+            Assert.AreEqual(date, ReminderPhrase.Parse(text, now, Zone)!.Value.At, text);
+        }
+
+        Assert.IsTrue(ReminderPhrase.IsRepeating("standup daily at 9am"));
+        Assert.IsTrue(ReminderPhrase.IsRepeating("6pm weekdays"));
+        Assert.IsFalse(ReminderPhrase.IsRepeating("下午3点 处理工作日报"));
+        Assert.IsFalse(ReminderPhrase.IsRepeating("每一分钱都记下"));
+        // 评审：只写了哪段时间、没写几点——那段的钟点（同一次性的口径），时段词不留在标题里
+        Expect(Weekly(new[] { 6 }, 15), "每周五下午 开会", "开会");
+        Expect(Weekly(ReminderSchedule.AllDays, 20), "每天晚上 遛狗", "遛狗");
+        Expect(Weekly(ReminderSchedule.Workdays, 12), "工作日中午 吃药");
+        Expect(Monthly(1), "每月1号上午 交房租");
     }
 
     [TestMethod]
