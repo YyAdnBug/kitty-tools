@@ -340,7 +340,7 @@ internal static partial class StatusScreenHost
     /// <summary>告示那一行小字；不显示时间（熄屏、不遮屏、关了「显示时间」）是 null，那一行不要。</summary>
     private static string? Footer()
         => _preset is { } preset && StatusPresets.ShowsClock(preset)
-            ? StatusScreenRules.Footer(_startedAt.ToString("HH:mm"), _elapsed, preset.AutoEndMinutes)
+            ? StatusScreenRules.Footer(StatusScreenRules.StartedText(_startedAt), _elapsed, preset.AutoEndMinutes)
             : null;
 
     /// <summary>

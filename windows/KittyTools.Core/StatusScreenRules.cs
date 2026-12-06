@@ -439,6 +439,10 @@ public static class StatusScreenRules
             ? L10n.Id("statusScreen.footerLeft", "{0} 开始 · 还剩 {1}", started, Clock(Reading(seconds, autoEndMinutes)))
             : L10n.Id("statusScreen.footerElapsed", "{0} 开始 · 已 {1}", started, Clock(Reading(seconds, autoEndMinutes)));
 
+    /// <summary>小字里「几点开始」：中文「09:05」（和以前一样），英文按当地的短时间（9:05 AM，PLAN-v37 E）。</summary>
+    public static string StartedText(DateTime local)
+        => L10n.IsEnglish ? local.ToString("t", L10n.Culture) : local.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>怎么退出的一句话（进入时的播报、整屏的读屏名字）。</summary>
     public static string ExitWording(bool passcode) => passcode ? T("按住 Esc 两秒，再输入密码退出") : T("按住 Esc 两秒退出");
 

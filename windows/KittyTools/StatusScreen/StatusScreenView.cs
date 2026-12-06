@@ -582,7 +582,7 @@ internal static class StatusScreenView
             var title = StatusScreenRules.TitleSize(screenHeight);
             var column = BuildColumn(
                 preset, title, screenWidth * 0.8, animated: animated,
-                StatusPresets.ShowsClock(preset) ? StatusScreenRules.Footer(DateTime.Now.ToString("HH:mm"), 0, preset.AutoEndMinutes) : null);
+                StatusPresets.ShowsClock(preset) ? StatusScreenRules.Footer(StatusScreenRules.StartedText(DateTime.Now), 0, preset.AutoEndMinutes) : null);
             if (preset.Style == StatusPresets.Dim)
             {
                 screen.Children.Add(new Border
