@@ -66,7 +66,8 @@ internal sealed partial class SettingsWindow
     private Button AddSubpageRow(string title, string detail, Action open, SettingsSummary.RowValue? value = null)
     {
         // 子页里有新功能时推进行挂「新」（PLAN-v28 X10：新功能标记跟着行挪进子页）
-        var sub = SettingsIndex.Subpages.FirstOrDefault(subpage => subpage.Page == _currentPage && subpage.Title == title);
+        // title 是翻过的子页名（PLAN-v37）：按翻过的比
+        var sub = SettingsIndex.Subpages.FirstOrDefault(subpage => subpage.Page == _currentPage && SettingsIndex.SubpageTitle(subpage.Page, subpage.Name) == title);
         var fresh = sub is not null && PlaceIsNew(_currentPage, sub.Name);
         var button = SettingsUi.PushRow(title, detail, value?.Text, value?.Problem == true, open, fresh ? WhatsNew.Label : null);
         _content.Children.Add(button);
@@ -158,7 +159,7 @@ internal sealed partial class SettingsWindow
     private void BuildLauncherCommands()
     {
         _content.Children.Add(SettingsUi.BackButton("启动器", "返回启动器设置", () => OpenLauncherSubpage(null)));
-        _content.Children.Add(Header("命令和别名", "启动器里要打的词、开关和快捷键"));
+        _content.Children.Add(Header(T("命令和别名"), T("启动器里要打的词、开关和快捷键")));
 
         var search = new TextBox { PlaceholderText = "按名字或别名找", Text = _commandFilter };
         AutomationProperties.SetName(search, "搜索命令");

@@ -50,12 +50,32 @@ public partial class App : Application
 
     private static void LogCrash(string stage, Exception? ex) => CrashLog.Record(stage, ex);
 
+    /// <summary>
+    /// 界面语言（PLAN-v37 A，Core L10n）：Settings.Load 之后、第一次取字之前定下，这次运行不再变（同 mac：改了要重新打开）。
+    /// 测试档里 KITTY_LANGUAGE=en / zh-Hans 能临时指定（截图自检出英文图，同 mac -testLanguage），不改设置、设置页也不提示重新打开。
+    /// 查不到英文的字测试档里记一次日志（l10n.missing），正式版不记。
+    /// </summary>
+    private static void StartLanguage()
+    {
+        var stored = Core.L10n.Normalize(SettingsService.Current.InterfaceLanguage);
+        SettingsService.LanguageAtLaunch = stored;
+        var choice = Paths.IsTestProfile && Environment.GetEnvironmentVariable("KITTY_LANGUAGE") is { Length: > 0 } forced ? forced : stored;
+        Core.L10n.Start(choice, SettingsService.SystemLanguages());
+        if (Paths.IsTestProfile)
+        {
+            Core.L10n.Missing = key => Log.Info("l10n.missing " + key.Replace('\n', ' '));
+        }
+
+        Log.Info($"app.language {(Core.L10n.IsEnglish ? "en" : "zh-Hans")} stored={stored}");
+    }
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         try
         {
             Log.Initialize();
             SettingsService.Load();
+            StartLanguage();
             // 新功能标记（PLAN-v16 G3）：记「看过这一版」之前先按上次运行的版本记账（新装不标）
             WhatsNewHost.Adopt();
             CrashLog.CheckOnStartup();

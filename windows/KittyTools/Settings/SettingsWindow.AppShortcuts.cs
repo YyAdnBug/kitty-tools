@@ -13,7 +13,7 @@ internal sealed partial class SettingsWindow
     private void BuildAppShortcuts()
     {
         _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
-        _content.Children.Add(Header("App 快捷键"));
+        _content.Children.Add(PageHeader("appShortcuts"));
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.Section("App 快捷键", null,
             "弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。" +

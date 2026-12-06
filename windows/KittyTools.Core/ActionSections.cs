@@ -6,7 +6,7 @@
 // ponytail: 快捷键页（Settings/SettingsWindow.cs 的 VisibleHotKeySections）还是自己那一份同样的表，改分节时两处一起改；以后让它也读这里。
 namespace KittyTools.Core;
 
-/// <summary>一节：标题（节里有的功能关掉一部分时换成剩下的功能名）、动作（按表里的先后）。</summary>
+/// <summary>一节：标题（节里有的功能关掉一部分时换成剩下的功能名；Visible 给出的是跟着界面语言的显示用的字）、动作（按表里的先后）。</summary>
 public sealed record ActionSection(string Title, IReadOnlyList<string> Actions);
 
 public static class ActionSections
@@ -49,11 +49,12 @@ public static class ActionSections
 
             var owners = Owners(section.Actions, featureOf);
             var left = Owners(actions, featureOf);
+            // 给出去的是显示用的字（PLAN-v37）：功能名 featureOf 已经翻过，表里的节名在这里翻；All 里的中文节名不给别处当键
             var title = owners.Count > 1 && left.Count == 1
                 ? left[0]
                 : owners.Count > 2 && left.Count == 2
-                    ? left[0] + "与" + left[1]
-                    : section.Title;
+                    ? T("{0}与{1}", left[0], left[1])
+                    : T(section.Title);
             result.Add(new ActionSection(title, actions));
         }
 

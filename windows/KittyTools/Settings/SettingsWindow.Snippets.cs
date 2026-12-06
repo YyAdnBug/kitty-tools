@@ -22,7 +22,7 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        _content.Children.Add(Header("片段"));
+        _content.Children.Add(PageHeader("snippets"));
         AddFeatureToggle(Feature.Snippets);
         if (ClipboardService.Instance?.Store is not { } store)
         {

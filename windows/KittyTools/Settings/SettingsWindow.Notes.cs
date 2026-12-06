@@ -22,7 +22,7 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        _content.Children.Add(Header("便签"));
+        _content.Children.Add(PageHeader("notes"));
         AddFeatureToggle(Feature.Notes);
         var settings = SettingsService.Current;
         if (NotesRecovery.Unavailable is { } reason)

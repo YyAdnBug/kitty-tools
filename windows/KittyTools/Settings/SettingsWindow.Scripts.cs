@@ -88,7 +88,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(SettingsUi.BackButton("启动器", "返回启动器设置", () => OpenLauncherSubpage(null)));
         // 页头一句是现在的状态（PLAN-v28 X2，和推进行行尾同一个函数）
         var status = SettingsSummary.Scripts(on, ScriptLibrary.Scripts.Count(script => !script.IsBundled), on ? ScriptLibrary.Problems.Count : 0);
-        _content.Children.Add(SettingsUi.Header("脚本命令", status.Text == "关" ? "关着：启动器里不出脚本" : status.Text,
+        _content.Children.Add(SettingsUi.Header(T("脚本命令"), status.Text == "关" ? "关着：启动器里不出脚本" : status.Text,
             Pages.FirstOrDefault(entry => entry.Tag == "launcher").Glyph, FamilyForPage("launcher"), status.Problem));
         Anchor("launcher.scriptsEnabled", AddToggle("启用脚本命令", "每个脚本是启动器里的一条命令",
             on, isOn =>
@@ -191,7 +191,7 @@ internal sealed partial class SettingsWindow
     private void BuildScriptGuide()
     {
         _content.Children.Add(SettingsUi.BackButton("脚本命令", "返回脚本命令", () => OpenLauncherSubpage("scripts")));
-        _content.Children.Add(Header("怎么写脚本", "一个脚本文件就是启动器里的一条命令"));
+        _content.Children.Add(Header(T("怎么写脚本"), T("一个脚本文件就是启动器里的一条命令")));
 
         // 让 AI 来写
         _content.Children.Add(SettingsUi.Section("让 AI 来写"));

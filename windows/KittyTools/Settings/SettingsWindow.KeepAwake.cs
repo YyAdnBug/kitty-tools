@@ -26,7 +26,7 @@ internal sealed partial class SettingsWindow
     private void BuildKeepAwake()
     {
         _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
-        _content.Children.Add(Header("保持唤醒"));
+        _content.Children.Add(PageHeader("keepAwake"));
         var settings = SettingsService.Current;
 
         _content.Children.Add(SettingsUi.Section("现在"));
@@ -210,7 +210,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void BuildPluginsPage()
     {
-        _content.Children.Add(Header("插件"));
+        _content.Children.Add(PageHeader("plugins"));
         _content.Children.Add(SettingsUi.Section("全部插件", null,
             "新装时插件都没添加；从旧版升级上来的，原来开着的照旧添加着。添加了才出现在托盘、主界面、快捷键和启动器里；移除就是关掉，设置和数据留着，再添加就回来。"));
         foreach (var plugin in Features.Plugins.OrderBy(plugin => Features.IsOn(plugin) ? 0 : 1))

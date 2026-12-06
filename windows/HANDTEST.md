@@ -2235,3 +2235,48 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
 2647. 在「动画表情」气泡里从头往下滚到尾、各分类点一遍，随便挑 5 个不同分类的：每个都能下好、会动（release 里 746 个都在：审查方在 Mac 上核过每一张能解开、帧数对得上）。
 2648. 关掉「自动下载动画表情」，退出、删掉 `emoji-pack\`、再打开，挑一个动画表情：一直是系统样子，抓包或看日志：一个下载请求都没有。重新打开开关：那一个下好、动起来。
 2649. 浅色、深色、高对比度下各看一眼 设置 › 状态屏「动画」和 设置 › 提醒「图标」：开关、ⓘ 都看得清；读屏读「自动下载动画表情，关掉后没下好的先显示系统表情」。
+
+## PLAN-v37 A：英文界面的底子、语言设置、外壳（2650–2669）
+
+审查方在 Mac 上写的，没编译（`REVIEW.md`「PLAN-v37」R168–R171）。这一段只管 A 做了的：语言怎么定、设置 › 通用「语言」、托盘菜单、底部提示的按钮、设置窗外框和通用页。
+别的界面（剪贴板、启动器、截图……）这时候在英文下还是中文，B–E 抽完才换，**这里不算错**。设置文件 `%LOCALAPPDATA%\KittyTools\settings.json`（Debug 版 `KittyTools.Dev`），日志在同一层的 `logs\`。
+「Windows 首选语言」= 设置 › 时间和语言 › 语言和区域 ›「首选语言」那一列的先后（拖动换顺序；不用装语言包，排在前面就算）。
+
+2650. **新装、中文系统**：退出 Kitty Tools，把数据目录改个名（当新装），首选语言第一个是「中文(简体，中国)」，打开：欢迎引导、托盘菜单、设置窗都是中文，和以前一模一样；
+      `settings.json` 里 `"interfaceLanguage": "system"`、`"version": 4`；日志一行 `app.language zh-Hans stored=system`。
+2651. **新装、英文系统**：同 2650，但首选语言把「English (United States)」拖到最前面：打开后托盘菜单、设置窗外框是英文（Settings…、Quit Kitty Tools、侧栏 General / Clipboard / …）；
+      设置 › 翻译 的第一语言是 English、第二语言简体中文（PLAN-v29 G4 的新装种子，没变）。日志 `app.language en stored=system`。
+2652. **新装、繁体系统**：首选语言第一个是「中文(繁體，台灣)」、第二个 English：界面是简体中文（繁体落回简体，不因为排第二的 English 变英文）。
+2653. **新装、别的语言**：首选语言第一个「Deutsch」、第二个 English：英文（第一个认得的是英语）；只有 Deutsch、没有英语和中文：简体中文。
+2654. **升级保持中文**：用 0.5.0（或这一版之前的任何一版）的数据目录（`settings.json` 里 `"version": 3`、没有 `interfaceLanguage`），首选语言 English 在最前，打开这一版：
+      界面照旧是中文；`settings.json` 变成 `"interfaceLanguage": "zh-Hans"`、`"version": 4`；日志 `settings.language-kept-chinese`；
+      屏幕上一条提示「现在也有英文界面了，在 设置 › 通用「语言」里换」，点「打开设置」到 设置 › 通用。走 App 内更新上来的（「已更新到 0.6.0」那条）：那条的第二行是「旧版本的文件已清理；现在也有英文界面了……」，不另弹一条。
+2655. 接着 2654：再退出、再打开：不再提示、不再改设置（只做一次）。首选语言中文在最前的升级：不改设置、不提示。
+2656. **语言那一行**：设置 › 通用，第二组第一行「语言」，右边下拉「跟随系统 / 简体中文 / English」（后两个永远是这两个字，不翻）。英文界面里第一项叫 System Language。
+      侧栏搜索「语言」「English」「英文」：设置项里有「语言」这一行，点了落到它、描两秒。
+2657. 中文界面里选 English：行下面出现「重新打开 Kitty Tools 后换成新的语言」、右边多一个「现在重新打开」；界面这时还是中文。再选回「跟随系统」（系统是中文时）：那句话和按钮消失（推出来还是中文，不用重开）。
+      `settings.json` 跟着改；日志 `settings.language en` / `settings.language system`。
+2658. 选 English → 点「现在重新打开」：Kitty Tools 退出、两三秒内自己再打开（托盘图标消失又出现），这次是英文；设置窗打开回到 General，「Language」那一行显示 English、没有那句话和按钮。
+      日志前后各一段：`app.exit`、`app.start`、`app.language en stored=en`。
+2659. 接着 2658：先在便签里改一个字、让便签存不上（比如把 `notes.sqlite3` 设成只读），再选简体中文 → 「Relaunch Now」：先弹便签没存上的那一问；点「取消」：不退出、也不另起一个 Kitty Tools（任务管理器里只有一个）；
+      点「继续」：退出、再打开是中文。恢复 `notes.sqlite3` 的权限。
+2660. **测试档临时指定**（只 Debug / 测试档）：`$env:KITTY_LANGUAGE = "en"` 再启动 Dev 版：英文；设置里存的是 system，通用页「语言」那一行显示「跟随系统」、**不**提示重新打开。去掉环境变量再启动：回到按设置定。
+2661. **托盘菜单（英文）**：右键托盘：最上面四个常用（Clipboard History、Launcher、Take Screenshot、…）、每一族一行（Translate ›、Screenshot & Recording ›、Notes ›、Reminders ›、Status Screen ›、Keep Awake ›）、
+      Pause Clipboard Recording、Turn Off Shortcuts in “<程序名>”、Settings…、About Kitty Tools、Check for Updates、Quit Kitty Tools；快捷键在右边。关掉剪贴板、留着启动器：第一组子菜单名变成 Snippets & Launcher 或 Launcher（同中文的规则）。
+2662. 托盘（英文）的几个变化的字：录屏时第一行「Stop Screen Recording 00:12」、「Pause Screen Recording」/「Resume Screen Recording」；Reminders › 「Remind Me in 5 Minutes」…「Remind Me in 1 Hour」、
+      「Pause All Reminders for 1 Hour」、「Pause Until Tomorrow 8:00 AM」（时间按你的英文区域：en-GB 是 08:00）；暂停后「Resume Reminders (Paused Until …)」；Keep Awake › 「30 Minutes」「1 Hour」…「Start (Indefinitely)」；
+      有新版本时「Update to x.y.z」，下载中「Downloading 37% · Cancel」那一类（下载那半句是 AutoUpdater 的字，B/E 抽之前可能还是中文，只看「· Cancel」）。
+2663. **底部提示（英文）**：在一个程序里点托盘「Turn Off Shortcuts in “<程序名>”」：提示「Shortcuts are off in “<程序名>”」，第二行「Keys go to the app. You can change this in Settings › Shortcuts.」；
+      带按钮的提示（比如截图存好后的「Show in File Explorer」「Open」）按钮是英文；讲述人读提示时读「…, …. Actions: Show in File Explorer, Open」。× 的读屏名 Close Notice。
+2664. **设置窗外框（英文）**：窗口标题「Kitty Tools Settings」（Debug 版 Kitty Tools Dev Settings）；搜索框占位「Search Settings」；侧栏组名 Text & Search、Screenshot & Recording、Notes and Reminders、Plugins；
+      关掉一个功能后最底下「Turned Off (1)」，点开 / 收起，讲述人读「Turned Off (1), Collapsed / Expanded」；每页页头的色块颜色和中文时一样（剪贴板粉、翻译蓝……，**不是全灰**）。
+2665. 设置窗里推进去的子页（英文）：通用 › Sync / Backup, Export & Import、截图 › Screenshot History、各页最后「Advanced」：左上「‹ General」这类返回按钮（悬停 Back (Alt + ←)），页头是子页名；
+      「Advanced」里改一项再点右下「Restore Defaults」：提示「Restored defaults」，第二行「Screenshot · Advanced: 1 setting restored」，带 Undo。
+2666. **通用页（英文）**：Features ›（行尾「All 9 features are on」或「On: …; 2 off」）、Plugins ›（None added / 名字列表用「, 」隔开）、Home ›；Language、Appearance（Auto / Light / Dark）、
+      Accent color（第一个点悬停 Multicolor，读屏「Accent color: Blue」…）、Open at login；Notices 一组和 Top Capsule 一组；Sync ›（行尾 Off / 3 minutes ago / Yesterday / Dec 5）、
+      Backup, Export & Import ›（Today 9:12 AM / No backups yet）、Microphone、Remove Kitty Tools from This PC…。每行的 ⓘ 点开是英文。
+2667. 通用 › Features（英文）：页头「Features」+「Turn off what you don’t use, and back on when you need it」，每个功能一行（Clipboard、Snippets、Launcher、Translate、Screenshot、Recording、Notes、Reminders、Status Screen）带一句英文说明，
+      最下面英文脚注。各功能页第一行「Enable Clipboard」这样。
+2668. **中文界面没变**：选回简体中文重开，托盘菜单、设置窗外框、通用页逐项和 0.5.0 比（截图对着看）：字、顺序、色块颜色一样；只多了「语言」一行。
+      同步、备份那两行的「12 分钟前」「11月3日」「今天 09:12」照旧。
+2669. 英文界面浅色、深色、高对比度各看一眼通用页和侧栏：长一点的英文（Backup, Export & Import、Screenshot & Recording）不被截断到看不懂；截不下的记下来（交给 B / C 换短说法）。

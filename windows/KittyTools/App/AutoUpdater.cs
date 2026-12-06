@@ -403,6 +403,12 @@ internal static class AutoUpdater
         {
             HandleUpdatedLaunch();
         }
+        else if (SettingsService.KeptChinese)
+        {
+            // 自己用安装包装上来的（没走 App 内更新，没有「已更新到」那条）：升级保持中文也说一声（PLAN-v37 A）
+            NoticeHost.Show(T("现在也有英文界面了，在 设置 › 通用「语言」里换"), string.Empty, NoticeTone.Normal,
+                NoticeActions.AppSettings("general"));
+        }
 
         try
         {
@@ -434,8 +440,12 @@ internal static class AutoUpdater
         // 预发布带着后缀（PLAN-v35）
         var version = UpdateService.CurrentVersion();
         Log.Info($"update.relaunched version={version} removed-old={removed}");
-        NoticeHost.Show("已更新到 " + version, "旧版本的文件已清理", NoticeTone.Normal,
-            NoticeActions.AppSettings("about", "看更新了什么"));
+        // 升级时替用户保持了中文（PLAN-v37 A，mac AppDelegate+Startup「已更新到」那座岛）：说一声能换成英文
+        var detail = SettingsService.KeptChinese
+            ? L10n.Clauses(new[] { T("旧版本的文件已清理"), T("现在也有英文界面了，在 设置 › 通用「语言」里换") })
+            : T("旧版本的文件已清理");
+        NoticeHost.Show(T("已更新到 {0}", version), detail, NoticeTone.Normal,
+            NoticeActions.AppSettings("about", T("看更新了什么")));
     }
 
     private static void Fail(string version, string message)

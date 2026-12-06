@@ -36,7 +36,7 @@ internal sealed partial class SettingsWindow
         var store = TranslateServiceStore.Instance;
         if (store is null)
         {
-            _content.Children.Add(Header("翻译"));
+            _content.Children.Add(PageHeader("translate"));
             _content.Children.Add(new TextBlock { Text = "翻译服务还没准备好。", Foreground = Theme.SecondaryText() });
             return;
         }
@@ -65,7 +65,7 @@ internal sealed partial class SettingsWindow
 
         Log.Info("settings.translate.build-start");
         var settings = SettingsService.Current;
-        _content.Children.Add(Header("翻译"));
+        _content.Children.Add(PageHeader("translate"));
         // 2026-10-29 布局对齐 mac：第一行「启用翻译」；历史的保留、导出清空和按键那几行功能关着也能用。
         AddFeatureToggle(Feature.Translate);
 

@@ -4,7 +4,7 @@
 // 位置、翻转、多屏、DPI、键盘、读屏、Windows 11 的圆角都由系统管；快捷键用「\t」右对齐。
 // 排法照 mac 0.10.5 改短了的右键菜单（PLAN-v29 M4，Core 的 TrayMenuLayout）：正在进行的（停止录屏 / 录音、暂停、钉图两项）｜四个常用 ｜
 // 每一族一行（多于一项的是子菜单，提醒、状态屏、保持唤醒照旧自己的子菜单）｜暂停记录剪贴板、在「X」中停用快捷键 ｜设置…、关于、检查更新、退出。
-// 菜单项前面不带图标（系统菜单是纯文字）。
+// 菜单项前面不带图标（系统菜单是纯文字）。字跟着界面语言（PLAN-v37 A）。
 // 深色：Win32 菜单没有公开的深色接口，用 uxtheme 没写进文档的 SetPreferredAppMode（序号 135）+ FlushMenuThemes（136），
 // 资源管理器、记事本的深色菜单也是这一套；拿不到就是浅色菜单，功能不受影响。
 // 以前（PLAN-v2 D2）是 WinUI 的菜单弹在一块自己摆位置的透明窗口里，位置是自己按鼠标算的，会偏。
@@ -201,6 +201,7 @@ internal static partial class TrayMenu
                 case Core.TrayEntryKind.Submenu:
                     var actions = entry.Actions ?? Array.Empty<string>();
                     var children = actions.Select(ActionItem).Concat((entry.Extras ?? Array.Empty<string>()).Select(ExtraItem)).ToList();
+                    // 子菜单的名字是 ActionSections.Visible 给的节名（已经跟着界面语言）
                     menu.Add(new Item(entry.Id, null, static () => { }, Children: children, IsNew: actions.Any(IsNew)));
                     break;
                 case Core.TrayEntryKind.Reminders:
@@ -242,23 +243,25 @@ internal static partial class TrayMenu
         var runtime = ShellRuntime.Instance;
         return action switch
         {
-            HotKeyActions.Clipboard => Make("剪贴板历史", action, () => runtime?.OpenClipboard(),
+            HotKeyActions.Clipboard => Make(T("剪贴板历史"), action, () => runtime?.OpenClipboard(),
                 enabled: runtime?.Clipboard is not null),
-            HotKeyActions.Record when RecordingHost.IsRecording => Make("停止录屏 " + RecordingHost.Elapsed, action, RecordingHost.Stop),
-            HotKeyActions.Audio when AudioHost.IsRecording => Make("停止录音 " + AudioHost.Elapsed, action, AudioHost.Stop),
+            HotKeyActions.Record when RecordingHost.IsRecording => Make(T("停止录屏 {0}", RecordingHost.Elapsed), action, RecordingHost.Stop),
+            HotKeyActions.Audio when AudioHost.IsRecording => Make(T("停止录音 {0}", AudioHost.Elapsed), action, AudioHost.Stop),
             HotKeyActions.RecordPause when RecordingHost.IsRecording =>
-                Make(RecordingHost.IsPaused ? "继续录屏" : "暂停录屏", action, RecordingHost.TogglePause),
-            HotKeyActions.RecordPause => Make(AudioHost.IsPaused ? "继续录音" : "暂停录音", action, RecordingHost.TogglePauseAny),
+                Make(RecordingHost.IsPaused ? T("继续录屏") : T("暂停录屏"), action, RecordingHost.TogglePause),
+            HotKeyActions.RecordPause => Make(AudioHost.IsPaused ? T("继续录音") : T("暂停录音"), action, RecordingHost.TogglePauseAny),
             // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
-            HotKeyActions.Snippets => Make("片段", action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
+            HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
             // 记下选中的字（PLAN-v29 N1）：点托盘时前台是任务栏，先把前台还给最上面那扇应用窗口、等它接住再取字（同主界面 HomePanel 的做法）
-            HotKeyActions.NoteFromSelection => Make("记下选中的字", action, async () =>
+            HotKeyActions.NoteFromSelection => Make(T("记下选中的字"), action, async () =>
             {
                 Foreground.Restore((Windows.Win32.Foundation.HWND)RunningProcesses.TopAppWindow());
                 await Task.Delay(180);
                 NotesHost.NoteFromSelection();
             }),
-            _ => Make(SettingsDefaults.Find(action)?.DisplayName ?? action, action, () => runtime?.RunAction(action),
+            // 动作名是快捷键表里的中文（HotKeyDefaults，同时是快捷键页的行名），显示时 T；同字不同义的「截图」用 mac 的显式键（Take Screenshot）
+            _ => Make(action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图") : T(SettingsDefaults.Find(action)?.DisplayName ?? action),
+                action, () => runtime?.RunAction(action),
                 capture: action is HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or HotKeyActions.Ocr
                              or HotKeyActions.ScreenshotTranslate || (action == HotKeyActions.Record && !RecordingHost.IsRecording)),
         };
@@ -277,18 +280,18 @@ internal static partial class TrayMenu
         var runtime = ShellRuntime.Instance;
         return id switch
         {
-            Core.TrayMenuLayout.PinsToggle => new Item(PinHost.AllHidden ? "显示全部钉图" : "隐藏全部钉图", null, PinHost.ToggleHidden),
-            Core.TrayMenuLayout.PinsClose => new Item("关闭全部钉图", null, PinHost.CloseAll),
+            Core.TrayMenuLayout.PinsToggle => new Item(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), null, PinHost.ToggleHidden),
+            Core.TrayMenuLayout.PinsClose => new Item(T("关闭全部钉图"), null, PinHost.CloseAll),
             Core.TrayMenuLayout.CopyTranslate => new Item(
-                "复制即译", null, () => runtime?.ToggleCopyTranslate(), runtime is not null, SettingsService.Current.CopyTranslate),
+                T("复制即译"), null, () => runtime?.ToggleCopyTranslate(), runtime is not null, SettingsService.Current.CopyTranslate),
             Core.TrayMenuLayout.PauseClipboard => new Item(
-                "暂停记录剪贴板", null, () => runtime?.TogglePauseClipboard(), runtime?.Clipboard is not null,
+                T("暂停记录剪贴板"), null, () => runtime?.TogglePauseClipboard(), runtime?.Clipboard is not null,
                 runtime?.Clipboard?.Paused == true),
-            Core.TrayMenuLayout.Settings => new Item("设置…", null, () => runtime?.ShowSettings(welcome: false),
+            Core.TrayMenuLayout.Settings => new Item(T("设置…"), null, () => runtime?.ShowSettings(welcome: false),
                 IsNew: Core.WhatsNew.InSettingsOnly(_fresh)),
-            Core.TrayMenuLayout.About => new Item("关于 Kitty Tools", null, () => runtime?.ShowSettings(welcome: false, "about")),
+            Core.TrayMenuLayout.About => new Item(T("关于 Kitty Tools"), null, () => runtime?.ShowSettings(welcome: false, "about")),
             Core.TrayMenuLayout.Updates => UpdateItem(),
-            _ => new Item("退出 Kitty Tools", null, () => runtime?.Exit(installUpdate: true)),
+            _ => new Item(T("退出 Kitty Tools"), null, () => runtime?.Exit(installUpdate: true)),
         };
     }
 
@@ -296,10 +299,10 @@ internal static partial class TrayMenu
     private static Item UpdateItem()
     {
         var updateText = AutoUpdater.ProgressMenuText is { } progress
-            ? progress + " · 取消"
+            ? T("{0} · 取消", progress)
             : UpdateService.OfferedVersion is { } available
-                ? $"更新到 {available}"
-                : "检查更新";
+                ? T("更新到 {0}", available)
+                : T("检查更新");
         return new Item(
             updateText,
             null,
@@ -333,17 +336,17 @@ internal static partial class TrayMenu
         if (ReminderCenter.CurrentNotice is { } notice)
         {
             children.Add(new Item(notice.Title, null, static () => { }, Enabled: false));
-            children.Add(new Item("知道了", null, ReminderCenter.Acknowledge));
+            children.Add(new Item(T("知道了"), null, ReminderCenter.Acknowledge));
             if (notice.Snoozes)
             {
-                children.Add(new Item($"稍后 {ReminderCenter.SnoozeMinutes} 分钟", null, () => ReminderCenter.Snooze(null)));
+                children.Add(new Item(T("稍后 {0} 分钟", ReminderCenter.SnoozeMinutes), null, () => ReminderCenter.Snooze(null)));
             }
 
             children.Add(new Item(null, null, static () => { }));
         }
 
         children.Add(
-            new("新建提醒…", runtime?.HotKeys.ShortcutFor(HotKeyActions.ReminderNew), () =>
+            new(T("新建提醒…"), runtime?.HotKeys.ShortcutFor(HotKeyActions.ReminderNew), () =>
             {
                 WhatsNewHost.Touch(HotKeyActions.ReminderNew);
                 runtime?.NewReminder();
@@ -353,13 +356,13 @@ internal static partial class TrayMenu
             var when = Core.Reminders.ScheduleSummary(
                 new Core.ReminderSchedule { Kind = Core.ReminderSchedule.Once, Date = Core.ReminderTime.FromUtc(next.At) },
                 DateTime.UtcNow, TimeZoneInfo.Local);
-            children.Add(new Item($"下一个：{next.Reminder.Title}（{when}）", null, () => runtime?.OpenReminder(next.Reminder.Id)));
+            children.Add(new Item(T("下一个：{0}（{1}）", next.Reminder.Title, when), null, () => runtime?.OpenReminder(next.Reminder.Id)));
         }
 
         children.Add(new Item(null, null, static () => { }));
         foreach (var minutes in new[] { 5, 10, 25, 60 })
         {
-            children.Add(new Item(minutes == 60 ? "1 小时后提醒我" : $"{minutes} 分钟后提醒我", null, () => ReminderCenter.AddAndAnnounce(new Core.Reminder
+            children.Add(new Item(minutes == 60 ? T("1 小时后提醒我") : T("{0} 分钟后提醒我", minutes), null, () => ReminderCenter.AddAndAnnounce(new Core.Reminder
             {
                 Id = Guid.NewGuid().ToString().ToUpperInvariant(),
                 Title = Core.ReminderPhrase.DefaultTitle,
@@ -373,10 +376,10 @@ internal static partial class TrayMenu
         children.Add(new Item(null, null, static () => { }));
         if (ReminderCenter.PausedUntil is { } until)
         {
-            children.Add(new Item($"恢复提醒（暂停到 {until.ToLocalTime():H:mm}）", null, () =>
+            children.Add(new Item(T("恢复提醒（暂停到 {0:H:mm}）", until.ToLocalTime()), null, () =>
             {
                 ReminderCenter.Pause(null);
-                NoticeHost.Show("提醒恢复了", string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Normal);
             }));
         }
         else
@@ -384,21 +387,21 @@ internal static partial class TrayMenu
             // 「暂停到明天」到明天第一个时段开始（没设时段的到 8:00；凌晨点的是今天的），菜单上写到几点（PLAN-v26 E1）
             var tomorrow = ReminderCenter.PauseUntilTomorrow();
             var tomorrowTitle = tomorrow.ToLocalTime().Date == DateTime.Today
-                ? $"暂停到 {tomorrow.ToLocalTime():H:mm}"
-                : $"暂停到明天 {tomorrow.ToLocalTime():H:mm}";
-            foreach (var (title, pauseUntil) in new[] { ("暂停全部提醒 1 小时", DateTime.UtcNow.AddHours(1)), (tomorrowTitle, tomorrow) })
+                ? T("暂停到 {0:H:mm}", tomorrow.ToLocalTime())
+                : T("暂停到明天 {0:H:mm}", tomorrow.ToLocalTime());
+            foreach (var (title, pauseUntil) in new[] { (T("暂停全部提醒 1 小时"), DateTime.UtcNow.AddHours(1)), (tomorrowTitle, tomorrow) })
             {
                 children.Add(new Item(title, null, () =>
                 {
                     ReminderCenter.Pause(pauseUntil);
-                    NoticeHost.Show($"提醒暂停到 {pauseUntil.ToLocalTime():H:mm}", "这期间到点的，之后合成一条告诉你", NoticeTone.Normal);
+                    NoticeHost.Show(T("提醒暂停到 {0:H:mm}", pauseUntil.ToLocalTime()), T("这期间到点的，之后合成一条告诉你"), NoticeTone.Normal);
                 }));
             }
         }
 
         children.Add(new Item(null, null, static () => { }));
-        children.Add(new Item("管理提醒…", null, () => runtime?.ShowSettings(welcome: false, "reminders")));
-        return new Item("提醒", null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.ReminderNew));
+        children.Add(new Item(T("管理提醒…"), null, () => runtime?.ShowSettings(welcome: false, "reminders")));
+        return new Item(T("提醒"), null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.ReminderNew));
     }
 
     /// <summary>
@@ -413,7 +416,7 @@ internal static partial class TrayMenu
         var children = new List<Item>();
         if (!entersFirst)
         {
-            children.Add(new Item("选择状态…", shortcut, () =>
+            children.Add(new Item(T("选择状态…"), shortcut, () =>
             {
                 WhatsNewHost.Touch(HotKeyActions.StatusScreen);
                 StatusPicker.ToggleOrEnterFirst();
@@ -425,6 +428,7 @@ internal static partial class TrayMenu
         for (var index = 0; index < presets.Count; index++)
         {
             var preset = presets[index];
+            // 自带的状态没改过时显示翻过的名字是 E 的事（StatusPreset 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样
             children.Add(new Item(preset.Title, entersFirst && index == 0 ? shortcut : null, () =>
             {
                 WhatsNewHost.Touch(HotKeyActions.StatusScreen);
@@ -433,8 +437,8 @@ internal static partial class TrayMenu
         }
 
         children.Add(new Item(null, null, static () => { }));
-        children.Add(new Item("管理状态…", null, () => runtime?.ShowSettings(welcome: false, "statusScreen")));
-        return new Item("状态屏", null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.StatusScreen));
+        children.Add(new Item(T("管理状态…"), null, () => runtime?.ShowSettings(welcome: false, "statusScreen")));
+        return new Item(T("状态屏"), null, static () => { }, Children: children, IsNew: IsNew(HotKeyActions.StatusScreen));
     }
 
     /// <summary>
@@ -448,13 +452,14 @@ internal static partial class TrayMenu
         var children = new List<Item>();
         if (KeepAwakeHost.HasSession)
         {
-            children.Add(new Item("停止保持唤醒", shortcut, KeepAwakeHost.End));
+            children.Add(new Item(T("停止保持唤醒"), shortcut, KeepAwakeHost.End));
         }
         else
         {
             foreach (var (title, minutes) in Core.KeepAwakePlan.Presets)
             {
-                children.Add(new Item(minutes is null ? "开始（无限期）" : title, minutes is null ? shortcut : null,
+                // 几档的名字在 Core KeepAwakePlan.Presets（中文，也是开始时提示里的字）：显示时 T
+                children.Add(new Item(minutes is null ? T("开始（无限期）") : T(title), minutes is null ? shortcut : null,
                     () => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, title)));
             }
         }
@@ -462,12 +467,12 @@ internal static partial class TrayMenu
         if (KeepAwakeHost.InSchedule && !KeepAwakeHost.HasSession)
         {
             children.Add(new Item(null, null, static () => { }));
-            children.Add(new Item("按定时保持唤醒中 · " + KeepAwakeHost.Status(), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
+            children.Add(new Item(T("按定时保持唤醒中 · {0}", KeepAwakeHost.Status()), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
         }
 
         children.Add(new Item(null, null, static () => { }));
-        children.Add(new Item("保持唤醒设置…", null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
-        var name = KeepAwakeHost.IsActive ? $"保持唤醒（{KeepAwakeHost.Status()}）" : "保持唤醒";
+        children.Add(new Item(T("保持唤醒设置…"), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
+        var name = KeepAwakeHost.IsActive ? T("保持唤醒（{0}）", KeepAwakeHost.Status()) : T("保持唤醒");
         return new Item(name, null, static () => { }, Children: children);
     }
 
@@ -479,16 +484,16 @@ internal static partial class TrayMenu
             return null;
         }
 
-        return new Item(app.Blocked ? $"在「{app.Name}」中恢复快捷键" : $"在「{app.Name}」中停用快捷键", null, () =>
+        return new Item(app.Blocked ? T("在「{0}」中恢复快捷键", app.Name) : T("在「{0}」中停用快捷键", app.Name), null, () =>
         {
             HotKeyBlocker.Toggle(app.Exe);
             if (app.Blocked)
             {
-                NoticeHost.Show($"「{app.Name}」里恢复了快捷键", string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("「{0}」里恢复了快捷键", app.Name), string.Empty, NoticeTone.Normal);
             }
             else
             {
-                NoticeHost.Show($"「{app.Name}」里不再响应快捷键", "按键交给它；设置 › 快捷键 里可以改", NoticeTone.Normal);
+                NoticeHost.Show(T("「{0}」里不再响应快捷键", app.Name), T("按键交给它；设置 › 快捷键 里可以改"), NoticeTone.Normal);
             }
         });
     }

@@ -50,7 +50,7 @@ internal static class SettingsUi
             titleRow.Children.Add(heading);
             titleRow.Children.Add(Tag(tag));
             text.Children.Add(titleRow);
-            title = $"{title}（{tag}）";
+            title = T("{0}（{1}）", title, tag);
         }
         if (!string.IsNullOrEmpty(description))
         {
@@ -137,7 +137,7 @@ internal static class SettingsUi
             Clicks.AddOrUpdate(card, onClick);
         }
 
-        AutomationProperties.SetName(card, description.Length > 0 ? $"{title}，{description}" : title);
+        AutomationProperties.SetName(card, description.Length > 0 ? T("{0}，{1}", title, description) : title);
         Groupable.AddOrUpdate(card, new CardLayout(card.Margin, card.Padding));
         return card;
     }
@@ -593,7 +593,7 @@ internal static class SettingsUi
             VerticalAlignment = VerticalAlignment.Center,
             Flyout = flyout,
         };
-        AutomationProperties.SetName(button, $"「{rowTitle}」的说明");
+        AutomationProperties.SetName(button, T("「{0}」的说明", rowTitle));
         AutomationProperties.SetHelpText(button, text);
         return button;
     }
@@ -633,13 +633,13 @@ internal static class SettingsUi
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0),
         };
-        AutomationProperties.SetName(button, tag is null ? title : $"{title}（{tag}）");
+        AutomationProperties.SetName(button, tag is null ? title : T("{0}（{1}）", title, tag));
         if (!string.IsNullOrEmpty(value))
         {
             AutomationProperties.SetItemStatus(button, value);
         }
 
-        AutomationProperties.SetHelpText(button, $"打开「{title}」");
+        AutomationProperties.SetHelpText(button, T("打开「{0}」", title));
         button.Click += (_, _) => open();
         return button;
     }
@@ -676,12 +676,13 @@ internal static class SettingsUi
         };
         button.Click += (_, _) => click();
         AutomationProperties.SetName(button, automationName);
-        ToolTipService.SetToolTip(button, "返回（Alt + ←）");
+        ToolTipService.SetToolTip(button, T("返回（Alt + ←）"));
         return button;
     }
 
     /// <summary>页头：一个家族色块 + 大标题 + 一句说明（PLAN-v7 §3.7）。glyph 是这一页自己的符号（和左栏同一个，同 mac PageHeader 的 page.symbol）。</summary>
     /// <remarks>family：色块的家族色（子页用它那一页的，不按标题认）；problem：那句说明是问题（子页页头的状态，橙字）。</remarks>
+    /// <remarks>title、subtitle 是翻过的字；不给 family 时按中文页名认（FamilyOfPage），英文界面里认不出就是灰的——调用方给 family（PLAN-v37）。</remarks>
     public static UIElement Header(string title, string subtitle, string? glyph = null, string? family = null, bool problem = false)
     {
         var texts = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -741,9 +742,10 @@ internal static class SettingsUi
             Spacing = 4,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (string.IsNullOrEmpty(shortcut) || shortcut == "未设置")
+        // 「未设置」是 HotKeyManager.FormatFor 交来的中文标记（PLAN-v37：那边改成翻过的字时这里一起改成按 null 认）
+        if (string.IsNullOrEmpty(shortcut) || shortcut == "未设置" || shortcut == T("未设置"))
         {
-            row.Children.Add(new TextBlock { Text = "未设置", Foreground = Theme.SecondaryText() });
+            row.Children.Add(new TextBlock { Text = T("未设置"), Foreground = Theme.SecondaryText() });
             return row;
         }
 

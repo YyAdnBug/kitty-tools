@@ -74,6 +74,10 @@
     <ProjectReference Include="..\KittyTools.Core\KittyTools.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- 界面上的字写 T("中文")（PLAN-v37，Core 的 L10n/L10n.cs）：只 using static 进来 Loc 这一个类，它只有 T。 -->
+    <Using Include="KittyTools.Core.Loc" Static="true" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="Resources\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- 托盘的两种状态图标（Shell/Tray.cs 按路径读）：录制中右下角红点、暂停记录剪贴板时灰色暂停角标（PLAN-v11 F9）。 -->
     <Content Include="Resources\AppIconRecording.ico" CopyToOutputDirectory="PreserveNewest" />

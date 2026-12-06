@@ -35,9 +35,10 @@ public static class WhatsNew
     /// <summary>一直没碰最多挂多久。</summary>
     public const long LifetimeMs = 30L * 24 * 60 * 60 * 1000;
 
-    public const string Label = "新";
+    /// <summary>标在名字后面的那个字（PLAN-v37 起跟着界面语言，不是常量了）。</summary>
+    public static string Label => T("新");
 
-    public const string Spoken = "新功能";
+    public static string Spoken => T("新功能");
 
     /// <summary>清单（新的版本往后加；功能键名同 Features.Key，动作同 HotKeyActions，页同设置侧栏的 tag）。</summary>
     public static readonly IReadOnlyList<WhatsNewEntry> Entries = new[]

@@ -51,23 +51,23 @@ internal enum NoticeTone
 /// </summary>
 internal sealed record NoticeAction(string Title, Action Run, bool Opens = false);
 
-/// <summary>几种常用的按钮（PLAN-v8 H14）。</summary>
+/// <summary>几种常用的按钮（PLAN-v8 H14）。按钮名跟着界面语言（PLAN-v37）；调用方给的 title 自己先 T 好。</summary>
 internal static class NoticeActions
 {
-    public static NoticeAction Reveal(string path) => new("在资源管理器中显示", () => RevealInExplorer(path), Opens: true);
+    public static NoticeAction Reveal(string path) => new(T("在资源管理器中显示"), () => RevealInExplorer(path), Opens: true);
 
-    public static NoticeAction Open(string path) => new("打开", () => Launch(path), Opens: true);
+    public static NoticeAction Open(string path) => new(T("打开"), () => Launch(path), Opens: true);
 
     /// <summary>打开系统设置的某一页（ms-settings:…）。</summary>
-    public static NoticeAction SystemSettings(string uri) => new("打开设置", () => Launch(uri), Opens: true);
+    public static NoticeAction SystemSettings(string uri) => new(T("打开设置"), () => Launch(uri), Opens: true);
 
     /// <summary>跳到本 App 设置的某一页。</summary>
-    public static NoticeAction AppSettings(string page, string title = "打开设置")
-        => new(title, () => ShellRuntime.Instance?.ShowSettings(welcome: false, page), Opens: true);
+    public static NoticeAction AppSettings(string page, string? title = null)
+        => new(title ?? T("打开设置"), () => ShellRuntime.Instance?.ShowSettings(welcome: false, page), Opens: true);
 
     /// <summary>打开设置里推进去的一个子页（PLAN-v28 X9：「打开同步设置」→ 通用 › 同步）。</summary>
-    public static NoticeAction AppSettingsSubpage(string page, string sub, string title = "打开设置")
-        => new(title, () => ShellRuntime.Instance?.ShowSettingsSubpage(page, sub), Opens: true);
+    public static NoticeAction AppSettingsSubpage(string page, string sub, string? title = null)
+        => new(title ?? T("打开设置"), () => ShellRuntime.Instance?.ShowSettingsSubpage(page, sub), Opens: true);
 
     public static void RevealInExplorer(string path)
     {
@@ -95,7 +95,7 @@ internal static class NoticeActions
         catch (Exception ex)
         {
             Log.Warn($"notice.open-failed {ex.GetType().Name}");
-            NoticeHost.Show("打不开", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("打不开"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 }
@@ -304,11 +304,11 @@ internal sealed unsafe partial class NoticeHost
         _root.LayoutUpdated += (_, _) => LayoutPassesForProbe++;
         // 读屏：轻提示是活区，出现时用 UIA 通知播报（讲述人 / NVDA 都认这一条）。
         AutomationProperties.SetLiveSetting(_root, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(_root, Paths.ProductName + " 提示");
+        AutomationProperties.SetName(_root, T("{0} 提示", Paths.ProductName));
 
         _window = new Window
         {
-            Title = Paths.ProductName + " 提示",
+            Title = T("{0} 提示", Paths.ProductName),
             Content = _root,
             // 系统的亚克力：和 Win11 的音量 / 亮度浮层、开始菜单同一种材质，浅色 / 深色跟着窗口主题走。
             // 灵动岛样式：真胶囊要全透明的背景；退回黑条时不要材质（底下垫的黑）。
@@ -682,13 +682,13 @@ internal sealed unsafe partial class NoticeHost
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
-        AutomationProperties.SetName(button, "关闭提示");
+        AutomationProperties.SetName(button, T("关闭提示"));
         button.Click += (_, _) =>
         {
             // 挂着的那条点 ×：算「知道了」（dismiss 自己会 Unpin）。
             if (_showingPin && _pin is { } pin)
             {
-                Run(new NoticeAction("知道了", pin.Dismiss));
+                Run(new NoticeAction(T("知道了"), pin.Dismiss));
                 return;
             }
 
@@ -1016,10 +1016,10 @@ internal sealed unsafe partial class NoticeHost
     {
         try
         {
-            var text = string.IsNullOrWhiteSpace(detail) ? title : $"{title}，{detail}";
+            var text = string.IsNullOrWhiteSpace(detail) ? title : T("{0}，{1}", title, detail);
             if (_actions.Count > 0)
             {
-                text += "。可以" + string.Join("、", _actions.Select(action => action.Title));
+                text = T("{0}。可以{1}", text, L10n.List(_actions.Select(action => action.Title)));
             }
 
             var peer = FrameworkElementAutomationPeer.FromElement(_root) ??

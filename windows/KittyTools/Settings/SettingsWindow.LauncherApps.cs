@@ -43,7 +43,7 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.BackButton("启动器", "返回启动器设置", () => OpenLauncherSubpage(null)));
-        _content.Children.Add(Header("应用", "应用别名、便携软件的文件夹、隐藏的应用"));
+        _content.Children.Add(Header(T("应用"), T("应用别名、便携软件的文件夹、隐藏的应用")));
         var apps = AppCatalog.Instance?.Apps ?? Array.Empty<LauncherItem>();
 
         // ---- 应用别名（PLAN-v27 B6，照 mac AppAliasesPage）：列出装着的应用，每行一个别名框；上面的框按名字或别名筛。

@@ -12,17 +12,17 @@ public static class SettingsSummary
         var closed = features.Where(feature => !feature.On).Select(feature => feature.Title).ToList();
         if (closed.Count == 0)
         {
-            return $"{features.Count} 个功能都开着";
+            return T("{0} 个功能都开着", features.Count);
         }
 
         if (opened.Count == 0)
         {
-            return $"{features.Count} 个功能都关着";
+            return T("{0} 个功能都关着", features.Count);
         }
 
         return closed.Count <= opened.Count
-            ? $"开着 {opened.Count} 个；关着：" + string.Join("、", closed)
-            : "开着：" + string.Join("、", opened) + $"；另外 {closed.Count} 个关着";
+            ? T("开着 {0} 个；关着：{1}", opened.Count, L10n.List(closed))
+            : T("开着：{0}；另外 {1} 个关着", L10n.List(opened), closed.Count);
     }
 
     /// <summary>推进行行尾：文字和是不是问题（橙字）。</summary>
@@ -36,15 +36,15 @@ public static class SettingsSummary
     {
         if (!enabled)
         {
-            return new RowValue("关");
+            return new RowValue(T("关"));
         }
 
         return state switch
         {
-            "stopped" => new RowValue("停了", true),
-            "confirm" => new RowValue("等你确认", true),
-            "syncing" => new RowValue("正在同步…"),
-            _ when lastSync <= 0 => new RowValue("还没同步过"),
+            "stopped" => new RowValue(T("停了"), true),
+            "confirm" => new RowValue(T("等你确认"), true),
+            "syncing" => new RowValue(T("正在同步…")),
+            _ when lastSync <= 0 => new RowValue(T("还没同步过")),
             _ => new RowValue(Ago(DateTimeOffset.FromUnixTimeMilliseconds(lastSync), now)),
         };
     }
@@ -56,20 +56,21 @@ public static class SettingsSummary
         var minutes = (now - local).TotalMinutes;
         if (minutes < 1)
         {
-            return "刚刚";
+            return T("刚刚");
         }
 
         if (minutes < 60)
         {
-            return $"{(int)minutes} 分钟前";
+            return T("{0} 分钟前", (int)minutes);
         }
 
         if (local.Date == now.Date)
         {
-            return $"{(int)(minutes / 60)} 小时前";
+            return T("{0} 小时前", (int)(minutes / 60));
         }
 
-        return local.Date == now.Date.AddDays(-1) ? "昨天" : $"{local.Month}月{local.Day}日";
+        // 日期写成格式项（PLAN-v37 §3）：英文表里是 {0:MMM d}，按界面语言的 Culture 出月份名
+        return local.Date == now.Date.AddDays(-1) ? T("昨天") : T("{0:M月d日}", local);
     }
 
     /// <summary>
@@ -80,22 +81,22 @@ public static class SettingsSummary
     {
         if (!daily)
         {
-            return new RowValue("自动备份关着");
+            return new RowValue(T("自动备份关着"));
         }
 
         if (failed)
         {
-            return new RowValue("没备成", true);
+            return new RowValue(T("没备成"), true);
         }
 
         if (latest is not { } at)
         {
-            return new RowValue("还没有备份");
+            return new RowValue(T("还没有备份"));
         }
 
-        return at.Date == now.Date ? new RowValue($"今天 {at:HH:mm}")
-            : at.Date == now.Date.AddDays(-1) ? new RowValue("昨天")
-            : new RowValue($"{at.Month}月{at.Day}日");
+        return at.Date == now.Date ? new RowValue(T("今天 {0:HH:mm}", at))
+            : at.Date == now.Date.AddDays(-1) ? new RowValue(T("昨天"))
+            : new RowValue(T("{0:M月d日}", at));
     }
 
     /// <summary>截图 › 截图历史：开「30 天 · 2 GB」（0 写「一直留着」「不限」）/ 关「关」。</summary>

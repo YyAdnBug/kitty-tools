@@ -107,14 +107,28 @@ public static class SettingsIndex
 
     public static string Location(string page, string? sub)
     {
-        var title = PageTitles.GetValueOrDefault(page, page);
+        var title = PageTitle(page);
         if (sub is null)
         {
             return title;
         }
 
-        return sub == Advanced ? $"{title} · 高级" : $"{title} › {Subpage(page, sub)?.Title ?? sub}";
+        return sub == Advanced ? T("{0} · 高级", title) : $"{title} › {SubpageTitle(page, sub)}";
     }
+
+    /// <summary>
+    /// 页名（显示用，跟着界面语言；PLAN-v37）：PageTitles 里存的中文是页的身份（搜索、新功能标记按它认），显示时才翻。
+    /// 「片段」这一页用 mac 的显式键 settings.page.snippets（Snippets；种类「片段」是单数 Snippet）。
+    /// </summary>
+    public static string PageTitle(string page)
+    {
+        var title = PageTitles.GetValueOrDefault(page, page);
+        return page == "snippets" ? L10n.Id("settings.page.snippets", title) : T(title);
+    }
+
+    /// <summary>子页名（显示用）：「高级」和登记过的子页。</summary>
+    public static string SubpageTitle(string page, string sub)
+        => sub == Advanced ? T("高级") : T(Subpage(page, sub)?.Title ?? sub);
 
     /// <summary>某一处（页面上 / 子页 / 高级）登记的行。</summary>
     public static IEnumerable<SettingsItem> In(string page, string? sub)
@@ -241,6 +255,8 @@ public static class SettingsIndex
         // 通用
         Row("general.features", null, "功能", "模块,关闭,停用,启用,不用");
         Row("general.plugins", null, "插件", "扩展,添加,全部插件");
+        // 界面语言（PLAN-v37 A，id 和搜索词同 mac）：不登记设置键（这台电脑自己的，不归「恢复默认」管）
+        Row("general.language", null, "语言", "英文,中文,English,界面语言");
         Row("general.appearance", null, "外观", "浅色,深色,暗黑,主题,跟随系统", "Theme");
         Row("general.accent", null, "强调色", "主题色,颜色", "Accent");
         Row("general.login", null, "登录时自动打开", "开机,登录,自启,启动");

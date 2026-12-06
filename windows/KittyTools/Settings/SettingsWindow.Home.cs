@@ -20,7 +20,7 @@ internal sealed partial class SettingsWindow
 {
     /// <summary>通用页「主界面 ›」那一行（插件下面，mac 通用页第一组「菜单栏 ›」的位置）：行尾写藏了几格。</summary>
     private void AddHomeRow()
-        => AddSubpageRow("主界面", string.Empty, () => OpenSubpage("general", "home"),
+        => AddSubpageRow(T("主界面"), string.Empty, () => OpenSubpage("general", "home"),
             new SettingsSummary.RowValue(HomeLayout.Summary(SettingsService.Current.HomeHidden, CatalogIds(HomeTiles.Catalog()))));
 
     private static IEnumerable<string> CatalogIds(IEnumerable<HomeSection> catalog) => catalog.SelectMany(group => group.Tiles).Select(tile => tile.Id);

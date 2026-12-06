@@ -106,40 +106,41 @@ internal static class Features
     public static IEnumerable<KittyTools.Core.PluginInfo> PluginInfos
         => Plugins.Select(plugin => new KittyTools.Core.PluginInfo(Key(plugin), Title(plugin), Blurb(plugin), PluginWords(plugin)));
 
+    /// <summary>功能名（显示用，跟着界面语言；PLAN-v37）。别拿它当键存、比。</summary>
     public static string Title(Feature feature) => feature switch
     {
-        Feature.Clipboard => "剪贴板",
-        Feature.Snippets => "片段",
-        Feature.Translate => "翻译",
-        Feature.Launcher => "启动器",
-        Feature.Recording => "录制", // 同 mac 的页名（REVIEW R91）
-        Feature.Notes => "便签",
-        Feature.StatusScreen => "状态屏",
-        Feature.Reminders => "提醒",
-        Feature.KeepAwake => "保持唤醒",
-        Feature.BluetoothSnooze => "睡眠关蓝牙",
-        Feature.SmoothScroll => "平滑滚动",
-        Feature.AppShortcuts => "App 快捷键",
-        Feature.FinderMenu => "资源管理器右键",
-        _ => "截图",
+        Feature.Clipboard => T("剪贴板"),
+        Feature.Snippets => Core.L10n.Id("settings.page.snippets", "片段"), // 同字不同义：「片段」这个种类英文是单数 Snippet
+        Feature.Translate => T("翻译"),
+        Feature.Launcher => T("启动器"),
+        Feature.Recording => T("录制"), // 同 mac 的页名（REVIEW R91）
+        Feature.Notes => T("便签"),
+        Feature.StatusScreen => T("状态屏"),
+        Feature.Reminders => T("提醒"),
+        Feature.KeepAwake => T("保持唤醒"),
+        Feature.BluetoothSnooze => T("睡眠关蓝牙"),
+        Feature.SmoothScroll => T("平滑滚动"),
+        Feature.AppShortcuts => T("App 快捷键"),
+        Feature.FinderMenu => T("资源管理器右键"),
+        _ => T("截图"),
     };
 
     public static string Blurb(Feature feature) => feature switch
     {
-        Feature.Clipboard => "记下复制过的文字、图片和文件，随时找回来粘贴",
-        Feature.Snippets => "常用的文字存成片段，打关键词就展开",
-        Feature.Translate => "划词、输入、截图翻译，复制即译",
-        Feature.Launcher => "一个搜索框：打开应用、文件和网页，顺手算算式",
-        Feature.Recording => "录屏和录音",
-        Feature.Notes => "快速记一条，屏幕边缘的便签",
-        Feature.StatusScreen => "盖住屏幕、拦住键盘鼠标的告示",
-        Feature.Reminders => "到点提醒你：一次、每天、每周或每隔一阵",
-        Feature.KeepAwake => "不让电脑睡、不让屏幕熄：手动开一段，或按时段自动开",
-        Feature.BluetoothSnooze => "合上盖子睡着时关掉蓝牙，醒来再打开：放进包里不会被蓝牙键鼠弄醒",
-        Feature.SmoothScroll => "鼠标滚轮像触控板那样滑着滚，鼠标单独反向，按程序停用",
-        Feature.AppShortcuts => "单独按住 Ctrl（能换成 Alt、Shift、Win）一会儿，列出当前程序菜单里的全部快捷键",
-        Feature.FinderMenu => "在资源管理器里右键：拷贝路径、新建文件、移动复制、压缩解压",
-        _ => "框选截图、识别图中文字、钉在屏幕上",
+        Feature.Clipboard => T("记下复制过的文字、图片和文件，随时找回来粘贴"),
+        Feature.Snippets => T("常用的文字存成片段，打关键词就展开"),
+        Feature.Translate => T("划词、输入、截图翻译，复制即译"),
+        Feature.Launcher => T("一个搜索框：打开应用、文件和网页，顺手算算式"),
+        Feature.Recording => T("录屏和录音"),
+        Feature.Notes => T("快速记一条，屏幕边缘的便签"),
+        Feature.StatusScreen => T("盖住屏幕、拦住键盘鼠标的告示"),
+        Feature.Reminders => T("到点提醒你：一次、每天、每周或每隔一阵"),
+        Feature.KeepAwake => T("不让电脑睡、不让屏幕熄：手动开一段，或按时段自动开"),
+        Feature.BluetoothSnooze => T("合上盖子睡着时关掉蓝牙，醒来再打开：放进包里不会被蓝牙键鼠弄醒"),
+        Feature.SmoothScroll => T("鼠标滚轮像触控板那样滑着滚，鼠标单独反向，按程序停用"),
+        Feature.AppShortcuts => T("单独按住 Ctrl（能换成 Alt、Shift、Win）一会儿，列出当前程序菜单里的全部快捷键"),
+        Feature.FinderMenu => T("在资源管理器里右键：拷贝路径、新建文件、移动复制、压缩解压"),
+        _ => T("框选截图、识别图中文字、钉在屏幕上"),
     };
 
     /// <summary>功能的键（新装时写开关用；不含插件：插件新装也是没添加，靠「没存过」就够了）。</summary>

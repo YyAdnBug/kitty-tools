@@ -307,7 +307,7 @@ public static class HomeLayout
     public static string Summary(string? hidden, IEnumerable<string> known)
     {
         var count = Ids(hidden).Intersect(known, StringComparer.Ordinal).Count();
-        return count == 0 ? "全部显示" : $"藏了 {count} 格";
+        return count == 0 ? T("全部显示") : T("藏了 {0} 格", count);
     }
 
     /// <summary>每一行有哪几格（全部格子按顺序从 0 编号；每节自己折行，一行最多 Columns 格）。</summary>

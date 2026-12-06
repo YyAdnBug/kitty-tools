@@ -18,7 +18,7 @@ internal sealed partial class SettingsWindow
     private void BuildBluetoothSnooze()
     {
         _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
-        _content.Children.Add(Header("睡眠关蓝牙"));
+        _content.Children.Add(PageHeader("bluetoothSnooze"));
         var settings = SettingsService.Current;
         if (!_bluetoothSnoozeHooked)
         {

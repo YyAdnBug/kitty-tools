@@ -25,7 +25,7 @@ internal sealed partial class SettingsWindow
         }
 
         _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
-        _content.Children.Add(Header("资源管理器右键"));
+        _content.Children.Add(PageHeader("finderMenu"));
         if (!_explorerMenuHooked)
         {
             // 问完 tar：正看着这一页就重画「系统自带的 tar」那一行

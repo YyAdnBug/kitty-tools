@@ -10,7 +10,7 @@ namespace KittyTools.Infrastructure;
 
 internal sealed class Settings
 {
-    public int Version { get; set; } = 3;
+    public int Version { get; set; } = 4;
 
     public bool StartWithWindows { get; set; } = true;
 
@@ -763,6 +763,13 @@ internal sealed class Settings
     public List<string>? WhatsNewTouched { get; set; }
 
     public string? LastRunVersion { get; set; }
+
+    /// <summary>
+    /// 界面语言（PLAN-v37 A，mac InterfaceLanguage / Prefs.appleLanguages）：system 跟随系统、zh-Hans 简体中文、en English。
+    /// 启动时读一次（Core L10n.Start），改了要重新打开才生效。这台电脑自己的：不导出、不同步（同 mac 不注册默认值）。
+    /// 0.6.0 之前没有它：升级上来、系统是英文的定成 zh-Hans（SettingsService.Load 的 Version 4）。
+    /// </summary>
+    public string InterfaceLanguage { get; set; } = "system";
 }
 
 /// <summary>一个翻译服务的非密钥配置（密钥在凭据管理器，字段名见 SecretField）。</summary>
@@ -832,6 +839,12 @@ internal static class SettingsService
 
     public static event Action? Changed;
 
+    /// <summary>这次启动替用户把界面定成了中文（升级保持中文，PLAN-v37）：「已更新到」那条提示读它。</summary>
+    public static bool KeptChinese { get; private set; }
+
+    /// <summary>启动时定语言用的那一项（L10n.Start 按它定的）：设置里改了、和它不一样才提示重新打开（mac InterfaceLanguage.storedAtLaunch）。</summary>
+    public static string LanguageAtLaunch { get; set; } = "system";
+
     /// <summary>当前在不在 UI 线程上（没有 dispatcher 时当作在：Load 之前的调用都发生在启动线程上）。</summary>
     public static bool OnUiThread => _dispatcher is null || _dispatcher.HasThreadAccess;
 
@@ -899,6 +912,20 @@ internal static class SettingsService
 
                     // 不当场存：下次随别的改动一起写；没存之前再加载一遍结果一样
                     _current.Version = 3;
+                }
+
+                // 升级保持中文（PLAN-v37 A，mac InterfaceLanguage.keepChineseOnUpgrade）：带英文的版本第一次打开、没自己选过语言、
+                // 按系统会落到英文的定成简体中文（以前一直是中文，一升级突然变英文不对）；「已更新到」那条提示说一声能换。新装跟系统。
+                if (_current.Version < 4)
+                {
+                    if (Core.L10n.KeepChineseOnUpgrade(true, _current.InterfaceLanguage, SystemLanguages()) is { } kept)
+                    {
+                        _current.InterfaceLanguage = kept;
+                        KeptChinese = true;
+                        Log.Info("settings.language-kept-chinese");
+                    }
+
+                    _current.Version = 4;
                 }
 
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。
@@ -983,7 +1010,7 @@ internal static class SettingsService
     }
 
     /// <summary>系统的语言列表（设置 › 时间和语言 › 语言里的先后，「zh-Hans-CN」这种）；读不出来用界面语言那一个。</summary>
-    private static IReadOnlyList<string> SystemLanguages()
+    internal static IReadOnlyList<string> SystemLanguages()
     {
         try
         {

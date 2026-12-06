@@ -1486,8 +1486,10 @@ internal sealed class ShellRuntime
     /// <summary>
     /// 退出。installUpdate：用户自己点的「退出」（托盘、主界面、启动器）才把后台下好的更新装上（PLAN-v11 F7）；
     /// 安装程序 / 卸载叫退（--quit）、数据库恢复后重开、更新后重开都不装：装进马上要被覆盖或删掉的目录只会留下 *.old。
+    /// relaunch：退出后再打开一个（换了界面语言的「现在重新打开」，PLAN-v37）：便签问过、收尾做完才起新进程，新进程带 --restarted
+    /// 等这个放掉单实例（同数据库恢复后重开）；便签那一问选了取消就都不做。
     /// </summary>
-    public void Exit(bool installUpdate = false)
+    public void Exit(bool installUpdate = false, bool relaunch = false)
     {
         // 便签有改动落不下去：先问（同 mac）；选了取消就不退
         if (!NotesHost.ConfirmQuit())
@@ -1500,6 +1502,22 @@ internal sealed class ShellRuntime
         HotKeyBlocker.Stop();
         HotKeys.UnregisterAll();
         Tray.Remove();
+        if (relaunch)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Paths.ExecutablePath, "--restarted")
+                {
+                    UseShellExecute = false,
+                });
+            }
+            catch (Exception ex)
+            {
+                // 起不来就只退出：用户自己再打开也一样（同 mac 起不了那个 sh 就不退——这里已经收尾到一半，退干净更稳）
+                Log.Warn($"app.relaunch-failed {ex.GetType().Name}");
+            }
+        }
+
         Application.Current.Exit();
 
         // REVIEW R53：Application.Exit 关窗时总会漏掉一扇（预建的浮层，或者显式关了浮层以后是撑生命周期的 _keeper），

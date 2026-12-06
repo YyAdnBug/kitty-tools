@@ -533,6 +533,75 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 - **Windows 那边要先核对的**：`SettingsUi.Section("图标")` 单参数的重载（同页里的 `Section("进入")` 用法）；ⓘ 里那段长话在弹出框里换行正常；`--ui-snapshots` 拍到的 设置 › 状态屏 / 提醒 页多了一行（有基线图的更新）。
 - **要你们做**：编译零警告、`dotnet test` 全过（`EmojiPackTests` 8 个照旧）、AOT 零警告；截 设置 › 状态屏「动画」、设置 › 提醒「图标」、详情页的图标格子（带「动画表情」那一格）和气泡（浅 / 深），推 `windows-shots` 的 `0.6.0-v36/`；走 2640–2642、2649 和 1544–1553、1555。
 
+## PLAN-v37（英文界面，2026-12-06）
+
+方案在 `PLAN-v37.md`。用户 2026-12-06 在拍板页（https://claude.ai/artifact/DD9ngF2bzEQUBYPwsSm542）选了「全部按推荐」，D1 = 英文界面（字典表、中文当键，设置 › 通用「语言」，新装跟系统、升级保持中文）。
+分五块：**A（R168–R171，手测 2650–2669）审查方在 Mac 上写的，没编译、没跑单测、没上机**；B（R172–R175）、C（R176–R179）、D（R180–R183）、E（R184–R189）四块按区域抽字，各自一节写在下面（还没写的就是还没做）。
+A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a3b9b29`），进 0.6.0。B–E 照 `PLAN-v37.md` §3 的约定抽。
+
+**共用大文件里 A 动了的地方**（并的时候看）：`App/Settings.cs`（末尾加 `InterfaceLanguage`、`Version` 默认 4 和它的迁移、`SettingsService.KeptChinese` / `LanguageAtLaunch`、`SystemLanguages` 改成 internal）、
+`Shell/ShellRuntime.cs`（`Exit` 多一个 `relaunch` 参数）、`Shell/TrayMenu.cs`（全部的字）、`Shell/Feature.cs`（`Title` / `Blurb` 包 T）、`Core/SettingsIndex.cs`（加一行 `general.language`、`Location` 和新的 `PageTitle` / `SubpageTitle`）、
+`Settings/SettingsWindow.cs`（构造、侧栏、`GroupHeader`、`AddFeatureToggle`、通用页主页和「功能」子页、`ThemePicker` / `AccentPicker`、`BuildGeneralBackup` 页头那一句、`Header` / 新的 `PageHeader` / `PageTitle`）；
+各页 `Header("页名")` 都换成了 `PageHeader("tag")`（`SettingsWindow.*.cs` 每个文件一行）。`SettingsSyncMap` / `SettingsSyncFields` / `HotKeyDefaults` 没动，`SettingsSyncTests` 条数不变。
+
+### R168（P1）查表和 mac 的译文 → 待核验（审查方写的、没编译）
+
+- **做了什么**：
+  - `KittyTools.Core/L10n/L10n.cs`：`L10n`（`Start` / `Resolve` / `SystemIsEnglish` / `KeepChineseOnUpgrade` / `Normalize`、`Translate` / `Id` / `Format` / `Pick`、`List` / `Clauses`、`InEnglish` / `Has`、`Culture`、`Missing`）和 `Loc`（只有两个 `T` 重载）。
+    中文界面不建表；英文第一次查字时 `Lazy` 建一张 `Dictionary`（约 4800 条）。查不到给中文、`Missing` 每个键报一次（App 只在测试档接日志）。模板坏了（括号、参数号）不抛：退回中文模板、再不行原样。
+  - `L10nTable.cs`：`Parts()` 按 Mac → Shell → Settings → Panels → Capture → Notes 叠，后叠的盖先叠的。`L10nTable.Mac.cs` 是 `windows/tools/l10n-mac.py` 从 `origin/macos` `5af12c37` 的 `Localizable.xcstrings` 生成的（4760 条），
+    其余五个是各区手写的（Shell 80 条，另外四个是空的，B–E 填）。
+  - 两个工程的 csproj：`<Using Include="KittyTools.Core.Loc" Static="true" />`。
+  - 导入脚本的换法：`%@ %lld %d` 按先后、`%1$@ %2$lld` 按位置换成 `{0} {1}`，`%%` → `%`；有参数的键里原有的 `{ }` 写成 `{{ }}`；mac 英文整句分 one / other 的写成 `{k|…|…}`（k = 键里那个整数参数），
+    一句里几个数各自分的（substitutions，14 条）在那个数的位置写 `{k|1 item|{k} items}`；显式键（ASCII id）照搬，参数看 mac 目录里的中文默认值；`shouldTranslate: false` 和没英文的（共 30 条）不进。
+    审查方在 Mac 上用 Python 照 `L10nTests` 的检查把六张表全跑了一遍（占位符、汉字、直撇号、按 1 / 2 挑完复数后 .NET 复合格式合法、五区不重复）：全过。
+- **Windows 那边要先核对的**：
+  1. **4760 个元组的集合表达式**（`L10nTable.Mac()`，一个方法约 470 KB 源码）：编译时间、Debug 下第一次查英文时 JIT 这个方法的耗时（应在几十毫秒以内；太慢就改成几个小方法，脚本里分段）；AOT 发布零警告。
+  2. **全局 `using static Loc` 引进来的 `T`**：现有代码里泛型方法的类型参数叫 `T` 的（`Anchor<T>`、`Ungated<T>`……）方法体里没调 `T(…)`，应该没冲突；编译报「T 是类型参数」的地方改成 `Loc.T(…)`。
+  3. `WhatsNew.Label` / `Spoken` 从 `const` 改成了属性：grep 过 6 处用法，都不是 `case` / 特性里。
+  4. `L10nTests.WrappedSourceStringsHaveEnglish` 读 `KittyTools` / `KittyTools.Core` 源码（`CallerFilePath`，同 `UpdateManifestTests`），用正则认 `T("…")`、`L10n.Id("…"`，去掉注释再认；认错了（误报、漏报）照实调正则。
+  5. `L10n.Culture`：英文时用 `CultureInfo.CurrentCulture`（是英文区域的话）否则 en-US；`EnglishCultureFollowsTheUserWhenEnglish` 改 `CurrentCulture` 再还原，确认 ICU 下 `en-GB` 名字对。
+- **要你们做**：`dotnet test` 全过（`L10nTests` 12 个 + 原有的中文断言一条不改都该过）；AOT x64 / ARM64 零警告；内存探针中文界面和以前比不该涨（表不建）；`KITTY_LANGUAGE=en` 启动后量一次空闲内存，涨了多少写进报告。
+
+### R169（P1）语言设置、升级保持中文、重新打开 → 待核验（审查方写的、没编译）
+
+- **mac**：`Shell/InterfaceLanguage.swift`、`Settings/GeneralTab.swift` 的 `languageRow`、`AppDelegate+Startup.swift` 的「已更新到」（多语言第 0 批 `4d426108`）。
+- **做了什么**：
+  - `Settings.InterfaceLanguage`（`system` / `zh-Hans` / `en`，默认 system）：没进 `ArchiveService.PreferencesOf`、`SettingsSyncFields`、`SettingsSyncMap`——**不导出、不同步**（同 mac）。
+  - `Settings.Version` 默认 3 → 4；`Load` 里 `Version < 4` 的迁移：`L10n.KeepChineseOnUpgrade(true, 存的, 系统语言)` 给 zh-Hans 就写上、`SettingsService.KeptChinese = true`、日志 `settings.language-kept-chinese`。新装（没有 settings.json）不进迁移、`new Settings()` 就是 4。
+  - `App.xaml.cs` 的 `StartLanguage()`：`SettingsService.Load()` 之后马上调（`WhatsNewHost.Adopt`、托盘、所有窗口之前）。测试档 `KITTY_LANGUAGE` 临时指定（不改设置、不算「改过」）；测试档 `L10n.Missing` 记 `l10n.missing <中文>` 日志。
+  - `SettingsWindow.Language.cs`：通用页第二组第一行（外观上面，同 mac），`SettingsUi.Combo` + 「现在重新打开」按钮；`NeedsRelaunch` 同 mac：这次运行里改过、而且推出来的语言和现在的不一样。`Anchor("general.language")`，`SettingsIndex` 加了同 id 的一行（不登记设置键：不归「恢复默认」管）。
+  - `ShellRuntime.Exit(relaunch: true)`：`NotesHost.ConfirmQuit` 过了、`FinishSession` 做完、托盘拿掉之后 `Process.Start(ExecutablePath, "--restarted")`，再 `Application.Current.Exit()`（新进程等单实例放掉最多 8 秒，同数据库恢复后重开）。
+  - `AutoUpdater`：「已更新到 x」那条的第二行在替用户保持了中文时接上「现在也有英文界面了，在 设置 › 通用「语言」里换」；不是 App 内更新上来的（安装包装的）单独提示一次，带「打开设置」到通用页。
+- **Windows 那边要先核对的**：
+  1. `GlobalizationPreferences.Languages`（`SettingsService.SystemLanguages`，PLAN-v29 G4 已经在用）在非打包的进程里给的是不是 设置 › 时间和语言 里「首选语言」的先后；Win10 上也一样。
+  2. 重新打开：`Exit` 里 2 秒的兜底 `Environment.Exit` 之前新进程已经起了，单实例 8 秒等得到；`--restarted` 不会被当成别的（Program.cs 只拿它延长等待）。
+  3. `SettingsUi.Combo` 选了之后我们自己另挂的 `SelectionChanged` 和 Combo 自带的那个都触发（自带的是空的）。
+- **要你们做**：走 2650–2660；截 设置 › 通用「语言」一行（中文、改了要重开的样子、英文）推 `windows-shots` 的 `0.6.0-v37a/`。
+
+### R170（P2）外壳样板：托盘、提示、设置窗外框、通用页 → 待核验（审查方写的、没编译）
+
+- **做了什么**（逐文件见 `PLAN-v37.md` §4 A4）：
+  - `TrayMenu.cs` 全部的字；拼接的几处改成整句（「停止录屏 {0}」「暂停到 {0:H:mm}」……，英文写在 Shell 表），动作名 `T(DisplayName)`，「截图」「片段」用 mac 的显式键（Take Screenshot / Snippets）。
+  - 分节名：`ActionSections.Visible` 直接给翻好的字（`T(节名)`、`T("{0}与{1}")`；功能名本来就是 `Features.Title` 翻过的），托盘子菜单、主界面的节标题都跟着换；`All` 里的中文节名不当键用（查过：`TrayMenuLayout`、`HomeLayout` 都没拿它比）。
+  - `Notice.cs`：几种常用按钮、`打不开`、窗口和读屏名、× 的读屏名、挂着的「知道了」、讲述人播报的接法（「{0}，{1}」「{0}。可以{1}」）。`NoticeActions.AppSettings` / `AppSettingsSubpage` 的 `title` 默认值从 "打开设置" 改成 `null`（默认值只能是常量），调用方传的字各区自己包。
+  - 设置窗：窗口标题、搜索框、侧栏页名（`PageTitle(tag)`：表里存中文、显示时翻；「片段」用 `settings.page.snippets`）、组名（`GroupHeader` 里翻，`Tag` 照旧用中文组名——它也是 `SettingsCollapsedGroups` 存的值）、读屏名；
+    页头 `PageHeader(tag)` 按 tag 取页名、符号、**家族色**（以前 `SettingsUi.Header` 按中文页名认家族色，英文时会全变灰）；子页页头、返回、「高级」、恢复默认；`SettingsUi` 的读屏名、`PushRow` 的 HelpText、返回的悬停提示、`KeyCaps` 的「未设置」（`HotKeyManager.FormatFor` 交来的还是中文标记，那边归 B）。
+  - 通用页主页和「功能」子页全部；`ThemePicker` / `AccentPicker` 的名字（三个「跟随系统」各用 mac 的显式键、色名 `T(accent.Name)`）；`BuildGeneralBackup` 页头那一句以前拿 `value.Text == "自动备份关着"` 判断，改成看 `DailyBackup`。
+  - Core：`Features.Title` / `Blurb`、`SettingsSummary.Features` / `Sync` / `Ago` / `Backup`（日期写成格式项 `{0:M月d日}`、`今天 {0:HH:mm}`，英文 `{0:MMM d}`、`Today {0:t}`）、`WhatsNew.Label` / `Spoken`、`HomeLayout.Summary`、`SettingsIndex.Location`。
+- **Windows 那边要先核对的**：
+  1. 中文界面**逐像素不变**：`--ui-snapshots` 跑一遍和上一版的基线比（托盘菜单截不到的手看）。变了的只应该是通用页多出来的「语言」一行。
+  2. `SettingsSummary` 的日期改成格式项后，`SettingsIndexTests` 里「11月3日」那条照旧过（zh-CN 下 `M月d日` 的自定义格式）。
+  3. `AddSubpageRow` 认子页（新功能标记）改成按翻过的子页名比（`SettingsIndex.SubpageTitle`），中文时和以前一样。
+- **要你们做**：走 2661–2669；英文界面截托盘菜单（手截）、设置窗侧栏 + 通用页（浅 / 深 / 高对比度）、一条带按钮的提示，推 `windows-shots` 的 `0.6.0-v37a/`。
+
+### R171（P3）单测和文档 → 待核验
+
+- `KittyTools.Tests/L10nTests.cs` 12 个：中文是字面量、英文查表、整句和多处复数、`Pick` 的转义和嵌套（含 `{1}}` 这种格式项紧挨收尾的，审查方核表时抓到过、已修）、查不到报一次、坏模板不抛、跟随系统怎么认、升级保持中文、英文的 Culture、
+  六张表的格式、五区不重复、源码里包了的字都有英文（也拦 `T($"…")`）。
+- 文档：`PLAN-v37.md`（整版方案、B–E 的分工和约定、A 的清单）、这一节、HANDTEST 2650–2669、MAC-DIFF「英文界面」、AGENTS「顺序」37。
+- **要你们做**：B–E 并进来之前，A 先单独核验过（编译、单测、2650–2669），B–E 各节的核验在它们自己那一节。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」

@@ -53,11 +53,10 @@ internal sealed partial class SettingsWindow
     private void AddSubpageHeader(string page, string sub, string status, bool problem = false)
     {
         var parent = SettingsIndex.Parent(page, sub);
-        var back = parent is null
-            ? SettingsIndex.PageTitles.GetValueOrDefault(page, page)
-            : SettingsIndex.Subpage(page, parent)?.Title ?? parent;
-        _content.Children.Add(SettingsUi.BackButton(back, $"返回{back}设置", () => OpenSubpage(page, parent)));
-        var title = sub == SettingsIndex.Advanced ? "高级" : SettingsIndex.Subpage(page, sub)?.Title ?? sub;
+        // 页名、子页名显示时才翻（PLAN-v37，SettingsIndex.PageTitle / SubpageTitle）
+        var back = parent is null ? SettingsIndex.PageTitle(page) : SettingsIndex.SubpageTitle(page, parent);
+        _content.Children.Add(SettingsUi.BackButton(back, T("返回{0}设置", back), () => OpenSubpage(page, parent)));
+        var title = SettingsIndex.SubpageTitle(page, sub);
         _content.Children.Add(SettingsUi.Header(title, status, Pages.FirstOrDefault(entry => entry.Tag == page).Glyph, FamilyForPage(page), problem));
         if (Features.ForPage(page) is { } feature)
         {
@@ -71,7 +70,7 @@ internal sealed partial class SettingsWindow
 
     /// <summary>页面最后（按键行之后）一行「高级」：推进这一页的「高级」。功能关着也点得进去（里面变灰，管数据的照常）。</summary>
     private void AddAdvancedRow(string page)
-        => _content.Children.Add(Ungated(SettingsUi.PushRow("高级", string.Empty, null, false, () => OpenSubpage(page, SettingsIndex.Advanced),
+        => _content.Children.Add(Ungated(SettingsUi.PushRow(T("高级"), string.Empty, null, false, () => OpenSubpage(page, SettingsIndex.Advanced),
             PlaceIsNew(page, SettingsIndex.Advanced) ? WhatsNew.Label : null)));
 
     /// <summary>这个子页 / 「高级」里有没有此刻标「新」的行（WhatsNew 按行的标题认，X10）。</summary>
@@ -103,8 +102,8 @@ internal sealed partial class SettingsWindow
 
         var settings = SettingsService.Current;
         var changed = SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
-        var button = new Button { Content = "恢复默认", IsEnabled = changed.Count > 0, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-        AutomationProperties.SetName(button, $"恢复默认（{SettingsIndex.Location(page, sub)}）");
+        var button = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), IsEnabled = changed.Count > 0, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        AutomationProperties.SetName(button, T("恢复默认（{0}）", SettingsIndex.Location(page, sub)));
         button.Click += (_, _) =>
         {
             var before = SettingsReset.Changed(keys, key => SettingsSyncFields.ReadField(settings, key), SettingsSyncFields.DefaultField);
@@ -121,8 +120,8 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
             Log.Info($"settings.reset {page}.{sub} keys={before.Count}");
             RebuildIfShowing(page, sub);
-            NoticeHost.Show("已恢复默认", $"{SettingsIndex.Location(page, sub)}改回了 {before.Count} 项", NoticeTone.Normal,
-                new NoticeAction("撤销", () =>
+            NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", SettingsIndex.Location(page, sub), before.Count), NoticeTone.Normal,
+                new NoticeAction(T("撤销"), () =>
                 {
                     foreach (var (key, value) in before)
                     {

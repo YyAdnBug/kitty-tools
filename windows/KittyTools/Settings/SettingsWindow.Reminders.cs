@@ -24,7 +24,7 @@ internal sealed partial class SettingsWindow
 
     private void BuildReminders()
     {
-        _content.Children.Add(Header("提醒"));
+        _content.Children.Add(PageHeader("reminders"));
         AddFeatureToggle(Feature.Reminders);
         var settings = SettingsService.Current;
         var reminders = Reminders.Load(settings.Reminders);
