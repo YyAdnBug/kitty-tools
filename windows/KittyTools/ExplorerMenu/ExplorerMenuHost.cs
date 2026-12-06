@@ -1,6 +1,8 @@
 // 插件「资源管理器右键」（PLAN-v33，照 mac 访达右键：KittyToolsFinder/FinderMenu.swift 画菜单、FinderMenu/FinderLink.swift 收动作，1407f417 起）。
 // - Apply：添加了就把菜单写进 HKCU\Software\Classes（ExplorerMenuRules.Layout；先问一次系统 tar 能做什么），移除了删干净（只写 HKCU、不要管理员）；
 //   设置改了（哪几项出现）、exe 换了地方（便携版挪了文件夹）就重写，没变不碰注册表。写完 SHChangeNotify 让资源管理器重读。
+//   菜单项的名字跟界面语言（ExplorerMenuRules.Layout 里 T，PLAN-v37 E，同 mac 访达右键跟语言）：换了语言要重新打开，重新打开后第一次 Apply
+//   _written 是 null，照样整个重写一遍，注册表里就是新语言的字。
 // - Receive：右键起的「KittyTools.exe --explorer 动作 "%1"」一样一个进程，都经单实例管道转到这里（第一个起来的那个自己的那份在 Pending），
 //   攒 0.3 秒（ExplorerMenuRules.BatchMilliseconds：上一个转来之后这么久没有新的）合成一批再做。插件没添加时交过来的不做、说一声。
 // - 拷贝路径 / 名称、新建文本文件、拷贝图中文字在这里；移动复制在 ExplorerFiles，压缩解压在 ExplorerArchives，排队和进度在 ExplorerQueue，
@@ -310,21 +312,21 @@ internal static partial class ExplorerMenuHost
         Log.Info($"explorer.run {action} count={paths.Count}");
         if (!Features.IsOn(Feature.FinderMenu))
         {
-            NoticeHost.Show("资源管理器右键没添加", "在 设置 › 插件 里添加后再用", NoticeTone.Warning, NoticeActions.AppSettings("plugins"));
+            NoticeHost.Show(T("资源管理器右键没添加"), T("在 设置 › 插件 里添加后再用"), NoticeTone.Warning, NoticeActions.AppSettings("plugins"));
             Apply();
             return;
         }
 
         if (paths.Count > ExplorerMenuRules.MaxItems)
         {
-            NoticeHost.Show($"一次最多 {ExplorerMenuRules.MaxItems} 项", "少选一些再右键", NoticeTone.Warning);
+            NoticeHost.Show(T("一次最多 {0} 项", ExplorerMenuRules.MaxItems), T("少选一些再右键"), NoticeTone.Warning);
             return;
         }
 
         if (ItemFor(action) is { } item && !IsOn(item))
         {
             // 菜单还没跟上设置（刚关掉这一项）：同 mac 那一句
-            NoticeHost.Show("这一项没做成", "设置刚改过的话，再右键一次", NoticeTone.Warning);
+            NoticeHost.Show(T("这一项没做成"), T("设置刚改过的话，再右键一次"), NoticeTone.Warning);
             Apply();
             return;
         }
@@ -332,11 +334,11 @@ internal static partial class ExplorerMenuHost
         switch (action)
         {
             case ExplorerMenuRules.CopyPath:
-                Copy(ExplorerMenuRules.PathText(paths), "已拷贝路径", ExplorerMenuRules.CopiedDetail(paths, "路径"));
+                Copy(ExplorerMenuRules.PathText(paths), T("已拷贝路径"), ExplorerMenuRules.CopiedDetail(paths, "路径"));
                 break;
             case ExplorerMenuRules.CopyName:
                 var names = ExplorerMenuRules.NameText(paths);
-                Copy(names, "已拷贝名称", paths.Count == 1 ? names : $"{paths.Count} 个名称");
+                Copy(names, T("已拷贝名称"), paths.Count == 1 ? names : T("{0} 个名称", paths.Count));
                 break;
             case ExplorerMenuRules.NewText:
                 NewTextFile(paths[0]);
@@ -387,7 +389,7 @@ internal static partial class ExplorerMenuHost
     {
         if (!ClipboardWriter.WriteText(text))
         {
-            NoticeHost.Show("没能拷贝", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
@@ -422,7 +424,7 @@ internal static partial class ExplorerMenuHost
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Warn($"explorer.new-file-failed {ex.GetType().Name}");
-                NoticeHost.Show("没能新建文件", ex is UnauthorizedAccessException ? "没有权限写这个位置" : "这个位置写不了", NoticeTone.Error);
+                NoticeHost.Show(T("没能新建文件"), ex is UnauthorizedAccessException ? T("没有权限写这个位置") : T("这个位置写不了"), NoticeTone.Error);
                 return;
             }
         }
@@ -470,7 +472,7 @@ internal static partial class ExplorerMenuHost
                                          ExplorerMenuRules.ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)).ToList();
         if (images.Count == 0)
         {
-            NoticeHost.Show("选中的不是图片", "右键 PNG、JPG 这类图片再试", NoticeTone.Warning);
+            NoticeHost.Show(T("选中的不是图片"), T("右键 PNG、JPG 这类图片再试"), NoticeTone.Warning);
             return;
         }
 
@@ -506,7 +508,7 @@ internal static partial class ExplorerMenuHost
 
             if (!OcrService.HasEngine)
             {
-                NoticeHost.Show("没装中文识字组件", "设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别", NoticeTone.Warning,
+                NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
                     NoticeActions.SystemSettings("ms-settings:regionlanguage"));
                 return;
             }
@@ -527,21 +529,21 @@ internal static partial class ExplorerMenuHost
 
         if (texts.Count == 0)
         {
-            NoticeHost.Show("没有识别到文字", images.Count == 1 ? string.Empty : $"{images.Count} 张图里都没有认出字", NoticeTone.Warning);
+            NoticeHost.Show(T("没有识别到文字"), images.Count == 1 ? string.Empty : T("{0} 张图里都没有认出字", images.Count), NoticeTone.Warning);
             return;
         }
 
         var joined = string.Join("\r\n\r\n", texts);
         if (!ClipboardWriter.WriteText(joined))
         {
-            NoticeHost.Show("没能拷贝", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(joined);
         var preview = joined.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        NoticeHost.Show("已复制识别的文字", preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+        NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
     }
 
     [LibraryImport("shell32.dll")]

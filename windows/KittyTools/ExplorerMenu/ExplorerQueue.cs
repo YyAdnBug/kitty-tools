@@ -16,7 +16,7 @@ internal static class ExplorerQueue
         using var stop = new CancellationTokenSource();
         var started = Environment.TickCount64;
         var done = false;
-        var cancel = new NoticeAction("停止", stop.Cancel);
+        var cancel = new NoticeAction(T("停止"), stop.Cancel);
         var progress = new Progress<(double Fraction, string Detail)>(value =>
         {
             if (done || stop.IsCancellationRequested || Environment.TickCount64 - started < 1000)
@@ -34,7 +34,7 @@ internal static class ExplorerQueue
         catch (Exception ex)
         {
             Log.Error("explorer.job-failed", ex);
-            report = () => NoticeHost.Show("没做成", ex.GetType().Name, NoticeTone.Error);
+            report = () => NoticeHost.Show(T("没做成"), ex.GetType().Name, NoticeTone.Error);
         }
         finally
         {
@@ -51,6 +51,6 @@ internal static class ExplorerQueue
         var fraction = total > 0 ? Math.Clamp(done / (double)total, 0, 0.99) : 0;
         return total > 0
             ? $"{(int)(fraction * 100)}% · {Core.LauncherText.Memory(done)} / {Core.LauncherText.Memory(total)}"
-            : "准备中";
+            : T("准备中");
     }
 }

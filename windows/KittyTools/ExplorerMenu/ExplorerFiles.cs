@@ -36,7 +36,7 @@ internal static class ExplorerFiles
         var existing = paths.Where(ExplorerMenuHost.Exists).ToList();
         if (existing.Count == 0)
         {
-            NoticeHost.Show(move ? "没有移动" : "没有复制", "选中的东西不在了", NoticeTone.Warning);
+            NoticeHost.Show(move ? T("没有移动") : T("没有复制"), T("选中的东西不在了"), NoticeTone.Warning);
             return;
         }
 
@@ -49,7 +49,7 @@ internal static class ExplorerFiles
     }
 
     private static Task TransferAsync(List<Move> moves, bool move, bool undo)
-        => ExplorerQueue.RunAsync(undo ? "正在放回原处" : move ? "正在移动" : "正在复制", async (progress, token) =>
+        => ExplorerQueue.RunAsync(undo ? T("正在放回原处") : move ? T("正在移动") : T("正在复制"), async (progress, token) =>
         {
             var outcome = await Task.Run(() => Transfer(moves, move, progress, token));
             Log.Info($"explorer.transfer move={move} undo={undo} done={outcome.Done.Count} skipped={outcome.Skipped} failed={outcome.Failed} stopped={outcome.Stopped}");
@@ -62,8 +62,8 @@ internal static class ExplorerFiles
         if (undo)
         {
             var left = outcome.Failed + outcome.Skipped;
-            NoticeHost.Show(outcome.Done.Count > 0 ? "已放回原处" : "没能放回原处",
-                left > 0 ? $"{left} 项没能放回：原处已经有同名的了，或者已经不在了" : $"{outcome.Done.Count} 项",
+            NoticeHost.Show(outcome.Done.Count > 0 ? T("已放回原处") : T("没能放回原处"),
+                left > 0 ? T("{0} 项没能放回：原处已经有同名的了，或者已经不在了", left) : T("{0} 项", outcome.Done.Count),
                 left > 0 ? NoticeTone.Warning : NoticeTone.Normal,
                 targets.Count > 0 ? new[] { NoticeActions.Reveal(targets[0]) } : Array.Empty<NoticeAction>());
             return;
@@ -72,17 +72,17 @@ internal static class ExplorerFiles
         var (title, detail) = ExplorerMenuRules.TransferReport(move, targets, outcome.Skipped, outcome.Failed);
         if (outcome.Stopped)
         {
-            title = move ? "已停止移动" : "已停止复制";
+            title = move ? T("已停止移动") : T("已停止复制");
         }
 
         if (outcome.Links > 0)
         {
-            detail += $" · {outcome.Links} 个链接没拷";
+            detail += " · " + T("{0} 个链接没拷", outcome.Links);
         }
 
         if (outcome.Kept > 0)
         {
-            detail += $" · {outcome.Kept} 项的原件没删掉（只读或者正被占着）";
+            detail += " · " + T("{0} 项的原件没删掉（只读或者正被占着）", outcome.Kept);
         }
 
         var actions = new List<NoticeAction>();
@@ -90,7 +90,7 @@ internal static class ExplorerFiles
         {
             actions.Add(NoticeActions.Reveal(targets[0]));
             var done = outcome.Done;
-            actions.Add(new NoticeAction("撤销", () => _ = move ? UndoMoveAsync(done) : UndoCopyAsync(targets)));
+            actions.Add(new NoticeAction(T("撤销"), () => _ = move ? UndoMoveAsync(done) : UndoCopyAsync(targets)));
         }
 
         NoticeHost.Show(title, detail, outcome.Failed > 0 || outcome.Kept > 0 ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
@@ -105,8 +105,8 @@ internal static class ExplorerFiles
     private static async Task UndoCopyAsync(List<string> copies)
     {
         var failed = await Task.Run(() => copies.Count(path => ExplorerMenuHost.Exists(path) && LauncherOpeners.Recycle(path) is not null));
-        NoticeHost.Show(failed == copies.Count ? "没能撤销复制" : "已撤销复制",
-            failed > 0 ? $"{failed} 项没能移到回收站" : $"复制出来的 {copies.Count} 项移到了回收站",
+        NoticeHost.Show(failed == copies.Count ? T("没能撤销复制") : T("已撤销复制"),
+            failed > 0 ? T("{0} 项没能移到回收站", failed) : T("复制出来的 {0} 项移到了回收站", copies.Count),
             failed > 0 ? NoticeTone.Warning : NoticeTone.Normal);
     }
 

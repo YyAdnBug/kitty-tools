@@ -36,7 +36,7 @@ internal static class ExplorerDialogs
         var formats = TarArchives.Writable(ExplorerMenuHost.Caps);
         var last = TarArchives.FromKey(settings.FinderCompressFormat) is { } stored && formats.Contains(stored) ? stored : ArchiveFormat.Zip;
         var levels = Enum.GetValues<ArchiveLevel>();
-        var format = new ComboBox { Header = "格式", MinWidth = 220 };
+        var format = new ComboBox { Header = T("格式"), MinWidth = 220 };
         foreach (var candidate in formats)
         {
             format.Items.Add(TarArchives.Title(candidate));
@@ -44,18 +44,18 @@ internal static class ExplorerDialogs
 
         format.SelectedIndex = formats.ToList().IndexOf(last);
         var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Theme.SecondaryText(), MaxWidth = 360 };
-        var level = new ComboBox { Header = "压缩级别", MinWidth = 220 };
+        var level = new ComboBox { Header = T("压缩级别"), MinWidth = 220 };
         foreach (var candidate in levels)
         {
             level.Items.Add(new ComboBoxItem { Content = TarArchives.LevelTitle(candidate) });
         }
 
         level.SelectedIndex = Array.IndexOf(levels, TarArchives.LevelFromKey(settings.FinderCompressLevel));
-        var separately = new CheckBox { Content = $"分别压缩每一项（{items.Count} 个包）", IsChecked = settings.FinderCompressSeparately };
+        var separately = new CheckBox { Content = T("分别压缩每一项（{0} 个包）", items.Count), IsChecked = settings.FinderCompressSeparately };
         // 移到回收站是危险操作：字用危险色（同 mac）
         var trash = new CheckBox
         {
-            Content = new TextBlock { Text = "压缩完把原件移到回收站（先检查压缩包能完整解开）", TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Theme.Shot.Danger) },
+            Content = new TextBlock { Text = T("压缩完把原件移到回收站（先检查压缩包能完整解开）"), TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Theme.Shot.Danger) },
         };
 
         void Refresh()
@@ -78,7 +78,7 @@ internal static class ExplorerDialogs
         format.SelectionChanged += (_, _) => Refresh();
         Refresh();
         var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(new TextBlock { Text = "压缩包放在旁边，重名时名字加「 (2)」。", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = T("压缩包放在旁边，重名时名字加「 (2)」。"), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(format);
         panel.Children.Add(hint);
         panel.Children.Add(level);
@@ -88,8 +88,8 @@ internal static class ExplorerDialogs
         }
 
         panel.Children.Add(trash);
-        var title = items.Count == 1 ? $"压缩「{Path.GetFileName(items[0])}」" : $"压缩 {items.Count} 项";
-        if (!await ShowAsync(title, panel, "压缩"))
+        var title = items.Count == 1 ? T("压缩「{0}」", Path.GetFileName(items[0])) : T("压缩 {0} 项", items.Count);
+        if (!await ShowAsync(title, panel, T("压缩")))
         {
             return null;
         }
@@ -113,11 +113,11 @@ internal static class ExplorerDialogs
     /// <summary>解压的密码；取消、空着给 null。</summary>
     public static async Task<string?> AskPasswordAsync(string name, bool wrong)
     {
-        var box = new PasswordBox { PlaceholderText = "密码", MinWidth = 260 };
+        var box = new PasswordBox { PlaceholderText = T("密码"), MinWidth = 260 };
         var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(new TextBlock { Text = "输入解压的密码。" });
+        panel.Children.Add(new TextBlock { Text = T("输入解压的密码。") });
         panel.Children.Add(box);
-        var ok = await ShowAsync(wrong ? "密码不对，再输一次" : $"「{name}」有密码", panel, "解压");
+        var ok = await ShowAsync(wrong ? T("密码不对，再输一次") : T("「{0}」有密码", name), panel, T("解压"));
         return ok && box.Password.Length > 0 ? box.Password : null;
     }
 
@@ -139,7 +139,7 @@ internal static class ExplorerDialogs
                 Title = title,
                 Content = content,
                 PrimaryButtonText = primary,
-                CloseButtonText = "取消",
+                CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
                 XamlRoot = root.XamlRoot,
             };
