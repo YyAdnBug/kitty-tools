@@ -23,9 +23,6 @@ namespace KittyTools.Core.Notes;
 
 public static class NoteMarkdownFiles
 {
-    /// <summary>导出文件夹的名字前缀。</summary>
-    public const string FolderPrefix = "Kitty Tools 便签 ";
-
     /// <summary>图片放在导出文件夹里的哪个子文件夹。</summary>
     public const string AttachmentsName = "attachments";
 
@@ -44,7 +41,7 @@ public static class NoteMarkdownFiles
     public const long EditedSlackMs = 2000;
 
     /// <summary>三处入口菜单里那一项的名字（全部便签窗口的右键、那叠 / 浮动便签的操作菜单）。</summary>
-    public const string SingleExportTitle = "导出为 Markdown…";
+    public static string SingleExportTitle => T("导出为 Markdown…");
 
     // ---- 文件名 ----
 
@@ -130,7 +127,8 @@ public static class NoteMarkdownFiles
     /// <summary>导出文件夹的候选名：「Kitty Tools 便签 2026-10-17」、「… 2」、「… 3」…（调用方挨个试，第一个不存在的就建）。</summary>
     public static IEnumerable<string> FolderNames(DateTime localDate)
     {
-        var name = FolderPrefix + localDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        // 文件夹名跟导出那一刻的界面语言（同 mac：导入按文件内容认，不看名字）
+        var name = T("Kitty Tools 便签 {0}", localDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         yield return name;
         for (var number = 2; number <= 10_000; number++)
         {
@@ -684,12 +682,12 @@ public static class NoteMarkdownFiles
 
     public static string SkipText(Skip reason) => reason switch
     {
-        Skip.TooLarge => $"太大（超过 {MaxFileBytes >> 20} MB）",
-        Skip.NotText => "不是 UTF-8 文本",
-        Skip.TooLong => $"超过一条便签 {Note.MaxBodyBytes >> 20} MB 的上限",
-        Skip.Unreadable => "读不出来",
-        Skip.SyncFile => "是同步文件夹里的文件",
-        _ => $"超过一次 {MaxFiles} 个",
+        Skip.TooLarge => T("太大（超过 {0} MB）", MaxFileBytes >> 20),
+        Skip.NotText => T("不是 UTF-8 文本"),
+        Skip.TooLong => T("超过一条便签 {0} MB 的上限", Note.MaxBodyBytes >> 20),
+        Skip.Unreadable => T("读不出来"),
+        Skip.SyncFile => T("是同步文件夹里的文件"),
+        _ => T("超过一次 {0} 个", MaxFiles),
     };
 
     /// <summary>导入做了什么。</summary>
@@ -735,43 +733,43 @@ public static class NoteMarkdownFiles
     {
         if (files <= 0)
         {
-            return ("没有导入", "选的地方没有 .md 文件", true);
+            return (T("没有导入"), T("选的地方没有 .md 文件"), true);
         }
 
         if (result.Notes.Count == 0)
         {
-            return ("没有导入", "全部跳过了：" + string.Join("、", Reasons(result, null)), true);
+            return (T("没有导入"), T("全部跳过了：{0}", L10n.List(Reasons(result, null))), true);
         }
 
         var title = (added, updated) switch
         {
-            (0, 0) => "没有变化",
-            (_, 0) => $"已导入 {added} 条新便签",
-            (0, _) => $"已更新 {updated} 条便签",
-            _ => $"已导入：新增 {added} 条，更新 {updated} 条",
+            (0, 0) => T("没有变化"),
+            (_, 0) => T("已导入 {0} 条新便签", added),
+            (0, _) => T("已更新 {0} 条便签", updated),
+            _ => T("已导入：新增 {0} 条，更新 {1} 条", added, updated),
         };
         var parts = new List<string>();
         var same = result.Notes.Count - added - updated;
         if (same > 0)
         {
-            parts.Add($"{same} 条和现在的一样");
+            parts.Add(T("{0} 条和现在的一样", same));
         }
 
         // 超过 MaxFiles 个：只说「只导了前 2000 个」那一句，不再算进跳过
         var skipped = Reasons(result, result.LimitHit ? Skip.OverLimit : null);
         if (skipped.Count > 0)
         {
-            parts.Add("跳过 " + string.Join("、", skipped));
+            parts.Add(T("跳过 {0}", L10n.List(skipped)));
         }
 
         if (result.MissingImages > 0)
         {
-            parts.Add($"{result.MissingImages} 张图片没导进来");
+            parts.Add(T("{0} 张图片没导进来", result.MissingImages));
         }
 
         if (result.LimitHit)
         {
-            parts.Add($"只导了前 {MaxFiles} 个");
+            parts.Add(T("只导了前 {0} 个", MaxFiles));
         }
 
         return (title, parts.Count == 0 ? null : string.Join(" · ", parts), false);
@@ -785,7 +783,7 @@ public static class NoteMarkdownFiles
         {
             if (reason != excluding && result.Reasons.TryGetValue(reason, out var count))
             {
-                lines.Add($"{count} 个{SkipText(reason)}");
+                lines.Add(T("{0} 个{1}", count, SkipText(reason)));
             }
         }
 

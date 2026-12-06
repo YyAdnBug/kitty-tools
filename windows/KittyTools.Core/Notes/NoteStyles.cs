@@ -541,8 +541,8 @@ public static class NoteStyles
 
     public static string SpacingTitle(NoteSpacing spacing) => spacing switch
     {
-        NoteSpacing.Compact => "紧凑",
-        NoteSpacing.Standard => "标准",
-        _ => "宽松",
+        NoteSpacing.Compact => T("紧凑"),
+        NoteSpacing.Standard => T("标准"),
+        _ => T("宽松"),
     };
 }

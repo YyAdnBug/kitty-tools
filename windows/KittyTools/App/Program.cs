@@ -41,7 +41,9 @@ public static partial class Program
         // PLAN-v27 W2：太老的系统（Win10 2004 以前）说一句就退，不往下起（安装包有 MinVersion，这里管 zip 版）
         if (!KittyTools.Core.WindowsVersions.IsSupported(Environment.OSVersion.Version))
         {
-            _ = MessageBox(IntPtr.Zero, KittyTools.Core.WindowsVersions.TooOldMessage, "Kitty Tools", 0x40 /* MB_ICONINFORMATION */);
+            // 设置还没读：按 Windows 的首选语言挑中文 / 英文（PLAN-v37 E；进程接着就退，不影响后面正常启动时的语言）
+            KittyTools.Core.L10n.Start(KittyTools.Core.L10n.FollowSystem, SettingsService.SystemLanguages());
+            _ = MessageBox(IntPtr.Zero, T(KittyTools.Core.WindowsVersions.TooOldMessage), "Kitty Tools", 0x40 /* MB_ICONINFORMATION */);
             return 1;
         }
 

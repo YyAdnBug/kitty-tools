@@ -1,6 +1,5 @@
 // 睡眠关蓝牙（插件，PLAN-v31 B1–B4，照 mac BluetoothSnooze/BluetoothSnooze.swift、Settings/BluetoothSnoozeTab.swift：a61fe002）的纯函数，
 // 单测锁住（BluetoothSnoozeTests）。执行层（Windows.Devices.Radios、电源通知、合盖通知）在 App 的 BluetoothSnooze/。
-using System.Globalization;
 
 namespace KittyTools.Core;
 
@@ -27,23 +26,24 @@ public static class BluetoothSnoozeRules
     {
         if (offAt is not { } off)
         {
-            return "还没关过";
+            return T("还没关过");
         }
 
         var offText = Moment(off);
         if (held)
         {
-            return reopen ? $"{offText} 关掉，醒来会打开" : $"{offText} 关掉，醒来不会自动打开";
+            return reopen ? T("{0} 关掉，醒来会打开", offText) : T("{0} 关掉，醒来不会自动打开", offText);
         }
 
         if (onAt is not { } on || on < off)
         {
-            return $"{offText} 关掉";
+            return T("{0} 关掉", offText);
         }
 
-        var onText = on.Date == off.Date ? on.ToString("H:mm", CultureInfo.InvariantCulture) : Moment(on);
-        return $"{offText} 关掉，{onText} 打开";
+        var onText = on.Date == off.Date ? L10n.Id("time.hourMinute", "{0:H:mm}", on) : Moment(on);
+        return T("{0} 关掉，{1} 打开", offText, onText);
     }
 
-    private static string Moment(DateTime time) => time.ToString("M'月'd'日' H:mm", CultureInfo.InvariantCulture);
+    /// <summary>「12月7日 9:05」；英文「Dec 7 9:05 AM」（跟界面语言）。</summary>
+    private static string Moment(DateTime time) => L10n.Id("bluetoothSnooze.moment", "{0:M月d日 H:mm}", time);
 }

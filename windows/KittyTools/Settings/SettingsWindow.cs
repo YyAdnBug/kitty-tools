@@ -4556,7 +4556,7 @@ internal sealed partial class SettingsWindow : Window
         var icon = AppIconImage(128);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
-        AutomationProperties.SetName(icon, "Kitty Tools 图标");
+        AutomationProperties.SetName(icon, T("Kitty Tools 图标"));
         hero.Children.Add(icon);
         hero.Children.Add(new TextBlock
         {
@@ -4574,7 +4574,7 @@ internal sealed partial class SettingsWindow : Window
             Child = new TextBlock
             {
                 // 预发布带着「-beta.1」（PLAN-v35 D5；更新日志那条时间线照旧按三段的版本号认「这一版」）
-                Text = $"版本 {UpdateService.CurrentVersion()}",
+                Text = T("版本 {0}", UpdateService.CurrentVersion()),
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = ink,
@@ -4585,7 +4585,7 @@ internal sealed partial class SettingsWindow : Window
         hero.Children.Add(_updateRow);
         var autoCheck = new CheckBox
         {
-            Content = "自动检查更新",
+            Content = T("自动检查更新"),
             IsChecked = SettingsService.Current.AutoCheckUpdates,
             HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = Theme.SecondaryText(),
@@ -4593,7 +4593,7 @@ internal sealed partial class SettingsWindow : Window
         // PLAN-v11 F7（mac X11）：有新版本时在后台下好，点「退出」时装上；自动检查关着时没有意义，跟着变灰。
         var installOnQuit = new CheckBox
         {
-            Content = "在后台下载新版本，退出时安装",
+            Content = T("在后台下载新版本，退出时安装"),
             IsChecked = SettingsService.Current.UpdateInstallOnQuit,
             IsEnabled = SettingsService.Current.AutoCheckUpdates,
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -4619,10 +4619,10 @@ internal sealed partial class SettingsWindow : Window
         // 抢先体验（PLAN-v35 D5，mac e772f475 产品体检 P1）：也认预发布。拨了之后的收起、重查在 UpdateService.EarlyAccessChanged
         // （ShellRuntime 存设置后看到它变了才调，同步、导入改的也走那里）。副标题同 mac：标题下面一行小一档、淡一档的字
         var earlyLabel = new StackPanel();
-        earlyLabel.Children.Add(new TextBlock { Text = "抢先体验" });
+        earlyLabel.Children.Add(new TextBlock { Text = T("抢先体验") });
         earlyLabel.Children.Add(new TextBlock
         {
-            Text = "先收到还没正式发布的版本",
+            Text = T("先收到还没正式发布的版本"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.TertiaryText(),
         });
@@ -4633,7 +4633,7 @@ internal sealed partial class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = Theme.SecondaryText(),
         };
-        AutomationProperties.SetName(earlyAccess, "抢先体验：先收到还没正式发布的版本");
+        AutomationProperties.SetName(earlyAccess, T("抢先体验：先收到还没正式发布的版本"));
         earlyAccess.Click += (_, _) =>
         {
             SettingsService.Current.UpdateEarlyAccess = earlyAccess.IsChecked == true;
@@ -4641,30 +4641,30 @@ internal sealed partial class SettingsWindow : Window
         };
         hero.Children.Add(Anchor("about.earlyAccess", earlyAccess));
         var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center };
-        var releases = new HyperlinkButton { Content = "打开发布页" };
+        var releases = new HyperlinkButton { Content = T("打开发布页") };
         releases.Click += (_, _) => LauncherOpeners.Start(ReleasesPage);
         links.Children.Add(releases);
         // PLAN-v9 G4：重看欢迎引导（三屏的那个对话框，「登录时自动打开」跟着现在的状态）。
-        var welcome = new HyperlinkButton { Content = "重看欢迎引导" };
+        var welcome = new HyperlinkButton { Content = T("重看欢迎引导") };
         welcome.Click += (_, _) => _ = ShowOnboardingAsync(firstRun: false);
         links.Children.Add(welcome);
         // PLAN-v11 F10（mac X14）：新建问题的页面，预填环境信息（PLAN-v29 G7：版本、系统、语言、开着的功能和插件），不带用户数据。
-        var feedback = new HyperlinkButton { Content = "反馈问题" };
-        ToolTipService.SetToolTip(feedback, "在 GitHub 上新建一个问题（预填环境信息）");
+        var feedback = new HyperlinkButton { Content = T("反馈问题") };
+        ToolTipService.SetToolTip(feedback, T("在 GitHub 上新建一个问题（预填环境信息）"));
         feedback.Click += (_, _) => LauncherOpeners.Start(FeedbackInfo.IssueUrl());
         links.Children.Add(feedback);
         // PLAN-v29 G7（mac e772f475 产品体检 P3）：打不开 GitHub、没有账号的，拷下来贴到哪里都行；同 mac 记进剪贴板历史
-        var copyEnvironment = new HyperlinkButton { Content = "拷贝环境信息" };
-        ToolTipService.SetToolTip(copyEnvironment, "版本、系统、语言和开着的功能");
+        var copyEnvironment = new HyperlinkButton { Content = T("拷贝环境信息") };
+        ToolTipService.SetToolTip(copyEnvironment, T("版本、系统、语言和开着的功能"));
         copyEnvironment.Click += (_, _) =>
         {
             if (Paster.WriteText(FeedbackInfo.Environment()))
             {
-                NoticeHost.Show("已拷贝环境信息", string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("已拷贝环境信息"), string.Empty, NoticeTone.Normal);
             }
             else
             {
-                NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+                NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             }
         };
         links.Children.Add(copyEnvironment);
@@ -4685,12 +4685,12 @@ internal sealed partial class SettingsWindow : Window
         var credit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 12, 0, 0) };
         credit.Children.Add(new TextBlock
         {
-            Text = "状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）",
+            Text = T("状态屏的动画表情来自 Microsoft Fluent Emoji（MIT 许可）"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var license = new HyperlinkButton { Content = "许可", Padding = new Thickness(4, 0, 4, 0) };
+        var license = new HyperlinkButton { Content = T("许可"), Padding = new Thickness(4, 0, 4, 0) };
         license.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "StatusEmoji", "LICENSE.txt"));
         credit.Children.Add(license);
         _content.Children.Add(credit);
@@ -4699,13 +4699,13 @@ internal sealed partial class SettingsWindow : Window
         var noteCredit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         noteCredit.Children.Add(new TextBlock
         {
-            Text = "便签的交互参考了 Noty（MIT 许可）",
+            Text = T("便签的交互参考了 Noty（MIT 许可）"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var noteLicense = new HyperlinkButton { Content = "许可", Padding = new Thickness(4, 0, 4, 0) };
-        AutomationProperties.SetName(noteLicense, "便签参考的 Noty 的许可全文");
+        var noteLicense = new HyperlinkButton { Content = T("许可"), Padding = new Thickness(4, 0, 4, 0) };
+        AutomationProperties.SetName(noteLicense, T("便签参考的 Noty 的许可全文"));
         noteLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "notes-LICENSE.txt"));
         noteCredit.Children.Add(noteLicense);
         _content.Children.Add(noteCredit);
@@ -4739,7 +4739,7 @@ internal sealed partial class SettingsWindow : Window
             UpdateProgressInPlace();
             row.Children.Add(_updateBar);
             row.Children.Add(_updateProgressText);
-            row.Children.Add(Link("取消", () =>
+            row.Children.Add(Link(T("取消"), () =>
             {
                 AutoUpdater.Cancel();
                 RefreshUpdateRow();
@@ -4752,13 +4752,13 @@ internal sealed partial class SettingsWindow : Window
             var skipped = UpdateService.OfferedVersion is null;
             var ready = !skipped && AutoUpdater.Ready?.Version == available;
             row.Children.Add(Text(
-                ready ? $"{available} 已下好，退出时安装"
-                : skipped ? $"有新版本 {available}（已跳过）"
-                : $"有新版本 {available}",
+                ready ? T("{0} 已下好，退出时安装", available)
+                : skipped ? T("有新版本 {0}（已跳过）", available)
+                : T("有新版本 {0}", available),
                 Theme.PrimaryText()));
             var install = new Button
             {
-                Content = ready ? "现在重新打开" : "更新并重新打开",
+                Content = ready ? T("现在重新打开") : T("更新并重新打开"),
                 Style = Theme.Style("AccentButtonStyle"),
             };
             install.Click += (_, _) =>
@@ -4767,10 +4767,10 @@ internal sealed partial class SettingsWindow : Window
                 RefreshUpdateRow();
             };
             row.Children.Add(install);
-            row.Children.Add(Link("更新内容", UpdateService.OpenAvailable));
+            row.Children.Add(Link(T("更新内容"), UpdateService.OpenAvailable));
             if (!skipped)
             {
-                row.Children.Add(Link("跳过这个版本", () =>
+                row.Children.Add(Link(T("跳过这个版本"), () =>
                 {
                     UpdateService.SkipAvailable();
                     RefreshUpdateRow();
@@ -4783,24 +4783,24 @@ internal sealed partial class SettingsWindow : Window
             {
                 case "checking":
                     row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, VerticalAlignment = VerticalAlignment.Center });
-                    row.Children.Add(Text("正在检查更新…"));
+                    row.Children.Add(Text(T("正在检查更新…")));
                     break;
                 case "latest":
                     row.Children.Add(new FontIcon { Glyph = "\uE73E", FontSize = 14, Foreground = Theme.Success(), VerticalAlignment = VerticalAlignment.Center });
-                    row.Children.Add(Text("已是最新版本"));
-                    row.Children.Add(Link("再查一次", () => _ = CheckUpdatesFromPageAsync()));
+                    row.Children.Add(Text(T("已是最新版本")));
+                    row.Children.Add(Link(T("再查一次"), () => _ = CheckUpdatesFromPageAsync()));
                     break;
                 case "failed" when UpdateService.LastCheckRateLimited:
                     // PLAN-v18 L12 ①：限流时说清楚、指到发布页（同 mac 关于页那一行）
                     row.Children.Add(Text(UpdateManifest.RateLimitedText, Theme.Critical()));
-                    row.Children.Add(Link("打开发布页", UpdateService.OpenReleasesPage));
+                    row.Children.Add(Link(T("打开发布页"), UpdateService.OpenReleasesPage));
                     break;
                 case "failed":
-                    row.Children.Add(Text("检查更新失败：网络不通或 GitHub 暂时打不开", Theme.Critical()));
-                    row.Children.Add(Link("重试", () => _ = CheckUpdatesFromPageAsync()));
+                    row.Children.Add(Text(T("检查更新失败：网络不通或 GitHub 暂时打不开"), Theme.Critical()));
+                    row.Children.Add(Link(T("重试"), () => _ = CheckUpdatesFromPageAsync()));
                     break;
                 default:
-                    row.Children.Add(Link("检查更新", () => _ = CheckUpdatesFromPageAsync()));
+                    row.Children.Add(Link(T("检查更新"), () => _ = CheckUpdatesFromPageAsync()));
                     break;
             }
         }
@@ -4885,7 +4885,7 @@ internal sealed partial class SettingsWindow : Window
             _updateBar.Value = percent;
         }
 
-        _updateProgressText.Text = AutoUpdater.ProgressMenuText ?? "正在更新…";
+        _updateProgressText.Text = AutoUpdater.ProgressMenuText ?? T("正在更新…");
     }
 
     /// <summary>
@@ -4900,14 +4900,14 @@ internal sealed partial class SettingsWindow : Window
             var path = Path.Combine(AppContext.BaseDirectory, "Resources", "changelog.json");
             if (!File.Exists(path))
             {
-                return new TextBlock { Text = "更新日志不在发布目录里。", Foreground = Theme.SecondaryText() };
+                return new TextBlock { Text = T("更新日志不在发布目录里。"), Foreground = Theme.SecondaryText() };
             }
 
             using var document = JsonDocument.Parse(File.ReadAllText(path));
             var panel = new StackPanel { Margin = new Thickness(16, 8, 16, 0) };
             panel.Children.Add(new TextBlock
             {
-                Text = "更新日志",
+                Text = T("更新日志"),
                 FontSize = 15,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 12),
@@ -4927,7 +4927,8 @@ internal sealed partial class SettingsWindow : Window
                 var entry = releases[index];
                 var version = Field(entry, "version");
                 var date = Field(entry, "date");
-                var summary = Field(entry, "summary");
+                // 英文界面读 summaryEn / textEn（PLAN-v37 E，同 mac 第 9 批的写法）；没有英文的那几条照旧显示中文。旧版本不认这两个键，照读中文
+                var summary = Core.L10n.IsEnglish && Field(entry, "summaryEn") is { Length: > 0 } english ? english : Field(entry, "summary");
                 var current = version == currentVersion;
                 var expanded = version == expandedVersion;
 
@@ -4979,7 +4980,7 @@ internal sealed partial class SettingsWindow : Window
                         Padding = new Thickness(6, 1, 6, 1),
                         VerticalAlignment = VerticalAlignment.Center,
                         Background = new SolidColorBrush(Color.FromArgb(31, Theme.BrandPink.R, Theme.BrandPink.G, Theme.BrandPink.B)),
-                        Child = new TextBlock { Text = "当前版本", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = ink },
+                        Child = new TextBlock { Text = T("当前版本"), FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = ink },
                     };
                     Grid.SetColumn(badge, 1);
                     head.Children.Add(badge);
@@ -5057,7 +5058,9 @@ internal sealed partial class SettingsWindow : Window
                         foreach (var item in items.EnumerateArray())
                         {
                             var type = item.TryGetProperty("type", out var t) ? t.GetString() : null;
-                            var text = item.TryGetProperty("text", out var itemText) ? itemText.GetString() : null;
+                            var text = Core.L10n.IsEnglish && item.TryGetProperty("textEn", out var itemEnglish) && itemEnglish.GetString() is { Length: > 0 } translated
+                                ? translated
+                                : item.TryGetProperty("text", out var itemText) ? itemText.GetString() : null;
                             if (type is not ("feat" or "fix" or "perf" or "ui") || string.IsNullOrEmpty(text))
                             {
                                 continue;
@@ -5112,7 +5115,7 @@ internal sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             Log.Error("changelog.read-failed", ex);
-            return new TextBlock { Text = "更新日志读不出来。", Foreground = Theme.SecondaryText() };
+            return new TextBlock { Text = T("更新日志读不出来。"), Foreground = Theme.SecondaryText() };
         }
     }
 

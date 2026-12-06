@@ -121,25 +121,25 @@ public static class ExplorerMenuRules
     /// <summary>设置里那一行（同 mac FinderMenuItem.title，换成 Windows 上的叫法）。</summary>
     public static string Title(ExplorerItem item) => item switch
     {
-        ExplorerItem.NewFile => "显示「新建文本文件」",
-        ExplorerItem.CopyPath => "显示「拷贝路径」",
-        ExplorerItem.CopyName => "显示「拷贝名称」",
-        ExplorerItem.CopyText => "显示「拷贝图中文字」",
-        ExplorerItem.Transfer => "显示「移动到…」「复制到…」",
-        ExplorerItem.Compress => "显示「压缩为」",
-        _ => "显示「解压到这里」「解压到…」",
+        ExplorerItem.NewFile => T("显示「新建文本文件」"),
+        ExplorerItem.CopyPath => T("显示「拷贝路径」"),
+        ExplorerItem.CopyName => T("显示「拷贝名称」"),
+        ExplorerItem.CopyText => T("显示「拷贝图中文字」"),
+        ExplorerItem.Transfer => T("显示「移动到…」「复制到…」"),
+        ExplorerItem.Compress => T("显示「压缩为」"),
+        _ => T("显示「解压到这里」「解压到…」"),
     };
 
     /// <summary>设置里那一行的小字：在哪右键（同 mac FinderMenuItem.detail）。</summary>
     public static string Detail(ExplorerItem item) => item switch
     {
-        ExplorerItem.NewFile => "文件夹窗口的空白处右键：建一个空的文本文件，接着就能改名",
-        ExplorerItem.CopyPath => "右键文件、文件夹，或者文件夹窗口的空白处；几样就一行一个，不加引号",
-        ExplorerItem.CopyName => "右键文件、文件夹；几样就一行一个，带扩展名",
-        ExplorerItem.CopyText => "右键图片：认出图里的字拷进剪贴板，有二维码就拷它的内容；只在选中的是图片时出现",
-        ExplorerItem.Transfer => "右键文件、文件夹：选一个文件夹，移过去或复制一份过去",
-        ExplorerItem.Compress => "右键文件、文件夹：一键打成 ZIP、TAR.GZ（这台电脑的 tar 认 7Z 时还有 7Z）；「其他格式和选项…」里还有别的格式和压缩级别",
-        _ => "右键 zip、tar.gz 这类压缩包（这台电脑的 tar 能解的那些）；带密码的 zip 会问密码",
+        ExplorerItem.NewFile => T("文件夹窗口的空白处右键：建一个空的文本文件，接着就能改名"),
+        ExplorerItem.CopyPath => T("右键文件、文件夹，或者文件夹窗口的空白处；几样就一行一个，不加引号"),
+        ExplorerItem.CopyName => T("右键文件、文件夹；几样就一行一个，带扩展名"),
+        ExplorerItem.CopyText => T("右键图片：认出图里的字拷进剪贴板，有二维码就拷它的内容；只在选中的是图片时出现"),
+        ExplorerItem.Transfer => T("右键文件、文件夹：选一个文件夹，移过去或复制一份过去"),
+        ExplorerItem.Compress => T("右键文件、文件夹：一键打成 ZIP、TAR.GZ（这台电脑的 tar 认 7Z 时还有 7Z）；「其他格式和选项…」里还有别的格式和压缩级别"),
+        _ => T("右键 zip、tar.gz 这类压缩包（这台电脑的 tar 能解的那些）；带密码的 zip 会问密码"),
     };
 
     /// <summary>出现在哪儿：文件、文件夹、文件夹空白处。</summary>
@@ -242,12 +242,12 @@ public static class ExplorerMenuRules
         {
             if (on.Contains(ExplorerItem.NewFile))
             {
-                list.Add(("01newText", "新建文本文件", NewText, null, null));
+                list.Add(("01newText", T("新建文本文件"), NewText, null, null));
             }
 
             if (on.Contains(ExplorerItem.CopyPath))
             {
-                list.Add(("02copyPath", "拷贝路径", CopyPath, null, null));
+                list.Add(("02copyPath", T("拷贝路径"), CopyPath, null, null));
             }
 
             return list;
@@ -256,23 +256,23 @@ public static class ExplorerMenuRules
         var files = context == Context.Files;
         if (on.Contains(ExplorerItem.CopyPath))
         {
-            list.Add(("02copyPath", "拷贝路径", CopyPath, null, null));
+            list.Add(("02copyPath", T("拷贝路径"), CopyPath, null, null));
         }
 
         if (on.Contains(ExplorerItem.CopyName))
         {
-            list.Add(("03copyName", "拷贝名称", CopyName, null, null));
+            list.Add(("03copyName", T("拷贝名称"), CopyName, null, null));
         }
 
         if (files && on.Contains(ExplorerItem.CopyText))
         {
-            list.Add(("04copyText", "拷贝图中文字", CopyText, AppliesTo(ImageExtensions), null));
+            list.Add(("04copyText", T("拷贝图中文字"), CopyText, AppliesTo(ImageExtensions), null));
         }
 
         if (on.Contains(ExplorerItem.Transfer))
         {
-            list.Add(("05moveTo", "移动到…", MoveTo, null, null));
-            list.Add(("06copyTo", "复制到…", CopyTo, null, null));
+            list.Add(("05moveTo", T("移动到…"), MoveTo, null, null));
+            list.Add(("06copyTo", T("复制到…"), CopyTo, null, null));
         }
 
         if (on.Contains(ExplorerItem.Compress))
@@ -284,15 +284,15 @@ public static class ExplorerMenuRules
                 formats.Add(("03sevenzip", "7Z", SevenZip));
             }
 
-            formats.Add(("09more", "其他格式和选项…", CompressMore));
-            list.Add(("07compress", "压缩为", string.Empty, null, formats));
+            formats.Add(("09more", T("其他格式和选项…"), CompressMore));
+            list.Add(("07compress", T("压缩为"), string.Empty, null, formats));
         }
 
         if (files && on.Contains(ExplorerItem.Extract) && extractable.Count > 0)
         {
             var applies = AppliesTo(extractable);
-            list.Add(("08extractHere", "解压到这里", ExtractHere, applies, null));
-            list.Add(("09extractTo", "解压到…", ExtractTo, applies, null));
+            list.Add(("08extractHere", T("解压到这里"), ExtractHere, applies, null));
+            list.Add(("09extractTo", T("解压到…"), ExtractTo, applies, null));
         }
 
         return list;
@@ -306,7 +306,12 @@ public static class ExplorerMenuRules
         => string.Join("\r\n", paths.Select(path => System.IO.Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path));
 
     /// <summary>拷完底部提示的小字：一个是路径，几个是「N 个路径」（同 mac copiedDetail）。</summary>
-    public static string CopiedDetail(IReadOnlyList<string> paths, string unit) => paths.Count == 1 ? paths[0] : $"{paths.Count} 个{unit}";
+    public static string CopiedDetail(IReadOnlyList<string> paths, string unit) => paths.Count == 1 ? paths[0] : unit switch
+    {
+        // 整句带数（英文分单复数，PLAN-v37 E）：unit 只认「路径」「名称」
+        "名称" => T("{0} 个名称", paths.Count),
+        _ => T("{0} 个路径", paths.Count),
+    };
 
     /// <summary>
     /// 在 folder 里给 name 找一个没人用的名字：Windows 的写法「名字 (2).txt」（资源管理器新建、粘贴重名时这么排；mac 是「名字 2.txt」）。
@@ -334,8 +339,8 @@ public static class ExplorerMenuRules
         }
     }
 
-    /// <summary>新建文本文件叫什么（同 mac NewFile.fileName("txt")）。</summary>
-    public const string NewTextName = "文本文件.txt";
+    /// <summary>新建文本文件叫什么（同 mac NewFile.fileName("txt")：跟建的那一刻的界面语言，「文本文件.txt」「Text File.txt」）。</summary>
+    public static string NewTextName => T("文本文件") + ".txt";
 
     /// <summary>
     /// 能不能把 path 搬进 folder（同 mac FileMoves.movable）：不能是它自己或它下面（不分大小写，末尾的 \ 不算）；移动时本来就在 folder 里的不搬
@@ -359,23 +364,25 @@ public static class ExplorerMenuRules
     /// <summary>做完那一句（同 mac FileMoves 的刘海岛）：「已移动」「已复制」，小字一样是名字、几样是「N 项」，有没搬的写几样。</summary>
     public static (string Title, string Detail) TransferReport(bool move, IReadOnlyList<string> done, int skipped, int failed)
     {
-        var verb = move ? "移动" : "复制";
+        // 移动、复制各写整句（英文语序不一样，PLAN-v37 E）
+        var notDone = move ? T("{0} 项没能移动", failed) : T("{0} 项没能复制", failed);
         if (done.Count == 0)
         {
-            return ($"没有{verb}", failed > 0 ? $"{failed} 项没能{verb}" : skipped > 0 ? "选中的都已经在那里，或者是那个文件夹自己" : "选中的东西不在了");
+            return (move ? T("没有移动") : T("没有复制"),
+                failed > 0 ? notDone : skipped > 0 ? T("选中的都已经在那里，或者是那个文件夹自己") : T("选中的东西不在了"));
         }
 
-        var detail = done.Count == 1 ? $"「{System.IO.Path.GetFileName(done[0])}」" : $"{done.Count} 项";
+        var detail = done.Count == 1 ? T("「{0}」", System.IO.Path.GetFileName(done[0])) : T("{0} 项", done.Count);
         if (skipped > 0)
         {
-            detail += $" · {skipped} 项已经在那里";
+            detail += " · " + T("{0} 项已经在那里", skipped);
         }
 
         if (failed > 0)
         {
-            detail += $" · {failed} 项没能{verb}";
+            detail += " · " + notDone;
         }
 
-        return ($"已{verb}", detail);
+        return (move ? T("已移动") : T("已复制"), detail);
     }
 }

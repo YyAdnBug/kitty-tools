@@ -41,7 +41,7 @@ internal sealed partial class NoteEditor
             try
             {
                 _box.Document.GetRange(start + index, start + index + 1).InsertImage(
-                    1, 1, 1, VerticalCharacterAlignment.Baseline, "图片", new MemoryStream(PlaceholderPng, false).AsRandomAccessStream());
+                    1, 1, 1, VerticalCharacterAlignment.Baseline, T("图片"), new MemoryStream(PlaceholderPng, false).AsRandomAccessStream());
             }
             catch (Exception ex)
             {
@@ -155,7 +155,7 @@ internal sealed partial class NoteEditor
         {
             var selection = Selection;
             _box.Document.GetRange(position, position + 1).InsertImage(
-                width, height, (int)(height * 0.8), VerticalCharacterAlignment.Baseline, "图片", stream);
+                width, height, (int)(height * 0.8), VerticalCharacterAlignment.Baseline, T("图片"), stream);
             SetSelection(selection);
         }
         catch (Exception ex)
@@ -332,7 +332,7 @@ internal sealed partial class NoteEditor
 
         var widths = picked.Select(item => _images[item.Index].Width).Distinct().ToList();
         var current = widths.Count == 1 ? NoteImages.PresetOf(widths[0]) : null;
-        var width = new MenuFlyoutSubItem { Text = "图片宽度", Icon = new FontIcon { Glyph = "\uE740" } };
+        var width = new MenuFlyoutSubItem { Text = T("图片宽度"), Icon = new FontIcon { Glyph = "\uE740" } };
         foreach (var preset in NoteImages.Presets)
         {
             var item = new ToggleMenuFlyoutItem { Text = NoteImages.Title(preset), IsChecked = current == preset };
@@ -344,8 +344,8 @@ internal sealed partial class NoteEditor
         if (picked.Count == 1)
         {
             var one = picked[0];
-            Add(items, "裁切…", "\uE7A8", () => _ = CropImageAsync(one), _images[one.Index].Ext != "gif");
-            Add(items, "拷贝图片", Glyphs.Copy, () => _ = CopyImageAsync(_images[one.Index]), true);
+            Add(items, T("裁切…"), "\uE7A8", () => _ = CropImageAsync(one), _images[one.Index].Ext != "gif");
+            Add(items, T("拷贝图片"), Glyphs.Copy, () => _ = CopyImageAsync(_images[one.Index]), true);
         }
 
         items.Add(new MenuFlyoutSeparator());
@@ -383,14 +383,14 @@ internal sealed partial class NoteEditor
     {
         if (Images is not { } store || await NoteImageStore.PngOfAsync(store.PathFor(image)) is not { } png)
         {
-            NoticeHost.Show("读不出这张图片", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("读不出这张图片"), string.Empty, NoticeTone.Warning);
             return;
         }
 
         var prepared = await ClipboardWriter.PrepareImageAsync(png);
         if (!ClipboardWriter.WriteImagePng(prepared.Png, prepared.Dib))
         {
-            NoticeHost.Show("没能拷贝", "剪贴板被别的程序占着", NoticeTone.Warning);
+            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着"), NoticeTone.Warning);
         }
     }
 
@@ -406,7 +406,7 @@ internal sealed partial class NoteEditor
         var path = store.PathFor(image);
         if (await store.SizeOfAsync(image) is not { } size || await BytesAsync(store, image) is not { } bytes)
         {
-            NoticeHost.Show("读不出这张图片", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("读不出这张图片"), string.Empty, NoticeTone.Warning);
             return;
         }
 

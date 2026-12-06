@@ -477,7 +477,8 @@ public static class ReminderAlerts
     /// </summary>
     public static (string Title, string? Detail)? Notice(IReadOnlyList<Reminder> fired, IReadOnlyList<Reminder> missed)
     {
-        var lostTitles = string.Join("、", missed.Select(reminder => reminder.Title));
+        // 示例提醒没改过的按界面语言显示（Reminders.DisplayTitle，PLAN-v37 E）
+        var lostTitles = L10n.List(missed.Select(Reminders.DisplayTitle));
         if (fired.Count == 0)
         {
             if (missed.Count == 0)
@@ -485,17 +486,19 @@ public static class ReminderAlerts
                 return null;
             }
 
-            return missed.Count == 1 ? ($"错过了提醒：{missed[0].Title}", missed[0].Detail) : ($"错过了 {missed.Count} 个提醒", lostTitles);
+            return missed.Count == 1
+                ? (T("错过了提醒：{0}", Reminders.DisplayTitle(missed[0])), Reminders.DisplayDetail(missed[0]))
+                : (T("错过了 {0} 个提醒", missed.Count), lostTitles);
         }
 
-        var detail = fired.Count == 1 ? fired[0].Detail : null;
+        var detail = fired.Count == 1 ? Reminders.DisplayDetail(fired[0]) : null;
         if (missed.Count > 0)
         {
-            var line = "还错过了：" + lostTitles;
-            detail = detail is null ? line : detail + "；" + line;
+            var line = T("还错过了：{0}", lostTitles);
+            detail = detail is null ? line : L10n.Clauses(new[] { detail, line });
         }
 
-        return (string.Join(" · ", fired.Select(reminder => reminder.Title)), detail);
+        return (string.Join(" · ", fired.Select(Reminders.DisplayTitle)), detail);
     }
 }
 

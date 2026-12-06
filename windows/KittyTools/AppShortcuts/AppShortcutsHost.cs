@@ -327,7 +327,7 @@ internal static unsafe partial class AppShortcutsHost
     private static async void Perform(MenuShortcut item)
     {
         var target = _shownWindow;
-        var app = _shownApp.Length > 0 ? _shownApp : "这个程序";
+        var app = _shownApp.Length > 0 ? _shownApp : Core.L10n.Id("appShortcuts.thisApp", "这个程序");
         _window?.HidePanel(restoreForeground: true);
         await Press(target, item, app);
     }
@@ -338,10 +338,10 @@ internal static unsafe partial class AppShortcutsHost
         switch (await MenuReader.PressAsync(target, item))
         {
             case MenuReader.Pressed.Changed:
-                NoticeHost.Show($"没能执行「{item.Title}」", $"{app}的菜单变了", NoticeTone.Warning);
+                NoticeHost.Show(T("没能执行「{0}」", item.Title), T("{0}的菜单变了", app), NoticeTone.Warning);
                 break;
             case MenuReader.Pressed.Refused:
-                NoticeHost.Show($"「{item.Title}」现在用不了", string.Empty, NoticeTone.Warning);
+                NoticeHost.Show(T("「{0}」现在用不了", item.Title), string.Empty, NoticeTone.Warning);
                 break;
         }
     }
@@ -369,7 +369,7 @@ internal static unsafe partial class AppShortcutsHost
         var window = ToggleTarget();
         if (window == IntPtr.Zero)
         {
-            NoticeHost.Show("先切到要看的程序，再打开 App 快捷键", string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("先切到要看的程序，再打开 App 快捷键"), string.Empty, NoticeTone.Normal);
             return;
         }
 

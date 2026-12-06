@@ -31,12 +31,12 @@ public static class NoteColors
 
     public static string Title(NoteColor color) => color switch
     {
-        NoteColor.Red => "红",
-        NoteColor.Orange => "橙",
-        NoteColor.Green => "绿",
-        NoteColor.Blue => "蓝",
-        NoteColor.Purple => "紫",
-        _ => "灰",
+        NoteColor.Red => T("红"),
+        NoteColor.Orange => T("橙"),
+        NoteColor.Green => T("绿"),
+        NoteColor.Blue => T("蓝"),
+        NoteColor.Purple => T("紫"),
+        _ => T("灰"),
     };
 
     /// <summary>浅色外观下的值（0xRRGGBB，sRGB）。</summary>

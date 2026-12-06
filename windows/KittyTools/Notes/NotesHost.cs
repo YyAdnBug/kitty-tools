@@ -60,7 +60,10 @@ internal static partial class NotesHost
             {
                 var binding = SettingsDefaults.BindingFor(settings, HotKeyActions.NoteCapture);
                 var key = binding.VirtualKey == 0 ? null : Core.HotKeyRules.Format(binding.VirtualKey, binding.Modifiers);
-                store.Create(NoteSample.Body(settings.NotesDeckEdge == "left" ? "左" : "右", key));
+                var left = settings.NotesDeckEdge == "left";
+                store.Create(Core.L10n.IsEnglish
+                    ? NoteSample.Body(left ? "left" : "right", key, english: true)
+                    : NoteSample.Body(left ? "左" : "右", key));
             }
 
             settings.NotesSampleAdded = true;
@@ -128,7 +131,7 @@ internal static partial class NotesHost
             var selected = NoteImages.Stripping(editor.SelectedText);
             if (string.IsNullOrWhiteSpace(selected))
             {
-                NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+                NoticeHost.Show(T("没有选中文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
@@ -148,7 +151,7 @@ internal static partial class NotesHost
             var text = await SelectionReader.ReadAsync(CancellationToken.None);
             if (string.IsNullOrWhiteSpace(text))
             {
-                NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+                NoticeHost.Show(T("没有选中文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
@@ -178,13 +181,13 @@ internal static partial class NotesHost
         var body = NoteText.TrimSpacesAndNewlines(text.Replace("\r\n", "\n").Replace('\r', '\n'));
         if (body.Length == 0)
         {
-            NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("没有选中文字"), string.Empty, NoticeTone.Warning);
             return;
         }
 
         if (Encoding.UTF8.GetByteCount(body) > Note.MaxBodyBytes)
         {
-            NoticeHost.Show("太长了，一条便签最多 1 MB", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("太长了，一条便签最多 1 MB"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -193,12 +196,12 @@ internal static partial class NotesHost
         if (store.SaveProblem is { } problem)
         {
             // 字在内存里、仓库会自己再试（同快速记一条）
-            NoticeHost.Show("记下了，但还没存上", problem, NoticeTone.Warning);
+            NoticeHost.Show(T("记下了，但还没存上"), problem, NoticeTone.Warning);
         }
         else
         {
-            NoticeHost.Show("已记下", store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
-                new NoticeAction("打开", () => Open(id), Opens: true));
+            NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
+                new NoticeAction(T("打开"), () => Open(id), Opens: true));
         }
     }
 
@@ -226,7 +229,7 @@ internal static partial class NotesHost
     {
         if (Store is null)
         {
-            NoticeHost.Show("便签这次用不了", NotesRecovery.Unavailable ?? "便签的数据打不开", NoticeTone.Warning);
+            NoticeHost.Show(T("便签这次用不了"), NotesRecovery.Unavailable ?? T("便签的数据打不开"), NoticeTone.Warning);
         }
 
         return Store;
@@ -245,7 +248,7 @@ internal static partial class NotesHost
         {
             // MB_CANCELTRYCONTINUE | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST：没有窗口也能弹
             var answer = MessageBox(IntPtr.Zero,
-                $"便签有改动没存上（{store.SaveProblem ?? "原因不明"}）。\n点「继续」退出的话，这些改动会丢。",
+                T("便签有改动没存上（{0}）。\n点「继续」退出的话，这些改动会丢。", store.SaveProblem ?? T("原因不明")),
                 Paths.ProductName, 0x6 | 0x30 | 0x10000 | 0x40000);
             switch (answer)
             {

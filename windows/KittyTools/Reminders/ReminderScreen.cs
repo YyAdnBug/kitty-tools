@@ -193,7 +193,7 @@ internal static class ReminderScreen
     }
 
     private static string Footer()
-        => DateTime.Now.ToString("H:mm") + (_content is { Seconds: > 0 } ? $" · {_remaining} 秒后自己收起" : string.Empty);
+        => Core.L10n.Id("time.hourMinute", "{0:H:mm}", DateTime.Now) + (_content is { Seconds: > 0 } ? " · " + T("{0} 秒后自己收起", _remaining) : string.Empty);
 
     /// <summary>每秒：小字换一下（数字滚过去）、再提到最上面；设了时长的数到 0 = 知道了。</summary>
     private static void Tick()
@@ -280,7 +280,7 @@ internal static class ReminderScreen
             }
         };
 
-        var plate = new Window { Title = "提醒" };
+        var plate = new Window { Title = T("提醒") };
         plate.AppWindow.IsShownInSwitchers = false;
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;
@@ -319,7 +319,7 @@ internal static class ReminderScreen
         };
         foreach (var minutes in content.Snoozes)
         {
-            var later = new Button { Content = minutes == 60 ? "稍后 1 小时" : $"稍后 {minutes} 分钟" };
+            var later = new Button { Content = minutes == 60 ? T("稍后 1 小时") : T("稍后 {0} 分钟", minutes) };
             later.Click += (_, _) =>
             {
                 if (Settled)
@@ -330,13 +330,13 @@ internal static class ReminderScreen
             buttons.Children.Add(later);
         }
 
-        var done = new Button { Content = "知道了" };
+        var done = new Button { Content = T("知道了") };
         if (Theme.Style("AccentButtonStyle") is { } accent)
         {
             done.Style = accent;
         }
 
-        AutomationProperties.SetName(done, "知道了（Enter）");
+        AutomationProperties.SetName(done, T("知道了（Enter）"));
         done.Click += (_, _) =>
         {
             if (Settled)
@@ -362,7 +362,7 @@ internal static class ReminderScreen
 
         screen.Board.Padding = StatusScreenView.PlatePadding(title);
         screen.Board.Child = column.Root;
-        AutomationProperties.SetName(screen.Root, "提醒：" + content.Title);
+        AutomationProperties.SetName(screen.Root, T("提醒：{0}", content.Title));
 
         void Present()
         {
@@ -382,7 +382,7 @@ internal static class ReminderScreen
             var peer = FrameworkElementAutomationPeer.FromElement(root) ?? FrameworkElementAutomationPeer.CreatePeerForElement(root);
             peer?.RaiseNotificationEvent(
                 AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent,
-                "提醒：" + content.Title + (content.Detail is { } detail ? "，" + detail : string.Empty), "kitty-reminder");
+                content.Detail is { } detail ? T("提醒：{0}，{1}", content.Title, detail) : T("提醒：{0}", content.Title), "kitty-reminder");
         }
 
         if (screen.Root.IsLoaded)

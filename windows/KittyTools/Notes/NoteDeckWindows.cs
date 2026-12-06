@@ -101,9 +101,9 @@ internal static partial class NoteDeckUi
     {
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
         Add(menu.Items, NotesWindowRules.NewTitle, Glyphs.Add, bay.Create);
-        Add(menu.Items, "全部便签", "\uE8A5", NotesWindow.ShowWindow);
+        Add(menu.Items, T("全部便签"), "\uE8A5", NotesWindow.ShowWindow);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(menu.Items, "设置…", Glyphs.Settings, () => ShellRuntime.Instance?.ShowSettingsSubpage("notes", "deck"));
+        Add(menu.Items, T("设置…"), Glyphs.Settings, () => ShellRuntime.Instance?.ShowSettingsSubpage("notes", "deck"));
         Show(bay, menu, anchor, at);
     }
 
@@ -234,7 +234,7 @@ internal sealed class NoteDeckPillWindow : Window
     public NoteDeckPillWindow(NoteDeckBay bay)
     {
         _bay = bay;
-        Title = Paths.ProductName + " 便签";
+        Title = T("{0} 便签", Paths.ProductName);
         _hwnd = NoteDeckUi.Shell(this, small: true);
         _sense = NoteDeckSense.Create(() =>
         {
@@ -247,7 +247,7 @@ internal sealed class NoteDeckPillWindow : Window
         _dashes = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _root = NoteDeckUi.Root();
         _root.Children.Add(_dashes);
-        AutomationProperties.SetName(_root, "便签：鼠标靠过来展开，按住 Alt 拖动换位置");
+        AutomationProperties.SetName(_root, T("便签：鼠标靠过来展开，按住 Alt 拖动换位置"));
         _root.PointerEntered += (_, _) =>
         {
             if (!_dragging)
@@ -428,7 +428,7 @@ internal sealed class NoteDeckColumnWindow : Window
     public NoteDeckColumnWindow(NoteDeckBay bay)
     {
         _bay = bay;
-        Title = Paths.ProductName + " 便签";
+        Title = T("{0} 便签", Paths.ProductName);
         // 一列标签只有三十来宽：用带边框的外壳（HudFrame）时窗口被撑到七十（以前一百三十六）、往屏幕外伸，居中的标签整列落到屏幕外面，
         // 边上只剩一块空的亚克力（2026-11-08 用户反馈「便签看不到、点不了」）
         NoteDeckUi.Shell(this, small: false);
@@ -686,7 +686,7 @@ internal sealed class NoteDeckColumnWindow : Window
             var lifted = _dragging && ReferenceEquals(_pressed, tab);
             tab.Mark.Visibility = open || floating ? Visibility.Visible : Visibility.Collapsed;
             var title = book is not null && book.Find(tab.Id) is { } note ? book.SummaryOf(note).Title : string.Empty;
-            AutomationProperties.SetName(tab.Paper, floating ? title + "（浮在屏幕上）" : open ? title + "（打开着）" : title);
+            AutomationProperties.SetName(tab.Paper, floating ? T("{0}（浮在屏幕上）", title) : open ? T("{0}（打开着）", title) : title);
 
             var reach = NoteDeckLayout.Reach(open, tab.Hovered || lifted);
             if (reach != tab.Reach)
@@ -772,7 +772,7 @@ internal sealed class NoteDeckColumnWindow : Window
                 HorizontalAlignment = edgeSide,
                 Margin = new Thickness(0, metrics.MoreGap, 0, 0),
             };
-            AutomationProperties.SetName(more, $"还有 {layout.Hidden} 条，全部展开");
+            AutomationProperties.SetName(more, T("还有 {0} 条，全部展开", layout.Hidden));
             more.Click += (_, _) =>
             {
                 _bay.Activity();
@@ -1106,7 +1106,7 @@ internal sealed class NoteDeckPreviewWindow : Window
     public NoteDeckPreviewWindow(NoteDeckBay bay)
     {
         _bay = bay;
-        Title = Paths.ProductName + " 便签";
+        Title = T("{0} 便签", Paths.ProductName);
         HudFrame.Apply(this);
         NoteDeckUi.NoOutline(WinRT.Interop.WindowNative.GetWindowHandle(this));
         _title = new TextBlock
@@ -1195,7 +1195,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
     public NoteDeckSheetWindow(NoteDeckBay bay)
     {
         _bay = bay;
-        Title = Paths.ProductName + " 便签";
+        Title = T("{0} 便签", Paths.ProductName);
         ExtendsContentIntoTitleBar = true;
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;

@@ -283,7 +283,7 @@ public static class Reminders
             cleaned = cleaned[..60].Trim('.', ' ');
         }
 
-        return cleaned.Length == 0 ? "提示音" : cleaned;
+        return cleaned.Length == 0 ? T("提示音") : cleaned;
     }
 
     /// <summary>第 index 个候选名（1 = 原名；同名不同内容时 2、3…，mac「下课铃 2.mp3」）。</summary>
@@ -310,17 +310,19 @@ public static class Reminders
     {
         if (WindowsChimes.FirstOrDefault(chime => chime.Name == id) is { Title: { } title })
         {
-            return title;
+            // 同字不同义（「提示」「日历」别处另有英文），按提示音名的显式键取：reminders.chime.glass…
+            return L10n.Id(ChimeKey(id), title);
         }
 
         var name = id.StartsWith(ChimeFilePrefix, StringComparison.Ordinal) ? id[ChimeFilePrefix.Length..] : id;
         var dot = name.LastIndexOf('.');
-        return (dot > 0 ? name[..dot] : name) + "（这台电脑放通知声）";
+        return T("{0}（这台电脑放通知声）", dot > 0 ? name[..dot] : name);
     }
 
     /// <summary>
     /// Windows 上每个提示音名放哪个声音、界面上叫什么（PLAN-v12 第 7 批）：存的照旧是 mac 的名字（同步、导入两边认得），
     /// 放的是 %WINDIR%\Media 里意思最接近的那个，叫法按 Windows 的声音起；文件不在（精简过的系统）就放系统的通知声。
+    /// Title 存中文、显示时按 reminders.chime.<名> 翻（ChimeTitle；PLAN-v37 E）。
     /// </summary>
     public static readonly (string Name, string Title, string File)[] WindowsChimes =
     {
@@ -340,33 +342,35 @@ public static class Reminders
         ("Sosumi", "风铃", "chimes.wav"),
     };
 
+    private static string ChimeKey(string name) => "reminders.chime." + name.ToLowerInvariant();
+
     /// <summary>提示音名 → Windows 的声音文件名（不认识的按默认的那个）。</summary>
     public static string ChimeFile(string name)
         => WindowsChimes.FirstOrDefault(chime => chime.Name == name) is { File: { } file } ? file : WindowsChimes[0].File;
 
     public static string AlertTitle(string alert) => alert switch
     {
-        Reminder.Glow => "边框",
-        Reminder.Full => "全屏",
-        Reminder.Status => "进入状态屏",
-        _ => "轻提醒",
+        Reminder.Glow => L10n.Id("reminders.glow", "边框"),
+        Reminder.Full => L10n.Id("reminders.full", "全屏"),
+        Reminder.Status => L10n.Id("reminders.statusAlert", "进入状态屏"),
+        _ => T("轻提醒"),
     };
 
     /// <summary>详情里选中这一种时下面的一句话（Windows 的说法：轻提醒挂在屏幕底部的提示上）。</summary>
     public static string AlertExplanation(string alert) => alert switch
     {
-        Reminder.Glow => "屏幕四边一圈光，鼠标点得穿，底部的提示同时挂着",
+        Reminder.Glow => T("屏幕四边一圈光，鼠标点得穿，底部的提示同时挂着"),
         // 说法改准（PLAN-v26 E2，mac 0.10.1 U10）：压暗层接住点击、前台在底板上，后面的窗口点不到、打不了字
-        Reminder.Full => "盖住所有屏幕，点不到后面的窗口、也打不了字；点按钮或按 Enter / Esc 收起",
-        Reminder.Status => "到点进入一个状态，拦住键盘鼠标",
-        _ => "屏幕底部的提示挂着，点了「知道了」或「稍后」才收",
+        Reminder.Full => T("盖住所有屏幕，点不到后面的窗口、也打不了字；点按钮或按 Enter / Esc 收起"),
+        Reminder.Status => T("到点进入一个状态，拦住键盘鼠标"),
+        _ => T("屏幕底部的提示挂着，点了「知道了」或「稍后」才收"),
     };
 
     public static string SoundTitle(string sound) => sound switch
     {
-        Reminder.SoundNone => "无",
-        Reminder.SoundSpeak => "朗读标题",
-        _ => "提示音",
+        Reminder.SoundNone => L10n.Id("reminders.noSound", "无"),
+        Reminder.SoundSpeak => T("朗读标题"),
+        _ => T("提示音"),
     };
 
     /// <summary>示例：默认都关着，打开才响。id 固定，「恢复示例提醒」按它认。</summary>
@@ -492,7 +496,7 @@ public static class Reminders
         return new Reminder
         {
             Id = id ?? Guid.NewGuid().ToString().ToUpperInvariant(),
-            Title = "新提醒",
+            Title = T("新提醒"),  // 新建那一刻的界面语言写进去，之后就是用户自己的标题（同 mac）
             Schedule = new ReminderSchedule { Kind = ReminderSchedule.Once, Date = ReminderTime.FromUtc(ReminderMath.LocalToUtc(hour, zone)) },
         };
     }
@@ -540,13 +544,45 @@ public static class Reminders
     public static List<Reminder> RestoringExamples(IReadOnlyList<Reminder> list)
         => list.Concat(MissingExamples(list)).Take(MaxCount).ToList();
 
-    /// <summary>删之前要不要确认：和示例一模一样的不用（开没开不算），自己加的、改过的要。</summary>
+    /// <summary>删之前要不要确认：和示例一模一样的不用（开没开不算），自己加的、改过的要。标题、说明是示例的中文或英文写法都算没改过（mac isPristine）。</summary>
     public static bool IsPristine(Reminder reminder)
     {
         var off = reminder.Copy();
         off.IsOn = false;
+        if (ExampleTitle(off.Id) is { } title && StatusPresets.Spellings(title).Contains(off.Title))
+        {
+            off.Title = title;
+        }
+
+        if (off.Detail is { } detail && ExampleDetail(off.Id) is { } text && StatusPresets.Spellings(text).Contains(detail))
+        {
+            off.Detail = text;
+        }
+
         return Examples().Any(example => example.SameAs(off));
     }
+
+    // ---- 示例显示时翻（存的照旧是中文；PLAN-v37 E，mac Reminder.exampleTitle / displayTitle）
+
+    /// <summary>示例的标题（中文原文就是 Examples 里存的）；不是示例给 null。</summary>
+    public static string? ExampleTitle(string id) => id switch
+    {
+        "water" => "喝水",
+        "eyes" => "休息眼睛",
+        "walk" => "起来走走",
+        _ => null,
+    };
+
+    /// <summary>示例的说明。</summary>
+    public static string? ExampleDetail(string id) => id == "eyes" ? "看看 6 米外的地方，20 秒" : null;
+
+    /// <summary>显示的标题：没改过的示例（存的是中文或英文写法）按界面语言翻（「喝水」在英文界面是 Drink Water），别的照存的写。</summary>
+    public static string DisplayTitle(Reminder reminder)
+        => ExampleTitle(reminder.Id) is { } title && StatusPresets.Spellings(title).Contains(reminder.Title) ? T(title) : reminder.Title;
+
+    /// <summary>显示的说明（同 DisplayTitle）。</summary>
+    public static string? DisplayDetail(Reminder reminder)
+        => reminder.Detail is { } detail && ExampleDetail(reminder.Id) is { } text && StatusPresets.Spellings(text).Contains(detail) ? T(text) : reminder.Detail;
 
     /// <summary>详情改了一条：按 id 换掉。标题只有空白时留着原来的标题。</summary>
     public static List<Reminder> Updating(IReadOnlyList<Reminder> list, Reminder draft)
@@ -572,26 +608,26 @@ public static class Reminders
         var title = StatusPresets.OneLine(draft.Title);
         if (title.Length == 0)
         {
-            return "还没填标题";
+            return T("还没填标题");
         }
 
         if (StatusPresets.Length(title) > MaxTitle)
         {
-            return $"标题最多 {MaxTitle} 个字，后面的不会保存";
+            return T("标题最多 {0} 个字，后面的不会保存", MaxTitle);
         }
 
         if (StatusPresets.Length(StatusPresets.OneLine(draft.Detail)) > MaxDetail)
         {
-            return $"说明最多 {MaxDetail} 个字，后面的不会保存";
+            return T("说明最多 {0} 个字，后面的不会保存", MaxDetail);
         }
 
         if (draft.Schedule.Kind == ReminderSchedule.Once && draft.Schedule.Date <= ReminderTime.FromUtc(nowUtc))
         {
-            return "这个时间已经过了，不会再提醒";
+            return T("这个时间已经过了，不会再提醒");
         }
 
         return draft.Schedule.Kind == ReminderSchedule.Interval && draft.Schedule.WindowMinutes() < draft.Schedule.Every
-            ? "这段时间比间隔还短，可能一次都不提醒"
+            ? T("这段时间比间隔还短，可能一次都不提醒")
             : null;
     }
 
@@ -602,40 +638,44 @@ public static class Reminders
     {
         var how = reminder.Alert switch
         {
-            Reminder.Full => reminder.FullSeconds == 0 ? AlertTitle(reminder.Alert) : "全屏 " + DurationTitle(reminder.FullSeconds),
-            Reminder.Status => statusTitle is null ? AlertTitle(reminder.Alert) : $"进入「{statusTitle}」",
+            Reminder.Full => reminder.FullSeconds == 0 ? AlertTitle(reminder.Alert) : T("全屏 {0}", DurationTitle(reminder.FullSeconds)),
+            Reminder.Status => statusTitle is null ? AlertTitle(reminder.Alert) : T("进入「{0}」", statusTitle),
             _ => AlertTitle(reminder.Alert),
         };
         return ScheduleSummary(reminder.Schedule, nowUtc, zone) + " · " + how;
     }
 
     /// <summary>「20 秒」「1 分钟」「5 分钟」。</summary>
-    public static string DurationTitle(int seconds) => seconds < 60 ? $"{seconds} 秒" : $"{seconds / 60} 分钟";
+    public static string DurationTitle(int seconds) => seconds < 60 ? T("{0} 秒", seconds) : T("{0} 分钟", seconds / 60);
 
-    /// <summary>一天里的第几分钟 → 「9:00」「18:30」「24:00」。</summary>
-    public static string Clock(int minutes) => $"{minutes / 60}:{minutes % 60:00}";
+    /// <summary>一天里的第几分钟 → 「9:00」「18:30」「24:00」。英文界面按当地的 12 / 24 小时（9:00 AM），1440 是 midnight（同 mac clock）。</summary>
+    public static string Clock(int minutes)
+        => minutes >= 1440 ? L10n.Id("reminders.midnight", "24:00")
+            : L10n.IsEnglish ? DateTime.MinValue.AddMinutes(Math.Max(minutes, 0)).ToString("t", L10n.Culture)
+            : $"{minutes / 60}:{minutes % 60:00}";
 
     /// <summary>「每天」「工作日」「周末」「每周一、三、五」（周一排在前面、周日排最后）。</summary>
     public static string DaysTitle(IReadOnlyList<int> days)
     {
         if (days.SequenceEqual(ReminderSchedule.AllDays))
         {
-            return "每天";
+            return T("每天");
         }
 
         if (days.SequenceEqual(ReminderSchedule.Workdays))
         {
-            return "工作日";
+            return T("工作日");
         }
 
         if (days.SequenceEqual(new[] { 1, 7 }))
         {
-            return "周末";
+            return T("周末");
         }
 
-        string[] names = { "日", "一", "二", "三", "四", "五", "六" };
+        // 星期几的名字跟界面语言：中文「一」「三」，英文「Mon」「Wed」（mac weekdayNames）
+        string[] names = L10n.IsEnglish ? L10n.Culture.DateTimeFormat.AbbreviatedDayNames : new[] { "日", "一", "二", "三", "四", "五", "六" };
         var ordered = days.Where(day => day != 1).Concat(days.Contains(1) ? new[] { 1 } : Array.Empty<int>());
-        return "每周" + string.Join("、", ordered.Select(day => names[day - 1]));
+        return L10n.Id("reminders.everyWeekdays", "每周{0}", L10n.List(ordered.Select(day => names[day - 1])));
     }
 
     /// <summary>摘要里「什么时候」那一段。一次的写「今天 9:00」「明天 9:00」「11月5日 9:00」（不是今年的带年份）。</summary>
@@ -647,30 +687,42 @@ public static class Reminders
             {
                 var date = ReminderMath.Local(ReminderTime.ToUtc(schedule.Date), zone);
                 var now = ReminderMath.Local(nowUtc, zone);
-                var time = date.ToString("H:mm", CultureInfo.InvariantCulture);
+                var time = L10n.IsEnglish ? date.ToString("t", L10n.Culture) : date.ToString("H:mm", CultureInfo.InvariantCulture);
                 if (date.Date == now.Date)
                 {
-                    return "今天 " + time;
+                    return L10n.Id("reminders.today", "今天 {0}", time);
                 }
 
                 if (date.Date == now.Date.AddDays(1))
                 {
-                    return "明天 " + time;
+                    return L10n.Id("reminders.tomorrow", "明天 {0}", time);
                 }
 
-                var day = $"{date.Month}月{date.Day}日";
-                return (date.Year == now.Year ? day : $"{date.Year}年{day}") + " " + time;
+                var day = date.Year == now.Year ? T("{0:M月d日}", date) : T("{0:yyyy年M月d日}", date);
+                return L10n.Id("reminders.dateTime", "{0} {1}", day, time);
             }
 
             case ReminderSchedule.Weekly:
-                return DaysTitle(schedule.Days) + " " + Clock(schedule.Time);
+                return L10n.Id("reminders.weeklyAt", "{0} {1}", DaysTitle(schedule.Days), Clock(schedule.Time));
             case ReminderSchedule.Monthly:
-                return $"每月 {schedule.Day} 号 " + Clock(schedule.Time);
+                return T("每月 {0} 号 {1}", schedule.Day, Clock(schedule.Time));
             default:
             {
-                var span = schedule.Time == 0 && schedule.Until == 1440 ? string.Empty : Clock(schedule.Time) + "–" + Clock(schedule.Until) + " ";
-                var when = schedule.Days.SequenceEqual(ReminderSchedule.AllDays) ? string.Empty : DaysTitle(schedule.Days) + " ";
-                return when + span + $"每 {schedule.Every} 分钟";
+                // 「工作日 9:00–18:00 每 60 分钟」：哪几天、哪一段时间是前缀（mac intervalWithin），都没有就只写「每 60 分钟」
+                var parts = new List<string>(2);
+                if (!schedule.Days.SequenceEqual(ReminderSchedule.AllDays))
+                {
+                    parts.Add(DaysTitle(schedule.Days));
+                }
+
+                if (schedule.Time != 0 || schedule.Until != 1440)
+                {
+                    parts.Add(Clock(schedule.Time) + "–" + Clock(schedule.Until));
+                }
+
+                return parts.Count == 0
+                    ? T("每 {0} 分钟", schedule.Every)
+                    : L10n.Id("reminders.intervalWithin", "{0} 每 {1} 分钟", string.Join(" ", parts), schedule.Every);
             }
         }
     }

@@ -151,6 +151,30 @@ D 替用户定的：
 4. 录制线程交上来的出错原因（「没建起 MP4 写入器（0x…）」这类）也翻：它们显示在「没能开始录屏」下面给人看；只给开发者看的异常、日志不翻。
 5. 「没装中文识字组件」的设置路径英文照 Windows 英文界面写：Settings › Time & language › Language & region › Chinese (Simplified) › Language options › Optical character recognition。
 
+## 4E. E 部分清单（2026-12-07，审查方在 Mac 上写的，没编译）
+
+分支 `claude/win-v37e-notes-c08d3a`（起点 A 的 `4d884dcf`），7 个提交、推了。英文写在 `L10nTable.Notes.cs`（298 条），交接 REVIEW R184–R189，手测 2730–2749。
+
+| # | 做什么 | 文件 | 交接 |
+|---|---|---|---|
+| E1 | **便签**：快速记一条、屏幕边缘那叠、浮动便签、编辑器右键菜单、图片、全部便签窗口、导出导入、备份恢复的对话框；Core 里显示用的 const 改成属性（`NotesWindowRules` 的操作名、`Note.Untitled`、`NoteImages.Placeholder`…）；纸色预设存中文、显示时 T；相对时间、日期写成格式项；示例便签按放的那一刻的语言写一份（同 mac） | `Notes/`、`Core/Notes/` | R184 |
+| E2 | **提醒**：底部提示、全屏提醒、倒数胶囊、启动器条目、摘要（mac 的 `reminders.*` 显式键）、钟点跟界面语言；**示例提醒按 id 认出没改过的、显示时翻**（`Reminders.DisplayTitle`）；提示音叫法用 `reminders.chime.<名>`。一句话建提醒的英文关键词 Windows 已经跟到 mac 最后一次改动（R124），没缺的；保持唤醒补了 mac 有的 indefinitely / always / for | `Reminders/`、`Core/Reminder*.cs`、`ReminderPhrase.cs`、`KeepAwakePlan.cs` | R185 |
+| E3 | **状态屏**：进入失败的原因、选状态的面板、退出提示、结束时的摘要（mac 的 `statusScreen.*` 显式键）；**自带的四个状态按 id 认出没改过的、显示时翻**（`StatusPresets.DisplayTitle` / `Displayed`，进入时、面板、预览、托盘）；图标选择器（动画表情、系统表情），动画表情包的名字英文从编号推（同 mac） | `StatusScreen/`、`Core/StatusPreset.cs`、`StatusScreenRules.cs`、`EmojiPack.cs`、`Settings/AnimatedEmojiPicker.cs`、`EmojiChoice.cs` | R186 |
+| E4 | **插件**：保持唤醒、睡眠关蓝牙、平滑滚动、App 快捷键的功能和设置页，全部插件页、移除插件那一行，`Feature.PluginFacts` 的授权 / 后台两句 | `KeepAwake/`、`BluetoothSnooze/`、`SmoothScroll/`、`AppShortcuts/`、对应的 `SettingsWindow.*.cs`、`Shell/Feature.cs`（一个函数） | R187 |
+| E5 | **资源管理器右键**：右键菜单里的项名写注册表时用当前语言（换语言重新打开后第一次 Apply 整个重写）、新建的「文本文件.txt」跟建的那一刻的语言、做的时候的提示、设置页和「压缩时跳过」子页 | `ExplorerMenu/`、`Core/ExplorerMenuRules.cs`、`TarArchives.cs`、`SettingsWindow.ExplorerMenu.cs` | R188 |
+| E6 | **关于、欢迎引导、启动前、更新日志**：关于页（版本、更新那一行、抢先体验、许可）、欢迎引导三屏、「系统太老」（按 Windows 首选语言）、「上次意外退出了」；**changelog.json 中英两份**（每版 `summaryEn`、每条 `textEn`，0.1.0 起 8 版 181 条，关于页英文界面读它们）；文档 | `SettingsWindow.cs`（BuildAbout 那一段）、`SettingsWindow.Onboarding.cs`、`App/Program.cs`、`App/CrashLog.cs`、`Core/ChangelogRules.cs`、`Resources/changelog.json` | R189 |
+
+**E 动了的共用大文件**（并的时候看）：`Shell/TrayMenu.cs` 三行（下一个提醒、状态的名字用 `DisplayTitle`；保持唤醒那一档的提示用翻过的字——A 在那里留了注释说归 E）、
+`Shell/Feature.cs` 的 `PluginFacts`（十个字面量包 T）、`Settings/SettingsWindow.cs` 只动了 `BuildAbout` / `UpdateRow` / `ChangelogBlock` 那一段。`SettingsIndex`、`Settings.cs`、同步的表都没动。
+
+**E 替用户定的**：
+1. 自带的状态、示例提醒「中英两种写法都算没改过」只在英文界面认英文写法（中文界面不为它建英文表；mac 两边都认）。英文界面改成 Clean Screen、再换回中文界面的，显示存的 Clean Screen。
+2. 提示音的英文名照 Windows 的声音起（Notification (Default)、Ding、Chimes…），不用 mac 的 Glass / Ping（存的照旧是 mac 的名字，同步不变）。
+3. 「系统太老」那句按 Windows 的首选语言挑（这时设置还没读，选过的语言认不出来）。
+4. 更新日志的旧条目里，当时只认中文的例子（「提醒 10分钟 喝水」「awake 2小时」「100 美元 转 日元」）英文版照原样留着中文，不改成当时还不认的英文写法。
+5. 新建文本文件、导出的文件夹名、新提醒 / 新状态的标题、「时间到了」跟建的那一刻的语言（同 mac「存进去就是用户的」）。
+6. `NoteDeckEdge.Title()`（「左」「右」）现在只有单测用，没包 T；`ExplorerMenuRules.CopiedDetail` 的 unit 只认「路径」「名称」两种整句。
+
 ## 5. 收尾（B–E 都并完以后，主会话）
 
 - **漏网检查**（mac `sourceStringsAreInCatalog`，第 9 批）：`KittyTools` / `KittyTools.Core` 里带汉字的字面量要么在 `T(` / `L10n.Id(` 里，要么在一张「不翻的」白名单上（每条写理由），日志自己跳过；
@@ -173,5 +197,8 @@ D 替用户定的：
 ## 7. 更新日志（0.6.0，主会话收进 `changelog.json`；英文那一份 E 写）
 
 ```json
-{ "type": "feat", "text": "有英文界面了：设置 › 通用 › 语言 里选跟随系统、简体中文或 English，重新打开后生效。新装的跟着 Windows 的语言；从旧版本升级上来的照旧是中文" }
+{ "type": "feat", "text": "有英文界面了：设置 › 通用 › 语言 里选跟随系统、简体中文或 English，重新打开后生效。新装的跟着 Windows 的语言；从旧版本升级上来的照旧是中文", "textEn": "Kitty Tools now speaks English: choose System Language, 简体中文, or English in Settings › General › Language; it takes effect after relaunching. New installs follow Windows’ language, and updates from earlier versions stay in Chinese" }
 ```
+
+E 已经给 `changelog.json` 每一版加了 `summaryEn`、每一条加了 `textEn`（R189）。主会话收这一条进 0.6.0 时连 `textEn` 一起收；0.6.0 的 `summary` 要是改了（比如加一句英文界面），`summaryEn` 同样改，
+可以在开头加一句：「Kitty Tools now has an English interface (Settings › General › Language).」。以后每加一条都要带 `textEn`，没带的那条英文界面显示中文。

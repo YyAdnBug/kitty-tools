@@ -557,7 +557,7 @@ internal sealed class NoteStore : IDisposable
             if (first)
             {
                 // R75：第一次失败轻提示一次（之后底行一直写着，好了就消）；关机、注销前用户至少知道有字没落盘。
-                NoticeHost.Show("便签没存上", "正在重试，先别关机或注销", NoticeTone.Warning);
+                NoticeHost.Show(T("便签没存上"), T("正在重试，先别关机或注销"), NoticeTone.Warning);
                 SaveProblemChanged?.Invoke();
             }
 
@@ -605,7 +605,7 @@ internal sealed class NoteStore : IDisposable
 
 /// <summary>便签库是更新版本的 Kitty Tools 写的：不算坏，这次不可用、不问不动。</summary>
 internal sealed class NotesNewerException(int version)
-    : Exception($"便签的数据是更新版本的 Kitty Tools 写的（数据版本 {version}，这个版本只认到 {NoteStore.SchemaVersion}）")
+    : Exception(T("便签的数据是更新版本的 Kitty Tools 写的（数据版本 {0}，这个版本只认到 {1}）", version, NoteStore.SchemaVersion))
 {
     public int Version { get; } = version;
 }

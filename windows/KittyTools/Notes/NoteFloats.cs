@@ -293,7 +293,7 @@ internal sealed partial class NoteFloatWindow : Window
     public NoteFloatWindow(string id)
     {
         _id = id;
-        Title = Paths.ProductName + " 便签";
+        Title = T("{0} 便签", Paths.ProductName);
         ExtendsContentIntoTitleBar = true;
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;

@@ -72,7 +72,7 @@ internal sealed partial class SettingsWindow
 
         var autostart = new CheckBox
         {
-            Content = "登录时自动打开，开机后快捷键就能用",
+            Content = T("登录时自动打开，开机后快捷键就能用"),
             IsChecked = SetupRecord.IsInstalled ? Autostart.IsEnabled() : firstRun || Autostart.IsEnabled(),
         };
         var checks = new Dictionary<string, FontIcon>();
@@ -82,7 +82,7 @@ internal sealed partial class SettingsWindow
         {
             RequestedTheme = Theme.ElementTheme,
             Content = body,
-            PrimaryButtonText = "继续",
+            PrimaryButtonText = T("继续"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = _shell.XamlRoot,
         };
@@ -98,7 +98,7 @@ internal sealed partial class SettingsWindow
             args.Cancel = true;
             screen++;
             body.Child = screen == 1 ? OnboardingTray() : OnboardingTry(checks, autostart);
-            dialog.PrimaryButtonText = screen == 2 ? "开始使用" : "继续";
+            dialog.PrimaryButtonText = screen == 2 ? T("开始使用") : T("继续");
         };
 
         void OnPressed(string action)
@@ -152,7 +152,7 @@ internal sealed partial class SettingsWindow
             }
             else
             {
-                NoticeHost.Show("没能写入开机启动", "注册表 Run 项写入失败", NoticeTone.Warning);
+                NoticeHost.Show(T("没能写入开机启动"), T("注册表 Run 项写入失败"), NoticeTone.Warning);
             }
         }
 
@@ -202,8 +202,8 @@ internal sealed partial class SettingsWindow
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         panel.Children.Add(icon);
         panel.Children.Add(OnboardingHeading(
-            "欢迎使用 Kitty Tools",
-            "这些小工具都住在托盘里，用快捷键随叫随到"));
+            T("欢迎使用 Kitty Tools"),
+            T("这些小工具都住在托盘里，用快捷键随叫随到")));
 
         var grid = new Grid { ColumnSpacing = 16, RowSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -240,7 +240,7 @@ internal sealed partial class SettingsWindow
             item.Children.Add(text);
             // 勾选框就是功能开关（立即生效，热键、托盘跟着换）
             var choice = new CheckBox { IsChecked = Features.IsOn(feature), MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top };
-            AutomationProperties.SetName(choice, $"{Features.Title(feature)}：{Features.Blurb(feature)}");
+            AutomationProperties.SetName(choice, T("{0}：{1}", Features.Title(feature), Features.Blurb(feature)));
             void Changed(bool on)
             {
                 Features.Set(feature, on);
@@ -267,8 +267,8 @@ internal sealed partial class SettingsWindow
         tile.HorizontalAlignment = HorizontalAlignment.Center;
         panel.Children.Add(tile);
         panel.Children.Add(OnboardingHeading(
-            "它住在托盘里",
-            "点任务栏右下角的「^」找到它，能拖到任务栏上常驻"));
+            T("它住在托盘里"),
+            T("点任务栏右下角的「^」找到它，能拖到任务栏上常驻")));
         return panel;
     }
 
@@ -276,7 +276,7 @@ internal sealed partial class SettingsWindow
     private static UIElement OnboardingTry(Dictionary<string, FontIcon> checks, CheckBox autostart)
     {
         var panel = new StackPanel { Spacing = 14, Padding = new Thickness(0, 8, 0, 0) };
-        var heading = OnboardingHeading("按一下试试", "在任何程序里按下这些键，对应的功能就会出来");
+        var heading = OnboardingHeading(T("按一下试试"), T("在任何程序里按下这些键，对应的功能就会出来"));
         panel.Children.Add(heading);
 
         var rows = new StackPanel { Spacing = 10 };
@@ -296,7 +296,9 @@ internal sealed partial class SettingsWindow
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
             row.Children.Add(HotKeyTile(action));
-            var name = new TextBlock { Text = definition.DisplayName, VerticalAlignment = VerticalAlignment.Center };
+            // 动作名是快捷键表里的中文、显示时 T；同字不同义的「截图」用 mac 的显式键（同托盘菜单）
+            var title = action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图") : T(definition.DisplayName);
+            var name = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(name, 1);
             row.Children.Add(name);
             var keys = SettingsUi.KeyCaps(HotKeyManager.FormatFor(action));
@@ -310,7 +312,7 @@ internal sealed partial class SettingsWindow
                 Visibility = Visibility.Collapsed,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            AutomationProperties.SetName(check, $"按过了「{definition.DisplayName}」");
+            AutomationProperties.SetName(check, T("按过了「{0}」", title));
             Grid.SetColumn(check, 3);
             row.Children.Add(check);
             checks[action] = check;
@@ -324,9 +326,9 @@ internal sealed partial class SettingsWindow
         else
         {
             // 一行都列不出（一个功能都没勾，或勾的功能没有默认键）：换成「都准备好了」（同 mac TryScreen，REVIEW R94）
-            panel.Children[panel.Children.IndexOf(heading)] = OnboardingHeading("都准备好了", Features.Listed.Any(Features.IsOn)
-                ? "点托盘图标就能用；快捷键到 设置 › 快捷键 里设"
-                : "以后用得上，到 设置 › 通用 › 功能 里打开");
+            panel.Children[panel.Children.IndexOf(heading)] = OnboardingHeading(T("都准备好了"), Features.Listed.Any(Features.IsOn)
+                ? T("点托盘图标就能用；快捷键到 设置 › 快捷键 里设")
+                : T("以后用得上，到 设置 › 通用 › 功能 里打开"));
         }
 
         autostart.HorizontalAlignment = HorizontalAlignment.Center;

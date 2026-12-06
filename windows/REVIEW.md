@@ -793,6 +793,90 @@ D 没动共用大文件（`Settings*`、`SettingsIndex`、`HotKeyDefaults`、`Tr
 - **不翻的**：截图自检的示例文字、`RecordingProbe` / `AudioWavProbe` 的报告、测试图案窗口标题、日志、`NotSupportedException` 这类给开发者看的。
 - **要你们做**：`L10nTests` 全过（D 的表已按它的几条用脚本核过：占位符、汉字、直撇号、按 other 挑完后格式合法、和 Shell 区不重复）。
 
+### E 部分：便签、提醒、状态屏、插件、关于、引导、更新日志（R184–R189，2026-12-07）
+
+审查方在 Mac 上写的，**没编译、没跑单测、没上机**。分支 `claude/win-v37e-notes-c08d3a`（起点 A 的 `4d884dcf`），7 个提交；清单在 `PLAN-v37.md` §4E，手测 2730–2749。
+英文写在 `KittyTools.Core/L10n/L10nTable.Notes.cs`（298 条，mac 表里已有、英文也合适的没重写）。审查方照 `L10nTests` 的几条（占位符、汉字、直撇号、挑完复数后格式合法、Windows 几区不重复）
+用 Python 把五个区的表跑过，也把 E 动过的文件里 `T("…")` / `L10n.Id("…")` 的键逐个查过表里有英文：都过。
+
+**E 动了的共用大文件**：`Shell/TrayMenu.cs` 三行、`Shell/Feature.cs` 的 `PluginFacts`、`Settings/SettingsWindow.cs` 的 `BuildAbout` / `UpdateRow` / `ChangelogBlock` 那一段（见 PLAN-v37 §4E）。
+**并的时候可能撞键**：E 写了几条短的通用键（「拷贝路径」「移动到…」「复制到…」「新建文本文件」「正在复制」「正在移动」「已移动」「压缩级别」「全部插件」「其他」「上周」「{0} 天前」「{0} 周前」「时段」「这个程序」……），
+B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意思对的那一条、删另一条。
+2026-12-07 和 C、D 对过：日期格式（`{0:M 月 d 日}` 那几个）、`{0} 天前`、剪贴板被占着的两句、`没能拷贝`、识字组件那两句、`已复制识别的文字`、`正在压缩` 这 11 个键 E 删了、用 C / D 表里的
+（**E 单独并进来时 `WrappedSourceStringsHaveEnglish` 会报这几个没英文，C、D 一起并就好**）；「这个程序」E 改用显式键 `appShortcuts.thisApp`。C 和 D 之间还有几个重复，由它们自己定。显式键 E 新起的：`notes.when.today` / `yesterday`、`time.hourMinute`（`{0:H:mm}` → `{0:t}`，别的区要「几点几分跟界面语言」可以直接用）、
+`reminders.chime.<名>`（14 个）、`bluetoothSnooze.moment`、`statusEmoji.currentTab` / `chosen`。
+
+### R184（P2）便签的英文 → 待核验（审查方写的、没编译）
+
+- **做了什么**：`KittyTools/Notes/` 和 `KittyTools.Core/Notes/` 界面上的字包进 `T(…)`。拼接的改成整句（窗口标题「{0} 便签」、读屏名「{0}（浮在屏幕上）」、「「{0}」写不进去（{1}）」、移动 / 删除 / 归档几条的计数句）；
+  `NotesWindowRules` 的操作名、`Note.Untitled`、`NoteImages.Placeholder`、`NotePaper.OtherColorTitle`、`NoteMarkdownFiles.SingleExportTitle`、`ReminderPhrase.DefaultTitle` 这类从 `const` 改成属性（grep 过：没有用在 `case`、特性、`const` 里）；
+  纸色预设存中文、显示时 T（`ColorChoices`），自定义纸色「自定义 · {0}」；`Ago` / `When` / `Footnote` 的相对时间、日期写成格式项（`{0:M 月 d 日}` → `{0:MMM d}`），底行「今天 / 昨天 09:12」用显式键 `notes.when.today` / `yesterday`（英文小写 today at 9:12 AM，接在 Edited 后面）；
+  导出文件夹名用 mac 的「Kitty Tools 便签 {0}」、导入结果用 mac 的整句键和 `L10n.List`；恢复对话框（`NotesBackupPlan.Wording`）照 mac 的几个整句键；
+  示例便签：`NoteSample.Body` 加 `english`，放的那一刻是英文就写英文那份（同 mac `NoteSample.body`），之后就是用户的便签、不跟着换。
+- **Windows 那边要先核对的**：
+  1. 中文输出一字不差：`NotesWindowRulesTests`、`NoteMarkdownFilesTests`、`NoteFloatLayoutTests`、`NoteImagesTests`、`NoteTasksTests`、`NoteBookTests`（示例便签）照旧全过——这些断言一条没改。尤其 `{0:M 月 d 日}`、`{0:yyyy 年 M 月 d 日}` 在 zh-CN 下就是「12 月 7 日」。
+  2. `NotesNewerException` 的基类构造参数里调 `T(…)`（静态方法，主构造函数里能调）。
+  3. `NoteSheetView.TabName` 默认值 `() => T("关闭便签")`（lambda 里调，不是常量默认值）。
+- **要你们做**：编译、单测；`KITTY_LANGUAGE=en` 走 2730–2734，截快速记一条、全部便签（列表 / 便签墙 / 最近删除）、那叠展开、编辑器右键菜单，推 `windows-shots` 的 `0.6.0-v37e/`。
+
+### R185（P2）提醒的英文，示例提醒显示时翻 → 待核验（审查方写的、没编译）
+
+- **mac**：多语言第 8a 批 `f6a3f7e8`（`Reminder.exampleTitle` / `displayTitle` / `isPristine`、摘要的 `reminders.*` 显式键）。
+- **做了什么**：
+  - `Reminders.ExampleTitle` / `ExampleDetail` / `DisplayTitle` / `DisplayDetail`：存的照旧是中文，按 id + 标题是中文或英文写法认出没改过的示例、显示时翻；`IsPristine` 同 mac 认两种写法。
+    用到的地方：底部提示（`ReminderAlerts.Notice`）、全屏提醒、倒数胶囊、「提醒建好了」「已从列表里拿掉」、朗读标题、启动器列表（存的和显示的两种标题都能搜到）、托盘「下一个：…」。
+  - 摘要：`ScheduleSummary` / `DaysTitle` / `Clock` / `DurationTitle` 照 mac 的 `reminders.today` / `tomorrow` / `dateTime` / `weeklyAt` / `intervalWithin` / `everyWeekdays` / `midnight`；英文界面钟点按 `L10n.Culture` 的短时间（9:00 AM），星期几用 Culture 的缩写；
+    中文的输出和以前一样（「工作日 9:00–18:00 每 60 分钟」拆成前缀 + 整句后核过）。提醒方式的「边框 / 全屏 / 进入状态屏」「无」用 mac 的显式键；「轻提醒」mac 英文是 Notch，盖成 Notice。
+  - 提示音的叫法（`WindowsChimes` 的 Title）存中文、显示时按 `reminders.chime.<小写的 mac 名>` 取（「提示」「日历」别处另有英文，不能用中文当键）。
+  - 新提醒、「时间到了」按建的那一刻的语言写进去；导入提示音文件失败的那几句（`InvalidOperationException` 的消息设置页会显示）包了 T。
+  - 朗读标题：英文界面不指定声音（`Speech.Speak(…, null)`，mac 也不指定），中文照旧 zh-Hans；几条之间用 mac 的 `list.separator`。
+  - **一句话建提醒的英文关键词**：Windows 的 `ReminderPhrase` 已经跟到 mac 最后一次改动（`4322f41d` / `aefd45c0`，R124），对过一遍没有缺的；保持唤醒补了 mac 有、Windows 没有的 `indefinitely` / `indefinite` / `always` 和连接词 `for`（`awake for 2 hours`）。
+- **Windows 那边要先核对的**：
+  1. `ReminderTests`、`KeepAwakeTests` 照旧全过（中文断言没改）；`Reminders.Clock(1440)` 中文仍是「24:00」。
+  2. `L10n.Culture.DateTimeFormat.AbbreviatedDayNames` 在 en-GB / en-US 下是 Sun…Sat（下标 0 = 周日，和 mac 的 weekday 1 对上）。
+  3. `Speech.Speak(text, null)`：英文系统上用默认的英文声音念英文标题；中文系统上英文界面念中文标题会用默认声音——没测，念得怪的话改成按标题里有没有汉字挑。
+- **要你们做**：走 2735–2739；截设置 › 提醒 列表（示例三条）、全屏提醒、底部提醒、倒数胶囊。
+
+### R186（P2）状态屏的英文，自带状态显示时翻 → 待核验（审查方写的、没编译）
+
+- **mac**：`StatusPreset.builtInTitle` / `displayTitle` / `spellings` / `isPristine`、`StatusScreen.span` / `clock` / `footer` / `summary` 的 `statusScreen.*` 显式键（第 8a 批）。
+- **做了什么**：`StatusPresets.BuiltInTitle` / `BuiltInDetail` / `Spellings` / `DisplayTitle` / `DisplayDetail` / `Displayed`（拷一份、标题说明换成显示的）。`StatusScreenHost.Enter` 一进来就换成 `Displayed`（告示、读屏、播报都用它），
+  `StatusScreenView.Preview`（选状态的面板、设置里的预览）同样；托盘的状态名、选状态面板的卡片标题用 `DisplayTitle`。`Spellings` 只在英文界面认英文写法（`ponytail:`：中文界面不为它建英文表）。
+  样式、电源、自动结束、密码提示、结束时的摘要、底下那行时间照 mac 的显式键；分秒补两位的照 mac 传字串（`Padded`），英文表里是 `{1}`。读屏的整屏名字用 `list.separator` 连。
+  图标选择器（`AnimatedEmojiPicker`、`EmojiChoice`，状态和提醒共用）包了 T；动画表情包的名字：`EmojiPackEntry.DisplayName` 英文从编号推（`grinning-face` → Grinning face，同 mac `englishName`），搜索也认编号里的英文词；自带 28 个的读屏名 `StatusEmojiCatalog.Name` 显示时 T。
+  「触控板」mac 英文是 trackpad，盖成 touchpad。
+- **Windows 那边要先核对的**：`StatusScreenTests`、`EmojiPackTests` 照旧过；`StatusPresets.Displayed` 拷出来的那份进了 `StatusScreenHost`，之后有没有拿它的 `Title` 跟存着的列表比（审查方 grep 过没有：存「上次进入」只用 Id）。
+- **要你们做**：走 2740–2743；截选状态的面板、四个自带状态各进一次的样子（英文）。
+
+### R187（P2）插件四个和全部插件页的英文 → 待核验（审查方写的、没编译）
+
+- **mac**：第 10 批 `4e69ac00`（插件）、`KeepAwakePlan.swift` 的 `keepAwake.*` 显式键、`BluetoothSnoozeTab.history`。
+- **做了什么**：保持唤醒、睡眠关蓝牙、平滑滚动、App 快捷键的功能本身（提示、面板、启动器条目）和设置页；全部插件页（`BuildPluginsPage`，卡片说明改成一句「{0}\n授权　{1}\n后台　{2}」）、移除插件那一行；`Feature.PluginFacts` 的授权 / 后台两句。
+  保持唤醒的摘要、到哪一刻照 mac 的显式键，星期几 `KeepAwakeSchedule.DayName` / `ShortDayName` 跟界面语言；几档时长存中文、显示时 T（托盘那一档的提示也改成翻过的字）；PowerSetRequest 的原因串也包了 T。
+  多段长说明原来是「"…" + "…"」拼的，并成一整句再包（不改中文）。mac 英文说 Mac / trackpad 的几句盖成 PC / touchpad。
+- **Windows 那边要先核对的**：`fixed (char* reason = T("Kitty Tools：保持唤醒"))`——`fixed` 对一个方法返回的 string 照样能钉（不是字面量也行）；`KeepAwakeTests`、`BluetoothSnoozeTests`、`ScrollSmoothingTests` 照旧过。
+- **要你们做**：走 2744–2746；截四个插件页、全部插件页（英文）。
+
+### R188（P2）资源管理器右键的英文，注册表跟语言 → 待核验（审查方写的、没编译）
+
+- **mac**：第 8b 批（访达右键跟语言、新建文件的名字跟建的那一刻的语言）。
+- **做了什么**：`ExplorerMenuRules.Layout` 里的 MUIVerb 包 T，写注册表时就是当前语言；**换语言要重新打开，重新打开后第一次 `Apply` 时 `_written` 是 null，照样整个重写**，不用另外接线（`ExplorerMenuHost` 文件头写了）。
+  `NewTextName` 跟建的那一刻的语言（「文本文件.txt」/「Text File.txt」）；`TransferReport` 移动、复制各写整句；`CopiedDetail` 认「路径」「名称」两种整句；`PutBack` 由调用方给整句（「已放回原件」「已放回压缩包」）；
+  详情里「 · 」后面的每一段单独 T；设置页的 tar 状态那一行、「压缩时跳过」子页（两组常见名字的组名和说明显示时 T，名字本身不翻）。录屏的「压缩版」不翻（认文件名）。
+- **Windows 那边要先核对的**：`ExplorerMenuTests` 照旧过（`CopiedDetail(…, "路径")`、`TransferReport` 的中文断言没改）；切成英文重开后 `HKCU\Software\Classes\*\shell\<verb>\shell\02copyPath` 的 `MUIVerb` 是 Copy Path。
+- **要你们做**：走 2747–2748；截英文的右键菜单（Win10、Win11「显示更多选项」里）。
+
+### R189（P2）关于、欢迎引导、启动前的提示、更新日志中英两份 → 待核验（审查方写的、没编译）
+
+- **mac**：第 9 批 `b8a4609e`（更新日志中英两份：`summaryEn`、`textEn`）、第 2 批 `bcb064a8`（引导、关于）。
+- **做了什么**：
+  - `changelog.json`：每一版加 `summaryEn`、每一条加 `textEn`（0.1.0 起 8 版 181 条全写了英文；键名同 mac，Windows 的条目数组照旧叫 `items`）。关于页 `ChangelogBlock` 英文界面读这两个键，没有的那条显示中文。
+    **只是加键**：旧版本（`TryGetProperty("summary")` / `"text"`）、`build-release.ps1`（读 `summary`、`items`）照旧读中文，不受影响。以后加条目都要带 `textEn`（`AGENTS.md`「版本和发布」加了一句）。
+  - 关于页（版本、更新那一行的各种状态、抢先体验、许可）、欢迎引导三屏（动作名照托盘：截图用 `action.screenshot`）、`ChangelogRules.AccessibleName`（几段用 `list.separator` 连，中文不变）。
+  - 「系统太老」：`Program.Main` 里这时设置还没读，先 `L10n.Start(FollowSystem, SettingsService.SystemLanguages())` 再 `T(WindowsVersions.TooOldMessage)`（进程接着就退）。「上次意外退出了」+「反馈」用 mac 的英文。
+- **Windows 那边要先核对的**：`ChangelogRulesTests`（读屏名）照旧过；`UpdateTests` 里拿 changelog.json 做替换的那条不看内容；`build-release.ps1` 读出来的发布说明照旧是中文；`SettingsService.SystemLanguages()` 在 `Log.Initialize` 之前调（读不出时 `Log.Warn`：审查方看过 `Log.Write`，没初始化时直接返回、不抛）；Win10 1909 这种太老的系统上 `GlobalizationPreferences` 能用（1507 就有）。
+- **要你们做**：走 2749；截关于页（英文，展开一版）。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」

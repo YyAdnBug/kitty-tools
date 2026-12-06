@@ -176,14 +176,14 @@ internal static partial class ReminderCenter
     {
         if (Reminders.Load(SettingsService.Current.Reminders).Count >= Reminders.MaxCount)
         {
-            NoticeHost.Show("提醒已经满了", $"最多 {Reminders.MaxCount} 条，先到 设置 › 提醒 里删掉几条", NoticeTone.Warning);
+            NoticeHost.Show(T("提醒已经满了"), T("最多 {0} 条，先到 设置 › 提醒 里删掉几条", Reminders.MaxCount), NoticeTone.Warning);
             return false;
         }
 
         Add(reminder);
         var id = reminder.Id;
-        NoticeHost.Show("提醒建好了", Reminders.ScheduleSummary(reminder.Schedule, DateTime.UtcNow, TimeZoneInfo.Local) + " · " + reminder.Title,
-            NoticeTone.Normal, new NoticeAction("编辑", () => ShellRuntime.Instance?.OpenReminder(id)));
+        NoticeHost.Show(T("提醒建好了"), Reminders.ScheduleSummary(reminder.Schedule, DateTime.UtcNow, TimeZoneInfo.Local) + " · " + Reminders.DisplayTitle(reminder),
+            NoticeTone.Normal, new NoticeAction(T("编辑"), () => ShellRuntime.Instance?.OpenReminder(id)));
         return true;
     }
 
@@ -451,7 +451,7 @@ internal static partial class ReminderCenter
             }
 
             target = Reminder.Full;
-            _note = $"没能进入状态屏：{failure}";
+            _note = T("没能进入状态屏：{0}", failure);
         }
 
         if (ReminderAlerts.Rank(target) > ReminderAlerts.Rank(_mode))
@@ -518,10 +518,10 @@ internal static partial class ReminderCenter
         }
 
         // 第一个是主按钮（收着时露在行尾）。
-        var actions = new List<NoticeAction> { new("知道了", Acknowledge) };
+        var actions = new List<NoticeAction> { new(T("知道了"), Acknowledge) };
         if (fired.Count > 0)
         {
-            actions.Add(new NoticeAction($"稍后 {SnoozeMinutes} 分钟", () => Snooze(null)));
+            actions.Add(new NoticeAction(T("稍后 {0} 分钟", SnoozeMinutes), () => Snooze(null)));
         }
 
         NoticeHost.Pin(notice.Title, notice.Detail ?? string.Empty, Acknowledge, actions.ToArray());
@@ -760,8 +760,8 @@ internal static partial class ReminderCenter
 
     /// <summary>底部提示说一声、带「撤销」（mac 刘海岛；带按钮的提示停 6 秒）。几条一起拿掉的，一次全回来。</summary>
     private static void OfferUndo(Removal removal)
-        => NoticeHost.Show("已从列表里拿掉", string.Join(" · ", removal.Items.Select(item => item.Reminder.Title)), NoticeTone.Normal,
-            new NoticeAction("撤销", () => Undo(removal)));
+        => NoticeHost.Show(T("已从列表里拿掉"), string.Join(" · ", removal.Items.Select(item => Reminders.DisplayTitle(item.Reminder))), NoticeTone.Normal,
+            new NoticeAction(T("撤销"), () => Undo(removal)));
 
     /// <summary>
     /// 撤销：放回原处（不是新建一条），连处理进度和推到的时刻（不然回到原来的时刻、当场就响）；原来挂着的原样挂回去——这一下不出声、不升方式。
@@ -805,7 +805,8 @@ internal static partial class ReminderCenter
 
         if (first.Sound == Reminder.SoundSpeak)
         {
-            Speech.Speak(string.Join("，", reminders.Select(reminder => reminder.Title)), "zh-Hans");
+            // 示例没改过的念翻过的标题；英文界面用系统默认的声音（mac 不指定语言）
+            Speech.Speak(string.Join(Core.L10n.Id("list.separator", "，"), reminders.Select(Reminders.DisplayTitle)), Core.L10n.IsEnglish ? null : "zh-Hans");
         }
         else
         {

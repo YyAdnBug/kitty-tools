@@ -21,8 +21,8 @@ internal static class NoteNotices
     {
         var ids = Merge(Deleted, ref _deletedAt, id);
         NoticeHost.Show(NotesWindowRules.DeletedTitle(ids.Count),
-            undoKey ? "Ctrl+Z 撤销，或到「最近删除」里放回" : "可以到全部便签的「最近删除」里放回", NoticeTone.Normal,
-            new NoticeAction("放回", () =>
+            undoKey ? T("Ctrl+Z 撤销，或到「最近删除」里放回") : T("可以到全部便签的「最近删除」里放回"), NoticeTone.Normal,
+            new NoticeAction(T("放回"), () =>
             {
                 foreach (var each in ids)
                 {
@@ -37,7 +37,7 @@ internal static class NoteNotices
     {
         var ids = Merge(Archived, ref _archivedAt, id);
         NoticeHost.Show(NotesWindowRules.ArchivedTitle(ids.Count), ids.Count == 1 ? title : string.Empty, NoticeTone.Normal,
-            new NoticeAction("取消归档", () =>
+            new NoticeAction(T("取消归档"), () =>
             {
                 foreach (var each in ids)
                 {

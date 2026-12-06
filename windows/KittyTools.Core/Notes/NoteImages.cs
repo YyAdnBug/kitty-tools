@@ -19,7 +19,8 @@ public static class NoteImages
 
     public const int MaxWidth = 4000;
 
-    public const string Placeholder = "[图片]";
+    /// <summary>显示用的「[图片]」（跟着界面语言；不写进正文）。</summary>
+    public static string Placeholder => T("[图片]");
 
     public const int MaxExtension = 10;
 
@@ -50,11 +51,11 @@ public static class NoteImages
 
     public static string Title(WidthPreset preset) => preset switch
     {
-        WidthPreset.Small => "小",
-        WidthPreset.Medium => "中",
-        WidthPreset.Large => "大",
-        WidthPreset.Fill => "铺满",
-        _ => "原始大小",
+        WidthPreset.Small => T("小"),
+        WidthPreset.Medium => T("中"),
+        WidthPreset.Large => T("大"),
+        WidthPreset.Fill => T("铺满"),
+        _ => T("原始大小"),
     };
 
     /// <summary>存进令牌的宽度（原始大小不记；铺满存上限 4000）。</summary>

@@ -37,11 +37,11 @@ public static class NoteTasks
 
     public static string Title(NoteTaskState state) => state switch
     {
-        NoteTaskState.Todo => "待办",
-        NoteTaskState.Doing => "进行中",
-        NoteTaskState.Urgent => "紧急",
-        NoteTaskState.Done => "完成",
-        _ => "取消",
+        NoteTaskState.Todo => T("待办"),
+        NoteTaskState.Doing => T("进行中"),
+        NoteTaskState.Urgent => T("紧急"),
+        NoteTaskState.Done => T("完成"),
+        _ => T("取消"),
     };
 
     /// <summary>Markdown 的方括号里那个字。</summary>

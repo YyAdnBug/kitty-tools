@@ -9,5 +9,6 @@ public static class ChangelogRules
 
     /// <summary>折叠那一行的读屏名：版本、日期和「已展开 / 已折叠」。</summary>
     public static string AccessibleName(string version, string date, bool current, bool expanded)
-        => $"{version}{(current ? "，当前版本" : string.Empty)}，{date}，{(expanded ? "已展开" : "已折叠")}";
+        => string.Join(L10n.Id("list.separator", "，"),
+            new[] { version, current ? T("当前版本") : null, date, expanded ? T("已展开") : T("已折叠") }.OfType<string>());
 }

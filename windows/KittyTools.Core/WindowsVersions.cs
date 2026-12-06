@@ -13,7 +13,7 @@ public static class WindowsVersions
     /// <summary>截图 / 录屏能关掉系统画的黄框（GraphicsCaptureSession.IsBorderRequired）：20348 起，Win10 上没有。</summary>
     public const int CaptureBorderToggleBuild = 20348;
 
-    /// <summary>太老的系统启动时说的话（安装包里 Inno 用它自己的那句）。</summary>
+    /// <summary>太老的系统启动时说的话（安装包里 Inno 用它自己的那句）。中文原文，显示时 T（Program 按系统语言定了语言再取）。</summary>
     public const string TooOldMessage = "Kitty Tools 需要 Windows 10 2004 或更新的系统（推荐 Windows 11）。\n\n在 设置 › Windows 更新 里更新系统后再打开。";
 
     public static bool IsSupported(Version version) => version.Major > 10 || (version.Major == 10 && version.Build >= MinimumBuild);

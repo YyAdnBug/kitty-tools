@@ -418,9 +418,9 @@ internal static class StatusScreenView
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0),
         };
-        hint.Children.Add(Label("按住", minor));
+        hint.Children.Add(Label(T("按住"), minor));
         hint.Children.Add(KeyCap.Create("Esc"));
-        hint.Children.Add(Label("退出", minor));
+        hint.Children.Add(Label(L10n.Id("statusScreen.hintExit", "退出"), minor));
         // 列间距不用 ColumnSpacing（收着时标题、那句藏起来，间距还在）：标题、那句各自左边留 8
         var body = new Grid { Height = StatusScreenRules.HintHeight };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -471,10 +471,10 @@ internal static class StatusScreenView
             VerticalAlignment = VerticalAlignment.Center,
         };
         content.Children.Add(ring);
-        content.Children.Add(Label("按住"));
+        content.Children.Add(Label(T("按住")));
         content.Children.Add(KeyCap.Create("Esc"));
-        content.Children.Add(Label("退出"));
-        AutomationProperties.SetName(content, "按住 Esc 两秒退出");
+        content.Children.Add(Label(L10n.Id("statusScreen.hintExit", "退出")));
+        AutomationProperties.SetName(content, T("按住 Esc 两秒退出"));
         return (content, ring);
     }
 
@@ -487,7 +487,7 @@ internal static class StatusScreenView
             dots.Children.Add(new Ellipse { Width = 9, Height = 9, StrokeThickness = 1.5 });
         }
 
-        var label = Label("输入密码");
+        var label = Label(T("输入密码"));
         var content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -511,7 +511,7 @@ internal static class StatusScreenView
             dot.Stroke = new SolidColorBrush(filled ? HudText : HudSecondary);
         }
 
-        label.Text = passcode.Missed ? "密码不对" : "输入密码";
+        label.Text = passcode.Missed ? T("密码不对") : T("输入密码");
     }
 
     /// <summary>密码框的宽（DIP）：字、圆点、左右各 16。</summary>
@@ -536,6 +536,8 @@ internal static class StatusScreenView
     /// </summary>
     public static FrameworkElement Preview(StatusPreset preset, double width, double height, bool animated = false)
     {
+        // 自带的状态没改过的按界面语言显示（选状态的面板、设置里的预览）
+        preset = StatusPresets.Displayed(preset);
         const double screenWidth = 1440;
         const double screenHeight = 900;
         var screen = new Grid { Width = screenWidth, Height = screenHeight, Background = new SolidColorBrush(Colors.Black) };
@@ -580,7 +582,7 @@ internal static class StatusScreenView
             var title = StatusScreenRules.TitleSize(screenHeight);
             var column = BuildColumn(
                 preset, title, screenWidth * 0.8, animated: animated,
-                StatusPresets.ShowsClock(preset) ? StatusScreenRules.Footer(DateTime.Now.ToString("HH:mm"), 0, preset.AutoEndMinutes) : null);
+                StatusPresets.ShowsClock(preset) ? StatusScreenRules.Footer(StatusScreenRules.StartedText(DateTime.Now), 0, preset.AutoEndMinutes) : null);
             if (preset.Style == StatusPresets.Dim)
             {
                 screen.Children.Add(new Border
@@ -600,7 +602,7 @@ internal static class StatusScreenView
         }
 
         var view = new Viewbox { Width = width, Height = height, Stretch = Stretch.Uniform, Child = screen };
-        AutomationProperties.SetName(view, $"预览：{StatusPresets.StyleTitle(preset.Style)}，{preset.Title}");
+        AutomationProperties.SetName(view, T("预览：{0}，{1}", StatusPresets.StyleTitle(preset.Style), preset.Title));
         return new Border { Width = width, Height = height, CornerRadius = new CornerRadius(8), Child = view };
     }
 

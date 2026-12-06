@@ -147,7 +147,7 @@ internal static class StatusEmoji
         var placeholder = Glyph(EmojiPack.Glyph(symbol) ?? string.Empty, side);
         var host = new Grid { Width = side, Height = side };
         host.Children.Add(placeholder);
-        AutomationProperties.SetName(host, Name(symbol) ?? "动画表情");
+        AutomationProperties.SetName(host, Name(symbol) ?? T("动画表情"));
         var unloaded = false;
         host.Unloaded += (_, _) => unloaded = true;
         _ = ShowPackAsync(host, placeholder, symbol, side, animated, () => unloaded);
@@ -203,7 +203,7 @@ internal static class StatusEmoji
         var custom = StatusEmojiCatalog.IsCustom(id);
         var host = new Grid { Width = side, Height = side };
         host.Children.Add(Glyph(custom ? id : string.Empty, side));
-        AutomationProperties.SetName(host, custom ? id : "图标");
+        AutomationProperties.SetName(host, custom ? id : T("图标"));
         return host;
     }
 

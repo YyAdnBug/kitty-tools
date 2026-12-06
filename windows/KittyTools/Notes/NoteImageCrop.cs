@@ -138,7 +138,7 @@ internal static class NoteImageCrop
 
         var dialog = new ContentDialog
         {
-            Title = "裁切",
+            Title = T("裁切"),
             Content = new StackPanel
             {
                 Spacing = 8,
@@ -147,15 +147,15 @@ internal static class NoteImageCrop
                     canvas,
                     new TextBlock
                     {
-                        Text = "拖四个角改大小，按住框里挪，框外拖重新拉一个。原图留着，撤销能换回来。",
+                        Text = T("拖四个角改大小，按住框里挪，框外拖重新拉一个。原图留着，撤销能换回来。"),
                         TextWrapping = TextWrapping.Wrap,
                         MaxWidth = width,
                         Foreground = Theme.SecondaryText(),
                     },
                 },
             },
-            PrimaryButtonText = "完成",
-            CloseButtonText = "取消",
+            PrimaryButtonText = T("完成"),
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = root,
             RequestedTheme = Theme.ElementTheme,

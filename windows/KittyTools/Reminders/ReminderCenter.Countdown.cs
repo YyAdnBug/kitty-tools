@@ -37,14 +37,14 @@ internal static partial class ReminderCenter
         }
 
         var id = reminder.Id;
-        NoticeHost.SetActivity(new CapsuleActivity(CountdownActivity, CapsuleActivityKind.Reminder, reminder.Title, NoticeHost.AlarmGlyph)
+        NoticeHost.SetActivity(new CapsuleActivity(CountdownActivity, CapsuleActivityKind.Reminder, Reminders.DisplayTitle(reminder), NoticeHost.AlarmGlyph)
         {
-            Detail = $"{due.ToLocalTime():H:mm} 提醒",
+            Detail = Core.L10n.Id("reminders.countdownAt", "{0} 提醒", Core.L10n.Id("time.hourMinute", "{0:H:mm}", due.ToLocalTime())),
             Reading = CapsuleReading.Until(due),
             Actions = new[]
             {
-                new NoticeAction("提前结束", () => FinishEarly(id)),
-                new NoticeAction("推后 5 分钟", () => Postpone(id)),
+                new NoticeAction(T("提前结束"), () => FinishEarly(id)),
+                new NoticeAction(T("推后 5 分钟"), () => Postpone(id)),
             },
         });
         return null;

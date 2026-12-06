@@ -20,7 +20,8 @@ public sealed record Note
 
     public const int PreviewLength = 120;
 
-    public const string Untitled = "未命名便签";
+    /// <summary>没标题也没字时的名字（显示、导出的文件名；跟着界面语言，PLAN-v37 E）。</summary>
+    public static string Untitled => T("未命名便签");
 
     /// <summary>一条便签的正文最多多大（UTF-8 字节）。编辑器、快速记一条、导入各自先按它拦（仓库自己不拦，同 mac 的 ponytail）。</summary>
     public const int MaxBodyBytes = 1 << 20;
@@ -246,7 +247,7 @@ public sealed record Note
 
     public static string ProgressText((int Done, int Total) progress) => $"{progress.Done} / {progress.Total}";
 
-    public static string ProgressSpoken((int Done, int Total) progress) => $"任务完成 {progress.Done} 项，共 {progress.Total} 项";
+    public static string ProgressSpoken((int Done, int Total) progress) => T("任务完成 {0} 项，共 {1} 项", progress.Done, progress.Total);
 
     /// <summary>去标记时一行最多看这么多个字。</summary>
     private const int ScanLimit = 4096;

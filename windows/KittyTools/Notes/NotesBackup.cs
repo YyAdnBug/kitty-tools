@@ -257,8 +257,8 @@ internal static class NotesRecovery
         long? size = File.Exists(path) ? new FileInfo(path).Length : null;
         if (size is null or 0 && NotesBackup.List(directory).Count > 0)
         {
-            Needed = new Problem(size is null ? "便签的数据库文件不见了" : "便签的数据库文件是空的", NotesBackup.LatestUsable(directory), Lost: true);
-            Unavailable = "便签的数据打不开";
+            Needed = new Problem(size is null ? T("便签的数据库文件不见了") : T("便签的数据库文件是空的"), NotesBackup.LatestUsable(directory), Lost: true);
+            Unavailable = T("便签的数据打不开");
             Log.Warn("notes.recovery-needed lost=True");
             return null;
         }
@@ -276,7 +276,7 @@ internal static class NotesRecovery
         catch (Exception ex)
         {
             Needed = new Problem(ex.Message, NotesBackup.LatestUsable(directory), Lost: false);
-            Unavailable = "便签的数据打不开";
+            Unavailable = T("便签的数据打不开");
             Log.Warn($"notes.recovery-needed {ex.GetType().Name}");
             return null;
         }
@@ -329,9 +329,9 @@ internal static class NotesRecovery
         catch (Exception ex)
         {
             Log.Warn($"notes.recovery-still-broken {ex.GetType().Name}");
-            Unavailable = "便签的数据打不开";
-            NoticeHost.Show("便签还是打不开",
-                "便签这次用不了，下次打开 Kitty Tools 时再试。剪贴板、翻译和别的功能不受影响。已经挪开的文件没有删，在数据目录的「damaged-日期-时间」文件夹里。",
+            Unavailable = T("便签的数据打不开");
+            NoticeHost.Show(T("便签还是打不开"),
+                T("便签这次用不了，下次打开 Kitty Tools 时再试。剪贴板、翻译和别的功能不受影响。已经挪开的文件没有删，在数据目录的「damaged-日期-时间」文件夹里。"),
                 NoticeTone.Error);
             return null;
         }

@@ -70,7 +70,7 @@ internal sealed class NotesWindow : Window
 
     private NotesWindow()
     {
-        Title = "全部便签";
+        Title = T("全部便签");
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(
             (int)(1000 * Displays.SystemScale), (int)(680 * Displays.SystemScale)));
@@ -91,8 +91,8 @@ internal sealed class NotesWindow : Window
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _scopes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         bar.Children.Add(_scopes);
-        _search = new TextBox { PlaceholderText = "搜索标题和正文", VerticalAlignment = VerticalAlignment.Center };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, "搜索便签");
+        _search = new TextBox { PlaceholderText = T("搜索标题和正文"), VerticalAlignment = VerticalAlignment.Center };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, T("搜索便签"));
         _search.TextChanged += (_, _) => Populate();
         _search.KeyDown += (_, e) =>
         {
@@ -189,7 +189,7 @@ internal sealed class NotesWindow : Window
         };
         // 先于 ScrollViewer 自己处理方向键（不然方向键只是滚动）
         _wallScroll.PreviewKeyDown += OnWallKeyDown;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_wallScroll, "便签墙：方向键挑一张，Enter 打开");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_wallScroll, T("便签墙：方向键挑一张，Enter 打开"));
         _wall.Children.Add(_wallScroll);
         _editCard = new Grid { Visibility = Visibility.Collapsed, Background = new SolidColorBrush(Color.FromArgb(64, 0, 0, 0)) };
         _editCard.PointerPressed += (_, e) =>
@@ -274,7 +274,7 @@ internal sealed class NotesWindow : Window
     {
         if (NoteStore.Instance is null)
         {
-            NoticeHost.Show("便签这次用不了", NotesRecovery.Unavailable ?? "便签的数据打不开", NoticeTone.Warning);
+            NoticeHost.Show(T("便签这次用不了"), NotesRecovery.Unavailable ?? T("便签的数据打不开"), NoticeTone.Warning);
             return;
         }
 
@@ -392,7 +392,7 @@ internal sealed class NotesWindow : Window
         }
         else
         {
-            AddAction(Glyphs.Add, NotesWindowRules.NewTitle + "（Ctrl+N）", NewNote, true);
+            AddAction(Glyphs.Add, T("{0}（Ctrl+N）", NotesWindowRules.NewTitle), NewNote, true);
             AddAction("\uE9D5", NotesWindowRules.TaskHelp, () => (_wallMode ? _cardSheet : _sheet).Editor.ToggleTask(),
                 note is not null && (!_wallMode || _editCard.Visibility == Visibility.Visible));
             AddAction(note?.IsPinned == true ? Glyphs.Unpin : Glyphs.Pin, NotesWindowRules.PinTitle(note),
@@ -400,7 +400,7 @@ internal sealed class NotesWindow : Window
             AddAction("\uE7B8", NotesWindowRules.ArchiveTitle(note), () => Run(ToggleArchive), note is not null);
             // 换颜色（REVIEW G10，mac 工具栏的调色板）：弹出和右键「颜色 ›」同一份纸色菜单
             Button? palette = null;
-            palette = AddAction(Glyphs.Palette, "换颜色（Ctrl+. 换下一种）", () =>
+            palette = AddAction(Glyphs.Palette, T("换颜色（Ctrl+. 换下一种）"), () =>
             {
                 if (SelectedNote is { } current && palette is not null)
                 {
@@ -418,10 +418,10 @@ internal sealed class NotesWindow : Window
         if (_scope == NotesScope.All)
         {
             Button? sort = null;
-            sort = AddAction("\uE8CB", SortedByModified ? "排序：最近修改" : "排序：手动", () =>
+            sort = AddAction("\uE8CB", SortedByModified ? T("排序：最近修改") : T("排序：手动"), () =>
             {
                 var menu = new MenuFlyout();
-                foreach (var (value, title) in new[] { ((string?)null, "手动（能拖动排序）"), ("modified", "最近修改") })
+                foreach (var (value, title) in new[] { ((string?)null, T("手动（能拖动排序）")), ("modified", T("最近修改")) })
                 {
                     var item = new ToggleMenuFlyoutItem { Text = title, IsChecked = (SettingsService.Current.NotesWindowSort ?? "manual") == (value ?? "manual") };
                     item.Click += (_, _) =>
@@ -438,7 +438,7 @@ internal sealed class NotesWindow : Window
             }, true);
         }
 
-        AddAction(_wallMode ? "\uE8FD" : "\uF0E2", _wallMode ? "换成列表" : "换成便签墙", ToggleLayout, true);
+        AddAction(_wallMode ? "\uE8FD" : "\uF0E2", _wallMode ? T("换成列表") : T("换成便签墙"), ToggleLayout, true);
         AddAction(Glyphs.Settings, NotesWindowRules.SettingsTitle, () => ShellRuntime.Instance?.ShowSettingsItem("notes.fontSize"), true);
     }
 
@@ -462,8 +462,8 @@ internal sealed class NotesWindow : Window
         if (Core.Search.Tokens(_search.Text).Length > 0)
         {
             _emptyIcon.Glyph = Glyphs.Search;
-            _emptyTitle.Text = "没有匹配的便签";
-            var clear = new HyperlinkButton { Content = "清除搜索", HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
+            _emptyTitle.Text = T("没有匹配的便签");
+            var clear = new HyperlinkButton { Content = T("清除搜索"), HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
             clear.Click += (_, _) => _search.Text = string.Empty;
             _emptyDetail.Children.Add(clear);
             return;
@@ -473,23 +473,23 @@ internal sealed class NotesWindow : Window
         {
             case NotesScope.All:
                 _emptyIcon.Glyph = "";
-                _emptyTitle.Text = "还没有便签";
-                _emptyDetail.Children.Add(Line("在这里新建一条 · Ctrl+N"));
+                _emptyTitle.Text = T("还没有便签");
+                _emptyDetail.Children.Add(Line(T("在这里新建一条 · Ctrl+N")));
                 if (ShellRuntime.Instance?.HotKeys.ShortcutFor(HotKeyActions.NoteCapture) is { } capture)
                 {
-                    _emptyDetail.Children.Add(Line($"在任何地方快速记一条 · {capture}"));
+                    _emptyDetail.Children.Add(Line(T("在任何地方快速记一条 · {0}", capture)));
                 }
 
                 break;
             case NotesScope.Archive:
                 _emptyIcon.Glyph = "";
-                _emptyTitle.Text = "归档是空的";
-                _emptyDetail.Children.Add(Line("暂时不看的便签可以归档，要用时再取消归档"));
+                _emptyTitle.Text = T("归档是空的");
+                _emptyDetail.Children.Add(Line(T("暂时不看的便签可以归档，要用时再取消归档")));
                 break;
             default:
                 _emptyIcon.Glyph = Glyphs.Delete;
-                _emptyTitle.Text = "最近删除是空的";
-                _emptyDetail.Children.Add(Line($"删掉的便签在这里留 {NoteBook.TrashDays} 天"));
+                _emptyTitle.Text = T("最近删除是空的");
+                _emptyDetail.Children.Add(Line(T("删掉的便签在这里留 {0} 天", NoteBook.TrashDays)));
                 break;
         }
     }
@@ -637,7 +637,7 @@ internal sealed class NotesWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         });
-        var preview = summary.Preview.Length > 0 ? summary.Preview : "没有更多内容";
+        var preview = summary.Preview.Length > 0 ? summary.Preview : T("没有更多内容");
         text.Children.Add(new TextBlock
         {
             Text = preview,
@@ -813,8 +813,8 @@ internal sealed class NotesWindow : Window
         }
         else
         {
-            NoticeHost.Show("已取消归档", note.DisplayTitle, NoticeTone.Normal,
-                new NoticeAction("撤销", () => store.SetArchived(id, true, toFront: false)));
+            NoticeHost.Show(T("已取消归档"), note.DisplayTitle, NoticeTone.Normal,
+                new NoticeAction(T("撤销"), () => store.SetArchived(id, true, toFront: false)));
         }
     }
 
@@ -825,15 +825,15 @@ internal sealed class NotesWindow : Window
     {
         _actions.Children.Add(new TextBlock
         {
-            Text = $"已选 {ids.Count} 条",
+            Text = T("已选 {0} 条", ids.Count),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(4, 0, 8, 0),
             Foreground = Theme.SecondaryText(),
         });
         if (_scope == NotesScope.Trash)
         {
-            AddAction(Glyphs.Undo, $"放回这 {ids.Count} 条", () => RunBatch(ids, (book, id, now) => book.Restore(id, now), $"已放回 {ids.Count} 条"), true);
-            AddAction(Glyphs.Delete, $"永久删除这 {ids.Count} 条…", () => _ = EraseMarkedAsync(ids), true);
+            AddAction(Glyphs.Undo, T("放回这 {0} 条", ids.Count), () => RunBatch(ids, (book, id, now) => book.Restore(id, now), T("已放回 {0} 条", ids.Count)), true);
+            AddAction(Glyphs.Delete, T("永久删除这 {0} 条…", ids.Count), () => _ = EraseMarkedAsync(ids), true);
         }
         else
         {
@@ -841,16 +841,16 @@ internal sealed class NotesWindow : Window
             if (_scope == NotesScope.All)
             {
                 var allPinned = notes.All(note => note.IsPinned);
-                AddAction(allPinned ? Glyphs.Unpin : Glyphs.Pin, allPinned ? "取消固定" : "固定",
+                AddAction(allPinned ? Glyphs.Unpin : Glyphs.Pin, allPinned ? T("取消固定") : T("固定"),
                     () => RunBatch(ids, (book, id, now) => book.SetPinned(id, !allPinned, now), null), true);
             }
 
             var archiving = _scope != NotesScope.Archive;
-            AddAction("", archiving ? $"归档这 {ids.Count} 条" : $"取消归档这 {ids.Count} 条",
-                () => RunBatch(ids, (book, id, now) => book.SetArchived(id, archiving, now), archiving ? $"已归档 {ids.Count} 条" : $"已取消归档 {ids.Count} 条",
+            AddAction("", archiving ? T("归档这 {0} 条", ids.Count) : T("取消归档这 {0} 条", ids.Count),
+                () => RunBatch(ids, (book, id, now) => book.SetArchived(id, archiving, now), archiving ? T("已归档 {0} 条", ids.Count) : T("已取消归档 {0} 条", ids.Count),
                     () => NoteStore.Instance?.Batch(ids, (book, id, now) => book.SetArchived(id, !archiving, now, toFront: false))), true);
             Button? palette = null;
-            palette = AddAction(Glyphs.Palette, "换颜色", () =>
+            palette = AddAction(Glyphs.Palette, T("换颜色"), () =>
             {
                 var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
                 var dark = Theme.EffectiveTheme == ElementTheme.Dark;
@@ -876,10 +876,10 @@ internal sealed class NotesWindow : Window
 
                 menu.ShowAt(palette!);
             }, true);
-            AddAction(Glyphs.Delete, $"删除这 {ids.Count} 条（Delete）", DeleteMarked, true);
+            AddAction(Glyphs.Delete, T("删除这 {0} 条（Delete）", ids.Count), DeleteMarked, true);
         }
 
-        AddAction(Glyphs.Close, "取消选择（Esc）", ClearMarks, true);
+        AddAction(Glyphs.Close, T("取消选择（Esc）"), ClearMarks, true);
     }
 
     /// <summary>对勾上的那几条整批做一件事：一次落盘；做完清掉勾选，要的话底部说一句（带「撤销」）。</summary>
@@ -897,7 +897,7 @@ internal sealed class NotesWindow : Window
         {
             if (undo is not null)
             {
-                NoticeHost.Show(said, string.Empty, NoticeTone.Normal, new NoticeAction("撤销", undo));
+                NoticeHost.Show(said, string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), undo));
             }
             else
             {
@@ -919,8 +919,8 @@ internal sealed class NotesWindow : Window
         store.Batch(ids, (book, id, now) => book.Delete(id, now));
         _deleted.Add(ids);
         ClearMarks();
-        NoticeHost.Show($"已删除 {ids.Count} 条", $"在最近删除里留 {NoteBook.TrashDays} 天", NoticeTone.Normal,
-            new NoticeAction("撤销", () =>
+        NoticeHost.Show(T("已删除 {0} 条", ids.Count), T("在最近删除里留 {0} 天", NoteBook.TrashDays), NoticeTone.Normal,
+            new NoticeAction(T("撤销"), () =>
             {
                 _deleted.Remove(ids);
                 NoteStore.Instance?.Batch(ids, (book, id, now) => book.Restore(id, now));
@@ -929,7 +929,7 @@ internal sealed class NotesWindow : Window
 
     private async Task EraseMarkedAsync(List<string> ids)
     {
-        if (await ConfirmAsync($"永久删除这 {ids.Count} 条便签？", "它们会被永久删除，不能撤销。", "永久删除"))
+        if (await ConfirmAsync(T("永久删除这 {0} 条便签？", ids.Count), T("它们会被永久删除，不能撤销。"), T("永久删除")))
         {
             // 确认框开着时别处放回了的不删
             var still = ids.Where(id => NoteStore.Instance?.Book.Find(id) is { DeletedAt: not null }).ToList();
@@ -1045,7 +1045,7 @@ internal sealed class NotesWindow : Window
             return;
         }
 
-        if (await ConfirmAsync($"永久删除「{note.DisplayTitle}」？", "这条便签会被永久删除，不能撤销。", "永久删除"))
+        if (await ConfirmAsync(T("永久删除「{0}」？", note.DisplayTitle), T("这条便签会被永久删除，不能撤销。"), T("永久删除")))
         {
             var next = NotesWindowRules.SelectionAfterRemoving(id, Notes.Select(item => item.Id).ToList());
             store.Erase(id);
@@ -1061,7 +1061,7 @@ internal sealed class NotesWindow : Window
         }
 
         var count = store.Book.Trashed.Count;
-        if (await ConfirmAsync("清空最近删除？", $"里面的 {count} 条便签会被永久删除，不能撤销。", "清空"))
+        if (await ConfirmAsync(T("清空最近删除？"), T("里面的 {0} 条便签会被永久删除，不能撤销。", count), T("清空")))
         {
             store.EmptyTrash();
         }
@@ -1075,7 +1075,7 @@ internal sealed class NotesWindow : Window
             Title = title,
             Content = text,
             PrimaryButtonText = verb,
-            CloseButtonText = "取消",
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = _root.XamlRoot,
         };
@@ -1203,7 +1203,7 @@ internal sealed class NotesWindow : Window
         var others = notes.Where(note => !(note.IsPinned && _scope != NotesScope.Trash)).Select(note => note.Id).ToList();
         _wallSections = _scope == NotesScope.Trash || pinned.Count == 0
             ? new List<(string? Title, IReadOnlyList<string> Ids)> { (null, notes.Select(note => note.Id).ToList()) }
-            : new List<(string? Title, IReadOnlyList<string> Ids)> { ("已固定", pinned), ("其他", others) };
+            : new List<(string? Title, IReadOnlyList<string> Ids)> { (T("已固定"), pinned), (T("其他"), others) };
         if (NoteStore.Instance is { } store)
         {
             // 不在了的便签不再记它的高

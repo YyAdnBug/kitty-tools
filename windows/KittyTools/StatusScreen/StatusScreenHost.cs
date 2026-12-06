@@ -102,7 +102,7 @@ internal static partial class StatusScreenHost
     {
         var presets = Presets;
         var preset = presets.FirstOrDefault(item => item.Id == id) ?? (fallbackToFirst ? presets.FirstOrDefault() : null);
-        return preset is null ? "找不到这个状态" : Enter(preset, quiet: quiet);
+        return preset is null ? T("找不到这个状态") : Enter(preset, quiet: quiet);
     }
 
     /// <summary>
@@ -114,6 +114,8 @@ internal static partial class StatusScreenHost
     /// </summary>
     public static string? Enter(StatusPreset preset, bool probe = false, bool quiet = false, PixelRect? growFrom = null)
     {
+        // 自带的状态没改过的按界面语言显示（PLAN-v37 E：存的照旧是中文），id 和别的字段不变
+        preset = StatusPresets.Displayed(preset);
         if (Active)
         {
             return null;
@@ -121,7 +123,7 @@ internal static partial class StatusScreenHost
 
         if (!probe && !Features.IsOn(Feature.StatusScreen))
         {
-            return "状态屏在 设置 › 通用 › 功能 里关着";
+            return T("状态屏在 设置 › 通用 › 功能 里关着");
         }
 
         if (ScreenshotSession.IsActive || ScrollingCapture.Active)
@@ -131,27 +133,27 @@ internal static partial class StatusScreenHost
                 SystemSound.Beep();
             }
 
-            return "正在截图";
+            return T("正在截图");
         }
 
         if (RecordingHost.IsRecording || RecordingCountdown.Active)
         {
             if (!quiet)
             {
-                NoticeHost.Show("正在录屏", "先停止这一段再进入状态屏", NoticeTone.Warning);
+                NoticeHost.Show(T("正在录屏"), T("先停止这一段再进入状态屏"), NoticeTone.Warning);
             }
 
-            return "正在录屏";
+            return T("正在录屏");
         }
 
         if (AudioHost.IsRecording || AudioHost.IsArmed)
         {
             if (!quiet)
             {
-                NoticeHost.Show("正在录音", "先停止这一段再进入状态屏", NoticeTone.Warning);
+                NoticeHost.Show(T("正在录音"), T("先停止这一段再进入状态屏"), NoticeTone.Warning);
             }
 
-            return "正在录音";
+            return T("正在录音");
         }
 
         // 上一次退出后还在等按键松开的拦截：先撤，不叠两个。
@@ -169,10 +171,10 @@ internal static partial class StatusScreenHost
         {
             if (!quiet)
             {
-                NoticeHost.Show("没能进入状态屏", "键盘鼠标的拦截没建起来", NoticeTone.Error);
+                NoticeHost.Show(T("没能进入状态屏"), T("键盘鼠标的拦截没建起来"), NoticeTone.Error);
             }
 
-            return "键盘鼠标的拦截没建起来";
+            return T("键盘鼠标的拦截没建起来");
         }
 
         Active = true;
@@ -205,10 +207,10 @@ internal static partial class StatusScreenHost
             Exit(StatusExitReason.Quit);
             if (!quiet)
             {
-                NoticeHost.Show("没能进入状态屏", "屏幕上的告示没建起来", NoticeTone.Error);
+                NoticeHost.Show(T("没能进入状态屏"), T("屏幕上的告示没建起来"), NoticeTone.Error);
             }
 
-            return "屏幕上的告示没建起来";
+            return T("屏幕上的告示没建起来");
         }
 
         // R74：拿前台没拿到、前台还是提权的程序（以管理员身份运行的终端、安装程序）：普通权限的低级键盘钩子收不到发给它的键，
@@ -221,10 +223,10 @@ internal static partial class StatusScreenHost
             Exit(StatusExitReason.Quit);
             if (!quiet)
             {
-                NoticeHost.Show("没能进入状态屏", "前台是以管理员身份运行的程序，挡不住它的键盘；先切到别的窗口再试", NoticeTone.Warning);
+                NoticeHost.Show(T("没能进入状态屏"), T("前台是以管理员身份运行的程序，挡不住它的键盘；先切到别的窗口再试"), NoticeTone.Warning);
             }
 
-            return "前台是以管理员身份运行的程序";
+            return T("前台是以管理员身份运行的程序");
         }
 
         if (!probe)
@@ -246,7 +248,7 @@ internal static partial class StatusScreenHost
             RevealHint();
         }
 
-        Panels.FirstOrDefault()?.Announce($"状态屏：{preset.Title}。" + StatusScreenRules.ExitWording(passcode is not null));
+        Panels.FirstOrDefault()?.Announce(T("状态屏：{0}。{1}", preset.Title, StatusScreenRules.ExitWording(passcode is not null)));
         if (!probe)
         {
             // 真进来了才记：选状态的面板下次默认选中它。
@@ -338,7 +340,7 @@ internal static partial class StatusScreenHost
     /// <summary>告示那一行小字；不显示时间（熄屏、不遮屏、关了「显示时间」）是 null，那一行不要。</summary>
     private static string? Footer()
         => _preset is { } preset && StatusPresets.ShowsClock(preset)
-            ? StatusScreenRules.Footer(_startedAt.ToString("HH:mm"), _elapsed, preset.AutoEndMinutes)
+            ? StatusScreenRules.Footer(StatusScreenRules.StartedText(_startedAt), _elapsed, preset.AutoEndMinutes)
             : null;
 
     /// <summary>
@@ -518,7 +520,7 @@ internal static partial class StatusScreenHost
         _peek = null;
         UpdateOverlays();
         RestartPromptTimer();
-        Panels.FirstOrDefault()?.Announce("输入密码退出，按 Esc 取消");
+        Panels.FirstOrDefault()?.Announce(T("输入密码退出，按 Esc 取消"));
     }
 
     /// <summary>在状态屏里点了托盘图标（mac 菜单栏的「退出「X」」requestExit）：没设密码直接退出，设了的同按住满了——浮出密码框。</summary>
@@ -554,7 +556,7 @@ internal static partial class StatusScreenHost
                 ClosePrompt();
                 return;
             case PasscodeOutcome.Wrong:
-                Panels.FirstOrDefault()?.Announce("密码不对");
+                Panels.FirstOrDefault()?.Announce(T("密码不对"));
                 break;
         }
 
@@ -818,7 +820,7 @@ internal static partial class StatusScreenHost
         }
 
         NoticeHost.Show(
-            "状态屏已结束", StatusScreenRules.Summary(reason, seconds, _touches, preset.AutoEndMinutes), NoticeTone.Normal);
+            T("状态屏已结束"), StatusScreenRules.Summary(reason, seconds, _touches, preset.AutoEndMinutes), NoticeTone.Normal);
         Exited?.Invoke();
     }
 

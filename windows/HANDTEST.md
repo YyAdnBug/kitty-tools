@@ -2391,3 +2391,51 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
 2728. **转 GIF / 压缩（英文）**：角落视频卡右键「Convert to GIF (10 fps, 800 px Long Side)」：进度「Converting to GIF」「10 fps, 800 px long side · 37%」带 Cancel，完成「GIF ready」；「Compress (to 60% or Less)」：「Compressing screen recording」「Target: 60% of the original or less · 52%」，
       完成「Compression finished」「12.3 MB (48% of the original) · <原名> 压缩版.mp4」——**压缩出来的文件名照旧带中文「压缩版」**（拿它认压缩版，永远不翻，同 mac）。
 2729. **中文回归**：选回简体中文重开，2710–2728 里看到的地方抽几处（提示条、截图历史、录制条、录音控制条、转 GIF 的进度）和上一版比：字一样；存下来的文件名照旧「截图 …」「录屏 …」「录音 …」。
+
+## PLAN-v37 E：便签、提醒、状态屏、插件、关于、引导、更新日志的英文（2730–2749）
+
+审查方在 Mac 上写的，没编译（`REVIEW.md`「PLAN-v37」R184–R189）。英文的走法：设置 › 通用「语言」选 English →「现在重新打开」（或测试档 `$env:KITTY_LANGUAGE = "en"`）。
+每一条都先在英文下看、再切回简体中文重开看一遍「和以前一字不差」。截图推 `windows-shots` 的 `0.6.0-v37e/`。
+
+2730. **快速记一条（英文）**：按 Alt+N：窗口标题「Kitty Tools Quick Note」，占位「Jot something down…」、标题框「Title (optional)」，底下一行「New line Shift+Enter · … · Save Enter」；
+      有便签时左上「Add to」和几颗按钮，悬停「New Note (Ctrl+1)」「<标题> (Ctrl+2)」。贴一张图再马上按 Enter：提示「The image isn’t saved yet. Wait a moment」。记下后提示「Saved」+「Open」。
+2731. **全部便签（英文）**：托盘 Notes › All Notes：标题 All Notes，侧栏 All / Archive / Recently Deleted，搜索框「Search titles and text」；工具栏悬停「New Note (Ctrl+N)」「Change Color (Ctrl+. for the next one)」「Sort: Manual」、
+      点排序出「Manual (Drag to Reorder)」「Recently Modified」；换成便签墙「Show as Note Wall」。列表行右边相对时间：Now / 5 minutes ago / Yesterday / 3 days ago / Last week / Dec 1；
+      底下那行「Edited today at 9:12 AM · 128 characters」，最近删除里「Deleted yesterday at 10:40 PM · deleted permanently in 29 days」。
+2732. 全部便签多选三条（英文）：顶上「3 selected」，按钮「Archive 3 Notes」「Delete 3 Notes (Delete)」「Deselect (Esc)」；删了提示「Deleted 3 items」+「Kept in Recently Deleted for 30 days」+ Undo；
+      最近删除里多选「Put Back 3 Notes」「Delete 3 Notes Permanently…」→ 确认框「Permanently delete these 3 notes?」。只有一条时是单数（Archive 1 Note）。
+2733. **编辑器（英文）**：在便签正文里右键：Cut / Copy / Paste / Paste as Plain Text、Insert Image…、Format ›（Bold、Italic、Strikethrough、Code、Link、Heading 1–3、Quote、Bulleted List、Numbered List、Code Block、Clear Formatting）、
+      Task Status ›（To Do、In Progress、Urgent、Done、Cancel）、Text Color ›（Red…、Default Color）；图片上右键 Image Width ›（Small / Medium / Large / Fill / Actual Size）、Crop…、Copy Image；
+      Ctrl+F 占位「Find in This Note」。颜色菜单：Lemon、Peach、Rose…、自定义的「Custom · Blue」、Other Color…。
+2734. **屏幕边缘那叠（英文）**：鼠标靠过去：标签的读屏名「<标题> (open)」「<标题> (floating)」；第一次放示例便签（新数据目录、英文界面）：正文是英文那份「Welcome to Notes / Move the pointer to the right edge…」；
+      再换成中文重开：示例便签还是英文（已经是你的便签，不跟着换）。新数据目录、中文界面放的示例是中文那份，和以前一样。导出全部便签（英文）：文件夹叫「Kitty Tools Notes 2026-12-07」。
+2735. **提醒的示例（英文）**：新数据目录、英文界面：设置 › 提醒 列表里三条示例显示 Drink Water / Rest Your Eyes / Get Up and Walk，说明「Look at something 20 feet away for 20 seconds」；
+      `settings.json` 里存的还是「喝水」这些中文。换回中文重开：显示「喝水」。把「Drink Water」改成「Drink Tea」：中英文界面都显示 Drink Tea（改过的不翻）。
+2736. 接着 2735：删一条没改过的示例（英文界面）：不问直接删（没改过）；改过的那条删时要确认。打开一条示例、开着它、等它到点：底部提示、全屏、倒数胶囊上的标题都是英文名。
+2737. **提醒的摘要（英文，区域 en-US）**：列表行小字：「Weekdays, every 60 min · Notice」「Every Mon, Wed, Fri at 9:00 AM · Full Screen 20 seconds」「Tomorrow at 9:00 AM · Glow」「Monthly on day 1 at 9:00 AM」「9:00 AM–midnight, every 30 min」；
+      区域 en-GB 时 09:00。中文界面：「工作日 每 60 分钟 · 轻提醒」「每周一、三、五 9:00 · 全屏 20 秒」「明天 9:00 · 边框」「每月 1 号 9:00」「9:00–24:00 每 30 分钟」，和以前一样。
+2738. **提醒到点（英文）**：底部提示按钮「Got It」「Snooze 5 Minutes」；全屏提醒「Snooze 15 Minutes」「Snooze 1 Hour」「Got It」，小字「9:05 AM · Closes in 20 seconds」；倒数胶囊「Reminds at 9:30 AM」+「Dismiss」「Postpone 5 Minutes」。
+      「朗读标题」的提醒：英文系统上用英文声音念。提示音下拉：Notification (Default)、Ding、Ding Dong、…、Chimes、Choose File…。
+2739. **启动器建提醒（英文）**：打 `remind`：「New Reminder…」+「Type “remind <time> <reminder>”, like “remind 10 min stretch”; press Enter or Tab…」；`remind me in 10 min to stretch` →「Remind me: stretch」；
+      `remind every day 9am take medicine` →「New Reminder: take medicine…」+ Every Day at 9:00 AM；`remind xyz` →「Can’t tell the time」。没有提醒时空状态是英文那句。中文的「提醒 10分钟 喝水」照样认。
+      `awake for 2 hours`、`awake indefinitely` 认得（「Keep Awake · 2 hours」「Keep Awake · Indefinitely」），`awake always` 同样。
+2740. **状态屏（英文）**：托盘 Status Screen › 列出 Clean Screen / Do Not Touch / Be Right Back / Clean Keyboard；选状态的面板（按状态屏快捷键）卡片标题英文、底下「Choose ←→ · Enter Directly 1–9 · Cancel Esc」；
+      进 Do Not Touch：大字 Do Not Touch、说明「…」英文、底下「Started 9:05 AM · 1 min 05 s so far」；不遮屏的胶囊「Hold [Esc] to exit」。退出提示「Status Screen ended」+「Lasted 1 min」或「Lasted less than a minute」。
+2741. 接着 2740：`settings.json` 的状态列表里还是「清洁屏幕」这些中文；在设置里把 Be Right Back 改成「Back Soon」：托盘、面板、告示都显示 Back Soon（改过的不翻）；切回中文：自带没改的显示中文。
+2742. 状态屏进不去的几种（英文）：录屏时进 →「Stop the current recording before entering the Status Screen」；前台是管理员程序（只拦键盘时）→「The app in front is running as administrator…」；关掉状态屏功能后用启动器的状态项 →「Status Screen is off in Settings › General › Features」。
+2743. **图标选择器（英文）**：设置 › 状态屏 › 一个状态 › 图标：动画表情气泡的分类 Frequent / Smileys & People…（mac 的英文）、搜索框「Search animated emoji」，表情包里的表情悬停是英文名（Grinning face），
+      搜 `grinning` 搜得到；系统表情那格「Choose an emoji in the panel that pops up」。中文界面悬停是中文名（和以前一样）。
+2744. **保持唤醒（英文）**：设置 › Keep Awake：「Now」一行「Off: your PC sleeps per your power settings」+「Start」下拉（30 Minutes … Indefinitely）；开 30 分钟：提示「Keep Awake · 30 Minutes」「Until you stop it · …」那类，
+      行里「Keep Awake is on · 29 min left」；定时开着时摘要「Current schedule: Weekdays 9:00 AM–6:00 PM」，星期开关上是 Mo Tu We…，读屏 Mon、Tue…；跨半夜「Fri 10:00 PM–2:00 AM next day」。
+2745. **睡眠关蓝牙、平滑滚动（英文）**：设置 › Bluetooth Sleep：说明里是 PC 不是 Mac；「Last time」那行「Turned off Dec 7 9:05 AM; turns back on at wake」；没给无线电权限时那句英文 + 按钮「Turn On…」。
+      设置 › Smooth Scrolling：屏幕边上那几行 Left / Right / Top / Bottom，下拉 Off / Brightness / Volume；外接屏调亮度时提示「Brightness 60%」；「Turn Off in These Apps」空的时候「No apps have Smooth Scrolling turned off」。
+2746. **App 快捷键、全部插件（英文）**：按住 Ctrl：面板标题「<程序名>」+「12 shortcuts」、搜索「Search Shortcuts」、分组续行「File (continued)」；没响应的程序「This App Isn’t Responding」。
+      设置 › Plugins（全部插件）：每张卡「<说明>」+「Permission: None」+「Background: …」，没添加的按钮 Add、读屏「Add the “Keep Awake” Plugin」；插件页最底下「Remove the “Keep Awake” Plugin」。
+2747. **资源管理器右键（英文）**：英文界面重开以后（不用改设置）在资源管理器里右键文件：Kitty Tools › Copy Path / Copy Name / Copy Text from Image（图片上）/ Move To… / Copy To… / Compress As › ZIP · TAR.GZ · Other Formats and Options… / Extract Here / Extract To…；
+      空白处右键：New Text File、Copy Path，建出来的文件叫「Text File.txt」。切回中文重开：右键菜单变回中文（`regedit` 看 `HKCU\Software\Classes\*\shell\<verb>\shell\02copyPath` 的 MUIVerb 跟着换）。
+2748. 资源管理器右键做的时候（英文）：拷两个文件的路径 → 提示「Copied path」+「2 paths」；移动一个文件 →「Moved」+「“a.txt”」，Undo 回去 →「Put back」；压缩一个文件夹 →「Compressed」+「“x.zip” · 1.2 MB」；
+      解压 →「Extracted」；系统 tar 那一行「Version 3.5. Creates ZIP, TAR.GZ…; extracts …」。
+2749. **关于、引导、更新日志（英文）**：设置 › About：「Version 0.6.0」、Check for updates automatically、Early Access、Report a Problem、Copy System Info；更新那一行「You’re up to date」/「Version x is available」；
+      Release Notes 时间线：每一版的摘要和条目是英文（0.1.0 起都有），当前版本旁边「Current」，折叠行读屏「0.6.0, Current, 2026-12-06, Expanded」。重看欢迎引导：三屏英文（It Lives in the Tray…、Try pressing these…）。
+      切回中文：更新日志、引导和以前一字不差。（Win10 2004 以前的虚拟机能找到的话：英文系统上打开 zip 版，弹框是英文那句；没有就写「没测」。）
+

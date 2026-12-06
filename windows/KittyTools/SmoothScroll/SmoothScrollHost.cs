@@ -213,11 +213,11 @@ internal static unsafe partial class SmoothScrollHost
     {
         if (percent is not { } value)
         {
-            NoticeHost.Show("这块屏调不了亮度", "外接显示器要在它自己的菜单里打开 DDC/CI", NoticeTone.Normal);
+            NoticeHost.Show(T("这块屏调不了亮度"), T("外接显示器要在它自己的菜单里打开 DDC/CI"), NoticeTone.Normal);
             return;
         }
 
-        NoticeHost.ShowProgress("亮度", value + "%", value / 100.0);
+        NoticeHost.ShowProgress(T("亮度"), value + "%", value / 100.0);
         // ponytail: 1.5 秒后直接收掉提示；这期间要是换上了别的提示也会一起收掉（少见：别的提示多半是出错，会再出）。
         if (_brightnessHide is null)
         {

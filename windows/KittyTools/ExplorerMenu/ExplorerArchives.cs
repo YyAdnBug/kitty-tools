@@ -49,7 +49,7 @@ internal static partial class ExplorerArchives
         var items = Present(paths);
         if (items.Count == 0)
         {
-            NoticeHost.Show("没有压缩", "选中的东西不在了", NoticeTone.Warning);
+            NoticeHost.Show(T("没有压缩"), T("选中的东西不在了"), NoticeTone.Warning);
             return;
         }
 
@@ -64,19 +64,19 @@ internal static partial class ExplorerArchives
         var items = Present(paths);
         if (items.Count == 0)
         {
-            NoticeHost.Show("没有压缩", "选中的东西不在了", NoticeTone.Warning);
+            NoticeHost.Show(T("没有压缩"), T("选中的东西不在了"), NoticeTone.Warning);
             return;
         }
 
         if (ExplorerMenuHost.TarMissing || !TarArchives.Writable(Caps).Contains(choice.Format))
         {
-            NoticeHost.Show("没有压缩", $"这台电脑自带的 tar 打不了 {TarArchives.Title(choice.Format)}", NoticeTone.Warning);
+            NoticeHost.Show(T("没有压缩"), T("这台电脑自带的 tar 打不了 {0}", TarArchives.Title(choice.Format)), NoticeTone.Warning);
             return;
         }
 
         var skip = TarArchives.SkipNames(SettingsService.Current.FinderCompressSkip);
         var packs = choice.Separately && items.Count > 1 ? items.Select(item => new List<string> { item }).ToList() : new List<List<string>> { items };
-        await ExplorerQueue.RunAsync("正在压缩", async (progress, token) =>
+        await ExplorerQueue.RunAsync(T("正在压缩"), async (progress, token) =>
         {
             var results = new List<Packed>();
             foreach (var pack in packs)
@@ -111,7 +111,7 @@ internal static partial class ExplorerArchives
         var names = items.Select(item => Path.GetFileName(item)).ToList();
         if (TarArchives.Clash(names) is { } clash)
         {
-            return Failed($"「{clash}」重名：不同文件夹里的同名东西，包里只放得下一个");
+            return Failed(T("「{0}」重名：不同文件夹里的同名东西，包里只放得下一个", clash));
         }
 
         var folder = Path.GetDirectoryName(items[0]) ?? items[0];
@@ -122,7 +122,7 @@ internal static partial class ExplorerArchives
         var lines = TarArchives.ListLines(groups, folder);
         if (lines.FirstOrDefault(line => !Representable(line)) is { } bad)
         {
-            return Failed($"「{Path.GetFileName(bad.TrimEnd('\\'))}」的名字里有系统 tar 认不了的字，先改个名再压缩");
+            return Failed(T("「{0}」的名字里有系统 tar 认不了的字，先改个名再压缩", Path.GetFileName(bad.TrimEnd('\\'))));
         }
 
         var (total, skipped) = Scan(groups, skip, token);
@@ -159,10 +159,10 @@ internal static partial class ExplorerArchives
             string? kept = null;
             if (choice.TrashOriginals)
             {
-                var check = RunTar(TarArchives.VerifyArguments(temp), folder, new FileInfo(tempPath).Length, progress, token, discardOutput: true, label: "正在检查压缩包");
-                kept = check.Stopped ? "停了，原件没动"
-                    : check.ExitCode != 0 ? "压缩包没通过检查，原件没动"
-                    : skipped.Count > 0 ? "有按「压缩时跳过」没放进包里的，原件没动"
+                var check = RunTar(TarArchives.VerifyArguments(temp), folder, new FileInfo(tempPath).Length, progress, token, discardOutput: true, label: T("正在检查压缩包"));
+                kept = check.Stopped ? T("停了，原件没动")
+                    : check.ExitCode != 0 ? T("压缩包没通过检查，原件没动")
+                    : skipped.Count > 0 ? T("有按「压缩时跳过」没放进包里的，原件没动")
                     : null;
             }
 
@@ -172,7 +172,7 @@ internal static partial class ExplorerArchives
                 isDir: false);
             if (landed is null)
             {
-                return Failed("没能放到旁边");
+                return Failed(T("没能放到旁边"));
             }
 
             var recycled = new List<RecycledItem>();
@@ -191,7 +191,7 @@ internal static partial class ExplorerArchives
                     }
                 }
 
-                kept = left > 0 ? $"有 {left} 样没能移到回收站" : null;
+                kept = left > 0 ? T("有 {0} 样没能移到回收站", left) : null;
             }
 
             return new Packed(landed, null, recycled, kept, false);
@@ -199,12 +199,12 @@ internal static partial class ExplorerArchives
         catch (System.ComponentModel.Win32Exception ex)
         {
             Log.Warn($"explorer.tar-start-failed {ex.NativeErrorCode}");
-            return Failed("系统的 tar 没能运行");
+            return Failed(T("系统的 tar 没能运行"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"explorer.compress-io {ex.GetType().Name}");
-            return Failed(ex is UnauthorizedAccessException ? "没有权限写这个位置" : "这个位置写不了");
+            return Failed(ex is UnauthorizedAccessException ? T("没有权限写这个位置") : T("这个位置写不了"));
         }
         finally
         {
@@ -297,7 +297,7 @@ internal static partial class ExplorerArchives
 
         if (recycled.Count > 0)
         {
-            actions.Add(new NoticeAction("放回原件", () => PutBack(recycled, "原件")));
+            actions.Add(new NoticeAction(T("放回原件"), () => PutBack(recycled, T("已放回原件"))));
         }
 
         var kept = made.Select(result => result.Kept).FirstOrDefault(reason => reason is not null);
@@ -306,17 +306,17 @@ internal static partial class ExplorerArchives
             var only = results.FirstOrDefault();
             if (only is null || only.Stopped)
             {
-                NoticeHost.Show("已停止压缩", string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("已停止压缩"), string.Empty, NoticeTone.Normal);
             }
             else if (only.Failure is { } failure)
             {
-                NoticeHost.Show("没能压缩", failure, NoticeTone.Error);
+                NoticeHost.Show(T("没能压缩"), failure, NoticeTone.Error);
             }
             else
             {
-                var detail = $"「{Path.GetFileName(only.Archive)}」 · {LauncherText.Memory(ExplorerFiles.SizeOf(only.Archive!))}";
-                detail += recycled.Count > 0 ? " · 原件移到了回收站" : kept is not null ? " · " + kept : string.Empty;
-                NoticeHost.Show("已压缩", detail, kept is not null ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
+                var detail = T("「{0}」", Path.GetFileName(only.Archive)) + " · " + LauncherText.Memory(ExplorerFiles.SizeOf(only.Archive!));
+                detail += recycled.Count > 0 ? " · " + T("原件移到了回收站") : kept is not null ? " · " + kept : string.Empty;
+                NoticeHost.Show(T("已压缩"), detail, kept is not null ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
             }
 
             return;
@@ -326,33 +326,33 @@ internal static partial class ExplorerArchives
         var failed = results.Count(result => result.Failure is not null);
         if (results.Any(result => result.Stopped) || results.Count < count)
         {
-            NoticeHost.Show("已停止压缩", $"压好了 {made.Count} 个", NoticeTone.Normal, actions.ToArray());
+            NoticeHost.Show(T("已停止压缩"), T("压好了 {0} 个", made.Count), NoticeTone.Normal, actions.ToArray());
         }
         else if (failed > 0)
         {
-            NoticeHost.Show("没能全部压缩", $"{made.Count} 个压缩包 · {failed} 个没压成：{results.First(result => result.Failure is not null).Failure}",
+            NoticeHost.Show(T("没能全部压缩"), T("{0} 个压缩包 · {1} 个没压成：{2}", made.Count, failed, results.First(result => result.Failure is not null).Failure),
                 NoticeTone.Warning, actions.ToArray());
         }
         else
         {
-            NoticeHost.Show("已分别压缩",
-                $"{made.Count} 个压缩包" + (recycled.Count > 0 ? " · 原件移到了回收站" : kept is not null ? " · " + kept : string.Empty),
+            NoticeHost.Show(T("已分别压缩"),
+                T("{0} 个压缩包", made.Count) + (recycled.Count > 0 ? " · " + T("原件移到了回收站") : kept is not null ? " · " + kept : string.Empty),
                 kept is not null ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
         }
     }
 
-    /// <summary>「放回原件」「放回压缩包」：从回收站挪回原处（不覆盖，同 PLAN-v30 启动器的撤销）。</summary>
-    private static void PutBack(List<RecycledItem> items, string what)
+    /// <summary>「放回原件」「放回压缩包」：从回收站挪回原处（不覆盖，同 PLAN-v30 启动器的撤销）。title：放回之后那一句（「已放回原件」）。</summary>
+    private static void PutBack(List<RecycledItem> items, string title)
     {
         var problems = items.Select(LauncherOpeners.PutBack).OfType<string>().ToList();
         if (problems.Count == 0)
         {
-            NoticeHost.Show("已放回" + what, items.Count == 1 ? $"「{Path.GetFileName(items[0].Original)}」" : $"{items.Count} 样", NoticeTone.Normal,
+            NoticeHost.Show(title, items.Count == 1 ? T("「{0}」", Path.GetFileName(items[0].Original)) : T("{0} 样", items.Count), NoticeTone.Normal,
                 NoticeActions.Reveal(items[0].Original));
             return;
         }
 
-        NoticeHost.Show($"有 {problems.Count} 样没能放回", problems[0], NoticeTone.Warning);
+        NoticeHost.Show(T("有 {0} 样没能放回", problems.Count), problems[0], NoticeTone.Warning);
     }
 
     // MARK: 解压
@@ -372,7 +372,7 @@ internal static partial class ExplorerArchives
         var archives = paths.Where(path => File.Exists(path) && TarArchives.Suffix(Path.GetFileName(path), suffixes) is not null).ToList();
         if (ExplorerMenuHost.TarMissing || archives.Count == 0)
         {
-            NoticeHost.Show("没有解压", ExplorerMenuHost.TarMissing ? "这台电脑上没有系统自带的 tar" : "压缩包不在了，或者不是这台电脑能解的格式", NoticeTone.Warning);
+            NoticeHost.Show(T("没有解压"), ExplorerMenuHost.TarMissing ? T("这台电脑上没有系统自带的 tar") : T("压缩包不在了，或者不是这台电脑能解的格式"), NoticeTone.Warning);
             return;
         }
 
@@ -384,7 +384,7 @@ internal static partial class ExplorerArchives
     }
 
     private static Task ExtractOneAsync(string archive, string? into, bool trash)
-        => ExplorerQueue.RunAsync("正在解压", async (progress, token) =>
+        => ExplorerQueue.RunAsync(T("正在解压"), async (progress, token) =>
         {
             var name = Path.GetFileName(archive);
             var parent = Path.GetDirectoryName(archive) ?? archive;
@@ -393,7 +393,7 @@ internal static partial class ExplorerArchives
             var argument = string.Equals(destination.TrimEnd('\\'), parent.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? @"..\" + name : archive;
             if (!Representable(argument))
             {
-                return () => NoticeHost.Show("没能解压", $"「{name}」的名字里有系统 tar 认不了的字，先改个名再解压", NoticeTone.Warning);
+                return () => NoticeHost.Show(T("没能解压"), T("「{0}」的名字里有系统 tar 认不了的字，先改个名再解压", name), NoticeTone.Warning);
             }
 
             string? password = null;
@@ -405,7 +405,7 @@ internal static partial class ExplorerArchives
                     password = await ExplorerDialogs.AskPasswordAsync(name, wrong: password is not null);
                     if (password is null)
                     {
-                        return () => NoticeHost.Show("没有解压", $"「{name}」", NoticeTone.Normal);
+                        return () => NoticeHost.Show(T("没有解压"), T("「{0}」", name), NoticeTone.Normal);
                     }
 
                     continue;
@@ -455,7 +455,7 @@ internal static partial class ExplorerArchives
             var entries = Directory.EnumerateFileSystemEntries(work).ToList();
             if (entries.Count == 0)
             {
-                return new Unpacked(null, "压缩包里是空的", false, false, false, null, false);
+                return new Unpacked(null, T("压缩包里是空的"), false, false, false, null, false);
             }
 
             string? result;
@@ -477,7 +477,7 @@ internal static partial class ExplorerArchives
 
             if (result is null)
             {
-                return new Unpacked(null, "没能放到压缩包旁边", false, false, false, null, false);
+                return new Unpacked(null, T("没能放到压缩包旁边"), false, false, false, null, false);
             }
 
             RecycledItem? recycled = null;
@@ -492,12 +492,12 @@ internal static partial class ExplorerArchives
         catch (System.ComponentModel.Win32Exception ex)
         {
             Log.Warn($"explorer.tar-start-failed {ex.NativeErrorCode}");
-            return new Unpacked(null, "系统的 tar 没能运行", false, false, false, null, false);
+            return new Unpacked(null, T("系统的 tar 没能运行"), false, false, false, null, false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn($"explorer.extract-io {ex.GetType().Name}");
-            return new Unpacked(null, "没能放到压缩包旁边", false, false, false, null, false);
+            return new Unpacked(null, T("没能放到压缩包旁边"), false, false, false, null, false);
         }
         finally
         {
@@ -513,7 +513,7 @@ internal static partial class ExplorerArchives
         var name = Path.GetFileName(archive);
         if (result.Stopped)
         {
-            NoticeHost.Show("已停止解压", $"「{name}」", NoticeTone.Normal);
+            NoticeHost.Show(T("已停止解压"), T("「{0}」", name), NoticeTone.Normal);
             return;
         }
 
@@ -521,31 +521,31 @@ internal static partial class ExplorerArchives
         {
             // 同 mac 拍板 B1：只读的盘、没有写权限的文件夹，换个地方再做
             var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            NoticeHost.Show("放不到压缩包旁边", "这个位置是只读的，或者没有权限写", NoticeTone.Warning,
-                new NoticeAction("放到下载", () => Extract(new List<string> { archive }, downloads)),
-                new NoticeAction("选择位置…", () => _ = ChooseAndExtractAsync(new List<string> { archive })));
+            NoticeHost.Show(T("放不到压缩包旁边"), T("这个位置是只读的，或者没有权限写"), NoticeTone.Warning,
+                new NoticeAction(T("放到下载"), () => Extract(new List<string> { archive }, downloads)),
+                new NoticeAction(T("选择位置…"), () => _ = ChooseAndExtractAsync(new List<string> { archive })));
             return;
         }
 
         if (result.Failure is { } failure)
         {
-            NoticeHost.Show("没能解压", failure, NoticeTone.Error);
+            NoticeHost.Show(T("没能解压"), failure, NoticeTone.Error);
             return;
         }
 
         var actions = new List<NoticeAction> { NoticeActions.Reveal(result.Result!) };
-        var detail = $"「{Path.GetFileName(result.Result)}」";
+        var detail = T("「{0}」", Path.GetFileName(result.Result));
         if (result.Recycled is { } recycled)
         {
-            detail += " · 压缩包移到了回收站";
-            actions.Add(new NoticeAction("放回压缩包", () => PutBack(new List<RecycledItem> { recycled }, "压缩包")));
+            detail += " · " + T("压缩包移到了回收站");
+            actions.Add(new NoticeAction(T("放回压缩包"), () => PutBack(new List<RecycledItem> { recycled }, T("已放回压缩包"))));
         }
         else if (result.ArchiveKept)
         {
-            detail += " · 压缩包没能移到回收站";
+            detail += " · " + T("压缩包没能移到回收站");
         }
 
-        NoticeHost.Show("已解压", detail, result.ArchiveKept ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
+        NoticeHost.Show(T("已解压"), detail, result.ArchiveKept ? NoticeTone.Warning : NoticeTone.Normal, actions.ToArray());
     }
 
     /// <summary>

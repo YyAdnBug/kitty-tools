@@ -221,7 +221,7 @@ internal static unsafe partial class BluetoothSnoozeHost
             }
             else
             {
-                NoticeHost.Show("蓝牙没能重新打开", "在 设置 › 蓝牙和设备 里打开", NoticeTone.Warning,
+                NoticeHost.Show(T("蓝牙没能重新打开"), T("在 设置 › 蓝牙和设备 里打开"), NoticeTone.Warning,
                     NoticeHost.SystemSettings("ms-settings:bluetooth"));
             }
         }

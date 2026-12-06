@@ -139,12 +139,13 @@ public static class ScrollSmoothing
         var lines = new List<string>();
         if (failed)
         {
-            lines.Add("接不住滚轮：系统没让装上鼠标钩子。退出 Kitty Tools 再打开试试。");
+            lines.Add(T("接不住滚轮：系统没让装上鼠标钩子。退出 Kitty Tools 再打开试试。"));
         }
 
         if (others.Count > 0)
         {
-            lines.Add($"「{string.Join("」「", others)}」也在处理鼠标滚轮：两边一起开会平滑两次、反向两次。用这里的就把那边的平滑和反向关掉。");
+            // 几个程序名连成「A」「B」（英文 “A”, “B”：mac 的 list.quoted）
+            lines.Add(T("「{0}」也在处理鼠标滚轮：两边一起开会平滑两次、反向两次。用这里的就把那边的平滑和反向关掉。", string.Join(L10n.Id("list.quoted", "」「"), others)));
         }
 
         return lines.Count == 0 ? null : string.Join("\n", lines);

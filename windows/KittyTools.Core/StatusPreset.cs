@@ -121,24 +121,24 @@ public static class StatusPresets
 
     public static string StyleTitle(string style) => style switch
     {
-        Blackout => "熄屏",
-        Dim => "透出",
-        Clear => "不遮屏",
-        _ => "告示",
+        Blackout => T("熄屏"),
+        Dim => T("透出"),
+        Clear => T("不遮屏"),
+        _ => T("告示"),
     };
 
     /// <summary>设置里选中这一种样式时下面的一句话。</summary>
     public static string StyleExplanation(string style) => style switch
     {
-        Blackout => "纯黑，什么都不显示，适合擦屏幕",
-        Dim => "屏幕压暗，还看得见后面的窗口",
-        Clear => "屏幕照常显示，只拦键盘",
-        _ => "黑底大字，看不到屏幕内容",
+        Blackout => T("纯黑，什么都不显示，适合擦屏幕"),
+        Dim => T("屏幕压暗，还看得见后面的窗口"),
+        Clear => T("屏幕照常显示，只拦键盘"),
+        _ => T("黑底大字，看不到屏幕内容"),
     };
 
     /// <summary>样式下面那一句（mac styleExplanation）：不遮屏按拦不拦鼠标分两种说法。</summary>
     public static string StyleExplanation(StatusPreset preset)
-        => preset.Style == Clear && preset.BlocksPointer ? "屏幕照常显示，拦住键盘、鼠标和触控板" : StyleExplanation(preset.Style);
+        => preset.Style == Clear && preset.BlocksPointer ? T("屏幕照常显示，拦住键盘、鼠标和触控板") : StyleExplanation(preset.Style);
 
     /// <summary>这种样式的告示下面有没有那一行时间（mac Look.hasClock）：只有告示、透出有；熄屏什么都不显示，不遮屏的胶囊上没有。</summary>
     public static bool HasClock(string style) => style is Sign or Dim;
@@ -151,9 +151,9 @@ public static class StatusPresets
 
     public static string PowerTitle(string power) => power switch
     {
-        Normal => "照常",
-        DisplayOn => "屏幕常亮",
-        _ => "不睡眠",
+        Normal => T("照常"),
+        DisplayOn => T("屏幕常亮"),
+        _ => T("不睡眠"),
     };
 
     /// <summary>
@@ -237,7 +237,7 @@ public static class StatusPresets
 
     /// <summary>「几分钟后自动结束」的叫法：「不结束」「5 分钟」「1 小时」。</summary>
     public static string AutoEndTitle(int minutes)
-        => minutes == 0 ? "不结束" : minutes % 60 == 0 ? $"{minutes / 60} 小时" : $"{minutes} 分钟";
+        => minutes == 0 ? T("不结束") : minutes % 60 == 0 ? T("{0} 小时", minutes / 60) : T("{0} 分钟", minutes);
 
     /// <summary>
     /// 列表行的一行小字：样式 · 时间 · 电源 · 自动结束，显示时间、照常、不结束的那一段不写（「透出 · 屏幕常亮」「熄屏 · 5 分钟后结束」
@@ -248,7 +248,7 @@ public static class StatusPresets
         var parts = new List<string> { StyleTitle(preset.Style) };
         if (HasClock(preset.Style) && !preset.ShowsTime)
         {
-            parts.Add("不显示时间");
+            parts.Add(T("不显示时间"));
         }
 
         if (preset.Power != Normal)
@@ -258,7 +258,7 @@ public static class StatusPresets
 
         if (preset.AutoEndMinutes != 0)
         {
-            parts.Add(AutoEndTitle(preset.AutoEndMinutes) + "后结束");
+            parts.Add(L10n.Id("statusScreen.endsAfter", "{0}后结束", AutoEndTitle(preset.AutoEndMinutes)));
         }
 
         return string.Join(" · ", parts);
@@ -268,7 +268,7 @@ public static class StatusPresets
     public static StatusPreset New(string? id = null) => new()
     {
         Id = id ?? Guid.NewGuid().ToString().ToUpperInvariant(),
-        Title = "新状态",
+        Title = T("新状态"),  // 加的那一刻的界面语言写进去，之后就是用户的（同 mac）
         Style = Sign,
         Power = Awake,
     };
@@ -303,8 +303,62 @@ public static class StatusPresets
     public static List<StatusPreset> RestoringBuiltIns(IReadOnlyList<StatusPreset> list)
         => list.Concat(MissingBuiltIns(list)).Take(MaxCount).ToList();
 
-    /// <summary>删之前要不要确认：和自带的一模一样的不用（「恢复自带的状态」能原样加回来），自己加的、改过的要。</summary>
-    public static bool IsPristine(StatusPreset preset) => BuiltIn().Any(builtIn => builtIn.SameAs(preset));
+    /// <summary>
+    /// 删之前要不要确认：和自带的一模一样的不用（「恢复自带的状态」能原样加回来），自己加的、改过的要。
+    /// 标题、说明是自带那段话的中文或英文写法都算没改过（英文界面里把标题改成 Clean Screen 也还是原样；mac isPristine）。
+    /// </summary>
+    public static bool IsPristine(StatusPreset preset)
+    {
+        var normalized = preset.Copy();
+        if (BuiltInTitle(preset.Id) is { } title && Spellings(title).Contains(preset.Title))
+        {
+            normalized.Title = title;
+        }
+
+        if (preset.Detail is { } detail && BuiltInDetail(preset.Id) is { } text && Spellings(text).Contains(detail))
+        {
+            normalized.Detail = text;
+        }
+
+        return BuiltIn().Any(builtIn => builtIn.SameAs(normalized));
+    }
+
+    // ---- 自带的四个显示时翻（存进设置、同步、导出的照旧是中文原文；PLAN-v37 E，mac builtInTitle / displayTitle）
+
+    /// <summary>自带的标题（中文原文就是 BuiltIn 里存的）；不是自带的给 null。</summary>
+    public static string? BuiltInTitle(string id) => id switch
+    {
+        "clean" => "清洁屏幕",
+        "busy" => "请勿触碰",
+        "back" => "马上回来",
+        "keys" => "清洁键盘",
+        _ => null,
+    };
+
+    /// <summary>自带的说明。</summary>
+    public static string? BuiltInDetail(string id) => id == "busy" ? "电脑正在跑任务，别动键盘和鼠标" : null;
+
+    /// <summary>一段自带的话有哪几种写法（中文原文、英文）：存着的是其中一种就算没改过（mac spellings；提醒的示例也用它）。</summary>
+    // ponytail: 中文界面只认中文写法（不为这几句去建英文表，PLAN-v37「中文界面一次都不建表」）：英文界面改成 Clean Screen 再换回中文界面的，
+    //   显示的是存的 Clean Screen、删时要确认。真碰上再把这几句的英文写死在这里。
+    public static string[] Spellings(string chinese) => L10n.IsEnglish ? new[] { chinese, L10n.InEnglish(chinese) } : new[] { chinese };
+
+    /// <summary>显示的标题：没改过的自带标题按界面语言翻（「清洁屏幕」在英文界面是 Clean Screen），别的照存的写。</summary>
+    public static string DisplayTitle(StatusPreset preset)
+        => BuiltInTitle(preset.Id) is { } title && Spellings(title).Contains(preset.Title) ? T(title) : preset.Title;
+
+    /// <summary>显示的说明（同 DisplayTitle）。</summary>
+    public static string? DisplayDetail(StatusPreset preset)
+        => preset.Detail is { } detail && BuiltInDetail(preset.Id) is { } text && Spellings(text).Contains(detail) ? T(text) : preset.Detail;
+
+    /// <summary>拿去显示的一份（标题、说明换成 DisplayTitle / DisplayDetail，别的不变）：状态屏、选状态的面板、托盘、预览用它，存的不动。</summary>
+    public static StatusPreset Displayed(StatusPreset preset)
+    {
+        var copy = preset.Copy();
+        copy.Title = DisplayTitle(preset);
+        copy.Detail = DisplayDetail(preset);
+        return copy;
+    }
 
     /// <summary>详情改了一个：按 id 换掉。标题只有空白时留着原来的标题（空标题存不下，输入框里删光了重打是常事）。</summary>
     public static List<StatusPreset> Updating(IReadOnlyList<StatusPreset> list, StatusPreset draft)
@@ -330,15 +384,15 @@ public static class StatusPresets
         var title = OneLine(draft.Title);
         if (title.Length == 0)
         {
-            return "还没填标题";
+            return T("还没填标题");
         }
 
         if (Length(title) > MaxTitle)
         {
-            return $"标题最多 {MaxTitle} 个字，后面的不会保存";
+            return T("标题最多 {0} 个字，后面的不会保存", MaxTitle);
         }
 
-        return Length(OneLine(draft.Detail)) > MaxDetail ? $"说明最多 {MaxDetail} 个字，后面的不会保存" : null;
+        return Length(OneLine(draft.Detail)) > MaxDetail ? T("说明最多 {0} 个字，后面的不会保存", MaxDetail) : null;
     }
 
     // ---- JSON（设置导出文件、同步文件夹；键名和 mac 的 Codable 一样，没有说明时不写 detail）
@@ -673,7 +727,8 @@ public static class StatusEmojiCatalog
     /// <summary>当小图标用时深色外观下几乎看不见的：垫一块浅底（白 0.88，表情缩到 84%）。</summary>
     public static readonly HashSet<string> Plated = new(StringComparer.Ordinal) { "busts", "black-cat" };
 
-    public static string? Name(string id) => Choices.FirstOrDefault(choice => choice.Id == id).Name;
+    /// <summary>读屏读的名字（表里存中文、显示时 T）。</summary>
+    public static string? Name(string id) => Choices.FirstOrDefault(choice => choice.Id == id).Name is { } name ? T(name) : null;
 
     public static bool NeedsPlate(string id, bool dark) => dark && Plated.Contains(id);
 }

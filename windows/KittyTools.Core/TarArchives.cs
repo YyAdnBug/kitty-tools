@@ -136,13 +136,13 @@ public static class TarArchives
     /// <summary>格式下面那一行小字（同 mac CompressOptions.hint，说的是 Windows 上谁打得开）。</summary>
     public static string Hint(ArchiveFormat format) => format switch
     {
-        ArchiveFormat.Zip => "哪儿都能直接打开",
-        ArchiveFormat.SevenZip => "比 ZIP 小；Windows 11 和 Mac 自带的工具都能打开",
-        ArchiveFormat.TarGz => "Linux 和开发者常用",
-        ArchiveFormat.TarBz2 => "比 TAR.GZ 小一点、慢一点",
-        ArchiveFormat.TarXz => "比 TAR.GZ 小得多，也慢得多",
-        ArchiveFormat.Tar => "不压缩，只打成一个包；照片、视频这类已经压过的最快",
-        _ => "光盘映像，给虚拟机、刻录用；在 Windows 里双击就能打开",
+        ArchiveFormat.Zip => T("哪儿都能直接打开"),
+        ArchiveFormat.SevenZip => T("比 ZIP 小；Windows 11 和 Mac 自带的工具都能打开"),
+        ArchiveFormat.TarGz => T("Linux 和开发者常用"),
+        ArchiveFormat.TarBz2 => T("比 TAR.GZ 小一点、慢一点"),
+        ArchiveFormat.TarXz => T("比 TAR.GZ 小得多，也慢得多"),
+        ArchiveFormat.Tar => T("不压缩，只打成一个包；照片、视频这类已经压过的最快"),
+        _ => T("光盘映像，给虚拟机、刻录用；在 Windows 里双击就能打开"),
     };
 
     /// <summary>这种格式能选的级别（同 mac Format.levels）：TAR、ISO 不压缩没有；bzip2 默认就是 9，没有「更小」。</summary>
@@ -169,9 +169,9 @@ public static class TarArchives
 
     public static string LevelTitle(ArchiveLevel level) => level switch
     {
-        ArchiveLevel.Fast => "更快",
-        ArchiveLevel.Small => "更小",
-        _ => "标准",
+        ArchiveLevel.Fast => T("更快"),
+        ArchiveLevel.Small => T("更小"),
+        _ => T("标准"),
     };
 
     /// <summary>交给 tar 的级别：标准 = 工具默认，不写（同 mac Level.number）。</summary>
@@ -231,7 +231,7 @@ public static class TarArchives
     public static string ArchiveName(IReadOnlyList<string> names, ArchiveFormat format)
     {
         var extension = Extension(format);
-        var stem = names.Count == 1 ? names[0] : "归档";
+        var stem = names.Count == 1 ? names[0] : T("归档");
         while (stem.Length > 1 && (stem + " (99)" + extension).Length > 255)
         {
             stem = stem[..^1];
@@ -290,8 +290,8 @@ public static class TarArchives
 
     /// <summary>一条为什么不算（设置页上的橙字）：带「\」「/」的不认（只认名字）、超过 100 个字的不收；null = 照跳。</summary>
     public static string? SkipProblem(string name)
-        => name.IndexOfAny(new[] { '/', '\\' }) >= 0 ? "只认名字、不认路径"
-            : name.Length > 100 ? "超过 100 个字"
+        => name.IndexOfAny(new[] { '/', '\\' }) >= 0 ? T("只认名字、不认路径")
+            : name.Length > 100 ? T("超过 100 个字")
             : null;
 
     /// <summary>改完拼回去存的那一行（逗号隔开，同 mac）。</summary>
@@ -491,43 +491,43 @@ public static class TarArchives
         bool Has(string text) => errors.Contains(text, StringComparison.OrdinalIgnoreCase);
         if (Has("No space") || Has("not enough space") || Has("disk full"))
         {
-            return "磁盘空间不够了";
+            return T("磁盘空间不够了");
         }
 
         if (extract && (Has("crypto library") || Has("ncrypt")))
         {
-            return "这个包加了密码，这台电脑自带的 tar 解不开这种加密";
+            return T("这个包加了密码，这台电脑自带的 tar 解不开这种加密");
         }
 
         if (Has("codec is unsupported") || Has("external program") || Has("unable to run program") || Has("Can't initialize filter"))
         {
-            return "这台电脑自带的 tar 不认这种压缩方式（Windows 10 自带的只认 ZIP、TAR、TAR.GZ 这几种）";
+            return T("这台电脑自带的 tar 不认这种压缩方式（Windows 10 自带的只认 ZIP、TAR、TAR.GZ 这几种）");
         }
 
         if (Has("Permission denied") || Has("Access is denied"))
         {
-            return "没有权限读写这个位置";
+            return T("没有权限读写这个位置");
         }
 
         if (!extract)
         {
             return Has("Can't open") || Has("Cannot stat") || Has("Couldn't visit") || Has("No such file")
-                ? "有文件读不到（被移走、改了名，或者正被别的程序独占打开着）"
-                : "系统的 tar 没能打包";
+                ? T("有文件读不到（被移走、改了名，或者正被别的程序独占打开着）")
+                : T("系统的 tar 没能打包");
         }
 
         if (Has("Unrecognized archive format"))
         {
             return string.Equals(suffix, ".rar", StringComparison.OrdinalIgnoreCase) && !caps.AtLeast(3, 4)
-                ? "这台电脑自带的 tar 太旧，解不开新版的 RAR（RAR5）"
-                : "不是压缩包，或者是这台电脑自带的 tar 不认的格式";
+                ? T("这台电脑自带的 tar 太旧，解不开新版的 RAR（RAR5）")
+                : T("不是压缩包，或者是这台电脑自带的 tar 不认的格式");
         }
 
         if (Has("Truncated") || Has("Premature end") || Has("unexpected end") || Has("Damaged"))
         {
-            return "压缩包不完整，可能没下载完";
+            return T("压缩包不完整，可能没下载完");
         }
 
-        return string.Equals(suffix, ".rar", StringComparison.OrdinalIgnoreCase) ? "压缩包可能坏了，或者加了密码（RAR 的密码这里解不开）" : "压缩包可能坏了";
+        return string.Equals(suffix, ".rar", StringComparison.OrdinalIgnoreCase) ? T("压缩包可能坏了，或者加了密码（RAR 的密码这里解不开）") : T("压缩包可能坏了");
     }
 }
