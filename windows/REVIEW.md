@@ -259,6 +259,78 @@
   蓝牙的三个账（`BluetoothSnoozeHeld`、`…OffAt`、`…OnAt`）不导出、不同步。`SettingsSyncTests`：Shared 98 → 102、C 组 21 → 22，`MacKeys` 加那 4 个、`MacLocalKeys` 加反向、四条边、两个 `feature.*`（**现有断言只改了条数，是这一版加了键**）。
 - **要你们做**：`SettingsSyncTests`、`SettingsIndexTests` 过；`--sync-settings-probe` 里 `SettingsSyncFields.Missing` 是空的；和 mac 0.10.6 同一个同步文件夹改一下平滑程度，另一边跟上（手测 2474）。
 
+## PLAN-v32（插件「App 快捷键」、启动器搜前台程序的菜单项，2026-12-06）
+
+方案在 `PLAN-v32.md`（§1 清单 A1–A6、L1–L2，§2 替用户定的 12 条，§3 不跟的，§4 更新日志）。用户：「继续查找，继续对齐 macOS，直至全部完成。你可以开启多个会话」。
+**审查方在 Mac 上写的，一行没编译、没跑单测、没上机**；分支 `claude/win-v32-shortcuts-f4e5f1`（起点 `claude/win-align-fc540b`），进 0.6.0，手测 2480–2509。
+你们的活：编译、修编译错、`dotnet test`、AOT 零警告，照下面各条「Windows 那边要先核对的」先看，再走手测。已经变基到并了 PLAN-v30、v31、v34、v35 的 `claude/win-align-fc540b`（`daf96b53`）：
+四个插件并存（保持唤醒、睡眠关蓝牙、平滑滚动、App 快捷键）；全局动作 `appShortcuts` 接在晾衣绳后面；`SettingsSyncTests` 的条数是合过的 Shared 107、C 组 27（这条加了 appShortcutsHold、appShortcutsDelay 和 AppShortcutsHoldKey、feature.appShortcuts）；
+`Shell/FeatureIcons.cs` 在 Mac 上重新生成过（32 个，这条多了 `icons/feature/kitty.app.shortcuts.svg`）。
+
+### R142（A1–A4、L1）App 快捷键和菜单项搜索的纯函数 → 待核验（审查方写的、没编译）
+
+- **mac**：`AppShortcuts/AppShortcuts.swift`、`ModifierHold.swift`、`MenuShortcuts.swift` 的还原 / 收拾标题、`AppShortcutsView.swift` 的 `AppShortcutsModel` / `AppShortcutsLayout`、
+  `Launcher/MenuSearch.swift`；单测 `AppShortcutsTests.swift`、`MenuSearchTests.swift`。
+- **写了什么**：`Core/AppShortcuts.cs`——`HoldKey` / `HoldKeys`（四个键、0.6 / 1 / 2 秒、认不出的按 Ctrl / 1 秒、Raw Input 的虚拟键 → 修饰键）、`ModifierHold`（同 mac 的状态机，多一个 `Interrupt`：按了普通键）、
+  `MenuShortcut` / `MenuReading`、`MenuText`（经典菜单「&Save\tCtrl+S」拆标题和快捷键、去助记符（含「(&F)」）、去「…」、快捷键写法统一成「Ctrl+Shift+S」（认 Strg / Umschalt / Maj、两段式）、拆修饰键和主键、两路去重）；
+  `Core/AppShortcutsLayout.cs`——分组、各行（子菜单小标题）、栏宽、`Make` / `Fitting` / `Flow`（照 mac 逐行搬，尺寸换成 DIP：行高 24、栏宽 220–320、顶上一行 48）、搜索（拼音）、按修饰键筛、
+  留住时按的组合（`Candidates`、`EditsText`）；`Core/MenuSearch.cs`——启动器的行、`Matched`、`Place`；`LauncherKind.MenuItem`（**加在枚举最后**）。
+  `KittyTools.Tests/AppShortcutsTests.cs` 17 条（mac 的期望值，符号换成 Windows 的写法；排版那几组数在 Mac 上用同一套算法、Windows 的尺寸跑过一遍：13 寸屏 117 条五栏放得下、214 条五栏要滚）。
+- **Windows 那边要先核对的**：`MenuLine` 是带静态工厂的 `record struct`（`Heading` / `Submenu` / `Row`，`Flag` 一个字段两用：组名的「续」、行的「在子菜单里」）；`Assert.AreEqual` 比三元组 `(string, string, bool)`；
+  测试里本地函数带 `params HoldKey[]`；`MenuSearchKey.For` 的拼音（`Pinyin.For` 返回可空元组）。
+- **要你们做**：`AppShortcutsTests` 全过（对不上先查 C#：期望值是照 mac 搬的）；`SettingsSyncTests`、`SettingsIndexTests` 照旧全过。
+
+### R143（A1 A4）读菜单、执行一项 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`AppShortcuts/MenuReader.cs`。经典菜单：`GetMenu` + `GetMenuItemInfoW`（自己声明的 `MenuItemInfo` 结构，两遍：先要长度、再给缓冲），不发消息；没有经典菜单、又不是浏览器类窗口时走 UI Automation：
+  `ElementFromHandle` → 广度优先往下 4 层、最多问 300 个元素找第一个 `MenuBar`（跳过 AutomationId 是 `SystemMenuBar` 的，不进 Document / Edit / List / Tree / DataGrid / Table / Text / Image），
+  再一层层 `FindAllBuildCache(TreeScope_Children)` 读 Name、ControlType、AcceleratorKey（「菜单」容器那一层穿过去）。线程池上、MTA、`IUIAutomation2` 的两个超时；整次 1 秒（`Task.WhenAny`）。
+  执行：经典菜单按位置一级级找回去、标题和命令号对得上，先 `SendMessageTimeout` 发 `WM_INITMENU`、各级 `WM_INITMENUPOPUP`（300 ms、ABORTIFHUNG），灰着的不执行，再 `PostMessage(WM_COMMAND)`；
+  UIA 的按位置找回去、名字对得上，`GetCurrentPattern(UIA_InvokePatternId)` → `IUIAutomationInvokePattern.Invoke`。以管理员身份运行的程序直接说用不了。
+- **Windows 那边要先核对的**：
+  - `MenuItemInfo` 的布局：x64 / ARM64 上 `sizeof` 应是 80（`MENUITEMINFOW`：5 个 UINT、对齐、HMENU、两个 HBITMAP、ULONG_PTR、LPWSTR、UINT、HBITMAP），`cbSize` 不对整个调用失败；
+  - CsWin32 生成的名字：`UIA_CONTROLTYPE_ID.UIA_MenuBarControlTypeId` / `UIA_MenuItemControlTypeId` / `UIA_MenuControlTypeId` / `UIA_DocumentControlTypeId`…、元素上的 `CachedControlType`、`CachedName`、
+    `CachedAcceleratorKey`、`CachedAutomationId`（同 ElementFinder 的 `CachedBoundingRectangle`，是属性）、`IUIAutomationInvokePattern.Invoke()`——`NativeMethods.txt` 末尾加了 `IUIAutomationInvokePattern`、`UIA_CONTROLTYPE_ID`；
+  - `ReadAsync` / `PressAsync` 是写在 `unsafe partial class` 里的 async（同 `SearchIndexStatus`）；指针都在同步的小方法里（`RootOf`、`ExeOf`、`ClassOf`），async 的方法体里没有指针——编译器还是不让就把这几个挪到不带 unsafe 的分部类里；
+  - `PInvoke.PostMessage(HWND, uint, WPARAM, LPARAM)`、`GET_ANCESTOR_FLAGS.GA_ROOT`；`WM_INITMENUPOPUP` 的 lParam 低位是子菜单在父菜单里的位置；
+  - 发 `WM_INITMENUPOPUP` 会不会让有的程序真的把菜单画出来（不该：只是更新状态）——在 Notepad++、7-Zip 上看一眼（手测 2486 2500）。
+- **要你们做**：手测 2482、2486、2496–2501；有经典菜单的程序读出来的条数和它菜单里看到的对一下；UIA 那一路至少一个 WinForms 或 Qt 程序（KeePass、VLC、qBittorrent……哪个都行，装之前先问用户）。
+
+### R144（A2–A6）按住、面板、插件和设置 → 待核验（审查方写的、没编译）
+
+- **写了什么**：
+  - `AppShortcuts/AppShortcutsHost.cs`：插件起停（`ShellRuntime` 启动时、`ApplyFeatures`、设置存了之后 `Apply`）；订 `ModifierTapListener.RawKey`（只在添加着、「按住一个键叫出来」开着时）；
+    修饰键喂 `ModifierHold`、普通键 `Interrupt`；开始按住时挂低级鼠标钩子（内部类 `MouseWatch`，照 `Translate/OutsideClickHook` 的写法）：鼠标键 / 滚轮 / 挪出 30 DIP 当场 `Cancel`；0.3 秒起 `MenuReader.ReadAsync`，到点再确认（`Holding`、`Allowed`）；
+    弹出来后钩子换成「点在面板外面就收」；按的是 Alt / Win / Shift 时弹出来那一刻 `Keyboard.TapUnassigned()`（vkE8）；`Toggle`（全局动作、托盘、主界面、启动器）、`Press`（执行 + 底部提示）、`MenuTarget`（启动器用）。
+  - `AppShortcuts/AppShortcutsWindow.cs`：面板（见 PLAN §1 A3 A4）；按住弹出 = `WS_EX_NOACTIVATE` + `ShowWindow(SW_SHOWNOACTIVATE)`，点面板（不是点在行上）= 去掉不激活、`Activate` + `Foreground.Restore(_hwnd)`、焦点进搜索框；
+    `PreviewKeyDown` 在根上分发；栏宽用一个不上屏的 `TextBlock.Measure` 量（量出 0 时退回 `AppShortcutsLayout.Estimate`）；各栏 `Motion.FadeIn` 依次淡入；读屏用 UIA 通知事件。
+  - 接线：`Feature.AppShortcuts`（插件、键 `appShortcuts`、卡片两行、启动器里的词）、`HotKeyActions.AppShortcuts`（**`DefaultHotKeys` 表最后**）、`ActionSections` 新的一节、`SettingsSidebar.PluginPages`、
+    `SettingsIndex`（`appShortcuts.hold` / `.key` / `.delay`，id 同 mac）、`Settings`（`AppShortcutsHold` / `AppShortcutsDelay` / `AppShortcutsHoldKey`）、同步表（前两个和 mac 互认、后一个和插件开关在 C 组）、
+    `SettingsSyncFields`、`ArchiveService`（`appShortcutsHold`、`appShortcutsDelay`、Windows 自己的 `appShortcutsWinHoldKey`）、`Settings/SettingsWindow.AppShortcuts.cs`（三行 + 移除插件）、
+    `SettingsWindow.cs`（侧栏 Pages、页的搜索词、BuildPage、快捷键页一节、家族色和图标）、全部插件那张卡的色块按各插件自己的图标（v31 的那一行）、
+    `ShortcutsSheet`（一类一组）、`LauncherActions`（「显示 App 快捷键」一行；「添加…插件」那一行的图标表里加了 appShortcuts，家族色走 v31 的「插件的键就是家族名」）、
+`KindTile`（「添加…插件」那一行的图标改成走 `LauncherActions.GlyphOf`：原来一律保持唤醒的图标，v31 的两个插件也跟着对了）、`Theme.Family.For`（`appShortcuts` → 键盘橙）、`SettingsUi` 页头的家族色、
+    `HotKeyBlocker.LastAppWindow`（新的只读属性）、`FeatureIcons.AppShortcuts`（生成的）。
+- **Windows 那边要先核对的**：
+  - Raw Input 给的修饰键虚拟键：Ctrl / Alt / Shift 是不分左右的 0x11 / 0x12 / 0x10，Win 是 0x5B / 0x5C（`HoldKeys.FromVirtualKey` 两种都认）；左右两个 Ctrl 一起按、松开一个时 `Held` 里就没了（ponytail，同连按两下）；
+  - `AppShortcutsHost` 是 `unsafe partial class`，`RunAsync` / `Perform` / `Toggle` / `Press` 是 async，方法体里没有指针（`(IntPtr)front.Value` 都在同步方法里）；
+  - 第一次露出就是 `SW_SHOWNOACTIVATE`（没 `Activate` 过）时内容画不画得出来（复制即译的浮窗也是这么出的）；点不激活的面板后 `Activate()` 能不能拿到前台（用户刚点过，应当能；拿不到时 `Foreground.Restore` 会补一下 Alt）；
+  - `TextBlock.Measure` 不上屏量字准不准（不准就让栏宽偏窄、标题截断，退回估算也行）；
+  - vkE8 真能拦住松开 Alt 选中菜单栏、松开 Win 开开始菜单、Shift 切输入法（AutoHotkey 的 MenuMaskKey 同一招）——手测 2491 2492；
+  - 低级鼠标钩子装在 UI 线程上，UI 线程卡住超过 `LowLevelHooksTimeout` 时系统会跳过它（只在按住的那一两秒、面板露着时装着）；
+  - `SettingsWindow.AppShortcuts.cs` 里两张卡在开关的回调里用（先声明成 null、后面赋值）；`Anchor` 的三个 id 在 Settings 源码里各出现一次（`SettingsIndexTests.EveryItemIsAnchoredOnce`）。
+- **要你们做**：编译、AOT 零警告；空闲 CPU 照旧为 0（插件添加着、不按键时只有 Raw Input 在听，已经因为连按两下 / 片段展开订着的话不多一份）；内存探针对比（面板用时才建、收起后清空内容）；
+  浅色、深色、高对比度各截一张面板；手测 2480–2502。
+
+### R145（L1 L2）启动器搜前台程序的菜单项 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`Launcher/LauncherModel.Menus.cs`（对着 `OverlayHost.PasteTarget`，第一次要搜时取；够 2 个字才读，读到的留半分钟，读的时候先用上一回的、读完 `Search` + `ResultsChanged(null)` 重画；
+  收起半分钟后丢掉；Enter：`Close()` 再 `AppShortcutsHost.Press`）；`LauncherModel.cs` 只加了四处：`PrepareForShow` / `DidHide` 各一行、`Assemble` 最后拼结果改成 `MenuSearch.Place(ordered, menus, tail)`、`Execute` 一个 case；
+  `LauncherPanel.xaml.cs` 菜单项行首取那个 exe 的图标；`KindTile`（键盘橙、App 快捷键图标）、`PanelFooterText`（种类「菜单项」、动词「执行」）。
+- **Windows 那边要先核对的**：`LauncherKind.MenuItem` 加在最后，几处 `switch` 都有默认分支（`LauncherUsage.KindText` 落到默认，但菜单项不记使用、不会写进去）；
+  `OverlayHost.PasteTarget` 在第一次搜的时候已经是这次呼出前的前台（`ShowOverlay` 先记前台再建面板）；读完重画时选中还在原来那一行（菜单项不会排在第一行）。
+- **要你们做**：手测 2503–2507；启动器打字时没有卡顿（读菜单在线程池上，日志 `app-shortcuts.read … ms=`）。
+
 ## PLAN-v34（顶部胶囊的活动：录制计时、提醒倒数、正在播放，2026-12-06）
 
 方案在 `PLAN-v34.md`（§1 清单 A1–A10，§2 替用户定的 10 条，§4 更新日志）。用户在拍板页 https://claude.ai/artifact/DD9ngF2bzEQUBYPwsSm542 选了「全部按推荐」，D3 = 现在做这三样活动、只在提示在屏幕顶部时挂。
