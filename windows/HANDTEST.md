@@ -2280,3 +2280,49 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
 2668. **中文界面没变**：选回简体中文重开，托盘菜单、设置窗外框、通用页逐项和 0.5.0 比（截图对着看）：字、顺序、色块颜色一样；只多了「语言」一行。
       同步、备份那两行的「12 分钟前」「11月3日」「今天 09:12」照旧。
 2669. 英文界面浅色、深色、高对比度各看一眼通用页和侧栏：长一点的英文（Backup, Export & Import、Screenshot & Recording）不被截断到看不懂；截不下的记下来（交给 B / C 换短说法）。
+
+## PLAN-v37 D：截图、录制的英文（2710–2729）
+
+审查方在 Mac 上写的，没编译（`REVIEW.md`「PLAN-v37」R180–R183）。先照 2660 用 `$env:KITTY_LANGUAGE = "en"` 起 Dev 版（或在 设置 › 通用 › Language 选 English 重开），
+英文的每一条看完后，去掉环境变量（或选回简体中文）再走一遍同样的步骤，**中文界面应该和上一版一模一样**（只有 2711 说的那一个空格）。截图、录屏都只对着自己开的测试窗口做。
+
+2710. **框选（英文）**：按截图键：顶部提示条「Drag to select (hold Space to move) · Click a window to capture all of it · Double-click to copy · D for previous area · Esc to cancel」（没截过图时没有 D 那段）；
+      开着「识别元素」时中间是「Click to select · Scroll to resize · Tab for windows only」，按 Tab 之后「Click a window to capture all of it · Tab for elements」。窗口窄时按段折行，「Esc to cancel」不被裁掉。
+2711. 接着 2710 框一块：提示条变成「Enter to copy · Ctrl+S to save · 1–0 to annotate · S for scrolling capture · R to record · Esc to cancel」；在 设置 › 快捷键 把「存储」清掉再截：没有 Ctrl+S 那段。
+      **中文**同样的地方：「拖动框选（按住空格平移） · 单击窗口截整窗 · …」——「平移）」后面的「·」前多了一个空格，别的字和以前一样。
+2712. 工具栏悬停（英文）：十个工具「Rectangle (1)」…「Spotlight (0)」；Crop (X)、Undo (Ctrl+Z)、Redo (Ctrl+Y)、Capture Text and Copy (O)、Translate (T)、Scrolling Capture（括号里「S down · Shift+S up · A auto-scroll」）、
+      Record Screen (R)、Pin to Screen (P)、Save (Ctrl+S)、More Save Options (Ctrl+Shift+S)、✕「Cancel (Esc)」、✓「Copy (Enter · Ctrl+C · double-click the selection)」。点 ▾：「Save to “<文件夹>”」「Save As…」。
+      右键随便一颗钮：「Change Shortcut for “Rectangle”…」→ 顶部「Press a new key for “Rectangle” (Esc to cancel)」；按 Esc：「Unchanged」；按 Q：「“Rectangle” changed to Q」（讲述人同样念）；按 Enter：橙字说这个键另有用处（英文）。改回来。
+2713. **样式托盘（英文）**：选矩形：色点悬停 / 讲述人「Pink」「Red」…「Black」「White」，吸管「Pick a color from the screenshot」→ 顶部「Click a point in the screenshot to pick its color; Esc to cancel」→ 点一下「Picked #RRGGBB」；
+      三档粗细「Thin / Medium / Thick」、选项「Outline / Filled」。文字：「A−」悬停「Smaller text (Ctrl+-)」、数字读屏「Font size」、「Plain / Outline / Fill」。打码：「Blur / Pixelate」、强度「Low / Medium / High」、「Auto」钮悬停「Auto Blur: phone numbers, …」。
+2714. **自动打码（英文）**：截一块带手机号、邮箱的测试页面，打码工具点「Auto」：顶部先「Looking for phone numbers, emails, card numbers, and ID numbers…」，再「Blurred 2 areas」（只有一处时「Blurred 1 area」）；空白处再点：「No phone numbers, … found」。
+2715. **尺寸胶囊（英文）**：悬停宽度「Width in pixels; click to type」，点了输入框读屏「Width in pixels」；比例钮悬停「Lock the selection’s aspect ratio」，菜单第一项「Freeform」、后面 1:1…；选 16:9：讲述人「Ratio locked to 16:9」，选回 Freeform：「Ratio unlocked」；
+      在宽度里输一个数回车：讲述人「Selection 800 × 450」。
+2716. **录屏模式（英文）**：框选里按 R：讲述人「Switched to screen recording. Press Enter to start.」；录制条四个钮悬停「System Audio: On / Off」+ 第二行说明、「Microphone: …」、「Show clicks: …」、「Show keystrokes: …」；
+      开始钮悬停「Start recording (Enter · double-click the selection; 3-second countdown)」（倒数设成 0 时没有括号后半）。有标注时按 R：顶部「Screen recordings can’t include annotations. Undo them first, or press Esc to exit. · Esc to exit」。
+2717. **截图翻译盖回（英文）**：开着「截图翻译时把译文盖回截图上」，框一块英文 / 中文混排的测试页按 T：顶部「Translating… 1/3」→「Replaced with translation」；放不下时卡片标题「2 translated paragraphs that didn’t fit」、
+      右上三颗钮「Show original / Copy translation / Close」，点「Show original」：顶部「Showing the original」、钮变「Show translation」。框选改大一点：「The selection changed. Switched back to the original.」
+2718. **截图历史（英文）**：托盘 › Screenshot & Recording › Screenshot History：窗口标题「Screenshot History」、筛选「All / Screenshot / Scrolling Capture / Recording」（按数字键 1–4 照旧切）、搜索框「Search」（讲述人「Search Screenshot History」）、
+      分组头「Today」「Yesterday」「Dec 3」、去年的「Dec 31, 2025」；底下一行「12 items · Kept for 30 days」（只有 1 条时「1 item · …」）、右下「Clear History…」。
+2719. 接着 2718：选一张截图：右边「Saved to <文件夹>」或「Not saved as a file」、「2 annotations」「Pinned」；操作列「Edit Annotations Enter / Copy Ctrl+C / Save Ctrl+S / Save As… / Share… / Pin to Screen / Capture Text and Copy / Show in File Explorer / Delete…」；
+      Ctrl 多选三张：「3 items selected」、底下「3 screenshots · … in total」（混着录屏时「2 screenshots · 1 screen recording · …」）、操作「Copy 3 Items / Save 3 Items / Show in File Explorer / Delete 3 Items…」。
+      点「Delete 3 Items…」：标题「Delete 3 Items?」、正文英文、按钮「Delete / Cancel」——点 Cancel。搜一个没有的词：「No matches」「Try another keyword, or switch back to “All”」。
+2720. **钉图（英文）**：钉一张：悬停右上「Opacity」「Close Pin」；右键「Copy / Capture Text and Copy / Translate / Save to “…” / Save As… / Share… / Opacity 100%… (Alt+Scroll) / Zoom In / Zoom Out / Actual Size / Close」；
+      在钉图上选字（开着「钉图能选字」）再右键：多「Copy Selected Text / Translate Selected Text / Word Lookup / Search <引擎> for “…”」。点 Copy：提示「Copied pin」。
+2721. **角落缩略图（英文）**：截完一张（「截完图放哪」= 角落）：悬停卡片「Copy / Save / Edit Annotations / Pin to Screen / Close」；右键「Copy / Save / Share… / Edit Annotations / Pin to Screen / Open / Show in File Explorer / Show in History / Close」。
+      存一张后卡上「Saved」；提示「Saved screenshot」+ 文件名「Screenshot 2026-12-07 10.12.30.png」（**英文界面存的文件名前缀是 Screenshot**，中文界面是「截图」）。
+2722. **长截图（英文）**：框选后按 S：面板标题「Scrolling Capture」，状态行「Scroll the selection, or click ▶ to auto-scroll; Enter to finish, Esc to discard」；▶ 悬停「Auto-scroll」/「Stop auto-scroll」，速度「Slow / Normal / Fast」（讲述人「Auto-scroll speed: Normal」）；
+      高度读数「1234 px tall · 800 wide」；滚到底：「Reached the bottom. Enter to finish, Esc to discard」；按一次 Esc：提示「Press Esc again to discard this long image」「2400 px stitched so far; Enter to finish」。
+2723. **长图标注（英文）**：长截图面板点「Annotate」：窗口标题「Kitty Tools Long Image Annotation」，底下提示「Enter to copy · Ctrl+S to save · 1–0 to annotate · X to crop · Ctrl+= / Ctrl+- to zoom · Space-drag to pan · Esc to close」；
+      Ctrl+= 一下：「Zoom 125% · Ctrl+0 fit width · Ctrl+1 actual size」；点裁剪：「Drag over the part of the long image to keep and release to crop; Esc to cancel」；画一笔再 Esc：「Press Esc again to discard these annotations」。
+2724. **晾衣绳和延时截图（英文）**：「截完图放哪」= 晾衣绳，截两张：卡片讲述人「Screenshot, on the Clothesline. Click to copy, double-click to edit annotations.」，叉悬停「Take down (it stays in Screenshot History)」，右键里「Save All (2 Images)」「Delete from History…」。
+      托盘 › 延时截图：进度条标题「Timed Screenshot」、「Screenshot in 3 seconds · Esc to cancel」、按钮「Capture Now / Cancel」；点 Cancel：「Timed screenshot canceled」。
+2725. **录屏（英文）**：框一块按 R、Enter：倒数「Starts in 3 seconds」（讲述人「Recording starts in 3 seconds; click to start now」）、「✕ Cancel」；录着：「✕ Discard / Pause / ■ Stop」，声音图标悬停「System Audio」「Microphone (not recording)」；
+      提示「Recording the screen」「Press Alt+R or click “Stop Screen Recording” in the tray to finish」。点 Pause：钮变「Continue」、读屏「Resume Screen Recording」。
+2726. 接着 2725：录着时把测试用的 USB 麦克风拔掉：录制条上橙字「Microphone disconnected」、麦克风图标变橙（**英文界面也要变橙**：这里改成拿同一种语言的词认）；停止：提示「Screen recording saved」+ 文件名「Screen Recording 2026-12-07 10.20.00.mp4」
+      （中文界面是「录屏 …」）；有一路断过时另有「This screen recording doesn’t have complete audio」，第二行是那句备注。
+2727. **录音（英文）**：按录音键：控制条「Ready」、「Start」、来源钮讲述人「System Audio: not recording; click to switch」/「Microphone: recording; click to switch」、「✕ Close」；点 Start：计时、「Pause / Stop」、「✕ Discard」→ 点一下变「Click Again to Discard」；
+      停止：「Audio recording saved」+「Audio Recording 2026-12-07 ….m4a」。不出声 5 秒：「No sound detected」。
+2728. **转 GIF / 压缩（英文）**：角落视频卡右键「Convert to GIF (10 fps, 800 px Long Side)」：进度「Converting to GIF」「10 fps, 800 px long side · 37%」带 Cancel，完成「GIF ready」；「Compress (to 60% or Less)」：「Compressing screen recording」「Target: 60% of the original or less · 52%」，
+      完成「Compression finished」「12.3 MB (48% of the original) · <原名> 压缩版.mp4」——**压缩出来的文件名照旧带中文「压缩版」**（拿它认压缩版，永远不翻，同 mac）。
+2729. **中文回归**：选回简体中文重开，2710–2728 里看到的地方抽几处（提示条、截图历史、录制条、录音控制条、转 GIF 的进度）和上一版比：字一样；存下来的文件名照旧「截图 …」「录屏 …」「录音 …」。

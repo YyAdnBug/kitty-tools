@@ -602,6 +602,63 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 - 文档：`PLAN-v37.md`（整版方案、B–E 的分工和约定、A 的清单）、这一节、HANDTEST 2650–2669、MAC-DIFF「英文界面」、AGENTS「顺序」37。
 - **要你们做**：B–E 并进来之前，A 先单独核验过（编译、单测、2650–2669），B–E 各节的核验在它们自己那一节。
 
+### D（R180–R183，手测 2710–2729）截图、录制的英文
+
+分支 `claude/win-v37d-capture-bb2941`（起点 A 的 `4d884dcf`），审查方在 Mac 上写的，**没编译、没跑单测、没上机**。英文都在 `KittyTools.Core/L10n/L10nTable.Capture.cs`（约 310 条；mac 表里已经有、英文也合适的没再写）。
+`--scan KittyTools/Screenshot KittyTools/Recording` 剩下没包的只有自检用的示例文字（`标注 5b`、`电话 138 0013 8000`、`Kitty Tools 录屏测试图案`、RecordingProbe 的 report.md……）、排版量字用的 `Ag国`、日志和给开发者看的异常，收尾的漏网检查要把它们放进白名单。
+D 没动共用大文件（`Settings*`、`SettingsIndex`、`HotKeyDefaults`、`TrayMenu`、`Feature`……）。
+
+### R180（P1）截图框选遮罩和截图的 Core → 待核验（审查方写的、没编译）
+
+- **做了什么**：
+  - `SelectionOverlayWindow*.cs`（七个）：窗口标题、工具栏和 ▾ 菜单、悬停提示（带键的用 mac 显式键 `shot.keyTip`「{0}（{1}）」）、样式托盘（色名 `T("{0}色", T(色))`、粗细 / 选项 / 字号、吸管、自动打码）、尺寸胶囊和比例菜单、
+    录制条的四个开关（`T("{0}：开", name)`）、改键（右键菜单、顶部提示、播报）、自动打码、截图翻译的卡片和顶部提示、各种 `RefuseWipe` / `Announce`。
+  - **顶部提示条**（`DrawHint`）照 mac `hintParts`：一段一段查表、用「 · 」连；带键的段整段带参数（`T("{0} 存储", key)`、`T("{0} 上次区域", key)`），所以中文里「拖动框选（按住空格平移）· 单击…」的「·」前**多了一个空格**（拆段的代价，截图比对这一处会变）。
+  - Core：`ShotKeys.Problem` / `Tip`、`ShotHistoryRules`（种类名、底下那一行 `CountLine`、多选摘要 `Summary` 改成每种一整句带单复数、天分组 `DayTitle` 写成格式项 `{0:M 月 d 日}` → `{0:MMM d}`）、`ClotheslineLayout.Title`、
+    `SelectionChrome`（比例「自由」、译文卡片的标题和提示）、`ScrollPacer` 三句（const → 属性）、`ShotFileFormat.TypeTitle`、`RecorderRules.FileName`。
+  - **静态表照旧存中文、显示时 T**：`ShotKeys.All[i].Title`、`AnnotationKinds.Title` / `OptionTitles` / `WeightTitles`、`AnnotationPalette.Titles`、`SelectionChrome.Ratios`（单测按中文断言的都没动）。
+  - **文件名跟着存的那一刻的语言**（同 mac）：截图「截图 日期」→ `L10n.Id("shot.fileName", "截图")`（Screenshot，收进 `ScreenshotOutput.FileStem` 一处）；录屏 / 录音 `record.fileName.screen` / `.audio`（Screen Recording / Audio Recording）。
+    「 压缩版」后缀**永远不翻**（`CompressionRules`，压缩版靠它认）。
+- **Windows 那边要先核对的**：
+  1. `T("{0:M 月 d 日}", date)`、`T("{0}，{1:M 月 d 日 HH:mm}", …)`：zh-CN 下自定义格式里的「月」「日」原样输出，`ShotHistoryTests` 的「10 月 24 日」「2025 年 12 月 31 日」照旧过；英文 `{1:MMM d} {1:t}`。
+  2. `SelectionOverlayWindow.ShotKeys.cs` 的 `ShotTip`：`"scroll"` 那一支改成 `string.Join(…) is { Length: > 0 } keys ? L10n.Id(…) : tip`（switch 表达式里的模式变量），中文和以前一样「长截图（S 向下 · Shift+S 向上 · A 自动滚）」。
+  3. `DrawHint` 的 `Part(id, Func<string, string>)`：局部函数 `Key(string)` 和 lambda 参数 `key` 同名不同大小写，编译不冲突。
+  4. `AnnotationKinds.WeightTitles(kind).Select(title => T(title)).ToArray()`：`T` 在 lambda 里是 `Loc.T`（没有泛型参数叫 T 的地方）。
+- **要你们做**：`KITTY_LANGUAGE=en` 走 2710–2717；中文截图逐张和上一版比（只该变提示条那一个空格）；英文截框选（有选区、没选区、认元素、录屏模式）、样式托盘（文字 / 打码）、尺寸胶囊，推 `windows-shots` 的 `0.6.0-v37d/`。
+
+### R181（P2）截图历史、钉图、长截图、长图标注、角落卡、晾衣绳 → 待核验（审查方写的、没编译）
+
+- **做了什么**：`ShotHistoryWindow`（筛选按下标认、字只管显示；右边操作和右键菜单、两个确认框、多选、各种提示）、`LongAnnotateWindow`（工具栏、样式行、提示行一段一段、出图 / 存回 / 识字的提示）、
+  `PinWindow`（右键菜单、选字后的菜单、透明度、钉不上的原因）、`ScreenshotCard`（角落卡的钮和右键）、`ScreenshotSession`（截不成、上次区域、长截图、识字、截图翻译的提示；切录屏不成的四个原因；`SpanRefusal` const → 属性）、
+  `ScreenshotOutput`（存储 / 另存为 / 拷贝的提示；`CopyPngAsync` 的 `title` / `source` 默认值改成 `null`，没给就按现在的语言取「已复制截图」「截图」）、`ScrollPreviewPanel` / `ScrollingCapture` / `ScrollHeightReading`（长截图面板和状态行，速度「标准」用 mac 的 `shot.scrollSpeed.normal`）、
+  `Clothesline` / `ClotheslineCard`、`DelayedShot`（`Title` const → 属性）、`ShareSheet`、`OcrService`、`ScreenshotTranslator`（`Failure` 的字会显示给人看，包了）。
+- **Windows 那边要先核对的**：
+  1. `CopyPngAsync(…, string? title = null, string? source = null, …)`：调用方按位置传字的（`PinWindow` 传 `T("已复制钉图")`、`L10n.Id("shot.pin.name", "钉图")`）照旧对得上；`CopyFileProbe` 传的中文字面量和它自己比，测试档照旧过。
+  2. 剪贴板历史里截图条目的「来源」是记下那一刻的语言（Screenshot / Screenshot History / Pinned screenshot）：C 那边要是拿来源名认东西（图标、筛选），告诉审查方。
+  3. 截图历史导出用的临时文件名 `{ShotHistoryRules.Title(kind)} {日期}` 跟着语言变：同一条换了语言会另写一份（旧的那份启动时清），不影响拖出去的结果。
+- **要你们做**：走 2718–2724；英文截截图历史（网格、空状态、右边一列、多选、删除确认）、钉图右键、角落卡右键、长截图面板、长图标注，推 `windows-shots` 的 `0.6.0-v37d/`。
+
+### R182（P2）录屏、录音、录制条、转 GIF、压缩 → 待核验（审查方写的、没编译）
+
+- **做了什么**：`RecordingHud` / `AudioHud`（钮、读屏名、来源图标的「在录 / 不录 / 断了」、倒数）、`RecordingHost` / `AudioHost` / `RecordingCountdown`（开始、停止、放弃、保存、停在半路的提示）、`GifService` / `CompressionService`（进度和结果）、
+  `AudioCaptureSet`（两路声音的备注，几句并一句改用 `L10n.Clauses`；`MicrophoneFallbackText` const → 属性）、`WgcRecorder` / `GdiMp4Recorder` / `AacAudioWriter` / `AudioRecorder` / `WasaCapture`（录制线程交上来、显示在「没能开始录屏 / 录音」下面的出错原因）。
+  录屏 / 录音窗口标题用 mac 的名词显式键 `record.noun.screen` / `.audio`。
+- **录制条认「哪一路断了」**：原来拿备注里的「系统声音」「麦克风」比（`problem.Contains("系统声音")`），备注现在按界面语言写，改成拿同一种语言的 `T("系统声音")` / `T("麦克风")` 比、不分大小写（英文 System audio disconnected 对 System Audio）；
+  `// ponytail:` 写了上限（备注改说法就认不出来，到时候给 `AudioCaptureSet` 加两个标记）。
+- **Windows 那边要先核对的**：
+  1. `T(…)` 在录制线程上调（`AudioCaptureSet.Poll`、`WgcRecorder` 的启动错误）：`L10n.Translate` 读 `IsEnglish` 和 `Lazy` 建的表（线程安全）；只有查不到时的 `Missing` 记账用了普通 `HashSet`，测试档才接，碰上了也只是少记一次日志。
+  2. `T("{0:F1} MB（原来的 {1}%）· {2}", …)`、`T("…（0x{0:X8}）", ex.HResult)`：格式项写在键里，中文输出和原来的插值一样。
+- **要你们做**：走 2725–2729；英文截录制条（录着、暂停、断了一路）、录音控制条（待录、录着）、倒数，推 `windows-shots` 的 `0.6.0-v37d/`。
+
+### R183（P3）和别的区的约定、没做的 → 待核验
+
+- **给 B**：设置 › 快捷键「截图时」两组（`SettingsWindow.ShotKeys.cs`）和速查表（`ShortcutsSheet.cs`）显示 `entry.Title` 时要写 `T(entry.Title)`（D 没动这两个文件）；`ShotKeys.Problem` 已经在 Core 里包好了，`GlobalBindings()` 传进来的名字原样放进句子。
+- **别的区也用到、D 已经写了英文的键**（并的时候别再写一条，五区不许重复）：`剪贴板被别的程序占着`、`剪贴板被别的程序占着，稍后再试`、`已复制识别的文字`、`没能打开`、`没能拷贝`、`移到回收站`、`已移到回收站`、`没能移到回收站`、`没有权限`、`未知原因`、
+  `没装中文识字组件`、`设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别`、`显示点按`、`显示按键`、`正在压缩`、`录屏已保存`、`已清空截图历史`、`Alt+滚轮`、`共 {0}`（也记在共用笔记 `v37d-capture.md`）。
+- **D 没碰、留给主会话分的**：`Shell/NoticeActivities.cs`（顶部胶囊的录制计时 / 正在播放卡片：「录屏中」「下一个活动」……）、`Core/CapsuleActivity.cs`（胶囊两边「4小时」「42分」，mac 有 `island.wingHours` / `island.wingMinutes`）——§2 的表里没写归谁。
+- **不翻的**：截图自检的示例文字、`RecordingProbe` / `AudioWavProbe` 的报告、测试图案窗口标题、日志、`NotSupportedException` 这类给开发者看的。
+- **要你们做**：`L10nTests` 全过（D 的表已按它的几条用脚本核过：占位符、汉字、直撇号、按 other 挑完后格式合法、和 Shell 区不重复）。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
