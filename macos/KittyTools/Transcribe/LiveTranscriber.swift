@@ -312,13 +312,18 @@ struct LiveHooks {
     source == .microphone ? String(localized: "我") : String(localized: "对方")
   }
 
-  /// 开始识别：没有本机识别、模型要下载时抛 Transcriber.Failure（这次不出字）
+  /// 开始识别：没有本机识别、模型要下载时抛 Transcriber.Failure（这次不出字）。中途被 cancel 了就不开、直接回来
+  /// （第七轮体检 E17：开录后马上移除插件、放弃录制时，原来照样建分析器和读结果的任务——输入已经收掉、finish 又不再收尾，
+  /// 它们一直挂到退出。所以每个 await 之后都看一眼）
   func start(locale preferred: Locale) async throws {
-    guard let locale = await Transcriber.locale(for: preferred) else {
-      throw Transcriber.Failure.unsupportedLanguage
-    }
-    guard await Transcriber.isReady(locale) else { throw Transcriber.Failure.needsDownload }
+    let resolved = await Transcriber.locale(for: preferred)
+    guard !cancelled else { return }
+    guard let locale = resolved else { throw Transcriber.Failure.unsupportedLanguage }
+    let ready = await Transcriber.isReady(locale)
+    guard !cancelled else { return }
+    guard ready else { throw Transcriber.Failure.needsDownload }
     try await Transcriber.install(locale)  // 系统里有的只登记
+    guard !cancelled else { return }
     self.locale = locale
     for (source, pipe) in pipes {
       let module = SpeechTranscriber(
@@ -330,9 +335,12 @@ struct LiveHooks {
         format.sampleRate == LiveAudio.rate, format.channelCount == 1,
         format.commonFormat == .pcmFormatInt16
       else { throw Transcriber.Failure.failed(String(localized: "识别器要的声音格式变了")) }
+      guard !cancelled else { return }
       let analyzer = SpeechAnalyzer(
         modules: [module], options: .init(priority: .userInitiated, modelRetention: .whileInUse))
       try await analyzer.start(inputSequence: LiveInputs(chunks: pipe.stream, origin: origin))
+      // 开分析器的这一下里被 cancel 了：cancel 那时它还不在 analyzers 里，这里自己停掉
+      guard !cancelled else { return await analyzer.cancelAndFinishNow() }
       analyzers.append(analyzer)
       let speaker = labels ? Self.speaker(source) : nil
       readers.append(
@@ -488,31 +496,126 @@ struct LiveHooks {
 }
 
 /// 只录麦克风时另开一个 AVAudioEngine 听同一个输入（AVAudioRecorder 拿不到样本）：tap 在音频线程回调，直接交给
-/// LiveHooks.tap（@Sendable、不带主线程隔离）
+/// LiveHooks.tap（@Sendable、不带主线程隔离）。
+/// 录着时换了输入设备（插拔耳机、系统设置里换了输入）：系统把引擎停掉、发 AVAudioEngineConfigurationChange（第七轮体检 E17：
+/// 原来不管它，字幕静默断掉）。旧引擎的输入节点还记着第一次装 tap 时的格式，按它重装、采样率对不上（48k 内置麦 → 16k / 24k
+/// 蓝牙耳机、44.1k USB 麦）时 installTap 抛 ObjC 异常闪退，所以扔掉旧引擎、新建一个按新设备的格式装 tap 接着开（暂停着的只装、
+/// 继续时再开）。新设备的格式一时还没好（采样率 0）时等下一次通知，约 3 秒还不行、或者 10 秒里来回换了 5 次以上（别让主线程
+/// 一直重启引擎），就调 onLost
 final class MicrophoneTap {
-  private let engine = AVAudioEngine()
+  private var engine = AVAudioEngine()
+  private var tap: (@Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void)?
+  private var observer: (any NSObjectProtocol)?
+  private var paused = false
+  private var lost = false
+  /// 最近几次重接的时刻（10 秒里超过 5 次就不接了）
+  private var reconnects: [ContinuousClock.Instant] = []
+  /// 新设备的格式还没好、开始等的时刻
+  private var waitingSince: ContinuousClock.Instant?
+  /// 换了设备接不回去、继续时开不起来（主线程，只调一次）：这次后面没有字幕了，录音照录
+  var onLost: () -> Void = {}
 
   /// 开始听；输入设备不可用时 false
   func start(_ tap: @escaping @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void) -> Bool {
+    self.tap = tap
+    guard installTap() else { return false }
+    do {
+      try engine.start()
+    } catch {
+      engine.inputNode.removeTap(onBus: 0)
+      Log.record.error("边录边转开不了麦克风：\(error.localizedDescription, privacy: .public)")
+      return false
+    }
+    // 引擎会换（rebuild），不按 object 订：回调里认是不是现在这个。在哪条线程发没写明：投到主队列再处理（mac-native §3）
+    observer = NotificationCenter.default.addObserver(
+      forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main
+    ) { [weak self] note in
+      let source = note.object.map { ObjectIdentifier($0 as AnyObject) }
+      MainActor.assumeIsolated {
+        guard let self, source == ObjectIdentifier(self.engine) else { return }
+        self.reconnect()
+      }
+    }
+    return true
+  }
+
+  /// 按输入现在的格式装 tap；没有可用的输入（格式还没好）时 false
+  private func installTap() -> Bool {
+    guard let tap else { return false }
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { return false }
     input.installTap(onBus: 0, bufferSize: 4_096, format: format, block: tap)
+    return true
+  }
+
+  /// 输入设备换了：10 秒里第 6 次就不接了，不然换一个新引擎
+  private func reconnect() {
+    guard !lost, tap != nil else { return }
+    let now = ContinuousClock.now
+    reconnects = reconnects.filter { now - $0 < .seconds(10) } + [now]
+    guard reconnects.count <= 5 else { return lose() }
+    rebuild()
+  }
+
+  /// 扔掉旧引擎、新建一个按现在的输入格式装 tap，没暂停就开。格式还没好时等（下一次通知，或 3 秒后自己再看一次），
+  /// 等了 3 秒还不行算接不回去
+  private func rebuild() {
+    engine.inputNode.removeTap(onBus: 0)
+    engine.stop()
+    engine = AVAudioEngine()
+    guard installTap() else {
+      guard let since = waitingSince else {
+        waitingSince = .now
+        Task { [weak self] in
+          try? await Task.sleep(for: .seconds(3))
+          guard let self, self.waitingSince != nil, !self.lost, self.tap != nil else { return }
+          self.rebuild()
+        }
+        return
+      }
+      if ContinuousClock.now - since >= .seconds(3) { lose() }
+      return
+    }
+    waitingSince = nil
+    guard !paused else { return }
     do {
       try engine.start()
-      return true
     } catch {
-      input.removeTap(onBus: 0)
-      Log.record.error("边录边转开不了麦克风：\(error.localizedDescription, privacy: .public)")
-      return false
+      lose()
     }
   }
 
-  func pause() { engine.pause() }
+  private func lose() {
+    lost = true
+    waitingSince = nil
+    engine.inputNode.removeTap(onBus: 0)
+    engine.stop()
+    Log.record.error("边录边转：换了麦克风，接不回去")
+    onLost()
+  }
 
-  func resume() { try? engine.start() }
+  func pause() {
+    paused = true
+    engine.pause()
+  }
+
+  func resume() {
+    paused = false
+    // 还在等新设备的格式：等到了 rebuild 自己开
+    guard !lost, waitingSince == nil else { return }
+    do {
+      try engine.start()
+    } catch {
+      lose()
+    }
+  }
 
   func stop() {
+    if let observer { NotificationCenter.default.removeObserver(observer) }
+    observer = nil
+    tap = nil
+    waitingSince = nil
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
   }

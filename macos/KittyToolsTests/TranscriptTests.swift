@@ -338,6 +338,26 @@ struct TranscriptTests {
     }
   }
 
+  /// 重新转之前问不问（第七轮体检 E3）：有总结、译文、纠错改过的字，或者 .md 在别处改过才问，写明丢什么
+  @Test func retranscribeAsksBeforeLosingWork() {
+    let doc = TranscriptDocument(media: URL(fileURLWithPath: "/tmp/a.m4a"))
+    doc.transcript = Transcript(
+      locale: "zh_CN", segments: [chinese("第一段。")], duration: 3, created: .now, summary: nil)
+    let written = Date(timeIntervalSince1970: 1_000)
+    #expect(TranscribeCenter.losses(doc, modified: written).isEmpty)  // 还没存过
+    doc.saved = URL(fileURLWithPath: "/tmp/a.md")
+    doc.savedModified = written
+    #expect(TranscribeCenter.losses(doc, modified: written).isEmpty)
+    #expect(TranscribeCenter.losses(doc, modified: nil).isEmpty)  // .md 不在了：没什么可丢
+    #expect(TranscribeCenter.losses(doc, modified: written + 5) == ["在别处对 .md 的改动"])
+    doc.transcript?.summary = "一句话"
+    doc.transcript?.segments[0].translation = "First."
+    doc.originals = [0: chinese("第一断。")]
+    #expect(TranscribeCenter.losses(doc, modified: written) == ["总结", "译文", "纠错改过的字"])
+    doc.transcript?.summary = ""
+    #expect(TranscribeCenter.losses(doc, modified: written) == ["译文", "纠错改过的字"])
+  }
+
   @Test func defaultLanguageFollowsTranslation() throws {
     let name = "kitty-transcribe-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: name))

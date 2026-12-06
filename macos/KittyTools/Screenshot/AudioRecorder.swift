@@ -365,6 +365,13 @@ final class AudioRecorder: NSObject {
     // 边录边转：另一路输入先开起来（AVAudioEngine 起来要几十到几百毫秒），再开始写，文字稿的时间才不偏早
     if let live {
       let tap = MicrophoneTap()
+      // 录着时换了麦克风、接不回去（第七轮体检 E17）：录音照录，岛上说后面没字幕了（原来静默断掉）
+      tap.onLost = { [weak self] in
+        // 插件移除了、录音正在停时不说
+        guard let self, Feature.transcribe.isOn, self.stopping == nil else { return }
+        self.island?.show(
+          "后半段没有字幕", detail: "麦克风换了，接不回去", tone: .warning, symbol: TranscribeCenter.symbol)
+      }
       if tap.start(live.tap) {
         micTap = tap
       } else {

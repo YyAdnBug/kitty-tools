@@ -30,6 +30,8 @@ final class LiveCaptions {
   /// 开识别的那一步（登记语言、开分析器，零点几秒）：录完时先等它，不然后开起来的那一路没人收尾
   private var starting: Task<Void, Never>?
   private var closedByUser = false
+  /// 插件移除了（stop）：之后才开始写的（录屏倒数、等麦克风授权框时移除的）不再开识别、摆字幕窗，开不起来也不出岛
+  private var stopped = false
 
   /// 一路声音都不录、系统不支持时 nil。screen：字幕窗摆在哪块屏（被录的那块；录音是鼠标所在的屏）
   init?(
@@ -56,7 +58,7 @@ final class LiveCaptions {
 
   /// 第一次开始写：开识别、摆字幕窗。开不了（语言模型没装……）岛上说一声、收起字幕窗，录制照常
   private func begin() {
-    guard #available(macOS 26, *), !started, let live = transcriber as? LiveTranscriber,
+    guard #available(macOS 26, *), !started, !stopped, let live = transcriber as? LiveTranscriber,
       live.hasLanes
     else { return }
     started = true
@@ -80,6 +82,7 @@ final class LiveCaptions {
         live.cancel()
         panel?.orderOut(nil)
         panel = nil
+        guard !stopped else { return }  // 插件移除了：不用再说没出字
         let failure = error as? Transcriber.Failure ?? .failed(error.localizedDescription)
         island?.show(
           "这次没能边录边出字", detail: "\(Self.reason(failure))", tone: .warning,
@@ -91,7 +94,8 @@ final class LiveCaptions {
   static func reason(_ failure: Transcriber.Failure) -> String {
     switch failure {
     case .needsDownload:
-      String(localized: "这种语言的模型还没下载：先用「转文字」转一个文件，按提示下载")
+      // 第七轮体检 U8：设置里现在能直接下（原来只能先转一个文件、按提示下）
+      String(localized: "这种语言的模型还没下载：到 设置 › 转文字 里下载")
     default: TranscribeCenter.reason(failure)
     }
   }
@@ -126,6 +130,7 @@ final class LiveCaptions {
 
   /// 转文字插件移除了：收起字幕窗、停掉识别和边录边改，这次录完不存文字稿（录制照常）
   func stop() {
+    stopped = true
     close()
     guard #available(macOS 26, *), let live = transcriber as? LiveTranscriber else { return }
     live.cancel()

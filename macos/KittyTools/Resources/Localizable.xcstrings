@@ -10116,6 +10116,91 @@
         }
       }
     },
+    "transcribe.download" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "下载"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        }
+      }
+    },
+    "transcribe.loss.corrections" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "纠错改过的字"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the corrections"
+          }
+        }
+      }
+    },
+    "transcribe.loss.edits" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "在别处对 .md 的改动"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "changes made to the .md elsewhere"
+          }
+        }
+      }
+    },
+    "transcribe.loss.summary" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "总结"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the summary"
+          }
+        }
+      }
+    },
+    "transcribe.loss.translations" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "译文"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the translations"
+          }
+        }
+      }
+    },
     "transfer.headline" : {
       "comment" : "导入表单页头：文件是哪来的 + 不能撤销（两句话；英文中间要空格）",
       "extractionState" : "extracted_with_value",
@@ -11601,12 +11686,6 @@
     },
     "上次以来 %lld 条没记录：%@" : {
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "上次以来 %1$lld 条没记录：%2$@"
-          }
-        },
         "en" : {
           "variations" : {
             "plural" : {
@@ -11623,6 +11702,12 @@
                 }
               }
             }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "上次以来 %1$lld 条没记录：%2$@"
           }
         }
       }
@@ -19853,6 +19938,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Name (optional, for search)"
+          }
+        }
+      }
+    },
+    "后半段没有字幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Captions Stopped"
           }
         }
       }
@@ -34723,6 +34818,16 @@
         }
       }
     },
+    "新转出来的文字稿会换掉现在这份，%@会丢掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new transcript replaces this one, and you’ll lose %@."
+          }
+        }
+      }
+    },
     "新闻" : {
       "localizations" : {
         "en" : {
@@ -49580,6 +49685,16 @@
         }
       }
     },
+    "边录边出字前先下载好（转文件时会另外问）。由系统从 Apple 下载，进度在刘海岛上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download it before using live captions (transcribing a file asks separately). macOS downloads it from Apple; progress shows in the Notch."
+          }
+        }
+      }
+    },
     "边录边出字：关" : {
       "localizations" : {
         "en" : {
@@ -51218,12 +51333,12 @@
         }
       }
     },
-    "这种语言的模型还没下载：先用「转文字」转一个文件，按提示下载" : {
+    "这种语言的模型还没下载：到 设置 › 转文字 里下载" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This language’s model isn’t downloaded yet: transcribe a file with Transcribe first and follow the prompt to download it"
+            "value" : "This language’s model isn’t downloaded yet: download it in Settings › Transcribe"
           }
         }
       }
@@ -52650,6 +52765,16 @@
         }
       }
     },
+    "重新转「%@」？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe “%@” Again?"
+          }
+        }
+      }
+    },
     "重看欢迎引导" : {
       "localizations" : {
         "en" : {
@@ -53616,6 +53741,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopped automatically because of a microphone problem"
+          }
+        }
+      }
+    },
+    "麦克风换了，接不回去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone changed and couldn’t be reconnected"
           }
         }
       }
