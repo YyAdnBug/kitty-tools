@@ -173,9 +173,11 @@ internal static class LauncherActions
             var family = Pinyin.For("状态屏");
             for (var index = 0; index < presets.Count; index++)
             {
+                // 自带的状态没改过名的按界面语言显示（E 的 StatusPresets.DisplayTitle）；存的那份（中文）和它的全拼也进搜索名，中英都能搜到
+                var stored = presets[index].Title;
                 var item = Item(
-                    new(StatusPrefix + presets[index].Id, presets[index].Title, "Status Screen", FeatureIcons.StatusScreen, "statusScreen",
-                        entersFirst && index == 0 ? HotKeyActions.StatusScreen : null),
+                    new(StatusPrefix + presets[index].Id, StatusPresets.DisplayTitle(presets[index]), "Status Screen", FeatureIcons.StatusScreen,
+                        "statusScreen", entersFirst && index == 0 ? HotKeyActions.StatusScreen : null, new[] { stored }),
                     priority: 1, user: true);
                 item.Names.Add(LauncherMatch.Fold("状态屏"));
                 if (family is { } spelled)

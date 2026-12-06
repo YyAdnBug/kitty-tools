@@ -1769,7 +1769,7 @@ internal sealed partial class LauncherModel
         SettingsService.Save();
         Search(Query);
         ResultsChanged(item.Id);
-        Announce(found.IsOn ? T("已打开「{0}」", found.Title) : T("已暂停「{0}」", found.Title));
+        Announce(found.IsOn ? T("已打开「{0}」", Reminders.DisplayTitle(found)) : T("已暂停「{0}」", Reminders.DisplayTitle(found)));
     }
 
     /// <summary>Ctrl+Enter（mac ⌘↩）：应用 / 文件在资源管理器中显示（find 反过来是打开）、计算只复制、网址用第二个浏览器打开；

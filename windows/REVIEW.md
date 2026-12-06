@@ -608,6 +608,8 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 英文全在 `L10nTable.Panels.cs`（330 条；mac 表里已有、英文合适的没再写）。清单在 `PLAN-v37.md` §4C，手测 2690–2709。
 **共用大文件里 C 动了的地方**：`Settings/SettingsWindow.cs` 只改了 `SearchPages()` 一个表达式；`Settings/ShortcutsSheet.cs` 只改了 `Filter`；`Core/SettingsIndex.cs` 只改了 `Rank`；
 `Core/L10n/L10n.cs` 末尾加了 `SearchForms` / `SearchText`（A 的文件，只追加）。`HotKeyDefaults`、`SettingsSyncMap`、`Settings.cs`、`TrayMenu.cs` 没动，`SettingsSyncTests` 条数不变。
+**C 单独编不过，要和 B、E 一起并**（`e` 提交 `跟上 B、E 的接口`）：启动器里状态屏那几行用 E 的 `Core.StatusPresets.DisplayTitle`、提醒开关的读屏用 E 的 `Core.Reminders.DisplayTitle`
+（`claude/win-v37e-notes-c08d3a`）；`SettingsWindow.SearchPages` 用 B 的 `SettingsDefaults.RowTitleSource`（`claude/win-v37b-settings-c88938`）。
 
 #### R176（P2）启动器的英文 → 待核验
 

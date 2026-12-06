@@ -792,7 +792,7 @@ internal sealed partial class SettingsWindow : Window
             ? PageKeywords[page.Tag].Concat(SettingsDefaults.DefaultHotKeys
                 .Select(definition => definition.Action)
                 .Where(Features.IsOnFor)
-                .Select(SettingsDefaults.RowTitle))
+                .Select(SettingsDefaults.RowTitleSource)) // 中文原文（B 的 RowTitleSource）：SearchForms 再配上当前语言和英文
             : PageKeywords[page.Tag]).Concat(SettingsIndex.PageWords(page.Tag))))
         .ToList();
 
