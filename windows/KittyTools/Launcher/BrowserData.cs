@@ -348,7 +348,7 @@ internal static class BrowserIndex
             Kind = LauncherKind.Url,
             Target = url,
             Title = shown,
-            Subtitle = "书签 · " + browser.Name,
+            Subtitle = T("书签 · {0}", browser.Name),
             Names = new[] { LauncherMatch.Fold(shown), LauncherMatch.Fold(StripScheme(url)), pinyin?.Full }
                 .Where(name => !string.IsNullOrEmpty(name)).Select(name => name!).Distinct().ToList(),
             Initials = new[] { LauncherMatch.Initials(shown), pinyin?.Initials }
@@ -410,7 +410,7 @@ internal static class BrowserIndex
                 Kind = LauncherKind.Url,
                 Target = url,
                 Title = shown,
-                Subtitle = "历史 · " + host,
+                Subtitle = T("历史 · {0}", host),
                 Names = new List<string> { LauncherMatch.Fold(shown), LauncherMatch.Fold(StripScheme(url)) }.Distinct().ToList(),
                 VisitedAt = visited,
             });

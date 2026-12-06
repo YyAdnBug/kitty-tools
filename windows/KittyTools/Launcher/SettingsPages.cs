@@ -1,4 +1,5 @@
 // 系统设置页：一张静态表（ms-settings: 链接 + 中文名 + 英文名），中文 / 英文 / 拼音都能搜到。
+// 标题跟本 App 的界面语言（PLAN-v37 C：英文界面写英文名，同 Windows 英文版的叫法），两种名字照旧都进搜索名。
 using KittyTools.Core;
 
 namespace KittyTools;
@@ -47,8 +48,8 @@ internal static class SettingsPages
             {
                 Kind = LauncherKind.Setting,
                 Target = "ms-settings:" + uri,
-                Title = title,
-                Subtitle = "系统设置",
+                Title = L10n.IsEnglish ? english : title,
+                Subtitle = L10n.Id("launcher.windowsSettings", "系统设置"),
                 Names = new[]
                 {
                     LauncherMatch.Fold(title),

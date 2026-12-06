@@ -23,7 +23,7 @@ internal static class ZhipuProvider
         var key = TranslateServiceStore.Instance?.Secret(service) ?? TranslateServiceStore.BuiltinZhipuKey;
         if (string.IsNullOrWhiteSpace(key))
         {
-            throw TranslateError.Config("没有可用的智谱 API Key");
+            throw TranslateError.Config(T("没有可用的智谱 API Key"));
         }
 
         var model = TranslatePresets.ZhipuModel(service.Model);

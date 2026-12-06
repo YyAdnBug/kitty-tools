@@ -13,8 +13,8 @@ public static class SelectionAnnouncement
     /// <summary>摘录只取第一行前这么多个字（mac Island.excerpt）。</summary>
     public const int ExcerptLimit = 24;
 
-    /// <summary>两段字之间的分隔（mac Island.comma，中文「，」）。</summary>
-    public const string Comma = "，";
+    /// <summary>两段字之间的分隔（mac Island.comma 显式键 list.separator：中文「，」，英文「, 」）。</summary>
+    public static string Comma => L10n.Id("list.separator", "，");
 
     /// <summary>念的那一句：标题（前 100 个字）和说明用「，」连起来，空的段不念；两段都空给空串（不念）。</summary>
     public static string Text(string title, string? detail)
@@ -38,7 +38,7 @@ public static class SelectionAnnouncement
     /// </summary>
     public static string? MenuDetail(string? detail, bool submenu, bool isChecked)
     {
-        var state = submenu ? "子菜单" : isChecked ? "已选中" : null;
+        var state = submenu ? T("子菜单") : isChecked ? T("已选中") : null;
         var parts = new[] { detail, state }.Where(part => !string.IsNullOrEmpty(part)).ToList();
         return parts.Count == 0 ? null : string.Join(Comma, parts);
     }

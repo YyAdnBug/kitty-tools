@@ -134,7 +134,7 @@ public sealed partial class LauncherPanel : UserControl
     public event Action<double, bool>? HeightRequested;
 
     /// <summary>搜索框的占位（PLAN-v29 L1，mac a200851e「搜索 App、算式；空格开头搜文件」，App 在 Windows 上叫应用）。</summary>
-    private const string Placeholder = "搜索应用、算式；空格开头搜文件";
+    private static string Placeholder => T("搜索应用、算式；空格开头搜文件");
 
     private TextBox SearchBox => SearchLineControl.Box;
 
@@ -378,7 +378,7 @@ public sealed partial class LauncherPanel : UserControl
                 SetQuery("a");
                 SetKeyHints(true);
                 break;
-            // 0.1.1 功能图标（HANDTEST 799）：内置动作和 fy 行首的色块。
+            // 0.1.1 功能图标（HANDTEST 799）：内置动作和 fy 行首的色块。搜的词是中文：英文界面里照样搜得到（PLAN-v37 C 搜索中英都认）
             case "launcher-icons-shot":
                 SetQuery("截图");
                 break;
@@ -854,7 +854,7 @@ public sealed partial class LauncherPanel : UserControl
         Footer.ClearActions();
         if (update is not null)
         {
-            Footer.AddVerb($"更新到 {update}", null, primary: false, () =>
+            Footer.AddVerb(T("更新到 {0}", update), null, primary: false, () =>
             {
                 CloseRequested?.Invoke();
                 if (!AutoUpdater.IsBusy)
@@ -874,7 +874,7 @@ public sealed partial class LauncherPanel : UserControl
         Footer.SetLeading(KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), FooterGlyph(item), 16));
         Footer.Status = KindName(item);
         Footer.AddVerb(primary.Title, "↩", primary: true, ExecuteSelected, primary.Danger);
-        Footer.AddVerb("操作", "Ctrl+K", primary: false, ToggleActions);
+        Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, ToggleActions);
     }
 
     /// <summary>底栏左边 16 色块的符号：只看种类（mac familySymbol）。</summary>
@@ -1220,7 +1220,7 @@ public sealed partial class LauncherPanel : UserControl
 
         if (_marked.Count > 1)
         {
-            model.Announce($"勾选了 {_marked.Count} 项");
+            model.Announce(T("勾选了 {0} 项", _marked.Count));
         }
 
         _footerKey = string.Empty;
@@ -1303,7 +1303,7 @@ public sealed partial class LauncherPanel : UserControl
         _palette.VerticalAlignment = VerticalAlignment.Bottom;
         _palette.Margin = new Thickness(0, 0, 16, 4);
         _palette.Open("actions", actions);
-        SearchBox.PlaceholderText = "搜索操作";
+        SearchBox.PlaceholderText = T("搜索操作");
         SearchLineControl.SetSymbol(Glyphs.Command);
         HeightRequested?.Invoke(ContentHeightDip, false);
         FocusSearch();

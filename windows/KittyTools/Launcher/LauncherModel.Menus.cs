@@ -126,6 +126,6 @@ internal sealed partial class LauncherModel
         }
 
         Close();
-        _ = AppShortcutsHost.Press(cache.Window, row.Shortcut, cache.App.Length > 0 ? cache.App : "这个程序");
+        _ = AppShortcutsHost.Press(cache.Window, row.Shortcut, cache.App.Length > 0 ? cache.App : T("这个程序"));
     }
 }

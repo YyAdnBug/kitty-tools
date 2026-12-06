@@ -91,17 +91,15 @@ public sealed class HistoryListLayout
     {
         if (date.Date == now.Date)
         {
-            return "今天";
+            return T("今天");
         }
 
         if (date.Date == now.Date.AddDays(-1))
         {
-            return "昨天";
+            return T("昨天");
         }
 
-        return date.Year == now.Year
-            ? date.ToString("M月d日", CultureInfo.InvariantCulture)
-            : date.ToString("yyyy年M月d日", CultureInfo.InvariantCulture);
+        return date.Year == now.Year ? T("{0:M月d日}", date) : T("{0:yyyy年M月d日}", date);
     }
 
     /// <summary>行右侧的时间（分组已写日期，只写时:分，两位）。</summary>

@@ -104,16 +104,16 @@ public static partial class LauncherCommands
         {
             Kind = LauncherKind.Clip,
             Target = keyword,
-            Title = keyword.Length == 0 ? "打开片段" : $"在片段里搜索「{keyword}」",
+            Title = keyword.Length == 0 ? T("打开片段") : T("在片段里搜索「{0}」", keyword),
             Payload = SnippetsPayload,
-            Note = "片段",
+            Note = L10n.Id("settings.page.snippets", "片段"),
             HotKeyAction = "snippets",
         }
         : new LauncherItem
         {
             Kind = LauncherKind.Clip,
             Target = keyword,
-            Title = keyword.Length == 0 ? "打开剪贴板历史" : $"在剪贴板历史里搜索「{keyword}」",
+            Title = keyword.Length == 0 ? T("打开剪贴板历史") : T("在剪贴板历史里搜索「{0}」", keyword),
             HotKeyAction = "clipboard",
         };
 
@@ -141,7 +141,7 @@ public static partial class LauncherCommands
     {
         Kind = LauncherKind.Translate,
         Target = text,
-        Title = $"翻译「{text}」",
+        Title = T("翻译「{0}」", text),
         Subtitle = LauncherText.FirstLine(definition),
         HotKeyAction = "inputTranslate",
     };
@@ -158,14 +158,14 @@ public static partial class LauncherCommands
             ? new List<LauncherItem> { TranslatePrompt() }
             : new List<LauncherItem>();
 
-    private static readonly string[] TranslateAliases = { "翻译", "fanyi" };
+    private static readonly string[] TranslateAliases = { "翻译", "fanyi", "translate" };
 
     private static LauncherItem TranslatePrompt() => new()
     {
         Kind = LauncherKind.Prompt,
         Target = "translate-fy",
-        Title = "翻译…",
-        Subtitle = "输入「fy 空格 文字」，Enter 或 Tab 补全关键词",
+        Title = T("翻译…"),
+        Subtitle = T("输入「fy 空格 文字」，Enter 或 Tab 补全关键词"),
         Completion = "fy ",
     };
 
@@ -202,7 +202,7 @@ public static partial class LauncherCommands
                 Kind = LauncherKind.Prompt,
                 Target = (mode.IsFileMode() ? "file-" : "system-") + keyword,
                 Title = PromptTitle(mode),
-                Subtitle = $"输入「{keyword} 空格 {Noun(mode)}」，Enter 或 Tab 补全关键词",
+                Subtitle = T("输入「{0} 空格 {1}」，Enter 或 Tab 补全关键词", keyword, Noun(mode)),
                 Completion = keyword + " ",
             };
             switch (LauncherMatch.PromptMatch(text, new[] { keyword }, Aliases(mode)))
@@ -235,32 +235,32 @@ public static partial class LauncherCommands
     /// <summary>补全提示那一行的标题（mac Verb.prompt；「App」在 Windows 上叫「应用」）。</summary>
     public static string PromptTitle(LauncherMode mode) => mode switch
     {
-        LauncherMode.FileSearch => "搜索文件并打开…",
-        LauncherMode.FileFind => "搜索文件并在资源管理器中显示…",
-        LauncherMode.Quit => "退出正在运行的应用…",
-        LauncherMode.Hide => "最小化应用…",
-        LauncherMode.ForceQuit => "强制退出应用…",
-        LauncherMode.Kill => "结束进程…",
-        LauncherMode.Port => "查看端口占用…",
+        LauncherMode.FileSearch => T("搜索文件并打开…"),
+        LauncherMode.FileFind => T("搜索文件并在资源管理器中显示…"),
+        LauncherMode.Quit => T("退出正在运行的应用…"),
+        LauncherMode.Hide => T("最小化应用…"),
+        LauncherMode.ForceQuit => T("强制退出应用…"),
+        LauncherMode.Kill => T("结束进程…"),
+        LauncherMode.Port => T("查看端口占用…"),
         _ => string.Empty,
     };
 
     private static string Noun(LauncherMode mode) => mode switch
     {
-        LauncherMode.FileSearch or LauncherMode.FileFind => "文件名",
-        LauncherMode.Kill => "进程名或 :端口",
-        LauncherMode.Port => "端口号或进程名",
-        _ => "应用名",
+        LauncherMode.FileSearch or LauncherMode.FileFind => T("文件名"),
+        LauncherMode.Kill => T("进程名或 :端口"),
+        LauncherMode.Port => T("端口号或进程名"),
+        _ => T("应用名"),
     };
 
     /// <summary>Enter 的动作名（底栏主动作、Ctrl+K 第一行）；port 的行按 RowMode 办。</summary>
     public static string VerbTitle(LauncherMode mode) => mode switch
     {
-        LauncherMode.Quit => "退出",
-        LauncherMode.Hide => "最小化",
-        LauncherMode.ForceQuit => "强制退出",
-        LauncherMode.Kill or LauncherMode.Port => "结束",
-        _ => "打开",
+        LauncherMode.Quit => T("退出"),
+        LauncherMode.Hide => T("最小化"),
+        LauncherMode.ForceQuit => T("强制退出"),
+        LauncherMode.Kill or LauncherMode.Port => L10n.Id("launcher.endProcess", "结束"),
+        _ => T("打开"),
     };
 
     /// <summary>只输了关键词（列全部）时的分组标题。</summary>
@@ -273,10 +273,10 @@ public static partial class LauncherCommands
 
         return mode switch
         {
-            LauncherMode.FileSearch or LauncherMode.FileFind => "最近打开的文件",
-            LauncherMode.Kill => "后台进程",
-            LauncherMode.Port => "在监听的端口",
-            LauncherMode.Quit or LauncherMode.Hide or LauncherMode.ForceQuit => "正在运行的应用",
+            LauncherMode.FileSearch or LauncherMode.FileFind => T("最近打开的文件"),
+            LauncherMode.Kill => T("后台进程"),
+            LauncherMode.Port => T("在监听的端口"),
+            LauncherMode.Quit or LauncherMode.Hide or LauncherMode.ForceQuit => T("正在运行的应用"),
             _ => null,
         };
     }
@@ -296,27 +296,27 @@ public static partial class LauncherCommands
         {
             return mode switch
             {
-                LauncherMode.Port => "正在读取端口…",
-                LauncherMode.Kill => "正在读取进程…",
-                LauncherMode.FileSearch or LauncherMode.FileFind => "正在找文件…",
-                _ => "正在读取正在运行的应用…",
+                LauncherMode.Port => T("正在读取端口…"),
+                LauncherMode.Kill => T("正在读取进程…"),
+                LauncherMode.FileSearch or LauncherMode.FileFind => T("正在找文件…"),
+                _ => T("正在读取正在运行的应用…"),
             };
         }
 
         if (mode.IsFileMode())
         {
-            return text.Length == 0 ? "最近没有打开的文件" : IsTooShort(text) ? "再输入一个字母" : "没有匹配的文件";
+            return text.Length == 0 ? T("最近没有打开的文件") : IsTooShort(text) ? T("再输入一个字母") : T("没有匹配的文件");
         }
 
         return (mode, text.Length == 0) switch
         {
-            (LauncherMode.Kill, true) => "没有后台进程",
-            (LauncherMode.Kill, false) when text.StartsWith(':') => "没有进程在监听这个端口",
-            (LauncherMode.Port, true) => "没有找到在监听端口的进程",
-            (LauncherMode.Port, false) when PortDigits(text) is not null => "没有找到监听这个端口的进程",
-            (LauncherMode.Kill or LauncherMode.Port, false) => "没有匹配的进程",
-            (_, true) => "没有正在运行的应用",
-            _ => "没有匹配的应用",
+            (LauncherMode.Kill, true) => T("没有后台进程"),
+            (LauncherMode.Kill, false) when text.StartsWith(':') => T("没有进程在监听这个端口"),
+            (LauncherMode.Port, true) => T("没有找到在监听端口的进程"),
+            (LauncherMode.Port, false) when PortDigits(text) is not null => T("没有找到监听这个端口的进程"),
+            (LauncherMode.Kill or LauncherMode.Port, false) => T("没有匹配的进程"),
+            (_, true) => T("没有正在运行的应用"),
+            _ => T("没有匹配的应用"),
         };
     }
 
@@ -372,7 +372,7 @@ public static partial class LauncherCommands
         var parts = new List<string> { "PID " + process.Pid, LauncherText.Memory(process.MemoryBytes) };
         if (process.Ports.Count > 0)
         {
-            parts.Add("监听 " + string.Join("、", process.Ports.Select(port => ":" + port)));
+            parts.Add(T("监听 {0}", L10n.List(process.Ports.Select(port => ":" + port))));
         }
 
         var names = new List<string> { LauncherMatch.Fold(process.Name), process.Pid.ToString() };
@@ -475,11 +475,11 @@ public static partial class LauncherCommands
 
     /// <summary>结束进程上膛后的副标题（Windows 没有「先礼后兵」，kill 的 Enter 就是硬结束）。name：port 的行标题是端口号，提示里写上是谁。</summary>
     public static string KillConfirmation(string? name = null)
-        => $"再按 Enter 结束{(name is null ? string.Empty : $"「{name}」")}，没存的内容会丢失";
+        => name is null ? T("再按 Enter 结束，没存的内容会丢失") : T("再按 Enter 结束「{0}」，没存的内容会丢失", name);
 
     /// <summary>强制退出上膛后的副标题（forcequit 的 Enter、quit 和 port 窗口程序的 Ctrl+Enter）。</summary>
     public static string ForceQuitConfirmation(string key, string? name = null)
-        => $"再按 {key} 强制退出{(name is null ? string.Empty : $"「{name}」")}，没存的内容会丢失";
+        => name is null ? T("再按 {0} 强制退出，没存的内容会丢失", key) : T("再按 {0} 强制退出「{1}」，没存的内容会丢失", key, name);
 
     /// <summary>文件搜索：文件名里含查询的每个词（不区分大小写）；按「开头命中 → 越短越前」排。</summary>
     public static int ScoreFileName(string fileName, IReadOnlyList<string> tokens)

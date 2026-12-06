@@ -786,13 +786,14 @@ internal sealed partial class SettingsWindow : Window
     /// 侧栏搜索用的每一页；快捷键页另带此刻开着的全部动作名（同 mac HotKeyAction.allCases.filter(\.isActive).map(\.title)）。
     /// 页的词对上、或者这页登记的任一行对上，都算这一页（PLAN-v28 X3，mac SettingsPage.matches）。
     /// </summary>
+    // 搜索中英都认（PLAN-v37 C）：页名、关键词都带上中文原文和英文（Core SettingsSearch.Page）
     private static List<SettingsSearchPage> SearchPages() => Pages
-        .Select(page => new SettingsSearchPage(page.Tag, page.Title, (page.Tag == "hotkeys"
+        .Select(page => SettingsSearch.Page(page.Tag, page.Title, PageTitle(page.Tag), (page.Tag == "hotkeys"
             ? PageKeywords[page.Tag].Concat(SettingsDefaults.DefaultHotKeys
                 .Select(definition => definition.Action)
                 .Where(Features.IsOnFor)
-                .Select(SettingsDefaults.RowTitle))
-            : PageKeywords[page.Tag]).Concat(SettingsIndex.PageWords(page.Tag)).ToList()))
+                .Select(SettingsDefaults.RowTitle)) // 中文原文（B：RowTitle 交中文，显示用 RowTitleShown）：SearchForms 再配上当前语言和英文
+            : PageKeywords[page.Tag]).Concat(SettingsIndex.PageWords(page.Tag))))
         .ToList();
 
     /// <summary>没添加的插件的页：侧栏、搜索里都没有它（同 mac SettingsPage.absentPlugins）。</summary>

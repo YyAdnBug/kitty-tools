@@ -119,6 +119,27 @@ public static class L10n
     /// <summary>表里有没有这一句的英文（单测：T 里的字都有英文）。</summary>
     public static bool Has(string key) => Lookup(key) is not null;
 
+    /// <summary>
+    /// 搜索认的几种说法（PLAN-v37 C，mac 拍板 D7「搜索中英都认」）：当前语言的、中文原文、英文（表里有才有），去重、按这个先后。
+    /// 中文界面里打英文、英文界面里打中文都对得上。id 不是 null 时按显式键取当前语言和英文（「截图」动作 Take Screenshot）。
+    /// </summary>
+    public static IReadOnlyList<string> SearchForms(string chinese, string? id = null)
+    {
+        var forms = new List<string>(3);
+        foreach (var form in new[] { id is null ? Translate(chinese) : Id(id, chinese), chinese, Lookup(id ?? chinese) })
+        {
+            if (!string.IsNullOrEmpty(form) && !forms.Contains(form))
+            {
+                forms.Add(form);
+            }
+        }
+
+        return forms;
+    }
+
+    /// <summary>同上，空格连成一串（速查表这种「拼起来再 Contains」的搜索用）。</summary>
+    public static string SearchText(string chinese) => string.Join(' ', SearchForms(chinese));
+
     private static string? Lookup(string key) => Table.Value.TryGetValue(key, out var english) ? english : null;
 
     private static string Miss(string key, string fallback)

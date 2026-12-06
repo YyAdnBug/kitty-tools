@@ -32,6 +32,76 @@ public static class LauncherMatch
         return Fold(builder.ToString());
     }
 
+    /// <summary>
+    /// 搜索中英都认（PLAN-v37 C，照 mac LauncherItem.searchTerms，拍板 D7）：显示的标题、中文原文和它的全拼、另给的别名（中文别名连全拼）、
+    /// 英文都进 Names（折叠过、不重复）；Initials 取别名和英文的缩写、中文的拼音首字母。chinese 是 null（用户自己起的名字）时按 title 转拼音。
+    /// 中文界面里的名字和以前一样，只多出英文（多半已经在别名里）。
+    /// </summary>
+    public static (List<string> Names, List<string> Initials) SearchTerms(
+        string title, string? chinese, string? english, IEnumerable<string>? aliases = null)
+    {
+        var extra = (aliases ?? Array.Empty<string>()).Where(alias => alias.Length > 0).ToList();
+        var pinyin = Pinyin.For(chinese ?? title);
+        var aliasPinyin = new List<(string Full, string Initials)>();
+        foreach (var alias in extra)
+        {
+            if (Pinyin.For(alias) is { } spelled)
+            {
+                aliasPinyin.Add(spelled);
+            }
+        }
+
+        var spoken = new List<string?> { title, chinese };
+        spoken.AddRange(extra);
+        spoken.Add(english);
+        spoken.Add(pinyin?.Full);
+        spoken.AddRange(aliasPinyin.Select(value => value.Full));
+        var names = new List<string>();
+        foreach (var name in spoken)
+        {
+            if (name is not null && Fold(name) is { Length: > 0 } folded && !names.Contains(folded))
+            {
+                names.Add(folded);
+            }
+        }
+
+        var latin = extra.Where(alias => !alias.Any(Pinyin.IsHan)).ToList();
+        if (!string.IsNullOrEmpty(english))
+        {
+            latin.Add(english);
+        }
+
+        var shorts = latin.Select(Initials).ToList();
+        if (pinyin is { } chinesePinyin)
+        {
+            shorts.Add(chinesePinyin.Initials);
+        }
+
+        shorts.AddRange(aliasPinyin.Select(value => value.Initials));
+        var initials = new List<string>();
+        foreach (var initial in shorts)
+        {
+            if (initial.Length > 0 && !initials.Contains(initial))
+            {
+                initials.Add(initial);
+            }
+        }
+
+        return (names, initials);
+    }
+
+    /// <summary>
+    /// 本 App 自己的一项（内置动作、设置页、系统命令……）：标题按界面语言翻（id 是显式键），中文原文、英文、别名都进搜索名。
+    /// </summary>
+    public static (string Title, List<string> Names, List<string> Initials) Localized(
+        string chinese, IEnumerable<string>? aliases = null, string? id = null)
+    {
+        var title = id is null ? L10n.Translate(chinese) : L10n.Id(id, chinese);
+        var english = L10n.Has(id ?? chinese) ? L10n.InEnglish(id ?? chinese) : null;
+        var (names, initials) = SearchTerms(title, chinese, english, aliases);
+        return (title, names, initials);
+    }
+
     /// <summary>0 表示不匹配。item.Names / Initials 必须已经 Fold 过。</summary>
     public static double Score(string query, LauncherItem item)
     {

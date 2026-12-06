@@ -176,7 +176,7 @@ internal sealed partial class TranslateCardView
         _truncated.Children.Add(new FontIcon { Glyph = Glyphs.Warning, FontSize = 11, Width = IconSlot, Foreground = Theme.SecondaryText() });
         _truncated.Children.Add(new TextBlock
         {
-            Text = "只翻了前一部分：超出这个服务单次输出上限",
+            Text = T("只翻了前一部分：超出这个服务单次输出上限"),
             FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
@@ -204,7 +204,7 @@ internal sealed partial class TranslateCardView
 
         _thinking = new TextBlock
         {
-            Text = "思考中",
+            Text = T("思考中"),
             FontSize = 12,
             FontWeight = FontWeights.Medium,
             Foreground = Theme.SecondaryText(),
@@ -221,7 +221,7 @@ internal sealed partial class TranslateCardView
         _skeleton.Children.Add(bars);
         _idleHint = new TextBlock
         {
-            Text = "折叠着时没有翻译，点右上角的重新翻译",
+            Text = T("折叠着时没有翻译，点右上角的重新翻译"),
             FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
@@ -255,15 +255,22 @@ internal sealed partial class TranslateCardView
         _host.Children.Add(_card);
         _host.Children.Add(_copyFlash);
         _host.SizeChanged += (_, args) => SizeEffects(args.NewSize);
-        AutomationProperties.SetName(_host, service.Name);
+        AutomationProperties.SetName(_host, TranslateKinds.DisplayName(service.Name));
     }
 
     public FrameworkElement Root => _host;
 
     public string ServiceId => _service.Id;
 
-    /// <summary>「智谱 GLM（免费）」这类默认名去掉括号里的说明（mac displayName）。</summary>
-    public static string DisplayName(string name) => TrailingNote().Replace(name, string.Empty);
+    /// <summary>
+    /// 卡片标题的短名字（mac shortName）：「智谱 GLM（免费）」这类默认名去掉括号里的说明；没改过名的内置服务按界面语言翻
+    /// （先去掉说明再翻：英文「Zhipu GLM」，PLAN-v37 C），改过名的是用户写的，原样去掉末尾的说明。
+    /// </summary>
+    public static string DisplayName(string name)
+    {
+        var shortName = TrailingNote().Replace(name, string.Empty);
+        return TranslateKinds.DisplayName(name) == name ? shortName : T(shortName);
+    }
 
     /// <summary>大模型的服务名后面写模型（智谱写回落后的那个）；别的服务没有。</summary>
     private static string? ModelName(TranslateServiceConfig service) => service.Kind switch
@@ -426,7 +433,7 @@ internal sealed partial class TranslateCardView
         foreach (var phonetic in _shownPhonetics)
         {
             var accent = phonetic.Accent;
-            var label = accent == Accent.Uk ? "英" : "美";
+            var label = accent == Accent.Uk ? L10n.Id("translate.phonetic.uk", "英") : L10n.Id("translate.phonetic.us", "美");
             var speaking = Speech.Speaking == SpeechText.Key(word, accent);
             var group = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
             group.Children.Add(new TextBlock
@@ -438,7 +445,7 @@ internal sealed partial class TranslateCardView
                 VerticalAlignment = VerticalAlignment.Center,
             });
             var button = IconAction(speaking ? Glyphs.VolumeOn : Glyphs.Volume,
-                $"{label}音朗读 {word}", () => Speech.ToggleWord(word, accent));
+                accent == Accent.Uk ? T("英音朗读 {0}", word) : T("美音朗读 {0}", word), () => Speech.ToggleWord(word, accent));
             ((FontIcon)button.Content).FontSize = 12;
             button.VerticalAlignment = VerticalAlignment.Center;
             if (speaking)
@@ -478,7 +485,7 @@ internal sealed partial class TranslateCardView
         _actions.Children.Clear();
         if (hasText)
         {
-            var speak = IconAction(speaking ? Glyphs.VolumeOn : Glyphs.Volume, speaking ? "停止朗读" : "朗读",
+            var speak = IconAction(speaking ? Glyphs.VolumeOn : Glyphs.Volume, speaking ? T("停止朗读") : T("朗读"),
                 () => Speech.Toggle(SpeechText.ForCard(_last?.Text ?? string.Empty, _wordStyle), _language?.Code()));
             if (speaking)
             {
@@ -492,12 +499,12 @@ internal sealed partial class TranslateCardView
 
             _actions.Children.Add(speak);
             _actions.Children.Add(IconAction(copied ? Glyphs.Check : Glyphs.Copy,
-                index < 9 ? $"复制（Ctrl+{index + 1}）" : "复制", _copy));
+                index < 9 ? T("复制（Ctrl+{0}）", index + 1) : T("复制"), _copy));
         }
 
-        _actions.Children.Add(IconAction(Glyphs.Refresh, "重新翻译", _retry));
+        _actions.Children.Add(IconAction(Glyphs.Refresh, T("重新翻译"), _retry));
         _actions.Children.Add(IconAction(_collapsed ? Glyphs.ChevronDown : Glyphs.ChevronUp,
-            _collapsed ? "展开：以后自动翻译" : "收起：以后不自动翻译，点开再翻", _toggleCollapse));
+            _collapsed ? T("展开：以后自动翻译") : T("收起：以后不自动翻译，点开再翻"), _toggleCollapse));
     }
 
     private static Button IconAction(string glyph, string name, Action run)
@@ -602,13 +609,13 @@ internal sealed partial class TranslateCardView
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
         if (!config)
         {
-            buttons.Children.Add(LinkButton("重试", _retry));
+            buttons.Children.Add(LinkButton(T("重试"), _retry));
         }
 
         if (_useFree is { } useFree)
         {
             buttons.Children.Add(new TextBlock { Text = "·", FontSize = 12, Foreground = Theme.TertiaryText() });
-            buttons.Children.Add(LinkButton("换一个免费服务", useFree));
+            buttons.Children.Add(LinkButton(T("换一个免费服务"), useFree));
         }
 
         if (!config && _service.Kind == TranslateKinds.Ai)
@@ -618,7 +625,7 @@ internal sealed partial class TranslateCardView
 
         if (config || _service.Kind == TranslateKinds.Ai)
         {
-            buttons.Children.Add(LinkButton("打开设置", _openSettings));
+            buttons.Children.Add(LinkButton(T("打开设置"), _openSettings));
         }
 
         Grid.SetColumn(message, 1);

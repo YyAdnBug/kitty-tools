@@ -20,10 +20,10 @@ public static partial class ContentForms
 {
     public static string Title(ContentForm form) => form switch
     {
-        ContentForm.Color => "颜色",
+        ContentForm.Color => T("颜色"),
         ContentForm.Json => "JSON",
-        ContentForm.Link => "链接",
-        _ => "代码",
+        ContentForm.Link => T("链接"),
+        _ => T("代码"),
     };
 
     /// <summary>没有特别形态时 null（普通文本）。</summary>

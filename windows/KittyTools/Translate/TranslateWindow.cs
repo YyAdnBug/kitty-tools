@@ -44,8 +44,8 @@ internal sealed partial class TranslateWindow : Window
     private const VirtualKey OemPlus = (VirtualKey)187;
     private const VirtualKey OemMinus = (VirtualKey)189;
 
-    private const string SourcePlaceholder = "输入或粘贴文字，Enter 翻译，Shift+Enter 换行";
-    private const string MissedPlaceholder = "没取到选中的文字，可以直接输入或粘贴";
+    private static string SourcePlaceholder => T("输入或粘贴文字，Enter 翻译，Shift+Enter 换行");
+    private static string MissedPlaceholder => T("没取到选中的文字，可以直接输入或粘贴");
 
     private readonly TranslateCoordinator _coordinator = new();
     private readonly Dictionary<string, TranslateCardView> _cardViews = new();
@@ -97,15 +97,15 @@ internal sealed partial class TranslateWindow : Window
 
     public TranslateWindow()
     {
-        Title = Paths.ProductName + " 翻译";
+        Title = T("{0} 翻译", Paths.ProductName);
         _root = new Grid { RequestedTheme = Theme.ElementTheme };
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         // ---- 顶栏
-        _sourcePill = LanguagePill("源语言");
+        _sourcePill = LanguagePill(T("源语言"));
         _sourcePill.Click += (_, _) => ShowLanguageMenu(_sourcePill, target: false);
-        _targetPill = LanguagePill("目标语言");
+        _targetPill = LanguagePill(T("目标语言"));
         _targetPill.Click += (_, _) => ShowLanguageMenu(_targetPill, target: true);
         _swapIcon = new FontIcon { Glyph = Glyphs.Swap, FontSize = 11, FontWeight = FontWeights.SemiBold };
         _swap = new Button
@@ -122,8 +122,8 @@ internal sealed partial class TranslateWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         _swap.Click += (_, _) => SwapLanguages();
-        ToolTipService.SetToolTip(_swap, "交换语言");
-        AutomationProperties.SetName(_swap, "交换语言");
+        ToolTipService.SetToolTip(_swap, T("交换语言"));
+        AutomationProperties.SetName(_swap, T("交换语言"));
         _languages = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         _languages.Children.Add(_sourcePill);
         _languages.Children.Add(_swap);
@@ -131,7 +131,7 @@ internal sealed partial class TranslateWindow : Window
 
         _copyBadge = new Button
         {
-            Content = "复制即译",
+            Content = L10n.Id("translate.copyBadge", "复制即译"),
             Height = 22,
             MinHeight = 0,
             MinWidth = 0,
@@ -143,13 +143,13 @@ internal sealed partial class TranslateWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         _copyBadge.Click += (_, _) => SetCopyTranslate(false);
-        ToolTipService.SetToolTip(_copyBadge, "复制即译已开启：复制文字后自动翻译。点一下关闭");
-        AutomationProperties.SetName(_copyBadge, "复制即译已开启，点一下关闭");
+        ToolTipService.SetToolTip(_copyBadge, T("复制即译已开启：复制文字后自动翻译。点一下关闭"));
+        AutomationProperties.SetName(_copyBadge, T("复制即译已开启，点一下关闭"));
 
         _pinIcon = new FontIcon { Glyph = Glyphs.Pin, FontSize = 13 };
-        _pin = IconButton(_pinIcon, "固定浮窗");
+        _pin = IconButton(_pinIcon, T("固定浮窗"));
         _pin.Click += (_, _) => TogglePin();
-        var more = IconButton(new FontIcon { Glyph = Glyphs.More, FontSize = 13 }, "更多：翻译历史、导出、复制即译、设置");
+        var more = IconButton(new FontIcon { Glyph = Glyphs.More, FontSize = 13 }, T("更多：翻译历史、导出、复制即译、设置"));
         var moreMenu = new MenuFlyout();
         moreMenu.Opening += (_, _) => BuildMoreMenu(moreMenu);
         more.Flyout = moreMenu;
@@ -185,7 +185,7 @@ internal sealed partial class TranslateWindow : Window
         };
         SearchLine.MakePlain(_source);
         ScrollViewer.SetVerticalScrollBarVisibility(_source, ScrollBarVisibility.Auto);
-        AutomationProperties.SetName(_source, "原文");
+        AutomationProperties.SetName(_source, T("原文"));
         _source.TextChanged += (_, _) =>
         {
             if (!_quietSource)
@@ -222,7 +222,7 @@ internal sealed partial class TranslateWindow : Window
         };
 
         _speakIcon = new FontIcon { Glyph = Glyphs.Volume, FontSize = 13 };
-        _speakSource = IconButton(_speakIcon, "朗读原文");
+        _speakSource = IconButton(_speakIcon, T("朗读原文"));
         // 原文是一个英文词时放真人发音（设置里的口音，PLAN-v14 V7），别的用系统声音
         _speakSource.Click += (_, _) =>
         {
@@ -235,12 +235,12 @@ internal sealed partial class TranslateWindow : Window
             Speech.Toggle(
                 _coordinator.SourceText, _coordinator.SourceLanguage?.Code() ?? SettingsService.Current.TranslateSource);
         };
-        _copySource = IconButton(new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 }, "复制原文");
+        _copySource = IconButton(new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 }, T("复制原文"));
         _copySource.Click += (_, _) => CopySource();
         // 记成便签（PLAN-v29 N1，mac 原文那一排）：把原文记成一条新便签；跟着便签的开关（RefreshSourceArea）
-        _noteSource = IconButton(new FontIcon { Glyph = Glyphs.NoteFromSelection, FontSize = 13 }, "记成便签");
+        _noteSource = IconButton(new FontIcon { Glyph = Glyphs.NoteFromSelection, FontSize = 13 }, T("记成便签"));
         _noteSource.Click += (_, _) => NotesHost.RecordAsNote(_coordinator.SourceText);
-        _clearSource = IconButton(new FontIcon { Glyph = Glyphs.ClearInput, FontSize = 13 }, "清空");
+        _clearSource = IconButton(new FontIcon { Glyph = Glyphs.ClearInput, FontSize = 13 }, T("清空"));
         _clearSource.Click += (_, _) =>
         {
             _coordinator.BeginInput();
@@ -248,11 +248,11 @@ internal sealed partial class TranslateWindow : Window
             FocusSource();
         };
         _starIcon = new FontIcon { Glyph = Glyphs.Star, FontSize = 13 };
-        _star = IconButton(_starIcon, "收藏这次翻译（Ctrl+D），在历史里可以只看收藏");
+        _star = IconButton(_starIcon, T("收藏这次翻译（Ctrl+D），在历史里可以只看收藏"));
         _star.Click += (_, _) => _coordinator.ToggleFavorite();
         var replaceContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         replaceContent.Children.Add(new FontIcon { Glyph = Glyphs.ReplaceBack, FontSize = 12 });
-        replaceContent.Children.Add(new TextBlock { Text = "替换原文", FontSize = 12 });
+        replaceContent.Children.Add(new TextBlock { Text = T("替换原文"), FontSize = 12 });
         _replace = new Button
         {
             Content = replaceContent,
@@ -265,8 +265,8 @@ internal sealed partial class TranslateWindow : Window
             Visibility = Visibility.Collapsed,
         };
         _replace.Click += (_, _) => ReplaceOriginal();
-        ToolTipService.SetToolTip(_replace, "用第一个翻译成功的服务的译文替换原文");
-        AutomationProperties.SetName(_replace, "替换原文");
+        ToolTipService.SetToolTip(_replace, T("用第一个翻译成功的服务的译文替换原文"));
+        AutomationProperties.SetName(_replace, T("替换原文"));
         _translateCapsule = TranslateCapsule();
         _translateCapsule.Click += (_, _) => _coordinator.Start();
 
@@ -809,8 +809,8 @@ internal sealed partial class TranslateWindow : Window
         var pinned = SettingsService.Current.TranslatePinned;
         _pinIcon.Glyph = pinned ? Glyphs.Pinned : Glyphs.Pin;
         _pinIcon.Foreground = pinned ? new SolidColorBrush(Theme.AccentColor) : Theme.SecondaryText();
-        ToolTipService.SetToolTip(_pin, pinned ? "已固定：点别处不收起（Ctrl+P）" : "固定浮窗（Ctrl+P）");
-        AutomationProperties.SetItemStatus(_pin, pinned ? "已固定" : "未固定");
+        ToolTipService.SetToolTip(_pin, pinned ? T("已固定：点别处不收起（Ctrl+P）") : T("固定浮窗（Ctrl+P）"));
+        AutomationProperties.SetItemStatus(_pin, pinned ? T("已固定") : T("未固定"));
     }
 
     private void SetCopyTranslate(bool on)
@@ -835,11 +835,11 @@ internal sealed partial class TranslateWindow : Window
     {
         menu.Items.Clear();
         var (total, favorites) = TranslationHistory.Instance?.Counts() ?? (0, 0);
-        var history = new ToggleMenuFlyoutItem { Text = "翻译历史", IsChecked = _historyVisible, KeyboardAcceleratorTextOverride = "Ctrl+H" };
+        var history = new ToggleMenuFlyoutItem { Text = T("翻译历史"), IsChecked = _historyVisible, KeyboardAcceleratorTextOverride = "Ctrl+H" };
         history.Click += (_, _) => ShowHistory(!_historyVisible);
-        var clear = new MenuFlyoutItem { Text = "清空历史…", IsEnabled = total > favorites, Foreground = Theme.Critical() };
+        var clear = new MenuFlyoutItem { Text = T("清空历史…"), IsEnabled = total > favorites, Foreground = Theme.Critical() };
         clear.Click += (_, _) => _ = HistoryMenu.ConfirmClearAsync(_root.XamlRoot);
-        var export = new MenuFlyoutSubItem { Text = "导出", IsEnabled = total > 0 };
+        var export = new MenuFlyoutSubItem { Text = T("导出"), IsEnabled = total > 0 };
         foreach (var (favoritesOnly, anki, title) in HistoryMenu.Exports)
         {
             var item = new MenuFlyoutItem { Text = title };
@@ -847,10 +847,10 @@ internal sealed partial class TranslateWindow : Window
             export.Items.Add(item);
         }
 
-        var counts = new MenuFlyoutItem { Text = $"共 {total} 条 · 收藏 {favorites}", IsEnabled = false };
-        var copyTranslate = new ToggleMenuFlyoutItem { Text = "复制即译", IsChecked = SettingsService.Current.CopyTranslate };
+        var counts = new MenuFlyoutItem { Text = T("共 {0} 条 · 收藏 {1}", total, favorites), IsEnabled = false };
+        var copyTranslate = new ToggleMenuFlyoutItem { Text = T("复制即译"), IsChecked = SettingsService.Current.CopyTranslate };
         copyTranslate.Click += (_, _) => SetCopyTranslate(copyTranslate.IsChecked);
-        var settings = new MenuFlyoutItem { Text = "设置…", KeyboardAcceleratorTextOverride = "Ctrl+," };
+        var settings = new MenuFlyoutItem { Text = T("设置…"), KeyboardAcceleratorTextOverride = "Ctrl+," };
         settings.Click += (_, _) => TranslateHost.OpenSettings();
         menu.Items.Add(history);
         menu.Items.Add(clear);
@@ -884,10 +884,11 @@ internal sealed partial class TranslateWindow : Window
         var settings = SettingsService.Current;
         var source = Langs.FromCode(settings.TranslateSource);
         var target = Langs.FromCode(settings.TranslateTarget);
-        var sourceTitle = source?.Title() ?? (_coordinator.FixedSource ?? _coordinator.Detected)?.Title() ?? "自动检测";
-        var targetTitle = target?.Title() ?? _coordinator.Target?.Title() ?? "自动";
-        SetPill(_sourcePill, sourceTitle, source is null && sourceTitle != "自动检测");
-        SetPill(_targetPill, targetTitle, target is null && targetTitle != "自动");
+        // 按语言认「自动」（PLAN-v37 C：以前拿显示的字比）
+        var shownSource = source ?? _coordinator.FixedSource ?? _coordinator.Detected;
+        var shownTarget = target ?? _coordinator.Target;
+        SetPill(_sourcePill, shownSource?.DisplayTitle() ?? T("自动检测"), source is null && shownSource is not null);
+        SetPill(_targetPill, shownTarget?.DisplayTitle() ?? T("自动"), target is null && shownTarget is not null);
         var bothAuto = source is null && target is null;
         _swap.IsEnabled = !bothAuto;
         _swap.Opacity = bothAuto ? 0.35 : 1;
@@ -901,7 +902,7 @@ internal sealed partial class TranslateWindow : Window
         var (first, second) = Langs.Pair(settings.TranslateFirstLanguage, settings.TranslateSecondLanguage);
         var auto = new ToggleMenuFlyoutItem
         {
-            Text = target ? $"自动（{first.Title()} ⇄ {second.Title()}）" : "自动检测",
+            Text = target ? T("自动（{0} ⇄ {1}）", first.DisplayTitle(), second.DisplayTitle()) : T("自动检测"),
             IsChecked = current is null,
         };
         auto.Click += (_, _) => Choose(target, null);
@@ -910,7 +911,7 @@ internal sealed partial class TranslateWindow : Window
         foreach (var lang in Enum.GetValues<Lang>())
         {
             var code = lang.Code();
-            var item = new ToggleMenuFlyoutItem { Text = lang.Title(), IsChecked = current == code };
+            var item = new ToggleMenuFlyoutItem { Text = lang.DisplayTitle(), IsChecked = current == code };
             item.Click += (_, _) => Choose(target, code);
             menu.Items.Add(item);
         }
@@ -1013,7 +1014,7 @@ internal sealed partial class TranslateWindow : Window
         _noteSource.Visibility = Features.IsOn(Feature.Notes) ? Visibility.Visible : Visibility.Collapsed;
         var voiced = Speech.HasVoice(_coordinator.SourceLanguage?.Code());
         _speakSource.IsEnabled = hasSource && voiced;
-        ToolTipService.SetToolTip(_speakSource, voiced ? "朗读原文" : Speech.NoVoiceHint(_coordinator.SourceLanguage));
+        ToolTipService.SetToolTip(_speakSource, voiced ? T("朗读原文") : Speech.NoVoiceHint(_coordinator.SourceLanguage));
         var sourceKey = SpeechText.EnglishWord(_coordinator.SourceText, _coordinator.SourceLanguage) is { } sourceWord
             ? SpeechText.Key(sourceWord, Speech.PreferredAccent)
             : _coordinator.SourceText;
@@ -1024,7 +1025,7 @@ internal sealed partial class TranslateWindow : Window
         _star.IsEnabled = _coordinator.Primary is not null;
         _starIcon.Glyph = favorite ? Glyphs.StarFilled : Glyphs.Star;
         _starIcon.Foreground = favorite ? Theme.Brush("Kitty.Favorite", Theme.Argb(255, 0xFF, 0xCC, 0x00)) : Theme.SecondaryText();
-        AutomationProperties.SetName(_star, favorite ? "取消收藏" : "收藏");
+        AutomationProperties.SetName(_star, favorite ? T("取消收藏") : T("收藏"));
         // 查单个词时结果是一段释义，不能拿去替换。
         _replace.Visibility = _coordinator.Replace is not null && !_coordinator.IsWordLookup ? Visibility.Visible : Visibility.Collapsed;
         _replace.IsEnabled = _coordinator.CanReplace;
@@ -1044,12 +1045,12 @@ internal sealed partial class TranslateWindow : Window
     {
         if (_coordinator.AbandonedTarget is { } abandoned && _coordinator.Target is { } to)
         {
-            return $"原文已是{abandoned.Title()}，改译成{to.Title()}";
+            return T("原文已是{0}，改译成{1}", abandoned.DisplayTitle(), to.DisplayTitle());
         }
 
         if (_coordinator.FixedSource is { } fixedSource && _coordinator.Detected is { } detected && !detected.SameLanguage(fixedSource))
         {
-            return $"检测到{detected.Title()}，仍按{fixedSource.Title()}翻译";
+            return T("检测到{0}，仍按{1}翻译", detected.DisplayTitle(), fixedSource.DisplayTitle());
         }
 
         return null;
@@ -1065,7 +1066,7 @@ internal sealed partial class TranslateWindow : Window
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
-        NoticeHost.Show("已复制原文", TranslateSession.Excerpt(text), NoticeTone.Normal);
+        NoticeHost.Show(T("已复制原文"), TranslateSession.Excerpt(text), NoticeTone.Normal);
     }
 
     /// <summary>
@@ -1088,7 +1089,7 @@ internal sealed partial class TranslateWindow : Window
                 ClipboardService.Instance?.Store.RecordOwnText(result);
             }
 
-            NoticeHost.Show("已复制译文", "取词的窗口已经关了，没有替换", NoticeTone.Normal);
+            NoticeHost.Show(T("已复制译文"), T("取词的窗口已经关了，没有替换"), NoticeTone.Normal);
             return;
         }
 
@@ -1096,7 +1097,7 @@ internal sealed partial class TranslateWindow : Window
         if (Paster.Paste(target.Window, () => ClipboardWriter.WriteText(result), ClipboardService.Instance))
         {
             ClipboardService.Instance?.Store.RecordOwnText(result);
-            NoticeHost.Show("已替换原文", TranslateSession.Excerpt(result), NoticeTone.Normal);
+            NoticeHost.Show(T("已替换原文"), TranslateSession.Excerpt(result), NoticeTone.Normal);
         }
     }
 
@@ -1172,10 +1173,10 @@ internal sealed partial class TranslateWindow : Window
 
         if (mode == "none")
         {
-            var panel = EmptyState.Create(Glyphs.Translate, "没有启用的翻译服务", string.Empty);
+            var panel = EmptyState.Create(Glyphs.Translate, T("没有启用的翻译服务"), string.Empty);
             var open = new Button
             {
-                Content = "打开翻译设置",
+                Content = T("打开翻译设置"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Style = Theme.Style("AccentButtonStyle"),
             };
@@ -1184,20 +1185,20 @@ internal sealed partial class TranslateWindow : Window
             return panel;
         }
 
-        var empty = EmptyState.Create(Glyphs.Translate, "划词、截图或输入后开始翻译", string.Empty);
+        var empty = EmptyState.Create(Glyphs.Translate, T("划词、截图或输入后开始翻译"), string.Empty);
         foreach (var action in new[] { HotKeyActions.SelectionTranslate, HotKeyActions.ScreenshotTranslate, HotKeyActions.InputTranslate })
         {
             var row = new Grid { Width = 200 };
             row.Children.Add(new TextBlock
             {
-                Text = SettingsDefaults.Find(action)?.DisplayName ?? action,
+                Text = T(SettingsDefaults.Find(action)?.DisplayName ?? action),
                 FontSize = 12,
                 Foreground = Theme.SecondaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
             });
             var shortcut = HotKeyManager.FormatFor(action);
-            FrameworkElement keys = shortcut == "未设置"
-                ? new TextBlock { Text = "未设置", FontSize = 12, Foreground = Theme.TertiaryText() }
+            FrameworkElement keys = shortcut == "未设置" || shortcut == T("未设置")
+                ? new TextBlock { Text = T("未设置"), FontSize = 12, Foreground = Theme.TertiaryText() }
                 : (FrameworkElement)KeyCap.Combo(shortcut.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
             keys.HorizontalAlignment = HorizontalAlignment.Right;
             row.Children.Add(keys);
@@ -1355,6 +1356,7 @@ internal sealed partial class TranslateWindow : Window
     /// <summary>
     /// UI 截图自检（--ui-snapshots）：摆出一种状态，不激活地露在左上角 (8, 8)（RenderTargetBitmap 只画它自己的内容）。
     /// translate-empty / -running / -done / -truncated / -collapsed / -history / -history-menu。卡片是摆出来的，不发请求。正常入口不碰。
+    /// 摆的译文、服务名是样例数据（服务名存中文默认名，显示时照样翻；译文是内容），不进英文表（PLAN-v37 C）。
     /// </summary>
     internal void ShowProbe(string state)
     {
@@ -1441,7 +1443,7 @@ internal sealed partial class TranslateWindow : Window
                     {
                         Service = deepseek,
                         State = CardState.Failed,
-                        Error = TranslateError.Config("请先在设置里填写服务地址和模型"),
+                        Error = TranslateError.Config(T("请先在设置里填写服务地址和模型")),
                     },
                 });
                 break;
@@ -1701,7 +1703,7 @@ internal sealed partial class TranslateWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = "自动",
+                    Text = T("自动"),
                     FontSize = 10,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = Theme.SecondaryText(),
@@ -1744,7 +1746,7 @@ internal sealed partial class TranslateWindow : Window
     private static Button TranslateCapsule()
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        content.Children.Add(new TextBlock { Text = "翻译", FontSize = 12, FontWeight = FontWeights.SemiBold });
+        content.Children.Add(new TextBlock { Text = T("翻译"), FontSize = 12, FontWeight = FontWeights.SemiBold });
         content.Children.Add(new TextBlock { Text = "↩", FontSize = 12, FontWeight = FontWeights.SemiBold, Opacity = 0.75 });
         var button = new Button
         {
@@ -1759,8 +1761,8 @@ internal sealed partial class TranslateWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
-        ToolTipService.SetToolTip(button, "翻译改过的原文（Enter）");
-        AutomationProperties.SetName(button, "翻译");
+        ToolTipService.SetToolTip(button, T("翻译改过的原文（Enter）"));
+        AutomationProperties.SetName(button, T("翻译"));
         return button;
     }
 

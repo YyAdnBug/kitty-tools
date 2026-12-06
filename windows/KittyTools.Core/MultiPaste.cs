@@ -37,17 +37,17 @@ public static class MultiPaste
 
     public static string Verb(MultiPasteMode mode, int count) => mode switch
     {
-        MultiPasteMode.MergeText => $"合并粘贴 {count} 条",
-        MultiPasteMode.FilesTogether => $"一起粘贴 {count} 个文件",
-        _ => $"依次粘贴 {count} 条",
+        MultiPasteMode.MergeText => T("合并粘贴 {0} 条", count),
+        MultiPasteMode.FilesTogether => T("一起粘贴 {0} 个文件", count),
+        _ => T("依次粘贴 {0} 条", count),
     };
 
     /// <summary>多选时底栏主动作的动词（条数已经写在左边「已选 N 条」里）。</summary>
     public static string ShortVerb(MultiPasteMode mode) => mode switch
     {
-        MultiPasteMode.MergeText => "合并粘贴",
-        MultiPasteMode.FilesTogether => "一起粘贴",
-        _ => "依次粘贴",
+        MultiPasteMode.MergeText => T("合并粘贴"),
+        MultiPasteMode.FilesTogether => T("一起粘贴"),
+        _ => T("依次粘贴"),
     };
 }
 

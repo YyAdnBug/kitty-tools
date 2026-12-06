@@ -47,14 +47,14 @@ public static class LauncherText
         var days = hours / 24;
         return seconds switch
         {
-            < 60 => "刚刚",
-            _ when minutes < 60 => $"{minutes}分钟前",
-            _ when hours < 24 => $"{hours}小时前",
-            _ when days == 1 => "昨天",
-            _ when days < 7 => $"{days}天前",
-            _ when days < 31 => $"{days / 7}周前",
-            _ when days < 365 => $"{Math.Max(1, days / 30)}个月前",
-            _ => $"{days / 365}年前",
+            < 60 => T("刚刚"),
+            _ when minutes < 60 => T("{0}分钟前", minutes),
+            _ when hours < 24 => T("{0}小时前", hours),
+            _ when days == 1 => T("昨天"),
+            _ when days < 7 => T("{0}天前", days),
+            _ when days < 31 => T("{0}周前", days / 7),
+            _ when days < 365 => T("{0}个月前", Math.Max(1, days / 30)),
+            _ => T("{0}年前", days / 365),
         };
     }
 
@@ -92,11 +92,11 @@ public static class LauncherText
     {
         if (folder)
         {
-            return "文件夹";
+            return T("文件夹");
         }
 
         var extension = Path.GetExtension(path.TrimEnd('\\', '/'));
-        return extension.Length is <= 1 or > 7 ? "文件" : extension[1..].ToUpperInvariant();
+        return extension.Length is <= 1 or > 7 ? L10n.Id("launcher.kind.file", "文件") : extension[1..].ToUpperInvariant();
     }
 
     /// <summary>[标题](网址)：标题里的方括号、网址里的空格和右括号转义，粘进 Markdown 不断链（mac markdownLink）。</summary>

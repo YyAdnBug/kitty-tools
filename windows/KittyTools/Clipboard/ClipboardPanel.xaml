@@ -33,7 +33,6 @@
                     VerticalAlignment="Center" />
                 <HyperlinkButton
                     x:Name="EmptyClear"
-                    Content="清除搜索和筛选"
                     Padding="0"
                     FontSize="{StaticResource Kitty.FontSize.RowTitle}"
                     Visibility="Collapsed"

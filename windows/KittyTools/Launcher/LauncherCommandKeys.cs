@@ -95,7 +95,7 @@ internal static class LauncherCommandKeys
             {
                 if (!SystemCommands.Execute(target, out var error))
                 {
-                    NoticeHost.Show($"没能{row.Title}", error, NoticeTone.Error);
+                    NoticeHost.Show(T("没能{0}", T(row.Title)), error, NoticeTone.Error);
                 }
 
                 return;

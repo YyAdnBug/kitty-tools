@@ -96,7 +96,7 @@ internal static class ScriptRunner
 
         if (!script.IsDownloaded && !script.IsBundled && IsDownloaded(script.Path))
         {
-            return new Outcome(End.FailedToStart, Reason: "这个脚本刚换成了从网上下载的：重新打开启动器，先看一眼全文再运行");
+            return new Outcome(End.FailedToStart, Reason: T("这个脚本刚换成了从网上下载的：重新打开启动器，先看一眼全文再运行"));
         }
 
         var info = new ProcessStartInfo(script.Interpreter[0])
@@ -143,7 +143,7 @@ internal static class ScriptRunner
         catch (Exception ex)
         {
             Log.Warn($"script.start-failed {ex.GetType().Name}");
-            return new Outcome(End.FailedToStart, Reason: script.Interpreter[0] == "py.exe" ? "没找到 Python（py.exe）" : "起不来：" + ex.Message);
+            return new Outcome(End.FailedToStart, Reason: script.Interpreter[0] == "py.exe" ? T("没找到 Python（py.exe）") : T("起不来：{0}", ex.Message));
         }
 
         using (process)

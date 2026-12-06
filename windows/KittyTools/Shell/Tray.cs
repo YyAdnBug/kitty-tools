@@ -55,9 +55,9 @@ internal static unsafe partial class Tray
 
     private static string TipFor(TrayState state) => state switch
     {
-        TrayState.Recording => Paths.ProductName + " · 正在录制",
-        TrayState.Paused => Paths.ProductName + " · 已暂停记录剪贴板",
-        TrayState.StatusScreen => Paths.ProductName + " · 在状态屏里：点图标退出",
+        TrayState.Recording => T("{0} · 正在录制", Paths.ProductName),
+        TrayState.Paused => T("{0} · 已暂停记录剪贴板", Paths.ProductName),
+        TrayState.StatusScreen => T("{0} · 在状态屏里：点图标退出", Paths.ProductName),
         _ => Paths.ProductName,
     };
 

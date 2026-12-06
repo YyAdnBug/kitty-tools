@@ -21,7 +21,7 @@ internal static class ScriptHost
             }
             catch (Exception ex)
             {
-                NoticeHost.Show($"没能打开「{script.Title}」", ex.GetType().Name, NoticeTone.Error);
+                NoticeHost.Show(T("没能打开「{0}」", script.Title), ex.GetType().Name, NoticeTone.Error);
                 return;
             }
 
@@ -55,7 +55,7 @@ internal static class ScriptHost
             {
                 if (!finished)
                 {
-                    NoticeHost.Show($"正在运行「{script.Title}」", string.Empty, NoticeTone.Normal, new NoticeAction("停止", stop.Cancel));
+                    NoticeHost.Show(T("正在运行「{0}」", script.Title), string.Empty, NoticeTone.Normal, new NoticeAction(T("停止"), stop.Cancel));
                 }
             }), TaskScheduler.Default);
         }
@@ -66,22 +66,22 @@ internal static class ScriptHost
         Log.Info($"script.run end={outcome.End} code={outcome.ExitCode} ms={watch.ElapsedMilliseconds} mode={script.Mode}");
         var failure = outcome.End switch
         {
-            ScriptRunner.End.Stopped => "已停止",
-            ScriptRunner.End.TimedOut => $"超过 {script.Limit} 秒没跑完，停掉了",
-            ScriptRunner.End.FailedToStart => outcome.Reason ?? "起不来",
-            ScriptRunner.End.TooMuchOutput => "输出太多，停掉了",
-            _ when outcome.ExitCode != 0 => ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? $"退出码 {outcome.ExitCode}",
+            ScriptRunner.End.Stopped => L10n.Id("script.stopped", "已停止"),
+            ScriptRunner.End.TimedOut => T("超过 {0} 秒没跑完，停掉了", script.Limit),
+            ScriptRunner.End.FailedToStart => outcome.Reason ?? L10n.Id("script.failedToStart", "起不来"),
+            ScriptRunner.End.TooMuchOutput => T("输出太多，停掉了"),
+            _ when outcome.ExitCode != 0 => ScriptText.LastLine(outcome.Error) ?? ScriptText.LastLine(outcome.Output) ?? T("退出码 {0}", outcome.ExitCode),
             _ => null,
         };
         if (done is not null)
         {
-            done(failure ?? "跑完了");
+            done(failure ?? L10n.Id("script.finished", "跑完了"));
             return;
         }
 
         if (failure is not null)
         {
-            NoticeHost.Show($"「{script.Title}」{(outcome.End == ScriptRunner.End.Stopped ? "停了" : "没成")}", failure,
+            NoticeHost.Show(outcome.End == ScriptRunner.End.Stopped ? T("「{0}」停了", script.Title) : T("「{0}」没成", script.Title), failure,
                 outcome.End == ScriptRunner.End.Stopped ? NoticeTone.Normal : NoticeTone.Error);
             return;
         }
@@ -97,14 +97,14 @@ internal static class ScriptHost
                 {
                     ClipboardService.Instance?.MarkOwnWrite();
                     ClipboardService.Instance?.Store.RecordOwnText(payload);
-                    NoticeHost.Show("已复制", LauncherText.FirstLine(payload), NoticeTone.Normal);
+                    NoticeHost.Show(T("已复制"), LauncherText.FirstLine(payload), NoticeTone.Normal);
                 }
 
                 break;
             case ScriptMode.None:
                 break;
             default:
-                NoticeHost.Show(script.Title, ScriptText.LastLine(outcome.Output) ?? "完成", NoticeTone.Normal);
+                NoticeHost.Show(script.Title, ScriptText.LastLine(outcome.Output) ?? T("完成"), NoticeTone.Normal);
                 break;
         }
     }

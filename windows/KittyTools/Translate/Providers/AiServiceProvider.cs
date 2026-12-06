@@ -19,13 +19,13 @@ internal static class AiServiceProvider
         var url = AiEndpoint.Resolve(service.BaseUrl, protocol);
         if (url is null || model.Length == 0)
         {
-            throw TranslateError.Config("请先在设置里填写服务地址和模型");
+            throw TranslateError.Config(T("请先在设置里填写服务地址和模型"));
         }
 
         // 不是本机 / 局域网的地址没有 Key 一定 401：不发请求，直接是配置错误（第四轮体检 E20，以前报「密钥无效」）。
         if (string.IsNullOrWhiteSpace(key) && !AiEndpoint.IsLocalNetwork(url))
         {
-            throw TranslateError.Config("请先在设置里填写 API Key");
+            throw TranslateError.Config(T("请先在设置里填写 API Key"));
         }
 
         var target = request.To.EnglishName();

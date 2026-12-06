@@ -665,6 +665,77 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 - 英文表 `L10nTable.Settings.cs` 645 条（mac 表里已有、英文合适的没重写）；审查方在 Mac 上照 `L10nTests` 的检查跑过（占位符、汉字、直撇号、挑完复数后格式合法、和 D / E 已推的表不重复）。
 - **要你们做**：`dotnet test`（`L10nTests` 的「包了的都有英文」会扫到 B 的全部 `T(…)`）；2670–2689。
 
+### PLAN-v37 C：剪贴板、启动器、翻译、主界面，搜索中英都认（R176–R179，审查方在 Mac 上写的，没编译）
+
+分支 `claude/win-v37c-panels-149b42`（起点 A 的 `4d884dcf`），五个提交 `a4388ce4` 启动器 + 搜索、`9c5e605e` 剪贴板、`5d43c6f8` 翻译、`00f68043` 主界面 / 托盘 / 共用部件、`dfa098be` 补漏。
+英文全在 `L10nTable.Panels.cs`（330 条；mac 表里已有、英文合适的没再写）。清单在 `PLAN-v37.md` §4C，手测 2690–2709。
+**共用大文件里 C 动了的地方**：`Settings/SettingsWindow.cs` 只改了 `SearchPages()` 一个表达式；`Settings/ShortcutsSheet.cs` 只改了 `Filter`；`Core/SettingsIndex.cs` 只改了 `Rank`；
+`Core/L10n/L10n.cs` 末尾加了 `SearchForms` / `SearchText`（A 的文件，只追加）。`HotKeyDefaults`、`SettingsSyncMap`、`Settings.cs`、`TrayMenu.cs` 没动，`SettingsSyncTests` 条数不变。
+**C 单独编不过，要和 B、E 一起并**（提交 `ca40a756`）：启动器里状态屏那几行用 E 的 `Core.StatusPresets.DisplayTitle`、提醒开关的读屏用 E 的 `Core.Reminders.DisplayTitle`
+（`claude/win-v37e-notes-c08d3a`）；`SettingsWindow.SearchPages` 交给搜索的是 B 的 `SettingsDefaults.RowTitle`（B 那边改成照旧交中文，显示另用 `RowTitleShown`，`claude/win-v37b-settings-c88938`）。
+表里和 B、D 重复的键已经三边对过、各留一边（`d1779780`：C 删了 8 条留 D 的、1 条留 B 的）；C 用到的那几句在 D 的 Capture 表里，所以 **B、C、D、E 要一起并**。
+
+#### R176（P2）启动器的英文 → 待核验
+
+- **做了什么**：`Launcher/` 全部给人看的字和 Core 里启动器用的（见 PLAN §4C C1）。要点：
+  - 内置动作 `LauncherActions.Item` 走 `LauncherMatch.Localized`：标题按界面语言（「截图」用 `action.screenshot`、「片段」用 `settings.page.snippets`），「更新到 x」用 `display` 传；状态屏的状态是用户写的标题，不翻（`user: true`）。
+  - 系统命令 `SystemCommands`：表照旧存中文，`Cached` 改成第一次用到才建（别在 `L10n.Start` 之前定成中文），确认句 `Confirmation()` 取时才翻。
+  - 系统设置页 `SettingsPages`：英文界面标题写表里的英文名，副标题 `L10n.Id("launcher.windowsSettings", "系统设置")`（mac 的「系统设置」英文是 System Settings，不能用）。
+  - 底栏种类名用 mac 的 `launcher.kind.*`，「启用」「结束」「执行」用 `launcher.enable` / `launcher.endProcess` / `launcher.menuItem.press`；上膛的「确认 X」整句 `T("确认{0}", …)`。
+  - 复制完的提示以前是 `"已" + title`，改成 `LauncherModel.CopiedTitle`（按中文动作名挑一句，mac 也是一句一个键）；`CopyTitle()` 交出来的是中文键，Ctrl+K 里 `T()` 显示。
+  - `LauncherOpeners.Start` 用户在 UAC 框点「否」返回的「已取消」改成 `LauncherOpeners.Cancelled`（同样是那句话，调用方按它认）。
+  - 自带命令 `BuiltinTools.Commands` 从 `static readonly` 改成每次现建（标题、说明、参数的占位按界面语言；单测里中英来回切），`ScriptCommand` 加 `OtherTitle`（另一种语言的标题，只进搜索名，mac `otherTitle`）。
+  - 计算器：`Calculator.Convert(query, english: null)`，`EnglishSymbols`（mac 的 8 个），市制单位的英文写法也认（`BuildUnits` 里加了 li、chi、cun、jin、liang、mu）。
+  - 汇率：`ExchangeRates.Name` 按界面语言（英文名来自 `currencies.txt` 第 5 列），`ChineseName` 给补全用，`Example` = `launcher.currencyExample`。
+  - 网页搜索：`WebSearch.DisplayName`（预设没改过名的按 id 翻，「地图」用 mac 的 `search.maps`）、`SearchNames`；`Summary`、`Problem`、`KindTitle` 包了（设置页 B 直接用）。
+  - 文件搜索的说明行 `FileSearchHints`：「1.2 万项」英文界面写「12,000 items」（`{0:N0}`）；暂停原因的括号在英文里带前导空格（「Windows paused indexing (on battery)」）。
+- **Windows 那边要先核对的**：
+  1. `LauncherActions.Item` 里 `(title, names, initials) = LauncherMatch.Localized(...)` 解构赋值给已声明的局部变量；`SystemCommands.Cached` 改成属性后 `Items(settings)` 里 `Cached.First(...)` 照旧。
+  2. `BuiltinTools.Commands` 每次现建：`ScriptLibrary.Scripts` 每次 `Concat`，`ScriptProbe` 里 `First(command => command.Keyword == "time")` 照旧；`argument with { Placeholder = … }`（`ScriptArgument` 是 record）。
+  3. `Calculator.Convert` 加了可选参数 `english`：别处按位置传参的调用没有（只有 `ResultFor` 里一处）。
+  4. 中文界面的输出逐字不变（单测全是中文断言，一条没改）；`FileSearchHints.Status` 的「正常 · 已编入约 12 万项」改成整句 `T("{0} · 已编入约 {1}", …)` 拼出来，中文一样。
+- **要你们做**：编译、`dotnet test`（新的 `L10nPanelsTests` 9 个）；走 2690–2697。英文界面截启动器：空搜索、打「lock」「锁屏」、「100 usd to jpy」、「48 h to 天」、「kill」、「open 报告」的说明行、Ctrl+K。
+
+#### R177（P2）搜索中英都认（mac 拍板 D7）→ 待核验
+
+- **做了什么**：
+  - Core `LauncherMatch.SearchTerms(title, chinese, english, aliases)`（照 mac `LauncherItem.searchTerms`）：显示的标题、中文原文和全拼、别名（中文别名连全拼）、英文都进 `Names`；`Initials` 取英文 / 英文别名的缩写和中文的拼音首字母。
+    `Localized(chinese, aliases, id)` 是本 App 自己的一项的便捷写法（标题按界面语言，英文从表里取）。
+  - Core `L10n.SearchForms(chinese, id)`：当前语言、中文原文、英文（表里有才有），去重；`SearchText` 拿空格连起来。
+  - 启动器：内置动作、系统命令（标题翻了，中文、口语叫法、关键词、英文名、表里的英文都在）、系统设置页（本来就中英都有）、自带命令（`OtherTitle`）、网页搜索的预设名（存的、显示的、全拼）、汇率候选（本来就认英文名）。
+  - 设置侧栏：`SettingsSearch.Page(tag, 中文页名, 显示的页名, 中文关键词)` 建页——页名另有中文、英文、全拼（`OtherTitles`，「页名对上」优先停那一页也认它们），关键词每个带上三种说法；`SettingsIndex.Rank` 标题和搜索词都拿三种说法对。
+  - 速查表：`ShortcutsSheet.Filter` 组名、说明、动作名都拼上 `L10n.SearchText`。**前提：交给 Filter 的 `ShortcutGroup.Title`、`ShortcutEntry.Text`、`GlobalTitle(action)` 还是中文原文、显示时才翻**（已经跟 B 说了；B 要是在建组时就翻好了，这里只认得到当前语言的那一种）。
+  - 命令词：ip 加 `ipaddress / myip / localip / publicip`（mac `IPAddresses.keywords`），fy 的提示加 `translate`（mac `translatePrompts`）；remind、awake、quit、port、kill、open、find、currency 原来就有。
+- **替用户定的**：设置侧栏 / 速查表在中文界面里打英文也搜得到（mac 只认当前语言 + 中文原文；任务要求四种说法都放，所以多了英文和全拼——中文界面的结果只会多、不会少）。
+  Ctrl+K 菜单（剪贴板、启动器、翻译历史）的过滤只认显示的那种语言（mac 的 `ActionMenu.Item.original` 两种都认；Windows 的 `PaletteItem` 没存中文原文，要做得给每个调用处多传一个参数，先不做，`ponytail` 级别的简化，记在这里）。
+- **Windows 那边要先核对的**：`SettingsSearchPage` 加了 `init` 属性 `OtherTitles` 和 `Titles`（`OtherTitles.Prepend(Title)`）；`SettingsSearchTests` 里按位置构造的 `new SettingsSearchPage(tag, title, keywords)` 照旧能编。
+  `SettingsIndex.Rank` 每打一个字对全部行各查一次表（几百行 × 几个词，字典查找）：英文界面里打字不该觉得卡，卡了告诉审查方（改成像 mac 那样建一次缓存）。
+- **要你们做**：`L10nPanelsTests` 里 `ActionsMatchBothLanguages`、`SearchFormsHoldBothLanguages`、`UserTitlesStayAsTheyAre`、`SettingsPagesMatchBothLanguages`、`SettingsRowsMatchBothLanguages` 过；走 2698–2701。
+
+#### R178（P2）剪贴板的英文 → 待核验
+
+- **做了什么**：`Clipboard/` 全部（PLAN §4C C3）。日期：`ClipRowView.Relative` / `DateLabel`、`ClipLensView.ExactTime` 写成格式项（中文和以前一样，英文 `{0:MMM d}`、`{0:MMMM d}`、`{0:t}`）；
+  `ClipDialogHost.PlaceholderHelp` 从 `const` 改成属性（一整句一个键，只有 Windows 有这种写法，英文照 mac 那句的说法）；`ClipDialogHost.Open` 的 `saveText` 默认值改成 `null`（默认值只能是常量）；
+  `ClipEntry.SearchSource` 的图片那一行多一个英文「Image」（打 image 也搜得到图片，不管界面语言）。
+- **Windows 那边要先核对的**：`ClipboardPanel.xaml` 去掉了 `Content="清除搜索和筛选"`，构造函数 `InitializeComponent()` 之后设；`ClipEntry.SourceTitle` 是只读属性（如果哪里序列化 `ClipEntry` 的全部属性，确认不会多写一列——看着是手写列）。
+- **要你们做**：走 2702–2705；英文界面截剪贴板：空、有筛选标签、Ctrl+K、多选、清空普通历史的确认卡、新建片段、管理收藏夹、放大预览（中文界面和改之前逐张比）。
+
+#### R179（P2）翻译、主界面、托盘提示、共用部件的英文 → 待核验
+
+- **做了什么**：PLAN §4C C4。要点：
+  - `TranslateKinds.DisplayName(stored)`：存的名字是内置服务的中文默认名才翻（卡片、读屏、翻译历史导出的「服务」列）；`TranslateCardView.DisplayName` 先去掉「（免费）」再翻（「Zhipu GLM」）。**设置 › 翻译的服务列表、详情页标题还直接用 `service.Name`（B 的文件），要换成 `TranslateKinds.DisplayName`**。
+  - `Lang.DisplayTitle()` 给界面（语言胶囊、语言菜单、「原文已是 X」、没装语音的提示、导出的目标语言列）；`Lang.Title()` 照旧中文，提示词（智谱、讲解、查词）还在用它。**设置 › 翻译里第一 / 第二语言的下拉（`SettingsWindow.Translate.cs` 76 行）要换成 `DisplayTitle`（B）**。
+  - 语言胶囊以前拿显示的字和「自动检测」「自动」比，改成按语言是不是 null 认。
+  - `TranslateError` 的四个共用实例（`EmptyResult`、`Truncated`、`Interrupted`、`Offline`，调用方按引用认）：私有构造存中文、`Message` 重写成取的时候翻（静态字段可能在定语言之前建）。
+  - 缺密钥的配置错误照 mac 改成整句「请先在设置里填写 DeepL 的 Auth Key」（以前错误卡上只写「DeepL 的 Auth Key」，像半句话；**中文界面的错误卡字变了**，单测没管这几句）。
+  - 主界面：格子名同托盘（`T(DisplayName)`，截图用 `action.screenshot`）；`HomeLayout.CommandsTitle` / `PluginsTitle`、`HomeDetail.LoadingText` 从 `const` 改成属性；端口那一格的按钮整句一个键（mac 的「再点一次强制结束」）。
+  - `SelectionAnnouncement.Comma` 改成属性 `L10n.Id("list.separator", "，")`（读屏两段之间英文「, 」）。
+- **Windows 那边要先核对的**：
+  1. `TranslateError` 两个构造：`new("…", TranslateErrorKind.Service, shared: true)` 走私有的那个（具名参数），别的照旧走公开的；`override string Message` 对 `Exception` 合法。
+  2. `HomeLayoutTests` / `PlanV29HomeTests` 里 `Assert.AreEqual(HomeLayout.PluginsTitle, …)` 从常量变属性，照旧过（中文）。
+  3. `SearchLine()` 的 `: this(T("搜索…"))`：构造函数初始化器里调静态方法。
+- **要你们做**：走 2706–2709；英文界面截翻译浮窗（空、翻译中、完成、错误卡、折叠、历史、⋯ 菜单）、主界面（含端口展开）、托盘图标悬停。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」

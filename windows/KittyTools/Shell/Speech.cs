@@ -229,7 +229,7 @@ internal static class Speech
             Speaking = null;
             Changed?.Invoke();
             Log.Warn($"speech.failed {ex.GetType().Name}");
-            NoticeHost.Show("朗读失败", "系统里没有可用的语音", NoticeTone.Warning);
+            NoticeHost.Show(T("朗读失败"), T("系统里没有可用的语音"), NoticeTone.Warning);
         }
     }
 
@@ -335,7 +335,9 @@ internal static class Speech
 
     /// <summary>没装那种语言的语音时喇叭上的提示。</summary>
     public static string NoVoiceHint(Lang? lang)
-        => $"这台电脑没装{lang?.Title() ?? "这种语言"}的语音，在 Windows 设置 › 时间和语言 › 语音 里添加";
+        => lang is { } known
+            ? T("这台电脑没装{0}的语音，在 Windows 设置 › 时间和语言 › 语音 里添加", known.DisplayTitle())
+            : T("这台电脑没装这种语言的语音，在 Windows 设置 › 时间和语言 › 语音 里添加");
 
     /// <summary>口音要对上的声音：en-GB → en-US → null（系统默认）。</summary>
     private static VoiceInformation? ExactVoice(string? languageCode)

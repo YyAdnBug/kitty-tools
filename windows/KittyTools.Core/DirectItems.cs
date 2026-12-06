@@ -24,7 +24,7 @@ public static class DirectItems
                     Kind = LauncherKind.Url,
                     Target = url,
                     Title = DisplayName(url),
-                    Subtitle = "在浏览器中打开",
+                    Subtitle = T("在浏览器中打开"),
                     Completion = query.Trim(),
                 },
             };

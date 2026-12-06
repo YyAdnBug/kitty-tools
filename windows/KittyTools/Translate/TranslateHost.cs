@@ -207,7 +207,7 @@ internal static class TranslateHost
         {
             running.Cancel();
             _replace = null;
-            NoticeHost.Show("已取消划词翻译并替换", string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("已取消划词翻译并替换"), string.Empty, NoticeTone.Normal);
             return;
         }
 
@@ -251,14 +251,14 @@ internal static class TranslateHost
 
             if (string.IsNullOrWhiteSpace(text))
             {
-                NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+                NoticeHost.Show(T("没有选中文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
             var cts = new CancellationTokenSource();
             _replace = cts;
-            NoticeHost.Show("翻译中…", "再按一次快捷键取消", NoticeTone.Normal,
-                new NoticeAction("取消", () =>
+            NoticeHost.Show(T("翻译中…"), T("再按一次快捷键取消"), NoticeTone.Normal,
+                new NoticeAction(T("取消"), () =>
                 {
                     if (_replace == cts)
                     {
@@ -282,7 +282,7 @@ internal static class TranslateHost
                         ClipboardService.Instance?.Store.RecordOwnText(result);
                     }
 
-                    NoticeHost.Show("已复制译文", "前台已不是取词的程序，没有替换", NoticeTone.Normal);
+                    NoticeHost.Show(T("已复制译文"), T("前台已不是取词的程序，没有替换"), NoticeTone.Normal);
                     return;
                 }
 
@@ -290,7 +290,7 @@ internal static class TranslateHost
                 if (Paster.Paste(source, () => ClipboardWriter.WriteText(result), ClipboardService.Instance))
                 {
                     ClipboardService.Instance?.Store.RecordOwnText(result);
-                    NoticeHost.Show("已替换为译文", TranslateSession.Excerpt(result), NoticeTone.Normal);
+                    NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Normal);
                 }
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -302,7 +302,7 @@ internal static class TranslateHost
                 if (!cts.IsCancellationRequested)
                 {
                     // 重试 = 再划一次：前台还是取词的程序（点提示不激活本 App），选区多半还在。
-                    NoticeHost.Show("翻译失败", ex.Message, NoticeTone.Error, new NoticeAction("重试", TranslateAndReplace));
+                    NoticeHost.Show(T("翻译失败"), ex.Message, NoticeTone.Error, new NoticeAction(T("重试"), TranslateAndReplace));
                 }
             }
             finally
@@ -360,13 +360,13 @@ internal static class TranslateHost
         var text = NoteSelection(editor);
         if (string.IsNullOrWhiteSpace(text))
         {
-            NoticeHost.Show("没有选中文字", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("没有选中文字"), string.Empty, NoticeTone.Warning);
             return;
         }
 
         var cts = new CancellationTokenSource();
         _replace = cts;
-        NoticeHost.Show("翻译中…", "再按一次快捷键取消", NoticeTone.Normal);
+        NoticeHost.Show(T("翻译中…"), T("再按一次快捷键取消"), NoticeTone.Normal);
         try
         {
             var result = TranslateSession.Rewrap(await TranslateCoordinator.TranslateOnceAsync(text, cts.Token), text);
@@ -379,13 +379,13 @@ internal static class TranslateHost
             {
                 editor.InsertText(result);
                 ClipboardService.Instance?.Store.RecordOwnText(result);
-                NoticeHost.Show("已替换为译文", TranslateSession.Excerpt(result), NoticeTone.Normal);
+                NoticeHost.Show(T("已替换为译文"), TranslateSession.Excerpt(result), NoticeTone.Normal);
             }
             else if (ClipboardWriter.WriteText(result))
             {
                 ClipboardService.Instance?.MarkOwnWrite();
                 ClipboardService.Instance?.Store.RecordOwnText(result);
-                NoticeHost.Show("已复制译文", "选区已经变了，没有替换", NoticeTone.Normal);
+                NoticeHost.Show(T("已复制译文"), T("选区已经变了，没有替换"), NoticeTone.Normal);
             }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -395,7 +395,7 @@ internal static class TranslateHost
         {
             if (!cts.IsCancellationRequested)
             {
-                NoticeHost.Show("翻译失败", ex.Message, NoticeTone.Error);
+                NoticeHost.Show(T("翻译失败"), ex.Message, NoticeTone.Error);
             }
         }
         finally

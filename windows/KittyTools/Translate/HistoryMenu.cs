@@ -26,7 +26,7 @@ internal static class HistoryMenu
         var entries = history.Search(string.Empty, favoritesOnly, limit: 0);
         if (entries.Count == 0)
         {
-            NoticeHost.Show(favoritesOnly ? "还没有收藏" : "还没有翻译历史", "没有可导出的记录", NoticeTone.Warning);
+            NoticeHost.Show(favoritesOnly ? T("还没有收藏") : T("还没有翻译历史"), T("没有可导出的记录"), NoticeTone.Warning);
             return;
         }
 
@@ -39,7 +39,7 @@ internal static class HistoryMenu
                 SuggestedFileName = Path.GetFileNameWithoutExtension(name),
                 DefaultFileExtension = extension,
             };
-            picker.FileTypeChoices.Add(anki ? "TSV（Anki 卡片）" : "CSV（表格）", new List<string> { extension });
+            picker.FileTypeChoices.Add(anki ? T("TSV（Anki 卡片）") : T("CSV（表格）"), new List<string> { extension });
             var file = await picker.PickSaveFileAsync();
             if (file is null || string.IsNullOrEmpty(file.Path))
             {
@@ -48,17 +48,17 @@ internal static class HistoryMenu
 
             var rows = entries
                 .Select(entry => new HistoryRow(
-                    entry.Source, entry.Result, entry.TargetLang, entry.Service, entry.CreatedAt, entry.Favorite))
+                    entry.Source, entry.Result, entry.TargetLang, TranslateKinds.DisplayName(entry.Service), entry.CreatedAt, entry.Favorite))
                 .ToList();
             var text = anki ? HistoryExport.AnkiTsv(rows) : HistoryExport.Bom + HistoryExport.Csv(rows);
             await File.WriteAllTextAsync(file.Path, text, new System.Text.UTF8Encoding(false));
-            NoticeHost.Show($"已导出 {entries.Count} 条", Path.GetFileName(file.Path), NoticeTone.Normal,
+            NoticeHost.Show(T("已导出 {0} 条", entries.Count), Path.GetFileName(file.Path), NoticeTone.Normal,
                 NoticeActions.Reveal(file.Path));
         }
         catch (Exception ex)
         {
             Infrastructure.Log.Error("translate.history-export-failed", ex);
-            NoticeHost.Show("导出失败", ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("导出失败"), ex.Message, NoticeTone.Error);
         }
     }
 
@@ -73,10 +73,10 @@ internal static class HistoryMenu
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            Title = "清空翻译历史？",
-            Content = "收藏的记录会保留",
-            PrimaryButtonText = "清空",
-            CloseButtonText = "取消",
+            Title = T("清空翻译历史？"),
+            Content = T("收藏的记录会保留"),
+            PrimaryButtonText = T("清空"),
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = root,
         };
@@ -87,6 +87,6 @@ internal static class HistoryMenu
 
         var kept = history.Counts().Favorites;
         history.ClearNonFavorites();
-        NoticeHost.Show("已清空翻译历史", kept > 0 ? $"保留了 {kept} 条收藏" : string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已清空翻译历史"), kept > 0 ? T("保留了 {0} 条收藏", kept) : string.Empty, NoticeTone.Normal);
     }
 }

@@ -217,7 +217,7 @@ internal sealed class AppCatalog
                 if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!StartMenuFilter.ShouldSkipTarget(file) && seenTargets.Add(file) &&
-                        AppSources.ExeItem(file, "桌面", scale, filter: true) is { } exeItem)
+                        AppSources.ExeItem(file, T("桌面"), scale, filter: true) is { } exeItem)
                     {
                         yield return exeItem with { ResolvedExe = file };
                     }
@@ -275,7 +275,7 @@ internal sealed class AppCatalog
                     parent = ShellIcons.DisplayName(directory).Trim();
                 }
 
-                var subtitle = isDesktop ? "桌面" : LauncherText.AppSubtitle(title, target is null ? null : Path.GetFileName(target), parent);
+                var subtitle = isDesktop ? T("桌面") : LauncherText.AppSubtitle(title, target is null ? null : Path.GetFileName(target), parent);
                 var aliasKey = AppAliases.Key(file, target, AppSources.AliasFolders);
                 if (aliasKey is not null && !aliasKeys.Add(aliasKey))
                 {
