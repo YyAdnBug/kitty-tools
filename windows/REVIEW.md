@@ -13,27 +13,30 @@
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
 **Q1–Q3 还没回：照推荐做**（英文界面先不做、表情包照旧藏着、抢先体验先不跟）；**Q4 用户 2026-12-06 选了 A**：B 站分支改号后拣进来了（R127）；用户改了哪一条，审查方写在这一节下面，每批开始前看一眼。
 
-### 给 Windows agent 的开工指令
+### 给 Windows agent 的开工指令（2026-12-06 改：第 1–9 批都由审查方在 Mac 上写好了）
 
-这一版大半**你们自己写、自己编译、自己验**，照 `AGENTS.md`「每一批的流程」一批接一批做到第 9 批，中间不等审查；**第 0 批要核验的 R117–R127 是审查方在 Mac 上写的、一行没编译过**。
+用户 2026-12-06：「所有的功能都在当前电脑实现，然后我让 Windows 的 Agent 去核对，开始全部对齐」。所以 PLAN-v29 的**每一批代码都是审查方在 Mac 上写的，一行没编译、没跑单测、没上机**；
+你们这一版的活是**核验**：一批一批编译、修编译错、跑单测、按手测在屏幕上看，有问题直接改（改了什么写在那一批下面），照 `AGENTS.md`「每一批的流程」和自查清单。
 
-1. **开工**：`git fetch origin && git rebase origin/windows`，读 `PLAN-v29.md` 全文、`AGENTS.md` 第 29 条、本节。
-2. **第 0 批（核验与合并）**：
-   1. `git merge --no-ff origin/claude/issue-68-win-cad-clipboard-13b38a`（它叠在 #66 的分支上，#66 的两个提交一起进来）。冲突只会在 `AGENTS.md`、`HANDTEST.md`、`REVIEW.md`、`MAC-DIFF.md` 追加的段落，两边都留、按号排。
-      然后照 R117–R122 各条「要你们做」核验（R121 要真 CAD，没有就写「没测」；装任何试用版之前先问用户）。
+1. **开工**：`git fetch origin`，把 `origin/claude/win-align-fc540b` 并进本地 `windows`（`git merge --ff-only origin/claude/win-align-fc540b`，`windows` 上没有新提交时是快进），读 `PLAN-v29.md` 全文、`AGENTS.md` 第 29 条、本节。
+2. **第 0 批**：
+   1. `git merge --no-ff origin/claude/issue-68-win-cad-clipboard-13b38a`（它叠在 #66 的分支上，#66 的两个提交一起进来）。冲突只会在 `AGENTS.md`、`HANDTEST.md`、`REVIEW.md`、`MAC-DIFF.md` 追加的段落，两边都留、按号排；
+      代码上它改的 `ClipboardService` / `SelectionReader` / `SnippetTyping` 和第 2、3 批也改了，合的时候两边的意思都留。然后照 R117–R122 各条「要你们做」核验（R121 要真 CAD，没有就写「没测」；装任何试用版之前先问用户）。
    2. 核验下面的 R123–R127：Debug x64 编译、`dotnet test`；编译错直接修，改了什么在条目下面写一句。**单测里标了「在 Mac 上真编的」golden 不许改**：对不上就是 C# 写错了，改代码。
-   3. 核验 R127（哔哩哔哩 Index，已经在这条分支里，不用另外并）。
-3. **然后照 `PLAN-v29.md` §2 第 1–9 批做**。第 1 批（状态屏的窗口那一半）要紧跟第 0 批：**R123 进来以后、第 1 批做完之前，「不遮屏」的状态会被画成熄屏**，这中间别打包给用户。
+3. **第 1–9 批**：照下面「第 N 批 → 审查方写了」各节核验，顺序就是批号（第 1 批要紧跟第 0 批：R123 进来以后、第 1 批核验完之前，「不遮屏」的状态还没核过，这中间别打包给用户）。每一节的「Windows 那边要先核对的」**先看**：
+   那是审查方拿不准的 API、COM / P/Invoke 签名、XAML 和线程；「替用户定的」照做，用户改了审查方会写在这里。编不过时**先查是不是并分支时漏了**（各批是在不同分支上并行写的，主会话并的时候解过冲突：共用的大文件、
+   `SettingsSyncTests` 的条数（现在 Shared 98、C 组 21）、托盘菜单（第 7 批重写了，第 2、8 批的项是并的时候补的））。
 4. **硬规矩**：
-   - 新的全局动作（`snippets`、记下选中的字）和截图键（`hideBars`）**加在表的最后**（插在中间，用户设过的键会错位）；名字照 mac。
-   - 新设置的键名照 mac `Storage/Prefs.swift`；两边意思一样的进 `SettingsSyncMap.Shared`、导出导入同名（PLAN-v29 I2，主界面那五个只在 Windows 之间）。已有的偏好键不改名、不改默认值。
+   - 新的全局动作（`snippets`、`noteFromSelection`）和截图键（`hideBars`）**在表的最后**，别挪。
+   - 已有的偏好键不改名、不改默认值；新键照 mac `Storage/Prefs.swift`。
    - 数据层不跟着开关走：片段成了单独的功能以后，关掉片段库照开、备份照备。
-   - 只在测试档用的探针照旧；日志里不出现原文、译文、剪贴板内容、选中的字、路径。
-5. **每批都要**：Debug x64 编译零警告；`dotnet test` 全过（新纯函数配单测，不许删测试、改断言让它变绿）；Release AOT x64 / ARM64 零 trim / AOT 警告、PRI 四个齐全；内存探针和上一批比、空闲 CPU 为 0；
-   新界面浅色 / 深色 / 高对比度各截一张，推 `windows-shots` 的 `0.6.0-v29-batch-<N>/`（只截我们自己的窗口）；`--a11y-audit` 照旧 0 / 0；手测接 `HANDTEST.md`、用 PLAN-v29 §2 预留的编号，自己能走的走掉。
-6. **怎么回报**：每批一个或几个 `<type>(win): …` 提交（标题 70 字以内，正文就是报告：做了什么、怎么验的、量到的数、替用户定的、没做成的、没测的），在本节下面加一小节「第 N 批 → 已做（提交号）」；
-   改了界面顺手改 `MAC-DIFF.md`（PLAN-v29 §5 的几条做完时写进去），`STATUS.md` 顶上那段跟着改。推之前 `git fetch origin && git rebase origin/windows`。
-7. **停下来问用户**的只有 `AGENTS.md` 那几种。第 9 批打出 0.6.0 的包、跑 `--update-live=<上一个发出去的版本>`，**不发布**。0.5.0 要不要先发、要不要先把 #66 #68 并进去重打，等用户说（PLAN-v29 §0 第 4 条）。
+   - 日志里不出现原文、译文、剪贴板内容、选中的字、路径。
+5. **每批都要**：Debug x64 编译零警告；`dotnet test` 全过（新纯函数都配了单测，不许删测试、改断言让它变绿——各批改过的现有断言都写了理由，核一下理由对不对）；Release AOT x64 / ARM64 零 trim / AOT 警告、PRI 四个齐全；
+   内存探针和上一批比、空闲 CPU 为 0；新界面浅色 / 深色 / 高对比度各截一张，推 `windows-shots` 的 `0.6.0-v29-batch-<N>/`（只截我们自己的窗口）；`--a11y-audit` 照旧 0 / 0；手测走那一批的编号，自己能走的走掉。
+6. **怎么回报**：每批核验完一个或几个 `<type>(win): …` 提交（标题 70 字以内，正文是报告：编译改了什么、怎么验的、量到的数、没做成的、没测的），在那一批的小节下面加「→ 已核验（提交号）」；
+   和 mac 不一样的地方 `MAC-DIFF.md`「PLAN-v29 的长期例外」一节照实改，`STATUS.md` 顶上那段跟着改。推之前 `git fetch origin && git rebase origin/windows`。
+7. **停下来问用户**的只有 `AGENTS.md` 那几种。全部核完打出 0.6.0 的包（版本号、更新日志审查方已经写好）、跑 `--update-live=<上一个发出去的版本>`，**不发布**。0.5.0 要不要先发、要不要先把 #66 #68 并进去重打，等用户说（PLAN-v29 §0 第 4 条）。
+8. **要用户定的**（审查方会问，没回之前照现在的代码）：第 1 批「只拦键盘」时点进以管理员身份运行的窗口，键会漏给它（低级钩子收不到发给提权窗口的键）；第 9 批「截图录屏时藏起来」关着时别的程序截得到底部提示（以前一律不进）。
 
 ### R123（P1）mac 0.10.5 的「不遮屏」「不显示时间」让状态这一类同步整类停下 → 待核验（审查方写的、没编译）
 
@@ -107,6 +110,793 @@
    前者出中文，后者只出一句英文、不写诗）。
 3. 走 HANDTEST 2197–2205；设置窗截图（`--ui-snapshots`）看「+」菜单、服务行、详情页的三段模型放不放得下。
 4. 和 mac 互通：mac 导出 / 同步过来的列表里有 `bilibili` 时这一版能用；旧版本（0.5.0 及以前）里它是「这一版不认识这个服务，更新后可用」、不开卡（PLAN-v14 V3），不报错。
+
+### 第 1 批：状态屏：不遮屏、显示时间（Z1 Z2） → 审查方写了（`2de368c6`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2220–2234。
+
+#### 做了什么
+
+**Z1 不遮屏**（数据那一半是 R123 的 `Core/StatusPreset.cs`，这批写窗口和设置）
+
+- `StatusScreen/StatusScreenPanel.cs`：样式是 `clear` 时不建整屏黑窗、不建压暗层，`PresentClear` 在这块屏**工作区**顶边正中往下 8 建一扇 HUD 小窗
+  （`BareWindow(frame: true)` = `HudFrame`：置顶、不进 Alt+Tab、`WS_EX_NOACTIVATE`、DWM 细边框和 8 圆角，同透出的底板），`RevealWhenDrawn(activate: false)`，
+  **不拿前台**。内容是 `StatusScreenView.ClearContent`：表情 22（会动；没选表情的是功能色块）+ 外面一圈 30 的进度环（品牌粉、没有底圈）+ 标题 13 半粗
+  +「按住 [Esc] 退出」（次要色，高对比度时主文字色）；三列 Grid（表情 ｜ 标题占剩下的、放不下截 ｜ 那句）。
+  展开 = 按内容量出来的宽（+1 DIP 防四舍五入截字，最宽 420）、收着 = 40 × 40 只剩表情，`PlaceClear` 直接换窗口大小（不做逐帧动画）。
+  进入时、挡下一次触碰时、按住时展开，3 秒没人碰收起（会话原来的 `_showsHint` / `StartDwell` 那一套）。设了退出密码按住满了，同一扇窗换成密码框（`ShowPrompt`）。
+  挡下触碰时胶囊里的东西整个晃（`Motion.Shake(Body)`）、动画开着时表情甩一下。`HintHit` 在不遮屏时就是胶囊这一刻的矩形（`StatusScreenRules.ClearRect`）。
+  窗口内容分两层：`Root` 是铺满整扇窗的 HUD 底色（换密码框时换的是它的孩子），`Body` 是三列那一格（晃、入场的是它，入场淡入时露出的是 HUD 底色、不是窗口的白底）。
+- **这次补的（上一次交接里没有）**：胶囊收着只有 40 DIP 宽，系统给顶层窗口定的最小宽（约 136 px，PLAN-v16 V1）会把它撑宽。
+  `Notes/NoteDeckWindows.cs` 的 `NoteDeckTiny.Allow(hwnd, frameless = true)` 加了参数：`frameless: false` 只接 `WM_GETMINMAXINFO`（最小跟踪尺寸改 1 × 1），
+  不动 `WM_NCCALCSIZE`（HUD 的细边框、圆角留着）；便签原来的调用不变。`PresentClear` 里调。
+- `StatusScreen/StatusScreenHost.cs`：
+  - 只拦键盘：`InputBlock.Start(..., pointer: StatusPresets.StopsPointer(preset))`。
+  - 不从卡片长出来（`ArrangePanels` 的 growFrom 给 null）、不藏指针（`HideCursor` 里挡掉）、不冒眼睛（`Peeks` 本来就只认告示）、一进来先 `RevealHint()` 展开；
+    设置里关了「显示怎么退出」胶囊照样展开（同 mac）。
+  - `OnInput`：不遮屏时 hints 一直是各屏胶囊（不看 `_showsHint`）。面板的 `OnPointer = OnInput`：鼠标没拦着时胶囊窗自己收的按下 / 松开报上来
+    （`LeftDown` 的坐标取胶囊正中，一定落在 `HintHit` 里；`CapturePointer` 等松开，`PointerReleased` / `PointerCaptureLost` 报 `LeftUp`；右键等报 `Touch`）。
+  - 新的 `RequestExit()`（mac requestExit）：没设密码直接退出，设了的同按住满了——浮出密码框（锁着屏时不理）。
+  - `Exit`：只拦键盘的先补一个 `LeftUp`（胶囊窗关了、钩子不收鼠标，那一下松开谁都收不到；mac 同），再看要不要等按键松开。进出都 `Tray.Refresh()`。
+  - 自检 `--status-screen-probe`：自带的四个都跑（清洁键盘只装键盘钩子、Probe 模式只吞带标记的注入，**真键盘鼠标不拦**）；不遮屏多等 3.5 秒截一张收着的、
+    多记一行 `status.probe-frame style=clear collapsed …`；最后再进一次清洁键盘调 `RequestExit()`，记 `status.probe-tray-exit active-after=…`。
+    `FrameReport` 对不遮屏写 `clear work=… scale=… width=… expected=<客户区该在的地方> window=<窗口矩形，带 DWM 细边框>`。
+  - `status.enter` 日志多 `pointer=` `time=`。
+- `StatusScreen/InputBlock.cs`：`Start(..., bool pointer = true)`；`pointer = false` 不装 `WH_MOUSE_LL`（`Installed` 只看要的那几个钩子，`Install` / `Refresh` / `Resume` 跟着）。
+- `Shell/Tray.cs`（不在共用大文件单子里）：在状态屏里**左键、右键**（和键盘选中）点图标都是 `StatusScreenHost.RequestExit()`（不弹主界面、不弹菜单）；
+  新状态 `TrayState.StatusScreen`，图标照旧、悬停提示「Kitty Tools · 在状态屏里：点图标退出」（录制优先，压过暂停记录）。
+- `StatusScreen/StatusScreenView.cs`：`ClearParts` / `ClearContent` / `ExpandClear`；`Preview` 的不遮屏 = 假桌面（不压暗）+ 顶边往下 8 一枚展开的胶囊；`Label` 多一个可选的字色。
+- `Settings/SettingsWindow.StatusScreen.cs`（共用大文件，只动了状态屏这一页）：详情页「样式」一节在说明下面加两行 `ToggleSwitch`
+  （照提醒详情「全天」的写法）：「鼠标和触控板也拦」只在不遮屏时出现、「显示时间」（Header 两行字：标题 + 「几点开始、过了多久；定了自动结束的是还剩多久」）
+  只在告示 / 透出时出现；说明换成 `StyleExplanation(draft)`（不遮屏按开关分两句）；「怎么退出」那句补「（不遮屏的按住顶上的胶囊，或点托盘图标）」。
+- `Settings/ShortcutsSheet.cs`：状态屏一节多一行「不遮屏时：用鼠标按住屏幕顶上的胶囊 2 秒，或点托盘图标」（mac 同一行）。
+
+**Z2 显示时间**
+
+- 会话的 `Footer()` 在 `!StatusPresets.ShowsClock(preset)` 时给 null：`BuildColumn` 本来就认 null（小字收起），告示 / 透出那一列没有那一行（透出的底板跟着只包住剩下的）；
+  `Tick` 不换小字。预览同样（`Preview` 里 `ShowsClock` 才给小字）。列表行小字 `Summary` R123 已经会写「不显示时间」。
+- **计时器没照 mac 改成一分钟一拍**（见下「没做的」）。
+
+**Core + 单测**
+
+- `KittyTools.Core/StatusScreenRules.cs`：`ClearWidth = 420`、`ClearGap = 8`、`ClearWidthDip(expanded, contentDip)`（收着 = 高 40，展开夹在 40–420）、
+  `ClearRect(work, scale, widthDip)`（就是 `MonitorLayout.NoticeTop(work, scale, width, 40, 8)`：工作区顶边正中往下 8，任务栏在顶上时自然让开）。
+- `KittyTools.Tests/StatusScreenTests.cs` 新加 `ClearCapsule_TopOfWorkAreaAndWhatLoads`（150% 屏展开 `(1125,12,630,60)` / 收着 `(1410,12,60,60)` 同一个中心、
+  任务栏在顶上 `(1125,84,630,60)`、右边第二块屏 `(3690,8,300,40)`、宽度夹取；照 mac `clearStyleSession`：不冒眼睛、`EmojiToLoad` 只加载自己的表情）。现有断言没改。
+
+#### Windows 那边要先核对的
+
+1. **胶囊窗收点击**：`WS_EX_NOACTIVATE` 的 HUD 窗口上 `Grid.PointerPressed` / `CapturePointer` / `PointerReleased` / `PointerCaptureLost` 收得到
+   （`Recording/RecordingHud.cs` 是同样的写法）；点了**不抢前台**（记事本的光标还在、标题栏不变灰）。拦鼠标时（「也拦」开着）钩子吞掉、这几个事件不该来。
+2. **最小宽**：收着时窗口真的是 40 × 40（客户区）+ 细边框，没被撑到 136 px 宽；`NoteDeckTiny.Allow(hwnd, frameless: false)` 之后 DWM 的细边框和圆角还在
+   （便签的药丸 / 标签列照旧没有边框——它们走默认的 `frameless: true`）。
+3. **`ProgressRing`**：30 × 30、`Background` 透明时不画底圈；`Value = 0` 什么都不画；`SetHint` 里原来那段 `Storyboard` 走 `Value` 照旧能动。
+4. **量宽**：`Grid`（星号列）在 `Measure(∞, 40)` 下按内容量；`DesiredSize.Width + 1` 之后 125% / 150% / 175% 下标题不被截成「…」。挂上之前（`Loaded` 之前）
+   `SetHint` 可能先调 `PlaceClear`，`Loaded` 时会再摆一次。
+5. **位置**：`--status-screen-probe` 的 `status.probe-frame style=clear` 两行，expected（客户区）和 window 只差系统细边框；`HudFrame.WithFrame` 在 `Show` 之前调（同透出 `ShowCapsule`）。
+   `_work` 取的是 `Displays.AtPoint(屏左上 + 1)` 的工作区。窗口建在主屏、挪到缩放不同的副屏时（WM_DPICHANGED）大小对不对。
+6. **晃**：收着时窗口只有 40 宽，`Motion.Shake`（±7）会被窗边裁掉一点——看着别扭就改成只甩表情（`Shake()` 里去掉 `Motion.Shake(clear.Body)` 一行，有 `ponytail:`）。
+7. `Motion.Entrance(parts.Body, Glide, rise: -8)` 在挂上之前调（同 `PlayEntrance` 的用法），淡入时露出的是 `Root` 的 HUD 底色、没有白一下。
+8. `ToggleSwitch.Header` 放 `StackPanel`（两行字）；读屏名字另设了「显示时间」。
+9. `InputBlock` 只装键盘钩子时 `Installed` / `WmRefresh`（`_mouseHook` 一直是 0）/ `WmResume` 的路径。
+10. 预览（`Preview`）里不遮屏的胶囊在 288 × 180 里只有 8 px 高（同 mac 的比例，约 7 pt）；`ClearContent` 在 `Viewbox` 里建一份会动的表情（详情页预览会动）。
+11. 托盘：在状态屏里右键也不弹菜单、直接 `RequestExit()`（替用户定的，见下）；双击图标 = 两次 `RequestExit()`（第二次 `Active` 已经是 false，或密码框重新开始）。
+
+#### 没做的和为什么
+
+- **mac 不显示时间时计时器一分钟一拍，这里照旧每秒一拍**：Windows 的那一拍还管 `InputBlock.Heartbeat()`（UI 线程 5 秒没报平安拦截自己放行）和 `RaiseAll()`
+  （把窗口再提到最上面），放慢到一分钟拦截就失效了；只是不显示时间时不换小字。所以没加「计时间隔」的纯函数。
+- **只拦键盘时点进管理员程序的窗口，键会漏给它**（`StatusScreenHost.Enter` 里 `ponytail:`）：低级钩子收不到发给提权窗口的键；mac 是安全输入开着时 0.3 秒抢回 key，
+  这里从提权窗口手里抢前台多半抢不回来（R74 就是因为拿不到才不让进）。进入时前台是管理员程序照旧不让进。要堵得让程序带 uiAccess 签名或提权运行，或那时退成拦鼠标——要不要做请定。
+- 托盘图标没有 mac 那个状态屏家族色的角标（要另生成一套 .ico），只换悬停提示。
+- 胶囊上滚轮不算触碰（mac 面板收到滚动会报 `.scroll`）：鼠标没拦着时在胶囊上滚一下没反应，拦着时照旧由钩子报。
+- 任务栏挪位置 / 自动隐藏开关（`SPI_SETWORKAREA`）时胶囊不重摆，只在 `WM_DISPLAYCHANGE` 重摆（同别的样式）；要的话在 `ShellRuntime` 那个分支加一句 `StatusScreenHost.OnDisplaysChanged()`（会连别的样式一起重建，最好只对不遮屏）。
+- `SettingsProbe` 没加「清洁键盘」详情页的检查 / 截图。
+- 没新设置键（两个开关是状态自己的字段，R123 已接同步、导出），`SettingsIndex` 不用登记（详情页的行本来就不登记，同提醒详情）。
+
+#### 替用户定的
+
+- 胶囊每块屏一枚（同 mac）。
+- 收着是 40 × 40 的圆角方块（DWM 圆角；mac 是圆），展开 / 收起直接换窗口大小、不做 snap 动画。
+- 托盘：在状态屏里**左键、右键都直接退出**（设了密码先输密码）；不弹只有一项的菜单（mac 菜单栏图标弹「退出「X」」）——弹 Win32 菜单还要动共用的 `TrayMenu.cs`，
+  而且完整菜单里的截图这些在键盘被拦时用不了。
+- 没选表情的状态，胶囊上画功能色块（mac 是白色举手符号；Windows 设置列表里没表情的行也是功能色块）。
+
+### 第 2 批：片段和剪贴板（C1–C5） → 审查方写了（`df5daca1`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2235–2254。
+
+#### 做了什么
+
+**C1 片段成了单独的功能**
+
+- `Shell/Feature.cs`（共用）：`Feature.Snippets`（键 `snippets`，紧跟 Clipboard；Title「片段」、Blurb「常用的文字存成片段，打关键词就展开」）；`ForPage("snippets")`、`ForHotKey(HotKeyActions.Snippets)`。
+  没存过 = 开（升级上来也开着，不迁移）；`Core/SettingsSidebar`：`Groups` 剪贴板后面加 snippets、`GroupTitle` 认它（文字与搜索）、`CoreFeatures` 加 snippets（新装也写成开，同 mac core）。
+- `App/HotKeyDefaults.cs`（共用）：`HotKeyActions.Snippets = "snippets"`，表的**最后一行**「片段」，默认不设键。
+- `Shell/ShellRuntime.cs`（共用）：`OnHotKey` 多一个 case → `OverlayHost.ToggleSnippets()`；`OpenClipboard` 两个都关着才说「剪贴板已关闭」；新 `EditSnippet(long?)`；
+  `ApplyFeatures` 里原来「剪贴板关着就收起面板」换成「剪贴板 / 片段两个开关有一个变了就收起」（`_clipMode` 是 Core 的 `ClipPanelMode`，`Initialize` 里按开机时的开关设一次），别的功能拨开关不再收它（只剩片段的面板要能开着）；
+  启动 3 秒后的预建（`OverlayHost.Prewarm`）片段开着也算。
+- `Shell/OverlayWindow.cs`（`OverlayHost`）：`Show` / `Toggle` 里两个都关着不出剪贴板面板（`Allowed`）；新 `ShowSnippets(query)`（开着就原地切到片段，没开 / 开的是启动器先开）、
+  `ToggleSnippets()`（开着且停在片段时收起）；面板的 `SettingsRequested` 改成带一个 SettingsIndex id（齿轮 / Ctrl+, 只剩片段时去 `snippets.expand`，剪贴板开着照旧 `clipboard.pasteOnClick`；底栏「设置…」去 `clipboard.blockSensitive`）。
+- `Clipboard/ClipboardPanel.xaml.cs`：`_mode`（Core `ClipPanelMode`，`OnShown` 时按两个开关定）——
+  - 只剩片段：范围锁在片段（`Home`），列表只有片段，Shift+Tab 不动，没有「片段」标签；筛选面板没有收藏 / 收藏夹 / 片段 / 类型 / 管理收藏夹；Ctrl+K 和右键没有收藏、收藏夹、移出片段、清空普通历史；
+    Ctrl+D 提示音；多选底栏没有收藏、收藏夹…；放大卡页脚没有「收藏」；占位字「搜索片段，Tab 筛选」；齿轮读屏名「打开片段设置」；收起时合成的那条、多条合并粘贴不记进历史；暂停记录的「⏸」不出。
+  - 片段关着：只是片段、不是收藏的不列；没有片段范围、Ctrl+N（提示音）、存为 / 移出片段、关键词…、「＋ 新建片段」那一行。
+  - 来源筛选只数这个样子里看得到的；`SetScope` 过 `Normalize`；`AskInputsFor`、空态的「清除搜索和筛选」、删范围标签都回到 `Home`。
+  - 新 `ShowSnippets(query)`、`EditSnippet(id)`（清掉搜索词、选中那条弹「编辑片段」/ id 是 null 弹「新建片段」）、`Scope`。
+- `Clipboard/SnippetTyping.cs`：听不听键盘改看 `Feature.Snippets`（剪贴板关着照常展开）。`Clipboard/Expander.cs`：剪贴板关着时 `{clipboard:N}` 展开成空，`{clipboard}` 照常。
+- 设置：新文件 `Settings/SettingsWindow.Snippets.cs`（设置 › 片段：页头 + 启用片段 ｜「关键词」一组——打关键词展开片段（ⓘ）、开着时设了关键词的片段一行一条（关键词排序，同一个关键词有几条时写橙字「重复」，
+  点一行 → 面板里编辑，行尾是卡片默认的 ›）、「新建片段…」（不跟着展开开关藏；展开开着、一条都没有时那张卡写「还没有片段设关键词」）、关键词重复时的脚注）。点了会把 `_stale` 置上，回到设置窗时这页按面板里改过的重建。
+  `SettingsWindow.cs`（共用）：`Pages` 加 snippets、`PageKeywords` 加 snippets（「片段」从剪贴板的词里挪过去；mac 的词去掉了「密码管理器」，Windows 没有那张名单）、`BuildPage` 一个 case、
+  剪贴板页去掉「打关键词展开片段」那一行、`AddSyncPart` 多一个可选的 `also` + 新 `SyncPartDetail`（片段与收藏：两个都关着才说「剪贴板和片段都关着，先不同步…」）、
+  快捷键页第一节加「片段」、节名改用 `HotKeyRules.SectionTitle`（剩两个连起来「片段与启动器」）、`HotKeyFamily` / `HotKeyGlyph` / `FamilyForPage`。`SettingsUi.FamilyOfPage` 认「片段」。
+- `Core/SettingsIndex.cs`（共用）：页名 snippets；`clipboard.snippetExpand` → `snippets.expand`（同 mac 的 id，键照旧 `ClipboardSnippetExpand`，挪到剪贴板几行后面）。
+- `Core/Sync/SettingsSyncMap.cs`（共用）：功能开关对照表加 `("snippets", "snippets")`（现在八个）。`Storage/SyncFolder.cs`：片段与收藏这一类剪贴板、片段哪个开着都合（mac syncFeatures）。
+  导出导入走同一张表（`ArchiveService` 不用改）；`SettingsSyncFields` 按 `Enum.GetValues<Feature>()` 自动接上 `feature.snippets`，快捷键 `hotkey.snippets` 按默认表自动接上。
+- 入口：`Shell/TrayMenu.cs`（共用）第一节「剪贴板历史」下面一项「片段」（剪贴板关着照样在；剪贴板库打不开时灰着）；`Shell/HomePanel.cs` 第一节加一格「片段」、节名同快捷键页；
+  `Launcher/LauncherActions.cs` 内置动作「片段」（`action:snippets`）；启动器 `sn [词]`（`Core/LauncherCommands.SnippetQuery` / `ClipItem(…, snippets: true)` / `IsSnippetsClip`，行右边写「片段」、图标是片段的；
+  `Core/LauncherCommandTable` 加 `builtin:sn`，「命令和别名」里能改名、关掉；`Core/WebSearch.ReservedKeywords` 加 `sn`「片段指令」）。
+- `Settings/ShortcutsSheet.cs`：剪贴板那一组的全局多一行「片段」，启动器 · 输入多一行 sn，Ctrl+K、Ctrl+, 两行的说法补了一句。
+- 图标：`icons/feature/kitty.snippets.svg` 从 origin/macos 拷来；**另拷了 `kitty.keep.awake.svg`**（这条分支的 `icons/feature/` 没有它，`FeatureIcons.KeepAwake` 是当初在 Windows 上用 Win2D 出的，
+  只拷片段去跑会把 KeepAwake 整个删掉）。在仓库根跑 `swift icons/build-icons.swift windows`：diff 同上一次——多了 Snippets、KeepAwake 换成 Mac 出的路径（同一个 SVG）、
+  顺手把 KeepAwake 插在「启动器」注释和常量之间的那处错位理正了；别的 26 个一字不差。
+- `Core/ClipPanelMode.cs`（新）：`ClipScope` 从 App 的 `ClipboardStore.cs` 挪进来（public），加 `ClipPanelMode`（Home / Scopes / Shows / Next / Normalize）。`Core/HotKeyRules.SectionTitle`（新）。
+
+**C2 清空普通历史**：Ctrl+K / 右键菜单最后一节「清空普通历史…」（危险色；「全部」范围、剪贴板开着、还有普通历史时才给）→ `ClipDialogHost.ShowClearHistory`：「清空所有普通历史？」
+「清空 [Enter]（危险色实心键帽）· N 条会删掉，收藏和片段保留；清空后不能撤销」、取消 / 清空（危险色字）。卡里没有输入框、焦点留在搜索框：Enter / Esc 由面板的 `OnKeyDown` 先接
+（`IsConfirmingClear`，Enter 的按住连发不算）。确认后先收掉底栏原来那句（「已删除 · 撤销」作废）、`ClearOrdinary`（先提交撤销栈），底栏「已清空普通历史 N 条，收藏和片段留着」。
+
+**C3 没记下来的复制**：`ClipboardFormats.Capture` 多报一个 `TextTooLarge`（文字超过 5 MB、又没有别的能记的）；`ClipboardService` 在剪贴板开着时给「疑似密钥 / 卡号」「超过 5 MB」各记一个数
+（只在内存里，`TakeSkipped` 取走清零；暂停、排除的应用、隐私标记、自己写的不算）。面板 `OnShown` 后底栏说一次（`Core/PanelFooterText.ClipSkipped`，mac 的三句原文），有疑似密钥的带「设置…」。
+
+**C4**：Windows 的 Ctrl+Y / 空格放大卡只在换选中（`Select`）时重建，`Refresh`（新条目进来、Ctrl+D 收藏）不碰它——**没有 mac 那个毛病，没改**。
+
+**C5**：设置 › 剪贴板 › 高级「显示透镜」→「选中时原地展开预览」，副标题删了（标题已经说清）；键 `ClipboardShowLens` 不改；登记表标题跟着改，「透镜,预览」留在搜索词里（单测里搜「透镜」照样落到这一行）。
+
+**单测**：新 `KittyTools.Tests/PlanV29SnippetsTests.cs`（面板三种样子照 mac snippetsAndHistoryModes；ClipSkipped 照 mac skippedCopiesNotice；sn 照 snippetCommandOpensSnippets；节名照 mac FeatureTests；
+侧栏 / 新装 / 同步对照表 / 登记表；两个新图标能解析）。
+**改了的现有断言**（mac 同一处规格变了）：`SettingsSidebarTests.GroupsFollowTheMacOrder` 页序多了 snippets；`SettingsSyncTests.MapCoversRealMacKeysOnly` 91 → 92、`MacKeys` 加 `feature.snippets`
+（mac 0.10.6 Prefs 真有这个键）；`SettingsIndexTests.SidebarPages` 加 snippets（让「每页都有行」也查到它）。
+**并的时候**：第 3 批（翻译）、第 6 批（截图）也各在 `MapCoversRealMacKeysOnly` 的 Shared 条数上加键，主会话合数（这一批只 +1：feature.snippets）。
+
+**截图自检**（`--ui-snapshots`）：剪贴板加 `clip-snippets-only`、`clip-snippets-off`（开着筛选面板）、`clip-clear-history`、`clip-skipped`；设置加 `settings-snippets`。
+
+**这一次顺手改的（上一次的交接里没有）**：
+- `ClipboardPanel.FocusSearch` 在对话框开着时（清空的确认卡除外）不抢焦点：`ShowOverlay` 打开面板时排进队列的那一下 `FocusSearch` 会在「编辑片段」框弹出来之后才跑，把焦点从编辑框抢回搜索框
+  （设置 › 片段点一行、点「新建片段…」都是一打开就弹框；打关键词展开带 {input} 的片段原来也是同一个坑）。
+- 打开清空确认卡后补一下 `FocusSearch`（从右键菜单点进来时焦点不一定在搜索框，Enter / Esc 就到不了面板）。
+- `ApplyFeatures` 的 `_clipMode` 用 Core 的 `ClipPanelMode`（record struct）而不是可空元组，开机时设好，第一次拨别的功能不会误收面板；预建浮层时片段开着也算。
+
+#### Windows 那边要先核对的
+
+1. **警告当错误**（`TreatWarningsAsErrors`）：`SettingsWindow.SyncPartDetail` 里两个模式变量（`also is { } other`、`also is { } second`）；`ClipboardPanel.ShowQuickLook` 里 `var (third, title, glyph) = …; third = null;`；
+   `PanelFooterText.ClipSkipped` 的 switch 有一臂是 null（返回 `string?`）；`LauncherCommandTable` 里新那行的符号写成 `""` 转义（别的行是字面字符）；`ClipboardService.TakeSkipped` 返回带名字的元组、面板里 `TakeSkipped() is { } skipped` 走的是可空值元组；
+   `LauncherCommands.ClipItem` 两支三元各自 `new LauncherItem { … }`。
+2. **`ClipScope` 挪进 Core**：只有 `ClipboardStore.cs`、`ClipboardPanel.xaml.cs`、`OverlayWindow.cs` 用，三个都 `using KittyTools.Core`；`ClipboardStore.Filter` 是 internal 类上的 public 方法，参数换成 Core 的 public 枚举。
+3. **清空的确认卡的按键**：焦点留在搜索框，Enter / Esc 靠面板 `OnKeyDown`（挂在 UserControl 上、handledEventsToo）在 `_dialogs.IsOpen` 之前接；确认 Enter 不会再往下走成「粘贴」；
+   从 Ctrl+K 里按 Enter 选这一项、手没松开时不会连发清掉（`WasKeyDown`）。卡上两颗按钮 `IsTabStop = false`，鼠标点得了；「清空」只改了 Foreground（同设置里那颗红字按钮），悬停时系统样式可能把红字盖掉，看着不对就改成资源覆盖。
+   卡开着时在搜索框里打字照样进搜索框（列表跟着筛，卡不动），没拦。
+4. **设置 › 片段**：「新建片段…」那张卡在有关键词行时标题是空字符串（空的标题行可能占一点高），看着别扭就告诉我；点一行 → 面板从设置窗上弹出（`OverlayWindow.ShowOverlay` 里 `Activate` 抢前台）、选中那条、弹「编辑片段」，
+   焦点要落在编辑框里（见上面 FocusSearch 那一条）；回到设置窗（点它）时这一页重建（`_stale`）。剪贴板库打不开时这一页只有一句说明。
+5. **`OverlayHost.ShowSnippets`**：面板没开时 `Show(Clipboard)` 后马上 `VisibleClipboard`（`_visible` 是同步置的）；开着的是启动器时 `VisibleClipboard` 是 null → 走 `Show` 换成剪贴板。
+   全局「片段」在面板开着、停在「全部」时是切到片段，停在片段时收起（不看面板在不在前台，固定着的面板在别的程序里按也收起）。
+6. **`ApplyFeatures` 收面板的时机变了**（见上）：拨「片段」或「剪贴板」都会收起开着的剪贴板面板；拨别的功能不收。
+7. **`ClipboardFormats.ReadCore(out bool)`**：文字超过 5 MB 时照旧往下读 PNG / DIB（有图就按图记，`TextTooLarge` 只在内容是 null 时报）；`Read()`（划词等别的用处）不受影响。
+8. **启动器 sn 那一行**：`Payload = "snippets"`、`Note = "片段"`（行右边、底栏左边的种类字用 Note），图标在 `LauncherRowView.Icon` 和 `LauncherPanel.FooterGlyph` 各加了一个分支；
+   `Id` 和 cb 那一行同是 `Clip\n<词>`——两行不会同时出现（cb / sn 只认各自的词）。
+9. **重新生成的 `FeatureIcons.KeepAwake`** 在托盘、设置侧栏的插件页、快捷键页、主界面看一眼（形状应该和原来一样，只是坐标换成 Mac 出的）。
+10. 托盘菜单「片段」一项 `enabled = runtime?.Clipboard is not null`（剪贴板库打不开时灰着）。
+11. 设置 › 通用 › 功能、引导页多了「片段」：引导页的两列网格现在是 9 个，最后一行只有一个。
+
+#### 没做的和为什么
+
+- mac 设置 › 片段「高级…」里的「在这些 App 里不展开片段」：Windows 一直用剪贴板「不记录」那张名单（MAC-DIFF「打关键词展开片段」已写），不另加设置键。没有「去授权」那一行、
+  安全输入 / 听不到键盘那两句页脚（Windows 不要授权、Raw Input 只听不拦）。设了关键词的那几行关键词不是等宽字（Card 的标题没开口子，ponytail）。
+- mac 片段页第一组的「快捷键 ›」（HotKeysLink）：归第 9 批 G5（「五个功能页第一组加『快捷键』」），**做 G5 时把片段页也算上**（主快捷键是「片段」，默认未设置）。
+- mac 0.10.6 的「新」标在侧栏「片段」那一行：Windows 的新功能标记一版最多 3 个，留给第 9 批收口时挑（`Core/WhatsNew.Entries`）。
+- 速查表没跟 mac 按开关换组名 / 藏行（Windows 的速查表本来就不跟功能开关变，只藏没添加的插件）。
+- 打开一个功能时立即同步一轮：第 9 批 G8。
+- 放大卡里点「收藏」后那颗还写「收藏」（不变成「取消收藏」）：Windows 原来就这样（大卡只在换选中时重建），不是 C4 那个毛病，没动。
+- 冒烟（`--smoke`）、内存探针里设置页的那张页表没加 snippets（`ShellRuntime` 里两处硬写的页表；加了会动内存探针的基线）。
+
+#### 替用户定的
+
+- 托盘：「片段」放在第一节「剪贴板历史」下面（mac 右键菜单里是单列的一项）；第 7 批 M4 改托盘菜单时按 mac 重排。主界面：第一节 剪贴板历史 · 片段 · 启动器。
+- 启动器里多一个内置动作「片段」（mac 的内置动作从全局动作表来，自然有它）。
+- 清空后的提示在面板底栏（mac 刘海岛；Windows 面板开着时成功的提示进底栏，PLAN-v7 §3.1）；确认卡的「清空」是红字按钮（同设置里「立即清空普通历史…」），不是实心红底。
+- 没记下来的那一句：超过 5 MB 的文字同时带着图片时按图片记下，不算「没记下来」。
+- 设置 › 片段的页头说明用了功能的那句介绍（Windows 各页都还有页头说明，G10 统一收）。
+
+### 第 3 批：翻译：短时缓存、连按两下 Ctrl+C、换一个免费服务（T1 T3–T5） → 审查方写了（`7f078096`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2255–2269。
+
+#### 做了什么
+
+- **T1 短时缓存接线**（mac 0.10.6 `76d734ce`，issue #70；Core `TranslateCache` 是 R125，没改它）
+  - `Translate/TranslateCoordinator.cs`：静态的 `Cache` + `_cacheClears`（只有一扇浮窗；锁屏时 ShellRuntime 要能清）。`RunAsync(card, fresh)` 先算好这次的请求（附加要求、讲解，挪到了查缓存之前），清空过翻译历史就整个作废，`!fresh` 且命中 → 卡片直接 `Done`（不模拟逐字出）、`SettlePrimary()`（写历史、自动复制照旧）；翻完 `Done` 时 `Cache.Store`（出错、截断、取消走不到；空串 `Store` 自己不存）。键 = `TranslateCache.Key(ServiceSync.Service(new SyncService(…非密钥字段…)), 原文, From, To, IsWord, Explains)`——改了模型、地址、附加要求、讲解开关、名字都对不上。时间 `TimeSpan.FromMilliseconds(Environment.TickCount64)`。
+  - `Start(bool fresh = false)`、`Retry(string id, bool fresh = true)`（同 mac 的默认值）：Ctrl+R 传 true（`TranslateWindow` 按键那一段）；卡片「重新翻译」、错误卡「重试」走 `Retry` 默认 true；`Expand`（点开折叠卡）传 false；`ResumeInput` 重跑被中断的、换语言重跑、Enter、「翻译 ↩」、历史里重新翻译都走不带 fresh 的那条。
+  - `TranslateOnceAsync`（静默替换）、截图盖回不走 `RunAsync`，不查不存。**`PlanRequest` 那两行没动**（第 4 批要删）。
+  - 锁屏：`Shell/ShellRuntime.cs` WTS 7 那一段加 `TranslateCoordinator.ForgetCache();`。清空翻译历史：`Storage/TranslationHistory.cs` 加 `Clears`（`ClearNonFavorites` 里 +1，同 mac `HistoryStore.clears`），`RunAsync` 比它。
+- **T3 复制即译「连按两下 Ctrl+C」**（mac 0.10.5 `003b3778` N1）
+  - 存法照 mac：原来的开关 `CopyTranslate`（`translateClipboardMonitor`）= 每次复制；新的 `Settings.TranslateCopyTwice`（`translateCopyTwice`，默认关）= 连按两下，只在 `CopyTranslate` 关着时起作用。
+  - 设置 › 翻译「复制即译」从开关换成三档下拉（`AddCombo`：关 / 每次复制 / 连按两下 Ctrl+C，写法同 mac 的 Binding：选每次复制时把连按那个清掉）；ⓘ 改成 mac 的「网址、路径和数字不翻。」、去掉副标题（同 mac）。托盘、浮窗、启动器、主界面上的「复制即译」照旧只翻 `CopyTranslate`（= 每次复制，同 mac）。
+  - 认连按：新 `Core/CopyTwice.cs`（纯的，单测在 `PlanV29TranslateTests`）：真键盘的按下 / 松开喂进来，0.4 s 内两次 Ctrl+C（只按着 Ctrl，没有 Shift / Alt / Win；按住的自动重复不算；中间按了别的键作废；成了就从头数）→ 之后 1 s 内来的那一次复制（`Copied`）才翻。
+  - `Translate/TranslateHost.cs`：`ApplyCopyTranslate` 在「连按两下」这一档、复制即译关着、翻译开着、剪贴板服务在时才订 `ModifierTapListener.RawKey`；`TextCopied` 在两样任一开着时就挂。`OnTextCopied`：每次复制照旧；连按这一档只翻 `Copied` 为 true 的，**刚翻过的同一段也照翻**（mac：用户特意要的，`WorthTranslating` 不传上次的原文；网址、路径、纯数字照旧不翻）。
+  - `Shell/ModifierTapListener.cs`：`RawKey` 改成自定义事件，**订了就登记键盘的 Raw Input、都退订了才撤**；去掉 `SetKeysWanted`（`Clipboard/SnippetTyping.cs` 删掉那一行调用）。日志 `hotkey.double-tap listening=… keys=… raw=<订的个数>`（原来是 `typing=`），**只在 listening 变的时候打**（同原来）。
+  - `Clipboard/ClipboardService.cs`：剪贴板功能关着时，复制即译**或连按两下**开着就照样读（原来只看复制即译）。
+  - 新键：`SettingsSyncMap.Shared` 加 `Flag("translateCopyTwice", "TranslateCopyTwice")`；`Storage/SettingsSyncFields.cs` 接上读写；`SettingsIndex` 的 `translate.copyToTranslate` 那一行多挂 `TranslateCopyTwice`、搜索词加「连按两下,Ctrl+C,两次复制」（「两次复制」照 mac 的搜索词，上一次没加）。
+  - **导出导入没改 `ArchiveService.cs`**（上一次的毛病，这次改好）：R84 起同步表里的每一项都自动以 `pref:<键>` 写进导出、读回来，新加的设置只登记一处（PLAN-v26 加的 `translateSpeechSpeed`、`clipboardSnippetExpand` 也都没在 `ArchiveService` 里另写）。上一次另写的 `"translateCopyTwice"` 是重复的一份，这次不写；共用大文件少碰一个。
+- **T4「换一个免费服务」**（mac 0.10.5 `003b3778` D2）
+  - Core `TranslateSession.FreeFallback(failingId, failingKind, switchable, services, microsoftHasKey)`：只有一家启用、就是出错的这家、错的能换时，候选微软 → 哔哩哔哩 Index：跳过出错的那种；不在列表里的直接算；在列表里（关着）的算，微软填了自己的 Key 不算。`microsoftHasKey` 是 `Func<bool>`，走到微软在列表里那一步才读凭据管理器。期望值照搬 mac `freeFallbackChoosesAnotherFreeService`，另加自建 AI、「启用着的不是出错的这家」两条（`PlanV29TranslateTests`）。
+  - `TranslateCoordinator.FreeFallback(card)`（静态）：只看 `Failed` 的卡；`switchable` = 不是配置类、不是 `TranslateError.Offline`、不是被中断。「只开了一家」只数能整句翻的（`IsRunnable` 且不是有道词典）。微软有没有自己的 Key 读凭据管理器的 `subscriptionKey`。
+  - 断网：新 `TranslateError.Offline`（「网络不可用」，Network 类）。**认法这次放在 `TranslateHttp.NetworkError` 一处**（所有翻译请求的网络错都走它）：`NetworkInterface.GetIsNetworkAvailable()` 是 false → Offline；Socket 的 NetworkUnreachable / HostUnreachable → Offline。上一次是在协调器里另看网卡，这次挪到根上：断网时错误文字也从「连不上服务地址」变成「网络不可用」（更准，同 mac）。
+  - `UseFreeService(kind)`：`store.AddBuiltin(kind)`（已在列表里就是那一个）→ `Enabled = true` → `Save()`，会话还在、没有这张卡就加一张新卡当场 `RunAsync`；出错的那家照旧启用。日志 `translate.use-free kind=…`。
+  - 界面：`TranslateCardView.Update` 末尾加可选参数 `Action? useFree`，`BuildFailure` 在「重试」后面加「· 换一个免费服务」（同 mac 的位置）；`TranslateWindow.SyncCards` 每次给。
+- **T5**：设置 › 翻译「翻译服务」那一节的 ⓘ 前面加「原文都要联网发给所选的服务。」（mac 是「除了系统翻译，原文都要…」；Windows 没有能用的系统翻译，去掉前半句）。
+
+#### 改的文件
+
+- 新：`KittyTools.Core/CopyTwice.cs`、`KittyTools.Tests/PlanV29TranslateTests.cs`
+- `KittyTools.Core/TranslateSession.cs`（加 `FreeFallback`）
+- `KittyTools/Translate/TranslateCoordinator.cs`（头注释、静态缓存字段、`Expand` / `Start` / `Retry` 的 fresh、`Retry` 后面加 `ForgetCache` / `FreeFallback` / `UseFreeService`、`RunAsync`、`SettlePrimary` 前加 `CacheKey` / `CacheNow`；**`PlanRequest` 没碰**）、`TranslateWindow.cs`（Ctrl+R、SyncCards 两处）、`TranslateCardView.cs`、`TranslateHost.cs`、`TranslateHttp.cs`
+- `KittyTools/Storage/TranslationHistory.cs`、`KittyTools/Storage/SettingsSyncFields.cs`
+- `KittyTools/Shell/ModifierTapListener.cs`、`KittyTools/Clipboard/SnippetTyping.cs`（删一行）、`KittyTools/Clipboard/ClipboardService.cs`（一个条件）
+- **`Screenshot/ScreenshotTranslator.cs` 没碰**（第 4 批在改）。
+- **共用的大文件**：
+  - `App/Settings.cs`：`CopyTranslate` 下面加 `TranslateCopyTwice`（6 行）
+  - `Core/Sync/SettingsSyncMap.cs`：`translateClipboardMonitor` 下面加一行
+  - `Core/SettingsIndex.cs`：`translate.copyToTranslate` 那一行改（多一个键、三个搜索词）
+  - `Shell/ShellRuntime.cs`：WTS 7 锁屏那一段加两行
+  - `Storage/ArchiveService.cs`：**没改**（见上）
+  - `Settings/SettingsWindow.Translate.cs`（不在共用单子上，但第 2 批之外别的批可能碰）：「翻译服务」ⓘ 那一句、「复制即译」那一行
+- `KittyTools.Tests/SettingsSyncTests.cs`：**改了现有断言**——`MacKeys` 加 `translateCopyTwice`、`Shared` 91 → 92（mac `Prefs.defaults` 0.10.5 起多了这个键，规格变了）。**第 2 批（feature.snippets）、第 6 批（screenshotSavesJPEG / OneX）也会改这同一个数，并的时候按并进来的键数加起来。**
+
+#### Windows 那边要先核对的
+
+1. **编译**（TreatWarningsAsErrors）：
+   - `ModifierTapListener.RawKey` 的自定义事件写法 `public static event Action<uint, bool>? RawKey { add { _rawKey += value; Update(); } remove { … } }`（可空的事件类型带访问器）；`_rawKey?.GetInvocationList().Length ?? 0`。
+   - `TranslateCoordinator.FreeFallback` 里 `store.Services.Select(service => (service.Id, service.Kind, bool)).ToList()` 当 `IReadOnlyList<(string Id, string Kind, bool Enabled)>` 传（元组名字不同、类型相同）；测试里 `(string, string, bool)[]` 当 `(string Id, string Kind, bool Enabled)[]` 传同理。
+   - `RunAsync` 命中缓存那条路没有 `await` 就 return（方法别处有 await，不该报 CS1998）。
+   - `TranslateHost` 的静态字段 `private static readonly CopyTwice Twice`（避开 `CopyTwice CopyTwice` 同名）。
+   - `TranslateWindow.SyncCards` 里 `cond ? () => … : (Action?)null`。
+   - `TranslateCoordinator.cs` 加了 `using KittyTools.Core.Sync;`（只为 `ServiceSync` / `SyncService`；查过那个命名空间里没有和协调器里用到的类型重名的）。
+   - `System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()`：AOT 下应该没问题，发布构建看一眼零警告。
+2. **Raw Input 的键码**：`CopyTwice` 认的是 `RAWKEYBOARD.VKey`：Ctrl 是 0x11（也认 0xA2 / 0xA3）、C 是 0x43、Shift 0x10 / 0xA0 / 0xA1、Alt 0x12 / 0xA4 / 0xA5、Win 0x5B / 0x5C。没在真机上看过 Ctrl+C 交过来的 VKey 是不是正好这些（`ModifierTaps.FromVirtualKey` 也是这么认的，应该一样）；德语 / Dvorak 这类布局下「复制」那个键的 VKey 是不是 0x43 也没核。手测 2259 不过先在 `TranslateHost.OnRawKey` 临时打日志看码。
+3. **时序**：第二下 Ctrl+C 的 `WM_INPUT` 应该比那一次复制的 `WM_CLIPBOARDUPDATE` 先到（同一条 UI 线程、先按键后写剪贴板），`Copied` 才认得到。写得慢的程序（Excel 复制大区域）超过 1 s 才写进剪贴板就不翻（`CopyTwice.Settle`，ponytail 写了）；手测 2261 用 Excel 试一次，不翻就把 `Settle` 放宽到 2 s。
+4. **线程**：`ForgetCache` 在 ShellRuntime 的 WndProc（UI 线程）上调；缓存只在 UI 线程上读写（`RunAsync` 在 UI 线程的同步上下文里接着跑）。如果 WTS 消息不在 UI 线程上（应该是），要投回去。`RawKey` 的订 / 退订都在 UI 线程（设置保存的回调、SnippetTyping.Refresh）。
+5. **错误卡那一排按钮**：「重试 · 换一个免费服务 · 打开设置」（自建 AI 时三个）在 400 宽的浮窗里会不会把错误文字挤得太窄，截一张看看；挤了就把按钮那一排挪到错误文字下面一行（改 `BuildFailure` 的 Grid）。
+6. `UseFreeService` 改了服务列表后 `store.Save()`（新加的那种 `AddBuiltin` 里已经存过一次，开启后再存一次）：设置窗开着时翻译页应该标脏、下次显示时重建（`MarkStale`），同步也会带上；核一下设置页里微软那一行变成启用。
+7. `SyncCards` 每次刷新都给出错的卡算一次 `FreeFallback`：微软在列表里时会读一次凭据管理器。错误卡不在流式里，刷得不勤；量出来卡再缓存到卡上。
+
+#### 没做的
+
+- mac 同一个提交里的 **D3 智谱详情页的隐私说明**（「要翻译的文字会发到智谱的服务器；开着复制即译时，复制的文字也会发过去。」）：PLAN-v29 T5 只列了「翻译服务」那一句，没做；要跟的话在 `BuildServiceDetail` 智谱那一段加一行脚注，一行的事。
+- mac 认连按时「两次复制的是同一段字」那一层：Windows 直接听按键，没核对内容（ponytail 写了）。
+- 复制即译「连按两下」这一档没加托盘 / 浮窗上的单独开关（mac 也没有）。
+
+#### 替用户定的
+
+- 「只开了一家服务」**不数有道词典**（它只查词；开着智谱 + 有道词典的人智谱出错时也给按钮），也不数从 Mac 同步来、这台跑不了的系统翻译。mac 没有词典类服务。
+- 断网的判断：mac 看 URLSession 的「没联网」；Windows 断网时多半是 DNS 失败（HostNotFound，「连不上服务地址」），分不出来，所以另外看 `NetworkInterface.GetIsNetworkAvailable()`（有虚拟网卡时可能还是 true，那时会给按钮、换过去也失败，不坏事）。断网时错误文字是「网络不可用」。
+- 连按两下的门槛：0.4 s（PLAN 定的），第二下之后 1 s 内的复制才算（自己定的，`CopyTwice.Settle`）。
+- 设置里那一档的名字写「连按两下 Ctrl+C」（mac「连按两下 ⌘C」）。
+
+### 第 4 批：截图翻译盖回分段（T2） → 审查方写了（`fcecddef`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2270–2279。
+
+#### 做了什么（T2，照 mac 0.10.6 PR #69：`876ffa2b` `1911e0f3` `4f18e987` `576b28a7`，总纲 `363936c5`；mac 最终代码 `origin/macos` 的 `Translate/ScreenshotOverlay.swift` 和 576b28a7 一样）
+
+- **分段前收拾行**（`Core/ScreenshotOverlay.cs` `Prepare`，像素判断在 `Core/OverlayPixels.cs`）：
+  - `SplitWideGaps`（public，返回 `List<OcrLine>`，不是迭代器）：一行里词和词之间空过 1.35 个行高、或者夹着两边都有空（≥ 0.35 行高）的孤立短符号（下拉箭头被认成的 `-` `·` `▾`，这个符号丢掉），拆成几行。mac 在识字时拆（`OCR.splitWideGaps`，只在盖回时）；**Windows 放在 `MergeRowFragments` 之后**：Windows 接碎块的门槛 1.5 个行高比拆的 1.35 大，先拆再接会接回去（mac 的 `mergingRows` 门槛 1.2，所以 mac 能先拆）。拆开的几行之后不再接（`Segments` 加了 `mergeRows` 参数，默认 true；`Prepare` 里传 false）。字照 `OcrService` 那样用 `OcrText.JoinWords` + `RemoveCjkSpaces` 从词拼回来。**这次加的保护**：词里的字母数字总数和行字对不上（接过的碎块里有没带词的）就不拆，免得按词拼回时丢字。
+  - `StripLeadingIcons`：行首 ≤ 3 个字的前缀，没有字母数字的直接剥；有的只在和正文**颜色差 > 0.22 且彩度差 > 0.15** 时才剥（4f18e987：We、40%、Top 不剥）；同色的列表记号留着。正文起点优先用前缀后面那个词的框（比较词里 `[A-Za-z0-9_]+` 的第一截，不分大小写），没有就按前缀字数估。剥完 `SkipLeadingGlyph` 按像素跳过图标和空，左边对到正文第一个字前 1 像素。
+  - `StripTrailingBadges`：行尾 `\s+([0-9]{1,3}|[oO])$`，和正文隔着空（数字 0.25、o 0.18 个行高）：`o` / `O` 直接剥；数字要外面有**填色胶囊**（`IsCapsule`：宽不小于高的 0.8，上中下三条横线都 85% 以上填满）才剥，光秃秃的数字（macOS 15、instead of 3）不剥。剥掉的从字、行框、词里都去掉，图上原样留着。
+  - `AlignPixelBounds`：左边误包进一个异色图标就收到正文起点（`TrimLeadingForeignColor`），右边 / 左边切在同色字上就顺着补齐（`ExtendRight/LeftThroughText`，右最多 1.6、左最多 0.5 个行高）。注意左边补齐会把正好从第一笔起的框往左多扩 2 像素（mac 同）。
+  - 切段：字色变了（容器里 0.18、容器外 0.24——原来容器外不看）、底色变了（0.045）、两行之间有横贯的分隔线（`HasHorizontalSeparator`，某一排七成以上不是底色）、上下两行左边都有单独的图标且左对齐（`HasLeadingIcon`）、上大下小的字号跳变（行高 1.32 倍且墨迹 1.25 倍、上一行不超过 4 个词、下一行不是小写开头）。门槛写了 ponytail（同 mac：只在 GitHub 深色页和官网截图上调过）。
+  - 同一个闭合容器里有好几段的，一行、容器不高于 3.5 个行高的去掉容器（整条过滤栏里的标签不当按钮居中）。
+  - 纯符号的行照旧当段（不翻、不擦，别的段去字时绕开它）。
+- **字号**：`OverlaySegment` 加 `InkHeight` / `InkMidY`（`Measure` 只给一行的段量，`OverlayPixels.InkMetrics`：和底色差过 0.16 的竖直范围，不到框高 35% 不算）；`OverlayRgb` 加 `Chroma`。
+  - `ReadingFontSize`（只管英译中）改成「墨迹高度（没量到取行高 95%）÷ 参考串的字形高度（不小于大写字高；正文用 `Agyp` 和全图正文墨迹高度的 75% 分位 `BodyInkHeight`，别的段用自己的字和墨迹）」，下限 0.85 倍墨迹（没量到时 0.88 倍行高），行距照旧封顶，**不乘任何系数**。「系统中文界面的字号」写在 `ReadingFontSize` 和文件头的注释里：Segoe UI 9 pt（96 DPI 下 12 像素、150 % 时 18 像素）翻出来和 Microsoft YaHei UI 9 pt 一样大（mac 写的是系统字体 13 pt）；没另设常量，自检有一组专门量它（见下）。
+  - 一行的段按字形的竖直中线对齐原文墨迹的中线（`InkMidY`，没量到按框的中线；原来按字形顶边），多行的照旧按顶边。
+  - 容器里的段（`ContainerSpan`）：字号也按墨迹高度（没量到 0.92 倍行高）÷ 原文字形高度（不小于大写字高），参考串一律是原文（原来按钮用译文）；整个落在原文框里不问 isBlank；下面留空从 0.3 行高改成 max(2, 0.15 行高)。
+  - `Layout`：容器里的正文段放不下退回文章排法（按钮 / 标签照旧交给卡片）；最后加一步 `Compact`（只管英译中，mac `compactInPlace`）：在原文那一栏里缩字折行 → 那一栏里用上下空白 → 在原文框里缩（不问 isBlank，只避开和框不相交的段，先不许拆英文词再许）；字号都不低于 `SmallestFontSize`（3/4、不小于 10 pt）。
+- **去字**：`ErasePad` 0.3 → 0.14，膨胀半径 0.06 → 0.04 行高；原文框里最浓的像素和底色差在 0.08–0.30 之间时，这一段的门槛降到 max(0.075, 0.45 × 那个差)（深底暗字擦干净；用空白排的那块另外去字时不降，同 mac）。`IsBlank` 每一列都查，一列（除去原文框）四分之三以上不是底色（> 0.055）就算撞到竖直边框、不空。
+- **方向和合批**（新文件 `Core/OverlayRequests.cs`，`ScreenshotTranslator.TranslateSegmentsAsync` 接上）：每段按浮窗的源 / 目标和第一、第二语言定方向（`Plan`，经 `Langs.Detect` + `Langs.Resolve`，拉丁字母给 `LanguageRecognizer.Recognize`）；同方向、相邻的段拼一批（`Batches`，≤ 6 段 / 1500 字节，ponytail 写了为什么是 1500）；一批一个请求、段里换行换成空格、按行分回去（`SplitBatch`），对不上或整批失败就在这一批里逐段补（日志 `screenshot.overlay-batch-split kind= segments=` / `screenshot.overlay-batch-failed error=`，不带字）；一批一个任务，`SemaphoreSlim(3)`，批和逐段补的都在这 3 个里；哪一批所有服务都失败，整张图失败、其余的停。不翻的段交回空串（图上留原文、不进卡片）。**这次改的**：`Plan` 放进 `Task.Run`（上一次在调用 `TranslateAsync` 的线程——就是 UI 线程——上跑，段多时要调几十次系统语言识别）。
+- 进度：**只在批数多过 3 时**报「翻译中… i/n」，数的是批（原来每次都报、数的是段；同 mac 进度岛）。「拷贝译文」只拷翻了的段。翻译历史：原文 `Preprocess` 过的整段、译文是翻了的段，方向和服务按第一批。
+- 去掉了不再有人用的 `TranslateCoordinator.PlanRequest`（2 行）。
+
+#### 改的文件
+
+- `KittyTools.Core/ScreenshotOverlay.cs`、`KittyTools.Core/OverlayPixels.cs`、新 `KittyTools.Core/OverlayRequests.cs`
+- `KittyTools/Screenshot/ScreenshotTranslator.cs`、`KittyTools/Translate/TranslateCoordinator.cs`（删 `PlanRequest`）
+- `KittyTools/App/OverlayTranslateProbe.cs`
+- `KittyTools.Tests/ScreenshotOverlayTests.cs`（加 3 个）、`KittyTools.Tests/ScreenshotRegionsTests.cs`（改 2 个期望）
+- 共用的大文件一个都没碰。
+
+#### Windows 那边要先核对的
+
+1. **编译**（TreatWarningsAsErrors）：
+   - `Prepare` 里 `MergeRowFragments(lines).SelectMany(line => SplitWideGaps(line)).ToList()`；`Segments` 里 `OcrText.Groups(mergeRows ? MergeRowFragments(lines) : lines)`（`List` 和 `IReadOnlyList` 的条件表达式）。
+   - `SplitWideGaps` 里 `group.Select(word => (word.Text, word.Box.X, word.Box.Right, word.Box.Height)).ToList()` 交给 `JoinWords`（元组名字不一样，`OcrService` 也是这么写的）。
+   - `Prepare` 里 `previousInkHeight is > 0`（`double?` 的关系模式）、一串 `is { } x` 模式变量在同一个循环体里（名字都不同）；`StripTrailingBadges` 里 `is not { } badge ||` 之后在 lambda 里用 `badge`。
+   - `OverlayPixels`：`InkMetrics` 返回 `(double, double)?` 用条件表达式配 `null`；`TrimTrailingCluster` 返回 `(int, int, int)` 字面量给 `(double TextEnd, int, int)?`；`TrimLeadingForeignColor` 里可空命名元组 `current is { } growing` / `closing` / `last`。
+   - `ScreenshotTranslator`：`plans[at]!.Value`（`LangPlan?`）；本地异步函数里 `Interlocked.Increment(ref finished)`（原来就这么写）；`LanguageRecognizer.Recognize` 当 `Func<string, string?>` 传；`TranslateBatchAsync` 交回 `(List<string>, …)` 给 `(IReadOnlyList<string>, …)`。
+   - 自检：`CanvasGeometry.CreatePolygon(ds, Vector2[])` + `ds.FillGeometry`、`ds.DrawCircle(Vector2, float, Color, float)`、`ds.DrawLine(Vector2, Vector2, Color, float)`、`ds.DrawRectangle(x, y, w, h, Color, float)`、`ds.FillRectangle(x, y, w, h, Color)`、`ds.FillRoundedRectangle(Rect, …)`（加了 `using System.Numerics; using Microsoft.Graphics.Canvas.Geometry;`）。`Label` 加了可选的字体参数（默认 Arial，原来的调用不变）；新加 `Paint`、`CountPixels`、`ReportSegments`、`PrListTranslation` 四个小帮手。
+2. **改了现有断言的两条**（mac 同一处的规格变了）：
+   - `ScreenshotRegionsTests.ChineseParagraphKeepsReadableSizeAndParagraphAnchors`：字号 18–22 → **13–17**（mac 4f18e987 把 `ScreenshotReadingTests` 同一条从 18–22 改成 13–17）。手推：行高 14 × 0.95 ÷ 假字体字形高 1.0 = 13.3（行距 26 / 1.2 = 21.7 不封顶）。
+   - `ScreenshotRegionsTests.ReadingSizeOnlyForEnglishIntoChinese`：英译中 30 / 0.7 → **30 × 0.95**（`ReadingFontSize` 公式换了；假字体「Agyp」字形高 1 个字号 > 大写字高 0.7）。
+   - 自检 `article-1x / 2x` 的「中文字号 16–24 点」→ **14–20 点**：原来按大写字高放大、被行距 26/1.2 封顶在 21–22；现在按字形高度还原，应该和原文 16 号差不多大。**不过就是 Core 写错了或者 Windows 识字的行框和预想的不一样**，把报告里的「识字行高」「排出来的字号」记下来，别直接再放宽。
+3. **我手推过、应该照旧过的**：
+   - `PrepareSplitsByContainerAndInk`：`AlignPixelBounds` 会把标题和正文三行的框左边各往左补 2 像素（40 → 38；按钮那行的框左边不压在笔画上，不补），没有断言看它；字色切段、容器、行距 28、标题认成标题都不变。
+   - `ComposeKeepsContainerBordersAndCentersTheButton`：标题字号 16（墨迹 16 ÷ 字形 1.0）、正文 18.4（两行没量墨迹，20 × 0.92）、按钮 16，都在气泡里；按钮居中 (90, 60)；正文伸出原文框的那截在气泡里、问 isBlank 是空的；描边不动。
+   - `ControlFitsWithoutCrossingItsBorder`：按钮字号 21.16（23 × 0.92），居中、在 Inset 里；太长的照旧交给卡片（按钮不退回文章排法）。
+   - `InpaintingKeepsInlineCodeAndTakesTheTextColour`（Compose 会给这一行量出墨迹 18、中线 109；去字范围变小到 91.5–123.5，测的几个点要么在范围里、要么本来就是代码块的底）、`CodeChipIsMeasuredAndClearedFromItsOldPlace`（有代码块，不还原字号）。
+   - `ScreenshotOverlayTests` / `ScreenshotOverlayLayoutTests` 里英译中的几条：`BodyParagraphsShareOneFontSize`（标题 57 vs 正文 38.95）、`IndentedParagraphBelowIsNotANeighbourColumn`（两段都是 37.05）、`EraseCovers…`、`WidenedTranslationStopsBeforeTheNextColumn`（左段 28.5、借下面的空白，Erase.MaxX 257 ≤ 260）、`ListItemKeepsItsMarker`；`ComposeLeavesKeptParagraphsAndIconsAlone`（isBlank 更严，多半进卡片，断言允许）；`RandomLayoutsKeepTheInvariants(true)`（`Compact` 前两步过 `Usable`，第三步只在原文框里、只放过和框相交的障碍——随机版面里只有挨得 0.5 像素以内的已排好的段，减去 0.5 之后不叠）。有不过的，先看是不是这里推错了。
+4. **新单测**（都在 `ScreenshotOverlayTests`）：
+   - `PrepareKeepsNumbersAndShortWordsButStripsIconsAndBadges`（合成的竖笔 + 给定行框，240 × 360 白底）：期望 8 段「Upgrade to macOS 15 / Needs your review / We will… / 40% faster… / Fix the flaky test / Author / Label / Projects」，`segments[1].Box.MaxX == 131`、`segments[4].Box.MinX == 43`、都没有容器。手推的关键数：「15」那团 8 列宽、12 行高（< 0.8 × 12）→ 不是胶囊；胶囊 36 列、三条横线（276 / 280 / 283）全满 → 剥，右边到 review 最后一笔 129 + 2；绿块 12 像素宽、和 Fix 隔 12 列 → 左边 43；We / 40% 和正文同色 → 不剥。不过的话把 `texts` 那行消息贴回来。（上一次的样图坐标不一样，期望是 x=63，这次重画了。）
+   - `OverlayRequestsPickDirectionPerSegment`、`OverlayBatchesGroupNeighboursWithSameDirection`：照搬 mac 576b28a7 的期望（方向写成 `auto→zh-Hans` 这样，用 `Lang.Code()` 拼）。
+5. **自检新加的四组**（`--overlay-translate-probe`，坐标照 mac `ScreenshotLayoutBenchmarkTests`，mac 那边是 Vision，这边是 Windows 识字，门槛是照 mac 搬的）：PR 列表（≥ 10 段、过滤项不粘、标题不吞说明、三个绿色图标各留七成）、侧栏（正好 8 段、全排进、字号 17–29 像素、图标留七成）、数字和短词（四个词都在、胶囊里的 0 剥出来）、界面字号（Segoe UI 9 pt 的三行设置在 1 / 1.5 / 2 倍下 3 段、全排进、中文 **10.5–13.5 DIP**；我估 Segoe UI「Agyp」字形高约 0.91 em、带上下伸部的行墨迹约 0.94 em，应该在 12.4 DIP 上下）。报告里每组都写了每段的字、行高、墨迹、框、容器（`ReportSegments`）。不过的那条把报告里那几行（段、字号）贴进 REVIEW；**如果是 Windows 识字本身分不开 / 读错（不是 Core 的判断）**，记成 MAC-DIFF、改自检的期望并写明原因。原来那七条（light、dark-code、小选区两条、popover 三个缩放、article 两个、打码、文字卡片）照旧要过。
+6. **线程**：`Prepare` 仍在 `Task.Run` 里；方向判断（`LanguageRecognizer.Recognize`，有锁）这次也放进了 `Task.Run`；进度回调照旧在调用线程上（任务的 await 续在 UI 线程）。
+7. 合批靠服务**按行**交回：大模型偶尔把两行并成一行 → 整批改逐段，费一倍请求（mac 同，ponytail 写了）。Windows 没有联网单测，第 2273 条手测时看日志里 `screenshot.overlay-batch-split` 多不多。
+8. **方向按段判断的 Windows 风险**（没改，先看）：Windows 识字偶尔把英文里的一笔认成一个汉字（R103 时量到的「生」）。整段英文里夹一个不要紧（`Langs.Detect` 按汉字数和拉丁词数比），但一两个词的短段（「New 生」）会被认成中文、留原文。手测 2274 时留意有没有英文短标签没翻；真遇到再在 `OverlayRequests.Plan` 里套一层 `IsCjkSource`。
+
+#### 没做的
+
+- mac 的 `liveZhipuBatchKeepsLines`（联网冒烟）：Windows 单测没有联网的那一套，改成手测 2273。
+- mac `ScreenshotLayoutBenchmarkTests.realScreenshotsBenchmarkWhenRequested`（拿真截图批量跑的开发工具）：没搬，`--overlay-translate-probe` 那几组代替。
+- mac 识字里的 `droppingIconLines`（PR #69 之前就有，去掉图标被认成的单字）：Windows 原来就没有，这一批不加。
+- mac PR 的检测器、`mergingRows` / `splittingLabelColumn` 的改动：mac 1911e0f3 已经去掉 / 退回，不搬。
+
+#### 替用户定的
+
+- 「系统中文界面的字号」= Microsoft YaHei UI 9 pt：只写进注释（规则就是「不乘系数」），没加常量；自检量 Segoe UI 9 pt 的设置行，中文落在 10.5–13.5 DIP（12 DIP 上下各留一点识字和抗锯齿的误差）。
+- 进度提示照 mac：批数多过 3 才出「翻译中… i/n」，一轮就翻完的只看扫光。
+
+### 第 5 批：长截图不再一直「对不上」（S1） → 审查方写了（`16ce95ba`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2280–2289。
+
+#### 做了什么（S1）
+
+- **先对齐两边的差异**：Windows 原来的 `Core/ScrollStitcher.cs` 不是 mac 0.9.0 的搬运，是另一套做法——「重叠行数」投票（新帧顶上 40 行抽样要 3/4 对上）、
+  对不上再「逐像素 ±6 的容差」从大重叠往小找、页脚靠 `PlanInner`（PLAN-v20 W1）另走一路。mac 0.9.0 **以前**就有、Windows 一直没有的有：
+  按行号差投票（纯色行、出现超过 8 次的行不投票）、右边 16 pt 不比（浮动滚动条）、按「对上的最后一行」估页脚、「画面没动」的第二条
+  （有字的行一半以上原地没动 = 悬停高亮）、在已拼的图里重新找位置（relocate）、回弹修整。`stripeMatch` / `verify` 都挂在 mac 那套投票上，
+  插不进 Windows 原来那套，所以**整个找位移换成 mac 那一套**：照 mac 最终的 `ScrollStitcher.swift`（`origin/macos`）逐函数搬——
+  `Rows` = match、`Stripes` = stripeMatch、`Living`、`Verify`、`Fuzzy` = fuzzyMatch、`Best`、`Find` = add() 里判断的那一半；
+  `Settle` 是三步共用的「票够了认哪个位移（复核认下的，或最高票是第二名两倍）」，mac 是三处各写一遍。没搬：relocate、回弹修整、`.full`（见没做的）。
+- `Core/ScrollStitcher.cs`：
+  - `ScrollFrame(width, height, pixels, scrollbar = 0)`：多 `Compared`（右边 `scrollbar` 宽不比，最多 1/4 宽）；`Hashes` 只算比较的列（scrollbar = 0 时和原来逐字一样）。
+    找位移要的东西（16 像素一段的亮度和、有字没字、纯色行、128 像素一段的哈希、整行 / 每段一张「哈希 → 行号」表）在嵌套类 `ScrollStitcher.Analysis` 里，
+    `frame.Analysis` 第一次用到才算（合成出来的长图不算）。
+  - `ScrollCanvas.Append` 只拿上一次拼上的那一帧比（去掉了 `Probe` / `HeadRows` / `CopyRows`）：往下先去掉长图末尾的页脚（首尾原地不变的行、对上的最后一行以下，取大的）
+    再接新内容连同新页脚；往上先去掉顶上的吸顶栏再接新帧的吸顶栏和新内容。反方向的位移不接（返回 false、`Quiet` 是 false）。
+    新加 `Quiet`（没接上是因为画面没动）和 `LastAttempts`（每一步投票的最高票，`ScrollAttempt`，只有数）。`Sample` / `Compact` / 条带记账原样留着。
+  - `ScrollStitcher.Append` / `Stitch` 改走 `ScrollCanvas`（`Append` 的 previous 是上一帧、和 next 一样大）；`Plan` / `FindOverlap` / `StickyRows` 留着（单测在用），按新的位移算；
+    `PlanInner` 删了（页面里嵌一块小滚动区现在走页脚那条路，`ScrollBandTests` 的几条照样过）。
+  - 复核时「几个候选一模一样」只在这一轮的方向里取（见替用户定的）。
+- `Core/ScrollPacer.cs`：加 `Restarts(step, hasScrolled, stitched)`（同 mac `ScrollCapture.restarts`，fd2dcd42）。
+- `Screenshot/ScrollingCapture.cs`：帧带 `scrollbar = round(16 × 缩放)`；`!appended && canvas.Quiet` 算 Unchanged（悬停高亮、光标闪不再变橙报对不上）；
+  `Restarts` 成立时换一块新画布、这一帧当第一帧（`Tick.Restarted`，日志 `scroll.restart`）；Lost 时日志 `scroll.lost auto=… <各步最高票>`（一轮最多 40 条）；
+  `scroll.done` 多记 `lost=` `restarts=`；`_hasScrolled`：滚轮 / 按下左键（不在自家面板上）、开自动滚动；`_stitched`：拼上过新内容（第一帧不算）；
+  新建 `ScrollBand` 时带上 `TracksColumns = _autoScroll`（顺手修的：一开始就自动滚动的那一轮，原来 `BeginAutoScroll` 时 `_band` 还没建，整轮都不算列，光标落点按整个选区宽）。
+- `Screenshot/WheelWake.cs`：Raw Input 也报按下左键（`RI_MOUSE_LEFT_BUTTON_DOWN = 0x0001`），给「开始滚了」用（mac 认拖动）；顺带也会把静止那一觉叫醒（无害）。
+- 单测：
+  - 新 `KittyTools.Tests/ScrollStitcherChatTests.cs`（13 个用例）：mac `ScrollStitcherChatTests.swift` 的全部期望值（三种选区 × 往下 / 惯性 / 往上逐像素核对、三种选区 × 半像素、
+    压暗后重取第一帧连 `Restarts` 四种情况、一模一样的消息往下往上）+ mac `ScrollStitcherTests.swift` 里 Windows 适用的：吸顶栏 + 闪烁页脚往下、往上拼、
+    滚太快对不上后往回滚接着拼（**这次新加**，Windows 手测 2289 靠的就是这条路）、悬停高亮（连「同一帧」「只有光标闪」两条没动）、整页重复取重叠最多（往下 7、往上 13）。
+    样本照 mac 逐行搬（SplitMix64、`.rounded()` = `MidpointRounding.AwayFromZero`），BGRA 字节按小端拷成 int（同 ScrollingCapture）。mac 的 `relocatesAfterScrollingTooFast` 没搬。
+  - **改了两处旧样本，断言没动**（「mac 同一处的规格」= 纯色行不投票、亮度和比法，这批 Windows 换成了 mac 的做法）：
+    `PlanV3Batch6Tests.Frame` 原来每行一个纯色 → 每行各像素不同（同 `ScrollPacerTests.Frame` 的式子）；
+    `ScrollStitcherStillColumnsTests.Page` 原来每行独立的随机点、点行和空白行交替（16 像素一段的亮度和分不出哪行是哪行，侧栏那组会错接成 22 行）→
+    mac `strokes` 那样的竖画（一行字里上下几行连着）。
+  - `ScrollCanvasTests`：`Stitch` 现在也走条带，「条带 == 整张逐帧拼」成了同一条路，只剩条带记账的覆盖；改了文件头注释。
+    它中间那帧「不相干的」（`Frame(1_000_000, 300)`，同一种按行号算的花纹）会被容差投票接上——真 mac 的代码一样，两边照样一致。
+
+#### 怎么验的（这台没有 dotnet）
+
+- 这次重跑了一遍对照：`swiftc` 编**真的** mac `ScrollStitcher.swift`（`origin/macos`）+ `v29-batch-5-proto/mac-harness.swift`，1378 对帧（三种选区、整像素 / 半像素、±1–380 行、
+  往上往下、一模一样的消息帧）逐对比结论（接上几行 / 没动 / 对不上）：**原型和 mac 全部一样**；`tests.js` 104 过（唯一不过的还是原型自己加的「ScrollCanvas down 对真值」，
+  就是上面那帧不相干的花纹被接上，C# 那条测试不这么查）；`fuzz.js` 200 轮 × 15 帧随机步长逐像素对、0 错。
+- 这次另加的两样（JS 越界不报错、C# 会抛，所以专门查）：原型在 tally 取票、往上 / 往下拷行、复核取亮度和这几处加了越界断言，上面三样全跑一遍**一处不报**；
+  照 .NET 的 `new Random(seed)`（种子版 Knuth 减法发生器，拿 `Random(0/1/42).Next()` 的已知值核过）生成 C# 单测里真用的随机样本：
+  `PlanV3Batch6Tests.RefusesUnrelatedFrames`（`Random(7)`）照样拒、`ScrollCanvasTests` 的 `Random(5)` / `Random(7)` 两条跑完不出错、`ScrollPreviewTests.SampleReadsAcrossStrips`
+  （宽 4 的帧，没有一段 16 像素）照样接成 150 行、预览面板自检那几帧照样 950 / 1300 / 1800。
+- C# 和原型的对应：除了 `Settle` 合并、`Living` 只返回个数、`Find` 去掉了原型里走不到的「容差投票位移为 0」那句，逐函数一一对应；复核的差值总和用 `long`（mac 是 64 位 Int；2560 宽的选区 int 会溢出）。
+
+#### Windows 那边要先核对的
+
+1. **编译**（C# 14 / net10.0，TreatWarningsAsErrors）：拿不准的写法——
+   - `ScrollAttempt` 是主构造函数类，`Checks { get; internal set; } = [];`（`IReadOnlyList<(int Dy, int Score)>`），赋值的是 `List<(int Dy, int)>`；
+   - 嵌套类 `ScrollStitcher.Analysis` 构造函数里 `(Lookup, Common) = Table(...)` 解构赋给只读自动属性、`(StripeLookup[s], StripeCommon[s]) = Table(...)`；
+     `ScrollFrame` 上 `internal ScrollStitcher.Analysis Analysis` 属性和类型同名；`Uniform` 用 `Span.IndexOfAnyExcept`；
+   - `Rows` / `Stripes` / `Fuzzy` 里 `if (Settle(...) is not { } shift) return null;` 之后的局部函数、lambda 捕获 `shift`；`Verify` 里局部函数 `Measure` 返回带名字的元组、
+     `.Select(dy => Measure(dy)).MinBy(scored => scored.Score)`（值元组）、`foreach (var (dy, _, _) in refined)`；
+   - `ScrollingCapture`：`string.Join(", ", result.Attempts ?? [])`、`Tick` 记录结构带默认参数 `Restarted = false, Attempts = null`；
+   - 测试：`(int B, int G, int R)[] avatars = [(200, 120, 60), …]`、嵌套 `public enum Selection` 当 `DataRow`、数组倒序一律 `Enumerable.Reverse(...)`（C# 14 的 `.Reverse()` 会绑到 Span 就地反转）。
+   MSTest 分析器要是对新测试文件报警告，照提示改写法，期望值别动。
+2. **`dotnet test`**：`ScrollStitcherChatTests` 13 个用例、改过样本的 `PlanV3Batch6Tests` / `ScrollStitcherStillColumnsTests`，其余拼接相关的
+   （`ScrollCanvasTests`、`ScrollBandTests`、`ScrollPacerTests`、`ScrollPreviewTests`）不该变。哪条不过，先拿 `v29-batch-5-proto/tests.js`
+   （`node tests.js <名字片段>` 只跑一组）对着看是 C# 抄错了还是逻辑问题——原型和 mac 是逐对比过的。
+3. **`--scroll-band-probe`** 照旧要过。要留意的一种情况：mac 的「画面没动」第二条（上一帧有字的行一半以上原地没动 → 算没动、不试容差投票）——
+   自检那扇窗上下各 5 行不动的字，中间列表要是按小数像素滚（125% 缩放下 90 DIP = 112.5 像素；整行、分段都对不上），会被当成没动、一直不长。真碰到了看日志：
+   有没有 `scroll.lost`、long.png 多高，报回来（mac 也是这样，不要自己放宽）。自检的 `ChangeView` 不算「开始滚了」，开头几帧对不上会走重取第一帧（日志 `scroll.restart`），不影响查的几项。
+4. **性能**：每帧多算一份 `Analysis`（三遍过像素、每行每段一张哈希表，2560 × 1440 选区每帧上万个小 `List<int>`，ponytail 写了）。看一轮长截图日志里帧和帧的间隔、
+   任务管理器里 CPU；一帧彻底对不上时容差投票要把所有位移比一遍（mac 实测整屏约 360 ms，代码里 ponytail 写了）。慢得明显就报回来。
+5. **真机**（手测 2280–2289）：微信、Outlook、Excel 冻结列、一串一模一样的消息、缩放 125% 的浏览器。
+
+#### 没做的
+
+- relocate（滚太快对不上后滚回已拼过、但和上一帧不重叠的地方能接回去）、回弹修整、mac 的 `.full`（超长就不接这一帧，Windows 照旧截断到 30000）——
+  Windows 一轮只往一个方向接，反方向的位移不接，这几样都挂在「两个方向都能接」上；mac 单测 `relocatesAfterScrollingTooFast` 因此没搬。
+- mac 行哈希是 64 位 FxHash、整行由分段合成；Windows 照旧 32 位 FNV-1a、整行和分段各算（只在一帧里比相等，1378 对比下来结论一样）。
+
+#### 替用户定的
+
+1. **复核时几个候选一模一样，只在这一轮的方向里取**：mac 手动滚时不限方向（heading 0，只有自动滚动限）。Windows 一轮只往一个方向接，取了反方向的也接不上，
+   所以手动滚也按 S / Shift+S 的方向取。
+2. **「开始滚了」**认滚轮和按下左键（不落在自家预览面板上）、开自动滚动（mac 认滚轮、拖动、开自动滚动；全局监听本来就收不到自家面板上的）。
+   按下左键是为了拖滚动条那种：不然先拖了一下滚动条又对不上，会被当成「还没开始」把开头那一屏悄悄换掉。
+3. 右边不比的宽度用 16 DIP（同 mac 16 pt）；Windows 经典滚动条 17 px（100%），剩下那 1 列是滚动槽的边，不碍事。
+
+### 第 6 批：截图其余：工具栏拖开 / H、清空历史、共享、JPG、钉图缩放、「完成」（S2–S8） → 审查方写了（`833cbfcb`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2290–2314。
+
+#### 做了什么
+
+- **S2 工具栏拖开、H 藏起、放到选区旁边**（mac `c507bb96`，issue #65）
+  - `Core/ShotKeys.cs`：`All` 最后加 `hideBars`「隐藏 / 显示工具栏」，默认 H。设置 › 快捷键「截图时：出图和操作」自动多一行（图标 `Glyphs.Hide`，`SettingsWindow.ShotKeys.cs`）；速查表「截图 · 框选」多一行（`ShortcutsSheet.cs`）。
+  - `Core/SelectionChrome.cs`：`ToolbarSide` 加 `Beside`；`Toolbar` 上下都放不下时先试选区旁边（栏宽 + 两边各 10 放得下；靠右先试右边，居中先试空得多的那边；底边和选区底边对齐、不低过屏幕底 10），都不行才进选区；新 `DraggedToolbar`（夹屏内 10、取整，栏中线在选区中线下面 = `Below` 托盘往下叠，否则 `Above`）、`TrayLane`（栏在旁边时托盘夹在那一侧、离选区和屏幕边各 10，放不下给 null）。
+  - `Core/HudPlacement.cs`：录制 HUD 同一档（物理像素、间距 8，在「上方放不下」之后、「贴选区里面」之前）。
+  - `Screenshot/SelectionOverlayWindow*.cs`：截图（Capture）模式下左段胶囊最左头一个把手（`BarGrip()`：`CursorHost` 包一个 Fluent GripperBarVertical `E784`，光标 SizeAll，读屏 Raw）；工具栏 `Border` 接 `PointerPressed/Moved/Released/CaptureLost`（`OnBarPressed` 等，在 Chrome.cs）——按钮自己把按下标成 Handled、冒不上来，所以只有把手、按钮之间、两头会拖；拖开 3 DIP 才算拖；没拖开的两下单击在系统双击间隔里 = 双击，回到贴着选区。拖到的位置 `_toolbarOrigin` 只管这个选区：选区没了（`PositionToolbar` 早退那一支）、选区外拖开重新框（`UpdateDrag` Pending → Draw）、D 选上次区域时作废。H（`RunShotKey "hideBars"`，只在 Capture）→ `ToggleBars()`：`ScreenshotSession.BarsHidden`（会话上记，几块屏共用、重新框也藏着）藏工具栏（托盘跟着它）、调整阶段的尺寸胶囊（框选 / 拖边 / 平移、悬停窗口时照常），顶部 `Flash`「按 H 显示工具栏」（键清除了写「工具栏已隐藏」）+ 读屏；再按一次 `Motion.Entrance` 从选区那条边长出来。样式托盘：栏在选区旁边时按 `TrayLane` 夹；上下叠不下换另一边（同 mac）。
+- **S3 截图历史清空**（mac `a42b9b3e`，issue #62）：`ShotHistoryWindow.cs` 网格下面一行（上边一条发丝线、高 40、左右边距 16）：左边 `ShotHistoryRules.CountLine`「共 N 条 · 保留 N 天 / 一直留着」（整个历史，不看搜索筛选），右边「清空历史…」（危险色）→ 和设置页「现在清空…」同一句的确认框 → `ShotHistory.Remove(全部)`、清选中、轻提示「已清空截图历史」；历史空了这一行不显示。
+- **S4 共享…**（mac `10921d2b`）：新文件 `Screenshot/ShareSheet.cs`（`NativeMethods.txt` 末尾加 `IDataTransferManagerInterop`）。角落缩略图（截图：拷贝 / 存储 / **共享…** / …；录制卡：拷贝 / **共享…** / …）、截图历史单条（截图在「另存为…」后、录制在「拷贝」后，右边那一列和右键同一份；多选那四件不加，同 mac）、钉图右键（「另存为…」后）。给的一律是文件：录制的就是那个文件；截图存过的给存的那个，没存过按 S5 的格式写一份到 `kitty-shots\copy\<编号>\`；历史的走 `DragFileAsync`（拖出去那一份）。面板挂在点的那扇窗口上；角落卡点了共享后 60 秒内指针移开不按 2.5 秒收走（等 60 秒）。
+- **S5 存成 JPG、按 100% 存**（mac `10921d2b`）：`App/Settings.cs` 两个 bool（`ScreenshotSavesJpeg` / `ScreenshotSavesOneX`，默认关）；`SettingsSyncMap.Shared` 两项（`pref:screenshotSavesJPEG`、`pref:screenshotSavesOneX`，截图那一段末尾；导出导入经 `pref:` 那条通用路自动带上，`ArchiveService` 没动）、`SettingsSyncFields` 两项、`SettingsIndex` 两行（`screenshot.jpeg`、`screenshot.oneX`，高级最前）；设置 › 截图 › 高级最上面两行开关，「截图拷贝为」第二段跟着写「JPG 文件」（小字、说明一起换），高级页头小字「文件格式、框选和识别的细节」。新 `Core/ShotFileFormat.cs`（`Extension`、`TypeTitle`、`ForClipboard`、`Changes(scale)`、`Size(w, h, scale)`、`Folder`、`FlattenOnWhite`）；`ImageCodec.ExportAsync(png, format, scale)`（WinRT 的 `BitmapDecoder` 解成预乘 BGRA → JPG 时铺白 → `BitmapEncoder`，JPG 质量 0.85，缩放用 `BitmapTransform` Fant，同缩略图）；`ScreenshotOutput.Format`、`ExportAsync(png, scale, format)`（用不着重编时原样返回，要重编的在 `Task.Run` 里）、`WriteTempFileAsync(png, scale)`（原 `WriteCopyFileAsync`，拷成文件 / 角落卡拖出去 / 双击打开 / 共享共用）；`QuickSavePngAsync` / `SavePngAsAsync`（另存为对话框只给那一种类型）/ `CopyPngAsync` 多一个 `scale` 参数（默认 1），拷贝成图像只跟 100%、照旧 PNG，剪贴板历史里记的照旧是原图。缩放从哪来：框选用那块屏的、从历史打开的用条目记的 `Scale`（`_editingScale`，不看摆在哪块屏上）、长截图 / 长图标注 / 上次区域用截图时那块屏的、角落卡用它所在那块屏的（`_scale`）、钉图用它现在所在那块屏的（`Displays.AtWindow`）、历史用 `item.Scale`。角落卡拖出去 / 双击打开的临时文件挪进了 `kitty-shots\copy\<编号>\`（以前在 `kitty-shots` 根上，只清 `*.png`；JPG 放根上会清不掉）。历史拖出去的那份按格式分层放（`history\<编号>\jpg|1x|jpg-1x\`），换了设置不拿旧格式那份顶替。
+- **S6 钉图缩放**（mac `8ce1d977`）：新 `Core/PinWheel.cs`：Alt + 滚轮调透明度（一格 120 = 10%，夹 10%–100%、取整到 1%），认得出是触控板（`PointerDeviceType.Touchpad`）又没按 Ctrl 的不缩放，别的缩放 `1.1^(delta/120)`（捏合的小增量按比例，以前每个事件固定 1.1 / 0.9）。`PinWindow`：Ctrl+= / Ctrl+-（含小键盘、带不带 Shift）以钉图中心 1.25 倍；右键「透明度 N%…」右边写「Alt+滚轮」，后面多「放大 Ctrl+=」「缩小 Ctrl+-」；滑块和 Alt + 滚轮同一个 `SetOpacity`。速查表「钉图」组补了三行（触控板捏合、Alt+滚轮、Ctrl+= / Ctrl+-）。
+- **S7**（mac `1df3d20b`）：长图标注的 Esc 本来就是 2 秒内两下（`_escapeArmedAt`），缺的是「期间有变化就解除」：点了长图（`OnPressed`）、`UpdateToolbar`（画 / 删 / 撤销 / 换工具 / 改样式都会走）、接住了的 Esc 以外的键都清掉上膛。截图历史多选右键：Windows 的 `Menu` 在 Opening 里整份换成多选那四件，**没有** mac 那个「底下多一套单张的」毛病，没改。
+- **S8 「完成」只存回历史**（mac `7d3d6373` U7）：Windows 从历史改标注有两条路，两处都加了：截图遮罩（`ScreenshotSession.IsEditingHistory` 时 ✕ 左边一颗，点了 `SaveToHistoryAsync`：出图、`RecordHistory` 回写、关遮罩、轻提示「已存回截图历史」，不拷贝不存文件不出角落卡）；长图标注（`Open(…, fromHistory: true)`，只有 `StartEditing` 这样开，长截图拼完按「标注」的没有）。同一条 U7 的「一笔没改 Esc 一下就关」：遮罩里 `FinishOrArm` 改看 `IsChanged`（标注和打开时 `LoadAnnotations` 那份不一样、或正打着字），长图标注看 `CanUndo || _cropped`（裁完撤销栈是空的，以前裁过直接一下就关了）。
+- 单测：新 `KittyTools.Tests/PlanV29ScreenshotTests.cs`（旁边那一档 10 条照 mac `ShotChromeTests.toolbarPlacementBesideTallSelection`、拖过的 4 条照 `draggedToolbarClampsAndPicksTraySide`，mac 原点左下换成左上：top = 800 − macY − 40；托盘 lane、录制 HUD、H 键、`CountLine`（照 mac `clearsWholeHistory`）、`ShotFileFormat`（含铺白的字节）、`PinWheel`）。**改了一处现有断言**：`SettingsSyncTests.MapCoversRealMacKeysOnly` 的 Shared 数 91 → 93、`MacKeys` 加 `screenshotSavesJPEG` / `screenshotSavesOneX`（mac 0.10.5 的 `Prefs.defaults` 就多了这两个）。`HudPlacementTests.FallsInsideWhenNeitherSideFits` 现在实际走的是「旁边」那一档，断言的 Y 恰好一样（1026），没改它。
+- **和上一次不一样的**（顺手改的）：① 出图换格式不用 Win2D 了，改走仓库里缩略图那条 WinRT 编解码（`ImageCodec.ExportAsync`），铺白是 Core 的纯函数、有单测——上一次在线程池里用 `CanvasBitmap.LoadAsync` / `CanvasRenderTarget`，设备丢失、线程这些都要另验；② 「藏着工具栏」记在会话上（上一次是每块屏各记一份，换屏重新框会冒出来，mac 是「这一次截图里一直藏着」）；③ 托盘上下叠不下换另一边（mac 有，上一次只夹不换）；④ 历史拖出去的临时文件按格式分层，换了设置不会拿到旧格式那份；⑤ 钉图右键「透明度 N%…」右边写上 Alt+滚轮。
+
+#### Windows 那边要先核对的
+
+1. **CsWin32 生成 `IDataTransferManagerInterop`**（`NativeMethods.txt` 末尾）：按 `Windows.Win32.UI.Shell` 命名空间写的 `using`（文档在 shobjidl_core.h），方法按 `HRESULT GetForWindow(HWND, Guid*, void**)` / `HRESULT ShowShareUIForWindow(HWND)` 调、`.ThrowOnFailure()`，取工厂同 `WgcInterop`：`PInvoke.RoGetActivationFactory(name, out IDataTransferManagerInterop* interop)`。命名空间不对改 `using`；CsWin32 生成不了时退路是 `RoGetActivationFactory` 拿 IID `3A3DCD6C-3EAB-43DC-BCDE-45671CE800C8` 的指针、按 vtable 调 [3] GetForWindow、[4] ShowShareUIForWindow（`delegate* unmanaged[Stdcall]`，照 `SearchIndexStatus.cs`）。**AOT：没有 `[ComImport]`**（微软文档的 C# 示例是 `[ComImport]`，不能照抄）——发布构建看零 trim / AOT 警告。
+2. `WinRT.MarshalInspectable<DataTransferManager>.FromAbi` 之后 `Marshal.Release` 自己那一份（同 `WgcInterop`）；`GetForWindow` 传的 IID 是 IDataTransferManager `a5caee9b-8708-49d1-8d36-67d25a8da00c`。
+3. **共享面板在这几扇窗口上能不能弹出来**：角落卡（置顶、不进切换器、`WDA_EXCLUDEFROMCAPTURE`）、钉图、截图历史窗口。`ShowShareUIForWindow` 要不要窗口在前台没实测；失败会是 `share.failed <异常类型>` 日志 + 轻提示「共享面板打不开」。弹得出来但面板位置怪的话也报回来（mac 是在点的地方放一块 1 点的锚点窗口）。`DataRequested` 只挂一次、来了就摘（`_armed`），文件在 `FillAsync` 里用 deferral 异步拿；`Title` 一定要给，不给系统报「数据有问题」。
+4. `ShareSheet` 类不是 unsafe、只有 `Open` 是；`Show` 里的 lambda 没碰指针。
+5. **出图换格式**（`ImageCodec.ExportAsync`，线程池里）：JPG 是 `SoftwareBitmap(Bgra8, …, BitmapAlphaMode.Ignore)` 交给 `BitmapEncoder.JpegEncoderId`，质量用 `BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(0.85f, PropertyType.Single) }`（float 装箱成 `IPropertyValue`，看 AOT 有没有警告）；缩放 `BitmapTransform.ScaledWidth/Height` + Fant。打开 JPG 看透明的角（截图圆角、窗口阴影）是白的、不是黑的；按 100% 存的 150% 屏截图 3000 宽存出来 2000 宽；文件属性里看 JPG 质量不离谱（几百 KB 级）。
+6. **滚轮事件的 `PointerDeviceType` 是不是 Touchpad**（钉图 `OnWheel`）：不能在 Mac 上验，HANDTEST 2306 必须真机走。认不出（报 Mouse）时两指滑照旧缩放——那就写进 MAC-DIFF「钉图」。顺带确认**精确式触控板的捏合到 WinUI 3 是不是 Ctrl + 滚轮**（`e.KeyModifiers` 带 Control）：以前任何滚轮都缩放，所以以前捏合能缩；现在触控板 + 没按 Ctrl 不缩，要是捏合到这里不带 Ctrl，捏合就失灵了——那就把 `touchpad` 判断去掉、照旧都缩放。
+7. **工具栏拖动**：WinUI 的 `Button` 会把 `PointerPressed` 标成 Handled，所以按按钮不会开始拖（没用 `AddHandler(handledEventsToo)`）；按钮之间的空隙靠工具栏 `Border` 的透明 `Background` 接得到。按把手、按空隙能拖，按按钮照常点；把手上光标是四向箭头（`CursorHost.SetCursor`，构造时就设、还没进可视树）。拖动用 `_toolbar.CapturePointer`，坐标是 `_root` 的 DIP。
+8. Alt + 滚轮：钉图本来就用 Alt（按住 Alt 在哪都能挪），单按 Alt 松开会不会让钉图进系统菜单模式、吃掉下一个键，顺手看一眼（不是这批引入的）。
+9. `SettingsSyncTests` 的 Shared 数：第 2、3 批也往 `SettingsSyncMap.Shared` 加项，合并时这个数要加起来（这一批 +2）；`MacKeys` 那一行同理，各加各的。
+10. 新键 H：以前把别的截图键改成 H 的人，H 照旧归那个键（`Matching` 按表的顺序先认前面的），「隐藏 / 显示工具栏」要另设；设置页再给别的键录 H 会说「和截图里的「隐藏 / 显示工具栏」重复」（单测锁了）。
+11. 改到的地方在快捷键页、速查表、高级页、历史窗口、钉图右键、角落卡右键、工具栏（多把手 / 完成），`--ui-snapshots` 里相关的图会变（工具栏左段宽了 14）；截图推 `windows-shots` 的 `0.6.0-v29-batch-6/`。
+12. `CopyFileProbe`（`--copy-file-probe`）用的是当前设置的格式：本机开着「存成 JPG」时它查的 PNG 文件名会对不上，跑之前两个开关关着。
+
+#### 没做的
+
+- 截图遮罩里「栏进选区底部时托盘也夹在选区里」（mac 的 inner lane）：Windows 原来就没有，这批只加了「旁边」那一段（`TrayLane` 的 ponytail 注释）。
+- 钉图中央「透明度 N%」「缩放百分比」的小 HUD：Windows 钉图本来就没有缩放的 HUD，透明度看图本身变淡。
+- 共享不另放锚点窗口（mac 的 1 点透明窗口），挂在点的那扇窗口上；角落卡点了共享后多留 60 秒（ponytail，系统不告诉面板什么时候关）。
+- H 藏起时不收起开着的「存储 ▾」、比例菜单（mac 会收 HUD 菜单）：Windows 的是系统 MenuFlyout，点别处自己就收。
+- 遮罩里点「完成」时选区挪过（不是裁小）：照 `RecordHistory` 的老规矩记成新的一张，提示照旧说「已存回截图历史」。
+- 录屏卡的「用 QuickTime Player 修剪」（mac 同一个提交）不在这批范围（mac 独有的程序）。
+
+#### 替用户定的
+
+1. 透明度一格 10%（按交代；mac ⌘ + 滚动是一行 5%）。
+2. 「完成」在截图遮罩和长图标注两处都有：Windows 从历史打开普通截图走的是截图遮罩，mac 两种都是标注遮罩。
+3. 「高缩放的屏按 100% 大小存」的副标题写「长宽按显示缩放缩回去」，说明里举「150% 的屏长宽各缩到三分之二」（mac「长宽各减半」只对 Retina 2 倍）。
+4. 拷贝成图像也跟「按 100% 存」（同 mac `forClipboard`；交代里只写了「照旧是 PNG」），剪贴板历史里记的照旧是原图。
+5. 「完成」的图标用 Fluent 的 Download（E896，mac tray.and.arrow.down）。
+6. 藏起工具栏记在整个截图会话上（几块屏共用，到别的屏上重新框也藏着），同 mac「这一次截图里一直藏着」。
+
+### 第 7 批：主界面和托盘菜单（M1–M4） → 审查方写了（`c1d13337`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2315–2334。
+
+#### 做了什么
+
+- **M1 主界面自己挑、自己排**（mac `ab0614f7` `1a197929`）
+  - Core `HomeLayout.cs`：`HomeSection` 多一个 `Commands`；新 `HomeArrangement`（Order / Hidden / Grouped / Mono，`Parse` 不信设置）；
+    `Grouped`（插件收成最后一节「插件」、命令收成「命令」、空节去掉）、`Arranged`（= mac `arranged`）、`Ordered`（= mac `ordered`）、
+    `Merged`、`Reordered`（= mac MenuBarPage.save）、`Ids`（去空白空行、去重、≤400 个、单个 ≤512）、`HiddenText`（排序）、`OrderText`
+    （不认识的接在后面）、`Hiding`、`PinnedCommands`（≤4096）、`SetPinned`、`Summary`（「全部显示 / 藏了 N 格」）、`Unlisted`、
+    `Height(…, emptied)` + `EmptyHeight 64`。原来的 `Sections()` 改成 `Arranged(…, Default)`，旧断言不动。
+  - Core 新 `ActionSections.cs`：全局动作的分节表（同 mac `HotKeyAction.sections` 同名同序）+ `Visible(isOn, featureOf)`（节名换成剩下的功能名：
+    一个剩一个 →「截图」「录制」；三个剩两个 →「片段与启动器」）。**格子编号表就是它**：给第 2 批的 `snippets` 留在剪贴板和启动器中间、
+    给第 8 批的 `noteFromSelection` 留在便签最后；App 对不认识的动作（不在 `DefaultHotKeys` 里）给 isOn = false，并进来就有位置。
+  - App 新 `Shell/HomeTiles.cs`：`Visible()`（主界面、托盘共用）、`Groups()`（主界面：不放 Unlisted，钉图两项接在截图那一节末尾，命令一节）、
+    `Catalog()`（设置里列的：关着的功能、没添加的插件也列）、`CommandTiles()`。原来 `HomePanel.BuildSections` 删了，换成它。
+  - `Shell/HomePanel.cs`（改成 partial）：照设置藏 / 排 / 分组；单色色块（`KindTile.Create(…, mono)` 新重载：`Kitty.Fill.Selected` 底、
+    正文色 80% 符号、`Kitty.Hairline` 描边）；格子 `ContextFlyout`「从主界面隐藏」+ 分隔线 +「编辑主界面…」（钉图两项只有后者）；
+    全藏光时中间一颗「编辑主界面…」；格子多了少了、展开收回时 `Resize()`（从托盘开的重新 `Place` 一遍，底边贴任务栏；别的入口顶边不动；
+    录屏 / 钉图变了也跟着改高，原来不改）。
+  - 设置：新 `Settings/SettingsWindow.Home.cs`（子页 general / home）；`SettingsWindow.cs` 两处（`BuildGeneral` 的 switch 加 `"home"`、
+    插件那一行下面 `AddHomeRow()`）。子页：「主界面的图标 单色|彩色」（先单色后彩色，同 mac 1a197929）、「按功能分组」、每节一个
+    `ReorderableList`（PLAN-v23 L1：拖动、Alt+↑↓、右键上移下移），第一节标题挂 ⓘ；关着的功能那几格色块淡、名字下「「X」功能关着」、
+    行尾「打开…」（插件「添加…」）；「添加命令…」；最后一行「恢复默认」是子页通用的（登记的五个键），开关拨完原地刷新它能不能点。
+  - 设置键：`App/Settings.cs` 五个属性（放在 `NoticePosition` 后面，JSON 名 `homeOrder` `homeHidden` `homeGrouped` `homeIconStyle`
+    `homeCommands` 同 mac，存法同 mac：一行一个编号、`color`/`mono`）；`Core/Sync/SettingsSyncMap.cs` C 组末尾五项（编号
+    `pref:HomeOrder` 这种，照 C 组「Windows 设置名」的规矩，不和 mac 透传过来的 `pref:homeOrder` 撞）；`Storage/SettingsSyncFields.cs`
+    接上读写（`NoticePosition` 后面）；导出导入走 R84（同步表里的都带上），`ArchiveService.cs` 没动。
+  - `Core/SettingsIndex.cs`：子页 `("general", "home", "主界面")`（加在 Subpages 末尾）；三行 `general.homeIcons` / `general.homeGrouped` /
+    `general.homeTiles`（加在 `general.dataFolder` 后面，键见上）。
+- **M2 启动器命令放到主界面**（mac `442973a1`）
+  - `Launcher/LauncherModel.cs` `ActionsFor` 末尾（`return actions;` 前）**一处追加**：命令表里的那几种行（`CommandIdFor`：脚本、系统命令、
+    关键词命令的提示行）第 4 节「放到主界面 / 从主界面拿掉」（`Glyphs.Home`），底部提示「已放到主界面」。
+  - `Launcher/LauncherCommandKeys.cs`：新 `CanRun(id)`（启动器开着、那条开着、表里有）；格子只在 CanRun 时出现 → 关了、删了的命令格子自己没。
+  - 主界面「命令」一节在功能之后、插件之前；点了 = `LauncherCommandKeys.Run(id)`（同按它的命令快捷键）；格子右键「从主界面隐藏」= 拿掉；
+    子页里命令那一行的开关关掉 = 拿掉；「添加命令…」四组子菜单（我的脚本 / 自带的命令 / 关键词命令 / 系统命令），已放的不列。
+    放了自己的脚本而脚本库还没读过时 `ScriptLibrary.Refresh()`（同 mac）。
+- **M3 端口、IP 原地展开**（mac `8504141f` `30a6a31c` `72567538`）
+  - Core 新 `HomeDetail.cs`：`KindOf("builtin:port"/"builtin:ip")`、高度、`Address(port)`、`IsService(pid, session, exe)`、`Listeners`（= mac
+    `listeners`：父进程也在听的端口不算、不列本 App 和它的子进程、按最小端口再 PID 排）、`EndTitle`、`Moved`、`Follow`（选中跟着 PID / Target 走）；
+    `PortEnding`（上膛 / 退膛 / 1.5 秒后还在换强制 / 系统服务不做）。
+  - App 新 `Shell/HomePanel.Detail.cs`：顶上「‹ 端口」，行（>7 行在里面滚），底栏「已复制」+「拷贝 Enter」「结束 Delete」「返回 Esc」。
+    端口每 2 秒 `Task.Run(RunningProcesses.PortListeners)`；IP 本机当场 `IpAddresses.LocalItems()`、外网两家 `LookUpAsync` 问一次。
+    拷贝 = `ClipboardWriter.WriteText` + 记进剪贴板历史（同启动器）。面板收起 / Esc / ← / ‹ 回格子并停刷新。在这一页打字不转启动器。
+  - `Launcher/RunningProcesses.cs` 新 `PortListeners()`：TCP 监听表（`PortTable.Read`）+ Toolhelp 快照（父进程、exe 名）+ `Process.GetProcessById`
+    （会话、工作集）+ `AppWindows()`（有没有应用窗口、显示名）。**别的会话、服务、System 也列**（启动器 port 只列本会话），标成系统服务。
+  - 结束：有应用窗口的叫「退出」，第一下 `RunningProcesses.Quit`（WM_CLOSE），强制 `Kill`；没窗口的第一下就 `Kill`（TerminateProcess），强制同一个调用；
+    失败底部提示「没能结束「X」」+ 原因。日志只写 window / force / ok。
+- **M4 托盘右键菜单改短**（mac `bcba5fbe`，`StatusMenuLayout`）
+  - Core 新 `TrayMenuLayout.cs`（纯函数 `Entries(TrayMenuState)`）；`Shell/TrayMenu.cs` 的 `Build` 重写成照它画，原来的提醒 / 状态屏 / 保持唤醒 /
+    停用快捷键 / 检查更新几段**原样**挪进 `ReminderMenu()` `StatusScreenMenu()` `KeepAwakeMenu()` `HotKeyBlockItem()` `UpdateItem()`；
+    动作项走 `ActionItem(id)`（剪贴板历史照旧 `OpenClipboard`；录着时「停止录屏 00:12」「暂停录屏 / 继续录音」照旧；别的 = `RunAction`，
+    截图类照旧等菜单淡完）。`Shell/Tray.cs` 没动。
+
+#### 托盘菜单的布局（主会话并第 2、8 批时按这个放）
+
+全开时外面：
+```
+[录着屏时：停止录屏 00:12 / 暂停录屏；有钉图时：隐藏全部钉图 / 关闭全部钉图] ──
+剪贴板历史 Alt+C / 启动器 Alt+Space / 截图 Alt+A / 输入翻译 Alt+T ──
+片段（第 2 批并进来后自动出现：剪贴板与启动器那一节只有它不在最上面，单列一行）
+翻译 › （输入翻译、截图翻译、复制即译✓）
+截图与录制 › （截图、截取上次区域、延时截图、识字、录屏、录音、[暂停]、钉住剪贴板内容、截图历史）
+便签 › （快速记一条、新建便签、全部便签、屏幕边缘的便签、记下选中的字 ← 第 8 批并进来后自动在最后）
+提醒 › / 状态屏 › / 保持唤醒 ›（添加了才有） ──
+暂停记录剪贴板 / 在「X」中停用快捷键 ──
+设置… / 关于 Kitty Tools / 检查更新 / 退出 Kitty Tools
+```
+- **第 2 批（片段）**：`HotKeyActions.Snippets = "snippets"` 进了 `DefaultHotKeys`、`Features.ForHotKey("snippets")` 给 `Feature.Snippets`，托盘就自动多出「片段」一行、
+  主界面第一节自动是「剪贴板历史 · 片段 · 启动器」、节名自动「片段与启动器」。第 2 批对 `HomePanel.BuildSections` 和旧 `TrayMenu.Build` 的改动**丢掉**
+  （那两段已经不在了）；它要的「片段」一项在剪贴板库打不开时灰着，在 `TrayMenu.ActionItem` 的 switch 里加一个 case：
+  `HotKeyActions.Snippets => Make("片段", action, () => runtime?.RunAction(action), enabled: runtime?.Clipboard is not null),`。
+  `SettingsWindow.HotKeyGlyph / HotKeyFamily` 第 2 批给片段加的照留（主界面、设置子页的色块用它们）。
+- **第 8 批（记下选中的字）**：`noteFromSelection` 进了 `DefaultHotKeys` 就自动在「便签 ›」最后；主界面不放（`HomeLayout.Unlisted`，同 mac）。
+  **注意**：托盘一点前台就是任务栏，取选中的字要先把前台还给原来的窗口（主界面是 `_previous` + `Foreground.Restore`）；第 8 批要是需要，在
+  `TrayMenu.ActionItem` 里给它单加一个 case，别走旧 Build 那种平铺。
+- **第 8 批「提醒」子菜单加的一项**（关掉亮着的边框 / 挂着的提醒）：现在在 `TrayMenu.ReminderMenu()` 里，mac 是放在子菜单最上面（`children` 第一项之前）。
+- **第 8 批启动器 Ctrl+K 加的项**：我的那一段在 `LauncherModel.ActionsFor` 最后、`return actions;` 前；两段挨着会冲突，两段都留。
+
+#### Windows 那边要先核对的
+
+1. **格子右键菜单**：`Button.ContextFlyout = MenuFlyout`；主界面失去激活就收起（`OnActivated`）——确认弹出菜单时面板不会被当成失去激活收掉
+   （启动器的右键菜单是同一种写法、能用，但启动器是 `ShowAt`）。收起了就改成 `RightTapped` + `ShowAt`，或在菜单开着时忽略 Deactivated。
+2. **`Resize()`**：从托盘开的每次改高重新 `Place(tray)`（会重新问一次托盘图标矩形）；快捷键开的只改高、顶边不动。看高度变的那一下有没有闪 / 位置跳。
+3. **`HomePanel.Detail.cs` 整页重画**：每 2 秒、每次选中都 `_content.Children.Clear()` 重建；`ScrollViewer.Loaded` 里 `ChangeView` 滚回原来的位置。看滚动有没有跳、悬停提示有没有闪。
+4. **行上的 Tapped**：`FromControl` 照 `SettingsUi.Card` 的写法往上找 `Control`，点端口胶囊 / 「结束」时不该同时选中那一行（选中了也无害）。
+5. **`RunningProcesses.PortListeners`**：`Process.GetProcessById(4).SessionId`、服务进程的 `SessionId` / `WorkingSet64`（读不到时 session = -1 当系统服务、内存 0 不写）；
+   线程池里调 `AppWindows()`（`Take()` 原来就这么调）；UI 线程上 `Quit` 同时拿那把锁不会卡住（`Collect` 跳过本进程窗口那条注释）。
+6. **`e.KeyStatus.WasKeyDown`**：按住 Delete 只上膛不结束。
+7. **`KindTile.Create(family, glyph, size, mono)`**：新重载，三参数的调用仍落在原来那个；单色在深色模式、高对比度下的样子。
+8. **设置子页**：`RefreshHomeReset()` 找 `_content` 最后一个子元素是不是 `Button { Content: "恢复默认" }`（`AddResetRow` 加的）；
+   `MenuFlyoutSubItem` 做「添加命令…」的四组；「按功能分组」拨完 `DispatcherQueue.TryEnqueue(RebuildIfShowing)` 重建。
+9. **单测**：`SettingsSyncTests.MapCoversRealMacKeysOnly` 的 C 组数 16 → 21（mac 同一处没变，是这一批加了五个键）；第 2 批也改这个测试的上一行（Shared 数），并的时候两行都留。
+   `SettingsIndexTests.EveryItemIsAnchoredOnce` 要查到三个新锚点只在 `SettingsWindow.Home.cs` 出现一次。
+10. **托盘**：录着屏时「停止录屏」在最上面、也在「截图与录制 ›」里（同 mac）；`RecordPause` 的名字照旧分录屏 / 录音。
+    `noteDeck`「屏幕边缘的便签」这次进了「便签 ›」（mac 有，原来 Windows 托盘没有），走 `RunAction` → `NoteDeck.Summon()`，看一下从托盘叫出来正常。
+
+#### 没做的、为什么
+
+- mac 快捷键页每行右键「在主界面显示」、命令表右键「在主界面显示」：这一批交代的 M1 M2 没列，没做。
+- mac 产品体检 V4「一行里一格快捷键都没有时这一行矮一截」：不是 issue #60 这几个提交的，Windows 格子还是一样高。
+- 主界面「设置 › 通用 › 主界面」的「新」标记（WhatsNew）、`changelog.json`：第 9 批统一写。
+- `--ui-snapshots` 没加主界面单色 / 命令一节 / 端口页 / 设置子页这几张：Windows 那边核验时顺手加（`UiSnapshotProbe.cs` 主界面那一段旁边）。
+- 子页里拨开关不整页重建：页头「藏了 N 格」那一句要下次进来才更新（「恢复默认」原地跟上了）。
+- 端口页没有 mac 的项目目录那一行（读别的进程的工作目录要读 PEB，不做）。
+- 命令格子的符号：脚本一律 `Glyphs.Code`（mac 用脚本头部写的 SF 符号）；关键词命令按 id 挑一个 Segoe 符号（`HomeTiles.CommandGlyph`）。
+
+#### 替用户定的
+
+1. 托盘「四个常用」第四个是**输入翻译**（mac 是划词翻译；托盘里没有划词翻译是 MAC-DIFF 的长期例外）。
+2. 端口页「结束」的键是 **Delete**（mac ⌘⌫；Windows 列表里删一项就是 Delete，同设置里的有序列表）；照旧点两下才做、按住不连发。
+3. 「系统服务」= PID ≤ 4、会话 0、会话读不到、exe 是 svchost.exe（每个用户自己的那份服务在用户会话里，也是 svchost 带着）。
+4. 没窗口的进程「结束」直接 TerminateProcess（Windows 没有 SIGTERM 那一档），「强制结束」是同一个调用；有窗口的「退出」先 WM_CLOSE、「强制退出」TerminateProcess。
+5. 子页上面不另画「主界面」那一节标题（子页本身就叫主界面）；「主界面 ›」这一行放在通用页第一组「插件 ›」下面（mac「菜单栏 ›」的位置）。
+6. 「添加命令…」四组做成子菜单（WinUI 的菜单没有带标题的节）。
+7. Windows 主界面原来就没有「暂停 / 继续录制」「屏幕边缘的便签」两格（mac 有），这次照旧不放（写进 `HomeLayout.Unlisted`）；托盘里两项都有。
+8. 「恢复默认」也管放上来的命令（mac 同：homeCommands 在那一页的键里），撤销能放回去。
+9. 端口页一行最多画 8 个端口胶囊（多的在悬停提示里）。
+
+### 第 8 批：启动器、提醒、便签（L1 L2、E1–E5、N1–N3） → 审查方写了（`c4f1b6ef`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2335–2359。
+
+#### 做了什么
+
+**L1 首页先列常用的应用、占位**
+- `Core/LauncherHome.cs`：新 `MostUsedApps(apps, limit, own)`（mac `LauncherModel.mostUsedApps`）：应用、`SystemUse > 0`、不是本 App（比 `ResolvedExe` 和 `Target`，不分大小写），
+  `SystemUse` 从大到小、同分按标题（Ordinal）。Windows 的 `SystemUse` 是 UserAssist 记的**最后一次运行**（AppCatalog 扫的时候已经填好），不是 mac 的按天衰减的使用次数。
+- `Launcher/LauncherModel.cs` `Home()`：「列出常用」开着、还原得出来的常用一条都没有（`items.Count == favoriteCount`）、这次呼出里没移除过常用（`_bareHome`）时，
+  用 `MostUsedApps(catalog.Apps, 8 + 收藏数, Environment.ProcessPath)` 去掉已经在的、补足到 8 行；`_suggestsApps` 记下来，`IsCommon` 看到它返回 false（没有 Ctrl+Delete「从常用中移除」）。
+  `_bareHome`：`Forget` 里先置上再 `Search`，`UndoForget` / `DidHide` / 打了别的字（`Search` 开头 `_bareHome &= query == Query`）清掉（mac 的 `forgotten`：删掉最后一条常用时首页不突然冒出另一列）。
+  应用目录扫完时（`catalog.Changed`）空搜索框一行都没有也重排（`RefreshIfIdle(minLength: 1, whenBare: true)`，新装第一次呼出时还没扫完）。
+- `Launcher/LauncherPanel.xaml.cs`：占位「搜索应用、算式；空格开头搜文件」（mac「搜索 App、算式；空格开头搜文件」），读屏名同占位（原来另写了一遍旧字）。
+- 现在 Windows 的 `LauncherRecentPrograms`（「把运行过的程序也列出来」）管的是应用目录收不收运行过的便携软件，和首页无关；建议读的 `SystemUse` 不受它影响（开始菜单里的照样有）。
+
+**L2 中文命令词接参数、应用那一行的退出 / 最小化 / 强制退出**
+- `Core/LauncherCommandTable.cs`：新 `Spoken(query, settings)`（mac `LauncherCommands.spoken`）：第一个词（到空白为止，全角空格也算）折叠后带汉字、正好是 `LauncherCommands.Aliases(mode)`
+  里的一个叫法，后面接着空白 → 换成那条的英文关键词 + 原样的后半句；那条关掉、别名改过或清空的不认。认的叫法就是提示行那张表：退出 / 退出应用 → quit，隐藏 / 隐藏应用 / **最小化** → hide，
+  强制退出 → forcequit，结束进程 / 进程 / 杀进程 → kill，端口 / 端口占用 / 查看端口 → port，搜索文件 / 打开文件 / 文件 → open，查找文件 / 在资源管理器中显示 → find（没有 eject）。
+- `Launcher/LauncherModel.cs` `Search`：`Canonical` 之后 `Spoken` 换一下，除非 `SpokenTaken(query)`（新文件 `Launcher/LauncherModel.Verbs.cs`，mac `spokenTaken`）：
+  带参数的脚本、网页搜索的关键词、或者（两个词以上时）整句对得上一个应用 / 内置动作 / 系统命令 / 脚本（`LauncherMatch.Score > 0`）——「退出 kitty」是「退出 Kitty Tools」那一行。
+- 应用那一行 Ctrl+K（`ActionsFor` 第 1 节、「在终端中打开」后面一行 `actions.AddRange(RunningAppActions(item))`，其余在 `LauncherModel.Verbs.cs`）：
+  `RunningProcesses.RunningApp(item.ResolvedExe ?? item.Target)`（新，按 exe 路径在有应用窗口的进程里找，UI 线程上调；商店应用、不是 .exe 的目标不算）在运行时多「退出」「最小化」「强制退出」（危险色），
+  资源管理器只有「最小化」。都走带对象模式那一套 `RunTarget(item with { Process = 进程 }, mode, commandKey: false)`：退出 = 给它的窗口发 WM_CLOSE、最小化、强制退出先上膛
+  （副标题「再按 Enter 强制退出，没存的内容会丢失」），`Execute` 开头认「这一行 Ctrl+K 里上过膛」→ 再按 Enter 结束进程；`PrimaryAction` 上膛时是「确认强制退出」（危险色）。不记使用。
+
+**E1 一句话建重复的提醒**
+- `Core/ReminderPhrase.cs` `ReminderLauncher`：新 `RepeatTarget = "reminder-repeat"`；`Items` 在 `Parse` 那一支后面加 `Repeating`：补全提示种类的一行「新建提醒：<标题>…」，
+  副标题 `Reminders.ScheduleSummary(draft.Schedule, …)`、Payload 是那一句、右侧「提醒」，排在最前；认不出是哪种的（「每隔一天」）照旧「重复的提醒到设置里建」。
+- 启动器：`Shell/Ui/KindTile.cs` 这一行是提醒的色块和图标；`PrimaryAction`「在设置里确认」（时钟）；`Execute` → `OpenRepeatingReminder`：按 Enter 的这一刻再 `Repeating` 一遍，
+  收起启动器，`ShellRuntime.OpenNewReminder(new Reminder { 新编号, 标题, 规则 })`。
+- `Shell/ShellRuntime.cs`（共用）：`OpenReminder` 后面加 `OpenNewReminder(draft)`：提醒关着不做；满 50 条先说「提醒已经满了」不推进；否则 `ShowSettings("reminders")` + `_settingsWindow.OpenNewReminder`。
+- `Settings/SettingsWindow.Reminders.cs`：「待添加的草稿」那条路——`_pendingReminder`；`OpenNewReminder` 记下它再 `OpenDetail`；`BuildReminders` 遇到 `_detail` 正好是它就
+  `BuildReminderDetail(pending, unsaved: true)`，别的情况（回列表、换页）清掉它。`unsaved` 的详情页：页头下面一排「添加」（强调色）「取消」；改动只记在 `_pendingReminder`
+  上（不 `SaveDetailSoon`，主题 / 同步重建这一页时照它画）；标题有问题、列表满了时「添加」灰着；没有「删除」。「添加」→ `Reminders.Adding` 进列表、回列表；「取消」、返回、Alt+←、换页都不留。
+- 测试：`ReminderTests.Launcher_ItemsAndPrompts` 里「每天9点 喝水 → 重复的提醒到设置里建」那条照 mac `ReminderTests.launcherRows`（`4322f41d`）同一处改成
+  「新建提醒：喝水…」+ 目标 / Payload / 副标题「每天 9:00」，原来的「重复的提醒到设置里建」换成查「每隔一天 浇花」（mac 同）。**这是改了的现有断言**，原因：mac 同一处规格变了。
+
+**E2 撤销「知道了」**
+- `Core/Reminder.cs`：`Reminders.Restoring(removed, list)`（mac `Reminder.restoring`）：按原位置从前往后插、位置超出接在末尾，同编号已在的、满 `MaxCount` 之后的不放。
+  **满的条数是 50**（`Reminders.MaxCount`，同 mac `maxCount`；交代里写的「20」对不上代码，照代码）。
+- `Core/ReminderSchedule.cs` `ReminderState`：`Records(ids)`、`Restoring(part, ids)`（mac `records(of:)` / `restoring(_:ids:)`：处理进度和推到的时刻一起存、一起放回）。
+- `Reminders/ReminderCenter.cs`：`Finish(handled, shelf)`——用户点的「知道了」（提示上、×、全屏里 Enter / Esc、全屏倒数完且期间碰过键盘鼠标）和「稍后」（错过的那几条）带 `Shelf`
+  （处理前哪几条在「到点的」、哪几条在「错过的」），拿掉了一次性的就先记 `Removal`（位置 + 原样的副本、`Records`、`Shelf`），收完后底部提示「已从列表里拿掉 · 标题 · 标题」带「撤销」；
+  倒数完没人碰的、进了状态屏算处理的不给。`Undo`：`Restoring` 放回、`_state.Restoring`、原来挂着的加回 `Firing` / `Missed`、`Reconcile`、`SaveState`、`Present`（方式已经回到轻提醒，不出声、不催）。
+- 测试：新 `PlanV29LauncherReminderTests.UndoPutsRemindersBack`（照搬 mac `undoPutsRemindersBack`，含推到 10:10 的那一条）。
+
+**E3 边框亮着、提示看不见时关不掉**（逐条对过）
+- 全屏时藏不藏：Windows 的提示本来就不藏（`Notice.cs` 文件头 I4：置顶小窗照常出；延时截图的 `HideNow` 也不收挂着的那条）——**已有**。
+- 换屏跟不跟：原来不跟（只摆在到点那一刻指针所在的屏）。`Shell/Notice.cs`：挂着的那条露着时开一个 1 秒的 `_follow` 计时器，指针那块屏和窗口那块屏不一样、或者窗口中心点已经不在任何一块屏上
+  （那块屏拔掉了）就 `Place(expanded: false, atCursor: true)`；鼠标在提示上时不挪；别的提示盖着、收起时停。
+- 托盘那一项：`ReminderCenter` 开出 `CurrentNotice`（标题、有没有到点的 = 能不能稍后）、`Acknowledge()`、`Snooze(null)`、`SnoozeMinutes`（原来是 private）。**托盘没加**，见下。
+
+**E4**：`SettingsWindow.Reminders.cs` 详情「提醒方式」：状态屏功能关着时分段里本来就没有「进入状态屏」（已选着的照旧列），下面多一行灰字「进入状态屏」+「打开」
+（`Features.Set(Feature.StatusScreen, true)` 再重建这一页，停在这条提醒上）。
+
+**E5**：Windows 有同样的毛病——`ShowPage` 开着对话框时不换页，但 `OpenReminder` 之后照样 `OpenDetail`，把提醒页上开着的删除确认框底下那页换成详情页。
+`SettingsWindow.OpenReminder` / 新的 `OpenNewReminder` 开着弹出层（`HasOpenPopups()`）时不推。同一类的几处一起挡了：`FocusCommand`（Ctrl+K「改别名…」）、`FocusPlugin`（「添加…插件」）、
+`NewScriptFromLauncher`（会再弹一个 ContentDialog，WinUI 同一时刻只能有一个）、`ShowShortcutsSheet`（`SettingsWindow.cs`，共用，一行）。
+
+**N1 记下选中的字**
+- `App/HotKeyDefaults.cs`（共用）：`HotKeyActions.NoteFromSelection = "noteFromSelection"`（名字同 mac），表的**最后一行**（接在「片段」后面）「记下选中的字」，不设默认键。
+- `Shell/Feature.cs`（共用）：`ForHotKey` 归便签。`Shell/ShellRuntime.cs`（共用）：`OnHotKey` 在「片段」那个 case 后面加一个 → `NotesHost.NoteFromSelection()`。
+- `Notes/NotesHost.cs`：`NoteFromSelection()`（mac `noteFromSelection`）：便签用不了先说；正在取字、划词翻译正在取字时不理；正在截图响一声；前台是便签、正文里选了字 → 读它自己的选区
+  （图片令牌去掉，同划词翻译），没选字说「没有选中文字」；否则收起自家浮层（`OverlayHost.Hide(restoreForeground: true)`，翻译浮窗在前台也收）→ `SelectionReader.ReadAsync` → `RecordAsNote`。
+  `RecordAsNote(text)`（mac `recordAsNote`）：去掉首尾空白、换行统一成 \n，空的说「没有选中文字」、超过 1 MB 说「太长了，一条便签最多 1 MB」，`store.Create(body)`（标题空着），
+  底部「已记下 · 标题」带「打开」（`NotesHost.Open`），存不上说「记下了，但还没存上」。日志只记 `notes.recorded-selection`，不记字。
+- 快捷键页「便签」一节、速查表便签那一组多这一项；`HotKeyGlyph` 给它 `Glyphs.NoteFromSelection`（新，Segoe `` QuickNote：mac 用的 SF `note.text.badge.plus` 不在共用的功能图标里）。
+- 启动器：`Launcher/LauncherActions.cs` 便签那一节最后加「记下选中的字」（`action:note-from-selection`，搜索词带「便签 划词 选中 记成便签」，对得上全局动作、右边显示键帽），
+  执行时 `StartLater(NotesHost.NoteFromSelection)`（启动器收起、前台还给原来的程序之后 200 ms 再取字）。
+- 翻译浮窗原文那一排「复制原文」后面一颗「记成便签」（便签开着才有、没原文时灰）；翻译历史 Ctrl+K / 右键「复制原文」后面「记成便签」（便签开着才有）。都是 `RecordAsNote(原文)`。
+- 主界面不放这一格（同 mac `Home.unlisted`；第 7 批在改主界面，没碰 `HomePanel.cs`）。
+
+**N2**：`Core/Notes/NoteSyncPart.cs` 新 `Copied`（`Action<string>?`）；`Core/Sync/SyncRunner.cs` `MergeNotes` 落下去之后：merges 里的 `Copies` 中这一轮开始前没有、落下去之后有的第一条 → `Copied(id)`。
+`Storage/SyncFolder.cs` 接上：底部「两台电脑改了同一条便签 · 另一版放进了「最近删除」」带「查看」→ `NotesWindow.ShowNote(id)`（它认得在最近删除里的，会切到那一栏、选中它）。
+原来 Windows 冲突**一句都不说**（PLAN 里写的「冲突只说一声」对不上），这次连那一句带「查看」一起补上。测试：`NoteSyncRunnerTests.BothEditedKeepsTheLaterAndTrashesTheOther` 多查两台各说一次、是最近删除里那一条。
+
+**N3**：Windows 有同样的毛病——`Notes/NotesBackup.cs` `RestoreImages` 整圈一个 try。改成先列好、按名字排，一张一张 try，补不成的数一下记日志（`notes.recovery-images-failed count= total=`）。
+（`SetAside` 里把现有图片拷一份放一边的那一圈也是整圈一个 try，但那份只是保险、原图不动，没改。）
+
+#### Windows 那边要先核对的
+
+1. **编译**（拿不准的写法）：
+   - `LauncherCommandTable.Spoken` 里 `word.All(char.IsAscii)`：方法组；有歧义就换成 `ch => ch < 128`。
+   - `ReminderCenter.Finish`：`_list.Select((reminder, index) => (Index: index, Reminder: reminder.Copy()))…ToList()` 赋给 `List<(int Index, Reminder Reminder)>`；`Removal` 是嵌套 record（属性叫 `Items`，元组成员叫 `Reminder`）。
+   - `LauncherModel.Execute` 新加的 `_armed is { CommandKey: false } armedApp`（if 条件里的模式变量会漏到整个方法里，确认没有同名）。
+   - `Notice.cs` `Displays.AtCursor() != Displays.AtWindow(_hwnd)`（`Displays.Display` 是 record struct，用生成的 `!=`）；`_follow` 是 readonly，在构造函数里建。
+   - `SettingsWindow.Reminders.cs` 用的 `HasOpenPopups()` 在 `SettingsWindow.Find.cs` 里是 private（同一个 partial 类）；`Theme.Style("AccentButtonStyle")`。
+   - 测试（MSTest 4）：`Assert.AreEqual((LauncherMode.Port, "3000"), LauncherCommands.Classify(…))` 元组相等；`CollectionAssert.AreEqual` 比的是同一批 `LauncherItem` 实例。
+2. **单测期望**：`NoteSyncRunnerTests` 新加的两行假设 a、b 各收到一次 `Copied`、编号就是最近删除里那一条——跑不过先看是哪一台没说 / 说了两次，别直接改期望。
+   `PlanV29LauncherReminderTests.UndoPutsRemindersBack` 后半段的 `Due` / `Next` 是 10:10（照 mac）。
+3. **线程**：`NoteSyncPart.Copied` 在 `MergeNotes` 里 `part.Apply` 之后同步调，和 `Apply`（会通知 UI）在同一个线程上；文件夹同步和连服务器两种都确认是 UI 线程（`NoticeHost.Show` 要 UI 线程）。
+4. **启动器里的「记下选中的字」**：MAC-DIFF 里写过启动器不列「划词翻译」（「点了启动器，原来的程序就不在前台了」）；这一项照 mac 列了，靠的是启动器收起时 `HideOverlay(restoreForeground: true)`
+   把前台还回去、200 ms 后再取字。上机确认在记事本 / 浏览器里选字 → Alt+Space → 选它 → Enter 能记下；不行就在 `NoteFromSelection` 前先 `Foreground.Restore(OverlayHost.PasteTarget)`。
+5. **应用那一行的 Ctrl+K**：`RunningApp` 在 UI 线程上 `EnumWindows` + 查有窗口的进程路径（同 `Quit` / `Minimize`），Ctrl+K 打开时调一次；量一下打开 Ctrl+K 有没有卡。
+   路径比的是 `QueryFullProcessImageName` 的 Win32 路径 vs 应用的 `ResolvedExe`（开始菜单快捷方式解析出来的）；`Program Files` 的大小写、8.3 短名这类对不上就不出那三项（不出错）。
+6. **撤销**：点「撤销」时提示正露着的是「已从列表里拿掉」那条，`Present` → `NoticeHost.Pin` 先不换上，等按钮跑完收起时 `Hide` 再把挂着的那条露出来——上机看一下挂回去的提醒确实出来了。
+7. **E5**：`HasOpenPopups()` 连提示气泡（ToolTip）也算；鼠标正停在设置窗某个按钮上出了气泡时从启动器打开提醒不会推进（只停在列表），可以接受，觉得不对就改成只认 `ContentDialog`。
+8. **E4**：从提醒详情点「打开」打开状态屏——确认 `Features.Set` 之后状态屏的快捷键、托盘那一节都跟着起来（和设置 › 状态屏的开关走同一个 `Features.Set`）。
+
+#### 没做的和为什么
+
+- **托盘两项没加**（交代：别碰 `Shell/TrayMenu.cs`，主会话照第 7 批的新布局加）：
+  - 「提醒」子菜单最上面（mac f6c01fe2，issue #51）：`ReminderCenter.CurrentNotice is { } notice` 时先一行灰字 `notice.Title`（不能点），再「知道了」→ `ReminderCenter.Acknowledge()`，
+    `notice.Snoozes` 时再「稍后 {ReminderCenter.SnoozeMinutes} 分钟」→ `ReminderCenter.Snooze(null)`，后面一条分隔线接原来那几项。全屏方式挡着托盘点不到，它自己有按钮和 Enter / Esc。
+  - 「便签」那一节最后一项「记下选中的字」（右边写 `HotKeyActions.NoteFromSelection` 的键，同别的项）：点托盘时前台是任务栏，要先把前台还给最上面那扇应用窗口再取字——
+    照主界面的做法 `Foreground.Restore((HWND)RunningProcesses.TopAppWindow())`，等 150–200 ms，再 `NotesHost.NoteFromSelection()`；便签关着不列（同那一节）。
+- 「＋ › 新提醒」照旧先加进列表再推详情（交代说「加一条待添加的草稿的路」，没改原来那条；要统一成草稿就在 `create.Click` 里改调 `OpenNewReminder(Reminders.New(…))`）。
+- 应用行 Ctrl+K：窗口都已经最小化了也给「最小化」（mac 已经隐藏着的不给）——ponytail，要分就在 `RunningApp` 里看 `IsIconic`。
+- 划词翻译和记下选中的字各有各的「忙」，两个键半秒内一起按会两次「备份剪贴板 → Ctrl+C → 还原」交错——ponytail 写在 `NoteFromSelection` 上。
+- 主界面「记下选中的字」那一格（mac 也先不摆，等主界面自定义）。
+
+#### 替用户定的
+
+1. 应用行 Ctrl+K 的「隐藏」叫「**最小化**」：Windows 的 `hide` 命令、提示行、Enter 的动作名一直叫最小化（同一个动作全 App 一个名字）；资源管理器只给最小化（同 quit 列表不列它）。
+2. 首页的建议按「最后一次运行」排（UserAssist 只给得出运行次数和最后一次运行，App 目录里只存了后者），近的在前；「允许 Windows 跟踪应用启动」关着时没有建议、首页照旧空着。
+3. 待添加的草稿**只有点「添加」才存**（交代原话），另给「取消」；mac 是第一次改动就存、没有取消。
+4. 撤销的满额照代码是 50 条（`Reminders.MaxCount`，同 mac）。撤销提示的字照 mac「已从列表里拿掉」，详情是标题用「 · 」连起来。
+5. E5 同一类的拦法也加到了从启动器进设置的另外四处（改别名、添加插件、新建脚本、速查表）。
+6. 「记下选中的字」/「记成便签」的图标用 Segoe QuickNote ``（Win10 的 MDL2 也有，`UiSnapshotProbe` 的码点表里已经有它）；和剪贴板面板里「片段」的标记同一个字形。
+7. 挂着的提醒跟指针换屏用 1 秒轮询（只在它露着时转），不挂鼠标钩子。
+
+### 第 9 批：通用、设置、关于（G1–G10） → 审查方写了（`64f524cb`，没编译）
+
+交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2360–2379。
+
+#### 做了什么
+
+- **G1 提示的设置**（mac 0.10.5 `a200851e` 产品体检 D4）
+  - 新 `Core/NoticeRules.cs`（照 mac `Island.dwell` / `DwellLength` / `hides`）：`Dwell`（只有标题 1.4、带详情 2、带说明的警告 4、出错 6、带按钮 6）、`Scale`（短 0.6 / 标准 1 / 长 1.8）、`Seconds`（进行中 60 兜底不乘倍数）、`HidesInFullScreen`（前台窗口盖满提示所在那块整屏才藏，挂着的提醒不藏，最大化不算）。
+  - `App/Settings.cs`：`NoticeLength`（"standard"）、`NoticeHidesInFullScreen`、`NoticeHidesFromCapture`（都默认关）。`SettingsSyncMap.Shared` 外观那段加三项 `pref:islandNoticeLength` / `pref:islandHidesInFullScreen` / `pref:islandHidesFromCapture`（键照 mac，停多久只收三档）；`SettingsSyncFields` 接上读写（导出导入走 `pref:` 那条通用路，`ArchiveService` 没动）。「提示显示在」照旧在 C 组。
+  - `SettingsIndex`：`general.notice` 从高级挪到页面上，后面加 `general.noticeLength`、`general.hidesInFullScreen`、`general.hidesFromCapture`（id 同 mac）。
+  - 设置 › 通用：「登录时自动打开」下面一组「提示」（`BuildNoticeRows`）：提示显示在（从高级挪来，原样）、提示停多久（分段：短 / 标准 / 长，ⓘ 同 mac）、全屏时藏起来（ⓘ 同 mac）、截图、录屏时藏起来（ⓘ 写了 Windows 的口径，见「替用户定的」1）。高级只剩挤压弹开、数据目录。
+  - `Shell/Notice.cs`：停多久改用 `NoticeRules.Seconds`（原来出错不带按钮 3 秒、带说明的警告 2 秒）；`ShowCore` 开头「全屏时藏起来」——提示要出的那块屏（露着就是窗口所在那块，否则鼠标所在那块）上前台窗口（DWM 看得见的边框；桌面、任务栏、我们自己的窗口不算，同 `NoteDeck.IsFullScreen` 的认法）盖满整块屏就不出，挂着的提醒照常；`ShowCore` 改成返回 bool，悬停时排着的那条因全屏没换上时，手上那条照常合上、接着走时间（不然会一直展开着）。进不进截屏：`ExcludedFromCapture` = 开关开着 || 正录屏（`RecordingHost.IsRecording`）|| 正长截图（`ScrollingCapture.Active`）时 `WDA_EXCLUDEFROMCAPTURE`，否则 `WDA_NONE`；`KITTY_HUD_CAPTURE=1` 照旧放开。新 `NoticeHost.HideForCapture()`：截图冻结前（`ScreenshotSession` 两处 `CaptureAll` 之前各一行）正露着、会被拍进去的那条先收起、`DwmFlush` 两次（同 `DesktopIcons`），挂着的提醒不动。
+- **G2 欢迎引导一屏一句**（mac `a200851e` A1）：第一屏「这些小工具都住在托盘里，用快捷键随叫随到」；第二屏仍是「它住在托盘里」，一句「点任务栏右下角的「^」找到它，能拖到任务栏上常驻」，去掉麦克风那行小字；第三屏「在任何程序里按下这些键，对应的功能就会出来」，「都准备好了」两句照 mac 改短，底下两行小字去掉（`OnboardingCaption` 没人用了，删了）。
+- **G3**（mac `a200851e` A4）：全部插件里点「添加」后直接打开它自己的页（`BuildPage(added ? "plugins" : page)`）；移除照旧留在全部插件。
+- **G4 新装默认值**（mac `ed4e96ca` A5 A7 A8 C2）：只在 `settings.json` 不存在那一支（`SettingsService.Load`，和功能开关种子同一个闸：测试档要 `KITTY_SEED_FEATURES=1`）写，默认值本身不改。
+  - `SettingsSidebar.CoreFeatures` 加 `recording`（新装也开录制）。
+  - 新 `Core/NewInstallDefaults.cs`：`ClipboardRetentionDays = 30`；`TranslateLanguages(系统语言列表)`（照 mac `Lang.seedNewInstall` / `Lang(system:)`：第一种支持的语言当第一语言，第二语言英语、第一语言是英语时简体中文；推出来是简中 / 英语或都不支持就不写；中文、粤语按书写体 / 地区分简繁，in / iw / no / nn 归一）；`BookmarkBrowsers`（Chrome + 默认浏览器，按设置里浏览器的先后；认不出、和注册的默认 Edge + Chrome 一样就不写）；`BrowserFromProgId`（MSEdgeHTM、ChromeHTML、FirefoxURL-/FirefoxHTML-、BraveHTML、VivaldiHTM.、OperaStable）。
+  - App：`SettingsService.SeedNewInstall`（Settings.cs 末尾）；系统语言读 `Windows.System.UserProfile.GlobalizationPreferences.Languages`，异常时用 `CultureInfo.CurrentUICulture.Name`；默认浏览器 `Browsers.DefaultId()`（BrowserData.cs，读 `HKCU\…\UrlAssociations\https\UserChoiceLatest` 再 `UserChoice` 的 `ProgId`）。
+- **G5 功能页「快捷键 ›」**（mac `003b3778` 产品体检 B5；交代里写的 `89a2c699` 不对，B5 在第 4 批）：`AddFeatureToggle` 里「启用 X」后面一行推进行「快捷键」，行尾这一族主快捷键的键帽（`PrimaryHotKey`：剪贴板 / 片段 / 启动器 / 划词翻译 / 截图 / 录屏，同 mac `primary(of:)` 的单测期望；没设不画），点了 `OpenHotKey`：换到快捷键页、落到那一行描两秒（`Ring`）。功能关着时跟着变灰（在 `_gateFrom` 之后）。`SettingsUi.PushRow` 加了可选参数 `keys`（行尾 › 左边的键帽）。便签、提醒、状态屏的页不加（同 mac）。
+- **G6 闪退后的「反馈」**（mac `e772f475` P2；Core R126 已有 `FeedbackLink.IssueUrl` / `Crash`）
+  - 新 `Core/CrashLogText.cs`：`Parse(log 文字)` → `FeedbackLink.Crash`（exception、version 各认头一次，`stack:` 后面每行 `at …` 一帧：去掉「 in <路径>:line N」、AOT 的「+ 0x1c」照留，「序号  方法」，140 字截断加「…」，最多 10 帧，读到 `message:` 停；旧记录四段版本按三段写）、`Frame(一行)`。
+  - `App/CrashLog.cs`：记录里 `message:` 挪到最后（调用栈在前，说明里的字进不了帧）；版本写三段；`AggregateException` 记里面第一个（它自己没调用栈）。启动时发现新记录：读回来，**晚 8 秒**（同 mac，错开「已更新到」那条）出「上次意外退出了」（警告，带「反馈」，`Opens: true`）：先 `RevealInExplorer` 选中那份 log，再打开 `FeedbackInfo.IssueUrl(crash)`。没用的 `OpenFolder` 删了。
+- **G7 拷贝环境信息**（mac `e772f475` P3）：新 `App/FeedbackInfo.cs`：`Version`、`Environment()`（`FeedbackLink.Environment(版本, x64/ARM64, Release/Dev(#if DEBUG), OsName, CultureInfo.CurrentUICulture.Name, 开着的功能, 添加了的插件)`，功能写 mac rawValue：只有录制 `recording → record`）、`IssueUrl(crash?)`。关于页「反馈问题」改用 `FeedbackInfo.IssueUrl()`（加了提示「在 GitHub 上新建一个问题（预填环境信息）」），旁边「拷贝环境信息」：`Paster.WriteText`（不 `MarkOwnWrite`，记进剪贴板历史，同 mac）→「已拷贝环境信息」，写不进去「没能复制」。`FeedbackLink.Url` 删了，`FeedbackLinkTests.PrefillsOnlyVersionAndSystem` 改成 `PrefillsVersionAndSystem` 测 `IssueUrl`（交代允许）。
+- **G8**（mac `1df3d20b`）：`ShellRuntime.ApplyFeatures` 末尾：有数据要同步的功能（剪贴板、片段、翻译、启动器、便签、提醒、状态屏）里有一个从关到开、并且同步开着 → `Syncer.RoundAsync()` 一轮。上一次的集合 `_syncedOn` 在启动时（`_clipMode` 旁边）记一次。
+- **G9 快捷键页「全部恢复默认」管整页**（mac 0.10.6 `3a78f6dd`，issue #67）：截图时那组底下的那颗删了；新的在「面板里的按键」那组的脚注下面（同 mac 那组页脚，截图关着也在）、右对齐（`AddResetAllHotKeys`，在 `SettingsWindow.ShotKeys.cs`）。点了：全局快捷键（关着的功能、没添加的插件的也算）`HotKeys.Clear()` + `SettingsDefaults.Apply`、`ScreenshotKeys = null`，存、`RegisterAll` 当场生效；底部提示「已恢复默认 · N 个快捷键」带「撤销」——只放回现在还是默认的那几个（恢复后又录的、同步落下的不盖，同 mac `restore`）。一个都没改过时灰着。启动器命令的快捷键不归它（同 mac）。
+- **G10 去掉重说标题的小字**（mac `89a2c699` L1 L2）：
+  - L2 页头：通用、剪贴板、片段、启动器、翻译、截图、录制、便签、提醒、插件、保持唤醒、快捷键的页头只剩色块 + 标题（`Header(title, subtitle = "")`）；状态屏留（mac 也留）。推进去的子页（功能、应用、命令和别名、网页搜索与快捷链接、怎么写脚本）照旧一句状态（mac 的 DetailHeader 也留着）。「高级」页头只有「高级」（`AdvancedSummary` 删了）。
+  - L1 行副标题（Windows 有的 8 条全删）：单击条目直接粘贴、呼出面板时挤压弹开、空搜索框里列出常用、窗口截图带阴影、框选时显示操作提示、工具栏位置、钉图上的字可以直接选、截图翻译时复制识别出的原文。（mac 另外几条是刘海岛的；「显示透镜」改名第 2 批做了。）
+- 单测：新 `KittyTools.Tests/PlanV29GeneralTests.cs`（停多久照搬 mac `errorsAndExplainedWarningsStayLonger`；全屏藏不藏是 mac `pinnedReminderNeverHidesInFullScreen` 的 Windows 版；翻译语言照搬 mac `seedsTranslateLanguagesOnNewInstall` 的期望；书签、ProgId；新装开录制；三段闪退记录样本；「提示」三行登记 / 同步 / 高级恢复默认只剩挤压弹开）。**改了的现有断言**：① `SettingsSidebarTests.SeedsNewInstallWithFourFeatures` 期望多了 `recording`（mac A5 改了规格）；② `SettingsSyncTests.MapCoversRealMacKeysOnly` Shared 数 95 → 98、`MacKeys` 加三个 island 键（mac `Prefs.defaults` 本来就有，0.10.5 挪到通用）；③ `FeedbackLinkTests.PrefillsOnlyVersionAndSystem` 换成测 `IssueUrl`（交代里点名的）。
+
+#### Windows 那边要先核对的
+
+1. **编译**：`Notice.cs` 新加 `DwmGetWindowBounds`（`[LibraryImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]`，`out FrameRect`）和 `FrameRect` 结构（字段只经 out 赋值，同 NoteDeck 的 `WinRect`，看有没有 CS0649）；`PInvoke.GetClassName(front, buffer, 32)`（`char*` → PWSTR，同 ElementFinder）、`PInvoke.GetCursorPos`、`PInvoke.DwmFlush`（NativeMethods.txt 里都有）。`ShowCore` 改成 `bool`，两处调用丢弃返回值。
+2. **`GlobalizationPreferences.Languages` 在无包、AOT 的桌面 App 里能不能读**（`Settings.cs` `SystemLanguages`，写的 `global::Windows.System.UserProfile…`）：读不了走 catch 用 `CurrentUICulture.Name`，日志 `settings.system-languages-failed`。也看一眼它给的是 `zh-Hans-CN` 这种（单测按这两种写法都认）。
+3. **默认浏览器的注册表**：`UserChoiceLatest` 下面 `ProgId` 是值还是子键没核过（新一点的 Win11 才有这个键）；读不到就落到 `UserChoice`。在默认浏览器设成 Firefox / Chrome 的机器上新装一次看 `settings.json` 的 `launcherBookmarkBrowsers`。
+4. **WDA 切换**：提示窗口原来一律 `WDA_EXCLUDEFROMCAPTURE`，现在默认 `WDA_NONE`。核：开关关着时用系统的截图工具（Win+Shift+S）拍得到提示；开着拍不到；自己录屏时开头「正在录屏」那条**不在**视频里（`RecordingHost.IsRecording` 在 `Show` 之前已经是 true——`_recorder = recorder` 在 230 行、提示在 261 行）；GDI 录屏（`GdiMp4Recorder`）对 WDA 的反应原来就有一句「不一定生效」，看结果。截图：提示刚出来（比如「已复制截图」）1 秒内再按截图键，冻结帧里没有它（`HideForCapture` + 两次 `DwmFlush`；不够的话照 `DelayedShot` 等 250 ms）。
+5. **全屏的认法**：浏览器 F11 看视频、全屏游戏（独占全屏的游戏 `GetForegroundWindow` 也是它）、PPT 放映时，「全屏时藏起来」开着不出提示；最大化的窗口照常出。多屏：在副屏全屏、鼠标在主屏时主屏上照常出。
+6. `CrashLog.CheckOnStartup` 在 `OnLaunched` 里调（UI 线程，`DispatcherQueue.GetForCurrentThread()` 非 null），8 秒计时器存在静态字段里。`--crash-test`（`App.xaml.cs` 已有：`OnLaunched` 末尾 `throw new InvalidOperationException("--crash-test")`）记下来的帧在 Release AOT 下长什么样（`at KittyTools.App.OnLaunched(…) + 0x…` 还是只有地址），报回来；只有地址的话反馈页照样能用，就是帧没用。
+7. `FeedbackInfo.Environment()` 里 `#if DEBUG` 写在实参列表中间（预处理行单独成行），编译器认；方法名 `Environment` 和 `System.Environment` 同名，类里用的是 `System.Environment.OSVersion`。
+8. `SettingsWindow.ShotKeys.cs` 的撤销闭包里比较 `HotKeyBinding`（record struct 的 `==`）。
+9. **并行的批**：`SettingsSyncTests` 的 Shared 数（这一批 +3，98）和 `MacKeys` 那一行，第 7、8 批要是也加就合并时加起来；`SettingsWindow.cs` 改在 `AddFeatureToggle`、`BuildGeneral` 页头、`BuildGeneralRest`（「登录时自动打开」后面一行 `BuildNoticeRows();` + 新方法）、`BuildGeneralAdvanced`、`BuildHotKeys`（页头、脚注后一行）、`BuildAbout`（反馈那几行）、各页页头和那 8 行副标题、`Header` 帮手；第 7 批也在通用页加「主界面 ›」，有冲突就把两样都留。`Shell/Notice.cs` 第 8 批 E3（挂着提醒时全屏藏不藏）可能也碰：这一批的口径是挂着的提醒永远不藏（同 mac issue #51）。
+10. `--ui-snapshots` 里设置各页的页头、通用页（多一组「提示」）、通用 · 高级、快捷键页底、关于页、欢迎引导三屏都会变；截图推 `windows-shots` 的 `0.6.0-v29-batch-9/`。
+
+#### 没做的
+
+- 「快捷键 ›」不登记进 `SettingsIndex`（mac 也没登记：它不是一个设置，是去快捷键页的路；搜「快捷键」本来就落到快捷键页）。
+- 跳到快捷键页后描的是那一族主快捷键那一行（Windows 的节标题是一行字、没有边框可描），mac 描节标题。
+- 开录之前就露着、录着还没收的那条提示会录进开头一两秒（只在出提示时按当时的状态设 WDA，ponytail 写在 `ExcludedFromCapture`）；要准就听 `RecordingHost.Changed` 改露着的那一扇。挂着的提醒在「截图录屏时藏起来」关着时会被截图冻结帧拍到（`HideForCapture` 不收挂着的）。
+- 引导第三屏键帽贴右、✓ 在键帽左边（mac `89a2c699` V5）不在 G 清单里，没做。
+- mac `ed4e96ca` 的 A6（截图圆角默认直角）不在 G4 里，没做（Windows 截图圆角和 mac 本来就分开、不同步，D5）。
+- 「抢先体验」（G13）照 §4 Q3 推荐不跟。
+
+#### 替用户定的
+
+1. **「截图、录屏时藏起来」在 Windows 上的意思**：mac 自己截图录屏时滤掉本 App 的窗口，开关只管别的程序；Windows 只有 `SetWindowDisplayAffinity` 一个开关、管所有截屏。定成：开着 = 谁截都不进（就是以前一直的样子）；关着（默认，同 mac）= 别的程序截得到、共享屏幕看得到，**Kitty Tools 自己录屏、长截图时照样不进，截图冻结那一下先把露着的那条收起**。ⓘ 写了这一句。
+2. 「提示停多久」用分段按钮（mac 是下拉）：Windows 设置里 2–3 个短选项一律分段。
+3. 「全屏时藏起来」藏的是「不出」：mac 把窗口变透明、计时照走；Windows 直接不出这一条（效果一样，少一扇透明窗口挡鼠标）。
+4. 闪退的提示没有第二行字（mac 也没有）：原来那句「记录在 logs 文件夹（crash-*.log）」去掉，「反馈」会在资源管理器里选中那份。
+5. 新装种子在测试档里跟功能开关一样要 `KITTY_SEED_FEATURES=1`（自检、截图的新档照旧是默认值：留 7 天、简中 / 英语、Edge + Chrome）。
+6. 默认浏览器是 Chrome 时新装只开 Chrome（照 mac「Chrome + 默认浏览器」，不再带 Edge）；是 Edge 时和默认一样（Edge + Chrome），不写。
+7. 环境信息的「语言」写系统的界面语言（`CurrentUICulture`，如 zh-CN）：Windows 版界面只有中文，mac 写的是 App 自己的界面语言。
 
 ## PLAN-v28（设置窗照 mac 0.10.1 的设置改版再对一遍，2026-11-27）
 
