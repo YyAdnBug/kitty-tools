@@ -3,6 +3,9 @@
 //   右边「自由 ▾」比例菜单（自由 / 1:1 / 4:3 / 3:2 / 16:9 / 9:16），选了立刻套用并锁住；
 // - 工具栏放哪（U5）、松手 40 ms 后长出来 / 拖动选区时淡出让位（U4）；当前工具的底块在工具间滑动（U3）；
 // - 读屏播报（U10）、切到录屏（S5）。
+// - 工具栏拖开、按 H 藏起（PLAN-v29 S2，mac c507bb96 issue #65）：最左头一个把手，把手、按钮之间、两头按住拖（拖开 3 DIP 才算），
+//   拖到的位置只管这个选区（选区没了、选区外拖开重新框、D 选上次区域时作废），双击回到贴着选区；H 藏起工具栏、样式托盘和调整阶段的
+//   尺寸胶囊（框选、悬停时照常），快捷键照常，再按一次从选区那条边长回来。录屏的录制条不能拖、H 不管。
 // Windows 版全 App 不做「从小放大」（Motion.cs 文件头）：mac 的 pop 在这里是淡入 + 6 px 位移，底块收起是淡出。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -40,6 +43,18 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>松手后等那 40 ms 的工具栏：藏着的就先别露出来（不然整亮一下再淡入）。</summary>
     private bool _toolbarPending;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _toolbarTimer;
+
+    /// <summary>拖开的工具栏左上角（DIP，PLAN-v29 S2）：这个选区里一直按它摆（SelectionChrome.DraggedToolbar 夹在屏内）；null = 贴着选区。</summary>
+    private PointD? _toolbarOrigin;
+
+    /// <summary>按在工具栏空白处时：按下的点、栏当时的左上角；拖开了没有；上一下没拖开的单击是什么时候按的（认双击）。</summary>
+    private (Windows.Foundation.Point Start, PointD Origin)? _barPress;
+    private bool _barDragging;
+    private long _barPressedAt;
+    private long _barClickedAt;
+
+    /// <summary>藏着工具栏（会话上记的，H 键）：只在截图里算。</summary>
+    private bool BarsHidden => _session.BarsHidden && _session.Mode == ScreenshotMode.Capture;
 
     /// <summary>当前工具的粉色底块和它现在停在哪个工具上（null = 收着）。</summary>
     private Border? _toolChip;
@@ -321,6 +336,13 @@ internal sealed partial class SelectionOverlayWindow
             return;
         }
 
+        // 藏着工具栏（H）：调整阶段的尺寸胶囊也藏，框选 / 拖边 / 平移时、悬停窗口时照常（PLAN-v29 S2）
+        if (BarsHidden && hovered is null && !_sizeEditing && _drag is not (DragKind.Draw or DragKind.Resize or DragKind.Move))
+        {
+            _sizeCapsule.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         var selection = hovered ?? _session.Selection;
         _widthText.Text = Math.Round(selection.Width).ToString(System.Globalization.CultureInfo.InvariantCulture);
         _heightText.Text = Math.Round(selection.Height).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -367,12 +389,24 @@ internal sealed partial class SelectionOverlayWindow
     /// 工具栏放哪（U5）：选区下方 10、水平按设置 › 截图「工具栏位置」靠右（默认，PLAN-v12 N4）或居中，下面连样式托盘放不下放上方，
     /// 都放不下放进选区底部（SelectionChrome.Toolbar）。
     /// 拖动 / 缩放 / 平移选区时 0.10 s 淡出让位，松手 40 ms 后从靠选区那条边长出来（U4；画标注、拖标注时不动）。
+    /// 上下都放不下、旁边放得下时放选区旁边（PLAN-v29 S2）；拖开过就按拖到的地方（DraggedToolbar），按 H 藏着就不出。
     /// 截图和录屏（录制条）都有；识字、截图翻译没有。
     /// </summary>
     private void PositionToolbar()
     {
         if (_session.Mode is not (ScreenshotMode.Capture or ScreenshotMode.Record) || _session.SelectionScreen != _screen ||
             !_session.HasSelection)
+        {
+            _toolbar.Visibility = Visibility.Collapsed;
+            _toolbarYielding = false;
+            _toolbarPending = false;
+            // 选区没了（右键清掉、换到别的屏）：拖开的位置作废
+            _toolbarOrigin = null;
+            UpdateSizeCapsule();
+            return;
+        }
+
+        if (BarsHidden)
         {
             _toolbar.Visibility = Visibility.Collapsed;
             _toolbarYielding = false;
@@ -392,9 +426,12 @@ internal sealed partial class SelectionOverlayWindow
         var size = _toolbar.DesiredSize;
         var dip = ToDip(_session.Selection);
         var tray = _session.Mode == ScreenshotMode.Capture ? 6 + 34 : 0;
-        var (x, y, side) = SelectionChrome.Toolbar(
-            new RectD(dip.X, dip.Y, dip.Width, dip.Height), size.Width, size.Height, tray, _screen.Width / _scale, _screen.Height / _scale,
-            alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
+        var selection = new RectD(dip.X, dip.Y, dip.Width, dip.Height);
+        var (x, y, side) = _toolbarOrigin is { } dragged && _session.Mode == ScreenshotMode.Capture
+            ? SelectionChrome.DraggedToolbar(dragged.X, dragged.Y, size.Width, size.Height, selection, _screen.Width / _scale, _screen.Height / _scale)
+            : SelectionChrome.Toolbar(
+                selection, size.Width, size.Height, tray, _screen.Width / _scale, _screen.Height / _scale,
+                alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
         _toolbarSide = side;
         Canvas.SetLeft(_toolbar, x);
         Canvas.SetTop(_toolbar, y);
@@ -566,6 +603,9 @@ internal sealed partial class SelectionOverlayWindow
                 RefuseWipe("有标注时不跳到别的屏");
                 break;
             default:
+                // 选上次区域：拖开的工具栏回到贴着选区（PLAN-v29 S2）
+                _toolbarOrigin = null;
+                Invalidate();
                 Announce("已选中上次的区域");
                 break;
         }
@@ -632,6 +672,133 @@ internal sealed partial class SelectionOverlayWindow
         ds.DrawLine(0, y + 1.5f, width, y + 1.5f, dark, 1);
         ds.DrawLine(x + 0.5f, 0, x + 0.5f, height, light, 1);
         ds.DrawLine(0, y + 0.5f, width, y + 0.5f, light, 1);
+    }
+
+    /// <summary>
+    /// 工具栏最左头的把手（PLAN-v29 S2，mac BarGrip）：竖排小圆点，光标四向箭头；本身不接点按，按下冒到工具栏上拖。读屏不读（拖不是读屏能做的事）。
+    /// </summary>
+    private CursorHost BarGrip()
+    {
+        var grip = new CursorHost
+        {
+            Width = 12,
+            Height = 32,
+            Background = new SolidColorBrush(Colors.Transparent),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        grip.Children.Add(new FontIcon
+        {
+            Glyph = Glyphs.Gripper,
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        grip.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeAll));
+        var key = ShotKeys.Current("hideBars", SettingsService.Current.ScreenshotKeys)?.Display;
+        ToolTipService.SetToolTip(grip, key is null ? "拖动挪开，双击回到原位" : $"拖动挪开，双击回到原位（{key} 隐藏）");
+        AutomationProperties.SetAccessibilityView(grip, AccessibilityView.Raw);
+        return grip;
+    }
+
+    /// <summary>按在工具栏空白处（把手、按钮之间、两头）：记下来，拖开 3 DIP 才算拖（PLAN-v29 S2）。</summary>
+    private void OnBarPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(_root);
+        if (!point.Properties.IsLeftButtonPressed || _drag != DragKind.None)
+        {
+            return;
+        }
+
+        _barPress = (point.Position, new PointD(Canvas.GetLeft(_toolbar), Canvas.GetTop(_toolbar)));
+        _barDragging = false;
+        _barPressedAt = Environment.TickCount64;
+        _toolbar.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void OnBarMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_barPress is not { } press)
+        {
+            return;
+        }
+
+        var point = e.GetCurrentPoint(_root).Position;
+        var (dx, dy) = (point.X - press.Start.X, point.Y - press.Start.Y);
+        if (!_barDragging && Math.Abs(dx) + Math.Abs(dy) < 3)
+        {
+            return;
+        }
+
+        _barDragging = true;
+        _toolbarOrigin = new PointD(press.Origin.X + dx, press.Origin.Y + dy);
+        PositionToolbar();
+        UpdateStyleTray();
+        e.Handled = true;
+    }
+
+    /// <summary>松手：拖过的就留在那儿；没拖开的单击和上一下没拖开的单击在系统双击间隔里 = 双击，回到贴着选区。</summary>
+    private void OnBarReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (_barPress is null)
+        {
+            return;
+        }
+
+        _barPress = null;
+        _toolbar.ReleasePointerCaptures();
+        e.Handled = true;
+        if (_barDragging)
+        {
+            _barClickedAt = 0;
+            Announce("已挪开工具栏");
+            return;
+        }
+
+        if (_toolbarOrigin is not null && _barPressedAt - _barClickedAt <= GetDoubleClickTime())
+        {
+            _barClickedAt = 0;
+            _toolbarOrigin = null;
+            PositionToolbar();
+            UpdateStyleTray();
+            Announce("工具栏回到选区旁");
+            return;
+        }
+
+        _barClickedAt = _barPressedAt;
+    }
+
+    /// <summary>
+    /// H（PLAN-v29 S2，mac toggleBars）：藏起 / 叫回工具栏、样式托盘和尺寸胶囊，选区的框和手柄留着；藏的那一下顶上说一句怎么叫回来
+    /// （键清除了就不说键）。几块屏共用（会话上记），再按一次从选区那条边长出来。
+    /// </summary>
+    private void ToggleBars()
+    {
+        EndSizeEditing(commit: true);
+        _session.BarsHidden = !_session.BarsHidden;
+        _session.InvalidateAll();
+        if (!_session.BarsHidden)
+        {
+            if (_toolbar.Visibility == Visibility.Visible)
+            {
+                _toolbar.IsHitTestVisible = true;
+                _styleTray.IsHitTestVisible = true;
+                Motion.Entrance(_toolbar, MotionCurve.Pop, rise: _toolbarSide == ToolbarSide.Below ? -6 : 6);
+                if (_styleTray.Visibility == Visibility.Visible)
+                {
+                    Motion.FadeIn(_styleTray, MotionCurves.FadeInSeconds);
+                }
+            }
+
+            Announce("工具栏已显示");
+            return;
+        }
+
+        var key = ShotKeys.Current("hideBars", SettingsService.Current.ScreenshotKeys)?.Display;
+        var back = key is null ? "工具栏已隐藏" : $"按 {key} 显示工具栏";
+        Flash(back, 2000);
+        Announce(back);
     }
 
     /// <summary>

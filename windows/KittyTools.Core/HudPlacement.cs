@@ -1,5 +1,6 @@
 // 录屏控制条的位置（纯函数，配单测；REVIEW R22）：
-// 尺寸按目标显示器缩放换算成物理像素，位置放在选区下方；下方放不下放上方，上方也放不下就贴选区里面下边。
+// 尺寸按目标显示器缩放换算成物理像素，位置放在选区下方；下方放不下放上方；上方也放不下、选区旁边放得下整条（条宽 + 两边各一个间距）
+// 就放旁边、和选区底边对齐（PLAN-v29 S2，同截图工具栏 SelectionChrome.Toolbar，mac c507bb96：录制 HUD 一起吃）；都不行就贴选区里面下边。
 // 水平同截图工具栏的「工具栏位置」（PLAN-v12 N4）：靠右时右边线对齐选区右边线（贴在选区里面时往里收一个间距），居中时以选区为中心。
 // 工作区坐标是物理像素（Windows 的 GetMonitorInfo）。
 namespace KittyTools.Core;
@@ -34,6 +35,18 @@ public static class HudPlacement
 
         if (y < workTop)
         {
+            // 旁边：靠右先试右边，居中先试空得多的那边；不低过工作区底一个间距
+            var roomLeft = regionLeft - workLeft;
+            var roomRight = workRight - regionRight;
+            foreach (var right in alignRight || roomRight >= roomLeft ? new[] { true, false } : new[] { false, true })
+            {
+                if ((right ? roomRight : roomLeft) >= width + 2 * gap)
+                {
+                    var sideY = Math.Max(workTop, Math.Min(regionBottom, workBottom - gap) - height);
+                    return new Rect(right ? regionRight + gap : regionLeft - gap - width, sideY, width, height);
+                }
+            }
+
             y = regionBottom - height - gap;
             if (alignRight)
             {

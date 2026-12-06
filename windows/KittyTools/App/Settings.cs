@@ -314,6 +314,18 @@ internal sealed class Settings
     /// </summary>
     public bool ScreenshotKeepsColors { get; set; }
 
+    /// <summary>
+    /// 截图存成 JPG（PLAN-v29 S5，mac screenshotSavesJPEG，默认关；设置 › 截图 › 高级）：存储、另存为、拖出去、拷贝成文件、共享的是 JPG
+    /// （质量 0.85，透明处铺白）；拷贝成图像照旧是 PNG，截图历史里留的原图不跟。读它用 ScreenshotOutput.Format。
+    /// </summary>
+    public bool ScreenshotSavesJpeg { get; set; }
+
+    /// <summary>
+    /// 高缩放的屏按 100% 大小存（PLAN-v29 S5，mac screenshotSavesOneX「Retina 屏按 1 倍大小存」，默认关）：同上那几份 + 拷贝成图像都按截的那块屏的
+    /// 显示缩放缩回去（150% 的长宽各缩到三分之二）；截图历史里留的原图不跟。
+    /// </summary>
+    public bool ScreenshotSavesOneX { get; set; }
+
     /// <summary>钉图上的字可以直接选（PLAN-v26 S8，mac pinSelectsText，默认开）。</summary>
     public bool PinSelectsText { get; set; } = true;
 

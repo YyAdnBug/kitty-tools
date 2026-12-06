@@ -250,6 +250,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     internal void LoadAnnotations(IEnumerable<Annotation> annotations)
     {
         _document.Load(annotations);
+        _opened = _document.Items;
         UpdateToolbarChrome();
         _canvas.Invalidate();
     }
@@ -365,6 +366,13 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>画了标注，或正在输入还没收下的字：会把它们清掉的操作都不做（mac hasAnnotations）。</summary>
     internal bool HasAnnotations
         => _document.Items.Count > 0 || !string.IsNullOrWhiteSpace(_textEditor?.Text);
+
+    /// <summary>打开时就有的标注（截图历史「改标注」摆上的）：没动过它们就算没改过（PLAN-v29 S8，mac U7 opened）。</summary>
+    private IReadOnlyList<Annotation> _opened = Array.Empty<Annotation>();
+
+    /// <summary>改过没有：标注和打开时不一样、或正打着字（mac isChanged）。新截的就是 HasAnnotations。</summary>
+    private bool IsChanged
+        => !string.IsNullOrWhiteSpace(_textEditor?.Text) || !_document.Items.SequenceEqual(_opened);
 
     public FrozenScreen Screen => _screen;
 
@@ -967,9 +975,10 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 工具栏（mac EditorToolbar，PLAN-v9-annotate U1 / U2）：左段 10 个工具 ｜ 撤销、重做；右段识字、翻译、长截图、录屏、钉图 ｜
-    /// 存储 + ▾ ｜ 取消、拷贝（粉色实心圆钮）。翻译、录屏功能关着时没有它们的按钮。当前工具是一块在工具间滑动的底块（U3）。
-    /// 录屏模式只有录制条：四个开关 ｜ 取消、开始（粉色实心圆钮 + 圆点）。
+    /// 工具栏（mac EditorToolbar，PLAN-v9-annotate U1 / U2）：左段把手 ｜ 10 个工具 ｜ 撤销、重做；右段识字、翻译、长截图、录屏、钉图 ｜
+    /// 存储 + ▾ ｜（从历史打开时「完成」）取消、拷贝（粉色实心圆钮）。翻译、录屏功能关着时没有它们的按钮。当前工具是一块在工具间滑动的底块（U3）。
+    /// 把手、按钮之间、两头按住能拖开工具栏（PLAN-v29 S2，Chrome.cs 的 OnBarPressed）；按钮自己接点按。
+    /// 录屏模式只有录制条：四个开关 ｜ 取消、开始（粉色实心圆钮 + 圆点），不能拖。
     /// </summary>
     private Border BuildToolbar()
     {
@@ -1066,6 +1075,14 @@ internal sealed partial class SelectionOverlayWindow : Window
             actions.Children.Add(Separator());
         }
 
+        if (_session.Mode != ScreenshotMode.Record && _session.IsEditingHistory)
+        {
+            // 从截图历史打开改标注：✕ 左边多一颗「完成」，只存回历史、不出图（PLAN-v29 S8，mac 0.10.1 U7）
+            var finish = ToolbarButton(Glyphs.SaveToHistory, "完成：标注存回截图历史，不出图", "完成");
+            finish.Click += (_, _) => _ = _session.SaveToHistoryAsync();
+            actions.Children.Add(finish);
+        }
+
         var close = ToolbarButton(Glyphs.Close, _session.Mode == ScreenshotMode.Record ? "取消录屏（Esc）" : "取消（Esc）",
             "取消截图");
         close.Click += (_, _) => FinishOrArm();
@@ -1112,6 +1129,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         else
         {
             var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            left.Children.Add(BarGrip());
             left.Children.Add(toolLayer);
             left.Children.Add(Separator());
             left.Children.Add(extras);
@@ -1131,6 +1149,15 @@ internal sealed partial class SelectionOverlayWindow : Window
             Visibility = Visibility.Collapsed,
         };
         Canvas.SetZIndex(toolbar, 10);
+        if (_session.Mode != ScreenshotMode.Record)
+        {
+            // 按钮把按下标成 Handled、冒不上来：只有把手、按钮之间、两头会拖（PLAN-v29 S2）
+            toolbar.PointerPressed += OnBarPressed;
+            toolbar.PointerMoved += OnBarMoved;
+            toolbar.PointerReleased += OnBarReleased;
+            toolbar.PointerCaptureLost += (_, _) => _barPress = null;
+        }
+
         return toolbar;
     }
 
@@ -1452,10 +1479,26 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         // 宽按里面那一排量（C4：宽度正在动画时托盘自己的 DesiredSize 是动画里的宽）：左右内边距 6 + 描边
         var size = new Windows.Foundation.Size(_trayRow.DesiredSize.Width + 13, _styleTray.DesiredSize.Height);
-        // 托盘在栏外侧（选区下方的栏往下、上方的栏往上）；栏放进了选区时翻到栏上方（选区里面）
+        // 托盘在栏外侧（选区下方的栏往下、上方的栏往上）；栏放进了选区、在选区旁边时翻到栏上方；叠不下换另一边（PLAN-v29 S2，同 mac）
         var above = _toolbarSide != ToolbarSide.Below;
-        var y = above ? toolbarTop - size.Height - 6 : toolbarTop + _toolbar.DesiredSize.Height + 6;
-        var x = Math.Clamp(center - size.Width / 2, 4, Math.Max(4, _screen.Width / _scale - size.Width - 4));
+        var barHeight = _toolbar.DesiredSize.Height;
+        var y = above ? toolbarTop - size.Height - 6 : toolbarTop + barHeight + 6;
+        if (y < 0 || y + size.Height > _screen.Height / _scale)
+        {
+            y = above ? toolbarTop + barHeight + 6 : toolbarTop - size.Height - 6;
+        }
+
+        // 栏在选区旁边：托盘夹在那一侧、不伸进选区（SelectionChrome.TrayLane）；否则夹在屏内 4
+        var (laneMin, laneMax) = (4.0, _screen.Width / _scale - 4);
+        var selectionDip = ToDip(_session.Selection);
+        if (_session.SelectionScreen == _screen &&
+            SelectionChrome.TrayLane(new RectD(toolbarLeft, toolbarTop, _toolbar.DesiredSize.Width, barHeight),
+                new RectD(selectionDip.X, selectionDip.Y, selectionDip.Width, selectionDip.Height), size.Width, _screen.Width / _scale) is { } lane)
+        {
+            (laneMin, laneMax) = lane;
+        }
+
+        var x = Math.Clamp(center - size.Width / 2, laneMin, Math.Max(laneMin, laneMax - size.Width));
         var trayTop = Math.Clamp(y, 0, Math.Max(0, _screen.Height / _scale - size.Height));
         Canvas.SetLeft(_styleTray, x);
         Canvas.SetTop(_styleTray, trayTop);
@@ -1872,12 +1915,12 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 退出截图；画过标注时最后一下 Esc / 工具栏 ✕ 先上膛（PLAN-v26 S5，照 mac 0.10.1 E8）：顶上说「再按一次放弃这些标注」，
-    /// 2 秒内再按一次才退出。上膛记在会话上（几块屏共用）。
+    /// 退出截图；改过标注时最后一下 Esc / 工具栏 ✕ 先上膛（PLAN-v26 S5，照 mac 0.10.1 E8）：顶上说「再按一次放弃这些标注」，
+    /// 2 秒内再按一次才退出。上膛记在会话上（几块屏共用）。从历史打开、一笔没改的一下就关（PLAN-v29 S8，mac U7 isChanged）。
     /// </summary>
     private void FinishOrArm()
     {
-        if (HasAnnotations && !_session.DiscardArmed)
+        if (IsChanged && !_session.DiscardArmed)
         {
             _session.ArmDiscard();
             Flash("再按一次放弃这些标注", 2000);
@@ -2485,6 +2528,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             _restore = _session.SelectionScreen == _screen ? _session.Selection : null;
             _document.SelectedId = null;
             _drag = DragKind.Draw;
+            // 选区外拖开重新框：拖开的工具栏回到贴着选区（PLAN-v29 S2，mac isAdjusting = false）
+            _toolbarOrigin = null;
         }
 
         if (_drag == DragKind.Crop)

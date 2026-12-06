@@ -158,6 +158,68 @@ internal static class ImageCodec
         }
     }
 
+    /// <summary>
+    /// PNG → 截图存出去的那份（PLAN-v29 S5，Core.ShotFileFormat，同 mac ScreenshotOutput.encode）：按 100% 存时缩到 1 / scale（Fant，同缩略图）；
+    /// JPG 时预乘的像素先铺白（不铺透明处是黑的）再编，质量 0.85。写不成给 null。别在 UI 线程上等。
+    /// </summary>
+    public static async Task<byte[]?> ExportAsync(byte[] png, Core.ShotFileFormat format, double scale)
+    {
+        try
+        {
+            using var stream = await ToStreamAsync(png);
+            var decoder = await BitmapDecoder.CreateAsync(stream);
+            using var bitmap = await decoder.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            var (width, height) = format.Size(bitmap.PixelWidth, bitmap.PixelHeight, scale);
+            SoftwareBitmap? flattened = null;
+            try
+            {
+                if (format.Jpeg)
+                {
+                    var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+                    var buffer = new Windows.Storage.Streams.Buffer((uint)pixels.Length);
+                    bitmap.CopyToBuffer(buffer);
+                    using (var reader = DataReader.FromBuffer(buffer))
+                    {
+                        reader.ReadBytes(pixels);
+                    }
+
+                    Core.ShotFileFormat.FlattenOnWhite(pixels);
+                    var writer = new DataWriter();
+                    writer.WriteBytes(pixels);
+                    flattened = new SoftwareBitmap(BitmapPixelFormat.Bgra8, bitmap.PixelWidth, bitmap.PixelHeight, BitmapAlphaMode.Ignore);
+                    flattened.CopyFromBuffer(writer.DetachBuffer());
+                }
+
+                using var output = new InMemoryRandomAccessStream();
+                var encoder = format.Jpeg
+                    ? await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output, new BitmapPropertySet
+                    {
+                        ["ImageQuality"] = new BitmapTypedValue(Core.ShotFileFormat.JpegQuality, Windows.Foundation.PropertyType.Single),
+                    })
+                    : await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
+                encoder.SetSoftwareBitmap(flattened ?? bitmap);
+                if (width != bitmap.PixelWidth || height != bitmap.PixelHeight)
+                {
+                    encoder.BitmapTransform.ScaledWidth = (uint)width;
+                    encoder.BitmapTransform.ScaledHeight = (uint)height;
+                    encoder.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Fant;
+                }
+
+                await encoder.FlushAsync();
+                return await ReadAllAsync(output);
+            }
+            finally
+            {
+                flattened?.Dispose();
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>PNG → CF_DIBV5 的字节（32 位 BGRA、自下而上）。</summary>
     public static async Task<byte[]?> PngToDibAsync(byte[] png)
     {

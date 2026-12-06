@@ -176,6 +176,8 @@ internal static class SettingsSyncFields
         Flag("ShotHistory", s => s.ShotHistory, (s, v) => s.ShotHistory = v);
         Number("ShotHistoryDays", s => s.ShotHistoryDays, (s, v) => s.ShotHistoryDays = v);
         Number("ShotHistoryMegabytes", s => s.ShotHistoryMegabytes, (s, v) => s.ShotHistoryMegabytes = v);
+        Flag("ScreenshotSavesJpeg", s => s.ScreenshotSavesJpeg, (s, v) => s.ScreenshotSavesJpeg = v);
+        Flag("ScreenshotSavesOneX", s => s.ScreenshotSavesOneX, (s, v) => s.ScreenshotSavesOneX = v);
         Flag("ScreenshotCursor", s => s.ScreenshotCursor, (s, v) => s.ScreenshotCursor = v);
         Flag("CaptureHideDesktopIcons", s => s.CaptureHideDesktopIcons, (s, v) => s.CaptureHideDesktopIcons = v);
 

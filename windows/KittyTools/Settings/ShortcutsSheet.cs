@@ -491,6 +491,7 @@ internal static class ShortcutsSheet
                 new(new[] { "Ctrl+方向键", "Alt+方向键" }, "那条边往外推 / 往里收"),
                 new(Shot("lastRegion"), "跳到上次截的区域"),
                 new(Shot("pickColor"), "复制放大镜里的色值"),
+                new(Shot("hideBars"), "隐藏 / 显示工具栏（连样式托盘、尺寸胶囊；拖工具栏左头的把手能挪开它）"),
                 new("Esc", "逐级退出：收下正在输入的文字、取消选中的标注、收起工具，最后退出截图"),
                 new("Ctrl+W", "退出截图"),
             }),
@@ -531,6 +532,9 @@ internal static class ShortcutsSheet
         new("screenshot", "钉图", "capture", FeatureIcons.Pin, new[] { HotKeyActions.PinClipboard }, new ShortcutEntry[]
         {
             new("滚轮", "缩放（10%–500%）"),
+            new("触控板捏合", "缩放（两指上下滑不缩放）"),
+            new("Alt+滚轮", "调透明度（10%–100%）"),
+            new("Ctrl+=", "Ctrl+-", "放大 / 缩小一档"),
             new("Ctrl+0", "原始大小"),
             new("Ctrl+C", "拷贝"),
             new("Ctrl+S", "存储到截图文件夹"),

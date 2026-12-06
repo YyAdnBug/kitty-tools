@@ -2,6 +2,9 @@
 // Ctrl+C 拷贝、Ctrl+S 存储、Ctrl+Shift+S 另存为、O 识字并拷贝、Ctrl+0 原始大小、Ctrl+W 关闭；右键菜单同这些（同 mac PinPanel，REVIEW R97）。
 // 钉图上的字能直接拖选（PLAN-v26 S8，设置 › 截图「钉图上的字可以直接选」）：指针第一次进来时在后台识字，字上按下拖选、Ctrl+C 拷选中的、
 // Ctrl+A 全选、右键翻译 / 搜索 / 查词；空白处照旧拖着挪，按住 Alt 在哪都能挪。
+// 缩放（PLAN-v29 S6，mac 8ce1d977，换成 Windows 的手势）：滚轮、触控板捏合（到这里是 Ctrl + 滚轮）以钉图中心缩放，触控板两指滑不缩放；
+// Alt + 滚轮调透明度（一格 10%，Core PinWheel）；Ctrl+= / Ctrl+-（含小键盘）放大 / 缩小一档 1.25，右键菜单里也有。
+// 右键「共享…」（S4）给一张图（按设置存成 PNG / JPG）；存储、另存为、拷贝、共享按 100% 存时用钉图所在那块屏的缩放（S5）。
 using KitTools = KittyTools;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -405,12 +408,55 @@ internal sealed partial class PinWindow : Window
         }
     }
 
+    /// <summary>
+    /// 一下滚轮（PLAN-v29 S6，Core PinWheel）：Alt 调透明度；认得出是触控板、没按 Ctrl 的两指滑不管；别的（滚轮、捏合）缩放。
+    /// </summary>
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
         var delta = e.GetCurrentPoint(_root).Properties.MouseWheelDelta;
-        Zoom(delta > 0 ? 1.1 : 0.9);
+        var modifiers = e.KeyModifiers;
+        var (use, value) = PinWheel.Use(
+            delta,
+            alt: modifiers.HasFlag(VirtualKeyModifiers.Menu),
+            control: modifiers.HasFlag(VirtualKeyModifiers.Control),
+            touchpad: e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touchpad);
+        switch (use)
+        {
+            case PinWheelUse.Zoom:
+                Zoom(value);
+                break;
+            case PinWheelUse.Opacity:
+                SetOpacity(PinWheel.Opacity(_opacity, value));
+                break;
+        }
+
         e.Handled = true;
     }
+
+    /// <summary>图的不透明度（滑块和 Alt + 滚轮同一个，10%–100%）。</summary>
+    private void SetOpacity(double opacity)
+    {
+        _opacity = Math.Clamp(opacity, 0.1, 1);
+        _image.Opacity = _opacity;
+    }
+
+    /// <summary>按 100% 存时按哪块屏的缩放缩（PLAN-v29 S5）：钉图现在所在的那块屏。</summary>
+    private double DisplayScale => Displays.AtWindow(_hwnd).Scale;
+
+    /// <summary>右键「共享…」（PLAN-v29 S4）：按设置写一份临时文件，系统的共享面板挂在钉图上。</summary>
+    private async Task ShareAsync()
+    {
+        if (await ScreenshotOutput.WriteTempFileAsync(_png, DisplayScale) is not { } path)
+        {
+            NoticeHost.Show("没能共享", "临时文件写不进去", NoticeTone.Warning);
+            return;
+        }
+
+        ShareSheet.Show(_hwnd, new[] { path });
+    }
+
+    /// <summary>Ctrl+= / Ctrl+- 一档（同长图标注、mac zoomStep）。</summary>
+    private const double ZoomStep = 1.25;
 
     private void Zoom(double factor)
     {
@@ -465,12 +511,12 @@ internal sealed partial class PinWindow : Window
                 e.Handled = true;
                 if (shift)
                 {
-                    await ScreenshotOutput.SavePngAsAsync(AppWindow, _png);
+                    await ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale);
                 }
                 else
                 {
                     // 走截图的存储（「截图 日期 时间.png」、重名加序号，同 mac ScreenshotOutput，REVIEW R97）
-                    await ScreenshotOutput.QuickSavePngAsync(_png);
+                    await ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale);
                 }
 
                 break;
@@ -483,6 +529,15 @@ internal sealed partial class PinWindow : Window
                 e.Handled = true;
                 Zoom(1 / _scale);
                 break;
+            // 放大 / 缩小一档 1.25（PLAN-v29 S6，mac ⌘+ / ⌘-；= / + 那个键带不带 Shift、小键盘 + / - 都认）
+            case (VirtualKey)187 or VirtualKey.Add when control:
+                e.Handled = true;
+                Zoom(ZoomStep);
+                break;
+            case (VirtualKey)189 or VirtualKey.Subtract when control:
+                e.Handled = true;
+                Zoom(1 / ZoomStep);
+                break;
             case VirtualKey.W when control:
                 e.Handled = true;
                 Close();
@@ -492,7 +547,8 @@ internal sealed partial class PinWindow : Window
 
     private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        // 同 mac PinPanel.commands 的叫法和先后（REVIEW R97）：拷贝 / 识字并拷贝 / 翻译 / 存储到「X」/ 另存为… ｜ 透明度 / 原始大小 ｜ 关闭
+        // 同 mac PinPanel.commands 的叫法和先后（REVIEW R97）：拷贝 / 识字并拷贝 / 翻译 / 存储到「X」/ 另存为… / 共享… ｜
+        // 透明度 / 放大 / 缩小 / 原始大小 ｜ 关闭（PLAN-v29 S4 S6）
         var menu = new MenuFlyout();
         if (HasSelection && SelectedText is { Length: > 0 } selected)
         {
@@ -526,10 +582,13 @@ internal sealed partial class PinWindow : Window
         }
 
         var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
-        Add(menu, $"存储到「{folder}」", () => _ = ScreenshotOutput.QuickSavePngAsync(_png), "Ctrl+S");
-        Add(menu, "另存为…", () => _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png), "Ctrl+Shift+S");
+        Add(menu, $"存储到「{folder}」", () => _ = ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale), "Ctrl+S");
+        Add(menu, "另存为…", () => _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale), "Ctrl+Shift+S");
+        Add(menu, "共享…", () => _ = ShareAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(menu, $"透明度 {Math.Round(_opacity * 100)}%…", () => ShowOpacityFlyout(_root));
+        Add(menu, $"透明度 {Math.Round(_opacity * 100)}%…", () => ShowOpacityFlyout(_root), "Alt+滚轮");
+        Add(menu, "放大", () => Zoom(ZoomStep), "Ctrl+=");
+        Add(menu, "缩小", () => Zoom(1 / ZoomStep), "Ctrl+-");
         Add(menu, "原始大小", () => Zoom(1 / _scale), "Ctrl+0");
         menu.Items.Add(new MenuFlyoutSeparator());
         Add(menu, "关闭", Close, "Ctrl+W");
@@ -552,11 +611,7 @@ internal sealed partial class PinWindow : Window
             Width = 200,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "钉图透明度");
-        slider.ValueChanged += (_, args) =>
-        {
-            _opacity = Math.Clamp(args.NewValue / 100, 0.1, 1);
-            _image.Opacity = _opacity;
-        };
+        slider.ValueChanged += (_, args) => SetOpacity(args.NewValue / 100);
         new Flyout { Content = slider }.ShowAt(anchor);
     }
 
@@ -613,7 +668,7 @@ internal sealed partial class PinWindow : Window
         // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时剪贴板里是文件；DIB 在那边后台转好再写（REVIEW R48）。
         // 尺寸按图本身的像素：长截图钉出来比选区长（同角落卡，PLAN-v11 M16）。
         var (width, height) = KittyTools.Core.PngInfo.Size(_png) ?? (_origin.Width, _origin.Height);
-        await ScreenshotOutput.CopyPngAsync(_png, width, height, "已复制钉图", "钉图", showSize: false);
+        await ScreenshotOutput.CopyPngAsync(_png, width, height, "已复制钉图", "钉图", showSize: false, scale: DisplayScale);
     }
 
     /// <summary>

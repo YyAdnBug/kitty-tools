@@ -202,6 +202,10 @@ internal sealed partial class SelectionOverlayWindow
 
                 _session.CopyColor(_screen.HexAt((int)_cursor.X, (int)_cursor.Y));
                 return true;
+            case "hideBars" when capture:
+                // PLAN-v29 S2：藏起 / 叫回工具栏（录屏、识字、截图翻译的框选不管）
+                ToggleBars();
+                return true;
             default:
                 return false;
         }

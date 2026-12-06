@@ -165,4 +165,20 @@ internal static class Glyphs
 
     /// <summary>笑脸（状态和提醒图标格子最后一格「系统表情」，PLAN-v16 E1；R107 前叫「其他表情」）。</summary>
     public const string Emoji = "\uE76E";
+
+    // PLAN-v29 第 6 批（截图其余）
+    /// <summary>藏起工具栏（mac eye.slash，截图键 hideBars）。</summary>
+    public const string Hide = "\uED1A";
+
+    /// <summary>截图工具栏最左头的把手（mac 两列三行的小圆点；GripperBarVertical）。</summary>
+    public const string Gripper = "\uE784";
+
+    /// <summary>共享…（mac square.and.arrow.up）。</summary>
+    public const string Share = "\uE72D";
+
+    public const string ZoomIn = "\uE8A3";
+    public const string ZoomOut = "\uE71F";
+
+    /// <summary>「完成」：标注存回截图历史、不出图（mac tray.and.arrow.down；Download）。</summary>
+    public const string SaveToHistory = "\uE896";
 }

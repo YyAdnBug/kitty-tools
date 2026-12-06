@@ -4,10 +4,12 @@
 // 中间「复制」「保存」两个 HUD 胶囊，左上关闭、右上钉图两个圆钮（PLAN-v7 §3.6）。
 // 最多叠三张（S9）：最新的贴右下角，旧的往上叠，第四张来时最旧那张收掉；每张停 6 秒、悬停时不消失、移开后再等 2.5 秒（同 mac ShotShelf，REVIEW R97）。
 // 双击打开（存过的打开那个文件，没存的用临时文件打开）；右键：复制、存储、钉在屏幕上、在资源管理器中显示（存过以后）、
-// 在历史里看、关闭。可以拖到别的程序（拖出去的是 PNG 文件）。
+// 在历史里看、关闭。可以拖到别的程序（拖出去的是 PNG 文件，设置里选了存成 JPG 时是 JPG）。
 // 录屏、录音、GIF 录完也出一张（R1，同一叠）：录屏是封面、GIF 是它自己、录音是麦克风图标 + 文件名；悬停「拷贝」「打开」，
 // 右键还有在资源管理器中显示、转成 GIF、压缩（录屏）、移到回收站；拖出去的是那个文件。「截完图放哪」选了「都不要」时都不出。
 // 设 WDA_EXCLUDEFROMCAPTURE（R12）：录屏时不录进去（截图自检用 KITTY_HUD_CAPTURE=1 放开，同录制条）。
+// 右键「共享…」（PLAN-v29 S4，mac 10921d2b）：截图在「存储」后、录制卡在「拷贝」后，给的一律是文件（ShareSheet）；
+// 存成 JPG / 按 100% 存（S5）：存储、拷贝成文件、拖出去、双击打开的那一份按 ScreenshotOutput.Format，缩放用卡所在那块屏的。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -56,6 +58,9 @@ internal sealed partial class ScreenshotCard : Window
     private string? _savedPath;
     private Border? _savedBadge;
     private bool _hovering;
+
+    /// <summary>点了「共享…」之后的这一刻往后 60 秒：指针移开不按 2.5 秒收走（系统面板开着时卡片没了，面板也跟着没）。</summary>
+    private long _sharedUntil;
 
     /// <param name="png">截图（图片卡）；录制的卡是封面，可以没有。</param>
     /// <param name="file">录制的那个文件（录制卡）；截图卡是 null。</param>
@@ -158,7 +163,8 @@ internal sealed partial class ScreenshotCard : Window
             SetHover(false);
             _keysTimer.Stop();
             ReleaseKeys();
-            _hideTimer.Interval = TimeSpan.FromSeconds(2.5);
+            // ponytail: 系统不告诉共享面板什么时候关，点了共享后 60 秒内移开都等 60 秒
+            _hideTimer.Interval = TimeSpan.FromSeconds(Environment.TickCount64 < _sharedUntil ? 60 : 2.5);
             _hideTimer.Start();
         };
         _root.DoubleTapped += (_, _) => _ = OpenAsync();
@@ -558,7 +564,7 @@ internal sealed partial class ScreenshotCard : Window
         try
         {
             // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时剪贴板里是文件；占着剪贴板的提示也在那里。
-            await ScreenshotOutput.CopyPngAsync(_png, _pixelSize.Width, _pixelSize.Height);
+            await ScreenshotOutput.CopyPngAsync(_png, _pixelSize.Width, _pixelSize.Height, scale: _scale);
         }
         catch (Exception ex)
         {
@@ -576,7 +582,7 @@ internal sealed partial class ScreenshotCard : Window
 
         try
         {
-            var path = await ScreenshotOutput.QuickSavePngAsync(_png);
+            var path = await ScreenshotOutput.QuickSavePngAsync(_png, scale: _scale);
             if (path is not null)
             {
                 _savedPath = path;
@@ -689,6 +695,7 @@ internal sealed partial class ScreenshotCard : Window
         {
             Add("拷贝", true, () => _ = CopyAsync());
             Add("存储", true, () => _ = SaveAsync());
+            Add("共享…", true, () => _ = ShareAsync());
             Add("改标注", ShotHistory.IsOn, EditAnnotations);
             Add("钉到屏幕", true, Pin);
             Add("打开", true, () => _ = OpenAsync());
@@ -703,6 +710,7 @@ internal sealed partial class ScreenshotCard : Window
         else
         {
             Add("拷贝", true, CopyFile);
+            Add("共享…", true, () => _ = ShareAsync());
             Add("打开", true, () => _ = OpenAsync());
             Add("在资源管理器中显示", true, () => NoticeActions.RevealInExplorer(file));
             if (_kind == ShotKind.Video)
@@ -737,19 +745,34 @@ internal sealed partial class ScreenshotCard : Window
         e.Handled = true;
     }
 
-    /// <summary>没存过的截图：在临时文件夹写一份 PNG（双击打开、拖出去用）。</summary>
-    private async Task<string?> TemporaryPngAsync()
+    /// <summary>
+    /// 没存过的截图：在临时文件夹写一份（双击打开、拖出去、共享用；PLAN-v29 S5 起按 Format 存成 PNG / JPG，放进 kitty-shots\copy\&lt;编号&gt;\，
+    /// 以前放在 kitty-shots 根上、只清 *.png）。
+    /// </summary>
+    private Task<string?> TemporaryPngAsync()
+        => _png is null ? Task.FromResult<string?>(null) : ScreenshotOutput.WriteTempFileAsync(_png, _scale);
+
+    /// <summary>
+    /// 「共享…」（PLAN-v29 S4）：系统的共享面板挂在这张卡上，给文件——录制的就是那个文件，截图存过的给存的那个，没存过写一份临时的。
+    /// 之后 60 秒里指针移开不急着收走（_sharedUntil）。
+    /// </summary>
+    private async Task ShareAsync()
     {
-        if (_png is null)
+        _sharedUntil = Environment.TickCount64 + 60_000;
+        _hideTimer.Stop();
+        var path = _file ?? (_savedPath is { } saved && File.Exists(saved) ? saved : await TemporaryPngAsync());
+        if (path is null)
         {
-            return null;
+            NoticeHost.Show("没能共享", "临时文件写不进去", NoticeTone.Warning);
+            return;
         }
 
-        var folder = Path.Combine(Path.GetTempPath(), "kitty-shots");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
-        await File.WriteAllBytesAsync(path, _png);
-        return path;
+        ShareSheet.Show(WinRT.Interop.WindowNative.GetWindowHandle(this), new[] { path });
+        if (!_hovering)
+        {
+            _hideTimer.Interval = TimeSpan.FromSeconds(60);
+            _hideTimer.Start();
+        }
     }
 
     private async void OnDragStarting(UIElement sender, DragStartingEventArgs args)

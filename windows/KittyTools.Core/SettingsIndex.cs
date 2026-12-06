@@ -316,6 +316,8 @@ public static class SettingsIndex
         Row("screenshot.historyOpen", "history", "打开或清空截图历史", "打开,清空,现在清空");
         Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
         Row("screenshot.editKeys", null, "改按键", "快捷键,改键");
+        Row("screenshot.jpeg", A, "存成 JPG", "JPG,JPEG,格式,文件大小,压缩", "ScreenshotSavesJpeg");
+        Row("screenshot.oneX", A, "高缩放的屏按 100% 大小存", "100%,一倍,缩小,尺寸,分辨率,文件大小,高分屏", "ScreenshotSavesOneX");
         Row("screenshot.cursor", A, "截图带上鼠标指针", "指针,鼠标指针,光标", "ScreenshotCursor");
         Row("screenshot.hideDesktop", A, "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
         Row("screenshot.windowShadow", A, "窗口截图带阴影", "阴影,窗口", "ScreenshotWindowShadow");

@@ -1,14 +1,18 @@
 // 截图选区旁的控件放哪、选区怎么用键盘和尺寸胶囊调（纯函数，配单测；PLAN-v9-annotate §7 U5 / U7、PLAN-v9 S4）。
 // 选区是物理像素（原点左上），摆放用 DIP（遮罩画布的坐标）。规则照 mac SelectionView.layoutToolbar / layoutSizeField、
-// RegionSelector.pushed / sized / ratios。
+// RegionSelector.pushed / sized / ratios。工具栏放到选区旁边、拖开（PLAN-v29 S2，mac c507bb96 toolbarPlacement / draggedToolbar / placeBars）。
 namespace KittyTools.Core;
 
-/// <summary>工具栏放在哪：选区下方、上方、选区里（后两种从栏的底边长出来，样式托盘翻到栏里侧 / 上方）。</summary>
+/// <summary>
+/// 工具栏放在哪：选区下方、上方、选区里、选区旁边（后三种从栏的底边长出来，样式托盘翻到栏上方）。
+/// 拖开的栏（DraggedToolbar）只用 Below / Above 说托盘往下还是往上叠。
+/// </summary>
 public enum ToolbarSide
 {
     Below,
     Above,
     Inside,
+    Beside,
 }
 
 public static class SelectionChrome
@@ -29,7 +33,9 @@ public static class SelectionChrome
         => Ratios.FirstOrDefault(item => item.Value == ratio).Title ?? "自由";
 
     /// <summary>
-    /// 工具栏：选区下方 10，下方连栏外侧的样式托盘（tray，没有就 0）一起放不下放上方，都放不下放进选区底部（离底边 10）。
+    /// 工具栏：选区下方 10，下方连栏外侧的样式托盘（tray，没有就 0）一起放不下放上方；再放不下、选区旁边放得下整条（栏宽 + 两边各 10）
+    /// 就放旁边、和选区底边对齐（不低过屏幕底 10；PLAN-v29 S2，mac c507bb96：上下占满整屏的窗口，栏不再盖在选区里）——靠右先试右边，
+    /// 居中先试空得多的那边；都放不下放进选区底部（离底边 10）。
     /// 水平（夹在屏内 10）：alignRight（设置 › 截图「工具栏位置」靠右，默认；PLAN-v12 N4，mac 0f83c117）时栏的右边线对齐选区右边线，
     /// 放进选区时往里收 10（不压右边那条能拖的边和角手柄）；否则以选区为中心。坐标取整到整 DIP（图标和描边不发糊）。
     /// </summary>
@@ -51,10 +57,63 @@ public static class SelectionChrome
             return (x, above, ToolbarSide.Above);
         }
 
+        var roomLeft = selection.X;
+        var roomRight = screenWidth - selection.Right;
+        var bottom = Math.Round(Math.Min(selection.Bottom, screenHeight - ToolbarGap)) - height;
+        foreach (var right in alignRight || roomRight >= roomLeft ? new[] { true, false } : new[] { false, true })
+        {
+            if ((right ? roomRight : roomLeft) >= width + 2 * ToolbarGap)
+            {
+                var sideX = right ? selection.Right + ToolbarGap : selection.X - ToolbarGap - width;
+                return (Math.Round(sideX), bottom, ToolbarSide.Beside);
+            }
+        }
+
         var inside = Math.Round(Math.Clamp(
             selection.Bottom - ToolbarGap - height, ToolbarGap, Math.Max(ToolbarGap, screenHeight - height - ToolbarGap)));
         var insideX = alignRight ? Left(selection.X + selection.Width - ToolbarGap - width) : x;
         return (insideX, inside, ToolbarSide.Inside);
+    }
+
+    /// <summary>
+    /// 拖开的工具栏（PLAN-v29 S2，mac draggedToolbar）：左上角夹在屏内 10（不压整屏选区贴着屏幕边的那条能拖的边）、取整；
+    /// Side 说样式托盘往哪叠——栏的中线在选区中线下面就往下叠（Below），否则往上叠（Above）。
+    /// </summary>
+    public static (double X, double Y, ToolbarSide Side) DraggedToolbar(
+        double x, double y, double width, double height, RectD selection, double screenWidth, double screenHeight)
+    {
+        var left = Math.Round(Math.Max(ToolbarGap, Math.Min(x, screenWidth - ToolbarGap - width)));
+        var top = Math.Round(Math.Max(ToolbarGap, Math.Min(y, screenHeight - ToolbarGap - height)));
+        return (left, top, top + height / 2 > selection.MidY ? ToolbarSide.Below : ToolbarSide.Above);
+    }
+
+    /// <summary>
+    /// 样式托盘横着夹在哪（PLAN-v29 S2，mac placeBars 的 lane）：栏在选区旁边（栏的底边落在选区上下之间、整条在选区左边或右边）
+    /// 就夹在那一侧、离选区和屏幕边各 10，不伸进选区；那一侧放不下托盘、或栏不在旁边给 null（照旧夹在屏内）。
+    /// ponytail: mac 栏进了选区底部时托盘也夹在选区里，Windows 原来就夹在屏内，没跟。
+    /// </summary>
+    public static (double Min, double Max)? TrayLane(RectD bar, RectD selection, double trayWidth, double screenWidth)
+    {
+        if (bar.Bottom <= selection.Y || bar.Bottom > selection.Bottom)
+        {
+            return null;
+        }
+
+        (double Min, double Max) lane;
+        if (bar.Right <= selection.X)
+        {
+            lane = (ToolbarGap, selection.X - ToolbarGap);
+        }
+        else if (bar.X >= selection.Right)
+        {
+            lane = (selection.Right + ToolbarGap, screenWidth - ToolbarGap);
+        }
+        else
+        {
+            return null;
+        }
+
+        return lane.Max - lane.Min >= trayWidth ? lane : null;
     }
 
     /// <summary>

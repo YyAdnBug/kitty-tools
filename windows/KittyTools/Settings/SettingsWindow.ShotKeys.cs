@@ -127,6 +127,7 @@ internal sealed partial class SettingsWindow
             "redo" => Glyphs.Redo,
             "lastRegion" => Glyphs.History,
             "pickColor" => Glyphs.Eyedropper,
+            "hideBars" => Glyphs.Hide,
             _ => Glyphs.Keyboard,
         };
 

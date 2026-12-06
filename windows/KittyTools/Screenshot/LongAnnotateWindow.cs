@@ -16,6 +16,9 @@
 // 最大边长高，切成 4000 行一条、相邻叠 200 行一条条识字（Core Redaction.Slices），手机号、邮箱、卡号、身份证号各盖一块，一起记一步撤销；
 // 识字没完时拷贝 / 保存先等它（号码不跟着图出去）。长图里 Ctrl+= / Ctrl+- 是缩放，所以字号只在弹层里换。
 // ponytail: 条带位图看过的都留着（最多和长图一样大，约 170 MB 显存）。
+// PLAN-v29：Esc 上膛（2 秒内两下）期间点了长图、画 / 删 / 撤销 / 换工具 / 改样式（UpdateToolbar）、按了别的键都解除（S7，mac 1df3d20b）；
+// 改过没有看 CanUndo 或裁过（裁完撤销栈是空的）；从截图历史打开的（fromHistory）✕ 左边多一颗「完成」：只存回历史、不出图（S8，mac U7）。
+// 拷贝、存储按设置存成 JPG / 按 100% 存，缩放用截图时那块屏的（S5）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
@@ -103,6 +106,9 @@ internal sealed class LongAnnotateWindow
     private long _escapeArmedAt;
     private bool _busy;
 
+    /// <summary>从截图历史打开的（工具栏多一颗「完成」，PLAN-v29 S8）。</summary>
+    private readonly bool _fromHistory;
+
     /// <summary>工具栏上的「颜色和粗细」（自检拿它打开样式弹层截图）。</summary>
     private Button? _styleButton;
 
@@ -128,8 +134,10 @@ internal sealed class LongAnnotateWindow
     }
 
     private LongAnnotateWindow(
-        byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png)
+        byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
+        bool fromHistory)
     {
+        _fromHistory = fromHistory && historyId is not null;
         _bgra = bgra;
         _width = width;
         _height = height;
@@ -218,6 +226,14 @@ internal sealed class LongAnnotateWindow
         saveMenu.Click += (_, _) => ShowSaveMenu(saveMenu);
         var close = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, "取消（Esc）", "取消");
         close.Click += (_, _) => Escape();
+        Button? finish = null;
+        if (_fromHistory)
+        {
+            // 从截图历史打开：✕ 左边一颗「完成」，只存回历史、不出图（PLAN-v29 S8，mac 0.10.1 U7）
+            finish = SelectionOverlayWindow.ToolbarButton(Glyphs.SaveToHistory, "完成：标注存回截图历史，不出图", "完成");
+            finish.Click += (_, _) => FinishToHistory();
+        }
+
         var copy = new Button
         {
             Content = "拷贝",
@@ -233,6 +249,11 @@ internal sealed class LongAnnotateWindow
         bar.Children.Add(save);
         bar.Children.Add(saveMenu);
         bar.Children.Add(Separator());
+        if (finish is not null)
+        {
+            bar.Children.Add(finish);
+        }
+
         bar.Children.Add(close);
         bar.Children.Add(copy);
 
@@ -300,10 +321,12 @@ internal sealed class LongAnnotateWindow
 
     /// <summary>
     /// 开一扇长图标注。bgra / 宽高是没画标注的原图，annotations 是当初画的（长图像素坐标），historyId 是截图历史里那一条
-    /// （出图时回写；没记历史时 null），png 是原图编好的（没画标注时直接用）。
+    /// （出图时回写；没记历史时 null），png 是原图编好的（没画标注时直接用）。fromHistory：从截图历史打开改标注的（多一颗「完成」，
+    /// PLAN-v29 S8；长截图拼完按「标注」的没有）。
     /// </summary>
     public static void Open(
-        byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png)
+        byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
+        bool fromHistory = false)
     {
         if (_instance is { } open)
         {
@@ -313,7 +336,7 @@ internal sealed class LongAnnotateWindow
 
         try
         {
-            _instance = new LongAnnotateWindow(bgra, width, height, scale, annotations, historyId, png);
+            _instance = new LongAnnotateWindow(bgra, width, height, scale, annotations, historyId, png, fromHistory);
             _instance._window.Activate();
             _instance._scroller.Focus(FocusState.Programmatic);
             Log.Info($"screenshot.long-annotate {width}x{height}");
@@ -553,6 +576,8 @@ internal sealed class LongAnnotateWindow
         }
 
         e.Handled = true;
+        // 点了长图：Esc 的上膛解除（PLAN-v29 S7）
+        _escapeArmedAt = 0;
         if (_editor is not null)
         {
             CommitText();
@@ -1354,6 +1379,8 @@ internal sealed class LongAnnotateWindow
 
     private void UpdateToolbar()
     {
+        // 画、删、撤销、换工具、改样式都走这里：Esc 的上膛解除（PLAN-v29 S7，mac escapeArm = .init()）
+        _escapeArmedAt = 0;
         if (_cropping && _tool is not null)
         {
             SetCropping(false);
@@ -1423,6 +1450,7 @@ internal sealed class LongAnnotateWindow
                     return;
             }
 
+            _escapeArmedAt = 0;
             e.Handled = true;
             return;
         }
@@ -1463,10 +1491,19 @@ internal sealed class LongAnnotateWindow
                 return;
         }
 
+        // 按了 Esc 以外的键（接住了的）：Esc 的上膛解除（PLAN-v29 S7）
+        if (e.Key != VirtualKey.Escape)
+        {
+            _escapeArmedAt = 0;
+        }
+
         e.Handled = true;
     }
 
-    /// <summary>Esc：选着工具先收起工具；画过标注时第一下只提示，2 秒内再按一次才关（同 mac 的「再按一次放弃」）。</summary>
+    /// <summary>
+    /// Esc：选着工具先收起工具；改过（画过标注、裁过）时第一下只提示，2 秒内再按一次才关（同 mac 的「再按一次放弃」）；
+    /// 上膛期间有了变化（UpdateToolbar、点了长图、按了别的键）就解除，要重新按两下（PLAN-v29 S7）。从历史打开、一笔没改的一下就关（S8）。
+    /// </summary>
     private void Escape()
     {
         if (_picking)
@@ -1489,7 +1526,7 @@ internal sealed class LongAnnotateWindow
         }
 
         var now = Environment.TickCount64;
-        if (_document.CanUndo && now - _escapeArmedAt > 2000)
+        if ((_document.CanUndo || _cropped) && now - _escapeArmedAt > 2000)
         {
             _escapeArmedAt = now;
             ShowHint("再按一次 Esc 放弃这次的标注");
@@ -1553,7 +1590,7 @@ internal sealed class LongAnnotateWindow
         _busy = true;
         ShowHint("正在出图…");
         var png = await ComposeAsync();
-        if (png is not null && await ScreenshotOutput.CopyPngAsync(png, _width, _height))
+        if (png is not null && await ScreenshotOutput.CopyPngAsync(png, _width, _height, scale: _scale))
         {
             WriteBack(png, null);
             _window.Close();
@@ -1564,6 +1601,30 @@ internal sealed class LongAnnotateWindow
         _busy = false;
         ShowHint();
         NoticeHost.Show("没能拷贝", "再试一次，或者先存储", NoticeTone.Warning);
+    }
+
+    /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条，不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
+    private async void FinishToHistory()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        ShowHint("正在存回…");
+        var png = await ComposeAsync();
+        if (png is not null)
+        {
+            WriteBack(png, null);
+            _window.Close();
+            NoticeHost.Show("已存回截图历史", string.Empty, NoticeTone.Normal);
+            return;
+        }
+
+        _busy = false;
+        ShowHint();
+        NoticeHost.Show("没能存回", "再试一次，或者先拷贝", NoticeTone.Warning);
     }
 
     /// <summary>「存储 ▾」：存储到「文件夹名」/ 另存为…，键读截图时的键（同框选的那个菜单，REVIEW G5）。</summary>
@@ -1649,8 +1710,8 @@ internal sealed class LongAnnotateWindow
         var path = png is null
             ? null
             : saveAs
-                ? await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png)
-                : await ScreenshotOutput.QuickSavePngAsync(png);
+                ? await ScreenshotOutput.SavePngAsAsync(_window.AppWindow, png, _scale)
+                : await ScreenshotOutput.QuickSavePngAsync(png, scale: _scale);
         if (png is not null && path is not null)
         {
             WriteBack(png, path);

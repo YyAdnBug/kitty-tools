@@ -71,7 +71,7 @@ internal sealed partial class SettingsWindow
     {
         "general" => "不常改的动效、提示和数据目录",
         "clipboard" => "面板的样子和图片里的字",
-        "screenshot" => "框选和识别的细节",
+        "screenshot" => "文件格式、框选和识别的细节",
         "record" => "帧率、画面上显示什么、录音怎么开始",
         "translate" => "字号、换行和截图翻译",
         "launcher" => "输入法、面板和使用记录",

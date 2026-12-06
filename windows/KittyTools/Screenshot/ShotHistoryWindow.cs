@@ -9,6 +9,9 @@
 // Enter、Delete 让给输入框。右边每一行操作后面写着它的键。
 // 拖出去（照 mac 0de6c18b / 605f41c8）：卡和右边的大预览都能拖到别的程序；按住的是选中的之一就拖全部选中的，不然只拖它（不改选中）。
 // 录制的、存过盘的拖那个文件本身，别的拖一份成品 PNG（原图 + 标注，临时文件夹 kitty-shots\history 里，启动时清空）。
+// PLAN-v29：网格底下一行「共 N 条 · 保留 N 天」+「清空历史…」（S3，mac a42b9b3e，整个历史、不看搜索筛选，存到文件夹的文件不动）；
+// 单条多一项「共享…」（S4，截图在「另存为…」后、录制在「拷贝」后，给的是拖出去那一份）；存储、另存为、拖出去、拷贝成文件按
+// 设置 › 截图 › 高级存成 JPG / 按 100% 存（S5，缩放用条目记的）。
 using System.Globalization;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -55,6 +58,10 @@ internal sealed partial class ShotHistoryWindow : Window
     private readonly TextBlock _infoState;
     private readonly StackPanel _actions;
     private readonly List<GridView> _grids = new();
+
+    /// <summary>网格底下那一行（PLAN-v29 S3）：一共几条、留多久 + 「清空历史…」；历史空了不显示。</summary>
+    private readonly Border _clearBar;
+    private readonly TextBlock _countLine;
 
     /// <summary>现在列出来的（按顺序；方向键、Shift 点、全选都按它）和每一天各几张。</summary>
     private readonly List<ShotItem> _listed = new();
@@ -153,10 +160,46 @@ internal sealed partial class ShotHistoryWindow : Window
             Child = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
         };
 
+        // 网格底下一行（PLAN-v29 S3，同 mac 全部便签窗口「最近删除」那一行）：上边一条发丝线、高 40，左右边距同网格
+        _countLine = new TextBlock
+        {
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Foreground = Theme.SecondaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var clear = new Button
+        {
+            Content = "清空历史…",
+            Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        clear.Click += (_, _) => _ = ClearAsync();
+        var clearRow = new Grid { ColumnSpacing = 8 };
+        clearRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        clearRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        clearRow.Children.Add(_countLine);
+        Grid.SetColumn(clear, 1);
+        clearRow.Children.Add(clear);
+        _clearBar = new Border
+        {
+            Height = 40,
+            Padding = new Thickness(16, 0, 16, 0),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
+            Child = clearRow,
+        };
+        var gridColumn = new Grid();
+        gridColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        gridColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        gridColumn.Children.Add(scroll);
+        Grid.SetRow(_clearBar, 1);
+        gridColumn.Children.Add(_clearBar);
+
         var body = new Grid();
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        body.Children.Add(scroll);
+        body.Children.Add(gridColumn);
         Grid.SetColumn(detailPane, 1);
         body.Children.Add(detailPane);
 
@@ -286,6 +329,8 @@ internal sealed partial class ShotHistoryWindow : Window
         _marks.Clear();
         _listed.Clear();
         _groupSizes.Clear();
+        _clearBar.Visibility = _history.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _countLine.Text = ShotHistoryRules.CountLine(_history.Items.Count, SettingsService.Current.ShotHistoryDays);
         var items = Filtered().ToList();
         if (items.Count == 0)
         {
@@ -644,6 +689,7 @@ internal sealed partial class ShotHistoryWindow : Window
             {
                 (Glyphs.OpenInNewWindow, "打开", "Enter", () => Open(item), true, false),
                 (Glyphs.Copy, "拷贝", "Ctrl+C", () => CopyFile(item), true, false),
+                (Glyphs.Share, "共享…", null, () => _ = ShareAsync(item), true, false),
                 (Glyphs.Folder, "在资源管理器中显示", "Ctrl+Shift+R", () => Reveal(item), true, false),
             };
             // 录屏的转 GIF / 压缩（第四轮体检 U1）：以前只在角落卡上（卡滑走就找不到）和托盘里「最近录的那一段」。
@@ -665,6 +711,7 @@ internal sealed partial class ShotHistoryWindow : Window
             (Glyphs.Copy, "拷贝", "Ctrl+C", () => _ = CopyAsync(item), true, false),
             (Glyphs.Save, "存储", "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
             (Glyphs.SaveAs, "另存为…", "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
+            (Glyphs.Share, "共享…", null, () => _ = ShareAsync(item), true, false),
             (Glyphs.Pin, "钉到屏幕", "Ctrl+P", () => Pin(item), true, false),
             (Glyphs.Ocr, "识字并拷贝", "Ctrl+O", () => _ = RecognizeAsync(item), true, false),
             (Glyphs.Folder, "在资源管理器中显示", "Ctrl+Shift+R", () => Reveal(item), true, false),
@@ -781,9 +828,9 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时拷的是拖出去的那一份（存过的就是存的那个文件），只在那时才做它。
-        var file = SettingsService.Current.ScreenshotCopyAs == "file" ? DragFile(item) : null;
+        var file = SettingsService.Current.ScreenshotCopyAs == "file" ? await DragFileAsync(item) : null;
         await ScreenshotOutput.CopyPngAsync(
-            png, item.PixelWidth, item.PixelHeight, source: "截图历史", existingFile: file);
+            png, item.PixelWidth, item.PixelHeight, source: "截图历史", existingFile: file, scale: item.Scale);
     }
 
     private static void CopyFile(ShotItem item)
@@ -813,12 +860,57 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         var path = saveAs
-            ? await ScreenshotOutput.SavePngAsAsync(AppWindow, png)
-            : await ScreenshotOutput.QuickSavePngAsync(png);
+            ? await ScreenshotOutput.SavePngAsAsync(AppWindow, png, item.Scale)
+            : await ScreenshotOutput.QuickSavePngAsync(png, scale: item.Scale);
         if (path is not null)
         {
             _history.MarkSaved(item.Id, path);
         }
+    }
+
+    /// <summary>「共享…」（PLAN-v29 S4）：系统的共享面板挂在这扇窗口上，给拖出去的那一份（录制的就是那个文件）。</summary>
+    private async Task ShareAsync(ShotItem item)
+    {
+        if (await DragFileAsync(item) is not { } path)
+        {
+            NoticeHost.Show("文件已经不在了", string.Empty, NoticeTone.Warning);
+            return;
+        }
+
+        ShareSheet.Show(WinRT.Interop.WindowNative.GetWindowHandle(this), new[] { path });
+    }
+
+    /// <summary>
+    /// 「清空历史…」（PLAN-v29 S3，mac a42b9b3e）：和 设置 › 截图 › 截图历史「现在清空…」同一句确认；整个历史、不看搜索和筛选，
+    /// 存到文件夹里的文件、录制文件不动。
+    /// </summary>
+    private async Task ClearAsync()
+    {
+        if (_history.Items.Count == 0)
+        {
+            return;
+        }
+
+        var dialog = new ContentDialog
+        {
+            RequestedTheme = Theme.ElementTheme,
+            Title = "清空截图历史？",
+            Content = $"{_history.Items.Count} 条历史连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。",
+            PrimaryButtonText = "清空",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = _root.XamlRoot,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        _picked.Clear();
+        _anchor = null;
+        _cursor = null;
+        _history.Remove(_history.Items.Select(item => item.Id).ToList());
+        NoticeHost.Show("已清空截图历史", string.Empty, NoticeTone.Normal);
     }
 
     /// <summary>
@@ -1109,10 +1201,11 @@ internal sealed partial class ShotHistoryWindow : Window
     // ---- 拖出去、一起拷贝 / 存储 / 显示 / 删除
 
     /// <summary>
-    /// 这一条拖出去 / 一起拷贝时给哪个文件（照 mac ShotHistory.dragFile）：录制的就是那个文件；存过盘、文件还在的是存的那个；
-    /// 别的把成品 PNG（原图 + 标注，本来就是 PNG）拷一份到临时文件夹，拷过、又没改过标注的直接用。没有返回 null。
+    /// 这一条拖出去 / 一起拷贝 / 共享时给哪个文件（照 mac ShotHistory.dragFile）：录制的就是那个文件；存过盘、文件还在的是存的那个；
+    /// 别的把成品 PNG（原图 + 标注）按设置存成 PNG / JPG、按 100% 缩（PLAN-v29 S5，缩放用条目记的）写一份到临时文件夹
+    /// （history\&lt;编号&gt;\&lt;格式&gt;），写过、又没改过标注的直接用。没有返回 null。
     /// </summary>
-    private static string? DragFile(ShotItem item)
+    private static async Task<string?> DragFileAsync(ShotItem item)
     {
         if (ShotHistoryRules.IsRecording(item.Kind))
         {
@@ -1132,14 +1225,26 @@ internal sealed partial class ShotHistoryWindow : Window
 
         try
         {
-            // 每条一个子文件夹：同一秒截的两张名字一样，放一起会互相顶掉（启动时整个清掉）。
-            var folder = Path.Combine(Path.GetTempPath(), "kitty-shots", "history", item.Id);
+            // 每条一个子文件夹：同一秒截的两张名字一样，放一起会互相顶掉（启动时整个清掉）。格式各放一层，换了设置不拿旧的那份顶替
+            var format = ScreenshotOutput.Format;
+            var folder = Path.Combine(ScreenshotOutput.TempFolder, "history", item.Id, format.Folder);
             Directory.CreateDirectory(folder);
             var created = LocalTime(item.CreatedAt).ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture);
-            var path = Path.Combine(folder, $"{ShotHistoryRules.Title(item.Kind)} {created}.png");
+            var path = Path.Combine(folder, $"{ShotHistoryRules.Title(item.Kind)} {created}{format.Extension}");
             if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < File.GetLastWriteTimeUtc(source))
             {
-                File.Copy(source, path, overwrite: true);
+                if (!format.Changes(item.Scale))
+                {
+                    File.Copy(source, path, overwrite: true);
+                }
+                else if (await ScreenshotOutput.ExportAsync(await File.ReadAllBytesAsync(source), item.Scale, format) is { } data)
+                {
+                    await File.WriteAllBytesAsync(path, data);
+                }
+                else
+                {
+                    return null;
+                }
             }
 
             return path;
@@ -1162,7 +1267,7 @@ internal sealed partial class ShotHistoryWindow : Window
             var files = new List<IStorageItem>();
             foreach (var each in items)
             {
-                if (DragFile(each) is { } path)
+                if (await DragFileAsync(each) is { } path)
                 {
                     files.Add(await StorageFile.GetFileFromPathAsync(path));
                 }
@@ -1191,9 +1296,17 @@ internal sealed partial class ShotHistoryWindow : Window
     }
 
     /// <summary>好几张一起拷贝：剪贴板只装得下一张图，装成几个文件（同 mac copyMany，和拖出去同一份文件）。</summary>
-    private static Task CopyManyAsync(List<ShotItem> items)
+    private static async Task CopyManyAsync(List<ShotItem> items)
     {
-        var paths = items.Select(DragFile).OfType<string>().ToList();
+        var paths = new List<string>();
+        foreach (var item in items)
+        {
+            if (await DragFileAsync(item) is { } path)
+            {
+                paths.Add(path);
+            }
+        }
+
         if (paths.Count == 0)
         {
             NoticeHost.Show("没有能拷贝的文件", "选中的原图和录制文件都不在了", NoticeTone.Warning);
@@ -1207,8 +1320,6 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             NoticeHost.Show("没能复制", "剪贴板被别的程序占着", NoticeTone.Error);
         }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>好几张一起存：一条条存到截图文件夹，最后只说一句（同 mac saveMany）；录制的本来就是文件，跳过。</summary>
@@ -1218,7 +1329,8 @@ internal sealed partial class ShotHistoryWindow : Window
         var saved = 0;
         foreach (var item in items.Where(item => !ShotHistoryRules.IsRecording(item.Kind)))
         {
-            if (ShotHistory.ReadOutput(item.Id) is not { } png || await ScreenshotOutput.QuickSavePngAsync(png, quiet: true) is not { } path)
+            if (ShotHistory.ReadOutput(item.Id) is not { } png ||
+                await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: item.Scale) is not { } path)
             {
                 continue;
             }

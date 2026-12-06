@@ -59,6 +59,12 @@ public static class ShotHistoryRules
         _ => null,
     };
 
+    /// <summary>
+    /// 历史窗口网格底下那一行的左边（PLAN-v29 S3，mac a42b9b3e ShotHistoryView.countLine）：整个历史共几条 · 保留几天（0 = 一直留着）。
+    /// </summary>
+    public static string CountLine(int count, int days)
+        => days > 0 ? $"共 {count} 条 · 保留 {days} 天" : $"共 {count} 条 · 一直留着";
+
     public static string Title(ShotKind kind) => kind switch
     {
         ShotKind.Scroll => "长截图",

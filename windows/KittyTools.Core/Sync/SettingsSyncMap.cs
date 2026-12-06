@@ -201,6 +201,9 @@ public static class SettingsSyncMap
         Flag("shotHistory", "ShotHistory");
         Number("shotHistoryDays", "ShotHistoryDays");
         Number("shotHistoryMegabytes", "ShotHistoryMegabytes");
+        // PLAN-v29 S5（mac 0.10.5 10921d2b）：存成 JPG、高缩放的屏按 100% 大小存
+        Flag("screenshotSavesJPEG", "ScreenshotSavesJpeg");
+        Flag("screenshotSavesOneX", "ScreenshotSavesOneX");
 
         // 录制（要不要录麦克风、录音的来源、显示按键跟着这台电脑的授权走，留在本机，同 mac localKeys）
         Number("screenRecordFrameRate", "RecordFps");

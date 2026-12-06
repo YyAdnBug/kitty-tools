@@ -3286,16 +3286,18 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(saveFolder);
 
         // 截图拷贝为（PLAN-v15，同 mac 2026-11-06）：图像（默认）/ PNG 文件。截图里的每一种「拷贝」都看它。
+        // 拷成的文件跟「存成 JPG」（PLAN-v29 S5，mac 10921d2b）
         var copyKinds = new[] { "image", "file" };
+        var fileKind = SettingsService.Current.ScreenshotSavesJpeg ? "JPG" : "PNG";
         Anchor("screenshot.copyAs", AddSegmented("截图拷贝为",
-            "选 PNG 文件能粘进聊天和文件夹",
-            new[] { "图像", "PNG 文件" },
+            $"选 {fileKind} 文件能粘进聊天和文件夹",
+            new[] { "图像", $"{fileKind} 文件" },
             SettingsService.Current.ScreenshotCopyAs == "file" ? 1 : 0,
             index =>
             {
                 SettingsService.Current.ScreenshotCopyAs = copyKinds[index];
                 SettingsService.Save();
-            }, "选 PNG 文件时，剪贴板里是一个图片文件，和复制一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。"));
+            }, $"选 {fileKind} 文件时，剪贴板里是一个图片文件，和复制一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。"));
         // 截图圆角（PLAN-v26 S4，D5 = A：框选默认直角，单击整扇窗口跟窗口自己的圆角）
         var radii = new[] { 0, 4, 8, 12, 16, 20, 24 };
         Anchor("screenshot.corners", AddCombo("截图圆角", "框选的框和截出来的图同一个圆角", radii.Select(radius => radius == 0 ? "直角" : $"{radius}").ToArray(),
@@ -3454,11 +3456,24 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(Ungated(SettingsUi.Footnote("超过保留期或占用时先删最旧的；存到文件夹里的不动。")));
     }
 
-    /// <summary>设置 › 截图 › 高级：指针、桌面图标、窗口阴影、延时、提示、放大镜、工具栏、原色、悬停时识别、钉图选字、识字接行。</summary>
+    /// <summary>设置 › 截图 › 高级：存成 JPG、按 100% 存、指针、桌面图标、窗口阴影、延时、提示、放大镜、工具栏、原色、悬停时识别、钉图选字、识字接行。</summary>
     private void BuildScreenshotAdvanced()
     {
         AddAdvancedHeader("screenshot");
         var settings = SettingsService.Current;
+        // 存出去的文件（PLAN-v29 S5，mac 10921d2b）：存储、另存为、拖出去、拷贝成文件、共享；截图历史里留的原图不跟
+        Anchor("screenshot.jpeg", AddToggle("存成 JPG", "透明的地方铺白",
+            settings.ScreenshotSavesJpeg, value =>
+            {
+                settings.ScreenshotSavesJpeg = value;
+                SettingsService.Save();
+            }, "存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。"));
+        Anchor("screenshot.oneX", AddToggle("高缩放的屏按 100% 大小存", "长宽按显示缩放缩回去",
+            settings.ScreenshotSavesOneX, value =>
+            {
+                settings.ScreenshotSavesOneX = value;
+                SettingsService.Save();
+            }, "比如 150% 的屏，长宽各缩到三分之二。存储、拖出去、拷贝、共享的都按这个大小；截图历史里留的原图不变。"));
         Anchor("screenshot.cursor", AddToggle("截图带上鼠标指针", string.Empty,
             settings.ScreenshotCursor,
             value =>

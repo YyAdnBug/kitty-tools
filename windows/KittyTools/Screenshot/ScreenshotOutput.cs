@@ -1,7 +1,11 @@
 // 截图输出：裁出选区的像素、编 PNG、复制（PNG + CF_DIBV5，同时记进剪贴板历史；设置 › 截图「截图拷贝为」选了 PNG 文件时
 // 剪贴板里只放一个文件，PLAN-v15）、快速保存（系统的「屏幕截图」文件夹，设置里可改）、另存为（Windows App SDK 的 FileSavePicker）、
 // 拖出去 / 拷成文件用的临时文件夹 %TEMP%\kitty-shots 的清理。
+// 存成 JPG / 高缩放的屏按 100% 存（PLAN-v29 S5，mac 10921d2b，Core ShotFileFormat）：截图那条路上照旧先编一份原样的 PNG（历史、钉图、
+// 改标注要它），落到盘上的那一刻（存储、另存为、拷贝成文件、拖出去、共享）才按 Format 换（ExportAsync）；拷贝成图像只跟 100%、照旧 PNG。
+// scale 是截的那块屏的显示缩放（框选那块屏、历史条目记的、长截图时那块屏、角落卡和钉图所在那块屏）。
 using System.Runtime.InteropServices;
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Windows.Storage.Pickers;
 
@@ -25,17 +29,19 @@ internal static partial class ScreenshotOutput
     /// 跨电脑剪贴板也传得过去），写不成就照旧放图像；剪贴板历史两种都记成图片（临时文件清掉以后这条照样能用）。
     /// title / source / showSize：提示的标题、剪贴板历史的来源、提示里写不写尺寸（拷成文件时写文件名）。
     /// existingFile：已经有的成品文件（截图历史那条存过的、拖出去的那份），拷成文件时直接用它，不另写临时文件。
+    /// scale：截的那块屏的显示缩放（按 100% 存时拷成的文件、图像都缩回去；剪贴板历史里记的照旧是原图）。
     /// </summary>
     public static async Task<bool> CopyPngAsync(
         byte[] png, int width, int height, string title = "已复制截图", string source = "截图",
-        bool showSize = true, string? existingFile = null)
+        bool showSize = true, string? existingFile = null, double scale = 1)
     {
         string? file = null;
         if (SettingsService.Current.ScreenshotCopyAs == "file")
         {
-            file = existingFile is not null && File.Exists(existingFile) ? existingFile : await WriteCopyFileAsync(png);
+            file = existingFile is not null && File.Exists(existingFile) ? existingFile : await WriteTempFileAsync(png, scale);
         }
 
+        var clipboard = Format.ForClipboard;
         bool written;
         if (file is not null)
         {
@@ -43,8 +49,9 @@ internal static partial class ScreenshotOutput
         }
         else
         {
-            // DIB 先在后台转好，写剪贴板时一次写完（第二版 §2 第 7 条）。
-            var prepared = await ClipboardWriter.PrepareImageAsync(png);
+            // DIB 先在后台转好，写剪贴板时一次写完（第二版 §2 第 7 条）。按 100% 存时先缩（缩不成就放原图）。
+            var image = await ExportAsync(png, scale, clipboard) ?? png;
+            var prepared = await ClipboardWriter.PrepareImageAsync(image);
             written = ClipboardWriter.WriteImagePng(prepared.Png, prepared.Dib);
         }
 
@@ -63,7 +70,8 @@ internal static partial class ScreenshotOutput
             _ = service.Store.RecordImageAsync(png, width, height, null, source);
         }
 
-        var detail = file is not null ? Path.GetFileName(file) : showSize ? $"{width} × {height}" : string.Empty;
+        var shown = clipboard.Size(width, height, scale);
+        var detail = file is not null ? Path.GetFileName(file) : showSize ? $"{shown.Width} × {shown.Height}" : string.Empty;
         NoticeHost.Show(title, detail, NoticeTone.Normal);
         Log.Info($"screenshot.copy ok=true {width}x{height} file={file is not null}");
         return true;
@@ -72,18 +80,39 @@ internal static partial class ScreenshotOutput
     /// <summary>拖出去、拷成文件用的临时文件夹（启动时清空，ShellRuntime；每日维护时删一天以前的，PurgeStaleTemp）。</summary>
     internal static string TempFolder => Path.Combine(Path.GetTempPath(), "kitty-shots");
 
+    /// <summary>存出去的文件长什么样（PLAN-v29 S5）：设置 › 截图 › 高级「存成 JPG」「高缩放的屏按 100% 大小存」。</summary>
+    public static ShotFileFormat Format
+        => new(SettingsService.Current.ScreenshotSavesJpeg, SettingsService.Current.ScreenshotSavesOneX);
+
     /// <summary>
-    /// 拷成文件时的那一份：kitty-shots\copy\&lt;编号&gt;\截图 日期 时间.png，每次一个新子文件夹（同一秒拷两次不撞名）。
-    /// **用的时候不删**：对方可能过一会儿才粘（跨电脑的剪贴板工具粘的那一刻才来读）。写不成给 null，调用方改放图像。
+    /// 编好的 PNG → 按 format 存出去的那份（PLAN-v29 S5）：用不着重编时原样给回；要重编的在线程池里解、缩、编（ImageCodec.ExportAsync）。
+    /// 写不成给 null。
     /// </summary>
-    private static async Task<string?> WriteCopyFileAsync(byte[] png)
+    public static Task<byte[]?> ExportAsync(byte[] png, double scale, ShotFileFormat format)
+        => format.Changes(scale)
+            ? Task.Run(() => ImageCodec.ExportAsync(png, format, scale))
+            : Task.FromResult<byte[]?>(png);
+
+    /// <summary>
+    /// 拷成文件、角落卡拖出去 / 双击打开、共享时的那一份：kitty-shots\copy\&lt;编号&gt;\截图 日期 时间.png（存成 JPG 时 .jpg，按 Format 换），
+    /// 每次一个新子文件夹（同一秒拷两次不撞名）。**用的时候不删**：对方可能过一会儿才粘（跨电脑的剪贴板工具粘的那一刻才来读）。
+    /// 写不成给 null（拷贝时调用方改放图像）。
+    /// </summary>
+    internal static async Task<string?> WriteTempFileAsync(byte[] png, double scale)
     {
         try
         {
+            var format = Format;
+            if (await ExportAsync(png, scale, format) is not { } data)
+            {
+                Log.Warn("screenshot.copy-file-export-failed");
+                return null;
+            }
+
             var folder = Path.Combine(TempFolder, "copy", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
-            await File.WriteAllBytesAsync(path, png);
+            var path = Path.Combine(folder, $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}{format.Extension}");
+            await File.WriteAllBytesAsync(path, data);
             return path;
         }
         catch (Exception ex)
@@ -95,7 +124,8 @@ internal static partial class ScreenshotOutput
 
     /// <summary>
     /// 每日维护时清 kitty-shots（PLAN-v15：托盘程序一开几周，只靠启动时清空会越攒越多）：一天以前的删掉——第一层的 PNG
-    /// （角落缩略图拖出去的）、history \ copy 下的子文件夹（截图历史拖出去的、拷成文件的）。正被别的程序读着删不掉的跳过。
+    /// （以前角落缩略图拖出去的；PLAN-v29 起也放 copy 下）、history \ copy 下的子文件夹（截图历史拖出去的、拷成文件的、共享的）。
+    /// 正被别的程序读着删不掉的跳过。
     /// </summary>
     public static void PurgeStaleTemp(DateTime nowUtc)
     {
@@ -150,8 +180,11 @@ internal static partial class ScreenshotOutput
         ? DefaultFolder()
         : SettingsService.Current.ScreenshotSaveFolder!;
 
-    /// <summary>quiet：存成了不弹「已保存截图」（截图历史一起存好几张时最后只说一句）；出错照样提示。</summary>
-    public static async Task<string?> QuickSavePngAsync(byte[] png, bool quiet = false)
+    /// <summary>
+    /// quiet：存成了不弹「已保存截图」（截图历史一起存好几张时最后只说一句）；出错照样提示。
+    /// 存的是 Format 那样的（PLAN-v29 S5：存成 JPG、按 100% 存，scale 是截的那块屏的显示缩放）。
+    /// </summary>
+    public static async Task<string?> QuickSavePngAsync(byte[] png, bool quiet = false, double scale = 1)
     {
         var folder = SaveFolder;
         try
@@ -165,10 +198,18 @@ internal static partial class ScreenshotOutput
             return null;
         }
 
-        var path = UniquePath(folder, $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
+        var format = Format;
+        if (await ExportAsync(png, scale, format) is not { } data)
+        {
+            NoticeHost.Show("没能保存", "图片转不成" + format.TypeTitle, NoticeTone.Error);
+            Log.Warn("screenshot.save-export-failed");
+            return null;
+        }
+
+        var path = UniquePath(folder, $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}{format.Extension}");
         try
         {
-            await File.WriteAllBytesAsync(path, png);
+            await File.WriteAllBytesAsync(path, data);
             if (!quiet)
             {
                 NoticeHost.Show("已保存截图", Path.GetFileName(path), NoticeTone.Normal,
@@ -185,26 +226,37 @@ internal static partial class ScreenshotOutput
         }
     }
 
-    public static Task<string?> SavePngAsAsync(Microsoft.UI.Windowing.AppWindow appWindow, byte[] png) => SavePngAsAsync(appWindow.Id, png);
+    public static Task<string?> SavePngAsAsync(Microsoft.UI.Windowing.AppWindow appWindow, byte[] png, double scale = 1)
+        => SavePngAsAsync(appWindow.Id, png, scale);
 
-    /// <summary>另存为：对话框挂在 owner 这扇窗口上（长截图拼完时面板已经收了，挂在隐藏的消息窗口上）。</summary>
-    public static async Task<string?> SavePngAsAsync(Microsoft.UI.WindowId owner, byte[] png)
+    /// <summary>
+    /// 另存为：对话框挂在 owner 这扇窗口上（长截图拼完时面板已经收了，挂在隐藏的消息窗口上）。
+    /// 存的是 Format 那样的，对话框只给那一种类型（PLAN-v29 S5，同 mac）。
+    /// </summary>
+    public static async Task<string?> SavePngAsAsync(Microsoft.UI.WindowId owner, byte[] png, double scale = 1)
     {
         try
         {
+            var format = Format;
             var picker = new FileSavePicker(owner)
             {
                 SuggestedFileName = $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}",
-                DefaultFileExtension = ".png",
+                DefaultFileExtension = format.Extension,
             };
-            picker.FileTypeChoices.Add("PNG 图片", new List<string> { ".png" });
+            picker.FileTypeChoices.Add(format.TypeTitle, new List<string> { format.Extension });
             var result = await picker.PickSaveFileAsync();
             if (result is null || string.IsNullOrEmpty(result.Path))
             {
                 return null;
             }
 
-            await File.WriteAllBytesAsync(result.Path, png);
+            if (await ExportAsync(png, scale, format) is not { } data)
+            {
+                NoticeHost.Show("没能保存", "图片转不成" + format.TypeTitle, NoticeTone.Error);
+                return null;
+            }
+
+            await File.WriteAllBytesAsync(result.Path, data);
             NoticeHost.Show("已保存图片", Path.GetFileName(result.Path), NoticeTone.Normal,
                 NoticeActions.Reveal(result.Path), NoticeActions.Open(result.Path));
             return result.Path;
