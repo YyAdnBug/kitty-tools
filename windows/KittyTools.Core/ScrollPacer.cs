@@ -293,13 +293,21 @@ public sealed class ScrollPacer
         }
     }
 
+    /// <summary>
+    /// 这一帧对不上时要不要拿它重新当第一帧（PLAN-v29 S1，同 mac ScrollCapture.restarts，fd2dcd42）：还没开始滚、也还没拼上过东西时，
+    /// 画面的变化都不是滚动——被截的程序刚拿回焦点（失焦时整扇压暗的那种）、悬停高亮、重画——第一帧要是截在变之前，之后每一帧都对不上。
+    /// 开始滚了以后照旧报对不上（不悄悄丢掉开头那一屏）。
+    /// </summary>
+    public static bool Restarts(ScrollStep step, bool hasScrolled, bool stitched)
+        => step == ScrollStep.Lost && !hasScrolled && !stitched;
+
     /// <summary>和上一次拼上的那帧逐行一样（一样就不用拿去拼：整片纯色时随便哪个重叠都对得上，会凭空长出空白）。</summary>
     public static bool Same(uint[]? previous, uint[] current)
         => previous is not null && previous.AsSpan().SequenceEqual(current);
 
     /// <summary>
-    /// 拼过之后这一帧算哪种：拼上了却没长算没动；对不上但变的行不到一成（光标闪、悬停高亮）也算没动。
-    /// previous：上一次拼上的那帧每行的哈希（第一帧之前是 null）。
+    /// 拼过之后这一帧算哪种：拼上了却没长算没动；对不上但变的行不到一成（光标闪、悬停高亮）也算没动（拼接自己判断的「画面没动」
+    /// 是 ScrollCanvas.Quiet，ScrollingCapture 先看它）。previous：上一次拼上的那帧每行的哈希（第一帧之前是 null）。
     /// </summary>
     public static ScrollStep Classify(uint[]? previous, uint[] current, bool appended, int grown)
     {

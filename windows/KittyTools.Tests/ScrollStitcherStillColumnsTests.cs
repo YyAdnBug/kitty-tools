@@ -1,6 +1,8 @@
 // 长截图的容差比较只比在动的列、只让有字的行投票（照 mac 0ff55dd7「电脑上的移动端网页也接得上」）：
 // 固定侧栏旁边的页面、两边灰底留白 + 小数像素重画的移动端版式。两个场景在旧算法上都失败（侧栏：一帧都接不上；
 // 移动端：接成 191 行重叠，Python 移植比过），新算法都接成 130。
+// PLAN-v29 S1 换成 mac 的拼接（按 16 像素一段的亮度和比）以后改了页面样本、断言没动：原来每行独立的随机点、点行和空白行交替，
+// 一段的亮度和分不出哪行是哪行（侧栏那组会错接成 22 行）；现在照 mac 的 strokes 样本，一行字是竖画（上下几行连着）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -19,9 +21,14 @@ public sealed class ScrollStitcherStillColumnsTests
 
     private static uint Mix(int a, int b) => (((uint)a * 2654435761u) ^ (uint)(b * 40503)) >> 13;
 
-    /// <summary>页面第 row 行第 x 列：每 12 行里 5 行是字（随机的深色点），其余是空白行。</summary>
+    /// <summary>页面第 row 行第 x 列：每 12 行一行字，字是随机的竖画（从这一行字的第 0–3 行起、3–6 行长），其余是白。</summary>
     private static int Page(int row, int x, bool shifted)
-        => row % 12 < 5 && Mix(row, x) % 8 < 3 ? (shifted ? DarkShifted : Dark) : White;
+    {
+        var (line, within) = (row / 12, row % 12);
+        var start = (int)(Mix(line, x) % 4);
+        var length = 3 + (int)(Mix(line + 7, x) % 4);
+        return Mix(line, x + 99) % 3 == 0 && within >= start && within < start + length ? (shifted ? DarkShifted : Dark) : White;
+    }
 
     /// <summary>左边 16 列是固定侧栏（跟着屏幕行、不跟着滚），中间 32 列是页面，右边一条灰。</summary>
     private static ScrollFrame Sidebar(int offset)

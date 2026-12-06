@@ -1,4 +1,5 @@
 // 第三版第 6 批的纯函数单测：长截图拼接（整行哈希投票、上下两个方向、吸顶栏、上限）。
+// PLAN-v29 S1 换成 mac 的拼接以后改了样本、断言没动：原来每行一个纯色，mac 的纯色行不投票（整帧纯色就接不上），现在每行里每个像素都不一样。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -9,16 +10,15 @@ public sealed class ScrollStitcherTests
 {
     private const int Width = 40;
 
-    /// <summary>每行一个颜色（行号决定），方便精确检查拼接结果。</summary>
+    /// <summary>页面第 firstRow 行起的 rows 行：每行都不一样（行号决定），行里每个像素也不一样，方便精确检查拼接结果。</summary>
     private static ScrollFrame Frame(int firstRow, int rows)
     {
         var pixels = new int[Width * rows];
         for (var row = 0; row < rows; row++)
         {
-            var value = (firstRow + row) & 0xFFFFFF;
             for (var x = 0; x < Width; x++)
             {
-                pixels[row * Width + x] = unchecked((int)0xFF000000u) | (value & 0xFFFFFF);
+                pixels[row * Width + x] = unchecked((int)(0xFF000000u | ((uint)(firstRow + row) * 2654435761u ^ (uint)(x * 40503)) & 0xFFFFFFu));
             }
         }
 
