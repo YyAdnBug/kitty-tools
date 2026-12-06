@@ -318,6 +318,32 @@ public sealed class FeedbackLinkTests
         Assert.IsFalse(url.Contains(' ') || url.Contains('\n'));
     }
 
+    /// <summary>R126：环境信息、闪退后的反馈页（mac AboutTab.environment / feedbackURL，e772f475）。</summary>
+    [TestMethod]
+    public void EnvironmentAndCrashIssue()
+    {
+        var environment = FeedbackLink.Environment("0.6.0", "x64", "Release", "Windows 11 10.0.26100", "zh-CN",
+            new[] { "clipboard", "snippets", "launcher" }, Array.Empty<string>());
+        Assert.AreEqual(
+            "版本：Kitty Tools 0.6.0（Windows x64，Release）\n系统：Windows 11 10.0.26100\n语言：zh-CN\n功能：clipboard, snippets, launcher\n插件：-",
+            environment);
+
+        var plain = Uri.UnescapeDataString(FeedbackLink.IssueUrl("0.6.0", environment));
+        StringAssert.Contains(plain, "title=[Windows 0.6.0] &");
+        StringAssert.Contains(plain, "功能：clipboard, snippets, launcher");
+        Assert.IsFalse(plain.Contains("闪退："));
+
+        var frames = Enumerable.Range(0, 80).Select(i => $"KittyTools!Frame{i} + 0x{i:x4}  调用栈里的一帧").ToList();
+        var url = FeedbackLink.IssueUrl("0.6.0", environment, new FeedbackLink.Crash("System.NullReferenceException", "0.5.0", frames));
+        Assert.IsTrue(url.Length <= FeedbackLink.MaxUrlLength, "帧从后往前砍到上限以内");
+        Assert.IsFalse(url.Contains('+'), "+ 要编成 %2B，GitHub 会把它当空格");
+        var decoded = Uri.UnescapeDataString(url);
+        StringAssert.Contains(decoded, "title=[Windows 0.6.0] System.NullReferenceException&");
+        StringAssert.Contains(decoded, "闪退：System.NullReferenceException，版本 0.5.0");
+        StringAssert.Contains(decoded, "KittyTools!Frame0 + 0x0000");
+        Assert.IsFalse(decoded.Contains("KittyTools!Frame79 "), "最后的帧先砍");
+    }
+
     [TestMethod]
     public void WindowsTenBelowBuild22000()
     {
