@@ -506,9 +506,6 @@ internal sealed class TranslateCoordinator
         return joinLines ? OcrText.JoiningLines(text, "\n\n") : text;
     }
 
-    /// <summary>截图翻译原位覆盖（PLAN-v16 S1）：整段原文定一次方向（不接行、不用单词模式），各段用同一个方向。</summary>
-    internal static TranslateRequest PlanRequest(string text) => PlanFor(Preprocess(text, joinLines: false), wordMode: false).Request;
-
     /// <summary>按浮窗上选的源 / 目标（全局记住的）和检测结果定这次的请求；wordMode：单个词时让大模型按词典格式回答。</summary>
     private static (TranslateRequest Request, Lang? Detected, Lang? FixedSource, Lang? AbandonedTarget) PlanFor(
         string text, bool wordMode)

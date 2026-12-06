@@ -1,6 +1,8 @@
 // 截图翻译原位覆盖的像素那一半（照 mac ScreenshotOverlay 的 Pixels / Snapshot / TileModes，纯函数配单测）：
 // BGRA 各 8 位、不透明（截图）的一块像素；坐标按左下原点（和覆盖层的几何一致），读写时换行号。
 // 去字（只换字的像素，用左右上下最近的非字像素插值补）、每小块的底色、每行的基线、行内代码块、段框外一圈的底色都在这里。
+// PLAN-v29 T2（mac PR #69：876ffa2b、4f18e987）加了分段前收拾行、切段用的那几个像素判断：墨迹高度、左边的图标、行首图标和
+// 行尾角标、左右边界对到字上、横贯的分隔线；去字的门槛在深底暗字时自适应，isBlank 不许跨过竖直边框。
 namespace KittyTools.Core;
 
 public sealed class OverlayPixels
@@ -177,6 +179,26 @@ public sealed class OverlayPixels
         }
 
         var modes = original.Tiles(x0, x1, y0, y1, lineHeight);
+        // 深底暗灰的小字（深色侧栏的「No saved views」）和底只差不到 0.16：原文框里最浓的像素差在 0.08–0.30 之间时，
+        // 这一段的门槛降到它的 0.45 倍（不低于 0.075），不然擦不干净留残影（mac PR #69）
+        var threshold = ScreenshotOverlay.InkLimit;
+        if (sampling is { } measured)
+        {
+            double strongest = 0;
+            for (var y = Math.Max(y0, Down(measured.MinY)); y < Math.Min(y1, Up(measured.MaxY)); y += 2)
+            {
+                for (var x = Math.Max(x0, Down(measured.MinX)); x < Math.Min(x1, Up(measured.MaxX)); x += 2)
+                {
+                    strongest = Math.Max(strongest, original.Color(x, y).Distance(modes.At(x, y)));
+                }
+            }
+
+            if (strongest is > 0.08 and < 0.30)
+            {
+                threshold = Math.Max(0.075, Math.Min(threshold, strongest * 0.45));
+            }
+        }
+
         var ink = new bool[w * h];
         var samples = new List<(double, OverlayRgb)>();
         for (var y = y0; y < y1; y++)
@@ -186,7 +208,7 @@ public sealed class OverlayPixels
                 var color = original.Color(x, y);
                 var local = modes.At(x, y);
                 var distance = color.Distance(local);
-                if (distance > ScreenshotOverlay.InkLimit)
+                if (distance > threshold)
                 {
                     ink[(y - y0) * w + (x - x0)] = true;
                     if (local.Distance(background) < 0.06 && sampling is { } source && source.Contains(x, y))
@@ -201,7 +223,7 @@ public sealed class OverlayPixels
             }
         }
 
-        var radius = Math.Max(1, Round(lineHeight * 0.06));
+        var radius = Math.Max(1, Round(lineHeight * 0.04));
         var mask = Dilate(ink, w, h, radius);
         // 字在一块色块里（底色和段外面的不一样）时，原文框外面和段外底色一样的像素不是字（mac 43931601：按钮周围晕开一圈）
         if (outside is { } around && around.Distance(background) > 0.12 && sampling is { } own)
@@ -588,6 +610,8 @@ public sealed class OverlayPixels
     /// <summary>
     /// 这块（除去 except 那块）是不是空的（PLAN-v18 S8 / mac isBlank）：每隔 2 像素看一个，和底色差过 0.12 的不到 3%。
     /// 译文伸出原文的地方要先问它：图标、色点、开关不是字、识字框看不见，排过去去字会把它们擦掉。
+    /// 还不能跨过竖直的边框（mac PR #69）：弹窗、卡片 1 像素的描边占不到 3%，所以每一列都查（隔列会漏掉奇数列上的线），
+    /// 一列（除去 except）四分之三以上的高度不是底色（差过 0.055）就算撞到边框。
     /// </summary>
     public bool IsBlank(OverlayRect area, OverlayRect except, OverlayRgb background)
     {
@@ -602,24 +626,500 @@ public sealed class OverlayPixels
 
         var total = 0;
         var inked = 0;
-        for (var y = y0; y < y1; y += 2)
+        var columnSamples = Math.Max(1, (y1 - y0 + 1) / 2);
+        for (var x = x0; x < x1; x++)
         {
-            for (var x = x0; x < x1; x += 2)
+            var counts = (x - x0) % 2 == 0;
+            var looked = 0;
+            var border = 0;
+            for (var y = y0; y < y1; y += 2)
             {
                 if (except.Contains(x, y))
                 {
                     continue;
                 }
 
-                total++;
-                if (Color(x, y).Distance(background) > 0.12)
+                looked++;
+                var distance = Color(x, y).Distance(background);
+                if (counts)
                 {
-                    inked++;
+                    total++;
+                    if (distance > 0.12)
+                    {
+                        inked++;
+                    }
                 }
+
+                if (distance > 0.055)
+                {
+                    border++;
+                }
+            }
+
+            if (looked >= Math.Max(4, columnSamples / 2) && border * 100 >= looked * 75)
+            {
+                return false;
             }
         }
 
         return inked * 100 <= total * 3;
+    }
+
+    // ---- 分段前收拾行、切段用的像素判断（mac PR #69：876ffa2b，4f18e987 修正）
+
+    /// <summary>单行字框里墨迹（和底色差过 0.16）的竖直范围：高度和中线（不含识字框上下的余量）；墨迹不到框高的 35% 时 null。</summary>
+    public (double Height, double MidY)? InkMetrics(OverlayRect box, OverlayRgb background)
+    {
+        var x0 = Math.Max(0, Down(box.MinX));
+        var x1 = Math.Min(Width, Up(box.MaxX));
+        var y0 = Math.Max(0, Down(box.MinY));
+        var y1 = Math.Min(Height, Up(box.MaxY));
+        if (x1 <= x0 || y1 <= y0)
+        {
+            return null;
+        }
+
+        var low = y1;
+        var high = y0 - 1;
+        var step = Math.Max(1, (x1 - x0) / 80);
+        for (var y = y0; y < y1; y++)
+        {
+            for (var x = x0; x < x1; x += step)
+            {
+                if (Color(x, y).Distance(background) > ScreenshotOverlay.InkLimit)
+                {
+                    low = Math.Min(low, y);
+                    high = Math.Max(high, y);
+                    break;
+                }
+            }
+        }
+
+        if (high < low)
+        {
+            return null;
+        }
+
+        var height = high - low + 1.0;
+        return height >= box.Height * 0.35 ? (height, (low + high) / 2.0 + 0.5) : null;
+    }
+
+    /// <summary>
+    /// 字框左边紧挨着有没有一个单独的图标（侧栏菜单项左边那列）：左边 2.2 个行高里有不是底色的像素，而且那一列在框的上下外面是底色；
+    /// 弹窗、卡片的竖直边框会上下贯穿出去，不算图标。
+    /// </summary>
+    public bool HasLeadingIcon(OverlayRect box, double lineHeight, OverlayRgb background)
+    {
+        var x0 = Math.Max(0, Down(box.MinX - lineHeight * 2.2));
+        var x1 = Math.Min(Width, Up(box.MinX - Math.Max(2, lineHeight * 0.15)));
+        var y0 = Math.Max(0, Down(box.MinY - lineHeight * 0.15));
+        var y1 = Math.Min(Height, Up(box.MaxY + lineHeight * 0.15));
+        if (x1 - x0 < 4 || y1 - y0 < 4)
+        {
+            return false;
+        }
+
+        var reach = Math.Max(3, (int)(lineHeight * 0.25));
+        var above = Math.Min(Height - 1, y1 + reach);
+        var below = Math.Max(0, y0 - reach);
+        var total = 0;
+        var inked = 0;
+        var isolated = false;
+        for (var x = x0; x < x1; x += 2)
+        {
+            var column = 0;
+            for (var y = y0; y < y1; y += 2)
+            {
+                total++;
+                if (Color(x, y).Distance(background) > 0.10)
+                {
+                    inked++;
+                    column++;
+                }
+            }
+
+            if (column > 0 && !(Color(x, above).Distance(background) > 0.06 && Color(x, below).Distance(background) > 0.06))
+            {
+                isolated = true;
+            }
+        }
+
+        return isolated && inked >= 4 && inked * 1000 >= total * 12 && inked * 100 <= total * 80;
+    }
+
+    /// <summary>这一列（隔一行看一个）有没有和底色差过 limit 的像素。</summary>
+    private bool Busy(int x, int y0, int y1, OverlayRgb background, double limit)
+    {
+        for (var y = y0; y < y1; y += 2)
+        {
+            if (Color(x, y).Distance(background) > limit)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>这一列有没有正文颜色的笔画（和底色差过 0.12、和字色差不到 0.28）。</summary>
+    private bool HasInkColumn(int x, int y0, int y1, OverlayRgb background, OverlayRgb ink)
+    {
+        for (var y = y0; y < y1; y += 2)
+        {
+            var color = Color(x, y);
+            if (color.Distance(background) > 0.12 && color.Distance(ink) < 0.28)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 剥掉行首的图标之后，从 startX 往右跳过第一团像素（图标）和它后面的空，交回正文第一个字的左边（留 1 像素）；
+    /// 2.5 个行高里找不到清楚的空就 null。
+    /// </summary>
+    public double? SkipLeadingGlyph(OverlayRect box, double startX, OverlayRgb background)
+    {
+        var x0 = Math.Max(0, Down(startX));
+        var x1 = Math.Min(Width, Up(box.MaxX));
+        var y0 = Math.Max(0, Down(box.MinY));
+        var y1 = Math.Min(Height, Up(box.MaxY));
+        if (x1 - x0 < 8 || y1 <= y0)
+        {
+            return null;
+        }
+
+        var limit = Math.Min(x1, x0 + Round(box.Height * 2.5));
+        var x = x0;
+        while (x < limit && !Busy(x, y0, y1, background, 0.10))
+        {
+            x++;
+        }
+
+        if (x >= limit)
+        {
+            return null;
+        }
+
+        while (x < limit && Busy(x, y0, y1, background, 0.10))
+        {
+            x++;
+        }
+
+        var gapStart = x;
+        while (x < limit && !Busy(x, y0, y1, background, 0.10))
+        {
+            x++;
+        }
+
+        if (x >= limit || x - gapStart < Math.Max(2, (int)(box.Height * 0.12)))
+        {
+            return null;
+        }
+
+        return Math.Max(gapStart + 1, x - 1);
+    }
+
+    /// <summary>
+    /// 框的左边误包进了一个异色的图标（绿色 PR 图标、灰色折叠钮）：从左往右按空隙切成几团，第一团像图标那么宽、和第二团隔着明显的空、
+    /// 而且几乎没有正文的颜色（同色的首字母「I am」、正文边上抗锯齿的灰边不算），就交回正文第一团的左边；不然 null。
+    /// </summary>
+    public double? TrimLeadingForeignColor(OverlayRect box, OverlayRgb background, OverlayRgb ink)
+    {
+        var x0 = Math.Max(0, Down(box.MinX));
+        var x1 = Math.Min(Width, Up(box.MaxX));
+        var y0 = Math.Max(0, Down(box.MinY));
+        var y1 = Math.Min(Height, Up(box.MaxY));
+        if (x1 - x0 < 12 || y1 <= y0)
+        {
+            return null;
+        }
+
+        var limit = Math.Min(x1, x0 + Round(box.Height * 2.6));
+        var bridge = Math.Max(2, Round(box.Height * 0.08));
+        var minimumGap = Math.Max(4, Round(box.Height * 0.16));
+        var widestIcon = Round(box.Height * 1.8);
+        var clusters = new List<(int Start, int End, int Busy, int Ink)>();
+        (int Start, int End, int Busy, int Ink)? current = null;
+        var empty = 0;
+        for (var x = x0; x < limit; x++)
+        {
+            var busy = 0;
+            var same = 0;
+            for (var y = y0; y < y1; y += 2)
+            {
+                var color = Color(x, y);
+                if (color.Distance(background) <= 0.08)
+                {
+                    continue;
+                }
+
+                busy++;
+                if (color.Distance(ink) <= 0.28)
+                {
+                    same++;
+                }
+            }
+
+            if (busy > 0)
+            {
+                empty = 0;
+                current = current is { } growing
+                    ? (growing.Start, x, growing.Busy + busy, growing.Ink + same)
+                    : (x, x, busy, same);
+            }
+            else if (current is { } closing && ++empty > bridge)
+            {
+                clusters.Add(closing);
+                current = null;
+                if (clusters.Count >= 2)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (current is { } last)
+        {
+            clusters.Add(last);
+        }
+
+        if (clusters.Count < 2)
+        {
+            return null;
+        }
+
+        var (first, second) = (clusters[0], clusters[1]);
+        if (second.Start - first.End - 1 < minimumGap || first.End - first.Start + 1 > widestIcon ||
+            first.Ink * 100 >= first.Busy * 25 || second.Ink <= 0)
+        {
+            return null;
+        }
+
+        return Math.Max(first.End + 2, second.Start - 1);
+    }
+
+    /// <summary>
+    /// 行尾单独的一团（计数角标「Needs your review 0」）：从右往左跳过末尾那一团，左边隔着至少 minGap 的空时，交回正文最后一笔的右边
+    /// 和那一团的列范围；不然 null。
+    /// </summary>
+    public (double TextEnd, int BadgeLeft, int BadgeRight)? TrimTrailingCluster(OverlayRect box, OverlayRgb background, double minGap)
+    {
+        var x0 = Math.Max(0, Down(box.MinX));
+        var x1 = Math.Min(Width, Up(box.MaxX));
+        var y0 = Math.Max(0, Down(box.MinY));
+        var y1 = Math.Min(Height, Up(box.MaxY));
+        if (x1 - x0 < 12 || y1 <= y0)
+        {
+            return null;
+        }
+
+        var limit = Math.Max(x0, x1 - Round(box.Height * 3.5));
+        var x = x1 - 1;
+        while (x > limit && !Busy(x, y0, y1, background, 0.05))
+        {
+            x--;
+        }
+
+        if (x <= limit)
+        {
+            return null;
+        }
+
+        var badgeRight = x;
+        var badgeLeft = x;
+        var empty = 0;
+        // 胶囊里面可以有一两列的细空
+        var breakAt = Math.Max(3, Round(minGap));
+        while (x > limit)
+        {
+            if (Busy(x, y0, y1, background, 0.05))
+            {
+                empty = 0;
+                badgeLeft = x;
+            }
+            else if (++empty >= breakAt)
+            {
+                break;
+            }
+
+            x--;
+        }
+
+        if (empty < breakAt)
+        {
+            return null;
+        }
+
+        while (x > x0 && !Busy(x, y0, y1, background, 0.05))
+        {
+            x--;
+        }
+
+        if (x <= x0 || badgeLeft - x < minGap)
+        {
+            return null;
+        }
+
+        return (Math.Min(badgeLeft - 2, x + 2), badgeLeft, badgeRight);
+    }
+
+    /// <summary>
+    /// 这几列是不是一个填了色的胶囊 / 圆点（行尾的计数角标）：不比高窄多少，非底色那几行的上四分之一、正中、下四分之一三条横线都 85% 以上填满。
+    /// 光秃秃的数字过不去：「1」太窄，「10」「15」中间那几条横线上有空；只看占比分不开，1 倍小字的抗锯齿会把整个字框染上。
+    /// </summary>
+    public bool IsCapsule(int left, int right, OverlayRect box, OverlayRgb background)
+    {
+        var x0 = Math.Max(0, left);
+        var x1 = Math.Min(Width - 1, right);
+        var y0 = Math.Max(0, Down(box.MinY));
+        var y1 = Math.Min(Height, Up(box.MaxY));
+        if (x1 < x0 || y1 <= y0)
+        {
+            return false;
+        }
+
+        bool Filled(int x, int y) => Color(x, y).Distance(background) > 0.05;
+        int Hits(int y)
+        {
+            var hits = 0;
+            for (var x = x0; x <= x1; x++)
+            {
+                hits += Filled(x, y) ? 1 : 0;
+            }
+
+            return hits;
+        }
+
+        var low = -1;
+        var high = -1;
+        for (var y = y0; y < y1; y++)
+        {
+            if (Hits(y) > 0)
+            {
+                low = low < 0 ? y : low;
+                high = y;
+            }
+        }
+
+        var width = x1 - x0 + 1;
+        if (low < 0 || high <= low || width < 0.8 * (high - low + 1))
+        {
+            return false;
+        }
+
+        return new[] { 0.25, 0.5, 0.75 }.All(fraction => Hits(low + Round((high - low) * fraction)) >= 0.85 * width);
+    }
+
+    /// <summary>右边界切在同色的字上（「Awaiting approval」漏出「roval」）：顺着同色的笔画往右补到一段空（最多 maxStep）。</summary>
+    public double ExtendRightThroughText(double rightX, double minY, double maxY, double maxStep, OverlayRgb background, OverlayRgb ink)
+    {
+        var start = Math.Min(Width - 1, Math.Max(0, Round(rightX)));
+        var limit = Math.Min(Width - 1, start + Round(maxStep));
+        var y0 = Math.Max(0, Down(minY));
+        var y1 = Math.Min(Height, Up(maxY));
+        if (limit <= start || y1 <= y0)
+        {
+            return rightX;
+        }
+
+        // 边上确实压着同色的笔画才往外补：不然会无故撞到右边的图标
+        if (!HasInkColumn(start, y0, y1, background, ink) && !HasInkColumn(start + 1, y0, y1, background, ink))
+        {
+            return rightX;
+        }
+
+        var wordBreak = Math.Max(4, Round((maxY - minY) * 0.22));
+        var last = start;
+        var empty = 0;
+        for (var x = start; x <= limit; x++)
+        {
+            if (HasInkColumn(x, y0, y1, background, ink))
+            {
+                last = x;
+                empty = 0;
+            }
+            else if (++empty >= wordBreak)
+            {
+                break;
+            }
+        }
+
+        return Math.Min(Width, last + 2);
+    }
+
+    /// <summary>左边界切在同色的字上（首字母「N」被切掉半个）：顺着同色的笔画往左补到一段空（最多 maxStep）。</summary>
+    public double ExtendLeftThroughText(double leftX, double minY, double maxY, double maxStep, OverlayRgb background, OverlayRgb ink)
+    {
+        var start = Math.Min(Width - 1, Math.Max(0, Round(leftX)));
+        var limit = Math.Max(0, start - Round(maxStep));
+        var y0 = Math.Max(0, Down(minY));
+        var y1 = Math.Min(Height, Up(maxY));
+        if (start <= limit || y1 <= y0)
+        {
+            return leftX;
+        }
+
+        if (!HasInkColumn(start, y0, y1, background, ink) && !HasInkColumn(start - 1, y0, y1, background, ink))
+        {
+            return leftX;
+        }
+
+        var first = start;
+        var empty = 0;
+        for (var x = start; x >= limit; x--)
+        {
+            if (HasInkColumn(x, y0, y1, background, ink))
+            {
+                first = x;
+                empty = 0;
+            }
+            else if (++empty >= 3)
+            {
+                break;
+            }
+        }
+
+        return Math.Max(0, first - 2);
+    }
+
+    /// <summary>上下两行（upper 在上）之间的空里有没有一条横贯的分隔线：某一排七成以上不是底色（差过 0.035）。</summary>
+    public bool HasHorizontalSeparator(OverlayRect upper, OverlayRect lower, OverlayRgb background)
+    {
+        var top = Math.Min(Height, Down(upper.MinY));
+        var bottom = Math.Max(0, Up(lower.MaxY));
+        if (top - bottom < 2)
+        {
+            return false;
+        }
+
+        var x0 = Math.Max(0, Down(Math.Min(upper.MinX, lower.MinX)));
+        var x1 = Math.Min(Width, Up(Math.Max(upper.MaxX, lower.MaxX)));
+        if (x1 - x0 < 20)
+        {
+            return false;
+        }
+
+        var step = Math.Max(1, (x1 - x0) / 40);
+        for (var y = bottom; y < top; y++)
+        {
+            var total = 0;
+            var busy = 0;
+            for (var x = x0; x < x1; x += step)
+            {
+                total++;
+                busy += Color(x, y).Distance(background) > 0.035 ? 1 : 0;
+            }
+
+            if (total > 0 && busy * 100 >= total * 70)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

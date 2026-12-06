@@ -5,10 +5,15 @@
 // 对齐复查 R103 加了 mac PR #25 的两组样图（照 mac ScreenshotPopoverTests、ScreenshotReadingTests 的坐标画）：带标题、「New」标签、
 // 正文、按钮的气泡（1 倍 / 150 % / 2 倍：分 4 段、标签和按钮居中、描边不动、译后识字认得出），四段英文文章（1 倍 / 2 倍：全排进图、字号）。
 // 分段一律走截图翻译那条路（ScreenshotOverlay.Prepare），报告里写每段的容器和排出来的字号。
+// PLAN-v29 T2 加了四组（照 mac ScreenshotLayoutBenchmarkTests 的坐标画，876ffa2b / 4f18e987）：GitHub 的 PR 列表（过滤项各成一段、标题不吞说明、
+// 绿色图标擦不掉）、侧栏（带图标的菜单项各成一段、字号克制）、数字和短词（不当图标 / 角标剥掉，胶囊里的计数剥出来），
+// 和 Windows 自己加的界面字号（Segoe UI 9 pt 的设置行翻出来和 Microsoft YaHei UI 9 pt 一样大，1 / 1.5 / 2 倍）。
+using System.Numerics;
 using System.Text;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Windows.Graphics.DirectX;
 using Windows.UI;
@@ -197,7 +202,7 @@ internal static class OverlayTranslateProbe
             }
 
             // 文章（对齐复查 R103，照 mac ScreenshotReadingTests）：深底灰字 16 号的四段英文译成中文，1 倍、2 倍；
-            // 全部排进图里，字号按大写字高还原（mac 的同一张图约 20 像素 / 点）
+            // 全部排进图里，字号按墨迹高度和原文的字形高度还原（PLAN-v29 T2 / mac PR #69：和原文 16 号差不多大，原来按大写字高放大到 21–22）
             foreach (var scale in new[] { 1.0, 2.0 })
             {
                 var name = $"article-{scale:0.#}x";
@@ -214,7 +219,182 @@ internal static class OverlayTranslateProbe
                 var spans = LaidOut(bgra, width, height, segments, translations, scale);
                 ReportSizes(report, spans, scale);
                 Check(after is not null && leftovers.Count == 0, $"{name}：全部排进图里（放不下 {leftovers.Count} 段）");
-                Check(spans.Count > 0 && spans.All(span => span.FontSize / scale is >= 16 and <= 24), $"{name}：中文字号 16–24 点（原文 16 号）");
+                // 不过时先看上面的「识字行高」「排出来的字号」：多半是 Core 写错了或者 Windows 识字的行框和预想的不一样，别直接放宽
+                Check(spans.Count > 0 && spans.All(span => span.FontSize / scale is >= 14 and <= 20), $"{name}：中文字号 14–20 点（原文 16 号）");
+                if (after is not null)
+                {
+                    await SavePngAsync(after, width, height, Path.Combine(directory, $"{name}-after.png"));
+                }
+            }
+
+            // PLAN-v29 T2 加的四组（坐标照 mac ScreenshotLayoutBenchmarkTests 画，mac 那边是 Vision、这边是 Windows 识字，门槛照 mac 搬；
+            // 不过的话先看报告里的段：是 Windows 识字本身分不开 / 读错，就记进 MAC-DIFF、改这里的期望并写明原因）
+            // ① GitHub 的 PR 列表：顶上一排过滤项各成一段、白色标题不吞灰色说明、左边的绿色 PR 图标擦不掉
+            {
+                const float h = 320;
+                var gray = Rgb(139, 148, 158);
+                var green = Rgb(63, 185, 80);
+                var filters = new (string Title, float X)[] { ("Author", 540), ("Label", 650), ("Projects", 755), ("Milestones", 885) };
+                var items = new (float Y, string Title, string Meta)[]
+                {
+                    (232, "FIX: Coalesce startup pruning across sessions", "#86 · sleepinginsummer opened 17 hours ago"),
+                    (156, "fix: inherit the file's line endings in insert and replace", "#85 · mystery4f opened yesterday"),
+                    (80, "FIX: Refresh codemode tool definitions on input, before the system prompt is built", "#84 · chrisgoddard opened 4 days ago"),
+                };
+                var (bgra, width, height) = Paint(1024, h, 1, Rgb(13, 17, 23), ds =>
+                {
+                    foreach (var (title, x) in filters)
+                    {
+                        Label(ds, h, title, x, 288, 16, false, gray);
+                        var tip = x + title.Length * 9.5f;
+                        using var arrow = CanvasGeometry.CreatePolygon(ds, new[] { new Vector2(tip + 14, h - 297), new Vector2(tip + 22, h - 297), new Vector2(tip + 18, h - 292) });
+                        ds.FillGeometry(arrow, gray);
+                    }
+
+                    foreach (var (y, title, meta) in items)
+                    {
+                        ds.FillRectangle(36, h - (y + 35), 960, 1, Rgb(48, 54, 61));
+                        ds.DrawCircle(new Vector2(60.5f, h - (y + 10.5f)), 2.5f, green, 2.2f);
+                        ds.DrawCircle(new Vector2(68.5f, h - (y + 2.5f)), 2.5f, green, 2.2f);
+                        ds.DrawLine(new Vector2(60.5f, h - (y + 8)), new Vector2(60.5f, h - (y - 1)), green, 2.2f);
+                        Label(ds, h, title, 84, y, 18, true, Rgb(230, 237, 243));
+                        Label(ds, h, meta, 84, y - 24, 13, false, gray);
+                    }
+                });
+                await SavePngAsync(bgra, width, height, Path.Combine(directory, "pr-list-before.png"));
+                var (_, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: false);
+                var segments = await Task.Run(() => ScreenshotOverlay.Prepare(lines, new OverlayPixels(bgra, width, height, width * 4)));
+                ReportSegments(report, segments);
+                Check(segments.Count >= 10, $"PR 列表：过滤项、标题、说明各成一段（{segments.Count} 段，至少 10）");
+                Check(!segments.Any(segment => segment.Text.Contains("Author", StringComparison.Ordinal) && segment.Text.Contains("Label", StringComparison.Ordinal)),
+                    "PR 列表：过滤项不粘成一段");
+                Check(!segments.Any(segment => segment.Text.Contains("Refresh codemode", StringComparison.Ordinal) && segment.Text.Contains("#84", StringComparison.Ordinal)),
+                    "PR 列表：标题不吞下面的说明");
+                var translations = segments.Select(segment => PrListTranslation(segment.Text)).ToList();
+                var (after, _) = await Task.Run(() => ScreenshotTranslator.Render(bgra, width, height, segments, translations, 2));
+                Check(after is not null, "PR 列表：合成出图");
+                if (after is not null)
+                {
+                    await SavePngAsync(after, width, height, Path.Combine(directory, "pr-list-after.png"));
+                    static bool Green(byte r, byte g, byte b) => g > 120 && g > r + 40 && g > b + 30;
+                    foreach (var (y, _, _) in items)
+                    {
+                        var before = CountPixels(bgra, width, height, 56, y - 2, 16, 18, Green);
+                        var kept = CountPixels(after, width, height, 56, y - 2, 16, 18, Green);
+                        Check(kept * 10 >= before * 7, $"PR 列表：y={y} 的绿色图标留着（{kept}/{before} 个绿像素）");
+                    }
+                }
+            }
+
+            // ② GitHub 侧栏：左边一列图标的菜单项各成一段（前四个不并成一段）、全排进图、字号克制、图标擦不掉
+            {
+                const float h = 620;
+                var gray = Rgb(139, 148, 158);
+                var items = new (float Y, string Title)[]
+                {
+                    (562, "Pull requests"), (498, "Authored by me"), (434, "Assigned to me"), (370, "Involves me"),
+                    (306, "Review requests"), (178, "Milestones"), (114, "Labels"), (50, "Stacks"),
+                };
+                var (bgra, width, height) = Paint(352, h, 1, Rgb(13, 17, 23), ds =>
+                {
+                    ds.FillRectangle(18, h - 600, 334, 56, Rgb(31, 36, 44));
+                    ds.FillRectangle(0, h - 250, 352, 2, Rgb(48, 54, 61));
+                    foreach (var (y, title) in items)
+                    {
+                        ds.DrawRectangle(38, h - (y + 20), 20, 18, gray, 2.5f);
+                        Label(ds, h, title, 82, y, 24, false, Rgb(230, 237, 243));
+                    }
+                });
+                await SavePngAsync(bgra, width, height, Path.Combine(directory, "sidebar-before.png"));
+                var (_, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: false);
+                var segments = await Task.Run(() => ScreenshotOverlay.Prepare(lines, new OverlayPixels(bgra, width, height, width * 4)));
+                ReportSegments(report, segments);
+                Check(segments.Count == 8, $"侧栏：8 个菜单项各成一段（{segments.Count}）");
+                Check(!segments.Any(segment => segment.Text.Contains("Pull requests", StringComparison.Ordinal) && segment.Text.Contains("Authored", StringComparison.Ordinal)),
+                    "侧栏：前几项不并成一段");
+                var names = new[] { "拉取请求", "由我创建", "分配给我", "涉及我", "审查请求", "里程碑", "标签", "堆栈" };
+                var translations = segments.Select((segment, index) => index < names.Length ? names[index] : segment.Text).ToList();
+                var layout = ScreenshotOverlay.Layout(segments, translations, width, height, new ScreenshotTranslator.Win2DMeasure(CanvasDevice.GetSharedDevice()), 2);
+                ReportSizes(report, layout.Spans, 1);
+                Check(layout.Leftovers.Count == 0 && layout.Spans.Count == 8, $"侧栏：全排进图（排了 {layout.Spans.Count} 段，放不下 {layout.Leftovers.Count} 段）");
+                Check(layout.Spans.All(span => span.FontSize is >= 17 and <= 29), "侧栏：中文字号 17–29 像素（原文 24 像素，不暴涨到 40）");
+                var (after, _) = await Task.Run(() => ScreenshotTranslator.Render(bgra, width, height, segments, translations, 2));
+                Check(after is not null, "侧栏：合成出图");
+                if (after is not null)
+                {
+                    await SavePngAsync(after, width, height, Path.Combine(directory, "sidebar-after.png"));
+                    static bool Light(byte r, byte g, byte b) => r > 80 && g > 80 && b > 80;
+                    foreach (var (y, title) in items)
+                    {
+                        var before = CountPixels(bgra, width, height, 34, y - 2, 28, 28, Light);
+                        var kept = CountPixels(after, width, height, 34, y - 2, 28, 28, Light);
+                        Check(kept * 10 >= before * 7, $"侧栏：「{title}」的图标留着（{kept}/{before} 个亮像素）");
+                    }
+                }
+            }
+
+            // ③ 数字和短词（mac 4f18e987）：「macOS 15」「instead of 3」的数字、「We will」的 We、「40%」不当图标 / 角标剥掉；
+            // 灰底胶囊里的计数 0 剥出来留在图上
+            {
+                const float h = 360;
+                var ink = Rgb(26, 26, 26);
+                var rows = new[]
+                {
+                    "Upgrade to macOS 15", "Send renewal reminders 7 days ahead instead of 3",
+                    "We will release the redesigned flow next week.", "40% faster setup for new users.",
+                };
+                var (bgra, width, height) = Paint(760, h, 1, Rgb(255, 255, 255), ds =>
+                {
+                    for (var index = 0; index < rows.Length; index++)
+                    {
+                        Label(ds, h, rows[index], 40, 310 - index * 52, 26, false, ink);
+                    }
+
+                    Label(ds, h, "Needs your review", 40, 82, 26, false, ink);
+                    ds.FillRoundedRectangle(new Windows.Foundation.Rect(300, h - 108, 40, 34), 17, 17, Rgb(214, 219, 224));
+                    Label(ds, h, "0", 312, 82, 26, false, ink);
+                });
+                await SavePngAsync(bgra, width, height, Path.Combine(directory, "numbers-before.png"));
+                var (_, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: false);
+                var texts = (await Task.Run(() => ScreenshotOverlay.Prepare(lines, new OverlayPixels(bgra, width, height, width * 4))))
+                    .Select(segment => segment.Text).ToList();
+                var joined = string.Join(" | ", texts);
+                report.Append($"  段：{joined}").Append('\n');
+                foreach (var kept in new[] { "macOS 15", "instead of 3", "We will", "40%" })
+                {
+                    Check(joined.Contains(kept, StringComparison.Ordinal), $"数字和短词：「{kept}」没被剥掉");
+                }
+
+                Check(texts.Any(text => text.EndsWith("Needs your review", StringComparison.Ordinal)), "数字和短词：胶囊里的 0 剥出来了");
+            }
+
+            // ④ 界面字号（Windows 自己加的，对应 mac「13 pt 的界面正文翻出来和系统中文界面一样大」）：Segoe UI 9 pt（12 DIP）的三行设置，
+            // 1 倍、150 %、2 倍；中文应该和 Microsoft YaHei UI 9 pt 一样大，按 DIP 算落在 10.5–13.5（12 上下留一点识字和抗锯齿的误差）
+            foreach (var scale in new[] { 1.0, 1.5, 2.0 })
+            {
+                const float h = 160;
+                var name = $"ui-size-{scale:0.#}x";
+                var settings = new[] { "Show the tray icon", "Start with Windows", "Check for updates automatically" };
+                var (bgra, width, height) = Paint(420, h, scale, Rgb(243, 243, 243), ds =>
+                {
+                    for (var index = 0; index < settings.Length; index++)
+                    {
+                        Label(ds, h, settings[index], 24, 120 - index * 40, 12, false, Rgb(27, 27, 27), "Segoe UI");
+                    }
+                });
+                await SavePngAsync(bgra, width, height, Path.Combine(directory, $"{name}-before.png"));
+                var (_, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: false);
+                var segments = await Task.Run(() => ScreenshotOverlay.Prepare(lines, new OverlayPixels(bgra, width, height, width * 4)));
+                ReportSegments(report, segments);
+                Check(segments.Count == 3, $"{name}：三行设置各成一段（{segments.Count}）");
+                var translations = segments.Select(segment => segment.Text.StartsWith("Show", StringComparison.Ordinal) ? "显示托盘图标"
+                    : segment.Text.StartsWith("Start", StringComparison.Ordinal) ? "开机时启动" : "自动检查更新").ToList();
+                var (after, leftovers) = await Task.Run(() => ScreenshotTranslator.Render(bgra, width, height, segments, translations, scale));
+                var spans = LaidOut(bgra, width, height, segments, translations, scale);
+                ReportSizes(report, spans, scale);
+                Check(after is not null && leftovers.Count == 0 && spans.Count == 3, $"{name}：全排进图（放不下 {leftovers.Count} 段）");
+                Check(spans.Count > 0 && spans.All(span => span.FontSize / scale is >= 10.5 and <= 13.5),
+                    $"{name}：中文 10.5–13.5 DIP（和 Microsoft YaHei UI 9 pt 一样大）");
                 if (after is not null)
                 {
                     await SavePngAsync(after, width, height, Path.Combine(directory, $"{name}-after.png"));
@@ -354,11 +534,12 @@ internal static class OverlayTranslateProbe
     private static Color Rgb(byte red, byte green, byte blue) => Color.FromArgb(255, red, green, blue);
 
     /// <summary>按基线画一行字（点、原点左下，同 mac 的 CTLineDraw）：等行距排版，基线在行顶下 1.6 个字号。</summary>
-    private static void Label(CanvasDrawingSession ds, float canvasHeight, string text, float x, float baseline, float size, bool bold, Color color)
+    private static void Label(
+        CanvasDrawingSession ds, float canvasHeight, string text, float x, float baseline, float size, bool bold, Color color, string font = "Arial")
     {
         using var format = new CanvasTextFormat
         {
-            FontFamily = "Arial",
+            FontFamily = font,
             FontSize = size,
             FontWeight = bold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
             WordWrapping = CanvasWordWrapping.NoWrap,
@@ -459,6 +640,64 @@ internal static class OverlayTranslateProbe
         }
 
         return (target.GetPixelBytes(), (int)target.SizeInPixels.Width, (int)target.SizeInPixels.Height);
+    }
+
+    /// <summary>按 scale 出像素（DPI = 96 × scale）的一张图：底色铺满，draw 用 DIP、原点左上画。</summary>
+    private static (byte[] Bgra, int Width, int Height) Paint(float width, float height, double scale, Color background, Action<CanvasDrawingSession> draw)
+    {
+        var device = CanvasDevice.GetSharedDevice();
+        using var target = new CanvasRenderTarget(device, width, height, (float)(96 * scale), DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Premultiplied);
+        using (var ds = target.CreateDrawingSession())
+        {
+            ds.Clear(background);
+            ds.TextAntialiasing = CanvasTextAntialiasing.Grayscale;
+            draw(ds);
+        }
+
+        return (target.GetPixelBytes(), (int)target.SizeInPixels.Width, (int)target.SizeInPixels.Height);
+    }
+
+    /// <summary>一块（像素、原点左下，同 mac countPixels）里有几个像素合 match(红, 绿, 蓝)。</summary>
+    private static int CountPixels(byte[] bgra, int width, int height, float x, float y, float w, float h, Func<byte, byte, byte, bool> match)
+    {
+        var count = 0;
+        for (var py = Math.Max(0, (int)y); py < Math.Min(height, (int)(y + h)); py++)
+        {
+            for (var px = Math.Max(0, (int)x); px < Math.Min(width, (int)(x + w)); px++)
+            {
+                var offset = ((height - 1 - py) * width + px) * 4;
+                count += match(bgra[offset + 2], bgra[offset + 1], bgra[offset]) ? 1 : 0;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>报告里写每段：字、行数、行高、量出来的墨迹高度、容器。</summary>
+    private static void ReportSegments(StringBuilder report, IReadOnlyList<OverlaySegment> segments)
+    {
+        foreach (var segment in segments)
+        {
+            report.Append($"  段「{segment.Text}」{segment.LineCount} 行，行高 {segment.LineHeight:F1}，墨迹 {segment.InkHeight?.ToString("F1") ?? "-"}，" +
+                          $"框 {segment.Box.MinX:F0}..{segment.Box.MaxX:F0}，容器 {(segment.Container is { } box ? $"{box.Width:F0}×{box.Height:F0}" : "无")}\n");
+        }
+    }
+
+    /// <summary>mac githubPRListSeparatesToolbarTitlesMetaAndProtectsIcons 里写死的译文（原样）。</summary>
+    private static string PrListTranslation(string text)
+    {
+        bool Has(string part) => text.Contains(part, StringComparison.Ordinal);
+        return Has("Author") ? "作者"
+            : Has("Label") ? "标签"
+            : Has("Projects") ? "项目"
+            : Has("Milestones") ? "里程碑"
+            : Has("Coalesce") ? "修复：跨会话合并启动修剪"
+            : Has("#86") ? "#86 · sleepinginsummer 17小时前创建"
+            : Has("inherit") ? "修复：在插入和替换中继承文件的行尾符"
+            : Has("#85") ? "#85 · mystery4f 昨天创建"
+            : Has("Refresh") ? "修复：在系统提示构建之前，刷新 codemode 工具定义"
+            : Has("#84") ? "#84 · chrisgoddard 4天前打开"
+            : text;
     }
 
     private static async Task SavePngAsync(byte[] bgra, int width, int height, string path)

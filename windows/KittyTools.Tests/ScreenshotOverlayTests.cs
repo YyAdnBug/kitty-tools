@@ -1,5 +1,6 @@
 // 截图翻译「原位覆盖」的单测（PLAN-v16 S1 / S1b，照 mac ScreenshotOverlayTests）：分段、字号拟合（正文统一一个字号）、行距照原文、
 // 去字范围、不压到下一段、邻栏只认整个在右边的、列表记号另画、代码词的匹配；去字（只换字的像素）、取原文字色、行内代码块量出来的样子。
+// PLAN-v29 T2（mac PR #69）加了分段前收拾行（数字和短词不剥、胶囊角标和异色图标剥掉、横排菜单拆开）和每段定方向、合批的单测。
 // 量字用按字数估的假字体（汉字一个字号宽、别的 0.55）：mac 用真字体，断言挑的是和字体无关的那些。画字在 App 里（Win2D），这里不测。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -461,5 +462,133 @@ public sealed class ScreenshotOverlayTests
 
         var baselines = canvas.Pixels().Baselines(new OverlayRect(5, 30, 190, 70), 20);
         CollectionAssert.AreEqual(new[] { 80.0, 40.0 }, baselines.ToArray());
+    }
+
+    // ---- PLAN-v29 T2（mac PR #69：876ffa2b 4f18e987 576b28a7）
+
+    /// <summary>
+    /// 分段前收拾行（mac numbersAndShortWordsStayInTheText 的合成版，不要真识字）：「macOS 15」的数字、「We will」的 We、「40%」不剥；
+    /// 灰底胶囊里的计数 0 剥出来留在图上；行首异色的图标（被认成「I」的绿块）剥掉、左边对到正文第一个字；横排菜单按大空隙拆成三段、
+    /// 夹在中间的下拉箭头丢掉。「字」是一道道 2 像素宽的竖笔（白底深灰，行框高 16），识字的行是左上原点的像素框。
+    /// 手推的关键数：「15」那团 8 列宽、12 行高，不到高的 0.8 倍——不是胶囊；胶囊 36 列、三条横线全满；绿块 12 像素宽、和正文隔 12 列，
+    /// 左边对到 x=43；「review」最后一笔在 129，剥掉胶囊后右边是 131。
+    /// </summary>
+    [TestMethod]
+    public void PrepareKeepsNumbersAndShortWordsButStripsIconsAndBadges()
+    {
+        const int width = 240;
+        const int height = 360;
+        var canvas = new Canvas(width, height);
+        canvas.Fill(0, 0, width, height, (255, 255, 255));
+        var ink = (26, 26, 26);
+        // 一个词：count 道竖笔（每道 2 像素宽、隔 2 像素，高 12）；y 是行框（高 16）的底边，左下原点
+        OcrWord Word(string text, int x, int count, int y)
+        {
+            for (var stroke = 0; stroke < count; stroke++)
+            {
+                canvas.Fill(x + 4 * stroke, y + 2, 2, 12, ink);
+            }
+
+            return new OcrWord(text, new RectD(x, height - y - 16, 4 * count - 2, 16));
+        }
+
+        static OcrLine Line(string text, double left, double right, int y, IReadOnlyList<OcrWord>? words = null)
+            => new(text, RectD.FromLtrb(left, height - y - 16, right, height - y), words);
+
+        Word("Upgrade", 20, 14, 320);
+        Word("to", 84, 4, 320);
+        Word("macOS", 108, 10, 320);
+        foreach (var x in new[] { 162, 165, 168 })
+        {
+            canvas.Fill(x, 322, 2, 12, ink);
+        }
+
+        Word("Needs", 20, 8, 272);
+        Word("your", 60, 6, 272);
+        Word("review", 92, 10, 272);
+        canvas.Fill(146, 272, 36, 16, (214, 219, 224));
+        canvas.Fill(160, 274, 2, 12, ink);
+        canvas.Fill(166, 274, 2, 12, ink);
+        var we = new[] { Word("We", 20, 4, 224), Word("will", 44, 6, 224), Word("release", 76, 10, 224) };
+        Word("40%", 20, 6, 176);
+        Word("faster", 52, 8, 176);
+        canvas.Fill(20, 128, 12, 16, (63, 185, 80));
+        var fix = new[]
+        {
+            new OcrWord("I", new RectD(20, height - 144, 12, 16)), Word("Fix", 44, 4, 128), Word("the", 68, 4, 128),
+            Word("flaky", 92, 6, 128), Word("test", 124, 4, 128),
+        };
+        canvas.Fill(66, 46, 8, 5, ink);
+        canvas.Fill(138, 46, 8, 5, ink);
+        var menu = new[]
+        {
+            Word("Author", 20, 10, 40), new OcrWord("▾", new RectD(66, height - 56, 8, 16)), Word("Label", 100, 8, 40),
+            new OcrWord("▾", new RectD(138, height - 56, 8, 16)), Word("Projects", 172, 12, 40),
+        };
+        var lines = new[]
+        {
+            Line("Upgrade to macOS 15", 20, 170, 320),
+            Line("Needs your review 0", 20, 182, 272),
+            Line("We will release the redesigned flow next week.", 20, 114, 224, we),
+            Line("40% faster setup for new users.", 20, 82, 176),
+            Line("I Fix the flaky test", 20, 138, 128, fix),
+            Line("Author ▾ Label ▾ Projects", 20, 218, 40, menu),
+        };
+        var segments = ScreenshotOverlay.Prepare(lines, canvas.Pixels());
+        var texts = segments.Select(segment => segment.Text).ToArray();
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Upgrade to macOS 15", "Needs your review", "We will release the redesigned flow next week.", "40% faster setup for new users.",
+                "Fix the flaky test", "Author", "Label", "Projects",
+            },
+            texts, string.Join(" | ", texts));
+        Assert.AreEqual(131, segments[1].Box.MaxX, 0.01, "剥掉胶囊后右边对到 review 的最后一笔");
+        Assert.AreEqual(43, segments[4].Box.MinX, 0.01, "剥掉绿色图标后左边对到 Fix");
+        Assert.IsTrue(segments.All(segment => segment.Container is null && segment.LineCount == 1));
+    }
+
+    /// <summary>
+    /// 截图盖回每段的方向（mac overlayRequestsPickDirectionPerSegment，PR #69 拍板第 4 条）：目标自动时不是第一语言的段译成第一语言、
+    /// 第一语言的段留原文；整张都是第一语言照旧译第二语言；纯符号、纯数字不翻；浮窗里固定了目标的，已经是那种语言的段留原文。
+    /// </summary>
+    [TestMethod]
+    public void OverlayRequestsPickDirectionPerSegment()
+    {
+        static string[] Plan(string[] texts, Lang? source = null, Lang? target = null)
+            => OverlayRequests.Plan(texts, source, target, Lang.ZhHans, Lang.En)
+                .Select(plan => plan is { } found ? $"{found.From?.Code() ?? "auto"}→{found.To.Code()}" : "-")
+                .ToArray();
+        var zh = Lang.ZhHans.Code();
+        var en = Lang.En.Code();
+        // 英文界面里夹着一段中文：中文那段不动，英文的译成中文（原来整张定一次方向，会整张翻成英文）
+        CollectionAssert.AreEqual(
+            new[] { $"auto→{zh}", "-", $"auto→{zh}", "-", "-" }, Plan(new[] { "Pull requests", "设置", "Open in Finder", "—", "42" }));
+        // 整张都是中文：照旧译成英文
+        CollectionAssert.AreEqual(new[] { $"auto→{en}", $"auto→{en}", "-" }, Plan(new[] { "设置", "通用", "—" }));
+        // 中文里夹英文词（汉字多）算中文：留原文
+        CollectionAssert.AreEqual(new[] { "-", $"auto→{zh}" }, Plan(new[] { "请帮我 review 一下这个 PR", "Settings" }));
+        // 浮窗里固定了目标英语：已经是英语的段不动，别的译成英语
+        CollectionAssert.AreEqual(new[] { "-", $"auto→{en}" }, Plan(new[] { "Settings", "设置" }, target: Lang.En));
+        // 源语言也固定了：照用户选的，一段不跳
+        CollectionAssert.AreEqual(new[] { $"{zh}→{en}", $"{zh}→{en}" }, Plan(new[] { "Settings", "设置" }, Lang.ZhHans, Lang.En));
+    }
+
+    /// <summary>合批（mac overlayBatchesGroupNeighboursWithSameDirection）：同方向、相邻的段按原顺序拼，每批不超过 6 段 / 1500 字节；按行分回去时行数对不上就算失败。</summary>
+    [TestMethod]
+    public void OverlayBatchesGroupNeighboursWithSameDirection()
+    {
+        LangPlan? zh = new LangPlan(null, Lang.ZhHans, false);
+        LangPlan? en = new LangPlan(null, Lang.En, false);
+        static string Show(List<List<int>> batches) => string.Join(" | ", batches.Select(batch => string.Join(",", batch)));
+        var eight = Enumerable.Range(0, 8).Select(index => $"Item {index}").ToList();
+        Assert.AreEqual("0,1,2,3,4,5 | 6,7", Show(OverlayRequests.Batches(eight, eight.Select(_ => zh).ToList())));
+        // 不翻的段跳过；换了方向另起一批
+        Assert.AreEqual("0,2 | 3 | 4", Show(OverlayRequests.Batches(new[] { "a", "-", "b", "c", "d" }, new[] { zh, null, zh, en, zh })));
+        // 字节数到上限另起一批
+        var long1000 = string.Concat(Enumerable.Repeat("word ", 200));
+        Assert.AreEqual("0 | 1", Show(OverlayRequests.Batches(new[] { long1000, long1000 }, new[] { zh, zh })));
+        CollectionAssert.AreEqual(new[] { "译文一", "译文二" }, OverlayRequests.SplitBatch("译文一\n\n  译文二 \n", 2));
+        Assert.IsNull(OverlayRequests.SplitBatch("译文一 译文二", 2));
     }
 }

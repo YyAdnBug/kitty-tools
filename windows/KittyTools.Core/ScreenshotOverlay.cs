@@ -12,6 +12,12 @@
 //   代码块和别的语言照旧。
 // - 翻译前先按闭合容器（纯色、带边框的块，ScreenshotRegions）和字色分段（Prepare）：标签、浅色标题不并进正文；
 //   按钮和标签按真实字形单行居中，正文从原来的左上角排、不出容器；去字和画字都留着容器的边框。
+// PLAN-v29 T2（mac 0.10.6 PR #69：876ffa2b，修正 1911e0f3 4f18e987，总纲 363936c5）：
+// - 分段前收拾行（Prepare）：横排菜单按大空隙拆开、行首被认成字的图标剥掉、行尾有胶囊底的计数角标剥出来、左右边界对到字上；
+//   切段多看字色（容器外也看）、底色、横贯的分隔线、左边的图标列、上大下小的字号跳变；同一个闭合容器里并排好几段的不当按钮居中。
+// - 英文译成中文的字号按原图量出的墨迹高度和原文的字形高度还原，不乘任何系数：Segoe UI 9 pt（96 DPI 下 12 像素）的界面正文
+//   翻出来和 Microsoft YaHei UI 9 pt 的系统中文界面一样大（mac 写的是系统字体 13 pt）。一行的段按墨迹中线对齐。
+// - 排不下时多试一步在原文框里缩字折行（Compact），字号同样不低于 10 pt，再放不下照旧进卡片。
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -56,6 +62,9 @@ public readonly record struct OverlayRgb(double Red, double Green, double Blue)
 {
     /// <summary>相对亮度（Rec. 601）：深底配白字、浅底配黑字。</summary>
     public double Luminance => 0.299 * Red + 0.587 * Green + 0.114 * Blue;
+
+    /// <summary>有多「彩」：最大通道减最小通道（灰、黑、白都接近 0）。</summary>
+    public double Chroma => Math.Max(Red, Math.Max(Green, Blue)) - Math.Min(Red, Math.Min(Green, Blue));
 
     /// <summary>两个颜色差多少：三个通道里差得最大的那个（0–1）。</summary>
     public double Distance(OverlayRgb other)
@@ -145,6 +154,11 @@ public sealed record OverlaySegment
 
     public double? Pitch { get; init; }
 
+    /// <summary>从像素里量出来的单行墨迹高度、竖直中线（不含识字框的上下余量；mac PR #69）；多行的段、没量时 null。</summary>
+    public double? InkHeight { get; init; }
+
+    public double? InkMidY { get; init; }
+
     public OverlayCode? Code { get; init; }
 
     /// <summary>近似纯色背景的闭合容器（像素、原点左下）；没有可靠边界时 null，照原来的文章排版。</summary>
@@ -225,7 +239,8 @@ public static partial class ScreenshotOverlay
 
     private const double BodyTolerance = 0.2;
     private const double ShrinkFloor = 0.75;
-    private const double ErasePad = 0.3;
+    /// <summary>去字的范围在段框外再扩多少（行高的倍数）：盖住抗锯齿的毛边，又不抹掉紧挨着的图标（mac PR #69 从 0.3 改小）；代码块的底框另外扩。</summary>
+    private const double ErasePad = 0.14;
 
     /// <summary>和所在那一小块的底色差过这么多才算字（0–1）。</summary>
     private const double InkThreshold = 0.16;
@@ -241,8 +256,9 @@ public static partial class ScreenshotOverlay
     /// <summary>
     /// 识字的行（左上原点的像素框）→ 按段分好的块（切段规则同 OcrText.Groups）；框翻成左下原点。
     /// 词：每个识字词里拉丁字母、数字、下划线组成的那一截（`total_comments_evaluated`、`v1.2`）。
+    /// mergeRows：先把同一排的碎块接回一行（MergeRowFragments）；Prepare 已经接过、又按大空隙拆开了，传 false（不然又接回去）。
     /// </summary>
-    public static List<OverlaySegment> Segments(IReadOnlyList<OcrLine> lines, double imageWidth, double imageHeight)
+    public static List<OverlaySegment> Segments(IReadOnlyList<OcrLine> lines, double imageWidth, double imageHeight, bool mergeRows = true)
     {
         var result = new List<OverlaySegment>();
         if (imageWidth <= 0 || imageHeight <= 0)
@@ -251,7 +267,7 @@ public static partial class ScreenshotOverlay
         }
 
         OverlayRect Flip(RectD box) => new(box.X, imageHeight - box.Y - box.Height, box.Width, box.Height);
-        foreach (var group in OcrText.Groups(MergeRowFragments(lines)))
+        foreach (var group in OcrText.Groups(mergeRows ? MergeRowFragments(lines) : lines))
         {
             var text = OcrText.JoinLine(group.Select(line => line.Text));
             if (text.Length == 0)
@@ -377,20 +393,107 @@ public static partial class ScreenshotOverlay
     }
 
     /// <summary>
-    /// 翻译前的分段（对齐复查 R103，mac prepareSegments）：先一行行看它在哪个闭合容器里、字是什么颜色，换了容器（或者同一个容器里
-    /// 换了字色）就另起一段，再在每一截里照 Segments 接段——右上角的标签不混进正文，白色标题不吞掉灰色正文。
-    /// 每段顺手量好基线、行距、代码块，记下容器（IsAnalyzed），出图时不再扫一遍。只读 original，不改它；扫像素，放在后台线程调。
+    /// 横排菜单（`Author ▾ Label ▾ Projects`）被认成一行时按大空隙拆开（mac OCR.splitWideGaps，PR #69，只在盖回时）：相邻两个词之间
+    /// 空过 1.35 个行高、或者夹着两边都有空的孤立短符号（下拉箭头被认成的 `-` `·` `▾`，这个符号丢掉），就另起一行。
+    /// mac 在识字时拆；Windows 放在 MergeRowFragments 之后——接碎块的门槛 1.5 个行高比拆的大，先拆会接回去。
+    /// 字照识字那样从词拼回来（OcrText.JoinWords + RemoveCjkSpaces）；词不全（接过的碎块里有没带词的）时不拆，免得丢字。
+    /// </summary>
+    public static List<OcrLine> SplitWideGaps(OcrLine line)
+    {
+        var tokens = line.Words ?? Array.Empty<OcrWord>();
+        static int Content(string text) => text.Count(char.IsLetterOrDigit);
+        if (tokens.Count < 2 || tokens.Sum(token => Content(token.Text)) != Content(line.Text))
+        {
+            return new List<OcrLine> { line };
+        }
+
+        var height = Math.Max(1, line.Box.Height);
+        bool IsSeparator(int index)
+        {
+            var token = tokens[index];
+            if (Content(token.Text) > 0 || token.Text.Length > 2 || index == 0 || index == tokens.Count - 1)
+            {
+                return false;
+            }
+
+            var previous = tokens[index - 1].Box;
+            var next = tokens[index + 1].Box;
+            return (token.Box.X - previous.Right >= 0.35 * height && next.X - token.Box.Right >= 0.35 * height) ||
+                   next.X - previous.Right >= 1.45 * height;
+        }
+
+        var groups = new List<List<OcrWord>> { new() };
+        var split = false;
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            if (IsSeparator(index))
+            {
+                if (groups[^1].Count > 0)
+                {
+                    groups.Add(new List<OcrWord>());
+                }
+
+                split = true;
+                continue;
+            }
+
+            if (groups[^1].Count > 0 && tokens[index].Box.X - groups[^1][^1].Box.Right > 1.35 * height)
+            {
+                groups.Add(new List<OcrWord>());
+                split = true;
+            }
+
+            groups[^1].Add(tokens[index]);
+        }
+
+        if (!split)
+        {
+            return new List<OcrLine> { line };
+        }
+
+        var result = new List<OcrLine>();
+        foreach (var group in groups.Where(words => words.Count > 0))
+        {
+            var text = OcrText.RemoveCjkSpaces(
+                OcrText.JoinWords(group.Select(word => (word.Text, word.Box.X, word.Box.Right, word.Box.Height)).ToList()).Trim());
+            if (text.Length > 0)
+            {
+                var box = RectD.FromLtrb(
+                    group.Min(word => word.Box.X), group.Min(word => word.Box.Y), group.Max(word => word.Box.Right), group.Max(word => word.Box.Bottom));
+                result.Add(new OcrLine(text, box, group));
+            }
+        }
+
+        return result.Count > 0 ? result : new List<OcrLine> { line };
+    }
+
+    /// <summary>
+    /// 翻译前的分段（对齐复查 R103，mac prepareSegments；PLAN-v29 T2 跟上 PR #69）：先收拾行——接回碎块、横排菜单按大空隙拆开、
+    /// 行首被认成字的图标剥掉、行尾有胶囊底的计数角标剥出来、左右边界对到字上；再一行行看，换了容器、字色、底色，中间隔着分隔线，
+    /// 上下两行左边都有单独的图标，或者上大下小的字号跳变，就另起一段，每一截里照 Segments 接段——右上角的标签不混进正文，
+    /// 白色标题不吞掉灰色说明，带图标的菜单项各成一段。纯符号的行（图标被单独认成 `→`）照旧当段：不翻、不擦，别的段去字时绕开它。
+    /// 每段顺手量好基线、行距、墨迹高度、代码块，记下容器（IsAnalyzed），出图时不再扫一遍。只读 original；扫像素，放在后台线程调。
     /// </summary>
     public static List<OverlaySegment> Prepare(IReadOnlyList<OcrLine> lines, OverlayPixels original)
     {
+        // ponytail: 收拾行的几步和下面切段的门槛（字色 0.18 / 0.24、底色 0.045、分隔线、图标列、字号跳变 1.32 / 1.25）只在
+        // GitHub 深色页和官网的应用截图上调过（mac）；换了版面切错、擦错时拿那张截图回来调，样本多了再建一套带标注的截图集跑回归
+        var cleaned = AlignPixelBounds(
+            StripTrailingBadges(StripLeadingIcons(MergeRowFragments(lines).SelectMany(line => SplitWideGaps(line)).ToList(), original), original),
+            original);
         var result = new List<OverlaySegment>();
         var detector = new ScreenshotRegions(original.Width, original.Height);
         var run = new List<OcrLine>();
+        OverlayRect? previousBox = null;
+        double previousHeight = 0;
+        double? previousInkHeight = null;
         OverlayRect? previousContainer = null;
         OverlayRgb? previousInk = null;
+        OverlayRgb? previousBackground = null;
+        var previousHasIcon = false;
         void Flush()
         {
-            foreach (var segment in Segments(run, original.Width, original.Height))
+            foreach (var segment in Segments(run, original.Width, original.Height, mergeRows: false))
             {
                 result.Add(Measure(segment, original) with { Container = previousContainer, IsAnalyzed = true });
             }
@@ -398,9 +501,9 @@ public static partial class ScreenshotOverlay
             run.Clear();
         }
 
-        foreach (var line in MergeRowFragments(lines))
+        foreach (var line in cleaned)
         {
-            var singles = Segments(new[] { line }, original.Width, original.Height);
+            var singles = Segments(new[] { line }, original.Width, original.Height, mergeRows: false);
             if (singles.Count == 0)
             {
                 continue;
@@ -410,21 +513,193 @@ public static partial class ScreenshotOverlay
             var background = original.Background(single.Box, single.Box);
             var container = detector.Container(single.Box, single.LineHeight, background, original.Color);
             var ink = original.Foreground(single.Box, background);
-            var changedInk = previousInk is { } before && ink is { } now && before.Distance(now) > 0.18;
-            if (run.Count > 0 && (previousContainer != container || (container is not null && changedInk)))
+            var inkHeight = original.InkMetrics(single.Box, background)?.Height;
+            var hasIcon = original.HasLeadingIcon(single.Box, single.LineHeight, background);
+            // 字色变了：容器里 0.18；容器外（原来不看）0.24，抗锯齿的小字量出来深浅不一，门槛高一点
+            var changedInk = previousInk is { } before && ink is { } now && before.Distance(now) > (container is not null ? 0.18 : 0.24);
+            var changedBackground = previousBackground is { } oldBackground && oldBackground.Distance(background) > 0.045;
+            var separated = previousBox is { } upper && original.HasHorizontalSeparator(upper, single.Box, background);
+            var iconRows = previousHasIcon && hasIcon && previousBox is { } aboveRow &&
+                           Math.Abs(aboveRow.MinX - single.Box.MinX) <= Math.Max(previousHeight, single.LineHeight) * 0.6;
+            // 标题和下面一行小字说明（`Views` / `No saved views`）：上面的大、不超过 4 个词，下面的不是小写开头（段落的下一行），
+            // 行高和量出来的墨迹高度同时明显跳变才断——长文章里没有下伸部的行不会被误切
+            var sizeJump = run.Count > 0 && previousInkHeight is > 0 && inkHeight is > 0 &&
+                           run[^1].Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length <= 4 &&
+                           !(line.Text.Length > 0 && char.IsLower(line.Text[0])) &&
+                           previousHeight > 1.32 * single.LineHeight && previousInkHeight.Value > 1.25 * inkHeight.Value;
+            if (run.Count > 0 && (previousContainer != container || changedInk || changedBackground || separated || iconRows || sizeJump))
             {
                 Flush();
             }
 
             run.Add(line);
+            previousBox = single.Box;
+            previousHeight = single.LineHeight;
+            previousInkHeight = inkHeight;
             previousContainer = container;
             previousInk = ink;
+            previousBackground = background;
+            previousHasIcon = hasIcon;
         }
 
         Flush();
+        // 同一个闭合容器里并排好几段（整条过滤栏、导航栏）：里面一行的标签不当单个按钮居中（不然排到整条栏的正中间去）
+        var shared = result.Where(segment => segment.Container is not null)
+            .GroupBy(segment => segment.Container!.Value)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet();
+        for (var index = 0; index < result.Count; index++)
+        {
+            if (result[index].Container is { } box && shared.Contains(box) && result[index].LineCount == 1 &&
+                box.Height <= result[index].LineHeight * 3.5)
+            {
+                result[index] = result[index] with { Container = null };
+            }
+        }
+
         MarkHeadings(result);
         return result;
     }
+
+    /// <summary>行框（左上原点）翻成像素判断用的左下原点。</summary>
+    private static OverlayRect Flip(RectD box, OverlayPixels original) => new(box.X, original.Height - box.Y - box.Height, box.Width, box.Height);
+
+    /// <summary>
+    /// 剥掉行首被认成字的图标（绿色 PR 图标认成 `I `、人像认成 `& `、胶囊边认成 `) `；mac stripLeadingIcons，4f18e987 修正）：
+    /// 前缀不超过 3 个字。没有字母数字的（`&` `)` `→`）直接剥；有的（`We`、`40%`、`Top`）只在和正文颜色差过 0.22、彩度也差过 0.15 时才剥
+    /// ——同色的多半是真字，1 倍小字的抗锯齿会把同一种黑字量成深浅不同的灰。同色的列表记号留给列表排版。
+    /// 剥完按像素跳过图标和它后面的空，左边对到正文第一个字（SkipLeadingGlyph）。
+    /// </summary>
+    private static List<OcrLine> StripLeadingIcons(List<OcrLine> lines, OverlayPixels original)
+    {
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            var space = line.Text.IndexOf(' ', StringComparison.Ordinal);
+            if (space <= 0)
+            {
+                continue;
+            }
+
+            var prefix = line.Text[..space];
+            var rest = line.Text[space..].Trim();
+            if (prefix.Length > 3 || rest.Length == 0 || !HasTranslatableContent(rest) || prefix.StartsWith('#'))
+            {
+                continue;
+            }
+
+            var box = Flip(line.Box, original);
+            var height = Math.Max(1, box.Height);
+            // 正文从哪起：优先用前缀后面那个词的框，没有就按前缀的字数估
+            var firstWord = FirstWord().Match(rest).Value;
+            var words = line.Words ?? Array.Empty<OcrWord>();
+            var matched = words.Where(word => word.Box.X > box.MinX + height * 0.35 &&
+                                              (firstWord.Length == 0 || string.Equals(FirstWord().Match(word.Text).Value, firstWord, StringComparison.OrdinalIgnoreCase)))
+                .Select(word => (double?)word.Box.X)
+                .FirstOrDefault();
+            var next = matched ?? box.MinX + Math.Min(box.Width * 0.35, height * prefix.Length * 0.75);
+            if (next <= box.MinX + 2 || next >= box.MaxX - 4)
+            {
+                continue;
+            }
+
+            var prefixRect = new OverlayRect(box.MinX, box.MinY, Math.Max(2, next - box.MinX), box.Height);
+            var restRect = new OverlayRect(next, box.MinY, Math.Max(2, box.MaxX - next), box.Height);
+            var background = original.Background(restRect, restRect);
+            var foreign = original.Foreground(prefixRect, background) is { } prefixInk && original.Foreground(restRect, background) is { } restInk &&
+                          prefixInk.Distance(restInk) > 0.22 && Math.Abs(prefixInk.Chroma - restInk.Chroma) > 0.15;
+            // 同色的：列表记号留给列表排版，有字母数字的是真字
+            if (!foreign && (OcrText.ListMarker(line.Text) is not null || prefix.Any(char.IsLetterOrDigit)))
+            {
+                continue;
+            }
+
+            var left = Math.Min(line.Box.Right - 1, original.SkipLeadingGlyph(box, box.MinX, background) ?? next);
+            lines[index] = new OcrLine(
+                rest, RectD.FromLtrb(left, line.Box.Y, line.Box.Right, line.Box.Bottom), words.Where(word => word.Box.MidX >= left - 2).ToList());
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// 行尾单独的计数角标剥出来、留在图上（`Needs your review 0`；mac stripTrailingBadges，4f18e987 修正）：末尾是单个 `o` / `O`
+    /// （圆形的 0 被认成字母），或者外面有填色胶囊的 1–3 位数字，和正文隔着空，就从字和行框里剥掉。光秃秃的数字
+    /// （`macOS 15`、`instead of 3`、`Top 10`）是正文，不剥。
+    /// </summary>
+    private static List<OcrLine> StripTrailingBadges(List<OcrLine> lines, OverlayPixels original)
+    {
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            var match = TrailingBadge().Match(line.Text);
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            var head = line.Text[..match.Index].Trim();
+            if (head.Length < 3 || !HasTranslatableContent(head))
+            {
+                continue;
+            }
+
+            var box = Flip(line.Box, original);
+            var background = original.Background(box, box);
+            // 英文句子几乎不会以单独的 o 结尾，空的门槛放宽到 0.18 个行高；数字 0.25，避开正常的词间空
+            var letterO = match.Groups[1].Value is "o" or "O";
+            // ponytail: 描边不填色的胶囊会被当成正文、角标数字跟着翻；真遇到再加「四周一圈都是描边色」那种判断
+            if (original.TrimTrailingCluster(box, background, box.Height * (letterO ? 0.18 : 0.25)) is not { } badge ||
+                badge.TextEnd <= box.MinX + box.Height ||
+                (!letterO && !original.IsCapsule(badge.BadgeLeft, badge.BadgeRight, box, background)))
+            {
+                continue;
+            }
+
+            lines[index] = new OcrLine(
+                head, RectD.FromLtrb(line.Box.X, line.Box.Y, Math.Max(line.Box.X + 2, badge.TextEnd), line.Box.Bottom),
+                (line.Words ?? Array.Empty<OcrWord>()).Where(word => word.Box.MidX <= badge.TextEnd + 2).ToList());
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// 按像素把有字的行左右边界对到字上（mac alignPixelBounds）：左边误包进一个异色的图标就收到正文起点；右边 / 左边切在同色的字上
+    /// 就顺着补齐（右边最多 1.6 个行高、左边半个）。
+    /// </summary>
+    private static List<OcrLine> AlignPixelBounds(List<OcrLine> lines, OverlayPixels original)
+    {
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var line = lines[index];
+            if (!HasTranslatableContent(line.Text))
+            {
+                continue;
+            }
+
+            var box = Flip(line.Box, original);
+            var background = original.Background(box, box);
+            if (original.Foreground(box, background) is not { } ink)
+            {
+                continue;
+            }
+
+            var left = Math.Max(box.MinX, original.TrimLeadingForeignColor(box, background, ink) ?? box.MinX);
+            var right = original.ExtendRightThroughText(box.MaxX, box.MinY, box.MaxY, box.Height * 1.6, background, ink);
+            left = original.ExtendLeftThroughText(left, box.MinY, box.MaxY, box.Height * 0.5, background, ink);
+            lines[index] = line with { Box = new RectD(left, line.Box.Y, Math.Max(2, right - left), line.Box.Height) };
+        }
+
+        return lines;
+    }
+
+    [GeneratedRegex(@"[A-Za-z0-9_]+")]
+    private static partial Regex FirstWord();
+
+    [GeneratedRegex(@"\s+([0-9]{1,3}|[oO])$")]
+    private static partial Regex TrailingBadge();
 
     /// <summary>同一个容器里、多行正文上方左边对齐的一行（mac markHeadings）：标题，粗体量和画。</summary>
     private static void MarkHeadings(List<OverlaySegment> segments)
@@ -461,12 +736,14 @@ public static partial class ScreenshotOverlay
     /// 不去字，下标放进 Leftovers（图上留原文，截图页把译文放进卡片）。一行的段（标题、标签）先试原字号、还是一行。
     /// isBlank(区域, 除去的框, 原文的框)：原图里这块（除去原文那块）是不是空的——译文伸出原文的地方要先问它（Compose 按像素答；
     /// 纯几何的单测不给，当处处都空）。每个排法都查译文实际占的地方（Area）：不碰别的段的原文、不碰已经排好的段的译文。
+    /// 英译中最后还试一步在原文框里缩字折行（Compact，mac compactInPlace），字号同样不低于下限。
     /// </summary>
     public static (List<OverlaySpan> Spans, List<int> Leftovers) Layout(
         IReadOnlyList<OverlaySegment> segments, IReadOnlyList<string> translations, double imageWidth, double imageHeight,
         ITextMeasure measure, double pixelsPerPoint = 1, Func<OverlayRect, OverlayRect, OverlayRect, bool>? isBlank = null)
     {
         var body = BodyLineHeight(segments);
+        var bodyInk = BodyInkHeight(segments, body);
         var bodyPitch = BodyPitch(segments, body);
         var bounds = new OverlayRect(0, 0, imageWidth, imageHeight);
         var spans = new List<OverlaySpan>();
@@ -494,16 +771,18 @@ public static partial class ScreenshotOverlay
                     segment, text,
                     segments.Where(other => other.Box != segment.Box).Select(other => other.Box).Concat(spans.Select(span => span.Area)).ToList(),
                     pixelsPerPoint, measure, isBlank);
-                if (inside is null)
-                {
-                    leftovers.Add(index);
-                }
-                else
+                if (inside is not null)
                 {
                     spans.Add(inside);
+                    continue;
                 }
 
-                continue;
+                // 按钮、标签放不下照旧交给卡片（不穿出边框）；容器里的正文段（弹窗里的长说明）退回下面的文章排法（mac PR #69）
+                if (segment.IsControl)
+                {
+                    leftovers.Add(index);
+                    continue;
+                }
             }
 
             var box = segment.Box;
@@ -513,9 +792,11 @@ public static partial class ScreenshotOverlay
 
             var isBody = Math.Abs(segment.LineHeight - body) <= body * BodyTolerance;
             var lineHeight = isBody ? body : segment.LineHeight;
-            // 英文正文译成中文：识字量到的是字面高度，先还原成字号（对齐复查 R103）；别的语言、代码块照原来的排法
+            // 英文正文译成中文：按量出来的墨迹高度和原文的字形高度还原字号（正文统一按「Agyp」和全图正文的墨迹，别的段按自己的；
+            // mac PR #69）；别的语言、代码块照原来的排法
             var calibrated = ReadingFontSize(
-                segment.Text, text, lineHeight, isBody ? bodyPitch : segment.Pitch ?? EstimatedPitch(segment), segment.Code, measure);
+                segment.Text, isBody ? "Agyp" : segment.Text, text, lineHeight, isBody ? bodyInk : segment.InkHeight,
+                isBody ? bodyPitch : segment.Pitch ?? EstimatedPitch(segment), segment.Code, measure);
             var nominal = calibrated ?? lineHeight * FontPerLineHeight;
             // 行距至少容得下放大后的中文字面：原文行距密的，两行译文不压在一起
             var pitch = Math.Max(
@@ -549,10 +830,19 @@ public static partial class ScreenshotOverlay
                 .Select(other => (double?)other.MaxY).Max();
             var bottom = below is { } belowTop ? Math.Max(0, Math.Min(box.MinY, belowTop + gap)) : 0;
 
-            // 放大了的中文按字形顶边对齐原文顶边：沿用英文的基线会让汉字伸出段框、顶到上一段
-            var originalBaseline = calibrated is not null
-                ? box.MaxY - measure.Ink(text, LongLine, nominal, 0, false).Bounds.MaxY
-                : segment.Baseline ?? box.MaxY - segment.LineHeight * BaselineDrop;
+            // 还原了字号的中文：一行的段按字形的竖直中线对齐原文墨迹的中线（和旁边的图标齐平，mac PR #69），多行的按字形顶边对齐原文顶边
+            // （沿用英文的基线会让汉字伸出段框、顶到上一段）；别的照原文的基线
+            double originalBaseline;
+            if (calibrated is not null)
+            {
+                var glyphs = measure.Ink(text, LongLine, nominal, 0, false).Bounds;
+                originalBaseline = segment.LineCount == 1 ? (segment.InkMidY ?? box.MidY) - glyphs.MidY : box.MaxY - glyphs.MaxY;
+            }
+            else
+            {
+                originalBaseline = segment.Baseline ?? box.MaxY - segment.LineHeight * BaselineDrop;
+            }
+
             var floorSize = SmallestFontSize(nominal, pixelsPerPoint);
 
             // 译文实际占的地方：照原文基线排的，顶边就是原文的顶边
@@ -617,9 +907,76 @@ public static partial class ScreenshotOverlay
 
             // 一行的段：原字号、还是一行，往右边的空白排得下就这么排，不先在原文那一栏里缩（mac 43931601）
             var sameSize = segment.LineCount == 1 ? Aligned(nominal, borrows: false) ?? Wide(nominal, borrows: false) : null;
+            // 英译中最后在原文那块里缩（mac compactInPlace）：① 原文那一栏里缩字折行 → ② 那一栏里用上下的空白 → ③ 原文框里缩：
+            // 不问 isBlank（原文本来就长在框里，框边上一条细线、一个色点不该把它判成放不下），只避开和框不相交的段，先不许拆英文词再许。
+            // 字号都不低于 floorSize（拍板 A1），再放不下照旧进卡片
+            Placement? Compact()
+            {
+                if (calibrated is null)
+                {
+                    return null;
+                }
+
+                var strict = Math.Max(8, Math.Min(columnWidth, box.Width - inset));
+                if (Fit(text, strict, nominal, floorSize, pitch, segment.LineCount, originalBaseline, bottom, segment.Code, measure) is { } squeezed)
+                {
+                    var squeezedArea = Area(measure.Extent(text, strict, squeezed.FontSize, segment.Code), squeezed.TextBottom);
+                    if (Usable(squeezedArea))
+                    {
+                        return new Placement(squeezed.FontSize, squeezed.Pitch, originalBaseline,
+                            new OverlayRect(left, bottom, strict, Math.Max(box.Height, box.MaxY - bottom)), squeezedArea, true);
+                    }
+                }
+
+                if (FitInBlank(text, strict, nominal, floorSize, ceiling, ground, box.MidY, segment.Code, measure) is { } centered)
+                {
+                    var centeredArea = Area(centered.Block.Width, centered.Block.MinY, centered.Block.MaxY);
+                    if (Usable(centeredArea))
+                    {
+                        return new Placement(centered.FontSize, centered.Pitch, centered.Baseline,
+                            new OverlayRect(left, ground, strict, ceiling - ground), centeredArea, false);
+                    }
+                }
+
+                var boxWidth = Math.Max(8, box.Width - inset);
+                var lowest = Math.Min(box.MinY, bottom);
+                var tall = Math.Max(box.Height, box.MaxY - lowest);
+                var outside = obstacles.Where(other => !Intersects(other, box)).ToList();
+                Placement? InBox(bool allowSplit)
+                {
+                    var size = nominal;
+                    while (true)
+                    {
+                        var leading = size * BlankLeading;
+                        var count = measure.LineCount(text, boxWidth, size, segment.Code);
+                        var ascent = Math.Max(measure.Ascent(size), (segment.Code?.Above ?? 0) * size / Math.Max(1, nominal));
+                        var block = ascent + Math.Max(0, count - 1) * leading + Descent(size, nominal, segment.Code);
+                        if (count > 0 && block <= tall + 1 && (allowSplit || !measure.SplitsWord(text, boxWidth, size, segment.Code)))
+                        {
+                            var blockTop = Math.Min(box.MaxY, Math.Max(lowest + block, box.MidY + block / 2));
+                            var boxed = Area(Math.Min(boxWidth, measure.Extent(text, boxWidth, size, segment.Code)), blockTop - block, blockTop);
+                            var inner = Inflate(boxed, -0.5);
+                            if (Inflate(bounds, 0.5).Contains(boxed) && !outside.Any(other => Intersects(other, inner)))
+                            {
+                                return new Placement(size, leading, blockTop - ascent, new OverlayRect(left, lowest, boxWidth, tall), boxed, true);
+                            }
+                        }
+
+                        if (size <= floorSize)
+                        {
+                            return null;
+                        }
+
+                        size = Math.Max(floorSize, size * 0.9);
+                    }
+                }
+
+                return InBox(false) ?? InBox(true);
+            }
+
             // 还原了字号的中文先按可用高度自然换行（可以比原文多几行），确实放不下才缩字
             var readable = calibrated is not null ? Aligned(nominal) : null;
-            if ((sameSize ?? readable ?? Aligned(floorSize) ?? Wide(floorSize) ?? Blank()) is not { } placement)
+            if ((sameSize ?? readable ?? Aligned(floorSize) ?? Wide(floorSize) ?? Blank() ?? Compact()) is not { } placement)
             {
                 leftovers.Add(index);
                 continue;
@@ -691,7 +1048,7 @@ public static partial class ScreenshotOverlay
 
     /// <summary>
     /// 闭合容器里的排版（对齐复查 R103，mac containerSpan）：按钮、标签居中、不换行；正文从原来的左上角起排；只在容器里面缩字、借空白。
-    /// 字号按原文实际字形的高估（不把带下伸部的英文一律当大写字母，标题和按钮才不会被额外放大）。放不下 null（交给卡片）。
+    /// 字号按原文实际字形的高估（不把带下伸部的英文一律当大写字母，标题和按钮才不会被额外放大）。放不下 null（按钮交给卡片，正文退回文章排法）。
     /// </summary>
     private static OverlaySpan? ContainerSpan(
         OverlaySegment segment, string text, IReadOnlyList<OverlayRect> others, double pixelsPerPoint, ITextMeasure measure,
@@ -722,7 +1079,7 @@ public static partial class ScreenshotOverlay
             var maxX = Math.Min(safe.MaxX - padding, right - border * 2);
             var below = others.Where(other => other.MaxY <= box.MinY && other.MaxX > box.MinX && other.MinX < maxX)
                 .Select(other => (double?)other.MaxY).Max();
-            var floorY = Math.Max(safe.MinY, below is { } top ? top + segment.LineHeight * 0.3 : safe.MinY);
+            var floorY = Math.Max(safe.MinY, below is { } top ? top + Math.Max(2, segment.LineHeight * 0.15) : safe.MinY);
             frame = OverlayRect.FromEdges(box.MinX, floorY, maxX, box.MaxY);
         }
 
@@ -731,14 +1088,14 @@ public static partial class ScreenshotOverlay
             return null;
         }
 
-        var sample = control ? text : segment.Text;
-        var reference = measure.Ink(sample, LongLine, 100, 0, segment.IsHeading).Bounds.Height;
+        // 字号按原图量出的墨迹高度（没量到按 0.92 个行框）÷ 原文的字形高度（不小于大写字高；mac PR #69：按钮也按原文，行框的余量不再撑大字号）
+        var reference = Math.Max(measure.CapHeight(100), measure.Ink(segment.Text, LongLine, 100, 0, segment.IsHeading).Bounds.Height);
         if (reference <= 0)
         {
             return null;
         }
 
-        var nominal = segment.LineHeight * 100 / reference;
+        var nominal = (segment.InkHeight ?? segment.LineHeight * 0.92) * 100 / reference;
         var floor = SmallestFontSize(nominal, pixelsPerPoint);
         var own = Inflate(box, border);
         var size = nominal;
@@ -752,8 +1109,9 @@ public static partial class ScreenshotOverlay
                 var x = control ? frame.MidX - ink.Bounds.MidX : frame.MinX;
                 var area = ink.Bounds.Offset(x, baseline);
                 var probe = Inflate(area, -0.5);
+                // 整个落在原文框里的不问 isBlank（原文本来就在那）
                 if (Inflate(frame, 0.1).Contains(area) && !others.Any(other => Intersects(other, probe)) &&
-                    (isBlank?.Invoke(area, own, box) ?? true))
+                    (own.Contains(area) || (isBlank?.Invoke(area, own, box) ?? true)))
                 {
                     // 画字时按同一个字体、同一个宽度再排一遍；按钮只有一行，左边挪到居中的位置不会改折行
                     return new OverlaySpan
@@ -785,11 +1143,14 @@ public static partial class ScreenshotOverlay
     }
 
     /// <summary>
-    /// 英文正文译成中日韩文时的字号（对齐复查 R103，mac readingFontSize）：英文看得见的大写字高约是字号的七成，不能直接当字号再乘 0.9；
-    /// 按正文字体的大写字高还原，行间至少留两成空。代码块沿用量好的底框和基线，别的语言照旧——都返回 null。
+    /// 英文正文译成中日韩文时的字号（mac readingFontSize，PR #69 起）：原图里量出的墨迹高度（没量到按行框的 95%）÷ 参考串在正文字体里的字形高度
+    /// （不小于大写字高），就是原文的字号；有墨迹时不低于它的 0.85，没有时不低于 0.88 个行框；行间至少留两成空。**不乘任何系数**：
+    /// 系统中文界面的字号就是这么来的——Segoe UI 9 pt（96 DPI 下 12 像素、150 % 时 18 像素）的界面正文翻出来和 Microsoft YaHei UI 9 pt
+    /// 一样大（mac 写的是系统字体 13 pt；原来乘的 0.92 会小一号）。代码块沿用量好的底框和基线，别的语言照旧——都返回 null。
     /// </summary>
     private static double? ReadingFontSize(
-        string source, string translation, double lineHeight, double? pitch, OverlayCode? code, ITextMeasure measure)
+        string source, string sample, string translation, double lineHeight, double? inkHeight, double? pitch, OverlayCode? code,
+        ITextMeasure measure)
     {
         static bool HasCjk(string value)
             => value.Any(ch => ch is >= '\u3400' and <= '\u9FFF' or >= '\u3040' and <= '\u30FF' or >= '\uAC00' and <= '\uD7AF');
@@ -799,13 +1160,9 @@ public static partial class ScreenshotOverlay
             return null;
         }
 
-        var cap = measure.CapHeight(100);
-        if (cap <= 0)
-        {
-            return null;
-        }
-
-        var size = lineHeight * 100 / cap;
+        var reference = Math.Max(measure.CapHeight(100), measure.Ink(sample, LongLine, 100, 0, false).Bounds.Height);
+        var measured = inkHeight ?? lineHeight * 0.95;
+        var size = Math.Max(inkHeight is not null ? measured * 0.85 : lineHeight * 0.88, measured * 100 / Math.Max(1, reference));
         return pitch is { } leading ? Math.Min(size, leading / 1.2) : size;
     }
 
@@ -837,6 +1194,17 @@ public static partial class ScreenshotOverlay
             .OrderBy(value => value)
             .ToList();
         return heights.Count == 0 ? 0 : heights[heights.Count / 2];
+    }
+
+    /// <summary>全图正文量出来的墨迹高度：取 75% 分位（带上伸部和下伸部的整行，不被没有下伸部的短词拉低）；一个都没量到 null。</summary>
+    private static double? BodyInkHeight(IReadOnlyList<OverlaySegment> segments, double body)
+    {
+        var inks = segments.Where(segment => segment.InkHeight is not null && HasTranslatableContent(segment.Text) &&
+                                             Math.Abs(segment.LineHeight - body) <= body * BodyTolerance)
+            .Select(segment => segment.InkHeight!.Value)
+            .OrderBy(value => value)
+            .ToList();
+        return inks.Count == 0 ? null : inks[(inks.Count - 1) * 3 / 4];
     }
 
     private static double? BodyPitch(IReadOnlyList<OverlaySegment> segments, double body)
@@ -1011,7 +1379,7 @@ public static partial class ScreenshotOverlay
     }
 
     /// <summary>
-    /// 从原图量一段（mac measure）：每行的基线（第一行的、行距），哪些词在行内代码块里、代码块长什么样。
+    /// 从原图量一段（mac measure）：每行的基线（第一行的、行距）、一行的段的墨迹高度和中线，哪些词在行内代码块里、代码块长什么样。
     /// </summary>
     public static OverlaySegment Measure(OverlaySegment segment, OverlayPixels original)
     {
@@ -1029,10 +1397,13 @@ public static partial class ScreenshotOverlay
         }
 
         var background = original.Ring(segment.Box) ?? OverlayRgb.Light;
+        var ink = segment.LineCount == 1 ? original.InkMetrics(segment.Box, background) : null;
         return segment with
         {
             Baseline = baselines.Count > 0 ? baselines[0] : null,
             Pitch = pitch,
+            InkHeight = ink?.Height,
+            InkMidY = ink?.MidY,
             Code = original.Code(segment.Words, segment.Box, baselines, segment.LineHeight, background),
         };
     }

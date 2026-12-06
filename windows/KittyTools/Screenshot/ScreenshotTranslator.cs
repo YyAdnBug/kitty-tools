@@ -1,9 +1,10 @@
 // 截图翻译把译文盖回截图上（PLAN-v16 S1 / S1b，mac AppDelegate.overlayTranslate + ScreenshotOverlay.render）：
-// 选区的像素 → 识字（带词框）→ 按容器和字色分好段（ScreenshotOverlay.Prepare，对齐复查 R103）→ 翻译（整段原文定一次方向，每段按顺序试启用的服务；纯符号段不发请求；
-// PLAN-v18 S11 / mac a428a86c：最多 3 段同时在翻，按段的顺序拼回，「翻译中 i/n」数的是翻完了几段）
+// 选区的像素 → 识字（带词框）→ 收拾行、按容器 / 字色 / 底色 / 分隔线 / 图标列分好段（ScreenshotOverlay.Prepare，对齐复查 R103、PLAN-v29 T2）
+// → 翻译（PLAN-v29 T2 / mac 576b28a7：每段定方向，同方向相邻的段合批按行请求，对不上就逐段补；同时最多 3 个请求（PLAN-v18 S11 / mac a428a86c），
+// 批数多过 3 才报「翻译中 i/n」、数的是批；纯符号段、本来就是目标语言的段不发请求、图上留原文）
 // → Core 的 ScreenshotOverlay.Compose 量基线 / 代码块、排版、去字 → Win2D 按原文的字色把译文画上去（代码词在新位置重画底框）。
-// 识字、合成、画字都在后台线程（Win2D 的共享设备不挑线程）；取消点在每段开头，取消后不再发新请求；一段翻不成，别的段也停。
-// 原文照截图翻译那条路记进剪贴板历史（开了「复制识别出的原文」就当复制一次）；翻译历史记一条整段原文 + 整段译文（不记碎片）。
+// 识字、合成、画字都在后台线程（Win2D 的共享设备不挑线程）；取消点在每批开头，取消后不再发新请求；一批翻不成，别的批也停。
+// 原文照截图翻译那条路记进剪贴板历史（开了「复制识别出的原文」就当复制一次）；翻译历史记一条整段原文 + 翻了的段（不记碎片）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
@@ -19,7 +20,7 @@ internal static class ScreenshotTranslator
     private const string BodyFont = "Segoe UI";
     private const string CodeFont = "Cascadia Mono, Consolas";
 
-    /// <summary>同时在翻的段数（同 mac：免费服务会限流，不全放出去）。</summary>
+    /// <summary>同时最多几个请求（同 mac 第二轮 G1：免费服务会限流，不全放出去；合批后批和逐段补的一起算）。</summary>
     private const int MaxConcurrent = 3;
 
     /// <summary>翻译失败、取消之外的「做不了」：消息直接给遮罩上的提示。</summary>
@@ -27,13 +28,13 @@ internal static class ScreenshotTranslator
 
     /// <summary>
     /// 就地翻译交回的结果（mac ScreenshotOverlay.Outcome）：贴了译文的选区图（一段都没画时 null）、到字号下限也放不下的段（图上留原文，
-    /// 译文进卡片）、全部段的译文（段间空一行，纯符号段不算；卡片的「拷贝译文」拷它）。
+    /// 译文进卡片）、翻了的段的译文（段间空一行，纯符号段、本来就是目标语言没翻的段不算；卡片的「拷贝译文」拷它）。
     /// </summary>
     internal sealed record Outcome(byte[]? Image, IReadOnlyList<(string Source, string Translation)> Leftovers, string Translation);
 
     /// <summary>
     /// 选区（BGRA，宽 × 高）→ 贴了译文的同尺寸 BGRA 和放不下的段。pixelsPerPoint：冻结帧每 DIP 几个像素（字号下限 10 pt 按它换成像素）。
-    /// progress(第几段, 共几段) 在调用线程上回调。
+    /// progress(翻完几批, 共几批) 在调用线程上回调，只在批数多过同时请求数（要翻好几轮）时调。
     /// </summary>
     public static async Task<Outcome> TranslateAsync(
         byte[] bgra, int width, int height, double pixelsPerPoint, Action<int, int> progress, CancellationToken cancellationToken)
@@ -68,9 +69,8 @@ internal static class ScreenshotTranslator
         var translations = await TranslateSegmentsAsync(segments, text, progress, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var (image, leftovers) = await Task.Run(() => Render(bgra, width, height, segments, translations, pixelsPerPoint), cancellationToken);
-        var all = string.Join("\n\n", Enumerable.Range(0, segments.Count)
-            .Where(index => ScreenshotOverlay.HasTranslatableContent(segments[index].Text))
-            .Select(index => translations[index].Trim()));
+        // 卡片的「拷贝译文」只拷翻了的段（mac 576b28a7）
+        var all = string.Join("\n\n", translations.Select(translation => translation.Trim()).Where(translation => translation.Length > 0));
         if (image is null && leftovers.Count == 0)
         {
             throw new Failure("合成失败");
@@ -79,6 +79,12 @@ internal static class ScreenshotTranslator
         return new Outcome(image, leftovers.Select(index => (segments[index].Text, translations[index].Trim())).ToList(), all);
     }
 
+    /// <summary>
+    /// 逐段翻译（PLAN-v29 T2，mac translateSegments 576b28a7）：每段定方向（OverlayRequests.Plan），同方向、相邻的段合成一批按行请求，
+    /// 交回的行数对不上就在这一批里逐段补；一批一个任务，同时最多 3 个（批和逐段补的都算在里面）；每个请求按顺序试启用的服务。
+    /// 哪一批所有服务都失败，整张图失败、其余的停。不翻的段（纯符号、本来就是目标语言的）交回空串：图上留原文、不进卡片。
+    /// 批数多过 3（要翻好几轮）才报「翻译中… i/n」，数的是批。
+    /// </summary>
     private static async Task<List<string>> TranslateSegmentsAsync(
         IReadOnlyList<OverlaySegment> segments, string source, Action<int, int> progress, CancellationToken cancellationToken)
     {
@@ -89,61 +95,45 @@ internal static class ScreenshotTranslator
             throw new Failure("没有启用的翻译服务，先在设置 › 翻译里开一个");
         }
 
-        var plan = TranslateCoordinator.PlanRequest(source);
-        var results = new string[segments.Count];
-        var usedAt = new TranslateServiceConfig?[segments.Count];
+        var settings = SettingsService.Current;
+        var (first, second) = Langs.Pair(settings.TranslateFirstLanguage, settings.TranslateSecondLanguage);
+        var texts = segments.Select(segment => segment.Text).ToList();
+        // 拉丁字母的段交给系统的语言识别（有锁），段多时放后台认
+        var plans = await Task.Run(() => OverlayRequests.Plan(
+            texts, Langs.FromCode(settings.TranslateSource), Langs.FromCode(settings.TranslateTarget), first, second,
+            LanguageRecognizer.Recognize), cancellationToken);
+        var results = Enumerable.Repeat(string.Empty, segments.Count).ToArray();
+        var batches = OverlayRequests.Batches(texts, plans);
+        if (batches.Count == 0)
+        {
+            return results.ToList();
+        }
+
+        var outputs = new (IReadOnlyList<string> Texts, TranslateServiceConfig Service)[batches.Count];
+        var showsProgress = batches.Count > MaxConcurrent;
         var finished = 0;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var slots = new SemaphoreSlim(MaxConcurrent);
         var token = stop.Token;
 
-        async Task TranslateOneAsync(int index)
+        async Task RunBatchAsync(int index)
         {
-            var segment = segments[index];
-            // 纯符号段不发请求（有道这类接口会回错误码，一段失败整张图就白翻了），原样占位；覆盖那一步也会跳过它
-            if (!ScreenshotOverlay.HasTranslatableContent(segment.Text))
-            {
-                results[index] = segment.Text;
-                return;
-            }
-
             await slots.WaitAsync(token);
             try
             {
                 token.ThrowIfCancellationRequested();
-                var request = new TranslateRequest(segment.Text, plan.From, plan.To);
-                Exception failure = new TranslateError("翻译失败");
-                foreach (var service in services)
+                var requests = batches[index].Select(at => new TranslateRequest(texts[at], plans[at]!.Value.From, plans[at]!.Value.To)).ToList();
+                outputs[index] = await TranslateBatchAsync(requests, services, token);
+                if (showsProgress)
                 {
-                    try
-                    {
-                        var latest = string.Empty;
-                        await foreach (var piece in TranslateServiceStore.Translate(service, request, token).WithCancellation(token))
-                        {
-                            latest = piece;
-                        }
-
-                        token.ThrowIfCancellationRequested();
-                        if (latest.Trim().Length == 0)
-                        {
-                            throw TranslateError.EmptyResult;
-                        }
-
-                        results[index] = latest;
-                        usedAt[index] = service;
-                        progress(Interlocked.Increment(ref finished), segments.Count);
-                        return;
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        Log.Info($"screenshot.overlay-next kind={service.Kind} error={(ex as TranslateError)?.Kind.ToString() ?? ex.GetType().Name}");
-                        failure = ex;
-                    }
+                    progress(Interlocked.Increment(ref finished), batches.Count);
                 }
-
-                // 这一段哪个服务都没翻成：别的段也不翻了（整张图要么全盖、要么不盖）
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // 这一批哪个服务都没翻成：别的批也不翻了（整张图要么全盖、要么不盖）
                 stop.Cancel();
-                throw failure;
+                throw;
             }
             finally
             {
@@ -151,35 +141,117 @@ internal static class ScreenshotTranslator
             }
         }
 
-        progress(0, segments.Count);
-        var tasks = Enumerable.Range(0, segments.Count).Select(TranslateOneAsync).ToList();
+        if (showsProgress)
+        {
+            progress(0, batches.Count);
+        }
+
+        var tasks = Enumerable.Range(0, batches.Count).Select(RunBatchAsync).ToList();
         try
         {
             await Task.WhenAll(tasks);
         }
         catch
         {
-            // 报第一段真的出错的（不是被叫停的那几段）；用户取消照旧是取消
+            // 报第一批真的出错的（不是被叫停的那几批）；用户取消照旧是取消
             cancellationToken.ThrowIfCancellationRequested();
-            if (tasks.FirstOrDefault(task => task.IsFaulted)?.Exception?.InnerException is { } first)
+            if (tasks.FirstOrDefault(task => task.IsFaulted)?.Exception?.InnerException is { } failed)
             {
-                throw first;
+                throw failed;
             }
 
             throw;
         }
 
-        var used = usedAt.FirstOrDefault(service => service is not null);
+        for (var index = 0; index < batches.Count; index++)
+        {
+            foreach (var (at, text) in batches[index].Zip(outputs[index].Texts))
+            {
+                results[at] = text;
+            }
+        }
 
-        // 和浮窗那条一样记一份翻译历史（整段原文 + 整段译文）
-        var settings = SettingsService.Current;
-        if (used is not null && settings.TranslateHistoryEnabled)
+        // 和浮窗那条一样记一份翻译历史（整段原文 + 翻了的段），方向和服务按第一批
+        if (settings.TranslateHistoryEnabled && plans[batches[0][0]] is { } head)
         {
             TranslationHistory.Instance?.Add(
-                plan.Text, plan.From?.Code(), plan.To.Code(), string.Join("\n\n", results), used.Name, settings.TranslateHistoryLimit);
+                TranslateCoordinator.Preprocess(source, joinLines: false), head.From?.Code(), head.To.Code(),
+                string.Join("\n\n", results.Select(text => text.Trim()).Where(text => text.Length > 0)), outputs[0].Service.Name,
+                settings.TranslateHistoryLimit);
         }
 
         return results.ToList();
+    }
+
+    /// <summary>
+    /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段、整批失败）就在这一批里逐段翻，不另开并发。
+    /// 取消照样往外抛；逐段时一段所有服务都失败就抛。
+    /// </summary>
+    private static async Task<(IReadOnlyList<string> Texts, TranslateServiceConfig Service)> TranslateBatchAsync(
+        IReadOnlyList<TranslateRequest> requests, IReadOnlyList<TranslateServiceConfig> services, CancellationToken token)
+    {
+        if (requests.Count > 1)
+        {
+            var joined = string.Join("\n", requests.Select(request => request.Text.ReplaceLineEndings(" ")));
+            try
+            {
+                var batch = await TranslateOneAsync(new TranslateRequest(joined, requests[0].From, requests[0].To), services, token);
+                if (OverlayRequests.SplitBatch(batch.Text, requests.Count) is { } lines)
+                {
+                    return (lines, batch.Service);
+                }
+
+                Log.Info($"screenshot.overlay-batch-split kind={batch.Service.Kind} segments={requests.Count}");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Info($"screenshot.overlay-batch-failed error={(ex as TranslateError)?.Kind.ToString() ?? ex.GetType().Name}");
+            }
+        }
+
+        var texts = new List<string>(requests.Count);
+        TranslateServiceConfig? used = null;
+        foreach (var request in requests)
+        {
+            var output = await TranslateOneAsync(request, services, token);
+            texts.Add(output.Text);
+            used ??= output.Service;
+        }
+
+        return (texts, used ?? services[0]);
+    }
+
+    /// <summary>一个请求按顺序试启用的服务，交回第一个翻成的（空结果算失败）；都失败就抛最后一个错。</summary>
+    private static async Task<(string Text, TranslateServiceConfig Service)> TranslateOneAsync(
+        TranslateRequest request, IReadOnlyList<TranslateServiceConfig> services, CancellationToken token)
+    {
+        Exception failure = new TranslateError("翻译失败");
+        foreach (var service in services)
+        {
+            try
+            {
+                var latest = string.Empty;
+                await foreach (var piece in TranslateServiceStore.Translate(service, request, token).WithCancellation(token))
+                {
+                    latest = piece;
+                }
+
+                token.ThrowIfCancellationRequested();
+                if (latest.Trim().Length == 0)
+                {
+                    throw TranslateError.EmptyResult;
+                }
+
+                return (latest, service);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Info($"screenshot.overlay-next kind={service.Kind} error={(ex as TranslateError)?.Kind.ToString() ?? ex.GetType().Name}");
+                failure = ex;
+            }
+        }
+
+        throw failure;
     }
 
     /// <summary>

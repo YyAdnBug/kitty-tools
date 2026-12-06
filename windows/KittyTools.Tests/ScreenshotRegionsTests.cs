@@ -1,5 +1,6 @@
 // 截图翻译盖回的排版跟上 mac PR #25（对齐复查 R103，5ef55b2f、d829b1b1）：容器边界（嵌套同色标签、开放页面）、按钮居中不出边框、
-// 放不下不截字、右上角标签不并进正文、英文正文译成中文按大写字高还原字号；另加一张合成的气泡图走 Prepare → Compose（Windows 自己加的，
+// 放不下不截字、右上角标签不并进正文、英文正文译成中文还原字号（PLAN-v29 T2 / mac PR #69 起按墨迹高度和原文的字形高度，没量到墨迹按 0.95 个行框）；
+// 另加一张合成的气泡图走 Prepare → Compose（Windows 自己加的，
 // 代替 mac 那几个要真识字的样例：分段、标题、按钮、去字不碰边框）。
 // 期望值照 mac ScreenshotRegionsTests / ScreenshotPopoverTests / ScreenshotReadingTests 原样；量字用按字数估的假字体
 // （汉字一个字号宽、别的 0.55，大写字高 0.7、字形高 1 个字号）：mac 用真字体，挑的断言和字体无关。
@@ -98,7 +99,10 @@ public sealed class ScreenshotRegionsTests
 
     // ---- mac ScreenshotReadingTests.chineseParagraphKeepsReadableSizeAndParagraphAnchors
 
-    /// <summary>空间够时译文可以多排一行，不为迁就原文的行数先缩字；14 像素的英文字面不当成 12.6 像素的中文字号。</summary>
+    /// <summary>
+    /// 空间够时译文可以多排一行，不为迁就原文的行数先缩字；14 像素的英文字面按真实字形高度还原（约 13–17，mac 4f18e987 把同一条从 18–22 改成
+    /// 这个范围：不按大写字高放大到 20 炸框）。手推：行高 14 × 0.95 ÷ 假字体的字形高 1 个字号 = 13.3。
+    /// </summary>
     [TestMethod]
     public void ChineseParagraphKeepsReadableSizeAndParagraphAnchors()
     {
@@ -112,7 +116,7 @@ public sealed class ScreenshotRegionsTests
         Assert.AreEqual(0, result.Leftovers.Count);
         var upper = result.Spans.First();
         var lower = result.Spans.Last();
-        Assert.IsTrue(upper.FontSize is >= 18 and <= 22, $"字号 {upper.FontSize}");
+        Assert.IsTrue(upper.FontSize is >= 13 and <= 17, $"字号 {upper.FontSize}");
         Assert.AreEqual(upper.FontSize, lower.FontSize, 0.01);
         Assert.AreEqual(first.Box.MinX, upper.Frame.MinX);
         Assert.AreEqual(first.Box.MaxY, upper.Area.MaxY, 1e-9);
@@ -121,7 +125,10 @@ public sealed class ScreenshotRegionsTests
         Assert.IsFalse(Intersects(upper.Area, lower.Area));
     }
 
-    /// <summary>代码块、中文原文、译成英文的都不还原字号：照原来的 0.9 倍行高。</summary>
+    /// <summary>
+    /// 代码块、中文原文、译成英文的都不还原字号：照原来的 0.9 倍行高。英译中按 0.95 个行框 ÷ 参考串「Agyp」的字形高（PLAN-v29 T2 / mac PR #69；
+    /// 假字体的字形高 1 个字号，比大写字高 0.7 大），原来是 30 / 0.7。
+    /// </summary>
     [TestMethod]
     public void ReadingSizeOnlyForEnglishIntoChinese()
     {
@@ -130,7 +137,7 @@ public sealed class ScreenshotRegionsTests
         Assert.AreEqual(nominal, ScreenshotOverlay.Layout(new[] { english }, new[] { "One line" }, 800, 600, Measure).Spans.Single().FontSize, 0.01);
         var chinese = english with { Text = "一行原文" };
         Assert.AreEqual(nominal, ScreenshotOverlay.Layout(new[] { chinese }, new[] { "另一行" }, 800, 600, Measure).Spans.Single().FontSize, 0.01);
-        Assert.AreEqual(30 / 0.7, ScreenshotOverlay.Layout(new[] { english }, new[] { "一行" }, 800, 600, Measure).Spans.Single().FontSize, 0.01);
+        Assert.AreEqual(30 * 0.95, ScreenshotOverlay.Layout(new[] { english }, new[] { "一行" }, 800, 600, Measure).Spans.Single().FontSize, 0.01);
     }
 
     // ---- 合成的气泡图：Prepare → Compose（Windows 自己加的，不要真识字）
