@@ -177,7 +177,10 @@ public static partial class L10nTable
         ("{0} 录制", "{0} Recording"),
         ("还没记进截图历史", "Not in Screenshot History yet"),
         ("稍等一下再点，或者到截图历史里找它", "Wait a moment and click again, or find it in Screenshot History"),
+        ("没能打开", "Couldn’t open"),
         ("剪贴板被别的程序占着，稍后再试", "Another app is using the clipboard. Try again later."),
+        ("移到回收站", "Move to Recycle Bin"),
+        ("没能移到回收站", "Couldn’t move to the Recycle Bin"),
         ("已移到回收站", "Moved to the Recycle Bin"),
 
         // 截图会话、出图
