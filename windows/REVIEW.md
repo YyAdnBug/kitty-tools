@@ -8,6 +8,22 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## 0.6.0 核验总顺序（2026-12-07，审查方）
+
+用户 2026-12-06：「所有的功能都在当前电脑实现，然后我让 Windows 的 Agent 去核对」「继续对齐 macOS，直至全部完成」。PLAN-v29–v37 **全是审查方在 Mac 上写的，一行没编译、没跑单测、没上机**，
+都在 `origin/claude/win-align-fc540b` 上（已经并好、解过冲突）。下面几节是**按写的先后倒着排的**（新的在上），核验按这个顺序：
+
+1. `git fetch origin`，`windows` 上 `git merge --ff-only origin/claude/win-align-fc540b`。
+2. **PLAN-v29**（本文件靠下那一节）：照它的开工指令——第 0 批并 `origin/claude/issue-68-win-cad-clipboard-13b38a`（带着 #66，R117–R122）、核 R123–R127，再第 1–9 批。
+3. **PLAN-v30 → v36**，一节一节往上：每节的「Windows 那边要先核对的」先看。v31（平滑滚动、睡眠关蓝牙）、v32（App 快捷键）、v33（资源管理器右键，Win10 和 Win11 都要看）钩子、注册表、读菜单多，真机核验最费事。
+4. **PLAN-v37 英文界面**：先单独核 A（R168–R171：编译、`L10nTests`、中文界面截图逐张不变、`KITTY_LANGUAGE=en` 看英文），再 B–E（R172–R189），最后漏网检查（R190 起）；英文界面整套截图中英各一份。
+5. 全部核完：版本 0.6.0、`changelog.json` 审查方都写好了（39 条，每条带 `textEn`），打包、跑 `--update-live=<上一个发出去的版本>`，**不发布**（发布由用户定，发时 `--latest=false`）。
+
+- 各节是不同会话并行写的，并的时候主会话解过冲突。编不过先查是不是并漏了：共用的大文件（`SettingsWindow*.cs`、`SettingsIndex.cs`、`HotKeyDefaults.cs`、`TrayMenu.cs`、`Feature.cs`、`ShellRuntime.cs`、`Settings.cs`、`SettingsSyncMap.cs`）。
+  `SettingsSyncTests` 的条数现在是 **Shared 116、C 组 27**（PLAN-v29 那一节写的 98 / 21 是并 v30 之前的）。
+- 新的全局动作、截图键都在表的最后，别挪；已有的偏好键不改名、不改默认值。单测里标了「在 Mac 上真编的」golden 不许改。
+- 拍板页 D7–D11 用户选了**不做**（设置的效果演示、触控板手势、转文字、HEVC、多几种码制），`MAC-DIFF.md` 各有一条说明。
+
 ## PLAN-v30（小项补齐：片段名单、回收站撤销、读屏念选中、跨屏框选、专注模式，2026-12-06）
 
 方案在 `PLAN-v30.md`。用户：「继续查找，继续对齐 macOS，直至全部完成。你可以开启多个会话」。**审查方在 Mac 上写的，没编译、没跑单测、没上机**；分支 `claude/win-v30-gaps-9ec215`，从 `claude/win-align-fc540b`（PLAN-v29 第 1–9 批）切出来的，
