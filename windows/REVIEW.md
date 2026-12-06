@@ -609,7 +609,8 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 **共用大文件里 C 动了的地方**：`Settings/SettingsWindow.cs` 只改了 `SearchPages()` 一个表达式；`Settings/ShortcutsSheet.cs` 只改了 `Filter`；`Core/SettingsIndex.cs` 只改了 `Rank`；
 `Core/L10n/L10n.cs` 末尾加了 `SearchForms` / `SearchText`（A 的文件，只追加）。`HotKeyDefaults`、`SettingsSyncMap`、`Settings.cs`、`TrayMenu.cs` 没动，`SettingsSyncTests` 条数不变。
 **C 单独编不过，要和 B、E 一起并**（提交 `ca40a756`）：启动器里状态屏那几行用 E 的 `Core.StatusPresets.DisplayTitle`、提醒开关的读屏用 E 的 `Core.Reminders.DisplayTitle`
-（`claude/win-v37e-notes-c08d3a`）；`SettingsWindow.SearchPages` 用 B 的 `SettingsDefaults.RowTitleSource`（`claude/win-v37b-settings-c88938`）。
+（`claude/win-v37e-notes-c08d3a`）；`SettingsWindow.SearchPages` 交给搜索的是 B 的 `SettingsDefaults.RowTitle`（B 那边改成照旧交中文，显示另用 `RowTitleShown`，`claude/win-v37b-settings-c88938`）。
+表里和 B、D 重复的键已经三边对过、各留一边（`d1779780`：C 删了 8 条留 D 的、1 条留 B 的）；C 用到的那几句在 D 的 Capture 表里，所以 **B、C、D、E 要一起并**。
 
 #### R176（P2）启动器的英文 → 待核验
 

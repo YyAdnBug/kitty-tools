@@ -109,7 +109,9 @@ internal static class HomeTiles
             }
 
             var key = runnableOnly && keys is not null && keys.TryGetValue(id, out var text) && text.Length > 0 ? text : null;
-            tiles.Add(new HomeTile(id, row.Title, CommandGlyph(row), "command", key));
+            // 关键词命令、系统命令的名字存中文、显示时翻；脚本的标题是脚本自己的（自带的已经按界面语言给了），原样
+            var title = id.StartsWith("script:", StringComparison.Ordinal) ? row.Title : T(row.Title);
+            tiles.Add(new HomeTile(id, title, CommandGlyph(row), "command", key));
         }
 
         return tiles;
