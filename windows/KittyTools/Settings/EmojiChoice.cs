@@ -49,16 +49,16 @@ internal static partial class EmojiChoice
             button.Content = StatusEmojiCatalog.IsCustom(symbol)
                 ? new TextBlock { Text = symbol, FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center }
                 : new FontIcon { Glyph = Glyphs.Emoji, FontSize = 18 };
-            AutomationProperties.SetName(button, StatusEmojiCatalog.IsCustom(symbol) ? T("系统表情：{0}", symbol) : T("系统表情"));
+            AutomationProperties.SetName(button, StatusEmojiCatalog.IsCustom(symbol) ? $"系统表情：{symbol}" : "系统表情");
         }
 
         Show();
-        ToolTipService.SetToolTip(button, T("从系统表情里挑一个（按系统的样子画，不会动）"));
-        var box = new TextBox { Width = 220, PlaceholderText = T("在弹出的面板里挑一个表情") };
-        AutomationProperties.SetName(box, T("系统表情"));
+        ToolTipService.SetToolTip(button, "从系统表情里挑一个（按系统的样子画，不会动）");
+        var box = new TextBox { Width = 220, PlaceholderText = "在弹出的面板里挑一个表情" };
+        AutomationProperties.SetName(box, "系统表情");
         var hint = new TextBlock
         {
-            Text = T("也可以粘贴一个表情。没弹出面板时按 Win + 句号。"),
+            Text = "也可以粘贴一个表情。没弹出面板时按 Win + 句号。",
             FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
@@ -87,7 +87,7 @@ internal static partial class EmojiChoice
 
             // 只认正好一个表情字：别的清掉、提示一句
             box.Text = string.Empty;
-            hint.Text = T("只认一个表情，再挑一次。");
+            hint.Text = "只认一个表情，再挑一次。";
             hint.Foreground = Theme.Caution();
         };
         flyout.Opened += (_, _) =>

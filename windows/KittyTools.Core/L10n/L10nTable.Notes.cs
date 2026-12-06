@@ -372,13 +372,5 @@ public static partial class L10nTable
         ("正在更新…", "Updating…"),
         ("更新日志不在发布目录里。", "The release notes aren’t in the app folder."),
         ("更新日志读不出来。", "Couldn’t read the release notes."),
-
-        // ---- 状态、提醒的图标：动画表情、系统表情 ----
-        ("搜索动画表情", "Search animated emoji"),
-        ("statusEmoji.currentTab", "Current"),
-        ("statusEmoji.chosen", "Selected"),
-        ("在弹出的面板里挑一个表情", "Choose an emoji in the panel that pops up"),
-        ("也可以粘贴一个表情。没弹出面板时按 Win + 句号。", "You can also paste an emoji. If no panel pops up, press Win + period."),
-        ("只认一个表情，再挑一次。", "Only one emoji is allowed. Choose again."),
     ];
 }
