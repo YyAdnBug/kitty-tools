@@ -100,8 +100,8 @@ internal static class CrashLog
     /// <summary>「上次意外退出了」+「反馈」：先在资源管理器里选中那份记录，再打开预填好的新建问题页面（浏览器在最前）。</summary>
     private static void Offer(string path, FeedbackLink.Crash? crash)
     {
-        NoticeHost.Show("上次意外退出了", string.Empty, NoticeTone.Warning,
-            new NoticeAction("反馈", () =>
+        NoticeHost.Show(T("上次意外退出了"), string.Empty, NoticeTone.Warning,
+            new NoticeAction(T("反馈"), () =>
             {
                 NoticeActions.RevealInExplorer(path);
                 LauncherOpeners.Start(FeedbackInfo.IssueUrl(crash));
