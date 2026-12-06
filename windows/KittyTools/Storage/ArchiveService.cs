@@ -614,6 +614,25 @@ internal static class ArchiveService
             // PLAN-v20 K1 保持唤醒：键名和写法同 mac（定时是一段 JSON 文字）
             writer.WriteBoolean("keepAwakeDisplay", settings.KeepAwakeDisplay);
             writer.WriteString("keepAwakeSchedule", settings.KeepAwakeSchedule ?? string.Empty);
+            // PLAN-v31 平滑滚动、睡眠关蓝牙：键名和取值同 mac（mac 注册了默认值，会导出）；停用名单存 exe 名，键另起（同 hotKeyBlockedExes）
+            writer.WriteNumber("smoothScrollStrength", settings.SmoothScrollStrength);
+            writer.WriteNumber("smoothScrollSpeed", settings.SmoothScrollSpeed);
+            writer.WriteBoolean("smoothScrollReverseVertical", settings.SmoothScrollReverseVertical);
+            writer.WriteBoolean("smoothScrollReverseHorizontal", settings.SmoothScrollReverseHorizontal);
+            foreach (var edge in Enum.GetValues<ScreenEdge>())
+            {
+                writer.WriteString("smoothScrollEdge" + edge, ScrollSmoothing.EffectValue(ScrollSmoothing.ParseEffect(SmoothScrollHost.EdgeValue(settings, edge))));
+            }
+
+            writer.WriteStartArray("smoothScrollExcludedExes");
+            foreach (var app in settings.SmoothScrollExcludedApps.Take(200))
+            {
+                writer.WriteStringValue(app);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteBoolean("bluetoothSnoozeLidOnly", settings.BluetoothSnoozeLidOnly);
+            writer.WriteBoolean("bluetoothSnoozeReopen", settings.BluetoothSnoozeReopen);
             if (settings.StatusScreenPresets is { } presets)
             {
                 writer.WriteStartArray("statusScreenPresets");
@@ -835,6 +854,39 @@ internal static class ArchiveService
                     break;
                 case "keepAwakeDisplay" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.KeepAwakeDisplay = value.GetBoolean();
+                    break;
+                case "smoothScrollStrength" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var strength) && strength is >= 0 and <= 100:
+                    settings.SmoothScrollStrength = strength;
+                    break;
+                case "smoothScrollSpeed" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var speed) &&
+                                              speed is >= ScrollSettings.MinSpeed and <= ScrollSettings.MaxSpeed:
+                    settings.SmoothScrollSpeed = speed;
+                    break;
+                case "smoothScrollReverseVertical" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.SmoothScrollReverseVertical = value.GetBoolean();
+                    break;
+                case "smoothScrollReverseHorizontal" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.SmoothScrollReverseHorizontal = value.GetBoolean();
+                    break;
+                case "smoothScrollEdgeLeft" or "smoothScrollEdgeRight" or "smoothScrollEdgeTop" or "smoothScrollEdgeBottom"
+                    when value.ValueKind == JsonValueKind.String && Enum.TryParse<ScreenEdge>(key["smoothScrollEdge".Length..], out var edge):
+                    // 只认关 / 亮度 / 音量（mac 触控板手势那几种当关）
+                    SmoothScrollHost.SetEdge(settings, edge, ScrollSmoothing.ParseEffect(value.GetString()));
+                    break;
+                case "smoothScrollExcludedExes" when value.ValueKind == JsonValueKind.Array:
+                    settings.SmoothScrollExcludedApps = value.EnumerateArray()
+                        .Where(item => item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 and <= 260 } exe &&
+                                       exe.IndexOfAny(new[] { '\\', '/' }) < 0)
+                        .Select(item => item.GetString()!)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(200)
+                        .ToList();
+                    break;
+                case "bluetoothSnoozeLidOnly" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.BluetoothSnoozeLidOnly = value.GetBoolean();
+                    break;
+                case "bluetoothSnoozeReopen" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.BluetoothSnoozeReopen = value.GetBoolean();
                     break;
                 case "keepAwakeSchedule" when value.ValueKind == JsonValueKind.String:
                     // 读一遍再存规范的写法（越界的夹回来）；空的 = 默认

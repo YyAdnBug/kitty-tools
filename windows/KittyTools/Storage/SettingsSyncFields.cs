@@ -210,6 +210,13 @@ internal static class SettingsSyncFields
         Flag("EmojiPackDownloads", s => s.EmojiPackDownloads, (s, v) => s.EmojiPackDownloads = v);
         Flag("KeepAwakeDisplay", s => s.KeepAwakeDisplay, (s, v) => s.KeepAwakeDisplay = v);
 
+        // 平滑滚动、睡眠关蓝牙（插件，PLAN-v31）
+        Number("SmoothScrollStrength", s => s.SmoothScrollStrength, (s, v) => s.SmoothScrollStrength = v);
+        Number("SmoothScrollSpeed", s => s.SmoothScrollSpeed, (s, v) => s.SmoothScrollSpeed = v);
+        List("SmoothScrollExcludedApps", s => s.SmoothScrollExcludedApps, (s, v) => s.SmoothScrollExcludedApps = v ?? new List<string>());
+        Flag("BluetoothSnoozeLidOnly", s => s.BluetoothSnoozeLidOnly, (s, v) => s.BluetoothSnoozeLidOnly = v);
+        Flag("BluetoothSnoozeReopen", s => s.BluetoothSnoozeReopen, (s, v) => s.BluetoothSnoozeReopen = v);
+
         // 便签
         Number("NotesFontSize", s => s.NotesFontSize, (s, v) => s.NotesFontSize = v);
         Flag("NotesMarkdown", s => s.NotesMarkdown, (s, v) => s.NotesMarkdown = v);

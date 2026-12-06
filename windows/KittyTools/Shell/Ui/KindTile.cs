@@ -233,8 +233,9 @@ internal static class KindTile
         LauncherKind.Prompt when target is ReminderLauncher.HintTarget or ReminderLauncher.KeywordTarget or ReminderLauncher.RepeatTarget => "reminders",
         // 汇率的用法提示、货币候选：同计算卡的橙（mac）。
         LauncherKind.Prompt when target.StartsWith(ExchangeRates.PromptTarget, StringComparison.Ordinal) => "calculator",
-        // 「awake …」那几行、「添加…插件」：保持唤醒的靛紫（PLAN-v20 K1 K2）
-        LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) || target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => "keepAwake",
+        // 「添加…插件」：那个插件的家族色（插件的键就是家族名，PLAN-v31）；「awake …」那几行：保持唤醒的靛紫（PLAN-v20 K1 K2）
+        LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
+        LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => "keepAwake",
         _ => FamilyOf(kind),
     };
 

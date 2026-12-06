@@ -218,7 +218,8 @@ internal static class LauncherActions
         ScriptNew or ScriptGuide => "launcher",
         KeepAwake => "keepAwake",
         _ when KeepAwakeLauncher.IsKeepAwake(target) => "keepAwake",
-        _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => "keepAwake",
+        // 「添加…插件」那一行：那个插件的家族色（插件的键就是家族名，PLAN-v31）
+        _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
         _ when IsStatusPreset(target) => "statusScreen",
         _ when ReminderLauncher.IsReminder(target) => "reminders",
         _ => "general",
@@ -252,7 +253,12 @@ internal static class LauncherActions
         NoteFromSelection => Glyphs.NoteFromSelection,
         KeepAwake => FeatureIcons.KeepAwake,
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
-        _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => FeatureIcons.KeepAwake,
+        _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..] switch
+        {
+            "bluetoothSnooze" => FeatureIcons.BluetoothSnooze,
+            "smoothScroll" => FeatureIcons.SmoothScroll,
+            _ => FeatureIcons.KeepAwake,
+        },
         About => Glyphs.Info,
         Update => Glyphs.Update,
         Quit => Glyphs.Close,

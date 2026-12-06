@@ -233,7 +233,7 @@ internal sealed partial class SettingsWindow
                 Features.Blurb(plugin) + "\n授权　" + permission + "\n后台　" + background,
                 button,
                 added ? () => BuildPage(page) : (Action?)null,
-                leading: KindTile.Create(FamilyForPage(page), FeatureIcons.KeepAwake, 20),
+                leading: KindTile.Create(FamilyForPage(page), Pages.First(entry => entry.Tag == page).Glyph, 20),
                 tag: added ? "已添加" : null);
             card.Tag = "plugin:" + page;
             _content.Children.Add(card);

@@ -96,6 +96,12 @@ internal static class Theme
         /// <summary>保持唤醒：自定义的靛紫（mac Style.Family.keepAwake，夜里也醒着；比系统靛蓝偏紫、比启动器的紫偏蓝）。</summary>
         public static Color KeepAwake => Value(0x6B5CDB, 0x998CFF);
 
+        /// <summary>睡眠关蓝牙：自定义的午夜蓝（mac Style.Family.bluetoothSnooze，蓝牙的蓝压暗，夜里睡着）。</summary>
+        public static Color BluetoothSnooze => Value(0x264DAD, 0x6E91F5);
+
+        /// <summary>平滑滚动：自定义的橄榄绿（mac Style.Family.smoothScroll，和翻译的系统绿分得开：偏黄、偏暗）。</summary>
+        public static Color SmoothScroll => Value(0x6B9429, 0x99C752);
+
         public static Color For(string key) => key switch
         {
             "clipboard" => Clipboard,
@@ -109,6 +115,8 @@ internal static class Theme
             "reminders" => Reminders,
             "notes" => Notes,
             "keepAwake" => KeepAwake,
+            "bluetoothSnooze" => BluetoothSnooze,
+            "smoothScroll" => SmoothScroll,
             _ => General,
         };
 

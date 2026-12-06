@@ -40,6 +40,9 @@ public static class SettingsIndex
         ["hotkeys"] = "快捷键",
         ["about"] = "关于",
         ["plugins"] = "插件",
+        // PLAN-v31 插件
+        ["bluetoothSnooze"] = "睡眠关蓝牙",
+        ["smoothScroll"] = "平滑滚动",
     };
 
     /// <summary>
@@ -390,6 +393,15 @@ public static class SettingsIndex
         Row("keepAwake.now", null, "保持唤醒", "awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");
         Row("keepAwake.schedule", null, "按时段自动保持唤醒", "定时,时段,工作日,全天");
+        // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
+        Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
+        Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
+        Row("smoothScroll.strength", null, "平滑程度", "平滑,惯性", "SmoothScrollStrength");
+        Row("smoothScroll.distance", null, "滚动距离", "速度,距离", "SmoothScrollSpeed");
+        Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向");
+        Row("smoothScroll.reverseHorizontal", null, "鼠标左右反向", "反向,横向");
+        Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面");
+        Row("smoothScroll.edges", null, "屏幕边上的滚轮", "边缘,左边,右边,上边,下边,亮度,音量,滚轮");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         Row("hotkeys.panels", null, "面板里的按键", "速查");

@@ -725,6 +725,8 @@ internal static class SettingsUi
         "提醒" => "reminders",
         "状态屏" => "statusScreen",
         "保持唤醒" => "keepAwake",
+        "睡眠关蓝牙" => "bluetoothSnooze",
+        "平滑滚动" => "smoothScroll",
         _ => "general",
     };
 

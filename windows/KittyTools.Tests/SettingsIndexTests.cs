@@ -19,6 +19,8 @@ public sealed class SettingsIndexTests
     private static readonly string[] SidebarPages =
     {
         "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "keepAwake", "hotkeys", "about",
+        // PLAN-v31 两个插件的页
+        "bluetoothSnooze", "smoothScroll",
     };
 
     [TestMethod]

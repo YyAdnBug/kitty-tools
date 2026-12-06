@@ -90,6 +90,9 @@ internal sealed partial class SettingsWindow : Window
         // 插件（PLAN-v28 D2，同 mac 0.10.3）：侧栏只留一行「插件」，点进去是全部插件；保持唤醒这些插件的页从那里推进去
         ("plugins", "插件", "\uEA86"),
         ("keepAwake", "保持唤醒", FeatureIcons.KeepAwake),
+        // PLAN-v31 插件（同 mac 排在保持唤醒后面）：也从全部插件推进去
+        ("bluetoothSnooze", "睡眠关蓝牙", FeatureIcons.BluetoothSnooze),
+        ("smoothScroll", "平滑滚动", FeatureIcons.SmoothScroll),
         ("hotkeys", "快捷键", FeatureIcons.Hotkeys),
         ("about", "关于", FeatureIcons.About),
     };
@@ -117,6 +120,13 @@ internal sealed partial class SettingsWindow : Window
             // 没添加的插件的词不写在这里：Core SettingsSearch.Matching 把它们算成通用页对上（PLAN-v23 W5，同 mac SettingsPage.matching）
         },
         ["plugins"] = new[] { "插件", "扩展", "添加", "移除", "全部插件" },
+        // PLAN-v31，同 mac SettingsPage.keywords
+        ["bluetoothSnooze"] = new[] { "蓝牙", "睡眠", "休眠", "合盖", "盖子", "唤醒", "外接显示器", "插件", "移除" },
+        ["smoothScroll"] = new[]
+        {
+            "平滑", "滚动", "滚轮", "鼠标", "反向", "方向", "惯性", "距离", "速度", "停用", "游戏", "虚拟机", "远程桌面", "亮度", "音量", "边缘",
+            "插件", "移除",
+        },
         ["keepAwake"] = new[]
         {
             "awake", "防息屏", "防止睡眠", "不睡眠", "唤醒", "咖啡因", "屏幕", "熄屏", "睡眠", "定时", "时段", "工作日", "全天", "插件", "移除",
@@ -655,6 +665,25 @@ internal sealed partial class SettingsWindow : Window
 
                 BuildKeepAwake();
                 break;
+            case "bluetoothSnooze" or "smoothScroll":
+                // PLAN-v31 插件：没添加（移除了、从搜索里点过来、这台电脑上没有）回到全部插件
+                if (Features.ForPage(_currentPage) is not { } plugin || !Features.IsOn(plugin))
+                {
+                    _currentPage = "plugins";
+                    BuildPluginsPage();
+                    break;
+                }
+
+                if (plugin == Feature.SmoothScroll)
+                {
+                    BuildSmoothScroll();
+                }
+                else
+                {
+                    BuildBluetoothSnooze();
+                }
+
+                break;
             case "plugins":
                 BuildPluginsPage();
                 break;
@@ -739,7 +768,7 @@ internal sealed partial class SettingsWindow : Window
 
     /// <summary>没添加的插件的页：侧栏、搜索里都没有它（同 mac SettingsPage.absentPlugins）。</summary>
     private static HashSet<string> AbsentPlugins()
-        => Features.Plugins.Where(plugin => !Features.IsOn(plugin)).Select(Features.Key).ToHashSet();
+        => Enum.GetValues<Feature>().Where(plugin => Features.IsPlugin(plugin) && !Features.IsOn(plugin)).Select(Features.Key).ToHashSet(); // 这台电脑上没有的也算（PLAN-v31）
 
     /// <summary>
     /// 子页回上一层（PLAN-v23 W3，mac SettingsBackButton / ⌘[）：翻译服务详情 → 翻译、怎么写脚本 → 脚本命令、启动器的子页 → 启动器、
@@ -2417,7 +2446,7 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 排除的应用：一行一个（图标 + 显示名 + 灰色的 exe 名 + 移除）；「选择应用…」从正在运行的程序里选，或浏览一个 exe。
     /// 存的还是 exe 名（同步、导出的格式不动）；图标和显示名从正在运行的同名程序里取，没在运行的只写 exe 名。
-    /// apps 是设置里那张名单本身（剪贴板「不记录」、片段「不展开」PLAN-v30 §1），改完重建 page 那一页。
+    /// apps 是设置里那张名单本身（剪贴板「不记录」、片段「不展开」PLAN-v30 §1、平滑滚动的停用名单 PLAN-v31），改完重建 page 那一页。
     /// </summary>
     private void BuildExcludedApps(List<string> apps, string page, string empty)
     {
@@ -5172,6 +5201,8 @@ internal sealed partial class SettingsWindow : Window
         "reminders" => "reminders",
         "notes" => "notes",
         "keepAwake" => "keepAwake",
+        "bluetoothSnooze" => "bluetoothSnooze",
+        "smoothScroll" => "smoothScroll",
         "about" => "general",
         _ => "general",
     };

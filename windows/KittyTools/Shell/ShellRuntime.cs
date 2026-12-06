@@ -185,6 +185,10 @@ internal sealed class ShellRuntime
             KeepAwakeHost.Start();
         }
 
+        // 睡眠关蓝牙、平滑滚动（插件，PLAN-v31）：添加了才跑；起停跟着 ApplyFeatures
+        BluetoothSnoozeHost.Apply();
+        SmoothScrollHost.Apply();
+
         HiddenWindow.Message += OnHiddenMessage;
         Tray.Add();
         // 托盘图标跟着录制 / 暂停记录换（PLAN-v11 F9）。
@@ -1331,6 +1335,10 @@ internal sealed class ShellRuntime
         {
             KeepAwakeHost.Stop();
         }
+
+        // 睡眠关蓝牙、平滑滚动（插件，PLAN-v31）：添加了才跑，移除了停（没变不动）
+        BluetoothSnoozeHost.Apply();
+        SmoothScrollHost.Apply();
 
         NotesHost.ApplyFeature();
 

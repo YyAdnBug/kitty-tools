@@ -43,6 +43,8 @@ public sealed class SettingsSyncTests
         "feature.finderMenu", "feature.island",
         // mac 0.10.6（6d16abd9）：片段成了单独的功能
         "feature.snippets",
+        // mac 0.10.0 两个插件的设置（Prefs.defaults；PLAN-v31）
+        "smoothScrollStrength", "smoothScrollSpeed", "bluetoothSnoozeLidOnly", "bluetoothSnoozeReopen",
     };
 
     /// <summary>mac SettingsSync.localKeys（留在本机）：对照表里不该有。</summary>
@@ -52,14 +54,17 @@ public sealed class SettingsSyncTests
         "feature.launchpad", "screenRecordMicrophone", "audioRecordSource", "screenRecordShowsKeys", "feature.dockPreview",
         "feature.finderMenu", "notesDeckDisplay", "statusItemVisible", "clipboardHideOnUnfocus", "floatingPinned",
         "statusScreenPresets", "reminders",
+        // PLAN-v31：平滑滚动的反向、屏幕边上的滚轮，两个插件添没添加（mac Feature.syncsAddition = false）
+        "smoothScrollReverseVertical", "smoothScrollReverseHorizontal", "smoothScrollEdgeLeft", "smoothScrollEdgeRight",
+        "smoothScrollEdgeTop", "smoothScrollEdgeBottom", "feature.smoothScroll", "feature.bluetoothSnooze",
     };
 
     [TestMethod]
     public void MapCoversRealMacKeysOnly()
     {
         var ids = SettingsSyncMap.Shared.Select(key => key.Id).ToList();
-        Assert.AreEqual(98, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…）");
-        Assert.AreEqual(22, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition；PLAN-v29 多了主界面的五个；PLAN-v30 多了 ClipboardSnippetExcluded）");
+        Assert.AreEqual(102, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen）");
+        Assert.AreEqual(23, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition；PLAN-v29 多了主界面的五个；PLAN-v30 多了 ClipboardSnippetExcluded；PLAN-v31 多了 SmoothScrollExcludedApps）");
         CollectionAssert.AllItemsAreUnique(ids);
         CollectionAssert.AllItemsAreUnique(SettingsSyncMap.Shared.Select(key => key.Field).ToList());
         foreach (var key in SettingsSyncMap.Shared)

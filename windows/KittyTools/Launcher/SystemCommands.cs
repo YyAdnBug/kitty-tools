@@ -200,7 +200,7 @@ internal static partial class SystemCommands
     }
 
     /// <summary>音量键（扩展键）按一下：系统自己弹音量浮窗，看得到结果。</summary>
-    private static void PressKey(byte virtualKey)
+    internal static void PressKey(byte virtualKey)
     {
         const uint extended = 0x1;
         const uint keyUp = 0x2;

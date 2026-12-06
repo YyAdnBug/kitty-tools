@@ -242,6 +242,12 @@ public static class SettingsSyncMap
         Flag("notesDeckOpensOnHover", "NotesDeckOpensOnHover");
         Flag("notesDeckOverFullScreen", "NotesDeckOverFullScreen");
         Choice("notesDeckNoteSize", "NotesDeckNoteSize", "small", "medium", "large", "extraLarge");
+        // 平滑滚动、睡眠关蓝牙（插件，PLAN-v31，同 mac：程度、距离、两个开关同步；反向、屏幕边上的滚轮、添没添加留在本机，mac localKeys）
+        keys.Add(new(PrefPrefix + "smoothScrollStrength", "SmoothScrollStrength", SettingType.Int, true, Same, value => value.Number <= 100 ? value : null));
+        keys.Add(new(PrefPrefix + "smoothScrollSpeed", "SmoothScrollSpeed", SettingType.Int, true, Same,
+            value => value.Number is >= ScrollSettings.MinSpeed and <= ScrollSettings.MaxSpeed ? value : null));
+        Flag("bluetoothSnoozeLidOnly", "BluetoothSnoozeLidOnly");
+        Flag("bluetoothSnoozeReopen", "BluetoothSnoozeReopen");
 
         // 功能开关：mac 的键 → Windows Features 里的键（录制 mac 叫 record）。截图在 Windows 上不能关、没有这个开关，和启动台、
         // 程序坞预览、访达右键、刘海岛一样透传；保持唤醒 mac 0.9.0 拿掉了，归 C 组
@@ -298,6 +304,8 @@ public static class SettingsSyncMap
         keys.Add(new(PrefPrefix + "HomeCommands", "HomeCommands", SettingType.Text, false, Same, Same));
         // 在这些应用里不展开片段（PLAN-v30 §1，mac clipboardSnippetExcluded）：exe 名，同「不记录」那张只在 Windows 之间（mac 存 bundle id）
         List("ClipboardSnippetExcluded");
+        // 平滑滚动的停用名单（PLAN-v31）：存 exe 名，mac 存 bundle id，只在 Windows 之间同步
+        List("SmoothScrollExcludedApps");
         return keys;
     }
 

@@ -1,0 +1,202 @@
+// 设置 › 平滑滚动（插件，PLAN-v31，照 mac Settings/SmoothScrollTab.swift）。从 设置 › 插件 推进来；顶上没有「启用」，页底「移除插件」。
+// 四组：「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）、两条滑块的「恢复默认」；
+// 「方向」——鼠标上下 / 左右反向（只反鼠标，触控板不变）；
+// 「屏幕边上的滚轮」——四条边各一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
+// 「在这些程序里停用」——同剪贴板「不记录这些应用里的复制」那张名单（exe 名）。
+// mac 的「权限」一组（辅助功能）Windows 没有：低级鼠标钩子不要授权；钩子装不上、别的改滚轮的工具开着时页头下面一行橙字。
+// 行为在 SmoothScroll/。
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+
+namespace KittyTools;
+
+internal sealed partial class SettingsWindow
+{
+    private bool _smoothScrollHooked;
+
+    private void BuildSmoothScroll()
+    {
+        _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
+        _content.Children.Add(Header("平滑滚动"));
+        var settings = SettingsService.Current;
+        if (!_smoothScrollHooked)
+        {
+            // 钩子起停、查完能不能调亮度：正看着这一页就重画（橙字、「亮度」那一档跟上）
+            _smoothScrollHooked = true;
+            SmoothScrollHost.Changed += () => DispatcherQueue.TryEnqueue(RebuildSmoothScrollIfShowing);
+            Brightness.Probed += RebuildSmoothScrollIfShowing;
+        }
+
+        if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools()) is { } warning)
+        {
+            _content.Children.Add(new TextBlock
+            {
+                Text = warning,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Theme.Caution(),
+                Margin = new Thickness(2, 0, 2, 4),
+            });
+        }
+
+        // 滚动
+        _content.Children.Add(SettingsUi.Section("滚动", null,
+            "平滑只管一格一格的鼠标滚轮；精确式触控板、带高分辨率滚轮的鼠标本来就滑着滚，这两项不管它们。按住 Alt 滚动时不平滑；按住 Shift 照样平滑，" +
+            "左右滚由程序自己做（浏览器、Office、资源管理器都认）；按着 Ctrl 时交给程序（缩放这类）。滑着的时候点一下鼠标就停下。"));
+        Border? strengthCard = null;
+        strengthCard = SettingsUi.Card("平滑程度", StrengthHint(settings.SmoothScrollStrength),
+            SmoothSlider("平滑程度", 0, 100, 1, Math.Clamp(settings.SmoothScrollStrength, 0, 100), "轻", "重", null, value =>
+            {
+                settings.SmoothScrollStrength = value;
+                SettingsService.Save();
+                if (strengthCard is not null)
+                {
+                    SettingsUi.SetDescription(strengthCard, StrengthHint(value));
+                }
+            }));
+        _content.Children.Add(Anchor("smoothScroll.strength", strengthCard));
+        var speedCard = SettingsUi.Card("滚动距离", "拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变",
+            SmoothSlider("滚动距离", ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
+                Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), "近", "远", value => value + "%", value =>
+                {
+                    settings.SmoothScrollSpeed = value;
+                    SettingsService.Save();
+                }));
+        _content.Children.Add(Anchor("smoothScroll.distance", speedCard));
+        // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：右下角「恢复默认」只管这两条
+        var defaults = new ScrollSettings();
+        var reset = new Button
+        {
+            Content = "恢复默认",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            IsEnabled = settings.SmoothScrollStrength != defaults.Strength || settings.SmoothScrollSpeed != defaults.Speed,
+        };
+        AutomationProperties.SetName(reset, "恢复默认（平滑程度、滚动距离）");
+        reset.Click += (_, _) =>
+        {
+            settings.SmoothScrollStrength = defaults.Strength;
+            settings.SmoothScrollSpeed = defaults.Speed;
+            SettingsService.Save();
+            BuildPage("smoothScroll");
+        };
+        _content.Children.Add(reset);
+
+        // 方向
+        _content.Children.Add(SettingsUi.Section("方向", null, "反向只管这台电脑接的鼠标，不跟着同步；停用的程序里也不反向。"));
+        Anchor("smoothScroll.reverseVertical", AddToggle("鼠标上下反向", "打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变",
+            settings.SmoothScrollReverseVertical, isOn =>
+            {
+                settings.SmoothScrollReverseVertical = isOn;
+                SettingsService.Save();
+            }));
+        Anchor("smoothScroll.reverseHorizontal", AddToggle("鼠标左右反向", "横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项",
+            settings.SmoothScrollReverseHorizontal, isOn =>
+            {
+                settings.SmoothScrollReverseHorizontal = isOn;
+                SettingsService.Save();
+            }));
+
+        // 屏幕边上的滚轮
+        _content.Children.Add(Anchor("smoothScroll.edges", (FrameworkElement)SettingsUi.Section("屏幕边上的滚轮", null,
+            "鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。" +
+            "只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏" +
+            "（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完在底部提示上写百分比。")));
+        var effects = new List<EdgeEffect> { EdgeEffect.Off };
+        if (Brightness.Supported != false)
+        {
+            effects.Add(EdgeEffect.Brightness);
+        }
+
+        effects.Add(EdgeEffect.Volume);
+        var names = effects.Select(effect => effect switch
+        {
+            EdgeEffect.Brightness => "亮度",
+            EdgeEffect.Volume => "音量",
+            _ => "关",
+        }).ToArray();
+        foreach (var (edge, title) in new[] { (ScreenEdge.Left, "左边"), (ScreenEdge.Right, "右边"), (ScreenEdge.Top, "上边"), (ScreenEdge.Bottom, "下边") })
+        {
+            var current = SmoothScrollHost.Effect(edge);
+            var side = edge;
+            AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
+            {
+                SmoothScrollHost.SetEdge(settings, side, effects[Math.Clamp(index, 0, effects.Count - 1)]);
+                SettingsService.Save();
+            });
+        }
+
+        _content.Children.Add(SettingsUi.Footnote(Brightness.Supported == false
+            ? "右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。这台电脑的屏调不了亮度，所以没有「亮度」。"
+            : "右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。"));
+
+        // 在这些程序里停用
+        _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section("在这些程序里停用", null,
+            "列表里的程序在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动照原样，不用放进来；" +
+            "别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时也照系统原样：系统不让普通程序碰它们的输入。")));
+        BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", "没有停用平滑滚动的程序");
+
+        AddPluginRemove(Feature.SmoothScroll);
+    }
+
+    private void RebuildSmoothScrollIfShowing()
+    {
+        if (_currentPage == "smoothScroll" && _subpage is null)
+        {
+            BuildPage("smoothScroll");
+        }
+    }
+
+    private static string StrengthHint(int strength)
+        => strength > 0 ? "越往右，拨一格滑得越久" : "拉到最左：不平滑，只按下面的开关反向";
+
+    /// <summary>
+    /// 卡片右边的滑块：两头的小字（轻 / 重、近 / 远），format 不为 null 时右边再写当前值。拖的时候按 step 取整、写设置
+    /// （不用 Slider 的刻度：那样会画一排刻度，同 mac）。
+    /// </summary>
+    private static FrameworkElement SmoothSlider(string name, int minimum, int maximum, int step, int value, string low, string high,
+        Func<int, string>? format, Action<int> changed)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(new TextBlock { Text = low, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        var slider = new Slider
+        {
+            Minimum = minimum,
+            Maximum = maximum,
+            StepFrequency = step,
+            SmallChange = step,
+            Value = value,
+            Width = 200,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(slider, name);
+        row.Children.Add(slider);
+        row.Children.Add(new TextBlock { Text = high, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        TextBlock? readout = null;
+        if (format is not null)
+        {
+            readout = new TextBlock { Text = format(value), Width = 44, TextAlignment = TextAlignment.Right, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(readout);
+        }
+
+        var last = value;
+        slider.ValueChanged += (_, args) =>
+        {
+            var next = (int)Math.Round(args.NewValue / step) * step;
+            if (next == last)
+            {
+                return;
+            }
+
+            last = next;
+            if (readout is not null && format is not null)
+            {
+                readout.Text = format(next);
+            }
+
+            changed(next);
+        };
+        return row;
+    }
+}

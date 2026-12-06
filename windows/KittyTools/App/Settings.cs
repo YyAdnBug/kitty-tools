@@ -531,6 +531,47 @@ internal sealed class Settings
     /// <summary>保持唤醒时屏幕也不熄（默认开：要的就是防息屏；关了只防系统睡）。</summary>
     public bool KeepAwakeDisplay { get; set; } = true;
 
+    // 平滑滚动（插件，PLAN-v31，键名同 mac Prefs.smoothScroll*）。程度、距离和 mac 同步；反向、屏幕边上的滚轮跟着这台电脑的鼠标和屏幕，
+    // 只跟着导出导入（同 mac localKeys）；停用名单存 exe 名，只在 Windows 之间同步（导出的键另起 smoothScrollExcludedExes）。
+
+    /// <summary>平滑程度 0–100（默认 50；0 = 不平滑、只反向）。</summary>
+    public int SmoothScrollStrength { get; set; } = 50;
+
+    /// <summary>滚动距离（百分比 50–300，默认 100）。</summary>
+    public int SmoothScrollSpeed { get; set; } = 100;
+
+    public bool SmoothScrollReverseVertical { get; set; }
+
+    public bool SmoothScrollReverseHorizontal { get; set; }
+
+    /// <summary>在这些程序里停用（exe 名，不分大小写；自带的虚拟机、远程桌面、全屏游戏不用放进来）。</summary>
+    public List<string> SmoothScrollExcludedApps { get; set; } = new();
+
+    /// <summary>指针顶在屏幕这条边上拨滚轮做什么：off（默认）/ brightness / volume（mac 键 smoothScrollEdgeLeft…）。</summary>
+    public string SmoothScrollEdgeLeft { get; set; } = "off";
+
+    public string SmoothScrollEdgeRight { get; set; } = "off";
+
+    public string SmoothScrollEdgeTop { get; set; } = "off";
+
+    public string SmoothScrollEdgeBottom { get; set; } = "off";
+
+    // 睡眠关蓝牙（插件，PLAN-v31，键名同 mac Prefs.bluetoothSnooze*）。两个开关和 mac 同步；下面三个是这台电脑自己的账，不导出、不同步。
+
+    /// <summary>只在合上盖子时关（默认开；关掉 = 每次睡眠都关）。</summary>
+    public bool BluetoothSnoozeLidOnly { get; set; } = true;
+
+    /// <summary>醒来时重新打开蓝牙（默认开；只打开睡前自己关掉的）。</summary>
+    public bool BluetoothSnoozeReopen { get; set; } = true;
+
+    /// <summary>睡前是我们关的、还没打开（先记再关：关了没记上 = 醒来不开）。</summary>
+    public bool BluetoothSnoozeHeld { get; set; }
+
+    /// <summary>上次关、开的时刻（Unix 秒，同 mac；0 = 没有）。</summary>
+    public double BluetoothSnoozeOffAt { get; set; }
+
+    public double BluetoothSnoozeOnAt { get; set; }
+
     /// <summary>上次进入的状态（选状态的面板默认选中它）。这台电脑自己的状态，不导出。</summary>
     public string? StatusScreenLastPreset { get; set; }
 

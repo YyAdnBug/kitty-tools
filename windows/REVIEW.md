@@ -79,6 +79,90 @@
 - 查了什么、为什么不行在 `PLAN-v30.md` §2：`SHQueryUserNotificationState` 文档里没有勿扰（`QUNS_QUIET_TIME` 是装机 / 升级后第一个小时）；`FocusSessionManager.IsFocusActive` 只认「专注」会话、读不到手动和定时的勿扰，类型还标着 Insider、要 26100 的投影（我们是 22621）；`UserNotificationListener`、`ToastNotifier.Setting` 不对路；注册表块、WNF 没文档。
 - 没改代码；`MAC-DIFF.md` 那条补了理由。**要你们做**（可选）：开着「请勿打扰」时用一个小程序调一次 `SHQueryUserNotificationState`，看是不是回 5（能收通知）；回别的就写在这里，审查方再看。走 HANDTEST 2428–2429。
 
+## PLAN-v31（插件「平滑滚动」「睡眠关蓝牙」，2026-12-06）
+
+方案在 `PLAN-v31.md`（§1 清单 S1–S7、B1–B5、P1–P5，§2 替用户定的 12 条，§4 更新日志）。用户：「继续查找，继续对齐 macOS，直至全部完成。你可以开启多个会话」。
+**审查方在 Mac 上写的，一行没编译、没跑单测、没上机**；分支 `claude/win-v31-plugins-c63945`（起点 `claude/win-align-fc540b`），进 0.6.0，手测 2430–2479。
+你们的活：编译、修编译错、`dotnet test`、AOT 零警告，照下面各条「Windows 那边要先核对的」先看，再走手测。和 PLAN-v30 / v32 的分支并在一起时，共用的大文件都是只追加的（冲突两边都留）；
+`SettingsSyncTests` 的条数这条分支单独算是 Shared 102、C 组 22（这条加了 4 + 1，并的时候和别的分支加的合数）。
+
+### R136（P2）平滑滚动的纯函数 → 待核验（审查方写的、没编译）
+
+- **mac**：`SmoothScroll/ScrollSmoothing.swift`（`f9252831` `02681c21` `bd4141a8` `28ba3264`）、`SmoothScrollTests`。
+- **写了什么**：`Core/ScrollSmoothing.cs`——`ScrollSettings`（程度 → τ、滚动距离 → 一格多少滚轮单位）、`WheelInput` / `Decide`（只管 120 整数倍的、没注入的；Alt / Ctrl 不平滑、反向照样；Shift 照样平滑）、
+  `Halts`、`ScrollTarget` / `ScrollMotion`（指数逼近、整数单位不丢、换地方扔掉剩下的）、`WheelBounce`、自带停用的 20 个 exe、`IsExcluded`、别的改滚轮的工具和橙字 `Warning`、
+  屏幕边上的 `EdgeAt` / `EdgeStep` / `ParseEffect` / `NextBrightness`。`KittyTools.Tests/SmoothScrollTests.cs` 17 条（mac 的期望值换成滚轮单位：一格 120）。
+- **Windows 那边要先核对的**：`ScrollMotion` 是可变 struct（`this = default` 重置、属性 `private set`）；`ScrollSettings` 是带默认参数的 record（`new ScrollSettings()` 要拿到 50 / 100）；
+  `WheelBounce.Accept` 和 mac 的 `defer` 写法等价（先算 recent 再记时刻）。
+- **要你们做**：`SmoothScrollTests` 全过（期望值是照 mac 换算的，对不上先查 C#）。
+
+### R137（P1）平滑滚动的钩子和注入 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`SmoothScroll/ScrollHook.cs`（两条线程：钩子线程只有 WH_MOUSE_LL 和消息循环；注入线程按指令一帧帧 SendInput，`dwExtraInfo` = 'KTSC'）、
+  `SmoothScroll/SmoothScrollHost.cs`（UI 线程：跟着插件起停、`SetWinEventHook` 换前台算停用、设置 / 屏幕变了整份写给钩子线程、醒来和解锁时换一个新钩子）。
+- **点击不能被拖慢**（mac 0.10.5 的教训）：钩子回调里鼠标按下只读一个 volatile、在滑时往队列里投一个「停」，立刻 `CallNextHookEx`；滚轮只跑纯函数 + `GetAsyncKeyState` 三次 + 入队；
+  挪动直接放行。不发事件、不碰窗口、不查进程。
+- **Windows 那边要先核对的**：
+  - `LibraryImport` 的 `SetWindowsHookExW(int, delegate* unmanaged[Stdcall]<int, IntPtr, IntPtr, IntPtr>, IntPtr, uint)`、`GetMessageW(out Msg, …)`（同 `InputBlock` 那几个，那边是 `DllImport`）；
+  - CsWin32 的 `MOUSE_EVENT_FLAGS.MOUSEEVENTF_HWHEEL` 叫不叫这个名字（`ScrollingCapture` 只用过 `MOUSEEVENTF_WHEEL`）；
+  - 钩子线程直接读 `ScreenshotSession.IsActive`、`ScrollingCapture.Active`（UI 线程上的静态状态，差一两毫秒无妨）——编译器 / 分析器有意见就改成 UI 线程写进 `State`；
+  - `CreateWaitableTimerExW(…, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)` 在 Windows 10 2004 上能不能建（建不起来退回普通的）；`SetWaitableTimer` 的 `long*`；
+  - **精确式触控板两指滑在低级钩子里的 delta 是不是真的不是 120 的整数倍**（文档说给程序的是 1 / 40 / 120 三档，低级钩子里看到的没查到）：手测 2433 看日志 `smooth-scroll.first-wheel`（每次起来后第一个一格一格的、第一个不是的各记一行）；
+    要是触控板发的也是 120 的倍数，触控板会被平滑两遍，那就得另开 Raw Input 认设备（`PLAN-v31` §2 第 2 条）；
+  - 投回原来窗口的 `PostMessageW(WM_MOUSEWHEEL)`：wParam 高 16 位 delta、低 16 位 MK_SHIFT，lParam 屏幕坐标（物理像素）——在 Edge / Chrome、资源管理器、记事本、Windows 设置（WinUI）各试一次（手测 2440）。
+- **要你们做**：编译、AOT 零警告；空闲 CPU 照旧为 0（插件添加着、不滚的时候两条线程都在等）；内存探针对比（多两条线程，应当 < 1 MB）；手测 2430–2449。
+
+### R138（P2）屏幕边上的滚轮：亮度（WMI / DDC/CI）、音量 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`SmoothScroll/Brightness.cs`——一条 MTA 后台线程，指针下那块屏先问 DDC/CI（dxva2 `GetPhysicalMonitorsFromHMONITOR` / `GetMonitorBrightness` / `SetMonitorBrightness`），
+  不答（记在 `NoDdc` 里，换屏后清）再走 WMI `root\wmi`：`WmiMonitorBrightness.CurrentBrightness` 读、`WmiMonitorBrightnessMethods.WmiSetBrightness(Timeout, Brightness)` 写；连拨几格合成一次；
+  `Probe` 查这台电脑有没有能调的屏（插件起来时、换屏时），没有时 设置 里「亮度」那一档不出、已选了的当关。音量调 `SystemCommands.PressKey`（`private` 改成了 `internal`）。
+- **Windows 那边要先核对的**（COM 照 `OleDbFileSearch` 按 vtable 调，**下标是照 wbemcli.h 背的，最要紧**）：
+  `IWbemLocator.ConnectServer` = 3；`IWbemServices.GetObject` = 6、`ExecQuery` = 20、`ExecMethod` = 24；`IEnumWbemClassObject.Next` = 4；
+  `IWbemClassObject.Get` = 4、`Put` = 5、`SpawnInstance` = 15、`GetMethod` = 19；VARIANT 按 24 字节（x64 / ARM64）、值在偏移 8；`Timeout` 填 VT_I4、`Brightness` 填 VT_UI1；
+  `CoSetProxyBlanket(…, RPC_C_AUTHN_WINNT, 0, null, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, null, 0)`；`PHYSICAL_MONITOR` 264 字节；
+  亮度提示用 `NoticeHost.ShowProgress` + 1.5 秒后 `HideNow`（会顺手收掉这期间换上的别的提示，ponytail）。
+- **要你们做**：笔记本内屏、开着 DDC/CI 的外接屏、没开 DDC/CI 的外接屏各走一次手测 2450–2455；台式机上没有能调的屏时设置里没有「亮度」。
+
+### R139（P1）睡眠关蓝牙 → 待核验（审查方写的、没编译）
+
+- **mac**：`BluetoothSnooze/BluetoothSnooze.swift`、`Settings/BluetoothSnoozeTab.swift`（`a61fe002`）。
+- **写了什么**：`Core/BluetoothSnoozeRules.cs`（`ShouldTurnOff`、`HasExternalDisplay`、「上次」那一行）+ `KittyTools.Tests/BluetoothSnoozeTests.cs` 3 条；
+  `BluetoothSnooze/BluetoothSnoozeHost.cs`：`GetPwrCapabilities.LidPresent` 认有没有盖子；`RegisterPowerSettingNotification(GUID_LIDSWITCH_STATE_CHANGE)` 记合没合盖；
+  `PBT_APMSUSPEND` 时照规则关（先存 `BluetoothSnoozeHeld` 再 `SetStateAsync(Off)`）；醒来、插件启动、插件移除时打开我们关掉的，醒来那次 5 秒、10 秒各核对一次。
+- **没有包身份能不能拿到权限**：能。`Radio.RequestAccessAsync` 对桌面程序看的是 设置 › 隐私和安全性 › 无线电「允许应用控制设备无线电」这个总开关
+  （常见的那段 PowerShell 开关蓝牙脚本就是 powershell.exe 直接调的）；文档只说要在 UI 线程上调、可能问一次用户，没写对桌面程序的限制。关着时是 `DeniedByUser`：插件什么都不做，设置页「权限」排到最上面、「去打开」。
+- **Windows 那边要先核对的**：
+  - CsWinRT 投影里 `Windows.Devices.Radios` 在 AOT 下有没有裁剪 / AOT 警告；`await Radio.RequestAccessAsync()` 第一次会不会真的弹框（还是直接 Allowed）；
+  - `RegisterPowerSettingNotification(HiddenWindow.Hwnd, &GUID, DEVICE_NOTIFY_WINDOW_HANDLE)` 之后 `HiddenWindow.Message` 收得到 `WM_POWERBROADCAST` / `PBT_POWERSETTINGCHANGE`（0x8013），
+    `POWERBROADCAST_SETTING` 按 Guid 16 + DataLength 4 + Data 读；
+  - **合盖、睡眠两条通知的先后**（现代待机的机器上 `PBT_APMSUSPEND` 可能晚很多才来，那时合盖的那一条早到了）：手测 2462 看日志 `bluetooth-snooze.off` / `keep lid=…`；
+  - `QueryDisplayConfig` 按字节读：`DISPLAYCONFIG_PATH_INFO` 72 字节、`outputTechnology` 在偏移 36、`DISPLAYCONFIG_MODE_INFO` 64 字节（内屏 = 0x80000000、eDP 11、UDI 内嵌 13）；
+  - `GetPwrCapabilities` 的 `LidPresent` 是第 3 个字节。
+- **要你们做**：编译、`BluetoothSnoozeTests` 过；在一台笔记本上走手测 2460–2472（合盖、开盖睡、接外接屏、关掉无线电控制）。台式机（或虚拟机）上确认这个插件不出现。
+
+### R140（P2）两个插件接进插件框架和设置窗 → 待核验（审查方写的、没编译）
+
+- **写了什么**：
+  - `Shell/Feature.cs`：两个新 `Feature`（加在保持唤醒后面），`Key` / `Title` / `Blurb` / `PluginFacts` / `PluginWords` / `ForPage`；新 `IsAvailable`，**`IsOn` 和 `Plugins` 都看它**（台式机上睡眠关蓝牙读成关、哪儿都不出现）；
+  - `Shell/ShellRuntime.cs`：启动时、`ApplyFeatures` 里各一行 `BluetoothSnoozeHost.Apply()` / `SmoothScrollHost.Apply()`；
+  - `Settings/SettingsWindow.cs`：`Pages` 加两页（保持唤醒后面）、`PageKeywords`、`BuildPage` 一个 case、`FamilyForPage`、`AbsentPlugins` 改成数所有插件（不只是这台电脑上有的）；
+    `BuildExcludedApps` 加了三个可选参数（名单、页、空着时的字），剪贴板那一处调用不变；
+  - `Settings/SettingsWindow.KeepAwake.cs`：插件卡的色块用各自的功能图标（原来写死保持唤醒）；`Launcher/LauncherActions.cs`、`Shell/Ui/KindTile.cs`：「添加…插件」那一行的家族色、图标跟着插件走；
+  - `Shell/Theme.cs` 两个家族色、`Settings/SettingsUi.cs` 页头家族色；`Shell/FeatureIcons.cs` 重新生成（`icons/feature/` 从 mac 拷了两个 svg）；
+  - 新页 `Settings/SettingsWindow.SmoothScroll.cs`、`Settings/SettingsWindow.BluetoothSnooze.cs`；`Core/SettingsSidebar.PluginPages`、`Core/SettingsIndex`（两页的标题 + 8 行，id 同 mac）。
+- **Windows 那边要先核对的**：`Activated -= / += RecheckRadio`（`WindowActivatedEventArgs`）；滑块 `ValueChanged` 里按 step 取整、没变不存；`Border? strengthCard = null;` 再在自己的初始化里被 lambda 引用；
+  `SettingsIndexTests.EveryItemIsAnchoredOnce` 读源码数 id（新的 8 个各挂一次）；`SettingsIndexTests` 的 `SidebarPages` 加了两页。
+- **要你们做**：设置 › 插件 三张卡；手测 2473–2479；浅色、深色、高对比度截两页（截图自检没加，见 PLAN-v31 §2 第 12 条）。
+
+### R141（P2）两个插件的设置：同步、导出导入 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`App/Settings.cs` 加 14 个属性（键名照 mac Prefs）；`Core/Sync/SettingsSyncMap.cs` Shared 加 `smoothScrollStrength`（0–100）、`smoothScrollSpeed`（50–300）、
+  `bluetoothSnoozeLidOnly`、`bluetoothSnoozeReopen`，C 组加 `SmoothScrollExcludedApps`；`Storage/SettingsSyncFields.cs` 接上这 5 个；
+  `Storage/ArchiveService.cs` 导出导入程度、距离、两个反向、四条边（`smoothScrollEdgeLeft`…，只认 off / brightness / volume）、两个开关（键同 mac），停用名单另起 `smoothScrollExcludedExes`；
+  蓝牙的三个账（`BluetoothSnoozeHeld`、`…OffAt`、`…OnAt`）不导出、不同步。`SettingsSyncTests`：Shared 98 → 102、C 组 21 → 22，`MacKeys` 加那 4 个、`MacLocalKeys` 加反向、四条边、两个 `feature.*`（**现有断言只改了条数，是这一版加了键**）。
+- **要你们做**：`SettingsSyncTests`、`SettingsIndexTests` 过；`--sync-settings-probe` 里 `SettingsSyncFields.Missing` 是空的；和 mac 0.10.6 同一个同步文件夹改一下平滑程度，另一边跟上（手测 2474）。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
