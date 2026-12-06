@@ -4,6 +4,8 @@
 // 口气照 mac（TRANSLATION.md 四）：菜单项、按钮 Title Case，说明、提示句首大写；路径 Settings › Launcher；引号 “ ”，撇号 ’。
 namespace KittyTools.Core;
 
+// 和别的区重复的键只留一边（单测 WindowsTablesDoNotRepeat）：没能拷贝 / 没能打开 / 没能移到回收站 / 移到回收站 / 剪贴板被别的程序占着（…，稍后再试）/
+// {0:M 月 d 日} / {0:yyyy 年 M 月 d 日} 在 D 的 Capture 表，「这一版不认识这个服务，更新后可用」在 B 的 Settings 表（2026-12-07 三边对过）。
 public static partial class L10nTable
 {
     public static (string Key, string En)[] Panels() =>
@@ -140,17 +142,13 @@ public static partial class L10nTable
         ("没有这个文件夹", "This folder doesn’t exist"),
         ("没有权限读这个文件夹", "No permission to read this folder"),
         ("没能打开终端", "Couldn’t Open Terminal"),
-        ("没能拷贝", "Couldn’t Copy"),
-        ("剪贴板被别的程序占着，稍后再试", "Another app is using the clipboard. Try again in a moment"),
         ("到资源管理器里粘贴", "Paste in File Explorer"),
         ("有 {0} 个没能打开", "{0|{0} item couldn’t be opened|{0} items couldn’t be opened}"),
-        ("没能移到回收站", "Couldn’t Move to Recycle Bin"),
         ("已把 {0} 项移到回收站", "{0|Moved {0} item to the Recycle Bin|Moved {0} items to the Recycle Bin}"),
         ("移到回收站 {0} 项，有的没删成", "{0|Moved {0} item to the Recycle Bin; some couldn’t be moved|Moved {0} items to the Recycle Bin; some couldn’t be moved}"),
         ("在回收站里能还原", "You can restore it from the Recycle Bin"),
         ("打开这 {0} 项", "{0|Open {0} Item|Open {0} Items}"),
         ("把这 {0} 项移到回收站", "{0|Move {0} Item to Recycle Bin|Move {0} Items to Recycle Bin}"),
-        ("移到回收站", "Move to Recycle Bin"),
         ("已移到回收站「{0}」", "Moved “{0}” to the Recycle Bin"),
         ("打开文件所在位置", "Open File Location"),
         ("以管理员身份运行", "Run as Administrator"),
@@ -262,8 +260,6 @@ public static partial class L10nTable
         ("{0:yyyy年M月d日 HH:mm}", "{0:MMM d, yyyy} {0:t}"),
         ("clipboard.time", "{0:t}"),
         ("{0:yyyy年M月d日}", "{0:MMM d, yyyy}"),
-        ("{0:M 月 d 日}", "{0:MMMM d}"),
-        ("{0:yyyy 年 M 月 d 日}", "{0:MMMM d, yyyy}"),
         ("（空白）", "(blank)"),
         ("{0} 天前", "{0|{0} day ago|{0} days ago}"),
         ("{date} 日期、{time} 时间、{datetime} 日期和时间、{weekday} 星期几、{uuid} 随机编号、{clipboard} 当前剪贴板、{clipboard:1}–{clipboard:9} 历史第 N 条文字（不算片段）、{input:称呼} 粘贴前填空、{cursor} 粘贴后光标停在这里；日期时间能加偏移和格式：{date+1d}、{date-1w:yyyy/MM/dd}（单位 m 分钟、h 小时、d 天、w 周、M 月、y 年）",
@@ -309,7 +305,6 @@ public static partial class L10nTable
         ("已清空普通历史 {0} 条，收藏和片段留着", "{0|Cleared {0} history item; favorites and snippets stay|Cleared {0} history items; favorites and snippets stay}"),
         ("已移出收藏夹", "Removed from collection"),
         ("已移出片段 {0} 条", "{0|Removed {0} item from snippets|Removed {0} items from snippets}"),
-        ("没能打开", "Couldn’t Open"),
         ("没能显示", "Couldn’t Show"),
         ("已复制 {0} 条，合成一段", "{0|Copied {0} item as one|Copied {0} items as one}"),
         ("只复制了第 1 条，图片和别的一起没法放进剪贴板", "Only the first item was copied: images can’t go on the clipboard together with other items"),
@@ -334,7 +329,6 @@ public static partial class L10nTable
         ("✓ 已复制", "✓ Copied"),
         ("{0}，译文：{1}，已收藏", "{0}, translation: {1}, favorited"),
         ("翻译完按 Ctrl+D 收藏，收藏就是生词本", "Press Ctrl+D after translating to favorite it. Favorites make up your Word List"),
-        ("剪贴板被别的程序占着", "Another app is using the clipboard"),
         ("Ctrl+Z 可以撤销", "Ctrl+Z to undo"),
         ("范围：{0}", "Scope: {0}"),
         ("TSV（Anki 卡片）", "Anki TSV"),
@@ -346,7 +340,6 @@ public static partial class L10nTable
         ("停止朗读", "Stop Reading"),
         ("复制（Ctrl+{0}）", "Copy (Ctrl+{0})"),
         ("系统翻译只在 Mac 上能用", "System Translation only works on a Mac"),
-        ("这一版不认识这个服务，更新后可用", "This version doesn’t know this service. Update to use it"),
         ("输入或粘贴文字，Enter 翻译，Shift+Enter 换行", "Type or paste text. Enter translates, Shift+Enter adds a line break"),
         ("{0} 翻译", "{0} Translate"),
         ("复制即译已开启，点一下关闭", "Translate on Copy is on. Click to turn it off"),
