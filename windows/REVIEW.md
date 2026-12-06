@@ -8,6 +8,88 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
+
+方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
+**Q1–Q4 还没回：照推荐做**（英文界面先不做、表情包照旧藏着、抢先体验先不跟、B 站分支由审查方改号后拣进来）；用户改了哪一条，审查方写在这一节下面，每批开始前看一眼。
+
+### 给 Windows agent 的开工指令
+
+这一版大半**你们自己写、自己编译、自己验**，照 `AGENTS.md`「每一批的流程」一批接一批做到第 9 批，中间不等审查；**第 0 批要核验的 R117–R126 是审查方在 Mac 上写的、一行没编译过**。
+
+1. **开工**：`git fetch origin && git rebase origin/windows`，读 `PLAN-v29.md` 全文、`AGENTS.md` 第 29 条、本节。
+2. **第 0 批（核验与合并）**：
+   1. `git merge --no-ff origin/claude/issue-68-win-cad-clipboard-13b38a`（它叠在 #66 的分支上，#66 的两个提交一起进来）。冲突只会在 `AGENTS.md`、`HANDTEST.md`、`REVIEW.md`、`MAC-DIFF.md` 追加的段落，两边都留、按号排。
+      然后照 R117–R122 各条「要你们做」核验（R121 要真 CAD，没有就写「没测」；装任何试用版之前先问用户）。
+   2. 核验下面的 R123–R126：Debug x64 编译、`dotnet test`；编译错直接修，改了什么在条目下面写一句。**单测里标了「在 Mac 上真编的」golden 不许改**：对不上就是 C# 写错了，改代码。
+   3. B 站分支（`claude/win-bili-index`）等用户回 Q4；推上来之前跳过。
+3. **然后照 `PLAN-v29.md` §2 第 1–9 批做**。第 1 批（状态屏的窗口那一半）要紧跟第 0 批：**R123 进来以后、第 1 批做完之前，「不遮屏」的状态会被画成熄屏**，这中间别打包给用户。
+4. **硬规矩**：
+   - 新的全局动作（`snippets`、记下选中的字）和截图键（`hideBars`）**加在表的最后**（插在中间，用户设过的键会错位）；名字照 mac。
+   - 新设置的键名照 mac `Storage/Prefs.swift`；两边意思一样的进 `SettingsSyncMap.Shared`、导出导入同名（PLAN-v29 I2，主界面那五个只在 Windows 之间）。已有的偏好键不改名、不改默认值。
+   - 数据层不跟着开关走：片段成了单独的功能以后，关掉片段库照开、备份照备。
+   - 只在测试档用的探针照旧；日志里不出现原文、译文、剪贴板内容、选中的字、路径。
+5. **每批都要**：Debug x64 编译零警告；`dotnet test` 全过（新纯函数配单测，不许删测试、改断言让它变绿）；Release AOT x64 / ARM64 零 trim / AOT 警告、PRI 四个齐全；内存探针和上一批比、空闲 CPU 为 0；
+   新界面浅色 / 深色 / 高对比度各截一张，推 `windows-shots` 的 `0.6.0-v29-batch-<N>/`（只截我们自己的窗口）；`--a11y-audit` 照旧 0 / 0；手测接 `HANDTEST.md`、用 PLAN-v29 §2 预留的编号，自己能走的走掉。
+6. **怎么回报**：每批一个或几个 `<type>(win): …` 提交（标题 70 字以内，正文就是报告：做了什么、怎么验的、量到的数、替用户定的、没做成的、没测的），在本节下面加一小节「第 N 批 → 已做（提交号）」；
+   改了界面顺手改 `MAC-DIFF.md`（PLAN-v29 §5 的几条做完时写进去），`STATUS.md` 顶上那段跟着改。推之前 `git fetch origin && git rebase origin/windows`。
+7. **停下来问用户**的只有 `AGENTS.md` 那几种。第 9 批打出 0.6.0 的包、跑 `--update-live=<上一个发出去的版本>`，**不发布**。0.5.0 要不要先发、要不要先把 #66 #68 并进去重打，等用户说（PLAN-v29 §0 第 4 条）。
+
+### R123（P1）mac 0.10.5 的「不遮屏」「不显示时间」让状态这一类同步整类停下 → 待核验（审查方写的、没编译）
+
+- **问题**：mac 0.10.5（`efca5e46` 和 issue #60 的 B 线）给状态加了第四种样式「不遮屏」和「鼠标和触控板也拦」「显示时间」两个开关，编码时不遮屏写成 `"style":"dim"` + `"clear":true` + `"pointer":…`，
+  不显示时间写 `"time":false`；自带的多了第四个 `keys`「清洁键盘」（就是不遮屏的）。`Core/Sync/StatusPresetSync.Decode` 编回去逐字节比，多出来的键编不回去 → 返回 null → 整类不落。
+  mac 没存过列表时交出去的也是自带的四个，所以**开着同步的 mac 0.10.5+ 用户，状态这一类在 Windows 上一直停着**（不丢数据）。导出导入那边读到 `clear` 当透出，再导出就丢了。
+- **改了什么**（照 mac `StatusScreen/StatusPreset.swift` 5af12c37 的 encode / decode / sanitized / builtIn / summary）：
+  - `Core/StatusPreset.cs`：`StatusPreset` 加 `BlocksPointer`（默认 true）、`ShowsTime`（默认 true），`SameAs` 带上；`StatusPresets` 加 `Clear = "clear"`、`Styles` 四个（熄屏、告示、透出、不遮屏，mac 的先后）、
+    `HasClock` / `ShowsClock` / `StopsPointer` / `StyleExplanation(preset)`；`BuiltIn()` 第四个「清洁键盘」（不遮屏、照常、5 分钟、不拦鼠标）；`Sanitized` 只有不遮屏留着「不拦鼠标」、只有告示和透出留着「不显示时间」；
+    `Summary` 多一段「不显示时间」；`Canonical`（同步那一行）和 `Write`（导出）不遮屏写成 dim + clear + pointer、不显示时间才写 time；`Read` 认 clear / pointer / time（有就得是布尔，null 当没有；style 直接写 clear 的也认，同 mac 的枚举）。
+  - `Core/Sync/StatusPresetSync.cs`、`StatusScreen/StatusScreenHost.cs`：只改注释（自带的三个 → 四个）。
+  - `KittyTools.Tests/StatusScreenTests.cs`：**自带的从三个改成四个**的那几条断言跟着改（这是规格变了，照 mac 同一提交里 `StatusScreenTests.swift` 的改法），
+    新加 `Sync_ClearStyleAndHiddenTime_RoundTripWithMac`：`ClearGolden` 四行是审查方在 Mac 上照 mac 的 encode + `SyncRecords.encoder` 真编出来的（不遮屏不拦鼠标 / 拦鼠标、不显示时间的告示、图标在 emoji 键的透出）。
+  - **窗口那一半没写**（第 1 批）：`StatusScreenPanel` / `StatusScreenView` 现在只认 Dim、Sign，别的都画成熄屏；`InputBlock` 照旧连鼠标一起拦；设置的样式选单会多出「不遮屏」。
+- **要你们做**：
+  1. 编译、`StatusScreenTests` 全过；`ArchiveInteropTests`、`SettingsSyncTests` 照旧过。
+  2. 两台测试档同一个临时同步文件夹：一台的设置里存一张带「清洁键盘」和一条不显示时间的告示的列表，另一台跑一轮，状态这一类落得下（日志没有 `statuses` 停下的那行），再改一条、传回去，两边一样。
+  3. 导出 → 导入（同一台、另一台各一次）：不遮屏、不拦鼠标、不显示时间三样都在；导出文件里那一条是 `"style":"dim"` 加 `clear`、`pointer`（mac 0.10.4 以前读成透出照样能用）。
+  4. 第 1 批做完再走 HANDTEST 2210–2213；第 1 批之前别打包。
+
+### R124（P2）一句话建重复的提醒、英文的哪天几点 → 待核验（审查方写的、没编译）
+
+- **mac**：0.10.5 `4322f41d`（「提醒 每天9点 吃药」「工作日 18:30 写日报」「每周五下午4点 交周报」「每隔45分钟 站一会儿」「每月1号 交房租」，打开填好的提醒看一眼再添加；
+  英文 tomorrow 9am、at 3pm、tonight 8、monday 10:30）、`aefd45c0`（「an hour」不误认 hourglass），0.10.0 `f6a3f7e8`（remind me in 10 min to stretch）。
+- **写了什么**（`edf17db4`）：`Core/ReminderPhrase.cs` 新 `Repeating(raw, nowUtc, zone)` → `(ReminderSchedule Schedule, string Title)?`（每天 = 每周七天全勾、工作日 = 周一到周五、周末；
+  间隔取 `EveryChoices` 里最近的一档、一样近取小的；「每周」没写星期几 = 今天那一天、「每月」没写几号 = 今天这个号；没写几点 9:00、「每晚」20:00、「每早」8:00）；
+  `IsRepeating` 换成 mac 的规则（「每」后面要跟时间单位：「检查每一项」不再算重复，**「提醒 10分钟后 检查每一项」现在直接建一条**，同 mac）；
+  `Duration` / `Moment` 加英文；`Query` 去掉 remind 后面的 me；标题开头的 to 去掉。`KittyTools.Tests/ReminderTests.cs` 加 `Phrase_English`、`Phrase_EnglishMoments`、`Phrase_Repeating`，
+  搬了 mac 三个测试函数的 86 条期望值（「现在」同 mac：2026-11-02 周一 10:00、UTC+8）；现有的测试一条没改。
+- **审查方拿不准编不编得过的**：`ChineseMoment` 里对象初始化器 `Weekday = Group(3) is { } name ? … : null`（目标类型的条件表达式）；生成式正则里的 `\G`；
+  `word.All(char.IsAscii)` 方法组；MSTest 分析器（新断言照现有写法：期望值在前）。
+- **和 mac 可能不一样**：.NET 的 `\b` 把汉字也当单词字符，英文紧贴汉字（「every day喝水」）可能认不出（写了 `ponytail:`）；`KeepAwakePlan.Parse` 共用 `Duration` / `Moment`，现在也认英文的时长和钟点（mac 同样）。
+- **没写的（第 8 批 E1）**：`ReminderLauncher.Items` 在 `Parse` 那一支后面加 `Repeating`：一行「新建提醒：<标题>…」、副标题 `Reminders.ScheduleSummary(draft.Schedule, …)`，Enter 打开 设置 › 提醒 的详情、填好，
+  **用户点「添加」才存**（mac 的做法；Windows 的「新提醒」现在是先加进列表再推详情，要加一条「待添加的草稿」的路）；新目标在 `KindTile` / `LauncherActions` 补上。
+  接上以后现有测试里「每天9点 喝水 → 到设置里建」那条要照 mac 改成「新建提醒：…」（规格变了，照 mac `ReminderTests.swift` 同一提交的改法）；「每隔一天 浇花」照旧出提示。
+- **要你们做**：编译、`ReminderTests` 全过、`KeepAwakeTests` 照旧过；第 8 批接上后走 HANDTEST 2335 起那几条。
+
+### R125（P2）翻译浮窗的 5 分钟短时缓存：Core 那一半 → 待核验（审查方写的、没编译）
+
+- **mac**：0.10.6 `76d734ce`（issue #70）。同一个服务（整份配置）、同一次请求 5 分钟内再翻，卡片当场是上次完整翻好的结果；卡片「重新翻译」和 ⌘R 绕过并覆盖；只给浮窗用；锁屏、清空翻译历史后作废。
+- **写了什么**：`Core/TranslateCache.cs`（照 mac `TranslateCache.swift`：5 分钟从存进去那一刻算、命中不续期、50 条、满了丢最久没用到的、空结果不存；键 = 服务那一段 + 原文 + 源 + 目标 + 单词模式 + 讲解，
+  每段带长度、U+001F 隔开）；`KittyTools.Tests/TranslateCacheTests.cs` 三条（过期、键覆盖的每一项、覆盖 / 上限 / 清空）。时间由调用方给（`Environment.TickCount64`，睡眠也走，同 mac 的 ContinuousClock）。
+- **没写的（第 3 批 T1）**：`TranslateCoordinator` 的接线——`Start` / `Retry` 加 `fresh`，卡片 Done 且有字时 `Store`，命中时直接 Done（不模拟逐字出、写历史和自动复制照旧）；`TranslateOnceAsync` 和截图盖回不查不存；锁屏（`ShellRuntime` 的 WTS 7）、清空翻译历史时 `Clear`。
+  服务那一段用服务的非密钥字段编成一行：`ServiceSync.Service(…)` 那种写法就行（改了模型、地址、附加要求、讲解开关自然对不上）。
+- **要你们做**：编译、`TranslateCacheTests` 过；第 3 批接上后走 HANDTEST 2255 起那几条（同一句再翻看日志里的请求数）。
+
+### R126（P2）「拷贝环境信息」、闪退后的「反馈」：Core 那一半 → 待核验（审查方写的、没编译）
+
+- **mac**：0.10.5 `e772f475`（产品体检 P2 P3）。关于页「反馈问题」旁边「拷贝环境信息」（版本、芯片、系统、语言、开着的功能和插件），「反馈问题」预填的也是这一份；
+  闪退后下次打开问一次「上次意外退出了」+「反馈」：打开预填异常和崩溃线程前 10 帧的新建问题页，不自动上传；网址超过 6000 字时帧从后往前砍。
+- **写了什么**：`Core/FeedbackLink.cs` 加 `Environment(…)`（五行：版本（Windows 架构，Release / Dev）、系统、语言、功能 id、插件 id）、`IssueUrl(version, environment, crash)`、`Crash` 记录、`MaxUrlLength = 6000`；
+  老的 `Url(version, architecture, osName)` 原样留着（`SettingsWindow.cs:4392` 还在用，第 9 批换掉再删）。单测 `FeedbackLinkTests.EnvironmentAndCrashIssue`（80 帧砍到 6000 字以内、`+` 编成 %2B、最后的帧先砍）。
+- **没写的（第 9 批 G6 G7）**：关于页的按钮；`CrashLog` 写 crash-*.log 时能读回异常类型和前 10 帧（一帧一行、140 字截断、不带路径），启动时那条「上次意外退出了」加「反馈」（打开网址 + 资源管理器里选中那份 log）。
+  功能 / 插件的 id 照 mac 的 rawValue：`clipboard`、`snippets`、`launcher`、`translate`、`screenshot`、`record`、`notes`、`reminders`、`statusScreen`、`keepAwake`。
+- **要你们做**：编译、`FeedbackLinkTests` 过；第 9 批接上后走 HANDTEST 2360 起那几条。
+
 ## PLAN-v28（设置窗照 mac 0.10.1 的设置改版再对一遍，2026-11-27）
 
 方案在 `PLAN-v28.md`（§1 逐页每一行放哪、§2 通用件 X1–X10、§3 五批、§4 拍板题）。用户：「windows 的设置界面还有好多和 macos 不一致呀，给指令让 windows agent 实现和优化」。
