@@ -71,7 +71,7 @@ internal sealed partial class SettingsWindow
     /// <summary>详情页的页头：「‹ 上一页」、标题（跟着改）、一行状态（有问题时橙字）。</summary>
     private (TextBlock Title, TextBlock Status) AddDetailHeader(string backTitle, string title, UIElement? icon = null)
     {
-        _content.Children.Add(SettingsUi.BackButton(backTitle, "返回" + backTitle, () => CloseDetail()));
+        _content.Children.Add(SettingsUi.BackButton(backTitle, T("返回{0}", backTitle), () => CloseDetail()));
         var titleText = new TextBlock
         {
             Text = title,
@@ -129,8 +129,8 @@ internal sealed partial class SettingsWindow
             RequestedTheme = Theme.ElementTheme,
             Title = question,
             Content = message,
-            PrimaryButtonText = "删除",
-            CloseButtonText = "取消",
+            PrimaryButtonText = T("删除"),
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = _content.XamlRoot,
         };
@@ -163,8 +163,8 @@ internal sealed partial class SettingsWindow
                 ? StatusEmoji.Create(id, 120, animated: !Motion.Reduced)
                 : KindTile.Create(family, glyph, 120);
             caption.Text = id.Length == 0 ? string.Empty
-                : StatusEmojiCatalog.IsPackSymbol(id) ? EmojiPack.Catalog?.Caption(id) ?? "动画表情"
-                : StatusEmojiCatalog.Name(id) ?? (StatusEmojiCatalog.IsCustom(id) ? "系统表情" : string.Empty);
+                : StatusEmojiCatalog.IsPackSymbol(id) ? EmojiPack.Catalog?.Caption(id) ?? T("动画表情")
+                : StatusEmojiCatalog.Name(id) ?? (StatusEmojiCatalog.IsCustom(id) ? T("系统表情") : string.Empty);
         });
     }
 
@@ -173,14 +173,13 @@ internal sealed partial class SettingsWindow
     /// 一个多大照 release emoji-pack-1-win 实际的平均。
     /// </summary>
     private const string EmojiPackFootnote =
-        "在「动画表情」里挑的，第一次用到时从 Kitty Tools 在 GitHub 上的发布页下载那个动画（一个约 0.5 MB，不带任何个人信息），" +
-        "存在这台电脑上、最多 50 MB；没下好、没联网时先显示系统表情，已经下好的照样动。";
+        T("在「动画表情」里挑的，第一次用到时从 Kitty Tools 在 GitHub 上的发布页下载那个动画（一个约 0.5 MB，不带任何个人信息），存在这台电脑上、最多 50 MB；没下好、没联网时先显示系统表情，已经下好的照样动。");
 
     /// <summary>「自动下载动画表情」那一行（R107，mac EmojiPackToggle；状态屏页「动画」、提醒页「图标」两处是同一个设置）。</summary>
     private void AddEmojiPackToggle()
     {
         var settings = SettingsService.Current;
-        AddToggle("自动下载动画表情", "关掉后没下好的先显示系统表情",
+        AddToggle(T("自动下载动画表情"), T("关掉后没下好的先显示系统表情"),
             settings.EmojiPackDownloads,
             isOn =>
             {

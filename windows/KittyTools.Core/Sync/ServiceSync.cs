@@ -148,7 +148,7 @@ public static class ServiceSync
 
                 if (SyncValues.DecodeOrder(value) is not { } ids)
                 {
-                    failure = ClipSync.Unreadable;
+                    failure = T(ClipSync.Unreadable);
                     return null;
                 }
 
@@ -164,7 +164,7 @@ public static class ServiceSync
 
             if (Decode(id, value) is not { } service)
             {
-                failure = ClipSync.Unreadable;
+                failure = T(ClipSync.Unreadable);
                 return null;
             }
 

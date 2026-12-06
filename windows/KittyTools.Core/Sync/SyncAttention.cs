@@ -36,13 +36,11 @@ public sealed class SyncAttention
     public static bool NeedsYou(string? problem)
         => problem is Unauthorized or Forbidden or NoPassword or NotTheFolder or Newer;
 
-    /// <summary>SyncRunner 停下时的那句话属于哪一种要你处理的（别的给 null）。</summary>
-    public static string? Classify(string message) => message switch
-    {
-        SyncRunner.NewerFormat or ClipSync.Unreadable => Newer,
-        SyncRunner.ForeignFolder => NotTheFolder,
-        _ => null,
-    };
+    /// <summary>SyncRunner 停下时的那句话属于哪一种要你处理的（别的给 null）。那句话是按界面语言翻好的（PLAN-v37 B），跟翻好的比。</summary>
+    public static string? Classify(string message)
+        => message == T(SyncRunner.NewerFormat) || message == T(ClipSync.Unreadable) ? Newer
+            : message == T(SyncRunner.ForeignFolder) ? NotTheFolder
+            : null;
 
     /// <summary>
     /// 这一轮停下了（problem：要你处理的那一种，别的给 null；now：不含睡眠的时钟）。返回 true = 现在该说一次。
@@ -71,11 +69,11 @@ public sealed class SyncAttention
     /// <summary>轻提示上那一句（短；为什么、怎么办设置页那一行写全了）。</summary>
     public static string Notice(string? problem, string message) => problem switch
     {
-        Unauthorized => "服务器不认这个密码，先不再自动重试",
-        Forbidden => "服务器不让读写这个文件夹，先不再自动重试",
-        NoPassword => "凭据管理器里没有服务器的密码",
-        NotTheFolder => "同步文件夹里的同步记录被换掉或删了",
-        Newer => "有更新版本的 Kitty Tools 写的东西，先更新这台电脑上的",
+        Unauthorized => T("服务器不认这个密码，先不再自动重试"),
+        Forbidden => T("服务器不让读写这个文件夹，先不再自动重试"),
+        NoPassword => T("凭据管理器里没有服务器的密码"),
+        NotTheFolder => T("同步文件夹里的同步记录被换掉或删了"),
+        Newer => T("有更新版本的 Kitty Tools 写的东西，先更新这台电脑上的"),
         _ => message,
     };
 }

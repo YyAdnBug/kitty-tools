@@ -3,6 +3,8 @@
 // 从哪一页点开就停在哪一类；搜索框一打开就有焦点，打字跨类找（说明、按键、组名都算），Esc 先清空搜索再关。
 // 全局快捷键从 SettingsDefaults 实时读（当前设的组合，没设写「未设置」）；面板里的按键散在各面板的按键处理里、
 // 没有集中定义，就集中写在本文件的 Groups 里，每组注明对应的代码。**改了面板按键要同步这里。**
+// 英文界面（PLAN-v37 B）：页名、组名、每一行的说明和带汉字的键（「空格」「Ctrl+单击」）**存中文、显示时 T**（同 mac 的
+// LocalizedStringResource）：搜索（PLAN-v37 C 的 Filter）拿中文原文 + 当前语言 + 英文去对。英文在 L10nTable.Settings.cs。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -62,8 +64,8 @@ internal static class ShortcutsSheet
     {
         var groups = Groups();
         var selected = Pages.Any(item => item.Page == page) ? page! : Pages[0].Page;
-        var search = new TextBox { PlaceholderText = "搜索快捷键", Margin = new Thickness(0, 0, 0, 8) };
-        AutomationProperties.SetName(search, "搜索快捷键");
+        var search = new TextBox { PlaceholderText = T("搜索快捷键"), Margin = new Thickness(0, 0, 0, 8) };
+        AutomationProperties.SetName(search, T("搜索快捷键"));
         var list = PageList();
 
         var left = new Grid { Width = 168 };
@@ -91,7 +93,7 @@ internal static class ShortcutsSheet
                 : groups.Select(group => Filter(group, query)).OfType<ShortcutGroup>().ToList();
             if (shown.Count == 0)
             {
-                right.Children.Add(EmptyState.Create(Glyphs.Search, "没有匹配的快捷键", "换个关键词试试"));
+                right.Children.Add(EmptyState.Create(Glyphs.Search, T("没有匹配的快捷键"), T("换个关键词试试")));
                 return;
             }
 
@@ -144,9 +146,9 @@ internal static class ShortcutsSheet
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            Title = "快捷键速查",
+            Title = T("快捷键速查"),
             Content = body,
-            CloseButtonText = "完成",
+            CloseButtonText = T("完成"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = root,
         };
@@ -160,7 +162,7 @@ internal static class ShortcutsSheet
     internal static FrameworkElement ProbeView()
     {
         var panel = new StackPanel { Spacing = 4, Padding = new Thickness(16, 0, 8, 8) };
-        panel.Children.Add(EmptyState.Create(Glyphs.Search, "没有匹配的快捷键", "换个关键词试试"));
+        panel.Children.Add(EmptyState.Create(Glyphs.Search, T("没有匹配的快捷键"), T("换个关键词试试")));
         foreach (var group in Groups().Where(group => group.Page == "clipboard"))
         {
             panel.Children.Add(GroupView(group));
@@ -197,8 +199,8 @@ internal static class ShortcutsSheet
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = tag };
             row.Children.Add(KindTile.Create(Family(tag), glyph, 20));
-            row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
-            AutomationProperties.SetName(row, title);
+            row.Children.Add(new TextBlock { Text = T(title), VerticalAlignment = VerticalAlignment.Center });
+            AutomationProperties.SetName(row, T(title));
             list.Items.Add(row);
         }
 
@@ -227,7 +229,7 @@ internal static class ShortcutsSheet
         header.Children.Add(KindTile.Create(group.Family, group.Glyph, 20));
         header.Children.Add(new TextBlock
         {
-            Text = group.Title,
+            Text = T(group.Title),
             FontWeight = FontWeights.SemiBold,
             FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -236,12 +238,12 @@ internal static class ShortcutsSheet
         foreach (var action in group.Globals)
         {
             var keys = GlobalKeys(action);
-            panel.Children.Add(Row(GlobalTitle(action), keys.Length == 0 ? null : new[] { keys }, global: true));
+            panel.Children.Add(Row(SettingsDefaults.RowTitle(action), keys.Length == 0 ? null : new[] { keys }, global: true));
         }
 
         foreach (var entry in group.Entries)
         {
-            panel.Children.Add(Row(entry.Text, entry.Keys, global: false));
+            panel.Children.Add(Row(T(entry.Text), entry.Keys.Select(Shown).ToList(), global: false));
         }
 
         return panel;
@@ -265,7 +267,7 @@ internal static class ShortcutsSheet
         {
             label.Inlines.Add(new Run
             {
-                Text = "  全局",
+                Text = T("  全局"),
                 FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = Theme.TertiaryText(),
             });
@@ -278,7 +280,7 @@ internal static class ShortcutsSheet
             // 面板里的那几行没有键帽是本来就不用按键（状态屏「用鼠标按住提示」那一行，mac 同样）；全局动作没有是没设。
             keysPanel.Children.Add(new TextBlock
             {
-                Text = global ? "未设置" : string.Empty,
+                Text = global ? T("未设置") : string.Empty,
                 FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = Theme.SecondaryText(),
             });
@@ -304,7 +306,7 @@ internal static class ShortcutsSheet
         Grid.SetColumn(keysPanel, 1);
         row.Children.Add(keysPanel);
         AutomationProperties.SetName(
-            row, keys is null || keys.Count == 0 ? global ? $"{text}，未设置" : text : $"{text}，{string.Join(" 或 ", keys)}");
+            row, keys is null || keys.Count == 0 ? global ? T("{0}，未设置", text) : text : T("{0}，{1}", text, string.Join(T(" 或 "), keys)));
         return row;
     }
 
@@ -314,7 +316,11 @@ internal static class ShortcutsSheet
             ? combo.Split('+')
             : new[] { combo };
 
-    private static string GlobalTitle(string action) => SettingsDefaults.RowTitle(action);
+    /// <summary>全局动作的名字（中文原文，搜索用；显示的是 SettingsDefaults.RowTitle）。</summary>
+    private static string GlobalTitle(string action) => SettingsDefaults.RowTitleSource(action);
+
+    /// <summary>键帽上带汉字的（「空格」「Ctrl+单击」「未设置」）显示时翻；「Ctrl+C」这种原样（不去查表）。</summary>
+    private static string Shown(string key) => key.Any(c => c is >= '\u4e00' and <= '\u9fff') ? T(key) : key;
 
     /// <summary>这个全局动作现在设的组合（「Alt+C」），没设返回空。</summary>
     private static string GlobalKeys(string action)
@@ -337,7 +343,7 @@ internal static class ShortcutsSheet
 
     /// <summary>全部的组（按页排好）。面板里的按键照各面板的按键处理抄过来，改了那边要同步这里。</summary>
     /// <summary>截图时的键（PLAN-v18 S3，设置 › 快捷键「截图时」能改）：现在的键，清除了写「未设置」。</summary>
-    private static string Shot(string id) => ShotKeys.Current(id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置";
+    private static string Shot(string id) => ShotKeys.Current(id, SettingsService.Current.ScreenshotKeys)?.Display ?? "未设置"; // 存中文，键帽显示时 Shown 翻
 
     private static ShortcutEntry ScrollRow(string id, string text)
         => ShotKeys.Current(id, SettingsService.Current.ScreenshotKeys) is { } key

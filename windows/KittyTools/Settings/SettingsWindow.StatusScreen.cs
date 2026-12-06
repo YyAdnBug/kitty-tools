@@ -42,7 +42,7 @@ internal sealed partial class SettingsWindow
             // 页面开着时同步换了列表（PLAN-v12 第 7 批，同网页搜索 E19）：别拿建页时那份把别的电脑刚改的盖掉。
             if (!ReferenceEquals(settings.StatusScreenPresets, _shownStatuses))
             {
-                NoticeHost.Show("状态刚从别的电脑同步过来", "这一页换成了最新的，再改一次", NoticeTone.Warning);
+                NoticeHost.Show(T("状态刚从别的电脑同步过来"), T("这一页换成了最新的，再改一次"), NoticeTone.Warning);
                 BuildPage("statusScreen");
                 return;
             }
@@ -53,22 +53,20 @@ internal sealed partial class SettingsWindow
         }
 
         // 状态
-        _content.Children.Add(Anchor("statusScreen.list", (FrameworkElement)SettingsUi.Section("状态", null,
-            "点一行编辑，拖动调整顺序，右键能上移、下移和删除。" +
-            (settings.StatusScreenHotKeyEntersFirst
-                ? "排在最前面的状态就是全局快捷键进入的那个。"
-                : "按全局快捷键选状态时，卡片也按这个顺序排。") +
-            "至少留一个；删掉的自带状态可以从「＋」里恢复。")));
+        _content.Children.Add(Anchor("statusScreen.list", (FrameworkElement)SettingsUi.Section(T("状态"), null,
+            settings.StatusScreenHotKeyEntersFirst
+                ? T("点一行编辑，拖动调整顺序，右键能上移、下移和删除。排在最前面的状态就是全局快捷键进入的那个。至少留一个；删掉的自带状态可以从「＋」里恢复。")
+                : T("点一行编辑，拖动调整顺序，右键能上移、下移和删除。按全局快捷键选状态时，卡片也按这个顺序排。至少留一个；删掉的自带状态可以从「＋」里恢复。"))));
         // 拖动排序、键盘 Enter / Delete / Alt + ↑↓（PLAN-v23 L1，mac StatusScreenTab 的 List .onMove / onDeleteCommand）
         var presetRows = presets.Select((_, index) => StatusPresetRow(presets, index, Persist)).ToList();
-        _content.Children.Add(ReorderableList(presetRows, "状态（拖动排序）", order => Persist(order.Select(index => presets[index]).ToList())));
+        _content.Children.Add(ReorderableList(presetRows, T("状态（拖动排序）"), order => Persist(order.Select(index => presets[index]).ToList())));
 
         var isFull = presets.Count >= StatusPresets.MaxCount;
         var add = new DropDownButton { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, IsEnabled = !isFull };
-        AutomationProperties.SetName(add, "添加状态");
-        ToolTipService.SetToolTip(add, "新状态 / 恢复自带的状态");
+        AutomationProperties.SetName(add, T("添加状态"));
+        ToolTipService.SetToolTip(add, T("新状态 / 恢复自带的状态"));
         var addMenu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        var newItem = new MenuFlyoutItem { Text = "新状态" };
+        var newItem = new MenuFlyoutItem { Text = T("新状态") };
         newItem.Click += (_, _) =>
         {
             // 新建 = 先加进列表、再推进它的详情（同 mac）
@@ -76,7 +74,7 @@ internal sealed partial class SettingsWindow
             _detail = ("statusScreen", draft.Id);
             Persist(StatusPresets.Adding(draft, presets));
         };
-        var restore = new MenuFlyoutItem { Text = "恢复自带的状态", IsEnabled = StatusPresets.MissingBuiltIns(presets).Count > 0 };
+        var restore = new MenuFlyoutItem { Text = T("恢复自带的状态"), IsEnabled = StatusPresets.MissingBuiltIns(presets).Count > 0 };
         restore.Click += (_, _) => Persist(StatusPresets.RestoringBuiltIns(presets));
         addMenu.Items.Add(newItem);
         addMenu.Items.Add(restore);
@@ -85,51 +83,50 @@ internal sealed partial class SettingsWindow
         // 页脚只留状态那句（PLAN-v28 X6：满了）
         if (isFull)
         {
-            _content.Children.Add(SettingsUi.Footnote($"最多 {StatusPresets.MaxCount} 个，已经满了，删掉一个才能再加。"));
+            _content.Children.Add(SettingsUi.Footnote(T("最多 {0} 个，已经满了，删掉一个才能再加。", StatusPresets.MaxCount)));
         }
 
         // 进入
-        _content.Children.Add(SettingsUi.Section("进入"));
-        Anchor("statusScreen.entersFirst", AddToggle("按快捷键直接进入排在最前面的状态", "关着时先出一排卡片，选一个再进",
+        _content.Children.Add(SettingsUi.Section(T("进入")));
+        Anchor("statusScreen.entersFirst", AddToggle(T("按快捷键直接进入排在最前面的状态"), T("关着时先出一排卡片，选一个再进"),
             settings.StatusScreenHotKeyEntersFirst,
             isOn =>
             {
                 settings.StatusScreenHotKeyEntersFirst = isOn;
                 SettingsService.Save();
-            }, "快捷键在 设置 › 快捷键 里设置，默认没有。在托盘、主界面、启动器里选一个状态，都是直接进入。"));
+            }, T("快捷键在 设置 › 快捷键 里设置，默认没有。在托盘、主界面、启动器里选一个状态，都是直接进入。")));
 
         // 动画
-        _content.Children.Add(SettingsUi.Section("动画", null,
-            "系统设置里关了「动画效果」时，这些动画都不做，标题也不晃。"));
-        Anchor("statusScreen.animations", AddToggle("告示上的动画", "关掉后表情不动、不做出场",
+        _content.Children.Add(SettingsUi.Section(T("动画"), null,
+            T("系统设置里关了「动画效果」时，这些动画都不做，标题也不晃。")));
+        Anchor("statusScreen.animations", AddToggle(T("告示上的动画"), T("关掉后表情不动、不做出场"),
             settings.StatusScreenAnimations,
             isOn =>
             {
                 settings.StatusScreenAnimations = isOn;
                 SettingsService.Save();
-            }, "关掉后表情不动、进入时不做出场、屏幕边上不冒眼睛；标题照样晃一下。"));
+            }, T("关掉后表情不动、进入时不做出场、屏幕边上不冒眼睛；标题照样晃一下。")));
         AddEmojiPackToggle();
 
         // 退出
-        _content.Children.Add(SettingsUi.Section("退出"));
-        AddShortcutsRow("statusScreen", "怎么退出",
-            "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点托盘图标）。到了自动结束的时间、解锁电脑回来时，也会结束。");
-        Anchor("statusScreen.exitHint", AddToggle("有人碰键盘或鼠标时显示怎么退出", "关掉后只能按住 Esc 两秒退出",
+        _content.Children.Add(SettingsUi.Section(T("退出")));
+        AddShortcutsRow("statusScreen", T("怎么退出"),
+            T("按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点托盘图标）。到了自动结束的时间、解锁电脑回来时，也会结束。"));
+        Anchor("statusScreen.exitHint", AddToggle(T("有人碰键盘或鼠标时显示怎么退出"), T("关掉后只能按住 Esc 两秒退出"),
             settings.StatusScreenExitHint,
             isOn =>
             {
                 settings.StatusScreenExitHint = isOn;
                 SettingsService.Save();
-            }, "关掉后屏幕上不再提示；键盘上没有 Esc 键的别关。"));
+            }, T("关掉后屏幕上不再提示；键盘上没有 Esc 键的别关。")));
         _content.Children.Add(PasscodeRow());
         // 安全那段只留后果那句在页脚，其余进「退出」的 ⓘ 不合适（是一整组的说明）：挂在页脚这一句后面的 ⓘ 里
         var safety = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var safetyText = (TextBlock)SettingsUi.Footnote("状态屏是告示加防误触，不是安全措施。");
+        var safetyText = (TextBlock)SettingsUi.Footnote(T("状态屏是告示加防误触，不是安全措施。"));
         safetyText.Margin = new Thickness(0);
         safety.Children.Add(safetyText);
-        safety.Children.Add(SettingsUi.InfoButton("状态屏不是安全措施",
-            "没设退出密码时照着提示谁都能退出，设了也拦不住 Ctrl+Alt+Del、电源键和合盖。" +
-            "要防别人动电脑，进入之后再锁定屏幕（Win+L）：电脑照样不睡，回来解锁就结束——忘了退出密码也这样出来。"));
+        safety.Children.Add(SettingsUi.InfoButton(T("状态屏不是安全措施"),
+            T("没设退出密码时照着提示谁都能退出，设了也拦不住 Ctrl+Alt+Del、电源键和合盖。要防别人动电脑，进入之后再锁定屏幕（Win+L）：电脑照样不睡，回来解锁就结束——忘了退出密码也这样出来。")));
         safety.Margin = new Thickness(2, 0, 2, 4);
         _content.Children.Add(safety);
     }
@@ -158,10 +155,10 @@ internal sealed partial class SettingsWindow
                 var dialog = new ContentDialog
                 {
                     RequestedTheme = Theme.ElementTheme,
-                    Title = $"删除「{preset.Title}」？",
-                    Content = "自己加的、改过的状态删掉就找不回来了。",
-                    PrimaryButtonText = "删除",
-                    CloseButtonText = "取消",
+                    Title = T("删除「{0}」？", StatusPresets.DisplayTitle(preset)),
+                    Content = T("自己加的、改过的状态删掉就找不回来了。"),
+                    PrimaryButtonText = T("删除"),
+                    CloseButtonText = T("取消"),
                     DefaultButton = ContentDialogButton.Close,
                     XamlRoot = _content.XamlRoot,
                 };
@@ -174,8 +171,8 @@ internal sealed partial class SettingsWindow
             persist(StatusPresets.Removing(preset.Id, presets));
         }
 
-        var card = SettingsUi.Card(preset.Title, StatusPresets.Summary(preset), null, EditAsync, leading: leading);
-        AutomationProperties.SetHelpText(card, "点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除");
+        var card = SettingsUi.Card(StatusPresets.DisplayTitle(preset), StatusPresets.Summary(preset), null, EditAsync, leading: leading);
+        AutomationProperties.SetHelpText(card, T("点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除"));
         var menu = new MenuFlyout();
         void Add(string text, bool enabled, Action action)
         {
@@ -186,12 +183,12 @@ internal sealed partial class SettingsWindow
             SettingsUi.RememberAction(card, text, enabled, action);
         }
 
-        Add("编辑…", true, EditAsync);
+        Add(T("编辑…"), true, EditAsync);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("上移", index > 0, () => persist(StatusPresets.Moving(preset.Id, -1, presets)));
-        Add("下移", index < presets.Count - 1, () => persist(StatusPresets.Moving(preset.Id, 1, presets)));
+        Add(T("上移"), index > 0, () => persist(StatusPresets.Moving(preset.Id, -1, presets)));
+        Add(T("下移"), index < presets.Count - 1, () => persist(StatusPresets.Moving(preset.Id, 1, presets)));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(StatusPresets.IsPristine(preset) ? "删除" : "删除…", presets.Count > 1, () => _ = RemoveAsync());
+        Add(StatusPresets.IsPristine(preset) ? T("删除") : T("删除…"), presets.Count > 1, () => _ = RemoveAsync());
         card.ContextFlyout = menu;
         return card;
     }
@@ -208,25 +205,25 @@ internal sealed partial class SettingsWindow
         var lastTitle = stored.Title;
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var headerIcon = new ContentControl { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Center };
-        var (headerTitle, hint) = AddDetailHeader("状态屏", stored.Title, headerIcon);
-        var title = new TextBox { Header = "标题", Text = draft.Title, PlaceholderText = "如 马上回来", MaxLength = StatusPresets.MaxTitle };
-        var detail = new TextBox { Header = "说明", Text = draft.Detail ?? string.Empty, PlaceholderText = "可不填", MaxLength = StatusPresets.MaxDetail };
+        var (headerTitle, hint) = AddDetailHeader(T("状态屏"), StatusPresets.DisplayTitle(stored), headerIcon);
+        var title = new TextBox { Header = T("标题"), Text = draft.Title, PlaceholderText = T("如 马上回来"), MaxLength = StatusPresets.MaxTitle };
+        var detail = new TextBox { Header = T("说明"), Text = draft.Detail ?? string.Empty, PlaceholderText = T("可不填"), MaxLength = StatusPresets.MaxDetail };
         var previewHost = new Border { HorizontalAlignment = HorizontalAlignment.Left };
-        var styles = SettingsUi.Choice("样式", StatusPresets.Styles.Select(StatusPresets.StyleTitle).ToArray(),
+        var styles = SettingsUi.Choice(T("样式"), StatusPresets.Styles.Select(StatusPresets.StyleTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.Styles, draft.Style)));
         var styleNote = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText() };
         // PLAN-v29 Z1 Z2（mac StatusPresetDetail）：「鼠标和触控板也拦」只在不遮屏时出现，「显示时间」只在告示、透出时出现（同提醒详情「全天」的写法）
-        var blocksPointer = new ToggleSwitch { Header = "鼠标和触控板也拦", IsOn = draft.BlocksPointer };
+        var blocksPointer = new ToggleSwitch { Header = T("鼠标和触控板也拦"), IsOn = draft.BlocksPointer };
         var showsTime = new ToggleSwitch
         {
             Header = new StackPanel
             {
                 Children =
                 {
-                    new TextBlock { Text = "显示时间" },
+                    new TextBlock { Text = T("显示时间") },
                     new TextBlock
                     {
-                        Text = "几点开始、过了多久；定了自动结束的是还剩多久",
+                        Text = T("几点开始、过了多久；定了自动结束的是还剩多久"),
                         FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                         Foreground = Theme.SecondaryText(),
                         TextWrapping = TextWrapping.Wrap,
@@ -235,11 +232,11 @@ internal sealed partial class SettingsWindow
             },
             IsOn = draft.ShowsTime,
         };
-        AutomationProperties.SetName(showsTime, "显示时间");
-        var powers = SettingsUi.Choice("电源", StatusPresets.Powers.Select(StatusPresets.PowerTitle).ToArray(),
+        AutomationProperties.SetName(showsTime, T("显示时间"));
+        var powers = SettingsUi.Choice(T("电源"), StatusPresets.Powers.Select(StatusPresets.PowerTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.Powers, draft.Power)));
         // 样式、电源同 mac 的分段，自动结束同 mac 的横排单选
-        var ends = SettingsUi.Choice("自动结束", StatusPresets.AutoEndChoices.Select(StatusPresets.AutoEndTitle).ToArray(),
+        var ends = SettingsUi.Choice(T("自动结束"), StatusPresets.AutoEndChoices.Select(StatusPresets.AutoEndTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.AutoEndChoices, draft.AutoEndMinutes)), radios: true);
 
         // 图标格子：第一格「无」，后面 28 个表情的静止画面，再是「动画表情」「系统表情」，选中的外面一圈强调色；左边大预览一直播动画（G9）。
@@ -276,10 +273,10 @@ internal sealed partial class SettingsWindow
                 Padding = new Thickness(4),
                 BorderThickness = new Thickness(2),
                 Content = id.Length == 0
-                    ? new TextBlock { Text = "无", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }
+                    ? new TextBlock { Text = T("无"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }
                     : StatusEmoji.Still(id, 28, dark),
             };
-            AutomationProperties.SetName(button, id.Length == 0 ? "不要图标" : "图标：" + StatusEmojiCatalog.Name(id));
+            AutomationProperties.SetName(button, id.Length == 0 ? T("不要图标") : T("图标：{0}", StatusEmojiCatalog.Name(id)));
             var captured = id;
             button.Click += (_, _) => SelectIcon(captured);
             iconButtons.Add((id, button));
@@ -300,14 +297,14 @@ internal sealed partial class SettingsWindow
         cellRefreshers.Add(otherEmoji.Refresh);
         icons.Children.Add(otherEmoji.Button);
 
-        AddDetailSection(null, title, detail, SettingsUi.Footnote($"标题最多 {StatusPresets.MaxTitle} 个字，说明最多 {StatusPresets.MaxDetail} 个字。"));
-        AddDetailSection("图标", iconRow);
-        AddDetailSection("样式", styles.View, styleNote, blocksPointer, showsTime, previewHost);
-        AddDetailSection("电源与结束", powers.View, ends.View,
-            SettingsUi.Footnote("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。"));
+        AddDetailSection(null, title, detail, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", StatusPresets.MaxTitle, StatusPresets.MaxDetail)));
+        AddDetailSection(T("图标"), iconRow);
+        AddDetailSection(T("样式"), styles.View, styleNote, blocksPointer, showsTime, previewHost);
+        AddDetailSection(T("电源与结束"), powers.View, ends.View,
+            SettingsUi.Footnote(T("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。")));
         if (canDelete)
         {
-            AddDetailDelete("删除", !StatusPresets.IsPristine(stored), $"删除「{stored.Title}」？", "自己加的、改过的状态删掉就找不回来了。", () =>
+            AddDetailDelete(T("删除"), !StatusPresets.IsPristine(stored), T("删除「{0}」？", StatusPresets.DisplayTitle(stored)), T("自己加的、改过的状态删掉就找不回来了。"), () =>
             {
                 var settings = SettingsService.Current;
                 settings.StatusScreenPresets = StatusPresets.Sanitized(StatusPresets.Removing(stored.Id, StatusScreenHost.Presets));
@@ -343,7 +340,7 @@ internal sealed partial class SettingsWindow
                 saving.Title = lastTitle;
             }
 
-            var problem = named ? StatusPresets.Problem(saving) : $"标题空着：先留着原来的「{lastTitle}」";
+            var problem = named ? StatusPresets.Problem(saving) : T("标题空着：先留着原来的「{0}」", lastTitle);
             headerTitle.Text = saving.Title;
             hint.Text = problem ?? StatusPresets.Summary(saving);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
@@ -387,25 +384,25 @@ internal sealed partial class SettingsWindow
         var isSet = StatusScreenHost.LoadPasscode() is not null;
         if (isSet)
         {
-            var remove = new Button { Content = "移除" };
+            var remove = new Button { Content = T("移除") };
             remove.Click += (_, _) =>
             {
                 StatusScreenHost.SavePasscode(null);
                 BuildPage("statusScreen");
             };
-            return SettingsUi.Card("退出密码", "已设置。按住满两秒之后，还要输入它才能退出。", remove);
+            return SettingsUi.Card(T("退出密码"), T("已设置。按住满两秒之后，还要输入它才能退出。"), remove);
         }
 
-        var first = new PasswordBox { PlaceholderText = "4–8 位数字", Width = 120, MaxLength = Passcode.MaxLength };
-        var second = new PasswordBox { PlaceholderText = "再输一次", Width = 120, MaxLength = Passcode.MaxLength, Visibility = Visibility.Collapsed };
-        AutomationProperties.SetName(first, "退出密码");
-        AutomationProperties.SetName(second, "再输一次退出密码");
-        var set = new Button { Content = "设置", IsEnabled = false, Visibility = Visibility.Collapsed };
+        var first = new PasswordBox { PlaceholderText = T("4–8 位数字"), Width = 120, MaxLength = Passcode.MaxLength };
+        var second = new PasswordBox { PlaceholderText = T("再输一次"), Width = 120, MaxLength = Passcode.MaxLength, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(first, T("退出密码"));
+        AutomationProperties.SetName(second, T("再输一次退出密码"));
+        var set = new Button { Content = T("设置"), IsEnabled = false, Visibility = Visibility.Collapsed };
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         controls.Children.Add(first);
         controls.Children.Add(second);
         controls.Children.Add(set);
-        var card = SettingsUi.Card("退出密码", "设了之后，按住满两秒还要输入这个密码才能退出", controls);
+        var card = SettingsUi.Card(T("退出密码"), T("设了之后，按住满两秒还要输入这个密码才能退出"), controls);
 
         void Refresh()
         {
@@ -415,7 +412,7 @@ internal sealed partial class SettingsWindow
             set.IsEnabled = problem is null;
             SettingsUi.SetDescription(
                 card,
-                !typing ? "设了之后，按住满两秒还要输入这个密码才能退出" : problem ?? "两遍一样，可以设置了",
+                !typing ? T("设了之后，按住满两秒还要输入这个密码才能退出") : problem ?? T("两遍一样，可以设置了"),
                 typing && problem is not null);
         }
 

@@ -802,23 +802,23 @@ public static class SyncServer
     {
         if (inspection.MarkerUnreadable)
         {
-            return "这个文件夹里的同步记录还没下载完（或者读不出来），稍后再试";
+            return T("这个文件夹里的同步记录还没下载完（或者读不出来），稍后再试");
         }
 
         if (inspection.Marker is { } marker && marker.Format > NoteSyncFolder.Format)
         {
-            return "这个文件夹是更新版本的 Kitty Tools 用的，先更新再同步";
+            return T("这个文件夹是更新版本的 Kitty Tools 用的，先更新再同步");
         }
 
         if (inspection.Marker is null && inspection.Devices > 0)
         {
-            return "这个文件夹里有别的电脑同步过的数据，却找不到同步记录（可能还没下载完），稍后再试";
+            return T("这个文件夹里有别的电脑同步过的数据，却找不到同步记录（可能还没下载完），稍后再试");
         }
 
         // 没同步过的文件夹要是空的：不往放着别的东西的文件夹里撒子文件夹
         if (inspection.Marker is null && !inspection.Empty)
         {
-            return "这个文件夹里已经有别的东西了，换一个空文件夹来同步";
+            return T("这个文件夹里已经有别的东西了，换一个空文件夹来同步");
         }
 
         return null;
@@ -867,7 +867,7 @@ public static class SyncServer
             }
             catch (WebDavException ex) when (ex.Failure.Error == WebDavError.Exists)
             {
-                return "这个文件夹里刚有别的电脑开始同步，再连接一次";
+                return T("这个文件夹里刚有别的电脑开始同步，再连接一次");
             }
             catch (WebDavException ex)
             {

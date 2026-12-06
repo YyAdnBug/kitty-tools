@@ -24,7 +24,7 @@ public static class HotKeyConflicts
         {
             if (other.Action != action && other.VirtualKey == virtualKey && other.Modifiers == modifiers)
             {
-                return other.OffFeature is { } feature ? $"和「{other.Title}」重复（{feature}已关闭）" : $"和「{other.Title}」重复";
+                return other.OffFeature is { } feature ? T("和「{0}」重复（{1}已关闭）", other.Title, feature) : T("和「{0}」重复", other.Title);
             }
         }
 
@@ -32,7 +32,7 @@ public static class HotKeyConflicts
         {
             if (command.VirtualKey == virtualKey && command.Modifiers == modifiers)
             {
-                return $"和启动器命令「{command.Title}」重复";
+                return T("和启动器命令「{0}」重复", command.Title);
             }
         }
 
@@ -52,7 +52,7 @@ public static class HotKeyConflicts
         {
             if (other.VirtualKey == virtualKey && other.Modifiers == modifiers)
             {
-                return other.OffFeature is { } feature ? $"和全局快捷键「{other.Title}」重复（{feature}已关闭）" : $"和全局快捷键「{other.Title}」重复";
+                return other.OffFeature is { } feature ? T("和全局快捷键「{0}」重复（{1}已关闭）", other.Title, feature) : T("和全局快捷键「{0}」重复", other.Title);
             }
         }
 
@@ -60,7 +60,7 @@ public static class HotKeyConflicts
         {
             if (command.Id != id && command.VirtualKey == virtualKey && command.Modifiers == modifiers)
             {
-                return $"和命令「{command.Title}」重复";
+                return T("和命令「{0}」重复", command.Title);
             }
         }
 

@@ -69,11 +69,11 @@ internal static class AnimatedEmojiPicker
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
-            AutomationProperties.SetName(button, IsPack(symbol) ? $"动画表情：{StatusEmoji.Name(symbol)}" : "动画表情");
+            AutomationProperties.SetName(button, IsPack(symbol) ? T("动画表情：{0}", StatusEmoji.Name(symbol)) : T("动画表情"));
         }
 
         Show();
-        ToolTipService.SetToolTip(button, "从动画表情里挑一个（会动，第一次用到时下载）");
+        ToolTipService.SetToolTip(button, T("从动画表情里挑一个（会动，第一次用到时下载）"));
         var flyout = new Flyout { Placement = FlyoutPlacementMode.Bottom };
         button.Click += (_, _) =>
         {
@@ -95,8 +95,8 @@ internal static class AnimatedEmojiPicker
         var current = StatusEmoji.Canonical(selection);
         var settings = SettingsService.Current;
         var recent = EmojiPackCatalog.ParseRecent(settings.EmojiPackRecent);
-        var search = new TextBox { PlaceholderText = "搜索", Margin = new Thickness(12, 12, 12, 8) };
-        AutomationProperties.SetName(search, "搜索动画表情");
+        var search = new TextBox { PlaceholderText = T("搜索"), Margin = new Thickness(12, 12, 12, 8) };
+        AutomationProperties.SetName(search, T("搜索动画表情"));
         var sections = new StackPanel { Spacing = 14, Margin = new Thickness(12, 0, 12, 8) };
         var results = new StackPanel { Margin = new Thickness(12, 0, 12, 8), Visibility = Visibility.Collapsed };
         var content = new StackPanel { Children = { sections, results } };
@@ -207,7 +207,7 @@ internal static class AnimatedEmojiPicker
                     ? Theme.Brush("SubtleFillColorSecondaryBrush", Theme.Argb(20, 128, 128, 128))
                     : new SolidColorBrush(Colors.Transparent);
                 ((TextBlock)buttons[index].Button.Content).Foreground = on ? Theme.PrimaryText() : Theme.SecondaryText();
-                AutomationProperties.SetItemStatus(buttons[index].Button, on ? "当前" : string.Empty);
+                AutomationProperties.SetItemStatus(buttons[index].Button, on ? T("当前") : string.Empty);
             }
         }
 
@@ -270,7 +270,7 @@ internal static class AnimatedEmojiPicker
             {
                 results.Children.Add(new TextBlock
                 {
-                    Text = "没有对上的动画表情",
+                    Text = T("没有对上的动画表情"),
                     Foreground = Theme.SecondaryText(),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 40, 0, 0),
@@ -349,7 +349,7 @@ internal static class AnimatedEmojiPicker
         AutomationProperties.SetName(button, entry.Name);
         if (selected)
         {
-            AutomationProperties.SetItemStatus(button, "已选");
+            AutomationProperties.SetItemStatus(button, T("已选"));
         }
 
         ToolTipService.SetToolTip(button, entry.Name);

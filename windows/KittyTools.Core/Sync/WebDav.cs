@@ -58,17 +58,17 @@ public sealed record WebDavFailure(WebDavError Error, string? Reason = null, int
     /// <summary>设置页、状态行上的一句话（照 mac WebDAV.Failure.message）。</summary>
     public string Message => Error switch
     {
-        WebDavError.Offline => "连不上服务器：" + (Reason ?? "网络出错"),
-        WebDavError.Unauthorized => "用户名或密码不对（有的服务要在网页上另外生成给第三方应用用的密码）",
-        WebDavError.Forbidden => "服务器不让读写这个文件夹",
-        WebDavError.NotFound => "服务器上没有这个文件夹",
-        WebDavError.Exists => "服务器上已经有同名的了",
-        WebDavError.Busy => "服务器说请求太多，过一会儿再试",
-        WebDavError.Full => "服务器上的空间满了",
-        WebDavError.Moved => "服务器让改用别的地址，检查地址是不是写全了",
-        WebDavError.Status => $"服务器出错（HTTP {Status}）",
-        WebDavError.Disk => "这台电脑上的同步副本写不进去（磁盘满了，或者被别的程序占着）",
-        _ => "服务器回的东西看不懂，可能不是 WebDAV 地址",
+        WebDavError.Offline => T("连不上服务器：{0}", Reason ?? T("网络出错")),
+        WebDavError.Unauthorized => T("用户名或密码不对（有的服务要在网页上另外生成给第三方应用用的密码）"),
+        WebDavError.Forbidden => T("服务器不让读写这个文件夹"),
+        WebDavError.NotFound => T("服务器上没有这个文件夹"),
+        WebDavError.Exists => T("服务器上已经有同名的了"),
+        WebDavError.Busy => T("服务器说请求太多，过一会儿再试"),
+        WebDavError.Full => T("服务器上的空间满了"),
+        WebDavError.Moved => T("服务器让改用别的地址，检查地址是不是写全了"),
+        WebDavError.Status => T("服务器出错（HTTP {0}）", Status),
+        WebDavError.Disk => T("这台电脑上的同步副本写不进去（磁盘满了，或者被别的程序占着）"),
+        _ => T("服务器回的东西看不懂，可能不是 WebDAV 地址"),
     };
 
     /// <summary>HTTP 状态码 → 出错（2xx 不该走到这里）。</summary>
@@ -401,7 +401,7 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
         catch (OperationCanceledException)
         {
             // HttpClient 的超时是 TaskCanceledException
-            throw new WebDavException(new WebDavFailure(WebDavError.Offline, "服务器很久没回应"));
+            throw new WebDavException(new WebDavFailure(WebDavError.Offline, T("服务器很久没回应")));
         }
     }
 
@@ -448,16 +448,16 @@ public sealed class WebDav(WebDavAccount account, WebDavTransport transport)
     {
         if (!NetworkInterface.GetIsNetworkAvailable())
         {
-            return new WebDavFailure(WebDavError.Offline, "没联网");
+            return new WebDavFailure(WebDavError.Offline, T("没联网"));
         }
 
         return new WebDavFailure(WebDavError.Offline, ex.HttpRequestError switch
         {
-            HttpRequestError.NameResolutionError => "找不到这个服务器",
-            HttpRequestError.ConnectionError => "服务器没开或者端口不对",
-            HttpRequestError.SecureConnectionError => "服务器的证书不受信任（不支持自签的证书）",
-            HttpRequestError.ConfigurationLimitExceeded => "服务器回的东西太大",
-            _ => "网络出错",
+            HttpRequestError.NameResolutionError => T("找不到这个服务器"),
+            HttpRequestError.ConnectionError => T("服务器没开或者端口不对"),
+            HttpRequestError.SecureConnectionError => T("服务器的证书不受信任（不支持自签的证书）"),
+            HttpRequestError.ConfigurationLimitExceeded => T("服务器回的东西太大"),
+            _ => T("网络出错"),
         });
     }
 

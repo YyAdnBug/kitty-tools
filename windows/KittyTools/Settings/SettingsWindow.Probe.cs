@@ -58,8 +58,11 @@ internal sealed partial class SettingsWindow
 
         static Button? FindInfo(Microsoft.UI.Xaml.DependencyObject node)
         {
+            // ⓘ 的读屏名是 T("「{0}」的说明", 行名)：按当前语言的模板认前后两截（英文是 About “…”）
+            var parts = T("「{0}」的说明", "\u0001").Split('\u0001');
             if (node is Button { Flyout: Flyout } candidate &&
-                Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(candidate).EndsWith("的说明", StringComparison.Ordinal))
+                Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(candidate) is var name &&
+                name.StartsWith(parts[0], StringComparison.Ordinal) && name.EndsWith(parts[^1], StringComparison.Ordinal))
             {
                 return candidate;
             }

@@ -83,7 +83,7 @@ internal static class ArchiveService
         {
             if (!Directory.Exists(folder))
             {
-                return "今天那份没存过去：找不到文件夹（没连上、被移走，或者没有访问权限）";
+                return T("今天那份没存过去：找不到文件夹（没连上、被移走，或者没有访问权限）");
             }
 
             var name = $"{Path.GetFileNameWithoutExtension(latest)} {DeviceTag}.json";
@@ -93,12 +93,12 @@ internal static class ArchiveService
         }
         catch (UnauthorizedAccessException)
         {
-            return "今天那份没存过去：没有写这个文件夹的权限";
+            return T("今天那份没存过去：没有写这个文件夹的权限");
         }
         catch (Exception ex)
         {
             Log.Warn($"archive.copy-failed {ex.GetType().Name}");
-            return "今天那份没存过去：写不进这个文件夹（盘满了，或者文件被占着）";
+            return T("今天那份没存过去：写不进这个文件夹（盘满了，或者文件被占着）");
         }
     }
 
@@ -134,10 +134,10 @@ internal static class ArchiveService
         var entries = notes.Book.Exportable.Select(NoteEntry.From).OfType<NoteEntry>().ToList();
         if (entries.Count > NoteEntry.MaxNotes)
         {
-            return $"便签超过 {NoteEntry.MaxNotes} 条，先取消勾选「便签」";
+            return T("便签超过 {0} 条，先取消勾选「便签」", NoteEntry.MaxNotes);
         }
 
-        return NoteEntry.Fit(entries) ? null : "有便签的正文超过 1 MB，先取消勾选「便签」";
+        return NoteEntry.Fit(entries) ? null : T("有便签的正文超过 1 MB，先取消勾选「便签」");
     }
 
     /// <summary>写成文件的文字（Core SettingsArchive.Write：mac 读得了的写法，中文不转义）。</summary>
@@ -365,7 +365,7 @@ internal static class ArchiveService
                 var secrets = ArchiveCrypto.Unseal(sealedSecrets, password ?? string.Empty, secretServices);
                 if (secrets is null)
                 {
-                    return (outcome, "密码不对（也可能是文件里的翻译服务被改动过）");
+                    return (outcome, T("密码不对（也可能是文件里的翻译服务被改动过）"));
                 }
 
                 ApplySecrets(secrets, secretServices);
@@ -377,14 +377,14 @@ internal static class ArchiveService
         catch (Exception ex)
         {
             Log.Error("archive.apply-failed", ex);
-            return (outcome, "导入的时候出错了：" + ex.GetType().Name);
+            return (outcome, T("导入的时候出错了：{0}", ex.GetType().Name));
         }
     }
 
     /// <summary>今天那份自动备份该写在哪；今天已经备过就返回 null。</summary>
     public static string? DailyPathIfMissing()
     {
-        var path = Path.Combine(Folder, $"Kitty Tools 自动备份 {DateTime.Now:yyyy-MM-dd}.json");
+        var path = Path.Combine(Folder, $"Kitty Tools 自动备份 {DateTime.Now:yyyy-MM-dd}.json"); // 文件名要认回来，永远不翻（PLAN-v37 §3）
         return File.Exists(path) ? null : path;
     }
 

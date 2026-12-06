@@ -56,7 +56,7 @@ internal sealed partial class SettingsWindow
             // 页面开着时列表被换了（同步过来的、启动器 / 托盘新建的、一次性的响完删掉的；同网页搜索 E19）：别拿建页时那份盖掉。
             if (!ReferenceEquals(settings.Reminders, _shownReminders))
             {
-                NoticeHost.Show("提醒列表刚变过", "这一页换成了最新的，再改一次", NoticeTone.Warning);
+                NoticeHost.Show(T("提醒列表刚变过"), T("这一页换成了最新的，再改一次"), NoticeTone.Warning);
                 BuildPage("reminders");
                 return;
             }
@@ -66,26 +66,26 @@ internal sealed partial class SettingsWindow
             BuildPage("reminders");
         }
 
-        _content.Children.Add(Anchor("reminders.list", (FrameworkElement)SettingsUi.Section("提醒", null,
-            "点一行编辑，拖动调整顺序，右键能上移、下移和删除；一次性的提醒点了「知道了」就删掉。示例默认关着，打开才响。")));
+        _content.Children.Add(Anchor("reminders.list", (FrameworkElement)SettingsUi.Section(T("提醒"), null,
+            T("点一行编辑，拖动调整顺序，右键能上移、下移和删除；一次性的提醒点了「知道了」就删掉。示例默认关着，打开才响。"))));
         if (reminders.Count == 0)
         {
-            _content.Children.Add(SettingsUi.Footnote("还没有提醒，点下面的「＋」加一条"));
+            _content.Children.Add(SettingsUi.Footnote(T("还没有提醒，点下面的「＋」加一条")));
         }
 
         // 拖动排序、键盘 Enter / Delete / Alt + ↑↓（PLAN-v23 L1，mac RemindersTab 的 List .onMove / onDeleteCommand）
         if (reminders.Count > 0)
         {
             var reminderRows = reminders.Select((_, index) => ReminderRow(reminders, index, Persist)).ToList();
-            _content.Children.Add(ReorderableList(reminderRows, "提醒（拖动排序）", order => Persist(order.Select(index => reminders[index]).ToList())));
+            _content.Children.Add(ReorderableList(reminderRows, T("提醒（拖动排序）"), order => Persist(order.Select(index => reminders[index]).ToList())));
         }
 
         var isFull = reminders.Count >= Reminders.MaxCount;
         var add = new DropDownButton { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, IsEnabled = !isFull };
-        AutomationProperties.SetName(add, "添加提醒");
-        ToolTipService.SetToolTip(add, "新提醒 / 恢复示例提醒");
+        AutomationProperties.SetName(add, T("添加提醒"));
+        ToolTipService.SetToolTip(add, T("新提醒 / 恢复示例提醒"));
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        var create = new MenuFlyoutItem { Text = "新提醒" };
+        var create = new MenuFlyoutItem { Text = T("新提醒") };
         create.Click += (_, _) =>
         {
             // 新建 = 先加进列表、再推进它的详情（同 mac）
@@ -93,7 +93,7 @@ internal sealed partial class SettingsWindow
             _detail = ("reminders", draft.Id);
             Persist(Reminders.Adding(draft, reminders));
         };
-        var restore = new MenuFlyoutItem { Text = "恢复示例提醒", IsEnabled = Reminders.MissingExamples(reminders).Count > 0 };
+        var restore = new MenuFlyoutItem { Text = T("恢复示例提醒"), IsEnabled = Reminders.MissingExamples(reminders).Count > 0 };
         restore.Click += (_, _) => Persist(Reminders.RestoringExamples(reminders));
         menu.Items.Add(create);
         menu.Items.Add(restore);
@@ -102,25 +102,24 @@ internal sealed partial class SettingsWindow
         // 页脚只留状态那句（PLAN-v28 X6：满了）
         if (isFull)
         {
-            _content.Children.Add(SettingsUi.Footnote($"最多 {Reminders.MaxCount} 条，已经满了，删掉一条才能再加。"));
+            _content.Children.Add(SettingsUi.Footnote(T("最多 {0} 条，已经满了，删掉一条才能再加。", Reminders.MaxCount)));
         }
 
         // 图标（R107，mac RemindersTab「图标」）：自动下载动画表情，和状态屏页那一行是同一个设置（说明在那一行的 ⓘ 里，同 mac）
-        _content.Children.Add(SettingsUi.Section("图标"));
+        _content.Children.Add(SettingsUi.Section(T("图标")));
         AddEmojiPackToggle();
 
         // 到点之后（mac RemindersTab「到点之后」，REVIEW R102）
-        _content.Children.Add(SettingsUi.Section("到点之后", null,
-            "电脑睡着、锁着屏、在状态屏里，或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。" +
-            "每隔一阵的提醒碰上锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。正在录屏录音时边框和全屏都降成提示、也不出声。"));
-        Anchor("reminders.snooze", AddCombo("「稍后」推多久", "过这么久再提醒一次",
-            Reminders.SnoozeChoices.Select(minutes => $"{minutes} 分钟").ToArray(),
+        _content.Children.Add(SettingsUi.Section(T("到点之后"), null,
+            T("电脑睡着、锁着屏、在状态屏里，或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。每隔一阵的提醒碰上锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。正在录屏录音时边框和全屏都降成提示、也不出声。")));
+        Anchor("reminders.snooze", AddCombo(T("「稍后」推多久"), T("过这么久再提醒一次"),
+            Reminders.SnoozeChoices.Select(minutes => T("{0} 分钟", minutes)).ToArray(),
             Math.Max(0, Array.IndexOf(Reminders.SnoozeChoices, settings.RemindersSnoozeMinutes)),
             index =>
             {
                 settings.RemindersSnoozeMinutes = Reminders.SnoozeChoices[index];
                 SettingsService.Save();
-            }, "提醒到点后点「稍后」，过这么久再提醒一次；全屏提醒上另有 15 分钟、1 小时。"));
+            }, T("提醒到点后点「稍后」，过这么久再提醒一次；全屏提醒上另有 15 分钟、1 小时。")));
     }
 
     /// <summary>一行提醒：表情（没选的是家族色块）+ 标题 + 摘要 + 开关；点一下编辑，右键 编辑… / 上移 / 下移 / 删除。</summary>
@@ -132,7 +131,9 @@ internal sealed partial class SettingsWindow
             ? StatusEmoji.Still(reminder.Symbol, 24, dark)
             : KindTile.Create("reminders", FeatureIcons.Reminders, 24);
         var statusTitle = reminder.Alert == Reminder.Status
-            ? StatusScreenHost.Presets.FirstOrDefault(preset => preset.Id == reminder.StatusID)?.Title ?? StatusScreenHost.Presets.FirstOrDefault()?.Title
+            ? (StatusScreenHost.Presets.FirstOrDefault(preset => preset.Id == reminder.StatusID) ?? StatusScreenHost.Presets.FirstOrDefault()) is { } shown
+                ? StatusPresets.DisplayTitle(shown) // 自带的状态按界面语言显示（PLAN-v37 E 的 StatusPresets.DisplayTitle）
+                : null
             : null;
 
         void EditAsync() => OpenDetail("reminders", reminder.Id);
@@ -144,10 +145,10 @@ internal sealed partial class SettingsWindow
                 var dialog = new ContentDialog
                 {
                     RequestedTheme = Theme.ElementTheme,
-                    Title = $"删除「{reminder.Title}」？",
-                    Content = "自己加的、改过的提醒删掉就找不回来了。",
-                    PrimaryButtonText = "删除",
-                    CloseButtonText = "取消",
+                    Title = T("删除「{0}」？", Reminders.DisplayTitle(reminder)),
+                    Content = T("自己加的、改过的提醒删掉就找不回来了。"),
+                    PrimaryButtonText = T("删除"),
+                    CloseButtonText = T("取消"),
                     DefaultButton = ContentDialogButton.Close,
                     XamlRoot = _content.XamlRoot,
                 };
@@ -165,11 +166,11 @@ internal sealed partial class SettingsWindow
             var next = reminder.Copy();
             next.IsOn = isOn;
             persist(Reminders.Updating(reminders, next));
-        }, $"「{reminder.Title}」开着");
+        }, T("「{0}」开着", Reminders.DisplayTitle(reminder)));
         var card = SettingsUi.Card(
-            reminder.Title, Reminders.Summary(reminder, DateTime.UtcNow, TimeZoneInfo.Local, statusTitle), toggle, EditAsync,
+            Reminders.DisplayTitle(reminder), Reminders.Summary(reminder, DateTime.UtcNow, TimeZoneInfo.Local, statusTitle), toggle, EditAsync,
             leading: leading);
-        AutomationProperties.SetHelpText(card, "点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除");
+        AutomationProperties.SetHelpText(card, T("点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除"));
         var menu = new MenuFlyout();
         void Add(string text, bool enabled, Action action)
         {
@@ -180,12 +181,12 @@ internal sealed partial class SettingsWindow
             SettingsUi.RememberAction(card, text, enabled, action);
         }
 
-        Add("编辑…", true, EditAsync);
+        Add(T("编辑…"), true, EditAsync);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("上移", index > 0, () => persist(Reminders.Moving(reminder.Id, -1, reminders)));
-        Add("下移", index < reminders.Count - 1, () => persist(Reminders.Moving(reminder.Id, 1, reminders)));
+        Add(T("上移"), index > 0, () => persist(Reminders.Moving(reminder.Id, -1, reminders)));
+        Add(T("下移"), index < reminders.Count - 1, () => persist(Reminders.Moving(reminder.Id, 1, reminders)));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(Reminders.IsPristine(reminder) ? "删除" : "删除…", true, () => _ = RemoveAsync());
+        Add(Reminders.IsPristine(reminder) ? T("删除") : T("删除…"), true, () => _ = RemoveAsync());
         card.ContextFlyout = menu;
         return card;
     }
@@ -228,14 +229,14 @@ internal sealed partial class SettingsWindow
         var schedule = draft.Schedule;
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var headerIcon = new ContentControl { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Center };
-        var (headerTitle, hint) = AddDetailHeader("提醒", stored.Title, headerIcon);
+        var (headerTitle, hint) = AddDetailHeader(T("提醒"), Reminders.DisplayTitle(stored), headerIcon);
         Button? addButton = null;
         if (unsaved)
         {
             // 还没存的（启动器认出来的重复提醒）：看一眼再点「添加」，「取消」不留东西（mac 页头行尾的「添加」；Windows 另给「取消」）
-            addButton = new Button { Content = "添加", Style = Theme.Style("AccentButtonStyle") };
+            addButton = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle") };
             addButton.Click += (_, _) => AddPendingReminder();
-            var cancel = new Button { Content = "取消" };
+            var cancel = new Button { Content = T("取消") };
             cancel.Click += (_, _) =>
             {
                 ReminderSound.StopPreview();
@@ -251,8 +252,8 @@ internal sealed partial class SettingsWindow
             });
         }
 
-        var title = new TextBox { Header = "标题", Text = draft.Title, PlaceholderText = "如 喝水", MaxLength = Reminders.MaxTitle };
-        var detail = new TextBox { Header = "说明", Text = draft.Detail ?? string.Empty, PlaceholderText = "可不填", MaxLength = Reminders.MaxDetail };
+        var title = new TextBox { Header = T("标题"), Text = draft.Title, PlaceholderText = T("如 喝水"), MaxLength = Reminders.MaxTitle };
+        var detail = new TextBox { Header = T("说明"), Text = draft.Detail ?? string.Empty, PlaceholderText = T("可不填"), MaxLength = Reminders.MaxDetail };
 
         // 图标格子（同状态屏）：「无」+ 28 个表情 +「动画表情」（R107）+「系统表情」（PLAN-v16 E1）。
         var iconButtons = new List<(string Id, Button Button)>();
@@ -288,10 +289,10 @@ internal sealed partial class SettingsWindow
                 Padding = new Thickness(4),
                 BorderThickness = new Thickness(2),
                 Content = id.Length == 0
-                    ? new TextBlock { Text = "无", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }
+                    ? new TextBlock { Text = T("无"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center }
                     : StatusEmoji.Still(id, 28, dark),
             };
-            AutomationProperties.SetName(button, id.Length == 0 ? "不要图标" : "图标：" + StatusEmojiCatalog.Name(id));
+            AutomationProperties.SetName(button, id.Length == 0 ? T("不要图标") : T("图标：{0}", StatusEmojiCatalog.Name(id)));
             var captured = id;
             button.Click += (_, _) => SelectIcon(captured);
             iconButtons.Add((id, button));
@@ -313,58 +314,68 @@ internal sealed partial class SettingsWindow
         icons.Children.Add(otherEmoji.Button);
 
         // 时间（REVIEW R101）：重复 = 一次 / 每天 / 工作日 / 每周 / 每月 / 每隔一阵；存的照旧是四种，每天、工作日是勾满 / 勾一到五的每周
-        var kind = new ComboBox { Header = "重复", ItemsSource = ReminderRepeats.All.Select(ReminderRepeats.Title).ToList(), MinWidth = 160 };
+        var kind = new ComboBox { Header = T("重复"), ItemsSource = ReminderRepeats.All.Select(ReminderRepeats.Title).ToList(), MinWidth = 160 };
         kind.SelectedIndex = Array.IndexOf(ReminderRepeats.All, ReminderRepeats.Of(schedule));
         var onceLocal = schedule.Date > ReminderTime.DistantPast
             ? ReminderMath.Local(ReminderTime.ToUtc(schedule.Date), zone)
             : ReminderMath.Local(DateTime.UtcNow.AddHours(1), zone);
-        var date = new DatePicker { Header = "日期和时间", Date = new DateTimeOffset(onceLocal.Date) };
-        var time = new TimePicker { Header = "时间", ClockIdentifier = "24HourClock", MinuteIncrement = 5 };
+        var date = new DatePicker { Header = T("日期和时间"), Date = new DateTimeOffset(onceLocal.Date) };
+        var time = new TimePicker { Header = T("时间"), ClockIdentifier = "24HourClock", MinuteIncrement = 5 };
         // 时间不带秒（PLAN-v26 E3，mac cdbe9dad）：新建的一次性默认是一小时后，去掉秒
         time.Time = schedule.Kind == ReminderSchedule.Once
             ? TimeSpan.FromMinutes(Math.Floor(onceLocal.TimeOfDay.TotalMinutes))
             : TimeSpan.FromMinutes(schedule.Time);
-        var until = new TimePicker { Header = "到", ClockIdentifier = "24HourClock", MinuteIncrement = 5 };
+        var until = new TimePicker { Header = T("到"), ClockIdentifier = "24HourClock", MinuteIncrement = 5 };
         until.Time = TimeSpan.FromMinutes(schedule.Until % 1440);
         // 早于「从」的跨过半夜、算到第二天（E2，mac U10）：标题上写出来
-        void UntilHeader() => until.Header = until.Time != TimeSpan.Zero && until.Time < time.Time ? "到（第二天）" : "到";
+        void UntilHeader() => until.Header = until.Time != TimeSpan.Zero && until.Time < time.Time ? T("到（第二天）") : T("到");
         UntilHeader();
         time.TimeChanged += (_, _) => UntilHeader();
         until.TimeChanged += (_, _) => UntilHeader();
-        var monthDay = new ComboBox { Header = "每月几号", ItemsSource = Enumerable.Range(1, 31).Select(day => $"{day} 号").ToList(), MinWidth = 120 };
+        var monthDay = new ComboBox { Header = T("每月几号"), ItemsSource = Enumerable.Range(1, 31).Select(day => T("{0} 号", day)).ToList(), MinWidth = 120 };
         monthDay.SelectedIndex = Math.Clamp(schedule.Day, 1, 31) - 1;
         var every = new ComboBox
         {
-            Header = "每隔",
+            Header = T("每隔"),
             ItemsSource = ReminderSchedule.EveryChoices.Select(ReminderRepeats.EveryTitle).ToList(),
             MinWidth = 120,
         };
         every.SelectedIndex = Math.Max(0, Array.IndexOf(ReminderSchedule.EveryChoices, schedule.Every));
         var days = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         var dayToggles = new List<(int Day, ToggleButton Button)>();
-        foreach (var (day, name) in new[] { (2, "一"), (3, "二"), (4, "三"), (5, "四"), (6, "五"), (7, "六"), (1, "日") })
+        // 单字的星期用显式键（同一个「一」「日」在别处意思不一样，PLAN-v37 §3）；读屏念全名
+        foreach (var (day, name, spoken) in new[]
+                 {
+                     (2, L10n.Id("reminders.day.2", "一"), L10n.Id("reminders.dayName.2", "星期一")),
+                     (3, L10n.Id("reminders.day.3", "二"), L10n.Id("reminders.dayName.3", "星期二")),
+                     (4, L10n.Id("reminders.day.4", "三"), L10n.Id("reminders.dayName.4", "星期三")),
+                     (5, L10n.Id("reminders.day.5", "四"), L10n.Id("reminders.dayName.5", "星期四")),
+                     (6, L10n.Id("reminders.day.6", "五"), L10n.Id("reminders.dayName.6", "星期五")),
+                     (7, L10n.Id("reminders.day.7", "六"), L10n.Id("reminders.dayName.7", "星期六")),
+                     (1, L10n.Id("reminders.day.1", "日"), L10n.Id("reminders.dayName.1", "星期日")),
+                 })
         {
             var toggle = new ToggleButton { Content = name, IsChecked = schedule.Days.Contains(day), MinWidth = 36, Padding = new Thickness(6, 4, 6, 4) };
-            AutomationProperties.SetName(toggle, "星期" + name);
+            AutomationProperties.SetName(toggle, spoken);
             dayToggles.Add((day, toggle));
             days.Children.Add(toggle);
         }
 
-        var daysRow = new StackPanel { Spacing = 4, Children = { new TextBlock { Text = "星期" }, days } };
+        var daysRow = new StackPanel { Spacing = 4, Children = { new TextBlock { Text = T("星期") }, days } };
         // 每隔一阵的「全天」（mac）：开着 = 0:00–24:00，关上回到 9:00–18:00
-        var allDay = new ToggleSwitch { Header = "全天", IsOn = ReminderRepeats.IsAllDay(schedule) };
+        var allDay = new ToggleSwitch { Header = T("全天"), IsOn = ReminderRepeats.IsAllDay(schedule) };
         var timeNote = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
 
         // 怎么提醒
         var alerts = Reminders.AlertChoices(draft.Alert, Features.IsOn(Feature.StatusScreen));
         // 提醒方式、声音同 mac 的分段
-        var alert = SettingsUi.Choice("提醒方式", alerts.Select(Reminders.AlertTitle).ToArray(), Math.Max(0, Array.IndexOf(alerts, draft.Alert)));
+        var alert = SettingsUi.Choice(T("提醒方式"), alerts.Select(Reminders.AlertTitle).ToArray(), Math.Max(0, Array.IndexOf(alerts, draft.Alert)));
         // 状态屏关着（PLAN-v29 E4，mac P6 插件没添加时灰着 +「添加」）：分段里没有「进入状态屏」，下面一行灰字 +「打开」，打开后留在这一页
         var statusOff = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 4, 0, 4), Visibility = Visibility.Collapsed };
         if (!Features.IsOn(Feature.StatusScreen))
         {
-            var turnOn = new Button { Content = "打开" };
-            AutomationProperties.SetName(turnOn, "打开状态屏");
+            var turnOn = new Button { Content = T("打开") };
+            AutomationProperties.SetName(turnOn, T("打开状态屏"));
             turnOn.Click += (_, _) =>
             {
                 Features.Set(Feature.StatusScreen, true);
@@ -382,15 +393,15 @@ internal sealed partial class SettingsWindow
         var alertNote = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
         var fullSeconds = new ComboBox
         {
-            Header = "多久自己收起",
-            ItemsSource = Reminders.FullChoices.Select(seconds => seconds == 0 ? "点了才收" : Reminders.DurationTitle(seconds)).ToList(),
+            Header = T("多久自己收起"),
+            ItemsSource = Reminders.FullChoices.Select(seconds => seconds == 0 ? T("点了才收") : Reminders.DurationTitle(seconds)).ToList(),
             MinWidth = 160,
         };
         fullSeconds.SelectedIndex = Math.Max(0, Array.IndexOf(Reminders.FullChoices, draft.FullSeconds));
         var presets = StatusScreenHost.Presets;
-        var status = new ComboBox { Header = "进入哪个状态", ItemsSource = presets.Select(preset => preset.Title).ToList(), MinWidth = 160 };
+        var status = new ComboBox { Header = T("进入哪个状态"), ItemsSource = presets.Select(StatusPresets.DisplayTitle).ToList(), MinWidth = 160 };
         status.SelectedIndex = Math.Max(0, presets.FindIndex(preset => preset.Id == draft.StatusID));
-        var sound = SettingsUi.Choice("声音", Reminders.Sounds.Select(Reminders.SoundTitle).ToArray(), Math.Max(0, Array.IndexOf(Reminders.Sounds, draft.Sound)));
+        var sound = SettingsUi.Choice(T("声音"), Reminders.Sounds.Select(Reminders.SoundTitle).ToArray(), Math.Max(0, Array.IndexOf(Reminders.Sounds, draft.Sound)));
         // mac 上选的、这台没有的声音（个人「声音」文件夹里的、自己选的文件）和「自定义…」填的催促间隔：多列一项留着，
         // 不然改个标题一保存就换成了默认的、再同步回去把 mac 上选的抹掉（审查方 2026-11-05）。
         // 提示音（PLAN-v16 E2）：系统的 ｜ 自己选过的文件 ｜ 末尾「选择文件…」（不是一个声音，选了弹文件框、选中回到原来那个）。
@@ -402,9 +413,9 @@ internal sealed partial class SettingsWindow
         }
 
         List<string> ChimeTitles()
-            => chimeIds.Select(id => Reminders.ChimeTitle(id, ReminderSound.Exists(id))).Append("选择文件…").ToList();
+            => chimeIds.Select(id => Reminders.ChimeTitle(id, ReminderSound.Exists(id))).Append(T("选择文件…")).ToList();
 
-        var chime = new ComboBox { Header = "提示音", ItemsSource = ChimeTitles(), MinWidth = 160 };
+        var chime = new ComboBox { Header = T("提示音"), ItemsSource = ChimeTitles(), MinWidth = 160 };
         chime.SelectedIndex = chimeIds.IndexOf(draft.Chime);
         var chimeNote = new TextBlock
         {
@@ -475,7 +486,7 @@ internal sealed partial class SettingsWindow
             catch (Exception ex)
             {
                 Log.Error("reminder.sound-pick-failed", ex);
-                chimeNote.Text = "没能打开这个文件";
+                chimeNote.Text = T("没能打开这个文件");
                 chimeNote.Visibility = Visibility.Visible;
             }
         }
@@ -484,14 +495,14 @@ internal sealed partial class SettingsWindow
         var nagChoices = Reminders.NagChoices.ToList();
         var nag = new ComboBox
         {
-            Header = "没理会时再催",
-            ItemsSource = nagChoices.Select(minutes => minutes == 0 ? "不催" : $"每 {minutes} 分钟").Append("自定义…").ToList(),
+            Header = T("没理会时再催"),
+            ItemsSource = nagChoices.Select(minutes => minutes == 0 ? T("不催") : T("每 {0} 分钟", minutes)).Append(T("自定义…")).ToList(),
             MinWidth = 160,
         };
         nag.SelectedIndex = nagChoices.Contains(draft.NagMinutes) ? nagChoices.IndexOf(draft.NagMinutes) : nagChoices.Count;
         var nagCustom = new NumberBox
         {
-            Header = $"每几分钟催一次（1–{Reminders.MaxNag}）",
+            Header = T("每几分钟催一次（1–{0}）", Reminders.MaxNag),
             Minimum = 1,
             Maximum = Reminders.MaxNag,
             SmallChange = 1,
@@ -503,16 +514,16 @@ internal sealed partial class SettingsWindow
         };
         int CustomNag() => double.IsNaN(nagCustom.Value) ? 20 : Math.Clamp((int)Math.Round(nagCustom.Value), 1, Reminders.MaxNag);
 
-        AddDetailSection(null, title, detail, SettingsUi.Footnote($"标题最多 {Reminders.MaxTitle} 个字，说明最多 {Reminders.MaxDetail} 个字。"));
-        AddDetailSection("图标", iconRow);
-        AddDetailSection("时间", kind, date, monthDay, every, daysRow, allDay, time, until, timeNote);
-        AddDetailSection("提醒方式", alert.View, statusOff, fullSeconds, status, alertNote);
-        AddDetailSection("声音和催促", sound.View, chime, chimeNote, nag, nagCustom,
-            SettingsUi.Footnote("没点「知道了」或「稍后」就再响一次，第 3 次换成全屏，之后不再催。声音只响一遍，自己选的文件最多放 30 秒。"));
+        AddDetailSection(null, title, detail, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", Reminders.MaxTitle, Reminders.MaxDetail)));
+        AddDetailSection(T("图标"), iconRow);
+        AddDetailSection(T("时间"), kind, date, monthDay, every, daysRow, allDay, time, until, timeNote);
+        AddDetailSection(T("提醒方式"), alert.View, statusOff, fullSeconds, status, alertNote);
+        AddDetailSection(T("声音和催促"), sound.View, chime, chimeNote, nag, nagCustom,
+            SettingsUi.Footnote(T("没点「知道了」或「稍后」就再响一次，第 3 次换成全屏，之后不再催。声音只响一遍，自己选的文件最多放 30 秒。")));
         // 还没存的没有可删的（「取消」就不留，mac 同）
         if (!unsaved)
         {
-            AddDetailDelete("删除", !Reminders.IsPristine(stored), $"删除「{stored.Title}」？", "自己加的、改过的提醒删掉就找不回来了。", () =>
+            AddDetailDelete(T("删除"), !Reminders.IsPristine(stored), T("删除「{0}」？", Reminders.DisplayTitle(stored)), T("自己加的、改过的提醒删掉就找不回来了。"), () =>
             {
                 ReminderSound.StopPreview();
                 var settings = SettingsService.Current;
@@ -632,12 +643,13 @@ internal sealed partial class SettingsWindow
             time.Visibility = Show(!wholeDay);
             until.Visibility = Show(next.Kind == ReminderSchedule.Interval && !wholeDay);
             monthDay.Visibility = Show(next.Kind == ReminderSchedule.Monthly);
-            time.Header = next.Kind == ReminderSchedule.Interval ? "从" : next.Kind == ReminderSchedule.Once ? null : "时间";
+            time.Header = next.Kind == ReminderSchedule.Interval ? T("从") : next.Kind == ReminderSchedule.Once ? null : T("时间");
             timeNote.Text = ReminderRepeats.Footnote(next.Kind);
             fullSeconds.Visibility = Show(draft.Alert == Reminder.Full);
             status.Visibility = Show(draft.Alert == Reminder.Status);
-            alertNote.Text = Reminders.AlertExplanation(draft.Alert) +
-                             (draft.Alert == Reminder.Status ? "。按住 Esc 或到了状态的自动结束时间才退出。" : "。正在录屏、录音时，边框和全屏改成底部的提示、也不出声，免得录进去。");
+            alertNote.Text = draft.Alert == Reminder.Status
+                ? T("{0}。按住 Esc 或到了状态的自动结束时间才退出。", Reminders.AlertExplanation(draft.Alert))
+                : T("{0}。正在录屏、录音时，边框和全屏改成底部的提示、也不出声，免得录进去。", Reminders.AlertExplanation(draft.Alert));
 
             // 改了就存（E1）：标题空着时页头橙字，存的标题留原来的
             var named = StatusPresets.OneLine(draft.Title).Length > 0;
@@ -651,8 +663,8 @@ internal sealed partial class SettingsWindow
                 saving.Title = lastTitle;
             }
 
-            var problem = named ? Reminders.Problem(saving, DateTime.UtcNow) : $"标题空着：先留着原来的「{lastTitle}」";
-            var statusTitle = saving.Alert == Reminder.Status ? presets.FirstOrDefault(preset => preset.Id == saving.StatusID)?.Title : null;
+            var problem = named ? Reminders.Problem(saving, DateTime.UtcNow) : T("标题空着：先留着原来的「{0}」", lastTitle);
+            var statusTitle = saving.Alert == Reminder.Status ? presets.FirstOrDefault(preset => preset.Id == saving.StatusID) is { } chosen ? StatusPresets.DisplayTitle(chosen) : null : null;
             headerTitle.Text = saving.Title;
             hint.Text = problem ?? Reminders.Summary(saving, DateTime.UtcNow, zone, statusTitle);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();

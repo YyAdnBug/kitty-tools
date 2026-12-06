@@ -14,7 +14,7 @@ internal sealed partial class SettingsWindow
 {
     private void BuildHotKeyBlocks()
     {
-        _content.Children.Add(Anchor("hotkeys.blocked", (FrameworkElement)SettingsUi.Section("在这些应用里停用")));
+        _content.Children.Add(Anchor("hotkeys.blocked", (FrameworkElement)SettingsUi.Section(T("在这些应用里停用"))));
         var settings = SettingsService.Current;
         var known = SettingsDefaults.DefaultHotKeys.Select(definition => definition.Action).ToList();
         var sections = VisibleHotKeySections().ToList();
@@ -24,7 +24,7 @@ internal sealed partial class SettingsWindow
         var blocks = HotKeyBlock.List(settings.HotKeyBlockedApps);
         if (blocks.Count == 0)
         {
-            list.Children.Add(new TextBlock { Text = "没有停用快捷键的应用", Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
+            list.Children.Add(new TextBlock { Text = T("没有停用快捷键的应用"), Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
         }
 
         void Store(Func<List<HotKeyBlock>, List<HotKeyBlock>> edit)
@@ -58,9 +58,9 @@ internal sealed partial class SettingsWindow
             row.Children.Add(names);
 
             var scope = new DropDownButton { Content = HotKeyBlock.Scope(block), VerticalAlignment = VerticalAlignment.Center };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(scope, $"「{title}」里停用哪些快捷键");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(scope, T("「{0}」里停用哪些快捷键", title));
             var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-            var all = new ToggleMenuFlyoutItem { Text = "全部快捷键", IsChecked = block.Actions is null };
+            var all = new ToggleMenuFlyoutItem { Text = T("全部快捷键"), IsChecked = block.Actions is null };
             var exe = block.Exe;
             all.Click += (_, _) => Store(current => current.Select(item =>
                 string.Equals(item.Exe, exe, StringComparison.OrdinalIgnoreCase) ? item with { Actions = null } : item).ToList());
@@ -86,8 +86,8 @@ internal sealed partial class SettingsWindow
             scope.Flyout = menu;
             Grid.SetColumn(scope, 2);
             row.Children.Add(scope);
-            var remove = new Button { Content = "移除", Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, $"移除「{title}」");
+            var remove = new Button { Content = T("移除"), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, T("移除「{0}」", title));
             remove.Click += (_, _) => Store(current =>
                 current.Where(item => !string.Equals(item.Exe, exe, StringComparison.OrdinalIgnoreCase)).ToList());
             Grid.SetColumn(remove, 3);
@@ -122,9 +122,9 @@ internal sealed partial class SettingsWindow
             });
         }
 
-        var choose = new DropDownButton { Content = "选择应用…" };
+        var choose = new DropDownButton { Content = T("选择应用…") };
         var chooser = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        var runningMenu = new MenuFlyoutSubItem { Text = "正在运行的程序" };
+        var runningMenu = new MenuFlyoutSubItem { Text = T("正在运行的程序") };
         foreach (var (path, name) in running.Take(40))
         {
             var item = new MenuFlyoutItem { Text = name };
@@ -134,11 +134,11 @@ internal sealed partial class SettingsWindow
 
         if (runningMenu.Items.Count == 0)
         {
-            runningMenu.Items.Add(new MenuFlyoutItem { Text = "（没有找到）", IsEnabled = false });
+            runningMenu.Items.Add(new MenuFlyoutItem { Text = T("（没有找到）"), IsEnabled = false });
         }
 
         chooser.Items.Add(runningMenu);
-        var browse = new MenuFlyoutItem { Text = "浏览 exe…" };
+        var browse = new MenuFlyoutItem { Text = T("浏览 exe…") };
         browse.Click += async (_, _) =>
         {
             var picker = new FileOpenPicker(AppWindow.Id);
@@ -153,14 +153,14 @@ internal sealed partial class SettingsWindow
         choose.Flyout = chooser;
         _content.Children.Add(choose);
         _content.Children.Add(SettingsUi.Footnote(
-            "名单里的应用在前台时，上面的快捷键不响应，按键交给那个应用。也可以在那个应用里打开托盘菜单，从菜单里停用。"));
+            T("名单里的应用在前台时，上面的快捷键不响应，按键交给那个应用。也可以在那个应用里打开托盘菜单，从菜单里停用。")));
 
-        AddToggle("全屏游戏时停用快捷键", "独占全屏的游戏和演示模式里不响应",
+        AddToggle(T("全屏游戏时停用快捷键"), T("独占全屏的游戏和演示模式里不响应"),
             settings.HotKeyBlockFullscreen,
             isOn =>
             {
                 SettingsService.Current.HotKeyBlockFullscreen = isOn;
                 SettingsService.Save();
-            }, "全屏看视频、F11 的网页不算。无边框全屏的游戏认不出来，要的话加进上面的名单。");
+            }, T("全屏看视频、F11 的网页不算。无边框全屏的游戏认不出来，要的话加进上面的名单。"));
     }
 }

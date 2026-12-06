@@ -363,9 +363,9 @@ public sealed class SettingsArchive
 
     public static string FailureText(ReadFailure failure) => failure switch
     {
-        ReadFailure.Newer => "这个文件来自更新版本的 Kitty Tools，先更新再导入",
-        ReadFailure.Unreadable => "文件读不出来：可能被改动过，或者来自更新版本的 Kitty Tools",
-        _ => "这不是 Kitty Tools 导出的设置文件",
+        ReadFailure.Newer => T("这个文件来自更新版本的 Kitty Tools，先更新再导入"),
+        ReadFailure.Unreadable => T("文件读不出来：可能被改动过，或者来自更新版本的 Kitty Tools"),
+        _ => T("这不是 Kitty Tools 导出的设置文件"),
     };
 
     /// <summary>读一份导出 / 备份文件（R85：格式比自己新时单独说「先更新」，同 mac）。读出来的已经 <see cref="Sanitized"/> 过。</summary>

@@ -53,6 +53,7 @@ public static class ClipSync
 
     public const string GroupPrefix = "group:";
 
+    /// <summary>中文原文当键：用的地方一律 T(Unreadable)（PLAN-v37 B，SyncAttention.Classify 按翻好的比）。</summary>
     public const string Unreadable = "有内容这一版读不懂，先没存上（可能要更新 Kitty Tools）";
 
     public static Dictionary<string, string> Values(IEnumerable<SyncClipRow> rows, IReadOnlyList<SyncClipGroup> groups)
@@ -206,7 +207,7 @@ public static class ClipSync
 
                 if (SyncValues.DecodeOrder(value) is not { } ids)
                 {
-                    failure = Unreadable;
+                    failure = T(Unreadable);
                     return null;
                 }
 
@@ -218,7 +219,7 @@ public static class ClipSync
             var id = isGroup ? key[GroupPrefix.Length..] : key;
             if (!Guid.TryParse(id, out _))
             {
-                failure = Unreadable;
+                failure = T(Unreadable);
                 return null;
             }
 
@@ -240,7 +241,7 @@ public static class ClipSync
             {
                 if (DecodeGroup(value) is not { } group)
                 {
-                    failure = Unreadable;
+                    failure = T(Unreadable);
                     return null;
                 }
 
@@ -250,7 +251,7 @@ public static class ClipSync
             {
                 if (DecodeClip(value) is not { } clip)
                 {
-                    failure = Unreadable;
+                    failure = T(Unreadable);
                     return null;
                 }
 

@@ -33,13 +33,13 @@ internal sealed partial class SettingsWindow
         AddSubpageHeader("general", "home", HomeLayout.Summary(settings.HomeHidden, CatalogIds(catalog)));
 
         // 先单色后彩色（mac 1a197929：同一页上面菜单栏图标的样式也是这个顺序；Windows 这页没有那一行，先后照旧跟 mac）
-        Anchor("general.homeIcons", AddSegmented("主界面的图标", string.Empty, new[] { "单色", "彩色" }, layout.Mono ? 0 : 1, index =>
+        Anchor("general.homeIcons", AddSegmented(T("主界面的图标"), string.Empty, new[] { T("单色"), T("彩色") }, layout.Mono ? 0 : 1, index =>
         {
             settings.HomeIconStyle = index == 0 ? HomeLayout.MonoStyle : HomeLayout.ColorStyle;
             SettingsService.Save();
             RefreshHomeReset();
         }));
-        Anchor("general.homeGrouped", AddToggle("按功能分组", "关掉后整片一起排、没有节标题", settings.HomeGrouped, isOn =>
+        Anchor("general.homeGrouped", AddToggle(T("按功能分组"), T("关掉后整片一起排、没有节标题"), settings.HomeGrouped, isOn =>
         {
             settings.HomeGrouped = isOn;
             SettingsService.Save();
@@ -57,13 +57,12 @@ internal sealed partial class SettingsWindow
                 continue;
             }
 
-            var title = layout.Grouped ? groups[index].Title ?? string.Empty : "主界面里的格子";
+            var title = layout.Grouped ? groups[index].Title ?? string.Empty : T("主界面里的格子");
             if (index == 0)
             {
                 // 第一节的标题后面挂说明（mac InfoButton）；分组时标题是那一节的名字，不分组时是「主界面里的格子」
                 _content.Children.Add(Anchor("general.homeTiles", (FrameworkElement)SettingsUi.Section(title, null,
-                    "关掉的只是主界面上不显示，快捷键、托盘菜单和启动器里照旧有。拖动、Alt + 上下箭头或右键调整先后；不分组时整片一起排。" +
-                    "放上来的命令关掉就是拿掉。")));
+                    T("关掉的只是主界面上不显示，快捷键、托盘菜单和启动器里照旧有。拖动、Alt + 上下箭头或右键调整先后；不分组时整片一起排。放上来的命令关掉就是拿掉。"))));
             }
             else
             {
@@ -72,7 +71,7 @@ internal sealed partial class SettingsWindow
 
             void Moved(IReadOnlyList<int> order) => SaveHomeOrder(catalog, order.Select(position => tiles[position].Id).ToList());
             var rows = tiles.Select((tile, position) => HomeTileRow(tile, position, tiles.Count, pinned.Contains(tile.Id), Moved)).ToList();
-            _content.Children.Add(ReorderableList(rows, "主界面里的格子：" + title, Moved));
+            _content.Children.Add(ReorderableList(rows, T("主界面里的格子：{0}", title), Moved));
         }
 
         _content.Children.Add(AddCommandButton(pinned));
@@ -121,17 +120,17 @@ internal sealed partial class SettingsWindow
                 SettingsService.Save();
                 // 不整页重建（整页的开关都会闪，2026-10-29 用户反馈）：只把最后一行「恢复默认」跟上
                 RefreshHomeReset();
-            }, $"在主界面显示「{tile.Title}」");
+            }, T("在主界面显示「{0}」", tile.Title));
         }
         else
         {
             var off = feature!.Value;
             var plugin = Features.IsPlugin(off);
             var name = Features.Title(off);
-            subtitle = plugin ? $"「{name}」插件没添加" : $"「{name}」功能关着";
+            subtitle = plugin ? T("「{0}」插件没添加", name) : T("「{0}」功能关着", name);
             // 功能叫「打开」，插件叫「添加」（同插件页的说法）；读屏带上是哪一个
-            var open = new HyperlinkButton { Content = plugin ? "添加…" : "打开…", Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(open, plugin ? $"添加「{name}」插件" : $"打开「{name}」功能");
+            var open = new HyperlinkButton { Content = plugin ? T("添加…") : T("打开…"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(open, plugin ? T("添加「{0}」插件", name) : T("打开「{0}」功能", name));
             open.Click += (_, _) =>
             {
                 if (plugin)
@@ -153,7 +152,7 @@ internal sealed partial class SettingsWindow
         }
 
         var card = SettingsUi.Card(tile.Title, subtitle, control, leading: leading);
-        AutomationProperties.SetHelpText(card, "拖动或 Alt + 上下箭头排序；右键有上移、下移");
+        AutomationProperties.SetHelpText(card, T("拖动或 Alt + 上下箭头排序；右键有上移、下移"));
         var menu = new MenuFlyout();
 
         void Add(string text, bool enabled, int offset)
@@ -172,8 +171,8 @@ internal sealed partial class SettingsWindow
             SettingsUi.RememberAction(card, text, enabled, Run);
         }
 
-        Add("上移", position > 0, -1);
-        Add("下移", position < count - 1, 1);
+        Add(T("上移"), position > 0, -1);
+        Add(T("下移"), position < count - 1, 1);
         card.ContextFlyout = menu;
         return card;
     }
@@ -181,14 +180,14 @@ internal sealed partial class SettingsWindow
     /// <summary>「添加命令…」（mac addCommandMenu）：命令表的四组（我的脚本、自带的命令、关键词命令、系统命令），已经放了的不列；选了接在「命令」那一节最后。</summary>
     private FrameworkElement AddCommandButton(IReadOnlySet<string> pinned)
     {
-        var add = new DropDownButton { Content = "添加命令…" };
+        var add = new DropDownButton { Content = T("添加命令…") };
         var flyout = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var groups = new (string Title, IEnumerable<LauncherBuiltIn> Rows)[]
         {
-            ("我的脚本", LauncherCommandKeys.ScriptRows),
-            ("自带的命令", LauncherCommandKeys.BundledRows),
-            ("关键词命令", LauncherCommandTable.BuiltIns),
-            ("系统命令", SystemCommands.Rows()),
+            (T("我的脚本"), LauncherCommandKeys.ScriptRows),
+            (T("自带的命令"), LauncherCommandKeys.BundledRows),
+            (T("关键词命令"), LauncherCommandTable.BuiltIns),
+            (T("系统命令"), SystemCommands.Rows()),
         };
         foreach (var (title, rows) in groups)
         {
@@ -217,14 +216,15 @@ internal sealed partial class SettingsWindow
 
         add.Flyout = flyout;
         add.IsEnabled = flyout.Items.Count > 0;
-        AutomationProperties.SetHelpText(add, "启动器里的命令放到主界面，点格子就在启动器里执行它；「查看端口占用」「IP 地址」在主界面里原地展开");
+        AutomationProperties.SetHelpText(add, T("启动器里的命令放到主界面，点格子就在启动器里执行它；「查看端口占用」「IP 地址」在主界面里原地展开"));
         return new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), Children = { add } };
     }
 
     /// <summary>开关拨完不整页重建：最后一行「恢复默认」（Subpages.cs 建的）原地跟上改没改过。</summary>
     private void RefreshHomeReset()
     {
-        if (_content.Children.Count > 0 && _content.Children[_content.Children.Count - 1] is Button { Content: "恢复默认" } reset)
+        if (_content.Children.Count > 0 && _content.Children[_content.Children.Count - 1] is Button { Content: string text } reset &&
+            text == L10n.Id("settings.restoreDefaults", "恢复默认")) // 同一次运行里和 Subpages.cs 建它时取的同一个字
         {
             var settings = SettingsService.Current;
             reset.IsEnabled = SettingsReset.Changed(ResettableKeys("general", "home"),

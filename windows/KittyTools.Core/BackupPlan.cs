@@ -57,14 +57,15 @@ public static class BackupPlan
     /// <summary>「10 月 1 日（昨天）」「9 月 28 日（4 天前）」「今天」。</summary>
     public static string Describe(DateTime day, DateTime now)
     {
-        var date = $"{day.Month} 月 {day.Day} 日";
+        // 整句带参数、日期是格式项（PLAN-v37 B；同 ImportReview.BackupTitle 的「10 月 7 日（昨天）」）
         var days = (now.Date - day.Date).Days;
-        return days switch
+        var relative = days switch
         {
-            <= 0 => date + "（今天）",
-            1 => date + "（昨天）",
-            _ => date + $"（{days} 天前）",
+            <= 0 => T("今天"),
+            1 => T("昨天"),
+            _ => T("{0} 天前", days),
         };
+        return T("{0:M 月 d 日}（{1}）", day, relative);
     }
 
     /// <summary>挪开的文件放在数据目录里的这个文件夹：damaged-20261002-213045（重名时由调用方加序号）。</summary>
@@ -97,27 +98,26 @@ public static class BackupPlan
     public static (string Title, string Text, string[] Buttons) Wording(
         string reason, DateTime? backupDay, bool lost, DateTime now)
     {
-        const string head = "Kitty Tools 的数据库读不出来了。";
-        const string fresh = "重新开始：全部从空的开始；现在的数据库文件、图片和备份一起挪开留着。";
-        var tail = "挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。设置和钥匙串里的密钥不受影响。";
+        // 给人看的都按界面语言（PLAN-v37 B）：整句带参数，几段之间的换行照旧在代码里接
+        var fresh = T("重新开始：全部从空的开始；现在的数据库文件、图片和备份一起挪开留着。");
+        var tail = T("挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。设置和钥匙串里的密钥不受影响。");
         if (backupDay is not { } day)
         {
             return (
-                "数据打不开了",
+                T("数据打不开了"),
                 string.Join(
                     "\n\n",
-                    head + "也没有可用的备份。", fresh, tail, "原因：" + reason),
-                new[] { "重新开始", "退出" });
+                    T("Kitty Tools 的数据库读不出来了。也没有可用的备份。"), fresh, tail, T("原因：{0}", reason)),
+                new[] { T("重新开始"), T("退出") });
         }
 
         var describe = Describe(day, now);
-        var restore =
-            $"用备份：片段、收藏、收藏夹、生词本和启动器的收藏回到 {describe}备份时的样子；" +
-            "普通剪贴板历史、翻译历史和启动器的使用记录不在备份里，会从空的开始。" +
-            (lost ? string.Empty : "出问题的数据库和当时的图片都留在「damaged-日期-时间」文件夹里（全部数据还在里面）。");
+        var restore = lost
+            ? T("用备份：片段、收藏、收藏夹、生词本和启动器的收藏回到 {0}备份时的样子；普通剪贴板历史、翻译历史和启动器的使用记录不在备份里，会从空的开始。", describe)
+            : T("用备份：片段、收藏、收藏夹、生词本和启动器的收藏回到 {0}备份时的样子；普通剪贴板历史、翻译历史和启动器的使用记录不在备份里，会从空的开始。出问题的数据库和当时的图片都留在「damaged-日期-时间」文件夹里（全部数据还在里面）。", describe);
         return (
-            "数据打不开了",
-            string.Join("\n\n", head, restore + "\n" + fresh, tail, "原因：" + reason),
-            new[] { $"用 {describe}的备份", "重新开始", "退出" });
+            T("数据打不开了"),
+            string.Join("\n\n", T("Kitty Tools 的数据库读不出来了。"), restore + "\n" + fresh, tail, T("原因：{0}", reason)),
+            new[] { T("用 {0}的备份", describe), T("重新开始"), T("退出") });
     }
 }
