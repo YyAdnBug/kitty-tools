@@ -610,7 +610,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 
 **E 动了的共用大文件**：`Shell/TrayMenu.cs` 三行、`Shell/Feature.cs` 的 `PluginFacts`、`Settings/SettingsWindow.cs` 的 `BuildAbout` / `UpdateRow` / `ChangelogBlock` 那一段（见 PLAN-v37 §4E）。
 **并的时候可能撞键**：E 写了几条短的通用键（「拷贝路径」「移动到…」「复制到…」「新建文本文件」「正在复制」「正在移动」「已移动」「压缩级别」「全部插件」「其他」「上周」「{0} 天前」「{0} 周前」「时段」「这个程序」……），
-B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意思对的那一条、删另一条。显式键 E 新起的：`notes.when.today` / `yesterday`、`time.hourMinute`（`{0:H:mm}` → `{0:t}`，别的区要「几点几分跟界面语言」可以直接用）、
+B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意思对的那一条、删另一条。
+2026-12-07 和 C、D 对过：日期格式（`{0:M 月 d 日}` 那几个）、`{0} 天前`、剪贴板被占着的两句、`没能拷贝`、识字组件那两句、`已复制识别的文字`、`正在压缩` 这 11 个键 E 删了、用 C / D 表里的
+（**E 单独并进来时 `WrappedSourceStringsHaveEnglish` 会报这几个没英文，C、D 一起并就好**）；「这个程序」E 改用显式键 `appShortcuts.thisApp`。C 和 D 之间还有几个重复，由它们自己定。显式键 E 新起的：`notes.when.today` / `yesterday`、`time.hourMinute`（`{0:H:mm}` → `{0:t}`，别的区要「几点几分跟界面语言」可以直接用）、
 `reminders.chime.<名>`（14 个）、`bluetoothSnooze.moment`、`statusEmoji.currentTab` / `chosen`。
 
 ### R184（P2）便签的英文 → 待核验（审查方写的、没编译）

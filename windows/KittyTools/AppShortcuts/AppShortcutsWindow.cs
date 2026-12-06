@@ -223,7 +223,7 @@ internal sealed partial class AppShortcutsWindow : Window
         _openedByKey = openedByKey;
         _held = new HashSet<string>();
         _root.RequestedTheme = Theme.ElementTheme;
-        _name.Text = result.AppName.Length > 0 ? result.AppName : T("这个程序");
+        _name.Text = result.AppName.Length > 0 ? result.AppName : Core.L10n.Id("appShortcuts.thisApp", "这个程序");
         _icon.Source = null;
         _icon.Visibility = result.Icon is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         if (result.Icon is { Length: > 0 } png)

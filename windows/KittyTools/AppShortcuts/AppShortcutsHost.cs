@@ -327,7 +327,7 @@ internal static unsafe partial class AppShortcutsHost
     private static async void Perform(MenuShortcut item)
     {
         var target = _shownWindow;
-        var app = _shownApp.Length > 0 ? _shownApp : T("这个程序");
+        var app = _shownApp.Length > 0 ? _shownApp : Core.L10n.Id("appShortcuts.thisApp", "这个程序");
         _window?.HidePanel(restoreForeground: true);
         await Press(target, item, app);
     }
