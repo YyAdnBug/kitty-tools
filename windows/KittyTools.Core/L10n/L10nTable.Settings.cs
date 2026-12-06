@@ -434,6 +434,7 @@ public static partial class L10nTable
         ("会同时删除它保存在凭据管理器里的密钥。", "Its key saved in Credential Manager is deleted too."),
         ("＋ 添加服务", "+ Add Service"),
         ("只在 Mac 上能用", "Mac only"),
+        ("这一版不认识这个服务，更新后可用", "This version doesn’t know this service; update to use it"),
         ("返回翻译设置", "Back to Translate settings"),
         ("系统翻译用的是 Mac 自带的翻译，这台电脑上用不了；留着是为了同步和导出时原样带回 Mac。",
             "System Translation uses the Mac’s built-in translation and can’t be used on this PC; it’s kept so syncing and exporting carry it back to the Mac unchanged."),
