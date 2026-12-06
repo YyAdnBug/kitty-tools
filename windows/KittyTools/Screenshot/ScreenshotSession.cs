@@ -62,7 +62,7 @@ internal sealed class ScreenshotSession
         {
             Log.Info("screenshot.displays-changed");
             session.Finish();
-            NoticeHost.Show("截图已取消", "显示器变了，再截一次", NoticeTone.Normal);
+            NoticeHost.Show(T("截图已取消"), T("显示器变了，再截一次"), NoticeTone.Normal);
         }
     }
 
@@ -141,7 +141,7 @@ internal sealed class ScreenshotSession
         }
         if (screens.Count == 0)
         {
-            NoticeHost.Show("没能截图", "抓不到屏幕内容", NoticeTone.Error);
+            NoticeHost.Show(T("没能截图"), T("抓不到屏幕内容"), NoticeTone.Error);
             ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
             return;
         }
@@ -174,7 +174,7 @@ internal sealed class ScreenshotSession
 
         if (ShotHistory.ReadImage(item.Id) is not { } png || await ImageCodec.PngToBgraAsync(png) is not { } image)
         {
-            NoticeHost.Show("原图不在了", "这一条只剩记录", NoticeTone.Warning);
+            NoticeHost.Show(T("原图不在了"), T("这一条只剩记录"), NoticeTone.Warning);
             return;
         }
 
@@ -316,7 +316,7 @@ internal sealed class ScreenshotSession
     public bool Spans => HasSelection && Screens.Count > 1 && ScreenSpan.Spans(Box(GlobalRect(SelectionScreen!, Selection)), _boxes);
 
     /// <summary>跨屏时能做的都不能做时说的那句（工具栏悬停、按键挡下）。</summary>
-    public const string SpanRefusal = "选区跨了两块屏，缩回一块屏里才能用";
+    public static string SpanRefusal => T("选区跨了两块屏，缩回一块屏里才能用");
 
     /// <summary>
     /// 这一次拖能不能拖到别的屏上去（X1 X2）：几块屏、截图 / 识字 / 截图翻译、没画标注、不是框完就地翻（盖回截图那条）。
@@ -525,22 +525,22 @@ internal sealed class ScreenshotSession
 
         if (!force && !Features.IsOn(Feature.Recording))
         {
-            return "录屏在 设置 › 通用 › 功能 里关着";
+            return T("录屏在 设置 › 通用 › 功能 里关着");
         }
 
         if (_editingId is not null)
         {
-            return "从截图历史打开的不能录屏";
+            return T("从截图历史打开的不能录屏");
         }
 
         if (RecordingHost.IsRecording || AudioHost.IsRecording)
         {
-            return "正在录制，先停掉再录";
+            return T("正在录制，先停掉再录");
         }
 
         if (_overlays.Any(overlay => overlay.HasAnnotations))
         {
-            return "录屏不带标注，先撤销或 Esc 退出";
+            return T("录屏不带标注，先撤销或 Esc 退出");
         }
 
         // 录屏按一块屏抓（X2）
@@ -699,7 +699,7 @@ internal sealed class ScreenshotSession
         Finish();
         if (png is not null)
         {
-            NoticeHost.Show("已存回截图历史", string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Normal);
             Log.Info("screenshot.edit-history-done");
         }
     }
@@ -720,7 +720,7 @@ internal sealed class ScreenshotSession
         var height = settings.ScreenshotLastHeight;
         if (width < 8 || height < 8)
         {
-            NoticeHost.Show("还没有上次区域", "先截一次图，再按这个热键", NoticeTone.Normal);
+            NoticeHost.Show(T("还没有上次区域"), T("先截一次图，再按这个热键"), NoticeTone.Normal);
             Start(ScreenshotMode.Capture);
             return;
         }
@@ -765,7 +765,7 @@ internal sealed class ScreenshotSession
                 item.ReleasePixels();
             }
 
-            NoticeHost.Show("上次的区域不在屏幕上了", "改成普通截图", NoticeTone.Warning);
+            NoticeHost.Show(T("上次的区域不在屏幕上了"), T("改成普通截图"), NoticeTone.Warning);
             Start(ScreenshotMode.Capture);
             return;
         }
@@ -863,7 +863,7 @@ internal sealed class ScreenshotSession
             (frame, output) => _ = CompleteScrollingAsync(frame, global, output),
             () =>
             {
-                NoticeHost.Show("已取消长截图", string.Empty, NoticeTone.Normal);
+                NoticeHost.Show(T("已取消长截图"), string.Empty, NoticeTone.Normal);
                 Finish();
             },
             note);
@@ -893,7 +893,7 @@ internal sealed class ScreenshotSession
             Finish();
             if (png is null)
             {
-                NoticeHost.Show("长截图没拼成", "再试一次", NoticeTone.Warning);
+                NoticeHost.Show(T("长截图没拼成"), T("再试一次"), NoticeTone.Warning);
                 return;
             }
 
@@ -915,7 +915,7 @@ internal sealed class ScreenshotSession
             Finish();
             if (png is null)
             {
-                NoticeHost.Show("长截图没拼成", "再试一次", NoticeTone.Warning);
+                NoticeHost.Show(T("长截图没拼成"), T("再试一次"), NoticeTone.Warning);
                 return;
             }
 
@@ -1120,7 +1120,7 @@ internal sealed class ScreenshotSession
         {
             ClipboardService.Instance?.MarkOwnWrite();
             ClipboardService.Instance?.Store.RecordOwnText(hex);
-            NoticeHost.Show("已复制颜色", hex, NoticeTone.Normal);
+            NoticeHost.Show(T("已复制颜色"), hex, NoticeTone.Normal);
         }
 
         Finish();
@@ -1192,8 +1192,8 @@ internal sealed class ScreenshotSession
             {
                 // 不再自己弹系统设置（PLAN-v8 H14）：提示上给「打开设置」。
                 NoticeHost.Show(
-                    "没装中文识字组件",
-                    "设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别",
+                    T("没装中文识字组件"),
+                    T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
                     NoticeTone.Warning,
                     NoticeActions.SystemSettings("ms-settings:regionlanguage"));
 
@@ -1206,7 +1206,7 @@ internal sealed class ScreenshotSession
                 image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
-                NoticeHost.Show("没有识别到文字", string.Empty, NoticeTone.Warning);
+                NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 Finish();
                 return;
             }
@@ -1223,12 +1223,12 @@ internal sealed class ScreenshotSession
                 preview = preview[..30] + "…";
             }
 
-            NoticeHost.Show("已复制识别的文字", preview, NoticeTone.Normal);
+            NoticeHost.Show(T("已复制识别的文字"), preview, NoticeTone.Normal);
         }
         catch (Exception ex)
         {
             Log.Error("screenshot.ocr-failed", ex);
-            NoticeHost.Show("识字失败", ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
         }
 
         Finish();
@@ -1239,8 +1239,8 @@ internal sealed class ScreenshotSession
         if (!OcrService.HasEngine)
         {
             NoticeHost.Show(
-                "没装中文识字组件",
-                "设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别",
+                T("没装中文识字组件"),
+                T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
                 NoticeTone.Warning,
                 NoticeActions.SystemSettings("ms-settings:regionlanguage"));
             Finish();
@@ -1264,7 +1264,7 @@ internal sealed class ScreenshotSession
                 joined: SettingsService.Current.OcrJoinLines, separator: "\n\n");
             if (string.IsNullOrWhiteSpace(text))
             {
-                NoticeHost.Show("没有识别到文字", "换个区域再试", NoticeTone.Warning);
+                NoticeHost.Show(T("没有识别到文字"), T("换个区域再试"), NoticeTone.Warning);
                 Finish();
                 return;
             }
@@ -1276,7 +1276,7 @@ internal sealed class ScreenshotSession
         catch (Exception ex)
         {
             Log.Error("screenshot.translate-failed", ex);
-            NoticeHost.Show("截图翻译失败", ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("截图翻译失败"), ex.Message, NoticeTone.Error);
             Finish();
         }
     }

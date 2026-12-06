@@ -11,7 +11,7 @@ namespace KittyTools;
 internal static class DelayedShot
 {
     public const int EscapeId = 931;
-    private const string Title = "延时截图";
+    private static string Title => T("延时截图");
 
     private static DispatcherQueueTimer? _timer;
     private static int _total;
@@ -68,13 +68,13 @@ internal static class DelayedShot
         }
 
         Finish();
-        NoticeHost.Show("已取消延时截图", string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已取消延时截图"), string.Empty, NoticeTone.Normal);
         Log.Info("screenshot.delayed cancelled");
     }
 
     private static void Show()
-        => NoticeHost.ShowProgress(Title, $"{_remaining} 秒后截图 · Esc 取消", (_total - _remaining) / (double)_total,
-            new NoticeAction("现在截", Now), new NoticeAction("取消", Cancel));
+        => NoticeHost.ShowProgress(Title, T("{0} 秒后截图 · Esc 取消", _remaining), (_total - _remaining) / (double)_total,
+            new NoticeAction(T("现在截"), Now), new NoticeAction(T("取消"), Cancel));
 
     private static async Task CaptureAsync()
     {

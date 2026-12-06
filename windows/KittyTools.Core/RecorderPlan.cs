@@ -19,8 +19,12 @@ public static class RecorderRules
     public static RecordSize Even(int width, int height)
         => new(Math.Max(2, width & ~1), Math.Max(2, height & ~1));
 
+    /// <summary>
+    /// 默认文件名「录屏 2026-10-25 18.15.46.mp4」：前缀跟着录的那一刻的界面语言（mac record.fileName.screen / .audio：
+    /// Screen Recording / Audio Recording）；存下来就是用户的文件名，之后不拿它认东西（认压缩版靠「 压缩版」后缀，那个不翻）。
+    /// </summary>
     public static string FileName(DateTime now, bool audio = false)
-        => (audio ? "录音 " : "录屏 ")
+        => (audio ? L10n.Id("record.fileName.audio", "录音") : L10n.Id("record.fileName.screen", "录屏")) + " "
            + now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture)
            + (audio ? ".m4a" : ".mp4");
 

@@ -117,7 +117,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
 
         if (screens.Count == 0)
         {
-            error = "抓不到屏幕内容";
+            error = T("抓不到屏幕内容");
             return null;
         }
 
@@ -132,7 +132,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
             var bytesPerSecond = (long)size.Width * size.Height * 4 * fps;
             if (drive.AvailableFreeSpace < bytesPerSecond * 10)
             {
-                error = "磁盘剩余空间不够";
+                error = T("磁盘剩余空间不够");
                 return null;
             }
         }
@@ -153,7 +153,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
         Log.Info($"mp4.start {size.Width}x{size.Height} fps={fps} at={target.Left},{target.Top} audio={systemAudio}/{microphone}");
         if (!recorder._ready.Wait(TimeSpan.FromSeconds(10)))
         {
-            error = "录制线程没有启动起来";
+            error = T("录制线程没有启动起来");
             recorder._stop.Set();
             recorder._thread.Join(TimeSpan.FromSeconds(3));
             recorder.Dispose();
@@ -207,7 +207,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
 
             if (MFStartup(MfVersion, 0) < 0)
             {
-                _startupError = "媒体组件没有启动起来";
+                _startupError = T("媒体组件没有启动起来");
                 Log.Warn("mp4.mfstartup-failed");
                 return;
             }
@@ -223,7 +223,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
 
             if (MFCreateSinkWriterFromURL(_temporary, IntPtr.Zero, IntPtr.Zero, out writer) < 0)
             {
-                _startupError = "没能建 MP4 写入器";
+                _startupError = T("没能建 MP4 写入器");
                 Log.Warn("mp4.sinkwriter-failed");
                 return;
             }
@@ -241,7 +241,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
             Release(outType);
             if (hr < 0)
             {
-                _startupError = "没能建视频流";
+                _startupError = T("没能建视频流");
                 Log.Warn($"mp4.addstream 0x{hr:X8}");
                 return;
             }
@@ -258,7 +258,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
             Release(inType);
             if (hr < 0)
             {
-                _startupError = "视频编码器不接受这个画面格式";
+                _startupError = T("视频编码器不接受这个画面格式");
                 Log.Warn($"mp4.inputtype 0x{hr:X8}");
                 return;
             }
@@ -268,7 +268,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
                 hasAudio = AddAudioStream(writer, add, setInput, &audioStream, out var audioError);
                 if (!hasAudio)
                 {
-                    AppendAudioNote(audioError ?? "音轨没建起来");
+                    AppendAudioNote(audioError ?? T("音轨没建起来"));
                     Log.Warn("mp4.audio-stream-failed");
                 }
             }
@@ -276,7 +276,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
             var begin = (delegate* unmanaged[Stdcall]<IntPtr, int>)(*(void***)writer)[5];
             if (begin(writer) < 0)
             {
-                _startupError = "MP4 写入器没能开始";
+                _startupError = T("MP4 写入器没能开始");
                 Log.Warn("mp4.begin-failed");
                 return;
             }
@@ -418,7 +418,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
                     if (FlushAudio(writer, write, audioStream, audio, until) < 0)
                     {
                         hasAudio = false;
-                        AppendAudioNote("音轨写到一半失败了");
+                        AppendAudioNote(T("音轨写到一半失败了"));
                         Log.Warn("mp4.audio-write-failed");
                     }
                 }
@@ -517,7 +517,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
             SetUInt32(outType, AacProfile, (uint)AacLcProfile);
             if (add(writer, outType, audioStream) < 0)
             {
-                error = "MP4 写入器不接受 AAC 音轨";
+                error = T("MP4 写入器不接受 AAC 音轨");
                 return false;
             }
         }
@@ -538,7 +538,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
             SetUInt32(inType, AudioAvgBytesPerSecond, AudioRules.PcmBytesPerSecond);
             if (setInput(writer, *audioStream, inType, IntPtr.Zero) < 0)
             {
-                error = "AAC 编码器不接受 48 kHz 16 位 PCM";
+                error = T("AAC 编码器不接受 48 kHz 16 位 PCM");
                 return false;
             }
         }
@@ -643,7 +643,7 @@ internal sealed unsafe class GdiMp4Recorder : IVideoRecorder
 
     private void AppendAudioNote(string note)
     {
-        _audioNote = string.IsNullOrEmpty(_audioNote) ? note : _audioNote + "；" + note;
+        _audioNote = string.IsNullOrEmpty(_audioNote) ? note : L10n.Clauses(new[] { _audioNote, note });
     }
 
     private static int WriteFrame(

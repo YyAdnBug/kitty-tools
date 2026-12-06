@@ -72,16 +72,16 @@ internal sealed partial class SelectionOverlayWindow
         _cardToggle = null;
         if (toggles)
         {
-            _cardToggle = CardButton(Glyphs.View, "看原文");
-            AutomationProperties.SetItemStatus(_cardToggle, "图上是译文");
+            _cardToggle = CardButton(Glyphs.View, T("看原文"));
+            AutomationProperties.SetItemStatus(_cardToggle, T("图上是译文"));
             _cardToggle.Click += (_, _) => ToggleOriginal();
             buttons.Children.Add(_cardToggle);
         }
 
-        var copy = CardButton(Glyphs.Copy, "拷贝译文");
+        var copy = CardButton(Glyphs.Copy, T("拷贝译文"));
         copy.Click += (_, _) => CopyTranslation();
         buttons.Children.Add(copy);
-        var close = CardButton(Glyphs.Close, "关闭");
+        var close = CardButton(Glyphs.Close, T("关闭"));
         close.Click += (_, _) => CloseTranslationCard();
         buttons.Children.Add(close);
         Grid.SetColumn(buttons, 1);
@@ -105,7 +105,7 @@ internal sealed partial class SelectionOverlayWindow
                     TextWrapping = TextWrapping.NoWrap,
                     MaxLines = 1,
                 };
-                AutomationProperties.SetName(original, "原文：" + line);
+                AutomationProperties.SetName(original, T("原文：{0}", line));
                 item.Children.Add(original);
                 var body = new TextBlock
                 {
@@ -115,7 +115,7 @@ internal sealed partial class SelectionOverlayWindow
                     TextWrapping = TextWrapping.Wrap,
                     IsTextSelectionEnabled = true,
                 };
-                AutomationProperties.SetName(body, "译文");
+                AutomationProperties.SetName(body, T("译文"));
                 body.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnCardTextPressed), handledEventsToo: true);
                 body.KeyDown += OnCardTextKeyDown;
                 item.Children.Add(body);
@@ -202,12 +202,12 @@ internal sealed partial class SelectionOverlayWindow
         {
             ClipboardService.Instance?.MarkOwnWrite();
             ClipboardService.Instance?.Store.RecordOwnText(_cardTranslation);
-            Flash("已拷贝译文", 2000);
-            Announce("已拷贝译文");
+            Flash(T("已拷贝译文"), 2000);
+            Announce(T("已拷贝译文"));
         }
         else
         {
-            Flash("拷贝失败", 2000);
+            Flash(T("拷贝失败"), 2000);
         }
     }
 
@@ -229,15 +229,15 @@ internal sealed partial class SelectionOverlayWindow
             }
 
             toggle.Background = new SolidColorBrush(_showingOriginal ? Theme.Shot.SelectedFill : Colors.Transparent);
-            var name = _showingOriginal ? "看译文" : "看原文";
+            var name = _showingOriginal ? T("看译文") : T("看原文");
             ToolTipService.SetToolTip(toggle, name);
             AutomationProperties.SetName(toggle, name);
-            AutomationProperties.SetItemStatus(toggle, _showingOriginal ? "图上是原文" : "图上是译文");
+            AutomationProperties.SetItemStatus(toggle, _showingOriginal ? T("图上是原文") : T("图上是译文"));
         }
 
         if (_card is not null)
         {
-            Flash(_showingOriginal ? "正在看原文" : "已换回译文", 2000);
+            Flash(_showingOriginal ? T("正在看原文") : T("已换回译文"), 2000);
         }
     }
 

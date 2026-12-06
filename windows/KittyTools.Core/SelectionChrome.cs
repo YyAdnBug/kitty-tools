@@ -23,14 +23,14 @@ public static class SelectionChrome
     /// <summary>尺寸胶囊离选区的距离（DIP）。</summary>
     public const double SizeGap = 8;
 
-    /// <summary>比例预设（尺寸胶囊的菜单）：宽 / 高，null = 自由。</summary>
+    /// <summary>比例预设（尺寸胶囊的菜单）：宽 / 高，null = 自由。Title 是中文，显示时 T（「自由」，比例本身不用翻）。</summary>
     public static readonly (string Title, double? Value)[] Ratios =
     {
         ("自由", null), ("1:1", 1), ("4:3", 4.0 / 3), ("3:2", 1.5), ("16:9", 16.0 / 9), ("9:16", 9.0 / 16),
     };
 
     public static string RatioTitle(double? ratio)
-        => Ratios.FirstOrDefault(item => item.Value == ratio).Title ?? "自由";
+        => T(Ratios.FirstOrDefault(item => item.Value == ratio).Title ?? "自由");
 
     /// <summary>
     /// 工具栏：选区下方 10，下方连栏外侧的样式托盘（tray，没有就 0）一起放不下放上方；再放不下、选区旁边放得下整条（栏宽 + 两边各 10）
@@ -220,11 +220,11 @@ public static class SelectionChrome
 
     /// <summary>译文卡片的标题（也是读屏名，PLAN-v18 S7 S9）：没有放不下的段时就是「译文」。</summary>
     public static string CardTitle(int leftovers)
-        => leftovers > 1 ? $"放不下的 {leftovers} 段译文" : leftovers == 1 ? "放不下的译文" : "译文";
+        => leftovers > 1 ? T("放不下的 {0} 段译文", leftovers) : leftovers == 1 ? T("放不下的译文") : T("译文");
 
     /// <summary>就地翻译完的顶部提示：到字号下限也放不下的段图上留着原文，译文在卡片里（mac translatedHint）。</summary>
     public static string TranslatedHint(int leftovers, bool drewAny)
-        => leftovers == 0 ? "已替换为译文" : drewAny ? $"有 {leftovers} 段放不下，译文放在卡片里" : "选区太小，译文放在卡片里";
+        => leftovers == 0 ? T("已替换为译文") : drewAny ? T("有 {0} 段放不下，译文放在卡片里", leftovers) : T("选区太小，译文放在卡片里");
 
     /// <summary>
     /// 译文卡片放哪（mac cardPlacement，PLAN-v18 S7 / 拍板 B3；DIP、左上原点）：选区外、工具栏的另一侧（栏在下面挂上面、栏在上面挂下面），

@@ -32,9 +32,12 @@ internal static partial class ScreenshotOutput
     /// scale：截的那块屏的显示缩放（按 100% 存时拷成的文件、图像都缩回去；剪贴板历史里记的照旧是原图）。
     /// </summary>
     public static async Task<bool> CopyPngAsync(
-        byte[] png, int width, int height, string title = "已复制截图", string source = "截图",
+        byte[] png, int width, int height, string? title = null, string? source = null,
         bool showSize = true, string? existingFile = null, double scale = 1)
     {
+        // 默认值只能是常量（PLAN-v37 §3）：没给就是「已复制截图」、来源「截图」，按现在的界面语言（剪贴板历史里记的来源是记下那一刻的语言）
+        title ??= T("已复制截图");
+        source ??= T("截图");
         string? file = null;
         if (SettingsService.Current.ScreenshotCopyAs == "file")
         {
@@ -58,7 +61,7 @@ internal static partial class ScreenshotOutput
         if (!written)
         {
             // REVIEW R63：剪贴板被别的程序占着时以前什么都不显示。
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             Log.Warn("screenshot.copy-failed");
             return false;
         }
@@ -111,7 +114,7 @@ internal static partial class ScreenshotOutput
 
             var folder = Path.Combine(TempFolder, "copy", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}{format.Extension}");
+            var path = Path.Combine(folder, FileStem(DateTime.Now) + format.Extension);
             await File.WriteAllBytesAsync(path, data);
             return path;
         }
@@ -193,7 +196,7 @@ internal static partial class ScreenshotOutput
         }
         catch (Exception ex)
         {
-            NoticeHost.Show("没能保存", "截图文件夹创建不了", NoticeTone.Error);
+            NoticeHost.Show(T("没能保存"), T("截图文件夹创建不了"), NoticeTone.Error);
             Log.Error("screenshot.folder-failed", ex);
             return null;
         }
@@ -201,18 +204,18 @@ internal static partial class ScreenshotOutput
         var format = Format;
         if (await ExportAsync(png, scale, format) is not { } data)
         {
-            NoticeHost.Show("没能保存", "图片转不成" + format.TypeTitle, NoticeTone.Error);
+            NoticeHost.Show(T("没能保存"), T("图片转不成{0}", format.TypeTitle), NoticeTone.Error);
             Log.Warn("screenshot.save-export-failed");
             return null;
         }
 
-        var path = UniquePath(folder, $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}{format.Extension}");
+        var path = UniquePath(folder, FileStem(DateTime.Now) + format.Extension);
         try
         {
             await File.WriteAllBytesAsync(path, data);
             if (!quiet)
             {
-                NoticeHost.Show("已保存截图", Path.GetFileName(path), NoticeTone.Normal,
+                NoticeHost.Show(T("已保存截图"), Path.GetFileName(path), NoticeTone.Normal,
                     NoticeActions.Reveal(path), NoticeActions.Open(path));
             }
 
@@ -221,7 +224,7 @@ internal static partial class ScreenshotOutput
         catch (Exception ex)
         {
             Log.Error("screenshot.save-failed", ex);
-            NoticeHost.Show("没能保存", "文件写不进去", NoticeTone.Error);
+            NoticeHost.Show(T("没能保存"), T("文件写不进去"), NoticeTone.Error);
             return null;
         }
     }
@@ -240,7 +243,7 @@ internal static partial class ScreenshotOutput
             var format = Format;
             var picker = new FileSavePicker(owner)
             {
-                SuggestedFileName = $"截图 {DateTime.Now:yyyy-MM-dd HH.mm.ss}",
+                SuggestedFileName = FileStem(DateTime.Now),
                 DefaultFileExtension = format.Extension,
             };
             picker.FileTypeChoices.Add(format.TypeTitle, new List<string> { format.Extension });
@@ -252,19 +255,19 @@ internal static partial class ScreenshotOutput
 
             if (await ExportAsync(png, scale, format) is not { } data)
             {
-                NoticeHost.Show("没能保存", "图片转不成" + format.TypeTitle, NoticeTone.Error);
+                NoticeHost.Show(T("没能保存"), T("图片转不成{0}", format.TypeTitle), NoticeTone.Error);
                 return null;
             }
 
             await File.WriteAllBytesAsync(result.Path, data);
-            NoticeHost.Show("已保存图片", Path.GetFileName(result.Path), NoticeTone.Normal,
+            NoticeHost.Show(T("已保存图片"), Path.GetFileName(result.Path), NoticeTone.Normal,
                 NoticeActions.Reveal(result.Path), NoticeActions.Open(result.Path));
             return result.Path;
         }
         catch (Exception ex)
         {
             Log.Error("screenshot.save-as-failed", ex);
-            NoticeHost.Show("没能保存", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能保存"), ex.GetType().Name, NoticeTone.Error);
             return null;
         }
     }
@@ -298,6 +301,13 @@ internal static partial class ScreenshotOutput
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
     }
+
+    /// <summary>
+    /// 存出去的截图叫什么（不带扩展名）：「截图 2026-10-25 18.15.46」，前缀跟着存的那一刻的界面语言（mac shot.fileName：Screenshot）；
+    /// 存下来就是用户的文件名，之后不拿它认东西。
+    /// </summary>
+    internal static string FileStem(DateTime now)
+        => L10n.Id("shot.fileName", "截图") + " " + now.ToString("yyyy-MM-dd HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string UniquePath(string folder, string fileName)
     {

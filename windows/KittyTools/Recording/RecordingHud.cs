@@ -54,7 +54,7 @@ internal sealed partial class RecordingHud
 
     private RecordingHud(PixelBounds region)
     {
-        _window = new Window { Title = "录屏" };
+        _window = new Window { Title = L10n.Id("record.noun.screen", "录屏") };
         HudFrame.Apply(_window);
         var white = new SolidColorBrush(Colors.White);
 
@@ -73,18 +73,18 @@ internal sealed partial class RecordingHud
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
         };
-        ToolTipService.SetToolTip(_countdownButton, "马上开始");
+        ToolTipService.SetToolTip(_countdownButton, T("马上开始"));
         _countdownButton.Click += (_, _) => RecordingCountdown.StartNow();
         var cancel = new Button
         {
-            Content = "✕ 取消",
+            Content = T("✕ 取消"),
             FontSize = 12,
             Padding = new Thickness(8, 3, 8, 3),
             Background = new SolidColorBrush(Colors.Transparent),
             Foreground = white,
             BorderThickness = new Thickness(0),
         };
-        AutomationProperties.SetName(cancel, "取消录屏");
+        AutomationProperties.SetName(cancel, T("取消录屏"));
         cancel.Click += (_, _) => RecordingCountdown.Cancel();
         _countdownPanel = new StackPanel
         {
@@ -131,7 +131,7 @@ internal sealed partial class RecordingHud
         };
         _abandon = new Button
         {
-            Content = "✕ 放弃",
+            Content = T("✕ 放弃"),
             FontSize = 12,
             Padding = new Thickness(8, 3, 8, 3),
             Background = new SolidColorBrush(Colors.Transparent),
@@ -142,18 +142,18 @@ internal sealed partial class RecordingHud
         // 暂停 / 继续（PLAN-v26 V1，同 mac 录制条）：文字同录音的控制条
         _pause = new Button
         {
-            Content = "暂停",
+            Content = T("暂停"),
             FontSize = 12,
             Padding = new Thickness(8, 3, 8, 3),
             Background = new SolidColorBrush(Colors.Transparent),
             Foreground = white,
             BorderThickness = new Thickness(0),
         };
-        AutomationProperties.SetName(_pause, "暂停录屏");
+        AutomationProperties.SetName(_pause, T("暂停录屏"));
         _pause.Click += (_, _) => RecordingHost.TogglePause();
         var stop = new Button
         {
-            Content = "■ 停止",
+            Content = T("■ 停止"),
             FontSize = 12,
             Padding = new Thickness(8, 3, 8, 3),
             Background = new SolidColorBrush(Colors.OrangeRed),
@@ -260,8 +260,8 @@ internal sealed partial class RecordingHud
 
     private void EnterCountdown(int remaining)
     {
-        _countdownText.Text = $"{remaining} 秒后开始";
-        AutomationProperties.SetName(_countdownButton, $"{remaining} 秒后开始录屏，点一下马上开始");
+        _countdownText.Text = T("{0} 秒后开始", remaining);
+        AutomationProperties.SetName(_countdownButton, T("{0} 秒后开始录屏，点一下马上开始", remaining));
         if (_countdownPanel.Visibility != Visibility.Visible)
         {
             _countdownPanel.Visibility = Visibility.Visible;
@@ -303,8 +303,8 @@ internal sealed partial class RecordingHud
         }
 
         var paused = RecordingHost.IsPaused;
-        hud._pause.Content = paused ? "继续" : "暂停";
-        AutomationProperties.SetName(hud._pause, paused ? "继续录屏" : "暂停录屏");
+        hud._pause.Content = paused ? T("继续") : T("暂停");
+        AutomationProperties.SetName(hud._pause, paused ? T("继续录屏") : T("暂停录屏"));
         hud._dot.Fill = new SolidColorBrush(paused ? Colors.Gray : Colors.OrangeRed);
         hud._timer.Text = RecordingHost.Elapsed;
     }
@@ -317,10 +317,14 @@ internal sealed partial class RecordingHud
         _note.Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
         // 选的麦克风不在、用了系统默认的（F12）：照样在录，图标不染橙。
         var problem = note == AudioCaptureSet.MicrophoneFallbackText ? null : note;
-        ShowSource(_systemIcon, RecordingHost.WithSystemAudio, problem?.Contains("系统声音", StringComparison.Ordinal) == true,
-            Glyphs.Volume, Glyphs.VolumeOff, "系统声音");
-        ShowSource(_microphoneIcon, RecordingHost.WithMicrophone, problem?.Contains("麦克风", StringComparison.Ordinal) == true,
-            Glyphs.Microphone, Glyphs.MicrophoneOff, "麦克风");
+        // 备注是 AudioCaptureSet 按界面语言写的（「系统声音断了」System audio disconnected……），认哪一路照同一种语言的词认、不分大小写。
+        // ponytail: 拿显示的字认；备注要是改成别的说法（不带「系统声音」「麦克风」这两个词）就认不出来，到时候给 AudioCaptureSet 加两个标记
+        var system = T("系统声音");
+        var microphone = T("麦克风");
+        ShowSource(_systemIcon, RecordingHost.WithSystemAudio, problem?.Contains(system, StringComparison.OrdinalIgnoreCase) == true,
+            Glyphs.Volume, Glyphs.VolumeOff, system);
+        ShowSource(_microphoneIcon, RecordingHost.WithMicrophone, problem?.Contains(microphone, StringComparison.OrdinalIgnoreCase) == true,
+            Glyphs.Microphone, Glyphs.MicrophoneOff, microphone);
     }
 
     private static void ShowSource(FontIcon icon, bool on, bool lost, string glyph, string offGlyph, string name)
@@ -328,8 +332,8 @@ internal sealed partial class RecordingHud
         icon.Glyph = on ? glyph : offGlyph;
         icon.Foreground = new SolidColorBrush(
             lost ? Theme.Argb(255, 255, 159, 10) : on ? Theme.AccentColor : Theme.Argb(110, 255, 255, 255));
-        AutomationProperties.SetName(icon, $"{name}：{(lost ? "断了" : on ? "在录" : "不录")}");
-        ToolTipService.SetToolTip(icon, $"{name}{(lost ? "断了" : on ? "" : "（不录）")}");
+        AutomationProperties.SetName(icon, lost ? T("{0}：断了", name) : on ? T("{0}：在录", name) : T("{0}：不录", name));
+        ToolTipService.SetToolTip(icon, lost ? T("{0}断了", name) : on ? name : T("{0}（不录）", name));
     }
 
     public static void Hide()
@@ -364,7 +368,7 @@ internal sealed partial class RecordingHud
 
         _armed = true;
         _armedAt = now;
-        _abandon.Content = "再点一次放弃";
+        _abandon.Content = T("再点一次放弃");
         _abandon.Foreground = new SolidColorBrush(Colors.OrangeRed);
     }
 

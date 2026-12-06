@@ -51,7 +51,7 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>色点后面：吸管 + 取过色时那个颜色的点（RebuildTray 调）。</summary>
     private void AddColorExtras()
     {
-        var (custom, ring, dot) = Swatch(14, Colors.Transparent, outlined: true, "取的颜色");
+        var (custom, ring, dot) = Swatch(14, Colors.Transparent, outlined: true, T("取的颜色"));
         custom.Click += (_, _) =>
         {
             if (ShownStyle.Custom is { } rgb)
@@ -74,12 +74,12 @@ internal sealed partial class SelectionOverlayWindow
             Background = new SolidColorBrush(Colors.Transparent),
             AllowFocusOnInteraction = false,
         };
-        AutomationProperties.SetName(picker, "从截图里取色");
-        ToolTipService.SetToolTip(picker, "从截图里取色");
+        AutomationProperties.SetName(picker, T("从截图里取色"));
+        ToolTipService.SetToolTip(picker, T("从截图里取色"));
         picker.Click += (_, _) =>
         {
             _picking = true;
-            Flash("单击截图上一点取它的颜色，Esc 不取", 30_000);
+            Flash(T("单击截图上一点取它的颜色，Esc 不取"), 30_000);
         };
         _trayRow.Children.Add(picker);
     }
@@ -87,7 +87,7 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>文字的字号：A− 数字 A+，点数字弹档位菜单。</summary>
     private void AddTextSize()
     {
-        _trayRow.Children.Add(TrayTextButton("A−", "字号小一档（Ctrl+-）", () => StepStyle(-1)));
+        _trayRow.Children.Add(TrayTextButton("A−", T("字号小一档（Ctrl+-）"), () => StepStyle(-1)));
         var size = new TextBlock
         {
             FontSize = 12,
@@ -126,7 +126,7 @@ internal sealed partial class SelectionOverlayWindow
             menu.ShowAt(number);
         };
         _trayRow.Children.Add(number);
-        _trayRow.Children.Add(TrayTextButton("A+", "字号大一档（Ctrl+=）", () => StepStyle(1)));
+        _trayRow.Children.Add(TrayTextButton("A+", T("字号大一档（Ctrl+=）"), () => StepStyle(1)));
     }
 
     /// <summary>选中序号时的「− n +」（改编号，1–99）。</summary>
@@ -134,7 +134,7 @@ internal sealed partial class SelectionOverlayWindow
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(Separator());
-        panel.Children.Add(TrayTextButton("−", "编号减一", () => Renumber(-1)));
+        panel.Children.Add(TrayTextButton("−", T("编号减一"), () => Renumber(-1)));
         _trayNumber = new TextBlock
         {
             FontSize = 12,
@@ -145,7 +145,7 @@ internal sealed partial class SelectionOverlayWindow
             TextAlignment = TextAlignment.Center,
         };
         panel.Children.Add(_trayNumber);
-        panel.Children.Add(TrayTextButton("+", "编号加一", () => Renumber(1)));
+        panel.Children.Add(TrayTextButton("+", T("编号加一"), () => Renumber(1)));
         _trayNumberPanel = panel;
         _trayRow.Children.Add(panel);
     }
@@ -219,7 +219,7 @@ internal sealed partial class SelectionOverlayWindow
         var y = Math.Clamp((int)point.Y, 0, _screen.Height - 1);
         var index = (y * _screen.Width + x) * 4;
         var rgb = (_screen.Bgra[index + 2] << 16) | (_screen.Bgra[index + 1] << 8) | _screen.Bgra[index];
-        Flash($"取了颜色 #{rgb:X6}", 1500);
+        Flash(T("取了颜色 {0}", $"#{rgb:X6}"), 1500);
         Restyle(style => style with { Custom = rgb });
     }
 

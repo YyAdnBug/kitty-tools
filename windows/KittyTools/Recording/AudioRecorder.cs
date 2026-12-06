@@ -81,7 +81,7 @@ internal sealed class AudioRecorder : IDisposable
         recorder._thread.Start();
         if (!recorder._ready.Wait(TimeSpan.FromSeconds(8)) || recorder._startupError is not null)
         {
-            error = recorder._startupError ?? "录音线程没有启动起来";
+            error = recorder._startupError ?? T("录音线程没有启动起来");
             recorder._stop.Set();
             recorder._thread.Join(TimeSpan.FromSeconds(2));
             recorder.Dispose();
@@ -119,14 +119,14 @@ internal sealed class AudioRecorder : IDisposable
             _microphoneDenied = _audio.MicrophoneDenied;
             if (!_audio.HasSource)
             {
-                _startupError = _note ?? "没有可用的声音来源";
+                _startupError = _note ?? T("没有可用的声音来源");
                 return;
             }
 
             _writer = AacAudioWriter.TryCreate(_temporary, out var writerError);
             if (_writer is null)
             {
-                _startupError = writerError ?? "AAC 编码器没起来";
+                _startupError = writerError ?? T("AAC 编码器没起来");
                 return;
             }
 

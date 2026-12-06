@@ -175,7 +175,7 @@ internal static class ScrollingCapture
         _timer.Start();
         Log.Info($"scroll.begin {rect.Width}x{rect.Height} direction={direction} auto={autoScroll} speed={ScrollPacer.Name(speed)}");
         // note：开始时先说的一句（画了标注时「长截图不带这些标注…」，REVIEW G4），接在状态行前面
-        var status = autoScroll ? "自动滚动中，Enter 完成，Esc 放弃" : "滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃";
+        var status = autoScroll ? T("自动滚动中，Enter 完成，Esc 放弃") : T("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃");
         ScrollPreviewPanel.Show(rect, note is null ? status : $"{note}。{status}", speed);
         if (autoScroll)
         {
@@ -216,7 +216,7 @@ internal static class ScrollingCapture
             _autoScroll = false;
             UnhookFrames();
             StopTrackingColumns();
-            ScrollPreviewPanel.SetStatus("自动滚动停了：可以自己滚，点 ▶ 接着自动滚；Enter 完成");
+            ScrollPreviewPanel.SetStatus(T("自动滚动停了：可以自己滚，点 ▶ 接着自动滚；Enter 完成"));
             Log.Info("scroll.auto-toggled off");
             return;
         }
@@ -228,7 +228,7 @@ internal static class ScrollingCapture
         }
 
         BeginAutoScroll();
-        ScrollPreviewPanel.SetStatus("自动滚动中，Enter 完成，Esc 放弃");
+        ScrollPreviewPanel.SetStatus(T("自动滚动中，Enter 完成，Esc 放弃"));
         Log.Info("scroll.auto-toggled on");
     }
 
@@ -291,7 +291,7 @@ internal static class ScrollingCapture
         if (_canvas is { } canvas && canvas.Height > _rect.Height && now - _escapeArmedAt > 3000)
         {
             _escapeArmedAt = now;
-            NoticeHost.Show("再按一次 Esc 放弃这张长图", $"已经拼了 {canvas.Height} 像素高，Enter 完成", NoticeTone.Warning);
+            NoticeHost.Show(T("再按一次 Esc 放弃这张长图"), T("已经拼了 {0} 像素高，Enter 完成", canvas.Height), NoticeTone.Warning);
             return;
         }
 
@@ -373,7 +373,7 @@ internal static class ScrollingCapture
 
             if (bgra is null)
             {
-                NoticeHost.Show("长截图", "选区不在屏幕上了", NoticeTone.Warning);
+                NoticeHost.Show(T("长截图"), T("选区不在屏幕上了"), NoticeTone.Warning);
                 Cancel();
                 return;
             }
@@ -533,7 +533,7 @@ internal static class ScrollingCapture
         else if (step == ScrollStep.Moved && _lostShown)
         {
             _lostShown = false;
-            ScrollPreviewPanel.SetStatus("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃");
+            ScrollPreviewPanel.SetStatus(T("滚动选区，或点 ▶ 自动滚动；Enter 完成，Esc 放弃"));
         }
 
         if (_timer is not { } timer || _paused)
@@ -733,11 +733,11 @@ internal static class ScrollingCapture
         _autoScroll = false;
         UnhookFrames();
         StopTrackingColumns();
-        var end = _direction == ScrollDirection.Down ? "已经滚到底了" : "已经滚到顶了";
+        var end = _direction == ScrollDirection.Down ? T("已经滚到底了") : T("已经滚到顶了");
         ScrollPreviewPanel.SetStatus(
             reason == ScrollStopReason.Lost
-                ? "对不上，已停止自动滚动：可以自己慢慢滚，Enter 完成"
-                : $"{end}，Enter 完成，Esc 放弃",
+                ? T("对不上，已停止自动滚动：可以自己慢慢滚，Enter 完成")
+                : T("{0}，Enter 完成，Esc 放弃", end),
             warning: reason == ScrollStopReason.Lost);
         Log.Info($"scroll.auto-stopped reason={reason} frames={_frames} render-frames={_renderFrames} gain={_pacer?.Gain:F2}");
     }
@@ -762,7 +762,7 @@ internal static class ScrollingCapture
         UnhookFrames();
         StopTrackingColumns();
         PInvoke.RegisterHotKey(HiddenWindow.Hwnd, ResumeId, 0, (uint)VIRTUAL_KEY.VK_A);
-        ScrollPreviewPanel.SetStatus("自动滚动暂停了（光标移出了选区）：按 A 或点 ▶ 继续，Enter 完成", warning: true);
+        ScrollPreviewPanel.SetStatus(T("自动滚动暂停了（光标移出了选区）：按 A 或点 ▶ 继续，Enter 完成"), warning: true);
         Log.Info("scroll.paused");
     }
 
@@ -777,7 +777,7 @@ internal static class ScrollingCapture
         // 停着的时候用户可能自己滚过：Begin 把参照清成现在、计数清零。
         BeginAutoScroll();
         PInvoke.UnregisterHotKey(HiddenWindow.Hwnd, ResumeId);
-        ScrollPreviewPanel.SetStatus("自动滚动中，Enter 完成，Esc 放弃");
+        ScrollPreviewPanel.SetStatus(T("自动滚动中，Enter 完成，Esc 放弃"));
         Log.Info("scroll.resumed");
     }
 

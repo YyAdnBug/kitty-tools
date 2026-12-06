@@ -105,7 +105,9 @@ internal sealed partial class ClotheslineCard : Window
         _root.RightTapped += OnRightTapped;
         _root.DragStarting += OnDragStarting;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
-            _root, $"{ShotHistoryRules.Title(item.Kind)}，在晾衣绳上；单击拷贝，双击{(ShotHistoryRules.IsRecording(item.Kind) ? "打开" : "改标注")}");
+            _root, ShotHistoryRules.IsRecording(item.Kind)
+                ? T("{0}，在晾衣绳上；单击拷贝，双击打开", ShotHistoryRules.Title(item.Kind))
+                : T("{0}，在晾衣绳上；单击拷贝，双击改标注", ShotHistoryRules.Title(item.Kind)));
         Content = _root;
 
         var presenter = OverlappedPresenter.Create();
@@ -116,7 +118,7 @@ internal sealed partial class ClotheslineCard : Window
         presenter.SetBorderAndTitleBar(true, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
-        Title = Paths.ProductName + " 晾衣绳";
+        Title = T("{0} 晾衣绳", Paths.ProductName);
 
         // 窗口留着系统的细边框（圆角和阴影靠它），客户区比窗口小一圈：摆的时候把边框加回去（同 ScreenshotCard）
         FrameX = Math.Max(0, AppWindow.Size.Width - AppWindow.ClientSize.Width);
@@ -219,8 +221,8 @@ internal sealed partial class ClotheslineCard : Window
         close.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Theme.Shot.HudPressed);
         close.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Theme.Shot.HudText);
         close.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Theme.Shot.HudText);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, "取下");
-        ToolTipService.SetToolTip(close, "取下（还在截图历史里）");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, T("取下"));
+        ToolTipService.SetToolTip(close, T("取下（还在截图历史里）"));
         close.Click += (_, _) => Clothesline.Perform(ShelfCommand.Unpeg, Item, this);
         layer.Children.Add(close);
         return layer;

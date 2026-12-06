@@ -80,7 +80,7 @@ internal sealed partial class PinWindow : Window
         presenter.SetBorderAndTitleBar(true, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
-        Title = Paths.ProductName + " 钉图";
+        Title = T("{0} 钉图", Paths.ProductName);
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
 
         _root.PointerPressed += OnPressed;
@@ -173,8 +173,8 @@ internal sealed partial class PinWindow : Window
         }
 
         Button? opacityButton = null;
-        opacityButton = Action("\uE7B3", "透明度", () => ShowOpacityFlyout(opacityButton!));
-        Action(Glyphs.Close, "关闭钉图", Close);
+        opacityButton = Action("\uE7B3", T("透明度"), () => ShowOpacityFlyout(opacityButton!));
+        Action(Glyphs.Close, T("关闭钉图"), Close);
         var bar = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -448,7 +448,7 @@ internal sealed partial class PinWindow : Window
     {
         if (await ScreenshotOutput.WriteTempFileAsync(_png, DisplayScale) is not { } path)
         {
-            NoticeHost.Show("没能共享", "临时文件写不进去", NoticeTone.Warning);
+            NoticeHost.Show(T("没能共享"), T("临时文件写不进去"), NoticeTone.Warning);
             return;
         }
 
@@ -553,13 +553,13 @@ internal sealed partial class PinWindow : Window
         if (HasSelection && SelectedText is { Length: > 0 } selected)
         {
             // 选着字：先是对这段字的几样（S8，同 mac 19180341）
-            Add(menu, "拷贝选中的文字", CopySelected, "Ctrl+C");
+            Add(menu, T("拷贝选中的文字"), CopySelected, "Ctrl+C");
             if (Features.IsOn(Feature.Translate))
             {
-                Add(menu, "翻译选中的文字", () => TranslateHost.ShowRecognized(selected));
+                Add(menu, T("翻译选中的文字"), () => TranslateHost.ShowRecognized(selected));
                 if (WordLookup.IsWord(selected))
                 {
-                    Add(menu, "查词", () => TranslateHost.ShowText(selected));
+                    Add(menu, T("查词"), () => TranslateHost.ShowText(selected));
                 }
             }
 
@@ -567,31 +567,31 @@ internal sealed partial class PinWindow : Window
                 WebSearch.Primary(SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults()) is { } engine)
             {
                 var title = selected.Length > 12 ? selected[..12] + "…" : selected;
-                Add(menu, $"用{WebSearch.Title(engine)}搜索「{title.Replace('\n', ' ')}」",
+                Add(menu, T("用{0}搜索「{1}」", WebSearch.Title(engine), title.Replace('\n', ' ')),
                     () => LauncherOpeners.Start(WebSearch.OpenUrl(WebSearch.Url(engine, selected))));
             }
 
             menu.Items.Add(new MenuFlyoutSeparator());
         }
 
-        Add(menu, "拷贝", () => _ = CopyAsync(), HasSelection ? null : "Ctrl+C");
-        Add(menu, "识字并拷贝", () => _ = RecognizeAsync(), "O");
+        Add(menu, T("拷贝"), () => _ = CopyAsync(), HasSelection ? null : "Ctrl+C");
+        Add(menu, T("识字并拷贝"), () => _ = RecognizeAsync(), "O");
         if (Features.IsOn(Feature.Translate))
         {
-            Add(menu, "翻译", () => _ = TranslateAsync());
+            Add(menu, T("翻译"), () => _ = TranslateAsync());
         }
 
         var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
-        Add(menu, $"存储到「{folder}」", () => _ = ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale), "Ctrl+S");
-        Add(menu, "另存为…", () => _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale), "Ctrl+Shift+S");
-        Add(menu, "共享…", () => _ = ShareAsync());
+        Add(menu, T("存储到「{0}」", folder), () => _ = ScreenshotOutput.QuickSavePngAsync(_png, scale: DisplayScale), "Ctrl+S");
+        Add(menu, T("另存为…"), () => _ = ScreenshotOutput.SavePngAsAsync(AppWindow, _png, DisplayScale), "Ctrl+Shift+S");
+        Add(menu, T("共享…"), () => _ = ShareAsync());
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(menu, $"透明度 {Math.Round(_opacity * 100)}%…", () => ShowOpacityFlyout(_root), "Alt+滚轮");
-        Add(menu, "放大", () => Zoom(ZoomStep), "Ctrl+=");
-        Add(menu, "缩小", () => Zoom(1 / ZoomStep), "Ctrl+-");
-        Add(menu, "原始大小", () => Zoom(1 / _scale), "Ctrl+0");
+        Add(menu, T("透明度 {0}%…", Math.Round(_opacity * 100)), () => ShowOpacityFlyout(_root), T("Alt+滚轮"));
+        Add(menu, T("放大"), () => Zoom(ZoomStep), "Ctrl+=");
+        Add(menu, T("缩小"), () => Zoom(1 / ZoomStep), "Ctrl+-");
+        Add(menu, T("原始大小"), () => Zoom(1 / _scale), "Ctrl+0");
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add(menu, "关闭", Close, "Ctrl+W");
+        Add(menu, T("关闭"), Close, "Ctrl+W");
         menu.ShowAt(_root, new FlyoutShowOptions { Position = e.GetPosition(_root) });
         e.Handled = true;
     }
@@ -601,7 +601,7 @@ internal sealed partial class PinWindow : Window
     {
         var slider = new Slider
         {
-            Header = "透明度",
+            Header = T("透明度"),
             Minimum = 10,
             Maximum = 100,
             StepFrequency = 10,
@@ -610,7 +610,7 @@ internal sealed partial class PinWindow : Window
             Value = Math.Round(_opacity * 100),
             Width = 200,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "钉图透明度");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, T("钉图透明度"));
         slider.ValueChanged += (_, args) => SetOpacity(args.NewValue / 100);
         new Flyout { Content = slider }.ShowAt(anchor);
     }
@@ -660,7 +660,7 @@ internal sealed partial class PinWindow : Window
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
         var preview = text.Replace('\n', ' ').Trim();
-        NoticeHost.Show("已复制选中的文字", preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+        NoticeHost.Show(T("已复制选中的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
     }
 
     private async Task CopyAsync()
@@ -668,7 +668,7 @@ internal sealed partial class PinWindow : Window
         // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时剪贴板里是文件；DIB 在那边后台转好再写（REVIEW R48）。
         // 尺寸按图本身的像素：长截图钉出来比选区长（同角落卡，PLAN-v11 M16）。
         var (width, height) = KittyTools.Core.PngInfo.Size(_png) ?? (_origin.Width, _origin.Height);
-        await ScreenshotOutput.CopyPngAsync(_png, width, height, "已复制钉图", "钉图", showSize: false, scale: DisplayScale);
+        await ScreenshotOutput.CopyPngAsync(_png, width, height, T("已复制钉图"), L10n.Id("shot.pin.name", "钉图"), showSize: false, scale: DisplayScale);
     }
 
     /// <summary>
@@ -678,7 +678,7 @@ internal sealed partial class PinWindow : Window
     {
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show("没装中文识字组件", string.Empty, NoticeTone.Warning,
+            NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning,
                 NoticeActions.SystemSettings("ms-settings:regionlanguage"));
             return null;
         }
@@ -693,7 +693,7 @@ internal sealed partial class PinWindow : Window
             image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
         if (string.IsNullOrWhiteSpace(text))
         {
-            NoticeHost.Show("没有识别到文字", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
             return null;
         }
 
@@ -713,7 +713,7 @@ internal sealed partial class PinWindow : Window
         catch (Exception ex)
         {
             Log.Error("pin.translate-failed", ex);
-            NoticeHost.Show("识字失败", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -741,13 +741,13 @@ internal sealed partial class PinWindow : Window
             }
 
             var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show("已复制识别的文字", preview.Length > 30 ? preview[..30] + "…" : preview,
+            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview,
                 NoticeTone.Normal);
         }
         catch (Exception ex)
         {
             Log.Error("pin.ocr-failed", ex);
-            NoticeHost.Show("识字失败", ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
         }
     }
 
@@ -907,7 +907,7 @@ internal static class PinHost
                 return;
             }
 
-            NoticeHost.Show("剪贴板里没有图片或文字", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("剪贴板里没有图片或文字"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -917,8 +917,8 @@ internal static class PinHost
             var decoded = source.IsDib ? await ImageCodec.DibToPngAsync(data) : await ImageCodec.AnyToPngAsync(data);
             if (decoded is not { } image)
             {
-                NoticeHost.Show("没能钉到屏幕",
-                    source.File is { } name ? $"读不出「{Path.GetFileName(name)}」" : "读不出这张图片", NoticeTone.Error);
+                NoticeHost.Show(T("没能钉到屏幕"),
+                    source.File is { } name ? T("读不出「{0}」", Path.GetFileName(name)) : T("读不出这张图片"), NoticeTone.Error);
                 return;
             }
 
@@ -928,7 +928,7 @@ internal static class PinHost
         catch (Exception ex)
         {
             Log.Error("pin.clipboard-failed", ex);
-            NoticeHost.Show("没能钉到屏幕", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能钉到屏幕"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -948,7 +948,7 @@ internal static class PinHost
             var card = await PinTextCard.RenderAsync(text, scale, limitWidth, limitHeight, Theme.EffectiveTheme == ElementTheme.Dark);
             if (card is not { } image)
             {
-                NoticeHost.Show("没能钉到屏幕", "排不出这段文字", NoticeTone.Error);
+                NoticeHost.Show(T("没能钉到屏幕"), T("排不出这段文字"), NoticeTone.Error);
                 return;
             }
 
@@ -958,7 +958,7 @@ internal static class PinHost
         catch (Exception ex)
         {
             Log.Error("pin.text-failed", ex);
-            NoticeHost.Show("没能钉到屏幕", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能钉到屏幕"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 

@@ -147,7 +147,7 @@ internal sealed class LongAnnotateWindow
         _source = new FrozenScreen { Index = 0, Bounds = new PixelBounds(0, 0, width, height), Scale = _scale, Bgra = bgra };
         _document.Load(annotations);
 
-        _window = new Window { Title = Paths.ProductName + " 长图标注" };
+        _window = new Window { Title = T("{0} 长图标注", Paths.ProductName) };
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(false, false);
         presenter.IsAlwaysOnTop = true;
@@ -166,7 +166,7 @@ internal sealed class LongAnnotateWindow
         _view.PointerMoved += OnMoved;
         _view.PointerReleased += (_, _) => EndDrag();
         _view.PointerCaptureLost += (_, _) => EndDrag();
-        AutomationProperties.SetName(_view, "长图");
+        AutomationProperties.SetName(_view, T("长图"));
         _editorLayer = new Canvas();
         _page = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
         _page.Children.Add(_view);
@@ -186,57 +186,57 @@ internal sealed class LongAnnotateWindow
         {
             var button = SelectionOverlayWindow.ToolbarButton(
                 SelectionOverlayWindow.ToolGlyph(kind),
-                ShotKeys.Tip(AnnotationKinds.Title(kind), ShotKeys.IdFor(kind), SettingsService.Current.ScreenshotKeys),
-                AnnotationKinds.Title(kind));
+                ShotKeys.Tip(T(AnnotationKinds.Title(kind)), ShotKeys.IdFor(kind), SettingsService.Current.ScreenshotKeys),
+                T(AnnotationKinds.Title(kind)));
             button.Click += (_, _) => SelectTool(kind);
             _toolButtons[kind] = button;
             bar.Children.Add(button);
         }
 
         bar.Children.Add(Separator());
-        var styleButton = SelectionOverlayWindow.ToolbarButton(string.Empty, "颜色和粗细", "颜色和粗细");
+        var styleButton = SelectionOverlayWindow.ToolbarButton(string.Empty, T("颜色和粗细"), T("颜色和粗细"));
         _styleButton = styleButton;
         var flyout = new Flyout();
         flyout.Opening += (_, _) => flyout.Content = StylePicker(flyout);
         styleButton.Flyout = flyout;
         bar.Children.Add(styleButton);
-        _cropButton = SelectionOverlayWindow.ToolbarButton(Glyphs.Crop, ShotKeys.Tip("裁剪", "crop", SettingsService.Current.ScreenshotKeys), "裁剪");
+        _cropButton = SelectionOverlayWindow.ToolbarButton(Glyphs.Crop, ShotKeys.Tip(T("裁剪"), "crop", SettingsService.Current.ScreenshotKeys), T("裁剪"));
         _cropButton.Click += (_, _) => SetCropping(!_cropping);
         bar.Children.Add(_cropButton);
-        _undoButton = SelectionOverlayWindow.ToolbarButton(Glyphs.Undo, ShotKeys.Tip("撤销", "undo", SettingsService.Current.ScreenshotKeys), "撤销");
+        _undoButton = SelectionOverlayWindow.ToolbarButton(Glyphs.Undo, ShotKeys.Tip(T("撤销"), "undo", SettingsService.Current.ScreenshotKeys), T("撤销"));
         _undoButton.Click += (_, _) => Step(redo: false);
-        _redoButton = SelectionOverlayWindow.ToolbarButton(Glyphs.Redo, ShotKeys.Tip("重做", "redo", SettingsService.Current.ScreenshotKeys), "重做");
+        _redoButton = SelectionOverlayWindow.ToolbarButton(Glyphs.Redo, ShotKeys.Tip(T("重做"), "redo", SettingsService.Current.ScreenshotKeys), T("重做"));
         _redoButton.Click += (_, _) => Step(redo: true);
         bar.Children.Add(_undoButton);
         bar.Children.Add(_redoButton);
         bar.Children.Add(Separator());
         // 右边同 mac EditorToolbar 的长图模式（REVIEW G5，0.7.1）：识字并拷贝 ｜ 存储、更多存储选项 ▾ ｜ 取消、拷贝
-        var ocr = SelectionOverlayWindow.ToolbarButton(Glyphs.Ocr, ShotKeys.Tip("识字并拷贝", "recognize", SettingsService.Current.ScreenshotKeys), "识字并拷贝");
+        var ocr = SelectionOverlayWindow.ToolbarButton(Glyphs.Ocr, ShotKeys.Tip(T("识字并拷贝"), "recognize", SettingsService.Current.ScreenshotKeys), T("识字并拷贝"));
         ocr.Click += (_, _) => _ = RecognizeAsync();
         bar.Children.Add(ocr);
         bar.Children.Add(Separator());
-        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, ShotKeys.Tip("存储", "save", SettingsService.Current.ScreenshotKeys), "存储");
+        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, ShotKeys.Tip(T("存储"), "save", SettingsService.Current.ScreenshotKeys), T("存储"));
         save.Click += (_, _) => Save(saveAs: false);
-        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, "更多存储选项", "更多存储选项", width: 18);
+        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), width: 18);
         if (saveMenu.Content is FontIcon chevron)
         {
             chevron.FontSize = 10;
         }
 
         saveMenu.Click += (_, _) => ShowSaveMenu(saveMenu);
-        var close = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, "取消（Esc）", "取消");
+        var close = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"));
         close.Click += (_, _) => Escape();
         Button? finish = null;
         if (_fromHistory)
         {
             // 从截图历史打开：✕ 左边一颗「完成」，只存回历史、不出图（PLAN-v29 S8，mac 0.10.1 U7）
-            finish = SelectionOverlayWindow.ToolbarButton(Glyphs.SaveToHistory, "完成：标注存回截图历史，不出图", "完成");
+            finish = SelectionOverlayWindow.ToolbarButton(Glyphs.SaveToHistory, T("完成：标注存回截图历史，不出图"), T("完成"));
             finish.Click += (_, _) => FinishToHistory();
         }
 
         var copy = new Button
         {
-            Content = "拷贝",
+            Content = T("拷贝"),
             Height = 32,
             Padding = new Thickness(14, 0, 14, 0),
             CornerRadius = new CornerRadius(16),
@@ -244,7 +244,7 @@ internal sealed class LongAnnotateWindow
             Foreground = new SolidColorBrush(Colors.White),
             AllowFocusOnInteraction = false,
         };
-        ToolTipService.SetToolTip(copy, "拷贝（Enter）");
+        ToolTipService.SetToolTip(copy, T("拷贝（Enter）"));
         copy.Click += (_, _) => Copy();
         bar.Children.Add(save);
         bar.Children.Add(saveMenu);
@@ -345,7 +345,7 @@ internal sealed class LongAnnotateWindow
         {
             Log.Error("screenshot.long-annotate-failed", ex);
             _instance = null;
-            NoticeHost.Show("长图标注打不开", "可以先拷贝或钉出来看", NoticeTone.Warning);
+            NoticeHost.Show(T("长图标注打不开"), T("可以先拷贝或钉出来看"), NoticeTone.Warning);
         }
     }
 
@@ -478,7 +478,7 @@ internal sealed class LongAnnotateWindow
         _cropButton.Background = new SolidColorBrush(on
             ? Theme.Argb(64, Theme.BrandPink.R, Theme.BrandPink.G, Theme.BrandPink.B)
             : Colors.Transparent);
-        ShowHint(on ? "在长图上拖出要留下的那一段，松手就裁；Esc 取消" : null);
+        ShowHint(on ? T("在长图上拖出要留下的那一段，松手就裁；Esc 取消") : null);
         UpdateToolbar();
         _view.Invalidate();
     }
@@ -932,7 +932,7 @@ internal sealed class LongAnnotateWindow
                     BorderBrush = new SolidColorBrush(Colors.White),
                     BorderThickness = new Thickness(shown.Color == index && shown.Custom is null ? 2 : 0.5),
                 };
-                AutomationProperties.SetName(swatch, AnnotationPalette.Titles[index]);
+                AutomationProperties.SetName(swatch, T("{0}色", T(AnnotationPalette.Titles[index])));
                 swatch.Click += (_, _) =>
                 {
                     Restyle(style => style with { Color = color, Custom = null });
@@ -956,8 +956,8 @@ internal sealed class LongAnnotateWindow
                     BorderBrush = new SolidColorBrush(Colors.White),
                     BorderThickness = new Thickness(2),
                 };
-                AutomationProperties.SetName(custom, "取的颜色");
-                ToolTipService.SetToolTip(custom, $"取的颜色 #{rgb:X6}");
+                AutomationProperties.SetName(custom, T("取的颜色"));
+                ToolTipService.SetToolTip(custom, T("取的颜色 {0}", $"#{rgb:X6}"));
                 colors.Children.Add(custom);
             }
 
@@ -970,13 +970,13 @@ internal sealed class LongAnnotateWindow
                 MinHeight = 0,
                 Padding = new Thickness(0),
             };
-            AutomationProperties.SetName(picker, "从长图里取色");
-            ToolTipService.SetToolTip(picker, "从长图里取色");
+            AutomationProperties.SetName(picker, T("从长图里取色"));
+            ToolTipService.SetToolTip(picker, T("从长图里取色"));
             picker.Click += (_, _) =>
             {
                 flyout.Hide();
                 _picking = true;
-                ShowHint("单击长图上一点取它的颜色，Esc 不取");
+                ShowHint(T("单击长图上一点取它的颜色，Esc 不取"));
             };
             colors.Children.Add(picker);
             panel.Children.Add(colors);
@@ -987,7 +987,7 @@ internal sealed class LongAnnotateWindow
             // 文字：A− 字号 A+，点数字选 12–72（A1，同截图遮罩 S15）
             var sizes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var smaller = new Button { Content = "A−" };
-            AutomationProperties.SetName(smaller, "字号小一档");
+            AutomationProperties.SetName(smaller, T("字号小一档"));
             smaller.Click += (_, _) =>
             {
                 Restyle(style => style.Stepped(-1, AnnotationKind.Text));
@@ -998,7 +998,7 @@ internal sealed class LongAnnotateWindow
                 Content = shown.FontSize.ToString("0", System.Globalization.CultureInfo.InvariantCulture),
                 MinWidth = 48,
             };
-            AutomationProperties.SetName(number, "字号");
+            AutomationProperties.SetName(number, T("字号"));
             var menu = new MenuFlyout();
             foreach (var value in AnnotationStyle.FontSizes)
             {
@@ -1017,7 +1017,7 @@ internal sealed class LongAnnotateWindow
 
             number.Flyout = menu;
             var larger = new Button { Content = "A+" };
-            AutomationProperties.SetName(larger, "字号大一档");
+            AutomationProperties.SetName(larger, T("字号大一档"));
             larger.Click += (_, _) =>
             {
                 Restyle(style => style.Stepped(1, AnnotationKind.Text));
@@ -1031,7 +1031,7 @@ internal sealed class LongAnnotateWindow
         else
         {
             var weights = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            var titles = AnnotationKinds.WeightTitles(kind);
+            var titles = AnnotationKinds.WeightTitles(kind).Select(title => T(title)).ToArray();
             for (var index = 0; index < titles.Length; index++)
             {
                 var weight = index;
@@ -1057,20 +1057,20 @@ internal sealed class LongAnnotateWindow
             // 选中序号：改编号（1–99，A1，同截图遮罩 S15）
             var numbers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var minus = new Button { Content = "−" };
-            AutomationProperties.SetName(minus, "编号减一");
+            AutomationProperties.SetName(minus, T("编号减一"));
             minus.Click += (_, _) =>
             {
                 Renumber(-1);
                 flyout.Content = StylePicker(flyout);
             };
             var plus = new Button { Content = "+" };
-            AutomationProperties.SetName(plus, "编号加一");
+            AutomationProperties.SetName(plus, T("编号加一"));
             plus.Click += (_, _) =>
             {
                 Renumber(1);
                 flyout.Content = StylePicker(flyout);
             };
-            numbers.Children.Add(new TextBlock { Text = "编号", VerticalAlignment = VerticalAlignment.Center });
+            numbers.Children.Add(new TextBlock { Text = T("编号"), VerticalAlignment = VerticalAlignment.Center });
             numbers.Children.Add(minus);
             numbers.Children.Add(new TextBlock
             {
@@ -1084,7 +1084,7 @@ internal sealed class LongAnnotateWindow
         }
 
         // 选项（C1，同截图遮罩的样式托盘）：空心 / 实心、无底 / 描边 / 底色、像素 / 模糊……没有的工具不出这一排
-        var optionTitles = AnnotationKinds.OptionTitles(kind);
+        var optionTitles = AnnotationKinds.OptionTitles(kind).Select(title => T(title)).ToArray();
         if (optionTitles.Length > 0)
         {
             var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -1108,9 +1108,9 @@ internal sealed class LongAnnotateWindow
             if (kind == AnnotationKind.Mosaic)
             {
                 // 打码最后一个「自动」（A1，同截图遮罩 S17）
-                var auto = new Button { Content = "自动" };
-                AutomationProperties.SetName(auto, "自动打码：手机号、邮箱、卡号、身份证号");
-                ToolTipService.SetToolTip(auto, "自动打码：手机号、邮箱、卡号、身份证号");
+                var auto = new Button { Content = T("自动") };
+                AutomationProperties.SetName(auto, T("自动打码：手机号、邮箱、卡号、身份证号"));
+                ToolTipService.SetToolTip(auto, T("自动打码：手机号、邮箱、卡号、身份证号"));
                 auto.Click += (_, _) =>
                 {
                     flyout.Hide();
@@ -1152,7 +1152,7 @@ internal sealed class LongAnnotateWindow
         var y = Math.Clamp((int)point.Y, 0, _height - 1);
         var index = (y * _width + x) * 4;
         var rgb = (_bgra[index + 2] << 16) | (_bgra[index + 1] << 8) | _bgra[index];
-        FlashHint($"取了颜色 #{rgb:X6}");
+        FlashHint(T("取了颜色 {0}", $"#{rgb:X6}"));
         Restyle(style => style with { Custom = rgb });
     }
 
@@ -1176,7 +1176,7 @@ internal sealed class LongAnnotateWindow
         var bgra = _bgra;
         var width = _width;
         var height = _height;
-        ShowHint("正在找手机号、邮箱、卡号、身份证号…");
+        ShowHint(T("正在找手机号、邮箱、卡号、身份证号…"));
         string message;
         try
         {
@@ -1199,7 +1199,7 @@ internal sealed class LongAnnotateWindow
 
             if (!ReferenceEquals(bgra, _bgra))
             {
-                message = "长图裁过了，这次没打码";
+                message = T("长图裁过了，这次没打码");
             }
             else
             {
@@ -1212,7 +1212,7 @@ internal sealed class LongAnnotateWindow
 
                 if (areas.Count == 0)
                 {
-                    message = "没找到手机号、邮箱、卡号、身份证号";
+                    message = T("没找到手机号、邮箱、卡号、身份证号");
                 }
                 else
                 {
@@ -1221,7 +1221,7 @@ internal sealed class LongAnnotateWindow
                     _document.Commit(_document.Items.Concat(added));
                     UpdateToolbar();
                     _view.Invalidate();
-                    message = $"打码了 {added.Count} 处";
+                    message = T("打码了 {0} 处", added.Count);
                 }
 
                 Log.Info($"screenshot.long-auto-redact count={areas.Count} slices={Redaction.Slices(height, 4000, 200).Count}");
@@ -1230,7 +1230,7 @@ internal sealed class LongAnnotateWindow
         catch (Exception ex)
         {
             Log.Warn($"screenshot.long-auto-redact-failed {ex.GetType().Name}");
-            message = "识字没成，这次没打码";
+            message = T("识字没成，这次没打码");
         }
 
         FlashHint(message);
@@ -1268,7 +1268,7 @@ internal sealed class LongAnnotateWindow
         _scroller.ChangeView(
             Math.Max(0, center.Item1 * _unit - viewport.ViewportWidth / 2),
             Math.Max(0, center.Item2 * _unit - viewport.ViewportHeight / 2), null, true);
-        ShowHint($"缩放 {ZoomSteps.Percent(_unit * _scale)} · Ctrl+0 适合宽度 · Ctrl+1 实际大小");
+        ShowHint(T("缩放 {0} · Ctrl+0 适合宽度 · Ctrl+1 实际大小", ZoomSteps.Percent(_unit * _scale)));
     }
 
     private void Zoom(bool up) => SetZoom(ZoomSteps.Next(_unit * _scale, up));
@@ -1399,14 +1399,14 @@ internal sealed class LongAnnotateWindow
 
     private void ShowHint(string? text = null)
         => _hint.Text = text ?? (_editor is not null
-            ? "Esc 或 Ctrl+Enter 收下文字，Enter 换行"
+            ? T("Esc 或 Ctrl+Enter 收下文字，Enter 换行")
             : string.Join(" · ", new[]
             {
-                "Enter 拷贝",
-                ShotKeys.Current("save", SettingsService.Current.ScreenshotKeys) is { } save ? $"{save.Display} 存储" : null,
-                ShotKeys.ToolsAreDefault(SettingsService.Current.ScreenshotKeys) ? "1–0 标注" : null,
-                ShotKeys.Current("crop", SettingsService.Current.ScreenshotKeys) is { } crop ? $"{crop.Display} 裁剪" : null,
-                "Ctrl+= / Ctrl+- 缩放", "空格拖动平移", "Esc 关闭",
+                T("Enter 拷贝"),
+                ShotKeys.Current("save", SettingsService.Current.ScreenshotKeys) is { } save ? T("{0} 存储", save.Display) : null,
+                ShotKeys.ToolsAreDefault(SettingsService.Current.ScreenshotKeys) ? T("1–0 标注") : null,
+                ShotKeys.Current("crop", SettingsService.Current.ScreenshotKeys) is { } crop ? T("{0} 裁剪", crop.Display) : null,
+                T("Ctrl+= / Ctrl+- 缩放"), T("空格拖动平移"), T("Esc 关闭"),
             }.OfType<string>()));
 
     // ---- 键盘
@@ -1529,7 +1529,7 @@ internal sealed class LongAnnotateWindow
         if ((_document.CanUndo || _cropped) && now - _escapeArmedAt > 2000)
         {
             _escapeArmedAt = now;
-            ShowHint("再按一次 Esc 放弃这次的标注");
+            ShowHint(T("再按一次 Esc 放弃这次的标注"));
             return;
         }
 
@@ -1588,7 +1588,7 @@ internal sealed class LongAnnotateWindow
         }
 
         _busy = true;
-        ShowHint("正在出图…");
+        ShowHint(T("正在出图…"));
         var png = await ComposeAsync();
         if (png is not null && await ScreenshotOutput.CopyPngAsync(png, _width, _height, scale: _scale))
         {
@@ -1600,7 +1600,7 @@ internal sealed class LongAnnotateWindow
 
         _busy = false;
         ShowHint();
-        NoticeHost.Show("没能拷贝", "再试一次，或者先存储", NoticeTone.Warning);
+        NoticeHost.Show(T("没能拷贝"), T("再试一次，或者先存储"), NoticeTone.Warning);
     }
 
     /// <summary>「完成」（PLAN-v29 S8）：标注存回截图历史那一条，不拷贝、不存文件、不出角落卡，关掉窗口。</summary>
@@ -1612,19 +1612,19 @@ internal sealed class LongAnnotateWindow
         }
 
         _busy = true;
-        ShowHint("正在存回…");
+        ShowHint(T("正在存回…"));
         var png = await ComposeAsync();
         if (png is not null)
         {
             WriteBack(png, null);
             _window.Close();
-            NoticeHost.Show("已存回截图历史", string.Empty, NoticeTone.Normal);
+            NoticeHost.Show(T("已存回截图历史"), string.Empty, NoticeTone.Normal);
             return;
         }
 
         _busy = false;
         ShowHint();
-        NoticeHost.Show("没能存回", "再试一次，或者先拷贝", NoticeTone.Warning);
+        NoticeHost.Show(T("没能存回"), T("再试一次，或者先拷贝"), NoticeTone.Warning);
     }
 
     /// <summary>「存储 ▾」：存储到「文件夹名」/ 另存为…，键读截图时的键（同框选的那个菜单，REVIEW G5）。</summary>
@@ -1633,10 +1633,10 @@ internal sealed class LongAnnotateWindow
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
         var keys = SettingsService.Current.ScreenshotKeys;
         var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
-        var quick = new MenuFlyoutItem { Text = $"存储到「{folder}」", KeyboardAcceleratorTextOverride = ShotKeys.Current("save", keys)?.Display ?? string.Empty };
+        var quick = new MenuFlyoutItem { Text = T("存储到「{0}」", folder), KeyboardAcceleratorTextOverride = ShotKeys.Current("save", keys)?.Display ?? string.Empty };
         quick.Click += (_, _) => Save(saveAs: false);
         menu.Items.Add(quick);
-        var saveAs = new MenuFlyoutItem { Text = "另存为…", KeyboardAcceleratorTextOverride = ShotKeys.Current("saveAs", keys)?.Display ?? string.Empty };
+        var saveAs = new MenuFlyoutItem { Text = T("另存为…"), KeyboardAcceleratorTextOverride = ShotKeys.Current("saveAs", keys)?.Display ?? string.Empty };
         saveAs.Click += (_, _) => Save(saveAs: true);
         menu.Items.Add(saveAs);
         menu.ShowAt(anchor);
@@ -1654,7 +1654,7 @@ internal sealed class LongAnnotateWindow
         }
 
         _busy = true;
-        ShowHint("正在识字…");
+        ShowHint(T("正在识字…"));
         try
         {
             // 长图里有二维码 / 条码就拷码的内容，不再识字（REVIEW R105，同 mac 长图标注的识字）；认码不用识字组件
@@ -1665,14 +1665,14 @@ internal sealed class LongAnnotateWindow
 
             if (!OcrService.HasEngine)
             {
-                NoticeHost.Show("没装中文识字组件", string.Empty, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:regionlanguage"));
                 return;
             }
 
             var text = await OcrService.RecognizeTallAsync(_bgra, _width, _height, SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
-                NoticeHost.Show("没有识别到文字", string.Empty, NoticeTone.Warning);
+                NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
@@ -1683,12 +1683,12 @@ internal sealed class LongAnnotateWindow
             }
 
             var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show("已复制识别的文字", preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
         }
         catch (Exception ex)
         {
             Log.Error("long-annotate.ocr-failed", ex);
-            NoticeHost.Show("识字失败", ex.Message, NoticeTone.Error);
+            NoticeHost.Show(T("识字失败"), ex.Message, NoticeTone.Error);
         }
         finally
         {
@@ -1705,7 +1705,7 @@ internal sealed class LongAnnotateWindow
         }
 
         _busy = true;
-        ShowHint("正在出图…");
+        ShowHint(T("正在出图…"));
         var png = await ComposeAsync();
         var path = png is null
             ? null

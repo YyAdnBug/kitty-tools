@@ -48,7 +48,7 @@ internal static class ShareSheet
         {
             Disarm();
             Log.Warn($"share.failed {ex.GetType().Name}");
-            NoticeHost.Show("共享面板打不开", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("共享面板打不开"), string.Empty, NoticeTone.Warning);
         }
     }
 
@@ -73,14 +73,14 @@ internal static class ShareSheet
                 files.Add(await StorageFile.GetFileFromPathAsync(path));
             }
 
-            request.Data.Properties.Title = files.Count == 1 ? files[0].Name : $"{files.Count} 个文件";
+            request.Data.Properties.Title = files.Count == 1 ? files[0].Name : T("{0} 个文件", files.Count);
             request.Data.RequestedOperation = DataPackageOperation.Copy;
             request.Data.SetStorageItems(files);
         }
         catch (Exception ex)
         {
             Log.Warn($"share.fill-failed {ex.GetType().Name}");
-            request.FailWithDisplayText("文件不在了");
+            request.FailWithDisplayText(T("文件不在了"));
         }
         finally
         {

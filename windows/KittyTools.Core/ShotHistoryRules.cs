@@ -63,15 +63,15 @@ public static class ShotHistoryRules
     /// 历史窗口网格底下那一行的左边（PLAN-v29 S3，mac a42b9b3e ShotHistoryView.countLine）：整个历史共几条 · 保留几天（0 = 一直留着）。
     /// </summary>
     public static string CountLine(int count, int days)
-        => days > 0 ? $"共 {count} 条 · 保留 {days} 天" : $"共 {count} 条 · 一直留着";
+        => days > 0 ? T("共 {0} 条 · 保留 {1} 天", count, days) : T("共 {0} 条 · 一直留着", count);
 
     public static string Title(ShotKind kind) => kind switch
     {
-        ShotKind.Scroll => "长截图",
-        ShotKind.Video => "录屏",
-        ShotKind.Audio => "录音",
+        ShotKind.Scroll => T("长截图"),
+        ShotKind.Video => L10n.Id("record.noun.screen", "录屏"),
+        ShotKind.Audio => L10n.Id("record.noun.audio", "录音"),
         ShotKind.Gif => "GIF",
-        _ => "截图",
+        _ => T("截图"),
     };
 
     /// <summary>录制的那几种只记文件和封面，没有原图、不能标注。</summary>
@@ -485,12 +485,19 @@ public static class ShotHistoryRules
             var count = items.Count(item => item.Kind == kind);
             if (count > 0)
             {
-                // 「1 张 GIF」：中文和英文之间空一格。
-                parts.Add($"{count} {(kind is ShotKind.Video or ShotKind.Audio ? "段" : "张")}{(kind == ShotKind.Gif ? " " : string.Empty)}{Title(kind)}");
+                // 「1 张 GIF」：中文和英文之间空一格；英文分单复数（PLAN-v37 D，每种一句整句）。
+                parts.Add(kind switch
+                {
+                    ShotKind.Scroll => T("{0} 张长截图", count),
+                    ShotKind.Video => T("{0} 段录屏", count),
+                    ShotKind.Audio => T("{0} 段录音", count),
+                    ShotKind.Gif => T("{0} 张 GIF", count),
+                    _ => T("{0} 张截图", count),
+                });
             }
         }
 
-        parts.Add("共 " + LauncherText.Memory(items.Sum(item => Math.Max(0, item.Bytes))));
+        parts.Add(T("共 {0}", LauncherText.Memory(items.Sum(item => Math.Max(0, item.Bytes)))));
         return string.Join(" · ", parts);
     }
 
@@ -513,16 +520,16 @@ public static class ShotHistoryRules
         var date = day.Date;
         if (date == today.Date)
         {
-            return "今天";
+            return T("今天");
         }
 
         if (date == today.Date.AddDays(-1))
         {
-            return "昨天";
+            return T("昨天");
         }
 
         return date.Year == today.Year
-            ? $"{date.Month} 月 {date.Day} 日"
-            : $"{date.Year} 年 {date.Month} 月 {date.Day} 日";
+            ? T("{0:M 月 d 日}", date)
+            : T("{0:yyyy 年 M 月 d 日}", date);
     }
 }

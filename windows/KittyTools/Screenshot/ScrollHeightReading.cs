@@ -55,8 +55,8 @@ internal sealed partial class ScrollHeightReading : StackPanel
     {
         var widthText = width.ToString(CultureInfo.InvariantCulture);
         var heightText = height.ToString(CultureInfo.InvariantCulture);
-        _caption.Text = $"像素高 · 宽 {widthText}";
-        AutomationProperties.SetName(this, $"已拼 {heightText} 像素高，宽 {widthText}");
+        _caption.Text = T("像素高 · 宽 {0}", widthText);
+        AutomationProperties.SetName(this, T("已拼 {0} 像素高，宽 {1}", heightText, widthText));
         if (height == _height)
         {
             return;

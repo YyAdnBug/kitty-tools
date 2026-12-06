@@ -82,25 +82,26 @@ internal sealed partial class ShotHistoryWindow : Window
     private ShotHistoryWindow(ShotHistory history)
     {
         _history = history;
-        Title = "截图历史";
+        Title = T("截图历史");
         // 设置窗的 Mica 在 Release AOT 下会抛（R31），这里同样不用系统背景材质，铺不透明的底。
         SystemBackdrop = null;
 
         _filter = new SelectorBar();
         foreach (var title in new[] { "全部", "截图", "长截图", "录制" })
         {
-            _filter.Items.Add(new SelectorBarItem { Text = title });
+            // 按下标认（Rebuild 里 IndexOf），字只管显示
+            _filter.Items.Add(new SelectorBarItem { Text = T(title) });
         }
 
         _filter.SelectedItem = _filter.Items[0];
         _filter.SelectionChanged += (_, _) => Rebuild(resetPaging: true);
         _search = new TextBox
         {
-            PlaceholderText = "搜索",
+            PlaceholderText = T("搜索"),
             Width = 240,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        AutomationProperties.SetName(_search, "搜索截图历史");
+        AutomationProperties.SetName(_search, T("搜索截图历史"));
         _search.TextChanged += (_, _) => Rebuild(resetPaging: true);
         var top = new Grid { Padding = new Thickness(16, 8, 16, 8), ColumnSpacing = 12 };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -170,7 +171,7 @@ internal sealed partial class ShotHistoryWindow : Window
         };
         var clear = new Button
         {
-            Content = "清空历史…",
+            Content = T("清空历史…"),
             Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)),
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -247,7 +248,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (ShotHistory.Instance is not { } history)
         {
-            NoticeHost.Show("截图历史用不了", "数据库没打开", NoticeTone.Warning);
+            NoticeHost.Show(T("截图历史用不了"), T("数据库没打开"), NoticeTone.Warning);
             return;
         }
 
@@ -362,8 +363,8 @@ internal sealed partial class ShotHistoryWindow : Window
         if (items.Count == 0)
         {
             _groups.Children.Add(_history.Items.Count == 0
-                ? EmptyState.Create(Glyphs.History, "还没有截图", "截图、长截图、钉过的图和录制都会记在这里，留 30 天")
-                : EmptyState.Create(Glyphs.Search, "没有符合的", "换个关键词，或者切回「全部」"));
+                ? EmptyState.Create(Glyphs.History, T("还没有截图"), T("截图、长截图、钉过的图和录制都会记在这里，留 30 天"))
+                : EmptyState.Create(Glyphs.Search, T("没有符合的"), T("换个关键词，或者切回「全部」")));
             Apply(Array.Empty<string>(), null, null);
             return;
         }
@@ -401,7 +402,7 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             var more = new Button
             {
-                Content = $"再显示 {Math.Min(PageSize, items.Count - _shown)} 张",
+                Content = T("再显示 {0} 张", Math.Min(PageSize, items.Count - _shown)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 12, 0, 0),
             };
@@ -496,7 +497,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _marks[item.Id] = mark;
 
         AutomationProperties.SetName(
-            card, $"{ShotHistoryRules.Title(item.Kind)}，{LocalTime(item.CreatedAt):M 月 d 日 HH:mm}");
+            card, T("{0}，{1:M 月 d 日 HH:mm}", ShotHistoryRules.Title(item.Kind), LocalTime(item.CreatedAt)));
         card.DoubleTapped += (_, _) => Open(item);
         card.ContextFlyout = Menu(item);
         card.CanDrag = true;
@@ -594,18 +595,19 @@ internal sealed partial class ShotHistoryWindow : Window
         var state = new List<string>
         {
             item.SavedPath is { Length: > 0 } saved
-                ? (ShotHistory.FileExists(item) ? "已存到 " : "存过（文件已经不在了）") +
-                  (ShotHistory.FileExists(item) ? Path.GetFileName(Path.GetDirectoryName(saved)) ?? saved : string.Empty)
-                : "没存成文件",
+                ? (ShotHistory.FileExists(item)
+                    ? T("已存到 {0}", Path.GetFileName(Path.GetDirectoryName(saved)) ?? saved)
+                    : T("存过（文件已经不在了）"))
+                : T("没存成文件"),
         };
         if (item.Annotations.Count > 0)
         {
-            state.Add($"{item.Annotations.Count} 条标注");
+            state.Add(T("{0} 条标注", item.Annotations.Count));
         }
 
         if (item.PinnedAt is not null)
         {
-            state.Add("钉过");
+            state.Add(T("钉过"));
         }
 
         _infoState.Text = string.Join(" · ", state);
@@ -621,7 +623,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         _actions.Children.Clear();
         _preview.Source = null;
-        _infoTime.Text = $"已选 {items.Count} 项";
+        _infoTime.Text = T("已选 {0} 项", items.Count);
         _infoState.Text = ShotHistoryRules.Summary(items.Select(item => (item.Kind, SizeOf(item))).ToList());
         foreach (var action in ManyActions(items))
         {
@@ -714,35 +716,35 @@ internal sealed partial class ShotHistoryWindow : Window
         {
             var recording = new List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)>
             {
-                (Glyphs.OpenInNewWindow, "打开", "Enter", () => Open(item), true, false),
-                (Glyphs.Copy, "拷贝", "Ctrl+C", () => CopyFile(item), true, false),
-                (Glyphs.Share, "共享…", null, () => _ = ShareAsync(item), true, false),
-                (Glyphs.Folder, "在资源管理器中显示", "Ctrl+Shift+R", () => Reveal(item), true, false),
+                (Glyphs.OpenInNewWindow, T("打开"), "Enter", () => Open(item), true, false),
+                (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => CopyFile(item), true, false),
+                (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
+                (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => Reveal(item), true, false),
             };
             // 录屏的转 GIF / 压缩（第四轮体检 U1）：以前只在角落卡上（卡滑走就找不到）和托盘里「最近录的那一段」。
             if (item.Kind == ShotKind.Video)
             {
-                recording.Add((Glyphs.Image, "转成 GIF（10 fps，长边 800）", null, () => ConvertRecording(item, gif: true),
+                recording.Add((Glyphs.Image, T("转成 GIF（10 fps，长边 800）"), null, () => ConvertRecording(item, gif: true),
                     !GifService.IsRunning, false));
-                recording.Add((Glyphs.Down, "压缩（不超过 60%）", null, () => ConvertRecording(item, gif: false),
+                recording.Add((Glyphs.Down, T("压缩（不超过 60%）"), null, () => ConvertRecording(item, gif: false),
                     !CompressionService.IsRunning, false));
             }
 
-            recording.Add((Glyphs.Delete, "从历史里删掉…", "Delete", () => _ = ForgetAsync(item), true, true));
+            recording.Add((Glyphs.Delete, T("从历史里删掉…"), "Delete", () => _ = ForgetAsync(item), true, true));
             return recording;
         }
 
         return new()
         {
-            (Glyphs.Edit, "改标注", "Enter", () => Open(item), true, false),
-            (Glyphs.Copy, "拷贝", "Ctrl+C", () => _ = CopyAsync(item), true, false),
-            (Glyphs.Save, "存储", "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
-            (Glyphs.SaveAs, "另存为…", "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
-            (Glyphs.Share, "共享…", null, () => _ = ShareAsync(item), true, false),
-            (Glyphs.Pin, "钉到屏幕", "Ctrl+P", () => Pin(item), true, false),
-            (Glyphs.Ocr, "识字并拷贝", "Ctrl+O", () => _ = RecognizeAsync(item), true, false),
-            (Glyphs.Folder, "在资源管理器中显示", "Ctrl+Shift+R", () => Reveal(item), true, false),
-            (Glyphs.Delete, "删除…", "Delete", () => _ = ForgetAsync(item), true, true),
+            (Glyphs.Edit, T("改标注"), "Enter", () => Open(item), true, false),
+            (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => _ = CopyAsync(item), true, false),
+            (Glyphs.Save, T("存储"), "Ctrl+S", () => _ = SaveAsync(item, saveAs: false), true, false),
+            (Glyphs.SaveAs, T("另存为…"), "Ctrl+Shift+S", () => _ = SaveAsync(item, saveAs: true), true, false),
+            (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
+            (Glyphs.Pin, T("钉到屏幕"), "Ctrl+P", () => Pin(item), true, false),
+            (Glyphs.Ocr, T("识字并拷贝"), "Ctrl+O", () => _ = RecognizeAsync(item), true, false),
+            (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => Reveal(item), true, false),
+            (Glyphs.Delete, T("删除…"), "Delete", () => _ = ForgetAsync(item), true, true),
         };
     }
 
@@ -752,11 +754,11 @@ internal sealed partial class ShotHistoryWindow : Window
         var count = items.Count;
         return new()
         {
-            (Glyphs.Copy, $"拷贝 {count} 项", "Ctrl+C", () => _ = CopyManyAsync(items), true, false),
-            (Glyphs.Save, $"存储 {count} 项", "Ctrl+S", () => _ = SaveManyAsync(items),
+            (Glyphs.Copy, T("拷贝 {0} 项", count), "Ctrl+C", () => _ = CopyManyAsync(items), true, false),
+            (Glyphs.Save, T("存储 {0} 项", count), "Ctrl+S", () => _ = SaveManyAsync(items),
                 items.Any(item => !ShotHistoryRules.IsRecording(item.Kind)), false),
-            (Glyphs.Folder, "在资源管理器中显示", "Ctrl+Shift+R", () => RevealMany(items), true, false),
-            (Glyphs.Delete, $"删除 {count} 项…", "Delete", () => _ = ForgetManyAsync(items), true, true),
+            (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => RevealMany(items), true, false),
+            (Glyphs.Delete, T("删除 {0} 项…", count), "Delete", () => _ = ForgetManyAsync(items), true, true),
         };
     }
 
@@ -801,7 +803,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
-            NoticeHost.Show("文件已经不在了", Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
             return;
         }
 
@@ -818,7 +820,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (!ShotHistory.FileExists(item))
         {
-            NoticeHost.Show("文件已经不在了", Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
             return;
         }
 
@@ -832,7 +834,7 @@ internal sealed partial class ShotHistoryWindow : Window
         catch (Exception ex)
         {
             Log.Warn($"shots.open-failed {ex.GetType().Name}");
-            NoticeHost.Show("打不开这个文件", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("打不开这个文件"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -841,7 +843,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var png = ShotHistory.ReadOutput(item.Id);
         if (png is null)
         {
-            NoticeHost.Show("原图不在了", "历史里的图被删掉了，这一条只剩记录", NoticeTone.Warning);
+            NoticeHost.Show(T("原图不在了"), T("历史里的图被删掉了，这一条只剩记录"), NoticeTone.Warning);
         }
 
         return png;
@@ -857,25 +859,25 @@ internal sealed partial class ShotHistoryWindow : Window
         // 同框选后的拷贝（PLAN-v15）：设置里选了 PNG 文件时拷的是拖出去的那一份（存过的就是存的那个文件），只在那时才做它。
         var file = SettingsService.Current.ScreenshotCopyAs == "file" ? await DragFileAsync(item) : null;
         await ScreenshotOutput.CopyPngAsync(
-            png, item.PixelWidth, item.PixelHeight, source: "截图历史", existingFile: file, scale: item.Scale);
+            png, item.PixelWidth, item.PixelHeight, source: T("截图历史"), existingFile: file, scale: item.Scale);
     }
 
     internal static void CopyFile(ShotItem item)
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } path)
         {
-            NoticeHost.Show("文件已经不在了", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
         if (ClipboardWriter.WriteFiles(new[] { path }))
         {
             ClipboardService.Instance?.MarkOwnWrite();
-            NoticeHost.Show("已复制" + ShotHistoryRules.Title(item.Kind), Path.GetFileName(path), NoticeTone.Normal);
+            NoticeHost.Show(T("已复制{0}", ShotHistoryRules.Title(item.Kind)), Path.GetFileName(path), NoticeTone.Normal);
         }
         else
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
         }
     }
 
@@ -900,7 +902,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (await DragFileAsync(item) is not { } path)
         {
-            NoticeHost.Show("文件已经不在了", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -921,10 +923,10 @@ internal sealed partial class ShotHistoryWindow : Window
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            Title = "清空截图历史？",
-            Content = $"{_history.Items.Count} 条历史连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。",
-            PrimaryButtonText = "清空",
-            CloseButtonText = "取消",
+            Title = T("清空截图历史？"),
+            Content = T("{0} 条历史连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。", _history.Items.Count),
+            PrimaryButtonText = T("清空"),
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = _root.XamlRoot,
         };
@@ -937,7 +939,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _anchor = null;
         _cursor = null;
         _history.Remove(_history.Items.Select(item => item.Id).ToList());
-        NoticeHost.Show("已清空截图历史", string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已清空截图历史"), string.Empty, NoticeTone.Normal);
     }
 
     /// <summary>
@@ -974,7 +976,7 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if (ShotHistory.ReadImage(item.Id) is not { } png || await ImageCodec.PngToBgraAsync(png) is not { } image)
         {
-            NoticeHost.Show("原图不在了", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("原图不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
@@ -986,7 +988,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (!OcrService.HasEngine)
         {
-            NoticeHost.Show("没装中文识字组件", string.Empty, NoticeTone.Warning,
+            NoticeHost.Show(T("没装中文识字组件"), string.Empty, NoticeTone.Warning,
                 NoticeActions.SystemSettings("ms-settings:regionlanguage"));
             return;
         }
@@ -997,7 +999,7 @@ internal sealed partial class ShotHistoryWindow : Window
                 image.Bgra, image.Width, image.Height, joined: SettingsService.Current.OcrJoinLines);
             if (string.IsNullOrWhiteSpace(text))
             {
-                NoticeHost.Show("没有识别到文字", string.Empty, NoticeTone.Warning);
+                NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
                 return;
             }
 
@@ -1008,12 +1010,12 @@ internal sealed partial class ShotHistoryWindow : Window
             }
 
             var preview = text.Replace('\n', ' ').Trim();
-            NoticeHost.Show("已复制识别的文字", preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+            NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
         }
         catch (Exception ex)
         {
             Log.Error("shots.ocr-failed", ex);
-            NoticeHost.Show("识字失败", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -1021,13 +1023,13 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         if ((item.FilePath ?? item.SavedPath) is not { Length: > 0 } path)
         {
-            NoticeHost.Show("这张还没存成文件", "先点「存储」", NoticeTone.Normal);
+            NoticeHost.Show(T("这张还没存成文件"), T("先点「存储」"), NoticeTone.Normal);
             return;
         }
 
         if (!File.Exists(path))
         {
-            NoticeHost.Show("文件已经不在了", Path.GetFileName(path), NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(path), NoticeTone.Warning);
             return;
         }
 
@@ -1053,12 +1055,12 @@ internal sealed partial class ShotHistoryWindow : Window
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            Title = recording ? "从历史里删掉这一条？" : "删除这张截图？",
+            Title = recording ? T("从历史里删掉这一条？") : T("删除这张截图？"),
             Content = recording
-                ? "录制的文件不动，只是不在历史里了。"
-                : "原图和标注都会删掉，已经存成文件的不动。",
-            PrimaryButtonText = "删除",
-            CloseButtonText = "取消",
+                ? T("录制的文件不动，只是不在历史里了。")
+                : T("原图和标注都会删掉，已经存成文件的不动。"),
+            PrimaryButtonText = T("删除"),
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = _root.XamlRoot,
         };
@@ -1308,7 +1310,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
             args.Data.SetStorageItems(files);
             args.Data.RequestedOperation = DataPackageOperation.Copy;
-            args.Data.Properties.Title = files.Count == 1 ? files[0].Name : $"{files.Count} 项";
+            args.Data.Properties.Title = files.Count == 1 ? files[0].Name : T("{0} 项", files.Count);
             Log.Info($"shots.drag count={files.Count}");
         }
         catch (Exception ex)
@@ -1336,16 +1338,16 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (paths.Count == 0)
         {
-            NoticeHost.Show("没有能拷贝的文件", "选中的原图和录制文件都不在了", NoticeTone.Warning);
+            NoticeHost.Show(T("没有能拷贝的文件"), T("选中的原图和录制文件都不在了"), NoticeTone.Warning);
         }
         else if (ClipboardWriter.WriteFiles(paths))
         {
             ClipboardService.Instance?.MarkOwnWrite();
-            NoticeHost.Show($"已复制 {paths.Count} 项", "能在资源管理器、聊天窗口里粘贴", NoticeTone.Normal);
+            NoticeHost.Show(T("已复制 {0} 项", paths.Count), T("能在资源管理器、聊天窗口里粘贴"), NoticeTone.Normal);
         }
         else
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着"), NoticeTone.Error);
         }
     }
 
@@ -1369,11 +1371,11 @@ internal sealed partial class ShotHistoryWindow : Window
 
         if (last is null)
         {
-            NoticeHost.Show("一张都没存成", "原图不在了，或者截图文件夹写不进去", NoticeTone.Warning);
+            NoticeHost.Show(T("一张都没存成"), T("原图不在了，或者截图文件夹写不进去"), NoticeTone.Warning);
             return;
         }
 
-        NoticeHost.Show($"已存 {saved} 张", Path.GetFileName(Path.GetDirectoryName(last)) ?? last, NoticeTone.Normal,
+        NoticeHost.Show(T("已存 {0} 张", saved), Path.GetFileName(Path.GetDirectoryName(last)) ?? last, NoticeTone.Normal,
             NoticeActions.Reveal(last));
     }
 
@@ -1389,7 +1391,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var paths = items.Select(item => item.FilePath ?? item.SavedPath).OfType<string>().Where(File.Exists).ToList();
         if (paths.Count == 0)
         {
-            NoticeHost.Show("选中的都还没存成文件", "先点「存储」", NoticeTone.Normal);
+            NoticeHost.Show(T("选中的都还没存成文件"), T("先点「存储」"), NoticeTone.Normal);
             return;
         }
 
@@ -1435,10 +1437,10 @@ internal sealed partial class ShotHistoryWindow : Window
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            Title = $"删除这 {items.Count} 项？",
-            Content = "截图的原图和标注会删掉，已经存成文件的不动；录制的文件也不动，只是不在历史里了。",
-            PrimaryButtonText = "删除",
-            CloseButtonText = "取消",
+            Title = T("删除这 {0} 项？", items.Count),
+            Content = T("截图的原图和标注会删掉，已经存成文件的不动；录制的文件也不动，只是不在历史里了。"),
+            PrimaryButtonText = T("删除"),
+            CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = _root.XamlRoot,
         };

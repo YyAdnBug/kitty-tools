@@ -194,19 +194,19 @@ public static class ClotheslineLayout
     /// <summary>菜单上的字（「全部存储」带着张数）。</summary>
     public static string Title(ShelfCommand command, int shotsPegged = 0) => command switch
     {
-        ShelfCommand.Edit => "改标注",
-        ShelfCommand.Copy => "拷贝",
-        ShelfCommand.Save => "存储",
-        ShelfCommand.Share => "共享…",
-        ShelfCommand.Pin => "钉到屏幕",
-        ShelfCommand.Reveal => "在资源管理器中显示",
-        ShelfCommand.History => "在历史里看",
-        ShelfCommand.Gif => "转成 GIF（10 fps，长边 800）",
-        ShelfCommand.Compress => "压缩（不超过 60%）",
-        ShelfCommand.Open => "打开",
-        ShelfCommand.SaveAll => $"全部存储（{shotsPegged} 张）",
-        ShelfCommand.Unpeg => "取下",
-        ShelfCommand.Forget => "从历史里删掉…",
+        ShelfCommand.Edit => T("改标注"),
+        ShelfCommand.Copy => T("拷贝"),
+        ShelfCommand.Save => T("存储"),
+        ShelfCommand.Share => T("共享…"),
+        ShelfCommand.Pin => T("钉到屏幕"),
+        ShelfCommand.Reveal => T("在资源管理器中显示"),
+        ShelfCommand.History => T("在历史里看"),
+        ShelfCommand.Gif => T("转成 GIF（10 fps，长边 800）"),
+        ShelfCommand.Compress => T("压缩（不超过 60%）"),
+        ShelfCommand.Open => T("打开"),
+        ShelfCommand.SaveAll => T("全部存储（{0} 张）", shotsPegged),
+        ShelfCommand.Unpeg => T("取下"),
+        ShelfCommand.Forget => T("从历史里删掉…"),
         _ => command.ToString(),
     };
 }

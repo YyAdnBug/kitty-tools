@@ -64,7 +64,7 @@ internal sealed partial class AudioHud
     {
         _pending = pending;
         _startNote = string.IsNullOrEmpty(note) ? null : note;
-        _window = new Window { Title = "录音" };
+        _window = new Window { Title = L10n.Id("record.noun.audio", "录音") };
         HudFrame.Apply(_window);
 
         var dot = new Ellipse
@@ -110,7 +110,7 @@ internal sealed partial class AudioHud
         };
         _pause = new Button
         {
-            Content = pending ? "开始" : "暂停",
+            Content = pending ? T("开始") : T("暂停"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Padding = new Thickness(8, 3, 8, 3),
             Background = new SolidColorBrush(Colors.Transparent),
@@ -138,7 +138,7 @@ internal sealed partial class AudioHud
 
             UpdatePause();
         };
-        AutomationProperties.SetName(_pause, "暂停或继续录音");
+        AutomationProperties.SetName(_pause, T("暂停或继续录音"));
 
         _discard = new Button
         {
@@ -150,7 +150,7 @@ internal sealed partial class AudioHud
         _discard.Click += (_, _) => Discard();
         _stop = new Button
         {
-            Content = "停止",
+            Content = T("停止"),
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             Padding = new Thickness(8, 3, 8, 3),
             Background = new SolidColorBrush(Theme.Argb(255, 255, 69, 58)),
@@ -158,7 +158,7 @@ internal sealed partial class AudioHud
             BorderThickness = new Thickness(0),
         };
         _stop.Click += (_, _) => AudioHost.Stop();
-        AutomationProperties.SetName(_stop, "停止录音");
+        AutomationProperties.SetName(_stop, T("停止录音"));
 
         var row = new StackPanel
         {
@@ -166,9 +166,9 @@ internal sealed partial class AudioHud
             Spacing = 8,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _systemSource = SourceButton("系统声音");
+        _systemSource = SourceButton(T("系统声音"));
         _systemSource.Click += (_, _) => ToggleSource(system: true);
-        _microphoneSource = SourceButton("麦克风");
+        _microphoneSource = SourceButton(T("麦克风"));
         _microphoneSource.Click += (_, _) => ToggleSource(system: false);
 
         row.Children.Add(dot);
@@ -269,7 +269,7 @@ internal sealed partial class AudioHud
     {
         if (_pending)
         {
-            _timer.Text = "待录";
+            _timer.Text = T("待录");
             _levelFill.Width = 0;
             UpdatePause();
             return;
@@ -294,7 +294,7 @@ internal sealed partial class AudioHud
         var live = AudioHost.StatusNote;
         var silent = !_heard && AudioHost.RecordsMicrophone && !AudioHost.IsPaused &&
                      AudioHost.ElapsedMs >= SilenceWindowMs;
-        _hint.Text = !string.IsNullOrEmpty(live) ? live : silent ? "没听到声音" : _startNote ?? string.Empty;
+        _hint.Text = !string.IsNullOrEmpty(live) ? live : silent ? T("没听到声音") : _startNote ?? string.Empty;
         if (_armed && Environment.TickCount64 - _armedAt > 2000)
         {
             _armed = false;
@@ -305,15 +305,15 @@ internal sealed partial class AudioHud
 
     private void UpdatePause()
     {
-        _pause.Content = _pending ? "开始" : AudioHost.IsPaused ? "继续" : "暂停";
+        _pause.Content = _pending ? T("开始") : AudioHost.IsPaused ? T("继续") : T("暂停");
         // 待录：[系统声音][麦克风][开始][✕ 关闭]；录着：[暂停][✕ 放弃][停止]（mac RecordingHUD 的 ready / recording）。
         _stop.Visibility = _pending ? Visibility.Collapsed : Visibility.Visible;
         var (system, microphone) = RecorderRules.AudioSource(SettingsService.Current.AudioSource);
-        ShowSource(_systemSource, _pending, system, Glyphs.Volume, Glyphs.VolumeOff, "系统声音");
-        ShowSource(_microphoneSource, _pending, microphone, Glyphs.Microphone, Glyphs.MicrophoneOff, "麦克风");
-        _discard.Content = _pending ? "✕ 关闭" : _armed ? "再点一次放弃" : "✕ 放弃";
+        ShowSource(_systemSource, _pending, system, Glyphs.Volume, Glyphs.VolumeOff, T("系统声音"));
+        ShowSource(_microphoneSource, _pending, microphone, Glyphs.Microphone, Glyphs.MicrophoneOff, T("麦克风"));
+        _discard.Content = _pending ? T("✕ 关闭") : _armed ? T("再点一次放弃") : T("✕ 放弃");
         _discard.Foreground = _armed ? _discardArmed : _discardNormal;
-        AutomationProperties.SetName(_discard, _pending ? "关闭录音控制条" : "放弃这段录音（点两下）");
+        AutomationProperties.SetName(_discard, _pending ? T("关闭录音控制条") : T("放弃这段录音（点两下）"));
     }
 
     private static Button SourceButton(string name)
@@ -339,7 +339,7 @@ internal sealed partial class AudioHud
             FontSize = 14,
             Foreground = on ? new SolidColorBrush(Theme.AccentColor) : new SolidColorBrush(Theme.Argb(140, 255, 255, 255)),
         };
-        AutomationProperties.SetName(button, $"{name}：{(on ? "录" : "不录")}，点一下切换");
+        AutomationProperties.SetName(button, on ? T("{0}：录，点一下切换", name) : T("{0}：不录，点一下切换", name));
     }
 
     /// <summary>点一个来源：开 ↔ 关，两个都关的那一下不理（至少留一个，同 mac）。改的就是 设置 › 录制「来源」。</summary>

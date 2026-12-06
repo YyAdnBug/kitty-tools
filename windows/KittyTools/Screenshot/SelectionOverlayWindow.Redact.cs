@@ -37,14 +37,14 @@ internal sealed partial class SelectionOverlayWindow
         }
 
         var crop = _screen.Crop(rect);
-        Flash("正在找手机号、邮箱、卡号、身份证号…", 30_000);
+        Flash(T("正在找手机号、邮箱、卡号、身份证号…"), 30_000);
         string message;
         try
         {
             var (_, lines) = await OcrService.RecognizeAsync(crop, width, height, joined: false);
             if (_session.SelectionScreen != _screen || _session.Selection != selection)
             {
-                Flash("选区变了，这次没打码", 2000);
+                Flash(T("选区变了，这次没打码"), 2000);
                 return;
             }
 
@@ -59,7 +59,7 @@ internal sealed partial class SelectionOverlayWindow
 
             if (areas.Count == 0)
             {
-                message = "没找到手机号、邮箱、卡号、身份证号";
+                message = T("没找到手机号、邮箱、卡号、身份证号");
             }
             else
             {
@@ -68,7 +68,7 @@ internal sealed partial class SelectionOverlayWindow
                 _document.Commit(_document.Items.Concat(added));
                 UpdateToolbarChrome();
                 _canvas.Invalidate();
-                message = $"打码了 {added.Count} 处";
+                message = T("打码了 {0} 处", added.Count);
             }
 
             Log.Info($"screenshot.auto-redact count={areas.Count}");
@@ -76,7 +76,7 @@ internal sealed partial class SelectionOverlayWindow
         catch (Exception ex)
         {
             Log.Warn($"screenshot.auto-redact-failed {ex.GetType().Name}");
-            message = "识字没成，这次没打码";
+            message = T("识字没成，这次没打码");
         }
 
         Flash(message, 2000);

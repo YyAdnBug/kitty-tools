@@ -22,7 +22,7 @@ internal static class CompressionService
         var path = RecordingHost.LastPath;
         if (path is null || !File.Exists(path))
         {
-            NoticeHost.Show("没有可压缩的录屏", "先录一段", NoticeTone.Warning);
+            NoticeHost.Show(T("没有可压缩的录屏"), T("先录一段"), NoticeTone.Warning);
             return null;
         }
 
@@ -33,7 +33,7 @@ internal static class CompressionService
     {
         if (IsRunning)
         {
-            NoticeHost.Show("正在压缩", "等这一轮做完", NoticeTone.Warning);
+            NoticeHost.Show(T("正在压缩"), T("等这一轮做完"), NoticeTone.Warning);
             return null;
         }
 
@@ -48,8 +48,8 @@ internal static class CompressionService
             // 压缩结束（_running 清空）之后才到的回调不再改，免得盖掉结果提示。
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             var shownPercent = 0;
-            var cancel = new NoticeAction("取消", Cancel);
-            NoticeHost.ShowProgress("正在压缩录屏", "目标不超过原文件的 60% · 0%", 0, cancel);
+            var cancel = new NoticeAction(T("取消"), Cancel);
+            NoticeHost.ShowProgress(T("正在压缩录屏"), T("目标不超过原文件的 60% · {0}%", 0), 0, cancel);
             var file = await StorageFile.GetFileFromPathAsync(source);
             var profile = await MediaEncodingProfile.CreateFromFileAsync(file);
             var video = await file.Properties.GetVideoPropertiesAsync();
@@ -77,7 +77,7 @@ internal static class CompressionService
             var prepared = await transcoder.PrepareFileTranscodeAsync(file, output, profile);
             if (!prepared.CanTranscode)
             {
-                NoticeHost.Show("没能压缩", "这台机器不支持重新编码这个文件", NoticeTone.Error);
+                NoticeHost.Show(T("没能压缩"), T("这台机器不支持重新编码这个文件"), NoticeTone.Error);
                 return null;
             }
 
@@ -98,7 +98,7 @@ internal static class CompressionService
                         if (_running is not null)
                         {
                             NoticeHost.ShowProgress(
-                                "正在压缩录屏", $"目标不超过原文件的 60% · {percent}%", percent / 100.0, cancel);
+                                T("正在压缩录屏"), T("目标不超过原文件的 60% · {0}%", percent), percent / 100.0, cancel);
                         }
                     });
                 }
@@ -107,7 +107,7 @@ internal static class CompressionService
             _running = null;
             if (!File.Exists(temporary))
             {
-                NoticeHost.Show("没能压缩", "转码没有写出文件", NoticeTone.Error);
+                NoticeHost.Show(T("没能压缩"), T("转码没有写出文件"), NoticeTone.Error);
                 return null;
             }
 
@@ -123,8 +123,8 @@ internal static class CompressionService
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Video);
             ScreenshotCard.ShowFile(final, ShotKind.Video);
             NoticeHost.Show(
-                "压缩完成",
-                $"{size / 1024.0 / 1024.0:F1} MB（原来的 {percent}%）· {Path.GetFileName(final)}",
+                T("压缩完成"),
+                T("{0:F1} MB（原来的 {1}%）· {2}", size / 1024.0 / 1024.0, percent, Path.GetFileName(final)),
                 CompressionRules.IsSmallEnough(original, size) ? NoticeTone.Normal : NoticeTone.Warning,
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
@@ -132,7 +132,7 @@ internal static class CompressionService
         catch (Exception ex)
         {
             Log.Error("video.compress-failed", ex);
-            NoticeHost.Show("没能压缩", "转码失败，详情看日志", NoticeTone.Error);
+            NoticeHost.Show(T("没能压缩"), T("转码失败，详情看日志"), NoticeTone.Error);
             return null;
         }
         finally

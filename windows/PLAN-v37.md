@@ -135,6 +135,22 @@ B 替用户定的（并进 §6 时看）：
 
 更新日志可以在 §7 那条后面接半句：「启动器、设置的搜索中英文都认」。
 
+## 4D. D 部分清单（截图、录制；审查方在 Mac 上写的，没编译，分支 `claude/win-v37d-capture-bb2941`）
+
+| # | 做什么 | 文件 | 交接 |
+|---|---|---|---|
+| D1 | **框选遮罩和截图的 Core**：工具栏、悬停提示（`shot.keyTip`）、样式托盘、尺寸胶囊、录制条四个开关、改键、自动打码、截图翻译盖回的卡片；顶部提示条照 mac `hintParts` 一段一段查表、「 · 」连；`ShotKeys.Problem` / `Tip`、`ShotHistoryRules`（种类名、底下一行、多选摘要每种一整句、天分组写成格式项）、`ClotheslineLayout`、`SelectionChrome`、`ScrollPacer`、`ShotFileFormat`、`RecorderRules.FileName` | `Screenshot/SelectionOverlayWindow*.cs`（7 个）、Core 8 个 | R180 |
+| D2 | **截图其余的界面**：截图历史窗口、长图标注、钉图和右键、角落缩略图、截图会话和出图的提示、长截图面板和状态行、晾衣绳、延时截图、共享、识字、截图翻译的失败原因；截图默认文件名收进 `ScreenshotOutput.FileStem` | `Screenshot/` 其余 15 个 | R181 |
+| D3 | **录制**：录制条、录音控制条、倒数、开始 / 停止 / 放弃 / 保存、转 GIF、压缩、两路声音的备注、录制线程交上来的出错原因；录制条认「哪一路断了」改成拿同一种语言的词比 | `Recording/` 13 个 | R182 |
+| D4 | **英文表和约定**：`L10nTable.Capture.cs`（约 310 条）；给 B 的约定（截图键名显示时 T）、别的区也用到的键、没归属的两个文件 | `L10nTable.Capture.cs`、共用笔记 `v37d-capture.md` | R183 |
+
+D 替用户定的：
+1. **存出去的文件名跟着存的那一刻的语言**（同 mac `shot.fileName`、`record.fileName.*`）：英文界面截图叫「Screenshot 日期.png」、录屏「Screen Recording 日期.mp4」、录音「Audio Recording 日期.m4a」；「 压缩版」后缀永远中文（拿它认压缩版，同 mac 拍板 D6）。
+2. **剪贴板历史里截图条目的来源**（截图 / 截图历史 / 钉图）是记下那一刻的语言，同「存进去就是用户数据的按存的那一刻的语言写」。
+3. **顶部提示条拆段**：中文「拖动框选（按住空格平移）· 单击…」的「·」前多一个空格（拆成段才能各自查表；mac 也是分段排的）。
+4. 录制线程交上来的出错原因（「没建起 MP4 写入器（0x…）」这类）也翻：它们显示在「没能开始录屏」下面给人看；只给开发者看的异常、日志不翻。
+5. 「没装中文识字组件」的设置路径英文照 Windows 英文界面写：Settings › Time & language › Language & region › Chinese (Simplified) › Language options › Optical character recognition。
+
 ## 5. 收尾（B–E 都并完以后，主会话）
 
 - **漏网检查**（mac `sourceStringsAreInCatalog`，第 9 批）：`KittyTools` / `KittyTools.Core` 里带汉字的字面量要么在 `T(` / `L10n.Id(` 里，要么在一张「不翻的」白名单上（每条写理由），日志自己跳过；

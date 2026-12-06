@@ -48,7 +48,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
         {
             if (PInvoke.MFStartup(0x00020070, 0).Failed)
             {
-                error = "Media Foundation 启动失败";
+                error = T("Media Foundation 启动失败");
                 return null;
             }
 
@@ -57,7 +57,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
             {
                 if (PInvoke.MFCreateAttributes(&attributes, 2).Failed || attributes is null)
                 {
-                    error = "创建编码器属性失败";
+                    error = T("创建编码器属性失败");
                     return null;
                 }
 
@@ -67,7 +67,7 @@ internal sealed unsafe class AacAudioWriter : IDisposable
                 if (PInvoke.MFCreateSinkWriterFromURL(temporary, null, attributes, &raw).Failed ||
                     raw is null)
                 {
-                    error = "创建 AAC 编码器失败";
+                    error = T("创建 AAC 编码器失败");
                     return null;
                 }
 
