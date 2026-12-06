@@ -605,13 +605,13 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 ### E 部分：便签、提醒、状态屏、插件、关于、引导、更新日志（R184–R189，2026-12-07）
 
 审查方在 Mac 上写的，**没编译、没跑单测、没上机**。分支 `claude/win-v37e-notes-c08d3a`（起点 A 的 `4d884dcf`），7 个提交；清单在 `PLAN-v37.md` §4E，手测 2730–2749。
-英文写在 `KittyTools.Core/L10n/L10nTable.Notes.cs`（约 290 条，mac 表里已有、英文也合适的没重写）。审查方照 `L10nTests` 的几条（占位符、汉字、直撇号、挑完复数后格式合法、Windows 几区不重复）
+英文写在 `KittyTools.Core/L10n/L10nTable.Notes.cs`（298 条，mac 表里已有、英文也合适的没重写）。审查方照 `L10nTests` 的几条（占位符、汉字、直撇号、挑完复数后格式合法、Windows 几区不重复）
 用 Python 把五个区的表跑过，也把 E 动过的文件里 `T("…")` / `L10n.Id("…")` 的键逐个查过表里有英文：都过。
 
 **E 动了的共用大文件**：`Shell/TrayMenu.cs` 三行、`Shell/Feature.cs` 的 `PluginFacts`、`Settings/SettingsWindow.cs` 的 `BuildAbout` / `UpdateRow` / `ChangelogBlock` 那一段（见 PLAN-v37 §4E）。
 **并的时候可能撞键**：E 写了几条短的通用键（「拷贝路径」「移动到…」「复制到…」「新建文本文件」「正在复制」「正在移动」「已移动」「压缩级别」「全部插件」「其他」「上周」「{0} 天前」「{0} 周前」「时段」「这个程序」……），
 B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意思对的那一条、删另一条。显式键 E 新起的：`notes.when.today` / `yesterday`、`time.hourMinute`（`{0:H:mm}` → `{0:t}`，别的区要「几点几分跟界面语言」可以直接用）、
-`reminders.chime.<名>`（14 个）、`bluetoothSnooze.moment`。
+`reminders.chime.<名>`（14 个）、`bluetoothSnooze.moment`、`statusEmoji.currentTab` / `chosen`。
 
 ### R184（P2）便签的英文 → 待核验（审查方写的、没编译）
 
@@ -650,8 +650,7 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - **做了什么**：`StatusPresets.BuiltInTitle` / `BuiltInDetail` / `Spellings` / `DisplayTitle` / `DisplayDetail` / `Displayed`（拷一份、标题说明换成显示的）。`StatusScreenHost.Enter` 一进来就换成 `Displayed`（告示、读屏、播报都用它），
   `StatusScreenView.Preview`（选状态的面板、设置里的预览）同样；托盘的状态名、选状态面板的卡片标题用 `DisplayTitle`。`Spellings` 只在英文界面认英文写法（`ponytail:`：中文界面不为它建英文表）。
   样式、电源、自动结束、密码提示、结束时的摘要、底下那行时间照 mac 的显式键；分秒补两位的照 mac 传字串（`Padded`），英文表里是 `{1}`。读屏的整屏名字用 `list.separator` 连。
-  动画表情包的名字：`EmojiPackEntry.DisplayName` 英文从编号推（`grinning-face` → Grinning face，同 mac `englishName`），搜索也认编号里的英文词；自带 28 个的读屏名 `StatusEmojiCatalog.Name` 显示时 T。
-    两个图标选择器（`AnimatedEmojiPicker`、`EmojiChoice`）的字归 B（B 的 537a1b86）；选择器里格子的读屏名、分类名要用 `entry.DisplayName`、`T(分类.Title)`，B 那边接（并的时候核一下）。
+  图标选择器（`AnimatedEmojiPicker`、`EmojiChoice`，状态和提醒共用）包了 T；动画表情包的名字：`EmojiPackEntry.DisplayName` 英文从编号推（`grinning-face` → Grinning face，同 mac `englishName`），搜索也认编号里的英文词；自带 28 个的读屏名 `StatusEmojiCatalog.Name` 显示时 T。
   「触控板」mac 英文是 trackpad，盖成 touchpad。
 - **Windows 那边要先核对的**：`StatusScreenTests`、`EmojiPackTests` 照旧过；`StatusPresets.Displayed` 拷出来的那份进了 `StatusScreenHost`，之后有没有拿它的 `Title` 跟存着的列表比（审查方 grep 过没有：存「上次进入」只用 Id）。
 - **要你们做**：走 2740–2743；截选状态的面板、四个自带状态各进一次的样子（英文）。

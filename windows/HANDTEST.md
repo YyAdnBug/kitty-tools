@@ -2312,8 +2312,8 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
       进 Do Not Touch：大字 Do Not Touch、说明「…」英文、底下「Started 9:05 AM · 1 min 05 s so far」；不遮屏的胶囊「Hold [Esc] to exit」。退出提示「Status Screen ended」+「Lasted 1 min」或「Lasted less than a minute」。
 2741. 接着 2740：`settings.json` 的状态列表里还是「清洁屏幕」这些中文；在设置里把 Be Right Back 改成「Back Soon」：托盘、面板、告示都显示 Back Soon（改过的不翻）；切回中文：自带没改的显示中文。
 2742. 状态屏进不去的几种（英文）：录屏时进 →「Stop the current recording before entering the Status Screen」；前台是管理员程序（只拦键盘时）→「The app in front is running as administrator…」；关掉状态屏功能后用启动器的状态项 →「Status Screen is off in Settings › General › Features」。
-2743. **动画表情的名字（英文）**：设置 › 状态屏 › 一个状态 › 图标 › 动画表情气泡：表情包里的表情悬停是英文名（Grinning face，要 B 那边的选择器接了 `entry.DisplayName`）、
-      在搜索框里打 `grinning` 搜得到；告示上用了表情包里的表情时读屏念英文名。中文界面悬停是中文名（和以前一样）。选择器别的字归 B 的手测。
+2743. **图标选择器（英文）**：设置 › 状态屏 › 一个状态 › 图标：动画表情气泡的分类 Frequent / Smileys & People…（mac 的英文）、搜索框「Search animated emoji」，表情包里的表情悬停是英文名（Grinning face），
+      搜 `grinning` 搜得到；系统表情那格「Choose an emoji in the panel that pops up」。中文界面悬停是中文名（和以前一样）。
 2744. **保持唤醒（英文）**：设置 › Keep Awake：「Now」一行「Off: your PC sleeps per your power settings」+「Start」下拉（30 Minutes … Indefinitely）；开 30 分钟：提示「Keep Awake · 30 Minutes」「Until you stop it · …」那类，
       行里「Keep Awake is on · 29 min left」；定时开着时摘要「Current schedule: Weekdays 9:00 AM–6:00 PM」，星期开关上是 Mo Tu We…，读屏 Mon、Tue…；跨半夜「Fri 10:00 PM–2:00 AM next day」。
 2745. **睡眠关蓝牙、平滑滚动（英文）**：设置 › Bluetooth Sleep：说明里是 PC 不是 Mac；「Last time」那行「Turned off Dec 7 9:05 AM; turns back on at wake」；没给无线电权限时那句英文 + 按钮「Turn On…」。
