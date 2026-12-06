@@ -5,6 +5,7 @@
 // 钩子跑在单独线程的消息循环上（同 InputHooks、EscapeKeyWatch）：回调只把事件丢给 UI 线程、马上返回，UI 线程忙也不会超时被系统摘掉。
 // 系统摘钩子不发通知：会话每分钟 Refresh 一次（先装新的再摘旧的，中间不漏）。锁屏时 Pause（登录界面要能用），解锁会话就结束了。
 // 自检（Probe = true）：只吞带 ProbeMarker 的注入事件，真的键盘鼠标照常放行——测试和截图自检绝不能真的把人拦住（mac-overlay-panel §11）。
+// 只拦键盘（pointer = false，PLAN-v29 Z1 不遮屏，mac InputBlock(pointer:)）：不装鼠标钩子，鼠标照常用、挪动也不报。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -45,6 +46,7 @@ internal static unsafe class InputBlock
     private static volatile bool _running;
     private static volatile bool _swallowing;
     private static volatile bool _probe;
+    private static volatile bool _pointer = true;
     private static long _lastMove;
     private static long _alive;
 
@@ -70,9 +72,9 @@ internal static unsafe class InputBlock
 
     /// <summary>
     /// 在 UI 线程上调：装上钩子，之后每个拦下的事件在 UI 线程上交给 onInput、鼠标移动（每 16 ms 最多一次）交给 onMove。
-    /// 装不上返回 false（会话就不进入）。
+    /// pointer = false：只装键盘钩子（鼠标不拦、onMove 不会来）。装不上返回 false（会话就不进入）。
     /// </summary>
-    public static bool Start(Action<StatusInput> onInput, Action<int, int> onMove, bool probe = false)
+    public static bool Start(Action<StatusInput> onInput, Action<int, int> onMove, bool probe = false, bool pointer = true)
     {
         if (_running)
         {
@@ -83,6 +85,7 @@ internal static unsafe class InputBlock
         _onInput = onInput;
         _onMove = onMove;
         _probe = probe;
+        _pointer = pointer;
         Down.Clear();
         Array.Clear(KeysTaken);
         Array.Clear(ButtonsTaken);
@@ -94,13 +97,13 @@ internal static unsafe class InputBlock
         _thread = new Thread(Run) { IsBackground = true, Name = "kitty-input-block" };
         _thread.Start();
         Ready.Wait(TimeSpan.FromSeconds(2));
-        if (_keyboardHook == IntPtr.Zero || _mouseHook == IntPtr.Zero)
+        if (!Installed)
         {
             Stop();
             return false;
         }
 
-        Log.Info($"status.block-start probe={probe}");
+        Log.Info($"status.block-start probe={probe} pointer={pointer}");
         return true;
     }
 
@@ -141,6 +144,9 @@ internal static unsafe class InputBlock
         Post(WmResume);
     }
 
+    /// <summary>要的钩子都装上了（只拦键盘时不看鼠标钩子）。</summary>
+    private static bool Installed => _keyboardHook != IntPtr.Zero && (!_pointer || _mouseHook != IntPtr.Zero);
+
     /// <summary>换一份新钩子（系统万一因为超时摘掉了旧的，不会通知）：先装新的再摘旧的。</summary>
     public static void Refresh() => Post(WmRefresh);
 
@@ -163,7 +169,7 @@ internal static unsafe class InputBlock
         _threadId = GetCurrentThreadId();
         Install();
         Ready.Set();
-        if (_keyboardHook == IntPtr.Zero || _mouseHook == IntPtr.Zero)
+        if (!Installed)
         {
             Log.Warn($"status.block-hook-failed {Marshal.GetLastPInvokeError()}");
             Uninstall();
@@ -218,7 +224,7 @@ internal static unsafe class InputBlock
     private static void Install()
     {
         var keyboard = SetWindowsHookExW(WhKeyboardLowLevel, &KeyboardProc, IntPtr.Zero, 0);
-        var mouse = SetWindowsHookExW(WhMouseLowLevel, &MouseProc, IntPtr.Zero, 0);
+        var mouse = _pointer ? SetWindowsHookExW(WhMouseLowLevel, &MouseProc, IntPtr.Zero, 0) : IntPtr.Zero;
         if (keyboard != IntPtr.Zero)
         {
             _keyboardHook = keyboard;

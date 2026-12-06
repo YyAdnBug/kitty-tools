@@ -5,6 +5,8 @@
 // PLAN-v10 §5：左键 / 在图标上按 Enter、空格 → 主界面（HomePanel，贴着任务栏弹出）；右键、菜单键 → 照旧弹菜单（主界面开着就先收起）。
 // 图标跟着状态换（Refresh，PLAN-v11 F9，mac X13）：录屏 / 录音中右下角红点（PLAN-v4 V8，图早就生成了、以前没接上），
 // 暂停记录剪贴板时灰色暂停角标（暂停只在这次运行里有效，容易忘了自己暂停过），平时是应用图标；悬停提示跟着写。
+// 在状态屏里（PLAN-v29 Z1，mac 菜单栏的「退出「X」」）：左键、右键点图标都是退出状态屏（设了退出密码先浮出密码框），不弹主界面、不弹菜单；
+// 图标照旧，悬停提示写怎么退出（mac 另挂状态屏家族色的角标，这里没生成那套 .ico）。
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -33,22 +35,29 @@ internal static unsafe partial class Tray
         Normal,
         Recording,
         Paused,
+        StatusScreen,
     }
 
     private static TrayState _state;
 
-    /// <summary>录屏 / 录音中 → 红点；暂停记录剪贴板（剪贴板功能开着时）→ 暂停角标；都不是 → 应用图标。录制优先。</summary>
+    /// <summary>
+    /// 录屏 / 录音中 → 红点；在状态屏里 → 应用图标、提示写怎么退出；暂停记录剪贴板（剪贴板功能开着时）→ 暂停角标；都不是 → 应用图标。
+    /// 录制优先，状态屏压过暂停记录。
+    /// </summary>
     private static TrayState CurrentState()
         => RecordingHost.IsRecording || AudioHost.IsRecording
             ? TrayState.Recording
-            : ShellRuntime.Instance?.Clipboard?.Paused == true && Features.IsOn(Feature.Clipboard)
-                ? TrayState.Paused
-                : TrayState.Normal;
+            : StatusScreenHost.Active
+                ? TrayState.StatusScreen
+                : ShellRuntime.Instance?.Clipboard?.Paused == true && Features.IsOn(Feature.Clipboard)
+                    ? TrayState.Paused
+                    : TrayState.Normal;
 
     private static string TipFor(TrayState state) => state switch
     {
         TrayState.Recording => Paths.ProductName + " · 正在录制",
         TrayState.Paused => Paths.ProductName + " · 已暂停记录剪贴板",
+        TrayState.StatusScreen => Paths.ProductName + " · 在状态屏里：点图标退出",
         _ => Paths.ProductName,
     };
 
@@ -240,6 +249,13 @@ internal static unsafe partial class Tray
     {
         // v4：lParam 低字是鼠标消息，wParam 是图标中心 / 鼠标位置。
         var mouseMessage = (uint)(lParam.Value & 0xFFFF);
+        // 在状态屏里：点图标（左键、右键、键盘选中）就是退出，不弹主界面、不弹菜单（完整菜单里的截图这些在键盘被拦着时用不了）
+        if (StatusScreenHost.Active && mouseMessage is WmContextMenu or NinContextMenu or NinSelect or NinKeySelect)
+        {
+            StatusScreenHost.RequestExit();
+            return;
+        }
+
         switch (mouseMessage)
         {
             // 只认 WM_CONTEXTMENU：右键在 v4 下先来一个 WM_RBUTTONUP，两个都弹菜单会弹两次或重入。

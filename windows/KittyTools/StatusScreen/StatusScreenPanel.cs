@@ -3,9 +3,11 @@
 // - 透出：一扇 Win32 分层压暗层（黑、整体透明度 0.68，后面的窗口看得见），上面一扇 HUD 小窗放那一列（底板）、一扇放退出提示 / 密码框。
 //   不用透明的 WinUI 窗口：透明那层在用户机器上是白的（0cc29cf7 删掉 TransparentBackdrop 的原因）；分层窗口同截图「都不要」的那一闪。
 //   透出不冒眼睛（眼睛的图有透明边，单独一扇窗画不出来）。
+// - 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317）：不盖屏，工作区顶边正中往下 8 一扇 HUD 小窗放胶囊（表情 + 标题 + 怎么退出），
+//   展开 / 收着直接换窗口大小；设了退出密码、按住满了时同一扇窗换成密码框。不拿前台；鼠标没拦着时窗口自己收按下 / 松开报给会话（OnPointer）。
 // 都置顶、不进 Alt+Tab；鼠标所在那块屏的黑窗拿前台（全屏的前台窗口会把任务栏压下去），会话每秒把它们再提到最上面一次。
 // 先隐身（DWM cloak）再露面，画上几帧再显形：不然一露面先白一块（同轻提示 fb6e2539）。窗口退场不淡出（PLAN-v7 §1）。
-// 键盘鼠标由 InputBlock 吞掉，这些窗口自己收不到输入；鼠标按住退出提示由会话按钩子给的坐标自己算（HintHitRect）。
+// 键盘鼠标由 InputBlock 吞掉，这些窗口自己收不到输入；鼠标按住退出提示由会话按钩子给的坐标自己算（HintHitRect；不遮屏是胶囊本身）。
 // 从选状态的面板进来时，卡片所在那块屏的画面从卡片长到整屏（R107，mac grow；Growth）：熄屏 / 告示裁窗口本身的可见区域、画面跟着缩放，
 // 透出裁压暗层（底板那扇小窗照常出场）。
 using System.Runtime.CompilerServices;
@@ -18,6 +20,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
@@ -55,6 +58,15 @@ internal sealed unsafe partial class StatusScreenPanel
     private Border? _plateContent;
     private Window? _capsuleWindow;
 
+    // 不遮屏
+    private Window? _clearWindow;
+    private StatusScreenView.ClearParts? _clear;
+    private WorkArea _work;
+    private bool _clearExpanded;
+    private bool _clearPressing;
+    private double _clearWidthDip = StatusScreenRules.HintHeight;
+    private PixelRect _clearRect;
+
     private StatusScreenView.Column? _column;
     private Border? _hint;
     private ProgressRing? _ring;
@@ -89,24 +101,32 @@ internal sealed unsafe partial class StatusScreenPanel
 
     public double Scale { get; }
 
-    /// <summary>鼠标按住退出提示的命中范围（物理像素）：提示外扩 8 DIP。</summary>
-    public PixelRect HintHit => StatusScreenRules.HintHitRect(new PixelRect(Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height), Scale);
+    /// <summary>鼠标按住退出提示的命中范围（物理像素）：提示外扩 8 DIP；不遮屏是胶囊这一刻的矩形（收着时只有表情那一块，mac clearHit）。</summary>
+    public PixelRect HintHit
+        => _clear is not null ? _clearRect : StatusScreenRules.HintHitRect(new PixelRect(Bounds.Left, Bounds.Top, Bounds.Width, Bounds.Height), Scale);
+
+    /// <summary>不遮屏、鼠标没拦着时胶囊窗自己收到的按下 / 松开（会话的 OnInput；拦着鼠标时钩子吞掉了，不会来）。</summary>
+    public Action<StatusInput>? OnPointer { get; set; }
 
     /// <summary>这块屏上我们自己的 WinUI 窗（自检截图只截它们）。</summary>
     public IEnumerable<IntPtr> Handles
-        => new[] { Handle(_surface), Handle(_plate), _hintShown || _passcodeShown ? Handle(_capsuleWindow) : IntPtr.Zero }
+        => new[] { Handle(_surface), Handle(_plate), _hintShown || _passcodeShown ? Handle(_capsuleWindow) : IntPtr.Zero, Handle(_clearWindow) }
             .Where(hwnd => hwnd != IntPtr.Zero);
 
     public bool Contains(int x, int y) => x >= Bounds.Left && x < Bounds.Right && y >= Bounds.Top && y < Bounds.Bottom;
 
     /// <summary>
-    /// 摆出来。key：鼠标所在的那块（拿前台）。footer：小字的第一版。
+    /// 摆出来。key：鼠标所在的那块（拿前台；不遮屏谁都不拿）。footer：小字的第一版（null = 不显示时间，那一行不要）。
     /// 建不出来抛出去，会话按「进不去」处理（拦截已经撤了才会抛到用户那里——见 StatusScreenHost.Enter）。
     /// </summary>
     /// <param name="growFrom">从选状态的面板进来、卡片在这块屏上：卡片在屏幕上的位置（物理像素），画面从它长到整屏（R107）。</param>
-    public void Present(bool key, string footer, PixelRect? growFrom = null)
+    public void Present(bool key, string? footer, PixelRect? growFrom = null)
     {
-        if (_preset.Style == StatusPresets.Dim)
+        if (_preset.Style == StatusPresets.Clear)
+        {
+            PresentClear();
+        }
+        else if (_preset.Style == StatusPresets.Dim)
         {
             PresentDim(key, footer, growFrom);
         }
@@ -116,7 +136,91 @@ internal sealed unsafe partial class StatusScreenPanel
         }
     }
 
-    private void PresentSurface(bool key, string footer, PixelRect? growFrom)
+    /// <summary>
+    /// 不遮屏：不建整屏黑窗、不压暗，这块屏工作区顶边正中往下 8 一扇 HUD 小窗（同透出的底板：置顶、不进 Alt+Tab、WS_EX_NOACTIVATE、
+    /// DWM 细边框和 8 圆角）。不拿前台：只拦键盘时鼠标点别的窗口是正常在用（mac f48e8317）。新建的是收着的，会话接着让它展开。
+    /// </summary>
+    private void PresentClear()
+    {
+        _work = Displays.AtPoint(Bounds.Left + 1, Bounds.Top + 1).Work;
+        var parts = StatusScreenView.ClearContent(_preset, _animates);
+        _clear = parts;
+        _ring = parts.Ring;
+        AutomationProperties.SetName(parts.Root, AccessibleName());
+        parts.Root.PointerPressed += OnClearPressed;
+        parts.Root.PointerReleased += (_, _) => ClearReleased();
+        parts.Root.PointerCaptureLost += (_, _) => ClearReleased();
+        var window = BareWindow(frame: true);
+        _clearWindow = window;
+        var hwnd = Handle(window);
+        // 收着只有 40 宽：放开系统给顶层窗口定的最小宽（约 136），不然被撑宽；边框和圆角留着
+        NoteDeckTiny.Allow(hwnd, frameless: false);
+        window.Content = parts.Root;
+        PlaceClear();
+        // 挂上之后量得准，再摆一次（会话可能在挂上之前就让它展开了）
+        parts.Root.Loaded += (_, _) => PlaceClear();
+        Motion.Entrance(parts.Body, MotionCurve.Glide, rise: -8);
+        RevealWhenDrawn(window, hwnd, activate: false, () => _closed);
+    }
+
+    /// <summary>
+    /// 不遮屏：胶囊窗按这一刻的样子换大小——密码框是它的宽、展开是内容量出来的宽（+1 DIP 防四舍五入截字，最宽 420）、收着 40 × 40——
+    /// 摆在工作区顶边正中往下 8（StatusScreenRules.ClearRect）。直接换，不做逐帧动画（外壳由 DWM 画，跟不上逐帧改尺寸）。
+    /// </summary>
+    private void PlaceClear()
+    {
+        if (_clearWindow is null || _clear is null || _closed)
+        {
+            return;
+        }
+
+        if (_passcodeShown)
+        {
+            _clearWidthDip = StatusScreenView.PasscodeWidth(_dots?.Children.Count ?? Passcode.MinLength);
+        }
+        else if (_clearExpanded)
+        {
+            _clear.Body.Measure(new Windows.Foundation.Size(double.PositiveInfinity, StatusScreenRules.HintHeight));
+            _clearWidthDip = StatusScreenRules.ClearWidthDip(true, _clear.Body.DesiredSize.Width + 1);
+        }
+        else
+        {
+            _clearWidthDip = StatusScreenRules.ClearWidthDip(false, 0);
+        }
+
+        _clearRect = StatusScreenRules.ClearRect(_work, Scale, _clearWidthDip);
+        _clearWindow.AppWindow.MoveAndResize(
+            HudFrame.WithFrame(_clearWindow, new RectInt32(_clearRect.X, _clearRect.Y, _clearRect.Width, _clearRect.Height)));
+    }
+
+    /// <summary>胶囊窗自己收的按下（鼠标没拦着时）：左键 = 按在胶囊正中（一定落在 HintHit 里），抓住指针等松开；别的键算一次触碰。</summary>
+    private void OnClearPressed(object sender, PointerRoutedEventArgs args)
+    {
+        args.Handled = true;
+        if (!args.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
+        {
+            OnPointer?.Invoke(new StatusInput(StatusInputKind.Touch));
+            return;
+        }
+
+        _clearPressing = true;
+        (sender as UIElement)?.CapturePointer(args.Pointer);
+        OnPointer?.Invoke(new StatusInput(
+            StatusInputKind.LeftDown, X: _clearRect.X + _clearRect.Width / 2, Y: _clearRect.Y + _clearRect.Height / 2));
+    }
+
+    private void ClearReleased()
+    {
+        if (!_clearPressing)
+        {
+            return;
+        }
+
+        _clearPressing = false;
+        OnPointer?.Invoke(new StatusInput(StatusInputKind.LeftUp));
+    }
+
+    private void PresentSurface(bool key, string? footer, PixelRect? growFrom)
     {
         var window = BareWindow(frame: false);
         _surface = window;
@@ -148,7 +252,7 @@ internal sealed unsafe partial class StatusScreenPanel
         }
     }
 
-    private void PresentDim(bool key, string footer, PixelRect? growFrom)
+    private void PresentDim(bool key, string? footer, PixelRect? growFrom)
     {
         // 从卡片长出来的：压暗层露面之前裁成卡片那一块、马上开始长（底板那扇小窗照常出场，R107）
         Growth? growth = null;
@@ -222,7 +326,7 @@ internal sealed unsafe partial class StatusScreenPanel
     /// <summary>进入时读一遍（mac Island.announce）。</summary>
     public void Announce(string text)
     {
-        var element = (FrameworkElement?)_surfaceRoot ?? _plateContent;
+        var element = (FrameworkElement?)_surfaceRoot ?? _plateContent ?? _clear?.Root;
         if (element is null)
         {
             return;
@@ -269,9 +373,21 @@ internal sealed unsafe partial class StatusScreenPanel
         }
     }
 
-    /// <summary>挡下一次触碰：标题晃一下，动画开着时表情甩一下。</summary>
+    /// <summary>挡下一次触碰：标题晃一下，动画开着时表情甩一下。不遮屏是胶囊里的东西整个晃。</summary>
     public void Shake()
     {
+        if (_clear is { } clear)
+        {
+            // ponytail: 收着时窗口只有 40 宽，晃的那几点（±7）被窗边裁掉一点；看着别扭就只甩表情、去掉这一行
+            Motion.Shake(clear.Body);
+            if (_animates)
+            {
+                Motion.Swing(clear.Emoji);
+            }
+
+            return;
+        }
+
         if (_column is null)
         {
             return;
@@ -287,7 +403,11 @@ internal sealed unsafe partial class StatusScreenPanel
     /// <summary>每秒把这几扇窗再提到最上面（任务栏、别的置顶窗口会自己往上冒）。</summary>
     public void RaiseAll()
     {
-        foreach (var hwnd in new[] { Handle(_surface), _scrim, Handle(_plate), _hintShown || _passcodeShown ? Handle(_capsuleWindow) : IntPtr.Zero })
+        foreach (var hwnd in new[]
+                 {
+                     Handle(_surface), _scrim, Handle(_plate), _hintShown || _passcodeShown ? Handle(_capsuleWindow) : IntPtr.Zero,
+                     Handle(_clearWindow),
+                 })
         {
             if (hwnd != IntPtr.Zero)
             {
@@ -296,20 +416,32 @@ internal sealed unsafe partial class StatusScreenPanel
         }
     }
 
-    /// <summary>退出提示浮出 / 收起；holding：进度环 2 秒线性走满（取消就回到 0）。</summary>
+    /// <summary>退出提示浮出 / 收起；holding：进度环 2 秒线性走满（取消就回到 0）。不遮屏：提示浮着、按住时胶囊展开，平时收着。</summary>
     public void SetHint(bool shown, bool holding)
     {
-        if (shown && _hint is null)
+        if (_clear is not null)
         {
-            var (content, ring) = StatusScreenView.HintContent();
-            _ring = ring;
-            _hint = HostCapsule(content, StatusScreenRules.HintWidth);
+            if ((shown || holding) != _clearExpanded)
+            {
+                _clearExpanded = shown || holding;
+                StatusScreenView.ExpandClear(_clear, _clearExpanded);
+                PlaceClear();
+            }
         }
-
-        if (_hint is not null && shown != _hintShown)
+        else
         {
-            _hintShown = shown;
-            ShowCapsule(_hint, shown, StatusScreenRules.HintWidth);
+            if (shown && _hint is null)
+            {
+                var (content, ring) = StatusScreenView.HintContent();
+                _ring = ring;
+                _hint = HostCapsule(content, StatusScreenRules.HintWidth);
+            }
+
+            if (_hint is not null && shown != _hintShown)
+            {
+                _hintShown = shown;
+                ShowCapsule(_hint, shown, StatusScreenRules.HintWidth);
+            }
         }
 
         // 进度环只在「按住」开始 / 结束时动：会话每次刷新都会调到这里，别把走到一半的环拉回 0。
@@ -349,7 +481,7 @@ internal sealed unsafe partial class StatusScreenPanel
             if (_passcode is not null && _passcodeShown)
             {
                 _passcodeShown = false;
-                ShowCapsule(_passcode, false, StatusScreenView.PasscodeWidth(_dots?.Children.Count ?? 4));
+                ShowPrompt(_passcode, false, StatusScreenView.PasscodeWidth(_dots?.Children.Count ?? 4));
             }
 
             return;
@@ -375,8 +507,35 @@ internal sealed unsafe partial class StatusScreenPanel
         if (!_passcodeShown)
         {
             _passcodeShown = true;
-            ShowCapsule(_passcode, true, width);
+            ShowPrompt(_passcode, true, width);
         }
+    }
+
+    /// <summary>密码框出来 / 收起：不遮屏在胶囊那扇窗里和胶囊对换（窗口跟着换大小），别的样式同退出提示（ShowCapsule）。</summary>
+    private void ShowPrompt(Border prompt, bool shown, double width)
+    {
+        if (_clear is null)
+        {
+            ShowCapsule(prompt, shown, width);
+            return;
+        }
+
+        // 外壳由 DWM 画：密码框自己的底和圆角去掉（同透出的那扇小窗）
+        _clear.Root.Children.Clear();
+        if (shown)
+        {
+            prompt.Visibility = Visibility.Visible;
+            prompt.Background = null;
+            prompt.BorderThickness = new Thickness(0);
+            _clear.Root.Children.Add(prompt);
+            Motion.Entrance(prompt, MotionCurve.Glide, rise: -8);
+        }
+        else
+        {
+            _clear.Root.Children.Add(_clear.Body);
+        }
+
+        PlaceClear();
     }
 
     /// <summary>
@@ -500,6 +659,7 @@ internal sealed unsafe partial class StatusScreenPanel
         _surface?.AppWindow.Hide();
         _plate?.AppWindow.Hide();
         _capsuleWindow?.AppWindow.Hide();
+        _clearWindow?.AppWindow.Hide();
         if (_scrim != IntPtr.Zero)
         {
             ShowWindow(_scrim, 0 /* SW_HIDE */);
@@ -516,7 +676,7 @@ internal sealed unsafe partial class StatusScreenPanel
 
         _closed = true;
         _ringStory?.Stop();
-        foreach (var window in new[] { _surface, _plate, _capsuleWindow })
+        foreach (var window in new[] { _surface, _plate, _capsuleWindow, _clearWindow })
         {
             try
             {
@@ -528,7 +688,7 @@ internal sealed unsafe partial class StatusScreenPanel
             }
         }
 
-        _surface = _plate = _capsuleWindow = null;
+        _surface = _plate = _capsuleWindow = _clearWindow = null;
         if (_scrim != IntPtr.Zero)
         {
             DestroyWindow(_scrim);
@@ -582,13 +742,26 @@ internal sealed unsafe partial class StatusScreenPanel
 
     /// <summary>
     /// 自检（--status-screen-probe，issue #38）：熄屏 / 告示那扇整屏窗的窗口矩形、客户区是不是正好这块屏（fits）。
-    /// 透出样式没有整屏的 WinUI 窗（压暗层是没边框的 Win32 弹出窗），返回 null。
+    /// 透出样式没有整屏的 WinUI 窗（压暗层是没边框的 Win32 弹出窗），返回 null。不遮屏写胶囊：客户区该在的地方（expected）和窗口矩形
+    /// （带 DWM 细边框，两边只差这一圈）。
     /// </summary>
     internal string? FrameReport()
     {
-        var hwnd = Handle(_surface);
         WinRect window;
         WinRect client;
+        if (_clearWindow is not null)
+        {
+            if (!GetWindowRect(Handle(_clearWindow), &window))
+            {
+                return "unreadable";
+            }
+
+            var rect = _clearRect;
+            return $"clear work={_work.Left},{_work.Top},{_work.Right},{_work.Bottom} scale={Scale:0.##} width={_clearWidthDip:0.#} " +
+                   $"expected={rect.X},{rect.Y},{rect.Right},{rect.Bottom} window={window.Left},{window.Top},{window.Right},{window.Bottom}";
+        }
+
+        var hwnd = Handle(_surface);
         if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, &window) || !GetClientRect(hwnd, &client))
         {
             return hwnd == IntPtr.Zero ? null : "unreadable";

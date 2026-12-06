@@ -5,6 +5,9 @@
 // 入口：托盘、主界面、启动器直接 Enter；全局快捷键默认先出选状态的面板（StatusPicker），设置里开了「直接进入」就进排在最前面的那个。
 // 退出之后拦截留到按着的键松开才撤（最多 2 秒），不然按住的 Esc 连发会落进前台程序。
 // 进入后鼠标指针藏起来，挪一下就回来（mac setHiddenUntilMouseMoves；PLAN-v12 第 7 批）。
+// 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317）：每块屏顶上一枚胶囊，不藏指针、不冒眼睛、不从卡片长出来；一进来先展开；「鼠标和触控板也拦」
+// 关着时只拦键盘（InputBlock 不装鼠标钩子），按住胶囊的那一下由胶囊窗自己报上来。在状态屏里点托盘图标退出（RequestExit，Tray）。
+// 关了「显示时间」的告示 / 透出没有那行小字（Z2，mac efca5e46）。
 // **测试和自检绝不能真的进入**：RunProbeAsync 用 InputBlock 的 Probe 模式（只吞带标记的注入事件，真的键盘鼠标照常放行），
 // 只在自检档里、由 --status-screen-probe 打开（ShellRuntime）。
 using System.Runtime.InteropServices;
@@ -162,7 +165,7 @@ internal static partial class StatusScreenHost
         // 密码趁键盘鼠标还没被拦先读好。
         var passcode = probe ? null : LoadPasscode();
         _hold = new ExitHold();
-        if (!InputBlock.Start(OnInput, OnMouseMoved, probe))
+        if (!InputBlock.Start(OnInput, OnMouseMoved, probe, pointer: StatusPresets.StopsPointer(preset)))
         {
             if (!quiet)
             {
@@ -193,7 +196,8 @@ internal static partial class StatusScreenHost
         HidePanels();
         try
         {
-            ArrangePanels(Motion.Reduced ? null : growFrom);
+            // 不遮屏的胶囊不从卡片长出来（mac）
+            ArrangePanels(Motion.Reduced || preset.Style == StatusPresets.Clear ? null : growFrom);
         }
         catch (Exception ex)
         {
@@ -209,6 +213,8 @@ internal static partial class StatusScreenHost
 
         // R74：拿前台没拿到、前台还是提权的程序（以管理员身份运行的终端、安装程序）：普通权限的低级键盘钩子收不到发给它的键，
         // 进去了也挡不住键盘、按住 Esc 也退不出。不进：提醒退成全屏，快捷键进入给一句原因。
+        // ponytail: 不遮屏只拦键盘时，进去之后用鼠标点进以管理员身份运行的窗口，键会漏给它（钩子收不到、前台也抢不回来；mac 是安全输入开着时
+        // 0.3 秒抢回 key）。要堵得让程序带 uiAccess 签名或提权运行，或那时退成连鼠标一起拦。
         if (!probe && ElevatedForeground())
         {
             Log.Warn("status.enter-refused elevated-foreground");
@@ -234,6 +240,12 @@ internal static partial class StatusScreenHost
         }
 
         ScheduleIdlePeek();
+        // 不遮屏：一进来先展开一会儿，说清楚怎么退出（mac）
+        if (preset.Style == StatusPresets.Clear)
+        {
+            RevealHint();
+        }
+
         Panels.FirstOrDefault()?.Announce($"状态屏：{preset.Title}。" + StatusScreenRules.ExitWording(passcode is not null));
         if (!probe)
         {
@@ -242,7 +254,9 @@ internal static partial class StatusScreenHost
             SettingsService.Save();
         }
 
-        Log.Info($"status.enter style={preset.Style} power={preset.Power} auto={preset.AutoEndMinutes} screens={Panels.Count} probe={probe}");
+        Log.Info($"status.enter style={preset.Style} power={preset.Power} auto={preset.AutoEndMinutes} screens={Panels.Count} probe={probe} " +
+                 $"pointer={StatusPresets.StopsPointer(preset)} time={StatusPresets.ShowsClock(preset)}");
+        Tray.Refresh();
         return null;
     }
 
@@ -293,7 +307,7 @@ internal static partial class StatusScreenHost
         for (var index = 0; index < monitors.Count; index++)
         {
             var (bounds, scale) = monitors[index];
-            var panel = new StatusScreenPanel(bounds, scale, preset, _animates, _passcode is not null);
+            var panel = new StatusScreenPanel(bounds, scale, preset, _animates, _passcode is not null) { OnPointer = OnInput };
             Panels.Add(panel);
             panel.Present(key: panel.Contains(cursor.X, cursor.Y), footer, index == growing ? growFrom : null);
         }
@@ -321,12 +335,16 @@ internal static partial class StatusScreenHost
         }
     }
 
-    private static string Footer()
-        => _preset is { } preset
+    /// <summary>告示那一行小字；不显示时间（熄屏、不遮屏、关了「显示时间」）是 null，那一行不要。</summary>
+    private static string? Footer()
+        => _preset is { } preset && StatusPresets.ShowsClock(preset)
             ? StatusScreenRules.Footer(_startedAt.ToString("HH:mm"), _elapsed, preset.AutoEndMinutes)
-            : string.Empty;
+            : null;
 
-    /// <summary>每秒：小字、窗口再提到最上面；跨了分钟时告示挪个位置（防残影）、换一份新钩子（系统万一摘了旧的）。</summary>
+    /// <summary>
+    /// 每秒：小字、窗口再提到最上面；跨了分钟时告示挪个位置（防残影）、换一份新钩子（系统万一摘了旧的）。
+    /// 不显示时间的照旧每秒一拍（mac 一分钟一拍）：这一拍还管拦截的报平安（Heartbeat）和把窗口提到最上面，只是不换小字。
+    /// </summary>
     private static void Tick()
     {
         // 报平安：UI 线程卡住超过 5 秒拦截自己放行（InputBlock.Heartbeat）。
@@ -342,7 +360,11 @@ internal static partial class StatusScreenHost
         var footer = Footer();
         foreach (var panel in Panels)
         {
-            panel.SetFooter(footer);
+            if (footer is not null)
+            {
+                panel.SetFooter(footer);
+            }
+
             panel.RaiseAll();
         }
 
@@ -387,7 +409,8 @@ internal static partial class StatusScreenHost
             return;
         }
 
-        var hints = _showsHint ? Panels.Select(panel => panel.HintHit).ToList() : null;
+        // 不遮屏：胶囊一直在（收着时是表情那一块），按住它就是按住退出提示（mac clearHit）
+        var hints = _showsHint || _preset?.Style == StatusPresets.Clear ? Panels.Select(panel => panel.HintHit).ToList() : null;
         var touched = _hold.Handle(input, now, hints);
         SyncHold();
         if (!touched)
@@ -498,6 +521,17 @@ internal static partial class StatusScreenHost
         Panels.FirstOrDefault()?.Announce("输入密码退出，按 Esc 取消");
     }
 
+    /// <summary>在状态屏里点了托盘图标（mac 菜单栏的「退出「X」」requestExit）：没设密码直接退出，设了的同按住满了——浮出密码框。</summary>
+    public static void RequestExit()
+    {
+        if (!Active || _locked)
+        {
+            return;
+        }
+
+        HoldCompleted();
+    }
+
     /// <summary>密码框开着时：数字、Backspace、Esc 归它，别的不理（不算触碰、不晃）。退出判断只跟着记哪些键还按着。</summary>
     private static void TypePasscode(StatusInput input, long now)
     {
@@ -556,7 +590,10 @@ internal static partial class StatusScreenHost
 
     // ---- 退出提示和眼睛
 
-    /// <summary>退出提示浮出 3 秒（设置里关了就不出，只剩按住 Esc）；告示样式冒眼睛、和它同起同落。密码框开着时都不出。</summary>
+    /// <summary>
+    /// 退出提示浮出 3 秒（设置里关了就不出，只剩按住 Esc）；告示样式冒眼睛、和它同起同落。密码框开着时都不出。
+    /// 不遮屏的胶囊就是提示：设置里关了也照样展开（不然屏幕上什么都看不出来，mac 同）。
+    /// </summary>
     private static void RevealHint()
     {
         if (_asking || _preset is not { } preset)
@@ -564,7 +601,7 @@ internal static partial class StatusScreenHost
             return;
         }
 
-        var hint = SettingsService.Current.StatusScreenExitHint;
+        var hint = preset.Style == StatusPresets.Clear || SettingsService.Current.StatusScreenExitHint;
         var eyes = StatusScreenRules.Peeks(preset.Style, _animates);
         if (!hint && !eyes)
         {
@@ -739,6 +776,7 @@ internal static partial class StatusScreenHost
         }
 
         Active = false;
+        Tray.Refresh();
         _lockPoll?.Stop();
         var seconds = (int)((Environment.TickCount64 - _startedTick) / 1000);
         foreach (var timer in new[] { _tickTimer, _autoEndTimer, _holdTimer, _hintTimer, _promptTimer, _peekTimer })
@@ -757,6 +795,12 @@ internal static partial class StatusScreenHost
 
         Panels.Clear();
         RevealCursor();
+        // 鼠标没拦着时用鼠标按住胶囊退出的：胶囊窗关了、钩子又不收鼠标，那一下松开谁都收不到，不等它（mac 同）
+        if (!StatusPresets.StopsPointer(preset))
+        {
+            _hold.Handle(new StatusInput(StatusInputKind.LeftUp), Environment.TickCount64);
+        }
+
         // 按着的键（按住退出的 Esc / 左键）还没松：拦截留到松开，最多 2 秒；App 要退出、没有键按着就当场撤。
         if (reason == StatusExitReason.Quit || !_hold.IsAnythingDown(Environment.TickCount64))
         {
@@ -812,9 +856,10 @@ internal static partial class StatusScreenHost
     public const string ProbeArgument = "--status-screen-probe=";
 
     /// <summary>
-    /// 自检（自检档，--status-screen-probe=&lt;目录&gt;）：三种样式各进一次 Probe 模式（只吞带标记的注入事件，真的键盘鼠标照常放行），
+    /// 自检（自检档，--status-screen-probe=&lt;目录&gt;）：自带的几个状态各进一次 Probe 模式（只吞带标记的注入事件，真的键盘鼠标照常放行），
     /// 每次：截各屏的窗口 → 发一个带标记的 A（看有没有被吞、标题晃）→ 浮出退出提示再截 → 发带标记的 Esc 按住 2.3 秒（看会不会退出）。
-    /// 屏幕会被盖住约 15 秒、前台被拿走，跑之前跟用户说一声；结果写日志 status.probe-*，图存进目录。
+    /// 不遮屏（清洁键盘，只装键盘钩子）多等 3.5 秒截一张收着的；最后再进一次清洁键盘、调 RequestExit（托盘图标那条路）看退没退出。
+    /// 屏幕会被盖住约 25 秒、前台被拿走，跑之前跟用户说一声；结果写日志 status.probe-*，图存进目录。
     /// </summary>
     public static async Task RunProbeAsync(string directory)
     {
@@ -843,6 +888,21 @@ internal static partial class StatusScreenHost
             await Task.Delay(300);
             Log.Info($"status.probe-key style={preset.Style} swallowed={InputBlock.Swallowed} touches={_touches} active={Active}");
             await SnapAsync(directory, preset.Style + "-touched");
+            if (preset.Style == StatusPresets.Clear)
+            {
+                // 3 秒没人碰收起：缩成只剩表情的小方块，还在正中
+                await Task.Delay(3500);
+                for (var index = 0; index < Panels.Count; index++)
+                {
+                    if (Panels[index].FrameReport() is { } frame)
+                    {
+                        Log.Info($"status.probe-frame style={preset.Style} collapsed screen={index} {frame}");
+                    }
+                }
+
+                await SnapAsync(directory, preset.Style + "-collapsed");
+            }
+
             InputBlock.SendProbeKey(0x1B, down: true, up: false);
             await Task.Delay(2300);
             Log.Info($"status.probe-hold style={preset.Style} active-after-hold={Active}");
@@ -850,6 +910,18 @@ internal static partial class StatusScreenHost
             await Task.Delay(800);
             Exit(StatusExitReason.Held);
             await Task.Delay(500);
+        }
+
+        // 点托盘图标退出（RequestExit）：自检没有密码，当场退出
+        var keys = StatusPresets.BuiltIn().First(item => item.Style == StatusPresets.Clear);
+        Enter(keys, probe: true);
+        if (Active)
+        {
+            await Task.Delay(800);
+            RequestExit();
+            await Task.Delay(300);
+            Log.Info($"status.probe-tray-exit active-after={Active}");
+            Exit(StatusExitReason.Held);
         }
 
         Log.Info("status.probe-done");
@@ -880,6 +952,12 @@ internal static partial class StatusScreenHost
     /// </summary>
     private static void HideCursor()
     {
+        // 不遮屏不藏：屏幕上的东西还要看、要点（mac hideCursor）
+        if (_preset?.Style == StatusPresets.Clear)
+        {
+            return;
+        }
+
         if (!_cursorHidden)
         {
             ShowCursor(false);

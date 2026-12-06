@@ -5,7 +5,7 @@
 // - Passcode：退出密码（4–8 位数字）。数字按键位认（扫描码：主键盘那一排和小键盘；不看输入法、键盘布局、NumLock 和 Shift——
 //   键盘被拦着的时候换不了输入法，认字符的话布局一变就再也输不对），打满位数当场比；Backspace 删一位，Esc 取消；
 //   同一个键 50 ms 内的第二次按下当成同一下；每错满 5 次收起，要重新按住两秒。
-// - StatusScreenRules：小字、结束时的一句话、防残影、眼睛探头、字号、提示的位置。
+// - StatusScreenRules：小字、结束时的一句话、防残影、眼睛探头、字号、提示的位置、不遮屏的胶囊（PLAN-v29 Z1）。
 // 时刻都是注入的毫秒（Environment.TickCount64）；坐标是物理像素、原点左上。
 namespace KittyTools.Core;
 
@@ -476,6 +476,22 @@ public static class StatusScreenRules
         var slop = MonitorLayout.Pixels(HintSlop, scale);
         return new PixelRect(hint.X - slop, hint.Y - slop, hint.Width + 2 * slop, hint.Height + 2 * slop);
     }
+
+    /// <summary>不遮屏的胶囊（PLAN-v29 Z1，mac StatusScreen.clearSize / clearGap）最宽多少（DIP；高同退出提示 40）、离工作区顶边多远。</summary>
+    public const double ClearWidth = 420;
+
+    public const double ClearGap = 8;
+
+    /// <summary>胶囊这一刻多宽（DIP）：收着 = 高（只剩表情的小方块）；展开 = 内容量出来的宽，夹在 40–420（放不下的标题截掉）。</summary>
+    public static double ClearWidthDip(bool expanded, double contentDip)
+        => expanded ? Math.Clamp(contentDip, HintHeight, ClearWidth) : HintHeight;
+
+    /// <summary>
+    /// 胶囊在一块屏上的范围（物理像素）：工作区顶边正中往下 8（任务栏放在顶上时自然在它下面；mac 菜单栏 / 刘海下面 8）。
+    /// 窗口的客户区就摆在这里，按住胶囊退出认的也是它（mac clearHit：只认看得见的那一块）。
+    /// </summary>
+    public static PixelRect ClearRect(WorkArea work, double scale, double widthDip)
+        => MonitorLayout.NoticeTop(work, scale, widthDip, HintHeight, ClearGap);
 
     /// <summary>
     /// 眼睛探出来之后在一块屏上的左上角（DIP，屏幕左上为原点）：贴着那条边，两成在屏幕外；沿着边从这个角到那个角，整只都在这条边上。

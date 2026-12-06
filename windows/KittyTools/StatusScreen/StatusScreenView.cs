@@ -6,6 +6,8 @@
 // 出场（PlayEntrance，状态屏和全屏提醒共用）：表情落下弹一下、标题逐字浮现（StatusEntrance 的时间表，每个字各自从下面浮上来、
 // 从放大一点收到原样、淡入，R107）、说明和小字随后淡入；小字是 TickerText（整行排一次再切开，变了的数字滚过去）。
 // mac 的每个字还从模糊 8 变清楚：WinUI 给一块元素加模糊要离屏表面 + 效果画刷（每个字一份），这里用放大 1.12 收回来逼近那种「散开」的样子。
+// 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317 的 clearCapsule）：顶上一枚胶囊（ClearContent）——表情 22 + 外面一圈 30 的进度环、标题、
+// 「按住 Esc 退出」；收着只剩表情。告示 / 透出那行小字按状态的「显示时间」显示不显示（Z2，mac efca5e46）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -351,6 +353,99 @@ internal static class StatusScreenView
         return new Column { Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, Detail = detail, Footer = footerText };
     }
 
+    /// <summary>不遮屏的胶囊里要单独动的几块（PLAN-v29 Z1）。</summary>
+    internal sealed class ClearParts
+    {
+        /// <summary>窗口的内容：HUD 底色铺满整扇窗（设了退出密码、按住满了时里面换成密码框）。</summary>
+        public required Grid Root { get; init; }
+
+        /// <summary>表情 ｜ 标题 ｜ 那句，三列：被碰时晃的、入场的是它。</summary>
+        public required Grid Body { get; init; }
+
+        public required FrameworkElement Emoji { get; init; }
+
+        /// <summary>表情外面一圈 30 的进度环（品牌粉，没有底圈）：按住时 2 秒走满。</summary>
+        public required ProgressRing Ring { get; init; }
+
+        public required TextBlock Title { get; init; }
+
+        public required StackPanel Hint { get; init; }
+    }
+
+    /// <summary>
+    /// 不遮屏的胶囊（mac clearCapsule）：表情 22（会动；没选表情的画功能色块）+ 外面一圈 30 的进度环 ｜ 标题 13 半粗（占剩下的、放不下截掉）｜
+    /// 「按住 [Esc] 退出」（次要色，高对比度时主文字色）。高 40，展开时左右各 12、收着各 5（只剩表情，40 × 40）。新建的是收着的。
+    /// </summary>
+    public static ClearParts ClearContent(StatusPreset preset, bool animated)
+    {
+        FrameworkElement emoji = preset.Symbol.Length > 0
+            ? StatusEmoji.Create(preset.Symbol, 22, animated)
+            : KindTile.Create("statusScreen", "\uE8E4", 22);
+        emoji.HorizontalAlignment = HorizontalAlignment.Center;
+        emoji.VerticalAlignment = VerticalAlignment.Center;
+        var ring = new ProgressRing
+        {
+            IsIndeterminate = false,
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            Width = 30,
+            Height = 30,
+            Foreground = new SolidColorBrush(Theme.BrandPink),
+            Background = new SolidColorBrush(Colors.Transparent),
+            IsHitTestVisible = false,
+        };
+        var badge = new Grid { Width = 30, Height = 30, VerticalAlignment = VerticalAlignment.Center };
+        badge.Children.Add(emoji);
+        badge.Children.Add(ring);
+        var title = new TextBlock
+        {
+            Text = preset.Title,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(HudText),
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        var minor = StatusScreenPanel.HighContrast() ? HudText : HudSecondary;
+        var hint = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(8, 0, 0, 0),
+        };
+        hint.Children.Add(Label("按住", minor));
+        hint.Children.Add(KeyCap.Create("Esc"));
+        hint.Children.Add(Label("退出", minor));
+        // 列间距不用 ColumnSpacing（收着时标题、那句藏起来，间距还在）：标题、那句各自左边留 8
+        var body = new Grid { Height = StatusScreenRules.HintHeight };
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(title, 1);
+        Grid.SetColumn(hint, 2);
+        body.Children.Add(badge);
+        body.Children.Add(title);
+        body.Children.Add(hint);
+        var root = new Grid { Background = new SolidColorBrush(HudFill), RequestedTheme = ElementTheme.Dark };
+        root.Children.Add(body);
+        var parts = new ClearParts { Root = root, Body = body, Emoji = emoji, Ring = ring, Title = title, Hint = hint };
+        ExpandClear(parts, false);
+        return parts;
+    }
+
+    /// <summary>展开（表情 + 标题 + 那句）/ 收着（只剩表情）。窗口大小由面板跟着换（StatusScreenPanel.PlaceClear）。</summary>
+    public static void ExpandClear(ClearParts parts, bool expanded)
+    {
+        parts.Title.Visibility = parts.Hint.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        var side = expanded ? 12 : 5;
+        parts.Body.Padding = new Thickness(side, 0, side, 0);
+    }
+
     /// <summary>透出样式垫在那一列下面的 HUD 底板内边距：横 标题 × 0.7、纵 × 0.55（不垫的话说明和后面窗口里的字叠在一起）。</summary>
     public static Thickness PlatePadding(double title) => new(title * 0.7, title * 0.55, title * 0.7, title * 0.55);
 
@@ -436,40 +531,56 @@ internal static class StatusScreenView
 
     /// <summary>
     /// 缩小的预览（设置里改一个状态、选状态的面板的卡片）：一块 1440 × 900 的假屏幕按真画面排、整体缩到 width × height；
-    /// 熄屏是纯黑（靠标题认），透出是一张假桌面压暗再垫底板。animated：表情播动画（设置里的详情页，REVIEW G9）；选状态的面板里静止。
+    /// 熄屏是纯黑（靠标题认），透出是一张假桌面压暗再垫底板，不遮屏是假桌面（不压暗）+ 顶边往下 8 一枚展开的胶囊；关了「显示时间」的没有小字。
+    /// animated：表情播动画（设置里的详情页，REVIEW G9）；选状态的面板里静止。
     /// </summary>
     public static FrameworkElement Preview(StatusPreset preset, double width, double height, bool animated = false)
     {
         const double screenWidth = 1440;
         const double screenHeight = 900;
         var screen = new Grid { Width = screenWidth, Height = screenHeight, Background = new SolidColorBrush(Colors.Black) };
-        if (preset.Style != StatusPresets.Blackout)
+        if (preset.Style is StatusPresets.Dim or StatusPresets.Clear)
         {
-            if (preset.Style == StatusPresets.Dim)
+            // 假桌面：几块浅一点的「窗口」；透出再整屏压暗。
+            screen.Background = new SolidColorBrush(ColorHelper.FromArgb(255, 70, 92, 120));
+            foreach (var (x, y, w, h) in new[] { (120.0, 110.0, 620.0, 420.0), (640.0, 300.0, 680.0, 470.0) })
             {
-                // 假桌面：几块浅一点的「窗口」，再整屏压暗。
-                screen.Background = new SolidColorBrush(ColorHelper.FromArgb(255, 70, 92, 120));
-                foreach (var (x, y, w, h) in new[] { (120.0, 110.0, 620.0, 420.0), (640.0, 300.0, 680.0, 470.0) })
+                screen.Children.Add(new Border
                 {
-                    screen.Children.Add(new Border
-                    {
-                        Width = w,
-                        Height = h,
-                        HorizontalAlignment = HorizontalAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Top,
-                        Margin = new Thickness(x, y, 0, 0),
-                        CornerRadius = new CornerRadius(16),
-                        Background = new SolidColorBrush(ColorHelper.FromArgb(255, 236, 236, 236)),
-                    });
-                }
-
-                screen.Children.Add(new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(ScrimAlpha(false), 0, 0, 0)) });
+                    Width = w,
+                    Height = h,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(x, y, 0, 0),
+                    CornerRadius = new CornerRadius(16),
+                    Background = new SolidColorBrush(ColorHelper.FromArgb(255, 236, 236, 236)),
+                });
             }
 
+            if (preset.Style == StatusPresets.Dim)
+            {
+                screen.Children.Add(new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(ScrimAlpha(false), 0, 0, 0)) });
+            }
+        }
+
+        if (preset.Style == StatusPresets.Clear)
+        {
+            // 不遮屏：顶边正中往下 8 一枚展开的胶囊（看得出上面写什么，同 mac 预览）
+            var capsule = ClearContent(preset, animated);
+            ExpandClear(capsule, true);
+            capsule.Root.HorizontalAlignment = HorizontalAlignment.Center;
+            capsule.Root.VerticalAlignment = VerticalAlignment.Top;
+            capsule.Root.MaxWidth = StatusScreenRules.ClearWidth;
+            capsule.Root.CornerRadius = new CornerRadius(8);
+            capsule.Root.Margin = new Thickness(0, StatusScreenRules.ClearGap, 0, 0);
+            screen.Children.Add(capsule.Root);
+        }
+        else if (preset.Style != StatusPresets.Blackout)
+        {
             var title = StatusScreenRules.TitleSize(screenHeight);
             var column = BuildColumn(
                 preset, title, screenWidth * 0.8, animated: animated,
-                StatusScreenRules.Footer(DateTime.Now.ToString("HH:mm"), 0, preset.AutoEndMinutes));
+                StatusPresets.ShowsClock(preset) ? StatusScreenRules.Footer(DateTime.Now.ToString("HH:mm"), 0, preset.AutoEndMinutes) : null);
             if (preset.Style == StatusPresets.Dim)
             {
                 screen.Children.Add(new Border
@@ -493,12 +604,12 @@ internal static class StatusScreenView
         return new Border { Width = width, Height = height, CornerRadius = new CornerRadius(8), Child = view };
     }
 
-    private static TextBlock Label(string text) => new()
+    private static TextBlock Label(string text, Color? color = null) => new()
     {
         Text = text,
         FontSize = 13,
         FontWeight = FontWeights.Medium,
-        Foreground = new SolidColorBrush(HudText),
+        Foreground = new SolidColorBrush(color ?? HudText),
         VerticalAlignment = VerticalAlignment.Center,
     };
 }

@@ -649,6 +649,7 @@ internal static class ShortcutsSheet
             new("Esc", "Ctrl+W", "收起选状态的面板"),
             new("Esc", "进入之后按住 2 秒：退出（设了退出密码时接着输密码）"),
             new(Array.Empty<string>(), "进入之后：动一下鼠标，再用鼠标按住屏幕底部的提示 2 秒，也能退出"),
+            new(Array.Empty<string>(), "不遮屏时：用鼠标按住屏幕顶上的胶囊 2 秒，或点托盘图标"),
             new("0–9", "设了退出密码时：输密码（主键盘那一排和小键盘都行），Backspace 删一位，Esc 不输了"),
         }),
 

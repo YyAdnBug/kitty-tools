@@ -359,6 +359,35 @@ public sealed class StatusScreenTests
     }
 
     [TestMethod]
+    public void ClearCapsule_TopOfWorkAreaAndWhatLoads()
+    {
+        // PLAN-v29 Z1（mac clearStyleSession）：150% 的 1920 × 1080 屏、任务栏在底下（工作区高 1548）：展开 420 × 40 DIP，工作区顶边正中往下 8。
+        var work = new WorkArea(0, 0, 2880, 1548);
+        var expanded = StatusScreenRules.ClearRect(work, 1.5, StatusScreenRules.ClearWidth);
+        Assert.AreEqual(new PixelRect(1125, 12, 630, 60), expanded);
+        // 收着：只剩表情的 40 × 40，还在正中（按住它认的就是这一块）
+        var collapsed = StatusScreenRules.ClearRect(work, 1.5, StatusScreenRules.ClearWidthDip(expanded: false, 300));
+        Assert.AreEqual(new PixelRect(1410, 12, 60, 60), collapsed);
+        Assert.AreEqual(expanded.X + expanded.Width / 2, collapsed.X + collapsed.Width / 2);
+        // 任务栏在顶上：在它下面
+        Assert.AreEqual(new PixelRect(1125, 84, 630, 60), StatusScreenRules.ClearRect(new WorkArea(0, 72, 2880, 1620), 1.5, 420));
+        // 右边第二块屏（100%）：在那块屏的正中
+        Assert.AreEqual(new PixelRect(3690, 8, 300, 40), StatusScreenRules.ClearRect(new WorkArea(2880, 0, 4800, 1032), 1, 300));
+        // 宽度：展开夹在 40–420，收着一直是 40
+        Assert.AreEqual(420, StatusScreenRules.ClearWidthDip(true, 600));
+        Assert.AreEqual(40, StatusScreenRules.ClearWidthDip(true, 12));
+        Assert.AreEqual(250.5, StatusScreenRules.ClearWidthDip(true, 250.5));
+        Assert.AreEqual(40, StatusScreenRules.ClearWidthDip(false, 300));
+
+        // 不冒眼睛、只加载自己的表情；动画不做时一个都不加载
+        var keys = StatusPresets.BuiltIn()[3];
+        Assert.AreEqual(StatusPresets.Clear, keys.Style);
+        Assert.IsFalse(StatusScreenRules.Peeks(StatusPresets.Clear, true));
+        CollectionAssert.AreEqual(new[] { "glowing-star" }, StatusScreenRules.EmojiToLoad(keys, true).ToList());
+        Assert.AreEqual(0, StatusScreenRules.EmojiToLoad(keys, false).Count);
+    }
+
+    [TestMethod]
     public void RandomPeek_NeverSameEdgeTwiceAndClearsTheHint()
     {
         var random = new Random(7);

@@ -113,7 +113,7 @@ internal sealed partial class SettingsWindow
         // 退出
         _content.Children.Add(SettingsUi.Section("退出"));
         AddShortcutsRow("statusScreen", "怎么退出",
-            "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒。到了自动结束的时间、解锁电脑回来时，也会结束。");
+            "按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点托盘图标）。到了自动结束的时间、解锁电脑回来时，也会结束。");
         Anchor("statusScreen.exitHint", AddToggle("有人碰键盘或鼠标时显示怎么退出", "关掉后只能按住 Esc 两秒退出",
             settings.StatusScreenExitHint,
             isOn =>
@@ -215,6 +215,27 @@ internal sealed partial class SettingsWindow
         var styles = SettingsUi.Choice("样式", StatusPresets.Styles.Select(StatusPresets.StyleTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.Styles, draft.Style)));
         var styleNote = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText() };
+        // PLAN-v29 Z1 Z2（mac StatusPresetDetail）：「鼠标和触控板也拦」只在不遮屏时出现，「显示时间」只在告示、透出时出现（同提醒详情「全天」的写法）
+        var blocksPointer = new ToggleSwitch { Header = "鼠标和触控板也拦", IsOn = draft.BlocksPointer };
+        var showsTime = new ToggleSwitch
+        {
+            Header = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = "显示时间" },
+                    new TextBlock
+                    {
+                        Text = "几点开始、过了多久；定了自动结束的是还剩多久",
+                        FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                        Foreground = Theme.SecondaryText(),
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                },
+            },
+            IsOn = draft.ShowsTime,
+        };
+        AutomationProperties.SetName(showsTime, "显示时间");
         var powers = SettingsUi.Choice("电源", StatusPresets.Powers.Select(StatusPresets.PowerTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.Powers, draft.Power)));
         // 样式、电源同 mac 的分段，自动结束同 mac 的横排单选
@@ -281,7 +302,7 @@ internal sealed partial class SettingsWindow
 
         AddDetailSection(null, title, detail, SettingsUi.Footnote($"标题最多 {StatusPresets.MaxTitle} 个字，说明最多 {StatusPresets.MaxDetail} 个字。"));
         AddDetailSection("图标", iconRow);
-        AddDetailSection("样式", styles.View, styleNote, previewHost);
+        AddDetailSection("样式", styles.View, styleNote, blocksPointer, showsTime, previewHost);
         AddDetailSection("电源与结束", powers.View, ends.View,
             SettingsUi.Footnote("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。"));
         if (canDelete)
@@ -302,7 +323,11 @@ internal sealed partial class SettingsWindow
             draft.Style = StatusPresets.Styles[Math.Max(0, styles.SelectedIndex)];
             draft.Power = StatusPresets.Powers[Math.Max(0, powers.SelectedIndex)];
             draft.AutoEndMinutes = StatusPresets.AutoEndChoices[Math.Max(0, ends.SelectedIndex)];
-            styleNote.Text = StatusPresets.StyleExplanation(draft.Style);
+            draft.BlocksPointer = blocksPointer.IsOn;
+            draft.ShowsTime = showsTime.IsOn;
+            blocksPointer.Visibility = draft.Style == StatusPresets.Clear ? Visibility.Visible : Visibility.Collapsed;
+            showsTime.Visibility = StatusPresets.HasClock(draft.Style) ? Visibility.Visible : Visibility.Collapsed;
+            styleNote.Text = StatusPresets.StyleExplanation(draft);
             // 预览里表情也动（G9；减弱动态效果时静止）
             previewHost.Child = StatusScreenView.Preview(draft, 288, 180, animated: !Motion.Reduced);
 
@@ -347,6 +372,8 @@ internal sealed partial class SettingsWindow
         styles.SelectionChanged += (_, _) => Refresh();
         powers.SelectionChanged += (_, _) => Refresh();
         ends.SelectionChanged += (_, _) => Refresh();
+        blocksPointer.Toggled += (_, _) => Refresh();
+        showsTime.Toggled += (_, _) => Refresh();
         SelectIcon(draft.Symbol);
         ready = true;
     }

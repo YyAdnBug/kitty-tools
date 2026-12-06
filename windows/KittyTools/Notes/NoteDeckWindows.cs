@@ -1365,12 +1365,13 @@ internal static unsafe partial class NoteDeckTiny
     private const uint WmGetMinMaxInfo = 0x0024;
     private const uint WmNcCalcSize = 0x0083;
 
-    public static void Allow(IntPtr hwnd) => SetWindowSubclass(hwnd, &Proc, 1, 0);
+    /// <param name="frameless">false：只放开最小宽，系统的细边框和圆角留着（状态屏不遮屏的胶囊，HudFrame 的窗）。</param>
+    public static void Allow(IntPtr hwnd, bool frameless = true) => SetWindowSubclass(hwnd, &Proc, 1, frameless ? 1u : 0u);
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
     private static IntPtr Proc(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
-        if (message == WmNcCalcSize && wParam != IntPtr.Zero)
+        if (message == WmNcCalcSize && wParam != IntPtr.Zero && data != UIntPtr.Zero)
         {
             // 建议的窗口矩形原样当客户区：没有任何边框
             return IntPtr.Zero;
