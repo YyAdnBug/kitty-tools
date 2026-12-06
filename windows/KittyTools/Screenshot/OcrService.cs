@@ -53,7 +53,7 @@ internal static class OcrService
         bool joined = true,
         string separator = "\n")
     {
-        var engine = PickEngine() ?? throw new InvalidOperationException("没装可用的识字组件");
+        var engine = PickEngine() ?? throw new InvalidOperationException(T("没装可用的识字组件"));
         var maximum = (int)OcrEngine.MaxImageDimension;
         var (pixels, scaledWidth, scaledHeight) = Fit(bgra, width, height, maximum);
         var result = await RecognizeOnceAsync(engine, pixels, scaledWidth, scaledHeight);
@@ -136,7 +136,7 @@ internal static class OcrService
             ClipboardService.Instance?.Store.RecordOwnText(text);
         }
 
-        NoticeHost.Show("已复制二维码", Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Normal);
+        NoticeHost.Show(T("已复制二维码"), Excerpt(text.Replace('\n', ' ').Trim(), 30), NoticeTone.Normal);
         return true;
     }
 

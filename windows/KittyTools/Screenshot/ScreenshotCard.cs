@@ -180,7 +180,7 @@ internal sealed partial class ScreenshotCard : Window
         presenter.SetBorderAndTitleBar(true, false);
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
-        Title = Paths.ProductName + (file is null ? " 截图" : " 录制");
+        Title = file is null ? T("{0} 截图", Paths.ProductName) : T("{0} 录制", Paths.ProductName);
 
         // 窗口留着系统的细边框（圆角和阴影靠它），客户区比窗口小一圈：按客户区算卡片，
         // 再把边框加回窗口尺寸。原来直接按窗口尺寸排，图和按钮被挤出底边一截。
@@ -370,19 +370,19 @@ internal sealed partial class ScreenshotCard : Window
         };
         if (_file is null)
         {
-            center.Children.Add(HudButton(Glyphs.Copy, "拷贝", withText, () => _ = CopyAsync()));
-            center.Children.Add(HudButton(Glyphs.Save, "存储", withText, () => _ = SaveAsync()));
+            center.Children.Add(HudButton(Glyphs.Copy, T("拷贝"), withText, () => _ = CopyAsync()));
+            center.Children.Add(HudButton(Glyphs.Save, T("存储"), withText, () => _ = SaveAsync()));
             // 截完马上想补个箭头（PLAN-v11 F4，mac X7）：以前得打开截图历史找到它再双击。历史关着时没这个钮。
             if (ShotHistory.IsOn)
             {
-                center.Children.Add(HudButton(Glyphs.Edit, "改标注", false, EditAnnotations));
+                center.Children.Add(HudButton(Glyphs.Edit, T("改标注"), false, EditAnnotations));
             }
         }
         else
         {
             // 录制卡（R1）：拷贝文件、打开；别的在右键里。
-            center.Children.Add(HudButton(Glyphs.Copy, "拷贝", withText, CopyFile));
-            center.Children.Add(HudButton(Glyphs.Play, "打开", withText, () => _ = OpenAsync()));
+            center.Children.Add(HudButton(Glyphs.Copy, T("拷贝"), withText, CopyFile));
+            center.Children.Add(HudButton(Glyphs.Play, T("打开"), withText, () => _ = OpenAsync()));
         }
 
         layer.Children.Add(center);
@@ -390,14 +390,14 @@ internal sealed partial class ScreenshotCard : Window
         // mac：卡片小于 120 × 84 时不画角上的圆钮，免得和胶囊挤在一起。
         if (width >= 120 && height >= 84)
         {
-            var close = RoundButton(Glyphs.Close, "关闭", CloseCard);
+            var close = RoundButton(Glyphs.Close, T("关闭"), CloseCard);
             close.HorizontalAlignment = HorizontalAlignment.Left;
             close.VerticalAlignment = VerticalAlignment.Top;
             layer.Children.Add(close);
 
             var corner = _file is { } file
-                ? RoundButton(Glyphs.Folder, "在资源管理器中显示", () => NoticeActions.RevealInExplorer(file))
-                : RoundButton(Glyphs.Pin, "钉到屏幕", Pin);
+                ? RoundButton(Glyphs.Folder, T("在资源管理器中显示"), () => NoticeActions.RevealInExplorer(file))
+                : RoundButton(Glyphs.Pin, T("钉到屏幕"), Pin);
             corner.HorizontalAlignment = HorizontalAlignment.Right;
             corner.VerticalAlignment = VerticalAlignment.Top;
             layer.Children.Add(corner);
@@ -515,7 +515,7 @@ internal sealed partial class ScreenshotCard : Window
         });
         row.Children.Add(new TextBlock
         {
-            Text = "已保存",
+            Text = T("已保存"),
             FontSize = Theme.FontSize("Kitty.FontSize.KeyCap"),
             Foreground = new SolidColorBrush(Theme.Shot.HudText),
             VerticalAlignment = VerticalAlignment.Center,
@@ -577,7 +577,7 @@ internal sealed partial class ScreenshotCard : Window
         catch (Exception ex)
         {
             Log.Error("screenshot.card-copy-failed", ex);
-            NoticeHost.Show("没能复制", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -616,7 +616,7 @@ internal sealed partial class ScreenshotCard : Window
 
         if (ShotHistory.IdFor(_png) is not { } id || ShotHistory.Instance?.Find(id) is not { } item)
         {
-            NoticeHost.Show("还没记进截图历史", "稍等一下再点，或者到截图历史里找它", NoticeTone.Warning);
+            NoticeHost.Show(T("还没记进截图历史"), T("稍等一下再点，或者到截图历史里找它"), NoticeTone.Warning);
             return;
         }
 
@@ -660,7 +660,7 @@ internal sealed partial class ScreenshotCard : Window
 
             if (path is not null && LauncherOpeners.Start(path) is { } error)
             {
-                NoticeHost.Show("没能打开", error, NoticeTone.Error);
+                NoticeHost.Show(T("没能打开"), error, NoticeTone.Error);
             }
         }
         catch (Exception ex)
@@ -680,11 +680,11 @@ internal sealed partial class ScreenshotCard : Window
         if (ClipboardWriter.WriteFiles(new[] { _file }))
         {
             ClipboardService.Instance?.MarkOwnWrite();
-            NoticeHost.Show("已拷贝", Path.GetFileName(_file), NoticeTone.Normal);
+            NoticeHost.Show(T("已拷贝"), Path.GetFileName(_file), NoticeTone.Normal);
         }
         else
         {
-            NoticeHost.Show("没能拷贝", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
         }
     }
 
@@ -701,13 +701,13 @@ internal sealed partial class ScreenshotCard : Window
 
         if (_file is not { } file)
         {
-            Add("拷贝", true, () => _ = CopyAsync());
-            Add("存储", true, () => _ = SaveAsync());
-            Add("共享…", true, () => _ = ShareAsync());
-            Add("改标注", ShotHistory.IsOn, EditAnnotations);
-            Add("钉到屏幕", true, Pin);
-            Add("打开", true, () => _ = OpenAsync());
-            Add("在资源管理器中显示", _savedPath is not null, () =>
+            Add(T("拷贝"), true, () => _ = CopyAsync());
+            Add(T("存储"), true, () => _ = SaveAsync());
+            Add(T("共享…"), true, () => _ = ShareAsync());
+            Add(T("改标注"), ShotHistory.IsOn, EditAnnotations);
+            Add(T("钉到屏幕"), true, Pin);
+            Add(T("打开"), true, () => _ = OpenAsync());
+            Add(T("在资源管理器中显示"), _savedPath is not null, () =>
             {
                 if (_savedPath is { } saved)
                 {
@@ -717,38 +717,38 @@ internal sealed partial class ScreenshotCard : Window
         }
         else
         {
-            Add("拷贝", true, CopyFile);
-            Add("共享…", true, () => _ = ShareAsync());
-            Add("打开", true, () => _ = OpenAsync());
-            Add("在资源管理器中显示", true, () => NoticeActions.RevealInExplorer(file));
+            Add(T("拷贝"), true, CopyFile);
+            Add(T("共享…"), true, () => _ = ShareAsync());
+            Add(T("打开"), true, () => _ = OpenAsync());
+            Add(T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(file));
             if (_kind == ShotKind.Video)
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
-                Add("转成 GIF（10 fps，长边 800）", !GifService.IsRunning, () => _ = GifService.ConvertAsync(file));
-                Add("压缩（不超过 60%）", !CompressionService.IsRunning, () => _ = CompressionService.CompressAsync(file));
+                Add(T("转成 GIF（10 fps，长边 800）"), !GifService.IsRunning, () => _ = GifService.ConvertAsync(file));
+                Add(T("压缩（不超过 60%）"), !CompressionService.IsRunning, () => _ = CompressionService.CompressAsync(file));
             }
 
             menu.Items.Add(new MenuFlyoutSeparator());
-            Add("移到回收站", true, () =>
+            Add(T("移到回收站"), true, () =>
             {
                 if (LauncherOpeners.Recycle(file) is { } problem)
                 {
-                    NoticeHost.Show("没能移到回收站", problem, NoticeTone.Error);
+                    NoticeHost.Show(T("没能移到回收站"), problem, NoticeTone.Error);
                     return;
                 }
 
                 CloseCard();
-                NoticeHost.Show("已移到回收站", Path.GetFileName(file), NoticeTone.Normal);
+                NoticeHost.Show(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Normal);
             });
         }
 
         if (ShotHistory.IsOn)
         {
-            Add("在历史里看", true, ShotHistoryWindow.ShowWindow);
+            Add(T("在历史里看"), true, ShotHistoryWindow.ShowWindow);
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("关闭", true, CloseCard);
+        Add(T("关闭"), true, CloseCard);
         menu.ShowAt(_root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(_root) });
         e.Handled = true;
     }
@@ -771,7 +771,7 @@ internal sealed partial class ScreenshotCard : Window
         var path = _file ?? (_savedPath is { } saved && File.Exists(saved) ? saved : await TemporaryPngAsync());
         if (path is null)
         {
-            NoticeHost.Show("没能共享", "临时文件写不进去", NoticeTone.Warning);
+            NoticeHost.Show(T("没能共享"), T("临时文件写不进去"), NoticeTone.Warning);
             return;
         }
 

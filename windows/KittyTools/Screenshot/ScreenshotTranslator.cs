@@ -41,14 +41,14 @@ internal static class ScreenshotTranslator
     {
         if (!OcrService.HasEngine)
         {
-            throw new Failure("没装可用的识字组件");
+            throw new Failure(T("没装可用的识字组件"));
         }
 
         var (text, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: true, separator: "\n\n");
         cancellationToken.ThrowIfCancellationRequested();
         if (lines.Count == 0 || string.IsNullOrWhiteSpace(text))
         {
-            throw new Failure("没有识别到文字");
+            throw new Failure(T("没有识别到文字"));
         }
 
         // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次
@@ -63,7 +63,7 @@ internal static class ScreenshotTranslator
         cancellationToken.ThrowIfCancellationRequested();
         if (segments.Count == 0)
         {
-            throw new Failure("没有识别到文字");
+            throw new Failure(T("没有识别到文字"));
         }
 
         var translations = await TranslateSegmentsAsync(segments, text, progress, cancellationToken);
@@ -73,7 +73,7 @@ internal static class ScreenshotTranslator
         var all = string.Join("\n\n", translations.Select(translation => translation.Trim()).Where(translation => translation.Length > 0));
         if (image is null && leftovers.Count == 0)
         {
-            throw new Failure("合成失败");
+            throw new Failure(T("合成失败"));
         }
 
         return new Outcome(image, leftovers.Select(index => (segments[index].Text, translations[index].Trim())).ToList(), all);
@@ -92,7 +92,7 @@ internal static class ScreenshotTranslator
         var services = TranslateCoordinator.ReplaceServices();
         if (services.Count == 0)
         {
-            throw new Failure("没有启用的翻译服务，先在设置 › 翻译里开一个");
+            throw new Failure(T("没有启用的翻译服务，先在设置 › 翻译里开一个"));
         }
 
         var settings = SettingsService.Current;
@@ -225,7 +225,7 @@ internal static class ScreenshotTranslator
     private static async Task<(string Text, TranslateServiceConfig Service)> TranslateOneAsync(
         TranslateRequest request, IReadOnlyList<TranslateServiceConfig> services, CancellationToken token)
     {
-        Exception failure = new TranslateError("翻译失败");
+        Exception failure = new TranslateError(T("翻译失败"));
         foreach (var service in services)
         {
             try

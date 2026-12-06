@@ -92,12 +92,12 @@ internal sealed partial class ScrollPreviewPanel
 
     private static readonly (ScrollSpeed Speed, string Title)[] SpeedChoices =
     {
-        (ScrollSpeed.Slow, "慢"), (ScrollSpeed.Normal, "标准"), (ScrollSpeed.Fast, "快"),
+        (ScrollSpeed.Slow, "慢"), (ScrollSpeed.Normal, "标准"), (ScrollSpeed.Fast, "快"), // 中文，显示时翻（「标准」用 mac 的 shot.scrollSpeed.normal）
     };
 
     private ScrollPreviewPanel(PixelBounds region, ScrollSpeed? speed)
     {
-        _window = new Window { Title = "长截图" };
+        _window = new Window { Title = T("长截图") };
         HudFrame.Apply(_window);
 
         _preview = new CanvasControl();
@@ -119,7 +119,7 @@ internal sealed partial class ScrollPreviewPanel
                 ShowStatus();
             }
         };
-        AutomationProperties.SetName(_preview, "长截图预览：滚轮往回看，双击回到最新");
+        AutomationProperties.SetName(_preview, T("长截图预览：滚轮往回看，双击回到最新"));
 
         _status = new TextBlock
         {
@@ -132,14 +132,14 @@ internal sealed partial class ScrollPreviewPanel
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
 
         // 按钮行（REVIEW G2，mac ScrollCaptureHUD）：▶ 标注 ｜ 存储 ▾ ｜ ✕ ✓；点了不拿焦点
-        _auto = SelectionOverlayWindow.ToolbarButton(Glyphs.Play, "自动滚动", "自动滚动");
+        _auto = SelectionOverlayWindow.ToolbarButton(Glyphs.Play, T("自动滚动"), T("自动滚动"));
         _auto.Click += (_, _) => ScrollingCapture.ToggleAuto();
-        var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, "标注（拼完先标注再拷贝）", "标注");
+        var annotate = SelectionOverlayWindow.ToolbarButton(Glyphs.Edit, T("标注（拼完先标注再拷贝）"), T("标注"));
         annotate.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Annotate);
         var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
-        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, $"存储到「{folder}」", "存储", width: 30);
+        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, T("存储到「{0}」", folder), T("存储"), width: 30);
         save.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
-        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, $"存储到「{folder}」/ 另存为…", "更多存储选项", width: 14);
+        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("存储到「{0}」/ 另存为…", folder), T("更多存储选项"), width: 14);
         if (saveMenu.Content is FontIcon chevron)
         {
             chevron.FontSize = 9;
@@ -148,15 +148,15 @@ internal sealed partial class ScrollPreviewPanel
         saveMenu.Click += (_, _) =>
         {
             var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
-            var quick = new MenuFlyoutItem { Text = $"存储到「{folder}」" };
+            var quick = new MenuFlyoutItem { Text = T("存储到「{0}」", folder) };
             quick.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.Save);
-            var saveAs = new MenuFlyoutItem { Text = "另存为…" };
+            var saveAs = new MenuFlyoutItem { Text = T("另存为…") };
             saveAs.Click += (_, _) => ScrollingCapture.Complete(ScrollOutput.SaveAs);
             menu.Items.Add(quick);
             menu.Items.Add(saveAs);
             menu.ShowAt(saveMenu);
         };
-        var cancel = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, "取消（Esc）", "取消");
+        var cancel = SelectionOverlayWindow.ToolbarButton(Glyphs.Close, T("取消（Esc）"), T("取消"));
         cancel.Click += (_, _) => ScrollingCapture.Cancel();
         var done = new Button
         {
@@ -170,8 +170,8 @@ internal sealed partial class ScrollPreviewPanel
             Content = new FontIcon { Glyph = Glyphs.Check, FontSize = 13 },
             Margin = new Thickness(4, 0, 0, 0),
         };
-        ToolTipService.SetToolTip(done, "拷贝（Enter）");
-        AutomationProperties.SetName(done, "拷贝");
+        ToolTipService.SetToolTip(done, T("拷贝（Enter）"));
+        AutomationProperties.SetName(done, T("拷贝"));
         done.Click += (_, _) => ScrollingCapture.Complete();
         var buttons = new StackPanel
         {
@@ -209,11 +209,12 @@ internal sealed partial class ScrollPreviewPanel
         if (speed is { } current)
         {
             var row = new Grid { ColumnSpacing = 2, Margin = new Thickness(0, 10, 0, 0) };
-            ToolTipService.SetToolTip(row, "自动滚动的速度");
+            ToolTipService.SetToolTip(row, T("自动滚动的速度"));
             _speeds = new ToggleButton[SpeedChoices.Length];
             for (var index = 0; index < SpeedChoices.Length; index++)
             {
-                var (value, title) = SpeedChoices[index];
+                var (value, chinese) = SpeedChoices[index];
+                var title = value == ScrollSpeed.Normal ? L10n.Id("shot.scrollSpeed.normal", chinese) : T(chinese);
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 var button = new ToggleButton
                 {
@@ -223,7 +224,7 @@ internal sealed partial class ScrollPreviewPanel
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     IsChecked = value == current,
                 };
-                AutomationProperties.SetName(button, $"自动滚动速度：{title}");
+                AutomationProperties.SetName(button, T("自动滚动速度：{0}", title));
                 button.Click += (_, _) => SelectSpeed(value);
                 Grid.SetColumn(button, index);
                 row.Children.Add(button);
@@ -348,7 +349,7 @@ internal sealed partial class ScrollPreviewPanel
             icon.Foreground = new SolidColorBrush(on ? Theme.Shot.Accent : Theme.Shot.HudTextMuted);
         }
 
-        var text = on ? "停止自动滚动" : "自动滚动";
+        var text = on ? T("停止自动滚动") : T("自动滚动");
         ToolTipService.SetToolTip(panel._auto, text);
         AutomationProperties.SetName(panel._auto, text);
     }
@@ -358,7 +359,7 @@ internal sealed partial class ScrollPreviewPanel
     {
         if (_instance is not { } panel)
         {
-            NoticeHost.Show("长截图", text, warning ? NoticeTone.Warning : NoticeTone.Normal);
+            NoticeHost.Show(T("长截图"), text, warning ? NoticeTone.Warning : NoticeTone.Normal);
             return;
         }
 
@@ -395,7 +396,7 @@ internal sealed partial class ScrollPreviewPanel
         }
 
         var region = new PixelBounds(400, 200, 400 + width, 200 + height);
-        Show(region, "滚动选区，Enter 完成，Esc 放弃");
+        Show(region, T("滚动选区，Enter 完成，Esc 放弃"));
         var canvas = new ScrollCanvas(FrameAt(0));
         var shots = 0;
         foreach (var top in new[] { 0, 350, 700, 1200 })
@@ -485,7 +486,7 @@ internal sealed partial class ScrollPreviewPanel
     {
         // 往回看时提示怎么回去（优先级最低：暂停这类橙色提示照旧盖过它）。
         var browsing = _browseFrom is not null && !_warning;
-        _status.Text = browsing ? "双击预览回到最新" : _statusText;
+        _status.Text = browsing ? T("双击预览回到最新") : _statusText;
         _status.Foreground = new SolidColorBrush(_warning
             ? Theme.Argb(255, 255, 159, 10)
             : ColorHelper.FromArgb(166, 255, 255, 255));

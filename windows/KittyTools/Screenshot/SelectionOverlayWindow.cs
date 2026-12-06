@@ -1993,7 +1993,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         var last = SettingsService.Current.ScreenshotLastWidth >= 8 && Key("lastRegion").Length > 0 ? " · " + T("{0} 上次区域", Key("lastRegion")) : string.Empty;
         var layers = !_elementsOn ? string.Empty : _windowsOnly ? " · " + T("Tab 认元素") : " · " + T("滚轮 换大小") + " · " + T("Tab 只认窗口");
         var cancel = " · " + T("Esc 取消");
-        string Part(string id, string chinese) => Key(id) is { Length: > 0 } key ? " · " + T(chinese, key) : string.Empty;
+        string Part(string id, Func<string, string> text) => Key(id) is { Length: > 0 } key ? " · " + text(key) : string.Empty;
         var hint = flashing ? _flash! : _session.Mode switch
         {
             ScreenshotMode.Ocr => T("拖动框选要识别的文字或二维码 · Esc 取消"),
@@ -2003,10 +2003,10 @@ internal sealed partial class SelectionOverlayWindow : Window
             ScreenshotMode.Record when _session.HasSelection => T("Enter / 双击选区开始录制") + last + cancel,
             ScreenshotMode.Record => T("拖动框选要录的区域") + " · " + (_elementsOn && !_windowsOnly ? T("单击选中") : T("单击窗口录这个窗口")) + layers + last + cancel,
             // 跨屏的选区只能出图（PLAN-v30 §4，X2）
-            _ when _session.Spans => T("Enter 拷贝") + Part("save", "{0} 存储") + " · " + T("选区跨了两块屏：标注、长截图、录屏缩回一块屏里才能用") + cancel,
+            _ when _session.Spans => T("Enter 拷贝") + Part("save", key => T("{0} 存储", key)) + " · " + T("选区跨了两块屏：标注、长截图、录屏缩回一块屏里才能用") + cancel,
             _ when _session.HasSelection =>
-                T("Enter 拷贝") + Part("save", "{0} 存储") + " · " + T("1–0 标注") + Part("scroll", "{0} 长截图") +
-                (Features.IsOn(Feature.Recording) ? Part("record", "{0} 录屏") : string.Empty) + cancel,
+                T("Enter 拷贝") + Part("save", key => T("{0} 存储", key)) + " · " + T("1–0 标注") + Part("scroll", key => T("{0} 长截图", key)) +
+                (Features.IsOn(Feature.Recording) ? Part("record", key => T("{0} 录屏", key)) : string.Empty) + cancel,
             _ => T("拖动框选（按住空格平移）") + " · " + (_elementsOn && !_windowsOnly ? T("单击选中") : T("单击窗口截整窗")) + layers + " · " + T("双击直接拷贝") + last + cancel,
         };
         var textWidth = Math.Min(width - 32, 640);

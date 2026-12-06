@@ -188,7 +188,7 @@ internal static class Clothesline
     {
         if (Pegged.Count == 0 || !CanHang)
         {
-            NoticeHost.Show("晾衣绳上没有东西", "截完图挂上去（设置 › 截图「截完图放哪」）", NoticeTone.Normal);
+            NoticeHost.Show(T("晾衣绳上没有东西"), T("截完图挂上去（设置 › 截图「截完图放哪」）"), NoticeTone.Normal);
             return;
         }
 
@@ -518,7 +518,7 @@ internal static class Clothesline
         _holdUntil = Environment.TickCount64 + 60_000;
         if (await ShotHistoryWindow.DragFileAsync(item) is not { } path)
         {
-            NoticeHost.Show("文件已经不在了", string.Empty, NoticeTone.Warning);
+            NoticeHost.Show(T("文件已经不在了"), string.Empty, NoticeTone.Warning);
             return;
         }
 
