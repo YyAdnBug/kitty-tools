@@ -191,6 +191,8 @@ internal sealed class ShellRuntime
         // 睡眠关蓝牙、平滑滚动（插件，PLAN-v31）：添加了才跑；起停跟着 ApplyFeatures
         BluetoothSnoozeHost.Apply();
         SmoothScrollHost.Apply();
+        // 资源管理器右键（插件，PLAN-v33）：添加了写菜单（先问一次系统 tar），没添加删掉上次留下的
+        ExplorerMenuHost.Apply();
 
         // App 快捷键（插件，PLAN-v32）：添加了才听键盘；起停跟着 ApplyFeatures
         if (Features.IsOn(Feature.AppShortcuts))
@@ -222,6 +224,8 @@ internal sealed class ShellRuntime
         // 第二次启动：打开主界面（PLAN-v10 §5，以前是打开设置）。
         SingleInstance.StartServer(() =>
             dispatcher?.TryEnqueue(HomePanel.ShowAtCursor));
+        // 这次是资源管理器右键起的：管道开了（别的几样会转进来）再交那一样，攒成一批
+        ExplorerMenuHost.ReceivePending();
 
         Log.Info("shell.ready");
         Theme.VerifyThemeResources();
@@ -1360,6 +1364,8 @@ internal sealed class ShellRuntime
         {
             AppShortcutsHost.Stop();
         }
+        // 资源管理器右键（插件，PLAN-v33）：添加了写菜单，移除了删干净
+        ExplorerMenuHost.Apply();
 
         NotesHost.ApplyFeature();
 

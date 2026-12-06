@@ -608,6 +608,35 @@ internal sealed class Settings
     /// </summary>
     public string AppShortcutsHoldKey { get; set; } = "control";
 
+    // 资源管理器右键（插件，PLAN-v33，键名同 mac Prefs.finderMenu* / finderCompress*）。每一项开不开、跳过的名单、解压后移到回收站和 mac 同步；
+    // 「其他格式和选项…」上次选的三样是这台电脑的界面状态，不导出、不同步（同 mac 不注册默认值）。
+
+    public bool FinderMenuNewFile { get; set; } = true;
+
+    public bool FinderMenuCopyPath { get; set; } = true;
+
+    public bool FinderMenuCopyName { get; set; } = true;
+
+    public bool FinderMenuCopyText { get; set; } = true;
+
+    public bool FinderMenuTransfer { get; set; } = true;
+
+    public bool FinderMenuCompress { get; set; } = true;
+
+    public bool FinderMenuExtract { get; set; } = true;
+
+    /// <summary>压缩时另外跳过的名字（逗号隔开，同 mac；默认空）。</summary>
+    public string FinderCompressSkip { get; set; } = string.Empty;
+
+    /// <summary>解压后把压缩包移到回收站（默认关）。</summary>
+    public bool FinderTrashAfterExtract { get; set; }
+
+    public string? FinderCompressFormat { get; set; }
+
+    public string? FinderCompressLevel { get; set; }
+
+    public bool FinderCompressSeparately { get; set; }
+
     /// <summary>上次进入的状态（选状态的面板默认选中它）。这台电脑自己的状态，不导出。</summary>
     public string? StatusScreenLastPreset { get; set; }
 

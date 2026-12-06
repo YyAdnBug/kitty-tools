@@ -257,9 +257,18 @@ public static class SettingsSyncMap
             value => value.Number is >= ScrollSettings.MinSpeed and <= ScrollSettings.MaxSpeed ? value : null));
         Flag("bluetoothSnoozeLidOnly", "BluetoothSnoozeLidOnly");
         Flag("bluetoothSnoozeReopen", "BluetoothSnoozeReopen");
+        // 资源管理器右键（插件，PLAN-v33，mac 访达右键）：每一项开不开、跳过的名单、解压后移到回收站和 mac 同步（意思一样）；
+        // 添没添加留在本机（mac Feature.syncsAddition = false），「其他格式和选项…」上次选的是这台电脑的界面状态
+        foreach (var item in Enum.GetValues<ExplorerItem>())
+        {
+            Flag(ExplorerMenuRules.MacKey(item), "FinderMenu" + ExplorerMenuRules.Key(item));
+        }
+
+        keys.Add(new(PrefPrefix + "finderCompressSkip", "FinderCompressSkip", SettingType.Text, true, Same, ShortText));
+        Flag("finderTrashAfterExtract", "FinderTrashAfterExtract");
 
         // 功能开关：mac 的键 → Windows Features 里的键（录制 mac 叫 record）。截图在 Windows 上不能关、没有这个开关，和启动台、
-        // 程序坞预览、访达右键、刘海岛一样透传；保持唤醒 mac 0.9.0 拿掉了，归 C 组
+        // 程序坞预览、刘海岛一样透传；访达右键（Windows 是资源管理器右键，PLAN-v33）添没添加两边都留在本机，也透传；保持唤醒 mac 0.9.0 拿掉了，归 C 组
         foreach (var (mac, windows) in new[]
                  {
                      ("clipboard", "clipboard"), ("launcher", "launcher"), ("translate", "translate"), ("record", "recording"),

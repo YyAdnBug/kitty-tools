@@ -44,6 +44,8 @@ public static class SettingsIndex
         // PLAN-v31 插件
         ["bluetoothSnooze"] = "睡眠关蓝牙",
         ["smoothScroll"] = "平滑滚动",
+        // PLAN-v33 插件
+        ["finderMenu"] = "资源管理器右键",
     };
 
     /// <summary>
@@ -66,6 +68,8 @@ public static class SettingsIndex
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
         // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
         new SettingsSubpage("general", "home", "主界面"),
+        // PLAN-v33（mac CompressSkipPage：从「压缩和解压」推进去）
+        new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
     };
 
     /// <summary>子页的上一层（怎么写脚本 → 脚本命令；别的都回到页本身 = null）。</summary>
@@ -412,6 +416,13 @@ public static class SettingsIndex
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
+        // PLAN-v33 插件（id 同 mac SettingsIndex：finderMenu.*，一组一项；Windows 没有 hidden、folders、openWith 那三组）
+        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,tar");
+        Row("finderMenu.newFile", null, "新建文件", "新建,文本文件", "FinderMenuNewFile");
+        Row("finderMenu.copy", null, "拷贝", "拷贝路径,复制路径,名称,图中文字,识字", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText");
+        Row("finderMenu.organize", null, "整理文件", "移动,复制,移动到,复制到", "FinderMenuTransfer");
+        Row("finderMenu.archive", null, "压缩和解压", "压缩,解压,zip,7z,tar", "FinderMenuCompress", "FinderMenuExtract", "FinderTrashAfterExtract");
+        Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git", "FinderCompressSkip");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         Row("hotkeys.panels", null, "面板里的按键", "速查");

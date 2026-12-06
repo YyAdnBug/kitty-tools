@@ -51,6 +51,9 @@ public sealed class SettingsSyncTests
         "updateEarlyAccess",
         // mac 0.10.0 App 快捷键插件（Prefs.defaults，PLAN-v32）
         "appShortcutsHold", "appShortcutsDelay",
+        // mac 访达右键每一项的开关（FinderMenuItem.prefsKey，注册了默认值）和解压后移到废纸篓（PLAN-v33；finderCompressSkip 上面早就有）
+        "finderMenuNewFile", "finderMenuCopyPath", "finderMenuCopyName", "finderMenuCopyText", "finderMenuTransfer", "finderMenuCompress",
+        "finderMenuExtract", "finderTrashAfterExtract",
     };
 
     /// <summary>mac SettingsSync.localKeys（留在本机）：对照表里不该有。</summary>
@@ -69,7 +72,7 @@ public sealed class SettingsSyncTests
     public void MapCoversRealMacKeysOnly()
     {
         var ids = SettingsSyncMap.Shared.Select(key => key.Id).ToList();
-        Assert.AreEqual(107, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor；PLAN-v35 多了 updateEarlyAccess；PLAN-v32 多了 appShortcutsHold、appShortcutsDelay）");
+        Assert.AreEqual(116, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor；PLAN-v35 多了 updateEarlyAccess；PLAN-v32 多了 appShortcutsHold、appShortcutsDelay；PLAN-v33 多了访达右键的七个 finderMenu…、finderCompressSkip、finderTrashAfterExtract）");
         Assert.AreEqual(27, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition；PLAN-v29 多了主界面的五个；PLAN-v30 多了 ClipboardSnippetExcluded；PLAN-v31 多了 SmoothScrollExcludedApps；PLAN-v34 多了 CapsuleRecording、CapsuleReminder；PLAN-v32 多了 AppShortcutsHoldKey、feature.appShortcuts）");
         CollectionAssert.AllItemsAreUnique(ids);
         CollectionAssert.AllItemsAreUnique(SettingsSyncMap.Shared.Select(key => key.Field).ToList());

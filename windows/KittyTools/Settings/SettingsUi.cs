@@ -728,6 +728,7 @@ internal static class SettingsUi
         "睡眠关蓝牙" => "bluetoothSnooze",
         "平滑滚动" => "smoothScroll",
         "App 快捷键" => "shortcut",
+        "资源管理器右键" => "finderMenu",
         _ => "general",
     };
 

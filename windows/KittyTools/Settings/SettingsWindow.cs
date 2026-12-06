@@ -95,6 +95,8 @@ internal sealed partial class SettingsWindow : Window
         ("smoothScroll", "平滑滚动", FeatureIcons.SmoothScroll),
         // App 快捷键（插件，PLAN-v32）：同保持唤醒，从全部插件推进去
         ("appShortcuts", "App 快捷键", FeatureIcons.AppShortcuts),
+        // PLAN-v33 插件（mac 访达右键）：也从全部插件推进去
+        ("finderMenu", "资源管理器右键", FeatureIcons.FinderMenu),
         ("hotkeys", "快捷键", FeatureIcons.Hotkeys),
         ("about", "关于", FeatureIcons.About),
     };
@@ -131,6 +133,12 @@ internal sealed partial class SettingsWindow : Window
         },
         // App 快捷键（PLAN-v32，mac SettingsPage.appShortcuts 的词，⌘ 换成 Windows 的键）
         ["appShortcuts"] = new[] { "按住", "长按", "Ctrl", "Alt", "Win", "菜单", "菜单栏", "快捷键列表", "快捷键提示", "当前程序", "多久", "插件", "移除" },
+        // PLAN-v33，同 mac SettingsPage.keywords（访达换成资源管理器）
+        ["finderMenu"] = new[]
+        {
+            "右键", "右键菜单", "资源管理器", "访达", "拷贝路径", "复制路径", "名称", "新建", "文本文件", "移动", "复制", "压缩", "解压", "zip", "7z",
+            "tar", "识字", "图中文字", "跳过", "插件", "移除",
+        },
         ["keepAwake"] = new[]
         {
             "awake", "防息屏", "防止睡眠", "不睡眠", "唤醒", "咖啡因", "屏幕", "熄屏", "睡眠", "定时", "时段", "工作日", "全天", "插件", "移除",
@@ -691,6 +699,17 @@ internal sealed partial class SettingsWindow : Window
                     BuildBluetoothSnooze();
                 }
 
+                break;
+            case "finderMenu":
+                // PLAN-v33 插件：没添加回到全部插件（同上）
+                if (!Features.IsOn(Feature.FinderMenu))
+                {
+                    _currentPage = "plugins";
+                    BuildPluginsPage();
+                    break;
+                }
+
+                BuildExplorerMenu();
                 break;
             case "plugins":
                 BuildPluginsPage();
@@ -5157,6 +5176,8 @@ internal sealed partial class SettingsWindow : Window
 
         StartMenuShortcut.Remove();
         Autostart.Set(false);
+        // 资源管理器右键（PLAN-v33）：菜单一起删
+        ExplorerMenuHost.Remove();
         var deleted = Credentials.DeleteAll();
         var removeData = result == ContentDialogResult.Secondary;
         Log.Info($"uninstall shortcut credentials={deleted} data={removeData}");
@@ -5300,6 +5321,7 @@ internal sealed partial class SettingsWindow : Window
         "smoothScroll" => "smoothScroll",
         // App 快捷键：键盘的橙（mac Style.Family.keyboard，同快捷键页）
         "appShortcuts" => "shortcut",
+        "finderMenu" => "finderMenu",
         "about" => "general",
         _ => "general",
     };

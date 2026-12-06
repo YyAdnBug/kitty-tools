@@ -4,7 +4,7 @@
 // 没存过 = 开（PLAN-v10 D2，2026-10-29：启动器、录屏都对齐 mac 了，0.1.0 默认打开；发版冒烟里哪样过不了就只把它改回默认关）。
 // 插件（PLAN-v20 K2，mac Feature.plugins / isPlugin，f48c5d2e）：也是一个 Feature，开关就是「添加 / 移除」；和功能的区别只在露不露面——
 // 没存过 = 没添加（新装、升级都不添加），没添加的不进设置侧栏（也不进「已关闭」）、引导、「功能」列表、主界面的「N 个功能关着」；
-// 添加了进侧栏「插件」一组、托盘、主界面、快捷键页、速查表、启动器。Windows 有保持唤醒、睡眠关蓝牙、平滑滚动三个（PLAN-v31；mac 的七样改插件
+// 添加了进侧栏「插件」一组、托盘、主界面、快捷键页、速查表、启动器。Windows 有保持唤醒、睡眠关蓝牙、平滑滚动（PLAN-v31）、App 快捷键（PLAN-v32）、资源管理器右键（PLAN-v33）（mac 的七样改插件
 // Windows 不动，PLAN-v20 §0）。这台电脑上没有的插件（IsAvailable：睡眠关蓝牙要有盖子）哪儿都不出现、读成关。
 // 片段（PLAN-v29 C1，mac 0.10.6 6d16abd9）：从剪贴板里分出来的功能，紧跟剪贴板。片段的数据仍在剪贴板库里、界面仍是剪贴板面板
 // （剪贴板关着时面板里只剩片段）；没存过 = 开（升级上来也开着，不迁移：没片段设关键词时不听键盘）。
@@ -26,6 +26,9 @@ internal enum Feature
     Notes,
     Reminders,
     StatusScreen,
+
+    /// <summary>资源管理器右键（插件，PLAN-v33，mac 访达右键：同 mac 排在保持唤醒前面）：只写 HKCU 的经典右键菜单。</summary>
+    FinderMenu,
 
     /// <summary>保持唤醒（插件，PLAN-v20 K1）。</summary>
     KeepAwake,
@@ -55,12 +58,13 @@ internal static class Features
         Feature.BluetoothSnooze => "bluetoothSnooze",
         Feature.SmoothScroll => "smoothScroll",
         Feature.AppShortcuts => "appShortcuts",
+        Feature.FinderMenu => "finderMenu",
         _ => "screenshot",
     };
 
     /// <summary>插件（没存过 = 没添加）；别的是功能。</summary>
     public static bool IsPlugin(Feature feature)
-        => feature is Feature.KeepAwake or Feature.BluetoothSnooze or Feature.SmoothScroll or Feature.AppShortcuts;
+        => feature is Feature.KeepAwake or Feature.BluetoothSnooze or Feature.SmoothScroll or Feature.AppShortcuts or Feature.FinderMenu;
 
     /// <summary>这台电脑上有没有这个插件（mac Feature.isAvailable）：睡眠关蓝牙只在有盖子的电脑上有。没有的不进全部插件、启动器，开关读成关。</summary>
     public static bool IsAvailable(Feature feature) => feature != Feature.BluetoothSnooze || BluetoothSnoozeHost.HasLid;
@@ -78,6 +82,8 @@ internal static class Features
         Feature.SmoothScroll => ("不要", "接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做"),
         // App 快捷键（PLAN-v32，mac pluginFacts）：Windows 不用另外授权
         Feature.AppShortcuts => ("不要", "看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉"),
+        // PLAN-v33：同 mac pluginBackground 的前半句；Windows 不要授权（只写这个用户自己的注册表）
+        Feature.FinderMenu => ("不要", "只在你右键时动：资源管理器起一个 Kitty Tools 把要做的转过来"),
         _ => ("不要", "开着时让系统别睡；没开时什么都不跑"),
     };
 
@@ -92,6 +98,8 @@ internal static class Features
             "reverse scrolling",
         },
         Feature.AppShortcuts => new[] { "快捷键", "快捷键列表", "app 快捷键", "按住", "cheatsheet", "shortcuts", "app shortcuts", "菜单项" },
+        // PLAN-v33，同 mac Feature.pluginWords（finder 换成 explorer）
+        Feature.FinderMenu => new[] { "资源管理器右键", "右键菜单", "访达右键", "explorer", "context menu", "right click", "压缩", "解压" },
         _ => new[] { "awake", "保持唤醒", "防息屏", "防止睡眠", "不睡眠", "唤醒", "咖啡因", "caffeinate" },
     };
 
@@ -112,6 +120,7 @@ internal static class Features
         Feature.BluetoothSnooze => "睡眠关蓝牙",
         Feature.SmoothScroll => "平滑滚动",
         Feature.AppShortcuts => "App 快捷键",
+        Feature.FinderMenu => "资源管理器右键",
         _ => "截图",
     };
 
@@ -129,6 +138,7 @@ internal static class Features
         Feature.BluetoothSnooze => "合上盖子睡着时关掉蓝牙，醒来再打开：放进包里不会被蓝牙键鼠弄醒",
         Feature.SmoothScroll => "鼠标滚轮像触控板那样滑着滚，鼠标单独反向，按程序停用",
         Feature.AppShortcuts => "单独按住 Ctrl（能换成 Alt、Shift、Win）一会儿，列出当前程序菜单里的全部快捷键",
+        Feature.FinderMenu => "在资源管理器里右键：拷贝路径、新建文件、移动复制、压缩解压",
         _ => "框选截图、识别图中文字、钉在屏幕上",
     };
 
@@ -154,6 +164,7 @@ internal static class Features
         "bluetoothSnooze" => Feature.BluetoothSnooze,
         "smoothScroll" => Feature.SmoothScroll,
         "appShortcuts" => Feature.AppShortcuts,
+        "finderMenu" => Feature.FinderMenu,
         _ => null,
     };
 

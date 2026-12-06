@@ -276,6 +276,7 @@ internal static class LauncherActions
             "bluetoothSnooze" => FeatureIcons.BluetoothSnooze,
             "smoothScroll" => FeatureIcons.SmoothScroll,
             "appShortcuts" => FeatureIcons.AppShortcuts,
+            "finderMenu" => FeatureIcons.FinderMenu,
             _ => FeatureIcons.KeepAwake,
         },
         About => Glyphs.Info,

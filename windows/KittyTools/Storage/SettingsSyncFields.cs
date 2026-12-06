@@ -227,6 +227,17 @@ internal static class SettingsSyncFields
         Flag("BluetoothSnoozeLidOnly", s => s.BluetoothSnoozeLidOnly, (s, v) => s.BluetoothSnoozeLidOnly = v);
         Flag("BluetoothSnoozeReopen", s => s.BluetoothSnoozeReopen, (s, v) => s.BluetoothSnoozeReopen = v);
 
+        // 资源管理器右键（插件，PLAN-v33）
+        Flag("FinderMenuNewFile", s => s.FinderMenuNewFile, (s, v) => s.FinderMenuNewFile = v);
+        Flag("FinderMenuCopyPath", s => s.FinderMenuCopyPath, (s, v) => s.FinderMenuCopyPath = v);
+        Flag("FinderMenuCopyName", s => s.FinderMenuCopyName, (s, v) => s.FinderMenuCopyName = v);
+        Flag("FinderMenuCopyText", s => s.FinderMenuCopyText, (s, v) => s.FinderMenuCopyText = v);
+        Flag("FinderMenuTransfer", s => s.FinderMenuTransfer, (s, v) => s.FinderMenuTransfer = v);
+        Flag("FinderMenuCompress", s => s.FinderMenuCompress, (s, v) => s.FinderMenuCompress = v);
+        Flag("FinderMenuExtract", s => s.FinderMenuExtract, (s, v) => s.FinderMenuExtract = v);
+        Text("FinderCompressSkip", s => s.FinderCompressSkip, (s, v) => s.FinderCompressSkip = v ?? string.Empty);
+        Flag("FinderTrashAfterExtract", s => s.FinderTrashAfterExtract, (s, v) => s.FinderTrashAfterExtract = v);
+
         // 便签
         Number("NotesFontSize", s => s.NotesFontSize, (s, v) => s.NotesFontSize = v);
         Flag("NotesMarkdown", s => s.NotesMarkdown, (s, v) => s.NotesMarkdown = v);

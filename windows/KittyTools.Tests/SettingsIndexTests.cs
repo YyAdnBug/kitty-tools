@@ -23,6 +23,8 @@ public sealed class SettingsIndexTests
         "bluetoothSnooze", "smoothScroll",
         // PLAN-v32
         "appShortcuts",
+        // PLAN-v33
+        "finderMenu",
     };
 
     [TestMethod]
@@ -48,7 +50,7 @@ public sealed class SettingsIndexTests
         }
 
         // 新的六个子页（PLAN-v28 X2）都有行
-        foreach (var (page, sub) in new[] { ("general", "sync"), ("general", "backup"), ("screenshot", "history"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck") })
+        foreach (var (page, sub) in new[] { ("general", "sync"), ("general", "backup"), ("screenshot", "history"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck"), ("finderMenu", "skip") })
         {
             Assert.IsTrue(SettingsIndex.In(page, sub).Any(), $"{page}.{sub}");
         }

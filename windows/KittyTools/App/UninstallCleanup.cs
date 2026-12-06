@@ -1,6 +1,6 @@
 // Inno 卸载时调的清理（PLAN-setup-inno I10、§4.3）：KittyTools.exe --uninstall-cleanup [--remove-data]。
 // 在单实例和 WinUI 之前处理：不开数据库、不往数据目录写日志（REVIEW R25：开着就挪不进回收站），结果写到 %TEMP%。
-// 做的是设置里「从这台电脑移除」那一套里删程序文件之前的部分：开机启动值、凭据管理器里的密钥，要的话数据目录进回收站。
+// 做的是设置里「从这台电脑移除」那一套里删程序文件之前的部分：开机启动值、资源管理器右键的菜单（PLAN-v33）、凭据管理器里的密钥，要的话数据目录进回收站。
 // 开始菜单快捷方式不删：Inno 删它自己建的那个（和 App 建的是同一个文件）；StartMenuShortcut.Remove 不分探针档，
 // 自检时会删掉真的那个。名字都带探针后缀（Paths），自检不碰用户真的那一份。
 using KittyTools.Core;
@@ -34,6 +34,8 @@ internal static class UninstallCleanup
         }
 
         Step("autostart", () => Autostart.Set(false));
+        // 资源管理器右键（PLAN-v33）：HKCU 里的菜单删掉（不删的话卸载后右键还有一项、点了没反应）
+        Step("explorer-menu", ExplorerMenuHost.Remove);
         Step("credentials", () =>
         {
             lines.Add($"credentials deleted={Credentials.DeleteAll()}");

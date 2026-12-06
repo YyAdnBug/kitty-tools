@@ -331,6 +331,99 @@
   `OverlayHost.PasteTarget` 在第一次搜的时候已经是这次呼出前的前台（`ShowOverlay` 先记前台再建面板）；读完重画时选中还在原来那一行（菜单项不会排在第一行）。
 - **要你们做**：手测 2503–2507；启动器打字时没有卡顿（读菜单在线程池上，日志 `app-shortcuts.read … ms=`）。
 
+## PLAN-v33（插件「资源管理器右键」，2026-12-06）
+
+方案在 `PLAN-v33.md`（§1 清单 M1–M5、A1–A8、S1–S4，§2 替用户定的 14 条，§4 更新日志）。用户在拍板页 DD9ngF2bzEQUBYPwsSm542 选了「全部按推荐」（D2 = A：经典右键菜单 + 系统 tar，Win11 新菜单先不做）。
+**审查方在 Mac 上写的，一行没编译、没跑单测、没上机**；分支 `claude/win-v33-explorer-a2ad7f`（起点 `claude/win-align-fc540b` `47ef3ab6`），进 0.6.0，手测 2510–2569。
+你们的活：编译、修编译错、`dotnet test`、AOT 零警告，照下面各条「Windows 那边要先核对的」先看，再走手测。共用的大文件都是只追加的；`SettingsSyncTests` 并进 PLAN-v30–v35 之后是 Shared 116、C 组 27
+（加了 9 个 Shared：七个 `finderMenu<名字>`、`finderCompressSkip`、`finderTrashAfterExtract`；并的时候和别的分支加的合数）。新文件：Core `ExplorerMenuRules.cs`、`TarArchives.cs`，
+App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `ExplorerArchives` `ExplorerDialogs`）、`Settings/SettingsWindow.ExplorerMenu.cs`，单测 `ExplorerMenuTests.cs`（10 条）。
+
+### R146（P1）右键菜单写进注册表 → 待核验（审查方写的、没编译）
+
+- **mac**：`KittyToolsFinder/FinderMenu.swift`（访达扩展画菜单）、`FinderMenu/FinderMenuItem.swift`（每项的开关和默认值）。
+- **写了什么**：Core `ExplorerMenuRules.Layout`（三处各一个级联「Kitty Tools」：`MUIVerb`、`Icon = exe,0`、`SubCommands = ""`、`MultiSelectModel = Player`，下面一层 `shell\01copyPath\command`；
+  「压缩为」再套一层；图片、压缩包那几项带 `AppliesTo`）；App `ExplorerMenuHost.Apply`（启动、功能开关、设置一改就算一遍，和注册表里那份不一样才先删三处再写，写完 `SHChangeNotify(SHCNE_ASSOCCHANGED)`）、
+  `Remove`（移除插件、设置里「从这台电脑移除」、`--uninstall-cleanup` 都删）。键名 `Paths.RunValueName`（Dev 版 `KittyTools.Dev`，两套不打架）。
+- **Windows 那边要先核对的**：
+  - **空的 `SubCommands` + 下一层 `shell` 这种级联在 Win10 / Win11 的经典菜单里出不出来、两层（「压缩为 ▸」）出不出来**。learn.microsoft.com 的 SubCommands 写法要 HKLM 的 CommandStore，
+    `ExtendedSubCommandsKey` 那篇自相矛盾（说是子键、示例又不一致）；网上 HKCU 的级联几乎都是这一种。不出来的话改成 `ExtendedSubCommandsKey` 子键（下面一层 `Shell`），两种都不行就把二层摊平成「压缩为 ZIP」「压缩为 TAR.GZ」…；
+  - **级联里的 `AppliesTo` 管不管用**（文档没写）：不管用的话「拷贝图中文字」「解压到这里」在所有文件上都出，点了 App 会说「选中的不是图片」「不是这台电脑能解的格式」——能接受就照旧，
+    想藏就只能把这两项挪到 `SystemFileAssociations\image\shell`、各扩展名下单独一层；
+  - `System.FileExtension:=".png"` 这种写法（文档示例是 `System.FileExtension:=".txt"`）、多选时 `AppliesTo` 按哪一样算；
+  - `Registry.CurrentUser.CreateSubKey(@"Software\Classes")` 再 `CreateSubKey(@"*\shell\KittyTools…")`（键名里的 `*` 没问题）；`DeleteSubKeyTree(…, throwOnMissingSubKey: false)`；
+  - `Icon` 写 `C:\…\KittyTools.exe,0`（exe 里有没有嵌图标：没有就改成 `Paths.AppIconFile`）。
+- **要你们做**：Win10、Win11 各走手测 2510–2515；`reg query "HKCU\Software\Classes\*\shell\KittyTools" /s` 看一眼写进去的样子；移除插件后三处都没了。
+
+### R147（P1）右键交过来：单实例管道、攒批 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`Program.Main` 先 `ExplorerRequest.Parse(args)`（`--explorer 动作 "路径"`，动作不认得、路径不是完整路径的不认；盘根空白处的 `"%V"` 进来是 `C:"`，换回 `C:\`）；
+  `SingleInstance.TryStart(wait, message)` 起不来时把 `request.Encode()`（`explorer\n动作\n路径…`）转给在跑的那份，转之前 `AllowSetForegroundWindow(ASFW_ANY)`；
+  管道那头认第一行 `explorer`、读余下几行、`ExplorerRequest.Decode`，在 UI 线程上 `ExplorerMenuHost.Receive`；起得来（没在跑的）就 `ExplorerMenuHost.Pending`，外壳 `StartServer` 之后 `ReceivePending`。
+  `Receive` 按动作攒、0.3 秒没有新的就做（`DispatcherQueueTimer`）；插件没添加、这一项关着时不做、说一声。
+- **Windows 那边要先核对的**：一次选 100 个文件：100 个进程挤着连管道（每个最多试 10 次、每次 0.8 秒），在跑的那份一个一个收——都收到了没有、是不是一批（日志 `explorer.run 动作 count=N`）；
+  Kitty Tools 没在跑时右键：起来的那一份把自己那样留到管道开了再交，别的几样等管道（启动慢于 9 秒会丢，看日志 `instance.notify-failed`）；
+  `AllowSetForegroundWindow` 的 `LibraryImport`（`int` 参数，-1）。
+- **要你们做**：手测 2516–2520。
+
+### R148（P2）拷贝路径 / 名称、新建文本文件、拷贝图中文字 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`ExplorerMenuHost.Copy`（`ClipboardWriter.WriteText` + `MarkOwnWrite` + `RecordOwnText`，同启动器）；`NewTextFile`（`FileMode.CreateNew`，重名「 (2)」，
+  `ILCreateFromPathW` ×2 + `SHOpenFolderAndSelectItems(folder, 1, [item], OFASI_EDIT)` 选中进改名）；`CopyImageTextAsync`（`ImageCodec.PngToBgraAsync` 解任意格式，一张先 `OcrService.CopyBarcodesAsync`，再 `RecognizeAsync`）。
+- **Windows 那边要先核对的**：`SHOpenFolderAndSelectItems` 的 `[In] IntPtr[]` 封送；OFASI_EDIT 在已经开着那个文件夹的窗口里是不是直接进改名（不行的话至少选中）；在 UI 线程上调会不会卡（开着的窗口多时）。
+- **要你们做**：手测 2521–2527。
+
+### R149（P1）系统 tar：版本、代码页、清单 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`ExplorerMenuHost.ProbeAsync`（线程池里跑 `System32\tar.exe --version`，`TarCaps.Parse`）；Core `TarArchives`（按版本给格式、能解的扩展名、参数）；
+  `ExplorerArchives` 用 `-T` 清单交名字（单独一行 `-C`、下一行文件夹）、`-X` 清单交要跳的确切路径（`/` 分隔、通配转义），两个清单按 `GetACP()` 的代码页写字节（`CodePagesEncodingProvider`，不带 BOM）；
+  tar 的当前目录用 `ProcessStartInfo.WorkingDirectory` 给，压缩包先打成 `.kitty-<guid>.zip` 再改名。
+- **Windows 那边要先核对的**（这几条决定压缩解压能不能用，**最要紧**）：
+  - Win10、Win11 上 `tar --version` 的原样输出（贴进 REVIEW）；`TarCaps.Parse` 认得出；
+  - **系统 tar 到底是不是按 ANSI 代码页读命令行**：建一个叫「🐱资料」的文件夹右键压缩——要是 tar 其实认 Unicode（微软编的时候带了 UTF-8 清单），把 `Representable` 那道检查和 `PLAN-v33` §2 第 11 条拿掉；
+  - **-T 里单独一行 `-C` 管不管用**（bsdtar 手册写了；一个文件夹里选几样压缩时清单里没有 `-C`，从搜索结果里选不同文件夹的几样才有）；
+  - **-X 的路径对不对得上**：Windows 的 tar 走目录时条目名是不是 `资料/sub/node_modules`（`/` 分隔）；对不上的话「压缩时跳过」不生效（手测 2537 会看出来），改成两种分隔都写一行；
+  - `Encoding.GetEncoding(936)` 在 AOT 下（ScriptRunner、QrBitstream 已经这么用了）；ACP 是 65001（「Beta：使用 Unicode UTF-8」开着）时 `GetBytes` 不带 BOM。
+- **要你们做**：Win10 虚拟机、Win11 各走手测 2528–2534。
+
+### R150（P1）压缩、检查、原件移到回收站 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`ExplorerArchives.CompressAsync` / `Pack`（同名不打、代码页检查、走一遍目录算总大小和要跳的路径、写两个清单、跑 tar、要移原件时 `-x -O` 解到标准输出扔掉做检查、落正式名字、
+  一样一样 `LauncherOpeners.Recycle`）；`RunTar` 每 0.25 秒 `GetProcessIoCounters` 报进度、停了 `Kill`；`ExplorerQueue` 一条队、超过 1 秒才挂进度条和「停止」；
+  `ExplorerDialogs.AskCompressAsync`（小窗口 + ContentDialog：格式、级别、分别压缩、移到回收站（危险色））。
+- **Windows 那边要先核对的**：`GetProcessIoCounters` 的 `IoCounters`（6 个 `ulong`）和 `process.Handle`；7z 先暂存再拷（读的字节会超过总大小，夹在 99%）；
+  **`LauncherOpeners.Recycle` 在线程池里调**（启动器在 UI 线程上调；里面是 `Microsoft.VisualBasic.FileIO` 的 `SHFileOperation`）——出问题就挪回 UI 线程；
+  ISO 的 `iso9660:volume-id=中文`（mac 上能挂、中文名对）在 Windows 上双击挂不挂得上；`ContentDialog` 里 `ComboBoxItem.IsEnabled = false` 的那一档选不中。
+- **要你们做**：手测 2535–2547。
+
+### R151（P1）解压：临时文件夹、密码、来自网络的标记 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`ExplorerArchives.Unpack`（目标文件夹里建隐藏的 `.kitty-<guid>`、当前目录设在那里、包写成 `..\名字`；一样就挪出去、几样就把临时文件夹改名；出错、停了删临时文件夹）；
+  要密码（`Passphrase required` / `Incorrect passphrase`）时 `ExplorerDialogs.AskPasswordAsync` 再来（最多三次）；放不下（建不了临时文件夹）给「放到下载」「选择位置…」；
+  `MarkOfTheWeb`：读包的 `名字:Zone.Identifier`，有就写到解出来的每个文件上。
+- **Windows 那边要先核对的**：**`File.ReadAllText(path + ":Zone.Identifier")` / `WriteAllText` 在 .NET 10 上能不能直接读写数据流**（不行就 `CreateFileW` 打开 `路径:Zone.Identifier`）；
+  tar 解 AES 加密的 zip 时没有加密库报的是什么（`TarArchives.Failure` 认 `crypto library`、`ncrypt`）；`Directory.Move` 把临时文件夹改成正式名字（同一个文件夹里，应当是改名）。
+- **要你们做**：手测 2548–2556。
+
+### R152（P2）移动到 / 复制到、撤销 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`ExplorerFiles`：系统的选文件夹框（`FolderPicker` 挂在 `HiddenWindow` 上，同截图「另存为」）；同盘改名（`Directory.Move` / `File.Move(overwrite: false)`，
+  不是同一块盘（`0x80070011`）改走拷贝）、跨盘拷到 `.kitty-…` 再 `Land`、移动的删原件（只读的先去掉只读）；文件夹里 `LinkTarget` 不是 null 的不跟进去；做完「在资源管理器中显示」「撤销」。
+- **Windows 那边要先核对的**：选文件夹框从资源管理器点过来时在不在最前（不在的话看是不是 `AllowSetForegroundWindow` 没起作用，退路：框前先 `SetForegroundWindow(HiddenWindow)`）；
+  OneDrive 只在线的文件夹 `LinkTarget` 是 null（会照常拷、触发下载）；`File.Copy` 拷到一半停不下（按文件停，`ponytail:`）。
+- **要你们做**：手测 2557–2562。
+
+### R153（P2）插件、设置页、同步、导出导入 → 待核验（审查方写的、没编译）
+
+- **写了什么**：`Feature.FinderMenu`（插在保持唤醒前，键 `finderMenu`）和它的一句话、词、家族色 `Theme.Family.FinderMenu`（石板蓝）、图标（`icons/feature/kitty.finder.menu.svg` 从 mac 拷来，
+  `swift icons/build-icons.swift windows` 重新生成，只多了 `FeatureIcons.FinderMenu`）；`Settings/SettingsWindow.ExplorerMenu.cs`（四组 + 「压缩时跳过」子页）；`SettingsIndex` 页、子页、六行；
+  `SettingsSyncMap` Shared +9、`SettingsSyncFields`、`ArchiveService` 导出导入（键同 mac；导入只认 Windows 有的七项）；`App/Settings.cs` 12 个属性。
+- **共用大文件改了哪**（都只追加）：`Feature.cs`（enum、Key、IsPlugin、PluginFacts、PluginWords、Title、Blurb、ForPage）、`SettingsWindow.cs`（Pages、PageKeywords、BuildPage 一个 case、FamilyForPage、
+  「从这台电脑移除」一行）、`SettingsUi.cs`（页名 → 家族）、`Theme.cs`、`LauncherActions.cs`（「添加…插件」的图标）、`SettingsSidebar.PluginPages`、`SettingsIndex.cs`、`SettingsSyncMap.cs`、
+  `ShellRuntime.cs`（启动、ApplyFeatures、StartServer 之后各一行）、`Settings.cs`、`Program.cs`、`SingleInstance.cs`、`UninstallCleanup.cs`、`SettingsSyncFields.cs`、`ArchiveService.cs`、`FeatureIcons.cs`。
+  PLAN-v32 也会往 `Feature` 末尾加一项、重新生成 `FeatureIcons.cs`：冲突时两边都留、重跑生成脚本。
+- **要你们做**：`SettingsSyncTests`、`SettingsIndexTests`、`SettingsSidebarTests` 过；手测 2563–2569。
+
 ## PLAN-v34（顶部胶囊的活动：录制计时、提醒倒数、正在播放，2026-12-06）
 
 方案在 `PLAN-v34.md`（§1 清单 A1–A10，§2 替用户定的 10 条，§4 更新日志）。用户在拍板页 https://claude.ai/artifact/DD9ngF2bzEQUBYPwsSm542 选了「全部按推荐」，D3 = 现在做这三样活动、只在提示在屏幕顶部时挂。

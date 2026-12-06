@@ -1,4 +1,4 @@
-// 进程入口。单实例检查放在 WinUI 启动之前；第二个实例转发「打开设置」后直接退出。
+// 进程入口。单实例检查放在 WinUI 启动之前；第二个实例转发「打开主界面」（右键起的转发那一样，PLAN-v33）后直接退出。
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using KittyTools.Infrastructure;
@@ -49,10 +49,15 @@ public static partial class Program
         // 数据库恢复完重启自己（--restarted，REVIEW R64 B）也一样。
         var updated = args.Contains("--updated", StringComparer.OrdinalIgnoreCase) ||
                       args.Contains("--restarted", StringComparer.OrdinalIgnoreCase);
-        if (!SingleInstance.TryStart(updated ? 8000 : 0))
+        // 资源管理器右键（PLAN-v33）：KittyTools.exe --explorer 动作 "路径"。有一个在跑就把这一样转给它（选了几样时每样一个进程，
+        // 在跑的那个攒成一批）；没在跑就照常起来、外壳起好后自己做（ExplorerMenuHost.Pending）
+        var explorer = KittyTools.Core.ExplorerRequest.Parse(args);
+        if (!SingleInstance.TryStart(updated ? 8000 : 0, explorer?.Encode()))
         {
             return 0;
         }
+
+        ExplorerMenuHost.Pending = explorer;
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(parameters =>

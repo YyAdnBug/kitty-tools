@@ -102,6 +102,9 @@ internal static class Theme
         /// <summary>平滑滚动：自定义的橄榄绿（mac Style.Family.smoothScroll，和翻译的系统绿分得开：偏黄、偏暗）。</summary>
         public static Color SmoothScroll => Value(0x6B9429, 0x99C752);
 
+        /// <summary>资源管理器右键：石板蓝（mac Style.Family.finderMenu 0.33/0.47/0.62、深色 0.47/0.61/0.76）。</summary>
+        public static Color FinderMenu => Value(0x54789E, 0x789CC2);
+
         public static Color For(string key) => key switch
         {
             "clipboard" => Clipboard,
@@ -118,6 +121,7 @@ internal static class Theme
             "keepAwake" => KeepAwake,
             "bluetoothSnooze" => BluetoothSnooze,
             "smoothScroll" => SmoothScroll,
+            "finderMenu" => FinderMenu,
             _ => General,
         };
 

@@ -637,6 +637,14 @@ internal static class ArchiveService
             writer.WriteBoolean("appShortcutsHold", settings.AppShortcutsHold);
             writer.WriteNumber("appShortcutsDelay", HoldKeys.Delay(settings.AppShortcutsDelay));
             writer.WriteString("appShortcutsWinHoldKey", HoldKeys.Key(HoldKeys.Parse(settings.AppShortcutsHoldKey)));
+            // PLAN-v33 资源管理器右键：键名和取值同 mac（finderMenu<名字>、finderCompressSkip、finderTrashAfterExtract；mac 注册了默认值，会导出）
+            foreach (var item in Enum.GetValues<ExplorerItem>())
+            {
+                writer.WriteBoolean(ExplorerMenuRules.MacKey(item), ExplorerMenuHost.IsOn(settings, item));
+            }
+
+            writer.WriteString("finderCompressSkip", settings.FinderCompressSkip);
+            writer.WriteBoolean("finderTrashAfterExtract", settings.FinderTrashAfterExtract);
             if (settings.StatusScreenPresets is { } presets)
             {
                 writer.WriteStartArray("statusScreenPresets");
@@ -902,6 +910,17 @@ internal static class ArchiveService
                 case "appShortcutsWinHoldKey" when value.ValueKind == JsonValueKind.String:
                     // 认不出的按 Ctrl（读一遍再存规范的写法）
                     settings.AppShortcutsHoldKey = HoldKeys.Key(HoldKeys.Parse(value.GetString()));
+                    break;
+                // PLAN-v33 资源管理器右键：mac 那几项里 Windows 有的才认（隐藏、哈希、彻底删除、替身、剪切、乱码文件名这些 Windows 没有，忽略）
+                case "finderMenuNewFile" or "finderMenuCopyPath" or "finderMenuCopyName" or "finderMenuCopyText" or "finderMenuTransfer"
+                    or "finderMenuCompress" or "finderMenuExtract" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    ExplorerMenuHost.Put(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.MacKey(item) == key), value.GetBoolean());
+                    break;
+                case "finderCompressSkip" when value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= 4096 } skip:
+                    settings.FinderCompressSkip = skip;
+                    break;
+                case "finderTrashAfterExtract" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.FinderTrashAfterExtract = value.GetBoolean();
                     break;
                 case "keepAwakeSchedule" when value.ValueKind == JsonValueKind.String:
                     // 读一遍再存规范的写法（越界的夹回来）；空的 = 默认

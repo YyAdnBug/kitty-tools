@@ -26,7 +26,7 @@ public static class SettingsSidebar
     /// 插件的页（侧栏「插件」一组的顺序）。PLAN-v28 D2 起 App 只把「plugins」（全部插件）这一行放进侧栏，保持唤醒从那里推进去；
     /// 传进来哪几个就画哪几个，这张表只管认得的页和先后。
     /// </summary>
-    public static readonly IReadOnlyList<string> PluginPages = new[] { "plugins", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts" };
+    public static readonly IReadOnlyList<string> PluginPages = new[] { "plugins", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts", "finderMenu" };
 
     /// <summary>组标题；通用、快捷键与关于不写。</summary>
     public static string? GroupTitle(string page) => page switch
