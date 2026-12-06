@@ -25,10 +25,13 @@ internal static class Expander
             // REVIEW R61：每处 {uuid} 现生成一个，不再是整个片段共用一个 uid。
             () => Guid.NewGuid().ToString("D").ToUpperInvariant(),
             ClipboardFormats.CurrentText,
-            n => store?.Items
-                .Where(item => item.Kind == ClipKind.Text && !item.Snippet && !string.IsNullOrEmpty(item.Text))
-                .Skip(n - 1)
-                .FirstOrDefault()?.Text,
+            // 剪贴板关着时 {clipboard:N} 展开成空（PLAN-v29 C1，mac historyOn：历史不再记新的，取到的会是关之前的旧东西）；{clipboard} 照常
+            n => Features.IsOn(Feature.Clipboard)
+                ? store?.Items
+                    .Where(item => item.Kind == ClipKind.Text && !item.Snippet && !string.IsNullOrEmpty(item.Text))
+                    .Skip(n - 1)
+                    .FirstOrDefault()?.Text
+                : null,
             inputs,
             askedInputs: inputs is not null);
         return expansion;

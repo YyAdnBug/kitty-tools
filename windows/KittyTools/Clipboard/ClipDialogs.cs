@@ -2,6 +2,7 @@
 // 新建收藏夹、管理收藏夹。画在面板里，从搜索线下沿落下：宽 708、圆角 card，只压暗列表区，不开系统对话框窗口；
 // 标题 13 semibold、提示 11，键位提示和底栏一个写法（动词 + 键帽，只提示不能点），保存是主按钮（不能保存时置灰）。
 // 键盘：Esc 取消、Ctrl+Enter 保存（单行的 Enter 也保存）；关掉后焦点回到搜索框。
+// 清空普通历史的确认卡（PLAN-v29 C2）没有输入框：焦点留在搜索框，Enter / Esc 由面板接（IsConfirmingClear）。
 using KittyTools.Core;
 using KittyTools.Ui;
 using Microsoft.UI;
@@ -76,6 +77,7 @@ internal sealed partial class ClipDialogHost : Grid
         _canSave = null;
         _saveButton = null;
         _keys = null;
+        _confirmClear = null;
         Closed?.Invoke();
     }
 
@@ -246,6 +248,67 @@ internal sealed partial class ClipDialogHost : Grid
         box.TextChanged += (_, _) => Show();
         Show();
         return (box, message, Check);
+    }
+
+    /// <summary>清空普通历史的确认卡开着（PLAN-v29 C2）：卡里没有输入框、焦点留在面板的搜索框，Enter / Esc 由面板接。</summary>
+    public bool IsConfirmingClear => IsOpen && _confirmClear is not null;
+
+    private Action? _confirmClear;
+
+    /// <summary>确认卡上「清空」/ Enter。</summary>
+    public void ConfirmClear()
+    {
+        var clear = _confirmClear;
+        Close();
+        clear?.Invoke();
+    }
+
+    /// <summary>
+    /// 清空普通历史的确认（PLAN-v29 C2，mac Dialogs.swift ClearHistoryDialog，a42b9b3e）：「清空所有普通历史？」、
+    /// 「清空 [Enter]（危险色实心键帽）· N 条会删掉，收藏和片段保留；清空后不能撤销」、取消 / 清空（危险色字，同设置里「立即清空普通历史…」）。
+    /// </summary>
+    public void ShowClearHistory(int count, Action clear)
+    {
+        _card.Children.Clear();
+        _card.RowDefinitions.Clear();
+        _save = null;
+        _canSave = null;
+        _saveButton = null;
+        _keys = null;
+        _confirmClear = clear;
+        var hint = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        hint.Children.Add(new TextBlock { Text = "清空", FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        hint.Children.Add(KeyCap.Create("Enter", danger: true));
+        hint.Children.Add(new TextBlock
+        {
+            Text = $"· {count} 条会删掉，收藏和片段保留；清空后不能撤销",
+            FontSize = 11,
+            Foreground = Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = "取消", IsTabStop = false };
+        cancel.Click += (_, _) => Close();
+        var confirm = new Button { Content = "清空", IsTabStop = false, Foreground = Theme.Critical() };
+        confirm.Click += (_, _) => ConfirmClear();
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        var rows = new FrameworkElement[]
+        {
+            new TextBlock { Text = "清空所有普通历史？", FontSize = 13, FontWeight = FontWeights.SemiBold },
+            hint,
+            buttons,
+        };
+        for (var index = 0; index < rows.Length; index++)
+        {
+            _card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            SetRow(rows[index], index);
+            _card.Children.Add(rows[index]);
+        }
+
+        Visibility = Visibility.Visible;
+        Motion.Entrance(_card, MotionCurve.Settle, rise: -8);
     }
 
     /// <summary>新建收藏夹：名字去空白、不重名、最多 24 字（满了右边显示「24/24」，不悄悄截断）。</summary>
@@ -559,6 +622,7 @@ internal sealed partial class ClipDialogHost : Grid
     {
         _card.Children.Clear();
         _card.RowDefinitions.Clear();
+        _confirmClear = null;
         _save = save;
         _canSave = canSave;
         var rows = new List<FrameworkElement>

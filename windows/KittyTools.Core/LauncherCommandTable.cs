@@ -89,6 +89,8 @@ public static class LauncherCommandTable
         new("builtin:port", "查看端口占用", "port", ""),
         new("builtin:ip", "IP 地址", "ip", ""),
         new("builtin:cb", "在剪贴板历史里搜索", "cb", ""),
+        // 片段（PLAN-v29 C1，mac builtin:sn）：sn = snippet
+        new("builtin:sn", "在片段里搜索", "sn", "\uE70B"),
         new("builtin:fy", "翻译", "fy", ""),
         // 默认别名一律英文（不用切输入法，mac 15bcac45）。中文的「提醒」「汇率」和 tx、huilv 这些照旧认
         new("builtin:reminder", "新建提醒", "remind", ""),

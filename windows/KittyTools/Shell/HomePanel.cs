@@ -1,5 +1,5 @@
 // 主界面（托盘左键，PLAN-v10 §5，照 mac Shell/HomePanel.swift）：一眼看到全部功能、点一下就用的那块面板。
-// 内容和托盘菜单 / mac 菜单栏同一份、同名同序：剪贴板与启动器｜翻译｜截图与录制，关着的功能不出现，每节末尾接那一节的开关和钉图项；
+// 内容和托盘菜单 / mac 菜单栏同一份、同名同序：剪贴板与启动器（PLAN-v29 C1 加了片段）｜翻译｜截图与录制，关着的功能不出现，每节末尾接那一节的开关和钉图项；
 // 两个功能合一节的只剩一个时节名换成它的名字；只有一格的节不画标题、连着的并成一行（分节、排版、选中怎么移动在 Core 的 HomeLayout）。
 // 一格 = 30 的家族色块 + 名字 + 快捷键，一行 5 格；开关是圆的，关着中性底、开着填强调色，名字下面写「已暂停」「已开启」。
 // 有关着的功能时最下面一行「N 个功能关着 · 管理…」；底栏左边有新版本时「更新到 x」，右边「设置」「退出」。
@@ -315,6 +315,7 @@ internal sealed class HomePanel : Window
     {
         var runtime = ShellRuntime.Instance;
         var clipboard = Features.IsOn(Feature.Clipboard);
+        var snippets = Features.IsOn(Feature.Snippets);
         var launcher = Features.IsOn(Feature.Launcher);
         var translate = Features.IsOn(Feature.Translate);
         var screenshot = Features.IsOn(Feature.Screenshot);
@@ -330,12 +331,23 @@ internal sealed class HomePanel : Window
             first.Add(Global(HotKeyActions.Clipboard, "剪贴板历史"));
         }
 
+        // 片段（PLAN-v29 C1，mac Home 那一节）：剪贴板历史和启动器中间
+        if (snippets)
+        {
+            first.Add(Global(HotKeyActions.Snippets, "片段"));
+        }
+
         if (launcher)
         {
             first.Add(Global(HotKeyActions.Launcher, "启动器"));
         }
 
-        yield return new HomeSection(clipboard && launcher ? "剪贴板与启动器" : clipboard ? "剪贴板" : "启动器", first);
+        // 节名同快捷键页（只剩一个是它的名字，关掉一个时剩下两个连起来：「片段与启动器」）
+        var owners = new[] { Feature.Clipboard, Feature.Snippets, Feature.Launcher };
+        yield return new HomeSection(
+            HotKeyRules.SectionTitle("剪贴板与启动器", owners.Select(Features.Title).ToList(),
+                owners.Where(Features.IsOn).Select(Features.Title).ToList()),
+            first);
 
         var second = new List<HomeTile>();
         if (translate)

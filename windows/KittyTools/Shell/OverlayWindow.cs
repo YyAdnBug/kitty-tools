@@ -298,11 +298,12 @@ internal sealed unsafe class OverlayWindow : Window
     {
         var panel = new ClipboardPanel();
         panel.CloseRequested += () => HideOverlay(restoreForeground: true);
-        panel.SettingsRequested += () =>
+        // PLAN-v28 X9：齿轮 / Ctrl+, 落到「单击条目直接粘贴」（面板怎么用那一组的头一行），只剩片段时落到 设置 › 片段（PLAN-v29 C1）；
+        // 底栏「没记下来」那句的「设置…」落到「不记录疑似密钥和银行卡号」（PLAN-v29 C3）。落到哪一行由面板给。
+        panel.SettingsRequested += item =>
         {
             HideOverlay(restoreForeground: false);
-            // PLAN-v28 X9：落到「单击条目直接粘贴」（面板怎么用那一组的头一行）
-            ShellRuntime.Instance?.ShowSettingsItem("clipboard.pasteOnClick");
+            ShellRuntime.Instance?.ShowSettingsItem(item);
         };
         panel.HeightRequested += RequestHeight;
         // 底栏图钉 / Ctrl+P（以前这条事件没人接，点了没反应）。
@@ -660,8 +661,17 @@ internal static class OverlayHost
 
     public static HWND PasteTarget => _window?.PasteTarget ?? default;
 
+    /// <summary>剪贴板面板能不能出（PLAN-v29 C1）：剪贴板、片段有一个开着就行（剪贴板关着时面板里只剩片段）。</summary>
+    private static bool Allowed(OverlayKind kind)
+        => kind != OverlayKind.Clipboard || Features.IsOn(Feature.Clipboard) || Features.IsOn(Feature.Snippets);
+
     public static void Toggle(OverlayKind kind)
     {
+        if (!Allowed(kind))
+        {
+            return;
+        }
+
         if (_window is { IsVisible: true })
         {
             if (_window.Kind == kind)
@@ -680,6 +690,11 @@ internal static class OverlayHost
 
     public static void Show(OverlayKind kind)
     {
+        if (!Allowed(kind))
+        {
+            return;
+        }
+
         TranslateHost.Hide(restoreForeground: false);
         // 快速记一条（PLAN-v13）和剪贴板面板、启动器同位置，三块只开一个。
         NoteCaptureWindow.HideIfOpen();
@@ -701,6 +716,37 @@ internal static class OverlayHost
     }
 
     public static void SetClipboardQuery(string query) => _window?.SetClipboardQuery(query);
+
+    /// <summary>
+    /// 呼出剪贴板面板停在片段（PLAN-v29 C1：启动器 sn、托盘「片段」、设置 › 片段）：开着就原地切到片段，没开（或开的是启动器）先开；
+    /// query 不是 null 时填进搜索框。片段关着时什么都不做（入口本来也不出）。
+    /// </summary>
+    public static void ShowSnippets(string? query)
+    {
+        if (!Features.IsOn(Feature.Snippets))
+        {
+            return;
+        }
+
+        if (VisibleClipboard is null)
+        {
+            Show(OverlayKind.Clipboard);
+        }
+
+        VisibleClipboard?.ShowSnippets(query);
+    }
+
+    /// <summary>全局动作「片段」（PLAN-v29 C1，mac toggleSnippets）：面板开着、停在片段时收起；别的同 ShowSnippets。</summary>
+    public static void ToggleSnippets()
+    {
+        if (VisibleClipboard is { Scope: ClipScope.Snippets })
+        {
+            Hide(restoreForeground: true);
+            return;
+        }
+
+        ShowSnippets(null);
+    }
 
     public static void SetLauncherQuery(string query)
     {

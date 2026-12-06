@@ -22,6 +22,9 @@ internal sealed class ShellRuntime
     private string? _featureSignature;
     private bool? _autoCheck;
 
+    /// <summary>剪贴板面板上次按哪两个开关呼出的样子（PLAN-v29 C1）：两个开关有一个变了就收起面板。</summary>
+    private ClipPanelMode _clipMode;
+
     public static ShellRuntime? Instance { get; private set; }
 
     public HotKeyManager HotKeys { get; } = new();
@@ -185,6 +188,7 @@ internal sealed class ShellRuntime
         RecordingHost.Changed += Tray.Refresh;
         AudioHost.Changed += Tray.Refresh;
         HotKeys.Pressed += OnHotKey;
+        _clipMode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
         // 启动器每条命令的快捷键（PLAN-v18 L3）
         HotKeys.CommandPressed += LauncherCommandKeys.Run;
         RegisterHotKeys();
@@ -243,7 +247,7 @@ internal sealed class ShellRuntime
             // 开始菜单快捷方式（第 7 批）：每次都要用 COM 解析一遍 .lnk，放在启动路径上冷启动中位数 107 ms，
             // 挪到这里之后 77 ms（REVIEW R27）。
             StartMenuShortcut.Ensure();
-            if (Features.IsOn(Feature.Clipboard) || Features.IsOn(Feature.Launcher))
+            if (Features.IsOn(Feature.Clipboard) || Features.IsOn(Feature.Snippets) || Features.IsOn(Feature.Launcher))
             {
                 OverlayHost.Prewarm();
             }
@@ -1228,7 +1232,8 @@ internal sealed class ShellRuntime
 
     public void OpenClipboard()
     {
-        if (!Features.IsOn(Feature.Clipboard))
+        // 剪贴板关着、片段开着时照样开（面板里只剩片段，PLAN-v29 C1）：两个都关着才说
+        if (!Features.IsOn(Feature.Clipboard) && !Features.IsOn(Feature.Snippets))
         {
             NoticeHost.Show("剪贴板已关闭", "到 设置 › 通用 › 功能 里打开", NoticeTone.Warning,
                 NoticeActions.AppSettings("general"));
@@ -1236,6 +1241,16 @@ internal sealed class ShellRuntime
         }
 
         OverlayHost.Show(OverlayKind.Clipboard);
+    }
+
+    /// <summary>
+    /// 设置 › 片段「新建片段…」、点设了关键词的一行（PLAN-v29 C1，mac AppDelegate.editSnippet，003b3778 B4）：
+    /// 呼出剪贴板面板停在片段，弹面板里现成的「编辑片段」/「新建片段」，不在设置窗里另写一个编辑器。id 是 null = 新建。
+    /// </summary>
+    public void EditSnippet(long? id)
+    {
+        OverlayHost.ShowSnippets(null);
+        OverlayHost.VisibleClipboard?.EditSnippet(id);
     }
 
     /// <summary>功能开关改了：停 / 起后台工作、收起被关掉的那块浮层（第三版 §2.3）。</summary>
@@ -1254,8 +1269,12 @@ internal sealed class ShellRuntime
                 ' ',
                 Enum.GetValues<Feature>().Select(feature => $"{Features.Key(feature)}={Features.IsOn(feature)}")));
 
-        if (!Features.IsOn(Feature.Clipboard))
+        // 剪贴板、片段有一个拨了就收起剪贴板面板（PLAN-v29 C1，同 mac：面板的样子是呼出时按两个开关定的）；
+        // 拨别的功能不收（只剩片段的面板要能开着）
+        var clipMode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
+        if (clipMode != _clipMode)
         {
+            _clipMode = clipMode;
             OverlayHost.HideKind(OverlayKind.Clipboard);
         }
 
@@ -1689,6 +1708,10 @@ internal sealed class ShellRuntime
                 break;
             case HotKeyActions.NoteDeck:
                 NoteDeck.Summon();
+                break;
+            case HotKeyActions.Snippets:
+                // 片段（PLAN-v29 C1）：呼出面板停在片段，开着且停在片段时收起
+                OverlayHost.ToggleSnippets();
                 break;
         }
     }

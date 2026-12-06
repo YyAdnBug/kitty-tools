@@ -54,6 +54,9 @@ internal static class HotKeyActions
 
     /// <summary>屏幕边缘的便签（PLAN-v26 N5，同 mac 名字）：叫出那一列，↑↓ 选、Enter 打开、Esc 收回；不设默认键。</summary>
     public const string NoteDeck = "noteDeck";
+
+    /// <summary>片段（PLAN-v29 C1，同 mac 名字）：呼出剪贴板面板停在片段，开着时再按收起；不设默认键。</summary>
+    public const string Snippets = "snippets";
 }
 
 internal sealed record HotKeyDefault(
@@ -93,6 +96,7 @@ internal static class SettingsDefaults
         new(HotKeyActions.DelayedScreenshot, "延时截图", HotKeyModifiers.None, 0),
         new(HotKeyActions.RecordPause, "暂停 / 继续录制", HotKeyModifiers.None, 0),
         new(HotKeyActions.NoteDeck, "屏幕边缘的便签", HotKeyModifiers.None, 0),
+        new(HotKeyActions.Snippets, "片段", HotKeyModifiers.None, 0),
     };
 
     public static void Apply(Settings settings)

@@ -28,6 +28,7 @@ public static class SettingsIndex
     {
         ["general"] = "通用",
         ["clipboard"] = "剪贴板",
+        ["snippets"] = "片段",
         ["launcher"] = "启动器",
         ["translate"] = "翻译",
         ["screenshot"] = "截图",
@@ -252,17 +253,20 @@ public static class SettingsIndex
         Row("clipboard.imageUsage", null, "图片当前占用", "占用");
         Row("clipboard.pasteOnClick", null, "单击条目直接粘贴", "单击,双击,点击,粘贴", "ClipboardPasteOnClick");
         Row("clipboard.pastePlain", null, "默认粘贴为纯文本", "纯文本,格式", "ClipboardPastePlain");
-        Row("clipboard.snippetExpand", null, "打关键词展开片段", "片段,关键词,展开,自动展开,缩写,文本扩展,文字替换", "ClipboardSnippetExpand");
         Row("clipboard.blockSensitive", null, "不记录疑似密钥和银行卡号", "密钥,银行卡,密码,敏感,隐私", "ClipboardBlockSensitive");
         Row("clipboard.autoClear", null, "自动清空普通历史", "清空,退出,锁屏", "ClipboardClearOnQuit", "ClipboardClearOnLock");
         Row("clipboard.clearNow", null, "立即清空普通历史…", "清空");
         Row("clipboard.excludedApps", null, "不记录这些应用里的复制", "排除,不记录,应用,程序");
-        Row("clipboard.lens", A, "显示透镜", "透镜,预览", "ClipboardShowLens");
+        // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，「透镜」留在搜索词里
+        Row("clipboard.lens", A, "选中时原地展开预览", "透镜,预览", "ClipboardShowLens");
         Row("clipboard.imageRows", A, "列表里直接显示图片", "图片,缩略图,预览,大图", "ClipboardImageRows");
         Row("clipboard.linkPreview", A, "链接显示网页标题和图片", "链接,网页,标题", "LinkPreviews");
         Row("clipboard.panelPosition", A, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "ClipboardPanelPosition");
         Row("clipboard.panelSize", A, "面板大小", "宽度,行数,恢复默认大小");
         Row("clipboard.ocr", A, "识别图片中的文字，用于搜索", "识别,文字,OCR", "ClipboardImageOcr");
+
+        // 片段（PLAN-v29 C1，mac 0.10.6 从剪贴板页挪过来，id 同 mac；键照旧）
+        Row("snippets.expand", null, "打关键词展开片段", "片段,关键词,展开,自动展开,缩写,文本扩展,文字替换", "ClipboardSnippetExpand");
 
         // 启动器
         Row("launcher.frequent", null, "空搜索框里列出常用", "常用,最近,使用记录,收藏", "LauncherShowsFrequent");

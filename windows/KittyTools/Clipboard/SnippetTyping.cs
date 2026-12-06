@@ -1,6 +1,6 @@
-// 打关键词展开片段（PLAN-v26 C5，照 mac 0.10.3 SnippetExpand；设置 › 剪贴板「打关键词展开片段」，默认开）：在任何程序里打出某条片段的关键词，
+// 打关键词展开片段（PLAN-v26 C5，照 mac 0.10.3 SnippetExpand；设置 › 片段「打关键词展开片段」（PLAN-v29 C1 起），默认开）：在任何程序里打出某条片段的关键词，
 // 就换成那条片段（{cursor}、{input} 照样能用）。Windows 的做法：
-// - 听键盘复用连按修饰键那一份 Raw Input（ModifierTapListener.RawKey：只听不拦，不装低级键盘钩子），**只在开关开着、剪贴板功能开着、
+// - 听键盘复用连按修饰键那一份 Raw Input（ModifierTapListener.RawKey：只听不拦，不装低级键盘钩子），**只在开关开着、片段这个功能开着（PLAN-v29 C1：剪贴板关着照常）、
 //   至少一条片段有关键词时才注册**——没设关键词的人零开销（日志 snippet-typing.listening=False）。
 // - 虚拟键按前台线程的键盘布局（ToUnicodeEx，不改系统的死键状态）换成字，只在内存里记最近几个字（Core SnippetKeyBuffer），
 //   不存盘、不进日志；换了前台窗口就清空。前台输入法在中文模式（打的是拼音）时不记。自己 SendInput 发的键 hDevice 是 0，Raw Input 那边已经滤掉。
@@ -34,7 +34,8 @@ internal static partial class SnippetTyping
             ? new HashSet<string>(StringComparer.Ordinal)
             : store.Items.Where(item => item is { Kind: ClipKind.Text, Snippet: true, Keyword: not null }).Select(item => item.Keyword!)
                 .ToHashSet(StringComparer.Ordinal);
-        var wanted = SettingsService.Current.ClipboardSnippetExpand && Features.IsOn(Feature.Clipboard) && _keywords.Count > 0;
+        // 跟着片段这个功能（PLAN-v29 C1，mac SnippetExpander.isOn）：剪贴板关着照常展开
+        var wanted = SettingsService.Current.ClipboardSnippetExpand && Features.IsOn(Feature.Snippets) && _keywords.Count > 0;
         if (wanted == _listening)
         {
             return;

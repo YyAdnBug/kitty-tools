@@ -630,7 +630,8 @@ internal sealed partial class Syncer
     {
         var settings = SettingsService.Current;
         var sources = new List<ISyncSource>();
-        if (settings.SyncClips && Features.IsOn(Feature.Clipboard))
+        // 片段与收藏：剪贴板、片段哪个开着都合（PLAN-v29 C1，mac syncFeatures）
+        if (settings.SyncClips && (Features.IsOn(Feature.Clipboard) || Features.IsOn(Feature.Snippets)))
         {
             sources.Add(new ClipSource(_ledger));
         }

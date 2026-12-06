@@ -20,8 +20,11 @@ internal sealed record ClipboardRead(
     byte[]? ImageData,
     bool ImageIsPng);
 
-/// <summary>一次剪贴板更新的全部信息：隐私标记（是的话不带内容）+ 内容。</summary>
-internal sealed record ClipboardCapture(bool IsPrivate, ClipboardRead? Content);
+/// <summary>
+/// 一次剪贴板更新的全部信息：隐私标记（是的话不带内容）+ 内容。TextTooLarge：文字超过 5 MB、又没有别的能记的（图片），
+/// 所以这次没记下来（PLAN-v29 C3：下次打开剪贴板面板时底栏说一声）。
+/// </summary>
+internal sealed record ClipboardCapture(bool IsPrivate, ClipboardRead? Content, bool TextTooLarge = false);
 
 /// <summary>划词取词的 Ctrl+C 兜底：只备份这几样常用格式，还原时再写回去。</summary>
 internal sealed record ClipboardSnapshot(
@@ -96,7 +99,8 @@ internal static unsafe partial class ClipboardFormats
                 return new ClipboardCapture(true, null);
             }
 
-            return new ClipboardCapture(false, ReadCore());
+            var content = ReadCore(out var tooLarge);
+            return new ClipboardCapture(false, content, TextTooLarge: tooLarge && content is null);
         }
         finally
         {
@@ -210,7 +214,7 @@ internal static unsafe partial class ClipboardFormats
 
         try
         {
-            return ReadCore();
+            return ReadCore(out _);
         }
         finally
         {
@@ -218,9 +222,10 @@ internal static unsafe partial class ClipboardFormats
         }
     }
 
-    /// <summary>调用方已经打开着剪贴板。</summary>
-    private static ClipboardRead? ReadCore()
+    /// <summary>调用方已经打开着剪贴板。tooLarge：有文字、但超过 5 MB 没读（接着照样看有没有图）。</summary>
+    private static ClipboardRead? ReadCore(out bool tooLarge)
     {
+        tooLarge = false;
         if (Has(CF_HDROP))
         {
             var paths = ReadFiles();
@@ -233,8 +238,8 @@ internal static unsafe partial class ClipboardFormats
         if (Has(CF_UNICODETEXT))
         {
             var text = ReadText();
-            if (!string.IsNullOrEmpty(text) && !string.IsNullOrWhiteSpace(text) &&
-                Encoding.UTF8.GetByteCount(text) <= MaxTextBytes)
+            tooLarge = !string.IsNullOrWhiteSpace(text) && Encoding.UTF8.GetByteCount(text) > MaxTextBytes;
+            if (!string.IsNullOrEmpty(text) && !string.IsNullOrWhiteSpace(text) && !tooLarge)
             {
                 // PLAN §6.1：HTML 和 RTF 两样都存（以前有 HTML 就不读 RTF）。
                 var html = ReadRich(HtmlFormat);

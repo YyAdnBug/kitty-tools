@@ -374,6 +374,8 @@ internal sealed partial class LauncherModel
     private List<LauncherItem> Assemble(string original, string query)
     {
         var clipboardOn = Features.IsOn(Feature.Clipboard) && CommandOn("builtin:cb");
+        // sn（PLAN-v29 C1）跟着片段这个功能，剪贴板关着照样有
+        var snippetsOn = Features.IsOn(Feature.Snippets) && CommandOn("builtin:sn");
         var translateOn = Features.IsOn(Feature.Translate) && CommandOn("builtin:fy");
         var currencyOn = _commands.IsOn("builtin:currency");
         if (translateOn && LauncherCommands.TranslateQuery(query) is { } text)
@@ -391,6 +393,12 @@ internal sealed partial class LauncherModel
         if (clipboardOn && LauncherCommands.ClipQuery(query) is { } keyword && query.Trim().Length > 2)
         {
             return new List<LauncherItem> { LauncherCommands.ClipItem(keyword) };
+        }
+
+        // 「sn 词」同上，搜片段（PLAN-v29 C1，mac fe98a71c）
+        if (snippetsOn && LauncherCommands.SnippetQuery(query) is { } snippetWord && query.Trim().Length > 2)
+        {
+            return new List<LauncherItem> { LauncherCommands.ClipItem(snippetWord, snippets: true) };
         }
 
         // 「提醒 …」（带空格）只列提醒（PLAN-v12 N6）：能认出时间的先是「建一条」，再是已有的提醒；单输「提醒」出补全提示（排在本地结果后面）。
@@ -432,6 +440,11 @@ internal sealed partial class LauncherModel
         if (clipboardOn && LauncherCommands.ClipQuery(command) is not null)
         {
             top.Add(LauncherCommands.ClipItem(string.Empty));
+        }
+
+        if (snippetsOn && LauncherCommands.SnippetQuery(command) is not null)
+        {
+            top.Add(LauncherCommands.ClipItem(string.Empty, snippets: true));
         }
 
         if (translateOn)
@@ -1464,6 +1477,13 @@ internal sealed partial class LauncherModel
             case LauncherKind.Clip:
                 // 先收起（还前台），再呼出剪贴板面板：它粘贴的目标才是原来那个程序，不是启动器（REVIEW R56 那一条）。
                 Close();
+                if (LauncherCommands.IsSnippetsClip(item))
+                {
+                    // sn 那一行（PLAN-v29 C1）：面板停在片段
+                    OverlayHost.ShowSnippets(item.Target);
+                    break;
+                }
+
                 OverlayHost.Show(OverlayKind.Clipboard);
                 OverlayHost.SetClipboardQuery(item.Target);
                 break;
@@ -1829,6 +1849,7 @@ internal sealed partial class LauncherModel
 
             var trimmed = Query.Trim();
             if ((Features.IsOn(Feature.Clipboard) && LauncherCommands.ClipQuery(trimmed) is not null) ||
+                (Features.IsOn(Feature.Snippets) && LauncherCommands.SnippetQuery(trimmed) is not null) ||
                 Mode.ListsProcesses() || Mode.ListsApps())
             {
                 return string.Empty;

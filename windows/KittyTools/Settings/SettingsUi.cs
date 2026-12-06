@@ -711,7 +711,7 @@ internal static class SettingsUi
     private static string FamilyOfPage(string title) => title switch
     {
         "快捷键" => "shortcut",
-        "剪贴板" => "clipboard",
+        "剪贴板" or "片段" => "clipboard",
         "翻译" => "translate",
         "启动器" => "launcher",
         "截图" or "录制" => "capture",

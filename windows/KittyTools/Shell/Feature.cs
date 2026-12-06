@@ -5,6 +5,8 @@
 // 插件（PLAN-v20 K2，mac Feature.plugins / isPlugin，f48c5d2e）：也是一个 Feature，开关就是「添加 / 移除」；和功能的区别只在露不露面——
 // 没存过 = 没添加（新装、升级都不添加），没添加的不进设置侧栏（也不进「已关闭」）、引导、「功能」列表、主界面的「N 个功能关着」；
 // 添加了进侧栏「插件」一组、托盘、主界面、快捷键页、速查表、启动器。Windows 现在只有保持唤醒一个（mac 的七样改插件 Windows 不动，PLAN-v20 §0）。
+// 片段（PLAN-v29 C1，mac 0.10.6 6d16abd9）：从剪贴板里分出来的功能，紧跟剪贴板。片段的数据仍在剪贴板库里、界面仍是剪贴板面板
+// （剪贴板关着时面板里只剩片段）；没存过 = 开（升级上来也开着，不迁移：没片段设关键词时不听键盘）。
 using KittyTools.Infrastructure;
 
 namespace KittyTools;
@@ -13,6 +15,9 @@ namespace KittyTools;
 internal enum Feature
 {
     Clipboard,
+
+    /// <summary>片段（PLAN-v29 C1）：紧跟剪贴板（侧栏、快捷键页挨着）。</summary>
+    Snippets,
     Launcher,
     Translate,
     Screenshot,
@@ -30,6 +35,7 @@ internal static class Features
     public static string Key(Feature feature) => feature switch
     {
         Feature.Clipboard => "clipboard",
+        Feature.Snippets => "snippets",
         Feature.Translate => "translate",
         Feature.Launcher => "launcher",
         Feature.Recording => "recording",
@@ -66,6 +72,7 @@ internal static class Features
     public static string Title(Feature feature) => feature switch
     {
         Feature.Clipboard => "剪贴板",
+        Feature.Snippets => "片段",
         Feature.Translate => "翻译",
         Feature.Launcher => "启动器",
         Feature.Recording => "录制", // 同 mac 的页名（REVIEW R91）
@@ -79,6 +86,7 @@ internal static class Features
     public static string Blurb(Feature feature) => feature switch
     {
         Feature.Clipboard => "记下复制过的文字、图片和文件，随时找回来粘贴",
+        Feature.Snippets => "常用的文字存成片段，打关键词就展开",
         Feature.Translate => "划词、输入、截图翻译，复制即译",
         Feature.Launcher => "一个搜索框：打开应用、文件和网页，顺手算算式",
         Feature.Recording => "录屏和录音",
@@ -99,6 +107,7 @@ internal static class Features
     public static Feature? ForPage(string page) => page switch
     {
         "clipboard" => Feature.Clipboard,
+        "snippets" => Feature.Snippets,
         "launcher" => Feature.Launcher,
         "translate" => Feature.Translate,
         "screenshot" => Feature.Screenshot,
@@ -128,6 +137,7 @@ internal static class Features
     public static Feature ForHotKey(string action) => action switch
     {
         HotKeyActions.Clipboard => Feature.Clipboard,
+        HotKeyActions.Snippets => Feature.Snippets,
         HotKeyActions.Launcher => Feature.Launcher,
         HotKeyActions.SelectionTranslate or HotKeyActions.InputTranslate or HotKeyActions.ScreenshotTranslate
             or HotKeyActions.TranslateReplace => Feature.Translate,

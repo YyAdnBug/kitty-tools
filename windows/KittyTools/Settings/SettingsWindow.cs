@@ -78,6 +78,8 @@ internal sealed partial class SettingsWindow : Window
     {
         ("general", "通用", FeatureIcons.General),
         ("clipboard", "剪贴板", FeatureIcons.Clipboard),
+        // 片段（PLAN-v29 C1，mac SnippetsTab）：紧跟剪贴板
+        ("snippets", "片段", FeatureIcons.Snippets),
         ("launcher", "启动器", FeatureIcons.Launcher),
         ("translate", "翻译", FeatureIcons.Translate),
         ("screenshot", "截图", FeatureIcons.Screenshot),
@@ -122,8 +124,14 @@ internal sealed partial class SettingsWindow : Window
         ["clipboard"] = new[]
         {
             "历史", "天数", "保留", "永久", "图片", "占用", "预览", "链接", "网页", "格式", "纯文本", "识别", "文字", "OCR", "隐私",
-            "密钥", "银行卡", "清空", "退出", "锁屏", "排除", "应用", "收藏", "收藏夹", "片段", "密码", "敏感", "标题", "透镜", "单击",
+            "密钥", "银行卡", "清空", "退出", "锁屏", "排除", "应用", "收藏", "收藏夹", "密码", "敏感", "标题", "透镜", "单击",
             "双击", "点击", "粘贴", "位置", "面板位置", "鼠标", "跟随鼠标", "上次位置", "面板大小", "恢复默认大小", "宽度", "行数",
+        },
+        // 片段（PLAN-v29 C1，mac SettingsPage.snippets 的词；「片段」从剪贴板的词里挪过来）
+        ["snippets"] = new[]
+        {
+            "片段", "模板", "常用语", "关键词", "展开", "自动展开", "替换", "缩写", "文本扩展", "文字替换", "邮箱", "签名", "占位符", "填空",
+            "光标", "不展开", "输入法",
         },
         ["launcher"] = new[]
         {
@@ -611,6 +619,9 @@ internal sealed partial class SettingsWindow : Window
                 break;
             case "clipboard":
                 BuildClipboard();
+                break;
+            case "snippets":
+                BuildSnippets();
                 break;
             case "translate":
                 BuildTranslate();
@@ -1851,8 +1862,9 @@ internal sealed partial class SettingsWindow : Window
             // 便签（PLAN-v13）：mac 那一行排第一；没有账本，第一次合在选文件夹时已经问过，勾上不再问
             AddSyncPart(Core.Notes.NoteSyncFolder.NotesPart, "便签", "连同正文里的图片", Feature.Notes,
                 settings.SyncNotes, value => settings.SyncNotes = value, 0);
+            // 剪贴板、片段哪个开着都同步（PLAN-v29 C1，mac clipsDetail）
             AddSyncPart(Core.Sync.ClipSync.Kind, "片段与收藏", "文字的片段、收藏和收藏夹；图片和文件的收藏不同步", Feature.Clipboard,
-                settings.SyncClips, value => settings.SyncClips = value, others);
+                settings.SyncClips, value => settings.SyncClips = value, others, also: Feature.Snippets);
             AddSyncPart(Core.Sync.VocabularySync.Kind, "生词本", "翻译里收藏的词句", Feature.Translate,
                 settings.SyncVocabulary, value => settings.SyncVocabulary = value, others);
             AddSyncPart(Core.Sync.EngineSync.Kind, "网页搜索与快捷链接", "启动器里的网页搜索和快捷链接", Feature.Launcher,
@@ -1885,9 +1897,10 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 勾上一类会是它第一次合、文件夹里又已经有别的电脑时，先问「合在一起？」（同 mac SyncSection.part）；不合就把开关拨回去。
     /// </summary>
-    private void AddSyncPart(string kind, string title, string detail, Feature feature, bool value, Action<bool> set, int others)
+    /// <remarks>also：这一类还跟着的另一个功能（片段与收藏跟着剪贴板、片段，PLAN-v29 C1）：哪个开着都同步，都关着才说先不同步。</remarks>
+    private void AddSyncPart(string kind, string title, string detail, Feature feature, bool value, Action<bool> set, int others, Feature? also = null)
         => AddToggle(title,
-            Features.IsOn(feature) ? detail : $"{Features.Title(feature)}关着，先不同步；在上面「功能」里打开就接着同步",
+            SyncPartDetail(detail, feature, also),
             value,
             async isOn =>
             {
@@ -1905,6 +1918,19 @@ internal sealed partial class SettingsWindow : Window
                     _ = Syncer.Instance?.RoundAsync();
                 }
             });
+
+    /// <summary>同步一类的那一句：跟着的功能都关着时说先不同步、去哪打开（mac SyncSection.partDetail / clipsDetail）。</summary>
+    private static string SyncPartDetail(string detail, Feature feature, Feature? also)
+    {
+        if (Features.IsOn(feature) || (also is { } other && Features.IsOn(other)))
+        {
+            return detail;
+        }
+
+        return also is { } second
+            ? $"{Features.Title(feature)}和{Features.Title(second)}都关着，先不同步；在上面「功能」里打开就接着同步"
+            : $"{Features.Title(feature)}关着，先不同步；在上面「功能」里打开就接着同步";
+    }
 
     /// <summary>
     /// 「设置与快捷键」（PLAN-v21）：settings 和 windows-settings 两类一个开关，不跟着哪个功能。勾上时还没合过、文件夹里又有别的电脑，
@@ -2171,13 +2197,6 @@ internal sealed partial class SettingsWindow : Window
                 settings.ClipboardPastePlain = isOn;
                 SettingsService.Save();
             }, "文字的格式总是记下来。"));
-        Anchor("clipboard.snippetExpand", AddToggle("打关键词展开片段", "打出片段的关键词就换成那条片段",
-            settings.ClipboardSnippetExpand,
-            isOn =>
-            {
-                settings.ClipboardSnippetExpand = isOn;
-                SettingsService.Save();
-            }, "在任何程序里都行；密码框、「不记录」的程序里不展开。片段的关键词在面板里 Ctrl+K「关键词…」设。"));
 
         // 隐私：清空这几样功能关着也能用（同 mac，只有「不记录疑似密钥」跟着变灰）
         _content.Children.Add(Ungated(SettingsUi.Section("隐私")));
@@ -2250,7 +2269,7 @@ internal sealed partial class SettingsWindow : Window
         AddAdvancedRow("clipboard");
     }
 
-    /// <summary>设置 › 剪贴板 › 高级：面板示意图（透镜、链接预览跟着变）、显示透镜、列表里的图、链接预览、面板位置和大小、识字。</summary>
+    /// <summary>设置 › 剪贴板 › 高级：面板示意图（透镜、链接预览跟着变）、选中时原地展开预览、列表里的图、链接预览、面板位置和大小、识字。</summary>
     private void BuildClipboardAdvanced()
     {
         AddAdvancedHeader("clipboard");
@@ -2268,7 +2287,8 @@ internal sealed partial class SettingsWindow : Window
             }
         }
 
-        Anchor("clipboard.lens", AddToggle("显示透镜", "选中的条目在原地展开预览",
+        // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
+        Anchor("clipboard.lens", AddToggle("选中时原地展开预览", string.Empty,
             settings.ClipboardShowLens,
             isOn =>
             {
@@ -2471,7 +2491,7 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 设置里的面板示意图（mac ClipboardPanelSketch）：一条搜索线 + 几行，「显示透镜」开着时选中那行展开一块透镜；
+    /// 设置里的面板示意图（mac ClipboardPanelSketch）：一条搜索线 + 几行，「选中时原地展开预览」开着时选中那行展开一块透镜；
     /// 「链接显示网页标题和图片」开着时透镜里画一张小头图。
     /// </summary>
     private static Border ClipboardSketch(bool lens, bool linkPreview)
@@ -3830,7 +3850,8 @@ internal sealed partial class SettingsWindow : Window
     {
         var sections = new List<(string Title, List<string> Actions)>
         {
-            ("剪贴板与启动器", new List<string> { HotKeyActions.Clipboard, HotKeyActions.Launcher }),
+            // 片段（PLAN-v29 C1）跟剪贴板挨着；三个都开着时节名照旧
+            ("剪贴板与启动器", new List<string> { HotKeyActions.Clipboard, HotKeyActions.Snippets, HotKeyActions.Launcher }),
             ("翻译", new List<string>
             {
                 HotKeyActions.SelectionTranslate, HotKeyActions.InputTranslate, HotKeyActions.TranslateReplace,
@@ -3864,9 +3885,10 @@ internal sealed partial class SettingsWindow : Window
                 continue;
             }
 
-            var shared = actions.Select(Features.ForHotKey).Distinct().Count() > 1;
-            var alone = visible.Select(Features.ForHotKey).Distinct().Count() == 1;
-            yield return (shared && alone ? Features.Title(Features.ForHotKey(visible[0])) : title, visible);
+            // 只剩一个功能时是它的名字；三个合一节的关掉一个时剩下两个连起来（「片段与启动器」，PLAN-v29 C1）
+            var owners = actions.Select(Features.ForHotKey).Distinct().Select(Features.Title).ToList();
+            var left = visible.Select(Features.ForHotKey).Distinct().Select(Features.Title).ToList();
+            yield return (HotKeyRules.SectionTitle(title, owners, left), visible);
         }
     }
 
@@ -4990,7 +5012,7 @@ internal sealed partial class SettingsWindow : Window
         ? "general"
         : Features.ForHotKey(action) switch
         {
-            Feature.Clipboard => "clipboard",
+            Feature.Clipboard or Feature.Snippets => "clipboard",
             Feature.Launcher => "launcher",
             Feature.Translate => "translate",
             Feature.StatusScreen => "statusScreen",
@@ -5024,13 +5046,15 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.NoteNew => FeatureIcons.NotesNew,
             HotKeyActions.NoteAll or HotKeyActions.NoteDeck => FeatureIcons.Notes,
             HotKeyActions.KeepAwake => FeatureIcons.KeepAwake,
+            HotKeyActions.Snippets => FeatureIcons.Snippets,
             _ => FeatureIcons.Screenshot,
         };
 
     private static string FamilyForPage(string tag) => tag switch
     {
         "hotkeys" or "shortcuts" => "shortcut",
-        "clipboard" => "clipboard",
+        // 片段是剪贴板库里的东西：用剪贴板的家族色（同 mac）
+        "clipboard" or "snippets" => "clipboard",
         "translate" => "translate",
         "launcher" => "launcher",
         "screenshot" or "record" => "capture",

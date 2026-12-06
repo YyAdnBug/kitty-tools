@@ -7,14 +7,6 @@ using KittyTools.Infrastructure;
 
 namespace KittyTools;
 
-/// <summary>剪贴板面板的范围（第三版 §4）。</summary>
-internal enum ClipScope
-{
-    All,
-    Favorites,
-    Snippets,
-}
-
 internal sealed class ClipboardStore
 {
     private readonly Database _database;

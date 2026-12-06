@@ -242,6 +242,12 @@ internal sealed partial class LauncherRowView : Grid
             return StatusEmoji.Still(emoji, 24, Theme.EffectiveTheme == ElementTheme.Dark);
         }
 
+        // sn 那一行（PLAN-v29 C1）：片段的图标（种类同 cb，按种类会画成剪贴板的）
+        if (LauncherCommands.IsSnippetsClip(item))
+        {
+            return KindTile.Create("clipboard", FeatureIcons.Snippets, 24);
+        }
+
         if (image is null)
         {
             return KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), KindTile.GlyphOf(item.Kind, item.Target), 24);

@@ -28,6 +28,24 @@ internal sealed class ClipboardService
     /// <summary>新文本入库后回调（复制即译在第 3 批接上）。</summary>
     public event Action<string>? TextCopied;
 
+    /// <summary>
+    /// 没记下来的复制（PLAN-v29 C3，mac ClipboardWatcher.Skipped，003b3778 D8）：被当成疑似密钥 / 卡号的、文字超过 5 MB 的。只记条数，
+    /// 不记内容、不存盘；下次打开剪贴板面板时底栏说一次（TakeSkipped 取走就清零）。暂停记录、排除的应用、隐私标记、自己写的是用户自己要的，不算；
+    /// 剪贴板关着（只为复制即译在听）不算。
+    /// ponytail: 只在这次运行的内存里、两种各一个计数（几次没开面板就累加），要分时段、分来源再改成一张小表。
+    /// </summary>
+    private int _skippedSensitive;
+    private int _skippedTooLarge;
+
+    /// <summary>取走攒下的没记下来的条数（剪贴板面板呼出时）。</summary>
+    public (int Sensitive, int TooLarge) TakeSkipped()
+    {
+        (int Sensitive, int TooLarge) skipped = (_skippedSensitive, _skippedTooLarge);
+        _skippedSensitive = 0;
+        _skippedTooLarge = 0;
+        return skipped;
+    }
+
     public static ClipboardService Start(Database database, ImageStore images)
     {
         var service = new ClipboardService
@@ -113,6 +131,12 @@ internal sealed class ClipboardService
         var read = capture.Content;
         if (read is null)
         {
+            if (capture.TextTooLarge && records)
+            {
+                _skippedTooLarge++;
+                Log.Info("clipboard.skip-too-large");
+            }
+
             return;
         }
 
@@ -132,6 +156,11 @@ internal sealed class ClipboardService
                 if (SettingsService.Current.ClipboardBlockSensitive && SensitiveText.LooksSensitive(text))
                 {
                     Log.Info("clipboard.skip-sensitive");
+                    if (records)
+                    {
+                        _skippedSensitive++;
+                    }
+
                     return;
                 }
 

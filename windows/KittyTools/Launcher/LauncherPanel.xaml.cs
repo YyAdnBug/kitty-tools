@@ -875,6 +875,8 @@ public sealed partial class LauncherPanel : UserControl
         LauncherKind.Action => Glyphs.Command,
         LauncherKind.Command => Glyphs.Shutdown,
         LauncherKind.Setting => Glyphs.Settings,
+        // sn 那一行（PLAN-v29 C1）
+        LauncherKind.Clip when LauncherCommands.IsSnippetsClip(item) => FeatureIcons.Snippets,
         _ => KindTile.GlyphOf(item.Kind, item.Target),
     };
 

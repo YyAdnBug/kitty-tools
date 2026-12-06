@@ -39,6 +39,8 @@ public sealed class SettingsSyncTests
         "feature.clipboard", "feature.launcher", "feature.translate", "feature.screenshot", "feature.record",
         "feature.notes", "feature.reminders", "feature.statusScreen", "feature.launchpad", "feature.dockPreview",
         "feature.finderMenu", "feature.island",
+        // mac 0.10.6（6d16abd9）：片段成了单独的功能
+        "feature.snippets",
     };
 
     /// <summary>mac SettingsSync.localKeys（留在本机）：对照表里不该有。</summary>
@@ -54,7 +56,7 @@ public sealed class SettingsSyncTests
     public void MapCoversRealMacKeysOnly()
     {
         var ids = SettingsSyncMap.Shared.Select(key => key.Id).ToList();
-        Assert.AreEqual(92, ids.Count, "PLAN-v21 §1 A、B 组（含 7 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice）");
+        Assert.AreEqual(93, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets）");
         Assert.AreEqual(16, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition）");
         CollectionAssert.AllItemsAreUnique(ids);
         CollectionAssert.AllItemsAreUnique(SettingsSyncMap.Shared.Select(key => key.Field).ToList());

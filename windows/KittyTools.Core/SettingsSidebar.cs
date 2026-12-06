@@ -14,7 +14,7 @@ public static class SettingsSidebar
     public static readonly IReadOnlyList<IReadOnlyList<string>> Groups = new IReadOnlyList<string>[]
     {
         new[] { "general" },
-        new[] { "clipboard", "launcher", "translate" },
+        new[] { "clipboard", "snippets", "launcher", "translate" },
         new[] { "screenshot", "record" },
         new[] { "notes", "reminders", "statusScreen" },
         new[] { "hotkeys", "about" },
@@ -31,7 +31,7 @@ public static class SettingsSidebar
     /// <summary>组标题；通用、快捷键与关于不写。</summary>
     public static string? GroupTitle(string page) => page switch
     {
-        "clipboard" or "launcher" or "translate" => "文字与搜索",
+        "clipboard" or "snippets" or "launcher" or "translate" => "文字与搜索",
         "screenshot" or "record" => "截图与录制",
         "notes" or "reminders" or "statusScreen" => "便签与提醒",
         _ => null,
@@ -72,8 +72,8 @@ public static class SettingsSidebar
             ? showsOff || group.Pages.Contains(current)
             : group.Title is not { } title || !collapsed.Contains(title) || group.Pages.Contains(current));
 
-    /// <summary>新装默认开着的四个（mac Feature.core，PLAN-v16 §3 V4）：剪贴板、启动器、翻译、截图（功能键名）。</summary>
-    public static readonly IReadOnlySet<string> CoreFeatures = new HashSet<string> { "clipboard", "launcher", "translate", "screenshot" };
+    /// <summary>新装默认开着的（mac Feature.core，PLAN-v16 §3 V4）：剪贴板、启动器、翻译、截图，PLAN-v29 C1 加了片段（功能键名）。</summary>
+    public static readonly IReadOnlySet<string> CoreFeatures = new HashSet<string> { "clipboard", "snippets", "launcher", "translate", "screenshot" };
 
     /// <summary>
     /// 新装第一次启动把每个功能的开关明写进设置：常用的四个开、别的关；已经写了的不动（mac seedNewInstall）。

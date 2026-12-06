@@ -1,5 +1,5 @@
 // 启动器里本 App 自己的动作（PLAN-v9-launcher R12 = PLAN-v9 L8，照 mac LauncherItem.actions）：和托盘菜单同名同序——
-// 剪贴板历史、暂停记录剪贴板（副标题写正在记录 / 已暂停）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
+// 剪贴板历史、暂停记录剪贴板（副标题写正在记录 / 已暂停）、片段（PLAN-v29 C1）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
 // 识字、截图历史、钉住剪贴板内容、隐藏 / 显示全部钉图和关闭全部钉图（有钉图时，PLAN-v9 S10）、录屏、录音｜打开主界面（PLAN-v10 §5）、设置、快捷键速查表、
 // 关于 Kitty Tools、检查更新（有新版本时「更新到 x」）、退出 Kitty Tools。
 // 关着的功能那一节不列（Feature）；启动器自己、划词翻译不列（点了启动器，原来的程序就不在前台了，取不到选中的字，同托盘 G1）。
@@ -16,6 +16,9 @@ internal static class LauncherActions
 {
     public const string Clipboard = "action:clipboard";
     public const string PauseClipboard = "action:pause-clipboard";
+
+    /// <summary>片段（PLAN-v29 C1，mac 内置动作从全局动作表来）：同全局动作「片段」，呼出面板停在片段。</summary>
+    public const string Snippets = "action:snippets";
     public const string Translate = "action:translate";
     public const string CopyTranslate = "action:copy-translate";
     public const string Screenshot = "action:screenshot";
@@ -69,6 +72,11 @@ internal static class LauncherActions
             items.Add(Item(
                 new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard", Glyphs.Pause, "clipboard"),
                 runtime?.Clipboard?.Paused == true ? "已暂停" : "正在记录"));
+        }
+
+        if (Features.IsOn(Feature.Snippets))
+        {
+            items.Add(Item(new(Snippets, "片段", "Snippets Text Expansion Templates", FeatureIcons.Snippets, "clipboard", HotKeyActions.Snippets)));
         }
 
         if (Features.IsOn(Feature.Translate))
@@ -192,7 +200,7 @@ internal static class LauncherActions
     /// <summary>行里色块的家族色（mac：跟着菜单里所在那一节）。</summary>
     public static string FamilyOf(string target) => target switch
     {
-        Clipboard or PauseClipboard => "clipboard",
+        Clipboard or PauseClipboard or Snippets => "clipboard",
         Translate or CopyTranslate => "translate",
         Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or PinClipboard or PinsToggle or PinsClose
             or Record or Audio => "capture",
@@ -216,6 +224,7 @@ internal static class LauncherActions
     {
         Clipboard => FeatureIcons.Clipboard,
         PauseClipboard => Glyphs.Pause,
+        Snippets => FeatureIcons.Snippets,
         Translate => FeatureIcons.TranslateInput,
         CopyTranslate => Glyphs.Translate,
         Screenshot => FeatureIcons.Screenshot,
@@ -254,6 +263,9 @@ internal static class LauncherActions
                 break;
             case PauseClipboard:
                 runtime?.TogglePauseClipboard();
+                break;
+            case Snippets:
+                OverlayHost.ShowSnippets(null);
                 break;
             case Translate:
                 TranslateHost.ShowInput();

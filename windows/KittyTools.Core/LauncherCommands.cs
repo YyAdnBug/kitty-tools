@@ -73,27 +73,52 @@ public static partial class LauncherCommands
     public static string Keyword(LauncherMode mode) => Verbs.FirstOrDefault(verb => verb.Mode == mode).Keyword ?? string.Empty;
 
     /// <summary>「cb」或「cb 关键词」（不分大小写：「CB 会议」也算）；返回关键词（单输 cb 是空串），不是就 null。</summary>
-    public static string? ClipQuery(string query)
+    public static string? ClipQuery(string query) => CommandQuery(query, "cb");
+
+    /// <summary>「sn」或「sn 关键词」（PLAN-v29 C1，mac snippetQuery，fe98a71c：片段）；同 cb。</summary>
+    public static string? SnippetQuery(string query) => CommandQuery(query, "sn");
+
+    private static string? CommandQuery(string query, string command)
     {
         var text = query.TrimStart();
-        if (text.Equals("cb", StringComparison.OrdinalIgnoreCase))
+        if (text.Equals(command, StringComparison.OrdinalIgnoreCase))
         {
             return string.Empty;
         }
 
-        return text.Length > 2 && char.IsWhiteSpace(text[2]) && text.StartsWith("cb", StringComparison.OrdinalIgnoreCase)
-            ? text[3..].Trim()
+        return text.Length > command.Length && char.IsWhiteSpace(text[command.Length]) &&
+               text.StartsWith(command, StringComparison.OrdinalIgnoreCase)
+            ? text[(command.Length + 1)..].Trim()
             : null;
     }
 
-    /// <summary>cb 那一行（mac clipItem）：启动器里不列剪贴板条目，Enter 交给剪贴板面板去搜。</summary>
-    public static LauncherItem ClipItem(string keyword) => new()
-    {
-        Kind = LauncherKind.Clip,
-        Target = keyword,
-        Title = keyword.Length == 0 ? "打开剪贴板历史" : $"在剪贴板历史里搜索「{keyword}」",
-        HotKeyAction = "clipboard",
-    };
+    /// <summary>sn 那一行的 Payload（同是 Clip，搜的是片段：Enter 呼出面板停在片段）。</summary>
+    public const string SnippetsPayload = "snippets";
+
+    /// <summary>
+    /// cb 那一行（mac clipItem）：启动器里不列剪贴板条目，Enter 交给剪贴板面板去搜。
+    /// snippets：sn 那一行（PLAN-v29 C1）——面板停在片段，行右边写「片段」，对得上全局动作「片段」。
+    /// </summary>
+    public static LauncherItem ClipItem(string keyword, bool snippets = false) => snippets
+        ? new LauncherItem
+        {
+            Kind = LauncherKind.Clip,
+            Target = keyword,
+            Title = keyword.Length == 0 ? "打开片段" : $"在片段里搜索「{keyword}」",
+            Payload = SnippetsPayload,
+            Note = "片段",
+            HotKeyAction = "snippets",
+        }
+        : new LauncherItem
+        {
+            Kind = LauncherKind.Clip,
+            Target = keyword,
+            Title = keyword.Length == 0 ? "打开剪贴板历史" : $"在剪贴板历史里搜索「{keyword}」",
+            HotKeyAction = "clipboard",
+        };
+
+    /// <summary>这一行是 sn 那一行（面板停在片段）。</summary>
+    public static bool IsSnippetsClip(LauncherItem item) => item.Kind == LauncherKind.Clip && item.Payload == SnippetsPayload;
 
     /// <summary>「fy 文本」的文本（不分大小写；只输 fy 不算，出补全提示）。</summary>
     public static string? TranslateQuery(string query)

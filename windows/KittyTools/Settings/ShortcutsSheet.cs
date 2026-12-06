@@ -362,7 +362,8 @@ internal static class ShortcutsSheet
     private static List<ShortcutGroup> Groups() => new()
     {
         // Clipboard/ClipboardPanel.xaml.cs 的 OnKeyDown / OnKeyUp。
-        new("clipboard", "剪贴板", "clipboard", FeatureIcons.Clipboard, new[] { HotKeyActions.Clipboard }, new ShortcutEntry[]
+        // 片段（PLAN-v29 C1）用同一块面板：全局多一行「片段」（Windows 的速查表不跟功能开关换组名、藏行，MAC-DIFF）
+        new("clipboard", "剪贴板", "clipboard", FeatureIcons.Clipboard, new[] { HotKeyActions.Clipboard, HotKeyActions.Snippets }, new ShortcutEntry[]
         {
             new("Enter", "粘贴选中的条目（多选时合并 / 一起 / 依次粘贴）"),
             new("Shift+Enter", "粘贴为纯文本"),
@@ -376,7 +377,7 @@ internal static class ShortcutsSheet
             new("Tab", "打开筛选面板（收藏、收藏夹、片段、类型、形态、来源），打字过滤"),
             new("Shift+Tab", "范围在 全部 → 收藏 → 片段 之间切换"),
             new("Backspace", "搜索框空着时：第一下选中最后一个标签，第二下删掉"),
-            new("Ctrl+K", "→", "打开操作面板（打字过滤，→ 进子列表，← 回上一级）"),
+            new("Ctrl+K", "→", "打开操作面板（打字过滤，→ 进子列表，← 回上一级）；「全部」里最后一项是清空普通历史"),
             new("Ctrl+O", "打开链接 / 用默认程序打开文件"),
             new("Ctrl+R", "在资源管理器中显示（文件）"),
             new("Ctrl+Shift+C", "复制路径（文件）"),
@@ -387,7 +388,7 @@ internal static class ShortcutsSheet
             new("Delete", "删除选中的"),
             new("Ctrl+Z", "撤销（删除、删收藏夹、取消收藏后超期的）"),
             new("Ctrl+P", "固定 / 取消固定（固定后点面板外面不收起）"),
-            new("Ctrl+,", "打开设置 › 剪贴板"),
+            new("Ctrl+,", "打开设置 › 剪贴板（剪贴板关着、只剩片段时是 设置 › 片段）"),
             new("Esc", "逐级退出：菜单、标签待删、搜索词、多选，最后收起"),
             new("Ctrl+W", "收起"),
         }),
@@ -427,6 +428,7 @@ internal static class ShortcutsSheet
             new("kill", "列出后台进程：Enter 结束（再按一次确认）；「kill :3000」按端口找"),
             new("port", "列出在监听的端口：Enter 结束占着它的进程（有窗口的程序是退出）"),
             new("cb", "在剪贴板历史里搜"),
+            new("sn", "在片段里搜"),
             new("fy", "翻译输入的文字"),
             new("ip", "本机的局域网 / 内网地址和外网地址（外网要联网查）：Enter 粘贴，Ctrl+Enter 只复制"),
             new("currency", "汇率换算；也可以直接输「100 美元 转 日元」（要联网取汇率）"),

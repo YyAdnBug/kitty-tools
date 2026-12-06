@@ -168,6 +168,7 @@ public static class WebSearch
     public static readonly IReadOnlyDictionary<string, string> ReservedKeywords = new Dictionary<string, string>
     {
         ["cb"] = "剪贴板指令",
+        ["sn"] = "片段指令",
         ["fy"] = "翻译",
         ["open"] = "文件搜索",
         ["find"] = "文件搜索",

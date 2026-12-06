@@ -15,7 +15,8 @@ public sealed class SettingsSidebarTests
         var groups = SettingsSidebar.Build(SettingsSidebar.AllPages.ToList(), None);
         CollectionAssert.AreEqual(new string?[] { null, "文字与搜索", "截图与录制", "便签与提醒", null }, groups.Select(group => group.Title).ToArray());
         CollectionAssert.AreEqual(
-            new[] { "general", "clipboard", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "hotkeys", "about" },
+            // PLAN-v29 C1：片段紧跟剪贴板（mac 0.10.6 SettingsPage.groups）
+            new[] { "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "hotkeys", "about" },
             groups.SelectMany(group => group.Pages).ToArray());
     }
 

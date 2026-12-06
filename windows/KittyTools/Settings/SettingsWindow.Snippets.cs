@@ -1,0 +1,87 @@
+// 设置 › 片段（PLAN-v29 C1，照 mac Settings/SnippetsTab.swift、SnippetExpandSection.swift，6d16abd9；新建 / 编辑照 003b3778 B4）：
+// 启用片段 ｜「关键词」一组——打关键词展开片段（原来在剪贴板页，键照旧 ClipboardSnippetExpand）、开着时设了关键词的片段一行一条
+// （关键词排序，撞了的写橙字「重复」；点一行 → 剪贴板面板里「编辑片段」）、「新建片段…」（不跟着展开开关藏）、关键词重复时的脚注。
+// 片段本身在剪贴板面板里管（剪贴板关着时面板里只剩片段），不在设置窗里另写一个编辑器；点了以后设置窗记下要重建（_stale），
+// 回到设置窗时这一页按面板里改过的重建。
+// 没做（MAC-DIFF）：mac「高级…」里的「在这些应用里不展开片段」（Windows 用剪贴板「不记录」那张名单）、「去授权」那一行、安全输入 / 听不到键盘的页脚。
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace KittyTools;
+
+internal sealed partial class SettingsWindow
+{
+    private void BuildSnippets()
+    {
+        _content.Children.Add(Header("片段", Features.Blurb(Feature.Snippets)));
+        AddFeatureToggle(Feature.Snippets);
+        if (ClipboardService.Instance?.Store is not { } store)
+        {
+            _content.Children.Add(new TextBlock
+            {
+                Text = "剪贴板数据库打不开，片段暂时用不了。看看数据目录里的 kitty.sqlite3 是不是被占着。",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Theme.SecondaryText(),
+            });
+            return;
+        }
+
+        var settings = SettingsService.Current;
+        var expands = settings.ClipboardSnippetExpand;
+        _content.Children.Add(SettingsUi.Section("关键词"));
+        Anchor("snippets.expand", AddToggle("打关键词展开片段", "在任何程序里打出片段的关键词，换成片段的内容",
+            expands,
+            isOn =>
+            {
+                settings.ClipboardSnippetExpand = isOn;
+                SettingsService.Save();
+                // 设了关键词的那几行跟着开关出没
+                BuildPage("snippets");
+            },
+            "关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开；密码框里、输入法正在打拼音时、" +
+            "「不记录」的程序里不展开。只在内存里留最近打的几个字用来比对，不存盘、不写进日志；没有片段设关键词时完全不听键盘。"));
+
+        // 设了关键词的片段：按关键词排；同一个关键词有几条（同步合进来的）写「重复」，打出来时用最近用过的那条
+        var keyed = store.Items
+            .Where(item => item is { Kind: ClipKind.Text, Snippet: true, Keyword: not null })
+            .OrderBy(item => item.Keyword, StringComparer.Ordinal)
+            .ToList();
+        var duplicated = keyed.GroupBy(item => item.Keyword!, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        if (expands)
+        {
+            foreach (var item in keyed)
+            {
+                var id = item.Id;
+                var card = SettingsUi.Card(
+                    item.Keyword!,
+                    SnippetKeyword.Title(item.Note, item.Text),
+                    duplicated.Contains(item.Keyword!)
+                        ? new TextBlock { Text = "重复", Foreground = Theme.Caution(), VerticalAlignment = VerticalAlignment.Center }
+                        : null,
+                    () => EditSnippetInPanel(id));
+                ToolTipService.SetToolTip(card, "在面板里编辑");
+                _content.Children.Add(card);
+            }
+        }
+
+        var create = new Button { Content = "新建片段…" };
+        create.Click += (_, _) => EditSnippetInPanel(null);
+        _content.Children.Add(SettingsUi.Card(expands && keyed.Count == 0 ? "还没有片段设关键词" : string.Empty, string.Empty, create));
+        if (expands && duplicated.Count > 0)
+        {
+            _content.Children.Add(SettingsUi.Footnote("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"));
+        }
+    }
+
+    /// <summary>新建（id 是 null）/ 编辑一条片段：打开剪贴板面板里现成的编辑框；回到设置窗时这一页按改过的重建。</summary>
+    private void EditSnippetInPanel(long? id)
+    {
+        _stale = true;
+        ShellRuntime.Instance?.EditSnippet(id);
+    }
+}

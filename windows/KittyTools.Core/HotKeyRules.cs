@@ -267,4 +267,14 @@ public static class HotKeyRules
         0xDE => "'",
         _ => $"VK{virtualKey:X2}",
     };
+
+    /// <summary>
+    /// 几个功能合一节的节名（快捷键页、主界面，PLAN-v29 C1，照 mac HotKeyAction.visibleSections，fe98a71c）：owners 是这一节归的功能、
+    /// left 是开着的那几个（都是功能名、按先后不重复）。只剩一个时是它的名字；三个合一节的（剪贴板、片段与启动器）关掉一个时剩下两个连起来
+    /// （「片段与启动器」）；别的照原来的节名。
+    /// </summary>
+    public static string SectionTitle(string title, IReadOnlyList<string> owners, IReadOnlyList<string> left)
+        => owners.Count > 1 && left.Count == 1 ? left[0]
+            : owners.Count > 2 && left.Count == 2 ? $"{left[0]}与{left[1]}"
+            : title;
 }

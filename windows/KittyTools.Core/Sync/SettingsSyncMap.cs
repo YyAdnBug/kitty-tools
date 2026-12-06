@@ -242,6 +242,8 @@ public static class SettingsSyncMap
                  {
                      ("clipboard", "clipboard"), ("launcher", "launcher"), ("translate", "translate"), ("record", "recording"),
                      ("notes", "notes"), ("reminders", "reminders"), ("statusScreen", "statusScreen"),
+                     // 片段（PLAN-v29 C1，mac 0.10.6 Feature.snippets）
+                     ("snippets", "snippets"),
                  })
         {
             keys.Add(new(PrefPrefix + "feature." + mac, "feature." + windows, SettingType.Bool, true, Same, Same));

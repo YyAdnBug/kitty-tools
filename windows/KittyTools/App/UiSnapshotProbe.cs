@@ -136,6 +136,8 @@ internal static class UiSnapshotProbe
                              "clip-actions", "clip-actions-multi", "clip-filter", "clip-chips",
                              "clip-note", "clip-edit", "clip-new-snippet", "clip-groups",
                              "clip-images", "clip-images-selected", "clip-keyword", "clip-inputs",
+                             // PLAN-v29 C1–C3：只剩片段、片段关着（筛选面板）、清空普通历史的确认卡、没记下来的复制
+                             "clip-snippets-only", "clip-snippets-off", "clip-clear-history", "clip-skipped",
                          })
                 {
                     await SafeRenderAsync(root, () => new ClipboardPanel(), state, dark, directory);
@@ -835,6 +837,9 @@ internal static class UiSnapshotProbe
             settings.ShowPage(welcome: false, "clipboard");
             await RenderWindowAsync(settings, "settings-clipboard", dark, directory);
             await ShootSettingsWindowAsync(settings, "settings-clipboard", dark, directory);
+            // PLAN-v29 C1：设置 › 片段（自检档里塞的那条带关键词的片段在「关键词」一组里）
+            settings.ShowPage(welcome: false, "snippets");
+            await RenderWindowAsync(settings, "settings-snippets", dark, directory);
             // PLAN-v9-translate 8e：设置 › 翻译整页（字号预览卡）、一个 AI 服务的详情子页、快捷键页。
             SeedTranslateServices();
             settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 1900));

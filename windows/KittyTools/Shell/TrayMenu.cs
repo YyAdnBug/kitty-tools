@@ -174,6 +174,12 @@ internal static partial class TrayMenu
                 () => runtime?.OpenClipboard(), clipboardReady);
         }
 
+        // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
+        if (Features.IsOn(Feature.Snippets))
+        {
+            Add(menu, "片段", HotKeyActions.Snippets, () => OverlayHost.ShowSnippets(null), runtime?.Clipboard is not null);
+        }
+
         if (Features.IsOn(Feature.Launcher))
         {
             Add(menu, "启动器", HotKeyActions.Launcher, () => OverlayHost.Toggle(OverlayKind.Launcher));
