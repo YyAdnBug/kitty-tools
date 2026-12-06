@@ -51,6 +51,10 @@ extension AppDelegate {
     clipboardStore.images.removeOrphans(
       keeping: Set(clipboardStore.items.map(\.id)), createdBefore: launchedAt)
     watcher.onText = { [unowned self] text, twice in copyToTranslate(text, twice: twice) }
+    watcher.onSkippedNext = { [unowned self] in
+      island.show(
+        "这一次复制没有记录", detail: "之后照常记录", tone: .info, symbol: "eye.slash.circle.fill")
+    }
     // 锁屏是分布式通知：要立即送达（DistributedObserver）。原来的闭包版在本 App 不在前台时被系统攒着，锁屏时剪贴板没清、
     // 便签没落盘，要等 App 下次被激活才一起补上
     lockObserver = DistributedObserver(.init("com.apple.screenIsLocked")) { [weak self] in
@@ -394,6 +398,7 @@ extension AppDelegate {
     }
     // 剪贴板的轮询：记历史要它，复制即译也要它（剪贴板关着时只为复制即译跑、不入库）
     watcher.records = now.contains(.clipboard)
+    if !watcher.records { watcher.skipsNextCopy = false }
     // 连按两下 ⌘C：复制即译开着时每次都翻，用不着判
     watcher.watchesCopyTwice = now.contains(.translate) && copyModes.twice && !copyModes.every
     if now.contains(.clipboard) || (now.contains(.translate) && copyToTranslate) {

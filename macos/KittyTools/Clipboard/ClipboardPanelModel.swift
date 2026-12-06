@@ -127,6 +127,8 @@ import Observation
   var query = "" {
     didSet {
       if query != oldValue { queriedAt = ProcessInfo.processInfo.systemUptime }
+      // 清空的确认卡开着时打字 = 没注意到卡、在找东西：收起卡，免得接着按 ↩ 想粘贴却清空了历史（第七轮体检 E1）
+      if query != oldValue, isConfirmingClear { dialog = nil }
       armsLastToken = false
       restartBrowsing()
       noteActivity()
@@ -463,8 +465,10 @@ import Observation
       } else {
         return false
       }
-    // 清空的确认卡没有自己的输入框（焦点留在搜索框）：↩ 从这里进来
-    case #selector(NSResponder.insertNewline(_:)) where isConfirmingClear: clearHistory()
+    // 清空的确认卡没有自己的输入框（焦点留在搜索框）：↩ 从这里进来。按住 ↩ 的连发不算（⌘K 里选「清空普通历史…」时
+    // 手多停一下，连发就把卡上的「清空」也按了；清空撤不回，第七轮体检 E1，同启动器上膛确认不认连发）
+    case #selector(NSResponder.insertNewline(_:)) where isConfirmingClear:
+      if !Style.isKeyRepeat { clearHistory() }
     case _ where dialog != nil: return false
     case #selector(NSResponder.insertTab(_:)):
       palette = palette == .filters ? nil : .filters
@@ -899,7 +903,9 @@ import Observation
   }
 
   /// 粘不出东西的条目（图片文件丢了、文件都已被移走）：写进去是空的，⌘V 会粘出剪贴板里原来的内容，
-  /// 所以先拦下来说清楚。nil = 都能用
+  /// 所以先拦下来说清楚。nil = 都能用。
+  /// ponytail: 在主线程上看文件在不在，只在用户对这一条动手（粘贴、拖、钉、打开）时；网络断了而卷还挂着时这一下会等到超时。
+  /// 打开面板、选中时显示的缩略图不碰文件（第七轮体检 E8）；要挪出主线程得把粘贴的整条时序改成异步
   private func unavailable(_ items: [ClipItem]) -> LocalizedStringResource? {
     for item in items {
       switch item.kind {
@@ -1352,15 +1358,22 @@ import Observation
     showToast(.notice(text, settings: skipped.sensitive > 0))
   }
 
-  /// 那一句（纯函数配单测）：两种原因合成一句；都没有是 nil
+  /// 那一句（纯函数配单测）：几种原因合成一句；都没有是 nil。攒到下次打开面板才说，可能是几天前的事，所以写「上次以来」，
+  /// 不写「刚才」（第七轮体检 U7）。底栏一行、后面还跟着「设置…」，原因用短说法
   static func skippedText(_ skipped: ClipboardWatcher.Skipped) -> String? {
-    let count = skipped.sensitive + skipped.tooLarge
-    switch (skipped.sensitive > 0, skipped.tooLarge > 0) {
-    case (true, true): return String(localized: "刚才有 \(count) 条没有记录：疑似密钥或卡号、超过 5 MB")
-    case (true, false): return String(localized: "刚才有 \(count) 条疑似密钥或卡号没有记录")
-    case (false, true): return String(localized: "刚才有 \(count) 条超过 5 MB 的文字没有记录")
-    case (false, false): return nil
+    let count = skipped.sensitive + skipped.tooLarge + skipped.images
+    var reasons: [String] = []
+    if skipped.sensitive > 0 {
+      reasons.append(String(localized: "疑似密钥", comment: "剪贴板底栏「N 条没记录：…」句中的原因，短说法"))
     }
+    if skipped.tooLarge > 0 {
+      reasons.append(String(localized: "超长文字", comment: "同上，超过 5 MB 的文字，短说法"))
+    }
+    if skipped.images > 0 {
+      reasons.append(String(localized: "太大的图片", comment: "同上，超像素上限或读不出的图片，短说法"))
+    }
+    guard !reasons.isEmpty else { return nil }
+    return String(localized: "上次以来 \(count) 条没记录：\(reasons.joinedAsList())")
   }
 
   /// 面板里有动静（按键、打字、点按、能撤销的改动）：重新计时。固定着的面板能开几个小时，删掉的平时等收起才落库——这期间

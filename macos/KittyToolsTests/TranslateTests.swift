@@ -1268,8 +1268,9 @@ struct TranslateBatch4Tests {
     try await settle()
     #expect(coordinator.cards.map(\.state) == [.done("字40"), .done("字40")])
     // 两个服务 80 段：段段都写是 80 多次；合帧后是开头的新卡、等待、第一段马上写的那一次、（慢的话）满一帧再写一两次、
-    // 两张卡各完成一次
-    #expect(writes.count < 15, "\(writes.count)")
+    // 两张卡各完成一次。上限给 30：全量并行跑时主线程挤，这一段拖了 200 多秒、过了好几帧，数到过 15（2026-12-06，
+    // 第七轮体检 H1 让全量第一次真跑完时挂的）；分得清「合了帧」和「段段都写」就够了
+    #expect(writes.count < 30, "\(writes.count)")
 
     ending = "truncate"
     coordinator.translate("Coalesce these streaming updates again", fromCopy: true)

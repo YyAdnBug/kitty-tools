@@ -1126,7 +1126,7 @@ struct ScreenshotTests {
   /// 放的是 Vision 的私有接口（VNSession.globalSession.releaseCachedResources）。系统升级后这条挂了 = 接口没了或改了，
   /// 进程内识过字之后模型又会一直留着（约 50 MB）：先跑内存探针的识字一节看放掉后回落多少，再定是换接口还是去掉这一步。
   /// 别的测试也在进程内识字，正有人在识时不放（返回 false），所以等它们识完再试几次
-  @Test(.timeLimit(.minutes(3))) func modelReleasesWhenIdleAndReloads() async throws {
+  @Test(.timeLimit(.minutes(10))) func modelReleasesWhenIdleAndReloads() async throws {
     let image = try Self.render(["Release me 2026"])
     #expect(await OCR.recognizeLines(in: image)?.isEmpty == false)
     var released = false
@@ -1267,9 +1267,10 @@ struct ScreenshotTests {
     #expect(await joined.value)
   }
 
-  /// 时限给 3 分钟，同别的主线程测试：全量并行跑时主线程排着别的测试，这一条开头那次 prepare 就要等一分多钟（2026-11-22 实测，
-  /// 给 1 分钟时三次全量都超时被杀；单跑 1 s）
-  @MainActor @Test(.timeLimit(.minutes(3))) func rearmedWatcherRepairsRepeatedCacheDeletion()
+  /// 时限给 10 分钟，同别的主线程测试：全量并行跑时主线程排着别的测试，这一条开头那次 prepare 就要等一分多钟（2026-11-22 实测，
+  /// 给 1 分钟时三次全量都超时被杀；单跑 1 s）。时限从开跑算、排队的时间也算：2026-12-06 测试到 2834 条时 3 分钟也不够了，
+  /// 四遍里三遍超时——超时不是这一条失败，是 Xcode 杀掉整个测试进程重启、后面两千多条都不跑（第七轮体检 H1）。时限只防真死锁
+  @MainActor @Test(.timeLimit(.minutes(10))) func rearmedWatcherRepairsRepeatedCacheDeletion()
     async throws
   {
     let root = modelCacheRoot()

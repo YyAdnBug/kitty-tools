@@ -344,7 +344,10 @@ extension LauncherModel {
     }
     let engines = engines()
     let direct = DirectItems.items(for: query)
-    let keyword = WebSearch.keywordItem(for: query, engines: engines)
+    // 参数里有密码时不出网页搜索的行：兜底和关键词那一行的标题都是整句明文，↩ / ⌘2 / 点一下就把密码发给了搜索引擎
+    // （第七轮体检 E10，同 ⌥↩ / ⌃↩；脚本别名和某个网页搜索的关键词撞了时关键词那一行也会出）
+    let secret = holdsSecret
+    let keyword = secret ? nil : WebSearch.keywordItem(for: query, engines: engines)
     let prompts = WebSearch.promptItems(for: query, engines: engines)
     let filePrompts = FileSearch.promptItems(for: typed)
     let systemPrompts = SystemCommands.promptItems(for: typed)
@@ -405,7 +408,7 @@ extension LauncherModel {
     let wantsFallback =
       local.isEmpty || UserDefaults.standard.bool(forKey: Prefs.launcherFallbackAlways)
     let fallback =
-      keyword == nil && wantsFallback && !explicit
+      keyword == nil && wantsFallback && !explicit && !secret
       ? WebSearch.fallbackItems(for: query, engines: engines) : []
     // 直达项和书签 / 用过的网址可能是同一项：按 id 去重，保留靠前的
     var seen = Set<String>()
@@ -419,7 +422,7 @@ extension LauncherModel {
     // 没有本地结果：兜底后面一行「在文件里搜「x」」，↩ 才去查（产品体检 B1；普通搜索照旧不混排文件）。排在兜底后面：
     // 没有本地结果时 ↩ 照旧是网页搜索，默认只有一个兜底，它就在第 2 行
     let files =
-      head.isEmpty && !explicit && settings.isOn("builtin:open")
+      head.isEmpty && !explicit && !secret && settings.isOn("builtin:open")
       ? [FileSearch.searchItem(for: query)].compactMap { $0 } : []
     let tail = tx + history + partialPrompts + offers + fallback + files
     var rows =

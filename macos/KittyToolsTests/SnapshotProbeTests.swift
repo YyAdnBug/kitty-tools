@@ -347,7 +347,7 @@ struct SnapshotProbeTests {
         "toast-skipped",
         { m in
           m.toast = .notice(
-            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1)) ?? "", settings: true)
+            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1, images: 1)) ?? "", settings: true)
         }
       ),
       ("empty-search", { m in m.query = "zzzz" }),

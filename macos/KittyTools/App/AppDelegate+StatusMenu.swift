@@ -184,6 +184,23 @@ extension AppDelegate {
         color: NSColor(extra.color), key: extra == .settings ? "," : extra == .quit ? "q" : ""
       ) { [unowned self] in run(extra) }
       if let on = extra.isOn(state) { item.state = on ? .on : .off }
+      // 暂停记录：没暂停时是一个子菜单——忽略下一次复制、暂停多久（第七轮体检 U6）；暂停着时点它就是恢复
+      if extra == .pauseClipboard, !state.recordingPaused {
+        let submenu = NSMenu()
+        addExtra(.skipNextCopy, to: submenu)
+        submenu.addItem(.separator())
+        let color = NSColor(extra.color)
+        submenu.addAction("15 分钟", symbol: "timer", color: color) { [unowned self] in
+          pauseRecording(for: .seconds(15 * 60))
+        }
+        submenu.addAction("1 小时", symbol: "clock", color: color) { [unowned self] in
+          pauseRecording(for: .seconds(60 * 60))
+        }
+        submenu.addAction("直到我恢复", symbol: extra.symbol, color: color) { [unowned self] in
+          pauseRecording(for: nil)
+        }
+        item.submenu = submenu
+      }
       if extra == .settings, WhatsNew.inSettingsOnly(fresh) { item.badge = WhatsNew.menuBadge }
     }
     // 在状态屏里只给「退出「X」」（StatusMenuLayout），安全输入、更新这几行也不加

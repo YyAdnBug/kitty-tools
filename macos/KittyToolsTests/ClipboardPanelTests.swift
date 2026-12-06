@@ -305,6 +305,11 @@ struct ClipboardPanelTests {
     model.scope = .all
     // 删掉一条（进撤销栈）再清空：Esc 只关确认卡，什么都不删
     model.delete([try item(model, "四").id])
+    // 卡开着时打字 = 没注意到卡：收起卡，接着按 ↩ 不会清空（第七轮体检 E1）
+    action.run()
+    model.query = "二"
+    #expect(model.dialog == nil && store.items.count == 3)
+    model.query = ""
     model.multiSelection = [ordinary.id, try item(model, "一").id]
     action.run()
     #expect(model.isConfirmingClear)

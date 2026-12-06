@@ -2744,6 +2744,16 @@
         }
       }
     },
+    "1 小时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Hour"
+          }
+        }
+      }
+    },
     "1 小时后提醒我" : {
       "localizations" : {
         "en" : {
@@ -2790,6 +2800,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The 10% battery notice, volume, and brightness still show."
+          }
+        }
+      }
+    },
+    "15 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 Minutes"
           }
         }
       }
@@ -11579,6 +11599,34 @@
         }
       }
     },
+    "上次以来 %lld 条没记录：%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "上次以来 %1$lld 条没记录：%2$@"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copy: %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copies: %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "上次位置" : {
       "localizations" : {
         "en" : {
@@ -11751,6 +11799,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        }
+      }
+    },
+    "下一次复制不记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your next copy won’t be recorded"
           }
         }
       }
@@ -12461,6 +12519,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Raised hand"
+          }
+        }
+      }
+    },
+    "之后照常记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording continues as usual"
           }
         }
       }
@@ -16307,72 +16375,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "just now"
-          }
-        }
-      }
-    },
-    "刚才有 %lld 条没有记录：疑似密钥或卡号、超过 5 MB" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copy: likely secret or over 5 MB"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copies: likely secrets or over 5 MB"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "刚才有 %lld 条疑似密钥或卡号没有记录" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copy that looked like a secret or card number"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copies that looked like secrets or card numbers"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "刚才有 %lld 条超过 5 MB 的文字没有记录" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld text copy over 5 MB"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld text copies over 5 MB"
-                }
-              }
-            }
           }
         }
       }
@@ -22055,6 +22057,16 @@
         }
       }
     },
+    "复制一次之后照常记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording resumes after one copy"
+          }
+        }
+      }
+    },
     "复制为 Markdown 链接" : {
       "localizations" : {
         "en" : {
@@ -22319,6 +22331,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Rate"
+          }
+        }
+      }
+    },
+    "复制的内容不进历史，%@ 自动恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you copy isn’t saved to history. Resumes at %@."
           }
         }
       }
@@ -22600,6 +22622,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sky"
+          }
+        }
+      }
+    },
+    "太大的图片" : {
+      "comment" : "同上，超像素上限或读不出的图片，短说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "large images"
           }
         }
       }
@@ -28607,6 +28640,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jot down a Quick Note and it gets out of the way"
+          }
+        }
+      }
+    },
+    "忽略下一次复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore Next Copy"
           }
         }
       }
@@ -35536,6 +35579,16 @@
         }
       }
     },
+    "暂停的时间到了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pause is over"
+          }
+        }
+      }
+    },
     "暂停记录剪贴板" : {
       "localizations" : {
         "en" : {
@@ -42087,6 +42140,16 @@
         }
       }
     },
+    "照常记录剪贴板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard recording continues"
+          }
+        }
+      }
+    },
     "熄屏" : {
       "localizations" : {
         "en" : {
@@ -43275,6 +43338,17 @@
         }
       }
     },
+    "疑似密钥" : {
+      "comment" : "剪贴板底栏「N 条没记录：…」句中的原因，短说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "likely secrets"
+          }
+        }
+      }
+    },
     "登录时自动打开" : {
       "localizations" : {
         "en" : {
@@ -43461,6 +43535,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Until you stop it · %@"
+          }
+        }
+      }
+    },
+    "直到我恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until I Resume"
           }
         }
       }
@@ -44632,6 +44716,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waits for the next reminder; nothing runs when there are none"
+          }
+        }
+      }
+    },
+    "等着下一次复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the next copy"
           }
         }
       }
@@ -48995,6 +49089,17 @@
         }
       }
     },
+    "超长文字" : {
+      "comment" : "同上，超过 5 MB 的文字，短说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "huge text"
+          }
+        }
+      }
+    },
     "越南语" : {
       "localizations" : {
         "en" : {
@@ -50121,6 +50226,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Also missed: %@"
+          }
+        }
+      }
+    },
+    "这一次复制没有记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That copy wasn’t recorded"
           }
         }
       }

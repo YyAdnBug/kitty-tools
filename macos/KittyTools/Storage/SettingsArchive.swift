@@ -318,6 +318,15 @@ struct SettingsArchive: Codable, Equatable {
     kinds[Prefs.launcherCommandHotKeys] = .text
     // 触控板手势绑的命令编号是脚本的路径，九行长一点就过了 string 的 4096 字
     kinds[Prefs.trackpadGestureBindings] = .text
+    // 同一类：主界面放的命令和它的顺序、隐藏（格子编号是脚本的路径）、转文字的词表（几千字）、启动台隐藏的 App（一百多个
+    // 就超）。按 string 收时超长的整项丢掉：导入 / 从备份恢复清空本机的；同步的那几项本机不发、账本当成删了，把别的 Mac
+    // 上的也清空（第七轮体检 E2；启动台隐藏的 App 本来就不同步）
+    for key in [
+      Prefs.homeCommands, Prefs.homeOrder, Prefs.homeHidden, Prefs.transcribeGlossary,
+      Prefs.launchpadHiddenApps,
+    ] {
+      kinds[key] = .text
+    }
     // 启动台的布局是用户的数据，不按字符串的 4096 字上限走，也不「文件里没有就删本机的」：单独收（capture / sanitized /
     // apply 里那三处），和状态屏的状态列表一个待遇
     kinds[Prefs.launchpadLayout] = nil

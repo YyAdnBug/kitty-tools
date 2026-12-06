@@ -121,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 便签决定建不建窗口；便签这次用不了时是 nil
   var noteEdge: NoteEdge?
   lazy var watcher = ClipboardWatcher(store: clipboardStore)
+  /// 暂停记录剪贴板选了时长（15 分钟 / 1 小时，第七轮体检 U6）时到点恢复的那个任务和时刻；手动恢复、再暂停时取消
+  var clipboardResume: (task: Task<Void, Never>, at: ContinuousClock.Instant)?
   let serviceStore = TranslateServiceStore()
   lazy var coordinator = TranslateCoordinator(services: serviceStore, history: historyStore)
   let speaker = Speaker()

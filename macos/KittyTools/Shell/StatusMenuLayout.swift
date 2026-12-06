@@ -84,6 +84,7 @@ enum StatusMenuLayout {
     group(families)
     // ④ 两个开关那一组（停用快捷键那一项前台不是普通 App 时画不出来，组照样留着）
     var toggles: [Entry] = []
+    // 「忽略下一次复制」在暂停记录的子菜单里（第七轮体检 U6；菜单外面不再加行）
     if state.features.contains(.clipboard) { toggles.append(.extra(.pauseClipboard)) }
     toggles.append(.hotKeyBlock)
     group(toggles)

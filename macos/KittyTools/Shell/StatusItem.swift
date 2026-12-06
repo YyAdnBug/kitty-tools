@@ -432,6 +432,8 @@ private final class BadgeDot: NSView {
 /// 菜单栏图标可以隐藏，那时只剩启动器能退出）
 enum MenuExtra: String, CaseIterable {
   case pauseClipboard = "pause-clipboard"
+  /// 第七轮体检 U6：下一次复制不记
+  case skipNextCopy = "skip-next-copy"
   case copyToTranslate
   case pinsToggle = "pins-toggle"
   case pinsClose = "pins-close"
@@ -440,7 +442,7 @@ enum MenuExtra: String, CaseIterable {
   /// 接在哪一节的末尾（那一节里有这个热键动作）；nil = 最后的设置那一节
   var section: HotKeyAction? {
     switch self {
-    case .pauseClipboard: .clipboard
+    case .pauseClipboard, .skipNextCopy: .clipboard
     case .copyToTranslate: .selectionTranslate
     case .pinsToggle, .pinsClose: .screenshot
     case .settings, .shortcuts, .about, .updates, .quit: nil
@@ -455,6 +457,7 @@ enum MenuExtra: String, CaseIterable {
   func titleResource(pinsHidden: Bool = false) -> LocalizedStringResource {
     switch self {
     case .pauseClipboard: "暂停记录剪贴板"
+    case .skipNextCopy: "忽略下一次复制"
     case .copyToTranslate: "复制即译"
     case .pinsToggle: pinsHidden ? "显示全部钉图" : "隐藏全部钉图"
     case .pinsClose: "关闭全部钉图"
@@ -470,6 +473,7 @@ enum MenuExtra: String, CaseIterable {
   var alias: String {
     switch self {
     case .pauseClipboard: "Pause Clipboard Recording"
+    case .skipNextCopy: "Ignore Next Copy Skip"
     case .copyToTranslate: "Copy to Translate"
     case .pinsToggle: "Show Hide Pins"
     case .pinsClose: "Close Pins"
@@ -484,6 +488,7 @@ enum MenuExtra: String, CaseIterable {
   var symbol: String {
     switch self {
     case .pauseClipboard: "pause.circle"
+    case .skipNextCopy: "eye.slash"
     case .copyToTranslate: "doc.on.doc"
     case .pinsToggle: "pin"
     case .pinsClose: "pin.slash"
@@ -498,10 +503,11 @@ enum MenuExtra: String, CaseIterable {
   /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译、钉图算截图），最后一节是通用灰
   var color: Color { section?.color ?? Style.Family.general }
 
-  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版
+  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版，「忽略下一次复制」在暂停着时没有意义
   func isAvailable(_ state: LauncherItem.ActionState) -> Bool {
     switch self {
     case .pinsToggle, .pinsClose: state.pinsHidden != nil
+    case .skipNextCopy: !state.recordingPaused
     case .updates: state.checksUpdates
     default: true
     }
@@ -511,6 +517,7 @@ enum MenuExtra: String, CaseIterable {
   func isOn(_ state: LauncherItem.ActionState) -> Bool? {
     switch self {
     case .pauseClipboard: state.recordingPaused
+    case .skipNextCopy: state.skipsNextCopy
     case .copyToTranslate: state.copyToTranslate
     default: nil
     }

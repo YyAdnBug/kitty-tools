@@ -13,6 +13,7 @@
 import AppKit
 import QuickLookThumbnailing
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PreviewView: View {
   let item: ClipItem
@@ -505,12 +506,11 @@ private struct FileGrid: View {
         .padding(12)
       }
     } else {
-      // ponytail: 最多列 120 个（每行都要取系统图标），多的在末尾说一声；真有人复制上千个文件再改成懒加载
+      // ponytail: 最多列 120 个（每行都要请 Quick Look 在进程外取一次图标），多的在末尾说一声；真有人复制上千个文件再改成懒加载
       List {
         ForEach(paths.prefix(Self.listLimit), id: \.self) { path in
           HStack(spacing: 8) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(
-              width: 18, height: 18)
+            FileThumbnail(path: path, side: 18).frame(width: 18, height: 18)
             VStack(alignment: .leading, spacing: 0) {
               Text(URL(filePath: path).lastPathComponent).lineLimit(1).truncationMode(.middle)
               Text(path).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -529,7 +529,9 @@ private struct FileGrid: View {
   }
 }
 
-/// Quick Look 缩略图（PDF 首页、图片、视频帧）；生成前先显示系统图标
+/// Quick Look 缩略图（PDF 首页、图片、视频帧；做不出缩略图的给它的图标）；生成前先显示按扩展名取的类型图标。
+/// 不在主线程上按路径读图标、看文件在不在（第七轮体检 E8）：文件在网络盘上、网络断了而卷还挂着时，主线程要等到超时
+/// （几十秒）。缩略图和图标都在 Quick Look 的进程外做
 struct FileThumbnail: View {
   let path: String
   var side: CGFloat = 64
@@ -540,14 +542,14 @@ struct FileThumbnail: View {
       if let image {
         Image(nsImage: image).resizable().scaledToFit()
       } else {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().scaledToFit()
+        Image(nsImage: Self.typeIcon(for: path)).resizable().scaledToFit()
       }
     }
     .task(id: path) {
       let scale = NSScreen.main?.backingScaleFactor ?? 2
       let request = QLThumbnailGenerator.Request(
         fileAt: URL(filePath: path), size: CGSize(width: side, height: side), scale: scale,
-        representationTypes: .thumbnail)
+        representationTypes: .all)
       let cgImage: CGImage? = await withCheckedContinuation { continuation in
         QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { representation, _ in
           continuation.resume(returning: representation?.cgImage)
@@ -555,6 +557,13 @@ struct FileThumbnail: View {
       }
       if let cgImage { image = NSImage(cgImage: cgImage, size: .zero) }
     }
+  }
+
+  /// 按扩展名取的类型图标，不碰文件本身；没有扩展名的多半是文件夹
+  static func typeIcon(for path: String) -> NSImage {
+    let ext = (path as NSString).pathExtension
+    return LauncherIcons.icon(
+      for: ext.isEmpty ? .folder : UTType(filenameExtension: ext) ?? .data)
   }
 }
 
