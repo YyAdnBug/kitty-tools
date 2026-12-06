@@ -8,102 +8,6 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
-## PLAN-v35（晾衣绳、抢先体验，2026-12-06）
-
-方案在 `PLAN-v35.md`。用户 2026-12-06 在拍板页选了「全部按推荐」：D4 晾衣绳「做」、D5 抢先体验「跟」。**审查方在 Mac 上写的，没编译、没跑单测、没上机**；分支 `claude/win-v35-shelf-d2dd80`，
-从 `claude/win-align-fc540b`（PLAN-v29 第 1–9 批、PLAN-v30、PLAN-v31 已并）切出来的，和同时写的 PLAN-v32–v34 各在各的分支上，主会话并。手测 `HANDTEST.md` 2610–2639，进 0.6.0（要加的更新日志在 PLAN-v35 §4）。
-**核验顺序**：R160 → R161 → R162（晾衣绳），R163 → R164 → R165（抢先体验）；两块互不依赖。新的纯函数单测在 `KittyTools.Tests/ClotheslineTests.cs`、`UpdateEarlyAccessTests.cs`
-（标了「期望值照 mac」的别改断言，对不上改代码），`ImportReviewTests` 加了一条。
-
-### R160（P2）晾衣绳：落点、挂上 / 取下、出来 / 收起 → 待核验（审查方写的、没编译）
-
-- **mac**：`Screenshot/Clothesline.swift` + `ClotheslineLayout.swift`（PLAN-v35 §0 的那几个提交）。
-- **改了什么**：
-  - `Core/ClotheslineLayout.cs`（新）：卡片宽、排法（第 1 张最左、第 2 张最右、往中间挂，中间留 220，最多 8 张，窄屏按下标配对）、最上沿 2 像素算「要看它」、离开 0.4 秒（`ClotheslineLinger`）、右键菜单（`ShelfCommand`、`Menu`、`Title`）。单测 `ClotheslineTests` 7 条。
-  - `Screenshot/Clothesline.cs`（新，静态类）：`Peg(png, origin)` / `PegFile(path)` 等历史记好（`ShotHistory.IdFor` / `FilePath`，跟 `ShotHistory.Changed` 再找，15 秒没有就算了）再挂；`Present` / `Hide`；
-    挂着东西时一个 `DispatcherQueueTimer`（收着 150 ms、出来 100 ms）看指针：最上沿停够 0.3 秒出来、离开 0.4 秒收、换屏跟过去、`Suppressed`（截图遮罩 / 长截图 / 状态屏 / 别的程序全屏）收；
-    换了落点、关了截图或历史就 `Stop`（全取下、窗口都关）；听 `Changed`（删掉的跟着取下、存过的换成新的那份）和 `ThumbnailChanged`（重读缩略图）。
-  - `Screenshot/ShotFeedback.cs`：`Delivered` 在 `clothesline` 时交给 `Clothesline.Peg`，挂不上（历史关着）闪一下（同「都不要」）。`Screenshot/ScreenshotCard.cs`：`ShowFile` 在这一档时 `Clothesline.PegFile`、不出角落卡。
-  - `App/Settings.cs`：`ShotPlacement` 的注释（多一个值 `clothesline`）。`Shell/Notice.cs`：`ForegroundBounds` 从 private 改成 internal（认全屏，原样复用）。
-- **Windows 那边要先核对的**：
-  1. `ShotHistory.IdFor(png)` 在每条出图路上都认得 `Delivered` 收到的那份：`ScreenshotSession` 的拷贝 / 存储（`RecordHistory` 里异步 `RecordAsync`，画了标注时传进去的是成品、`Remember` 两份都记）、长截图、
-     `LongAnnotateWindow` 的拷贝 / 存储（`WriteBack` → `UpdateAnnotations`：要看它有没有把新成品 `Remember` 进去；没有的话从历史打开的长图改完拷贝时挂不上——改法：`UpdateAnnotations` 里补一句 `Remember(id, composed)`）。
-  2. `DispatcherQueue.GetForCurrentThread()` 在 `Delivered` / `ShowFile`（`async void`，await 之后）那里都在界面线程上（不在就挂不上：日志里没有 `clothesline.peg`）。
-  3. 指针轮询：`PInvoke.GetCursorPos` 物理像素和 `Displays.MonitorBoundsAt` 同一口径（每屏 DPI 感知 v2）；副屏在主屏上面（负坐标）时最上沿认得对。
-  4. 临时热键编号 960–962：和 PLAN-v32–v34 新加的别撞（并的时候查一遍 `RegisterHotKey(` 的编号）。**已有的撞号**（没改）：`ScrollingCapture.ResumeId` 和 `ScreenshotCard.CloseKeyId` 都是 934。
-  5. 空闲 CPU：落点是晾衣绳、什么都没挂时 0；挂着时每 150 ms 一次 `GetCursorPos`，量一下（自查清单第 4 条的口径是「只有托盘」，挂着东西不算空闲，报告里写数）。
-- **要你们做**：编译、`ClotheslineTests` 全过；走 HANDTEST 2610–2622。
-
-### R161（P2）晾衣绳的卡片窗口 → 待核验（审查方写的、没编译）
-
-- **mac**：`Screenshot/ClotheslineView.swift`（`ClotheslineCard`、`CardMouse`、`Clip`）。
-- **改了什么**：`Screenshot/ClotheslineCard.cs`（新）：不透明的小窗（`OverlappedPresenter` 带边框不带标题栏、置顶、不进 Alt+Tab、WDA_EXCLUDEFROMCAPTURE，同 `ScreenshotCard`），
-  缩略图 `<id>-t.png`（`BitmapImage`，`IgnoreImageCache`）、种类角标、两片品牌粉的夹子、悬停蒙层 + ✕；`Tapped` 等一个双击间隔才拷贝、`DoubleTapped` 改标注 / 打开、`RightTapped` 菜单（`ClotheslineLayout.Menu`）、
-  整张 `CanDrag`（`ShotHistoryWindow.DragFileAsync`）。动作走 `Clothesline.Perform` → `ShotHistoryWindow` 的几个（`CopyAsync`、`CopyFile`、`Pin`、`Open`、`Reveal`、`ConvertRecording`、`DragFileAsync`、`Output`、`Centered`、`SaveManyAsync`
-  从 private 改成 `internal static`，`Pin` / `SaveManyAsync` 里的 `_history` 换成 `ShotHistory.Instance?`，别的没改）；新重载 `ShotHistoryWindow.ShowWindow(forgetId)`（「从历史里删掉…」：打开历史窗口、载入了再问）。
-- **Windows 那边要先核对的**：
-  1. 从没 `Activate` 过的 `Window` 用 `AppWindow.Show(activateWindow: false)` 露出来，XAML 内容画得出来（历史窗口的 `OpenForProbe` 是这么用的）；出来的时候**不抢前台**（在别的程序里打着字时鼠标挪到顶上，字照常打得进）。
-  2. `SetWindowDisplayAffinity` 在窗口还没显示时调（构造里）能生效；不行就挪到第一次 `Place` 之后。
-  3. ✕ 按钮的点击不连带冒泡成卡片的 `Tapped`（ButtonBase 会把 Tapped 标成已处理）；`CanDrag` 的卡片单击仍然出 `Tapped`。
-  4. 没激活过的置顶小窗里 `MenuFlyout` 能弹、点外面能收（角落缩略图是激活过的）；菜单开着时 `MenuOpen` 挡住收起，菜单收了、指针在外面 0.4 秒后整排收。
-  5. 改了标注之后 `LoadThumbnail` 换新的 `BitmapImage`，图真的换了（不行就给 `UriSource` 加个查询串）。
-  6. `GetDoubleClickTime` 的 `LibraryImport`（`uint` 返回）。
-- **要你们做**：编译；浅色 / 深色 / 高对比度各截一张那一排（悬停一张）；读屏念得出「截图，在晾衣绳上；单击拷贝，双击改标注」、✕ 念「取下」；走 HANDTEST 2623–2630。
-
-### R162（P3）晾衣绳的入口：设置、全局动作、启动器、速查表 → 待核验（审查方写的、没编译）
-
-- **改了什么**：
-  - `Settings/SettingsWindow.cs`：「截完图放哪」三项（角落的缩略图 / 挂到晾衣绳上 / 都不要，同 mac 顺序和字），副标题跟着选的那项；选了晾衣绳、截图历史关着时下面一行橙字 +「去打开」（`OpenSubpage("screenshot", "history")`）；
-    快捷键页「截图与录制」那一节最后加 `Clothesline`、`HotKeyGlyph` 给 `FeatureIcons.Clothesline`。
-  - `App/HotKeyDefaults.cs`：`HotKeyActions.Clothesline = "clothesline"`，**表的最后**一行「晾衣绳」不设键（归截图，`Features.ForHotKey` 落到默认分支）。`Core/ActionSections.cs`：截图与录制那一节最后（主界面、托盘跟着有）。
-  - `Shell/ShellRuntime.cs`：`OnHotKey` 加 `Clothesline.Toggle()`；`WM_HOTKEY` 在角落缩略图那几个键后面接 `Clothesline.HandleKey`。
-  - `Launcher/LauncherActions.cs`：内置动作 `action:clothesline`「晾衣绳」（截图那一组，别名「截图」「截完图」）。`Settings/ShortcutsSheet.cs`：「晾衣绳」一组（接在截图历史后面）。
-  - `Core/SettingsIndex.cs`：`screenshot.placement` 的关键词加「晾衣绳」。`Core/Sync/SettingsSyncMap.cs`：`screenshotPlacement` 两边都认 `clothesline`。
-  - `KittyTools.Tests/SettingsSyncTests.cs`：**改了两处断言**（规格变了：原来断言 `clothesline` 落不下）——`KeysConvertBothWays` 改成两边同名互认；`PlanLandsWhatItKnowsAndPassesTheRest` 里当「落不下的取值」的例子换成 `"rope"`（条数、透传那几项不变）。
-- **Windows 那边要先核对的**：橙字那一行夹在两张卡中间，`SettingsUi.GroupCards` 连不连得上下两张（连不上就把它塞进卡片的说明里）；`PlanV29HomeTests` 的 `FeatureOf` 不认 `clothesline`（当没有），断言不受影响；托盘「截图与录制」子菜单多一项不超过上限。
-- **要你们做**：编译、`SettingsSyncTests` `SettingsIndexTests` `PlanV29HomeTests` 全过；`--ui-snapshots` 截 设置 › 截图（三项、橙字那行）、速查表「晾衣绳」；走 HANDTEST 2631–2635。
-
-### R163（P2）抢先体验：挑哪一版 → 待核验（审查方写的、没编译）
-
-- **mac**：`e772f475` 的 `App/Updater.swift`。
-- **改了什么**：
-  - `Core/UpdateReleases.cs`（新）：`IsNewer`（认「-」后缀，`NaturalOrder` 比，同 mac `.numeric`）、`CoreOf`、`Running`（ProductVersion 去掉「+…」）、`Pick`（发布列表 → 版本号最大的，只认 `windows-v*`，预发布看参数，
-    资产按 `UpdateManifest.AssetName` 找、过白名单——原来 `UpdateService.AssetsFor` 那段搬过来的）、`LatestAsync`（关着：清单有就用、没有读列表不收预发布；开着：两个都读、取新的，列表没成用清单）、
-    `SettledAsync`（查完开关变了就按新口径再查）、`Counts`、`InstallsPrepared`。单测 `UpdateEarlyAccessTests` 6 条（isNewer 12 条照 mac）。
-  - `App/UpdateService.cs`：`CheckAsync` 改成 `SettledAsync(LatestAsync(...))`，原来手写的 API 循环和 `AssetsFor` 删了（行为同关着的那一路）；`ApplyResult` 收 `UpdateFound`；新 `AvailablePrerelease`、`CurrentVersion()`、`EarlyAccessChanged(bool)`；
-    `OfferedVersion` 多看 `Counts`；「有新版本」提示在预发布时多「（抢先体验）」。
-  - `Core/UpdateFlow.cs`：解压出来的包按 `CoreOf(plan.Version)` 核（`0.7.0-beta.1` 的程序集版本是 `0.7.0`）。
-- **Windows 那边要先核对的**：
-  1. **AOT 出来的 exe 的 ProductVersion** 是 `0.6.0+<提交号>` 这种（`FileVersionInfo.GetVersionInfo(Environment.ProcessPath)`）：读不到时退回程序集版本三段，行为同以前；`--update-e2e` 照旧过。
-  2. 关着时和以前逐字一样：`KITTY_UPDATE_FEED` 指一个本地列表（不带清单）时照旧只挑正式版；限流（403 / 429）照旧报「GitHub 限流了」（`LatestAsync` 关着时不吞列表的错）。
-  3. `catch (Exception) when (offer is not null)` 把 `UpdateHttp.UpdateRateLimitedException`、`HttpRequestException`、`JsonException` 都吞成「用清单那份」——开着时清单在就不报错，是想要的。
-  4. 版本比较从 `System.Version` 换成字符串的自然顺序：`0.6.0` vs `0.6.0.0` 这种四段的不会出现（ProductVersion 是三段）；`--update-live` 对着真 GitHub 跑一次（发版前那条规矩），报告 ok。
-- **要你们做**：编译、`UpdateEarlyAccessTests` `UpdateFlowTests` `UpdateManifestTests` 全过；走 HANDTEST 2636–2637。
-
-### R164（P2）抢先体验：开关、拨掉时收起、下载和安装的拦 → 待核验（审查方写的、没编译）
-
-- **改了什么**：
-  - `App/Settings.cs`：`UpdateEarlyAccess`（默认关）。`Settings/SettingsWindow.cs` 关于页：「在后台下载新版本，退出时安装」下面一个勾选框「抢先体验 / 先收到还没正式发布的版本」（副标题小一档、淡一档），
-    锚点 `about.earlyAccess`；版本胶囊写 `UpdateService.CurrentVersion()`（带后缀；更新日志时间线照旧按三段认「这一版」）。`Core/SettingsIndex.cs` 加 `about.earlyAccess`（id、关键词同 mac）。
-  - `Shell/ShellRuntime.cs`：`_earlyAccess` 记着上次照着办的，存设置后（`OnSettingsChanged`，设置页、同步、导入都走）变了调 `UpdateService.EarlyAccessChanged`：关掉时 `AutoUpdater.DropPrerelease`（后台正在下的预发布取消、下好的删）
-    + 收起发现的预发布；开着「自动检查更新」时再查一次。
-  - `App/AutoUpdater.cs`：`ReadyPrerelease` / `_preparingPrerelease` 记着是不是预发布；`StartAsync` 开头按 `Counts` 拦；`InstallReadyOnExit` 换成 `UpdateReleases.InstallsPrepared`（多了「下好的就是眼下发现的那一版」这一条，
-    眼下没发现时按下好的那版算，同以前）；「已更新到」写带后缀的版本。
-- **Windows 那边要先核对的**：`OnSettingsChanged` 在界面线程上（同步落设置那条路如果在线程池上存，`EarlyAccessChanged` 里改 `Available*`、`Notify` 都是线程安全的写法，但 `AutoUpdater.Cancel` 碰 `CancellationTokenSource`，应当没事）；
-  关于页那个勾选框的 `Content` 是两行的 `StackPanel`，勾选框和第一行对齐。
-- **要你们做**：编译；关于页截图（浅色 / 深色）；走 HANDTEST 2636–2639。
-
-### R165（P3）抢先体验：同步、导入前的提醒、怎么发预发布 → 待核验（审查方写的、没编译）
-
-- **改了什么**：
-  - `Core/Sync/SettingsSyncMap.cs` Shared 加 `updateEarlyAccess`（mac 注册了默认值、不在 localKeys）；`Storage/SettingsSyncFields.cs` 接上。导出（R84 那段）自动带上 `pref:updateEarlyAccess`。
-    `KittyTools.Tests/SettingsSyncTests.cs`：**Shared 102 → 103**（只加了 `updateEarlyAccess`，`MacKeys` 跟着加；并的时候和别的会话加的合数）。
-  - `Core/ImportReview.cs`：`Warnings` 多一个可选参数 `earlyAccess`（默认当开着、不说），文件里 `pref:updateEarlyAccess` 是 `"true"`、本机关着时说「会打开抢先体验（收到还没正式发布的版本）」；设置窗导入那里传 `settings.UpdateEarlyAccess`。单测 1 条。
-  - `build-release.ps1` 文件头：预发布怎么发（Version 写 `0.7.0-beta.1`、changelog 同号一条、`gh release create windows-v0.7.0-beta.1 --prerelease --latest=false`、**不传** `windows-update.json`、不搬 GitCode）。
-- **Windows 那边要先核对的**：`Directory.Build.props` 写 `0.7.0-beta.1` 时 AOT 发布、Inno Setup（`AppVersion`、`[Code]` 里的 `VersionPart` 比版本：`0-beta` 会被读成 0，升级 / 降级的判断看一眼）、zip 名字、`--update-e2e` 都还对；
-  这一条**不用现在发**，第一次真要发预发布时照着走一遍、把对不上的修了。
-- **要你们做**：编译、`SettingsSyncTests` `ImportReviewTests` `ArchiveInteropTests` 全过；走 HANDTEST 2638–2639。
-
 ## PLAN-v30（小项补齐：片段名单、回收站撤销、读屏念选中、跨屏框选、专注模式，2026-12-06）
 
 方案在 `PLAN-v30.md`。用户：「继续查找，继续对齐 macOS，直至全部完成。你可以开启多个会话」。**审查方在 Mac 上写的，没编译、没跑单测、没上机**；分支 `claude/win-v30-gaps-9ec215`，从 `claude/win-align-fc540b`（PLAN-v29 第 1–9 批）切出来的，
@@ -493,6 +397,102 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   `Settings/SettingsWindow.cs` 的 `BuildNoticeRows` 末尾一组「顶部胶囊」（三个开关 + 颜色三选一）；`App/UiSnapshotProbe.cs` 三张图；`SettingsSyncTests` 条数 104 / 25、MacKeys 加两个。
 - **Windows 那边要先核对的**：`SettingsIndexTests.EveryItemIsAnchoredOnce`（四个 `Anchor("general.capsule…")` 各一次）、`KeysAreKnownSettings`。
 - **要你们做**：手测 2602–2609。
+
+## PLAN-v35（晾衣绳、抢先体验，2026-12-06）
+
+方案在 `PLAN-v35.md`。用户 2026-12-06 在拍板页选了「全部按推荐」：D4 晾衣绳「做」、D5 抢先体验「跟」。**审查方在 Mac 上写的，没编译、没跑单测、没上机**；分支 `claude/win-v35-shelf-d2dd80`，
+从 `claude/win-align-fc540b`（PLAN-v29 第 1–9 批、PLAN-v30、PLAN-v31 已并）切出来的，和同时写的 PLAN-v32–v34 各在各的分支上，主会话并。手测 `HANDTEST.md` 2610–2639，进 0.6.0（要加的更新日志在 PLAN-v35 §4）。
+**核验顺序**：R160 → R161 → R162（晾衣绳），R163 → R164 → R165（抢先体验）；两块互不依赖。新的纯函数单测在 `KittyTools.Tests/ClotheslineTests.cs`、`UpdateEarlyAccessTests.cs`
+（标了「期望值照 mac」的别改断言，对不上改代码），`ImportReviewTests` 加了一条。
+
+### R160（P2）晾衣绳：落点、挂上 / 取下、出来 / 收起 → 待核验（审查方写的、没编译）
+
+- **mac**：`Screenshot/Clothesline.swift` + `ClotheslineLayout.swift`（PLAN-v35 §0 的那几个提交）。
+- **改了什么**：
+  - `Core/ClotheslineLayout.cs`（新）：卡片宽、排法（第 1 张最左、第 2 张最右、往中间挂，中间留 220，最多 8 张，窄屏按下标配对）、最上沿 2 像素算「要看它」、离开 0.4 秒（`ClotheslineLinger`）、右键菜单（`ShelfCommand`、`Menu`、`Title`）。单测 `ClotheslineTests` 7 条。
+  - `Screenshot/Clothesline.cs`（新，静态类）：`Peg(png, origin)` / `PegFile(path)` 等历史记好（`ShotHistory.IdFor` / `FilePath`，跟 `ShotHistory.Changed` 再找，15 秒没有就算了）再挂；`Present` / `Hide`；
+    挂着东西时一个 `DispatcherQueueTimer`（收着 150 ms、出来 100 ms）看指针：最上沿停够 0.3 秒出来、离开 0.4 秒收、换屏跟过去、`Suppressed`（截图遮罩 / 长截图 / 状态屏 / 别的程序全屏）收；
+    换了落点、关了截图或历史就 `Stop`（全取下、窗口都关）；听 `Changed`（删掉的跟着取下、存过的换成新的那份）和 `ThumbnailChanged`（重读缩略图）。
+  - `Screenshot/ShotFeedback.cs`：`Delivered` 在 `clothesline` 时交给 `Clothesline.Peg`，挂不上（历史关着）闪一下（同「都不要」）。`Screenshot/ScreenshotCard.cs`：`ShowFile` 在这一档时 `Clothesline.PegFile`、不出角落卡。
+  - `App/Settings.cs`：`ShotPlacement` 的注释（多一个值 `clothesline`）。`Shell/Notice.cs`：`ForegroundBounds` 从 private 改成 internal（认全屏，原样复用）。
+- **Windows 那边要先核对的**：
+  1. `ShotHistory.IdFor(png)` 在每条出图路上都认得 `Delivered` 收到的那份：`ScreenshotSession` 的拷贝 / 存储（`RecordHistory` 里异步 `RecordAsync`，画了标注时传进去的是成品、`Remember` 两份都记）、长截图、
+     `LongAnnotateWindow` 的拷贝 / 存储（`WriteBack` → `UpdateAnnotations`：要看它有没有把新成品 `Remember` 进去；没有的话从历史打开的长图改完拷贝时挂不上——改法：`UpdateAnnotations` 里补一句 `Remember(id, composed)`）。
+  2. `DispatcherQueue.GetForCurrentThread()` 在 `Delivered` / `ShowFile`（`async void`，await 之后）那里都在界面线程上（不在就挂不上：日志里没有 `clothesline.peg`）。
+  3. 指针轮询：`PInvoke.GetCursorPos` 物理像素和 `Displays.MonitorBoundsAt` 同一口径（每屏 DPI 感知 v2）；副屏在主屏上面（负坐标）时最上沿认得对。
+  4. 临时热键编号 960–962：和 PLAN-v32–v34 新加的别撞（并的时候查一遍 `RegisterHotKey(` 的编号）。**已有的撞号**（没改）：`ScrollingCapture.ResumeId` 和 `ScreenshotCard.CloseKeyId` 都是 934。
+  5. 空闲 CPU：落点是晾衣绳、什么都没挂时 0；挂着时每 150 ms 一次 `GetCursorPos`，量一下（自查清单第 4 条的口径是「只有托盘」，挂着东西不算空闲，报告里写数）。
+- **要你们做**：编译、`ClotheslineTests` 全过；走 HANDTEST 2610–2622。
+
+### R161（P2）晾衣绳的卡片窗口 → 待核验（审查方写的、没编译）
+
+- **mac**：`Screenshot/ClotheslineView.swift`（`ClotheslineCard`、`CardMouse`、`Clip`）。
+- **改了什么**：`Screenshot/ClotheslineCard.cs`（新）：不透明的小窗（`OverlappedPresenter` 带边框不带标题栏、置顶、不进 Alt+Tab、WDA_EXCLUDEFROMCAPTURE，同 `ScreenshotCard`），
+  缩略图 `<id>-t.png`（`BitmapImage`，`IgnoreImageCache`）、种类角标、两片品牌粉的夹子、悬停蒙层 + ✕；`Tapped` 等一个双击间隔才拷贝、`DoubleTapped` 改标注 / 打开、`RightTapped` 菜单（`ClotheslineLayout.Menu`）、
+  整张 `CanDrag`（`ShotHistoryWindow.DragFileAsync`）。动作走 `Clothesline.Perform` → `ShotHistoryWindow` 的几个（`CopyAsync`、`CopyFile`、`Pin`、`Open`、`Reveal`、`ConvertRecording`、`DragFileAsync`、`Output`、`Centered`、`SaveManyAsync`
+  从 private 改成 `internal static`，`Pin` / `SaveManyAsync` 里的 `_history` 换成 `ShotHistory.Instance?`，别的没改）；新重载 `ShotHistoryWindow.ShowWindow(forgetId)`（「从历史里删掉…」：打开历史窗口、载入了再问）。
+- **Windows 那边要先核对的**：
+  1. 从没 `Activate` 过的 `Window` 用 `AppWindow.Show(activateWindow: false)` 露出来，XAML 内容画得出来（历史窗口的 `OpenForProbe` 是这么用的）；出来的时候**不抢前台**（在别的程序里打着字时鼠标挪到顶上，字照常打得进）。
+  2. `SetWindowDisplayAffinity` 在窗口还没显示时调（构造里）能生效；不行就挪到第一次 `Place` 之后。
+  3. ✕ 按钮的点击不连带冒泡成卡片的 `Tapped`（ButtonBase 会把 Tapped 标成已处理）；`CanDrag` 的卡片单击仍然出 `Tapped`。
+  4. 没激活过的置顶小窗里 `MenuFlyout` 能弹、点外面能收（角落缩略图是激活过的）；菜单开着时 `MenuOpen` 挡住收起，菜单收了、指针在外面 0.4 秒后整排收。
+  5. 改了标注之后 `LoadThumbnail` 换新的 `BitmapImage`，图真的换了（不行就给 `UriSource` 加个查询串）。
+  6. `GetDoubleClickTime` 的 `LibraryImport`（`uint` 返回）。
+- **要你们做**：编译；浅色 / 深色 / 高对比度各截一张那一排（悬停一张）；读屏念得出「截图，在晾衣绳上；单击拷贝，双击改标注」、✕ 念「取下」；走 HANDTEST 2623–2630。
+
+### R162（P3）晾衣绳的入口：设置、全局动作、启动器、速查表 → 待核验（审查方写的、没编译）
+
+- **改了什么**：
+  - `Settings/SettingsWindow.cs`：「截完图放哪」三项（角落的缩略图 / 挂到晾衣绳上 / 都不要，同 mac 顺序和字），副标题跟着选的那项；选了晾衣绳、截图历史关着时下面一行橙字 +「去打开」（`OpenSubpage("screenshot", "history")`）；
+    快捷键页「截图与录制」那一节最后加 `Clothesline`、`HotKeyGlyph` 给 `FeatureIcons.Clothesline`。
+  - `App/HotKeyDefaults.cs`：`HotKeyActions.Clothesline = "clothesline"`，**表的最后**一行「晾衣绳」不设键（归截图，`Features.ForHotKey` 落到默认分支）。`Core/ActionSections.cs`：截图与录制那一节最后（主界面、托盘跟着有）。
+  - `Shell/ShellRuntime.cs`：`OnHotKey` 加 `Clothesline.Toggle()`；`WM_HOTKEY` 在角落缩略图那几个键后面接 `Clothesline.HandleKey`。
+  - `Launcher/LauncherActions.cs`：内置动作 `action:clothesline`「晾衣绳」（截图那一组，别名「截图」「截完图」）。`Settings/ShortcutsSheet.cs`：「晾衣绳」一组（接在截图历史后面）。
+  - `Core/SettingsIndex.cs`：`screenshot.placement` 的关键词加「晾衣绳」。`Core/Sync/SettingsSyncMap.cs`：`screenshotPlacement` 两边都认 `clothesline`。
+  - `KittyTools.Tests/SettingsSyncTests.cs`：**改了两处断言**（规格变了：原来断言 `clothesline` 落不下）——`KeysConvertBothWays` 改成两边同名互认；`PlanLandsWhatItKnowsAndPassesTheRest` 里当「落不下的取值」的例子换成 `"rope"`（条数、透传那几项不变）。
+- **Windows 那边要先核对的**：橙字那一行夹在两张卡中间，`SettingsUi.GroupCards` 连不连得上下两张（连不上就把它塞进卡片的说明里）；`PlanV29HomeTests` 的 `FeatureOf` 不认 `clothesline`（当没有），断言不受影响；托盘「截图与录制」子菜单多一项不超过上限。
+- **要你们做**：编译、`SettingsSyncTests` `SettingsIndexTests` `PlanV29HomeTests` 全过；`--ui-snapshots` 截 设置 › 截图（三项、橙字那行）、速查表「晾衣绳」；走 HANDTEST 2631–2635。
+
+### R163（P2）抢先体验：挑哪一版 → 待核验（审查方写的、没编译）
+
+- **mac**：`e772f475` 的 `App/Updater.swift`。
+- **改了什么**：
+  - `Core/UpdateReleases.cs`（新）：`IsNewer`（认「-」后缀，`NaturalOrder` 比，同 mac `.numeric`）、`CoreOf`、`Running`（ProductVersion 去掉「+…」）、`Pick`（发布列表 → 版本号最大的，只认 `windows-v*`，预发布看参数，
+    资产按 `UpdateManifest.AssetName` 找、过白名单——原来 `UpdateService.AssetsFor` 那段搬过来的）、`LatestAsync`（关着：清单有就用、没有读列表不收预发布；开着：两个都读、取新的，列表没成用清单）、
+    `SettledAsync`（查完开关变了就按新口径再查）、`Counts`、`InstallsPrepared`。单测 `UpdateEarlyAccessTests` 6 条（isNewer 12 条照 mac）。
+  - `App/UpdateService.cs`：`CheckAsync` 改成 `SettledAsync(LatestAsync(...))`，原来手写的 API 循环和 `AssetsFor` 删了（行为同关着的那一路）；`ApplyResult` 收 `UpdateFound`；新 `AvailablePrerelease`、`CurrentVersion()`、`EarlyAccessChanged(bool)`；
+    `OfferedVersion` 多看 `Counts`；「有新版本」提示在预发布时多「（抢先体验）」。
+  - `Core/UpdateFlow.cs`：解压出来的包按 `CoreOf(plan.Version)` 核（`0.7.0-beta.1` 的程序集版本是 `0.7.0`）。
+- **Windows 那边要先核对的**：
+  1. **AOT 出来的 exe 的 ProductVersion** 是 `0.6.0+<提交号>` 这种（`FileVersionInfo.GetVersionInfo(Environment.ProcessPath)`）：读不到时退回程序集版本三段，行为同以前；`--update-e2e` 照旧过。
+  2. 关着时和以前逐字一样：`KITTY_UPDATE_FEED` 指一个本地列表（不带清单）时照旧只挑正式版；限流（403 / 429）照旧报「GitHub 限流了」（`LatestAsync` 关着时不吞列表的错）。
+  3. `catch (Exception) when (offer is not null)` 把 `UpdateHttp.UpdateRateLimitedException`、`HttpRequestException`、`JsonException` 都吞成「用清单那份」——开着时清单在就不报错，是想要的。
+  4. 版本比较从 `System.Version` 换成字符串的自然顺序：`0.6.0` vs `0.6.0.0` 这种四段的不会出现（ProductVersion 是三段）；`--update-live` 对着真 GitHub 跑一次（发版前那条规矩），报告 ok。
+- **要你们做**：编译、`UpdateEarlyAccessTests` `UpdateFlowTests` `UpdateManifestTests` 全过；走 HANDTEST 2636–2637。
+
+### R164（P2）抢先体验：开关、拨掉时收起、下载和安装的拦 → 待核验（审查方写的、没编译）
+
+- **改了什么**：
+  - `App/Settings.cs`：`UpdateEarlyAccess`（默认关）。`Settings/SettingsWindow.cs` 关于页：「在后台下载新版本，退出时安装」下面一个勾选框「抢先体验 / 先收到还没正式发布的版本」（副标题小一档、淡一档），
+    锚点 `about.earlyAccess`；版本胶囊写 `UpdateService.CurrentVersion()`（带后缀；更新日志时间线照旧按三段认「这一版」）。`Core/SettingsIndex.cs` 加 `about.earlyAccess`（id、关键词同 mac）。
+  - `Shell/ShellRuntime.cs`：`_earlyAccess` 记着上次照着办的，存设置后（`OnSettingsChanged`，设置页、同步、导入都走）变了调 `UpdateService.EarlyAccessChanged`：关掉时 `AutoUpdater.DropPrerelease`（后台正在下的预发布取消、下好的删）
+    + 收起发现的预发布；开着「自动检查更新」时再查一次。
+  - `App/AutoUpdater.cs`：`ReadyPrerelease` / `_preparingPrerelease` 记着是不是预发布；`StartAsync` 开头按 `Counts` 拦；`InstallReadyOnExit` 换成 `UpdateReleases.InstallsPrepared`（多了「下好的就是眼下发现的那一版」这一条，
+    眼下没发现时按下好的那版算，同以前）；「已更新到」写带后缀的版本。
+- **Windows 那边要先核对的**：`OnSettingsChanged` 在界面线程上（同步落设置那条路如果在线程池上存，`EarlyAccessChanged` 里改 `Available*`、`Notify` 都是线程安全的写法，但 `AutoUpdater.Cancel` 碰 `CancellationTokenSource`，应当没事）；
+  关于页那个勾选框的 `Content` 是两行的 `StackPanel`，勾选框和第一行对齐。
+- **要你们做**：编译；关于页截图（浅色 / 深色）；走 HANDTEST 2636–2639。
+
+### R165（P3）抢先体验：同步、导入前的提醒、怎么发预发布 → 待核验（审查方写的、没编译）
+
+- **改了什么**：
+  - `Core/Sync/SettingsSyncMap.cs` Shared 加 `updateEarlyAccess`（mac 注册了默认值、不在 localKeys）；`Storage/SettingsSyncFields.cs` 接上。导出（R84 那段）自动带上 `pref:updateEarlyAccess`。
+    `KittyTools.Tests/SettingsSyncTests.cs`：**Shared 102 → 103**（只加了 `updateEarlyAccess`，`MacKeys` 跟着加；并的时候和别的会话加的合数）。
+  - `Core/ImportReview.cs`：`Warnings` 多一个可选参数 `earlyAccess`（默认当开着、不说），文件里 `pref:updateEarlyAccess` 是 `"true"`、本机关着时说「会打开抢先体验（收到还没正式发布的版本）」；设置窗导入那里传 `settings.UpdateEarlyAccess`。单测 1 条。
+  - `build-release.ps1` 文件头：预发布怎么发（Version 写 `0.7.0-beta.1`、changelog 同号一条、`gh release create windows-v0.7.0-beta.1 --prerelease --latest=false`、**不传** `windows-update.json`、不搬 GitCode）。
+- **Windows 那边要先核对的**：`Directory.Build.props` 写 `0.7.0-beta.1` 时 AOT 发布、Inno Setup（`AppVersion`、`[Code]` 里的 `VersionPart` 比版本：`0-beta` 会被读成 0，升级 / 降级的判断看一眼）、zip 名字、`--update-e2e` 都还对；
+  这一条**不用现在发**，第一次真要发预发布时照着走一遍、把对不上的修了。
+- **要你们做**：编译、`SettingsSyncTests` `ImportReviewTests` `ArchiveInteropTests` 全过；走 HANDTEST 2638–2639。
 
 ## PLAN-v36（发动画表情包 `emoji-pack-1-win`，2026-12-06）
 
