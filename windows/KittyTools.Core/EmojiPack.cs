@@ -12,7 +12,18 @@ using System.Text.Json;
 namespace KittyTools.Core;
 
 /// <summary>对照表里的一个：编号、表情字（去掉了 U+FE0F）、分类、中文名、搜索用的中文 / 英文关键词。</summary>
-public sealed record EmojiPackEntry(string Id, string Glyph, string Group, string Name, IReadOnlyList<string> Keywords);
+public sealed record EmojiPackEntry(string Id, string Glyph, string Group, string Name, IReadOnlyList<string> Keywords)
+{
+    /// <summary>显示、读屏的名字：中文界面是对照表里的中文名；英文从编号推（编号就是 Fluent 的英文名，grinning-face → Grinning face；
+    /// 同 mac EmojiPack.englishName，对照表一个字不改，PLAN-v37 E）。</summary>
+    public string DisplayName => L10n.IsEnglish ? EnglishName(Id) : Name;
+
+    public static string EnglishName(string id)
+    {
+        var words = id.Replace('-', ' ');
+        return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+}
 
 /// <summary>「动画表情」气泡里的一段：分类编号 + 这一段的表情。</summary>
 public sealed record EmojiPackSection(string Id, IReadOnlyList<EmojiPackEntry> Entries);
@@ -145,14 +156,14 @@ public sealed class EmojiPackCatalog
 
     /// <summary>读屏读的名字：自带的读中文名，表情包里的读对照表里的名字，系统表情读它本身（mac name）。</summary>
     public string? Name(string symbol)
-        => StatusEmojiCatalog.Name(symbol) ?? (PackId(symbol) is { } pack ? Find(pack)?.Name :
+        => StatusEmojiCatalog.Name(symbol) ?? (PackId(symbol) is { } pack ? Find(pack)?.DisplayName :
             StatusEmojiCatalog.IsCustom(symbol) ? symbol : null);
 
     /// <summary>图标预览下面那行字（mac caption）：自带的、表情包里的写名字，系统表情写「系统表情」。</summary>
     public string Caption(string symbol)
     {
         var id = Canonical(symbol);
-        return StatusEmojiCatalog.Name(id) ?? (PackId(id) is { } pack ? Find(pack)?.Name ?? T("动画表情") :
+        return StatusEmojiCatalog.Name(id) ?? (PackId(id) is { } pack ? Find(pack)?.DisplayName ?? T("动画表情") :
             StatusEmojiCatalog.IsCustom(id) ? T("系统表情") : string.Empty);
     }
 
@@ -171,6 +182,7 @@ public sealed class EmojiPackCatalog
 
         return list.Where(entry => words.All(word =>
                 entry.Name.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                entry.Id.Replace('-', ' ').Contains(word, StringComparison.OrdinalIgnoreCase) ||  // 英文名（编号推的）也搜得到
                 entry.Glyph.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 entry.Keywords.Any(keyword => keyword.Contains(word, StringComparison.OrdinalIgnoreCase))))
             .ToList();
