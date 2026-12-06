@@ -176,31 +176,33 @@ public sealed record KeepAwakeSchedule
             string days;
             if (set.SetEquals(new[] { 2, 3, 4, 5, 6 }))
             {
-                days = "工作日";
+                days = T("工作日");
             }
             else if (set.SetEquals(Enumerable.Range(1, 7)))
             {
-                days = "每天";
+                days = T("每天");
             }
             else if (set.SetEquals(new[] { 1, 7 }))
             {
-                days = "周末";
+                days = T("周末");
             }
             else if (set.Count == 0)
             {
-                days = "没选哪天";
+                days = T("没选哪天");
             }
             else
             {
-                days = string.Join("、", Order.Where(set.Contains).Select(day => "周" + Names[day - 1]));
+                days = L10n.List(Order.Where(set.Contains).Select(DayName));
             }
 
             if (AllDay)
             {
-                return days + " 全天";
+                return L10n.Id("keepAwake.allDay", "{0} 全天", days);
             }
 
-            return $"{days} {KeepAwakePlan.Clock(Start)}–{(End < Start ? "次日 " : string.Empty)}{KeepAwakePlan.Clock(End)}";
+            return End < Start
+                ? L10n.Id("keepAwake.overnight", "{0} {1}–次日 {2}", days, KeepAwakePlan.Clock(Start), KeepAwakePlan.Clock(End))
+                : L10n.Id("keepAwake.span", "{0} {1}–{2}", days, KeepAwakePlan.Clock(Start), KeepAwakePlan.Clock(End));
         }
     }
 
@@ -208,6 +210,14 @@ public sealed record KeepAwakeSchedule
     public static readonly int[] Order = { 2, 3, 4, 5, 6, 7, 1 };
 
     public static readonly string[] Names = { "日", "一", "二", "三", "四", "五", "六" };
+
+    /// <summary>「周一」…；英文界面「Mon」…（跟界面语言，mac shortStandaloneWeekdaySymbols；day：1 = 周日）。</summary>
+    public static string DayName(int day)
+        => L10n.IsEnglish ? L10n.Culture.DateTimeFormat.AbbreviatedDayNames[day - 1] : "周" + Names[day - 1];
+
+    /// <summary>设置页那一排开关上的字：「一」…；英文「Mo」…。</summary>
+    public static string ShortDayName(int day)
+        => L10n.IsEnglish ? L10n.Culture.DateTimeFormat.ShortestDayNames[day - 1] : Names[day - 1];
 }
 
 /// <summary>启动器里「awake」后面那截解析出来的样子。</summary>
@@ -227,7 +237,7 @@ public abstract record KeepAwakeParsed
 
 public static class KeepAwakePlan
 {
-    /// <summary>托盘子菜单、设置页「开始」的几档（null = 无限期）。</summary>
+    /// <summary>托盘子菜单、设置页「开始」的几档（null = 无限期）。Title 存中文、显示时 T（PLAN-v37 §3）。</summary>
     public static readonly (string Title, int? Minutes)[] Presets =
     {
         ("30 分钟", 30), ("1 小时", 60), ("2 小时", 120), ("5 小时", 300), ("无限期", null),
@@ -236,10 +246,11 @@ public static class KeepAwakePlan
     /// <summary>启动器的关键词（同 mac；也是网页搜索的保留词）。</summary>
     public static readonly string[] Keywords = { "awake", "保持唤醒", "防息屏" };
 
-    private static readonly string[] Forever = { "无限期", "无限", "一直", "永久", "不限", "forever", "∞" };
+    // 英文的 indefinitely / always、连接词 for 照 mac（PLAN-v37 E 补的英文关键词）
+    private static readonly string[] Forever = { "无限期", "无限", "一直", "永久", "不限", "forever", "indefinitely", "indefinite", "always", "∞" };
 
     /// <summary>「到 18 点」里的连接词：去掉之后什么都不剩才算认出来了。</summary>
-    private static readonly string[] Joiners = { "直到", "一直到", "到", "至", "until", "till", "to", "后", "以后", "之后" };
+    private static readonly string[] Joiners = { "直到", "一直到", "到", "至", "until", "till", "to", "for", "后", "以后", "之后" };
 
     public static DateTime ToUtc(DateTime local, TimeZoneInfo zone)
         => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone);
@@ -270,7 +281,7 @@ public static class KeepAwakePlan
         if (point is { } moment && moment.At > nowUtc)
         {
             return Leftover(text, moment.Start, moment.Length)
-                ? new KeepAwakeParsed.Until(moment.At, "到 " + Moment(moment.At, nowUtc, zone))
+                ? new KeepAwakeParsed.Until(moment.At, L10n.Id("keepAwake.until", "到 {0}", Moment(moment.At, nowUtc, zone)))
                 : new KeepAwakeParsed.Invalid();
         }
 
@@ -296,10 +307,11 @@ public static class KeepAwakePlan
         var rest = minutes % 60;
         if (hours == 0)
         {
-            return $"{rest} 分钟";
+            return T("{0} 分钟", rest);
         }
 
-        return rest == 0 ? $"{hours} 小时" : $"{hours} 小时 {rest} 分钟";
+        // 小时、分钟两段各自分单复数，中间一个空格（中英都这么写，同 mac length）
+        return rest == 0 ? T("{0} 小时", hours) : T("{0} 小时", hours) + " " + T("{0} 分钟", rest);
     }
 
     /// <summary>「18:00」「明天 8:00」「11月20日 9:00」：到哪一刻。</summary>
@@ -307,13 +319,16 @@ public static class KeepAwakePlan
     {
         var at = TimeZoneInfo.ConvertTimeFromUtc(atUtc, zone);
         var now = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone);
-        var time = $"{at.Hour}:{at.Minute:00}";
+        // 钟点跟界面语言（英文按当地 12 / 24 小时），中文和以前一样「9:05」
+        var time = L10n.Id("time.hourMinute", "{0:H:mm}", at);
         if (at.Date == now.Date)
         {
             return time;
         }
 
-        return at.Date == now.Date.AddDays(1) ? "明天 " + time : $"{at.Month}月{at.Day}日 " + time;
+        return at.Date == now.Date.AddDays(1)
+            ? L10n.Id("keepAwake.tomorrow", "明天 {0}", time)
+            : L10n.Id("keepAwake.dateTime", "{0} {1}", T("{0:M月d日}", at), time);
     }
 
     /// <summary>「还剩 1 小时 12 分」「还剩 42 分」「还剩不到 1 分钟」；null（无限期）是「无限期」。</summary>
@@ -321,26 +336,26 @@ public static class KeepAwakePlan
     {
         if (endUtc is not { } end)
         {
-            return "无限期";
+            return T("无限期");
         }
 
         var minutes = (int)Math.Ceiling((end - nowUtc).TotalMinutes);
         if (minutes <= 1)
         {
-            return "还剩不到 1 分钟";
+            return T("还剩不到 1 分钟");
         }
 
         var hours = minutes / 60;
         var rest = minutes % 60;
         if (hours == 0)
         {
-            return $"还剩 {rest} 分";
+            return T("还剩 {0} 分", rest);
         }
 
-        return rest == 0 ? $"还剩 {hours} 小时" : $"还剩 {hours} 小时 {rest} 分";
+        return rest == 0 ? T("还剩 {0} 小时", hours) : T("还剩 {0} 小时 {1} 分", hours, rest);
     }
 
-    public static string Clock(int minutes) => $"{minutes / 60}:{minutes % 60:00}";
+    public static string Clock(int minutes) => Reminders.Clock(minutes);
 
     /// <summary>
     /// 关键词后面的那截；不是这几个关键词加空格开头的给 null。中文的关键词后面不打空格也认（「保持唤醒2小时」），只打关键词本身的照旧给 null
@@ -378,12 +393,12 @@ public static class KeepAwakeLauncher
         var items = new List<LauncherItem>();
         if (status is not null)
         {
-            items.Add(Row("stop", "停止保持唤醒", "保持唤醒中 · " + status));
+            items.Add(Row("stop", T("停止保持唤醒"), T("保持唤醒中 · {0}", status)));
         }
 
         LauncherItem Start(string title, int? minutes)
-            => Row("for:" + (minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty), "保持唤醒 " + title,
-                minutes is { } value ? "到 " + KeepAwakePlan.Moment(nowUtc.AddMinutes(value), nowUtc, zone) : "直到你停止");
+            => Row("for:" + (minutes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty), T("保持唤醒 {0}", T(title)),
+                minutes is { } value ? L10n.Id("keepAwake.until", "到 {0}", KeepAwakePlan.Moment(nowUtc.AddMinutes(value), nowUtc, zone)) : T("直到你停止"));
 
         switch (KeepAwakePlan.Parse(rest, nowUtc, zone))
         {
@@ -391,13 +406,13 @@ public static class KeepAwakeLauncher
                 items.AddRange(KeepAwakePlan.Presets.Select(preset => Start(preset.Title, preset.Minutes)));
                 break;
             case KeepAwakeParsed.Indefinitely:
-                items.Add(Start("无限期", null));
+                items.Add(Start("无限期", null));  // Start 里显示时 T
                 break;
             case KeepAwakeParsed.Until until:
-                items.Add(Row("until", "保持唤醒 " + until.Label, "到 " + KeepAwakePlan.Moment(until.AtUtc, nowUtc, zone)) with { Payload = rest });
+                items.Add(Row("until", T("保持唤醒 {0}", until.Label), L10n.Id("keepAwake.until", "到 {0}", KeepAwakePlan.Moment(until.AtUtc, nowUtc, zone))) with { Payload = rest });
                 break;
             default:
-                items.Add(Row("hint", "认不出要多久", "试试「2小时」「30分钟」「到18点」「无限期」"));
+                items.Add(Row("hint", T("认不出要多久"), T("试试「2小时」「30分钟」「到18点」「无限期」")));
                 break;
         }
 
@@ -406,7 +421,7 @@ public static class KeepAwakeLauncher
 
     private static LauncherItem Row(string command, string title, string subtitle) => new()
     {
-        Kind = LauncherKind.Prompt, Target = Prefix + command, Title = title, Subtitle = subtitle, Note = "保持唤醒",
+        Kind = LauncherKind.Prompt, Target = Prefix + command, Title = title, Subtitle = subtitle, Note = T("保持唤醒"),
     };
 }
 
@@ -441,9 +456,9 @@ public static class PluginOffers
             {
                 Kind = LauncherKind.Prompt,
                 Target = Prefix + plugin.Key,
-                Title = $"添加「{plugin.Title}」插件",
+                Title = T("添加「{0}」插件", plugin.Title),
                 Subtitle = plugin.Blurb,
-                Note = "插件",
+                Note = T("插件"),
             })
             .ToList();
     }

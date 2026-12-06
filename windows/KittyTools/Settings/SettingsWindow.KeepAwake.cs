@@ -25,13 +25,13 @@ internal sealed partial class SettingsWindow
 
     private void BuildKeepAwake()
     {
-        _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
+        _content.Children.Add(SettingsUi.BackButton(T("插件"), T("返回全部插件"), () => BuildPage("plugins")));
         _content.Children.Add(PageHeader("keepAwake"));
         var settings = SettingsService.Current;
 
-        _content.Children.Add(SettingsUi.Section("现在"));
+        _content.Children.Add(SettingsUi.Section(T("现在")));
         _awakeAction = new ContentControl();
-        _awakeStatus = SettingsUi.Card("保持唤醒", "没开", _awakeAction);
+        _awakeStatus = SettingsUi.Card(T("保持唤醒"), T("没开"), _awakeAction);
         _content.Children.Add(Anchor("keepAwake.now", _awakeStatus));
         RefreshKeepAwake();
         if (!_awakeHooked)
@@ -46,14 +46,14 @@ internal sealed partial class SettingsWindow
             });
         }
 
-        Anchor("keepAwake.display", AddToggle("屏幕也不熄", string.Empty, settings.KeepAwakeDisplay, isOn =>
+        Anchor("keepAwake.display", AddToggle(T("屏幕也不熄"), string.Empty, settings.KeepAwakeDisplay, isOn =>
         {
             settings.KeepAwakeDisplay = isOn;
             SettingsService.Save();
-        }, "关掉后只不让系统睡，屏幕照常按电源设置熄灭。"));
+        }, T("关掉后只不让系统睡，屏幕照常按电源设置熄灭。")));
 
         // 定时（跟着这台电脑，不同步）
-        _content.Children.Add(SettingsUi.Section("定时", "在这些时候自动保持唤醒；手动开的一段优先。跟着设置导出，不同步"));
+        _content.Children.Add(SettingsUi.Section(T("定时"), T("在这些时候自动保持唤醒；手动开的一段优先。跟着设置导出，不同步")));
         var schedule = KeepAwakeHost.Schedule;
         void Store(KeepAwakeSchedule next)
         {
@@ -62,8 +62,8 @@ internal sealed partial class SettingsWindow
         }
 
         var summary = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 4, 0, 0) };
-        void Show(KeepAwakeSchedule current) => summary.Text = current.IsOn ? "现在的定时：" + current.Summary : "定时关着";
-        Anchor("keepAwake.schedule", AddToggle("按时段自动保持唤醒", "到了时段就开、出了时段就停", schedule.IsOn, isOn =>
+        void Show(KeepAwakeSchedule current) => summary.Text = current.IsOn ? T("现在的定时：{0}", current.Summary) : T("定时关着");
+        Anchor("keepAwake.schedule", AddToggle(T("按时段自动保持唤醒"), T("到了时段就开、出了时段就停"), schedule.IsOn, isOn =>
         {
             schedule = schedule with { IsOn = isOn };
             Store(schedule);
@@ -75,12 +75,12 @@ internal sealed partial class SettingsWindow
         {
             var toggle = new ToggleButton
             {
-                Content = KeepAwakeSchedule.Names[day - 1],
+                Content = KeepAwakeSchedule.ShortDayName(day),
                 IsChecked = schedule.Weekdays.Contains(day),
                 MinWidth = 36,
                 Padding = new Thickness(6, 4, 6, 4),
             };
-            AutomationProperties.SetName(toggle, "周" + KeepAwakeSchedule.Names[day - 1]);
+            AutomationProperties.SetName(toggle, KeepAwakeSchedule.DayName(day));
             var weekday = day;
             toggle.Click += (_, _) =>
             {
@@ -101,7 +101,7 @@ internal sealed partial class SettingsWindow
             days.Children.Add(toggle);
         }
 
-        _content.Children.Add(SettingsUi.Card("星期", "勾上的那几天", days));
+        _content.Children.Add(SettingsUi.Card(T("星期"), T("勾上的那几天"), days));
 
         TimePicker Picker(string header, int minutes) => new()
         {
@@ -110,19 +110,19 @@ internal sealed partial class SettingsWindow
             MinuteIncrement = 5,
             Time = TimeSpan.FromMinutes(minutes),
         };
-        var start = Picker("开始", schedule.Start);
-        var end = Picker("结束（早于开始 = 到第二天）", schedule.End);
+        var start = Picker(T("开始"), schedule.Start);
+        var end = Picker(T("结束（早于开始 = 到第二天）"), schedule.End);
         var times = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         times.Children.Add(start);
         times.Children.Add(end);
-        var timesCard = SettingsUi.Card("时段", "结束早于开始时算到第二天", times, info: "比如周五 22:00–2:00 管到周六凌晨。");
+        var timesCard = SettingsUi.Card(T("时段"), T("结束早于开始时算到第二天"), times, info: T("比如周五 22:00–2:00 管到周六凌晨。"));
         void Times()
         {
             start.IsEnabled = !schedule.AllDay;
             end.IsEnabled = !schedule.AllDay;
         }
 
-        AddToggle("全天", "勾上的那几天整整 24 小时", schedule.AllDay, isOn =>
+        AddToggle(T("全天"), T("勾上的那几天整整 24 小时"), schedule.AllDay, isOn =>
         {
             schedule = schedule with { AllDay = isOn };
             Store(schedule);
@@ -147,11 +147,11 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(summary);
         // 两段页脚进 ⓘ（mac 规格 §5.9 保持唤醒）
         var caveat = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(2, 0, 2, 4) };
-        var caveatText = (TextBlock)SettingsUi.Footnote("合上盖子、重启以后照样会停");
+        var caveatText = (TextBlock)SettingsUi.Footnote(T("合上盖子、重启以后照样会停"));
         caveatText.Margin = new Thickness(0);
         caveat.Children.Add(caveatText);
-        caveat.Children.Add(SettingsUi.InfoButton("合上盖子、重启以后照样会停",
-            "合上笔记本的盖子照样会睡（看 设置 › 系统 › 电源 里「合上盖子时」）。手动开的那一段不跨重启：Kitty Tools 退出、电脑重启后就停了。"));
+        caveat.Children.Add(SettingsUi.InfoButton(T("合上盖子、重启以后照样会停"),
+            T("合上笔记本的盖子照样会睡（看 设置 › 系统 › 电源 里「合上盖子时」）。手动开的那一段不跨重启：Kitty Tools 退出、电脑重启后就停了。")));
         _content.Children.Add(caveat);
 
         AddPluginRemove(Feature.KeepAwake);
@@ -166,23 +166,24 @@ internal sealed partial class SettingsWindow
         }
 
         SettingsUi.SetDescription(status, KeepAwakeHost.IsActive
-            ? "正在保持唤醒 · " + KeepAwakeHost.Status()
-            : "没开：电脑照常按电源设置睡");
+            ? T("正在保持唤醒 · {0}", KeepAwakeHost.Status())
+            : T("没开：电脑照常按电源设置睡"));
         if (KeepAwakeHost.HasSession)
         {
-            var stop = new Button { Content = "停止" };
+            var stop = new Button { Content = T("停止") };
             stop.Click += (_, _) => KeepAwakeHost.End();
             action.Content = stop;
             return;
         }
 
-        var begin = new DropDownButton { Content = "开始" };
-        AutomationProperties.SetName(begin, "开始保持唤醒");
+        var begin = new DropDownButton { Content = T("开始") };
+        AutomationProperties.SetName(begin, T("开始保持唤醒"));
         var menu = new MenuFlyout();
         foreach (var (title, minutes) in KeepAwakePlan.Presets)
         {
-            var item = new MenuFlyoutItem { Text = title };
-            item.Click += (_, _) => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, title);
+            // 几档的名字存中文、显示时 T（开始时提示里的那一档也是翻过的）
+            var item = new MenuFlyoutItem { Text = T(title) };
+            item.Click += (_, _) => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, T(title));
             menu.Items.Add(item);
         }
 
@@ -193,16 +194,16 @@ internal sealed partial class SettingsWindow
     /// <summary>插件页最底下那一行（mac PluginRemoveSection）：移除 = 关掉，设置和数据留着；正看着这一页就回到 通用 › 功能。</summary>
     private void AddPluginRemove(Feature plugin)
     {
-        _content.Children.Add(SettingsUi.Section("插件"));
-        var remove = new Button { Content = "移除" };
-        AutomationProperties.SetName(remove, "移除「" + Features.Title(plugin) + "」插件");
+        _content.Children.Add(SettingsUi.Section(T("插件")));
+        var remove = new Button { Content = T("移除") };
+        AutomationProperties.SetName(remove, T("移除「{0}」插件", Features.Title(plugin)));
         remove.Click += (_, _) =>
         {
             Features.Set(plugin, false);
             BuildPage("plugins");
         };
         _content.Children.Add(SettingsUi.Card(
-            "移除「" + Features.Title(plugin) + "」插件", "不再出现在托盘、主界面、快捷键和启动器里，也不在后台运行；设置留着，再添加就回来", remove));
+            T("移除「{0}」插件", Features.Title(plugin)), T("不再出现在托盘、主界面、快捷键和启动器里，也不在后台运行；设置留着，再添加就回来"), remove));
     }
 
     /// <summary>
@@ -211,15 +212,15 @@ internal sealed partial class SettingsWindow
     private void BuildPluginsPage()
     {
         _content.Children.Add(PageHeader("plugins"));
-        _content.Children.Add(SettingsUi.Section("全部插件", null,
-            "新装时插件都没添加；从旧版升级上来的，原来开着的照旧添加着。添加了才出现在托盘、主界面、快捷键和启动器里；移除就是关掉，设置和数据留着，再添加就回来。"));
+        _content.Children.Add(SettingsUi.Section(T("全部插件"), null,
+            T("新装时插件都没添加；从旧版升级上来的，原来开着的照旧添加着。添加了才出现在托盘、主界面、快捷键和启动器里；移除就是关掉，设置和数据留着，再添加就回来。")));
         foreach (var plugin in Features.Plugins.OrderBy(plugin => Features.IsOn(plugin) ? 0 : 1))
         {
             var (permission, background) = Features.PluginFacts(plugin);
             var added = Features.IsOn(plugin);
             var page = Features.Key(plugin);
-            var button = new Button { Content = added ? "移除" : "添加" };
-            AutomationProperties.SetName(button, (added ? "移除" : "添加") + "「" + Features.Title(plugin) + "」插件");
+            var button = new Button { Content = added ? T("移除") : T("添加") };
+            AutomationProperties.SetName(button, added ? T("移除「{0}」插件", Features.Title(plugin)) : T("添加「{0}」插件", Features.Title(plugin)));
             button.Click += (_, _) =>
             {
                 Features.Set(plugin, !added);
@@ -230,11 +231,11 @@ internal sealed partial class SettingsWindow
             // 同 mac PluginCard：名字后「已添加」、授权和后台各占一行（REVIEW R96）；添加了的点卡进它那一页
             var card = SettingsUi.Card(
                 Features.Title(plugin),
-                Features.Blurb(plugin) + "\n授权　" + permission + "\n后台　" + background,
+                T("{0}\n授权　{1}\n后台　{2}", Features.Blurb(plugin), permission, background),
                 button,
                 added ? () => BuildPage(page) : (Action?)null,
                 leading: KindTile.Create(FamilyForPage(page), Pages.First(entry => entry.Tag == page).Glyph, 20),
-                tag: added ? "已添加" : null);
+                tag: added ? T("已添加") : null);
             card.Tag = "plugin:" + page;
             _content.Children.Add(card);
         }

@@ -19,7 +19,7 @@ internal sealed partial class SettingsWindow
 
     private void BuildSmoothScroll()
     {
-        _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
+        _content.Children.Add(SettingsUi.BackButton(T("插件"), T("返回全部插件"), () => BuildPage("plugins")));
         _content.Children.Add(PageHeader("smoothScroll"));
         var settings = SettingsService.Current;
         if (!_smoothScrollHooked)
@@ -42,12 +42,11 @@ internal sealed partial class SettingsWindow
         }
 
         // 滚动
-        _content.Children.Add(SettingsUi.Section("滚动", null,
-            "平滑只管一格一格的鼠标滚轮；精确式触控板、带高分辨率滚轮的鼠标本来就滑着滚，这两项不管它们。按住 Alt 滚动时不平滑；按住 Shift 照样平滑，" +
-            "左右滚由程序自己做（浏览器、Office、资源管理器都认）；按着 Ctrl 时交给程序（缩放这类）。滑着的时候点一下鼠标就停下。"));
+        _content.Children.Add(SettingsUi.Section(T("滚动"), null,
+            T("平滑只管一格一格的鼠标滚轮；精确式触控板、带高分辨率滚轮的鼠标本来就滑着滚，这两项不管它们。按住 Alt 滚动时不平滑；按住 Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认）；按着 Ctrl 时交给程序（缩放这类）。滑着的时候点一下鼠标就停下。")));
         Border? strengthCard = null;
-        strengthCard = SettingsUi.Card("平滑程度", StrengthHint(settings.SmoothScrollStrength),
-            SmoothSlider("平滑程度", 0, 100, 1, Math.Clamp(settings.SmoothScrollStrength, 0, 100), "轻", "重", null, value =>
+        strengthCard = SettingsUi.Card(T("平滑程度"), StrengthHint(settings.SmoothScrollStrength),
+            SmoothSlider(T("平滑程度"), 0, 100, 1, Math.Clamp(settings.SmoothScrollStrength, 0, 100), T("轻"), T("重"), null, value =>
             {
                 settings.SmoothScrollStrength = value;
                 SettingsService.Save();
@@ -57,9 +56,9 @@ internal sealed partial class SettingsWindow
                 }
             }));
         _content.Children.Add(Anchor("smoothScroll.strength", strengthCard));
-        var speedCard = SettingsUi.Card("滚动距离", "拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变",
-            SmoothSlider("滚动距离", ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
-                Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), "近", "远", value => value + "%", value =>
+        var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"),
+            SmoothSlider(T("滚动距离"), ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
+                Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), T("近"), T("远"), value => value + "%", value =>
                 {
                     settings.SmoothScrollSpeed = value;
                     SettingsService.Save();
@@ -69,11 +68,11 @@ internal sealed partial class SettingsWindow
         var defaults = new ScrollSettings();
         var reset = new Button
         {
-            Content = "恢复默认",
+            Content = T("恢复默认"),
             HorizontalAlignment = HorizontalAlignment.Right,
             IsEnabled = settings.SmoothScrollStrength != defaults.Strength || settings.SmoothScrollSpeed != defaults.Speed,
         };
-        AutomationProperties.SetName(reset, "恢复默认（平滑程度、滚动距离）");
+        AutomationProperties.SetName(reset, T("恢复默认（平滑程度、滚动距离）"));
         reset.Click += (_, _) =>
         {
             settings.SmoothScrollStrength = defaults.Strength;
@@ -84,14 +83,14 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(reset);
 
         // 方向
-        _content.Children.Add(SettingsUi.Section("方向", null, "反向只管这台电脑接的鼠标，不跟着同步；停用的程序里也不反向。"));
-        Anchor("smoothScroll.reverseVertical", AddToggle("鼠标上下反向", "打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变",
+        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；停用的程序里也不反向。")));
+        Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
             settings.SmoothScrollReverseVertical, isOn =>
             {
                 settings.SmoothScrollReverseVertical = isOn;
                 SettingsService.Save();
             }));
-        Anchor("smoothScroll.reverseHorizontal", AddToggle("鼠标左右反向", "横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项",
+        Anchor("smoothScroll.reverseHorizontal", AddToggle(T("鼠标左右反向"), T("横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项"),
             settings.SmoothScrollReverseHorizontal, isOn =>
             {
                 settings.SmoothScrollReverseHorizontal = isOn;
@@ -99,10 +98,8 @@ internal sealed partial class SettingsWindow
             }));
 
         // 屏幕边上的滚轮
-        _content.Children.Add(Anchor("smoothScroll.edges", (FrameworkElement)SettingsUi.Section("屏幕边上的滚轮", null,
-            "鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。" +
-            "只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏" +
-            "（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完在底部提示上写百分比。")));
+        _content.Children.Add(Anchor("smoothScroll.edges", (FrameworkElement)SettingsUi.Section(T("屏幕边上的滚轮"), null,
+            T("鼠标指针顶在屏幕的某条边上时拨滚轮，一格调一档亮度或音量，往前拨是调高。几块屏时只认外沿，两块屏相接的那一段照常滚。只管一格一格的鼠标滚轮：按着 Ctrl、Alt、Shift 时、在下面停用的程序里照常滚。音量出系统的音量浮窗；亮度调指针下那块屏（笔记本自己的屏，或在显示器菜单里打开了 DDC/CI 的外接屏），调完在底部提示上写百分比。"))));
         var effects = new List<EdgeEffect> { EdgeEffect.Off };
         if (Brightness.Supported != false)
         {
@@ -112,11 +109,11 @@ internal sealed partial class SettingsWindow
         effects.Add(EdgeEffect.Volume);
         var names = effects.Select(effect => effect switch
         {
-            EdgeEffect.Brightness => "亮度",
-            EdgeEffect.Volume => "音量",
-            _ => "关",
+            EdgeEffect.Brightness => T("亮度"),
+            EdgeEffect.Volume => T("音量"),
+            _ => T("关"),
         }).ToArray();
-        foreach (var (edge, title) in new[] { (ScreenEdge.Left, "左边"), (ScreenEdge.Right, "右边"), (ScreenEdge.Top, "上边"), (ScreenEdge.Bottom, "下边") })
+        foreach (var (edge, title) in new[] { (ScreenEdge.Left, T("左边")), (ScreenEdge.Right, T("右边")), (ScreenEdge.Top, T("上边")), (ScreenEdge.Bottom, T("下边")) })
         {
             var current = SmoothScrollHost.Effect(edge);
             var side = edge;
@@ -128,14 +125,13 @@ internal sealed partial class SettingsWindow
         }
 
         _content.Children.Add(SettingsUi.Footnote(Brightness.Supported == false
-            ? "右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。这台电脑的屏调不了亮度，所以没有「亮度」。"
-            : "右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。"));
+            ? T("右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。这台电脑的屏调不了亮度，所以没有「亮度」。")
+            : T("右边常贴着窗口的滚动条；下边（任务栏）最不容易碰到。")));
 
         // 在这些程序里停用
-        _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section("在这些程序里停用", null,
-            "列表里的程序在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动照原样，不用放进来；" +
-            "别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时也照系统原样：系统不让普通程序碰它们的输入。")));
-        BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", "没有停用平滑滚动的程序");
+        _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section(T("在这些程序里停用"), null,
+            T("列表里的程序在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动照原样，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时也照系统原样：系统不让普通程序碰它们的输入。"))));
+        BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
 
         AddPluginRemove(Feature.SmoothScroll);
     }
@@ -149,7 +145,7 @@ internal sealed partial class SettingsWindow
     }
 
     private static string StrengthHint(int strength)
-        => strength > 0 ? "越往右，拨一格滑得越久" : "拉到最左：不平滑，只按下面的开关反向";
+        => strength > 0 ? T("越往右，拨一格滑得越久") : T("拉到最左：不平滑，只按下面的开关反向");
 
     /// <summary>
     /// 卡片右边的滑块：两头的小字（轻 / 重、近 / 远），format 不为 null 时右边再写当前值。拖的时候按 step 取整、写设置

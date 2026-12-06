@@ -76,7 +76,7 @@ internal sealed partial class AppShortcutsWindow : Window
     {
         _perform = perform;
         _unwatch = unwatch;
-        Title = Paths.ProductName + " App 快捷键";
+        Title = T("{0} App 快捷键", Paths.ProductName);
 
         _icon = new Image { Width = 28, Height = 28, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAccessibilityView(_icon, AccessibilityView.Raw);
@@ -90,7 +90,7 @@ internal sealed partial class AppShortcutsWindow : Window
         _count = new TextBlock { FontSize = 13, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         _unfinished = new TextBlock
         {
-            Text = "没读完：这个程序没响应",
+            Text = T("没读完：这个程序没响应"),
             FontSize = 12,
             Foreground = Theme.Brush("Kitty.WarningStroke", Theme.Value(0xC2410C, 0xFB923C)),
             VerticalAlignment = VerticalAlignment.Center,
@@ -107,7 +107,7 @@ internal sealed partial class AppShortcutsWindow : Window
             Padding = new Thickness(4, 4, 4, 4),
         };
         SearchLine.MakePlain(_search);
-        AutomationProperties.SetName(_search, "搜索快捷键");
+        AutomationProperties.SetName(_search, T("搜索快捷键"));
         _search.TextChanged += (_, _) =>
         {
             if (!_quietSearch)
@@ -171,7 +171,7 @@ internal sealed partial class AppShortcutsWindow : Window
 
             Stay();
         }), handledEventsToo: true);
-        AutomationProperties.SetName(_root, "App 快捷键");
+        AutomationProperties.SetName(_root, T("App 快捷键"));
         Content = _root;
         SystemBackdrop = new AcrylicBackdrop();
         ExtendsContentIntoTitleBar = true;
@@ -223,7 +223,7 @@ internal sealed partial class AppShortcutsWindow : Window
         _openedByKey = openedByKey;
         _held = new HashSet<string>();
         _root.RequestedTheme = Theme.ElementTheme;
-        _name.Text = result.AppName.Length > 0 ? result.AppName : "这个程序";
+        _name.Text = result.AppName.Length > 0 ? result.AppName : T("这个程序");
         _icon.Source = null;
         _icon.Visibility = result.Icon is { Length: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         if (result.Icon is { Length: > 0 } png)
@@ -242,7 +242,7 @@ internal sealed partial class AppShortcutsWindow : Window
         _search.Text = string.Empty;
         _quietSearch = false;
         var count = _groups.Sum(group => group.Items.Count);
-        _count.Text = $"{count} 个快捷键";
+        _count.Text = T("{0} 个快捷键", count);
         _count.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _searchBox.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _unfinished.Visibility = !result.Reading.Finished && count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -265,13 +265,13 @@ internal sealed partial class AppShortcutsWindow : Window
         }
         else
         {
-            _search.PlaceholderText = "点这里搜索";
+            _search.PlaceholderText = T("点这里搜索");
             SetNoActivate(true);
             PInvoke.ShowWindow(_hwnd, (SHOW_WINDOW_CMD)4); // SW_SHOWNOACTIVATE
         }
 
         // 弹出来时读屏说「程序名，N 个快捷键」（mac Island.announce）
-        Announce($"{_name.Text}，{count} 个快捷键");
+        Announce(T("{0}，{1} 个快捷键", _name.Text, count));
         Log.Info($"app-shortcuts.show count={count} columns={_layout.Columns.Count} staying={staying}");
     }
 
@@ -288,7 +288,7 @@ internal sealed partial class AppShortcutsWindow : Window
         _staying = true;
         _unwatch();
         SetHeldModifiers(new HashSet<string>());
-        _search.PlaceholderText = "搜索快捷键";
+        _search.PlaceholderText = T("搜索快捷键");
         SetNoActivate(false);
         AppWindow.Show();
         Activate();
@@ -374,7 +374,7 @@ internal sealed partial class AppShortcutsWindow : Window
 
         if (_found.Count == 0)
         {
-            _body.Children.Add(EmptyState.Create(Glyphs.Search, "没有对上的快捷键", "换个词试试；Esc 清空"));
+            _body.Children.Add(EmptyState.Create(Glyphs.Search, T("没有对上的快捷键"), T("换个词试试；Esc 清空")));
             return;
         }
 
@@ -432,7 +432,7 @@ internal sealed partial class AppShortcutsWindow : Window
 
                 var heading = new TextBlock
                 {
-                    Text = line.Flag ? $"{_found[line.Group].Title}（续）" : _found[line.Group].Title,
+                    Text = line.Flag ? T("{0}（续）", _found[line.Group].Title) : _found[line.Group].Title,
                     FontSize = 11,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = Theme.TertiaryText(),
@@ -526,7 +526,7 @@ internal sealed partial class AppShortcutsWindow : Window
             Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
             Opacity = AppShortcutsLayout.Lit(item, _holdName, _held) ? 1 : 0.35,
         };
-        AutomationProperties.SetName(row, item.DisplayTitle + "，" + item.Keys);
+        AutomationProperties.SetName(row, T("{0}，{1}", item.DisplayTitle, item.Keys));
         row.PointerEntered += (_, _) =>
         {
             if (_selection != item.Id)
@@ -577,13 +577,13 @@ internal sealed partial class AppShortcutsWindow : Window
     {
         if (!reading.Finished)
         {
-            return EmptyState.Create(Glyphs.Clock, "这个程序没响应",
-                _openedByKey ? "过一会儿再试试" : $"过一会儿再按住 {_holdName} 试试");
+            return EmptyState.Create(Glyphs.Clock, T("这个程序没响应"),
+                _openedByKey ? T("过一会儿再试试") : T("过一会儿再按住 {0} 试试", _holdName));
         }
 
         return reading.Unreadable
-            ? EmptyState.Create(Glyphs.Keyboard, "这个程序没有能读的菜单", "网页、新式程序的菜单要打开才建出来，读不到")
-            : EmptyState.Create(Glyphs.Keyboard, "这个程序的菜单里没有快捷键", "有的程序只在窗口里响应快捷键，菜单里看不到");
+            ? EmptyState.Create(Glyphs.Keyboard, T("这个程序没有能读的菜单"), T("网页、新式程序的菜单要打开才建出来，读不到"))
+            : EmptyState.Create(Glyphs.Keyboard, T("这个程序的菜单里没有快捷键"), T("有的程序只在窗口里响应快捷键，菜单里看不到"));
     }
 
     // ---- 搜索、选中
@@ -624,7 +624,7 @@ internal sealed partial class AppShortcutsWindow : Window
         _selection = rows[next].Id;
         HighlightSelection(scroll: true);
         // 焦点一直在搜索框：读屏说出选中的那一项和它的快捷键（mac 5468069d A1）
-        Announce(rows[next].DisplayTitle + "，" + rows[next].Keys);
+        Announce(T("{0}，{1}", rows[next].DisplayTitle, rows[next].Keys));
     }
 
     private void Announce(string text)

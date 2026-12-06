@@ -59,12 +59,12 @@ internal static partial class KeepAwakeHost
             return KeepAwakePlan.Remaining(IsIndefinite ? null : end, now);
         }
 
-        return InSchedule ? "定时 · " + ScheduleUntil(now) : "没开";
+        return InSchedule ? T("定时 · {0}", ScheduleUntil(now)) : T("没开");
     }
 
     /// <summary>定时那一段管到哪：「到 18:00」；一直在时段里（每天全天）的是「一直开着」。</summary>
     private static string ScheduleUntil(DateTime now)
-        => Schedule.NextChange(now, Zone) is { } until ? "到 " + KeepAwakePlan.Moment(until, now, Zone) : "一直开着";
+        => Schedule.NextChange(now, Zone) is { } until ? Core.L10n.Id("keepAwake.until", "到 {0}", KeepAwakePlan.Moment(until, now, Zone)) : T("一直开着");
 
     // ---- 起停（插件添加 / 移除）
 
@@ -90,7 +90,7 @@ internal static partial class KeepAwakeHost
         // 手动开着一段时移除插件：说一声，不悄悄停
         if (_sessionEnd is not null)
         {
-            NoticeHost.Show("已停止保持唤醒", "插件移除了，电脑会照常睡", NoticeTone.Normal);
+            NoticeHost.Show(T("已停止保持唤醒"), T("插件移除了，电脑会照常睡"), NoticeTone.Normal);
         }
 
         IsRunning = false;
@@ -115,8 +115,8 @@ internal static partial class KeepAwakeHost
 
         _sessionEnd = until ?? DateTime.MaxValue;
         Evaluate(announcing: false);
-        var screen = SettingsService.Current.KeepAwakeDisplay ? "屏幕也不熄" : "屏幕照常熄";
-        NoticeHost.Show("保持唤醒 · " + label, until is null ? "直到你停止 · " + screen : screen, NoticeTone.Normal);
+        var screen = SettingsService.Current.KeepAwakeDisplay ? T("屏幕也不熄") : T("屏幕照常熄");
+        NoticeHost.Show(T("保持唤醒 · {0}", label), until is null ? T("直到你停止 · {0}", screen) : screen, NoticeTone.Normal);
         Log.Info($"keep-awake.begin indefinite={until is null}");
     }
 
@@ -130,7 +130,7 @@ internal static partial class KeepAwakeHost
 
         _sessionEnd = null;
         Evaluate(announcing: false);
-        NoticeHost.Show("已停止保持唤醒", InSchedule ? "定时还在，" + ScheduleUntil(DateTime.UtcNow) : "电脑会照常睡", NoticeTone.Normal);
+        NoticeHost.Show(T("已停止保持唤醒"), InSchedule ? T("定时还在，{0}", ScheduleUntil(DateTime.UtcNow)) : T("电脑会照常睡"), NoticeTone.Normal);
         Log.Info("keep-awake.end");
     }
 
@@ -143,7 +143,7 @@ internal static partial class KeepAwakeHost
         }
         else
         {
-            Begin(null, "无限期");
+            Begin(null, T("无限期"));
         }
     }
 
@@ -176,11 +176,11 @@ internal static partial class KeepAwakeHost
 
         if (expired)
         {
-            NoticeHost.Show("保持唤醒到点了", inside ? "定时还在，" + ScheduleUntil(now) : "电脑会照常睡", NoticeTone.Normal);
+            NoticeHost.Show(T("保持唤醒到点了"), inside ? T("定时还在，{0}", ScheduleUntil(now)) : T("电脑会照常睡"), NoticeTone.Normal);
         }
         else if (announcing && enteredOrLeft && !edited && _sessionEnd is null)
         {
-            NoticeHost.Show(inside ? "按时段保持唤醒" : "时段结束，不再保持唤醒", inside ? plan.Summary : "电脑会照常睡", NoticeTone.Normal);
+            NoticeHost.Show(inside ? T("按时段保持唤醒") : T("时段结束，不再保持唤醒"), inside ? plan.Summary : T("电脑会照常睡"), NoticeTone.Normal);
         }
 
         Apply(IsActive);
@@ -240,7 +240,7 @@ internal static partial class KeepAwakeHost
 
     private static unsafe IntPtr Create(bool display)
     {
-        fixed (char* reason = "Kitty Tools：保持唤醒")
+        fixed (char* reason = T("Kitty Tools：保持唤醒"))
         {
             var context = new ReasonContext { Version = PowerRequestContextVersion, Flags = PowerRequestContextSimpleString, Reason = (IntPtr)reason };
             var handle = PowerCreateRequest(&context);

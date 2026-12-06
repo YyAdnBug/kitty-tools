@@ -460,7 +460,7 @@ internal static partial class TrayMenu
             {
                 // 几档的名字在 Core KeepAwakePlan.Presets（中文，也是开始时提示里的字）：显示时 T
                 children.Add(new Item(minutes is null ? T("开始（无限期）") : T(title), minutes is null ? shortcut : null,
-                    () => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, title)));
+                    () => KeepAwakeHost.Begin(minutes is { } value ? DateTime.UtcNow.AddMinutes(value) : null, T(title))));
             }
         }
 

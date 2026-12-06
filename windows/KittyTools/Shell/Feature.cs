@@ -78,13 +78,13 @@ internal static class Features
     public static (string Permission, string Background) PluginFacts(Feature feature) => feature switch
     {
         // PLAN-v31：后台那一句同 mac pluginBackground；授权换成 Windows 上真要的
-        Feature.BluetoothSnooze => ("设置 › 隐私和安全性 › 无线电「允许应用控制设备无线电」", "等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"),
-        Feature.SmoothScroll => ("不要", "接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做"),
+        Feature.BluetoothSnooze => (T("设置 › 隐私和安全性 › 无线电「允许应用控制设备无线电」"), T("等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙")),
+        Feature.SmoothScroll => (T("不要"), T("接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做")),
         // App 快捷键（PLAN-v32，mac pluginFacts）：Windows 不用另外授权
-        Feature.AppShortcuts => ("不要", "看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉"),
+        Feature.AppShortcuts => (T("不要"), T("看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉")),
         // PLAN-v33：同 mac pluginBackground 的前半句；Windows 不要授权（只写这个用户自己的注册表）
-        Feature.FinderMenu => ("不要", "只在你右键时动：资源管理器起一个 Kitty Tools 把要做的转过来"),
-        _ => ("不要", "开着时让系统别睡；没开时什么都不跑"),
+        Feature.FinderMenu => (T("不要"), T("只在你右键时动：资源管理器起一个 Kitty Tools 把要做的转过来")),
+        _ => (T("不要"), T("开着时让系统别睡；没开时什么都不跑")),
     };
 
     /// <summary>启动器里打这些词（或名字）时，没添加的插件出「添加…插件」那一行（mac pluginWords）。</summary>
