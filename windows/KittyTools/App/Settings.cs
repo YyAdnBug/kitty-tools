@@ -56,6 +56,13 @@ internal sealed class Settings
     /// <summary>打关键词展开片段（PLAN-v26 C5，mac clipboardSnippetExpand，默认开；没有片段设关键词时不听键盘）。</summary>
     public bool ClipboardSnippetExpand { get; set; } = true;
 
+    /// <summary>
+    /// 在这些应用里不展开片段（PLAN-v30 §1，mac clipboardSnippetExcluded；设置 › 片段 › 高级）：exe 名，认法同「不记录」那张（ClipboardSourceRules）。
+    /// null = 0.6.0 之前存的设置（那时展开借剪贴板「不记录」的名单）：加载时照抄那一张（SettingsDefaults.Apply），升级后不展开的程序不变；
+    /// 新装是同一个默认（几个密码管理器，同 mac 默认 = 剪贴板「不记录」的默认）。只在 Windows 之间同步（C 组，mac 存 bundle id）。
+    /// </summary>
+    public List<string>? ClipboardSnippetExcluded { get; set; }
+
     /// <summary>列表里直接显示图片（PLAN-v26 C2，mac clipboardImageRows，默认开）。</summary>
     public bool ClipboardImageRows { get; set; } = true;
 

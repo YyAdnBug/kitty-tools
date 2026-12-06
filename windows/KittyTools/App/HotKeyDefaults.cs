@@ -121,6 +121,8 @@ internal static class SettingsDefaults
         settings.HotKeys.RemoveAll(h => DefaultHotKeys.All(d => d.Action != h.Action));
         // 翻译浮窗「跟随鼠标」旧版存 pointer，同 mac 改存 mouse（REVIEW R83）
         settings.TranslateWindowPosition = PanelPositions.Normalize(settings.TranslateWindowPosition);
+        // 片段自己的「不展开」名单（PLAN-v30 §1）：没存过时照抄剪贴板「不记录」那张——0.6.0 之前展开借的就是它；新装两张是同一个默认
+        settings.ClipboardSnippetExcluded ??= settings.ClipboardExcludedApps.ToList();
     }
 
     public static HotKeyDefault? Find(string action)

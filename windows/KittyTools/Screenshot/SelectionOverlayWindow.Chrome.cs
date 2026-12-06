@@ -280,7 +280,7 @@ internal sealed partial class SelectionOverlayWindow
             var selection = _session.Selection;
             var width = int.TryParse(_widthBox.Text, out var w) && w > 0 ? w : selection.Width;
             var height = int.TryParse(_heightBox.Text, out var h) && h > 0 ? h : selection.Height;
-            var sized = SelectionChrome.Sized(selection, width, height, new RectD(0, 0, _screen.Width, _screen.Height));
+            var sized = SelectionChrome.Sized(selection, width, height, DragBounds());
             if (sized != selection)
             {
                 _session.SetSelection(_screen, sized);
@@ -306,8 +306,7 @@ internal sealed partial class SelectionOverlayWindow
                 _session.LockedRatio = ratio;
                 if (ratio is { } locked && _session.HasSelection && _session.SelectionScreen == _screen)
                 {
-                    _session.SetSelection(
-                        _screen, RegionMath.ApplyingRatio(locked, _session.Selection, new RectD(0, 0, _screen.Width, _screen.Height)));
+                    _session.SetSelection(_screen, RegionMath.ApplyingRatio(locked, _session.Selection, DragBounds()));
                 }
                 else
                 {
@@ -375,7 +374,8 @@ internal sealed partial class SelectionOverlayWindow
             avoid.Add(_cardFrame);
         }
 
-        var dip = ToDip(selection);
+        // 数字写整个选区的物理像素（X5），位置围着落在这块屏上的那一段（PLAN-v30 §4）
+        var dip = ToDip(hovered is null ? VisiblePart(selection) : selection);
         var (x, y, interactive) = SelectionChrome.SizeCapsule(
             new RectD(dip.X, dip.Y, dip.Width, dip.Height), size.Width, size.Height, screenWidth, screenHeight, avoid);
         Canvas.SetLeft(_sizeCapsule, x);
@@ -424,7 +424,8 @@ internal sealed partial class SelectionOverlayWindow
 
         _toolbar.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
         var size = _toolbar.DesiredSize;
-        var dip = ToDip(_session.Selection);
+        // 跨屏时围着落在这块屏上的那一段摆（PLAN-v30 §4，X5：工具栏在相交最大的那块屏）
+        var dip = ToDip(VisiblePart(_session.Selection));
         var tray = _session.Mode == ScreenshotMode.Capture ? 6 + 34 : 0;
         var selection = new RectD(dip.X, dip.Y, dip.Width, dip.Height);
         var (x, y, side) = _toolbarOrigin is { } dragged && _session.Mode == ScreenshotMode.Capture
@@ -561,6 +562,9 @@ internal sealed partial class SelectionOverlayWindow
         _document.SelectedId = null;
         _root.Children.Remove(_toolbar);
         _toolButtons.Clear();
+        _singleScreenButtons.Clear();
+        _spanTips.Clear();
+        _spanChrome = false;
         EndRebind();
         _shotButtons.Clear();
         _undoButton = null;
@@ -652,8 +656,7 @@ internal sealed partial class SelectionOverlayWindow
         };
         var step = (IsDown(Windows.System.VirtualKey.Shift) ? 10 : 1) * _scale;
         _session.SetSelection(_screen, SelectionChrome.Pushed(
-            _session.Selection, edge, outward ? step : -step, new RectD(0, 0, _screen.Width, _screen.Height),
-            RegionMath.MinimumSide * _scale));
+            _session.Selection, edge, outward ? step : -step, DragBounds(), RegionMath.MinimumSide * _scale));
     }
 
     /// <summary>十字准线：按着 Ctrl、在拿键盘的这块屏上，待选 / 框选 / 拖边时（跟放大镜同时出现，mac updateCrosshair）。</summary>

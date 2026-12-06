@@ -8,6 +8,77 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## PLAN-v30（小项补齐：片段名单、回收站撤销、读屏念选中、跨屏框选、专注模式，2026-12-06）
+
+方案在 `PLAN-v30.md`。用户：「继续查找，继续对齐 macOS，直至全部完成。你可以开启多个会话」。**审查方在 Mac 上写的，没编译、没跑单测、没上机**；分支 `claude/win-v30-gaps-9ec215`，从 `claude/win-align-fc540b`（PLAN-v29 第 1–9 批）切出来的，
+和同时写的 PLAN-v31（平滑滚动、睡眠关蓝牙）、PLAN-v32（App 快捷键）各在各的分支上，主会话并。手测 `HANDTEST.md` 2380–2429，进 0.6.0（要加的更新日志在 PLAN-v30 §4）。
+**核验顺序**：PLAN-v29 第 1–9 批核完以后，R128 → R129 → R130 → R131（R131 要两块屏）。每条照 `AGENTS.md`「每一批的流程」和自查清单；新的纯函数单测都在 `KittyTools.Tests/PlanV30Tests.cs`（标了「期望值照 mac」的别改断言，对不上改代码）。
+
+### R128（P2）片段自己的「在这些应用里不展开片段」名单 → 待核验（审查方写的、没编译）
+
+- **mac**：`Prefs.clipboardSnippetExcluded`（`e5fac348` 起；0.10.6 `6d16abd9` 挪进 设置 › 片段 ›「高级…」的 `SnippetExcludedSection`），默认 = 剪贴板「不记录」的默认（几个密码管理器），前台 App 在名单里就不展开。
+- **改了什么**：
+  - `App/Settings.cs`：`List<string>? ClipboardSnippetExcluded`（null = 没存过）；`App/HotKeyDefaults.cs` 的 `SettingsDefaults.Apply` 最后一行 `??=` 照抄 `ClipboardExcludedApps`（升级上来的照抄自己的「不记录」，新装 = 同一个默认）。
+  - `Clipboard/SnippetTyping.cs`：排除改看这张（`ClipboardSourceRules.IsExcluded`，认法同「不记录」）。
+  - `Settings/SettingsWindow.Snippets.cs`：片段页最后 `AddAdvancedRow("snippets")`，新 `BuildSnippetsAdvanced`；`Settings/SettingsWindow.cs` 的 `BuildExcludedApps` 改成收一张名单 + 重建哪一页 + 空着时的字（剪贴板那一处跟着改了调用，行为不变）。
+  - `Core/SettingsIndex.cs` 加 `snippets.excluded`（`A`，键 `ClipboardSnippetExcluded`）；`Core/Sync/SettingsSyncMap.cs` C 组最后 `List("ClipboardSnippetExcluded")`；`Storage/SettingsSyncFields.cs` 接上读写。
+  - `KittyTools.Tests/SettingsSyncTests.cs`：**C 组 21 → 22**（只加了 `ClipboardSnippetExcluded`；并的时候和别的会话加的合数）。
+- **Windows 那边要先核对的**：`SettingsJsonContext`（源生成的 JSON）认得 `List<string>?` 新属性（同类型已经有）；「高级」页的「恢复默认」——`SettingsReset.Changed` 比 `SettingValue`，名单从 null 补齐后应当和默认那份 `Encode()` 一样，没改过时按钮灰着；`SettingsIndexTests.EveryItemIsAnchoredOnce` 数到 `"snippets.excluded"` 一次、`KeysAreKnownSettings` 认得这个键。
+- **要你们做**：编译、`SettingsSyncTests` `SettingsIndexTests` `ArchiveInteropTests` 全过；`--ui-snapshots` 截一张 设置 › 片段 › 高级（浅色 / 深色）；走 HANDTEST 2380–2386。
+
+### R129（P2）启动器「移到回收站」之后能撤销 → 待核验（审查方写的、没编译）
+
+- **mac**：0.10.1 `5468069d`（第五轮体检 U5①）单个、`c38685f0` 多选：岛上「撤销」挪回原处，原处有同名的不覆盖，放不回去说清原因。
+- **做法**：没走回收站外壳的「还原」动词（要按 vtable 调 IShellFolder2 / IContextMenu 再读 VARIANT，Mac 上没法验，CsWin32 在 allowMarshaling=false 下有的接口还生成成托管接口），改用**删除记录**：
+  移完在 `<盘根>\$Recycle.Bin\<用户 SID>\` 里只读这 2 秒内写的 `$I*`，解析出原路径和删除时刻（Core `RecycleRecord.Parse`，版本 1 / 2 两种格式，取证资料公开的、微软没写进文档），挑原路径对上的最新一条（`Pick`）；
+  「撤销」= `$R…` 挪回原处（同一块盘，改名）+ 删掉 `$I…`。
+- **同一条 mac 更新日志的另一半**：系统文件夹本身不给移到回收站（mac `canTrash`）。Windows 换成：盘根、`Windows` / `Program Files`（两个）/ `ProgramData` 里面的、用户文件夹和桌面、文档、下载、图片、音乐、视频、`AppData`（和 Local、LocalLow、Roaming）本身不给，
+  文件夹按 `Environment.GetFolderPath` 取（挪到 OneDrive 的跟着挪）；多选时有一个不给就整项不出（同 mac）。D 盘这些照常给（mac 只在主文件夹里给，不学）。
+- **改了什么**：`Core/RecycleRecord.cs`（新，配单测 5 条，含 `CanRecycle`）；`Launcher/LauncherOpeners.cs`：`CanRecycle`、`Recycle(path, out RecycledItem?)`、`FindRecycled`、`PutBack`、`record RecycledItem`；`LauncherModel.ActionsFor` / `ActionsForMany` 的那一项看 `CanRecycle`；`Launcher/LauncherModel.cs`：`MoveToRecycleBin`、`RecycleAll` 带「撤销」，新 `PutBackAll`、`AfterPutBack`（读过的文件夹作废、开着就重搜）；删完 `_pathFolder = null`（原来删完路径模式的缓存还留着那一项，再打一个字会又列出来）。`ScreenshotCard` 的「移到回收站」照旧调一个参数的那个，没加撤销（mac 的卡片也没有）。
+- **Windows 那边要先核对的**：
+  1. **`$I` 的格式在 Windows 11 24H2 / Windows 10 上真机看一次**：移一个文件进回收站，十六进制看那个 `$I` 文件——偏移 0 是 2、24 是路径字符数（含结尾 0）、28 起是 UTF-16 路径；对不上就改 `RecycleRecord.Parse` 和单测。
+  2. `WindowsIdentity.GetCurrent().User` 在 AOT 下能用（`System.Security.Principal.Windows` 在共享框架里，应当不用加包）；`DirectoryInfo.EnumerateFiles("$I*")` 在 `$Recycle.Bin\<SID>` 下列得出隐藏的系统文件（这个文件夹本人有完全控制）。
+  3. 挪回来以后资源管理器、回收站窗口的显示：回收站窗口开着时那一条可能要 F5 才消失（没发 `SHChangeNotify`，ponytail）；真不刷新再补 `SHChangeNotify(SHCNE_DELETE / SHCNE_CREATE)`。
+  4. 文件夹挪回来后权限：同一块盘里挪保留原来的 ACL，应当和删之前一样；看一眼。
+  5. 已有的毛病（没改）：网络共享上的东西 `SendToRecycleBin` 是直接删掉，提示却说「在回收站里能还原」——要不要改字你们定。
+- **要你们做**：编译、`PlanV30Tests.Recycle_*` 过；走 HANDTEST 2390–2397。
+
+### R130（P2）读屏念出键盘换了的选中 → 待核验（审查方写的、没编译）
+
+- **mac**：0.10.1 `5468069d` A1（`Island.announceSettled`、`ActionMenu.announce`、`Island.excerpt`）。
+- **改了什么**：`Shell/ScreenReader.cs`（新）：`SystemParametersInfoW(SPI_GETSCREENREADER)` 开着才排，`await Task.Delay(150)` 之后代数没变才念，`FrameworkElementAutomationPeer.RaiseNotificationEvent(Other, ImportantMostRecent, 字, "kitty-selection")`；`Cancel()` 让排着的那句作废。
+  `Core/SelectionAnnouncement.cs`（新，单测 2 条）：「标题，说明」、标题前 100 个字（按字素）、摘录第一行 24 个字、菜单行的「子菜单 / 已选中」。
+  接在 `LauncherPanel.MoveSelection`（标题，`KindName`）、`ClipboardPanel.MoveSelection`（`ClipRowView.TitleText`，文本 / 文件，图片不加）、`TranslateHistoryView.Move`（原文，译文摘录）、`ClipPalette.Move`（启动器、剪贴板、翻译历史的 Ctrl+K 菜单共用）；
+  `LauncherPanel.OnHidden`、`ClipboardPanel.OnHidden`、`TranslateWindow.Hide`、`ClipPalette.Close` 调 `Cancel`。
+- **Windows 那边要先核对的**：`LibraryImport` 的 `out int` 给 `SPI_GETSCREENREADER`（pvParam 指向 BOOL）对不对；`await Task.Delay` 之后回到界面线程（WinUI 的 DispatcherQueueSynchronizationContext；不在就改成 `DispatcherQueue.TryEnqueue`）；
+  讲述人对**焦点在搜索框里、通知从面板 / 菜单元素发出**的情况念不念（`ImportantMostRecent` 会不会被讲述人念搜索框的字顶掉；念不出来换 `ActionCompleted`、或者从搜索框本身发）。PLAN-v32 的 App 快捷键面板接同一个 `ScreenReader.AnnounceSettled`。
+- **要你们做**：编译、`PlanV30Tests.Announce_*` 过、`--a11y-audit` 照旧 0 / 0；开着讲述人走 HANDTEST 2400–2405（真机第一次走读屏，念不对的直接改字、写在这条下面）。
+
+### R131（P1）跨屏框选：PLAN-v24 的窗口那一半 → 待核验（审查方写的、没编译，要两块屏）
+
+- **方案**：`PLAN-v24.md`（X1–X6 用户 2026-11-22「照推荐做」）§4 C1–C7。Core `ScreenSpan` 和 `ScreenSpanTests` 原来就在（也没编译过）。
+- **做法和 C1 不一样的地方**（改动最小、单屏一行不走新路）：选区**照旧记在 `SelectionScreen` 的屏内坐标里**，只是允许伸出这块屏；`ScreenshotSession.SetSelection(screen, rect)` 收任意一块屏的屏内坐标，
+  伸出去了就换算到相交最大的那块屏（`Rebased` → `ScreenSpan.Owner`）。所以 `SelectionScreen == _screen` 那几十处判断照旧等于「这块屏是选区那块屏」（工具栏、尺寸胶囊、标注、就地翻译都在它上面，X5），不用改。
+- **改了什么**：
+  - `Screenshot/ScreenshotSession.cs`：`_boxes`、`Rebased`、`Spans`、`SpanRefusal`、`CanSpan`（几块屏 + 截图 / 识字 / 截图翻译 + 不是框完就地翻 + 没画标注）、`LocalTo(screen)`、`SpanBounds(screen)`、`OutputPixels`、`SpanningPngAsync`、`ComposeSpan`（先整张填不透明黑、按 `ScreenSpan.Pieces` 逐行 BlockCopy）、`KeyboardToOwner`；
+    `SelectLastRegion` 换成 `ScreenSpan.LastRegion`（C6）；`StartLast` 跨屏时 `CopySpanningLastAsync`；`SwitchToRecording`、`BeginScrolling` 跨屏时回 `SpanRefusal`；`CopySelectionAsync`、`RecordHistory` 的尺寸用 `OutputPixels`。
+  - `Screenshot/SelectionOverlayWindow.cs`：`OnDraw` 别的屏画自己那一段（`DrawSelection`，标注 / 参考线 / 裁剪只在选区那块屏），跨屏不压圆角角落；`OnPointerPressed` 别的屏那一段能拖边、挪（`area = LocalTo(_screen)`），跨屏不标注；`UpdateDrag`、`Nudge` 夹在 `DragBounds()`；`Snap` 能跨屏时吸所有屏的窗口边和屏边（X6）；
+    `CursorShape` 别的屏那一段的光标；`ExportPngAsync` 跨屏走 `SpanningPngAsync`；`SelectTool`、`ToggleCrop` 跨屏挡下（`RefusedBySpan`）；`UpdateSpanChrome`（钮变淡 + 换悬停提示，选着工具时放下）；顶部提示跨屏一句；松手后 `KeyboardToOwner`；托盘的 `TrayLane` 用 `VisiblePart`。
+  - `SelectionOverlayWindow.Chrome.cs`：`PositionToolbar`、`UpdateSizeCapsule` 围着 `VisiblePart` 摆；`EndSizeEditing`、比例菜单、`PushEdge` 夹在 `DragBounds()`；`BecomeRecorder` 清 `_singleScreenButtons`。`.Translate.cs`：`TranslateInPlace` 跨屏挡下、`OnSelectionChanged` 调 `UpdateSpanChrome`。`.Redact.cs`：一键打码跨屏挡下。
+- **Windows 那边要先核对的**：
+  1. 拖的时候按下那块屏 `CapturePointer`，光标到了别的屏 `ReadCursor`（全局 − 这块屏左上）收得到、是负数 / 超过宽高；别的屏的遮罩跟着 `InvalidateAll` 重画。
+  2. 两块屏缩放不同时，别的屏上那一段的框、手柄位置对不对（各扇窗按自己的 `_scale` 画，`LocalTo` 是物理像素）。
+  3. 放大镜：拖到另一块屏时放大镜不跟过去（拿键盘的还是按下那块屏、光标不在它上面）——能接受就记进 MAC-DIFF，不能就让 `_key` 跟着光标换（`PollCursor` 里拖着时不换屏那条）。
+  4. `ComposeSpan` 的冻结帧 alpha：`StartLast` 原来就是 `Crop` 完直接编 PNG，应当是 255；两块 4K（66 MB 一张）编 PNG 的耗时、峰值内存记进报告（PLAN-v24 §6）。
+  5. 单屏回归：`Rebased` 在一块屏、选区整块在屏里时原样返回；`DragBounds` / `Snap` 在 `CanSpan` 为假时和原来一字不差；唯一有意变的是 D 键（PLAN-v30 §3 第 5 条最后一点）。
+  6. `SelectionOverlayWindow` 里用的 `ToolTipService.GetToolTip` 返回 `object`，存回去时原样 `SetToolTip`；改了截图键之后（`_shotButtons` 重写提示）再缩回一块屏，提示是新的那个就对。
+- **要你们做**：编译、`ScreenSpanTests` 过；两块屏走 HANDTEST 2410–2425（2424 单屏回归一块屏也能走），截图推 `windows-shots` 的 `0.6.0-v30/`（只截我们自己的遮罩：按两块屏各自的窗口矩形裁）。改了做法的地方写在这条下面。
+
+### R132（P3）提醒认专注模式：查过了，不做
+
+- 查了什么、为什么不行在 `PLAN-v30.md` §2：`SHQueryUserNotificationState` 文档里没有勿扰（`QUNS_QUIET_TIME` 是装机 / 升级后第一个小时）；`FocusSessionManager.IsFocusActive` 只认「专注」会话、读不到手动和定时的勿扰，类型还标着 Insider、要 26100 的投影（我们是 22621）；`UserNotificationListener`、`ToastNotifier.Setting` 不对路；注册表块、WNF 没文档。
+- 没改代码；`MAC-DIFF.md` 那条补了理由。**要你们做**（可选）：开着「请勿打扰」时用一个小程序调一次 `SHQueryUserNotificationState`，看是不是回 5（能收通知）；回别的就写在这里，审查方再看。走 HANDTEST 2428–2429。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」

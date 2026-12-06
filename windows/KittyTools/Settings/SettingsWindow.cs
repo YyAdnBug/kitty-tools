@@ -2341,7 +2341,7 @@ internal sealed partial class SettingsWindow : Window
         // 不记录这些应用里的复制
         _content.Children.Add(Anchor("clipboard.excludedApps", (FrameworkElement)SettingsUi.Section("不记录这些应用里的复制", null,
             "密码管理器通常会自己标记「不要记录」，这里只是兜底。")));
-        BuildExcludedApps(settings);
+        BuildExcludedApps(settings.ClipboardExcludedApps, "clipboard", "没有排除的应用");
         AddAdvancedRow("clipboard");
     }
 
@@ -2417,17 +2417,18 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 排除的应用：一行一个（图标 + 显示名 + 灰色的 exe 名 + 移除）；「选择应用…」从正在运行的程序里选，或浏览一个 exe。
     /// 存的还是 exe 名（同步、导出的格式不动）；图标和显示名从正在运行的同名程序里取，没在运行的只写 exe 名。
+    /// apps 是设置里那张名单本身（剪贴板「不记录」、片段「不展开」PLAN-v30 §1），改完重建 page 那一页。
     /// </summary>
-    private void BuildExcludedApps(Settings settings)
+    private void BuildExcludedApps(List<string> apps, string page, string empty)
     {
         var running = RunningApps();
         var list = new StackPanel { Spacing = 2 };
-        if (settings.ClipboardExcludedApps.Count == 0)
+        if (apps.Count == 0)
         {
-            list.Children.Add(new TextBlock { Text = "没有排除的应用", Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
+            list.Children.Add(new TextBlock { Text = empty, Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
         }
 
-        foreach (var app in settings.ClipboardExcludedApps.ToList())
+        foreach (var app in apps.ToList())
         {
             var path = running.FirstOrDefault(item => string.Equals(Path.GetFileName(item.Path), app, StringComparison.OrdinalIgnoreCase)).Path;
             var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 4, 4, 4) };
@@ -2449,9 +2450,9 @@ internal sealed partial class SettingsWindow : Window
             var remove = new Button { Content = "移除", Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
             remove.Click += (_, _) =>
             {
-                settings.ClipboardExcludedApps.RemoveAll(value => string.Equals(value, app, StringComparison.OrdinalIgnoreCase));
+                apps.RemoveAll(value => string.Equals(value, app, StringComparison.OrdinalIgnoreCase));
                 SettingsService.Save();
-                BuildPage("clipboard");
+                BuildPage(page);
             };
             Grid.SetColumn(remove, 2);
             row.Children.Add(remove);
@@ -2469,14 +2470,14 @@ internal sealed partial class SettingsWindow : Window
         void Add(string exe)
         {
             var name = Path.GetFileName(exe);
-            if (name.Length == 0 || settings.ClipboardExcludedApps.Any(value => string.Equals(value, name, StringComparison.OrdinalIgnoreCase)))
+            if (name.Length == 0 || apps.Any(value => string.Equals(value, name, StringComparison.OrdinalIgnoreCase)))
             {
                 return;
             }
 
-            settings.ClipboardExcludedApps.Add(name);
+            apps.Add(name);
             SettingsService.Save();
-            BuildPage("clipboard");
+            BuildPage(page);
         }
 
         var choose = new DropDownButton { Content = "选择应用…" };

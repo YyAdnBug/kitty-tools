@@ -127,6 +127,7 @@ internal static class SettingsSyncFields
         Flag("ClipboardPasteOnClick", s => s.ClipboardPasteOnClick, (s, v) => s.ClipboardPasteOnClick = v);
         Text("ClipboardPanelPosition", s => s.ClipboardPanelPosition, (s, v) => s.ClipboardPanelPosition = v ?? "top");
         List("ClipboardExcludedApps", s => s.ClipboardExcludedApps, (s, v) => s.ClipboardExcludedApps = v ?? new List<string>());
+        List("ClipboardSnippetExcluded", s => s.ClipboardSnippetExcluded, (s, v) => s.ClipboardSnippetExcluded = v ?? new List<string>());
 
         // 启动器
         Text("LauncherPanelPosition", s => s.LauncherPanelPosition, (s, v) => s.LauncherPanelPosition = v ?? "top");

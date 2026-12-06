@@ -254,6 +254,7 @@ public sealed partial class LauncherPanel : UserControl
 
     public void OnHidden()
     {
+        ScreenReader.Cancel();
         _active = false;
         Model?.DidHide(SelectedItem?.Id);
         _palette.Close();
@@ -608,6 +609,9 @@ public sealed partial class LauncherPanel : UserControl
         var index = ((_selected < 0 ? 0 : _selected) + delta + count) % count;
         // 连发不动画（mac：键盘单按 snap、连发 instant）。
         Select(index, repeat ? MotionCurve.Instant : MotionCurve.Snap);
+        // 焦点一直在搜索框，行上的选中读屏看不到：说出选中了什么（PLAN-v30 §3，mac A1：标题，种类）
+        var item = model.Results[index];
+        ScreenReader.AnnounceSettled(this, () => item.Title, () => KindName(item));
     }
 
     /// <summary>执行了一下但面板还开着（上膛了、补全了、响了一声）：上膛的那一项选中、副标题换成确认提示、底栏换危险色。</summary>

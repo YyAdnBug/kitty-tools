@@ -1,6 +1,7 @@
 // 启动器打开东西的几种方式（PLAN-v9-launcher K2 / K9 / D7）：交给系统打开（ShellExecute）、以管理员身份运行、
 // 在资源管理器中显示、用别的浏览器打开（注册表 StartMenuInternet 里登记了的、去掉默认的那个；mac 的 ⌘↩ 和「用 X 打开」）、
-// 系统的「打开方式」对话框（SHOpenWithDialog）、移到回收站（能从回收站放回，不二次确认）、在资源管理器里搜索（search-ms:）。
+// 系统的「打开方式」对话框（SHOpenWithDialog）、移到回收站（能从回收站放回，不二次确认；PLAN-v30 起提示上能「撤销」：按删除记录挪回原处）、
+// 在资源管理器里搜索（search-ms:）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
@@ -9,6 +10,9 @@ using Microsoft.Win32;
 namespace KittyTools;
 
 internal sealed record BrowserApp(string Name, string ExePath);
+
+/// <summary>移到回收站的一项（PLAN-v30 §2）：原来的路径、回收站里的删除记录（$I）和东西本身（$R）。</summary>
+internal sealed record RecycledItem(string Original, string Info, string Data);
 
 internal static partial class LauncherOpeners
 {
@@ -250,6 +254,148 @@ internal static partial class LauncherOpeners
             Log.Warn($"launcher.recycle-failed {ex.GetType().Name}");
             return ex is UnauthorizedAccessException ? "没有权限" : "它可能正被别的程序打开着";
         }
+    }
+
+    /// <summary>
+    /// Ctrl+K 里给不给「移到回收站」（PLAN-v30 §3，mac canTrash）：盘根、Windows / Program Files / ProgramData 里面的、用户文件夹和桌面、文档、下载这些
+    /// 系统文件夹本身不给（路径模式能选中整个文件夹）。规则在 Core RecycleRecord.CanRecycle。
+    /// </summary>
+    public static bool CanRecycle(string path) => Core.RecycleRecord.CanRecycle(path, KeptFolders.Value, SystemTrees.Value);
+
+    private static readonly Lazy<string[]> KeptFolders = new(() =>
+    {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var appData = Path.Combine(profile, "AppData");
+        return new[]
+        {
+            profile,
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Path.Combine(profile, "Downloads"),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
+            appData,
+            Path.Combine(appData, "Local"),
+            Path.Combine(appData, "LocalLow"),
+            Path.Combine(appData, "Roaming"),
+        };
+    });
+
+    private static readonly Lazy<string[]> SystemTrees = new(() => new[]
+    {
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+    });
+
+    /// <summary>
+    /// 移到回收站，再在回收站的删除记录里找回它（PLAN-v30 §2：提示上的「撤销」用，照 mac 第五轮体检 U5①）。
+    /// recycled 是 null = 删成了但找不到记录（这块盘没有回收站、东西太大被直接删了、记录读不出来），这时不给「撤销」。
+    /// </summary>
+    public static string? Recycle(string path, out RecycledItem? recycled)
+    {
+        recycled = null;
+        var since = DateTime.UtcNow.AddSeconds(-2);
+        if (Recycle(path) is { } problem)
+        {
+            return problem;
+        }
+
+        recycled = FindRecycled(path, since);
+        Log.Info($"launcher.recycle undo={recycled is not null}");
+        return null;
+    }
+
+    /// <summary>
+    /// 在这块盘的回收站（&lt;盘&gt;\$Recycle.Bin\&lt;用户 SID&gt;\）里找刚才删的那一条：只读 since 之后写的 $I 记录（回收站里东西再多也只读几个），
+    /// 原路径对上的最新一条（Core RecycleRecord.Pick）。
+    /// </summary>
+    private static RecycledItem? FindRecycled(string path, DateTime sinceUtc)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path).TrimEnd('\\');
+            var root = Path.GetPathRoot(full);
+            var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value;
+            if (string.IsNullOrEmpty(root) || sid is null)
+            {
+                return null;
+            }
+
+            var bin = new DirectoryInfo(Path.Combine(root, "$Recycle.Bin", sid));
+            if (!bin.Exists)
+            {
+                return null;
+            }
+
+            var records = new List<(string, Core.RecycleRecord.Entry)>();
+            foreach (var info in bin.EnumerateFiles("$I*"))
+            {
+                // 记录只有几百字节；大得离谱的不是记录
+                if (info.LastWriteTimeUtc >= sinceUtc && info.Length <= 70_000 &&
+                    Core.RecycleRecord.Parse(File.ReadAllBytes(info.FullName)) is { } entry)
+                {
+                    records.Add((info.Name, entry));
+                }
+            }
+
+            return Core.RecycleRecord.Pick(records, full, sinceUtc) is { } name
+                ? new RecycledItem(full, Path.Combine(bin.FullName, name), Path.Combine(bin.FullName, Core.RecycleRecord.DataName(name)!))
+                : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"launcher.recycle-record-failed {ex.GetType().Name}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 「撤销」（PLAN-v30 §2，mac putBack）：把回收站里的那一项挪回原处、删掉删除记录（同回收站的「还原」）。
+    /// 原处又有了同名的不覆盖；成功给 null，否则给用户看的原因。
+    /// </summary>
+    public static string? PutBack(RecycledItem item)
+    {
+        var isFolder = Directory.Exists(item.Data);
+        if (Core.RecycleRecord.PutBackProblem(
+                originalTaken: File.Exists(item.Original) || Directory.Exists(item.Original),
+                stillInBin: isFolder || File.Exists(item.Data),
+                parentExists: Path.GetDirectoryName(item.Original) is { } parent && Directory.Exists(parent)) is { } problem)
+        {
+            return problem;
+        }
+
+        try
+        {
+            // 同一块盘上，挪就是改名
+            if (isFolder)
+            {
+                Directory.Move(item.Data, item.Original);
+            }
+            else
+            {
+                File.Move(item.Data, item.Original, overwrite: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"launcher.put-back-failed {ex.GetType().Name}");
+            return File.Exists(item.Original) || Directory.Exists(item.Original) ? "原处已经有同名的了，没有覆盖" : "原来的文件夹写不了";
+        }
+
+        try
+        {
+            File.Delete(item.Info);
+        }
+        catch (Exception ex)
+        {
+            // 记录删不掉：回收站里会剩一条点不开的空记录，下次清空时没了
+            Log.Warn($"launcher.put-back-record {ex.GetType().Name}");
+        }
+
+        return null;
     }
 
     [StructLayout(LayoutKind.Sequential)]

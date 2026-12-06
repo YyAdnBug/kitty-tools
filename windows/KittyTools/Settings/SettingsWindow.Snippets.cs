@@ -3,7 +3,8 @@
 // （关键词排序，撞了的写橙字「重复」；点一行 → 剪贴板面板里「编辑片段」）、「新建片段…」（不跟着展开开关藏）、关键词重复时的脚注。
 // 片段本身在剪贴板面板里管（剪贴板关着时面板里只剩片段），不在设置窗里另写一个编辑器；点了以后设置窗记下要重建（_stale），
 // 回到设置窗时这一页按面板里改过的重建。
-// 没做（MAC-DIFF）：mac「高级…」里的「在这些应用里不展开片段」（Windows 用剪贴板「不记录」那张名单）、「去授权」那一行、安全输入 / 听不到键盘的页脚。
+// 「高级」里是「在这些应用里不展开片段」（PLAN-v30 §1，mac SnippetExcludedSection：同「不记录」那张名单的样子，存 exe 名，默认几个密码管理器）。
+// 没做（MAC-DIFF）：「去授权」那一行、安全输入 / 听不到键盘的页脚。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml;
@@ -15,6 +16,12 @@ internal sealed partial class SettingsWindow
 {
     private void BuildSnippets()
     {
+        if (_subpage == SettingsIndex.Advanced)
+        {
+            BuildSnippetsAdvanced();
+            return;
+        }
+
         _content.Children.Add(Header("片段"));
         AddFeatureToggle(Feature.Snippets);
         if (ClipboardService.Instance?.Store is not { } store)
@@ -41,7 +48,7 @@ internal sealed partial class SettingsWindow
                 BuildPage("snippets");
             },
             "关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开；密码框里、输入法正在打拼音时、" +
-            "「不记录」的程序里不展开。只在内存里留最近打的几个字用来比对，不存盘、不写进日志；没有片段设关键词时完全不听键盘。"));
+            "「高级」里列的程序里不展开。只在内存里留最近打的几个字用来比对，不存盘、不写进日志；没有片段设关键词时完全不听键盘。"));
 
         // 设了关键词的片段：按关键词排；同一个关键词有几条（同步合进来的）写「重复」，打出来时用最近用过的那条
         var keyed = store.Items
@@ -76,6 +83,22 @@ internal sealed partial class SettingsWindow
         {
             _content.Children.Add(SettingsUi.Footnote("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"));
         }
+
+        AddAdvancedRow("snippets");
+    }
+
+    /// <summary>
+    /// 设置 › 片段 › 高级（PLAN-v30 §1，mac SnippetsTab 的「高级…」= SnippetExcludedSection）：「在这些应用里不展开片段」，
+    /// 同剪贴板「不记录」那张名单的样子（一行一个、移除、「选择应用…」）。片段关着时变灰，同 mac。
+    /// </summary>
+    private void BuildSnippetsAdvanced()
+    {
+        AddAdvancedHeader("snippets");
+        var settings = SettingsService.Current;
+        settings.ClipboardSnippetExcluded ??= settings.ClipboardExcludedApps.ToList();
+        _content.Children.Add(Anchor("snippets.excluded", (FrameworkElement)SettingsUi.Section("在这些应用里不展开片段", null,
+            "列表里的程序在前台时，打关键词照原样留着。密码框不用放进来：焦点在密码框里时本来就不展开。默认放着几个密码管理器。")));
+        BuildExcludedApps(settings.ClipboardSnippetExcluded, "snippets", "在所有程序里都展开");
     }
 
     /// <summary>新建（id 是 null）/ 编辑一条片段：打开剪贴板面板里现成的编辑框；回到设置窗时这一页按改过的重建。</summary>

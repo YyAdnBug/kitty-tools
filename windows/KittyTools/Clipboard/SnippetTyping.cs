@@ -4,7 +4,7 @@
 //   至少一条片段有关键词时才注册**——没设关键词的人零开销（日志 snippet-typing.listening=False）。
 // - 虚拟键按前台线程的键盘布局（ToUnicodeEx，不改系统的死键状态）换成字，只在内存里记最近几个字（Core SnippetKeyBuffer），
 //   不存盘、不进日志；换了前台窗口就清空。前台输入法在中文模式（打的是拼音）时不记。自己 SendInput 发的键 hDevice 是 0，Raw Input 那边已经滤掉。
-// - 认出来：不展开的——排除的应用（剪贴板「不记录」那几个）、焦点是密码框（UIA IsPassword）、提权的窗口（UIPI，发不过去，什么都不做）、
+// - 认出来：不展开的——设置 › 片段 › 高级「在这些应用里不展开片段」里的程序（PLAN-v30 §1；原来借剪贴板「不记录」那张）、焦点是密码框（UIA IsPassword）、提权的窗口（UIPI，发不过去，什么都不做）、
 //   我们自己的窗口（便签里的展开没做，ponytail）；展开：SendInput 退格删掉关键词 → 写剪贴板、Ctrl+V → {cursor} 往左挪 → 还原原来的剪贴板
 //   （不记历史）。带 {input} 的：退格之后打开剪贴板面板、选中这条、在面板里填空再粘（目标还是原来那扇窗口）。
 // ponytail: 不听鼠标，点到别处接着打不清空（换窗口才清）；同一扇窗口里换了输入框也不清。要准就加鼠标的 Raw Input 只看按键位。
@@ -106,7 +106,8 @@ internal static partial class SnippetTyping
             return;
         }
 
-        if (ClipboardService.Instance.IsExcluded(ClipboardFormats.ProcessImage(pid)))
+        // 片段自己的名单（PLAN-v30 §1，mac clipboardSnippetExcluded；原来借剪贴板「不记录」那张）
+        if (ClipboardSourceRules.IsExcluded(ClipboardFormats.ProcessImage(pid), SettingsService.Current.ClipboardSnippetExcluded ?? new List<string>()))
         {
             Log.Info("snippet-typing.skip reason=excluded");
             return;

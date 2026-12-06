@@ -48,6 +48,10 @@ internal sealed partial class SelectionOverlayWindow : Window
     private Border _toolbar;
     private readonly Border _styleTray;
     private readonly List<(AnnotationKind? Tool, Button Button)> _toolButtons = new();
+    /// <summary>跨屏时不能用的钮（PLAN-v30 §4，X2：裁剪、长截图、录屏、开着盖回截图时的翻译；十种工具另在 _toolButtons），和它们原来的悬停提示。</summary>
+    private readonly List<Button> _singleScreenButtons = new();
+    private readonly Dictionary<Button, object?> _spanTips = new();
+    private bool _spanChrome;
     private readonly List<PixelBounds> _windows = new();
 
     /// <summary>和 _windows 一一对应的窗口句柄（问元素用，PLAN-v20 E1）；本 App 自己的窗口是 0（不问）。</summary>
@@ -389,6 +393,12 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         // 打着字就点了拷贝 / 保存 / 钉图：先把字收下（mac output 先 endEditing）
         CommitText();
+        // 跨屏的选区（PLAN-v30 §4）：各块屏的冻结帧拼起来（跨屏时没有标注）
+        if (_session.Spans)
+        {
+            return await _session.SpanningPngAsync();
+        }
+
         // 单击整扇窗口、没画标注、开着「窗口截图带阴影」：单独抓那一扇窗口（PLAN-v26 S3）；抓不到照旧裁
         if (SettingsService.Current.ScreenshotWindowShadow && _session.PickedWindow != IntPtr.Zero && _document.Items.Count == 0 &&
             await WindowShadowShot.CaptureAsync(_session.PickedWindow, _scale) is { } windowPng)
@@ -837,8 +847,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        _session.SetSelection(
-            _screen, RegionMath.Moved(_session.Selection, dx * step, dy * step, new RectD(0, 0, _screen.Width, _screen.Height)));
+        _session.SetSelection(_screen, RegionMath.Moved(_session.Selection, dx * step, dy * step, DragBounds()));
     }
 
     private static readonly Microsoft.Graphics.Canvas.Geometry.CanvasStrokeStyle SelectionDash = new() { CustomDashStyle = new[] { 4f, 3f } };
@@ -1020,6 +1029,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 裁剪（PLAN-v11 F11，mac X17）：十种工具之外单独一个，开着时在选区里拖框裁小。
         _cropButton = ShotButton(Glyphs.Crop, "裁剪", "裁剪", "crop");
         _cropButton.Click += (_, _) => ToggleCrop();
+        _singleScreenButtons.Add(_cropButton);
         extras.Children.Add(_cropButton);
         _undoButton = ShotButton(Glyphs.Undo, "撤销", "撤销", "undo");
         _undoButton.Click += (_, _) => Undo();
@@ -1054,6 +1064,10 @@ internal sealed partial class SelectionOverlayWindow : Window
             var run = item.Run;
             button.Click += (_, _) => run();
             actions.Children.Add(button);
+            if (item.ShotId is "scroll" or "record" || (item.ShotId == "translate" && SettingsService.Current.TranslateScreenshotOverlay))
+            {
+                _singleScreenButtons.Add(button);
+            }
         }
 
         // 和 mac 一样（EditorToolbar）：保存 + 旁边的 ▾（保存到文件夹 / 另存为…），最右是 ✕ 取消、✓ 复制。
@@ -1490,7 +1504,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         // 栏在选区旁边：托盘夹在那一侧、不伸进选区（SelectionChrome.TrayLane）；否则夹在屏内 4
         var (laneMin, laneMax) = (4.0, _screen.Width / _scale - 4);
-        var selectionDip = ToDip(_session.Selection);
+        var selectionDip = ToDip(VisiblePart(_session.Selection));
         if (_session.SelectionScreen == _screen &&
             SelectionChrome.TrayLane(new RectD(toolbarLeft, toolbarTop, _toolbar.DesiredSize.Width, barHeight),
                 new RectD(selectionDip.X, selectionDip.Y, selectionDip.Width, selectionDip.Height), size.Width, _screen.Width / _scale) is { } lane)
@@ -1580,6 +1594,12 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// </summary>
     private void SelectTool(AnnotationKind? tool)
     {
+        // 跨屏的选区不能标注（PLAN-v30 §4，X2）；放下工具照常
+        if (tool is not null && tool != _tool && RefusedBySpan())
+        {
+            return;
+        }
+
         CommitText();
         CancelPicking();
         var chosen = tool is not null && tool == _tool ? null : tool;
@@ -1703,7 +1723,10 @@ internal sealed partial class SelectionOverlayWindow : Window
                      $"xaml={_canvas.XamlRoot?.RasterizationScale:0.##} scale={_scale:0.##}");
         }
 
-        var selection = _session.SelectionScreen == _screen ? _session.Selection : (RectD?)null;
+        // 跨屏的选区（PLAN-v30 §4 = PLAN-v24 C3）：别的屏也画落在自己身上那一段（压暗、描边、落在这块屏上的手柄），标注、参考线只在选区那块屏
+        var owns = _session.SelectionScreen == _screen;
+        var spans = _session.Spans;
+        var selection = owns || spans ? _session.LocalTo(_screen) : (RectD?)null;
         var hoverHole = _hover is { } h ? new RectD(h.Left, h.Top, h.Width, h.Height) : (RectD?)null;
         var hole = selection ?? hoverHole;
         if (hole is { } area)
@@ -1722,9 +1745,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             {
                 ds.DrawRectangle(outline, Theme.Shot.Outline, 1.5f);
             }
-            else if (CornerRadius > 0)
+            else if (CornerRadius > 0 && !spans)
             {
-                // 截图圆角（PLAN-v26 S4）：选区四个角外面那一小块也压暗，看到的就是截出来的样子
+                // 截图圆角（PLAN-v26 S4）：选区四个角外面那一小块也压暗，看到的就是截出来的样子（跨屏的图不切圆角，这里也不压）
                 using var square = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRectangle(ds, outline);
                 using var round = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(ds, outline, CornerRadius, CornerRadius);
                 using var corners = square.CombineWith(round, System.Numerics.Matrix3x2.Identity,
@@ -1737,7 +1760,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             ds.FillRectangle(0, 0, width, height, Shade);
         }
 
-        if (selection is { } own)
+        if (selection is { } own && owns)
         {
             DrawTranslating(ds, own);
             DrawAnnotations(sender, ds, own, width, height);
@@ -1746,6 +1769,10 @@ internal sealed partial class SelectionOverlayWindow : Window
             DrawGuides(ds, own, width, height);
             DrawAnnotationSelection(ds);
             DrawCrop(ds, own);
+        }
+        else if (selection is { } part)
+        {
+            DrawSelection(ds, part);
         }
 
         // 不拿键盘的屏也要看得见挡下操作的那句（RefuseWipe：别的屏有标注时在这块屏拖框）；
@@ -1874,7 +1901,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     /// <summary>工具栏「裁剪」/ X：开着时收起工具、取消选中，顶上提示怎么裁；再按一次（或 Esc）关掉。</summary>
     private void ToggleCrop()
     {
-        if (_session.Mode != ScreenshotMode.Capture || !_session.HasSelection)
+        if (_session.Mode != ScreenshotMode.Capture || !_session.HasSelection || (!_cropping && RefusedBySpan()))
         {
             return;
         }
@@ -1936,7 +1963,8 @@ internal sealed partial class SelectionOverlayWindow : Window
     private void DrawSelection(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, RectD selection)
     {
         var rect = ToDip(selection);
-        if (CornerRadius > 0)
+        // 跨屏的图不切圆角（PLAN-v30 §4），框也画直角
+        if (CornerRadius > 0 && !_session.Spans)
         {
             ds.DrawRoundedRectangle(rect, CornerRadius, CornerRadius, Accent, 2);
         }
@@ -1972,6 +2000,8 @@ internal sealed partial class SelectionOverlayWindow : Window
                 "拖动框选要翻译的文字 · " + (_elementsOn && !_windowsOnly ? "单击翻这一块" : "单击翻整扇窗口") + layers + " · Esc 取消",
             ScreenshotMode.Record when _session.HasSelection => "Enter / 双击选区开始录制" + last + " · Esc 取消",
             ScreenshotMode.Record => "拖动框选要录的区域 · " + (_elementsOn && !_windowsOnly ? "单击选中" : "单击窗口录这个窗口") + layers + last + " · Esc 取消",
+            // 跨屏的选区只能出图（PLAN-v30 §4，X2）
+            _ when _session.Spans => "Enter 拷贝" + Part("save", "存储") + " · 选区跨了两块屏：标注、长截图、录屏缩回一块屏里才能用 · Esc 取消",
             _ when _session.HasSelection =>
                 "Enter 拷贝" + Part("save", "存储") + " · 1–0 标注" + Part("scroll", "长截图") +
                 (Features.IsOn(Feature.Recording) ? Part("record", "录屏") : string.Empty) + " · Esc 取消",
@@ -2165,9 +2195,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         _lastPressPoint = point;
         var pressedBend = _bendPressed;
         _bendPressed = null;
-        var own = _session.SelectionScreen == _screen && _session.HasSelection;
-        var annotates = own && _session.Mode == ScreenshotMode.Capture;
-        if (_cropping && own && _session.Selection.Contains(point))
+        // 跨屏的选区（PLAN-v30 §4 = PLAN-v24 C3）：别的屏上那一段也能拖边、挪选区；标注只在选区那块屏、而且不跨屏时（X2）
+        var own = _session.HasSelection && (_session.SelectionScreen == _screen || _session.Spans);
+        var area = _session.LocalTo(_screen);
+        var annotates = own && _session.SelectionScreen == _screen && !_session.Spans && _session.Mode == ScreenshotMode.Capture;
+        if (_cropping && own && area.Contains(point))
         {
             // 裁剪开着：在选区里拖的是裁剪框，标注、手柄都不接（F11）
             _drag = DragKind.Crop;
@@ -2208,16 +2240,16 @@ internal sealed partial class SelectionOverlayWindow : Window
             return;
         }
 
-        if (own && RegionMath.HandleAt(point, _session.Selection, 8 * _scale, 8 * _scale) is { } edge)
+        if (own && RegionMath.HandleAt(point, area, 8 * _scale, 8 * _scale) is { } edge)
         {
             _drag = DragKind.Resize;
             _handle = edge;
-            _original = _session.Selection;
+            _original = area;
             e.Handled = true;
             return;
         }
 
-        var inside = own && _session.Selection.Contains(point);
+        var inside = own && area.Contains(point);
         if (annotates && inside)
         {
             var hit = HitAnnotation(point);
@@ -2305,7 +2337,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         {
             _document.SelectedId = null;
             _drag = DragKind.Move;
-            _original = _session.Selection;
+            _original = area;
             UpdateToolbarChrome();
             _canvas.Invalidate();
             e.Handled = true;
@@ -2576,7 +2608,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         var snapped = Snap(point);
         var shift = IsDown(Windows.System.VirtualKey.Shift);
         var fromCenter = IsDown(Windows.System.VirtualKey.Menu);
-        var bounds = new RectD(0, 0, _screen.Width, _screen.Height);
+        var bounds = DragBounds();
         if (_drag == DragKind.Draw && _spaceDown && _session.SelectionScreen == _screen)
         {
             // 拖动框选途中按着空格：整块平移，锚点跟着走（PLAN-v9 S4，mac extend(pans:)）
@@ -2695,6 +2727,11 @@ internal sealed partial class SelectionOverlayWindow : Window
         _drag = DragKind.None;
         // 松手：工具栏从选区那条边长回来、尺寸胶囊能点了（下面改了选区的话 SetSelection 也会排一次）
         DispatcherQueue.TryEnqueue(Invalidate);
+        // 跨屏拖完、选区归了别的屏（PLAN-v30 §4，X5）：键盘交给那块屏（工具栏在它上面，钉图、存储这些键对着它）
+        if (_session.SelectionScreen is { } owner && owner != _screen && _session.HasSelection)
+        {
+            _session.KeyboardToOwner();
+        }
         if (wasDraw && moved < 3 && restore is null && _hover is { } hover)
         {
             ResetAnnotations();
@@ -3040,11 +3077,77 @@ internal sealed partial class SelectionOverlayWindow : Window
     private PointD Snap(PointD point)
     {
         // 竖边吸 x、横边吸 y（REVIEW R87：原来按下标奇偶分，横竖弄反了）
-        var edges = RegionMath.SnapEdges(_screen.Width, _screen.Height,
-            _windows.Select(window => ((double)window.Left, (double)window.Top, (double)window.Right, (double)window.Bottom)));
+        // 能跨屏时（PLAN-v30 §4 = PLAN-v24 X6）：所有屏的窗口边、每块屏的四条边都吸（两块屏的接缝也是一条边），换成这块屏的屏内坐标
+        var (left, top) = (_screen.Bounds.Left, _screen.Bounds.Top);
+        var edges = RegionMath.SnapEdges(_screen.Width, _screen.Height, _session.CanSpan
+            ? _session.Screens.Select(screen => screen.Bounds).Concat(_session.Windows.Select(window => window.Bounds))
+                .Select(box => ((double)(box.Left - left), (double)(box.Top - top), (double)(box.Right - left), (double)(box.Bottom - top)))
+            : _windows.Select(window => ((double)window.Left, (double)window.Top, (double)window.Right, (double)window.Bottom)));
         var (x, y, edgeX, edgeY) = RegionMath.SnapPointWithEdges(point.X, point.Y, edges, 6 * _scale);
         _snapEdges = (edgeX, edgeY);
         return new PointD(x, y);
+    }
+
+    /// <summary>
+    /// 拖框、拖边、挪选区、方向键挪 / 推边夹在哪（屏内坐标）：能跨屏（PLAN-v30 §4 = PLAN-v24 C2，X2：几块屏、没画标注、不是录屏 / 就地翻）
+    /// 而且没在裁剪时，夹在所有屏的外接矩形里；否则夹在这块屏里。
+    /// </summary>
+    private RectD DragBounds()
+        => _session.CanSpan && !_cropping ? _session.SpanBounds(_screen) : new RectD(0, 0, _screen.Width, _screen.Height);
+
+    /// <summary>选区落在这块屏上的那一段（跨屏时工具栏、尺寸胶囊、托盘围着它摆）；不跨屏就是选区本身。</summary>
+    private RectD VisiblePart(RectD selection)
+        => _session.Spans
+            ? RectD.FromLtrb(Math.Max(0, selection.X), Math.Max(0, selection.Y), Math.Min(_screen.Width, selection.Right), Math.Min(_screen.Height, selection.Bottom))
+            : selection;
+
+    /// <summary>
+    /// 选区跨没跨屏变了（选区那块屏的工具栏）：跨屏时十种工具、裁剪、长截图、录屏（开着盖回截图时还有翻译）变淡，悬停说为什么（X2）；
+    /// 钮照样能点，点了 / 按了键由 RefusedBySpan、会话挡下（灰掉的钮在 WinUI 上不出悬停提示）。
+    /// </summary>
+    private void UpdateSpanChrome()
+    {
+        var spans = _session.Spans && _session.SelectionScreen == _screen;
+        if (spans == _spanChrome)
+        {
+            return;
+        }
+
+        _spanChrome = spans;
+        if (spans && _tool is not null)
+        {
+            // 选着工具拖边拖到了别的屏：放下工具（跨屏不能标注）
+            SelectTool(null);
+        }
+
+        foreach (var button in _toolButtons.Select(entry => entry.Button).Concat(_singleScreenButtons))
+        {
+            button.Opacity = spans ? 0.4 : 1;
+            if (spans)
+            {
+                _spanTips[button] = ToolTipService.GetToolTip(button);
+                ToolTipService.SetToolTip(button, ScreenshotSession.SpanRefusal);
+            }
+            else if (_spanTips.Remove(button, out var tip))
+            {
+                ToolTipService.SetToolTip(button, tip);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 跨屏时不能做的（X2：标注工具、裁剪、就地翻译；长截图、录屏在会话里挡）：提示音 + 顶部那句 + 播报，返回 true = 挡下了。
+    /// </summary>
+    private bool RefusedBySpan()
+    {
+        if (!_session.Spans)
+        {
+            return false;
+        }
+
+        RefuseWipe(ScreenshotSession.SpanRefusal);
+        Announce(ScreenshotSession.SpanRefusal);
+        return true;
     }
 
     /// <summary>
@@ -3181,23 +3284,30 @@ internal sealed partial class SelectionOverlayWindow : Window
                 return _tool == AnnotationKind.Text ? InputSystemCursorShape.IBeam : InputSystemCursorShape.Cross;
         }
 
-        if (_session.SelectionScreen != _screen || !_session.HasSelection || _textEditor is not null)
+        // 跨屏时别的屏上那一段也能拖边、挪（PLAN-v30 §4）
+        if ((_session.SelectionScreen != _screen && !_session.Spans) || !_session.HasSelection || _textEditor is not null)
         {
             return _textEditor is not null ? InputSystemCursorShape.Arrow : InputSystemCursorShape.Cross;
         }
 
         var point = _cursor;
-        if (_session.Mode == ScreenshotMode.Capture && AnnotationHandleAt(point) is { } grip)
+        if (_session.Mode == ScreenshotMode.Capture && _session.SelectionScreen == _screen && AnnotationHandleAt(point) is { } grip)
         {
             return HandleCursor(grip.Handle);
         }
 
-        if (RegionMath.HandleAt(point, _session.Selection, 8 * _scale, 8 * _scale) is { } edge)
+        var area = _session.LocalTo(_screen);
+        if (RegionMath.HandleAt(point, area, 8 * _scale, 8 * _scale) is { } edge)
         {
             return EdgeCursor(edge);
         }
 
-        var inside = _session.Selection.Contains(point);
+        var inside = area.Contains(point);
+        if (_session.SelectionScreen != _screen || _session.Spans)
+        {
+            return inside ? InputSystemCursorShape.SizeAll : InputSystemCursorShape.Cross;
+        }
+
         if (inside && _session.Mode == ScreenshotMode.Capture && HitAnnotation(point) is not null)
         {
             return InputSystemCursorShape.SizeAll;

@@ -525,6 +525,9 @@ internal sealed partial class TranslateWindow : Window
             return;
         }
 
+        // 翻译历史里 ↑↓ 排着要念的那一行不念了（PLAN-v30 §3）
+        ScreenReader.Cancel();
+
         _hiding = true;
         try
         {

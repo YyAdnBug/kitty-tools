@@ -556,6 +556,9 @@ internal sealed partial class TranslateHistoryView : Grid
 
         var next = (current + offset + _entries.Count) % _entries.Count;
         Select(_entries[next].Id, MotionCurve.Snap);
+        // 焦点一直在搜索框：说出选中的原文和译文开头（PLAN-v30 §3，mac A1）
+        var entry = _entries[next];
+        ScreenReader.AnnounceSettled(this, () => entry.Source, () => SelectionAnnouncement.Excerpt(entry.Result));
     }
 
     private void MoveHighlight(MotionCurve curve)

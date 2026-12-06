@@ -30,7 +30,8 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>就地翻译选区：裁出冻结帧（不带标注）→ 识字、逐段翻译、合成 → 贴回冻结帧。</summary>
     public async void TranslateInPlace()
     {
-        if (_translating || !_session.HasSelection || _session.SelectionScreen != _screen)
+        // 跨屏的选区不能盖回（PLAN-v30 §4，X2：翻好的字贴回一块屏的冻结帧）
+        if (_translating || !_session.HasSelection || _session.SelectionScreen != _screen || RefusedBySpan())
         {
             return;
         }
@@ -169,6 +170,7 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>选区变了（ScreenshotSession.SetSelection / ClearSelection）：这块屏上贴着的译文换回原图，说一声。</summary>
     public void OnSelectionChanged()
     {
+        UpdateSpanChrome();
         RectD? current = _session.HasSelection && _session.SelectionScreen == _screen ? _session.Selection : null;
         // 卡片只属于翻的那个选区：和换回原文同时收（图马上整块换回原图，不用先换回译文）
         if (_card is not null && current != _cardSelection)

@@ -324,6 +324,7 @@ public sealed partial class ClipboardPanel : UserControl
 
     public void OnHidden()
     {
+        ScreenReader.Cancel();
         Current = null;
         _active = false;
         _keyHintTimer.Stop();
@@ -1596,6 +1597,10 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         Select(next, repeat ? MotionCurve.Instant : MotionCurve.Snap);
+        // 焦点一直在搜索框：说出选中了什么（PLAN-v30 §3，mac A1；图片的标题本来就是「图片 宽×高」，不再说一遍种类）
+        var entry = _visible[next];
+        ScreenReader.AnnounceSettled(this, () => ClipRowView.TitleText(entry),
+            () => entry.Kind switch { ClipKind.Image => null, ClipKind.Files => "文件", _ => "文本" });
     }
 
     private async void Paste(bool plain) => await PasteAsync(plain, null);

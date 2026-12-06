@@ -124,6 +124,9 @@ internal sealed partial class ClipPalette : Grid
             return;
         }
 
+        // 菜单关了（执行了、Esc）：排着要念的那一行不念了（PLAN-v30 §3）
+        ScreenReader.Cancel();
+
         Visibility = Visibility.Collapsed;
         Scrim.Visibility = Visibility.Collapsed;
         _parent = null;
@@ -158,6 +161,10 @@ internal sealed partial class ClipPalette : Grid
 
         _selected = next;
         ApplySelection(bringIntoView: true);
+        // 焦点一直在搜索框：读屏开着时说出这一行（标题，说明；带子列表的加「子菜单」、勾着的加「已选中」；PLAN-v30 §3，mac ActionMenu.announce）
+        var item = _shown[next];
+        ScreenReader.AnnounceSettled(this, () => item.Title,
+            () => SelectionAnnouncement.MenuDetail(item.Detail, item.Submenu is not null, item.Checked));
     }
 
     /// <summary>Enter：执行选中的（子列表行是进去）。返回有没有执行一个动作（执行了菜单自己关掉）。</summary>

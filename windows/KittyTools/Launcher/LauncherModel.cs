@@ -1175,39 +1175,96 @@ internal sealed partial class LauncherModel
         }
     }
 
-    /// <summary>多选时 Ctrl+K 里的「移到回收站」：一个个删（能在回收站里还原），删掉的从列表里拿掉。</summary>
+    /// <summary>
+    /// 多选时 Ctrl+K 里的「移到回收站」：一个个删，删掉的从列表里拿掉；提示上一个「撤销」全部放回（PLAN-v30 §2，mac trashChecked）。
+    /// 没删成的说一声，删成了的照样在回收站里。
+    /// </summary>
     public void RecycleAll(IReadOnlyList<LauncherItem> items)
     {
         var removed = new HashSet<string>();
+        var moved = new List<RecycledItem>();
         string? error = null;
         foreach (var item in items)
         {
-            if (LauncherOpeners.Recycle(item.Target) is { } problem)
+            if (LauncherOpeners.Recycle(item.Target, out var recycled) is { } problem)
             {
                 error ??= problem;
             }
             else
             {
                 removed.Add(item.Id);
+                if (recycled is not null)
+                {
+                    moved.Add(recycled);
+                }
             }
         }
 
+        if (removed.Count == 0)
+        {
+            NoticeHost.Show("没能移到回收站", error ?? string.Empty, NoticeTone.Error);
+            return;
+        }
+
+        // 读过的文件夹内容作废（删的可能就在正在列的文件夹里）
+        _pathFolder = null;
         Results = Results.Where(result => !removed.Contains(result.Id)).ToList();
         ResultsChanged(null);
+        var undo = moved.Count == 0
+            ? Array.Empty<NoticeAction>()
+            : new[] { new NoticeAction("撤销", () => PutBackAll(moved)) };
         NoticeHost.Show(error is null ? $"已把 {removed.Count} 项移到回收站" : $"移到回收站 {removed.Count} 项，有的没删成",
-            error ?? "在回收站里能还原", error is null ? NoticeTone.Normal : NoticeTone.Warning);
+            error ?? (moved.Count == 0 ? "在回收站里能还原" : string.Empty), error is null ? NoticeTone.Normal : NoticeTone.Warning, undo);
     }
 
-    /// <summary>多选时的 Ctrl+K（L3）：一起打开 / 显示 / 复制路径 / 拷贝文件 / 复制终端写法 / 移到回收站。</summary>
-    public List<PaletteItem> ActionsForMany(IReadOnlyList<LauncherItem> items) => new()
+    /// <summary>多选「移到回收站」的「撤销」：能放回的都放回，原处有同名的、原来的文件夹不在了的跳过并说一声（mac 同）。</summary>
+    private void PutBackAll(IReadOnlyList<RecycledItem> moved)
     {
-        new PaletteItem($"打开这 {items.Count} 项", Glyphs.OpenInNewWindow, 0, () => OpenAll(items), "Enter"),
-        new PaletteItem("在资源管理器中显示", Glyphs.Folder, 0, () => RevealAll(items), "Ctrl+Enter"),
-        new PaletteItem("复制路径", Glyphs.Link, 2, () => CopyPaths(items), "Ctrl+C"),
-        new PaletteItem("拷贝文件", Glyphs.Copy, 2, () => CopyFiles(items), "Ctrl+Shift+C"),
-        new PaletteItem("复制终端写法的路径", Glyphs.CommandPrompt, 2, () => CopyShellPaths(items), "Ctrl+Alt+C"),
-        new PaletteItem($"把这 {items.Count} 项移到回收站", Glyphs.Delete, 4, () => RecycleAll(items), Danger: true),
-    };
+        var back = moved.Count(item => LauncherOpeners.PutBack(item) is null);
+        if (back == moved.Count)
+        {
+            NoticeHost.Show($"已放回 {back} 项", string.Empty, NoticeTone.Normal);
+        }
+        else
+        {
+            NoticeHost.Show($"放回了 {back} 项", "有的原处已经有同名的了、或者原来的文件夹不在了", NoticeTone.Warning);
+        }
+
+        AfterPutBack();
+    }
+
+    /// <summary>放回之后：读过的文件夹作废；开着就按现在的查询重搜（收起着不搜，下次呼出自己会搜，同「关掉这条命令」的撤销）。</summary>
+    private void AfterPutBack()
+    {
+        _pathFolder = null;
+        if (_shown)
+        {
+            Search(Query);
+            ResultsChanged(null);
+        }
+    }
+
+    /// <summary>
+    /// 多选时的 Ctrl+K（L3）：一起打开 / 显示 / 复制路径 / 拷贝文件 / 复制终端写法 / 移到回收站（勾着的里面有系统文件夹本身这类不给移的时没有这一项，
+    /// PLAN-v30 §3，mac 同）。
+    /// </summary>
+    public List<PaletteItem> ActionsForMany(IReadOnlyList<LauncherItem> items)
+    {
+        var actions = new List<PaletteItem>
+        {
+            new($"打开这 {items.Count} 项", Glyphs.OpenInNewWindow, 0, () => OpenAll(items), "Enter"),
+            new("在资源管理器中显示", Glyphs.Folder, 0, () => RevealAll(items), "Ctrl+Enter"),
+            new("复制路径", Glyphs.Link, 2, () => CopyPaths(items), "Ctrl+C"),
+            new("拷贝文件", Glyphs.Copy, 2, () => CopyFiles(items), "Ctrl+Shift+C"),
+            new("复制终端写法的路径", Glyphs.CommandPrompt, 2, () => CopyShellPaths(items), "Ctrl+Alt+C"),
+        };
+        if (items.All(item => LauncherOpeners.CanRecycle(item.Target)))
+        {
+            actions.Add(new($"把这 {items.Count} 项移到回收站", Glyphs.Delete, 4, () => RecycleAll(items), Danger: true));
+        }
+
+        return actions;
+    }
 
     private void SearchFiles()
     {
@@ -2385,7 +2442,8 @@ internal sealed partial class LauncherModel
             actions.Add(new PaletteItem("从常用中移除", Glyphs.Remove, 4, () => Forget(item), "Ctrl+Delete"));
         }
 
-        if (item.IsFileResult)
+        // 系统文件夹本身、Windows / Program Files 里的不给（PLAN-v30 §3，mac canTrash）
+        if (item.IsFileResult && LauncherOpeners.CanRecycle(item.Target))
         {
             actions.Add(new PaletteItem("移到回收站", Glyphs.Delete, 4, () => MoveToRecycleBin(item), Danger: true));
         }
@@ -2739,16 +2797,40 @@ internal sealed partial class LauncherModel
         NoticeHost.Show($"已添加「{Path.GetFileNameWithoutExtension(item.Target)}」", "过一会儿就能当应用搜到", NoticeTone.Normal);
     }
 
-    /// <summary>移到回收站（能放回，不二次确认）：轻提示说一声，结果行原地删掉。</summary>
+    /// <summary>
+    /// 移到回收站（能放回，不二次确认）：轻提示说一声、带「撤销」（PLAN-v30 §2，mac 第五轮体检 U5①：从回收站挪回原处，原处有同名的不覆盖），
+    /// 结果行原地删掉。找不到删除记录（这块盘没有回收站之类）时不给撤销，照旧说「在回收站里能还原」。
+    /// </summary>
     private void MoveToRecycleBin(LauncherItem item)
     {
-        if (LauncherOpeners.Recycle(item.Target) is { } error)
+        if (LauncherOpeners.Recycle(item.Target, out var recycled) is { } error)
         {
             NoticeHost.Show("没能移到回收站", error, NoticeTone.Error);
             return;
         }
 
-        NoticeHost.Show($"已移到回收站「{item.Title}」", "在回收站里能还原", NoticeTone.Normal);
+        if (recycled is null)
+        {
+            NoticeHost.Show($"已移到回收站「{item.Title}」", "在回收站里能还原", NoticeTone.Normal);
+        }
+        else
+        {
+            var name = Path.GetFileName(recycled.Original);
+            NoticeHost.Show($"已移到回收站「{item.Title}」", string.Empty, NoticeTone.Normal, new NoticeAction("撤销", () =>
+            {
+                if (LauncherOpeners.PutBack(recycled) is { } problem)
+                {
+                    NoticeHost.Show($"没能放回「{name}」", problem, NoticeTone.Warning);
+                    return;
+                }
+
+                NoticeHost.Show($"已放回「{name}」", string.Empty, NoticeTone.Normal);
+                AfterPutBack();
+            }));
+        }
+
+        // 读过的文件夹内容作废（删的可能就在正在列的文件夹里，mac pathListings = [:]）
+        _pathFolder = null;
         Results = Results.Where(result => result.Id != item.Id).ToList();
         ResultsChanged(null);
     }

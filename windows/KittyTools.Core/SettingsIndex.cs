@@ -277,6 +277,8 @@ public static class SettingsIndex
 
         // 片段（PLAN-v29 C1，mac 0.10.6 从剪贴板页挪过来，id 同 mac；键照旧）
         Row("snippets.expand", null, "打关键词展开片段", "片段,关键词,展开,自动展开,缩写,文本扩展,文字替换", "ClipboardSnippetExpand");
+        // PLAN-v30 §1（mac snippets.excluded，「高级」里）：片段自己的「不展开」名单；恢复默认管它（同 mac，有「撤销」）
+        Row("snippets.excluded", A, "在这些应用里不展开片段", "不展开,密码管理器,终端,排除", "ClipboardSnippetExcluded");
 
         // 启动器
         Row("launcher.frequent", null, "空搜索框里列出常用", "常用,最近,使用记录,收藏", "LauncherShowsFrequent");

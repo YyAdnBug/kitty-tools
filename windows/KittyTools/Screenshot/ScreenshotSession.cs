@@ -1,6 +1,10 @@
 // 一次截图会话：冻结帧 → 每块屏一个遮罩 → 框选 / 吸附 / 放大镜 / 快捷键出图。
 // 截图模式出图后停下（标注工具栏在下一轮补）；识字 / 截图翻译模式松手就确认。
 // 会话期间暂停全部全局热键，结束再注册回来。
+// 跨屏框选（PLAN-v30 §4 = PLAN-v24 C1–C7 的窗口那一半，X1–X6）：选区还是记在 SelectionScreen 的屏内坐标里，但可以伸出这块屏；
+// SelectionScreen 永远是和选区相交最大的那块（ScreenSpan.Owner，SetSelection 时换算），工具栏、尺寸胶囊、标注都在它上面。
+// 跨了两块以上（Spans）时只能出图：拷贝、存储、钉图、识字、交给翻译浮窗；出图从各块屏的冻结帧拼（ComposeSpan），空角填黑、按物理像素原样拼。
+// 只有一块屏、或者选区整块在一块屏里时什么都不变。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -37,7 +41,11 @@ internal sealed class ScreenshotSession
         Mode = mode;
         Screens = screens;
         Windows = windows;
+        _boxes = screens.Select(screen => (screen.Bounds.Left, screen.Bounds.Top, screen.Bounds.Right, screen.Bounds.Bottom)).ToList();
     }
+
+    /// <summary>各块屏的全局矩形（顺序同 Screens，ScreenSpan 用；Finish 清掉 Screens 之后也不再用它）。</summary>
+    private readonly List<(int Left, int Top, int Right, int Bottom)> _boxes;
 
     public static bool IsActive => _current is not null;
 
@@ -264,10 +272,13 @@ internal sealed class ScreenshotSession
         }
     }
 
+    /// <summary>
+    /// 改选区：rect 是 screen 这块屏的屏内坐标（可以伸出这块屏，PLAN-v30 §4）。伸出去了就换算到和它相交最大的那块屏上记
+    /// （ScreenSpan.Owner）；整块在这块屏里、只有一块屏时原样记。
+    /// </summary>
     public void SetSelection(FrozenScreen screen, RectD rect)
     {
-        SelectionScreen = screen;
-        Selection = rect;
+        (SelectionScreen, Selection) = Rebased(screen, rect);
         PickedWindow = IntPtr.Zero;
         SelectionChanged();
         InvalidateAll();
@@ -282,6 +293,109 @@ internal sealed class ScreenshotSession
         SetSelection(screen, rect);
         PickedWindow = window;
     }
+
+    /// <summary>选区换到和它相交最大的那块屏的屏内坐标（PLAN-v30 §4）；一块屏都不沾的（拖的时候夹着，不会有）照原样。</summary>
+    private (FrozenScreen Screen, RectD Rect) Rebased(FrozenScreen screen, RectD rect)
+    {
+        if (Screens.Count < 2 || (rect.X >= 0 && rect.Y >= 0 && rect.Right <= screen.Width && rect.Bottom <= screen.Height))
+        {
+            return (screen, rect);
+        }
+
+        if (ScreenSpan.Owner(Box(GlobalRect(screen, rect)), _boxes) is not { } index || Screens[index] == screen)
+        {
+            return (screen, rect);
+        }
+
+        var owner = Screens[index];
+        return (owner, new RectD(
+            rect.X + screen.Bounds.Left - owner.Bounds.Left, rect.Y + screen.Bounds.Top - owner.Bounds.Top, rect.Width, rect.Height));
+    }
+
+    /// <summary>选区跨了两块以上的屏（PLAN-v30 §4，X2：这时只能出图，标注、裁剪、长截图、录屏、盖回截图都不行）。</summary>
+    public bool Spans => HasSelection && Screens.Count > 1 && ScreenSpan.Spans(Box(GlobalRect(SelectionScreen!, Selection)), _boxes);
+
+    /// <summary>跨屏时能做的都不能做时说的那句（工具栏悬停、按键挡下）。</summary>
+    public const string SpanRefusal = "选区跨了两块屏，缩回一块屏里才能用";
+
+    /// <summary>
+    /// 这一次拖能不能拖到别的屏上去（X1 X2）：几块屏、截图 / 识字 / 截图翻译、没画标注、不是框完就地翻（盖回截图那条）。
+    /// 录屏、就地翻译、画了标注的照旧夹在一块屏里。
+    /// </summary>
+    public bool CanSpan => Screens.Count > 1 && (Mode is ScreenshotMode.Capture or ScreenshotMode.Ocr or ScreenshotMode.Translate) &&
+                           !AutoTranslate && !_overlays.Any(overlay => overlay.HasAnnotations);
+
+    /// <summary>选区在 screen 那块屏的屏内坐标（跨屏时别的屏画自己那一段、在上面拖边挪选区用）。</summary>
+    public RectD LocalTo(FrozenScreen screen)
+        => SelectionScreen is not { } owner || owner == screen
+            ? Selection
+            : new RectD(Selection.X + owner.Bounds.Left - screen.Bounds.Left, Selection.Y + owner.Bounds.Top - screen.Bounds.Top,
+                Selection.Width, Selection.Height);
+
+    /// <summary>所有屏的外接矩形，换成 screen 的屏内坐标（跨屏拖的时候夹在它里面，X6 之外的 C2）。</summary>
+    public RectD SpanBounds(FrozenScreen screen)
+    {
+        var (left, top, right, bottom) = ScreenSpan.Bounds(_boxes);
+        return RectD.FromLtrb(left - screen.Bounds.Left, top - screen.Bounds.Top, right - screen.Bounds.Left, bottom - screen.Bounds.Top);
+    }
+
+    /// <summary>出图的像素大小：跨屏时是整个选区（拼出来的那张），否则同 ScreenshotOutput.SelectionPixels（夹在屏内）。</summary>
+    public PixelBounds OutputPixels(FrozenScreen screen, RectD selection)
+    {
+        if (!Spans)
+        {
+            return ScreenshotOutput.SelectionPixels(screen, selection);
+        }
+
+        var global = GlobalRect(screen, selection);
+        return new PixelBounds(0, 0, global.Width, global.Height);
+    }
+
+    /// <summary>跨屏选区的成品 PNG（X3 X4）：各块屏冻结帧拼起来，空角黑的；不带圆角、不带窗口阴影（ponytail，见 ComposeSpan）。</summary>
+    public async Task<byte[]?> SpanningPngAsync()
+    {
+        if (SelectionScreen is not { } screen)
+        {
+            return null;
+        }
+
+        var global = GlobalRect(screen, Selection);
+        var started = Environment.TickCount64;
+        var bgra = ComposeSpan(Screens, global);
+        var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, bgra);
+        Log.Info($"screenshot.span-compose size={global.Width}x{global.Height} ms={Environment.TickCount64 - started}");
+        return png;
+    }
+
+    /// <summary>
+    /// 把 global（虚拟桌面物理像素）那块从各块屏的冻结帧里拼出来（PLAN-v24 C4）：先整张填不透明的黑（没有屏的空角，X3），
+    /// 再按 ScreenSpan.Pieces 一段段按行拷。物理像素原样拼，两块屏缩放不同时那半边的字大小不一样（X4，同屏上看到的）。
+    /// ponytail: 跨屏的图不切截图圆角（设置里的圆角只管一块屏的选区），要切再在这张上套一层圆角蒙版。
+    /// </summary>
+    internal static byte[] ComposeSpan(IReadOnlyList<FrozenScreen> screens, PixelBounds global)
+    {
+        var width = global.Width;
+        var bgra = new byte[width * global.Height * 4];
+        for (var alpha = 3; alpha < bgra.Length; alpha += 4)
+        {
+            bgra[alpha] = 255;
+        }
+
+        var boxes = screens.Select(screen => (screen.Bounds.Left, screen.Bounds.Top, screen.Bounds.Right, screen.Bounds.Bottom)).ToList();
+        foreach (var (index, source, x, y) in ScreenSpan.Pieces(Box(global), boxes))
+        {
+            var screen = screens[index];
+            var rowBytes = (source.Right - source.Left) * 4;
+            for (var row = 0; row < source.Bottom - source.Top; row++)
+            {
+                Buffer.BlockCopy(screen.Bgra, ((source.Top + row) * screen.Width + source.Left) * 4, bgra, ((y + row) * width + x) * 4, rowBytes);
+            }
+        }
+
+        return bgra;
+    }
+
+    private static (int Left, int Top, int Right, int Bottom) Box(PixelBounds bounds) => (bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
 
     /// <summary>单击选中的那扇窗口（本 App 自己的、元素层、拖出来的选区是 0）。</summary>
     public IntPtr PickedWindow { get; private set; }
@@ -334,13 +448,26 @@ internal sealed class ScreenshotSession
             return null;
         }
 
-        var global = new PixelBounds(
-            settings.ScreenshotLastX, settings.ScreenshotLastY,
+        // 跨屏的上次区域照样选回来（PLAN-v30 §4 = PLAN-v24 C6）：和哪块屏沾边就算，超出所有屏外接矩形的夹掉（拔了一块屏只剩还在的那半）；
+        // 这一次不能跨屏（录屏、就地翻、画了标注）时只要相交最大的那块屏里那一段
+        (int Left, int Top, int Right, int Bottom) saved = (settings.ScreenshotLastX, settings.ScreenshotLastY,
             settings.ScreenshotLastX + settings.ScreenshotLastWidth, settings.ScreenshotLastY + settings.ScreenshotLastHeight);
-        var target = _overlays.FirstOrDefault(overlay =>
-            global.Left >= overlay.ScreenBounds.Left && global.Top >= overlay.ScreenBounds.Top &&
-            global.Right <= overlay.ScreenBounds.Right && global.Bottom <= overlay.ScreenBounds.Bottom);
+        if (ScreenSpan.LastRegion(saved, _boxes) is not { } region || ScreenSpan.Owner(region, _boxes) is not { } index)
+        {
+            return null;
+        }
+
+        var target = _overlays.FirstOrDefault(overlay => overlay.Screen == Screens[index]);
         if (target is null)
+        {
+            return null;
+        }
+
+        var bounds = target.ScreenBounds;
+        var (left, top, right, bottom) = CanSpan
+            ? region
+            : (Math.Max(region.Left, bounds.Left), Math.Max(region.Top, bounds.Top), Math.Min(region.Right, bounds.Right), Math.Min(region.Bottom, bounds.Bottom));
+        if (right - left < 8 || bottom - top < 8)
         {
             return null;
         }
@@ -350,8 +477,7 @@ internal sealed class ScreenshotSession
             return false;
         }
 
-        SetSelection(target.Screen, new RectD(
-            global.Left - target.ScreenBounds.Left, global.Top - target.ScreenBounds.Top, global.Width, global.Height));
+        SetSelection(target.Screen, new RectD(left - bounds.Left, top - bounds.Top, right - left, bottom - top));
         GiveKeyboard(target);
         return true;
     }
@@ -371,6 +497,15 @@ internal sealed class ScreenshotSession
         }
 
         target.TakeKeyboard();
+    }
+
+    /// <summary>键盘交给选区那块屏的遮罩（跨屏拖完选区换了屏，PLAN-v30 §4）。</summary>
+    public void KeyboardToOwner()
+    {
+        if (_overlays.FirstOrDefault(overlay => overlay.Screen == SelectionScreen) is { } owner)
+        {
+            GiveKeyboard(owner);
+        }
     }
 
     /// <summary>哪块屏正按着鼠标拖（拖框、拖边、画标注、还没拖开的按下）：这时键盘不换屏。</summary>
@@ -406,6 +541,12 @@ internal sealed class ScreenshotSession
         if (_overlays.Any(overlay => overlay.HasAnnotations))
         {
             return "录屏不带标注，先撤销或 Esc 退出";
+        }
+
+        // 录屏按一块屏抓（X2）
+        if (Spans)
+        {
+            return SpanRefusal;
         }
 
         Mode = ScreenshotMode.Record;
@@ -466,7 +607,7 @@ internal sealed class ScreenshotSession
         var copied = false;
         if (png is not null)
         {
-            var rect = ScreenshotOutput.SelectionPixels(screen, selection);
+            var rect = OutputPixels(screen, selection);
             copied = await ScreenshotOutput.CopyPngAsync(png, rect.Width, rect.Height, scale: OutputScale(screen));
         }
 
@@ -610,6 +751,20 @@ internal sealed class ScreenshotSession
             global.Right <= item.Bounds.Right && global.Bottom <= item.Bounds.Bottom);
         if (screen is null)
         {
+            // 跨屏的上次区域（PLAN-v30 §4 = PLAN-v24 C6）：拼起来出图；拔了屏的只剩还在的那半，一块屏都不沾才改成普通截图
+            var boxes = screens.Select(item => (item.Bounds.Left, item.Bounds.Top, item.Bounds.Right, item.Bounds.Bottom)).ToList();
+            if (screens.Count > 1 && ScreenSpan.LastRegion(Box(global), boxes) is { } region &&
+                region.Right - region.Left >= 8 && region.Bottom - region.Top >= 8 && ScreenSpan.Owner(region, boxes) is { } owner)
+            {
+                await CopySpanningLastAsync(screens, new PixelBounds(region.Left, region.Top, region.Right, region.Bottom), screens[owner].Scale, source);
+                return;
+            }
+
+            foreach (var item in screens)
+            {
+                item.ReleasePixels();
+            }
+
             NoticeHost.Show("上次的区域不在屏幕上了", "改成普通截图", NoticeTone.Warning);
             Start(ScreenshotMode.Capture);
             return;
@@ -645,6 +800,31 @@ internal sealed class ScreenshotSession
         }
     }
 
+    /// <summary>「截取上次区域」那块跨了屏（PLAN-v30 §4）：从各块屏的冻结帧拼出来拷贝 + 飞入，同一块屏的那条路。用完放掉冻结帧。</summary>
+    private static async Task CopySpanningLastAsync(List<FrozenScreen> screens, PixelBounds global, double scale, string? source)
+    {
+        try
+        {
+            var png = await ImageCodec.BgraToPngAsync(global.Width, global.Height, ComposeSpan(screens, global));
+            if (png is not null && await ScreenshotOutput.CopyPngAsync(png, global.Width, global.Height, scale: scale))
+            {
+                _ = ShotHistory.RecordAsync(png, global.Width, global.Height, scale, ShotKind.Shot, frame: global, source: source);
+                ShotFeedback.Delivered(png, global);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"screenshot.last-copy-failed {ex.GetType().Name}");
+        }
+        finally
+        {
+            foreach (var item in screens)
+            {
+                item.ReleasePixels();
+            }
+        }
+    }
+
     /// <summary>
     /// 选区收起，开始长截图（S 键或工具栏）：自己滚，Enter 完成、Esc 放弃。开始不了（选区太矮，REVIEW G4）返回原因，
     /// 由框选那块屏提示音 + 顶部提示 + 播报；画了标注照样开始，面板的状态行先说一句标注不带过去。
@@ -654,6 +834,12 @@ internal sealed class ScreenshotSession
         if (!HasSelection || SelectionScreen is not { } screen)
         {
             return null;
+        }
+
+        // 长截图在一块屏里滚（X2）
+        if (Spans)
+        {
+            return SpanRefusal;
         }
 
         var (refusal, note) = ScrollPacer.StartCheck(Selection.Height, screen.Scale, _overlays.Any(overlay => overlay.HasAnnotations));
@@ -773,7 +959,8 @@ internal sealed class ScreenshotSession
         // 马赛克不进标注、直接打进存下的原图（第四轮体检 E6）：历史文件夹里的原图不留马赛克下面的明文。
         var annotations = overlay?.AnnotationsForHistory() ?? new List<ShotAnnotationData>();
         var masks = overlay?.HasMosaics == true;
-        var rect = ScreenshotOutput.SelectionPixels(screen, selection);
+        // 跨屏的（PLAN-v30 §4）是拼出来的整张；跨屏时没有标注，原图就是成品
+        var rect = OutputPixels(screen, selection);
         var cropped = _editingId is not null && ImageCrop.IsCropOf(selection, _editingRect);
         if (_editingId is { } editing && (selection == _editingRect || cropped) && ShotHistory.Instance is { } history)
         {

@@ -296,6 +296,8 @@ public static class SettingsSyncMap
         keys.Add(new(PrefPrefix + "HomeIconStyle", "HomeIconStyle", SettingType.Text, false, Same,
             value => value.Text is "color" or "mono" ? value : null));
         keys.Add(new(PrefPrefix + "HomeCommands", "HomeCommands", SettingType.Text, false, Same, Same));
+        // 在这些应用里不展开片段（PLAN-v30 §1，mac clipboardSnippetExcluded）：exe 名，同「不记录」那张只在 Windows 之间（mac 存 bundle id）
+        List("ClipboardSnippetExcluded");
         return keys;
     }
 

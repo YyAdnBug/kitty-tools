@@ -16,7 +16,7 @@ internal sealed partial class SelectionOverlayWindow
 
     private void AutoRedact()
     {
-        if (_redaction is { IsCompleted: false } || !_session.HasSelection || _session.SelectionScreen != _screen)
+        if (_redaction is { IsCompleted: false } || !_session.HasSelection || _session.SelectionScreen != _screen || RefusedBySpan())
         {
             return;
         }
