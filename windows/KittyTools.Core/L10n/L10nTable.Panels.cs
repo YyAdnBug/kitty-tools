@@ -369,5 +369,14 @@ public static partial class L10nTable
             "This PC has no {0} voice. Add one in Settings › Time & language › Speech"),
         ("这台电脑没装这种语言的语音，在 Windows 设置 › 时间和语言 › 语音 里添加",
             "This PC has no voice for this language. Add one in Settings › Time & language › Speech"),
+
+        // ---- 主界面、托盘图标的提示、共用面板部件
+        ("{0} 主界面", "{0} Home"),
+        ("设置（同步停了）", "Settings (sync stopped)"),
+        ("{0} · 正在录制", "{0} · Recording"),
+        ("{0} · 已暂停记录剪贴板", "{0} · Clipboard recording paused"),
+        ("{0} · 在状态屏里：点图标退出", "{0} · Status Screen is on: click the icon to exit"),
+        ("搜索…", "Search…"),
+        ("移除 {0}", "Remove {0}"),
     ];
 }

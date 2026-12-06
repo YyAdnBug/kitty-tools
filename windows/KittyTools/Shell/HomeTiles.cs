@@ -42,8 +42,8 @@ internal static class HomeTiles
             // 钉图两项接在截图那一节末尾（截图关着就没有，同原来）；藏起 / 显示跟着钉图变（PinHost.Changed）
             if (live && section.Actions.Contains(HotKeyActions.Screenshot) && PinHost.Count > 0)
             {
-                tiles.Add(new HomeTile(PinsToggle, PinHost.AllHidden ? "显示全部钉图" : "隐藏全部钉图", Glyphs.Pin, "capture"));
-                tiles.Add(new HomeTile(PinsClose, "关闭全部钉图", Glyphs.Close, "capture"));
+                tiles.Add(new HomeTile(PinsToggle, PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), Glyphs.Pin, "capture"));
+                tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Close, "capture"));
             }
 
             // 插件（保持唤醒）收进最后一节「插件」（REVIEW R88）
@@ -63,10 +63,12 @@ internal static class HomeTiles
     {
         var title = action switch
         {
-            HotKeyActions.Record when live && RecordingHost.IsRecording => "停止录屏",
-            HotKeyActions.Audio when live && AudioHost.IsRecording => "停止录音",
-            HotKeyActions.KeepAwake => live && KeepAwakeHost.HasSession ? "停止保持唤醒" : "保持唤醒",
-            _ => SettingsDefaults.Find(action)?.DisplayName ?? action,
+            HotKeyActions.Record when live && RecordingHost.IsRecording => T("停止录屏"),
+            HotKeyActions.Audio when live && AudioHost.IsRecording => T("停止录音"),
+            HotKeyActions.KeepAwake => live && KeepAwakeHost.HasSession ? T("停止保持唤醒") : T("保持唤醒"),
+            // 动作名存中文（快捷键页、托盘同一份），显示时翻（同 A 的托盘菜单）；「截图」用 mac 的显式键 Take Screenshot
+            HotKeyActions.Screenshot => L10n.Id("action.screenshot", SettingsDefaults.Find(action)?.DisplayName ?? "截图"),
+            _ => T(SettingsDefaults.Find(action)?.DisplayName ?? action),
         };
         var key = live && ShellRuntime.Instance?.HotKeys.ShortcutFor(action) is { Length: > 0 } shortcut ? shortcut : null;
         return new HomeTile(action, title, SettingsWindow.HotKeyGlyph(action), SettingsWindow.HotKeyFamily(action), key);

@@ -65,10 +65,10 @@ public static class HomeLayout
     public static double Width => Inset * 2 + Columns * TileWidth + (Columns - 1) * Gap;
 
     /// <summary>插件那一节的标题（同设置侧栏那一组的名字，mac Home.pluginsTitle）。</summary>
-    public const string PluginsTitle = "插件";
+    public static string PluginsTitle => T("插件");
 
     /// <summary>放上来的启动器命令那一节（PLAN-v29 M2，mac Home.commandsTitle）。</summary>
-    public const string CommandsTitle = "命令";
+    public static string CommandsTitle => T("命令");
 
     /// <summary>格子全藏光了时中间那一块（只有一颗「编辑主界面…」，mac Home.emptyHeight）。</summary>
     public const double EmptyHeight = 64;

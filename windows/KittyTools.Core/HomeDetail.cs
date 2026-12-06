@@ -49,7 +49,7 @@ public static class HomeDetail
     /// <summary>结束了多久还在才算「没退出」、换成强制。</summary>
     public static readonly TimeSpan StubbornAfter = TimeSpan.FromSeconds(1.5);
 
-    public const string LoadingText = "正在读取…";
+    public static string LoadingText => T("正在读取…");
 
     /// <summary>哪两格原地展开（命令表的编号）；别的命令格子照旧在启动器里执行。</summary>
     public static HomeDetailKind? KindOf(string commandId) => commandId switch
@@ -59,9 +59,9 @@ public static class HomeDetail
         _ => null,
     };
 
-    public static string Title(HomeDetailKind kind) => kind == HomeDetailKind.Ports ? "端口" : "IP 地址";
+    public static string Title(HomeDetailKind kind) => kind == HomeDetailKind.Ports ? T("端口") : T("IP 地址");
 
-    public static string EmptyText(HomeDetailKind kind) => kind == HomeDetailKind.Ports ? "没有在听的端口" : "没有连上网络";
+    public static string EmptyText(HomeDetailKind kind) => kind == HomeDetailKind.Ports ? T("没有在听的端口") : T("没有连上网络");
 
     /// <summary>点端口拷贝成什么。</summary>
     public static string Address(int port) => $"localhost:{port}";
@@ -106,14 +106,18 @@ public static class HomeDetail
     /// <summary>按钮上的字（mac PortRow.endTitle）：有窗口的应用是退出（先发 WM_CLOSE），别的是结束。</summary>
     public static string EndTitle(bool app, bool force, bool armed)
     {
-        var verb = (app, force) switch
+        // 整句一个键（同 mac PortRow：「再点一次强制结束」Click Again to Force End）
+        return (app, force, armed) switch
         {
-            (false, false) => "结束",
-            (false, true) => "强制结束",
-            (true, false) => "退出",
-            _ => "强制退出",
+            (false, false, false) => T("结束"),
+            (false, false, true) => T("再点一次结束"),
+            (false, true, false) => T("强制结束"),
+            (false, true, true) => T("再点一次强制结束"),
+            (true, false, false) => T("退出"),
+            (true, false, true) => T("再点一次退出"),
+            (true, true, false) => T("强制退出"),
+            _ => T("再点一次强制退出"),
         };
-        return armed ? "再点一次" + verb : verb;
     }
 
     /// <summary>↑↓ 在行里走（mac handleDetail）：夹在头尾；还没选中时 ↓ 是第一行、↑ 是最后一行；没有行时不动。</summary>

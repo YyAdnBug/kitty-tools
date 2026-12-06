@@ -277,13 +277,13 @@ internal sealed partial class HomePanel
     {
         if (!ClipboardWriter.WriteText(text))
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return;
         }
 
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
-        _detailNotice = "已复制";
+        _detailNotice = T("已复制");
         _noticeTimer?.Stop();
         _noticeTimer = OneShot(HomeDetail.NoticeMs, () =>
         {
@@ -325,7 +325,7 @@ internal sealed partial class HomePanel
         Log.Info($"home.port-end window={owner.HasWindow} force={end.Force} ok={error is null}");
         if (error is not null)
         {
-            NoticeHost.Show($"没能结束「{owner.Label}」", error, NoticeTone.Error);
+            NoticeHost.Show(T("没能结束「{0}」", owner.Label), error, NoticeTone.Error);
         }
 
         Render();
@@ -419,8 +419,8 @@ internal sealed partial class HomePanel
         };
         Flatten(back);
         back.Click += (_, _) => CloseDetail();
-        ToolTipService.SetToolTip(back, "返回（Esc）");
-        AutomationProperties.SetName(back, "返回");
+        ToolTipService.SetToolTip(back, T("返回（Esc）"));
+        AutomationProperties.SetName(back, T("返回"));
         line.Children.Add(back);
         var title = new TextBlock
         {
@@ -497,7 +497,7 @@ internal sealed partial class HomePanel
         FrameworkElement trailing = owner.Service
             ? new TextBlock
             {
-                Text = "系统服务",
+                Text = T("系统服务"),
                 FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Foreground = Theme.TertiaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -542,8 +542,8 @@ internal sealed partial class HomePanel
         chip.Resources["ButtonBackground"] = fill;
         chip.Background = fill;
         chip.Click += (_, _) => Copy(address);
-        ToolTipService.SetToolTip(chip, "拷贝 " + address);
-        AutomationProperties.SetName(chip, "拷贝 " + address);
+        ToolTipService.SetToolTip(chip, T("拷贝 {0}", address));
+        AutomationProperties.SetName(chip, T("拷贝 {0}", address));
         return chip;
     }
 
@@ -681,16 +681,16 @@ internal sealed partial class HomePanel
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         if (_detailSelection is { } index && index < DetailRowCount)
         {
-            actions.Children.Add(DetailBarButton("拷贝", "Enter", CopySelected));
+            actions.Children.Add(DetailBarButton(T("拷贝"), "Enter", CopySelected));
             if (kind == HomeDetailKind.Ports && _listeners[index] is { Owner.Service: false } listener)
             {
                 var armed = _ending.Armed == listener.Pid;
-                actions.Children.Add(DetailBarButton("结束", "Delete", () => End(listener),
+                actions.Children.Add(DetailBarButton(T("结束"), "Delete", () => End(listener),
                     danger: armed || _ending.Stubborn.Contains(listener.Pid), filled: armed));
             }
         }
 
-        actions.Children.Add(DetailBarButton("返回", "Esc", CloseDetail));
+        actions.Children.Add(DetailBarButton(T("返回"), "Esc", CloseDetail));
         Grid.SetColumn(actions, 1);
         bar.Children.Add(actions);
         return bar;

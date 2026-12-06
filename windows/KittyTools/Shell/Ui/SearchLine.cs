@@ -13,7 +13,7 @@ namespace KittyTools.Ui;
 public sealed partial class SearchLine : Grid
 {
     public SearchLine()
-        : this("搜索…")
+        : this(T("搜索…"))
     {
     }
 
@@ -174,7 +174,7 @@ public sealed partial class SearchLine : Grid
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            AutomationProperties.SetName(close, $"移除 {text}");
+            AutomationProperties.SetName(close, T("移除 {0}", text));
             close.Click += (_, _) => onRemove();
             row.Children.Add(close);
         }

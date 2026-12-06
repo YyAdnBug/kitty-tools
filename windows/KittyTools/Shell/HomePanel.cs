@@ -80,7 +80,7 @@ internal sealed partial class HomePanel : Window
 
     private HomePanel()
     {
-        Title = Paths.ProductName + " 主界面";
+        Title = T("{0} 主界面", Paths.ProductName);
         _content = new StackPanel();
         _keys = new UserControl
         {
@@ -95,7 +95,7 @@ internal sealed partial class HomePanel : Window
         AudioHost.Changed += OnRecordingChanged;
         PinHost.Changed += OnRecordingChanged;
         KeepAwakeHost.Changed += OnRecordingChanged;
-        AutomationProperties.SetName(_keys, "主界面");
+        AutomationProperties.SetName(_keys, T("主界面"));
         Content = _keys;
         SystemBackdrop = new AcrylicBackdrop();
         ExtendsContentIntoTitleBar = true;
@@ -510,10 +510,10 @@ internal sealed partial class HomePanel : Window
             ShowSelection();
         };
         ToolTipService.SetToolTip(button, tile.Key is { } key ? $"{tile.Title}  {key}" : tile.Title);
-        AutomationProperties.SetName(button, isNew ? $"{tile.Title}，{Core.WhatsNew.Spoken}" : tile.Title);
+        AutomationProperties.SetName(button, isNew ? T("{0}，{1}", tile.Title, Core.WhatsNew.Spoken) : tile.Title);
         if (tile.Key is { } shortcut)
         {
-            AutomationProperties.SetHelpText(button, "快捷键 " + shortcut);
+            AutomationProperties.SetHelpText(button, T("快捷键 {0}", shortcut));
         }
 
         // 右键（PLAN-v29 M1，mac 拍板 A1 A2 A8）：只放藏这一格和去设置排，不放「关掉这个功能」——藏 = 少一个入口，关 = 快捷键也停。
@@ -521,13 +521,13 @@ internal sealed partial class HomePanel : Window
         var menu = new MenuFlyout();
         if (tile.Id is not (HomeTiles.PinsToggle or HomeTiles.PinsClose))
         {
-            var hide = new MenuFlyoutItem { Text = "从主界面隐藏" };
+            var hide = new MenuFlyoutItem { Text = T("从主界面隐藏") };
             hide.Click += (_, _) => HideTile(tile.Id);
             menu.Items.Add(hide);
             menu.Items.Add(new MenuFlyoutSeparator());
         }
 
-        var edit = new MenuFlyoutItem { Text = "编辑主界面…" };
+        var edit = new MenuFlyoutItem { Text = T("编辑主界面…") };
         edit.Click += (_, _) => EditLayout();
         menu.Items.Add(edit);
         button.ContextFlyout = menu;
@@ -541,7 +541,7 @@ internal sealed partial class HomePanel : Window
     {
         var edit = new HyperlinkButton
         {
-            Content = "编辑主界面…",
+            Content = T("编辑主界面…"),
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -617,21 +617,21 @@ internal sealed partial class HomePanel : Window
         };
         row.Children.Add(new TextBlock
         {
-            Text = $"{_offCount} 个功能关着 ·",
+            Text = T("{0} 个功能关着 ·", _offCount),
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
         var manage = new HyperlinkButton
         {
-            Content = "管理…",
+            Content = T("管理…"),
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             IsTabStop = false,
         };
-        AutomationProperties.SetName(manage, "管理功能");
-        AutomationProperties.SetHelpText(manage, "打开 设置 › 通用 › 功能，打开或关掉功能");
+        AutomationProperties.SetName(manage, T("管理功能"));
+        AutomationProperties.SetHelpText(manage, T("打开 设置 › 通用 › 功能，打开或关掉功能"));
         manage.Click += (_, _) =>
         {
             HideSelf(restoreForeground: false);
@@ -657,7 +657,7 @@ internal sealed partial class HomePanel : Window
         {
             var update = new HyperlinkButton
             {
-                Content = $"更新到 {available}",
+                Content = T("更新到 {0}", available),
                 FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
                 Padding = new Thickness(0),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -674,7 +674,7 @@ internal sealed partial class HomePanel : Window
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         // 同步停了、该让人知道了（PLAN-v26 I4，同 mac 0.10.1 U1）：「设置」挂一个小橙点，好了自己收
         var attention = Syncer.Instance?.Status.NeedsAttention == true;
-        actions.Children.Add(BarButton("设置", "Ctrl+,", attention ? "设置（同步停了）" : "设置",
+        actions.Children.Add(BarButton(T("设置"), "Ctrl+,", attention ? T("设置（同步停了）") : T("设置"),
             () =>
             {
                 // 同步停了：直接推进 通用 › 同步（PLAN-v28 X9）
@@ -687,7 +687,7 @@ internal sealed partial class HomePanel : Window
                     ShellRuntime.Instance?.ShowSettings(welcome: false);
                 }
             }, attention));
-        actions.Children.Add(BarButton("退出", null, "退出 Kitty Tools", () => ShellRuntime.Instance?.Exit(installUpdate: true)));
+        actions.Children.Add(BarButton(T("退出"), null, T("退出 Kitty Tools"), () => ShellRuntime.Instance?.Exit(installUpdate: true)));
         Grid.SetColumn(actions, 1);
         bar.Children.Add(actions);
         return bar;
