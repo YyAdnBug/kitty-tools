@@ -4,6 +4,7 @@
 // 在资源管理器里搜索（search-ms:）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Win32;
 

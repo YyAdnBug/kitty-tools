@@ -110,7 +110,8 @@ internal sealed record AiPreset(string Name, AiProtocol Protocol, string BaseUrl
     {
         Id = "ai:" + Guid.NewGuid().ToString("N")[..8],
         Kind = TranslateKinds.Ai,
-        Name = Name,
+        // 厂商预设的名字按建的那一刻的界面语言写（mac：AI 服务的预设名是用户数据，「通义千问」英文界面建出来叫 Qwen）
+        Name = L10n.Has(Name) ? T(Name) : Name,
         Enabled = false,
         Model = string.Empty,
         BaseUrl = BaseUrl,
