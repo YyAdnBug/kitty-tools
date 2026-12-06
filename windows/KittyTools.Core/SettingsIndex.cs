@@ -236,6 +236,11 @@ public static class SettingsIndex
         Row("general.appearance", null, "外观", "浅色,深色,暗黑,主题,跟随系统", "Theme");
         Row("general.accent", null, "强调色", "主题色,颜色", "Accent");
         Row("general.login", null, "登录时自动打开", "开机,登录,自启,启动");
+        // 「提示」一组（PLAN-v29 G1，mac a200851e）：「提示显示在」从高级挪来，另三行 id 同 mac
+        Row("general.notice", null, "提示显示在", "提示,轻提示,通知,灵动岛,刘海,顶部,底部", "NoticePosition");
+        Row("general.noticeLength", null, "提示停多久", "提示,轻提示,停留,多久", "NoticeLength");
+        Row("general.hidesInFullScreen", null, "全屏时藏起来", "全屏,提示,游戏,视频", "NoticeHidesInFullScreen");
+        Row("general.hidesFromCapture", null, "截图、录屏时藏起来", "截图,录屏,提示,共享屏幕", "NoticeHidesFromCapture");
         Row("general.microphone", null, "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
         Row("general.syncSettings", "sync", "设置与快捷键", "同步设置,同步快捷键");
@@ -246,7 +251,6 @@ public static class SettingsIndex
         Row("general.mirror", "backup", "另存一份到", "备份,文件夹,OneDrive");
         Row("general.uninstall", null, "从这台电脑移除 Kitty Tools…", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
-        Row("general.notice", A, "提示显示在", "提示,轻提示,通知,灵动岛,刘海,顶部,底部", "NoticePosition");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
         // 主界面（PLAN-v29 M1 M2，mac general.homeIcons / homeGrouped / homeTiles）
         Row("general.homeIcons", "home", "主界面的图标", "主界面,彩色,单色,颜色", "HomeIconStyle");

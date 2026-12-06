@@ -940,6 +940,49 @@ internal sealed partial class SettingsWindow : Window
             }, title)));
         _gateFeature = feature;
         _gateFrom = _content.Children.Count;
+        // 第一组多一行「快捷键 ›」（PLAN-v29 G5，mac 003b3778 产品体检 B5）：行尾这一族主快捷键的键帽（没设不画），点了换到快捷键页、
+        // 落到那一行描两秒；功能关着时跟着变灰（快捷键页上也没有那一节）。录制框只在快捷键页
+        if (PrimaryHotKey(feature) is { } action)
+        {
+            var shortcut = HotKeyManager.FormatFor(action);
+            _content.Children.Add(SettingsUi.PushRow("快捷键", string.Empty, null, false, () => OpenHotKey(action),
+                keys: shortcut == "未设置" ? null : SettingsUi.KeyCaps(shortcut)));
+        }
+    }
+
+    /// <summary>这一族的主快捷键（mac HotKeyAction.primary(of:)：快捷键页里这个功能排最前的那一项）；没有「快捷键 ›」那一行的功能是 null。</summary>
+    private static string? PrimaryHotKey(Feature feature) => feature switch
+    {
+        Feature.Clipboard => HotKeyActions.Clipboard,
+        Feature.Snippets => HotKeyActions.Snippets,
+        Feature.Launcher => HotKeyActions.Launcher,
+        Feature.Translate => HotKeyActions.SelectionTranslate,
+        Feature.Screenshot => HotKeyActions.Screenshot,
+        Feature.Recording => HotKeyActions.Record,
+        _ => null,
+    };
+
+    /// <summary>换到快捷键页、落到这一行描两秒（同搜索落行的 Ring）。开着对话框、正在录快捷键时不动。</summary>
+    private void OpenHotKey(string action)
+    {
+        if (_recordingAction is not null || HasOpenPopups())
+        {
+            return;
+        }
+
+        BuildPage("hotkeys");
+        _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        if (_hotKeyCards.TryGetValue(action, out var card))
+        {
+            // 晚一拍再滚：页面刚建好时还没排好（同 OpenItem）
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (card.XamlRoot is not null)
+                {
+                    Ring(card);
+                }
+            });
+        }
     }
 
     /// <summary>功能关着时也能用的（清空、导出这类管数据的：关掉剪贴板的人可能正想清空它，同 mac）。</summary>
@@ -1087,7 +1130,7 @@ internal sealed partial class SettingsWindow : Window
                 return;
         }
 
-        _content.Children.Add(Header("通用", "这台电脑上 Kitty Tools 的样子、提示和启动"));
+        _content.Children.Add(Header("通用"));
         if (_firstRun)
         {
             // 首次安装：盖一层三屏的欢迎引导（SettingsWindow.Onboarding.cs，照 mac OnboardingView），只弹一次。
@@ -1150,7 +1193,7 @@ internal sealed partial class SettingsWindow : Window
             "关掉的功能不出现在快捷键、托盘菜单和启动器里，也不在后台运行；它的数据和设置都留着，打开就回来。"));
     }
 
-    /// <summary>通用页「功能」那一行下面的部分（PLAN-v28 §1.1）：外观、强调色、登录时打开 ｜ 同步 ›、备份与导出导入 ›、麦克风 ｜ 移除 ｜ 高级 ›。</summary>
+    /// <summary>通用页「功能」那一行下面的部分（PLAN-v28 §1.1）：外观、强调色、登录时打开 ｜ 提示（PLAN-v29 G1）｜ 同步 ›、备份与导出导入 ›、麦克风 ｜ 移除 ｜ 高级 ›。</summary>
     private void BuildGeneralRest()
     {
         // 外观、强调色、登录时自动打开（mac 这一组没有组标题，空一截隔开）
@@ -1175,6 +1218,8 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.StartWithWindows = isOn;
                 SettingsService.Save();
             }));
+
+        BuildNoticeRows();
 
         // 同步、备份与导出导入（推进去的子页，行尾写现在的状态）、麦克风
         _content.Children.Add(new Border { Height = 8 });
@@ -1216,6 +1261,44 @@ internal sealed partial class SettingsWindow : Window
             () => _ = UninstallAsync(),
             info: "开始菜单快捷方式、开机启动和凭据管理器里保存的密钥会删掉；数据可以留着。")));
         AddAdvancedRow("general");
+    }
+
+    /// <summary>
+    /// 通用「提示」一组（PLAN-v29 G1，mac GeneralTab「提示」a200851e）：显示在（PLAN-v27 I1，从「高级」挪来，只在 Windows 之间同步）、
+    /// 停多久、全屏时藏起来、截图录屏时藏起来（键照 mac，和 mac 互认）。规则在 Core NoticeRules，用在 Shell/Notice.cs。
+    /// </summary>
+    private void BuildNoticeRows()
+    {
+        var settings = SettingsService.Current;
+        _content.Children.Add(SettingsUi.Section("提示"));
+        // 换了马上出一条示例，在新位置上（Show 先看位置变没变，换了就按新样子建）
+        Anchor("general.notice", AddSegmented("提示显示在", "顶部是黑色胶囊，停上去展开",
+            new[] { "屏幕底部", "屏幕顶部" },
+            settings.NoticePosition == "top" ? 1 : 0,
+            index =>
+            {
+                settings.NoticePosition = index == 1 ? "top" : "bottom";
+                SettingsService.Save();
+                NoticeHost.Show(index == 1 ? "提示会出现在屏幕顶部" : "提示会出现在屏幕底部", string.Empty, NoticeTone.Normal);
+            }, "只换 Kitty Tools 自己的提示，不改系统通知。"));
+        Anchor("general.noticeLength", AddSegmented("提示停多久", string.Empty,
+            new[] { "短", "标准", "长" },
+            Array.IndexOf(NoticeRules.Lengths, settings.NoticeLength) is var length and >= 0 ? length : 1,
+            index =>
+            {
+                settings.NoticeLength = NoticeRules.Lengths[index];
+                SettingsService.Save();
+            }, "带按钮的、出错的跟着变长变短，进行中的不算。"));
+        Anchor("general.hidesInFullScreen", AddToggle("全屏时藏起来", string.Empty, settings.NoticeHidesInFullScreen, isOn =>
+        {
+            settings.NoticeHidesInFullScreen = isOn;
+            SettingsService.Save();
+        }, "看视频、玩游戏时提示不出现；到点的提醒照常出现。"));
+        Anchor("general.hidesFromCapture", AddToggle("截图、录屏时藏起来", string.Empty, settings.NoticeHidesFromCapture, isOn =>
+        {
+            settings.NoticeHidesFromCapture = isOn;
+            SettingsService.Save();
+        }, "开着时别的程序截图、录屏、共享屏幕也拍不到提示。Kitty Tools 自己截图、录屏时一直不拍进去。"));
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>
@@ -1268,28 +1351,17 @@ internal sealed partial class SettingsWindow : Window
         BuildBackupRows();
     }
 
-    /// <summary>设置 › 通用 › 高级：挤压弹开、提示显示在、数据目录。</summary>
+    /// <summary>设置 › 通用 › 高级：挤压弹开、数据目录（「提示显示在」PLAN-v29 G1 挪到外面「提示」一组）。</summary>
     private void BuildGeneralAdvanced()
     {
         AddAdvancedHeader("general");
-        Anchor("general.squeeze", AddToggle("呼出面板时挤压弹开", "面板从小一点弹到原尺寸",
+        Anchor("general.squeeze", AddToggle("呼出面板时挤压弹开", string.Empty,
             SettingsService.Current.PanelSqueezeEntrance,
             isOn =>
             {
                 SettingsService.Current.PanelSqueezeEntrance = isOn;
                 SettingsService.Save();
             }, "剪贴板、启动器和翻译浮窗都这样；系统关了动画效果时不弹。"));
-        // 提示出在哪（PLAN-v27 I1：灵动岛样式，默认还是底部）。换了马上出一条示例，在新位置上
-        Anchor("general.notice", AddSegmented("提示显示在", "顶部是黑色胶囊，停上去展开",
-            new[] { "屏幕底部", "屏幕顶部" },
-            SettingsService.Current.NoticePosition == "top" ? 1 : 0,
-            index =>
-            {
-                SettingsService.Current.NoticePosition = index == 1 ? "top" : "bottom";
-                SettingsService.Save();
-                // Show 先看位置变没变（ApplyPosition），换了就按新样子建
-                NoticeHost.Show(index == 1 ? "提示会出现在屏幕顶部" : "提示会出现在屏幕底部", string.Empty, NoticeTone.Normal);
-            }, "只换 Kitty Tools 自己的提示，不改系统通知。"));
         var reveal = new Button { Content = "在资源管理器中显示" };
         AutomationProperties.SetName(reveal, "在资源管理器中显示数据目录");
         reveal.Click += (_, _) => OpenDataDirectory();
@@ -2122,7 +2194,7 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        _content.Children.Add(Header("剪贴板", "剪贴板历史留多久、怎么粘贴、哪些不记"));
+        _content.Children.Add(Header("剪贴板"));
         AddFeatureToggle(Feature.Clipboard);
         var service = ClipboardService.Instance;
         if (service is null)
@@ -2187,7 +2259,7 @@ internal sealed partial class SettingsWindow : Window
 
         // 粘贴
         _content.Children.Add(SettingsUi.Section("粘贴"));
-        Anchor("clipboard.pasteOnClick", AddToggle("单击条目直接粘贴", "点一下就粘贴，不用双击",
+        Anchor("clipboard.pasteOnClick", AddToggle("单击条目直接粘贴", string.Empty,
             settings.ClipboardPasteOnClick,
             isOn =>
             {
@@ -2693,13 +2765,13 @@ internal sealed partial class SettingsWindow : Window
                 return;
         }
 
-        _content.Children.Add(Header("启动器", "一个搜索框打开应用、文件、网页和命令"));
+        _content.Children.Add(Header("启动器"));
         AddFeatureToggle(Feature.Launcher);
         var settings = SettingsService.Current;
 
         // 空搜索框里列出常用（PLAN-v16 L1，mac adc47977）：挪到启用下面
         _content.Children.Add(new Border { Height = 8 });
-        Anchor("launcher.frequent", AddToggle("空搜索框里列出常用", "关掉后只有搜索框和收藏",
+        Anchor("launcher.frequent", AddToggle("空搜索框里列出常用", string.Empty,
             settings.LauncherShowsFrequent, isOn =>
             {
                 settings.LauncherShowsFrequent = isOn;
@@ -3272,7 +3344,7 @@ internal sealed partial class SettingsWindow : Window
                 return;
         }
 
-        _content.Children.Add(Header("截图", "截完的图放哪、怎么拷、留不留历史"));
+        _content.Children.Add(Header("截图"));
         AddFeatureToggle(Feature.Screenshot);
 
         // 快速保存到：功能关着也能改（mac 这一行在变灰的那块外面）
@@ -3486,7 +3558,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             }, "带上的是按快捷键那一刻的指针；识字、截图翻译不带。"));
         AddHideDesktopIconsToggle("screenshot.hideDesktop");
-        Anchor("screenshot.windowShadow", AddToggle("窗口截图带阴影", "单击窗口截下时四角透明、带阴影",
+        Anchor("screenshot.windowShadow", AddToggle("窗口截图带阴影", string.Empty,
             settings.ScreenshotWindowShadow, value =>
             {
                 settings.ScreenshotWindowShadow = value;
@@ -3503,7 +3575,7 @@ internal sealed partial class SettingsWindow : Window
 
         // 框选（PLAN-v26 S1，mac 0.10.0 f638e46f；工具栏位置 PLAN-v12 N4；保持原色 PLAN-v16 S2）
         _content.Children.Add(SettingsUi.Section("框选"));
-        Anchor("screenshot.hint", AddToggle("框选时显示操作提示", "开始框选时屏幕上方的一行提示",
+        Anchor("screenshot.hint", AddToggle("框选时显示操作提示", string.Empty,
             settings.ScreenshotShowsHint, value =>
             {
                 settings.ScreenshotShowsHint = value;
@@ -3519,7 +3591,7 @@ internal sealed partial class SettingsWindow : Window
             }, "不显示色值时 C 不取色、不结束截图；标注里的吸管照常能取。"));
         var aligns = new[] { "right", "center" };
         Anchor("screenshot.toolbar", AddSegmented("工具栏位置",
-            "框选完工具栏贴在选区下方",
+            string.Empty,
             new[] { "靠右", "居中" },
             settings.ScreenshotToolbarAlign == "center" ? 1 : 0,
             index =>
@@ -3555,7 +3627,7 @@ internal sealed partial class SettingsWindow : Window
 
         // 钉图和识字
         _content.Children.Add(SettingsUi.Section("钉图和识字"));
-        Anchor("screenshot.pinText", AddToggle("钉图上的字可以直接选", "在钉图的字上拖动就是选字",
+        Anchor("screenshot.pinText", AddToggle("钉图上的字可以直接选", string.Empty,
             settings.PinSelectsText, value =>
             {
                 settings.PinSelectsText = value;
@@ -3584,7 +3656,7 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        _content.Children.Add(Header("录制", "录屏的画质和声音，录音录什么"));
+        _content.Children.Add(Header("录制"));
         AddFeatureToggle(Feature.Recording);
 
         _content.Children.Add(Ungated(new Border { Height = 8 }));
@@ -3838,7 +3910,7 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private void BuildHotKeys()
     {
-        _content.Children.Add(Header("快捷键", "所有全局快捷键"));
+        _content.Children.Add(Header("快捷键"));
         _hotKeyBoxes.Clear();
         foreach (var (title, actions) in VisibleHotKeySections())
         {
@@ -3858,6 +3930,8 @@ internal sealed partial class SettingsWindow : Window
         Anchor("hotkeys.panels", AddShortcutsRow(null, "面板里的按键", "剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里"));
         _content.Children.Add(SettingsUi.Footnote(
             "点录制框后按下新组合；Esc 取消，Backspace 或 Delete 清除，右键可恢复默认。至少带 Ctrl 或 Alt，或者单独一个 F1–F24；也可以连按两下 Ctrl、Alt 或 Shift。"));
+        // 「全部恢复默认」管整页（PLAN-v29 G9，.ShotKeys.cs）：在这一组下面（同 mac「面板里的按键」那组页脚），截图关着也在
+        AddResetAllHotKeys();
         BuildHotKeyBlocks();
     }
 
@@ -4433,15 +4507,26 @@ internal sealed partial class SettingsWindow : Window
         var welcome = new HyperlinkButton { Content = "重看欢迎引导" };
         welcome.Click += (_, _) => _ = ShowOnboardingAsync(firstRun: false);
         links.Children.Add(welcome);
-        // PLAN-v11 F10（mac X14）：新建问题的页面，只预填版本号和系统版本，不带用户数据。
+        // PLAN-v11 F10（mac X14）：新建问题的页面，预填环境信息（PLAN-v29 G7：版本、系统、语言、开着的功能和插件），不带用户数据。
         var feedback = new HyperlinkButton { Content = "反馈问题" };
-        feedback.Click += (_, _) => LauncherOpeners.Start(FeedbackLink.Url(
-            version,
-            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64
-                ? "ARM64"
-                : "x64",
-            FeedbackLink.OsName(Environment.OSVersion.Version)));
+        ToolTipService.SetToolTip(feedback, "在 GitHub 上新建一个问题（预填环境信息）");
+        feedback.Click += (_, _) => LauncherOpeners.Start(FeedbackInfo.IssueUrl());
         links.Children.Add(feedback);
+        // PLAN-v29 G7（mac e772f475 产品体检 P3）：打不开 GitHub、没有账号的，拷下来贴到哪里都行；同 mac 记进剪贴板历史
+        var copyEnvironment = new HyperlinkButton { Content = "拷贝环境信息" };
+        ToolTipService.SetToolTip(copyEnvironment, "版本、系统、语言和开着的功能");
+        copyEnvironment.Click += (_, _) =>
+        {
+            if (Paster.WriteText(FeedbackInfo.Environment()))
+            {
+                NoticeHost.Show("已拷贝环境信息", string.Empty, NoticeTone.Normal);
+            }
+            else
+            {
+                NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            }
+        };
+        links.Children.Add(copyEnvironment);
         hero.Children.Add(links);
 
         // 顶上一层品牌色淡下去的底（mac 是奶油色渐变）。
@@ -5090,7 +5175,11 @@ internal sealed partial class SettingsWindow : Window
         _ => "general",
     };
 
-    private static UIElement Header(string title, string subtitle)
+    /// <summary>
+    /// 页头：色块 + 标题（+ 一句）。PLAN-v29 G10（mac 89a2c699 产品体检 L2）：侧栏那几页的页头只有状态屏还配一句（光看名字猜不出是什么），
+    /// 别的页只有色块 + 标题；推进去的子页照旧写一句现在的状态。
+    /// </summary>
+    private static UIElement Header(string title, string subtitle = "")
         => SettingsUi.Header(title, subtitle, Pages.FirstOrDefault(page => page.Title == title).Glyph);
 
     /// <summary>UI 截图自检：内容滚到底（设置 › 翻译的服务列表在一屏以下）。</summary>

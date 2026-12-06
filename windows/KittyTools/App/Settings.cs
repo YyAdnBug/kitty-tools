@@ -96,6 +96,17 @@ internal sealed class Settings
     public string HomeCommands { get; set; } = string.Empty;
 
     /// <summary>
+    /// 设置 › 通用「提示」的另三行（PLAN-v29 G1，mac 0.10.5 a200851e，键照 mac、和 mac 互认）：停多久（islandNoticeLength：short / standard / long，
+    /// 默认 standard，Core NoticeRules）、全屏时藏起来（islandHidesInFullScreen，默认关）、截图录屏时藏起来（islandHidesFromCapture，默认关：
+    /// 别的程序截得到，Kitty Tools 自己录屏、截图时照样不进，见 Shell/Notice.cs）。
+    /// </summary>
+    public string NoticeLength { get; set; } = "standard";
+
+    public bool NoticeHidesInFullScreen { get; set; }
+
+    public bool NoticeHidesFromCapture { get; set; }
+
+    /// <summary>
     /// 剪贴板面板、启动器上次被拖到的左上角（物理像素；null = 没拖过）。这台电脑自己的状态，不在导出清单里
     /// （同 mac 的 frameName：只有用户拖过才记）。
     /// </summary>
@@ -730,6 +741,7 @@ internal static class SettingsService
                     if (!Paths.IsTestProfile || Environment.GetEnvironmentVariable("KITTY_SEED_FEATURES") == "1")
                     {
                         _current.Features = Core.SettingsSidebar.SeedNewInstall(KittyTools.Features.AllKeys, _current.Features);
+                        SeedNewInstall(_current);
                     }
 
                     return;
@@ -837,6 +849,37 @@ internal static class SettingsService
         {
             IsNew = false;
             Save();
+        }
+    }
+
+    /// <summary>
+    /// 新装才明写的几项（PLAN-v29 G4，mac ed4e96ca 产品体检 A7 A8 C2，规则在 Core NewInstallDefaults）：剪贴板普通历史留 30 天、
+    /// 翻译第一语言跟系统语言、书签开系统默认浏览器和 Chrome。默认值本身不改，升级上来的（settings.json 在）不走这里。
+    /// </summary>
+    private static void SeedNewInstall(Settings settings)
+    {
+        settings.ClipboardRetentionDays = Core.NewInstallDefaults.ClipboardRetentionDays;
+        if (Core.NewInstallDefaults.TranslateLanguages(SystemLanguages()) is { } languages)
+        {
+            settings.TranslateFirstLanguage = languages.First;
+            settings.TranslateSecondLanguage = languages.Second;
+        }
+
+        settings.LauncherBookmarkBrowsers = Core.NewInstallDefaults.BookmarkBrowsers(
+            KittyTools.Browsers.DefaultId(), KittyTools.Browsers.All.Select(browser => browser.Id).ToList(), KittyTools.Browsers.DefaultBookmarkIds);
+    }
+
+    /// <summary>系统的语言列表（设置 › 时间和语言 › 语言里的先后，「zh-Hans-CN」这种）；读不出来用界面语言那一个。</summary>
+    private static IReadOnlyList<string> SystemLanguages()
+    {
+        try
+        {
+            return global::Windows.System.UserProfile.GlobalizationPreferences.Languages.ToList();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"settings.system-languages-failed {ex.GetType().Name}");
+            return new[] { System.Globalization.CultureInfo.CurrentUICulture.Name };
         }
     }
 

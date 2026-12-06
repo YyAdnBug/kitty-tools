@@ -6,7 +6,10 @@
 // 能交互（PLAN-v8 第 5 批 H9–H14）：鼠标进来算悬停：停住计时、往上长成卡片（第一行 + 最多 4 行详情；窗口摆一次、内容由合成层滑过去），
 // 按钮全露出来、加 ×；离开合回一行、接着走剩下的时间（至少 1.5 s）。点卡片本身只执行「打开」类的按钮。
 // 鼠标在上面时来的新提示先排着（只留最新的），进行中那条的结果原地换。
-// 窗口不抢焦点：WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW，SW_SHOWNOACTIVATE；不进截图和录屏（WDA_EXCLUDEFROMCAPTURE）。
+// 窗口不抢焦点：WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW，SW_SHOWNOACTIVATE。
+// 设置 › 通用「提示」（PLAN-v29 G1，mac 0.10.5 a200851e，规则在 Core NoticeRules）：停多久（短 / 标准 / 长；出错 6 秒、带说明的警告 4 秒）、
+// 全屏时藏起来（按提示要出的那块屏认，挂着的提醒照常）、截图录屏时藏起来（开着时 WDA_EXCLUDEFROMCAPTURE、谁截都不进；关着时别的程序截得到，
+// Kitty Tools 自己录屏、长截图时照样不进，截图冻结那一下先收起，见 ExcludedFromCapture / HideForCapture）。
 // 灵动岛样式（PLAN-v27 I1–I5，设置 › 通用「提示显示在」屏幕顶部；默认还是底部）：同一扇窗口换位置和皮——
 // 工作区顶部居中、离上沿 8，悬停往下长；黑底白字（深浅色都黑，同 mac 的岛），胶囊两头半圆：窗口背景全透明（TransparentBackdrop）、
 // 没有 DWM 边框和阴影，形状是里面那块 Border 画的。透明接不上（I-1 小样不成）把 Capsule 改成 false：退回 DWM 8 圆角的黑条。
@@ -353,6 +356,77 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
+    /// 这一条进不进截图和录屏（PLAN-v29 G1）：「截图、录屏时藏起来」开着时谁截都不进；关着时（默认，同 mac）别的程序截图、录屏、共享屏幕
+    /// 看得到，Kitty Tools 自己正录屏、长截图时照样不进（mac 自己截图录屏时滤掉本 App 的窗口；Windows 只有 WDA 这一个开关，管所有截屏）。
+    /// 截图冻结那一下另由 HideForCapture 收起。截图自检（KITTY_HUD_CAPTURE=1，同录制条）放开。
+    /// ponytail: 只在出提示时按当时的状态设；开录之前就露着、录着还没收的那一条会录进开头一两秒，要准就听 RecordingHost.Changed 改正露着的那一扇。
+    /// </summary>
+    private static bool ExcludedFromCapture
+        => Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1" &&
+           (SettingsService.Current.NoticeHidesFromCapture || RecordingHost.IsRecording || ScrollingCapture.Active);
+
+    /// <summary>
+    /// 截图冻结之前（ScreenshotSession）：正露着、会被拍进去的那条（「截图、录屏时藏起来」关着）先收起，等 DWM 合成两帧再截（同 DesktopIcons）。
+    /// 挂着的提醒不动。
+    /// </summary>
+    public static void HideForCapture()
+    {
+        if (!ExcludedFromCapture && _current is { _visible: true, _showingPin: false } host)
+        {
+            host.Hide();
+            PInvoke.DwmFlush();
+            PInvoke.DwmFlush();
+        }
+    }
+
+    /// <summary>「全屏时藏起来」开着、提示要出的那块屏（露着就是窗口所在的那块，否则鼠标所在的那块）上前台窗口盖满整块屏（Core NoticeRules）。</summary>
+    private bool HidesForFullScreen(bool pinned)
+    {
+        if (!SettingsService.Current.NoticeHidesInFullScreen || pinned)
+        {
+            return false;
+        }
+
+        int x, y;
+        if (_visible)
+        {
+            var position = _window.AppWindow.Position;
+            var size = _window.AppWindow.Size;
+            (x, y) = (position.X + size.Width / 2, position.Y + size.Height / 2);
+        }
+        else
+        {
+            PInvoke.GetCursorPos(out var cursor);
+            (x, y) = (cursor.X, cursor.Y);
+        }
+
+        return NoticeRules.HidesInFullScreen(true, ForegroundBounds(), Displays.MonitorBoundsAt(x, y), pinned);
+    }
+
+    /// <summary>前台窗口看得见的边框（物理像素，DWMWA_EXTENDED_FRAME_BOUNDS）；桌面、任务栏、我们自己的窗口给 null（同 NoteDeck 认全屏的口径）。</summary>
+    private static WorkArea? ForegroundBounds()
+    {
+        var front = PInvoke.GetForegroundWindow();
+        if (front == default || Foreground.IsOurs(front))
+        {
+            return null;
+        }
+
+        var buffer = stackalloc char[32];
+        var length = PInvoke.GetClassName(front, buffer, 32);
+        var name = new string(buffer, 0, Math.Max(0, length));
+        if (name is "Progman" or "WorkerW" or "Shell_TrayWnd")
+        {
+            return null;
+        }
+
+        return DwmGetWindowBounds((IntPtr)front.Value, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out var frame, sizeof(FrameRect)) == 0 &&
+               frame.Right > frame.Left
+            ? new WorkArea(frame.Left, frame.Top, frame.Right, frame.Bottom)
+            : null;
+    }
+
+    /// <summary>
     /// 设置里换了「提示显示在」（PLAN-v27 I1）：手上这扇按旧样子建的，关掉；挂着的那条挪到新样子上。下一条提示按新设置建。
     /// 每次出提示前也看一眼（设置同步、导入、恢复默认改了它时不用另外接线）。
     /// </summary>
@@ -392,14 +466,22 @@ internal sealed unsafe partial class NoticeHost
         _current.ShowCore(title, detail, NoticeTone.Normal, fraction, actions);
     }
 
-    private void ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions)
+    /// <summary>换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。</summary>
+    private bool ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
         // H13：鼠标在上面时来的新提示先排着（只留最新一条）；进行中那条的进度和结果原地换。
         if (_hovered && !_progress)
         {
             _pending = (title, detail, tone, fraction, actions);
-            return;
+            return true;
+        }
+
+        // 「全屏时藏起来」（PLAN-v29 G1）：提示要出的那块屏上前台正全屏就不出；挂着的提醒照常（mac：到点的提醒照常出现）
+        if (HidesForFullScreen(pinned: _pin is { } held && held.Title == title && held.Detail == detail))
+        {
+            Log.Info("notice.hidden-fullscreen");
+            return false;
         }
 
         _generation++;
@@ -422,14 +504,12 @@ internal sealed unsafe partial class NoticeHost
         }
 
         ApplyTone(tone);
-        var dwell = _progress ? 60 : actions.Length > 0 ? 6.0 : tone == NoticeTone.Error ? 3.0
-            : string.IsNullOrEmpty(detail) ? 1.4 : 2.0;
+        var dwell = NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
+            hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
         Place(_hovered);
-        // 不进截图和录屏（mac 的提示岛也不进画面）：以前开录那条「正在录屏」会录进每段视频的开头。
-        // 截图自检（KITTY_HUD_CAPTURE=1，同录制条）时放开；每条都按当时的环境变量设。
-        SetWindowDisplayAffinity((IntPtr)_hwnd.Value,
-            Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") == "1" ? 0u : 0x11u /* WDA_EXCLUDEFROMCAPTURE */);
+        // 进不进截图和录屏每条按当时的设置和状态设（ExcludedFromCapture）：以前一律不进——开录那条「正在录屏」会录进每段视频的开头。
+        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ExcludedFromCapture ? 0x11u /* WDA_EXCLUDEFROMCAPTURE */ : 0u /* WDA_NONE */);
         if (!_visible)
         {
             _visible = true;
@@ -463,6 +543,8 @@ internal sealed unsafe partial class NoticeHost
         {
             Announce(title, detail);
         }
+
+        return true;
     }
 
     private void StartHideTimer(long milliseconds)
@@ -673,12 +755,14 @@ internal sealed unsafe partial class NoticeHost
     private void HoverEnd()
     {
         _hovered = false;
+        // 鼠标在上面时排着的那条：现在换上（「全屏时藏起来」没换上的，手上这条照常合上、接着走时间）
         if (_pending is { } pending)
         {
-            // 鼠标在上面时排着的那条：现在换上。
             _pending = null;
-            ShowCore(pending.Title, pending.Detail, pending.Tone, pending.Fraction, pending.Actions);
-            return;
+            if (ShowCore(pending.Title, pending.Detail, pending.Tone, pending.Fraction, pending.Actions))
+            {
+                return;
+            }
         }
 
         _contentChangedAt = Environment.TickCount64;
@@ -930,6 +1014,19 @@ internal sealed unsafe partial class NoticeHost
 
     [LibraryImport("dwmapi.dll", EntryPoint = "DwmExtendFrameIntoClientArea")]
     private static partial int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref Margins margins);
+
+    /// <summary>RECT 的排法（LibraryImport 的源生成器认不出 CsWin32 生成的 RECT，同 RecordingFrame）。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FrameRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [LibraryImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    private static partial int DwmGetWindowBounds(IntPtr hWnd, int attribute, out FrameRect value, int size);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

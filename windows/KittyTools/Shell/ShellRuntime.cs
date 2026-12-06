@@ -25,6 +25,9 @@ internal sealed class ShellRuntime
     /// <summary>剪贴板面板上次按哪两个开关呼出的样子（PLAN-v29 C1）：两个开关有一个变了就收起面板。</summary>
     private ClipPanelMode _clipMode;
 
+    /// <summary>上次看时开着的、有数据要同步的功能（PLAN-v29 G8）：打开其中一个就马上同步一轮。</summary>
+    private HashSet<Feature> _syncedOn = new();
+
     public static ShellRuntime? Instance { get; private set; }
 
     public HotKeyManager HotKeys { get; } = new();
@@ -189,6 +192,7 @@ internal sealed class ShellRuntime
         AudioHost.Changed += Tray.Refresh;
         HotKeys.Pressed += OnHotKey;
         _clipMode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
+        _syncedOn = SyncedFeaturesOn();
         // 启动器每条命令的快捷键（PLAN-v18 L3）
         HotKeys.CommandPressed += LauncherCommandKeys.Run;
         RegisterHotKeys();
@@ -1329,7 +1333,23 @@ internal sealed class ShellRuntime
         }
 
         NotesHost.ApplyFeature();
+
+        // 开着同步时打开一个有数据要同步的功能：马上同步一轮（PLAN-v29 G8，mac 1df3d20b：关着的功能那部分一轮里跳过，打开那一刻补上，
+        // 不等下一轮）
+        var synced = SyncedFeaturesOn();
+        if (!synced.IsSubsetOf(_syncedOn) && Syncer.Instance is { Enabled: true } syncer)
+        {
+            _ = syncer.RoundAsync();
+        }
+
+        _syncedOn = synced;
     }
+
+    /// <summary>开着的、有数据要同步的功能（同步每一类跟着哪个功能，见 Storage/SyncFolder.cs；mac AppDelegate.syncFeatures）。</summary>
+    private static HashSet<Feature> SyncedFeaturesOn()
+        => new[] { Feature.Clipboard, Feature.Snippets, Feature.Translate, Feature.Launcher, Feature.Notes, Feature.Reminders, Feature.StatusScreen }
+            .Where(Features.IsOn)
+            .ToHashSet();
 
     /// <summary>后台跑一次每日备份（今天备过就直接返回）。</summary>
     /// <summary>每日备份（启动、解锁、唤醒时；设置页开了「每天自动备份」、选了另存的文件夹时也调一次）。</summary>

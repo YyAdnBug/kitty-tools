@@ -53,12 +53,13 @@ public sealed class SettingsSidebarTests
         Assert.IsTrue(SettingsSidebar.IsExpanded(closed, false, None, false, "record"));
     }
 
+    /// <summary>PLAN-v29 G4：mac 0.10.5 ed4e96ca（产品体检 A5）新装把录制也开上，期望值跟着加了 recording。</summary>
     [TestMethod]
     public void SeedsNewInstallWithFourFeatures()
     {
         var keys = new[] { "clipboard", "translate", "launcher", "screenshot", "recording", "notes", "statusScreen", "reminders" };
         var seeded = SettingsSidebar.SeedNewInstall(keys, null);
-        CollectionAssert.AreEquivalent(new[] { "clipboard", "translate", "launcher", "screenshot" }, seeded.Where(pair => pair.Value).Select(pair => pair.Key).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "clipboard", "translate", "launcher", "screenshot", "recording" }, seeded.Where(pair => pair.Value).Select(pair => pair.Key).ToArray());
         Assert.AreEqual(8, seeded.Count);
         // 已经存过的不动
         var kept = SettingsSidebar.SeedNewInstall(keys, new Dictionary<string, bool> { ["notes"] = true, ["clipboard"] = false });

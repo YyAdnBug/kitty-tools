@@ -305,15 +305,19 @@ public sealed class CopyTranslateRulesTests
 [TestClass]
 public sealed class FeedbackLinkTests
 {
+    /// <summary>PLAN-v29 G7：老的 Url(version, arch, os) 没人用了、删掉，「反馈问题」改用 IssueUrl(version, Environment(…))；原来这条查的照查。</summary>
     [TestMethod]
-    public void PrefillsOnlyVersionAndSystem()
+    public void PrefillsVersionAndSystem()
     {
-        var url = FeedbackLink.Url("0.1.1", "x64", FeedbackLink.OsName(new Version(10, 0, 22631, 0)));
+        var environment = FeedbackLink.Environment("0.1.1", "x64", "Release", FeedbackLink.OsName(new Version(10, 0, 22631, 0)), "zh-CN",
+            Array.Empty<string>(), Array.Empty<string>());
+        var url = FeedbackLink.IssueUrl("0.1.1", environment);
         Assert.IsTrue(url.StartsWith("https://github.com/YyAdnBug/kitty-tools/issues/new?title=", StringComparison.Ordinal));
         var query = Uri.UnescapeDataString(url[(url.IndexOf('?') + 1)..]);
         StringAssert.Contains(query, "title=[Windows 0.1.1] ");
-        StringAssert.Contains(query, "版本：Kitty Tools 0.1.1（Windows x64）");
+        StringAssert.Contains(query, "版本：Kitty Tools 0.1.1（Windows x64，Release）");
         StringAssert.Contains(query, "系统：Windows 11 10.0.22631");
+        StringAssert.Contains(query, "功能：-");
         // 地址里不能有没转义的空格和换行（浏览器会截断）。
         Assert.IsFalse(url.Contains(' ') || url.Contains('\n'));
     }

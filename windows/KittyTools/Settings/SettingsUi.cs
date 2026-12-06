@@ -600,11 +600,16 @@ internal static class SettingsUi
 
     /// <summary>
     /// 推进行（PLAN-v28 X1，mac SettingsPushRow）：标题（+ 一句副标题）、行尾的状态（次要字色、在 › 左边；problem 时橙字）、›。
-    /// 整行是一个按钮：读屏名 = 标题，值 = 状态。
+    /// 整行是一个按钮：读屏名 = 标题，值 = 状态。keys：行尾 › 左边的键帽（功能页的「快捷键 ›」，PLAN-v29 G5）。
     /// </summary>
-    public static Button PushRow(string title, string detail, string? value, bool problem, Action open, string? tag = null)
+    public static Button PushRow(string title, string detail, string? value, bool problem, Action open, string? tag = null, UIElement? keys = null)
     {
         var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        if (keys is not null)
+        {
+            trailing.Children.Add(keys);
+        }
+
         if (!string.IsNullOrEmpty(value))
         {
             trailing.Children.Add(new TextBlock

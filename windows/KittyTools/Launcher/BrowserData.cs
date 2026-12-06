@@ -49,6 +49,32 @@ internal static class Browsers
     public static IReadOnlyList<string> BookmarkIds(Settings settings)
         => settings.LauncherBookmarkBrowsers ?? (IReadOnlyList<string>)DefaultBookmarkIds;
 
+    /// <summary>
+    /// 系统默认浏览器（打开 https 网址的那个）是表里哪一家；读不出、别的浏览器 null（PLAN-v29 G4 新装种书签用，mac Browsers.defaultBrowser）。
+    /// 新一点的 Windows 11 把用户选的记在 UserChoiceLatest，先看它再看 UserChoice。
+    /// </summary>
+    public static string? DefaultId()
+    {
+        const string Associations = @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\";
+        try
+        {
+            foreach (var name in new[] { "UserChoiceLatest", "UserChoice" })
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Associations + name);
+                if (key?.GetValue("ProgId") is string progId && progId.Length > 0)
+                {
+                    return NewInstallDefaults.BrowserFromProgId(progId);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"launcher.default-browser-failed {ex.GetType().Name}");
+        }
+
+        return null;
+    }
+
     /// <summary>浏览历史开着的：书签也得开着（mac 书签关了历史那一行整个收起）。</summary>
     public static IReadOnlyList<string> HistoryIds(Settings settings)
         => (settings.LauncherHistoryBrowsers ?? new List<string>()).Where(id => BookmarkIds(settings).Contains(id)).ToList();

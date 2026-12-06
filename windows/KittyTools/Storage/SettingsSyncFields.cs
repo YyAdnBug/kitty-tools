@@ -107,6 +107,10 @@ internal static class SettingsSyncFields
         Flag("HomeGrouped", s => s.HomeGrouped, (s, v) => s.HomeGrouped = v);
         Text("HomeIconStyle", s => s.HomeIconStyle, (s, v) => s.HomeIconStyle = v is "mono" ? "mono" : "color");
         Text("HomeCommands", s => s.HomeCommands, (s, v) => s.HomeCommands = v ?? string.Empty);
+        // 提示（PLAN-v29 G1，键照 mac）：停多久认不出的按标准
+        Text("NoticeLength", s => s.NoticeLength, (s, v) => s.NoticeLength = v is "short" or "long" ? v : "standard");
+        Flag("NoticeHidesInFullScreen", s => s.NoticeHidesInFullScreen, (s, v) => s.NoticeHidesInFullScreen = v);
+        Flag("NoticeHidesFromCapture", s => s.NoticeHidesFromCapture, (s, v) => s.NoticeHidesFromCapture = v);
 
         // 剪贴板
         Number("ClipboardRetentionDays", s => s.ClipboardRetentionDays, (s, v) => s.ClipboardRetentionDays = v);

@@ -123,6 +123,10 @@ public static class SettingsSyncMap
                 : null));
         Flag("updateAutoCheck", "AutoCheckUpdates");
         Flag("panelSqueezeEntrance", "PanelSqueezeEntrance");
+        // 提示（PLAN-v29 G1，mac 0.10.5 a200851e：设置 › 通用「提示」，键照旧是 island… 那三个；「提示显示在」只在 Windows 之间，见 C 组）
+        Choice("islandNoticeLength", "NoticeLength", NoticeRules.Lengths);
+        Flag("islandHidesInFullScreen", "NoticeHidesInFullScreen");
+        Flag("islandHidesFromCapture", "NoticeHidesFromCapture");
 
         // 剪贴板
         Number("clipboardHistoryRetentionDays", "ClipboardRetentionDays");

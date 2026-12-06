@@ -118,6 +118,8 @@ internal sealed class ScreenshotSession
         try
         {
             // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
+            // 正露着、会被拍进去的提示先收起（PLAN-v29 G1：「截图、录屏时藏起来」关着时提示进得了截屏）
+            NoticeHost.HideForCapture();
             using (DesktopIcons.HideIfEnabled())
             {
                 screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);
@@ -590,6 +592,8 @@ internal sealed class ScreenshotSession
         try
         {
             // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
+            // 正露着、会被拍进去的提示先收起（PLAN-v29 G1：「截图、录屏时藏起来」关着时提示进得了截屏）
+            NoticeHost.HideForCapture();
             using (DesktopIcons.HideIfEnabled())
             {
                 screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);

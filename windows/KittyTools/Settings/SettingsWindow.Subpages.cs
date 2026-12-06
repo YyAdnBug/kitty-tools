@@ -66,20 +66,8 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>「高级」页头下面那一句（mac 规格 §5 各页「高级 页头」，换成这边的几行）。</summary>
-    private static string AdvancedSummary(string page) => page switch
-    {
-        "general" => "不常改的动效、提示和数据目录",
-        "clipboard" => "面板的样子和图片里的字",
-        "screenshot" => "文件格式、框选和识别的细节",
-        "record" => "帧率、画面上显示什么、录音怎么开始",
-        "translate" => "字号、换行和截图翻译",
-        "launcher" => "输入法、面板和使用记录",
-        _ => string.Empty,
-    };
-
-    /// <summary>「高级」的页头（推进去的那一页）。</summary>
-    private void AddAdvancedHeader(string page) => AddSubpageHeader(page, SettingsIndex.Advanced, AdvancedSummary(page));
+    /// <summary>「高级」的页头（推进去的那一页）：只有色块 + 「高级」，不再配一句（PLAN-v29 G10，mac 89a2c699 产品体检 L2：里面有什么一眼就看到）。</summary>
+    private void AddAdvancedHeader(string page) => AddSubpageHeader(page, SettingsIndex.Advanced, string.Empty);
 
     /// <summary>页面最后（按键行之后）一行「高级」：推进这一页的「高级」。功能关着也点得进去（里面变灰，管数据的照常）。</summary>
     private void AddAdvancedRow(string page)

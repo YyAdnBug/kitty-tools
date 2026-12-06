@@ -36,7 +36,7 @@ internal sealed partial class SettingsWindow
         var store = TranslateServiceStore.Instance;
         if (store is null)
         {
-            _content.Children.Add(Header("翻译", "翻成什么语言、用哪些服务、怎么弹出来"));
+            _content.Children.Add(Header("翻译"));
             _content.Children.Add(new TextBlock { Text = "翻译服务还没准备好。", Foreground = Theme.SecondaryText() });
             return;
         }
@@ -65,7 +65,7 @@ internal sealed partial class SettingsWindow
 
         Log.Info("settings.translate.build-start");
         var settings = SettingsService.Current;
-        _content.Children.Add(Header("翻译", "翻成什么语言、用哪些服务、怎么弹出来"));
+        _content.Children.Add(Header("翻译"));
         // 2026-10-29 布局对齐 mac：第一行「启用翻译」；历史的保留、导出清空和按键那几行功能关着也能用。
         AddFeatureToggle(Feature.Translate);
 
@@ -308,7 +308,7 @@ internal sealed partial class SettingsWindow
                 settings.TranslateScreenshotOverlay = isOn;
                 SettingsService.Save();
             }, "截图翻译和截图工具栏里的「翻译」都留在截图页里，可以接着标注、复制、保存；关着时在翻译浮窗里看，能对比几个服务、复制译文。"));
-        Anchor("translate.copyRecognized", AddToggle("截图翻译时复制识别出的原文", "识别出的原文放进剪贴板",
+        Anchor("translate.copyRecognized", AddToggle("截图翻译时复制识别出的原文", string.Empty,
             settings.TranslateCopyRecognized, isOn =>
             {
                 settings.TranslateCopyRecognized = isOn;

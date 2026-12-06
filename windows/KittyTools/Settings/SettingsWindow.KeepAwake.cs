@@ -26,7 +26,7 @@ internal sealed partial class SettingsWindow
     private void BuildKeepAwake()
     {
         _content.Children.Add(SettingsUi.BackButton("插件", "返回全部插件", () => BuildPage("plugins")));
-        _content.Children.Add(Header("保持唤醒", "不让电脑睡、不让屏幕熄"));
+        _content.Children.Add(Header("保持唤醒"));
         var settings = SettingsService.Current;
 
         _content.Children.Add(SettingsUi.Section("现在"));
@@ -210,23 +210,24 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void BuildPluginsPage()
     {
-        _content.Children.Add(Header("插件", "用得上的再添加；移除了，设置和数据也留着"));
+        _content.Children.Add(Header("插件"));
         _content.Children.Add(SettingsUi.Section("全部插件", null,
             "新装时插件都没添加；从旧版升级上来的，原来开着的照旧添加着。添加了才出现在托盘、主界面、快捷键和启动器里；移除就是关掉，设置和数据留着，再添加就回来。"));
         foreach (var plugin in Features.Plugins.OrderBy(plugin => Features.IsOn(plugin) ? 0 : 1))
         {
             var (permission, background) = Features.PluginFacts(plugin);
             var added = Features.IsOn(plugin);
+            var page = Features.Key(plugin);
             var button = new Button { Content = added ? "移除" : "添加" };
             AutomationProperties.SetName(button, (added ? "移除" : "添加") + "「" + Features.Title(plugin) + "」插件");
             button.Click += (_, _) =>
             {
                 Features.Set(plugin, !added);
                 RebuildSidebar();
-                BuildPage("plugins");
+                // 添加了直接打开它自己的设置页（PLAN-v29 G3，mac a200851e 产品体检 A4）；移除了留在全部插件
+                BuildPage(added ? "plugins" : page);
             };
             // 同 mac PluginCard：名字后「已添加」、授权和后台各占一行（REVIEW R96）；添加了的点卡进它那一页
-            var page = Features.Key(plugin);
             var card = SettingsUi.Card(
                 Features.Title(plugin),
                 Features.Blurb(plugin) + "\n授权　" + permission + "\n后台　" + background,

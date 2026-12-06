@@ -38,14 +38,6 @@ public static class FeedbackLink
             $"插件：{Ids(plugins)}");
     }
 
-    /// <summary>新建问题的地址（只有版本和系统，0.1.1 起的老写法；新的调用方用 IssueUrl）。</summary>
-    public static string Url(string appVersion, string architecture, string osName)
-    {
-        var title = $"[Windows {appVersion}] ";
-        var body = $"版本：Kitty Tools {appVersion}（Windows {architecture}）\n系统：{osName}\n\n遇到了什么：\n\n怎么能重现：\n";
-        return $"{NewIssue}?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";
-    }
-
     /// <summary>
     /// 新建问题的地址（mac feedbackURL）：标题「[Windows 版本] 」（闪退时后面接异常），正文是环境信息、（闪退的那一版和前几帧、
     /// 崩溃记录在哪）、两行要填的。网址超过 MaxUrlLength 时帧从后往前砍，砍光了照样给。

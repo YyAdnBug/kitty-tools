@@ -72,11 +72,14 @@ public static class SettingsSidebar
             ? showsOff || group.Pages.Contains(current)
             : group.Title is not { } title || !collapsed.Contains(title) || group.Pages.Contains(current));
 
-    /// <summary>新装默认开着的（mac Feature.core，PLAN-v16 §3 V4）：剪贴板、启动器、翻译、截图，PLAN-v29 C1 加了片段（功能键名）。</summary>
-    public static readonly IReadOnlySet<string> CoreFeatures = new HashSet<string> { "clipboard", "snippets", "launcher", "translate", "screenshot" };
+    /// <summary>
+    /// 新装默认开着的（mac Feature.core，PLAN-v16 §3 V4）：剪贴板、启动器、翻译、截图，PLAN-v29 C1 加了片段、G4 加了录制（mac 0.10.5 ed4e96ca
+    /// 产品体检 A5：关着时截图工具栏没有录屏钮、像是不能录屏）。功能键名。
+    /// </summary>
+    public static readonly IReadOnlySet<string> CoreFeatures = new HashSet<string> { "clipboard", "snippets", "launcher", "translate", "screenshot", "recording" };
 
     /// <summary>
-    /// 新装第一次启动把每个功能的开关明写进设置：常用的四个开、别的关；已经写了的不动（mac seedNewInstall）。
+    /// 新装第一次启动把每个功能的开关明写进设置：CoreFeatures 开、别的关；已经写了的不动（mac seedNewInstall）。
     /// 默认值本身不变（没存过 = 开），所以导入老电脑的文件、加入同步时没动过的开关不会被悄悄换成这台的默认。
     /// </summary>
     public static Dictionary<string, bool> SeedNewInstall(IEnumerable<string> featureKeys, IReadOnlyDictionary<string, bool>? stored)

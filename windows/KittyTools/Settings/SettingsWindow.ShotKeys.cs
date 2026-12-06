@@ -1,6 +1,8 @@
 // 设置 › 快捷键「截图时」两组（PLAN-v18 S3 / D4，mac HotkeysTab「截图时：标注工具 / 出图和操作」）：全局快捷键下面，只在截图框选和
-// 标注里有效、单个键也行。录制框和全局那几行共用一套（_recordingAction 带 shot: 前缀）；第二组底下「全部恢复默认」。
+// 标注里有效、单个键也行。录制框和全局那几行共用一套（_recordingAction 带 shot: 前缀）。
 // 截图功能关着时不列，录屏那一行跟着录制功能、截图翻译那一行跟着翻译功能。键的存法、能录什么在 Core ShotKeys。
+// 「全部恢复默认」管整页（PLAN-v29 G9，mac 3a78f6dd issue #67）：原来在第二组底下、只管截图时的键，删掉的全局键点了不回来；
+// 现在在「面板里的按键」那一组下面（截图关着也在），全局快捷键和截图时的键一起回到默认、当场重新注册，底部提示带「撤销」。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -42,14 +44,6 @@ internal sealed partial class SettingsWindow
             _content.Children.Add(ShotKeyRow(entry));
         }
 
-        var reset = new Button { Content = "全部恢复默认", IsEnabled = SettingsService.Current.ScreenshotKeys is { Count: > 0 } };
-        reset.Click += (_, _) =>
-        {
-            SettingsService.Current.ScreenshotKeys = null;
-            SettingsService.Save();
-            BuildPage("hotkeys");
-        };
-        _content.Children.Add(reset);
         _content.Children.Add(SettingsUi.Footnote(
             "Enter 复制、Esc 退出、Backspace / Delete 删除标注、方向键微调、Ctrl+D 复制标注、Ctrl+= / Ctrl+- 换字号固定不改。截图工具栏上右键一颗钮也能改它的键。"));
     }
@@ -107,6 +101,80 @@ internal sealed partial class SettingsWindow
         var card = SettingsUi.Card(entry.Title, string.Empty, recorder, leading: KindTile.Create("capture", ShotKeyGlyph(entry), 20));
         _hotKeyCards[action] = card;
         return card;
+    }
+
+    /// <summary>
+    /// 快捷键页的「全部恢复默认」（PLAN-v29 G9）：全局快捷键（关着的功能、没添加的插件的也算：留着的话可能占着别的动作的默认键）和截图时的键
+    /// 全部回到默认、当场重新注册；底部提示「已恢复默认 · N 个快捷键」带「撤销」——只放回现在还是默认的（恢复之后又录的、同步落下的不盖，同 mac）。
+    /// 一个都没改过时灰着。启动器命令的快捷键不归它（在 启动器 › 命令和别名 里，同 mac）。
+    /// </summary>
+    private void AddResetAllHotKeys()
+    {
+        var settings = SettingsService.Current;
+        var button = new Button
+        {
+            Content = "全部恢复默认",
+            IsEnabled = ChangedHotKeys(settings).Count > 0 || settings.ScreenshotKeys is { Count: > 0 },
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "快捷键全部恢复默认");
+        button.Click += (_, _) => ResetAllHotKeys();
+        _content.Children.Add(button);
+    }
+
+    /// <summary>和默认不一样的全局快捷键（动作 → 现在的键，清除了的是 0）。</summary>
+    private static List<(string Action, HotKeyBinding Binding)> ChangedHotKeys(Settings settings)
+        => SettingsDefaults.DefaultHotKeys
+            .Select(definition => (definition.Action, Binding: SettingsDefaults.BindingFor(settings, definition.Action),
+                Default: new HotKeyBinding(definition.VirtualKey, definition.Modifiers)))
+            .Where(entry => entry.Binding != entry.Default)
+            .Select(entry => (entry.Action, entry.Binding))
+            .ToList();
+
+    private void ResetAllHotKeys()
+    {
+        var settings = SettingsService.Current;
+        var globals = ChangedHotKeys(settings);
+        var shots = settings.ScreenshotKeys is { } stored ? new Dictionary<string, string>(stored) : new Dictionary<string, string>();
+        var count = globals.Count + shots.Count;
+        if (count == 0)
+        {
+            return;
+        }
+
+        settings.HotKeys.Clear();
+        SettingsDefaults.Apply(settings);
+        settings.ScreenshotKeys = null;
+        SaveHotKeys($"settings.hotkeys-reset keys={count}");
+        NoticeHost.Show("已恢复默认", $"{count} 个快捷键", NoticeTone.Normal, new NoticeAction("撤销", () =>
+        {
+            foreach (var (action, binding) in globals)
+            {
+                if (SettingsDefaults.Find(action) is { } definition &&
+                    SettingsDefaults.BindingFor(settings, action) == new HotKeyBinding(definition.VirtualKey, definition.Modifiers))
+                {
+                    SettingsDefaults.SetBinding(settings, action, binding);
+                }
+            }
+
+            foreach (var (id, text) in shots)
+            {
+                settings.ScreenshotKeys ??= new Dictionary<string, string>();
+                settings.ScreenshotKeys.TryAdd(id, text);
+            }
+
+            SaveHotKeys($"settings.hotkeys-reset-undo keys={count}");
+        }));
+    }
+
+    /// <summary>存下、按新的键重新注册，开着快捷键页就重画。</summary>
+    private void SaveHotKeys(string log)
+    {
+        SettingsService.Save();
+        ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
+        Log.Info(log);
+        RebuildIfShowing("hotkeys", null);
     }
 
     /// <summary>设置页那一行的符号（和截图工具栏上的钮一样）。</summary>

@@ -1,7 +1,11 @@
 // 崩溃记录（PLAN-v6 第 7 批）：三个入口（Application / AppDomain / TaskScheduler）都写 logs\crash-<时间>.log；
 // 只写版本、系统版本、异常类型 / 堆栈，不写剪贴板、原文、URL、请求头、密钥。
-// 下次启动发现有新的崩溃记录，弹一次轻提示。
+// 下次启动发现有新的崩溃记录，问一次「上次意外退出了」+「反馈」（PLAN-v29 G6，mac 0.10.5 e772f475 产品体检 P2）：点了在资源管理器里
+// 选中那份记录（附不附用户定），再打开新建问题的页面，预填环境信息、异常和调用栈前 10 帧（Core CrashLogText 读回来、FeedbackLink.IssueUrl 拼）。
+// 不自动上传。message 写在最后、不进反馈页（可能带路径、用户的字）。
+using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.UI.Dispatching;
 
 namespace KittyTools;
 
@@ -10,6 +14,9 @@ internal static class CrashLog
     private static readonly object Gate = new();
     private static DateTime _lastSeen;
 
+    /// <summary>启动后晚一点再问（拿着它：局部的计时器没到点就可能被回收）。</summary>
+    private static DispatcherQueueTimer? _offerTimer;
+
     public static void Record(string stage, Exception? exception)
     {
         try
@@ -17,22 +24,27 @@ internal static class CrashLog
             Directory.CreateDirectory(Paths.LogsDirectory);
             var path = Path.Combine(
                 Paths.LogsDirectory, $"crash-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+            // 后台任务没人接的异常包在 AggregateException 里、它自己没有调用栈：记里面那一个（PLAN-v29 G6，反馈页要看得到前几帧）
+            var shown = exception is AggregateException aggregate && aggregate.Flatten().InnerExceptions.FirstOrDefault() is { } inner
+                ? inner
+                : exception;
+            // 读回来的格式见 Core CrashLogText：exception、version 各一行，stack: 后面是调用栈，message: 放最后
             var text = $"""
                 time: {DateTime.Now:O}
                 stage: {stage}
-                version: {typeof(CrashLog).Assembly.GetName().Version}
+                version: {FeedbackInfo.Version}
                 os: {Environment.OSVersion.VersionString}
-                exception: {exception?.GetType().FullName ?? "(null)"}
-                message: {exception?.Message}
+                exception: {shown?.GetType().FullName ?? "(null)"}
                 stack:
-                {exception?.StackTrace}
+                {shown?.StackTrace}
+                message: {shown?.Message}
                 """;
             lock (Gate)
             {
                 File.WriteAllText(path, text, System.Text.Encoding.UTF8);
             }
 
-            Log.Error($"crash.recorded {stage} {exception?.GetType().Name}");
+            Log.Error($"crash.recorded {stage} {shown?.GetType().Name}");
         }
         catch
         {
@@ -40,7 +52,7 @@ internal static class CrashLog
         }
     }
 
-    /// <summary>启动时检查：比上次看到的新崩溃就提示一次（标记存在 logs\crash-seen 里）。</summary>
+    /// <summary>启动时检查：比上次看到的新崩溃就问一次（标记存在 logs\crash-seen 里）。只在 UI 线程调。</summary>
     public static void CheckOnStartup()
     {
         try
@@ -60,8 +72,24 @@ internal static class CrashLog
             }
 
             File.WriteAllText(seenPath, DateTime.Now.ToString("O"), System.Text.Encoding.UTF8);
-            NoticeHost.Show(
-                "上次意外退出了", "记录在 logs 文件夹（crash-*.log）", NoticeTone.Warning);
+            var crash = CrashLogText.Parse(File.ReadAllText(latest.FullName));
+            // 晚 8 秒再问（同 mac）：错开启动时「已更新到」那条，也不挡启动
+            var queue = DispatcherQueue.GetForCurrentThread();
+            if (queue is null)
+            {
+                Offer(latest.FullName, crash);
+                return;
+            }
+
+            _offerTimer = queue.CreateTimer();
+            _offerTimer.Interval = TimeSpan.FromSeconds(8);
+            _offerTimer.IsRepeating = false;
+            _offerTimer.Tick += (_, _) =>
+            {
+                _offerTimer = null;
+                Offer(latest.FullName, crash);
+            };
+            _offerTimer.Start();
         }
         catch (Exception ex)
         {
@@ -69,20 +97,15 @@ internal static class CrashLog
         }
     }
 
-    private static void OpenFolder(string folder)
+    /// <summary>「上次意外退出了」+「反馈」：先在资源管理器里选中那份记录，再打开预填好的新建问题页面（浏览器在最前）。</summary>
+    private static void Offer(string path, FeedbackLink.Crash? crash)
     {
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        NoticeHost.Show("上次意外退出了", string.Empty, NoticeTone.Warning,
+            new NoticeAction("反馈", () =>
             {
-                FileName = "explorer.exe",
-                Arguments = "\"" + folder + "\"",
-                UseShellExecute = true,
-            });
-        }
-        catch
-        {
-            // 打不开就算了。
-        }
+                NoticeActions.RevealInExplorer(path);
+                LauncherOpeners.Start(FeedbackInfo.IssueUrl(crash));
+                Log.Info($"crash.feedback frames={crash?.Frames.Count ?? 0}");
+            }, Opens: true));
     }
 }

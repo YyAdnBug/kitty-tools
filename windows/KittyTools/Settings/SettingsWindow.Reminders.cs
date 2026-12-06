@@ -24,7 +24,7 @@ internal sealed partial class SettingsWindow
 
     private void BuildReminders()
     {
-        _content.Children.Add(Header("提醒", "到点提醒你，时间和方式你来定"));
+        _content.Children.Add(Header("提醒"));
         AddFeatureToggle(Feature.Reminders);
         var settings = SettingsService.Current;
         var reminders = Reminders.Load(settings.Reminders);

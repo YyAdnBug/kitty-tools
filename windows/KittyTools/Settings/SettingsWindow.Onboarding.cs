@@ -1,11 +1,12 @@
 // 首次打开的欢迎引导（MAC-DIFF「三屏欢迎引导」，照 mac Settings/OnboardingView.swift，N14）：盖在设置窗上的对话框，三屏，
 // 只有一个主按钮（继续 / 开始使用），Esc 关。
 // 第一屏：App 图标 + 大标题 + 全部功能两列（家族色块 + 名字 + 说明，就是 设置 › 通用 › 功能 那一份，加了功能这里自己跟上）；
-//   PLAN-v16 G2（mac d80c09b5）：每个功能一个勾选框，就是功能开关、立即生效（新装只勾着剪贴板、启动器、翻译、截图）；
+//   PLAN-v16 G2（mac d80c09b5）：每个功能一个勾选框，就是功能开关、立即生效（新装只勾着剪贴板、片段、启动器、翻译、截图、录制）；
 // 第二屏：它住在托盘里（mac 这一屏是两项授权；Windows 上截图、粘贴回原程序都不用授权，换成托盘在哪）；
 // 第三屏「按一下试试」：主要的全局快捷键一行一个（关着的功能、没设键的不列），真按下的那一行打勾（热键照常执行，面板照样弹出）；
 // 底下「登录时自动打开」：首次默认勾，安装程序装的照安装时选的（R37），重看时跟着现在的状态；点「开始使用」时勾着才去开，
 // 没勾不去关（用户可能早就在通用页开了，同 mac）。关于页「重看欢迎引导」再打开它。
+// PLAN-v29 G2（mac 0.10.5 a200851e 产品体检 A1）：每屏标题下只留一句；第三屏底下的两行小字去掉。
 // 和 mac 不一样（MAC-DIFF.md）：对话框是系统的底色，不是奶油底；换屏不滑动。
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -162,7 +163,7 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>大标题（26）+ 一两句说明，居中（mac Heading）。</summary>
+    /// <summary>大标题（26）+ 一句说明，居中（mac Heading）。</summary>
     private static StackPanel OnboardingHeading(string title, string subtitle)
     {
         var heading = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
@@ -193,16 +194,6 @@ internal sealed partial class SettingsWindow
         Child = child,
     };
 
-    private static TextBlock OnboardingCaption(string text) => new()
-    {
-        Text = text,
-        FontSize = 12,
-        Foreground = Theme.SecondaryText(),
-        TextAlignment = TextAlignment.Center,
-        TextWrapping = TextWrapping.Wrap,
-        HorizontalAlignment = HorizontalAlignment.Center,
-    };
-
     /// <summary>第一屏：图标、标题、全部功能两列。</summary>
     private UIElement OnboardingWelcome()
     {
@@ -212,7 +203,7 @@ internal sealed partial class SettingsWindow
         panel.Children.Add(icon);
         panel.Children.Add(OnboardingHeading(
             "欢迎使用 Kitty Tools",
-            "这些小工具都住在托盘里，用快捷键随叫随到。\n勾上要用的，以后在 设置 › 通用 › 功能 里随时改。"));
+            "这些小工具都住在托盘里，用快捷键随叫随到"));
 
         var grid = new Grid { ColumnSpacing = 16, RowSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -277,12 +268,7 @@ internal sealed partial class SettingsWindow
         panel.Children.Add(tile);
         panel.Children.Add(OnboardingHeading(
             "它住在托盘里",
-            "Windows 11 默认把新图标收进任务栏右下角的「^」里。\n点开「^」找到 Kitty Tools，可以把它拖到任务栏上；点它看全部功能。"));
-        // 只问勾上的功能要的（PLAN-v16 G2）：Windows 只有录音要麦克风，没勾录制就不提
-        if (Features.IsOn(Feature.Recording))
-        {
-            panel.Children.Add(OnboardingCaption("麦克风这类授权等用到时再问；以后都在 设置 › 通用 › 权限 里"));
-        }
+            "点任务栏右下角的「^」找到它，能拖到任务栏上常驻"));
         return panel;
     }
 
@@ -290,8 +276,7 @@ internal sealed partial class SettingsWindow
     private static UIElement OnboardingTry(Dictionary<string, FontIcon> checks, CheckBox autostart)
     {
         var panel = new StackPanel { Spacing = 14, Padding = new Thickness(0, 8, 0, 0) };
-        var heading = OnboardingHeading(
-            "按一下试试", "在任何程序里按下这些键，对应的功能就会出来。\n现在按一下，按过的会打勾。");
+        var heading = OnboardingHeading("按一下试试", "在任何程序里按下这些键，对应的功能就会出来");
         panel.Children.Add(heading);
 
         var rows = new StackPanel { Spacing = 10 };
@@ -340,13 +325,12 @@ internal sealed partial class SettingsWindow
         {
             // 一行都列不出（一个功能都没勾，或勾的功能没有默认键）：换成「都准备好了」（同 mac TryScreen，REVIEW R94）
             panel.Children[panel.Children.IndexOf(heading)] = OnboardingHeading("都准备好了", Features.Listed.Any(Features.IsOn)
-                ? "勾上的功能没有默认快捷键：点托盘图标就能用，\n想用键叫出来到 设置 › 快捷键 里设一个。"
-                : "一个功能都没勾。以后用得上，到 设置 › 通用 › 功能 里打开。");
+                ? "点托盘图标就能用；快捷键到 设置 › 快捷键 里设"
+                : "以后用得上，到 设置 › 通用 › 功能 里打开");
         }
 
         autostart.HorizontalAlignment = HorizontalAlignment.Center;
         panel.Children.Add(autostart);
-        panel.Children.Add(OnboardingCaption("提示从屏幕底部正中冒出来（任务栏上方）\n换键、看面板里的按键：设置 › 快捷键"));
         return panel;
     }
 }
