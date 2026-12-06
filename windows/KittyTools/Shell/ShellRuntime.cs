@@ -22,6 +22,9 @@ internal sealed class ShellRuntime
     private string? _featureSignature;
     private bool? _autoCheck;
 
+    /// <summary>上次照着办的「抢先体验」（PLAN-v35 D5）：存设置后比它看拨没拨。</summary>
+    private bool _earlyAccess;
+
     /// <summary>剪贴板面板上次按哪两个开关呼出的样子（PLAN-v29 C1）：两个开关有一个变了就收起面板。</summary>
     private ClipPanelMode _clipMode;
 
@@ -208,6 +211,7 @@ internal sealed class ShellRuntime
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         UpdateService.Initialize(dispatcher!);
         _autoCheck = SettingsService.Current.AutoCheckUpdates;
+        _earlyAccess = SettingsService.Current.UpdateEarlyAccess;
         UpdateService.Configure(SettingsService.Current.AutoCheckUpdates);
         // 第二次启动：打开主界面（PLAN-v10 §5，以前是打开设置）。
         SingleInstance.StartServer(() =>
@@ -1566,6 +1570,12 @@ internal sealed class ShellRuntime
                 return;
             }
 
+            // 指针停在晾衣绳的一张卡上时临时挂的 Ctrl+C / Ctrl+S / Esc（PLAN-v35 D4）
+            if (Clothesline.HandleKey((int)wParam.Value))
+            {
+                return;
+            }
+
             // 延时截图倒数期间 Esc 取消（PLAN-v26 S2）。
             if (DelayedShot.Active && (int)wParam.Value == DelayedShot.EscapeId)
             {
@@ -1724,6 +1734,9 @@ internal sealed class ShellRuntime
             case HotKeyActions.ShotHistory:
                 ShotHistoryWindow.ShowWindow();
                 break;
+            case HotKeyActions.Clothesline:
+                Clothesline.Toggle();
+                break;
             case HotKeyActions.TranslateReplace:
                 TranslateHost.TranslateAndReplace();
                 break;
@@ -1824,6 +1837,13 @@ internal sealed class ShellRuntime
         {
             _autoCheck = SettingsService.Current.AutoCheckUpdates;
             UpdateService.Configure(SettingsService.Current.AutoCheckUpdates);
+        }
+
+        // 抢先体验拨了（设置页、同步、导入，PLAN-v35 D5）：手上的预发布按新口径收起、再查一次
+        if (_earlyAccess != SettingsService.Current.UpdateEarlyAccess)
+        {
+            _earlyAccess = SettingsService.Current.UpdateEarlyAccess;
+            UpdateService.EarlyAccessChanged(_earlyAccess);
         }
 
         // REVIEW R44：外观、强调色真的变了，才换强调色资源、重建设置页；别的保存（每次截图记上次区域、

@@ -328,7 +328,7 @@ public static class SettingsIndex
         Row("screenshot.saveFolder", null, "快速保存到", "保存,存储,目录,文件夹");
         Row("screenshot.copyAs", null, "截图拷贝为", "拷贝,复制,文件,PNG,对拷线,远程", "ScreenshotCopyAs");
         Row("screenshot.corners", null, "截图圆角", "圆角,直角", "ScreenshotCornerRadius");
-        Row("screenshot.placement", null, "截完图放哪", "缩略图,角落", "ShotPlacement");
+        Row("screenshot.placement", null, "截完图放哪", "缩略图,角落,晾衣绳", "ShotPlacement");
         Row("screenshot.shutter", null, "截图时播放快门声", "快门,声音", "ScreenshotShutterSound");
         Row("screenshot.history", "history", "保留截图历史", "历史", "ShotHistory");
         Row("screenshot.historyDays", "history", "保留", "天数,保留多久", "ShotHistoryDays");
@@ -413,6 +413,8 @@ public static class SettingsIndex
         Row("hotkeys.blocked", null, "在这些应用里停用", "停用,屏蔽,不响应,游戏,全屏");
         Row("about.autoCheck", null, "自动检查更新", "更新", "AutoCheckUpdates");
         Row("about.installOnQuit", null, "在后台下载新版本，退出时安装", "更新,下载", "UpdateInstallOnQuit");
+        // 抢先体验（PLAN-v35 D5，id 和关键词同 mac SettingsIndex.aboutEarlyAccess）
+        Row("about.earlyAccess", null, "抢先体验", "更新,预发布,测试版,beta", "UpdateEarlyAccess");
 
         return items;
     }

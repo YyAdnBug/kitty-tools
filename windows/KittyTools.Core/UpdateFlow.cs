@@ -123,7 +123,9 @@ public static class UpdateFlow
 
             step = UpdateStep.Version;
             var stagedVersion = readVersion(Path.Combine(entry, "KittyTools.exe"));
-            if (stagedVersion is null || stagedVersion.ToString(3) != plan.Version)
+            // 预发布（PLAN-v35 D5，0.7.0-beta.1）的程序集版本只有「-」前面那一段，按它核
+            // ponytail: 同一个核心号的两个预发布（beta.1 / beta.2）这里分不出来；包和 release 的对应靠 sha256，要分就读 ProductVersion 整串比
+            if (stagedVersion is null || stagedVersion.ToString(3) != UpdateReleases.CoreOf(plan.Version))
             {
                 return UpdateFlowResult.Failed(
                     UpdateStep.Version,

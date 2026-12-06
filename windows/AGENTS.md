@@ -75,6 +75,8 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
     你们编译、单测、真机核验（低级鼠标钩子、WMI / DDC/CI 调亮度、`Windows.Devices.Radios`），交接在 `REVIEW.md`「PLAN-v31」（R136–R141），手测 2430–2479，进 0.6.0。
 34. `PLAN-v34.md`（顶部胶囊的活动：录屏录音计时、一小时内的提醒倒数、正在播放，只在提示在顶部时挂；2026-12-06 拍板页 D3「全部按推荐」）：**审查方在 Mac 上写的、没编译**，
     你们编译、单测、真机核验（系统媒体会话 `Windows.Media.Control`、提示窗口里换胶囊 / 卡片），交接在 `REVIEW.md`「PLAN-v34」（R154–R158），手测 2570–2609，进 0.6.0。
+35. `PLAN-v35.md`（晾衣绳：「截完图放哪」第三档，截完的图挂在屏幕顶上一排；抢先体验：关于页一个开关，也收 windows-v* 的预发布；2026-12-06 用户在拍板页选 D4 D5「全部按推荐」）：
+    **审查方在 Mac 上写的、没编译**，你们编译、单测、真机核验，交接在 `REVIEW.md`「PLAN-v35」（R160–R165），手测 2610–2639，进 0.6.0。
 
 `PLAN.md` 是第一版的规格，后面几版没提到的地方照它。
 
@@ -117,6 +119,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 - **版本号从 0.1.0 重新算（2026-10-27 用户定）**：之前的 0.1.0–0.7.0 都是内部版本、一个都没发过，更新日志已经合成对外的第一版 0.1.0。主打剪贴板、截图、翻译；启动器和录屏原定这一版默认关，2026-10-29 PLAN-v10 D2 改成默认开（冒烟过不了的那个再改回关）。之后的方案照这个往下排：PLAN-v9 做完是 0.2.0。各 PLAN 里写的 0.2.0–0.8.0 是旧的编号，只当历史看。
 - 每一版的最后一批：改 `Directory.Build.props` 的版本号，在 `KittyTools/Resources/changelog.json` 加这一版的条目（type 只用 feat / fix / perf / ui），跑 `build-release.ps1` 把 x64 / ARM64 的 zip 和 `.sha256` 准备好，报告里写产物路径。
 - **发版前对着真 GitHub 验一次更新的下载**（2026-10-30 起；当时发的 0.1.0 / 0.1.1 的 App 内更新一点就失败，只有真地址才碰得到。那两个 release 用户让删了，修好后重发了 0.1.0）：用新打的包跑 `KittyTools.exe --update-live=<已经发出去的上一版>`，退出码 0、`%TEMP%\kitty-update-live\report.txt` 写着 ok 才算过（`App/UpdateLive.cs`）。
+- **预发布**（抢先体验，PLAN-v35 D5）：想先给一部分人试的版本发成 GitHub 的预发布（`windows-v0.7.0-beta.1`、`--prerelease`），**不传** `windows-update.json`；做法在 `build-release.ps1` 文件头。
 - **不发布**。发布由用户决定；发布时一律 `--latest=false`（mac 版的更新检查只认 latest 且只认 `macos-v*`，Windows 版成了 latest，mac 用户就收不到更新了）。
 
 ### 现状文档 `STATUS.md`

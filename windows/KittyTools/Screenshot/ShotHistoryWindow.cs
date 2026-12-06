@@ -255,6 +255,33 @@ internal sealed partial class ShotHistoryWindow : Window
         _current.Activate();
     }
 
+    /// <summary>
+    /// 打开历史窗口、在那里问「删不删这一条」（晾衣绳卡片上的「从历史里删掉…」，PLAN-v35 D4，mac actions.forget = showShotHistory(deleting:)）：
+    /// 照历史的规矩问一次。窗口刚建、内容还没载入时等载入了再问（确认框要窗口的 XamlRoot）。
+    /// </summary>
+    public static void ShowWindow(string forgetId)
+    {
+        ShowWindow();
+        if (_current is not { } window || window._history.Find(forgetId) is not { } item)
+        {
+            return;
+        }
+
+        if (window._root.XamlRoot is not null)
+        {
+            _ = window.ForgetAsync(item);
+            return;
+        }
+
+        RoutedEventHandler? loaded = null;
+        loaded = (_, _) =>
+        {
+            window._root.Loaded -= loaded;
+            _ = window.ForgetAsync(item);
+        };
+        window._root.Loaded += loaded;
+    }
+
     /// <summary>--ui-snapshots：开一扇不激活的（左上角，按当前外观新建；出完图由自检关掉）。</summary>
     internal static Window? OpenForProbe()
     {
@@ -770,7 +797,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
     /// <summary>双击：截图的改标注（截图遮罩里接着改，改完回写这一条）；录制的用默认程序打开。</summary>
     /// <summary>历史里的录屏转 GIF / 压缩（同角落卡、托盘那两项；进度和结果在轻提示里）。</summary>
-    private static void ConvertRecording(ShotItem item, bool gif)
+    internal static void ConvertRecording(ShotItem item, bool gif)
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
         {
@@ -781,7 +808,7 @@ internal sealed partial class ShotHistoryWindow : Window
         _ = gif ? GifService.ConvertAsync(file) : CompressionService.CompressAsync(file);
     }
 
-    private void Open(ShotItem item)
+    internal static void Open(ShotItem item)
     {
         if (!ShotHistoryRules.IsRecording(item.Kind))
         {
@@ -809,7 +836,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    private static byte[]? Output(ShotItem item)
+    internal static byte[]? Output(ShotItem item)
     {
         var png = ShotHistory.ReadOutput(item.Id);
         if (png is null)
@@ -820,7 +847,7 @@ internal sealed partial class ShotHistoryWindow : Window
         return png;
     }
 
-    private static async Task CopyAsync(ShotItem item)
+    internal static async Task CopyAsync(ShotItem item)
     {
         if (Output(item) is not { } png)
         {
@@ -833,7 +860,7 @@ internal sealed partial class ShotHistoryWindow : Window
             png, item.PixelWidth, item.PixelHeight, source: "截图历史", existingFile: file, scale: item.Scale);
     }
 
-    private static void CopyFile(ShotItem item)
+    internal static void CopyFile(ShotItem item)
     {
         if (!ShotHistory.FileExists(item) || item.FilePath is not { } path)
         {
@@ -917,7 +944,7 @@ internal sealed partial class ShotHistoryWindow : Window
     /// 钉回当初框的那一块；没有位置的（长截图）、当初那块屏已经不在了的，钉在鼠标所在屏中间，超过八成等比缩小
     /// （第四轮体检 E3：以前那块屏拔掉后钉到看不见的地方）。
     /// </summary>
-    private void Pin(ShotItem item)
+    internal static void Pin(ShotItem item)
     {
         if (Output(item) is not { } png)
         {
@@ -929,10 +956,10 @@ internal sealed partial class ShotHistoryWindow : Window
             ? frame
             : Centered(item.PixelWidth, item.PixelHeight);
         PinHost.Show(png, bounds);
-        _history.MarkPinned(item.Id);
+        ShotHistory.Instance?.MarkPinned(item.Id);
     }
 
-    private static PixelBounds Centered(int width, int height)
+    internal static PixelBounds Centered(int width, int height)
     {
         var work = Displays.AtCursor().Work;
         var ratio = Math.Min(1, Math.Min(work.Width * 0.8 / Math.Max(1, width), work.Height * 0.8 / Math.Max(1, height)));
@@ -990,7 +1017,7 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    private static void Reveal(ShotItem item)
+    internal static void Reveal(ShotItem item)
     {
         if ((item.FilePath ?? item.SavedPath) is not { Length: > 0 } path)
         {
@@ -1205,7 +1232,7 @@ internal sealed partial class ShotHistoryWindow : Window
     /// 别的把成品 PNG（原图 + 标注）按设置存成 PNG / JPG、按 100% 缩（PLAN-v29 S5，缩放用条目记的）写一份到临时文件夹
     /// （history\&lt;编号&gt;\&lt;格式&gt;），写过、又没改过标注的直接用。没有返回 null。
     /// </summary>
-    private static async Task<string?> DragFileAsync(ShotItem item)
+    internal static async Task<string?> DragFileAsync(ShotItem item)
     {
         if (ShotHistoryRules.IsRecording(item.Kind))
         {
@@ -1323,7 +1350,7 @@ internal sealed partial class ShotHistoryWindow : Window
     }
 
     /// <summary>好几张一起存：一条条存到截图文件夹，最后只说一句（同 mac saveMany）；录制的本来就是文件，跳过。</summary>
-    private async Task SaveManyAsync(List<ShotItem> items)
+    internal static async Task SaveManyAsync(List<ShotItem> items)
     {
         string? last = null;
         var saved = 0;
@@ -1335,7 +1362,7 @@ internal sealed partial class ShotHistoryWindow : Window
                 continue;
             }
 
-            _history.MarkSaved(item.Id, path);
+            ShotHistory.Instance?.MarkSaved(item.Id, path);
             last = path;
             saved++;
         }

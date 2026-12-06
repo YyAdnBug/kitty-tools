@@ -1665,7 +1665,8 @@ internal sealed partial class SettingsWindow : Window
         }
 
         foreach (var warning in ImportReview.Warnings(
-                     archive, settings.ClipboardRetentionDays, settings.ClipboardBlockSensitive, settings.ClipboardExcludedApps))
+                     archive, settings.ClipboardRetentionDays, settings.ClipboardBlockSensitive, settings.ClipboardExcludedApps,
+                     settings.UpdateEarlyAccess))
         {
             panel.Children.Add(new TextBlock
             {
@@ -3439,10 +3440,30 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.ScreenshotCornerRadius = radii[index];
                 SettingsService.Save();
             }, "四角透明；单击截整扇窗口时跟着窗口自己的圆角。"));
-        // 截完图放哪（PLAN-v9 S7）：角落缩略图 / 都不要（mac 还有晾衣绳，Windows 不做）。
-        var placements = new[] { "card", "none" };
+        // 截完图放哪（PLAN-v9 S7；PLAN-v35 D4 加了晾衣绳，同 mac 三选一、同序）
+        var placements = new[] { "card", "clothesline", "none" };
         Border? placementCard = null;
-        placementCard = Anchor("screenshot.placement", AddCombo("截完图放哪", PlacementNote(SettingsService.Current.ShotPlacement), new[] { "角落的缩略图", "都不要" },
+        // 晾衣绳挂的是截图历史里的条目：历史关着时说一声，旁边一个链接推进去打开（mac 同一句；设置改版起历史在子页里）
+        var historyOff = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(16, 2, 16, 6),
+        };
+        historyOff.Children.Add(new TextBlock
+        {
+            Text = "晾衣绳挂的是截图历史，先打开截图历史",
+            FontSize = 12,
+            Foreground = Theme.Caution(),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var openHistory = new HyperlinkButton { Content = "去打开", Padding = new Thickness(2, 0, 2, 0), FontSize = 12 };
+        openHistory.Click += (_, _) => OpenSubpage("screenshot", "history");
+        historyOff.Children.Add(openHistory);
+        void ShowHistoryOff(string placement)
+            => historyOff.Visibility = placement == "clothesline" && !SettingsService.Current.ShotHistory ? Visibility.Visible : Visibility.Collapsed;
+        placementCard = Anchor("screenshot.placement", AddCombo("截完图放哪", PlacementNote(SettingsService.Current.ShotPlacement),
+            new[] { "角落的缩略图", "挂到晾衣绳上", "都不要" },
             Math.Max(0, Array.IndexOf(placements, SettingsService.Current.ShotPlacement)),
             index =>
             {
@@ -3452,9 +3473,18 @@ internal sealed partial class SettingsWindow : Window
                 {
                     SettingsUi.SetDescription(placementCard, PlacementNote(placements[index]));
                 }
-            }, "角落的缩略图可以拖出、钉图、存储；选「都不要」后截完不出缩略图，仍然进截图历史。"));
 
-        static string PlacementNote(string placement) => placement == "none" ? "截完不出缩略图，照样进历史" : "角落留一张缩略图";
+                ShowHistoryOff(placements[index]);
+            }, "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到屏幕最上沿它就出来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。"));
+        ShowHistoryOff(SettingsService.Current.ShotPlacement);
+        _content.Children.Add(historyOff);
+
+        static string PlacementNote(string placement) => placement switch
+        {
+            "none" => "截完不出缩略图，照样进历史",
+            "clothesline" => "挂到屏幕顶上那一排，最多 8 张",
+            _ => "角落留一张缩略图",
+        };
 
         // 快门声（PLAN-v9 S6）：右边先是「试听」，再是开关。
         var shutter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
@@ -4010,6 +4040,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 HotKeyActions.Screenshot, HotKeyActions.ScreenshotLast, HotKeyActions.DelayedScreenshot, HotKeyActions.Ocr, HotKeyActions.Record,
                 HotKeyActions.Audio, HotKeyActions.RecordPause, HotKeyActions.PinClipboard, HotKeyActions.ShotHistory,
+                HotKeyActions.Clothesline,
             }),
             // 便签（PLAN-v13）：三项同名同序（同 mac 那一节、托盘、速查表）。
             ("便签", new List<string>
@@ -4513,7 +4544,8 @@ internal sealed partial class SettingsWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = new TextBlock
             {
-                Text = $"版本 {version}",
+                // 预发布带着「-beta.1」（PLAN-v35 D5；更新日志那条时间线照旧按三段的版本号认「这一版」）
+                Text = $"版本 {UpdateService.CurrentVersion()}",
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.Medium,
                 Foreground = ink,
@@ -4555,6 +4587,30 @@ internal sealed partial class SettingsWindow : Window
         };
         hero.Children.Add(Anchor("about.autoCheck", autoCheck));
         hero.Children.Add(Anchor("about.installOnQuit", installOnQuit));
+        // 抢先体验（PLAN-v35 D5，mac e772f475 产品体检 P1）：也认预发布。拨了之后的收起、重查在 UpdateService.EarlyAccessChanged
+        // （ShellRuntime 存设置后看到它变了才调，同步、导入改的也走那里）。副标题同 mac：标题下面一行小一档、淡一档的字
+        var earlyLabel = new StackPanel();
+        earlyLabel.Children.Add(new TextBlock { Text = "抢先体验" });
+        earlyLabel.Children.Add(new TextBlock
+        {
+            Text = "先收到还没正式发布的版本",
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            Foreground = Theme.TertiaryText(),
+        });
+        var earlyAccess = new CheckBox
+        {
+            Content = earlyLabel,
+            IsChecked = SettingsService.Current.UpdateEarlyAccess,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = Theme.SecondaryText(),
+        };
+        AutomationProperties.SetName(earlyAccess, "抢先体验：先收到还没正式发布的版本");
+        earlyAccess.Click += (_, _) =>
+        {
+            SettingsService.Current.UpdateEarlyAccess = earlyAccess.IsChecked == true;
+            SettingsService.Save();
+        };
+        hero.Children.Add(Anchor("about.earlyAccess", earlyAccess));
         var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center };
         var releases = new HyperlinkButton { Content = "打开发布页" };
         releases.Click += (_, _) => LauncherOpeners.Start(ReleasesPage);
@@ -5199,6 +5255,7 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.Ocr => FeatureIcons.ScreenshotText,
             HotKeyActions.Record => FeatureIcons.Record,
             HotKeyActions.ShotHistory => FeatureIcons.ScreenshotHistory,
+            HotKeyActions.Clothesline => FeatureIcons.Clothesline,
             HotKeyActions.TranslateReplace => FeatureIcons.TranslateReplace,
             HotKeyActions.Audio => FeatureIcons.RecordAudio,
             HotKeyActions.RecordPause => FeatureIcons.Record,

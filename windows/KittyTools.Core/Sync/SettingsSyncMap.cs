@@ -122,6 +122,8 @@ public static class SettingsSyncMap
                 ? value
                 : null));
         Flag("updateAutoCheck", "AutoCheckUpdates");
+        // 抢先体验（PLAN-v35 D5，mac e772f475 注册了默认值、跟着同步走）
+        Flag("updateEarlyAccess", "UpdateEarlyAccess");
         Flag("panelSqueezeEntrance", "PanelSqueezeEntrance");
         // 提示（PLAN-v29 G1，mac 0.10.5 a200851e：设置 › 通用「提示」，键照旧是 island… 那三个；「提示显示在」只在 Windows 之间，见 C 组）
         Choice("islandNoticeLength", "NoticeLength", NoticeRules.Lengths);
@@ -188,10 +190,10 @@ public static class SettingsSyncMap
 
         // 截图
         Flag("screenshotShutterSound", "ScreenshotShutterSound");
-        // 截完放哪：Windows 的「卡片」就是 mac 的「角落的缩略图」；晾衣绳 Windows 没有，落不下
+        // 截完放哪：Windows 的「卡片」就是 mac 的「角落的缩略图」；晾衣绳两边同名（PLAN-v35 D4 起 Windows 也有）
         keys.Add(new(PrefPrefix + "screenshotPlacement", "ShotPlacement", SettingType.Text, true,
-            value => value.Text switch { "card" => SettingValue.Of("corner"), "none" => value, _ => null },
-            value => value.Text switch { "corner" => SettingValue.Of("card"), "none" => value, _ => null }));
+            value => value.Text switch { "card" => SettingValue.Of("corner"), "none" or "clothesline" => value, _ => null },
+            value => value.Text switch { "corner" => SettingValue.Of("card"), "none" or "clothesline" => value, _ => null }));
         Choice("screenshotToolbarAlign", "ScreenshotToolbarAlign", "right", "center");
         Choice("screenshotCopyAs", "ScreenshotCopyAs", "image", "file");
         Choice("scrollCaptureSpeed", "ScrollCaptureSpeed", "slow", "normal", "fast");

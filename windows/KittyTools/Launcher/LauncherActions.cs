@@ -29,6 +29,9 @@ internal static class LauncherActions
     public const string DelayedScreenshot = "action:delayed-screenshot";
     public const string Ocr = "action:ocr";
     public const string ShotHistory = "action:shot-history";
+
+    /// <summary>晾衣绳（PLAN-v35 D4，mac 内置动作 clothesline）：出来 / 收起。</summary>
+    public const string Shelf = "action:clothesline";
     public const string PinClipboard = "action:pin-clipboard";
     public const string PinsToggle = "action:pins-toggle";
     public const string PinsClose = "action:pins-close";
@@ -126,6 +129,8 @@ internal static class LauncherActions
             items.Add(Item(new(PinClipboard, "钉住剪贴板内容", "Pin Clipboard Image Text", FeatureIcons.Pin, "capture",
                 HotKeyActions.PinClipboard, new[] { "钉图", "贴图" })));
             items.Add(Item(new(ShotHistory, "截图历史", "Screenshot History", FeatureIcons.ScreenshotHistory, "capture", HotKeyActions.ShotHistory)));
+            items.Add(Item(new(Shelf, "晾衣绳", "Clothesline Screenshot Shelf", FeatureIcons.Clothesline, "capture", HotKeyActions.Clothesline,
+                new[] { "截图", "截完图" })));
             if (PinHost.Count > 0)
             {
                 items.Add(Item(new(PinsToggle, PinHost.AllHidden ? "显示全部钉图" : "隐藏全部钉图", "Show Hide All Pins",
@@ -210,7 +215,7 @@ internal static class LauncherActions
     {
         Clipboard or PauseClipboard or Snippets => "clipboard",
         Translate or CopyTranslate => "translate",
-        Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or PinClipboard or PinsToggle or PinsClose
+        Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or Shelf or PinClipboard or PinsToggle or PinsClose
             or Record or Audio => "capture",
         Shortcuts => "shortcut",
         NoteCapture or NoteNew or NoteAll or NoteDeck or NoteFromSelection => "notes",
@@ -241,6 +246,7 @@ internal static class LauncherActions
         ScreenshotTranslate => FeatureIcons.TranslateScreenshot,
         Ocr => FeatureIcons.ScreenshotText,
         ShotHistory => FeatureIcons.ScreenshotHistory,
+        Shelf => FeatureIcons.Clothesline,
         PinClipboard => FeatureIcons.Pin,
         PinsToggle or PinsClose => Glyphs.Pin,
         Record => FeatureIcons.Record,
@@ -305,6 +311,9 @@ internal static class LauncherActions
                 break;
             case ShotHistory:
                 ShotHistoryWindow.ShowWindow();
+                break;
+            case Shelf:
+                Clothesline.Toggle();
                 break;
             case PinClipboard:
                 _ = PinHost.PinClipboardAsync();

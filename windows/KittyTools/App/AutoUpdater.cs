@@ -12,6 +12,7 @@
 // PLAN-v11 F7（mac X11）：开着「后台下好、退出时安装」时，发现新版本就在后台下好、校验、解压（PrepareInBackgroundAsync，
 // 不弹进度、不动安装目录），托盘退出时装上（InstallReadyOnExit），下次打开就是新版本、提示一次「已更新到 x」；
 // 下好以后点「更新」不用再下，直接装上重开。关机 / 注销时不装：装到一半被系统结束会留下半新半旧的文件。
+// 抢先体验（PLAN-v35 D5）：下好的那一版记着是不是预发布（ReadyPrerelease）；抢先体验关着时预发布不装、关掉那一刻扔掉（DropPrerelease）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -40,6 +41,12 @@ internal static class AutoUpdater
 
     /// <summary>后台下好、等着装的那一版：版本号和解压出来的「Kitty Tools」文件夹（PLAN-v11 F7）。</summary>
     public static (string Version, string Entry)? Ready { get; private set; }
+
+    /// <summary>Ready 那一版是 GitHub 上的预发布（PLAN-v35 D5）：抢先体验关着时退出不装它。</summary>
+    private static bool ReadyPrerelease { get; set; }
+
+    /// <summary>后台正在下的那一版是预发布（关掉抢先体验时取消它）。</summary>
+    private static bool _preparingPrerelease;
 
     /// <summary>这一次下载是后台的（不弹进度提示）。</summary>
     private static bool _background;
@@ -78,6 +85,12 @@ internal static class AutoUpdater
                     Math.Max(0, _progressPercent) / 100.0, CancelAction);
             }
 
+            return;
+        }
+
+        // 抢先体验关着时预发布当没有（PLAN-v35 D5，mac install 那道拦：入口按 OfferedVersion 已经收了，这里再拦一道）
+        if (!UpdateReleases.Counts(UpdateService.AvailablePrerelease, SettingsService.Current.UpdateEarlyAccess))
+        {
             return;
         }
 
@@ -231,6 +244,7 @@ internal static class AutoUpdater
 
         _busy = true;
         _background = true;
+        _preparingPrerelease = UpdateService.AvailablePrerelease;
         _progressPercent = -1;
         _queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _cancel = new CancellationTokenSource();
@@ -255,6 +269,7 @@ internal static class AutoUpdater
             if (result.Ok && result.EntryDirectory is { } entry)
             {
                 Ready = (version, entry);
+                ReadyPrerelease = _preparingPrerelease;
                 Log.Info($"update.ready version={version}");
             }
             else
@@ -283,6 +298,7 @@ internal static class AutoUpdater
         {
             _busy = false;
             _background = false;
+            _preparingPrerelease = false;
             _progressPercent = -1;
             _cancel?.Dispose();
             _cancel = null;
@@ -303,8 +319,26 @@ internal static class AutoUpdater
         if (Ready is { } ready && ready.Version == version)
         {
             Ready = null;
+            ReadyPrerelease = false;
             TryDeleteDirectory(ReadyDirectory(version));
             Log.Info($"update.ready-discarded version={version}");
+        }
+    }
+
+    /// <summary>
+    /// 抢先体验关掉了（UpdateService.EarlyAccessChanged，PLAN-v35 D5，mac dropPrereleases）：后台正在下的预发布取消、下好的预发布扔掉；
+    /// 正式版不动，正在前台装的不管（用户自己点的）。
+    /// </summary>
+    public static void DropPrerelease()
+    {
+        if (_busy && _background && _preparingPrerelease && !_installWhenReady)
+        {
+            Cancel();
+        }
+
+        if (Ready is { } ready && ReadyPrerelease)
+        {
+            DiscardReady(ready.Version);
         }
     }
 
@@ -314,8 +348,12 @@ internal static class AutoUpdater
     /// </summary>
     public static void InstallReadyOnExit()
     {
-        if (Ready is not { } ready || _busy || !SettingsService.Current.UpdateInstallOnQuit ||
-            ready.Version == SettingsService.Current.UpdateSkippedVersion || InstallDirectory() is not { } installDir)
+        // 是预发布的话抢先体验还得开着（PLAN-v35 D5，Core UpdateReleases.InstallsPrepared）
+        if (Ready is not { } ready || _busy || InstallDirectory() is not { } installDir ||
+            !UpdateReleases.InstallsPrepared(
+                ready.Version, ReadyPrerelease, UpdateService.AvailableVersion ?? ready.Version,
+                SettingsService.Current.UpdateSkippedVersion, SettingsService.Current.UpdateInstallOnQuit,
+                SettingsService.Current.UpdateEarlyAccess))
         {
             return;
         }
@@ -393,7 +431,8 @@ internal static class AutoUpdater
 
         var removed = UpdateInstaller.RemoveOldFiles(installDir);
         SetupRecord.RefreshSize(installDir);
-        var version = typeof(AutoUpdater).Assembly.GetName().Version?.ToString(3) ?? "?";
+        // 预发布带着后缀（PLAN-v35）
+        var version = UpdateService.CurrentVersion();
         Log.Info($"update.relaunched version={version} removed-old={removed}");
         NoticeHost.Show("已更新到 " + version, "旧版本的文件已清理", NoticeTone.Normal,
             NoticeActions.AppSettings("about", "看更新了什么"));

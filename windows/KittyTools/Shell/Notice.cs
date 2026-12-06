@@ -406,8 +406,11 @@ internal sealed unsafe partial class NoticeHost
         return NoticeRules.HidesInFullScreen(true, ForegroundBounds(), Displays.MonitorBoundsAt(x, y), pinned);
     }
 
-    /// <summary>前台窗口看得见的边框（物理像素，DWMWA_EXTENDED_FRAME_BOUNDS）；桌面、任务栏、我们自己的窗口给 null（同 NoteDeck 认全屏的口径）。</summary>
-    private static WorkArea? ForegroundBounds()
+    /// <summary>
+    /// 前台窗口看得见的边框（物理像素，DWMWA_EXTENDED_FRAME_BOUNDS）；桌面、任务栏、我们自己的窗口给 null（同 NoteDeck 认全屏的口径）。
+    /// 晾衣绳（PLAN-v35 D4）也用它认「别的程序全屏占着这块屏」。
+    /// </summary>
+    internal static WorkArea? ForegroundBounds()
     {
         var front = PInvoke.GetForegroundWindow();
         if (front == default || Foreground.IsOurs(front))

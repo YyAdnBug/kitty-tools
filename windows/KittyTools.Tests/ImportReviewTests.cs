@@ -71,4 +71,16 @@ public sealed class ImportReviewTests
         Assert.AreEqual("导入前 · 10 月 8 日（今天） 15:30", ImportReview.BackupTitle("Kitty Tools 导入前 2026-10-08 15.30.12.json", now));
         Assert.IsNull(ImportReview.BackupTitle("kitty-2026-10-08.sqlite3", now));
     }
+
+    [TestMethod]
+    public void WarnsWhenImportTurnsOnEarlyAccess()
+    {
+        // PLAN-v35 D5（mac e772f475）：从关变开说一句；本机已经开着、文件里关着都不说
+        var on = Archive("""{"pref:updateEarlyAccess": "true"}""");
+        CollectionAssert.AreEqual(
+            new[] { "会打开抢先体验（收到还没正式发布的版本）" },
+            ImportReview.Warnings(on, 0, false, Array.Empty<string>(), earlyAccess: false));
+        Assert.AreEqual(0, ImportReview.Warnings(on, 0, false, Array.Empty<string>(), earlyAccess: true).Count);
+        Assert.AreEqual(0, ImportReview.Warnings(Archive("""{"pref:updateEarlyAccess": "false"}"""), 0, false, Array.Empty<string>(), earlyAccess: false).Count);
+    }
 }

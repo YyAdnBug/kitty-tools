@@ -17,6 +17,13 @@
 #   核过之后在 Mac 上跑 macos 分支的 macos/publish-gitcode.sh windows-v<版本>（PLAN-gitcode.md）：把这个 release 原样搬到 GitCode 镜像
 #   （国内打不开 GitHub），换上 GitCode 的清单（地址换成 GitCode 的，并用 sign-manifest.swift 签名 → windows-update.json.sig）。
 #   上传 GitHub 时文件名别改：两边的下载地址只差前缀，App 换站（UpdateTrust.Mirror）靠这一点。
+#
+# 预发布（抢先体验，PLAN-v35 D5，同 mac e772f475）：想先给一部分人试的版本，Directory.Build.props 的 Version 写成 0.7.0-beta.1 这样
+# （程序集版本是 0.7.0，ProductVersion 带着后缀；changelog.json 要有同号的一条，脚本按 Version 找；安装程序的版本信息
+# 认不认带后缀的写法 PLAN-v35 没验，第一次发时看一眼），照常跑这个脚本，然后：
+#   gh release create windows-v0.7.0-beta.1 --prerelease --latest=false …（附件同正式版：两个架构的 zip、.sha256、setup.exe）
+#   **不传** windows-update.json：清单只给正式版（也认不出带后缀的版本号），预发布只在 API 的列表里，开着「抢先体验」的人才收得到；
+#   也不搬 GitCode（publish-gitcode.sh 只搬正式版）。转正时 Version 改回 0.7.0、照正式版发一遍：0.7.0 比 0.7.0-beta.1 新，试的人也会更新上来。
 [CmdletBinding()]
 param(
     [string]$Configuration = 'Release'

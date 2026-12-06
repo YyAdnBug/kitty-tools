@@ -60,6 +60,9 @@ internal static class HotKeyActions
 
     /// <summary>记下选中的字（PLAN-v29 N1，同 mac noteFromSelection）：选中一段字按一下，记成一条便签；不设默认键。</summary>
     public const string NoteFromSelection = "noteFromSelection";
+
+    /// <summary>晾衣绳（PLAN-v35 D4，同 mac clothesline）：出来 / 收起；主入口是鼠标停到屏幕最上沿，不设默认键。</summary>
+    public const string Clothesline = "clothesline";
 }
 
 internal sealed record HotKeyDefault(
@@ -101,6 +104,7 @@ internal static class SettingsDefaults
         new(HotKeyActions.NoteDeck, "屏幕边缘的便签", HotKeyModifiers.None, 0),
         new(HotKeyActions.Snippets, "片段", HotKeyModifiers.None, 0),
         new(HotKeyActions.NoteFromSelection, "记下选中的字", HotKeyModifiers.None, 0),
+        new(HotKeyActions.Clothesline, "晾衣绳", HotKeyModifiers.None, 0),
     };
 
     public static void Apply(Settings settings)

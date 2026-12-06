@@ -590,6 +590,19 @@ internal static class ShortcutsSheet
             new("Delete", "删掉选中的（先问一次）"),
         }),
 
+        // 晾衣绳（PLAN-v35 D4，mac ShortcutsSheet 的「晾衣绳」组）：全局的「晾衣绳」不设默认键，没设时那一行写「未设置」。
+        // 卡片上的鼠标在 Screenshot/ClotheslineCard.cs，指针停在卡上时的键在 Clothesline.TakeKeys。
+        new("screenshot", "晾衣绳", "capture", FeatureIcons.Clothesline, new[] { HotKeyActions.Clothesline }, new ShortcutEntry[]
+        {
+            new("停在屏幕最上沿", "那一排出来（移开收起；截完图挂上去时也会自己出来）"),
+            new("单击", "拷贝那一张"),
+            new("双击", "改标注（录制的是打开）"),
+            new("拖出去", "发一份到别的程序或文件夹（那一张还挂着）"),
+            new("Ctrl+C", "Ctrl+S", "指针停在一张上时：拷贝 / 存储它"),
+            new("Esc", "指针停在一张上时：收起"),
+            new("✕", "取下（右键菜单里还有存储、钉图、全部存储、从历史里删掉）"),
+        }),
+
         // 便签（PLAN-v13，照 mac 速查表的四组）：快速记一条在 Notes/NoteCaptureWindow.cs 的 OnRootKeyDown / OnBodyKeyDown；
         // 打开的便签（那叠、浮动、全部便签窗口共用）在 NoteSheetView.OnKeyDown + NoteEditor.Input.cs 的 OnPreviewKeyDown；
         // 全部便签窗口自己的在 NotesWindow.OnKeyDown。新建便签、全部便签不设默认键，没设时那两行写「未设置」。

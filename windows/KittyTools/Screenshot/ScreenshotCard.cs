@@ -3,6 +3,7 @@
 // 卡片就是截图本身（缩进 200 × 140 以内，圆角和阴影是系统的）；悬停时盖一层 black 0.35 的蒙层，
 // 中间「复制」「保存」两个 HUD 胶囊，左上关闭、右上钉图两个圆钮（PLAN-v7 §3.6）。
 // 最多叠三张（S9）：最新的贴右下角，旧的往上叠，第四张来时最旧那张收掉；每张停 6 秒、悬停时不消失、移开后再等 2.5 秒（同 mac ShotShelf，REVIEW R97）。
+// 「截完图放哪」选了晾衣绳（PLAN-v35 D4）时不出这张卡，挂到 Clothesline 上。
 // 双击打开（存过的打开那个文件，没存的用临时文件打开）；右键：复制、存储、钉在屏幕上、在资源管理器中显示（存过以后）、
 // 在历史里看、关闭。可以拖到别的程序（拖出去的是 PNG 文件，设置里选了存成 JPG 时是 JPG）。
 // 录屏、录音、GIF 录完也出一张（R1，同一叠）：录屏是封面、GIF 是它自己、录音是麦克风图标 + 文件名；悬停「拷贝」「打开」，
@@ -253,6 +254,13 @@ internal sealed partial class ScreenshotCard : Window
     {
         if (SettingsService.Current.ShotPlacement == "none" || !File.Exists(path))
         {
+            return;
+        }
+
+        // 挂到晾衣绳上（PLAN-v35 D4）：等它进了截图历史挂上去；挂不上（历史关着）同「都不要」
+        if (SettingsService.Current.ShotPlacement == "clothesline")
+        {
+            Clothesline.PegFile(path);
             return;
         }
 

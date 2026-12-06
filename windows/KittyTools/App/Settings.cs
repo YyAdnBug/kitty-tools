@@ -29,6 +29,12 @@ internal sealed class Settings
     /// <summary>有新版本时在后台下好，退出时装上，下次打开就是新版本（PLAN-v11 F7，mac X11）。关机 / 注销时不装。</summary>
     public bool UpdateInstallOnQuit { get; set; } = true;
 
+    /// <summary>
+    /// 抢先体验（PLAN-v35 D5，mac updateEarlyAccess，默认关）：更新检查也认 GitHub 上 windows-v* 的预发布。用户的选择，跟着同步和导出走
+    /// （同「自动检查更新」）；关掉时手上发现的、后台下好的预发布都不要了（UpdateService.EarlyAccessChanged）。
+    /// </summary>
+    public bool UpdateEarlyAccess { get; set; }
+
     public bool CopyTranslate { get; set; }
 
     /// <summary>
@@ -335,7 +341,10 @@ internal sealed class Settings
     /// <summary>截图、录屏时隐藏桌面图标（PLAN-v11 F6，mac X9，默认关）：截的那一下、录的整段，完了显示回来。</summary>
     public bool CaptureHideDesktopIcons { get; set; }
 
-    /// <summary>截完图放哪（PLAN-v9 S7）：card = 角落缩略图（默认）/ none = 都不要（照样进截图历史）。</summary>
+    /// <summary>
+    /// 截完图放哪（PLAN-v9 S7）：card = 角落缩略图（默认）/ clothesline = 挂到屏幕顶上那一排（晾衣绳，PLAN-v35 D4，同 mac）/
+    /// none = 都不要（照样进截图历史）。
+    /// </summary>
     public string ShotPlacement { get; set; } = "card";
 
     /// <summary>

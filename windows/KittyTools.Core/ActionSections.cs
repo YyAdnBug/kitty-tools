@@ -19,6 +19,8 @@ public static class ActionSections
         new("截图与录制", new[]
         {
             "screenshot", "screenshotLast", "delayedScreenshot", "ocr", "record", "audioRecord", "recordPause", "pinClipboard", "shotHistory",
+            // 晾衣绳（PLAN-v35 D4，mac 同一节最后）
+            "clothesline",
         }),
         new("便签", new[] { "noteCapture", "noteNew", "noteAll", "noteDeck", "noteFromSelection" }),
         new("提醒", new[] { "reminderNew" }),

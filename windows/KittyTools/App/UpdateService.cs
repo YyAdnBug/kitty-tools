@@ -1,4 +1,4 @@
-// 检查更新：读 GitHub releases（只认 windows-v*、非草稿、非预发布），启动后一次、之后每天一次；
+// 检查更新：读 GitHub releases（只认 windows-v*、非草稿；预发布只在开着抢先体验时认），启动后一次、之后每天一次；
 // 有新版只轻提示一次（每个版本一次），托盘「检查更新」变成「更新到 x.y.z」。
 // PLAN-v11 F7（mac X11）：能「跳过这个版本」（托盘、主界面、启动器底栏不再挂着，更新的版本出来照常）；
 // 开着「后台下好、退出时安装」时，发现新版本就在后台下好（AutoUpdater.PrepareInBackgroundAsync），退出时装上。
@@ -8,11 +8,14 @@
 // GitCode 国内分发（PLAN-gitcode.md）：国内打不开 GitHub。GitHub 和 GitCode 的清单一起问，先回来、认得出的那份为准（FirstManifestAsync）；
 // GitCode 那份要签名对得上 UpdateManifest.SigningKey 才认（Windows 包没有代码签名，不能凭 GitCode 说了算）。下载核清单里的 sha256，
 // zip 没下成换另一个站（UpdateHttp.DownloadWithMirrorAsync）；「打开发布页」跟着上一次先回来的那个站。
+// 抢先体验（PLAN-v35 D5，mac e772f475 产品体检 P1，设置 › 关于，默认关）：开着时清单之外总再读一次发布列表、连 windows-v* 的预发布一起挑
+// 版本号最大的，和清单那份取新的（Core UpdateReleases，配单测）；关着时和以前逐字一样。查的途中拨了开关按新口径重查（SettledAsync）；
+// 关着时预发布不算数（OfferedVersion、后台下载、退出时安装都按 Counts）；拨掉的那一刻（ShellRuntime 存设置后 → EarlyAccessChanged，
+// 设置页、同步、导入改的都走那里）扔掉手上发现的、下好的预发布，再查一次。版本号认「-」后缀（正在跑的这一版读 exe 的 ProductVersion）。
 // 调试开关：KITTY_UPDATE_FEED 指向一个本地 JSON 文件或 URL，用它代替 GitHub 的发布列表；KITTY_UPDATE_MANIFEST 同样代替清单
 // （设了 KITTY_UPDATE_FEED 而没设它时不读清单，测试不碰真地址）。
 // 这个开关、以及 http:// / file:// / 本地路径只在 Debug 或 --update-test 下认（REVIEW R1）；
 // 正常 Release 只认 GitHub 的 https 地址（白名单在 Core 的 UpdateTrust，配单测）。
-using System.Text.Json;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -30,7 +33,13 @@ internal static class UpdateService
 
     /// <summary>托盘、主界面、启动器底栏挂不挂「更新到 x」：有新版本、而且没被「跳过这个版本」跳过（关于页照样写有新版本）。</summary>
     public static string? OfferedVersion
-        => AvailableVersion is { } version && version != SettingsService.Current.UpdateSkippedVersion ? version : null;
+        => AvailableVersion is { } version && version != SettingsService.Current.UpdateSkippedVersion &&
+           UpdateReleases.Counts(AvailablePrerelease, SettingsService.Current.UpdateEarlyAccess)
+            ? version
+            : null;
+
+    /// <summary>发现的那一版是 GitHub 上的预发布（抢先体验，PLAN-v35 D5）：抢先体验关着时它不算数。</summary>
+    public static bool AvailablePrerelease { get; private set; }
 
     /// <summary>跳过现在这个新版本（关于页、「有新版本」提示上的按钮）。</summary>
     public static void SkipAvailable()
@@ -125,79 +134,34 @@ internal static class UpdateService
             }
 
             UsingLocalFeed = !string.IsNullOrWhiteSpace(feed);
-            var current = typeof(UpdateService).Assembly.GetName().Version ?? new Version(0, 0, 0);
+            var current = CurrentVersion();
             var manifestUrl = UpdateHttp.TestMode && Environment.GetEnvironmentVariable("KITTY_UPDATE_MANIFEST") is { Length: > 0 } testManifest
                 ? testManifest
                 : UsingLocalFeed ? null : UpdateManifest.Url;
-            var found = manifestUrl == UpdateManifest.Url
-                ? await FirstManifestAsync()
-                : manifestUrl is null ? null : await ReadManifestAsync(manifestUrl, signed: false, CancellationToken.None);
-            if (found is { } offer && Version.TryParse(offer.Version, out var offered))
-            {
-                var fresh = offered > current;
-                Log.Info($"update.check newer={fresh} version={offer.Version} source=manifest gitcode={_fromGitCode}");
-                LastCheckFailed = false;
-                LastCheckRateLimited = false;
-                ApplyResult(fresh, offer.Version, offer.Page, offer.ZipUrl, offer.HashUrl, offer.AssetName, current, userInitiated, offer.Sha256);
-                return;
-            }
-
-            _fromGitCode = false;
-
-            var json = string.IsNullOrWhiteSpace(feed)
-                ? await UpdateHttp.GetFeedAsync(DefaultFeed)
-                : await UpdateHttp.GetFeedAsync(feed);
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                throw new InvalidOperationException("发布列表格式不对");
-            }
-
-            string? bestVersion = null;
-            string? bestUrl = null;
-            string? bestZip = null;
-            string? bestHash = null;
-            string? bestAsset = null;
-            Version? best = null;
-            foreach (var release in document.RootElement.EnumerateArray())
-            {
-                if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean())
-                {
-                    continue;
-                }
-
-                if (release.TryGetProperty("prerelease", out var prerelease) && prerelease.GetBoolean())
-                {
-                    continue;
-                }
-
-                var tag = release.TryGetProperty("tag_name", out var tagValue) ? tagValue.GetString() : null;
-                if (tag is null || !tag.StartsWith("windows-v", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (!Version.TryParse(tag["windows-v".Length..], out var version))
-                {
-                    continue;
-                }
-
-                if (best is not null && version <= best)
-                {
-                    continue;
-                }
-
-                best = version;
-                bestVersion = version.ToString(3);
-                bestUrl = release.TryGetProperty("html_url", out var url) ? url.GetString() : null;
-                (bestZip, bestHash, bestAsset) = AssetsFor(release, bestVersion);
-            }
-
-            var newer = best is not null && best > current;
-            Log.Info($"update.check newer={newer} version={bestVersion ?? "none"} localFeed={UsingLocalFeed} source=api");
+            var list = string.IsNullOrWhiteSpace(feed) ? DefaultFeed : feed;
+            var (found, early) = await UpdateReleases.SettledAsync(
+                () => SettingsService.Current.UpdateEarlyAccess,
+                earlyAccess => UpdateReleases.LatestAsync(
+                    earlyAccess,
+                    () =>
+                    {
+                        // 清单没读到时「打开发布页」去 GitHub（FirstManifestAsync 读到 GitCode 那份时改回来）
+                        _fromGitCode = false;
+                        return manifestUrl == UpdateManifest.Url
+                            ? FirstManifestAsync()
+                            : manifestUrl is null
+                                ? Task.FromResult<UpdateOffer?>(null)
+                                : ReadManifestAsync(manifestUrl, signed: false, CancellationToken.None);
+                    },
+                    () => UpdateHttp.GetFeedAsync(list),
+                    Architecture,
+                    AllowedAsset));
+            var newer = found is not null && UpdateReleases.IsNewer(found.Version, current);
+            Log.Info($"update.check newer={newer} version={found?.Version ?? "none"} source={(found?.FromManifest == true ? "manifest" : "api")} " +
+                     $"early={early} prerelease={found?.Prerelease == true} localFeed={UsingLocalFeed} gitcode={_fromGitCode}");
             LastCheckFailed = false;
             LastCheckRateLimited = false;
-            ApplyResult(newer, bestVersion, bestUrl, bestZip, bestHash, bestAsset, current, userInitiated);
+            ApplyResult(newer, found, current, userInitiated);
         }
         catch (Exception ex)
         {
@@ -298,30 +262,28 @@ internal static class UpdateService
     /// 检查出来的结果只在 UI 线程落地：改设置、轻提示、托盘菜单文本都要 UI 线程；
     /// 这一步以前留在线程池上，第一次真的发现新版本时全部热键会失效（第二版 §2 第 1 条）。
     /// </summary>
-    private static void ApplyResult(
-        bool newer,
-        string? bestVersion,
-        string? bestUrl,
-        string? bestZip,
-        string? bestHash,
-        string? bestAsset,
-        Version current,
-        bool userInitiated,
-        string? bestSha256 = null)
+    private static void ApplyResult(bool newer, UpdateFound? found, string current, bool userInitiated)
     {
         if (_dispatcher is { } dispatcher && !dispatcher.HasThreadAccess)
         {
-            dispatcher.TryEnqueue(
-                () => ApplyResult(newer, bestVersion, bestUrl, bestZip, bestHash, bestAsset, current, userInitiated, bestSha256));
+            dispatcher.TryEnqueue(() => ApplyResult(newer, found, current, userInitiated));
             return;
         }
 
+        // 查完落地这一刻抢先体验又关了（SettledAsync 之后、回到 UI 线程之前拨的）：预发布当没有
+        if (found is { Prerelease: true } && !SettingsService.Current.UpdateEarlyAccess)
+        {
+            newer = false;
+        }
+
+        var bestVersion = found?.Version;
         AvailableVersion = newer ? bestVersion : null;
-        AvailableUrl = newer ? bestUrl : null;
-        AvailableZipUrl = newer ? bestZip : null;
-        AvailableHashUrl = newer ? bestHash : null;
-        AvailableAssetName = newer ? bestAsset : null;
-        AvailableSha256 = newer ? bestSha256 : null;
+        AvailableUrl = newer ? found!.Page : null;
+        AvailableZipUrl = newer ? found!.ZipUrl : null;
+        AvailableHashUrl = newer ? found!.HashUrl : null;
+        AvailableAssetName = newer ? found!.AssetName : null;
+        AvailableSha256 = newer ? found!.Sha256 : null;
+        AvailablePrerelease = newer && found!.Prerelease;
         Notify();
         var skipped = newer && bestVersion == SettingsService.Current.UpdateSkippedVersion;
         if (newer && !skipped && bestVersion is not null &&
@@ -329,7 +291,7 @@ internal static class UpdateService
         {
             SettingsService.Current.NotifiedUpdateVersion = bestVersion;
             SettingsService.Save();
-            NotifyUser("有新版本", $"Kitty Tools {bestVersion} 已发布", NoticeTone.Normal,
+            NotifyUser("有新版本", $"Kitty Tools {bestVersion} 已发布" + (AvailablePrerelease ? "（抢先体验）" : string.Empty), NoticeTone.Normal,
                 new NoticeAction("更新", () => _ = AutoUpdater.StartAsync()),
                 new NoticeAction("跳过这个版本", SkipAvailable));
         }
@@ -337,7 +299,7 @@ internal static class UpdateService
         {
             NotifyUser(
                 newer ? "有新版本" : "已是最新版本",
-                newer ? $"Kitty Tools {bestVersion}" : current.ToString(3),
+                newer ? $"Kitty Tools {bestVersion}" : current,
                 NoticeTone.Normal);
         }
 
@@ -355,49 +317,60 @@ internal static class UpdateService
         }
     }
 
-    /// <summary>
-    /// 从 release 的 assets 里找当前架构的 zip 和同名 .sha256（发布脚本两个都传）。
-    /// 资产名形如 KittyTools-0.1.1-windows-x64.zip。
-    /// </summary>
-    private static (string? Zip, string? Hash, string? Name) AssetsFor(JsonElement release, string? version)
+    /// <summary>发布列表里的下载地址过不过白名单（R1：正常 Release 宁可不自动更新，也不去别处拿 zip；测试源下放行）。</summary>
+    private static bool AllowedAsset(string url)
     {
-        if (version is null ||
-            !release.TryGetProperty("assets", out var assets) ||
-            assets.ValueKind != JsonValueKind.Array)
+        if (UpdateHttp.TestMode || UpdateTrust.IsAllowedDownloadUrl(url))
         {
-            return (null, null, null);
+            return true;
         }
 
-        var wanted = UpdateManifest.AssetName(version, Architecture);
-        string? zip = null;
-        string? hash = null;
-        foreach (var asset in assets.EnumerateArray())
+        Log.Warn("update.untrusted-asset");
+        return false;
+    }
+
+    /// <summary>
+    /// 正在跑的这一版（PLAN-v35）：exe 的 ProductVersion 去掉「+提交号」，预发布带着「-beta.1」；读不出来用程序集版本的三段。
+    /// </summary>
+    internal static string CurrentVersion()
+    {
+        var fallback = typeof(UpdateService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        try
         {
-            var name = asset.TryGetProperty("name", out var nameValue) ? nameValue.GetString() : null;
-            var url = asset.TryGetProperty("browser_download_url", out var urlValue) ? urlValue.GetString() : null;
-            if (name is null || url is null)
-            {
-                continue;
-            }
+            return Environment.ProcessPath is { } path
+                ? UpdateReleases.Running(System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion, fallback)
+                : fallback;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"update.version-unreadable {ex.GetType().Name}");
+            return fallback;
+        }
+    }
 
-            // 正常 Release 不认白名单以外的下载地址（R1）：宁可不自动更新，也不去别处拿 zip。
-            if (!UpdateHttp.TestMode && !UpdateTrust.IsAllowedDownloadUrl(url))
+    /// <summary>
+    /// 抢先体验拨了（ShellRuntime 存设置后看到它变了才调：设置页、同步、导入改的都走这里；mac Updater.defaultsChanged）：
+    /// 关掉时手上的预发布当没有——发现的那一版收起（托盘、主界面、关于页跟着变）、后台下好 / 正在下的扔掉（退出时不装）；
+    /// 开着「自动检查更新」时按新口径再查一次（没开的等用户自己点「检查更新」）。正在装的不管（用户自己点的）。
+    /// </summary>
+    public static void EarlyAccessChanged(bool on)
+    {
+        if (!on)
+        {
+            AutoUpdater.DropPrerelease();
+            if (AvailablePrerelease)
             {
-                Log.Warn("update.untrusted-asset");
-                continue;
-            }
-
-            if (string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase))
-            {
-                zip = url;
-            }
-            else if (string.Equals(name, wanted + ".sha256", StringComparison.OrdinalIgnoreCase))
-            {
-                hash = url;
+                Log.Info($"update.prerelease-dropped version={AvailableVersion}");
+                AvailableVersion = AvailableUrl = AvailableZipUrl = AvailableHashUrl = AvailableAssetName = AvailableSha256 = null;
+                AvailablePrerelease = false;
+                Notify();
             }
         }
 
-        return (zip, hash, zip is null ? null : wanted);
+        if (SettingsService.Current.AutoCheckUpdates)
+        {
+            _ = CheckAsync(userInitiated: false);
+        }
     }
 
     public static void OpenAvailable()

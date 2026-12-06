@@ -47,6 +47,8 @@ public sealed class SettingsSyncTests
         "smoothScrollStrength", "smoothScrollSpeed", "bluetoothSnoozeLidOnly", "bluetoothSnoozeReopen",
         // mac 刘海岛的正在播放和它的颜色（Prefs.defaults；PLAN-v34 顶部胶囊）
         "islandNowPlaying", "islandMediaColor",
+        // mac 0.10.5 e772f475 抢先体验（PLAN-v35）
+        "updateEarlyAccess",
     };
 
     /// <summary>mac SettingsSync.localKeys（留在本机）：对照表里不该有。</summary>
@@ -65,7 +67,7 @@ public sealed class SettingsSyncTests
     public void MapCoversRealMacKeysOnly()
     {
         var ids = SettingsSyncMap.Shared.Select(key => key.Id).ToList();
-        Assert.AreEqual(104, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor）");
+        Assert.AreEqual(105, ids.Count, "PLAN-v21 §1 A、B 组（含 8 个功能开关；R107 起多了 emojiPackDownloads；PLAN-v26 多了 translateSpeechSpeed、clipboardImageRows、clipboardSnippetExpand、截图的六项；PLAN-v29 多了 translateCopyTwice、feature.snippets、screenshotSavesJPEG、screenshotSavesOneX、提示的三项 island…；PLAN-v31 多了 smoothScrollStrength、smoothScrollSpeed、bluetoothSnoozeLidOnly、bluetoothSnoozeReopen；PLAN-v34 多了 islandNowPlaying、islandMediaColor；PLAN-v35 多了 updateEarlyAccess）");
         Assert.AreEqual(25, SettingsSyncMap.WindowsOnly.Count, "C 组（快捷键另算；PLAN-v27 多了 NoticePosition；PLAN-v29 多了主界面的五个；PLAN-v30 多了 ClipboardSnippetExcluded；PLAN-v31 多了 SmoothScrollExcludedApps；PLAN-v34 多了 CapsuleRecording、CapsuleReminder）");
         CollectionAssert.AllItemsAreUnique(ids);
         CollectionAssert.AllItemsAreUnique(SettingsSyncMap.Shared.Select(key => key.Field).ToList());
@@ -130,7 +132,10 @@ public sealed class SettingsSyncTests
         Assert.AreEqual("\"corner\"", placement.Outgoing(SettingValue.Of("card")));
         Assert.AreEqual(SettingValue.Of("card"), placement.Incoming("\"corner\""));
         Assert.AreEqual(SettingValue.Of("none"), placement.Incoming("\"none\""));
-        Assert.IsNull(placement.Incoming("\"clothesline\""), "晾衣绳 Windows 没有：落不下");
+        // PLAN-v35 D4 起 Windows 也有晾衣绳（原来断言它落不下）：两边同名
+        Assert.AreEqual(SettingValue.Of("clothesline"), placement.Incoming("\"clothesline\""));
+        Assert.AreEqual("\"clothesline\"", placement.Outgoing(SettingValue.Of("clothesline")));
+        Assert.IsNull(placement.Incoming("\"rope\""), "不认识的落不下");
 
         var collapsed = SettingsSyncMap.FindShared("pref:translateCollapsedServices")!;
         Assert.AreEqual("\"zhipu\\nopenai\"", collapsed.Outgoing(SettingValue.Of(new[] { "zhipu", "openai" })), "mac 是换行隔开的一段");
@@ -238,7 +243,8 @@ public sealed class SettingsSyncTests
             ["pref:appearance"] = null,
             ["pref:新版本才有的设置"] = "true",
             ["hotkey:noteAll"] = "{\"keyCode\":0,\"modifiers\":2048}",
-            ["pref:screenshotPlacement"] = "\"clothesline\"",
+            // 落不下的取值（PLAN-v35 之前用的是 "clothesline"，Windows 有了晾衣绳以后换成一个谁都不认的）
+            ["pref:screenshotPlacement"] = "\"rope\"",
             ["pref:launchpadColumns"] = "9",
             ["pref:老的"] = null,
         };
