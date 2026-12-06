@@ -53,18 +53,18 @@ internal static partial class ReminderSound
         var info = new FileInfo(source);
         if (!info.Exists || info.Length == 0)
         {
-            throw new InvalidOperationException("放不了这个文件，换一个 mp3、m4a、wav 或 aiff");
+            throw new InvalidOperationException(T("放不了这个文件，换一个 mp3、m4a、wav 或 aiff"));
         }
 
         if (info.Length > Reminders.MaxChimeBytes)
         {
-            throw new InvalidOperationException("文件太大，选一个 20 MB 以内的短音频");
+            throw new InvalidOperationException(T("文件太大，选一个 20 MB 以内的短音频"));
         }
 
         var extension = info.Extension.TrimStart('.').ToLowerInvariant();
         if (!Reminders.ChimeFileExtensions.Contains(extension) || !await CanPlayAsync(source))
         {
-            throw new InvalidOperationException("放不了这个文件，换一个 mp3、m4a、wav 或 aiff");
+            throw new InvalidOperationException(T("放不了这个文件，换一个 mp3、m4a、wav 或 aiff"));
         }
 
         try
@@ -95,7 +95,7 @@ internal static partial class ReminderSound
             Log.Warn($"reminder.sound-import-failed {ex.GetType().Name}");
         }
 
-        throw new InvalidOperationException("没能存下这个文件");
+        throw new InvalidOperationException(T("没能存下这个文件"));
     }
 
     private static bool SameContent(string a, string b)

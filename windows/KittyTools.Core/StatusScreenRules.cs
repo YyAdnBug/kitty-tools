@@ -249,10 +249,10 @@ public sealed class Passcode
     {
         if (Parse(text) is null)
         {
-            return $"密码是 {MinLength}–{MaxLength} 位数字";
+            return T("密码是 {0}–{1} 位数字", MinLength, MaxLength);
         }
 
-        return text == confirmation ? null : "再输一次，两次要一样";
+        return text == confirmation ? null : T("再输一次，两次要一样");
     }
 
     /// <summary>扫描码 → 数字：主键盘那一排（不看布局）和小键盘（不看 NumLock；带扩展标志的是方向键这些，不算）。</summary>
@@ -402,15 +402,15 @@ public static class StatusScreenRules
         var minutes = seconds / 60;
         if (minutes < 1)
         {
-            return "不到 1 分钟";
+            return T("不到 1 分钟");
         }
 
         if (minutes < 60)
         {
-            return $"{minutes} 分钟";
+            return T("{0} 分钟", minutes);
         }
 
-        return minutes % 60 == 0 ? $"{minutes / 60} 小时" : $"{minutes / 60} 小时 {minutes % 60} 分";
+        return minutes % 60 == 0 ? T("{0} 小时", minutes / 60) : L10n.Id("statusScreen.hoursMinutes", "{0} 小时 {1} 分", minutes / 60, minutes % 60);
     }
 
     /// <summary>小字里的时长，精确到秒：「5 秒」「3 分 05 秒」「1 小时 23 分 05 秒」（前面有更大的单位时补成两位，宽度不跳）。</summary>
@@ -418,13 +418,16 @@ public static class StatusScreenRules
     {
         seconds = Math.Max(0, seconds);
         var (hours, minutes, rest) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+        // 分、秒补成两位的字串传进去（同 mac：英文表里是 {1} 不带格式）
         if (hours > 0)
         {
-            return $"{hours} 小时 {minutes:00} 分 {rest:00} 秒";
+            return L10n.Id("statusScreen.clockHours", "{0} 小时 {1} 分 {2} 秒", hours, Padded(minutes), Padded(rest));
         }
 
-        return minutes > 0 ? $"{minutes} 分 {rest:00} 秒" : $"{rest} 秒";
+        return minutes > 0 ? L10n.Id("statusScreen.clockMinutes", "{0} 分 {1} 秒", minutes, Padded(rest)) : L10n.Id("statusScreen.clockSeconds", "{0} 秒", rest);
     }
+
+    private static string Padded(int value) => value.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>小字里每秒在变的那个数：定了自动结束的是还剩几秒（倒数），没定的是已经过了几秒。</summary>
     public static int Reading(int elapsed, int autoEndMinutes)
@@ -432,18 +435,22 @@ public static class StatusScreenRules
 
     /// <summary>画面上那行小字：「14:02 开始 · 已 1 小时 23 分 05 秒」；定了自动结束的倒数：「14:02 开始 · 还剩 4 分 32 秒」。</summary>
     public static string Footer(string started, int seconds, int autoEndMinutes = 0)
-        => $"{started} 开始 · {(autoEndMinutes > 0 ? "还剩" : "已")} {Clock(Reading(seconds, autoEndMinutes))}";
+        => autoEndMinutes > 0
+            ? L10n.Id("statusScreen.footerLeft", "{0} 开始 · 还剩 {1}", started, Clock(Reading(seconds, autoEndMinutes)))
+            : L10n.Id("statusScreen.footerElapsed", "{0} 开始 · 已 {1}", started, Clock(Reading(seconds, autoEndMinutes)));
 
     /// <summary>怎么退出的一句话（进入时的播报、整屏的读屏名字）。</summary>
-    public static string ExitWording(bool passcode) => passcode ? "按住 Esc 两秒，再输入密码退出" : "按住 Esc 两秒退出";
+    public static string ExitWording(bool passcode) => passcode ? T("按住 Esc 两秒，再输入密码退出") : T("按住 Esc 两秒退出");
 
     /// <summary>结束时提示的详情：「持续 1 小时 23 分 · 挡下 12 次触碰」；自动结束的写「到 5 分钟自动结束」；没有触碰就不写后半句。</summary>
     public static string Summary(StatusExitReason reason, int seconds, int touches, int autoEndMinutes)
     {
         var lasted = reason == StatusExitReason.AutoEnd
-            ? $"到 {Span(autoEndMinutes * 60)}自动结束"
-            : "持续" + (seconds < 60 ? string.Empty : " ") + Span(seconds);
-        return touches > 0 ? $"{lasted} · 挡下 {touches} 次触碰" : lasted;
+            ? L10n.Id("statusScreen.autoEnded", "到 {0}自动结束", Span(autoEndMinutes * 60))
+            : seconds < 60
+                ? L10n.Id("statusScreen.lastedShort", "持续{0}", Span(seconds))
+                : L10n.Id("statusScreen.lasted", "持续 {0}", Span(seconds));
+        return touches > 0 ? L10n.Id("statusScreen.touches", "{0} · 挡下 {1} 次触碰", lasted, touches) : lasted;
     }
 
     /// <summary>

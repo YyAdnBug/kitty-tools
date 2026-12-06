@@ -33,7 +33,8 @@ public static partial class ReminderPhrase
     /// <summary>启动器的关键词（不分大小写；后面要有空格）。</summary>
     public static readonly string[] Keywords = { "提醒", "tx", "remind" };
 
-    public const string DefaultTitle = "时间到了";
+    /// <summary>没写内容时的标题（建的那一刻的界面语言写进去，同 mac）。</summary>
+    public static string DefaultTitle => T("时间到了");
 
     /// <summary>「提醒 …」后面的部分；只输关键词（没空格）、不是这几个关键词开头的给 null。「remind me …」的 me 不算内容。</summary>
     public static string? Query(string text)
@@ -744,7 +745,7 @@ public static class ReminderLauncher
     /// <summary>「提醒 每天9点 吃药」那一行（PLAN-v29 E1，mac reminderRepeat）：Payload 是「提醒 」后面那一句，Enter 的这一刻再认一遍。</summary>
     public const string RepeatTarget = "reminder-repeat";
 
-    public const string EmptyText = "还没有提醒：在「提醒 」后面接着写时间和内容，如「10分钟 喝水」";
+    public static string EmptyText => T("还没有提醒：在「提醒 」后面接着写时间和内容，如「10分钟 喝水」");
 
     public static bool IsReminder(string target) => target.StartsWith(Prefix, StringComparison.Ordinal);
 
@@ -761,11 +762,11 @@ public static class ReminderLauncher
                 {
                     Kind = LauncherKind.Prompt,
                     Target = KeywordTarget,
-                    Title = "新建提醒…",
+                    Title = T("新建提醒…"),
                     // 提示里写用户打的那个词，和补进框的一致（mac 15bcac45：打 tx 时以前写的是「提醒 空格」）
-                    Subtitle = $"输入「{query.Trim()} 空格 时间 内容」，如「{query.Trim()} 10分钟 喝水」；Enter 或 Tab 补全关键词",
+                    Subtitle = T("输入「{0} 空格 时间 内容」，如「{0} 10分钟 喝水」；Enter 或 Tab 补全关键词", query.Trim()),
                     Completion = query.Trim() + " ",
-                    Note = "提醒",
+                    Note = T("提醒"),
                 },
             }
             : Array.Empty<LauncherItem>();
@@ -783,7 +784,7 @@ public static class ReminderLauncher
                     new ReminderSchedule { Kind = ReminderSchedule.Once, Date = ReminderTime.FromUtc(value.At) }, nowUtc, zone);
                 create.Add(new LauncherItem
                 {
-                    Kind = LauncherKind.Action, Target = NewTarget, Title = "提醒我：" + value.Title, Subtitle = when, Payload = rest, Note = "提醒",
+                    Kind = LauncherKind.Action, Target = NewTarget, Title = T("提醒我：{0}", value.Title), Subtitle = when, Payload = rest, Note = T("提醒"),
                 });
             }
             else if (ReminderPhrase.Repeating(rest, nowUtc, zone) is { } draft)
@@ -793,10 +794,10 @@ public static class ReminderLauncher
                 {
                     Kind = LauncherKind.Prompt,
                     Target = RepeatTarget,
-                    Title = $"新建提醒：{draft.Title}…",
+                    Title = T("新建提醒：{0}…", draft.Title),
                     Subtitle = Reminders.ScheduleSummary(draft.Schedule, nowUtc, zone),
                     Payload = rest,
-                    Note = "提醒",
+                    Note = T("提醒"),
                 });
             }
             else
@@ -806,26 +807,28 @@ public static class ReminderLauncher
                 {
                     Kind = LauncherKind.Prompt,
                     Target = HintTarget,
-                    Title = repeating ? "重复的提醒到设置里建" : parsed is null ? "认不出时间" : "这个时间已经过了",
+                    Title = repeating ? T("重复的提醒到设置里建") : parsed is null ? T("认不出时间") : T("这个时间已经过了"),
                     Subtitle = repeating
-                        ? "这里只建一次的；每天、每周、每隔一阵的到 设置 › 提醒 里加"
-                        : "试试「10分钟 喝水」「明天9点 交周报」「下午3点半 开会」",
-                    Note = "提醒",
+                        ? T("这里只建一次的；每天、每周、每隔一阵的到 设置 › 提醒 里加")
+                        : T("试试「10分钟 喝水」「明天9点 交周报」「下午3点半 开会」"),
+                    Note = T("提醒"),
                 });
             }
         }
 
         var folded = LauncherMatch.Fold(rest);
         var existing = list
-            .Where(reminder => rest.Length == 0 || LauncherMatch.Fold(reminder.Title).Contains(folded, StringComparison.Ordinal))
+            // 示例提醒没改过的显示翻过的标题；搜的时候存的那份、显示的那份都认，英文界面里打中文原文也搜得到（PLAN-v37 E）
+            .Where(reminder => rest.Length == 0 || LauncherMatch.Fold(reminder.Title).Contains(folded, StringComparison.Ordinal) ||
+                               LauncherMatch.Fold(Reminders.DisplayTitle(reminder)).Contains(folded, StringComparison.Ordinal))
             .Select(reminder => new LauncherItem
             {
                 Kind = LauncherKind.Action,
                 Target = Prefix + reminder.Id,
-                Title = reminder.Title,
-                Subtitle = Reminders.Summary(reminder, nowUtc, zone) + (reminder.IsOn ? string.Empty : " · 已暂停"),
+                Title = Reminders.DisplayTitle(reminder),
+                Subtitle = reminder.IsOn ? Reminders.Summary(reminder, nowUtc, zone) : T("{0} · 已暂停", Reminders.Summary(reminder, nowUtc, zone)),
                 Payload = reminder.IsOn ? "on" : "off",
-                Note = "提醒",
+                Note = T("提醒"),
                 Emoji = reminder.Symbol.Length > 0 ? reminder.Symbol : null,
             });
         return create.Concat(existing).Concat(hint).ToList();

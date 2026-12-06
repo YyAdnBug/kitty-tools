@@ -51,11 +51,11 @@ internal sealed class StatusPicker : Window
 
     private StatusPicker()
     {
-        Title = Paths.ProductName + " 状态屏";
+        Title = T("{0} 状态屏", Paths.ProductName);
         _grid = new Grid { ColumnSpacing = Gap, RowSpacing = Gap, Margin = new Thickness(16, 16, 16, 12) };
         _scroll = new ScrollViewer { Content = _grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var footer = new PanelFooter { Status = "选择 ←→ · 直接进入 1–9 · 取消 Esc" };
-        footer.AddVerb("进入", "↩", primary: true, EnterSelected);
+        var footer = new PanelFooter { Status = T("选择 ←→ · 直接进入 1–9 · 取消 Esc") };
+        footer.AddVerb(T("进入"), "↩", primary: true, EnterSelected);
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -70,7 +70,7 @@ internal sealed class StatusPicker : Window
             RequestedTheme = Theme.ElementTheme,
         };
         _keys.KeyDown += OnKeyDown;
-        AutomationProperties.SetName(_keys, "选一个状态进入");
+        AutomationProperties.SetName(_keys, T("选一个状态进入"));
         Content = _keys;
         SystemBackdrop = new AcrylicBackdrop();
         ExtendsContentIntoTitleBar = true;
@@ -229,7 +229,7 @@ internal sealed class StatusPicker : Window
 
         line.Children.Add(new TextBlock
         {
-            Text = preset.Title,
+            Text = StatusPresets.DisplayTitle(preset),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -249,7 +249,7 @@ internal sealed class StatusPicker : Window
             Background = new SolidColorBrush(Colors.Transparent),
             Child = stack,
         };
-        AutomationProperties.SetName(card, $"{preset.Title}，{StatusPresets.Summary(preset)}");
+        AutomationProperties.SetName(card, T("{0}，{1}", StatusPresets.DisplayTitle(preset), StatusPresets.Summary(preset)));
         card.PointerEntered += (_, _) => card.Background = Theme.Brush("SubtleFillColorSecondaryBrush", Theme.Argb(20, 128, 128, 128));
         card.PointerExited += (_, _) => card.Background = new SolidColorBrush(Colors.Transparent);
         card.Tapped += (_, _) => EnterAt(index);
@@ -275,7 +275,7 @@ internal sealed class StatusPicker : Window
         }
 
         _cards[_selection].StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-        AutomationProperties.SetName(_keys, "选一个状态进入：" + _presets[_selection].Title);
+        AutomationProperties.SetName(_keys, T("选一个状态进入：{0}", StatusPresets.DisplayTitle(_presets[_selection])));
     }
 
     private void EnterSelected() => EnterAt(_selection);

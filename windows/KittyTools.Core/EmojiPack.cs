@@ -152,8 +152,8 @@ public sealed class EmojiPackCatalog
     public string Caption(string symbol)
     {
         var id = Canonical(symbol);
-        return StatusEmojiCatalog.Name(id) ?? (PackId(id) is { } pack ? Find(pack)?.Name ?? "动画表情" :
-            StatusEmojiCatalog.IsCustom(id) ? "系统表情" : string.Empty);
+        return StatusEmojiCatalog.Name(id) ?? (PackId(id) is { } pack ? Find(pack)?.Name ?? T("动画表情") :
+            StatusEmojiCatalog.IsCustom(id) ? T("系统表情") : string.Empty);
     }
 
     /// <summary>

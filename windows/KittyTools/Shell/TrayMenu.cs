@@ -356,7 +356,7 @@ internal static partial class TrayMenu
             var when = Core.Reminders.ScheduleSummary(
                 new Core.ReminderSchedule { Kind = Core.ReminderSchedule.Once, Date = Core.ReminderTime.FromUtc(next.At) },
                 DateTime.UtcNow, TimeZoneInfo.Local);
-            children.Add(new Item(T("下一个：{0}（{1}）", next.Reminder.Title, when), null, () => runtime?.OpenReminder(next.Reminder.Id)));
+            children.Add(new Item(T("下一个：{0}（{1}）", Core.Reminders.DisplayTitle(next.Reminder), when), null, () => runtime?.OpenReminder(next.Reminder.Id)));
         }
 
         children.Add(new Item(null, null, static () => { }));
@@ -428,8 +428,8 @@ internal static partial class TrayMenu
         for (var index = 0; index < presets.Count; index++)
         {
             var preset = presets[index];
-            // 自带的状态没改过时显示翻过的名字是 E 的事（StatusPreset 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样
-            children.Add(new Item(preset.Title, entersFirst && index == 0 ? shortcut : null, () =>
+            // 自带的状态没改过时显示翻过的名字（StatusPresets.DisplayTitle 按 id 认，mac「自带的东西存中文、显示时翻」）；用户写的原样
+            children.Add(new Item(Core.StatusPresets.DisplayTitle(preset), entersFirst && index == 0 ? shortcut : null, () =>
             {
                 WhatsNewHost.Touch(HotKeyActions.StatusScreen);
                 StatusScreenHost.Enter(preset);

@@ -320,8 +320,8 @@ internal sealed unsafe partial class StatusScreenPanel
 
     /// <summary>读屏读的整屏名字：「状态屏，标题，说明，按住 Esc 两秒退出」。</summary>
     private string AccessibleName()
-        => string.Join("，", new[] { "状态屏", _preset.Title, _preset.Detail }.Where(part => !string.IsNullOrEmpty(part))) +
-           "，" + StatusScreenRules.ExitWording(_hasPasscode);
+        => string.Join(L10n.Id("list.separator", "，"),
+            new[] { T("状态屏"), _preset.Title, _preset.Detail, StatusScreenRules.ExitWording(_hasPasscode) }.Where(part => !string.IsNullOrEmpty(part)));
 
     /// <summary>进入时读一遍（mac Island.announce）。</summary>
     public void Announce(string text)
@@ -704,7 +704,7 @@ internal sealed unsafe partial class StatusScreenPanel
     /// </summary>
     private Window BareWindow(bool frame)
     {
-        var window = new Window { Title = "状态屏" };
+        var window = new Window { Title = T("状态屏") };
         if (frame)
         {
             HudFrame.Apply(window);

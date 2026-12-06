@@ -21,12 +21,12 @@ public static class ReminderRepeats
 
     public static string Title(ReminderRepeat repeat) => repeat switch
     {
-        ReminderRepeat.Once => "一次",
-        ReminderRepeat.Daily => "每天",
-        ReminderRepeat.Workdays => "工作日",
-        ReminderRepeat.Weekly => "每周",
-        ReminderRepeat.Monthly => "每月",
-        _ => "每隔一阵",
+        ReminderRepeat.Once => T("一次"),
+        ReminderRepeat.Daily => T("每天"),
+        ReminderRepeat.Workdays => T("工作日"),
+        ReminderRepeat.Weekly => T("每周"),
+        ReminderRepeat.Monthly => T("每月"),
+        _ => T("每隔一阵"),
     };
 
     /// <summary>这条规则在「重复」里算哪一种：weekly 勾满七天是每天、勾一到五是工作日，别的是每周。</summary>
@@ -86,17 +86,17 @@ public static class ReminderRepeats
 
     /// <summary>「每隔」的叫法（同 mac everyTitle）：不到一小时写分钟，整小时写几小时，别的写 1.5 小时这种。</summary>
     public static string EveryTitle(int minutes)
-        => minutes < 60 ? $"{minutes} 分钟"
-            : minutes % 60 == 0 ? $"{minutes / 60} 小时"
-            : $"{(minutes / 60.0).ToString(System.Globalization.CultureInfo.InvariantCulture)} 小时";
+        => minutes < 60 ? T("{0} 分钟", minutes)
+            : minutes % 60 == 0 ? T("{0} 小时", minutes / 60)
+            : L10n.Id("reminders.hoursDecimal", "{0} 小时", (minutes / 60.0).ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>「时间」那一组的脚注（同 mac ScheduleSection.footnote）。</summary>
     public static string Footnote(string kind) => kind switch
     {
-        ReminderSchedule.Once => "响过、点了「知道了」之后从列表里拿掉。",
-        ReminderSchedule.Weekly => "工作日按周一到周五算，不管调休；要别的日子选「每周」自己勾。",
-        ReminderSchedule.Monthly => "没有这一天的月份（比如 2 月 30 号），在当月最后一天提醒。",
-        _ => "只在勾了的日子、这一段时间里提醒。锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。",
+        ReminderSchedule.Once => T("响过、点了「知道了」之后从列表里拿掉。"),
+        ReminderSchedule.Weekly => T("工作日按周一到周五算，不管调休；要别的日子选「每周」自己勾。"),
+        ReminderSchedule.Monthly => T("没有这一天的月份（比如 2 月 30 号），在当月最后一天提醒。"),
+        _ => T("只在勾了的日子、这一段时间里提醒。锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。"),
     };
 
     /// <summary>每隔一阵的「全天」：从 0:00 到 24:00。</summary>
