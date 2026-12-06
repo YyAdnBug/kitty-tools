@@ -85,6 +85,8 @@ public sealed partial class ClipboardPanel : UserControl
     public ClipboardPanel()
     {
         InitializeComponent();
+        // XAML 里的字在这里按界面语言设（PLAN-v37 §3：XAML 不走表）
+        EmptyClear.Content = T("清除搜索和筛选");
         SearchBox.PlaceholderText = DefaultPlaceholder;
         SearchLineControl.ExtendHairline();
         SearchBox.TextChanged += OnSearchTextChanged;
@@ -163,7 +165,7 @@ public sealed partial class ClipboardPanel : UserControl
     private string GearItem => _mode.ShowsHistory ? "clipboard.pasteOnClick" : "snippets.expand";
 
     /// <summary>搜索框空着、没有标签时的灰字。</summary>
-    private string DefaultPlaceholder => _mode.ShowsHistory ? "搜索剪贴板，Tab 筛选" : "搜索片段，Tab 筛选";
+    private string DefaultPlaceholder => _mode.ShowsHistory ? T("搜索剪贴板，Tab 筛选") : T("搜索片段，Tab 筛选");
 
     /// <summary>现在停在哪个范围（全局动作「片段」看它决定收起还是切过去）。</summary>
     internal ClipScope Scope => _scope;
@@ -248,7 +250,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (sensitive > 0)
         {
-            Footer.ShowNotice(text + " ·", "设置…", () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false);
+            Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false);
         }
         else
         {
@@ -574,13 +576,13 @@ public sealed partial class ClipboardPanel : UserControl
                 // 收藏、收藏夹是剪贴板的：只剩片段时没有（PLAN-v29 C1）
                 if (_mode.ShowsHistory)
                 {
-                    Footer.AddVerb("收藏", "Ctrl+D", primary: false, FavoriteSelected);
+                    Footer.AddVerb(T("收藏"), "Ctrl+D", primary: false, FavoriteSelected);
                     // 「收藏夹…」打开收藏夹列表（和 Ctrl+K 的「移到收藏夹」子列表同一份，mac 体检 C3）。
-                    Footer.AddVerb("收藏夹…", null, primary: false, () => OpenPalette("groups", GroupItems(SelectedEntries), top: false));
+                    Footer.AddVerb(T("收藏夹…"), null, primary: false, () => OpenPalette("groups", GroupItems(SelectedEntries), top: false));
                 }
 
-                Footer.AddVerb("删除", "Del", primary: false, DeleteSelected, danger: true);
-                Footer.AddVerb("取消", "Esc", primary: false, CancelMultiSelect);
+                Footer.AddVerb(T("删除"), "Del", primary: false, DeleteSelected, danger: true);
+                Footer.AddVerb(T("取消"), "Esc", primary: false, CancelMultiSelect);
             });
             return;
         }
@@ -597,17 +599,17 @@ public sealed partial class ClipboardPanel : UserControl
         {
             if (hasItems)
             {
-                Footer.AddVerb("粘贴", "↩", primary: true, PasteDefault);
-                Footer.AddVerb("操作", "Ctrl+K", primary: false, OpenActionPalette);
+                Footer.AddVerb(T("粘贴"), "↩", primary: true, PasteDefault);
+                Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette);
                 Footer.AddSeparator();
             }
 
-            Footer.AddIconButton(Glyphs.Settings, _mode.ShowsHistory ? "打开剪贴板设置" : "打开片段设置", "设置",
+            Footer.AddIconButton(Glyphs.Settings, _mode.ShowsHistory ? T("打开剪贴板设置") : T("打开片段设置"), T("设置"),
                 () => SettingsRequested?.Invoke(GearItem));
             Footer.AddIconButton(
                 _pinned ? Glyphs.Unpin : Glyphs.Pin,
-                _pinned ? "取消固定剪贴板面板" : "固定剪贴板面板",
-                _pinned ? "取消固定（Ctrl+P）" : "固定面板（Ctrl+P）",
+                _pinned ? T("取消固定剪贴板面板") : T("固定剪贴板面板"),
+                _pinned ? T("取消固定（Ctrl+P）") : T("固定面板（Ctrl+P）"),
                 () => PinRequested?.Invoke());
         });
     }
@@ -629,7 +631,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         _pinned = pinned;
         UpdateFooter();
-        Footer.ShowNotice(pinned ? "已固定 · Esc 仍然可以收起" : "已取消固定");
+        Footer.ShowNotice(pinned ? T("已固定 · Esc 仍然可以收起") : T("已取消固定"));
         // 点底栏图钉时焦点在按钮上（按钮也刚被重建掉）：还给搜索框。
         FocusSearch();
     }
@@ -746,6 +748,7 @@ public sealed partial class ClipboardPanel : UserControl
                 Paste(false);
                 break;
             case "clip-groups":
+                // 截图自检建的两个收藏夹：用户数据，不翻
                 foreach (var group in new[] { "工作", "灵感" })
                 {
                     Store?.CreateGroup(group);
@@ -922,7 +925,8 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             var stamp = DateTimeOffset.FromUnixTimeMilliseconds(entry.CopiedAt).ToLocalTime();
-            var path = Path.Combine(folder, $"Kitty Tools 图片 {stamp:yyyy-MM-dd HH.mm.ss}-{entry.Id}.png");
+            // 文件名跟拖出去那一刻的界面语言（mac TRANSLATION.md「存下来的字」：建出来的文件名按当时的语言）
+            var path = Path.Combine(folder, T("Kitty Tools 图片 {0:yyyy-MM-dd HH.mm.ss}-{1}.png", stamp, entry.Id));
             File.Copy(source, path, overwrite: true);
             return path;
         }
@@ -944,7 +948,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         // 搜索 / 筛选没结果：「没有匹配的条目 · 清除搜索和筛选」（后半句能点，mac）。
         var filtered = SearchBox.Text.Trim().Length > 0 || _scope != _mode.Home || _groupFilterId is not null;
-        EmptyText.Text = filtered ? "没有匹配的条目 ·" : "还没有剪贴板历史，复制点什么就会出现";
+        EmptyText.Text = filtered ? T("没有匹配的条目 ·") : T("还没有剪贴板历史，复制点什么就会出现");
         EmptyClear.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1139,7 +1143,7 @@ public sealed partial class ClipboardPanel : UserControl
         if (ClipboardWriter.WriteText(value))
         {
             ClipboardService.Instance?.MarkOwnWrite();
-            Footer.ShowNotice($"已复制 {value}");
+            Footer.ShowNotice(T("已复制 {0}", value));
         }
     }
 
@@ -1324,7 +1328,7 @@ public sealed partial class ClipboardPanel : UserControl
                 {
                     _pendingChip = true;
                     UpdateFilterChips();
-                    Footer.ShowNotice("再按一次删除键移除这个标签");
+                    Footer.ShowNotice(T("再按一次删除键移除这个标签"));
                 }
 
                 break;
@@ -1600,7 +1604,7 @@ public sealed partial class ClipboardPanel : UserControl
         // 焦点一直在搜索框：说出选中了什么（PLAN-v30 §3，mac A1；图片的标题本来就是「图片 宽×高」，不再说一遍种类）
         var entry = _visible[next];
         ScreenReader.AnnounceSettled(this, () => ClipRowView.TitleText(entry),
-            () => entry.Kind switch { ClipKind.Image => null, ClipKind.Files => "文件", _ => "文本" });
+            () => entry.Kind switch { ClipKind.Image => null, ClipKind.Files => T("文件"), _ => T("文本") });
     }
 
     private async void Paste(bool plain) => await PasteAsync(plain, null);
@@ -1618,7 +1622,7 @@ public sealed partial class ClipboardPanel : UserControl
         var entry = SelectedEntry;
         if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
         {
-            _dialogs.ShowInputs(names, "粘贴", filled => _ = PasteAsync(plain, filled));
+            _dialogs.ShowInputs(names, T("粘贴"), filled => _ = PasteAsync(plain, filled));
             return;
         }
 
@@ -1629,7 +1633,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (!EntryUsable(entry))
         {
-            NoticeHost.Show("没能粘贴", entry.Kind == ClipKind.Image ? "图片文件丢了" : "文件已经不在原处", NoticeTone.Warning);
+            NoticeHost.Show(T("没能粘贴"), entry.Kind == ClipKind.Image ? T("图片文件丢了") : T("文件已经不在原处"), NoticeTone.Warning);
             return;
         }
 
@@ -1666,7 +1670,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.paste-failed", ex);
-            NoticeHost.Show("没能粘贴", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能粘贴"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -1675,7 +1679,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (entries.Any(entry => !EntryUsable(entry)))
         {
-            NoticeHost.Show("有文件已经不在原处", "先取消选择那几条", NoticeTone.Warning);
+            NoticeHost.Show(T("有文件已经不在原处"), T("先取消选择那几条"), NoticeTone.Warning);
             return;
         }
 
@@ -1713,7 +1717,7 @@ public sealed partial class ClipboardPanel : UserControl
                             ClipboardService.Instance?.Store.RecordOwnText(merged);
                         }
 
-                        NoticeHost.Show("已合并粘贴", $"{entries.Count} 条", NoticeTone.Normal);
+                        NoticeHost.Show(T("已合并粘贴"), T("{0} 条", entries.Count), NoticeTone.Normal);
                     }
 
                     break;
@@ -1733,7 +1737,7 @@ public sealed partial class ClipboardPanel : UserControl
                             () => ClipboardWriter.WriteEntry(combined, null, null, plainText: false, null),
                             ClipboardService.Instance))
                     {
-                        NoticeHost.Show("已一起粘贴", $"{combined.Files.Length} 个文件", NoticeTone.Normal);
+                        NoticeHost.Show(T("已一起粘贴"), T("{0} 个文件", combined.Files.Length), NoticeTone.Normal);
                     }
 
                     break;
@@ -1756,7 +1760,7 @@ public sealed partial class ClipboardPanel : UserControl
                         if (!pasted)
                         {
                             // REVIEW R60：失败就停在这一条，别再用「已依次粘贴 N 条」把刚报的错盖掉。
-                            NoticeHost.Show("没能粘贴", "第 " + (index + 1) + " 条失败", NoticeTone.Error);
+                            NoticeHost.Show(T("没能粘贴"), T("第 {0} 条失败", index + 1), NoticeTone.Error);
                             return;
                         }
 
@@ -1766,7 +1770,7 @@ public sealed partial class ClipboardPanel : UserControl
                         }
                     }
 
-                    NoticeHost.Show("已依次粘贴", $"{entries.Count} 条", NoticeTone.Normal);
+                    NoticeHost.Show(T("已依次粘贴"), T("{0} 条", entries.Count), NoticeTone.Normal);
                     break;
                 }
             }
@@ -1774,7 +1778,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.paste-many-failed", ex);
-            NoticeHost.Show("没能粘贴", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能粘贴"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -1829,7 +1833,7 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>写一段字进剪贴板；recordOnHide：面板里不动，收起时剪贴板还是它就记成一条新历史（mac 合成的复制）。</summary>
-    private void CopyText(string text, bool recordOnHide = false, string notice = "已复制")
+    private void CopyText(string text, bool recordOnHide = false, string? notice = null)
     {
         if (ClipboardWriter.WriteText(text))
         {
@@ -1840,7 +1844,7 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             // 面板开着：成功的提示进底栏（PLAN-v7 §3.1），出错的才走轻提示。
-            Footer.ShowNotice(notice);
+            Footer.ShowNotice(notice ?? T("已复制"));
         }
     }
 
@@ -1867,13 +1871,13 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
         {
-            _dialogs.ShowInputs(names, "复制", filled => Copy(entry, filled));
+            _dialogs.ShowInputs(names, T("复制"), filled => Copy(entry, filled));
             return;
         }
 
         if (!EntryUsable(entry))
         {
-            NoticeHost.Show("没能复制", entry.Kind == ClipKind.Image ? "图片文件丢了" : "文件已经不在原处", NoticeTone.Warning);
+            NoticeHost.Show(T("没能复制"), entry.Kind == ClipKind.Image ? T("图片文件丢了") : T("文件已经不在原处"), NoticeTone.Warning);
             return;
         }
 
@@ -1887,19 +1891,19 @@ public sealed partial class ClipboardPanel : UserControl
                 : ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plainText: false, dib);
             if (!wrote)
             {
-                NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+                NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
                 return;
             }
 
             ClipboardService.Instance?.MarkOwnWrite();
             // 面板里不动，收起时再挪到最前（剪贴板没被换掉才挪，mac 体检 A8）。
             _copiedOnHide = (entry.Id, PInvoke.GetClipboardSequenceNumber());
-            Footer.ShowNotice("已复制");
+            Footer.ShowNotice(T("已复制"));
         }
         catch (Exception ex)
         {
             Log.Error("clipboard.copy-failed", ex);
-            NoticeHost.Show("没能复制", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -1915,8 +1919,8 @@ public sealed partial class ClipboardPanel : UserControl
         Refresh();
         // 「已删除 N 条 · 撤销 Ctrl+Z」：撤销是 AccentText 的文字按钮，收起面板前都能撤（Refresh 之后再挂，免得被刷新顶掉）。
         Footer.ShowNotice(
-            entries.Count > 1 ? $"已删除 {entries.Count} 条 ·" : "已删除 ·",
-            "撤销 Ctrl+Z",
+            entries.Count > 1 ? T("已删除 {0} 条 ·", entries.Count) : T("已删除 ·"),
+            T("撤销 Ctrl+Z"),
             UndoDelete,
             success: false);
     }
@@ -1933,16 +1937,16 @@ public sealed partial class ClipboardPanel : UserControl
             case { Kind: ClipUndoKind.Deleted, Entries: { Count: > 0 } restored }:
                 // 删掉的回来后选中这批里最靠前的（mac）。
                 Refresh(FirstInList(restored));
-                Footer.ShowNotice(restored.Count > 1 ? $"已恢复 {restored.Count} 条" : "已恢复");
+                Footer.ShowNotice(restored.Count > 1 ? T("已恢复 {0} 条", restored.Count) : T("已恢复"));
                 break;
             case { Kind: ClipUndoKind.Group } group:
                 RefreshGroups();
                 Refresh(animated: false);
-                Footer.ShowNotice($"已恢复收藏夹「{group.GroupName}」");
+                Footer.ShowNotice(T("已恢复收藏夹「{0}」", group.GroupName));
                 break;
             case { Kind: ClipUndoKind.Unretained } unretained:
                 Refresh(animated: false);
-                Footer.ShowNotice($"已撤销，{unretained.Entries.Count} 条不会被清理");
+                Footer.ShowNotice(T("已撤销，{0} 条不会被清理", unretained.Entries.Count));
                 break;
         }
     }
@@ -1966,7 +1970,7 @@ public sealed partial class ClipboardPanel : UserControl
         Refresh(entries[0].Id);
         if (!ShowExpiredNotice(expired))
         {
-            Footer.ShowNotice(target ? "已加入收藏" : "已取消收藏");
+            Footer.ShowNotice(target ? T("已加入收藏") : T("已取消收藏"));
         }
     }
 
@@ -1981,7 +1985,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         var days = SettingsService.Current.ClipboardRetentionDays;
-        Footer.ShowNotice($"超过 {days} 天，收起面板后会被清理 ·", "撤销 Ctrl+Z", UndoDelete, success: false);
+        Footer.ShowNotice(T("超过 {0} 天，收起面板后会被清理 ·", days), T("撤销 Ctrl+Z"), UndoDelete, success: false);
         return true;
     }
 
@@ -1996,7 +2000,7 @@ public sealed partial class ClipboardPanel : UserControl
         var expired = store.ToggleSnippet(entry.Id);
         if (!ShowExpiredNotice(expired))
         {
-            Footer.ShowNotice(removing ? "已移出片段" : "已存为片段");
+            Footer.ShowNotice(removing ? T("已移出片段") : T("已存为片段"));
         }
     }
 
@@ -2006,7 +2010,7 @@ public sealed partial class ClipboardPanel : UserControl
         var text = entry.Kind == ClipKind.Image ? entry.OcrText : entry.Text;
         if (string.IsNullOrWhiteSpace(text))
         {
-            NoticeHost.Show("不能翻译", "只有文本和识别出文字的图片能翻译", NoticeTone.Warning);
+            NoticeHost.Show(T("不能翻译"), T("只有文本和识别出文字的图片能翻译"), NoticeTone.Warning);
             return;
         }
 
@@ -2050,7 +2054,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Error("clipboard.pin-failed", ex);
-            NoticeHost.Show("没能钉图", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能钉图"), ex.GetType().Name, NoticeTone.Error);
         }
     }
 
@@ -2113,7 +2117,7 @@ public sealed partial class ClipboardPanel : UserControl
         _palette.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         _palette.Margin = top ? new Thickness(12, 4, 0, 0) : new Thickness(0, 0, 12, 4);
         _palette.Open(kind, items, submenu);
-        SearchBox.PlaceholderText = kind == "filter" ? "过滤筛选项" : "过滤操作";
+        SearchBox.PlaceholderText = kind == "filter" ? T("过滤筛选项") : T("过滤操作");
         UpdateFooter();
         HeightRequested?.Invoke(ContentHeightDip, false);
         FocusSearch();
@@ -2123,7 +2127,7 @@ public sealed partial class ClipboardPanel : UserControl
     {
         SetSearchQuietly(_savedQuery ?? string.Empty);
         _savedQuery = null;
-        SearchBox.PlaceholderText = SearchLineControl.Chips.Children.Count > 0 ? "搜索" : DefaultPlaceholder;
+        SearchBox.PlaceholderText = SearchLineControl.Chips.Children.Count > 0 ? T("搜索") : DefaultPlaceholder;
         if (_active)
         {
             UpdateFooter();
@@ -2154,7 +2158,7 @@ public sealed partial class ClipboardPanel : UserControl
         var groups = _mode.ShowsHistory ? Store?.Groups.OrderBy(item => item.Position).ToList() ?? new List<ClipGroup>() : new List<ClipGroup>();
         if (_mode.ShowsHistory)
         {
-            items.Add(new PaletteItem("收藏", Glyphs.Star, 0, () => ToggleScope(ClipScope.Favorites), Checked: _scope == ClipScope.Favorites && _groupFilterId is null));
+            items.Add(new PaletteItem(L10n.Id("clipboard.scope.favorites", "收藏"), Glyphs.Star, 0, () => ToggleScope(ClipScope.Favorites), Checked: _scope == ClipScope.Favorites && _groupFilterId is null));
         }
 
         foreach (var group in groups)
@@ -2178,11 +2182,11 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (_mode.ShowsHistory && _mode.ShowsSnippets)
         {
-            items.Add(new PaletteItem("片段", Glyphs.Snippet, 0, () => ToggleScope(ClipScope.Snippets), Checked: _scope == ClipScope.Snippets));
+            items.Add(new PaletteItem(L10n.Id("clipboard.scope.snippets", "片段"), Glyphs.Snippet, 0, () => ToggleScope(ClipScope.Snippets), Checked: _scope == ClipScope.Snippets));
         }
 
         var kinds = _mode.ShowsHistory
-            ? new[] { (ClipKind.Text, "文本", Glyphs.Text), (ClipKind.Image, "图片", Glyphs.Image), (ClipKind.Files, "文件", Glyphs.Folder) }
+            ? new[] { (ClipKind.Text, T("文本"), Glyphs.Text), (ClipKind.Image, T("图片"), Glyphs.Image), (ClipKind.Files, T("文件"), Glyphs.Folder) }
             : Array.Empty<(ClipKind, string, string)>();
         foreach (var (kind, title, glyph) in kinds)
         {
@@ -2221,7 +2225,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (_mode.ShowsHistory)
         {
-            items.Add(new PaletteItem("管理收藏夹…", Glyphs.Settings, 4, () => ShowManageGroups()));
+            items.Add(new PaletteItem(T("管理收藏夹…"), Glyphs.Settings, 4, () => ShowManageGroups()));
         }
 
         return items;
@@ -2256,56 +2260,56 @@ public sealed partial class ClipboardPanel : UserControl
             targets.All(entry => entry.Kind == ClipKind.Files));
         var items = new List<PaletteItem>
         {
-            new(targets.Count > 1 ? MultiPaste.ShortVerb(mode) : "粘贴", Glyphs.Paste, 0, PasteDefault, "Enter"),
+            new(targets.Count > 1 ? MultiPaste.ShortVerb(mode) : T("粘贴"), Glyphs.Paste, 0, PasteDefault, "Enter"),
         };
         if (formatted)
         {
-            items.Add(new PaletteItem(DefaultPlain ? "保留格式粘贴" : "粘贴为纯文本", Glyphs.Text, 0, () => Paste(!DefaultPlain), "Shift+Enter"));
+            items.Add(new PaletteItem(DefaultPlain ? T("保留格式粘贴") : T("粘贴为纯文本"), Glyphs.Text, 0, () => Paste(!DefaultPlain), "Shift+Enter"));
         }
 
-        items.Add(new PaletteItem("仅复制", Glyphs.Copy, 0, CopySelected, "Ctrl+C"));
+        items.Add(new PaletteItem(T("仅复制"), Glyphs.Copy, 0, CopySelected, "Ctrl+C"));
         if (formatted && targets.All(entry => entry.Kind == ClipKind.Text))
         {
-            items.Add(new PaletteItem("复制为纯文本", Glyphs.Copy, 0, () => CopyPlain(targets)));
+            items.Add(new PaletteItem(T("复制为纯文本"), Glyphs.Copy, 0, () => CopyPlain(targets)));
         }
 
         if (single is { Kind: ClipKind.Image } image && !string.IsNullOrWhiteSpace(image.OcrText))
         {
-            items.Add(new PaletteItem("复制图中文字", Glyphs.Ocr, 0, () => CopyText(image.OcrText!, recordOnHide: true)));
+            items.Add(new PaletteItem(T("复制图中文字"), Glyphs.Ocr, 0, () => CopyText(image.OcrText!, recordOnHide: true)));
         }
 
         if (targets.All(entry => entry.Kind == ClipKind.Files))
         {
-            items.Add(new PaletteItem("复制路径", Glyphs.Link, 0, () => CopyPaths(targets), "Ctrl+Shift+C"));
+            items.Add(new PaletteItem(T("复制路径"), Glyphs.Link, 0, () => CopyPaths(targets), "Ctrl+Shift+C"));
         }
 
         if (single is not null)
         {
             if (single.Kind == ClipKind.Files)
             {
-                items.Add(new PaletteItem("打开", Glyphs.OpenInNewWindow, 1, () => OpenTarget(single), "Ctrl+O"));
-                items.Add(new PaletteItem("在资源管理器中显示", Glyphs.Folder, 1, () => RevealFiles(single), "Ctrl+R"));
+                items.Add(new PaletteItem(T("打开"), Glyphs.OpenInNewWindow, 1, () => OpenTarget(single), "Ctrl+O"));
+                items.Add(new PaletteItem(T("在资源管理器中显示"), Glyphs.Folder, 1, () => RevealFiles(single), "Ctrl+R"));
             }
             else if (single.Kind == ClipKind.Text && ContentForms.FirstLink(single.Text) is not null)
             {
-                items.Add(new PaletteItem("打开链接", Glyphs.Globe, 1, () => OpenTarget(single), "Ctrl+O"));
+                items.Add(new PaletteItem(T("打开链接"), Glyphs.Globe, 1, () => OpenTarget(single), "Ctrl+O"));
             }
 
             // 图片和不只是空白的文字都能钉（PLAN-v16 S4：文字排成卡片），在「翻译」前面
             if (PinText.CanPin(single.Kind, single.Text))
             {
-                items.Add(new PaletteItem("钉到屏幕", Glyphs.Pin, 1, () => _ = PinImagesAsync(new[] { single })));
+                items.Add(new PaletteItem(T("钉到屏幕"), Glyphs.Pin, 1, () => _ = PinImagesAsync(new[] { single })));
             }
 
             if (CanTranslate(single))
             {
-                items.Add(new PaletteItem("翻译", Glyphs.Translate, 1, () => TranslateEntry(single), "Ctrl+T"));
+                items.Add(new PaletteItem(T("翻译"), Glyphs.Translate, 1, () => TranslateEntry(single), "Ctrl+T"));
             }
 
-            items.Add(new PaletteItem("放大预览", Glyphs.OpenInNewWindow, 1, ShowQuickLook, "Ctrl+Y"));
+            items.Add(new PaletteItem(T("放大预览"), Glyphs.OpenInNewWindow, 1, ShowQuickLook, "Ctrl+Y"));
             if (single.Form == ContentForm.Json)
             {
-                items.Add(new PaletteItem(_prettyJson ? "显示原文" : "美化 JSON", Glyphs.Code, 1, () =>
+                items.Add(new PaletteItem(_prettyJson ? T("显示原文") : T("美化 JSON"), Glyphs.Code, 1, () =>
                 {
                     _prettyJson = !_prettyJson;
                     Select(_selected, MotionCurve.Instant);
@@ -2314,54 +2318,54 @@ public sealed partial class ClipboardPanel : UserControl
         }
         else if (targets.Any(entry => PinText.CanPin(entry.Kind, entry.Text)))
         {
-            items.Add(new PaletteItem("钉到屏幕", Glyphs.Pin, 1, () => _ = PinImagesAsync(targets.Where(entry => PinText.CanPin(entry.Kind, entry.Text)).ToList())));
+            items.Add(new PaletteItem(T("钉到屏幕"), Glyphs.Pin, 1, () => _ = PinImagesAsync(targets.Where(entry => PinText.CanPin(entry.Kind, entry.Text)).ToList())));
         }
 
         // 收藏和收藏夹是剪贴板的、片段的几项是片段的：那个功能关着就没有（PLAN-v29 C1，mac fe98a71c）
         if (_mode.ShowsHistory)
         {
             var favorite = targets.All(entry => entry.Favorite);
-            items.Add(new PaletteItem(favorite ? "取消收藏" : "收藏", favorite ? Glyphs.FavoriteFilled : Glyphs.Star, 2, FavoriteSelected, "Ctrl+D"));
+            items.Add(new PaletteItem(favorite ? T("取消收藏") : T("收藏"), favorite ? Glyphs.FavoriteFilled : Glyphs.Star, 2, FavoriteSelected, "Ctrl+D"));
             if (Store?.Groups.Count is null or 0)
             {
-                items.Add(new PaletteItem("放进新收藏夹…", Glyphs.Folder, 2, () => ShowNewGroupFor(targets)));
+                items.Add(new PaletteItem(T("放进新收藏夹…"), Glyphs.Folder, 2, () => ShowNewGroupFor(targets)));
             }
             else
             {
-                items.Add(new PaletteItem("移到收藏夹", Glyphs.Folder, 2, null, Submenu: GroupItems(targets)));
+                items.Add(new PaletteItem(T("移到收藏夹"), Glyphs.Folder, 2, null, Submenu: GroupItems(targets)));
             }
         }
 
         if (_mode.ShowsSnippets && single is { Kind: ClipKind.Text, Snippet: false })
         {
-            items.Add(new PaletteItem("存为片段", Glyphs.Snippet, 2, () => ToggleSnippet(single)));
+            items.Add(new PaletteItem(T("存为片段"), Glyphs.Snippet, 2, () => ToggleSnippet(single)));
         }
 
         // 只剩片段时不给「移出片段」：移出去就成了看不见、到期会清掉的普通历史，要删用删除（mac）
         var snippets = targets.Where(entry => entry.Snippet).ToList();
         if (_mode.ShowsHistory && _mode.ShowsSnippets && snippets.Count > 0)
         {
-            items.Add(new PaletteItem("移出片段", Glyphs.Snippet, 2, () => RemoveSnippets(snippets)));
+            items.Add(new PaletteItem(T("移出片段"), Glyphs.Snippet, 2, () => RemoveSnippets(snippets)));
         }
 
         if (single is not null)
         {
-            items.Add(new PaletteItem("备注…", Glyphs.Edit, 2, () => ShowNote(single)));
+            items.Add(new PaletteItem(T("备注…"), Glyphs.Edit, 2, () => ShowNote(single)));
             if (single.Snippet && _mode.ShowsSnippets)
             {
-                items.Add(new PaletteItem(single.Keyword is null ? "关键词…" : $"关键词（{single.Keyword}）…", Glyphs.Edit, 2, () => ShowKeyword(single)));
+                items.Add(new PaletteItem(single.Keyword is null ? T("关键词…") : T("关键词（{0}）…", single.Keyword), Glyphs.Edit, 2, () => ShowKeyword(single)));
             }
             if (single.Kind == ClipKind.Text)
             {
-                items.Add(new PaletteItem("编辑内容…", Glyphs.Edit, 2, () => ShowEditContent(single), "Ctrl+E"));
+                items.Add(new PaletteItem(T("编辑内容…"), Glyphs.Edit, 2, () => ShowEditContent(single), "Ctrl+E"));
             }
         }
 
-        items.Add(new PaletteItem("删除", Glyphs.Delete, 3, DeleteSelected, "Delete", Danger: true));
+        items.Add(new PaletteItem(T("删除"), Glyphs.Delete, 3, DeleteSelected, "Delete", Danger: true));
         // 4 整个普通历史（PLAN-v29 C2，issue #62，mac a42b9b3e）：「全部」范围里、剪贴板开着、还有普通历史时才给
         if (_scope == ClipScope.All && _mode.ShowsHistory && Store is { } store && store.Items.Any(entry => !ClipboardStore.IsRetained(entry)))
         {
-            items.Add(new PaletteItem("清空普通历史…", Glyphs.Delete, 4, ConfirmClearHistory, Danger: true));
+            items.Add(new PaletteItem(T("清空普通历史…"), Glyphs.Delete, 4, ConfirmClearHistory, Danger: true));
         }
 
         return items;
@@ -2385,7 +2389,7 @@ public sealed partial class ClipboardPanel : UserControl
             Footer.HideNotice();
             var removed = store.ClearOrdinary();
             Refresh(animated: false);
-            Footer.ShowNotice(removed > 0 ? $"已清空普通历史 {removed} 条，收藏和片段留着" : "没有可清空的普通历史");
+            Footer.ShowNotice(removed > 0 ? T("已清空普通历史 {0} 条，收藏和片段留着", removed) : T("没有可清空的普通历史"));
         });
         OnDialogOpened();
         // 卡里没有输入框：焦点留在搜索框，Enter / Esc 才到得了面板（从右键菜单点进来时焦点可能不在这里）
@@ -2410,10 +2414,10 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (targets.Any(entry => entry.GroupId is not null))
         {
-            items.Add(new PaletteItem("移出收藏夹", Glyphs.Folder, 1, () => MoveToGroup(targets, null, null)));
+            items.Add(new PaletteItem(T("移出收藏夹"), Glyphs.Folder, 1, () => MoveToGroup(targets, null, null)));
         }
 
-        items.Add(new PaletteItem("新建收藏夹…", Glyphs.Add, 1, () => ShowNewGroupFor(targets)));
+        items.Add(new PaletteItem(T("新建收藏夹…"), Glyphs.Add, 1, () => ShowNewGroupFor(targets)));
         return items;
     }
 
@@ -2430,7 +2434,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         Refresh(SelectedEntry?.Id, animated: false);
-        Footer.ShowNotice(name is null ? "已移出收藏夹" : $"已移到「{name}」");
+        Footer.ShowNotice(name is null ? T("已移出收藏夹") : T("已移到「{0}」", name));
     }
 
     private void RemoveSnippets(List<ClipEntry> snippets)
@@ -2443,7 +2447,7 @@ public sealed partial class ClipboardPanel : UserControl
         var expired = store.SetSnippet(snippets.Select(entry => entry.Id).ToList(), false);
         if (!ShowExpiredNotice(expired))
         {
-            Footer.ShowNotice(snippets.Count > 1 ? $"已移出片段 {snippets.Count} 条" : "已移出片段");
+            Footer.ShowNotice(snippets.Count > 1 ? T("已移出片段 {0} 条", snippets.Count) : T("已移出片段"));
         }
     }
 
@@ -2507,7 +2511,7 @@ public sealed partial class ClipboardPanel : UserControl
         {
             if (entry?.Kind == ClipKind.Files)
             {
-                NoticeHost.Show("没能打开", "文件已经不在原处", NoticeTone.Warning);
+                NoticeHost.Show(T("没能打开"), T("文件已经不在原处"), NoticeTone.Warning);
                 return true;
             }
 
@@ -2522,7 +2526,7 @@ public sealed partial class ClipboardPanel : UserControl
         catch (Exception ex)
         {
             Log.Warn($"clipboard.open-failed {ex.GetType().Name}");
-            NoticeHost.Show("没能打开", ex.GetType().Name, NoticeTone.Error);
+            NoticeHost.Show(T("没能打开"), ex.GetType().Name, NoticeTone.Error);
         }
 
         return true;
@@ -2533,7 +2537,7 @@ public sealed partial class ClipboardPanel : UserControl
         var first = entry.Files.FirstOrDefault(path => File.Exists(path) || Directory.Exists(path));
         if (first is null)
         {
-            NoticeHost.Show("没能显示", "文件已经不在原处", NoticeTone.Warning);
+            NoticeHost.Show(T("没能显示"), T("文件已经不在原处"), NoticeTone.Warning);
             return;
         }
 
@@ -2564,7 +2568,7 @@ public sealed partial class ClipboardPanel : UserControl
         var chips = new List<(string Text, Action Remove)>();
         if (_groupFilterId is { } id)
         {
-            chips.Add((Store?.GroupName(id) ?? "收藏夹", () =>
+            chips.Add((Store?.GroupName(id) ?? T("收藏夹"), () =>
             {
                 _groupFilterId = null;
                 SetScope(_mode.Home);
@@ -2573,7 +2577,8 @@ public sealed partial class ClipboardPanel : UserControl
         else if (_scope != _mode.Home)
         {
             // 只剩片段时片段就是起点，不出标签（PLAN-v29 C1）
-            chips.Add((_scope == ClipScope.Favorites ? "收藏" : "片段", () => SetScope(_mode.Home)));
+            chips.Add((_scope == ClipScope.Favorites ? L10n.Id("clipboard.scope.favorites", "收藏") : L10n.Id("clipboard.scope.snippets", "片段"),
+                () => SetScope(_mode.Home)));
         }
 
         if (_formFilter is { } form)
@@ -2588,7 +2593,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
         else if (_kindFilter is { } kind)
         {
-            chips.Add((kind switch { ClipKind.Image => "图片", ClipKind.Files => "文件", _ => "文本" }, () =>
+            chips.Add((kind switch { ClipKind.Image => T("图片"), ClipKind.Files => T("文件"), _ => T("文本") }, () =>
             {
                 _kindFilter = null;
                 Refresh(animated: false);
@@ -2618,8 +2623,8 @@ public sealed partial class ClipboardPanel : UserControl
                 remove();
                 FocusSearch();
             });
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"筛选：{text}");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(chip, "按删除键移除");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, T("筛选：{0}", text));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(chip, T("按删除键移除"));
             chip.Tapped += (_, args) =>
             {
                 args.Handled = true;
@@ -2634,7 +2639,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (!_palette.IsOpen)
         {
-            SearchBox.PlaceholderText = chips.Count > 0 ? "搜索" : DefaultPlaceholder;
+            SearchBox.PlaceholderText = chips.Count > 0 ? T("搜索") : DefaultPlaceholder;
         }
     }
 
@@ -2670,7 +2675,7 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (targets.All(entry => entry.Kind == ClipKind.Text))
         {
-            CopyText(MultiPaste.Merge(targets.Select(entry => entry.Text ?? string.Empty)), recordOnHide: true, $"已复制 {targets.Count} 条，合成一段");
+            CopyText(MultiPaste.Merge(targets.Select(entry => entry.Text ?? string.Empty)), recordOnHide: true, T("已复制 {0} 条，合成一段", targets.Count));
             return;
         }
 
@@ -2681,14 +2686,14 @@ public sealed partial class ClipboardPanel : UserControl
             if (files.Count > 0 && ClipboardWriter.WriteFiles(files))
             {
                 ClipboardService.Instance?.MarkOwnWrite();
-                Footer.ShowNotice($"已复制 {files.Count} 个文件");
+                Footer.ShowNotice(T("已复制 {0} 个文件", files.Count));
             }
 
             return;
         }
 
         Copy(targets[0]);
-        Footer.ShowNotice("只复制了第 1 条，图片和别的一起没法放进剪贴板", success: false);
+        Footer.ShowNotice(T("只复制了第 1 条，图片和别的一起没法放进剪贴板"), success: false);
     }
 
     /// <summary>复制为纯文本：去掉格式写进剪贴板，收起面板时记一条。</summary>
@@ -2703,7 +2708,7 @@ public sealed partial class ClipboardPanel : UserControl
             return false;
         }
 
-        CopyText(string.Join("\r\n", targets.SelectMany(entry => entry.Files)), recordOnHide: true, "已复制路径");
+        CopyText(string.Join("\r\n", targets.SelectMany(entry => entry.Files)), recordOnHide: true, T("已复制路径"));
         return true;
     }
 
@@ -2738,15 +2743,15 @@ public sealed partial class ClipboardPanel : UserControl
         _quickLook ??= new ClipQuickLook();
         var (third, title, glyph) = entry.Kind switch
         {
-            ClipKind.Files => ((Action<ClipEntry>?)RevealFiles, "在资源管理器中显示", Glyphs.Folder),
-            ClipKind.Image => (item => _ = PinImagesAsync(new[] { item }), "钉到屏幕", Glyphs.Pin),
-            _ when entry.Form == ContentForm.Link => (item => OpenTarget(item), "打开", Glyphs.Globe),
+            ClipKind.Files => ((Action<ClipEntry>?)RevealFiles, T("在资源管理器中显示"), Glyphs.Folder),
+            ClipKind.Image => (item => _ = PinImagesAsync(new[] { item }), T("钉到屏幕"), Glyphs.Pin),
+            _ when entry.Form == ContentForm.Link => (item => OpenTarget(item), T("打开"), Glyphs.Globe),
             _ when entry.Form == ContentForm.Json => (_ =>
             {
                 _prettyJson = !_prettyJson;
                 Select(_selected, MotionCurve.Instant);
-            }, _prettyJson ? "原文" : "美化", Glyphs.Code),
-            _ => (_ => FavoriteSelected(), entry.Favorite ? "取消收藏" : "收藏", entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
+            }, _prettyJson ? T("原文") : T("美化"), Glyphs.Code),
+            _ => (_ => FavoriteSelected(), entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
         };
         if (!_mode.ShowsHistory && entry.Kind == ClipKind.Text && entry.Form is not (ContentForm.Link or ContentForm.Json))
         {
@@ -2792,7 +2797,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>新建片段（Ctrl+N）：名称（可选，存成备注）+ 正文；被当前范围 / 筛选 / 搜索挡住时底栏说「已存为片段」（mac）。</summary>
     private void ShowNewSnippet()
     {
-        _dialogs.ShowNewSnippet(Store?.KeywordOthers(null) ?? Array.Empty<SnippetKeyword.Other>(), "占位符：" + ClipDialogHost.PlaceholderHelp, (name, keyword, body) =>
+        _dialogs.ShowNewSnippet(Store?.KeywordOthers(null) ?? Array.Empty<SnippetKeyword.Other>(), T("占位符：{0}", ClipDialogHost.PlaceholderHelp), (name, keyword, body) =>
         {
             if (Store?.AddSnippet(body, name, keyword) is not { } entry)
             {
@@ -2800,7 +2805,7 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             Refresh(entry.Id);
-            Footer.ShowNotice(_visible.Any(item => item.Id == entry.Id) ? "已新建片段" : "已存为片段");
+            Footer.ShowNotice(_visible.Any(item => item.Id == entry.Id) ? T("已新建片段") : T("已存为片段"));
         });
         OnDialogOpened();
     }
@@ -2816,13 +2821,13 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
-        var hint = entry.Snippet ? "占位符：" + ClipDialogHost.PlaceholderHelp
-            : entry.Rich ? "保存后不再保留原来的格式" : null;
-        _dialogs.ShowText(entry.Snippet ? "编辑片段" : "编辑内容", entry.Text ?? string.Empty, asksName: false, hint, (_, body) =>
+        var hint = entry.Snippet ? T("占位符：{0}", ClipDialogHost.PlaceholderHelp)
+            : entry.Rich ? T("保存后不再保留原来的格式") : null;
+        _dialogs.ShowText(entry.Snippet ? T("编辑片段") : T("编辑内容"), entry.Text ?? string.Empty, asksName: false, hint, (_, body) =>
         {
             store.UpdateText(entry.Id, body);
             Refresh(entry.Id);
-            Footer.ShowNotice("已保存");
+            Footer.ShowNotice(T("已保存"));
         });
         OnDialogOpened();
     }
@@ -2839,7 +2844,7 @@ public sealed partial class ClipboardPanel : UserControl
         {
             store.SetKeyword(entry.Id, keyword);
             Refresh(entry.Id);
-            Footer.ShowNotice(keyword is null ? "已去掉关键词" : "已设关键词 " + keyword);
+            Footer.ShowNotice(keyword is null ? T("已去掉关键词") : T("已设关键词 {0}", keyword));
         });
         OnDialogOpened();
     }
@@ -2894,7 +2899,7 @@ public sealed partial class ClipboardPanel : UserControl
                 store.DeleteGroup(id);
                 RefreshGroups();
                 Refresh(animated: false);
-                Footer.ShowNotice($"已删除收藏夹「{name}」 ·", "撤销 Ctrl+Z", UndoDelete, success: false);
+                Footer.ShowNotice(T("已删除收藏夹「{0}」 ·", name), T("撤销 Ctrl+Z"), UndoDelete, success: false);
             },
             Move: (id, delta) => store.MoveGroup(id, delta),
             Undo: UndoDelete));
@@ -2903,9 +2908,9 @@ public sealed partial class ClipboardPanel : UserControl
 
     /// <summary>收藏夹名字不能用的原因。</summary>
     private string GroupProblem(string name)
-        => ClipGroups.Normalize(name) is null ? "名字不能为空"
-            : Store?.Groups.Count >= ClipGroups.MaxCount ? $"收藏夹最多 {ClipGroups.MaxCount} 个"
-            : "已经有叫这个名字的收藏夹了";
+        => ClipGroups.Normalize(name) is null ? T("名字不能为空")
+            : Store?.Groups.Count >= ClipGroups.MaxCount ? T("收藏夹最多 {0} 个", ClipGroups.MaxCount)
+            : T("已经有叫这个名字的收藏夹了");
 
     private static void RevealInExplorer(string path)
     {

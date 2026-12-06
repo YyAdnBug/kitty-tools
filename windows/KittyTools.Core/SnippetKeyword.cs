@@ -107,18 +107,18 @@ public static class SnippetKeyword
     /// <summary>存不了的那句（编辑框下面红字）。</summary>
     public static string Message(Problem problem) => problem.Kind switch
     {
-        ProblemKind.TooShort => $"关键词至少 {MinLength} 个字",
-        ProblemKind.TooLong => $"关键词最多 {MaxLength} 个字",
-        ProblemKind.Untypeable => "关键词只能用英文字母、数字和符号，不能有空格",
-        _ => $"和「{problem.Title}」的关键词一样",
+        ProblemKind.TooShort => T("关键词至少 {0} 个字", MinLength),
+        ProblemKind.TooLong => T("关键词最多 {0} 个字", MaxLength),
+        ProblemKind.Untypeable => T("关键词只能用英文字母、数字和符号，不能有空格"),
+        _ => T("和「{0}」的关键词一样", problem.Title),
     };
 
     /// <summary>提醒的那句（编辑框下面橙字）。</summary>
     public static string Message(Warning warning) => warning.Kind switch
     {
-        WarningKind.Hides => $"打完它就会展开，「{warning.Title}」的关键词打不出来了",
-        WarningKind.HiddenBy => $"「{warning.Title}」的关键词是它的开头，打到那里就先展开了",
-        _ => "打普通单词时可能误展开，建议用 ; 开头",
+        WarningKind.Hides => T("打完它就会展开，「{0}」的关键词打不出来了", warning.Title),
+        WarningKind.HiddenBy => T("「{0}」的关键词是它的开头，打到那里就先展开了", warning.Title),
+        _ => T("打普通单词时可能误展开，建议用 ; 开头"),
     };
 
     /// <summary>一组片段的关键词里撞上了的（出现不止一次的）：设置页标出来，展开时只有列表里最前那条算数。</summary>

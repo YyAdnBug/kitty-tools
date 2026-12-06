@@ -19,11 +19,8 @@ namespace KittyTools;
 
 internal sealed partial class ClipDialogHost : Grid
 {
-    /// <summary>新建片段的占位符说明（同 mac Snippet.placeholderHelp）。</summary>
-    public const string PlaceholderHelp =
-        "{date} 日期、{time} 时间、{datetime} 日期和时间、{weekday} 星期几、{uuid} 随机编号、" +
-        "{clipboard} 当前剪贴板、{clipboard:1}–{clipboard:9} 历史第 N 条文字（不算片段）、{input:称呼} 粘贴前填空、{cursor} 粘贴后光标停在这里；" +
-        "日期时间能加偏移和格式：{date+1d}、{date-1w:yyyy/MM/dd}（单位 m 分钟、h 小时、d 天、w 周、M 月、y 年）";
+    /// <summary>新建片段的占位符说明（同 mac Snippet.placeholderHelp）；跟着界面语言（PLAN-v37 C）。</summary>
+    public static string PlaceholderHelp => T("{date} 日期、{time} 时间、{datetime} 日期和时间、{weekday} 星期几、{uuid} 随机编号、{clipboard} 当前剪贴板、{clipboard:1}–{clipboard:9} 历史第 N 条文字（不算片段）、{input:称呼} 粘贴前填空、{cursor} 粘贴后光标停在这里；日期时间能加偏移和格式：{date+1d}、{date-1w:yyyy/MM/dd}（单位 m 分钟、h 小时、d 天、w 周、M 月、y 年）");
 
     private readonly Grid _card;
     /// <summary>保存：返回 false = 留着对话框（比如名字不能用，原因已经显示出来）。</summary>
@@ -84,8 +81,8 @@ internal sealed partial class ClipDialogHost : Grid
     /// <summary>备注：单行，Enter 保存、Esc 取消、空着保存 = 清除。</summary>
     public void ShowNote(string? note, Action<string?> save)
     {
-        var box = Input("给这条起个名字，搜索时能搜到", note ?? string.Empty);
-        Open("备注", new FrameworkElement[] { box }, () =>
+        var box = Input(T("给这条起个名字，搜索时能搜到"), note ?? string.Empty);
+        Open(T("备注"), new FrameworkElement[] { box }, () =>
         {
             save(string.IsNullOrWhiteSpace(box.Text) ? null : box.Text.Trim());
             return true;
@@ -115,7 +112,7 @@ internal sealed partial class ClipDialogHost : Grid
         TextBox? name = null;
         if (asksName)
         {
-            name = Input("名称（可选，用于搜索）", string.Empty);
+            name = Input(T("名称（可选，用于搜索）"), string.Empty);
             name.KeyDown += (_, args) =>
             {
                 if (args.Key == VirtualKey.Enter && !IsDown(VirtualKey.Control))
@@ -148,7 +145,7 @@ internal sealed partial class ClipDialogHost : Grid
     /// </summary>
     public void ShowInputs(IReadOnlyList<string> names, string verb, Action<IReadOnlyDictionary<string, string>> done)
     {
-        var boxes = names.Select(name => Input(name.Length == 0 ? "填空" : name, string.Empty)).ToList();
+        var boxes = names.Select(name => Input(name.Length == 0 ? T("填空") : name, string.Empty)).ToList();
         for (var index = 0; index < boxes.Count - 1; index++)
         {
             var next = boxes[index + 1];
@@ -162,7 +159,7 @@ internal sealed partial class ClipDialogHost : Grid
             };
         }
 
-        Open("填一下再" + verb, boxes, () =>
+        Open(T("填一下再{0}", verb), boxes, () =>
         {
             done(names.Select((name, index) => (name, boxes[index].Text)).ToDictionary(pair => pair.name, pair => pair.Text, StringComparer.Ordinal));
             return true;
@@ -178,7 +175,7 @@ internal sealed partial class ClipDialogHost : Grid
     {
         var (box, message, check) = KeywordField(current, others);
         box.TextChanged += (_, _) => RefreshSave();
-        Open("关键词", new FrameworkElement[] { box, message }, () =>
+        Open(T("关键词"), new FrameworkElement[] { box, message }, () =>
         {
             save(SnippetKeyword.Normalized(box.Text));
             return true;
@@ -189,7 +186,7 @@ internal sealed partial class ClipDialogHost : Grid
     /// <summary>新建片段（PLAN-v26 C4 多一行关键词）：名称（可选）+ 关键词（可选）+ 正文；名称、关键词框里 Enter 跳到下一格。</summary>
     public void ShowNewSnippet(IReadOnlyList<SnippetKeyword.Other> others, string hint, Action<string?, string?, string> save)
     {
-        var name = Input("名称（可选，用于搜索）", string.Empty);
+        var name = Input(T("名称（可选，用于搜索）"), string.Empty);
         var (keyword, message, check) = KeywordField(null, others);
         var body = new TextBox
         {
@@ -215,7 +212,7 @@ internal sealed partial class ClipDialogHost : Grid
 
         keyword.TextChanged += (_, _) => RefreshSave();
         body.TextChanged += (_, _) => RefreshSave();
-        Open("新建片段", new FrameworkElement[] { name, keyword, message, body }, () =>
+        Open(T("新建片段"), new FrameworkElement[] { name, keyword, message, body }, () =>
         {
             save(name.Text, SnippetKeyword.Normalized(keyword.Text), body.Text);
             return true;
@@ -227,9 +224,9 @@ internal sealed partial class ClipDialogHost : Grid
     private static (TextBox Box, TextBlock Message, Func<SnippetKeyword.Check> Check) KeywordField(
         string? current, IReadOnlyList<SnippetKeyword.Other> others)
     {
-        var box = Input("关键词（可选，如 ;addr）：在任何程序里打出来就换成这条片段", current ?? string.Empty);
+        var box = Input(T("关键词（可选，如 ;addr）：在任何程序里打出来就换成这条片段"), current ?? string.Empty);
         box.MaxLength = 64;
-        AutomationProperties.SetName(box, "关键词");
+        AutomationProperties.SetName(box, T("关键词"));
         var message = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         SnippetKeyword.Check Check() => SnippetKeyword.Evaluate(box.Text, others);
         void Show()
@@ -277,26 +274,26 @@ internal sealed partial class ClipDialogHost : Grid
         _keys = null;
         _confirmClear = clear;
         var hint = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        hint.Children.Add(new TextBlock { Text = "清空", FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        hint.Children.Add(new TextBlock { Text = T("清空"), FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
         hint.Children.Add(KeyCap.Create("Enter", danger: true));
         hint.Children.Add(new TextBlock
         {
-            Text = $"· {count} 条会删掉，收藏和片段保留；清空后不能撤销",
+            Text = T("· {0} 条会删掉，收藏和片段保留；清空后不能撤销", count),
             FontSize = 11,
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        var cancel = new Button { Content = "取消", IsTabStop = false };
+        var cancel = new Button { Content = T("取消"), IsTabStop = false };
         cancel.Click += (_, _) => Close();
-        var confirm = new Button { Content = "清空", IsTabStop = false, Foreground = Theme.Critical() };
+        var confirm = new Button { Content = T("清空"), IsTabStop = false, Foreground = Theme.Critical() };
         confirm.Click += (_, _) => ConfirmClear();
         buttons.Children.Add(cancel);
         buttons.Children.Add(confirm);
         var rows = new FrameworkElement[]
         {
-            new TextBlock { Text = "清空所有普通历史？", FontSize = 13, FontWeight = FontWeights.SemiBold },
+            new TextBlock { Text = T("清空所有普通历史？"), FontSize = 13, FontWeight = FontWeights.SemiBold },
             hint,
             buttons,
         };
@@ -314,7 +311,7 @@ internal sealed partial class ClipDialogHost : Grid
     /// <summary>新建收藏夹：名字去空白、不重名、最多 24 字（满了右边显示「24/24」，不悄悄截断）。</summary>
     public void ShowNewGroup(Func<string, string?> create)
     {
-        var box = Input("收藏夹名称", string.Empty);
+        var box = Input(T("收藏夹名称"), string.Empty);
         box.MaxLength = ClipGroups.MaxNameLength;
         var counter = Counter(box);
         var error = ErrorText();
@@ -329,7 +326,7 @@ internal sealed partial class ClipDialogHost : Grid
             error.Visibility = Visibility.Collapsed;
             RefreshSave();
         };
-        Open("新建收藏夹", new FrameworkElement[] { row, error }, () =>
+        Open(T("新建收藏夹"), new FrameworkElement[] { row, error }, () =>
         {
             if (create(box.Text) is { } problem)
             {
@@ -339,7 +336,7 @@ internal sealed partial class ClipDialogHost : Grid
             }
 
             return true;
-        }, () => box.Text.Trim().Length > 0, hint: null, singleLine: box, saveText: "新建");
+        }, () => box.Text.Trim().Length > 0, hint: null, singleLine: box, saveText: T("新建"));
         Focus(box);
     }
 
@@ -352,7 +349,7 @@ internal sealed partial class ClipDialogHost : Grid
         var list = new StackPanel();
         // 卡片左右内边距 14：滚动条撑到卡边上
         var scroll = EdgeScroll.ToRightEdge(new ScrollViewer { Content = list, MaxHeight = 28 * 6.5, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 14);
-        var input = Input("新建收藏夹", string.Empty);
+        var input = Input(T("新建收藏夹"), string.Empty);
         input.MaxLength = ClipGroups.MaxNameLength;
         var counter = Counter(input);
         var error = ErrorText();
@@ -369,7 +366,7 @@ internal sealed partial class ClipDialogHost : Grid
             {
                 list.Children.Add(new TextBlock
                 {
-                    Text = "还没有收藏夹。放进收藏夹的条目都算收藏，不会被清理",
+                    Text = T("还没有收藏夹。放进收藏夹的条目都算收藏，不会被清理"),
                     FontSize = 12,
                     Foreground = Theme.SecondaryText(),
                     Margin = new Thickness(8, 4, 8, 4),
@@ -460,7 +457,7 @@ internal sealed partial class ClipDialogHost : Grid
                     IsTabStop = false,
                     VerticalAlignment = VerticalAlignment.Center,
                 };
-                AutomationProperties.SetName(remove, $"删除收藏夹 {name}");
+                AutomationProperties.SetName(remove, T("删除收藏夹 {0}", name));
                 remove.Click += (_, _) =>
                 {
                     model.Delete(id, name);
@@ -494,7 +491,7 @@ internal sealed partial class ClipDialogHost : Grid
                     Rebuild();
                     Focus(input);
                 });
-                AutomationProperties.SetName(row, $"{name}，{count} 条");
+                AutomationProperties.SetName(row, T("{0}，{1} 条", name, count));
                 list.Children.Add(row);
             }
         }
@@ -553,11 +550,11 @@ internal sealed partial class ClipDialogHost : Grid
         inputRow.Children.Add(input);
         Grid.SetColumn(counter, 1);
         inputRow.Children.Add(counter);
-        var keys = KeyHints(("选择", "↑↓"), ("改名", "Enter"), ("删除", "Ctrl+Delete"));
-        keys.Children.Add(new TextBlock { Text = "· 拖动排序", FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        var keys = KeyHints((T("选择"), "↑↓"), (T("改名"), "Enter"), (T("删除"), "Ctrl+Delete"));
+        keys.Children.Add(new TextBlock { Text = T("· 拖动排序"), FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
         Rebuild();
-        Open("管理收藏夹", new FrameworkElement[] { scroll, inputRow, error, keys }, () => true, () => true, hint: null, singleLine: null,
-            saveText: "完成", cancel: false);
+        Open(T("管理收藏夹"), new FrameworkElement[] { scroll, inputRow, error, keys }, () => true, () => true, hint: null, singleLine: null,
+            saveText: T("完成"), cancel: false);
         _keys = args =>
         {
             // 对话框开着时 Ctrl+Z 撤销删掉的收藏夹（mac）。
@@ -618,7 +615,7 @@ internal sealed partial class ClipDialogHost : Grid
 
     private void Open(
         string title, IReadOnlyList<FrameworkElement> fields, Func<bool> save, Func<bool> canSave, string? hint, TextBox? singleLine,
-        string saveText = "保存", bool cancel = true)
+        string? saveText = null, bool cancel = true)
     {
         _card.Children.Clear();
         _card.RowDefinitions.Clear();
@@ -632,7 +629,7 @@ internal sealed partial class ClipDialogHost : Grid
         rows.AddRange(fields);
         if (singleLine is null && cancel)
         {
-            var hints = KeyHints(("保存", "Ctrl+Enter"));
+            var hints = KeyHints((T("保存"), "Ctrl+Enter"));
             if (hint is not null)
             {
                 hints.Children.Add(new TextBlock
@@ -652,14 +649,14 @@ internal sealed partial class ClipDialogHost : Grid
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         if (cancel)
         {
-            var cancelButton = new Button { Content = "取消", IsTabStop = false };
+            var cancelButton = new Button { Content = T("取消"), IsTabStop = false };
             cancelButton.Click += (_, _) => Close();
             buttons.Children.Add(cancelButton);
         }
 
         _saveButton = new Button
         {
-            Content = saveText,
+            Content = saveText ?? T("保存"),
             Style = Theme.Style("AccentButtonStyle"),
             IsTabStop = false,
         };

@@ -92,9 +92,9 @@ public static class Retention
     /// </summary>
     public static string PruneWarning(int items, int images)
     {
-        var what = images == 0 ? $"{items} 条普通历史"
-            : images == items ? $"{images} 张普通历史里的图片"
-            : $"{items} 条普通历史（其中 {images} 张图片）";
-        return $"会删掉 {what}，收藏和片段不受影响。";
+        // 整句一个键（同 mac 的三句，PLAN-v37 C）
+        return images == 0 ? T("会删掉 {0} 条普通历史，收藏和片段不受影响。", items)
+            : images == items ? T("会删掉 {0} 张普通历史里的图片，收藏和片段不受影响。", images)
+            : T("会删掉 {0} 条普通历史（其中 {1} 张图片），收藏和片段不受影响。", items, images);
     }
 }

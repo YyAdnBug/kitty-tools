@@ -122,17 +122,17 @@ internal sealed partial class ClipRowView : Grid
 
         if (entry.Rich)
         {
-            markers.Children.Add(Marker(Glyphs.RichText, Tertiary(), "带格式"));
+            markers.Children.Add(Marker(Glyphs.RichText, Tertiary(), T("带格式")));
         }
 
         if (entry.Snippet)
         {
-            markers.Children.Add(Marker(Glyphs.Snippet, Tertiary(), "片段"));
+            markers.Children.Add(Marker(Glyphs.Snippet, Tertiary(), T("片段")));
         }
 
         if (entry.Favorite)
         {
-            markers.Children.Add(Marker(Glyphs.StarFilled, Theme.Brush("Kitty.Favorite", Color.FromArgb(255, 255, 204, 0)), "收藏"));
+            markers.Children.Add(Marker(Glyphs.StarFilled, Theme.Brush("Kitty.Favorite", Color.FromArgb(255, 255, 204, 0)), T("收藏")));
         }
 
         // 按住 Ctrl 才出的数字键帽（前 9 行）。
@@ -163,7 +163,7 @@ internal sealed partial class ClipRowView : Grid
         _selected = selected;
         ApplyImageRow();
         ApplyBackground();
-        AutomationProperties.SetItemStatus(this, selected ? "已选中" : string.Empty);
+        AutomationProperties.SetItemStatus(this, selected ? T("已选中") : string.Empty);
     }
 
     /// <summary>多选：null = 不在多选状态（勾选圈收起）。</summary>
@@ -217,9 +217,9 @@ internal sealed partial class ClipRowView : Grid
     /// <summary>行标题（同 mac ClipItem.title）。</summary>
     public static string TitleText(ClipEntry entry) => entry.Kind switch
     {
-        ClipKind.Image => entry.Width > 0 ? $"图片 {entry.Width}×{entry.Height}" : "图片",
+        ClipKind.Image => entry.Width > 0 ? T("图片 {0}×{1}", entry.Width, entry.Height) : T("图片"),
         ClipKind.Files => string.Join("、", entry.Files.Select(file => System.IO.Path.GetFileName(file.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : file)),
-        _ => ClipLens.TextTitle(entry.Text) is { Length: > 0 } title ? title : "（空白）",
+        _ => ClipLens.TextTitle(entry.Text) is { Length: > 0 } title ? title : T("（空白）"),
     };
 
     /// <summary>
@@ -278,7 +278,7 @@ internal sealed partial class ClipRowView : Grid
 
     /// <summary>「来源 · 多久前」。</summary>
     private static string Trailing(ClipEntry entry)
-        => string.IsNullOrEmpty(entry.SourceName) ? Relative(entry.CopiedAt) : $"{entry.SourceName} · {Relative(entry.CopiedAt)}";
+        => string.IsNullOrEmpty(entry.SourceTitle) ? Relative(entry.CopiedAt) : $"{entry.SourceTitle} · {Relative(entry.CopiedAt)}";
 
     private static string OneLine(string text) => ClipLens.TextTitle(text);
 
@@ -288,26 +288,26 @@ internal sealed partial class ClipRowView : Grid
         var span = DateTimeOffset.Now - then;
         if (span.TotalSeconds < 60)
         {
-            return "刚刚";
+            return T("刚刚");
         }
 
         if (span.TotalMinutes < 60)
         {
-            return $"{(int)span.TotalMinutes} 分钟前";
+            return T("{0} 分钟前", (int)span.TotalMinutes);
         }
 
         if (then.Date == DateTime.Today)
         {
-            return $"{(int)span.TotalHours} 小时前";
+            return T("{0} 小时前", (int)span.TotalHours);
         }
 
         if (then.Date == DateTime.Today.AddDays(-1))
         {
-            return "昨天";
+            return T("昨天");
         }
 
         var days = (DateTime.Today - then.Date).Days;
-        return days < 7 ? $"{days} 天前" : then.Date.Year == DateTime.Today.Year ? then.ToString("M月d日") : then.ToString("yyyy年M月d日");
+        return days < 7 ? T("{0} 天前", days) : then.Date.Year == DateTime.Today.Year ? T("{0:M月d日}", then.Date) : T("{0:yyyy年M月d日}", then.Date);
     }
 
     /// <summary>分组标题的日期（今天 / 昨天 / 10 月 26 日）。</summary>
@@ -317,15 +317,15 @@ internal sealed partial class ClipRowView : Grid
         var today = DateTime.Today;
         if (local == today)
         {
-            return "今天";
+            return T("今天");
         }
 
         if (local == today.AddDays(-1))
         {
-            return "昨天";
+            return T("昨天");
         }
 
-        return local.Year == today.Year ? $"{local.Month} 月 {local.Day} 日" : $"{local.Year} 年 {local.Month} 月 {local.Day} 日";
+        return local.Year == today.Year ? T("{0:M 月 d 日}", local) : T("{0:yyyy 年 M 月 d 日}", local);
     }
 
     /// <summary>分组按的那一天（本地零点的 ticks）：过了午夜只改标题不换组。</summary>
@@ -583,7 +583,7 @@ internal static class ClipHeaderView
         row.Children.Add(new FontIcon { Glyph = Glyphs.Add, FontSize = 12, Foreground = Theme.SecondaryText() });
         row.Children.Add(new TextBlock
         {
-            Text = "新建片段",
+            Text = T("新建片段"),
             FontSize = Theme.FontSize("Kitty.FontSize.RowTitle"),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
@@ -592,7 +592,7 @@ internal static class ClipHeaderView
         key.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(key);
         grid.Children.Add(row);
-        AutomationProperties.SetName(grid, "新建片段");
+        AutomationProperties.SetName(grid, T("新建片段"));
         return grid;
     }
 }

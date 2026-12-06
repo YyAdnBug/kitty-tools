@@ -62,7 +62,7 @@ internal sealed partial class ClipPalette : Grid
             IsTabStop = false,
         };
         Children.Add(_scroll);
-        AutomationProperties.SetName(this, "菜单");
+        AutomationProperties.SetName(this, T("菜单"));
         Scrim.Tapped += (_, args) =>
         {
             args.Handled = true;
@@ -299,7 +299,7 @@ internal sealed partial class ClipPalette : Grid
         {
             _rows.Children.Add(new TextBlock
             {
-                Text = "没有匹配的条目",
+                Text = T("没有匹配的条目"),
                 FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = Theme.SecondaryText(),
                 Margin = new Thickness(10, 6, 10, 6),
@@ -316,7 +316,7 @@ internal sealed partial class ClipPalette : Grid
             _rowViews[index].Background = selected
                 ? Theme.Brush("Kitty.Fill.Selected", Color.FromArgb(18, 0, 0, 0))
                 : new SolidColorBrush(Colors.Transparent);
-            AutomationProperties.SetItemStatus(_rowViews[index], selected ? "已选中" : string.Empty);
+            AutomationProperties.SetItemStatus(_rowViews[index], selected ? T("已选中") : string.Empty);
         }
 
         if (bringIntoView && _selected >= 0 && _selected < _rowViews.Count)
@@ -388,7 +388,7 @@ internal sealed partial class ClipPalette : Grid
         AutomationProperties.SetName(grid, item.Shortcut is null ? item.Title : $"{item.Title}，{item.Shortcut}");
         if (selected)
         {
-            AutomationProperties.SetItemStatus(grid, "已选中");
+            AutomationProperties.SetItemStatus(grid, T("已选中"));
         }
 
         return grid;

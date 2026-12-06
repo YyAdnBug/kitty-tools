@@ -249,8 +249,8 @@ internal static class ClipLensView
                 VerticalContentAlignment = VerticalAlignment.Center,
                 IsTabStop = false,
             };
-            ToolTipService.SetToolTip(chip, $"复制 {value}");
-            AutomationProperties.SetName(chip, $"复制 {value}");
+            ToolTipService.SetToolTip(chip, T("复制 {0}", value));
+            AutomationProperties.SetName(chip, T("复制 {0}", value));
             chip.Click += (_, _) =>
             {
                 copy(value);
@@ -300,7 +300,7 @@ internal static class ClipLensView
         {
             frame.Children.Add(new TextBlock
             {
-                Text = "图片文件丢了",
+                Text = T("图片文件丢了"),
                 FontSize = Theme.FontSize("Kitty.FontSize.Label"),
                 Foreground = Theme.SecondaryText(),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -404,7 +404,7 @@ internal static class ClipLensView
         {
             icon.Opacity = 0.4;
             name.Opacity = 0.5;
-            ToolTipService.SetToolTip(cell, path + "（找不到了）");
+            ToolTipService.SetToolTip(cell, T("{0}（找不到了）", path));
             return;
         }
 
@@ -476,7 +476,7 @@ internal static class ClipLensView
 
             var name = new TextBlock
             {
-                Text = entry.SourceName,
+                Text = entry.SourceTitle,
                 FontSize = fontSize,
                 Foreground = Theme.SecondaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -490,14 +490,14 @@ internal static class ClipLensView
         {
             var button = new HyperlinkButton
             {
-                Content = pretty ? "原文" : "美化",
+                Content = pretty ? T("原文") : T("美化"),
                 FontSize = fontSize,
                 Padding = new Thickness(0),
                 Foreground = new SolidColorBrush(Theme.AccentTextColor),
                 IsTabStop = false,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            ToolTipService.SetToolTip(button, pretty ? "显示原文（这次打开面板里一直有效）" : "美化 JSON");
+            ToolTipService.SetToolTip(button, pretty ? T("显示原文（这次打开面板里一直有效）") : T("美化 JSON"));
             button.Click += (_, _) => togglePretty();
             Grid.SetColumn(button, 3);
             grid.Children.Add(button);
@@ -512,8 +512,8 @@ internal static class ClipLensView
         string? detail = entry.Kind switch
         {
             ClipKind.Image => entry.Width > 0 ? $"{entry.Width}×{entry.Height} · {Size(entry.ImageBytes)}" : null,
-            ClipKind.Files => $"{entry.Files.Length} 个",
-            _ => $"{new System.Globalization.StringInfo(entry.Text ?? string.Empty).LengthInTextElements} 字",
+            ClipKind.Files => T("{0} 个", entry.Files.Length),
+            _ => T("{0} 字", new System.Globalization.StringInfo(entry.Text ?? string.Empty).LengthInTextElements),
         };
         return string.Join(" · ", new[] { TypeTitle(entry, form), detail, ExactTime(entry.CopiedAt) }
             .Where(part => !string.IsNullOrEmpty(part)));
@@ -521,18 +521,19 @@ internal static class ClipLensView
 
     public static string TypeTitle(ClipEntry entry, ContentForm? form) => entry.Kind switch
     {
-        ClipKind.Image => "图片",
-        ClipKind.Files => "文件",
-        _ => form is { } kind ? ContentForms.Title(kind) : "文本",
+        ClipKind.Image => T("图片"),
+        ClipKind.Files => T("文件"),
+        _ => form is { } kind ? ContentForms.Title(kind) : T("文本"),
     };
 
     public static string ExactTime(long copiedAt)
     {
         var copied = DateTimeOffset.FromUnixTimeMilliseconds(copiedAt).ToLocalTime();
         var now = DateTimeOffset.Now;
-        return copied.Date == now.Date ? copied.ToString("HH:mm")
-            : copied.Year == now.Year ? copied.ToString("M月d日 HH:mm")
-            : copied.ToString("yyyy年M月d日 HH:mm");
+        // 日期写成格式项（PLAN-v37 §3）：中文和以前一样，英文按当地的 12 / 24 小时
+        return copied.Date == now.Date ? L10n.Id("clipboard.time", "{0:HH:mm}", copied)
+            : copied.Year == now.Year ? T("{0:M月d日 HH:mm}", copied)
+            : T("{0:yyyy年M月d日 HH:mm}", copied);
     }
 
     private static string Size(int bytes) => bytes switch

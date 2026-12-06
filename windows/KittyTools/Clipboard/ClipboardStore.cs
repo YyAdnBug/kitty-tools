@@ -344,6 +344,7 @@ internal sealed class ClipboardStore
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
             Uid = Guid.NewGuid().ToString("D").ToUpperInvariant(),
             CopiedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            // 存的是中文（存下来的字不翻），显示时按界面语言（ClipEntry.SourceTitle）
             SourceName = "片段",
             Keyword = keyword,
         };

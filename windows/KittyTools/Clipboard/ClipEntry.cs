@@ -54,6 +54,11 @@ internal sealed class ClipEntry
 
     public string? SourceName { get; set; }
 
+    /// <summary>
+    /// 显示的来源（PLAN-v37 C）：新建的片段存的是中文「片段」（存下来的字不翻），显示时按界面语言；别的是程序名，原样。
+    /// </summary>
+    public string? SourceTitle => Snippet && SourceName == "片段" ? L10n.Id("clipboard.scope.snippets", "片段") : SourceName;
+
     public long CopiedAt { get; set; }
 
     public bool Favorite { get; set; }
@@ -104,7 +109,8 @@ internal sealed class ClipEntry
     {
         ClipKind.Image => string.Join('\n', new[]
         {
-            $"图片 {Width} {Height}",
+            // 搜「图片」「image」都能搜到图片（PLAN-v37 C 搜索中英都认）
+            $"图片 {L10n.InEnglish("图片")} {Width} {Height}",
             Note,
             OcrText,
             SourceName,

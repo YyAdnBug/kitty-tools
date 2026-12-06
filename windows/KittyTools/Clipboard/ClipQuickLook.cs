@@ -40,7 +40,7 @@ internal sealed partial class ClipQuickLook : Window
 
     public ClipQuickLook()
     {
-        Title = Paths.ProductName + " 放大预览";
+        Title = T("{0} 放大预览", Paths.ProductName);
         _root = new Grid { RequestedTheme = Theme.ElementTheme };
         Content = _root;
         SystemBackdrop = new AcrylicBackdrop();
@@ -149,7 +149,7 @@ internal sealed partial class ClipQuickLook : Window
         var footer = Footer(entry, actions);
         Grid.SetRow(footer, 2);
         grid.Children.Add(footer);
-        AutomationProperties.SetName(grid, $"放大预览：{ClipRowView.TitleText(entry)}");
+        AutomationProperties.SetName(grid, T("放大预览：{0}", ClipRowView.TitleText(entry)));
         return grid;
     }
 
@@ -168,7 +168,7 @@ internal sealed partial class ClipQuickLook : Window
         var icon = new Border { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center };
         var title = new TextBlock
         {
-            Text = string.IsNullOrEmpty(entry.SourceName) ? ClipLensView.TypeTitle(entry, entry.Form) : entry.SourceName,
+            Text = string.IsNullOrEmpty(entry.SourceTitle) ? ClipLensView.TypeTitle(entry, entry.Form) : entry.SourceTitle,
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
@@ -282,7 +282,7 @@ internal sealed partial class ClipQuickLook : Window
                 if (ClipboardWriter.WriteText(value))
                 {
                     ClipboardService.Instance?.MarkOwnWrite();
-                    NoticeHost.Show("已复制", value, NoticeTone.Normal);
+                    NoticeHost.Show(T("已复制"), value, NoticeTone.Normal);
                 }
             });
             return new ScrollViewer { Content = swatch, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -385,7 +385,7 @@ internal sealed partial class ClipQuickLook : Window
         if (!string.IsNullOrWhiteSpace(entry.OcrText))
         {
             var ocr = new StackPanel { Spacing = 4 };
-            ocr.Children.Add(new TextBlock { Text = "识别到的文字", FontSize = 12, Foreground = Theme.SecondaryText() });
+            ocr.Children.Add(new TextBlock { Text = T("识别到的文字"), FontSize = 12, Foreground = Theme.SecondaryText() });
             ocr.Children.Add(new ScrollViewer { Content = Selectable(entry.OcrText!, string.Empty, 14, mono: false), MaxHeight = 120 });
             Grid.SetRow(ocr, 1);
             grid.Children.Add(ocr);
@@ -487,14 +487,14 @@ internal sealed partial class ClipQuickLook : Window
     private static StackPanel Footer(ClipEntry entry, QuickLookActions actions)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new Thickness(Edge - 6, 8, Edge, 10) };
-        row.Children.Add(Pill("粘贴", Glyphs.Paste, null, actions.Paste));
-        row.Children.Add(Pill("复制", Glyphs.Copy, null, () => actions.Copy(entry)));
+        row.Children.Add(Pill(T("粘贴"), Glyphs.Paste, null, actions.Paste));
+        row.Children.Add(Pill(T("复制"), Glyphs.Copy, null, () => actions.Copy(entry)));
         if (actions.Third is { } third && actions.ThirdTitle is { } title)
         {
             row.Children.Add(Pill(title, actions.ThirdGlyph ?? Glyphs.More, null, () => third(entry)));
         }
 
-        row.Children.Add(Pill("操作", Glyphs.More, "Ctrl+K", actions.Actions));
+        row.Children.Add(Pill(T("操作"), Glyphs.More, "Ctrl+K", actions.Actions));
         return row;
     }
 
