@@ -64,7 +64,7 @@ internal sealed partial class SelectionOverlayWindow
             {
                 if (!cts.IsCancellationRequested)
                 {
-                    Flash($"翻译中… {index}/{count}", 60_000);
+                    Flash(T("翻译中… {0}/{1}", index, count), 60_000);
                 }
             }, cts.Token);
             if (cts.IsCancellationRequested || _screen.Bgra.Length == 0)
@@ -117,7 +117,7 @@ internal sealed partial class SelectionOverlayWindow
         {
             Log.Warn($"screenshot.overlay-failed {ex.GetType().Name}");
             // 人还在截图页：只在遮罩顶上说一句（不另弹屏幕底部的提示，同 Failure 那条路）
-            message = ex is TranslateError ? ex.Message : "翻译失败";
+            message = ex is TranslateError ? ex.Message : T("翻译失败");
         }
         finally
         {
@@ -186,7 +186,7 @@ internal sealed partial class SelectionOverlayWindow
         Log.Info("screenshot.overlay-restored");
         _translatedPatch = null;
         FrameChanged();
-        Flash("选区变了，已换回原文", 2000);
+        Flash(T("选区变了，已换回原文"), 2000);
     }
 
     /// <summary>把译文图贴回冻结帧的选区位置；冻结帧的位图、画好的标注缓存（马赛克读的是冻结帧）重建。</summary>

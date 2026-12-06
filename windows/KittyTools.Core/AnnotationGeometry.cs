@@ -57,6 +57,7 @@ public static class AnnotationPalette
         0xFFFF4D7E, 0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF007AFF, 0xFF000000, 0xFFFFFFFF,
     };
 
+    /// <summary>色名（中文，静态表）：显示时 T(...)。</summary>
     public static readonly string[] Titles = { "粉", "红", "橙", "黄", "绿", "蓝", "黑", "白" };
 
     public static uint ArgbOf(int index) => Argb[Math.Clamp(index, 0, Argb.Length - 1)];
@@ -232,6 +233,7 @@ public static class AnnotationKinds
 {
     public static readonly AnnotationKind[] All = Enum.GetValues<AnnotationKind>();
 
+    /// <summary>工具名（中文；ShotKeys.All 静态表也用它）：显示时 T(...)。下面的 OptionTitles / WeightTitles、AnnotationPalette.Titles 同样。</summary>
     public static string Title(AnnotationKind kind) => kind switch
     {
         AnnotationKind.Rectangle => "矩形",

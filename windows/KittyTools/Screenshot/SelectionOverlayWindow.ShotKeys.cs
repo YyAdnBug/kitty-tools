@@ -33,12 +33,12 @@ internal sealed partial class SelectionOverlayWindow
         string? Key(string id) => ShotKeys.Current(id, stored)?.Display;
         return shotId switch
         {
-            "scroll" => $"{tip}（{string.Join(" · ", new[]
+            "scroll" => string.Join(" · ", new[]
             {
-                Key("scroll") is { } down ? $"{down} 向下 · Shift+{down} 向上" : null,
-                Key("autoScroll") is { } auto ? $"{auto} 自动滚" : null,
-            }.OfType<string>())}）".Replace("（）", string.Empty),
-            "copy" => Key("copy") is { } copy ? $"复制（Enter · {copy} · 双击选区）" : "复制（Enter · 双击选区）",
+                Key("scroll") is { } down ? T("{0} 向下 · Shift+{0} 向上", down) : null,
+                Key("autoScroll") is { } auto ? T("{0} 自动滚", auto) : null,
+            }.OfType<string>()) is { Length: > 0 } keys ? L10n.Id("shot.keyTip", "{0}（{1}）", tip, keys) : tip,
+            "copy" => Key("copy") is { } copy ? T("复制（Enter · {0} · 双击选区）", copy) : T("复制（Enter · 双击选区）"),
             _ => ShotKeys.Tip(tip, shotId, stored),
         };
     }
@@ -52,7 +52,7 @@ internal sealed partial class SelectionOverlayWindow
 
         _shotButtons[shotId] = (button, tip);
         ToolTipService.SetToolTip(button, ShotTip(tip, shotId));
-        var change = new MenuFlyoutItem { Text = $"改「{entry.Title}」的快捷键…" };
+        var change = new MenuFlyoutItem { Text = T("改「{0}」的快捷键…", T(entry.Title)) };
         change.Click += (_, _) => BeginRebind(entry, button);
         button.ContextFlyout = new MenuFlyout { Items = { change } };
     }
@@ -65,8 +65,8 @@ internal sealed partial class SelectionOverlayWindow
         _rebindButton = button;
         button.Background = new SolidColorBrush(Accent);
         _canvas.Focus(FocusState.Programmatic);
-        Flash($"按下新的键给「{entry.Title}」（Esc 取消）", 60_000);
-        Announce($"按下新的键给「{entry.Title}」");
+        Flash(T("按下新的键给「{0}」（Esc 取消）", T(entry.Title)), 60_000);
+        Announce(T("按下新的键给「{0}」", T(entry.Title)));
     }
 
     private void EndRebind()
@@ -91,7 +91,7 @@ internal sealed partial class SelectionOverlayWindow
         if (key == Windows.System.VirtualKey.Escape)
         {
             EndRebind();
-            Flash("没改", 1500);
+            Flash(T("没改"), 1500);
             return;
         }
 
@@ -118,7 +118,7 @@ internal sealed partial class SelectionOverlayWindow
             ToolTipService.SetToolTip(button, ShotTip(tip, id));
         }
 
-        var said = $"「{entry.Title}」改成 {binding.Display}";
+        var said = T("「{0}」改成 {1}", T(entry.Title), binding.Display);
         Flash(said, 2000);
         Announce(said);
         Log.Info($"screenshot.shot-key-rebound {entry.Id}");

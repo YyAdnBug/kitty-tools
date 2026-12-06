@@ -79,10 +79,10 @@ internal sealed partial class SelectionOverlayWindow
     /// <summary>尺寸胶囊：HUD 底、圆角 6、高 26；[宽] × [高] | 比例 ▾。</summary>
     private Border BuildSizeCapsule()
     {
-        _widthLabel = SizeLabel(_widthText, "宽度（像素），点一下输入", height: false);
-        _heightLabel = SizeLabel(_heightText, "高度（像素），点一下输入", height: true);
-        _widthBox = SizeBox("宽度（像素）");
-        _heightBox = SizeBox("高度（像素）");
+        _widthLabel = SizeLabel(_widthText, T("宽度（像素），点一下输入"), height: false);
+        _heightLabel = SizeLabel(_heightText, T("高度（像素），点一下输入"), height: true);
+        _widthBox = SizeBox(T("宽度（像素）"));
+        _heightBox = SizeBox(T("高度（像素）"));
         var widthCell = new Grid { VerticalAlignment = VerticalAlignment.Center };
         widthCell.Children.Add(_widthLabel);
         widthCell.Children.Add(_widthBox);
@@ -124,8 +124,8 @@ internal sealed partial class SelectionOverlayWindow
             Margin = new Thickness(4, 0, 0, 0),
             AllowFocusOnInteraction = false,
         };
-        AutomationProperties.SetName(_ratioButton, "选区比例");
-        ToolTipService.SetToolTip(_ratioButton, "锁住选区比例");
+        AutomationProperties.SetName(_ratioButton, T("选区比例"));
+        ToolTipService.SetToolTip(_ratioButton, T("锁住选区比例"));
         _ratioButton.Click += (_, _) => ShowRatioMenu();
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -284,7 +284,7 @@ internal sealed partial class SelectionOverlayWindow
             if (sized != selection)
             {
                 _session.SetSelection(_screen, sized);
-                Announce($"选区 {Math.Round(sized.Width)} × {Math.Round(sized.Height)}");
+                Announce(T("选区 {0} × {1}", Math.Round(sized.Width), Math.Round(sized.Height)));
             }
         }
 
@@ -299,7 +299,7 @@ internal sealed partial class SelectionOverlayWindow
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
         foreach (var (title, value) in SelectionChrome.Ratios)
         {
-            var item = new ToggleMenuFlyoutItem { Text = title, IsChecked = _session.LockedRatio == value };
+            var item = new ToggleMenuFlyoutItem { Text = T(title), IsChecked = _session.LockedRatio == value };
             var ratio = value;
             item.Click += (_, _) =>
             {
@@ -313,7 +313,7 @@ internal sealed partial class SelectionOverlayWindow
                     _session.InvalidateAll();
                 }
 
-                Announce(ratio is null ? "比例自由" : $"比例锁定 {title}");
+                Announce(ratio is null ? T("比例自由") : T("比例锁定 {0}", title));
             };
             menu.Items.Add(item);
         }
@@ -579,7 +579,7 @@ internal sealed partial class SelectionOverlayWindow
         if (_toolbar.Visibility == Visibility.Visible)
         {
             Motion.Entrance(_toolbar, MotionCurve.Pop, rise: _toolbarSide == ToolbarSide.Below ? -6 : 6);
-            Announce("已切到录屏，Enter 开始录制");
+            Announce(T("已切到录屏，Enter 开始录制"));
         }
 
         _canvas.Invalidate();
@@ -604,13 +604,13 @@ internal sealed partial class SelectionOverlayWindow
                 Beep();
                 break;
             case false:
-                RefuseWipe("有标注时不跳到别的屏");
+                RefuseWipe(T("有标注时不跳到别的屏"));
                 break;
             default:
                 // 选上次区域：拖开的工具栏回到贴着选区（PLAN-v29 S2）
                 _toolbarOrigin = null;
                 Invalidate();
-                Announce("已选中上次的区域");
+                Announce(T("已选中上次的区域"));
                 break;
         }
     }
@@ -699,7 +699,7 @@ internal sealed partial class SelectionOverlayWindow
         });
         grip.SetCursor(Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeAll));
         var key = ShotKeys.Current("hideBars", SettingsService.Current.ScreenshotKeys)?.Display;
-        ToolTipService.SetToolTip(grip, key is null ? "拖动挪开，双击回到原位" : $"拖动挪开，双击回到原位（{key} 隐藏）");
+        ToolTipService.SetToolTip(grip, key is null ? T("拖动挪开，双击回到原位") : T("拖动挪开，双击回到原位（{0} 隐藏）", key));
         AutomationProperties.SetAccessibilityView(grip, AccessibilityView.Raw);
         return grip;
     }
@@ -755,7 +755,7 @@ internal sealed partial class SelectionOverlayWindow
         if (_barDragging)
         {
             _barClickedAt = 0;
-            Announce("已挪开工具栏");
+            Announce(T("已挪开工具栏"));
             return;
         }
 
@@ -765,7 +765,7 @@ internal sealed partial class SelectionOverlayWindow
             _toolbarOrigin = null;
             PositionToolbar();
             UpdateStyleTray();
-            Announce("工具栏回到选区旁");
+            Announce(T("工具栏回到选区旁"));
             return;
         }
 
@@ -794,12 +794,12 @@ internal sealed partial class SelectionOverlayWindow
                 }
             }
 
-            Announce("工具栏已显示");
+            Announce(T("工具栏已显示"));
             return;
         }
 
         var key = ShotKeys.Current("hideBars", SettingsService.Current.ScreenshotKeys)?.Display;
-        var back = key is null ? "工具栏已隐藏" : $"按 {key} 显示工具栏";
+        var back = key is null ? T("工具栏已隐藏") : T("按 {0} 显示工具栏", key);
         Flash(back, 2000);
         Announce(back);
     }

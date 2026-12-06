@@ -11,7 +11,7 @@ public readonly record struct ShotFileFormat(bool Jpeg, bool OneX)
     public string Extension => Jpeg ? ".jpg" : ".png";
 
     /// <summary>另存为对话框里那一种类型的名字。</summary>
-    public string TypeTitle => Jpeg ? "JPG 图片" : "PNG 图片";
+    public string TypeTitle => Jpeg ? T("JPG 图片") : T("PNG 图片");
 
     /// <summary>拷贝成图像时用的：只跟 100%（mac forClipboard）。</summary>
     public ShotFileFormat ForClipboard => new(false, OneX);

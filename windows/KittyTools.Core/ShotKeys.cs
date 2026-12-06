@@ -12,6 +12,7 @@ public readonly record struct ShotKeyBinding(uint VirtualKey, HotKeyModifiers Mo
     public string Display => HotKeyRules.Format(VirtualKey, Modifiers);
 }
 
+/// <summary>Title 是中文（静态表，PLAN-v37 §3）：显示时 T(entry.Title)。</summary>
 public sealed record ShotKeyEntry(string Id, string Title, AnnotationKind? Tool, ShotKeyBinding Default);
 
 public static class ShotKeys
@@ -124,9 +125,9 @@ public static class ShotKeys
     public static bool ToolsAreDefault(IReadOnlyDictionary<string, string>? stored)
         => Tools.All(entry => Current(entry.Id, stored) == entry.Default);
 
-    /// <summary>「名字（键）」：工具栏悬停提示；清除了就只写名字。</summary>
+    /// <summary>「名字（键）」：工具栏悬停提示；清除了就只写名字。name 是已经翻好的（mac 显式键 shot.keyTip）。</summary>
     public static string Tip(string name, string id, IReadOnlyDictionary<string, string>? stored)
-        => Current(id, stored) is { } binding ? $"{name}（{binding.Display}）" : name;
+        => Current(id, stored) is { } binding ? L10n.Id("shot.keyTip", "{0}（{1}）", name, binding.Display) : name;
 
     /// <summary>截图里另有用处、固定不改的键；修饰键自己、Win 组合也不收。</summary>
     public static bool IsReserved(ShotKeyBinding binding)
@@ -163,17 +164,17 @@ public static class ShotKeys
     {
         if (IsReserved(binding))
         {
-            return "这个键在截图里另有用处（Esc、Enter、Backspace、Delete、Tab、空格、方向键、Ctrl+D、Ctrl+W、缩放），换一个";
+            return T("这个键在截图里另有用处（Esc、Enter、Backspace、Delete、Tab、空格、方向键、Ctrl+D、Ctrl+W、缩放），换一个");
         }
 
         if (All.FirstOrDefault(entry => entry.Id != id && Current(entry.Id, stored) == binding) is { } other)
         {
-            return $"和截图里的「{other.Title}」重复";
+            return T("和截图里的「{0}」重复", T(other.Title));
         }
 
         if (globals.FirstOrDefault(global => global.Binding == binding) is { Title: { } title })
         {
-            return $"和全局快捷键「{title}」重复";
+            return T("和全局快捷键「{0}」重复", title);
         }
 
         return null;

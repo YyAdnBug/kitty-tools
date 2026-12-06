@@ -128,7 +128,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     {
         _screen = screen;
         _session = session;
-        Title = Paths.ProductName + " 截图";
+        Title = T("{0} 截图", Paths.ProductName);
         _canvas = new CanvasControl
         {
             Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Colors.Transparent),
@@ -322,7 +322,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         PositionToolbar();
         UpdateToolbarChrome();
         _canvas.Invalidate();
-        RefuseWipe("有标注时右键不清空");
+        RefuseWipe(T("有标注时右键不清空"));
     }
 
     /// <summary>
@@ -914,7 +914,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     private void RefuseWipe(string what)
     {
         Beep();
-        _flash = what + " · Esc 退出";
+        _flash = what + " · " + T("Esc 退出");
         _flashUntil = Environment.TickCount64 + 2000;
         _canvas.Invalidate();
     }
@@ -994,7 +994,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         foreach (var kind in AnnotationKinds.All)
         {
-            var name = AnnotationKinds.Title(kind);
+            var name = T(AnnotationKinds.Title(kind));
             var button = ShotButton(ToolGlyph(kind), name, name, ShotKeys.IdFor(kind));
             if (kind == AnnotationKind.Line && button.Content is FontIcon line)
             {
@@ -1027,14 +1027,14 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         var extras = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         // 裁剪（PLAN-v11 F11，mac X17）：十种工具之外单独一个，开着时在选区里拖框裁小。
-        _cropButton = ShotButton(Glyphs.Crop, "裁剪", "裁剪", "crop");
+        _cropButton = ShotButton(Glyphs.Crop, T("裁剪"), T("裁剪"), "crop");
         _cropButton.Click += (_, _) => ToggleCrop();
         _singleScreenButtons.Add(_cropButton);
         extras.Children.Add(_cropButton);
-        _undoButton = ShotButton(Glyphs.Undo, "撤销", "撤销", "undo");
+        _undoButton = ShotButton(Glyphs.Undo, T("撤销"), T("撤销"), "undo");
         _undoButton.Click += (_, _) => Undo();
         extras.Children.Add(_undoButton);
-        _redoButton = ShotButton(Glyphs.Redo, "重做", "重做", "redo");
+        _redoButton = ShotButton(Glyphs.Redo, T("重做"), T("重做"), "redo");
         _redoButton.Click += (_, _) => Redo();
         extras.Children.Add(_redoButton);
 
@@ -1043,19 +1043,19 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             // 叫法同 mac 全家：拷贝 / 存储 / 另存为… / 识字并拷贝 / 钉到屏幕（REVIEW R97）
-            actionItems.Add((Glyphs.Ocr, "识字并拷贝", "识字并拷贝", "recognize", () => _ = _session.RecognizedSelectionAsync()));
+            actionItems.Add((Glyphs.Ocr, T("识字并拷贝"), T("识字并拷贝"), "recognize", () => _ = _session.RecognizedSelectionAsync()));
             if (Features.IsOn(Feature.Translate))
             {
-                actionItems.Add((Glyphs.Translate, "翻译", "截图翻译", "translate", () => _ = _session.TranslateSelectionAsync()));
+                actionItems.Add((Glyphs.Translate, T("翻译"), T("截图翻译"), "translate", () => _ = _session.TranslateSelectionAsync()));
             }
 
-            actionItems.Add((Glyphs.LongScreenshot, "长截图", "长截图", "scroll", () => StartScrolling()));
+            actionItems.Add((Glyphs.LongScreenshot, T("长截图"), T("长截图"), "scroll", () => StartScrolling()));
             if (Features.IsOn(Feature.Recording))
             {
-                actionItems.Add((Glyphs.Record, "录屏", "录屏", "record", SwitchToRecording));
+                actionItems.Add((Glyphs.Record, T("录屏"), T("录屏"), "record", SwitchToRecording));
             }
 
-            actionItems.Add((Glyphs.Pin, "钉到屏幕", "钉到屏幕", "pin", () => _ = PinSelectionAsync()));
+            actionItems.Add((Glyphs.Pin, T("钉到屏幕"), T("钉到屏幕"), "pin", () => _ = PinSelectionAsync()));
         }
 
         foreach (var item in actionItems)
@@ -1075,10 +1075,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             actions.Children.Add(Separator());
-            var save = ShotButton(Glyphs.Save, "存储", "存储", "save");
+            var save = ShotButton(Glyphs.Save, T("存储"), T("存储"), "save");
             save.Click += (_, _) => _ = _session.SaveSelectionAsync(saveAs: false);
             actions.Children.Add(save);
-            var saveMenu = ShotButton(Glyphs.ChevronDown, "更多存储选项", "更多存储选项", "saveAs", width: 18);
+            var saveMenu = ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs", width: 18);
             if (saveMenu.Content is FontIcon chevron)
             {
                 chevron.FontSize = 10;
@@ -1092,22 +1092,22 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record && _session.IsEditingHistory)
         {
             // 从截图历史打开改标注：✕ 左边多一颗「完成」，只存回历史、不出图（PLAN-v29 S8，mac 0.10.1 U7）
-            var finish = ToolbarButton(Glyphs.SaveToHistory, "完成：标注存回截图历史，不出图", "完成");
+            var finish = ToolbarButton(Glyphs.SaveToHistory, T("完成：标注存回截图历史，不出图"), T("完成"));
             finish.Click += (_, _) => _ = _session.SaveToHistoryAsync();
             actions.Children.Add(finish);
         }
 
-        var close = ToolbarButton(Glyphs.Close, _session.Mode == ScreenshotMode.Record ? "取消录屏（Esc）" : "取消（Esc）",
-            "取消截图");
+        var close = ToolbarButton(Glyphs.Close, _session.Mode == ScreenshotMode.Record ? T("取消录屏（Esc）") : T("取消（Esc）"),
+            T("取消截图"));
         close.Click += (_, _) => FinishOrArm();
         actions.Children.Add(close);
         if (_session.Mode != ScreenshotMode.Record)
         {
             var done = AccentCircleButton(
                 new FontIcon { Glyph = Glyphs.Check, FontSize = 14, Foreground = new SolidColorBrush(Colors.White) },
-                "拷贝（Enter · 双击选区）", "拷贝");
+                T("拷贝（Enter · 双击选区）"), T("拷贝"));
             done.Click += (_, _) => _ = _session.CopySelectionAsync();
-            AttachRebind(done, "copy", "拷贝（Enter · 双击选区）");
+            AttachRebind(done, "copy", T("拷贝（Enter · 双击选区）"));
             actions.Children.Add(done);
         }
         else
@@ -1120,9 +1120,9 @@ internal sealed partial class SelectionOverlayWindow : Window
                 },
                 // 倒数照设置（0 / 3 / 5 秒，REVIEW R97：原来写死 3 秒）
                 SettingsService.Current.RecordCountdown > 0
-                    ? $"开始录制（Enter · 双击选区，倒数 {SettingsService.Current.RecordCountdown} 秒）"
-                    : "开始录制（Enter · 双击选区）",
-                "开始录制");
+                    ? T("开始录制（Enter · 双击选区，倒数 {0} 秒）", SettingsService.Current.RecordCountdown)
+                    : T("开始录制（Enter · 双击选区）"),
+                T("开始录制"));
             start.Click += (_, _) => _session.BeginRecordingSelection();
             actions.Children.Add(start);
         }
@@ -1181,10 +1181,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 「存储到「文件夹名」」、键读截图时的键（mac ShotKey.save.label，REVIEW R97：原来写死 Ctrl+S / Ctrl+Shift+S）
         var keys = SettingsService.Current.ScreenshotKeys;
         var folder = Path.GetFileName(ScreenshotOutput.SaveFolder.TrimEnd(Path.DirectorySeparatorChar));
-        var quick = new MenuFlyoutItem { Text = $"存储到「{folder}」", KeyboardAcceleratorTextOverride = ShotKeys.Current("save", keys)?.Display ?? string.Empty };
+        var quick = new MenuFlyoutItem { Text = T("存储到「{0}」", folder), KeyboardAcceleratorTextOverride = ShotKeys.Current("save", keys)?.Display ?? string.Empty };
         quick.Click += (_, _) => _ = _session.SaveSelectionAsync(saveAs: false);
         menu.Items.Add(quick);
-        var saveAs = new MenuFlyoutItem { Text = "另存为…", KeyboardAcceleratorTextOverride = ShotKeys.Current("saveAs", keys)?.Display ?? string.Empty };
+        var saveAs = new MenuFlyoutItem { Text = T("另存为…"), KeyboardAcceleratorTextOverride = ShotKeys.Current("saveAs", keys)?.Display ?? string.Empty };
         saveAs.Click += (_, _) => _ = _session.SaveSelectionAsync(saveAs: true);
         menu.Items.Add(saveAs);
         menu.ShowAt(anchor);
@@ -1268,7 +1268,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             for (var palette = 0; palette < AnnotationPalette.Argb.Length; palette++)
             {
                 var index = palette;
-                var title = AnnotationPalette.Titles[index] + "色";
+                var title = T("{0}色", T(AnnotationPalette.Titles[index]));
                 var (button, ring, dot) = Swatch(14, AnnotationRenderer.ColorOf(index), outlined: true, title);
                 button.Click += (_, _) => Restyle(style => style with { Color = index, Custom = null });
                 _trayColors.Add((ring, dot, index));
@@ -1288,7 +1288,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
         else
         {
-            var weightTitles = AnnotationKinds.WeightTitles(kind);
+            var weightTitles = AnnotationKinds.WeightTitles(kind).Select(title => T(title)).ToArray();
             for (var weight = 0; weight < 3; weight++)
             {
                 var index = weight;
@@ -1305,7 +1305,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             AddCounterNumber();
         }
 
-        var options = AnnotationKinds.OptionTitles(kind);
+        var options = AnnotationKinds.OptionTitles(kind).Select(title => T(title)).ToArray();
         if (options.Length == 0)
         {
             return;
@@ -1349,7 +1349,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             _trayRow.Children.Add(Separator());
             var auto = new Button
             {
-                Content = new TextBlock { Text = "自动", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = new SolidColorBrush(Theme.Shot.HudText) },
+                Content = new TextBlock { Text = T("自动"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = new SolidColorBrush(Theme.Shot.HudText) },
                 Height = 22,
                 MinWidth = 0,
                 MinHeight = 0,
@@ -1359,8 +1359,8 @@ internal sealed partial class SelectionOverlayWindow : Window
                 Background = new SolidColorBrush(Theme.Shot.ChipFill),
                 AllowFocusOnInteraction = false,
             };
-            AutomationProperties.SetName(auto, "自动打码：手机号、邮箱、卡号、身份证号");
-            ToolTipService.SetToolTip(auto, "自动打码：手机号、邮箱、卡号、身份证号");
+            AutomationProperties.SetName(auto, T("自动打码：手机号、邮箱、卡号、身份证号"));
+            ToolTipService.SetToolTip(auto, T("自动打码：手机号、邮箱、卡号、身份证号"));
             auto.Click += (_, _) => AutoRedact();
             _trayRow.Children.Add(auto);
         }
@@ -1618,7 +1618,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         UpdateToolbarChrome();
         _canvas.Invalidate();
-        Announce(chosen is { } picked ? AnnotationKinds.Title(picked) + "工具" : "已收起工具");
+        Announce(chosen is { } picked ? T("{0}工具", T(AnnotationKinds.Title(picked))) : T("已收起工具"));
     }
 
     /// <summary>
@@ -1922,7 +1922,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
 
             _document.SelectedId = null;
-            _flash = "在选区里拖出要留下的部分，松手就裁；Esc 取消";
+            _flash = T("在选区里拖出要留下的部分，松手就裁；Esc 取消");
             _flashUntil = Environment.TickCount64 + 4000;
         }
         else
@@ -1950,7 +1950,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (IsChanged && !_session.DiscardArmed)
         {
             _session.ArmDiscard();
-            Flash("再按一次放弃这些标注", 2000);
+            Flash(T("再按一次放弃这些标注"), 2000);
             return;
         }
 
@@ -1989,23 +1989,25 @@ internal sealed partial class SelectionOverlayWindow : Window
         // 键读截图时的键；没有上次区域时不写 D；认元素时写「滚轮 换大小 · Tab 只认窗口」（同 mac hintParts，REVIEW R97）
         var keys = SettingsService.Current.ScreenshotKeys;
         string Key(string id) => ShotKeys.Current(id, keys)?.Display ?? string.Empty;
-        var last = SettingsService.Current.ScreenshotLastWidth >= 8 && Key("lastRegion").Length > 0 ? $" · {Key("lastRegion")} 上次区域" : string.Empty;
-        var layers = !_elementsOn ? string.Empty : _windowsOnly ? " · Tab 认元素" : " · 滚轮 换大小 · Tab 只认窗口";
-        string Part(string id, string text) => Key(id) is { Length: > 0 } key ? $" · {key} {text}" : string.Empty;
+        // 英文界面（PLAN-v37 D）：一段一段查表再用「 · 」连起来（mac hintParts 同样分段），带键的那几段整段带参数
+        var last = SettingsService.Current.ScreenshotLastWidth >= 8 && Key("lastRegion").Length > 0 ? " · " + T("{0} 上次区域", Key("lastRegion")) : string.Empty;
+        var layers = !_elementsOn ? string.Empty : _windowsOnly ? " · " + T("Tab 认元素") : " · " + T("滚轮 换大小") + " · " + T("Tab 只认窗口");
+        var cancel = " · " + T("Esc 取消");
+        string Part(string id, string chinese) => Key(id) is { Length: > 0 } key ? " · " + T(chinese, key) : string.Empty;
         var hint = flashing ? _flash! : _session.Mode switch
         {
-            ScreenshotMode.Ocr => "拖动框选要识别的文字或二维码 · Esc 取消",
-            ScreenshotMode.Translate => "拖动框选要翻译的区域 · Esc 取消",
+            ScreenshotMode.Ocr => T("拖动框选要识别的文字或二维码 · Esc 取消"),
+            ScreenshotMode.Translate => T("拖动框选要翻译的区域") + cancel,
             _ when _session.AutoTranslate && !_session.HasSelection =>
-                "拖动框选要翻译的文字 · " + (_elementsOn && !_windowsOnly ? "单击翻这一块" : "单击翻整扇窗口") + layers + " · Esc 取消",
-            ScreenshotMode.Record when _session.HasSelection => "Enter / 双击选区开始录制" + last + " · Esc 取消",
-            ScreenshotMode.Record => "拖动框选要录的区域 · " + (_elementsOn && !_windowsOnly ? "单击选中" : "单击窗口录这个窗口") + layers + last + " · Esc 取消",
+                T("拖动框选要翻译的文字") + " · " + (_elementsOn && !_windowsOnly ? T("单击翻这一块") : T("单击翻整扇窗口")) + layers + cancel,
+            ScreenshotMode.Record when _session.HasSelection => T("Enter / 双击选区开始录制") + last + cancel,
+            ScreenshotMode.Record => T("拖动框选要录的区域") + " · " + (_elementsOn && !_windowsOnly ? T("单击选中") : T("单击窗口录这个窗口")) + layers + last + cancel,
             // 跨屏的选区只能出图（PLAN-v30 §4，X2）
-            _ when _session.Spans => "Enter 拷贝" + Part("save", "存储") + " · 选区跨了两块屏：标注、长截图、录屏缩回一块屏里才能用 · Esc 取消",
+            _ when _session.Spans => T("Enter 拷贝") + Part("save", "{0} 存储") + " · " + T("选区跨了两块屏：标注、长截图、录屏缩回一块屏里才能用") + cancel,
             _ when _session.HasSelection =>
-                "Enter 拷贝" + Part("save", "存储") + " · 1–0 标注" + Part("scroll", "长截图") +
-                (Features.IsOn(Feature.Recording) ? Part("record", "录屏") : string.Empty) + " · Esc 取消",
-            _ => "拖动框选（按住空格平移）· " + (_elementsOn && !_windowsOnly ? "单击选中" : "单击窗口截整窗") + layers + " · 双击直接拷贝" + last + " · Esc 取消",
+                T("Enter 拷贝") + Part("save", "{0} 存储") + " · " + T("1–0 标注") + Part("scroll", "{0} 长截图") +
+                (Features.IsOn(Feature.Recording) ? Part("record", "{0} 录屏") : string.Empty) + cancel,
+            _ => T("拖动框选（按住空格平移）") + " · " + (_elementsOn && !_windowsOnly ? T("单击选中") : T("单击窗口截整窗")) + layers + " · " + T("双击直接拷贝") + last + cancel,
         };
         var textWidth = Math.Min(width - 32, 640);
         // 窄屏上按屏宽折行（PLAN-v26 S5，同 mac U3①）：「Esc 取消」那段不被裁掉
@@ -2388,7 +2390,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (HasAnnotations || _session.HasAnnotations(besides: this))
         {
-            RefuseWipe("有标注时右键不清空");
+            RefuseWipe(T("有标注时右键不清空"));
             return;
         }
 
@@ -2552,7 +2554,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             {
                 _drag = DragKind.None;
                 _canvas.ReleasePointerCaptures();
-                RefuseWipe("有标注时不能换屏重新框选");
+                RefuseWipe(T("有标注时不能换屏重新框选"));
                 return;
             }
 
@@ -2809,7 +2811,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 BorderThickness = new Thickness(0),
                 AllowFocusOnInteraction = false,
             };
-            string State() => $"{name}：{(read() ? "开" : "关")}";
+            string State() => read() ? T("{0}：开", name) : T("{0}：关", name);
             void Apply()
             {
                 var on = read();
@@ -2831,17 +2833,17 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
 
         bar.Children.Add(Toggle(
-            "系统声音", () => settings.RecordSystemSound, value => settings.RecordSystemSound = value,
-            Glyphs.Volume, Glyphs.VolumeOff, "把系统声音录进 MP4"));
+            T("系统声音"), () => settings.RecordSystemSound, value => settings.RecordSystemSound = value,
+            Glyphs.Volume, Glyphs.VolumeOff, T("把系统声音录进 MP4")));
         bar.Children.Add(Toggle(
-            "麦克风", () => settings.RecordMicrophone, value => settings.RecordMicrophone = value,
-            Glyphs.Microphone, Glyphs.MicrophoneOff, "把麦克风声音混进 MP4"));
+            T("麦克风"), () => settings.RecordMicrophone, value => settings.RecordMicrophone = value,
+            Glyphs.Microphone, Glyphs.MicrophoneOff, T("把麦克风声音混进 MP4")));
         bar.Children.Add(Toggle(
-            "显示点按", () => settings.RecordClicks, value => settings.RecordClicks = value,
-            Glyphs.TouchPointer, Glyphs.Mouse, "在录出的画面里显示点按圈"));
+            T("显示点按"), () => settings.RecordClicks, value => settings.RecordClicks = value,
+            Glyphs.TouchPointer, Glyphs.Mouse, T("在录出的画面里显示点按圈")));
         bar.Children.Add(Toggle(
-            "显示按键", () => settings.RecordKeys, value => settings.RecordKeys = value,
-            Glyphs.Keyboard, Glyphs.KeyboardOutline, "只显示快捷键，打字不进画面"));
+            T("显示按键"), () => settings.RecordKeys, value => settings.RecordKeys = value,
+            Glyphs.Keyboard, Glyphs.KeyboardOutline, T("只显示快捷键，打字不进画面")));
         return bar;
     }
 
@@ -2888,7 +2890,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 // 这一次框选只认窗口 / 再按认元素（PLAN-v20 E1，mac Tab）
                 e.Handled = true;
                 _windowsOnly = !_windowsOnly;
-                Flash(_windowsOnly ? "只认窗口（再按 Tab 认元素）" : "认窗口里的元素", 1500);
+                Flash(_windowsOnly ? T("只认窗口（再按 Tab 认元素）") : T("认窗口里的元素"), 1500);
                 UpdateHover();
                 _canvas.Invalidate();
                 break;
@@ -3058,7 +3060,7 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (!_layerHinted && layers.Count > 1)
         {
             _layerHinted = true;
-            Flash("滚轮：大一层 / 小一层 · Tab：只认窗口", 2500);
+            Flash(T("滚轮：大一层 / 小一层 · Tab：只认窗口"), 2500);
         }
     }
 
