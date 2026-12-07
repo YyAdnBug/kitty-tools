@@ -64,7 +64,7 @@ internal sealed class Settings
 
     /// <summary>
     /// 在这些应用里不展开片段（PLAN-v30 §1，mac clipboardSnippetExcluded；设置 › 片段 › 高级）：exe 名，认法同「不记录」那张（ClipboardSourceRules）。
-    /// null = 0.6.0 之前存的设置（那时展开借剪贴板「不记录」的名单）：加载时照抄那一张（SettingsDefaults.Apply），升级后不展开的程序不变；
+    /// null = 0.5.0 之前存的设置（那时展开借剪贴板「不记录」的名单）：加载时照抄那一张（SettingsDefaults.Apply），升级后不展开的程序不变；
     /// 新装是同一个默认（几个密码管理器，同 mac 默认 = 剪贴板「不记录」的默认）。只在 Windows 之间同步（C 组，mac 存 bundle id）。
     /// </summary>
     public List<string>? ClipboardSnippetExcluded { get; set; }
@@ -773,7 +773,7 @@ internal sealed class Settings
     /// <summary>
     /// 界面语言（PLAN-v37 A，mac InterfaceLanguage / Prefs.appleLanguages）：system 跟随系统、zh-Hans 简体中文、en English。
     /// 启动时读一次（Core L10n.Start），改了要重新打开才生效。这台电脑自己的：不导出、不同步（同 mac 不注册默认值）。
-    /// 0.6.0 之前没有它：升级上来、系统是英文的定成 zh-Hans（SettingsService.Load 的 Version 4）。
+    /// 0.5.0 之前没有它：升级上来、系统是英文的定成 zh-Hans（SettingsService.Load 的 Version 4）。
     /// </summary>
     public string InterfaceLanguage { get; set; } = "system";
 }

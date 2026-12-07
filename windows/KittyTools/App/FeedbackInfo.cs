@@ -9,7 +9,7 @@ namespace KittyTools;
 
 internal static class FeedbackInfo
 {
-    /// <summary>这一版（三段：0.6.0）。</summary>
+    /// <summary>这一版（三段：0.5.0）。</summary>
     public static string Version => typeof(FeedbackInfo).Assembly.GetName().Version?.ToString(3) ?? "0.1.0";
 
     /// <summary>环境信息那五行。</summary>

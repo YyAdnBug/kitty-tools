@@ -17,7 +17,7 @@ public static class FeedbackLink
     public sealed record Crash(string Exception, string Version, IReadOnlyList<string> Frames);
 
     /// <summary>
-    /// 环境信息（mac environment）：六行，「版本：Kitty Tools 0.6.0（Windows x64，Release）」「系统：…」「语言：zh-CN」
+    /// 环境信息（mac environment）：六行，「版本：Kitty Tools 0.5.0（Windows x64，Release）」「系统：…」「语言：zh-CN」
     /// 「功能：clipboard, launcher, …」「插件：keepAwake」；一个都没开的写「-」。
     /// </summary>
     public static string Environment(
