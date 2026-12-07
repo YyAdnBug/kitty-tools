@@ -178,7 +178,9 @@ internal static class CopyFileProbe
             var archive = ArchiveService.Decode(text);
             var (_, error) = archive is null ? (null, "decode") : ArchiveService.Apply(archive, null);
             Check(error is null && settings.ScreenshotCopyAs == "file", $"导入后 = {settings.ScreenshotCopyAs}（错误 {error ?? "无"}）");
-            var bogus = ArchiveService.Decode(text.Replace("\"file\"", "\"tiff\"", StringComparison.Ordinal));
+            // 导出里偏好的值是再编一层的 JSON 字符串（"\"file\""）：两种写法都换，不然换不到、这一条一直不对（0.4.0 起）
+            var bogus = ArchiveService.Decode(text.Replace("\\\"file\\\"", "\\\"tiff\\\"", StringComparison.Ordinal)
+                .Replace("\"file\"", "\"tiff\"", StringComparison.Ordinal));
             settings.ScreenshotCopyAs = "image";
             if (bogus is not null)
             {

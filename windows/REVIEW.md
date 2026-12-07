@@ -974,7 +974,11 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 7. **停下来问用户**的只有 `AGENTS.md` 那几种。全部核完打出 0.6.0 的包（版本号、更新日志审查方已经写好）、跑 `--update-live=<上一个发出去的版本>`，**不发布**。0.5.0 要不要先发、要不要先把 #66 #68 并进去重打，等用户说（PLAN-v29 §0 第 4 条）。
 8. **用户 2026-12-06 定了：两件都照现在的代码**——第 1 批「只拦键盘」时点进以管理员身份运行的窗口，键会漏给它（低级钩子收不到发给提权窗口的键；进入时前台是管理员程序照旧不让进），不另外堵；第 9 批「截图录屏时藏起来」关着（默认，同 mac）时别的程序截得到底部提示，开着时谁截都不进，Kitty Tools 自己截图、录屏时一律不进。
 
-### R123（P1）mac 0.10.5 的「不遮屏」「不显示时间」让状态这一类同步整类停下 → 待核验（审查方写的、没编译）
+### R123（P1）mac 0.10.5 的「不遮屏」「不显示时间」让状态这一类同步整类停下 → 已核验（Windows 2026-12-07：编译、单测、自检；手测待用户）
+
+→ **已核验（`4a5f737c` `e39bb754`）**：`StatusScreenTests`（含 `ClearGolden` 四行 mac 真编的）、`ArchiveInteropTests`、`SettingsSyncTests` 全过。
+第 2 条：`--sync-settings-probe` 加了状态那一段（`e39bb754`）——测试档 a 存自带四个 + 一条不显示时间的告示，b 合两轮，「清洁键盘」是不遮屏、不拦鼠标，告示 `ShowsTime=false`，
+整类落下来；同步文件夹里那一行是 `"style":"dim","clear":true,"pointer":false`、`"time":false`（同 mac）。第 3 条导出导入、第 4 条：**待用户手测** 2210–2214。
 
 - **问题**：mac 0.10.5（`efca5e46` 和 issue #60 的 B 线）给状态加了第四种样式「不遮屏」和「鼠标和触控板也拦」「显示时间」两个开关，编码时不遮屏写成 `"style":"dim"` + `"clear":true` + `"pointer":…`，
   不显示时间写 `"time":false`；自带的多了第四个 `keys`「清洁键盘」（就是不遮屏的）。`Core/Sync/StatusPresetSync.Decode` 编回去逐字节比，多出来的键编不回去 → 返回 null → 整类不落。
@@ -993,7 +997,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   3. 导出 → 导入（同一台、另一台各一次）：不遮屏、不拦鼠标、不显示时间三样都在；导出文件里那一条是 `"style":"dim"` 加 `clear`、`pointer`（mac 0.10.4 以前读成透出照样能用）。
   4. 第 1 批做完再走 HANDTEST 2210–2213；第 1 批之前别打包。
 
-### R124（P2）一句话建重复的提醒、英文的哪天几点 → 待核验（审查方写的、没编译）
+### R124（P2）一句话建重复的提醒、英文的哪天几点 → 已核验（Windows 2026-12-07：编译、单测、自检；手测待用户）
+
+→ **已核验（`4a5f737c`）**：`ReminderTests`（搬的 86 条 mac 期望值）、`KeepAwakeTests` 全过，审查方担心的写法都编过了。手测 2335 起待用户。
 
 - **mac**：0.10.5 `4322f41d`（「提醒 每天9点 吃药」「工作日 18:30 写日报」「每周五下午4点 交周报」「每隔45分钟 站一会儿」「每月1号 交房租」，打开填好的提醒看一眼再添加；
   英文 tomorrow 9am、at 3pm、tonight 8、monday 10:30）、`aefd45c0`（「an hour」不误认 hourglass），0.10.0 `f6a3f7e8`（remind me in 10 min to stretch）。
@@ -1010,7 +1016,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   接上以后现有测试里「每天9点 喝水 → 到设置里建」那条要照 mac 改成「新建提醒：…」（规格变了，照 mac `ReminderTests.swift` 同一提交的改法）；「每隔一天 浇花」照旧出提示。
 - **要你们做**：编译、`ReminderTests` 全过、`KeepAwakeTests` 照旧过；第 8 批接上后走 HANDTEST 2335 起那几条。
 
-### R125（P2）翻译浮窗的 5 分钟短时缓存：Core 那一半 → 待核验（审查方写的、没编译）
+### R125（P2）翻译浮窗的 5 分钟短时缓存：Core 那一半 → 已核验（Windows 2026-12-07：编译、单测、自检；手测待用户）
+
+→ **已核验（`4a5f737c`）**：`TranslateCacheTests` 过。同一句再翻看请求数：**待用户手测** 2215–2216、2255 起。
 
 - **mac**：0.10.6 `76d734ce`（issue #70）。同一个服务（整份配置）、同一次请求 5 分钟内再翻，卡片当场是上次完整翻好的结果；卡片「重新翻译」和 ⌘R 绕过并覆盖；只给浮窗用；锁屏、清空翻译历史后作废。
 - **写了什么**：`Core/TranslateCache.cs`（照 mac `TranslateCache.swift`：5 分钟从存进去那一刻算、命中不续期、50 条、满了丢最久没用到的、空结果不存；键 = 服务那一段 + 原文 + 源 + 目标 + 单词模式 + 讲解，
@@ -1019,7 +1027,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   服务那一段用服务的非密钥字段编成一行：`ServiceSync.Service(…)` 那种写法就行（改了模型、地址、附加要求、讲解开关自然对不上）。
 - **要你们做**：编译、`TranslateCacheTests` 过；第 3 批接上后走 HANDTEST 2255 起那几条（同一句再翻看日志里的请求数）。
 
-### R126（P2）「拷贝环境信息」、闪退后的「反馈」：Core 那一半 → 待核验（审查方写的、没编译）
+### R126（P2）「拷贝环境信息」、闪退后的「反馈」：Core 那一半 → 已核验（Windows 2026-12-07：编译、单测、自检；手测待用户）
+
+→ **已核验（`4a5f737c`）**：`FeedbackLinkTests`、`PlanV29GeneralTests` 过（后者一条断言常量，MSTEST0032 照仓库写法包 `#pragma`，断言没改）。手测 2217–2219 待用户。
 
 - **mac**：0.10.5 `e772f475`（产品体检 P2 P3）。关于页「反馈问题」旁边「拷贝环境信息」（版本、芯片、系统、语言、开着的功能和插件），「反馈问题」预填的也是这一份；
   闪退后下次打开问一次「上次意外退出了」+「反馈」：打开预填异常和崩溃线程前 10 帧的新建问题页，不自动上传；网址超过 6000 字时帧从后往前砍。
@@ -1029,7 +1039,11 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   功能 / 插件的 id 照 mac 的 rawValue：`clipboard`、`snippets`、`launcher`、`translate`、`screenshot`、`record`、`notes`、`reminders`、`statusScreen`、`keepAwake`。
 - **要你们做**：编译、`FeedbackLinkTests` 过；第 9 批接上后走 HANDTEST 2360 起那几条。
 
-### R127（P2）加哔哩哔哩 Index 免费翻译服务（mac 0.10.4）→ 待核验（审查方写的、没编译）
+### R127（P2）加哔哩哔哩 Index 免费翻译服务（mac 0.10.4）→ 已核验（Windows 2026-12-07：编译、单测、自检；手测待用户）
+
+→ **已核验（`4a5f737c` `e39bb754`）**：编译少一个 `using KittyTools.Infrastructure`；x64 / ARM64 AOT 零警告。真请求（`--translate-live-probe` 加了
+`KITTY_TRANSLATE_LIVE_ONLY=bili`）：三种规模英译中 154–874 ms 都出中文；「你能帮我写一首关于秋天的诗吗？」三种规模都只出一句 *Can you help me write a poem about autumn?*、
+不写诗；同一份提示词走智谱照常（784 ms）——`chat_template_kwargs` 那段服务端认了（没 400）。设置窗截图「+」菜单、服务行、详情页三段模型都放得下。手测 2197–2205、和 mac 互通待用户。
 
 拣自 `claude/win-bili-index`（`5011e714` `8bdbbdaf`，2026-11-27 写的、只在审查方那台 Mac 上；原来的编号 PLAN-v28 / R117 / 手测 2100–2108 和这边撞了，用户 2026-12-06 选 PLAN-v29 Q4 = A，
 改成 R127、手测 2197–2205、方案挪进 `PLAN-v29.md` §6）。拣的时候代码文件都是自动合上的，审查方对着 PLAN-v28 第 3 批挪过的翻译设置页看过一遍：模型分段和隐私说明还在
@@ -1047,7 +1061,13 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 3. 走 HANDTEST 2197–2205；设置窗截图（`--ui-snapshots`）看「+」菜单、服务行、详情页的三段模型放不放得下。
 4. 和 mac 互通：mac 导出 / 同步过来的列表里有 `bilibili` 时这一版能用；旧版本（0.5.0 及以前）里它是「这一版不认识这个服务，更新后可用」、不开卡（PLAN-v14 V3），不报错。
 
-### 第 1 批：状态屏：不遮屏、显示时间（Z1 Z2） → 审查方写了（`2de368c6`，没编译）
+### 第 1 批：状态屏：不遮屏、显示时间（Z1 Z2） → 审查方写了（`2de368c6`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c` `d18be34d`）**：编译（`StatusScreenPanel.Announce` 里 `Border ?? Grid`）、`StatusScreenTests` 过。`--status-screen-probe`（Debug）：自带四个各进一次，
+`swallowed=2 touches=1`、按住 Esc 后退出、托盘那条路（`RequestExit`）退出；不遮屏展开 `expected=1172,8,1387,48 window=1164,4,1395,52`、截出来 217 × 41（= 215 × 40 + 细边框，先核对第 5 条 ✓）。
+**先核对第 2 条不对**：收着的胶囊截出来 **56 × 41**，不是 40 × 40（窗口 1252..1322）——`NoteDeckTiny.Allow(frameless: false)` 放开了 136 的那道最小宽，带细边框的窗口另有一道约 54 的，
+表情偏左、右边空一截。没改，留给审查方定（要么换 `frameless: true` 自己画边，要么认这个宽）。点胶囊不抢前台（第 1 条）、`ProgressRing`（第 3 条）、125 / 150 / 175 %（第 4 条）、晃（第 6 条）：
+**待用户手测** 2220–2234。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2220–2234。
 
@@ -1138,7 +1158,10 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   而且完整菜单里的截图这些在键盘被拦时用不了。
 - 没选表情的状态，胶囊上画功能色块（mac 是白色举手符号；Windows 设置列表里没表情的行也是功能色块）。
 
-### 第 2 批：片段和剪贴板（C1–C5） → 审查方写了（`df5daca1`，没编译）
+### 第 2 批：片段和剪贴板（C1–C5） → 审查方写了（`df5daca1`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c`）**：编译、单测过（`SettingsSyncTests` 现在 Shared 116、C 组 27）；`--ui-snapshots` 里清空历史的确认卡、片段页、片段 › 高级都出了，
+`--a11y-audit` 片段页 / 片段 › 高级 0 / 0。手测 2235–2254 待用户。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2235–2254。
 
@@ -1243,7 +1266,10 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - 没记下来的那一句：超过 5 MB 的文字同时带着图片时按图片记下，不算「没记下来」。
 - 设置 › 片段的页头说明用了功能的那句介绍（Windows 各页都还有页头说明，G10 统一收）。
 
-### 第 3 批：翻译：短时缓存、连按两下 Ctrl+C、换一个免费服务（T1 T3–T5） → 审查方写了（`7f078096`，没编译）
+### 第 3 批：翻译：短时缓存、连按两下 Ctrl+C、换一个免费服务（T1 T3–T5） → 审查方写了（`7f078096`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c`）**：审查方担心的几处写法都编过了；`PlanV29TranslateTests`、`TranslateCacheTests` 过；Release AOT 零警告。
+#68 并进来以后剪贴板更新先等稳（150 ms + 写入方 100 ms 的 `WM_NULL`）再读，`CopyTwice.Settle` 的 1 秒窗口够用，但没上机：连按两下 Ctrl+C、短时缓存、换免费服务 **待用户手测** 2255–2269。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2255–2269。
 
@@ -1318,7 +1344,12 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - 连按两下的门槛：0.4 s（PLAN 定的），第二下之后 1 s 内的复制才算（自己定的，`CopyTwice.Settle`）。
 - 设置里那一档的名字写「连按两下 Ctrl+C」（mac「连按两下 ⌘C」）。
 
-### 第 4 批：截图翻译盖回分段（T2） → 审查方写了（`fcecddef`，没编译）
+### 第 4 批：截图翻译盖回分段（T2） → 审查方写了（`fcecddef`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`f48cdba4`）**：编译、单测（改过的两条字号断言照 mac 的理由对）过。`--overlay-translate-probe` 82 项 81 过；
+**改了一处**：浅色样图「Kitty Tools keeps … takes / screenshots.」被切成两段（0.4.0 是一段）——新加的「字色变了就另起一段」在 Windows 上量出段落最后一行短字的字色是抗锯齿的浅色（差 0.431），
+`OverlayPixels.Foreground` 改成只数笔画芯（离底色最远的六成以上）再取众数（MAC-DIFF）。自检「数字和短词」改成忽略大小写 / 全角半角再比（Windows 识字把 of 认成 Of、% 认成 ％）。
+剩一项 ui-size-2x 不对：2 倍时识字把「Start」认成「Sta 戊」，这一段排成 9.3 DIP——就是先核对第 8 条说的风险，没改算法。手测 2270–2279 待用户。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2270–2279。
 
@@ -1389,7 +1420,10 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - 「系统中文界面的字号」= Microsoft YaHei UI 9 pt：只写进注释（规则就是「不乘系数」），没加常量；自检量 Segoe UI 9 pt 的设置行，中文落在 10.5–13.5 DIP（12 DIP 上下各留一点识字和抗锯齿的误差）。
 - 进度提示照 mac：批数多过 3 才出「翻译中… i/n」，一轮就翻完的只看扫光。
 
-### 第 5 批：长截图不再一直「对不上」（S1） → 审查方写了（`16ce95ba`，没编译）
+### 第 5 批：长截图不再一直「对不上」（S1） → 审查方写了（`16ce95ba`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c`）**：编译、`ScrollStitcherChatTests` 13 个和其余拼接测试全过；`--scroll-band-probe` 过：长图 2033 高（一帧 773）、在动的是中间那块、
+叠着截了 3 帧，`scroll.done frames=51 lost=0 restarts=0`。真机（微信、Outlook、Excel 冻结列）**待用户手测** 2280–2289。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2280–2289。
 
@@ -1476,7 +1510,11 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
    按下左键是为了拖滚动条那种：不然先拖了一下滚动条又对不上，会被当成「还没开始」把开头那一屏悄悄换掉。
 3. 右边不比的宽度用 16 DIP（同 mac 16 pt）；Windows 经典滚动条 17 px（100%），剩下那 1 列是滚动槽的边，不碍事。
 
-### 第 6 批：截图其余：工具栏拖开 / H、清空历史、共享、JPG、钉图缩放、「完成」（S2–S8） → 审查方写了（`833cbfcb`，没编译）
+### 第 6 批：截图其余：工具栏拖开 / H、清空历史、共享、JPG、钉图缩放、「完成」（S2–S8） → 审查方写了（`833cbfcb`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c`）**：CsWin32 把 `IDataTransferManagerInterop` 生成成出错抛异常、`[retval]` 当返回值——`GetForWindow(hwnd, &iid)` 两个参数返回 `void*`、
+`ShowShareUIForWindow` 返回 void；`ShareSheet` 里 lambda 的第一个参数叫 `_`，`_ = FillAsync(…)` 成了给它赋值——都改了。`--copy-file-probe` 23 项全过（它「导入不认识的值」那条从 0.4.0 起就一直不对，
+是自检替换不到再编一层的 JSON 值，修了自检）。共享面板要真点：**待用户手测** 2290–2314。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2290–2314。
 
@@ -1529,7 +1567,10 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 5. 「完成」的图标用 Fluent 的 Download（E896，mac tray.and.arrow.down）。
 6. 藏起工具栏记在整个截图会话上（几块屏共用，到别的屏上重新框也藏着），同 mac「这一次截图里一直藏着」。
 
-### 第 7 批：主界面和托盘菜单（M1–M4） → 审查方写了（`c1d13337`，没编译）
+### 第 7 批：主界面和托盘菜单（M1–M4） → 审查方写了（`c1d13337`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c`）**：编译（`HomeLayout.LineBreaks` 里裸的 U+2028 / U+2029 当成换行；`HomePanel.Detail` 的 `DispatcherQueueTimer` 和 `Windows.System` 同名）、
+单测过；`--ui-snapshots` 主界面（钉住 / 藏起 / 收起三张）、设置 › 通用 › 主界面出了，`--a11y-audit` 主界面子页 0 / 0。托盘菜单、端口页「结束」要真点：**待用户手测** 2315–2334。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2315–2334。
 
@@ -1649,7 +1690,11 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 8. 「恢复默认」也管放上来的命令（mac 同：homeCommands 在那一页的键里），撤销能放回去。
 9. 端口页一行最多画 8 个端口胶囊（多的在悬停提示里）。
 
-### 第 8 批：启动器、提醒、便签（L1 L2、E1–E5、N1–N3） → 审查方写了（`c4f1b6ef`，没编译）
+### 第 8 批：启动器、提醒、便签（L1 L2、E1–E5、N1–N3） → 审查方写了（`c4f1b6ef`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c`）**：编译、`PlanV29LauncherReminderTests` 过。**`NoteSyncRunnerTests` 新加的「两台各说一次」不过**：另一台收到的版本钟已经盖过本机，
+合不出冲突、本机那条是被直接换掉的，照 mac 的写法只有合出冲突的那台说——`SyncRunner` 补上「这一轮换掉的本机那条，按内容推出来的 `CopyId` 就是新进来的已删那条」也说一次（比 mac 多，MAC-DIFF），断言没改。
+托盘两项（主会话补的）在 `TrayMenu.cs` 里。手测 2335–2359 待用户。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2335–2359。
 
@@ -1772,7 +1817,10 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 6. 「记下选中的字」/「记成便签」的图标用 Segoe QuickNote ``（Win10 的 MDL2 也有，`UiSnapshotProbe` 的码点表里已经有它）；和剪贴板面板里「片段」的标记同一个字形。
 7. 挂着的提醒跟指针换屏用 1 秒轮询（只在它露着时转），不挂鼠标钩子。
 
-### 第 9 批：通用、设置、关于（G1–G10） → 审查方写了（`64f524cb`，没编译）
+### 第 9 批：通用、设置、关于（G1–G10） → 审查方写了（`64f524cb`，没编译）→ 已核验（Windows 2026-12-07，见下）
+
+→ **已核验（`4a5f737c` `d18be34d`）**：编译、单测过；`--ui-snapshots` 关于页（「拷贝环境信息」「抢先体验」）、欢迎引导、通用页出了，Release AOT 整套 365 张跑完没崩。
+`GlobalizationPreferences.Languages` 在无包 AOT 下读得到（Release 测试档日志没有 `settings.system-languages-failed`，`app.language zh-Hans stored=system`）。闪退后的「反馈」、全屏时藏起来、WDA 切换：**待用户手测** 2360–2379。
 
 交接原文（审查方在 Mac 上写的那一批交给你们的），手测 2360–2379。
 
@@ -1842,7 +1890,11 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 **给 Windows agent**：分支 `claude/issue-68-win-cad-clipboard-13b38a`（从 issue #66 的分支 `4d8fe7fa` 切的，R117–R119 那两个提交也在上面；用户让推了才在 origin 上），
 Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照 R120 跑复现脚本、R122 量格式，HANDTEST 2185–2196 真机测；编译错直接修，改了什么在条目下面写一句。
 
-### R120 剪贴板等写入方忙完再读，排除的应用不打开剪贴板（待核验）
+### R120 剪贴板等写入方忙完再读，排除的应用不打开剪贴板（Windows 2026-12-07 核过编译、单测；手测待用户）
+
+→ **已核验（`6c3d6875`、`4a5f737c`）**：编译、`ClipboardRestoreTests` 过。并的时候 `ClipboardFormats.Capture` 两边都留（`textOnly` 只读文字 + PLAN-v29 第 2 批的 `TextTooLarge`），
+`ReadPlainText` 用 #68 的只读文字；`ClipboardService.Wanted()` 补上「连按两下 Ctrl+C」那一档（第 3 批 T3 加的、#68 的分支上没有：剪贴板关着、只开了连按两下时以前会连读都不读）。
+`fake-cad-clipboard.ps1` 会改写并清空系统剪贴板（用户正开着的 Kitty Tools 也会记进去），这台没跑：**待用户手测** 2185–2192。
 
 - **根因（读代码推的 + 复现脚本，没在真 CAD 上看过）**：0.4.0 收到 `WM_CLIPBOARDUPDATE` 就在窗口过程里马上 `OpenClipboard`，没有文字就 `GetClipboardData(CF_DIBV5)`。
   CAD 这类程序的图是延迟渲染的（先放占位，有人要才现画），这一下要 CAD 当场画；CAD 要是还在忙着复制（一次复制分几步写剪贴板，中间不回消息），
@@ -1878,13 +1930,17 @@ Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 t
 
 ### R121 真 CAD 上看一眼（有条件才做，装任何试用版之前先问用户）
 
+→ **没测**：这台没有 CAD。
+
 - AutoCAD（30 天试用，要 Autodesk 账号）、中望 CAD、浩辰 CAD 都有试用版。免费的开源 CAD 复制图元时放不放系统剪贴板没核实过，用之前先确认它 Ctrl+C 之后剪贴板里有它自己的格式。
 - 在 CAD 里选几个图元 Ctrl+C，马上在 pwsh 里跑 `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::GetDataObject().GetFormats()`
   （只列格式、不读内容，不会让 CAD 现画）。Kitty 没开 / 0.4.0 / 这个分支各一次，记下格式列表、到另一张图纸 Ctrl+V 粘出来的是图元还是图片。格式列表用来定用户那边的 D3（要不要对 CAD 特殊处理）。
 - 0.4.0 剪贴板关、复制即译关时真 CAD 还复现的话：记下那段时间日志里有没有 `clipboard.`、`selection.`、`snippet-typing.` 开头的行。划词翻译和打关键词展开片段会「备份剪贴板 → 写别的 → 还原」，
   还原只带文字、HTML、RTF、PNG、DIB、文件这几样，CAD 的图元会丢、只剩图——这一条 R122 改了（剪贴板里是还原不回去的东西时不借）。
 
-### R122 划词、片段展开碰到还原不回去的剪贴板就不借（待核验）
+### R122 划词、片段展开碰到还原不回去的剪贴板就不借（Windows 2026-12-07 核过编译、单测；手测待用户）
+
+→ **已核验（`4a5f737c`）**：编译、单测过；「片段没展开」那条提示包上 T、补英文。量格式补表要从浏览器、截图工具、Excel 里复制：**待用户手测** 2193–2196。
 
 - **用户 2026-12-04 拍板**（三题都照推荐）：D1 不默认把 CAD 加进「不记录这些应用里的复制」，等反馈人用新版试；D3 CAD 的图照旧记进历史，等 R121 量了格式再说；
   **D2**：划词取字的 Ctrl+C 兜底、打关键词展开片段都要「备份剪贴板 → 写别的 → 还原」，备份只带文字、HTML、RTF、PNG、DIB、文件，CAD 的图元、表格里的图表、邮件里复制的附件还原回去就没了——
@@ -1910,7 +1966,10 @@ Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 t
 **给 Windows agent**：`git fetch origin`，把分支 `claude/issue-66-win-launcher-7d8721` 并进本地 `windows`（从 `e0840fe7` 切的），
 Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照下面三条和 HANDTEST 2170–2184 真机测；编译错直接修，改了什么在对应条目下面写一句。
 
-### R117 启动器点选一行后按 Enter（待核验）
+### R117 启动器点选一行后按 Enter（Windows 2026-12-07 核过编译、单测；手测待用户）
+
+→ **已核验（Windows 2026-12-07，`6c3d6875` 并进来、`4a5f737c`）**：编译、单测过。点选一行后按 Enter 要真的鼠标键盘（这台不在用户桌面上发按键），
+没复现、没上机：**待用户手测** 2170–2173（先在 0.4.0 上复现那一段）。
 
 - **改了什么**：`Launcher/LauncherPanel.xaml.cs` 的 `_list.ItemTapped` 末尾补一句 `FocusSearch()`——剪贴板面板点选后一直有这句（`ClipboardPanel.xaml.cs` 选中之后），启动器没有。
 - **根因没坐实**：Enter 在面板上收（`AddHandler(KeyDown, …, handledEventsToo: true)`）、按 `_selected` 执行，单击确实改了 `_selected`。WinUI 的 `ScrollViewer::OnPointerReleased`
@@ -1920,7 +1979,11 @@ Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 t
   3. 复现不出来也写上，审查方回头问反馈人。
 - **核验**：Debug x64 零警告、`dotnet test` 全过；HANDTEST 2170–2173。
 
-### R118 用 Win+V 打开剪贴板（待核验）
+### R118 用 Win+V 打开剪贴板（Windows 2026-12-07 核过编译、单测；手测待用户）
+
+→ **已核验（`6c3d6875`、`4a5f737c`）**：编译时 `WinVHook` 调的 `Paster.TapUnassigned` 实际在 `Keyboard` 类（同一个文件），改了；`WinVKeyTests` 过。
+并的时候设置 › 剪贴板「用 Win+V 打开剪贴板」那一行照 PLAN-v28 第 4 批收成一句 + ⓘ、包上 T、补了英文（Settings 区）。钩子要真按 Win+V：**待用户手测** 2174–2180；
+Defender 扫包放到打包之后（R118 第 5 条，没做）。
 
 - **做法**（用户拍板：可选、默认关）：设置 › 剪贴板「粘贴」一组第一行「用 Win+V 打开剪贴板」（`Settings.ClipboardWinV`，这台电脑自己的：不进同步对照表、不导出、不恢复默认，PLAN-v21 E 组补了一行）。
   Win+V 归系统的剪贴板历史，RegisterHotKey 注册不上，所以是常驻的 `WH_KEYBOARD_LL`（`Shell/WinVHook.cs`，写法照 `Screenshot/EscapeKeyWatch.cs`：单独线程的消息循环），
@@ -1935,7 +1998,9 @@ Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 t
   5. 用 Windows 安全中心 / Defender 扫一遍 0.5.x 的包，记一句有没有报（常驻键盘钩子有被当成键盘记录的风险）。
 - **ponytail**：系统摘掉超时的钩子不通知，没做自检；每次重注册热键（截图结束、改快捷键……）会关掉重装一遍，真碰到了再加定时重装（文件头写着）。日志里截图前后会各有一对 `winv.hook-off` / `winv.hook-on`，是预期的。
 
-### R119 启动器（任何全局动作）设成 Ctrl+空格（待核验）
+### R119 启动器（任何全局动作）设成 Ctrl+空格（Windows 2026-12-07 核过编译、单测；手测待用户）
+
+→ **已核验（`4a5f737c`）**：`HotKeyRules.Hint` 那句包 T、补英文（漏网检查报的）；`ModifierTapsTests` 过。录 Ctrl+空格、输入法冲突：**待用户手测** 2181–2184。
 
 - **做法**（用户拍板：照旧让设、录上时提醒）：录制框的规则本来就让设 Ctrl+空格（`HotKeyRules.Validate` 只拦 Win 组合）；`HotKeyRules.Hint` 把连按两下的提醒和 Ctrl+空格 的提醒合在一起，
   快捷键页那一行下面写「中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样」。单测 `HintsCoverDoubleTapsAndCtrlSpace`。
