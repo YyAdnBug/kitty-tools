@@ -282,6 +282,46 @@ internal static class UiSnapshotProbe
             await WindowShot.SaveAsync(AudioHud.HandleForProbe, Path.Combine(directory, "shot-audio-pending.png"));
             AudioHud.Hide();
 
+            // PLAN-v32：App 快捷键的面板（假的菜单：三组、一个子菜单、一项带「…」），按着修饰键弹出来那样不激活；浅、深各一张
+            if (Wanted("appshortcuts"))
+            {
+                var menu = new List<MenuShortcut>();
+                void Add(string top, string title, string keys, params string[] path)
+                    => menu.Add(new MenuShortcut(top, path, title, keys, new[] { top switch { "文件" => 0, "编辑" => 1, _ => 2 }, menu.Count }) { Source = MenuSource.Classic, CommandId = (uint)(100 + menu.Count) });
+                Add("文件", "新建", "Ctrl+N");
+                Add("文件", "打开", "Ctrl+O");
+                Add("文件", "保存", "Ctrl+S");
+                Add("文件", "另存为", "Ctrl+Shift+S");
+                Add("文件", "打印", "Ctrl+P");
+                Add("编辑", "撤销", "Ctrl+Z");
+                Add("编辑", "重做", "Ctrl+Y");
+                Add("编辑", "剪切", "Ctrl+X");
+                Add("编辑", "复制", "Ctrl+C");
+                Add("编辑", "粘贴", "Ctrl+V");
+                Add("编辑", "查找", "Ctrl+F");
+                Add("编辑", "替换", "Ctrl+H");
+                Add("编辑", "转到大写", "Ctrl+Shift+U", "转换");
+                Add("编辑", "转到小写", "Ctrl+U", "转换");
+                Add("视图", "放大", "Ctrl+Plus");
+                Add("视图", "缩小", "Ctrl+Minus");
+                Add("视图", "全屏", "F11");
+                var result = new MenuReader.Result(new MenuReading(menu), "记事本", null, null);
+                var panelTheme = SettingsService.Current.Theme;
+                foreach (var dark in new[] { false, true })
+                {
+                    SettingsService.Current.Theme = dark ? "dark" : "light";
+                    var panel = new AppShortcutsWindow(_ => { }, () => { });
+                    panel.ShowPanel(result, IntPtr.Zero, "Ctrl", staying: false, openedByKey: false);
+                    await Task.Delay(1200);
+                    await WindowShot.SaveAsync(WinRT.Interop.WindowNative.GetWindowHandle(panel),
+                        Path.Combine(directory, $"appshortcuts-{(dark ? "dark" : "light")}.png"));
+                    panel.HidePanel(restoreForeground: false);
+                    panel.Close();
+                }
+
+                SettingsService.Current.Theme = panelTheme;
+            }
+
             // PLAN-v10 §5：主界面（快捷键那条路：鼠标所在屏的上方正中；浅 / 深跟着外观设置，高对比度和贴任务栏的位置靠手测）。
             // 0.1.1 功能图标：浅、深各一张（主界面每次打开按当时的外观设置取色）。
             var theme = SettingsService.Current.Theme;

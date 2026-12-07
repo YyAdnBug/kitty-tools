@@ -241,6 +241,9 @@ internal static partial class BluetoothSnoozeHost
     }
 
     /// <summary>亮着的屏的输出方式（DISPLAYCONFIG_PATH_INFO.targetInfo.outputTechnology；读不到是空的 = 当成没接外接屏）。</summary>
+    /// <summary>自检（PlatformProbe）：现在接着的屏的连接类型（DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY），只读。</summary>
+    public static List<int> OutputTechnologiesForProbe() => ActiveOutputTechnologies();
+
     private static unsafe List<int> ActiveOutputTechnologies()
     {
         const uint OnlyActivePaths = 0x2; // QDC_ONLY_ACTIVE_PATHS

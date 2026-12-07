@@ -255,8 +255,9 @@ internal sealed partial class AppShortcutsWindow : Window
 
         var width = MonitorLayout.Pixels(_layout.Width, scale);
         var height = MonitorLayout.Pixels(_layout.Height, scale);
-        AppWindow.MoveAndResize(new RectInt32(
-            display.Work.Left + (display.Work.Width - width) / 2, display.Work.Top + (display.Work.Height - height) / 2, width, height));
+        // 排出来的宽高是客户区：系统的细边框和看不见的拉伸边另外加上（HudFrame.WithFrame），不然右栏的键、最后一行被边框吃掉
+        AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(
+            display.Work.Left + (display.Work.Width - width) / 2, display.Work.Top + (display.Work.Height - height) / 2, width, height)));
         _staying = false;
         _shown = true;
         if (staying)

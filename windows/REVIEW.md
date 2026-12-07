@@ -116,7 +116,9 @@
 你们的活：编译、修编译错、`dotnet test`、AOT 零警告，照下面各条「Windows 那边要先核对的」先看，再走手测。和 PLAN-v30 / v32 的分支并在一起时，共用的大文件都是只追加的（冲突两边都留）；
 `SettingsSyncTests` 的条数这条分支单独算是 Shared 102、C 组 22（这条加了 4 + 1，并的时候和别的分支加的合数）。
 
-### R136（P2）平滑滚动的纯函数 → 待核验（审查方写的、没编译）
+### R136（P2）平滑滚动的纯函数 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（Windows 2026-12-07）**：`SmoothScrollTests` 17 条全过（期望值照 mac 换算的，没改）；可变 struct、带默认参数的 record 都编过了。
 
 - **mac**：`SmoothScroll/ScrollSmoothing.swift`（`f9252831` `02681c21` `bd4141a8` `28ba3264`）、`SmoothScrollTests`。
 - **写了什么**：`Core/ScrollSmoothing.cs`——`ScrollSettings`（程度 → τ、滚动距离 → 一格多少滚轮单位）、`WheelInput` / `Decide`（只管 120 整数倍的、没注入的；Alt / Ctrl 不平滑、反向照样；Shift 照样平滑）、
@@ -126,7 +128,10 @@
   `WheelBounce.Accept` 和 mac 的 `defer` 写法等价（先算 recent 再记时刻）。
 - **要你们做**：`SmoothScrollTests` 全过（期望值是照 mac 换算的，对不上先查 C#）。
 
-### R137（P1）平滑滚动的钩子和注入 → 待核验（审查方写的、没编译）
+### R137（P1）平滑滚动的钩子和注入 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译、AOT 过；钩子没上机（`4a5f737c`）**：`SetWindowsHookExW` / `GetMessageW` / `CreateWaitableTimerExW` 的 `LibraryImport`、`MOUSEEVENTF_HWHEEL` 都编过了，x64 / ARM64 零 trim / AOT 警告。
+装钩子就会接管这台电脑上真的滚轮（用户正在用），没在测试档里添加插件、没注入滚轮：触控板两指滑的 delta、投回各种窗口、点击不被拖慢 **待用户手测** 2430–2449。
 
 - **写了什么**：`SmoothScroll/ScrollHook.cs`（两条线程：钩子线程只有 WH_MOUSE_LL 和消息循环；注入线程按指令一帧帧 SendInput，`dwExtraInfo` = 'KTSC'）、
   `SmoothScroll/SmoothScrollHost.cs`（UI 线程：跟着插件起停、`SetWinEventHook` 换前台算停用、设置 / 屏幕变了整份写给钩子线程、醒来和解锁时换一个新钩子）。
@@ -142,7 +147,11 @@
   - 投回原来窗口的 `PostMessageW(WM_MOUSEWHEEL)`：wParam 高 16 位 delta、低 16 位 MK_SHIFT，lParam 屏幕坐标（物理像素）——在 Edge / Chrome、资源管理器、记事本、Windows 设置（WinUI）各试一次（手测 2440）。
 - **要你们做**：编译、AOT 零警告；空闲 CPU 照旧为 0（插件添加着、不滚的时候两条线程都在等）；内存探针对比（多两条线程，应当 < 1 MB）；手测 2430–2449。
 
-### R138（P2）屏幕边上的滚轮：亮度（WMI / DDC/CI）、音量 → 待核验（审查方写的、没编译）
+### R138（P2）屏幕边上的滚轮：亮度（WMI / DDC/CI）、音量 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验读的那一半（`4a5f737c`、本节提交）**：`--platform-probe` 查一遍这台的屏——外接屏 DDC/CI 答了（`Brightness.Supported = True`）；`Brightness.ReadWmiForProbe`（本节加的，
+后台线程上单独走一次 WMI，只读）走完 `ConnectServer` / `ExecQuery` / `Next` 没崩，这台合着盖、内屏不在，`WmiMonitorBrightness` 没有实例（null），`Get` / `ExecMethod` 那几个下标走不到。
+调亮度会改用户的屏，没调：笔记本内屏、开 / 没开 DDC/CI 的外接屏 **待用户手测** 2450–2455。
 
 - **写了什么**：`SmoothScroll/Brightness.cs`——一条 MTA 后台线程，指针下那块屏先问 DDC/CI（dxva2 `GetPhysicalMonitorsFromHMONITOR` / `GetMonitorBrightness` / `SetMonitorBrightness`），
   不答（记在 `NoDdc` 里，换屏后清）再走 WMI `root\wmi`：`WmiMonitorBrightness.CurrentBrightness` 读、`WmiMonitorBrightnessMethods.WmiSetBrightness(Timeout, Brightness)` 写；连拨几格合成一次；
@@ -154,7 +163,11 @@
   亮度提示用 `NoticeHost.ShowProgress` + 1.5 秒后 `HideNow`（会顺手收掉这期间换上的别的提示，ponytail）。
 - **要你们做**：笔记本内屏、开着 DDC/CI 的外接屏、没开 DDC/CI 的外接屏各走一次手测 2450–2455；台式机上没有能调的屏时设置里没有「亮度」。
 
-### R139（P1）睡眠关蓝牙 → 待核验（审查方写的、没编译）
+### R139（P1）睡眠关蓝牙 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验只读的那一半（`4a5f737c`、本节提交）**：`--platform-probe`：`Radio.RequestAccessAsync()` 没有包身份也直接给 `Allowed`、没弹框；`GetRadiosAsync` 列出 WiFi、Bluetooth；
+`GetPwrCapabilities` 认出有盖子（插件在这台出现）；`QueryDisplayConfig` 读出接着的是 0x5（DisplayPort），认成外接屏（本节加的 `OutputTechnologiesForProbe`）。`Windows.Devices.Radios` 在 AOT 下零警告。
+没让电脑睡、没关蓝牙：合盖、开盖睡、接外接屏 **待用户手测** 2460–2472。
 
 - **mac**：`BluetoothSnooze/BluetoothSnooze.swift`、`Settings/BluetoothSnoozeTab.swift`（`a61fe002`）。
 - **写了什么**：`Core/BluetoothSnoozeRules.cs`（`ShouldTurnOff`、`HasExternalDisplay`、「上次」那一行）+ `KittyTools.Tests/BluetoothSnoozeTests.cs` 3 条；
@@ -171,7 +184,10 @@
   - `GetPwrCapabilities` 的 `LidPresent` 是第 3 个字节。
 - **要你们做**：编译、`BluetoothSnoozeTests` 过；在一台笔记本上走手测 2460–2472（合盖、开盖睡、接外接屏、关掉无线电控制）。台式机（或虚拟机）上确认这个插件不出现。
 
-### R140（P2）两个插件接进插件框架和设置窗 → 待核验（审查方写的、没编译）
+### R140（P2）两个插件接进插件框架和设置窗 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c` `e39bb754`）**：编译（三个类整个标了 `unsafe`、里面的 async 方法不能 await，逐个方法标）、`SettingsIndexTests`（锚点各一次）、`SettingsSidebarTests` 过；
+`--ui-snapshots` 拍插件页时只在内存里当成添加了（`e39bb754`），平滑滚动、睡眠关蓝牙两页浅色 / 深色出了；全部插件页三张卡都在。手测 2473–2479 待用户。
 
 - **写了什么**：
   - `Shell/Feature.cs`：两个新 `Feature`（加在保持唤醒后面），`Key` / `Title` / `Blurb` / `PluginFacts` / `PluginWords` / `ForPage`；新 `IsAvailable`，**`IsOn` 和 `Plugins` 都看它**（台式机上睡眠关蓝牙读成关、哪儿都不出现）；
@@ -185,7 +201,10 @@
   `SettingsIndexTests.EveryItemIsAnchoredOnce` 读源码数 id（新的 8 个各挂一次）；`SettingsIndexTests` 的 `SidebarPages` 加了两页。
 - **要你们做**：设置 › 插件 三张卡；手测 2473–2479；浅色、深色、高对比度截两页（截图自检没加，见 PLAN-v31 §2 第 12 条）。
 
-### R141（P2）两个插件的设置：同步、导出导入 → 待核验（审查方写的、没编译）
+### R141（P2）两个插件的设置：同步、导出导入 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c`）**：`SettingsSyncTests`（Shared 116、C 组 27 是并完的数）、`SettingsIndexTests` 过；`--sync-settings-probe` 的对照表检查（`SettingsSyncFields.Missing`）是空的。
+和 mac 同一个同步文件夹（2474）待用户。
 
 - **写了什么**：`App/Settings.cs` 加 14 个属性（键名照 mac Prefs）；`Core/Sync/SettingsSyncMap.cs` Shared 加 `smoothScrollStrength`（0–100）、`smoothScrollSpeed`（50–300）、
   `bluetoothSnoozeLidOnly`、`bluetoothSnoozeReopen`，C 组加 `SmoothScrollExcludedApps`；`Storage/SettingsSyncFields.cs` 接上这 5 个；
@@ -201,7 +220,9 @@
 四个插件并存（保持唤醒、睡眠关蓝牙、平滑滚动、App 快捷键）；全局动作 `appShortcuts` 接在晾衣绳后面；`SettingsSyncTests` 的条数是合过的 Shared 107、C 组 27（这条加了 appShortcutsHold、appShortcutsDelay 和 AppShortcutsHoldKey、feature.appShortcuts）；
 `Shell/FeatureIcons.cs` 在 Mac 上重新生成过（32 个，这条多了 `icons/feature/kitty.app.shortcuts.svg`）。
 
-### R142（A1–A4、L1）App 快捷键和菜单项搜索的纯函数 → 待核验（审查方写的、没编译）
+### R142（A1–A4、L1）App 快捷键和菜单项搜索的纯函数 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（Windows 2026-12-07）**：`AppShortcutsTests` 17 条（mac 的期望值）全过，`SettingsSyncTests`、`SettingsIndexTests` 照旧过；`record struct` 工厂、三元组断言、`params HoldKey[]` 都编过了。
 
 - **mac**：`AppShortcuts/AppShortcuts.swift`、`ModifierHold.swift`、`MenuShortcuts.swift` 的还原 / 收拾标题、`AppShortcutsView.swift` 的 `AppShortcutsModel` / `AppShortcutsLayout`、
   `Launcher/MenuSearch.swift`；单测 `AppShortcutsTests.swift`、`MenuSearchTests.swift`。
@@ -214,7 +235,13 @@
   测试里本地函数带 `params HoldKey[]`；`MenuSearchKey.For` 的拼音（`Pinyin.For` 返回可空元组）。
 - **要你们做**：`AppShortcutsTests` 全过（对不上先查 C#：期望值是照 mac 搬的）；`SettingsSyncTests`、`SettingsIndexTests` 照旧全过。
 
-### R143（A1 A4）读菜单、执行一项 → 待核验（审查方写的、没编译）
+### R143（A1 A4）读菜单、执行一项 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验读菜单（`4a5f737c` `e39bb754`）**：`AppShortcutsHost`、`MenuReader` 整个类标了 `unsafe`，里面的 async 方法不能 await（CS4004）——类去掉 `unsafe`、同步的方法逐个标。
+`--platform-probe`：给自己的一扇窗口挂经典菜单（`&Save\tCtrl+S`、`Save &As...`、分隔线、没快捷键的 `E&xit`、灰着的 `&Print`、`撤销(&U)`、子菜单 `Advanced › Upper`），
+`MenuReader.ReadAsync` 读回 6 条、标题去了助记符和「…」、快捷键和命令号都对（`MENUITEMINFO` 的 80 字节布局对），`PressAsync` 执行 Save 发了 `WM_COMMAND`、灰着的 Print 回 `Refused`；
+UIA 那一路对一扇 WinUI 的 `MenuBar`：29–51 ms 回来、不崩、不超时（WinUI 的下拉没展开时不在 UIA 树里，读到 0 条、`Unreadable`，正常）。
+真的 WinForms / Qt 程序、Notepad++ / 7-Zip 的 `WM_INITMENUPOPUP`：这台没装，**待用户手测** 2482、2486、2496–2501（装之前先问）。
 
 - **写了什么**：`AppShortcuts/MenuReader.cs`。经典菜单：`GetMenu` + `GetMenuItemInfoW`（自己声明的 `MenuItemInfo` 结构，两遍：先要长度、再给缓冲），不发消息；没有经典菜单、又不是浏览器类窗口时走 UI Automation：
   `ElementFromHandle` → 广度优先往下 4 层、最多问 300 个元素找第一个 `MenuBar`（跳过 AutomationId 是 `SystemMenuBar` 的，不进 Document / Edit / List / Tree / DataGrid / Table / Text / Image），
@@ -230,7 +257,12 @@
   - 发 `WM_INITMENUPOPUP` 会不会让有的程序真的把菜单画出来（不该：只是更新状态）——在 Notepad++、7-Zip 上看一眼（手测 2486 2500）。
 - **要你们做**：手测 2482、2486、2496–2501；有经典菜单的程序读出来的条数和它菜单里看到的对一下；UIA 那一路至少一个 WinForms 或 Qt 程序（KeePass、VLC、qBittorrent……哪个都行，装之前先问用户）。
 
-### R144（A2–A6）按住、面板、插件和设置 → 待核验（审查方写的、没编译）
+### R144（A2–A6）按住、面板、插件和设置 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译、截图（`4a5f737c`、本节提交）**：编译见上；`--ui-snapshots` 加了面板两张（假的菜单三组、一个子菜单，按着修饰键弹出来那样不激活），浅色 / 深色。
+**截图看出一处问题、改了**：`ShowPanel` 拿排出来的宽高直接 `AppWindow.MoveAndResize`，那是外框——系统的细边框和看不见的拉伸边把客户区吃掉一截，右栏的键被截（Ctrl+V 只剩「Ctrl+\」、Ctrl+Plus 剩「Ctrl+Pl」）、
+左栏最后一行被底边切掉。改成 `HudFrame.WithFrame` 把客户区换算成外框（同状态屏的胶囊），重拍后两栏完整。栏宽本身（先核对第 4 条 `TextBlock.Measure`）量得准。
+「单独按住」要真按键、vkE8 拦不拦得住开始菜单 / 菜单栏：**待用户手测** 2480–2502。空闲 CPU、内存见 0.6.0 打包那一节。
 
 - **写了什么**：
   - `AppShortcuts/AppShortcutsHost.cs`：插件起停（`ShellRuntime` 启动时、`ApplyFeatures`、设置存了之后 `Apply`）；订 `ModifierTapListener.RawKey`（只在添加着、「按住一个键叫出来」开着时）；
@@ -256,7 +288,9 @@
 - **要你们做**：编译、AOT 零警告；空闲 CPU 照旧为 0（插件添加着、不按键时只有 Raw Input 在听，已经因为连按两下 / 片段展开订着的话不多一份）；内存探针对比（面板用时才建、收起后清空内容）；
   浅色、深色、高对比度各截一张面板；手测 2480–2502。
 
-### R145（L1 L2）启动器搜前台程序的菜单项 → 待核验（审查方写的、没编译）
+### R145（L1 L2）启动器搜前台程序的菜单项 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译过；没上机**：启动器里搜前台程序的菜单项要真打字，**待用户手测** 2503–2507。
 
 - **写了什么**：`Launcher/LauncherModel.Menus.cs`（对着 `OverlayHost.PasteTarget`，第一次要搜时取；够 2 个字才读，读到的留半分钟，读的时候先用上一回的、读完 `Search` + `ResultsChanged(null)` 重画；
   收起半分钟后丢掉；Enter：`Close()` 再 `AppShortcutsHost.Press`）；`LauncherModel.cs` 只加了四处：`PrepareForShow` / `DidHide` 各一行、`Assemble` 最后拼结果改成 `MenuSearch.Place(ordered, menus, tail)`、`Execute` 一个 case；
@@ -273,7 +307,13 @@
 （加了 9 个 Shared：七个 `finderMenu<名字>`、`finderCompressSkip`、`finderTrashAfterExtract`；并的时候和别的分支加的合数）。新文件：Core `ExplorerMenuRules.cs`、`TarArchives.cs`，
 App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `ExplorerArchives` `ExplorerDialogs`）、`Settings/SettingsWindow.ExplorerMenu.cs`，单测 `ExplorerMenuTests.cs`（10 条）。
 
-### R146（P1）右键菜单写进注册表 → 待核验（审查方写的、没编译）
+### R146（P1）右键菜单写进注册表 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验写注册表那一半（Win11 26200，`e39bb754`）**：`--platform-probe` 在测试档里添加插件 → 三处（`*\shell`、`Directory\shell`、`Directory\Background\shell`）
+各一个 `KittyTools.Dev.<测试档>` 级联（`MUIVerb`、`Icon = exe,0`、`SubCommands = ""`、`MultiSelectModel = Player`），下面 `shell\02copyPath\command` 这样一层层、
+「压缩为」再套一层（ZIP / TAR.GZ / 7Z / 其他格式和选项…）、图片和压缩包那几项带 `AppliesTo`（`System.FileExtension:=".png" OR …`）；移除插件后三处都删干净。英文界面重开后 `MUIVerb` 是 Copy Path（R188）。
+要看整棵树就跑 `--platform-probe=<目录>`（只在测试档），report.md 里原样列着。**资源管理器里那个级联菜单真的出不出来、两层出不出来、`AppliesTo` 在级联里管不管用，要人右键看**：
+**待用户手测** 2510–2515（Win11「显示更多选项」里、Win10）。
 
 - **mac**：`KittyToolsFinder/FinderMenu.swift`（访达扩展画菜单）、`FinderMenu/FinderMenuItem.swift`（每项的开关和默认值）。
 - **写了什么**：Core `ExplorerMenuRules.Layout`（三处各一个级联「Kitty Tools」：`MUIVerb`、`Icon = exe,0`、`SubCommands = ""`、`MultiSelectModel = Player`，下面一层 `shell\01copyPath\command`；
@@ -289,7 +329,10 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   - `Icon` 写 `C:\…\KittyTools.exe,0`（exe 里有没有嵌图标：没有就改成 `Paths.AppIconFile`）。
 - **要你们做**：Win10、Win11 各走手测 2510–2515；`reg query "HKCU\Software\Classes\*\shell\KittyTools" /s` 看一眼写进去的样子；移除插件后三处都没了。
 
-### R147（P1）右键交过来：单实例管道、攒批 → 待核验（审查方写的、没编译）
+### R147（P1）右键交过来：单实例管道、攒批 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c`）**：起一个测试档的实例（添加了插件），再照资源管理器那样一项一个进程起 `KittyTools.exe --explorer 动作 "路径"`：单个转得过去；
+**10 个进程一起挤着连管道**，在跑的那份收成一批（日志 `explorer.run zip count=10`）、打成一个「归档.zip」（10 项）。Kitty Tools 没在跑时右键、启动慢于 9 秒：没测。
 
 - **写了什么**：`Program.Main` 先 `ExplorerRequest.Parse(args)`（`--explorer 动作 "路径"`，动作不认得、路径不是完整路径的不认；盘根空白处的 `"%V"` 进来是 `C:"`，换回 `C:\`）；
   `SingleInstance.TryStart(wait, message)` 起不来时把 `request.Encode()`（`explorer\n动作\n路径…`）转给在跑的那份，转之前 `AllowSetForegroundWindow(ASFW_ANY)`；
@@ -300,14 +343,21 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   `AllowSetForegroundWindow` 的 `LibraryImport`（`int` 参数，-1）。
 - **要你们做**：手测 2516–2520。
 
-### R148（P2）拷贝路径 / 名称、新建文本文件、拷贝图中文字 → 待核验（审查方写的、没编译）
+### R148（P2）拷贝路径 / 名称、新建文本文件、拷贝图中文字 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译过；没上机**：拷贝路径 / 名称会写真的剪贴板、新建文本文件会打开资源管理器窗口，这台没跑；**待用户手测** 2521–2527。
 
 - **写了什么**：`ExplorerMenuHost.Copy`（`ClipboardWriter.WriteText` + `MarkOwnWrite` + `RecordOwnText`，同启动器）；`NewTextFile`（`FileMode.CreateNew`，重名「 (2)」，
   `ILCreateFromPathW` ×2 + `SHOpenFolderAndSelectItems(folder, 1, [item], OFASI_EDIT)` 选中进改名）；`CopyImageTextAsync`（`ImageCodec.PngToBgraAsync` 解任意格式，一张先 `OcrService.CopyBarcodesAsync`，再 `RecognizeAsync`）。
 - **Windows 那边要先核对的**：`SHOpenFolderAndSelectItems` 的 `[In] IntPtr[]` 封送；OFASI_EDIT 在已经开着那个文件夹的窗口里是不是直接进改名（不行的话至少选中）；在 UI 线程上调会不会卡（开着的窗口多时）。
 - **要你们做**：手测 2521–2527。
 
-### R149（P1）系统 tar：版本、代码页、清单 → 待核验（审查方写的、没编译）
+### R149（P1）系统 tar：版本、代码页、清单 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（Win11 26200）**：`tar --version` = `bsdtar 3.8.4 - libarchive 3.8.4 zlib/1.2.13.1-motley liblzma/5.8.1 bz2lib/1.0.8 libzstd/1.5.7 cng/2.0 libb2/bundled`
+（单测里已经有这一行，`TarCaps.Parse` 认得）；ACP 是 936。**系统 tar 按 ANSI 代码页读命令行和 `-T` 清单**：命令行里的「🐱资料」变成「??资料」、UTF-8 写的清单读不出（No such file），
+936 写的清单对——`Representable` 那道检查要留着。中文名的文件夹「资料」压出来条目是 `资料/a.txt`（`/` 分隔），「压缩时跳过」设成 `node_modules,*.log` 后这两样都没进包（`-X` 对得上）。
+Win10 没测。
 
 - **写了什么**：`ExplorerMenuHost.ProbeAsync`（线程池里跑 `System32\tar.exe --version`，`TarCaps.Parse`）；Core `TarArchives`（按版本给格式、能解的扩展名、参数）；
   `ExplorerArchives` 用 `-T` 清单交名字（单独一行 `-C`、下一行文件夹）、`-X` 清单交要跳的确切路径（`/` 分隔、通配转义），两个清单按 `GetACP()` 的代码页写字节（`CodePagesEncodingProvider`，不带 BOM）；
@@ -320,7 +370,10 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   - `Encoding.GetEncoding(936)` 在 AOT 下（ScriptRunner、QrBitstream 已经这么用了）；ACP 是 65001（「Beta：使用 Unicode UTF-8」开着）时 `GetBytes` 不带 BOM。
 - **要你们做**：Win10 虚拟机、Win11 各走手测 2528–2534。
 
-### R150（P1）压缩、检查、原件移到回收站 → 待核验（审查方写的、没编译）
+### R150（P1）压缩、检查、原件移到回收站 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验直接压的那几样（`4a5f737c`）**：经管道交过去，文件夹 → `资料.zip`、文件夹 → `二.tar.gz`、单个文件 → `单个.txt.7z`、10 个文件 → `归档.zip`，日志 `explorer.compressed … made=1`。
+「其他格式和选项…」的对话框、移原件到回收站、停止、ISO：**待用户手测** 2535–2547。
 
 - **写了什么**：`ExplorerArchives.CompressAsync` / `Pack`（同名不打、代码页检查、走一遍目录算总大小和要跳的路径、写两个清单、跑 tar、要移原件时 `-x -O` 解到标准输出扔掉做检查、落正式名字、
   一样一样 `LauncherOpeners.Recycle`）；`RunTar` 每 0.25 秒 `GetProcessIoCounters` 报进度、停了 `Kill`；`ExplorerQueue` 一条队、超过 1 秒才挂进度条和「停止」；
@@ -330,7 +383,11 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   ISO 的 `iso9660:volume-id=中文`（mac 上能挂、中文名对）在 Windows 上双击挂不挂得上；`ContentDialog` 里 `ComboBoxItem.IsEnabled = false` 的那一档选不中。
 - **要你们做**：手测 2535–2547。
 
-### R151（P1）解压：临时文件夹、密码、来自网络的标记 → 待核验（审查方写的、没编译）
+### R151（P1）解压：临时文件夹、密码、来自网络的标记 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c`）**：三个包一起「解压到这里」（zip / tar.gz / 7z）都成，和原来的同名时落成「资料 (2)」「二 (2)」「单个 (2).txt」，没有留下 `.kitty-*` 临时文件夹；
+给 `归档.zip` 加上 `Zone.Identifier`（ZoneId=3）再解压，解出来的 10 个文件都带上了同样的数据流（日志 `explorer.motw marked=10`，`File.ReadAllText(path + ":Zone.Identifier")` 在 .NET 10 上能读写）。
+要密码的 zip、放不下：**待用户手测** 2548–2556。
 
 - **写了什么**：`ExplorerArchives.Unpack`（目标文件夹里建隐藏的 `.kitty-<guid>`、当前目录设在那里、包写成 `..\名字`；一样就挪出去、几样就把临时文件夹改名；出错、停了删临时文件夹）；
   要密码（`Passphrase required` / `Incorrect passphrase`）时 `ExplorerDialogs.AskPasswordAsync` 再来（最多三次）；放不下（建不了临时文件夹）给「放到下载」「选择位置…」；
@@ -339,7 +396,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   tar 解 AES 加密的 zip 时没有加密库报的是什么（`TarArchives.Failure` 认 `crypto library`、`ncrypt`）；`Directory.Move` 把临时文件夹改成正式名字（同一个文件夹里，应当是改名）。
 - **要你们做**：手测 2548–2556。
 
-### R152（P2）移动到 / 复制到、撤销 → 待核验（审查方写的、没编译）
+### R152（P2）移动到 / 复制到、撤销 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译过；没上机**：移动到 / 复制到要在系统的选文件夹框里点，**待用户手测** 2557–2562。
 
 - **写了什么**：`ExplorerFiles`：系统的选文件夹框（`FolderPicker` 挂在 `HiddenWindow` 上，同截图「另存为」）；同盘改名（`Directory.Move` / `File.Move(overwrite: false)`，
   不是同一块盘（`0x80070011`）改走拷贝）、跨盘拷到 `.kitty-…` 再 `Land`、移动的删原件（只读的先去掉只读）；文件夹里 `LinkTarget` 不是 null 的不跟进去；做完「在资源管理器中显示」「撤销」。
@@ -347,7 +406,10 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   OneDrive 只在线的文件夹 `LinkTarget` 是 null（会照常拷、触发下载）；`File.Copy` 拷到一半停不下（按文件停，`ponytail:`）。
 - **要你们做**：手测 2557–2562。
 
-### R153（P2）插件、设置页、同步、导出导入 → 待核验（审查方写的、没编译）
+### R153（P2）插件、设置页、同步、导出导入 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c` `e39bb754`）**：`SettingsSyncTests`、`SettingsIndexTests`、`SettingsSidebarTests`、`ExplorerMenuTests` 过；设置 › 资源管理器右键、「压缩时跳过」子页的截图出了，
+「压缩时跳过」子页读屏审计 0 / 0。手测 2563–2569 待用户。
 
 - **写了什么**：`Feature.FinderMenu`（插在保持唤醒前，键 `finderMenu`）和它的一句话、词、家族色 `Theme.Family.FinderMenu`（石板蓝）、图标（`icons/feature/kitty.finder.menu.svg` 从 mac 拷来，
   `swift icons/build-icons.swift windows` 重新生成，只多了 `FeatureIcons.FinderMenu`）；`Settings/SettingsWindow.ExplorerMenu.cs`（四组 + 「压缩时跳过」子页）；`SettingsIndex` 页、子页、六行；
@@ -365,7 +427,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 你们的活：编译、修编译错、`dotnet test`、AOT 零警告，照下面各条「Windows 那边要先核对的」先看，再走手测。和别的分支并在一起时，共用的大文件都是只追加的（冲突两边都留）；
 `SettingsSyncTests` 的条数这条分支单独算是 Shared 104、C 组 25（这条加了 2 + 2：`islandNowPlaying`、`islandMediaColor`；`CapsuleRecording`、`CapsuleReminder`；并的时候和别的分支加的合数）。
 
-### R154（P2）读数、先后、正在播放的纯函数 → 待核验（审查方写的、没编译）
+### R154（P2）读数、先后、正在播放的纯函数 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（Windows 2026-12-07）**：`CapsuleActivityTests` 13 条（mac 的期望值）全过。
 
 - **mac**：`Shell/IslandActivity.swift`（`reading` / `wingReading` / `isClosing` / `top`）、`Shell/NowPlaying.swift`（`position` / `showsOnWings` / `seekTarget` / `holding` / `tint`）、
   `Shell/IslandMedia.swift`（`ArtworkTint.dominant`、`IslandScrubber.fraction` / `remaining`、`IslandMediaCard.clock`）。
@@ -375,7 +439,13 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 - **Windows 那边要先核对的**：`Dominant` 里一样重的两桶取前面那一桶（同 Swift `max(by:)`）；`Hue` 里 `%` 对负数同 Swift `truncatingRemainder`；`FromHsb(2.0 / 3, 1, 1)` 浮点误差落在 3.999… 时也是纯蓝（断言写的 0x0000FF）。
 - **要你们做**：`CapsuleActivityTests` 全过（对不上先查 C#，别改期望值）。
 
-### R155（P1）胶囊上的活动层（`Shell/NoticeActivities.cs` + `Notice.cs` 的几个钩子）→ 待核验（审查方写的、没编译）
+### R155（P1）胶囊上的活动层（`Shell/NoticeActivities.cs` + `Notice.cs` 的几个钩子）→ 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`d18be34d` `e39bb754`）**：**先核对第 2 条不对、一启动就崩**：构造函数里调 `BuildActivityViews()` 时 `_title.Parent`、`_close.Parent` 是 null（元素还没进可视树），
+第一次出提示（启动时就有一条）`NullReferenceException`，Release 退出码 0xC000027B——改成构造时把那两排 StackPanel 留成字段（`d18be34d`）。
+`--ui-snapshots` 的三张胶囊图原来全黑：活动层写死了 `WDA_EXCLUDEFROMCAPTURE`，没看 `KITTY_HUD_CAPTURE`，改成同提示本身（`e39bb754`，只放开截图自检）。重拍出来：
+收着的胶囊（红点 + 0:42）、录屏卡片（「录屏中 0:43」+ 暂停 / 停止 / ×）、正在播放卡（封面、歌名、艺人 · Spotify、进度条已播那一段画的是主色、上一首 / 暂停 / 下一首）——
+先核对第 3 条 `Slider` 的已播那段画 `Foreground` ✓。窗口真的露在屏幕顶上、悬停展开、滚轮换活动：**待用户手测** 2570–2589（WinUI 窗口加了 WDA_EXCLUDEFROMCAPTURE，按以前的经验肉眼看得见，顺手看一眼）。
 
 - **写了什么**：`NoticeHost` 的另一个分部文件。同一扇提示窗口多三种样子：收着的胶囊（`_wings`，32 高，左图标 / 封面、中间空 40、右读数 / 跳动条）、活动的卡片（`_cardId`，录制和提醒借提示那一套排法，
   标题后面加读数、按钮前面加「下一个」）、正在播放的卡片（`_mediaPanel`，封面 52、歌名、第二行、`Slider` 进度条、上一首 / 播放暂停 / 下一首）。`_content.Child` 在三者和提示的排法之间换，`_content` 那个 Border 照旧是胶囊的形状。
@@ -394,7 +464,10 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 - **要你们做**：`--ui-snapshots` 多了三张（`capsule-wings.png`、`capsule-card.png`、`capsule-media.png`，假数据，不起系统的媒体会话），浅色 / 深色下看一遍（胶囊一律黑底）；
   `--notice-anim-test` 顶部、底部各跑一遍，提示的样子没变；空闲 CPU：没有活动时为 0（`_tick` 不转），挂着录制胶囊时每秒一跳；手测 2570–2589。
 
-### R156（P1）正在播放（`Shell/NowPlayingHost.cs`）→ 待核验（审查方写的、没编译）
+### R156（P1）正在播放（`Shell/NowPlayingHost.cs`）→ 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验拿会话那一步（`e39bb754`）**：`--platform-probe`：没有包身份的 AOT 进程 `GlobalSystemMediaTransportControlsSessionManager.RequestAsync()` 直接拿到、不弹框（当时 0 个会话）；
+`Windows.Media.Control` 在 AOT 下零警告。Spotify / 系统媒体播放器 / 浏览器视频：**待用户手测** 2590–2601。
 
 - **写了什么**：提示在顶部 + 「正在播放」开着才 `GlobalSystemMediaTransportControlsSessionManager.RequestAsync()`、订 `CurrentSessionChanged`；当前会话订 `MediaPropertiesChanged`、`PlaybackInfoChanged`、
   `TimelinePropertiesChanged`，事件一律 `DispatcherQueue.TryEnqueue` 回 UI 线程再读（读着又来了读完再读一遍）。读：`TryGetMediaPropertiesAsync`（Title、Artist、AlbumTitle、Thumbnail）、
@@ -409,7 +482,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   - `PlaybackStatus == Playing` 而速率 0（缓冲）时跳动条不动、进度不走（同 mac）。
 - **要你们做**：Spotify（或 网易云 / QQ 音乐）、系统自带的媒体播放器、Edge / Chrome 里的视频各试一遍手测 2590–2601；内存探针：开着正在播放、放着歌时比关着多多少（封面 104 宽一张，应当 < 2 MB）。
 
-### R157（P2）录制计时、提醒倒数接线 → 待核验（审查方写的、没编译）
+### R157（P2）录制计时、提醒倒数接线 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译、单测过**：录屏计时、提醒倒数要真录、真建提醒，**待用户手测** 2575–2589。
 
 - **写了什么**：`NoticeActivities.cs` 的 `StartActivities`（`ShellRuntime` 启动时调，在 `Tray.Add` 后面）订 `RecordingHost.Changed`、`AudioHost.Changed`、`SettingsService.Changed`：
   录屏 / 录音（不算待录）各一个活动，计时 = `UtcNow - ElapsedMs`（暂停时写死那一刻），按钮「停止」→ `RecordingHost.Stop` / `AudioHost.Stop`、「暂停 / 继续」→ `RecordingHost.TogglePause` / `AudioHost.Pause/Resume` + `AudioHud.RefreshPause`。
@@ -419,7 +494,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   `ReminderCheck.Due` 对推过的（`Snoozed`）返回推到的时刻（倒数跟着变）。
 - **要你们做**：手测 2575–2589。
 
-### R158（P2）设置、同步、索引 → 待核验（审查方写的、没编译）
+### R158（P2）设置、同步、索引 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：`SettingsIndexTests`（四个 `general.capsule*` 锚点各一次、`KeysAreKnownSettings`）、`SettingsSyncTests` 过。手测 2602–2609 待用户。
 
 - **写了什么**：`App/Settings.cs` 四个属性（`CapsuleRecording` / `CapsuleReminder` 默认开、`CapsuleNowPlaying` 默认关、`CapsuleMediaColor` 默认 artwork）；
   `Core/Sync/SettingsSyncMap.cs` Shared 加 `islandNowPlaying` → CapsuleNowPlaying、`islandMediaColor` → CapsuleMediaColor（`MediaRules.Colors` 三个值），C 组加 `CapsuleRecording`、`CapsuleReminder`；
@@ -435,7 +512,10 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 **核验顺序**：R160 → R161 → R162（晾衣绳），R163 → R164 → R165（抢先体验）；两块互不依赖。新的纯函数单测在 `KittyTools.Tests/ClotheslineTests.cs`、`UpdateEarlyAccessTests.cs`
 （标了「期望值照 mac」的别改断言，对不上改代码），`ImportReviewTests` 加了一条。
 
-### R160（P2）晾衣绳：落点、挂上 / 取下、出来 / 收起 → 待核验（审查方写的、没编译）
+### R160（P2）晾衣绳：落点、挂上 / 取下、出来 / 收起 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译、单测过（`ClotheslineLayout` 的纯函数）；没上机**：挂上 / 取下 / 甩到屏幕最上沿出来，要真截图、真挪鼠标，**待用户手测** 2610–2623。
+临时热键编号 960–962 grep 过，和 v32–v34 新加的不撞。
 
 - **mac**：`Screenshot/Clothesline.swift` + `ClotheslineLayout.swift`（PLAN-v35 §0 的那几个提交）。
 - **改了什么**：
@@ -454,7 +534,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   5. 空闲 CPU：落点是晾衣绳、什么都没挂时 0；挂着时每 150 ms 一次 `GetCursorPos`，量一下（自查清单第 4 条的口径是「只有托盘」，挂着东西不算空闲，报告里写数）。
 - **要你们做**：编译、`ClotheslineTests` 全过；走 HANDTEST 2610–2622。
 
-### R161（P2）晾衣绳的卡片窗口 → 待核验（审查方写的、没编译）
+### R161（P2）晾衣绳的卡片窗口 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译过；没上机**：卡片窗口不抢前台、右键菜单、改标注后缩略图换新，**待用户手测** 2624–2635。
 
 - **mac**：`Screenshot/ClotheslineView.swift`（`ClotheslineCard`、`CardMouse`、`Clip`）。
 - **改了什么**：`Screenshot/ClotheslineCard.cs`（新）：不透明的小窗（`OverlappedPresenter` 带边框不带标题栏、置顶、不进 Alt+Tab、WDA_EXCLUDEFROMCAPTURE，同 `ScreenshotCard`），
@@ -470,7 +552,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   6. `GetDoubleClickTime` 的 `LibraryImport`（`uint` 返回）。
 - **要你们做**：编译；浅色 / 深色 / 高对比度各截一张那一排（悬停一张）；读屏念得出「截图，在晾衣绳上；单击拷贝，双击改标注」、✕ 念「取下」；走 HANDTEST 2623–2630。
 
-### R162（P3）晾衣绳的入口：设置、全局动作、启动器、速查表 → 待核验（审查方写的、没编译）
+### R162（P3）晾衣绳的入口：设置、全局动作、启动器、速查表 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c`）**：`SettingsSyncTests` 改过的两处断言照 mac 规格（`clothesline` 两边互认）理由对；设置 › 截图「截完图放哪」三项的截图出了。手测待用户。
 
 - **改了什么**：
   - `Settings/SettingsWindow.cs`：「截完图放哪」三项（角落的缩略图 / 挂到晾衣绳上 / 都不要，同 mac 顺序和字），副标题跟着选的那项；选了晾衣绳、截图历史关着时下面一行橙字 +「去打开」（`OpenSubpage("screenshot", "history")`）；
@@ -483,7 +567,10 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 - **Windows 那边要先核对的**：橙字那一行夹在两张卡中间，`SettingsUi.GroupCards` 连不连得上下两张（连不上就把它塞进卡片的说明里）；`PlanV29HomeTests` 的 `FeatureOf` 不认 `clothesline`（当没有），断言不受影响；托盘「截图与录制」子菜单多一项不超过上限。
 - **要你们做**：编译、`SettingsSyncTests` `SettingsIndexTests` `PlanV29HomeTests` 全过；`--ui-snapshots` 截 设置 › 截图（三项、橙字那行）、速查表「晾衣绳」；走 HANDTEST 2631–2635。
 
-### R163（P2）抢先体验：挑哪一版 → 待核验（审查方写的、没编译）
+### R163（P2）抢先体验：挑哪一版 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c`）**：`UpdateReleases` 的单测过；AOT 出来的 exe `ProductVersion` 是 `0.6.0+<提交号>`（同机打的 0.5.0 是 `0.5.0+e0840fe7…`），`Running` 认得出。
+`--update-live` 对着真 GitHub 的结果见 0.6.0 打包那一节。
 
 - **mac**：`e772f475` 的 `App/Updater.swift`。
 - **改了什么**：
@@ -500,7 +587,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   4. 版本比较从 `System.Version` 换成字符串的自然顺序：`0.6.0` vs `0.6.0.0` 这种四段的不会出现（ProductVersion 是三段）；`--update-live` 对着真 GitHub 跑一次（发版前那条规矩），报告 ok。
 - **要你们做**：编译、`UpdateEarlyAccessTests` `UpdateFlowTests` `UpdateManifestTests` 全过；走 HANDTEST 2636–2637。
 
-### R164（P2）抢先体验：开关、拨掉时收起、下载和安装的拦 → 待核验（审查方写的、没编译）
+### R164（P2）抢先体验：开关、拨掉时收起、下载和安装的拦 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译过**：关于页「抢先体验」勾选框截图出了（浅色 / 深色）；拨掉时收起、拦下载安装要有预发布才看得到，**待用户手测** 2636–2639。
 
 - **改了什么**：
   - `App/Settings.cs`：`UpdateEarlyAccess`（默认关）。`Settings/SettingsWindow.cs` 关于页：「在后台下载新版本，退出时安装」下面一个勾选框「抢先体验 / 先收到还没正式发布的版本」（副标题小一档、淡一档），
@@ -513,7 +602,9 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   关于页那个勾选框的 `Content` 是两行的 `StackPanel`，勾选框和第一行对齐。
 - **要你们做**：编译；关于页截图（浅色 / 深色）；走 HANDTEST 2636–2639。
 
-### R165（P3）抢先体验：同步、导入前的提醒、怎么发预发布 → 待核验（审查方写的、没编译）
+### R165（P3）抢先体验：同步、导入前的提醒、怎么发预发布 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c`）**：`SettingsSyncTests`、`ImportReview` 的单测过。没发预发布（发布由用户定）。
 
 - **改了什么**：
   - `Core/Sync/SettingsSyncMap.cs` Shared 加 `updateEarlyAccess`（mac 注册了默认值、不在 localKeys）；`Storage/SettingsSyncFields.cs` 接上。导出（R84 那段）自动带上 `pref:updateEarlyAccess`。
@@ -530,7 +621,12 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
 **release 是审查方真的发了的（在 GitHub 上）；放开入口的代码在 Mac 上写的，没编译、没跑单测、没上机**。分支 `claude/win-v36-emoji-a4663b`（起点 `claude/win-align-fc540b`），进 0.6.0，手测 2640–2649（外加 0.3.0 起藏着没走的 1544–1553、1555）。
 改的文件都是小改动（删闸门），和别的分支并的时候 `SettingsWindow.Details.cs` / `.StatusScreen.cs` / `.Reminders.cs` 各一两处，不涉及共用表（`SettingsIndex`、`SettingsSyncMap`、`HotKeyDefaults` 都没动，`SettingsSyncTests` 条数不变）。
 
-### R166（P2）release `emoji-pack-1-win` → 已发（审查方），待 Windows 真下载核验
+### R166（P2）release `emoji-pack-1-win` → 已发（审查方），Windows 真下载核过（2026-12-07）
+
+→ **已核验（Windows 2026-12-07，`e39bb754`）**：`--platform-probe` 真下一个：对照表 717 个能下的、tag `emoji-pack-1-win`，`grinning-face` 526,410 字节、约 2 秒、28 帧，
+App 自己跳转每一跳过白名单、过了 `EmojiPackFile.Read`，`BitmapDecoder` 解得开（960 × 800）；缓存在 `emoji-pack\<编号>.png`，第二次 2–9 ms 从缓存读、碰了修改时间（2644）；
+把地址换成连不上的（`KITTY_EMOJI_PACK_SERVER=http://127.0.0.1:9/`，只在测试档认）：给 null 不抛、约 2 秒，紧接着再要 0 ms 就回（10 分钟内不再试）、照样有系统表情的那个字（2645）。
+Win2D / `LoadedImageSurface` 在状态屏里画动画：**待用户手测** 2643（挑一个动画表情进一次状态屏）。
 
 - **发了什么**：https://github.com/YyAdnBug/kitty-tools/releases/tag/emoji-pack-1-win，**预发布、不标 latest**（`gh release create … --prerelease --latest=false`），tag 打在 `origin/windows` 当时的头 `e0840fe7`（同 mac `emoji-pack-1` 打在 mac 主线 `macos` 当时的头；tag 指哪个提交不影响下载）。
   747 个附件 = 746 个 `<编号>.png` + `LICENSE.txt`，共 412,917,206 字节（约 413 MB）；一个平均 553,506 字节（约 0.55 MB）、最大 1,365,142 字节（1.3 MB）（App 收 3 MB）。标题、说明照 mac `emoji-pack-1` 的写法。
@@ -550,7 +646,10 @@ App `ExplorerMenu/`（`ExplorerMenuHost` `ExplorerQueue` `ExplorerFiles` `Explor
   3. **断网时的系统样子**（2645）：没下好时画 Segoe UI Emoji 的那个字、不报错；下不成的 10 分钟内不再试。
 - **要你们做**：走 2643–2648；发现哪个文件有问题（解不开、切错格子），报编号，审查方在 Mac 上重新生成那一个、`gh release upload --clobber` 换掉（编号、地址不变，已经缓存坏文件的会因为解不开删掉、10 分钟后重下）。
 
-### R167（P2）放开「动画表情」那一格和「自动下载动画表情」 → 待核验（审查方写的、没编译）
+### R167（P2）放开「动画表情」那一格和「自动下载动画表情」 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（`4a5f737c`）**：`EmojiPackFootnote` 是 `const` 却用了 `T(...)`，改成静态属性；`EmojiPackTests` 过。状态详情的图标格子倒数第二格（✨）就是「动画表情」、设置 › 状态屏「动画」一节有「自动下载动画表情」（截图里都在）。
+手测 2640–2649（外加 1544–1553、1555）待用户。
 
 - **mac**：`StatusPresetDetail.swift` 的 `EmojiPackToggle`（设置改版 S5 起说明在那一行的 ⓘ 里：`info: Self.footnote`），状态屏页「动画」节、提醒页「图标」节各一行；`AnimatedEmojiPicker` 那一格一直在。
 - **改了什么**（单测没有写死 `IsPublished` 的：grep 过 `KittyTools.Tests`，一处都没有，所以没改断言）：

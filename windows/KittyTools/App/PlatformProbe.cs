@@ -92,7 +92,11 @@ internal static partial class PlatformProbe
             SmoothScrollHost.ProbeBrightness();
             var finished = await Task.WhenAny(done.Task, Task.Delay(15000)) == done.Task;
             check(finished, $"查完了（{(finished ? "15 秒内" : "15 秒没回来")}）");
-            note($"能调亮度的屏：{Brightness.Supported?.ToString() ?? "没查完"}（这台：笔记本合着盖接一块外接屏时 WMI 不支持，DDC/CI 看显示器）");
+            note($"能调亮度的屏：{Brightness.Supported?.ToString() ?? "没查完"}（DDC/CI 先问，答了就不走 WMI）");
+            // DDC/CI 答了时 Probe 不走 WMI：单独走一次（按 vtable 调 IWbemLocator / IWbemServices / IEnumWbemClassObject），只读
+            var wmi = Brightness.ReadWmiForProbe();
+            var wmiDone = await Task.WhenAny(wmi, Task.Delay(15000)) == wmi;
+            check(wmiDone && !wmi.IsFaulted, $"WMI 读亮度走完了、没抛：{(wmiDone && !wmi.IsFaulted ? wmi.Result?.ToString() ?? "这台的屏不支持（null）" : "没回来 / 抛了")}");
         }
         finally
         {
@@ -229,6 +233,8 @@ internal static partial class PlatformProbe
         }
 
         note($"睡眠关蓝牙这台可用（有盖子）：{Features.IsAvailable(Feature.BluetoothSnooze)}");
+        var outputs = BluetoothSnoozeHost.OutputTechnologiesForProbe();
+        note($"接着的屏的连接类型：{string.Join("、", outputs.Select(value => "0x" + value.ToString("X")))}，算外接屏：{BluetoothSnoozeRules.HasExternalDisplay(outputs)}");
     }
 
     private static async Task EmojiPackAsync(Action<bool, string> check, Action<string> note)

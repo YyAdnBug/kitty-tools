@@ -26,6 +26,7 @@ internal static unsafe partial class Brightness
     private static IntPtr _pendingMonitor;
     private static int _pendingSteps;
     private static IReadOnlyList<IntPtr>? _pendingProbe;
+    private static TaskCompletionSource<int?>? _pendingWmiProbe;
     private static Action<int?>? _pendingDone;
     private static Microsoft.UI.Dispatching.DispatcherQueue? _queue;
 
@@ -48,6 +49,19 @@ internal static unsafe partial class Brightness
         }
 
         Run();
+    }
+
+    /// <summary>自检（PlatformProbe）：在后台线程上单独走一次 WMI 读亮度（DDC/CI 答了时 Probe 不会走到它），只读、不调。</summary>
+    public static Task<int?> ReadWmiForProbe()
+    {
+        var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (Gate)
+        {
+            _pendingWmiProbe = done;
+        }
+
+        Run();
+        return done.Task;
     }
 
     /// <summary>UI 线程上调：指针下那块屏调高（+）/ 调低（-）几档；done 在 UI 线程上调，给调完的百分比，调不了是 null。</summary>
@@ -94,6 +108,24 @@ internal static unsafe partial class Brightness
             {
                 (probe, monitor, steps, done) = (_pendingProbe, _pendingMonitor, _pendingSteps, _pendingDone);
                 (_pendingProbe, _pendingSteps, _pendingDone) = (null, 0, null);
+            }
+
+            TaskCompletionSource<int?>? wmiProbe;
+            lock (Gate)
+            {
+                (wmiProbe, _pendingWmiProbe) = (_pendingWmiProbe, null);
+            }
+
+            if (wmiProbe is not null)
+            {
+                try
+                {
+                    wmiProbe.TrySetResult(ReadWmi());
+                }
+                catch (Exception ex)
+                {
+                    wmiProbe.TrySetException(ex);
+                }
             }
 
             try
