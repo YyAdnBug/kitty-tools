@@ -363,11 +363,10 @@ internal sealed unsafe partial class NoticeHost
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
-        ((Panel)_title.Parent).Children.Add(_cardReading);
+        _titleRow.Children.Add(_cardReading);
         _nextActivity = MakeIconButton(Glyphs.ChevronDown, T("下一个活动"), () => TurnActivity(1));
         _nextActivity.Visibility = Visibility.Collapsed;
-        var row = (Panel)_close.Parent;
-        row.Children.Insert(row.Children.IndexOf(_close), _nextActivity);
+        _row.Children.Insert(_row.Children.IndexOf(_close), _nextActivity);
 
         BuildMediaCard();
 

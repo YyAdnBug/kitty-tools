@@ -164,6 +164,10 @@ internal sealed unsafe partial class NoticeHost
     private readonly StackPanel _buttons;
     private readonly Button _close;
     private readonly ProgressBar _progressBar;
+
+    /// <summary>标题那一排、整行（活动层往里加读数和「下一个」：没进可视树之前 Parent 是 null，直接留着）。</summary>
+    private readonly StackPanel _titleRow;
+    private readonly StackPanel _row;
     private readonly HWND _hwnd;
     private readonly DispatcherQueueTimer _hideTimer;
 
@@ -222,7 +226,7 @@ internal sealed unsafe partial class NoticeHost
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxWidth = 400,
         };
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var titleRow = _titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         titleRow.Children.Add(_title);
         titleRow.Children.Add(_progressBar);
         var texts = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
@@ -236,7 +240,7 @@ internal sealed unsafe partial class NoticeHost
             Margin = new Thickness(6, 0, 0, 0),
         };
         _close = MakeCloseButton();
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Height = RowHeight };
+        var row = _row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Height = RowHeight };
         row.Children.Add(_icon);
         row.Children.Add(texts);
         row.Children.Add(_buttons);
