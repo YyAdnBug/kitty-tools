@@ -18,6 +18,11 @@
 #    表里（mac 导入的 + Windows 各区的 L10nTable.*.cs）有英文的、两样都不是的；--list 逐条列出没英文的和英文里提到 mac 专有东西的
 #    （⌘、Finder、menu bar 这些：对上了 mac 的键也要在自己区的表里另写 Windows 的英文）。注释里的不算；日志、正则里的会算进去，自己跳过。
 #
+# 3. 漏网检查（PLAN-v37 §5，和单测 L10nTests.SourceStringsHaveEnglish 同一套规则，这台 Mac 没有 dotnet 时先在这里看）：
+#      python3 windows/tools/l10n-mac.py --leaks
+#    KittyTools、KittyTools.Core 里带汉字、表里没英文的字面量（Log.Info / Warn / Error 那条语句里的、L10n.Id 的中文默认值不算），
+#    减去 L10nTests.cs 里 NotTranslated / WholeFiles 放过的，逐条列出来；白名单里一处都用不上的文件也列。没有输出 = 单测会过。
+#
 # 照 windows/tools/ 里别的生成脚本：只用系统自带的（python3 标准库 + git），输出稳定（按键排序），重跑一遍没变就没有 diff。
 import json
 import os
@@ -205,7 +210,7 @@ EXPLICIT = re.compile(r'[a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+')
 
 
 def csharp_strings(source):
-    """(字面量的内容（插值换成 {0}…）, 前面紧挨着的那段代码) 列表。跳过注释和字符字面量；三引号的原始字符串不认。"""
+    """(字面量的内容（插值换成 {0}…）, 前面紧挨着的那段代码, 开头在哪) 列表。跳过注释、字符字面量和三引号的原始字符串（整段：SQL、给 AI 的说明这些）。"""
     found = []
     i = 0
     n = len(source)
@@ -230,9 +235,16 @@ def csharp_strings(source):
         while i < n and source[i] in '$@' and len(prefix) < 3:
             prefix += source[i]
             i += 1
-        if i < n and source[i] == '"' and not source.startswith('"""', i):
+        if '@' not in prefix and source.startswith('"""', i):
+            j = i
+            while j < n and source[j] == '"':
+                j += 1
+            end = source.find(source[i:j], j)
+            i = n if end < 0 else end + j - i
+            continue
+        if i < n and source[i] == '"':
             text, i = read_string(source, i + 1, '$' in prefix, '@' in prefix)
-            found.append((text, source[max(0, start - 40):start]))
+            found.append((text, source[max(0, start - 40):start], start))
             continue
         i = start + 1 if prefix == '' else i
     return found
@@ -334,7 +346,7 @@ def scan(paths, listing):
     totals = [0, 0, 0, 0]
     for path in sorted(files):
         with open(path, encoding='utf-8-sig') as handle:
-            strings = [(text, before) for text, before in csharp_strings(handle.read()) if HAN.search(text)]
+            strings = [(text, before) for text, before, _ in csharp_strings(handle.read()) if HAN.search(text)]
         if not strings:
             continue
         wrapped = sum(1 for _, before in strings if re.search(r'(?:\bT|L10n\.Id\([^()]*,)\s*\(?\s*\$?@?$', before.rstrip()))
@@ -354,10 +366,93 @@ def scan(paths, listing):
     print('合计：%d 处中文，包了 %d，有英文 %d，没英文 %d' % tuple(totals))
 
 
+# ---- 漏网检查（规则同 L10nTests.SourceStringsHaveEnglish，白名单从那个文件里读） ----
+
+PUNCTUATION = re.compile(r'[，。；：！？「」、…（）]')
+HAN_SHORT = re.compile(r'[\u3400-\u9fff]')  # 同单测的 HanCount（不含兼容汉字区）
+LOG_CALL = re.compile(r'\bLog\.(Info|Warn|Error)\(')
+ID_DEFAULT = re.compile(r'L10n\.Id\(\s*"[^"\\]*"\s*,\s*$')
+
+
+def whitelist():
+    """L10nTests.cs 里的 NotTranslated（文件 → [(texts, words)]）和 WholeFiles（文件的集合）：按出现的先后读字符串和 true / false。"""
+    with open(os.path.join(ROOT, 'windows', 'KittyTools.Tests', 'L10nTests.cs'), encoding='utf-8-sig') as handle:
+        source = handle.read()
+
+    def tokens(name):
+        start = source.index('[', source.index(name + ' ='))
+        found, i, depth = [], start, 0
+        while True:
+            ch = source[i]
+            if ch == '"':
+                text, i = read_string(source, i + 1, False, source[i - 1] == '@')
+                found.append(text)
+                continue
+            if source.startswith('true', i) or source.startswith('false', i):
+                found.append(source.startswith('true', i))
+            depth += {'[': 1, ']': -1}.get(ch, 0)
+            if depth == 0:
+                return found
+            i += 1
+
+    entries = {}
+    items = tokens('NotTranslated')
+    k = 0
+    while k < len(items):
+        path, k = items[k], k + 1
+        texts = []
+        while not isinstance(items[k], bool):
+            texts.append(items[k])
+            k += 1
+        entries.setdefault(path, []).append((texts, items[k]))
+        k += 2
+    whole = set(tokens('WholeFiles')[0::2])
+    return entries, whole
+
+
+def excused(texts, words, text):
+    if any(entry == text or (len(entry) >= 3 and entry in text) for entry in texts):
+        return True
+    return words and ('(?' in text or (all(len(HAN_SHORT.findall(piece)) <= 6 for piece in text.split(','))
+                                       and not PUNCTUATION.search(text)))
+
+
+def leaks():
+    table = known_table()
+    entries, whole = whitelist()
+    windows = os.path.join(ROOT, 'windows')
+    used = set()
+    for folder in ('KittyTools', 'KittyTools.Core'):
+        for directory, children, names in os.walk(os.path.join(windows, folder)):
+            children[:] = sorted(child for child in children if child not in ('obj', 'bin'))
+            for name in sorted(names):
+                if not name.endswith('.cs') or name.startswith('L10nTable'):
+                    continue
+                path = os.path.join(directory, name)
+                relative = os.path.relpath(path, windows).replace(os.sep, '/')
+                with open(path, encoding='utf-8-sig') as handle:
+                    source = handle.read()
+                for text, _, start in csharp_strings(source):
+                    if not HAN_SHORT.search(text) or text in table or ID_DEFAULT.search(source[max(0, start - 80):start]):
+                        continue
+                    statement = max(source.rfind(';', 0, start), source.rfind('{\n', 0, start), source.rfind('}\n', 0, start))
+                    if LOG_CALL.search(source[statement + 1:start]):
+                        continue
+                    if relative in whole or any(excused(texts, words, text) for texts, words in entries.get(relative, [])):
+                        used.add(relative)
+                        continue
+                    print('%s:%d：%s' % (relative, source.count('\n', 0, start) + 1, text.replace('\r', '\\r').replace('\n', '\\n')))
+    for relative in sorted((set(entries) | whole) - used):
+        print('%s：白名单里这个文件的条目已经用不上了，删掉' % relative)
+
+
 def main(argv):
     if '--scan' in argv:
         paths = [arg for arg in argv[argv.index('--scan') + 1:] if not arg.startswith('--')]
         scan(paths, '--list' in argv)
+        return
+    if '--leaks' in argv:
+        leaks()
         return
     ref = argv[argv.index('--ref') + 1] if '--ref' in argv else 'origin/macos'
     generate(ref)
