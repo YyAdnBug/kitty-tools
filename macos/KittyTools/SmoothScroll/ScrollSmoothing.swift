@@ -6,6 +6,8 @@
 //   停用的 App 在前台时整个不管（不平滑、不反向）。修饰键：⌥ 按着时不平滑（临时关掉）；⇧ 按着时改成左右滚（照样平滑）；
 //   ⌘ / ⌃ 按着时不平滑（缩放这类交给 App 和系统）。反向不看修饰键，照样反；⇧ 按着时拨的还是上下那个滚轮，跟着「上下反向」。
 //   平滑程度拉到 0 = 不平滑、只反向。
+//   一格一页的系统界面（paged，issue #72：15 及以前的系统启动台，程序坞画的）同样不平滑、只反向：这类界面把一串像素滚动当成
+//   手指拖着页面走、停下时按拖了多远多快决定翻不翻，平滑后的一格只拖几十点就弹回去，要连拨好几格才翻页。
 // - 滚多远：系统给的行数（FixedPt：带着系统设置里「滚动速度」的加速，有小数；一格至少按一行算）× 每行 40 点 × 「滚动距离」。
 //   40 点一行是浏览器内核给滚轮定的换算：100% 时在网页里和不平滑时滚得差不多远。
 // - 怎么滑（Motion）：每格加进「还没滚完的」，按屏幕刷新一帧帧放出去，每帧放剩下的 1 - e^(-dt/τ)（先快后慢），τ 由「平滑程度」
@@ -66,8 +68,10 @@ nonisolated enum ScrollSmoothing {
     case smooth(dx: Double, dy: Double, flipped: Bool)
   }
 
-  /// excluded：前台 App 停用了平滑滚动（isExcluded）
-  static func decide(_ wheel: Wheel, settings: Settings, excluded: Bool) -> Decision {
+  /// excluded：前台 App 停用了平滑滚动（isExcluded）；paged：这一格投给一格一页的界面（pagedProcesses），不平滑、照样反向
+  static func decide(_ wheel: Wheel, settings: Settings, excluded: Bool, paged: Bool = false)
+    -> Decision
+  {
     guard !excluded else { return .pass }
     if wheel.continuous || wheel.phased {
       // 妙控鼠标本来就滑着滚：不平滑，只照开关反向（不看距离是不是 0：同一下的每个事件都反，开头才不会倒着动一个点）
@@ -80,7 +84,7 @@ nonisolated enum ScrollSmoothing {
     let flipY = settings.reverseVertical && wheel.dy != 0
     let flipX =
       (wheel.shift ? settings.reverseVertical : settings.reverseHorizontal) && wheel.dx != 0
-    if wheel.option || wheel.command || !settings.smooths {
+    if wheel.option || wheel.command || paged || !settings.smooths {
       return flipY || flipX ? .flip(vertical: flipY, horizontal: flipX) : .pass
     }
     var dy = lines(flipY ? -wheel.dy : wheel.dy)
@@ -150,6 +154,17 @@ nonisolated enum ScrollSmoothing {
       CGRect(x: $0.minX, y: main.maxY - $0.maxY, width: $0.width, height: $0.height)
     }
   }
+
+  // MARK: 一格一页的界面（issue #72）
+
+  /// 一格滚轮翻一页的系统界面所在的进程（可执行文件的路径）：程序坞——15 及以前的系统启动台是它画的（程序坞本身、叠放、
+  /// 15 上的调度中心也是它，滚轮原样给它们不碍事）。
+  /// 按这一格的目标进程认（ScrollTap 在加了注解的那一点读）、不按前台 App：程序坞是 LSUIElement，启动台开着时前台是不是它没准。
+  /// 26 起没有系统启动台；Kitty 自己的启动台当 key 时另由 SmoothScroll.pausesSmoothing 停。
+  /// ponytail: 只认程序坞；别的 App 里一格一页的视图（幻灯片、相册翻页）从事件上认不出，用户把那个 App 加进「在这些 App 里停用」
+  static let pagedProcesses: Set<String> = [
+    "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"
+  ]
 
   // MARK: 停用的 App
 

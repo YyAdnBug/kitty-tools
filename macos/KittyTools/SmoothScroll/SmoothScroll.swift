@@ -10,7 +10,8 @@
 //   edgeScrolled，照这条边的动作发一下系统的亮度 / 音量键。偏好四个键 smoothScrollEdgeLeft…（wheelEffectKey），默认关，
 //   跟着这台 Mac 的屏幕和鼠标、不同步（SettingsSync.localKeys）
 // - Kitty 自己要一格一格滚轮的面板当 key 时（启动台：一格一页；截图框选：一格换一层）当成停用（pausesSmoothing）：
-//   这两块面板不激活本 App，前台还是别的 App
+//   这两块面板不激活本 App，前台还是别的 App。15 及以前的系统启动台（程序坞画的）不在这里认：滚动线程按每格的目标进程认
+//   （ScrollTap，issue #72）
 
 import AppKit
 import Synchronization

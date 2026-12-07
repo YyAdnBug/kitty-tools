@@ -63,7 +63,7 @@
 | 刘海岛的音量 / 亮度提示（2026-11-14，§10「刘海岛完善」D2）：CoreGraphics `CGEvent.tapCreate`（只在 `Shell/MediaKeys.swift`，第二处事件拦截）；**私有框架** DisplayServices `DisplayServicesGetBrightness` / `SetBrightness` / `CanChangeBrightness`（`dlopen` / `dlsym`，只在 `Shell/DisplayBrightness.swift`）；CoreAudio `kAudioDevicePropertyMute`（`Shell/OutputVolume.swift`） | 10.4 / 私有 / 10.x | 吞掉音量 ±、静音、亮度 ± 五个键自己调、在岛上画一行；要「辅助功能」授权，开关开着才建拦截 |
 | 刘海岛的下一个日程（2026-11-14，§10「刘海岛完善」D3，只在 `Shell/NextEvent.swift`）：EventKit `EKEventStore`（`requestFullAccessToEvents`、`predicateForEvents`、`events(matching:)`、`EKEventStoreChanged`） | 14 | 读之后 24 小时的日程；要「日历」完整访问授权（只在设置里打开开关时问），开关开着才读 |
 | 刘海岛的系统一瞬提示（2026-11-13，§10「刘海岛扩展」D1，只在 `Shell/SystemNotices.swift`）：IOKit `IOPSNotificationCreateRunLoopSource` / `IOPSCopyPowerSourcesInfo` / `IOPSCopyPowerSourcesList` / `IOPSGetPowerSourceDescription`；CoreAudio `AudioObjectAddPropertyListenerBlock`（默认输出设备）/ `AudioObjectGetPropertyData`（设备名、传输类型）；Network `NWPathMonitor` | 10.x / 10.x / 10.14 | 接上 / 拔掉电源和电量、耳机连上、断网 / 恢复；都是有变化才通知，开关开着才监听、不要授权 |
-| 平滑滚动插件（2026-11-17，§10「平滑滚动」）：CoreGraphics `CGEvent.tapCreate`（只在 `SmoothScroll/ScrollTap.swift`，第三处事件拦截）、`CGEvent(scrollWheelEvent2Source:)` + `post`（合成的像素滚动）；Synchronization `Mutex` / `Atomic`（主线程和滚动线程之间） | 10.4 / 10.5 / 15 | 接住鼠标滚轮、在单独的线程上滑出去；要「辅助功能」授权，插件添加着才建拦截 |
+| 平滑滚动插件（2026-11-17，§10「平滑滚动」）：CoreGraphics `CGEvent.tapCreate`（只在 `SmoothScroll/ScrollTap.swift`，第三处事件拦截）、`CGEvent(scrollWheelEvent2Source:)` + `post`（合成的像素滚动）；Synchronization `Mutex` / `Atomic`（主线程和滚动线程之间）；libproc `proc_pidpath`（一格滚轮投给的是不是程序坞，issue #72） | 10.4 / 10.5 / 15 | 接住鼠标滚轮、在单独的线程上滑出去；要「辅助功能」授权，插件添加着才建拦截 |
 | 剪贴板的片段展开（2026-11-22，§10「片段展开」）：CoreGraphics `CGEvent.tapCreate`（只在 `SnippetExpand/KeywordTap.swift`，第五处事件拦截，先只听）、Carbon TIS（当前输入源是不是输入法，只在主线程）、辅助功能 `AXTextInputMarkedRange`（正在组字的范围）、`CGWindowListCopyWindowInfo`（输入法候选窗，只读属主和层级）；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 认出打的关键词、换成片段；要「辅助功能」授权，设置 › 片段「打关键词展开片段」开着（默认开；2026-12-05 起跟着片段这个功能，不看剪贴板）、有片段设了关键词才建拦截 |
 | 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，只收指针移动和左右键：钉指针、三到五指按下去的点按算轻点）、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键；快进快退的 ← / → 是 `CGEvent(keyboardEventSource:)`）、`NSRunningApplication.activate`（切换 App）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、切换 App、快进快退、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
 | 提醒的专注模式滤镜（2026-11-17，§10「提醒」B1，只在 `Reminders/ReminderFocus.swift`）：AppIntents `SetFocusFilterIntent`、`AppEnum`（`current`、`suggestedFocusFilters`） | 13 | 用户在 系统设置 › 专注模式 里给某个模式加「提醒」滤镜，那个模式开着时到点的提醒先压着；不要授权，构建时 Xcode 自动抽 `Metadata.appintents`（没做 App Intents 扩展） |
@@ -2436,6 +2436,21 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
   几十个小滚动传过去，`ScrollSmoothing.builtInExcluded`，不在名单里显示）+ App 自己写了游戏分类的（`LSApplicationCategoryType`
   …games）。**Kitty 自己的启动台、截图框选当 key 时也不平滑**（评审发现：启动台一格一页、框选一格换一层要的是一格一格；这两块
   面板不激活本 App，前台还是别的 App），`SmoothScroll.pausesSmoothing`。
+- **一格一页的系统界面**（issue #72「开启鼠标平滑后，启动台翻页需要滑动多下才能切屏」，0.10.6 / macOS 15.8.3 报的，2026-12-07；
+  插件列表里没有 Kitty 的启动台，15 上它也不出现，说的是系统启动台）：15 及以前的系统启动台是程序坞（`com.apple.dock`）画的。
+  根因：平滑把一格（不连续的滚轮，启动台照「一格一页」翻）换成一串连续的像素滚动（没有手势阶段），启动台把这种当成手指拖着页面走、
+  停下时按拖了多远多快决定翻不翻——Kitty 自己照 15 复刻的启动台就是这么写的（`LaunchpadModel.scroll`：precise 且没有阶段的
+  跟手、停 180 ms 后按页宽和速度定），一格平滑后只拖 40 点上下、越滑越慢，弹回去，连拨好几格攒够了才翻。系统启动台的内部看不到，
+  按它在 15 上的这个表现和 Kitty 复刻的同一套推断，待 15 上真机确认（HANDTEST「系统启动台翻页」）。
+  修法：投给程序坞的那一格不平滑、照样反向（`ScrollSmoothing.decide` 的 `paged`，同按着 ⌥ 的那一路）。按**这一格的目标进程**认
+  （会话层加了注解的那一点上本来就读它，issue #50）：一格一格的滚轮才用 libproc 的 `proc_pidpath` 看它的可执行文件，在
+  `ScrollSmoothing.pagedProcesses` 里就是（只认程序坞；不缓存，程序坞重启换编号也认得；触控板、妙控鼠标的事件不查）。
+  没按前台 App 认：程序坞是 LSUIElement，启动台开着时前台是不是它没准，「在这些 App 里停用」也是按前台认的，所以用户自己把
+  程序坞加进名单不一定绕得过去（也不用加了）；没读窗口列表认启动台（`CGWindowListCopyWindowInfo` 一次几毫秒，不能放在每格滚轮上）。
+  滚轮在程序坞本身、叠放、15 上的调度中心里原样给它们，和没装插件时一样。屏幕边上的滚轮（issue #71）不看这个（程序坞贴着屏幕下沿，
+  看了的话下边设了音量就几乎用不了）。26 起没有系统启动台；滚轮不切桌面、
+  不切全屏 App（那是触控板的横扫），这类没有要放过的。别的 App 里一格一页的视图（幻灯片、相册翻页）从事件上认不出，照旧靠停用名单。
+  单测 `pagedTargetsGetWholeNotches`、`dockIsPaged`（本机程序坞的路径对得上，只读）。
 - **别的改滚轮的工具**开着（认得出的几个 bundle id，`ScrollSmoothing.otherTools`）：运行中添加插件时刘海岛橙字说一声，设置页
   「权限」下面橙字；界面上只显示它们自己的名字（读运行中 App 的名字），文案里不写产品名。拍板说的是「插件卡上橙字」，插件页改版
   之后没有卡片了（「全部插件」一行一个、介绍页），改成了添加时刘海岛 + 设置页。

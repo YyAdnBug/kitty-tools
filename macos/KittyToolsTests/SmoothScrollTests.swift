@@ -230,6 +230,34 @@ struct SmoothScrollTests {
         == .flip(vertical: true, horizontal: false))
   }
 
+  /// 投给一格一页的界面（issue #72：15 及以前的系统启动台，程序坞画的）的一格：不平滑、反向照旧，一格还是一格；
+  /// 停用的 App 照旧整个不管，妙控鼠标照旧只反向，正在滑的那一段停下
+  @Test func pagedTargetsGetWholeNotches() {
+    var settings = S.Settings()
+    #expect(S.decide(.init(dy: -1), settings: settings, excluded: false, paged: true) == .pass)
+    #expect(S.halts(.init(dy: -1), decision: .pass))
+    settings.reverseVertical = true
+    #expect(
+      S.decide(.init(dy: -1), settings: settings, excluded: false, paged: true)
+        == .flip(vertical: true, horizontal: false))
+    #expect(S.decide(.init(dy: -1), settings: settings, excluded: true, paged: true) == .pass)
+    #expect(
+      S.decide(
+        .init(continuous: true, phased: true, magicMouse: true, dy: -1), settings: settings,
+        excluded: false, paged: true) == .flip(vertical: true, horizontal: false))
+  }
+
+  /// 本机正在跑的程序坞的可执行文件就是 pagedProcesses 里那条（只读：按编号问路径），本进程不是
+  @Test func dockIsPaged() throws {
+    let dock = try #require(
+      NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first)
+    let path = try #require(ScrollTap.executablePath(pid: dock.processIdentifier))
+    #expect(S.pagedProcesses.contains(path))
+    let own = try #require(ScrollTap.executablePath(pid: getpid()))
+    #expect(!S.pagedProcesses.contains(own))
+    #expect(ScrollTap.executablePath(pid: 0) == nil)
+  }
+
   @Test func strengthMapsToTau() {
     var settings = S.Settings()
     #expect(abs(settings.tau - 0.12) < 1e-9)

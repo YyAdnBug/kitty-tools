@@ -26,6 +26,9 @@
 // - 妙控鼠标和触控板发的滚动一模一样（连续、带开始 / 变化 / 结束和惯性阶段，2026-11-18 只听的探针实测）：按发送设备分——没公开的
 //   字段 87 是 IORegistry 里那台设备（AppleMultitouchDevice）的编号，惯性阶段的也带着；它挂在妙控鼠标的驱动
 //   （AppleMultitouchMouseHIDEventDriver）下就是妙控鼠标（触控板挂 …TrackpadHIDEventDriver）。查一次 IOKit、按编号记下
+// - 投给一格一页的系统界面的那一格（issue #72：15 及以前的系统启动台是程序坞画的）不平滑、照样反向：一格一格的滚轮才看
+//   目标进程的可执行文件（libproc 的 proc_pidpath，一格一次、本机量约 1 微秒，不缓存：程序坞重启换了编号也认得），在
+//   ScrollSmoothing.pagedProcesses 里就是。触控板、妙控鼠标的事件不查
 // - 只就地改的（按着修饰键时的反向、妙控鼠标的反向）三种距离要先全读出来再按 行 → 像素 → 定点 写：写行数时系统会按新的行数重算后两个
 // - 屏幕边上的滚轮（issue #71，2026-12-05 用户同意这一处「多吞一种」）：指针顶在设了动作的那条外沿上时，一格一格的鼠标滚轮
 //   （没按修饰键、前台没停用、不是探针）整格吞掉——平滑关着（程度 0）时也吞——投回主线程发一下系统的亮度 / 音量键
@@ -213,7 +216,14 @@ nonisolated final class ScrollTap: NSObject {
       Task { @MainActor in SmoothScroll.edgeScrolled(edge, step: step) }
       return true
     }
-    let decision = ScrollSmoothing.decide(wheel, settings: settings, excluded: excluded && !probe)
+    let target = Self.target(event)
+    // 一格一页的系统界面（issue #72）：只在一格一格的滚轮上查
+    let paged =
+      !probe && !wheel.continuous && !wheel.phased
+      && Self.executablePath(pid: target.pid).map { ScrollSmoothing.pagedProcesses.contains($0) }
+        ?? false
+    let decision = ScrollSmoothing.decide(
+      wheel, settings: settings, excluded: excluded && !probe, paged: paged)
     if ScrollSmoothing.halts(wheel, decision: decision) { halt() }
     switch decision {
     case .pass:
@@ -228,7 +238,7 @@ nonisolated final class ScrollTap: NSObject {
       let time = Double(event.timestamp) / 1e9
       guard bounce.accept(dx: dx, dy: dy, time: time) else { return true }
       self.inverted = inverted != flipped ? 1 : 0
-      motion.add(dx: dx, dy: dy, to: Self.target(event))
+      motion.add(dx: dx, dy: dy, to: target)
       template = event.copy()
       if timer == nil { begin() }
       return true
@@ -240,6 +250,18 @@ nonisolated final class ScrollTap: NSObject {
     ScrollSmoothing.Target(
       pid: Int32(clamping: event.getIntegerValueField(.eventTargetUnixProcessID)),
       location: event.location)
+  }
+
+  /// 这个进程的可执行文件的路径（libproc；没有这个进程、读不到：nil）。路径放在栈上，不在拦截线程上分配
+  static func executablePath(pid: Int32) -> String? {
+    guard pid > 0 else { return nil }
+    // PROC_PIDPATHINFO_MAXSIZE（4 × MAXPATHLEN）导不进来
+    return withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(MAXPATHLEN) * 4) { buffer in
+      guard let base = buffer.baseAddress, proc_pidpath(pid, base, UInt32(buffer.count)) > 0 else {
+        return nil
+      }
+      return String(cString: base)
+    }
   }
 
   /// 从滚轮事件里取出 decide 要看的几样（单测锁住修饰键：⌘、⌃ 都算交给 App 缩放的那一类，issue #37）；
