@@ -4,8 +4,9 @@
 //   TEST_RUNNER_KITTY_LIVE_TRANSCRIBE=/path/to/录音.m4a xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
 //     test -only-testing:KittyToolsTests/TranscribeLiveTests
 // 另加 TEST_RUNNER_KITTY_LIVE_TRANSCRIBE_LOCALE=en-US 换语言（默认 zh-CN）。不碰偏好、不登记别的语言。
-// 第 5 批另验边录边转的整条路（liveCaptionsPipeline）：把文件切成 0.1 s 一块，当成麦克风 tap 的样本喂进 LiveTranscriber
-// （16 kHz 换算、分析器、定稿、时间换算），中间假装暂停 100 s，查换回文件时间后首尾对得上、不重叠。
+// 第 5 批另验边录边转的整条路（liveCaptionsPipeline）：把文件切成 1024 帧一块（录屏管线的块大小：换成 16 kHz 带零头，
+// 12-07 曾因此隔几块空一个点、只出单字），当成麦克风 tap 的样本喂进 LiveTranscriber（16 kHz 换算、分析器、定稿、时间换算），
+// 中间假装暂停 100 s，查换回文件时间后首尾对得上、不重叠、没被切成零碎的单字。
 
 import AVFoundation
 import Foundation
@@ -89,7 +90,7 @@ struct TranscribeLiveTests {
     let pauseAt = min(20, duration / 2)
     var offset = 0.0
     live.timeline.began(at: base - live.origin)
-    let chunk = AVAudioFrameCount(format.sampleRate / 10)
+    let chunk: AVAudioFrameCount = 1024
     var read = 0.0
     while file.framePosition < file.length {
       let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk))
@@ -116,5 +117,7 @@ struct TranscribeLiveTests {
     #expect(segments.allSatisfy { $0.start >= 0 && $0.end >= $0.start && $0.end <= duration + 1 })
     #expect(zip(segments, segments.dropFirst()).allSatisfy { $0.start <= $1.start })
     #expect((segments.last?.end ?? 0) > duration - 15)
+    // 每段平均至少 4 个字：块和块之间留了缝时一句被切成几十毫秒一截，出来的全是单字
+    #expect(segments.reduce(0) { $0 + $1.text.count } >= segments.count * 4)
   }
 }

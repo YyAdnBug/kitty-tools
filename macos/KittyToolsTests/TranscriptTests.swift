@@ -483,6 +483,30 @@ struct TranscriptTests {
     #expect(LiveAudio.startSample(1e300, origin: 100, after: 480) == 480)
   }
 
+  @Test func liveChunksLeaveNoSmallGaps() {
+    // 录屏管线一块 1024 帧（48 kHz）换成 341 个点、实长 341.33：按时刻摆隔几块空一个点（分析器在缝上断句，只出单字），
+    // 补上之后块块接着、结尾跟着时刻走不漂
+    let origin = 1000.0
+    var end: Int64?
+    var filled = 0
+    for n in 0..<3_000 {
+      var start = LiveAudio.startSample(
+        origin + Double(n * 1024) / 48_000, origin: origin, after: end)
+      let fill = LiveAudio.fill(before: start, after: end)
+      filled += fill
+      start -= Int64(fill)
+      if let end { #expect(start == end) }
+      end = start + 341 + Int64(fill)
+    }
+    #expect(filled > 0)
+    #expect(abs(Double(end ?? 0) - 3_000 * 1024 / 3) <= 1)
+    // 暂停、丢了一大段（超过 0.5 s）：留着缝
+    #expect(LiveAudio.fill(before: 48_000, after: 16_000) == 0)
+    #expect(LiveAudio.fill(before: 16_001, after: 16_000) == 1)
+    #expect(LiveAudio.fill(before: 16_000, after: 16_000) == 0)
+    #expect(LiveAudio.fill(before: 100, after: nil) == 0)
+  }
+
   @Test func liveTimelineSkipsPauses() {
     var timeline = LiveTimeline()
     #expect(timeline.fileTime(500) == 0)  // 还没开始

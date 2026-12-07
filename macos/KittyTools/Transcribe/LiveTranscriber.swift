@@ -106,6 +106,18 @@ nonisolated enum LiveAudio {
     guard wanted.isFinite, abs(wanted) < 1e15 else { return floor }
     return max(floor, Int64(wanted))
   }
+
+  /// 小缝最多补这么多个采样点（0.5 s）；再大的（暂停、录屏管线丢了一段）留着缝，分析器在那里断句就是对的
+  static let maxFill: Int64 = 8_000
+
+  /// 这一块前面补几个静音点、和上一块接上（纯函数，配单测）。分析器碰到和上一块不接着的时刻，就把前面那段当一句收掉：
+  /// 每块换成 16 kHz 都舍掉不到一个点（48 kHz 的 1024 帧是 341.33 个点），按时刻摆就隔几块空一个点，一句话被切成
+  /// 几十毫秒一截，只出零碎的单字、实录时字幕一个字都不出（12-07 探针实测；补上之后和紧接着喂一样准）。补的点让
+  /// 时间轴照旧跟着时刻走，舍掉的零头不累计
+  static func fill(before start: Int64, after previousEnd: Int64?) -> Int {
+    guard let previousEnd, start > previousEnd, start - previousEnd <= maxFill else { return 0 }
+    return Int(start - previousEnd)
+  }
 }
 
 /// 回调线程里换好的一块：16 kHz 单声道 Int16，和它的开始时刻（主机时钟，秒；没有就是 nil）
@@ -114,8 +126,8 @@ nonisolated struct LiveChunk: Sendable {
   var start: Double?
 }
 
-/// 交给分析器的那一路输入：一块块按 LiveAudio.startSample 对齐到采样点、绝不和上一块重叠。状态在迭代器里
-/// （分析器自己拉，不在主线程、不加锁）
+/// 交给分析器的那一路输入：一块块按 LiveAudio.startSample 对齐到采样点、绝不和上一块重叠，小缝补静音接上
+/// （LiveAudio.fill）。状态在迭代器里（分析器自己拉，不在主线程、不加锁）
 @available(macOS 26, *)
 nonisolated struct LiveInputs: AsyncSequence, Sendable {
   let chunks: AsyncStream<LiveChunk>
@@ -129,9 +141,15 @@ nonisolated struct LiveInputs: AsyncSequence, Sendable {
 
     mutating func next() async -> AnalyzerInput? {
       while let chunk = await base.next(isolation: #isolation) {
-        let start = LiveAudio.startSample(chunk.start, origin: origin, after: end)
-        end = start + Int64(chunk.samples.count)
-        if let input = LiveAudio.input(chunk.samples, at: start) { return input }
+        var start = LiveAudio.startSample(chunk.start, origin: origin, after: end)
+        var samples = chunk.samples
+        let fill = LiveAudio.fill(before: start, after: end)
+        if fill > 0 {
+          samples.insert(contentsOf: repeatElement(0, count: fill), at: 0)
+          start -= Int64(fill)
+        }
+        end = start + Int64(samples.count)
+        if let input = LiveAudio.input(samples, at: start) { return input }
       }
       return nil
     }
