@@ -109,6 +109,9 @@ public sealed partial class LauncherPanel : UserControl
             }
 
             Select(index, MotionCurve.Glide);
+            // 点完把焦点放回搜索框（同剪贴板面板）：列表的 ScrollViewer 松手时会试着把焦点拿过去，
+            // 焦点不在搜索框，点选之后按 Enter 就不一定打得开（issue #66）。
+            FocusSearch();
         };
         _list.ItemDoubleTapped += index =>
         {

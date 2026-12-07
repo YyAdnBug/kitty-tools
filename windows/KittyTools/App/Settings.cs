@@ -69,6 +69,12 @@ internal sealed class Settings
     /// </summary>
     public List<string>? ClipboardSnippetExcluded { get; set; }
 
+    /// <summary>
+    /// 用 Win+V 打开剪贴板（issue #66，Windows 独有，默认关；钩子是 Shell/WinVHook）。这台电脑自己的：不在同步对照表里，不导出、不同步、
+    /// 不跟着恢复默认（别的电脑不该替这台装上键盘钩子）。
+    /// </summary>
+    public bool ClipboardWinV { get; set; }
+
     /// <summary>列表里直接显示图片（PLAN-v26 C2，mac clipboardImageRows，默认开）。</summary>
     public bool ClipboardImageRows { get; set; } = true;
 

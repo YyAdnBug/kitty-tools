@@ -293,6 +293,8 @@ public static class SettingsIndex
         Row("clipboard.retention", null, "保留普通历史", "历史,天数,保留,永久", "ClipboardRetentionDays");
         Row("clipboard.imageBudget", null, "图片最多占用", "图片,占用,空间", "ClipboardImageBudgetMB");
         Row("clipboard.imageUsage", null, "图片当前占用", "占用");
+        // issue #66，Windows 独有；这台电脑自己的设置，不登记键（不跟着恢复默认，外面的行本来也没有恢复默认）
+        Row("clipboard.winV", null, "用 Win+V 打开剪贴板", "Win+V,系统剪贴板,剪贴板历史,快捷键,接管,替代");
         Row("clipboard.pasteOnClick", null, "单击条目直接粘贴", "单击,双击,点击,粘贴", "ClipboardPasteOnClick");
         Row("clipboard.pastePlain", null, "默认粘贴为纯文本", "纯文本,格式", "ClipboardPastePlain");
         Row("clipboard.blockSensitive", null, "不记录疑似密钥和银行卡号", "密钥,银行卡,密码,敏感,隐私", "ClipboardBlockSensitive");

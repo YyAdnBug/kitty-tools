@@ -119,6 +119,14 @@ internal static partial class SnippetTyping
             return;
         }
 
+        if (Expander.InputsOf(entry).Count == 0 && ClipboardFormats.SnapshotLoses())
+        {
+            // 展开要借剪贴板粘贴再还原；剪贴板里是 CAD 图元这类还原不回去的东西时不展开，关键词原样留着（issue #68 D2）
+            Log.Info("snippet-typing.skip reason=unrestorable");
+            NoticeHost.Show("片段没展开", "展开要借用剪贴板，里面的 CAD 图元这类内容借完放不回去", NoticeTone.Normal);
+            return;
+        }
+
         _expanding = true;
         try
         {

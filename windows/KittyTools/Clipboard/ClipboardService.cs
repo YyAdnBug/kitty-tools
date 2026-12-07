@@ -1,17 +1,27 @@
-// 剪贴板采集：收到 WM_CLIPBOARDUPDATE 后按 PLAN §6.1 的顺序判断
-// （自家写入 → 隐私格式 → 来源 → 排除的应用 → 内容），再交给 ClipboardStore。
+// 剪贴板采集：收到 WM_CLIPBOARDUPDATE 后不马上读，等剪贴板稳下来、写入方回到消息循环再读（issue #68），
+// 然后按 PLAN §6.1 的顺序判断（自家写入 → 来源 → 排除的应用 → 隐私格式 → 内容），再交给 ClipboardStore。
+// 来源和排除的应用不用打开剪贴板，排在最前：排除的应用复制的东西 Kitty 连剪贴板都不打开。
 // 图片解码放后台，结果回 UI 线程再入库（库和列表只在 UI 线程用）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Win32;
+using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
 internal sealed class ClipboardService
 {
+    /// <summary>剪贴板变了以后先等这么久，期间又变了就再等（同类工具的「更新后延迟读取」，约 100 ms 起）。</summary>
+    private const int SettleMs = 150;
+
+    /// <summary>写入方一直忙、剪贴板一直在变：最多等这么久，过了这一次不读（读一个卡住的程序的延迟格式会把界面一起卡住）。</summary>
+    private const int MaxSettleMs = 5000;
+
     private Database? _database;
     private long _ownSequence;
     private bool _selectionPaused;
+    private bool _settling;
+    private HWND _foregroundAtCopy;
 
     public static ClipboardService? Instance { get; private set; }
 
@@ -84,32 +94,102 @@ internal sealed class ClipboardService
         Instance = null;
     }
 
+    /// <summary>
+    /// WM_CLIPBOARDUPDATE。不在这里读（issue #68）：CAD 这类程序一次复制分几步写剪贴板，中间忙着不回消息；
+    /// 这时打开剪贴板、要它现画一张图（延迟渲染），就会占着剪贴板干等，它下一步打不开剪贴板，图元那一份写不进去，
+    /// 粘贴出来只剩图片。所以先等剪贴板稳下来、写入方回到消息循环，再读。
+    /// </summary>
     public void OnClipboardUpdate()
     {
-        // 用户在托盘「暂停记录」时连复制即译一起停（REVIEW R57，照 mac 的 isUserPaused：
-        // 那一处 guard 在 onText 之前，暂停了就不译）；划词自己发的那次 Ctrl+C 也不算用户的复制。
-        if (Paused || _selectionPaused)
+        if (!Wanted() || PInvoke.GetClipboardSequenceNumber() == _ownSequence)
         {
             return;
         }
 
-        // 剪贴板功能关着时照样监听：只为复制即译（每次复制、连按两下 Ctrl+C 两档，PLAN-v29 T3），只是不入库（REVIEW R57，照 mac 的 records）。
+        // 拿不到写入方的窗口时按复制那一刻的前台算来源（等完再看前台，用户可能已经切走了）。
+        _foregroundAtCopy = Foreground.Get();
+        if (_settling)
+        {
+            // 正在等的那一轮会看到序号又变了，接着等。
+            return;
+        }
+
+        _settling = true;
+        _ = SettleThenProcessAsync();
+    }
+
+    /// <summary>
+    /// 用户在托盘「暂停记录」时连复制即译一起停（REVIEW R57，照 mac 的 isUserPaused：那一处 guard 在 onText 之前，暂停了就不译）；
+    /// 划词自己发的那次 Ctrl+C 也不算用户的复制。剪贴板功能关着时照样监听：只为复制即译（每次复制、连按两下 Ctrl+C 两档，PLAN-v29 T3），
+    /// 只是不入库（照 mac 的 records）；两样都用不上就连读都不读（照 mac 的 stop()）。
+    /// </summary>
+    private bool Wanted() =>
+        !Paused && !_selectionPaused &&
+        (!Suspended ||
+         ((SettingsService.Current.CopyTranslate || SettingsService.Current.TranslateCopyTwice) && Features.IsOn(Feature.Translate)));
+
+    private async Task SettleThenProcessAsync()
+    {
+        try
+        {
+            var seen = PInvoke.GetClipboardSequenceNumber();
+            for (var waited = 0; ; waited += SettleMs)
+            {
+                if (waited >= MaxSettleMs)
+                {
+                    // ponytail: 5 秒还没等到就放过这一次，不重试；真有程序一次复制要忙更久再按它的进程放宽
+                    Log.Info("clipboard.skip-unsettled");
+                    return;
+                }
+
+                await Task.Delay(SettleMs);
+                var now = PInvoke.GetClipboardSequenceNumber();
+                if (now != seen)
+                {
+                    seen = now;
+                    continue;
+                }
+
+                // 发一个空消息最多等 100 ms，在后台线程等，不卡界面
+                if (!await Task.Run(() => ClipboardFormats.OwnerBusy()))
+                {
+                    break;
+                }
+            }
+
+            Process();
+        }
+        catch (Exception ex)
+        {
+            // 以前在窗口过程里同步跑，出错由 HiddenWindow 记 wndproc.exception；现在是没人等的任务，自己记
+            Log.Error("clipboard.process-failed", ex);
+        }
+        finally
+        {
+            _settling = false;
+        }
+    }
+
+    private void Process()
+    {
+        // 等的这段时间里可能暂停了、开始划词了、功能关了，或者是本 App 刚写的：再看一遍。
+        if (!Wanted() || PInvoke.GetClipboardSequenceNumber() == _ownSequence)
+        {
+            return;
+        }
+
         var records = !Suspended;
-        var copyTranslates = SettingsService.Current.CopyTranslate || SettingsService.Current.TranslateCopyTwice;
-        if (!records && !(copyTranslates && Features.IsOn(Feature.Translate)))
+
+        // 来源和排除的应用排在打开剪贴板之前：排除的应用复制的东西一个格式都不读，不让它现画图（issue #68）。
+        var (exe, name, pid) = ClipboardFormats.Source(_foregroundAtCopy);
+        if (IsExcluded(exe))
         {
-            // 两样都用不上：照 mac 的 stop()，连读都不读。
+            Log.Info("clipboard.skip-excluded");
             return;
         }
 
-        var sequence = PInvoke.GetClipboardSequenceNumber();
-        if (sequence == _ownSequence)
-        {
-            return;
-        }
-
-        // 一次更新只开一次剪贴板：隐私标记和内容一起读（第二版 §2 P3）。
-        var capture = ClipboardFormats.Capture();
+        // 一次更新只开一次剪贴板：隐私标记和内容一起读（第二版 §2 P3）。只为复制即译时只读文字。
+        var capture = ClipboardFormats.Capture(textOnly: !records);
         if (capture is null)
         {
             return;
@@ -118,13 +198,6 @@ internal sealed class ClipboardService
         if (capture.IsPrivate)
         {
             Log.Info("clipboard.skip-private");
-            return;
-        }
-
-        var (exe, name, pid) = ClipboardFormats.Source();
-        if (IsExcluded(exe))
-        {
-            Log.Info("clipboard.skip-excluded");
             return;
         }
 

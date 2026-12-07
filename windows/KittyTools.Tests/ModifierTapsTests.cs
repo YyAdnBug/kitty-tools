@@ -123,4 +123,16 @@ public sealed class ModifierTapsTests
         StringAssert.Contains(HotKeyRules.DoubleTapHint(0x12), "菜单栏");
         Assert.IsNull(HotKeyRules.DoubleTapHint(0x11));
     }
+
+    [TestMethod]
+    public void HintsCoverDoubleTapsAndCtrlSpace()
+    {
+        Assert.AreEqual(HotKeyRules.DoubleTapHint(0x10), HotKeyRules.Hint(0x10, HotKeyModifiers.None));
+        // issue #66：Ctrl+空格 照样能录（Validate 过），录上后提醒占了输入法的切换
+        Assert.IsTrue(HotKeyRules.Validate(HotKeyRules.VkSpace, HotKeyModifiers.Control).Ok);
+        StringAssert.Contains(HotKeyRules.Hint(HotKeyRules.VkSpace, HotKeyModifiers.Control), "输入法");
+        Assert.IsNull(HotKeyRules.Hint(HotKeyRules.VkSpace, HotKeyModifiers.Alt), "默认的 Alt+空格 不提醒");
+        Assert.IsNull(HotKeyRules.Hint(HotKeyRules.VkSpace, HotKeyModifiers.Control | HotKeyModifiers.Shift));
+        Assert.IsNull(HotKeyRules.Hint('C', HotKeyModifiers.Alt));
+    }
 }

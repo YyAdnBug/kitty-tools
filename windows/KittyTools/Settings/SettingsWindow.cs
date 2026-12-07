@@ -2347,6 +2347,14 @@ internal sealed partial class SettingsWindow : Window
 
         // 粘贴
         _content.Children.Add(SettingsUi.Section(T("粘贴")));
+        // 用 Win+V 打开剪贴板（issue #66，Windows 独有，默认关）：这台电脑自己的设置；存了以后 ShellRuntime 按热键签名重注册，钩子跟着起停。
+        Anchor("clipboard.winV", AddToggle(T("用 Win+V 打开剪贴板"), T("按 Win+V 打开这里的剪贴板，不再弹系统自带的"),
+            settings.ClipboardWinV,
+            isOn =>
+            {
+                settings.ClipboardWinV = isOn;
+                SettingsService.Save();
+            }, T("以管理员身份运行的窗口里按 Win+V，打开的还是系统的。系统自带的剪贴板历史照样在后台记，用不着可以在 Windows 设置 › 系统 › 剪贴板 里关掉。")));
         Anchor("clipboard.pasteOnClick", AddToggle(T("单击条目直接粘贴"), string.Empty,
             settings.ClipboardPasteOnClick,
             isOn =>
@@ -4164,8 +4172,8 @@ internal sealed partial class SettingsWindow : Window
         recorder.Children.Add(box);
         recorder.Children.Add(clear);
 
-        // 连按两下 Alt / Shift 的副作用写在那一行下面（PLAN-v18 D6）
-        var hint = HotKeyRules.IsDoubleTap(binding.VirtualKey, binding.Modifiers) ? HotKeyRules.DoubleTapHint(binding.VirtualKey) : null;
+        // 连按两下 Alt / Shift 的副作用、Ctrl+空格 占了输入法的切换，写在那一行下面（PLAN-v18 D6、issue #66）
+        var hint = HotKeyRules.Hint(binding.VirtualKey, binding.Modifiers);
         var card = SettingsUi.Card(
             SettingsDefaults.RowTitleShown(action), failure ?? hint ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
         _hotKeyCards[action] = card;

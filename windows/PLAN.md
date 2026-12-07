@@ -218,13 +218,19 @@ mac 的「刘海岛」在 Windows 上的样子。
 
 ### 6.1 采集
 
-收到 `WM_CLIPBOARDUPDATE`（隐藏窗口上 `AddClipboardFormatListener`）后按顺序：
+收到 `WM_CLIPBOARDUPDATE`（隐藏窗口上 `AddClipboardFormatListener`）后**先不读**（issue #68，2026-12-04）：等 150 ms，期间序号又变了就再等；
+不变了再给写入方的窗口发一个 `WM_NULL`（`SendMessageTimeout` 100 ms，后台线程），回不了就是还在忙着复制、接着等；最多等 5 秒，还不行这一次不读。
+然后按顺序（来源和排除应用不用打开剪贴板，排在前面：排除的应用复制的东西一个格式都不读）：
 
 1. 序号是自家写入的 → 跳过。
-2. **隐私格式**：有 `ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore`，或 `CanIncludeInClipboardHistory` 的值是 0 → 跳过。密码管理器用这些标记。
-3. **来源**：`GetClipboardOwner` → 所属进程的 exe；拿不到时用当时的前台窗口（推测值）。在本 App 自己的窗口里复制的没有来源，也不触发复制即译。
-4. **排除应用**：按 exe 名，不分大小写；默认 `KeePass.exe`、`KeePassXC.exe`、`1Password.exe`、`Bitwarden.exe` → 跳过。
+2. **来源**：`GetClipboardOwner` → 所属进程的 exe；拿不到时用复制那一刻的前台窗口（推测值）。在本 App 自己的窗口里复制的没有来源，也不触发复制即译。
+3. **排除应用**：按 exe 名，不分大小写；默认 `KeePass.exe`、`KeePassXC.exe`、`1Password.exe`、`Bitwarden.exe` → 跳过。
+4. **隐私格式**：有 `ExcludeClipboardContentFromMonitorProcessing`、`Clipboard Viewer Ignore`，或 `CanIncludeInClipboardHistory` 的值是 0 → 跳过。密码管理器用这些标记。
 5. **内容**：文件（`CF_HDROP`）→ 文本（`CF_UNICODETEXT`，另存 `HTML Format` 和 `Rich Text Format`，各不超过 2 MB，超了只留纯文本）→ 图片（优先 `PNG` 格式，没有就读 `CF_DIBV5` / `CF_DIB` 转成 PNG）。
+   剪贴板功能关着、只为复制即译读的时候只读 `CF_UNICODETEXT`（划词取字那次 Ctrl+C 之后也是）。
+
+为什么（issue #68，CAD 里复制的图元被读成图片）：CAD 这类程序的图是延迟渲染的（先放占位，有人要才现画）。一更新就打开剪贴板要图，
+写入方要是还在忙着复制、不回消息，我们就占着剪贴板干等；它下一步要开剪贴板放「图元」那一份就开不了，粘贴时只剩图片。复现工具 `tools/fake-cad-clipboard.ps1`。
 
 - `OpenClipboard` 失败（别的程序占着）就隔 30 ms 重试，最多 5 次。读格式可能触发对方的延迟渲染，所以只读要用的那几种。
 - 敏感文本过滤照搬 mac（`SensitiveText`，默认开）。

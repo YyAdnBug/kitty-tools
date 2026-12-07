@@ -1834,6 +1834,117 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 6. 默认浏览器是 Chrome 时新装只开 Chrome（照 mac「Chrome + 默认浏览器」，不再带 Edge）；是 Edge 时和默认一样（Edge + Chrome），不写。
 7. 环境信息的「语言」写系统的界面语言（`CurrentUICulture`，如 zh-CN）：Windows 版界面只有中文，mac 写的是 App 自己的界面语言。
 
+## issue #68（外部反馈，0.4.0，2026-12-04）：CAD 里复制的图元被读成图片
+
+反馈：两张 CAD 图纸之间复制粘贴图元，粘出来是图片；关掉剪贴板功能还这样，退出 Kitty Tools 才好；重启多次都复现。没说是哪个 CAD、哪个版本（回复里问了）。
+审查方在 Mac 上查的、改的，**没编译，复现脚本也没跑过**（R120–R122）。进哪一版、更新日志怎么写等用户定。
+
+**给 Windows agent**：分支 `claude/issue-68-win-cad-clipboard-13b38a`（从 issue #66 的分支 `4d8fe7fa` 切的，R117–R119 那两个提交也在上面；用户让推了才在 origin 上），
+Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照 R120 跑复现脚本、R122 量格式，HANDTEST 2185–2196 真机测；编译错直接修，改了什么在条目下面写一句。
+
+### R120 剪贴板等写入方忙完再读，排除的应用不打开剪贴板（待核验）
+
+- **根因（读代码推的 + 复现脚本，没在真 CAD 上看过）**：0.4.0 收到 `WM_CLIPBOARDUPDATE` 就在窗口过程里马上 `OpenClipboard`，没有文字就 `GetClipboardData(CF_DIBV5)`。
+  CAD 这类程序的图是延迟渲染的（先放占位，有人要才现画），这一下要 CAD 当场画；CAD 要是还在忙着复制（一次复制分几步写剪贴板，中间不回消息），
+  我们就占着剪贴板干等，CAD 下一步要开剪贴板放「图元」那一份就开不了 → 剪贴板里只剩图，粘贴出来是图片；我们这边读到图、历史里记一张（用户说的「被拦截成图片」）。
+  同类工具也有这一项：别的剪贴板历史工具有「剪贴板更新后延迟读取」的设置（建议约 100 ms 起），就是因为一更新就读会让 Excel、PDF 阅读器复制时报剪贴板错误；
+  Autodesk 对复制粘贴卡住的建议之一是关掉系统的剪贴板历史（它也会来要图）。
+- **「关掉剪贴板功能还这样」**：0.4.0 关掉剪贴板后，只在「复制即译」开着时还读，而且读的是全部格式（复制即译只要文字）——这种情况同一个根因。
+  复制即译关着时 0.4.0 关掉剪贴板就完全不打开剪贴板了；反馈人要是这样还复现，原因不在这条路上，见 R121 最后一条。
+- **「把 CAD 加进不记录的应用」在 0.4.0 上也挡不住**：0.4.0 是先打开剪贴板读完内容，再看来源、再看排不排除。
+- **改了什么**（`Clipboard/ClipboardService.cs`、`Clipboard/ClipboardFormats.cs`、`Translate/SelectionReader.cs`，`PLAN.md` §6.1 跟着改）：
+  1. 更新后不马上读（`OnClipboardUpdate` → `SettleThenProcessAsync`）：等 150 ms，序号又变了再等；稳了给写入方窗口发 `WM_NULL`（`ClipboardFormats.OwnerBusy`：`SendMessageTimeout` 100 ms、
+     `SMTO_ABORTIFHUNG`，在线程池里发，不卡界面），回不了就接着等；最多 5 秒，还不行这一次不读（日志 `clipboard.skip-unsettled`）。等完再看一遍暂停、划词、功能开关、自家写入。
+  2. 来源和排除应用挪到打开剪贴板之前（`GetClipboardOwner` 不用打开剪贴板）：排除的应用复制的东西一个格式都不读。拿不到写入方窗口时的「前台窗口」改成复制那一刻的（以前是读的那一刻）。
+  3. 剪贴板关着、只为复制即译读时只读 `CF_UNICODETEXT`（`Capture(textOnly: true)`）；划词那次 Ctrl+C 之后也只读文字（`ClipboardFormats.Read()` 换成 `ReadPlainText()`）。
+  4. 处理挪进了一个没人等的任务，出错自己记 `clipboard.process-failed`（以前由窗口过程记 `wndproc.exception`）。
+- **替用户定的**：150 ms 内连着复制两次只记后一次（以前两次都记）；写入方忙超过 5 秒的那一次不记（读一个卡住的程序的延迟格式会把我们的界面一起卡住）。
+- **先核对**（编译）：`(IntPtr)owner.Value`（HWND）、`Task.Run(() => ClipboardFormats.OwnerBusy())`、`LibraryImport` 的 `out IntPtr`；`Capture()`、`Read()`、`Source()` 改了签名，别处没有调用（grep 过）。
+- **复现和核验**：`pwsh windows/tools/fake-cad-clipboard.ps1`（新加的，不用装 CAD：一个假 CAD 窗口分两步写剪贴板、图是延迟渲染的，每轮报「第 2 步开没开成剪贴板、占着的是谁、图元那份在不在、谁在第几毫秒来要图」，
+  退出码 0 = 全过）。跑之前**关掉系统的剪贴板历史**（设置 › 系统 › 剪贴板），它也会来要图、把结果搅乱；先跑第 1 行当基线。用 Debug 版（.Dev 数据），跑完把历史里 4×4 的粉色小图删掉。
+  0.4.0（装好的那份或 `windows-v0.4.0` 编的）和这个分支各跑一遍，输出贴在这里：
+
+  | # | Kitty 怎么开着 | 0.4.0 预期 | 这个分支预期 |
+  |---|---|---|---|
+  | 1 | 没开 Kitty | 全过，被要：没有 | 同左 |
+  | 2 | 剪贴板开着（默认） | 第 2 步失败（占着的是 KittyTools）、图元那份不在，图在第 300 ms 左右被要（= #68） | 全过，图在第 2 步之后（第 450 ms 以后）才被要 |
+  | 3 | 剪贴板关、复制即译开；再加 `-TextToo` 跑一遍 | 同 2 | 全过，被要：没有；`-TextToo` 时只被要文字 |
+  | 4 | 剪贴板关、复制即译关 | 全过，被要：没有 | 同左 |
+  | 5 | 剪贴板开着，把 `pwsh` 加进「不记录这些应用里的复制」 | 同 2 | 全过，被要：没有，日志 `clipboard.skip-excluded` |
+  | 6 | 剪贴板开着，`-BusyMs 8000 -Rounds 2` | 同 2 | 全过；日志每轮一次 `clipboard.skip-unsettled`，图在第 8000 ms 以后才被要 |
+
+  第 2 行 0.4.0 复现不出来（第 2 步照样成功）：把 `-BusyMs` 加到 1000 再试；还复现不出来就写上，审查方再想。
+- **回归**：HANDTEST 2185–2192。
+
+### R121 真 CAD 上看一眼（有条件才做，装任何试用版之前先问用户）
+
+- AutoCAD（30 天试用，要 Autodesk 账号）、中望 CAD、浩辰 CAD 都有试用版。免费的开源 CAD 复制图元时放不放系统剪贴板没核实过，用之前先确认它 Ctrl+C 之后剪贴板里有它自己的格式。
+- 在 CAD 里选几个图元 Ctrl+C，马上在 pwsh 里跑 `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::GetDataObject().GetFormats()`
+  （只列格式、不读内容，不会让 CAD 现画）。Kitty 没开 / 0.4.0 / 这个分支各一次，记下格式列表、到另一张图纸 Ctrl+V 粘出来的是图元还是图片。格式列表用来定用户那边的 D3（要不要对 CAD 特殊处理）。
+- 0.4.0 剪贴板关、复制即译关时真 CAD 还复现的话：记下那段时间日志里有没有 `clipboard.`、`selection.`、`snippet-typing.` 开头的行。划词翻译和打关键词展开片段会「备份剪贴板 → 写别的 → 还原」，
+  还原只带文字、HTML、RTF、PNG、DIB、文件这几样，CAD 的图元会丢、只剩图——这一条 R122 改了（剪贴板里是还原不回去的东西时不借）。
+
+### R122 划词、片段展开碰到还原不回去的剪贴板就不借（待核验）
+
+- **用户 2026-12-04 拍板**（三题都照推荐）：D1 不默认把 CAD 加进「不记录这些应用里的复制」，等反馈人用新版试；D3 CAD 的图照旧记进历史，等 R121 量了格式再说；
+  **D2**：划词取字的 Ctrl+C 兜底、打关键词展开片段都要「备份剪贴板 → 写别的 → 还原」，备份只带文字、HTML、RTF、PNG、DIB、文件，CAD 的图元、表格里的图表、邮件里复制的附件还原回去就没了——
+  剪贴板里是这种东西时不借。
+- **改了什么**：
+  1. Core `ClipboardRestore.Loses(hasText, hasFiles, 注册格式名)`：没有文字和文件、又有一个不在「无害」表里的注册格式 → 会丢。无害表：备份带得回去的（HTML、RTF、PNG）、跟着文件和隐私标记走的、
+     OLE 给图套的壳（Embed Source、Object Descriptor、Ole Private Data……，画图复制的图带着）、浏览器复制图片带的来源记录（`Chromium `、`text/_moz_`、`text/x-moz-url` 开头）。单测 `ClipboardRestoreTests`。
+  2. `ClipboardFormats.SnapshotLoses()`：`GetUpdatedClipboardFormats` + `GetClipboardFormatNameW` 拿格式名（不打开剪贴板、不让对方现画），问不到当不丢。
+  3. `SelectionReader`：发 Ctrl+C 之前看，会丢就不发（日志 `selection.skip-clipboard reason=unrestorable`），翻译浮窗照常出「没取到选中的字」的输入框。
+  4. `SnippetTyping`：退格删关键词之前看（带 `{input}` 的走剪贴板面板、本来就不还原，不管），会丢就不展开、关键词原样留着，底部提示「片段没展开 · 展开要借用剪贴板，里面的 CAD 图元这类内容借完放不回去」。
+- **ponytail**：无害表是照常见程序猜的，认错了的代价是划词少一次兜底、片段少展开一次，不丢数据。
+- **要你们做**：编译、单测；然后量一遍格式补表——Edge / Chrome 里右键复制图片、Firefox 复制图片（有的话）、截图工具复制截图、画图复制一块、Excel 复制一张图表、Word 复制一段字、
+  Outlook 复制一个附件（有的话）、有 CAD 的话 CAD 图元，各复制一次后跑 R121 那句 `GetFormats()`，格式列表贴在这里。**只是一张图的那几种**（浏览器、截图工具、画图）要是被判成会丢
+  （HANDTEST 2196 划词不走兜底、日志 `selection.skip-clipboard`），把多出来的格式名补进 `ClipboardRestore` 的无害表、单测加一行；图表、附件、CAD 判成会丢是对的。
+- **回归**：HANDTEST 2193–2196。
+
+## issue #66（外部反馈，0.4.0，2026-12-03）
+
+反馈三条：用 Win+V 打开剪贴板、启动器能设成 Ctrl+空格、启动器里鼠标点选一个应用后按 Enter 打不开。
+三条审查方都在 Mac 上写了，**都没编译**（R117–R119）；Win+V、Ctrl+空格 用户 2026-12-03「全部按推荐」。进哪一版、更新日志怎么写等用户定（0.5.0 的包已经打好、没发），
+核验完 `STATUS.md`「现在能做什么」的剪贴板那条补一句 Win+V。
+
+**给 Windows agent**：`git fetch origin`，把分支 `claude/issue-66-win-launcher-7d8721` 并进本地 `windows`（从 `e0840fe7` 切的），
+Debug x64 编译零警告、`dotnet test` 全过、Release AOT x64 / ARM64 零 trim / AOT 警告，再照下面三条和 HANDTEST 2170–2184 真机测；编译错直接修，改了什么在对应条目下面写一句。
+
+### R117 启动器点选一行后按 Enter（待核验）
+
+- **改了什么**：`Launcher/LauncherPanel.xaml.cs` 的 `_list.ItemTapped` 末尾补一句 `FocusSearch()`——剪贴板面板点选后一直有这句（`ClipboardPanel.xaml.cs` 选中之后），启动器没有。
+- **根因没坐实**：Enter 在面板上收（`AddHandler(KeyDown, …, handledEventsToo: true)`）、按 `_selected` 执行，单击确实改了 `_selected`。WinUI 的 `ScrollViewer::OnPointerReleased`
+  在焦点不在它里面时会 `Focus(FocusState_Pointer)` 自己（IsTabStop=false 时转给它里面第一个能拿焦点的）；读代码看焦点出不了面板，Enter 应该照样到得了。所以：
+  1. **先在 0.4.0 上复现**（HANDTEST 2170 前面那段），记下是「点了没反应」「打开了别的行」还是「只是鼠标停着（悬停的底色 #0A 和选中的 #12 几乎一样，高对比度下一样）」；
+  2. 复现得出来就在 Enter 那一刻打日志看 `FocusManager.GetFocusedElement(XamlRoot)` 是谁、`_selected` 是几，确认这一句修好了；修不好照实际原因改，改完在这里写一句；
+  3. 复现不出来也写上，审查方回头问反馈人。
+- **核验**：Debug x64 零警告、`dotnet test` 全过；HANDTEST 2170–2173。
+
+### R118 用 Win+V 打开剪贴板（待核验）
+
+- **做法**（用户拍板：可选、默认关）：设置 › 剪贴板「粘贴」一组第一行「用 Win+V 打开剪贴板」（`Settings.ClipboardWinV`，这台电脑自己的：不进同步对照表、不导出、不恢复默认，PLAN-v21 E 组补了一行）。
+  Win+V 归系统的剪贴板历史，RegisterHotKey 注册不上，所以是常驻的 `WH_KEYBOARD_LL`（`Shell/WinVHook.cs`，写法照 `Screenshot/EscapeKeyWatch.cs`：单独线程的消息循环），
+  只吞 Win+V 本身（判断在 Core `WinVKey`，单测 `WinVKeyTests`），吞了之后在钩子线程上 `Paster.TapUnassigned()` 敲一下 vkE8，免得松开 Win 弹开始菜单；打开剪贴板走 `HotKeyManager.Fire(clipboard)`（全屏游戏那条照样管）。
+- **起停**：`HotKeyManager.SyncListeners()`（原来的 `SyncTaps`，连按两下的监听也在里面）：设置开着、剪贴板功能开着、没停着（截图、录快捷键、状态屏）、
+  前台不在停用名单里才装。设置一改：`ShellRuntime.HotKeySignature` 里加了它 → 重注册 → 跟着起停。`UnregisterAll` 里 `_suspended = true` 挪到了同步之前（不然截图时钩子还装着）。
+- **要在真机上看的**：
+  1. 打开开关 → Win+V 打开 Kitty 的剪贴板、不弹系统的；再按一次收起；Win 松开时开始菜单不弹（Win11 和 Win10 虚拟机都看）；Win+Shift+V、单按 V 照旧。
+  2. 关掉开关 / 关掉剪贴板功能 / 前台是停用名单里的程序 / 截图框选中 / 设置窗录快捷键中：Win+V 回到系统的（日志 `winv.hook-off`）。
+  3. 管理员身份运行的窗口在前台时 Win+V 是系统的（预期如此）；系统剪贴板历史关着时按 Win+V 不弹「打开剪贴板历史」的那块。
+  4. 打字、游戏、远程桌面里键盘没有卡顿；`--a11y-audit`、内存探针、空闲 CPU 和上一批比（钩子线程空闲时不该有 CPU）。
+  5. 用 Windows 安全中心 / Defender 扫一遍 0.5.x 的包，记一句有没有报（常驻键盘钩子有被当成键盘记录的风险）。
+- **ponytail**：系统摘掉超时的钩子不通知，没做自检；每次重注册热键（截图结束、改快捷键……）会关掉重装一遍，真碰到了再加定时重装（文件头写着）。日志里截图前后会各有一对 `winv.hook-off` / `winv.hook-on`，是预期的。
+
+### R119 启动器（任何全局动作）设成 Ctrl+空格（待核验）
+
+- **做法**（用户拍板：照旧让设、录上时提醒）：录制框的规则本来就让设 Ctrl+空格（`HotKeyRules.Validate` 只拦 Win 组合）；`HotKeyRules.Hint` 把连按两下的提醒和 Ctrl+空格 的提醒合在一起，
+  快捷键页那一行下面写「中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样」。单测 `HintsCoverDoubleTapsAndCtrlSpace`。
+- **要在真机上看的**（读代码没法确认的两处）：
+  1. 微软拼音设成「Ctrl+空格 切换中英文」（或者系统「输入语言热键」里 Ctrl+空格 是开 / 关输入法）、设置窗里当前是中文输入法时，点启动器的录制框按 Ctrl+空格 → 录不录得上。
+     录不上的话录制期间临时挂一个低级键盘钩子收这一下（同 WinVHook 的写法），改完在这里写一句。
+  2. 录制框是个 Button，空格松开会触发 Click：录上 Ctrl+空格 之后看是不是又自己开始录了一次；是的话在 `box.Click` 里挡掉「刚录完那一下的空格松开」。
+  3. 设成 Ctrl+空格 之后在别的程序里按 → 打开启动器；那一行下面是这句提醒，录成别的键提醒消失。
+
 ## PLAN-v28（设置窗照 mac 0.10.1 的设置改版再对一遍，2026-11-27）
 
 方案在 `PLAN-v28.md`（§1 逐页每一行放哪、§2 通用件 X1–X10、§3 五批、§4 拍板题）。用户：「windows 的设置界面还有好多和 macos 不一致呀，给指令让 windows agent 实现和优化」。
