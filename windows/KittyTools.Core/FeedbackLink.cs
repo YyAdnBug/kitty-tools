@@ -3,7 +3,7 @@
 // - Environment：「拷贝环境信息」拷的、「反馈问题」和闪退后的「反馈」预填的是同一份——版本（Release / Dev）、架构、系统、界面语言、
 //   开着的功能和添加了的插件（写 id，同 mac Feature 的 rawValue）。不带路径、用户名、密钥、服务地址。
 // - IssueUrl 带 crash 时：标题写上异常，正文另带闪退的那一版和崩溃时的前几帧；网址超过 MaxUrlLength 时帧从后往前砍。
-// 纯函数，配单测。
+// 纯函数，配单测。几行字跟界面语言（PLAN-v37 收尾，同 mac String(localized:)），单测是中文。
 namespace KittyTools.Core;
 
 public static class FeedbackLink
@@ -31,11 +31,11 @@ public static class FeedbackLink
         }
 
         return string.Join('\n',
-            $"版本：Kitty Tools {appVersion}（Windows {architecture}，{channel}）",
-            $"系统：{osName}",
-            $"语言：{language}",
-            $"功能：{Ids(features)}",
-            $"插件：{Ids(plugins)}");
+            T("版本：Kitty Tools {0}（{1}，{2}）", appVersion, $"Windows {architecture}", channel),
+            T("系统：{0}", osName),
+            T("语言：{0}", language),
+            T("功能：{0}", Ids(features)),
+            T("插件：{0}", Ids(plugins)));
     }
 
     /// <summary>
@@ -50,16 +50,16 @@ public static class FeedbackLink
             var body = environment + "\n\n";
             if (crash is not null)
             {
-                body += $"闪退：{crash.Exception}，版本 {crash.Version}\n";
+                body += T("闪退：{0}，版本 {1}", crash.Exception, crash.Version) + "\n";
                 if (frames.Count > 0)
                 {
                     body += "```\n" + string.Join('\n', frames) + "\n```\n";
                 }
 
-                body += "完整的崩溃记录在 logs 文件夹（crash-*.log），能直接拖进来\n\n";
+                body += T("完整的崩溃记录在 logs 文件夹（crash-*.log），能直接拖进来") + "\n\n";
             }
 
-            body += "遇到了什么：\n\n怎么能重现：\n";
+            body += T("遇到了什么：\n\n怎么能重现：\n");
             var title = $"[Windows {appVersion}] {crash?.Exception ?? string.Empty}";
             // EscapeDataString 把「+」也编成 %2B（GitHub 会把查询串里的 + 当空格），同 mac 的处理
             var url = $"{NewIssue}?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";

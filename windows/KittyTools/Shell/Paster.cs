@@ -34,13 +34,13 @@ internal static unsafe class Paster
             // REVIEW R56：没有目标（从托盘 / 设置窗打开面板，前台是自己）就只复制，不粘贴。
             if (!write())
             {
-                NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+                NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
                 return false;
             }
 
             clipboard?.MarkOwnWrite();
             Log.Info("paste.no-target");
-            NoticeHost.Show("已复制", "没有可以粘贴的窗口", NoticeTone.Normal);
+            NoticeHost.Show(T("已复制"), T("没有可以粘贴的窗口"), NoticeTone.Normal);
             return false;
         }
 
@@ -53,7 +53,7 @@ internal static unsafe class Paster
 
         if (!write())
         {
-            NoticeHost.Show("没能复制", "剪贴板被别的程序占着，稍后再试", NoticeTone.Error);
+            NoticeHost.Show(T("没能复制"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
             return false;
         }
 
@@ -62,20 +62,20 @@ internal static unsafe class Paster
         if (adminBlocked)
         {
             Log.Info("paste.admin-blocked");
-            NoticeHost.Show("已复制", "目标窗口以管理员身份运行，请手动粘贴", NoticeTone.Warning);
+            NoticeHost.Show(T("已复制"), T("目标窗口以管理员身份运行，请手动粘贴"), NoticeTone.Warning);
             return false;
         }
 
         if (!reached)
         {
-            NoticeHost.Show("已复制", "没能切回原窗口，请手动粘贴", NoticeTone.Warning);
+            NoticeHost.Show(T("已复制"), T("没能切回原窗口，请手动粘贴"), NoticeTone.Warning);
             return false;
         }
 
         var sent = Keyboard.SendCtrlV();
         if (!sent)
         {
-            NoticeHost.Show("没能粘贴", "系统没有接受 Ctrl+V", NoticeTone.Error);
+            NoticeHost.Show(T("没能粘贴"), T("系统没有接受 Ctrl+V"), NoticeTone.Error);
         }
 
         Log.Info($"paste.sent ok={sent} {(Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency:F0}ms");

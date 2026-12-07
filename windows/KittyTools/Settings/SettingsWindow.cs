@@ -4792,7 +4792,7 @@ internal sealed partial class SettingsWindow : Window
                     break;
                 case "failed" when UpdateService.LastCheckRateLimited:
                     // PLAN-v18 L12 ①：限流时说清楚、指到发布页（同 mac 关于页那一行）
-                    row.Children.Add(Text(UpdateManifest.RateLimitedText, Theme.Critical()));
+                    row.Children.Add(Text(T(UpdateManifest.RateLimitedText), Theme.Critical()));
                     row.Children.Add(Link(T("打开发布页"), UpdateService.OpenReleasesPage));
                     break;
                 case "failed":

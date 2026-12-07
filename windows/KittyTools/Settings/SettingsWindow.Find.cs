@@ -60,13 +60,15 @@ internal sealed partial class SettingsWindow
         foreach (var item in results)
         {
             var location = SettingsIndex.Location(item);
+            // 登记表里存的是中文标题（搜索三种说法都认），显示时跟界面语言（PLAN-v37 收尾）
+            var title = T(item.Title);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
             var glyph = Pages.FirstOrDefault(page => page.Tag == item.Page).Glyph ?? FeatureIcons.General;
             var tile = KindTile.Create(FamilyForPage(item.Page), glyph, 20);
             tile.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(tile);
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            texts.Children.Add(new TextBlock { Text = item.Title, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+            texts.Children.Add(new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
             texts.Children.Add(new TextBlock
             {
                 Text = location,
@@ -77,8 +79,8 @@ internal sealed partial class SettingsWindow
             });
             row.Children.Add(texts);
             var entry = new NavigationViewItem { Content = row, Tag = ItemPrefix + item.Id };
-            AutomationProperties.SetName(entry, $"{item.Title}，{location}");
-            ToolTipService.SetToolTip(entry, $"{item.Title}（{location}）");
+            AutomationProperties.SetName(entry, T("{0}，{1}", title, location));
+            ToolTipService.SetToolTip(entry, T("{0}（{1}）", title, location));
             yield return entry;
         }
     }

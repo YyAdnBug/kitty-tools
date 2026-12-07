@@ -116,7 +116,7 @@ internal sealed partial class SettingsWindow
         if (displays.Count > 1)
         {
             var choices = new List<string> { T("主显示器"), T("所有显示器") };
-            choices.AddRange(displays);
+            choices.AddRange(displays.Select(Displays.Shown));
             var selected = settings.NotesDeckDisplay switch
             {
                 "all" => 1,

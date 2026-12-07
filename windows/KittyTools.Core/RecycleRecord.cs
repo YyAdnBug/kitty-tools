@@ -125,11 +125,11 @@ public static class RecycleRecord
 
     /// <summary>
     /// 「撤销」放不回去时说什么（mac putBack 的三种说法）：原处又有了同名的（不覆盖）、回收站里已经没有它了（清空过 / 手动还原过）、
-    /// 原来的文件夹不在了；都不是（挪的时候出错）是写不了。都好好的给 null（可以挪）。
+    /// 原来的文件夹不在了；都不是（挪的时候出错）是写不了。都好好的给 null（可以挪）。说法跟界面语言。
     /// </summary>
     public static string? PutBackProblem(bool originalTaken, bool stillInBin, bool parentExists)
-        => originalTaken ? "原处已经有同名的了，没有覆盖"
-            : !stillInBin ? "回收站里已经没有它了"
-            : !parentExists ? "原来的文件夹不在了"
+        => originalTaken ? T("原处已经有同名的了，没有覆盖")
+            : !stillInBin ? T("回收站里已经没有它了")
+            : !parentExists ? T("原来的文件夹不在了")
             : null;
 }

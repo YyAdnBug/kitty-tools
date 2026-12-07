@@ -256,7 +256,7 @@ internal sealed unsafe partial class NoticeHost
     {
         var paused = screen ? RecordingHost.IsPaused : AudioHost.IsPaused;
         var elapsed = screen ? RecordingHost.ElapsedMs : AudioHost.ElapsedMs;
-        var title = screen ? (paused ? "录屏已暂停" : "录屏中") : (paused ? "录音已暂停" : "录音中");
+        var title = screen ? (paused ? T("录屏已暂停") : T("录屏中")) : (paused ? T("录音已暂停") : T("录音中"));
         return new CapsuleActivity(screen ? ScreenRecordId : AudioRecordId, CapsuleActivityKind.Record, title, screen ? Glyphs.Record : Glyphs.Microphone)
         {
             Tint = RecordRed,
@@ -265,8 +265,8 @@ internal sealed unsafe partial class NoticeHost
                 : CapsuleReading.Since(DateTime.UtcNow.AddMilliseconds(-elapsed)),
             Actions = new[]
             {
-                new NoticeAction("停止", screen ? new Action(RecordingHost.Stop) : AudioHost.Stop),
-                new NoticeAction(paused ? "继续" : "暂停", screen ? new Action(RecordingHost.TogglePause) : ToggleAudioPause),
+                new NoticeAction(T("停止"), screen ? new Action(RecordingHost.Stop) : AudioHost.Stop),
+                new NoticeAction(paused ? L10n.Id("record.resume", "继续") : T("暂停"), screen ? new Action(RecordingHost.TogglePause) : ToggleAudioPause),
             },
         };
     }
@@ -364,7 +364,7 @@ internal sealed unsafe partial class NoticeHost
             Visibility = Visibility.Collapsed,
         };
         ((Panel)_title.Parent).Children.Add(_cardReading);
-        _nextActivity = MakeIconButton(Glyphs.ChevronDown, "下一个活动", () => TurnActivity(1));
+        _nextActivity = MakeIconButton(Glyphs.ChevronDown, T("下一个活动"), () => TurnActivity(1));
         _nextActivity.Visibility = Visibility.Collapsed;
         var row = (Panel)_close.Parent;
         row.Children.Insert(row.Children.IndexOf(_close), _nextActivity);
@@ -401,7 +401,7 @@ internal sealed unsafe partial class NoticeHost
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) };
         texts.Children.Add(_mediaTitle);
         texts.Children.Add(_mediaByline);
-        _mediaNextActivity = MakeIconButton(Glyphs.ChevronDown, "下一个活动", () => TurnActivity(1));
+        _mediaNextActivity = MakeIconButton(Glyphs.ChevronDown, T("下一个活动"), () => TurnActivity(1));
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -423,7 +423,7 @@ internal sealed unsafe partial class NoticeHost
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 8, 0),
         };
-        AutomationProperties.SetName(_mediaSlider, "播放进度");
+        AutomationProperties.SetName(_mediaSlider, T("播放进度"));
         // 拖着时不往回写位置；松手才跳（拖的过程中不连着发）。键盘调（读屏）一步一跳
         _mediaSlider.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => _scrubbing = true), true);
         _mediaSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndScrub()), true);
@@ -449,9 +449,9 @@ internal sealed unsafe partial class NoticeHost
         progress.Children.Add(_mediaSlider);
         progress.Children.Add(_mediaRemaining);
 
-        _mediaPrevious = MakeIconButton(PreviousGlyph, "上一首", () => SendCard(MediaCommand.Previous), 40);
-        _mediaToggle = MakeIconButton(Glyphs.Play, "播放", () => SendCard(MediaCommand.Toggle), 40);
-        _mediaNext = MakeIconButton(NextGlyph, "下一首", () => SendCard(MediaCommand.Next), 40);
+        _mediaPrevious = MakeIconButton(PreviousGlyph, T("上一首"), () => SendCard(MediaCommand.Previous), 40);
+        _mediaToggle = MakeIconButton(Glyphs.Play, T("播放"), () => SendCard(MediaCommand.Toggle), 40);
+        _mediaNext = MakeIconButton(NextGlyph, T("下一首"), () => SendCard(MediaCommand.Next), 40);
         ((FontIcon)_mediaToggle.Content).FontSize = 18;
         var transport = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center };
         transport.Children.Add(_mediaPrevious);
@@ -602,7 +602,7 @@ internal sealed unsafe partial class NoticeHost
             FillWingReading(activity, now);
         }
 
-        AutomationProperties.SetName(_root, string.Join("，", new[]
+        AutomationProperties.SetName(_root, string.Join(L10n.Id("list.separator", "，"), new[]
         {
             activity.Title, activity.Media is null ? null : activity.Detail, CapsuleActivities.Reading(activity.Reading, now),
         }.Where(part => !string.IsNullOrEmpty(part))));
@@ -717,7 +717,7 @@ internal sealed unsafe partial class NoticeHost
             _buttons.Children.Clear();
             _mediaNextActivity.Visibility = more;
             FillMediaCard(media, activity.Title);
-            AutomationProperties.SetName(_root, activity.Title + "，" + activity.Detail);
+            AutomationProperties.SetName(_root, T("{0}，{1}", activity.Title, activity.Detail));
             return;
         }
 
@@ -758,7 +758,7 @@ internal sealed unsafe partial class NoticeHost
         _mediaByline.Text = MediaRules.Byline(snapshot);
         _mediaByline.Visibility = string.IsNullOrEmpty(_mediaByline.Text) ? Visibility.Collapsed : Visibility.Visible;
         ((FontIcon)_mediaToggle.Content).Glyph = snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play;
-        AutomationProperties.SetName(_mediaToggle, snapshot.IsPlaying ? "暂停" : "播放");
+        AutomationProperties.SetName(_mediaToggle, snapshot.IsPlaying ? T("暂停") : T("播放"));
         _mediaToggle.IsEnabled = snapshot.CanToggle;
         _mediaPrevious.IsEnabled = snapshot.CanPrevious;
         _mediaNext.IsEnabled = snapshot.CanNext;
@@ -986,7 +986,7 @@ internal sealed unsafe partial class NoticeHost
         _cardReading.Visibility = Visibility.Collapsed;
         _nextActivity.Visibility = Visibility.Collapsed;
         SetBars(false);
-        AutomationProperties.SetName(_root, Paths.ProductName + " 提示");
+        AutomationProperties.SetName(_root, T("{0} 提示", Paths.ProductName));
     }
 
     /// <summary>每秒一次：读数、进度往前走；胶囊上再看一眼全屏和屏幕在不在。</summary>

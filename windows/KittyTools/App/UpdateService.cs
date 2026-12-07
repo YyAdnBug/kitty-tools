@@ -170,12 +170,12 @@ internal static class UpdateService
             Log.Warn($"update.check-failed {ex.GetType().Name}");
             if (userInitiated && LastCheckRateLimited)
             {
-                NotifyUser("检查更新失败", UpdateManifest.RateLimitedText, NoticeTone.Error,
-                    new NoticeAction("打开发布页", OpenReleasesPage));
+                NotifyUser(T("检查更新失败"), T(UpdateManifest.RateLimitedText), NoticeTone.Error,
+                    new NoticeAction(T("打开发布页"), OpenReleasesPage));
             }
             else if (userInitiated)
             {
-                NotifyUser("检查更新失败", "网络不通或 GitHub 暂时打不开", NoticeTone.Error);
+                NotifyUser(T("检查更新失败"), T("网络不通或 GitHub 暂时打不开"), NoticeTone.Error);
             }
         }
     }
@@ -291,14 +291,15 @@ internal static class UpdateService
         {
             SettingsService.Current.NotifiedUpdateVersion = bestVersion;
             SettingsService.Save();
-            NotifyUser("有新版本", $"Kitty Tools {bestVersion} 已发布" + (AvailablePrerelease ? "（抢先体验）" : string.Empty), NoticeTone.Normal,
-                new NoticeAction("更新", () => _ = AutoUpdater.StartAsync()),
-                new NoticeAction("跳过这个版本", SkipAvailable));
+            NotifyUser(T("有新版本"), AvailablePrerelease ? T("Kitty Tools {0} 已发布（抢先体验）", bestVersion) : T("Kitty Tools {0} 已发布", bestVersion),
+                NoticeTone.Normal,
+                new NoticeAction(T("更新"), () => _ = AutoUpdater.StartAsync()),
+                new NoticeAction(T("跳过这个版本"), SkipAvailable));
         }
         else if (userInitiated)
         {
             NotifyUser(
-                newer ? "有新版本" : "已是最新版本",
+                newer ? T("有新版本") : T("已是最新版本"),
                 newer ? $"Kitty Tools {bestVersion}" : current,
                 NoticeTone.Normal);
         }

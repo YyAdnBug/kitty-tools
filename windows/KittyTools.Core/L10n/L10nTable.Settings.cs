@@ -772,5 +772,12 @@ public static partial class L10nTable
         ("和命令「{0}」重复", "Same as the command “{0}”"),
         ("挪开的文件不会删，在数据目录里一个「damaged-日期-时间」的文件夹里。设置和钥匙串里的密钥不受影响。",
             "Moved files aren’t deleted; they’re in a “damaged-date-time” folder in the data folder. Settings and keys in Credential Manager aren’t affected."),
+
+        // 收尾的漏网检查（PLAN-v37 §5）：设置搜索结果的行名、便签那叠选的显示器、数据打不开时可能写出来的原因
+        ("打开或清空截图历史", "Open or Clear Screenshot History"),
+        ("显示器 {0}", "Display {0}"),
+        ("打不开数据库", "Can’t open the database"),
+        ("数据库没有打开", "The database isn’t open"),
+        ("绑定参数失败（{0}）", "Couldn’t bind a parameter ({0})"),
     ];
 }

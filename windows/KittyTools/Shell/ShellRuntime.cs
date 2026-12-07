@@ -110,7 +110,7 @@ internal sealed class ShellRuntime
         catch (Exception ex)
         {
             Log.Error("clipboard.start-failed", ex);
-            NoticeHost.Show("剪贴板历史用不了", "数据库打不开，其它功能不受影响", NoticeTone.Error);
+            NoticeHost.Show(T("剪贴板历史用不了"), T("数据库打不开，其它功能不受影响"), NoticeTone.Error);
         }
 
         // 便签（PLAN-v13）：单独的库，和剪贴板的库互不相干——那边打不开这边照样起。数据层不跟着功能开关走。
@@ -122,7 +122,7 @@ internal sealed class ShellRuntime
         catch (Exception ex)
         {
             Log.Error("notes.start-failed", ex);
-            NoticeHost.Show("便签这次用不了", "启动时出了错，其它功能不受影响", NoticeTone.Error);
+            NoticeHost.Show(T("便签这次用不了"), T("启动时出了错，其它功能不受影响"), NoticeTone.Error);
         }
 
         // 每日备份：启动时、锁屏 / 解锁、睡眠唤醒各看一眼今天备过没有（不另加定时器）。
@@ -178,7 +178,7 @@ internal sealed class ShellRuntime
             catch (Exception ex)
             {
                 Log.Error("reminder.start-failed", ex);
-                NoticeHost.Show("提醒这次用不了", "启动时出了错，其它功能不受影响", NoticeTone.Error);
+                NoticeHost.Show(T("提醒这次用不了"), T("启动时出了错，其它功能不受影响"), NoticeTone.Error);
             }
         }
 
@@ -1208,7 +1208,7 @@ internal sealed class ShellRuntime
 
         if (Reminders.Load(SettingsService.Current.Reminders).Count >= Reminders.MaxCount)
         {
-            NoticeHost.Show("提醒已经满了", $"最多 {Reminders.MaxCount} 条，先到 设置 › 提醒 里删掉几条", NoticeTone.Warning);
+            NoticeHost.Show(T("提醒已经满了"), T("最多 {0} 条，先到 设置 › 提醒 里删掉几条", Reminders.MaxCount), NoticeTone.Warning);
             return;
         }
 
@@ -1254,8 +1254,8 @@ internal sealed class ShellRuntime
         SettingsService.Save();
         if (!quiet)
         {
-            NoticeHost.Show("复制即译", SettingsService.Current.CopyTranslate ? "已打开" : "已关闭", NoticeTone.Normal,
-                new NoticeAction("撤销", () => ToggleCopyTranslate()));
+            NoticeHost.Show(T("复制即译"), SettingsService.Current.CopyTranslate ? L10n.Id("notice.turnedOn", "已打开") : T("已关闭"), NoticeTone.Normal,
+                new NoticeAction(T("撤销"), () => ToggleCopyTranslate()));
         }
     }
 
@@ -1270,8 +1270,8 @@ internal sealed class ShellRuntime
         Tray.Refresh();
         if (!quiet)
         {
-            NoticeHost.Show("剪贴板记录", Clipboard.Paused ? "已暂停" : "已恢复", NoticeTone.Normal,
-                new NoticeAction("撤销", () => TogglePauseClipboard()));
+            NoticeHost.Show(T("剪贴板记录"), Clipboard.Paused ? T("已暂停") : L10n.Id("clipboard.recordingResumed", "已恢复"), NoticeTone.Normal,
+                new NoticeAction(T("撤销"), () => TogglePauseClipboard()));
         }
     }
 
@@ -1280,7 +1280,7 @@ internal sealed class ShellRuntime
         // 剪贴板关着、片段开着时照样开（面板里只剩片段，PLAN-v29 C1）：两个都关着才说
         if (!Features.IsOn(Feature.Clipboard) && !Features.IsOn(Feature.Snippets))
         {
-            NoticeHost.Show("剪贴板已关闭", "到 设置 › 通用 › 功能 里打开", NoticeTone.Warning,
+            NoticeHost.Show(T("剪贴板已关闭"), T("到 设置 › 通用 › 功能 里打开"), NoticeTone.Warning,
                 NoticeActions.AppSettings("general"));
             return;
         }

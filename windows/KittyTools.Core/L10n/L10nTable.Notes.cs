@@ -368,5 +368,8 @@ public static partial class L10nTable
         ("在弹出的面板里挑一个表情", "Choose an emoji in the panel that pops up"),
         ("也可以粘贴一个表情。没弹出面板时按 Win + 句号。", "You can also paste an emoji. If no panel pops up, press Win + period."),
         ("只认一个表情，再挑一次。", "Only one emoji is allowed. Choose again."),
+
+        // 收尾的漏网检查（PLAN-v37 §5）：闪退后「反馈」预填的那一句
+        ("完整的崩溃记录在 logs 文件夹（crash-*.log），能直接拖进来", "The full crash log is in the logs folder (crash-*.log); you can drag it in here"),
     ];
 }

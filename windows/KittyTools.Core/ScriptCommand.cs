@@ -227,10 +227,10 @@ public sealed record ScriptCommand
 
     public static string ProblemText(ScriptProblem problem) => problem switch
     {
-        ScriptProblem.Unsupported => "Windows 版只认 .ps1、.cmd、.bat、.py 脚本",
-        ScriptProblem.NeedsPython => "要装 Python（带 py 启动器）才跑得了 .py",
-        ScriptProblem.ConfirmInList => "列表脚本打字时就会运行，不能写 confirm",
-        _ => "读不出来",
+        ScriptProblem.Unsupported => T("Windows 版只认 .ps1、.cmd、.bat、.py 脚本"),
+        ScriptProblem.NeedsPython => T("要装 Python（带 py 启动器）才跑得了 .py"),
+        ScriptProblem.ConfirmInList => T("列表脚本打字时就会运行，不能写 confirm"),
+        _ => T("读不出来"),
     };
 
     /// <summary>一行注释里的「@kitty.key 值」/「@raycast.key 值」；注释可以是 #、//、--、::、REM。</summary>
@@ -451,7 +451,7 @@ public sealed record ScriptCommand
     public static string? ConfirmationFor(string value, string title) => value.ToLowerInvariant() switch
     {
         "false" or "no" or "0" => null,
-        "" or "true" or "yes" or "1" => $"再按 Enter 运行「{title}」",
+        "" or "true" or "yes" or "1" => T("再按 Enter 运行「{0}」", title),
         _ => value,
     };
 

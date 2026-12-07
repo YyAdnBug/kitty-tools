@@ -32,12 +32,12 @@ public static class UpdateFailure
         };
     }
 
-    /// <summary>提示的标题和说明。</summary>
+    /// <summary>提示的标题和说明（跟界面语言）。</summary>
     public static (string Title, string Detail) Message(Kind kind) => kind switch
     {
-        Kind.Network => ("更新没下载完", "网络断了或者太慢，旧版本还能正常用；点「重试」再下一次"),
-        Kind.DiskFull => ("磁盘空间不够，没能更新", "腾出一些空间再更新；旧版本还能正常用"),
-        Kind.Permission => ("没有权限替换程序文件", "自动更新改不了安装目录里的文件，到发布页下载新版本装上"),
-        _ => ("更新失败", "旧版本还能正常用；可以到发布页下载新版本装上"),
+        Kind.Network => (T("更新没下载完"), T("网络断了或者太慢，旧版本还能正常用；点「重试」再下一次")),
+        Kind.DiskFull => (T("磁盘空间不够，没能更新"), T("腾出一些空间再更新；旧版本还能正常用")),
+        Kind.Permission => (T("没有权限替换程序文件"), T("自动更新改不了安装目录里的文件，到发布页下载新版本装上")),
+        _ => (T("更新失败"), T("旧版本还能正常用；可以到发布页下载新版本装上")),
     };
 }

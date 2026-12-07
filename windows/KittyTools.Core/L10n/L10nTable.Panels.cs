@@ -371,5 +371,12 @@ public static partial class L10nTable
         ("{0} · 在状态屏里：点图标退出", "{0} · Status Screen is on: click the icon to exit"),
         ("搜索…", "Search…"),
         ("移除 {0}", "Remove {0}"),
+
+        // 收尾的漏网检查（PLAN-v37 §5）：撤销放回回收站、脚本命令读不了的原因和默认的确认
+        ("回收站里已经没有它了", "It’s no longer in the Recycle Bin"),
+        ("原来的文件夹不在了", "The original folder is gone"),
+        ("Windows 版只认 .ps1、.cmd、.bat、.py 脚本", "Only .ps1, .cmd, .bat, and .py scripts are supported"),
+        ("要装 Python（带 py 启动器）才跑得了 .py", "Running .py scripts requires Python (with the py launcher)"),
+        ("再按 Enter 运行「{0}」", "Press Enter again to run “{0}”"),
     ];
 }
