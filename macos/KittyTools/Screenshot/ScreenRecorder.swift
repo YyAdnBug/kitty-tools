@@ -503,6 +503,8 @@ final class ScreenRecorder: NSObject {
   /// 开录（异步：开起来之后才出边框和停止项），结束时回调 onFinish
   func start() {
     defaults.set(temp.path, forKey: medium.inProgressKey)
+    // 各段的记录只属于暂停过的这一条：别留着上一条的（第七轮体检 E12 评审：recover 认它要第一段对得上「进行中」）
+    defaults.removeObject(forKey: medium.partsKey)
     Task {
       let reason = await record()
       tearDown()
@@ -796,8 +798,9 @@ final class ScreenRecorder: NSObject {
   private func countDown() async -> Bool {
     isCountingDown = true
     defer { isCountingDown = false }
-    let escapes = hotKeys?.registerEscape { [weak self] in self?.stop(.cancelled) } ?? false
-    defer { hotKeys?.unregisterEscape() }
+    let escape = hotKeys?.registerEscape { [weak self] in self?.stop(.cancelled) }
+    defer { hotKeys?.unregisterEscape(escape) }
+    let escapes = escape != nil
     showFrame(counting: true, escapes: escapes)
     Island.announce("\(Self.countdownAnnouncement(countdown, escapes: escapes))")
     // 菜单开着（.eventTracking）时也要数
@@ -1503,54 +1506,118 @@ final class ScreenRecorder: NSObject {
       in: directory, date: created ?? .now, prefix: prefix, ext: ext ?? file.pathExtension)
   }
 
-  /// 启动时（AppDelegate，单测宿主不跑；录屏、录音各查一次）：偏好里还记着进行中的文件 = 上次没正常收尾（闪退、断电）。
-  /// 文件不在了只删记录；能播（常见：本 App 被 kill -9 后 replayd 自己收尾）就挪进快速保存目录——只录声音的（录音第 6 批，
-  /// 进行中的是 mp4）先把音轨导出成 m4a，导出不了就原样挪 mp4 并说明；打不开（系统崩溃 / 断电）留在原地、说路径和大小。
-  /// 暂停过的（issue #48，partsKey 记着所有段）：能播的几段先拼成一个再挪，拼不成各段分开挪（打不开的那段留在原地）。
-  /// 都删记录（只提示一次）；返回要弹的岛
-  static func recover(
-    into directory: URL, defaults: UserDefaults = .standard, medium: Medium = .screen
-  ) async -> (title: String, detail: String, tone: Island.Tone)? {
-    let key = medium.inProgressKey
-    guard let path = defaults.string(forKey: key) else { return nil }
-    let paths = defaults.stringArray(forKey: medium.partsKey) ?? [path]
-    defaults.removeObject(forKey: key)
-    defaults.removeObject(forKey: medium.partsKey)
-    let manager = FileManager.default
-    let found = paths.map { URL(filePath: $0) }.filter { manager.fileExists(atPath: $0.path) }
-    guard let first = found.first else { return nil }
-    var playable: [URL] = []
-    for file in found where (try? await AVURLAsset(url: file).load(.isPlayable)) ?? false {
-      playable.append(file)
-    }
-    if playable.count > 1 {
-      if let joined = await joined(
-        playable, medium: medium, directory: directory, defaults: defaults)
-      {
-        // 先挪成品再删各段：中间退出的话各段还在（成品挪不过去就留在原地、岛上说路径）
-        let result = await recoverOne(joined, playable: true, into: directory, medium: medium)
-        await RecordingJoin.remove(playable)
-        return result
-      }
-      var saved: [URL] = []
-      for part in playable {
-        let target = savedURL(for: part, in: directory, medium: medium)
-        if (try? manager.moveItem(at: part, to: target)) != nil { saved.append(target) }
-      }
-      if !saved.isEmpty {
-        return (
-          medium == .screen
-            ? String(localized: "上次录屏没有正常结束，分成了 \(saved.count) 段保存")
-            : String(localized: "上次录音没有正常结束，分成了 \(saved.count) 段保存"),
-          saved.map(\.lastPathComponent).joined(separator: " · "), .warning
-        )
-      }
-    }
-    return await recoverOne(
-      playable.first ?? first, playable: !playable.isEmpty, into: directory, medium: medium)
+  /// 上次没正常收尾的那一份（第七轮体检 E12 评审）：「进行中」和它的各段——各段记录的第一段对得上「进行中」才算它的
+  /// （别的录制留下的过期记录不认，当成只有一段）。启动时 AppDelegate 在第一个 await 之前同步读好交给 recover：
+  /// 恢复前要先等删临时文件，开机后马上开录的那一段这时已经写进「进行中」，不能被当成「上次没正常结束」
+  static func pending(_ medium: Medium, in defaults: UserDefaults = .standard) -> [String]? {
+    guard let path = defaults.string(forKey: medium.inProgressKey) else { return nil }
+    let parts = defaults.stringArray(forKey: medium.partsKey) ?? []
+    return parts.first == path ? parts : [path]
   }
 
-  /// 恢复一个文件（recover）：能播就挪进快速保存目录（只录声音的 mp4 先导出成 m4a），挪不了 / 打不开留在原地、说路径和大小
+  /// 启动时（AppDelegate，单测宿主不跑；录屏、录音各查一次）：偏好里还记着进行中的文件 = 上次没正常收尾（闪退、断电）。
+  /// snapshot 是 pending 读好的那一份（不给就现读）。
+  /// 文件不在了只删记录；能播（常见：本 App 被 kill -9 后 replayd 自己收尾）就挪进快速保存目录——只录声音的（录音第 6 批，
+  /// 进行中的是 mp4）先把音轨导出成 m4a，导出不了就原样挪 mp4 并说明；打不开（系统崩溃 / 断电）留在原地、说路径和大小。
+  /// 暂停过的（issue #48，记录里不止一段）照正常停止（finalize）：能播的几段先拼成一个再挪（只录声音的只剩一段能播也先导出
+  /// 成 m4a），拼不成各段分开挪；打不开的段也挪进保存目录、岛上标出来，空的段删掉（第七轮体检 E12：原来打不开的那段一直
+  /// 留在数据目录里，也不说）。记录等拼好、挪完才删（同 E12：原来先删再拼，拼的这几秒里退出就再也接不上了），每落下一步
+  /// 记录跟着改成「还剩什么」——拼成了改记成品和打不开的段（同 finalize），挪走的不在原地了：中途退出，下次启动接着做、
+  /// 不重复（挪到一半只剩一段打不开的，也照暂停过的挪进保存目录）。拼到一半的成品记在「正在写的临时文件」里，启动时先删
+  /// （AppDelegate 先 VideoExport.removePartials 再调这里）。都做完删记录（只提示一次）；返回要弹的岛。
+  /// ponytail: 读 / 拼某个坏文件让本 App 闪退的话，记录还在、每次启动都会再撞一次（原来先删记录只撞一次）；真碰上了在记录里
+  /// 加一个「试过几次」，到 2 次就只说路径不再碰它
+  static func recover(
+    _ snapshot: [String]? = nil, into directory: URL, defaults: UserDefaults = .standard,
+    medium: Medium = .screen
+  ) async -> (title: String, detail: String, tone: Island.Tone)? {
+    guard let paths = snapshot ?? pending(medium, in: defaults), let path = paths.first else {
+      return nil
+    }
+    let key = medium.inProgressKey
+    // 记录里「进行中」是谁：还是这次恢复的这份才改 / 删（开机后、恢复的这几秒里又开录了一段的话，记录归新的那段，别动）
+    var owned = path
+    func rewrite(_ files: [URL]) {
+      guard defaults.string(forKey: key) == owned else { return }
+      guard let head = files.first else {
+        defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: medium.partsKey)
+        return
+      }
+      owned = head.path
+      defaults.set(head.path, forKey: key)
+      defaults.set(files.map(\.path), forKey: medium.partsKey)
+    }
+    defer { rewrite([]) }
+    let manager = FileManager.default
+    let found = paths.map { URL(filePath: $0) }.filter { manager.fileExists(atPath: $0.path) }
+    let paused = paths.count > 1
+    guard let first = found.first else { return nil }
+    var playable: [URL] = []
+    var unplayable: [URL] = []
+    for file in found {
+      if (try? await AVURLAsset(url: file).load(.isPlayable)) ?? false {
+        playable.append(file)
+      } else if paused, isEmpty(file) {
+        await RecordingJoin.remove([file])  // 同 finalize：继续时开流失败留下的空段
+      } else {
+        unplayable.append(file)
+      }
+    }
+    guard paused else {
+      return await recoverOne(first, playable: !playable.isEmpty, into: directory, medium: medium)
+    }
+    var files = playable
+    // 同 finalize：几段先拼成一个；只录声音的只剩一段能播（还是 mp4）也先导出成 m4a
+    if playable.count > 1
+      || (medium == .audio && playable.count == 1 && playable[0].pathExtension != medium.ext),
+      let joined = await joined(playable, medium: medium, directory: directory, defaults: defaults)
+    {
+      // 拼成了：记录改成成品 + 打不开的段（下次启动从这里接着挪、不再拼一遍），再删各段
+      rewrite([joined] + unplayable)
+      await RecordingJoin.remove(playable)
+      files = [joined]
+    }
+    let all = files + unplayable
+    // 只剩一个能播的：同单段
+    if all.count == 1, unplayable.isEmpty {
+      return await recoverOne(all[0], playable: true, into: directory, medium: medium)
+    }
+    // 分开挪进保存目录（打不开的也挪，名字后面标出来）；挪不过去的留在原地（改成存盘的名字），说路径
+    var saved: [(name: String, broken: Bool)] = []
+    for file in all {
+      let settled = await settle(file, into: directory, medium: medium, keeps: true)
+      guard let landed = settled.file else { continue }
+      saved.append(
+        (
+          settled.moved
+            ? landed.lastPathComponent : (landed.path as NSString).abbreviatingWithTildeInPath,
+          unplayable.contains(file)
+        ))
+    }
+    if saved.count == 1 {
+      // 只剩一段（挪到一半闪退后剩下的那段打不开的）
+      let title =
+        switch (medium, saved[0].broken) {
+        case (.screen, true): String(localized: "上次录屏没有正常结束，文件打不开")
+        case (.screen, false): String(localized: "上次录屏没有正常结束，已保存")
+        case (.audio, true): String(localized: "上次录音没有正常结束，文件打不开")
+        case (.audio, false): String(localized: "上次录音没有正常结束，已保存")
+        }
+      return (title, saved[0].name, .warning)
+    }
+    guard !saved.isEmpty else { return nil }
+    return (
+      medium == .screen
+        ? String(localized: "上次录屏没有正常结束，分成了 \(saved.count) 段保存")
+        : String(localized: "上次录音没有正常结束，分成了 \(saved.count) 段保存"),
+      saved.map { $0.broken ? String(localized: "\($0.name)（打不开）") : $0.name }
+        .joined(separator: " · "), .warning
+    )
+  }
+
+  /// 恢复一个文件（recover）：能播就挪进快速保存目录（只录声音的 mp4 先导出成 m4a；挪在主线程外，settle），挪不了的留在原地
+  /// （settle 改成存盘的名字）、打不开的不挪，都说路径和大小
   private static func recoverOne(
     _ found: URL, playable: Bool, into directory: URL, medium: Medium
   ) async -> (title: String, detail: String, tone: Island.Tone) {
@@ -1562,8 +1629,8 @@ final class ScreenRecorder: NSObject {
         try? manager.removeItem(at: file)
         file = audio
       }
-      let target = savedURL(for: file, in: directory, medium: medium)
-      if (try? manager.moveItem(at: file, to: target)) != nil {
+      let settled = await settle(file, into: directory, medium: medium, keeps: true)
+      if let target = settled.file, settled.moved {
         let title =
           medium == .screen
           ? String(localized: "上次录屏没有正常结束，已保存")
@@ -1575,6 +1642,7 @@ final class ScreenRecorder: NSObject {
             .warning
           )
       }
+      file = settled.file ?? file
     }
     let bytes =
       ((try? manager.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.int64Value ?? 0

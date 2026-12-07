@@ -140,8 +140,9 @@ final class AudioRecorder: NSObject {
   private weak var island: Island?
   /// 待录时临时注册 Esc（第五轮体检 A3，同录屏倒数：控制条不当 key，只用键盘的人原来关不掉它）；单测里是 nil
   private weak var hotKeys: HotKeyCenter?
-  /// 待录的 Esc 注册上了（开始录、收掉、前台换了 App 时注销）
-  private var escapes = false
+  /// 待录时挂的 Esc 的标识（开始录、收掉、前台换了 App 时注销；只注销自己这一个，第七轮体检 E14）；nil = 没挂
+  private var escape: Int?
+  private var escapes: Bool { escape != nil }
   /// 待录条打开时的前台 App 和看着前台切换的那个观察者：换到别的 App 去干活了就注销 Esc（评审 3：待录条可能开很久，
   /// 挂着时别的 App 都收不到 Esc）。切到本 App 自己不算（Esc 交给本 App 的窗口）
   private var escapeFront: pid_t?
@@ -204,8 +205,7 @@ final class AudioRecorder: NSObject {
     guard hud == nil, !isStarted else { return }
     // 开着时挂一个不带修饰键的 Esc（= ✕ 关掉；挂着时别的 App 收不到 Esc，开始录、收掉就注销；本 App 自己的面板拿着键盘时
     // 这一下交给它，HotKeyCenter.escapePressed）
-    escapes =
-      hotKeys?.registerEscape(toWindows: true) { [weak self] in self?.stop(.cancelled) } ?? false
+    escape = hotKeys?.registerEscape(toWindows: true) { [weak self] in self?.stop(.cancelled) }
     if escapes {
       escapeFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
       escapeWatch = NSWorkspace.shared.notificationCenter.addObserver(
@@ -232,6 +232,7 @@ final class AudioRecorder: NSObject {
     hud?.setStarting()
     if source != .microphone { return startEngine() }
     defaults.set(temp.path, forKey: ScreenRecorder.Medium.audio.inProgressKey)
+    defaults.removeObject(forKey: ScreenRecorder.Medium.audio.partsKey)  // 同 ScreenRecorder.start
     Task { await begin() }
   }
 
@@ -601,6 +602,7 @@ final class AudioRecorder: NSObject {
         temp, into: directory, medium: .audio,
         keeps: started && reason != .discarded && reason != .cancelled)
       defaults.removeObject(forKey: ScreenRecorder.Medium.audio.inProgressKey)
+      defaults.removeObject(forKey: ScreenRecorder.Medium.audio.partsKey)
       var result = ScreenRecorder.Result(
         file: file, moved: moved, moveDenied: denied, duration: duration, reason: reason,
         region: region)
@@ -614,9 +616,9 @@ final class AudioRecorder: NSObject {
   private func dropEscape() {
     if let escapeWatch { NSWorkspace.shared.notificationCenter.removeObserver(escapeWatch) }
     escapeWatch = nil
-    guard escapes else { return }
-    escapes = false
-    hotKeys?.unregisterEscape()
+    guard let escape else { return }
+    self.escape = nil
+    hotKeys?.unregisterEscape(escape)
     hud?.setEscapes(false)
   }
 

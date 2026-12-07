@@ -97,7 +97,7 @@ extension SelectionView {
         refresh()
         return flashHint([String(localized: "合成失败")])
       }
-      // 翻的时候选区被换掉了（框选和工具栏这时不动，防万一）：这份译文贴不回去
+      // 选区一动 selection 的 didSet 就停掉这次（第七轮体检 E6），走到这里选区一定还是翻的那个；留着防万一：贴不回去
       guard selection == translatedSelection else { return refresh() }
       showingOriginal = false
       if let replaced {

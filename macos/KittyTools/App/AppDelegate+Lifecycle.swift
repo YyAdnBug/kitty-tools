@@ -137,18 +137,27 @@ extension AppDelegate {
     try? FileManager.default.removeItem(at: ShotShelf.dragDirectory)
     shelf.copy = { [unowned self] png in await copyPNG(png) }
     // 角落缩略图的「改标注」（X7）：历史里记好了这一条就同截图历史的「改标注」（原图 + 标注接着改、回写那一条），
-    // 没记成（历史关着）就对着这张图标、不回写
+    // 没记成（历史关着）就对着这张图标、不回写。标注遮罩里正有改过的那张就不开、卡片留着（第七轮体检 E11）
     shelf.annotate = { [unowned self] image, scale, remembered in
+      guard !keepsChangedAnnotate() else { return false }
       Task {
         if let id = await remembered?.value, let item = shotHistory.item(id),
           let original = await shotHistory.image(for: id)
         {
-          return openAnnotate(
+          if !openAnnotate(
             original, scale: item.scale, history: { id }, annotations: item.annotations,
             fromHistory: true)
+          {
+            await keepRefusedAnnotate(original, scale: item.scale, inHistory: true)
+          }
+          return
         }
-        openAnnotate(image, scale: scale)
+        // 卡片已经收了：这时（等历史的这一会儿里）遮罩又被改过、没开成的，图别丢（E11 评审）
+        if !openAnnotate(image, scale: scale) {
+          await keepRefusedAnnotate(image, scale: scale, inHistory: false)
+        }
       }
+      return true
     }
     shelf.island = island
     shelf.save = { [unowned self] in await savePNG($0, asking: false) }
@@ -254,16 +263,22 @@ extension AppDelegate {
         detail: "到 设置 › 快捷键 里看原因、换一个组合",
         tone: .warning, symbol: "keyboard", actions: [openHotKeySettings])
     }
-    // 上次录屏 / 录音没正常收尾（闪退）：能播的挪进快速保存目录，说一声（C7）。
-    // 压缩到一半退出留下的隐藏临时文件也删掉（E24：只删记下的那几个路径，不列保存目录）
-    Task { await VideoExport.removePartials() }
     // 选过快速保存的文件夹却没存名字（0.10.0 及以前）：主线程外补上（第五轮体检 P2）
     ScreenshotOutput.rememberSaveFolderName()
+    // 上次录屏 / 录音没正常收尾（闪退）：能播的挪进快速保存目录，说一声（C7）。
+    // 压缩、拼段到一半退出留下的隐藏临时文件先删掉（E24：只删记下的那几个路径，不列保存目录）、删完再恢复（第七轮体检 E12：
+    // 只录声音的几段拼成的 m4a 名字是固定的，并着跑会把恢复这一次刚拼好的删掉）。
+    // 要恢复的记录在这里（第一个 await 之前）同步读好：等删临时文件的这一会儿开机就开录的那一段也写「进行中」，
+    // 不能被当成上次没正常结束（同 E12 评审）
+    let pending = [ScreenRecorder.Medium.screen, .audio].compactMap { medium in
+      ScreenRecorder.pending(medium).map { (medium, $0) }
+    }
     Task {
-      for medium in [ScreenRecorder.Medium.screen, .audio] {
+      await VideoExport.removePartials()
+      for (medium, paths) in pending {
         guard
           let found = await ScreenRecorder.recover(
-            into: ScreenshotOutput.saveDirectory, medium: medium)
+            paths, into: ScreenshotOutput.saveDirectory, medium: medium)
         else { continue }
         island.show("\(found.title)", detail: "\(found.detail)", tone: found.tone)
       }

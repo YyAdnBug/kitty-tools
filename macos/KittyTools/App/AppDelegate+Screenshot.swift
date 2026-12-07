@@ -45,11 +45,12 @@ extension AppDelegate {
   }
 
   /// 延时截图（第五轮体检 N2）：倒数 5 / 10 秒（ShotCountdown，录屏倒数的那一套）再走截图；倒数中再按一次 = 取消。
-  /// 授权先查（不然数完才说没授权）。临时 Esc 全 App 只有一个：录屏倒数、录音待录条正挂着它时不开始（响一声），
-  /// 不然倒数一结束把它们的 Esc 也注销了。倒数中开始了别的框选（beginCapture）、截图功能被关掉都会取消倒数
+  /// 授权先查（不然数完才说没授权）。录屏倒数、录音待录条正挂着临时 Esc 时照样开始：Esc 叠成一摞，倒数在上面先收，
+  /// 数完下面那个接着收（第七轮体检 E14；原来全 App 只有一个，这时只能响一声不开始）。
+  /// 倒数中开始了别的框选（beginCapture）、截图功能被关掉都会取消倒数
   func delayedScreenshot() {
     if let shotCountdown { return shotCountdown.cancel() }
-    guard !isCapturing, !hotKeys.holdsEscape else { return NSSound.beep() }
+    guard !isCapturing else { return NSSound.beep() }
     guard screenRecordingAllowed(for: "截图") else { return }
     let countdown = ShotCountdown(
       seconds: Prefs.screenshotDelaySeconds(), hotKeys: hotKeys)
@@ -247,7 +248,10 @@ extension AppDelegate {
     case .annotate:
       // 遮罩先开（历史的任务这时还没跑）；遮罩里出图时要的编号那时早记好了
       let remembered = rememberScroll(result, region: region)
-      openAnnotate(result.image, scale: result.scale, history: { await remembered.value })
+      guard !openAnnotate(result.image, scale: result.scale, history: { await remembered.value })
+      else { return }
+      await keepRefusedAnnotate(
+        result.image, scale: result.scale, inHistory: await remembered.value != nil)
     }
   }
 
@@ -344,14 +348,16 @@ extension AppDelegate {
   }
 
   /// 长图标注（2026-10-26 拍板）：拼好的长图在自己的窗口里标注，出图走截图那条路、用刘海说结果（同钉图，不飞卡片：
-  /// 这时选区多半已经不在眼前了）。一次只开一扇，再开一次就把前一扇换掉。
+  /// 这时选区多半已经不在眼前了）。一次只开一扇，再开一次就把前一扇换掉——前一扇改过就不换（keepsChangedAnnotate），
+  /// 交回 false。
   /// history：它在历史里是哪一条（刚拼好的长截图是并行记的，出图时等它记完拿编号，R6）。
   /// fromHistory：从截图历史里改标注（历史窗口、晾衣绳、常驻缩略图的「改标注」）——工具栏多一颗「完成」，只存回历史、不出图
   /// （第五轮体检 U7：原来只有出了图才存回，想放回历史只能顺手 ⌘C 一次、把剪贴板冲掉）
-  func openAnnotate(
+  @discardableResult func openAnnotate(
     _ image: CGImage, scale: CGFloat, history: (() async -> UUID?)? = nil,
     annotations: [Annotation] = [], fromHistory: Bool = false
-  ) {
+  ) -> Bool {
+    guard !keepsChangedAnnotate() else { return false }
     annotateOverlay?.close()
     let original = image
     // 改完的标注回写到历史那一条（拍板 C4：更新同一条，不新建），缩略图照这张成品缩、不再读原图重合成（R6）。
@@ -407,6 +413,28 @@ extension AppDelegate {
     editor.onClose = { [weak self] in self?.annotateOverlay = nil }
     annotateOverlay = editor
     editor.show()
+    return true
+  }
+
+  /// 开着的标注遮罩改过了（第七轮体检 E11：原来再开一扇就把它直接关掉，没出图的标注不问就丢；它不弹系统框、
+  /// 放弃要按两下 Esc，同一个 isChanged）：不顶掉它，提到前面、岛上说一声，交回 true。没开、没改过交回 false（照旧换）
+  func keepsChangedAnnotate() -> Bool {
+    guard let current = annotateOverlay, current.isChanged else { return false }
+    current.raise()
+    island.show("先完成或放弃正在标的那张", tone: .warning)
+    return true
+  }
+
+  /// 要标的这张因为 keepsChangedAnnotate 没开成（第七轮体检 E11）：别让它就这么丢了——在截图历史里就说去那里标，
+  /// 不在（历史关着、没记成）就存进快速保存目录、岛上给文件（刚拼好的长截图按 A、常驻缩略图「改标注」）
+  func keepRefusedAnnotate(_ image: CGImage, scale: CGFloat, inHistory: Bool) async {
+    if inHistory {
+      island.show("先完成或放弃正在标的那张", detail: "这张图在截图历史里，可以在那里改标注", tone: .warning)
+    } else if let saved = await saveImage(image, scale: scale, asking: false) {
+      island.show(
+        "先完成或放弃正在标的那张", detail: "这张图已存为「\(saved.url.lastPathComponent)」", tone: .warning,
+        leading: Island.thumbnail(of: image), actions: .file(saved.url))
+    }
   }
 
   /// 截图和截图翻译共用的开头：互斥。select 是框选（和长截图）那一段，「正在截图」的标记只占它——遮罩、长截图面板一收起

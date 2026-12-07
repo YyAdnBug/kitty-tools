@@ -743,7 +743,7 @@ struct ScreenshotTests {
   @MainActor @Test(arguments: [false, true])
   func copyPrefersBarcodesToText(liveText: Bool) async {
     let result = await AppDelegate.fastTextForCopy(
-      codes: ["https://example.com/kitty", "12345"], liveText: liveText
+      codes: ["https://example.com/kitty", "12345"], liveText: liveText, visionPrepared: true
     ) {
       Issue.record("有条码就不用分析旁边的文字")
       return "caption"
@@ -755,21 +755,35 @@ struct ScreenshotTests {
     #expect(text == "https://example.com/kitty\n12345")
   }
 
-  @MainActor
-  @Test(arguments: [
-    (" first line\nsecond line\n", "first line\nsecond line"), ("", ""), (" \t\n", ""),
-  ])
-  func successfulTranscriptDoesNotRequireVision(transcript: String, expected: String) async {
-    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true) { transcript }
+  @MainActor @Test func successfulTranscriptDoesNotRequireVision() async {
+    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: true)
+    {
+      " first line\nsecond line\n"
+    }
     guard case .text(let text)? = result else {
-      Issue.record("实况文本成功（包括空白图）不该再走 Vision")
+      Issue.record("实况文本认出了字就不该再走 Vision")
       return
     }
-    #expect(text == expected)
+    #expect(text == "first line\nsecond line")
+  }
+
+  /// 实况文本没认出字（空的、只有空白）也再用 Vision 认一遍（第七轮体检 E7：系统的实况文本服务坏了时对任何图都交回空）；
+  /// 识字模型还没准备好时不退（没字的图别为它干等一分钟准备模型），照旧算没字
+  @MainActor @Test(arguments: ["", " \t\n"])
+  func emptyTranscriptFallsBackToVision(transcript: String) async {
+    #expect(
+      await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: true) {
+        transcript
+      } == nil)
+    #expect(
+      await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: false) {
+        transcript
+      } == .text(""))
   }
 
   @MainActor @Test func visionCopySkipsTranscript() async {
-    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: false) {
+    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: false, visionPrepared: true)
+    {
       Issue.record("一行一行原样拷只有 Vision 给得出，不用实况文本")
       return "joined paragraphs"
     }
@@ -794,7 +808,8 @@ struct ScreenshotTests {
 
   @MainActor @Test(arguments: [false, true])
   func unavailableOrFailedTranscriptRequestsVision(failed: Bool) async {
-    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true) {
+    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: true)
+    {
       if failed { throw CocoaError(.featureUnsupported) }
       return nil
     }
@@ -804,7 +819,9 @@ struct ScreenshotTests {
   @MainActor @Test(arguments: [false, true])
   func cancelledAnalysisNeverRequestsFallbackOrCopiesLateText(throwsCancellation: Bool) async {
     let cancelled = await Task { @MainActor in
-      let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true) {
+      let result = await AppDelegate.fastTextForCopy(
+        codes: [], liveText: true, visionPrepared: true
+      ) {
         if throwsCancellation { throw CancellationError() }
         withUnsafeCurrentTask { $0?.cancel() }
         return "late transcript"

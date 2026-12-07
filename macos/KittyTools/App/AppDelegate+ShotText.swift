@@ -8,9 +8,9 @@ extension AppDelegate {
   /// 本机识别文字 → 原文记进剪贴板历史 → 现有的多服务翻译浮窗（钉图上的翻译走这里）。
   /// 总是按段送去翻（体检 A32：同一段的行接起来、段间空一行，不看「接起来」开关）
   func translateInPanel(_ image: CGImage) async {
-    guard let recognized = await recognizeForTranslation(image) else { return }
+    guard case .text(_, let text) = await recognizeForTranslation(image) else { return }
     await untilCaptureEnds()
-    coordinator.translate(recognized.text)
+    coordinator.translate(text)
     presentTranslate()
   }
 
@@ -20,14 +20,22 @@ extension AppDelegate {
   func overlayTranslate(_ image: CGImage, pixelsPerPoint: CGFloat) async
     -> ScreenshotOverlay.Outcome
   {
-    // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）
-    guard let recognized = await recognizeForTranslation(image, droppingIcons: true) else {
-      return .init(message: String(localized: "识别失败"))
+    // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）。
+    // 没认出字和真出错分开说（第七轮体检 U9：原来没字时遮罩上写「识别失败」、岛上写「没有识别到文字」）
+    let lines: [OCR.Line]
+    let source: String
+    switch await recognizeForTranslation(image, droppingIcons: true) {
+    case .text(let recognized, let text): (lines, source) = (recognized, text)
+    case .failed: return .init(message: String(localized: "识别失败"))
+    case .empty: return .init(message: String(localized: "没有识别到文字"))
+    case .cancelled: return .init(message: String(localized: "已取消"))
     }
-    let segments = await ScreenshotOverlay.prepareSegments(of: recognized.lines, in: image)
+    let segments = await ScreenshotOverlay.prepareSegments(of: lines, in: image)
     guard !segments.isEmpty else { return .init(message: String(localized: "没有识别到文字")) }
     do {
-      let translations = try await translateSegments(segments, source: recognized.text)
+      let translations = try await translateSegments(segments, source: source)
+      // 翻完时这次已经被停掉（选区动了、Esc）：不白合成（E6 评审）
+      try Task.checkCancellation()
       var composed = await ScreenshotOverlay.render(
         image, segments: segments, translations: translations, pixelsPerPoint: pixelsPerPoint)
       guard composed.image != nil || !composed.leftovers.isEmpty else {
@@ -49,24 +57,31 @@ extension AppDelegate {
     }
   }
 
+  /// recognizeForTranslation 的结果：认出的行和接好的原文，或者为什么没有（识字出错、没有字、取消了）
+  enum TranslationSource {
+    case text([OCR.Line], String)
+    case failed, empty, cancelled
+  }
+
   /// 截图翻译和钉图的翻译共用的那一半：识别 + 原文记进剪贴板历史（设置 › 翻译 开着「截图翻译时复制识别出的原文」
-  /// 时同时写进剪贴板）。返回 nil 时岛上已经说过原因
+  /// 时同时写进剪贴板）。出错、没有字时岛上已经说过原因（取消了不说）
   private func recognizeForTranslation(_ image: CGImage, droppingIcons: Bool = false) async
-    -> (lines: [OCR.Line], text: String)?
+    -> TranslationSource
   {
     guard
       let lines = await recognizing({
         await OCR.recognizeLines(in: image, droppingIcons: droppingIcons)
       })
     else {
+      guard !Task.isCancelled else { return .cancelled }
       island.show("文字识别失败", detail: "请重试", tone: .error)
-      return nil
+      return .failed
     }
     // 识别这段时间里会话可能已经被取消（用户按 Esc 收起截图）：这时不要再写剪贴板历史、也不往下翻
-    guard !Task.isCancelled else { return nil }
+    guard !Task.isCancelled else { return .cancelled }
     guard !lines.isEmpty else {
       island.show("没有识别到文字", detail: "可以把选区框大一些再试", tone: .warning)
-      return nil
+      return .empty
     }
     // 没有结果岛（接着翻译、开浮窗）：「识别中」「正在准备」出过就收掉
     island.dismiss(ifShowing: Self.recognizingTitle)
@@ -78,7 +93,7 @@ extension AppDelegate {
     } else {
       Paster.recordText?(text)
     }
-    return (lines, text)
+    return .text(lines, text)
   }
 
   /// 截图翻译盖回时的进度岛：和划词翻译并替换那条「翻译中…」分开（同名的话进度会写到那条上）
@@ -193,21 +208,25 @@ extension AppDelegate {
   }
 
   /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段）就在这一批里逐段翻，
-  /// 不另开并发。取消照样往外抛
+  /// 不另开并发。请求本身出错直接往外抛（retriesSegments）；取消照样往外抛
   nonisolated static func translateBatch(
     _ requests: [TranslateRequest], services: [TranslateService]
   ) async throws -> (texts: [String], service: TranslateService) {
     if requests.count > 1, let first = requests.first {
       let joined = requests.map { $0.text.replacingOccurrences(of: "\n", with: " ") }
         .joined(separator: "\n")
+      // 每个服务各报了什么错（translateSegment 只往外抛最后一个）：有一家截断过就逐段补（retriesSegments）
+      var failures: [Error] = []
       do {
         let batch = try await translateSegment(
-          TranslateRequest(text: joined, from: first.from, to: first.to), services: services)
+          TranslateRequest(text: joined, from: first.from, to: first.to), services: services
+        ) { failures.append($0) }
         if let lines = splitBatch(batch.text, count: requests.count) {
           return (lines, batch.service)
         }
       } catch {
         if error is CancellationError || Task.isCancelled { throw error }
+        guard retriesSegments(after: failures) else { throw error }
       }
     }
     var texts: [String] = []
@@ -218,6 +237,13 @@ extension AppDelegate {
       used = used ?? output.service
     }
     return (texts, used ?? services[0])
+  }
+
+  /// 合批请求出错后要不要逐段再请求一遍（第七轮体检 E18，纯函数配单测）：failures 是这一批试过的每个服务各自的错，
+  /// 有一家是被截断（.truncated：批太长，逐段更短、补得回来）就逐段补——按顺序试服务时截断的那家不一定是最后一家。
+  /// 别的错（断网、密钥不对、服务报错、没有译文）逐段再来一遍也一样错，原来要白等两倍时间才报
+  nonisolated static func retriesSegments(after failures: [Error]) -> Bool {
+    failures.contains { ($0 as? TranslateError) == .truncated }
   }
 
   /// 合批的译文按行分回去：去掉空行和首尾空白后正好 count 行才算对得上
@@ -257,9 +283,10 @@ extension AppDelegate {
     return results.compactMap { $0 }
   }
 
-  /// 一段：按启用顺序试服务，第一个出了非空译文的就用；都失败抛最后一个错误，取消照样往外抛
+  /// 一段：按启用顺序试服务，第一个出了非空译文的就用；都失败抛最后一个错误，取消照样往外抛。
+  /// failed：每个服务失败时各报一次（合批那条路要知道有没有哪家截断过，第七轮体检 E18）
   private nonisolated static func translateSegment(
-    _ request: TranslateRequest, services: [TranslateService]
+    _ request: TranslateRequest, services: [TranslateService], failed: (Error) -> Void = { _ in }
   ) async throws -> (text: String, service: TranslateService) {
     var failure: Error = TranslateError(message: String(localized: "翻译失败"))
     for service in services {
@@ -274,6 +301,7 @@ extension AppDelegate {
         return (latest, service)
       } catch {
         if error is CancellationError || Task.isCancelled { throw error }
+        failed(error)
         failure = error
       }
     }
@@ -397,9 +425,13 @@ extension AppDelegate {
     joined || !visionPrepared
   }
 
-  /// 有码拷码；nil = 走 Vision（不用实况文本、机器不支持、它报错）。实况文本成功但没字就到此为止，不再跑 Vision
+  /// 有码拷码；nil = 走 Vision（不用实况文本、机器不支持、它报错、它说没有字而 Vision 已经准备好）。
+  /// 实况文本没认出字、Vision 已经准备好（visionPrepared）时再用 Vision 认一遍（第七轮体检 E7）：系统的实况文本服务坏了的
+  /// 时候对任何图都几十毫秒交回空（本机实测，Vision 照样认得出同一张图），原来就直接说「没有识别到文字」；真没字的图多花
+  /// 约 0.2 s（模型已经在了）。Vision 还没准备好时照旧算没字：没字的图不该干等一分钟现编模型
   static func fastTextForCopy(
-    codes: [String], liveText: Bool, transcript: () async throws -> String?
+    codes: [String], liveText: Bool, visionPrepared: Bool,
+    transcript: () async throws -> String?
   ) async -> CopyResult? {
     guard !Task.isCancelled else { return .cancelled }
     if !codes.isEmpty { return .codes(codes.joined(separator: "\n")) }
@@ -407,7 +439,9 @@ extension AppDelegate {
     do {
       let text = try await transcript()
       guard !Task.isCancelled else { return .cancelled }
-      return text.map { .text($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+      guard let text else { return nil }
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      return trimmed.isEmpty && visionPrepared ? nil : .text(trimmed)
     } catch {
       return error is CancellationError || Task.isCancelled ? .cancelled : nil
     }
@@ -420,7 +454,9 @@ extension AppDelegate {
     func fastRead() async -> CopyResult? {
       guard !Task.isCancelled else { return .cancelled }
       let codes = await OCR.barcodes(in: image)
-      return await Self.fastTextForCopy(codes: codes, liveText: liveText) {
+      return await Self.fastTextForCopy(
+        codes: codes, liveText: liveText, visionPrepared: OCR.isPrepared()
+      ) {
         try await LiveText.analysis(of: image)?.transcript
       }
     }

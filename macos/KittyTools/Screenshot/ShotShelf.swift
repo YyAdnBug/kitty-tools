@@ -34,8 +34,9 @@ final class ShotShelf {
   var copyFile: (URL) -> Void = { _ in }
   /// 录屏、录音卡上的「转文字」（AppDelegate 给：交给 TranscribeCenter）
   var transcribe: (URL) -> Void = { _ in }
-  /// 「改标注」（X7，AppDelegate 给）：这张图、像素 / 点、记历史的那个任务（等它给出编号就接着改历史里那一条；没记成是 nil）
-  var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Void = { _, _, _ in }
+  /// 「改标注」（X7，AppDelegate 给）：这张图、像素 / 点、记历史的那个任务（等它给出编号就接着改历史里那一条；没记成是 nil）。
+  /// 交回 false = 没开（标注遮罩里正有改过的那张，第七轮体检 E11），卡片留着
+  var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Bool = { _, _, _ in false }
   /// 刘海岛（AppDelegate 给）：缩略图看起来没变的结果（再拷贝、存到同一个文件夹）、文件已不在时用它说
   var island: Island?
   /// 转出来的 GIF、压缩版也记进截图历史（AppDelegate 给，2026-10-26 拍板 B1）
@@ -583,10 +584,10 @@ final class ShotShelf {
   }
 
   /// 「改标注」（X7）：打开标注遮罩，历史里有这一条就接着改它（原图和标注从历史读，改完回写），没有就对着这张图标。
-  /// 卡片收起：改完出的是新的图
+  /// 卡片收起：改完出的是新的图。没开成（标注遮罩里正有改过的那张，第七轮体检 E11）卡片留着：历史关着时这张图只在它上面
   func edit() {
-    guard kind == .image, let full = fullImage else { return }
-    shelf?.annotate(full, scale, history)
+    guard kind == .image, let full = fullImage, shelf?.annotate(full, scale, history) == true
+    else { return }
     close()
   }
 

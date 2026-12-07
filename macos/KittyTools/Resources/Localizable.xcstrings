@@ -816,6 +816,16 @@
         }
       }
     },
+    "%@（打不开）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (can’t be opened)"
+          }
+        }
+      }
+    },
     "%@（昨天）" : {
       "localizations" : {
         "en" : {
@@ -10119,16 +10129,16 @@
     "transcribe.download" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "下载"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "下载"
           }
         }
       }
@@ -10136,16 +10146,16 @@
     "transcribe.loss.corrections" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "纠错改过的字"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "the corrections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "纠错改过的字"
           }
         }
       }
@@ -10153,16 +10163,16 @@
     "transcribe.loss.edits" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "在别处对 .md 的改动"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "changes made to the .md elsewhere"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "在别处对 .md 的改动"
           }
         }
       }
@@ -10170,16 +10180,16 @@
     "transcribe.loss.summary" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "总结"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "the summary"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "总结"
           }
         }
       }
@@ -10187,16 +10197,16 @@
     "transcribe.loss.translations" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "译文"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "the translations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "译文"
           }
         }
       }
@@ -14610,6 +14620,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fill In Arguments"
+          }
+        }
+      }
+    },
+    "先完成或放弃正在标的那张" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish or discard the image you’re annotating first"
           }
         }
       }
@@ -51089,6 +51109,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apps not installed on this Mac are hidden and come back once installed."
+          }
+        }
+      }
+    },
+    "这张图在截图历史里，可以在那里改标注" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This image is in Screenshot History. You can annotate it there."
+          }
+        }
+      }
+    },
+    "这张图已存为「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved this image as “%@”"
           }
         }
       }

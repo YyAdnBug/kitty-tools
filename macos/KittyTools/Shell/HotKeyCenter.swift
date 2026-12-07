@@ -4,6 +4,7 @@
 // 另外给界面用：动作的分组 / 色块（快捷键页、速查表、引导、菜单栏共用）、注册失败的原因、最近一次触发（引导「按一下试试」）。
 // 本 App 自己的菜单开着时热键事件会压在队列里、关了才派发，所以看到热键就先关菜单（watch(_:)）。
 // 录屏倒数期间临时注册一个不带修饰键的 Esc（registerEscape，录制 HUD 不当 key、收不到按键；和各动作的热键分开记）。
+// 几处同时要它时（倒数中开了录音条、录音条开着进长截图）叠成一摞：后挂的收 Esc，注销只拿掉自己那一个（第七轮体检 E14）。
 // 长截图期间临时挂一组键（registerSessionKeys：Esc ↩ 空格 A ⌘C ⌘S ⇧⌘S，长截图面板不当 key——被截的 App 失焦会变样，issue #57）。
 // 启动器「命令和别名」里每条命令的快捷键（脚本命令第三轮 D1）也在这里注册：哪些由 commandHotKeys 给（AppDelegate 只给此刻
 // 能做事的），按下交给 onCommand；热键 id 从 commandBase 起，每条命令这次运行里一个固定的号（不按排在第几：重新注册后，
@@ -851,14 +852,14 @@ enum HotKeyAction: String, CaseIterable {
   /// 菜单跟踪通知的接收者（selector 形式，见 MenuTracking）
   @ObservationIgnored private var menuTracking: MenuTracking?
   @ObservationIgnored private var menuWatch: CFRunLoopTimer?
-  /// 录屏倒数期间临时注册的 Esc（不带修饰键）和它的回调；suspend / reload 不碰它
+  /// 临时注册的 Esc（不带修饰键）：摞里有人就挂着，最上面那个收；suspend / reload 不碰它
   @ObservationIgnored private var escapeRef: EventHotKeyRef?
-  @ObservationIgnored private var onEscape: (() -> Void)?
-  /// 本 App 的普通窗口（设置窗、全部便签、截图历史）当 key 时也把 Esc 转给它（录音待录条，不是倒数）
-  @ObservationIgnored private var escapeToWindows = false
-  /// 长截图期间临时挂的键（registerSessionKeys）和它们的注册；suspend / reload 不碰它们
+  @ObservationIgnored private var escapes = EscapeStack()
+  /// 长截图期间临时挂的键（registerSessionKeys）和它们的注册；suspend / reload 不碰它们。其中的 Esc 不单独注册，
+  /// 放进临时 Esc 那一摞（sessionEscape 是它的标识）
   @ObservationIgnored private var sessionKeys: [SessionKey] = []
   @ObservationIgnored private var sessionRefs: [EventHotKeyRef] = []
+  @ObservationIgnored private var sessionEscape: Int?
   private static let signature: OSType = 0x4B54_5459  // 'KTTY'
   /// 临时 Esc 的热键 id：不和动作的下标（allCases）撞
   private static let escapeID: UInt32 = 0xE5C
@@ -1330,35 +1331,60 @@ enum HotKeyAction: String, CaseIterable {
 
   /// 录屏倒数期间临时抢一个不带修饰键的 Esc（mac-overlay-panel §4）：录制 HUD 永不当 key，按键到不了它。只在倒数那几秒
   /// 挂着，倒数结束 / 取消 / 开录立刻 unregisterEscape（挂着时别的 App 都收不到 Esc）。本 App 自己的面板拿着键盘时
-  /// 这一下交给它、不回调（escapePressed）。返回 false = 没注册上（记一条日志，只能用录屏快捷键或 HUD 的 ✕ 取消）。
+  /// 这一下交给它、不回调（escapePressed）。交回这一次的标识，注销时交回来；nil = 没注册上（记一条日志，只能用录屏快捷键或
+  /// HUD 的 ✕ 取消）。
   /// 录音待录条（第五轮体检 A3）也用它：toWindows = 本 App 的普通窗口（设置窗、全部便签、截图历史）当 key 时同样把 Esc
-  /// 转给那扇窗口（倒数只有那几秒，设置窗在前台时 Esc 照旧取消倒数）
-  @discardableResult
-  func registerEscape(toWindows: Bool = false, _ handler: @escaping () -> Void) -> Bool {
-    unregisterEscape()
-    installHandlerIfNeeded()
-    var ref: EventHotKeyRef?
-    let status = RegisterEventHotKey(
-      UInt32(kVK_Escape), 0, EventHotKeyID(signature: Self.signature, id: Self.escapeID),
-      GetApplicationEventTarget(), 0, &ref)
-    guard status == noErr, let ref else {
-      Log.record.error("倒数的 Esc 热键没注册上：\(status)")
-      return false
+  /// 转给那扇窗口（倒数只有那几秒，设置窗在前台时 Esc 照旧取消倒数）。
+  /// 几处同时要（延时截图倒数中开了录音条、录音条开着进长截图……）叠成一摞（第七轮体检 E14：原来全 App 只有一个，
+  /// 后挂的顶掉先挂的，先挂的那方结束时又把后挂的注销了——倒数一结束录音条的 Esc 就没了）：Esc 交给最上面那个，
+  /// 它注销了下面那个接着收；Carbon 的热键只注册一次，摞空了才注销。标识不许丢（不加 @discardableResult）：丢了就注销不掉
+  func registerEscape(toWindows: Bool = false, _ handler: @escaping () -> Void) -> Int? {
+    if escapeRef == nil {
+      installHandlerIfNeeded()
+      var ref: EventHotKeyRef?
+      let status = RegisterEventHotKey(
+        UInt32(kVK_Escape), 0, EventHotKeyID(signature: Self.signature, id: Self.escapeID),
+        GetApplicationEventTarget(), 0, &ref)
+      guard status == noErr, let ref else {
+        Log.record.error("临时 Esc 热键没注册上：\(status)")
+        return nil
+      }
+      escapeRef = ref
     }
-    escapeRef = ref
-    onEscape = handler
-    escapeToWindows = toWindows
-    return true
+    return escapes.push(toWindows: toWindows, handler)
   }
 
-  /// 临时 Esc 这会儿有人挂着（录屏倒数、录音待录条、延时截图倒数；全 App 只有一个，后挂的会把先挂的顶掉）
-  var holdsEscape: Bool { escapeRef != nil }
+  /// 只拿掉自己挂的那一个（token 是 registerEscape 交回的；nil = 当初没注册上，什么都不做）
+  func unregisterEscape(_ token: Int?) {
+    guard let token else { return }
+    escapes.remove(token)
+    guard escapes.top == nil, let escapeRef else { return }
+    UnregisterEventHotKey(escapeRef)
+    self.escapeRef = nil
+  }
 
-  func unregisterEscape() {
-    if let escapeRef { UnregisterEventHotKey(escapeRef) }
-    escapeRef = nil
-    onEscape = nil
-    escapeToWindows = false
+  /// 临时 Esc 那一摞（第七轮体检 E14）：后挂的在上面、收 Esc；注销只拿掉自己那一个，下面那个接着收。纯值类型，配单测
+  struct EscapeStack {
+    struct Holder {
+      let token: Int
+      /// 本 App 的普通窗口当 key 时也把 Esc 转给它（录音待录条）
+      let toWindows: Bool
+      let handler: () -> Void
+    }
+    private var holders: [Holder] = []
+    private var lastToken = 0
+
+    /// 挂上，交回这一个的标识
+    mutating func push(toWindows: Bool, _ handler: @escaping () -> Void) -> Int {
+      lastToken += 1
+      holders.append(Holder(token: lastToken, toWindows: toWindows, handler: handler))
+      return lastToken
+    }
+
+    mutating func remove(_ token: Int) { holders.removeAll { $0.token == token } }
+
+    /// 现在收 Esc 的那个
+    var top: Holder? { holders.last }
   }
 
   /// 长截图期间临时挂的一个键：组合、合成按键时打出的字（交给本 App 自己拿着键盘的面板时用）、按下时做什么
@@ -1378,6 +1404,12 @@ enum HotKeyAction: String, CaseIterable {
     installHandlerIfNeeded()
     sessionKeys = keys
     for (index, key) in keys.enumerated() {
+      // 不带修饰键的 Esc 放进临时 Esc 那一摞（第七轮体检 E14）：单独注册会和录音待录条挂着的撞（同一组合注册不上），
+      // Esc 关的就成了录音条。进了摞，长截图在上面先收；本 App 自己的面板拿着键盘时照样交给它（escapePressed）
+      if key.hotKey == HotKey(keyCode: UInt32(kVK_Escape), modifiers: 0) {
+        sessionEscape = registerEscape(key.handler)
+        continue
+      }
       var ref: EventHotKeyRef?
       let status = RegisterEventHotKey(
         key.hotKey.keyCode, key.hotKey.modifiers,
@@ -1395,6 +1427,8 @@ enum HotKeyAction: String, CaseIterable {
     for ref in sessionRefs { UnregisterEventHotKey(ref) }
     sessionRefs = []
     sessionKeys = []
+    unregisterEscape(sessionEscape)
+    sessionEscape = nil
   }
 
   /// 注册失败的原因（快捷键页、引导里那一行下面的橙字）；注册成功或没设键时为 nil
@@ -1444,16 +1478,14 @@ enum HotKeyAction: String, CaseIterable {
   /// 照常派发（和真按键同一条路：本地监听、performKeyEquivalent、第一响应者），不回调；别的 App 或设置窗（NSWindow）在前台时
   /// 才回调（取消倒数）。录音待录条挂的（toWindows）本 App 的普通窗口当 key 时也交给它
   private func escapePressed() {
-    guard let window = NSApp.keyWindow, window is NSPanel || escapeToWindows,
+    guard let holder = escapes.top else { return }
+    guard let window = NSApp.keyWindow, window is NSPanel || holder.toWindows,
       let escape = NSEvent.keyEvent(
         with: .keyDown, location: .zero, modifierFlags: [],
         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
         context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
         isARepeat: false, keyCode: UInt16(kVK_Escape))
-    else {
-      onEscape?()
-      return
-    }
+    else { return holder.handler() }
     NSApp.sendEvent(escape)
   }
 

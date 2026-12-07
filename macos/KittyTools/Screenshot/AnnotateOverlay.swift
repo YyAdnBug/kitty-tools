@@ -213,6 +213,12 @@ import Carbon.HIToolbox
     panel.makeFirstResponder(canvas)
   }
 
+  /// 提到最前、拿回键盘（再开一扇时这扇改过、没被换掉，第七轮体检 E11）；第一响应者不动：正在输入的文字接着打
+  func raise() {
+    panel.orderFrontRegardless()
+    panel.makeKey()
+  }
+
   func close() {
     NotificationCenter.default.removeObserver(self)
     panel.orderOut(nil)

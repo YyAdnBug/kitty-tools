@@ -1070,6 +1070,59 @@ struct SelectionInteractionTests {
     #expect(h.view.image === original)
   }
 
+  // 还没翻完就动了选区（第七轮体检 E6）：停掉这次——原来翻的时候新选区不翻、旧的结果回来选区对不上又被扔掉；
+  // 停了马上能翻新的选区
+  @Test func movingSelectionStopsTranslation() async throws {
+    let h = Harness()
+    var calls = 0
+    var cancelled = false
+    h.view.translateHandler = { _, _ in
+      calls += 1
+      guard calls == 1 else { return .init(message: "第二次") }
+      try? await Task.sleep(for: .seconds(30))
+      cancelled = Task.isCancelled
+      return .init(message: "第一次")
+    }
+    h.makeSelection()
+    try #require(h.toolbar).onClick(.output(.translate))
+    #expect(h.view.translating)
+    h.arrow(kVK_RightArrow)
+    #expect(!h.view.translating)
+    for _ in 0..<500 where !cancelled {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(cancelled)
+    try #require(h.toolbar).onClick(.output(.translate))
+    for _ in 0..<500 where calls < 2 {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(calls == 2)
+  }
+
+  // ⌥S 翻着的时候选区外误拖了一下、太小又退回原来的选区（E6 评审）：接着翻这个选区，不就此停下
+  @Test func tinyDragBackToTranslatingSelectionResumes() async throws {
+    let session = SelectionSession(mode: .capture)
+    session.autoTranslates = true
+    let h = Harness(session: session)
+    var calls = 0
+    h.view.translateHandler = { _, _ in
+      calls += 1
+      guard calls == 1 else { return .init(message: "第二次") }
+      try? await Task.sleep(for: .seconds(30))
+      return .init(message: "第一次")
+    }
+    h.makeSelection()
+    #expect(h.view.translating)
+    let translating = h.view.selection
+    h.drag(CGPoint(x: 400, y: 540), CGPoint(x: 400, y: 600))
+    #expect(h.view.selection == translating)
+    #expect(h.view.translating)
+    for _ in 0..<500 where calls < 2 {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(calls == 2)
+  }
+
   // 到字号下限也放不下的段（2026-11-08 拍板 B1–B4）：图不换，选区外出译文卡片（工具栏在下面就挂上面）；
   // 卡片里的字拿着焦点时按的键交还给遮罩；Esc 先收卡片、截图页还在；选区一动卡片也收
   @Test func leftoversGoToTheCard() async throws {

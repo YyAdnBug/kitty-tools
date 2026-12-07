@@ -374,6 +374,31 @@ struct AudioRecorderTests {
     #expect(AudioRecorder.dropsEscape(activated: 300, front: nil, own: 100))
   }
 
+  /// 临时 Esc 叠成一摞（第七轮体检 E14）：延时截图倒数中开了录音条，Esc 先给录音条；倒数结束只拿掉倒数自己那一个，
+  /// 录音条的还在。反过来先开录音条再倒数：倒数在上面先收，数完回到录音条。拿掉不在摞里的（早拿掉过的）什么都不动
+  @MainActor @Test func escapeStackOnlyDropsItsOwn() {
+    var pressed: [String] = []
+    var stack = HotKeyCenter.EscapeStack()
+    let countdown = stack.push(toWindows: false) { pressed.append("倒数") }
+    let audio = stack.push(toWindows: true) { pressed.append("录音条") }
+    stack.top?.handler()
+    stack.remove(countdown)
+    stack.top?.handler()
+    #expect(pressed == ["录音条", "录音条"])
+    #expect(stack.top?.toWindows == true)
+    stack.remove(countdown)
+    stack.remove(audio)
+    #expect(stack.top == nil)
+
+    let again = stack.push(toWindows: true) { pressed.append("录音条") }
+    let later = stack.push(toWindows: false) { pressed.append("倒数") }
+    #expect(again != later && again != audio)
+    stack.top?.handler()
+    stack.remove(later)
+    stack.top?.handler()
+    #expect(pressed.suffix(2) == ["倒数", "录音条"])
+  }
+
   /// 音轨导出（第 6 批）：读不出音轨（坏文件）返回 nil、mp4 原样留着；闪退恢复遇到打不开的 mp4 照旧留在原地说路径。
   /// 存盘名的扩展名跟着文件走（没能导出时是「录音 ….mp4」）
   @Test func extractAudioKeepsBrokenMP4() async throws {
