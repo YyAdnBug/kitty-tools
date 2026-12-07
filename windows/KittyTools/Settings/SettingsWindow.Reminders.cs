@@ -252,8 +252,11 @@ internal sealed partial class SettingsWindow
             });
         }
 
-        var title = new TextBox { Header = T("标题"), Text = draft.Title, PlaceholderText = T("如 喝水"), MaxLength = Reminders.MaxTitle };
-        var detail = new TextBox { Header = T("说明"), Text = draft.Detail ?? string.Empty, PlaceholderText = T("可不填"), MaxLength = Reminders.MaxDetail };
+        // 没改过的示例提醒显示翻好的，不动它就照存的中文留着（同状态屏的详情、mac：只翻显示）
+        var shownTitle = Reminders.DisplayTitle(draft);
+        var shownDetail = Reminders.DisplayDetail(draft) ?? string.Empty;
+        var title = new TextBox { Header = T("标题"), Text = shownTitle, PlaceholderText = T("如 喝水"), MaxLength = Reminders.MaxTitle };
+        var detail = new TextBox { Header = T("说明"), Text = shownDetail, PlaceholderText = T("可不填"), MaxLength = Reminders.MaxDetail };
 
         // 图标格子（同状态屏）：「无」+ 28 个表情 +「动画表情」（R107）+「系统表情」（PLAN-v16 E1）。
         var iconButtons = new List<(string Id, Button Button)>();
@@ -578,8 +581,17 @@ internal sealed partial class SettingsWindow
 
         void Refresh()
         {
-            draft.Title = title.Text;
-            draft.Detail = detail.Text.Length == 0 ? null : detail.Text;
+            if (title.Text != shownTitle)
+            {
+                draft.Title = shownTitle = title.Text;
+            }
+
+            if (detail.Text != shownDetail)
+            {
+                shownDetail = detail.Text;
+                draft.Detail = detail.Text.Length == 0 ? null : detail.Text;
+            }
+
             var repeat = ReminderRepeats.All[Math.Max(0, kind.SelectedIndex)];
             var next = draft.Schedule.Copy();
             next.Kind = repeat switch
@@ -663,9 +675,9 @@ internal sealed partial class SettingsWindow
                 saving.Title = lastTitle;
             }
 
-            var problem = named ? Reminders.Problem(saving, DateTime.UtcNow) : T("标题空着：先留着原来的「{0}」", lastTitle);
+            var problem = named ? Reminders.Problem(saving, DateTime.UtcNow) : T("标题空着：先留着原来的「{0}」", Reminders.DisplayTitle(saving));
             var statusTitle = saving.Alert == Reminder.Status ? presets.FirstOrDefault(preset => preset.Id == saving.StatusID) is { } chosen ? StatusPresets.DisplayTitle(chosen) : null : null;
-            headerTitle.Text = saving.Title;
+            headerTitle.Text = Reminders.DisplayTitle(saving);
             hint.Text = problem ?? Reminders.Summary(saving, DateTime.UtcNow, zone, statusTitle);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
             if (addButton is not null)

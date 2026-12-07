@@ -764,10 +764,10 @@ internal static class SettingsUi
     {
         var (label, color) = type switch
         {
-            "feat" => ("新增", Theme.Family.Translate),
-            "fix" => ("修复", Theme.Family.Shortcut),
-            "perf" => ("性能", Theme.Family.Launcher),
-            "ui" => ("界面", Theme.Family.Clipboard),
+            "feat" => (T("新增"), Theme.Family.Translate),
+            "fix" => (T("修复"), Theme.Family.Shortcut),
+            "perf" => (T("性能"), Theme.Family.Launcher),
+            "ui" => (T("界面"), Theme.Family.Clipboard),
             _ => (type ?? string.Empty, Theme.Family.General),
         };
         return new Border

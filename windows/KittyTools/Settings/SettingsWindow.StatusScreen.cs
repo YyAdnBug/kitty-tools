@@ -206,8 +206,11 @@ internal sealed partial class SettingsWindow
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var headerIcon = new ContentControl { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Center };
         var (headerTitle, hint) = AddDetailHeader(T("状态屏"), StatusPresets.DisplayTitle(stored), headerIcon);
-        var title = new TextBox { Header = T("标题"), Text = draft.Title, PlaceholderText = T("如 马上回来"), MaxLength = StatusPresets.MaxTitle };
-        var detail = new TextBox { Header = T("说明"), Text = draft.Detail ?? string.Empty, PlaceholderText = T("可不填"), MaxLength = StatusPresets.MaxDetail };
+        // 没改过的自带状态显示翻好的（英文界面里「马上回来」是 Be Right Back），不动它就照存的中文留着（同 mac：只翻显示）
+        var shownTitle = StatusPresets.DisplayTitle(draft);
+        var shownDetail = StatusPresets.DisplayDetail(draft) ?? string.Empty;
+        var title = new TextBox { Header = T("标题"), Text = shownTitle, PlaceholderText = T("如 马上回来"), MaxLength = StatusPresets.MaxTitle };
+        var detail = new TextBox { Header = T("说明"), Text = shownDetail, PlaceholderText = T("可不填"), MaxLength = StatusPresets.MaxDetail };
         var previewHost = new Border { HorizontalAlignment = HorizontalAlignment.Left };
         var styles = SettingsUi.Choice(T("样式"), StatusPresets.Styles.Select(StatusPresets.StyleTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.Styles, draft.Style)));
@@ -315,8 +318,17 @@ internal sealed partial class SettingsWindow
 
         void Refresh()
         {
-            draft.Title = title.Text;
-            draft.Detail = detail.Text.Length == 0 ? null : detail.Text;
+            if (title.Text != shownTitle)
+            {
+                draft.Title = shownTitle = title.Text;
+            }
+
+            if (detail.Text != shownDetail)
+            {
+                shownDetail = detail.Text;
+                draft.Detail = detail.Text.Length == 0 ? null : detail.Text;
+            }
+
             draft.Style = StatusPresets.Styles[Math.Max(0, styles.SelectedIndex)];
             draft.Power = StatusPresets.Powers[Math.Max(0, powers.SelectedIndex)];
             draft.AutoEndMinutes = StatusPresets.AutoEndChoices[Math.Max(0, ends.SelectedIndex)];
@@ -340,8 +352,8 @@ internal sealed partial class SettingsWindow
                 saving.Title = lastTitle;
             }
 
-            var problem = named ? StatusPresets.Problem(saving) : T("标题空着：先留着原来的「{0}」", lastTitle);
-            headerTitle.Text = saving.Title;
+            var problem = named ? StatusPresets.Problem(saving) : T("标题空着：先留着原来的「{0}」", StatusPresets.DisplayTitle(saving));
+            headerTitle.Text = StatusPresets.DisplayTitle(saving);
             hint.Text = problem ?? StatusPresets.Summary(saving);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
             if (!ready)

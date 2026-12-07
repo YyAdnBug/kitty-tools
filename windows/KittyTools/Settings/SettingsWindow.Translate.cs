@@ -19,7 +19,7 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    private const string FontSample = "SwiftUI 提供了声明 App 界面所需的视图、控件和布局结构。";
+    private static string FontSample => T("SwiftUI 提供了声明 App 界面所需的视图、控件和布局结构。");
 
     /// <summary>翻译页里推进去的服务详情（服务 id）；null = 列表。</summary>
     private string? _serviceDetail;

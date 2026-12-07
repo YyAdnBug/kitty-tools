@@ -64,9 +64,18 @@ public partial class App : Application
         if (Paths.IsTestProfile)
         {
             Core.L10n.Missing = key => Log.Info("l10n.missing " + key.Replace('\n', ' '));
+            // R169：读到的系统首选语言（GlobalizationPreferences，只有语言代码），和 设置 › 时间和语言 里的先后对一下
+            Log.Info($"app.system-languages {string.Join(",", SettingsService.SystemLanguages())}");
         }
 
         Log.Info($"app.language {(Core.L10n.IsEnglish ? "en" : "zh-Hans")} stored={stored}");
+        if (Paths.IsTestProfile && Core.L10n.IsEnglish)
+        {
+            // R168：第一次查英文时才建那张表（约 4800 条，Debug 下还要 JIT 那个很大的方法），量一下多久
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            _ = T("剪贴板");
+            Log.Info($"l10n.table-built ms={watch.ElapsedMilliseconds}");
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

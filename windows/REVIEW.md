@@ -673,7 +673,11 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 `Settings/SettingsWindow.cs`（构造、侧栏、`GroupHeader`、`AddFeatureToggle`、通用页主页和「功能」子页、`ThemePicker` / `AccentPicker`、`BuildGeneralBackup` 页头那一句、`Header` / 新的 `PageHeader` / `PageTitle`）；
 各页 `Header("页名")` 都换成了 `PageHeader("tag")`（`SettingsWindow.*.cs` 每个文件一行）。`SettingsSyncMap` / `SettingsSyncFields` / `HotKeyDefaults` 没动，`SettingsSyncTests` 条数不变。
 
-### R168（P1）查表和 mac 的译文 → 待核验（审查方写的、没编译）
+### R168（P1）查表和 mac 的译文 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（Windows 2026-12-07）**：编译没有因为全局 `using static Loc` 的 `T` 出错（泛型参数叫 `T` 的地方都没冲突）；`L10nTests` 15 个、全部 1440 条过；x64 / ARM64 AOT 零警告。
+先核对第 1 条：第一次查英文建表——Release AOT **0 ms**、Debug（要 JIT 那个约 470 KB 的方法）**60 ms**（测试档英文时日志 `l10n.table-built`，本节加的）。中文界面不建表；
+只有托盘的内存比同机 0.5.0 多 0.9 MB（新功能的，中文时不建表）。英文界面空闲 CPU 0 ms / 60 s。
 
 - **做了什么**：
   - `KittyTools.Core/L10n/L10n.cs`：`L10n`（`Start` / `Resolve` / `SystemIsEnglish` / `KeepChineseOnUpgrade` / `Normalize`、`Translate` / `Id` / `Format` / `Pick`、`List` / `Clauses`、`InEnglish` / `Has`、`Culture`、`Missing`）和 `Loc`（只有两个 `T` 重载）。
@@ -692,7 +696,10 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   5. `L10n.Culture`：英文时用 `CultureInfo.CurrentCulture`（是英文区域的话）否则 en-US；`EnglishCultureFollowsTheUserWhenEnglish` 改 `CurrentCulture` 再还原，确认 ICU 下 `en-GB` 名字对。
 - **要你们做**：`dotnet test` 全过（`L10nTests` 12 个 + 原有的中文断言一条不改都该过）；AOT x64 / ARM64 零警告；内存探针中文界面和以前比不该涨（表不建）；`KITTY_LANGUAGE=en` 启动后量一次空闲内存，涨了多少写进报告。
 
-### R169（P1）语言设置、升级保持中文、重新打开 → 待核验（审查方写的、没编译）
+### R169（P1）语言设置、升级保持中文、重新打开 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验读语言那一半**：`GlobalizationPreferences.Languages` 在无包 AOT 进程里读得到，测试档日志 `app.system-languages zh-Hans-CN`（本节加的），和 `Get-WinUserLanguageList` 一样（这台只装了简中，
+英语排前面的那种没法在这台试）；`KITTY_LANGUAGE=en` 起来是英文。设置 › 通用「语言」一行中英截图都出了。改了之后「现在重新打开」、升级保持中文：**待用户手测** 2650–2660。
 
 - **mac**：`Shell/InterfaceLanguage.swift`、`Settings/GeneralTab.swift` 的 `languageRow`、`AppDelegate+Startup.swift` 的「已更新到」（多语言第 0 批 `4d426108`）。
 - **做了什么**：
@@ -708,7 +715,11 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   3. `SettingsUi.Combo` 选了之后我们自己另挂的 `SelectionChanged` 和 Combo 自带的那个都触发（自带的是空的）。
 - **要你们做**：走 2650–2660；截 设置 › 通用「语言」一行（中文、改了要重开的样子、英文）推 `windows-shots` 的 `0.6.0-v37a/`。
 
-### R170（P2）外壳样板：托盘、提示、设置窗外框、通用页 → 待核验（审查方写的、没编译）
+### R170（P2）外壳样板：托盘、提示、设置窗外框、通用页 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：先核对第 1 条——**中文界面逐像素**：`--ui-snapshots` 和 PLAN-v37 之前那一版（`7a3b9b29` + 编译修正，同机同一套样例）逐张比，365 张里 45 张完全一样、
+别的只差光标 / 动画中途 / 时间这类几十个像素；差得多的只有通用页多的「语言」一行、剪贴板页并进来的 Win+V 一行（#66）、关于页更新日志的内容、主界面亚克力的噪点。
+第 2、3 条单测过。英文的侧栏、通用页、提示、带按钮的提示截图都出了（Release 测试档英文整套 367 张）。托盘菜单要手截：**待用户** 2661–2669。
 
 - **做了什么**（逐文件见 `PLAN-v37.md` §4 A4）：
   - `TrayMenu.cs` 全部的字；拼接的几处改成整句（「停止录屏 {0}」「暂停到 {0:H:mm}」……，英文写在 Shell 表），动作名 `T(DisplayName)`，「截图」「片段」用 mac 的显式键（Take Screenshot / Snippets）。
@@ -724,7 +735,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   3. `AddSubpageRow` 认子页（新功能标记）改成按翻过的子页名比（`SettingsIndex.SubpageTitle`），中文时和以前一样。
 - **要你们做**：走 2661–2669；英文界面截托盘菜单（手截）、设置窗侧栏 + 通用页（浅 / 深 / 高对比度）、一条带按钮的提示，推 `windows-shots` 的 `0.6.0-v37a/`。
 
-### R171（P3）单测和文档 → 待核验
+### R171（P3）单测和文档 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：单测全过；文档照实改了（本节提交）。
 
 - `KittyTools.Tests/L10nTests.cs` 12 个：中文是字面量、英文查表、整句和多处复数、`Pick` 的转义和嵌套（含 `{1}}` 这种格式项紧挨收尾的，审查方核表时抓到过、已修）、查不到报一次、坏模板不抛、跟随系统怎么认、升级保持中文、英文的 Culture、
   六张表的格式、五区不重复、源码里包了的字都有英文（也拦 `T($"…")`）。
@@ -745,7 +758,15 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 **共用大文件里 B 动了的地方**：`Settings/SettingsWindow.cs`（A 没做的各页：通用的同步 / 备份 / 高级、移除对话框、剪贴板、启动器、截图、录制、快捷键页、末尾的速查表入口 / 面板位置 / 面板大小；
 `AddPanelSizeCard` 的两个参数默认值改成 `null` + 方法里取字）、`App/HotKeyDefaults.cs`（只有 `RowTitle`）、`SettingsUi.cs`（分段按钮的读屏名一行）。`SettingsIndex`、`SettingsSyncMap`、`Settings.cs` 没动，`SettingsSyncTests` 条数不变。
 
-### R172（P1）设置窗各页的字 → 待核验（审查方写的、没编译）
+### R172（P1）设置窗各页的字 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（本节提交）**：英文整套截图里设置窗每一页、子页、「高级」都看了；再用 Windows 自带识字把 367 张英文截图里认得出汉字的行全列出来（514 行，绝大多数是 OCR 把英文认歪、
+样例数据、自检写死的中文样例、真装着的应用名），**找到三处、改了**：
+① 关于页更新日志每一条前的种类标签（新增 / 修复 / 性能 / 界面）没包 T（表里有 New / Fixed / Performance / UI，mac 也是本地化的）——`SettingsUi.TypeTag` 包上；
+② 设置 › 翻译 › 高级「译文字体」的预览句是 `const` 没包 T（表里有英文）——改成属性包上；
+③ 自带状态、示例提醒的详情页：页头和标题 / 说明框显示的是存的中文（「马上回来」「喝水」）——列表上已经翻了，详情页 `Refresh()` 又拿存的中文把页头盖掉，标题框也直接放存的。
+   照 mac `StatusPresetDetail`：框里放 `DisplayTitle` / `DisplayDetail`，只有改了才写回（不动就照存中文）；页头、「标题空着」那句也用显示用的。重拍后是 Be Right Back / Drink Water。
+先核对第 1–4 条都编过、单测过。导出导入、同步停下的橙字、数据库打不开的弹框：**待用户手测** 2670–2689。
 
 - **做了什么**：`Settings/SettingsWindow*.cs` 里 A 没做的页全部包了 `T(…)`（逐页见 PLAN-v37 §4b B1）；拼接的改成整句带参数（「导入 / 恢复不能撤销……」四种整句用 mac 的键、
   「从备份恢复 · {0}」「最近一份：{0} {1:HH:mm}，共 {2} 份」「{0}（找不到）」「主界面里的格子：{0}」「返回{0}」……）；并列的名字用 `L10n.List`、几句用 `L10n.Clauses`（同步状态那一行）。
@@ -760,7 +781,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   4. `HotKeyManager.FormatFor` 没设时照旧返回中文标记 `"未设置"`（`SettingsWindow` / `TranslateWindow` 拿它比）；显示的地方 `T("未设置")`（`SettingsUi.KeyCaps` 两样都认）。**C**：`TranslateWindow.cs:1200` 那个 `Text = "未设置"` 要包 `T`，比对的那句别动。
 - **要你们做**：编译（和 E 一起并之后）；`KITTY_LANGUAGE=en` 把设置窗每一页点一遍（2670–2680），中文界面逐页和以前比（2689）；截图推 `windows-shots` 的 `0.6.0-v37b/`。
 
-### R173（P2）速查表、快捷键页、录键报错 → 待核验（审查方写的、没编译）
+### R173（P2）速查表、快捷键页、录键报错 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：速查表英文截图（每一类）出了；`HotKeyRules` / `HotKeyConflicts` 在 Core 里调 T、中文断言照旧过。录一个撞键的组合看橙字：**待用户手测** 2681–2684。
 
 - **做了什么**：`ShortcutsSheet`：页名、组名、每一行的说明、带汉字的键（「Ctrl+单击」「空格」「右键」「未设置」）**存中文、显示时 T**（同 mac 的 LocalizedStringResource；C 的 `Filter` 拿中文原文 + 当前语言 + 英文去搜，B 没动 `Filter`）：
   组名 `T(group.Title)`、说明 `T(entry.Text)`、键帽 `Shown(key)`（带汉字的才查表）、截图键名跟着说明一起翻（D 的约定 `T(entry.Title)`）、全局动作显示用 `RowTitleShown`、搜索用 `SettingsDefaults.RowTitle`（中文原文）；
@@ -773,7 +796,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   英文界面里快捷键页的节名「Clipboard & Launcher」之类关掉一个功能后变成「{0} & {1}」两个功能名连起来。
 - **要你们做**：英文界面打开速查表（每一类点一遍，搜「copy」能搜到）、快捷键页录一个撞键的组合看橙字是英文（2681–2684）。
 
-### R174（P2）Storage、同步、导入导出、数据库打不开 → 待核验（审查方写的、没编译）
+### R174（P2）Storage、同步、导入导出、数据库打不开 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **编译、单测过**；英文的导出导入对话框、「导入前」备份名、同步停下的提示、数据库打不开的弹框：**待用户手测** 2685–2688。
 
 - **做了什么**：导出导入的对话框和结果提示、导入前的「会让……」提醒（`ImportReview.Warnings`）、备份清单的名字（`ImportReview.BackupTitle`：「{0:M 月 d 日}（{1}）」「导入前 · {0} {1:HH:mm}」）、
   每日备份另存失败的原因、`SettingsArchive.FailureText`；数据库打不开的弹框（`BackupPlan.Wording` 用 mac 的两种整句键、`Describe` 同备份名的写法；`Recovery` 的按钮和「还是打不开」）；
@@ -787,7 +812,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   3. 「数据打不开了」那段 Windows 中文写着「钥匙串」（从 mac 搬来的），中文没改；英文写的是 Credential Manager。要不要把中文也改成「凭据管理器」，主会话定。
 - **要你们做**：英文界面导出 → 导入一次（对话框、提示、「Before Import · …」备份名）、断网让同步停一次看橙字和提示（2685–2687）；数据库打不开的弹框用测试档造一次（把 `kitty.sqlite3` 换成乱码文件）看英文（2688）。
 
-### R175（P3）Core 的摘要和选项、单测、文档 → 待核验
+### R175（P3）Core 的摘要和选项、单测、文档 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：单测过；`SettingsIndexTests` 里「11月3日」那条照旧过。
 
 - `SettingsSummary` 余下的（截图历史、翻译历史、查词、脚本、便签边缘、应用别名）包了 `T`；`SettingsChoices` 三张选项表（自动清空、悬停时识别、英文单词发音）改成每次现取的属性（`Titles` / `Short`），`SettingsSummary.Lookup` 跟着不再自己 `T`。
 - `KittyTools.Tests/L10nSettingsTests.cs` 3 个：英文界面里 `Classify` 照样认出要你处理的两种、备份名和数据库弹框的日期（Oct 8 (Today)、5 days ago）、摘要和选项（单复数、切回中文马上是中文）。现有的中文断言一条没改。
@@ -804,7 +831,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 （`claude/win-v37e-notes-c08d3a`）；`SettingsWindow.SearchPages` 交给搜索的是 B 的 `SettingsDefaults.RowTitle`（B 那边改成照旧交中文，显示另用 `RowTitleShown`，`claude/win-v37b-settings-c88938`）。
 表里和 B、D 重复的键已经三边对过、各留一边（`d1779780`：C 删了 8 条留 D 的、1 条留 B 的）；C 用到的那几句在 D 的 Capture 表里，所以 **B、C、D、E 要一起并**。
 
-#### R176（P2）启动器的英文 → 待核验
+#### R176（P2）启动器的英文 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：`L10nPanelsTests` 过；英文启动器截图（空搜索、计算、汇率、kill、port、路径、Ctrl+K）出了。手测 2690–2697 待用户。
 
 - **做了什么**：`Launcher/` 全部给人看的字和 Core 里启动器用的（见 PLAN §4C C1）。要点：
   - 内置动作 `LauncherActions.Item` 走 `LauncherMatch.Localized`：标题按界面语言（「截图」用 `action.screenshot`、「片段」用 `settings.page.snippets`），「更新到 x」用 `display` 传；状态屏的状态是用户写的标题，不翻（`user: true`）。
@@ -825,7 +854,10 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   4. 中文界面的输出逐字不变（单测全是中文断言，一条没改）；`FileSearchHints.Status` 的「正常 · 已编入约 12 万项」改成整句 `T("{0} · 已编入约 {1}", …)` 拼出来，中文一样。
 - **要你们做**：编译、`dotnet test`（新的 `L10nPanelsTests` 9 个）；走 2690–2697。英文界面截启动器：空搜索、打「lock」「锁屏」、「100 usd to jpy」、「48 h to 天」、「kill」、「open 报告」的说明行、Ctrl+K。
 
-#### R177（P2）搜索中英都认（mac 拍板 D7）→ 待核验
+#### R177（P2）搜索中英都认（mac 拍板 D7）→ 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：`ActionsMatchBothLanguages`、`SearchFormsHoldBothLanguages`、`SettingsPagesMatchBothLanguages` 等过；英文界面里中文搜「主界面」照样搜到 Open Home（自检截图）。
+英文整套跑下来测试档日志里 `l10n.missing` 268 条全是单个搜索词（「咖啡因」「.git」「Chrome」…，R190 定的不补英文），没有一条是界面上的整句。手测 2698–2701 待用户。
 
 - **做了什么**：
   - Core `LauncherMatch.SearchTerms(title, chinese, english, aliases)`（照 mac `LauncherItem.searchTerms`）：显示的标题、中文原文和全拼、别名（中文别名连全拼）、英文都进 `Names`；`Initials` 取英文 / 英文别名的缩写和中文的拼音首字母。
@@ -841,7 +873,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
   `SettingsIndex.Rank` 每打一个字对全部行各查一次表（几百行 × 几个词，字典查找）：英文界面里打字不该觉得卡，卡了告诉审查方（改成像 mac 那样建一次缓存）。
 - **要你们做**：`L10nPanelsTests` 里 `ActionsMatchBothLanguages`、`SearchFormsHoldBothLanguages`、`UserTitlesStayAsTheyAre`、`SettingsPagesMatchBothLanguages`、`SettingsRowsMatchBothLanguages` 过；走 2698–2701。
 
-#### R178（P2）剪贴板的英文 → 待核验
+#### R178（P2）剪贴板的英文 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：英文剪贴板截图（空、筛选标签、Ctrl+K、多选、清空确认卡、新建片段、放大预览）出了，中文那份和之前逐张比只差几个像素。手测 2702–2705 待用户。
 
 - **做了什么**：`Clipboard/` 全部（PLAN §4C C3）。日期：`ClipRowView.Relative` / `DateLabel`、`ClipLensView.ExactTime` 写成格式项（中文和以前一样，英文 `{0:MMM d}`、`{0:MMMM d}`、`{0:t}`）；
   `ClipDialogHost.PlaceholderHelp` 从 `const` 改成属性（一整句一个键，只有 Windows 有这种写法，英文照 mac 那句的说法）；`ClipDialogHost.Open` 的 `saveText` 默认值改成 `null`（默认值只能是常量）；
@@ -849,7 +883,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 - **Windows 那边要先核对的**：`ClipboardPanel.xaml` 去掉了 `Content="清除搜索和筛选"`，构造函数 `InitializeComponent()` 之后设；`ClipEntry.SourceTitle` 是只读属性（如果哪里序列化 `ClipEntry` 的全部属性，确认不会多写一列——看着是手写列）。
 - **要你们做**：走 2702–2705；英文界面截剪贴板：空、有筛选标签、Ctrl+K、多选、清空普通历史的确认卡、新建片段、管理收藏夹、放大预览（中文界面和改之前逐张比）。
 
-#### R179（P2）翻译、主界面、托盘提示、共用部件的英文 → 待核验
+#### R179（P2）翻译、主界面、托盘提示、共用部件的英文 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：英文翻译浮窗（空、翻译中、完成、错误卡、折叠、历史、⋯ 菜单）、主界面截图出了。手测 2706–2709 待用户。
 
 - **做了什么**：PLAN §4C C4。要点：
   - `TranslateKinds.DisplayName(stored)`：存的名字是内置服务的中文默认名才翻（卡片、读屏、翻译历史导出的「服务」列）；`TranslateCardView.DisplayName` 先去掉「（免费）」再翻（「Zhipu GLM」）。**设置 › 翻译的服务列表、详情页标题还直接用 `service.Name`（B 的文件），要换成 `TranslateKinds.DisplayName`**。
@@ -871,7 +907,9 @@ A 的分支 `claude/win-v37a-i18n-e69756`（起点 `claude/win-align-fc540b` `7a
 `--scan KittyTools/Screenshot KittyTools/Recording` 剩下没包的只有自检用的示例文字（`标注 5b`、`电话 138 0013 8000`、`Kitty Tools 录屏测试图案`、RecordingProbe 的 report.md……）、排版量字用的 `Ag国`、日志和给开发者看的异常，收尾的漏网检查要把它们放进白名单。
 D 没动共用大文件（`Settings*`、`SettingsIndex`、`HotKeyDefaults`、`TrayMenu`、`Feature`……）。
 
-### R180（P1）截图框选遮罩和截图的 Core → 待核验（审查方写的、没编译）
+### R180（P1）截图框选遮罩和截图的 Core → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：英文截图框选（工具栏、样式托盘 Outline / Filled、尺寸胶囊）、录屏模式的框选截图出了；中文那份和之前比只差几个像素。手测 2710–2717 待用户。
 
 - **做了什么**：
   - `SelectionOverlayWindow*.cs`（七个）：窗口标题、工具栏和 ▾ 菜单、悬停提示（带键的用 mac 显式键 `shot.keyTip`「{0}（{1}）」）、样式托盘（色名 `T("{0}色", T(色))`、粗细 / 选项 / 字号、吸管、自动打码）、尺寸胶囊和比例菜单、
@@ -889,7 +927,9 @@ D 没动共用大文件（`Settings*`、`SettingsIndex`、`HotKeyDefaults`、`Tr
   4. `AnnotationKinds.WeightTitles(kind).Select(title => T(title)).ToArray()`：`T` 在 lambda 里是 `Loc.T`（没有泛型参数叫 T 的地方）。
 - **要你们做**：`KITTY_LANGUAGE=en` 走 2710–2717；中文截图逐张和上一版比（只该变提示条那一个空格）；英文截框选（有选区、没选区、认元素、录屏模式）、样式托盘（文字 / 打码）、尺寸胶囊，推 `windows-shots` 的 `0.6.0-v37d/`。
 
-### R181（P2）截图历史、钉图、长截图、长图标注、角落卡、晾衣绳 → 待核验（审查方写的、没编译）
+### R181（P2）截图历史、钉图、长截图、长图标注、角落卡、晾衣绳 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：英文截图历史、角落卡截图出了；钉图右键、长截图面板、长图标注、晾衣绳要上机：**待用户手测** 2718–2724。
 
 - **做了什么**：`ShotHistoryWindow`（筛选按下标认、字只管显示；右边操作和右键菜单、两个确认框、多选、各种提示）、`LongAnnotateWindow`（工具栏、样式行、提示行一段一段、出图 / 存回 / 识字的提示）、
   `PinWindow`（右键菜单、选字后的菜单、透明度、钉不上的原因）、`ScreenshotCard`（角落卡的钮和右键）、`ScreenshotSession`（截不成、上次区域、长截图、识字、截图翻译的提示；切录屏不成的四个原因；`SpanRefusal` const → 属性）、
@@ -901,7 +941,9 @@ D 没动共用大文件（`Settings*`、`SettingsIndex`、`HotKeyDefaults`、`Tr
   3. 截图历史导出用的临时文件名 `{ShotHistoryRules.Title(kind)} {日期}` 跟着语言变：同一条换了语言会另写一份（旧的那份启动时清），不影响拖出去的结果。
 - **要你们做**：走 2718–2724；英文截截图历史（网格、空状态、右边一列、多选、删除确认）、钉图右键、角落卡右键、长截图面板、长图标注，推 `windows-shots` 的 `0.6.0-v37d/`。
 
-### R182（P2）录屏、录音、录制条、转 GIF、压缩 → 待核验（审查方写的、没编译）
+### R182（P2）录屏、录音、录制条、转 GIF、压缩 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：英文录制条（录屏的 Freeform）、录音待录条截图出了。录着、暂停、倒数：**待用户手测** 2725–2729。
 
 - **做了什么**：`RecordingHud` / `AudioHud`（钮、读屏名、来源图标的「在录 / 不录 / 断了」、倒数）、`RecordingHost` / `AudioHost` / `RecordingCountdown`（开始、停止、放弃、保存、停在半路的提示）、`GifService` / `CompressionService`（进度和结果）、
   `AudioCaptureSet`（两路声音的备注，几句并一句改用 `L10n.Clauses`；`MicrophoneFallbackText` const → 属性）、`WgcRecorder` / `GdiMp4Recorder` / `AacAudioWriter` / `AudioRecorder` / `WasaCapture`（录制线程交上来、显示在「没能开始录屏 / 录音」下面的出错原因）。
@@ -913,7 +955,9 @@ D 没动共用大文件（`Settings*`、`SettingsIndex`、`HotKeyDefaults`、`Tr
   2. `T("{0:F1} MB（原来的 {1}%）· {2}", …)`、`T("…（0x{0:X8}）", ex.HResult)`：格式项写在键里，中文输出和原来的插值一样。
 - **要你们做**：走 2725–2729；英文截录制条（录着、暂停、断了一路）、录音控制条（待录、录着）、倒数，推 `windows-shots` 的 `0.6.0-v37d/`。
 
-### R183（P3）和别的区的约定、没做的 → 待核验
+### R183（P3）和别的区的约定、没做的 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：`L10nTests` 全过。
 
 - **给 B**：设置 › 快捷键「截图时」两组（`SettingsWindow.ShotKeys.cs`）和速查表（`ShortcutsSheet.cs`）显示 `entry.Title` 时要写 `T(entry.Title)`（D 没动这两个文件）；`ShotKeys.Problem` 已经在 Core 里包好了，`GlobalBindings()` 传进来的名字原样放进句子。
 - **别的区也用到、D 已经写了英文的键**（并的时候别再写一条，五区不许重复）：`剪贴板被别的程序占着`、`剪贴板被别的程序占着，稍后再试`、`{0:M 月 d 日}`、`{0:yyyy 年 M 月 d 日}`、`已复制识别的文字`、`没能打开`、`没能拷贝`、`移到回收站`、`已移到回收站`、`没能移到回收站`、`没有权限`、`未知原因`、
@@ -935,7 +979,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 （**E 单独并进来时 `WrappedSourceStringsHaveEnglish` 会报这几个没英文，C、D 一起并就好**）；「这个程序」E 改用显式键 `appShortcuts.thisApp`。C 和 D 之间还有几个重复，由它们自己定。显式键 E 新起的：`notes.when.today` / `yesterday`、`time.hourMinute`（`{0:H:mm}` → `{0:t}`，别的区要「几点几分跟界面语言」可以直接用）、
 `reminders.chime.<名>`（14 个）、`bluetoothSnooze.moment`、`statusEmoji.currentTab` / `chosen`。
 
-### R184（P2）便签的英文 → 待核验（审查方写的、没编译）
+### R184（P2）便签的英文 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：编译、单测过；英文便签设置页截图出了。快速记一条、全部便签、那叠、编辑器右键：**待用户手测** 2730–2734。
 
 - **做了什么**：`KittyTools/Notes/` 和 `KittyTools.Core/Notes/` 界面上的字包进 `T(…)`。拼接的改成整句（窗口标题「{0} 便签」、读屏名「{0}（浮在屏幕上）」、「「{0}」写不进去（{1}）」、移动 / 删除 / 归档几条的计数句）；
   `NotesWindowRules` 的操作名、`Note.Untitled`、`NoteImages.Placeholder`、`NotePaper.OtherColorTitle`、`NoteMarkdownFiles.SingleExportTitle`、`ReminderPhrase.DefaultTitle` 这类从 `const` 改成属性（grep 过：没有用在 `case`、特性、`const` 里）；
@@ -948,7 +994,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   3. `NoteSheetView.TabName` 默认值 `() => T("关闭便签")`（lambda 里调，不是常量默认值）。
 - **要你们做**：编译、单测；`KITTY_LANGUAGE=en` 走 2730–2734，截快速记一条、全部便签（列表 / 便签墙 / 最近删除）、那叠展开、编辑器右键菜单，推 `windows-shots` 的 `0.6.0-v37e/`。
 
-### R185（P2）提醒的英文，示例提醒显示时翻 → 待核验（审查方写的、没编译）
+### R185（P2）提醒的英文，示例提醒显示时翻 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（本节提交）**：示例提醒列表上翻了，**详情页没翻**（见 R172 ③，改了），重拍后详情是 Drink Water。全屏 / 底部提醒、倒数胶囊：**待用户手测** 2735–2739。
 
 - **mac**：多语言第 8a 批 `f6a3f7e8`（`Reminder.exampleTitle` / `displayTitle` / `isPristine`、摘要的 `reminders.*` 显式键）。
 - **做了什么**：
@@ -966,7 +1014,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   3. `Speech.Speak(text, null)`：英文系统上用默认的英文声音念英文标题；中文系统上英文界面念中文标题会用默认声音——没测，念得怪的话改成按标题里有没有汉字挑。
 - **要你们做**：走 2735–2739；截设置 › 提醒 列表（示例三条）、全屏提醒、底部提醒、倒数胶囊。
 
-### R186（P2）状态屏的英文，自带状态显示时翻 → 待核验（审查方写的、没编译）
+### R186（P2）状态屏的英文，自带状态显示时翻 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（本节提交）**：`StatusScreenTests`、`EmojiPackTests` 过；自带状态列表上翻了，**详情页没翻**（R172 ③，改了）。四个状态各进一次的样子（英文）：**待用户手测** 2740–2743。
 
 - **mac**：`StatusPreset.builtInTitle` / `displayTitle` / `spellings` / `isPristine`、`StatusScreen.span` / `clock` / `footer` / `summary` 的 `statusScreen.*` 显式键（第 8a 批）。
 - **做了什么**：`StatusPresets.BuiltInTitle` / `BuiltInDetail` / `Spellings` / `DisplayTitle` / `DisplayDetail` / `Displayed`（拷一份、标题说明换成显示的）。`StatusScreenHost.Enter` 一进来就换成 `Displayed`（告示、读屏、播报都用它），
@@ -977,7 +1027,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - **Windows 那边要先核对的**：`StatusScreenTests`、`EmojiPackTests` 照旧过；`StatusPresets.Displayed` 拷出来的那份进了 `StatusScreenHost`，之后有没有拿它的 `Title` 跟存着的列表比（审查方 grep 过没有：存「上次进入」只用 Id）。
 - **要你们做**：走 2740–2743；截选状态的面板、四个自带状态各进一次的样子（英文）。
 
-### R187（P2）插件四个和全部插件页的英文 → 待核验（审查方写的、没编译）
+### R187（P2）插件四个和全部插件页的英文 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：`fixed (char* reason = T(...))` 编过；四个插件页、全部插件页英文截图出了。手测 2744–2746 待用户。
 
 - **mac**：第 10 批 `4e69ac00`（插件）、`KeepAwakePlan.swift` 的 `keepAwake.*` 显式键、`BluetoothSnoozeTab.history`。
 - **做了什么**：保持唤醒、睡眠关蓝牙、平滑滚动、App 快捷键的功能本身（提示、面板、启动器条目）和设置页；全部插件页（`BuildPluginsPage`，卡片说明改成一句「{0}\n授权　{1}\n后台　{2}」）、移除插件那一行；`Feature.PluginFacts` 的授权 / 后台两句。
@@ -986,7 +1038,10 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - **Windows 那边要先核对的**：`fixed (char* reason = T("Kitty Tools：保持唤醒"))`——`fixed` 对一个方法返回的 string 照样能钉（不是字面量也行）；`KeepAwakeTests`、`BluetoothSnoozeTests`、`ScrollSmoothingTests` 照旧过。
 - **要你们做**：走 2744–2746；截四个插件页、全部插件页（英文）。
 
-### R188（P2）资源管理器右键的英文，注册表跟语言 → 待核验（审查方写的、没编译）
+### R188（P2）资源管理器右键的英文，注册表跟语言 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：`ExplorerMenuTests` 过；`--platform-probe` 在 `KITTY_LANGUAGE=en` 下添加插件，注册表里 `02copyPath` 的 `MUIVerb` 是 Copy Path（其余 Copy Name、Copy Text from Image、
+Move To…、Compress As、Extract Here… 都是英文）。资源管理器里右键看：**待用户手测** 2747–2748。
 
 - **mac**：第 8b 批（访达右键跟语言、新建文件的名字跟建的那一刻的语言）。
 - **做了什么**：`ExplorerMenuRules.Layout` 里的 MUIVerb 包 T，写注册表时就是当前语言；**换语言要重新打开，重新打开后第一次 `Apply` 时 `_written` 是 null，照样整个重写**，不用另外接线（`ExplorerMenuHost` 文件头写了）。
@@ -995,7 +1050,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - **Windows 那边要先核对的**：`ExplorerMenuTests` 照旧过（`CopiedDetail(…, "路径")`、`TransferReport` 的中文断言没改）；切成英文重开后 `HKCU\Software\Classes\*\shell\<verb>\shell\02copyPath` 的 `MUIVerb` 是 Copy Path。
 - **要你们做**：走 2747–2748；截英文的右键菜单（Win10、Win11「显示更多选项」里）。
 
-### R189（P2）关于、欢迎引导、启动前的提示、更新日志中英两份 → 待核验（审查方写的、没编译）
+### R189（P2）关于、欢迎引导、启动前的提示、更新日志中英两份 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验（本节提交）**：`ChangelogRulesTests` 过；英文关于页读 `summaryEn` / `textEn`（0.6.0 那条 39 项都有英文）——种类标签原来是中文，改了（R172 ①）。手测 2749 待用户。
 
 - **mac**：第 9 批 `b8a4609e`（更新日志中英两份：`summaryEn`、`textEn`）、第 2 批 `bcb064a8`（引导、关于）。
 - **做了什么**：
@@ -1006,7 +1063,10 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - **Windows 那边要先核对的**：`ChangelogRulesTests`（读屏名）照旧过；`UpdateTests` 里拿 changelog.json 做替换的那条不看内容；`build-release.ps1` 读出来的发布说明照旧是中文；`SettingsService.SystemLanguages()` 在 `Log.Initialize` 之前调（读不出时 `Log.Warn`：审查方看过 `Log.Write`，没初始化时直接返回、不抛）；Win10 1909 这种太老的系统上 `GlobalizationPreferences` 能用（1507 就有）。
 - **要你们做**：走 2749；截关于页（英文，展开一版）。
 
-### R190（P2）漏网检查 `SourceStringsHaveEnglish` 和不翻的白名单 → 待核验（审查方写的、没编译）
+### R190（P2）漏网检查 `SourceStringsHaveEnglish` 和不翻的白名单 → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：Windows 上 `SourceStringsHaveEnglish` 第一次跑报了 #66 / #68 分支带进来的 6 句（那两个分支比 v37 早，没包 T）——包上、写了英文（`4a5f737c`），之后全过；
+CRLF 没影响。这台上跑 `tools/l10n-mac.py --leaks` 也是没有输出。新加的 `App/PlatformProbe.cs` 进了整个文件放过的单子（自检）。
 
 - **mac**：第 9 批 `LocalizationTests.sourceStringsAreInCatalog` / `literalScanner` / `notTranslated`。
 - **做了什么**（`KittyTools.Tests/L10nTests.cs`，现有断言没改，多了 3 个测试）：
@@ -1033,7 +1093,9 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
   3. 自检探针和 `Schema.cs` 整个文件放过；`HotKeyBlocker.RunProbe`、`ShellRuntime` 里 `--notice` / `--notice-buttons` / `--notice-error` / `--seed-snippet` 这几个调试开关摆的样子不翻（逐条列）。
   4. 只进日志 / 异常的原因（`UpdateFlow`、`UpdateInstaller`、`UpdateReleases`、`StatusScreenPanel` 的压暗层、`WasaCapture` 的采样位数、`SettingsArchive` 的时间写法、`PathData`）不翻：界面上另有整句。
 
-### R191（P2）漏网的界面字包上 T → 待核验（审查方写的、没编译）
+### R191（P2）漏网的界面字包上 T → 已核验（Windows 2026-12-07；上机那一半待用户）
+
+→ **已核验**：列的现有中文断言都照旧过。表里有英文、却没包 T 的（单测查不出）靠英文截图找到两处，见 R172 ①②。
 
 - **做了什么**（`4d2c977a`；英文写进各区的表：Shell 38 条、Panels 5、Settings 5、Notes 1，先照 mac 表里同义的说法）：
   - **自动更新**：`AutoUpdater` 的进度、取消、失败几句（「没能更新到 " + version」改成 `T("没能更新到 {0}", version)`）、托盘那一项的「正在下载 N%」；
