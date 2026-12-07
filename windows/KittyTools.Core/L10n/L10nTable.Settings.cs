@@ -106,6 +106,13 @@ public static partial class L10nTable
         ("可能还有程序占用着文件。请手动删除：{0}", "A program may still be using some files. Delete it manually: {0}"),
 
         // 设置窗：剪贴板、启动器、录制的麦克风、截图、录制、快捷键页
+        // 用 Win+V 打开剪贴板、快捷键设成 Ctrl+空格时的提醒（issue #66，Windows 独有）
+        ("中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样",
+            "Chinese input methods often use Ctrl+Space to switch modes; once it’s set here, that switch stops working, and so does Ctrl+Space completion in code editors"),
+        ("用 Win+V 打开剪贴板", "Open the Clipboard with Win+V"),
+        ("按 Win+V 打开这里的剪贴板，不再弹系统自带的", "Win+V opens this clipboard instead of the one built into Windows"),
+        ("以管理员身份运行的窗口里按 Win+V，打开的还是系统的。系统自带的剪贴板历史照样在后台记，用不着可以在 Windows 设置 › 系统 › 剪贴板 里关掉。",
+            "In windows running as administrator, Win+V still opens the Windows clipboard. Windows keeps recording its own clipboard history in the background; if you don’t need it, turn it off in Settings › System › Clipboard."),
         ("剪贴板数据库打不开，这一页暂时用不了。看看数据目录里的 kitty.sqlite3 是不是被占着。",
             "The clipboard database can’t be opened, so this page is unavailable for now. Check whether kitty.sqlite3 in the data folder is in use."),
         ("1 天", "1 Day"),

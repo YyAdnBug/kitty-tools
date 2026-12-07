@@ -136,7 +136,7 @@ public static class HotKeyRules
         }
 
         return virtualKey == VkSpace && modifiers == HotKeyModifiers.Control
-            ? "中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样"
+            ? T("中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样")
             : null;
     }
 

@@ -260,7 +260,7 @@ public static class HomeLayout
     }
 
     /// <summary>算换行的字（mac Character.isNewline）。</summary>
-    private static readonly char[] LineBreaks = { '\n', '\r', '\v', '\f', '\u0085', ' ', ' ' };
+    private static readonly char[] LineBreaks = { '\n', '\r', '\v', '\f', '\u0085', '\u2028', '\u2029' };
 
     /// <summary>藏掉的写回去的字：按编号排好（同步按字节比，别每次换个排法）。</summary>
     public static string HiddenText(IEnumerable<string> hidden) => string.Join("\n", hidden.OrderBy(id => id, StringComparer.Ordinal));

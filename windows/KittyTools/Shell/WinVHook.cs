@@ -1,6 +1,6 @@
 // 用 Win+V 打开剪贴板（issue #66；设置 › 剪贴板「用 Win+V 打开剪贴板」，默认关，Windows 独有）。
 // Win+V 归系统自带的剪贴板历史，RegisterHotKey 注册不上，只能用 WH_KEYBOARD_LL 低级钩子在系统之前把这一下吞掉；哪一下吞看 Core 的 WinVKey。
-// 吞了 V 之后敲一下没分配的 vkE8（Paster.TapUnassigned）：不然松开 Win 时系统当成「单按了 Win」弹开始菜单。
+// 吞了 V 之后敲一下没分配的 vkE8（Keyboard.TapUnassigned）：不然松开 Win 时系统当成「单按了 Win」弹开始菜单。
 // 起停由 HotKeyManager 管（同连按两下的监听）：设置开着、剪贴板功能开着、前台不在停用名单里、没在截图 / 录快捷键 / 状态屏时才装着。
 // 钩子跑在单独线程的消息循环上（同 EscapeKeyWatch），回调只算一下、往 UI 线程投动作，UI 线程忙时不会因为超时被系统摘掉。
 // 管理员身份运行的窗口在前台时，低级钩子收不到它的按键（UIPI），Win+V 还是系统的（设置那一行的 ⓘ 写着）。
@@ -101,7 +101,7 @@ internal static unsafe class WinVHook
         {
             if (message.Hwnd == IntPtr.Zero && message.Message == WmTapMask)
             {
-                Paster.TapUnassigned();
+                Keyboard.TapUnassigned();
                 continue;
             }
 

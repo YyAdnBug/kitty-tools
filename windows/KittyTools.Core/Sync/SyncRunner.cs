@@ -541,7 +541,14 @@ public sealed class SyncRunner(
         {
             var before = local.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
             var present = after.Select(note => note.Id).ToHashSet(StringComparer.Ordinal);
-            if (round.Merges.Values.SelectMany(merge => merge.Copies).Select(copy => copy.Id)
+            // 别的电脑先合出冲突、另存好传过来的那一版：它发来的版本钟已经盖过本机这条，这里合不出冲突，本机这条是被直接换掉的，
+            // 同样说一次（mac 只在合出冲突的那台说，MAC-DIFF）。认法：这一轮换掉的本机那几条里，有一条按它的内容推出来的编号就是它
+            var replaced = round.Merges.Keys.Where(before.Contains).ToList();
+            var arrived = after
+                .Where(note => note.DeletedAt is not null && !before.Contains(note.Id) && replaced.Count > 0)
+                .Where(note => replaced.Any(id => NoteSync.CopyId(id, NoteSync.ContentHash(note)) == note.Id))
+                .Select(note => note.Id);
+            if (round.Merges.Values.SelectMany(merge => merge.Copies).Select(copy => copy.Id).Concat(arrived)
                     .FirstOrDefault(id => !before.Contains(id) && present.Contains(id)) is { } first)
             {
                 copied(first);

@@ -52,8 +52,8 @@ internal sealed partial class HomePanel
     private string? _detailNotice;
 
     private CancellationTokenSource? _detailRun;
-    private DispatcherQueueTimer? _armTimer;
-    private DispatcherQueueTimer? _noticeTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _armTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _noticeTimer;
 
     private int DetailRowCount => _detail == HomeDetailKind.Ports ? _listeners.Count : _addresses.Count;
 
@@ -331,7 +331,7 @@ internal sealed partial class HomePanel
         Render();
     }
 
-    private DispatcherQueueTimer OneShot(int milliseconds, Action tick)
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer OneShot(int milliseconds, Action tick)
     {
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(milliseconds);

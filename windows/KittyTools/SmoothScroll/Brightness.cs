@@ -187,7 +187,8 @@ internal static unsafe partial class Brightness
 
     private static int? ReadWmi()
     {
-        if (Services() is not { } services)
+        var services = Services();
+        if (services == null)
         {
             return null;
         }
@@ -217,7 +218,8 @@ internal static unsafe partial class Brightness
 
     private static bool WriteWmi(byte level)
     {
-        if (Services() is not { } services)
+        var services = Services();
+        if (services == null)
         {
             return false;
         }

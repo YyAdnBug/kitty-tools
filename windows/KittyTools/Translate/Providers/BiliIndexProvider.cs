@@ -6,6 +6,7 @@
 // </think>（mac 实测），StreamingText 去不掉；哪天不认这个参数报 400 就照常报错，不退到不关思考那一档出脏字。
 using System.Text.Json.Nodes;
 using KittyTools.Core;
+using KittyTools.Infrastructure;
 
 namespace KittyTools;
 

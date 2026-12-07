@@ -326,7 +326,7 @@ internal sealed unsafe partial class StatusScreenPanel
     /// <summary>进入时读一遍（mac Island.announce）。</summary>
     public void Announce(string text)
     {
-        var element = (FrameworkElement?)_surfaceRoot ?? _plateContent ?? _clear?.Root;
+        var element = (FrameworkElement?)_surfaceRoot ?? (FrameworkElement?)_plateContent ?? _clear?.Root;
         if (element is null)
         {
             return;

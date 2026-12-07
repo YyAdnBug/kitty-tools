@@ -36,7 +36,7 @@ internal static class ShareSheet
         try
         {
             Disarm();
-            TypedEventHandler<DataTransferManager, DataRequestedEventArgs> handler = (_, args) =>
+            TypedEventHandler<DataTransferManager, DataRequestedEventArgs> handler = (sender, args) =>
             {
                 Disarm();
                 _ = FillAsync(args.Request, paths);
@@ -98,8 +98,8 @@ internal static class ShareSheet
             try
             {
                 var iid = ManagerIid;
-                void* result = null;
-                interop->GetForWindow(new HWND(hwnd), &iid, &result).ThrowOnFailure();
+                // CsWin32 把这个接口生成成出错就抛异常、[retval] 当返回值的写法
+                var result = interop->GetForWindow(new HWND(hwnd), &iid);
                 DataTransferManager manager;
                 try
                 {
@@ -112,7 +112,7 @@ internal static class ShareSheet
 
                 manager.DataRequested += handler;
                 _armed = (manager, handler);
-                interop->ShowShareUIForWindow(new HWND(hwnd)).ThrowOnFailure();
+                interop->ShowShareUIForWindow(new HWND(hwnd));
             }
             finally
             {

@@ -172,7 +172,7 @@ internal sealed partial class SettingsWindow
     /// 「自动下载动画表情」的说明（R107，mac EmojiPackToggle.footnote）：照 mac 设置改版 S5 放在那一行的 ⓘ 里（R166，原来写在节的说明里）。
     /// 一个多大照 release emoji-pack-1-win 实际的平均。
     /// </summary>
-    private const string EmojiPackFootnote =
+    private static string EmojiPackFootnote =>
         T("在「动画表情」里挑的，第一次用到时从 Kitty Tools 在 GitHub 上的发布页下载那个动画（一个约 0.5 MB，不带任何个人信息），存在这台电脑上、最多 50 MB；没下好、没联网时先显示系统表情，已经下好的照样动。");
 
     /// <summary>「自动下载动画表情」那一行（R107，mac EmojiPackToggle；状态屏页「动画」、提醒页「图标」两处是同一个设置）。</summary>

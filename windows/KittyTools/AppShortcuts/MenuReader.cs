@@ -25,7 +25,7 @@ using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace KittyTools;
 
-internal static unsafe partial class MenuReader
+internal static partial class MenuReader
 {
     /// <summary>整次读的上限（毫秒，同 mac budget 1 秒）。</summary>
     public const int BudgetMs = 1000;
@@ -64,16 +64,16 @@ internal static unsafe partial class MenuReader
     public sealed record Result(MenuReading Reading, string AppName, string? ExePath, byte[]? Icon);
 
     /// <summary>hwnd 所在的顶层窗口（菜单挂在它上面）。</summary>
-    public static IntPtr RootOf(IntPtr hwnd)
+    public static unsafe IntPtr RootOf(IntPtr hwnd)
     {
         var root = PInvoke.GetAncestor(new HWND((void*)hwnd), GET_ANCESTOR_FLAGS.GA_ROOT);
         return root == default ? hwnd : (IntPtr)root.Value;
     }
 
     /// <summary>窗口所属进程的 exe 完整路径；取不到 null。</summary>
-    public static string? ExeOf(IntPtr window) => ClipboardFormats.ProcessImage(Foreground.PidOf(new HWND((void*)window)));
+    public static unsafe string? ExeOf(IntPtr window) => ClipboardFormats.ProcessImage(Foreground.PidOf(new HWND((void*)window)));
 
-    private static bool IsWindow(IntPtr window) => PInvoke.IsWindow(new HWND((void*)window));
+    private static unsafe bool IsWindow(IntPtr window) => PInvoke.IsWindow(new HWND((void*)window));
 
     /// <summary>
     /// 读 hwnd 那扇窗口（取它的顶层窗口）的菜单。includesPlain：没有快捷键的项也收（启动器搜菜单项）；App 快捷键的面板只要有快捷键的。
@@ -143,7 +143,7 @@ internal static unsafe partial class MenuReader
     // ---- 经典菜单
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MenuItemInfo
+    private unsafe struct MenuItemInfo
     {
         public uint Size;
         public uint Mask;
@@ -160,7 +160,7 @@ internal static unsafe partial class MenuReader
     }
 
     /// <summary>菜单里第 index 项：文字、子菜单、命令号、灰没灰；分隔线、读不出的给 null。</summary>
-    private static (string Text, IntPtr SubMenu, uint Id, bool Disabled)? MenuItem(IntPtr menu, int index)
+    private static unsafe (string Text, IntPtr SubMenu, uint Id, bool Disabled)? MenuItem(IntPtr menu, int index)
     {
         var info = new MenuItemInfo
         {
@@ -193,7 +193,7 @@ internal static unsafe partial class MenuReader
         return (text, info.SubMenu, info.Id, (info.State & MfsDisabled) != 0);
     }
 
-    private static (List<MenuShortcut> Items, bool HasBar) ReadClassic(IntPtr window, bool includesPlain)
+    private static unsafe (List<MenuShortcut> Items, bool HasBar) ReadClassic(IntPtr window, bool includesPlain)
     {
         var bar = GetMenu(window);
         var items = new List<MenuShortcut>();
@@ -256,16 +256,16 @@ internal static unsafe partial class MenuReader
     private sealed record AutomationRead(List<MenuShortcut> Items, bool Finished, bool SawItems);
 
     /// <summary>窗口的类名（认浏览器、任务栏、桌面）。</summary>
-    public static string ClassOf(IntPtr window)
+    public static unsafe string ClassOf(IntPtr window)
     {
         var buffer = stackalloc char[64];
         var length = PInvoke.GetClassName(new HWND((void*)window), buffer, 64);
         return new string(buffer, 0, Math.Max(0, length));
     }
 
-    private static bool IsBrowser(IntPtr window) => BrowserClasses.Contains(ClassOf(window));
+    private static unsafe bool IsBrowser(IntPtr window) => BrowserClasses.Contains(ClassOf(window));
 
-    private static string Text(BSTR value)
+    private static unsafe string Text(BSTR value)
     {
         try
         {
@@ -278,7 +278,7 @@ internal static unsafe partial class MenuReader
     }
 
     /// <summary>在线程池线程上读（同步）：找到第一个菜单栏、读它下面已经建好的菜单项。读不出、超时给 Finished = false。</summary>
-    private static AutomationRead ReadAutomation(IntPtr window, bool includesPlain, int budgetMs)
+    private static unsafe AutomationRead ReadAutomation(IntPtr window, bool includesPlain, int budgetMs)
     {
         var watch = Stopwatch.StartNew();
         var initialized = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).Succeeded;
@@ -393,7 +393,7 @@ internal static unsafe partial class MenuReader
         }
     }
 
-    private static void Release(IUIAutomationElement* element)
+    private static unsafe void Release(IUIAutomationElement* element)
     {
         if (element is not null)
         {
@@ -402,7 +402,7 @@ internal static unsafe partial class MenuReader
     }
 
     /// <summary>一个元素在控件视图里的子元素（带着缓存的属性，指针放在 IntPtr 里）；用完调用方 Release 每一个。</summary>
-    private static List<IntPtr> Children(IUIAutomationElement* element, IUIAutomationCondition* condition, IUIAutomationCacheRequest* request)
+    private static unsafe List<IntPtr> Children(IUIAutomationElement* element, IUIAutomationCondition* condition, IUIAutomationCacheRequest* request)
     {
         var result = new List<IntPtr>();
         var found = element->FindAllBuildCache(TreeScope.TreeScope_Children, condition, request);
@@ -432,7 +432,7 @@ internal static unsafe partial class MenuReader
     }
 
     /// <summary>从窗口往下一层层找第一个菜单栏（跳过标题栏的系统菜单栏，不进网页、编辑框、列表、树）；找到的由调用方 Release。</summary>
-    private static IUIAutomationElement* FindMenuBar(
+    private static unsafe IUIAutomationElement* FindMenuBar(
         IUIAutomationElement* root, IUIAutomationCondition* condition, IUIAutomationCacheRequest* request, Stopwatch watch, int budgetMs)
     {
         var queue = new Queue<(IntPtr Element, int Depth, bool Owned)>();
@@ -493,7 +493,7 @@ internal static unsafe partial class MenuReader
     }
 
     /// <summary>找菜单栏时往不往这个元素里面看：网页、编辑框、列表、树、表格里不会有菜单栏，元素又多。</summary>
-    private static bool Descends(UIA_CONTROLTYPE_ID type)
+    private static unsafe bool Descends(UIA_CONTROLTYPE_ID type)
         => type is not (UIA_CONTROLTYPE_ID.UIA_DocumentControlTypeId or UIA_CONTROLTYPE_ID.UIA_EditControlTypeId or
             UIA_CONTROLTYPE_ID.UIA_ListControlTypeId or UIA_CONTROLTYPE_ID.UIA_TreeControlTypeId or
             UIA_CONTROLTYPE_ID.UIA_DataGridControlTypeId or UIA_CONTROLTYPE_ID.UIA_TableControlTypeId or
@@ -503,7 +503,7 @@ internal static unsafe partial class MenuReader
     /// 一个菜单项下面的子项（中间隔着一层「菜单」容器的照样往下走，它不算一级路径、占一级位置）：有子项的往下、叶子收进来。
     /// 返回下面有没有菜单项（WPF、WinUI 没打开的菜单下面是空的）。
     /// </summary>
-    private static bool WalkAutomation(
+    private static unsafe bool WalkAutomation(
         IUIAutomationElement* menu, string top, List<string> path, List<int> location, IUIAutomationCondition* condition,
         IUIAutomationCacheRequest* request, bool includesPlain, List<MenuShortcut> items, Stopwatch watch, int budgetMs, ref bool finished)
     {
@@ -575,9 +575,9 @@ internal static unsafe partial class MenuReader
     // ---- 执行
 
     /// <summary>执行菜单里的一项（面板里点一行、Enter、留住时按它的组合，启动器里菜单项的 Enter）：在线程池上找、执行。</summary>
-    public static Task<Pressed> PressAsync(IntPtr hwnd, MenuShortcut item) => Task.Run(() => Press(hwnd, item));
+    public static unsafe Task<Pressed> PressAsync(IntPtr hwnd, MenuShortcut item) => Task.Run(() => Press(hwnd, item));
 
-    private static Pressed Press(IntPtr hwnd, MenuShortcut item)
+    private static unsafe Pressed Press(IntPtr hwnd, MenuShortcut item)
     {
         try
         {
@@ -603,7 +603,7 @@ internal static unsafe partial class MenuReader
         }
     }
 
-    private static Pressed PressClassic(IntPtr window, MenuShortcut item)
+    private static unsafe Pressed PressClassic(IntPtr window, MenuShortcut item)
     {
         var bar = GetMenu(window);
         if (bar == IntPtr.Zero || item.Location.Count < 2)
@@ -641,7 +641,7 @@ internal static unsafe partial class MenuReader
             : Pressed.Refused;
     }
 
-    private static Pressed PressAutomation(IntPtr window, MenuShortcut item)
+    private static unsafe Pressed PressAutomation(IntPtr window, MenuShortcut item)
     {
         var initialized = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).Succeeded;
         IUIAutomation* automation = null;
@@ -767,15 +767,15 @@ internal static unsafe partial class MenuReader
     }
 
     [LibraryImport("user32.dll")]
-    private static partial IntPtr GetMenu(IntPtr window);
+    private static unsafe partial IntPtr GetMenu(IntPtr window);
 
     [LibraryImport("user32.dll")]
-    private static partial int GetMenuItemCount(IntPtr menu);
+    private static unsafe partial int GetMenuItemCount(IntPtr menu);
 
     [LibraryImport("user32.dll", EntryPoint = "GetMenuItemInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetMenuItemInfoW(IntPtr menu, uint item, [MarshalAs(UnmanagedType.Bool)] bool byPosition, MenuItemInfo* info);
+    private static unsafe partial bool GetMenuItemInfoW(IntPtr menu, uint item, [MarshalAs(UnmanagedType.Bool)] bool byPosition, MenuItemInfo* info);
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
-    private static partial IntPtr SendMessageTimeoutW(IntPtr window, int message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+    private static unsafe partial IntPtr SendMessageTimeoutW(IntPtr window, int message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
 }

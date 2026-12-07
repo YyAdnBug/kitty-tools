@@ -24,7 +24,7 @@ using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
-internal static unsafe partial class AppShortcutsHost
+internal static partial class AppShortcutsHost
 {
     /// <summary>单独按住多久开始读菜单：过了「Ctrl + 键」的正常间隔（同 mac readAfter）。</summary>
     private const int ReadAfterMs = 300;
@@ -62,7 +62,7 @@ internal static unsafe partial class AppShortcutsHost
 
     // ---- 起停（插件添加 / 移除）
 
-    public static void Start()
+    public static unsafe void Start()
     {
         if (IsRunning)
         {
@@ -74,7 +74,7 @@ internal static unsafe partial class AppShortcutsHost
         Log.Info("app-shortcuts.start");
     }
 
-    public static void Stop()
+    public static unsafe void Stop()
     {
         if (!IsRunning)
         {
@@ -91,7 +91,7 @@ internal static unsafe partial class AppShortcutsHost
     }
 
     /// <summary>设置变了（按住开关）：该听就订键盘、不该听就退订（ShellRuntime 在设置存了之后调）。</summary>
-    public static void Apply()
+    public static unsafe void Apply()
     {
         var want = IsRunning && SettingsService.Current.AppShortcutsHold;
         if (want == _listening)
@@ -116,7 +116,7 @@ internal static unsafe partial class AppShortcutsHost
     // ---- 按住
 
     /// <summary>真键盘的每一下（UI 线程）：修饰键喂状态机，普通键按下作废这一次、收起没拿键盘的面板。</summary>
-    private static void OnRawKey(uint key, bool up)
+    private static unsafe void OnRawKey(uint key, bool up)
     {
         var now = Environment.TickCount64;
         if (HoldKeys.FromVirtualKey(key) is { } modifier)
@@ -148,7 +148,7 @@ internal static unsafe partial class AppShortcutsHost
         }
     }
 
-    private static void ModifiersChanged(long now)
+    private static unsafe void ModifiersChanged(long now)
     {
         var key = CurrentHoldKey;
         // 弹出来、还没留住，那个键还按着：又按住的修饰键只用来挑亮哪几行（mac F2），面板不收；松开那个键照常交给状态机收起
@@ -178,7 +178,7 @@ internal static unsafe partial class AppShortcutsHost
     private sealed record HoldState(long Since, HoldKey Key, IntPtr Window, int X, int Y, double Scale);
 
     /// <summary>开始单独按住那个键：0.3 秒起读菜单，到点再确认一遍、弹出来。</summary>
-    private static void Begin(long since, HoldKey key)
+    private static unsafe void Begin(long since, HoldKey key)
     {
         Cancel();
         if (_opening is not null || _window?.IsVisible == true || !SettingsService.Current.AppShortcutsHold)
@@ -250,7 +250,7 @@ internal static unsafe partial class AppShortcutsHost
     /// 这一次还算数：那个键还单独按着（这一次没结束过），鼠标键没按着（按着它拖东西），指针没挪远，前台还是那扇窗口，此刻能弹。
     /// 按过键、点过鼠标、滚过滚轮在发生的那一刻就作废了（OnRawKey、MouseWatch）。
     /// </summary>
-    private static bool Holding(HoldState hold)
+    private static unsafe bool Holding(HoldState hold)
     {
         if (_hold.Since != hold.Since || Held.Count != 1 || !Held.Contains(hold.Key) || MouseButtonsDown())
         {
@@ -269,14 +269,14 @@ internal static unsafe partial class AppShortcutsHost
         return (IntPtr)front.Value == hold.Window && Allowed(front);
     }
 
-    private static bool MouseButtonsDown()
+    private static unsafe bool MouseButtonsDown()
         => (PInvoke.GetAsyncKeyState(0x01) & 0x8000) != 0 || (PInvoke.GetAsyncKeyState(0x02) & 0x8000) != 0 ||
            (PInvoke.GetAsyncKeyState(0x04) & 0x8000) != 0;
 
     /// <summary>
     /// 能对着这扇窗口弹：不是本 App 的、不是任务栏 / 桌面，截图框选、状态屏没开着，没在「按应用停用快捷键」里停了它，不是全屏游戏。
     /// </summary>
-    private static bool Allowed(HWND front)
+    private static unsafe bool Allowed(HWND front)
     {
         if (front == default || Foreground.IsOurs(front) || ScreenshotSession.IsActive || StatusScreenHost.Active ||
             ShellClasses.Contains(MenuReader.ClassOf((IntPtr)front.Value)))
@@ -295,7 +295,7 @@ internal static unsafe partial class AppShortcutsHost
     }
 
     /// <summary>作废这一次按住：不等了、读到一半的不要了、摘掉鼠标钩子。</summary>
-    private static void Cancel()
+    private static unsafe void Cancel()
     {
         _pending?.Cancel();
         _pending = null;
@@ -307,7 +307,7 @@ internal static unsafe partial class AppShortcutsHost
 
     // ---- 面板
 
-    private static void Show(MenuReader.Result result, IntPtr window, bool staying)
+    private static unsafe void Show(MenuReader.Result result, IntPtr window, bool staying)
     {
         _window ??= new AppShortcutsWindow(Perform, Unwatch);
         _shownWindow = window;
@@ -321,7 +321,7 @@ internal static unsafe partial class AppShortcutsHost
     }
 
     /// <summary>面板收起了、留住了（拿到键盘，点外面由失去激活收起）：摘掉看外面点击的钩子。</summary>
-    private static void Unwatch() => MouseWatch.Stop();
+    private static unsafe void Unwatch() => MouseWatch.Stop();
 
     /// <summary>执行一行：先收起面板（留住的把前台还给那个程序），再按那个菜单项；找不回、用不了的说一声（mac perform / press）。</summary>
     private static async void Perform(MenuShortcut item)
@@ -386,13 +386,13 @@ internal static unsafe partial class AppShortcutsHost
     }
 
     /// <summary>启动器搜菜单项对着哪扇窗口：呼出启动器之前的前台；是本 App、任务栏、桌面时 0。</summary>
-    public static IntPtr MenuTarget(HWND front)
+    public static unsafe IntPtr MenuTarget(HWND front)
         => front == default || Foreground.IsOurs(front) || ShellClasses.Contains(MenuReader.ClassOf((IntPtr)front.Value))
             ? IntPtr.Zero
             : (IntPtr)front.Value;
 
     /// <summary>快捷键打开时对着哪扇窗口：前台；前台是本 App、任务栏、桌面时用最后一个外部程序；都没有给 0。</summary>
-    private static IntPtr ToggleTarget()
+    private static unsafe IntPtr ToggleTarget()
     {
         var front = Foreground.Get();
         var window = (IntPtr)front.Value;
@@ -423,7 +423,7 @@ internal static unsafe partial class AppShortcutsHost
         private static Action? _onBreak;
         private static Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
 
-        public static void Start(int x, int y, double drift, Func<int, int, bool>? inside, Action onBreak)
+        public static unsafe void Start(int x, int y, double drift, Func<int, int, bool>? inside, Action onBreak)
         {
             Stop();
             (_x, _y, _drift, _inside, _onBreak) = (x, y, drift, inside, onBreak);
@@ -437,7 +437,7 @@ internal static unsafe partial class AppShortcutsHost
             }
         }
 
-        public static void Stop()
+        public static unsafe void Stop()
         {
             if (_hook != IntPtr.Zero)
             {
@@ -450,7 +450,7 @@ internal static unsafe partial class AppShortcutsHost
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
-        private static LRESULT Callback(int code, WPARAM wParam, LPARAM lParam)
+        private static unsafe LRESULT Callback(int code, WPARAM wParam, LPARAM lParam)
         {
             try
             {
@@ -482,20 +482,20 @@ internal static unsafe partial class AppShortcutsHost
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct Point
+        private unsafe struct Point
         {
             public int X;
             public int Y;
         }
 
         [LibraryImport("user32.dll", EntryPoint = "SetWindowsHookExW", SetLastError = true)]
-        private static partial IntPtr SetWindowsHookEx(int idHook, IntPtr lpfn, IntPtr hmod, uint threadId);
+        private static unsafe partial IntPtr SetWindowsHookEx(int idHook, IntPtr lpfn, IntPtr hmod, uint threadId);
 
         [LibraryImport("user32.dll", EntryPoint = "UnhookWindowsHookEx", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool UnhookWindowsHookEx(IntPtr hook);
+        private static unsafe partial bool UnhookWindowsHookEx(IntPtr hook);
 
         [LibraryImport("user32.dll", EntryPoint = "CallNextHookEx", SetLastError = true)]
-        private static partial IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+        private static unsafe partial IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
     }
 }

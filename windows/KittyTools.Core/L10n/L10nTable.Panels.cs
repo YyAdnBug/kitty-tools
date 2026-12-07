@@ -253,6 +253,9 @@ public static partial class L10nTable
         ("全部输出", "All Output"),
 
         // ---- 剪贴板：面板、底栏、透镜、放大预览、对话框
+        // 片段展开碰到还原不回去的剪贴板（issue #68）
+        ("片段没展开", "Snippet not expanded"),
+        ("展开要借用剪贴板，里面的 CAD 图元这类内容借完放不回去", "Expanding borrows the clipboard, and content like CAD objects can’t be put back afterward"),
         ("图片文件丢了", "The image file is missing"),
         ("{0}（找不到了）", "{0} (not found)"),
         ("显示原文（这次打开面板里一直有效）", "Show original (stays this way until the panel closes)"),

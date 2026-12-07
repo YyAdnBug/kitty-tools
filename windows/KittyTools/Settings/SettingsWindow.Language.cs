@@ -14,10 +14,13 @@ internal sealed partial class SettingsWindow
     /// <summary>下拉框的先后（同 mac InterfaceLanguage.allCases）。</summary>
     private static readonly string[] LanguageChoices = { L10n.FollowSystem, L10n.Chinese, L10n.English };
 
+    /// <summary>这一行的设置项 id 和 mac 那一行标题的字串 id 正好同名：写一处，挂锚点和查英文两处用。</summary>
+    private const string LanguageItem = "general.language";
+
     private void AddLanguageRow()
     {
         var settings = SettingsService.Current;
-        var title = L10n.Id("general.language", "语言");
+        var title = L10n.Id(LanguageItem, "语言");
         var relaunch = new Button { Content = T("现在重新打开"), VerticalAlignment = VerticalAlignment.Center };
         // 便签有没存上的改动时 Exit 会先问；选了取消就什么都不做（ShellRuntime.Exit 的 relaunch）
         relaunch.Click += (_, _) => ShellRuntime.Instance?.Exit(relaunch: true);
@@ -44,7 +47,7 @@ internal sealed partial class SettingsWindow
             Log.Info($"settings.language {settings.InterfaceLanguage}");
             Apply();
         };
-        _content.Children.Add(Anchor("general.language", card));
+        _content.Children.Add(Anchor(LanguageItem, card));
 
         void Apply()
         {

@@ -21,7 +21,7 @@ using Windows.Devices.Radios;
 
 namespace KittyTools;
 
-internal static unsafe partial class BluetoothSnoozeHost
+internal static partial class BluetoothSnoozeHost
 {
     private static readonly Guid LidSwitchStateChange = new("BA3E0F4D-B817-4094-A2D1-D56379E6A0F3");
 
@@ -44,7 +44,7 @@ internal static unsafe partial class BluetoothSnoozeHost
     public static event Action? Changed;
 
     /// <summary>照插件开关起 / 停（启动时、功能开关变了时）。</summary>
-    public static void Apply()
+    public static unsafe void Apply()
     {
         if (Features.IsOn(Feature.BluetoothSnooze) && HasLid)
         {
@@ -56,7 +56,7 @@ internal static unsafe partial class BluetoothSnoozeHost
         }
     }
 
-    private static void Start()
+    private static unsafe void Start()
     {
         if (_running)
         {
@@ -77,7 +77,7 @@ internal static unsafe partial class BluetoothSnoozeHost
         _ = PrepareAsync(restore: true);
     }
 
-    private static void Stop()
+    private static unsafe void Stop()
     {
         if (!_running)
         {
@@ -124,7 +124,7 @@ internal static unsafe partial class BluetoothSnoozeHost
     /// <summary>能动蓝牙：授权给了、找到了那个无线电。</summary>
     private static bool Ready => Access == RadioAccessStatus.Allowed && _radio is not null;
 
-    private static void OnMessage(uint message, Windows.Win32.Foundation.WPARAM wParam, Windows.Win32.Foundation.LPARAM lParam)
+    private static unsafe void OnMessage(uint message, Windows.Win32.Foundation.WPARAM wParam, Windows.Win32.Foundation.LPARAM lParam)
     {
         if (!_running || message != 0x0218 /* WM_POWERBROADCAST */)
         {
@@ -150,7 +150,7 @@ internal static unsafe partial class BluetoothSnoozeHost
         }
     }
 
-    private static void WillSleep()
+    private static unsafe void WillSleep()
     {
         _generation++; // 醒来后的核对（5 秒后看开没开）不再接着
         var settings = SettingsService.Current;
@@ -222,7 +222,7 @@ internal static unsafe partial class BluetoothSnoozeHost
             else
             {
                 NoticeHost.Show(T("蓝牙没能重新打开"), T("在 设置 › 蓝牙和设备 里打开"), NoticeTone.Warning,
-                    NoticeHost.SystemSettings("ms-settings:bluetooth"));
+                    NoticeActions.SystemSettings("ms-settings:bluetooth"));
             }
         }
     }
@@ -241,7 +241,7 @@ internal static unsafe partial class BluetoothSnoozeHost
     }
 
     /// <summary>亮着的屏的输出方式（DISPLAYCONFIG_PATH_INFO.targetInfo.outputTechnology；读不到是空的 = 当成没接外接屏）。</summary>
-    private static List<int> ActiveOutputTechnologies()
+    private static unsafe List<int> ActiveOutputTechnologies()
     {
         const uint OnlyActivePaths = 0x2; // QDC_ONLY_ACTIVE_PATHS
         const int PathSize = 72; // sizeof(DISPLAYCONFIG_PATH_INFO)
@@ -273,7 +273,7 @@ internal static unsafe partial class BluetoothSnoozeHost
     }
 
     /// <summary>GetPwrCapabilities 的 LidPresent（SYSTEM_POWER_CAPABILITIES 第 3 个字节）。</summary>
-    private static bool ReadHasLid()
+    private static unsafe bool ReadHasLid()
     {
         try
         {
@@ -287,17 +287,17 @@ internal static unsafe partial class BluetoothSnoozeHost
     }
 
     [LibraryImport("powrprof.dll")]
-    private static partial byte GetPwrCapabilities(byte* capabilities);
+    private static unsafe partial byte GetPwrCapabilities(byte* capabilities);
 
     [LibraryImport("user32.dll")]
-    private static partial IntPtr RegisterPowerSettingNotification(IntPtr recipient, Guid* setting, uint flags);
+    private static unsafe partial IntPtr RegisterPowerSettingNotification(IntPtr recipient, Guid* setting, uint flags);
 
     [LibraryImport("user32.dll")]
-    private static partial int UnregisterPowerSettingNotification(IntPtr handle);
+    private static unsafe partial int UnregisterPowerSettingNotification(IntPtr handle);
 
     [LibraryImport("user32.dll")]
-    private static partial int GetDisplayConfigBufferSizes(uint flags, out uint pathCount, out uint modeCount);
+    private static unsafe partial int GetDisplayConfigBufferSizes(uint flags, out uint pathCount, out uint modeCount);
 
     [LibraryImport("user32.dll")]
-    private static partial int QueryDisplayConfig(uint flags, ref uint pathCount, byte* paths, ref uint modeCount, byte* modes, IntPtr topology);
+    private static unsafe partial int QueryDisplayConfig(uint flags, ref uint pathCount, byte* paths, ref uint modeCount, byte* modes, IntPtr topology);
 }
