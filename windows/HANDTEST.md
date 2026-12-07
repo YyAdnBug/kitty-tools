@@ -2439,3 +2439,25 @@ release `emoji-pack-1-win` 审查方 2026-12-06 发了（真的在 GitHub 上）
       Release Notes 时间线：每一版的摘要和条目是英文（0.1.0 起都有），当前版本旁边「Current」，折叠行读屏「0.6.0, Current, 2026-12-06, Expanded」。重看欢迎引导：三屏英文（It Lives in the Tray…、Try pressing these…）。
       切回中文：更新日志、引导和以前一字不差。（Win10 2004 以前的虚拟机能找到的话：英文系统上打开 zip 版，弹框是英文那句；没有就写「没测」。）
 
+## PLAN-v37 收尾：漏网检查补的英文（2750–2759）
+
+（都在英文界面：设置 › General › Language 选 English，重新打开。每条最后切回简体中文看一眼，中文和以前一样。）
+
+2750. **检查更新（英文）**：断网，设置 › About › Check for Updates →提示标题「Couldn’t check for updates」、说明「No network connection, or GitHub can’t be reached right now」。
+      联网、有新版本时（或用测试档把版本改小）再检查 →「Update available」+「Kitty Tools x.y.z is available」（抢先体验的版本后面多「(Early Access)」），按钮「Update」「Skip This Version」；没新版本时「You’re up to date」。
+2751. **下载更新（英文）**：点「Update」→ 底部提示「Downloading update」+「Downloaded 37%」这样走，托盘菜单那一项「Downloading 37%」；点提示上的「Cancel」→「Update canceled」+「Version x.y.z is available. Click “Update” when you’re ready to install it.」。
+      下载中拔网线 →「The update didn’t finish downloading」+ 说明里有「click “Retry”」，按钮「Retry」。
+2752. **复制即译、暂停记录（英文）**：托盘菜单点「Translate on Copy」→ 提示「Translate on Copy」+「On」，再点 →「Off」，按钮「Undo」；
+      托盘「Pause Clipboard Recording」→「Clipboard Recording」+「Paused」，再点 →「Resumed」。
+2753. **剪贴板关着（英文）**：设置 › General › Features 把剪贴板和片段都关掉，按剪贴板的快捷键 →「Clipboard is turned off」+「Turn it on in Settings › General › Features」，按钮能打开设置。看完打开回来。
+2754. **粘贴不了时（英文）**：从托盘打开剪贴板面板（前台是 Kitty Tools 自己），选一条按 Enter →「Copied」+「There’s no window to paste into」；
+      以管理员身份运行记事本，在它前台时打开剪贴板面板粘贴一条 →「Copied」+「The target window is running as administrator. Paste manually.」。
+2755. **顶部胶囊（英文）**：设置 › General › Notices 位置选顶部。开始录屏 → 胶囊标题「Recording Screen」，悬停展开后按钮「Stop」「Pause」；点 Pause →「Screen Recording Paused」，按钮变「Resume」。录音同样是「Recording Audio」「Recording Paused」。
+      建一个两小时后的提醒 → 胶囊右边那截「2h」；建一个 30 分钟后的 →「30m」（中文界面是「2小时」「30分」）。放音乐时展开媒体卡，用讲述人点一下各个按钮：Previous / Play（暂停时 Pause）/ Next、进度条「Playback Position」；同时有两样活动时「Next Activity」按钮的悬停提示。
+2756. **设置搜索（英文）**：设置窗侧栏搜索框输「history」→ 最上面「Settings (N)」下面每行的行名是英文（有一行「Open or Clear Screenshot History」），第二行灰字是位置；悬停提示「行名 (位置)」。输中文「截图历史」同样能搜到、显示英文行名。
+2757. **便签那叠的显示器（英文，要两块屏）**：设置 › Notes › Screen Edge →「Display」下拉里是「Main Display / All Displays / Display 1 / Display 2」；选 Display 2，那叠到第二块屏上。
+      切回简体中文重开 → 下拉里选中的是「显示器 2」，那叠还在第二块屏（存的名字没变）。
+2758. **反馈问题（英文）**：设置 › About › Report a Problem → 打开的 GitHub 新建问题页，正文开头「Version: Kitty Tools 0.6.0 (Windows x64, Release)」「System: Windows 11 …」「Language: …」（Windows 的显示语言，如 zh-CN）「Features: …」「Plugins: …」，下面「What happened:」「Steps to reproduce:」。
+      （有闪退记录时，「上次意外退出了」那条的「反馈」：多「Crash: …, version …」和「The full crash log is in the logs folder (crash-*.log); you can drag it in here」。）
+2759. **启动器的几句（英文）**：脚本命令文件夹放一个 `a.sh` → 设置 › Launcher › Script Commands 那张卡写「Only .ps1, .cmd, .bat, and .py scripts are supported」；
+      一个写了 `@kitty.confirm` 的脚本在启动器里按 Enter →「Press Enter again to run “脚本名”」；启动器里把一个文件挪进回收站，到回收站里手动还原它，再在启动器点「Undo」→ 说明「It’s no longer in the Recycle Bin」。

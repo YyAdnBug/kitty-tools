@@ -179,8 +179,9 @@ D 替用户定的：
 
 - **漏网检查**（mac `sourceStringsAreInCatalog`，第 9 批）：`KittyTools` / `KittyTools.Core` 里带汉字的字面量要么在 `T(` / `L10n.Id(` 里，要么在一张「不翻的」白名单上（每条写理由），日志自己跳过；
   抽完之前开它会满屏红，所以 A 只做了「包了的都有英文」那一半。用 `--scan` 看各区剩多少。
+  **→ 2026-12-07 做了**（分支 `claude/win-v37-leak`，REVIEW R190–R191，手测 2750–2759）：`L10nTests.SourceStringsHaveEnglish` + 白名单 `NotTranslated` / `WholeFiles`，`python3 windows/tools/l10n-mac.py --leaks` 跑同一套规则（没有输出 = 单测会过）；漏网的 60 处包上 T，主会话并时另补了 `HotKeyBlock.Scope`。
 - 英文界面整套截图过一遍；`--ui-snapshots` 中英各一份；HANDTEST 2650 起走一遍。
-- 更新日志写进 `changelog.json`（§7，E 的英文那一份一起）。
+- 更新日志写进 `changelog.json`（§7，E 的英文那一份一起）。 **→ 2026-12-07 收进了**（0.6.0 现在 39 条，PLAN-v30–v37 的都在，每条带 `textEn`）。
 
 ## 6. 替用户定的
 

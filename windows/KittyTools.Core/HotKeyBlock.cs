@@ -89,9 +89,9 @@ public sealed record HotKeyBlock(string Exe, IReadOnlyList<string>? Actions = nu
         return actions.Count == 0 ? null : new HotKeyBlockRule(false, actions.ToHashSet());
     }
 
-    /// <summary>设置页那一行下拉的字（mac HotKeyBlockSection.scope）。</summary>
+    /// <summary>设置页那一行下拉的字（mac HotKeyBlockSection.scope），跟界面语言（PLAN-v37 收尾：以前英文界面这里露中文）。</summary>
     public static string Scope(HotKeyBlock block)
-        => block.Actions is null ? "全部快捷键" : block.Actions.Count == 0 ? "没有停用的" : $"{block.Actions.Count} 个快捷键";
+        => block.Actions is null ? T("全部快捷键") : block.Actions.Count == 0 ? T("没有停用的") : T("{0} 个快捷键", block.Actions.Count);
 
     /// <summary>
     /// 「全屏游戏时停用快捷键」认哪几种（PLAN-v17 W1）：SHQueryUserNotificationState 是 QUNS_RUNNING_D3D_FULL_SCREEN（3）或

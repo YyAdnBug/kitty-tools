@@ -893,6 +893,57 @@ B–D 要是也写了同一个键，`WindowsTablesDoNotRepeat` 会报：留意�
 - **Windows 那边要先核对的**：`ChangelogRulesTests`（读屏名）照旧过；`UpdateTests` 里拿 changelog.json 做替换的那条不看内容；`build-release.ps1` 读出来的发布说明照旧是中文；`SettingsService.SystemLanguages()` 在 `Log.Initialize` 之前调（读不出时 `Log.Warn`：审查方看过 `Log.Write`，没初始化时直接返回、不抛）；Win10 1909 这种太老的系统上 `GlobalizationPreferences` 能用（1507 就有）。
 - **要你们做**：走 2749；截关于页（英文，展开一版）。
 
+### R190（P2）漏网检查 `SourceStringsHaveEnglish` 和不翻的白名单 → 待核验（审查方写的、没编译）
+
+- **mac**：第 9 批 `LocalizationTests.sourceStringsAreInCatalog` / `literalScanner` / `notTranslated`。
+- **做了什么**（`KittyTools.Tests/L10nTests.cs`，现有断言没改，多了 3 个测试）：
+  - `SourceStringsHaveEnglish`：`KittyTools/`、`KittyTools.Core/` 下的 .cs（不含 `L10nTable*.cs`、`obj/`、`bin/`）里带汉字的字面量（注释外；插值的洞换成 `{0}`…；
+    在 `Log.Info/Warn/Error(` 那条语句里的、`L10n.Id("id", "中文")` 的中文默认值不算）要么 `L10n.Has(text)`，要么在白名单上；白名单里列了、一处都用不上的文件也报。
+    读之前 `\r\n` 换成 `\n`（Windows 检出可能是 CRLF）。词法照 `tools/l10n-mac.py` 的 `csharp_strings` / `read_string` / `skip_hole` 移的；
+    **三引号的原始字符串整段跳过**（以前的原型会把 `$$"""` 里的 `"…"` 读成假的字面量；里面是 SQL、给 AI 的说明、脚本样板），`@"""…` 当逐字串读。
+  - `NotTranslated`（60 个文件，每条写了为什么，同 mac 的 (file, texts, words, why)：等于这些字、或者含这一段（三个字以上）；words = 这个文件里解析输入 / 搜索用的短词和正则）。
+    words 比 mac 多认一种：**逗号隔开的每一段不超过 6 个汉字**（`SettingsIndex` 每行的搜索词是「模块,关闭,停用」这样一串）。
+  - `WholeFiles`（28 个：`App/*Probe.cs`、`Recording/*Probe.cs`、`UpdateE2E`、`UpdateLive`、`TestPatternWindow`，和只有迁移说明、SQL 的 `Core/Schema.cs`）整个文件放过，写了 `// ponytail:`。
+  - `LiteralScannerReadsLikeTheCompiler`：词法本身（注释、字符、原始字符串、插值、逐字串的 `""`、日志、`L10n.Id` 默认值）和白名单的两种放过。
+  - `SettingsRowTitlesHaveEnglish`：`SettingsIndex` 的行名、子页名、页名都有英文（这个文件在漏网检查里按 words 放过了短词，行名另由它管）。
+  - `tools/l10n-mac.py --leaks`：同一套规则（白名单从 `L10nTests.cs` 读），没有输出 = 单测会过；`csharp_strings` 跟着认原始字符串、多返回开头在哪（`--scan` 的数字会少几处假的）。
+- **数**：原型最初列出 1602 处 / 113 个文件 → 76 处是 `L10n.Id` 的中文默认值（规则跳过）、12 处是原始字符串里的假字面量（词法修了）、60 处包上 T（R191）、
+  **1454 处 / 88 个文件进白名单**（逐条 876 处 / 60 个文件，整个文件 578 处 / 28 个文件）。
+- **Windows 那边要先核对的**：
+  - 编译：`net10.0` + C# 14（first-class span）。审查方担心的几处：`source.AsSpan(i).StartsWith("//")`、`span.Count('\n')`、`(_, i) = ReadString(...)`、
+    数组字段用 `[ ("…", new[] { … }, false, "…"), … ]`（集合表达式里是元组字面量）、`listed.Except(used).Order(StringComparer.Ordinal)`。数汉字特意没用 `string.Count(predicate)`（怕 C# 14 多出 span 的候选）。
+  - 跑 `L10nTests`：15 个都该过。`SourceStringsHaveEnglish` 要是报了一批，先看是不是 CRLF / 词法差异（拿 `python3 windows/tools/l10n-mac.py --leaks` 在 Mac 上的结果对一下，应当是 0）。
+  - `WrappedSourceStringsHaveEnglish` 照旧过（R191 新包的字都写了英文）。
+- **替用户定的**：
+  1. **搜索词不补英文、进白名单**：设置侧栏的 `PageKeywords`（`SettingsWindow.cs`，154 个词逐个列）、`SettingsIndex` 每行的搜索词（words 放过）。英文界面搜英文靠页名 / 行名的英文和表里碰巧已有英文的那部分词（`L10n.SearchForms`）。mac 把这些整串译成了英文关键词（MAC-DIFF）。
+  2. **新建脚本的模板、两个样板、给 AI 的写法说明只有中文一份**，进白名单（写进文件就是用户的）；mac 按建的那一刻的界面语言写中英两份（MAC-DIFF，没做）。
+  3. 自检探针和 `Schema.cs` 整个文件放过；`HotKeyBlocker.RunProbe`、`ShellRuntime` 里 `--notice` / `--notice-buttons` / `--notice-error` / `--seed-snippet` 这几个调试开关摆的样子不翻（逐条列）。
+  4. 只进日志 / 异常的原因（`UpdateFlow`、`UpdateInstaller`、`UpdateReleases`、`StatusScreenPanel` 的压暗层、`WasaCapture` 的采样位数、`SettingsArchive` 的时间写法、`PathData`）不翻：界面上另有整句。
+
+### R191（P2）漏网的界面字包上 T → 待核验（审查方写的、没编译）
+
+- **做了什么**（`4d2c977a`；英文写进各区的表：Shell 38 条、Panels 5、Settings 5、Notes 1，先照 mac 表里同义的说法）：
+  - **自动更新**：`AutoUpdater` 的进度、取消、失败几句（「没能更新到 " + version」改成 `T("没能更新到 {0}", version)`）、托盘那一项的「正在下载 N%」；
+    `CancelAction` 从静态字段改成每次现取的属性（静态字段可能在 `L10n.Start` 之前建好）；`UpdateService` 有新版本 / 检查失败 / 已是最新（抢先体验那句拆成两个整句键，不拼接）；
+    `UpdateFailure.Message` 四种说法；关于页限流那句 `T(UpdateManifest.RateLimitedText)`。
+  - **ShellRuntime**：剪贴板历史 / 便签 / 提醒启动时出错、「提醒已经满了」（整句带参数）、复制即译和暂停记录的提示、剪贴板关着时那句。
+    「已打开」「已恢复」用了新的显式键 `notice.turnedOn`（On）、`clipboard.recordingResumed`（Resumed）——中文「已恢复」在 mac 表里是 Restored。
+  - **Paster**（没目标窗口、管理员窗口、切不回去、Ctrl+V 没被接受）；**OverlayWindow** 的窗口标题（`{0} Overlay`）。
+  - **顶部胶囊**（`NoticeActivities.cs` 以前一个 T 都没有）：录制的标题、停止 / 暂停 / 继续（`record.resume`）、下一个活动、媒体卡的读屏名、几段读屏名用 `list.separator` 连、`T("{0}，{1}")`、提示的读屏名 `T("{0} 提示")`；
+    `CapsuleActivity.WingReading` 的「4小时」「42分」用 mac 的 `island.wingHours` / `island.wingMinutes`（4h / 42m）。
+  - **反馈问题**预填的环境信息和闪退那几行（`FeedbackLink`，同 mac `AboutTab.environment` 的 `String(localized:)`；版本那行复用 mac 的「版本：Kitty Tools {0}（{1}，{2}）」，`{1}` 传 `Windows x64`）。
+  - **设置搜索结果的行名**以前直接显示 `item.Title`（中文），改成 `T(item.Title)`，读屏名 / 悬停提示整句带参数。
+  - **便签那叠的显示器**：`Displays.All` 的名字「显示器 2」存进设置（`NotesDeckChosenDisplay`）、那叠按它认，**不翻**；下拉里显示时 `Displays.Shown` 翻成 Display 2。
+  - 回收站放不回去的原因（`RecycleRecord`）、脚本读不了的原因和默认确认（`ScriptCommand.ProblemText` / `ConfirmationFor`）、`Sqlite` 的三句（可能成了「数据打不开了」弹框里的原因）。
+  - 动到的这些行里本来就有英文、只是没包 T 的（重试、到发布页下载、取消、撤销、已复制…）一起包了。
+- **Windows 那边要先核对的**：
+  - 现有中文断言照旧过：`CapsuleActivityTests.WingReadings`（4小时 / 42分）、`FeedbackLinkTests`、`PlanV29GeneralTests` 反馈那条、`PlanV30Tests.Recycle_PutBackProblems`、`ScriptCommandTests`（确认句）、`UpdateFailureTests`。
+  - `NoticeActivities.cs` 是 `NoticeHost` 的 partial、`Sqlite.cs` 在 `KittyTools.Infrastructure`：`T` / `L10n` 解析得到（`using KittyTools.Core` 和全局 `using static Loc` 都在）。
+  - `NoticeAction` 是 record，`CancelAction` 每次 new 一个、值相等，`ShowProgress` 不认引用。
+- **主会话并的时候补的**：按「文件里有表里有英文的中文、却一处 T 都没有」粗筛了一遍（就是 `NoticeActivities` 那种），又找到一处：设置 › 通用「按应用停用快捷键」每行的下拉字 `HotKeyBlock.Scope`（全部快捷键 / 没有停用的 / N 个快捷键）在 Core 里拼好了中文，改成 `T(...)`（英文表里本来就有，`HotKeyBlockTests` 中文断言照旧过）。其余几个那样的文件（`StartMenuFilter`、`PortableApps` 是认开始菜单的词，`ScriptTemplates`、`ClipboardStore` 的「片段」是存的，`AccentPalette`、`SpeechSpeed`、`LauncherCommandTable`、`SettingsSidebar` 在显示处 T 了）查过没问题。
+- **还查不出来的**（同 mac 的盲区，没改）：表里有英文、却没包 T 的字面量单测查不出来。审查方粗数还有约 1300 处 / 64 个文件，大部分是「存中文、显示时 T」的静态表
+  （速查表、页名、色名、预设、`HotKeyDefaults`…），没逐条看；像 `NoticeActivities` 这样整个文件没包的，要靠英文截图 / 手测发现。
+
 ## PLAN-v29（跟上 mac 0.10.4–0.10.6、收口挂着的分支，2026-12-06）
 
 方案在 `PLAN-v29.md`（§1 mac 这三版的 79 条逐条对、§2 十批、§4 要用户定的 Q1–Q4、§5 替用户定的）。用户：「windows 需要对齐的地方开始对齐吗。没有对齐的就开始对齐吧。」
