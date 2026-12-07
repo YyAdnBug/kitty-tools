@@ -362,7 +362,9 @@ internal static class OverlayTranslateProbe
                 report.Append($"  段：{joined}").Append('\n');
                 foreach (var kept in new[] { "macOS 15", "instead of 3", "We will", "40%" })
                 {
-                    Check(joined.Contains(kept, StringComparison.Ordinal), $"数字和短词：「{kept}」没被剥掉");
+                    // 只看数字和短词还在不在：Windows 识字会把 of 认成 Of、% 认成全角 ％ 前面再空一格，不算剥掉
+                    static string Loose(string text) => text.Normalize(NormalizationForm.FormKC).Replace(" ", string.Empty).ToLowerInvariant();
+                    Check(Loose(joined).Contains(Loose(kept), StringComparison.Ordinal), $"数字和短词：「{kept}」没被剥掉");
                 }
 
                 Check(texts.Any(text => text.EndsWith("Needs your review", StringComparison.Ordinal)), "数字和短词：胶囊里的 0 剥出来了");

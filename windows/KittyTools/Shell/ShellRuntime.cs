@@ -713,7 +713,7 @@ internal sealed class ShellRuntime
             {
                 ShowSettings(welcome: false);
                 await Task.Delay(700);
-                foreach (var page in new[] { "general", "clipboard", "launcher", "translate", "screenshot", "record", "hotkeys", "about" })
+                foreach (var page in new[] { "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "plugins", "hotkeys", "about" })
                 {
                     _settingsWindow?.ShowPage(welcome: false, page);
                     await Task.Delay(400);
@@ -1055,7 +1055,7 @@ internal sealed class ShellRuntime
 
                     Log.Info("smoke.settings");
                     ShowSettings(welcome: false);
-                    foreach (var page in new[] { "general", "clipboard", "launcher", "translate", "screenshot", "record", "hotkeys", "about" })
+                    foreach (var page in new[] { "general", "clipboard", "snippets", "launcher", "translate", "screenshot", "record", "notes", "reminders", "statusScreen", "plugins", "hotkeys", "about" })
                     {
                         Log.Info($"smoke.settings.{page}");
                         _settingsWindow?.ShowPage(welcome: false, page);

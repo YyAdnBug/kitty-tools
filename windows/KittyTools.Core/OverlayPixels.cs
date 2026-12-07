@@ -105,13 +105,25 @@ public sealed class OverlayPixels
             return null;
         }
 
+        // 只数笔画芯（离底色最远的那几成）：Windows 的识字框贴着墨迹、1 倍屏的细笔画抗锯齿多（ClearType 还带彩边），
+        // 一行短字（段落的最后一行）照 mac 数全部墨迹，众数会是抗锯齿的浅色，被「字色变了」切成单独一段（0.6.0 核验，MAC-DIFF）
+        var farthest = 0.0;
+        for (var y = y0; y < y1; y += 2)
+        {
+            for (var x = x0; x < x1; x += 2)
+            {
+                farthest = Math.Max(farthest, Color(x, y).Distance(background));
+            }
+        }
+
+        var limit = Math.Max(ScreenshotOverlay.InkLimit, farthest * 0.6);
         var counts = new Dictionary<int, (int Count, OverlayRgb Color)>();
         for (var y = y0; y < y1; y += 2)
         {
             for (var x = x0; x < x1; x += 2)
             {
                 var pixel = Color(x, y);
-                if (pixel.Distance(background) <= ScreenshotOverlay.InkLimit)
+                if (pixel.Distance(background) <= limit)
                 {
                     continue;
                 }
