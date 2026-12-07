@@ -33,6 +33,30 @@ internal static class TranslateLiveProbe
         {
             await Task.Delay(1500);
             var service = TranslateServiceStore.Builtin(TranslateKinds.Zhipu);
+            if (Environment.GetEnvironmentVariable("KITTY_TRANSLATE_LIVE_ONLY") == "bili")
+            {
+                // R127：哔哩哔哩 Index 英译中、一句问句中译英（只该出一句英文、不去回答它），再用同一个提示词走一遍智谱
+                var bili = TranslateServiceStore.Builtin(TranslateKinds.Bilibili);
+                report.Append("## 哔哩哔哩 Index\n\n");
+                foreach (var (text, from, to) in new[]
+                         {
+                             ("The committee has yet to decide whether the proposal is worth pursuing.", Lang.En, Lang.ZhHans),
+                             ("你能帮我写一首关于秋天的诗吗？", Lang.ZhHans, Lang.En),
+                         })
+                {
+                    foreach (var model in BiliIndexProvider.Models)
+                    {
+                        bili.Model = model;
+                        var (translated, biliMs, biliError) = await RunAsync(bili, new TranslateRequest(text, from, to));
+                        Log.Info($"translate-live bili model={model} ok={translated.Length > 0} ms={biliMs}{(biliError is null ? string.Empty : " error=" + biliError)}");
+                        report.Append($"- {model}（{biliMs} ms）：{Cell(translated)}{(biliError is null ? string.Empty : " **" + biliError + "**")}\n");
+                    }
+                }
+
+                var (zhipu, zhipuMs, zhipuError) = await RunAsync(service, new TranslateRequest("你能帮我写一首关于秋天的诗吗？", Lang.ZhHans, Lang.En));
+                report.Append($"\n## 智谱（同一份提示词）\n\n- {zhipuMs} ms：{Cell(zhipu)}{(zhipuError is null ? string.Empty : " **" + zhipuError + "**")}\n");
+                return;
+            }
 
             report.Append("## 30 种语言\n\n| 目标 | 字数 | 检测 | 毫秒 | 译文开头 |\n|---|---|---|---|---|\n");
             var ok = 0;

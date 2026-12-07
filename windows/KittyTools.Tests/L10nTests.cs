@@ -509,6 +509,7 @@ public sealed class L10nTests
         ("KittyTools/App/OverlayTranslateProbe.cs", "--overlay-translate-probe"),
         ("KittyTools/App/PanelResizeProbe.cs", "--panel-resize-probe"),
         ("KittyTools/App/PinTextProbe.cs", "--pin-text-probe"),
+        ("KittyTools/App/PlatformProbe.cs", "--platform-probe（0.6.0 核验：亮度、读菜单、媒体会话、无线电、表情包、右键菜单）"),
         ("KittyTools/App/RecordMemoryProbe.cs", "--record-memory-probe"),
         ("KittyTools/App/ReminderSoundProbe.cs", "--reminder-sound-probe"),
         ("KittyTools/App/ScriptProbe.cs", "--script-probe"),

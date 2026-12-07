@@ -1089,6 +1089,8 @@ internal static class UiSnapshotProbe
             // 选了一项落到那一行描着边的那一刻、点开一个 ⓘ 的样子拍真窗口（浮层是弹出层，关在窗口里画）。
             if (Wanted("settings-v28"))
             {
+                // 插件页（PLAN-v31–v33）：只在内存里当成添加了，不存、不发 Changed——平滑滚动的钩子、右键菜单的注册表都不起来
+                var savedFeatures = SettingsService.Current.Features is { } savedMap ? new Dictionary<string, bool>(savedMap) : null;
                 foreach (var (page, sub) in SettingsWindow.PlacesForProbe())
                 {
                     var name = "settings-v28-" + page + (sub is null ? string.Empty : "-" + sub);
@@ -1097,12 +1099,23 @@ internal static class UiSnapshotProbe
                         continue;
                     }
 
+                    if (Features.ForPage(page) is { } plugin && Features.IsPlugin(plugin))
+                    {
+                        SettingsService.Current.Features = savedFeatures is null ? new() : new Dictionary<string, bool>(savedFeatures);
+                        SettingsService.Current.Features[page] = true;
+                    }
+                    else
+                    {
+                        SettingsService.Current.Features = savedFeatures is null ? null : new Dictionary<string, bool>(savedFeatures);
+                    }
+
                     settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 2200));
                     settings.OpenSubpageForProbe(page, sub);
                     await Task.Delay(sub is "scripts" or "apps" ? 1200 : 400);
                     await RenderWindowAsync(settings, name, dark, directory);
                 }
 
+                SettingsService.Current.Features = savedFeatures;
                 settings.AppWindow.MoveAndResize(new RectInt32(8, 8, 1000, 760));
                 settings.OpenSubpageForProbe("general", null);
                 foreach (var (name, query) in new[] { ("settings-v28-search-lens", "透镜"), ("settings-v28-search-position", "面板位置"), ("settings-v28-search-history", "历史") })

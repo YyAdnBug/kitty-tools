@@ -286,6 +286,10 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>建胶囊、卡片上的东西（构造函数在内容挂上之后调）。</summary>
+    /// <summary>活动（胶囊、卡片）一直挂在屏幕顶上：谁截图、录屏都不进；截图自检（KITTY_HUD_CAPTURE=1，同提示本身）放开。</summary>
+    private static uint ActivityAffinity
+        => Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") == "1" ? 0u /* WDA_NONE */ : 0x11u /* WDA_EXCLUDEFROMCAPTURE */;
+
     private void BuildActivityViews()
     {
         _noticeLayout = _content.Child;
@@ -551,7 +555,7 @@ internal sealed unsafe partial class NoticeHost
         FillWings(activity, DateTime.UtcNow);
         Place(expanded: false, atCursor: !inPlace);
         // 一直挂在屏幕顶上：谁截图、录屏都不进
-        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, 0x11u /* WDA_EXCLUDEFROMCAPTURE */);
+        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ActivityAffinity);
         if (!inPlace)
         {
             Reveal();
@@ -695,7 +699,7 @@ internal sealed unsafe partial class NoticeHost
             Motion.Appear(card);
         }
 
-        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, 0x11u /* WDA_EXCLUDEFROMCAPTURE */);
+        SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ActivityAffinity);
         StartTick();
         Announce(activity.Title, activity.Media is null ? CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow) ?? activity.Detail : activity.Detail);
     }

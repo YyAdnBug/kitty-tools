@@ -19,6 +19,8 @@ internal static class SettingsSyncProbe
 {
     public const string ArgumentPrefix = "--sync-settings-probe";
 
+    private const string ProbeStatusId = "5A1E5A1E-0000-4000-8000-000000000123";
+
     private const string MacHotKey = "{\"keyCode\":0,\"modifiers\":2048}";
 
     private const string MacLauncherText =
@@ -92,6 +94,10 @@ internal static class SettingsSyncProbe
                 settings.Features ??= new Dictionary<string, bool>();
                 settings.Features["recording"] = false;
                 settings.LauncherRecentPrograms = false;
+                // R123：状态这一类带着「不遮屏、不拦鼠标」（自带的清洁键盘）和一条不显示时间的告示，整类落得下、传得过去
+                var presets = StatusPresets.BuiltIn().ToList();
+                presets.Add(new StatusPreset { Id = ProbeStatusId, Title = "自检告示", Symbol = "alarm-clock", Style = StatusPresets.Sign, ShowsTime = false });
+                settings.StatusScreenPresets = presets;
                 SettingsService.Save();
                 if (LauncherFavorites.Instance is { } favorites)
                 {
@@ -132,6 +138,11 @@ internal static class SettingsSyncProbe
                     Check(Value(launcher) == "\"Ctrl+Alt+Space\"", "快捷键跟着 a");
                     Check(!File.Exists(ownSettings), "还没有 Mac：没写 settings.json");
                     Check(titles == "自检网址二、自检网址一", "启动器收藏跟着 a，顺序也一样");
+                    var statuses = StatusPresets.Load(SettingsService.Current.StatusScreenPresets);
+                    Check(statuses.FirstOrDefault(preset => preset.Id == "keys") is { Style: StatusPresets.Clear, BlocksPointer: false },
+                        "状态跟着 a：清洁键盘是不遮屏、不拦鼠标（R123）");
+                    Check(statuses.FirstOrDefault(preset => preset.Id == ProbeStatusId) is { Style: StatusPresets.Sign, ShowsTime: false },
+                        "状态跟着 a：自检告示不显示时间（R123）");
                     break;
                 case "a2":
                     Check(Value(theme) == "\"light\"", "第一次和 Mac 合：主题跟着 Mac");
