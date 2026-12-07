@@ -8,6 +8,29 @@
 
 条目编号不复用。行号按条目里写的那个提交。
 
+## 0.5.0 发布（2026-12-07，Claude 在 Windows 上；用户「直接把当前的功能当做0.5.0版本发布」「现在发布」）
+
+- **版本号**：原来没发过的 0.5.0（PLAN-v27 / v28）和下面核验的「0.6.0」（PLAN-v29–v37）合成一版 **0.5.0**；`changelog.json` 两条合成一条 48 项（`2b994e37`）。
+  下面「0.6.0 核验总顺序」和各节里写的 0.6.0 就是这一版。
+- **tag** `windows-v0.5.0` → `2b994e37`（附注 tag，只推了这一个）。包就是这个提交打的（exe `0.5.0+2b994e37`），打包 0 个警告、两个架构各 4 个 PRI、内置智谱 key 在。
+- **release**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.5.0 ，「Kitty Tools for Windows 0.5.0」。REST API 先建草稿、传 8 个文件（四个包 + 四个 `.sha256`，大小逐个对上）、再发布；
+  不是预发布、没标 latest（发布后 `releases/latest` 仍是 `macos-v0.10.6`）。说明是 `build-release.ps1` 生成的 `release-notes.md`（去掉 BOM）。
+
+| 文件 | 字节 | sha256 |
+|---|---|---|
+| KittyTools-0.5.0-windows-x64-setup.exe | 41 165 860 | `497530401a46f368a02c557c200c31bd9ddfa4d8d60ac0597a59005071dc0e5c` |
+| KittyTools-0.5.0-windows-x64.zip | 52 228 280 | `54cf3090e5dc37ae3c439a74f04154c1934afde189352fa7b61fbe996bfc4155` |
+| KittyTools-0.5.0-windows-arm64-setup.exe | 40 792 282 | `0229f81b46687f2f7c1783c8624d95e8ed57c61de5170b26024e3999327e1ee6` |
+| KittyTools-0.5.0-windows-arm64.zip | 51 023 059 | `96eaeb3302e6db68e9fd24c5306d3b886aafb2175ef4aee862adae97c21c8ef0` |
+
+  发布后从 GitHub 下回来四个的 sha256 都对得上。
+- **更新清单**：预发布 `windows-update` 上的 `windows-update.json` 换成 0.5.0 的（旧的 0.4.0 那份先下回来备份，再删、再传）；公开地址取回来和本地逐字节一样。
+- **线上真检查**：发布前新包 `--update-live=0.4.0` ok；发布后拿 0.4.0 正式版在探针档起一次：`update.check newer=True version=0.5.0 source=manifest` → `update.prepare` → `update.ready`
+  （后台从 GitHub 下完、校验过）；没点安装，只结束了自己起的 PID，探针档删了。
+- **还没做**：GitCode 镜像要在 Mac 上跑 `macos/publish-gitcode.sh windows-v0.5.0`（`build-release.ps1` 文件头），**审查方做**；国内打不开 GitHub 的用户在那之前收不到这一版。
+- **知情照发的**：要真鼠标键盘的手测都没走（各节「待用户手测」）；剪贴板改成「等写入方忙完再读」（issue #68）没在真机上复制过；
+  状态屏「不遮屏」收着的胶囊 56 × 41；截图翻译盖回 2 倍时识字认出汉字字号偏小。
+
 ## 0.6.0 核验总顺序（2026-12-07，审查方）
 
 用户 2026-12-06：「所有的功能都在当前电脑实现，然后我让 Windows 的 Agent 去核对」「继续对齐 macOS，直至全部完成」。PLAN-v29–v37 **全是审查方在 Mac 上写的，一行没编译、没跑单测、没上机**，

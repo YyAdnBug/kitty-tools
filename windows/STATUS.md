@@ -3,6 +3,7 @@
 最后更新：2026-12-07（0.5.0 发布）。
 **版本号说明（用户 2026-12-07）**：没发过的 0.5.0（PLAN-v27 / v28）和核验完的「0.6.0」（PLAN-v29–v37）合成一版 **0.5.0** 发布；REVIEW、HANDTEST、MAC-DIFF、PLAN 和 `windows-shots` 的 `0.6.0-*` 目录里写的「0.6.0」都是这一版。
 更早的 0.1.0、0.1.1、0.1.2、0.2.0、0.3.0 也都发了（都不是 latest）。
+**0.5.0 已发布（2026-12-07）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.5.0 （tag 在 `2b994e37`，不标 latest；App 内更新的清单已换成 0.5.0；GitCode 镜像待审查方在 Mac 上搬）。内容是 PLAN-v27–v37，发布记录在 REVIEW「0.5.0 发布」。
 **0.4.0 已发布（2026-11-27）**：https://github.com/YyAdnBug/kitty-tools/releases/tag/windows-v0.4.0 （tag 在 `0649f54b`，不标 latest；App 内更新的清单已换成 0.4.0）。
 内容是 PLAN-v26 第 0–12 批（第 2 批跨屏框选没做），0.3.1 没单独发、并进了 0.4.0。发布记录在 REVIEW「0.4.0 发布」。
 `windows` 上之后并进来的 PLAN-v27（cmd / 应用别名、Win10、灵动岛样式）和 GitCode 镜像进 0.5.0。
