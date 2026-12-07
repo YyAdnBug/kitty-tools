@@ -71,7 +71,7 @@ internal static class AutoUpdater
 
     /// <summary>下载中托盘菜单那一项的文字（R3）；不在下载时返回 null。</summary>
     public static string? ProgressMenuText
-        => _busy ? _progressPercent < 0 ? "正在下载…" : $"正在下载 {_progressPercent}%" : null;
+        => _busy ? _progressPercent < 0 ? T("正在下载…") : T("正在下载 {0}%", _progressPercent) : null;
 
     public static async Task StartAsync()
     {
@@ -81,7 +81,7 @@ internal static class AutoUpdater
             if (_background && !_installWhenReady)
             {
                 _installWhenReady = true;
-                NoticeHost.ShowProgress("正在下载更新", ProgressMenuText ?? "正在下载…",
+                NoticeHost.ShowProgress(T("正在下载更新"), ProgressMenuText ?? T("正在下载…"),
                     Math.Max(0, _progressPercent) / 100.0, CancelAction);
             }
 
@@ -99,7 +99,7 @@ internal static class AutoUpdater
         var hashUrl = UpdateService.AvailableHashUrl;
         if (version is null || zipUrl is null)
         {
-            NoticeHost.Show("没有可用的更新包", "打开发布页手动下载", NoticeTone.Warning);
+            NoticeHost.Show(T("没有可用的更新包"), T("打开发布页手动下载"), NoticeTone.Warning);
             UpdateService.OpenAvailable();
             return;
         }
@@ -153,7 +153,7 @@ internal static class AutoUpdater
 
             _queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             _cancel = new CancellationTokenSource();
-            NoticeHost.ShowProgress("正在下载更新", $"Kitty Tools {version}", 0, CancelAction);
+            NoticeHost.ShowProgress(T("正在下载更新"), $"Kitty Tools {version}", 0, CancelAction);
             var plan = new UpdatePlan(version, zipUrl, hashUrl, assetName, UpdateService.AvailableSha256);
             UpdateFlowResult result;
             try
@@ -172,7 +172,7 @@ internal static class AutoUpdater
             catch (OperationCanceledException)
             {
                 // 半成品已经由 UpdateHttp / UpdateFlow 删掉；回到「有新版本」（托盘、关于页、主界面都照旧能点）。
-                NoticeHost.Show("已取消更新", $"有新版本 {version}，想装的时候再点「更新」", NoticeTone.Normal);
+                NoticeHost.Show(T("已取消更新"), T("有新版本 {0}，想装的时候再点「更新」", version), NoticeTone.Normal);
                 return;
             }
 
@@ -284,7 +284,7 @@ internal static class AutoUpdater
             TryDeleteDirectory(staging);
             if (_installWhenReady)
             {
-                NoticeHost.Show("已取消更新", $"有新版本 {version}，想装的时候再点「更新」", NoticeTone.Normal);
+                NoticeHost.Show(T("已取消更新"), T("有新版本 {0}，想装的时候再点「更新」", version), NoticeTone.Normal);
             }
 
             _installWhenReady = false;
@@ -450,7 +450,7 @@ internal static class AutoUpdater
 
     private static void Fail(string version, string message)
     {
-        NoticeHost.Show("没能更新到 " + version, message, NoticeTone.Warning);
+        NoticeHost.Show(T("没能更新到 {0}", version), message, NoticeTone.Warning);
     }
 
     /// <summary>R2：更新完走正常的退出流程；没有壳（理论上不会）时退回 Application.Exit。</summary>
@@ -488,19 +488,19 @@ internal static class AutoUpdater
         {
             case UpdateStep.Hash:
                 Log.Warn("update.hash-mismatch");
-                Fail(version, "下载的更新包校验对不上，已放弃（旧版本没动）");
+                Fail(version, T("下载的更新包校验对不上，已放弃（旧版本没动）"));
                 break;
             case UpdateStep.Entry:
                 Log.Warn("update.entry-missing");
-                Fail(version, "更新包里没有 KittyTools.exe，已放弃（旧版本没动）");
+                Fail(version, T("更新包里没有 KittyTools.exe，已放弃（旧版本没动）"));
                 break;
             case UpdateStep.Version:
                 Log.Warn($"update.version-mismatch {result.Error}");
-                Fail(version, "更新包的版本对不上，已放弃（旧版本没动）");
+                Fail(version, T("更新包的版本对不上，已放弃（旧版本没动）"));
                 break;
             case UpdateStep.Install:
                 Log.Error($"update.install-failed {result.Error}");
-                Fail(version, "覆盖安装失败，已回到原版本");
+                Fail(version, T("覆盖安装失败，已回到原版本"));
                 break;
             default:
                 Log.Error($"update.{result.Step.ToString().ToLowerInvariant()} failed {result.Error}");
@@ -517,14 +517,14 @@ internal static class AutoUpdater
         switch (kind)
         {
             case UpdateFailure.Kind.Network:
-                NoticeHost.Show(title, detail, NoticeTone.Error, new NoticeAction("重试", () => _ = StartAsync()));
+                NoticeHost.Show(title, detail, NoticeTone.Error, new NoticeAction(T("重试"), () => _ = StartAsync()));
                 break;
             case UpdateFailure.Kind.DiskFull:
                 NoticeHost.Show(title, detail, NoticeTone.Error);
                 break;
             default:
                 NoticeHost.Show(title, detail, NoticeTone.Warning,
-                    new NoticeAction("到发布页下载", UpdateService.OpenAvailable, Opens: true));
+                    new NoticeAction(T("到发布页下载"), UpdateService.OpenAvailable, Opens: true));
                 break;
         }
     }
@@ -546,7 +546,7 @@ internal static class AutoUpdater
                     // 后台下载（F7）不弹进度，除非下着的时候用户点了「更新」。
                     if (_busy && (!_background || _installWhenReady))
                     {
-                        NoticeHost.ShowProgress("正在下载更新", $"已下载 {percent}%", percent / 100.0, CancelAction);
+                        NoticeHost.ShowProgress(T("正在下载更新"), T("已下载 {0}%", percent), percent / 100.0, CancelAction);
                     }
                 });
             }
@@ -557,7 +557,8 @@ internal static class AutoUpdater
         }
     }
 
-    private static readonly NoticeAction CancelAction = new("取消", Cancel);
+    // 每次现取（界面语言在 L10n.Start 才定，静态字段可能更早建好）
+    private static NoticeAction CancelAction => new(T("取消"), Cancel);
 
     private static void TryDeleteDirectory(string path)
     {

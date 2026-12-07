@@ -42,7 +42,8 @@ internal sealed unsafe partial class SqliteConnection : IDisposable
 
         if (result != Ok || db == IntPtr.Zero)
         {
-            var message = db == IntPtr.Zero ? "打不开数据库" : MessageOf(db);
+            // 出错的说法可能成了「数据打不开了」弹框里的原因（Recovery 用 ex.Message）：跟界面语言
+            var message = db == IntPtr.Zero ? T("打不开数据库") : MessageOf(db);
             if (db != IntPtr.Zero)
             {
                 Sqlite3CloseV2(db);
@@ -151,7 +152,7 @@ internal sealed unsafe partial class SqliteConnection : IDisposable
     }
 
     private static string MessageOf(IntPtr db)
-        => db == IntPtr.Zero ? "数据库没有打开" : Utf8(Sqlite3Errmsg(db));
+        => db == IntPtr.Zero ? T("数据库没有打开") : Utf8(Sqlite3Errmsg(db));
 
     private static string FirstLine(string sql)
     {
@@ -330,7 +331,7 @@ internal sealed unsafe partial class SqliteStatement : IDisposable
     {
         if (result != 0)
         {
-            throw new SqliteException(result, $"绑定参数失败（{result}）");
+            throw new SqliteException(result, T("绑定参数失败（{0}）", result));
         }
     }
 

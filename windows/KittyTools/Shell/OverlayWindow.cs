@@ -63,7 +63,7 @@ internal sealed unsafe class OverlayWindow : Window
 
     public OverlayWindow()
     {
-        Title = Paths.ProductName + " 浮层";
+        Title = T("{0} 浮层", Paths.ProductName);
         _host = new Grid { RequestedTheme = Theme.ElementTheme };
 
         Content = _host;

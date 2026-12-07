@@ -79,7 +79,7 @@ public static class CapsuleActivities
 
     /// <summary>
     /// 胶囊两边那一截上的字（mac wingReading）：倒数一小时以上写「4小时」（往下取整），10 分钟以上只写分钟「42分」（往上取整，每分钟才换一次），
-    /// 最后 10 分钟走秒；正计时、百分比同 Reading。
+    /// 最后 10 分钟走秒；正计时、百分比同 Reading。英文「4h」「42m」（mac 显式键 island.wingHours / wingMinutes）。
     /// </summary>
     public static string? WingReading(CapsuleReading reading, DateTime now)
     {
@@ -88,12 +88,12 @@ public static class CapsuleActivities
             var seconds = (long)Math.Ceiling((reading.At - now).TotalSeconds);
             if (seconds >= 3600)
             {
-                return $"{seconds / 3600}小时";
+                return L10n.Id("island.wingHours", "{0}小时", seconds / 3600);
             }
 
             if (seconds > TickingSpan)
             {
-                return $"{(seconds + 59) / 60}分";
+                return L10n.Id("island.wingMinutes", "{0}分", (seconds + 59) / 60);
             }
         }
 

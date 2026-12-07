@@ -105,6 +105,10 @@ internal static unsafe class Displays
         return result;
     }
 
+    /// <summary>界面上的名字：存的是中文「显示器 2」（设置里「指定的那块」、那叠按它认，不翻），显示时跟界面语言（PLAN-v37 收尾）。</summary>
+    public static string Shown(string name)
+        => name.StartsWith("显示器 ", StringComparison.Ordinal) && int.TryParse(name.AsSpan(4), out var number) ? T("显示器 {0}", number) : name;
+
     /// <summary>系统 DPI（后台扫描应用图标时用：那时还没有面板窗口）。</summary>
     public static double SystemScale => MonitorLayout.ScaleOf(PInvoke.GetDpiForSystem());
 
