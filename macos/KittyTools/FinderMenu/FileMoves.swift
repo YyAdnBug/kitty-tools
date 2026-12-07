@@ -155,11 +155,18 @@ import AppKit
   /// 启动时：上次没收尾的临时名删掉。等半分钟再动：更新重启、退出后马上重开时，上一次的 ditto / tar 可能还在往里写，
   /// 一起删会删不干净。所在的文件夹不在（盘没接上）的留着账，下次再看
   static func cleanLeftovers(after delay: Duration = .seconds(30)) {
-    // 解 ISO、DMG 时退出了（或者被停时挂载在后台才做完）：映像还挂在临时目录里，先卸掉（只认本 App 的挂载点名字）
+    // 解 ISO、DMG 时退出了（或者被停时挂载在后台才做完）：映像还挂在临时目录里，先卸掉（只认本 App 的挂载点名字）。
+    // 临时目录里真有本 App 的挂载点文件夹（正常解完会删掉）才问系统挂着什么（第七轮体检 H2：原来每次启动都起一次 hdiutil info）；
+    // 卸完把空了的文件夹删掉（rmdir：还挂着的不空、删不掉），下次启动不再问
     if ledger != nil {
       Task {
         try? await Task.sleep(for: delay)
+        let leftovers = Archives.leftoverMounts()
+        guard !leftovers.isEmpty else { return }
         await Archives.detachMounts(under: Archives.mountPrefix)
+        for folder in leftovers where !Archives.activeMounts.contains(folder.lastPathComponent) {
+          rmdir(folder.path(percentEncoded: false))
+        }
       }
     }
     guard let list = ledger?.stringArray(forKey: Prefs.finderTemporaries) else { return }

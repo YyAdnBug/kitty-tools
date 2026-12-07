@@ -58,7 +58,8 @@ extension AppDelegate {
     Task {
       let shoots = await countdown.run()
       shotCountdown = nil
-      if shoots, !isCapturing, Feature.screenshot.isOn { screenshot() }
+      // 数完时状态屏开着（不遮屏的那种里按了延时截图）：不开框选，遮罩会开在状态屏底下（第七轮体检 E13 评审）
+      if shoots, !isCapturing, Feature.screenshot.isOn, !statusScreen.isActive { screenshot() }
     }
   }
 
@@ -524,7 +525,7 @@ extension AppDelegate {
     }
     let hotKeysWereActive = hotKeys.isActive
     hotKeys.suspend()
-    defer { if hotKeysWereActive { hotKeys.reload() } }
+    defer { hotKeys.resume(wasActive: hotKeysWereActive) }
     let previousKey = NSApp.keyWindow
     let result = await select(shots)
     // 本 App 在前台时（设置窗是 key），遮罩 orderOut 后 AppKit 可能把 key 交给别的自家窗口（比如浮层），所以不只看 nil

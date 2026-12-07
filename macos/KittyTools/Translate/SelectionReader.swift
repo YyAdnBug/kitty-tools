@@ -43,6 +43,7 @@ enum SelectionReader {
     pasteboard.clearContents()
     let cleared = pasteboard.changeCount
     let source = CGEventSource(stateID: .combinedSessionState)
+    OwnKeys.sent()
     for keyDown in [true, false] {
       let event = CGEvent(
         keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: keyDown)

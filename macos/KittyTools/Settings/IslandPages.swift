@@ -194,6 +194,7 @@ struct IslandMediaPage: View {
 struct IslandCalendarPage: View {
   @AppStorage(Prefs.islandNextEvent) private var nextEvent = false
   @AppStorage(Prefs.islandEventChime) private var eventChime = false
+  @AppStorage(Prefs.islandNextEventLead) private var eventLead = NextEvent.defaultLead
   @AppStorage(Prefs.islandHourlyChime) private var hourlyChime = false
   @AppStorage(Prefs.islandCalendar) private var monthCalendar = false
   @AppStorage(Prefs.islandCalendarDots) private var calendarDots = false
@@ -240,10 +241,24 @@ struct IslandCalendarPage: View {
           }
         ) {
           Text("在刘海上显示下一个日程")
-          Text("开始前 10 分钟在刘海两边倒数")
+          Text("开始前在刘海两边倒数，开始后再留 5 分钟")
         }
         .previews(.calendar)
         .settingsAnchor(.islandNextEvent)
+        // 提前多久挂上去（第七轮体检 U3，原来写死 10 分钟）
+        // 同步来的、手改的不在几档里时显示真用的那一档（NextEvent.lead 兜底当 10），选单不空着
+        Picker(
+          "提前多久显示",
+          selection: Binding {
+            NextEvent.leadChoices.contains(eventLead) ? eventLead : NextEvent.defaultLead
+          } set: {
+            eventLead = $0
+          }
+        ) {
+          ForEach(NextEvent.leadChoices, id: \.self) { Text("\($0) 分钟").tag($0) }
+        }
+        .disabled(!nextEvent)
+        .settingsAnchor(.islandNextEventLead)
         // 开关关着、也没被拒绝过时不去查授权（截图自检画这一页不碰 EventKit）
         if calendarDenied || (nextEvent && !NextEvent.isAuthorized) {
           LabeledContent {

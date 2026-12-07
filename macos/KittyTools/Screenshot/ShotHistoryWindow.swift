@@ -107,7 +107,7 @@ import SwiftUI
 
   var selected: ShotHistory.Item? { selection.flatMap(history.item) }
 
-  /// 搜的是来源 App 和种类（截图里没有文字可搜，拍板「搜图里的文字」留到以后）。纯函数，配单测
+  /// 搜的是来源 App、种类和存下来的文件名（截图里没有文字可搜，拍板「搜图里的文字」留到以后）。纯函数，配单测
   static func filtered(_ items: [ShotHistory.Item], search: String, filter: Filter)
     -> [ShotHistory.Item]
   {

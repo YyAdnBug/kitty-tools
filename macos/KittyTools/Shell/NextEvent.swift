@@ -1,7 +1,8 @@
 // 刘海岛上的「下一个日程」（2026-11-14，以 Alcove 为准的那一轮 D3，用户「全部按推荐」；归刘海岛插件里一组、默认关）。
-// 读系统「日历」（EventKit）：下一个日程开始前 10 分钟挂到刘海两边倒数（没刘海时是菜单栏那一项），点开是标题、
-// 时间和地点、「加入会议」（日程里有认得的会议链接时）和「打开日历」（点卡片本身也是它；加入会议只能点按钮，第五轮体检 E4）；
-// 开始那一刻收掉。全天的、已拒绝的、取消的不算。
+// 读系统「日历」（EventKit）：下一个日程开始前 10 分钟（设置里 1 / 5 / 10 / 15 分钟可选，第七轮体检 U3）挂到刘海两边倒数
+// （没刘海时是菜单栏那一项），点开是标题、时间和地点、「加入会议」（日程里有认得的会议链接时）和「打开日历」（点卡片本身也是它；
+// 加入会议只能点按钮，第五轮体检 E4）；开始后再挂 5 分钟（标题写「已开始」、右耳往上数，开会那一刻还要点「加入会议」，U3），
+// 下一个到了该倒数的时候先让给它。全天的、已拒绝的、取消的不算。
 // - 授权：要「日历」的完整访问（读日程）。**只在设置里打开那个开关的那一刻问一次**（requestAccess，设置页调）；这里从不
 //   弹框——开关开着却没授权（后来在系统设置里关掉了）就什么都不做，设置页橙字说一声；本 App 回到前台、问完授权时
 //   重查一次（从系统设置里打开授权回来就跟上）。开关这个偏好跟着这台 Mac 的授权：不注册默认值，不导出、不同步。
@@ -18,8 +19,11 @@ import EventKit
 
 @MainActor final class NextEvent {
   static let activityID = "next-event"
-  /// 开始前多久挂上去
-  static let lead: TimeInterval = 10 * 60
+  /// 开始前几分钟挂上去：设置里能选的几档和默认（Prefs.islandNextEventLead；导入的文件里不在几档的夹到最近的一档，snappedLead）
+  nonisolated static let leadChoices = [1, 5, 10, 15]
+  nonisolated static let defaultLead = 10
+  /// 开始后再挂多久（U3）
+  static let grace: TimeInterval = 5 * 60
   /// 往后看多久的日程、最远多久之后再看一遍
   static let window: TimeInterval = 24 * 3600
   static let recheck: TimeInterval = 6 * 3600
@@ -55,6 +59,17 @@ import EventKit
       .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
   }
 
+  /// 最近的那一档（纯函数）：导入的文件里写了 7 分钟这种，夹到 5（一样近取小的）
+  nonisolated static func snappedLead(_ minutes: Int) -> Int {
+    leadChoices.min { abs($0 - minutes) < abs($1 - minutes) } ?? defaultLead
+  }
+
+  /// 开始前多久挂上去（偏好里的分钟数；不是那几档的当默认）
+  static func lead(_ defaults: UserDefaults) -> TimeInterval {
+    let minutes = defaults.integer(forKey: Prefs.islandNextEventLead)
+    return TimeInterval(leadChoices.contains(minutes) ? minutes : defaultLead) * 60
+  }
+
   /// 不看的日历（设置 › 刘海岛「选择日历」关掉的，一行一个编号；这台 Mac 自己的，Prefs.islandHiddenCalendars）
   static func hiddenCalendars(_ defaults: UserDefaults) -> Set<String> {
     Set(
@@ -69,7 +84,7 @@ import EventKit
   /// 一直听着的两样（不跟着起停）：本 App 回到前台、设置页问完授权——授权可能刚变
   private var accessObservers: [NSObjectProtocol] = []
   private var wait: Task<Void, Never>?
-  /// 挂在刘海上的那一条、它开始时响过没有（设置 › 刘海岛「日程开始时响一声」，Chime）
+  /// 挂在刘海上的那一条、它开始时响过的那一次（设置 › 刘海岛「日程开始时响一声」，Chime；occurrence）
   private var shown: Entry?
   private var chimed: String?
   /// 那一张的月历读今天的日程用（「下一个日程」没开时 store 是 nil）：第一次用到才建，留着（建一个要几十毫秒）
@@ -132,6 +147,7 @@ import EventKit
       defaults.string(forKey: Prefs.islandHiddenCalendars) ?? "",
       "\(defaults.bool(forKey: Prefs.islandShowDeclined))",
       "\(defaults.bool(forKey: Prefs.islandCalendarColors))",
+      "\(Self.lead(defaults))",
     ].joined(separator: "|")
     if key != filterKey {
       filterKey = key
@@ -187,28 +203,28 @@ import EventKit
   private func refresh(now: Date = .now) {
     guard let store else { return }
     // 挂着的那一条刚到开始的那一刻（plan 排的下一次就是它）：响一声
-    if let shown, Self.isStarting(shown, now: now), chimed != shown.id,
+    if let shown, Self.isStarting(shown, now: now), chimed != Self.occurrence(shown),
       defaults.bool(forKey: Prefs.islandEventChime)
     {
-      chimed = shown.id
+      chimed = Self.occurrence(shown)
       Chime.play(.event)
     }
     let chosen = calendars(in: store)
     let predicate = store.predicateForEvents(
       withStart: now, end: now.addingTimeInterval(Self.window), calendars: chosen)
-    // 先按便宜的几样筛掉（全天的、已经开始的），剩下的才取参会人、备注（EventKit 用到才去读）；日历都关掉了就不读
+    // 先按便宜的几样筛掉（全天的、开始超过 grace 的），剩下的才取参会人、备注（EventKit 用到才去读）；日历都关掉了就不读
+    let since = now.addingTimeInterval(-Self.grace)
     let upcoming =
       chosen?.isEmpty == true
-      ? [] : store.events(matching: predicate).filter { !$0.isAllDay && $0.startDate > now }
-    let next = Self.pick(
-      upcoming.map(Self.entry), now: now,
+      ? [] : store.events(matching: predicate).filter { !$0.isAllDay && $0.startDate > since }
+    let plan = Self.schedule(
+      upcoming.map(Self.entry), now: now, lead: Self.lead(defaults),
       declined: defaults.bool(forKey: Prefs.islandShowDeclined))
-    let plan = Self.plan(next, now: now)
-    shown = plan.shows ? next : nil
-    if plan.shows, let next {
+    shown = plan.shown
+    if let next = plan.shown {
       island?.setActivity(
         Self.activity(
-          next, join: { NSWorkspace.shared.open($0) },
+          next, started: next.start <= now, join: { NSWorkspace.shared.open($0) },
           // ponytail: 只打开「日历」，不跳到这个日程——能跳的只有「日历」没公开的 ical://ekevent/<编号> 网址，没验过；
           // 日程十分钟内开始，「日历」新开时停在今天
           openCalendar: {
@@ -303,26 +319,66 @@ import EventKit
     String(localized: "event.untitled", defaultValue: "日程", comment: "没有标题的日历日程")
   }
 
+  /// 哪一次（纯函数）：编号拼上开始时刻——每天重复的日程各次共用一个编号，只按编号记的话第二天起不再响（第七轮体检评审）
+  static func occurrence(_ entry: Entry) -> String {
+    "\(entry.id)@\(entry.start.timeIntervalSince1970)"
+  }
+
   /// 这一条是不是刚开始（纯函数）：开始了、还不到 1 分钟（睡着醒来时早过了的不响）
   static func isStarting(_ entry: Entry, now: Date) -> Bool {
     let since = now.timeIntervalSince(entry.start)
     return since >= 0 && since < 60
   }
 
-  /// 下一个日程：还没开始的里面最早的（同一刻的按标题排，几台读出来一样）；全天的、拒绝 / 取消的不算
+  /// 下一个日程：还没开始的里面最早的（同一刻的按标题排，几台读出来一样）；开始还不到 grace 的也算（几个里取最晚开始的），
+  /// 但还没开始的那个已经到了开始前 lead 时让给它（U3）。全天的、拒绝 / 取消的不算。
   /// declined：「显示已拒绝的日程」打开时拒绝 / 取消的也算
-  static func pick(_ entries: [Entry], now: Date, declined: Bool = false) -> Entry? {
-    entries.filter { !$0.isAllDay && (declined || !$0.declined) && $0.start > now }
-      .min { ($0.start, $0.title) < ($1.start, $1.title) }
+  static func pick(
+    _ entries: [Entry], now: Date, declined: Bool = false,
+    lead: TimeInterval = TimeInterval(defaultLead) * 60
+  ) -> Entry? {
+    // 已经结束的不算（不到 5 分钟就结束的短日程，结束后不再挂着「已开始」，评审）
+    let valid = entries.filter {
+      !$0.isAllDay && (declined || !$0.declined) && $0.start > now.addingTimeInterval(-grace)
+        && $0.end > now
+    }
+    let upcoming = valid.filter { $0.start > now }.min {
+      ($0.start, $0.title) < ($1.start, $1.title)
+    }
+    let started = valid.filter { $0.start <= now }.max {
+      ($0.start, $1.title) < ($1.start, $0.title)
+    }
+    guard let started, upcoming.map({ now < $0.start.addingTimeInterval(-lead) }) ?? true else {
+      return upcoming
+    }
+    return started
   }
 
-  /// 现在挂不挂、下一次什么时候再看：到了开始前 lead 就挂，日程开始那一刻再看（收掉、换下一个）；还早就等到该挂的
-  /// 那一刻；没有日程、离得远的最远 recheck 之后再看（只读了之后 window 的）
-  static func plan(_ next: Entry?, now: Date) -> (shows: Bool, next: Date) {
+  /// 现在挂不挂、下一次什么时候再看：到了开始前 lead 就挂，日程开始那一刻再看（换成「已开始」、响一声）；已经开始的挂到
+  /// 开始后 grace（先结束的到结束）再看（收掉、换下一个）；还早就等到该挂的那一刻；没有日程、离得远的最远 recheck 之后再看（只读了之后 window 的）
+  static func plan(
+    _ next: Entry?, now: Date, lead: TimeInterval = TimeInterval(defaultLead) * 60
+  ) -> (shows: Bool, next: Date) {
     let later = now.addingTimeInterval(recheck)
     guard let next else { return (false, later) }
+    if next.start <= now { return (true, min(next.start.addingTimeInterval(grace), next.end)) }
     let from = next.start.addingTimeInterval(-lead)
     return now >= from ? (true, next.start) : (false, min(from, later))
+  }
+
+  /// 挂哪一条、下一次什么时候再看（refresh 用）：pick + plan；挂着已经开始的那条时，下一个到了开始前 lead 的那一刻也要再看
+  /// （换过去）
+  static func schedule(_ entries: [Entry], now: Date, lead: TimeInterval, declined: Bool = false)
+    -> (shown: Entry?, next: Date)
+  {
+    let next = pick(entries, now: now, declined: declined, lead: lead)
+    var plan = plan(next, now: now, lead: lead)
+    if let next, next.start <= now,
+      let following = pick(entries.filter { $0.start > now }, now: now, declined: declined)
+    {
+      plan.next = min(plan.next, max(following.start.addingTimeInterval(-lead), now))
+    }
+    return (plan.shows ? next : nil, plan.next)
   }
 
   /// 第二行：「14:30–15:00 · 会议室 A」。地点只取第一行、最多 60 个字；地点本身是个网址的不写（它在「加入会议」里）
@@ -374,21 +430,23 @@ import EventKit
   /// **点卡片本身是「打开日历」**（第五轮体检 E4）：「加入会议」只能点按钮——它会拉起会议 App、可能直接开麦开摄像头，
   /// 停在刘海上自动展开时卡片冒到指针下面，那一下点击也会落到卡片上。
   /// 标题最多 200 个字，空的写「日程」
-  /// colored：耳朵、卡片上的日历符号用它所在日历的颜色（设置 › 刘海岛「用日历的颜色」）
+  /// colored：耳朵、卡片上的日历符号用它所在日历的颜色（设置 › 刘海岛「用日历的颜色」）。
+  /// started：已经开始了（开始后的 grace 里，U3）——标题写「已开始：周会」，右耳从开始那一刻往上数
   static func activity(
-    _ entry: Entry, join: @escaping (URL) -> Void, openCalendar: @escaping () -> Void,
-    colored: Bool = false
+    _ entry: Entry, started: Bool = false, join: @escaping (URL) -> Void,
+    openCalendar: @escaping () -> Void, colored: Bool = false
   ) -> Island.Activity {
     var actions: [Island.Action] = []
     if let link = meetingURL(entry) {
       actions.append(Island.Action("加入会议") { join(link) })
     }
     actions.append(Island.Action("打开日历", opens: true, run: openCalendar))
-    let title = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let title = trimmed.isEmpty ? Self.untitled : String(trimmed.prefix(200))
     return Island.Activity(
-      id: activityID, kind: .event,
-      title: title.isEmpty ? Self.untitled : String(title.prefix(200)),
-      detail: detail(entry), symbol: "calendar", trailing: .countdown(to: entry.start),
+      id: activityID, kind: .event, title: started ? String(localized: "已开始：\(title)") : title,
+      detail: detail(entry), symbol: "calendar",
+      trailing: started ? .elapsed(since: entry.start) : .countdown(to: entry.start),
       actions: actions, color: colored ? entry.color.flatMap { NSColor(cgColor: $0) } : nil)
   }
 

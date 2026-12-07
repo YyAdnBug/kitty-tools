@@ -116,6 +116,7 @@ struct StatusScreenTab: View {
           }
           .settingsAnchor(.statusAnimations)
           EmojiPackToggle()
+            .settingsAnchor(.statusEmojiDownloads)
         } header: {
           Text("动画")
         }

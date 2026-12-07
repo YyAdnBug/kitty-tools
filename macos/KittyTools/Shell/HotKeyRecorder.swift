@@ -224,7 +224,7 @@ struct HotKeyRecorder: View {
       TrackpadGestureBindings.change(gesture, to: .keys(hotKey))
       current = hotKey
       message = nil
-      if isRecording { stop() } else if center.recording == nil { center.reload() }
+      if isRecording { stop() } else { center.reloadUnlessSuspended() }
       return
     }
     guard case .global(let action) = target else {
@@ -237,7 +237,7 @@ struct HotKeyRecorder: View {
       }
       current = hotKey
       message = nil
-      if isRecording { stop() } else if center.recording == nil { center.reload() }
+      if isRecording { stop() } else { center.reloadUnlessSuspended() }
       return
     }
     // ⌘C、⌘V 这类各 App 通用的键设成全局热键，会在所有 App 里被吞掉：拒绝，继续录
@@ -267,7 +267,7 @@ struct HotKeyRecorder: View {
     current = hotKey
     message = nil
     // 别的行正在录（点了这一行的 ⓧ 或右键菜单）：热键先别恢复，等那一行录完 stop 时一起重新注册
-    if isRecording { stop() } else if center.recording == nil { center.reload() }
+    if isRecording { stop() } else { center.reloadUnlessSuspended() }
     // 提示只给一句：连按两下的撞键 > 会吞字母 > 在密码框里会失效
     if let key = hotKey?.doubleTap {
       message = key.hint
@@ -297,7 +297,7 @@ struct HotKeyRecorder: View {
     LauncherModel.setCommandHotKey(hotKey, for: id)
     current = hotKey
     message = nil
-    if isRecording { stop() } else if center.recording == nil { center.reload() }
+    if isRecording { stop() } else { center.reloadUnlessSuspended() }
     message =
       hotKey?.swallowHint
       ?? hotKey?.secureInputHint(fallback: HotKeyCenter.secureInputFallbackIsOn)

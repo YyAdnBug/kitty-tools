@@ -200,10 +200,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     screen.onExit = { [unowned self] in
       if Feature.reminders.isOn { reminders.recheck() }
       mediaKeys.resume()
+      smoothScroll.edgesAllowanceChanged()
       statusItem?.statusScreenExit = nil
     }
     // 菜单栏图标右下角挂状态屏的角标，悬停写怎么退出（不遮屏时屏幕上看得到它；issue #60 B5）
     screen.onEnter = { [unowned self] in
+      // 屏幕边上的滚轮这时放过、不吞（平滑滚动 U11 评审）
+      smoothScroll.edgesAllowanceChanged()
       statusItem?.statusScreenExit = StatusScreen.exitWording(
         passcode: statusScreen.passcode != nil)
     }
@@ -1191,8 +1194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Accent.shared.select(
       AccentChoice(rawValue: UserDefaults.standard.string(forKey: Prefs.accent) ?? "") ?? .system,
       persists: false)
-    // 正在录快捷键时热键停着，录完它自己会重新注册
-    if hotKeys.recording == nil { hotKeys.reload() }
+    // 热键停着（录快捷键、截图框选、状态屏）时只记下，停的那一方结束时按新偏好注册（第七轮体检 E13）
+    hotKeys.reloadUnlessSuspended()
     launchpad.applySettings()
     if Feature.clipboard.isOn { clipboardStore.recognizePendingImages() }
     // 功能开关变了的，偏好的变化通知到了 applyFeatures 自己跟上

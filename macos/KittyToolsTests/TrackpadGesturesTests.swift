@@ -328,6 +328,12 @@ struct TrackpadGesturesTests {
     #expect(TrackpadGestures.isTyping(secondsSinceKey: 0.99))
     #expect(!TrackpadGestures.isTyping(secondsSinceKey: 1.5))
     #expect(!TrackpadGestures.isTyping(secondsSinceKey: .infinity))
+    // 第七轮体检 E9 评审：最后一次按下是本 App 自己发的（快进快退的 ← / →、手势绑的键、粘贴的 ⌘V）不算打字；
+    // 自家发键之后用户又按了键（差得远）照样算
+    #expect(!TrackpadGestures.isTyping(secondsSinceKey: 0.3, secondsSinceOwnKey: 0.31))
+    #expect(!TrackpadGestures.isTyping(secondsSinceKey: 0.3, secondsSinceOwnKey: 0.28))
+    #expect(TrackpadGestures.isTyping(secondsSinceKey: 0.1, secondsSinceOwnKey: 0.6))
+    #expect(TrackpadGestures.isTyping(secondsSinceKey: 0.3, secondsSinceOwnKey: .infinity))
   }
 
   /// 按 App 停用跟着快捷键页（拍板 B7）：动作看那一条停没停它，启动器命令只跟「全部」
@@ -508,6 +514,55 @@ struct TrackpadEdgeTests {
     #expect(gesture.slidePhase == .pending)
     #expect(frame([], 5.2) == nil)
     #expect(gesture.idle)
+  }
+
+  /// 第七轮体检 E9：打字时手掌落在边上、角上不开滑动和角落（busy 只在落下、认出滑动时问）；按着鼠标键拖着沿边走不算滑动；
+  /// 多指轻点照常
+  @Test func edgesAndCornersWaitWhileBusy() {
+    var gesture = FingerGesture()
+    var busy = true
+    var asked = 0
+    func frame(_ touches: [TouchPoint], _ time: Double) -> FingerGesture.Event? {
+      gesture.update(touches, at: time, slides: Self.upstream) {
+        asked += 1
+        return busy
+      }
+    }
+    // 打字时落在下边：不开候选，挪着走也不是滑动
+    #expect(frame(Self.finger(0.25, 0.04), 1) == nil)
+    #expect(gesture.slidePhase == .none)
+    #expect(frame(Self.finger(0.32, 0.045), 1.1) == nil)
+    #expect(frame([], 1.2) == nil)
+    // 打字时轻点左下角：不算
+    #expect(frame(Self.finger(0.04, 0.04), 2) == nil)
+    #expect(frame([], 2.1) == nil)
+    // 中间没落在边上、角上的那几帧不问
+    asked = 0
+    #expect(frame(Self.finger(0.5, 0.5), 3) == nil)
+    #expect(frame(Self.finger(0.52, 0.5), 3.1) == nil)
+    #expect(frame([], 3.2) == nil)
+    #expect(asked == 0)
+    // 三指轻点照常
+    let three =
+      Self.finger(0.3, 0.5) + Self.finger(0.4, 0.5, id: 2) + Self.finger(0.5, 0.5, id: 3)
+    #expect(frame(three, 4) == nil)
+    #expect(frame([], 4.1) == .tap(fingers: 3))
+    // 不打字了：落下时不忙，认出滑动的那一刻鼠标键按着（按下去拖）：候选作废，之后也不再开
+    busy = false
+    #expect(frame(Self.finger(0.25, 0.04), 5) == nil)
+    #expect(gesture.slidePhase == .pending)
+    busy = true
+    #expect(frame(Self.finger(0.32, 0.045), 5.1) == nil)
+    #expect(gesture.slidePhase == .none)
+    busy = false
+    #expect(frame(Self.finger(0.40, 0.045), 5.2) == nil)
+    #expect(frame([], 5.3) == nil)
+    // 都不忙：照常
+    #expect(frame(Self.finger(0.25, 0.04), 6) == nil)
+    #expect(frame(Self.finger(0.32, 0.045), 6.1) == .slide(.bottom, steps: 4))
+    #expect(frame([], 6.2) == .slideEnded(.bottom, commit: true))
+    #expect(frame(Self.finger(0.04, 0.04), 7) == nil)
+    #expect(frame([], 7.1) == .corner(.bottomLeft))
   }
 
   /// 他的 HapticCadence 自检（GestureChecks.swift 里那几条，原样）
@@ -978,7 +1033,8 @@ struct TrackpadGestureTargetTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     defaults.set("4.tap=action:clipboard\n9.tap=action:x", forKey: Prefs.trackpadGestureBindings)
-    TrackpadGestureBindings.change(Self.three, to: .keys(HotKey(keyCode: 0, modifiers: 0)), in: defaults)
+    TrackpadGestureBindings.change(
+      Self.three, to: .keys(HotKey(keyCode: 0, modifiers: 0)), in: defaults)
     #expect(
       defaults.string(forKey: Prefs.trackpadGestureBindings)
         == "3.tap=keys:0.0\n4.tap=action:clipboard\n9.tap=action:x")
@@ -1061,19 +1117,24 @@ struct TrackpadClickTests {
     #expect(capture.event(.rightMouseUp) { nil }.swallow == false)
     #expect(EdgePointer.mask(pin: false, clicks: false) == 0)
     #expect(EdgePointer.mask(pin: true, clicks: false) == 1 << CGEventType.mouseMoved.rawValue)
-    #expect(EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.mouseMoved.rawValue) == 0)
-    #expect(EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.rightMouseDown.rawValue) != 0)
+    #expect(
+      EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.mouseMoved.rawValue) == 0)
+    #expect(
+      EdgePointer.mask(pin: false, clicks: true) & (1 << CGEventType.rightMouseDown.rawValue) != 0)
   }
 
   /// 哪几种手指数接点按：绑了轻点或双击的（长按不算），各带限定的 App；三指拖移开着时三指不接
   @Test func clickFingersFollowTheBindings() {
     let bindings = TrackpadGestureBindings(
-      text: "3.tap=action:clipboard\n4.hold=action:clipboard\n5.doubleTap=app:com.apple.Safari;system:mute")
+      text:
+        "3.tap=action:clipboard\n4.hold=action:clipboard\n5.doubleTap=app:com.apple.Safari;system:mute"
+    )
     #expect(
       TrackpadGestures.clickFingers(bindings, threeFingerDrag: false) == [
         3: [nil], 5: ["com.apple.Safari"],
       ])
-    #expect(TrackpadGestures.clickFingers(bindings, threeFingerDrag: true) == [5: ["com.apple.Safari"]])
+    #expect(
+      TrackpadGestures.clickFingers(bindings, threeFingerDrag: true) == [5: ["com.apple.Safari"]])
   }
 
   /// 识别器认领：按着的手指数要接、前台在限定的 App 里才认领；认领了的那一下抬手不再出轻点，抬起交的那一次才是

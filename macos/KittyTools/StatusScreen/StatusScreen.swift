@@ -861,7 +861,7 @@ import Observation
     for panel in panels { panel.dismiss(fading: reason != .quit && !Style.reduceMotion) }
     panels = []
     releaseFrames()
-    if hotKeysWereActive { hotKeys?.reload() }
+    hotKeys?.resume(wasActive: hotKeysWereActive)
     // 按着的键（按住退出的 esc / 左键）还没松：拦截留到松开，最多 lingerLimit 秒；App 要退出、没有键按着就当场作废
     // 鼠标没拦着时用鼠标按住胶囊退出的：面板收掉了、拦截又不收鼠标，那一下松开谁都收不到，不等它
     if preset.stopsPointer == false { _ = hold.handle(.leftUp, at: .now) }

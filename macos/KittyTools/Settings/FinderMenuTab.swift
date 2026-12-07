@@ -32,8 +32,12 @@ struct FinderMenuTab: View {
   var accessibilityTrusted: Bool?
   /// 「⌘X 剪切、⌘V 移动」授权有、拦截却没建起来（AppDelegate 给：FinderKeys.hasFailed）
   var keysFailed: () -> Bool = { false }
-  @State private var automation = Permissions.automation(Self.finderID)
-  @State private var enabled = FIFinderSyncController.isExtensionEnabled
+  /// 初值用上一次读到的（第七轮体检 H2：@State 的初值每次视图重建都要算一遍，现读的话每次跨进程问两次系统）；
+  /// 页面出现、设置窗当 key 时再现读（readSystem，同 LaunchAtLogin.status）
+  @State private var automation = Self.lastAutomation
+  @State private var enabled = Self.lastEnabled
+  private static var lastAutomation = Permissions.automation(finderID)
+  private static var lastEnabled = FIFinderSyncController.isExtensionEnabled
   @State private var folders = Self.storedFolders
   @State private var folderSelection: String?
   @State private var apps = Self.storedApps
@@ -65,10 +69,10 @@ struct FinderMenuTab: View {
       PageHeader(page: .finderMenu)
       // 从系统设置打开扩展回来，设置窗重新当 key 时刷新那一行（同程序坞预览页的授权）
       form.onSettingsBecameKey {
-        enabled = FIFinderSyncController.isExtensionEnabled
-        automation = Permissions.automation(Self.finderID)
+        readSystem()
         accessChecks += 1
       }
+      .onAppear(perform: readSystem)
       // 打开页面、从系统设置回来时看一眼扩展在不在跑
       .task(id: accessChecks) {
         guard extensionStalled == nil, extensionEnabled == nil else { return }
@@ -417,6 +421,14 @@ struct FinderMenuTab: View {
 
   private var isStalled: Bool { extensionStalled ?? stalled }
 
+  /// 现读扩展开没开、能不能控制访达（跨进程），记下给下一次的初值
+  private func readSystem() {
+    Self.lastEnabled = FIFinderSyncController.isExtensionEnabled
+    Self.lastAutomation = Permissions.automation(Self.finderID)
+    enabled = Self.lastEnabled
+    automation = Self.lastAutomation
+  }
+
   /// 看扩展在不在跑：刚在系统设置里打开时访达要一会儿才把它跑起来，看到没在跑先等 3 秒再看一次才算
   private func checkExtension() async {
     guard Self.currentExtensionState == .stalled else {
@@ -465,7 +477,8 @@ struct FinderMenuTab: View {
         "/usr/bin/osascript", ["-e", "tell application \"Finder\" to count Finder windows"],
         captures: true,
         timeout: .seconds(150))
-      automation = Permissions.automation(Self.finderID)
+      Self.lastAutomation = Permissions.automation(Self.finderID)
+      automation = Self.lastAutomation
     }
   }
 

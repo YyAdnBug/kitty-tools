@@ -103,6 +103,11 @@ import SwiftUI
 
   /// 正在显示的内容；nil = 内容已退场（形体可能还在缩回）
   var content: Content?
+  /// 岛上挂着带按钮的提示（显示着的，或者鼠标移开就换上的）：不急的提示等它走了再出，别把它顶掉（「上次意外退出了」，
+  /// 第七轮体检 U5）
+  var showsActions: Bool {
+    (content != nil && !actions.isEmpty) || pending?.actions.isEmpty == false
+  }
   /// 形体展开着
   var isOpen = false
   /// 每次出错 +1，触发抖动

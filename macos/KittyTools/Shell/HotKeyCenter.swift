@@ -18,7 +18,8 @@
 // 系统故意的，公开接口绕不过去（2026-11-20 实测）。主界面打开时看一眼（secureInputBlock），挡着就在底下写一行是哪个 App；
 // 菜单栏图标的橙色小锁跟着 checkSecureInput 走（切换前台 App、按下 ⌥ 或 ⌃ 时看，挡着时 3 秒复查到没了为止）。
 // 挡着的那段时间里，每个只带 ⌥ 的出字的键临时多挂一个「加 ⌃」的（⌃⌥C，applyFallbacks；设置 › 快捷键「输密码时加按 ⌃」，
-// 默认开，2026-12-04 用户拍板）：⌃⌥ 不出字、系统放行；没挡着时撤掉，平时不占这些组合。
+// 默认开，2026-12-04 用户拍板）：⌃⌥ 不出字、系统放行；没挡着时撤掉，平时不占这些组合。终端、iTerm2 开着「安全键盘输入」时不挂
+// （它会一直开着，⌃⌥ 加字母就一直被占；按 App 停用让出来的组合也不占回，第七轮体检 E16）。
 // 重新注册、停用都记一条日志（类别 hotkeys）。
 
 import AppKit
@@ -833,6 +834,28 @@ enum HotKeyAction: String, CaseIterable {
   }
 }
 
+/// 几方停着热键（纯的，单测）：截图框选、状态屏、录快捷键各 suspend 一次，可能叠在一起（不遮屏的状态屏开着时延时截图倒数完
+/// 开始框选：框选停之前热键已经被状态屏停了，它的 wasActive 是 false）。最后一方结束时才定要不要重新注册：停着的几方里有一方
+/// 停之前注册着，或者停着时别处要过重新注册（pending），就要（第七轮体检 E13 评审：原来先结束的那一方把「停着」清掉，后结束的
+/// 状态屏被挡住、热键再也不恢复）
+struct HotKeyHolds: Equatable {
+  private(set) var count = 0
+  private var wanted = false
+  /// 停着时别处要过重新注册（导入、同步、功能开关、命令变了、辅助功能授权变了）
+  var pending = false
+
+  mutating func suspend() { count += 1 }
+
+  /// 一方结束：还有别的一方停着是 nil；最后一方结束时交回要不要重新注册，并清零
+  mutating func resume(wasActive: Bool) -> Bool? {
+    count = max(count - 1, 0)
+    wanted = wanted || wasActive
+    guard count == 0 else { return nil }
+    defer { self = HotKeyHolds() }
+    return wanted || pending
+  }
+}
+
 @Observable final class HotKeyCenter {
   /// 当前生效的组合（菜单显示用）
   private(set) var bindings: [HotKeyAction: HotKey] = [:]
@@ -897,6 +920,8 @@ enum HotKeyAction: String, CaseIterable {
   @ObservationIgnored private var trustedWhenLoaded = false
   /// 热键停着（录快捷键、截图框选、状态屏）：授权变了也先不重新注册，等停的那一方自己 reload
   @ObservationIgnored private var suspended = false
+  /// 几方停着热键、最后一方结束时要不要重新注册（HotKeyHolds：截图框选、状态屏、录快捷键可能叠在一起）
+  @ObservationIgnored private var holds = HotKeyHolds()
   /// 按 App 停用：上次 reload 时对前台 App 生效的规则（nil = 没停），和因为它没注册的（isActive 也算它们：
   /// 截图框选、状态屏结束时据此决定要不要 reload，不然在名单 App 里开的截图结束后热键就永远停着了）
   @ObservationIgnored private var appliedBlock: HotKeyBlock.Rule?
@@ -922,6 +947,7 @@ enum HotKeyAction: String, CaseIterable {
   func reload() {
     unregisterAll()
     suspended = false
+    holds = HotKeyHolds()
     generation += 1
     installHandlerIfNeeded()
     let trusted = Permissions.isAccessibilityTrusted
@@ -1026,6 +1052,15 @@ enum HotKeyAction: String, CaseIterable {
       ) + (instead.map { "\n" + $0 } ?? "")
     }
 
+    /// 挂不挂「加 ⌃」：终端、iTerm2 的「安全键盘输入」开了就一直开着，挂上的 ⌃⌥ 加字母会一直占着、别的 App 收不到（第七轮体检
+    /// E16），这时不挂，照旧显示小锁和关法
+    var takesFallbacks: Bool {
+      switch Holder(bundleID: bundleID) {
+      case .terminal, .iTerm: false
+      case .browser, .onePassword, .loginWindow, .other: true
+      }
+    }
+
     /// 常见的几种持有者（有自己的关法）：终端和 iTerm2 的「安全键盘输入」会一直开着；Chromium 系浏览器离开密码框后有时不关
     /// （issue #27 报告人那次就是 Chrome）；1Password 旧版本有同样的问题；loginwindow 是锁屏、登录输密码时留下的
     enum Holder: Equatable {
@@ -1059,7 +1094,7 @@ enum HotKeyAction: String, CaseIterable {
         || commandBindings.values.contains(where: \.yieldsToSecureInput),
       var block = SecureInputBlock.current()
     else { return nil }
-    block.fallbacks = fallbackPlan().map(\.hotKey.display)
+    block.fallbacks = block.takesFallbacks ? fallbackPlan().map(\.hotKey.display) : []
     return block
   }
 
@@ -1069,11 +1104,12 @@ enum HotKeyAction: String, CaseIterable {
   }
 
   /// 输密码时临时多挂哪些（纯函数，单测）：keys 是此刻注册着的全部快捷键（按先后排好），每个只带 ⌥ 的出字的键一个
-  /// 「加 ⌃」的；和别的快捷键撞了的（自己设过 ⌃⌥C）、和前面已经要挂的撞了的不挂
-  static func secureInputFallbacks<ID>(for keys: [(id: ID, hotKey: HotKey)]) -> [(
-    id: ID, hotKey: HotKey
-  )] {
-    let taken = Set(keys.map(\.hotKey))
+  /// 「加 ⌃」的；和别的快捷键撞了的（自己设过 ⌃⌥C）、和前面已经要挂的撞了的不挂。reserved：按 App 停用、此刻让给前台 App 的
+  /// 组合，也不占回（第七轮体检 E16：在那个 App 里停用了 ⌃⌥C，它该收到这个键）
+  static func secureInputFallbacks<ID>(
+    for keys: [(id: ID, hotKey: HotKey)], reserved: Set<HotKey> = []
+  ) -> [(id: ID, hotKey: HotKey)] {
+    let taken = Set(keys.map(\.hotKey)).union(reserved)
     var planned = Set<HotKey>()
     return keys.compactMap { id, hotKey in
       guard let alternate = hotKey.secureInputFallback, !taken.contains(alternate),
@@ -1093,13 +1129,19 @@ enum HotKeyAction: String, CaseIterable {
     let commands = commandBindings.compactMap { command, hotKey in
       commandNumbers[command].map { (id: $0 + Self.fallbackCommandOffset, hotKey: hotKey) }
     }.sorted { $0.id < $1.id }
-    return Self.secureInputFallbacks(for: actions + commands)
+    // 按 App 停用、这时让给前台 App 的组合（E16）
+    var reserved = Set(
+      HotKeyAction.allCases.compactMap { action in
+        action.isActive && appliedBlock?.blocks(action) == true ? action.hotKey : nil
+      })
+    if appliedBlock?.blocksCommands == true { reserved.formUnion(commandAttempts.map(\.hotKey)) }
+    return Self.secureInputFallbacks(for: actions + commands, reserved: reserved)
   }
 
   /// 安全输入挡着时把「加 ⌃」挂上、没挡着（或热键停着）时撤掉；要挂的变了（换了键、拨了开关）就整组重挂。每次看安全输入时都调，
   /// 没变时什么都不做
   private func applyFallbacks(_ block: SecureInputBlock?) {
-    let wanted = block == nil || suspended ? [] : fallbackPlan()
+    let wanted = block?.takesFallbacks != true || suspended ? [] : fallbackPlan()
     guard wanted.map(\.hotKey) != fallbackKeys else { return }
     removeFallbacks()
     for (id, hotKey) in wanted {
@@ -1197,7 +1239,11 @@ enum HotKeyAction: String, CaseIterable {
 
   /// 要注册的命令变了（脚本加了 / 删了、命令开了 / 关了、功能开关）：重新注册一遍；没变、正在录、热键停着的不动
   func reloadCommandsIfChanged() {
-    guard recording == nil, !suspended else { return }
+    // 停着时只记下，停的那一方结束时一并按新的注册（第七轮体检 E13 评审：原来直接丢掉）
+    guard !suspended else {
+      holds.pending = true
+      return
+    }
     let wanted = commandHotKeys()
     // 和上次要注册的比（不只比注册上的：有一条没注册上时，不该每次都当变了）
     guard
@@ -1214,10 +1260,25 @@ enum HotKeyAction: String, CaseIterable {
     }
   }
 
-  /// 注销全部（录制快捷键、截图框选、状态屏期间，免得按到现有组合就触发）；停的那一方结束时 reload
+  /// 注销全部（录制快捷键、截图框选、状态屏期间，免得按到现有组合就触发）；停的那一方结束时 reload（录快捷键）或 resume
   func suspend() {
     Log.hotkeys.notice("停用全部快捷键（录快捷键、框选或状态屏）")
+    holds.suspend()
     unregisterAll()
+  }
+
+  /// 别处（导入设置、同步落下了别的 Mac 改的设置、功能开关变了）要按新偏好重新注册：热键停着时只记下，停的那一方结束时一并按新偏好
+  /// 注册（第七轮体检 E13：截图框选中途同步落下设置，原来当场注册回来，框选时按到的组合就触发了）
+  func reloadUnlessSuspended() {
+    if suspended { holds.pending = true } else { reload() }
+  }
+
+  /// 截图框选、状态屏结束（wasActive：停之前看的 isActive）：还有别的一方停着（不遮屏的状态屏里开了延时截图）就等它；最后一方
+  /// 结束时，停着的几方里有停之前注册着的、或者停着时别处要过重新注册，就按现在的偏好 reload，都没有时只把「停着」清掉（不然以后
+  /// 别处的 reloadUnlessSuspended 一直只记不做）。正在录快捷键时不动：录完它自己 reload
+  func resume(wasActive: Bool) {
+    guard let reloads = holds.resume(wasActive: wasActive), recording == nil else { return }
+    if reloads { reload() } else { suspended = false }
   }
 
   private func unregisterAll() {
@@ -1316,10 +1377,9 @@ enum HotKeyAction: String, CaseIterable {
       [weak self] in
       Task { @MainActor [weak self] in
         try? await Task.sleep(for: .milliseconds(500))
-        guard let self, !self.suspended,
-          Permissions.isAccessibilityTrusted != self.trustedWhenLoaded
-        else { return }
-        self.reload()
+        guard let self, Permissions.isAccessibilityTrusted != self.trustedWhenLoaded else { return }
+        // 停着时只记下（E13 评审：原来直接丢掉）
+        self.reloadUnlessSuspended()
       }
     }
   }

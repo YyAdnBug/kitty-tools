@@ -44,11 +44,63 @@ struct NextEventTests {
     #expect(edge.shows)
     let later = entry("周会", in: 25)
     let waiting = NextEvent.plan(later, now: now)
-    #expect(!waiting.shows && waiting.next == later.start.addingTimeInterval(-NextEvent.lead))
+    #expect(!waiting.shows && waiting.next == later.start.addingTimeInterval(-600))
     let far = NextEvent.plan(entry("明天的", in: 20 * 60), now: now)
     #expect(!far.shows && far.next == now.addingTimeInterval(NextEvent.recheck))
     let none = NextEvent.plan(nil, now: now)
     #expect(!none.shows && none.next == now.addingTimeInterval(NextEvent.recheck))
+  }
+
+  /// 第七轮体检 U3：开始后再挂 5 分钟（几个里取最晚开始的），下一个到了开始前 lead 就让给它；提前量能选，不是那几档的当 10 分钟
+  @Test func startedEventsStayFiveMinutes() throws {
+    let started = entry("周会", in: -2)
+    #expect(NextEvent.pick([started], now: now) == started)
+    #expect(
+      NextEvent.pick([entry("早会", in: -6), started, entry("站会", in: -4)], now: now) == started)
+    // 下一个还没到开始前 lead：照挂刚开始的；到了就换过去
+    #expect(NextEvent.pick([started, entry("评审", in: 12)], now: now) == started)
+    #expect(NextEvent.pick([started, entry("评审", in: 8)], now: now)?.title == "评审")
+    #expect(NextEvent.pick([started, entry("评审", in: 8)], now: now, lead: 300) == started)
+    // 挂到开始后 5 分钟再看
+    let plan = NextEvent.plan(started, now: now)
+    #expect(plan.shows && plan.next == started.start.addingTimeInterval(NextEvent.grace))
+    // 挂着刚开始的时：下一个到了开始前 lead 的那一刻也要再看
+    let schedule = NextEvent.schedule([started, entry("评审", in: 12)], now: now, lead: 600)
+    #expect(schedule.shown == started && schedule.next == now.addingTimeInterval(120))
+    let alone = NextEvent.schedule([started], now: now, lead: 600)
+    #expect(alone.shown == started && alone.next == started.start.addingTimeInterval(300))
+    // 提前量
+    let soon = entry("周会", in: 3)
+    #expect(!NextEvent.plan(soon, now: now, lead: 60).shows)
+    #expect(NextEvent.plan(soon, now: now, lead: 300).shows)
+    #expect(
+      NextEvent.schedule([soon], now: now, lead: 60).next == soon.start.addingTimeInterval(-60))
+    let suite = "next-event-tests-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(NextEvent.lead(defaults) == 600)
+    defaults.set(5, forKey: Prefs.islandNextEventLead)
+    #expect(NextEvent.lead(defaults) == 300)
+    defaults.set(7, forKey: Prefs.islandNextEventLead)
+    #expect(NextEvent.lead(defaults) == 600)
+    // 不到 5 分钟就结束的：挂到结束、结束了不再挂（评审）
+    let short = NextEvent.Entry(
+      id: "短会", title: "短会", start: now.addingTimeInterval(-60), end: now.addingTimeInterval(60))
+    #expect(NextEvent.plan(short, now: now).next == short.end)
+    #expect(NextEvent.pick([short], now: now.addingTimeInterval(61)) == nil)
+    // 导入的文件里不在几档的夹到最近的一档（一样近取小的）
+    #expect(NextEvent.snappedLead(7) == 5 && NextEvent.snappedLead(8) == 10)
+    #expect(NextEvent.snappedLead(0) == 1 && NextEvent.snappedLead(60) == 15)
+    #expect(NextEvent.snappedLead(3) == 1)
+    // 每天重复的日程各次共用一个编号：响没响按「编号@开始时刻」记，第二天那次照响（评审）
+    let tomorrow = NextEvent.Entry(
+      id: started.id, title: started.title, start: started.start.addingTimeInterval(86400),
+      end: started.end.addingTimeInterval(86400))
+    #expect(NextEvent.occurrence(started) != NextEvent.occurrence(tomorrow))
+    #expect(NextEvent.occurrence(started) == NextEvent.occurrence(started))
+    // 开始后：标题写「已开始」、右耳往上数
+    let activity = NextEvent.activity(started, started: true, join: { _ in }, openCalendar: {})
+    #expect(activity.title == "已开始：周会" && activity.trailing == .elapsed(since: started.start))
   }
 
   /// 会议链接：只认 https、主机是认得的那几家（含子域名）；先看日程自己的网址，再从地点、备注里找

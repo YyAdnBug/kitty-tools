@@ -395,9 +395,13 @@ struct ClipboardPanelView: View {
           .help("全部操作（⌘K 或 →）")
           Hairline(vertical: true).frame(height: 16)
         }
-        Button("剪贴板设置", systemImage: "gearshape", action: model.openSettings)
-          .labelStyle(.iconOnly)
-          .help("剪贴板设置（⌘,）")
+        // 只剩片段时（剪贴板关着）⌘, 和齿轮去的是 设置 › 片段（AppDelegate 接 openSettings）：照实写（第七轮体检 U10）
+        Button(
+          model.showsHistory ? "剪贴板设置" : "片段设置", systemImage: "gearshape",
+          action: model.openSettings
+        )
+        .labelStyle(.iconOnly)
+        .help(model.showsHistory ? "剪贴板设置（⌘,）" : "片段设置（⌘,）")
         // 固定只管点外面不收起（Esc、⌘W 照样关）；和 ⌘P 同一个开关，底栏就地提示
         Button(
           hideOnUnfocus ? "固定面板" : "取消固定", systemImage: hideOnUnfocus ? "pin" : "pin.fill",

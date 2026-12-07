@@ -65,19 +65,30 @@ extension AppDelegate {
 
   /// 上次闪退了（产品体检 P2，CrashReport）：启动 8 秒后看一眼本 App 的新崩溃报告——错开「已更新到」那座岛（带按钮停 6 秒），
   /// 不挡启动，闪退后马上重开的话系统写报告的那几秒也等到了。有就问一次：「反馈」先在访达里选中那份报告（附不附用户定），
-  /// 再打开新建问题的页面（预填异常和前几帧，浏览器在最前）；不自动上传
+  /// 再打开新建问题的页面（预填异常和前几帧，浏览器在最前）；不自动上传。
+  /// 第七轮体检 U5：岛上正挂着带按钮的提示（快捷键没注册上、同步要确认……）时等它走了再出，每秒看一次、最多等 30 秒；
+  /// 更新走 GitCode 的（多半打不开 GitHub）按钮换成「拷贝崩溃信息」：同一段标题和正文写进剪贴板，照样在访达里选中报告
   func offerCrashFeedback() {
     Task {
       try? await Task.sleep(for: .seconds(8))
       guard let found = CrashReport.lookForNew() else { return }
-      island.show(
-        "上次意外退出了", tone: .warning,
-        actions: [
-          .init("反馈", opens: true) {
-            NSWorkspace.shared.activateFileViewerSelecting([found.url])
-            NSWorkspace.shared.open(AboutTab.feedbackURL(crash: found.summary))
-          }
-        ])
+      var waited = 0
+      while island.showsActions, waited < 30 {
+        try? await Task.sleep(for: .seconds(1))
+        waited += 1
+      }
+      let action: Island.Action =
+        Updater.Site.preferred == .gitcode
+        ? .init("拷贝崩溃信息") {
+          NSWorkspace.shared.activateFileViewerSelecting([found.url])
+          Paster.write(string: AboutTab.crashText(crash: found.summary), record: true)
+          self.island.show("已拷贝崩溃信息", detail: "完整的崩溃报告在访达里选中了")
+        }
+        : .init("反馈", opens: true) {
+          NSWorkspace.shared.activateFileViewerSelecting([found.url])
+          NSWorkspace.shared.open(AboutTab.feedbackURL(crash: found.summary))
+        }
+      island.show("上次意外退出了", tone: .warning, actions: [action])
     }
   }
 

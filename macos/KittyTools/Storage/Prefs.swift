@@ -646,6 +646,9 @@ enum Prefs {
   /// 整点响一声、日程开始时响一声（2026-11-17 照 Alcove，「日程」一节，默认关；Shell/Chime.swift）
   static let islandHourlyChime = "islandHourlyChime"
   static let islandEventChime = "islandEventChime"
+  /// 下一个日程开始前几分钟挂到刘海上（第七轮体检 U3：1 / 5 / 10 / 15，默认 10，NextEvent.leadChoices）。不跟授权走：注册默认值、
+  /// 跟着导出和同步（开关 islandNextEvent 本身不注册）
+  static let islandNextEventLead = "islandNextEventLead"
   /// 截图、录屏里不出现刘海岛（2026-11-17 照 Alcove，默认关；设置 › 通用「提示」，2026-11-27 产品体检 D4 起不随刘海岛插件）
   static let islandHidesFromCapture = "islandHidesFromCapture"
   /// 2026-11-17 第 4 批（照 Alcove 能调，默认同原来）：提示停多久（Island.DwellLength 的 rawValue；设置 › 通用「提示」，产品体检 D4）、停在刘海上多久展开（秒）、
@@ -897,6 +900,7 @@ enum Prefs {
       islandNoticeLowPower: false,
       islandHourlyChime: false,
       islandEventChime: false,
+      islandNextEventLead: NextEvent.defaultLead,
       islandHidesFromCapture: false,
       islandNoticeLength: Island.DwellLength.standard.rawValue,
       islandHoverDelay: 0.3,

@@ -238,10 +238,10 @@ extension AppDelegate {
     mediaKeys.apply()
     smoothScroll.apply()
     trackpadGestures.perform = { [unowned self] in performGesture($0) }
-    // 边缘滑动发亮度、音量键：状态屏开着（键会被它的拦截吞掉、算一次触碰）、锁屏时不发
-    trackpadGestures.allowsEdges = { [unowned self] in
-      !statusScreen.isActive && !InputBlock.isSessionAway
-    }
+    // 边缘滑动、屏幕边上的滚轮发亮度、音量键：状态屏开着（键会被它的拦截吞掉、算一次触碰）、锁屏时不发
+    let allowsEdges = { [unowned self] in !statusScreen.isActive && !InputBlock.isSessionAway }
+    trackpadGestures.allowsEdges = allowsEdges
+    SmoothScroll.allowsEdges = allowsEdges
     trackpadGestures.apply()
     finderKeys.apply()
     // 状态屏里键盘被拦着、录快捷键时按的是要录的组合：都不展开
@@ -512,8 +512,8 @@ extension AppDelegate {
     }
 
     guard !launching else { return }
-    // 正在录快捷键时热键停着，录完它自己会重新注册；只是复制即译开关变了不用重新注册
-    if now != before, hotKeys.recording == nil { hotKeys.reload() }
+    // 热键停着（录快捷键、截图框选、状态屏）时只记下，停的那一方结束时按新偏好注册（第七轮体检 E13）；只是复制即译开关变了不用重新注册
+    if now != before { hotKeys.reloadUnlessSuspended() }
     // 同步不跟着功能开关起停（设置那部分一直在合）：关着的功能那部分一轮里跳过（featureOn）；打开的那一刻合一轮。
     // 要在下面「没关掉什么就返回」之前：原来写在后面，只打开功能时走不到
     if !turnedOn.isDisjoint(with: Self.syncFeatures.values.joined()) { noteSyncer?.syncNow() }

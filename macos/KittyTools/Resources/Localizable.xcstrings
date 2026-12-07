@@ -7151,6 +7151,23 @@
         }
       }
     },
+    "search.island.nextEventLead" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日程,日历,会议,提前,倒数"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Events,Calendar,Meeting,Ahead,Countdown"
+          }
+        }
+      }
+    },
     "search.island.notchClicks" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8933,6 +8950,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "动画,表情,出场"
+          }
+        }
+      }
+    },
+    "search.statusScreen.emojiDownloads" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "表情,下载,联网,动画,缩略图"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji,Download,Network,Animation,Thumbnail"
           }
         }
       }
@@ -16898,12 +16932,12 @@
         }
       }
     },
-    "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。" : {
+    "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While another app’s password field has the keyboard (macOS has Secure Input on), macOS doesn’t pass shortcuts that use only ⌥ with a letter, number or symbol to any app, so passwords can’t be watched. With this on, each such shortcut temporarily also works with ⌃ added (press ⌃⌥C instead of ⌥C) until Secure Input turns off, so those combinations aren’t taken the rest of the time; any that would clash with another shortcut are skipped."
+            "value" : "While another app’s password field has the keyboard (macOS has Secure Input on), macOS doesn’t pass shortcuts that use only ⌥ with a letter, number or symbol to any app, so passwords can’t be watched. With this on, each such shortcut temporarily also works with ⌃ added (press ⌃⌥C instead of ⌥C) until Secure Input turns off, so those combinations aren’t taken the rest of the time; any that would clash with another shortcut are skipped. Not added while a terminal has Secure Keyboard Entry on: it stays on, so the added combinations would stay taken."
           }
         }
       }
@@ -23161,6 +23195,16 @@
         }
       }
     },
+    "完整的崩溃报告在访达里选中了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full crash report is selected in Finder"
+          }
+        }
+      }
+    },
     "完整的崩溃报告在访达里选中了，改成 .txt 就能拖进来" : {
       "localizations" : {
         "en" : {
@@ -25615,6 +25659,16 @@
         }
       }
     },
+    "已开始：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started: %@"
+          }
+        }
+      }
+    },
     "已强制结束 %@（PID %@）" : {
       "localizations" : {
         "en" : {
@@ -25887,6 +25941,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied name"
+          }
+        }
+      }
+    },
+    "已拷贝崩溃信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crash info copied"
           }
         }
       }
@@ -27495,22 +27559,22 @@
         }
       }
     },
-    "开始前 10 分钟在刘海两边倒数" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Counts down beside the notch from 10 minutes before"
-          }
-        }
-      }
-    },
     "开始前倒数" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Countdown"
+          }
+        }
+      }
+    },
+    "开始前在刘海两边倒数，开始后再留 5 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Counts down beside the notch, stays 5 minutes after start"
           }
         }
       }
@@ -31106,6 +31170,16 @@
         }
       }
     },
+    "拷贝崩溃信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Crash Info"
+          }
+        }
+      }
+    },
     "拷贝文件" : {
       "localizations" : {
         "en" : {
@@ -32316,6 +32390,16 @@
         }
       }
     },
+    "提前多久显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show before start"
+          }
+        }
+      }
+    },
     "提前结束" : {
       "localizations" : {
         "en" : {
@@ -32596,12 +32680,12 @@
         }
       }
     },
-    "搜来源或种类" : {
+    "搜来源、种类、文件名" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search source or type"
+            "value" : "Search source, type or file name"
           }
         }
       }
@@ -42351,6 +42435,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "the snippets command"
+          }
+        }
+      }
+    },
+    "片段设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets Settings"
+          }
+        }
+      }
+    },
+    "片段设置（⌘,）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets settings (⌘,)"
           }
         }
       }

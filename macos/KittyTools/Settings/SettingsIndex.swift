@@ -163,6 +163,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case statusList = "statusScreen.list"
   case statusEntersFirst = "statusScreen.entersFirst"
   case statusAnimations = "statusScreen.animations"
+  case statusEmojiDownloads = "statusScreen.emojiDownloads"
   case statusExit = "statusScreen.exit"
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
@@ -229,6 +230,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandHidesWhenActive = "island.hidesWhenActive"
   case islandNextEvent = "island.nextEvent"
   case islandEventChime = "island.eventChime"
+  case islandNextEventLead = "island.nextEventLead"
   case islandHourlyChime = "island.hourlyChime"
   case islandCalendar = "island.calendar"
   case islandCalendarDots = "island.calendarDots"
@@ -356,7 +358,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .general, "主界面里的格子",
         LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
-        keys: [Prefs.homeOrder, Prefs.homeHidden, Prefs.homeCommands],
+        // 放进来的启动器命令（Prefs.homeCommands）是用户攒的，恢复默认只管顺序和隐藏、不拿掉它们（第七轮体检 U2）
+        keys: [Prefs.homeOrder, Prefs.homeHidden],
         place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       Self.row(
@@ -971,6 +974,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .statusScreen, "告示上的动画",
         LocalizedStringResource("search.statusScreen.animations", defaultValue: "动画,表情,出场"),
         keys: [Prefs.statusScreenAnimations])
+    // 设置 › 提醒「图标」那一组也有这一行（同一个偏好）：登记在状态屏这一处，搜到了落到这里（第七轮体检 U10）
+    case .statusEmojiDownloads:
+      Self.row(
+        .statusScreen, "自动下载动画表情",
+        LocalizedStringResource(
+          "search.statusScreen.emojiDownloads", defaultValue: "表情,下载,联网,动画,缩略图"),
+        keys: [Prefs.emojiPackDownloads])
     case .statusExit:
       Self.row(
         .statusScreen, "怎么退出",
@@ -1249,6 +1259,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "在刘海上显示下一个日程",
         LocalizedStringResource("search.island.nextEvent", defaultValue: "日程,日历,会议"),
         place: .subpage(.islandCalendar))
+    case .islandNextEventLead:
+      Self.row(
+        .island, "提前多久显示",
+        LocalizedStringResource("search.island.nextEventLead", defaultValue: "日程,日历,会议,提前,倒数"),
+        keys: [Prefs.islandNextEventLead], place: .subpage(.islandCalendar))
     case .islandEventChime:
       Self.row(
         .island, "日程开始时响一声",

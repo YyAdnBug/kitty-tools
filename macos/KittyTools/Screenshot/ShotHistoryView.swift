@@ -51,7 +51,7 @@ struct ShotHistoryView: View {
         .fixedSize(horizontal: true, vertical: false)
       }
     }
-    .searchable(text: $model.search, prompt: "搜来源或种类")
+    .searchable(text: $model.search, prompt: "搜来源、种类、文件名")
     .searchFocused($searching)
     .onKeyPress(.delete) {
       guard !model.picked.isEmpty else { return .ignored }

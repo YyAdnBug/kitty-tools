@@ -20,6 +20,7 @@
 // ponytail: 锁屏时滑边缘照样钉住指针（发键在主线程挡住了）；真有人在登录窗口上碰到再给拦截线程加一个锁屏标记（同 MediaKeys.Shared.locked）
 
 import AppKit
+import Observation
 import Synchronization
 
 /// 钉在哪（他的 CursorPin；纯的，时间从外面给，单测喂）：框架线程每帧写、拦截线程每次指针移动读，经 PointerPinShared 的 Mutex
@@ -147,22 +148,22 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
   @objc func wake() { CFRunLoopStop(CFRunLoopGetCurrent()) }
 }
 
-/// 拦截的起停（主线程，TrackpadGestures 拿着）
-@MainActor final class EdgePointer {
-  let shared = PointerPinShared()
-  private var thread: Thread?
+/// 拦截的起停（主线程，TrackpadGestures 拿着）。可观察的只有 failed：设置页开着时建不起来也当场说（第七轮体检 U11）
+@MainActor @Observable final class EdgePointer {
+  @ObservationIgnored let shared = PointerPinShared()
+  @ObservationIgnored private var thread: Thread?
   /// 起过第几条线程：建不起来的回调晚到时（这期间已经重建过）认得出不是现在这条
-  private var generation = 0
+  @ObservationIgnored private var generation = 0
   /// 授权显示有、拦截却建不起来（或者端口自己失效了）：不每次偏好变化都重试，等下一次 reset（设置页照它说一句）
   private(set) var failed = false
   /// 建着的拦截收哪些事件
-  private var mask: CGEventMask = 0
+  @ObservationIgnored private var mask: CGEventMask = 0
 
   /// 要不要拦：pin = 至少一条边设了动作，clicks = 有手指数要接按下去的点按（都要辅助功能授权，调用方看）。没变不动，要收的变了重建
   func apply(pin: Bool, clicks: Bool) {
     let wanted = Self.mask(pin: pin, clicks: clicks)
     guard wanted != 0 else {
-      failed = false
+      if failed { failed = false }
       stop()
       return
     }
@@ -190,7 +191,7 @@ nonisolated final class PointerPinShared: NSObject, Sendable {
 
   /// 回到前台、醒来、辅助功能的名单变了：拆掉，下一次 apply 重建（建不起来那次也再试）
   func reset() {
-    failed = false
+    if failed { failed = false }
     stop()
   }
 
