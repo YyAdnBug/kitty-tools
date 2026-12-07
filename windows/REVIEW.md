@@ -30,7 +30,10 @@
 和同时写的 PLAN-v31（平滑滚动、睡眠关蓝牙）、PLAN-v32（App 快捷键）各在各的分支上，主会话并。手测 `HANDTEST.md` 2380–2429，进 0.6.0（要加的更新日志在 PLAN-v30 §4）。
 **核验顺序**：PLAN-v29 第 1–9 批核完以后，R128 → R129 → R130 → R131（R131 要两块屏）。每条照 `AGENTS.md`「每一批的流程」和自查清单；新的纯函数单测都在 `KittyTools.Tests/PlanV30Tests.cs`（标了「期望值照 mac」的别改断言，对不上改代码）。
 
-### R128（P2）片段自己的「在这些应用里不展开片段」名单 → 待核验（审查方写的、没编译）
+### R128（P2）片段自己的「在这些应用里不展开片段」名单 → 已核验（Windows 2026-12-07；手测待用户）
+
+→ **已核验（Windows 2026-12-07，`4a5f737c`）**：编译、`SettingsSyncTests`（Shared 116、C 组 27）、`SettingsIndexTests`、`ArchiveInteropTests` 全过；
+`--ui-snapshots` 设置 › 片段 › 高级（浅色 / 深色）出了：自带的四个密码管理器、「选择应用…」、恢复默认灰着；`--a11y-audit` 片段 › 高级 0 / 0。手测 2380–2386 待用户。
 
 - **mac**：`Prefs.clipboardSnippetExcluded`（`e5fac348` 起；0.10.6 `6d16abd9` 挪进 设置 › 片段 ›「高级…」的 `SnippetExcludedSection`），默认 = 剪贴板「不记录」的默认（几个密码管理器），前台 App 在名单里就不展开。
 - **改了什么**：
@@ -42,7 +45,12 @@
 - **Windows 那边要先核对的**：`SettingsJsonContext`（源生成的 JSON）认得 `List<string>?` 新属性（同类型已经有）；「高级」页的「恢复默认」——`SettingsReset.Changed` 比 `SettingValue`，名单从 null 补齐后应当和默认那份 `Encode()` 一样，没改过时按钮灰着；`SettingsIndexTests.EveryItemIsAnchoredOnce` 数到 `"snippets.excluded"` 一次、`KeysAreKnownSettings` 认得这个键。
 - **要你们做**：编译、`SettingsSyncTests` `SettingsIndexTests` `ArchiveInteropTests` 全过；`--ui-snapshots` 截一张 设置 › 片段 › 高级（浅色 / 深色）；走 HANDTEST 2380–2386。
 
-### R129（P2）启动器「移到回收站」之后能撤销 → 待核验（审查方写的、没编译）
+### R129（P2）启动器「移到回收站」之后能撤销 → 已核验（Windows 2026-12-07；手测待用户）
+
+→ **已核验（`4a5f737c`、本节提交）**：先核对第 1 条——这台 Win11（26200）上移一个文件进回收站读 `$I`：偏移 0 是 2、24 是含结尾 0 的字数（150）、28 起 UTF-16 路径，
+和 `RecycleRecord.Parse` 一致；第 2 条 `WindowsIdentity.GetCurrent().User`、`EnumerateFiles("$I*")` 在 AOT 下都行。`--platform-probe` 加了一段（本节提交）：报告目录里一个文件、一个文件夹各走
+`Recycle(path, out item)` → 找到删除记录 → `PutBack`，原处回来、回收站那条和 `$I` 都清掉、文件夹里的东西跟着回来；桌面、`C:\WINDOWS`、`C:\` 不给移。`PlanV30Tests.Recycle_*` 过。
+回收站窗口开着时要不要 F5（第 3 条）、启动器里的「撤销」提示：**待用户手测** 2390–2397。Win10 没测。
 
 - **mac**：0.10.1 `5468069d`（第五轮体检 U5①）单个、`c38685f0` 多选：岛上「撤销」挪回原处，原处有同名的不覆盖，放不回去说清原因。
 - **做法**：没走回收站外壳的「还原」动词（要按 vtable 调 IShellFolder2 / IContextMenu 再读 VARIANT，Mac 上没法验，CsWin32 在 allowMarshaling=false 下有的接口还生成成托管接口），改用**删除记录**：
@@ -59,7 +67,9 @@
   5. 已有的毛病（没改）：网络共享上的东西 `SendToRecycleBin` 是直接删掉，提示却说「在回收站里能还原」——要不要改字你们定。
 - **要你们做**：编译、`PlanV30Tests.Recycle_*` 过；走 HANDTEST 2390–2397。
 
-### R130（P2）读屏念出键盘换了的选中 → 待核验（审查方写的、没编译）
+### R130（P2）读屏念出键盘换了的选中 → 已核验（Windows 2026-12-07；手测待用户）
+
+→ **已核验（`4a5f737c`）**：编译、`PlanV30Tests.Announce_*` 过；`--a11y-audit` 照旧（unnamed 全 0）。讲述人念不念要开着讲述人走：**待用户手测** 2400–2405。
 
 - **mac**：0.10.1 `5468069d` A1（`Island.announceSettled`、`ActionMenu.announce`、`Island.excerpt`）。
 - **改了什么**：`Shell/ScreenReader.cs`（新）：`SystemParametersInfoW(SPI_GETSCREENREADER)` 开着才排，`await Task.Delay(150)` 之后代数没变才念，`FrameworkElementAutomationPeer.RaiseNotificationEvent(Other, ImportantMostRecent, 字, "kitty-selection")`；`Cancel()` 让排着的那句作废。
@@ -70,7 +80,9 @@
   讲述人对**焦点在搜索框里、通知从面板 / 菜单元素发出**的情况念不念（`ImportantMostRecent` 会不会被讲述人念搜索框的字顶掉；念不出来换 `ActionCompleted`、或者从搜索框本身发）。PLAN-v32 的 App 快捷键面板接同一个 `ScreenReader.AnnounceSettled`。
 - **要你们做**：编译、`PlanV30Tests.Announce_*` 过、`--a11y-audit` 照旧 0 / 0；开着讲述人走 HANDTEST 2400–2405（真机第一次走读屏，念不对的直接改字、写在这条下面）。
 
-### R131（P1）跨屏框选：PLAN-v24 的窗口那一半 → 待核验（审查方写的、没编译，要两块屏）
+### R131（P1）跨屏框选：PLAN-v24 的窗口那一半 → 编译、单测过；两块屏没测（Windows 2026-12-07 只有一块屏）
+
+→ **没测（只有一块屏）**：编译、`ScreenSpanTests` 过；单屏回归靠 `--ui-snapshots` 的截图遮罩那几张（和 PLAN-v37 之前那一版逐张比只差几个像素）。两块屏的 2410–2425 待用户。
 
 - **方案**：`PLAN-v24.md`（X1–X6 用户 2026-11-22「照推荐做」）§4 C1–C7。Core `ScreenSpan` 和 `ScreenSpanTests` 原来就在（也没编译过）。
 - **做法和 C1 不一样的地方**（改动最小、单屏一行不走新路）：选区**照旧记在 `SelectionScreen` 的屏内坐标里**，只是允许伸出这块屏；`ScreenshotSession.SetSelection(screen, rect)` 收任意一块屏的屏内坐标，
@@ -91,6 +103,8 @@
 - **要你们做**：编译、`ScreenSpanTests` 过；两块屏走 HANDTEST 2410–2425（2424 单屏回归一块屏也能走），截图推 `windows-shots` 的 `0.6.0-v30/`（只截我们自己的遮罩：按两块屏各自的窗口矩形裁）。改了做法的地方写在这条下面。
 
 ### R132（P3）提醒认专注模式：查过了，不做
+
+→ 没改代码；可选的那一条（开着「请勿打扰」调 `SHQueryUserNotificationState`）没做，要动系统的勿扰开关。
 
 - 查了什么、为什么不行在 `PLAN-v30.md` §2：`SHQueryUserNotificationState` 文档里没有勿扰（`QUNS_QUIET_TIME` 是装机 / 升级后第一个小时）；`FocusSessionManager.IsFocusActive` 只认「专注」会话、读不到手动和定时的勿扰，类型还标着 Insider、要 26100 的投影（我们是 22621）；`UserNotificationListener`、`ToastNotifier.Setting` 不对路；注册表块、WNF 没文档。
 - 没改代码；`MAC-DIFF.md` 那条补了理由。**要你们做**（可选）：开着「请勿打扰」时用一个小程序调一次 `SHQueryUserNotificationState`，看是不是回 5（能收通知）；回别的就写在这里，审查方再看。走 HANDTEST 2428–2429。

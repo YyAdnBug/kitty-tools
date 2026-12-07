@@ -7,6 +7,7 @@
 // 4. 无线电（R139）：问一次授权、列出有没有蓝牙（只读，不开关）；
 // 5. 动画表情包（R166）：真下一个（emoji-pack-1-win），读回缓存、像素解得开；再从连不上的地址下另一个：不报错、10 分钟内不再试；
 // 6. 资源管理器右键（R146）：在测试档里添加插件 → 注册表三处写进去的样子记进报告 → 移除插件 → 三处都没了（键名带测试档的名字）。
+// 7. 移到回收站再撤销（R129）：报告目录里自己建的一个文件、一个文件夹，移进回收站、按删除记录（$I）找回来、放回原处；系统文件夹不给移。
 using System.Runtime.InteropServices;
 using System.Text;
 using KittyTools.Core;
@@ -60,6 +61,7 @@ internal static partial class PlatformProbe
         await Step("无线电", () => RadiosAsync(Check, Note));
         await Step("动画表情包", () => EmojiPackAsync(Check, Note));
         await Step("资源管理器右键", () => ExplorerMenuAsync(Check, Note));
+        await Step("移到回收站再撤销", () => RecycleAsync(directory, Check, Note));
 
         report.Append($"\n不对的：{failures}\n");
         File.WriteAllText(Path.Combine(directory, "report.md"), report.ToString());
@@ -338,6 +340,40 @@ internal static partial class PlatformProbe
                 }
             }
         }
+    }
+
+    private static async Task RecycleAsync(string directory, Action<bool, string> check, Action<string> note)
+    {
+        var file = Path.Combine(directory, "回收站自检.txt");
+        var folder = Path.Combine(directory, "回收站自检文件夹");
+        await File.WriteAllTextAsync(file, "probe");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "里面.txt"), "probe");
+        foreach (var path in new[] { file, folder })
+        {
+            check(LauncherOpeners.CanRecycle(path), $"{Path.GetFileName(path)} 给移");
+            var problem = LauncherOpeners.Recycle(path, out var recycled);
+            check(problem is null && recycled is not null, $"{Path.GetFileName(path)} 移进回收站、找到了删除记录（{problem ?? "没出错"}）");
+            check(!File.Exists(path) && !Directory.Exists(path), "原处没了");
+            if (recycled is null)
+            {
+                continue;
+            }
+
+            note($"删除记录 {Path.GetFileName(recycled.Info)}，数据 {Path.GetFileName(recycled.Data)}");
+            var back = LauncherOpeners.PutBack(recycled);
+            check(back is null && (File.Exists(path) || Directory.Exists(path)), $"撤销：放回原处（{back ?? "没出错"}）");
+            check(!File.Exists(recycled.Info) && !File.Exists(recycled.Data) && !Directory.Exists(recycled.Data), "回收站里那一条和删除记录都没了");
+        }
+
+        check(File.Exists(Path.Combine(folder, "里面.txt")), "文件夹里的东西跟着回来了");
+        foreach (var kept in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Desktop), Environment.GetFolderPath(Environment.SpecialFolder.Windows), "C:\\" })
+        {
+            check(!LauncherOpeners.CanRecycle(kept), $"{kept} 不给移");
+        }
+
+        File.Delete(file);
+        Directory.Delete(folder, recursive: true);
     }
 
     [LibraryImport("user32.dll")]
