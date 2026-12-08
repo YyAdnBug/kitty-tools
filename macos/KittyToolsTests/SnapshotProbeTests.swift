@@ -7607,6 +7607,111 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 截图历史搜图里的字（第七轮体检 N2）。单独一个测试函数，几秒，图都以 shot-history-text- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/shotHistoryText()'
+  /// 出：搜一个图里有的词（命中的卡底下露一行摘录、命中的词标黄底，没命中字的卡不露）、搜一个来源名（只命中来源，一行摘录都不露）；
+  /// 浅深。缩略图是现画的带字的图，先放进缩略图缓存（不读盘、不读真历史）；英文截图（-testLanguage en）搜英文的词
+  @Test(.enabled(if: directory != nil)) func shotHistoryText() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let root = FileManager.default.temporaryDirectory.appending(path: "kitty-shot-text-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let model = ShotHistoryModel(history: history)
+    let english = InterfaceLanguage.isEnglish
+    let made: [(ShotHistory.Kind, Double, String, [String])] =
+      english
+      ? [
+        (.shot, 0.01, "Safari", ["Order summary", "Invoice No. 2026-118", "Total $128.00"]),
+        (.scroll, 0.03, "Mail", ["Monthly report", "Scanned invoice attached", "Thanks, Kitty"]),
+        (.shot, 0.05, "Xcode", ["func render()", "let image = draw()", "return image"]),
+        (.shot, 0.08, "Safari", ["Weather", "Sunny 21°C", "Wind 3 m/s"]),
+        (.shot, 1.1, "Preview", ["INVOICE", "Kitty Tools Ltd.", "Due Dec 31"]),
+      ]
+      : [
+        (.shot, 0.01, "Safari", ["订单摘要", "发票号 2026-118", "合计 ¥128.00"]),
+        (.scroll, 0.03, "邮件", ["月度报告", "附件：发票扫描件两张", "谢谢，Kitty"]),
+        (.shot, 0.05, "Xcode", ["func render()", "let image = draw()", "return image"]),
+        (.shot, 0.08, "Safari", ["天气", "晴 21°C", "风力 3 级"]),
+        (.shot, 1.1, "预览", ["增值税电子普通发票", "Kitty Tools 有限公司", "开票日期 12 月 31 日"]),
+      ]
+    let now = Date.now
+    var items: [ShotHistory.Item] = []
+    for (kind, daysAgo, source, lines) in made {
+      var item = ShotHistory.Item(
+        id: UUID(), kind: kind, createdAt: now.addingTimeInterval(-daysAgo * 86400),
+        pixelSize: CGSize(width: 1200, height: 360), scale: 2, source: source)
+      item.text = lines.joined(separator: "\n")
+      let picture = try ScreenshotTests.render(lines)
+      _ = await ShotThumbnails.shared.image(for: item) { picture }
+      items.append(item)
+    }
+    // 一条录屏（不识字）：搜来源时也在
+    items.append(
+      ShotHistory.Item(
+        id: UUID(), kind: .video, createdAt: now.addingTimeInterval(-0.2 * 86400),
+        pixelSize: CGSize(width: 1600, height: 1000), scale: 2, source: "Safari",
+        savedPath: "/tmp/kitty.mov", filePath: "/tmp/kitty.mov"))
+    defer { for item in items { ShotThumbnails.shared.forget(item.id) } }
+    history.seed(items)
+    for dark in [false, true] {
+      for (name, search) in [("hit", english ? "invoice" : "发票"), ("source", "Safari")] {
+        model.search = search
+        try snapshot(
+          ShotHistoryView(model: model), size: NSSize(width: 900, height: 560), dark: dark,
+          to: "\(out)/shot-history-text-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
+  /// 更新前就能看到这一版改了什么（第七轮体检 N4）。单独一个测试函数，几秒，图都以 update-summary- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/updateSummary()'
+  /// 出：刘海岛「有新版本」收着 / 悬停展开（摘要第一句 + 怎么更新，两个按钮）、菜单栏图标藏起来时那一句，关于页有新版本时那一组；
+  /// 长摘要（0.9.0 那一版，第一句到 160 字截断，评审）的岛和关于页各一张（-long）；浅深。摘要取随包更新日志里的，按界面语言挑、
+  /// 过 Updater.notes（同读清单时），不联网
+  @Test(.enabled(if: directory != nil)) func updateSummary() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    func release(_ entry: AboutTab.Release?) throws -> Updater.Release {
+      let entry = try #require(entry)
+      return Updater.Release(
+        version: "0.11.0", archive: URL(string: "https://example.com/Kitty_arm64.zip")!,
+        page: Updater.releasesPage,
+        notes: Updater.notes(InterfaceLanguage.isEnglish ? entry.summaryEn : entry.summary))
+    }
+    let latest = try release(AboutTab.releases.first)
+    let long = try release(AboutTab.releases.first { $0.version == "0.9.0" })
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      for (name, release, expanded, statusItem) in [
+        ("island", latest, false, true), ("island-expanded", latest, true, true),
+        ("island-no-icon", latest, true, false), ("island-long", long, true, true),
+      ] {
+        let island = Island(
+          showing: Island.Content(
+            title: "有新版本 \(release.version)",
+            detail: Updater.availableDetail(
+              release, skipping: false, obstacle: nil, statusItem: statusItem),
+            tone: .info, symbol: "arrow.down.circle.fill", leading: .tone),
+          geometry: notch,
+          actions: [Island.Action("更新") {}, Island.Action("跳过这个版本") {}], expanded: expanded)
+        try snapshot(
+          IslandView(island: island), size: notch.windowSize, dark: dark,
+          to: "\(out)/update-summary-\(name)\(suffix).png")
+      }
+      for (name, release) in [("about", latest), ("about-long", long)] {
+        try snapshot(
+          AboutTab(updater: Updater(state: .available(release), skipped: nil)),
+          size: NSSize(width: 590, height: 420), dark: dark,
+          to: "\(out)/update-summary-\(name)\(suffix).png")
+      }
+    }
+  }
+
   private func snapshot(
     _ view: some View, size: NSSize, dark: Bool, to path: String,
     prepare: ((NSView) -> Void)? = nil

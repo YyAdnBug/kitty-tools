@@ -188,6 +188,230 @@ struct ShotHistoryTests {
     #expect(history.items.count == 1)
   }
 
+  // MARK: 图里的字（第七轮体检 N2）
+
+  /// 一次只识一条、新的在前；还有没识的才调 more；录制的不识；识出来的写进库（重开还在），图里没字记成 ""
+  @Test func readsTextOneAtATime() async throws {
+    let (history, root) = try makeHistory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    var pending = 0
+    history.onTextPending = { pending += 1 }
+    let older = try #require(await history.record(image(), scale: 2))
+    let video = try #require(
+      await history.record(
+        file: URL(filePath: "/tmp/kitty-test.mov"), poster: image(), kind: .video))
+    let newer = try #require(await history.record(image(), scale: 2, kind: .scroll))
+    #expect(pending == 2)  // 录屏那条不排
+    var asked: [URL] = []
+    var more = 0
+    func read(_ answer: String?, into id: UUID) async throws {
+      history.readNextText(
+        more: { more += 1 },
+        recognize: { url in
+          asked.append(url)
+          return answer
+        })
+      try await waitUntil { history.item(id)?.text != nil }
+    }
+    try await read("Invoice 2026\n合计 ¥128", into: newer)
+    #expect(asked == [history.url(for: newer)])
+    #expect(history.item(newer)?.text == "Invoice 2026\n合计 ¥128")
+    #expect(more == 1)
+    try await read("", into: older)
+    #expect(asked.last == history.url(for: older))
+    #expect(history.item(older)?.text == "")
+    #expect(more == 1)  // 识完了：不再排
+    // 都识过了（录制的不算）：不再问
+    history.readNextText(recognize: { url in
+      asked.append(url)
+      return "x"
+    })
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(asked.count == 2)
+    #expect(history.item(video)?.text == nil)
+    let reopened = try ShotHistory(
+      db: Database(path: root.appending(path: "test.sqlite").path),
+      directory: root.appending(path: "shots"))
+    #expect(reopened.item(newer)?.text == "Invoice 2026\n合计 ¥128")
+    #expect(reopened.item(older)?.text == "")
+    #expect(reopened.item(video)?.text == nil)
+  }
+
+  /// 识不成的这次运行不再试（换下一条）；历史关着时不识
+  @Test func failedOrOffSkipsText() async throws {
+    let (history, root) = try makeHistory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let first = try #require(await history.record(image(), scale: 2))
+    let second = try #require(await history.record(image(), scale: 2))
+    var asked: [URL] = []
+    var more = 0
+    history.readNextText(
+      more: { more += 1 },
+      recognize: { url in
+        asked.append(url)
+        return nil
+      })
+    try await waitUntil { more == 1 }  // 没识成、还有一条没识：排下一轮
+    #expect(history.item(second)?.text == nil)
+    history.readNextText(recognize: { url in
+      asked.append(url)
+      return "ok"
+    })
+    try await waitUntil { history.item(first)?.text != nil }
+    #expect(asked == [history.url(for: second), history.url(for: first)])
+    _ = try #require(await history.record(image(), scale: 2))
+    history.defaults.set(false, forKey: Prefs.shotHistory)
+    history.readNextText(recognize: { url in
+      asked.append(url)
+      return "no"
+    })
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(asked.count == 2)
+  }
+
+  /// 原图换过（裁过、打了码）：认出来的字作废、排着重识（码底下、裁掉的字别还搜得到）；识的这一会儿原图换了，这次的结果不要
+  @Test func newOriginalForgetsText() async throws {
+    let (history, root) = try makeHistory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let original = pattern()
+    let id = try #require(await history.record(original, composed: original, scale: 2))
+    history.readNextText(recognize: { _ in "secret 123" })
+    try await waitUntil { history.item(id)?.text != nil }
+    var pending = 0
+    history.onTextPending = { pending += 1 }
+    let cut = try #require(original.cropping(to: CGRect(x: 40, y: 30, width: 200, height: 120)))
+    history.update(id, annotations: [], composed: cut, original: cut, cropped: true)
+    try await waitForEdit(history, id)
+    #expect(history.item(id)?.text == nil)
+    #expect(pending == 1)
+    // 打码：识到一半时原图被换掉，读回来的那份不落
+    var release: CheckedContinuation<Void, Never>?
+    history.readNextText(recognize: { _ in
+      await withCheckedContinuation { release = $0 }
+      return "secret 123"
+    })
+    try await waitUntil { release != nil }
+    let mosaic = Annotation(shape: .mosaic(CGRect(x: 10, y: 10, width: 40, height: 30)))
+    history.update(
+      id, annotations: [mosaic],
+      composed: ShotHistory.compose(cut, annotations: [mosaic], scale: 2),
+      original: cut)
+    try await waitForEdit(history, id)
+    release?.resume()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(history.item(id)?.text == nil)
+    let reopened = try ShotHistory(
+      db: Database(path: root.appending(path: "test.sqlite").path),
+      directory: root.appending(path: "shots"))
+    #expect(reopened.item(id)?.text == nil)
+  }
+
+  /// 打码写完原图以后、落标注之前又改了一回（评审：原来这时提前 return，既不作废也不加版本——盘上已经打码，库里还是旧图的字）：
+  /// 写完原图那一下就作废。图做大一点，让缩略图那一步慢些，盯着原图文件换掉的那一刻插进第二次改动
+  @Test func rewrittenOriginalForgetsTextEvenIfSuperseded() async throws {
+    let (history, root) = try makeHistory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let big = image(width: 4000, height: 3000)
+    let id = try #require(await history.record(big, composed: big, scale: 2))
+    history.readNextText(recognize: { _ in "secret 123" })
+    try await waitUntil { history.item(id)?.text != nil }
+    func inode() -> Int? {
+      (try? FileManager.default.attributesOfItem(atPath: history.url(for: id).path))?[
+        .systemFileNumber] as? Int
+    }
+    let before = inode()
+    let mosaic = Annotation(shape: .mosaic(CGRect(x: 10, y: 10, width: 400, height: 300)))
+    history.update(
+      id, annotations: [mosaic],
+      composed: ShotHistory.compose(big, annotations: [mosaic], scale: 2),
+      original: big)
+    for _ in 0..<5000 where inode() == before {
+      try await Task.sleep(for: .milliseconds(2))
+    }
+    #expect(inode() != before, "原图 10 秒还没换")
+    // 第二次改动（不带马赛克）：第一次的缩略图做完时已经不是最后一次，落标注那一步不做了
+    let arrow = Annotation(shape: .arrow(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 80, y: 40)))
+    history.update(id, annotations: [arrow], composed: big)
+    try await waitForEdit(history, id)
+    try await Task.sleep(for: .milliseconds(300))  // 第一次那一轮的尾巴
+    #expect(history.item(id)?.text == nil)
+    let reopened = try ShotHistory(
+      db: Database(path: root.appending(path: "test.sqlite").path),
+      directory: root.appending(path: "shots"))
+    #expect(reopened.item(id)?.text == nil)
+  }
+
+  /// 旧库（没有 ocr_text 这一列）打开时补上，旧的条目照读、字是 nil（等着补）
+  @Test func addsTextColumnToOldLibrary() throws {
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-shots-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let path = root.appending(path: "old.sqlite").path
+    let old = try Database(path: path)
+    try old.execute(
+      """
+      CREATE TABLE shots(id TEXT PRIMARY KEY, kind TEXT NOT NULL, created_at REAL NOT NULL,
+        pixel_width INTEGER NOT NULL, pixel_height INTEGER NOT NULL, scale REAL NOT NULL,
+        source_name TEXT, saved_path TEXT, file_path TEXT, annotations TEXT, pinned_at REAL,
+        bytes INTEGER NOT NULL DEFAULT 0, frame TEXT, window INTEGER)
+      """)
+    let id = UUID()
+    try old.execute(
+      "INSERT INTO shots(id, kind, created_at, pixel_width, pixel_height, scale) VALUES(?, ?, ?, 4, 3, 2)",
+      [id.uuidString, "shot", Date.now.timeIntervalSinceReferenceDate])
+    let history = try ShotHistory(
+      db: Database(path: path), directory: root.appending(path: "shots"))
+    #expect(history.item(id) != nil)
+    #expect(history.item(id)?.text == nil)
+    let columns = try Database(path: path).query("PRAGMA table_info(shots)") { $0.text(1) }
+    #expect(columns.contains("ocr_text"))
+  }
+
+  /// 搜图里的字（N2）：不分大小写、全半角；只命中来源的不露摘录，命中字的露从命中处前面几个字起的一段
+  @Test func searchesTextInImages() {
+    var invoice = item(.shot, 0, source: "Safari")
+    invoice.text = "Order summary\nInvoice No. 2026-118\n合计 ¥128"
+    var empty = item(.scroll, 0, source: "Chrome")
+    empty.text = ""
+    let video = item(.video, 0, source: "Invoice Maker")
+    let items = [invoice, empty, video]
+    func shown(_ search: String) -> [UUID] {
+      ShotHistoryModel.filtered(items, search: search, filter: .all).map(\.id)
+    }
+    #expect(shown("invoice") == [invoice.id, video.id])  // 一条命中字、一条命中来源
+    #expect(shown("ＩＮＶＯＩＣＥ") == [invoice.id])  // 全角也认（来源那条是半角比的，不认）
+    #expect(shown("合计") == [invoice.id])
+    #expect(shown("nothing") == [])
+    // 按空白切词、每个词都要命中（评审）：跨行的两个词、落在不同字段（来源 + 图里的字）的两个词都找得到；有一个词哪儿都没有就不算
+    #expect(shown("summary invoice") == [invoice.id])  // 识出来的字里这两个词隔着换行
+    #expect(shown("safari 合计") == [invoice.id])
+    #expect(shown("invoice maker") == [video.id])
+    #expect(shown("invoice nothing") == [])
+    // 摘录：拉丁文字从词首开始（不是「…mmary Invoice」）；几个词时从第一个命中的词附近
+    #expect(
+      ShotHistoryModel.textExcerpt(invoice.text, search: "invoice")
+        == "…summary Invoice No. 2026-118 合计 ¥128")
+    #expect(
+      ShotHistoryModel.textExcerpt(invoice.text, search: "safari 合计")
+        == "…2026-118 合计 ¥128")
+    #expect(
+      ShotHistoryModel.textExcerpt(invoice.text, search: "合计 invoice")
+        == "…summary Invoice No. 2026-118 合计 ¥128")
+    // 前面是个很长的词：退不到词首就往后挪到下一个词
+    #expect(
+      ShotHistoryModel.textExcerpt("Supercalifragilisticexpialidocious invoice", search: "invoice")
+        == "…invoice")
+    #expect(
+      ShotHistoryModel.textExcerpt(invoice.text, search: "order")
+        == invoice.text.map {
+          $0.replacingOccurrences(of: "\n", with: " ")
+        })
+    #expect(ShotHistoryModel.textExcerpt(invoice.text, search: "safari") == nil)  // 只命中来源
+    #expect(ShotHistoryModel.textExcerpt(invoice.text, search: "  ") == nil)
+    #expect(ShotHistoryModel.textExcerpt(nil, search: "invoice") == nil)
+  }
+
   // MARK: 历史窗口（第 2 批）
 
   private func item(

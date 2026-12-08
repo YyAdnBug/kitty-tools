@@ -5081,16 +5081,16 @@
     "launcher.time.tomorrow" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "明天 %@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tomorrow %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "明天 %@"
           }
         }
       }
@@ -5098,16 +5098,16 @@
     "launcher.time.yesterday" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "昨天 %@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yesterday %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "昨天 %@"
           }
         }
       }
@@ -32836,12 +32836,12 @@
         }
       }
     },
-    "搜来源、种类、文件名" : {
+    "搜来源、种类、文件名、图里的字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search source, type or file name"
+            "value" : "Search source, type, file name or text in image"
           }
         }
       }

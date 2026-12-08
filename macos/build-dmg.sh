@@ -5,7 +5,8 @@
 #   更新清单 macos-update.json（2026-11-09，issue #12）。App 内更新先读 releases/latest/download/macos-update.json（静态文件，
 #   不走 API、不受没登录时每个 IP 每小时 60 次的限制），读不到才读 API 的 release 列表、取版本号最大的 macos-v*（第四轮体检 E13）——
 #   所以 latest 必须一直是 mac 版（Windows 版、表情包这些 release 一律 --latest=false），清单必须传上去。清单里是版本号、zip 的下载地址
-#   （按 GitHub 上传后的名字：空格换成「.」）、sha256、大小、发布页；**格式发布后别改**（已装的版本会读它，见
+#   （按 GitHub 上传后的名字：空格换成「.」）、sha256、大小、发布页，和 changelog.json 这一版的摘要 summary / summaryEn（第七轮体检 N4：
+#   更新前岛上、关于页就能看到改了什么；新加的两个键，旧版本不认、照旧能读）；**格式发布后别改**（已装的版本会读它，见
 #   Updater.release(fromManifest:)：只加新键，要改已有键的意思就换文件名、旧名字的照发）。传完核一遍（两条都要 200）：
 #     curl -fsSL https://github.com/YyAdnBug/kitty-tools/releases/latest/download/macos-update.json
 #     curl -fsIL "$(curl -fsSL https://github.com/YyAdnBug/kitty-tools/releases/latest/download/macos-update.json | jq -r .url)"
@@ -146,10 +147,13 @@ MANIFEST=""
 if [[ "$ARCH" == arm64 ]]; then
   ZIPNAME=$(basename "$ZIP") && TAG="macos-v$VERSION" && REL="https://github.com/YyAdnBug/kitty-tools/releases"
   MANIFEST="$OUT/macos-update.json"
+  # summary / summaryEn 取 changelog.json 这一版的（N4；上面已经查过这一版在、英文齐）
   jq -n --arg version "$VERSION" --arg url "$REL/download/$TAG/${ZIPNAME// /.}" \
     --arg sha256 "$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" --argjson size "$(stat -f%z "$ZIP")" \
-    --arg page "$REL/tag/$TAG" '{version: $version, url: $url, sha256: $sha256, size: $size, page: $page}' \
-    > "$MANIFEST"
+    --arg page "$REL/tag/$TAG" --slurpfile log "$CHANGELOG" \
+    'first($log[0][] | select(.version == $version)) as $entry
+    | {version: $version, url: $url, sha256: $sha256, size: $size, page: $page}
+      + {summary: $entry.summary, summaryEn: $entry.summaryEn}' > "$MANIFEST"
 fi
 # 发布说明（说明见文件头）：中文在前、英文在后
 DMGNAME=$(basename "$DMG") && DMGNAME=${DMGNAME// /.}

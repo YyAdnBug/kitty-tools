@@ -5,9 +5,9 @@
 // 帮助菜单只留「快捷键速查表」（第五轮体检 U4：设置窗、截图历史在前台时 ⌘, 也开设置；帮助菜单在，系统的「搜索菜单」也就在）。
 // macOS 26 默认在 SwiftUI 启动前设为 .regular、程序坞图标常驻（避免运行中切换策略后浮层丢键盘；设置 › 通用能关）。
 // 其他系统仍按 LSUIElement 启动，只在普通窗口打开时显示 Dock 图标。
-// 真正的入口是 Main：带 --ocr 起的是剪贴板后台识字的子进程（OCR.recognizeTextInHelper），只识字、写标准输出、退出，
+// 真正的入口是 Main：带 --ocr 起的是剪贴板、截图历史后台识字的子进程（OCR.recognizeTextInHelper），只识字、写标准输出、退出，
 // 不启动 SwiftUI / NSApplication（没有菜单栏图标、热键，不碰偏好 / 数据库 / 钥匙串，也不走单实例检查）。
-// 它只肯识本 App 数据目录的 images 和临时目录里的图（OCR.helperRoots：参数是信任边界）。
+// 它只肯识本 App 数据目录的 images、shots（截图历史，第七轮体检 N2）和临时目录里的图（OCR.helperRoots：参数是信任边界）。
 // --prepare-ocr 则只用内存里的合成图预热找码和识字模型，不接受路径。
 
 import AppKit

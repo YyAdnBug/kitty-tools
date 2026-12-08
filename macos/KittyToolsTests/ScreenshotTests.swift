@@ -1399,6 +1399,10 @@ struct ScreenshotTests {
       let fallback = await OCR.recognizeTextInHelper(in: worded, executable: executable)
       #expect(fallback?.contains("Helper Process") == true, "\(executable ?? "nil")")
     }
+    // 截图历史补字（fallback: false，第七轮体检 N2 评审）：子进程不成就算识不成，不退回主进程里识
+    #expect(
+      await OCR.recognizeTextInHelper(in: worded, executable: "/usr/bin/false", fallback: false)
+        == nil)
   }
 
   /// 子进程模式只识本 App 数据目录的 images 和临时目录里的文件（参数是信任边界：别的进程能拿本 App 的可执行文件去读它
@@ -1431,11 +1435,14 @@ struct ScreenshotTests {
     try FileManager.default.removeItem(at: images)
     try FileManager.default.createSymbolicLink(at: images, withDestinationURL: documents)
     #expect(OCR.helperPath(images.appending(path: "x.png"), roots: roots) == nil)
-    // 真的那两处：数据目录按 bundle id 算（Debug / Release 各自的）、临时目录；临时目录里的文件认，别处的不认
+    // 真的那三处：数据目录（按 bundle id 算，Debug / Release 各自的）的 images 和 shots（截图历史，第七轮体检 N2）、临时目录；
+    // 临时目录里的文件认，别处的不认
     let real = OCR.helperRoots
     let identifier = try #require(Bundle.main.bundleIdentifier)
-    #expect(real.count == 2)
+    #expect(real.count == 3)
     #expect(real.first?.hasSuffix("/Library/Application Support/\(identifier)/images") == true)
+    #expect(
+      real.dropFirst().first?.hasSuffix("/Library/Application Support/\(identifier)/shots") == true)
     #expect(OCR.helperPath(secret, roots: real) != nil)
     #expect(OCR.helperPath(URL(filePath: "/usr/bin/true"), roots: real) == nil)
   }

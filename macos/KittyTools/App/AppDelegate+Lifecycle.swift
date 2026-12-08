@@ -178,6 +178,8 @@ extension AppDelegate {
     }
     // 历史里删掉的（历史窗口、清理、「现在清空」）：晾衣绳上挂着的跟着取下（R10）
     shotHistory.onRemoved = { [unowned self] ids in clothesline.forget(ids) }
+    // 新记了一条截图、原图换过：闲下来时补图里的字（第七轮体检 N2）
+    shotHistory.onTextPending = { [unowned self] in shotTextReader.schedule() }
     shelf.copyFile = { [unowned self] url in
       Paster.write(files: [url])
       if recordsClipboard { clipboardStore.recordFiles([url]) }
@@ -422,6 +424,8 @@ extension AppDelegate {
       watcher.stop()
     }
     if turnedOn.contains(.clipboard) { clipboardStore.recognizePendingImages() }
+    // 截图历史里还没识过字的（旧的、上次没识完的）：闲下来时一条一条补（第七轮体检 N2）
+    if turnedOn.contains(.screenshot) { shotTextReader.schedule() }
     // 启动器：约 65ms，放在启动时，第一次呼出就不用等；运行中打开的，第一次呼出时 prepareForShow 自己扫
     if launching, turnedOn.contains(.launcher) { launcherModel.rescanApps() }
     // 启动台的本机 App 目录也在启动时扫一遍（约 130ms Debug，见 PLAN §10「启动台」的量）：扫在启动时、不在打开时，

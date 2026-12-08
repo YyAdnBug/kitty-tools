@@ -12,7 +12,8 @@
 #      文件名照 GitHub 上的（空格已经是「.」），所以两边的下载地址只差 https://github.com/YyAdnBug/ ↔ https://gitcode.com/yyandbug/
 #      （Updater / Windows 的 UpdateManifest 靠这一点换站）。传完匿名下载核一遍大小。
 #   2. 两个清单（macos-update.json 在 release「macos-update」上，windows-update.json 在「windows-update」上）：取 GitHub 上现在那份，
-#      地址换成 GitCode 的（sha256 不变：同一份字节；发布页 …/releases/tag/<tag> → …/releases/<tag>，GitCode 的页面没有 tag/），
+#      地址换成 GitCode 的（sha256 不变：同一份字节；发布页 …/releases/tag/<tag> → …/releases/<tag>，GitCode 的页面没有 tag/；
+#      只用 sed 换地址，别的键原样带过去——mac 清单里这一版的摘要 summary / summaryEn（第七轮体检 N4）也在里面，别改成按键重拼），
 #      它指的包在 GitCode 上都能下才换上（先删旧的再传：同名附件再传会被拒）。GitCode 没有 releases/latest/download/<文件>
 #      （那个地址返回网页），所以 mac 也要一个固定标签 macos-update（GitHub 上一个轻量标签、不建 release，镜像带过去）。
 #      windows-update.json 另外用 sign-manifest.swift 签名、传 windows-update.json.sig（W1：Windows 包没有代码签名，Windows 版只认

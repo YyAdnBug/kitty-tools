@@ -53,7 +53,8 @@ import Observation
   var canUndo: Bool { !undoStack.isEmpty }
   @ObservationIgnored let images: ImageStore
   @ObservationIgnored private let db: Database
-  @ObservationIgnored private var isRecognizing = false
+  /// 后台识字的子进程正在跑（截图历史补字看它，先让一轮：两边别同时各起一个，第七轮体检 N2 评审）
+  @ObservationIgnored private(set) var isRecognizing = false
   /// 本次运行里识别失败的图片不再重试，下次启动再试
   @ObservationIgnored private var ocrFailed: Set<UUID> = []
   /// 搜索用的折叠文本缓存。改动条目内容（正文、备注、图片文字、来源）的地方都要清掉对应的键

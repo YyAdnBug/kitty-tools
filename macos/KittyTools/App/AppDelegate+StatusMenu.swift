@@ -226,9 +226,14 @@ extension AppDelegate {
         item.subtitle = obstacle.summary
         item.toolTip = obstacle.reason
       } else {
-        menu.addAction(
+        let item = menu.addAction(
           "更新到 \(release.version)…", symbol: "arrow.down.circle.fill", color: NSColor(Style.brand)
         ) { [unowned self] in Task { await updater.install() } }
+        // 这一版改了什么（第七轮体检 N4）：下面一行短的，整句在悬停提示里
+        if let notes = release.notes {
+          item.subtitle = Updater.brief(notes, columns: Updater.menuColumns)
+          item.toolTip = notes
+        }
       }
       menu.addItem(.separator())
     }

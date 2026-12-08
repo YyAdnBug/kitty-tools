@@ -51,7 +51,8 @@ struct ShotHistoryView: View {
         .fixedSize(horizontal: true, vertical: false)
       }
     }
-    .searchable(text: $model.search, prompt: "搜来源、种类、文件名")
+    // 第七轮体检 N2 起也搜图里的字（截图、长截图闲下来时识出来的）
+    .searchable(text: $model.search, prompt: "搜来源、种类、文件名、图里的字")
     .searchFocused($searching)
     .onKeyPress(.delete) {
       guard !model.picked.isEmpty else { return .ignored }
@@ -147,13 +148,18 @@ struct ShotHistoryView: View {
         LazyVStack(alignment: .leading, spacing: 18, pinnedViews: [.sectionHeaders]) {
           ForEach(groups) { group in
             Section {
+              // 顶对齐：命中图里的字的卡多一行摘录，同一行里别的卡不往下居中（缩略图一排对齐）
               LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: Self.cardWidth), spacing: 12)], spacing: 12
+                columns: [
+                  GridItem(.adaptive(minimum: Self.cardWidth), spacing: 12, alignment: .top)
+                ], spacing: 12
               ) {
                 ForEach(group.items) { item in
                   ShotCard(
                     item: item, chosen: model.picked.contains(item.id), history: model.history,
                     generation: model.redraws,
+                    excerpt: ShotHistoryModel.textExcerpt(item.text, search: model.search),
+                    search: model.search,
                     select: { model.click(item.id) }, edit: { edit(item) },
                     drag: { model.beginDrag(item) }
                   )
@@ -443,6 +449,9 @@ private struct ShotCard: View {
   /// 不把代数摆进卡片的值里，LazyVGrid 就认为这一格没变、不重画
   /// （2026-10-26 用户手测：右边的预览变了、左边的列表没变）
   let generation: Int
+  /// 搜的词命中了图里的字时那一段（第七轮体检 N2，ShotHistoryModel.textExcerpt）：时间下面露一行，命中的词标黄底（同剪贴板透镜）
+  let excerpt: String?
+  let search: String
   let select: () -> Void
   let edit: () -> Void
   /// 拖开 6 pt 时调一次：起 AppKit 拖放会话（选中的几张一起拖，ShotHistoryModel.beginDrag），之后的鼠标事件归它
@@ -486,6 +495,15 @@ private struct ShotCard: View {
       Text(item.createdAt.formatted(date: .omitted, time: .shortened))
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
+      if let excerpt {
+        Text(highlighted(excerpt))
+          .font(.system(size: 11))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .frame(width: ShotHistoryView.cardWidth)
+          .padding(.top, -3)
+      }
     }
     .contentShape(.rect)
     .simultaneousGesture(TapGesture(count: 2).onEnded { edit() })
@@ -498,8 +516,17 @@ private struct ShotCard: View {
       }
     )
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(item.kind.title + Island.comma + ShotHistoryModel.caption(item))
+    .accessibilityLabel(
+      ([item.kind.title, ShotHistoryModel.caption(item)] + (excerpt.map { [$0] } ?? []))
+        .joined(separator: Island.comma)
+    )
     .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
+  }
+
+  private func highlighted(_ text: String) -> AttributedString {
+    var attributed = AttributedString(text)
+    attributed.highlight(search)
+    return attributed
   }
 }
 

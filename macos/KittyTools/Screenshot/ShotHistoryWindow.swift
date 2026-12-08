@@ -86,9 +86,21 @@ import SwiftUI
       day: Calendar.current.startOfDay(for: .now))
     if let memo, memo.key == key { return memo.groups }
     let groups = Self.group(
-      Self.filtered(history.items, search: search, filter: filter), now: .now)
+      Self.filtered(history.items, search: search, filter: filter, textKey: textKey), now: .now)
     memo = (key, groups)
     return groups
+  }
+
+  /// 图里的字折叠后的字节（第七轮体检 N2，同剪贴板搜索的 Search.Key：每打一个字都在全部历史里找，直接 range(of:options:)
+  /// 几百条长截图的字会卡）。按编号记，字变了（刚识出来、原图换过要重识）重折
+  @ObservationIgnored private var textKeys: [UUID: (text: String, key: [UInt8])] = [:]
+
+  private func textKey(_ item: ShotHistory.Item) -> [UInt8]? {
+    guard let text = item.text, !text.isEmpty else { return nil }
+    if let known = textKeys[item.id], known.text == text { return known.key }
+    let key = Search.fold(text)
+    textKeys[item.id] = (text, key)
+    return key
   }
 
   private struct GroupKey: Equatable {
@@ -107,20 +119,62 @@ import SwiftUI
 
   var selected: ShotHistory.Item? { selection.flatMap(history.item) }
 
-  /// 搜的是来源 App、种类和存下来的文件名（截图里没有文字可搜，拍板「搜图里的文字」留到以后）。纯函数，配单测
-  static func filtered(_ items: [ShotHistory.Item], search: String, filter: Filter)
-    -> [ShotHistory.Item]
-  {
-    let needle = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  /// 搜的是来源 App、种类、存下来的文件名和图里的字（第七轮体检 N2：截图、长截图闲下来时识出来的，ShotHistory.readNextText）。
+  /// 照剪贴板的 Search.filter：按空白切词，**每个词都要命中**、各词可以落在不同的字段里（「Safari 发票」= 来源是 Safari、
+  /// 图里有「发票」；识出来的字行与行之间是换行，「订单摘要 发票号」跨两行也找得到）。图里的字的比较口径同剪贴板搜索（不分大小写、
+  /// 全半角、变音符号），别的字段照旧不分大小写。textKey 给图里的字折叠后的字节（模型按编号缓存，单测现算）。纯函数，配单测
+  static func filtered(
+    _ items: [ShotHistory.Item], search: String, filter: Filter,
+    textKey: (ShotHistory.Item) -> [UInt8]? = { $0.text.map(Search.fold) }
+  ) -> [ShotHistory.Item] {
+    let words = Search.tokens(search).map { (plain: $0.lowercased(), folded: Search.fold($0)) }
     return items.filter { item in
       guard filter.matches(item.kind) else { return false }
-      guard !needle.isEmpty else { return true }
-      return (item.source ?? "").lowercased().contains(needle)
-        || item.kind.title.lowercased().contains(needle)
-        || item.kind.titleResource.chinese.contains(needle)  // 英文界面里打中文也找得到（TRANSLATION.md「搜索中英都认」）
-        || (item.savedPath.map { ($0 as NSString).lastPathComponent.lowercased().contains(needle) }
-          ?? false)
+      guard !words.isEmpty else { return true }
+      let name = item.savedPath.map { ($0 as NSString).lastPathComponent.lowercased() }
+      let text = textKey(item)
+      return words.allSatisfy { word in
+        (item.source ?? "").lowercased().contains(word.plain)
+          || item.kind.title.lowercased().contains(word.plain)
+          // 英文界面里打中文也找得到（TRANSLATION.md「搜索中英都认」）
+          || item.kind.titleResource.chinese.contains(word.plain)
+          || (name?.contains(word.plain) ?? false)
+          || (text.map { Search.contains($0, word.folded) } ?? false)
+      }
     }
+  }
+
+  /// 卡片底下那一行（N2）：搜的词命中了图里的字时，从第一个命中的词前面几个字开始的一段（换行并成空格，前面截掉的补「…」，
+  /// 后面交给单行截断）；拉丁文字的起点挪到词首（不从「…mmary Invoice」这样的半个词开始：往回退到词首，词太长退不到就往后挪到
+  /// 下一个词）。没在搜、图里没有哪个词是 nil（只命中来源、文件名的不露）。纯函数，配单测
+  static func textExcerpt(_ text: String?, search: String, lead: Int = 6) -> String? {
+    guard let text else { return nil }
+    let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+    guard let hit = Search.firstHit(in: flat, query: search) else { return nil }
+    var start =
+      flat.index(hit.lowerBound, offsetBy: -lead, limitedBy: flat.startIndex) ?? flat.startIndex
+    // 拉丁字母、数字（中日文一个字就是一个词，不挪）
+    func latin(_ index: String.Index) -> Bool {
+      let character = flat[index]
+      return (character.isLetter || character.isNumber)
+        && character.unicodeScalars.allSatisfy { $0.value < 0x0250 }
+    }
+    if start > flat.startIndex, latin(start), latin(flat.index(before: start)) {
+      var back = start
+      var steps = 0
+      while back > flat.startIndex, latin(flat.index(before: back)), steps < 12 {
+        back = flat.index(before: back)
+        steps += 1
+      }
+      if back == flat.startIndex || !latin(flat.index(before: back)) {
+        start = back
+      } else {
+        while start < hit.lowerBound, latin(start) { start = flat.index(after: start) }
+        while start < hit.lowerBound, flat[start] == " " { start = flat.index(after: start) }
+      }
+    }
+    let end = flat.index(hit.upperBound, offsetBy: 60, limitedBy: flat.endIndex) ?? flat.endIndex
+    return (start > flat.startIndex ? "…" : "") + flat[start..<end]
   }
 
   /// 按天分组（新的在前；今天、昨天写成字，更早的写日期）。纯函数，配单测

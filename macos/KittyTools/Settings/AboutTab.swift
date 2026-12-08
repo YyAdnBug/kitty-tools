@@ -327,6 +327,19 @@ struct AboutTab: View {
       // 定高：有按钮和只有文字的状态一样高，切换时下面的内容不跳（检查失败的话长时折行、撑高）
       .frame(minHeight: 24)
       .animation(Style.Motion.settle.animation(), value: updater.state)
+      // 这一版改了什么（第七轮体检 N4：清单里摘要的第一句，Updater.notes）：最多两行，全文点「更新内容」看
+      if case .available(let release) = updater.state, release.version != updater.skipped,
+        let notes = release.notes
+      {
+        Text(notes)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 28)
+          .help(notes)
+      }
       // 有新版本却换不了 / 上一次没装上（E10）：原因写全，多行
       if case .available(let release) = updater.state, release.version != updater.skipped,
         let note = updater.obstacle?.reason ?? updater.failure?.message

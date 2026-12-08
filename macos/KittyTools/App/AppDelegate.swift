@@ -1204,6 +1204,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: 截图要的存储属性（截图的方法在 AppDelegate+Screenshot.swift）
 
+  /// 截图历史补图里的字（第七轮体检 N2）：闲下来 5 秒（没在框选、录屏录音，主面板都收着，同空闲回收的 isIdle）才识一条，
+  /// 识完还有就再等一次空闲——旧的几百条一条一条慢慢补，不一口气起几百个子进程。新记一条截图（ShotHistory.onTextPending）、
+  /// 启动和打开截图功能时（applyFeatures）排上；历史关着时 readNextText 自己不识。
+  /// 评审补的两条（电量）：低电量模式开着不补（等它关了再补）；剪贴板后台识字的子进程正在跑时先让一轮，两边不同时各起一个
+  lazy var shotTextReader: Memory.IdleTimer = Memory.IdleTimer(
+    after: .seconds(5),
+    isIdle: { [unowned self] in
+      Self.isIdle(windows: NSApp.windows, isCapturing: isCapturing) && recorder == nil
+        && audioRecorder?.isStarted != true && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        && !clipboardStore.isRecognizing
+    },
+    work: { [unowned self] in
+      shotHistory.readNextText { [unowned self] in shotTextReader.schedule() }
+    })
+
   /// 历史里一条的那几样操作：历史窗口和晾衣绳共用一份（只接一次）。
   /// 读原图、缩略图都在主线程外（R6：原来点一下「改标注」、单击晾衣绳上带标注的那张，主线程上整张解码）
   lazy var shotActions: ShotActions = {
