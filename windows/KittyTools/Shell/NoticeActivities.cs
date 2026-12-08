@@ -542,8 +542,6 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     private void ShowWings(CapsuleActivity activity, bool inPlace)
     {
-        var before = _window.AppWindow.Position;
-        var entering = !_wings;
         _wings = true;
         _wingsId = activity.Id;
         if (!ReferenceEquals(_content.Child, _wingsPanel))
@@ -553,16 +551,13 @@ internal sealed unsafe partial class NoticeHost
         }
 
         FillWings(activity, DateTime.UtcNow);
-        Place(expanded: false, atCursor: !inPlace);
+        // 原地换（提示、卡片合回胶囊）：形状沿 retract 收成胶囊（Place 自己过渡）；没露着就从藏着出场
+        Place(expanded: false, atCursor: !inPlace, curve: MotionCurve.Retract);
         // 一直挂在屏幕顶上：谁截图、录屏都不进
         SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ActivityAffinity);
         if (!inPlace)
         {
             Reveal();
-        }
-        else if (entering)
-        {
-            SlideFrom(before, MotionCurve.Retract);
         }
 
         StartTick();
@@ -673,7 +668,6 @@ internal sealed unsafe partial class NoticeHost
     /// </summary>
     private void ExpandActivity(CapsuleActivity activity)
     {
-        var before = _window.AppWindow.Position;
         UnhideFromFullScreen();
         _wings = false;
         _peeking = false;
@@ -693,7 +687,6 @@ internal sealed unsafe partial class NoticeHost
         _remainingMs = (long)(seconds * 1000);
         _contentChangedAt = Environment.TickCount64;
         Place(expanded: true);
-        SlideFrom(before, MotionCurve.Island);
         if (_content.Child is FrameworkElement card)
         {
             Motion.Appear(card);

@@ -272,15 +272,65 @@ internal static class UiSnapshotProbe
             await Task.Delay(300);
             SettingsService.Current.NoticePosition = position;
 
+            // 2026-12-08：两条控制条的宽跟着内容走、换态时右边线不动；悬停展开的提示压在录音条上面。
+            // 窗口矩形和「重叠那一点最上面是谁」写进 hud-rects.txt（WindowShot 只拍得到一扇窗口，看不出叠放）。
+            var rects = new List<string>();
+            static string RectOf(IntPtr hwnd)
+            {
+                Windows.Win32.PInvoke.GetWindowRect((Windows.Win32.Foundation.HWND)hwnd, out var r);
+                return $"x={r.left} y={r.top} right={r.right} bottom={r.bottom} width={r.right - r.left}";
+            }
+
+            RecordingHud.ShowCountdown(new PixelBounds(200, 200, 1000, 700), 3);
+            await Task.Delay(800);
+            rects.Add("record-countdown " + RectOf(RecordingHud.HandleForProbe));
+            await WindowShot.SaveAsync(RecordingHud.HandleForProbe, Path.Combine(directory, "shot-record-countdown.png"));
             RecordingHud.Show(new PixelBounds(200, 200, 1000, 700));
             await Task.Delay(800);
+            rects.Add("record-recording " + RectOf(RecordingHud.HandleForProbe));
             await WindowShot.SaveAsync(RecordingHud.HandleForProbe, Path.Combine(directory, "shot-record-hud.png"));
             RecordingHud.Hide();
 
             AudioHud.ShowPending();
             await Task.Delay(800);
+            rects.Add("audio-pending " + RectOf(AudioHud.HandleForProbe));
             await WindowShot.SaveAsync(AudioHud.HandleForProbe, Path.Combine(directory, "shot-audio-pending.png"));
+            AudioHud.MarkStarted();
+            await Task.Delay(500);
+            rects.Add("audio-recording " + RectOf(AudioHud.HandleForProbe));
+            await WindowShot.SaveAsync(AudioHud.HandleForProbe, Path.Combine(directory, "shot-audio-recording.png"));
             AudioHud.Hide();
+            AudioHud.Show("没录上麦克风");
+            await Task.Delay(500);
+            rects.Add("audio-hint " + RectOf(AudioHud.HandleForProbe));
+            await WindowShot.SaveAsync(AudioHud.HandleForProbe, Path.Combine(directory, "shot-audio-hint.png"));
+            // 开录那条提示在录音条下面，悬停展开往上长：重叠那一行上最上面的应该是提示
+            if (SettingsService.Current.NoticePosition != "top")
+            {
+                NoticeHost.Show("正在录音", "托盘「停止录音」结束", NoticeTone.Normal);
+                await Task.Delay(900);
+                NoticeHost.ExpandForProbe();
+                await Task.Delay(700);
+                rects.Add("notice-expanded " + RectOf(NoticeHost.HandleForProbe));
+                Windows.Win32.PInvoke.GetWindowRect((Windows.Win32.Foundation.HWND)NoticeHost.HandleForProbe, out var card);
+                Windows.Win32.PInvoke.GetWindowRect((Windows.Win32.Foundation.HWND)AudioHud.HandleForProbe, out var bar);
+                if (card.top < bar.bottom)
+                {
+                    var point = new System.Drawing.Point((card.left + card.right) / 2, (card.top + bar.bottom) / 2);
+                    var hit = Windows.Win32.PInvoke.GetAncestor(Windows.Win32.PInvoke.WindowFromPoint(point),
+                        Windows.Win32.UI.WindowsAndMessaging.GET_ANCESTOR_FLAGS.GA_ROOT);
+                    rects.Add($"overlap top={(hit == (Windows.Win32.Foundation.HWND)NoticeHost.HandleForProbe ? "notice" : hit == (Windows.Win32.Foundation.HWND)AudioHud.HandleForProbe ? "audio-bar" : "other")}");
+                }
+                else
+                {
+                    rects.Add("overlap none");
+                }
+
+                NoticeHost.HideNow();
+            }
+
+            AudioHud.Hide();
+            await File.WriteAllLinesAsync(Path.Combine(directory, "hud-rects.txt"), rects);
 
             // PLAN-v32：App 快捷键的面板（假的菜单：三组、一个子菜单、一项带「…」），按着修饰键弹出来那样不激活；浅、深各一张
             if (Wanted("appshortcuts"))

@@ -2,7 +2,7 @@
 // 红点 + 计时 + 电平条 + 提示 + 暂停 / 继续 + ✕ 放弃（点两下）+ 停止；待录时是「✕ 关闭」+「开始」。
 // 开头 5 s 一直没声音（录了麦克风时）出橙字「没听到声音」，有声音就收起（mac AudioRecorder）。
 // 位置：mac 离底 24；Windows 的轻提示也在底部（离任务栏 12、高 46），录音条放在它上面（离底 70），开录那条提示不盖住它。
-// 显示时不抢焦点，位置按鼠标所在屏的 DPI 计算。
+// 显示时不抢焦点，位置按鼠标所在屏的 DPI 计算。宽度跟着内容走、右边线不动（HudFrame.FitWidth，同 mac）；按钮以外的地方能拖（2026-12-08）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -27,6 +27,7 @@ internal sealed partial class AudioHud
         _instance is null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_instance._window);
 
     private readonly Window _window;
+    private readonly Border _root;
     private readonly TextBlock _timer;
     private readonly Border _levelFill;
     private readonly TextBlock _hint;
@@ -107,6 +108,7 @@ internal sealed partial class AudioHud
             VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = 120,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible,
         };
         _pause = new Button
         {
@@ -182,16 +184,19 @@ internal sealed partial class AudioHud
         row.Children.Add(_stop);
 
         // 铺满整扇窗口：圆角、阴影、发丝线由 DWM 画（HudFrame）。
-        var root = new Border
+        _root = new Border
         {
             Background = new SolidColorBrush(Theme.Argb(255, 28, 28, 28)),
             Padding = new Thickness(12, 4, 8, 4),
             Child = row,
         };
-        _window.Content = root;
+        HudFrame.EnableDrag(_window, _root);
+        _window.Content = _root;
 
+        // 按钮、来源开关先摆成开场那一态再量宽：底部居中，之后宽度变了右边线不动（FitWidth）
+        UpdateButtons();
         var display = Displays.AtCursor();
-        var width = (int)Math.Round(400 * display.Scale);
+        var width = (int)Math.Ceiling(HudFrame.ContentWidth(_root) * display.Scale);
         var height = (int)Math.Round(40 * display.Scale);
         var x = display.Work.Left + (display.Work.Width - width) / 2;
         var y = display.Work.Bottom - height - (int)Math.Round(BottomGapDip * display.Scale);
@@ -255,7 +260,7 @@ internal sealed partial class AudioHud
         hud._tick.Stop();
         try
         {
-            hud._window.Close();
+            HudFrame.Close(hud._window);
         }
         catch
         {
@@ -295,6 +300,8 @@ internal sealed partial class AudioHud
         var silent = !_heard && AudioHost.RecordsMicrophone && !AudioHost.IsPaused &&
                      AudioHost.ElapsedMs >= SilenceWindowMs;
         _hint.Text = !string.IsNullOrEmpty(live) ? live : silent ? T("没听到声音") : _startNote ?? string.Empty;
+        // 没字时收起：不然空着的那一格两边各多一个间距
+        _hint.Visibility = string.IsNullOrEmpty(_hint.Text) ? Visibility.Collapsed : Visibility.Visible;
         if (_armed && Environment.TickCount64 - _armedAt > 2000)
         {
             _armed = false;
@@ -303,7 +310,14 @@ internal sealed partial class AudioHud
         UpdatePause();
     }
 
+    /// <summary>按钮跟上，再按新内容定宽（「没听到声音」出来 / 收起、「再点一次放弃」、待录 → 录着；右边线不动）。</summary>
     private void UpdatePause()
+    {
+        UpdateButtons();
+        HudFrame.FitWidth(_window, _root);
+    }
+
+    private void UpdateButtons()
     {
         _pause.Content = _pending ? T("开始") : AudioHost.IsPaused ? T("继续") : T("暂停");
         // 待录：[系统声音][麦克风][开始][✕ 关闭]；录着：[暂停][✕ 放弃][停止]（mac RecordingHUD 的 ready / recording）。

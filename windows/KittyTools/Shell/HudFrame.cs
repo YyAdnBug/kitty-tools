@@ -1,10 +1,15 @@
 // 小浮条（录音控制条、录屏控制条）的窗口外壳（0.1.0）：窗口就是浮条那么大，内容铺满；留着系统的细边框，
 // 圆角、阴影、发丝线都由 DWM 画（同轻提示、截图卡片）。以前是「透明窗口里画一块圆角深色条」，
 // 透明那层在用户机器上是白的，浮条外面多一圈白色容器（0.1.0 用户反馈）。
+// 宽度跟着内容走（FitWidth，同 mac RecordingHUD）：以前录音条定死 400、录屏条 350，右边 / 两边空一大块（2026-12-08 用户反馈）。
+// 按钮以外的地方按住能拖（EnableDrag，录屏条原来就能拖，录音条以前拖不动）。
 using System.Runtime.InteropServices;
+using KittyTools.Core;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Windows.Graphics;
+using Windows.Win32;
+using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
@@ -30,6 +35,19 @@ internal static partial class HudFrame
         DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
     }
 
+    /// <summary>
+    /// 关掉：先关掉这扇窗口的 DWM 过渡动画再 Close，当场消失（退场本来就不淡出，PLAN-v7 §1）。直接 Close 时 XAML 内容先拆掉，
+    /// 系统收窗口的动画（约 80 ms、边缩边淡）拿到的是底下的白底——录音条、录屏条都是，--hud-close-test 量到控制条那块 77% 变白
+    /// （2026-12-08 用户「先变白再消失」）。先隐身（DWM cloak）挡不住这段动画，量过。
+    /// </summary>
+    public static void Close(Window window)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        var disabled = 1;
+        DwmSetWindowAttribute(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref disabled, sizeof(int));
+        window.Close();
+    }
+
     /// <summary>去掉 Apply 加的 WS_EX_NOACTIVATE：这扇窗要拿前台（R74：状态屏「请勿触碰」鼠标那块屏的底板，不然前台的管理员程序照收键盘）。</summary>
     public static void AllowActivate(Window window)
     {
@@ -44,6 +62,71 @@ internal static partial class HudFrame
         var frameY = Math.Max(0, window.AppWindow.Size.Height - window.AppWindow.ClientSize.Height);
         return new RectInt32(
             client.X - frameX / 2, client.Y - frameY / 2, client.Width + frameX, client.Height + frameY);
+    }
+
+    /// <summary>
+    /// 内容自己要多宽（DIP）：先排一遍版，再不给宽度限制量一遍（文字、按钮换了之后马上量得到）。
+    /// 先排版是因为窗口露面前一次都没排过时，按钮的模板还没套上，量出来偏窄（录屏条倒数那一态实测 108，排过版是 178，字被裁掉两头）。
+    /// </summary>
+    public static double ContentWidth(FrameworkElement content)
+    {
+        content.UpdateLayout();
+        content.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return content.DesiredSize.Width;
+    }
+
+    /// <summary>
+    /// 客户区的宽改成内容要的宽：右边线不动、左边伸缩，夹进所在屏的工作区（HudPlacement.RightAnchoredX）；宽度没变不动窗口。
+    /// 高、上下位置不动。拖过之后照样按拖到的地方算。
+    /// </summary>
+    public static void FitWidth(Window window, FrameworkElement content)
+    {
+        var appWindow = window.AppWindow;
+        var display = Displays.AtWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(window));
+        var width = (int)Math.Ceiling(ContentWidth(content) * display.Scale);
+        var client = appWindow.ClientSize;
+        if (width <= 0 || width == client.Width)
+        {
+            return;
+        }
+
+        var frameX = Math.Max(0, appWindow.Size.Width - client.Width);
+        var frameY = Math.Max(0, appWindow.Size.Height - client.Height);
+        var left = appWindow.Position.X + frameX / 2;
+        var top = appWindow.Position.Y + frameY / 2;
+        var x = HudPlacement.RightAnchoredX(left + client.Width, width, display.Work.Left, display.Work.Right);
+        appWindow.MoveAndResize(WithFrame(window, new RectInt32(x, top, width, client.Height)));
+    }
+
+    /// <summary>按住 <paramref name="surface"/> 上按钮以外的地方拖着窗口走（按钮自己吃掉按下，点按钮不会拖）。</summary>
+    public static void EnableDrag(Window window, UIElement surface)
+    {
+        var dragging = false;
+        var offset = default(PointInt32);
+        surface.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+
+            dragging = true;
+            PInvoke.GetCursorPos(out var cursor);
+            offset = new PointInt32(cursor.X - window.AppWindow.Position.X, cursor.Y - window.AppWindow.Position.Y);
+            surface.CapturePointer(e.Pointer);
+        };
+        surface.PointerMoved += (_, _) =>
+        {
+            if (!dragging)
+            {
+                return;
+            }
+
+            PInvoke.GetCursorPos(out var cursor);
+            window.AppWindow.Move(new PointInt32(cursor.X - offset.X, cursor.Y - offset.Y));
+        };
+        surface.PointerReleased += (_, _) => dragging = false;
+        surface.PointerCaptureLost += (_, _) => dragging = false;
     }
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]

@@ -114,6 +114,20 @@ public partial class App : Application
                 }
             }
 
+            if (HudCloseProbe.IsRequested(commandLine) && HudCloseProbe.DirectoryFrom(commandLine) is { } hudClose)
+            {
+                // 2026-12-08：录音 / 录屏控制条关掉那一下逐帧量有没有白一下（只在测试档，只读控制条那一块），跑完就退。
+                _ = HudCloseProbe.RunAsync(hudClose);
+                return;
+            }
+
+            if (NoticeScreenProbe.IsRequested(commandLine) && NoticeScreenProbe.DirectoryFrom(commandLine) is { } noticeScreen)
+            {
+                // 2026-12-08：轻提示出现 / 展开 / 合回 / 换内容 / 收起在屏上逐帧（只在测试档，只读底板那一块），跑完就退。
+                _ = NoticeScreenProbe.RunAsync(noticeScreen);
+                return;
+            }
+
             _runtime = ShellRuntime.Start();
             if (UiSnapshotProbe.IsRequested(commandLine))
             {

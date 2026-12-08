@@ -7,7 +7,7 @@
 //   Entrance  入场：透明度 0→1 + 下落 6 px
 //   Appear    小东西出现：只淡入
 //   SlideTo   选中高亮滑动（把一块高亮挪到目标位置）
-// 另有 FadeIn / Fade 两个淡变（底栏就地提示），状态屏专用的 Emerge（标题逐字）、Zoom（选状态的卡片放大）。
+// 另有 FadeIn / Fade 两个淡变（底栏就地提示），状态屏专用的 Emerge（标题逐字）、Zoom（选状态的卡片放大），轻提示收起的 Exit。
 using System.Globalization;
 using System.Numerics;
 using KittyTools.Core;
@@ -166,6 +166,27 @@ internal static class Motion
             }
 
             visual.StartAnimation("Scale", CurveTo(visual.Compositor, target, spring.Value));
+        });
+
+    /// <summary>
+    /// 退场（轻提示收起，2026-12-08）：透明度 →0，同时往 drop 方向走一截（缓入，越走越快），都是 seconds 秒；系统关了动画效果时只淡出。
+    /// 停在终点（透明），下次用 Entrance 重新入场。
+    /// </summary>
+    public static void Exit(FrameworkElement element, float drop, double seconds)
+        => WhenReady(element, visual =>
+        {
+            StartFade(visual, 0f, seconds);
+            if (Reduced)
+            {
+                return;
+            }
+
+            EnableTranslation(element);
+            var compositor = visual.Compositor;
+            var move = compositor.CreateVector3KeyFrameAnimation();
+            move.InsertKeyFrame(1f, new Vector3(0, drop, 0), compositor.CreateCubicBezierEasingFunction(new Vector2(0.5f, 0f), new Vector2(1f, 1f)));
+            move.Duration = TimeSpan.FromSeconds(Math.Max(0.001, seconds));
+            visual.StartAnimation("Translation", move);
         });
 
     /// <summary>小东西出现：只淡入（不再从 0.85 放大，0.1.0 用户反馈）。</summary>

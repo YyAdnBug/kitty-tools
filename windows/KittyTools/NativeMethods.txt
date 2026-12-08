@@ -28,6 +28,7 @@ GetWindowThreadProcessId
 ShowWindow
 SetWindowPos
 GetCursorPos
+WindowFromPoint
 MonitorFromPoint
 MonitorFromWindow
 GetMonitorInfo

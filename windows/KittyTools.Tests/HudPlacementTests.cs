@@ -50,4 +50,16 @@ public sealed class HudPlacementTests
         Assert.IsTrue(rect.X + rect.Width <= 0);
         Assert.AreEqual(500 + 12, rect.Y);
     }
+
+    [TestMethod]
+    public void WidthChangeKeepsTheRightEdge()
+    {
+        // 倒数 → 录制变宽、备注收起变窄：右边线 1000 不动
+        Assert.AreEqual(1000 - 450, HudPlacement.RightAnchoredX(1000, 450, 0, 1920));
+        Assert.AreEqual(1000 - 200, HudPlacement.RightAnchoredX(1000, 200, 0, 1920));
+        // 往左长出工作区：夹在左边沿；拖到右边沿外面：夹回来；比工作区还宽：贴左边
+        Assert.AreEqual(0, HudPlacement.RightAnchoredX(300, 450, 0, 1920));
+        Assert.AreEqual(1920 - 450, HudPlacement.RightAnchoredX(2100, 450, 0, 1920));
+        Assert.AreEqual(-1920, HudPlacement.RightAnchoredX(-1000, 2500, -1920, 0));
+    }
 }

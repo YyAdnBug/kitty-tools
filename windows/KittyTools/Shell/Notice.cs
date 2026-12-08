@@ -1,18 +1,24 @@
-// 轻提示（0.1.0 用户定：不学 mac 的刘海岛，用 Windows 自己的样子）：像 Win11 调音量 / 亮度时任务栏上方那块浮层。
-// 就是一扇和卡片一样大的小窗口：系统亚克力、DWM 画的 8 圆角 / 阴影 / 发丝线，鼠标所在屏的工作区底部居中、离任务栏 12。
-// 不再用「大透明窗口 + 里面画一颗胶囊」：透明那一层在这台机器上一直是白的（0.1.0 用户反馈「外面一圈白色容器」）。
-// 出场 / 收起交给系统（DWM 给窗口的淡入淡出），按钮、进度条都是系统控件（主按钮 AccentButtonStyle）。
+// 轻提示（0.1.0 用户定：不学 mac 的刘海岛，用 Windows 自己的样子）：像 Win11 调音量 / 亮度时任务栏上方那块浮层，
+// 鼠标所在屏的工作区底部居中、离任务栏 12；8 圆角、一圈灰发丝线，浅色 #F9F9F9、深色 #2C2C2C。
+// 窗口是一块固定大小的透明「舞台」（放得下最大的卡片），露着的时候不挪、不改大小；卡片的底和发丝线由合成层画，出现、收起、
+// 展开、合回、换内容都是卡片的形状在合成器里过渡、内容跟着滑（2026-12-08 用户「通知动画生硬」）。以前窗口就是卡片那么大、
+// 每次变尺寸都挪真窗口：窗口改大小没法动画，也和内容不在同一帧——逐帧录到展开时旧内容贴在新窗口左上角闪两帧、合回时标题被
+// 窗口上沿切掉一截、出现是一块空白先蹦出来字再淡入、收起一帧没了（--notice-screen-test）。系统亚克力不要了：提示窗口从不激活，
+// 亚克力在不激活的窗口上一直是纯色兜底（量到的就是 #F9F9F9 / #2C2C2C，一点不透底），换成自己画看不出差别。
+// 透明舞台不挡别处的点击：窗口区域（SetWindowRgn）平时只有卡片那一块，动画那几百毫秒放开成整块舞台。
+// 按钮、进度条都是系统控件（主按钮 AccentButtonStyle）。
 // 报得出百分比的（下载更新、转 GIF、压缩）走 ShowProgress：标题后面一条细进度条，原地改、不重新出场、不播报。
-// 能交互（PLAN-v8 第 5 批 H9–H14）：鼠标进来算悬停：停住计时、往上长成卡片（第一行 + 最多 4 行详情；窗口摆一次、内容由合成层滑过去），
+// 能交互（PLAN-v8 第 5 批 H9–H14）：鼠标进来算悬停：停住计时、往上长成卡片（第一行 + 最多 4 行详情），
 // 按钮全露出来、加 ×；离开合回一行、接着走剩下的时间（至少 1.5 s）。点卡片本身只执行「打开」类的按钮。
+// 「离开」按屏幕上指针在不在这扇窗口上认（PointerOnWindow）：窗口自己改大小时 XAML 会报假的离开，信了就来回跳（2026-12-08）。
 // 鼠标在上面时来的新提示先排着（只留最新的），进行中那条的结果原地换。
 // 窗口不抢焦点：WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW，SW_SHOWNOACTIVATE。
 // 设置 › 通用「提示」（PLAN-v29 G1，mac 0.10.5 a200851e，规则在 Core NoticeRules）：停多久（短 / 标准 / 长；出错 6 秒、带说明的警告 4 秒）、
 // 全屏时藏起来（按提示要出的那块屏认，挂着的提醒照常）、截图录屏时藏起来（开着时 WDA_EXCLUDEFROMCAPTURE、谁截都不进；关着时别的程序截得到，
 // Kitty Tools 自己录屏、长截图时照样不进，截图冻结那一下先收起，见 ExcludedFromCapture / HideForCapture）。
 // 灵动岛样式（PLAN-v27 I1–I5，设置 › 通用「提示显示在」屏幕顶部；默认还是底部）：同一扇窗口换位置和皮——
-// 工作区顶部居中、离上沿 8，悬停往下长；黑底白字（深浅色都黑，同 mac 的岛），胶囊两头半圆：窗口背景全透明（TransparentBackdrop）、
-// 没有 DWM 边框和阴影，形状是里面那块 Border 画的。透明接不上（I-1 小样不成）把 Capsule 改成 false：退回 DWM 8 圆角的黑条。
+// 工作区顶部居中、离上沿 8，悬停往下长；黑底白字（深浅色都黑，同 mac 的岛），胶囊两头半圆（同一块舞台，卡片换黑底、圆角）。
+// Capsule 改成 false：顶部样式也画 8 圆角的黑卡片。
 // 只换我们自己的提示，不碰系统通知（I5）；全屏不另做（I4）。设置改了 ApplyPosition 关掉重建。
 // 挂着（Pin，PLAN-v12 N6 提醒的轻提醒，mac Island.pin）：不自己收，等点按钮或 ×（× = dismiss，「知道了」）；别处来的提示照常出，
 // 它收起之后挂着的那条再露出来；Nudge = 再出一次、左右晃一下（催促）；Unpin 撤下。
@@ -20,15 +26,18 @@
 // 露着时每秒看一眼指针在哪块屏，换了（或原来那块屏拔掉了）就挪过去，鼠标在提示上时不挪。全屏时本来就不藏（I4：置顶的小窗照常出）。
 // 顶部样式上还挂「活动」（PLAN-v34：录制计时、一小时内的提醒倒数、正在播放）：没有提示时同一扇窗口收成一颗矮胶囊，提示来了原地让位，
 // 点它展开成卡片。都在 NoticeActivities.cs（这里只在 ShowCore / Hide / Place / 点按 / 悬停各问它一句）。
+using System.Numerics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -125,8 +134,20 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>灵动岛样式展开成卡片时的圆角（收着时是高的一半）。</summary>
     private const double IslandCardRadius = 20;
 
+    /// <summary>底部样式卡片的圆角（同 DWM 给窗口的 8 圆角）。</summary>
+    private const double CardRadius = 8;
+
+    /// <summary>出现 / 收起时卡片走多远（DIP，底部样式往上升、顶部往下落）；舞台在卡片走的那一边多留这么多（不超过 BottomGap、TopGap）。</summary>
+    private const double TravelDip = 8;
+
+    /// <summary>舞台两边多留的（DIP）：晃一下（Nudge）左右各走 7。</summary>
+    private const double SideRoomDip = 8;
+
+    /// <summary>收起：淡出 + 往回走 TravelDip 的时长。</summary>
+    private const double ExitSeconds = 0.14;
+
     /// <summary>
-    /// 灵动岛样式画真胶囊（透明背景）。I-1 小样在用户机器上透明那层不干净时改成 false：窗口留 DWM 边框和 8 圆角、内容铺黑。
+    /// 灵动岛样式画真胶囊（两头半圆）；false 时顶部样式画 8 圆角的黑卡片。
     /// 不写成 const：false 那条分支编译器会报「到不了的代码」（警告当错误）。
     /// </summary>
     private static readonly bool Capsule = true;
@@ -145,6 +166,9 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>--ui-snapshots 用：不用鼠标，直接摆出悬停展开的样子（PLAN-v8 第 5 批）。</summary>
     internal static void ExpandForProbe() => _current?.HoverStart();
 
+    /// <summary>--notice-screen-test 用：不用鼠标，合回一行（同指针离开）。</summary>
+    internal static void CollapseForProbe() => _current?.HoverEnd();
+
     /// <summary>--notice-anim-test 用：XAML 一共排了几次版。</summary>
     internal static int LayoutPassesForProbe { get; private set; }
 
@@ -156,6 +180,29 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>顶部样式、并且画的是真胶囊（透明背景）。</summary>
     private readonly bool _capsule;
     private readonly Grid _root;
+
+    /// <summary>卡片的底和内容（出现、收起、晃一下动它）：铺满舞台。</summary>
+    private readonly Grid _stage;
+
+    /// <summary>内容外面那层：裁成卡片的形状（_clipGeometry，和底一起变）。</summary>
+    private readonly Grid _cardHost;
+
+    /// <summary>卡片的底（填色 + 发丝线）和裁内容用的形状：舞台坐标（DIP），偏移、大小、圆角一起在合成器里过渡。</summary>
+    private readonly CompositionRoundedRectangleGeometry _shapeGeometry;
+    private readonly CompositionRoundedRectangleGeometry _clipGeometry;
+    private readonly CompositionSpriteShape _cardShape;
+
+    /// <summary>卡片现在（过渡的终点）在舞台里的位置和大小（DIP）。</summary>
+    private Windows.Foundation.Rect _cardRect;
+
+    /// <summary>卡片露在屏上（出场之后、收起之前）：这时尺寸、内容变了都做过渡；没露着时直接摆好。</summary>
+    private bool _onScreen;
+
+    /// <summary>动画走完把窗口的点击范围收回卡片那一块（动画时放开成整块舞台，不然走动的卡片被窗口区域裁掉）。</summary>
+    private readonly DispatcherQueueTimer _settle;
+
+    /// <summary>收起动画走完才真藏窗口；这之间又露面就叫停（Reveal）。</summary>
+    private readonly DispatcherQueueTimer _exitTimer;
     private readonly Border _content;
     private readonly FontIcon _icon;
     private readonly TextBlock _title;
@@ -173,6 +220,9 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>挂着的那条露着时每秒看一眼指针换没换屏（E3）。</summary>
     private readonly DispatcherQueueTimer _follow;
+
+    /// <summary>悬停着、XAML 报了「离开」可指针还在窗口上（自己改大小时的假离开）：盯着指针，真离开了再合上。</summary>
+    private readonly DispatcherQueueTimer _hoverWatch;
 
     private bool _visible;
 
@@ -262,34 +312,64 @@ internal sealed unsafe partial class NoticeHost
         layout.Children.Add(row);
         layout.Children.Add(_detailFull);
 
+        // 位置（Margin）和大小由 Place 定；底是透明画刷：卡片上空着的地方也接得住指针（悬停、点卡片），舞台别处接不到
         _content = new Border
         {
-            MaxWidth = MaxCardWidth,
             Padding = new Thickness(16, 0, _top ? 12 : 10, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Child = layout,
         };
-        if (_top)
-        {
-            // 灵动岛的皮：纯黑、白字，一圈很淡的白描边（全屏的黑底上也看得出轮廓，同 mac 的岛）
-            _content.Background = new SolidColorBrush(Theme.Shot.IslandBackground);
-            _content.BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke);
-            _content.BorderThickness = new Thickness(_capsule ? 1 : 0);
-            _content.CornerRadius = new CornerRadius(_capsule ? RowHeight / 2 : 0);
-        }
-
+        _cardHost = new Grid();
+        _cardHost.Children.Add(_content);
+        var backdrop = new Grid();
+        _stage = new Grid();
+        _stage.Children.Add(backdrop);
+        _stage.Children.Add(_cardHost);
+        // 建窗口时就按设置里选的深浅色。以前到第一次 ShowCore 才设，App 外观和系统不同（系统浅色、App 深色）时
+        // 第一条提示从浅色那套过渡约 300 ms 才到深色（0.1.2 用户反馈）。灵动岛样式一律按深色（黑底上的字、按钮）。
+        _stage.RequestedTheme = _top ? ElementTheme.Dark : Theme.EffectiveTheme;
         _root = new Grid
         {
-            // 退回 8 圆角黑条时（没有透明背景）窗口底下垫黑，内容没盖到的一两像素也是黑的
-            Background = new SolidColorBrush(_top && !_capsule ? Theme.Shot.IslandBackground : Microsoft.UI.Colors.Transparent),
-            // 建窗口时就按设置里选的深浅色：亚克力接上那一刻按的是这里的主题。以前到第一次 ShowCore 才设，
-            // App 外观和系统不同（系统浅色、App 深色）时第一条提示从浅色那套过渡约 300 ms 才到深色，
-            // 截图后的「已复制截图」就是一块白闪一下（0.1.2 用户反馈，逐帧录屏量的：黑 → 242 白 → 70 深）。
-            // 灵动岛样式一律按深色（黑底上的字、按钮）。
-            RequestedTheme = _top ? ElementTheme.Dark : Theme.ElementTheme,
+            // 窗口的根一律深色：根是浅色时整块透明舞台被涂成白的（逐帧录到的），主题只给里面的舞台（解析成浅 / 深，「跟随」会跟到根的深色上）。
+            // 不给背景：舞台空着的地方不接指针，悬停、点卡片只认卡片
+            RequestedTheme = ElementTheme.Dark,
         };
-        _root.Children.Add(_content);
+        _root.Children.Add(_stage);
+
+        // 卡片的底：一个圆角矩形（填色 + 发丝线），挂在内容后面那层；内容那层按同样的形状裁（两份几何一起动）
+        var compositor = ElementCompositionPreview.GetElementVisual(_root).Compositor;
+        _shapeGeometry = compositor.CreateRoundedRectangleGeometry();
+        _clipGeometry = compositor.CreateRoundedRectangleGeometry();
+        _cardShape = compositor.CreateSpriteShape(_shapeGeometry);
+        var shapes = compositor.CreateShapeVisual();
+        shapes.RelativeSizeAdjustment = Vector2.One;
+        shapes.Shapes.Add(_cardShape);
+        ElementCompositionPreview.SetElementChildVisual(backdrop, shapes);
+        ElementCompositionPreview.GetElementVisual(_cardHost).Clip = compositor.CreateGeometricClip(_clipGeometry);
+        ApplySkin();
+        _hoverWatch = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+        _hoverWatch.Interval = TimeSpan.FromMilliseconds(120);
+        _hoverWatch.IsRepeating = true;
+        _hoverWatch.Tick += (_, _) =>
+        {
+            if (!_visible || !_hovered)
+            {
+                _hoverWatch.Stop();
+            }
+            else if (!PointerOnCard())
+            {
+                _hoverWatch.Stop();
+                HoverEnd();
+            }
+        };
+        _settle = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+        _settle.IsRepeating = false;
+        _settle.Tick += (_, _) => SetHitArea(whole: false);
+        _exitTimer = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+        _exitTimer.IsRepeating = false;
+        _exitTimer.Tick += (_, _) => HideWindow();
         _root.Tapped += OnTapped;
         _root.PointerEntered += (_, _) =>
         {
@@ -300,10 +380,20 @@ internal sealed unsafe partial class NoticeHost
         };
         _root.PointerExited += (_, _) =>
         {
-            if (_visible && _hovered)
+            if (!_visible || !_hovered)
             {
-                HoverEnd();
+                return;
             }
+
+            // 以前展开 / 合上要改窗口大小，XAML 跟上之前的一两帧里指针明明还在卡片上也会报「离开」，当真合上就来回跳
+            // （2026-12-08 用户录屏）。现在窗口不动了，照样留着这道保险：指针还在卡片上就不算离开，改成盯着、真离开了再合上。
+            if (PointerOnCard())
+            {
+                _hoverWatch.Start();
+                return;
+            }
+
+            HoverEnd();
         };
         _root.LayoutUpdated += (_, _) => LayoutPassesForProbe++;
         // 读屏：轻提示是活区，出现时用 UIA 通知播报（讲述人 / NVDA 都认这一条）。
@@ -314,33 +404,31 @@ internal sealed unsafe partial class NoticeHost
         {
             Title = T("{0} 提示", Paths.ProductName),
             Content = _root,
-            // 系统的亚克力：和 Win11 的音量 / 亮度浮层、开始菜单同一种材质，浅色 / 深色跟着窗口主题走。
-            // 灵动岛样式：真胶囊要全透明的背景；退回黑条时不要材质（底下垫的黑）。
-            SystemBackdrop = !_top ? new DesktopAcrylicBackdrop() : _capsule ? new TransparentBackdrop() : null,
+            // 舞台全透明，卡片自己画
+            SystemBackdrop = new TransparentBackdrop(),
         };
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;
         presenter.IsResizable = false;
         presenter.IsMaximizable = false;
         presenter.IsMinimizable = false;
-        // 留着系统的细边框：圆角、阴影、发丝线都由 DWM 画（同截图卡片）。真胶囊不要：透明的两头外面会是一圈方形的阴影。
-        presenter.SetBorderAndTitleBar(!_capsule, false);
+        // 不要系统的边框：透明舞台外面会是一圈方形的阴影
+        presenter.SetBorderAndTitleBar(false, false);
         _window.AppWindow.SetPresenter(presenter);
         _window.AppWindow.IsShownInSwitchers = false;
         _hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(_window);
+        // WinUI 还留着四边各 3 像素的系统框（舞台四周录到一圈白线、露面那一帧整块白）：客户区 = 整扇窗
+        Frameless.Apply((IntPtr)_hwnd.Value);
 
         // 建好就把「不抢焦点」的样式挂上：第一次显示也不能激活，
         // 否则会在浮层里复制 / 删除之后把浮层抢掉（浮层失去激活就会收起）。
         var style = GetWindowLong((IntPtr)_hwnd.Value, GwlExStyle);
         SetWindowLong((IntPtr)_hwnd.Value, GwlExStyle, style | WsExNoActivate | WsExToolWindow);
-        var round = _capsule ? 1 : 2; // DWMWCP_DONOTROUND（形状自己画）/ DWMWCP_ROUND：8 圆角（Win10 上这一句不起作用，窗口是直角）
+        var round = 1; // DWMWCP_DONOTROUND：形状自己画
         DwmSetWindowAttribute((IntPtr)_hwnd.Value, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
-        if (_capsule)
-        {
-            // R116 先核对第 1 条 ②：透明画刷接上了、胶囊外面还是黑的——DWM 还在窗口后面垫着重定向表面；把「玻璃框」扩到整个客户区，透明处才透出下面
-            var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-            DwmExtendFrameIntoClientArea((IntPtr)_hwnd.Value, ref margins);
-        }
+        // R116 先核对第 1 条 ②：透明画刷接上了、外面还是黑的——DWM 还在窗口后面垫着重定向表面；把「玻璃框」扩到整个客户区，透明处才透出下面
+        var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+        DwmExtendFrameIntoClientArea((IntPtr)_hwnd.Value, ref margins);
 
         _hideTimer = _window.DispatcherQueue.CreateTimer();
         _hideTimer.IsRepeating = false;
@@ -353,14 +441,131 @@ internal sealed unsafe partial class NoticeHost
         BuildActivityViews();
     }
 
+    /// <summary>
+    /// 指针在卡片上：指针下面最上面那扇窗口是这一扇（按屏幕上实际是谁，不信 XAML 的进出事件），并且落在卡片那一块里（不是透明舞台上）。
+    /// 被别的窗口盖着的那一块不算：展开的卡片伸到录音条底下时，指针挪到录音条上就合上。
+    /// </summary>
+    private bool PointerOnCard()
+    {
+        if (!PInvoke.GetCursorPos(out var cursor))
+        {
+            return false;
+        }
+
+        var hit = PInvoke.WindowFromPoint(cursor);
+        if (hit == default || PInvoke.GetAncestor(hit, GET_ANCESTOR_FLAGS.GA_ROOT) != _hwnd)
+        {
+            return false;
+        }
+
+        var (left, top, right, bottom) = CardPixels();
+        var origin = _window.AppWindow.Position;
+        return cursor.X >= origin.X + left && cursor.X < origin.X + right && cursor.Y >= origin.Y + top && cursor.Y < origin.Y + bottom;
+    }
+
+    /// <summary>舞台里卡片那一块的物理像素（窗口坐标，向外取整）。</summary>
+    private (int Left, int Top, int Right, int Bottom) CardPixels()
+    {
+        var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
+        return ((int)Math.Floor(_cardRect.X * scale), (int)Math.Floor(_cardRect.Y * scale),
+            (int)Math.Ceiling((_cardRect.X + _cardRect.Width) * scale), (int)Math.Ceiling((_cardRect.Y + _cardRect.Height) * scale));
+    }
+
+    /// <summary>
+    /// 窗口接点击的范围（SetWindowRgn）：平时只有卡片那一块，舞台别处的点击落到下面的窗口；whole = 整块舞台（动画那几百毫秒，
+    /// 不然走动的卡片被窗口区域裁掉）。
+    /// </summary>
+    private void SetHitArea(bool whole)
+    {
+        var size = _window.AppWindow.Size;
+        var (left, top, right, bottom) = whole ? (0, 0, size.Width, size.Height) : CardPixels();
+        var region = CreateRectRgn(left, top, right, bottom);
+        if (region != IntPtr.Zero && SetWindowRgn((IntPtr)_hwnd.Value, region, true) == 0)
+        {
+            DeleteObject(region);
+        }
+    }
+
+    /// <summary>要动了：点击范围先放开成整块舞台，seconds 之后收回卡片那一块。</summary>
+    private void Settle(double seconds)
+    {
+        SetHitArea(whole: true);
+        _settle.Stop();
+        _settle.Interval = TimeSpan.FromSeconds(seconds + 0.05);
+        _settle.Start();
+    }
+
+    /// <summary>
+    /// 卡片的底按样式、深浅色上色：底部样式浅色 #F9F9F9 / 深色 #2C2C2C、一圈约 40% 的灰发丝线（量的是以前系统给的样子），
+    /// 高对比度用系统的窗口色和文字色；灵动岛纯黑、很淡的白描边（胶囊才有）。
+    /// </summary>
+    private void ApplySkin()
+    {
+        Windows.UI.Color fill, stroke;
+        if (_top)
+        {
+            (fill, stroke) = (Theme.Shot.IslandBackground, _capsule ? Theme.Shot.HudStroke : Microsoft.UI.Colors.Transparent);
+        }
+        else if (Theme.IsHighContrast)
+        {
+            var system = new Windows.UI.ViewManagement.UISettings();
+            (fill, stroke) = (system.UIElementColor(Windows.UI.ViewManagement.UIElementType.Window),
+                system.UIElementColor(Windows.UI.ViewManagement.UIElementType.WindowText));
+        }
+        else
+        {
+            fill = Theme.EffectiveTheme == ElementTheme.Dark ? Theme.Argb(255, 44, 44, 44) : Theme.Argb(255, 249, 249, 249);
+            stroke = Theme.Argb(102, 117, 117, 117);
+        }
+
+        var compositor = _cardShape.Compositor;
+        _cardShape.FillBrush = compositor.CreateColorBrush(fill);
+        _cardShape.StrokeBrush = compositor.CreateColorBrush(stroke);
+        _cardShape.StrokeThickness = 1;
+    }
+
     /// <summary>马上收起正露着的这一条（延时截图到点：提示不能进冻结帧）。挂着的那条（Pin）不动。</summary>
     public static void HideNow()
     {
         if (_current is { _visible: true, _showingPin: false } host)
         {
-            host.Hide();
+            host.Hide(animated: false);
         }
     }
+
+    /// <summary>--notice-screen-test 用：每段之后记一下状态（露着、胶囊、卡片、隐身、窗口在不在、舞台和卡片在哪）。</summary>
+    internal static string StateForProbe => _current is not { } host
+        ? "none"
+        : $"visible={host._visible} wings={host._wings} card={host._cardId} onScreen={host._onScreen} cloaked={host._cloaked} " +
+          $"shown={host._window.AppWindow.IsVisible} fullScreenHidden={host._fullScreenHidden} stage={host._window.AppWindow.Position.X},{host._window.AppWindow.Position.Y} " +
+          $"rect={host._cardRect.X:0},{host._cardRect.Y:0},{host._cardRect.Width:0},{host._cardRect.Height:0} " +
+          $"outsideCard={host.HitOutsideCard()} onCard={host.HitOnCard()}";
+
+    /// <summary>舞台里、卡片外面一点（卡片上沿再往外 6 像素）最上面是不是这扇窗口：不该是（透明舞台不挡点击）。</summary>
+    private string HitOutsideCard()
+    {
+        var (left, top, right, bottom) = CardPixels();
+        var origin = _window.AppWindow.Position;
+        var y = _top ? origin.Y + bottom + 6 : origin.Y + top - 6;
+        return WhoIsAt(origin.X + (left + right) / 2, y);
+    }
+
+    /// <summary>卡片正中最上面是不是这扇窗口：该是。</summary>
+    private string HitOnCard()
+    {
+        var (left, top, right, bottom) = CardPixels();
+        var origin = _window.AppWindow.Position;
+        return WhoIsAt(origin.X + (left + right) / 2, origin.Y + (top + bottom) / 2);
+    }
+
+    private string WhoIsAt(int x, int y)
+    {
+        var hit = PInvoke.WindowFromPoint(new System.Drawing.Point(x, y));
+        return hit != default && PInvoke.GetAncestor(hit, GET_ANCESTOR_FLAGS.GA_ROOT) == _hwnd ? "notice" : "other";
+    }
+
+    /// <summary>--notice-screen-test 用：照到点那样收起（带收起动画）。</summary>
+    internal static void HideForProbe() => _current?.Hide();
 
     /// <summary>
     /// 这一条进不进截图和录屏（PLAN-v29 G1）：「截图、录屏时藏起来」开着时谁截都不进；关着时（默认，同 mac）别的程序截图、录屏、共享屏幕
@@ -380,7 +585,7 @@ internal sealed unsafe partial class NoticeHost
     {
         if (!ExcludedFromCapture && _current is { _visible: true, _showingPin: false } host)
         {
-            host.Hide();
+            host.Hide(animated: false);
             PInvoke.DwmFlush();
             PInvoke.DwmFlush();
         }
@@ -449,7 +654,7 @@ internal sealed unsafe partial class NoticeHost
 
         var pin = host._pin;
         host._pin = null;
-        host.Hide();
+        host.Hide(animated: false);
         host._window.Close();
         _current = null;
         if (pin is { } kept)
@@ -500,7 +705,7 @@ internal sealed unsafe partial class NoticeHost
         _actions = actions;
         _showingPin = _pin is { } pin && pin.Title == title && pin.Detail == detail;
         BuildButtons();
-        _root.RequestedTheme = _top ? ElementTheme.Dark : Theme.ElementTheme;
+        _stage.RequestedTheme = _top ? ElementTheme.Dark : Theme.EffectiveTheme;
         _title.Text = title;
         _detail.Text = detail;
         _detailFull.Text = detail;
@@ -517,14 +722,16 @@ internal sealed unsafe partial class NoticeHost
         var dwell = NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
-        // 顶部胶囊上挂着活动（胶囊、卡片露着，PLAN-v34）：原地换成这一条、从原来的位置滑过去，不重新出场
-        var before = _window.AppWindow.Position;
+        ApplySkin();
+        // 露着的时候换内容（另一条提示、顶部胶囊上挂着的活动换成提示，PLAN-v34）：卡片的形状过渡到新大小（Place），新内容淡入；
+        // 进度原地改（quiet）不淡，不然每一格进度闪一下
         var fromActivity = LeaveActivityView();
-        Place(_hovered);
-        if (fromActivity)
+        if (_onScreen && !quiet)
         {
-            SlideFrom(before, MotionCurve.Island);
+            Motion.FadeIn(_content, MotionCurves.FadeInSeconds);
         }
+
+        Place(_hovered);
 
         // 进不进截图和录屏每条按当时的设置和状态设（ExcludedFromCapture）：以前一律不进——开录那条「正在录屏」会录进每段视频的开头。
         SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ExcludedFromCapture ? 0x11u /* WDA_EXCLUDEFROMCAPTURE */ : 0u /* WDA_NONE */);
@@ -576,39 +783,95 @@ internal sealed unsafe partial class NoticeHost
         _hideTimer.Start();
     }
 
+    /// <summary>舞台的宽（DIP）：最宽的卡片两边各留 SideRoomDip。</summary>
+    private const double StageWidth = MaxCardWidth + 2 * SideRoomDip;
+
+    /// <summary>舞台的高（DIP）：最高的卡片（正在播放的卡片 MediaCardHeight，比提示展开的 MaxCardHeight 高）+ 出现时走的那一截。</summary>
+    private const double StageHeight = MediaCardHeight + TravelDip;
+
     /// <summary>
-    /// 排好收着 / 展开的样子，把窗口摆成卡片那么大：鼠标所在屏的工作区底部居中、底边离任务栏 12，
-    /// 展开时底边不动往上长（H10）。窗口带系统边框，客户区比窗口小一圈，按客户区算再把边框加回去。
-    /// 灵动岛样式：工作区顶部居中、离上沿 8，展开时顶边不动往下长；真胶囊收着时圆角是高的一半，展开成卡片是 20。
-    /// 收着的活动胶囊矮一点（CollapsedHeight 32），正在播放的卡片高一点（ExpandedMaxHeight），PLAN-v34。
+    /// 排好收着 / 展开的样子，定卡片的大小和在舞台里的位置：舞台在鼠标所在屏的工作区底部居中，卡片底边离任务栏 12，
+    /// 展开时底边不动往上长（H10）。灵动岛样式：舞台在工作区顶部，卡片顶边离上沿 8、展开时往下长；真胶囊收着时圆角是高的一半，
+    /// 展开成卡片是 20。收着的活动胶囊矮一点（CollapsedHeight 32），正在播放的卡片高一点（ExpandedMaxHeight），PLAN-v34。
+    /// 卡片露着时从原来的大小过渡过去（curve；系统关了动画效果时直接到位），内容跟着卡片的左上角滑；舞台只在没露着或换了屏时挪。
     /// </summary>
-    private void Place(bool expanded, bool atCursor = false)
+    private void Place(bool expanded, bool atCursor = false, MotionCurve curve = MotionCurve.Island)
     {
+        // 量自然大小：先去掉上一次定的大小和位置（DesiredSize 里带着 Margin）
+        _content.Width = double.NaN;
+        _content.Height = double.NaN;
+        _content.Margin = default;
+        // 量之前先排一遍版：刚建的按钮、刚露出来的东西这时才套上模板，不然量窄了——第一条提示收着时按钮被裁掉（逐帧录到的）
         ApplyLayout(expanded: false);
+        _content.UpdateLayout();
         _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
         var width = Math.Clamp(_content.DesiredSize.Width, CollapsedHeight, MaxCardWidth);
         var height = CollapsedHeight;
         if (expanded)
         {
             ApplyLayout(expanded: true);
+            _content.UpdateLayout();
             _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
             width = Math.Clamp(Math.Max(width, _content.DesiredSize.Width), RowHeight, MaxCardWidth);
             height = Math.Clamp(_content.DesiredSize.Height, RowHeight, ExpandedMaxHeight);
         }
 
         var display = (_visible || _wings) && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
-        var scale = display.Scale;
-        var frameX = Math.Max(0, _window.AppWindow.Size.Width - _window.AppWindow.ClientSize.Width) / scale;
-        var frameY = Math.Max(0, _window.AppWindow.Size.Height - _window.AppWindow.ClientSize.Height) / scale;
-        var rect = _top
-            ? MonitorLayout.NoticeTop(display.Work, scale, width + frameX, height + frameY, TopGap)
-            : MonitorLayout.Notice(display.Work, scale, width + frameX, height + frameY, BottomGap);
-        if (_capsule)
+        var stage = _top
+            ? MonitorLayout.NoticeTop(display.Work, display.Scale, StageWidth, StageHeight, TopGap - TravelDip)
+            : MonitorLayout.Notice(display.Work, display.Scale, StageWidth, StageHeight, BottomGap - TravelDip);
+        var position = _window.AppWindow.Position;
+        var size = _window.AppWindow.Size;
+        var moved = position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height;
+        if (moved)
         {
-            _content.CornerRadius = new CornerRadius(expanded ? IslandCardRadius : CollapsedHeight / 2);
+            _window.AppWindow.MoveAndResize(new RectInt32(stage.X, stage.Y, stage.Width, stage.Height));
         }
 
-        _window.AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+        var old = _cardRect;
+        _cardRect = new Windows.Foundation.Rect(
+            SideRoomDip + (MaxCardWidth - width) / 2, _top ? TravelDip : StageHeight - TravelDip - height, width, height);
+        _content.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
+        _content.Width = width;
+        _content.Height = height;
+        var radius = _capsule ? (expanded ? IslandCardRadius : CollapsedHeight / 2) : CardRadius;
+        var spring = _onScreen && !moved && old.Width > 0 ? MotionCurves.Effective(curve, Motion.Reduced) : null;
+        Morph(_cardRect, radius, spring);
+        if (spring is { } motion)
+        {
+            Motion.SlideFrom(_content, old.X - _cardRect.X, old.Y - _cardRect.Y, curve);
+            Settle(motion.Duration);
+        }
+        else
+        {
+            Motion.SlideFrom(_content, 0, 0, MotionCurve.Instant);
+            SetHitArea(whole: false);
+        }
+    }
+
+    /// <summary>卡片的底和裁内容的形状变到 rect（舞台 DIP）、圆角 radius；spring 是 null 时直接到位，否则沿曲线从现在的样子过去（打断了接着走）。</summary>
+    private void Morph(Windows.Foundation.Rect rect, double radius, SpringSpec? spring)
+    {
+        var offset = new Vector2((float)rect.X, (float)rect.Y);
+        var size = new Vector2((float)rect.Width, (float)rect.Height);
+        var corner = new Vector2((float)radius);
+        foreach (var geometry in new[] { _shapeGeometry, _clipGeometry })
+        {
+            if (spring is not { } curve)
+            {
+                geometry.StopAnimation("Offset");
+                geometry.StopAnimation("Size");
+                geometry.StopAnimation("CornerRadius");
+                geometry.Offset = offset;
+                geometry.Size = size;
+                geometry.CornerRadius = corner;
+                continue;
+            }
+
+            geometry.StartAnimation("Offset", Motion.CurveTo(geometry.Compositor, offset, curve));
+            geometry.StartAnimation("Size", Motion.CurveTo(geometry.Compositor, size, curve));
+            geometry.StartAnimation("CornerRadius", Motion.CurveTo(geometry.Compositor, corner, curve));
+        }
     }
 
     private void ApplyLayout(bool expanded)
@@ -771,9 +1034,11 @@ internal sealed unsafe partial class NoticeHost
         _hideTimer.Stop();
         _remainingMs = Math.Max(0, _hideDeadline - Environment.TickCount64);
         _contentChangedAt = Environment.TickCount64;
-        var before = _window.AppWindow.Position;
+        // 卡片往上长成展开的样子（island），标题那一行跟着卡片的上沿走
         Place(expanded: true);
-        SlideFrom(before, MotionCurve.Island);
+        // 往上长的卡片可能伸到录音 / 录屏控制条底下（控制条离底 70，提示离底 12）：提到最前面，悬停着的这张整张看得见
+        PInvoke.SetWindowPos(_hwnd, (HWND)new IntPtr(-1) /* HWND_TOPMOST */, 0, 0, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
         // 展开才露出来的：完整详情、其余按钮、×，跟着淡入。
         Motion.Appear(_detailFull);
         Motion.Appear(_close);
@@ -806,33 +1071,12 @@ internal sealed unsafe partial class NoticeHost
         }
 
         _contentChangedAt = Environment.TickCount64;
-        var before = _window.AppWindow.Position;
-        Place(expanded: false);
-        SlideFrom(before, MotionCurve.Retract);
+        Place(expanded: false, curve: MotionCurve.Retract);
         // 进行中的合回一行、继续挂着；别的接着走剩下的时间，至少 1.5 s。
         if (!_showingPin)
         {
             StartHideTimer(_progress ? 60_000 : Math.Max(1500, _remainingMs));
         }
-    }
-
-    /// <summary>
-    /// 悬停展开 / 合上：窗口只摆一次，标题那一行由合成层从原来的屏幕位置滑到新位置（展开 island、合上 retract，H10）。
-    /// 以前窗口顶边一下子往上拉、那一行跟着跳上去，看着一卡一卡的（2026-10-29 用户反馈）；也不每帧改窗口大小
-    /// （顶边每帧动时内容会跟着抖，PLAN-v6 的逐帧探针量的只是底边）。系统关了动画效果时直接到位。
-    /// ponytail: 窗口变大和内容的起点偏移不保证落在同一帧，最坏闪一帧；真机看得出来，再改成两扇窗口交叉淡变（DWM 自己的出场动画）。
-    /// </summary>
-    private void SlideFrom(PointInt32 before, MotionCurve curve)
-    {
-        var after = _window.AppWindow.Position;
-        if (Motion.Reduced || (before.X == after.X && before.Y == after.Y))
-        {
-            return;
-        }
-
-        var scale = Displays.AtWindow(_hwnd).Scale;
-        Motion.SlideTo(_content, (before.X - after.X) / scale, (before.Y - after.Y) / scale, MotionCurve.Instant);
-        Motion.SlideTo(_content, 0, 0, curve);
     }
 
     /// <summary>语气图标：信息 / 进行中用强调色，警告橙、错误红（Windows 的 InfoBar 也是这几种颜色）。</summary>
@@ -853,12 +1097,15 @@ internal sealed unsafe partial class NoticeHost
     /// 直接露出来时 XAML 还没画上，先是一块空白：复制截图那一下 UI 线程还要关遮罩、建角落卡，忙 120–170 ms，
     /// 0.1.2 逐帧录到深色时黑一块、浅色时白一块。排到低优先级再露也不行：遮罩关掉后 UI 线程空了一拍，露出来以后才去建角落卡，
     /// 两种外观都成了白一块。隐身着 UI 线程忙的时候 Rendering 不来，就一直藏着。
+    /// 显形之后整张卡片（底和字一起）淡入、从任务栏那边升上来 TravelDip（顶部样式从上沿落下来）；以前是底先蹦出来、字再淡入。
     /// </summary>
     private void Reveal()
     {
+        // 上一条的收起动画还没走完：别再藏窗口了
+        _exitTimer.Stop();
         SetCloaked(true);
-        // 藏着的时候内容先透明：显形那一帧是空的亚克力，内容再淡入（不然先满着闪一帧、再从 0 淡入）。
-        Motion.Fade(_content, 0f, 0.001);
+        // 藏着的时候整张卡片先透明，显形以后再入场（不然先满着闪一帧、再从 0 淡入）
+        Motion.Fade(_stage, 0f, 0.001);
         _firstFrameAt = 0;
         _framesUntilUncloak = 4;
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;
@@ -902,8 +1149,9 @@ internal sealed unsafe partial class NoticeHost
         }
 
         SetCloaked(false);
-        // FadeIn 带 0 那一格关键帧：Appear 只有终点，第二次露面时从上一回的 1 起步，等于不淡入（逐帧录到的）。
-        Motion.FadeIn(_content, MotionCurves.FadeInSeconds);
+        _onScreen = true;
+        Motion.Entrance(_stage, MotionCurve.Glide, rise: (float)(_top ? -TravelDip : TravelDip));
+        Settle(MotionCurves.Of(MotionCurve.Glide)?.Duration ?? MotionCurves.FadeInSeconds);
     }
 
     private void SetCloaked(bool cloaked)
@@ -931,8 +1179,11 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>收起：交给系统（DWM 给窗口自己的淡出）。</summary>
-    private void Hide()
+    /// <summary>
+    /// 收起：卡片淡出、往任务栏那边退 TravelDip（ExitSeconds，以前一帧就没了），走完再藏窗口；系统关了动画效果时只淡出。
+    /// animated = false 马上藏（延时截图到点、截图冻结前、换样式重建）。状态当场清掉：收起动画中途来了新提示照常出（Reveal 叫停收起）。
+    /// </summary>
+    private void Hide(bool animated = true)
     {
         _hideTimer.Stop();
         _follow.Stop();
@@ -942,13 +1193,19 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
-        _window.AppWindow.Hide();
-        // 还藏着就收了：不再等帧，下次露面重新隐身。
-        CompositionTarget.Rendering -= OnRenderingWhileCloaked;
-        _cloakFallback?.Stop();
-        if (_cloaked)
+        var exit = animated && _onScreen && !_cloaked;
+        _onScreen = false;
+        _exitTimer.Stop();
+        if (exit)
         {
-            SetCloaked(false);
+            Motion.Exit(_stage, (float)(_top ? -TravelDip : TravelDip), ExitSeconds);
+            Settle(ExitSeconds);
+            _exitTimer.Interval = TimeSpan.FromSeconds(ExitSeconds);
+            _exitTimer.Start();
+        }
+        else
+        {
+            HideWindow();
         }
 
         _visible = false;
@@ -963,6 +1220,19 @@ internal sealed unsafe partial class NoticeHost
         if (reshow)
         {
             _window.DispatcherQueue.TryEnqueue(ShowPin);
+        }
+    }
+
+    /// <summary>真藏窗口；还隐身着等第一帧就收了：不再等帧，下次露面重新隐身。</summary>
+    private void HideWindow()
+    {
+        _exitTimer.Stop();
+        _window.AppWindow.Hide();
+        CompositionTarget.Rendering -= OnRenderingWhileCloaked;
+        _cloakFallback?.Stop();
+        if (_cloaked)
+        {
+            SetCloaked(false);
         }
     }
 
@@ -1004,7 +1274,8 @@ internal sealed unsafe partial class NoticeHost
         // 露着的是别处来的提示时 ShowPin 不换上来：那就不晃（不然晃的是别人那条）。
         if (host._showingPin && host._visible)
         {
-            Motion.Shake(host._content);
+            Motion.Shake(host._stage);
+            host.Settle(0.4);
         }
     }
 
@@ -1077,4 +1348,15 @@ internal sealed unsafe partial class NoticeHost
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    /// <summary>成功后区域归系统管，不能再删；失败（返回 0）时自己删。</summary>
+    [LibraryImport("user32.dll")]
+    private static partial int SetWindowRgn(IntPtr hWnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteObject(IntPtr handle);
 }

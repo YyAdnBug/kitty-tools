@@ -1,19 +1,18 @@
 // 录屏的控制条（第四版第 2 批；PLAN-v9 R6 R7 照 mac RecordingHUD）：深色 HUD，放在选区下方（整屏就贴屏幕底部），可以拖动。
 // 倒数态（R6）：[3 秒后开始] ｜ [✕ 取消]，数字每秒换一下（淡入），点数字马上开始；倒数 0 秒时直接是录制态。
 // 录制态：红点 + 计时 + 两个只读的声音图标（系统声音、麦克风：录 = 强调色，不录 = 灰的划掉的图标，中途断了变橙，R7）
-// + 橙字备注 +「✕ 放弃」（点两下，2 秒内）+「■ 停止」。宽 300（多了两个图标，268 放不下「再点一次放弃」）。
+// + 橙字备注 +「✕ 放弃」（点两下，2 秒内）+「■ 停止」。
+// 宽度跟着内容走（同 mac）：以前定死 350，倒数那一态两边、录制态右边空一大块（2026-12-08 用户反馈）。第一次按那一态的宽摆位置，
+// 之后换态、备注出来收起时右边线不动（HudFrame.FitWidth）。
 // 设 WDA_EXCLUDEFROMCAPTURE，尽量不录进画面（GDI 抓屏对它不一定生效，报告里会说明）。
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Graphics;
-using Windows.Win32;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using System.Runtime.InteropServices;
@@ -25,9 +24,6 @@ internal sealed partial class RecordingHud
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 
-    /// <summary>录制条的宽（DIP）：比 HudPlacement 默认的 268 宽一点，放得下两个声音图标。</summary>
-    private const double WidthDip = 350;
-
     private static RecordingHud? _instance;
 
     /// <summary>R33 截图自检（WindowShot）用：当前这扇窗口的 HWND，没开就是 0。</summary>
@@ -35,6 +31,10 @@ internal sealed partial class RecordingHud
         _instance is null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_instance._window);
 
     private readonly Window _window;
+    private readonly Border _root;
+
+    /// <summary>还没露面：第一次进倒数 / 录制态时按那一态的宽摆在这个选区旁边（Fit）。</summary>
+    private PixelBounds? _region;
     private readonly StackPanel _countdownPanel;
     private readonly Button _countdownButton;
     private readonly TextBlock _countdownText;
@@ -49,11 +49,10 @@ internal sealed partial class RecordingHud
     private DispatcherQueueTimer? _tick;
     private bool _armed;
     private long _armedAt;
-    private PointInt32 _dragOffset;
-    private bool _dragging;
 
     private RecordingHud(PixelBounds region)
     {
+        _region = region;
         _window = new Window { Title = L10n.Id("record.noun.screen", "录屏") };
         HudFrame.Apply(_window);
         var white = new SolidColorBrush(Colors.White);
@@ -182,24 +181,34 @@ internal sealed partial class RecordingHud
         content.Children.Add(_recordingPanel);
 
         // 铺满整扇窗口：圆角、阴影、发丝线由 DWM 画（HudFrame）。
-        var root = new Border
+        _root = new Border
         {
             Background = new SolidColorBrush(ColorHelper.FromArgb(255, 32, 32, 32)),
             Padding = new Thickness(12, 6, 10, 6),
             Child = content,
         };
-        root.PointerPressed += OnPointerPressed;
-        root.PointerMoved += OnPointerMoved;
-        root.PointerReleased += (_, _) => _dragging = false;
-        root.PointerCaptureLost += (_, _) => _dragging = false;
-        _window.Content = root;
+        HudFrame.EnableDrag(_window, _root);
+        _window.Content = _root;
+    }
 
+    /// <summary>
+    /// 第一次（进了倒数或录制态之后）：按这一态内容的宽放在选区旁边（HudPlacement），露面；之后内容变了只改宽、右边线不动。
+    /// </summary>
+    private void Fit()
+    {
+        if (_region is not { } region)
+        {
+            HudFrame.FitWidth(_window, _root);
+            return;
+        }
+
+        _region = null;
         var display = Displays.AtPoint(
             region.Left + region.Width / 2, region.Top + region.Height / 2);
         var placement = HudPlacement.Compute(
             region.Left, region.Top, region.Right, region.Bottom,
             display.Work.Left, display.Work.Top, display.Work.Right, display.Work.Bottom,
-            display.Scale, WidthDip, alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
+            display.Scale, Math.Ceiling(HudFrame.ContentWidth(_root)), alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(
             placement.X, placement.Y, placement.Width, placement.Height)));
         var hwnd = (IntPtr)WinRT.Interop.WindowNative.GetWindowHandle(_window);
@@ -271,6 +280,8 @@ internal sealed partial class RecordingHud
         {
             Motion.Appear(_countdownText);
         }
+
+        Fit();
     }
 
     private void EnterRecording()
@@ -307,6 +318,7 @@ internal sealed partial class RecordingHud
         AutomationProperties.SetName(hud._pause, paused ? T("继续录屏") : T("暂停录屏"));
         hud._dot.Fill = new SolidColorBrush(paused ? Colors.Gray : Colors.OrangeRed);
         hud._timer.Text = RecordingHost.Elapsed;
+        hud.Fit();
     }
 
     /// <summary>橙字备注和两个声音图标（R7）：录不录跟着开录时的设置，备注里说哪一路断了就把那个图标染橙。</summary>
@@ -325,6 +337,7 @@ internal sealed partial class RecordingHud
             Glyphs.Volume, Glyphs.VolumeOff, system);
         ShowSource(_microphoneIcon, RecordingHost.WithMicrophone, problem?.Contains(microphone, StringComparison.OrdinalIgnoreCase) == true,
             Glyphs.Microphone, Glyphs.MicrophoneOff, microphone);
+        Fit();
     }
 
     private static void ShowSource(FontIcon icon, bool on, bool lost, string glyph, string offGlyph, string name)
@@ -347,7 +360,7 @@ internal sealed partial class RecordingHud
         hud._tick?.Stop();
         try
         {
-            hud._window.Close();
+            HudFrame.Close(hud._window);
         }
         catch
         {
@@ -370,30 +383,6 @@ internal sealed partial class RecordingHud
         _armedAt = now;
         _abandon.Content = T("再点一次放弃");
         _abandon.Foreground = new SolidColorBrush(Colors.OrangeRed);
-    }
-
-    private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        _dragging = true;
-        PInvoke.GetCursorPos(out var cursor);
-        _dragOffset = new PointInt32(cursor.X - _window.AppWindow.Position.X,
-            cursor.Y - _window.AppWindow.Position.Y);
-        (sender as UIElement)?.CapturePointer(e.Pointer);
-    }
-
-    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_dragging)
-        {
-            return;
-        }
-
-        PInvoke.GetCursorPos(out var cursor);
-        _window.AppWindow.Move(new PointInt32(cursor.X - _dragOffset.X, cursor.Y - _dragOffset.Y));
+        Fit();
     }
 }

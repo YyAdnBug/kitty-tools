@@ -59,4 +59,11 @@ public static class HudPlacement
         y = Math.Clamp(y, workTop, Math.Max(workTop, workBottom - height));
         return new Rect(x, y, width, height);
     }
+
+    /// <summary>
+    /// 控制条换了宽（宽度跟着内容走：倒数 → 录制、多了一行备注、「再点一次放弃」）时左边摆在哪：右边线 <paramref name="right"/> 不动，
+    /// 左右夹进工作区（同 mac RecordingHUD.x(width:maxX:in:)：右边的按钮留在原地，不从指针底下挪走）。都是物理像素。
+    /// </summary>
+    public static int RightAnchoredX(int right, int width, int workLeft, int workRight)
+        => Math.Clamp(right - width, workLeft, Math.Max(workLeft, workRight - width));
 }
