@@ -14,8 +14,8 @@ extension LauncherModel {
     }
     switch item.kind {
     case .calculation:
-      // 汇率还没取到的占位行没有 payload（同 ip）
-      guard let payload = item.payload else { return NSSound.beep() }
+      // 汇率还没取到的占位行没有 payload（同 ip）；时区和日期按这一刻再算
+      guard let payload = refreshed(item).payload else { return NSSound.beep() }
       rememberCurrencies(item)
       paste { Paster.write(string: payload, record: true) }
     case .ip:

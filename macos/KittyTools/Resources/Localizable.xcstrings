@@ -3005,6 +3005,26 @@
         }
       }
     },
+    "Base64 编码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base64 Encode"
+          }
+        }
+      }
+    },
+    "Base64 解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base64 Decode"
+          }
+        }
+      }
+    },
     "CSV（表格）…" : {
       "localizations" : {
         "en" : {
@@ -3189,6 +3209,26 @@
     },
     "JSON" : {
       "shouldTranslate" : false
+    },
+    "JSON 压成一行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minify JSON"
+          }
+        }
+      }
+    },
+    "JSON 排版" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pretty-Print JSON"
+          }
+        }
+      }
     },
     "Kitty Tools" : {
       "shouldTranslate" : false
@@ -3457,6 +3497,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tab for elements"
+          }
+        }
+      }
+    },
+    "URL 编码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL Encode"
+          }
+        }
+      }
+    },
+    "URL 解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL Decode"
           }
         }
       }
@@ -5014,6 +5074,40 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "不显示"
+          }
+        }
+      }
+    },
+    "launcher.time.tomorrow" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "明天 %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomorrow %@"
+          }
+        }
+      }
+    },
+    "launcher.time.yesterday" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "昨天 %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday %@"
           }
         }
       }
@@ -7154,16 +7248,16 @@
     "search.island.nextEventLead" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "日程,日历,会议,提前,倒数"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Events,Calendar,Meeting,Ahead,Countdown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日程,日历,会议,提前,倒数"
           }
         }
       }
@@ -8957,16 +9051,16 @@
     "search.statusScreen.emojiDownloads" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "表情,下载,联网,动画,缩略图"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Emoji,Download,Network,Animation,Thumbnail"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "表情,下载,联网,动画,缩略图"
           }
         }
       }
@@ -18400,6 +18494,16 @@
         }
       }
     },
+    "去掉首尾空白和空行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Up Whitespace"
+          }
+        }
+      }
+    },
     "去设置里添加" : {
       "localizations" : {
         "en" : {
@@ -19762,6 +19866,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste as One"
+          }
+        }
+      }
+    },
+    "合成一行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join into One Line"
           }
         }
       }
@@ -22724,6 +22838,16 @@
         }
       }
     },
+    "大写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppercase"
+          }
+        }
+      }
+    },
     "大小" : {
       "localizations" : {
         "en" : {
@@ -23827,6 +23951,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Small"
+          }
+        }
+      }
+    },
+    "小写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowercase"
           }
         }
       }
@@ -26931,6 +27065,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transcribed"
+          }
+        }
+      }
+    },
+    "已过去 %lld 天" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days ago"
+                }
+              }
+            }
           }
         }
       }
@@ -32940,6 +33096,16 @@
         }
       }
     },
+    "搜索转换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search transforms"
+          }
+        }
+      }
+    },
     "搜索（搜来源 App 和种类）" : {
       "localizations" : {
         "en" : {
@@ -35082,6 +35248,16 @@
         }
       }
     },
+    "日期" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date"
+          }
+        }
+      }
+    },
     "日期和时间" : {
       "localizations" : {
         "en" : {
@@ -35138,6 +35314,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Japanese"
+          }
+        }
+      }
+    },
+    "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time zones and dates: type “Tokyo time”, “3pm London in Beijing”, “today + 30 days”, or “what day is Dec 25”; ↩ pastes the result"
           }
         }
       }
@@ -39815,6 +40001,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No Matching Settings"
+          }
+        }
+      }
+    },
+    "没有匹配的转换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching transforms"
           }
         }
       }
@@ -45019,6 +45215,16 @@
         }
       }
     },
+    "简体转繁体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To Traditional Chinese"
+          }
+        }
+      }
+    },
     "管理…" : {
       "localizations" : {
         "en" : {
@@ -45763,6 +45969,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Traditional Chinese"
+          }
+        }
+      }
+    },
+    "繁体转简体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To Simplified Chinese"
           }
         }
       }
@@ -49541,6 +49757,16 @@
         }
       }
     },
+    "转换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transform"
+          }
+        }
+      }
+    },
     "转文字" : {
       "localizations" : {
         "en" : {
@@ -50086,6 +50312,28 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld files waiting to upload"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "还有 %lld 天" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day left"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days left"
                 }
               }
             }
@@ -53805,6 +54053,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Food & Drink"
+          }
+        }
+      }
+    },
+    "首字母大写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capitalize Words"
           }
         }
       }

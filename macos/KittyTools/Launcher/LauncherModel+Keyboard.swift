@@ -306,6 +306,7 @@ extension LauncherModel {
   func copy(_ item: LauncherItem, _ format: CopyFormat = .value) {
     // 列表脚本正在按新输入重跑：看得见的是上一次的结果，不拷它（同 ↩ 等结果的那一处，第三轮评审）
     if isPending(item) { return NSSound.beep() }
+    let item = refreshed(item)  // 时区和日期按这一刻再算
     rememberCurrencies(item)
     let text: String
     let title: LocalizedStringResource?

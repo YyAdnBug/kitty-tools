@@ -372,6 +372,8 @@ struct ShortcutsSheet: View {
           Entry("⌃↩", text: "用第一个网页搜索搜输入的文字"),
           Entry("⌘K", "→", text: "打开 / 关闭操作菜单：选中项的全部操作（→ 要在搜索词末尾按；右键同一份）"),
           Entry("Tab", text: "补全（计算结果接着算、目录接着往下找）"),
+          // 第七轮体检 N3：计算器那一行也算时区和日期（TimeQuery）；例子要真能解析（LocalizationTests.examplesParse）
+          Entry("↩", text: "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果"),
           Entry("⌘C", text: "复制路径、网址或计算结果"),
           Entry("⇧⌘C", text: "把网址复制为 Markdown 链接"),
           Entry("⌘D", text: "加入 / 取消收藏（收藏排在空搜索框的最上面）"),

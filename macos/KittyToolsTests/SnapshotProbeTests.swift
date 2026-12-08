@@ -347,7 +347,8 @@ struct SnapshotProbeTests {
         "toast-skipped",
         { m in
           m.toast = .notice(
-            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1, images: 1)) ?? "", settings: true)
+            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1, images: 1)) ?? "",
+            settings: true)
         }
       ),
       ("empty-search", { m in m.query = "zzzz" }),
@@ -7512,6 +7513,98 @@ struct SnapshotProbeTests {
     }
     guard let scroll = scrollView(in: root), let document = scroll.documentView else { return }
     document.scroll(NSPoint(x: 0, y: document.bounds.height - scroll.contentSize.height))
+  }
+
+  /// 剪贴板 ⌘K「转换 ▸」（第七轮体检 N1）。单独一个测试函数，几秒，图都以 clip-transform- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardTransform()'
+  /// 出：一条英文选中时的 ⌘K 第一级（「转换」那一行）、进了「转换」的子列表（大写、小写、首字母大写、URL、Base64），一条多行 JSON
+  /// 的子列表（滚到底，看得见 JSON 排版 / 压成一行），一条繁体中文的子列表（繁体转简体）；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardTransform() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let english = "Kitty Tools keeps your clipboard history"
+    let json = "{\n  \"name\" : \"kitty\",\n  \"tags\" : [1, 2]\n}"
+    let traditional = "會議紀要：週五發布新版本"
+    for (text, ago, name, bundle) in [
+      (english, 60.0, "Safari", "com.apple.Safari"), (json, 120, "Xcode", "com.apple.dt.Xcode"),
+      (traditional, 300, "备忘录", "com.apple.Notes"),
+    ] {
+      var item = ClipItem(
+        kind: .text, sourceName: name, sourceBundleID: bundle,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = text
+      store.record(item)
+    }
+    let model = ClipboardPanelModel(store: store)
+    func open(_ text: String, submenu: Bool) -> (ClipboardPanelModel) -> Void {
+      { m in
+        if let item = m.visibleItems.first(where: { $0.text == text }) { m.select(item) }
+        m.showsActions = true
+        if submenu,
+          let transform = m.actions.first(where: { $0.id == ClipboardPanelModel.transformMenu })
+        {
+          m.run(transform)
+        }
+      }
+    }
+    let states: [(String, (ClipboardPanelModel) -> Void)] = [
+      ("actions", open(english, submenu: false)), ("text", open(english, submenu: true)),
+      ("json", open(json, submenu: true)), ("chinese", open(traditional, submenu: true)),
+    ]
+    for dark in [false, true] {
+      for (name, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        configure(model)
+        try snapshot(
+          ClipboardPanelView(model: model),
+          size: NSSize(
+            width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+          dark: dark, to: "\(out)/clip-transform-\(name)\(dark ? "-dark" : "").png"
+        ) { _ in
+          // JSON 那两项在子列表最底下：菜单画出来以后选中最后一行，滚到看得见（选中变了才滚）
+          guard name == "json" else { return }
+          model.actionSelection = model.filteredActions.count - 1
+          RunLoop.main.run(until: .now.addingTimeInterval(0.3))
+        }
+      }
+    }
+  }
+
+  /// 启动器算时区和日期（第七轮体检 N3）。单独一个测试函数，几秒，图都以 launcher-time- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/launcherTime()'
+  /// 现在固定成 2026-12-07 23:30（北京时间），东京已经是第二天。英文截图（-testLanguage en）输英文说法；浅深
+  @Test(.enabled(if: directory != nil)) func launcherTime() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    model.engines = { [] }
+    model.historyItems = { [] }
+    model.boundHotKey = { $0.defaultHotKey }
+    let now = try Date("2026-12-07T15:30:00Z", strategy: .iso8601)
+    let zone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+    model.clock = { (now, zone) }
+    let english = InterfaceLanguage.isEnglish
+    for dark in [false, true] {
+      for (name, chinese, other) in [
+        ("tokyo", "东京时间", "Tokyo time"), ("convert", "伦敦 3pm 是北京几点", "3pm London in Beijing"),
+        ("offset", "今天 + 30 天", "today + 30 days"),
+        ("until", "2027-01-01 还有几天", "days until 2027-01-01"),
+      ] {
+        model.query = english ? other : chinese
+        try snapshot(
+          LauncherPanelView(model: model),
+          size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+          to: "\(out)/launcher-time-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
   }
 
   private func snapshot(

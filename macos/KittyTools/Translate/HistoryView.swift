@@ -328,7 +328,7 @@ import UniformTypeIdentifiers
       }
       run(selectedAction)
     case #selector(NSResponder.moveRight(_:))
-    where selectedAction?.submenu != nil && Self.caretAtEnd(of: actionQuery):
+    where selectedAction?.hasSubmenu == true && Self.caretAtEnd(of: actionQuery):
       if let selectedAction { run(selectedAction) }
     case #selector(NSResponder.moveLeft(_:)) where actionQuery.isEmpty,
       #selector(NSResponder.cancelOperation(_:)):
@@ -340,7 +340,7 @@ import UniformTypeIdentifiers
 
   /// 有子列表的行：进去（过滤词清空、选第一行，菜单不关）；其余先关菜单再执行
   func run(_ action: ActionMenu.Item) {
-    if action.submenu != nil {
+    if action.hasSubmenu {
       actionSubmenu = action.id
       actionQuery = ""
       actionSelection = 0

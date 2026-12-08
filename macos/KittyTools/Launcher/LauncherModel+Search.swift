@@ -1157,7 +1157,9 @@ extension LauncherModel {
   /// 取到了原地换掉那一行（id 不变，选中不跳）；一份都没有时先是占位行（正在取 / 没取到），存着旧的就先用旧的
   /// currency：「命令」表里汇率换算开着（关着时只算算式、单位、进制，不换算货币、不取汇率表）
   private func calculationItem(_ query: String, currency: Bool = true) -> LauncherItem? {
-    guard currency else { return Calculator.item(for: query, rates: nil) }
+    guard currency else {
+      return Calculator.item(for: query, rates: nil, now: clock().now, zone: clock().zone)
+    }
     if ExchangeRates.request(for: query) != nil,
       ratesTask == nil, rates.map({ ExchangeRates.isStale($0, now: .now) }) ?? true
     {
@@ -1185,9 +1187,23 @@ extension LauncherModel {
 
   /// 算出来的那一行；汇率换算还没有表时是占位行（不取表，取表在 calculationItem）
   private func calculationRow(_ query: String) -> LauncherItem? {
-    if let item = Calculator.item(for: query, rates: rates) { return item }
+    if let item = Calculator.item(for: query, rates: rates, now: clock().now, zone: clock().zone) {
+      return item
+    }
     guard rates == nil, ExchangeRates.request(for: query) != nil else { return nil }
     return ExchangeRates.placeholder(for: query, failed: ratesFailed)
+  }
+
+  /// 计算那一行要粘贴 / 复制时按这一刻再算一遍：时区和日期跟着钟走，启动器开着放一会儿，「东京时间」不粘出列出来那一刻的钟点
+  /// （同提醒 ↩ 时重新解析，第七轮体检评审）；算不出来（汇率还没表）就用列出来的那份
+  func refreshed(_ item: LauncherItem) -> LauncherItem {
+    guard item.kind == .calculation, item.payload != nil else { return item }
+    let clock = clock()
+    var item = item
+    item.payload =
+      Calculator.result(for: item.target, rates: rates, now: clock.now, zone: clock.zone)?.payload
+      ?? item.payload
+    return item
   }
 
   /// 等汇率表取完（截图自检、单测用）

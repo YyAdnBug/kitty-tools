@@ -376,7 +376,7 @@ import Observation
 
   /// 执行一行：带子列表的进去（选中现在的颜色），别的先关菜单再做
   func run(_ item: ActionMenu.Item) {
-    if item.submenu != nil {
+    if item.hasSubmenu {
       menu?.inColors = true
       menu?.selection = current.map(colorSelection) ?? 0
     } else {
@@ -413,7 +413,7 @@ import Observation
     case kVK_UpArrow: self.menu?.selection = (menu.selection - 1 + items.count) % items.count
     case kVK_DownArrow: self.menu?.selection = (menu.selection + 1) % items.count
     case kVK_Return, kVK_ANSI_KeypadEnter: if let selected { run(selected) }
-    case kVK_RightArrow: if let selected, selected.submenu != nil { run(selected) }
+    case kVK_RightArrow: if let selected, selected.hasSubmenu { run(selected) }
     case kVK_LeftArrow: menuBack()
     default: break
     }
