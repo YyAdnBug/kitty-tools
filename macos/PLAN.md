@@ -3348,7 +3348,7 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 `macos/build/research/discoverability-2026-12-08/decisions.html`），用户「全部按推荐」。和产品方向页（还没回）的关系：属于「收敛版」，H2 并进
 它的 C1 审计表。
 
-- **原则**（P1，第 4 批写进 mac-native §1「设置的新行」、mac-whisker settings.md；第 1 批先在 settings.md 写了③）：① 用到的地方先露一个入口——默认关、会改变某个界面结果的开关，
+- **原则**（P1，第 4 批写进 mac-native §1「设置的新行」后面「让已有的功能找得到」、mac-whisker settings.md「设置的三层结构」开头）：① 用到的地方先露一个入口——默认关、会改变某个界面结果的开关，
   在那个界面的「⋯」或 ⌘K 里能拨；② 两种结果的开关做成两项的选单；③ 搜索按用户的话认——回复「其实已有」时把原话补进那一行的搜索词；
   ④ issue 问到过的不放「高级…」；⑤ 不做新手引导、气泡和「你知道吗」。
 - **第 1 批（设置搜索 + 截图翻译挪出高级）**：S1 证据表里搜不到的词补进那几行的搜索词（中英两份；录成 GIF、关掉刘海岛不是设置的一行，补在录制、
@@ -3366,6 +3366,14 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   没添加的插件的不列，排在全部结果最后（不抢 ↩：没有本地结果时第一行照旧是网页搜索、第二行照旧是「在文件里搜」），行尾「设置」，
   ↩ 落到那一行。没做开关在结果里直接拨（拍板 S3 选的 a：看不到上下文就改了容易误拨），也没在行尾写「开着 / 关着」：两项的选单
   （截图翻译）存的也是开关，写「关着」会被读成「截图翻译关着」。
+- **第 4 批（规则和对外）**：五条原则进 mac-native §1、mac-whisker settings.md；O1 回复「其实已经有了」的写法进 AGENTS「开发约定」
+  （路径 + 一个保证搜得到的词 + 截图，同时把原话补进搜索词、`usersWordsFindTheRow` 加一条）。O2 官网 FAQ 加一条「想要的功能，会不会
+  其实已经有了？」：在 main 上另开的分支 `claude/faq-discoverability`（工作树 `.claude/worktrees/faq-discoverability`），里面写了
+  下一版才有的几样，**等这一版发了再推**，推之前问用户。H2（其余默认关的开关逐个找「用到的地方」）并进产品方向 C1 的「东西 × 动词」
+  审计表一起出，方向页（https://claude.ai/artifact/8J35FhUx6YZPNc57mFcRrU）还没回，没做。O3（直达设置某一行的网址）和 #59 的公开网址
+  一起以后定；O4 不做；L2 新装默认照旧浮窗；N1「新」挂多久不改。
+- **和第七轮体检**：checkup7-wip（另一个克隆 kitty-tools-macos）也改了 SettingsIndex、AppDelegate+ShotText、AppDelegate+Screenshot、
+  LauncherModel+Search，谁后并进 macos 谁合；它的 U10④（动画表情下载搜不到）已经修了，这边没重复。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 
@@ -3376,6 +3384,12 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 > 2026-10-03 瘦身：原来的完成记录和整段的「下一步」「暂不发版」「发布」「接手须知」原样挪到 `docs/archive/PLAN-12.md`；**手测清单**（原「待用户手测」那一大段）原样挪到 `HANDTEST.md`，条目和编号不变——代码注释里的「PLAN §12 第 N 条」「§12「录屏 / 录音手测」N」「§12「macOS 26 手测」第 1 条」都去那里按小节名找。新的手测条目加在 `HANDTEST.md` 里。2026-11-01（第四轮体检 W1）起这些旧条目连同「发版冒烟清单」又原样挪进了 `docs/archive/HANDTEST-2026-10.md`（编号不变，上面这些引用和下文的「`HANDTEST.md`「X 手测」N」都去那里找）；`HANDTEST.md` 现在是「真机回归清单」+ 正在验收的那一轮。
 
 > 2026-10-28（第三轮体检第 7 批）：2026-10-22 及更早的进度记录、做完的「已知的小毛病」、旧的「现状」「下一步」原样挪到 `docs/archive/PLAN-batches-2026-10.md` §12；AGENTS.md「项目概述」原来的长段原样挪到本节末尾「各族进度摘要（原 AGENTS 项目概述）」。
+
+**2026-12-08：可发现性——已有的功能找得到**（#74 等 15 条 issue 要的是已经做了的功能；拍板页 2oueUG15JYV1ZL24Eg2nnC「全部按推荐」）：
+工作树 `.claude/worktrees/discoverability-e09af7`（分支 `claude/discoverability-e09af7`，从本地 macos `834b2e99`），五个提交：设置搜索 + 截图翻译
+挪出高级 `f0c40a27`、浮窗上的「盖回原图」`bbf72a35` + 评审修正 `6931460b`、启动器搜设置 `036e71c2`、规则和回复约定（第 4 批）；
+FAQ 在 main 上的分支 `claude/faq-discoverability` `e6d3ac5e`（等下一版发了再推）。都没 push、没并、没写更新日志。做法和取舍在 §10「可发现性」，
+待手测 HANDTEST「已有的功能找得到」1–18。H2 等产品方向页回复后并进 C1 的审计表。
 
 **2026-12-03–04：转文字插件**（拍板页 7itoN6UcazacuMNuFNWify「全部按推荐」）：第一期 1–7 批在工作树 `kitty-tools-macos-transcribe`、分支 `transcribe-wip`
 （从本地 macos a9220575），每批评审后一个提交，没 push、没并、没升版本；做法和取舍在 §10「转文字」，手测在 `HANDTEST.md`「转文字」（真机都还没走）。
