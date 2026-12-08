@@ -1,7 +1,9 @@
 // 录制 HUD（录屏第 2 批，mac-whisker §6 截图「录屏」；会话在 ScreenRecorder）：开录后接在录制条原来的位置（选区外，
 // 同 SelectionView.toolbarPlacement、不给样式托盘留地方），**右边线对着录制条的右边线**（2026-10-12 视觉对齐：倒数、录制态
-// 都比录制条窄，按中线摆的话 ✕ 和主圆钮三态来回漂；倒数没有圆钮，它的位置空着），整屏录制时在那块屏可见区底部居中、离底
-// 24 pt；拖过的位置按屏记在内存里（这次运行有效，不存偏好）。摆好之后宽度再变（换状态、计时多一位、出橙字）一律右边线不动。
+// 都比录制条窄，按中线摆的话 ✕ 和主圆钮三态来回漂；倒数没有圆钮，栏收在 ✕ 后面、右边比右边线短一个圆钮的位置——
+// 2026-12-08 用户反馈原来空着那一格像多余的空白），整屏录制时在那块屏可见区底部居中、离底
+// 24 pt；拖过的位置按屏记在内存里（这次运行有效，不存偏好）。摆好之后宽度再变（换状态、计时多一位、出橙字）一律右边线不动
+// （倒数换成录制态时往右长出 ■、✕ 不动）。
 // - 倒数：[3 秒后开始] ｜ [✕ 取消]，数字 22 pt 圆体、每跳一个数 pop（0.85 → 1），点数字马上开始；
 // - 录制中：[● 0:12] ｜ [⏸] ｜ [✕ 放弃][■ 停止]（⏸ 是 issue #48 加的：暂停时红点换成暂停符号、计时变灰，同录音）：红点 8 pt systemRed（语义色「录制中」）呼吸 1 ↔ 0.45（同一表面唯一的 ambient，
 //   只在录制态挂、HUD 一收就摘；放在 CALayer 上由渲染服务跑，不占主线程）；计时和菜单栏停止项同一个时钟
@@ -143,8 +145,10 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   /// ■ 换到刚点过的 ● 那个位置上的时刻（待录原地换成录制态；录屏不倒数时 HUD 直接以录制态接在录制条的位置）：
   /// 之后的一小段不认 ■（ignoresStop）
   private var swappedAt: ContinuousClock.Instant?
-  /// 右端主圆钮（● / ■）占的宽：和 ✕ 隔 4 + 圆钮 28。倒数没有圆钮，这一段空着（✕ 的位置三态不变）
+  /// 右端主圆钮（● / ■）占的宽：和 ✕ 隔 4 + 圆钮 28。倒数没有圆钮，栏比右边线短这么多（trailing，✕ 的位置三态不变）
   private static let roundSlot: CGFloat = 4 + 28
+  /// 栏的右边离右边线（录制条、录制态的右边）多远：倒数是一个圆钮的位置，别的形态 0
+  var trailing: CGFloat { Self.sameForm(state, .countdown(0)) ? Self.roundSlot : 0 }
   /// 窗口比 HUD 四周大这么多（透明）。录音 24：从底边长出来时往下偏的 8 pt、弹簧过冲和 HUDBar 自绘的阴影都落在窗口里、
   /// 不被窗口边切掉（同常驻缩略图的留边）；录屏 0：只淡入不变形，窗口就是 HUD 那么大、用系统阴影
   private let margin: CGFloat
@@ -181,6 +185,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: true)
     super.init(radius: Style.Radius.panel, height: 40, blending: .behindWindow)
+    // 右端（圆钮，倒数时是 ✕）多留一点边，同录制条
+    stack.edgeInsets.right = 6
     // 状态栏层级：截图冻结帧（keptOwnWindows）、录制（recordedOwnWindows）都不收它；也不会被挪到菜单栏下面
     panel.level = .statusBar
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
@@ -253,7 +259,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
       size: frame.size, region: region, screen: screen, visible: visible,
       isFullScreen: isFullScreen,
       dragged: display.flatMap { Self.dragged[Spot(display: $0, medium: medium)] },
-      alignRight: alignRight)
+      alignRight: alignRight, trailing: trailing)
     place(CGRect(origin: origin, size: frame.size))
   }
 
@@ -288,6 +294,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
 
   private func show(_ next: State, rebuilding: Bool) {
     let wasReady = state == .ready
+    // 右边线按换之前的形态算（倒数的栏比它短一个圆钮）
+    let edge = screenFrame.maxX + trailing
     state = next
     var widened = false
     switch next {
@@ -302,7 +310,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     }
     guard rebuilding else {
       // 计时多了一位（10:00、1:00:00）：HUD 变宽，右边线不动
-      if widened { refit() }
+      if widened { refit(edge: edge) }
       return
     }
     for view in stack.arrangedSubviews { view.removeFromSuperview() }
@@ -317,15 +325,13 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
           + [separator, pauseButton, pauseSeparator, closeButton, stopButton]
       }
     views.forEach(stack.addArrangedSubview)
-    // 右端是强调色圆钮（● / ■）：多留一点边、和 ✕ 隔开一点（同录制条）。倒数没有圆钮，把它的位置空出来——
-    // 右边线对齐之后，✕ 就和录制条、录制态的 ✕ 在同一个位置
-    let round = !Self.sameForm(next, .countdown(0))
-    stack.edgeInsets.right = round ? 6 : 6 + Self.roundSlot
-    if round { stack.setCustomSpacing(4, after: closeButton) }
+    // 右端是强调色圆钮（● / ■）：和 ✕ 隔开一点（同录制条）。倒数没有圆钮，栏收在 ✕ 后面（右边留的 6 同圆钮那头），
+    // 摆的时候比右边线短一个圆钮的位置（trailing）：✕ 和录制条、录制态的 ✕ 在同一个位置
+    if trailing == 0 { stack.setCustomSpacing(4, after: closeButton) }
     discard = Discard()
     applyClose()
     if next == .ready { showSource(AudioRecorder.Source(defaults), animated: false) }
-    refit()
+    refit(edge: edge)
     // 红点：录制态出现时 pop，之后呼吸
     if case .recording = next {
       dot.start()
@@ -335,15 +341,16 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     }
   }
 
-  /// 量宽度；宽度变了**右边线不动**（✕ 和主圆钮留在原地，HUD 往左长 / 缩）、夹回可见区：换状态、计时多一位、
-  /// 出「没听到声音」。还没摆过（init 里）只量
-  private func refit() {
+  /// 量宽度；宽度变了**右边线不动**（✕ 和主圆钮留在原地，HUD 往左长 / 缩；倒数的栏右边再收一个圆钮的位置）、夹回可见区：
+  /// 换状态、计时多一位、出「没听到声音」。edge：右边线（换形态时按换之前的算好传进来）。还没摆过（init 里）只量
+  private func refit(edge: CGFloat? = nil) {
     let old = screenFrame
+    let edge = edge ?? old.maxX + trailing
     fit()
     guard let visible else { return }
     place(
       CGRect(
-        x: Self.x(width: frame.width, maxX: old.maxX, in: visible), y: old.minY,
+        x: Self.x(width: frame.width, maxX: edge - trailing, in: visible), y: old.minY,
         width: frame.width, height: frame.height))
   }
 
@@ -558,11 +565,12 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     isPlacing = false
   }
 
-  /// 用户拖过：记下这块屏上的位置（HUD 的右下角），这次运行里下次录这块屏就放这里（录屏、录音各记各的）
+  /// 用户拖过：记下这块屏上的位置（右边线和底边：倒数时是栏的右边再加一个圆钮），这次运行里下次录这块屏就放这里
+  /// （录屏、录音各记各的）
   func windowDidMove(_ notification: Notification) {
     guard !isPlacing, let display else { return }
     Self.dragged[Spot(display: display, medium: medium)] = CGPoint(
-      x: screenFrame.maxX, y: screenFrame.minY)
+      x: screenFrame.maxX + trailing, y: screenFrame.minY)
   }
 
   // MARK: 摆位（纯函数，配单测）
@@ -570,15 +578,17 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   /// HUD 左下角放哪（全局坐标，取整）：这块屏这次运行里拖过就按拖到的地方（记的是右下角，夹进可见区）；整屏录制在可见区
   /// 底部居中、离底 24；选区录制接在录制条原来的位置——按录制条的宽 bar 走 SelectionView.toolbarPlacement（选区下方 10，
   /// 放不下放上方，再放不下放进选区底部；没有样式托盘，tray 传 0；靠右 / 居中同录制条，alignRight），HUD 的右边线对着
-  /// 录制条的右边线：HUD 比录制条窄，✕ 和主圆钮就留在录制条上它们原来的位置
+  /// 录制条的右边线：HUD 比录制条窄，✕ 和主圆钮就留在录制条上它们原来的位置。trailing：栏的右边比右边线短多少（倒数没有
+  /// 圆钮，短一个圆钮的位置：✕ 照样对着录制条的 ✕）；整屏的摆法按栏自己居中
   static func origin(
     size: CGSize, region: CGRect, screen: CGRect, visible: CGRect, isFullScreen: Bool,
-    dragged: CGPoint?, bar: CGFloat = RecordBar.width, alignRight: Bool = false
+    dragged: CGPoint?, bar: CGFloat = RecordBar.width, alignRight: Bool = false,
+    trailing: CGFloat = 0
   ) -> CGPoint {
     let origin: CGPoint
     if let dragged {
       origin = CGPoint(
-        x: x(width: size.width, maxX: dragged.x, in: visible),
+        x: x(width: size.width, maxX: dragged.x - trailing, in: visible),
         y: min(max(dragged.y, visible.minY), visible.maxY - size.height))
     } else if isFullScreen {
       origin = CGPoint(x: visible.midX - size.width / 2, y: visible.minY + 24)
@@ -588,7 +598,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
         selection: region.offsetBy(dx: -screen.minX, dy: -screen.minY),
         in: CGRect(origin: .zero, size: screen.size), tray: 0, alignRight: alignRight
       ).origin
-      origin = CGPoint(x: placed.x + bar - size.width + screen.minX, y: placed.y + screen.minY)
+      origin = CGPoint(
+        x: placed.x + bar - trailing - size.width + screen.minX, y: placed.y + screen.minY)
     }
     return CGPoint(x: origin.x.rounded(), y: origin.y.rounded())
   }

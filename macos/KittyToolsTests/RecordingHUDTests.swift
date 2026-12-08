@@ -1,5 +1,6 @@
 // 录制 HUD（录屏第 2 批，RecordingHUD）：摆位（选区外 = 录制条的位置、整屏 = 可见区底部居中离底 24、拖过的按拖到的地方；
-// 2026-10-12 视觉对齐起按右边线对齐：录制条 → 倒数 → 录制态、录音的待录 → 录制，✕ 和主圆钮不挪，宽度变了右边线不动）、
+// 2026-10-12 视觉对齐起按右边线对齐：录制条 → 倒数 → 录制态、录音的待录 → 录制，✕ 和主圆钮不挪，宽度变了右边线不动；
+// 倒数没有圆钮，栏收在 ✕ 后面、比右边线短一个圆钮，2026-12-08）、
 // 放弃要点两下的时序（纯状态）、窗口不进截图冻结帧和录制白名单（状态栏层级的普通 NSPanel，永不当 key）、按钮在两种状态下
 // 交回什么；录制中的声音状态（录屏第 4 批：只读图标、两个都关不显示、麦克风断开变橙）；录音的形态（录音第 5 批：暂停钮、
 // 暂停时的样子与旁白、「没听到声音」让 HUD 变宽、名字）；「两者」麦克风断开的橙字（录系统声音 issue #48 起也能暂停）。
@@ -86,7 +87,8 @@ struct RecordingHUDTests {
   }
 
   /// 右边线对齐（2026-10-12 视觉对齐）：录制条 → 倒数 → 录制态都接在同一条右边线上，✕ 三态同一个位置、■ 落在录制条的 ●
-  /// 上；倒数没有圆钮，那个位置空着。之后计时多一位（10:00、1:00:00）HUD 往左长、右边线不动
+  /// 上；倒数没有圆钮，栏收在 ✕ 后面（不留空着的一格，2026-12-08 用户反馈多余空间）。之后计时多一位（10:00、1:00:00）
+  /// HUD 往左长、右边线不动
   /// 工具栏靠右时（设置 › 截图「工具栏位置」）录制条的右边线对齐选区右边线，HUD 跟着它的右边线
   @Test func followsARightAlignedRecordBar() {
     func origin(_ region: CGRect) -> CGPoint {
@@ -127,11 +129,16 @@ struct RecordingHUDTests {
       region: region, screen: Self.screen, visible: Self.visible, display: 0x7E57_0001,
       isFullScreen: false)
     #expect(!hud.panel.isVisible)
-    // 倒数：比录制条窄，右边线、底边和录制条一样；✕ 在录制条的 ✕ 那里（右边空着圆钮的位置）
-    #expect(hud.screenFrame.maxX == barFrame.maxX && hud.screenFrame.minY == barFrame.minY)
+    // 倒数：比录制条窄，底边和录制条一样；栏收在 ✕ 后面（右边只留 6，同圆钮那头），✕ 在录制条的 ✕ 那里——栏的右边
+    // 比录制条的短一个圆钮的位置
+    let countdownClose = fromRight(try #require(hud.button(for: .cancel)), in: hud)
+    let tucked: CGFloat = 6 + 16  // 右边留的 6 + ✕ 的半宽
+    #expect(countdownClose == tucked)
+    #expect(hud.screenFrame.maxX - countdownClose == barFrame.maxX - barClose)
+    #expect(hud.screenFrame.minY == barFrame.minY && hud.screenFrame.maxX < barFrame.maxX)
     #expect(hud.screenFrame.width < barFrame.width)
-    #expect(fromRight(try #require(hud.button(for: .cancel)), in: hud) == barClose)
-    // 录制态：右边线不动，✕ 还在原地，■ 落在 ● 上（issue #48 加了 ⏸ 之后带声音图标的比录制条宽，往左多出来）
+    // 录制态：回到录制条的右边线（往右长出 ■），✕ 还在原地，■ 落在 ● 上（issue #48 加了 ⏸ 之后带声音图标的比录制条宽，
+    // 往左多出来）
     hud.update(.recording(0))
     #expect(hud.screenFrame.maxX == barFrame.maxX && hud.screenFrame.minY == barFrame.minY)
     #expect(fromRight(try #require(hud.button(for: .discard)), in: hud) == barClose)
@@ -173,10 +180,15 @@ struct RecordingHUDTests {
     let next = RecordingHUD(state: .countdown(3), stopKey: nil)
     defer { next.close() }
     arrange(next)
-    #expect(next.screenFrame.maxX == spot.maxX && next.screenFrame.minY == spot.minY)
+    // 倒数的栏收在 ✕ 后面：右边比拖到的右边线短一个圆钮（4 + 28），✕ 照样在原地
+    #expect(next.screenFrame.maxX == spot.maxX - 32 && next.screenFrame.minY == spot.minY)
     #expect(next.screenFrame.width != spot.width)
     next.update(.recording(0))
     #expect(next.screenFrame == spot)  // 录制态回到拖到的那个位置
+    // 倒数时拖：记的是右边线（栏的右边再加一个圆钮），录制态照样摆回 spot
+    next.update(.countdown(2))
+    #expect(next.screenFrame.maxX == spot.maxX - 32)
+    next.windowDidMove(Notification(name: NSWindow.didMoveNotification))
     // 程序自己摆（换状态变宽）不算拖：再来一个还是那个位置
     let third = RecordingHUD(state: .recording(0), stopKey: nil)
     defer { third.close() }

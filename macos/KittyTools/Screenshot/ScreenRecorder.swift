@@ -8,8 +8,8 @@
 // 本 App 的窗口（R4-a）：过滤器排除整个本 App，只把几类面板（剪贴板、启动器、翻译、⌘Y、钉图、设置窗）列进例外
 // （ScreenCapture.recordedOwnWindows），外加点按圈的窗口（InputOverlay，见下）；录制中每秒比一次它们的窗口号，变了
 // （第一次呼出的面板、新钉图）就换过滤器。
-// 录制中：选区外一圈静止的强调色边框（整屏不画）+ 录制 HUD（红点、计时、放弃、停止）+ 菜单栏另起一个「■ 0:12」停止项
-// （左键即停）；期间不让系统闲置睡眠。放弃（HUD 的 ✕ 点两下）= 停流、删文件、不挪。
+// 录制中：选区外一圈静止的强调色边框（整屏不画）+ 录制 HUD（红点、计时、放弃、停止）+ 刘海岛耳朵上的录制记号，
+// 耳朵不露时菜单栏另起一个「■」停止项（左键即停；计时只在 HUD 上，2026-12-08）；期间不让系统闲置睡眠。放弃（HUD 的 ✕ 点两下）= 停流、删文件、不挪。
 // 锁屏、睡眠、显示器睡眠、被录的屏变了、磁盘剩余不到 1 GB、系统停止流：和用户停止走同一条收尾（停流 → 等文件写完 →
 // 挪文件 → 回调），保存已录的部分，原因写进结果岛。开录时把临时文件路径记进偏好，闪退后下次启动由 recover 接手
 // （第 0 批实测：文件由系统进程 replayd 写，本 App 被 kill -9 后它自己收尾、文件能播）。
@@ -1056,6 +1056,9 @@ final class ScreenRecorder: NSObject {
   private func showChrome() {
     guard medium == .screen else { return onStarted() }
     if hud == nil { showFrame(counting: false) }
+    // 刘海岛的耳朵：左边红色的录制记号（不走秒：计时只在 HUD 上，2026-12-08 用户「三处计时太重复」）；岛不进录屏，挂在那里
+    // 录不进去。先挂上耳朵再建停止项：耳朵露着时停止项一出来就藏着（followWings）
+    island?.setActivity(islandState())
     stopItem = Self.makeStopItem(
       label: String(localized: "停止录屏"), target: self, action: #selector(stopClicked))
     // 菜单开着（.eventTracking）时计时也要走
@@ -1066,8 +1069,6 @@ final class ScreenRecorder: NSObject {
     self.timer = timer
     updateClock()
     beginActivity()
-    // 刘海岛的耳朵：左边红色的录制记号、右边计时（刘海岛扩展 C1；岛不进录屏，挂在那里录不进去）。HUD 和停止项照旧
-    island?.setActivity(islandState())
     Island.announce("开始录屏")
   }
 
@@ -1100,19 +1101,16 @@ final class ScreenRecorder: NSObject {
     Island.announce(paused ? "已暂停" : "已继续")
   }
 
-  /// 刘海岛耳朵上的录屏：左边红色的录制记号、右边计时（不算暂停的时间）；暂停时停在那一刻，按钮「停止」「暂停 / 继续」
-  /// （同录音的 AudioRecorder.islandState）
+  /// 刘海岛耳朵上的录屏：只有左边红色的录制记号（暂停时换成暂停记号），不走秒——计时只在 HUD 上（2026-12-08 用户：HUD、
+  /// 耳朵、菜单栏三处计时太重复）；点开的卡片按钮「停止」「暂停 / 继续」（同录音的 AudioRecorder.islandState）
   private func islandState() -> Island.Activity {
-    let seconds = Double(recorded(until: .now).components.seconds)
     // 暂停后的「继续」（Resume）和欢迎引导的「继续」（Continue）英文不同：显式 key（和录音同一条）
     let resume = LocalizedStringResource(
       "record.resume", defaultValue: "继续", comment: "录音暂停后接着录")
     return Island.Activity(
       id: Self.islandActivity, kind: .record,
       title: isPaused ? String(localized: "录屏已暂停") : String(localized: "录屏中"),
-      symbol: "record.circle.fill", tone: .error,
-      trailing: isPaused
-        ? .text(Self.clock(Int(seconds))) : .elapsed(since: .now - seconds),
+      symbol: isPaused ? "pause.circle.fill" : "record.circle.fill", tone: .error,
       actions: [
         Island.Action("停止") { [weak self] in self?.stop() },
         Island.Action(isPaused ? resume : "暂停") { [weak self] in self?.togglePause() },
@@ -1154,16 +1152,17 @@ final class ScreenRecorder: NSObject {
     }
   }
 
-  /// 菜单栏停止项和 HUD 同一个时钟（不算暂停的时间）
+  /// HUD 的计时和停止项的读屏值同一个时钟（不算暂停的时间）；每秒（暂停着也走）让停止项跟上耳朵
   private func updateClock() {
     guard stopItem != nil, startedAt != nil else { return }
     let seconds = Int(recorded(until: .now).components.seconds)
     hud?.update(.recording(seconds))
     Self.showClock(seconds, on: stopItem, paused: isPaused)
+    Self.followWings(stopItem, island: island)
   }
 
-  /// 菜单栏另起的停止项「■ 0:12」（录屏、录音共用）：stop.fill 模板图 + 12 pt 等宽数字，左键即停，主图标不动；
-  /// label 是读屏名字（「停止录屏」/「停止录音」）
+  /// 菜单栏另起的停止项「■」（录屏、录音共用）：stop.fill 模板图，左键即停，主图标不动；不写计时（计时只在 HUD 上，
+  /// 2026-12-08 用户：三处计时太重复），读屏值照旧是「已录 12 秒」。label 是读屏名字（「停止录屏」/「停止录音」）
   static func makeStopItem(label: String, target: AnyObject, action: Selector) -> NSStatusItem {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     if let button = item.button {
@@ -1171,8 +1170,7 @@ final class ScreenRecorder: NSObject {
         .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
       image?.isTemplate = true
       button.image = image
-      button.imagePosition = .imageLeading
-      button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+      button.imagePosition = .imageOnly
       button.target = target
       button.action = action
       button.setAccessibilityLabel(label)
@@ -1180,14 +1178,21 @@ final class ScreenRecorder: NSObject {
     return item
   }
 
-  /// 停止项的计时「0:12」和读屏值「已录 12 秒」；暂停中「已暂停，已录 12 秒」（同录音 HUD 的读屏值）
+  /// 停止项的读屏值「已录 12 秒」；暂停中「已暂停，已录 12 秒」（同录音 HUD 的读屏值）
   static func showClock(_ seconds: Int, on item: NSStatusItem?, paused: Bool = false) {
     guard let button = item?.button else { return }
-    button.title = clock(seconds)
     button.setAccessibilityValue(
       paused
         ? String(localized: "已暂停，已录 \(spoken(seconds))")
         : String(localized: "已录 \(spoken(seconds))"))
+  }
+
+  /// 停止项只在刘海岛的耳朵看不见时挂：耳朵上已经有录制的记号（点开能停），菜单栏不再重复一个（2026-12-08）。没刘海屏、
+  /// 刘海岛插件没添加、刘海屏上全屏 App 把岛藏了时耳朵看不见，停止项露出来；录着时换屏、合盖、移除插件、进出全屏，耳朵会
+  /// 出没，所以跟着时钟看（wingsVisible 只读几个存着的值，不花什么）
+  static func followWings(_ item: NSStatusItem?, island: Island?) {
+    let wanted = !(island?.wingsVisible ?? false)
+    if let item, item.isVisible != wanted { item.isVisible = wanted }
   }
 
   /// file 所在卷剩余不到 1 GB（录制中每 5 s 查一次，录屏、录音共用）。主线程外（第五轮体检 P2：快速保存目录和 App 的数据

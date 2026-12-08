@@ -696,7 +696,7 @@ struct ScreenshotSnapshotTests {
       hud.removeFromSuperview()  // 从它自己的窗口里拿出来，摆到假桌面上
       hud.frame.origin = RecordingHUD.origin(
         size: hud.frame.size, region: full ? bounds : region, screen: bounds, visible: visible,
-        isFullScreen: full, dragged: nil)
+        isFullScreen: full, dragged: nil, trailing: hud.trailing)
       root.addSubview(hud)
       // 暂停的那张连选区右下角一起拍（看边框）
       let corner = CGRect(x: region.maxX - 160, y: region.minY - 16, width: 176, height: 120)
@@ -710,8 +710,8 @@ struct ScreenshotSnapshotTests {
       }
     }
 
-    // 右边线对齐：从上到下是录制条（toolbarPlacement）、倒数、录制态（不带 / 带声音图标）、录了一小时多的（计时多三位），
-    // HUD 各按 origin 算 x，再往下错开摆
+    // 右边线对齐：从上到下是录制条（toolbarPlacement）、倒数（栏收在 ✕ 后面，比右边线短一个圆钮）、录制态（不带 / 带声音
+    // 图标）、录了一小时多的（计时多三位），HUD 各按 origin 算 x，再往下错开摆：✕ 在同一列
     do {
       let root = NSView(frame: bounds)
       root.wantsLayer = true
@@ -732,7 +732,7 @@ struct ScreenshotSnapshotTests {
         hud.removeFromSuperview()
         hud.frame.origin = RecordingHUD.origin(
           size: hud.frame.size, region: region, screen: bounds, visible: visible,
-          isFullScreen: false, dragged: nil)
+          isFullScreen: false, dragged: nil, trailing: hud.trailing)
         hud.frame.origin.y -= CGFloat(index + 1) * 48
         root.addSubview(hud)
         frames.append(hud.frame)

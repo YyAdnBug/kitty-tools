@@ -78,6 +78,9 @@ extension Island {
     }
   }
 
+  /// 耳朵这一刻看得见：露着、岛没因为刘海屏上的全屏 App 藏起来（录制的停止项看它，ScreenRecorder.followWings）
+  var wingsVisible: Bool { isShowingWings && !hidesNow }
+
   /// 有刘海的那块屏（耳朵挂在它上面）；没有是 nil
   static var notchScreen: NSScreen? {
     NSScreen.screens.first { notchRect(of: $0) != nil }

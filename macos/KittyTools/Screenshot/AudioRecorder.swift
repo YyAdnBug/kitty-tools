@@ -15,7 +15,7 @@
 //   一直低于 −70 dB（数字静音在 −120，安静房间的底噪约 −41 到 −51，第 0 批实测）时 HUD 出「没听到声音」，有声音就收起。
 // - 中断（C6-a 录音的写法）：只录麦克风，锁屏、显示器睡眠照录；系统睡眠、开录时的输入设备断开、卷剩余不到 1 GB 停止并保存；
 //   录着时防系统闲置睡眠（不禁显示器睡眠；暂停时放开）。
-// - 界面：RecordingHUD 的录音形态（鼠标所在屏可见区底部居中）+ 菜单栏「■ 0:42」停止项（同录屏）；停止后电平包络画成波形
+// - 界面：RecordingHUD 的录音形态（鼠标所在屏可见区底部居中）+ 刘海岛耳朵上的记号、耳朵不露时菜单栏「■」停止项（同录屏）；停止后电平包络画成波形
 //   poster，AppDelegate 从 HUD 的位置按 S1 飞到右下角、交给常驻缩略图的录音卡。
 // - 来源（录音第 6 批，拍板 A2-a，设置 › 录制「录音」）：麦克风走上面的 AVAudioRecorder；系统声音 / 两者复用录屏管线
 //   （ScreenRecorder 的只录声音模式 engine：鼠标所在屏左上角 64 × 64 点、1 fps，写 mp4、录完无损导出成 m4a）。那两种
@@ -317,9 +317,9 @@ final class AudioRecorder: NSObject {
   /// 刘海岛上录音那个活动的编号（录屏的是 ScreenRecorder.islandActivity）
   static let islandActivity = "audio-record"
 
-  /// 刘海岛耳朵上的录音（刘海岛扩展 C1）：左边红色的麦克风、右边计时（不算暂停的时间）；暂停时停在那一刻、按钮换成「继续」
+  /// 刘海岛耳朵上的录音（刘海岛扩展 C1）：只有左边红色的麦克风（暂停时换成暂停记号），不走秒——计时只在 HUD 上
+  /// （2026-12-08 用户：三处计时太重复）；暂停时按钮换成「继续」
   private func islandState() -> Island.Activity {
-    let seconds = Double(recorded.components.seconds)
     // 暂停后的「继续」（Resume）和欢迎引导的「继续」（Continue）英文不同：显式 key
     let resume = LocalizedStringResource(
       "record.resume", defaultValue: "继续", comment: "录音暂停后接着录")
@@ -330,10 +330,7 @@ final class AudioRecorder: NSObject {
     return Island.Activity(
       id: Self.islandActivity, kind: .record,
       title: isPaused ? String(localized: "录音已暂停") : String(localized: "录音中"),
-      symbol: "mic.circle.fill", tone: .error,
-      trailing: isPaused
-        ? .text(ScreenRecorder.clock(Int(seconds))) : .elapsed(since: .now - seconds),
-      actions: actions)
+      symbol: isPaused ? "pause.circle.fill" : "mic.circle.fill", tone: .error, actions: actions)
   }
 
   /// 录了多久（不算暂停的时间）
@@ -469,9 +466,11 @@ final class AudioRecorder: NSObject {
     } else {
       presentHUD(.recording(0))
     }
+    // 先挂上耳朵再建停止项：耳朵露着时停止项一出来就藏着（ScreenRecorder.followWings）
+    island?.setActivity(islandState())
     stopItem = ScreenRecorder.makeStopItem(
       label: String(localized: "停止录音"), target: self, action: #selector(stopClicked))
-    island?.setActivity(islandState())
+    ScreenRecorder.followWings(stopItem, island: island)
     // 菜单开着（.eventTracking）时电平和计时也要走
     let timer = Timer(timeInterval: 1 / Double(Self.meterRate), repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.tick() }
@@ -528,6 +527,8 @@ final class AudioRecorder: NSObject {
         if low, self?.stopping == nil { self?.stop(.lowDisk) }
       }
     }
+    // 耳朵露没露（换屏、合盖、移除刘海岛插件）：停止项跟上（读的是存着的标记，20 Hz 也不花什么；暂停着也跟）
+    ScreenRecorder.followWings(stopItem, island: island)
     guard !isPaused else { return }
     if let recorder {
       // 没人叫停它却不录了（编码出错这类，AVAudioRecorder 自己停）：保住已录的部分。
