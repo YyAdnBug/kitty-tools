@@ -936,6 +936,13 @@ struct SnapshotProbeTests {
         size: NSSize(width: 780, height: 600), dark: dark,
         to: "\(out)/settings-search-items\(dark ? "-dark" : "").png")
     }
+    // 可发现性 S1 S2（2026-12-08）：issue 里用户的说法搜得到那一行（#74「原图」、「菜单栏图标」按顺序认）
+    for query in ["原图", "菜单图标"] {
+      try snapshot(
+        SettingsRoot(navigation: navigation, page: pages, query: query) { AnyView(EmptyView()) },
+        size: NSSize(width: 780, height: 600), dark: false,
+        to: "\(out)/settings-search-words-\(query == "原图" ? "image" : "menubar").png")
+    }
     navigation.page = .clipboard
     navigation.highlighted = .clipboardPasteOnClick
     for dark in [false, true] {

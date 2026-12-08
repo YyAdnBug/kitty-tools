@@ -335,7 +335,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .generalMenuBarIcon:
       Self.row(
         .general, "在菜单栏显示图标",
-        LocalizedStringResource("search.general.menuBarIcon", defaultValue: "菜单栏,状态栏,隐藏图标"),
+        LocalizedStringResource(
+          "search.general.menuBarIcon", defaultValue: "菜单栏,状态栏,隐藏图标,菜单栏图标,藏起图标"),
         keys: [Prefs.statusItemVisible], place: .subpage(.generalMenuBar))
     case .generalIconStyle:
       Self.row(
@@ -497,12 +498,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .clipboardAutoClear:
       Self.row(
         .clipboard, "自动清空普通历史",
-        LocalizedStringResource("search.clipboard.autoClear", defaultValue: "清空,退出,锁屏"),
+        LocalizedStringResource(
+          "search.clipboard.autoClear", defaultValue: "清空,退出,锁屏,定时清空,自动删除,清空历史"),
         keys: [Prefs.clipboardClearOnQuit, Prefs.clipboardClearOnLock])
     case .clipboardClearNow:
       Self.row(
         .clipboard, "立即清空普通历史…",
-        LocalizedStringResource("search.clipboard.clearNow", defaultValue: "清空"))
+        LocalizedStringResource("search.clipboard.clearNow", defaultValue: "清空,清空历史,一键清空,全部删除"))
     case .clipboardExcludedApps:
       Self.row(
         .clipboard, "不记录这些 App 里的复制",
@@ -545,7 +547,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launcher, "桌面、文稿、下载、iCloud 云盘",
         LocalizedStringResource(
-          "search.launcher.fileSearch", defaultValue: "文件,文件搜索,open,find,文件夹授权"))
+          "search.launcher.fileSearch", defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权"))
     case .launcherBrowsers:
       Self.row(
         .launcher, "浏览器书签与历史",
@@ -560,7 +562,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .launcherScripts:
       Self.row(
         .launcher, "脚本命令",
-        LocalizedStringResource("search.launcher.scripts", defaultValue: "脚本,AI,新建脚本"))
+        LocalizedStringResource(
+          "search.launcher.scripts", defaultValue: "脚本,AI,新建脚本,工作流,workflow,自动化"))
     case .launcherScriptsEnabled:
       Self.row(
         .launcher, "启用脚本命令",
@@ -666,16 +669,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.translate.copyTwice", defaultValue: "连按两下,⌘C,两次复制"),
         keys: [Prefs.translateCopyToTranslate, Prefs.translateCopyTwice])
     case .translateAutoCopy: Self.row(.translate, "自动复制译文", keys: [Prefs.translateAutoCopy])
+    // 这两行 12-08 从「高级…」挪回外面「行为」一组（可发现性 L1：#74 问过的不放高级），盖回那一行改成两项的选单
     case .translateOverlay:
       Self.row(
-        .translate, "截图翻译时把译文直接盖回截图上",
-        LocalizedStringResource("search.translate.overlay", defaultValue: "截图翻译,盖回"),
-        keys: [Prefs.translateScreenshotOverlay], place: .advanced)
+        .translate, "截图翻译",
+        LocalizedStringResource(
+          "search.translate.overlay", defaultValue: "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看"),
+        keys: [Prefs.translateScreenshotOverlay])
     case .translateCopyRecognized:
       Self.row(
         .translate, "截图翻译时复制识别出的原文",
-        LocalizedStringResource("search.translate.copyRecognized", defaultValue: "截图翻译,原文"),
-        keys: [Prefs.translateCopyRecognized], place: .advanced)
+        LocalizedStringResource(
+          "search.translate.copyRecognized", defaultValue: "截图翻译,原文,复制原文,识别"),
+        keys: [Prefs.translateCopyRecognized])
     case .translateHistory:
       Self.row(
         .translate, "记录翻译历史",
@@ -690,7 +696,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .translate, "导出和清空",
         LocalizedStringResource(
-          "search.translate.historyExport", defaultValue: "导出,CSV,Anki,清空,历史"),
+          "search.translate.historyExport", defaultValue: "导出,CSV,Anki,清空,历史,清空历史"),
         place: .subpage(.translateHistory))
     case .translateKeys:
       Self.row(
@@ -775,7 +781,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .screenshotHistoryClear:
       Self.row(
         .screenshot, "现在清空…",
-        LocalizedStringResource("search.screenshot.historyClear", defaultValue: "清空,删除,截图历史"),
+        LocalizedStringResource(
+          "search.screenshot.historyClear", defaultValue: "清空,删除,截图历史,清空历史,一键清空"),
         place: .subpage(.screenshotHistory))
     case .screenshotHint:
       Self.row(
@@ -1137,7 +1144,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .smoothExcluded:
       Self.row(
         .smoothScroll, "在这些 App 里停用",
-        LocalizedStringResource("search.smoothScroll.excluded", defaultValue: "停用,游戏,虚拟机,远程桌面"))
+        LocalizedStringResource(
+          "search.smoothScroll.excluded", defaultValue: "停用,游戏,虚拟机,远程桌面,缩放,放大缩小"))
     case .smoothEdges:
       Self.row(
         .smoothScroll, "屏幕边上的滚轮",
@@ -1388,7 +1396,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.hotkeys.shotOutput", defaultValue: "截图,钉图,长截图,识字"))
     case .hotkeysPanels:
       Self.row(
-        .hotkeys, "面板里的按键", LocalizedStringResource("search.hotkeys.panels", defaultValue: "速查"))
+        .hotkeys, "面板里的按键",
+        LocalizedStringResource("search.hotkeys.panels", defaultValue: "速查,恢复默认,全部恢复默认,还原快捷键"))
     case .hotkeysBlocked:
       Self.row(
         .hotkeys, "在这些 App 里停用",
@@ -1474,8 +1483,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   /// 标题的几种说法：当前语言的、中文原文（英文界面里打中文也找得到，同 SettingsPage.titles）
   var titles: [String] { Self.words[self]?.titles ?? [] }
 
+  /// 一项拿来比的词
+  private struct Words {
+    /// 标题：当前语言的、中文原文
+    let titles: [String]
+    /// 搜索词（两种语言）和子页名
+    let keywords: [String]
+    /// 启动器那一套（LauncherItem.searchTerms）：标题、中文、英文、全拼、搜索词（折叠过），和首字母
+    let names: [String]
+    let initials: [String]
+  }
+
   /// 界面语言要重新打开才换：每项的词算一次就够（每打一个字都要扫一遍全部）
-  private static let words: [SettingsItem: (titles: [String], keywords: [String])] =
+  private static let words: [SettingsItem: Words] =
     Dictionary(
       uniqueKeysWithValues: allCases.map { item in
         let info = item.info
@@ -1489,10 +1509,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         {
           keywords += [String(localized: subpage.title), subpage.title.chinese]
         }
-        return (item, ([String(localized: info.title), info.title.chinese], keywords))
+        let title = String(localized: info.title)
+        let terms = LauncherItem.searchTerms(title, info.title, aliases: keywords)
+        return (
+          item,
+          Words(
+            titles: [title, info.title.chinese], keywords: keywords, names: terms.names,
+            initials: terms.initials)
+        )
       })
 
-  /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；nil 没对上
+  /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；后两档是 12-08 可发现性 S2 放宽的、排在
+  /// 最后：3 照启动器的匹配（空格隔开的几个词各自对上、拼音、首字母、中文界面里打英文），4 不打空格的中文按顺序出现在
+  /// 标题里（appearsInOrder）；nil 没对上
   func rank(_ query: String) -> Int? {
     guard let words = Self.words[self] else { return nil }
     if words.titles.contains(where: {
@@ -1502,7 +1531,33 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     }
     if words.titles.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return 1 }
     if words.keywords.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return 2 }
-    return nil
+    if Self.loosely(query, words: words) { return 3 }
+    return Self.appearsInOrder(query, in: words.titles) ? 4 : nil
+  }
+
+  /// 第 3 档：启动器的打分。只是某个名字中间夹着它（40 分）的，要带汉字或者至少 4 个字母才算——拼音是连写的全拼，
+  /// 「ai」「an」「ji」这种两三个字母夹在几十行的拼音中间，侧栏会列出几乎所有页（评审实测「an」多 163 行）；
+  /// 拼音开头、词的开头、首字母（≥ 50 分）照算
+  private static func loosely(_ query: String, words: Words) -> Bool {
+    guard LauncherMatch.isLongEnough(query) else { return false }
+    let score = LauncherMatch.score(query, names: words.names, initials: words.initials)
+    return score >= 50
+      || (score > 0 && (query.contains(/\p{Han}/) || query.filter { !$0.isWhitespace }.count >= 4))
+  }
+
+  /// 中文的字按顺序出现在某个标题里，中间能隔着别的字（「菜单图标」→「在菜单栏显示图标」）：用户照自己的说法打、不打空格。
+  /// 3 个字起，一两个字按顺序认会搜出一大片；夹着英文的（「app里停用」）不分大小写
+  static func appearsInOrder(_ query: String, in titles: [String]) -> Bool {
+    let wanted = Array(LauncherMatch.fold(query).filter { !$0.isWhitespace })
+    guard wanted.count >= 3, query.contains(/\p{Han}/) else { return false }
+    return titles.contains { title in
+      var rest = wanted[...]
+      for character in LauncherMatch.fold(title) where character == rest.first {
+        rest = rest.dropFirst()
+        if rest.isEmpty { return true }
+      }
+      return false
+    }
   }
 
   /// 侧栏「设置项」那一组列多少条

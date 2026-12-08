@@ -5804,13 +5804,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clear,Quit,Lock Screen"
+            "value" : "Clear,Quit,Lock Screen,Scheduled Clear,Auto Delete,Clear History"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "清空,退出,锁屏"
+            "value" : "清空,退出,锁屏,定时清空,自动删除,清空历史"
           }
         }
       }
@@ -5838,13 +5838,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clear"
+            "value" : "Clear,Clear History,Clear All,Delete All"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "清空"
+            "value" : "清空,清空历史,一键清空,全部删除"
           }
         }
       }
@@ -6518,13 +6518,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Menu Bar,Status Bar,Hide Icon"
+            "value" : "Menu Bar,Status Bar,Hide Icon,Menu Bar Icon"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "菜单栏,状态栏,隐藏图标"
+            "value" : "菜单栏,状态栏,隐藏图标,菜单栏图标,藏起图标"
           }
         }
       }
@@ -6722,13 +6722,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keyboard Shortcuts,Cheat Sheet"
+            "value" : "Keyboard Shortcuts,Cheat Sheet,Reset,Restore Defaults,Reset All"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "速查"
+            "value" : "速查,恢复默认,全部恢复默认,还原快捷键"
           }
         }
       }
@@ -7470,13 +7470,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Files,File Search,open,find,Folder Access"
+            "value" : "Files,File Search,open,find,Folder Access,Search Files,Find Files"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "文件,文件搜索,open,find,文件夹授权"
+            "value" : "文件,文件搜索,搜文件,找文件,open,find,文件夹授权"
           }
         }
       }
@@ -7572,13 +7572,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scripts,AI,New Script"
+            "value" : "Scripts,AI,New Script,Workflow,Automation"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "脚本,AI,新建脚本"
+            "value" : "脚本,AI,新建脚本,工作流,workflow,自动化"
           }
         }
       }
@@ -8525,13 +8525,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clear,Delete,Screenshot History"
+            "value" : "Clear,Delete,Screenshot History,Clear History,Clear All"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "清空,删除,截图历史"
+            "value" : "清空,删除,截图历史,清空历史,一键清空"
           }
         }
       }
@@ -8848,13 +8848,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disable,Games,Virtual Machine,Remote Desktop"
+            "value" : "Disable,Games,Virtual Machine,Remote Desktop,Zoom"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "停用,游戏,虚拟机,远程桌面"
+            "value" : "停用,游戏,虚拟机,远程桌面,缩放,放大缩小"
           }
         }
       }
@@ -9205,13 +9205,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate Screenshot,Original Text"
+            "value" : "Translate Screenshot,Original Text,Copy Original,Recognize"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "截图翻译,原文"
+            "value" : "截图翻译,原文,复制原文,识别"
           }
         }
       }
@@ -9290,13 +9290,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Export,CSV,Anki,Clear,History"
+            "value" : "Export,CSV,Anki,Clear,History,Clear History"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "导出,CSV,Anki,清空,历史"
+            "value" : "导出,CSV,Anki,清空,历史,清空历史"
           }
         }
       }
@@ -9341,13 +9341,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translate Screenshot,On the Image"
+            "value" : "Translate Screenshot,On the Image,Original Image,Overlay,In Place,Cover,Panel,In the Panel"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "截图翻译,盖回"
+            "value" : "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看"
           }
         }
       }
@@ -16251,12 +16251,12 @@
         }
       }
     },
-    "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音" : {
+    "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音,关闭刘海,关掉刘海" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notch,Dynamic Island,Card,Quick Actions,Order,Recent Notices,Notifications,Now Playing,Music,Artwork,Skip Track,Events,Calendar,Month Calendar,Meeting,Blur,Haptics,Expand Automatically,Volume,Brightness,Mute"
+            "value" : "Notch,Dynamic Island,Card,Quick Actions,Order,Recent Notices,Notifications,Now Playing,Music,Artwork,Skip Track,Events,Calendar,Month Calendar,Meeting,Blur,Haptics,Expand Automatically,Volume,Brightness,Mute,Turn Off Notch,Hide Notch"
           }
         }
       }
@@ -21547,6 +21547,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open in browser"
+          }
+        }
+      }
+    },
+    "在浮窗里看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Panel"
           }
         }
       }
@@ -27861,12 +27871,12 @@
         }
       }
     },
-    "录屏,录音,视频,保存,文件夹,系统声音,麦克风,来源,立即开始,控制条,倒数,帧率,光标,按键,速查,清晰度,分辨率,画质,编码,H.264,HEVC,文件大小,体积,压缩,只显示快捷键" : {
+    "录屏,录音,视频,保存,文件夹,系统声音,麦克风,来源,立即开始,控制条,倒数,帧率,光标,按键,速查,清晰度,分辨率,画质,编码,H.264,HEVC,文件大小,体积,压缩,只显示快捷键,GIF,动图" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Record Screen,Record Audio,Video,Save,Folder,System Audio,Microphone,Source,Start Immediately,Control Bar,Countdown,Frame Rate,Cursor,Keys,Keyboard Shortcuts,Resolution,Quality,Encoding,H.264,HEVC,File Size,Size,Compress,Show Shortcuts Only"
+            "value" : "Record Screen,Record Audio,Video,Save,Folder,System Audio,Microphone,Source,Start Immediately,Control Bar,Countdown,Frame Rate,Cursor,Keys,Keyboard Shortcuts,Resolution,Quality,Encoding,H.264,HEVC,File Size,Size,Compress,Show Shortcuts Only,GIF,Animated"
           }
         }
       }
@@ -29350,16 +29360,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translating screenshot…"
-          }
-        }
-      }
-    },
-    "截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存；关着时在翻译浮窗里看，能对比几个服务、复制译文。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Translate Screenshot and “Translate” in the screenshot toolbar both stay in the screenshot, placing translations where the text was so you can keep annotating, copying, or saving. When off, results show in the translation panel, where you can compare services and copy translations."
           }
         }
       }
@@ -43465,6 +43465,26 @@
         }
       }
     },
+    "盖回原图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the Image"
+          }
+        }
+      }
+    },
+    "盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the image: Translate Screenshot and Translate on the screenshot toolbar stay in the screenshot editor and put the translation where the text was, so you can keep annotating, copy or save. In the panel: compare several services and copy translations."
+          }
+        }
+      }
+    },
     "盖在全屏 App 上" : {
       "localizations" : {
         "en" : {
@@ -48261,7 +48281,7 @@
         }
       }
     },
-    "识别出来就放进剪贴板；译文出来后，剪贴板换成译文（外面开着自动复制译文）。" : {
+    "识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着自动复制译文）。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -48427,16 +48447,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translation Font Size"
-          }
-        }
-      }
-    },
-    "译文盖回原处，能接着标注" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Translations go back onto the image"
           }
         }
       }
