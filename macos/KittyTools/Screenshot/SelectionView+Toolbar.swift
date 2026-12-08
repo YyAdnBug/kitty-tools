@@ -64,7 +64,7 @@ extension SelectionView {
       switch item {
       case .cancel: session.finish(nil)
       case .start: startRecording()
-      case .systemAudio, .microphone, .clicks, .keys, .captions: break  // 开关录制条自己记偏好
+      case .gif, .systemAudio, .microphone, .clicks, .keys, .captions: break  // 开关录制条自己记偏好
       }
     }
     bar.isHidden = true

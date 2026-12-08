@@ -421,6 +421,12 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
 - 入口（Q3）：录屏 HUD 的 ⏸（录音 HUD 原来就有，三种来源都能点了）、刘海岛耳朵「暂停 / 继续」、全局动作「暂停 / 继续录制」（`HotKeyAction.recordPause`，加在枚举末尾、不设默认键、归「录制」）：快捷键页、速查表「录屏」组照常列；菜单栏、启动器、主界面只在录屏 / 录音录着时列，叫「暂停录制」/「继续录制」（`ActionState.lists` / `isRunning`）。菜单栏停止项不改（左键照样停止）。
 - 现行约束在 mac-overlay-panel「录屏 / 录音的暂停」、mac-native §3（`RecordingJoin` 的 `@concurrent`），手测 `HANDTEST.md`「录制暂停」。
 
+**录成 GIF（issue #73，2026-12-08，wenruoa 提「录制前加一个选项，可以选择录制为 GIF」）**
+- 拍板：方案页 https://claude.ai/artifact/FrLBPS1LxvoiQ2y1hcKKr9 的 8 项，用户「全部按推荐」。对标：CleanShot X 框选后在录制条上选视频还是 GIF；⌘⇧5 没有 GIF；Kap 录完导出；Gifox、LICEcap 只录 GIF；GIF 都不带声音。原来已经能出 GIF（视频卡 / 截图历史 / 晾衣绳的「转成 GIF」），要先录成视频再多点一下。
+- 定下的：录制条最前面一个「GIF」开关（后面一条分隔线，`Prefs.screenRecordGIF`，默认关、记住上次、设置页不重复、不加单独的动作）；开着时系统声音、麦克风、边录边出字变灰（`ScreenRecorder.Options` 这次不录声音、不问麦克风授权，它们自己记的值不动），显示点按、显示按键照常画进画面；录制 HUD 声音图标的位置换成只读的「GIF」小标；录满 1 分钟自动停（`Reason.gifLimit`，= `VideoExport.maxSeconds`，暂停的时间不算）。
+- 还是先录成视频、停下再转（不边录边编：要另接一路画面输出，暂停、闪退恢复都得另写）：正常停或录满 1 分钟、要存的正好一个文件时 `finalize` 不挪那段录像（`Result.gif`，「进行中」留着），AppDelegate 走 `VideoJob.gif`（进度岛带「取消」、结果岛）转进快速保存目录「录屏 <开录时刻>.gif」，转好删掉录像、记进截图历史、按「截完图放哪」出 GIF 卡 / 挂绳子（不飞最后一帧）；转不成或取消了把录像照常挪进去、出视频卡。中断、失败、暂停过的几段没拼成一个照常存成录屏（视频卡上还能转）。代价是停下后要等：每秒录像约 0.4 s（录屏第 7 批实录，2560 × 1440 → 960 × 540 每帧约 25 ms），1 分钟约 23 s，内存约 5 MB。
+- 现行约束在 mac-overlay-panel「录屏」那一条和「转成 GIF」，界面在 `mac-whisker/capture.md`「录屏」「声音与点按」，手测 `HANDTEST.md`「录成 GIF」。
+
 **剪贴板手测反馈（2026-10-01，0.3.0 发布前）**
 - 行标题已原样显示全的短文本，透镜不再画第二遍（`ClipRowView.showsWholeText`，纯函数、只看条目自己的数据：透镜高度在两处各算一遍，读当前时间、修饰键、系统设置就会对不上）；⌘Y 大卡的图片居中，屏幕放不下时窗口按图片比例缩（`QuickLookView.idealSize`）。不改版本号，更新日志 0.3.0 加了两条；代码完成待手测（`HANDTEST.md`「剪贴板手测反馈」1–8）。业界做法的调研、布局实测和已知上限在归档。
 

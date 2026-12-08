@@ -302,6 +302,10 @@ enum Prefs {
   nonisolated static let screenRecordMicrophone = "screenRecordMicrophone"
   nonisolated static let screenRecordShowsClicks = "screenRecordShowsClicks"
   nonisolated static let screenRecordShowsKeys = "screenRecordShowsKeys"
+  /// 录制条最前面的「GIF」开关（issue #73，2026-12-08 拍板页 FrLBPS1LxvoiQ2y1hcKKr9「全部按推荐」；默认关，记住上次，设置页
+  /// 不重复）：开着时不录声音（系统声音、麦克风、边录边出字三颗变灰，它们自己记的值不动）、录满 1 分钟自动停，停下后
+  /// 自动转成 GIF（VideoJob）、只留 GIF；转不成 / 取消就存成录屏
+  nonisolated static let screenRecordGIF = "screenRecordGIF"
   /// 录屏用哪个麦克风（第四轮体检 X18，Windows RecordMicrophoneDevice）：AVCaptureDevice 的 uniqueID，没有 = 跟随系统
   /// 输入。录音不看它（录音照旧录系统默认的输入）。设备编号是这台 Mac 的：**不注册默认值**，不导出、不同步
   nonisolated static let screenRecordMicrophoneDevice = "screenRecordMicrophoneDevice"
@@ -859,6 +863,7 @@ enum Prefs {
       screenRecordMicrophone: false,
       screenRecordShowsClicks: false,
       screenRecordShowsKeys: false,
+      screenRecordGIF: false,
       audioRecordSource: AudioRecorder.Source.microphone.rawValue,
       audioRecordStartsImmediately: false,
       statusScreenExitHint: true,

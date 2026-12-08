@@ -284,6 +284,8 @@ struct ScreenRecorderTests {
     #expect(registered[Prefs.screenRecordShowsClicks] as? Bool == false)
     // 手测反馈第 2 批：显示按键默认关
     #expect(registered[Prefs.screenRecordShowsKeys] as? Bool == false)
+    // issue #73：录成 GIF 默认关
+    #expect(registered[Prefs.screenRecordGIF] as? Bool == false)
   }
 
   /// 录制条四个开关从偏好读：没存过按默认（临时偏好域里没有注册域，默认写在 Options 里、和 registerDefaults 一致），存过的照读
@@ -305,6 +307,33 @@ struct ScreenRecorderTests {
     #expect(
       ScreenRecorder.Options(defaults)
         == .init(systemAudio: false, microphone: true, showsClicks: true, showsKeys: true))
+    // 录成 GIF（issue #73）：这次不录声音，点按、按键照旧；两个声音开关自己记的值不动（关掉 GIF 照原样）
+    defaults.set(true, forKey: Prefs.screenRecordSystemAudio)
+    defaults.set(true, forKey: Prefs.screenRecordGIF)
+    var gif = ScreenRecorder.Options(systemAudio: false, showsClicks: true, showsKeys: true)
+    gif.gif = true
+    #expect(ScreenRecorder.Options(defaults) == gif)
+    #expect(defaults.bool(forKey: Prefs.screenRecordSystemAudio))
+    #expect(defaults.bool(forKey: Prefs.screenRecordMicrophone))
+    defaults.set(false, forKey: Prefs.screenRecordGIF)
+    #expect(
+      ScreenRecorder.Options(defaults).systemAudio && ScreenRecorder.Options(defaults).microphone)
+  }
+
+  /// 录成 GIF 停下后先不挪、交给 AppDelegate 转（issue #73）：正常停、录满 1 分钟，而且要存的正好一个文件；中断、失败、
+  /// 放弃、暂停过的几段没拼成一个、没开 GIF 的照常存成录屏。录满 1 分钟有自己的一句话
+  @Test func holdsOnlyCleanGIFTakes() {
+    #expect(ScreenRecorder.holdsForGIF(true, reason: .user, files: 1))
+    #expect(ScreenRecorder.holdsForGIF(true, reason: .gifLimit, files: 1))
+    #expect(!ScreenRecorder.holdsForGIF(false, reason: .user, files: 1))
+    #expect(!ScreenRecorder.holdsForGIF(true, reason: .user, files: 2))
+    #expect(!ScreenRecorder.holdsForGIF(true, reason: .user, files: 0))
+    for reason: ScreenRecorder.Reason in [
+      .locked, .sleep, .lowDisk, .discarded, .cancelled, .failed("x"), .system(code: 1, text: ""),
+    ] {
+      #expect(!ScreenRecorder.holdsForGIF(true, reason: reason, files: 1))
+    }
+    #expect(ScreenRecorder.Reason.gifLimit.note == "GIF 最长 1 分钟，已自动停止")
   }
 
   /// 按开关配流：录什么挂什么空输出（画面总挂）；系统声音 48 kHz 立体声；麦克风跟随系统输入。显示点按、显示按键开不开

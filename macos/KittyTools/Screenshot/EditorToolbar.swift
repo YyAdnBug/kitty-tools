@@ -567,8 +567,8 @@ final class EditorToolbar: PopView {
 
 // MARK: - 录制条
 
-/// 录屏框选调整时贴在选区旁的栏（截图主栏的位置，mac-whisker §6 截图「录屏」）：[系统声音][麦克风][显示点按][显示按键] ｜
-/// [取消][● 开始录制]，按钮同主栏（32 × 32、悬停底、按下 0.90），开始是 28 pt 强调色实心圆 + 实心圆点（画法同主栏的
+/// 录屏框选调整时贴在选区旁的栏（截图主栏的位置，mac-whisker §6 截图「录屏」）：[GIF] ｜ [系统声音][麦克风][显示点按][显示按键] ｜
+/// [取消][● 开始录制]（GIF 是 issue #73 加的：开着时声音那几颗变灰，见 applyToggles），按钮同主栏（32 × 32、悬停底、按下 0.90），开始是 28 pt 强调色实心圆 + 实心圆点（画法同主栏的
 /// 拷贝钮；强调色选红时靠 ● / ■ 形状和停止分开）。四个开关（录屏第 4 批；显示按键是手测反馈第 2 批）开 = 图标染强调色
 /// （同长截图自动滚动钮的开启态），关 = 换一个形状（斜杠 / 不带点击波纹 / 空心的键盘），不只靠颜色（石墨强调色比主文字色
 /// 还暗）；换图走 .replace；点了就写偏好（记住上次，设置页不重复）并播报新状态，开录时 ScreenRecorder 读；每次长出来都按
@@ -577,12 +577,15 @@ final class EditorToolbar: PopView {
 /// 同样只记偏好，开录时没授权就这次不显示、开关弹回
 final class RecordBar: HUDBar {
   enum Item: CaseIterable {
-    case systemAudio, microphone, clicks, keys, captions, cancel, start
+    case gif, systemAudio, microphone, clicks, keys, captions, cancel, start
 
     /// 前面那几个开关：边录边出字（转文字第 5 批，拍板 L1）只在添加了转文字插件、这台 Mac 支持时有
     static var toggles: [Item] {
-      [.systemAudio, .microphone, .clicks, .keys] + (showsCaptions ? [.captions] : [])
+      [.gif, .systemAudio, .microphone, .clicks, .keys] + (showsCaptions ? [.captions] : [])
     }
+
+    /// GIF 开着时用不了的（GIF 没有声音）：变灰，自己记的值不动
+    var needsSound: Bool { [.systemAudio, .microphone, .captions].contains(self) }
 
     static var showsCaptions: Bool { Feature.transcribe.isOn && Transcriber.isAvailable }
   }
@@ -598,10 +601,10 @@ final class RecordBar: HUDBar {
   /// 才查，这一次框选里记住
   private lazy var input = Self.currentInput()
 
-  /// 栏宽：按钮都是定宽的——左边 4 + 四个开关 32（间距 2；有边录边出字时五个，多 34）+ 分隔线 9（两边各 2）+ ✕ 32 + 4 + ● 28 + 右边 6，再加材质的
-  /// 内缩。录制 HUD 接在录制条的位置、右边线对着它的右边线时用（RecordingHUD.origin：那时录制条已经随遮罩收了）；
-  /// 单测锁住它和真的栏一样宽——往栏里加减钮要跟着改
-  static var width: CGFloat { 221 + (Item.showsCaptions ? 34 : 0) + 2 * materialInset }
+  /// 栏宽：按钮都是定宽的——左边 4 + GIF 32 + 分隔线 9（两边各 2）+ 四个开关 32（间距 2；有边录边出字时五个，多 34）
+  /// + 分隔线 9（两边各 2）+ ✕ 32 + 4 + ● 28 + 右边 6，再加材质的内缩。录制 HUD 接在录制条的位置、右边线对着它的右边线时用
+  /// （RecordingHUD.origin：那时录制条已经随遮罩收了）；单测锁住它和真的栏一样宽——往栏里加减钮要跟着改
+  static var width: CGFloat { 266 + (Item.showsCaptions ? 34 : 0) + 2 * materialInset }
 
   /// 系统当前的输入设备（录制条、录音控制条待录时的麦克风开关共用；慢，见上）
   static func currentInput() -> (name: String, bluetooth: Bool)? {
@@ -638,7 +641,9 @@ final class RecordBar: HUDBar {
     let buttons = toggles + [cancel, start]
     for (index, button) in buttons.enumerated() { button.tag = index }
     stack.edgeInsets.right = 6
-    install(toggles as [NSView] + [barSeparator(), cancel, start])
+    let views: [NSView] =
+      [toggles[0], barSeparator()] + Array(toggles.dropFirst()) + [barSeparator(), cancel, start]
+    install(views)
     stack.setCustomSpacing(4, after: cancel)
     applyToggles(animated: false)
     fit()
@@ -664,26 +669,24 @@ final class RecordBar: HUDBar {
     let item = items[sender.tag]
     if let key = Self.key(for: item) {
       defaults.set(!isOn(item), forKey: key)
-      applyToggles(animated: true, only: item)
+      // GIF 换了：声音那几颗跟着变灰 / 变回来（它们的图没变，不走 .replace）
+      applyToggles(animated: item != .gif, only: item == .gif ? nil : item)
       Island.announce("\(tip(for: item, device: false))")
     }
     onClick(item)
   }
 
+  /// 开关自己记的值（GIF 开着时声音那几颗照这个画、只是变灰）；系统声音没存过 = 开（临时偏好域里没有注册域）
   private func isOn(_ item: Item) -> Bool {
-    let options = ScreenRecorder.Options(defaults)
-    return switch item {
-    case .systemAudio: options.systemAudio
-    case .microphone: options.microphone
-    case .clicks: options.showsClicks
-    case .keys: options.showsKeys
-    case .captions: defaults.bool(forKey: Prefs.transcribeLive)
-    case .cancel, .start: false
+    if item == .systemAudio {
+      return defaults.object(forKey: Prefs.screenRecordSystemAudio) as? Bool ?? true
     }
+    return Self.key(for: item).map(defaults.bool(forKey:)) ?? false
   }
 
   private static func key(for item: Item) -> String? {
     switch item {
+    case .gif: Prefs.screenRecordGIF
     case .systemAudio: Prefs.screenRecordSystemAudio
     case .microphone: Prefs.screenRecordMicrophone
     case .clicks: Prefs.screenRecordShowsClicks
@@ -693,11 +696,18 @@ final class RecordBar: HUDBar {
     }
   }
 
-  /// 开关的样子：符号（开 / 关形状不同）、强调色 / 主文字色。提示和旁白名字由 ToggleButton 要显示时现算（describe）
+  /// 开关的样子：符号（开 / 关形状不同）、强调色 / 主文字色；GIF 开着时声音那几颗变灰（禁用 0.35）。提示和旁白名字由
+  /// ToggleButton 要显示时现算（describe）
   private func applyToggles(animated: Bool, only: Item? = nil) {
+    let gif = isOn(.gif)
     for item in Item.toggles where only == nil || only == item {
       guard let button = button(for: item) as? ToggleButton else { continue }
       let on = isOn(item)
+      button.isEnabled = !(gif && item.needsSound)
+      if item == .gif {
+        button.show(Self.gifBadge(filled: on), on: on)
+        continue
+      }
       let symbol =
         switch item {
         case .systemAudio: on ? "speaker.wave.2.fill" : "speaker.slash.fill"
@@ -711,10 +721,13 @@ final class RecordBar: HUDBar {
   }
 
   /// 「系统声音：开」「麦克风：开（MacBook Air 麦克风）」「显示点按：关」「显示按键：开」+ 提醒。device：查系统当前输入设备
-  /// （写设备名、蓝牙提示）
+  /// （写设备名、蓝牙提示）。GIF 开着时声音那几颗只说「GIF 没有声音」
   private func tip(for item: Item, device: Bool) -> String {
     let on = isOn(item)
+    if item.needsSound, isOn(.gif) { return String(localized: "GIF 没有声音") }
     switch item {
+    case .gif:
+      return on ? String(localized: "录成 GIF：开\n不带声音，最长 1 分钟") : String(localized: "录成 GIF：关")
     case .systemAudio: return on ? String(localized: "系统声音：开") : String(localized: "系统声音：关")
     case .microphone:
       let input = device ? input : nil
@@ -727,6 +740,33 @@ final class RecordBar: HUDBar {
         ? String(localized: "边录边出字：开\n录完就是文字稿，存在录屏旁边") : String(localized: "边录边出字：关")
     default: return on ? String(localized: "显示点按：开") : String(localized: "显示点按：关")
     }
+  }
+
+  /// GIF 开关的图（模板图，ToggleButton 按开关染色）：圆角框里写「GIF」，关 = 空心框、开 = 实心块镂出字——两态换形状，
+  /// 不只换颜色（同别的开关）。画图闭包在绘制时才跑（不保证在主 actor 上），只用传进去的值
+  static func gifBadge(filled: Bool) -> NSImage {
+    let image = NSImage(size: NSSize(width: 24, height: 16), flipped: false) { rect in
+      let box = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4)
+      let base = NSFont.systemFont(ofSize: 9, weight: .heavy)
+      let font =
+        base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 9) } ?? base
+      let text = NSAttributedString(
+        string: "GIF", attributes: [.font: font, .foregroundColor: NSColor.black])
+      let size = text.size()
+      let origin = NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2 + 0.5)
+      NSColor.black.set()
+      if filled {
+        box.fill()
+        NSGraphicsContext.current?.compositingOperation = .destinationOut
+      } else {
+        box.lineWidth = 1.5
+        box.stroke()
+      }
+      text.draw(at: origin)
+      return true
+    }
+    image.isTemplate = true
+    return image
   }
 
   /// 显示按键开关的提示（纯函数，配单测）：开着时提醒一句——按下的键都会进画面（不承诺密码不会显示：终端里输的密码
@@ -781,6 +821,12 @@ final class ToggleButton: BarButton, NSViewToolTipOwner {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// 画好的图（录制条的 GIF：不是符号，没有 .replace 过渡；开关两态本来就是两张不同形状的图）
+  func show(_ image: NSImage, on: Bool) {
+    symbol.image = image
+    symbol.contentTintColor = on ? Style.Shot.accent : Style.HUD.text
+  }
+
   func show(_ name: String, on: Bool, animated: Bool) {
     guard let next = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return }
     symbol.symbolConfiguration = Self.base.applying(
@@ -829,7 +875,7 @@ final class BarGrip: NSView {
 }
 
 /// 只显示、不接鼠标的图像视图：点击落到外面的按钮上
-private final class PassiveImageView: NSImageView {
+final class PassiveImageView: NSImageView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 

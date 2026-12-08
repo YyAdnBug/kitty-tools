@@ -1980,6 +1980,41 @@ struct SelectionInteractionTests {
     #expect(RecordBar.keysTip(on: false) == "显示按键：关")
   }
 
+  /// 录制条最前面的「GIF」开关（issue #73）：在声音那几颗前面，默认关；打开后系统声音、麦克风变灰（禁用），提示「GIF 没有
+  /// 声音」，它们自己记的值不动、照原样画；显示点按照常能点。开关两态换形状（空心框 / 实心块），开 = 强调色；关掉 GIF 都回来
+  @Test func gifToggleDimsSound() throws {
+    let h = Harness(mode: .record)
+    h.makeSelection()
+    let bar = try #require(h.recordBar)
+    let gif = try #require(bar.button(for: .gif) as? ToggleButton)
+    let sound = try [RecordBar.Item.systemAudio, .microphone].map {
+      try #require(bar.button(for: $0) as? ToggleButton)
+    }
+    #expect(gif.frame.maxX < sound[0].frame.minX)
+    #expect(gif.accessibilityLabel() == "录成 GIF：关")
+    #expect(toggleIcon(gif)?.contentTintColor == Style.HUD.text)
+    #expect(sound.allSatisfy { $0.isEnabled })
+    let off = try #require(toggleIcon(gif)?.image)
+    gif.performClick(nil)
+    #expect(gif.accessibilityLabel() == "录成 GIF：开\n不带声音，最长 1 分钟")
+    #expect(toggleIcon(gif)?.contentTintColor == Style.Shot.accent)
+    let on = try #require(toggleIcon(gif)?.image)
+    #expect(off.tiffRepresentation != on.tiffRepresentation)
+    #expect(sound.allSatisfy { !$0.isEnabled && $0.accessibilityLabel() == "GIF 没有声音" })
+    let clicks = try #require(bar.button(for: .clicks))
+    #expect(clicks.isEnabled)
+    let prefs = h.view.styleDefaults
+    #expect(prefs.bool(forKey: Prefs.screenRecordGIF))
+    // 系统声音记着开（默认）：照原样画成开着（强调色），只是变灰；这次不录
+    #expect(prefs.object(forKey: Prefs.screenRecordSystemAudio) as? Bool ?? true)
+    #expect(toggleIcon(sound[0])?.contentTintColor == Style.Shot.accent)
+    #expect(!ScreenRecorder.Options(prefs).systemAudio && ScreenRecorder.Options(prefs).gif)
+    gif.performClick(nil)
+    #expect(sound.allSatisfy { $0.isEnabled })
+    #expect(sound[0].accessibilityLabel() == "系统声音：开")
+    #expect(ScreenRecorder.Options(prefs).systemAudio)
+  }
+
   /// 设置里选了「只显示快捷键」（第二轮体检 R2）：录制条上显示按键开着时的提示换成说明显示什么，不再提醒输密码
   /// （打字本来就不进画面）；关着时照旧
   @Test func keysTipFollowsShortcutsOnly() throws {

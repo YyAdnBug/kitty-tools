@@ -97,6 +97,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   /// 录制中的声音状态（只读）：这次录不录系统声音、麦克风（麦克风是开关开着且有授权）；两个都关时不显示
   private let systemAudio: Bool
   private let microphone: Bool
+  /// 录成 GIF（issue #73）：声音图标的位置换成一个只读的「GIF」小标（GIF 不录声音）
+  private let gif: Bool
   private let systemIcon = SoundIcon()
   private let microphoneIcon = SoundIcon()
   private lazy var sound = makeSound()
@@ -161,11 +163,12 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   }
 
   /// stopKey：录屏 / 录音快捷键（停止钮、录音待录时开始钮的提示里写它；没绑定 nil）；escapes：倒数的 Esc 注册上了；
-  /// systemAudio / microphone：这次录不录（录屏录制中的声音状态）；medium：录屏还是录音（录音没有倒数，有待录）；
+  /// systemAudio / microphone：这次录不录（录屏录制中的声音状态）；gif：录成 GIF（录制态显示「GIF」小标）；
+  /// medium：录屏还是录音（录音没有倒数，有待录）；
   /// defaults：录音待录时的来源开关读写哪个偏好域（单测 / 截图自检换成临时域）
   init(
     state: State, stopKey: String?, escapes: Bool = false, systemAudio: Bool = false,
-    microphone: Bool = false, medium: ScreenRecorder.Medium = .screen,
+    microphone: Bool = false, gif: Bool = false, medium: ScreenRecorder.Medium = .screen,
     defaults: UserDefaults = .standard
   ) {
     self.state = state
@@ -176,6 +179,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     self.escapes = escapes
     self.systemAudio = systemAudio
     self.microphone = microphone
+    self.gif = gif
     margin = medium == .audio ? 24 : 0
     panel = NSPanel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -313,7 +317,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
       case (.recording, .audio):
         [clock, meter, separator, pauseButton, pauseSeparator, closeButton, stopButton]
       case (.recording, .screen):
-        [clock] + (systemAudio || microphone ? [sound] : [])
+        [clock] + (gif ? [makeGIFTag()] : systemAudio || microphone ? [sound] : [])
           + [separator, pauseButton, pauseSeparator, closeButton, stopButton]
       }
     views.forEach(stack.addArrangedSubview)
@@ -692,6 +696,22 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     }
     let row = NSStackView(views: [systemIcon, microphoneIcon])
     row.spacing = 2
+    row.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 4)
+    return row
+  }
+
+  /// 录成 GIF 的小标（只读，强调色，同录制条上开着的「GIF」开关；点在上面算拖 HUD）
+  private func makeGIFTag() -> NSView {
+    let tag = PassiveImageView(image: RecordBar.gifBadge(filled: true))
+    tag.imageScaling = .scaleNone
+    tag.contentTintColor = Style.Shot.accent
+    tag.toolTip = String(localized: "录成 GIF：不带声音，最长 1 分钟")
+    tag.setAccessibilityElement(true)
+    tag.setAccessibilityRole(.image)
+    tag.setAccessibilityLabel(String(localized: "录成 GIF"))
+    tag.widthAnchor.constraint(equalToConstant: 28).isActive = true
+    tag.heightAnchor.constraint(equalToConstant: 32).isActive = true
+    let row = NSStackView(views: [tag])
     row.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 4)
     return row
   }

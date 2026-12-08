@@ -127,10 +127,10 @@ extension AppDelegate {
     closeReadyAudio()  // 录音控制条开着、还没开始：收掉，照常录屏（录屏和录音只留一个）
     UserDefaults.standard.set(NSStringFromRect(region), forKey: Prefs.screenshotLastRegion)
     shelf.dismiss(covering: region)
-    // 边录边转（转文字第 5 批）：录制条上开着的那几路声音；字幕窗摆在被录的屏
+    // 边录边转（转文字第 5 批）：录制条上开着的那几路声音；字幕窗摆在被录的屏。录成 GIF 不录声音，没有字幕
     let options = ScreenRecorder.Options(.standard)
     liveCaptions =
-      LiveCaptions.wanted()
+      LiveCaptions.wanted() && !options.gif
       ? LiveCaptions(
         microphone: options.microphone, system: options.systemAudio,
         screen: RegionSelector.placement(of: region, in: NSScreen.screens.map(\.frame)).map {
@@ -187,6 +187,13 @@ extension AppDelegate {
     // 只弹系统框——它自己带「打开系统设置」，也让本 App 进系统设置的列表；问过了才打开辅助功能页，不再两样一起来）。
     // 麦克风页刚打开的这次不管它（再弹框、再开一页会把前一个盖掉，用户只看得到后一个）：开关已经弹回，下次打开显示按键再提示
     if result.keysDenied, !result.microphoneDenied { Permissions.grant(.accessibility) }
+    // 录成 GIF（issue #73）：录像还没挪，先转
+    if result.gif, let video = result.file { return convertRecording(video, result) }
+    presentRecording(result, medium)
+  }
+
+  /// 录屏 / 录音存好之后：挪不进去的在访达里选中，岛说结果，挪进去了飞卡片、留视频卡 / 录音卡（landRecording）
+  private func presentRecording(_ result: ScreenRecorder.Result, _ medium: ScreenRecorder.Medium) {
     // 挪不进快速保存目录：在访达里选中留下的文件，马上能拖走
     if let file = result.file, !result.moved {
       NSWorkspace.shared.activateFileViewerSelecting([file])
@@ -218,6 +225,67 @@ extension AppDelegate {
     island.show(
       "\(summary.title)", detail: "\(summary.detail)", tone: summary.tone,
       symbol: summary.tone == .success ? symbol : nil, leading: leading, actions: actions)
+  }
+
+  /// 录成 GIF（issue #73）：停下后把还没挪的那段录像转成 GIF（进度岛带「取消」，同视频卡的「转成 GIF」：VideoJob），
+  /// 转好了删掉录像、落 GIF（landGIF）；转不成或取消了照常把录像存进快速保存目录、出视频卡（saveRecording），录下的不丢。
+  /// 「进行中」一直记着这段录像，转完 / 存完才划掉。
+  /// ponytail: 等着退出（quitsAfterRecording）时转换跟着进程没了，下次启动按「上次录屏没有正常结束」找回成录屏；
+  /// 要退出前转完得让退出等它
+  private func convertRecording(_ video: URL, _ result: ScreenRecorder.Result) {
+    var converted = false
+    VideoJob.gif.start(
+      video, seconds: Int(result.duration.components.seconds),
+      note: result.reason == .gifLimit ? result.reason.note : nil, island: island,
+      finished: { [weak self] in
+        let converted = converted
+        Task {
+          if converted {
+            await RecordingJoin.remove([video])
+            ScreenRecorder.forget(video)
+          } else {
+            await self?.saveRecording(video, result)
+          }
+        }
+      },
+      done: { [weak self] output in
+        converted = true
+        self?.landGIF(output, from: result)
+      })
+  }
+
+  /// 录成 GIF 没转成：录像照常挪进快速保存目录，照录屏收尾（飞卡片、视频卡、结果岛）
+  private func saveRecording(_ video: URL, _ result: ScreenRecorder.Result) async {
+    let settled = await ScreenRecorder.settle(
+      video, into: ScreenshotOutput.saveDirectory, medium: .screen, keeps: true)
+    ScreenRecorder.forget(video)
+    var saved = result
+    saved.gif = false
+    saved.reason = .user
+    saved.file = settled.file
+    saved.moved = settled.moved
+    saved.moveDenied = settled.denied
+    presentRecording(saved, .screen)
+  }
+
+  /// 录成的 GIF 转好了（结果岛 VideoJob 已出）：记进截图历史，按「截完图放哪」在角落弹 GIF 卡 / 挂到晾衣绳上
+  private func landGIF(_ output: VideoJob.Output, from result: ScreenRecorder.Result) {
+    let source = frontmostAppName()
+    let remembered = Task {
+      await shotHistory.record(
+        file: output.file, poster: output.poster, kind: .gif, source: source)
+    }
+    guard let first = output.poster else { return }
+    let landing = shotLanding(
+      pixels: CGSize(width: first.width, height: first.height), frame: result.region)
+    switch landing.placement {
+    case .corner:
+      if let rect = landing.slot ?? FlyCard.landingRect(for: result.region) {
+        shelf.add(gif: output.file, first: first, source: result.region, at: rect)
+      }
+    case .clothesline: pegger(remembered, on: landing.screen)()
+    case .none: break
+    }
   }
 
   /// 录屏存进快速保存目录后（拍板 R11-a）：最后一帧从选区（整屏录制就是那块屏）按 S1 飞到右下角，没有快门声，落地弹文件夹

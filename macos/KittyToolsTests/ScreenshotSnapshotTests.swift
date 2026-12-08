@@ -401,6 +401,19 @@ struct ScreenshotSnapshotTests {
       }
     }
     Accent.shared.select(savedAccent, persists: false)
+    // 录成 GIF（issue #73）：最前面的 GIF 开着，系统声音（记着开）、麦克风（记着关）照原样画、变灰
+    h = record()
+    h.view.styleDefaults.set(true, forKey: Prefs.screenRecordGIF)
+    h.drag(CGPoint(x: 300.3, y: 260.7), CGPoint(x: 800.4, y: 560.2))
+    let gifBar = try #require(h.recordBar)
+    try shoot(h.window, "record-bar-gif", crop: gifBar.frame.insetBy(dx: -24, dy: -24))
+    // 26 起 HUD 的玻璃屏外画成一块白：GIF 关 / 开另各拍一张只有内容的
+    try shootContent(gifBar, "record-bar-gif")
+    h = record()
+    h.drag(CGPoint(x: 300.3, y: 260.7), CGPoint(x: 800.4, y: 560.2))
+    let defaultBar = try #require(h.recordBar)
+    try shoot(h.window, "record-bar-default", crop: defaultBar.frame.insetBy(dx: -24, dy: -24))
+    try shootContent(defaultBar, "record-bar-default")
     // 截图调整时按 R（录屏第 2 批）：工具栏原地换成录制条，选区、尺寸胶囊不变
     h = adjust()
     h.key(kVK_ANSI_R, "r")
@@ -673,6 +686,7 @@ struct ScreenshotSnapshotTests {
       ("record-hud-system", .recording(12), false, false),
       ("record-hud-mic-lost", .recording(12), false, false),
       ("record-hud-paused", .recording(12), false, false),
+      ("record-hud-gif", .recording(12), false, false),
     ] {
       let full = name.hasSuffix("full")
       let root = NSView(frame: bounds)
@@ -689,7 +703,7 @@ struct ScreenshotSnapshotTests {
       let sound = ["record-hud-sound", "record-hud-system", "record-hud-mic-lost"].contains(name)
       let hud = RecordingHUD(
         state: state, stopKey: "⌥R", systemAudio: sound,
-        microphone: sound && name != "record-hud-system")
+        microphone: sound && name != "record-hud-system", gif: name == "record-hud-gif")
       if armed { try #require(hud.button(for: .discard)).performClick(nil) }
       if name == "record-hud-mic-lost" { hud.microphoneLost(animated: false) }
       if name == "record-hud-paused" { hud.setPaused(true) }
@@ -705,7 +719,7 @@ struct ScreenshotSnapshotTests {
         crop: (name == "record-hud-paused" ? hud.frame.union(corner) : hud.frame)
           .insetBy(dx: -24, dy: -24))
       // 26 起 HUD 的玻璃屏外画成一块白：录制态、暂停态（issue #48 加了 ⏸）另拍一张只有内容的
-      if ["record-hud", "record-hud-paused", "record-hud-sound"].contains(name) {
+      if ["record-hud", "record-hud-paused", "record-hud-sound", "record-hud-gif"].contains(name) {
         try shootContent(hud, name)
       }
     }

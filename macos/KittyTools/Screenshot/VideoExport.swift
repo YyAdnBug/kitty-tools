@@ -330,12 +330,13 @@ enum VideoJob: Equatable {
   private static var running: [URL: (job: VideoJob, task: Task<Void, Never>)] = [:]
 
   /// 开始做：岛挂进度（带「取消」），做完岛说结果、调 done（叠卡片、记历史）；取消不出岛、不留半成品，失败岛说原因。
-  /// seconds：录屏多长（转 GIF 超过 60 s 时进度里说只转前 60 秒；不知道就读文件）；poster：压缩版的封面。
+  /// seconds：录屏多长（转 GIF 超过 60 s 时进度里说只转前 60 秒；不知道就读文件）；poster：压缩版的封面；
+  /// note：进度岛、结果岛的详情里先说的一句（录成 GIF 录满 1 分钟自动停了，issue #73）。
   /// finished：不管成没成都调（卡片恢复自己滑走）。返回做的那个任务（卡片被关掉时取消它）；这一段已经在做了返回 nil
   @discardableResult
   func start(
-    _ video: URL, seconds: Int? = nil, poster: CGImage? = nil, island: Island?,
-    finished: @escaping () -> Void = {}, done: @escaping (Output) -> Void
+    _ video: URL, seconds: Int? = nil, poster: CGImage? = nil, note: String? = nil,
+    island: Island?, finished: @escaping () -> Void = {}, done: @escaping (Output) -> Void
   ) -> Task<Void, Never>? {
     if let busy = Self.running[video] {
       island?.show(
@@ -346,10 +347,9 @@ enum VideoJob: Equatable {
     let progress = progressTitle
     let job = self
     let longNote = String(localized: "只转前 60 秒")
+    let long = job == .gif && seconds.map({ Double($0) > VideoExport.maxSeconds }) == true
     island?.show(
-      progress,
-      detail: job == .gif && seconds.map({ Double($0) > VideoExport.maxSeconds }) == true
-        ? "\(longNote)" : nil,
+      progress, detail: (note ?? (long ? longNote : nil)).map { "\($0)" },
       tone: .progress, symbol: islandSymbol, actions: [Self.cancel(video)])
     let task = Task {
       defer {
@@ -362,16 +362,17 @@ enum VideoJob: Equatable {
         case .gif:
           var length = seconds.map(Double.init)
           if length == nil { length = try? await AVURLAsset(url: video).load(.duration).seconds }
-          let note = (length ?? 0) > VideoExport.maxSeconds ? longNote : nil
+          let detail = note ?? ((length ?? 0) > VideoExport.maxSeconds ? longNote : nil)
           let target = VideoExport.target(for: video, in: ScreenshotOutput.saveDirectory)
           let first = try await VideoExport.gif(from: video, to: target) { percent in
             island?.progress(
-              progress, detail: "\(ShelfCard.progressDetail(percent, note: note))",
+              progress, detail: "\(ShelfCard.progressDetail(percent, note: detail))",
               fraction: Double(percent) / 100)
           }
           let bytes = (try? target.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+          let size = Int64(bytes).formatted(.byteCount(style: .file))
           island?.show(
-            "已存成 GIF", detail: "\(Int64(bytes).formatted(.byteCount(style: .file)))",
+            "已存成 GIF", detail: "\([note, size].compactMap { $0 }.joined(separator: " · "))",
             leading: Island.thumbnail(of: first), actions: .file(target))
           output = Output(file: target, poster: first)
         case .compress:

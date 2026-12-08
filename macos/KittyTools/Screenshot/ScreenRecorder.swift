@@ -205,6 +205,8 @@ final class ScreenRecorder: NSObject {
     /// 录制中点了两下放弃：停流、删文件，不挪、不留闪退记录
     case discarded
     case locked, sleep, displaySleep, screenChanged, lowDisk
+    /// 录成 GIF 的录满 1 分钟（issue #73，VideoExport.maxSeconds：再长转的时候也只转前 1 分钟）
+    case gifLimit
     /// 录音：开录时的输入设备断开了（录音第 5 批；录屏的麦克风断开不停，见 Result.microphoneLost）
     case microphoneLost
     /// 流被系统停了（「停止共享」以外）
@@ -225,6 +227,7 @@ final class ScreenRecorder: NSObject {
       case .displaySleep: String(localized: "显示器睡眠时已自动停止")
       case .screenChanged: String(localized: "屏幕有变化，已自动停止")
       case .lowDisk: String(localized: "磁盘剩余不到 1 GB，已自动停止")
+      case .gifLimit: String(localized: "GIF 最长 1 分钟，已自动停止")
       case .microphoneLost: String(localized: "麦克风断开了，已自动停止")
       // 社区观测多半和磁盘空间有关（PLAN §10 C6）
       case .system(code: SCStreamError.Code.systemStoppedStream.rawValue, _):
@@ -261,6 +264,9 @@ final class ScreenRecorder: NSObject {
     var keysDenied = false
     /// 存成了几个文件：暂停过的几段没能拼成一个时各段分开存、有打不开的段时它单独存（file 是第一个），平常是 1
     var pieces = 1
+    /// 录成 GIF（issue #73）：file 是还没挪的那段录像（暂停过的已拼好，「进行中」还记着它），AppDelegate 转成 GIF；
+    /// 转不成再挪进快速保存目录。中断、失败、拼不成一个的不算，照常存成录屏
+    var gif = false
   }
 
   /// 录制条的四个开关（第 4 批，偏好记住上次；显示按键是手测反馈第 2 批加的）：录不录系统声音、麦克风，画不画点按圈、
@@ -270,6 +276,8 @@ final class ScreenRecorder: NSObject {
     var microphone = false
     var showsClicks = false
     var showsKeys = false
+    /// 录成 GIF（issue #73）：不录声音、1 分钟自动停，停下后由 AppDelegate 转成 GIF
+    var gif = false
     /// 设置里选的麦克风（X18，设置 › 录制）：设备的 uniqueID；nil = 跟随系统输入（录音一直是 nil）
     var chosenMicrophone: String?
     /// 这次真用的：开流那一刻（倒数完）resolveMicrophone 才定——工具栏读开关时也建 Options，不在那里列设备
@@ -292,11 +300,12 @@ final class ScreenRecorder: NSObject {
       self.showsKeys = showsKeys
     }
 
-    /// 从偏好读；没存过的按默认（系统声音开，麦克风、显示点按、显示按键关，同 Prefs.registerDefaults；临时偏好域里
-    /// 没有注册域）
+    /// 从偏好读；没存过的按默认（系统声音开，麦克风、显示点按、显示按键、GIF 关，同 Prefs.registerDefaults；临时偏好域里
+    /// 没有注册域）。GIF 开着时这次不录声音（两个声音开关自己记的值不动，录制条上照原样画、变灰）
     init(_ defaults: UserDefaults) {
-      systemAudio = defaults.object(forKey: Prefs.screenRecordSystemAudio) as? Bool ?? true
-      microphone = defaults.bool(forKey: Prefs.screenRecordMicrophone)
+      gif = defaults.bool(forKey: Prefs.screenRecordGIF)
+      systemAudio = !gif && defaults.object(forKey: Prefs.screenRecordSystemAudio) as? Bool ?? true
+      microphone = !gif && defaults.bool(forKey: Prefs.screenRecordMicrophone)
       showsClicks = defaults.bool(forKey: Prefs.screenRecordShowsClicks)
       showsKeys = defaults.bool(forKey: Prefs.screenRecordShowsKeys)
       chosenMicrophone = defaults.string(forKey: Prefs.screenRecordMicrophoneDevice)
@@ -511,7 +520,7 @@ final class ScreenRecorder: NSObject {
       result.microphoneDenied = microphoneDenied
       result.keysDenied = keysDenied
       // 只录声音的没有画面可取：波形 poster 由 AudioRecorder 画
-      if medium == .screen, result.moved, let file = result.file {
+      if medium == .screen, result.moved || result.gif, let file = result.file {
         let size = Self.outputSize(
           points: region.size, scale: scale, sharpness: sharpness, codec: codec)
         result.poster = await Self.poster(
@@ -1027,7 +1036,7 @@ final class ScreenRecorder: NSObject {
     let hud = RecordingHUD(
       state: counting ? .countdown(countdown) : .recording(0),
       stopKey: HotKeyAction.screenRecord.hotKey?.display, escapes: escapes,
-      systemAudio: options.systemAudio, microphone: options.microphone)
+      systemAudio: options.systemAudio, microphone: options.microphone, gif: options.gif)
     hud.onClick = { [weak self] in self?.clicked($0) }
     if let screen = NSScreen.screens.first(where: { $0.displayID == displayID }) {
       hud.present(region: region, on: screen, isFullScreen: isFullScreen)
@@ -1140,6 +1149,8 @@ final class ScreenRecorder: NSObject {
   private func tick() {
     ticks += 1
     updateClock()
+    // 录成 GIF：录满 1 分钟自动停（暂停的时间不算）
+    if options.gif, recorded(until: .now) >= .seconds(VideoExport.maxSeconds) { stop(.gifLimit) }
     refreshFilterIfNeeded()
     // 每 5 s 看一次临时文件所在卷还剩多少（主线程外：临时文件可能在网络盘上的保存目录里，P2）；暂停中不写，不看
     if ticks % 5 == 0, diskCheck == nil, !isPaused {
@@ -1370,6 +1381,15 @@ final class ScreenRecorder: NSObject {
       // 结果岛（出的话）随后由 AppDelegate 弹；飞了卡片的正常停只播报，进度岛得自己收
       if await progress.value { island?.dismiss(ifShowing: saving) }
     }
+    // 录成 GIF：正常停（或录满 1 分钟）、是一个能播的文件就先不挪，交给 AppDelegate 转；「进行中」留着它，转到一半退出的
+    // 下次启动照常找回成录屏
+    if keeps, Self.holdsForGIF(options.gif, reason: reason, files: files.count + unplayable.count) {
+      defaults.removeObject(forKey: medium.partsKey)
+      var result = Result(
+        file: files[0], moved: false, duration: duration, reason: reason, region: region)
+      result.gif = true
+      return result
+    }
     var saved: [URL] = []
     var moved = true
     var denied = false
@@ -1418,6 +1438,13 @@ final class ScreenRecorder: NSObject {
     file: URL?, moved: Bool, denied: Bool
   ) {
     await move(temp, into: directory, prefix: medium.fileNoun, noun: medium.noun, keeps: keeps)
+  }
+
+  /// 录成 GIF 的那段录像收完尾了（转好删掉了，或者转不成挪进了快速保存目录）：「进行中」还记着它就划掉（这期间又开录了的话
+  /// 记的是新的那段，不动）
+  static func forget(_ video: URL, defaults: UserDefaults = .standard) {
+    guard defaults.string(forKey: Medium.screen.inProgressKey) == video.path else { return }
+    defaults.removeObject(forKey: Medium.screen.inProgressKey)
   }
 
   @concurrent nonisolated private static func move(
@@ -1744,6 +1771,12 @@ final class ScreenRecorder: NSObject {
   /// 把文件挪进保存目录），否则按 record 返回的
   nonisolated static func outcome(_ returned: Reason, abandoned: Reason?) -> Reason {
     abandoned ?? returned
+  }
+
+  /// 停下后先不挪、交给 AppDelegate 转成 GIF 吗（纯函数，配单测）：录成 GIF、正常停或录满 1 分钟、要存的正好一个文件。
+  /// 中断、失败、暂停过的几段没拼成一个的照常存成录屏（岛说原因，视频卡上还能「转成 GIF」）
+  nonisolated static func holdsForGIF(_ gif: Bool, reason: Reason, files: Int) -> Bool {
+    gif && (reason == .user || reason == .gifLimit) && files == 1
   }
 
   /// 计时：「0:12」，一小时起「1:02:03」（菜单栏停止项和录制 HUD 共用）

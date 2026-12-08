@@ -3071,6 +3071,26 @@
         }
       }
     },
+    "GIF 最长 1 分钟，已自动停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopped automatically: GIFs can be up to 1 minute long"
+          }
+        }
+      }
+    },
+    "GIF 没有声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFs don’t have sound"
+          }
+        }
+      }
+    },
     "GitHub 返回 %lld" : {
       "localizations" : {
         "en" : {
@@ -28003,6 +28023,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record the screen (same selection; not when there are annotations)"
+          }
+        }
+      }
+    },
+    "录成 GIF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record as GIF"
+          }
+        }
+      }
+    },
+    "录成 GIF：不带声音，最长 1 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record as GIF: no sound, up to 1 minute"
+          }
+        }
+      }
+    },
+    "录成 GIF：关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record as GIF: Off"
+          }
+        }
+      }
+    },
+    "录成 GIF：开\n不带声音，最长 1 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record as GIF: On\nNo sound, up to 1 minute"
           }
         }
       }
