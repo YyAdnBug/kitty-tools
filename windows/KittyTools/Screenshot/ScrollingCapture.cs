@@ -16,6 +16,8 @@
 // 光标落点（AimAtBand：开始、接着滚、对不上时光标不在那一块上就挪进去）都按它算；还没量出来时按整个选区。
 // REVIEW R43：每拍只 BitBlt 选区那一块（以前抓全部屏再裁），转像素、算行哈希、找重叠在线程池上做（一次只拼一拍，
 // 上一拍没拼完这一拍就跳过），拼接按条带存（ScrollCanvas）；「完成」等正在拼的那一拍拼完再合成。
+// 选区在开着 HDR 的屏上时（2026-12-08 用户反馈 HDR 过曝）不 BitBlt：一轮里开着一路 HdrCapture，每拍读最新那帧的选区那一块；
+// 它中途不出帧了整轮退回 BitBlt（混着拼亮度对不上）。
 // PLAN-v29 S1（mac issue #57，273253f0 / 00b7b6c2 / fd2dcd42）：帧的右边 16 DIP 不比（浮动滚动条）；拼接说「画面没动」（悬停高亮、光标闪）的
 // 算没动、不报对不上；还没开始滚（滚轮、按下左键、开自动滚动都算开始）也没拼上过时，对不上的那一帧重新当第一帧（被截的程序刚拿回焦点、
 // 失焦压暗、悬停）；对不上时日志记每一步投票的最高票（scroll.lost，只有数，一轮最多 40 条）。
@@ -77,6 +79,9 @@ internal static class ScrollingCapture
     /// <summary>手动滚、画面在动时先截好的下一帧（拼这一帧的同时截）：拼完马上拿它接着拼；没有时是 null。</summary>
     private static byte[]? _prefetched;
 
+    /// <summary>选区所在的屏开着 HDR 时这一轮开着的那一路（Stop 时关）；没开 HDR、退回 BitBlt 后是 null。</summary>
+    private static HdrCapture? _hdr;
+
     /// <summary>自动滚动的速度和校准；手动滚时是 null。</summary>
     private static ScrollPacer? _pacer;
 
@@ -129,6 +134,7 @@ internal static class ScrollingCapture
         _reference = null;
         _band = null;
         _prefetched = null;
+        _hdr = HdrCapture.OpenAt(rect);
         var speed = ScrollPacer.Parse(SettingsService.Current.ScrollCaptureSpeed);
         var scale = Displays.AtPoint(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2).Scale;
         // 手动开始的也建好：面板上 ▶ 能中途转成自动滚动（REVIEW G2，mac toggleAutoScroll）
@@ -338,6 +344,8 @@ internal static class ScrollingCapture
         _reference = null;
         _band = null;
         _prefetched = null;
+        _hdr?.Dispose();
+        _hdr = null;
         _pacer = null;
         _completing = false;
         _onComplete = null;
@@ -368,7 +376,7 @@ internal static class ScrollingCapture
             if (bgra is null)
             {
                 _pacer?.Captured();
-                bgra = ScreenCapture.CaptureRegion(rect);
+                bgra = Grab(rect);
             }
 
             if (bgra is null)
@@ -552,6 +560,24 @@ internal static class ScrollingCapture
     }
 
     /// <summary>手动滚、画面在动、正在拼上一帧时：先把下一帧截好（一次只存一帧）。</summary>
+    /// <summary>抓选区：HDR 屏读开着的那一路，否则（或它不出帧了）BitBlt。</summary>
+    private static byte[]? Grab(PixelBounds rect)
+    {
+        if (_hdr is { } hdr)
+        {
+            if (hdr.Read(rect) is { } pixels)
+            {
+                return pixels;
+            }
+
+            hdr.Dispose();
+            _hdr = null;
+            Log.Warn("scroll.hdr-fallback");
+        }
+
+        return ScreenCapture.CaptureRegion(rect);
+    }
+
     private static void Prefetch()
     {
         if (!Active || _autoScroll || _completing || _work is null || _prefetched is not null || _quietFrames != 0)
@@ -559,7 +585,7 @@ internal static class ScrollingCapture
             return;
         }
 
-        _prefetched = ScreenCapture.CaptureRegion(_rect);
+        _prefetched = Grab(_rect);
         PrefetchCountForProbe++;
     }
 

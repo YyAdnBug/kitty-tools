@@ -130,7 +130,7 @@ internal sealed class ScreenshotSession
             NoticeHost.HideForCapture();
             using (DesktopIcons.HideIfEnabled())
             {
-                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);
+                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor, hdr: true);
             }
         }
         catch (Exception ex)
@@ -737,7 +737,7 @@ internal sealed class ScreenshotSession
             NoticeHost.HideForCapture();
             using (DesktopIcons.HideIfEnabled())
             {
-                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor);
+                screens = ScreenCapture.CaptureAll(SettingsService.Current.ScreenshotCursor, hdr: true);
             }
         }
         catch (Exception ex)

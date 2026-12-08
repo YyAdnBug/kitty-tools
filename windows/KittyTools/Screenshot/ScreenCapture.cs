@@ -1,6 +1,7 @@
 // 冻结帧：按下热键先把每块显示器 BitBlt 成 32 位 BGRA（物理像素、自上而下），
 // 之后框选、裁剪、放大镜都只读这一帧，不会出现「框完再截」时画面已经变了。
-// 受保护内容（DRM）截出来是黑的；HDR 按 SDR，见 PLAN §9.1 的 ponytail。
+// 受保护内容（DRM）截出来是黑的。开着 HDR 的屏不用 BitBlt（它把按 HDR 画的内容——HDR 视频、浏览器里的 HDR 图、游戏——
+// 不除 SDR 白直接截断，一片过曝，2026-12-08 用户反馈）：走 HdrCapture（WGC 抓浮点帧、按那块屏的 SDR 白换回 sRGB），抓不到才退回 BitBlt。
 // 带上鼠标指针（PLAN-v11 F5，mac X8，设置 › 截图，默认关）：按快捷键那一刻的指针，BitBlt 完画进鼠标所在那块屏的冻结帧
 // （GetCursorInfo + DrawIconEx，指针藏着时不画）。
 using System.Runtime.InteropServices;
@@ -80,7 +81,11 @@ internal sealed class FrozenScreen
 
 internal static unsafe partial class ScreenCapture
 {
-    public static List<FrozenScreen> CaptureAll(bool withCursor = false)
+    /// <summary>
+    /// 每块屏截一张冻结帧。<paramref name="hdr"/>：开着 HDR 的屏走 HdrCapture（截图用；每块 HDR 屏要开一路 WGC，几十毫秒，
+    /// 所以每 33 ms 抓一次的 GDI 录屏不开它）。
+    /// </summary>
+    public static List<FrozenScreen> CaptureAll(bool withCursor = false, bool hdr = false)
     {
         var cursor = withCursor ? CurrentCursor() : null;
         var monitors = new List<IntPtr>();
@@ -104,7 +109,7 @@ internal static unsafe partial class ScreenCapture
             GetDpiForMonitor(monitor, 0, ref dpiX, ref dpiY);
             var bounds = new PixelBounds(
                 info.rcMonitor.Left, info.rcMonitor.Top, info.rcMonitor.Right, info.rcMonitor.Bottom);
-            var bgra = Capture(bounds, cursor);
+            var bgra = (hdr ? CaptureHdr(monitor, bounds, withCursor) : null) ?? Capture(bounds, cursor);
             if (bgra is null)
             {
                 continue;
@@ -123,6 +128,22 @@ internal static unsafe partial class ScreenCapture
     }
 
     private static List<IntPtr>? _collected;
+
+    /// <summary>
+    /// 开着 HDR 的屏（HdrCapture）：指针由 WGC 自己画（withCursor）。没开 HDR、抓不到返回 null。
+    /// 关那一路（放帧池、D3D 设备）要十几毫秒，放到线程池上做，不挡着遮罩出来。
+    /// </summary>
+    private static byte[]? CaptureHdr(IntPtr monitor, PixelBounds bounds, bool withCursor)
+    {
+        if (HdrCapture.Open(monitor, bounds, withCursor) is not { } hdr)
+        {
+            return null;
+        }
+
+        var pixels = hdr.Read(bounds);
+        _ = Task.Run(hdr.Dispose);
+        return pixels;
+    }
 
     /// <summary>每块显示器的整块范围（物理像素，含任务栏）和缩放，按左上排（状态屏每屏一张面板）。不抓屏。</summary>
     public static List<(PixelBounds Bounds, double Scale)> Monitors()

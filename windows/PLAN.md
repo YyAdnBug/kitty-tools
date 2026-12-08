@@ -363,7 +363,7 @@ mac 的「刘海岛」在 Windows 上的样子。
 
 - **先截后选**（mac §8）：按下热键先把每块显示器截成冻结帧，再盖上遮罩；之后的框选、裁剪只读这一帧，不许改成「框完再截」（别的程序靠失焦关闭的菜单会先消失）。
   - 截屏用 GDI `BitBlt`，每块屏一张，物理像素。进程是 Per-Monitor V2（WinUI 默认），坐标都按物理像素算。
-  - ponytail：受保护的内容截出来是黑的，HDR 屏的颜色按 SDR；要处理时换 Windows.Graphics.Capture。
+  - ponytail：受保护的内容截出来是黑的。开着 HDR 的屏（2026-12-08 用户反馈过曝）改用 Windows.Graphics.Capture 抓 16 位浮点帧、按那块屏的 SDR 白换回 sRGB（`Screenshot/HdrCapture.cs` + Core `HdrToneMap`），抓不到才 BitBlt。
 - **遮罩**：每块屏一个 WinUI 窗口：
   - 无边框、无标题栏、置顶、不进任务栏和 Alt+Tab，尺寸就是这块屏的物理像素；
   - **设 `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_DONOTROUND`**，不然四个角是圆的，会露出活的桌面；
