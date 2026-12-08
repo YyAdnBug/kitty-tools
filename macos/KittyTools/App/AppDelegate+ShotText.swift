@@ -13,8 +13,14 @@ extension AppDelegate {
     guard let recognized = await recognizeForTranslation(image) else { return }
     await untilCaptureEnds()
     coordinator.translate(recognized.text)
-    if let frame, Feature.screenshot.isOn {
-      coordinator.overlayShot = .init(image: image, frame: frame)
+    // 画进新的位图再留着：⌥S 交来的是 cropping 的结果，会拖住整屏冻结帧（5K 屏几十 MB），浮窗开着就一直不放
+    // （ponytail：每次 ⌥S 交给浮窗都拷一份选区，主线程上；整屏那么大的选区约几十毫秒，嫌慢再挪到 @concurrent）
+    let size = CGSize(width: image.width, height: image.height)
+    if let frame, Feature.screenshot.isOn,
+      let copy = Annotation.render(
+        [], over: image, pixelRect: CGRect(origin: .zero, size: size), viewSize: size)
+    {
+      coordinator.overlayShot = .init(image: copy, frame: frame)
     }
     presentTranslate()
   }
@@ -22,46 +28,64 @@ extension AppDelegate {
   /// 翻译浮窗上的「盖回原图」（2026-12-08 可发现性 H1：#74 的人在浮窗里找不到这个）：用截图翻译交过来的那张图走盖回的
   /// 同一套（overlayTranslate），钉在框选的原处。岛上「以后都这样」才打开设置里的开关，不替人改设置
   func overlayInPlace(_ shot: TranslateCoordinator.OverlayShot) {
+    // 浮窗开着时关掉了截图（钉图归它）：钉不上，别白翻一遍
+    guard Feature.screenshot.isOn else { return NSSound.beep() }
     translatePanel.dismiss()
     Task {
       let pixelsPerPoint = CGFloat(shot.image.width) / max(shot.frame.width, 1)
+      // 原文在浮窗那一次已经记过历史（开着「复制识别出的原文」时也写过剪贴板）：这次不再记、不再写
       let outcome = await island.showIfSlow("正在盖回原图…", symbol: "photo.on.rectangle.angled") {
-        await overlayTranslate(shot.image, pixelsPerPoint: pixelsPerPoint)
+        await overlayTranslate(shot.image, pixelsPerPoint: pixelsPerPoint, records: false)
       }
+      // 合成要几秒：这期间又开始了截图，等框选收了再钉（同 translateInPanel）
+      await untilCaptureEnds()
+      // 识字、翻译、合成没成的原因 overlayTranslate 自己在岛上说过；它不说的只有「一段都放不下」
       guard let image = outcome.image else {
-        let reason = outcome.message ?? String(localized: "合成失败")
-        island.show("没盖回去", detail: "\(reason)", tone: .warning)
+        if !outcome.leftovers.isEmpty {
+          island.show(
+            "没盖回去", detail: "\(outcome.leftovers.count) 段都放不下", tone: .warning)
+        }
         return
       }
       pins.pin(image, frame: shot.frame)
-      let always = Island.Action("以后都这样") {
-        UserDefaults.standard.set(true, forKey: Prefs.translateScreenshotOverlay)
-      }
       // 放不下的段（Outcome.leftovers）没盖上：截图页里列在译文卡片上，钉图没有那张卡，只说一声
       let detail: LocalizedStringResource =
         outcome.leftovers.isEmpty
         ? "钉在框选的原处" : "有 \(outcome.leftovers.count) 段放不下，没盖上"
-      island.show("已盖回原图", detail: detail, actions: [always])
+      // 设置里已经是「盖回原图」（比如刚在「⋯」里勾上）就不再问
+      let defaults = UserDefaults.standard
+      let always = Island.Action("以后都这样") {
+        defaults.set(true, forKey: Prefs.translateScreenshotOverlay)
+      }
+      let asks = !defaults.bool(forKey: Prefs.translateScreenshotOverlay)
+      island.show("已盖回原图", detail: detail, actions: asks ? [always] : [])
     }
   }
 
   /// 就地翻译（截图工具栏「翻译」用）：识别 + 逐段翻译 + 覆盖渲染，交回贴了译文的图和放不下的段。
   /// pixelsPerPoint 是选区图每点几个像素（字号下限按点算）。
   /// 失败时消息交回遮罩上的提示，岛上另外说一遍（收起遮罩后也能看到原因）
-  func overlayTranslate(_ image: CGImage, pixelsPerPoint: CGFloat) async
+  /// records：原文记不记进剪贴板历史（浮窗上的「盖回原图」传 false：浮窗那一次记过了）
+  func overlayTranslate(_ image: CGImage, pixelsPerPoint: CGFloat, records: Bool = true) async
     -> ScreenshotOverlay.Outcome
   {
     // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）
-    guard let recognized = await recognizeForTranslation(image, droppingIcons: true) else {
+    guard
+      let recognized = await recognizeForTranslation(image, droppingIcons: true, records: records)
+    else {
       return .init(message: String(localized: "识别失败"))
     }
     let segments = await ScreenshotOverlay.prepareSegments(of: recognized.lines, in: image)
-    guard !segments.isEmpty else { return .init(message: String(localized: "没有识别到文字")) }
+    guard !segments.isEmpty else {
+      island.show("没有识别到文字", detail: "可以把选区框大一些再试", tone: .warning)
+      return .init(message: String(localized: "没有识别到文字"))
+    }
     do {
       let translations = try await translateSegments(segments, source: recognized.text)
       var composed = await ScreenshotOverlay.render(
         image, segments: segments, translations: translations, pixelsPerPoint: pixelsPerPoint)
       guard composed.image != nil || !composed.leftovers.isEmpty else {
+        island.show("合成失败", tone: .error)
         return .init(message: String(localized: "合成失败"))
       }
       // 卡片的「拷贝译文」拷全部翻了的段（纯符号、本来就是目标语言的段没翻，不算）
@@ -81,8 +105,10 @@ extension AppDelegate {
   }
 
   /// 截图翻译和钉图的翻译共用的那一半：识别 + 原文记进剪贴板历史（设置 › 翻译 开着「截图翻译时复制识别出的原文」
-  /// 时同时写进剪贴板）。返回 nil 时岛上已经说过原因
-  private func recognizeForTranslation(_ image: CGImage, droppingIcons: Bool = false) async
+  /// 时同时写进剪贴板）。返回 nil 时岛上已经说过原因。records 是 false 时不记、不写（同一块图第二次识，浮窗上的「盖回原图」）
+  private func recognizeForTranslation(
+    _ image: CGImage, droppingIcons: Bool = false, records: Bool = true
+  ) async
     -> (lines: [OCR.Line], text: String)?
   {
     guard
@@ -104,10 +130,12 @@ extension AppDelegate {
     island.dismiss(ifShowing: Self.preparingTitle)
     let text = OCR.text(lines, joined: true, separator: "\n\n")
     // 默认不写剪贴板、只记进历史（同一个入口：过敏感文本过滤、已有同文只挪到最前）；开了就当复制一次（写剪贴板 + 记历史）
-    if UserDefaults.standard.bool(forKey: Prefs.translateCopyRecognized) {
-      Paster.write(string: text, record: true)
-    } else {
-      Paster.recordText?(text)
+    if records {
+      if UserDefaults.standard.bool(forKey: Prefs.translateCopyRecognized) {
+        Paster.write(string: text, record: true)
+      } else {
+        Paster.recordText?(text)
+      }
     }
     return (lines, text)
   }
