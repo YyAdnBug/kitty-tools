@@ -5,7 +5,8 @@ import SwiftUI
 
 extension AppDelegate {
   /// 菜单栏「保持唤醒」一项带子菜单（第一个插件，拍板 B2）：开着时项名后面写还剩多久，子菜单第一项「停止保持唤醒」；
-  /// 没开时「开始（无限期）」（带全局快捷键）和几档时长；定时的时段里另有一行灰字写到几点；最后「保持唤醒设置…」
+  /// 没开时「开始（无限期）」（带全局快捷键）和几档时长；定时的时段里另有一行灰字写到几点，因为名单里的 App 开着时写「「Xcode」开着」
+  /// （第七轮体检 N7）；最后「保持唤醒设置…」
   private func addKeepAwakeMenu(to menu: NSMenu, isNew: Bool) {
     let family = HotKeyAction.keepAwake
     let color = NSColor(family.color)
@@ -23,8 +24,10 @@ extension AppDelegate {
         modifiers: hotKey?.modifierFlags ?? []
       ) { [unowned self] in keepAwake.end() }
     } else {
-      if keepAwake.inSchedule {
-        let line = submenu.addAction("\(keepAwake.status())", symbol: "clock", color: color) {}
+      if keepAwake.inSchedule || keepAwake.byApp != nil {
+        let line = submenu.addAction(
+          "\(keepAwake.status())", symbol: keepAwake.inSchedule ? "clock" : "app", color: color
+        ) {}
         line.isEnabled = false
         submenu.addItem(.separator())
       }

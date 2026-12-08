@@ -1,7 +1,8 @@
 // 刘海岛的几声提示音（2026-11-17，照 Alcove：拍板页 7XAhtx3TEY8AJkJyiHcVE2 B、C8、C9）：整点报时、日程开始时、睡眠模式打开时。
 // 都是系统自带的提示音，设置 › 刘海岛 里各一个开关、默认关。正在录屏 / 录音时都不响（不然录进去）；开着专注模式时只有
 // 睡眠那一声响（整点、日程那两声算打扰）；锁着屏、会话切到了别的用户时（人不在跟前）整点、日程那两声也不响（第七轮体检 U4，
-// InputBlock.isSessionAway），睡眠那一声照响（定时的睡眠模式常在锁着屏时打开，它本来就是要提醒的）。
+// InputBlock.isSessionAway），睡眠那一声照响（定时的睡眠模式常在锁着屏时打开，它本来就是要提醒的）。正在开会（别的 App 开着音频
+// 输入，ReminderFocus.inCall，第七轮体检 N6；不看提醒页那个开关）同专注模式：整点、日程那两声不响。
 // 整点报时（HourlyChime）：一个任务睡到下一个整点，到点响一声；电脑睡着过了整点的（醒来时晚了 1 分钟以上）不补。
 // ponytail: 睡着的时候改了系统时间、换了时区，那一次照原来算的时刻响（下一个整点就对了）；要准就接 NSSystemClockDidChange。
 
@@ -18,9 +19,10 @@ enum Chime {
   /// 正在录屏 / 录音（AppDelegate 给）
   static var isRecording: () -> Bool = { false }
 
-  /// 响一声：录着时不响；开着专注模式时只有 duringFocus 的响；锁着屏、会话切走时只有睡眠那一声响
+  /// 响一声：录着时不响；开着专注模式、正在开会时只有 duringFocus 的响；锁着屏、会话切走时只有睡眠那一声响
   static func play(_ sound: Sound, duringFocus: Bool = false) {
-    guard !isRecording(), duringFocus || SystemFocus.shared.current == nil,
+    guard !isRecording(),
+      duringFocus || (SystemFocus.shared.current == nil && !ReminderFocus.shared.inCall),
       sound == .sleep || !InputBlock.isSessionAway
     else { return }
     NSSound(named: sound.rawValue)?.play()

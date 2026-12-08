@@ -6973,6 +6973,23 @@
         }
       }
     },
+    "search.island.eventAlert" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "event,meeting,glow,full screen,join meeting"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日程,会议,边框,全屏,加入会议"
+          }
+        }
+      }
+    },
     "search.island.eventChime" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -7445,6 +7462,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "歌名"
+          }
+        }
+      }
+    },
+    "search.keepAwake.apps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app,application,automatic,open,running"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App,应用,自动,开着"
           }
         }
       }
@@ -8432,6 +8466,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "立即开始,控制条"
+          }
+        }
+      }
+    },
+    "search.reminders.calls" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meeting,call,microphone,do not disturb"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "开会,通话,会议,麦克风,勿扰"
           }
         }
       }
@@ -11021,6 +11072,16 @@
         }
       }
     },
+    "「%@」开着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is open"
+          }
+        }
+      }
+    },
     "「%@」开着安全输入，⌥ 快捷键暂时不响应" : {
       "localizations" : {
         "en" : {
@@ -11053,6 +11114,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "「%1$@」开着安全输入，这会儿哪里都不展开：%2$@。"
+          }
+        }
+      }
+    },
+    "「%@」开着，接着保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is open, Keep Awake stays on"
           }
         }
       }
@@ -11305,6 +11376,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” is still running"
+          }
+        }
+      }
+    },
+    "「%@」退出了，不再保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” quit; Keep Awake is off"
           }
         }
       }
@@ -16542,6 +16623,16 @@
         }
       }
     },
+    "列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台 Mac，不同步。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake stays on while any app in the list is open; when they all quit, your Mac sleeps as usual. Whether the display stays on follows “Display stays on” above. The list belongs to this Mac and doesn’t sync."
+          }
+        }
+      }
+    },
     "列表里直接显示图片" : {
       "localizations" : {
         "en" : {
@@ -17042,6 +17133,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While another app is taking a password, ⌥-only shortcuts still work with ⌃ added"
+          }
+        }
+      }
+    },
+    "别的 App 正在用麦克风时，到点的提醒照上面这一档出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When another app is using the microphone, due reminders follow the option above"
           }
         }
       }
@@ -25833,6 +25934,34 @@
         }
       }
     },
+    "已开始：%@ 等 %lld 个" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已开始：%1$@ 等 %2$lld 个"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Started: %1$@ (%2$lld event)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Started: %1$@ (%2$lld events)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已强制结束 %@（PID %@）" : {
       "localizations" : {
         "en" : {
@@ -27675,6 +27804,16 @@
         }
       }
     },
+    "开会、通话时也算专注模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treat calls as Focus"
+          }
+        }
+      }
+    },
     "开关蓝牙；没有它这个插件什么都不做" : {
       "localizations" : {
         "en" : {
@@ -27931,12 +28070,12 @@
         }
       }
     },
-    "开着时让系统别睡；没开时什么都不跑" : {
+    "开着时让系统别睡；设了 App 时另看正在运行的 App，没开时别的什么都不跑" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prevents sleep while on; runs nothing while off"
+            "value" : "Prevents sleep while on; with apps set, also watches which apps are running; otherwise runs nothing while off"
           }
         }
       }
@@ -31860,12 +31999,12 @@
         }
       }
     },
-    "按时段自动开，比如工作日 9:00–18:00" : {
+    "按时段自动开，比如工作日 9:00–18:00；也能在指定的 App 开着时自动开" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns on automatically on a schedule, such as Weekdays 9:00–18:00"
+            "value" : "Turns on automatically on a schedule, such as Weekdays 9:00–18:00, or while chosen apps are open"
           }
         }
       }
@@ -35324,6 +35463,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Event icons use their calendar’s color"
+          }
+        }
+      }
+    },
+    "日程开始时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When an event starts"
           }
         }
       }
@@ -39082,12 +39231,12 @@
         }
       }
     },
-    "每到整点响一声轻的；开着专注模式、录屏或录音时不响" : {
+    "每到整点响一声轻的；开着专注模式、开会、录屏或录音时不响" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A soft sound on the hour; not during a Focus or while screen or audio recording"
+            "value" : "A soft sound on the hour; not during a Focus, a call, or while screen or audio recording"
           }
         }
       }
@@ -43124,6 +43273,36 @@
         }
       }
     },
+    "现在：正在开会，到点的提醒不出声" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: on a call, due reminders are silent"
+          }
+        }
+      }
+    },
+    "现在：正在开会，到点的提醒只挂在刘海上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: on a call, due reminders only show on the Notch"
+          }
+        }
+      }
+    },
+    "现在：正在开会，到点的提醒等开完再响" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: on a call, due reminders wait until it ends"
+          }
+        }
+      }
+    },
     "现有的「启动器」是搜索框，和启动台是两个东西：名字、设置、快捷键都分开。" : {
       "localizations" : {
         "en" : {
@@ -44134,12 +44313,12 @@
         }
       }
     },
-    "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
+    "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches for the pointer resting on the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
+            "value" : "Watches for the pointer resting on the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
           }
         }
       }
@@ -45175,12 +45354,12 @@
         }
       }
     },
-    "等着下一条提醒；一条都没有时什么都不跑" : {
+    "等着下一条提醒；开会时算专注模式的话，有开着的提醒时另看别的 App 有没有在用麦克风（不听声音）；一条都没有时什么都不跑" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waits for the next reminder; nothing runs when there are none"
+            "value" : "Waits for the next reminder; with “Treat calls as Focus” on and reminders turned on, also checks whether another app is using the microphone (without listening); nothing runs when there are none"
           }
         }
       }
@@ -50125,6 +50304,16 @@
         }
       }
     },
+    "边框、全屏上能直接加入会议；开着专注模式、开会、录屏时照常" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glow and Full Screen let you join the meeting; falls back to Normal during a Focus, a call, or recording"
+          }
+        }
+      }
+    },
     "边缘滑动" : {
       "localizations" : {
         "en" : {
@@ -50631,6 +50820,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No saved translations yet"
+          }
+        }
+      }
+    },
+    "还没有添加 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps added"
           }
         }
       }
@@ -51331,6 +51530,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This key is used elsewhere in screenshots (Esc, ↩, ⌫, Tab, Space, arrow keys, ⌘D, zoom). Choose another."
+          }
+        }
+      }
+    },
+    "这些 App 开着时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While These Apps Are Open"
           }
         }
       }
@@ -52135,6 +52344,16 @@
         }
       }
     },
+    "退出它之后电脑照常睡" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac sleeps as usual after it quits"
+          }
+        }
+      }
+    },
     "退出密码" : {
       "localizations" : {
         "en" : {
@@ -52691,6 +52910,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While a chosen app is in front, the wheel scrolls the way the system does"
+          }
+        }
+      }
+    },
+    "选择的 App 开着时保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake stays on while the chosen apps are open"
           }
         }
       }

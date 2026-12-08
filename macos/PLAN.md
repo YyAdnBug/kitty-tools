@@ -3448,6 +3448,53 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   改分辨率、修剪之后接着转 GIF / 压缩（要的话对修剪版再点）。
   ponytail：修剪条的两头在系统的 `AVPlayerView` 里，它画什么、快捷键是什么由系统定，不另做自己的修剪条；要剪中间、多段就得自己
   画时间轴（`AVMutableComposition` 拼），等有人要再做。
+- **N6 日程开始时像提醒那样出 + 开会时提醒降级**（对标 Alcove、boring.notch 的日程；产品体检 N8、第五轮 N7 选了以后）：
+  设置 › 刘海岛 › 日程与月历「提前多久显示」下面一个选单「日程开始时：照常 / 边框 / 全屏」（`Prefs.islandEventAlert`，注册默认值
+  normal，跟着导出和同步——它不跟授权走，`islandNextEvent` 本身照旧不注册；认不出的值当照常（`StartAlert(defaults)`），选单也显示照常）。
+  照常 = 原来的样子（刘海上「已开始」挂 5 分钟）；边框 / 全屏借提醒的 `ReminderGlow` / `ReminderScreen`，`NextEvent` 自己一份实例：
+  边框 = 四边的光 + `Island.pin` 挂一张卡（「知道了」主按钮在最右、有会议链接时「加入会议」；×、双指上滑同知道了），全屏 = 每块屏一张卡
+  （`Content.snoozes` 空着时「稍后」那一组连字一起不画，`joins` 时多一颗 HUD 胶囊「加入会议」在「知道了」左边；↩ / Esc 仍是知道了，
+  加入会议只能点——它会拉起会议 App、开麦，同第五轮 E4），会议链接照旧只认 `meetingHosts` 白名单里的 https。
+  开始的那一刻（`refresh` 里 `isStarting`，响一声和出卡共用一个 `begun`，按 `occurrence`「编号@开始时刻」认）每一次只出一回。
+  **卡的去留不跟刘海上挂哪一条走**（评审 3：挨着开的两个会，前一个开始时刘海上已经让给了后一个）：到它自己的 min(开始 + 5 分钟, 结束)
+  收（`alertEnds`，计时任务也排到那一刻），下一个会开始时换成下一张；同一刻开始的几个会出一张（`startingTogether`），标题「已开始：A 等 N 个」、
+  会议链接取第一个有的。已拒绝 / 取消的不出（「显示已拒绝的日程」开着时它们也会挂上刘海，评审 5）。关掉下一个日程、插件移除（stop）也收；
+  接上 / 拔掉显示器按现在的屏重摆。**降级**（`NextEvent.startAlert`，纯函数）：专注模式开着（`SystemFocus.current`）、正在开会
+  （`ReminderFocus.inCall`）、正在录屏录音（会录进去，同提醒 C11）、状态屏开着、锁着屏 / 会话切走一律照常——**不看提醒那一档、也不看
+  提醒页「开会、通话时也算专注模式」的开关**（评审 8：只添加刘海岛的人关不掉；开会共享屏幕时全屏卡不会被共享出去）。选了边框 / 全屏时
+  系统专注模式的日志也要读（`SystemFocus.apply` 的 `wanted`）。
+  **刘海上「挂着」的位置和提醒共用**（评审 1）：`Island.pin` 带 `owner`（`ReminderCenter.pinOwner` / `NextEvent.pinOwner`），`unpin(owner:)`
+  只收自己挂的，`pinOwner` 看现在是谁的；别人挂上来顶掉时叫前一个的 `onDisplaced`。提醒已经挂着时日程的边框那一档照常（不顶掉提醒；
+  全屏不挂卡，照出），提醒后挂上来照旧顶掉日程的卡（提醒更要紧），日程的边框跟着收。提醒和日程的全屏同时出时，收掉后出的那组把 key
+  交给还出着的另一组（`ReminderScreen.showing`，评审 9），↩ / Esc 接着管用。ponytail：出卡后才开始的录屏、状态屏不收它（同提醒已有的）。
+  **开会**（`ReminderFocus.inCall`）= 别的 App 开着音频输入：macOS 14 起的 CoreAudio 进程对象（`kAudioHardwarePropertyProcessObjectList`、
+  每个进程的 `kAudioProcessPropertyIsRunningInput` / `PID` / `BundleID`；只读属性，不开麦克风、不读声音、不要授权）。**按进程看、不按设备看**
+  （评审 2：USB 耳麦、扩展坞、显示器这类输入输出合一的设备放音乐时设备也在跑；会议 App 用的不是默认麦克风时设备那条又漏掉）。不算的
+  （`InputDevice.othersUsing`，纯函数）：本 App 自己（按 pid：录屏开着麦克风、录音、边录边转）、
+  `com.apple.CoreSpeech`（「嘿 Siri」一直开着输入，评审在本机实测）、`com.apple.accessibility.heard`（声音识别，没实测）、
+  `com.apple.replayd`（系统录屏服务，没实测：本 App 用 ScreenCaptureKit 录屏开麦克风时开输入的可能是它）；2026-12-08 本机没开会时 31 个
+  进程对象全是 0；没有 bundle id 的进程照算（FaceTime 这类系统通话开麦克风的可能是系统守护进程，没实测）。读和监听在 `Shell/OutputVolume.swift` 末尾（`InputDevice` 读、`InputWatch` 挂系统对象「进程列表」和每个进程「开没开输入」
+  的属性监听，都投在主队列；列表一变旧的摘干净、按新列表重挂；空闲 0 CPU，不轮询）。**用得上才盯**（`ReminderFocus.watchesCalls`，评审 7：
+  盯着就是常驻一个 CoreAudio 客户端，约 1.8 MB、两条线程）：开关开着且有开着的提醒、整点报时开着、日程的提示音开着、日程开始时不是照常，
+  有一样才盯（`settingChanged`，启动时和偏好每次变化时调；盯没盯着没变时不读 CoreAudio）。**去抖**（`CallDebounce`，评审 6）：变成在开会
+  当场算，变回没开会要连着 25 秒都没人开输入才算（会议 App 静音时松开麦克风、换设备、听写来回翻，压着的提醒不在通话中途弹出来响）。
+  **提醒**：设置 › 提醒「专注模式」一节「开会、通话时也算专注模式」（`Prefs.remindersDuringCalls`，默认开，跟着导出、同步；只管提醒）开着时，
+  `ReminderFocus.effective(…, inCall:)` 另按「专注模式开着时」那一档，和专注模式 / 滤镜叠在一起取更安静的那一档（照常 < 挂图标 < 先不提醒；
+  滤镜说「照常」的模式开着时开会，照样按设置降）——提醒那边一行不用改：压着、挂耳朵、没添加刘海岛时照弹不出声、开完会合成一条弹一次
+  响一声（B5），全是专注模式原来的路。整点报时、日程的提示音在开会时不响（`Chime.play`，同专注模式，不看那个开关；睡眠那一声照旧）。
+  设置页「现在：」那一行没开专注模式、开着开关、正在开会时写「现在：正在开会，…」。
+- **N7 保持唤醒：指定的 App 开着时自动开**（对标那类工具的「App 开着时」触发器；第五轮 N9 选了以后）：设置 › 保持唤醒 在「定时」
+  下面加一组「这些 App 开着时」：一张 App 名单（同平滑滚动「在这些 App 里停用」的样子：`AppListRow` 一行一个图标 + 名字、「＋」里
+  「正在运行的 App ▸」和「选择 App…」（`NSOpenPanel` 指到 /Applications、存 bundle id）、「−」和 ⌫ 删；本 App 自己加不进去），
+  `Prefs.keepAwakeApps`（字符串数组，注册默认值空数组：跟着导出；**进 `SettingsSync.localKeys` 不同步**，装了哪些 App 每台不同，同定时）。
+  执行在 `KeepAwake.evaluate`：**KVO 盯 `NSWorkspace.runningApplications`**（一个观察者；它只在主线程的 run loop 里变，回调就在主线程；不轮询。
+  不用 App 打开 / 退出的通知：后台 App、菜单栏 App（LSUIElement）不发，评审 4；退出那一刻 App 也已经不在列表里了），名单空着、也没因为
+  App 醒着时列表变了什么都不做，启动、偏好变了时看一遍。名单里正开着的按名单的顺序取第一个（`KeepAwakePlan.trigger`，纯函数，bundle id
+  不分大小写，本 App 自己不算），记在 `KeepAwake.byApp`（名字，变了才写），`isActive` = 手动 || 定时 || App，任何一个要开就开，屏幕熄不熄
+  照「屏幕也不熄」。状态那句手动 > 定时 > App（「「Xcode」开着」）：菜单栏「保持唤醒 · 「Xcode」开着」、子菜单里一行灰字（同定时那一行）、
+  设置页「现在」；手动那段停了 / 到点时岛上的说明是「「Xcode」开着，接着保持唤醒」。开始 / 结束在岛上说一声（「保持唤醒 · 「Xcode」开着」
+  「「Xcode」退出了，不再保持唤醒」），同进出时段：手动开着、在时段里时本来就醒着不说，改名单引起的不说；在 App 开着时进出时段也不说。
+  不上刘海的耳朵（同定时）。主界面那一格只跟手动的那一段（同定时，没改）。插件移除 = `stop()`，观察者跟着撤。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 

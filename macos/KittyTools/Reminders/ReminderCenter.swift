@@ -161,7 +161,7 @@ import AppKit
     idlePoll = nil
     for (center, token) in observers { center.removeObserver(token) }
     observers = []
-    if !firing.isEmpty || !missed.isEmpty { island?.unpin() }
+    if !firing.isEmpty || !missed.isEmpty { island?.unpin(owner: Self.pinOwner) }
     island?.endActivity(Self.islandActivity)
     island?.endActivity(Self.heldActivity)
     ReminderFocus.shared.onChange = nil
@@ -322,6 +322,10 @@ import AppKit
   }
 
   // MARK: 倒数（刘海岛扩展 C2）
+
+  /// 刘海上「挂着」的那个位置上提醒的名字（Island.pin 的 owner）：日程开始时的卡也挂在那，各收各的（第七轮体检 N6 评审）；
+  /// 提醒更要紧，照旧能顶掉日程的卡，日程那边看到提醒挂着就不挂
+  static let pinOwner = "reminders"
 
   /// 刘海岛上提醒倒数那个活动的编号
   static let islandActivity = "reminder-countdown"
@@ -518,14 +522,14 @@ import AppKit
     let lost = missed.compactMap { id in list.first { $0.id == id } }
     guard let notice = Self.notice(fired: fired, missed: lost) else {
       hideSurfaces()
-      island?.unpin()
+      island?.unpin(owner: Self.pinOwner)
       return
     }
     // 只剩错过的（到点的被关掉、改了时间）：方式和催促都回到初始，下一条到点不会沿用刚才的边框 / 全屏
     if fired.isEmpty { hideSurfaces() }
     if !fired.isEmpty, mode == .full {
       glow.dismiss()
-      island?.unpin()
+      island?.unpin(owner: Self.pinOwner)
       screen.show(
         .init(
           title: notice.title, detail: notice.detail,
@@ -542,9 +546,10 @@ import AppKit
     if !fired.isEmpty {
       actions.append(Island.Action("稍后 \(snoozeMinutes) 分钟") { [weak self] in self?.snooze() })
     }
-    island?.pin(notice.title, detail: notice.detail, symbol: "alarm.fill", actions: actions) {
-      [weak self] in self?.acknowledge()
-    }
+    island?.pin(
+      notice.title, detail: notice.detail, symbol: "alarm.fill", actions: actions,
+      owner: Self.pinOwner
+    ) { [weak self] in self?.acknowledge() }
   }
 
   private func hideSurfaces() {
@@ -730,7 +735,7 @@ import AppKit
     // 还有没处理的（进状态屏只处理了那一批）就照样摆着，都处理了才全收
     if firing.isEmpty, missed.isEmpty {
       hideSurfaces()
-      island?.unpin()
+      island?.unpin(owner: Self.pinOwner)
     } else {
       present()
     }

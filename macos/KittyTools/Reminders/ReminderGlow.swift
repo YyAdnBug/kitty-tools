@@ -7,6 +7,7 @@
 // 颜色是这一刻的强调色（Style.brand，按窗口的外观取一次：图层创建时取，Whisker §3）。
 // 接上 / 拔掉显示器、合上盖子时按现在的屏重摆（screensChanged，第五轮体检 E13）：已有的窄窗口挪过去（呼吸不断），
 // 新的屏补四条，没了的屏收掉。补的那几条排在已有的那几条后面（同一层里，岛是后出来的、在它们上面）：拿到最前的话会盖住岛。
+// 日程开始时的边框（第七轮体检 N6）是 NextEvent 自己的一份实例，样子一样。
 
 import AppKit
 import SwiftUI
@@ -85,6 +86,14 @@ import SwiftUI
     }
   }
 
+  /// 一条边上的那层渐变（屏外截图自检也拿它摆出四条边，第七轮体检 N6）
+  static func gradient(_ edge: Edge, color: CGColor) -> CAGradientLayer {
+    let gradient = CAGradientLayer()
+    gradient.colors = [color.copy(alpha: 0.85) ?? color, color.copy(alpha: 0) ?? color]
+    (gradient.startPoint, gradient.endPoint) = edge.points
+    return gradient
+  }
+
   private static func strip(_ edge: Edge, on screen: CGRect) -> NSPanel {
     let panel = NSPanel(
       contentRect: edge.frame(in: screen, depth: depth),
@@ -102,13 +111,11 @@ import SwiftUI
     panel.animationBehavior = .none
     panel.setAccessibilityElement(false)
 
-    let gradient = CAGradientLayer()
     var color = CGColor.clear
     panel.effectiveAppearance.performAsCurrentDrawingAppearance {
       color = NSColor(Style.brand).cgColor
     }
-    gradient.colors = [color.copy(alpha: 0.85) ?? color, color.copy(alpha: 0) ?? color]
-    (gradient.startPoint, gradient.endPoint) = edge.points
+    let gradient = Self.gradient(edge, color: color)
     let view = NSView()
     view.layer = gradient
     view.wantsLayer = true

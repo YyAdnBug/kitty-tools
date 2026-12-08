@@ -2188,6 +2188,174 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 第七轮体检 N6「日程到点像提醒那样出」：设置 › 刘海岛 › 日程与月历（「日程开始时」选单，浅深）、设置 › 提醒「开会、通话时
+  /// 也算专注模式」、开始时的全屏卡（有 / 没有会议链接）、刘海上挂着的卡、边框（屏外拍不到图层窗口：拿 ReminderGlow 同一份渐变
+  /// 摆在一张假桌面上，刘海上那张卡贴在顶上中间，浅深各一张）。日程是假数据，不碰 EventKit；偏好用临时域。几秒，图以 event-alert- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/eventAlerts()'
+  @Test(.enabled(if: directory != nil)) func eventAlerts() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-event-alert-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Prefs.islandNextEvent)
+    prefs.set(true, forKey: Prefs.islandEventChime)
+    prefs.set(NextEvent.StartAlert.full.rawValue, forKey: Prefs.islandEventAlert)
+    let navigation = SettingsNavigation(defaults: nil)
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack { IslandCalendarPage(calendarAccess: true) }
+          .environment(navigation).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 900), dark: dark,
+        to: "\(out)/event-alert-settings-island\(dark ? "-dark" : "").png")
+    }
+    // 设置 › 提醒：「专注模式」一节里的新开关（列表空着，一节就在上面）
+    navigation.page = .reminders
+    for dark in [false, true] {
+      try snapshot(
+        SettingsRoot(navigation: navigation) { _ in
+          AnyView(RemindersTab(fixed: [], now: .now, plugins: [.reminders, .island]))
+        } onboarding: {
+          AnyView(EmptyView())
+        }, size: NSSize(width: 780, height: 820), dark: dark,
+        to: "\(out)/event-alert-settings-reminders\(dark ? "-dark" : "").png")
+    }
+    // 假日程：14:30–15:00、会议室 A、备注里有 Zoom 链接
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    let start = calendar.date(
+      from: DateComponents(year: 2026, month: 12, day: 8, hour: 14, minute: 30))!
+    let event = NextEvent.Entry(
+      id: "weekly", title: InterfaceLanguage.isEnglish ? "Product Sync" : "产品周会", start: start,
+      end: start.addingTimeInterval(1800),
+      location: InterfaceLanguage.isEnglish ? "Room A" : "会议室 A",
+      notes: "https://zoom.us/j/123456789")
+    let title = NextEvent.startedTitle(event)
+    let detail = NextEvent.detail(event)
+    // 全屏卡（永远深色）：有会议链接、没有
+    for (suffix, joins) in [("", true), ("-nolink", false)] {
+      let model = ReminderScreenModel(
+        content: .init(
+          title: title, detail: detail, symbol: "", seconds: 0, snoozes: [], joins: joins))
+      try snapshot(
+        ReminderScreenView(model: model), size: NSSize(width: 1440, height: 900), dark: true,
+        to: "\(out)/event-alert-full\(suffix).png")
+    }
+    // 边框模式时刘海上挂着的卡（同 Island.pin）：「知道了」主按钮在最右，「加入会议」
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    var content = Island.Content(
+      title: "\(title)", detail: "\(detail)", tone: .info, symbol: "calendar", leading: .tone)
+    content.isPinned = true
+    let island = Island(
+      showing: content, geometry: notch,
+      actions: [Island.Action("知道了") {}, Island.Action("加入会议") {}])
+    try snapshot(
+      IslandView(island: island), size: notch.windowSize, dark: false,
+      to: "\(out)/event-alert-island.png")
+    // 边框：假桌面 + 四条渐变 + 顶上那张卡
+    let card = try Self.transparentBitmap(IslandView(island: island), size: notch.windowSize)
+    for dark in [false, true] {
+      try Self.glowComposite(
+        size: CGSize(width: 1440, height: 900), dark: dark, card: card,
+        to: "\(out)/event-alert-glow\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 第七轮体检 N7：设置 › 保持唤醒「这些 App 开着时」——空着、列了三个 App（本机装着的两个 + 一个没装的），浅深。
+  /// 名单直接摆进去，不读写偏好；几秒，图以 keep-awake-apps- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/keepAwakeApps()'
+  @Test(.enabled(if: directory != nil)) func keepAwakeApps() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-awake-apps-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.keepAwake.prefsKey)
+    let size = NSSize(width: 600, height: 1180)
+    try snapshot(
+      KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: []).defaultAppStorage(prefs),
+      size: size, dark: false, to: "\(out)/keep-awake-apps-empty.png")
+    let apps = ["com.apple.dt.Xcode", "com.apple.Safari", "com.example.not-installed"]
+    for dark in [false, true] {
+      try snapshot(
+        KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: apps).defaultAppStorage(prefs),
+        size: size, dark: dark, to: "\(out)/keep-awake-apps\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 截图自检：把视图画成透明底的位图（刘海岛那张卡贴到假桌面上用；snapshot 底下垫着一层毛玻璃）
+  private static func transparentBitmap(_ view: some View, size: NSSize) throws
+    -> NSBitmapImageRep
+  {
+    let window = NSWindow(
+      contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+    host.frame = NSRect(origin: .zero, size: size)
+    window.contentView = host
+    window.orderFront(nil)
+    for _ in 0..<5 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    window.orderOut(nil)
+    return bitmap
+  }
+
+  /// 截图自检：边框在一块屏上的样子——灰色桌面、两扇假窗口、ReminderGlow 的四条渐变（同一份 gradient，按这个外观取强调色），
+  /// 顶上中间贴刘海岛那张卡。图层用 render(in:) 画（屏外窗口拍不到图层窗口），1 倍
+  private static func glowComposite(
+    size: CGSize, dark: Bool, card: NSBitmapImageRep, to path: String
+  ) throws {
+    guard wants(path) else { return }
+    let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
+    var brand = CGColor.clear
+    var desk = CGColor.clear
+    var pane = CGColor.clear
+    appearance.performAsCurrentDrawingAppearance {
+      brand = NSColor(Style.brand).cgColor
+      desk = NSColor(white: dark ? 0.16 : 0.82, alpha: 1).cgColor
+      pane = NSColor.windowBackgroundColor.cgColor
+    }
+    let root = CALayer()
+    root.frame = CGRect(origin: .zero, size: size)
+    root.backgroundColor = desk
+    for rect in [
+      CGRect(x: 160, y: 140, width: 620, height: 520),
+      CGRect(x: 700, y: 220, width: 560, height: 460),
+    ] {
+      let window = CALayer()
+      window.frame = rect
+      window.backgroundColor = pane
+      window.cornerRadius = 12
+      root.addSublayer(window)
+    }
+    for edge in ReminderGlow.Edge.allCases {
+      let gradient = ReminderGlow.gradient(edge, color: brand)
+      gradient.frame = edge.frame(in: root.frame, depth: ReminderGlow.depth)
+      root.addSublayer(gradient)
+    }
+    let context = try #require(
+      CGContext(
+        data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+        bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    root.render(in: context)
+    let image = try #require(card.cgImage)
+    let cardSize = card.size
+    context.draw(
+      image,
+      in: CGRect(
+        x: (size.width - cardSize.width) / 2, y: size.height - cardSize.height,
+        width: cardSize.width, height: cardSize.height))
+    let composite = try #require(context.makeImage())
+    let png = try #require(
+      NSBitmapImageRep(cgImage: composite).representation(using: .png, properties: [:]))
+    try png.write(to: URL(filePath: path))
+  }
+
   /// 设置 › 快捷键 最下面「在这些 App 里停用」（2026-11-10，HotKeyBlock）：空着、三个 App（全部 / 只停两个 / 本机没装的），
   /// 浅深。名单直接摆进去，不读写偏好；几秒，图以 hotkey-block- 开头
   @Test(.enabled(if: directory != nil)) func hotKeyBlocks() throws {

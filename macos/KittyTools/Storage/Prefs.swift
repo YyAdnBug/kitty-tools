@@ -347,6 +347,9 @@ enum Prefs {
   /// 2026-11-17 拍板 B2，设置 › 提醒）：对任何专注模式都算（SystemFocus 读系统日志认出来的），某个模式的滤镜另选了的以滤镜为准。
   /// 默认 light；跟着设置导出、同步
   nonisolated static let remindersDuringFocus = "remindersDuringFocus"
+  /// 开会、通话时（麦克风正被别的 App 用着）也算专注模式开着：到点的提醒照上面那一档出，日程开始时的边框 / 全屏卡降成照常，
+  /// 整点报时、日程的提示音不响（第七轮体检 N6，设置 › 提醒，默认开；ReminderFocus.inCall）。跟着设置导出、同步
+  nonisolated static let remindersDuringCalls = "remindersDuringCalls"
   /// 系统现在开着的专注模式（SystemFocus.Mode 的 JSON，都关了不存）：刚启动、往回查日志的那两秒先按它。这台电脑自己的状态：
   /// 不注册默认值、不导出、不同步
   nonisolated static let focusMode = "focusMode"
@@ -364,6 +367,9 @@ enum Prefs {
   /// 保持唤醒的定时（KeepAwakePlan.Schedule 的 JSON；注册默认值 "" = 关着、工作日 9:00–18:00）：跟着设置导出，
   /// **不同步**（SettingsSync.localKeys，拍板 B4：台式机要、笔记本不一定要）
   nonisolated static let keepAwakeSchedule = "keepAwakeSchedule"
+  /// 保持唤醒「这些 App 开着时」（bundle id 的数组；第七轮体检 N7，注册默认值空数组）：列表里任何一个开着就保持唤醒。
+  /// 跟着设置导出，**不同步**（SettingsSync.localKeys：装了哪些 App 每台不同，同定时）
+  nonisolated static let keepAwakeApps = "keepAwakeApps"
   /// 点「稍后」推几分钟（设置 › 提醒，默认 5，C8）
   static let remindersSnoozeMinutes = "remindersSnoozeMinutes"
   /// 挑的系统表情有动画版时自动下载（EmojiPack，2026-11-05，默认开；设置 › 状态屏 / 提醒两页各一行）
@@ -649,6 +655,9 @@ enum Prefs {
   /// 下一个日程开始前几分钟挂到刘海上（第七轮体检 U3：1 / 5 / 10 / 15，默认 10，NextEvent.leadChoices）。不跟授权走：注册默认值、
   /// 跟着导出和同步（开关 islandNextEvent 本身不注册）
   static let islandNextEventLead = "islandNextEventLead"
+  /// 下一个日程开始的那一刻怎么提醒（NextEvent.StartAlert 的 rawValue：normal 照常 / glow 边框 / full 全屏；第七轮体检 N6，
+  /// 默认照常）。不跟授权走：注册默认值、跟着导出和同步（同提前几分钟）
+  static let islandEventAlert = "islandEventAlert"
   /// 截图、录屏里不出现刘海岛（2026-11-17 照 Alcove，默认关；设置 › 通用「提示」，2026-11-27 产品体检 D4 起不随刘海岛插件）
   static let islandHidesFromCapture = "islandHidesFromCapture"
   /// 2026-11-17 第 4 批（照 Alcove 能调，默认同原来）：提示停多久（Island.DwellLength 的 rawValue；设置 › 通用「提示」，产品体检 D4）、停在刘海上多久展开（秒）、
@@ -869,6 +878,7 @@ enum Prefs {
       statusScreenAnimations: true,
       remindersSnoozeMinutes: 5,
       remindersDuringFocus: ReminderFocusStyle.light.rawValue,
+      remindersDuringCalls: true,
       emojiPackDownloads: true,
       notesFontSize: 15,
       notesMarkdown: true,
@@ -901,6 +911,7 @@ enum Prefs {
       islandHourlyChime: false,
       islandEventChime: false,
       islandNextEventLead: NextEvent.defaultLead,
+      islandEventAlert: NextEvent.StartAlert.normal.rawValue,
       islandHidesFromCapture: false,
       islandNoticeLength: Island.DwellLength.standard.rawValue,
       islandHoverDelay: 0.3,
@@ -932,6 +943,7 @@ enum Prefs {
       transcribeLive: false,
       transcribeLiveCorrect: false,
       keepAwakeSchedule: "",
+      keepAwakeApps: [String](),
     ].merging(Feature.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in current }
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in
         current

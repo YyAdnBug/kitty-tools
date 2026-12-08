@@ -28,7 +28,7 @@ struct ReminderGlowLiveTests {
     var lines: [String] = []
     defer {
       glow.dismiss()
-      island.unpin()
+      island.unpin(owner: ReminderCenter.pinOwner)
       island.dismiss()
       island.window?.orderOut(nil)
       island.unwatchMouse()
@@ -44,12 +44,13 @@ struct ReminderGlowLiveTests {
       glow.show()
       island.pin(
         "起来走走", detail: nil, symbol: "alarm.fill",
-        actions: [Island.Action("知道了") {}, Island.Action("稍后 5 分钟") {}]
+        actions: [Island.Action("知道了") {}, Island.Action("稍后 5 分钟") {}],
+        owner: ReminderCenter.pinOwner
       ) {}
     }
     func clear() {
       glow.dismiss()
-      island.unpin()
+      island.unpin(owner: ReminderCenter.pinOwner)
     }
     func onScreen() -> Set<Int> {
       let list =
@@ -210,7 +211,7 @@ struct ReminderGlowLiveTests {
     await wait(0.3)
     let old = strips()
     glow.dismiss()
-    island.unpin()
+    island.unpin(owner: ReminderCenter.pinOwner)
     await wait(2.5)
     let on9 = onScreen()
     let line9 =

@@ -272,8 +272,12 @@ import SwiftUI
   @ObservationIgnored var pending: (content: Content, actions: [Action])?
   /// 挂着直到处理的那一条（提醒，PLAN §10「提醒」C2；pin）：不到点收起，别的提示来了先显示那条、收起后换回它。
   /// 挂着时全屏也不藏（hides）
+  /// owner：谁挂的（提醒、日程，第七轮体检 N6 评审：两边共用这一个位置，各收各的）；onDisplaced：被别人挂上来顶掉时告诉它
   @ObservationIgnored private var pinned:
-    (content: Content, actions: [Action], onClose: () -> Void)?
+    (
+      content: Content, actions: [Action], onClose: () -> Void, owner: String,
+      onDisplaced: (() -> Void)?
+    )?
   {
     didSet { syncFullScreenAlpha() }
   }
@@ -890,18 +894,23 @@ import SwiftUI
 
   /// 挂在岛上直到处理（提醒，PLAN §10「提醒」C2）：不到点收起；中间来了别的提示先显示那条，它收起后换回这一条；
   /// 点它的按钮、点 ×、双指上滑才真的收（×、上滑调 onClose，按钮跑自己的动作）。再 pin 一次 = 换内容（几条提醒合成
-  /// 一条，B5），内容一样只换按钮。鼠标正停在别的提示上、那一张开着时先挂着不出，那条收起 / 那一张关掉时换上
+  /// 一条，B5），内容一样只换按钮。鼠标正停在别的提示上、那一张开着时先挂着不出，那条收起 / 那一张关掉时换上。
+  /// owner：谁挂的——只有这一个位置，别人挂上来就顶掉前一个，前一个的 onDisplaced 被叫一次（日程开始时的卡被提醒顶掉，
+  /// 边框跟着收）；unpin(owner:) 只收自己挂的（第七轮体检 N6 评审）。要不要让着别人由调用方看 pinOwner 自己定
   func pin(
-    _ title: String, detail: String?, symbol: String, actions: [Action],
-    onClose: @escaping () -> Void
+    _ title: String, detail: String?, symbol: String, actions: [Action], owner: String,
+    onDisplaced: (() -> Void)? = nil, onClose: @escaping () -> Void
   ) {
     var next = Content(
       title: "\(title)", detail: detail.map { "\($0)" }, tone: .info, symbol: symbol,
       leading: .tone)
     next.isPinned = true
     let wasShowing = isShowingPinned
-    let same = pinned?.content == next
-    pinned = (next, actions, onClose)
+    let same = pinned?.content == next && pinned?.owner == owner
+    let displaced = pinned.flatMap { $0.owner == owner ? nil : $0.onDisplaced }
+    pinned = (next, actions, onClose, owner, onDisplaced)
+    // 换上了再告诉前一个（它收自己的边框；它的 unpin 这时已经收不到别人的）
+    defer { displaced?() }
     if same {
       if wasShowing {
         self.actions = actions
@@ -935,9 +944,12 @@ import SwiftUI
     showWindow(on: target)
   }
 
-  /// 不再挂着（调用方那边处理完了、功能关了）：正显示着就收
-  func unpin() {
-    guard pinned != nil else { return }
+  /// 现在挂着的是谁的（没挂着是 nil）
+  var pinOwner: String? { pinned?.owner }
+
+  /// 不再挂着（调用方那边处理完了、功能关了）：只收 owner 自己挂的，正显示着就收
+  func unpin(owner: String) {
+    guard pinned?.owner == owner else { return }
     let showing = isShowingPinned
     pinned = nil
     if showing { dismiss() }

@@ -235,6 +235,7 @@ extension AppDelegate {
     SystemFocus.shared.onChange = { _, mode in ReminderFocus.shared.set(mode: mode) }
     SystemFocus.shared.apply()
     ReminderFocus.shared.set(mode: SystemFocus.shared.current)
+    ReminderFocus.shared.settingChanged()
     nowPlaying.apply()
     nextEvent.apply()
     mediaKeys.apply()

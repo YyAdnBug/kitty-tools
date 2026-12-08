@@ -150,7 +150,11 @@ import os
       reminders: Feature.reminders.isOn,
       reminderStyle: defaults.string(forKey: Prefs.remindersDuringFocus) ?? "",
       chimes: defaults.bool(forKey: Prefs.islandHourlyChime)
-        || defaults.bool(forKey: Prefs.islandEventChime))
+        || defaults.bool(forKey: Prefs.islandEventChime)
+        // 日程开始时出边框 / 全屏卡（第七轮体检 N6）：专注模式开着时要降成照常，同样得知道开没开
+        || (defaults.bool(forKey: Prefs.islandNextEvent)
+          && NextEvent.StartAlert(defaults) != .normal)
+    )
     if wanted, !isRunning {
       start()
     } else if !wanted, isRunning {

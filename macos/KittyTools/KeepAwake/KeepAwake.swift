@@ -7,6 +7,11 @@
 // - 插件移除（功能开关关掉）= stop()：停掉、不再听。开始 / 结束在岛上说一声（announce，AppDelegate 接刘海岛）。
 // - 手动开的那一段是刘海岛上的一个活动（2026-11-13，刘海岛扩展拍板 C3）：左耳杯子、右耳倒数（无限期不写数），点开有
 //   「停止」；没刘海时是菜单栏那一项。定时那一段不上（每天自动开，天天挂着是噪音）。每次重新算完跟一次（syncIsland）。
+// - 「这些 App 开着时」（第七轮体检 N7，对标那类工具的「App 开着时」触发器）：设置里一张 App 名单（bundle id，Prefs.keepAwakeApps，
+//   跟着这台 Mac），任何一个开着就保持唤醒，都退出了照常。KVO 盯 NSWorkspace.runningApplications（一个观察者，主线程上变；
+//   不轮询。不用 App 打开 / 退出的通知：后台 App、菜单栏 App（LSUIElement）不发它们，评审 4），启动、名单变了时看一遍正开着的；
+//   名单空着时列表变了什么都不做。本 App 自己不算（它一直开着）。和手动、定时三样任何一个要开就开；状态那句手动 > 定时 > App 排（「「Xcode」
+//   开着」），开始 / 结束在岛上说一声（同进出时段：手动开着、在时段里时不说；改名单引起的不说）。不上刘海的耳朵（同定时）。
 
 import AppKit
 
@@ -15,9 +20,11 @@ import AppKit
   private(set) var sessionEnd: Date?
   /// 定时那一段此刻生效着
   private(set) var inSchedule = false
+  /// 名单里正开着的那个 App 的名字（按名单的顺序取第一个，N7）；没有是 nil
+  private(set) var byApp: String?
 
-  /// 正在保持唤醒（手动的或定时的）
-  var isActive: Bool { sessionEnd != nil || inSchedule }
+  /// 正在保持唤醒（手动的、定时的或因为某个 App 开着）
+  var isActive: Bool { sessionEnd != nil || inSchedule || byApp != nil }
   /// 手动开的是无限期
   var isIndefinite: Bool { sessionEnd == .distantFuture }
 
@@ -32,8 +39,12 @@ import AppKit
   @ObservationIgnored private var activeDisplay: Bool?
   @ObservationIgnored private var wake: Task<Void, Never>?
   @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+  /// 盯着正在运行的 App（N7）
+  @ObservationIgnored private var appsObserver: NSKeyValueObservation?
   /// 上次算的时候定时是什么样（定时被改了引起的进出时段不在岛上说：人正看着设置页）
   @ObservationIgnored private var lastSchedule: KeepAwakePlan.Schedule?
+  /// 同上，App 名单
+  @ObservationIgnored private var lastApps: [String]?
   @ObservationIgnored private(set) var isRunning = false
 
   init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -42,14 +53,18 @@ import AppKit
     .decode(defaults.string(forKey: Prefs.keepAwakeSchedule) ?? "")
   }
 
+  /// 「这些 App 开着时」的名单（bundle id）
+  var apps: [String] { defaults.stringArray(forKey: Prefs.keepAwakeApps) ?? [] }
+
   /// 屏幕也不熄（默认开：要的就是防息屏）
   var keepsDisplayOn: Bool { defaults.object(forKey: Prefs.keepAwakeDisplay) as? Bool ?? true }
 
-  /// 「还剩 1 小时 12 分」「无限期」「定时 · 到 18:00」：菜单栏、启动器、设置页现在那一行
+  /// 「还剩 1 小时 12 分」「无限期」「定时 · 到 18:00」「「Xcode」开着」：菜单栏、启动器、设置页现在那一行
   func status(now: Date = .now, calendar: Calendar = .current) -> String {
     if let end = sessionEnd {
       return KeepAwakePlan.remaining(until: isIndefinite ? nil : end, now: now)
     }
+    if !inSchedule, let byApp { return Self.appOpen(byApp) }
     guard inSchedule else { return String(localized: "没开") }
     let until = scheduleUntil(now: now, calendar: calendar)
     return String(localized: "定时 · \(until)")
@@ -63,8 +78,14 @@ import AppKit
     return KeepAwakePlan.until(until, now: now, calendar: calendar)
   }
 
-  /// 「定时还在，到 18:00」/「电脑会照常睡」：手动那段停了、到点了之后岛上的说明
+  /// 「「Xcode」开着」（N7）
+  static func appOpen(_ name: String) -> String {
+    String(localized: "「\(name)」开着")
+  }
+
+  /// 「定时还在，到 18:00」/「「Xcode」开着，接着保持唤醒」/「电脑会照常睡」：手动那段停了、到点了之后岛上的说明
   private func afterSession(now: Date = .now) -> String {
+    if !inSchedule, let byApp { return String(localized: "「\(byApp)」开着，接着保持唤醒") }
     guard inSchedule else { return String(localized: "电脑会照常睡") }
     let until = scheduleUntil(now: now)
     return String(localized: "定时还在，\(until)")
@@ -87,10 +108,14 @@ import AppKit
     }
     isRunning = false
     lastSchedule = nil
+    lastApps = nil
     for (center, token) in observers { center.removeObserver(token) }
     observers = []
+    appsObserver?.invalidate()
+    appsObserver = nil
     sessionEnd = nil
     inSchedule = false
+    byApp = nil
     wake?.cancel()
     wake = nil
     apply(false)
@@ -172,7 +197,15 @@ import AppKit
     lastSchedule = plan
     let inside = plan.contains(now, calendar: calendar)
     let enteredOrLeft = inside != inSchedule
-    inSchedule = inside
+    // 变了才写（@Observable 一写设置页、菜单就跟着重画；偏好每变一次都来）
+    if enteredOrLeft { inSchedule = inside }
+    let list = apps
+    let appsEdited = lastApps.map { $0 != list } ?? true
+    lastApps = list
+    let app = Self.runningApp(in: list)
+    let appCameOrWent = (app != nil) != (byApp != nil)
+    let previousApp = byApp
+    if app != byApp { byApp = app }
     var expired = false
     if let end = sessionEnd, end <= now {
       sessionEnd = nil
@@ -180,10 +213,19 @@ import AppKit
     }
     if expired {
       announce(String(localized: "保持唤醒到点了"), afterSession(now: now))
-    } else if announcing, enteredOrLeft, !edited, sessionEnd == nil {
+    } else if announcing, enteredOrLeft, !edited, sessionEnd == nil, app == nil {
       announce(
         inside ? String(localized: "按时段保持唤醒") : String(localized: "时段结束，不再保持唤醒"),
         inside ? plan.summary : String(localized: "电脑会照常睡"))
+    } else if announcing, appCameOrWent, !appsEdited, sessionEnd == nil, !inside,
+      let name = app ?? previousApp
+    {
+      // 因为某个 App 开着才保持唤醒的开始 / 结束（N7）；手动开着、在时段里时本来就醒着，不说
+      announce(
+        app != nil
+          ? String(localized: "保持唤醒 · \(Self.appOpen(name))")
+          : String(localized: "「\(name)」退出了，不再保持唤醒"),
+        app != nil ? String(localized: "退出它之后电脑照常睡") : String(localized: "电脑会照常睡"))
     }
     apply(isActive)
     syncIsland()
@@ -224,6 +266,17 @@ import AppKit
     activeDisplay = display
   }
 
+  /// 名单里正开着的第一个 App 的名字（名单空着时不读正在运行的 App）
+  private static func runningApp(in list: [String]) -> String? {
+    guard !list.isEmpty else { return nil }
+    let running = NSWorkspace.shared.runningApplications.compactMap {
+      app -> (id: String, name: String)? in
+      guard !app.isTerminated, let id = app.bundleIdentifier else { return nil }
+      return (id, app.localizedName ?? id)
+    }
+    return KeepAwakePlan.trigger(list, running: running, own: Bundle.main.bundleIdentifier)
+  }
+
   // MARK: 系统事件
 
   private func observe() {
@@ -239,6 +292,14 @@ import AppKit
         }
       }
       observers.append((center, token))
+    }
+    // 正在运行的 App 变了（N7）：名单空着、也没因为 App 醒着时不算。runningApplications 只在主线程的 run loop 里变
+    // （文档），KVO 的回调就在主线程
+    appsObserver = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+      MainActor.assumeIsolated {
+        guard let self, !self.apps.isEmpty || self.byApp != nil else { return }
+        self.evaluate(announcing: true)
+      }
     }
   }
 }

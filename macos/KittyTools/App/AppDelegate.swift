@@ -135,7 +135,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 刘海岛的正在播放（刘海岛扩展第 2 期）：开着才连包里的正在播放服务
   lazy var nowPlaying = NowPlaying(island: island)
   /// 刘海岛上的「下一个日程」（设置 › 刘海岛，默认关）
-  lazy var nextEvent = NextEvent(island: island)
+  lazy var nextEvent: NextEvent = {
+    let next = NextEvent(island: island)
+    // 开始时的边框 / 全屏卡（第七轮体检 N6）：录屏录音时（录进去）、状态屏开着时不出，降成照常
+    next.isBusy = { [unowned self] in
+      recorder != nil || audioRecorder?.isStarted == true || statusScreen.isActive
+    }
+    return next
+  }()
   /// 音量 / 亮度键换成刘海岛上的提示（设置 › 刘海岛，默认关）。状态屏开着时不重建它的拦截（新建的会排到状态屏那一处
   /// 前面，音量键穿过状态屏），退出时补（第五轮体检 E11）
   private(set) lazy var mediaKeys: MediaKeys = {

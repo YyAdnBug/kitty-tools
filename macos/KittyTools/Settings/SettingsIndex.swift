@@ -159,6 +159,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case remindersList = "reminders.list"
   case remindersSnooze = "reminders.snooze"
   case remindersFocus = "reminders.focus"
+  case remindersCalls = "reminders.calls"
   // 状态屏
   case statusList = "statusScreen.list"
   case statusEntersFirst = "statusScreen.entersFirst"
@@ -192,6 +193,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case keepAwakeNow = "keepAwake.now"
   case keepAwakeDisplay = "keepAwake.display"
   case keepAwakeSchedule = "keepAwake.schedule"
+  case keepAwakeApps = "keepAwake.apps"
   case transcribeLanguage = "transcribe.language"
   case transcribeOpen = "transcribe.open"
   case transcribeGlossary = "transcribe.glossary"
@@ -231,6 +233,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandNextEvent = "island.nextEvent"
   case islandEventChime = "island.eventChime"
   case islandNextEventLead = "island.nextEventLead"
+  case islandEventAlert = "island.eventAlert"
   case islandHourlyChime = "island.hourlyChime"
   case islandCalendar = "island.calendar"
   case islandCalendarDots = "island.calendarDots"
@@ -960,6 +963,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .reminders, "专注模式开着时，到点的提醒",
         LocalizedStringResource("search.reminders.focus", defaultValue: "专注模式,勿扰"),
         keys: [Prefs.remindersDuringFocus])
+    case .remindersCalls:
+      Self.row(
+        .reminders, "开会、通话时也算专注模式",
+        LocalizedStringResource("search.reminders.calls", defaultValue: "开会,通话,会议,麦克风,勿扰"),
+        keys: [Prefs.remindersDuringCalls])
     case .statusList:
       Self.row(
         .statusScreen, "状态",
@@ -1087,6 +1095,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .keepAwake, "按时段自动保持唤醒",
         LocalizedStringResource("search.keepAwake.schedule", defaultValue: "定时,时段,工作日"),
         keys: [Prefs.keepAwakeSchedule])
+    case .keepAwakeApps:
+      // 用户自己攒的名单：不登记键（「恢复默认」不该清掉它，同主界面里放的命令）
+      Self.row(
+        .keepAwake, "这些 App 开着时",
+        LocalizedStringResource("search.keepAwake.apps", defaultValue: "App,应用,自动,开着"))
     case .transcribeLanguage:
       Self.row(
         .transcribe, "识别语言",
@@ -1264,6 +1277,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "提前多久显示",
         LocalizedStringResource("search.island.nextEventLead", defaultValue: "日程,日历,会议,提前,倒数"),
         keys: [Prefs.islandNextEventLead], place: .subpage(.islandCalendar))
+    case .islandEventAlert:
+      Self.row(
+        .island, "日程开始时",
+        LocalizedStringResource("search.island.eventAlert", defaultValue: "日程,会议,边框,全屏,加入会议"),
+        keys: [Prefs.islandEventAlert], place: .subpage(.islandCalendar))
     case .islandEventChime:
       Self.row(
         .island, "日程开始时响一声",

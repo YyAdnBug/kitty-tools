@@ -232,4 +232,60 @@ struct NextEventTests {
     let long = NextEvent.today([entry(String(repeating: "长", count: 300), in: 5)], now: now)
     #expect(long.items[0].title.count == 80)
   }
+
+  /// 开始时怎么提醒（第七轮体检 N6）：照设置；专注模式、开会、录屏录音、状态屏、锁屏（quiet）一律照常；刘海上已经挂着提醒的卡时
+  /// 边框那一档（要挂卡）不顶掉它、照常，全屏照出（评审 1、8）
+  @Test func startAlertFollowsQuietAndPin() {
+    for setting in NextEvent.StartAlert.allCases {
+      #expect(NextEvent.startAlert(setting, quiet: false, pinnedByOther: false) == setting)
+      #expect(NextEvent.startAlert(setting, quiet: true, pinnedByOther: false) == .normal)
+    }
+    #expect(NextEvent.startAlert(.glow, quiet: false, pinnedByOther: true) == .normal)
+    #expect(NextEvent.startAlert(.full, quiet: false, pinnedByOther: true) == .full)
+    // 卡上的标题同刘海上那一条：「已开始：周会」，空标题写「日程」；同一刻开始了几个：「… 等 N 个」
+    #expect(NextEvent.startedTitle(entry("周会", in: -1)) == "已开始：周会")
+    #expect(NextEvent.startedTitle(entry("  ", in: -1)) == "已开始：日程")
+    #expect(NextEvent.startedTitle(entry("周会", in: -1), together: 3) == "已开始：周会 等 3 个")
+  }
+
+  /// 同一刻开始的几个会合成一张卡（评审 3）：开始的这一个在最前、其余按标题；不同时刻的、全天的、拒绝 / 取消的不算
+  @Test func meetingsStartingTogether() {
+    let first = entry("周会", in: 0)
+    let group = NextEvent.startingTogether(
+      first,
+      in: [
+        first, entry("B 评审", in: 0), entry("A 同步", in: 0), entry("晚一分钟", in: 1),
+        entry("全天", in: 0, allDay: true), entry("拒绝了的", in: 0, declined: true),
+      ])
+    #expect(group.map(\.title) == ["周会", "A 同步", "B 评审"])
+    #expect(NextEvent.startingTogether(first, in: []).map(\.title) == ["周会"])
+  }
+
+  /// 刘海上「挂着」的位置（评审 1）：日程先挂、提醒后挂 → 日程被顶掉（onDisplaced 一次），日程收卡收不掉提醒的；
+  /// 提醒先挂着 → 日程的边框那一档不挂（startAlert 看 pinOwner），提醒照旧挂着
+  @Test func pinOwnersDoNotCloseEachOther() {
+    let island = Island(showing: nil, geometry: .notch(width: 212, height: 37.5))
+    var displaced = 0
+    island.pin(
+      "已开始：周会", detail: nil, symbol: "calendar", actions: [], owner: NextEvent.pinOwner,
+      onDisplaced: { displaced += 1 }, onClose: {})
+    #expect(island.pinOwner == NextEvent.pinOwner)
+    island.pin(
+      "喝水", detail: nil, symbol: "alarm.fill", actions: [], owner: ReminderCenter.pinOwner,
+      onClose: {})
+    #expect(displaced == 1 && island.pinOwner == ReminderCenter.pinOwner)
+    // 日程那边到点收卡：只收自己的，提醒的卡还在
+    island.unpin(owner: NextEvent.pinOwner)
+    #expect(island.pinOwner == ReminderCenter.pinOwner)
+    // 提醒挂着时日程的边框照常（不再挂）
+    let byOther = island.pinOwner.map { $0 != NextEvent.pinOwner } ?? false
+    #expect(NextEvent.startAlert(.glow, quiet: false, pinnedByOther: byOther) == .normal)
+    // 提醒自己换内容（几条合成一条）不算顶掉别人；处理完收得掉
+    island.pin(
+      "喝水 · 起来走走", detail: nil, symbol: "alarm.fill", actions: [],
+      owner: ReminderCenter.pinOwner, onClose: {})
+    #expect(displaced == 1)
+    island.unpin(owner: ReminderCenter.pinOwner)
+    #expect(island.pinOwner == nil)
+  }
 }

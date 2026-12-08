@@ -36,8 +36,8 @@ import Foundation
     Prefs.smoothScrollReverseVertical, Prefs.smoothScrollReverseHorizontal,
     Prefs.statusItemVisible,
     Prefs.clipboardHideOnUnfocus, Prefs.floatingPinned,
-    // 保持唤醒的定时跟着这台 Mac（拍板 B4）
-    Prefs.keepAwakeSchedule,
+    // 保持唤醒的定时跟着这台 Mac（拍板 B4）；「这些 App 开着时」同样（第七轮体检 N7：装了哪些 App 每台不同）
+    Prefs.keepAwakeSchedule, Prefs.keepAwakeApps,
     // 另走一类（StatusPresetSync）
     Prefs.statusScreenPresets,
     // 另走一类（ReminderSync）
