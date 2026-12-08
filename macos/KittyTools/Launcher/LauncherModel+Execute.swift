@@ -66,6 +66,13 @@ extension LauncherModel {
       else { return NSSound.beep() }
       close()
       offerPlugin(plugin)
+    case .prompt where item.target.hasPrefix(Self.settingPrefix):
+      guard
+        let setting = SettingsItem(
+          rawValue: String(item.target.dropFirst(Self.settingPrefix.count)))
+      else { return NSSound.beep() }
+      close()
+      openSetting(setting)
     case .prompt where item.target.hasPrefix(Self.awakePrefix):
       runKeepAwake(item)
     case .prompt where item.target == Self.pathVolumes:
@@ -672,6 +679,7 @@ extension LauncherModel {
     case .prompt where item.target == Self.reminderRepeat: Self.act("在设置里确认", "alarm")
     case .prompt where item.target.hasPrefix(Self.pluginPrefix):
       Self.act("去设置里添加", "puzzlepiece.extension")
+    case .prompt where item.target.hasPrefix(Self.settingPrefix): Self.act("打开设置", "gearshape")
     case .prompt where item.target == Self.awakePrefix + "stop": Self.act("停止", "stop.circle")
     case .prompt where item.target == Self.awakePrefix + "hint": Self.act("改一下", "pencil")
     case .prompt where item.target.hasPrefix(Self.awakePrefix): Self.act("开始", "cup.and.saucer")

@@ -359,6 +359,8 @@ extension LauncherModel {
     let tx = features.contains(.reminders) ? labeled(Self.reminderPrompts(for: typed)) : []
     // 没添加的插件：打到它的名字或关键词时，本地结果后面、兜底前面一行「添加…插件」（A4）
     let offers = Self.pluginOffers(for: typed, added: features)
+    // 对得上的设置项（S3）：排在最后——没有本地结果时 ↩ 照旧是网页搜索、第 2 行照旧是「在文件里搜」
+    let settingRows = Self.settingRows(for: typed, features: features)
     let exactPrompts: [LauncherItem] =
       prompts.exact + labeled(filePrompts.exact + systemPrompts.exact)
     let partialPrompts: [LauncherItem] =
@@ -421,7 +423,7 @@ extension LauncherModel {
     let files =
       head.isEmpty && !explicit && settings.isOn("builtin:open")
       ? [FileSearch.searchItem(for: query)].compactMap { $0 } : []
-    let tail = tx + history + partialPrompts + offers + fallback + files
+    let tail = tx + history + partialPrompts + offers + fallback + files + settingRows
     var rows =
       (head.isEmpty ? tail + menus : head + menus + tail).filter { seen.insert($0.id).inserted }
     // 书签开着 Safari、没给完全磁盘访问权限：插在第 2 行提示一次去授权（产品体检 C2；↩ 按不到它、又一定看得见）。
@@ -1107,6 +1109,23 @@ extension LauncherModel {
           subtitle: String(localized: plugin.blurb(notch: Island.notchScreen != nil)))
       }
   }
+  /// 设置项那几行（2026-12-08 可发现性 S3）的目标：前缀接 SettingsItem 的 rawValue
+  static let settingPrefix = "setting-"
+
+  /// 打的字对得上的设置项（纯函数，和设置窗侧栏搜索同一个 SettingsItem.matching）：两个字起（一个字对上的设置一大片）、最多
+  /// 3 行；没添加的插件的设置不列（同侧栏），它们有「添加…插件」那一行。副标题写在哪（设置 › 翻译 · 高级），↩ 落到那一行
+  static func settingRows(for typed: String, features: Set<Feature>) -> [LauncherItem] {
+    let text = typed.trimmingCharacters(in: .whitespaces)
+    guard text.count >= 2 else { return [] }
+    let hidden = Set(Feature.plugins.filter { !features.contains($0) }.map(\.page))
+    return SettingsItem.matching(text, hidden: hidden, limit: 3).map { item in
+      LauncherItem(
+        kind: .prompt, target: settingPrefix + item.rawValue,
+        title: String(localized: item.info.title),
+        subtitle: String(localized: "设置 › \(item.location)"))
+    }
+  }
+
   /// 下拉参数的一个选项那一行（第三轮 C1）：目标是「前缀 脚本路径⏎第几个参数⏎第几个选项」
   static let choicePrefix = "script-choice\n"
 

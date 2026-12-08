@@ -4627,6 +4627,8 @@ struct SnapshotProbeTests {
         ("launcher-cb", "cb 发票抬头"), ("launcher-hotkey", "截图"), ("launcher-fy", "fy hello"),
         // 内置动作里的「暂停记录剪贴板」（和菜单栏同一份：剪贴板家族色、副标题写开没开）
         ("launcher-builtins", "剪贴板"),
+        // 设置项那几行（可发现性 S3）：没有本地结果时排在网页搜索、在文件里搜后面
+        ("launcher-kitty-settings", "盖回"),
       ] {
         model.query = query
         await model.definitionLookup()

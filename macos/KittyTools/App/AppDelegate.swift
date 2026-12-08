@@ -714,6 +714,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.openReminder = { [unowned self] in openReminder($0) }
     model.openNewReminder = { [unowned self] in openNewReminder($0) }
     model.offerPlugin = { [unowned self] in showPlugin($0) }
+    model.openSetting = { [unowned self] in showSettings($0) }
     model.keepAwakeStatus = { [unowned self] in
       keepAwake.sessionEnd == nil ? nil : keepAwake.status()
     }

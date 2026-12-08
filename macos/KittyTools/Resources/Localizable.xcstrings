@@ -48158,6 +48158,16 @@
         }
       }
     },
+    "设置 › %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings › %@"
+          }
+        }
+      }
+    },
     "设置 › 启动器「命令和别名」里能再打开" : {
       "localizations" : {
         "en" : {
