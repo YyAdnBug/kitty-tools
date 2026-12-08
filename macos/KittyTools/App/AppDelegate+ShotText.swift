@@ -7,11 +7,42 @@ import VisionKit
 extension AppDelegate {
   /// 本机识别文字 → 原文记进剪贴板历史 → 现有的多服务翻译浮窗（钉图上的翻译走这里）。
   /// 总是按段送去翻（体检 A32：同一段的行接起来、段间空一行，不看「接起来」开关）
-  func translateInPanel(_ image: CGImage) async {
+  /// frame：选区在屏幕上的位置（⌥S、截图工具栏的「翻译」知道；钉图上的翻译不知道）：浮窗上给「盖回原图」，钉回这里。
+  /// 钉图归截图这个功能，截图关着时不给
+  func translateInPanel(_ image: CGImage, frame: CGRect? = nil) async {
     guard let recognized = await recognizeForTranslation(image) else { return }
     await untilCaptureEnds()
     coordinator.translate(recognized.text)
+    if let frame, Feature.screenshot.isOn {
+      coordinator.overlayShot = .init(image: image, frame: frame)
+    }
     presentTranslate()
+  }
+
+  /// 翻译浮窗上的「盖回原图」（2026-12-08 可发现性 H1：#74 的人在浮窗里找不到这个）：用截图翻译交过来的那张图走盖回的
+  /// 同一套（overlayTranslate），钉在框选的原处。岛上「以后都这样」才打开设置里的开关，不替人改设置
+  func overlayInPlace(_ shot: TranslateCoordinator.OverlayShot) {
+    translatePanel.dismiss()
+    Task {
+      let pixelsPerPoint = CGFloat(shot.image.width) / max(shot.frame.width, 1)
+      let outcome = await island.showIfSlow("正在盖回原图…", symbol: "photo.on.rectangle.angled") {
+        await overlayTranslate(shot.image, pixelsPerPoint: pixelsPerPoint)
+      }
+      guard let image = outcome.image else {
+        let reason = outcome.message ?? String(localized: "合成失败")
+        island.show("没盖回去", detail: "\(reason)", tone: .warning)
+        return
+      }
+      pins.pin(image, frame: shot.frame)
+      let always = Island.Action("以后都这样") {
+        UserDefaults.standard.set(true, forKey: Prefs.translateScreenshotOverlay)
+      }
+      // 放不下的段（Outcome.leftovers）没盖上：截图页里列在译文卡片上，钉图没有那张卡，只说一声
+      let detail: LocalizedStringResource =
+        outcome.leftovers.isEmpty
+        ? "钉在框选的原处" : "有 \(outcome.leftovers.count) 段放不下，没盖上"
+      island.show("已盖回原图", detail: detail, actions: [always])
+    }
   }
 
   /// 就地翻译（截图工具栏「翻译」用）：识别 + 逐段翻译 + 覆盖渲染，交回贴了译文的图和放不下的段。

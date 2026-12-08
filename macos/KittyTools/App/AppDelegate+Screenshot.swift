@@ -16,7 +16,7 @@ extension AppDelegate {
             "截图翻译",
             { await RegionSelector.select($0, hint: String(localized: "拖动框选要翻译的文字 · Esc 取消")) })
         else { return nil }
-        return { [self] in await translateInPanel(region) }
+        return { [self] in await translateInPanel(region.image, frame: region.frame) }
       }
     }
     captureShots(feature: "截图翻译", hidingPanels: true, autoTranslate: true)
@@ -33,7 +33,7 @@ extension AppDelegate {
               $0, hint: String(localized: "拖动框选要识别的文字或二维码 · Esc 取消"))
           })
       else { return nil }
-      return { [self] in await copyRecognizedText(in: region) }
+      return { [self] in await copyRecognizedText(in: region.image) }
     }
   }
 
@@ -154,7 +154,7 @@ extension AppDelegate {
         window: capture.isWindow, record: record)
     case .recognize: await copyRecognizedText(in: capture.image)
     // 「把译文直接盖回截图上」关着时：工具栏的翻译交出来，走翻译浮窗（开着时在截图页里就地翻，不交回这个动作）
-    case .translate: await translateInPanel(capture.image)
+    case .translate: await translateInPanel(capture.image, frame: capture.frame)
     }
   }
 

@@ -956,11 +956,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 原文那一排、历史 ⌘K 的「记成便签」（产品体检 C7）：记原文
     coordinator.recordNote = { [unowned self] in recordAsNote($0) }
     coordinator.historyList.recordNote = { [unowned self] in recordAsNote($0) }
+    // 截图翻译来的那次，浮窗上的「盖回原图」（可发现性 H1）
+    coordinator.overlayOnShot = { [unowned self] in overlayInPlace($0) }
     panel.onHide = { [unowned self, unowned panel] in
       // 收起即作废进行中的请求（省额度）、停下朗读（体检 B23）；把 key 还给之前处于 key 的浮层（剪贴板面板 / 启动器）。
       // 已有别的窗口成了 key（因失焦而收起）就不抢
       coordinator.cancel()
       speaker.stop()
+      // 截图翻译交过来的那块图不留着（「盖回原图」点了的那一次自己拿着它）
+      coordinator.overlayShot = nil
       if NSApp.keyWindow == nil, let previous = panel.previousKeyPanel, previous.isVisible {
         previous.makeKey()
       }

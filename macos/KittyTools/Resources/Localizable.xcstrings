@@ -10322,6 +10322,23 @@
         }
       }
     },
+    "translate.overlayButton" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show on Image"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "盖回原图"
+          }
+        }
+      }
+    },
     "translate.scope.favorites" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -13057,6 +13074,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Translates automatically from now on"
+          }
+        }
+      }
+    },
+    "以后都这样" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always Do This"
           }
         }
       }
@@ -26405,6 +26432,16 @@
         }
       }
     },
+    "已盖回原图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translation put on the image"
+          }
+        }
+      }
+    },
     "已移到「%@」" : {
       "localizations" : {
         "en" : {
@@ -29384,6 +29421,16 @@
         }
       }
     },
+    "截图翻译盖回原图" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate Screenshots on the Image"
+          }
+        }
+      }
+    },
     "截图里的快捷键…" : {
       "localizations" : {
         "en" : {
@@ -30578,6 +30625,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag a script file here to import it"
+          }
+        }
+      }
+    },
+    "把译文按原来的位置盖回刚才截的图上，钉在框选的原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put the translation back on the screenshot where the text was and pin it in place"
           }
         }
       }
@@ -36268,6 +36325,28 @@
         }
       }
     },
+    "有 %lld 段放不下，没盖上" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld segment didn’t fit and was left off"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld segments didn’t fit and were left off"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "有 %lld 段放不下，译文放在卡片里" : {
       "localizations" : {
         "en" : {
@@ -38238,6 +38317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide while using the playing app"
+          }
+        }
+      }
+    },
+    "正在盖回原图…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putting the translation on the image…"
           }
         }
       }
@@ -40345,6 +40434,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remind again"
+          }
+        }
+      }
+    },
+    "没盖回去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t put it on the image"
           }
         }
       }
@@ -52681,6 +52780,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pin to the screen"
+          }
+        }
+      }
+    },
+    "钉在框选的原处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned where you selected"
           }
         }
       }

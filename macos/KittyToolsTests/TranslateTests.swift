@@ -2031,3 +2031,26 @@ struct TranslateFavoriteProbeTests {
 final class WriteCount {
   var count = 0
 }
+
+/// 截图翻译来的那块图（2026-12-08 可发现性 H1）：浮窗原文那一排的「盖回原图」只给这一次，别的来源开始翻译、清空时就没了
+@MainActor struct OverlayShotTests {
+  @Test func goesAwayWithTheNextSource() throws {
+    let coordinator = TranslateCoordinator(
+      services: TranslateServiceStore(services: []),
+      history: try HistoryStore(db: Database(path: ":memory:")))
+    coordinator.collapsed = { [] }
+    let pixel = try #require(
+      CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+    let shot = TranslateCoordinator.OverlayShot(
+      image: pixel, frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    coordinator.overlayShot = shot
+    coordinator.translate("hello")
+    #expect(coordinator.overlayShot == nil)
+    coordinator.overlayShot = shot
+    coordinator.beginInput()
+    #expect(coordinator.overlayShot == nil)
+  }
+}

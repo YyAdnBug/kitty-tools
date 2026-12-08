@@ -4059,6 +4059,22 @@ struct SnapshotProbeTests {
           ]
         }
       ),
+      // 截图翻译来的（可发现性 H1）：原文那一排右边多一颗「盖回原图」
+      (
+        "translate-overlay-shot",
+        { c in
+          c.sourceText = "Settings"
+          c.detected = .en
+          c.target = .zhHans
+          c.translatedSource = c.sourceText
+          let pixel = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+          c.overlayShot = .init(image: pixel, frame: CGRect(x: 0, y: 0, width: 100, height: 40))
+          c.cards = [.init(service: zhipu, state: .done("设置"))]
+        }
+      ),
       (
         "translate-word",
         { c in
