@@ -1,3 +1,4 @@
+import AVKit
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
@@ -7985,5 +7986,74 @@ extension SnapshotProbeTests {
         TranscribeTab(center: center), size: NSSize(width: 620, height: 880), dark: dark,
         to: "\(out)/transcribe-settings\(suffix).png")
     }
+  }
+}
+
+// MARK: - 修剪录屏（第七轮体检 N5）
+
+extension SnapshotProbeTests {
+  /// 修剪窗口和截图历史里录屏那一条的「修剪…」，浅深各一张，图以 video-trim- 开头，几秒：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/videoTrim()'
+  /// 窗口是一扇摆在屏外的有标题栏的窗口（不当 key、不激活），视频是临时目录里现写的一段噪点；系统的修剪条不截
+  /// （见 renderTrimWindow：AVKit 的控件会写偏好）。
+  /// 截图历史：选中一条录屏，右边那一列的操作里有「修剪…」
+  @MainActor @Test(.enabled(if: directory != nil)) func videoTrim() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-trim-shot-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(
+      at: folder.appending(path: "Movies"), withIntermediateDirectories: true)
+    let video = folder.appending(path: "Movies/录屏 2026-12-08 10.24.31.mp4")
+    try await VideoExportTests.writeNoise(to: video, width: 1280, height: 720, frames: 90)
+    for dark in [false, true] {
+      try renderTrimWindow(
+        video, dark: dark, to: "\(out)/video-trim-window\(dark ? "-dark" : "").png")
+    }
+
+    let root = folder.appending(path: "history")
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let model = ShotHistoryModel(history: history)
+    let item = ShotHistory.Item(
+      id: UUID(), kind: .video, createdAt: .now, pixelSize: CGSize(width: 1280, height: 720),
+      scale: 2, source: "Safari", savedPath: video.path, filePath: video.path)
+    let picture = try ScreenshotTests.render(["▶︎ 0:03"])
+    _ = await ShotThumbnails.shared.image(for: item) { picture }
+    defer { ShotThumbnails.shared.forget(item.id) }
+    history.seed([item])
+    model.selection = item.id
+    for dark in [false, true] {
+      try snapshot(
+        ShotHistoryView(model: model), size: NSSize(width: 900, height: 600), dark: dark,
+        to: "\(out)/video-trim-history\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 修剪窗口摆在屏外截（同步：在主队列里转 run loop，async 函数里不许）。
+  /// **不截系统的修剪条**：AVKit 的播放控件一进修剪就往宿主（= Dev 版）的偏好里写它自己的键
+  /// （AVDesktopPlaybackControlsController…，2026-12-08 实测 md5 变了；评审实测只建控件、不进修剪不写），mac-native §4
+  /// 不许截图自检写用户的偏好，收尾再删也不行。
+  /// 所以这里把控件关掉（controlsStyle = .none）、不进修剪，只截窗口和标题这些我们自己的部分；修剪条是系统画的，看真机
+  private func renderTrimWindow(_ video: URL, dark: Bool, to path: String) throws {
+    guard Self.wants(path) else { return }
+    let trim = VideoTrimWindow(
+      video, item: AVPlayerItem(url: video), pixels: CGSize(width: 1280, height: 720),
+      duration: CMTime(value: 3, timescale: 1), window: OffscreenTitledWindow()
+    ) { _ in }
+    trim.playerView.controlsStyle = .none
+    let window = trim.window
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    #expect(window.screen == nil)  // 没被挪进屏幕里
+    for _ in 0..<5 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let frame = try #require(window.contentView?.superview)
+    let bitmap = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
+    frame.cacheDisplay(in: frame.bounds, to: bitmap)
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: path))
   }
 }

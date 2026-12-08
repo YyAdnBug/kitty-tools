@@ -612,12 +612,15 @@ import UniformTypeIdentifiers
     NSWorkspace.shared.open(URL(filePath: path))
   }
 
-  /// 「用 QuickTime Player 修剪」（产品体检 N2；历史窗口、晾衣绳共用）：只有录屏有这一项（canTrim）
-  static func trim(_ item: Item, notice: (String, Bool) -> Void) {
+  /// 「修剪…」（第七轮体检 N5；历史窗口、晾衣绳共用）：只有录屏有这一项（canTrim）。开修剪窗口，选好了照转 GIF / 压缩那条路
+  /// （actions.convert → VideoJob：进度岛、结果岛，做好的修剪版记进历史）
+  static func trim(_ item: Item, actions: ShotActions) {
     guard let path = item.filePath, fileExists(item) else {
-      return notice(String(localized: "文件已经不在了"), true)
+      return actions.notice(String(localized: "文件已经不在了"), true)
     }
-    VideoExport.trimInQuickTime(URL(filePath: path))
+    VideoTrimWindow.show(
+      URL(filePath: path), notice: { actions.notice($0, true) },
+      trimmed: { actions.convert(item, .trim($0)) })
   }
 
   static func canTrim(_ item: Item) -> Bool { item.kind == .video && item.filePath != nil }

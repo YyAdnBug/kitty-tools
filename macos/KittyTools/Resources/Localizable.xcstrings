@@ -14300,6 +14300,26 @@
         }
       }
     },
+    "修剪…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim…"
+          }
+        }
+      }
+    },
+    "修剪「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim “%@”"
+          }
+        }
+      }
+    },
     "修复" : {
       "comment" : "更新日志一条改动的种类：修了问题",
       "localizations" : {
@@ -24651,6 +24671,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kept the arrangement you just made"
+          }
+        }
+      }
+    },
+    "已修剪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trimmed"
           }
         }
       }
@@ -38300,6 +38330,16 @@
         }
       }
     },
+    "正在修剪…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trimming…"
+          }
+        }
+      }
+    },
     "正在准备识字模型…" : {
       "localizations" : {
         "en" : {
@@ -40777,6 +40817,16 @@
         }
       }
     },
+    "没能修剪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t trim"
+          }
+        }
+      }
+    },
     "没能先备份现在的设置和数据（%@），所以没有导入" : {
       "localizations" : {
         "en" : {
@@ -43196,16 +43246,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use Backup from %@"
-          }
-        }
-      }
-    },
-    "用 QuickTime Player 修剪" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trim in QuickTime Player"
           }
         }
       }
@@ -51661,6 +51701,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This screen recording won’t show keystrokes"
+          }
+        }
+      }
+    },
+    "这段录屏修剪不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This recording can’t be trimmed"
+          }
+        }
+      }
+    },
+    "这段录屏打不开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This recording can’t be opened"
           }
         }
       }

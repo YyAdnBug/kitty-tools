@@ -359,7 +359,7 @@ struct ShotHistoryView: View {
           }
         }
         if ShotHistory.canTrim(item) {
-          row(ShelfCard.Command.trim.title, "scissors") { model.trim(item) }
+          row(ShelfCard.Command.trim.title, ShelfCard.trimSymbol) { model.trim(item) }
         }
       }
       row(String(localized: "在访达中显示"), "folder", key: "⇧⌘R") { model.reveal(item) }

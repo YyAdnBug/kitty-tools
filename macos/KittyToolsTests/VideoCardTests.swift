@@ -23,14 +23,14 @@ struct VideoCardTests {
   @Test func menuHasNoSaveOrPinButTrash() throws {
     let video = card(URL(filePath: "/tmp/录屏 a.mp4"))
     // 第 7 批：「转成 GIF」紧跟「拷贝」；第二轮体检 R1：后面再跟「压缩」；2026-10-26：末尾多「在历史里看」；
-    // 产品体检 C5 N2：「拷贝」后面「共享…」，「打开」后面「用 QuickTime Player 修剪」
+    // 产品体检 C5 N2：「拷贝」后面「共享…」，「打开」后面「修剪…」（第七轮体检 N5 起开 App 里的修剪窗口）
     #expect(
       video.menu == [
         [.copy, .share, .gif, .compress, .open, .trim, .reveal, .history], [.trash], [.close],
       ])
     #expect(
       video.menu.flatMap { $0 }.map(\.title) == [
-        "拷贝", "共享…", "转成 GIF", "压缩", "打开", "用 QuickTime Player 修剪", "在访达中显示", "在历史里看",
+        "拷贝", "共享…", "转成 GIF", "压缩", "打开", "修剪…", "在访达中显示", "在历史里看",
         "移到废纸篓", "关闭",
       ])
     #expect(video.canCompress)

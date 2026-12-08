@@ -217,7 +217,7 @@ struct ClotheslineTests {
 
   /// 右键菜单（拍板 C3 D2）：截图是常驻缩略图那一整套 + 改标注，末尾「取下」「从历史里删掉」各一节；
   /// 存过的才有「在访达中显示」；录制的那几条没有图，只有拷贝 / 共享… / 打开 / 在访达中显示，录屏另有转成 GIF / 压缩
-  /// （第四轮体检 U1，同视频卡；压缩出来的那段没有「压缩」，录音没有这两样）和用 QuickTime Player 修剪（产品体检 N2）
+  /// （第四轮体检 U1，同视频卡；压缩出来的那段没有「压缩」，录音没有这两样）和修剪…（第七轮体检 N5，原来是用 QuickTime Player 修剪）
   @Test func cardMenu() {
     let shot = ShotHistory.Item(
       id: UUID(), kind: .shot, createdAt: .now, pixelSize: CGSize(width: 800, height: 600),

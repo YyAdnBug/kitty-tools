@@ -620,8 +620,8 @@ struct LocalizationTests {
       "拖出用的临时目录名：启动时按名字清空，换了语言也得认得上次的"
     ),
     (
-      "KittyTools/Screenshot/VideoExport.swift", [" 压缩版", "压缩中"], false,
-      "录屏压缩版的后缀（按它认文件）、写到一半的隐藏临时文件名"
+      "KittyTools/Screenshot/VideoExport.swift", [" 压缩版", "压缩中", " 修剪版", "修剪中"], false,
+      "录屏压缩版、修剪版的后缀（压缩版按它认文件，修剪版同一个规矩）、写到一半的隐藏临时文件名"
     ),
     (
       "KittyTools/Settings/ScreenshotTab.swift", ["敏捷的棕色狐狸", "跳过了懒狗"], false,
