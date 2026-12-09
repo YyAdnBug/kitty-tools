@@ -305,7 +305,13 @@ import SwiftUI
       return runningApp(at: item.bundleURL).flatMap { prepare($0, at: item) }
     }
     let candidates = DockWindows.minimizedCandidates(titled: item.title)
-    guard candidates.count == 1, let window = candidates.first,
+    guard
+      let window = DockWindows.minimizedWindow(
+        among: candidates,
+        minimized: { [lister] pid in
+          guard let app = NSRunningApplication(processIdentifier: pid) else { return [] }
+          return Set(lister.list(app).filter { $0.state == .minimized }.map(\.id))
+        }),
       let target = NSRunningApplication(processIdentifier: window.pid)
     else { return nil }
     return prepare(target, at: item, only: window.id)

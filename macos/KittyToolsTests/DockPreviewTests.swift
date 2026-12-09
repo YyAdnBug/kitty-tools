@@ -115,6 +115,28 @@ struct DockPreviewTests {
     #expect(DockWindows.minimizedCandidates("", in: [server(1, "", place: .current)]).isEmpty)
   }
 
+  /// 同名的几扇里挑辅助功能列出来真是最小化的那一扇（微信：同名还有一扇没上屏、辅助功能里没有的小窗口，2026-12-09）
+  @Test func minimizedWindowPicksTheOneReallyMinimized() {
+    var asked: [pid_t] = []
+    func pick(_ candidates: [ServerEntry], _ minimized: [pid_t: Set<CGWindowID>]) -> CGWindowID? {
+      DockWindows.minimizedWindow(among: candidates) { pid in
+        asked.append(pid)
+        return minimized[pid] ?? []
+      }?.id
+    }
+    // 只有一扇：不列（调用方列那个 App 时核对）
+    #expect(pick([server(1, pid: 10)], [:]) == 1)
+    #expect(asked.isEmpty)
+    // 微信：主窗口最小化了，同名的小窗口辅助功能里没有
+    #expect(pick([server(77526, pid: 10), server(77512, pid: 10)], [10: [77526]]) == 77526)
+    #expect(asked == [10])  // 同一个 App 只列一次
+    // 两个 App 各有一扇同名的，只有一扇真最小化
+    #expect(pick([server(1, pid: 10), server(2, pid: 11)], [11: [2]]) == 2)
+    // 两扇都真最小化（同一个 App 最小化了两扇同名的）：分不清，不弹
+    #expect(pick([server(1, pid: 10), server(2, pid: 10)], [10: [1, 2]]) == nil)
+    #expect(pick([], [:]) == nil)
+  }
+
   /// 认「是不是同一格」：App 图标按它指向的 App，最小化的那一格按标题，位置不算
   @Test func dockItemIdentity() {
     let url = URL(fileURLWithPath: "/Applications/Safari.app")

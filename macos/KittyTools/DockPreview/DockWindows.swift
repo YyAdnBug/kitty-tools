@@ -230,15 +230,31 @@ struct DockWindow: Identifiable, Equatable {
   }
 
   /// 最小化的那一格的候选：名字和格子的标题一样、普通层级、不在屏上、在当前桌面（最小化的窗口问桌面答的是当前桌面，本机探针；
-  /// 别的桌面上的、关掉却还留着的不算），不太小。调用方只认唯一一扇，再由列出来的辅助功能表核对它真是最小化的。
-  /// ponytail: 同名的几扇分不清是哪一格（同一个 App 最小化了两扇「New Tab」、被 ⌘H 藏起来的 App 里恰好有一扇同名的），
-  /// 这时不弹；要准得按程序坞里格子的先后对上最小化的先后（公开接口拿不到最小化的时刻）
+  /// 别的桌面上的、关掉却还留着的不算），不太小。再由 minimizedWindow 挑出辅助功能里真是最小化的那一扇
   static func minimizedCandidates(_ title: String, in server: [ServerEntry]) -> [ServerEntry] {
     guard !title.isEmpty else { return [] }
     return server.filter {
       $0.title == title && $0.layer == 0 && !$0.onScreen
         && ($0.place == .current || $0.place == nil) && isBigEnough($0.frame.size)
     }
+  }
+
+  /// 候选里辅助功能列出来真是最小化的那一扇；不是正好一扇就 nil。只有一个候选时不列（调用方列那个 App 时本来就要核对）；
+  /// 几个候选时按 App 列：微信除了最小化的主窗口，全表里还有一扇同名、没上屏、辅助功能里没有的 280 × 380 小窗口（2026-12-09 本机）。
+  /// ponytail: 真最小化的同名几扇分不清是哪一格（同一个 App 最小化了两扇「New Tab」），这时不弹；要准得按程序坞里格子的先后
+  /// 对上最小化的先后（公开接口拿不到最小化的时刻）
+  static func minimizedWindow(
+    among candidates: [ServerEntry], minimized: (pid_t) -> Set<CGWindowID>
+  ) -> ServerEntry? {
+    guard candidates.count > 1 else { return candidates.first }
+    // 每个 App 只列一次
+    var listed: [pid_t: Set<CGWindowID>] = [:]
+    let hits = candidates.filter { candidate in
+      let ids = listed[candidate.pid] ?? minimized(candidate.pid)
+      listed[candidate.pid] = ids
+      return ids.contains(candidate.id)
+    }
+    return hits.count == 1 ? hits[0] : nil
   }
 
   /// 又扁又宽的条（工具栏、标签栏这类附属窗口的形状）
