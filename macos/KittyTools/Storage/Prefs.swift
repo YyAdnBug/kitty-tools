@@ -566,8 +566,9 @@ enum Prefs {
   /// 键名和默认值在 KittyToolsFinder/FinderMenu 里抄了一份
   nonisolated static let finderOpenWithApps = "finderOpenWithApps"
   nonisolated static let finderOpenWithDefault = ["com.apple.Terminal"]
-  /// 访达右键把我们的项都收进一个「Kitty Tools ▸」子菜单（默认关、平铺在第一层；设置 › 访达右键，2026-11-08 用户同意的建议）。
-  /// 扩展读同一个键，键名和默认值在 KittyToolsFinder/FinderMenu 里抄了一份
+  /// 0.10.6 及以前的「全部收进一个「Kitty Tools ▸」子菜单」（2026-11-08，默认关）。2026-12-09 起每一项自己选放哪
+  /// （FinderMenuItem.topKey），新版本不读这个键，只在迁移时看一眼：开着、每一项又都没存过放哪时换成每一项都收进去
+  /// （FinderMenuItem.migrateLegacy）。不删、仍注册默认值：退回旧版本、和旧版本的电脑同步、导入旧版本导出的文件都照认
   nonisolated static let finderMenuGrouped = "finderMenuGrouped"
   /// 访达里用 ⌘X 剪切、⌘V 移动（FinderMenu/FinderKeys.swift，issue #33，2026-11-18）：没存过 = 关；要「辅助功能」授权。
   /// 只有 App 读。跟着这台 Mac 的授权走：**不注册默认值**——不导出、不同步（同 islandKeyLevels）
@@ -578,7 +579,8 @@ enum Prefs {
   /// 访达右键「解压到这里」解成功后把压缩包移到废纸篓（设置 › 访达右键「压缩和解压」，2026-11-17 拍板 B2，默认关；同系统归档实用工具的
   /// 「展开后：将归档移到废纸篓」）。只有 App 读；注册了默认值，跟着导出、同步
   nonisolated static let finderTrashAfterExtract = "finderTrashAfterExtract"
-  /// 访达右键里每一项显示不显示：键是「finderMenu<名字>」，见 FinderMenu/FinderMenuItem（默认值按项，下面 defaults 里一起注册）。
+  /// 访达右键里每一项显示不显示、放不放第一层：键是「finderMenu<名字>」「finderMenuTop<名字>」，见 FinderMenu/FinderMenuItem
+  /// （默认值按项，下面 defaults 里一起注册）。
   /// 访达右键「移动到」「复制到」的常用文件夹（~ 开头的写法；设置 › 访达右键，没存过是桌面、文稿、下载）。这台电脑自己的、
   /// **不注册默认值**（同截图的存储文件夹：别人给的设置文件不该能往右键菜单里加一个文件夹）。扩展读同一个键（键名和默认值
   /// 在 KittyToolsFinder/FinderMenu 里抄了一份）
@@ -972,6 +974,9 @@ enum Prefs {
       .merging(FinderMenuItem.allCases.map { ($0.prefsKey, $0.defaultOn as Any) }) { current, _ in
         current
       }
+      .merging(FinderMenuItem.allCases.map { ($0.topKey, $0.defaultTop as Any) }) { current, _ in
+        current
+      }
       .merging(EdgeSlide.defaults) { current, _ in current }
       .merging(SmoothScroll.edgeDefaults) { current, _ in current }
   }
@@ -1077,6 +1082,7 @@ enum Prefs {
   ) {
     // 只看用户自己存过的值（registerDefaults 给的默认不在持久域里）
     let domain = domainName.flatMap(defaults.persistentDomain(forName:)) ?? [:]
+    FinderMenuItem.migrateLegacy(defaults, domain: domain)
     if domain[clipboardExcludedBundleIDs] == nil,
       let old = domain[clipboardExcludedAppsLegacy] as? [String]
     {

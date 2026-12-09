@@ -645,6 +645,34 @@ import AppKit
     return (favorites + recent).map { URL(filePath: expand($0), directoryHint: .isDirectory) }
   }
 
+  /// 「移动到」「复制到」里列的外接盘（2026-12-09「访达右键下一版」D1，同 Windows「发送到」列的可移动磁盘）：不是启动盘
+  /// （从外接盘启动的 Mac 上「/」也能推出、不是内置）、能推出、
+  /// 本地、写得了、访达里看得见的卷，而且系统答得上来是不是内置的——磁盘映像答不上来（nil，2026-12-09 本机挂映像实测，
+  /// 能推出、可写的映像也是 nil），真的外接盘答 false（读卡器里的卡没实测）。扩展里抄了一份同样的判断
+  /// （KittyToolsFinder/FinderMenu 的 externalVolumes，FinderLinkTests 比对）
+  nonisolated static func isExternalVolume(
+    root: Bool?, ejectable: Bool?, builtIn: Bool?, local: Bool?, readOnly: Bool?, browsable: Bool?
+  ) -> Bool {
+    root != true && ejectable == true && builtIn != nil && local == true && readOnly != true
+      && browsable == true
+  }
+
+  /// 这个网址是不是一块插着的外接盘的根（只问它自己：不挨个问别的卷，网络盘卡住时不跟着等）
+  static func isExternalVolume(_ url: URL) -> Bool {
+    let keys: Set<URLResourceKey> = [
+      .volumeURLKey, .volumeIsRootFileSystemKey, .volumeIsEjectableKey, .volumeIsInternalKey,
+      .volumeIsLocalKey, .volumeIsReadOnlyKey, .volumeIsBrowsableKey,
+    ]
+    guard let values = try? url.resourceValues(forKeys: keys), let root = values.volume,
+      plainPath(root) == plainPath(url)
+    else { return false }
+    return isExternalVolume(
+      root: values.volumeIsRootFileSystem, ejectable: values.volumeIsEjectable,
+      builtIn: values.volumeIsInternal,
+      local: values.volumeIsLocal, readOnly: values.volumeIsReadOnly,
+      browsable: values.volumeIsBrowsable)
+  }
+
   /// 记下用「选择文件夹…」选的（~ 开头的写法，最近的在前，存 5 个）
   static func remember(_ folder: URL) {
     let path = (plainPath(folder) as NSString).abbreviatingWithTildeInPath

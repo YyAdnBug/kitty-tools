@@ -514,6 +514,27 @@ extension AppDelegate {
       symbol: isCode ? "qrcode" : nil)
   }
 
+  /// 访达右键「翻译图中文字」（2026-12-09「访达右键下一版」E1）：同钉图上的「翻译」（translateInPanel）——认出图里的字、
+  /// 原文记进剪贴板历史，在翻译浮窗里出译文。扩展只在选中一张图时出这一项；工具栏按钮在 iCloud 里看不到选中了几张，交过来
+  /// 几张也只翻第一张（FinderLink）。还没从 iCloud 下载的不读（一读就整个下载，同拷贝图中文字）
+  func translateText(inImage url: URL) {
+    Task {
+      guard !Self.notDownloaded(url), let image = await OCR.image(at: url) else {
+        return island.show("没能读这张图", detail: "读不了，或者还没从 iCloud 下载", tone: .warning)
+      }
+      await translateInPanel(image)
+    }
+  }
+
+  /// 在 iCloud 里、还没下载到这台 Mac 上（访达右键读图前先看：一读就整个下载、主线程等着）
+  static func notDownloaded(_ url: URL) -> Bool {
+    let cloud = try? url.resourceValues(forKeys: [
+      .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
+    ])
+    return cloud?.isUbiquitousItem == true
+      && cloud?.ubiquitousItemDownloadingStatus == .notDownloaded
+  }
+
   /// 访达右键「拷贝图中文字」（2026-11-17 拍板 C1）：一张张认，每张同截图识字（有二维码 / 条码拷它的内容，没有就识字、
   /// 按设置接不接行），几张之间空一行；拷进剪贴板、记进历史，刘海岛说一声。排进访达右键那条队（FileMoves.enqueue）：
   /// 超过 1 秒挂进度条「3/20」和「停止」，停了什么都不拷。一次最多 maxImageFiles 张；还没从 iCloud 下载下来的不读

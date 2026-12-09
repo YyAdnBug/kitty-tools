@@ -37,6 +37,11 @@ extension AppDelegate {
     FinderLink.copyImageText = { [unowned self] urls in copyRecognizedText(inFiles: urls) }
     // 访达右键「转文字」（插件「转文字」）：选中的音频、视频一个开窗口、几个排队转
     FinderLink.transcribe = { [unowned self] urls in transcribe(urls) }
+    // 访达右键「自定菜单…」：落到 设置 › 访达右键「右键菜单」那一组
+    FinderLink.customize = { [unowned self] in showSettings(SettingsItem.finderItems) }
+    // 访达右键「翻译图中文字」「钉到屏幕」（2026-12-09 E1 E2）
+    FinderLink.translateImageText = { [unowned self] url in translateText(inImage: url) }
+    FinderLink.pinImages = { [unowned self] urls in pinImages(inFiles: urls) }
     // 本 App 生成的新文字写剪贴板时同时记进历史（Paster.write(string:record:)，mac-native §5）；暂停记录、剪贴板关着时不记
     Paster.recordText = { [unowned self] in
       if recordsClipboard { clipboardStore.recordOwnText($0) }

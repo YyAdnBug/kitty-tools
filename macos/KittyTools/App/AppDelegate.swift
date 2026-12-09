@@ -1206,6 +1206,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     hotKeys.reloadUnlessSuspended()
     launchpad.applySettings()
     if Feature.clipboard.isOn { clipboardStore.recognizePendingImages() }
+    // 同步落下来的旧版本写法（访达右键「全部收进子菜单」这类）换成新的；导入时 SettingsArchive 已经跑过 Prefs.migrate，再跑一遍也一样
+    FinderMenuItem.migrateLegacy(
+      .standard,
+      domain: Bundle.main.bundleIdentifier.flatMap(UserDefaults.standard.persistentDomain(forName:))
+        ?? [:])
     // 功能开关变了的，偏好的变化通知到了 applyFeatures 自己跟上
     return clipboardStore.enforceLimits()
   }

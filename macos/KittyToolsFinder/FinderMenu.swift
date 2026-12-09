@@ -1,6 +1,7 @@
 // 访达扩展（第十一族「访达右键」，2026-11-08 拍板，PLAN §10「访达右键」）：在访达的右键菜单第一层加几项。
-// - 选中文件 / 文件夹右键：「拷贝路径」「拷贝名称」、「拷贝图中文字」（选中的都是图片时）、设置里选的每个 App 一项「在“X”中打开」（默认只有终端；叫法照访达
-//   自己的「在“照片”中打开」）、「移动到 ▸」「复制到 ▸」（常用文件夹 + 选择文件夹…）、「剪切」、「压缩为 ▸」（ZIP、7Z、TAR.GZ、
+// - 选中文件 / 文件夹右键：「拷贝路径」「拷贝名称」、「拷贝图中文字」（选中的都是图片时）、「翻译图中文字」（只选中一张图、「翻译」开着时）、
+//   「钉到屏幕」（选中的都是图片、「截图」开着时，2026-12-09 E1 E2）、设置里选的每个 App 一项「在“X”中打开」（默认只有终端；叫法照访达
+//   自己的「在“照片”中打开」）、「移动到 ▸」「复制到 ▸」（常用文件夹 + 插着的 U 盘和外接盘（12-09 D1）+ 选择文件夹…）、「剪切」、「压缩为 ▸」（ZIP、7Z、TAR.GZ、
 //   其他格式和选项…——App 弹面板）、
 //   「解压到这里」（选中的都是压缩包时）、「修复乱码文件名」（选中的有名字像乱码、还原得出来的时候）、「隐藏」/「取消隐藏」、
 //   「隐藏扩展名」/「显示扩展名」（看选中的现在是什么样；读不到就当没隐藏）、「拷贝哈希 ▸」（选中的都是文件时）、
@@ -10,13 +11,14 @@
 // - 文件夹空白处右键：最前面「新建文件 ▸」（自带五种、模板文件夹里放的每个文件、「自定义后缀…」、「打开模板文件夹」），
 //   「从剪贴板新建」（剪贴板里的图存成 PNG、文字存成 .txt，App 看剪贴板）；剪切过、剪贴板还没换过时多一项「粘贴 N 项」
 //   （选中的是一个文件夹时右键它也有「粘贴 N 项到这个文件夹」），然后「拷贝路径」「在“X”中打开」「切换隐藏文件」，对着的是这个文件夹。
-// 设置里打开「收进一个子菜单」时，这些都收进第一层的一项「Kitty Tools ▸」里（默认关、平铺）。
+// 每一项放哪由设置定（2026-12-09「访达右键下一版」A1–A4；App 的 FinderMenuItem）：第一层 / 收进最后一项「Kitty Tools ▸」/ 不显示。
+// 默认第一层是按类型才出的那一项（排最前）和新建文件、拷贝路径、移动到、压缩为，其余收进去；「Kitty Tools ▸」末尾「自定菜单…」打开设置。
 // - 访达工具栏按钮「Kitty Tools」（2026-11-17 拍板 A1；用户在 访达 › 显示 › 自定工具栏… 里拖上去，系统不让替他放）：有选中的
 //   同右键选中的东西，没选中同右键空白处。iCloud 云盘（包括同步的桌面、文稿）、网盘这类文件提供程序管的文件夹里系统不给扩展
 //   右键项，工具栏按钮却在；那里访达不告诉扩展选中了什么、在哪个文件夹（苹果文档：扩展管不到的位置 selectedItemURLs /
 //   targetedURL 是 nil），菜单照全的列（blind：按类型才出的几项也列上，App 那边会说不合适），点了交过去的网址不带文件、带
 //   finder=items / folder / auto，App 自己问访达（要「控制访达」的授权，第一次用时系统问；App 的 FinderLink 文件头）。
-// 每一项在 App 设置里能单独关（App 的 FinderMenuItem；同几家成熟产品），默认开关照 2026-11-08 右键扩充拍板 A2。
+// 默认开关照 2026-11-08 右键扩充拍板 A2，默认放哪照 2026-12-09 A2。
 // 扩展只画菜单、不碰文件（拍板 C2）：点了用 App 自己的网址把动作交给常驻菜单栏的 Kitty Tools，
 // <App 的 bundle id>://finder?do=<动作>&key=<凭证>&…&file=/a，App 那边是 FinderLink（网址的写法在那边的文件头）；
 // App 被退出了的话网址会把它打开。凭证、开关、「用 App 打开」的列表从 App 的偏好里读，模板文件夹只为列菜单读一下
@@ -152,6 +154,18 @@ final class FinderMenu: FIFinderSync {
     return (favorites + recent).map { URL(filePath: $0, directoryHint: .isDirectory) }
   }
 
+  /// 插着的 U 盘、外接盘（2026-12-09「访达右键下一版」D1，接在「移动到」「复制到」的常用文件夹后面）：挂上、推出时
+  /// 跟着换（watchVolumes），不在右键时现查（卡住的网络盘不拖慢右键）
+  private static var externalVolumes: [URL] = []
+
+  /// 「移动到」「复制到」子菜单里一项一项列的：常用文件夹、最近选过的、外接盘（点的时候按序号对回来）。常用 / 最近里
+  /// 已经有这块盘的根就不再列一遍
+  private static var transferTargets: [URL] {
+    let folders = transferFolders
+    let listed = Set(folders.map(plain))
+    return folders + externalVolumes.filter { !listed.contains(plain($0)) }
+  }
+
   /// 剪切了、剪贴板还没换过的有几样（App 的 FileMoves.cut 记的；剪贴板换过了就不列「粘贴」，同 Windows）
   private static var cutCount: Int {
     guard let defaults = appDefaults,
@@ -277,6 +291,20 @@ final class FinderMenu: FIFinderSync {
         FileManager.default.mountedVolumeURLs(
           includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? []
       FIFinderSyncController.default().directoryURLs = Set([URL(filePath: "/")] + volumes)
+      // 外接盘：只问本地的卷（网络盘服务器卡住时去问它会一直等，扩展跟着起不来、右键出不来），条件同 App 的
+      // FileMoves.isExternalVolume：不是启动盘、能推出、本地、写得了、访达里看得见，而且答得上来是不是内置的（磁盘映像答不上来）
+      let local = localMountPoints()
+      let keys: Set<URLResourceKey> = [
+        .volumeIsRootFileSystemKey, .volumeIsEjectableKey, .volumeIsInternalKey, .volumeIsLocalKey,
+        .volumeIsReadOnlyKey, .volumeIsBrowsableKey,
+      ]
+      externalVolumes = volumes.filter { url in
+        guard local.contains(plain(url)) else { return false }
+        let v = try? url.resourceValues(forKeys: keys)
+        return v?.volumeIsRootFileSystem != true && v?.volumeIsEjectable == true
+          && v?.volumeIsInternal != nil && v?.volumeIsLocal == true
+          && v?.volumeIsReadOnly != true && v?.volumeIsBrowsable == true
+      }
     }
     update()
     guard !watching else { return }
@@ -288,10 +316,33 @@ final class FinderMenu: FIFinderSync {
     }
   }
 
+  /// 本地卷的挂载点（比路径用的写法 plain）：getfsstat 带 MNT_NOWAIT，用内核记着的，不去问卷本身——卡住的网络盘不会把扩展拖住
+  private static func localMountPoints() -> Set<String> {
+    let count = getfsstat(nil, 0, MNT_NOWAIT)
+    guard count > 0 else { return [] }
+    var mounts: [statfs] = Array(repeating: .init(), count: Int(count))
+    let size = Int32(MemoryLayout<statfs>.stride * mounts.count)
+    let got = mounts.withUnsafeMutableBufferPointer { getfsstat($0.baseAddress, size, MNT_NOWAIT) }
+    guard got > 0 else { return [] }
+    var points = Set<String>()
+    for mount in mounts.prefix(Int(got)) where mount.f_flags & UInt32(MNT_LOCAL) != 0 {
+      points.insert(plain(URL(filePath: mountPath(mount), directoryHint: .isDirectory)))
+    }
+    return points
+  }
+
+  /// 挂载点的路径（statfs 里那个定长的 C 字符串）
+  private static func mountPath(_ mount: statfs) -> String {
+    var name = mount.f_mntonname
+    return withUnsafeBytes(of: &name) { bytes in
+      String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }
+  }
+
   /// 扩展刚起来：把两种菜单各搭一遍（不交出去），第一次右键时图标、符号字体、App 的位置都已经备好
   private static func warmUp() {
-    _ = grouped(build(container: 0, selected: []))
-    _ = grouped(build(container: containerTag, selected: []))
+    _ = build(container: 0, selected: [])
+    _ = build(container: containerTag, selected: [])
   }
 
   // 工具栏按钮：名字、悬停时的说明、图（模板图，系统按工具栏的样子上色）
@@ -322,7 +373,8 @@ final class FinderMenu: FIFinderSync {
     } ?? NSImage()
   }
 
-  /// 工具栏按钮的菜单（见文件头）：功能关着时一行灰字说明（不然点了什么都没有）；不收进「Kitty Tools ▸」（本来就在按钮里）
+  /// 工具栏按钮的菜单（见文件头）：功能关着时一行灰字说明（不然点了什么都没有）；不套「Kitty Tools ▸」（本来就在按钮里），
+  /// 收进去的那几项接在后面
   private static func toolbarMenu() -> NSMenu {
     locale = preferredLocale
     blind = false
@@ -335,17 +387,17 @@ final class FinderMenu: FIFinderSync {
     let selected = controller.selectedItemURLs() ?? []
     let menu: NSMenu
     if !selected.isEmpty {
-      menu = build(container: 0, selected: selected)
+      menu = build(container: 0, selected: selected, flat: true)
     } else if let target = controller.targetedURL() {
       guard !inTrash(target) else {
         let menu = NSMenu()
         menu.addItem(withTitle: text("废纸篓里没有这些项"), action: nil, keyEquivalent: "")
         return menu
       }
-      menu = build(container: containerTag, selected: [])
+      menu = build(container: containerTag, selected: [], flat: true)
     } else {
       blind = true
-      menu = build(container: 0, selected: [])
+      menu = build(container: 0, selected: [], flat: true)
     }
     // 设置里把这几项都关了：说一声（不然点开是空的）
     if menu.items.isEmpty {
@@ -379,7 +431,7 @@ final class FinderMenu: FIFinderSync {
     } else {
       guard let target = controller.targetedURL(), !Self.inTrash(target) else { return nil }
     }
-    let menu = Self.grouped(Self.build(container: container, selected: selected))
+    let menu = Self.build(container: container, selected: selected)
     // 手测量耗时：log stream --level debug --predicate 'subsystem == "com.yy.kitty-tools.native"'
     let elapsed = (clock.now - start) / .milliseconds(1)
     log.debug("菜单搭好用了 \(elapsed, format: .fixed(precision: 1)) ms")
@@ -410,6 +462,11 @@ final class FinderMenu: FIFinderSync {
     #endif
   }
 
+  /// App 的一个功能开着没有（App 的 Feature：键「feature.<名字>」；翻译、截图是默认开的那几个，没存过就当开着）
+  private static func featureOn(_ key: String) -> Bool {
+    appDefaults?.object(forKey: key) as? Bool ?? true
+  }
+
   /// 是图片（只看扩展名，不碰文件）：系统读得了的图片，不算 SVG 这类矢量图（读不成位图）。nonisolated 同 isMedia
   nonisolated private static func isImage(_ url: URL) -> Bool {
     guard !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else {
@@ -425,102 +482,122 @@ final class FinderMenu: FIFinderSync {
       || home.map { path == $0 + "/.Trash" || path.hasPrefix($0 + "/.Trash/") } == true
   }
 
-  /// 设置里选了「收进一个子菜单」（App 的 Prefs.finderMenuGrouped，默认关）：第一层只放一项「Kitty Tools ▸」
-  private static func grouped(_ menu: NSMenu) -> NSMenu {
-    guard shows("finderMenuGrouped", default: false), !menu.items.isEmpty else { return menu }
-    let outer = NSMenu()
-    let group = outer.addItem(withTitle: "Kitty Tools", action: nil, keyEquivalent: "")
-    group.image = tile("pawprint.fill", color: Tint.brand)
-    group.submenu = menu
-    return outer
+  /// 一项放哪（App 的 FinderMenuItem：显示不显示、放不放第一层两个键；没存过用这里抄的默认值，FinderLinkTests 比对）。nil = 不显示
+  private static func slot(_ key: String, default on: Bool, _ topKey: String, default top: Bool)
+    -> Slot?
+  {
+    guard shows(key, default: on) else { return nil }
+    return shows(topKey, default: top) ? .top : .group
   }
 
-  /// 搭菜单。不加分隔线：macOS 26 上扩展菜单里的分隔线会画成一行空白（2026-09 开发者论坛，没解答）
-  private static func build(container: Int, selected: [URL]) -> NSMenu {
+  /// 第一层，还是收进「Kitty Tools ▸」（2026-12-09「访达右键下一版」A1–A3）
+  private enum Slot { case top, group }
+
+  /// 搭菜单（2026-12-09 A1–A4）：放第一层的在前（按类型才出的几项——解压到这里、拷贝图中文字、转文字、修复乱码文件名——排最前，
+  /// 用得上才出现），收进去的放进最后一项「Kitty Tools ▸」、末尾「自定菜单…」；没有收进去的就不出这一项。
+  /// flat：工具栏按钮的菜单（本来就在按钮里），不套「Kitty Tools ▸」，收进去的接在后面。
+  /// 不加分隔线：macOS 26 上扩展菜单里的分隔线会画成一行空白（2026-09 开发者论坛，没解答）
+  private static func build(container: Int, selected: [URL], flat: Bool = false) -> NSMenu {
     locale = preferredLocale
-    let menu = NSMenu()
+    var typed: [NSMenuItem] = []
+    var top: [NSMenuItem] = []
+    var group: [NSMenuItem] = []
+    func put(_ item: NSMenuItem, _ slot: Slot?, typeSpecific: Bool = false) {
+      switch slot {
+      case .top?: typeSpecific ? typed.append(item) : top.append(item)
+      case .group?: group.append(item)
+      case nil: break
+      }
+    }
     let items = container == 0
     // blind（工具栏按钮、访达不告诉扩展的位置）：看不到选中的是什么，空白处的项和按类型才出的项都列上
     let blind = Self.blind
-    if !items || blind, Self.shows("finderMenuNewFile", default: true) {
-      let new = menu.addItem(withTitle: text("新建文件"), action: nil, keyEquivalent: "")
+    let cutSlot = slot("finderMenuCut", default: true, "finderMenuTopCut", default: false)
+    if !items || blind {
+      let new = NSMenuItem(title: text("新建文件"), action: nil, keyEquivalent: "")
       new.submenu = Self.newFileMenu()
       new.image = Self.tile("kitty.finder.new.file", custom: true, color: Tint.create)
-    }
-    if !items || blind, Self.shows("finderMenuCut", default: true), Self.cutCount > 0 {
-      Self.add(
-        "粘贴 \(Self.cutCount) 项", #selector(paste(_:)), symbol: "doc.on.clipboard.fill",
-        color: Tint.organize, to: menu)
+      put(new, slot("finderMenuNewFile", default: true, "finderMenuTopNewFile", default: true))
+      // 剪切过才有，有就放第一层（剪切本身收在哪都一样：接着要做的就是粘贴）
+      if cutSlot != nil, Self.cutCount > 0 {
+        put(
+          make(
+            "粘贴 \(Self.cutCount) 项", #selector(paste(_:)), symbol: "doc.on.clipboard.fill",
+            color: Tint.organize), .top)
+      }
     }
     // 按住 ⌥ 右键：拷贝路径换成终端里能直接用的写法、拷贝名称不带扩展名（同访达按住 ⌥ 换项的习惯；菜单项跨进程交出去不带
     // 「备选项」，只能在搭菜单这一刻看修饰键）
     let option = NSEvent.modifierFlags.contains(.option)
-    if Self.shows("finderMenuCopyPath", default: true) {
-      let copy = menu.addItem(
-        withTitle: option ? text("拷贝路径（终端写法）") : text("拷贝路径"),
-        action: option ? #selector(copyShellPath(_:)) : #selector(copyPath(_:)), keyEquivalent: "")
-      copy.tag = container
-      copy.image = Self.tile("kitty.finder.copy.path", custom: true, color: Tint.copy)
-    }
-    if items, Self.shows("finderMenuCopyName", default: true) {
-      Self.add(
-        option ? "拷贝名称（不带扩展名）" : "拷贝名称",
-        option ? #selector(copyStem(_:)) : #selector(copyName(_:)), symbol: "textformat",
-        color: Tint.copy, to: menu)
+    let copy = NSMenuItem(
+      title: option ? text("拷贝路径（终端写法）") : text("拷贝路径"),
+      action: option ? #selector(copyShellPath(_:)) : #selector(copyPath(_:)), keyEquivalent: "")
+    copy.tag = container
+    copy.image = Self.tile("kitty.finder.copy.path", custom: true, color: Tint.copy)
+    put(copy, slot("finderMenuCopyPath", default: true, "finderMenuTopCopyPath", default: true))
+    if items {
+      put(
+        make(
+          option ? "拷贝名称（不带扩展名）" : "拷贝名称",
+          option ? #selector(copyStem(_:)) : #selector(copyName(_:)), symbol: "textformat",
+          color: Tint.copy),
+        slot("finderMenuCopyName", default: true, "finderMenuTopCopyName", default: false))
     }
     // 拷贝图中文字（2026-11-17 拍板 C1）：选中的都是图片时才出现
-    if items, Self.shows("finderMenuCopyText", default: true),
+    if items, blind || (!selected.isEmpty && selected.allSatisfy(Self.isImage)) {
+      put(
+        make("拷贝图中文字", #selector(copyImageText(_:)), symbol: "text.viewfinder", color: Tint.copy),
+        slot("finderMenuCopyText", default: true, "finderMenuTopCopyText", default: true),
+        typeSpecific: true)
+    }
+    // 翻译图中文字（12-09 E1）：只在选中一张图时（翻译浮窗一次翻一段），「翻译」开着
+    if items, Self.featureOn("feature.translate"),
+      blind || (selected.count == 1 && Self.isImage(selected[0]))
+    {
+      put(
+        make("翻译图中文字", #selector(translateImageText(_:)), symbol: "translate", color: Tint.copy),
+        slot(
+          "finderMenuTranslateText", default: true, "finderMenuTopTranslateText", default: false),
+        typeSpecific: true)
+    }
+    // 钉到屏幕（12-09 E2）：选中的都是图片，「截图」开着（钉图归截图）
+    if items, Self.featureOn("feature.screenshot"),
       blind || (!selected.isEmpty && selected.allSatisfy(Self.isImage))
     {
-      Self.add(
-        "拷贝图中文字", #selector(copyImageText(_:)), symbol: "text.viewfinder", color: Tint.copy,
-        to: menu)
+      put(
+        make("钉到屏幕", #selector(pinImages(_:)), symbol: "pin.fill", color: Tint.pin),
+        slot("finderMenuPin", default: true, "finderMenuTopPin", default: false),
+        typeSpecific: true)
     }
     // 转文字（插件「转文字」，2026-12-03）：添加了插件、选中的都是音频或视频时才出现
-    if items, Self.transcribeOn, Self.shows("finderMenuTranscribe", default: true),
-      blind || (!selected.isEmpty && selected.allSatisfy(Self.isMedia))
-    {
-      Self.add(
-        "转文字", #selector(transcribe(_:)), symbol: "captions.bubble", color: Tint.media, to: menu)
+    if items, Self.transcribeOn, blind || (!selected.isEmpty && selected.allSatisfy(Self.isMedia)) {
+      put(
+        make("转文字", #selector(transcribe(_:)), symbol: "captions.bubble", color: Tint.media),
+        slot("finderMenuTranscribe", default: true, "finderMenuTopTranscribe", default: true),
+        typeSpecific: true)
     }
-    if Self.shows("finderMenuHash", default: false),
-      blind || (!selected.isEmpty && !selected.contains(where: \.hasDirectoryPath))
-    {
-      let kinds = NSMenu()
-      for (index, kind) in Self.hashes.enumerated() {
-        kinds.addItem(withTitle: kind.1, action: #selector(copyHash(_:)), keyEquivalent: "").tag =
-          index
-      }
-      Self.add("拷贝哈希", nil, symbol: "number", color: Tint.hash, to: menu).submenu = kinds
-    }
-    for (index, app) in Self.openWithApps.enumerated() {
-      let item = menu.addItem(
-        withTitle: Self.openTitle(app.url), action: #selector(open(_:)), keyEquivalent: "")
-      item.tag = container + index
-      item.image = Self.fileIcon(app.url.path)
-    }
-    if items, Self.shows("finderMenuTransfer", default: true) {
-      Self.add(
-        "移动到", nil, symbol: "arrowshape.turn.up.right.fill", color: Tint.organize, to: menu
-      ).submenu =
-        Self.transferMenu(#selector(moveTo(_:)), move: true, selected: selected)
-      Self.add(
-        "复制到", nil, symbol: "plus.square.fill.on.square.fill", color: Tint.organize, to: menu
-      ).submenu =
-        Self.transferMenu(#selector(copyTo(_:)), move: false, selected: selected)
-    }
-    if items, Self.shows("finderMenuCut", default: true) {
-      Self.add("剪切", #selector(cut(_:)), symbol: "scissors", color: Tint.organize, to: menu)
-      // 右键的是一个文件夹、剪切过：直接粘进它里面（不用先打开它，同 Windows 右键文件夹的「粘贴」）
-      if Self.cutCount > 0, selected.count == 1, Self.isFolder(selected[0]),
+    if items {
+      let move = make(
+        "移动到", nil, symbol: "arrowshape.turn.up.right.fill", color: Tint.organize)
+      move.submenu = Self.transferMenu(#selector(moveTo(_:)), move: true, selected: selected)
+      put(move, slot("finderMenuTransfer", default: true, "finderMenuTopTransfer", default: true))
+      let copying = make(
+        "复制到", nil, symbol: "plus.square.fill.on.square.fill", color: Tint.organize)
+      copying.submenu = Self.transferMenu(#selector(copyTo(_:)), move: false, selected: selected)
+      put(copying, slot("finderMenuCopyTo", default: true, "finderMenuTopCopyTo", default: false))
+      put(make("剪切", #selector(cut(_:)), symbol: "scissors", color: Tint.organize), cutSlot)
+      // 右键的是一个文件夹、剪切过：直接粘进它里面（不用先打开它，同 Windows 右键文件夹的「粘贴」）；同「粘贴 N 项」放第一层
+      if cutSlot != nil, Self.cutCount > 0, selected.count == 1, Self.isFolder(selected[0]),
         !Self.inTrash(selected[0])
       {
-        Self.add(
-          "粘贴 \(Self.cutCount) 项到这个文件夹", #selector(pasteInto(_:)),
-          symbol: "doc.on.clipboard.fill", color: Tint.organize, to: menu)
+        put(
+          make(
+            "粘贴 \(Self.cutCount) 项到这个文件夹", #selector(pasteInto(_:)),
+            symbol: "doc.on.clipboard.fill", color: Tint.organize), .top)
       }
     }
-    if items, Self.shows("finderMenuCompress", default: true) {
+    // 选中的都是压缩包时不出「压缩为」（12-09 A2：用不上的藏起来）
+    if items, blind || !(!selected.isEmpty && selected.allSatisfy({ Self.isArchive($0) })) {
       let formats = NSMenu()
       formats.addItem(withTitle: "ZIP", action: #selector(compressZip(_:)), keyEquivalent: "")
       formats.addItem(withTitle: "7Z", action: #selector(compress7z(_:)), keyEquivalent: "")
@@ -530,65 +607,121 @@ final class FinderMenu: FIFinderSync {
         withTitle: String(localized: "其他格式和选项…"), action: #selector(compressMore(_:)),
         keyEquivalent: "")
       // 「压缩为」：访达自己的「压缩“X”」在同一个菜单里，两项都叫压缩分不开
-      Self.add("压缩为", nil, symbol: "doc.zipper", color: Tint.archive, to: menu).submenu = formats
+      let compress = make("压缩为", nil, symbol: "doc.zipper", color: Tint.archive)
+      compress.submenu = formats
+      put(
+        compress, slot("finderMenuCompress", default: true, "finderMenuTopCompress", default: true))
     }
-    if Self.shows("finderMenuExtract", default: true),
-      blind || (!selected.isEmpty && selected.allSatisfy({ Self.isArchive($0) }))
-    {
+    if blind || (!selected.isEmpty && selected.allSatisfy({ Self.isArchive($0) })) {
       // 按住 ⌥：换成「解压到…」，自己选放在哪（同「拷贝路径（终端写法）」的 ⌥ 习惯；2026-11-17 拍板 B3）
-      Self.add(
-        option ? "解压到…" : "解压到这里", option ? #selector(extractTo(_:)) : #selector(extract(_:)),
-        symbol: "archivebox.fill", color: Tint.archive, to: menu)
+      put(
+        make(
+          option ? "解压到…" : "解压到这里", option ? #selector(extractTo(_:)) : #selector(extract(_:)),
+          symbol: "archivebox.fill", color: Tint.archive),
+        slot("finderMenuExtract", default: true, "finderMenuTopExtract", default: true),
+        typeSpecific: true)
     }
-    if Self.shows("finderMenuFixNames", default: true),
-      selected.contains(where: { NameRepair.repair($0.lastPathComponent) != nil })
-    {
-      Self.add(
-        "修复乱码文件名", #selector(fixNames(_:)), symbol: "wand.and.stars", color: Tint.repair,
-        to: menu)
+    if selected.contains(where: { NameRepair.repair($0.lastPathComponent) != nil }) {
+      put(
+        make("修复乱码文件名", #selector(fixNames(_:)), symbol: "wand.and.stars", color: Tint.repair),
+        slot("finderMenuFixNames", default: true, "finderMenuTopFixNames", default: true),
+        typeSpecific: true)
     }
-    if Self.shows("finderMenuHide", default: false) {
-      Self.addHideItems(for: selected, to: menu)
+    let openWith = slot(
+      "finderMenuOpenWith", default: true, "finderMenuTopOpenWith", default: false)
+    for (index, app) in Self.openWithApps.enumerated() where openWith != nil {
+      let item = NSMenuItem(
+        title: Self.openTitle(app.url), action: #selector(open(_:)), keyEquivalent: "")
+      item.tag = container + index
+      item.image = Self.fileIcon(app.url.path)
+      put(item, openWith)
     }
-    if items, Self.shows("finderMenuDeskAlias", default: false) {
-      Self.add("发送替身到桌面", #selector(alias(_:)), symbol: "link", color: Tint.alias, to: menu)
+    if blind || (!selected.isEmpty && !selected.contains(where: \.hasDirectoryPath)) {
+      let kinds = NSMenu()
+      for (index, kind) in Self.hashes.enumerated() {
+        kinds.addItem(withTitle: kind.1, action: #selector(copyHash(_:)), keyEquivalent: "").tag =
+          index
+      }
+      let hash = make("拷贝哈希", nil, symbol: "number", color: Tint.hash)
+      hash.submenu = kinds
+      put(hash, slot("finderMenuHash", default: false, "finderMenuTopHash", default: false))
     }
-    if !items || blind, Self.shows("finderMenuShowHidden", default: false) {
-      let toggle = Self.add(
-        "切换隐藏文件", #selector(toggleHidden(_:)), symbol: "eye.fill", color: Tint.hide,
-        to: menu)
+    let hide = slot("finderMenuHide", default: false, "finderMenuTopHide", default: false)
+    if hide != nil {
+      for item in Self.visibilityItems(for: selected) { put(item, hide) }
+    }
+    if items {
+      put(
+        make("发送替身到桌面", #selector(alias(_:)), symbol: "link", color: Tint.alias),
+        slot("finderMenuDeskAlias", default: false, "finderMenuTopDeskAlias", default: false))
+    }
+    if !items || blind {
+      let toggle = make(
+        "切换隐藏文件", #selector(toggleHidden(_:)), symbol: "eye.fill", color: Tint.hide)
       toggle.tag = container
+      put(
+        toggle,
+        slot("finderMenuShowHidden", default: false, "finderMenuTopShowHidden", default: false))
     }
-    if items, Self.shows("finderMenuErase", default: false) {
-      Self.add(
-        "彻底删除…", #selector(erase(_:)), symbol: "trash.slash.fill", color: Tint.erase, to: menu)
+    if items {
+      put(
+        make("彻底删除…", #selector(erase(_:)), symbol: "trash.slash.fill", color: Tint.erase),
+        slot("finderMenuErase", default: false, "finderMenuTopErase", default: false))
+    }
+    let menu = NSMenu()
+    for item in typed + top { menu.addItem(item) }
+    guard !group.isEmpty else { return menu }
+    // 「自定菜单…」：打开 设置 › 访达右键（12-09 A4，同 Windows 11 右键菜单最底下的「自定菜单」）
+    let settings = make(
+      "自定菜单…", #selector(customize(_:)), symbol: "slider.horizontal.3", color: Tint.hide)
+    if flat {
+      for item in group + [settings] { menu.addItem(item) }
+    } else {
+      let submenu = NSMenu()
+      for item in group + [settings] { submenu.addItem(item) }
+      let kitty = menu.addItem(withTitle: "Kitty Tools", action: nil, keyEquivalent: "")
+      kitty.image = tile("pawprint.fill", color: Tint.brand)
+      kitty.submenu = submenu
     }
     return menu
   }
 
   /// 「隐藏」/「取消隐藏」（点开头的本来就隐藏，不算）和「隐藏扩展名」/「显示扩展名」（有扩展名的才算）：
   /// 都已经是那样了才出反过来的那个
-  private static func addHideItems(for selected: [URL], to menu: NSMenu) {
+  private static func visibilityItems(for selected: [URL]) -> [NSMenuItem] {
     let flag = { (url: URL, key: URLResourceKey) in
       (try? url.resourceValues(forKeys: [key]))?.allValues[key] as? Bool == true
     }
+    var items: [NSMenuItem] = []
     let plain = selected.filter { !$0.lastPathComponent.hasPrefix(".") }
     if !plain.isEmpty {
       let hidden = plain.allSatisfy { flag($0, .isHiddenKey) }
-      add(
-        hidden ? "取消隐藏" : "隐藏",
-        hidden ? #selector(FinderMenu.unhideItems(_:)) : #selector(FinderMenu.hideItems(_:)),
-        symbol: hidden ? "eye.fill" : "eye.slash.fill", color: Tint.hide, to: menu)
+      items.append(
+        make(
+          hidden ? "取消隐藏" : "隐藏",
+          hidden ? #selector(FinderMenu.unhideItems(_:)) : #selector(FinderMenu.hideItems(_:)),
+          symbol: hidden ? "eye.fill" : "eye.slash.fill", color: Tint.hide))
     }
     let named = selected.filter { !$0.pathExtension.isEmpty }
     if !named.isEmpty {
       let hidden = named.allSatisfy { flag($0, .hasHiddenExtensionKey) }
-      add(
-        hidden ? "显示扩展名" : "隐藏扩展名",
-        hidden
-          ? #selector(FinderMenu.showExtensions(_:)) : #selector(FinderMenu.hideExtensions(_:)),
-        symbol: "textformat.abc", color: Tint.hide, to: menu)
+      items.append(
+        make(
+          hidden ? "显示扩展名" : "隐藏扩展名",
+          hidden
+            ? #selector(FinderMenu.showExtensions(_:)) : #selector(FinderMenu.hideExtensions(_:)),
+          symbol: "textformat.abc", color: Tint.hide))
     }
+    return items
+  }
+
+  /// 做一项（还没放进菜单），图标是 color 的方块里一个白色的系统符号
+  private static func make(
+    _ title: LocalizedStringResource, _ action: Selector?, symbol: String, color: NSColor
+  ) -> NSMenuItem {
+    let item = NSMenuItem(title: text(title), action: action, keyEquivalent: "")
+    item.image = tile(symbol, color: color)
+    return item
   }
 
   /// 加一项，图标是 color 的方块里一个白色的系统符号
@@ -615,6 +748,7 @@ final class FinderMenu: FIFinderSync {
     static let alias = rgb(88, 86, 214)  // 替身：靛
     static let erase = rgb(255, 59, 48)  // 彻底删除：红
     static let media = rgb(255, 45, 85)  // 转文字：录制的粉红
+    static let pin = rgb(88, 86, 214)  // 钉到屏幕：靛（同替身，两样很少一起出）
 
     static func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {
       NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
@@ -724,7 +858,7 @@ final class FinderMenu: FIFinderSync {
     return image
   }
 
-  /// 「移动到 ▸」「复制到 ▸」：常用文件夹和最近选过的（访达里的名字和图标），这次用不上的变灰，最后「选择文件夹…」
+  /// 「移动到 ▸」「复制到 ▸」：常用文件夹、最近选过的、插着的外接盘（访达里的名字和图标），这次用不上的变灰，最后「选择文件夹…」
   private static func transferMenu(_ action: Selector, move: Bool, selected: [URL]) -> NSMenu {
     let menu = NSMenu()
     menu.autoenablesItems = false
@@ -733,12 +867,14 @@ final class FinderMenu: FIFinderSync {
     let sources =
       selected.count > maxFiles
       ? nil : selected.map { (plain($0), plain($0.deletingLastPathComponent())) }
-    for (index, folder) in transferFolders.enumerated() {
+    let volumes = Set(externalVolumes)
+    for (index, folder) in transferTargets.enumerated() {
       let path = folder.path(percentEncoded: false)
       let item = menu.addItem(
         withTitle: displayName(path), action: action, keyEquivalent: "")
       item.tag = index
-      item.image = folderIcon(path)
+      // 外接盘用它自己的图标（盘、U 盘）
+      item.image = volumes.contains(folder) ? fileIcon(path) : folderIcon(path)
       item.isEnabled = sources.map { usable(folder, sources: $0, move: move) } ?? true
     }
     add("选择文件夹…", action, symbol: "ellipsis", color: Tint.hide, to: menu).tag = chooseTag
@@ -868,6 +1004,16 @@ final class FinderMenu: FIFinderSync {
     hand("transcribe", container: false)
   }
 
+  /// 翻译浮窗是不激活 App 也能用的浮层（同划词翻译）：不激活，关掉后前台还在访达
+  @objc private func translateImageText(_ sender: AnyObject?) {
+    hand("translate", container: false)
+  }
+
+  /// 钉图是浮在上面的，不用激活 App（前台留在访达）
+  @objc private func pinImages(_ sender: AnyObject?) {
+    hand("pin", container: false)
+  }
+
   @objc private func moveTo(_ sender: AnyObject?) {
     transfer("move", sender)
   }
@@ -884,7 +1030,7 @@ final class FinderMenu: FIFinderSync {
       to = "choose"
     } else {
       // 点的时候重新读一遍：菜单弹出来之后设置里改过列表，序号就对不上了，名字也对上才搬
-      let folders = Self.transferFolders
+      let folders = Self.transferTargets
       guard folders.indices.contains(tag),
         Self.displayName(folders[tag].path(percentEncoded: false))
           == (sender as? NSMenuItem)?.title
@@ -942,6 +1088,11 @@ final class FinderMenu: FIFinderSync {
 
   @objc private func toggleHidden(_ sender: AnyObject?) {
     hand("hiddenfiles", container: true)
+  }
+
+  /// 打开 设置 › 访达右键（要激活 App，设置窗才到前面）
+  @objc private func customize(_ sender: AnyObject?) {
+    hand("settings", files: [])
   }
 
   /// 确认框由 App 弹：要激活 App，框才能直接用键盘
@@ -1052,7 +1203,8 @@ final class FinderMenu: FIFinderSync {
   private func hand(_ action: String, app: String? = nil, extra: [URLQueryItem] = [], files: [URL])
   {
     guard let key = Self.key,
-      !files.isEmpty || ["templates", "toomany", "stale", "hiddenfiles"].contains(action)
+      !files.isEmpty
+        || ["templates", "toomany", "stale", "hiddenfiles", "settings"].contains(action)
         || extra.contains(where: { $0.name == "finder" })
     else {
       return
@@ -1072,7 +1224,8 @@ final class FinderMenu: FIFinderSync {
     guard let url = link.url else { return }
     let chooses = extra.contains { $0.name == "to" && $0.value == "choose" }
     let activates =
-      ["open", "suffix", "templates", "erase", "compressmore"].contains(action) || chooses
+      ["open", "suffix", "templates", "erase", "compressmore", "settings"].contains(action)
+      || chooses
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = activates
     // 沙盒里也能直接投给指定的 App，前提是它登记了这个 scheme（App 的 CFBundleURLTypes；没登记的系统回

@@ -6754,44 +6754,83 @@ struct SnapshotProbeTests {
     prefs.set(some, forKey: Prefs.finderCompressSkip)
     for dark in [false, true] {
       try snapshot(
-        FinderMenuTab(extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false)
-          .defaultAppStorage(prefs),
+        FinderMenuTab(
+          extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
+          defaults: prefs
+        )
+        .defaultAppStorage(prefs),
         size: NSSize(width: 640, height: 2400), dark: dark,
         to: "\(out)/finder-settings\(dark ? "-dark" : "").png")
     }
+    // 「访达右键下一版」B1：预览的四种右键（默认摆法）、全收进去、「高级…」表单
+    for target in FinderMenuItem.Target.allCases {
+      let layout = FinderMenuItem.layout(target, apps: 1) { $0.placement(prefs) }
+      for dark in [false, true] {
+        try snapshot(
+          Form {
+            FinderMenuPreview(
+              target: .constant(target), top: layout.top, group: layout.group,
+              apps: ["com.apple.Terminal"])
+          }
+          .formStyle(.grouped),
+          size: NSSize(width: 640, height: 360), dark: dark,
+          to: "\(out)/finder-preview-\(target)\(dark ? "-dark" : "").png")
+      }
+    }
+    for item in FinderMenuItem.allCases { prefs.set(false, forKey: item.topKey) }
+    try snapshot(
+      FinderMenuTab(
+        extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
+        defaults: prefs
+      )
+      .defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 900), dark: false, to: "\(out)/finder-settings-grouped.png")
+    for item in FinderMenuItem.allCases { prefs.removeObject(forKey: item.topKey) }
+    for dark in [false, true] {
+      try snapshot(
+        FinderMenuTab(
+          extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
+          accessibilityTrusted: false, drawsAdvanced: true, defaults: prefs
+        )
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/finder-advanced\(dark ? "-dark" : "").png")
+    }
     // 控制访达拒绝过（按钮「去打开…」）、桌面同步在 iCloud 里（页脚下面一行橙字）
     try snapshot(
-      FinderMenuTab(extensionEnabled: true, finderAutomation: .denied, desktopInICloud: true)
-        .defaultAppStorage(prefs),
+      FinderMenuTab(
+        extensionEnabled: true, finderAutomation: .denied, desktopInICloud: true, defaults: prefs
+      )
+      .defaultAppStorage(prefs),
       size: NSSize(width: 640, height: 560), dark: false, to: "\(out)/finder-settings-icloud.png")
     // 打开了、访达却没把扩展跑起来（issue #54：那一行橙色 !、「去重新打开…」，页脚说怎么放行、能拷贝位置）+ 控制访达拒绝过
     for dark in [false, true] {
       try snapshot(
         FinderMenuTab(
           extensionEnabled: true, extensionStalled: true, finderAutomation: .denied,
-          desktopInICloud: false
+          desktopInICloud: false, defaults: prefs
         )
         .defaultAppStorage(prefs),
         size: NSSize(width: 640, height: 640), dark: dark,
         to: "\(out)/finder-settings-stalled\(dark ? "-dark" : "").png")
     }
-    // 「在访达里用 ⌘X 剪切、⌘V 移动」开着、没有辅助功能授权（「整理文件」里一行橙字 +「打开系统设置」）
+    // 「在访达里用 ⌘X 剪切、⌘V 移动」开着、没有辅助功能授权（「高级…」里「整理文件」一行橙字 +「打开系统设置」）
     prefs.set(true, forKey: Prefs.finderMenuKeys)
     try snapshot(
       FinderMenuTab(
         extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
-        accessibilityTrusted: false
+        accessibilityTrusted: false, drawsAdvanced: true, defaults: prefs
       )
       .defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 2400), dark: false, to: "\(out)/finder-settings-keys.png")
+      size: NSSize(width: 480, height: 480), dark: false, to: "\(out)/finder-settings-keys.png")
     // 授权显示有、拦截却没建起来（橙字换成「关掉再打开」那句）
     try snapshot(
       FinderMenuTab(
         extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
-        accessibilityTrusted: true, keysFailed: { true }
+        accessibilityTrusted: true, keysFailed: { true }, drawsAdvanced: true, defaults: prefs
       )
       .defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 2400), dark: false,
+      size: NSSize(width: 480, height: 480), dark: false,
       to: "\(out)/finder-settings-keys-failed.png")
     prefs.removeObject(forKey: Prefs.finderMenuKeys)
     func page() -> some View { NavigationStack { CompressSkipPage() }.defaultAppStorage(prefs) }

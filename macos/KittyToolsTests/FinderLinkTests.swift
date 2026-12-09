@@ -225,6 +225,20 @@ import UniformTypeIdentifiers
     #expect(parse("do=hash&key=K-123&algo=md5&file=/a/b")?.action == .copyHash(.md5))
     #expect(parse("do=hash&key=K-123&algo=crc32&file=/a/b") == nil)
     #expect(parse("do=erase&key=K-123&file=/a/b")?.action == .erase)
+    // 翻译图中文字、钉到屏幕（12-09 E1 E2）：要有文件，各归一项
+    #expect(parse("do=translate&key=K-123&file=/a/b.png")?.action == .translateImageText)
+    #expect(parse("do=translate&key=K-123&file=/a/b.png")?.action.item == .translateText)
+    #expect(parse("do=translate&key=K-123") == nil)
+    #expect(parse("do=pin&key=K-123&file=/a/b.png&file=/a/c.jpg")?.action == .pinImages)
+    #expect(parse("do=pin&key=K-123&file=/a/b.png")?.action.item == .pin)
+    #expect(parse("do=pin&key=K-123") == nil)
+    // 「自定菜单…」：不带文件；带了不认
+    #expect(parse("do=settings&key=K-123")?.action == .customize)
+    #expect(parse("do=settings&key=K-123")?.action.item == nil)
+    #expect(parse("do=settings&key=K-123&file=/a") == nil)
+    // 移动到、复制到各归一项（2026-12-09 拆开），在“X”中打开归「在 App 中打开」
+    #expect(parse("do=move&key=K-123&to=choose&file=/a/b.txt")?.action.item == .transfer)
+    #expect(parse("do=copyto&key=K-123&to=choose&file=/a/b.txt")?.action.item == .copyTo)
     #expect(parse("do=clip&key=K-123&file=/a")?.action == .newFromClipboard)
     #expect(parse("do=clip&key=K-123&file=/a&file=/b") == nil)
     #expect(parse("do=erase&key=K-123&file=/a/b/..") == nil)
@@ -249,6 +263,45 @@ import UniformTypeIdentifiers
         URL(filePath: "/a/b-c_1.txt"), URL(filePath: "/a/b c"), URL(filePath: "/a/it's"),
         URL(filePath: "/a/中文"),
       ]) == "/a/b-c_1.txt '/a/b c' '/a/it'\\''s' '/a/中文'")
+  }
+
+  /// 「移动到 / 复制到」的外接盘（12-09 D1）：to 是插着的外接盘就认（只问那一块），别的不在常用文件夹里的照旧不认
+  @Test func externalVolumeTargets() {
+    let usb = URL(filePath: "/Volumes/U 盘", directoryHint: .isDirectory)
+    let parse = { (query: String) in
+      FinderLink.parse(
+        self.link(query), scheme: self.scheme, key: self.key, apps: self.apps, folders: [],
+        isVolume: { FileMoves.plainPath($0) == FileMoves.plainPath(usb) })
+    }
+    #expect(
+      parse("do=copyto&key=K-123&to=/Volumes/U%20%E7%9B%98&file=/a/b.txt")?.action
+        == .transfer(move: false, to: usb))
+    #expect(parse("do=move&key=K-123&to=/Volumes/Backup&file=/a/b.txt") == nil)
+    // 谁算外接盘：能推出、答得上来是不是内置、本地、写得了、看得见（磁盘映像「是不是内置」是 nil，本机实测）
+    let external = { (ejectable: Bool?, builtIn: Bool?, local: Bool?, readOnly: Bool?) in
+      FileMoves.isExternalVolume(
+        root: false, ejectable: ejectable, builtIn: builtIn, local: local, readOnly: readOnly,
+        browsable: true)
+    }
+    #expect(external(true, false, true, false))  // U 盘、外接硬盘
+    #expect(!external(true, nil, true, false))  // 磁盘映像
+    #expect(!external(false, true, true, false))  // 启动盘
+    #expect(!external(true, false, false, false))  // 网络盘
+    #expect(!external(true, false, true, true))  // 只读的
+    #expect(
+      !FileMoves.isExternalVolume(
+        root: false, ejectable: true, builtIn: false, local: true, readOnly: false,
+        browsable: false))
+    // 从外接盘启动时的「/」：能推出、不是内置，也不算
+    #expect(
+      !FileMoves.isExternalVolume(
+        root: true, ejectable: true, builtIn: false, local: true, readOnly: false,
+        browsable: true))
+    // to 里有「.」「..」不认（同 file）
+    #expect(parse("do=copyto&key=K-123&to=/Volumes/U%20%E7%9B%98/a/..&file=/a/b.txt") == nil)
+    // 启动盘的根不是外接盘；不是卷的根也不是
+    #expect(!FileMoves.isExternalVolume(URL(filePath: "/")))
+    #expect(!FileMoves.isExternalVolume(URL(filePath: "/Users")))
   }
 
   /// 发送方核对：拿本进程（测试宿主就是 App，本团队签名）的审计令牌，按 App 自己的 id 认得出、按扩展的 id 不认
@@ -323,6 +376,105 @@ import UniformTypeIdentifiers
     #expect(!FinderLink.runs(.plainText) && !FinderLink.runs(.png) && !FinderLink.runs(nil))
   }
 
+  /// 每一项放哪：默认值（12-09 A2：常用的、按类型才出的在第一层，终端收进去，默认关的不显示）；关掉不动放哪，再打开回到原来那一层。
+  /// 按套件名开的偏好也会读到宿主 App（= Dev 版）自己的域，所以读的每个键都先明写
+  @Test func placementDefaultsAndStorage() throws {
+    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(
+      Set(FinderMenuItem.allCases.filter(\.defaultTop)) == [
+        .newFile, .copyPath, .copyText, .transfer, .compress, .extract, .fixNames, .transcribe,
+      ])
+    #expect(!FinderMenuItem.openWith.defaultTop && FinderMenuItem.openWith.defaultOn)
+    #expect(!FinderMenuItem.copyTo.defaultTop && FinderMenuItem.copyTo.defaultOn)
+    let item = FinderMenuItem.copyPath
+    defaults.set(true, forKey: item.topKey)
+    defaults.set(false, forKey: item.prefsKey)
+    #expect(item.placement(defaults) == .off)
+    defaults.set(true, forKey: item.prefsKey)
+    #expect(item.placement(defaults) == .top)
+    defaults.set(false, forKey: item.topKey)
+    #expect(item.placement(defaults) == .group)
+    // 两个键都注册了默认值（跟着导出、同步）
+    for item in FinderMenuItem.allCases {
+      #expect(Prefs.defaults[item.prefsKey] as? Bool == item.defaultOn)
+      #expect(Prefs.defaults[item.topKey] as? Bool == item.defaultTop)
+    }
+  }
+
+  /// 设置页预览的排法（同扩展的 build）：默认第一层是拷贝路径、移动到、压缩为，按类型才出的排最前；终端收进去；
+  /// 压缩包不出「压缩为」；全收进去时第一层什么都没有；关掉的不出
+  @Test func previewLayoutFollowsPlacement() {
+    let defaults = { (item: FinderMenuItem) -> FinderMenuItem.Placement in
+      item.defaultOn ? (item.defaultTop ? .top : .group) : .off
+    }
+    let items = { (entries: [FinderMenuItem.Entry]) in entries.map(\.item) }
+    let image = FinderMenuItem.layout(.image, apps: 1, placement: defaults)
+    #expect(items(image.group) == [.copyName, .translateText, .pin, .copyTo, .cut, .openWith])
+    let file = FinderMenuItem.layout(.file, apps: 1, placement: defaults)
+    #expect(items(file.top) == [.copyPath, .transfer, .compress])
+    #expect(items(file.group) == [.copyName, .copyTo, .cut, .openWith])
+    #expect(
+      items(FinderMenuItem.layout(.image, apps: 1, placement: defaults).top) == [
+        .copyText, .copyPath, .transfer, .compress,
+      ])
+    let archive = FinderMenuItem.layout(.archive, apps: 0, placement: defaults)
+    #expect(items(archive.top) == [.extract, .copyPath, .transfer])
+    #expect(!items(archive.top + archive.group).contains(.compress))
+    let blank = FinderMenuItem.layout(.blank, apps: 2, placement: defaults)
+    #expect(items(blank.top) == [.newFile, .copyPath])
+    #expect(blank.group.map(\.id) == ["OpenWith.0", "OpenWith.1"])
+    // 全收进去
+    let grouped = FinderMenuItem.layout(.file, apps: 1) { $0.defaultOn ? .group : .off }
+    #expect(grouped.top.isEmpty)
+    #expect(
+      items(grouped.group) == [
+        .copyPath, .copyName, .transfer, .copyTo, .cut, .compress, .openWith,
+      ])
+    // 默认关的打开、放第一层：排在按类型的后面、照菜单里的顺序
+    let erase = FinderMenuItem.layout(.archive, apps: 0) { $0 == .erase ? .top : defaults($0) }
+    #expect(items(erase.top) == [.extract, .copyPath, .transfer, .erase])
+    // 隐藏两项（隐藏、隐藏扩展名）
+    let hide = FinderMenuItem.layout(.file, apps: 0) { $0 == .hide ? .group : .off }
+    #expect(hide.group.map(\.id) == ["Hide.0", "Hide.1"])
+  }
+
+  /// 旧版本的写法换成新的：「全部收进子菜单」开着、放哪一项都没存过 → 每项收进去（旧键留着）；「移动到」关着、「复制到」没存过 →
+  /// 复制到也关。新的写法（复制到明写着、调过放哪）不动；跑两遍一样
+  @Test func legacyMenuSettingsMigrate() throws {
+    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let stored = { defaults.persistentDomain(forName: suite) ?? [:] }
+    let migrate = { FinderMenuItem.migrateLegacy(defaults, domain: stored()) }
+    defaults.set(true, forKey: Prefs.finderMenuGrouped)
+    defaults.set(false, forKey: FinderMenuItem.transfer.prefsKey)
+    migrate()
+    // 旧键留着（退回旧版本、和旧版本同步时照旧收着）
+    #expect(stored()[Prefs.finderMenuGrouped] as? Bool == true)
+    for item in FinderMenuItem.allCases { #expect(stored()[item.topKey] as? Bool == false) }
+    #expect(stored()[FinderMenuItem.copyTo.prefsKey] as? Bool == false)
+    // 迁移过之后挪出来的不会被下一次启动收回去
+    defaults.set(true, forKey: FinderMenuItem.copyPath.topKey)
+    migrate()
+    #expect(stored()[FinderMenuItem.copyPath.topKey] as? Bool == true)
+    // 调过放哪的，同步来一个旧版本写的「收进子菜单」也不冲掉
+    defaults.removePersistentDomain(forName: suite)
+    defaults.set(true, forKey: FinderMenuItem.copyName.topKey)
+    defaults.set(true, forKey: Prefs.finderMenuGrouped)
+    migrate()
+    #expect(stored()[FinderMenuItem.copyName.topKey] as? Bool == true)
+    #expect(stored()[FinderMenuItem.copyPath.topKey] == nil)
+    // 新的写法：移动到关着、复制到明写开着，不动；没开过「收进子菜单」的不碰放哪
+    defaults.removePersistentDomain(forName: suite)
+    defaults.set(false, forKey: FinderMenuItem.transfer.prefsKey)
+    defaults.set(true, forKey: FinderMenuItem.copyTo.prefsKey)
+    migrate()
+    #expect(stored()[FinderMenuItem.copyTo.prefsKey] as? Bool == true)
+    #expect(stored()[FinderMenuItem.newFile.topKey] == nil)
+  }
+
   /// 凭证只在没有时生成，生成后不再变
   @Test func keyIsMadeOnce() throws {
     let suite = "FinderLinkTests-\(UUID().uuidString)"
@@ -362,6 +514,16 @@ import UniformTypeIdentifiers
       macos.appending(path: "KittyToolsFinder/Assets.xcassets/FinderIcons"), ".symbolset")
     #expect(sources == ["kitty.finder.copy.path", "kitty.finder.new.file"])
     #expect(sources == assets)
+    // App 里也有同一份（设置页的菜单预览画同样的图标，build-icons.swift finder 两边一起出）
+    for name in sources {
+      let file = "\(name).symbolset/\(name).svg"
+      let finder = try Data(
+        contentsOf: macos.appending(path: "KittyToolsFinder/Assets.xcassets/FinderIcons/\(file)"))
+      let app = try Data(
+        contentsOf: macos.appending(
+          path: "KittyTools/Resources/Assets.xcassets/FinderIcons/\(file)"))
+      #expect(finder == app, "\(name)")
+    }
     let source = try String(
       contentsOf: macos.appending(path: "KittyToolsFinder/FinderMenu.swift"), encoding: .utf8)
     for name in sources { #expect(source.contains("\"\(name)\""), "\(name)") }
@@ -387,7 +549,8 @@ import UniformTypeIdentifiers
       "finder", "auto", "items", "folder",
       "fixnames",
       "hiddenfiles", "hide", "ext", "on", "hash", "algo", "erase", "style", "shell", "stem",
-      "toomany", "stale", "clip",
+      "toomany", "stale", "clip", "settings", "translate", "pin", "feature.translate",
+      "feature.screenshot",
     ]
     let literals =
       names + Prefs.finderOpenWithDefault + Prefs.finderTransferDefault + NewFile.builtIn
@@ -396,14 +559,34 @@ import UniformTypeIdentifiers
     for literal in literals {
       #expect(source.contains("\"\(literal)\""), "\(literal)")
     }
-    // 每一项的键和默认值（扩展读不到注册的默认值，自己抄了一份）
+    // 每一项的两个键和默认值（扩展读不到注册的默认值，自己抄了一份）：显示不显示、放不放第一层，写在同一处。
+    // 先把空白归一：长的那几行会被 swift-format 折开
+    let flat = source.replacing(/\(\s+/, with: "(").replacing(/\s+/, with: " ")
     for item in FinderMenuItem.allCases {
-      #expect(source.contains("\"\(item.prefsKey)\", default: \(item.defaultOn)"), "\(item)")
+      #expect(
+        flat.contains(
+          "slot(\"\(item.prefsKey)\", default: \(item.defaultOn), \"\(item.topKey)\", default: \(item.defaultTop))"
+        ), "\(item)")
     }
     #expect(source.contains("maxFiles = \(FinderLink.maxFiles)"))
-    // 收进子菜单：键名和默认值（扩展读不到注册的默认值）
-    #expect(Prefs.defaults[Prefs.finderMenuGrouped] as? Bool == false)
-    #expect(source.contains("\"\(Prefs.finderMenuGrouped)\", default: false"))
+    // 设置页预览画的符号和扩展里的是同一个（FinderMenuItem.Entry.symbol；「在“X”中打开」用 App 的图标）
+    for item in FinderMenuItem.allCases where item != .openWith {
+      for index in item == .hide ? [0, 1] : [0] {
+        let symbol = FinderMenuItem.Entry(item: item, index: index).symbol
+        #expect(source.contains("\"\(symbol)\""), "\(item) \(symbol)")
+      }
+    }
+    // 外接盘的判断和 App 的 FileMoves.isExternalVolume 是同一组条件
+    for condition in [
+      "volumeIsRootFileSystem != true", "volumeIsEjectable == true", "volumeIsInternal != nil",
+      "volumeIsLocal == true", "volumeIsReadOnly != true", "volumeIsBrowsable == true",
+    ] {
+      #expect(flat.contains(condition), "\(condition)")
+    }
+    #expect(Feature.translate.prefsKey == "feature.translate" && Feature.translate.defaultOn)
+    #expect(Feature.screenshot.prefsKey == "feature.screenshot" && Feature.screenshot.defaultOn)
+    // 旧的「全部收进子菜单」扩展不再读（App 启动时换成每一项收进去，FinderMenuItem.migrateLegacy）
+    #expect(!source.contains("\"\(Prefs.finderMenuGrouped)\""))
     // 哈希的几种（扩展里按序号对应）
     let hashes = FileHash.Kind.allCases.map { "(\"\($0.rawValue)\", \"\($0.title)\")" }
     #expect(source.contains("[" + hashes.joined(separator: ", ") + "]"))
