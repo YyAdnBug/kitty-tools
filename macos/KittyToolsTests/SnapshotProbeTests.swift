@@ -6128,7 +6128,7 @@ struct SnapshotProbeTests {
       } onboarding: {
         AnyView(EmptyView())
       },
-      size: NSSize(width: 780, height: 1120), dark: false, to: "\(out)/launchpad-settings.png")
+      size: NSSize(width: 780, height: 1260), dark: false, to: "\(out)/launchpad-settings.png")
     let name = "kitty-snapshot-launchpad-hidden-\(UUID().uuidString)"
     let prefs = try #require(UserDefaults(suiteName: name))
     defer { prefs.removePersistentDomain(forName: name) }
@@ -6188,7 +6188,7 @@ struct SnapshotProbeTests {
     }
     navigation.page = .launchpad
     try snapshot(
-      root(), size: NSSize(width: 780, height: 1120), dark: false,
+      root(), size: NSSize(width: 780, height: 1260), dark: false,
       to: "\(out)/features-launchpad-off.png")
   }
 
@@ -6311,7 +6311,7 @@ struct SnapshotProbeTests {
         SmoothScrollTab(
           smoothScroll: scroll, authorized: false, others: [], natural: true, excluded: []
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1250), dark: dark,
+        size: NSSize(width: 640, height: 1420), dark: dark,
         to: "\(out)/smooth-settings\(dark ? "-dark" : "").png")
     }
     prefs.set(80, forKey: Prefs.smoothScrollStrength)
@@ -6325,7 +6325,7 @@ struct SnapshotProbeTests {
           smoothScroll: scroll, authorized: true, others: ["另一个滚轮工具"], natural: false,
           excluded: ["com.apple.TextEdit", "com.apple.Preview"]
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1350), dark: dark,
+        size: NSSize(width: 640, height: 1520), dark: dark,
         to: "\(out)/smooth-settings-any\(dark ? "-dark" : "").png")
     }
   }
@@ -6403,6 +6403,194 @@ struct SnapshotProbeTests {
       to: "\(out)/trackpad-gestures-edges-failed.png")
   }
 
+  /// 设置 › 触控板手势页头下面的演示舞台（2026-12-09 拍板页 XLCHCdxqGgpdwTLaQzbaGZ）：静止帧和演到一半的几步摆成一列，浅 / 深：
+  /// 平时那一张（四指轻点 → 剪贴板历史，右下角「演示一遍」）、三指轻点刚点下去（外扩一圈、还没出结果）、三指双击 → 锁定屏幕
+  /// （静止，两圈）、五指长按环走到一半、五指长按 → 调度中心（满环）、五指轻点 → 静音、左上角轻点手指悬着（最角上那一块亮着）、
+  /// 右下角双击 → ⌘W（键帽）、四指双击没设；边缘：左边亮度滑到一半、右边音量（静止，带箭头）、上边切换 App 滑到一半、
+  /// 下边快进快退（静止）、介绍页的例子里右边关着；四指按下去（触控板沉下去）、切换 App 抬手换过去之后；右下角双击只在 Safari 里
+  /// （窗口上是 Safari 的图标、字后面写「只在「Safari」里」）。另出介绍页整页（舞台在最上面）。
+  /// 几秒，图以 trackpad-gestures-demo / trackpad-gestures-intro 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGesturesDemo()'。偏好读临时偏好域
+  @Test(.enabled(if: directory != nil)) func trackpadGesturesDemo() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-trackpad-demo-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.trackpadGestures.prefsKey)
+    prefs.set(
+      "4.tap=action:clipboard\n3.tap=action:screenshot\n3.doubleTap=command:system:lock\n"
+        + "5.tap=system:mute\n5.hold=system:missionControl\ntopLeft.tap=action:launcher\n"
+        + "bottomRight.doubleTap=app:com.apple.Safari;keys:13.256",
+      forKey: Prefs.trackpadGestureBindings)
+    prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.effectKey)
+    prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.effectKey)
+    prefs.set(EdgeEffect.switchApps.rawValue, forKey: FingerGesture.Edge.top.effectKey)
+    prefs.set(EdgeEffect.seek.rawValue, forKey: FingerGesture.Edge.bottom.effectKey)
+    func gesture(_ gesture: TrackpadGesture) -> GestureDemoScene { .gesture(gesture) }
+    let frames: [(scene: GestureDemoScene, frame: GestureDemoFrame, sample: Bool)] = [
+      (
+        gesture(.init(fingers: 3, kind: .tap)), .init(fingers: .down, hot: true, rings: [0.25]),
+        false
+      ),
+      (
+        gesture(.init(fingers: 3, kind: .doubleTap)),
+        .still(gesture(.init(fingers: 3, kind: .doubleTap))), false
+      ),
+      (gesture(.init(fingers: 5, kind: .hold)), .init(fingers: .down, ring: 0.5), false),
+      (
+        gesture(.init(fingers: 5, kind: .hold)), .still(gesture(.init(fingers: 5, kind: .hold))),
+        false
+      ),
+      (
+        gesture(.init(fingers: 5, kind: .tap)), .still(gesture(.init(fingers: 5, kind: .tap))),
+        false
+      ),
+      (gesture(.init(corner: .topLeft, kind: .tap)), .init(fingers: .hovering, zone: true), false),
+      (
+        gesture(.init(corner: .bottomRight, kind: .doubleTap)),
+        .still(gesture(.init(corner: .bottomRight, kind: .doubleTap))), false
+      ),
+      (
+        gesture(.init(fingers: 4, kind: .doubleTap)),
+        .still(gesture(.init(fingers: 4, kind: .doubleTap))), false
+      ),
+      (.edge(.left), .init(fingers: .down, zone: true, slide: 0.4, steps: 2, result: true), false),
+      (.edge(.right), .still(.edge(.right)), false),
+      (.edge(.top), .init(fingers: .down, zone: true, slide: 0.6, steps: 3, result: true), false),
+      (.edge(.bottom), .still(.edge(.bottom)), false),
+      (.edge(.right), .still(.edge(.right)), true),
+      // 第二轮：四指按下去（触控板沉下去）、上边切换 App 抬手换过去之后
+      (
+        gesture(.init(fingers: 4, kind: .tap)),
+        .init(fingers: .down, hot: true, rings: [0.25], press: true, pressed: true), false
+      ),
+      (
+        .edge(.top),
+        .init(fingers: .lifted, zone: true, slide: 1, steps: 3, result: true, switched: true), false
+      ),
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          // 没在演：平时那一张，右下角「演示一遍」
+          TrackpadGesturesDemo().environment(GestureDemoFocus())
+          ForEach(frames.indices, id: \.self) {
+            TrackpadGesturesDemo(
+              staged: (frames[$0].scene, frames[$0].frame), sample: frames[$0].sample)
+          }
+        }
+        .padding(20)
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: CGFloat(frames.count + 1) * 130 + 30), dark: dark,
+        to: "\(out)/trackpad-gestures-demo\(dark ? "-dark" : "").png")
+    }
+    // 介绍页（还没添加）：最上面一块同样的舞台，照例子演
+    prefs.set(false, forKey: Feature.trackpadGestures.prefsKey)
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack {
+          PluginIntroPage(plugin: .trackpadGestures, granted: { _ in false }, stillPreview: true)
+        }
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 600, height: 900), dark: dark,
+        to: "\(out)/trackpad-gestures-intro\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 启动台页头下面、平滑滚动「屏幕边上的滚轮」那一组的演示舞台（2026-12-09，触控板手势演示拍板页里推荐的「以后也做」）：
+  /// 摆成一列，浅 / 深。启动台：四指捏到一半（启动台浮出一半）、捏拢（静止帧）、张开到一半（「张开 → 收起启动台」）、五指 + 紧
+  /// （捏得更深）、手势关着（灰字）、推到右上角半路、右上角到了（角亮、启动台开着）、没设角（灰字「屏幕角 · 关着」）。
+  /// 平滑滚动：系统原来拨到第二格、平滑之后（静止帧）、平滑关着、滚动距离 300%；屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、
+  /// 上边亮度指针挪到一半、下边关着（灰字）。App 快捷键：按住 ⌘ 圈走到一半、面板出来、按住 ⌥ 2 秒、关着。片段：打到第三个字、
+  /// 刚换上（闪着）、换好了、展开关着。
+  /// 几秒，图以 gesture-demos 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/gestureDemos()'。偏好读临时偏好域
+  @Test(.enabled(if: directory != nil)) func gestureDemos() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var suites: [(name: String, defaults: UserDefaults)] = []
+    defer { for suite in suites { suite.defaults.removePersistentDomain(forName: suite.name) } }
+    /// 一个临时偏好域，写好这几样
+    func prefs(_ values: [String: Any]) throws -> UserDefaults {
+      let name = "kitty-snapshot-demos-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: name))
+      suites.append((name, defaults))
+      for (key, value) in values { defaults.set(value, forKey: key) }
+      return defaults
+    }
+    let usual = try prefs([
+      Prefs.launchpadCorner: LaunchpadCornerOption.topRight.rawValue,
+      FingerGesture.Edge.left.wheelEffectKey: EdgeEffect.brightness.rawValue,
+      FingerGesture.Edge.right.wheelEffectKey: EdgeEffect.volume.rawValue,
+      FingerGesture.Edge.top.wheelEffectKey: EdgeEffect.brightness.rawValue,
+    ])
+    let five = try prefs([
+      Prefs.launchpadPinchGesture: PinchFingers.five.rawValue,
+      Prefs.launchpadPinchSense: PinchRecognizer.Sensitivity.tight.rawValue,
+    ])
+    let off = try prefs([Prefs.launchpadPinchGesture: PinchFingers.off.rawValue])
+    let launchpad: [(LaunchpadDemoScene, LaunchpadDemoFrame, UserDefaults)] = [
+      (.pinch, .init(fingers: .down, squeeze: 0.5, open: 0.5), usual),
+      (.pinch, .still(.pinch), usual),
+      (.pinch, .init(fingers: .down, squeeze: 0.5, open: 0.5, closing: true), usual),
+      (.pinch, .still(.pinch), five),
+      (.pinch, .still(.pinch), off),
+      (.corner, .init(fingers: .down, travel: 0.5), usual),
+      (.corner, .still(.corner), usual),
+      (.corner, .still(.corner), off),
+    ]
+    func stage(_ view: some View, _ defaults: UserDefaults) -> AnyView {
+      AnyView(view.defaultAppStorage(defaults))
+    }
+    let still = try prefs([
+      Prefs.smoothScrollStrength: 0, Prefs.appShortcutsHold: false,
+      Prefs.clipboardSnippetExpand: false,
+    ])
+    let far = try prefs([
+      Prefs.smoothScrollSpeed: 300, Prefs.appShortcutsHoldKey: ModifierTaps.Key.option.rawValue,
+      Prefs.appShortcutsDelay: 2000,
+    ])
+    var rows: [AnyView] = launchpad.map { scene, frame, defaults in
+      stage(LaunchpadDemo(staged: (scene, frame)), defaults)
+    }
+    rows += [
+      // 平滑滚动：系统原来拨到第二格、平滑之后拨完（静止帧）、平滑关着、滚动距离 300%
+      stage(SmoothScrollDemo(staged: (.scroll, .init(notches: 2))), usual),
+      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), usual),
+      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), still),
+      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), far),
+      // 屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、上边指针挪到一半、下边关着
+      stage(
+        SmoothScrollDemo(
+          staged: (.edge(.right), .init(notches: 2, travel: 1, glow: true, result: true))),
+        usual),
+      stage(SmoothScrollDemo(staged: (.edge(.left), .still(.edge(.left)))), usual),
+      stage(SmoothScrollDemo(staged: (.edge(.top), .init(travel: 0.5))), usual),
+      stage(SmoothScrollDemo(staged: (.edge(.bottom), .still(.edge(.bottom)))), usual),
+      // App 快捷键：按住 ⌘ 圈走到一半、面板出来（静止帧）、按住 ⌥ 2 秒、关着
+      stage(AppShortcutsDemo(staged: .init(pressed: true, ring: 0.5)), usual),
+      stage(AppShortcutsDemo(staged: .still), usual),
+      stage(AppShortcutsDemo(staged: .still), far),
+      stage(AppShortcutsDemo(staged: .still), still),
+      // 片段：打到第三个字（d 亮着）、刚换上（闪着）、换好了（静止帧）、展开关着
+      stage(SnippetExpandDemo(staged: .init(typed: 3, key: "d")), usual),
+      stage(SnippetExpandDemo(staged: .init(typed: 5, expanded: true, flash: true)), usual),
+      stage(SnippetExpandDemo(staged: .still), usual),
+      stage(SnippetExpandDemo(staged: .init(typed: 5)), still),
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          ForEach(rows.indices, id: \.self) { rows[$0] }
+        }
+        .padding(20),
+        size: NSSize(width: 640, height: CGFloat(rows.count) * 130 + 30),
+        dark: dark, to: "\(out)/gesture-demos\(dark ? "-dark" : "").png")
+    }
+  }
+
   /// 边缘滑动「切换 App」的面板（触控板手势，issue #59 E2）：十二个 App 选中第七个（一排摆九个、选中的在中间）、
   /// 三个 App（最窄的面板、名字放得下），浅 / 深。图标借系统自带的几个 App 的（只读图标，不碰它们）。
   /// 几秒，图以 trackpad-switcher- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadSwitcher()'
@@ -6459,7 +6647,7 @@ struct SnapshotProbeTests {
     }
     for dark in [false, true] {
       try snapshot(
-        section(trusted: false, secure: nil), size: NSSize(width: 640, height: 400), dark: dark,
+        section(trusted: false, secure: nil), size: NSSize(width: 640, height: 540), dark: dark,
         to: "\(out)/snippet-settings\(dark ? "-dark" : "").png")
     }
     for (text, note, keyword) in [
@@ -6477,13 +6665,13 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         section(trusted: true, secure: .init(holder: "终端", bundleID: "com.apple.Terminal")),
-        size: NSSize(width: 640, height: 500), dark: dark,
+        size: NSSize(width: 640, height: 640), dark: dark,
         to: "\(out)/snippet-settings-any\(dark ? "-dark" : "").png")
     }
     // 设置 › 片段整页（2026-12-05 片段成了单独的功能）：开着、关着（变灰）、「高级…」表单
     for dark in [false, true] {
       try snapshot(
-        SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 520),
+        SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 660),
         dark: dark, to: "\(out)/snippet-settings-page\(dark ? "-dark" : "").png")
     }
     try snapshot(
@@ -6492,12 +6680,12 @@ struct SnapshotProbeTests {
       to: "\(out)/snippet-settings-advanced.png")
     prefs.set(false, forKey: Feature.snippets.prefsKey)
     try snapshot(
-      SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 520),
+      SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 660),
       dark: false, to: "\(out)/snippet-settings-page-feature-off.png")
     prefs.removeObject(forKey: Feature.snippets.prefsKey)
     prefs.set(false, forKey: Prefs.clipboardSnippetExpand)
     try snapshot(
-      section(trusted: true, secure: nil), size: NSSize(width: 640, height: 300), dark: false,
+      section(trusted: true, secure: nil), size: NSSize(width: 640, height: 440), dark: false,
       to: "\(out)/snippet-settings-off.png")
     try snapshot(
       Form { SnippetExcludedSection() }.formStyle(.grouped).defaultAppStorage(prefs),
@@ -6714,19 +6902,19 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         AppShortcutsTab(trusted: false).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 640),
+        size: NSSize(width: 640, height: 780),
         dark: dark, to: "\(out)/app-shortcuts-settings\(dark ? "-dark" : "").png")
     }
     // 换成按住 ⇧（那一行下面多一句输入法的提醒）
     prefs.set(ModifierTaps.Key.shift.rawValue, forKey: Prefs.appShortcutsHoldKey)
     try snapshot(
       AppShortcutsTab(trusted: true).defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 640),
+      size: NSSize(width: 640, height: 780),
       dark: false, to: "\(out)/app-shortcuts-settings-shift.png")
     prefs.set(false, forKey: Prefs.appShortcutsHold)
     try snapshot(
       AppShortcutsTab(trusted: true).defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 640),
+      size: NSSize(width: 640, height: 780),
       dark: false, to: "\(out)/app-shortcuts-settings-off.png")
   }
 
