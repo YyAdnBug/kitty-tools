@@ -157,8 +157,7 @@ struct LaunchpadView: View {
   private var background: some View {
     ZStack {
       if let wallpaper = model.wallpaper {
-        Image(decorative: wallpaper, scale: 1)
-          .resizable()
+        LaunchpadBlurFade(model: model, full: wallpaper)
           .transition(.opacity)
         Color.black.opacity(0.14)
       } else {
@@ -584,5 +583,28 @@ struct LaunchpadZoomScale: ViewModifier {
   /// 打开的走法 1.1 → 1；收起的走法 1 → 1.08（zoom 从 1 往 0 走）
   nonisolated static func scale(zoom: Double, forward: Bool) -> CGFloat {
     forward ? 1 + 0.08 * (1 - zoom) : 1.1 - 0.1 * zoom
+  }
+}
+
+/// 背景的壁纸渐渐糊上去（照 macOS 15）：开 / 收的半路（`model.zoom`）糊得轻的那张垫在底下，全糊的那张按进度淡上来；
+/// 窗口本身也按 zoom 淡，所以从清楚的桌面、经过轻糊、到全糊是连着的。单独成一个视图：捏合时每帧只重算它。
+/// 摆好（zoom = 1）时只画全糊的那张，同原来；没有轻的那张就只有全糊的（第一次做壁纸那一下之前也是）
+struct LaunchpadBlurFade: View {
+  let model: LaunchpadModel
+  let full: CGImage
+
+  var body: some View {
+    let opacity = Self.fullOpacity(zoom: model.zoom, hasLight: model.wallpaperLight != nil)
+    ZStack {
+      if opacity < 1, let light = model.wallpaperLight {
+        Image(decorative: light, scale: 1).resizable()
+      }
+      Image(decorative: full, scale: 1).resizable().opacity(opacity)
+    }
+  }
+
+  /// 全糊的那张这一刻多不透明（纯函数）：跟着 zoom 走，没有轻的那张时一直是 1
+  nonisolated static func fullOpacity(zoom: Double, hasLight: Bool) -> Double {
+    hasLight ? min(max(zoom, 0), 1) : 1
   }
 }

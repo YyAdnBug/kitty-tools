@@ -410,6 +410,29 @@ struct IslandExcerptTests {
     #expect(tucked.width > 0 && tucked.height > 0)
   }
 
+  /// 长成大面前先缩一下（照 Alcove，Island.anticipation）：露在刘海外面的耳朵、鼓起、一行才缩，缩在刘海里的、没刘海的
+  /// 胶囊不缩；缩的时候中线、顶边不动，每侧缩 dip.width、底边上缩 dip.height，不缩进真刘海
+  @Test func anticipationDipsOnlyVisibleShapes() {
+    let floor = IslandGeometry.tucked(notchWidth: 204, notchHeight: 38)
+    func shape(_ width: CGFloat, _ height: CGFloat, capsule: Bool = false) -> IslandGeometry {
+      IslandGeometry(
+        frame: CGRect(x: (600 - width) / 2, y: 0, width: width, height: height), ear: 10,
+        bottom: 12,
+        floor: floor, contentTop: 38, capsule: capsule)
+    }
+    let wings = shape(204 + 72, 38)
+    #expect(Island.anticipates(from: wings))
+    #expect(Island.anticipates(from: shape(204 + 16, 43)))
+    #expect(!Island.anticipates(from: shape(floor.width, floor.height)))
+    #expect(!Island.anticipates(from: shape(300, 36, capsule: true)))
+    let dipped = wings.dipped(by: CGSize(width: 4, height: 3))
+    #expect(dipped.frame.width == wings.frame.width - 8 && dipped.frame.height == 35)
+    #expect(dipped.frame.midX == wings.frame.midX && dipped.frame.minY == 0)
+    #expect(dipped.ear == wings.ear && dipped.bottom == wings.bottom)
+    let tiny = shape(floor.width + 2, floor.height + 1).dipped(by: CGSize(width: 4, height: 3))
+    #expect(tiny.frame.size == floor)
+  }
+
   /// 快捷键叫出的那一张上 ←→ 选快捷动作（U9）：到头回绕，还没选中时从第一个起，没有快捷动作就没有选中
   @Test func boardSelectionWraps() {
     #expect(Island.moved(0, by: 1, count: 6) == 1)

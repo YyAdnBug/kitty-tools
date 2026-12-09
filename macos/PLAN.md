@@ -619,7 +619,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   - 下一版更新日志（启动台）：设置 › 启动台 里能隐藏不想在网格里看到的 App（搜索照样搜得到）；打开「顶上一排常用的 App」后，网格上面多一排最近用得多的 App。 /
     In Settings › Launchpad you can hide apps from the grid (they still show up when you search), and turn on a row of your most-used apps above the grid.
 - 四批进度、两轮评审（FIXES F1–F46、FIXES-2 G1–G29）、七轮真机反馈、捏合跟手、调度中心里打开、四指捏合两处修复和 R11 量出来的数已归档到 `docs/archive/PLAN-batches-2026-10.md`（§10「启动台」）；规矩在 `mac-launchpad` + `mac-whisker/launchpad.md`，手测 `HANDTEST.md`「启动台手测」。
-- 还没做 / 没量的（原文在归档各轮里）：系统手势开着也能用（B）等用户在场时跑探针（`build/research/launchpad/probe/`），过了做第 2 批；没做「系统手势开着时拦下系统的捏合给自己用」（要事件拦截 + 私有事件类型，另议）；PR #1（2026-11-06）只收了 macOS 26 读 `showSpotlightGestureEnabled` 和「复制命令」，没收的两块：26 上「显示桌面」和四指张开 / 捏合撞车（作者的会话层吞事件拦截 + AX 观察程序坞；用户 2026-11-06 定先不做）；26 上关掉设置窗后启动台没法打字：2026-11-12 收了作者后推的 fc87e37c（26 上从启动起 `.regular`、程序坞图标常驻、运行中不降策略），按外部 PR 的规矩做成设置 › 通用「在程序坞显示图标」（只在 26 上出现、默认开，`NSApplication.keepsDockIcon`）；开发机是 27，没在 26 真机上验；没做：面板常驻（A8 的 ②，开头那约 0.1 s 真机觉得慢再做）、逐渐加模糊；拖动 / 跟手的每帧时间、真机第一帧、静置 CPU **都还没量**（单测里不注册触控板回调，HANDTEST 10 / 16）；Release 单测构建在这个仓库里本来就编不过（和这一族无关），量的是 Debug / `-O` 覆盖。
+- 还没做 / 没量的（原文在归档各轮里）：系统手势开着也能用（B）等用户在场时跑探针（`build/research/launchpad/probe/`），过了做第 2 批；没做「系统手势开着时拦下系统的捏合给自己用」（要事件拦截 + 私有事件类型，另议）；PR #1（2026-11-06）只收了 macOS 26 读 `showSpotlightGestureEnabled` 和「复制命令」，没收的两块：26 上「显示桌面」和四指张开 / 捏合撞车（作者的会话层吞事件拦截 + AX 观察程序坞；用户 2026-11-06 定先不做）；26 上关掉设置窗后启动台没法打字：2026-11-12 收了作者后推的 fc87e37c（26 上从启动起 `.regular`、程序坞图标常驻、运行中不降策略），按外部 PR 的规矩做成设置 › 通用「在程序坞显示图标」（只在 26 上出现、默认开，`NSApplication.keepsDockIcon`）；开发机是 27，没在 26 真机上验；没做：面板常驻（A8 的 ②，开头那约 0.1 s 真机觉得慢再做）；逐渐加模糊 2026-12-08 做了（不走 A6 说的私有模糊半径：多做一张轻糊的壁纸垫底、全糊的跟着开 / 收进度淡上来，`LaunchpadBlurFade`，分支 `alcove-blur-wip`；下一版更新日志（启动台）：捏合打开 / 张开收起时背景渐渐糊上去，不再是清楚和糊的两层叠在一起。 / The Launchpad background now blurs in gradually as you pinch it open or closed, instead of a sharp and a blurred layer crossfading）；拖动 / 跟手的每帧时间、真机第一帧、静置 CPU **都还没量**（单测里不注册触控板回调，HANDTEST 10 / 16）；Release 单测构建在这个仓库里本来就编不过（和这一族无关），量的是 Debug / `-O` 覆盖。
 
 ---
 
@@ -921,7 +921,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
       模糊进出（`melt`）；④ 滑动切歌时岛往一侧伸 24 pt（下一首往右、上一首往左；减弱动态效果时不伸；`Island.stretch` → `IslandGeometry.shift`，形体多一个可动画的
       横向偏移）、伸出的那一截里出箭头，换封面时翻面（`IslandMediaArt`）；⑤ 音量提示**不**照搬「先缩回刘海」（0.9 s，
       按键要跟手），只换内容的进出。**没做**：渐进模糊（要私有的可变模糊或者另垫一层模糊窗口，单独一批先量开销）、
-      展开前微微缩一下的预备动作。
+      展开前微微缩一下的预备动作（2026-12-08 做了，见第 12 批末尾）。
     - 掉帧探针 `IslandFrameProbeTests.measure()` 改后跑过一遍（屏上，Alcove 开着不影响主线程的拍子）：出现、悬停展开、收起、
       开 / 收那一张、进行中换成结果、收起结果，合计掉 1 帧、最长一拍 33.3 ms。`recording()`（逐帧量形体）没跑：Alcove 的窗口
       盖在刘海上，量不准，等用户退出 Alcove 后再跑。评审后补的：指针在卡片上按音量键时形体不走 bloom、翻面被打断不闪
@@ -998,7 +998,10 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
       10% 还回落过头，定 0.39。**对过数、一致的**：耳朵出现（它 0.42 s / 我们 0.37 s）、一瞥出和收（约 0.2–0.25 s）、
       卡片收起（0.4 s / 0.32–0.48 s）、切歌伸缩（它伸 24 用 0.23 s、回 0.25 s / 我们伸 22 用 0.22 s、回 0.23 s）、
       空刘海悬停鼓起（+8.5 × +6 / +8 × +5）、音量提示（见上）。**没对的**：指针在耳朵上时它每侧再多 12、我们多 8；
-      展开前它有 85 ms 微微缩一下的预备动作；专注模式、电量、耳机的提示样式；锁屏（不做）。
+      展开前它有 85 ms 微微缩一下的预备动作（这两处 2026-12-08 补了：耳朵上鼓起每侧 12 `Island.wingPeekGrow`；从露在刘海外面的形体长成大面前
+      先缩 85 ms、每侧 4、底边上缩 3 `Island.anticipation`，缩多少没量过、先取鼓起的一半，ponytail 写了怎么对数；分支 `alcove-blur-wip`，
+      HANDTEST「刘海岛和启动台的两处补齐」；下一版更新日志（刘海岛）：指针停在刘海两边时鼓得更开一点，展开成卡片前先轻轻一缩再弹开。 /
+      The notch's sides swell a bit more when you point at them, and cards dip slightly before springing open）；专注模式、电量、耳机的提示样式；锁屏（不做）。
     - 评审后修的：没有刘海的屏上不捏（那里是一行，捏了只是白等 240 ms）；捏着时开那一张、收起都清掉「等会儿要出的
       提示」；捏着时不让悬停展开、一瞥抢在前面。
     - 单测 `MediaKeysTests.islandShowsLevelInPlace`（`Island.squeezes`）；HANDTEST「刘海岛完善第 12 批」。

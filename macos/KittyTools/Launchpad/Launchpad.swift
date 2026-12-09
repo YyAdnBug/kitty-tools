@@ -167,9 +167,12 @@ final class Launchpad {
       LaunchpadCatalog.folderName(first: first, second: second)
     }
     // 壁纸：做过的直接用；没做过（第一次、换了壁纸）后台做好再换上，这次先是系统毛玻璃
-    model.wallpaper = wallpaper.image(for: screen) { [weak model] image in
-      model?.wallpaper = image
+    let blurred = wallpaper.image(for: screen) { [weak model] images in
+      model?.wallpaperLight = images.light
+      model?.wallpaper = images.full
     }
+    model.wallpaperLight = blurred?.light
+    model.wallpaper = blurred?.full
     // 先停在「收着」：面板第一帧画完再走（present）
     model.zoom = 0
     // 打开这一刻按着的键（用带 ⌥ 的快捷键打开的）：松开它们不算按下 ⌥（E24⑥）

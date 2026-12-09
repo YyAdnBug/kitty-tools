@@ -148,6 +148,9 @@ struct IslandFrameProbeTests {
     try await step("出现", seconds: 0.8) {
       island.show("已保存到「桌面」", detail: "截屏 2026-10-26 14.32.08.png", actions: .file(url))
     }
+    // 一行展开成卡片：开头约 85 ms 先缩一点（Island.anticipation，宽少 8、高少 3）再长开
+    try await step("悬停展开", seconds: 0.8) { island.hover(true) }
+    try await step("移开", seconds: 0.4) { island.hover(false) }
     try await step("换成结果", seconds: 0.8) {
       island.show("已复制", detail: "https://example.com")
     }

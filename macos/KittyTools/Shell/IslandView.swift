@@ -17,10 +17,19 @@ struct IslandView: View {
   /// 收着时那一行多宽：卡片至少这么宽——卡片盖得住那一行，指针不会因为展开被挤到外面（进行中的会来回开合），
   /// 主按钮展开前后也差不多在同一处
   @State private var rowWidth: CGFloat = 0
+  /// 展开前那一下（照 Alcove：先微微缩一下、约 85 ms 后才长成大面）：最后一个不是大面的形体目标、这次展开放没放行、
+  /// 放行的计时。只在画面上做——模型的状态当场就变了，岛的命中范围（shapeFrame）、渐进模糊照目标走
+  @State private var heldShape: IslandGeometry?
+  @State private var bloomShown = false
+  @State private var anticipation: Task<Void, Never>?
 
   var body: some View {
     let geometry = island.geometry
-    let shape = shape(geometry)
+    let target = shape(geometry)
+    let blooming = self.blooming
+    // 展开前那 85 ms 画的是展开前的形体缩一点（curve 这时是 easeIn），放行后才照目标走 bloom
+    let shape =
+      anticipating ? heldShape.map { $0.dipped(by: Island.anticipationDip) } ?? target : target
     ZStack(alignment: .top) {
       backdrop(shape)
       ZStack(alignment: .top) {
@@ -43,7 +52,9 @@ struct IslandView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .contentShape(IslandOutline(shape: shape))
     .onTapGesture { island.tapped() }
-    .onChange(of: shape.frame, initial: true) { island.shapeFrame = shape.frame }
+    .onChange(of: target.frame, initial: true) { island.shapeFrame = target.frame }
+    .onChange(of: target, initial: true) { if !blooming { heldShape = target } }
+    .onChange(of: blooming) { _, now in letBloomThrough(now) }
     .onChange(of: island.wantsBackdrop) { island.syncBackdrop() }
     .modifier(Shake(count: island.shakes, enabled: !reduceMotion))
     .modifier(Press(count: island.presses, enabled: !reduceMotion))
@@ -83,9 +94,9 @@ struct IslandView: View {
             width: max(notchWidth + (island.isGlance ? Island.wing * 2 : 64), contentSize.width),
             height: notchHeight + max(Island.chin, contentSize.height))
         } else if wings {
-          // 耳朵：刘海两侧各 36，和刘海同高；指针停上去同样鼓起一圈
+          // 耳朵：刘海两侧各 36，和刘海同高；指针停上去鼓起一圈（每侧 wingPeekGrow，比空刘海的宽）
           CGSize(
-            width: notchWidth + Island.wing * 2 + (peek ? Island.peekGrow.width * 2 : 0)
+            width: notchWidth + Island.wing * 2 + (peek ? Island.wingPeekGrow * 2 : 0)
               + abs(island.stretch),
             height: notchHeight + (peek ? Island.peekGrow.height : 0))
         } else if peek {
@@ -120,6 +131,7 @@ struct IslandView: View {
   /// 鼓起是 pop（小东西出现的那条，带一点弹）。减弱动态效果时不伸缩
   private var curve: Animation? {
     if reduceMotion { return nil }
+    if anticipating { return .easeIn(duration: Island.anticipation) }
     // 捏回刘海 0.24 s、音量 / 亮度的提示长开 0.4 s，都不过冲（照 Alcove 的实录）
     if island.pinched { return .smooth(duration: 0.24) }
     if island.levelShaped { return .smooth(duration: 0.4) }
@@ -131,6 +143,33 @@ struct IslandView: View {
         ? Island.bloom : Style.Motion.island.animation()
     }
     return island.isPeeking ? Style.Motion.pop.animation() : Style.Motion.retract.animation()
+  }
+
+  /// 形体这一刻要长成大面（卡片、那一张）：curve 走 bloom 的那个条件
+  private var blooming: Bool { island.isOpen && (island.isExpanded || island.isBoardOpen) }
+
+  /// 在不在展开前那 85 ms 里：刚要长成大面、还没放行，而且展开前的形体露在刘海外面（缩在刘海里的、没刘海的屏不等）
+  private var anticipating: Bool {
+    !reduceMotion && blooming && !bloomShown && heldShape.map(Island.anticipates) == true
+  }
+
+  /// 长成大面时：露在外面的先等 Island.anticipation 再放行（这段时间画缩一点的旧形体），别的当场放行；收回去就重新算
+  private func letBloomThrough(_ now: Bool) {
+    anticipation?.cancel()
+    anticipation = nil
+    guard now else {
+      bloomShown = false
+      return
+    }
+    guard !reduceMotion, heldShape.map(Island.anticipates) == true else {
+      bloomShown = true
+      return
+    }
+    anticipation = Task {
+      try? await Task.sleep(for: .seconds(Island.anticipation))
+      guard !Task.isCancelled else { return }
+      bloomShown = true
+    }
   }
 
   /// 黑底：刘海屏纯黑带耳朵，无刘海屏 black 0.92 + 发丝线的圆角卡片；只有开着时有阴影（挂在纯形体上，不挂在内容上）
@@ -224,7 +263,7 @@ struct IslandView: View {
             .frame(height: height)
             .offset(
               x: side
-                * (width / 2 + Island.wing + (island.isPeeking ? Island.peekGrow.width : 0)
+                * (width / 2 + Island.wing + (island.isPeeking ? Island.wingPeekGrow : 0)
                   + Island.stretchReach / 2 - 3)
             )
             .transition(melt)
@@ -751,6 +790,17 @@ nonisolated struct IslandGeometry: Equatable {
   /// notchWidth 是 Island.geometry 给的宽（真刘海 + 4）
   static func tucked(notchWidth: CGFloat, notchHeight: CGFloat) -> CGSize {
     CGSize(width: max(notchWidth - 16, 0), height: max(notchHeight - 6, 0))
+  }
+
+  /// 缩一点（展开前那一下，Island.anticipation）：每侧缩 dip.width、底边往上缩 dip.height，中线和顶边不动；
+  /// 不缩进 floor（真刘海）里，耳朵、底角不变
+  func dipped(by dip: CGSize) -> IslandGeometry {
+    var copy = self
+    let width = max(frame.width - dip.width * 2, floor.width)
+    copy.frame = CGRect(
+      x: frame.midX - width / 2, y: frame.minY, width: width,
+      height: max(frame.height - dip.height, floor.height))
+    return copy
   }
 }
 
