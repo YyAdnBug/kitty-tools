@@ -791,7 +791,10 @@ final class ShotShelf {
     let now = CACurrentMediaTime()
     // 一次新的横扫：卡片可能还在弹回的半路上，从它现在的位置接着跟，不跳回原位
     if swipeSamples.isEmpty { swipe = ShelfMover.unfollowed(mover.offset) }
+    let before = swipe
     swipe += delta
+    // 拉过甩走的门槛（这时松手一定走）、退回来：触控板轻轻一下（手感 G1）
+    if (before > ShelfMover.flingDistance) != (swipe > ShelfMover.flingDistance) { Haptics.tap() }
     swipeSamples.append(ShelfMover.Sample(time: now, distance: swipe))
     swipeSamples.removeAll { now - $0.time > 0.1 }
     guard ended else { return mover.follow(ShelfMover.followed(swipe)) }
@@ -845,9 +848,12 @@ final class ShelfMover: NSObject {
     return (last.distance - first.distance) / max(CGFloat(last.time - first.time), 0.008)
   }
 
+  /// 拖过这么远松手一定甩走（拉过它的那一下触控板轻轻一下，手感 G1）
+  nonisolated static let flingDistance: CGFloat = 50
+
   /// 松手算不算甩走（纯函数）：拖过 50 点，或拖过 16 点且手速到 500 点/秒（轻轻一碰不算）
   nonisolated static func flings(_ swipe: CGFloat, velocity: CGFloat) -> Bool {
-    swipe > 50 || (swipe > 16 && velocity >= 500)
+    swipe > flingDistance || (swipe > 16 && velocity >= 500)
   }
 
   private enum Horizontal {
