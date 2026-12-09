@@ -33,6 +33,7 @@ extension SelectionView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    lastRawPoint = nil  // 吸附触感的「上一刻」从这一次按下重新算
     // 等着新的快捷键时点了一下：不改了（刚改完的那句提示也收掉）
     if rebinding != nil || !rebindTip.layer.isHidden { stopRebind() }
     let point = point(event)
@@ -155,7 +156,11 @@ extension SelectionView {
     modifiers = event.modifierFlags
     alignmentFeedback.update(with: event)
     dragsFeedback = true
-    defer { dragsFeedback = false }
+    // 每一下拖动都记「上一刻在哪」（按着空格平移、拖标注时也记，不然松开空格后第一次吸附拿的是很久以前的位置）
+    defer {
+      dragsFeedback = false
+      lastRawPoint = point
+    }
     dragPoint = point
     if !session.hasSelection(besides: self) { mouse = point }
     switch drag {
@@ -305,7 +310,6 @@ extension SelectionView {
   private func feelSnap(
     from old: (x: CGFloat?, y: CGFloat?), to new: (x: CGFloat?, y: CGFloat?), raw: CGPoint
   ) {
-    defer { lastRawPoint = raw }
     guard let previous = lastRawPoint, UserDefaults.standard.bool(forKey: Prefs.haptics) else {
       return
     }

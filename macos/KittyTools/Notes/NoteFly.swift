@@ -10,8 +10,8 @@ import SwiftUI
 
 enum NoteFly {
   private static var idle: [NSPanel] = []
-  /// 起飞到落进去（尺寸弹簧 0.45 s 基本到位）
-  private static let duration = 0.5
+  /// 起飞到落进去：y 那根弹簧（0.50 s、bounce 0.10）到 0.65 s 才停稳，早关的话纸条会在离那道色条几点的地方没了
+  private static let duration = 0.65
 
   /// title / excerpt：纸条上的两行；color：纸色（Note.color）；start、end：屏幕坐标（正文那一块、药丸里那一道）
   static func fly(

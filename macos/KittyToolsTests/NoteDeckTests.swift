@@ -2217,8 +2217,9 @@ struct NoteDeckTests {
     #expect(deck.model.state.phase == .rest)
   }
 
-  /// 快速记一条的纸条往药丸里飞（手感 F3）：落点是那一道色条（新建的排最前 = 最上面那道），超过 14 条的落在最后那道
-  /// 灰的上；那叠展开着（药丸淡掉）时不给落点。窗口摆在离所有屏幕很远的地方（先确认），只露出来、不当 key
+  /// 快速记一条的纸条往药丸里飞（手感 F3）：落点是那一道色条（第一道在最上面），超过 14 条的落在最后那道灰的上；
+  /// 药丸不在屏上（这里摆在离所有屏幕很远的地方，同别的 App 全屏时它不在那个空间里）、那叠展开着时不给落点、
+  /// 不藏色条。窗口只露出来、不当 key
   @Test func quickNoteLandsOnItsDash() throws {
     let far = NoteDeckScreen(
       name: "测试", frame: CGRect(x: -40000, y: -40000, width: 1440, height: 900),
@@ -2233,14 +2234,15 @@ struct NoteDeckTests {
     deck.place(on: far, edge: .right, options: options)
     let pill = try #require(deck.pill)
     defer { deck.close() }
-    let top = try #require(pill.awaitArrival(at: 0))
-    let second = try #require(pill.awaitArrival(at: 1))
+    let top = try #require(pill.arrivalFrame(at: 0))
+    let second = try #require(pill.arrivalFrame(at: 1))
     #expect(frame.contains(top) && frame.contains(second))
     #expect(top.minY > second.maxY)  // 第一道在最上面
-    let overflow = try #require(pill.awaitArrival(at: 15))
-    #expect(overflow == pill.awaitArrival(at: 14))  // 第 15 条起合成最后那道灰的
+    let overflow = try #require(pill.arrivalFrame(at: 15))
+    #expect(overflow == pill.arrivalFrame(at: 14))  // 第 15 条起合成最后那道灰的
     #expect(overflow.maxY < second.minY)
-    pill.arrive(at: 0)
+    // 窗口开着（isVisible）但不在任何屏上：不飞
+    #expect(pill.panel.isVisible && pill.awaitArrival(at: 0) == nil)
     pill.setShown(false)
     #expect(pill.awaitArrival(at: 0) == nil)
   }

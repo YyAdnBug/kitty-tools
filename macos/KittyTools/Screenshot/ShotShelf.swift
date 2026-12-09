@@ -476,7 +476,10 @@ final class ShotShelf {
     dragFile = nil
     let exit = (screen?.frame.maxX ?? rect.maxX) - rect.minX + ShotShelf.margin + 10
     if let velocity, !Style.reduceMotion {
-      return mover.fling(velocity: velocity, past: exit, then: completion)
+      // 卡片左边到了屏幕右边就算走了：这时窗口左边那一截阴影边还在屏上，display link 还在回调
+      // （整扇窗口都出了屏系统就不回调，停在那儿永远到不了终点）
+      return mover.fling(
+        velocity: velocity, past: exit - 10 - ShotShelf.margin, then: completion)
     }
     mover.stop()
     NSAnimationContext.runAnimationGroup { context in
@@ -864,6 +867,8 @@ final class ShelfMover: NSObject {
   private var yTarget: CGFloat = 0
   private var yFrom: CFTimeInterval = 0
   private var horizontal = Horizontal.resting
+  /// 第几次甩走（兜底的 1.5 s 只认自己那一次）
+  private var flings = 0
 
   init(panel: NSPanel) { self.panel = panel }
 
@@ -893,13 +898,23 @@ final class ShelfMover: NSObject {
     run()
   }
 
-  /// 甩走：从现在的偏移接着手速往右走，过了 exit 就交回去
+  /// 甩走：从现在的偏移接着手速往右走，过了 edge 就交回去。万一 display link 没再回调（窗口整个出了屏、屏幕睡了），
+  /// 1.5 s 后照样交回去，卡片不会卡在屏外不关
   func fling(
-    velocity: CGFloat, past exit: CGFloat, then done: @escaping @MainActor @Sendable () -> Void
+    velocity: CGFloat, past edge: CGFloat, then done: @escaping @MainActor @Sendable () -> Void
   ) {
     vx = max(velocity, Self.minFling)
-    horizontal = .flinging(exit: exit, done: done)
+    horizontal = .flinging(exit: edge, done: done)
+    flings += 1
+    let token = flings
     run()
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(1.5))
+      guard let self, flings == token, case .flinging(_, let done) = horizontal else { return }
+      stop()
+      horizontal = .resting
+      done()
+    }
   }
 
   func moveY(to target: CGFloat, after delay: Double, animated: Bool) {

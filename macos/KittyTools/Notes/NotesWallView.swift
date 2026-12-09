@@ -190,6 +190,8 @@ private struct WallBoard: View, Equatable {
   @State private var drag: WallDrag?
   /// 拖着的那张绕按下的那一点歪多少（手感 F4）：松手后接着摆停，所以和 drag 分开留着；停手 60 ms 就回 0
   @State private var swing: WallSwing?
+  /// 上一张拖过的（可能还在摆回 0）：它的支点留着
+  @State private var previousSwing: WallSwing?
   @State private var swingRelax: Task<Void, Never>?
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
@@ -368,8 +370,9 @@ private struct WallBoard: View, Equatable {
     // 拖着的那张像捏着一张纸（手感 F4）：绕按下的那一点按手速歪、停下摆正。外面那层 transaction 拿掉拖着那张的动画
     // （它跟手、不跟着让位滑），这一层自己的弹簧照样有
     .animation(Style.Motion.swing.animation(reduced: reduceMotion)) {
-      $0.rotationEffect(
-        .degrees(swing?.id == note.id ? swing?.angle ?? 0 : 0), anchor: swing?.anchor ?? .center)
+      // 支点各认各的：刚松手、还在摆的上一张留着它自己的支点摆回 0（换成新那张的按下点、或者正中，都会滑一下）
+      let swung = [swing, previousSwing].lazy.compactMap { $0 }.first { $0.id == note.id }
+      $0.rotationEffect(.degrees(swung?.angle ?? 0), anchor: swung?.anchor ?? .center)
     }
     // 放大成编辑卡的那张淡掉、收回时淡回来：它自己看着 expanded，墙不看
     .modifier(OpenFade(model: model, id: note.id))
@@ -413,6 +416,9 @@ private struct WallBoard: View, Equatable {
           let grab = CGSize(
             width: value.startLocation.x - frame.minX, height: value.startLocation.y - frame.minY)
           drag = WallDrag(id: id, from: from, to: from, point: value.location, grab: grab)
+          if let old = swing, old.id != id {
+            previousSwing = WallSwing(id: old.id, anchor: old.anchor, lever: old.lever)
+          }
           swing = WallSwing(
             id: id,
             anchor: UnitPoint(

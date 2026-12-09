@@ -87,14 +87,20 @@ final class NoteDeckPill {
     view.setBodyShown(shown && !hidesPill, animated: !Style.reduceMotion)
   }
 
-  /// 快速记一条的纸条要落进的那一道（手感 F3）：第 index 道色条在屏幕上的框；药丸没画（不显示药丸、那叠正展开着）
-  /// 时 nil。拿到就先把那一道藏起来（让出位置），落进来时 arrive
+  /// 快速记一条的纸条要落进的那一道（手感 F3）：第 index 道色条在屏幕上的框；药丸没画（不显示药丸、那叠正展开着）、
+  /// 不在屏上（别的 App 全屏时它默认不在那个空间里——那时 isVisible 照样是真，所以看遮挡状态）时 nil。
+  /// 拿到就先把那一道藏起来（让出位置），落进来时 arrive
   func awaitArrival(at index: Int) -> CGRect? {
-    guard isShown, !hidesPill, panel.isVisible, let rect = view.dashFrame(at: index) else {
-      return nil
-    }
+    guard isShown, !hidesPill, panel.occlusionState.contains(.visible),
+      let rect = arrivalFrame(at: index)
+    else { return nil }
     view.awaited = index
-    return panel.convertToScreen(view.convert(rect, to: nil))
+    return rect
+  }
+
+  /// 第 index 道色条在屏幕上的框（只是几何，不看画没画、藏不藏）
+  func arrivalFrame(at index: Int) -> CGRect? {
+    view.dashFrame(at: index).map { panel.convertToScreen(view.convert($0, to: nil)) }
   }
 
   /// 纸条落进来：那一道色条弹出来，药丸顺着长边弹一下
@@ -126,12 +132,17 @@ private final class PillView: NSView {
         drawn[min(awaited, drawn.count - 1)].opacity = 0
         CATransaction.commit()
       }
+      // 只认这一次：2 秒内连记两条落进同一道时，前一次的兜底不能在后一张纸条半路上把它弹出来
+      awaits += 1
+      let token = awaits
       Task { [weak self] in
         try? await Task.sleep(for: .seconds(2))
-        if self?.awaited == awaited { self?.arrive(at: awaited) }
+        if let self, awaits == token, self.awaited == awaited { arrive(at: awaited) }
       }
     }
   }
+  /// 第几次等纸条（兜底只认自己那一次）
+  private var awaits = 0
 
   /// 画出来的色条（从上到下；多于 maxDashes 条时最后一道是合起来的灰色）
   private var dashes: [CALayer] { body.sublayers?.filter { $0.name == Self.dashName } ?? [] }

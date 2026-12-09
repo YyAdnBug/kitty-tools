@@ -537,6 +537,22 @@ struct ScreenshotTests {
     #expect(stale == [old])
   }
 
+  /// 甩走的缩略图一定会交回去（手感 F2 评审 1）：整扇窗口出了屏 display link 就不回调，靠 1.5 s 的兜底；
+  /// 这里的窗口根本没摆上屏（也就是回调不来的情形），照样在 2.5 s 内交回去
+  @MainActor @Test func flungCardAlwaysFinishes() async {
+    let panel = NSPanel(
+      contentRect: CGRect(x: -40000, y: -40000, width: 120, height: 80), styleMask: [.borderless],
+      backing: .buffered, defer: true)
+    panel.contentView = NSView()
+    let mover = ShelfMover(panel: panel)
+    mover.place(at: panel.frame.origin)
+    let finished = FlingFlag()
+    mover.fling(velocity: 1000, past: 10_000) { finished.on = true }
+    for _ in 0..<50 where !finished.on { try? await Task.sleep(for: .milliseconds(50)) }
+    #expect(finished.on)
+    mover.stop()
+  }
+
   /// 角落缩略图横扫（手感 F2）：往右 1:1、往左越拉越沉不超过 50；手速按最近 80 ms 算、停住再松手是 0；
   /// 拖过 50 点、或过 16 点且手速到 500 点/秒算甩走，轻轻一碰不算
   @Test func shelfSwipe() {
@@ -1732,4 +1748,9 @@ struct ScreenshotTests {
     NSGraphicsContext.restoreGraphicsState()
     return try #require(bitmap.cgImage)
   }
+}
+
+/// flungCardAlwaysFinishes 的回调记一笔（回调是 @Sendable，不能直接改局部变量）
+@MainActor private final class FlingFlag {
+  var on = false
 }
