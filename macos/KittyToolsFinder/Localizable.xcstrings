@@ -315,6 +315,16 @@
         }
       }
     },
+    "翻译图中文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate Text in Image"
+          }
+        }
+      }
+    },
     "自定义后缀…" : {
       "localizations" : {
         "en" : {
@@ -391,6 +401,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose Folder…"
+          }
+        }
+      }
+    },
+    "钉到屏幕" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin to Screen"
           }
         }
       }

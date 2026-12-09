@@ -225,6 +225,13 @@ import UniformTypeIdentifiers
     #expect(parse("do=hash&key=K-123&algo=md5&file=/a/b")?.action == .copyHash(.md5))
     #expect(parse("do=hash&key=K-123&algo=crc32&file=/a/b") == nil)
     #expect(parse("do=erase&key=K-123&file=/a/b")?.action == .erase)
+    // 翻译图中文字、钉到屏幕（12-09 E1 E2）：要有文件，各归一项
+    #expect(parse("do=translate&key=K-123&file=/a/b.png")?.action == .translateImageText)
+    #expect(parse("do=translate&key=K-123&file=/a/b.png")?.action.item == .translateText)
+    #expect(parse("do=translate&key=K-123") == nil)
+    #expect(parse("do=pin&key=K-123&file=/a/b.png&file=/a/c.jpg")?.action == .pinImages)
+    #expect(parse("do=pin&key=K-123&file=/a/b.png")?.action.item == .pin)
+    #expect(parse("do=pin&key=K-123") == nil)
     // 「自定菜单…」：不带文件；带了不认
     #expect(parse("do=settings&key=K-123")?.action == .customize)
     #expect(parse("do=settings&key=K-123")?.action.item == nil)
@@ -256,6 +263,45 @@ import UniformTypeIdentifiers
         URL(filePath: "/a/b-c_1.txt"), URL(filePath: "/a/b c"), URL(filePath: "/a/it's"),
         URL(filePath: "/a/中文"),
       ]) == "/a/b-c_1.txt '/a/b c' '/a/it'\\''s' '/a/中文'")
+  }
+
+  /// 「移动到 / 复制到」的外接盘（12-09 D1）：to 是插着的外接盘就认（只问那一块），别的不在常用文件夹里的照旧不认
+  @Test func externalVolumeTargets() {
+    let usb = URL(filePath: "/Volumes/U 盘", directoryHint: .isDirectory)
+    let parse = { (query: String) in
+      FinderLink.parse(
+        self.link(query), scheme: self.scheme, key: self.key, apps: self.apps, folders: [],
+        isVolume: { FileMoves.plainPath($0) == FileMoves.plainPath(usb) })
+    }
+    #expect(
+      parse("do=copyto&key=K-123&to=/Volumes/U%20%E7%9B%98&file=/a/b.txt")?.action
+        == .transfer(move: false, to: usb))
+    #expect(parse("do=move&key=K-123&to=/Volumes/Backup&file=/a/b.txt") == nil)
+    // 谁算外接盘：能推出、答得上来是不是内置、本地、写得了、看得见（磁盘映像「是不是内置」是 nil，本机实测）
+    let external = { (ejectable: Bool?, builtIn: Bool?, local: Bool?, readOnly: Bool?) in
+      FileMoves.isExternalVolume(
+        root: false, ejectable: ejectable, builtIn: builtIn, local: local, readOnly: readOnly,
+        browsable: true)
+    }
+    #expect(external(true, false, true, false))  // U 盘、外接硬盘
+    #expect(!external(true, nil, true, false))  // 磁盘映像
+    #expect(!external(false, true, true, false))  // 启动盘
+    #expect(!external(true, false, false, false))  // 网络盘
+    #expect(!external(true, false, true, true))  // 只读的
+    #expect(
+      !FileMoves.isExternalVolume(
+        root: false, ejectable: true, builtIn: false, local: true, readOnly: false,
+        browsable: false))
+    // 从外接盘启动时的「/」：能推出、不是内置，也不算
+    #expect(
+      !FileMoves.isExternalVolume(
+        root: true, ejectable: true, builtIn: false, local: true, readOnly: false,
+        browsable: true))
+    // to 里有「.」「..」不认（同 file）
+    #expect(parse("do=copyto&key=K-123&to=/Volumes/U%20%E7%9B%98/a/..&file=/a/b.txt") == nil)
+    // 启动盘的根不是外接盘；不是卷的根也不是
+    #expect(!FileMoves.isExternalVolume(URL(filePath: "/")))
+    #expect(!FileMoves.isExternalVolume(URL(filePath: "/Users")))
   }
 
   /// 发送方核对：拿本进程（测试宿主就是 App，本团队签名）的审计令牌，按 App 自己的 id 认得出、按扩展的 id 不认
@@ -364,6 +410,8 @@ import UniformTypeIdentifiers
       item.defaultOn ? (item.defaultTop ? .top : .group) : .off
     }
     let items = { (entries: [FinderMenuItem.Entry]) in entries.map(\.item) }
+    let image = FinderMenuItem.layout(.image, apps: 1, placement: defaults)
+    #expect(items(image.group) == [.copyName, .translateText, .pin, .copyTo, .cut, .openWith])
     let file = FinderMenuItem.layout(.file, apps: 1, placement: defaults)
     #expect(items(file.top) == [.copyPath, .transfer, .compress])
     #expect(items(file.group) == [.copyName, .copyTo, .cut, .openWith])
@@ -501,7 +549,8 @@ import UniformTypeIdentifiers
       "finder", "auto", "items", "folder",
       "fixnames",
       "hiddenfiles", "hide", "ext", "on", "hash", "algo", "erase", "style", "shell", "stem",
-      "toomany", "stale", "clip", "settings",
+      "toomany", "stale", "clip", "settings", "translate", "pin", "feature.translate",
+      "feature.screenshot",
     ]
     let literals =
       names + Prefs.finderOpenWithDefault + Prefs.finderTransferDefault + NewFile.builtIn
@@ -527,6 +576,15 @@ import UniformTypeIdentifiers
         #expect(source.contains("\"\(symbol)\""), "\(item) \(symbol)")
       }
     }
+    // 外接盘的判断和 App 的 FileMoves.isExternalVolume 是同一组条件
+    for condition in [
+      "volumeIsRootFileSystem != true", "volumeIsEjectable == true", "volumeIsInternal != nil",
+      "volumeIsLocal == true", "volumeIsReadOnly != true", "volumeIsBrowsable == true",
+    ] {
+      #expect(flat.contains(condition), "\(condition)")
+    }
+    #expect(Feature.translate.prefsKey == "feature.translate" && Feature.translate.defaultOn)
+    #expect(Feature.screenshot.prefsKey == "feature.screenshot" && Feature.screenshot.defaultOn)
     // 旧的「全部收进子菜单」扩展不再读（App 启动时换成每一项收进去，FinderMenuItem.migrateLegacy）
     #expect(!source.contains("\"\(Prefs.finderMenuGrouped)\""))
     // 哈希的几种（扩展里按序号对应）

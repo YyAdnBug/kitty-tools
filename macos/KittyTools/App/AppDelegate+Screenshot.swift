@@ -3,6 +3,7 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension AppDelegate {
   /// 截图翻译（⌥S）。默认：冻结各屏 → 框选 → 本机识别文字 → 原文记进剪贴板历史 → 翻译浮窗走现有的多服务翻译。
@@ -714,5 +715,43 @@ extension AppDelegate {
     return NSColor(
       srgbRed: CGFloat(value >> 16 & 0xFF) / 255, green: CGFloat(value >> 8 & 0xFF) / 255,
       blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+  }
+
+  /// 访达右键「钉到屏幕」（2026-12-09「访达右键下一版」E2）：选中的图一张张钉在鼠标所在屏的中央、依次让开（同剪贴板的
+  /// 钉到屏幕：PinBoard.clipboardFrame，点尺寸 = 像素 ÷ 屏幕倍数，超过可见区八成等比缩小），一次最多 FinderMenuItem.maxPins 张；
+  /// 先挑出图片再数（工具栏按钮在 iCloud 里看不到选中的是什么，交过来的可能夹着别的）；读图在主线程外（OCR.image：按照片记的
+  /// 方向转正、长边缩到 4096），没下载的、读不了的跳过，刘海岛照实说
+  func pinImages(inFiles files: [URL]) {
+    guard let screen = NSScreen.underMouse else { return }
+    let (scale, visible) = (screen.backingScaleFactor, screen.visibleFrame)
+    let images = files.filter {
+      UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true
+    }
+    let urls = Array(images.prefix(FinderMenuItem.maxPins))
+    let capped = images.count > urls.count
+    Task {
+      var missed = 0
+      for url in urls {
+        guard !Self.notDownloaded(url), let image = await OCR.image(at: url) else {
+          missed += 1
+          continue
+        }
+        pins.pin(
+          image,
+          frame: PinBoard.clipboardFrame(
+            pixels: CGSize(width: image.width, height: image.height), scale: scale,
+            visible: visible, pinned: pins.panels.map(\.frame)))
+      }
+      let limit = FinderMenuItem.maxPins
+      if urls.isEmpty || missed == urls.count {
+        island.show("没能钉到屏幕", detail: "读不了，或者还没从 iCloud 下载", tone: .warning)
+      } else if missed > 0 {
+        let detail: LocalizedStringResource =
+          capped ? "读不了或者还没从 iCloud 下载；一次最多钉 \(limit) 张，后面的也没钉" : "读不了，或者还没从 iCloud 下载"
+        island.show("有 \(missed) 张没钉上", detail: detail, tone: .warning)
+      } else if capped {
+        island.show("一次最多钉 \(limit) 张", detail: "后面的没钉", tone: .info)
+      }
+    }
   }
 }

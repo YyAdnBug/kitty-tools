@@ -240,12 +240,23 @@ struct FinderMenuTab: View {
 
   // MARK: 右键菜单（12-09 B1）
 
-  /// 一项一行，顺序同菜单里（扩展的 build）；转文字添加了插件才列（扩展也只在添加着时出这一项）
+  /// 一项一行，顺序同菜单里（扩展的 build）；归别的功能的那几项，那个功能开着才列（扩展也只在开着时出）
   private static var rows: [FinderMenuItem] {
     [
-      .newFile, .copyPath, .copyName, .copyText, .transcribe, .transfer, .copyTo, .cut, .compress,
-      .extract, .fixNames, .openWith, .hash, .hide, .deskAlias, .showHidden, .erase,
-    ].filter { $0 != .transcribe || Feature.transcribe.isOn }
+      .newFile, .copyPath, .copyName, .copyText, .translateText, .pin, .transcribe, .transfer,
+      .copyTo, .cut, .compress, .extract, .fixNames, .openWith, .hash, .hide, .deskAlias,
+      .showHidden, .erase,
+    ].filter { featureOn($0) }
+  }
+
+  /// 归别的功能的那几项：翻译图中文字归翻译、钉到屏幕归截图、转文字归转文字插件（mac-native §1 功能开关）
+  private static func featureOn(_ item: FinderMenuItem) -> Bool {
+    switch item {
+    case .translateText: Feature.translate.isOn
+    case .pin: Feature.screenshot.isOn
+    case .transcribe: Feature.transcribe.isOn
+    default: true
+    }
   }
 
   /// 每一项放哪的快照：偏好变了、真有一项换了地方才换（设置窗挪一下也会发偏好变了的通知，别为它整页重算）
@@ -264,7 +275,7 @@ struct FinderMenuTab: View {
   private var layout: (top: [FinderMenuItem.Entry], group: [FinderMenuItem.Entry]) {
     let placements = placements ?? Self.placements(defaults)
     return FinderMenuItem.layout(previewTarget, apps: installedApps.count) {
-      placements[$0] ?? .off
+      Self.featureOn($0) ? placements[$0] ?? .off : .off
     }
   }
 

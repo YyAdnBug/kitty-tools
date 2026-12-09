@@ -31,6 +31,13 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   case transcribe = "Transcribe"
   /// 「在“X”中打开」（2026-12-09 起能选放哪；列哪几个 App 照旧是设置里那张列表）
   case openWith = "OpenWith"
+  /// 翻译图中文字（2026-12-09 E1：只在选中一张图时出现；归「翻译」，翻译关着时不出）
+  case translateText = "TranslateText"
+  /// 钉到屏幕（2026-12-09 E2：选中的都是图片时出现；钉图归「截图」，截图关着时不出）
+  case pin = "Pin"
+
+  /// 「钉到屏幕」一次最多钉几张
+  static let maxPins = 5
 
   /// 三选一
   enum Placement: String, CaseIterable {
@@ -70,6 +77,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .erase: "彻底删除…"
     case .transcribe: "转文字"
     case .openWith: "在 App 中打开"
+    case .translateText: "翻译图中文字"
+    case .pin: "钉到屏幕"
     }
   }
 
@@ -83,7 +92,7 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .copyName: "带扩展名，几样就一行一个；按住 ⌥ 右键不带扩展名。"
     case .copyText: "只在选中的都是图片时出现；有二维码就拷它的内容。"
     case .transfer, .copyTo:
-      "送到下面的常用文件夹，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。"
+      "送到下面的常用文件夹、插着的 U 盘和外接盘，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。"
     case .cut: "剪切之后，到别的文件夹空白处右键「粘贴」，或者在访达里按 ⌥⌘V；又拷了别的东西，剪切就作废。"
     case .compress:
       "一键打成 zip、7z、tar.gz，「其他格式和选项…」里还有 tar.xz、dmg、iso 和压缩级别。zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件；包里不带访达的标签、替身和自定义图标。"
@@ -97,6 +106,8 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     case .erase: "不进废纸篓、删了找不回来；每次都先问。"
     case .transcribe: "只在选中的都是音频或视频时出现；文字存在它旁边的同名 .md。"
     case .openWith: "下面「在 App 中打开」里列的每个 App 一项，比如「在“终端”中打开」。"
+    case .translateText: "只在选中一张图时出现：认出图里的字，在翻译浮窗里出译文；认出的原文也记进剪贴板历史。"
+    case .pin: "只在选中的都是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 \(Self.maxPins) 张。"
     }
   }
 
@@ -122,7 +133,9 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   }
 
   /// 按类型才出、出了就排在第一层最前面的（12-09 A2：按相关性排；同扩展 build 里的 typeSpecific）
-  var isTypeSpecific: Bool { [.extract, .copyText, .transcribe, .fixNames].contains(self) }
+  var isTypeSpecific: Bool {
+    [.extract, .copyText, .translateText, .pin, .transcribe, .fixNames].contains(self)
+  }
 
   /// 右键 target 时我们那几项怎么摆（同扩展的 build，那边改了这里跟着改）：第一层的（按类型才出的排最前）和收进
   /// 「Kitty Tools ▸」的。apps 是「在 App 中打开」列了几个。不画只在特定时候才出的：剪切过才有的粘贴、名字像乱码才出的
@@ -137,7 +150,9 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
       order = [Entry(item: .newFile), Entry(item: .copyPath)] + open + [Entry(item: .showHidden)]
     case .file, .image, .archive:
       order = [Entry(item: .copyPath), Entry(item: .copyName)]
-      if target == .image { order.append(Entry(item: .copyText)) }
+      if target == .image {
+        order += [Entry(item: .copyText), Entry(item: .translateText), Entry(item: .pin)]
+      }
       order += [Entry(item: .transfer), Entry(item: .copyTo), Entry(item: .cut)]
       order.append(Entry(item: target == .archive ? .extract : .compress))
       order += open

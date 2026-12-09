@@ -11178,6 +11178,16 @@
         }
       }
     },
+    "「截图」在 Kitty Tools 里关着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot is turned off in Kitty Tools"
+          }
+        }
+      }
+    },
     "「控制访达」拒绝过：点「去打开…」，在 系统设置 › %@ › 自动化 里展开 Kitty Tools、打开「访达」。列表里没有 Kitty Tools 的话，在终端里运行「%@」清掉记录，再回来点「授权…」重新问。" : {
       "localizations" : {
         "en" : {
@@ -11210,6 +11220,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snooze for"
+          }
+        }
+      }
+    },
+    "「翻译」在 Kitty Tools 里关着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate is turned off in Kitty Tools"
           }
         }
       }
@@ -11371,6 +11391,28 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Reads at most %lld images at a time; the rest were skipped"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "一次最多钉 %lld 张" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You can pin up to %lld image at a time"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You can pin up to %lld images at a time"
                 }
               }
             }
@@ -19033,12 +19075,44 @@
         }
       }
     },
+    "只在选中一张图时出现：认出图里的字，在翻译浮窗里出译文；认出的原文也记进剪贴板历史。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears only when one image is selected: recognizes its text and shows the translation in the translation window; the recognized text also goes into Clipboard History."
+          }
+        }
+      }
+    },
     "只在选中的都是压缩包时出现，带密码的先问密码。只有一样东西就放在包旁边，几样就放进和包同名的文件夹；按住 ⌥ 右键是「解压到…」。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appears only when every selected item is an archive; asks for the password if there is one. A single item goes next to the archive, several go into a folder with the archive’s name. Hold ⌥ while right-clicking for Extract To…."
+          }
+        }
+      }
+    },
+    "只在选中的都是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 %lld 张。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Appears only when every selected item is an image: pins them in the middle of the screen with the pointer, offset from each other, up to %lld at a time."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Appears only when every selected item is an image: pins them in the middle of the screen with the pointer, offset from each other, up to %lld at a time."
+                }
+              }
+            }
           }
         }
       }
@@ -20021,6 +20095,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skip Back 15 Seconds"
+          }
+        }
+      }
+    },
+    "后面的没钉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The rest weren’t pinned"
           }
         }
       }
@@ -36248,6 +36332,28 @@
         }
       }
     },
+    "有 %lld 张没钉上" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld image wasn’t pinned"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld images weren’t pinned"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "有 %lld 样没能移到废纸篓" : {
       "localizations" : {
         "en" : {
@@ -46245,6 +46351,16 @@
         }
       }
     },
+    "翻译图中文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Translate Text in Image"
+          }
+        }
+      }
+    },
     "翻译失败" : {
       "localizations" : {
         "en" : {
@@ -48779,6 +48895,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play British pronunciation of %@"
+          }
+        }
+      }
+    },
+    "读不了或者还没从 iCloud 下载；一次最多钉 %lld 张，后面的也没钉" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Some can’t be read or haven’t downloaded from iCloud; you can pin up to %lld image at a time, so the rest weren’t pinned either"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Some can’t be read or haven’t downloaded from iCloud; you can pin up to %lld images at a time, so the rest weren’t pinned either"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "读不了，或者还没从 iCloud 下载" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can’t be read, or it hasn’t downloaded from iCloud yet"
           }
         }
       }
@@ -51583,12 +51731,12 @@
         }
       }
     },
-    "送到下面的常用文件夹，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。" : {
+    "送到下面的常用文件夹、插着的 U 盘和外接盘，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sends items to a favorite folder below, or one you choose. Nothing is overwritten: a name conflict adds “ 2”. Long jobs show progress in the Notch with a Stop button, and you can undo when done."
+            "value" : "Sends items to a favorite folder below, a connected USB or external drive, or one you choose. Nothing is overwritten: a name conflict adds “ 2”. Long jobs show progress in the Notch with a Stop button, and you can undo when done."
           }
         }
       }

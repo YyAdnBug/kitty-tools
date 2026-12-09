@@ -6,7 +6,7 @@
 // clip（从剪贴板新建，file 是右键的文件夹）、copy 带 style=shell 是按住 ⌥ 时的「拷贝路径（终端写法）」、name 带 style=stem 是「拷贝名称（不带扩展名）」，toomany（一次选了
 // 超过上限，扩展交过来让 App 说一声，不带文件）、fixnames（修复乱码文件名）、hiddenfiles（切换隐藏文件）、hide / ext（on=1 / 0：隐藏、取消隐藏、隐藏 / 显示扩展名）、
 // hash（algo=sha256 / md5 / sha1）、erase（彻底删除，先问）、settings（「Kitty Tools ▸」最后的「自定菜单…」：打开 设置 › 访达右键，不带文件；
-// 2026-12-09「访达右键下一版」A4）。
+// 2026-12-09「访达右键下一版」A4）、translate（翻译图中文字，E1）、pin（钉到屏幕，E2）。move / copyto 的 to 也可以是插着的外接盘（D1）。
 // 解析、拷贝的文字、交给别的 App 打开哪些都是纯函数（FinderLinkTests）；perform 做那一步：拷贝路径 / 名称走 Paster.write 并记进
 // 剪贴板历史（mac-native §5：算本 App 生成的新文字），用 App 打开交给 NSWorkspace，新建文件交给 NewFile，整理文件交给 FileMoves，
 // 压缩和解压交给 Archives，修复乱码文件名交给 NameRepair，隐藏的几样交给 FileFlags，哈希交给 FileHash。
@@ -68,6 +68,10 @@ nonisolated struct FinderLink: Equatable {
     case erase
     /// 「自定菜单…」：打开 设置 › 访达右键
     case customize
+    /// 认出图里的字、在翻译浮窗里翻（只翻第一张）
+    case translateImageText
+    /// 图片钉到屏幕
+    case pinImages
 
     /// 对应设置里的哪一项（nil：不归哪一项管，「在“X”中打开」跟着 App 列表）
     var item: FinderMenuItem? {
@@ -77,6 +81,8 @@ nonisolated struct FinderLink: Equatable {
       case .copyImageText: .copyText
       case .transcribe: .transcribe
       case .open: .openWith
+      case .translateImageText: .translateText
+      case .pinImages: .pin
       case .tooMany, .customize: nil
       case .newFile, .customSuffix, .showTemplates, .newFromClipboard: .newFile
       case .transfer(let move, _): move ? .transfer : .copyTo
@@ -103,12 +109,17 @@ nonisolated struct FinderLink: Equatable {
   @MainActor static var transcribe: (([URL]) -> Void)?
   /// 「自定菜单…」交给 App 打开 设置 › 访达右键（单测里是 nil）
   @MainActor static var customize: (() -> Void)?
+  /// 「翻译图中文字」「钉到屏幕」交给 App（识字、翻译浮窗、钉图都在 AppDelegate；单测里是 nil）
+  @MainActor static var translateImageText: ((URL) -> Void)?
+  @MainActor static var pinImages: (([URL]) -> Void)?
   /// 一次最多这么多个：访达里全选几万个文件再右键，网址长得离谱，拷贝的字也没人要
   static let maxFiles = 2000
 
-  /// 解析网址；scheme 是本 App 的 bundle id，key 是偏好里的凭证，apps 是设置里「用 App 打开」的列表，folders 是常用文件夹
+  /// 解析网址；scheme 是本 App 的 bundle id，key 是偏好里的凭证，apps 是设置里「用 App 打开」的列表，folders 是常用文件夹，
+  /// isVolume 认「移动到 / 复制到」的 to 是不是插着的外接盘（FileMoves.isExternalVolume；只看点的那一块，不挨个问别的卷）
   static func parse(
-    _ url: URL, scheme: String, key: String?, apps: [String], folders: [URL] = []
+    _ url: URL, scheme: String, key: String?, apps: [String], folders: [URL] = [],
+    isVolume: (URL) -> Bool = { _ in false }
   ) -> FinderLink? {
     guard url.scheme?.caseInsensitiveCompare(scheme) == .orderedSame, url.host() == host,
       let key, !key.isEmpty,
@@ -156,15 +167,20 @@ nonisolated struct FinderLink: Equatable {
     case "templates" where files.isEmpty:
       action = .showTemplates
     case let verb? where (verb == "move" || verb == "copyto") && !files.isEmpty:
-      guard let to = one("to") else { return nil }
+      // to 同 file：不能有「.」「..」这一段（字面化简后对得上、内核顺着替身解到别处的口子）
+      guard let to = one("to"),
+        !to.split(separator: "/").contains(where: { $0 == "." || $0 == ".." })
+      else { return nil }
       if to == "choose" {
         action = .transfer(move: verb == "move", to: nil)
       } else {
-        // 只认设置里的常用文件夹（按展开后的路径比）
+        // 只认设置里的常用文件夹（按展开后的路径比）和插着的外接盘
         let wanted = FileMoves.plainPath(URL(filePath: to))
-        guard let folder = folders.first(where: { FileMoves.plainPath($0) == wanted }) else {
-          return nil
-        }
+        let volume = URL(filePath: to, directoryHint: .isDirectory)
+        guard
+          let folder = folders.first(where: { FileMoves.plainPath($0) == wanted })
+            ?? (isVolume(volume) ? volume : nil)
+        else { return nil }
         action = .transfer(move: verb == "move", to: folder)
       }
     case "cut" where !files.isEmpty:
@@ -199,6 +215,10 @@ nonisolated struct FinderLink: Equatable {
       action = .erase
     case "settings" where files.isEmpty:
       action = .customize
+    case "translate" where !files.isEmpty:
+      action = .translateImageText
+    case "pin" where !files.isEmpty:
+      action = .pinImages
     default:
       return nil
     }
@@ -501,7 +521,7 @@ nonisolated struct FinderLink: Equatable {
       let link = parse(
         url, scheme: Bundle.main.bundleIdentifier ?? "",
         key: UserDefaults.standard.string(forKey: Prefs.finderMenuKey), apps: openWithApps,
-        folders: FileMoves.folders),
+        folders: FileMoves.folders, isVolume: FileMoves.isExternalVolume),
       link.action.item?.isOn != false
     else {
       island?.show("这一项没做成", detail: "设置刚改过的话，再右键一次", tone: .warning)
@@ -591,6 +611,19 @@ nonisolated struct FinderLink: Equatable {
       FileMoves.erase(link.files, island: island)
     case .customize:
       customize?()
+    // 翻译图中文字归翻译、钉到屏幕归截图：功能关着不做（扩展本来就不出，菜单弹出来之后才关的）
+    case .translateImageText:
+      guard Feature.translate.isOn else {
+        island?.show("这一项没做成", detail: "「翻译」在 Kitty Tools 里关着", tone: .warning)
+        return
+      }
+      translateImageText?(link.files[0])
+    case .pinImages:
+      guard Feature.screenshot.isOn else {
+        island?.show("这一项没做成", detail: "「截图」在 Kitty Tools 里关着", tone: .warning)
+        return
+      }
+      pinImages?(link.files)
     }
   }
 }
