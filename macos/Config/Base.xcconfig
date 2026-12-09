@@ -3,7 +3,7 @@
 // project 层的 Debug / Release 配置分别引用 Debug.xcconfig / Release.xcconfig，二者都 #include 本文件。
 
 // 版本号唯一数据源；build-dmg.sh 从产物的 Info.plist 读回
-MARKETING_VERSION = 0.10.6
+MARKETING_VERSION = 0.11.0
 CURRENT_PROJECT_VERSION = 1
 APP_BUNDLE_ID = com.yy.kitty-tools.native
 // 公开网址（issue #78，Shell/PublicLinks.swift）：别的程序推提示上岛用的 kittytools://；Debug 改成 kittytools-dev。发布后不改
