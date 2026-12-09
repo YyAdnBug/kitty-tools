@@ -7126,6 +7126,15 @@ struct SnapshotProbeTests {
         to: "\(out)/clothesline-hover\(dark ? "-dark" : "").png")
     }
     model.hovered = nil
+    // 固定住的那张（第 3 批）：排到最左、夹子深灰
+    stage(items.prefix(4).map(\.id), notch: nil)
+    line.keep(items[3].id, true)
+    line.layout(width: width, gap: ClotheslineLayout.gap(notch: nil))
+    line.settleNow()
+    try snapshot(
+      ClotheslineView(model: model), size: size, dark: false,
+      to: "\(out)/clothesline-kept.png")
+    line.keep(items[3].id, false)
     // 减弱动态效果：不跑物理，卡片在静止位置上、绳子是静止的悬链线
     stage(items.prefix(4).map(\.id), notch: nil, reduced: true)
     try snapshot(

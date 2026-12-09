@@ -38,6 +38,11 @@ import SwiftUI
   private(set) var provided: [UUID: Placeholder] = [:]
   /// 飞过来那张的角标（复制 / 保存成功了才弹，FlyCard.Landing）：交给绳子上的这张卡弹，弹完一会儿收掉
   private(set) var badges: [UUID: FlyCard.Landing] = [:]
+  /// 固定住的那几张，按固定的先后（2026-12-09 第 3 批）：排在最左、夹子深灰，新截图挤不掉；同 pegged，不跨重启
+  private(set) var kept: [UUID] = []
+  /// 空格正在看大图的那一张和它的文件（ClotheslinePreview 读）
+  var previewing: UUID?
+  var previewURL: URL?
 
   /// 挂着的一张：面板内的框 + 绕挂点转的角度（弧度）
   struct Hang: Identifiable, Equatable {
@@ -65,15 +70,16 @@ import SwiftUI
   func touch() { redraws += 1 }
 
   /// 右键菜单和旁白动作（一节一组，节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 钉图 /（存过的）在访达中显示 /
-  /// 在历史里看 ｜ 取下 ｜ 从历史里删掉」——同常驻缩略图那一整套（拍板 C3），多了「改标注」和末尾两条；
+  /// 在历史里看 ｜ 固定（固定着的是「取消固定」）/ 取下 ｜ 从历史里删掉」——同常驻缩略图那一整套（拍板 C3），多了「改标注」和末尾两节；
   /// 录制的那几条没有图，只有「拷贝 / 共享… / 打开 / 在访达中显示 / 在历史里看」，录屏另有「转成 GIF / 压缩」（同视频卡，
   /// 第四轮体检 U1；压缩出来的那段没有「压缩」）和「用 QuickTime Player 修剪」（产品体检 N2）。纯函数，配单测
   static func menu(
-    for item: ShotHistory.Item, screenshotOn: Bool = Feature.screenshot.isOn,
+    for item: ShotHistory.Item, kept: Bool = false, screenshotOn: Bool = Feature.screenshot.isOn,
     transcribeOn: Bool = Feature.transcribe.isOn
   )
     -> [[ShelfCard.Command]]
   {
+    let line: [ShelfCard.Command] = [kept ? .unkeep : .keep, .unpeg]
     guard item.filePath == nil else {
       let convert = VideoJob.available(
         for: item.kind, file: item.filePath.map { URL(filePath: $0) })
@@ -84,13 +90,13 @@ import SwiftUI
         [.copy, .share] + convert.map(\.command) + transcribe + [.open] + trim + [
           .reveal, .history,
         ],
-        [.unpeg], [.forget],
+        line, [.forget],
       ]
     }
     let saved: [ShelfCard.Command] = item.savedPath == nil ? [] : [.reveal]
     // 截图这个功能关掉时绳子整个就没了，这里仍按开关给（同常驻缩略图）
     let pin: [ShelfCard.Command] = screenshotOn ? [.pin] : []
-    return [[.edit, .copy, .save, .share] + pin + saved + [.history], [.unpeg], [.forget]]
+    return [[.edit, .copy, .save, .share] + pin + saved + [.history], line, [.forget]]
   }
 
   /// 挂着、而且历史里还在的那几条（历史里删掉的跟着没，B2；按编号找，P2）
@@ -99,9 +105,21 @@ import SwiftUI
     return pegged.compactMap(history.item)
   }
 
-  /// 挂着、排得上的那几张和它们原图的像素尺寸：历史里的，加上刚接住、历史还没记好的占位
+  /// 挂着、排得上的那几张和它们原图的像素尺寸：历史里的，加上刚接住、历史还没记好的占位。
+  /// 固定的排在最前（按固定的先后，挂在最左），其余按挂上的先后
   var hangable: [(id: UUID, pixels: CGSize)] {
-    pegged.compactMap { id in size(of: id).map { (id, $0) } }
+    let loose = pegged.filter { !kept.contains($0) }
+    return (kept.filter(pegged.contains) + loose).compactMap { id in
+      size(of: id).map { (id, $0) }
+    }
+  }
+
+  func isKept(_ id: UUID) -> Bool { kept.contains(id) }
+
+  /// 固定 / 取消固定；at：排在固定的里第几（⌘Z 挂回去时回到原来那儿），默认排最后
+  func setKept(_ id: UUID, _ on: Bool, at index: Int? = nil) {
+    kept.removeAll { $0 == id }
+    if on, pegged.contains(id) { kept.insert(id, at: min(index ?? kept.count, kept.count)) }
   }
 
   /// 一张的原图像素尺寸：历史里的，或者占位那张
@@ -115,7 +133,13 @@ import SwiftUI
   /// 就现在去做一份、同一张只做一次，做好了接着拖就有了
   func dragFile(for item: ShotHistory.Item) -> URL? {
     guard let history else { return nil }
-    if let file = history.dragFileNow(for: item) { return file }
+    if let file = history.dragFileNow(for: item) {
+      // 截图的那份几次拖共用，拖进文件夹又是移动（第 3 批）：每次交出去一份自己的克隆（APFS 上常数时间），
+      // 访达挪走的只是这一次的——不然先拖进聊天、上传框（发送时才读文件）再拖进文件夹，那边引用的就没了
+      guard item.filePath == nil else { return file }
+      return ShotHistory.clone(
+        file, to: ShotHistory.freshFolder().appending(path: file.lastPathComponent)) ?? file
+    }
     guard preparing.insert(item.id).inserted else { return nil }
     Task {
       _ = await history.dragFile(for: item)
@@ -137,14 +161,17 @@ import SwiftUI
   /// 换一批（Clothesline 算好容量之后给）；拿下去的那几张的占位和角标一起清掉
   func setPegged(_ ids: [UUID]) {
     pegged = ids
-    let kept = Set(ids)
-    if provided.keys.contains(where: { !kept.contains($0) }) {
-      provided = provided.filter { kept.contains($0.key) }
+    let still = Set(ids)
+    if provided.keys.contains(where: { !still.contains($0) }) {
+      provided = provided.filter { still.contains($0.key) }
     }
-    if badges.keys.contains(where: { !kept.contains($0) }) {
-      badges = badges.filter { kept.contains($0.key) }
+    if badges.keys.contains(where: { !still.contains($0) }) {
+      badges = badges.filter { still.contains($0.key) }
     }
-    badgesShown.formIntersection(kept)
+    if kept.contains(where: { !still.contains($0) }) {
+      kept.removeAll { !still.contains($0) }
+    }
+    badgesShown.formIntersection(still)
   }
 
   /// 先挂占位（历史还没记好）
@@ -225,6 +252,23 @@ import SwiftUI
   private var badgeDeadline: ContinuousClock.Instant?
   /// 拷贝时往哪边晃（每次换一边）
   private var nudgeLeft = false
+  /// 刚取下的那一张（⌘Z 挂回去）：原来排在第几、挂在哪一边、在固定的里排第几（没固定是 nil）
+  private var takenDown: (id: UUID, index: Int, side: Int?, keptAt: Int?)?
+  /// 空格要看的那张文件还在备（长截图要现合成，几百毫秒）：再按一下、按别的那张、收起都作废它（评审 5）
+  private var previewLoading: Task<Void, Never>?
+  /// 空格看大图的那块面板：用时再建、收起后放掉（同剪贴板、启动器的 ⌘Y 大卡）
+  private lazy var preview = TransientPanel { [unowned self] in
+    let panel = OverlayPanel(
+      size: ClotheslineLayout.previewMinimum, autoHide: .clickOutside, isPinned: { false },
+      content: ClotheslinePreview(model: model))
+    // 不抢键盘：空格、Esc 照旧由指针停着的那张卡收（点它里面才当 key）
+    panel.becomesKeyOnlyIfNeeded = true
+    panel.onHide = { [unowned self] in
+      model.previewing = nil
+      model.previewURL = nil
+    }
+    return panel
+  }
   /// 每帧走一步的表；全停了就停表（Whisker §8：不能有常驻的循环动画）
   private var link: CADisplayLink?
   /// 上一帧的时刻：弹簧按真过去的时间走
@@ -239,9 +283,31 @@ import SwiftUI
 
   /// 指针停在一张卡片上时的按键（第五轮体检 A3）：⌘C 拷贝、⌘S 存储（截图才有）这一张，Esc 收起绳子；别的键不认
   private func key(_ event: NSEvent) -> Bool {
-    guard let id = model.hovered, let item = model.item(id),
-      let command = HoverKeyPanel.command(for: event)
-    else { return false }
+    // 晾衣绳多认的三个键（第 3 批）：空格看大图、⌫ 取下、⌘Z 挂回刚取下的
+    let line = HoverKeyPanel.lineKey(for: event)
+    let command = HoverKeyPanel.command(for: event)
+    // ⌘Z 不用停在哪张卡上（取下之后指针下面常常是空绳子，评审 1）
+    if line == .undo { return undoTakeDown() }
+    // 按住不放的自动重复：空格、⌫ 只认第一下（按住 ⌫ 不一路取下去，也不漏到前台 App）
+    if event.isARepeat, line == .preview || line == .takeDown { return true }
+    // 大图开着（或者还在备）：空格、Esc 先收它，指针在大图上、不在哪张卡上也认
+    if model.previewing != nil || previewLoading != nil, line == .preview || command == .close {
+      closePreview(animated: true)
+      return true
+    }
+    guard let id = model.hovered ?? cardUnderPointer(), let item = model.item(id) else {
+      return false
+    }
+    switch line {
+    case .preview:
+      openPreview(item)
+      return true
+    case .takeDown:
+      unpeg(id, undoable: true)
+      return true
+    case .undo, nil: break
+    }
+    guard let command else { return false }
     switch command {
     case .close: hide(animated: true)
     case .save where !ClotheslineModel.menu(for: item).joined().contains(.save): return false
@@ -267,7 +333,9 @@ import SwiftUI
     case .open: ShotHistory.open(item, notice: actions.notice)
     case .share: actions.share(item)
     case .trim: ShotHistory.trim(item, notice: actions.notice)
-    case .unpeg: unpeg(item.id)
+    case .unpeg: unpeg(item.id, undoable: true)
+    case .keep: keep(item.id, true)
+    case .unkeep: keep(item.id, false)
     case .gif: actions.convert(item, .gif)
     case .compress: actions.convert(item, .compress)
     case .transcribe: actions.transcribe(item)
@@ -316,6 +384,8 @@ import SwiftUI
     dropped = []
     sides = [:]
     badgeDeadline = nil
+    takenDown = nil
+    closePreview(animated: false)
     model.setPegged([])
     model.hovered = nil
     motion = ClotheslineMotion()
@@ -418,9 +488,14 @@ import SwiftUI
   }
 
   /// 取下（只去掉「挂着」这一笔，历史不动，拍板 B2 D2）：那儿的绳子往上一弹；
-  /// 卡片往下坠一截、淡出（SwiftUI 的离场过渡），别的沿绳子滑过去补位
-  func unpeg(_ id: UUID) {
-    guard model.pegged.contains(id) else { return }
+  /// 卡片往下坠一截、淡出（SwiftUI 的离场过渡），别的沿绳子滑过去补位。
+  /// undoable：用户自己取下的（✕、⌫、右键、拖到废纸篓 / 文件夹）记下来，⌘Z 能挂回去
+  func unpeg(_ id: UUID, undoable: Bool = false) {
+    guard let index = model.pegged.firstIndex(of: id) else { return }
+    takenDown = undoable ? (id, index, sides[id], model.kept.firstIndex(of: id)) : takenDown
+    if model.previewing == id { closePreview(animated: false) }
+    // 用户在这张卡上取下的：键盘先拿着，紧跟着的 ⌘Z、第二下 ⌫ 不落进前台 App（评审 1；指针离开绳子才还，check）
+    if undoable { panel?.hold() }
     if model.hovered == id { model.hovered = nil }
     confirmed.remove(id)
     sides[id] = nil
@@ -433,6 +508,117 @@ import SwiftUI
     withAnimation(.easeIn(duration: ClotheslineLayout.leaveDuration)) { publish() }
     if model.isEmpty { hide(animated: true) }
     updateWatching()
+  }
+
+  /// ⌘Z：把刚取下的那张挂回原来的位置（原来那一边、固定的照旧固定）；历史里已经删了、已经挂回去了就不做。
+  /// 返回认没认这一下（没有能撤销的就不吞，键盘照常还回去）
+  @discardableResult func undoTakeDown() -> Bool {
+    guard let last = takenDown, started, model.history?.item(last.id) != nil,
+      !model.pegged.contains(last.id)
+    else { return false }
+    takenDown = nil
+    var ids = model.pegged
+    ids.insert(last.id, at: min(last.index, ids.count))
+    sides[last.id] = last.side
+    model.setPegged(ids)
+    if let at = last.keptAt { model.setKept(last.id, true, at: at) }
+    model.setPegged(trimmed(model.pegged, keeping: last.id, on: shown))
+    replan()
+    // 挂不回去了（这期间别的都固定上、挂满了）：响一声，别装作挂回去了
+    guard model.pegged.contains(last.id) else {
+      NSSound.beep()
+      return true
+    }
+    if shown != nil, !reducesMotion(), let card = hung.first(where: { $0.id == last.id })?.card {
+      motion.catchCard(
+        last.id, at: card.midX, target: card.midX, tilt: ClotheslineLayout.tilt(for: last.id),
+        velocity: .zero, segment: segment(of: card.midX))
+      startTicking()
+    }
+    // 拖进文件夹取下的那份被挪走了：拖出去的那份先备好，挂回来第一次拖不用等
+    if let item = model.item(last.id) { Task { await prepareDragFile(item) } }
+    updateWatching()
+    return true
+  }
+
+  /// 固定 / 取消固定（第 3 批）：固定的挪到最左（换了一边的直接摆过去，不横穿整块屏），夹子换深灰；取消固定照挂上的先后排回去
+  /// 绳子上要给新截图留一个位置（评审 3）：固定了这张之后新截图就挂不上了，就不固定、说一声。
+  /// ponytail: 只按这块屏算；在宽屏上固定满了再到窄屏上，挂不下的那几张不画（同没固定的，换回宽屏又出来），
+  /// 要处理就在换屏时也查一遍
+  func keep(_ id: UUID, _ on: Bool) {
+    guard model.pegged.contains(id), model.isKept(id) != on else { return }
+    let side = sides[id]
+    model.setKept(id, on)
+    if on { sides[id] = 0 }
+    if on, let screen = shown, model.history?.isOn == true {
+      guard nextSlot(for: model.size(of: id) ?? .zero, on: screen) != nil else {
+        model.setKept(id, false)
+        sides[id] = side
+        return actions.notice(String(localized: "绳子挂满了固定的，先取消固定一张"), false)
+      }
+      // 挪到左边、右边腾不出那张的位置时，挤掉最旧的没固定的（同挂上一张新的）
+      model.setPegged(trimmed(model.pegged, keeping: id, on: screen))
+    }
+    replan()
+    // 换到了另一边的直接摆过去（不横穿整块屏）
+    if side == 1, sides[id] == 0 { motion.snap(id) }
+    publish()
+  }
+
+  /// 空格：看大图（同剪贴板、启动器的 ⌘Y 大卡：从这张卡长出来，不抢键盘，点外面、再按空格、Esc 收起）。
+  /// 截图给拖出去的那份（现合成的成品），录制的给文件本身：Quick Look 能放
+  private func openPreview(_ item: ShotHistory.Item) {
+    previewLoading?.cancel()
+    previewLoading = Task {
+      let url = await previewFile(for: item)
+      guard !Task.isCancelled else { return }
+      previewLoading = nil
+      // 这期间绳子收了、这张取下了：不出来，也不响
+      guard let screen = shown, model.pegged.contains(item.id) else { return }
+      guard let url else { return NSSound.beep() }
+      model.previewing = item.id
+      model.previewURL = url
+      // 摆在绳子下面：挂着的卡在更高的层级上，会压住大图的上沿（评审 2）
+      var visible = screen.visibleFrame
+      visible.size.height = max(
+        0, min(visible.maxY, Self.panelFrame(for: screen).minY) - visible.minY)
+      let target = ClotheslineLayout.previewFrame(
+        pixels: item.pixelSize, scale: screen.backingScaleFactor, visible: visible)
+      preview.open().zoom(from: cardFrame(item.id) ?? target, to: target)
+      // 指针挪到大图上（点播放、拖进度条）时键盘还拿着，空格 / Esc 照样收它
+      panel?.hold()
+    }
+  }
+
+  private func previewFile(for item: ShotHistory.Item) async -> URL? {
+    if let path = item.filePath { return URL(filePath: path) }
+    return await model.history?.dragFile(for: item)
+  }
+
+  private func closePreview(animated: Bool) {
+    previewLoading?.cancel()
+    previewLoading = nil
+    guard let panel = preview.panel, panel.isVisible else {
+      model.previewing = nil
+      return
+    }
+    guard animated else { return panel.hide() }
+    panel.unzoom(to: model.previewing.flatMap(cardFrame))
+  }
+
+  /// 指针下面那张卡（hovered 要动一下鼠标才有：取下一张后补位滑过来的那张停在不动的光标下，收不到进入）
+  private func cardUnderPointer() -> UUID? {
+    let mouse = NSEvent.mouseLocation
+    return model.hangs.first { cardFrame($0.id).map { NSMouseInRect(mouse, $0, false) } ?? false }?
+      .id
+  }
+
+  /// 一张卡这一帧在屏幕上的框（大图从它长出来、缩回它）
+  private func cardFrame(_ id: UUID) -> CGRect? {
+    guard let screen = shown, let hang = model.hangs.first(where: { $0.id == id }) else {
+      return nil
+    }
+    return Self.screenRect(hang.rect, in: Self.panelFrame(for: screen))
   }
 
   /// 一张要飞过来了（截图刚出图，AppDelegate 在起飞时调）：给飞行卡片的那份「落到绳子上」——
@@ -549,7 +735,11 @@ import SwiftUI
     let width = screen.frame.width
     let gap = ClotheslineLayout.gap(notch: notch(screen))
     while items.count > 1, fits(items, width: width, gap: gap) < items.count {
-      items.removeFirst()
+      // 从最旧的没固定的那张起不算；全是固定的就挂不上了（当「都不要」）
+      guard let oldest = items.dropLast().firstIndex(where: { !model.isKept($0.id) }) else {
+        return nil
+      }
+      items.remove(at: oldest)
     }
     let plan = layoutPlan(items, width: width, gap: gap)
     // 新的那一张排在最后（挂上的先后）
@@ -558,17 +748,27 @@ import SwiftUI
     return (Self.screenRect(card, in: Self.panelFrame(for: screen)), side)
   }
 
-  /// 挂不下的先从最旧的取下来（还在历史里）；还在飞的那几张也占着位置
-  private func trimmed(_ ids: [UUID], on screen: NSScreen?) -> [UUID] {
+  /// 挂不下的先从最旧的取下来（还在历史里）；还在飞的那几张也占着位置。**固定的不取**（第 3 批）；
+  /// 只剩固定的还挂不下，就不挂新来的那张（keeping，默认是最后那张）
+  private func trimmed(_ ids: [UUID], keeping new: UUID? = nil, on screen: NSScreen?) -> [UUID] {
     guard let screen else { return ids }
     var ids = ids
+    let newest = new ?? ids.last
     let gap = ClotheslineLayout.gap(notch: notch(screen))
     while ids.count > 1 {
+      let ordered =
+        model.hangable.map(\.id).filter(ids.contains)
+        + ids.filter { id in !model.hangable.contains { $0.id == id } }
       let items =
-        ids.compactMap { id in model.size(of: id).map { (id: id, pixels: $0) } }
+        ordered.compactMap { id in model.size(of: id).map { (id: id, pixels: $0) } }
         + incoming.filter { flying in !ids.contains(flying.id) }
       guard fits(items, width: screen.frame.width, gap: gap) < items.count else { break }
-      ids.removeFirst()
+      if let oldest = ids.first(where: { $0 != newest && !model.isKept($0) }) {
+        ids.removeAll { $0 == oldest }
+      } else {
+        ids.removeAll { $0 == newest }
+        break
+      }
     }
     return ids
   }
@@ -659,6 +859,7 @@ import SwiftUI
   }
 
   func hide(animated: Bool) {
+    closePreview(animated: false)
     // 收起前先还键盘；停着的那张也清掉（收着时指针离开收不到，再出来停回同一张要能再接键盘）
     model.hovered = nil
     panel?.releaseKeyboard()
@@ -737,6 +938,8 @@ import SwiftUI
       motion.place(id, at: Double(card.midX), tilt: ClotheslineLayout.tilt(for: id))
     }
     motion.keep(only: Set(hung.map(\.id)))
+    // 正在看大图的那张被挤下去了（挂新的、⌘Z 挂回别的）：大图跟着收（评审 7）
+    if let open = model.previewing, !pegged.contains(open) { closePreview(animated: false) }
     publish()
   }
 
@@ -926,13 +1129,24 @@ import SwiftUI
     if let deadline = badgeDeadline, .now >= deadline || model.badges.isEmpty {
       badgeDeadline = nil
     }
+    let mouse = NSEvent.mouseLocation
+    // 大图开着时指针在大图上也算还在（评审 2：去点播放、拖进度条时绳子不收、大图不跟着收）
+    let onPreview =
+      model.previewing != nil
+      && (preview.panel.map {
+        $0.isVisible && NSMouseInRect(mouse, $0.frame.insetBy(dx: -4, dy: -4), false)
+      } ?? false)
+    let inside =
+      onPreview
+      || ClotheslineLayout.keepsOpen(
+        mouse: mouse, panel: panel.frame, strip: Self.strip(for: screen))
+    // 先拿着的键盘（取下一张、开着大图）：指针离开绳子和大图就还
+    if !inside { panel.endHold() }
     // 还亮着、还有一张在路上、角标还没弹完：离开的倒计时等它们完了再算
     guard holdUntil == nil, incoming.isEmpty, badgeDeadline == nil else {
       linger = ClotheslineLayout.Linger()
       return
     }
-    let inside = ClotheslineLayout.keepsOpen(
-      mouse: NSEvent.mouseLocation, panel: panel.frame, strip: Self.strip(for: screen))
     if linger.update(inside: inside, now: CACurrentMediaTime()) { hide(animated: true) }
   }
 

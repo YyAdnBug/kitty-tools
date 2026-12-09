@@ -439,7 +439,7 @@ import UniformTypeIdentifiers
   }
 
   /// 拖出目录里一个新文件夹（还没建，写的时候建）：名字照用户的 / 照快速保存，各放各的不撞名
-  nonisolated private static func freshFolder() -> URL {
+  nonisolated static func freshFolder() -> URL {
     ShotShelf.dragDirectory.appending(path: UUID().uuidString)
   }
 

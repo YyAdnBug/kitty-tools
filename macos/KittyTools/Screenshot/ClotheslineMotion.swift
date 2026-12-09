@@ -107,6 +107,13 @@ nonisolated struct ClotheslineMotion: Equatable {
     cards[id] = card
   }
 
+  /// 直接摆到目标上（不滑）：换了一边的（固定的挪到最左）不横穿整块屏
+  mutating func snap(_ id: UUID) {
+    guard var card = cards[id] else { return }
+    card.x = Spring(value: card.target)
+    cards[id] = card
+  }
+
   /// 只留这几张（取下的、挂不下的拿掉）
   mutating func keep(only ids: Set<UUID>) {
     cards = cards.filter { ids.contains($0.key) }

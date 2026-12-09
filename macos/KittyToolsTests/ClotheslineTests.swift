@@ -4,6 +4,7 @@
 // 只让截图遮罩挡住、历史里删掉的跟着取下（Clothesline 本身，不建面板）。不碰偏好。
 
 import AppKit
+import Carbon.HIToolbox
 import Testing
 
 @testable import KittyTools
@@ -290,43 +291,48 @@ struct ClotheslineTests {
       scale: 2)
     #expect(
       ClotheslineModel.menu(for: shot, screenshotOn: true) == [
-        [.edit, .copy, .save, .share, .pin, .history], [.unpeg], [.forget],
+        [.edit, .copy, .save, .share, .pin, .history], [.keep, .unpeg], [.forget],
       ])
     var saved = shot
     saved.savedPath = "/tmp/截图.png"
+    // 固定着的那张是「取消固定」（第 3 批）
+    #expect(
+      ClotheslineModel.menu(for: shot, kept: true, screenshotOn: true)[1] == [.unkeep, .unpeg])
     #expect(
       ClotheslineModel.menu(for: saved, screenshotOn: true) == [
-        [.edit, .copy, .save, .share, .pin, .reveal, .history], [.unpeg], [.forget],
+        [.edit, .copy, .save, .share, .pin, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     var video = shot
     video.kind = .video
     video.filePath = "/tmp/录屏.mp4"
     #expect(
       ClotheslineModel.menu(for: video, screenshotOn: true, transcribeOn: false) == [
-        [.copy, .share, .gif, .compress, .open, .trim, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .gif, .compress, .open, .trim, .reveal, .history], [.keep, .unpeg],
+        [.forget],
       ])
     var compressed = video
     compressed.filePath = "/tmp/录屏 压缩版 2.mp4"
     #expect(
       ClotheslineModel.menu(for: compressed, screenshotOn: true, transcribeOn: false) == [
-        [.copy, .share, .gif, .open, .trim, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .gif, .open, .trim, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     var audio = video
     audio.kind = .audio
     audio.filePath = "/tmp/录音.m4a"
     #expect(
       ClotheslineModel.menu(for: audio, screenshotOn: true, transcribeOn: false) == [
-        [.copy, .share, .open, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .open, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     // 添加了转文字插件：录屏、录音多「转文字」，排在转成 GIF / 压缩后面（2026-12-03）
     #expect(
       ClotheslineModel.menu(for: video, screenshotOn: true, transcribeOn: true) == [
-        [.copy, .share, .gif, .compress, .transcribe, .open, .trim, .reveal, .history], [.unpeg],
+        [.copy, .share, .gif, .compress, .transcribe, .open, .trim, .reveal, .history],
+        [.keep, .unpeg],
         [.forget],
       ])
     #expect(
       ClotheslineModel.menu(for: audio, screenshotOn: true, transcribeOn: true) == [
-        [.copy, .share, .transcribe, .open, .reveal, .history], [.unpeg], [.forget],
+        [.copy, .share, .transcribe, .open, .reveal, .history], [.keep, .unpeg], [.forget],
       ])
     #expect(ShotHistory.canTranscribe(audio, pluginOn: true))
     #expect(!ShotHistory.canTranscribe(audio, pluginOn: false))
@@ -340,7 +346,7 @@ struct ClotheslineTests {
     // 名字：同一个动作全 App 一个叫法
     #expect(
       ClotheslineModel.menu(for: shot, screenshotOn: true).flatMap { $0 }.map(\.title) == [
-        "改标注", "拷贝", "存储", "共享…", "钉图", "在历史里看", "取下", "从历史里删掉",
+        "改标注", "拷贝", "存储", "共享…", "钉图", "在历史里看", "固定", "取下", "从历史里删掉",
       ])
   }
 
@@ -756,5 +762,119 @@ struct ClotheslineTests {
     #expect(line.model.pegged == [late])
     line.abandon(late)
     #expect(line.model.pegged.isEmpty)
+  }
+  /// 晾衣绳多认的三个键（第 3 批）：空格看大图、⌫ / ⌦ 取下、⌘Z 挂回刚取下的；带了别的修饰键都不认
+  @Test func lineKeys() {
+    #expect(HoverKeyPanel.lineKey(key: " ", keyCode: kVK_Space, flags: []) == .preview)
+    #expect(HoverKeyPanel.lineKey(key: "", keyCode: kVK_Delete, flags: []) == .takeDown)
+    #expect(HoverKeyPanel.lineKey(key: "", keyCode: kVK_ForwardDelete, flags: []) == .takeDown)
+    #expect(HoverKeyPanel.lineKey(key: "z", keyCode: kVK_ANSI_Z, flags: .command) == .undo)
+    #expect(HoverKeyPanel.lineKey(key: "z", keyCode: kVK_ANSI_Z, flags: [.command, .shift]) == nil)
+    #expect(HoverKeyPanel.lineKey(key: " ", keyCode: kVK_Space, flags: .command) == nil)
+    #expect(HoverKeyPanel.lineKey(key: "c", keyCode: kVK_ANSI_C, flags: .command) == nil)
+    // 常驻缩略图那一份不认这几个（它没有这几样）
+    #expect(HoverKeyPanel.command(key: " ", keyCode: kVK_Space, flags: []) == nil)
+  }
+
+  /// 拖出去：拖出目录里那份许拷贝、移动（拖进文件夹就取下）、删除（拖到废纸篓就取下）；用户自己的文件只许拷贝。
+  /// 空格看大图：按原图的点尺寸，放不下等比缩到可见区的八成，太小的不小于最小尺寸，摆在正中
+  @Test func dragAndPreviewGeometry() {
+    let disposable = ShotShelf.dragDirectory.appending(path: "截图.png")
+    #expect(ClotheslineLayout.dragOperations(for: disposable) == [.copy, .move, .delete])
+    #expect(
+      ClotheslineLayout.dragOperations(for: URL(filePath: "/Users/someone/Desktop/截图.png"))
+        == .copy)
+    let visible = CGRect(x: 0, y: 0, width: 1512, height: 900)
+    let big = ClotheslineLayout.previewFrame(
+      pixels: CGSize(width: 6000, height: 3000), scale: 2, visible: visible)
+    #expect(abs(big.width - 1512 * 0.8) < 0.5 && abs(big.height - big.width / 2) < 0.5)
+    #expect(abs(big.midX - visible.midX) < 0.5 && abs(big.midY - visible.midY) < 0.5)
+    let small = ClotheslineLayout.previewFrame(
+      pixels: CGSize(width: 200, height: 100), scale: 2, visible: visible)
+    #expect(small.size == ClotheslineLayout.previewMinimum)
+  }
+
+  /// 固定（第 3 批）：固定的排到最左、挤不掉；取下能 ⌘Z 挂回原来的位置
+  @MainActor @Test func keptCardsStayAndTakeDownUndoes() throws {
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let items = (0..<3).map {
+      ShotHistory.Item(
+        id: UUID(), kind: .shot, createdAt: Date.now.addingTimeInterval(Double($0)),
+        pixelSize: photo, scale: 2)
+    }
+    history.seed(items)
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.reducesMotion = { true }
+    line.start()
+    defer { line.stop() }
+    line.model.setPegged(items.map(\.id))
+    line.layout(width: 1512, gap: 220)
+    // 固定第三张：排到最前、挂最左
+    line.keep(items[2].id, true)
+    line.layout(width: 1512, gap: 220)
+    #expect(line.model.isKept(items[2].id))
+    let first = try #require(line.model.hangs.first)
+    #expect(first.id == items[2].id && first.rect.minX == ClotheslineLayout.sideInset)
+    #expect(line.model.hangable.first?.id == items[2].id)
+    // 取下第二张再 ⌘Z：回到原来的位置；没有能撤销的时候不吞那一下
+    line.unpeg(items[1].id, undoable: true)
+    #expect(!line.model.pegged.contains(items[1].id))
+    #expect(line.undoTakeDown())
+    #expect(line.model.pegged == items.map(\.id))
+    #expect(!line.undoTakeDown())
+    // 取下固定的那张再撤销：照旧固定
+    line.unpeg(items[2].id, undoable: true)
+    #expect(!line.model.isKept(items[2].id))
+    #expect(line.undoTakeDown())
+    #expect(line.model.isKept(items[2].id))
+    // 取消固定：回到挂上的先后
+    line.keep(items[2].id, false)
+    #expect(line.model.hangable.map(\.id) == items.map(\.id))
+    // 固定了两张（先 2 后 0），取下排在前面的那张再 ⌘Z：回到固定的里原来那个位置，不排到最后（评审 4）
+    line.keep(items[2].id, true)
+    line.keep(items[0].id, true)
+    line.unpeg(items[2].id, undoable: true)
+    #expect(line.undoTakeDown())
+    #expect(line.model.kept == [items[2].id, items[0].id])
+  }
+
+  /// 挂满了固定的：新截图没有位置（nil = 当「都不要」，固定的一张都不挤掉）；固定的少到挂得下就又有了。
+  /// keep 不让固定到这一步（要给新截图留一个位置）靠的就是它
+  @MainActor @Test func fullOfKeptLeavesNoSlot() throws {
+    let screen = try #require(NSScreen.screens.first)
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let suite = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: Prefs.shotHistory)
+    history.defaults = defaults
+    // 比哪块屏都挂得下的多
+    let items = (0..<20).map {
+      ShotHistory.Item(
+        id: UUID(), kind: .shot, createdAt: Date.now.addingTimeInterval(Double($0)),
+        pixelSize: photo, scale: 2)
+    }
+    history.seed(items)
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.isSuppressed = { true }
+    line.start()
+    defer { line.stop() }
+    line.model.setPegged(items.map(\.id))
+    #expect(line.slot(for: photo, on: screen) != nil, "没固定的从最旧的起让位")
+    for item in items { line.keep(item.id, true) }
+    #expect(line.slot(for: photo, on: screen) == nil)
+    // 固定的少到挂得下：没固定的又能让位
+    for item in items.dropFirst(2) { line.keep(item.id, false) }
+    #expect(line.slot(for: photo, on: screen) != nil)
   }
 }

@@ -37,6 +37,33 @@ nonisolated enum ClotheslineLayout {
   static let ropeHighlightOffset: CGFloat = -0.4
   /// 鼠标停在卡片上：以顶边为轴放大这么多（像被拿起来一点，拍板 D3）
   static let hoverLift: CGFloat = 1.03
+  /// 固定住的那几张的夹子：深灰（一眼看得出哪几张不会被挤掉，2026-12-09 第 3 批）
+  static var keptPeg: NSColor { NSColor(srgbRed: 0.33, green: 0.34, blue: 0.37, alpha: 1) }
+  /// 空格看大图：最大占可见区多少、最小多大（点）
+  static let previewShare: CGFloat = 0.8
+  static let previewMinimum = CGSize(width: 360, height: 240)
+
+  /// 拖出去的那份许怎么放（第 3 批）：拖出目录里那份（现合成的成品、录制的克隆）许拷贝、**移动**（拖进文件夹——
+  /// 访达在同一块盘上放下来就是移动，卡片跟着取下）和删除（拖到废纸篓就取下）；拖的是用户自己的文件（克隆不了）只许拷贝。
+  /// ponytail: 拖进另一块盘上的文件夹访达给的是拷贝，和拖进别的 App 分不出来，那时卡片留着
+  static func dragOperations(for file: URL) -> NSDragOperation {
+    ShotHistory.isDisposable(file) ? [.copy, .move, .delete] : .copy
+  }
+
+  /// 空格看大图的框（屏幕坐标）：按原图的点尺寸，放不下等比缩到可见区的 previewShare，最小 previewMinimum，摆在可见区正中
+  static func previewFrame(pixels: CGSize, scale: CGFloat, visible: CGRect) -> CGRect {
+    let natural = CGSize(
+      width: max(pixels.width, 1) / max(scale, 1), height: max(pixels.height, 1) / max(scale, 1))
+    let fit = min(
+      1, visible.width * previewShare / natural.width,
+      visible.height * previewShare / natural.height)
+    let size = CGSize(
+      width: max(natural.width * fit, previewMinimum.width),
+      height: max(natural.height * fit, previewMinimum.height))
+    return CGRect(
+      x: visible.midX - size.width / 2, y: visible.midY - size.height / 2, width: size.width,
+      height: size.height)
+  }
   /// 中间给刘海岛让出来的那一段至少这么宽（C2）：刘海屏按刘海宽 + 两边各 12
   static let minimumGap: CGFloat = 220
   /// 最多挂几张（B3）

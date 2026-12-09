@@ -133,7 +133,7 @@ private struct ClotheslineCard: View {
       // 悬停：以顶边为轴放大一点、阴影加深，像被拿起来一点（减弱动态效果时不放大）
       .shadow(color: Style.Shot.cardShadow.opacity(lifted ? 0.5 : 0), radius: 22, y: 9)
       .scaleEffect(lifted ? ClotheslineLayout.hoverLift : 1, anchor: .top)
-      .overlay(alignment: .top) { ClothesPin() }
+      .overlay(alignment: .top) { ClothesPin(kept: model.isKept(item.id)) }
       .overlay(alignment: .topTrailing) { CardBadge(model: model, id: item.id) }
       .animation(
         Style.Motion.glide.animation() ?? .easeOut(duration: Style.fadeIn), value: isHovered
@@ -142,7 +142,9 @@ private struct ClotheslineCard: View {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(item.kind.title + Island.comma + ShotHistoryModel.caption(item))
       .accessibilityActions {
-        ForEach(ClotheslineModel.menu(for: item).flatMap { $0 }, id: \.self) { command in
+        ForEach(
+          ClotheslineModel.menu(for: item, kept: model.isKept(item.id)).flatMap { $0 }, id: \.self
+        ) { command in
           Button(command.title) { model.onCommand(command, item) }
         }
       }
@@ -164,11 +166,16 @@ private struct ClotheslineCard: View {
       // 录制的双击是用默认 App 打开（同截图历史窗口；原来一律进标注遮罩）
       onDoubleClick: { model.onCommand(item.filePath == nil ? .edit : .open, item) },
       onClose: { model.onCommand(.unpeg, item) },
-      onTrash: { model.onCommand(.unpeg, item) }
+      onTrash: { model.onCommand(.unpeg, item) },
+      // 拖进文件夹（访达在同一块盘上放下来是移动）：存在那儿了，卡片取下（还在历史里，第 3 批）
+      onMoved: { model.onCommand(.unpeg, item) }
     )
     // 右键不归它：落到宿主上弹这个菜单（危险项交给系统画，mac-whisker §3「危险色」）
     .contextMenu {
-      ForEach(Array(ClotheslineModel.menu(for: item).enumerated()), id: \.offset) { index, group in
+      ForEach(
+        Array(ClotheslineModel.menu(for: item, kept: model.isKept(item.id)).enumerated()),
+        id: \.offset
+      ) { index, group in
         if index > 0 { Divider() }
         ForEach(group, id: \.self) { command in
           Button(command.title, role: command == .forget ? .destructive : nil) {
@@ -189,6 +196,20 @@ private struct ClotheslineCard: View {
       .accessibilityHidden(true)
   }
 
+}
+
+/// 空格看大图（第 3 批，同剪贴板、启动器的 ⌘Y 大卡）：Quick Look 放那个文件——截图是拖出去的那份成品，
+/// 录制的是文件本身（视频能播）；不激活本 App
+struct ClotheslinePreview: View {
+  let model: ClotheslineModel
+
+  var body: some View {
+    if let url = model.previewURL {
+      QuickLookFile(url: url).padding(6)
+    } else {
+      Color.clear
+    }
+  }
 }
 
 /// 不是截图的那几种（长截图、录屏、录音、GIF）左下角的小角标，同历史窗口的网格
@@ -221,7 +242,7 @@ private struct PlaceholderCard: View {
         if placeholder.kind != .shot { KindBadge(kind: placeholder.kind) }
       }
       .shotCard(shape)
-      .overlay(alignment: .top) { ClothesPin() }
+      .overlay(alignment: .top) { ClothesPin(kept: false) }
       .overlay(alignment: .topTrailing) { CardBadge(model: model, id: id) }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(placeholder.kind.title)
@@ -258,9 +279,12 @@ private struct CardBadge: View {
 /// 弹簧夹（2026-12-09 重做第 2 批，拍板 D2：原来两根粉条加一道弧，「不像夹子，好假」）：夹在卡片顶边上，
 /// 绳子从夹口穿过（图里 y = 0 那一点就是绳子，在卡片顶边上方 hangDrop），下端咬进卡片 6 点。图是 PegArt 画好的
 private struct ClothesPin: View {
+  /// 固定住的那张：深灰（第 3 批）
+  let kept: Bool
+
   var body: some View {
     let bounds = PegArt.bounds
-    Image(nsImage: PegArt.image(Style.Shot.accent))
+    Image(nsImage: PegArt.image(kept ? ClotheslineLayout.keptPeg : Style.Shot.accent))
       .frame(width: bounds.width, height: bounds.height)
       .offset(y: bounds.minY - ClotheslineLayout.hangDrop)
       .allowsHitTesting(false)
@@ -275,14 +299,15 @@ private struct ClothesPin: View {
 private enum PegArt {
   /// 图的范围（点；原点是绳子穿过夹子的那一点，y 向下）：夹腿 y −18…12、宽 7.2，弹簧圈宽 9.4，四周留出投影
   static let bounds = CGRect(x: -7, y: -20, width: 14, height: 36)
-  private static var cache: (key: [CGFloat], image: NSImage)?
+  /// 按颜色缓存（强调色一种、固定的深灰一种，换过强调色的旧的留着也不大）
+  private static var cache: [[CGFloat]: NSImage] = [:]
 
   static func image(_ accent: NSColor) -> NSImage {
     let color = accent.usingColorSpace(.sRGB) ?? accent
     let key = [color.redComponent, color.greenComponent, color.blueComponent]
-    if let cache, cache.key == key { return cache.image }
+    if let image = cache[key] { return image }
     let image = draw(color)
-    cache = (key, image)
+    cache[key] = image
     return image
   }
 
@@ -401,9 +426,10 @@ private enum PegArt {
 /// 一张卡片上的鼠标（第 2 批，拍板 C3）：本 App 从不激活、面板平时不当 key（HoverKeyPanel 只在停着时临时接键盘），SwiftUI 的 onHover 和点击手势在这种窗口里
 /// 都不稳（常驻缩略图同样自建追踪区，mac-overlay-panel §8），所以悬停、单击 / 双击、点 ✕、拖出去都在这里收。
 /// 单击和双击分得开：单击先排在双击间隔之后，期间来了第二下就作废（SwiftUI 两个 tap 手势叠着时单击会先响一次）。
-/// 拖出去用 AppKit 的拖拽会话，**拖到废纸篓（operation 是 .delete）就取下**——SwiftUI 的 onDrag 没有结束回调，
-/// 收不到这件事；ponytail: 拖进文件夹和拖进别的 App 系统给的都是 .copy，分不出来，所以这两样都只发一份、卡片留着
-/// （拍板 C3 的「拖进文件夹存下并取下」做不到，要分得出来得自己接管落点）。
+/// 拖出去用 AppKit 的拖拽会话，**拖到废纸篓（operation 是 .delete）、拖进文件夹（.move）就取下**——SwiftUI 的 onDrag
+/// 没有结束回调，收不到这件事。拖出目录里那份才许 .move（ClotheslineLayout.dragOperations，第 3 批）：访达在同一块盘上
+/// 放下来报移动；拖进别的 App 报拷贝，卡片留着。ponytail: 拖到另一块盘上访达也报拷贝，和拖进别的 App 分不出来，卡片留着；
+/// 网页的拖放区把 dropEffect 设成 move 也会报移动、误取下（还在历史里，⌘Z 挂回）。
 /// **只有拖出目录里的那一份许拖进废纸篓**（第三轮体检 R3）：废纸篓收下的是文件本身，原来拖的是用户存的截图、录像，
 /// 一拖就真扔了。现在拖的是现合成的那份 / 拖的那一下才做的克隆（ShotHistory.dragFileNow）；克隆不了只能拖原文件
 /// 时不给 .delete，废纸篓不接，那张卡就点 ✕ 取下。
@@ -417,6 +443,7 @@ private struct CardMouse: NSViewRepresentable {
   let onDoubleClick: () -> Void
   let onClose: () -> Void
   let onTrash: () -> Void
+  let onMoved: () -> Void
 
   func makeNSView(context: Context) -> MouseView { MouseView() }
 
@@ -428,6 +455,7 @@ private struct CardMouse: NSViewRepresentable {
     view.onDoubleClick = onDoubleClick
     view.onClose = onClose
     view.onTrash = onTrash
+    view.onMoved = onMoved
   }
 
   final class MouseView: NSView, NSDraggingSource {
@@ -440,6 +468,7 @@ private struct CardMouse: NSViewRepresentable {
     var onDoubleClick: () -> Void = {}
     var onClose: () -> Void = {}
     var onTrash: () -> Void = {}
+    var onMoved: () -> Void = {}
     /// 按下的位置（拖过 4 点才开始拖）
     private var pressedAt: NSPoint?
     private var isInside = false
@@ -519,7 +548,7 @@ private struct CardMouse: NSViewRepresentable {
       _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
     ) -> NSDragOperation {
       guard context != .withinApplication, let dragging else { return [] }
-      return ShotHistory.isDisposable(dragging) ? [.copy, .delete] : .copy
+      return ClotheslineLayout.dragOperations(for: dragging)
     }
 
     func draggingSession(
@@ -528,6 +557,7 @@ private struct CardMouse: NSViewRepresentable {
       dragging = nil
       // 拖到废纸篓：取下（东西还在历史里，拍板 D2 不问）
       if operation == .delete { onTrash() }
+      if operation == .move { onMoved() }
     }
   }
 }
