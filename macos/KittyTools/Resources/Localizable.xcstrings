@@ -3775,6 +3775,24 @@
         }
       }
     },
+    "external.sources" : {
+      "comment" : "发提示的那些 App 的列表",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "来源"
+          }
+        }
+      }
+    },
     "finder.archiveName" : {
       "comment" : "访达右键压缩几样东西时包的文件名（不含扩展名），同访达自己的「归档.zip」",
       "extractionState" : "extracted_with_value",
@@ -5098,6 +5116,24 @@
         }
       }
     },
+    "links.openApp" : {
+      "comment" : "岛上的按钮：切到这个 App",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "打开「%@」"
+          }
+        }
+      }
+    },
     "list.enumeration" : {
       "comment" : "并列的几个名字之间（剪贴板、启动器）",
       "extractionState" : "extracted_with_value",
@@ -6355,6 +6391,40 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "程序坞,Dock"
+          }
+        }
+      }
+    },
+    "search.general.externalFormat" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL,format,example,notify,url scheme,open"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "网址,格式,例子,notify,url scheme,open"
+          }
+        }
+      }
+    },
+    "search.general.externalNotices" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notch,notification,notice,push,external,script,AI,hook,hooks,URL,kittytools"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "刘海岛,通知,推送,外部,脚本,AI,钩子,hooks,网址,kittytools"
           }
         }
       }
@@ -10080,6 +10150,16 @@
         }
       }
     },
+    "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "title is required. Optional: body, level (info / success / warning / error), duration (2–30 seconds), openUrl (a web page to open on click), bundleId (an app to switch to on click)"
+          }
+        }
+      }
+    },
     "trackpadGestures.doubleTap" : {
       "comment" : "触控板手势：手指连着轻点两下",
       "extractionState" : "extracted_with_value",
@@ -10762,6 +10842,16 @@
         }
       }
     },
+    "「%@」发得太频繁，先停 1 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is sending too many notices. Paused for 1 minute"
+          }
+        }
+      }
+    },
     "「%@」和「%@」" : {
       "localizations" : {
         "en" : {
@@ -10840,6 +10930,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” shortcut not registered"
+          }
+        }
+      }
+    },
+    "「%@」想显示提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” wants to show notices"
           }
         }
       }
@@ -11709,6 +11809,16 @@
         }
       }
     },
+    "上次：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last: %@"
+          }
+        }
+      }
+    },
     "上班" : {
       "localizations" : {
         "en" : {
@@ -11875,12 +11985,32 @@
         }
       }
     },
+    "不允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Allow"
+          }
+        }
+      }
+    },
     "不再另存" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop Saving Copies"
+          }
+        }
+      }
+    },
+    "不再接收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Block"
           }
         }
       }
@@ -14331,6 +14461,38 @@
         }
       }
     },
+    "允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "允许了 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld allowed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld allowed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "允许屏幕录制" : {
       "localizations" : {
         "en" : {
@@ -15109,6 +15271,16 @@
         }
       }
     },
+    "关掉的不再显示；右键移除，下次发来时再问。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources turned off are no longer shown. Control-click to remove one; you’ll be asked again next time it sends."
+          }
+        }
+      }
+    },
     "关掉的功能不出现在快捷键、菜单栏和启动器里，也不在后台运行；它的数据和设置都留着，打开就回来。" : {
       "localizations" : {
         "en" : {
@@ -15411,6 +15583,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close (even when pinned; an open dialog closes first)"
+          }
+        }
+      }
+    },
+    "其他 App 发来的提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notices from Other Apps"
           }
         }
       }
@@ -20317,6 +20499,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Command search path"
+          }
+        }
+      }
+    },
+    "命令行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command Line"
+          }
+        }
+      }
+    },
+    "命令行程序发得太频繁，先停 1 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tools are sending too many notices. Paused for 1 minute"
+          }
+        }
+      }
+    },
+    "命令行程序想显示提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-line tools want to show notices"
           }
         }
       }
@@ -28681,6 +28893,16 @@
         }
       }
     },
+    "怎么发" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to Send"
+          }
+        }
+      }
+    },
     "怎么用" : {
       "localizations" : {
         "en" : {
@@ -29674,6 +29896,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open"
+          }
+        }
+      }
+    },
+    "打开 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@"
           }
         }
       }
@@ -32104,6 +32336,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Added after the built-in prompt for translations, word lookups and explanations"
+          }
+        }
+      }
+    },
+    "接收其他 App 发来的提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive notices from other apps"
           }
         }
       }
@@ -37240,6 +37482,26 @@
         }
       }
     },
+    "来自「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From “%@”"
+          }
+        }
+      }
+    },
+    "来自命令行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the command line"
+          }
+        }
+      }
+    },
     "松" : {
       "localizations" : {
         "en" : {
@@ -38640,6 +38902,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every %lld min"
+          }
+        }
+      }
+    },
+    "每个 App 第一次发来时先问你；浏览器打开的不接收；专注模式开着时只记下、不弹出。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re asked the first time each app sends one. Links opened from a browser are ignored. During a Focus, notices are kept in recent notices instead of showing."
           }
         }
       }
@@ -46425,6 +46697,16 @@
         }
       }
     },
+    "脚本、AI 工具跑完、出错、等你确认时，能把提示推到屏幕顶上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scripts and AI tools can show a notice at the top of the screen when they finish, fail, or need you"
+          }
+        }
+      }
+    },
     "脚本以你的身份运行、能用 Kitty Tools 已有的授权，只放信得过的。" : {
       "localizations" : {
         "en" : {
@@ -50079,6 +50361,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No snippets have keywords yet"
+          }
+        }
+      }
+    },
+    "还没有程序发来过提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No app has sent a notice yet"
           }
         }
       }

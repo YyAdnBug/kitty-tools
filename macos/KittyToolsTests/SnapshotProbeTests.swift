@@ -7788,4 +7788,84 @@ extension SnapshotProbeTests {
         to: "\(out)/transcribe-settings\(suffix).png")
     }
   }
+
+  /// 别的程序推上岛的提示（issue #78，Shell/PublicLinks.swift）。单独一个测试函数，几秒，图以 external- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/externalNotices()'
+  /// 出：命令行发来的成功（收着）、某个 App 发来的警告（悬停展开：说明、「打开 github.com」、最下面「来自「终端」」+「不再接收」）、
+  /// 第一次问「允许 / 不允许」（两个按钮一开始就露着）、没有刘海的屏上展开的出错（深色）；设置 › 通用 › 其他 App 发来的提示
+  /// （关着空名单、开着两个来源，浅 / 深色）和通用页「提示」那一组里的推进行
+  @Test(.enabled(if: directory != nil)) func externalNotices() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    let terminal = NSWorkspace.shared.icon(forFile: "/System/Applications/Utilities/Terminal.app")
+    func content(
+      _ title: String, _ detail: String?, _ tone: Island.Tone, icon: NSImage?, origin: String?
+    ) -> Island.Content {
+      var content = Island.Content(
+        title: "\(title)", detail: detail.map { "\($0)" }, tone: tone,
+        symbol: Island.symbol(for: tone), leading: .source(icon))
+      content.origin = Island.Origin(name: origin, key: "k")
+      return content
+    }
+    var ask = Island.Content(
+      title: Self.key("「终端」想显示提示"), tone: .info, symbol: "bell.badge.fill",
+      leading: .source(terminal))
+    ask.isPinned = true
+    let states: [(String, Island.Content, Island.Geometry, [String], Bool, Bool)] = [
+      (
+        "external-cli", content("构建完成", "frontend 编译耗时 12 s", .success, icon: nil, origin: nil),
+        notch, [], false, false
+      ),
+      (
+        "external-expanded",
+        content(
+          "等你确认", "会话「日常」请求执行终端命令 rm -rf build/，在终端里按 y 继续", .warning, icon: terminal,
+          origin: "终端"), notch, ["打开 github.com"], true, false
+      ),
+      ("external-ask", ask, notch, ["允许", "不允许"], false, false),
+      (
+        "external-capsule-dark",
+        content("测试没过", "3 个失败：NotifyLinkTests、SyncTests、OCRTests", .error, icon: nil, origin: nil),
+        .capsule(menuBar: 24), [], true, true
+      ),
+    ]
+    for (name, shown, geometry, titles, expanded, dark) in states {
+      let island = Island(
+        showing: shown, geometry: geometry, actions: titles.map { Island.Action(Self.key($0)) {} },
+        expanded: expanded)
+      try snapshot(
+        IslandView(island: island), size: geometry.windowSize, dark: dark, to: "\(out)/\(name).png")
+    }
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    try snapshot(
+      NavigationStack { ExternalNoticesPage() }.defaultAppStorage(prefs),
+      size: NSSize(width: 640, height: 620), dark: false, to: "\(out)/external-settings-off.png")
+    prefs.set(true, forKey: Prefs.externalNotices)
+    prefs.set(
+      PublicLinks.encode([
+        .init(
+          key: "cli", name: nil, path: nil, allowed: true, lastSeen: .now.addingTimeInterval(-180)),
+        .init(
+          key: "team:X:com.apple.Terminal", name: "终端",
+          path: "/System/Applications/Utilities/Terminal.app", allowed: false,
+          lastSeen: .now.addingTimeInterval(-7200)),
+        .init(
+          key: "app:com.example.edges@/Applications/Trackpad Edges.app", name: "Trackpad Edges",
+          path: "/Applications/Trackpad Edges.app", allowed: true,
+          lastSeen: .now.addingTimeInterval(-86400 * 3)),
+      ]), forKey: Prefs.externalSources)
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack { ExternalNoticesPage() }.defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 720), dark: dark,
+        to: "\(out)/external-settings\(dark ? "-dark" : "").png")
+    }
+    try snapshot(
+      GeneralTab().defaultAppStorage(prefs), size: NSSize(width: 640, height: 900), dark: false,
+      to: "\(out)/external-general.png")
+  }
 }

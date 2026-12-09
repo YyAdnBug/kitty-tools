@@ -25,6 +25,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalNoticeLength = "general.noticeLength"
   case generalHidesInFullScreen = "general.hidesInFullScreen"
   case generalHidesFromCapture = "general.hidesFromCapture"
+  case generalExternalNotices = "general.externalNotices"
+  case generalExternalFormat = "general.externalFormat"
   case generalAccessibility = "general.accessibility"
   case generalScreenRecording = "general.screenRecording"
   case generalMicrophone = "general.microphone"
@@ -383,6 +385,20 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .general, "截图、录屏时藏起来",
         LocalizedStringResource("search.general.hidesFromCapture", defaultValue: "截图,录屏,提示,刘海岛"),
         keys: [Prefs.islandHidesFromCapture])
+    // 其他 App 发来的提示（issue #78）：开关和名单是这台 Mac 自己的、不注册默认值，所以不登记键
+    case .generalExternalNotices:
+      Self.row(
+        .general, "接收其他 App 发来的提示",
+        LocalizedStringResource(
+          "search.general.externalNotices",
+          defaultValue: "刘海岛,通知,推送,外部,脚本,AI,钩子,hooks,网址,kittytools"),
+        place: .subpage(.generalExternal))
+    case .generalExternalFormat:
+      Self.row(
+        .general, "怎么发",
+        LocalizedStringResource(
+          "search.general.externalFormat", defaultValue: "网址,格式,例子,notify,url scheme,open"),
+        place: .subpage(.generalExternal))
     case .generalAccessibility:
       Self.row(
         .general, "辅助功能",

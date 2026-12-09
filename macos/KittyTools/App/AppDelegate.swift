@@ -128,6 +128,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let island = Island()
   /// 刘海岛上的系统一瞬提示（电源、电量、耳机、网络；设置 › 刘海岛「系统提示」，开着的才监听）
   lazy var systemNotices = SystemNotices(island: island)
+  /// 公开网址 kittytools://（issue #78）：别的程序推提示上岛
+  lazy var publicLinks = PublicLinks(island: island)
   /// 整点报时（设置 › 刘海岛「日程」，默认关；Shell/Chime.swift）
   let hourlyChime = HourlyChime()
   /// 刘海岛的正在播放（刘海岛扩展第 2 期）：开着才连包里的正在播放服务

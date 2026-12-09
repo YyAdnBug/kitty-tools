@@ -12,6 +12,8 @@ nonisolated enum Log {
   static let finder = Logger(subsystem: subsystem, category: "finder")
   /// 刘海岛（Island）：每块屏认成刘海 / 胶囊 / 系统灵动岛和它的几何（屏幕变了时写一次）
   static let island = Logger(subsystem: subsystem, category: "island")
+  /// 公开网址（PublicLinks，issue #78）：谁发来的、认不认、什么语气；提示的字不记
+  static let links = Logger(subsystem: subsystem, category: "links")
   /// 刘海岛的正在播放（NowPlaying）：连不上服务、服务说 MediaRemote 不能用
   static let nowPlaying = Logger(subsystem: subsystem, category: "nowplaying")
   /// 全局快捷键（HotKeyCenter）：每次重新注册（几个、哪些没注册上）、停用（issue #27：失效时能看出是没注册上还是停着）

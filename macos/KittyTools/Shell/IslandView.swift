@@ -373,8 +373,30 @@ struct IslandView: View {
       }
       .frame(height: Island.chin)
       if let detail = content.detail { foldedDetail(detail, content) }
+      if let origin = content.origin { originRow(origin) }
     }
     .padding(.horizontal, 18)
+  }
+
+  /// 别的程序推来的提示（issue #78）：卡片最下面一行「来自「X」」和「不再接收」。来源是 PublicLinks 认出来的，
+  /// 不是网址里写的——标题、说明里写什么都冒充不了这一行和前面的图标
+  private func originRow(_ origin: Island.Origin) -> some View {
+    HStack(spacing: 12) {
+      Group {
+        if let name = origin.name { Text("来自「\(name)」") } else { Text("来自命令行") }
+      }
+      .font(.system(size: 11))
+      .foregroundStyle(.white.opacity(0.45))
+      .lineLimit(1)
+      .truncationMode(.middle)
+      Spacer(minLength: 0)
+      Button("不再接收") { island.muteOrigin() }
+        .buttonStyle(IslandButtonStyle())
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(.white.opacity(0.75))
+    }
+    .padding(.leading, 32)
+    .padding(.bottom, 12)
   }
 
   /// 挂着直到处理的那条（提醒，Island.pin）：收着和展开是同一个视图。按钮一开始就全露着（主按钮白底在最右，同卡片），
@@ -485,6 +507,36 @@ struct IslandLeading: View {
         .frame(width: 26, height: 18)
         .clipShape(shape)
         .overlay(shape.hairlineBorder(.white.opacity(0.25)))
+    case .source(let icon):
+      // 别的程序推来的（issue #78）：那个 App 的图标，命令行是终端符号；成功 / 警告 / 出错在右下角挂语气的小符号
+      // （形状 + 颜色，不只靠颜色），信息不挂
+      Group {
+        if let icon {
+          Image(nsImage: icon)
+            .resizable()
+            .interpolation(.high)
+        } else {
+          RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(.white.opacity(0.16))
+            .overlay {
+              Image(systemName: "apple.terminal.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+            }
+        }
+      }
+      .frame(width: 22, height: 22)
+      .overlay(alignment: .bottomTrailing) {
+        if content.tone != .info {
+          Image(systemName: Island.symbol(for: content.tone))
+            .font(.system(size: 10, weight: .bold))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(.white, Self.tint(content.tone))
+            .background(Circle().fill(.black).padding(-1.5))
+            .offset(x: 3, y: 3)
+        }
+      }
+      .accessibilityHidden(true)
     case .tone:
       // 底上的符号：成功 / 警告 / 错误是白的；信息 / 进行中的底是强调色，黄、橙、绿这些亮强调色上要换深色
       let ink =

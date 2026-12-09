@@ -683,6 +683,11 @@ enum Prefs {
   /// 按音量键、亮度键时在刘海岛上显示、系统自己的提示不出（Shell/MediaKeys.swift，2026-11-14）：没存过 = 关；要「辅助功能」
   /// 授权。跟着这台 Mac 的授权和键盘走：**不注册默认值**——不导出、不同步（同 islandNextEvent）
   static let islandKeyLevels = "islandKeyLevels"
+  /// 其他 App 发来的提示（issue #78，Shell/PublicLinks.swift，设置 › 通用 › 其他 App 发来的提示）：总开关（没存过 = 关）和
+  /// 来源名单（JSON，PublicLinks.Source 的数组）。这台 Mac 自己的：**不注册默认值**——不导出、不同步（别人给的设置文件
+  /// 不该能替你打开它、替你允许谁）
+  static let externalNotices = "externalNotices"
+  static let externalSources = "externalSources"
   /// 以 Alcove 为准的那一轮（2026-11-13，都默认开）：换歌时从耳朵垂下一小条歌名（Island.glance）、停在刘海 / 耳朵上
   /// 自动展开活动的卡片、触感反馈
   static let islandTrackPeek = "islandTrackPeek"
