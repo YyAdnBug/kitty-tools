@@ -601,7 +601,7 @@ private struct LanguageCapsule: View {
         .font(.system(size: 13, weight: .medium))
         .lineLimit(1)
         .truncationMode(.middle)
-        .contentTransition(.interpolate)
+        .contentTransition(.opacity)  // 不用 interpolate：见 ClipboardPanelView 底栏的条数
         .layoutPriority(-1)
       // 次要灰字、没有底（美化 V7：原来是强调色小胶囊，顶上粉的地方太多；强调色只标现在该操作的东西）
       if showsAutoTag {

@@ -323,7 +323,7 @@ struct TranslateTab: View {
             .tint(Style.brand)  // 根视图的 .accentColor 管不到滑块（实测），单独给
           Text(fontScale.formatted(.percent.precision(.fractionLength(0))))
             .font(.system(size: 12, weight: .medium)).monospacedDigit()
-            .contentTransition(.numericText(value: fontScale))
+            .contentTransition(.opacity)  // 不用 numericText：见 ClipboardPanelView 底栏的条数
             .frame(width: 40, alignment: .trailing)
         }
       } label: {

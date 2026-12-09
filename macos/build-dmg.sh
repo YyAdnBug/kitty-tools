@@ -90,7 +90,7 @@ NPENT=$(codesign -d --entitlements - "$NP" 2>&1 || true)
 ditto "$APP" "$OUT/dmg/$NAME.app" && ln -s /Applications "$OUT/dmg/Applications"
 DMG="$OUT/${NAME}_${VERSION}_${ARCH}.dmg"
 if [[ "${DMG_LAYOUT:-1}" == 0 ]]; then
-  hdiutil create -volname "$NAME" -srcfolder "$OUT/dmg" -format UDZO -ov "$DMG"
+  hdiutil create -volname "$NAME" -srcfolder "$OUT/dmg" -format ULMO -ov "$DMG"
 else
   mkdir -p "$OUT/dmg/.background" && cp "$M/Config/dmg-background.tiff" "$OUT/dmg/.background/background.tiff"
   RW="$OUT/rw.dmg"
@@ -129,7 +129,8 @@ APPLESCRIPT
   rm -rf "$MOUNT/.fseventsd"
   sync
   hdiutil detach "$MOUNT" >/dev/null || hdiutil detach "$MOUNT" -force >/dev/null
-  hdiutil convert "$RW" -format UDZO -ov -o "$DMG"
+  # ULMO（LZMA，macOS 10.15 起都能开）：同一个包 UDZO 17.35 MB → 13.49 MB（2026-12-09 拿 0.10.6 的代码量的），verify 慢 0.5 s；为什么不用 Apple 文档说的 UDZO 见 PLAN §8.2
+  hdiutil convert "$RW" -format ULMO -ov -o "$DMG"
   rm -f "$RW"
 fi
 hdiutil verify "$DMG"
