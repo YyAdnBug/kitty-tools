@@ -63,6 +63,112 @@ struct SystemFocusTests {
         == nil)
   }
 
+  // MARK: issue #79：关掉了刘海上还一直挂着、重开也还在
+
+  /// 本机 2026-12-01 22:00 定时勿扰打开（系统排好 12-01 23:20 UTC 结束）。2026-12-09 往回查时它还在，
+  /// 第二天 08:20 那条「关」已经没了（系统只给这一行留 2 天，再早的东一段西一段删）
+  static let dndOnDec1 =
+    #"Did receive state update, will handle; stateUpdate=<DNDStateUpdate: 0x75eafb70f0; reason: scheduled; source: local; options: <none>; state: <DNDState: 0x75ea59ce80; suppressionState: while UI locked; startDate: 2026-12-01 13:00:00 +0000; userVisibleTransitionDate: 2026-12-01 23:20:00 +0000; userVisibleTransitionLifetimeType: schedule; activeModeConfiguration: <DNDMutableModeConfiguration: 0x75ea5a0900; mode: <DNDMode: 0x75eb2dbed0; name: Do Not Disturb; modeIdentifier: com.apple.donotdisturb.mode.default; symbolImageName: moon.fill; tintColorName: systemIndigoColor; symbolDescriptor: (null); semanticType: 0; visibility: 0; identifier: 43ABFA76-85A7-44D2-8E31-84EA5286EB85; isPlaceHolder: NO>; impactsAvailability: default; dimsLockScreen: default>; activeModeIdentifier: com.apple.donotdisturb.mode.default>; previousState: <DNDState: 0x75ea5139c0; suppressionState: inactive; startDate: 2026-12-01 04:30:00 +0000; userVisibleTransitionDate: 2026-12-02 04:00:00 +0000; userVisibleTransitionLifetimeType: schedule; activeModeConfiguration: (null); activeModeI"#
+
+  /// 本机 2026-12-02 13:30 午睡结束（它 13:00 打开的那条、同一天 08:20 勿扰结束的那条都已经没了）
+  static let napOffDec2 =
+    #"Did receive state update, will handle; stateUpdate=<DNDStateUpdate: 0x75ea5bccc0; reason: scheduled; source: local; options: <none>; state: <DNDState: 0x75eaf1f280; suppressionState: inactive; startDate: 2026-12-02 04:30:00 +0000; userVisibleTransitionDate: 2026-12-03 04:00:00 +0000; userVisibleTransitionLifetimeType: schedule; activeModeConfiguration: (null); activeModeIdentifier: (null)>; previousState: <DNDState: 0x75eaea8400; suppressionState: while UI locked; startDate: 2026-12-02 04:00:00 +0000; userVisibleTransitionDate: 2026-12-02 04:30:00 +0000; userVisibleTransitionLifetimeType: schedule; activeModeConfiguration: <DNDMutableModeConfiguration: 0x75ea548c80; mode: <DNDMode: 0x75eb466260; name: 午睡; modeIdentifier: com.apple.donotdisturb.mode.headphones; symbolImageName: headphones; tintColorName: systemIndigoColor; symbolDescriptor: (null); semanticType: -1; visibility: 0; identifier: E723E9B4-50CC-4911-8AA3-04918B3F41AC; isPlaceHolder: NO>; impactsAvailability: default; dimsLockScreen: default>; activeModeIdentifier: com.apple.donotdistur"#
+
+  /// 「直到关闭」的勿扰：系统没排结束时刻（同 dndOnDec1，只换了这一项）
+  static let dndOnUntilOff = dndOnDec1.replacingOccurrences(
+    of: "userVisibleTransitionDate: 2026-12-01 23:20:00 +0000",
+    with: "userVisibleTransitionDate: (null)")
+
+  static func utc(_ text: String) -> Date {
+    SystemFocus.date(fromDescription: text + " +0000")!
+  }
+
+  static func ndjson(_ message: String, user: Int = 501) -> String {
+    let data = try! JSONSerialization.data(withJSONObject: [
+      "userID": user, "eventMessage": message,
+    ])
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  static let dnd = SystemFocus.Mode(
+    id: "com.apple.donotdisturb.mode.default", name: "Do Not Disturb", symbol: "moon.fill",
+    tint: "systemIndigoColor")
+
+  @Test func readsPlannedEndOfMode() {
+    #expect(
+      SystemFocus.update(fromMessage: Self.dndOnDec1)?.until == Self.utc("2026-12-01 23:20:00"))
+    #expect(SystemFocus.update(fromMessage: Self.dndOn)?.until == Self.utc("2026-11-17 23:20:00"))
+    // 「直到关闭」：没有结束时刻；关着的那一行的时刻是下一次定时打开，不要
+    #expect(SystemFocus.update(fromMessage: Self.dndOnUntilOff)?.until == nil)
+    #expect(SystemFocus.update(fromMessage: Self.dndOnUntilOff)?.mode == Self.dnd)
+    #expect(SystemFocus.update(fromMessage: Self.napOffDec2)?.until == nil)
+    // 时刻的写法：一律 UTC；别的写法读不出来就当没排（不会误判成过期）
+    #expect(SystemFocus.date(fromDescription: "2026-12-01 23:20:00 +0000") != nil)
+    #expect(SystemFocus.date(fromDescription: "(null)") == nil)
+    #expect(SystemFocus.date(fromDescription: "2026-12-01 23:20:00 +0900") == nil)
+    #expect(
+      Self.utc("2026-12-02 00:00:00").timeIntervalSince(Self.utc("2026-12-01 23:20:00")) == 2400)
+  }
+
+  /// 起来时往回查：日志里只剩一条早就结束了的「开」（说它关了的那一行被系统删了）→ 算关着；原来拿它当「现在」，一直挂着
+  @Test func lookBackIgnoresModeWhoseEndHasPassed() {
+    let output = ["Filtering the log data using …", Self.ndjson(Self.dndOnDec1)].joined(
+      separator: "\n")
+    let found = SystemFocus.latest(in: output, user: 501)
+    #expect(found == .found(.init(mode: Self.dnd, until: Self.utc("2026-12-01 23:20:00"))))
+    let now = Self.utc("2026-12-09 03:00:00")
+    #expect(SystemFocus.resolve(found, remembered: Self.dnd, until: nil, now: now) == (nil, nil))
+    // 还没到结束时刻（当晚 22:30 重开）→ 开着
+    let evening = Self.utc("2026-12-01 13:30:00")
+    let open = SystemFocus.resolve(found, remembered: nil, until: nil, now: evening)
+    #expect(open.mode == Self.dnd && open.until == Self.utc("2026-12-01 23:20:00"))
+    // 最后一条是「关」：关着，不管偏好里记着什么
+    let both = [Self.ndjson(Self.dndOnDec1), Self.ndjson(Self.napOffDec2)].joined(separator: "\n")
+    #expect(
+      SystemFocus.resolve(
+        SystemFocus.latest(in: both, user: 501), remembered: Self.dnd, until: nil, now: evening)
+        == (nil, nil))
+    // 「直到关闭」的没有结束时刻：查到它就算开着（2 天里没别的切换）
+    let manual = SystemFocus.latest(in: Self.ndjson(Self.dndOnUntilOff), user: 501)
+    #expect(SystemFocus.resolve(manual, remembered: nil, until: nil, now: now).mode == Self.dnd)
+    // 别的用户的不算
+    #expect(SystemFocus.latest(in: Self.ndjson(Self.dndOnDec1, user: 502), user: 501) == .nothing)
+  }
+
+  /// 往回查不成（机器忙、一分钟没查完）、2 天里没切换过：按偏好里记着的，但过了结束时刻的不算——原来重开 Kitty 会把它又挂出来
+  @Test func rememberedModeExpiresAtPlannedEnd() {
+    let end = Self.utc("2026-12-01 23:20:00")
+    for found in [SystemFocus.LookBack.failed, .nothing] {
+      // 到点后一分钟内还算开着（donotdisturbd 到点几秒内才写那一行，醒来时补的也晚几秒）
+      let justAfter = SystemFocus.resolve(
+        found, remembered: Self.dnd, until: end, now: end.addingTimeInterval(30))
+      #expect(justAfter.mode == Self.dnd && justAfter.until == end)
+      #expect(
+        SystemFocus.resolve(
+          found, remembered: Self.dnd, until: end,
+          now: end.addingTimeInterval(SystemFocus.grace + 1)) == (nil, nil))
+      // 「直到关闭」：记着就一直算开着（勿扰开了一周多也对，评审）
+      #expect(
+        SystemFocus.resolve(found, remembered: Self.dnd, until: nil, now: .distantFuture).mode
+          == Self.dnd)
+      #expect(SystemFocus.resolve(found, remembered: nil, until: end, now: end) == (nil, nil))
+    }
+  }
+
+  /// 开着时直接换成另一个（没有「全关了」那一条）：认最后一条，结束时刻跟着换
+  @Test func switchingModesWithoutOffKeepsLatest() {
+    let napOn = Self.dndOnDec1
+      .replacingOccurrences(of: "name: Do Not Disturb", with: "name: 午睡")
+      .replacingOccurrences(of: "com.apple.donotdisturb.mode.default", with: Self.nap.id)
+      .replacingOccurrences(of: "symbolImageName: moon.fill", with: "symbolImageName: headphones")
+      .replacingOccurrences(of: "2026-12-01 23:20:00 +0000", with: "2026-12-02 04:30:00 +0000")
+    let output = [Self.ndjson(Self.dndOnDec1), Self.ndjson(napOn)].joined(separator: "\n")
+    let found = SystemFocus.latest(in: output, user: 501)
+    let now = Self.utc("2026-12-02 04:00:00")
+    let state = SystemFocus.resolve(found, remembered: Self.dnd, until: nil, now: now)
+    #expect(state.mode == Self.nap && state.until == Self.utc("2026-12-02 04:30:00"))
+  }
+
   @Test func ignoresTruncatedOrForeignMessages() {
     // 截断在新状态的模式编号之前：读不出来就不算（不能当成关了）
     let cut = String(Self.dndOn.prefix(300))

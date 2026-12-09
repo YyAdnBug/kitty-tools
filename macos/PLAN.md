@@ -69,7 +69,7 @@
 | 剪贴板的片段展开（2026-11-22，§10「片段展开」）：CoreGraphics `CGEvent.tapCreate`（只在 `SnippetExpand/KeywordTap.swift`，第五处事件拦截，先只听）、Carbon TIS（当前输入源是不是输入法，只在主线程）、辅助功能 `AXTextInputMarkedRange`（正在组字的范围）、`CGWindowListCopyWindowInfo`（输入法候选窗，只读属主和层级）；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 认出打的关键词、换成片段；要「辅助功能」授权，设置 › 片段「打关键词展开片段」开着（默认开；2026-12-05 起跟着片段这个功能，不看剪贴板）、有片段设了关键词才建拦截 |
 | 触控板手势的边缘滑动（2026-11-30，§10「触控板手势」「边缘滑动」）：CoreGraphics `CGEvent.tapCreate`（只在 `TrackpadGestures/EdgePointer.swift`，第六处事件拦截，只收指针移动和左右键：钉指针、三到五指按下去的点按算轻点）、`CGWarpMouseCursorPosition`（把指针挪回原处）、`CGEvent(source: nil).location`；AppKit `NSEvent.otherEvent(.systemDefined)` + `CGEvent.post(.cghidEventTap)`（亮度 / 音量媒体键；快进快退的 ← / → 是 `CGEvent(keyboardEventSource:)`）、`NSRunningApplication.activate`（切换 App）、`NSHapticFeedbackManager`；Synchronization `Mutex` / `Atomic` | 10.4 / 10.5 / 15 | 滑着时指针钉在原处、发亮度 / 音量键、切换 App、快进快退、触感；要「辅助功能」授权，至少一条边设了动作才建拦截 |
 | 提醒的专注模式滤镜（2026-11-17，§10「提醒」B1，只在 `Reminders/ReminderFocus.swift`）：AppIntents `SetFocusFilterIntent`、`AppEnum`（`current`、`suggestedFocusFilters`） | 13 | 用户在 系统设置 › 专注模式 里给某个模式加「提醒」滤镜，那个模式开着时到点的提醒先压着；不要授权，构建时 Xcode 自动抽 `Metadata.appintents`（没做 App Intents 扩展） |
-| 系统专注模式（2026-11-17，§10「专注模式」，只在 `Shell/SystemFocus.swift`）：系统自带的 `/usr/bin/log`（`stream` 常驻、`show --last 7d` 起来时查一次，都只放 donotdisturbd 的「Did receive state update」那一行进来；`Subprocess.lines` / `run`） | — | 认出现在开着哪个专注模式（编号、名字、SF 符号名、颜色名，自定义的也有）：刘海上提示、提醒按它压着；不要授权、不用私有接口。日志的写法不是接口，读不到退回滤镜 |
+| 系统专注模式（2026-11-17，§10「专注模式」，只在 `Shell/SystemFocus.swift`）：系统自带的 `/usr/bin/log`（`stream` 常驻、`show --last 2d` 起来时查一次（issue #79 前是 7d），都只放 donotdisturbd 的「Did receive state update」那一行进来；`Subprocess.lines` / `run`） | — | 认出现在开着哪个专注模式（编号、名字、SF 符号名、颜色名，自定义的也有）：刘海上提示、提醒按它压着；不要授权、不用私有接口。日志的写法不是接口，读不到退回滤镜 |
 | `os.Logger`、Swift Testing | 11 / Xcode 16 | 日志、单元测试 |
 | 本地化：不建 String Catalog；开发语言设为 zh-Hans，Info.plist 声明 `CFBundleLocalizations = [zh-Hans]`，SwiftUI 里直接写中文字面量 | — | 让系统自带的菜单、弹窗、关于面板显示中文 |
 | `xcodebuild`、`hdiutil`、`codesign`、`spctl`、`swift-format`、`jq`（macOS 15 自带）；拿到证书后加 `notarytool`、`stapler` | — | 构建、打包、签名、格式化、changelog 校验 |
@@ -1381,7 +1381,7 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   activeModeConfiguration: <… mode: <DNDMode …; name: 午睡; modeIdentifier: …; symbolImageName: headphones; tintColorName: systemIndigoColor; …>;
   activeModeIdentifier: …>; previousState: …`（关掉时编号是 (null)；整行在 1062 字处截断，新状态完整、previousState 常缺后半截）。
   `Shell/SystemFocus.swift` 常驻 `/usr/bin/log stream --style ndjson --predicate 'subsystem == "com.apple.donotdisturb" AND category == "ServiceProvider"
-  AND eventMessage BEGINSWITH "Did receive state update"'`，起来时 `log show --last 7d` 同谓词拿最后一条当「现在」。实测（本机 27.0）：常驻 90 秒
+  AND eventMessage BEGINSWITH "Did receive state update"'`，起来时 `log show --last 7d`（issue #79 起改 2d，见下）同谓词拿最后一条当「现在」。实测（本机 27.0）：常驻 90 秒
   CPU 0.01 秒、约 4 MB，logd 量不出差别；往回查 7 天空闲时 2 秒、CPU 1.2 秒（评审时机器忙，9 秒）；自定义模式有名字、图标、颜色，系统自带的名字是英文（按编号翻）。
   - 没选的：② 同 Alcove 在进程内用私有的 LoggingSupport（它的公开字串里有 `OSLogEventStream`、`activeModeIdentifierRegex`）——私有接口；
     ③ 完全磁盘访问读 `~/Library/DoNotDisturb/DB` 的两个 JSON；④ 只用滤镜。公开的 `INFocusStatusCenter` 走不通：要 Communication Notifications
@@ -1453,6 +1453,19 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   封面的颜色 / 强调色 / 白色，`Island.MediaColor`、`NowPlaying.tint`；Alcove 的渐变没做）；播放卡片上的收藏（C7，默认开、只在放「音乐」时出：
   `NowPlayingFallback.musicFavorited` / `toggleMusicFavorite`，AppleScript `favorited of current track`，读之前看 `canAutomate` 不弹框，点了才可能弹授权）。
   游戏时藏起没单独做（游戏多半全屏）。
+- **issue #79（2026-12-09）「刘海一直显示专注模式开着，其实已经关了」**（报告人：手机睡眠专注早上自动结束、Mac 也同步关了，刘海上还挂着；
+  退出 Kitty 消失、重开又出来；用户自己也碰到过多次）。本机系统日志找到的根因：① 系统只给 donotdisturbd 的日志留 2 天
+  （`/System/Library/Preferences/Logging/Subsystems/com.apple.donotdisturb.plist` 的 `TTL Default = 2`，`log show` 的 TTL 列也是 2），
+  再早的是东一段西一段删的——本机 12-01 22:00 定时勿扰的「开」还在、第二天 08:20 的「关」已经没了；原来起来时往回查 7 天拿最后一条，
+  会拿到一条早就结束了的「开」。② 往回查在机器忙时超过 60 秒（本机 2026-12-09 11:26 启动时实测超时，记「focus: log show failed」），
+  查不成就沿用偏好里记着的那个，重开多少次都一样。③ 常驻的 log stream 一旦漏了「关」（同步来的那一下具体怎么漏的没抓到样本），
+  之后没有任何东西纠正，要等下一次切换。修法（`SystemFocus`）：每条「开」的新状态里有系统排好的结束时刻 `userVisibleTransitionDate`
+  （定时的有，本机实测；「1 小时」、手机睡眠时间表推断也有，「直到关闭」推断是 (null)；NSDate 描述、一律 UTC），记成 `until`（偏好 `Prefs.focusUntil`，本机的、不注册默认值）；
+  起来时、往回查完、到点复查都走纯函数 `SystemFocus.resolve`：查到了按最后一条，没查到 / 查不成按记着的，开着的过了 `until` + 60 秒
+  （`grace`：donotdisturbd 到点几秒内写那一行，醒来补写也晚几秒）就算关了；开着的模式到了 `until` + 60 秒（连续时钟，睡着时也走）还没听到下一条，
+  就再往回查一次（`expire`）。往回查只查 2 天、查不成隔 30 秒和 2 分钟各再试一次；读 `log show` 输出挑最后一条的 `latest(in:)` 拆成纯函数。
+  单测用本机原样的日志行（`SystemFocusTests` 的 issue #79 一节）。ponytail：「直到关闭」的没有结束时刻，漏了它的「关」、往回查又查不到时
+  还是会挂着到下一次切换；没拿到「手机同步来的关」的原样日志（本机留着的 2 天里手机没切过），HANDTEST「issue #79」第 1 条真机看。
 - **第 2 批到最后一批的独立评审（2026-11-18）**，修了：全屏时藏起原来整扇窗口透明——摆到外接屏上的提示、快捷键叫出来的那一张（看不见却拿着键盘）、
   音量 / 亮度提示都看不见了：改成只在窗口摆在刘海屏上、不是那一张、不是音量 / 亮度提示时才透明（`Island.hidesNow` / `syncFullScreenAlpha`），
   藏着时 `track` 不接鼠标；刘海岛插件移除后这两样（全屏时藏起、截图时不显示）不再生效；程序坞那扇窗口在别的屏上时一律不算全屏（认不了）；
