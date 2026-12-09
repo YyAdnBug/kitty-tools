@@ -1,10 +1,11 @@
 // 设置 › 翻译（2026-11-18 设置改版 S4）：外面是语言（第一 / 第二语言；源、目标只在浮窗顶部切换）、翻译服务列表（N12：
 // 行 = 图标 / 名称 / 状态 / 开关，拖动排序；「+」菜单加回没加的内置服务或新建 AI 服务（厂商预设，D15），「−」/ ⌫ 删：
 // 内置的直接删、密钥留着，AI 服务先确认、连密钥一起删（体检 B21）；单击一行推进到 TranslateServiceDetail）、
-// 行为（复制即译三档：关 / 每次复制 / 连按两下 ⌘C（产品体检 N1）、自动复制译文、浮窗位置），「查词与朗读 ›」「翻译历史 ›」两个子页，按键行。
+// 行为（复制即译三档：关 / 每次复制 / 连按两下 ⌘C（产品体检 N1）、自动复制译文、浮窗位置、截图翻译「在浮窗里看 / 盖回原图」、
+// 截图翻译复制原文（这两行 2026-12-08 可发现性 L1 从「高级…」挪出来）），「查词与朗读 ›」「翻译历史 ›」两个子页，按键行。
 // 「查词与朗读」：系统词典、大模型按词典回答、打开「词典」、英文单词发音（真人 / 系统声音 × 美音 / 英音合成一个选单，S6）、
 // 朗读速度。「翻译历史」：记不记、保留条数、导出、清空（关着翻译也能导出、清空）。
-// 「高级…」：译文字号（真卡片实时预览，和浮窗 ⌘± 是同一个值）、面板大小、段内换行、截图翻译盖回截图、截图翻译复制原文。
+// 「高级…」：译文字号（真卡片实时预览，和浮窗 ⌘± 是同一个值）、面板大小、段内换行。
 // 页头画在自己的 NavigationStack 里，推进时一起换掉。控件分工（Whisker §6）：2–3 项分段、3–5 项单选、> 5 项弹出菜单。
 
 import AppKit
@@ -156,6 +157,7 @@ struct TranslateTab: View {
           )
           .previews(.translatePopup)
           .settingsAnchor(.translatePanelPosition)
+          screenshotRows
         }
         Section {
           SettingsPushRow(
@@ -313,7 +315,7 @@ struct TranslateTab: View {
     }
   }
 
-  /// 「高级…」表单：译文字号（真卡片预览）、面板大小、段内换行、截图翻译的两项
+  /// 「高级…」表单：译文字号（真卡片预览）、面板大小、段内换行
   @ViewBuilder private var advanced: some View {
     Section("译文字号") {
       LabeledContent {
@@ -351,34 +353,37 @@ struct TranslateTab: View {
         .settingsAnchor(.translateRemoveNewlines)
     }
     .gated(by: .translate)
-    Section("截图翻译") {
-      SettingRow(
-        title: "截图翻译时把译文直接盖回截图上", subtitle: "译文盖回原处，能接着标注",
-        info: "截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存；关着时在翻译浮窗里看，能对比几个服务、复制译文。",
-        isNew: WhatsNew.marks(section: "截图翻译时把译文直接盖回截图上", of: .translate, in: navigation.fresh)
-      ) {
-        Toggle("截图翻译时把译文直接盖回截图上", isOn: $screenshotOverlay)
-          .toggleStyle(.switch)
+  }
+
+  /// 「行为」一组里截图翻译的两行（12-08 可发现性 L1 从「高级…」挪出来：#74 问过；两种结果的开关做成两项的选单，看一眼就知道
+  /// 有另一种）。偏好键照旧
+  @ViewBuilder private var screenshotRows: some View {
+    SettingRow(
+      title: "截图翻译",
+      info: "盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。",
+      isNew: WhatsNew.marks(section: "截图翻译时把译文直接盖回截图上", of: .translate, in: navigation.fresh)
+    ) {
+      Picker("截图翻译", selection: $screenshotOverlay) {
+        Text("在浮窗里看").tag(false)
+        Text("盖回原图").tag(true)
       }
-      // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
-      .onChange(of: screenshotOverlay) {
-        WhatsNew.touch(section: "截图翻译时把译文直接盖回截图上", of: .translate)
-      }
-      .settingsAnchor(.translateOverlay)
-      SettingRow(
-        title: "截图翻译时复制识别出的原文", info: copyRecognizedInfo
-      ) {
-        Toggle("截图翻译时复制识别出的原文", isOn: $copyRecognized)
-          .toggleStyle(.switch)
-      }
-      .settingsAnchor(.translateCopyRecognized)
+      .pickerStyle(.segmented)
     }
-    .gated(by: .translate)
+    // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew。0.7.2 那一条按原来的标题记，key 不改）
+    .onChange(of: screenshotOverlay) {
+      WhatsNew.touch(section: "截图翻译时把译文直接盖回截图上", of: .translate)
+    }
+    .settingsAnchor(.translateOverlay)
+    SettingRow(title: "截图翻译时复制识别出的原文", info: copyRecognizedInfo) {
+      Toggle("截图翻译时复制识别出的原文", isOn: $copyRecognized)
+        .toggleStyle(.switch)
+    }
+    .settingsAnchor(.translateCopyRecognized)
   }
 
   /// 「截图翻译时复制识别出的原文」的 ⓘ：跟着「自动复制译文」（别写成三元式：抽字会漏）
   private var copyRecognizedInfo: LocalizedStringResource {
-    if autoCopy { return "识别出来就放进剪贴板；译文出来后，剪贴板换成译文（外面开着自动复制译文）。" }
+    if autoCopy { return "识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着自动复制译文）。" }
     return "识别出来就放进剪贴板，⌘V 能直接粘贴；关着时只记进剪贴板历史。"
   }
 

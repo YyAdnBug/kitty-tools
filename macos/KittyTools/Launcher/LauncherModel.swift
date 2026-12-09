@@ -276,6 +276,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var openNewReminder: (Reminder) -> Void = { _ in }
   /// 「添加…插件」（2026-11-12 拍板 A4）：打开 设置 › 全部插件 里它的介绍页（2026-11-17 插件页改版 G1；原来是 设置 › 通用 › 功能 那张卡）（AppDelegate 给）
   @ObservationIgnored var offerPlugin: (Feature) -> Void = { _ in }
+  /// 设置项那一行（2026-12-08 可发现性 S3）：打开设置、落到那一行描一圈（AppDelegate.showSettings(_:)）
+  @ObservationIgnored var openSetting: (SettingsItem) -> Void = { _ in }
   /// 「awake …」（保持唤醒插件 B2）：手动开着时还剩多久（没开 nil）、开一段（结束时刻，nil = 无限期；行上的说法）、停掉
   @ObservationIgnored var keepAwakeStatus: () -> String? = { nil }
   @ObservationIgnored var keepAwakeBegin: (Date?, String) -> Void = { _, _ in }

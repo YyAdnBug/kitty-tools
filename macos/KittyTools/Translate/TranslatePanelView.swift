@@ -1,9 +1,9 @@
 // 翻译浮窗根视图（Whisker，mac-whisker §6 翻译）：三层、没有分割线（内边距 12、层间距 10）——
 // 顶栏（N6，对标 Bob）：两个 28 pt 语言胶囊（显示实际语言，自动时带「自动」标签）+ 圆形互换钮（转半圈，两个胶囊
 // 按 glide 交换位置，体检 B26），右边只有复制即译开着时的品牌粉状态胶囊（点一下关掉）、图钉、「⋯」菜单
-// （翻译历史 ⌘Y、条数、清空与导出、复制即译、设置 ⌘,）；
+// （翻译历史 ⌘Y、条数、清空与导出、复制即译、截图翻译盖回原图、设置 ⌘,）；
 // 原文卡片（15 pt，↩ 就是翻译，⇧↩ / ⌘↩ 换行；只在出乎所选时写一行方向说明；平时中性，点进去改字才亮焦点环，美化 V7）
-// + 原文操作（朗读、复制、记成便签（产品体检 C7，便签开着时）、清空、收藏、划词来的可「替换原文」），
+// + 原文操作（朗读、复制、记成便签（产品体检 C7，便签开着时）、清空、收藏、划词来的可「替换原文」、截图翻译来的可「盖回原图」），
 // 没有常驻「翻译」按钮（N5）：原文改过还没重译时右下角才弹出品牌粉「翻译 ↩」胶囊（pop），开始翻译就收回（settle）；
 // 下方是各服务结果卡片（折叠状态记住；折叠着的不自动翻译，点开才翻；查单个词时最上面多一张系统词典卡）。翻译历史（N7，HistoryView）整块替换结果区，
 // 开 / 关时只有这块 settle 交叉淡变、原文区不动。高度随内容伸缩（Bob 的做法：只让人拖宽度），结果卡不超过三张时
@@ -412,6 +412,18 @@ struct TranslatePanelView: View {
             .disabled(coordinator.primaryResult == nil)
             .help("用第一个翻译成功的服务的译文替换原文（便签里选中的那一段，或原 App 里选中的文字）")
         }
+        // 截图翻译来的（可发现性 H1）：另一种看法就在手边，不用去设置里找
+        if let shot = coordinator.overlayShot {
+          // 显式 key：设置里的选单项也叫「盖回原图」，英文那边是选项（On the Image），这里是动作
+          Button(
+            String(localized: "translate.overlayButton", defaultValue: "盖回原图"),
+            systemImage: "photo.on.rectangle.angled"
+          ) {
+            coordinator.overlayOnShot(shot)
+          }
+          .labelStyle(.titleAndIcon)
+          .help("把译文按原来的位置盖回刚才截的图上，钉在框选的原处")
+        }
         // 没有常驻「翻译」按钮（N5）：↩ 就是翻译，原文改过、还没重译时才从右下角弹出来
         if coordinator.needsTranslate {
           // 实心胶囊按形状对角：离原文框右、下各 8（比图标那条线往外 4）
@@ -639,12 +651,13 @@ private struct LanguageCapsule: View {
 }
 
 /// 顶栏「⋯」菜单（N6）：翻译历史 ⌘Y、导出（体检 C6，和设置 › 翻译、历史 ⌘K 同一个 HistoryMenu.export）
-/// 与条数、复制即译开关、设置 ⌘,，「清空历史…」单独一组放在最后（第五轮体检 U4②：HIG 危险命令放最后，找导出时不擦到它）。
+/// 与条数、复制即译和截图翻译盖回原图两个开关、设置 ⌘,，「清空历史…」单独一组放在最后（第五轮体检 U4②：HIG 危险命令放最后，找导出时不擦到它）。
 /// 菜单项的键位和 TranslateCoordinator.handleKeyEquivalent 一致（那边先处理，这里只是显示）；
 /// 浮窗快捷键不再塞进按钮 help。清空的确认框挂在根视图上（历史 ⌘K 也开它）
 private struct MoreMenu: View {
   @Bindable var coordinator: TranslateCoordinator
   @AppStorage(Prefs.translateCopyToTranslate) private var copyToTranslate = false
+  @AppStorage(Prefs.translateScreenshotOverlay) private var screenshotOverlay = false
   @Environment(Island.self) private var island: Island?
 
   var body: some View {
@@ -659,6 +672,8 @@ private struct MoreMenu: View {
       Text("共 \(counts.total) 条 · 收藏 \(counts.favorites)")
       Divider()
       Toggle("复制即译", isOn: $copyToTranslate)
+      // 和 设置 › 翻译「截图翻译：在浮窗里看 / 盖回原图」是同一个偏好（可发现性 H1）
+      Toggle("截图翻译盖回原图", isOn: $screenshotOverlay)
       Divider()
       Button("设置…") { coordinator.openSettings(nil) }
         .keyboardShortcut(",")

@@ -567,3 +567,24 @@ struct LauncherBatch5Tests {
     #expect(FileManager.default.fileExists(atPath: trashed.path))
   }
 }
+
+/// 启动器里的设置项那几行（2026-12-08 可发现性 S3）：和设置窗侧栏搜索同一套匹配，两个字起、最多 3 行，没添加的插件的不列
+struct LauncherSettingRowsTests {
+  @Test func rows() {
+    let all = Set(Feature.allCases)
+    let rows = LauncherModel.settingRows(for: "盖回", features: all)
+    #expect(
+      rows.first?.target == LauncherModel.settingPrefix + SettingsItem.translateOverlay.rawValue)
+    #expect(rows.first?.title == String(localized: SettingsItem.translateOverlay.info.title))
+    #expect(
+      rows.first?.subtitle == String(localized: "设置 › \(SettingsItem.translateOverlay.location)"))
+    #expect(LauncherModel.settingRows(for: "显示", features: all).count == 3)
+    #expect(LauncherModel.settingRows(for: "盖", features: all).isEmpty)
+    #expect(LauncherModel.settingRows(for: "  ", features: all).isEmpty)
+    // 刘海岛插件没添加：它的设置不列（它有「添加…插件」那一行）；添加了就列
+    #expect(LauncherModel.settingRows(for: "整点报时", features: []).isEmpty)
+    #expect(
+      LauncherModel.settingRows(for: "整点报时", features: [.island]).first?.target
+        == LauncherModel.settingPrefix + SettingsItem.islandHourlyChime.rawValue)
+  }
+}

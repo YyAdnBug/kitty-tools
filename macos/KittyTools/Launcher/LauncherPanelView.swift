@@ -868,6 +868,11 @@ extension LauncherItem {
     Feature(rawValue: String(target.dropFirst(LauncherModel.pluginPrefix.count)))?.page
   }
 
+  /// 设置项那一行在哪一页（色块、符号取它的，同设置窗侧栏的搜索结果；可发现性 S3）
+  fileprivate var settingPage: SettingsPage? {
+    SettingsItem(rawValue: String(target.dropFirst(LauncherModel.settingPrefix.count)))?.page
+  }
+
   /// 行里种类色块的符号：内置动作用它自己的
   fileprivate var tileSymbol: String {
     switch kind {
@@ -875,6 +880,8 @@ extension LauncherItem {
     case .prompt where target.hasPrefix("reminder-"): SettingsPage.reminders.symbol
     case .prompt where target.hasPrefix(LauncherModel.pluginPrefix):
       pluginPage?.symbol ?? "puzzlepiece.extension.fill"
+    case .prompt where target.hasPrefix(LauncherModel.settingPrefix):
+      settingPage?.symbol ?? "gearshape.fill"
     case .prompt where target.hasPrefix(LauncherModel.awakePrefix): SettingsPage.keepAwake.symbol
     case .calculation: "equal"
     case .path where contentType?.conforms(to: .volume) == true: "externaldrive.fill"
@@ -922,6 +929,8 @@ extension LauncherItem {
     case .prompt where target.hasPrefix("reminder-"): Style.Family.reminders
     case .prompt where target.hasPrefix(LauncherModel.pluginPrefix):
       pluginPage?.color ?? Style.Family.general
+    case .prompt where target.hasPrefix(LauncherModel.settingPrefix):
+      settingPage?.color ?? Style.Family.general
     case .prompt where target.hasPrefix(LauncherModel.awakePrefix): Style.Family.keepAwake
     case .system, .process, .ip, .script, .scriptResult: Style.Family.command
     case .prompt where target.hasPrefix("system-"): Style.Family.command
@@ -962,7 +971,9 @@ extension LauncherItem {
       String(localized: "launcher.kind.translate", defaultValue: "翻译", comment: "启动器行右侧的类型")
     case .prompt where target == "translate-fy":
       String(localized: "launcher.kind.translate", defaultValue: "翻译", comment: "启动器行右侧的类型")
-    case .url where isSettingsPane, .prompt where target == FileSearch.spotlightTarget:
+    // Kitty 自己的设置项（可发现性 S3）和系统设置的页同一个词
+    case .url where isSettingsPane, .prompt where target == FileSearch.spotlightTarget,
+      .prompt where target.hasPrefix(LauncherModel.settingPrefix):
       String(localized: "launcher.kind.settings", defaultValue: "设置", comment: "启动器行右侧的类型")
     case .url: String(localized: "launcher.kind.url", defaultValue: "网址", comment: "启动器行右侧的类型")
     case .prompt where LauncherModel.accessTargets.contains(target):

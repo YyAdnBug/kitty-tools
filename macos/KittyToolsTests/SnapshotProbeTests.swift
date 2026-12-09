@@ -937,6 +937,13 @@ struct SnapshotProbeTests {
         size: NSSize(width: 780, height: 600), dark: dark,
         to: "\(out)/settings-search-items\(dark ? "-dark" : "").png")
     }
+    // 可发现性 S1 S2（2026-12-08）：issue 里用户的说法搜得到那一行（#74「原图」、「菜单栏图标」按顺序认）
+    for query in ["原图", "菜单图标"] {
+      try snapshot(
+        SettingsRoot(navigation: navigation, page: pages, query: query) { AnyView(EmptyView()) },
+        size: NSSize(width: 780, height: 600), dark: false,
+        to: "\(out)/settings-search-words-\(query == "原图" ? "image" : "menubar").png")
+    }
     navigation.page = .clipboard
     navigation.highlighted = .clipboardPasteOnClick
     for dark in [false, true] {
@@ -4246,6 +4253,22 @@ struct SnapshotProbeTests {
           ]
         }
       ),
+      // 截图翻译来的（可发现性 H1）：原文那一排右边多一颗「盖回原图」
+      (
+        "translate-overlay-shot",
+        { c in
+          c.sourceText = "Settings"
+          c.detected = .en
+          c.target = .zhHans
+          c.translatedSource = c.sourceText
+          let pixel = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+          c.overlayShot = .init(image: pixel, frame: CGRect(x: 0, y: 0, width: 100, height: 40))
+          c.cards = [.init(service: zhipu, state: .done("设置"))]
+        }
+      ),
       (
         "translate-word",
         { c in
@@ -4798,6 +4821,8 @@ struct SnapshotProbeTests {
         ("launcher-cb", "cb 发票抬头"), ("launcher-hotkey", "截图"), ("launcher-fy", "fy hello"),
         // 内置动作里的「暂停记录剪贴板」（和菜单栏同一份：剪贴板家族色、副标题写开没开）
         ("launcher-builtins", "剪贴板"),
+        // 设置项那几行（可发现性 S3）：没有本地结果时排在网页搜索、在文件里搜后面
+        ("launcher-kitty-settings", "盖回"),
       ] {
         model.query = query
         await model.definitionLookup()

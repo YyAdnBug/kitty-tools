@@ -54,11 +54,12 @@ enum RegionSelector {
     case record(CGRect)
   }
 
-  /// 截图翻译 / 识字：在冻结帧上框选，松手返回裁好的图；取消返回 nil。hint 是屏幕上方的提示
-  static func select(_ shots: [ScreenCapture.Shot], hint: String) async -> CGImage? {
+  /// 截图翻译 / 识字：在冻结帧上框选，松手返回裁好的图和选区（截图翻译的浮窗「盖回原图」要钉回原处）；取消返回 nil。
+  /// hint 是屏幕上方的提示
+  static func select(_ shots: [ScreenCapture.Shot], hint: String) async -> Capture? {
     guard case .capture(let capture)? = await run(shots, SelectionSession(mode: .quick, hint: hint))
     else { return nil }
-    return capture.image
+    return capture
   }
 
   /// 截图：lastRegion 是上次截图的区域（全局坐标，D 键选中）；preselect 时一开始就选中它（⌥X 截上次区域）；
