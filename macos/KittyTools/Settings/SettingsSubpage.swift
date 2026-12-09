@@ -10,6 +10,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   case generalSync = "general.sync"
   case generalBackup = "general.backup"
   case generalMenuBar = "general.menuBar"
+  case generalExternal = "general.external"
   case screenshotHistory = "screenshot.history"
   case translateLookup = "translate.lookup"
   case translateHistory = "translate.history"
@@ -26,7 +27,8 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
 
   var page: SettingsPage {
     switch self {
-    case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar: .general
+    case .generalPermissions, .generalSync, .generalBackup, .generalMenuBar, .generalExternal:
+      .general
     case .screenshotHistory: .screenshot
     case .translateLookup, .translateHistory: .translate
     case .launcherScripts: .launcher
@@ -42,6 +44,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalSync: "同步"
     case .generalBackup: "备份与导出导入"
     case .generalMenuBar: "菜单栏"
+    case .generalExternal: "其他 App 发来的提示"
     case .screenshotHistory: "截图历史"
     case .translateLookup: "查词与朗读"
     case .translateHistory: "翻译历史"

@@ -3,7 +3,7 @@
 // MenuBarPage；2026-11-28 issue #60，菜单栏图标的两项从「高级…」挪过去）；
 // ② 语言（跟随系统 / 简体中文 / English，重新打开后生效；Shell/InterfaceLanguage.swift）、外观（三张缩略图）、强调色、登录时自动打开；
 // 「提示」：屏幕顶上冒出来的提示停多久、全屏时藏起来、截图录屏时不显示（产品体检 D4，2026-11-27 从刘海岛页的「高级…」挪来：
-// 提示是全 App 的，不随刘海岛插件，偏好键照旧是 island… 那三个）；
+// 提示是全 App 的，不随刘海岛插件，偏好键照旧是 island… 那三个），和「其他 App 发来的提示 ›」（issue #78，ExternalNoticesPage）；
 // ③ 权限 ›（辅助功能、屏幕录制、麦克风、15.4 起的剪贴板访问，同一种 PermissionRow；缺授权时这一组挪到最上面、行尾橙字）、
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
 // 「高级…」：呼出面板时挤压弹开、程序坞图标（只在 26 上）、数据目录。
@@ -26,6 +26,9 @@ struct GeneralTab: View {
   /// 「备份与导出导入 ›」行尾：每天自动备份开没开、这台 Mac 上那份没备成的原因（不注册默认值，初值 true 同 SettingsBackup.isEnabled）
   @AppStorage(Prefs.settingsBackupEnabled) private var backsUp = true
   @AppStorage(Prefs.settingsBackupProblem) private var backupProblem: String?
+  /// 「其他 App 发来的提示 ›」行尾（这台 Mac 自己的两个键，不注册默认值）
+  @AppStorage(Prefs.externalNotices) private var externalNotices = false
+  @AppStorage(Prefs.externalSources) private var externalSources: Data?
   /// 最近一份自动备份是什么时候写的（出现、设置窗重新当 key 时重读）
   @State private var latestBackup: Date?
   @AppStorage(Prefs.dockIconOnTahoe) private var dockIconOnTahoe = true
@@ -86,6 +89,7 @@ struct GeneralTab: View {
             }
           case .generalBackup?: transfer.map { GeneralBackupPage(transfer: $0) }
           case .generalMenuBar?: MenuBarPage(library: scripts)
+          case .generalExternal?: ExternalNoticesPage()
           default: EmptyView()
           }
         }
@@ -246,6 +250,13 @@ struct GeneralTab: View {
       .settingsAnchor(.generalHidesInFullScreen)
       Toggle("截图、录屏时藏起来", isOn: $hidesFromCapture)
         .settingsAnchor(.generalHidesFromCapture)
+      // 其他 App 发来的提示（issue #78）：推进一页，开关和来源名单在里面
+      SettingsPushRow(
+        title: SettingsSubpage.generalExternal.title, isNew: isNew(.generalExternal),
+        value: ExternalNoticesPage.value(isOn: externalNotices, sourcesData: externalSources)
+      ) {
+        navigation?.path = [SettingsSubpage.generalExternal.route]
+      }
     } header: {
       Text(Self.noticesLabel)
     }

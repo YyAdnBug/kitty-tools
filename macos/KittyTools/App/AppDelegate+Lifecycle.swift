@@ -330,6 +330,8 @@ extension AppDelegate {
     // 访达右键把 App 冷启动时交过来的动作：剪贴板历史、偏好都起来了再做（拷贝的路径才记得进历史）
     for url in pendingLinks { FinderLink.perform(url, island: island) }
     pendingLinks = []
+    // 冷启动时别的程序推来的提示（公开网址）：岛和偏好都起来了再过一遍
+    publicLinks.ready()
     // 闲下来以后在屏外预排启动器和剪贴板面板（P7）
     panelPrewarm.schedule()
   }
@@ -784,18 +786,25 @@ extension AppDelegate {
     }
   }
 
-  /// 访达右键的扩展把动作交过来（App 自己的网址，Info.plist 的 CFBundleURLTypes）。先看发送方是不是自家的访达扩展
-  /// （本团队签名；这一刻的苹果事件里带着发送方，冷启动时存起来的也是在这里核对过的）；别的网址、对不上凭证的都不做
+  /// 打开本 App 的网址。公开网址 kittytools://（Info.plist 的 CFBundleURLTypes 第二项，issue #78）交给 PublicLinks：
+  /// 谁都能打开，它自己认发送方、问一次。别的是访达右键的扩展把动作交过来（以 bundle id 命名的那个网址）：先看发送方是不是
+  /// 自家的访达扩展（本团队签名；这一刻的苹果事件里带着发送方，冷启动时存起来的也是在这里核对过的）；别的网址、对不上凭证的都不做
   func application(_ application: NSApplication, open urls: [URL]) {
-    guard FinderLink.fromOwnExtension(NSAppleEventManager.shared().currentAppleEvent) else {
+    let event = NSAppleEventManager.shared().currentAppleEvent
+    let (shared, finder) = urls.reduce(into: ([URL](), [URL]())) {
+      if $1.scheme?.lowercased() == PublicLinks.scheme { $0.0.append($1) } else { $0.1.append($1) }
+    }
+    if !shared.isEmpty { publicLinks.receive(shared, event: event) }
+    guard !finder.isEmpty else { return }
+    guard FinderLink.fromOwnExtension(event) else {
       Log.finder.notice("网址不是自家访达扩展发来的，没理")
       return
     }
     guard isRunning else {
-      pendingLinks += urls
+      pendingLinks += finder
       return
     }
-    for url in urls { FinderLink.perform(url, island: island) }
+    for url in finder { FinderLink.perform(url, island: island) }
   }
 
   /// 再打开一次本 App：点程序坞图标（设置窗等普通窗口开着时才有）、在访达或启动器里打开已经在运行的它。

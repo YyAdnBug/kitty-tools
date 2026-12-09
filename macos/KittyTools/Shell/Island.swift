@@ -31,11 +31,21 @@ import SwiftUI
     case progress
   }
 
-  /// 前导位置：按语气出符号（一律是语气色的圆底 + 上面的符号，见 hasPlate），或者取色的色块、截图的缩略图
+  /// 前导位置：按语气出符号（一律是语气色的圆底 + 上面的符号，见 hasPlate），或者取色的色块、截图的缩略图，
+  /// 或者别的程序推来的提示的来源（issue #78，PublicLinks）：那个 App 的图标，nil = 命令行（终端符号）；语气是图标角上的小圆点
   enum Leading: Equatable {
     case tone
     case color(NSColor)
     case thumbnail(NSImage)
+    case source(NSImage?)
+  }
+
+  /// 别的程序推来的提示是谁发的（PublicLinks 认出来的，不是网址里写的）：展开的卡片最下面一行「来自「X」」+「不再接收」
+  struct Origin: Equatable {
+    /// App 的名字；nil = 命令行
+    let name: String?
+    /// 认来源用的（不再接收时交回给 onMuteOrigin）
+    let key: String
   }
 
   struct Content: Equatable {
@@ -52,8 +62,13 @@ import SwiftUI
     /// 认这一条用的（多语言，2026-11-15）：进度、收起、缩进耳朵的编号按它找这一条（progress、dismiss(ifShowing:)），
     /// 不拿显示出来的字比——两句不同的中文可能译成同一句英文。key + 插进去的值都算
     var source: LocalizedStringResource
-    /// 挂着直到处理的那条（pin 换上来的，提醒）：按钮一开始就全露着，展开不重排（IslandView.pinnedCard）
+    /// 挂着直到处理的那条（pin 换上来的，提醒）：按钮一开始就全露着，展开不重排（IslandView.pinnedCard）。
+    /// 别的程序第一次推提示时问「允许 / 不允许」的那条也用这个排法（PublicLinks），但它照常到点收
     var isPinned = false
+    /// 停多久（秒）：nil = 按语气算、再乘「提示停多久」；给了就是这么久（别的程序推来的 duration、问允许的那条）
+    var dwell: Double?
+    /// 别的程序推来的：谁发的（卡片最下面那一行）
+    var origin: Origin?
 
     /// 标题、说明是能本地化的字（调用处的字面量会被抽进目录）；用户的数据（歌名、文件名）传 "\(x)"
     init(
@@ -414,6 +429,8 @@ import SwiftUI
   @ObservationIgnored private var backdrop: IslandBackdrop?
   /// 语气变了（nil = 收起）：菜单栏图标据此呼吸 / 弹一下（StatusItem.reflect）
   @ObservationIgnored var onToneChange: ((Tone?) -> Void)?
+  /// 别的程序推来的提示上点了「不再接收」：交回来源的 key（PublicLinks 记成不允许）
+  @ObservationIgnored var onMuteOrigin: ((String) -> Void)?
 
   /// 刘海屏：从刘海长出下巴；其它屏：菜单栏下方的胶囊
   enum Geometry: Equatable {
@@ -493,6 +510,8 @@ import SwiftUI
 
   /// 下巴 / 胶囊高度
   static let chin: CGFloat = 36
+  /// 刘海屏上岛开着（提示、卡片）时至少比刘海宽多少
+  static let openExtra: CGFloat = 64
   static let maxWidth: CGFloat = 460
 
   /// 收着那一行的标题、详情最宽多少（纯函数，多语言第 9 批）：整行（左右各 18、前导 26、间距 10、进度条、露出来的按钮——
@@ -580,12 +599,17 @@ import SwiftUI
     tone: Tone = .success, symbol: String? = nil,
     leading: Leading = .tone, fraction: Double? = nil, actions: [Action] = []
   ) {
-    let next = Content(
-      title: title, detail: detail, tone: tone, symbol: symbol ?? Self.symbol(for: tone),
-      leading: leading, fraction: fraction)
+    show(
+      Content(
+        title: title, detail: detail, tone: tone, symbol: symbol ?? Self.symbol(for: tone),
+        leading: leading, fraction: fraction), actions: actions)
+  }
+
+  /// 换上一条已经拼好的内容（要设 dwell、origin、isPinned 这些时；PublicLinks）
+  func show(_ next: Content, actions: [Action] = []) {
     // 不是进行中的 = 结果来了：缩进耳朵的进行中跟着收（同原来「进行中挂着，直到下一条替换它」）
     // ponytail: 分不出这一条是不是它的结果，中途来一条不相干的提示也会把它收掉（和原来一样）；要分就给进行中配一个编号
-    if tone != .progress {
+    if next.tone != .progress {
       endProgress()
       remember(next, actions: actions)
     }
@@ -599,8 +623,16 @@ import SwiftUI
     apply(next, actions: actions)
   }
 
-  /// 记进最近的提示（那一张里列），按钮只留打开类的
-  private func remember(_ content: Content, actions: [Action]) {
+  /// 别的程序推来的提示要不要先等等（PublicLinks）：自家正在进行的（岛上的、缩进耳朵的）、带按钮等你点的（撤销、重试……）、
+  /// 挂着的提醒、那一张开着——外来的换上来会把它们收掉（进行中跟着结束、按钮没了）。这时外来的排着，空了再出
+  var holdsOutside: Bool {
+    if isBoardOpen || activities.contains(where: { $0.kind == .progress }) { return true }
+    guard let content, content.origin == nil else { return false }
+    return content.tone == .progress || !actions.isEmpty || content.isPinned
+  }
+
+  /// 记进最近的提示（那一张里列），按钮只留打开类的。专注模式开着时别的程序推来的只记、不弹（PublicLinks）
+  func remember(_ content: Content, actions: [Action]) {
     history.insert(Record(content: content, actions: actions.filter(\.opens), at: .now), at: 0)
     // 鼠标正在那一张上：列表整体往下挪了一行，这一下的点击不算（同 B6）
     if isBoardOpen, isHovered { changedAt = .now }
@@ -670,7 +702,7 @@ import SwiftUI
     }
     let base = Self.dwell(
       tone: next.tone, hasDetail: next.detail != nil, hasActions: !actions.isEmpty)
-    let seconds = next.tone == .progress ? base : base * dwellScale
+    let seconds = next.dwell ?? (next.tone == .progress ? base : base * dwellScale)
     if isHovered {
       remaining = .seconds(seconds)
     } else {
@@ -853,6 +885,13 @@ import SwiftUI
     pinned = nil
     dismiss()
     closing.onClose()
+  }
+
+  /// 卡片最下面的「不再接收」：这个来源以后发来的都不显示（设置里能改回来），这一条收起
+  func muteOrigin() {
+    guard isSettled, let origin = content?.origin else { return }
+    dismiss()
+    onMuteOrigin?(origin.key)
   }
 
   /// 双指在岛上往上滑：同 ×（挂着的那条也算处理了），只是不等「刚换过」那 0.3 s
@@ -1539,7 +1578,7 @@ import SwiftUI
   /// 几段字连成一句时的分隔（播报、读屏的标签）：中文「，」、英文「, 」
   static var comma: String { String(localized: "list.separator", defaultValue: "，") }
 
-  private static func symbol(for tone: Tone) -> String {
+  static func symbol(for tone: Tone) -> String {
     switch tone {
     case .success: "checkmark.circle.fill"
     case .info: "info.circle.fill"
