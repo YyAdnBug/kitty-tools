@@ -133,6 +133,16 @@ struct NotifyLinkTests {
     #expect(!PublicLinks.isTeamID("abc"))
   }
 
+  /// 审计令牌里取进程号（第 6 个字）；长度不对是 nil；自己这个进程没退出
+  @Test func auditTokenPid() {
+    var token = audit_token_t()
+    token.val.5 = UInt32(getpid())
+    let data = withUnsafeBytes(of: token) { Data($0) }
+    #expect(PublicLinks.pid(auditToken: data) == getpid())
+    #expect(!PublicLinks.hasExited(auditToken: data))
+    #expect(PublicLinks.pid(auditToken: Data([1, 2, 3])) == nil)
+  }
+
   /// 认来源：路径里最外层的 .app；不在 .app 里的（/usr/bin/open、脚本）是命令行
   @Test func senderIsTheOutermostApp() {
     #expect(

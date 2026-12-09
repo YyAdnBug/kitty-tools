@@ -4,7 +4,7 @@
 // （设置 › 通用 › 其他 App 发来的提示，ExternalNoticesPage）。访达扩展用的那个以 bundle id 命名的网址不走这里（FinderLink，只认自家签名）。
 // 一层层挡：
 // - 发送方从苹果事件的审计令牌认（同 FinderLink.fromOwnExtension 的读法）：签名里最外层的 .app 是哪个；不在 .app 里的（终端里
-//   open、脚本、AI 工具的钩子）都算「命令行」一个来源。团队只认证书链到 Apple、叶子证书 OU 对得上的（verifiedTeam：自签、临时签名
+//   open、脚本、AI 工具的钩子）都算「命令行」一个来源；发完就退出、查不到签名的（/usr/bin/open 一般等不到）也算「命令行」。团队只认证书链到 Apple、叶子证书 OU 对得上的（verifiedTeam：自签、临时签名
 //   里能随便写一个团队），这样的按「团队 + bundle id」记，别的按「bundle id + 位置」（同 #59 D4）。认不出的、本 App 自己的不理。
 //   挡不住、也不打算挡的：本机已经在跑的程序（它能自己起 /usr/bin/open 算成「命令行」，本来也能在屏幕上画任何东西）；会把点到的
 //   链接交给 /usr/bin/open 的终端、脚本，点开别人给的链接也算「命令行」。这一层挡的是网页和别的 App 里的链接。
@@ -106,6 +106,10 @@ import Security
     guard
       let token = event?.attributeDescriptor(forKeyword: AEKeyword(keySenderAuditTokenAttr))?.data,
       let sender = Self.sender(auditToken: token)
+        // 发完就退出的（终端里的 /usr/bin/open、osascript：等不到这里查签名就没了，2026-12-09 真机实测）：同不在 .app 里的，
+        // 算「命令行」。发网址的 App、浏览器这时都还开着，走不到这一条
+        ?? (Self.hasExited(auditToken: token)
+          ? Sender(key: Self.cliKey, name: nil, app: nil, bundleID: nil) : nil)
     else {
       Log.links.notice("认不出是谁打开的网址，没理")
       return
@@ -426,6 +430,19 @@ import Security
         path: appPath),
       name: NotifyLink.clean(AppCatalog.systemName(path: appPath), limit: 40, keepsLines: false),
       app: app, bundleID: bundleID)
+  }
+
+  /// 审计令牌里的进程号（audit_token_t 的第 6 个字；纯函数）
+  nonisolated static func pid(auditToken: Data) -> pid_t? {
+    guard auditToken.count == MemoryLayout<audit_token_t>.size else { return nil }
+    let token = auditToken.withUnsafeBytes { $0.loadUnaligned(as: audit_token_t.self) }
+    return pid_t(bitPattern: token.val.5)
+  }
+
+  /// 发网址的那个进程已经退出了（查不到签名的原因是它没了，不是别的）
+  nonisolated static func hasExited(auditToken: Data) -> Bool {
+    guard let pid = pid(auditToken: auditToken), pid > 0 else { return false }
+    return kill(pid, 0) == -1 && errno == ESRCH
   }
 
   /// 签名里的团队：只有证书链到 Apple、叶子证书的 OU 就是这个团队时才算（同 FinderLink.signed；自签、临时签名里能随便写一个）
