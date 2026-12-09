@@ -15,3 +15,4 @@ description: 程序坞预览（第九族）的行为红线速查：私有接口�
 - 功能开关默认关；空闲回收时收着的面板整块放掉。
 - 单测只测纯函数；探针 `TEST_RUNNER_KITTY_DOCK_PROBE=1`（内存那项在屏幕右上角放一块几乎透明的面板约两秒）；截图自检 `SnapshotProbeTests.dockPreview()`；不切 / 关窗口、不挪鼠标。
 - ⌘Tab 时（`SwitcherWatcher`）：系统切换器照旧、只读它的选中（`AXProcessSwitcherList`），只在按着 ⌘ 时找；切换器开着时不按鼠标位置收，点一张先发 Esc 收起系统切换器。
+- 点图标隐藏前台 App（`DockClick`，issue #75，默认关）：全局鼠标监听**只听不吞**、松开后 0.15 秒再藏，恢复交给程序坞；只做隐藏；双击、按住、全屏、访达、Kitty 自己照系统原样。

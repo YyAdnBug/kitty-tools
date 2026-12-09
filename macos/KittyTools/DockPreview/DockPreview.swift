@@ -23,6 +23,7 @@
 // ⌘Tab（2026-11-06 拍板 C1–C5）：系统的切换器照旧，SwitcherWatcher 报它选中了哪个 App，停稳 switchDelay 就在切换器上方
 // 弹同一块面板（对着那一排居中、底边在它上面 12 点）；切换器开着时不看鼠标在哪，松开 ⌘ / Esc（切换器收起）就收。
 // 点一张：先给系统切换器发一个 Esc 取消它，再切到那扇窗口。不受「停多久再弹出」那一档影响。
+// 点前台 App 的图标就隐藏它（issue #75，设置里默认关）：DockClick，只认点击、不碰面板。
 // ponytail: 换一次还是在主线程同步列一次窗口（中位约 20 ms、最长约 50 ms，PLAN §10）；缩略图一扇扇串行截（一扇约
 // 15 ms，二十扇约 0.3 s，先显示上次的图；2 秒内截过的不再截，WindowShots.fresh）。停稳了换还嫌顿，再把列窗口挪到
 // 截图那样的后台、截图开两三路并发。
@@ -42,6 +43,8 @@ import SwiftUI
   private var fromSwitcher = false
   private let lister = DockWindows()
   private let shots = WindowShots()
+  /// 点前台 App 的图标就隐藏它（issue #75，设置里打开才听）
+  private let click = DockClick()
   /// 探针在屏上量面板时直接填它（DockPreviewProbeTests/memory()）
   let model = DockPreviewModel()
   private var panel: NSPanel?
@@ -107,6 +110,8 @@ import SwiftUI
       Permissions.grant(.screenRecording)
       hide(animated: true)
     }
+    click.hovered = { [unowned self] in watcher.current }
+    click.app = { [unowned self] in runningApp(at: $0) }
   }
 
   /// 起：挂上程序坞。没有辅助功能授权时这一下挂不上，之后程序坞那边每 5 秒体检时接着试（授权了就挂上）
@@ -116,12 +121,14 @@ import SwiftUI
     watcher.start()
     switcher.onChange = { [unowned self] in switcherChanged($0) }
     switcher.start()
+    click.start()
   }
 
   /// 停：摘掉程序坞、收起，缩略图缓存和面板跟着还（关掉功能 = 占着的都放掉；R10：原来面板留到退出）
   func stop() {
     watcher.stop()
     switcher.stop()
+    click.stop()
     hide(animated: false)
     reclaim()
   }

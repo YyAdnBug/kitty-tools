@@ -1,5 +1,6 @@
 // 程序坞预览（第九族）的纯函数：两张窗口表怎么并、编号怎么配、坐标换算、缩略图尺寸、全透明判断、缩略图缓存（新鲜的不再截）、
-// 「当 key」事件的字节；关掉功能时面板放掉（只建不显示）；停多久再弹出（2026-11-06）的档位和设置页的写法。
+// 「当 key」事件的字节；关掉功能时面板放掉（只建不显示）；停多久再弹出（2026-11-06）的档位和设置页的写法；
+// 点图标隐藏前台 App（issue #75）哪一下藏、哪一下照系统原样。
 
 import AppKit
 import ApplicationServices
@@ -527,5 +528,71 @@ struct DockPreviewTests {
     #expect(DockPreviewLayout.Edge(orientation: "right") == .right)
     #expect(DockPreviewLayout.Edge(orientation: "bottom") == .bottom)
     #expect(DockPreviewLayout.Edge(orientation: nil) == .bottom)
+  }
+
+  // MARK: 点图标隐藏前台 App（issue #75，DockClick）
+
+  @Test func clickHidesOnlyAPlainClickOnTheFrontAppWithWindows() {
+    func hides(
+      front: Bool = true, count: Int = 1, modifiers: NSEvent.ModifierFlags = [],
+      excluded: Bool = false, windows: Bool = true
+    ) -> Bool {
+      DockClick.hides(
+        wasFrontmost: front, clickCount: count, modifiers: modifiers, excluded: excluded,
+        showsWindow: { windows })
+    }
+    #expect(hides())
+    // 点之前不在前台 = 切过去（程序坞照旧）；双击的第二下：第一下刚把它切过来
+    #expect(!hides(front: false))
+    #expect(!hides(count: 2))
+    // ⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示：都照系统；大写锁定不算修饰键
+    #expect(!hides(modifiers: .option))
+    #expect(!hides(modifiers: .command))
+    #expect(!hides(modifiers: [.control]))
+    #expect(!hides(modifiers: [.shift]))
+    #expect(hides(modifiers: .capsLock))
+    // 屏上没有看得见的窗口（全最小化了、窗口在别的桌面、只剩桌面）：程序坞照旧还原 / 切过去 / 开新窗口
+    #expect(!hides(windows: false))
+    #expect(!hides(excluded: true))
+    // 前面的不成就不去查窗口（要问一次窗口服务器）
+    var asked = false
+    _ = DockClick.hides(
+      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false,
+      showsWindow: {
+        asked = true
+        return true
+      })
+    #expect(!asked)
+    #expect(Prefs.defaults[Prefs.dockPreviewClickHide] as? Bool == false)
+  }
+
+  @Test func clickCountsOnlyAQuickReleaseOnTheIcon() {
+    #expect(DockClick.counts(held: 0.1, moved: 0))
+    #expect(DockClick.counts(held: 0.1, moved: DockClick.dragLimit))
+    // 按住出菜单、按着挪了（拖图标）都不算
+    #expect(!DockClick.counts(held: DockClick.holdLimit, moved: 0))
+    #expect(!DockClick.counts(held: 0.1, moved: 20))
+    // 图标框四周各放宽一个图标：贴着屏幕底边、点在缝里都算；鼠标早离开程序坞（选中没清）不算
+    let icon = CGRect(x: 100, y: 4, width: 60, height: 60)
+    #expect(DockClick.onIcon(CGPoint(x: 130, y: 0), frame: icon))
+    #expect(DockClick.onIcon(CGPoint(x: 50, y: 30), frame: icon))
+    #expect(!DockClick.onIcon(CGPoint(x: 130, y: 200), frame: icon))
+    #expect(!DockClick.onIcon(CGPoint(x: 400, y: 30), frame: icon))
+    // 访达（隐藏会连桌面图标一起藏）、Kitty 自己不藏
+    #expect(DockClick.excluded(bundleID: "com.apple.finder", isSelf: false))
+    #expect(DockClick.excluded(bundleID: "com.example", isSelf: true))
+    #expect(!DockClick.excluded(bundleID: "com.apple.Safari", isSelf: false))
+  }
+
+  @Test func onScreenListCountsOnlyNormalWindows() {
+    // 在屏列表里第 0 层、看得见、不太小的才算；菜单栏那层、全透明的、小浮条不算
+    #expect(DockWindows.showsWindow([server(1, place: nil)]))
+    #expect(!DockWindows.showsWindow([]))
+    #expect(!DockWindows.showsWindow([server(1, layer: 25, place: nil)]))
+    #expect(!DockWindows.showsWindow([server(1, alpha: 0, place: nil)]))
+    #expect(
+      !DockWindows.showsWindow([
+        server(1, frame: CGRect(x: 0, y: 0, width: 300, height: 40), place: nil)
+      ]))
   }
 }

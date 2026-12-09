@@ -6070,6 +6070,23 @@
         }
       }
     },
+    "search.dockPreview.clickHide" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide,Collapse,Minimize,Taskbar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "隐藏,收起,最小化,任务栏"
+          }
+        }
+      }
+    },
     "search.dockPreview.cmdTab" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -42017,12 +42034,32 @@
         }
       }
     },
+    "点图标隐藏前台 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click icon to hide frontmost app"
+          }
+        }
+      }
+    },
     "点它打开「日历」；已经允许读取「日历」时，旁边还列今天的日程。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click it to open Calendar; with Calendar access, today’s events are listed beside it."
+          }
+        }
+      }
+    },
+    "点已经在前台的 App 的图标就把它藏起来，再点一下回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the Dock icon of the app you’re using to hide it; click again to bring it back"
           }
         }
       }
@@ -43655,12 +43692,12 @@
         }
       }
     },
-    "看着程序坞；鼠标停在图标上才截缩略图" : {
+    "看着程序坞；鼠标停在图标上才截缩略图；打开了「点图标隐藏前台 App」才看着鼠标点在哪个图标上" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches the Dock; takes thumbnails only when the pointer rests on an icon"
+            "value" : "Watches the Dock; takes thumbnails only when the pointer rests on an icon. With “Click icon to hide frontmost app” on, also checks which icon you click"
           }
         }
       }

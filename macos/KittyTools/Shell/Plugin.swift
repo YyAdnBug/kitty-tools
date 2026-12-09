@@ -203,7 +203,7 @@ extension Feature {
     case .reminders: "等着下一条提醒；一条都没有时什么都不跑"
     case .statusScreen: "没进入时什么都不跑"
     case .launchpad: "看着触控板捏合和触发角，装卸 App 时重扫一遍"
-    case .dockPreview: "看着程序坞；鼠标停在图标上才截缩略图"
+    case .dockPreview: "看着程序坞；鼠标停在图标上才截缩略图；打开了「点图标隐藏前台 App」才看着鼠标点在哪个图标上"
     case .finderMenu: "只在你右键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记"
     case .keepAwake: "开着时让系统别睡；没开时什么都不跑"
     case .bluetoothSnooze: "等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"

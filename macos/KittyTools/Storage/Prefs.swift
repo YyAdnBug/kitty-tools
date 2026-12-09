@@ -494,6 +494,9 @@ enum Prefs {
   nonisolated static let dockPreviewDelayChoices = [200, 400, 700, 1000]
   /// 程序坞预览：按 ⌘Tab 切换时也在切换器上方弹窗口预览（2026-11-06 拍板 C2，默认开；程序坞预览关着时不生效）
   nonisolated static let dockPreviewCmdTab = "dockPreviewCmdTab"
+  /// 程序坞预览：点已经在前台、屏上有窗口的 App 的程序坞图标就隐藏它，再点由程序坞显示回来（issue #75，2026-12-08，默认关；
+  /// DockPreview/DockClick.swift）
+  nonisolated static let dockPreviewClickHide = "dockPreviewClickHide"
 
   /// 睡眠关蓝牙（插件，2026-11-17）：只在合上盖子时关（默认开；关掉 = 每次睡眠都关）、醒来时重新打开睡前关掉的（默认开）。
   /// 跟着导出、同步
@@ -779,6 +782,7 @@ enum Prefs {
       launchpadCorner: LaunchpadCornerOption.off.rawValue,
       dockPreviewDelay: 400,
       dockPreviewCmdTab: true,
+      dockPreviewClickHide: false,
       bluetoothSnoozeLidOnly: true,
       bluetoothSnoozeReopen: true,
       smoothScrollStrength: 50,

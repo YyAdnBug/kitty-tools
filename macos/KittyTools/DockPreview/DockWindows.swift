@@ -5,6 +5,7 @@
 // 窗口编号靠私有的 _AXUIElementGetWindow；接口不在时按「标题 + 位置大小」去窗口服务器的表里配，配不上唯一一扇的不列。
 // 切：最小化的先还原、隐藏的 App 先显示，再按编号拿到最前（WindowServer.bringToFront，不成就 activate），最后让它当主窗口、抬到前面。
 // 关：按那扇窗口的关闭钮（别的桌面上的拿不到辅助功能对象，关不了，界面不给 ✕，拍板 C4）。
+// 点图标隐藏（issue #75，DockClick）：此刻在屏上有没有普通窗口（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App。
 // 读别的 App 的辅助功能：每个对象读之前先设 0.3 秒超时（卡住的 App 默认要等 6 秒；DockWatcher.value 里统一设），在主线程读。
 // ponytail: 在主线程列，实测中位约 20 ms、最长约 50 ms（PLAN §10）；碰上卡住的 App 每个属性最多等 0.3 秒，几扇窗口就是一两秒——
 // 真碰到了再改成第一次超时（.cannotComplete）就不往下读，或者整个挪出主线程（要先把 AXUIElement 的读法收进 @concurrent 的一类）。
@@ -128,13 +129,48 @@ struct DockWindow: Identifiable, Equatable {
     return AXUIElementPerformAction(press, kAXPressAction as CFString) == .success
   }
 
+  // MARK: 点图标隐藏（issue #75，DockClick）
+
+  /// 这个 App 此刻在屏上有没有看得见的普通窗口：窗口服务器的在屏列表（隐藏的、最小化的、别的桌面上的都不在里面），
+  /// 不碰辅助功能、不问在哪个桌面
+  static func showsWindow(pid: pid_t) -> Bool {
+    showsWindow(serverEntries(pid: pid, onScreen: true))
+  }
+
+  /// 在屏列表里有没有一扇普通窗口（第 0 层、不透明度不是 0、不太小）
+  static func showsWindow(_ entries: [ServerEntry]) -> Bool {
+    entries.contains { $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size) }
+  }
+
+  /// 隐藏整个 App（同 ⌘H）：辅助功能设 AXHidden，设不成退回 NSRunningApplication.hide
+  static func hide(_ app: NSRunningApplication) {
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    AXUIElementSetMessagingTimeout(element, DockWatcher.messagingTimeout)
+    if AXUIElementSetAttributeValue(element, kAXHiddenAttribute as CFString, kCFBooleanTrue)
+      != .success
+    {
+      app.hide()
+    }
+  }
+
+  /// App 当前那扇窗口是不是全屏（辅助功能的 AXFullScreen；读不到当不是）
+  static func isFullScreen(_ app: NSRunningApplication) -> Bool {
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    guard let window = DockWatcher.value(element, kAXFocusedWindowAttribute),
+      CFGetTypeID(window) == AXUIElementGetTypeID()
+    else { return false }
+    return DockWatcher.value(window as! AXUIElement, "AXFullScreen") as? Bool ?? false
+  }
+
   // MARK: 窗口服务器的全表
 
-  /// 窗口服务器全表里这个 App 的窗口（含别的桌面上的、最小化的、关掉却留着的）
-  private static func serverEntries(pid: pid_t) -> [ServerEntry] {
-    let info =
-      CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
-      as? [[String: Any]] ?? []
+  /// 窗口服务器全表里这个 App 的窗口（含别的桌面上的、最小化的、关掉却留着的）；onScreen 时只要此刻在屏上的
+  /// （不问在哪个桌面）
+  private static func serverEntries(pid: pid_t, onScreen: Bool = false) -> [ServerEntry] {
+    let options: CGWindowListOption =
+      onScreen
+      ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
+    let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
     return info.compactMap { window in
       guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
         let number = window[kCGWindowNumber as String] as? Int,
@@ -147,7 +183,7 @@ struct DockWindow: Identifiable, Equatable {
         id: id, title: window[kCGWindowName as String] as? String ?? "", layer: layer,
         alpha: window[kCGWindowAlpha as String] as? Double ?? 1, frame: frame,
         // 只有可能列进来的才问在哪个桌面（一扇约 0.02 ms）
-        place: layer == 0 ? WindowServer.place(of: id) : nil)
+        place: layer == 0 && !onScreen ? WindowServer.place(of: id) : nil)
     }
   }
 
