@@ -15,6 +15,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalAppearance = "general.appearance"
   case generalAccent = "general.accent"
   case generalSqueeze = "general.squeeze"
+  case generalHaptics = "general.haptics"
   case generalMenuBarIcon = "general.menuBarIcon"
   case generalIconStyle = "general.iconStyle"
   case generalHomeIcons = "general.homeIcons"
@@ -332,6 +333,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .general, "呼出面板时挤压弹开",
         LocalizedStringResource("search.general.squeeze", defaultValue: "挤压,弹开,动画,动效"),
         keys: [Prefs.panelSqueezeEntrance], place: .advanced)
+    case .generalHaptics:
+      Self.row(
+        .general, "触控板触感",
+        LocalizedStringResource("search.general.haptics", defaultValue: "触感,震动,吸附,对齐"),
+        keys: [Prefs.haptics], place: .advanced)
     case .generalMenuBarIcon:
       Self.row(
         .general, "在菜单栏显示图标",
