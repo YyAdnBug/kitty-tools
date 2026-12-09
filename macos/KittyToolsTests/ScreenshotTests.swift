@@ -553,6 +553,23 @@ struct ScreenshotTests {
     mover.stop()
   }
 
+  /// 钉图连续缩放经过 100% 卡一下（手感 G1）：跨过 1 就停在 1、打触感；卡着时多推不到 6% 一直是 1，过了从 1 接着走
+  /// 多出来的那截；往回推同样；本来就在 1 往外推、离 1 远的都不卡
+  @Test func pinZoomDetentsAtOriginalSize() {
+    let into = PinPanel.detented(0.95, by: 1.1, held: nil)
+    #expect(into.scale == 1 && into.held == 0 && into.caught)
+    let inside = PinPanel.detented(1, by: 1.03, held: into.held)
+    #expect(inside.scale == 1 && inside.held != nil && !inside.caught)
+    let out = PinPanel.detented(1, by: 1.05, held: inside.held)
+    #expect(out.held == nil && abs(out.scale - 1.03 * 1.05 / 1.06) < 0.0001)
+    let back = PinPanel.detented(1, by: 0.9, held: 0)
+    #expect(back.held == nil && abs(back.scale - 0.9 * 1.06) < 0.0001)
+    let fresh = PinPanel.detented(1, by: 1.2, held: nil)
+    #expect(fresh.scale == 1.2 && fresh.held == nil && !fresh.caught)
+    let far = PinPanel.detented(2, by: 1.1, held: nil)
+    #expect(abs(far.scale - 2.2) < 0.0001 && !far.caught)
+  }
+
   /// 角落缩略图横扫（手感 F2）：往右 1:1、往左越拉越沉不超过 50；手速按最近 80 ms 算、停住再松手是 0；
   /// 拖过 50 点、或过 16 点且手速到 500 点/秒算甩走，轻轻一碰不算
   @Test func shelfSwipe() {
