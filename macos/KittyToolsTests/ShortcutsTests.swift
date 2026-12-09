@@ -2,6 +2,7 @@
 // 速查表 sheet 的高度放得进设置窗、录制时拒绝各 App 通用的编辑键、默认键（输入翻译 ⌥T）、安全输入挡哪些组合（issue #27）。
 
 import Carbon.HIToolbox
+import Foundation
 import Testing
 
 @testable import KittyTools
@@ -131,6 +132,33 @@ struct ShortcutsTests {
       ])
     #expect(
       HotKeyCenter.secureInputFallbacks(for: [(id: 1, hotKey: key(kVK_Space, optionKey))]).isEmpty)
+  }
+
+  @Test func secureInputHolderNeedsMatchingSessionRecords() {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    func session(_ pid: Int32?, userID: UInt32 = 501, onConsole: Bool = true) -> [String: Any] {
+      var result: [String: Any] = [
+        "kCGSSessionUserIDKey": NSNumber(value: userID),
+        "kCGSSessionOnConsoleKey": NSNumber(value: onConsole),
+      ]
+      result["kCGSSessionSecureInputPID"] = pid.map { NSNumber(value: $0) }
+      return result
+    }
+
+    let lookup = Block.reportedHolderPID
+    let frontApp = session(1001)
+    let browser = session(2002)
+    let otherUser = session(2002, userID: 502)
+    let offConsole = session(2002, onConsole: false)
+    #expect(lookup(frontApp, [browser]) == nil)
+    #expect(lookup(browser, [browser]) == 2002)
+    #expect(lookup(frontApp, []) == nil)
+    #expect(lookup(session(nil), [browser]) == nil)
+    #expect(lookup(session(0), [session(0)]) == nil)
+    #expect(lookup(browser, [otherUser]) == nil)
+    #expect(lookup(browser, [offConsole]) == nil)
+    #expect(lookup(offConsole, [browser]) == nil)
+    #expect(lookup(browser, [otherUser, offConsole, browser]) == 2002)
   }
 
   /// 挂着「加 ⌃」时，一句话和悬停说明里写出那时按什么（最多列 4 个）；没挂时照旧

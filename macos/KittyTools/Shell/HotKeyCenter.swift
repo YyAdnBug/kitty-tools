@@ -22,6 +22,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import IOKit
 import OSLog
 import Observation
 import SwiftUI
@@ -969,21 +970,49 @@ enum HotKeyAction: String, CaseIterable {
     )
   }
 
-  /// 此刻挡着快捷键的安全输入（主界面底下那一行、菜单栏图标的小锁、菜单最上面那行）。holder / bundleID：开着它的 App
-  /// （会话字典里记的是负责的那个 App，2026-11-16 实测只在开着时才有这一项）；取不到 nil
+  /// 此刻挡着快捷键的安全输入（主界面底下那一行、菜单栏图标的小锁、菜单最上面那行）。
+  /// holder / bundleID：两份系统记录指向同一个 App 时显示，来源不明时为 nil。
   struct SecureInputBlock: Equatable {
     var holder: String?
     var bundleID: String? = nil
     /// 这时临时挂着的「加 ⌃」的组合（显示用，按快捷键页的先后；没开「输密码时加按 ⌃」时空）
     var fallbacks: [String] = []
 
-    /// 此刻开着安全输入的那个 App（不管挡没挡着快捷键；片段展开的设置页也用）；没开 nil
+    /// 此刻的安全输入状态（不管挡没挡着快捷键；片段展开的设置页也用）；没开 nil
     static func current() -> SecureInputBlock? {
       guard IsSecureEventInputEnabled() else { return nil }
       let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-      let app = ((session?["kCGSSessionSecureInputPID"] as? NSNumber)?.int32Value)
-        .flatMap { NSRunningApplication(processIdentifier: $0) }
+      let pid = reportedHolderPID(session: session, consoleUsers: readConsoleUsers())
+      let app = pid.flatMap { NSRunningApplication(processIdentifier: $0) }
       return SecureInputBlock(holder: app?.localizedName, bundleID: app?.bundleIdentifier)
+    }
+
+    /// 前台 App 和打开安全输入的 App 可能不同：会话字典曾报前台的 Kettu，而 IORegistry 报 Vivaldi。
+    /// 两份记录都可能不准；只有同一控制台用户的两个 PID 对得上才显示 App 名，取不到仍保留安全输入提示。
+    static func reportedHolderPID(
+      session: [String: Any]?, consoleUsers: [[String: Any]]
+    ) -> pid_t? {
+      let pidKey = "kCGSSessionSecureInputPID"
+      guard let session,
+        (session[kCGSessionOnConsoleKey] as? NSNumber)?.boolValue == true,
+        let userID = (session[kCGSessionUserIDKey] as? NSNumber)?.uint32Value,
+        let pid = (session[pidKey] as? NSNumber)?.int32Value, pid > 0
+      else { return nil }
+      let consoleUser = consoleUsers.first {
+        ($0[kCGSessionOnConsoleKey] as? NSNumber)?.boolValue == true
+          && ($0[kCGSessionUserIDKey] as? NSNumber)?.uint32Value == userID
+      }
+      guard (consoleUser?[pidKey] as? NSNumber)?.int32Value == pid else { return nil }
+      return pid
+    }
+
+    private static func readConsoleUsers() -> [[String: Any]] {
+      let root = IORegistryGetRootEntry(kIOMainPortDefault)
+      guard root != IO_OBJECT_NULL else { return [] }
+      defer { IOObjectRelease(root) }
+      let value = IORegistryEntryCreateCFProperty(
+        root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)
+      return value?.takeRetainedValue() as? [[String: Any]] ?? []
     }
 
     /// 「「Google Chrome」开着安全输入，⌥ 快捷键暂时不响应」；挂着「加 ⌃」的时候说「这时加按 ⌃」
