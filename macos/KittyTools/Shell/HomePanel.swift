@@ -601,11 +601,13 @@ enum Home {
 struct HomeView: View {
   let model: HomeModel
   @Namespace private var selection
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     VStack(spacing: 0) {
       if let detail = model.detail {
         HomeDetailView(model: model, kind: detail)
+          .transition(.opacity)
       } else {
         grid
         if model.sections.isEmpty && model.emptied { emptied }
@@ -614,6 +616,8 @@ struct HomeView: View {
         bar
       }
     }
+    // 格子 ↔ 端口 / IP 那一页：交叉淡变（2026-12-09 设置焕新 5b A3）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.detail)
     .background { HomeKeys(model: model) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("主界面")

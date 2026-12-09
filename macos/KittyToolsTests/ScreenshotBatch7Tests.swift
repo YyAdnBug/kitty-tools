@@ -42,7 +42,8 @@ struct ScreenshotBatch7Tests {
 
   // MARK: B40 长截图时钉图让开
 
-  // 和选区相交的钉图不接鼠标、淡到 0.3，不相交的不动；结束后回到用户选的透明度
+  // 和选区相交的钉图不接鼠标、淡到 0.3，不相交的不动；结束后回到用户选的透明度（2026-12-09 设置焕新 5b C11 起是淡过去的：
+  // 等淡完再看）
   @Test func pinsStepAsideForScrollCapture() throws {
     let board = PinBoard()
     board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 200, height: 100))
@@ -52,11 +53,13 @@ struct ScreenshotBatch7Tests {
     let (over, aside) = (board.panels[0], board.panels[1])
     over.opacity = 0.6
     board.suspend(covering: CGRect(x: -19950, y: -19950, width: 400, height: 300))
+    settle()
     #expect(over.ignoresMouseEvents)
     #expect(abs(over.alphaValue - 0.3) < 0.01)
     #expect(!aside.ignoresMouseEvents && !aside.isSuspended)
     #expect(abs(aside.alphaValue - 1) < 0.01)
     board.resume()
+    settle()
     #expect(!over.ignoresMouseEvents && !over.isSuspended)
     #expect(abs(over.alphaValue - 0.6) < 0.01)
   }

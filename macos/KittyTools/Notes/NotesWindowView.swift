@@ -41,6 +41,8 @@ struct NotesWindowView: View {
         .navigationTitle(HotKeyAction.noteAll.title)
       }
     }
+    // 便签墙 ↔ 列表：交叉淡变（2026-12-09 设置焕新 5b A4；不做形变）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.layout)
     .overlay(alignment: .bottom) {
       if model.isMarking {
         NotesBatchBar(model: model).padding(.bottom, 14)
@@ -98,6 +100,8 @@ struct NotesWindowView: View {
       list
       if model.scope == .trash, !model.list(.trash).isEmpty { trashBar(inset: 10) }
     }
+    // 列表 ↔ 空的样子交叉淡变（5b C9）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notes.isEmpty)
   }
 
   /// 系统分段「全部 N / 归档 N / 最近删除 N」（0 条不写数）：列表的左栏、便签墙顶上那一条同一个
@@ -175,7 +179,7 @@ struct NotesWindowView: View {
     let notes = model.notes
     let (selection, store) = (model.selection, model.store)
     if notes.isEmpty {
-      empty.padding(20)
+      empty.padding(20).transition(.opacity)
     } else {
       // 系统的多选：⌘点按 / ⇧点按 / ⌘A（X6，NotesWindowModel.setListSelection）
       let marked = model.isMarking ? Set(model.markedVisible) : []

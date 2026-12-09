@@ -74,7 +74,10 @@ struct TranslatePanelView: View {
       }
       .frame(maxHeight: .infinity)
       .animation(
-        Style.Motion.settle.animation(reduced: reduceMotion), value: coordinator.showsHistory)
+        Style.Motion.settle.animation(reduced: reduceMotion), value: coordinator.showsHistory
+      )
+      // 空白 / 提示 ↔ 卡片换的时候交叉淡变（2026-12-09 设置焕新 5b A1）；重新翻译时卡片的 id 不变、这个值不变，不动
+      .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: resultsPhase)
     }
     .padding(.bottom, coordinator.showsHistory ? 0 : 2)
     // 一次操作只重译一次（交换、撞同语言时两个值在同一次更新里一起改）
@@ -353,6 +356,7 @@ struct TranslatePanelView: View {
       if let note = directionNote {
         Text(note).font(.system(size: 11)).foregroundStyle(.secondary)
           .padding(.horizontal, 12)
+          .transition(.opacity)
       }
       HStack(spacing: 12) {
         Group {
@@ -434,6 +438,8 @@ struct TranslatePanelView: View {
     }
     .padding(.top, 8)
     .padding(.bottom, 8)
+    // 「检测到 X，仍按 Y 翻译」检测完才来：展开出来，不一下子把卡片往下推（5b C8）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: directionNote)
     .modifier(
       InputBox(
         isFocused: Self.showsSourceFocus(
@@ -461,6 +467,14 @@ struct TranslatePanelView: View {
   }
 
   // MARK: 结果
+
+  /// 结果区现在是哪一种（提示、没有服务、只能查词、空白、卡片）：换的时候交叉淡变
+  private var resultsPhase: Int {
+    if coordinator.notice != nil { return 0 }
+    if coordinator.services.enabled.isEmpty { return 1 }
+    if coordinator.cards.isEmpty { return coordinator.onlyDictionaries ? 2 : 3 }
+    return 4
+  }
 
   /// 提示 / 没有服务 / 还没翻译：共用的空状态（Shell/Style 的 EmptyState），四周留 20（标题长了折行时不贴边）。
   /// 去设置的两个按钮是主按钮（BrandButtonStyle）：这时面板里该点的就是它

@@ -56,6 +56,8 @@ struct NotesWall<Header: View, Empty: View, Footer: View>: View {
       }
       footer
     }
+    // 删掉最后一条、换到空的范围：墙 ↔ 空的样子交叉淡变（5b C9）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notes.isEmpty)
     .overlay { editorLayer }
     .onChange(of: model.expanded) { old, new in expandedChanged(from: old, to: new) }
     // 编辑卡开着的那条在别处被删了 / 归档了 / 放回了（屏幕边缘那叠、浮动便签里）：它不再是这个视图里选中的那条，收回

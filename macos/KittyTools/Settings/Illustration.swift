@@ -1,6 +1,7 @@
 // 设置里的探头猫插图（2026-12-09 设置焕新 A6）：和 App 图标是同一只，矢量资源由 macos/brand-icons.swift 出
 // （KittyEmpty / KittyStretch / KittyPeek），只放三处——整个列表空着时、引导最后一屏、关于页；不往行里、权限、同步状态上放。
-// 不垫底：卡片自己是完整的一张。空列表里正中一颗淡粉底粉字的按钮（用户 12-09 嫌实心粉突兀、放左下角更难看），列表下面的「+ −」藏起来。
+// 垫一块图标同款的粉色渐变圆底（12-09 先定了不垫底，在设置里看到后用户改口「还是带背景好看」）。空列表里正中一颗淡粉底粉字的
+// 按钮（用户 12-09 嫌实心粉突兀、放左下角更难看），列表下面的「+ −」藏起来。
 
 import SwiftUI
 
@@ -12,8 +13,8 @@ enum Illustration: String {
   /// 探头：就是图标那一只（关于页）
   case peek = "KittyPeek"
 
-  /// 取景框 888 × 820（brand-icons.swift 的 illustrationBox）
-  static let aspect: CGFloat = 888 / 820
+  /// 取景框 888 × 888，正方形（brand-icons.swift 的 illustrationBox）
+  static let aspect: CGFloat = 1
 
   /// 宽 width 的一张；装饰，读屏不读
   func image(width: CGFloat) -> some View {
@@ -33,7 +34,7 @@ struct EmptyIllustration<Action: View>: View {
 
   var body: some View {
     VStack(spacing: 6) {
-      Illustration.empty.image(width: 112)
+      Illustration.empty.image(width: 104)
         .padding(.bottom, 4)
       Text(plain: title).font(.system(size: 14, weight: .semibold))
       Text(plain: detail)

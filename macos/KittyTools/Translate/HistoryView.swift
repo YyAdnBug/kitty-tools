@@ -423,12 +423,19 @@ struct HistoryView: View {
         ) { list.favoritesOnly = true }
       }
       .padding(.horizontal, 12)
-      if entries.isEmpty {
-        emptyState(list)
-      } else {
-        listView(entries, list: list)
+      // 点「全部 / 收藏」换整张列表：交叉淡变（2026-12-09 设置焕新 5b A5；剪贴板的筛选是故意瞬时的——打字时快，
+      // 这里是点一下的胶囊）。整块按范围换身份，不让一行行各自挪
+      Group {
+        if entries.isEmpty {
+          emptyState(list)
+        } else {
+          listView(entries, list: list)
+        }
       }
+      .id(list.favoritesOnly)
+      .transition(.opacity)
     }
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: list.favoritesOnly)
     // ⌘K 从右下角弹出（同剪贴板 / 启动器的动作菜单）
     .overlay(alignment: .bottomTrailing) {
       if list.showsActions {

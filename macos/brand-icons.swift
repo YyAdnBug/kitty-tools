@@ -418,10 +418,12 @@ func dmgCanvasImage(scale: Int) -> CGImage {
 
 // MARK: 设置里的插图（三个姿势，矢量 PDF）
 // 2026-12-09 设置焕新 A6：整页空着时「空空的」、引导最后一屏「伸懒腰」、关于页「探头」。和图标是同一只（上面这些函数、同一份坐标），
-// 只换姿势；不垫底（用户 12-09「不要圆底好看一点」）：没有底板来裁卡片，卡片自己画完整——短一截（330）、四角都圆、
-// 加一圈淡粉描边，闪光用粉色（奶油色在浅色页面上看不见）。取景同拍板页的示意：x 68…956、y 150…970。
+// 只换姿势。垫一块图标同款的粉色渐变圆底（用户 12-09 先说「不要圆底好看一点」，在设置里看到后改口「还是带背景好看」）：
+// 卡片照图标画整张、下沿被圆底裁掉，闪光是奶油色。取景同拍板页的示意：正方形 x 68…956、y 128…1016。
 
-let illustrationBox = CGRect(x: 68, y: 150, width: 888, height: 820)
+let illustrationBox = CGRect(x: 68, y: 128, width: 888, height: 888)
+/// 圆底：中心、半径（和拍板页示意同一份）
+let illustrationBase = (center: point(512, 572), radius: CGFloat(440))
 
 enum Pose: String, CaseIterable {
   case empty = "KittyEmpty"
@@ -429,16 +431,21 @@ enum Pose: String, CaseIterable {
   case peek = "KittyPeek"
 }
 
-/// 完整的卡片：330 高、淡粉描边
-func illustrationCard(_ ctx: CGContext) {
-  let card = CGPath(
-    roundedRect: CGRect(x: 168, y: cardTop, width: 688, height: 330), cornerWidth: 60,
-    cornerHeight: 60, transform: nil)
-  ctx.setFillColor(cream)
-  ctx.setStrokeColor(hex(0xF1CFDA))
-  ctx.setLineWidth(6)
-  ctx.addPath(card)
-  ctx.drawPath(using: .fillStroke)
+/// 粉色渐变圆底（同图标的底：上 #FF86A9、过半 #FF4D7E、下 #E93A6D），之后画的都裁在圆里
+func illustrationBackdrop(_ ctx: CGContext) {
+  let (center, radius) = illustrationBase
+  let circle = CGPath(
+    ellipseIn: CGRect(
+      x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2),
+    transform: nil)
+  ctx.addPath(circle)
+  ctx.clip()
+  let gradient = CGGradient(
+    colorsSpace: sRGB, colors: [hex(0xFF86A9), hex(0xFF4D7E), hex(0xE93A6D)] as CFArray,
+    locations: [0, 0.55, 1])!
+  ctx.drawLinearGradient(
+    gradient, start: point(center.x, center.y - radius), end: point(center.x, center.y + radius),
+    options: [])
 }
 
 /// 空空的：卡片上一圈虚线框
@@ -477,14 +484,15 @@ func sparkle(_ ctx: CGContext, _ x: CGFloat, _ y: CGFloat, _ scale: CGFloat) {
   star.addCurve(to: point(0, 40), control1: point(12, 4), control2: point(4, 12))
   star.addCurve(to: point(-40, 0), control1: point(-4, 12), control2: point(-12, 4))
   star.addCurve(to: point(0, -40), control1: point(-12, -4), control2: point(-4, -12))
-  ctx.setFillColor(hex(0xFF7FA0))
+  ctx.setFillColor(cream)
   ctx.addPath(star)
   ctx.fillPath()
   ctx.restoreGState()
 }
 
-/// 叠放顺序同 kitten()：耳朵和头 → 腮红 → 眼睛 → 鼻子嘴 → 卡片 → 爪子
+/// 叠放顺序同 kitten()：圆底 → 耳朵和头 → 腮红 → 眼睛 → 鼻子嘴 → 卡片 → 爪子
 func illustration(_ pose: Pose, _ ctx: CGContext) {
+  illustrationBackdrop(ctx)
   earsAndHead(ctx, inner: true)
   blush(ctx)
   if pose == .stretch {
@@ -494,7 +502,7 @@ func illustration(_ pose: Pose, _ ctx: CGContext) {
     glints(ctx)
   }
   noseAndMouth(ctx)
-  illustrationCard(ctx)
+  clipCard(ctx)
   if pose == .empty { emptyFrame(ctx) } else { cardLines(ctx) }
   pawShadows(ctx)
   paws(ctx)
@@ -505,7 +513,7 @@ func illustration(_ pose: Pose, _ ctx: CGContext) {
   }
 }
 
-/// 一页 PDF：媒体框 = 取景框（888 × 820 pt），翻成 y 向下、原点挪到取景框左上
+/// 一页 PDF：媒体框 = 取景框（888 × 888 pt），翻成 y 向下、原点挪到取景框左上
 func illustrationPDF(_ pose: Pose) -> Data {
   let data = NSMutableData()
   var box = CGRect(origin: .zero, size: illustrationBox.size)

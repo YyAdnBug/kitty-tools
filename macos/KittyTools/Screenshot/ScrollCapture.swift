@@ -224,6 +224,20 @@ final class ScrollCapture {
     var next: Task<(image: CGImage, posted: CGFloat), any Error>?
     defer { next?.cancel() }
     while continuation != nil {
+      // 锁屏、熄屏、切走用户：不截不比（屏上是锁屏画面，截到的不是那个窗口；原来每秒 5 次照跑），自动滚动先停，
+      // 醒了接着（2026-12-09 设置焕新 5b E1）。不替用户收掉长截图
+      if !ScreenWake.shared.isAwake {
+        next?.cancel()
+        next = nil
+        let resumes = isAutoScrolling
+        stopAutoScroll()
+        while continuation != nil, !ScreenWake.shared.isAwake {
+          try? await Task.sleep(for: .milliseconds(500))
+        }
+        guard continuation != nil else { return }
+        if resumes { toggleAutoScroll() }
+        continue
+      }
       do {
         let shot = try await (next ?? capture()).value
         next = nil

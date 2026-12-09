@@ -459,13 +459,15 @@ private struct NewGroupDialog: View {
         }
         return true
       }
-      if let error { DialogError(text: error) }
+      if let error { DialogError(text: error).transition(.opacity) }
       HStack {
         Spacer()
         Button("取消", action: onCancel)
         Button("创建", action: create).buttonStyle(BrandButtonStyle())
       }
     }
+    // 出错那一行冒出来、表单跟着长高（2026-12-09 设置焕新 5b C6）
+    .animation(Style.Motion.pop.animation(), value: error)
   }
 
   private func create() {
@@ -526,7 +528,7 @@ private struct ManageGroupsDialog: View {
         }
       }
       GroupNameField(text: $newName, placeholder: "新建收藏夹", onCommand: newFieldCommand)
-      if let error { DialogError(text: error) }
+      if let error { DialogError(text: error).transition(.opacity) }
       HStack {
         HStack(spacing: 12) {
           KeyHint("选择", "↑↓")
@@ -540,6 +542,7 @@ private struct ManageGroupsDialog: View {
         Button("完成", action: onClose).buttonStyle(BrandButtonStyle())
       }
     }
+    .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: error)
     .onAppear { selection = groups.first?.id }
   }
 
@@ -727,7 +730,11 @@ private struct ManageGroupsDialog: View {
   }
 
   private func create() {
-    if let group = model.store.createGroup(named: newName) {
+    // 新建、删除一行：展开 / 收起，列表高度跟着走（5b C5；拖动排序本来就有 snap）
+    let created = withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) {
+      model.store.createGroup(named: newName)
+    }
+    if let group = created {
       newName = ""
       selection = group.id
       error = nil
@@ -747,7 +754,7 @@ private struct ManageGroupsDialog: View {
   private func delete(_ group: ClipGroup) {
     guard let index = groups.firstIndex(of: group) else { return }
     if renaming == group.id { renaming = nil }
-    model.deleteGroup(group)
+    withAnimation(Style.Motion.settle.animation(reduced: reduceMotion)) { model.deleteGroup(group) }
     let rest = groups
     selection = rest.isEmpty ? nil : rest[min(index, rest.count - 1)].id
   }

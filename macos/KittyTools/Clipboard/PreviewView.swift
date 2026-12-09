@@ -454,17 +454,19 @@ private struct LinkHero: View {
 /// 取预览时头图区的扫光（ambient：1.3 s 一趟，只在取的时候挂着）；减弱动态效果时是一层静止的淡白
 private struct SweepHighlight: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// 面板收起、被挡住时不扫（2026-12-09 设置焕新 5b E6）
+  @State private var visible = true
 
   var body: some View {
     if reduceMotion {
       Color.white.opacity(0.14).allowsHitTesting(false).accessibilityLabel("正在读取网页")
     } else {
-      sweep
+      sweep.background(WindowVisibility(visible: $visible))
     }
   }
 
   private var sweep: some View {
-    TimelineView(.animation) { context in
+    TimelineView(.animation(paused: !visible)) { context in
       let phase =
         context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.3) / 1.3
       LinearGradient(

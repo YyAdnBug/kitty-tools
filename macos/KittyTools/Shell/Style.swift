@@ -202,6 +202,8 @@ enum Style {
     static let quick = 0.12
     /// 截图框选：遮罩淡进来
     static let shadeIn = 0.15
+    /// 图上整块换掉时的交叉淡变（截图翻译盖回译文、看原文；同 Curve.crossfade）
+    static let crossfade = 0.18
     /// 钉图关掉：缩一点、淡掉
     static let pinClose = 0.16
     /// 晾衣绳收走：和滑回去的位移同时跑（淡得太快就看不见它滑上去了）

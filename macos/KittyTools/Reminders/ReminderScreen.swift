@@ -47,6 +47,20 @@ import SwiftUI
   private var countdownStart = ContinuousClock.now
   private var guardTask: Task<Void, Never>?
   private var framesTask: Task<Void, Never>?
+  /// 锁屏、熄屏时表情停在静止画面（挂一整夜也没人看；2026-12-09 设置焕新 5b E2），醒了重新解帧接着动；倒数照旧走
+  private lazy var wakeObserver = NotificationCenter.default.addObserver(
+    forName: ScreenWake.changed, object: nil, queue: .main
+  ) { [weak self] _ in
+    MainActor.assumeIsolated {
+      guard let self, let symbol = self.model.content?.symbol else { return }
+      if ScreenWake.shared.isAwake {
+        self.loadFrames(symbol)
+      } else {
+        self.framesTask?.cancel()
+        self.model.frames = nil
+      }
+    }
+  }
 
   /// 出现后多久之内的按键、点击不算（C7）
   static let settleTime: Duration = .seconds(1)
@@ -160,9 +174,10 @@ import SwiftUI
 
   /// 表情的帧在主线程外解（同状态屏）；减弱动态效果时只用静止画面
   private func loadFrames(_ symbol: String) {
+    _ = wakeObserver
     framesTask?.cancel()
     model.frames = nil
-    guard !symbol.isEmpty, !Style.reduceMotion else { return }
+    guard !symbol.isEmpty, !Style.reduceMotion, ScreenWake.shared.isAwake else { return }
     framesTask = Task { [weak self] in
       let frames = await StatusEmoji.load(symbol)
       guard !Task.isCancelled, let self, self.model.content?.symbol == symbol else { return }

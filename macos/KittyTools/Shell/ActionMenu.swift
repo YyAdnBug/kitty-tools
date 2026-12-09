@@ -153,6 +153,9 @@ struct ActionMenu: View {
     }
     .padding(.vertical, 5)
     .frame(width: Self.width)
+    // 进出子菜单（「移到收藏夹 ›」这类）：行交叉淡变、高度展开 / 收起（2026-12-09 设置焕新 5b A7）；在菜单里打字筛选
+    // 不进出子菜单，照旧瞬时
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: header != nil)
     .floatingSurface(RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)) {
       $0.background(
         .regularMaterial, in: .rect(cornerRadius: Style.Radius.card, style: .continuous)

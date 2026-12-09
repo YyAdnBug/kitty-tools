@@ -22,10 +22,26 @@ import SwiftUI
 
   /// 显示着（屏全没了的那一刻窗口是空的，屏回来时照样补上）
   private(set) var isShowing = false
+  /// 锁屏、熄屏时把边框收起（呼吸挂一整夜也没人看；2026-12-09 设置焕新 5b E2），醒了照现在的屏重新出来；提醒本身照旧在
+  private lazy var wakeObserver = NotificationCenter.default.addObserver(
+    forName: ScreenWake.changed, object: nil, queue: .main
+  ) { [weak self] _ in
+    MainActor.assumeIsolated {
+      guard let self, self.isShowing else { return }
+      if ScreenWake.shared.isAwake {
+        self.show()
+      } else {
+        for panel in self.panels { panel.orderOut(nil) }
+        self.panels = []
+      }
+    }
+  }
 
   /// 出来，或者按现在的屏重摆（已经在了也可以再调：挪到的地方不变就什么都不动）
   func show() {
     isShowing = true
+    _ = wakeObserver
+    guard ScreenWake.shared.isAwake else { return }
     let screens = NSScreen.screens.map(\.frame)
     let edges = Edge.allCases
     while panels.count > screens.count * edges.count { panels.removeLast().orderOut(nil) }

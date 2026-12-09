@@ -815,6 +815,9 @@ import Observation
     // 解锁就结束了，不用再排
     peekTimer?.invalidate()
     peekTimer = nil
+    // 每秒那一下（小字的时间、防残影挪位）也停：面板收掉了、看不见，解锁就退出（2026-12-09 设置焕新 5b E4）
+    tickTimer?.invalidate()
+    tickTimer = nil
     closePrompt()
     lastMouse = nil
     travelled = 0

@@ -5,6 +5,8 @@ import AppKit
 
 @Observable final class ScreenWake {
   static let shared = ScreenWake()
+  /// isAwake 变了（AppKit 那边自己管图层动画的用：提醒光圈、全屏提醒的表情、录制红点）
+  static let changed = Notification.Name("KittyScreenWakeChanged")
 
   private(set) var isAwake = true
 
@@ -44,6 +46,8 @@ import AppKit
 
   private func update() {
     let awake = !locked && !asleep && !away
-    if awake != isAwake { isAwake = awake }
+    guard awake != isAwake else { return }
+    isAwake = awake
+    NotificationCenter.default.post(name: Self.changed, object: self)
   }
 }
