@@ -7,6 +7,7 @@
 // 关：按那扇窗口的关闭钮（别的桌面上的拿不到辅助功能对象，关不了，界面不给 ✕，拍板 C4）。
 // 点图标收起（issue #75，DockClick）：此刻在屏上有几扇普通窗口、最前面那扇露没露着（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
 // 最小化当前桌面上看得见的那几扇和还原它们、收完把前台交给下一扇。
+// 程序坞右边最小化的那一格是哪扇窗口：按格子的标题在全表里找（minimizedCandidates，2026-12-09）。
 // 读别的 App 的辅助功能：每个对象读之前先设 0.3 秒超时（卡住的 App 默认要等 6 秒；DockWatcher.value 里统一设），在主线程读。
 // ponytail: 在主线程列，实测中位约 20 ms、最长约 50 ms（PLAN §10）；碰上卡住的 App 每个属性最多等 0.3 秒，几扇窗口就是一两秒——
 // 真碰到了再改成第一次超时（.cannotComplete）就不往下读，或者整个挪出主线程（要先把 AXUIElement 的读法收进 @concurrent 的一类）。
@@ -56,6 +57,9 @@ struct DockWindow: Identifiable, Equatable {
     var frame: CGRect
     /// nil = 不知道（查桌面的接口不在）
     var place: WindowServer.Place?
+    var pid: pid_t = 0
+    /// 正画在屏上（最小化的、别的桌面上的、App 被隐藏的都不在屏上）
+    var onScreen = false
   }
 
   /// 小于这个（点）的不算普通窗口
@@ -261,13 +265,22 @@ struct DockWindow: Identifiable, Equatable {
 
   // MARK: 窗口服务器的全表
 
-  /// 窗口服务器全表里这个 App 的窗口（含别的桌面上的、最小化的、关掉却留着的）
-  private static func serverEntries(pid: pid_t) -> [ServerEntry] {
+  /// 程序坞上最小化的窗口那一格是哪扇窗口的候选（2026-12-09）：格子只有标题和位置，没有指向 App 的属性；标题是那扇窗口在
+  /// 窗口服务器全表里的名字（不是辅助功能的标题：Chrome 那一格是「New Tab」，辅助功能里是「New Tab - Google Chrome」，本机探针）。
+  /// 没有屏幕录制授权时全表里的名字都是空的，配不上
+  static func minimizedCandidates(titled title: String) -> [ServerEntry] {
+    minimizedCandidates(title, in: serverEntries(pid: nil, titled: title))
+  }
+
+  /// 窗口服务器全表里的窗口（含别的桌面上的、最小化的、关掉却留着的）：pid 给了只要这个 App 的，titled 给了只要叫这个名字的
+  private static func serverEntries(pid: pid_t?, titled title: String? = nil) -> [ServerEntry] {
     let info =
       CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
       as? [[String: Any]] ?? []
     return info.compactMap { window in
-      guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
+      let owner = window[kCGWindowOwnerPID as String] as? Int32 ?? 0
+      let name = window[kCGWindowName as String] as? String ?? ""
+      guard pid.map({ $0 == owner }) ?? true, title.map({ $0 == name }) ?? true,
         let number = window[kCGWindowNumber as String] as? Int,
         let id = CGWindowID(exactly: number),
         let bounds = window[kCGWindowBounds as String] as? [String: Any],
@@ -275,10 +288,11 @@ struct DockWindow: Identifiable, Equatable {
       else { return nil }
       let layer = window[kCGWindowLayer as String] as? Int ?? 0
       return ServerEntry(
-        id: id, title: window[kCGWindowName as String] as? String ?? "", layer: layer,
+        id: id, title: name, layer: layer,
         alpha: window[kCGWindowAlpha as String] as? Double ?? 1, frame: frame,
         // 只有可能列进来的才问在哪个桌面（一扇约 0.02 ms）
-        place: layer == 0 ? WindowServer.place(of: id) : nil)
+        place: layer == 0 ? WindowServer.place(of: id) : nil, pid: owner,
+        onScreen: window[kCGWindowIsOnscreen as String] as? Bool ?? false)
     }
   }
 
@@ -344,6 +358,34 @@ struct DockWindow: Identifiable, Equatable {
       let right = $1.state == .minimized
       return left != right ? right : $0.id < $1.id
     }
+  }
+
+  /// 最小化的那一格的候选：名字和格子的标题一样、普通层级、不在屏上、在当前桌面（最小化的窗口问桌面答的是当前桌面，本机探针；
+  /// 别的桌面上的、关掉却还留着的不算），不太小。再由 minimizedWindow 挑出辅助功能里真是最小化的那一扇
+  static func minimizedCandidates(_ title: String, in server: [ServerEntry]) -> [ServerEntry] {
+    guard !title.isEmpty else { return [] }
+    return server.filter {
+      $0.title == title && $0.layer == 0 && !$0.onScreen
+        && ($0.place == .current || $0.place == nil) && isBigEnough($0.frame.size)
+    }
+  }
+
+  /// 候选里辅助功能列出来真是最小化的那一扇；不是正好一扇就 nil。只有一个候选时不列（调用方列那个 App 时本来就要核对）；
+  /// 几个候选时按 App 列：微信除了最小化的主窗口，全表里还有一扇同名、没上屏、辅助功能里没有的 280 × 380 小窗口（2026-12-09 本机）。
+  /// ponytail: 真最小化的同名几扇分不清是哪一格（同一个 App 最小化了两扇「New Tab」），这时不弹；要准得按程序坞里格子的先后
+  /// 对上最小化的先后（公开接口拿不到最小化的时刻）
+  static func minimizedWindow(
+    among candidates: [ServerEntry], minimized: (pid_t) -> Set<CGWindowID>
+  ) -> ServerEntry? {
+    guard candidates.count > 1 else { return candidates.first }
+    // 每个 App 只列一次
+    var listed: [pid_t: Set<CGWindowID>] = [:]
+    let hits = candidates.filter { candidate in
+      let ids = listed[candidate.pid] ?? minimized(candidate.pid)
+      listed[candidate.pid] = ids
+      return ids.contains(candidate.id)
+    }
+    return hits.count == 1 ? hits[0] : nil
   }
 
   /// 又扁又宽的条（工具栏、标签栏这类附属窗口的形状）

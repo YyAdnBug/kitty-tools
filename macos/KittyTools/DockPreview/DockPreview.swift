@@ -2,7 +2,9 @@
 // 鼠标停在程序坞的 App 图标上 0.4 秒（设置 › 程序坞预览能改成 0.2–1 秒），图标上方弹出它所有窗口的缩略图；弹着时换到别的图标、停稳 80 毫秒就换（面板滑过去、
 // 内容交叉淡变；0.3 秒内连着换的不淡变，直接换）；
 // 鼠标离开图标和面板 0.3 秒后收起（留时间从图标挪到面板上）；点程序坞图标、点别处立刻收（拍板 B1–B3）。
-// 点一张切到那扇窗口，点 ✕ 关掉那扇。没窗口的 App、不是 App 的图标不弹（B4）。启动台开着、状态屏、截图框选时不弹，
+// 点一张切到那扇窗口，点 ✕ 关掉那扇。没窗口的 App、不是 App 的图标不弹（B4）。停在程序坞右边最小化的窗口那一格上只弹那一扇
+// （2026-12-09 用户「只弹那一扇」：点了还原并切过去，✕ 不还原直接关；配不上唯一一扇的不弹，DockWindows.minimizedCandidates）。
+// 启动台开着、状态屏、截图框选时不弹，
 // 弹着时它们一来就收（D2）；切到别的桌面也收。
 // 收不收按鼠标在哪定：弹着时每 0.1 秒看一眼鼠标还在不在面板、图标和两者之间那道缝里（DockPreviewLayout.keepsOpen /
 // Linger），收着时不看。不用追踪区的进出：面板改尺寸会重建追踪区、淡出时进来的事件会丢，进出状态会卡住（评审 H1）；
@@ -68,8 +70,8 @@ import SwiftUI
   private var clickMonitors: [Any] = []
   /// 弹着时盯着切桌面（收着时不盯）
   private var spaceObserver: NSObjectProtocol?
-  /// 点了程序坞图标（或别处）收起之后，程序坞可能对着同一个图标再报一次选中：鼠标离开那个图标之前不再弹
-  private var dismissedURL: URL?
+  /// 点了程序坞图标（或别处）收起之后，程序坞可能对着同一个图标再报一次选中：鼠标离开那个图标之前不再弹（Item.identity）
+  private var dismissed: String?
   /// 图标的 URL → bundle id（路径经过符号链接时按它配进程；读一次 Info.plist 就记下）
   private var bundleIDs: [URL: String] = [:]
   /// App 的路径 → 包里的名字（⌘Tab 切换器按标题配 App 用；读一次 Info.plist 就记下）
@@ -156,13 +158,13 @@ import SwiftUI
     // 收着时为上一个图标备好的截图还没用上就换走了：别截了
     if shown == nil { capturing?.cancel() }
     guard let item else {
-      dismissedURL = nil
+      dismissed = nil
       return
     }
-    if item.bundleURL != dismissedURL { dismissedURL = nil }
-    // 按着鼠标（拖东西经过程序坞）不弹；没开着的 App 不弹
-    guard dismissedURL == nil, NSEvent.pressedMouseButtons == 0,
-      let target = runningApp(at: item.bundleURL)
+    if item.identity != dismissed { dismissed = nil }
+    // 按着鼠标（拖东西经过程序坞）不弹；没开着的 App 不弹（最小化的那一格到列窗口时才配是哪扇，路过的不配）
+    guard dismissed == nil, NSEvent.pressedMouseButtons == 0,
+      item.minimizedWindow || runningApp(at: item.bundleURL) != nil
     else { return }
     // 收着时停 0.4 秒（设置里能改）才弹；弹着时停稳 80 毫秒才换：快速划过去的图标一个都不列、不画
     pendingItem = item
@@ -183,10 +185,10 @@ import SwiftUI
         guard !Task.isCancelled, let self else { return }
         guard !clicked() else {
           self.pendingItem = nil
-          self.dismissedURL = item.bundleURL
+          self.dismissed = item.identity
           return
         }
-        prepared = self.prepare(target, at: item)
+        prepared = self.prepare(item)
         if let prepared, prepared.showsThumbnails { self.capture(prepared) }
         try? await Task.sleep(for: delay / 2)
       } else {
@@ -207,10 +209,10 @@ import SwiftUI
       self.pendingItem = nil
       if clicked() {
         if self.shown == nil { self.capturing?.cancel() }
-        self.dismissedURL = item.bundleURL
+        self.dismissed = item.identity
         return
       }
-      guard let prepared = opening ? prepared : self.prepare(target, at: item) else {
+      guard let prepared = opening ? prepared : self.prepare(item) else {
         return self.hide(animated: true)
       }
       self.present(prepared)
@@ -303,16 +305,37 @@ import SwiftUI
 
   // MARK: 弹出、换、收
 
+  /// 程序坞上停着的那一格：App 图标列它的全部窗口；最小化的窗口那一格只列那一扇（全表里叫这个名字的唯一一扇，
+  /// 列出来核对确实是最小化的），配不上就是 nil
+  private func prepare(_ item: DockWatcher.Item) -> Prepared? {
+    guard item.minimizedWindow else {
+      return runningApp(at: item.bundleURL).flatMap { prepare($0, at: item) }
+    }
+    let candidates = DockWindows.minimizedCandidates(titled: item.title)
+    guard
+      let window = DockWindows.minimizedWindow(
+        among: candidates,
+        minimized: { [lister] pid in
+          guard let app = NSRunningApplication(processIdentifier: pid) else { return [] }
+          return Set(lister.list(app).filter { $0.state == .minimized }.map(\.id))
+        }),
+      let target = NSRunningApplication(processIdentifier: window.pid)
+    else { return nil }
+    return prepare(target, at: item, only: window.id)
+  }
+
   /// 列窗口（主线程，中位约 20 ms）、排好。没窗口、找不到屏、别的功能占着屏幕时是 nil
-  /// edge：程序坞在哪一边（nil = 照系统设置读）；⌘Tab 切换器的面板一律按「在下面」摆
+  /// edge：程序坞在哪一边（nil = 照系统设置读）；⌘Tab 切换器的面板一律按「在下面」摆。only：只要这一扇、而且得是最小化的
   private func prepare(
-    _ target: NSRunningApplication, at item: DockWatcher.Item, edge: DockPreviewLayout.Edge? = nil
+    _ target: NSRunningApplication, at item: DockWatcher.Item, edge: DockPreviewLayout.Edge? = nil,
+    only: CGWindowID? = nil
   ) -> Prepared? {
     guard !isSuppressed() else { return nil }
     // 停稳了，放大、自动隐藏滑出的动画大多走完了：图标的位置重读一次
     var item = item
     if let frame = DockWatcher.currentFrame(of: item) { item.frame = frame }
-    let windows = lister.list(target)
+    var windows = lister.list(target)
+    if let only { windows = windows.filter { $0.id == only && $0.state == .minimized } }
     let screens = NSScreen.screens
     guard !windows.isEmpty,
       let index = DockPreviewLayout.screenIndex(for: item.frame, in: screens.map(\.frame))
@@ -343,7 +366,10 @@ import SwiftUI
     let (plan, frame, edge) = (prepared.plan, prepared.frame, prepared.edge)
     let listed = prepared.windows
     let showsThumbnails = prepared.showsThumbnails
-    let sameApp = shown?.app.processIdentifier == target.processIdentifier
+    // 同一格（同一个 App 图标、同一格最小化的窗口）才算没换：App 图标和它最小化的那一格之间换照样交叉淡变
+    let sameApp =
+      shown?.app.processIdentifier == target.processIdentifier
+      && shown?.item.identity == prepared.item.identity
     let panel = self.panel ?? makePanel()
     let switching = shown != nil && panel.isVisible
     shown = (target, prepared.item, prepared.screen)
@@ -550,7 +576,7 @@ import SwiftUI
   }
 
   private func clickedOutside() {
-    dismissedURL = shown?.item.bundleURL
+    dismissed = shown?.item.identity
     hide(animated: false)
   }
 
