@@ -160,6 +160,16 @@
         }
       }
     },
+    "%@ · 关着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Off"
+          }
+        }
+      }
+    },
     "%@ · 压缩包没能移到废纸篓" : {
       "localizations" : {
         "en" : {
@@ -514,6 +524,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ is off, so it isn’t synced for now; turn it on in Settings › General › Features to resume"
+          }
+        }
+      }
+    },
+    "%@同时在触控板上快速轻点两下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quickly tap the trackpad twice with %@ together"
+          }
+        }
+      }
+    },
+    "%@同时在触控板上轻点一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the trackpad once with %@ together"
+          }
+        }
+      }
+    },
+    "%@同时按在触控板上不动，约半秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest %@ on the trackpad without moving, for about half a second"
           }
         }
       }
@@ -3998,6 +4038,78 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "提示"
+          }
+        }
+      }
+    },
+    "gestureHint.bottomLeft" : {
+      "comment" : "读屏提示里：触控板的左下角",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左下角"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bottom-left corner"
+          }
+        }
+      }
+    },
+    "gestureHint.bottomRight" : {
+      "comment" : "读屏提示里：触控板的右下角",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "右下角"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bottom-right corner"
+          }
+        }
+      }
+    },
+    "gestureHint.topLeft" : {
+      "comment" : "读屏提示里：触控板的左上角",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左上角"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "top-left corner"
+          }
+        }
+      }
+    },
+    "gestureHint.topRight" : {
+      "comment" : "读屏提示里：触控板的右上角",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "右上角"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "top-right corner"
           }
         }
       }
@@ -11291,6 +11403,66 @@
         }
       }
     },
+    "一根手指在触控板%@的最边上快速轻点两下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quickly tap twice with one finger at the very edge of the trackpad’s %@"
+          }
+        }
+      }
+    },
+    "一根手指在触控板%@的最边上轻点一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap once with one finger at the very edge of the trackpad’s %@"
+          }
+        }
+      }
+    },
+    "一根手指落在触控板的上边上，顺着这条边左右滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put one finger down on the top edge of the trackpad and slide left or right along it"
+          }
+        }
+      }
+    },
+    "一根手指落在触控板的下边上，顺着这条边左右滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put one finger down on the bottom edge of the trackpad and slide left or right along it"
+          }
+        }
+      }
+    },
+    "一根手指落在触控板的右边上，顺着这条边上下滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put one finger down on the right edge of the trackpad and slide up or down along it"
+          }
+        }
+      }
+    },
+    "一根手指落在触控板的左边上，顺着这条边上下滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put one finger down on the left edge of the trackpad and slide up or down along it"
+          }
+        }
+      }
+    },
     "一根手指顺着触控板的边滑动调亮度、音量、切换 App、快进快退，滑着时指针停在原处" : {
       "localizations" : {
         "en" : {
@@ -11502,6 +11674,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Three-Finger Hold"
+          }
+        }
+      }
+    },
+    "三根手指" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "three fingers"
           }
         }
       }
@@ -11726,6 +11908,16 @@
         }
       }
     },
+    "上边往右滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Edge, Slide Right"
+          }
+        }
+      }
+    },
     "下一个" : {
       "localizations" : {
         "en" : {
@@ -11818,6 +12010,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bottom"
+          }
+        }
+      }
+    },
+    "下边往右滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bottom Edge, Slide Right"
           }
         }
       }
@@ -12594,6 +12796,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Five-Finger Hold"
+          }
+        }
+      }
+    },
+    "五根手指" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "five fingers"
           }
         }
       }
@@ -19390,6 +19602,16 @@
         }
       }
     },
+    "右边往上滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Edge, Slide Up"
+          }
+        }
+      }
+    },
     "右键 zip、7z、rar、tar.gz、iso、dmg 这类压缩包；带密码的 zip、dmg 会先问密码" : {
       "localizations" : {
         "en" : {
@@ -20550,6 +20772,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Four-Finger Hold"
+          }
+        }
+      }
+    },
+    "四根手指" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "four fingers"
           }
         }
       }
@@ -24134,6 +24366,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Left"
+          }
+        }
+      }
+    },
+    "左边往上滑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Edge, Slide Up"
           }
         }
       }
@@ -41710,6 +41952,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scroll to resize"
+          }
+        }
+      }
+    },
+    "演示一遍" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Demo"
           }
         }
       }

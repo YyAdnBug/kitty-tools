@@ -6201,9 +6201,11 @@ struct SnapshotProbeTests {
   }
 
   /// 设置 › 触控板手势页头下面的演示舞台（2026-12-09 拍板页 XLCHCdxqGgpdwTLaQzbaGZ）：静止帧和演到一半的几步摆成一列，浅 / 深：
-  /// 四指轻点 → 剪贴板历史（平时那一张）、三指轻点刚点下去（外扩一圈、还没出结果）、三指双击 → 锁定屏幕（静止，两圈）、
-  /// 五指长按环走到一半、五指长按 → 调度中心（满环）、五指轻点 → 静音、左上角轻点手指悬着（最角上那一块亮着）、
-  /// 右下角双击 → ⌘W（键帽）、四指双击没设。几秒，图以 trackpad-gestures-demo 开头：
+  /// 平时那一张（四指轻点 → 剪贴板历史，右下角「演示一遍」）、三指轻点刚点下去（外扩一圈、还没出结果）、三指双击 → 锁定屏幕
+  /// （静止，两圈）、五指长按环走到一半、五指长按 → 调度中心（满环）、五指轻点 → 静音、左上角轻点手指悬着（最角上那一块亮着）、
+  /// 右下角双击 → ⌘W（键帽）、四指双击没设；边缘：左边亮度滑到一半、右边音量（静止，带箭头）、上边切换 App 滑到一半、
+  /// 下边快进快退（静止）、介绍页的例子里右边关着。另出介绍页整页（舞台在最上面）。
+  /// 几秒，图以 trackpad-gestures-demo / trackpad-gestures-intro 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGesturesDemo()'。偏好读临时偏好域
   @Test(.enabled(if: directory != nil)) func trackpadGesturesDemo() throws {
     let out = try #require(Self.directory)
@@ -6217,32 +6219,69 @@ struct SnapshotProbeTests {
       "4.tap=action:clipboard\n3.tap=action:screenshot\n3.doubleTap=command:system:lock\n"
         + "5.tap=system:mute\n5.hold=system:missionControl\ntopLeft.tap=action:launcher\n"
         + "bottomRight.doubleTap=keys:13.256", forKey: Prefs.trackpadGestureBindings)
-    let frames: [(gesture: TrackpadGesture, frame: GestureDemoFrame)] = [
-      (TrackpadGesture(fingers: 4, kind: .tap), .still(.tap)),
+    prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.effectKey)
+    prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.effectKey)
+    prefs.set(EdgeEffect.switchApps.rawValue, forKey: FingerGesture.Edge.top.effectKey)
+    prefs.set(EdgeEffect.seek.rawValue, forKey: FingerGesture.Edge.bottom.effectKey)
+    func gesture(_ gesture: TrackpadGesture) -> GestureDemoScene { .gesture(gesture) }
+    let frames: [(scene: GestureDemoScene, frame: GestureDemoFrame, sample: Bool)] = [
       (
-        TrackpadGesture(fingers: 3, kind: .tap),
-        GestureDemoFrame(fingers: .down, hot: true, rings: [0.25])
+        gesture(.init(fingers: 3, kind: .tap)), .init(fingers: .down, hot: true, rings: [0.25]),
+        false
       ),
-      (TrackpadGesture(fingers: 3, kind: .doubleTap), .still(.doubleTap)),
-      (TrackpadGesture(fingers: 5, kind: .hold), GestureDemoFrame(fingers: .down, ring: 0.5)),
-      (TrackpadGesture(fingers: 5, kind: .hold), .still(.hold)),
-      (TrackpadGesture(fingers: 5, kind: .tap), .still(.tap)),
       (
-        TrackpadGesture(corner: .topLeft, kind: .tap),
-        GestureDemoFrame(fingers: .hovering, zone: true)
+        gesture(.init(fingers: 3, kind: .doubleTap)),
+        .still(gesture(.init(fingers: 3, kind: .doubleTap))), false
       ),
-      (TrackpadGesture(corner: .bottomRight, kind: .doubleTap), .still(.doubleTap)),
-      (TrackpadGesture(fingers: 4, kind: .doubleTap), .still(.doubleTap)),
+      (gesture(.init(fingers: 5, kind: .hold)), .init(fingers: .down, ring: 0.5), false),
+      (
+        gesture(.init(fingers: 5, kind: .hold)), .still(gesture(.init(fingers: 5, kind: .hold))),
+        false
+      ),
+      (
+        gesture(.init(fingers: 5, kind: .tap)), .still(gesture(.init(fingers: 5, kind: .tap))),
+        false
+      ),
+      (gesture(.init(corner: .topLeft, kind: .tap)), .init(fingers: .hovering, zone: true), false),
+      (
+        gesture(.init(corner: .bottomRight, kind: .doubleTap)),
+        .still(gesture(.init(corner: .bottomRight, kind: .doubleTap))), false
+      ),
+      (
+        gesture(.init(fingers: 4, kind: .doubleTap)),
+        .still(gesture(.init(fingers: 4, kind: .doubleTap))), false
+      ),
+      (.edge(.left), .init(fingers: .down, zone: true, slide: 0.4, steps: 2, result: true), false),
+      (.edge(.right), .still(.edge(.right)), false),
+      (.edge(.top), .init(fingers: .down, zone: true, slide: 0.6, steps: 3, result: true), false),
+      (.edge(.bottom), .still(.edge(.bottom)), false),
+      (.edge(.right), .still(.edge(.right)), true),
     ]
     for dark in [false, true] {
       try snapshot(
         VStack(spacing: 10) {
-          ForEach(frames.indices, id: \.self) { TrackpadGesturesDemo(staged: frames[$0]) }
+          // 没在演：平时那一张，右下角「演示一遍」
+          TrackpadGesturesDemo().environment(GestureDemoFocus())
+          ForEach(frames.indices, id: \.self) {
+            TrackpadGesturesDemo(
+              staged: (frames[$0].scene, frames[$0].frame), sample: frames[$0].sample)
+          }
         }
         .padding(20)
         .defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: CGFloat(frames.count) * 130 + 30), dark: dark,
+        size: NSSize(width: 640, height: CGFloat(frames.count + 1) * 130 + 30), dark: dark,
         to: "\(out)/trackpad-gestures-demo\(dark ? "-dark" : "").png")
+    }
+    // 介绍页（还没添加）：最上面一块同样的舞台，照例子演
+    prefs.set(false, forKey: Feature.trackpadGestures.prefsKey)
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack {
+          PluginIntroPage(plugin: .trackpadGestures, granted: { _ in false }, stillPreview: true)
+        }
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 600, height: 900), dark: dark,
+        to: "\(out)/trackpad-gestures-intro\(dark ? "-dark" : "").png")
     }
   }
 

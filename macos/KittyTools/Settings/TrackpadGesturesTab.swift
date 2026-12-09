@@ -10,7 +10,8 @@
 // 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
 // 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰），加切换 App 一排几个（不是切换 App 的边变灰）。
 // 最后「关于这个插件」。行为在 TrackpadGestures/。
-// 页头下面钉着一块演示舞台（2026-12-09，TrackpadGesturesDemo）：停在哪一行演哪一行，改了一行的动作演一遍。
+// 页头下面钉着一块演示舞台（2026-12-09，TrackpadGesturesDemo）：打开这一页先演一轮，停在哪一行演哪一行，改了一行的动作演一遍；
+// 每一行的选单带一句读屏提示，说这个手势怎么做。
 
 import SwiftUI
 
@@ -80,6 +81,7 @@ struct TrackpadGesturesTab: View {
       form
     }
     .environment(demo)
+    .onAppear { demo.tour() }
     .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
   }
 
@@ -161,6 +163,7 @@ struct TrackpadGesturesTab: View {
       case .top: topEdge = value.rawValue
       case .bottom: bottomEdge = value.rawValue
       }
+      demo.play(.edge(edge))
     }
   }
 
@@ -174,6 +177,8 @@ struct TrackpadGesturesTab: View {
         } label: {
           Text(plain: edge.title)
         }
+        .accessibilityHint(Text(GestureDemoScene.edge(edge).hint))
+        .gestureDemo(.edge(edge))
       }
       // 都关着时不去查授权
       if anyOn {
@@ -347,8 +352,9 @@ struct TrackpadGesturesTab: View {
       }
       .labelsHidden()
       .fixedSize()
+      .accessibilityHint(Text(GestureDemoScene.gesture(gesture).hint))
     }
-    .gestureDemo(gesture)
+    .gestureDemo(.gesture(gesture))
   }
 
   /// 在哪个 App 里做（他的 AppScope）：图标是限定的那个 App，没限定是一个空的 App 轮廓
@@ -473,7 +479,7 @@ struct TrackpadGesturesTab: View {
       if target == .keys(nil), case .keys = fresh[gesture] { return }
       fresh[gesture] = target
       text = fresh.text
-      demo.play(gesture)
+      demo.play(.gesture(gesture))
     }
   }
 }
