@@ -228,6 +228,16 @@
         }
       }
     },
+    "%@ · 还没设" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Not Set"
+          }
+        }
+      }
+    },
     "%@ · 这个文件夹" : {
       "localizations" : {
         "en" : {
@@ -280,6 +290,17 @@
           }
         }
       }
+    },
+    "%@ → %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ → %2$@"
+          }
+        }
+      },
+      "shouldTranslate" : false
     },
     "%@ 关掉" : {
       "localizations" : {

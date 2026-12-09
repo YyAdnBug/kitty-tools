@@ -218,6 +218,10 @@ enum Style {
     static let squeezeBack = Animation.easeIn(duration: 0.15)
     /// 没开挤压弹开时的普通出现
     static let squeezeOff = Animation.easeOut(duration: 0.2)
+    /// 触控板手势的演示：点下去那一圈往外散开
+    static let tapRipple = Animation.easeOut(duration: 0.5)
+    /// 触控板手势的演示：长按的环走满，和识别一样长
+    static let holdRing = Animation.linear(duration: FingerGesture.holdDuration)
   }
   /// 复制后图标换成对勾、停这么久再换回（Whisker §4 符号动效）：翻译卡片、透镜 / ⌘Y 色值、翻译历史行尾共用。
   /// 剪贴板底栏的文字提示（showToast）不是符号动效，不走它

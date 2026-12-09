@@ -10,6 +10,7 @@
 // 设了动作却没有辅助功能授权时组里一行橙字 +「去授权」，授权有、钉指针的拦截却建不起来时另一句橙字。每步距离、触感、细调一年改一次，
 // 收进页底「高级…」（按这三样分组、每组四条边各一行，那条边关着时变灰），加切换 App 一排几个（不是切换 App 的边变灰）。
 // 最后「关于这个插件」。行为在 TrackpadGestures/。
+// 页头下面钉着一块演示舞台（2026-12-09，TrackpadGesturesDemo）：停在哪一行演哪一行，改了一行的动作演一遍。
 
 import SwiftUI
 
@@ -50,6 +51,8 @@ struct TrackpadGesturesTab: View {
   @State private var system = TrackpadSystemConflicts()
   /// 设置窗重新当 key 时 +1：授权、拦截建没建起来跟着重查
   @State private var checks = 0
+  /// 舞台演哪一行
+  @State private var demo = GestureDemoFocus()
 
   init(
     library: ScriptLibrary? = nil, gestures: TrackpadGestures? = nil, fixed: Fixed? = nil,
@@ -69,9 +72,21 @@ struct TrackpadGesturesTab: View {
   static let tapToClickHint: LocalizedStringResource = "开着「轻点来点按」，点在最边上才认得出"
 
   var body: some View {
+    VStack(spacing: 0) {
+      TrackpadGesturesDemo()
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .trackpadGestures)
+      form
+    }
+    .environment(demo)
+    .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
+  }
+
+  private var form: some View {
     let bindings = TrackpadGestureBindings(text: text)
     let commands = commands
-    Form {
+    return Form {
       if let status = fixed.map(\.status) ?? liveStatus {
         Section {
           LabeledContent {
@@ -112,7 +127,6 @@ struct TrackpadGesturesTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
     .onAppear {
       system = .current()
       if scriptsOn, library?.isLoaded == false { library?.refresh() }
@@ -334,6 +348,7 @@ struct TrackpadGesturesTab: View {
       .labelsHidden()
       .fixedSize()
     }
+    .gestureDemo(gesture)
   }
 
   /// 在哪个 App 里做（他的 AppScope）：图标是限定的那个 App，没限定是一个空的 App 轮廓
@@ -458,6 +473,7 @@ struct TrackpadGesturesTab: View {
       if target == .keys(nil), case .keys = fresh[gesture] { return }
       fresh[gesture] = target
       text = fresh.text
+      demo.play(gesture)
     }
   }
 }

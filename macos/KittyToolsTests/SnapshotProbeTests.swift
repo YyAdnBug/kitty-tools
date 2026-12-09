@@ -6200,6 +6200,52 @@ struct SnapshotProbeTests {
       to: "\(out)/trackpad-gestures-edges-failed.png")
   }
 
+  /// 设置 › 触控板手势页头下面的演示舞台（2026-12-09 拍板页 XLCHCdxqGgpdwTLaQzbaGZ）：静止帧和演到一半的几步摆成一列，浅 / 深：
+  /// 四指轻点 → 剪贴板历史（平时那一张）、三指轻点刚点下去（外扩一圈、还没出结果）、三指双击 → 锁定屏幕（静止，两圈）、
+  /// 五指长按环走到一半、五指长按 → 调度中心（满环）、五指轻点 → 静音、左上角轻点手指悬着（最角上那一块亮着）、
+  /// 右下角双击 → ⌘W（键帽）、四指双击没设。几秒，图以 trackpad-gestures-demo 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGesturesDemo()'。偏好读临时偏好域
+  @Test(.enabled(if: directory != nil)) func trackpadGesturesDemo() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-trackpad-demo-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.trackpadGestures.prefsKey)
+    prefs.set(
+      "4.tap=action:clipboard\n3.tap=action:screenshot\n3.doubleTap=command:system:lock\n"
+        + "5.tap=system:mute\n5.hold=system:missionControl\ntopLeft.tap=action:launcher\n"
+        + "bottomRight.doubleTap=keys:13.256", forKey: Prefs.trackpadGestureBindings)
+    let frames: [(gesture: TrackpadGesture, frame: GestureDemoFrame)] = [
+      (TrackpadGesture(fingers: 4, kind: .tap), .still(.tap)),
+      (
+        TrackpadGesture(fingers: 3, kind: .tap),
+        GestureDemoFrame(fingers: .down, hot: true, rings: [0.25])
+      ),
+      (TrackpadGesture(fingers: 3, kind: .doubleTap), .still(.doubleTap)),
+      (TrackpadGesture(fingers: 5, kind: .hold), GestureDemoFrame(fingers: .down, ring: 0.5)),
+      (TrackpadGesture(fingers: 5, kind: .hold), .still(.hold)),
+      (TrackpadGesture(fingers: 5, kind: .tap), .still(.tap)),
+      (
+        TrackpadGesture(corner: .topLeft, kind: .tap),
+        GestureDemoFrame(fingers: .hovering, zone: true)
+      ),
+      (TrackpadGesture(corner: .bottomRight, kind: .doubleTap), .still(.doubleTap)),
+      (TrackpadGesture(fingers: 4, kind: .doubleTap), .still(.doubleTap)),
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          ForEach(frames.indices, id: \.self) { TrackpadGesturesDemo(staged: frames[$0]) }
+        }
+        .padding(20)
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: CGFloat(frames.count) * 130 + 30), dark: dark,
+        to: "\(out)/trackpad-gestures-demo\(dark ? "-dark" : "").png")
+    }
+  }
+
   /// 边缘滑动「切换 App」的面板（触控板手势，issue #59 E2）：十二个 App 选中第七个（一排摆九个、选中的在中间）、
   /// 三个 App（最窄的面板、名字放得下），浅 / 深。图标借系统自带的几个 App 的（只读图标，不碰它们）。
   /// 几秒，图以 trackpad-switcher- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadSwitcher()'
