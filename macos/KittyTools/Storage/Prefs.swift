@@ -89,6 +89,9 @@ enum Prefs {
   /// 剪贴板、启动器、翻译浮窗呼出时用挤压入场（设置 › 通用「动效」，默认关；2026-09-29 用户要求三块面板统一，设置从启动器页
   /// 挪到通用页；2026-10-03 转正，去掉「实验」）
   static let panelSqueezeEntrance = "panelSqueezeEntrance"
+  /// 触控板触感（设置 › 通用 › 高级「动效」，默认开；2026-12-09 手感 F1）：截图框选吸到窗口边 / 屏幕边时轻轻一下。
+  /// 以后新加的触感都归它；刘海岛的触感另有自己的开关（islandHaptics）
+  static let haptics = "haptics"
   /// 旧键：只管启动器时的开关，migrate 里搬到 panelSqueezeEntrance
   static let launcherSqueezeEntranceLegacy = "launcherSqueezeEntrance"
   /// 便签屏幕边缘的「标签倾斜」开关（2026-10-13 加、2026-10-15 去掉：标签一律斜着）：0.5.0 测试包里存过的删掉
@@ -817,6 +820,7 @@ enum Prefs {
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,
       finderOpenWithApps: finderOpenWithDefault,
       panelSqueezeEntrance: false,
+      haptics: true,
       floatingPinned: false,
       updateAutoCheck: true,
       updateInstallOnQuit: true,

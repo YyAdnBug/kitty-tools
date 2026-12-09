@@ -1209,6 +1209,8 @@ final class LaunchpadModel {
         self.drag?.isDragging == true
       else { return }
       self.drag?.combineTileID = candidate
+      // 合成底板长出来 = 这时松手就建文件夹 / 放进文件夹：触控板轻轻一下（手感 G1）
+      Haptics.tap()
       guard let folder = self.layout.tiles.first(where: { $0.id == candidate })?.folder else {
         return
       }

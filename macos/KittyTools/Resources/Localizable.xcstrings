@@ -6551,6 +6551,23 @@
         }
       }
     },
+    "search.general.haptics" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haptics,Vibration,Snap,Align"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "触感,震动,吸附,对齐"
+          }
+        }
+      }
+    },
     "search.general.hidesFromCapture" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -27219,6 +27236,16 @@
         }
       }
     },
+    "已记下，在屏幕边缘的便签里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved. It’s in the notes at the edge of the screen."
+          }
+        }
+      }
+    },
     "已设置。按住满两秒之后，还要输入它才能退出。" : {
       "localizations" : {
         "en" : {
@@ -29958,6 +29985,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While Taking Screenshots: Annotation Tools"
+          }
+        }
+      }
+    },
+    "截图框选时吸到窗口边、屏幕边，触控板轻轻一下。刘海岛的触感在刘海岛那一页另外开关。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A light tap on the trackpad when a screenshot selection snaps to a window or screen edge. The Notch has its own haptics switch on its page."
           }
         }
       }
@@ -48684,6 +48721,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens with a trackpad pinch or a hot corner"
+          }
+        }
+      }
+    },
+    "触控板触感" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trackpad haptics"
           }
         }
       }

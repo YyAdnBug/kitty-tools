@@ -68,7 +68,8 @@ enum Style {
 
   static var isDoubleClick: Bool { clickCount >= 2 }
 
-  /// 七条命名曲线（SwiftUI `Spring(duration:bounce:)` 与 `CASpringAnimation(perceptualDuration:bounce:)` 参数一致）
+  /// 八条命名曲线（SwiftUI `Spring(duration:bounce:)` 与 `CASpringAnimation(perceptualDuration:bounce:)` 参数一致；
+  /// bounce = 1 − 阻尼比）
   enum Motion {
     /// 按键连发、结果刷新、拖动、放大镜跟随、粘贴时收起面板：不做动画
     case instant
@@ -84,6 +85,9 @@ enum Style {
     case island
     /// 刘海岛缩回
     case retract
+    /// 拿得起来的物件（纸、卡片、照片）绕一个支点摆（2026-12-09 手感 R0，mac-whisker §4）：周期 0.5 s、阻尼比 0.45，
+    /// 冲过头再回来两三下；只在用户动它或它刚落位时摆，不循环。便签墙拖着的那张用它；晾衣绳的摆另有自己的参数
+    case swing
 
     /// (duration, bounce)；instant 为 nil
     var parameters: (duration: Double, bounce: Double)? {
@@ -95,13 +99,16 @@ enum Style {
       case .pop: (0.32, 0.25)
       case .island: (0.42, 0.22)
       case .retract: (0.34, 0)
+      case .swing: (0.5, 0.55)
       }
     }
 
-    /// 减弱动态效果时：snap / glide 变成不做动画，其余变成 0.2 s easeInOut（调用方只改透明度）
+    /// 减弱动态效果时：snap / glide / swing 变成不做动画，其余变成 0.2 s easeInOut（调用方只改透明度）
     func animation(reduced: Bool = Style.reduceMotion) -> Animation? {
       guard let (duration, bounce) = parameters else { return nil }
-      if reduced { return self == .snap || self == .glide ? nil : .easeInOut(duration: 0.2) }
+      if reduced {
+        return self == .snap || self == .glide || self == .swing ? nil : .easeInOut(duration: 0.2)
+      }
       return .spring(duration: duration, bounce: bounce)
     }
 
@@ -113,7 +120,7 @@ enum Style {
       guard let (duration, standard) = parameters else { return nil }
       let bounce = override ?? standard
       if reduced {
-        guard self != .snap, self != .glide else { return nil }
+        guard self != .snap, self != .glide, self != .swing else { return nil }
         let basic = CABasicAnimation(keyPath: keyPath)
         basic.duration = 0.2
         basic.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

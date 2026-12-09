@@ -90,6 +90,20 @@ struct NoteWallTests {
       layout.section(of: 0) == 0 && layout.section(of: 2) == 1 && layout.section(of: 9) == nil)
   }
 
+  /// 拖着摆（手感 F4）：按在上半截是正、下半截是负，正中附近至少 ±0.35；往右拖按上半截顺时针歪，每 1000 点/秒 6°、最多 8°
+  @Test func dragSwingFollowsSpeedAndGrab() {
+    #expect(NoteWall.lever(grabY: 0, height: 200) == 1)
+    #expect(NoteWall.lever(grabY: 200, height: 200) == -1)
+    #expect(NoteWall.lever(grabY: 100, height: 200) == 0.35)
+    #expect(NoteWall.lever(grabY: 110, height: 200) == -0.35)
+    #expect(NoteWall.lever(grabY: 50, height: 200) == 0.5)
+    #expect(NoteWall.swing(velocity: 1000, lever: 1) == 6)
+    #expect(NoteWall.swing(velocity: 1000, lever: -1) == -6)
+    #expect(NoteWall.swing(velocity: -500, lever: 1) == -3)
+    #expect(NoteWall.swing(velocity: 5000, lever: 1) == NoteWall.maxSwing)
+    #expect(NoteWall.swing(velocity: 0, lever: 0.35) == 0)
+  }
+
   /// 倾斜：大小按编号定（1–2°，每次一样），方向按位置交错——同一列上下挨着的、一段的第一排左右挨着的不同向
   @Test func tiltIsStableAndAlternates() {
     #expect(NoteWall.tilt(id: "A", column: 0, row: 0) == NoteWall.tilt(id: "A", column: 0, row: 0))

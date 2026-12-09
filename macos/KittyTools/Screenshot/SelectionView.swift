@@ -130,6 +130,12 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var dragPoint: CGPoint?
   /// 吸上的边（x 竖线、y 横线），拖动时整屏画粉色虚线参考线；交互测试读它
   var guides: (x: CGFloat?, y: CGFloat?) = (nil, nil)
+  /// 吸上那一下触控板轻轻一下（2026-12-09 手感 F1）：拖动事件喂给系统的对齐过滤器，它按手速定给不给（快速划过不给）
+  let alignmentFeedback = NSAlignmentFeedbackFilter()
+  /// 这一次重算是鼠标拖出来的（按修饰键、方向键重算不打触感）
+  var dragsFeedback = false
+  /// 上一次拖动时吸附前的鼠标位置：过滤器要「上一刻在哪」；松手清掉
+  var lastRawPoint: CGPoint?
 
   // 标注（截图模式）。截图自检直接设它们摆出各种状态
   var annotations: [Annotation] = [] { didSet { syncAnnotations() } }

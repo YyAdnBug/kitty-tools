@@ -1328,6 +1328,17 @@ struct SnapshotProbeTests {
         IslandView(island: island), size: geometry.windowSize, dark: false, to: "\(out)/\(name).png"
       )
     }
+    // 双指往上推着（手感 G2）：展开的卡片推了 45%——形体往刘海里缩了快一半、内容淡、糊、往上缩；推到 0 就是上面那张
+    for (name, amount) in [("island-pull-45", 0.45), ("island-pull-80", 0.8)] {
+      let (_, content, geometry, titles, _) = interactive[2]
+      let island = Island(
+        showing: content, geometry: geometry,
+        actions: titles.map { Island.Action(Self.key($0)) {} }, expanded: true)
+      island.pull = amount
+      try snapshot(
+        IslandView(island: island), size: geometry.windowSize, dark: false, to: "\(out)/\(name).png"
+      )
+    }
     // 按「打开刘海岛」时键盘交给提示上的按钮（第五轮体检 A2）：展开成卡片，选中的按钮外面一圈强调色。主按钮（打开）在最右、
     // 按 ← 选到它左边的「在访达中显示」；只有一个按钮的「撤销」选中主按钮；没有刘海的屏上同样
     // （第几条 interactive：0 是「已删除 3 条 · 撤销」，2 是「已保存 · 在访达中显示 / 打开」）

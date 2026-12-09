@@ -32,6 +32,7 @@ struct GeneralTab: View {
   /// 「菜单栏 ›」行尾：主界面藏了几格
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
   @AppStorage(Prefs.panelSqueezeEntrance) private var squeezeEntrance = false
+  @AppStorage(Prefs.haptics) private var haptics = true
   // 「提示」那一组
   @AppStorage(Prefs.islandNoticeLength) private var noticeLength = Island.DwellLength.standard
     .rawValue
@@ -303,6 +304,14 @@ struct GeneralTab: View {
       }
       .previews(.squeeze)
       .settingsAnchor(.generalSqueeze)
+      SettingRow(
+        title: "触控板触感",
+        info: "截图框选时吸到窗口边、屏幕边，触控板轻轻一下。刘海岛的触感在刘海岛那一页另外开关。"
+      ) {
+        Toggle("触控板触感", isOn: $haptics)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.generalHaptics)
     }
     .environment(previewFocus)
     // 只在 macOS 26 上有（PR #1）：别的系统没有关掉设置后面板接不到键盘的问题

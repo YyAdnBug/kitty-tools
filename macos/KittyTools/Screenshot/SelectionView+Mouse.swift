@@ -33,6 +33,7 @@ extension SelectionView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    lastRawPoint = nil  // 吸附触感的「上一刻」从这一次按下重新算
     // 等着新的快捷键时点了一下：不改了（刚改完的那句提示也收掉）
     if rebinding != nil || !rebindTip.layer.isHidden { stopRebind() }
     let point = point(event)
@@ -154,6 +155,13 @@ extension SelectionView {
   override func mouseDragged(with event: NSEvent) {
     let point = point(event)
     modifiers = event.modifierFlags
+    alignmentFeedback.update(with: event)
+    dragsFeedback = true
+    // 每一下拖动都记「上一刻在哪」（按着空格平移、拖标注时也记，不然松开空格后第一次吸附拿的是很久以前的位置）
+    defer {
+      dragsFeedback = false
+      lastRawPoint = point
+    }
     dragPoint = point
     if !session.hasSelection(besides: self) { mouse = point }
     switch drag {
@@ -242,7 +250,7 @@ extension SelectionView {
         from: anchor, to: target.point,
         ratio: session.lockedRatio ?? (modifiers.contains(.shift) ? 1 : nil),
         fromCenter: modifiers.contains(.option), within: bounds)
-      showGuides(target, on: rect)
+      showGuides(target, on: rect, raw: point)
       selection = rect
     }
     drag = .draw(anchor: anchor, last: point, restore: restore)
@@ -263,7 +271,7 @@ extension SelectionView {
       ratio: session.lockedRatio
         ?? (modifiers.contains(.shift) ? original.width / original.height : nil),
       fromCenter: modifiers.contains(.option))
-    showGuides(target, on: rect)
+    showGuides(target, on: rect, raw: point)
     selection = rect
   }
 
@@ -286,17 +294,46 @@ extension SelectionView {
   }
 
   /// 参考线只画真落在选区边上的（锁比例时由另一边定大小的那条边不算）；先设它再设选区，refresh 一次画对
-  private func showGuides(_ target: (point: CGPoint, x: CGFloat?, y: CGFloat?), on rect: CGRect) {
+  private func showGuides(
+    _ target: (point: CGPoint, x: CGFloat?, y: CGFloat?), on rect: CGRect, raw: CGPoint
+  ) {
     func lands(_ edge: CGFloat?, _ low: CGFloat, _ high: CGFloat) -> CGFloat? {
       guard let edge, abs(edge - low) < 0.01 || abs(edge - high) < 0.01 else { return nil }
       return edge
     }
-    guides = (lands(target.x, rect.minX, rect.maxX), lands(target.y, rect.minY, rect.maxY))
+    let new = (x: lands(target.x, rect.minX, rect.maxX), y: lands(target.y, rect.minY, rect.maxY))
+    if dragsFeedback { feelSnap(from: guides, to: new, raw: raw) }
+    guides = new
+  }
+
+  /// 一条参考线刚出现（或换到另一条边）时问系统的对齐过滤器，给了就让触控板轻轻一下（手感 F1；设置 › 通用 › 高级
+  /// 「触控板触感」）。只在鼠标拖动时：按修饰键、方向键重算不打；鼠标上什么都没有
+  private func feelSnap(
+    from old: (x: CGFloat?, y: CGFloat?), to new: (x: CGFloat?, y: CGFloat?), raw: CGPoint
+  ) {
+    guard let previous = lastRawPoint, UserDefaults.standard.bool(forKey: Prefs.haptics) else {
+      return
+    }
+    var tokens: [any NSAlignmentFeedbackToken] = []
+    if let x = new.x, x != old.x,
+      let token = alignmentFeedback.alignmentFeedbackTokenForHorizontalMovement(
+        in: self, previousX: previous.x, alignedX: x, defaultX: raw.x)
+    {
+      tokens.append(token)
+    }
+    if let y = new.y, y != old.y,
+      let token = alignmentFeedback.alignmentFeedbackTokenForVerticalMovement(
+        in: self, previousY: previous.y, alignedY: y, defaultY: raw.y)
+    {
+      tokens.append(token)
+    }
+    if !tokens.isEmpty { alignmentFeedback.performFeedback(tokens, performanceTime: .now) }
   }
 
   override func mouseUp(with event: NSEvent) {
     let finished = drag
     guides = (nil, nil)
+    lastRawPoint = nil
     dragPoint = nil
     drag = nil
     switch finished {

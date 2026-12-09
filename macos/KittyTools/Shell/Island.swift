@@ -110,6 +110,16 @@ import SwiftUI
   }
   /// 形体展开着
   var isOpen = false
+  /// 双指往上推着时岛缩回去了几成（0…1，2026-12-09 手感第二轮 G2，Island+Pull.swift）：开着时形体往刘海里缩、内容糊掉
+  var pull: CGFloat = 0
+  /// 正跟着手指推（形体、内容不带动画，1:1 跟）
+  var isPulling = false
+  /// 松手没推够、正弹回来（形体走 pop，带一点弹）
+  var isPullSettling = false
+  /// 这一次推的全程（开着的形体高 − 缩进刘海的高）、推过「松手就收」没有、弹回的收尾
+  @ObservationIgnored var pullTravel: CGFloat = 1
+  @ObservationIgnored var pullArmed = false
+  @ObservationIgnored var pullSettle: Task<Void, Never>?
   /// 每次出错 +1，触发抖动
   private(set) var shakes = 0
   /// 这一条的按钮；内容换了就跟着换
@@ -720,6 +730,9 @@ import SwiftUI
   /// 指针进出岛：进来停住计时、展开、窗口接鼠标；出去接着走剩下的时间（至少 1.5 s），排着的那条这时换上
   func hover(_ inside: Bool) {
     guard inside != isHovered else { return }
+    // 双指往上推着（Island+Pull）：岛缩了，指针「出去」了也不算——不合回一行、不换上排着的、不还鼠标，松手再说
+    // （松手没收、弹回来时指针一般又在上面了；真的不在，下一次 track 会补上这一下）
+    if isPulling, !inside { return }
     isHovered = inside
     window?.ignoresMouseEvents = !inside
     if inside {
@@ -1266,6 +1279,8 @@ import SwiftUI
     let tucked = !isPeeking && !isRetracting
     isPeeking = false
     isRetracting = false
+    // 上一条是推上去收的（Island+Pull）：推了几成留到这会儿，新的一条从没推过开始
+    resetPull()
     showWindow()
     content = nil
     // 空刘海上出音量 / 亮度的提示：先坐到刘海的高度（不带动画，藏在真刘海后面看不见），再往两边长
@@ -1291,6 +1306,8 @@ import SwiftUI
   var wantsBackdrop: Bool {
     isOpen && (content != nil || isBoardOpen)
       && (isExpanded || isBoardOpen || cardActivity != nil) && !levelShaped
+      // 推着的时候不要：形体每一帧都在变，模糊那一圈会跟着藏、停一下又长出来（松手弹回来再出）
+      && !isPulling
   }
 
   /// 现在四周有渐进模糊（这时阴影换成又宽又淡的一圈，见 islandShadow）
@@ -1547,12 +1564,19 @@ final class IslandHost: NSHostingView<IslandView> {
   private var swipe: CGFloat = 0
   private var slide: CGFloat = 0
   private var swiped = false
+  /// 正跟着手指往上推（手感 G2，Island+Pull）：这一次手势交给 island.pull，松手再定收不收；最近 0.1 s 的（时刻, 推了多远）
+  /// 估松手的手速
+  private var pullSamples: [(time: CFTimeInterval, distance: CGFloat)] = []
+  /// 跟手期间的事件监听：岛一缩，指针下面就不是它了，后面的滚动事件（包括松手那一下）会发给下面的窗口、别的 App，
+  /// 岛就卡在半路（同角落缩略图的横扫，ShotShelf）。开始跟就装 local（自家窗口的吞掉）+ global（别的 App 的旁听）接到松手
+  private var pullMonitors: [Any] = []
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
   override func scrollWheel(with event: NSEvent) {
     // 只认触控板的手势阶段（鼠标滚轮、惯性阶段的 phase 是空的）
     guard event.phase != [] else { return }
+    if !pullMonitors.isEmpty { return }  // 跟着手指时由监听接（followPull），这里不再算一遍
     if event.phase == .began {
       swipe = 0
       slide = 0
@@ -1567,9 +1591,71 @@ final class IslandHost: NSHostingView<IslandView> {
     if let forward = Island.sideways(slide: slide, swipe: swipe) {
       // 没切成（岛上不是正在播放、这个方向不支持）不占这一次手势：接着往上滑照样收得掉
       if island?.swipeTrack(forward: forward) == true { swiped = true }
+    } else if event.phase == .began || event.phase == .changed,
+      Island.startsPull(slide: slide, swipe: swipe), island?.beginPull() == true
+    {
+      // 只在手指还在动时开始（.ended 那一下才满足的话，监听装上时手势已经完了，岛会停在「推着」）
+      // 刘海屏、岛开着：跟着手指缩，松手再定（手感 G2）
+      swiped = true
+      startPull()
     } else if let up = Island.upDown(slide: slide, swipe: swipe) {
       swiped = true
       if up { island?.swipeAway() } else { island?.swipeDown() }
+    }
+  }
+
+  private func startPull() {
+    pullSamples = [(CACurrentMediaTime(), swipe)]
+    island?.pull(to: swipe)
+    let local = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      let ours = MainActor.assumeIsolated { self?.followPull(event) ?? false }
+      return ours ? nil : event
+    }
+    let global = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      MainActor.assumeIsolated { _ = self?.followPull(event) }
+    }
+    pullMonitors = [local, global].compactMap { $0 }
+  }
+
+  /// 跟一个滚动事件，返回是不是这次手势的（是的话 local 监听把它吞掉）。惯性阶段（phase 空）不是；又来一个 began 说明
+  /// 松手没收到（不该发生，兜底）：当作手速 0 松手
+  @discardableResult private func followPull(_ event: NSEvent) -> Bool {
+    guard event.phase != [] else { return false }
+    if event.phase == .began {
+      finishPull(speed: 0)
+      return false
+    }
+    swipe += Island.fingersUp(
+      deltaY: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice)
+    let now = CACurrentMediaTime()
+    pullSamples.append((now, swipe))
+    pullSamples.removeAll { now - $0.time > 0.1 }
+    if event.phase == .ended || event.phase == .cancelled {
+      finishPull(
+        speed: event.phase == .cancelled ? 0 : Island.pullSpeed(of: pullSamples, at: now))
+    } else {
+      island?.pull(to: swipe)
+    }
+    return true
+  }
+
+  private func finishPull(speed: CGFloat) {
+    removePullMonitors()
+    pullSamples = []
+    island?.releasePull(speed: speed)
+  }
+
+  private func removePullMonitors() {
+    pullMonitors.forEach(NSEvent.removeMonitor)
+    pullMonitors = []
+  }
+
+  /// 推到一半岛的视图被拆了（屏幕变了、窗口换了）：监听跟着卸，岛回到 0，别留一个吞滚动事件的
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window == nil, !pullMonitors.isEmpty {
+      removePullMonitors()
+      island?.resetPull()
     }
   }
 }

@@ -301,6 +301,23 @@ final class PinPanel: NSPanel {
     return phased && !magicMouse ? .none : .zoom(delta)
   }
 
+  /// 连续缩放经过 100% 卡一下（手感 G1，纯函数）：从 scale 乘 factor 跨过 1 就停在 1、开始攒；held 是卡着时往同一个
+  /// 方向多推了多少（对数）。攒的没过卡位宽度（6%）一直停在 1，过了就从 1 接着走多出来的那一截（不一下跳过卡位）。
+  /// caught：这一下刚卡上（打触感）。本来就在 1（刚钉上的原大）往外推不卡：卡位只拦「经过」
+  nonisolated static func detented(_ scale: CGFloat, by factor: CGFloat, held: CGFloat?)
+    -> (scale: CGFloat, held: CGFloat?, caught: Bool)
+  {
+    let width = log(1.06)
+    if let held {
+      let total = held + log(factor)
+      if abs(total) <= width { return (1, total, false) }
+      return (exp(total > 0 ? total - width : total + width), nil, false)
+    }
+    let next = scale * factor
+    if (scale < 1 && next >= 1) || (scale > 1 && next <= 1) { return (1, 0, true) }
+    return (next, nil, false)
+  }
+
   init(image: CGImage, frame: CGRect, board: PinBoard, window: Bool = false) {
     // styleMask 必须在 init 里一次写全：.nonactivatingPanel 初始化后再加不生效
     super.init(
@@ -597,6 +614,8 @@ private final class PinView: NSView {
 
   /// 这一下手势开始时按没按 ⌘：同一下的变化和惯性都照它（妙控鼠标按着 ⌘ 滑完马上松开，惯性不会接着缩放）
   private var gestureCommand = false
+  /// 捏合 / 滚动缩放卡在 100% 时往同一个方向多推了多少（对数，PinPanel.detented）；nil = 没卡着
+  private var zoomHeld: CGFloat?
 
   override func scrollWheel(with event: NSEvent) {
     let momentum = !event.momentumPhase.isEmpty
@@ -614,10 +633,19 @@ private final class PinView: NSView {
       momentum: momentum, command: command,
       magicMouse: phased && !command && Self.isMagicMouse(event))
     {
-    case .zoom(let delta): zoom(by: exp(delta * 0.01))
+    case .zoom(let delta): zoom(by: exp(delta * 0.01), detents: true)
     case .opacity(let delta): changeOpacity(by: delta)
     case .none: break
     }
+    let ended: NSEvent.Phase = [.ended, .cancelled]
+    if !event.phase.isDisjoint(with: ended) || !event.momentumPhase.isDisjoint(with: ended) {
+      settleZoomDetent()
+    }
+  }
+
+  /// 一次手势结束时还卡在 100%：多推的那一截清零（还卡着，往哪边都要再推满 6%），不带到下一次手势
+  private func settleZoomDetent() {
+    if zoomHeld != nil { zoomHeld = 0 }
   }
 
   /// 发送设备 → 是不是妙控鼠标（同 ScrollTap：没公开的字段 87 + IOKit，同一台只查一次；重连换编号，多一条）
@@ -632,7 +660,10 @@ private final class PinView: NSView {
     return found
   }
 
-  override func magnify(with event: NSEvent) { zoom(by: 1 + event.magnification) }
+  override func magnify(with event: NSEvent) {
+    zoom(by: 1 + event.magnification, detents: true)
+    if !event.phase.isDisjoint(with: [.ended, .cancelled]) { settleZoomDetent() }
+  }
 
   /// 按着 ⌘ 滚动调透明度：同滑块的 10–100%，中央 HUD 显示「透明度 N%」（没有增量的——手指刚搭上、松开、横着滑——不闪）。
   /// ponytail: HUD 在钉图窗口里，跟着整张一起淡，调到一二成时看不太清；要清楚就把它挪进自己的小窗口
@@ -644,13 +675,24 @@ private final class PinView: NSView {
   }
 
   /// 缩放，保持宽高比：最小到原大的 10%、且宽高都不小于 24 点（原图本来更小就是原大），最大 5 倍。
-  /// 锚点（全局坐标）默认是鼠标（滚轮、捏合）；⌘+ / ⌘- 和菜单传钉图中心
-  private func zoom(by factor: CGFloat, at anchor: CGPoint? = nil) {
+  /// 锚点（全局坐标）默认是鼠标（滚轮、捏合）；⌘+ / ⌘- 和菜单传钉图中心。
+  /// detents：捏合、滚动这种连续的缩放经过 100% 时卡一下（手感 G1，PinPanel.detented），卡上那一下触控板轻轻一下；
+  /// ⌘+ / ⌘- 一步步跳的不卡（不然步子会忽大忽小），也把没推完的卡位清掉
+  private func zoom(by factor: CGFloat, at anchor: CGPoint? = nil, detents: Bool = false) {
     guard let window, factor.isFinite, factor > 0 else { return }
     panel?.finishPopIn()
     let frame = window.frame
     let minimum = max(min(1, max(0.1, 24 / originalSize.width)), min(1, 24 / originalSize.height))
-    let scale = min(max(frame.width / originalSize.width * factor, minimum), 5)
+    var wanted = frame.width / originalSize.width * factor
+    if detents {
+      let step = PinPanel.detented(
+        frame.width / originalSize.width, by: factor, held: zoomHeld)
+      (wanted, zoomHeld) = (step.scale, step.held)
+      if step.caught { Haptics.tap() }
+    } else {
+      zoomHeld = nil
+    }
+    let scale = min(max(wanted, minimum), 5)
     let ratio = originalSize.width * scale / frame.width
     let anchor = anchor ?? NSEvent.mouseLocation
     window.setFrame(

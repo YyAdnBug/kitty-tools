@@ -34,6 +34,9 @@ struct IslandView: View {
       backdrop(shape)
       ZStack(alignment: .top) {
         content.padding(.top, shape.contentTop)
+          // 双指往上推（手感 G2）：内容跟着推了几成淡、糊、往上缩。推够松手收起时推了几成留着（下一次打开前才清），
+          // 退场的内容带着现在的淡、糊走，不先亮回来一下；耳朵不在这里面，不受它影响
+          .modifier(PullFade(amount: island.pull))
         // 刘海两边的东西贴着形体的边走：形体这一刻多宽，跟着形体的那条曲线逐帧报给它们（EdgeRide）
         Group {
           wings(geometry)
@@ -116,6 +119,13 @@ struct IslandView: View {
         contentTop: notchHeight, capsule: false)
       // 滑动切歌：只往一侧伸（另一侧的边不动）——整体宽了 stretch、中线往那一侧挪一半
       if wings, !open { geometry.shift = island.stretch / 2 }
+      // 双指往上推（手感 G2）：开着的形体按推了几成往缩进刘海的样子靠（宽、高、两侧的弧、底角一起）
+      if open, island.pull > 0 {
+        geometry = geometry.pulled(
+          island.pull,
+          toward: IslandGeometry.tucked(notchWidth: notchWidth, notchHeight: notchHeight),
+          canvas: canvas)
+      }
       return geometry
     case .capsule:
       let size = CGSize(
@@ -131,12 +141,16 @@ struct IslandView: View {
   /// 鼓起是 pop（小东西出现的那条，带一点弹）。减弱动态效果时不伸缩
   private var curve: Animation? {
     if reduceMotion { return nil }
+    // 双指往上推（手感 G2）：跟着手指时不带动画
+    if island.isPulling { return nil }
     if anticipating { return .easeIn(duration: Island.anticipation) }
     // 捏回刘海 0.24 s、音量 / 亮度的提示长开 0.4 s，都不过冲（照 Alcove 的实录）
     if island.pinched { return .smooth(duration: 0.24) }
     if island.levelShaped { return .smooth(duration: 0.4) }
     // 音量 / 亮度的提示收回空刘海：比别的收起慢一点、尾巴长（Alcove：约 0.09 s 走一半、0.27 s 走九成）
     if island.isSeated { return .smooth(duration: 0.42) }
+    // 松手没推够弹回来带一点弹（pop）；排在音量 / 亮度那几样后面：弹回的那半秒里按了音量键，照旧不过冲
+    if island.isOpen, island.isPullSettling { return Style.Motion.pop.animation() }
     if island.isOpen {
       // 大面（卡片、那一张）冲过头一点再落回；一行的提示、一瞥不过冲那么多
       return island.isExpanded || island.isBoardOpen
@@ -427,7 +441,7 @@ struct IslandView: View {
       fraction: false)
     return CardLayout(minWidth: 0, maxWidth: Island.maxWidth - 36, firstRowOnly: true) {
       HStack(spacing: 10) {
-        IslandLeading(content: content)
+        IslandLeading(content: content, rings: island.shakes)
         title(content).frame(maxWidth: room.title, alignment: .leading)
         if let detail = content.detail {
           inlineDetail(detail, content, width: room.detail)
@@ -506,6 +520,10 @@ struct IslandView: View {
 /// 前导位置（22 × 22）：语气色圆底的符号、取色的色块或截图的缩略图。提示和那一张里的列表共用
 struct IslandLeading: View {
   let content: Island.Content
+  /// 挂着的那条（提醒）的催促次数（Island.shakes）：nil = 不是挂着的那张卡（行、那一张的列表），符号不晃
+  var rings: Int?
+  /// 闹钟晃两下的触发（2026-12-09 手感 G4）：挂着的那条弹出来、换了内容、被催促时 +1
+  @State private var ring = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -546,8 +564,16 @@ struct IslandLeading: View {
                 .scaledToFit()
                 .frame(width: 12, height: 12)
                 .foregroundStyle(ink)
+                // 挂着的提醒：圆底不动，只有闹钟晃两下（只播一次，不循环；减弱动态效果时不晃）
+                .symbolEffect(.wiggle, options: .repeat(2), value: reduceMotion ? 0 : ring)
             }
         }
+      }
+      .onChange(of: rings == nil ? nil : content.title, initial: true) { _, title in
+        if title != nil { ring += 1 }
+      }
+      .onChange(of: rings) { _, count in
+        if count != nil { ring += 1 }
       }
       .font(.system(size: 18, weight: .semibold))
       .contentTransition(.symbolEffect(.replace.magic(fallback: .downUp.byLayer)))
@@ -801,6 +827,34 @@ nonisolated struct IslandGeometry: Equatable {
       x: frame.midX - width / 2, y: frame.minY, width: width,
       height: max(frame.height - dip.height, floor.height))
     return copy
+  }
+
+  /// 双指往上推着（手感 G2，纯函数）：按推了几成 amount（0…1）往缩进刘海的样子 tucked 靠——宽、高线性插，
+  /// 两侧的弧收到 0、底角收到 8（同收起的终点），左右居中、顶边不动
+  func pulled(_ amount: CGFloat, toward tucked: CGSize, canvas: CGFloat) -> IslandGeometry {
+    let t = min(max(amount, 0), 1)
+    func lerp(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * t }
+    var next = self
+    let size = CGSize(
+      width: lerp(frame.width, tucked.width), height: lerp(frame.height, tucked.height))
+    next.frame = CGRect(
+      x: (canvas - size.width) / 2, y: frame.minY, width: size.width, height: size.height)
+    next.ear = lerp(ear, 0)
+    next.bottom = lerp(bottom, 8)
+    return next
+  }
+}
+
+/// 双指往上推（手感 G2）：内容跟着推了几成淡（推到 55% 已经看不见）、糊（最多 8）、往上缩（顶边不动，最多缩一成）。
+/// 同内容退场的那一套（模糊 + 缩放），只是跟着手指走
+struct PullFade: ViewModifier {
+  let amount: CGFloat
+
+  func body(content: Content) -> some View {
+    content
+      .opacity(max(0, 1 - amount * 1.8))
+      .blur(radius: 8 * amount)
+      .scaleEffect(1 - 0.1 * amount, anchor: .top)
   }
 }
 
