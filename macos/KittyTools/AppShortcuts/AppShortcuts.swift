@@ -8,6 +8,7 @@
 //   或停了「显示 App 快捷键」的不弹；
 //   别家不激活的面板拿着键盘时不弹（MenuShortcuts 先问键盘在谁身上）。
 // - 什么时候读：单独按住 0.3 秒起在主线程外读（MenuShortcuts.read，整次 1 秒封顶），到点时一般已经读完；每次现读、不缓存（拍板 F1）。
+//   到点前 0.3 秒在屏外把面板排好（prepare：建 SwiftUI 的树、排版，不显示），到点只 present（2026-12-09，见 began）。
 //   按住的那一刻起另挂一个全局监听（按键、点按、滚轮、指针挪远，watchBreaks）：一有动静就作废这一次、取消在读的菜单
 //   （第五轮体检 P1：按着 ⌘ 按 ⌘C、挪鼠标时前台 App 不用再白答一遍整个菜单）。
 // - 面板（TransientPanel 里的 OverlayPanel，用时建、收起两秒后放掉）出来时不拿键盘：按着 ⌘ 再按别的键 = 那个快捷键照常给
@@ -26,6 +27,9 @@ final class AppShortcuts {
   static let delayChoices = [600, 1000, 2000]
   /// 单独按住多久开始读菜单：过了「⌘ + 键」的正常间隔
   private static let readAfter: Duration = .milliseconds(300)
+  /// 离到点还有多久时在屏外排面板（prepare）：本机大菜单 0.1–0.25 s，留够；更早排的话按一下就松开的也白排一遍、占着主线程。
+  /// 机器忙时排得比这久，面板晚一点出来（不显示的时候卡，不在淡入半路卡）
+  private static let prepareLead = 0.3
   /// 作废的事件：按键、鼠标键、滚轮
   private static let breaking: [CGEventType] = [
     .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
@@ -85,6 +89,8 @@ final class AppShortcuts {
   private var clickMonitor: Any?
   /// 快捷键打开时读菜单的那一下：和按住 ⌘ 的那套（pending）分开，松开 ⌘ 不取消它
   private var opening: Task<Void, Never>?
+  /// 在屏外排好了、还没弹出来：这一次作废时要把面板放掉（它没显示过，不经过收起的那条路）
+  private var preparedUnshown = false
   private var observers: [NSObjectProtocol] = []
   /// 切过几次桌面：按下时记一个，到点时对不上就作废
   private var spaceChanges = 0
@@ -197,6 +203,12 @@ final class AppShortcuts {
     reading?.cancel()
     reading = nil
     unwatchBreaks()
+    // 先排好了、没弹出来（prepare 之后松开了）：照收起的那样过一会儿放掉、排一轮空闲回收
+    if preparedUnshown {
+      preparedUnshown = false
+      panel.releaseSoon()
+      onHide?()
+    }
   }
 
   /// 按住的那一刻起看着：按了键、鼠标键、滚轮，或者指针挪出 maxDrift，就当场作废这一次——读菜单的任务一起取消（它在对方
@@ -240,24 +252,34 @@ final class AppShortcuts {
     let hold = Hold(
       since: since, key: key, app: app, spaces: spaceChanges, mouse: NSEvent.mouseLocation)
     watchBreaks(from: hold.mouse)
+    // 被取消了就什么都不动：取消的那一方（cancelPending）已经收拾好，这时的 pending 可能已经是新的一次按住
     pending = Task { [weak self] in
       try? await Task.sleep(for: Self.readAfter)
-      guard let self else { return }
-      guard !Task.isCancelled, holding(hold) else { return cancelPending() }
+      guard let self, !Task.isCancelled else { return }
+      guard holding(hold) else { return cancelPending() }
       let reading = Task { await MenuShortcuts.read(pid: app.processIdentifier) }
       self.reading = reading
-      let left = Double(delay) / 1000 - (ProcessInfo.processInfo.systemUptime - since)
-      if left > 0 { try? await Task.sleep(for: .seconds(left)) }
-      guard !Task.isCancelled, holding(hold), !LaunchpadMissionControl.isActive() else {
-        return cancelPending()
-      }
       let result = await reading.value
-      guard !Task.isCancelled, holding(hold), !result.focusedElsewhere else {
-        return cancelPending()
-      }
+      guard !Task.isCancelled else { return }
+      guard holding(hold), !result.focusedElsewhere else { return cancelPending() }
       self.reading = nil
+      // 到点前 prepareLead 先在屏外排好：面板第一次排版在主线程上（Claude 那样 60 多条，本机 0.25 s，机器忙时 1–2 s），
+      // 原来在弹出来时做，面板停在淡入半路不动、这期间的点击 / 松开 / ⌘Tab 都排着队（用户 2026-12-09 报
+      // 「面板一直挂在屏上、透明度不固定」）。排的时候没显示，按了别的就在到点时由 holding 作废
+      let deadline = since + Double(delay) / 1000
+      let lead = deadline - Self.prepareLead - ProcessInfo.processInfo.systemUptime
+      if lead > 0 {
+        try? await Task.sleep(for: .seconds(lead))
+        guard !Task.isCancelled else { return }
+        guard holding(hold) else { return cancelPending() }
+      }
+      prepare(result, app: app, staying: false)
+      let left = deadline - ProcessInfo.processInfo.systemUptime
+      if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+      guard !Task.isCancelled else { return }
+      guard holding(hold), !LaunchpadMissionControl.isActive() else { return cancelPending() }
       unwatchBreaks()
-      show(result, app: app)
+      show(staying: false)
     }
   }
 
@@ -288,8 +310,9 @@ final class AppShortcuts {
       && Permissions.isAccessibilityTrusted && !IsSecureEventInputEnabled() && !isSuppressed()
   }
 
-  /// 弹出来。staying：直接留住（快捷键打开的）；按着 ⌘ 弹的不拿键盘
-  private func show(_ reading: MenuReading, app: NSRunningApplication, staying: Bool = false) {
+  /// 装上读到的，在屏外排好（建 SwiftUI 的树、排一遍版，不显示）。
+  /// staying：直接留住（快捷键打开的）
+  private func prepare(_ reading: MenuReading, app: NSRunningApplication, staying: Bool) {
     let screen = NSScreen.underMouse
     model.load(
       reading, name: app.localizedName ?? "", icon: app.icon,
@@ -299,9 +322,17 @@ final class AppShortcuts {
     model.holdSymbol = Self.currentHoldKey.symbol
     let panel = panel.open()
     panel.setContentSize(model.layout.size)
-    panel.present(makingKey: staying)
+    panel.prewarm()
+    preparedUnshown = true
+  }
+
+  /// 弹出来（prepare 排好的那块）：先挂上看按键、点按的监听，再显示。按着 ⌘ 弹的不拿键盘
+  private func show(staying: Bool) {
+    guard let panel = panel.panel else { return }
+    preparedUnshown = false
     if !staying { installKeyMonitor() }
     installClickMonitor()
+    panel.present(makingKey: staying)
     Island.announce("\(model.appName)，\(model.count) 个快捷键")
   }
 
@@ -326,7 +357,8 @@ final class AppShortcuts {
       let reading = await MenuShortcuts.read(pid: app.processIdentifier, checksFocus: false)
       guard let self, !Task.isCancelled else { return }
       opening = nil
-      show(reading, app: app, staying: true)
+      prepare(reading, app: app, staying: true)
+      show(staying: true)
     }
   }
 
