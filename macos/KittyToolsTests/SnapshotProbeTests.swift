@@ -6204,7 +6204,8 @@ struct SnapshotProbeTests {
   /// 平时那一张（四指轻点 → 剪贴板历史，右下角「演示一遍」）、三指轻点刚点下去（外扩一圈、还没出结果）、三指双击 → 锁定屏幕
   /// （静止，两圈）、五指长按环走到一半、五指长按 → 调度中心（满环）、五指轻点 → 静音、左上角轻点手指悬着（最角上那一块亮着）、
   /// 右下角双击 → ⌘W（键帽）、四指双击没设；边缘：左边亮度滑到一半、右边音量（静止，带箭头）、上边切换 App 滑到一半、
-  /// 下边快进快退（静止）、介绍页的例子里右边关着。另出介绍页整页（舞台在最上面）。
+  /// 下边快进快退（静止）、介绍页的例子里右边关着；四指按下去（触控板沉下去）、切换 App 抬手换过去之后；右下角双击只在 Safari 里
+  /// （窗口上是 Safari 的图标、字后面写「只在「Safari」里」）。另出介绍页整页（舞台在最上面）。
   /// 几秒，图以 trackpad-gestures-demo / trackpad-gestures-intro 开头：
   /// -only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadGesturesDemo()'。偏好读临时偏好域
   @Test(.enabled(if: directory != nil)) func trackpadGesturesDemo() throws {
@@ -6218,7 +6219,8 @@ struct SnapshotProbeTests {
     prefs.set(
       "4.tap=action:clipboard\n3.tap=action:screenshot\n3.doubleTap=command:system:lock\n"
         + "5.tap=system:mute\n5.hold=system:missionControl\ntopLeft.tap=action:launcher\n"
-        + "bottomRight.doubleTap=keys:13.256", forKey: Prefs.trackpadGestureBindings)
+        + "bottomRight.doubleTap=app:com.apple.Safari;keys:13.256",
+      forKey: Prefs.trackpadGestureBindings)
     prefs.set(EdgeEffect.brightness.rawValue, forKey: FingerGesture.Edge.left.effectKey)
     prefs.set(EdgeEffect.volume.rawValue, forKey: FingerGesture.Edge.right.effectKey)
     prefs.set(EdgeEffect.switchApps.rawValue, forKey: FingerGesture.Edge.top.effectKey)
@@ -6256,6 +6258,15 @@ struct SnapshotProbeTests {
       (.edge(.top), .init(fingers: .down, zone: true, slide: 0.6, steps: 3, result: true), false),
       (.edge(.bottom), .still(.edge(.bottom)), false),
       (.edge(.right), .still(.edge(.right)), true),
+      // 第二轮：四指按下去（触控板沉下去）、上边切换 App 抬手换过去之后
+      (
+        gesture(.init(fingers: 4, kind: .tap)),
+        .init(fingers: .down, hot: true, rings: [0.25], press: true, pressed: true), false
+      ),
+      (
+        .edge(.top),
+        .init(fingers: .lifted, zone: true, slide: 1, steps: 3, result: true, switched: true), false
+      ),
     ]
     for dark in [false, true] {
       try snapshot(

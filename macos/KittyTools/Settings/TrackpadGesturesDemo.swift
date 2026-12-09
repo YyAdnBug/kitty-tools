@@ -94,6 +94,12 @@ struct GestureDemoFrame: Equatable {
   var steps = 0
   var arrow = false
   var result = false
+  /// 这一轮演「按下去」：有辅助功能授权时几根手指一起按下去也算轻点（ClickCapture），字换成「三指按下去」
+  var press = false
+  /// 按下去的那一下：整块触控板往下沉
+  var pressed = false
+  /// 切换 App：抬手了，选中的那个换到前面
+  var switched = false
 
   /// 一条边滑多少步（刻度几格）
   static let edgeSteps = 5
@@ -131,6 +137,8 @@ struct TrackpadGesturesDemo: View {
   /// 正在画的那一种和它这一步
   @State private var shown: GestureDemoScene
   @State private var frame: GestureDemoFrame
+  /// 停着一行时第几轮：多指轻点那几行单数轮演轻点、双数轮演按下去
+  @State private var round = 0
 
   init(staged: (scene: GestureDemoScene, frame: GestureDemoFrame)? = nil, sample: Bool = false) {
     self.staged = staged
@@ -183,6 +191,13 @@ struct TrackpadGesturesDemo: View {
   var body: some View {
     DemoStage(caption: caption) {
       DemoTrackpad { size in trackpad(size) }
+        // 按下去：整块往下沉一点、暗一点
+        .overlay(
+          RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .fill(Color.primary.opacity(frame.pressed ? 0.07 : 0))
+        )
+        .scaleEffect(frame.pressed ? 0.965 : 1)
+        .animation(Style.Motion.snap.curve, value: frame.pressed)
     } screen: {
       desk
     }
@@ -371,15 +386,30 @@ struct TrackpadGesturesDemo: View {
   }
 
   /// 「四指轻点 → 剪贴板历史」「左边往上滑 → 亮度」；没设的灰字「四指轻点 · 还没设」「上边往右滑 · 关着」
+  /// 限定了 App 的行后面写「只在「Safari」里」；按下去那一轮写「三指按下去」
   private var caption: Text {
     switch shown {
     case .gesture(let gesture):
-      .demoCaption(
-        String(localized: gesture.fullTitle), result: bindings[gesture].flatMap(Self.resultName))
+      let title =
+        frame.press ? Self.pressTitle(gesture.fingers ?? 3) : String(localized: gesture.fullTitle)
+      var result = bindings[gesture].flatMap(Self.resultName)
+      if let app = bindings.apps[gesture], let name = result {
+        let only = String(localized: "只在「\(AppIcons.name(for: app) ?? app)」里")
+        result = String(localized: "\(name) · \(only)")
+      }
+      return .demoCaption(title, result: result)
     case .edge(let edge):
-      .demoCaption(
+      return .demoCaption(
         Self.slideTitle(edge),
         result: effect(edge) == .off ? nil : String(localized: effect(edge).title), unset: .off)
+    }
+  }
+
+  private static func pressTitle(_ fingers: Int) -> String {
+    switch fingers {
+    case 3: String(localized: "三指按下去")
+    case 4: String(localized: "四指按下去")
+    default: String(localized: "五指按下去")
     }
   }
 
@@ -405,8 +435,13 @@ struct TrackpadGesturesDemo: View {
       if case .gesture(let gesture) = shown { bindings[gesture] == .system(.missionControl) } else {
         false
       }
+    // 限定了 App 的行：摆着的那扇窗口是那个 App 的（标题栏左边它的图标）
+    let app: NSImage? =
+      if case .gesture(let gesture) = shown {
+        bindings.apps[gesture].flatMap { AppIcons.icon(for: $0) }
+      } else { nil }
     // 调度中心铺开时，摆着的那扇窗口也是铺开的那几扇之一
-    return DemoDesk(window: frame.result && missionControl ? 0 : 1) { size in
+    return DemoDesk(window: frame.result && missionControl ? 0 : 1, windowIcon: app) { size in
       Group {
         switch shown {
         case .gesture(let gesture):
@@ -463,22 +498,34 @@ struct TrackpadGesturesDemo: View {
         .position(x: size.width / 2, y: 20)
     case .switchApps:
       let colors: [Color] = [.blue, .green, .orange, .pink, .purple]
-      HStack(spacing: 6) {
-        ForEach(colors.indices, id: \.self) { index in
-          RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(colors[index].gradient)
-            .frame(width: 18, height: 18)
-            .padding(3)
-            .overlay {
-              if index == min(colors.count - 1, frame.steps) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                  .strokeBorder(.white, lineWidth: 1.5)
+      let chosen = colors[min(colors.count - 1, frame.steps)]
+      ZStack {
+        HStack(spacing: 6) {
+          ForEach(colors.indices, id: \.self) { index in
+            RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(colors[index].gradient)
+              .frame(width: 18, height: 18)
+              .padding(3)
+              .overlay {
+                if index == min(colors.count - 1, frame.steps) {
+                  RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(.white, lineWidth: 1.5)
+                }
               }
-            }
+          }
         }
+        .animation(Style.Motion.snap.curve, value: frame.steps)
+        .padding(6)
+        .background(Self.hud, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .opacity(frame.switched ? 0 : 1)
+        // 抬手：选中的那个 App 换到前面（一扇标题栏是它颜色的窗口）
+        ThumbnailBlock(radius: 5)
+          .overlay(alignment: .top) { chosen.frame(height: 9) }
+          .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+          .frame(width: 124, height: 66)
+          .scaleEffect(frame.switched ? 1 : 0.92)
+          .opacity(frame.switched ? 1 : 0)
       }
-      .animation(Style.Motion.snap.curve, value: frame.steps)
-      .padding(6)
-      .background(Self.hud, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .animation(Style.Motion.pop.curve, value: frame.switched)
       .position(x: size.width / 2 + 16, y: size.height / 2 + 6)
     case .seek:
       let progress = 0.25 + 0.1 * Double(frame.steps)
@@ -545,15 +592,18 @@ struct TrackpadGesturesDemo: View {
     let pause = GestureDemoFocus.pause
     let kind: TrackpadGesture.Kind? =
       if case .gesture(let gesture) = scene { gesture.kind } else { nil }
+    // 多指轻点：停着时一轮轻点、一轮按下去（只在有辅助功能授权时认按下去）
+    let press = round % 2 == 1 && kind == .tap && pressable(scene)
+    round += 1
     withTransaction(.instant) {
-      frame = GestureDemoFrame(taps: frame.taps, ring: kind == .hold ? 0 : nil)
+      frame = GestureDemoFrame(taps: frame.taps, ring: kind == .hold ? 0 : nil, press: press)
     }
     frame.zone = true
     frame.fingers = .hovering
     guard await pause(400) else { return }
     switch kind {
     case .tap?:
-      guard await tap() else { return }
+      guard await (press ? self.press() : tap()) else { return }
     case .doubleTap?:
       guard await tap(), await pause(170), await tap() else { return }
     case .hold?:
@@ -579,6 +629,8 @@ struct TrackpadGesturesDemo: View {
     frame.fingers = .lifted
     frame.hot = false
     frame.result = true
+    // 切换 App 抬手才换过去
+    if case .edge(let edge) = scene, effect(edge) == .switchApps { frame.switched = true }
     // 没设的屏幕上什么都没有，不用停那么久
     guard await pause(hasResult(scene) ? 1800 : 700) else { return }
     frame.result = false
@@ -592,6 +644,23 @@ struct TrackpadGesturesDemo: View {
     case .gesture(let gesture): bindings[gesture].flatMap(Self.resultName) != nil
     case .edge(let edge): effect(edge) != .off
     }
+  }
+
+  /// 这一行能演按下去：三到五指的轻点（ClickCapture 只接手指数绑了轻点 / 双击的，角落不接），有辅助功能授权
+  private func pressable(_ scene: GestureDemoScene) -> Bool {
+    guard case .gesture(let gesture) = scene, gesture.fingers != nil else { return false }
+    return Permissions.isAccessibilityTrusted
+  }
+
+  /// 按下去：落下、整块触控板往下沉一下（这一下算轻点：变强调色、外扩一圈）、松开
+  private func press() async -> Bool {
+    frame.fingers = .down
+    guard await GestureDemoFocus.pause(150) else { return false }
+    frame.pressed = true
+    fire()
+    guard await GestureDemoFocus.pause(220) else { return false }
+    frame.pressed = false
+    return true
   }
 
   /// 边缘每一步多久（同 Style.Curve.edgeSlide：滑完正好走完那几格）

@@ -242,6 +242,8 @@ struct DemoFinger: View {
 struct DemoDesk<Content: View>: View {
   /// 摆着的那扇窗口（调度中心铺开、启动台盖住时淡掉）
   var window: Double = 1
+  /// 那扇窗口是哪个 App 的（标题栏左边画它的图标；nil = 不画）
+  var windowIcon: NSImage? = nil
   @ViewBuilder let content: (CGSize) -> Content
   @Environment(\.colorScheme) private var colorScheme
 
@@ -251,7 +253,13 @@ struct DemoDesk<Content: View>: View {
         colors: AppearanceThumbnail.wallpaper(dark: colorScheme == .dark), startPoint: .top,
         endPoint: .bottom)
       Color(white: colorScheme == .dark ? 0 : 1, opacity: 0.35).frame(height: 7)
-      ThumbnailBlock(radius: 4).frame(width: 150, height: 58).offset(x: 16, y: 18)
+      ThumbnailBlock(radius: 4).frame(width: 150, height: 58)
+        .overlay(alignment: .topLeading) {
+          if let windowIcon {
+            Image(nsImage: windowIcon).resizable().frame(width: 14, height: 14).padding(4)
+          }
+        }
+        .offset(x: 16, y: 18)
         .opacity(window)
       GeometryReader { proxy in content(proxy.size) }
     }

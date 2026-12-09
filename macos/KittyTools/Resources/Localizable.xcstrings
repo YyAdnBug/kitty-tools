@@ -11658,6 +11658,16 @@
         }
       }
     },
+    "三指按下去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three-Finger Press"
+          }
+        }
+      }
+    },
     "三指轻点" : {
       "localizations" : {
         "en" : {
@@ -12786,6 +12796,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Five-Finger Double-Tap"
+          }
+        }
+      }
+    },
+    "五指按下去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five-Finger Press"
           }
         }
       }
@@ -20772,6 +20792,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Four-Finger Double-Tap"
+          }
+        }
+      }
+    },
+    "四指按下去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Four-Finger Press"
           }
         }
       }
