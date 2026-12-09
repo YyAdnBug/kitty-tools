@@ -841,6 +841,14 @@ enum HotKeyAction: String, CaseIterable {
   /// 最近一次触发的动作和累计触发次数（引导「按一下试试」看次数变化打勾：同一个键再按一次也要算）
   private(set) var lastFired: HotKeyAction?
   private(set) var fireCount = 0
+  /// 一次全局快捷键的两个时刻（开机以来的秒数，同 ProcessInfo.systemUptime）：按下（Carbon 事件自己带的时刻；连按两下是
+  /// 第二下松开）和回调到本 App。翻译浮窗慢了记日志用（issue #81）
+  struct Press {
+    var pressed: TimeInterval
+    var fired: TimeInterval
+  }
+  /// 最近一次触发动作的那一下
+  private(set) var lastPress: Press?
   /// 正在录制的那一个（设置 › 快捷键：全局动作或截图时的键）：同一时刻只录一个，点了别的录制框，前一个就停下
   var recording: KeyTarget?
   /// 按偏好重新注册过几次：同步、导入改了快捷键后都会 reload，开着的录制框据此重读自己的组合（第四轮体检 E19）
@@ -1288,7 +1296,7 @@ enum HotKeyAction: String, CaseIterable {
       let action = tapActions[tap.key],
       Self.quiet(since: tap.since, now: ProcessInfo.processInfo.systemUptime)
     else { return }
-    fire(UInt32(HotKeyAction.allCases.firstIndex(of: action) ?? 0))
+    fire(UInt32(HotKeyAction.allCases.firstIndex(of: action) ?? 0), pressedAt: event.timestamp)
   }
 
   /// 从 since（开机以来的秒数，同事件的时刻）到 now 之间没按过键盘上的键、鼠标键（App 快捷键的按住 ⌘ 另算滚轮）
@@ -1417,12 +1425,15 @@ enum HotKeyAction: String, CaseIterable {
     }
   }
 
-  private func fire(_ id: UInt32) {
+  /// pressedAt：按下的时刻（开机以来的秒数）；拿不到就当是现在
+  private func fire(_ id: UInt32, pressedAt: TimeInterval? = nil) {
     // 输密码时临时挂的「加 ⌃」：当成原来那个按下
     if id >= Self.commandBase + Self.fallbackCommandOffset {
-      return fire(id - Self.fallbackCommandOffset)
+      return fire(id - Self.fallbackCommandOffset, pressedAt: pressedAt)
     }
-    if (Self.fallbackBase..<Self.sessionBase).contains(id) { return fire(id - Self.fallbackBase) }
+    if (Self.fallbackBase..<Self.sessionBase).contains(id) {
+      return fire(id - Self.fallbackBase, pressedAt: pressedAt)
+    }
     if id == Self.escapeID { return escapePressed() }
     if (Self.sessionBase..<Self.escapeID).contains(id) {
       return sessionPressed(Int(id - Self.sessionBase))
@@ -1436,6 +1447,8 @@ enum HotKeyAction: String, CaseIterable {
     let action = HotKeyAction.allCases[Int(id)]
     lastFired = action
     fireCount += 1
+    let now = ProcessInfo.processInfo.systemUptime
+    lastPress = Press(pressed: pressedAt ?? now, fired: now)
     handlers[action]?()
   }
 
@@ -1529,8 +1542,11 @@ enum HotKeyAction: String, CaseIterable {
           event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
           MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
         guard let userData else { return noErr }
+        // 按下的那一刻（开机以来的秒数）：主线程忙、App 被系统挂起时，回调会比它晚
+        let pressed = event.map(GetEventTime)
         MainActor.assumeIsolated {
-          Unmanaged<HotKeyCenter>.fromOpaque(userData).takeUnretainedValue().fire(hotKeyID.id)
+          Unmanaged<HotKeyCenter>.fromOpaque(userData).takeUnretainedValue()
+            .fire(hotKeyID.id, pressedAt: pressed)
         }
         return noErr
       }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handlerRef)

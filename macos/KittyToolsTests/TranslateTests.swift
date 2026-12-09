@@ -2057,3 +2057,26 @@ struct SelectionReaderTests {
     #expect(SelectionReader.outcome(role: nil, selected: "你好") == .text("你好"))
   }
 }
+
+/// 快捷键叫出翻译浮窗慢了记的那句（issue #81）：超过 150 ms 才记，按下到回调 / 取词 / 回调到露出分开写
+struct TranslateLatencyNoteTests {
+  @Test func fastPressesAreNotLogged() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.01)
+    #expect(AppDelegate.latencyNote(press, shown: 100.149) == nil)
+  }
+
+  @Test func slowPressesAreSplit() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.2)
+    #expect(
+      AppDelegate.latencyNote(press, shown: 100.25)
+        == "共 250 ms：按下到回调 200 ms，回调到露出 50 ms")
+    #expect(
+      AppDelegate.latencyNote(press, reading: 0.53, shown: 100.8)
+        == "共 800 ms：按下到回调 200 ms，其中取词 530 ms，回调到露出 600 ms")
+  }
+
+  /// Carbon 事件的时刻和 ProcessInfo.systemUptime 是同一个钟（开机以来的秒数），两边才能相减
+  @Test func carbonEventTimeSharesUptimeClock() {
+    #expect(abs(GetCurrentEventTime() - ProcessInfo.processInfo.systemUptime) < 0.05)
+  }
+}

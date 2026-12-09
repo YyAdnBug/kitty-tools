@@ -1,17 +1,45 @@
 // AppDelegate 里的翻译入口（第五轮体检 H1 从 AppDelegate.swift 拆出）：输入翻译、浮窗位置、便签里的选区、划词翻译、替换原文、划词翻译并替换、复制即译。
 
 import AppKit
+import OSLog
 import SwiftUI
 
 extension AppDelegate {
   /// 输入翻译（体检 A14）：热键是开关——浮窗开着且是 key 就收起；否则打开，保留上次的原文和结果、原文全选
   /// （直接打字就替换，⌫ 清空），上次收起时中断的卡片重跑。总在上次拖到的位置（不跟随鼠标）；「屏幕上方」时没拖过就放上方。
-  /// 菜单栏、启动器同一条路
-  func showInputTranslate() {
+  /// 菜单栏、启动器同一条路。hotKey：全局快捷键按出来的那一下（慢了记日志，issue #81）
+  func showInputTranslate(hotKey: HotKeyCenter.Press? = nil) {
     if translatePanel.isVisible, translatePanel.isKeyWindow { return translatePanel.dismiss() }
     coordinator.resumeInput()
     translatePanel.present(atTop: Self.translatePosition == "top" && !translatePanel.hasUserFrame)
     (translatePanel.firstResponder as? NSTextView)?.selectAll(nil)
+    Self.logLatency("输入翻译", hotKey: hotKey)
+  }
+
+  /// 快捷键按下到翻译浮窗露出慢于这么久才记日志
+  static let slowLatency: TimeInterval = 0.15
+
+  /// 快捷键叫出翻译浮窗慢了（按下到露出超过 slowLatency）要记的那句，只有毫秒数（纯函数配单测）：按下到回调（系统把按键交给
+  /// 本 App、主线程空出来）、取词（划词的 AX / ⌘C）、回调到露出（建浮窗、排版、开会话）。shown 是露出的时刻（开机以来的秒数）
+  static func latencyNote(
+    _ press: HotKeyCenter.Press, reading: TimeInterval? = nil, shown: TimeInterval
+  ) -> String? {
+    let total = shown - press.pressed
+    guard total >= slowLatency else { return nil }
+    let ms = { (seconds: TimeInterval) in Int((seconds * 1000).rounded()) }
+    var parts = ["按下到回调 \(ms(press.fired - press.pressed)) ms"]
+    if let reading { parts.append("其中取词 \(ms(reading)) ms") }
+    parts.append("回调到露出 \(ms(shown - press.fired)) ms")
+    return "共 \(ms(total)) ms：" + parts.joined(separator: "，")
+  }
+
+  /// 慢了记一条（issue #81：请报告人用 log show --predicate 'category == "hotkeys"' 贴出来，看慢在哪一段）
+  static func logLatency(_ entry: String, hotKey: HotKeyCenter.Press?, reading: TimeInterval? = nil)
+  {
+    guard let hotKey,
+      let note = latencyNote(hotKey, reading: reading, shown: ProcessInfo.processInfo.systemUptime)
+    else { return }
+    Log.hotkeys.notice("\(entry, privacy: .public)浮窗出来得慢，\(note, privacy: .public)")
   }
 
   /// 翻译浮窗出现（划词、截图翻译、复制即译、剪贴板「翻译」）：设置 › 翻译「浮窗位置」是屏幕上方（默认，2026-10-29 用户要求）时
@@ -70,8 +98,9 @@ extension AppDelegate {
   }
 
   /// 划词翻译：取词完成前绝不显示浮窗（先显示会取消原 App 的选区）。自家浮层是 key 时先收起，
-  /// 否则 AX 读到的、⌘C 发到的都是自己。**key 窗口的第一响应者是便签正文**时直接读便签自己的选区（第 8 批 R13）
-  func selectionTranslate() {
+  /// 否则 AX 读到的、⌘C 发到的都是自己。**key 窗口的第一响应者是便签正文**时直接读便签自己的选区（第 8 批 R13）。
+  /// hotKey：全局快捷键按出来的那一下（慢了记日志，issue #81）
+  func selectionTranslate(hotKey: HotKeyCenter.Press? = nil) {
     // 截图框选中不划词：取词结束时显示的浮窗会被遮罩盖住、还抢走遮罩的 key（被它拦下的响一声，E3）
     guard !isReadingSelection, !isCapturing else {
       if isCapturing { NSSound.beep() }
@@ -86,6 +115,8 @@ extension AppDelegate {
     yieldKeyForSelection()
     Task {
       defer { isReadingSelection = false }
+      /// 读别的 App 的选区花了多久（慢了记日志）
+      var reading: TimeInterval?
       if let note {
         coordinator.translate(note.plain)
         coordinator.replaceSource = TranslateCoordinator.ReplaceSource(
@@ -94,17 +125,24 @@ extension AppDelegate {
         // 便签正文里没有选中的字：和「没取到选中的文字」一样，不去读后面那个 App
         coordinator.beginInput(missedSelection: true)
         Island.announce("没取到选中的文字，可以直接输入或粘贴")
-      } else if let text = await SelectionReader.read(pausing: watcher) {
-        coordinator.translate(text, selectedIn: sourceApp)
-      } else if !Permissions.isAccessibilityTrusted {
-        coordinator.showNotice(String(localized: "划词翻译需要「辅助功能」授权"), permission: .accessibility)
-        Permissions.requestAccessibility()
       } else {
-        // 没有选中文字：当输入翻译用，占位说清楚是没取到（体检 A16），VoiceOver 同一句
-        coordinator.beginInput(missedSelection: true)
-        Island.announce("没取到选中的文字，可以直接输入或粘贴")
+        let start = ProcessInfo.processInfo.systemUptime
+        let text = await SelectionReader.read(pausing: watcher)
+        reading = ProcessInfo.processInfo.systemUptime - start
+        if let text {
+          coordinator.translate(text, selectedIn: sourceApp)
+        } else if !Permissions.isAccessibilityTrusted {
+          coordinator.showNotice(
+            String(localized: "划词翻译需要「辅助功能」授权"), permission: .accessibility)
+          Permissions.requestAccessibility()
+        } else {
+          // 没有选中文字：当输入翻译用，占位说清楚是没取到（体检 A16），VoiceOver 同一句
+          coordinator.beginInput(missedSelection: true)
+          Island.announce("没取到选中的文字，可以直接输入或粘贴")
+        }
       }
       presentTranslate()
+      Self.logLatency("划词翻译", hotKey: hotKey, reading: reading)
     }
   }
 
