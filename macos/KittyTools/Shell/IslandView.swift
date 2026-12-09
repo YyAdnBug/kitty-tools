@@ -388,7 +388,7 @@ struct IslandView: View {
       fraction: false)
     return CardLayout(minWidth: 0, maxWidth: Island.maxWidth - 36, firstRowOnly: true) {
       HStack(spacing: 10) {
-        IslandLeading(content: content)
+        IslandLeading(content: content, rings: island.shakes)
         title(content).frame(maxWidth: room.title, alignment: .leading)
         if let detail = content.detail {
           inlineDetail(detail, content, width: room.detail)
@@ -467,6 +467,10 @@ struct IslandView: View {
 /// 前导位置（22 × 22）：语气色圆底的符号、取色的色块或截图的缩略图。提示和那一张里的列表共用
 struct IslandLeading: View {
   let content: Island.Content
+  /// 挂着的那条（提醒）的催促次数（Island.shakes）：nil = 不是挂着的那张卡（行、那一张的列表），符号不晃
+  var rings: Int?
+  /// 闹钟晃两下的触发（2026-12-09 手感 G4）：挂着的那条弹出来、换了内容、被催促时 +1
+  @State private var ring = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -507,8 +511,16 @@ struct IslandLeading: View {
                 .scaledToFit()
                 .frame(width: 12, height: 12)
                 .foregroundStyle(ink)
+                // 挂着的提醒：圆底不动，只有闹钟晃两下（只播一次，不循环；减弱动态效果时不晃）
+                .symbolEffect(.wiggle, options: .repeat(2), value: reduceMotion ? 0 : ring)
             }
         }
+      }
+      .onChange(of: rings == nil ? nil : content.title, initial: true) { _, title in
+        if title != nil { ring += 1 }
+      }
+      .onChange(of: rings) { _, count in
+        if count != nil { ring += 1 }
       }
       .font(.system(size: 18, weight: .semibold))
       .contentTransition(.symbolEffect(.replace.magic(fallback: .downUp.byLayer)))
