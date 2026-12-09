@@ -113,13 +113,14 @@ final class MicrophoneCapture {
     }
     session.beginConfiguration()
     session.addInput(input)
-    output.audioSettings = AudioRecorder.settings
     guard session.canAddOutput(output) else {
       session.commitConfiguration()
       Log.record.error("录音：文件输出接不上")
       return false
     }
     session.addOutput(output)
+    // 格式要在接进会话之后设：之前设的，macOS 27 上接进会话时被丢掉，录出来是默认格式（2026-12-09 N8 评审实测）
+    output.audioSettings = AudioRecorder.settings
     // 边录边转那一路：接不上只是这次没有字幕，录音照录
     if events.listen != nil {
       let data = AVCaptureAudioDataOutput()
@@ -134,6 +135,14 @@ final class MicrophoneCapture {
       }
     }
     session.commitConfiguration()
+    let kept = output.audioSettings
+    if (kept?[AVFormatIDKey] as? NSNumber)?.uint32Value != kAudioFormatMPEG4AAC
+      || (kept?[AVSampleRateKey] as? NSNumber)?.intValue != 48_000
+      || (kept?[AVNumberOfChannelsKey] as? NSNumber)?.intValue != 1
+    {
+      // 手测时看日志认格式有没有设上（录出来的文件另用 afinfo 看）
+      Log.record.error("录音：文件输出的格式没设上，按默认格式录")
+    }
     session.startRunning()
     guard session.isRunning else {
       Log.record.error("录音：会话开不起来")
