@@ -80,6 +80,9 @@ struct TranslatePanelView: View {
       .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: resultsPhase)
     }
     .padding(.bottom, coordinator.showsHistory ? 0 : 2)
+    // 收着时的变化不带动画（收起时卡片标成「已中断」、再打开前换回等待或开新会话）：OverlayPanel.present 露出来之前先排一遍，
+    // 带着动画的话一出来先看到红字「已中断」再淡掉（2026-12-09 用户录屏）
+    .transaction { if !isShown() { $0.disablesAnimations = true } }
     // 一次操作只重译一次（交换、撞同语言时两个值在同一次更新里一起改）
     .onChange(of: [source, target]) { retranslate() }
     // 展开了一张没翻的卡（点箭头、折叠着点重新翻译，或者偏好从别处改了）：现在才翻

@@ -643,6 +643,10 @@ struct LocalizationTests {
     ),
     ("KittyTools/Shell/Island+Notch.swift", ["系统灵动岛", "胶囊", "刘海"], false, "写进日志的屏幕类型"),
     (
+      "KittyTools/App/AppDelegate+Translate.swift", ["按下到回调", "其中取词", "回调到露出", "共 %@ ms："],
+      false, "快捷键叫出翻译浮窗慢了写进日志的分段耗时（issue #81）"
+    ),
+    (
       "KittyTools/SnippetExpand/SnippetExpander.swift",
       [
         "关键词之后又打了字", "Kitty 在忙", "安全输入开着", "Kitty 自己的窗口", "名单里的 App", "输入法正在组字", "带填空",

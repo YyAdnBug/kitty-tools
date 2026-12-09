@@ -3,7 +3,7 @@
 // 等待卡的循环动效只动图层的变换（第二轮体检第 1 批）、生成中光标的位置（第 1b 批）、历史行的时间补零（第 1c 批）；
 // 体检第 4 批：复制即译过滤、自动复制按来源、截断与思考的流约定、错误种类、划词没取到、输入翻译再打开、⌘D 收藏、
 // 历史 ⌘K 与分页、浮窗跟随鼠标、历史保留档位升级、朗读声线；
-// 结果卡片的 Markdown（块级，2026-10-29）；
+// 结果卡片的 Markdown（块级，2026-10-29）；划词取词什么时候不用 ⌘C 兜底（issue #81）；
 // 以及按需启用的联网冒烟测试（TEST_RUNNER_KITTY_LIVE_TRANSLATE=1，用内置智谱 key 真翻一句）。
 
 import AVFoundation
@@ -2053,5 +2053,54 @@ final class WriteCount {
     coordinator.overlayShot = shot
     coordinator.beginInput()
     #expect(coordinator.overlayShot == nil)
+  }
+}
+
+/// 划词取词：AX 说「焦点在原生输入框里、选中的是空的」才算确定没选中、不发 ⌘C 白等（issue #81）；读不到、或者焦点不是
+/// 输入框（网页区域、自绘视图）照旧交给 ⌘C 兜底
+struct SelectionReaderTests {
+  @Test func emptySelectionInTextInputSkipsCopy() {
+    for role in ["AXTextField", "AXTextArea", "AXComboBox"] {
+      #expect(SelectionReader.outcome(role: role, selected: "") == .empty)
+      #expect(SelectionReader.outcome(role: role, selected: " \n") == .empty)
+    }
+  }
+
+  @Test func otherCasesFallBackToCopy() {
+    // AX 读不到（Chromium / Electron 常见）
+    #expect(SelectionReader.outcome(role: "AXTextArea", selected: nil) == .unknown)
+    // 报空但不是输入框：可能只是没实现
+    for role in ["AXWebArea", "AXGroup", "AXScrollArea"] {
+      #expect(SelectionReader.outcome(role: role, selected: "") == .unknown)
+    }
+    #expect(SelectionReader.outcome(role: nil, selected: "") == .unknown)
+  }
+
+  @Test func selectedTextIsUsedAsIs() {
+    #expect(SelectionReader.outcome(role: "AXWebArea", selected: " hello ") == .text(" hello "))
+    #expect(SelectionReader.outcome(role: nil, selected: "你好") == .text("你好"))
+  }
+}
+
+/// 快捷键叫出翻译浮窗慢了记的那句（issue #81）：超过 150 ms 才记，按下到回调 / 取词 / 回调到露出分开写
+struct TranslateLatencyNoteTests {
+  @Test func fastPressesAreNotLogged() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.01)
+    #expect(AppDelegate.latencyNote(press, shown: 100.149) == nil)
+  }
+
+  @Test func slowPressesAreSplit() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.2)
+    #expect(
+      AppDelegate.latencyNote(press, shown: 100.25)
+        == "共 250 ms：按下到回调 200 ms，回调到露出 50 ms")
+    #expect(
+      AppDelegate.latencyNote(press, reading: 0.53, shown: 100.8)
+        == "共 800 ms：按下到回调 200 ms，其中取词 530 ms，回调到露出 600 ms")
+  }
+
+  /// Carbon 事件的时刻和 ProcessInfo.systemUptime 是同一个钟（开机以来的秒数），两边才能相减
+  @Test func carbonEventTimeSharesUptimeClock() {
+    #expect(abs(GetCurrentEventTime() - ProcessInfo.processInfo.systemUptime) < 0.05)
   }
 }
