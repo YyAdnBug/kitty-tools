@@ -3385,6 +3385,8 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   更新日志等发版时写。
 - 第 0 批真机（2026-12-09，用户在场）：终端里 `open -g` 发来时 /usr/bin/open 已经退出，`SecCodeCopyGuestWithAttributes` 查不到
   （`open -W` 让它活着就认得出）→ 令牌在、进程已经退出的按「命令行」算（`PublicLinks.hasExited`，发网址的 App、浏览器这时都还开着）。
+  再连发时又有一半认不出：`open` 刚退出、还没被 shell 收走（僵尸），签名查不到、`kill(pid, 0)` 却照样成功（`proc_pidinfo` 对僵尸直接失败）→
+  改用 `sysctl`（`KERN_PROC_PID`，`p_stat` 是 SZOMB 也算退出），还在退出途中的再等最多 0.5 s（`PublicLinks.identify` 重试）。
   备忘录里的链接认成 `app:com.apple.Notes@/System/Applications/Notes.app`（名字跟系统语言，英文系统是 Notes）；Safari 的发送方位置是
   `/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app`（/Applications 里那个是替身，按 bundle id 认出是浏览器），
   Chrome 认成 `team:EQHXZ8M8AV:com.google.Chrome`，都没理；两个浏览器打开自定义网址前都先问了一次。开发机上同一个 bundle id 的

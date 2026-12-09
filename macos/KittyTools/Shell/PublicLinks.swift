@@ -112,16 +112,34 @@ import Security
   func receive(_ urls: [URL], event: NSAppleEventDescriptor?) {
     giveBackFront(wasActive: NSApp.isActive)
     guard
-      let token = event?.attributeDescriptor(forKeyword: AEKeyword(keySenderAuditTokenAttr))?.data,
-      let sender = Self.sender(auditToken: token)
-        // 发完就退出的（终端里的 /usr/bin/open、osascript：等不到这里查签名就没了，2026-12-09 真机实测）：同不在 .app 里的，
-        // 算「命令行」。发网址的 App、浏览器这时都还开着，走不到这一条
-        ?? (Self.hasExited(auditToken: token)
-          ? Sender(key: Self.cliKey, name: nil, app: nil, bundleID: nil) : nil)
+      let token = event?.attributeDescriptor(forKeyword: AEKeyword(keySenderAuditTokenAttr))?.data
     else {
-      Log.links.notice("认不出是谁打开的网址，没理")
+      Log.links.notice("苹果事件里没有发送方，没理")
       return
     }
+    if let sender = Self.identify(auditToken: token) { return deliver(urls, from: sender) }
+    // 发送方正在退出（签名查不到了、进程还没被收走）：等它一会儿再认，最多 0.5 s（2026-12-09 真机：终端里连发时大约一半走到这里）
+    Task { [weak self] in
+      for _ in 0..<25 {
+        try? await Task.sleep(for: .milliseconds(20))
+        if let sender = Self.identify(auditToken: token) {
+          self?.deliver(urls, from: sender)
+          return
+        }
+      }
+      Log.links.notice("认不出是谁打开的网址，没理")
+    }
+  }
+
+  /// 认发送方：查得到签名的照签名认；发完就退出了的（终端里的 /usr/bin/open、osascript：等不到这里查签名就没了，2026-12-09
+  /// 真机实测）同不在 .app 里的，算「命令行」——发网址的 App、浏览器这时都还开着，走不到这一条。还在退出途中的是 nil
+  nonisolated static func identify(auditToken: Data) -> Sender? {
+    sender(auditToken: auditToken)
+      ?? (hasExited(auditToken: auditToken)
+        ? Sender(key: cliKey, name: nil, app: nil, bundleID: nil) : nil)
+  }
+
+  private func deliver(_ urls: [URL], from sender: Sender) {
     for url in urls {
       if isReady { handle(url, from: sender) } else { queued.append((url, sender)) }
     }
@@ -474,10 +492,17 @@ import Security
     return pid_t(bitPattern: token.val.5)
   }
 
-  /// 发网址的那个进程已经退出了（查不到签名的原因是它没了，不是别的）
+  /// 发网址的那个进程已经退出了（查不到签名的原因是它没了，不是别的）。
+  /// 已经退出、只剩一个等父进程收走的僵尸也算（它的签名同样查不到了）
   nonisolated static func hasExited(auditToken: Data) -> Bool {
     guard let pid = pid(auditToken: auditToken), pid > 0 else { return false }
-    return kill(pid, 0) == -1 && errno == ESRCH
+    // sysctl 认得出僵尸（proc_pidinfo 对僵尸直接失败、kill(pid, 0) 照样成功，2026-12-09 单测实测）
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else { return false }
+    // 没有这个进程了（size 是 0），或者只剩僵尸（SZOMB = 5，sys/proc.h，Swift 里没导进来）
+    return size == 0 || info.kp_proc.p_stat == 5
   }
 
   /// 签名里的团队：只有证书链到 Apple、叶子证书的 OU 就是这个团队时才算（同 FinderLink.signed；自签、临时签名里能随便写一个）

@@ -161,6 +161,39 @@ struct NotifyLinkTests {
     #expect(PublicLinks.pid(auditToken: Data([1, 2, 3])) == nil)
   }
 
+  /// 发完就退出的发送方（2026-12-09 真机：终端里连发时 /usr/bin/open 常是退出了、还没被收走的僵尸）：僵尸和收走了的都算退出，
+  /// 还在跑的不算
+  @Test func exitedSendersIncludeZombies() throws {
+    func spawn(_ path: String, _ args: [String]) throws -> pid_t {
+      var pid: pid_t = 0
+      let argv = ([path] + args).map { strdup($0) } + [nil]
+      defer { for pointer in argv { free(pointer) } }
+      #expect(posix_spawn(&pid, path, nil, nil, argv, nil) == 0)
+      return pid
+    }
+    func token(_ pid: pid_t) -> Data {
+      var token = audit_token_t()
+      token.val.5 = UInt32(bitPattern: pid)
+      return withUnsafeBytes(of: token) { Data($0) }
+    }
+    let quick = try spawn("/usr/bin/true", [])
+    // 它退出后、还没被收走（不 waitpid）就要认成退出了：最多等 2 秒
+    var exited = false
+    for _ in 0..<200 where !exited {
+      exited = PublicLinks.hasExited(auditToken: token(quick))
+      if !exited { usleep(10_000) }
+    }
+    #expect(exited)
+    var status: Int32 = 0
+    // 这时还没收走：上面认出来的正是僵尸
+    #expect(waitpid(quick, &status, WNOHANG) == quick)
+    #expect(PublicLinks.hasExited(auditToken: token(quick)))
+    let slow = try spawn("/bin/sleep", ["5"])
+    #expect(!PublicLinks.hasExited(auditToken: token(slow)))
+    kill(slow, SIGKILL)
+    waitpid(slow, &status, 0)
+  }
+
   /// 认来源：路径里最外层的 .app；不在 .app 里的（/usr/bin/open、脚本）是命令行
   @Test func senderIsTheOutermostApp() {
     #expect(
