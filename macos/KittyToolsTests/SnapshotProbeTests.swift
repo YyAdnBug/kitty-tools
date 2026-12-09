@@ -7826,6 +7826,13 @@ extension SnapshotProbeTests {
       ),
       ("external-ask", ask, notch, ["允许", "不允许"], false, false),
       (
+        "external-short",
+        content(
+          "note", nil, .info,
+          icon: NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app"), origin: "Notes"),
+        notch, [], true, false
+      ),
+      (
         "external-capsule-dark",
         content("测试没过", "3 个失败：NotifyLinkTests、SyncTests、OCRTests", .error, icon: nil, origin: nil),
         .capsule(menuBar: 24), [], true, true

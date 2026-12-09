@@ -3366,15 +3366,23 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 - 岛（`Island`）：`Leading.source(NSImage?)` 是来源的图标（命令行是终端符号），成功 / 警告 / 出错在右下角挂语气小符号；
   `Content.origin` 让展开的卡片最下面多一行「来自「X」」+「不再接收」（`onMuteOrigin` 交回 PublicLinks；名单里已经没有它时照最近发来的
   补上）；`Content.dwell` 盖掉按语气算的停留。`show(_ content:actions:)`、`remember`、`holdsOutside` 对外开放。「不再接收」键盘够不着
-  （不是 `Island.Action`，不进按快捷键时交给按钮的那一圈），设置里能做同样的事。
+  （不是 `Island.Action`，不进按快捷键时交给按钮的那一圈），设置里能做同样的事。来源那一行上面一条细线（`IslandRule`）、左右撑开。
+  **展开的卡片在刘海屏上至少铺满岛开着时的最窄宽度**（刘海宽 + `Island.openExtra` 64；2026-12-09 真机时用户提：内容窄的卡片整块飘在
+  岛的正中、× 不在角上），Kitty 自己的卡片一起变；收着的一行照旧居中挂在刘海下面。
 - 设置：通用 ›「提示」最下面推进行「其他 App 发来的提示」（`SettingsSubpage.generalExternal`，`Settings/ExternalNoticesPage.swift`）：
   开关、来源名单（开关 = 允不允许，右键移除 = 下次再问）、「怎么发」一条能拷贝的例子。登记 `generalExternalNotices`、
   `generalExternalFormat`（不登记键）。
 - 不做（拍板）：本机 HTTP 接口（Kettu 插件只能走它；第二个人要再拍，到时照 BTT：默认关、127.0.0.1、随机端口、Bearer）、按钮回调
   actions、挂着直到点掉、快捷指令（随 #59 动作入口）、直接认 Claude Code 的 http 钩子格式；脚本命令 `mode: island` 不动；Windows 不跟。
 - 自检：`NotifyLinkTests`、`SystemFocusTests`、`SettingsIndexTests`、`LocalizationTests`；屏外截图 `SnapshotProbeTests/externalNotices()`
-  （external- 开头：命令行成功、展开带来源行、问的那条、胶囊出错、设置子页关 / 开、通用页）。手测见 HANDTEST「外部推送上岛」，
-  其中终端 open、别的 App、浏览器发来时认出的发送方（拍板页第 0 批）要真机核对。更新日志等发版时写。
+  （external- 开头：命令行成功、展开带来源行、问的那条、胶囊出错、设置子页关 / 开、通用页）。手测见 HANDTEST「外部推送上岛」。
+  更新日志等发版时写。
+- 第 0 批真机（2026-12-09，用户在场）：终端里 `open -g` 发来时 /usr/bin/open 已经退出，`SecCodeCopyGuestWithAttributes` 查不到
+  （`open -W` 让它活着就认得出）→ 令牌在、进程已经退出的按「命令行」算（`PublicLinks.hasExited`，发网址的 App、浏览器这时都还开着）。
+  备忘录里的链接认成 `app:com.apple.Notes@/System/Applications/Notes.app`（名字跟系统语言，英文系统是 Notes）；Safari 的发送方位置是
+  `/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app`（/Applications 里那个是替身，按 bundle id 认出是浏览器），
+  Chrome 认成 `team:EQHXZ8M8AV:com.google.Chrome`，都没理；两个浏览器打开自定义网址前都先问了一次。开发机上同一个 bundle id 的
+  Dev 版有好几份时，系统可能把网址交给另一份、新起一个进程（sync-strings 的构建目录就是一份），测之前只留一份登记着。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 

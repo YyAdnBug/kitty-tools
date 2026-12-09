@@ -80,7 +80,9 @@ struct IslandView: View {
         if open {
           // 一瞥：和耳朵一样宽（耳朵还露着，只是往下垂了一行）
           CGSize(
-            width: max(notchWidth + (island.isGlance ? Island.wing * 2 : 64), contentSize.width),
+            width: max(
+              notchWidth + (island.isGlance ? Island.wing * 2 : Island.openExtra), contentSize.width
+            ),
             height: notchHeight + max(Island.chin, contentSize.height))
         } else if wings {
           // 耳朵：刘海两侧各 36，和刘海同高；指针停上去同样鼓起一圈
@@ -347,9 +349,14 @@ struct IslandView: View {
   }
 
   /// 展开的卡片：第一行和收着时同高，按钮（主按钮在最右）和 × 在这一行；完整详情折在下面，最多 4 行。
-  /// 宽度按第一行和详情排成一行的长度取大的，至少和收着时那一行一样宽、最宽 460
+  /// 宽度按第一行和详情排成一行的长度取大的，至少和收着时那一行一样宽、最宽 460；刘海屏上至少铺满岛开着时的最窄宽度
+  /// （刘海宽 + openExtra）：内容窄的卡片原来整块飘在岛的正中，× 不在角上（2026-12-09 用户看外部推送的卡片时提的）
   private func card(_ content: Island.Content) -> some View {
-    CardLayout(minWidth: rowWidth - 36, maxWidth: Island.maxWidth - 36) {
+    let floor: CGFloat =
+      if case .notch(let notchWidth, _) = island.geometry {
+        notchWidth + Island.openExtra - 36
+      } else { 0 }
+    return CardLayout(minWidth: max(rowWidth - 36, floor), maxWidth: Island.maxWidth - 36) {
       HStack(spacing: 10) {
         IslandLeading(content: content)
         title(content)
@@ -378,9 +385,17 @@ struct IslandView: View {
     .padding(.horizontal, 18)
   }
 
-  /// 别的程序推来的提示（issue #78）：卡片最下面一行「来自「X」」和「不再接收」。来源是 PublicLinks 认出来的，
-  /// 不是网址里写的——标题、说明里写什么都冒充不了这一行和前面的图标
+  /// 别的程序推来的提示（issue #78）：卡片最下面一行「来自「X」」和「不再接收」，上面一条细线隔开、左右撑满。来源是
+  /// PublicLinks 认出来的，不是网址里写的——标题、说明里写什么都冒充不了这一行和前面的图标
   private func originRow(_ origin: Island.Origin) -> some View {
+    VStack(spacing: 10) {
+      IslandRule()
+      originLabels(origin)
+    }
+    .padding(.bottom, 12)
+  }
+
+  private func originLabels(_ origin: Island.Origin) -> some View {
     HStack(spacing: 12) {
       Group {
         if let name = origin.name { Text("来自「\(name)」") } else { Text("来自命令行") }
@@ -395,8 +410,6 @@ struct IslandView: View {
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(.white.opacity(0.75))
     }
-    .padding(.leading, 32)
-    .padding(.bottom, 12)
   }
 
   /// 挂着直到处理的那条（提醒，Island.pin）：收着和展开是同一个视图。按钮一开始就全露着（主按钮白底在最右，同卡片），
@@ -672,6 +685,16 @@ struct IslandButtonStyle: ButtonStyle {
     configuration.label
       .scaleEffect(configuration.isPressed ? 0.96 : 1)
       .opacity(configuration.isPressed ? 0.8 : 1)
+  }
+}
+
+/// 岛上的细线（黑底上的发丝线：白 0.14，0.5 pt，增强对比度 1 pt）：外部推送卡片最下面那一行上面
+private struct IslandRule: View {
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  var body: some View {
+    Color.white.opacity(0.14).frame(height: Style.hairlineWidth(contrast))
+      .accessibilityHidden(true)
   }
 }
 

@@ -454,6 +454,8 @@ import SwiftUI
 
   /// 下巴 / 胶囊高度
   static let chin: CGFloat = 36
+  /// 刘海屏上岛开着（提示、卡片）时至少比刘海宽多少
+  static let openExtra: CGFloat = 64
   static let maxWidth: CGFloat = 460
 
   /// 收着那一行的标题、详情最宽多少（纯函数，多语言第 9 批）：整行（左右各 18、前导 26、间距 10、进度条、露出来的按钮——
