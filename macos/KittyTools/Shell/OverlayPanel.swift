@@ -255,6 +255,9 @@ final class OverlayPanel: NSPanel {
       if !keepsPlace { placeForShow() }
       animationBehavior = .none
       alphaValue = fades ? 0 : 1
+      // 收着时内容变了（翻译浮窗：收起时卡片标成「已中断」，再打开前换回等待）：露出来之前先排一遍，第一帧就是新的，
+      // 不是收着时画的那一份（2026-12-09 用户录屏：⌥T 一出来先闪红字「已中断」）
+      contentView?.layoutSubtreeIfNeeded()
     }
     orderFrontRegardless()
     if makingKey {
