@@ -793,6 +793,10 @@ final class OverlayPanel: NSPanel {
   }
 
   private func placeForShow() {
+    // 收起时还没走完的弹簧（setContentHeight / move 的 animateFrame，尾巴约 1 秒）会接着往窗口上写帧：1 秒内换个地方
+    // 再呼出，会被它拖回旧位置、旧高度（2026-12-09 合包后实测，「跟随鼠标」、主界面）。零时长的 animator 顶掉它，
+    // 被顶掉的那条当场回调（heightAnimations 照样减回去）
+    animateFrame(frame, with: nil)
     // 记着的宽度（W1）先摆上：下面几种摆法都按当前的宽度算
     if let widthKey, case let width = UserDefaults.standard.double(forKey: widthKey), width > 0 {
       let minWidth = max(minSize.width, contentMinSize.width)
