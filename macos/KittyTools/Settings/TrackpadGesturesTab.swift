@@ -81,7 +81,7 @@ struct TrackpadGesturesTab: View {
       form
     }
     .environment(demo)
-    .onAppear { demo.tour() }
+    .onAppear { demo.play(GestureDemoScene.tour) }
     .advancedSheet(.trackpadGestures, inline: drawsAdvanced) { advanced }
   }
 
@@ -163,7 +163,7 @@ struct TrackpadGesturesTab: View {
       case .top: topEdge = value.rawValue
       case .bottom: bottomEdge = value.rawValue
       }
-      demo.play(.edge(edge))
+      demo.changed(.edge(edge))
     }
   }
 
@@ -178,7 +178,7 @@ struct TrackpadGesturesTab: View {
           Text(plain: edge.title)
         }
         .accessibilityHint(Text(GestureDemoScene.edge(edge).hint))
-        .gestureDemo(.edge(edge))
+        .demoHover(GestureDemoScene.edge(edge))
       }
       // 都关着时不去查授权
       if anyOn {
@@ -354,7 +354,7 @@ struct TrackpadGesturesTab: View {
       .fixedSize()
       .accessibilityHint(Text(GestureDemoScene.gesture(gesture).hint))
     }
-    .gestureDemo(.gesture(gesture))
+    .demoHover(GestureDemoScene.gesture(gesture))
   }
 
   /// 在哪个 App 里做（他的 AppScope）：图标是限定的那个 App，没限定是一个空的 App 轮廓
@@ -479,7 +479,7 @@ struct TrackpadGesturesTab: View {
       if target == .keys(nil), case .keys = fresh[gesture] { return }
       fresh[gesture] = target
       text = fresh.text
-      demo.play(.gesture(gesture))
+      demo.changed(.gesture(gesture))
     }
   }
 }

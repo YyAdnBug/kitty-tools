@@ -3,7 +3,8 @@
 // 「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、几个修饰键、点一下停下；
 //   页脚右边「恢复默认」只管这两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
-// 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
+// 「屏幕边上的滚轮」——最上面一块演示（2026-12-09，EdgeWheelDemo：滚到看得见时演一遍，停在哪条边演哪条，改了演一遍），
+//   四条边各一个选单（关 / 亮度 / 音量，issue #71，带读屏提示说怎么做）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
 //   页脚一句怎么挑边；
 // 「在这些 App 里停用」——同快捷键页那张停用名单的样子（AppListRow、「＋ −」、⌫ 删除）；页脚说虚拟机、远程桌面、游戏自动照原样；
 // 「权限」——辅助功能（PluginPermissionSection，按 Shell/Plugin.swift 的声明；没有它用不了）；授权有却接不住滚轮、别的改滚轮的
@@ -38,6 +39,8 @@ struct SmoothScrollTab: View {
   @State private var systemNatural = SmoothScroll.naturalScrolling
   @State private var selection: String?
   @State private var excluded: [String]
+  /// 「屏幕边上的滚轮」那块演示演哪一条边
+  @State private var edgeDemo = EdgeWheelDemoFocus()
 
   init(
     smoothScroll: SmoothScroll, authorized: Bool? = nil, others: [String]? = nil,
@@ -149,6 +152,7 @@ struct SmoothScrollTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+    .environment(edgeDemo)
   }
 
   /// 「权限」组（辅助功能）；缺授权时画在最上面（插件页改版 C2）。页脚：接不住滚轮、别的改滚轮的工具开着时的橙字
@@ -206,12 +210,17 @@ struct SmoothScrollTab: View {
 
   private var edgesSection: some View {
     Section {
+      // 滚到看得见时先演一遍设了的几条边
+      EdgeWheelDemo()
+        .onAppear { edgeDemo.play(EdgeWheelDemo.edges { edgeBinding($0).wrappedValue }) }
       ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
         Picker(selection: edgeBinding(edge)) {
           ForEach(SmoothScroll.wheelEffects, id: \.self) { Text(plain: $0.title).tag($0) }
         } label: {
           Text(plain: edge.title)
         }
+        .accessibilityHint(Text(Self.edgeHint(edge)))
+        .demoHover(edge)
       }
     } header: {
       InfoHeader(
@@ -238,6 +247,17 @@ struct SmoothScrollTab: View {
       return SmoothScroll.wheelEffects.contains(effect) ? effect : .off
     } set: {
       stored.wrappedValue = $0.rawValue
+      edgeDemo.changed(edge)
+    }
+  }
+
+  /// 读屏的提示：这一条边怎么用
+  private static func edgeHint(_ edge: FingerGesture.Edge) -> String {
+    switch edge {
+    case .left: String(localized: "把鼠标指针推到屏幕左边上，往前拨滚轮调高、往后拨调低")
+    case .right: String(localized: "把鼠标指针推到屏幕右边上，往前拨滚轮调高、往后拨调低")
+    case .top: String(localized: "把鼠标指针推到屏幕上边上，往前拨滚轮调高、往后拨调低")
+    case .bottom: String(localized: "把鼠标指针推到屏幕下边上，往前拨滚轮调高、往后拨调低")
     }
   }
 

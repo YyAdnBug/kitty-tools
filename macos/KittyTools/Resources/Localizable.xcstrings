@@ -4046,16 +4046,16 @@
       "comment" : "读屏提示里：触控板的左下角",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "左下角"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "bottom-left corner"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左下角"
           }
         }
       }
@@ -4064,16 +4064,16 @@
       "comment" : "读屏提示里：触控板的右下角",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "右下角"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "bottom-right corner"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "右下角"
           }
         }
       }
@@ -4082,16 +4082,16 @@
       "comment" : "读屏提示里：触控板的左上角",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "左上角"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "top-left corner"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "左上角"
           }
         }
       }
@@ -4100,16 +4100,16 @@
       "comment" : "读屏提示里：触控板的右上角",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "右上角"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "top-right corner"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "右上角"
           }
         }
       }
@@ -11918,6 +11918,16 @@
         }
       }
     },
+    "上边拨滚轮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll at Top Edge"
+          }
+        }
+      }
+    },
     "下一个" : {
       "localizations" : {
         "en" : {
@@ -12020,6 +12030,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bottom Edge, Slide Right"
+          }
+        }
+      }
+    },
+    "下边拨滚轮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll at Bottom Edge"
           }
         }
       }
@@ -19612,6 +19632,16 @@
         }
       }
     },
+    "右边拨滚轮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll at Right Edge"
+          }
+        }
+      }
+    },
     "右键 zip、7z、rar、tar.gz、iso、dmg 这类压缩包；带密码的 zip、dmg 会先问密码" : {
       "localizations" : {
         "en" : {
@@ -24380,6 +24410,16 @@
         }
       }
     },
+    "左边拨滚轮" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll at Left Edge"
+          }
+        }
+      }
+    },
     "已 %lld 分 %lld 秒" : {
       "localizations" : {
         "en" : {
@@ -27798,6 +27838,16 @@
         }
       }
     },
+    "张开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spread"
+          }
+        }
+      }
+    },
     "弱" : {
       "localizations" : {
         "en" : {
@@ -30219,6 +30269,16 @@
         }
       }
     },
+    "打开启动台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Launchpad"
+          }
+        }
+      }
+    },
     "打开子列表" : {
       "localizations" : {
         "en" : {
@@ -30741,6 +30801,16 @@
         }
       }
     },
+    "把指针推到选的那个屏幕角上停一下，打开启动台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push the pointer into the chosen screen corner and pause to open Launchpad"
+          }
+        }
+      }
+    },
     "把现在列出来的全选上（筛选、搜索之外的不算）" : {
       "localizations" : {
         "en" : {
@@ -30835,6 +30905,46 @@
         }
       }
     },
+    "把鼠标指针推到屏幕上边上，往前拨滚轮调高、往后拨调低" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push the mouse pointer against the top edge of the screen, then scroll forward to raise and back to lower"
+          }
+        }
+      }
+    },
+    "把鼠标指针推到屏幕下边上，往前拨滚轮调高、往后拨调低" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push the mouse pointer against the bottom edge of the screen, then scroll forward to raise and back to lower"
+          }
+        }
+      }
+    },
+    "把鼠标指针推到屏幕右边上，往前拨滚轮调高、往后拨调低" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push the mouse pointer against the right edge of the screen, then scroll forward to raise and back to lower"
+          }
+        }
+      }
+    },
+    "把鼠标指针推到屏幕左边上，往前拨滚轮调高、往后拨调低" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push the mouse pointer against the left edge of the screen, then scroll forward to raise and back to lower"
+          }
+        }
+      }
+    },
     "折叠着时没有翻译，点右上角的重新翻译" : {
       "localizations" : {
         "en" : {
@@ -30851,6 +30961,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Early Access"
+          }
+        }
+      }
+    },
+    "拇指和另外几根手指一起在触控板上往中间捏，打开启动台；张开收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinch your thumb and other fingers together on the trackpad to open Launchpad; spread them to close it"
           }
         }
       }
@@ -32367,6 +32487,16 @@
         }
       }
     },
+    "推到%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push to %@"
+          }
+        }
+      }
+    },
     "推后 5 分钟" : {
       "localizations" : {
         "en" : {
@@ -33431,6 +33561,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collapse %@"
+          }
+        }
+      }
+    },
+    "收起启动台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Launchpad"
           }
         }
       }

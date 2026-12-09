@@ -137,7 +137,7 @@ struct PluginIntroPage: View {
       // 设置页那块演示舞台，照一组例子演（还没添加，没有设了的手势）
       TrackpadGesturesDemo(sample: true)
         .environment(gestureFocus)
-        .onAppear { if !stillPreview { gestureFocus.tour(loops: true) } }
+        .onAppear { if !stillPreview { gestureFocus.play(GestureDemoScene.tour, loops: true) } }
     default:
       EmptyView()
     }

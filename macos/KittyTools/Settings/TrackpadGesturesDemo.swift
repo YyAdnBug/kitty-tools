@@ -8,9 +8,8 @@
 // （点下去、环走满）换成强调色、外扩一圈。结果按种类画：Kitty 的功能、启动器命令是一块小面板（它的色块）、发快捷键是键帽、
 // 系统动作是系统的样子；边缘的亮度 / 音量在顶上涨、切换 App 一排图标里选中的往后走、快进快退进度往前走；没设的屏幕不动；
 // 屏幕上的指针一直不动（手势不挪指针，边缘滑着时真的钉住）。
-// 规矩同 SettingsPreview：只在设置窗在前面、这一页开着时演（.task 跟着，离开就取消，不另起定时器）；减弱动态效果时每种手势
-// 一张静止图（轻点一圈、双击两圈、长按满环、滑动带箭头的轨迹），停在行上直接换图；读屏整块藏起来，行上另有「怎么做」的提示
-// （hint）；舞台里的一切是摆出来的——不读触控板、不发键、不写偏好。
+// 舞台外框、触控板、手指、小屏幕、亮度条和「停在哪一行」是几块演示共用的（Settings/DemoStage.swift，规矩写在那里）；减弱动态
+// 效果时每种手势一张静止图（轻点一圈、双击两圈、长按满环、滑动带箭头的轨迹），停在行上直接换图；行上另有「怎么做」的读屏提示（hint）。
 
 import SwiftUI
 
@@ -73,81 +72,12 @@ enum GestureDemoScene: Hashable {
   }
 }
 
-/// 这一页停着、刚改了的是哪一行，和打开时那一轮：进来马上换，出去 0.3 s 后才回到静止帧（行和行之间滑过不闪）
-@Observable final class GestureDemoFocus {
-  /// 演一遍这几种（改了一行的动作、打开这一页、点「演示一遍」）；loops = 一直轮着（介绍页）。token 每次 +1，同一个再要也重演
-  struct Request: Hashable {
-    let scenes: [GestureDemoScene]
-    let loops: Bool
-    let token: Int
-  }
-
-  private(set) var hovered: GestureDemoScene?
-  private(set) var request: Request?
-  @ObservationIgnored private var leaving: Task<Void, Never>?
-  @ObservationIgnored private var tokens = 0
-
-  func enter(_ scene: GestureDemoScene) {
-    leaving?.cancel()
-    if hovered != scene { hovered = scene }
-    // 自己去停一行了：打开时那一轮不用再演完
-    if request?.loops == false { request = nil }
-  }
-
-  func leave(_ scene: GestureDemoScene) {
-    leaving?.cancel()
-    leaving = Task { [weak self] in
-      try? await Task.sleep(for: .milliseconds(300))
-      guard !Task.isCancelled, let self, self.hovered == scene else { return }
-      self.hovered = nil
-    }
-  }
-
-  /// 改了一行的动作：不停在那一行上时也演一遍（停在上面改的，舞台本来就在演它、换了动作从头演）
-  func play(_ scene: GestureDemoScene) {
-    guard hovered != scene else { return }
-    ask([scene], loops: false)
-  }
-
-  /// 把那一轮演一遍（loops：一直轮着）
-  func tour(loops: Bool = false) { ask(GestureDemoScene.tour, loops: loops) }
-
-  private func ask(_ scenes: [GestureDemoScene], loops: Bool) {
-    tokens += 1
-    request = Request(scenes: scenes, loops: loops, token: tokens)
-  }
-
-  /// 演完那一遍（换了新的就不管）
-  func finished(_ token: Int) {
-    if request?.token == token { request = nil }
-  }
-}
-
-extension View {
-  /// 这一行有演示：指针停上去时舞台演它
-  func gestureDemo(_ scene: GestureDemoScene) -> some View {
-    modifier(GestureDemoHover(scene: scene))
-  }
-}
-
-private struct GestureDemoHover: ViewModifier {
-  let scene: GestureDemoScene
-  @Environment(GestureDemoFocus.self) private var focus: GestureDemoFocus?
-
-  func body(content: Content) -> some View {
-    content
-      .onHover { inside in
-        if inside { focus?.enter(scene) } else { focus?.leave(scene) }
-      }
-      .onDisappear { focus?.leave(scene) }
-  }
-}
+/// 这一页演哪一行（DemoFocus，Settings/DemoStage.swift）
+typealias GestureDemoFocus = DemoFocus<GestureDemoScene>
 
 /// 舞台上此刻的样子：演的时候一步一步改它，静止帧和截图自检直接摆
 struct GestureDemoFrame: Equatable {
-  enum Fingers { case away, hovering, down, lifted }
-
-  var fingers = Fingers.away
+  var fingers = DemoFinger.Phase.away
   /// 起作用的那一下：手指换成强调色
   var hot = false
   /// 第几下点下去：每 +1 外扩一圈（演的时候；只增不减，换成新的一圈）
@@ -193,7 +123,6 @@ struct TrackpadGesturesDemo: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// 设置窗关了（只是收起来）、退到后台时不演
   @Environment(\.appearsActive) private var appearsActive
-  @Environment(\.colorScheme) private var colorScheme
   @AppStorage(Prefs.trackpadGestureBindings) private var text = TrackpadGestureBindings.defaultText
   @AppStorage(FingerGesture.Edge.left.effectKey) private var leftEdge = EdgeEffect.off.rawValue
   @AppStorage(FingerGesture.Edge.right.effectKey) private var rightEdge = EdgeEffect.off.rawValue
@@ -210,9 +139,6 @@ struct TrackpadGesturesDemo: View {
     _frame = State(initialValue: staged?.frame ?? .still(GestureDemoScene.rest))
   }
 
-  static let height: CGFloat = 120
-  /// 缩小的触控板（比例同 MacBook 的，约 1.6 : 1）
-  static let pad = CGSize(width: 140, height: 88)
   /// 介绍页的例子：新装就有的四指轻点，加上几种常用的（边缘另有左边亮度）
   static let sampleBindings =
     "4.tap=action:clipboard\n3.doubleTap=action:launcher\n5.hold=system:missionControl\n"
@@ -235,33 +161,17 @@ struct TrackpadGesturesDemo: View {
     return EdgeEffect(rawValue: stored) ?? .off
   }
 
-  /// 演哪几种、怎么演：停着的行一直演，要演的那一轮演完（或一直轮着），都没有就摆静止帧。任何一样变了都从头来
-  private struct Play: Hashable {
-    let scenes: [GestureDemoScene]
-    let loops: Bool
-    let token: Int?
-    let values: [String]
-    let animates: Bool
-  }
-
-  private var play: Play {
+  private var play: GestureDemoFocus.Play {
     let values =
       [sample ? Self.sampleBindings : text]
       + FingerGesture.Edge.allCases.map { effect($0).rawValue }
-    let canAnimate = staged == nil && !reduceMotion && appearsActive
     if let staged {
-      return Play(scenes: [staged.scene], loops: false, token: nil, values: values, animates: false)
+      return .init(
+        scenes: [staged.scene], loops: false, token: nil, values: values, animates: false)
     }
-    if let hovered = focus?.hovered {
-      return Play(scenes: [hovered], loops: true, token: nil, values: values, animates: canAnimate)
-    }
-    if let request = focus?.request {
-      return Play(
-        scenes: request.scenes, loops: request.loops, token: request.token, values: values,
-        animates: canAnimate)
-    }
-    return Play(
-      scenes: [GestureDemoScene.rest], loops: false, token: nil, values: values, animates: false)
+    let rest = GestureDemoScene.rest
+    return focus?.now(rest: rest, values: values, canAnimate: !reduceMotion && appearsActive)
+      ?? .init(scenes: [rest], loops: false, token: nil, values: values, animates: false)
   }
 
   /// 「演示一遍」：没在演、能演的时候才露出来（介绍页一直在轮，不放）
@@ -271,28 +181,15 @@ struct TrackpadGesturesDemo: View {
   }
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-    HStack(spacing: 0) {
-      VStack(spacing: 6) {
-        trackpad
-        caption
-      }
-      .frame(width: 220)
+    DemoStage(caption: caption) {
+      DemoTrackpad { size in trackpad(size) }
+    } screen: {
       desk
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .padding([.vertical, .trailing], 8)
     }
-    .frame(maxWidth: .infinity)
-    .frame(height: Self.height)
-    .background(Color(nsColor: .controlBackgroundColor))
-    .clipShape(shape)
-    .overlay(shape.hairlineBorder())
-    .allowsHitTesting(false)
-    .accessibilityHidden(true)
     .overlay(alignment: .bottomTrailing) {
       if showsReplay {
         Button {
-          focus?.tour()
+          focus?.play(GestureDemoScene.tour)
         } label: {
           Label("演示一遍", systemImage: "play.fill")
             .font(.caption)
@@ -306,30 +203,33 @@ struct TrackpadGesturesDemo: View {
         .accessibilityHidden(true)
       }
     }
-    .task(id: play) { await run() }
+    .task(id: play) {
+      await GestureDemoFocus.run(
+        play, focus: focus,
+        still: { scene in
+          shown = scene
+          withTransaction(.instant) { frame = staged?.frame ?? .still(scene) }
+        },
+        cycle: { scene in
+          shown = scene
+          await cycle(scene)
+        })
+    }
   }
 
   // MARK: 触控板
 
-  private var trackpad: some View {
-    let size = Self.pad
-    let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-    return ZStack(alignment: .topLeading) {
-      shape.fill(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.025))
-      zone(size)
-        .opacity(frame.zone ? 1 : 0)
-        .animation(Style.Curve.fadeIn, value: frame.zone)
-      if case .edge(let edge) = shown { slideMarks(edge, size: size) }
-      ForEach(Array(Self.points(shown, slide: frame.slide).enumerated()), id: \.offset) {
-        _, point in
-        finger
-          .position(x: point.x * size.width, y: point.y * size.height)
-          .animation(Style.Curve.edgeSlide, value: frame.slide)
-      }
+  @ViewBuilder private func trackpad(_ size: CGSize) -> some View {
+    zone(size)
+      .opacity(frame.zone ? 1 : 0)
+      .animation(Style.Curve.fadeIn, value: frame.zone)
+    if case .edge(let edge) = shown { slideMarks(edge, size: size) }
+    ForEach(Array(Self.points(shown, slide: frame.slide).enumerated()), id: \.offset) {
+      _, point in
+      finger
+        .position(x: point.x * size.width, y: point.y * size.height)
+        .animation(Style.Curve.edgeSlide, value: frame.slide)
     }
-    .frame(width: size.width, height: size.height)
-    .clipShape(shape)
-    .overlay(shape.strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: 1.5))
   }
 
   /// 认得到的那一块：角落最角上一小块、边缘顺着边一条（比真的范围画大一点，看得清）
@@ -364,11 +264,11 @@ struct TrackpadGesturesDemo: View {
     let now = CGPoint(
       x: from.x + (to.x - from.x) * frame.slide, y: from.y + (to.y - from.y) * frame.slide)
     let vertical = edge == .left || edge == .right
-    let width: CGFloat = 11
+    let width = DemoFinger.diameter
     return ZStack(alignment: .topLeading) {
       // 轨迹：一根和手指一样粗的淡条，从起点跟到手指
       Capsule()
-        .fill(Self.dotFill.opacity(0.6))
+        .fill(DemoFinger.fill.opacity(0.6))
         .frame(
           width: vertical ? width : abs(now.x - from.x) + width,
           height: vertical ? abs(now.y - from.y) + width : width
@@ -403,14 +303,7 @@ struct TrackpadGesturesDemo: View {
 
   /// 一根手指：圆点，外面画死的几圈 / 散开的一圈 / 长按的环
   private var finger: some View {
-    let diameter: CGFloat = 11
-    let (opacity, scale): (Double, CGFloat) =
-      switch frame.fingers {
-      case .away: (0, 1.15)
-      case .hovering: (0.35, 1.15)
-      case .down: (1, 1)
-      case .lifted: (0, 1.08)
-      }
+    let diameter = DemoFinger.diameter
     return ZStack {
       ForEach(Array(frame.rings.enumerated()), id: \.offset) { _, spread in
         Ripple(diameter: diameter, progress: spread)
@@ -431,26 +324,10 @@ struct TrackpadGesturesDemo: View {
         .frame(width: size, height: size)
         .opacity(frame.fingers == .down ? 1 : 0)
       }
-      Circle()
-        .fill(frame.hot ? Style.brand : Self.dotFill)
-        .overlay(Circle().strokeBorder(frame.hot ? .white : Self.dotLine, lineWidth: 1))
-        .animation(Style.Curve.fadeIn, value: frame.hot)
-        .frame(width: diameter, height: diameter)
-        .scaleEffect(scale)
-        .opacity(opacity)
+      DemoFinger(phase: frame.fingers, hot: frame.hot)
     }
-    // 落下弹一下，悬着、抬起平平地淡
-    .animation(
-      frame.fingers == .down ? Style.Motion.pop.curve : Style.Motion.settle.curve,
-      value: frame.fingers)
+    .animation(DemoFinger.curve(frame.fingers), value: frame.fingers)
   }
-
-  private static let dotFill = Style.dynamic(
-    light: NSColor(red: 0.83, green: 0.84, blue: 0.86, alpha: 1),
-    dark: NSColor(red: 0.55, green: 0.56, blue: 0.60, alpha: 1))
-  private static let dotLine = Style.dynamic(
-    light: NSColor(red: 0.55, green: 0.57, blue: 0.61, alpha: 1),
-    dark: NSColor(red: 0.77, green: 0.78, blue: 0.81, alpha: 1))
 
   /// 手指落在哪（归一化，y 往下）：三到五指排成一道弧（五指的拇指在左下），角落那一根在最角上，边缘那一根顺着边走到 slide
   static func points(_ scene: GestureDemoScene, slide: Double = 0) -> [CGPoint] {
@@ -494,26 +371,16 @@ struct TrackpadGesturesDemo: View {
   }
 
   /// 「四指轻点 → 剪贴板历史」「左边往上滑 → 亮度」；没设的灰字「四指轻点 · 还没设」「上边往右滑 · 关着」
-  private var caption: some View {
-    let (title, result): (String, String?) =
-      switch shown {
-      case .gesture(let gesture):
-        (String(localized: gesture.fullTitle), bindings[gesture].flatMap(Self.resultName))
-      case .edge(let edge):
-        (Self.slideTitle(edge), effect(edge) == .off ? nil : String(localized: effect(edge).title))
-      }
-    return Group {
-      if let result {
-        Text("\(title) → \(result)").foregroundStyle(.primary)
-      } else if case .edge = shown {
-        Text("\(title) · 关着").foregroundStyle(.secondary)
-      } else {
-        Text("\(title) · 还没设").foregroundStyle(.secondary)
-      }
+  private var caption: Text {
+    switch shown {
+    case .gesture(let gesture):
+      .demoCaption(
+        String(localized: gesture.fullTitle), result: bindings[gesture].flatMap(Self.resultName))
+    case .edge(let edge):
+      .demoCaption(
+        Self.slideTitle(edge),
+        result: effect(edge) == .off ? nil : String(localized: effect(edge).title), unset: .off)
     }
-    .font(.caption)
-    .lineLimit(1)
-    .truncationMode(.middle)
   }
 
   private static func slideTitle(_ edge: FingerGesture.Edge) -> String {
@@ -538,39 +405,25 @@ struct TrackpadGesturesDemo: View {
       if case .gesture(let gesture) = shown { bindings[gesture] == .system(.missionControl) } else {
         false
       }
-    return ZStack(alignment: .topLeading) {
-      LinearGradient(
-        colors: AppearanceThumbnail.wallpaper(dark: colorScheme == .dark), startPoint: .top,
-        endPoint: .bottom)
-      Color(white: colorScheme == .dark ? 0 : 1, opacity: 0.35).frame(height: 7)
-      // 一扇摆着的窗口（调度中心铺开时它也是铺开的那几扇之一）
-      ThumbnailBlock(radius: 4).frame(width: 150, height: 58).offset(x: 16, y: 18)
-        .opacity(frame.result && missionControl ? 0 : 1)
-        .animation(Style.Motion.settle.curve, value: frame.result)
-      GeometryReader { proxy in
-        let size = proxy.size
-        Group {
-          switch shown {
-          case .gesture(let gesture):
-            result(bindings[gesture])
-              .position(x: size.width / 2 + 16, y: size.height / 2 + 6)
-          case .edge(let edge):
-            effectView(effect(edge), size: size)
-          }
+    // 调度中心铺开时，摆着的那扇窗口也是铺开的那几扇之一
+    return DemoDesk(window: frame.result && missionControl ? 0 : 1) { size in
+      Group {
+        switch shown {
+        case .gesture(let gesture):
+          result(bindings[gesture])
+            .position(x: size.width / 2 + 16, y: size.height / 2 + 6)
+        case .edge(let edge):
+          effectView(effect(edge), size: size)
         }
-        .scaleEffect(frame.result ? 1 : 0.9)
-        .opacity(frame.result ? 1 : 0)
-        .animation(
-          frame.result ? Style.Motion.pop.curve : Style.Motion.retract.curve, value: frame.result)
-        // 指针一直不动：手势不挪指针，边缘滑着时也钉在原处
-        Image(systemName: "cursorarrow")
-          .font(.system(size: 11))
-          .foregroundStyle(.black)
-          .shadow(color: .white, radius: 0.5)
-          // 右边中间：让开结果和右下角的「演示一遍」
-          .position(x: size.width * 0.88, y: size.height * 0.42)
       }
+      .scaleEffect(frame.result ? 1 : 0.9)
+      .opacity(frame.result ? 1 : 0)
+      .animation(
+        frame.result ? Style.Motion.pop.curve : Style.Motion.retract.curve, value: frame.result)
+      // 指针一直不动：手势不挪指针，边缘滑着时也钉在原处；在右边中间，让开结果和右下角的「演示一遍」
+      DemoPointer().position(x: size.width * 0.88, y: size.height * 0.42)
     }
+    .animation(Style.Motion.settle.curve, value: frame.result)
   }
 
   /// 会做什么：Kitty 的功能、启动器命令一块小面板，发快捷键键帽，系统动作系统的样子；没设什么都不画
@@ -605,25 +458,9 @@ struct TrackpadGesturesDemo: View {
   @ViewBuilder private func effectView(_ effect: EdgeEffect, size: CGSize) -> some View {
     switch effect {
     case .brightness, .volume:
-      let level = 0.35 + 0.12 * Double(frame.steps)
-      HStack(spacing: 7) {
-        Image(systemName: effect == .brightness ? "sun.max.fill" : "speaker.wave.2.fill")
-          .font(.system(size: 9, weight: .semibold))
-          .frame(width: 14)
-        GeometryReader { bar in
-          Capsule().fill(.white.opacity(0.25))
-            .overlay(alignment: .leading) {
-              Capsule().fill(.white).frame(width: bar.size.width * min(1, level))
-            }
-        }
-        .frame(height: 4)
+      DemoLevel(effect: effect, level: 0.35 + 0.12 * Double(frame.steps))
         .animation(Style.Motion.settle.curve, value: frame.steps)
-      }
-      .foregroundStyle(.white)
-      .padding(.horizontal, 10)
-      .frame(width: 150, height: 22)
-      .background(.black, in: Capsule())
-      .position(x: size.width / 2, y: 20)
+        .position(x: size.width / 2, y: 20)
     case .switchApps:
       let colors: [Color] = [.blue, .green, .orange, .pink, .purple]
       HStack(spacing: 6) {
@@ -702,37 +539,15 @@ struct TrackpadGesturesDemo: View {
 
   // MARK: 演
 
-  /// 停着的行一轮一轮地演，要演的那一轮演完（介绍页一直轮着）；都不是（或减弱动态效果、截图自检、设置窗不在前面）就摆静止帧。
+  /// 一轮（约 3.5 s）：手指悬着 → 点 / 双击 / 按住 / 顺着边滑 → 抬起，屏幕上出结果、停一会儿收掉。
   /// 曲线挂在各部件上（.animation(_:value:)）：同一刻改几样时各按各的走，这里只改值
-  private func run() async {
-    let play = play
-    guard play.animates else {
-      shown = play.scenes[0]
-      place(staged?.frame ?? .still(play.scenes[0]))
-      return
-    }
-    repeat {
-      for scene in play.scenes {
-        shown = scene
-        await cycle(scene)
-        if Task.isCancelled { return }
-      }
-    } while play.loops
-    if let token = play.token { focus?.finished(token) }
-  }
-
-  /// 一下子摆好（不动画）：静止帧、每一轮开头
-  private func place(_ next: GestureDemoFrame) {
-    var instant = Transaction()
-    instant.disablesAnimations = true
-    withTransaction(instant) { frame = next }
-  }
-
-  /// 一轮（约 3.5 s）：手指悬着 → 点 / 双击 / 按住 / 顺着边滑 → 抬起，屏幕上出结果、停一会儿收掉
   private func cycle(_ scene: GestureDemoScene) async {
+    let pause = GestureDemoFocus.pause
     let kind: TrackpadGesture.Kind? =
       if case .gesture(let gesture) = scene { gesture.kind } else { nil }
-    place(GestureDemoFrame(taps: frame.taps, ring: kind == .hold ? 0 : nil))
+    withTransaction(.instant) {
+      frame = GestureDemoFrame(taps: frame.taps, ring: kind == .hold ? 0 : nil)
+    }
     frame.zone = true
     frame.fingers = .hovering
     guard await pause(400) else { return }
@@ -786,7 +601,7 @@ struct TrackpadGesturesDemo: View {
   private func tap() async -> Bool {
     frame.fingers = .down
     fire()
-    guard await pause(150) else { return false }
+    guard await GestureDemoFocus.pause(150) else { return false }
     frame.fingers = .hovering
     frame.hot = false
     return true
@@ -797,12 +612,6 @@ struct TrackpadGesturesDemo: View {
     frame.hot = true
     frame.rippling = true
     frame.taps += 1
-  }
-
-  /// 停一会儿；被取消了（离开这一行、换了设置）返回 false，别再动 frame（不然可能盖掉新任务摆好的）
-  private func pause(_ milliseconds: Int) async -> Bool {
-    try? await Task.sleep(for: .milliseconds(milliseconds))
-    return !Task.isCancelled
   }
 }
 

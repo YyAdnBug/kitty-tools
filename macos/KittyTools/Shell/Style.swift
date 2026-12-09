@@ -224,6 +224,10 @@ enum Style {
     static let holdRing = Animation.linear(duration: FingerGesture.holdDuration)
     /// 触控板手势的演示：手指顺着边滑过去（5 步 × 0.28 s，同 TrackpadGesturesDemo.stepMilliseconds，刻度跟着亮）
     static let edgeSlide = Animation.linear(duration: 1.4)
+    /// 启动台的演示：手指捏拢、启动台跟着浮出来（同一条，两边对得上）
+    static let pinchFollow = Animation.easeInOut(duration: 0.7)
+    /// 几块演示里指针（和带它的那根手指）挪到屏幕角、屏幕边上
+    static let pointerTravel = Animation.easeInOut(duration: 0.8)
   }
   /// 复制后图标换成对勾、停这么久再换回（Whisker §4 符号动效）：翻译卡片、透镜 / ⌘Y 色值、翻译历史行尾共用。
   /// 剪贴板底栏的文字提示（showToast）不是符号动效，不走它

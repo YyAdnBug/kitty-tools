@@ -5925,7 +5925,7 @@ struct SnapshotProbeTests {
       } onboarding: {
         AnyView(EmptyView())
       },
-      size: NSSize(width: 780, height: 1120), dark: false, to: "\(out)/launchpad-settings.png")
+      size: NSSize(width: 780, height: 1260), dark: false, to: "\(out)/launchpad-settings.png")
     let name = "kitty-snapshot-launchpad-hidden-\(UUID().uuidString)"
     let prefs = try #require(UserDefaults(suiteName: name))
     defer { prefs.removePersistentDomain(forName: name) }
@@ -5985,7 +5985,7 @@ struct SnapshotProbeTests {
     }
     navigation.page = .launchpad
     try snapshot(
-      root(), size: NSSize(width: 780, height: 1120), dark: false,
+      root(), size: NSSize(width: 780, height: 1260), dark: false,
       to: "\(out)/features-launchpad-off.png")
   }
 
@@ -6108,7 +6108,7 @@ struct SnapshotProbeTests {
         SmoothScrollTab(
           smoothScroll: scroll, authorized: false, others: [], natural: true, excluded: []
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1250), dark: dark,
+        size: NSSize(width: 640, height: 1420), dark: dark,
         to: "\(out)/smooth-settings\(dark ? "-dark" : "").png")
     }
     prefs.set(80, forKey: Prefs.smoothScrollStrength)
@@ -6122,7 +6122,7 @@ struct SnapshotProbeTests {
           smoothScroll: scroll, authorized: true, others: ["另一个滚轮工具"], natural: false,
           excluded: ["com.apple.TextEdit", "com.apple.Preview"]
         ).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1350), dark: dark,
+        size: NSSize(width: 640, height: 1520), dark: dark,
         to: "\(out)/smooth-settings-any\(dark ? "-dark" : "").png")
     }
   }
@@ -6282,6 +6282,69 @@ struct SnapshotProbeTests {
         .defaultAppStorage(prefs),
         size: NSSize(width: 600, height: 900), dark: dark,
         to: "\(out)/trackpad-gestures-intro\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 启动台页头下面、平滑滚动「屏幕边上的滚轮」那一组的演示舞台（2026-12-09，触控板手势演示拍板页里推荐的「以后也做」）：
+  /// 摆成一列，浅 / 深。启动台：四指捏到一半（启动台浮出一半）、捏拢（静止帧）、张开到一半（「张开 → 收起启动台」）、五指 + 紧
+  /// （捏得更深）、手势关着（灰字）、推到右上角半路、右上角到了（角亮、启动台开着）、没设角（灰字「屏幕角 · 关着」）。
+  /// 屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、上边亮度指针挪到一半、下边关着（灰字）。
+  /// 几秒，图以 gesture-demos 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/gestureDemos()'。偏好读临时偏好域
+  @Test(.enabled(if: directory != nil)) func gestureDemos() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    var suites: [(name: String, defaults: UserDefaults)] = []
+    defer { for suite in suites { suite.defaults.removePersistentDomain(forName: suite.name) } }
+    /// 一个临时偏好域，写好这几样
+    func prefs(_ values: [String: Any]) throws -> UserDefaults {
+      let name = "kitty-snapshot-demos-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: name))
+      suites.append((name, defaults))
+      for (key, value) in values { defaults.set(value, forKey: key) }
+      return defaults
+    }
+    let usual = try prefs([
+      Prefs.launchpadCorner: LaunchpadCornerOption.topRight.rawValue,
+      FingerGesture.Edge.left.wheelEffectKey: EdgeEffect.brightness.rawValue,
+      FingerGesture.Edge.right.wheelEffectKey: EdgeEffect.volume.rawValue,
+      FingerGesture.Edge.top.wheelEffectKey: EdgeEffect.brightness.rawValue,
+    ])
+    let five = try prefs([
+      Prefs.launchpadPinchGesture: PinchFingers.five.rawValue,
+      Prefs.launchpadPinchSense: PinchRecognizer.Sensitivity.tight.rawValue,
+    ])
+    let off = try prefs([Prefs.launchpadPinchGesture: PinchFingers.off.rawValue])
+    let launchpad: [(LaunchpadDemoScene, LaunchpadDemoFrame, UserDefaults)] = [
+      (.pinch, .init(fingers: .down, squeeze: 0.5, open: 0.5), usual),
+      (.pinch, .still(.pinch), usual),
+      (.pinch, .init(fingers: .down, squeeze: 0.5, open: 0.5, closing: true), usual),
+      (.pinch, .still(.pinch), five),
+      (.pinch, .still(.pinch), off),
+      (.corner, .init(fingers: .down, travel: 0.5), usual),
+      (.corner, .still(.corner), usual),
+      (.corner, .still(.corner), off),
+    ]
+    let edges: [(FingerGesture.Edge, EdgeWheelDemoFrame)] = [
+      (.right, .init(travel: 1, glow: true, notches: 2, result: true)),
+      (.left, .still),
+      (.top, .init(travel: 0.5)),
+      (.bottom, .still),
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          ForEach(launchpad.indices, id: \.self) { index in
+            LaunchpadDemo(staged: (launchpad[index].0, launchpad[index].1))
+              .defaultAppStorage(launchpad[index].2)
+          }
+          ForEach(edges.indices, id: \.self) { index in
+            EdgeWheelDemo(staged: (edges[index].0, edges[index].1)).defaultAppStorage(usual)
+          }
+        }
+        .padding(20),
+        size: NSSize(width: 640, height: CGFloat(launchpad.count + edges.count) * 130 + 30),
+        dark: dark, to: "\(out)/gesture-demos\(dark ? "-dark" : "").png")
     }
   }
 
