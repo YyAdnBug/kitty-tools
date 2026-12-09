@@ -3,7 +3,8 @@
 // （第二轮体检 R1：文件嫌大时调这两样）、开始前倒数、显示光标、显示按键时 全部按键 / 只显示快捷键（R2）；
 // 录音（录音第 6 批，拍板 A2-a）：来源 麦克风 / 系统声音 / 两者（手测反馈第 3 批起录音控制条待录时也能切，两边读写同一个偏好）、
 // 按快捷键后立即开始录音（手测反馈第 3 批，默认关：先出控制条，点 ● 或再按一次才开始）。
-// 录屏用哪个麦克风（第四轮体检 X18）：跟随系统输入（默认）或某一个接着的设备，选的那个不在了开录时说一声、跟随系统。
+// 录屏用哪个麦克风（第四轮体检 X18）：跟随系统输入（默认）或某一个接着的设备，选的那个不在了开录时说一声、跟随系统；
+// 第七轮体检 N8 起录音也用它（只录麦克风、「两者」），挪到「保存到」下面、两节之上（偏好键不改名）。
 // 按键不写进页里（N11）：一句话 +「查看全部快捷键…」；菜单栏、快捷键页、速查表里录屏录音仍和截图同在「截图与录制」一节。
 // 2026-11-18 设置改版 S4：帧率、编码、显示按键时、按快捷键后立即开始录音收进「高级…」（文件嫌大、录音怎么开始，一年改一次）。
 
@@ -40,6 +41,22 @@ struct RecordTab: View {
           info: "文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。"
         )
         .settingsAnchor(.recordSaveFolder)
+        // 录屏、录音共用一个麦克风（第七轮体检 N8；原来只管录屏，在「录屏」那一节）：放在两节上面，和「保存到」一样两边都管
+        SettingRow(
+          title: "麦克风", subtitle: "录屏和录音共用",
+          info: "选的那个没接着时，这次用系统默认的输入，刘海上会说一声。录音时控制条上写着用的是哪一个。"
+        ) {
+          Picker("麦克风", selection: $microphoneDevice) {
+            Text("跟随系统输入").tag(String?.none)
+            ForEach(microphones, id: \.id) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
+            // 选过的那个现在没接着：照样列出来（不然选单是空的、像被清掉了）
+            if let microphoneDevice, !microphones.contains(where: { $0.id == microphoneDevice }) {
+              Text("选过的麦克风（没接着）").tag(String?.some(microphoneDevice))
+            }
+          }
+        }
+        .settingsAnchor(.recordMicrophone)
+        .gated(by: .record)
       }
       Group {
         Section {
@@ -62,20 +79,6 @@ struct RecordTab: View {
           .settingsAnchor(.recordCountdown)
           Toggle("显示光标", isOn: $showsCursor)
             .settingsAnchor(.recordCursor)
-          SettingRow(
-            title: "麦克风", subtitle: "录制条上的麦克风开着时用哪个",
-            info: "选的那个没接着时这次用系统默认的；录音照旧用系统默认的输入。"
-          ) {
-            Picker("麦克风", selection: $microphoneDevice) {
-              Text("跟随系统输入").tag(String?.none)
-              ForEach(microphones, id: \.id) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
-              // 选过的那个现在没接着：照样列出来（不然选单是空的、像被清掉了）
-              if let microphoneDevice, !microphones.contains(where: { $0.id == microphoneDevice }) {
-                Text("选过的麦克风（没接着）").tag(String?.some(microphoneDevice))
-              }
-            }
-          }
-          .settingsAnchor(.recordMicrophone)
         } header: {
           Text(ScreenRecorder.Medium.screen.nounResource)
         }

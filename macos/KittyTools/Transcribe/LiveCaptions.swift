@@ -49,7 +49,7 @@ final class LiveCaptions {
     self.services = services
     let base = live.hooks
     hooks = LiveHooks(
-      listen: base.listen, tap: base.tap,
+      listen: base.listen,
       span: { [weak self] recording in
         base.span(recording)
         if recording { self?.begin() }

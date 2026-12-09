@@ -709,4 +709,56 @@ struct RecordingHUDTests {
     silent.microphoneLost()
     #expect(try #require(note(silent)).stringValue == "麦克风断开了")
   }
+
+  /// 录音计时下面的麦克风名字（第七轮体检 N8）：没写时不占地方（和以前一样宽）；写了在计时下面、和计时的字左对齐，HUD 高度
+  /// 不变；名字太长尾部截断、HUD 最多宽出一截；摆好之后写上 / 去掉右边线不动；录屏的 HUD 不认
+  @Test func audioShowsMicrophoneUnderClock() throws {
+    func find<T: NSView>(_ type: T.Type, in root: NSView, where test: (T) -> Bool = { _ in true })
+      -> T?
+    {
+      var views: [NSView] = [root]
+      while let view = views.popLast() {
+        if let match = view as? T, test(match) { return match }
+        views += view.subviews
+      }
+      return nil
+    }
+    let hud = RecordingHUD(state: .recording(42), stopKey: nil, medium: .audio)
+    hud.arrange(
+      region: Self.screen, screen: Self.screen, visible: Self.visible, display: nil,
+      isFullScreen: true)
+    let (width, height, right) = (hud.frame.width, hud.frame.height, hud.screenFrame.maxX)
+    hud.setMicrophone("MacBook Pro 麦克风")
+    hud.layoutSubtreeIfNeeded()
+    let name = try #require(
+      find(NSTextField.self, in: hud) { $0.stringValue == "MacBook Pro 麦克风" })
+    #expect(!name.isHiddenOrHasHiddenAncestor)
+    #expect(name.textColor == Style.HUD.secondaryText && name.font?.pointSize == 11)
+    let ticker = try #require(find(TickerView.self, in: hud))
+    let (nameFrame, tickerFrame) = (
+      name.convert(name.bounds, to: hud), ticker.convert(ticker.bounds, to: hud)
+    )
+    // 在计时下面（不和它叠着），左边对齐计时的字（标签自己的文字内缩约 2）
+    #expect(
+      hud.isFlipped
+        ? nameFrame.minY >= tickerFrame.maxY - 1 : nameFrame.maxY <= tickerFrame.minY + 1)
+    #expect(abs(nameFrame.minX - tickerFrame.minX) <= 3)
+    #expect(hud.frame.height == height && hud.screenFrame.maxX == right)
+    // 名字很长：尾部截断，HUD 宽出的不超过名字的上限
+    hud.setMicrophone(String(repeating: "外接的 USB 麦克风", count: 8))
+    #expect(hud.frame.width < width + 180 && hud.screenFrame.maxX == right)
+    // 去掉：回到原来的宽度
+    hud.setMicrophone(nil)
+    #expect(hud.frame.width == width && hud.screenFrame.maxX == right)
+    #expect(
+      find(NSTextField.self, in: hud) {
+        !$0.isHiddenOrHasHiddenAncestor && $0.stringValue.contains("USB")
+      } == nil)
+    // 录屏的 HUD：不认
+    let screen = RecordingHUD(state: .recording(5), stopKey: nil)
+    let screenWidth = screen.frame.width
+    screen.setMicrophone("MacBook Pro 麦克风")
+    #expect(screen.frame.width == screenWidth)
+    #expect(find(NSTextField.self, in: screen) { $0.stringValue == "MacBook Pro 麦克风" } == nil)
+  }
 }

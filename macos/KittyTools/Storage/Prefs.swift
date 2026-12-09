@@ -302,8 +302,8 @@ enum Prefs {
   nonisolated static let screenRecordMicrophone = "screenRecordMicrophone"
   nonisolated static let screenRecordShowsClicks = "screenRecordShowsClicks"
   nonisolated static let screenRecordShowsKeys = "screenRecordShowsKeys"
-  /// 录屏用哪个麦克风（第四轮体检 X18，Windows RecordMicrophoneDevice）：AVCaptureDevice 的 uniqueID，没有 = 跟随系统
-  /// 输入。录音不看它（录音照旧录系统默认的输入）。设备编号是这台 Mac 的：**不注册默认值**，不导出、不同步
+  /// 录屏、录音用哪个麦克风（第四轮体检 X18，Windows RecordMicrophoneDevice；第七轮体检 N8 起录音也用，键名照旧）：
+  /// AVCaptureDevice 的 uniqueID，没有 = 跟随系统输入。设备编号是这台 Mac 的：**不注册默认值**，不导出、不同步
   nonisolated static let screenRecordMicrophoneDevice = "screenRecordMicrophoneDevice"
   /// 录音的来源（录音第 6 批，设置 › 录制「录音」）：AudioRecorder.Source 的 rawValue——麦克风（默认）/ 系统声音 / 两者；
   /// 「两者」被拒麦克风授权时弹回「系统声音」（同录制条的麦克风开关）

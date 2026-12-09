@@ -822,6 +822,71 @@ struct ScreenshotSnapshotTests {
     }
   }
 
+  /// 第七轮体检 N8：录音 HUD 计时下面写这一次用的麦克风（假设备名）——录制中、名字很长（尾部截断）、暂停、没听到声音、
+  /// 「两者」麦克风断开、只录系统声音（没有那一行）；-align 是待录条（名字只在麦克风钮的悬停提示里）原地换成带名字的录制态，
+  /// 右边线不动。图名 shot-record-mic-…（26 起玻璃屏外画成一块白，另有一张 -content 只画内容）
+  @Test(.enabled(if: directory != nil)) func renderMicrophoneName() throws {
+    let desktop = try Self.desktop()
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let visible = bounds.insetBy(dx: 0, dy: 24).offsetBy(dx: 0, dy: -12)
+    let speech = (0..<24).map { index -> Float in -38 + 16 * sin(Float(index) * 0.9) }
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    // (图名, 麦克风, 暂停, 没听到声音, 「两者」麦克风断开)
+    let cases: [(String, String?, Bool, Bool, Bool)] = [
+      ("record-mic-hud", "MacBook Pro 麦克风", false, false, false),
+      ("record-mic-hud-usb", "Blue Yeti Stereo Microphone (USB Audio CODEC)", false, false, false),
+      ("record-mic-hud-paused", "MacBook Pro 麦克风", true, false, false),
+      ("record-mic-hud-silent", "AirPods Pro", false, true, false),
+      ("record-mic-hud-lost", "外置麦克风", false, false, true),
+      ("record-mic-hud-system", nil, false, false, false),
+    ]
+    for (name, microphone, paused, silent, lost) in cases {
+      let root = NSView(frame: bounds)
+      root.wantsLayer = true
+      root.layer?.contents = desktop
+      let hud = RecordingHUD(state: .recording(42), stopKey: nil, medium: .audio)
+      hud.setMicrophone(microphone)
+      hud.updateMeter(silent ? [Float](repeating: -120, count: 24) : speech)
+      if paused { hud.setPaused(true) }
+      if silent { hud.setSilent(true) }
+      if lost { hud.microphoneLost(animated: false) }
+      hud.removeFromSuperview()
+      hud.frame.origin = RecordingHUD.origin(
+        size: hud.frame.size, region: bounds, screen: bounds, visible: visible,
+        isFullScreen: true, dragged: nil)
+      root.addSubview(hud)
+      try shoot(offscreen(root), name, crop: hud.frame.insetBy(dx: -24, dy: -24))
+      try shootContent(hud, name)
+    }
+    // 待录 → 录制（带名字）：右边线不动、往左长
+    prefs.set(AudioRecorder.Source.microphone.rawValue, forKey: Prefs.audioRecordSource)
+    let root = NSView(frame: bounds)
+    root.wantsLayer = true
+    root.layer?.contents = desktop
+    let ready = RecordingHUD(state: .ready, stopKey: nil, medium: .audio, defaults: prefs)
+    ready.removeFromSuperview()
+    ready.frame.origin = RecordingHUD.origin(
+      size: ready.frame.size, region: bounds, screen: bounds, visible: visible,
+      isFullScreen: true, dragged: nil)
+    root.addSubview(ready)
+    let recording = RecordingHUD(state: .recording(3), stopKey: nil, medium: .audio)
+    recording.setMicrophone("MacBook Pro 麦克风")
+    recording.updateMeter(speech)
+    recording.removeFromSuperview()
+    recording.frame.origin = CGPoint(
+      x: RecordingHUD.x(width: recording.frame.width, maxX: ready.frame.maxX, in: visible),
+      y: ready.frame.minY + 48)
+    root.addSubview(recording)
+    try shoot(
+      offscreen(root), "record-mic-align",
+      crop: ready.frame.union(recording.frame).insetBy(dx: -24, dy: -24))
+    try shootContent(ready, "record-mic-ready")
+    try shootContent(recording, "record-mic-align-recording")
+    ready.close()
+  }
+
   /// 录屏的点按圈（手测反馈第 1 批，InputOverlay）：上排左键按下（实心圆盘）、下排右键按下（空心环），三栏底色是白、
   /// 近黑、强调色本身（最不利：圈的强调色融进底里，只剩白描边和阴影）；默认强调色、石墨（最暗）、黄色（最亮）各一张。
   /// -desktop 是压在假桌面上的样子：左键点在备忘录的字上、右键点在壁纸上、再一个左键点在表格的粉色柱子上。

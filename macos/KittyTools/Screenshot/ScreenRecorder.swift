@@ -270,7 +270,8 @@ final class ScreenRecorder: NSObject {
     var microphone = false
     var showsClicks = false
     var showsKeys = false
-    /// 设置里选的麦克风（X18，设置 › 录制）：设备的 uniqueID；nil = 跟随系统输入（录音一直是 nil）
+    /// 设置里选的麦克风（X18，设置 › 录制；第七轮体检 N8 起录音「两者」也用，AudioRecorder 填）：设备的 uniqueID；
+    /// nil = 跟随系统输入
     var chosenMicrophone: String?
     /// 这次真用的：开流那一刻（倒数完）resolveMicrophone 才定——工具栏读开关时也建 Options，不在那里列设备
     var microphoneDevice: String?
@@ -313,6 +314,29 @@ final class ScreenRecorder: NSObject {
   /// 选的麦克风还接着就用它，不在了跟随系统（纯函数，配单测）
   nonisolated static func microphone(chosen: String?, connected: [String]) -> String? {
     chosen.flatMap { connected.contains($0) ? $0 : nil }
+  }
+
+  /// 这一次用哪个麦克风（纯函数，配单测；第七轮体检 N8 录屏录音共用）：选的那个接着就用它，没选、选的不在了是系统默认的输入
+  /// （systemDefault；一个输入都没有时 nil）；missing：选了却不在（开录时岛上说一声）
+  nonisolated static func microphone(
+    chosen: String?, connected: [String], systemDefault: String?
+  ) -> (id: String?, missing: Bool) {
+    let picked = microphone(chosen: chosen, connected: connected)
+    return (picked ?? systemDefault, chosen != nil && picked == nil)
+  }
+
+  /// 按偏好（设置 › 录制「麦克风」）这一次用的设备：录音开录、录制条 / 录音控制条麦克风开关的提示用（第七轮体检 N8）。
+  /// 选过才列设备（DiscoverySession，进程里第一次约 70 ms），开录、提示要显示时才调
+  static func microphoneInUse(_ defaults: UserDefaults) -> (
+    device: AVCaptureDevice?, missing: Bool
+  ) {
+    let chosen = defaults.string(forKey: Prefs.screenRecordMicrophoneDevice)
+    let system = AVCaptureDevice.default(for: .audio)
+    let pick = microphone(
+      chosen: chosen, connected: chosen == nil ? [] : microphones().map(\.id),
+      systemDefault: system?.uniqueID)
+    let device = pick.id.flatMap { $0 == system?.uniqueID ? system : AVCaptureDevice(uniqueID: $0) }
+    return (device, pick.missing)
   }
 
   /// 开录前麦克风这一步怎么走（纯函数，配单测）
@@ -368,8 +392,9 @@ final class ScreenRecorder: NSObject {
   private var options: Options
   /// 麦克风被拒时的警告岛（单测 / 实录自检里是 nil）
   private weak var island: Island?
-  /// 开录时的默认输入设备（AVCaptureDevice.uniqueID）：它断开了算「麦克风断开」
-  private var microphoneID: String?
+  /// 开录时录的那个麦克风（AVCaptureDevice.uniqueID；选的那个，没选是默认输入）：它断开了算「麦克风断开」；录音「两者」
+  /// 拿它在录音 HUD 上写设备名（第七轮体检 N8）
+  private(set) var microphoneID: String?
   private var microphoneLost = false
   private var microphoneDenied = false
   /// 选的麦克风不在的提示说过了（继续时 makeStream 会再核一遍，不每次继续都弹）
@@ -1750,7 +1775,7 @@ final class ScreenRecorder: NSObject {
   }
 
   /// 按录制条的开关配流（第 4 批），返回要挂的空输出（录什么挂什么，第 0 批实测不挂会每帧刷日志）：
-  /// 系统声音 48 kHz 立体声；麦克风跟随系统输入（设备 ID 不设）。显示点按、显示按键不在这里配（手测反馈第 1、2 批）：
+  /// 系统声音 48 kHz 立体声；麦克风是设置里选的那个（没选、不在了不设设备 ID = 跟随系统输入）。显示点按、显示按键不在这里配（手测反馈第 1、2 批）：
   /// 圈和按键胶囊是 InputOverlay 自己画的窗口，系统的 showMouseClicks 不开（免得叠两层），像素格式也就不用为它换成
   /// BGRA、文件照常带色彩标记。
   /// options.microphone 是开关开着且有授权

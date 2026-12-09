@@ -4,7 +4,7 @@
 //   TEST_RUNNER_KITTY_LIVE_TRANSCRIBE=/path/to/录音.m4a xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
 //     test -only-testing:KittyToolsTests/TranscribeLiveTests
 // 另加 TEST_RUNNER_KITTY_LIVE_TRANSCRIBE_LOCALE=en-US 换语言（默认 zh-CN）。不碰偏好、不登记别的语言。
-// 第 5 批另验边录边转的整条路（liveCaptionsPipeline）：把文件切成 0.1 s 一块，当成麦克风 tap 的样本喂进 LiveTranscriber
+// 第 5 批另验边录边转的整条路（liveCaptionsPipeline）：把文件切成 0.1 s 一块，当成麦克风采集的样本喂进 LiveTranscriber
 // （16 kHz 换算、分析器、定稿、时间换算），中间假装暂停 100 s，查换回文件时间后首尾对得上、不重叠。
 
 import AVFoundation
@@ -99,8 +99,9 @@ struct TranscribeLiveTests {
         offset = 100
         live.timeline.began(at: base + read + offset - live.origin)
       }
-      let host = AVAudioTime.hostTime(forSeconds: base + read + offset)
-      live.hooks.tap(buffer, AVAudioTime(hostTime: host))
+      // 同只录麦克风的采集会话交过来的样子（第七轮体检 N8 起不再有 AVAudioEngine 的 tap）
+      live.hooks.listen(
+        try #require(TranscriptTests.sampleBuffer(buffer, at: base + read + offset)), true)
       read += Double(buffer.frameLength) / format.sampleRate
     }
     let segments = await live.finish()

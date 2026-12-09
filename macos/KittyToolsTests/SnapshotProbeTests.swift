@@ -2284,6 +2284,28 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 第七轮体检 N8：设置 › 录制 的「麦克风」挪到「保存到」下面、录屏录音共用（只拍页面上半截：开关、保存到、麦克风、
+  /// 录屏那一节的开头）；-missing 是选过的麦克风现在没接着（假的编号），选单写「选过的麦克风（没接着）」。临时偏好域
+  @Test(.enabled(if: directory != nil)) func recordMicrophone() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-record-mic-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.record.prefsKey)
+    let size = NSSize(width: 640, height: 400)
+    for dark in [false, true] {
+      try snapshot(
+        RecordTab().defaultAppStorage(prefs), size: size, dark: dark,
+        to: "\(out)/record-mic-settings\(dark ? "-dark" : "").png")
+    }
+    prefs.set("kitty-snapshot-unplugged-mic", forKey: Prefs.screenRecordMicrophoneDevice)
+    try snapshot(
+      RecordTab().defaultAppStorage(prefs), size: size, dark: false,
+      to: "\(out)/record-mic-settings-missing.png")
+  }
+
   /// 截图自检：把视图画成透明底的位图（刘海岛那张卡贴到假桌面上用；snapshot 底下垫着一层毛玻璃）
   private static func transparentBitmap(_ view: some View, size: NSSize) throws
     -> NSBitmapImageRep

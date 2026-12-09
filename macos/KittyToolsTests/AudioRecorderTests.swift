@@ -458,4 +458,50 @@ struct AudioRecorderTests {
     #expect(!FileManager.default.fileExists(atPath: working))
     #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
   }
+
+  /// 用哪个麦克风（第七轮体检 N8，录屏录音共用）：选的那个接着就用它；没选是系统默认的输入；选的不在了退回系统默认的、标出来
+  /// （开录时岛上说一声）；一个输入都没有时没得用（录音按「找不到麦克风」收尾）
+  @Test func microphoneChoiceFallsBackToSystemDefault() {
+    let connected = ["built-in", "usb"]
+    let chosen = ScreenRecorder.microphone(
+      chosen: "usb", connected: connected, systemDefault: "built-in")
+    #expect(chosen.id == "usb" && !chosen.missing)
+    let following = ScreenRecorder.microphone(
+      chosen: nil, connected: connected, systemDefault: "built-in")
+    #expect(following.id == "built-in" && !following.missing)
+    let gone = ScreenRecorder.microphone(
+      chosen: "gone", connected: connected, systemDefault: "built-in")
+    #expect(gone.id == "built-in" && gone.missing)
+    let none = ScreenRecorder.microphone(chosen: "gone", connected: [], systemDefault: nil)
+    #expect(none.id == nil && none.missing)
+    let nothing = ScreenRecorder.microphone(chosen: nil, connected: [], systemDefault: nil)
+    #expect(nothing.id == nil && !nothing.missing)
+  }
+
+  /// 只录麦克风的电平（N8：录制连接上各声道的 averagePowerLevel）：取最响的一个声道；没有声道、不是有限数、比 −120 还低的
+  /// 都算 −120（同 AudioRecorder.power 的底）
+  @Test func capturePowerTakesLoudestChannel() {
+    #expect(MicrophoneCapture.loudest([]) == -120)
+    #expect(MicrophoneCapture.loudest([-40, -12.5]) == -12.5)
+    #expect(MicrophoneCapture.loudest([-.infinity, .nan]) == -120)
+    #expect(MicrophoneCapture.loudest([-200, .nan, -60]) == -60)
+    #expect(MicrophoneCapture.loudest([-200]) == -120)
+  }
+
+  /// 新录法的两种输出收得下设置（不开麦克风、不建会话，只建输出对象设 audioSettings——设不进去当场抛 ObjC 异常）：文件输出
+  /// 照旧 AAC、48 kHz、单声道、128 kbps；边录边转那一路要 Float32 交错的线性 PCM（LiveAudio.chunk 只认它）
+  @Test func captureOutputsTakeTheSettings() throws {
+    let file = AVCaptureAudioFileOutput()
+    file.audioSettings = AudioRecorder.settings
+    let written = try #require(file.audioSettings)
+    #expect((written[AVFormatIDKey] as? NSNumber)?.uint32Value == kAudioFormatMPEG4AAC)
+    #expect((written[AVSampleRateKey] as? NSNumber)?.intValue == 48_000)
+    #expect((written[AVNumberOfChannelsKey] as? NSNumber)?.intValue == 1)
+    #expect(AVCaptureAudioFileOutput.availableOutputFileTypes().contains(.m4a))
+    let data = AVCaptureAudioDataOutput()
+    data.audioSettings = MicrophoneCapture.listenSettings
+    #expect((data.audioSettings[AVFormatIDKey] as? NSNumber)?.uint32Value == kAudioFormatLinearPCM)
+    #expect((data.audioSettings[AVLinearPCMIsFloatKey] as? NSNumber)?.boolValue == true)
+    #expect((data.audioSettings[AVLinearPCMBitDepthKey] as? NSNumber)?.intValue == 32)
+  }
 }

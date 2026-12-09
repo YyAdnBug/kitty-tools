@@ -17,6 +17,7 @@
 // 录音（第 5 批，拍板 A1-a）是它的另一种形态（medium = .audio，会话在 AudioRecorder）：鼠标所在屏可见区底部居中、离底 24，
 // 从底边长出来（pop bounce 0.18，同录制条的长出；窗口四周留 24 pt 透明边、用 HUDBar 自绘的阴影，长出时不被窗口边切掉），[● 0:42][电平] ｜ [⏸] ｜ [✕][■]：电平是最近 3 s 的竖条（每帧直接设值），
 // 超过 −1 dB 的那根 systemOrange；开头 5 s 没听到声音时计时旁边出橙色「没听到声音」；暂停时红点换成暂停符号、计时和电平变灰。
+// 计时下面一行 11 pt 再次文字色写这一次用的麦克风（第七轮体检 N8，和计时的字左对齐、太长尾部截断；只录系统声音时没有这行）。
 // 录系统声音（第 6 批，来源是系统声音 / 两者，走录屏管线）也能暂停（issue #48，引擎分段）；
 // 「两者」录着时麦克风断开，「没听到声音」那个位置换成橙字「麦克风断开了」。
 // 录音的待录态（手测反馈第 3 批，State.ready：按录音快捷键先出控制条、还没录）：[系统声音][麦克风] ｜ [✕ 关闭][● 开始]，
@@ -112,6 +113,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   private lazy var pauseSeparator = barSeparator()
   private lazy var pauseMark = makePauseMark()
   private lazy var silence = makeSilence()
+  /// 录音：计时下面一行小字，这一次用的麦克风（第七轮体检 N8）；没有（只录系统声音）时藏着、不占地方
+  private lazy var microphoneName = makeMicrophoneName()
   private lazy var separator = barSeparator()
   /// 倒数时是「取消」，录制中是「放弃」
   private lazy var closeButton = barButton(
@@ -127,11 +130,12 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     AudioRecorder.Source(defaults).recordsSystem
       ? String(localized: "系统声音：开") : String(localized: "系统声音：关")
   }
-  /// 输入设备（名字、是不是蓝牙）每次现查、不记：控制条没有超时、能一直开着，这期间戴上蓝牙耳机换了系统输入，提示还写旧
-  /// 设备、少了蓝牙那一句的话，开录前就不知道会录成通话音质（录制条的缓存只活一次框选）。只有进程里第一次查约 70 ms，
+  /// 输入设备（名字、是不是蓝牙）每次现查、不记：控制条没有超时、能一直开着，这期间戴上蓝牙耳机换了系统输入、在设置里换了
+  /// 麦克风，提示还写旧设备、少了蓝牙那一句的话，开录前就不知道会录成通话音质（录制条的缓存只活一次框选）。写的是这一次会用的
+  /// 那个（设置 › 录制「麦克风」选的，没选、不在了是系统默认的，第七轮体检 N8）。只有进程里第一次查约 70 ms，
   /// 而且只在提示要弹出 / 读屏时才查，不在点击路径上
   private lazy var microphoneButton = makeSourceButton { [unowned self] in
-    let input = RecordBar.currentInput()
+    let input = RecordBar.currentInput(defaults)
     return RecordBar.microphoneTip(
       on: AudioRecorder.Source(defaults).recordsMicrophone, device: input?.name,
       bluetooth: input?.bluetooth ?? false)
@@ -441,6 +445,14 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     applyClock()
   }
 
+  /// 录音：计时下面写这一次用的麦克风（第七轮体检 N8；nil 不写）。录制态时宽度变了右边线不动
+  func setMicrophone(_ name: String?) {
+    guard medium == .audio else { return }
+    (microphoneName.arrangedSubviews.first as? NSTextField)?.stringValue = name ?? ""
+    microphoneName.isHidden = name == nil
+    if case .recording = state { refit() }
+  }
+
   /// 开头 5 s 没听到声音：计时旁边出橙色「没听到声音」（播报由 AudioRecorder 发一次），有声音了收起
   func setSilent(_ silent: Bool) {
     guard medium == .audio, silence.isHidden == silent else { return }
@@ -654,8 +666,33 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     let row = NSStackView(
       views: [dot, pauseMark, clockText] + (medium == .audio ? [silence] : []))
     row.spacing = 6
-    row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 6)
     row.detachesHiddenViews = true
+    let insets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 6)
+    guard medium == .audio else {
+      row.edgeInsets = insets
+      return row
+    }
+    // 录音：计时下面一行麦克风的名字（第七轮体检 N8），没有时藏着、只剩计时那一行（和以前一样高、一样宽）
+    let block = NSStackView(views: [row, microphoneName])
+    block.orientation = .vertical
+    block.alignment = .leading
+    block.spacing = 0
+    block.detachesHiddenViews = true
+    block.edgeInsets = insets
+    return block
+  }
+
+  /// 计时下面的麦克风名字：11 pt 再次文字色（元信息），和计时的字左边对齐（红点 8 + 间距 6），太长尾部截断、最宽 160
+  private func makeMicrophoneName() -> NSStackView {
+    let label = NSTextField(labelWithString: "")
+    label.font = .systemFont(ofSize: 11)
+    label.textColor = Style.HUD.secondaryText
+    label.lineBreakMode = .byTruncatingTail
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    label.widthAnchor.constraint(lessThanOrEqualToConstant: 160).isActive = true
+    let row = NSStackView(views: [label])
+    row.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 0)
+    row.isHidden = true
     return row
   }
 

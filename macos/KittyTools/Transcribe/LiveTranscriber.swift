@@ -1,8 +1,8 @@
 // 边录边转（插件「转文字」第 5 批，拍板 L1 / A2，PLAN §10「转文字」）：录屏、录音时把声音交给系统的识别器，录着就出字
 // （字幕窗 LiveCaptionPanel：白字是定稿、灰字是还在变的草稿），录完就是文字稿——存成文件旁边的同名 .md，点「转文字」直接打开。
 // - 两路各认各的（A2）：麦克风是「我」，系统声音是「对方」（线上会议抢话不再丢）；只录一路时不标。对方好几个人分不开（第二期）。
-// - 声音从哪来：录屏、录系统声音走录屏管线的样本回调（RecordingEvents 的 listen）；只录麦克风时 AVAudioRecorder 拿不到样本，
-//   另开一个 AVAudioEngine 听同一个输入（MicrophoneTap）。回调线程里换成识别器要的 16 kHz 单声道 Int16（LiveAudio，纯函数；
+// - 声音从哪来：录屏、录系统声音走录屏管线的样本回调（RecordingEvents 的 listen）；只录麦克风时是同一个采集会话里另挂的那路
+//   样本（MicrophoneCapture，第七轮体检 N8 起；原来另开一个 AVAudioEngine 听系统默认输入）。回调线程里换成识别器要的 16 kHz 单声道 Int16（LiveAudio，纯函数；
 //   12-03 实测 bestAvailableAudioFormat 就是它），带上这一块的开始时刻（主机时钟）投进那一路的 AsyncStream，样本不带出回调
 //   （mac-native §3：只投 Sendable 的 AnalyzerInput，回调这边不加状态、不加锁）。
 // - 时间：识别器给的是主机时钟上的时刻；录制每段开始、暂停的时刻记在 LiveTimeline 里，换成文件里的时刻（暂停的时间不算）。
@@ -47,7 +47,7 @@ nonisolated enum LiveAudio {
     return out
   }
 
-  /// 一块录制样本（录屏管线的 .audio / .microphone）→ 换好的一块；不是 Float32 线性 PCM 的跳过
+  /// 一块录制样本（录屏管线的 .audio / .microphone、只录麦克风的采集会话）→ 换好的一块；不是 Float32 线性 PCM 的跳过
   static func chunk(_ buffer: CMSampleBuffer) -> LiveChunk? {
     guard let format = buffer.formatDescription?.audioStreamBasicDescription,
       let samples = RecordingEvents.floatSamples(buffer)
@@ -58,27 +58,6 @@ nonisolated enum LiveAudio {
       rate: format.mSampleRate)
     let time = buffer.presentationTimeStamp
     return pcm.isEmpty ? nil : LiveChunk(samples: pcm, start: time.isNumeric ? time.seconds : nil)
-  }
-
-  /// 麦克风（AVAudioEngine 的 tap）的一块 → 换好的一块
-  static func chunk(_ buffer: AVAudioPCMBuffer, at time: AVAudioTime) -> LiveChunk? {
-    guard let data = buffer.floatChannelData else { return nil }
-    let frames = Int(buffer.frameLength)
-    let channels = Int(buffer.format.channelCount)
-    let interleaved = buffer.format.isInterleaved
-    var samples: [Float] = []
-    samples.reserveCapacity(frames * channels)
-    if interleaved {
-      samples.append(contentsOf: UnsafeBufferPointer(start: data[0], count: frames * channels))
-    } else {
-      for c in 0..<channels {
-        samples.append(contentsOf: UnsafeBufferPointer(start: data[c], count: frames))
-      }
-    }
-    let pcm = resample(
-      samples, channels: channels, interleaved: interleaved, rate: buffer.format.sampleRate)
-    let start = time.isHostTimeValid ? AVAudioTime.seconds(forHostTime: time.hostTime) : nil
-    return pcm.isEmpty ? nil : LiveChunk(samples: pcm, start: start)
   }
 
   /// 换好的样本 → 识别器的输入（开始时刻按 16 kHz 的采样点记）
@@ -214,10 +193,8 @@ nonisolated enum LiveEcho {
 
 /// 边录边转接进录制的口子（录屏的 ScreenRecorder、录音的 AudioRecorder 用；这几样 macOS 15 上也有，录制那边不用判断系统版本）
 struct LiveHooks {
-  /// 录屏管线的一块声音样本（任意线程；第二个参数：是不是麦克风那一路）
+  /// 录屏管线、只录麦克风的采集会话的一块声音样本（任意线程；第二个参数：是不是麦克风那一路）
   let listen: @Sendable (CMSampleBuffer, Bool) -> Void
-  /// 只录麦克风时 AVAudioEngine 的一块（音频线程）
-  let tap: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void
   /// 开始写了 / 暂停了（主线程）
   let span: (Bool) -> Void
   /// 开流之前定下来真录哪几路（麦克风开着但没拿到授权时没有那一路；主线程）：麦克风、系统声音
@@ -276,12 +253,6 @@ struct LiveHooks {
         guard let feed = feeds[microphone ? .microphone : .system],
           let chunk = LiveAudio.chunk(buffer)
         else { return }
-        feed.yield(chunk)
-      },
-      tap: { buffer, time in
-        guard let feed = feeds[.microphone], let chunk = LiveAudio.chunk(buffer, at: time) else {
-          return
-        }
         feed.yield(chunk)
       },
       span: { timelineHook($0) },
@@ -492,131 +463,5 @@ struct LiveHooks {
     for pipe in pipes.values { pipe.continuation.finish() }
     for analyzer in analyzers { Task { await analyzer.cancelAndFinishNow() } }
     for reader in readers { reader.cancel() }
-  }
-}
-
-/// 只录麦克风时另开一个 AVAudioEngine 听同一个输入（AVAudioRecorder 拿不到样本）：tap 在音频线程回调，直接交给
-/// LiveHooks.tap（@Sendable、不带主线程隔离）。
-/// 录着时换了输入设备（插拔耳机、系统设置里换了输入）：系统把引擎停掉、发 AVAudioEngineConfigurationChange（第七轮体检 E17：
-/// 原来不管它，字幕静默断掉）。旧引擎的输入节点还记着第一次装 tap 时的格式，按它重装、采样率对不上（48k 内置麦 → 16k / 24k
-/// 蓝牙耳机、44.1k USB 麦）时 installTap 抛 ObjC 异常闪退，所以扔掉旧引擎、新建一个按新设备的格式装 tap 接着开（暂停着的只装、
-/// 继续时再开）。新设备的格式一时还没好（采样率 0）时等下一次通知，约 3 秒还不行、或者 10 秒里来回换了 5 次以上（别让主线程
-/// 一直重启引擎），就调 onLost
-final class MicrophoneTap {
-  private var engine = AVAudioEngine()
-  private var tap: (@Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void)?
-  private var observer: (any NSObjectProtocol)?
-  private var paused = false
-  private var lost = false
-  /// 最近几次重接的时刻（10 秒里超过 5 次就不接了）
-  private var reconnects: [ContinuousClock.Instant] = []
-  /// 新设备的格式还没好、开始等的时刻
-  private var waitingSince: ContinuousClock.Instant?
-  /// 换了设备接不回去、继续时开不起来（主线程，只调一次）：这次后面没有字幕了，录音照录
-  var onLost: () -> Void = {}
-
-  /// 开始听；输入设备不可用时 false
-  func start(_ tap: @escaping @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void) -> Bool {
-    self.tap = tap
-    guard installTap() else { return false }
-    do {
-      try engine.start()
-    } catch {
-      engine.inputNode.removeTap(onBus: 0)
-      Log.record.error("边录边转开不了麦克风：\(error.localizedDescription, privacy: .public)")
-      return false
-    }
-    // 引擎会换（rebuild），不按 object 订：回调里认是不是现在这个。在哪条线程发没写明：投到主队列再处理（mac-native §3）
-    observer = NotificationCenter.default.addObserver(
-      forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main
-    ) { [weak self] note in
-      let source = note.object.map { ObjectIdentifier($0 as AnyObject) }
-      MainActor.assumeIsolated {
-        guard let self, source == ObjectIdentifier(self.engine) else { return }
-        self.reconnect()
-      }
-    }
-    return true
-  }
-
-  /// 按输入现在的格式装 tap；没有可用的输入（格式还没好）时 false
-  private func installTap() -> Bool {
-    guard let tap else { return false }
-    let input = engine.inputNode
-    let format = input.outputFormat(forBus: 0)
-    guard format.sampleRate > 0, format.channelCount > 0 else { return false }
-    input.installTap(onBus: 0, bufferSize: 4_096, format: format, block: tap)
-    return true
-  }
-
-  /// 输入设备换了：10 秒里第 6 次就不接了，不然换一个新引擎
-  private func reconnect() {
-    guard !lost, tap != nil else { return }
-    let now = ContinuousClock.now
-    reconnects = reconnects.filter { now - $0 < .seconds(10) } + [now]
-    guard reconnects.count <= 5 else { return lose() }
-    rebuild()
-  }
-
-  /// 扔掉旧引擎、新建一个按现在的输入格式装 tap，没暂停就开。格式还没好时等（下一次通知，或 3 秒后自己再看一次），
-  /// 等了 3 秒还不行算接不回去
-  private func rebuild() {
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
-    engine = AVAudioEngine()
-    guard installTap() else {
-      guard let since = waitingSince else {
-        waitingSince = .now
-        Task { [weak self] in
-          try? await Task.sleep(for: .seconds(3))
-          guard let self, self.waitingSince != nil, !self.lost, self.tap != nil else { return }
-          self.rebuild()
-        }
-        return
-      }
-      if ContinuousClock.now - since >= .seconds(3) { lose() }
-      return
-    }
-    waitingSince = nil
-    guard !paused else { return }
-    do {
-      try engine.start()
-    } catch {
-      lose()
-    }
-  }
-
-  private func lose() {
-    lost = true
-    waitingSince = nil
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
-    Log.record.error("边录边转：换了麦克风，接不回去")
-    onLost()
-  }
-
-  func pause() {
-    paused = true
-    engine.pause()
-  }
-
-  func resume() {
-    paused = false
-    // 还在等新设备的格式：等到了 rebuild 自己开
-    guard !lost, waitingSince == nil else { return }
-    do {
-      try engine.start()
-    } catch {
-      lose()
-    }
-  }
-
-  func stop() {
-    if let observer { NotificationCenter.default.removeObserver(observer) }
-    observer = nil
-    tap = nil
-    waitingSince = nil
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
   }
 }

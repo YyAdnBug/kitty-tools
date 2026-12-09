@@ -863,7 +863,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.screenRecordShowsCursor])
     case .recordMicrophone:
       Self.row(
-        .record, "麦克风", LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒"))
+        .record, "麦克风",
+        LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒,录音"))
     case .recordKeysShown:
       Self.row(
         .record, "显示按键时",
