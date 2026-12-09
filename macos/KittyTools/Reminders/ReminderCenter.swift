@@ -141,7 +141,9 @@ import AppKit
     list = Reminder.decode(listData)
     // 没有提醒在用的提示音文件清掉（只在存过列表时：没存过 / 解不出来时 decode 给的是示例，不能拿它当准）
     if let listData, (try? JSONSerialization.jsonObject(with: listData)) is [Any] {
-      ReminderSound.purge(keeping: Set(list.map(\.chime)))
+      // 别的程序推来的提示也可能用自己选的文件（Prefs.externalSound，PublicLinks）：一起留着
+      ReminderSound.purge(
+        keeping: Set(list.map(\.chime) + [defaults.string(forKey: Prefs.externalSound) ?? ""]))
     }
     state = ReminderState.decode(defaults.data(forKey: Prefs.remindersState))
     restartIntervals(at: .now)

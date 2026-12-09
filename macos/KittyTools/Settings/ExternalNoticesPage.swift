@@ -1,5 +1,6 @@
 // 设置 › 通用 › 其他 App 发来的提示（issue #78，拍板第 11 项；放在「提示」那一组下面，因为岛上的提示不要刘海岛插件）：
-// 总开关、来源名单（允许 / 不允许，右键移除 = 下次发来时再问）、网址怎么写和一条能拷贝的例子。
+// 总开关、提示音（网址里带 sound 的才响；选单同提醒详情页：系统的、个人「声音」文件夹的、自己选的文件，ReminderSound）、
+// 来源名单（允许 / 不允许，右键移除 = 下次发来时再问）、网址怎么写和一条能拷贝的例子。
 // 开关和名单是这台 Mac 自己的（Prefs.externalNotices / externalSources，不注册默认值：不导出、不同步，也不归「恢复默认」管）。
 // 以后 #59 的 run/<动作> 也进这一页。收到网址以后的事在 Shell/PublicLinks.swift。
 
@@ -8,6 +9,14 @@ import SwiftUI
 struct ExternalNoticesPage: View {
   @AppStorage(Prefs.externalNotices) private var isOn = false
   @AppStorage(Prefs.externalSources) private var sourcesData: Data?
+  /// 响哪一声：nil = 玻璃（同提醒的默认），空串 = 不响
+  @AppStorage(Prefs.externalSound) private var sound: String?
+  /// 个人「声音」文件夹里的、自己选过的文件（页面出现时读一次）
+  @State private var sounds: (library: [ReminderSound.Choice], files: [ReminderSound.Choice])?
+  @State private var soundProblem: String?
+  /// 选了「选择文件…」又取消：选单要回到原来那一项
+  @State private var pickerReset = 0
+  private static let chooseFile = "\u{0}choose"
 
   /// 推进行行尾、页头那一句：关 / 开 / 允许了几个
   static func value(isOn: Bool, sourcesData: Data?) -> LocalizedStringResource {
@@ -19,7 +28,7 @@ struct ExternalNoticesPage: View {
 
   /// 页上那条能拷贝的例子（网址方案跟着 Debug / Release 走）
   static var example: String {
-    "open -g \"\(PublicLinks.scheme)://notify?title=Build%20done&body=12%20s&level=success\""
+    "open -g \"\(PublicLinks.scheme)://notify?title=Build%20done&level=success&sound=1\""
   }
 
   var body: some View {
@@ -36,6 +45,7 @@ struct ExternalNoticesPage: View {
             .toggleStyle(.switch)
         }
         .settingsAnchor(.generalExternalNotices)
+        soundPicker
       }
       Section {
         if sources.isEmpty {
@@ -59,13 +69,89 @@ struct ExternalNoticesPage: View {
             .font(.system(.callout, design: .monospaced))
             .textSelection(.enabled)
           Text(
-            "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）"
+            "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）"
           )
         }
       } header: {
         Text("怎么发")
           .settingsAnchor(.generalExternalFormat)
       }
+    }
+  }
+
+  /// 提示音：不响 ｜ 系统的 ｜ 个人「声音」文件夹里的、自己选过的 ｜（这台 Mac 上没有的那个）｜ 选择文件…（同提醒详情页的选单）
+  private var soundPicker: some View {
+    let current = sound ?? Reminder.defaultChime
+    let mine = (sounds?.library ?? []) + (sounds?.files ?? [])
+    let known = Set(Reminder.chimes.map(\.name) + mine.map(\.id) + [""])
+    let missing = sounds != nil && !known.contains(current)
+    return Picker(
+      selection: Binding {
+        current
+      } set: { id in
+        if id == Self.chooseFile {
+          pickerReset += 1
+          chooseSound()
+        } else {
+          sound = id
+          soundProblem = nil
+          if !id.isEmpty { ReminderSound.play(id, preview: true) }  // 选了就试听一声
+        }
+      }
+    ) {
+      Text("不响").tag("")
+      Divider()
+      ForEach(Reminder.chimes, id: \.name) { Text($0.title).tag($0.name) }
+      if !mine.isEmpty || missing { Divider() }
+      ForEach(mine, id: \.id) { Text($0.title).tag($0.id) }
+      if missing {
+        Text("\(ReminderSound.title(of: current))（这台 Mac 上没有）").tag(current)
+      }
+      Divider()
+      Text("选择文件…").tag(Self.chooseFile)
+      if sounds == nil, !current.isEmpty, !Reminder.chimes.contains(where: { $0.name == current }) {
+        Text(ReminderSound.title(of: current)).tag(current)  // 还没读文件夹的这一帧
+      }
+    } label: {
+      Text("提示音")
+      if let soundProblem {
+        Text(soundProblem).foregroundStyle(Color(nsColor: .systemOrange))
+      } else {
+        Text("网址里带 sound=1 的提示才响")
+      }
+    }
+    .id(pickerReset)
+    .task { sounds = ReminderSound.choices() }
+    .onDisappear { ReminderSound.stopPreview() }
+    .settingsAnchor(.generalExternalSound)
+  }
+
+  /// 「选择文件…」：拷一份进数据目录（同提醒的，ReminderSound.importFile），选上、试听
+  private func chooseSound() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    panel.allowedContentTypes = ReminderSound.contentTypes
+    panel.prompt = String(localized: "选择")
+    panel.message = String(
+      localized: "选一个短音频（20 MB 以内），提示出来时最多放 \(Int(PublicLinks.soundLimit)) 秒")
+    let chosen: (NSApplication.ModalResponse) -> Void = { response in
+      guard response == .OK, let url = panel.url else { return }
+      do throws(ReminderSound.ImportError) {
+        let id = try ReminderSound.importFile(url)
+        sound = id
+        soundProblem = nil
+        sounds = ReminderSound.choices()
+        ReminderSound.play(id, preview: true)
+      } catch {
+        soundProblem = error.message
+      }
+    }
+    if let window = NSApp.keyWindow {
+      panel.beginSheetModal(for: window, completionHandler: chosen)
+    } else {
+      panel.begin(completionHandler: chosen)
     }
   }
 

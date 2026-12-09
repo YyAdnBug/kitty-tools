@@ -688,6 +688,9 @@ enum Prefs {
   /// 不该能替你打开它、替你允许谁）
   static let externalNotices = "externalNotices"
   static let externalSources = "externalSources"
+  /// 网址里带 sound=1 的提示响哪一声（同提醒的声音编号：系统 / 个人「声音」文件夹里的名字，或者 file:… 自己选的文件）；
+  /// 没存过 = 玻璃，空串 = 不响。同上不注册默认值（自己选的文件只在这台 Mac 上）
+  static let externalSound = "externalSound"
   /// 以 Alcove 为准的那一轮（2026-11-13，都默认开）：换歌时从耳朵垂下一小条歌名（Island.glance）、停在刘海 / 耳朵上
   /// 自动展开活动的卡片、触感反馈
   static let islandTrackPeek = "islandTrackPeek"

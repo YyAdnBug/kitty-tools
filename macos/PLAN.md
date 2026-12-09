@@ -3369,6 +3369,12 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   （不是 `Island.Action`，不进按快捷键时交给按钮的那一圈），设置里能做同样的事。来源那一行上面一条细线（`IslandRule`）、左右撑开。
   **展开的卡片在刘海屏上至少铺满岛开着时的最窄宽度**（刘海宽 + `Island.openExtra` 64；2026-12-09 真机时用户提：内容窄的卡片整块飘在
   岛的正中、× 不在角上），Kitty 自己的卡片一起变；收着的一行照旧居中挂在刘海下面。
+- **提示音**（2026-12-09 真机后用户加，推荐方案「照推荐加」）：网址里 `sound`——不写 / 0 / none 不响，1 / true / default 响设置里选的，
+  写一个声音名（系统的、个人「声音」文件夹的）响那一声、这台 Mac 上没有就响设置里的（`NotifyLink.Sound`，名字过
+  `ReminderSound.isValid`，`file:` 不认）。设置页「提示音」一行，选单照提醒详情页的拼（不响 / 系统 14 个 / 个人「声音」文件夹 /
+  自己选的文件，`ReminderSound.choices` / `importFile`，文件拷进 `reminder-sounds/`），`Prefs.externalSound`（没存过 = 玻璃，空串 =
+  不响，不注册默认值）；提醒清理没人用的文件时把它算进去（`ReminderCenter`）。提示真的出来那一刻才响（排着、专注模式、只记进最近
+  的提示时不响），录屏录音时不响（`Chime.isRecording`），全局 5 秒最多一声、一声最多 5 秒（`PublicLinks.soundGap` / `soundLimit`）。
 - 设置：通用 ›「提示」最下面推进行「其他 App 发来的提示」（`SettingsSubpage.generalExternal`，`Settings/ExternalNoticesPage.swift`）：
   开关、来源名单（开关 = 允不允许，右键移除 = 下次再问）、「怎么发」一条能拷贝的例子。登记 `generalExternalNotices`、
   `generalExternalFormat`（不登记键）。

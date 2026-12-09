@@ -1,6 +1,6 @@
 // 别的程序推上刘海岛的一条提示（issue #78，2026-12-09 拍板页 https://claude.ai/artifact/6cXH7wst7hDb1ysMeDJQo7「全部按推荐」，
-// PLAN §10「外部推送」）：公开网址 kittytools://notify?title=…&body=…&level=…&duration=…&openUrl=…&bundleId=…（Dev 版
-// kittytools-dev://；字段名照 issue 写的）。这里只放纯函数，配单测（NotifyLinkTests）：拆网址、收拾字、点了能打开什么、限频。
+// PLAN §10「外部推送」）：公开网址 kittytools://notify?title=…&body=…&level=…&duration=…&openUrl=…&bundleId=…&sound=…（Dev 版
+// kittytools-dev://；字段名照 issue 写的，sound 是同日用户加的：响不响由发的那一方定，响哪一声在设置里选）。这里只放纯函数，配单测（NotifyLinkTests）：拆网址、收拾字、点了能打开什么、限频。
 // 谁发来的、问不问、上不上岛在 PublicLinks.swift。网址和字段发布后只加不改（别人的脚本、AI 工具的钩子写死了它）。
 
 import Foundation
@@ -9,6 +9,13 @@ nonisolated struct NotifyLink: Equatable, Sendable {
   /// 语气（level）：决定停多久、出错时抖一下、来源图标角上的小圆点。不认识的当 info
   enum Level: String, Sendable {
     case info, success, warning, error
+  }
+
+  /// 要不要响一声（sound）：1 / true / yes / default 响设置里选的那一声；写一个声音的名字（系统自带的、个人「声音」文件夹里的）
+  /// 就响它（这台 Mac 上没有时响设置里那一声）。不写、0 / false / no / none 不响。名字只认一段字，不认文件路径
+  enum Sound: Equatable, Sendable {
+    case preferred
+    case named(String)
   }
 
   var title: String
@@ -20,6 +27,7 @@ nonisolated struct NotifyLink: Equatable, Sendable {
   var openURL: URL?
   /// 点岛时切到前面的 App（只认长得像 bundle id 的；装没装在用的那一刻查）
   var bundleID: String?
+  var sound: Sound?
 
   /// 整条网址最长多少字节（再长的不认）
   static let maxLength = 8192
@@ -56,6 +64,22 @@ nonisolated struct NotifyLink: Equatable, Sendable {
     }
     openURL = value("openUrl", plusIsSpace: false).flatMap { URL(string: $0) }
     bundleID = value("bundleId").flatMap { Self.isBundleID($0) ? $0 : nil }
+    sound = value("sound").flatMap(Self.sound)
+  }
+
+  /// sound 字段（纯函数）：见 Sound
+  static func sound(_ text: String) -> Sound? {
+    let word = text.trimmingCharacters(in: .whitespaces)
+    switch word.lowercased() {
+    case "1", "true", "yes", "default": return .preferred
+    case "", "0", "false", "no", "none": return nil
+    default:
+      // 自己选的文件（file:…）是设置里的事，网址里不认
+      guard !word.hasPrefix(ReminderSound.filePrefix), ReminderSound.isValid(word) else {
+        return nil
+      }
+      return .named(word)
+    }
   }
 
   /// 收拾要画到屏幕上、念给读屏的字：去掉控制字符和格式字符（改文字方向的、零宽的；留着连接 emoji 的 U+200D），

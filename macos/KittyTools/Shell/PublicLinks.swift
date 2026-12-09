@@ -19,6 +19,9 @@
 // - 岛上：前面是来源的图标（Island.Leading.source），展开后最下面一行「来自「X」」+「不再接收」；打开网址的按钮写域名；
 //   openUrl 只开 https / http 和发送方自己的链接（NotifyLink.opens），bundleId 把那个已装的 App 打开 / 切到前面。
 // - 来源的名字、域名都过 NotifyLink.clean；提示的字不写日志，只记来源和语气。
+// - 提示音（同日用户加）：网址里带 sound 的才响，响设置里选的那一声（Prefs.externalSound，选单同提醒：系统的、个人「声音」
+//   文件夹的、自己选的文件，ReminderSound）或者网址里写的那个声音名；提示真的出来那一刻才响（排着、专注模式时不响），录着时不响
+//   （同整点报时），全局 soundGap 秒最多一声，最长 soundLimit 秒。
 // 收到时本 App 要是被系统拉到了前台（调用方没写 open -g），把前台还回去。
 // 和 C 接口打交道的（Security：审计令牌 → 签名）只在这个文件和 FinderLink（mac-native §3）。
 
@@ -76,6 +79,9 @@ import Security
   /// 岛忙着时最多排几条、排多久（秒）
   static let holdLimit = 5
   static let holdTime = 60.0
+  /// 提示音：两声之间至少隔几秒、一声最多放几秒（自己选的长文件到点停）
+  static let soundGap = 5.0
+  static let soundLimit = 5.0
 
   private weak var island: Island?
   private let defaults: UserDefaults
@@ -91,6 +97,8 @@ import Security
   /// 最近发来过的（「不再接收」时名单里要是没有这一项，照它补上）
   private var seen: [String: Sender] = [:]
   private var icons: [String: NSImage] = [:]
+  private var lastSound = Date.distantPast
+  private var playing: NSSound?
 
   init(island: Island, defaults: UserDefaults = .standard) {
     self.island = island
@@ -246,7 +254,10 @@ import Security
       return
     }
     whenFree(
-      run: { [weak self] in self?.island?.show(content, actions: actions) },
+      run: { [weak self] in
+        self?.island?.show(content, actions: actions)
+        self?.chime(notice.sound)
+      },
       expire: { [weak self] in self?.island?.remember(content, actions: actions) })
   }
 
@@ -266,6 +277,30 @@ import Security
         if !self.held.isEmpty, self.island?.holdsOutside != true { self.held.removeFirst().run() }
       }
       self?.pump = nil
+    }
+  }
+
+  /// 响一声（提示出来的那一刻）：网址里没要、设置里选了「不响」、正在录屏录音、离上一声不到 soundGap 秒时不响。
+  /// 网址里写的名字这台 Mac 上没有，响设置里那一声；都没有响玻璃
+  private func chime(_ request: NotifyLink.Sound?) {
+    guard let request, !Chime.isRecording(), Date.now.timeIntervalSince(lastSound) >= Self.soundGap
+    else { return }
+    let chosen = defaults.string(forKey: Prefs.externalSound) ?? Reminder.defaultChime
+    guard !chosen.isEmpty else { return }
+    let named: NSSound? =
+      if case .named(let name) = request { ReminderSound.sound(for: name) } else { nil }
+    guard
+      let sound = named ?? ReminderSound.sound(for: chosen) ?? NSSound(named: Reminder.defaultChime)
+    else { return }
+    lastSound = .now
+    playing?.stop()
+    playing = sound
+    sound.play()
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(Self.soundLimit))
+      guard let self, self.playing === sound else { return }
+      sound.stop()
+      self.playing = nil
     }
   }
 

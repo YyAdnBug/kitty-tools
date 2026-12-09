@@ -112,6 +112,24 @@ struct NotifyLinkTests {
     }
   }
 
+  /// sound：1 / true / default 响设置里选的；名字响那一声；0 / none / 不写不响；路径、file: 不认
+  @Test func soundField() throws {
+    func sound(_ value: String) throws -> NotifyLink.Sound? {
+      try #require(link("kittytools://notify?title=a&sound=" + value)).sound
+    }
+    #expect(try #require(link("kittytools://notify?title=a")).sound == nil)
+    #expect(try sound("1") == .preferred)
+    #expect(try sound("TRUE") == .preferred)
+    #expect(try sound("default") == .preferred)
+    #expect(try sound("0") == nil)
+    #expect(try sound("none") == nil)
+    #expect(try sound("Glass") == .named("Glass"))
+    #expect(try sound("My+Bell") == .named("My Bell"))
+    #expect(try sound("..%2Fx") == nil)
+    #expect(try sound("a%2Fb") == nil)
+    #expect(try sound("file:bell.mp3") == nil)
+  }
+
   /// openUrl 里的「+」不当空格（别的字段当）
   @Test func plusStaysInOpenURL() throws {
     let notice = try #require(

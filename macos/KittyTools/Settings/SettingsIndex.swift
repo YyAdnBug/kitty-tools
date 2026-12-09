@@ -26,6 +26,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalHidesInFullScreen = "general.hidesInFullScreen"
   case generalHidesFromCapture = "general.hidesFromCapture"
   case generalExternalNotices = "general.externalNotices"
+  case generalExternalSound = "general.externalSound"
   case generalExternalFormat = "general.externalFormat"
   case generalAccessibility = "general.accessibility"
   case generalScreenRecording = "general.screenRecording"
@@ -392,6 +393,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.general.externalNotices",
           defaultValue: "刘海岛,通知,推送,外部,脚本,AI,钩子,hooks,网址,kittytools"),
+        place: .subpage(.generalExternal))
+    case .generalExternalSound:
+      Self.row(
+        .general, "提示音",
+        LocalizedStringResource(
+          "search.general.externalSound", defaultValue: "声音,铃声,sound,外部推送"),
         place: .subpage(.generalExternal))
     case .generalExternalFormat:
       Self.row(

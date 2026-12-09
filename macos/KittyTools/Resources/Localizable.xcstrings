@@ -6429,6 +6429,23 @@
         }
       }
     },
+    "search.general.externalSound" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "声音,铃声,sound,外部推送"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sound,chime,alert,external notices"
+          }
+        }
+      }
+    },
     "search.general.features" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -10150,12 +10167,12 @@
         }
       }
     },
-    "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）" : {
+    "title 必填；可选 body、level（info / success / warning / error）、duration（2–30 秒）、sound（1 响上面选的声音，也可以写一个声音的名字）、openUrl（点一下打开的网页）、bundleId（点一下切到的 App）" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "title is required. Optional: body, level (info / success / warning / error), duration (2–30 seconds), openUrl (a web page to open on click), bundleId (an app to switch to on click)"
+            "value" : "title is required. Optional: body, level (info / success / warning / error), duration (2–30 seconds), sound (1 plays the sound chosen above, or give a sound’s name), openUrl (a web page to open on click), bundleId (an app to switch to on click)"
           }
         }
       }
@@ -12051,6 +12068,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No compression; fastest for photos and videos that are already compressed"
+          }
+        }
+      }
+    },
+    "不响" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
           }
         }
       }
@@ -46246,6 +46273,16 @@
         }
       }
     },
+    "网址里带 sound=1 的提示才响" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only for notices sent with sound=1"
+          }
+        }
+      }
+    },
     "网址里有 {query} 的是搜索（「关键词 空格 内容」直达，开关 = 没有本地结果时兜底），没有的是快捷链接。拖动调整顺序，搜索的关键词重复时用靠前的；点一行编辑。" : {
       "localizations" : {
         "en" : {
@@ -52003,6 +52040,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "选一个短音频（20 MB 以内），提示出来时最多放 %lld 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a short audio file (up to 20 MB). It plays for at most %lld seconds when a notice appears."
           }
         }
       }
