@@ -354,6 +354,9 @@ enum Prefs {
   /// 系统现在开着的专注模式（SystemFocus.Mode 的 JSON，都关了不存）：刚启动、往回查日志的那两秒先按它。这台电脑自己的状态：
   /// 不注册默认值、不导出、不同步
   nonisolated static let focusMode = "focusMode"
+  /// 上面那个模式系统排好的结束时刻（Date；「直到关闭」的、都关了不存）：过了它还没听到下一条就当已经关了（issue #79）。
+  /// 同上，这台电脑自己的状态
+  nonisolated static let focusUntil = "focusUntil"
 
   /// 保持唤醒（第一个插件，2026-11-12，KeepAwake/）：屏幕也不熄（默认开；关掉只防系统睡眠）
   nonisolated static let keepAwakeDisplay = "keepAwakeDisplay"
