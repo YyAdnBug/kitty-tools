@@ -1121,7 +1121,20 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
 - 做法和红线在 `.claude/skills/mac-overlay-panel/rule.md` §14，长相在 `mac-whisker/capture.md`「晾衣绳」，手测在
   `HANDTEST.md`「晾衣绳手测」1–22（真机都还没走）。
 - **自动验不了、只能真机看的**：停菜单栏多久滑下来的手感、挡不挡菜单、点不点得穿、全屏时出不出来、拖到废纸篓 / 文件夹 /
-  别的 App 的落点、刘海屏中间让位看着对不对——屏外渲染只锁得住排法和长相。
+  别的 App 的落点、刘海屏中间让位看着对不对——屏外渲染只锁得住排法和长相；动作本身（交接、摆、掉下来、收起）第 4 批起由
+  屏上实录自检 `ClotheslineLiveTests` 量（mac-overlay-panel §14）。
+- **重做（2026-12-09）**：用户报「不对劲、动画不丝滑、图片上去的状态不对、夹子好假」。量出来交接那一刻卡片横跳约 9 点、一下歪 9°，
+  挂上去摆幅不到 1°（verlet 质点绳子绷得太紧）；每帧 0.5 ms 不是主因。拍板页 https://claude.ai/artifact/3XbxGtxoRiK412iwTMkm5U
+  **全部按推荐**（本地 `build/research/clothesline-redo-2026-12-09/`，在主检出）：删质点绳子、卡片自己摆、弹道交接、新夹子、悬停交互、
+  D4 的固定 / 拖进文件夹取下 / 空格 ⌫ ⌘Z。四批在 `claude/clothesline-redo`（工作树 `kitty-tools-macos-clothesline`）：第 1 批动作
+  b489ebd7、第 2 批弹簧夹与悬停 c5d7a93b、第 3 批固定与三个键 5c6a4d5a、第 4 批屏上实录与收尾。没并、没 push、真机没测，
+  手测 `HANDTEST.md`「晾衣绳重做」1–24。之后照这一版给 Windows 的晾衣绳另出方案。
+  - 下一版更新日志（ui，截图）：晾衣绳的动作重做了：截图沿弧线飞上去、落到哪儿就挂在哪儿，绳子被砸得一沉、卡片晃几下就停；绳子从菜单栏后面掉下来，取下一张时别的沿着绳子滑过去补位。 /
+    The Clothesline moves anew: screenshots arc up and hang right where they land, the line dips and the card swings a few times before it settles; the line drops from behind the menu bar, and when you take one down the others slide along to fill the gap.
+  - 下一版更新日志（ui，截图）：晾衣绳换了弹簧夹；鼠标停在卡片上它微微抬起、右上角出 ✕。 /
+    The Clothesline has new spring clothespins; hovering a card lifts it slightly and shows ✕.
+  - 下一版更新日志（feat，截图）：晾衣绳右键「固定」：固定的挂在最左、新截图挤不掉；拖进文件夹就从绳子上取下；鼠标停在卡片上按空格看大图、⌫ 取下、⌘Z 挂回刚取下的。 /
+    Keep on Line in the Clothesline’s right-click menu holds a screenshot at the left so new ones don’t push it off; dragging a card into a folder takes it down; with the pointer on a card, Space shows it large, Delete takes it down and ⌘Z puts back the one you just took down.
 
 ### 主界面（0.7.0，2026-10-29 立项）
 

@@ -130,6 +130,15 @@ TEST_RUNNER_KITTY_LIVE_PANEL_FADE=1 xcodebuild -project macos/KittyTools.xcodepr
 TEST_RUNNER_KITTY_LIVE_LAUNCHPAD_ANIM=/tmp/kitty-launchpad-anim xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/LaunchpadAnimationLiveTests/recordAnimations()'
 
+# 晾衣绳动作的屏上实录自检（按需，要「屏幕录制」授权；**真的晾衣绳会在主屏菜单栏下面出来约 15 秒、两张卡从下面飞上去**，
+# 跑之前先跟用户说一声、期间别把鼠标挪到屏幕顶上）：飞两张、挂满 8 张、拷贝、取下、静下来、收起，逐帧 PNG + report.md，
+# 量交接差、摆幅、停没停（验收数在 mac-overlay-panel §14）。改了 ClotheslineMotion / FlyCard 的弹道 / 绳子出来收起后跑它
+TEST_RUNNER_KITTY_LIVE_CLOTHESLINE=/tmp/kitty-clothesline-live xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/ClotheslineLiveTests/recordMotion()'
+# 晾衣绳每帧主线程开销的探针（按需，屏外，几秒；grep「clothesline-probe」）
+TEST_RUNNER_KITTY_CLOTHESLINE_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/ClotheslineProbeTests/measure()'
+
 # 内存探针（按需，约 7 分钟，屏外量缓存 / 识字 / 各面板 / 回收接口各占多少；报告追加在 <目录>/report.md，用法和四个坑见测试文件头；
 # 量面板的图层要再加 TEST_RUNNER_KITTY_MEMORY_PROBE_ONSCREEN=1：屏外的窗口系统不画图层，开了之后屏幕右上角有一块几乎透明的面板；
 # 只量设置窗各页看两遍、关窗、放掉（约 3 分钟，-O 加 SWIFT_OPTIMIZATION_LEVEL=-O 和单独的 -derivedDataPath）：TEST_RUNNER_KITTY_MEMORY_PROBE_ONLY=settings）

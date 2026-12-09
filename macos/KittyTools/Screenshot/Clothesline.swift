@@ -1005,6 +1005,11 @@ import SwiftUI
     self.link = link
   }
 
+  /// 表还在走没有（屏上实录自检看：静下来以后不该再有东西在动，Whisker §8）
+  var isTicking: Bool { link != nil }
+  /// 绳子正露着没有（屏上实录自检看：量到一半自己收了，后面量的就不是要量的）
+  var isShown: Bool { shown != nil }
+
   private func stopTicking() {
     link?.invalidate()
     link = nil

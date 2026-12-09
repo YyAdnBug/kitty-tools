@@ -14,11 +14,18 @@ import Foundation
 nonisolated struct ClotheslineMotion: Equatable {
   // MARK: 参数（演示里的默认值）
 
-  /// 被接住时最大的起摆：横向速度 200 点/秒以上给满，再慢也给六成
+  /// 被接住时第一下摆多大：横向速度 200 点/秒以上给满，再慢也给八成（第 4 批屏上实录：原来给六成、起摆的初速度
+  /// 又没算阻尼，实测只摆 7° 多，拍板要至少 8°）
   static let swingMax = 12 * Double.pi / 180
-  /// 摆一下多久、阻尼比（0.3：摆两三下，一秒多就看不出动了）
+  static let swingFloor = 0.8
+  /// 摆一下多久、阻尼比（0.33：摆两三下，一秒多就看不出动了；第 4 批屏上实录：0.3 时摆满 12° 要 1.5 秒才停，拍板要 1.5 秒内）
   static let swingPeriod = 0.8
-  static let swingDamping = 0.3
+  static let swingDamping = 0.33
+  /// 从 0 起、带着初速度 v 摆，有阻尼时第一下只到 v / ω 的这么多（ζ = 0.33 时约 0.65）：起摆的初速度除以它，第一下就是要的那么大
+  static let firstPeak: Double = {
+    let rest = (1 - swingDamping * swingDamping).squareRoot()
+    return exp(-swingDamping / rest * atan(rest / swingDamping))
+  }()
   /// 离静止角最多偏多少：滑得很猛时也不会翻过去
   static let swingLimit = 0.3
   /// 拷贝时轻晃一下
@@ -126,10 +133,12 @@ nonisolated struct ClotheslineMotion: Equatable {
     _ id: UUID, at x: Double, target: Double, tilt: Double, velocity: CGVector, segment: Int
   ) {
     let omega = 2 * Double.pi / Self.swingPeriod
-    let swing = Self.swingMax * min(max(abs(velocity.dx) / 200, 0.6), 1)
+    let swing = Self.swingMax * min(max(abs(velocity.dx) / 200, Self.swingFloor), 1)
     cards[id] = Card(
       x: Spring(value: x), target: target,
-      angle: Spring(value: 0, velocity: (velocity.dx < 0 ? 1 : -1) * swing * omega), tilt: tilt)
+      angle: Spring(
+        value: 0, velocity: (velocity.dx < 0 ? 1 : -1) * swing * omega / Self.firstPeak),
+      tilt: tilt)
     let rope = 2 * Double.pi / Self.ropePeriod
     let blow = min(max(velocity.dy / 300, 0.5), 1)
     bumps.append(

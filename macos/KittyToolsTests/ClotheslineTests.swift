@@ -120,19 +120,30 @@ struct ClotheslineTests {
     let (seconds, swing, dip) = run(&motion, card: id)
     #expect(motion.isAtRest)
     #expect(seconds > 1 && seconds < 3, "摆了 \(seconds) 秒")
-    #expect(swing > 4 * .pi / 180 && swing <= ClotheslineMotion.swingMax, "最大摆幅 \(swing)")
+    // 拍板第 4 批的验收：接住后至少摆 8°；最多是 swingMax（再加上自己那一点小歪：从正着起摆）
+    #expect(
+      swing >= 8 * .pi / 180 && swing <= ClotheslineMotion.swingMax + tilt + 0.002,
+      "最大摆幅 \(swing)")
     #expect(dip > 5 && dip <= ClotheslineMotion.dip, "绳子最深压下去 \(dip)")
     #expect(abs((motion.angle(of: id) ?? 0) - tilt) < 0.001)
     #expect(abs(motion.ropeOffset(at: 200, segment: 0, span: 0...646)) < 0.05)
-    // 往右飞来往右摆；没有横向速度（不是飞过来的）也照样摆一下，只是小一点
+    // 往右飞来往右摆；没有横向速度（不是飞过来的）也照样摆一下，只是小一点（也不小于 8°）
     var right = ClotheslineMotion()
     right.catchCard(
       id, at: 200, target: 200, tilt: 0, velocity: CGVector(dx: 300, dy: 300), segment: 0)
     right.advance(by: 0.05)
     #expect((right.angle(of: id) ?? 0) < 0)
-    var still = ClotheslineMotion()
-    still.catchCard(id, at: 200, target: 200, tilt: 0, velocity: .zero, segment: 0)
-    #expect(run(&still, card: id).swing > 2 * .pi / 180)
+    // 拍板的「至少 8°」对每张都成立：自己那点小歪（±tiltRange / 2）朝哪边、横向速度有多大都一样（评审：最坏的只多 0.09°）
+    let half = ClotheslineLayout.tiltRange / 2
+    for tilt in [-half, 0, half] {
+      for dx in [-300.0, -60, 0, 60, 300] {
+        var still = ClotheslineMotion()
+        still.catchCard(
+          id, at: 200, target: 200, tilt: tilt, velocity: CGVector(dx: dx, dy: 0), segment: 0)
+        let swing = run(&still, card: id).swing
+        #expect(swing >= 8 * .pi / 180, "小歪 \(tilt)、横向 \(dx) 只摆了 \(swing * 180 / .pi)°")
+      }
+    }
   }
 
   /// 绳子的包两端钉死、只动自己那一段；取下那儿往上弹（先是负的）再回来
