@@ -6070,6 +6070,23 @@
         }
       }
     },
+    "search.dockPreview.clickFrontOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-click,Minimize,Single window"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "双击,最小化,一扇"
+          }
+        }
+      }
+    },
     "search.dockPreview.clickHide" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -17665,6 +17682,16 @@
         }
       }
     },
+    "单击只收最前面的窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click collapses only the front window"
+          }
+        }
+      }
+    },
     "单击截下；滚轮往上换大一块、往下换小一块，Tab 只认整扇窗口；游戏这类自己画界面的认不出来。选「连网页里的也认」时，第一次停到浏览器或用网页技术做的 App 上会请它打开辅助功能（只有位置和名字的那一档），一直开到它退出，可能让它稍慢一点。" : {
       "localizations" : {
         "en" : {
@@ -18389,6 +18416,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Double-click"
+          }
+        }
+      }
+    },
+    "双击收起全部" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-click to collapse all"
           }
         }
       }

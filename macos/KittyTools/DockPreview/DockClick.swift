@@ -1,19 +1,22 @@
-// 程序坞预览的「点图标收起前台 App」（issue #75，2026-12-08 用户拍板：现在做；12-09 加「最小化」）：打开后，点已经在前台、
-// 屏上有看得见的窗口的那个 App 的程序坞图标，就把它收起来，再点一下回来。设置 › 程序坞预览，默认关（Prefs.dockPreviewClickHide）；
-// 收起方式（Prefs.dockPreviewClickStyle）：
+// 程序坞预览的「点图标收起前台 App」（issue #75，2026-12-08 用户拍板：现在做；12-09 加「最小化」和「单击只收最前面的窗口」）：
+// 打开后，点已经在前台、屏上有看得见的窗口的那个 App 的程序坞图标，就把它收起来，再点一下回来。设置 › 程序坞预览，默认关
+// （Prefs.dockPreviewClickHide）；收起方式（Prefs.dockPreviewClickStyle）：
 // - 隐藏（默认，同 ⌘H）：没有动画；再点由程序坞自己显示回来，别的桌面上的窗口一起（系统本来就这样，不用补）。
-// - 最小化：当前桌面上看得见的窗口逐扇设 AXMinimized，缩进程序坞；App 照旧在前台。记下这次收了哪几扇（remembered），再点图标、
-//   这个 App 屏上没有看得见的窗口时，程序坞自己只还原一扇（AppKit 默认的 reopen），剩下的由这里还原、原来最前面那扇抬到最前。
-//   之前就最小化着的不在记录里，不还原。
+// - 最小化：当前桌面上看得见的窗口逐扇设 AXMinimized，缩进程序坞；App 照旧在前台。记下这次收了哪几扇（remembered）。
+//   打开「单击只收最前面的窗口」（Prefs.dockPreviewClickFrontOnly，只管最小化）时单击只收最前面那一扇，双击的第二下把剩下
+//   看得见的也收了（记录接在后面）。
+// 还原：记录里还有最小化着的，单击就把它们从后往前还原、原来最前面那扇抬到最前（程序坞自己最多还原一扇）——不看屏上还有没有
+// 窗口，不然「只收最前面」时再点一下会接着收下一扇、收起的那扇回不来。之前就最小化着的不在记录里，不还原。
 // 只听不吞：NSEvent 全局监听左键按下 / 抬起（同 DockPreview.watchClicks），不建事件拦截。吞掉点击才挡得住程序坞的激活，
 // 但会吞的拦截里收鼠标按下会拖慢全系统的点击（2026-11-30 企业微信，mac-overlay-panel §11），所以等程序坞处理完这一下再动手：
 // 程序坞在松开时激活 App（对已在前台的是空操作），松开后 settle 才收 / 还原（对标的几个是按下后 0.15 秒，按得慢的会先收、
 // 松开时又被程序坞激活回来）。系统忙、程序坞晚处理时最坏是收了又被激活回来，等于这次没收。
-// 「点之前」的样子在按下那一刻记：在不在前台、屏上有没有看得见的窗口（DockWindows.showsWindow，不碰辅助功能）。
+// 「点之前」的样子在按下那一刻记：在不在前台、屏上有没有看得见的窗口（DockWindows.showsWindow，不碰辅助功能）、记录里还有没有
+// 最小化着的（有记录时才读辅助功能）。
 // 照系统原样的（action / counts）：带修饰键的（⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示）、双击的第二下（第一下刚把它
-// 切过来）、按住超过 holdLimit（出菜单）或按着挪了超过 dragLimit（挪图标）、点之前不在前台又没收过、屏上没有看得见的窗口又没收过
-// （访达只剩桌面、自己最小化的、窗口在别的桌面：程序坞照旧开新窗口、还原、切过去）、当前窗口全屏、Kitty 自己；隐藏时还有访达
-// （隐藏访达会连桌面图标一起藏），最小化时访达照收。
+// 切过来；只有「只收最前面」时紧跟着我们收的那一下才算「收剩下的」）、按住超过 holdLimit（出菜单）或按着挪了超过 dragLimit
+// （挪图标）、点之前不在前台又没有要还原的、屏上没有看得见的窗口又没有要还原的（访达只剩桌面、自己最小化的、窗口在别的桌面：
+// 程序坞照旧开新窗口、还原、切过去）、当前窗口全屏、Kitty 自己；隐藏时还有访达（隐藏访达会连桌面图标一起藏），最小化时访达照收。
 // 点图标时悬停卡片照旧立刻收（DockPreview 自己的点击判断），这里不管。
 // 开关打开、程序坞预览起着时才挂监听；偏好变化自己看着（同 FinderKeys.apply）。
 
@@ -27,8 +30,10 @@ import AppKit
 
   /// 这一下点了要做什么
   enum Action: Equatable {
-    /// 收起（隐藏或最小化）
+    /// 收起：隐藏整个 App，或最小化（全部看得见的 / 只收最前面那一扇）
     case collapse
+    /// 双击的第二下、紧跟着「只收最前面」的那一下：把剩下看得见的也最小化
+    case collapseRest
     /// 把上次最小化收起的那几扇还原
     case restore
   }
@@ -46,6 +51,8 @@ import AppKit
     let time: TimeInterval
   }
   private var press: Press?
+  /// 上一下按下是对哪个进程的「收起」（双击的第二下看它）
+  private var lastCollapse: pid_t?
   private var monitor: Any?
   private var defaultsObserver: NSObjectProtocol?
   private var pending: Task<Void, Never>?
@@ -63,6 +70,11 @@ import AppKit
   static var style: Style {
     Style(rawValue: UserDefaults.standard.string(forKey: Prefs.dockPreviewClickStyle) ?? "")
       ?? .hide
+  }
+
+  /// 单击只收最前面那一扇（只在最小化时有意义）
+  static var frontOnly: Bool {
+    style == .minimize && UserDefaults.standard.bool(forKey: Prefs.dockPreviewClickFrontOnly)
   }
 
   func start() {
@@ -95,6 +107,7 @@ import AppKit
       NSEvent.removeMonitor(monitor)
       self.monitor = nil
       press = nil
+      lastCollapse = nil
       pending?.cancel()
       remembered = [:]
     }
@@ -106,19 +119,25 @@ import AppKit
     if event.type == .leftMouseDown {
       pending?.cancel()
       press = nil
+      let previous = lastCollapse
+      lastCollapse = nil
       guard let item = hovered(), Self.onIcon(mouse, frame: item.frame),
         let target = app(item.bundleURL)
       else { return }
       let pid = target.processIdentifier
+      // 记录里的窗口都不再最小化着了（自己点回来了、关掉了）：这份记录没用了，扔掉
+      let restorable = remembered[pid].map(DockWindows.anyMinimized) ?? false
+      if !restorable { remembered[pid] = nil }
       guard
         let action = Self.action(
           wasFrontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
           clickCount: event.clickCount, modifiers: event.modifierFlags,
           excluded: Self.excluded(
             bundleID: target.bundleIdentifier, isSelf: pid == getpid(), style: Self.style),
-          remembered: remembered[pid] != nil,
+          frontOnly: Self.frontOnly, followsCollapse: previous == pid, restorable: restorable,
           showsWindow: { DockWindows.showsWindow(pid: pid) })
       else { return }
+      if action == .collapse { lastCollapse = pid }
       press = Press(app: target, action: action, location: mouse, time: event.timestamp)
     } else {
       guard let press else { return }
@@ -138,18 +157,25 @@ import AppKit
 
   private func perform(_ action: Action, on target: NSRunningApplication) {
     let pid = target.processIdentifier
+    let collapsible = {
+      NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && !target.isHidden
+        && !DockWindows.isFullScreen(target)
+    }
     switch action {
     case .collapse:
-      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, !target.isHidden,
-        !DockWindows.isFullScreen(target)
-      else { return }
+      guard collapsible() else { return }
       switch Self.style {
       case .hide:
         DockWindows.hide(target)
       case .minimize:
-        let windows = DockWindows.minimizeVisible(target)
+        let windows = DockWindows.minimizeVisible(target, frontOnly: Self.frontOnly)
         remembered[pid] = windows.isEmpty ? nil : windows
       }
+    case .collapseRest:
+      // 第一下要是还没来得及收（被这一下的按下取消了），这里一起收；收了的接在它后面
+      guard collapsible() else { return }
+      let windows = (remembered[pid] ?? []) + DockWindows.minimizeVisible(target, frontOnly: false)
+      remembered[pid] = windows.isEmpty ? nil : windows
     case .restore:
       // 程序坞已经还原了一扇（或者把隐藏的 App 显示回来）：剩下的这里还原
       DockWindows.restore(remembered.removeValue(forKey: pid) ?? [])
@@ -158,17 +184,22 @@ import AppKit
 
   // MARK: 纯函数（DockPreviewTests）
 
-  /// 按下这一下要做什么（nil = 照系统原样）：单击、不带修饰键、不是排除的 App；屏上有看得见的窗口、点之前就在前台 → 收起；
-  /// 屏上没有看得见的窗口、上次是这里最小化收起的 → 还原。窗口最后问（要查一次窗口服务器），前面的不成就不查
+  /// 按下这一下要做什么（nil = 照系统原样）。不带修饰键、不是排除的 App 才看：
+  /// - 双击的第二下：只在「只收最前面」、紧跟着我们收的那一下、屏上还有窗口时收剩下的；
+  /// - 单击：上次最小化收起的还有没还原的 → 还原；点之前就在前台、屏上有看得见的窗口 → 收起。
+  /// 窗口最后问（要查一次窗口服务器），前面的不成就不查
   nonisolated static func action(
     wasFrontmost: Bool, clickCount: Int, modifiers: NSEvent.ModifierFlags, excluded: Bool,
-    remembered: Bool, showsWindow: () -> Bool
+    frontOnly: Bool, followsCollapse: Bool, restorable: Bool, showsWindow: () -> Bool
   ) -> Action? {
-    guard clickCount == 1, modifiers.intersection([.command, .option, .control, .shift]).isEmpty,
-      !excluded, wasFrontmost || remembered
+    guard modifiers.intersection([.command, .option, .control, .shift]).isEmpty, !excluded
     else { return nil }
-    if showsWindow() { return wasFrontmost ? .collapse : nil }
-    return remembered ? .restore : nil
+    if clickCount == 2 {
+      return frontOnly && followsCollapse && showsWindow() ? .collapseRest : nil
+    }
+    guard clickCount == 1 else { return nil }
+    if restorable { return .restore }
+    return wasFrontmost && showsWindow() ? .collapse : nil
   }
 
   /// 松开这一下算不算点：没按太久（长按是出菜单）、按着没挪（挪了是拖图标）

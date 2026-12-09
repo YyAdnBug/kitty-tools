@@ -155,19 +155,30 @@ struct DockWindow: Identifiable, Equatable {
   }
 
   /// 最小化 App 在当前桌面上看得见的普通窗口（标准窗口、对话框，不太小、还没最小化的），交回最小化成功的那几扇
-  /// （辅助功能 kAXWindows 的顺序 = 前后顺序，最前面的在头）
-  static func minimizeVisible(_ app: NSRunningApplication) -> [AXUIElement] {
+  /// （辅助功能 kAXWindows 的顺序 = 前后顺序，最前面的在头）。frontOnly 只收最前面那一扇：App 的主窗口是其中一扇就收它，
+  /// 不然收排在最前的
+  static func minimizeVisible(_ app: NSRunningApplication, frontOnly: Bool) -> [AXUIElement] {
     let element = AXUIElementCreateApplication(app.processIdentifier)
     let windows = DockWatcher.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
     let normal: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
-    return windows.filter { window in
-      guard normal.contains(DockWatcher.value(window, kAXSubroleAttribute) as? String ?? ""),
-        DockWatcher.value(window, kAXMinimizedAttribute) as? Bool != true,
-        isBigEnough(DockWatcher.size(window, kAXSizeAttribute) ?? .zero)
-      else { return false }
-      return AXUIElementSetAttributeValue(
-        window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
+    var visible = windows.filter { window in
+      normal.contains(DockWatcher.value(window, kAXSubroleAttribute) as? String ?? "")
+        && DockWatcher.value(window, kAXMinimizedAttribute) as? Bool != true
+        && isBigEnough(DockWatcher.size(window, kAXSizeAttribute) ?? .zero)
     }
+    if frontOnly, let first = visible.first {
+      let main = DockWatcher.value(element, kAXMainWindowAttribute)
+      visible = [visible.first { window in main.map { CFEqual(window, $0) } ?? false } ?? first]
+    }
+    return visible.filter {
+      AXUIElementSetAttributeValue($0, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+        == .success
+    }
+  }
+
+  /// 这几扇里还有没有最小化着的（自己点回来了、关掉了的不算）
+  static func anyMinimized(_ windows: [AXUIElement]) -> Bool {
+    windows.contains { DockWatcher.value($0, kAXMinimizedAttribute) as? Bool == true }
   }
 
   /// 还原这几扇里还最小化着的（从后往前），再把最前面那扇抬到最前
