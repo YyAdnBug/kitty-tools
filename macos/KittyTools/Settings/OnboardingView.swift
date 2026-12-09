@@ -436,6 +436,9 @@ private struct TryScreen: View {
   @Binding var launchAtLogin: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  /// 卡片右上角那只猫多宽
+  private static let catWidth: CGFloat = 64
+
   /// 有默认键的几个功能各挑最常用的一个（七行正好放得下）
   private static let shown: [HotKeyAction] = [
     .clipboard, .launcher, .selectionTranslate, .screenshot, .screenshotTranslate, .screenRecord,
@@ -446,9 +449,6 @@ private struct TryScreen: View {
     // 关着的功能（第一屏没勾的）的键不注册，按了也不会打勾：不列
     let actions = Self.shown.filter { $0.isActive && $0.hotKey != nil }
     VStack(spacing: 0) {
-      // 最后一屏的探头猫：伸懒腰（设置焕新 A6）；七行键的时候缩小一点，放得下
-      Illustration.stretch.image(width: actions.count > 5 ? 56 : 96)
-        .padding(.bottom, 4)
       if actions.isEmpty {
         // 第一屏勾的功能都没有默认键（便签以外的提醒、状态屏、启动台……），或一个都没勾
         Heading(
@@ -459,6 +459,13 @@ private struct TryScreen: View {
       } else {
         Heading(title: "按一下试试", subtitle: "在任何 App 里按下这些键，对应的功能就会出来")
         RowCard(items: actions) { row($0) }
+          // 探头猫趴在这张卡片的右上角（设置焕新 A6）：开心地眯着眼，每打上一个勾点一下头。在卡片外面的那一截不占位置，
+          // 画在标题右边的空处
+          .overlay(alignment: .topTrailing) {
+            PeekingCat(width: Self.catWidth, mood: .happy, nods: tried.count)
+              .offset(y: -PeekingCat.edge(width: Self.catWidth))
+              .padding(.trailing, 18)
+          }
           .padding(.top, 18)
       }
       Group {

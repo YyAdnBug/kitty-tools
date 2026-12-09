@@ -85,7 +85,8 @@ struct AboutTab: View {
     ScrollView {
       VStack(spacing: 0) {
         VStack(spacing: 12) {
-          BrandIcon(size: 128, art: .peek)
+          // 关于页放 App 图标本身（设置焕新 A6：用户在对比页选的，插图不放这里）
+          BrandIcon(size: 128)
           Text("Kitty Tools")
             .font(.system(size: 26, weight: .bold, design: .rounded))
           Text(Self.versionLine)
@@ -354,8 +355,6 @@ struct AboutTab: View {
 /// 读屏是一张图片
 struct BrandIcon: View {
   let size: CGFloat
-  /// 画插图不画 App 图标（关于页是探头猫，设置焕新 A6）：高 = size，宽按插图的比例
-  var art: Illustration? = nil
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var taps = 0
   /// 指针在图标上的位置，−1…1（中心为 0）
@@ -365,14 +364,10 @@ struct BrandIcon: View {
     Button {
       if !reduceMotion { taps += 1 }
     } label: {
-      if let art {
-        art.image(width: size * Illustration.aspect)
-      } else {
-        Image(nsImage: NSApp.applicationIconImage)
-          .resizable()
-          .interpolation(.high)
-          .frame(width: size, height: size)
-      }
+      Image(nsImage: NSApp.applicationIconImage)
+        .resizable()
+        .interpolation(.high)
+        .frame(width: size, height: size)
     }
     .buttonStyle(.plain)
     .rotation3DEffect(.degrees(tilt.width * 6), axis: (x: 0, y: 1, z: 0), perspective: 0.5)

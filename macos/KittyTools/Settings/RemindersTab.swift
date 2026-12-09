@@ -20,6 +20,8 @@ struct RemindersTab: View {
   @Environment(SettingsNavigation.self) private var navigation
   /// 列表里用键盘选中的一条（「−」和 ⌫ 删它；鼠标单击直接推进，不留选中）
   @State private var selection: String?
+  /// 列表空着时，指针在那块框里的位置（猫的眼睛跟着看）
+  @State private var catGaze: CGPoint?
   /// 等确认删除的（自己加的、改过的）
   @State private var removing: String?
 
@@ -64,7 +66,7 @@ struct RemindersTab: View {
         Section {
           if list.isEmpty {
             // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
-            EmptyIllustration(title: "还没有提醒", detail: "定个时间，到点在屏幕上提醒你") {
+            EmptyIllustration(title: "还没有提醒", detail: "定个时间，到点在屏幕上提醒你", gaze: $catGaze) {
               HStack(spacing: 8) {
                 Button("新建提醒") {
                   let reminder = Reminder.new(now: now ?? .now)
@@ -83,6 +85,7 @@ struct RemindersTab: View {
           }
         } header: {
           InfoHeader("提醒", info: "点一行编辑，右边的开关暂停或打开那一条。一次性的提醒点了「知道了」就从列表里拿掉。")
+            .catOnBox(list.isEmpty, gaze: catGaze)
             .settingsAnchor(.remindersList)
         } footer: {
           // 满了是状态，照旧写在页脚
