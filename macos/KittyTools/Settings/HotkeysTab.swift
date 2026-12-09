@@ -149,7 +149,8 @@ struct HotKeysLink: View {
 
   var body: some View {
     SettingsPushRow(
-      title: SettingsPage.hotkeys.titleResource,
+      title: SettingsPage.hotkeys.titleResource, symbol: SettingsPage.hotkeys.symbol,
+      color: SettingsPage.hotkeys.color,
       keys: HotKeyAction.primary(of: feature)?.hotKey?.display
     ) {
       navigation?.page = .hotkeys
@@ -166,6 +167,8 @@ struct HotKeyRow: View {
   var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
   var label: LocalizedStringResource? = nil
   @State private var message: String?
+  /// 刚按下这一行的键：底下亮一块强调色，1.2 s 淡掉（设置焕新 A7）
+  @State private var flashed = false
   /// 主界面藏掉的格子（右键「在主界面显示」，issue #60）
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
 
@@ -175,6 +178,22 @@ struct HotKeyRow: View {
 
   var body: some View {
     row
+      // 按下这一行的快捷键：先一下子亮起来，再淡掉
+      .background {
+        RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
+          .fill(Style.brand.opacity(0.16))
+          .padding(-6)
+          .opacity(flashed ? 1 : 0)
+      }
+      .onChange(of: center.fireCount) {
+        guard case .global(let action) = target, center.lastFired == action else { return }
+        flashed = true
+        Task {
+          // 等亮起来那一帧画出去再淡（只让出一下的话，亮和灭可能并进同一帧）
+          try? await Task.sleep(for: .milliseconds(40))
+          withAnimation(Style.Curve.rowFlash) { flashed = false }
+        }
+      }
       // 右键「在主界面显示」（issue #60；#59 以后的「拷贝网址」到时候并排放在这里）：主界面里列的动作才有。录制框自己的右键菜单
       // （恢复默认、清除）照旧，点在录制框上出它的
       .contextMenu {

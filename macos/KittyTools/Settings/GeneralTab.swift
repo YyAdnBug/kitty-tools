@@ -68,25 +68,27 @@ struct GeneralTab: View {
     }
     .navigationTitle(SettingsPage.general.title)
     .navigationDestination(for: String.self) { route in
-      if route == FeaturesPage.route {
-        FeaturesPage()
-      } else {
-        switch SettingsSubpage(route: route) {
-        case .generalPermissions?: GeneralPermissionsPage()
-        case .generalSync?:
-          if let sync {
-            GeneralSyncPage(syncer: sync)
-          } else {
-            // 便签这次用不了（同步也跟着用不了）时搜到「同步」：给一页说明，别推进一页空白
-            SubpageForm(subpage: .generalSync, status: "关") {
-              Section { Text("这次运行里便签用不了，同步也用不了") }
+      Group {
+        if route == FeaturesPage.route {
+          FeaturesPage()
+        } else {
+          switch SettingsSubpage(route: route) {
+          case .generalPermissions?: GeneralPermissionsPage()
+          case .generalSync?:
+            if let sync {
+              GeneralSyncPage(syncer: sync)
+            } else {
+              // 便签这次用不了（同步也跟着用不了）时搜到「同步」：给一页说明，别推进一页空白
+              SubpageForm(subpage: .generalSync, status: "关") {
+                Section { Text("这次运行里便签用不了，同步也用不了") }
+              }
             }
+          case .generalBackup?: transfer.map { GeneralBackupPage(transfer: $0) }
+          case .generalMenuBar?: MenuBarPage(library: scripts)
+          default: EmptyView()
           }
-        case .generalBackup?: transfer.map { GeneralBackupPage(transfer: $0) }
-        case .generalMenuBar?: MenuBarPage(library: scripts)
-        default: EmptyView()
         }
-      }
+      }.pushesIn()
     }
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       let now = Feature.enabled
@@ -141,7 +143,7 @@ struct GeneralTab: View {
       if missing > 0 { Section { subpageRows } }
       Section {
         SettingsPushRow(
-          title: "功能",
+          title: "功能", symbol: "square.grid.2x2.fill", color: Style.Family.general,
           detail: "\(FeaturesPage.summary(on: enabled, available: Feature.listed))",
           // 新功能标记：0.8.0 加的（WhatsNew），拨过其中一个开关、换页之后才没
           isNew: navigation.map { WhatsNew.marks(section: "功能", of: .general, in: $0.fresh) }
@@ -152,7 +154,7 @@ struct GeneralTab: View {
         .settingsAnchor(.generalFeatures)
         // 插件页改版 D1：插件挪进侧栏的「插件」那一页（原名「全部插件」），这里一行带过去
         SettingsPushRow(
-          title: "插件",
+          title: "插件", symbol: SettingsPage.plugins.symbol, color: SettingsPage.plugins.color,
           detail: pluginsDetail,
           isNew: navigation.map { WhatsNew.marks(section: "插件", of: .general, in: $0.fresh) }
             ?? false
@@ -161,7 +163,7 @@ struct GeneralTab: View {
         }
         .settingsAnchor(.generalPlugins)
         SettingsPushRow(
-          title: SettingsSubpage.generalMenuBar.title, isNew: isNew(.generalMenuBar),
+          subpage: .generalMenuBar, isNew: isNew(.generalMenuBar),
           value: MenuBarPage.value(hidden: homeHidden)
         ) {
           navigation?.path = [SettingsSubpage.generalMenuBar.route]
@@ -251,7 +253,7 @@ struct GeneralTab: View {
   /// 权限、同步、备份与导出导入三行推进行（设置改版 S2）：行尾写现在的状态
   @ViewBuilder private var subpageRows: some View {
     SettingsPushRow(
-      title: SettingsSubpage.generalPermissions.title,
+      subpage: .generalPermissions,
       isNew: isNew(.generalPermissions),
       value: Self.permissionsValue(missing: missing), valueIsProblem: missing > 0
     ) {
@@ -260,7 +262,7 @@ struct GeneralTab: View {
     if let sync {
       let value = Self.syncValue(status: sync.status, lastSync: sync.lastSync)
       SettingsPushRow(
-        title: SettingsSubpage.generalSync.title,
+        subpage: .generalSync,
         isNew: isNew(.generalSync)
           || navigation.map { WhatsNew.marks(section: "同步", of: .general, in: $0.fresh) } ?? false,
         value: value.text, valueIsProblem: value.isProblem
@@ -272,7 +274,7 @@ struct GeneralTab: View {
       let value = Self.backupValue(
         isOn: backsUp, failed: backupProblem != nil, latest: latestBackup)
       SettingsPushRow(
-        title: SettingsSubpage.generalBackup.title, isNew: isNew(.generalBackup),
+        subpage: .generalBackup, isNew: isNew(.generalBackup),
         value: value.text, valueIsProblem: value.isProblem
       ) {
         navigation?.path = [SettingsSubpage.generalBackup.route]

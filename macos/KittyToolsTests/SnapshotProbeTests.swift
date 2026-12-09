@@ -6702,9 +6702,9 @@ struct SnapshotProbeTests {
   /// 标题后的「新」；浅 / 深，外加窗口是 key、选中行是强调色的那一张），主界面里「新建提醒」名字前的小圆点和底栏「设置」前的小圆点
   /// （浅 / 深）。几秒，图以 whatsnew- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/whatsNew()'。
   /// 标记直接摆在 SettingsNavigation.fresh / Home.sections 的 fresh 上，不碰偏好；开关读临时偏好域
-  /// 设置焕新第 2 批（2026-12-09）：各页的缩略图选项和钉在页头下面的预览。「高级…」里那几行在整页截图里落在下面看不见，
+  /// 设置焕新（2026-12-09）：第 2 批各页的缩略图选项和钉在页头下面的预览，第 3 批空列表的探头猫。「高级…」里那几行在整页截图里落在下面看不见，
   /// 这里摆在一张表单里；预览各换一种设置（跟随鼠标、上次位置、左边、只有色块、不倒数）再画一遍
-  @Test(.enabled(if: directory != nil)) func settingsThumbnails() throws {
+  @Test(.enabled(if: directory != nil)) func settingsRefresh() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
     Prefs.registerDefaults()
@@ -6757,6 +6757,19 @@ struct SnapshotProbeTests {
       try snapshot(
         stages, size: NSSize(width: 520, height: 720), dark: dark,
         to: "\(out)/settings-stages\(dark ? "-dark" : "").png")
+    }
+    // 第 3 批：整个列表空着时的探头猫（提醒、网页搜索）
+    prefs.set(SearchEngineDetail.encode([]), forKey: Prefs.launcherWebSearchEngines)
+    let navigation = SettingsNavigation(defaults: nil)
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      try snapshot(
+        RemindersTab(fixed: []).environment(navigation), size: NSSize(width: 590, height: 620),
+        dark: dark, to: "\(out)/settings-empty-reminders\(suffix).png")
+      try snapshot(
+        NavigationStack { WebSearchPage() }.defaultAppStorage(prefs).environment(navigation),
+        size: NSSize(width: 590, height: 560), dark: dark,
+        to: "\(out)/settings-empty-websearch\(suffix).png")
     }
   }
 

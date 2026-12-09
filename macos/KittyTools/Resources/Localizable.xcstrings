@@ -17347,6 +17347,16 @@
         }
       }
     },
+    "加一个网址，在启动器里输关键词就能直接搜" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a URL, then type its keyword in the Launcher to search"
+          }
+        }
+      }
+    },
     "加了 Kitty Tools 滤镜的专注模式开着时，这一条照样按上面的方式提醒" : {
       "localizations" : {
         "en" : {
@@ -23075,6 +23085,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Official API"
+          }
+        }
+      }
+    },
+    "定个时间，到点在屏幕上提醒你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a time and get a reminder on screen"
           }
         }
       }
@@ -50059,6 +50079,16 @@
         }
       }
     },
+    "还没有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None yet"
+          }
+        }
+      }
+    },
     "还没有——在另一台电脑的 设置 › 通用 › 同步 里连同一个服务器上的同一个文件夹" : {
       "localizations" : {
         "en" : {
@@ -50129,12 +50159,12 @@
         }
       }
     },
-    "还没有提醒，点下面的「+」加一条" : {
+    "还没有提醒" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No reminders yet. Click + below to add one."
+            "value" : "No Reminders Yet"
           }
         }
       }
@@ -50199,6 +50229,16 @@
         }
       }
     },
+    "还没有网页搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Web Searches Yet"
+          }
+        }
+      }
+    },
     "还没有翻译历史" : {
       "localizations" : {
         "en" : {
@@ -50215,16 +50255,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No scripts of your own yet"
-          }
-        }
-      }
-    },
-    "还没有，点下面的 + 添加" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None yet. Click + below to add one"
           }
         }
       }

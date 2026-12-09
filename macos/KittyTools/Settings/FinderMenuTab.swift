@@ -77,7 +77,9 @@ struct FinderMenuTab: View {
     }
     .navigationTitle(SettingsPage.finderMenu.title)
     .navigationDestination(for: String.self) { route in
-      if route == CompressSkipPage.route { CompressSkipPage() }
+      Group {
+        if route == CompressSkipPage.route { CompressSkipPage() }
+      }.pushesIn()
     }
   }
 
@@ -165,7 +167,7 @@ struct FinderMenuTab: View {
         ItemToggle(.transfer)
         ItemToggle(.cut)
         // 访达里的 ⌘X / ⌘V（FinderKeys，issue #33，默认关）
-        Toggle(isOn: $keys) {
+        Toggle(isOn: $keys.revealsRows) {
           HStack(spacing: 6) {
             Text("在访达里用 ⌘X 剪切、⌘V 移动")
             if let navigation,
@@ -210,7 +212,10 @@ struct FinderMenuTab: View {
       Section {
         ItemToggle(.compress)
         // 压缩时另外跳过的名字（2026-11-13 拍板 Z1 Z2）：开关和列表在推进去的那一页
-        SettingsPushRow(title: "压缩时跳过", detail: "\(CompressSkipPage.summary(compressSkip))") {
+        SettingsPushRow(
+          title: "压缩时跳过", symbol: "doc.zipper", color: Style.Family.finderMenu,
+          detail: "\(CompressSkipPage.summary(compressSkip))"
+        ) {
           navigation?.path = [CompressSkipPage.route]
         }
         ItemToggle(.extract)

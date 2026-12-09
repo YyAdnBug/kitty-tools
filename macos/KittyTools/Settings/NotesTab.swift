@@ -63,7 +63,9 @@ struct NotesTab: View {
     }
     .navigationTitle(SettingsPage.notes.title)
     .navigationDestination(for: String.self) { route in
-      if SettingsSubpage(route: route) == .notesDeck { deckPage }
+      Group {
+        if SettingsSubpage(route: route) == .notesDeck { deckPage }
+      }.pushesIn()
     }
   }
 
@@ -111,7 +113,7 @@ struct NotesTab: View {
         }
         Section {
           SettingsPushRow(
-            title: SettingsSubpage.notesDeck.title,
+            subpage: .notesDeck,
             isNew: navigation.map { SettingsItem.subpageIsNew(.notesDeck, fresh: $0.fresh) }
               ?? false,
             value: Self.deckValue(enabled: deckEnabled, edge: deckEdge)

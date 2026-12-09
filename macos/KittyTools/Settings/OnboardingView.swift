@@ -446,6 +446,9 @@ private struct TryScreen: View {
     // 关着的功能（第一屏没勾的）的键不注册，按了也不会打勾：不列
     let actions = Self.shown.filter { $0.isActive && $0.hotKey != nil }
     VStack(spacing: 0) {
+      // 最后一屏的探头猫：伸懒腰（设置焕新 A6）；七行键的时候缩小一点，放得下
+      Illustration.stretch.image(width: actions.count > 5 ? 56 : 96)
+        .padding(.bottom, 4)
       if actions.isEmpty {
         // 第一屏勾的功能都没有默认键（便签以外的提醒、状态屏、启动台……），或一个都没勾
         Heading(

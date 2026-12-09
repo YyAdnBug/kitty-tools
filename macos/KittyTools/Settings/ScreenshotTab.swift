@@ -65,7 +65,9 @@ struct ScreenshotTab: View {
       }
       .navigationTitle(SettingsPage.screenshot.title)
       .navigationDestination(for: String.self) { route in
-        if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
+        Group {
+          if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
+        }.pushesIn()
       }
       .advancedSheet(.screenshot, inline: drawsAdvanced) {
         advanced
@@ -195,7 +197,7 @@ struct ScreenshotTab: View {
       // 截图历史管的是已有的数据（保留多久、清空）：功能关着也能改（同剪贴板的保留天数）
       Section {
         SettingsPushRow(
-          title: SettingsSubpage.screenshotHistory.title,
+          subpage: .screenshotHistory,
           isNew: SettingsItem.subpageIsNew(.screenshotHistory, fresh: navigation.fresh),
           value: Self.historyValue(
             keeps: keepsHistory, days: historyDays, megabytes: historyMegabytes)
@@ -259,7 +261,7 @@ struct ScreenshotTab: View {
           title: "保留截图历史", subtitle: "能回头改标注、再钉一次",
           info: "截图、长截图、录屏录音都留在这里；打码会直接打进存下的图。历史只在这台 Mac 上，不跟着同步。"
         ) {
-          Toggle("保留截图历史", isOn: $keepsHistory)
+          Toggle("保留截图历史", isOn: $keepsHistory.revealsRows)
             .toggleStyle(.switch)
         }
         .settingsAnchor(.screenshotHistory)
@@ -305,7 +307,7 @@ struct ScreenshotTab: View {
         title: "存成 JPG", subtitle: "透明的地方铺白",
         info: "存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。"
       ) {
-        Toggle("存成 JPG", isOn: $savesJPEG)
+        Toggle("存成 JPG", isOn: $savesJPEG.revealsRows)
           .toggleStyle(.switch)
       }
       .settingsAnchor(.screenshotJPEG)

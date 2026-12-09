@@ -160,6 +160,8 @@ enum Style {
     static let glowOut = Animation.easeOut(duration: 0.35)
     /// 设置里搜到的那一行，描边慢慢淡掉
     static let highlightOut = Animation.easeOut(duration: 0.3)
+    /// 快捷键页按下哪个键、那一行闪一下之后淡掉（设置焕新 A7）
+    static let rowFlash = Animation.easeOut(duration: 1.2)
     /// 换来源 App 的图标
     static let iconSwap = Animation.smooth(duration: 0.25)
     /// 实时字幕往上推

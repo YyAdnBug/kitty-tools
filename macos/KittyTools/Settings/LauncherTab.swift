@@ -52,14 +52,16 @@ struct LauncherTab: View {
       }
       .navigationTitle(SettingsPage.launcher.title)
       .navigationDestination(for: String.self) { id in
-        switch id {
-        case SettingsSubpage.launcherScripts.route: scriptsPage
-        case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
-        case AppAliasesPage.route: AppAliasesPage()
-        case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
-        case WebSearchPage.route: WebSearchPage()
-        default: SearchEngineDetail(id: id)
-        }
+        Group {
+          switch id {
+          case SettingsSubpage.launcherScripts.route: scriptsPage
+          case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
+          case AppAliasesPage.route: AppAliasesPage()
+          case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
+          case WebSearchPage.route: WebSearchPage()
+          default: SearchEngineDetail(id: id)
+          }
+        }.pushesIn()
       }
       .advancedSheet(.launcher, inline: drawsAdvanced) { advanced }
     }
@@ -127,7 +129,7 @@ struct LauncherTab: View {
         }
         Section {
           SettingsPushRow(
-            title: "应用别名",
+            title: "应用别名", symbol: "app.badge", color: Style.Family.command,
             detail: aliasesDetail,
             isNew: WhatsNew.marks(section: "应用别名", of: .launcher, in: navigation.fresh)
           ) {
@@ -135,7 +137,7 @@ struct LauncherTab: View {
           }
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
-            title: "网页搜索与快捷链接",
+            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
             detail: "\(WebSearchPage.summary(SearchEngineDetail.decode(enginesData)))"
           ) {
             navigation.path = [WebSearchPage.route]
@@ -145,7 +147,7 @@ struct LauncherTab: View {
             on: scriptsOn, scripts: scripts?.scripts.count ?? 0,
             problems: scripts?.problems.count ?? 0)
           SettingsPushRow(
-            title: SettingsSubpage.launcherScripts.title,
+            subpage: .launcherScripts,
             isNew: SettingsItem.subpageIsNew(.launcherScripts, fresh: navigation.fresh),
             value: scriptsState.text, valueIsProblem: scriptsState.isProblem
           ) {

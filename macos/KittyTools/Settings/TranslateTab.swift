@@ -58,11 +58,13 @@ struct TranslateTab: View {
       }
       .navigationTitle(SettingsPage.translate.title)
       .navigationDestination(for: String.self) { id in
-        switch SettingsSubpage(route: id) {
-        case .translateLookup?: lookupPage
-        case .translateHistory?: historyPage
-        default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
-        }
+        Group {
+          switch SettingsSubpage(route: id) {
+          case .translateLookup?: lookupPage
+          case .translateHistory?: historyPage
+          default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
+          }
+        }.pushesIn()
       }
       .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
       .environment(previewFocus)
@@ -157,7 +159,7 @@ struct TranslateTab: View {
         }
         Section {
           SettingsPushRow(
-            title: SettingsSubpage.translateLookup.title,
+            subpage: .translateLookup,
             isNew: SettingsItem.subpageIsNew(.translateLookup, fresh: navigation.fresh),
             value: Self.lookupValue(dictionary: systemDictionary, voice: wordVoice.wrappedValue)
           ) {
@@ -169,7 +171,7 @@ struct TranslateTab: View {
       // 翻译历史管的是已有的数据（保留条数、导出、清空）：功能关着也能进去
       Section {
         SettingsPushRow(
-          title: SettingsSubpage.translateHistory.title,
+          subpage: .translateHistory,
           isNew: SettingsItem.subpageIsNew(.translateHistory, fresh: navigation.fresh),
           value: Self.historyValue(enabled: historyEnabled, limit: historyLimit)
         ) {

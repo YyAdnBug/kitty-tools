@@ -23,17 +23,29 @@ struct WebSearchPage: View {
       // 页里的说法不说「点进去」（人已经在这一页了）
       DetailHeader(
         title: "网页搜索与快捷链接",
-        status: engines.isEmpty ? "还没有，点下面的 + 添加" : "\(Self.summary(engines))"
+        status: engines.isEmpty ? "还没有" : "\(Self.summary(engines))"
       ) {
         KindTile(symbol: "globe", color: Style.Family.search, size: 40)
       }
       Form {
         Section {
-          engineList
-          ListEditBar(
-            removeTitle: "删除所选的一条", canRemove: selection != nil, remove: removeSelected
-          ) {
-            addMenu
+          if engines.isEmpty {
+            // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
+            EmptyIllustration(
+              title: "还没有网页搜索", detail: "加一个网址，在启动器里输关键词就能直接搜"
+            ) {
+              Menu("添加…") { addItems }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+          } else {
+            engineList
+            ListEditBar(
+              removeTitle: "删除所选的一条", canRemove: selection != nil, remove: removeSelected
+            ) {
+              addMenu
+            }
           }
           Toggle("有本地结果时也显示兜底搜索", isOn: $fallbackAlways)
         } footer: {
@@ -131,6 +143,19 @@ struct WebSearchPage: View {
   /// 「+」：还没加的预置搜索，或新建一条自定义的（加进列表末尾、直接推进详情页填）
   private var addMenu: some View {
     Menu {
+      addItems
+    } label: {
+      Image(systemName: "plus")
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .accessibilityLabel("添加搜索或快捷链接")
+    .help("添加搜索或快捷链接")
+  }
+
+  /// 「+」和空列表里「添加…」两处的菜单项
+  @ViewBuilder private var addItems: some View {
+    Group {
       let added = Set(engines.map(\.id))
       ForEach(WebSearch.presets.filter { !added.contains($0.id) }) { preset in
         Button("\(preset.displayName)（\(preset.keyword)）") { engines.append(preset) }
@@ -143,13 +168,7 @@ struct WebSearchPage: View {
         engines.append(engine)
         open(engine.id)
       }
-    } label: {
-      Image(systemName: "plus")
     }
-    .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
-    .accessibilityLabel("添加搜索或快捷链接")
-    .help("添加搜索或快捷链接")
   }
 
   private var engines: [SearchEngine] {
