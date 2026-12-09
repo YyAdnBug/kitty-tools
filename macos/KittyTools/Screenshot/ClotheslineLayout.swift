@@ -25,22 +25,18 @@ nonisolated enum ClotheslineLayout {
   static let motionRoom: CGFloat = 24
   /// 挂点到卡片顶边：绳子从夹子中间穿过去（样机里卡片画在 node.y + 6）
   static let hangDrop: CGFloat = 6
-  /// 夹子：两片圆角竖条（各 4.5 × 20、圆角 2、0.9 透明度，中间留 1.5 的缝）+ 中间一道弧当弹簧
-  /// （半径 4.6、1.5 pt 描边、0.65 透明度，从 0.15π 到 0.85π）。夹子的中心在卡片顶边上方 4 点（= 挂点下方 2 点）
-  static let clipBar = CGSize(width: 4.5, height: 20)
-  static let clipGap: CGFloat = 1.5
-  static let clipRadius: CGFloat = 2
-  static let clipSpringRadius: CGFloat = 4.6
-  static let clipSpringWidth: CGFloat = 1.5
-  static let clipCenterAboveCard: CGFloat = 4
-  /// 夹子整个占多高（排面板高度用）
-  static var clipHeight: CGFloat { clipBar.height / 2 + clipCenterAboveCard }
-  /// 绳子粗细、墨色的透明度、底下那道影（线宽 +1、往下偏 2.5、black 0.16）。
+  /// 绳子粗细、墨色的透明度、底下那道影（线宽 +1、往下偏 2.5、black 0.16）、上沿一道细高光（白 0.35、0.5 pt、
+  /// 往上偏 0.4：看着是一根圆的线，2026-12-09 第 2 批）。
   /// 两端不画挂点：端点本来就在面板外面，画了也看不见（上面 ropeTop 那条）
   static let ropeWidth: CGFloat = 1.5
   static let ropeInk: Double = 0.55
   static let ropeShadowOffset: CGFloat = 2.5
   static let ropeShadowInk: Double = 0.16
+  static let ropeHighlight: Double = 0.35
+  static let ropeHighlightWidth: CGFloat = 0.5
+  static let ropeHighlightOffset: CGFloat = -0.4
+  /// 鼠标停在卡片上：以顶边为轴放大这么多（像被拿起来一点，拍板 D3）
+  static let hoverLift: CGFloat = 1.03
   /// 中间给刘海岛让出来的那一段至少这么宽（C2）：刘海屏按刘海宽 + 两边各 12
   static let minimumGap: CGFloat = 220
   /// 最多挂几张（B3）

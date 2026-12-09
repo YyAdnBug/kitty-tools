@@ -48,8 +48,8 @@ struct ClotheslineView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 
-  /// 细线 + 投影：1.5 pt 的墨色实线（圆头）、底下垫一道同形状、线宽 +1、往下偏 2.5 的黑影（看得出悬空）。
-  /// 两端不画挂点：四个端点钉在面板上沿以上，藏在菜单栏后面（2026-10-26 用户要求）
+  /// 细线 + 投影 + 高光：1.5 pt 的墨色实线（圆头）、底下垫一道同形状、线宽 +1、往下偏 2.5 的黑影（看得出悬空），
+  /// 上沿一道 0.5 pt 的白高光（看着是圆的）。两端不画挂点：四个端点钉在面板上沿以上，藏在菜单栏后面（2026-10-26 用户要求）
   private var rope: some View {
     let shape = RopeShape(ropes: model.ropes)
     return ZStack {
@@ -63,6 +63,12 @@ struct ClotheslineView: View {
         .stroke(
           .primary.opacity(ClotheslineLayout.ropeInk),
           style: StrokeStyle(lineWidth: ClotheslineLayout.ropeWidth, lineCap: .round))
+      shape
+        .stroke(
+          .white.opacity(ClotheslineLayout.ropeHighlight),
+          style: StrokeStyle(lineWidth: ClotheslineLayout.ropeHighlightWidth, lineCap: .round)
+        )
+        .offset(y: ClotheslineLayout.ropeHighlightOffset)
     }
     .allowsHitTesting(false)
   }
@@ -94,6 +100,7 @@ private struct ClotheslineCard: View {
   let model: ClotheslineModel
   let item: ShotHistory.Item
   private var isHovered: Bool { model.hovered == item.id }
+  private var lifted: Bool { isHovered && !Style.reduceMotion }
 
   var body: some View {
     // 代数跟着 redraws：改完标注、缩略图重做好之后重读（ShotThumbnails 不是 @Observable）。
@@ -118,23 +125,19 @@ private struct ClotheslineCard: View {
       .overlay(alignment: .bottomLeading) {
         if item.kind != .shot, !isHovered { KindBadge(kind: item.kind) }
       }
-      .overlay {
-        if isHovered {
-          ZStack {
-            Style.Shot.cardScrim
-            closeButton.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-          }
-          .transition(.opacity)
-        }
+      // 悬停：右上角弹出 ✕（拍板 D3：不再压暗，看得清是哪张）
+      .overlay(alignment: .topTrailing) {
+        if isHovered { closeButton.transition(.scale(scale: 0.6).combined(with: .opacity)) }
       }
       .shotCard(shape)
-      // 夹子夹在卡片顶边上：中心在顶边上方 clipCenterAboveCard，绳子正好从两片之间穿过去
-      .overlay(alignment: .top) {
-        Clip()
-          .offset(y: -ClotheslineLayout.clipBar.height / 2 - ClotheslineLayout.clipCenterAboveCard)
-      }
+      // 悬停：以顶边为轴放大一点、阴影加深，像被拿起来一点（减弱动态效果时不放大）
+      .shadow(color: Style.Shot.cardShadow.opacity(lifted ? 0.5 : 0), radius: 22, y: 9)
+      .scaleEffect(lifted ? ClotheslineLayout.hoverLift : 1, anchor: .top)
+      .overlay(alignment: .top) { ClothesPin() }
       .overlay(alignment: .topTrailing) { CardBadge(model: model, id: item.id) }
-      .animation(.easeOut(duration: 0.12), value: isHovered)
+      .animation(
+        Style.Motion.glide.animation() ?? .easeOut(duration: Style.fadeIn), value: isHovered
+      )
       .overlay { mouse(image) }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(item.kind.title + Island.comma + ShotHistoryModel.caption(item))
@@ -218,10 +221,7 @@ private struct PlaceholderCard: View {
         if placeholder.kind != .shot { KindBadge(kind: placeholder.kind) }
       }
       .shotCard(shape)
-      .overlay(alignment: .top) {
-        Clip()
-          .offset(y: -ClotheslineLayout.clipBar.height / 2 - ClotheslineLayout.clipCenterAboveCard)
-      }
+      .overlay(alignment: .top) { ClothesPin() }
       .overlay(alignment: .topTrailing) { CardBadge(model: model, id: id) }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(placeholder.kind.title)
@@ -255,41 +255,146 @@ private struct CardBadge: View {
   }
 }
 
-/// 木夹子（2026-10-26 手测反馈「要真的像夹子」，样机里挑的那个）：品牌粉的两片圆角竖条
-/// （各 4.5 × 20、圆角 2、0.9 透明度，中间留 1.5 的缝）+ 中间一道 0.65 透明度的弧当弹簧
-private struct Clip: View {
+/// 弹簧夹（2026-12-09 重做第 2 批，拍板 D2：原来两根粉条加一道弧，「不像夹子，好假」）：夹在卡片顶边上，
+/// 绳子从夹口穿过（图里 y = 0 那一点就是绳子，在卡片顶边上方 hangDrop），下端咬进卡片 6 点。图是 PegArt 画好的
+private struct ClothesPin: View {
   var body: some View {
-    let bar = ClotheslineLayout.clipBar
-    let pink = Color(nsColor: Style.Shot.accent)
-    ZStack {
-      HStack(spacing: ClotheslineLayout.clipGap) {
-        ForEach(0..<2, id: \.self) { _ in
-          RoundedRectangle(cornerRadius: ClotheslineLayout.clipRadius, style: .continuous)
-            .fill(pink.opacity(0.9))
-            .frame(width: bar.width, height: bar.height)
-        }
-      }
-      Spring()
-        .stroke(
-          pink.opacity(0.65),
-          style: StrokeStyle(lineWidth: ClotheslineLayout.clipSpringWidth, lineCap: .round))
-    }
-    .frame(width: bar.width * 2 + ClotheslineLayout.clipGap, height: bar.height)
-    .shadow(color: Style.Shot.cardShadow, radius: 3, y: 1)
-    .accessibilityHidden(true)
+    let bounds = PegArt.bounds
+    Image(nsImage: PegArt.image(Style.Shot.accent))
+      .frame(width: bounds.width, height: bounds.height)
+      .offset(y: bounds.minY - ClotheslineLayout.hangDrop)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
   }
 }
 
-/// 夹子中间那道弹簧：半径 4.6 的弧，从 0.15π 到 0.85π（下半圈），圆心在中心往上 1 点。
-/// nonisolated：同 RopeShape
-nonisolated private struct Spring: Shape {
-  func path(in rect: CGRect) -> Path {
-    var path = Path()
-    path.addArc(
-      center: CGPoint(x: rect.midX, y: rect.midY - 1),
-      radius: ClotheslineLayout.clipSpringRadius, startAngle: .radians(.pi * 0.15),
-      endAngle: .radians(.pi * 0.85), clockwise: false)
+/// 弹簧夹的图：照真夹子的结构画——一片夹腿（左亮右暗的渐变、一道竖高光、细边）、中间一圈金属弹簧（上亮下暗、
+/// 四道圈纹）和往上的弹簧臂、往右下投的一点影；颜色跟强调色（默认品牌粉，同角标）。拍板页上的小样画法。
+/// 画成一张 3 倍的位图缓存着：八张卡共用一张，随卡片转只是变换（不用 SwiftUI 的形状 + 渐变，那会每张卡栅格化一份，
+/// Whisker §8）；强调色换了重画
+private enum PegArt {
+  /// 图的范围（点；原点是绳子穿过夹子的那一点，y 向下）：夹腿 y −18…12、宽 7.2，弹簧圈宽 9.4，四周留出投影
+  static let bounds = CGRect(x: -7, y: -20, width: 14, height: 36)
+  private static var cache: (key: [CGFloat], image: NSImage)?
+
+  static func image(_ accent: NSColor) -> NSImage {
+    let color = accent.usingColorSpace(.sRGB) ?? accent
+    let key = [color.redComponent, color.greenComponent, color.blueComponent]
+    if let cache, cache.key == key { return cache.image }
+    let image = draw(color)
+    cache = (key, image)
+    return image
+  }
+
+  /// 夹腿的轮廓：上头圆、中间两侧各一道卡弹簧的凹口、下头收窄成圆头的夹口
+  private static var leg: CGPath {
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: -3.6, y: -15.5))
+    path.addQuadCurve(to: CGPoint(x: -1.2, y: -18), control: CGPoint(x: -3.6, y: -18))
+    path.addLine(to: CGPoint(x: 1.2, y: -18))
+    path.addQuadCurve(to: CGPoint(x: 3.6, y: -15.5), control: CGPoint(x: 3.6, y: -18))
+    for point in [(3.6, -11.0), (2.9, -10.0), (2.9, -7.2), (3.6, -6.2), (3.1, 9.5)] {
+      path.addLine(to: CGPoint(x: point.0, y: point.1))
+    }
+    path.addQuadCurve(to: CGPoint(x: 0, y: 12), control: CGPoint(x: 2.9, y: 12))
+    path.addQuadCurve(to: CGPoint(x: -3.1, y: 9.5), control: CGPoint(x: -2.9, y: 12))
+    for point in [(-3.6, -6.2), (-2.9, -7.2), (-2.9, -10.0), (-3.6, -11.0)] {
+      path.addLine(to: CGPoint(x: point.0, y: point.1))
+    }
+    path.closeSubpath()
     return path
+  }
+
+  private static func gray(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
+    NSColor(
+      srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+      blue: CGFloat(hex & 0xFF) / 255, alpha: alpha
+    ).cgColor
+  }
+
+  private static func draw(_ accent: NSColor) -> NSImage {
+    let scale: CGFloat = 3
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+      let context = CGContext(
+        data: nil, width: Int(bounds.width * scale), height: Int(bounds.height * scale),
+        bitsPerComponent: 8, bytesPerRow: 0, space: space,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { return NSImage() }
+    // 换成 y 向下、原点在绳子那一点的坐标（单位点）
+    context.translateBy(x: 0, y: bounds.height * scale)
+    context.scaleBy(x: scale, y: -scale)
+    context.translateBy(x: -bounds.minX, y: -bounds.minY)
+    context.setLineCap(.round)
+    let leg = Self.leg
+    // 投影：先用实色带影子填一遍（影子的偏移按设备坐标算，y 向上：往右下）
+    context.saveGState()
+    context.setShadow(
+      offset: CGSize(width: 0.7 * scale, height: -1.3 * scale), blur: 2 * scale,
+      color: NSColor.black.withAlphaComponent(0.35).cgColor)
+    context.addPath(leg)
+    context.setFillColor(accent.cgColor)
+    context.fillPath()
+    context.restoreGState()
+    // 夹腿：左亮右暗（一片圆的木条 / 塑料条）
+    let shades = [
+      accent.blended(withFraction: 0.45, of: .white), accent,
+      accent.blended(withFraction: 0.15, of: .black), accent.blended(withFraction: 0.4, of: .black),
+    ].map { ($0 ?? accent).cgColor }
+    context.saveGState()
+    context.addPath(leg)
+    context.clip()
+    if let gradient = CGGradient(
+      colorsSpace: space, colors: shades as CFArray, locations: [0, 0.35, 0.75, 1])
+    {
+      context.drawLinearGradient(
+        gradient, start: CGPoint(x: -3.6, y: 0), end: CGPoint(x: 3.6, y: 0), options: [])
+    }
+    context.restoreGState()
+    context.addPath(leg)
+    context.setStrokeColor(gray(0x000000, 0.18))
+    context.setLineWidth(0.35)
+    context.strokePath()
+    stroke(
+      context, from: CGPoint(x: -2.5, y: -16), to: CGPoint(x: -2.5, y: 9), gray(0xFFFFFF, 0.55),
+      0.55)
+    // 弹簧圈：上亮下暗的金属，四道圈纹
+    let coil = CGPath(
+      roundedRect: CGRect(x: -4.7, y: -10.6, width: 9.4, height: 3.8), cornerWidth: 1.7,
+      cornerHeight: 1.7, transform: nil)
+    context.saveGState()
+    context.addPath(coil)
+    context.clip()
+    if let metal = CGGradient(
+      colorsSpace: space, colors: [gray(0xFBFBFC), gray(0xB3B8BF), gray(0xE4E7EB)] as CFArray,
+      locations: [0, 0.55, 1])
+    {
+      context.drawLinearGradient(
+        metal, start: CGPoint(x: 0, y: -10.6), end: CGPoint(x: 0, y: -6.8), options: [])
+    }
+    context.restoreGState()
+    context.addPath(coil)
+    context.setStrokeColor(gray(0x6F757D, 0.6))
+    context.setLineWidth(0.3)
+    context.strokePath()
+    for x in [-2.8, -0.95, 0.95, 2.8] {
+      stroke(context, from: CGPoint(x: x, y: -10.4), to: CGPoint(x: x, y: -7), gray(0x80868E), 0.4)
+    }
+    // 弹簧臂：从圈上往上压着夹腿
+    stroke(
+      context, from: CGPoint(x: 2.1, y: -10.6), to: CGPoint(x: 2.1, y: -16.4), gray(0xC9CDD3), 0.8)
+    guard let image = context.makeImage() else { return NSImage() }
+    return NSImage(cgImage: image, size: bounds.size)
+  }
+
+  private static func stroke(
+    _ context: CGContext, from start: CGPoint, to end: CGPoint, _ color: CGColor,
+    _ width: CGFloat
+  ) {
+    context.move(to: start)
+    context.addLine(to: end)
+    context.setStrokeColor(color)
+    context.setLineWidth(width)
+    context.strokePath()
   }
 }
 
