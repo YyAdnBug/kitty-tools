@@ -130,6 +130,12 @@ TEST_RUNNER_KITTY_LIVE_PANEL_FADE=1 xcodebuild -project macos/KittyTools.xcodepr
 TEST_RUNNER_KITTY_LIVE_LAUNCHPAD_ANIM=/tmp/kitty-launchpad-anim xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/LaunchpadAnimationLiveTests/recordAnimations()'
 
+# 卡顿实录（按需，2026-12-09 设置焕新 B5；苹果的口径：每秒卡住的毫秒数，< 5 好、5–10 要查、> 10 立即修）：用 xctrace 的
+# Animation Hitches 模板挂到测试宿主录，**屏幕右下角会依次出现启动器、翻译浮窗、放大预览、钉图、设置窗，有刘海时长出岛，约 40 秒**，
+# 不动鼠标键盘、不抢键盘焦点——跑之前先跟用户说一声；报告在 <目录>/report.md，trace 留着用 Instruments 看卡在哪
+TEST_RUNNER_KITTY_LIVE_HITCH=/tmp/kitty-hitch xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/HitchProbeTests/record()'
+
 # 内存探针（按需，约 7 分钟，屏外量缓存 / 识字 / 各面板 / 回收接口各占多少；报告追加在 <目录>/report.md，用法和四个坑见测试文件头；
 # 量面板的图层要再加 TEST_RUNNER_KITTY_MEMORY_PROBE_ONSCREEN=1：屏外的窗口系统不画图层，开了之后屏幕右上角有一块几乎透明的面板；
 # 只量设置窗各页看两遍、关窗、放掉（约 3 分钟，-O 加 SWIFT_OPTIMIZATION_LEVEL=-O 和单独的 -derivedDataPath）：TEST_RUNNER_KITTY_MEMORY_PROBE_ONLY=settings）
