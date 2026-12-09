@@ -46,10 +46,14 @@ struct TranslateHotkeyProbeTests {
     var lines: [String] = []
     for _ in 0..<5 {
       let start = CACurrentMediaTime()
-      let text = await SelectionReader.accessibilitySelection()
-      lines.append(
-        String(
-          format: "%.1f ms（%@）", (CACurrentMediaTime() - start) * 1000, text == nil ? "没读到" : "读到"))
+      let outcome = await SelectionReader.accessibilitySelection()
+      let label =
+        switch outcome {
+        case .text: "读到"
+        case .empty: "输入框里没选中"
+        case .unknown: "没读到"
+        }
+      lines.append(String(format: "%.1f ms（%@）", (CACurrentMediaTime() - start) * 1000, label))
     }
     let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
     Self.log("ax: 前台 \(front)，AX 读选区 5 次：" + lines.joined(separator: " / "))
