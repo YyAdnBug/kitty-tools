@@ -3724,6 +3724,42 @@
         }
       }
     },
+    "clothesline.keep" : {
+      "comment" : "晾衣绳上把一张固定住，新截图挤不掉它",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep on Line"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "固定"
+          }
+        }
+      }
+    },
+    "clothesline.unkeep" : {
+      "comment" : "晾衣绳上取消固定",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Keeping"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "取消固定"
+          }
+        }
+      }
+    },
     "dockPreview.seconds" : {
       "comment" : "程序坞预览停多久再弹出：0.4 秒",
       "extractionState" : "extracted_with_value",
@@ -46743,6 +46779,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resume Recording"
+          }
+        }
+      }
+    },
+    "绳子挂满了固定的，先取消固定一张" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The line is full of kept shots. Stop keeping one first."
           }
         }
       }

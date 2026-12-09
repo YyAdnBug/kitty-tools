@@ -162,10 +162,9 @@ import UniformTypeIdentifiers
   @discardableResult func record(
     _ image: CGImage, png: Data? = nil, composed: CGImage? = nil, scale: CGFloat,
     kind: Kind = .shot, annotations: [Annotation] = [], source: String? = nil, saved: URL? = nil,
-    pinned: Bool = false, frame: CGRect? = nil, window: Bool = false
+    pinned: Bool = false, frame: CGRect? = nil, window: Bool = false, id: UUID = UUID()
   ) async -> UUID? {
     guard isOn else { return nil }
-    let id = UUID()
     let shown = composed ?? Self.compose(image, annotations: annotations, scale: scale)
     let (stored, kept) = Self.bakingMosaics(image, annotations: annotations, scale: scale)
     guard
@@ -196,12 +195,13 @@ import UniformTypeIdentifiers
     )
   }
 
-  /// 录屏 / 录音 / GIF：文件归快速保存的文件夹管，这里只记路径和一张封面（拍板 B1）
+  /// 录屏 / 录音 / GIF：文件归快速保存的文件夹管，这里只记路径和一张封面（拍板 B1）。
+  /// id 两个 record 都可以先给（晾衣绳 2026-12-09：卡片飞到绳子上那一刻历史可能还没记好，先拿这个编号挂上占位图）
   @discardableResult func record(
-    file: URL, poster: CGImage?, kind: Kind, scale: CGFloat = 2, source: String? = nil
+    file: URL, poster: CGImage?, kind: Kind, scale: CGFloat = 2, source: String? = nil,
+    id: UUID = UUID()
   ) async -> UUID? {
     guard isOn else { return nil }
-    let id = UUID()
     let bytes = poster == nil ? 0 : await write(poster!, thumbnailOf: poster!, scale: 1, id: id)
     add(
       Item(
@@ -459,7 +459,7 @@ import UniformTypeIdentifiers
   }
 
   /// 拖出目录里一个新文件夹（还没建，写的时候建）：名字照用户的 / 照快速保存，各放各的不撞名
-  nonisolated private static func freshFolder() -> URL {
+  nonisolated static func freshFolder() -> URL {
     ShotShelf.dragDirectory.appending(path: UUID().uuidString)
   }
 

@@ -1,6 +1,6 @@
 // 晾衣绳的几何与时机（第十族，2026-10-26 拍板，macos/build/research/clothesline-2026-10-26/decisions.html；
 // 纯函数，配单测 ClotheslineTests）：屏幕顶上一根绳子，截图挂在上面。
-// 绳子两端固定在屏幕两边、中间自然下垂（二次贝塞尔），**正中间断开一段**给刘海岛让位（拍板 C2）；
+// 绳子两端固定在屏幕两边、中间自然下垂（一条静止的二次贝塞尔；动起来的那点起伏在 ClotheslineMotion），**正中间断开一段**给刘海岛让位（拍板 C2）；
 // 卡片一张张从两边往中间挂（第 1 张最左、第 2 张最右、第 3 张挨着第 1 张……），谁都不占中间那一段，
 // 所以岛冒出来也不用挪照片。最多 8 张，屏幕窄时按宽度减（B3）。
 // 什么时候滑下来 / 收起（C1，和程序坞预览一个脾气）：鼠标停在菜单栏那一条上算要看它（刘海那一块不算——
@@ -21,26 +21,54 @@ nonisolated enum ClotheslineLayout {
   /// 看不见（2026-10-26 用户：「绳子两边的点…期望往上一点，隐藏起来」）。绳子沉得快，离端点十几点就落进
   /// 面板里了，看着就是从菜单栏底下伸出来的一条
   static let ropeTop: CGFloat = -6
-  /// 挂满卡片时绳子还会再往下坠一点（每张多吃 2.2 倍重力，量出来最多多一成）：面板按这个倍数留地方
-  static let loadedSagRoom: CGFloat = 1.15
-  /// 挂点到卡片顶边：绳子从夹子中间穿过去（样机里卡片画在 node.y + 6）
+  /// 绳子动起来时最多再往下走多少（卡片落上来砸下去 10、滑下来到位一沉 10，ClotheslineMotion）：面板按这个多留地方
+  static let motionRoom: CGFloat = 24
+  /// 挂点到卡片顶边：绳子从夹子中间穿过去（样机里卡片画在 node.y + 6）。夹子按这个距离咬住卡片（夹子的图钉在卡片上）；
+  /// 每张卡实际挂多远另加 hangSpread（hang(for:)）
   static let hangDrop: CGFloat = 6
-  /// 夹子：两片圆角竖条（各 4.5 × 20、圆角 2、0.9 透明度，中间留 1.5 的缝）+ 中间一道弧当弹簧
-  /// （半径 4.6、1.5 pt 描边、0.65 透明度，从 0.15π 到 0.85π）。夹子的中心在卡片顶边上方 4 点（= 挂点下方 2 点）
-  static let clipBar = CGSize(width: 4.5, height: 20)
-  static let clipGap: CGFloat = 1.5
-  static let clipRadius: CGFloat = 2
-  static let clipSpringRadius: CGFloat = 4.6
-  static let clipSpringWidth: CGFloat = 1.5
-  static let clipCenterAboveCard: CGFloat = 4
-  /// 夹子整个占多高（排面板高度用）
-  static var clipHeight: CGFloat { clipBar.height / 2 + clipCenterAboveCard }
-  /// 绳子粗细、墨色的透明度、底下那道影（线宽 +1、往下偏 2.5、black 0.16）。
+  /// 每张卡在绳子上卡得高低不一（2026-12-09 用户：「夹子和绳子的位置」随机一下，选的是「夹子上下错开，卡片跟着高低不一」）：
+  /// 绳子穿过夹子的高度按编号在这个范围里散开，夹子咬卡片的深浅不变，所以卡片跟着一高一低。负的 = 挂得更高。
+  /// 夹子的图从绳子那一点算是 y −18…12：绳子落在 −9…3，一直在夹腿上
+  static let hangSpread: ClosedRange<CGFloat> = -3...9
+  /// 绳子粗细、墨色的透明度、底下那道影（线宽 +1、往下偏 2.5、black 0.16）、上沿一道细高光（白 0.35、0.5 pt、
+  /// 往上偏 0.4：看着是一根圆的线，2026-12-09 第 2 批）。
   /// 两端不画挂点：端点本来就在面板外面，画了也看不见（上面 ropeTop 那条）
   static let ropeWidth: CGFloat = 1.5
   static let ropeInk: Double = 0.55
   static let ropeShadowOffset: CGFloat = 2.5
   static let ropeShadowInk: Double = 0.16
+  static let ropeHighlight: Double = 0.35
+  static let ropeHighlightWidth: CGFloat = 0.5
+  static let ropeHighlightOffset: CGFloat = -0.4
+  /// 鼠标停在卡片上：以顶边为轴放大这么多（像被拿起来一点，拍板 D3）
+  static let hoverLift: CGFloat = 1.03
+  /// 固定住的那几张的夹子：深灰（一眼看得出哪几张不会被挤掉，2026-12-09 第 3 批）
+  static var keptPeg: NSColor { NSColor(srgbRed: 0.33, green: 0.34, blue: 0.37, alpha: 1) }
+  /// 空格看大图：最大占可见区多少、最小多大（点）
+  static let previewShare: CGFloat = 0.8
+  static let previewMinimum = CGSize(width: 360, height: 240)
+
+  /// 拖出去的那份许怎么放（第 3 批）：拖出目录里那份（现合成的成品、录制的克隆）许拷贝、**移动**（拖进文件夹——
+  /// 访达在同一块盘上放下来就是移动，卡片跟着取下）和删除（拖到废纸篓就取下）；拖的是用户自己的文件（克隆不了）只许拷贝。
+  /// ponytail: 拖进另一块盘上的文件夹访达给的是拷贝，和拖进别的 App 分不出来，那时卡片留着
+  static func dragOperations(for file: URL) -> NSDragOperation {
+    ShotHistory.isDisposable(file) ? [.copy, .move, .delete] : .copy
+  }
+
+  /// 空格看大图的框（屏幕坐标）：按原图的点尺寸，放不下等比缩到可见区的 previewShare，最小 previewMinimum，摆在可见区正中
+  static func previewFrame(pixels: CGSize, scale: CGFloat, visible: CGRect) -> CGRect {
+    let natural = CGSize(
+      width: max(pixels.width, 1) / max(scale, 1), height: max(pixels.height, 1) / max(scale, 1))
+    let fit = min(
+      1, visible.width * previewShare / natural.width,
+      visible.height * previewShare / natural.height)
+    let size = CGSize(
+      width: max(natural.width * fit, previewMinimum.width),
+      height: max(natural.height * fit, previewMinimum.height))
+    return CGRect(
+      x: visible.midX - size.width / 2, y: visible.midY - size.height / 2, width: size.width,
+      height: size.height)
+  }
   /// 中间给刘海岛让出来的那一段至少这么宽（C2）：刘海屏按刘海宽 + 两边各 12
   static let minimumGap: CGFloat = 220
   /// 最多挂几张（B3）
@@ -50,48 +78,59 @@ nonisolated enum ClotheslineLayout {
   /// 悬停时右上角那个 ✕（和常驻缩略图的圆钮同样大）和它离卡片边的距离
   static let closeSide: CGFloat = 22
   static let closeInset: CGFloat = 6
-  /// 挂上去：卡片从挂点上方这么高落下（重力 × dropGravity 加速），碰到绳子那一刻「咬住」。
-  /// 样机里是 180，那块画布绳子上面有的是地方；我们的面板上沿就贴着菜单栏、绳子离顶边只有 8 点，
-  /// 落得再高也被窗口裁掉（飞行卡片的落点还会跑到屏幕外面去），所以收成 26：卡片从面板顶边那儿落下来
-  static let dropHeight: CGFloat = 26
-  static let dropGravity: CGFloat = ClotheslineRope.gravity * 1.6
-  /// 咬住那一下把挂点压低多少（波自然沿绳子传开，不另写衰减曲线）
-  static let catchDip: CGFloat = 6
-  /// 取下时给那个质点的释放脉冲（绳子回弹；样机「抖一抖」同一个量级）
-  static let releaseImpulse = CGVector(dx: 8, dy: -26)
   /// 取下的卡片往下坠多少、淡出多久
   static let leaveDrop: CGFloat = 60
   static let leaveDuration: Double = 0.22
-  /// 卡片最多歪多少（弧度）：绳子两端最陡，不夹住的话最外面那张要歪十几度，看着像要掉下去。
-  /// 只夹角度、不动位置，夹子照旧在挂点上
-  static let maxTilt: Double = 0.16
-  /// 每张卡自己的一点固定小倾角（样机里是随机，这里按编号算：同一张每次都一样，截图自检才稳）
-  static let tiltRange: Double = 0.14
+  /// 每张卡静止时自带的一点小歪（按编号算：同一张每次都一样，截图自检才稳）：±1°，再加上夹子偏带出来的垂（lean）。
+  /// 一个夹子夹着的照片是往下垂的，**不跟绳子的坡度歪**（2026-12-09 重做：原来跟坡度 × 0.6，两头那几张一直歪 9°）
+  static let tiltRange: Double = 0.035
+  /// 夹子夹在上沿的哪儿（相对卡片宽度、从正中算）：按编号在 ±clipRange 里散开（2026-12-09 用户：「夹子都是居中的，随机一下」）
+  static let clipRange: Double = 0.22
+  /// 夹子偏到一边，另一头往下垂多少（弧度 / 偏的比例）：偏满 0.22 垂约 2°。**不按真的重心算**——真挂着的话重心要落到
+  /// 夹子正下面，偏两成要歪二十来度，一排看着乱
+  static let lean: Double = 0.16
+  /// 静止时最多歪多少（单测扫它）
+  static let maxTilt = tiltRange / 2 + clipRange * lean
 
-  /// 这张卡自己歪多少（弧度）：按编号散开，范围 ±tiltRange / 2
-  static func tilt(for id: UUID) -> Double {
+  /// 编号打散成一个数（FNV-1a）：小歪、夹子的左右、夹子的上下各取一段，互不相关
+  static func scatter(_ id: UUID) -> UInt64 {
     var hash: UInt64 = 0x9E37_79B9_7F4A_7C15
     for byte in withUnsafeBytes(of: id.uuid, Array.init) {
       hash = (hash ^ UInt64(byte)) &* 0x0100_0000_01B3
     }
-    return (Double(hash % 1000) / 1000 - 0.5) * tiltRange
+    return hash
   }
 
-  /// 绳子静止时中间垂多少。**这是量出来的**（`ClotheslineRope` 那套参数跑到静止、取最低点，
-  /// 跨度 400 / 646 / 900 / 1292 分别是 50.4 / 66.3 / 86.5 / 116.5 点；2026-10-26 用户说「弧度小一点」，
-  /// 垂度 26 → 12、迭代 24 → 64 之后重新量的，原来是 71.7 / 95.8 / 125.2 / 169.3）：verlet 的约束是软的，
-  /// 重力会把它拉得比「绳长多出那一截」的几何值更低，所以不去推公式、直接用这条拟合线（跨度很小时按比例封顶）。
-  /// 单测 `ropeSettlesIntoASag` 拿真的绳子对着它比：改了物理参数这里要重新量
+  /// 这张卡的夹子在哪（相对宽度，-clipRange…clipRange；0 = 正中）
+  static func clip(for id: UUID) -> Double {
+    (Double(scatter(id) / 1000 % 1000) / 1000 - 0.5) * 2 * clipRange
+  }
+
+  /// 这张卡挂在绳子下面多远（卡片上沿到夹子那一点的绳子）：hangDrop + 按编号在 hangSpread 里取一个
+  static func hang(for id: UUID) -> CGFloat {
+    let unit = CGFloat(scatter(id) / 1_000_000 % 1000) / 1000
+    return hangDrop + hangSpread.lowerBound + unit * (hangSpread.upperBound - hangSpread.lowerBound)
+  }
+
+  /// 这张卡静止时歪多少（弧度，顺时针为正）：自己那点小歪 + 夹子偏右时左边往下垂（逆时针）、偏左时右边往下垂
+  static func tilt(for id: UUID) -> Double {
+    (Double(scatter(id) % 1000) / 1000 - 0.5) * tiltRange - clip(for: id) * lean
+  }
+
+  /// 绳子中间垂多少：跨度 400 / 646 / 900 / 1292 垂 50.4 / 66.3 / 86.5 / 116.5 点（跨度很小时按比例封顶）。
+  /// 这条线是 2026-10-26「弧度小一点」之后从原来那套质点绳子上量出来的；2026-12-09 重做后绳子就是这条静止的弧线，
+  /// 数照旧，弧度和原来一样
   static func restSag(span: CGFloat) -> CGFloat {
     guard span > 0 else { return 0 }
     return min(span * 0.074 + 21, span * 0.25)
   }
 
-  /// 面板多高：绳子 + 坠下去 + 挂点到卡片顶边 + 卡片 + 阴影余量。
+  /// 面板多高：绳子 + 垂下去 + 动起来再往下走的余量 + 挂点到卡片顶边 + 卡片 + 阴影余量。
   /// 按中间只让 minimumGap 算（刘海屏让得更宽、跨度更小、垂得更浅，宽一点的估值兜得住）
   static func panelHeight(width: CGFloat) -> CGFloat {
     let span = max((width - minimumGap) / 2, 1)
-    return ropeTop + restSag(span: span) * loadedSagRoom + hangDrop + cardHeight + shadowMargin
+    return ropeTop + restSag(span: span) + motionRoom + hangDrop + hangSpread.upperBound
+      + cardHeight + shadowMargin
   }
 
   /// 中间断开多宽：刘海那一块两边各多 12，至少 minimumGap
@@ -105,13 +144,15 @@ nonisolated enum ClotheslineLayout {
   }
 
   /// 排好的样子：卡片静止时的框和绳子那两段（面板内坐标，原点左上，同 SwiftUI）。
-  /// 真跑起来时卡片的位置和角度由绳子的物理给（ClotheslineRope），这里只管：挂在哪个 x、多宽、
+  /// 动起来时卡片的位置和角度由 ClotheslineMotion 的弹簧给（绕着这里的静止位置动），这里管：挂在哪个 x、多宽、
   /// 飞行卡片的落点、减弱动态效果时画成什么样
   struct Plan: Equatable {
     var cards: [CGRect] = []
     /// 每张卡是 sizes 里的第几张：放不下的跳过了，后面小一点的还能挂上，所以不能按先后硬配（B9：原来按顺序 zip，
     /// 换到窄屏上卡片配错了图）
     var indices: [Int] = []
+    /// 每张卡挂在哪一边（0 左、1 右），和 cards 一一对应：调用方记下来，下次排时照它（取下一张别的不换边）
+    var sides: [Int] = []
     var ropes: [Rope] = []
   }
 
@@ -131,8 +172,15 @@ nonisolated enum ClotheslineLayout {
 
   /// 排法（B3 C2）：sizes 是挂着的那几张原图的像素尺寸，挂上的先后排在前面。
   /// 第 1 张挂最左、第 2 张挂最右、第 3 张挨着第 1 张……中间那一段留给刘海岛；选中的那一边放不下了就挂另一边，
-  /// 两边都放不下的不挂（屏幕窄时挂得少，调用方据此知道该把最旧的取下来）
-  static func plan(_ sizes: [CGSize], width: CGFloat, gap: CGFloat) -> Plan {
+  /// 两边都放不下的不挂（屏幕窄时挂得少，调用方据此知道该把最旧的取下来）。
+  /// sides：已经定了挂哪一边的照它（2026-12-09 评审：原来按第几张单双定左右，取下一张后面的全换边、横穿整块屏）；
+  /// 没定的（新挂上的）挂到这时候张数少的那一边，一样多挂左边——都没取下过时就是上面那个一左一右的顺序
+  /// clips：每张的夹子在哪（`clip(for:)`；没给是正中）；hangs：每张挂在绳子下面多远（`hang(for:)`；没给是 hangDrop）。
+  /// 卡片挂在夹子那一点的绳子下面，所以静止的高度按夹子那一点算
+  static func plan(
+    _ sizes: [CGSize], width: CGFloat, gap: CGFloat, sides: [Int?] = [], clips: [Double] = [],
+    hangs: [CGFloat] = []
+  ) -> Plan {
     var plan = Plan()
     let half = ((width - gap) / 2).rounded()
     guard half > sideInset else { return plan }
@@ -143,22 +191,29 @@ nonisolated enum ClotheslineLayout {
     // 两边各一个游标：左边从左往右，右边从右往左
     var cursors = [sideInset, width - sideInset]
     let limits = [half, width - half]
+    var counts = [0, 0]
     for (index, size) in sizes.prefix(maxCards).enumerated() {
       let box = Self.width(of: size)
       // 先试该它的那一边，放不下再试另一边
-      let sides = index.isMultiple(of: 2) ? [0, 1] : [1, 0]
+      let wanted = (index < sides.count ? sides[index] : nil) ?? (counts[0] <= counts[1] ? 0 : 1)
+      let order = wanted == 0 ? [0, 1] : [1, 0]
       guard
-        let side = sides.first(where: { side in
+        let side = order.first(where: { side in
           side == 0 ? cursors[0] + box <= limits[0] : cursors[1] - box >= limits[1]
         })
       else { continue }
       let minX = side == 0 ? cursors[side] : cursors[side] - box
       cursors[side] += side == 0 ? box + spacing : -(box + spacing)
+      let clip = index < clips.count ? CGFloat(clips[index]) : 0
       let sagging = Self.drop(
-        x: minX + box / 2, from: plan.ropes[side].from.x, to: plan.ropes[side].to.x)
+        x: minX + box / 2 + clip * box, from: plan.ropes[side].from.x, to: plan.ropes[side].to.x)
       plan.cards.append(
-        CGRect(x: minX, y: ropeTop + sagging + hangDrop, width: box, height: cardHeight))
+        CGRect(
+          x: minX, y: ropeTop + sagging + (index < hangs.count ? hangs[index] : hangDrop),
+          width: box, height: cardHeight))
       plan.indices.append(index)
+      plan.sides.append(side)
+      counts[side] += 1
     }
     return plan
   }
@@ -170,8 +225,8 @@ nonisolated enum ClotheslineLayout {
   }
 
   /// 一块屏上这几张能挂下几张（挂不下的调用方把最旧的取下来，B3）
-  static func fits(_ sizes: [CGSize], width: CGFloat, gap: CGFloat) -> Int {
-    plan(sizes, width: width, gap: gap).cards.count
+  static func fits(_ sizes: [CGSize], width: CGFloat, gap: CGFloat, sides: [Int?] = []) -> Int {
+    plan(sizes, width: width, gap: gap, sides: sides).cards.count
   }
 
   // MARK: 什么时候滑下来
@@ -224,6 +279,13 @@ nonisolated enum ClotheslineLayout {
   static let showDelay: Duration = .milliseconds(300)
   /// 挂上去之后至少亮这么久（看得见它落在哪），之后鼠标不在上面就照常收
   static let pegHold: Duration = .milliseconds(2500)
+  /// 飞过来那张的角标在绳子上停多久（弹出来之后）；还没弹（复制 / 存储没完）时绳子最多等多久不收
+  static let badgeHold: Duration = .milliseconds(1300)
+  static let badgeWait: Duration = .seconds(8)
+  /// 接住时历史还没记好、先挂的占位最多等多久：再记不上（写盘失败、复制没成）就取下
+  static let placeholderLimit: Duration = .seconds(15)
+  /// 收起时整块滑回菜单栏后面多久（缓入，拍板 D5）
+  static let tuckDuration: Double = 0.2
   /// 看鼠标在哪的间隔（同程序坞预览）
   static let watchInterval: TimeInterval = 0.1
 }

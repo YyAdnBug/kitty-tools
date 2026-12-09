@@ -8,6 +8,10 @@
 // 落地时卡片上多出播放符号和左下角时长（VideoMarks，常驻缩略图的视频卡同一个）。
 // 录音（第 5 批，拍板 A5-a）也是这一套：飞的是电平包络画的波形图，起点是录音 HUD（从小卡长到常驻缩略图那么大，落地尺寸另给），
 // 落地时左上角出 waveform 标记（没有播放符号）+ 时长。
+// 挂到晾衣绳上的那一路（2026-12-09 晾衣绳重做，toss）：不用两轴弹簧、不在落点停着等角标，沿一条弹道飞——横向减速趋近、
+// 竖直是抛体：先往上冲过挂点一点、再往下落到挂点，**落到的那一帧就是绳子上那张卡静止时的位置**，带着速度交给绳子
+// （Catch.onCatch：横向速度变成起摆，往下的速度把绳子砸下去），角标也交过去在绳子上那张卡上弹。最后一段跟着绳子此刻的起伏
+// （Catch.offset），交接那一帧位置对得上。
 
 import AppKit
 import SwiftUI
@@ -48,6 +52,61 @@ enum FlyCard {
       self.badge = badge
       if announces { Island.announce("\(badge.title)") }
     }
+  }
+
+  /// 挂到晾衣绳上那一路的弹道（2026-12-09）：横向按指数减速趋近终点（到终点时还在动），竖直是抛体——先往上冲到两头里
+  /// 高的那个再往上 rise 点，再落到终点（到的时候往下有速度）。点是卡片顶边的中点，坐标 y 向下，单位点和秒。纯值、配单测
+  nonisolated struct Toss: Equatable {
+    static let duration = 0.55
+    static let rise: CGFloat = 18
+    /// 横向减速的快慢（越大越早到、到的时候越慢）
+    static let easing = 4.0
+
+    let start: CGPoint
+    let end: CGPoint
+    let duration: Double
+    let gravity: Double
+    /// 竖直初速度（负 = 往上）
+    let launch: Double
+
+    init(
+      from start: CGPoint, to end: CGPoint, duration: Double = Toss.duration,
+      rise: CGFloat = Toss.rise
+    ) {
+      self.start = start
+      self.end = end
+      self.duration = duration
+      let apex = Double(min(start.y, end.y) - rise)
+      let up = Double(start.y) - apex
+      let down = Double(end.y) - apex
+      let pace = ((2 * up).squareRoot() + (2 * down).squareRoot()) / duration
+      gravity = pace * pace
+      launch = -(2 * gravity * up).squareRoot()
+    }
+
+    private func across(_ t: Double) -> (share: Double, rate: Double) {
+      let k = Self.easing
+      let whole = 1 - exp(-k * duration)
+      return ((1 - exp(-k * t)) / whole, k * exp(-k * t) / whole)
+    }
+
+    func point(at t: Double) -> CGPoint {
+      CGPoint(
+        x: start.x + (end.x - start.x) * across(t).share,
+        y: start.y + launch * t + 0.5 * gravity * t * t)
+    }
+
+    func velocity(at t: Double) -> CGVector {
+      CGVector(dx: (end.x - start.x) * across(t).rate, dy: launch + gravity * t)
+    }
+  }
+
+  /// 落到晾衣绳上（Clothesline.expect 给）：offset 是绳子此刻在落点那儿的起伏和整块的位移（屏幕坐标，点，y 向上），
+  /// 飞行的最后一段跟上它；onCatch 在落到的那一帧调：落地尺寸的图、卡片顶边中点和速度（屏幕坐标）、这张的角标
+  struct Catch {
+    let offset: () -> CGVector
+    let onCatch:
+      (_ image: CGImage, _ top: CGPoint, _ velocity: CGVector, _ landing: Landing) -> Void
   }
 
   /// 飞行中的窗口（连截几张时各飞各的）
@@ -118,10 +177,12 @@ enum FlyCard {
   /// image：选区的图；frame：选区（点，AppKit 全局坐标）。linger：角标弹完后交给常驻缩略图（落地位置、角标），
   /// 给了它卡片就不自己滑走。seconds：录屏的时长（录屏第 3 批）：落地时多出播放符号和时长。
   /// 录音（第 5 批）：frame 是 HUD 处和 image 同比例的小框，size 是落地尺寸（landingRect），audio 让落地的标记换成 waveform。
-  /// to：落点另给（2026-10-26 晾衣绳拍板 B1：挂到绳子上时落在绳子上那个位置，不飞右下角）
+  /// to：落点另给（2026-10-26 晾衣绳拍板 B1：挂到绳子上时落在绳子上那个位置，不飞右下角）。
+  /// toss：挂到晾衣绳上（2026-12-09）——沿弹道飞到 to、落到那一帧交给绳子（不停、不弹角标、不给 linger）
   static func fly(
     _ image: CGImage, from frame: CGRect, size: CGSize? = nil, to: CGRect? = nil,
-    linger: ((CGRect, Badge) -> Void)? = nil, seconds: Int? = nil, audio: Bool = false
+    linger: ((CGRect, Badge) -> Void)? = nil, seconds: Int? = nil, audio: Bool = false,
+    toss: Catch? = nil
   ) -> Landing {
     let landing = Landing()
     guard let end = to ?? landingRect(for: frame, size: size),
@@ -135,7 +196,9 @@ enum FlyCard {
       of: image, frame: frame, size: end.size, backingScale: screen.backingScaleFactor)
     // 滑出去要整张离开屏幕右边
     let exit = screen.frame.maxX - end.minX + 30
-    let union = frame.union(end).union(end.offsetBy(dx: exit, dy: 0)).insetBy(dx: -40, dy: -40)
+    // 弹道会冲过落点 rise 点、最后一段跟着绳子起伏：往上多留一截
+    let union = frame.union(end).union(end.offsetBy(dx: exit, dy: 0))
+      .union(end.offsetBy(dx: 0, dy: Toss.rise + 24)).insetBy(dx: -40, dy: -40)
     let local = { (rect: CGRect) in
       CGRect(
         x: rect.minX - union.minX, y: union.maxY - rect.maxY, width: rect.width, height: rect.height
@@ -144,6 +207,12 @@ enum FlyCard {
 
     let panel = idle.popLast() ?? makePanel()
     panel.setFrame(union, display: false)
+    if let toss {
+      tossed(
+        full, shown: shown, in: panel, start: local(frame), end: local(end), screenEnd: end,
+        landing: landing, toss: toss)
+      return landing
+    }
     let host = NSHostingView(
       rootView: FlyCardView(
         full: full, image: shown, start: local(frame), end: local(end), exit: exit,
@@ -165,6 +234,43 @@ enum FlyCard {
     windows.insert(panel)
     panel.orderFrontRegardless()
     return landing
+  }
+
+  /// 挂到晾衣绳上那一路：弹道飞到落点，落到的那一帧交给绳子，窗口下一轮关（绳子上那张这一帧先画出来，不空一帧）
+  private static func tossed(
+    _ full: CGImage, shown: CGImage, in panel: NSPanel, start: CGRect, end: CGRect,
+    screenEnd: CGRect, landing: Landing, toss: Catch
+  ) {
+    let path = Toss(
+      from: CGPoint(x: start.midX, y: start.minY), to: CGPoint(x: end.midX, y: end.minY))
+    let clock = TossClock(duration: path.duration)
+    // 屏幕坐标 y 向上，窗口里 y 向下
+    let shift = {
+      let offset = toss.offset()
+      return CGVector(dx: offset.dx, dy: -offset.dy)
+    }
+    let host = NSHostingView(
+      rootView: TossCardView(
+        full: full, start: start, end: end, path: path, time: clock.time, shift: shift))
+    host.sizingOptions = []
+    panel.setHostedContent(host)
+    windows.insert(panel)
+    panel.orderFrontRegardless()
+    clock.onDone = { [weak panel] in
+      let offset = toss.offset()
+      let velocity = path.velocity(at: path.duration)
+      toss.onCatch(
+        shown, CGPoint(x: screenEnd.midX + offset.dx, y: screenEnd.maxY + offset.dy),
+        CGVector(dx: velocity.dx, dy: -velocity.dy), landing)
+      guard let panel else { return }
+      Task {
+        panel.close()
+        panel.contentView = nil
+        windows.remove(panel)
+        idle.append(panel)
+      }
+    }
+    clock.start(on: host)
   }
 
   private static func makePanel() -> NSPanel {
@@ -197,6 +303,75 @@ enum FlyCard {
     guard FileManager.default.fileExists(atPath: url.path) else { return }
     shutter = NSSound(contentsOf: url, byReference: true)
     shutter?.play()
+  }
+}
+
+/// 弹道那一路的时钟：跟着屏幕刷新走（显示链接），t 到点了调 onDone。NSObject：显示链接要 @objc 的靶子
+private final class TossClock: NSObject {
+  @Observable final class Time {
+    var t = 0.0
+  }
+
+  let duration: Double
+  let time = Time()
+  var onDone: () -> Void = {}
+  private var link: CADisplayLink?
+  private var began: CFTimeInterval?
+
+  init(duration: Double) {
+    self.duration = duration
+  }
+
+  func start(on view: NSView) {
+    let link = view.displayLink(target: self, selector: #selector(tick))
+    link.add(to: .main, forMode: .common)
+    self.link = link
+  }
+
+  @objc private func tick(_ link: CADisplayLink) {
+    let now = link.targetTimestamp
+    let began = self.began ?? now
+    self.began = began
+    time.t = min(now - began, duration)
+    guard time.t >= duration else { return }
+    link.invalidate()
+    self.link = nil
+    onDone()
+  }
+}
+
+/// 弹道那一路的卡片：第一帧和选区一模一样，圆角和阴影在头 0.18 s 里长出来，尺寸 0.45 s 缩到落地那么大（同 S1）；
+/// 位置每帧照弹道算，最后三成的时间跟上绳子此刻的起伏（shift），落到的那一帧正好在绳子上那张卡的位置
+private struct TossCardView: View {
+  let full: CGImage
+  let start: CGRect
+  let end: CGRect
+  let path: FlyCard.Toss
+  let time: TossClock.Time
+  let shift: () -> CGVector
+  @State private var flying = false
+
+  var body: some View {
+    let t = time.t
+    let grown = 1 - pow(1 - min(t / 0.45, 1), 3)
+    let size = CGSize(
+      width: start.width + (end.width - start.width) * grown,
+      height: start.height + (end.height - start.height) * grown)
+    let top = path.point(at: t)
+    let late = min(max((t - path.duration * 0.65) / (path.duration * 0.35), 0), 1)
+    let follow = late * late * (3 - 2 * late)
+    let offset = follow > 0 ? shift() : .zero
+    let shape = RoundedRectangle(cornerRadius: flying ? Style.Radius.card : 0, style: .continuous)
+    Image(decorative: full, scale: 1)
+      .resizable()
+      .aspectRatio(contentMode: .fill)
+      .frame(width: size.width, height: size.height)
+      .animation(.easeOut(duration: 0.18)) { $0.shotCard(shape, shown: flying) }
+      .position(
+        x: top.x + offset.dx * follow, y: top.y + offset.dy * follow + size.height / 2
+      )
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .onAppear { flying = true }
   }
 }
 

@@ -253,6 +253,8 @@ final class ShotShelf {
   enum Command {
     case copy, gif, compress, save, share, pin, open, trim, reveal, history, trash, close
     case edit, unpeg, forget
+    /// 晾衣绳上固定 / 取消固定（2026-12-09 重做第 3 批）：固定的排到最左、夹子换深灰，新截图挤不掉它
+    case keep, unkeep
     /// 转文字（插件「转文字」第 3 批，2026-12-03）：录屏、录音转成文字，开文字稿窗口
     case transcribe
 
@@ -271,6 +273,12 @@ final class ShotShelf {
       case .pin: String(localized: "shot.command.pin", defaultValue: "钉图", comment: "动作：把截图钉到屏幕上")
       case .edit: String(localized: "改标注")
       case .unpeg: String(localized: "取下")
+      // 晾衣绳上的「固定」和面板的「固定」（Pin）、动作「钉图」（Pin）英文要分开：显式 key
+      case .keep:
+        String(
+          localized: "clothesline.keep", defaultValue: "固定", comment: "晾衣绳上把一张固定住，新截图挤不掉它")
+      case .unkeep:
+        String(localized: "clothesline.unkeep", defaultValue: "取消固定", comment: "晾衣绳上取消固定")
       case .forget: String(localized: "从历史里删掉")
       case .open: String(localized: "打开")
       case .reveal: String(localized: "在访达中显示")
@@ -458,7 +466,7 @@ final class ShotShelf {
     case .edit: edit()
     case .transcribe: transcribe()
     // 晾衣绳那边的两个（menu 里不给，常驻缩略图没有这几样）
-    case .unpeg, .forget: break
+    case .unpeg, .forget, .keep, .unkeep: break
     }
   }
 
