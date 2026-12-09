@@ -5,7 +5,7 @@
 // 窗口编号靠私有的 _AXUIElementGetWindow；接口不在时按「标题 + 位置大小」去窗口服务器的表里配，配不上唯一一扇的不列。
 // 切：最小化的先还原、隐藏的 App 先显示，再按编号拿到最前（WindowServer.bringToFront，不成就 activate），最后让它当主窗口、抬到前面。
 // 关：按那扇窗口的关闭钮（别的桌面上的拿不到辅助功能对象，关不了，界面不给 ✕，拍板 C4）。
-// 点图标收起（issue #75，DockClick）：此刻在屏上有没有普通窗口（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
+// 点图标收起（issue #75，DockClick）：此刻在屏上有几扇普通窗口、最前面那扇露没露着（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
 // 最小化当前桌面上看得见的那几扇和还原它们。
 // 读别的 App 的辅助功能：每个对象读之前先设 0.3 秒超时（卡住的 App 默认要等 6 秒；DockWatcher.value 里统一设），在主线程读。
 // ponytail: 在主线程列，实测中位约 20 ms、最长约 50 ms（PLAN §10）；碰上卡住的 App 每个属性最多等 0.3 秒，几扇窗口就是一两秒——
@@ -132,15 +132,40 @@ struct DockWindow: Identifiable, Equatable {
 
   // MARK: 点图标收起（issue #75，DockClick）
 
-  /// 这个 App 此刻在屏上有几扇看得见的普通窗口：窗口服务器的在屏列表（隐藏的、最小化的、别的桌面上的都不在里面），
-  /// 不碰辅助功能、不问在哪个桌面
-  static func visibleCount(pid: pid_t) -> Int {
-    visibleCount(serverEntries(pid: pid, onScreen: true))
+  /// 在屏列表里的一扇窗口（只取判断要的几样；列表是从最前到最后排的）
+  struct ScreenWindow: Equatable {
+    var pid: pid_t
+    var layer: Int
+    var alpha: Double
+    /// 窗口服务器的坐标（原点主屏左上），只拿来互相比，不换算
+    var frame: CGRect
   }
 
-  /// 在屏列表里有几扇普通窗口（第 0 层、不透明度不是 0、不太小）
-  static func visibleCount(_ entries: [ServerEntry]) -> Int {
-    entries.count { $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size) }
+  /// 这个 App 此刻在屏上：有几扇看得见的普通窗口、最前面那扇有没有被别的 App 的窗口挡住。窗口服务器的在屏列表一次读完
+  /// （隐藏的、最小化的、别的桌面上的都不在里面），不碰辅助功能
+  static func look(pid: pid_t) -> (visible: Int, uncovered: Bool) {
+    let info =
+      CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+      as? [[String: Any]] ?? []
+    let windows = info.compactMap { window -> ScreenWindow? in
+      guard let owner = window[kCGWindowOwnerPID as String] as? Int32,
+        let bounds = window[kCGWindowBounds as String] as? [String: Any],
+        let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+      else { return nil }
+      return ScreenWindow(
+        pid: owner, layer: window[kCGWindowLayer as String] as? Int ?? 0,
+        alpha: window[kCGWindowAlpha as String] as? Double ?? 1, frame: frame)
+    }
+    return look(windows, pid: pid)
+  }
+
+  /// 只看普通窗口（第 0 层、不透明度不是 0、不太小）：这个 App 有几扇；它最前面那扇之前（更靠前）的别的窗口有没有一扇跟它
+  /// 相交——有就算被挡住（擦个边也算，宁可严：挡住时第一下照系统先切过来）。一扇都没有时不算露着
+  static func look(_ windows: [ScreenWindow], pid: pid_t) -> (visible: Int, uncovered: Bool) {
+    let normal = windows.filter { $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size) }
+    guard let top = normal.firstIndex(where: { $0.pid == pid }) else { return (0, false) }
+    let covered = normal[..<top].contains { $0.frame.intersects(normal[top].frame) }
+    return (normal.count { $0.pid == pid }, !covered)
   }
 
   /// 隐藏整个 App（同 ⌘H）：辅助功能设 AXHidden，设不成退回 NSRunningApplication.hide
@@ -201,13 +226,11 @@ struct DockWindow: Identifiable, Equatable {
 
   // MARK: 窗口服务器的全表
 
-  /// 窗口服务器全表里这个 App 的窗口（含别的桌面上的、最小化的、关掉却留着的）；onScreen 时只要此刻在屏上的
-  /// （不问在哪个桌面）
-  private static func serverEntries(pid: pid_t, onScreen: Bool = false) -> [ServerEntry] {
-    let options: CGWindowListOption =
-      onScreen
-      ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
-    let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+  /// 窗口服务器全表里这个 App 的窗口（含别的桌面上的、最小化的、关掉却留着的）
+  private static func serverEntries(pid: pid_t) -> [ServerEntry] {
+    let info =
+      CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
+      as? [[String: Any]] ?? []
     return info.compactMap { window in
       guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
         let number = window[kCGWindowNumber as String] as? Int,
@@ -220,7 +243,7 @@ struct DockWindow: Identifiable, Equatable {
         id: id, title: window[kCGWindowName as String] as? String ?? "", layer: layer,
         alpha: window[kCGWindowAlpha as String] as? Double ?? 1, frame: frame,
         // 只有可能列进来的才问在哪个桌面（一扇约 0.02 ms）
-        place: layer == 0 && !onScreen ? WindowServer.place(of: id) : nil)
+        place: layer == 0 ? WindowServer.place(of: id) : nil)
     }
   }
 

@@ -536,16 +536,20 @@ struct DockPreviewTests {
     func action(
       front: Bool = true, count: Int = 1, modifiers: NSEvent.ModifierFlags = [],
       excluded: Bool = false, onlySingle: Bool = false, follows: DockClick.Action? = nil,
-      restorable: Bool = false, windows: Int = 1
+      restorable: Bool = false, windows: Int = 1, uncovered: Bool = false
     ) -> DockClick.Action? {
       DockClick.action(
         wasFrontmost: front, clickCount: count, modifiers: modifiers, excluded: excluded,
         onlySingle: onlySingle, follows: follows, restorable: restorable,
-        visibleWindows: { windows })
+        look: { (windows, uncovered) })
     }
     #expect(action() == .collapse)
-    // 点之前不在前台 = 切过去（程序坞照旧）；双击的第二下：第一下刚把它切过来
+    // 点之前不在前台、窗口又被别的 App 挡着 = 切过去（程序坞照旧）；双击的第二下：第一下刚把它切过来
     #expect(action(front: false) == nil)
+    // 不在前台但最前面那扇露在最上面（12-09：Chrome 最小化后还占着前台，露着的 Claude 要点两下）→ 第一下就收
+    #expect(action(front: false, uncovered: true) == .collapse)
+    #expect(action(front: false, onlySingle: true, windows: 2, uncovered: true) == nil)
+    #expect(action(front: false, windows: 0, uncovered: true) == nil)
     #expect(action(count: 2) == nil)
     #expect(action(count: 3) == nil)
     // ⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示：都照系统；大写锁定不算修饰键
@@ -583,15 +587,21 @@ struct DockPreviewTests {
     #expect(action(onlySingle: true, windows: 0) == nil)
     #expect(action(onlySingle: true, restorable: true, windows: 2) == .restore)
     #expect(action(count: 2, onlySingle: true, windows: 2) == nil)
-    // 前面的不成就不去查窗口（要问一次窗口服务器）
+    // 前面的不成就不去查窗口（要问一次窗口服务器）：排除的、带修饰键的、要还原的
     var asked = false
+    let look = {
+      asked = true
+      return (visible: 1, uncovered: true)
+    }
     _ = DockClick.action(
-      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false, onlySingle: false,
-      follows: nil, restorable: false,
-      visibleWindows: {
-        asked = true
-        return 1
-      })
+      wasFrontmost: true, clickCount: 1, modifiers: [], excluded: true, onlySingle: false,
+      follows: nil, restorable: false, look: look)
+    _ = DockClick.action(
+      wasFrontmost: true, clickCount: 1, modifiers: .option, excluded: false, onlySingle: false,
+      follows: nil, restorable: false, look: look)
+    _ = DockClick.action(
+      wasFrontmost: true, clickCount: 1, modifiers: [], excluded: false, onlySingle: false,
+      follows: nil, restorable: true, look: look)
     #expect(!asked)
     #expect(Prefs.defaults[Prefs.dockPreviewClickHide] as? Bool == false)
     #expect(Prefs.defaults[Prefs.dockPreviewClickStyle] as? String == DockClick.Style.hide.rawValue)
@@ -618,19 +628,32 @@ struct DockPreviewTests {
     #expect(!DockClick.excluded(bundleID: "com.apple.Safari", isSelf: false, style: .hide))
   }
 
-  @Test func onScreenListCountsOnlyNormalWindows() {
-    // 在屏列表里第 0 层、看得见、不太小的才算；菜单栏那层、全透明的、小浮条不算
-    #expect(DockWindows.visibleCount([server(1, place: nil)]) == 1)
-    #expect(DockWindows.visibleCount([]) == 0)
-    #expect(DockWindows.visibleCount([server(1, layer: 25, place: nil)]) == 0)
-    #expect(DockWindows.visibleCount([server(1, alpha: 0, place: nil)]) == 0)
+  @Test func onScreenListCountsAndSeesWhetherTheTopWindowIsCovered() {
+    func window(_ pid: pid_t, _ frame: CGRect, layer: Int = 0, alpha: Double = 1)
+      -> DockWindows.ScreenWindow
+    {
+      DockWindows.ScreenWindow(pid: pid, layer: layer, alpha: alpha, frame: frame)
+    }
+    let left = CGRect(x: 0, y: 0, width: 800, height: 600)
+    let right = CGRect(x: 900, y: 0, width: 800, height: 600)
+    let overlapping = CGRect(x: 700, y: 100, width: 800, height: 600)
+    let me: pid_t = 7
+    // 在屏列表从前到后：只数第 0 层、看得见、不太小的；菜单栏那层、全透明的、小浮条不算
+    #expect(DockWindows.look([window(me, left)], pid: me) == (1, true))
+    #expect(DockWindows.look([], pid: me) == (0, false))
+    #expect(DockWindows.look([window(me, left, layer: 25)], pid: me) == (0, false))
+    #expect(DockWindows.look([window(me, left, alpha: 0)], pid: me) == (0, false))
     #expect(
-      DockWindows.visibleCount([
-        server(1, frame: CGRect(x: 0, y: 0, width: 300, height: 40), place: nil)
-      ]) == 0)
+      DockWindows.look([window(me, CGRect(x: 0, y: 0, width: 300, height: 40))], pid: me)
+        == (0, false))
+    #expect(DockWindows.look([window(me, left), window(me, right)], pid: me) == (2, true))
+    // 别的 App 的窗口在它前面：相交 = 挡住，不相交（另一边、另一块屏）= 露着；在它后面的不算；面板那层（第 25 层）不算
+    #expect(DockWindows.look([window(3, overlapping), window(me, left)], pid: me) == (1, false))
+    #expect(DockWindows.look([window(3, right), window(me, left)], pid: me) == (1, true))
+    #expect(DockWindows.look([window(me, left), window(3, overlapping)], pid: me) == (1, true))
     #expect(
-      DockWindows.visibleCount([server(1, place: nil), server(2, place: nil), server(3, layer: 3)])
-        == 2)
+      DockWindows.look([window(3, overlapping, layer: 25), window(me, left)], pid: me) == (1, true))
   }
+
 
 }
