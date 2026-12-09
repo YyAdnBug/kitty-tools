@@ -148,6 +148,10 @@ struct ActionMenu: View {
         .frame(
           height: Self.height(items, maxRows: maxRows, header: header != nil, contrast: contrast)
         )
+        // 滚动区不跟下面那条进出子菜单的弹簧：滚动区的高在动画里变着时，同一拍选中的行按变到一半的高度滚，
+        // SwiftUI 记的位置和实际的对不上，回第一级选中第 7 行差 4.5 点没露全（2026-12-09 合包时 menuRevealsSelectedRow
+        // 抓到，补滚一次也没用）。标题行照样淡入、外框照样弹簧变高
+        .animation(nil, value: header != nil)
         .onChange(of: selection) { _, index in
           // 键盘挪的才滚进来；鼠标指过去的那一行本来就在眼前
           guard index != hovered else { return }
