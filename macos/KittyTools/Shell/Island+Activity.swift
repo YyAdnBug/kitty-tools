@@ -60,13 +60,13 @@ extension Island {
     withAnimation(Self.resize) { isExpanded = true }
   }
 
-  /// 耳朵该不该露：有活动、有刘海屏（摆出来的岛看给的几何）。没开着别的时当场长出 / 缩回；开着提示、那一张时只改标记，
+  /// 耳朵该不该露：有活动、有家（摆出来的岛看给的几何）。没开着别的时当场长出 / 缩回；开着提示、那一张时只改标记，
   /// 它们收起时（dismiss）照这个缩回耳朵
   func refreshWings() {
     let wanted = activity != nil && canShowWings
     if !isStaged { menuItem.show(IslandMenuItem.pick(activities, wings: canShowWings)) }
     guard wanted != isShowingWings else { return }
-    if wanted, !isOpen, !isStaged { showWindow(on: Self.notchScreen) }
+    if wanted, !isOpen, !isStaged { showWindow(on: home?.screen) }
     withAnimation((wanted ? Style.Motion.island : Style.Motion.retract).animation()) {
       isShowingWings = wanted
     }
@@ -78,17 +78,12 @@ extension Island {
     }
   }
 
-  /// 有刘海的那块屏（耳朵挂在它上面）；没有是 nil
-  static var notchScreen: NSScreen? {
-    NSScreen.screens.first { notchRect(of: $0) != nil }
-  }
-
-  /// 挂得了耳朵：有刘海屏（摆出来的岛看给的几何）
+  /// 挂得了耳朵：有家（摆出来的岛看给的几何）
   private var canShowWings: Bool {
     if isStaged {
       if case .notch = geometry { true } else { false }
     } else {
-      Self.notchScreen != nil
+      home != nil
     }
   }
 

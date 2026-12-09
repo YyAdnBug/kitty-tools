@@ -222,9 +222,29 @@ import SwiftUI
           apply(content, actions: progressing.actions)
         }
       }
-      rewatchNotch()
+      // 「显示在」只在插件添加着时算数（家可能换了块屏）；要不要看主显示器全屏也跟着变。先当场看一次全屏再挑家：
+      // 不然主显示器正全屏时先按「没全屏」挑出画出来的刘海，耳朵长出来、下一拍又缩回去（评审 4）
+      watchFullScreen()
+      refreshFullScreens()
+      rehome()
     }
   }
+  /// 刘海岛显示在哪块屏（设置 › 刘海岛「显示在」，2026-12-08 拍板 A1；AppDelegate 跟着偏好给）：有刘海的屏（默认，原来的样子）/
+  /// 主显示器（没有刘海时在菜单栏正中画一个，Island+Notch 的 home）。插件没添加时不算数
+  @ObservationIgnored var display = Display.notched {
+    didSet {
+      guard display != oldValue else { return }
+      watchFullScreen()
+      refreshFullScreens()
+      rehome()
+    }
+  }
+  /// 岛的家：耳朵挂在哪块屏、点 / 停 / 下滑认哪一块（rehome 算）。nil = 这会儿没地方挂，活动进菜单栏那一项
+  @ObservationIgnored var home: Home?
+  /// 窗口这会儿摆的是画出来的刘海（没有硬件刘海的主显示器，place 定）：收起时缩成一条线，不是缩进硬件后面
+  @ObservationIgnored var drawnNotch = false
+  /// 窗口这会儿摆在家里（place 定）：只有家里长耳朵——提示跟着指针弹到别的屏上时，收起不在那块屏上长回耳朵
+  @ObservationIgnored var placedAtHome = false
   /// 用快捷键叫出的那一张上，←→ 选中的快捷动作（第几个；鼠标叫出的、没有快捷动作时是 nil，U9）
   var boardSelection: Int?
   /// 键盘交给了提示 / 卡片上的按钮（快捷键「打开刘海岛」，第五轮体检 A2）：选中的是 actions 里第几个（0 = 主按钮）；没交是 nil
@@ -293,18 +313,24 @@ import SwiftUI
     didSet { if oldValue != hidesInFullScreen { watchFullScreen() } }
   }
   /// 前台 App 正全屏的那几块屏（frame）
+  /// 「全屏时藏起来」开着、或者家要看主显示器全屏没有（watchesMainFullScreen）时才算，否则一直是空的
   @ObservationIgnored private(set) var fullScreens: [CGRect] = [] {
-    didSet { if oldValue != fullScreens { syncFullScreenAlpha() } }
+    didSet {
+      guard oldValue != fullScreens else { return }
+      syncFullScreenAlpha()
+      if watchesMainFullScreen { rehome() }
+    }
   }
   /// 刘海屏全屏、岛藏着：点刘海、停在刘海上都不算（AppDelegate 的 isSuppressed）
   var hiddenForFullScreen: Bool {
-    Self.notchScreen.map { fullScreens.contains($0.frame) } ?? false
+    hidesInFullScreen && (home.map { fullScreens.contains($0.screen.frame) } ?? false)
   }
 
   /// 现在藏着（窗口所在的屏全屏、不是那一张、不是音量 / 亮度提示、没挂着提醒）
   var hidesNow: Bool {
     Self.hides(
-      screen: window?.screen?.frame, fullScreens: fullScreens, board: isBoardOpen,
+      screen: window?.screen?.frame, fullScreens: hidesInFullScreen ? fullScreens : [],
+      board: isBoardOpen,
       level: level != nil, pinned: pinned != nil)
   }
 
@@ -322,15 +348,18 @@ import SwiftUI
     let alpha: CGFloat = hidesNow ? 0 : 1
     if window.alphaValue != alpha { window.alphaValue = alpha }
   }
-  @ObservationIgnored private var fullScreenObservers: [NSObjectProtocol] = []
+  @ObservationIgnored var fullScreenObservers: [NSObjectProtocol] = []
   @ObservationIgnored private var fullScreenCheck: Task<Void, Never>?
 
-  private func watchFullScreen() {
+  /// 主显示器上画出来的刘海要看那块屏全屏没有（拍板 C2：全屏时最上面是画面，耳朵让开、活动回菜单栏那一项）
+  private var watchesMainFullScreen: Bool { hasExtras && display == .main }
+
+  func watchFullScreen() {
     let center = NSWorkspace.shared.notificationCenter
     for observer in fullScreenObservers { center.removeObserver(observer) }
     fullScreenObservers = []
     fullScreenCheck?.cancel()
-    guard hidesInFullScreen, !isStaged else {
+    guard hidesInFullScreen || watchesMainFullScreen, !isStaged else {
       fullScreens = []
       return
     }
@@ -345,15 +374,21 @@ import SwiftUI
     checkFullScreenSoon()
   }
 
-  private func checkFullScreenSoon() {
+  /// 当场看一次哪几块屏全屏（同 checkFullScreenSoon 的第一下，不等）
+  func refreshFullScreens() {
+    guard !isStaged else { return }
+    fullScreens =
+      hidesInFullScreen || watchesMainFullScreen
+      ? NSScreen.screens.filter(IslandFullScreen.isFullScreen(on:)).map(\.frame) : []
+  }
+
+  func checkFullScreenSoon() {
     fullScreenCheck?.cancel()
     fullScreenCheck = Task { [weak self] in
       for wait in [Duration.zero, .milliseconds(800), .milliseconds(1600)] {
         try? await Task.sleep(for: wait)
         guard !Task.isCancelled, let self else { return }
-        self.fullScreens =
-          self.hidesInFullScreen
-          ? NSScreen.screens.filter(IslandFullScreen.isFullScreen(on:)).map(\.frame) : []
+        self.refreshFullScreens()
       }
     }
   }
@@ -397,9 +432,11 @@ import SwiftUI
     actions: [Action] = [], expanded: Bool = false, board records: [Record]? = nil,
     quickActions: [Action] = [], peeking: Bool = false, boardSelection: Int? = nil,
     buttonSelection: Int? = nil, showsHistory: Bool = true, activities: [Activity] = [],
-    calendarDay: Date? = nil, agenda: Agenda? = nil
+    calendarDay: Date? = nil, agenda: Agenda? = nil, drawnNotch: Bool = false
   ) {
     isStaged = true
+    self.drawnNotch = drawnNotch
+    placedAtHome = true
     self.calendarDay = calendarDay
     self.agenda = agenda
     self.content = content
@@ -1094,7 +1131,7 @@ import SwiftUI
   var isGlance: Bool { glancing != nil && content != nil }
 
   private var pointerIsOnNotchScreen: Bool {
-    Self.notchScreen.map { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? false
+    home.map { NSMouseInRect(NSEvent.mouseLocation, $0.screen.frame, false) } ?? false
   }
 
   /// 触控板轻轻一下（手指放在触控板上才有感觉；设置里能关）
@@ -1143,7 +1180,7 @@ import SwiftUI
       if levelShaped, isShowingWings, onNotch, !isStaged, !Style.reduceMotion { pinched = true }
       // 收回空刘海：形体当场就开始往中间缩（缩到「坐在刘海里」为止，高度不变），不等下面那两帧——里面的东西是跟着
       // 边走的，形体晚了它们就先在原地糊掉（Alcove 是一起动的）
-      if levelShaped, !isShowingWings, onNotch, !isStaged, !Style.reduceMotion {
+      if levelShaped, !isShowingWings, onNotch, !drawnNotch, !isStaged, !Style.reduceMotion {
         seated = true
         isOpen = false
         levelShaped = false
@@ -1186,11 +1223,11 @@ import SwiftUI
       if self.seated { Self.withoutAnimation { self.seated = false } }
       self.isRetracting = false
       guard !self.isOpen, !self.isPeeking else { return }
-      // 有活动：缩回耳朵、窗口留着；提示是在别的屏（外接屏的胶囊）上弹的，就挪回刘海屏
+      // 有活动：缩回耳朵、窗口留着；提示是在别的屏（外接屏的胶囊、不是家的那块刘海屏）上弹的，就挪回家
       if self.isShowingWings {
-        if case .notch = self.geometry { return }
+        if self.placedAtHome { return }
         // 收着的 showWindow 自己重摆；不排下去再排上来（同 followPointer，issue #55）
-        self.showWindow(on: Self.notchScreen)
+        self.showWindow(on: self.home?.screen)
         return
       }
       self.window?.orderOut(nil)
@@ -1239,7 +1276,9 @@ import SwiftUI
     content = nil
     // 空刘海上出音量 / 亮度的提示：先坐到刘海的高度（不带动画，藏在真刘海后面看不见），再往两边长
     let sits: Bool
-    if seats, tucked, case .notch = geometry, !isShowingWings, !isStaged, !Style.reduceMotion {
+    if seats, tucked, case .notch = geometry, !drawnNotch, !isShowingWings, !isStaged,
+      !Style.reduceMotion
+    {
       sits = true
     } else {
       sits = false
@@ -1304,11 +1343,20 @@ import SwiftUI
     verifyOnScreen()
   }
 
-  /// 放到鼠标所在屏（耳朵给的是刘海屏）顶部正中（刘海屏贴着顶边，其它屏在菜单栏下方）。只在窗口不在屏上、或者要换一块屏时调
-  /// （换屏：followPointer；窗口尺寸一次定死，同一块屏上挪会跳一下）
+  /// 放到鼠标所在屏（耳朵给的是家）顶部正中（刘海屏、画出来的刘海贴着顶边，其它屏在菜单栏下方）。只在窗口不在屏上、
+  /// 或者要换一块屏时调（换屏：followPointer；窗口尺寸一次定死，同一块屏上挪会跳一下）
   func place(_ window: IslandPanel, on target: NSScreen? = nil) {
     guard let screen = target ?? NSScreen.underMouse else { return }
-    geometry = Self.geometry(of: screen)
+    // 家那块屏照家的样子（主显示器没刘海时是画出来的）；别的屏照硬件：提示跟着指针弹到内建屏上照旧从真刘海长（拍板 C4）
+    if let home, home.screen.frame == screen.frame {
+      geometry = home.geometry
+      drawnNotch = home.drawn
+      placedAtHome = true
+    } else {
+      geometry = Self.geometry(of: screen)
+      drawnNotch = false
+      placedAtHome = false
+    }
     let size = geometry.windowSize
     let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
     let top =

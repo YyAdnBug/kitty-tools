@@ -220,7 +220,7 @@ extension Feature {
   }
 
   // 没有刘海屏的 Mac 上刘海岛换一套说法（产品体检 A4，2026-11-27）：点刘海用不了，介绍页、插件页那一行、欢迎引导里不说「点刘海」。
-  // notch 由界面传（Island.notchScreen != nil；截图自检摆），别的插件照旧
+  // notch 由界面传（Island.hasHome：有刘海的屏，或者「显示在」选了主显示器；截图自检摆），别的插件照旧
 
   /// 一句话（插件页那一行、介绍页页头、引导）
   func blurb(notch: Bool) -> LocalizedStringResource {

@@ -635,6 +635,9 @@ enum Prefs {
   static let islandCalendar = "islandCalendar"
   /// 点刘海、停在刘海上、两指往下滑打开（有活动是它的卡片，没有是那一张；设置里叫「点刘海打开」。默认开；刘海岛扩展 G2：装了别的刘海 App 的人关掉）
   static let islandNotchClicks = "islandNotchClicks"
+  /// 刘海岛显示在哪块屏（设置 › 刘海岛「显示在」，2026-12-08）：Island.Display 的 rawValue，有刘海的屏（默认）/ 主显示器。
+  /// 跟着这台 Mac 接的显示器走：不同步（SettingsSync.localKeys），照常导出
+  static let islandDisplay = "islandDisplay"
   /// 刘海岛上的系统一瞬提示（刘海岛扩展 D1，Shell/SystemNotices.swift）：接上 / 拔掉电源、低电量、耳机连上、断网 / 恢复，
   /// 每种一个开关，默认都关（不开就不监听）
   static let islandNoticePower = "islandNoticePower"
@@ -890,6 +893,7 @@ enum Prefs {
       islandShowsHistory: false,
       islandCalendar: false,
       islandNotchClicks: true,
+      islandDisplay: Island.Display.notched.rawValue,
       islandNoticePower: false,
       islandNoticeBattery: false,
       islandNoticeHeadphones: false,

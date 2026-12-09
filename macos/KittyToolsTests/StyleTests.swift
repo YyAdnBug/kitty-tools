@@ -387,6 +387,60 @@ struct IslandExcerptTests {
     #expect(!Island.onNotch(CGPoint(x: 750, y: 1100), notches: []))
   }
 
+  /// 岛的家（2026-12-08，设置 › 刘海岛「显示在」）：有刘海的屏 = 第一块有硬件刘海的；主显示器（第一块）有刘海就用它，
+  /// 没有就画一个和菜单栏一样高、180 宽的；系统灵动岛、菜单栏藏着、全屏时没有家
+  @Test func homeFollowsDisplaySetting() {
+    let notch = Island.Geometry.notch(width: 212, height: 37.5)
+    let builtIn = Island.ScreenSpec(
+      frame: CGRect(x: 2560, y: 0, width: 1710, height: 1112), geometry: notch)
+    let external = Island.ScreenSpec(
+      frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), geometry: .capsule(menuBar: 24))
+    let drawn = Island.Spot(index: 0, geometry: .notch(width: 180, height: 24), drawn: true)
+    // 外接屏是主显示器、开着盖子
+    #expect(
+      Island.home(display: .notched, screens: [external, builtIn], fullScreens: [])
+        == Island.Spot(index: 1, geometry: notch, drawn: false))
+    #expect(Island.home(display: .main, screens: [external, builtIn], fullScreens: []) == drawn)
+    // 带着 MacBook 出门：内建屏就是主显示器，两档一样
+    #expect(
+      Island.home(display: .main, screens: [builtIn, external], fullScreens: [])
+        == Island.Spot(index: 0, geometry: notch, drawn: false))
+    // 合盖只用外接屏 / Mac mini
+    #expect(Island.home(display: .notched, screens: [external], fullScreens: []) == nil)
+    #expect(Island.home(display: .main, screens: [external], fullScreens: []) == drawn)
+    // 主显示器全屏（C2）、菜单栏自动隐藏（C3）、是系统灵动岛（C1）：没有家，活动回菜单栏那一项
+    #expect(
+      Island.home(display: .main, screens: [external, builtIn], fullScreens: [external.frame])
+        == nil)
+    var hidden = external
+    hidden.geometry = .capsule(menuBar: 0)
+    #expect(Island.home(display: .main, screens: [hidden], fullScreens: []) == nil)
+    let systemIsland = Island.ScreenSpec(
+      frame: builtIn.frame, geometry: .capsule(menuBar: 37.5), systemIsland: true)
+    #expect(Island.home(display: .main, screens: [systemIsland, external], fullScreens: []) == nil)
+    #expect(Island.home(display: .notched, screens: [systemIsland], fullScreens: []) == nil)
+    // 全屏只在画出来的刘海上算：真刘海屏全屏时刘海那一条是黑边，耳朵照旧挂着
+    #expect(
+      Island.home(display: .main, screens: [builtIn], fullScreens: [builtIn.frame])
+        == Island.Spot(index: 0, geometry: notch, drawn: false))
+    #expect(Island.home(display: .main, screens: [], fullScreens: []) == nil)
+    // 点、停认的那一块：顶边正中、刘海那么宽那么高
+    #expect(
+      Island.zone(drawn.geometry, on: external.frame)
+        == CGRect(x: 1190, y: 1416, width: 180, height: 24))
+    #expect(Island.zone(.capsule(menuBar: 24), on: external.frame) == nil)
+  }
+
+  /// 画出来的刘海后面没有硬件挡着：收起缩成顶边上的一条线（高 0），真刘海照旧缩进刘海里面
+  @Test func drawnNotchTucksIntoTheTopEdge() {
+    #expect(
+      IslandGeometry.tucked(notchWidth: 180, notchHeight: 24, drawn: true)
+        == CGSize(width: 164, height: 0))
+    #expect(
+      IslandGeometry.tucked(notchWidth: 212, notchHeight: 37.5)
+        == CGSize(width: 196, height: 31.5))
+  }
+
   /// 那一张开着时排着的提示（评审 1、6）：指针离开那一张不当场换；在进行中的提示上叫出那一张，进行中的留着、收起后回来
   @MainActor @Test func boardKeepsProgressAndWaitsOnLeave() {
     let island = Island(showing: nil)

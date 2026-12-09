@@ -6707,6 +6707,68 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 刘海岛显示在主显示器（2026-12-08，设置 › 刘海岛「显示在」）：没有硬件刘海的主显示器上画出来的刘海（菜单栏高 24、宽 180），
+  /// 垫一块壁纸和一条假的菜单栏看它在菜单栏里的样子：空着时指针停上去鼓起、耳朵（录屏、保持唤醒）和停在耳朵上鼓起、点开的卡片、
+  /// 一行提示、那一张、音量提示；浅 / 深两种菜单栏（岛自己一直是黑的）。几秒，图以 island-drawn- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/islandDisplay()'
+  @Test(.enabled(if: directory != nil)) func islandDisplay() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let drawn = Island.Geometry.notch(width: Island.drawnNotchWidth, height: 24)
+    let recording = Island.Activity(
+      id: "record", kind: .record, title: "录屏中", symbol: "record.circle.fill", tone: .error,
+      trailing: .elapsed(since: .now.addingTimeInterval(-42)),
+      actions: [Island.Action("停止") {}, Island.Action("暂停") {}])
+    let awake = KeepAwake.activity(until: .now.addingTimeInterval(42 * 60), display: true) {}
+    let quick = HotKeyAction.islandShortcuts.map {
+      Island.Action($0.titleResource, symbol: $0.symbol) {}
+    }
+    let card = Island(showing: nil, geometry: drawn, activities: [recording], drawnNotch: true)
+    card.tapped()
+    let level = Island(showing: nil, geometry: drawn, drawnNotch: true)
+    level.showLevel(Island.Level(kind: .volume, fraction: 0.625))
+    let short: CGFloat = 140
+    let cases: [(String, Island, CGFloat)] = [
+      ("peek", Island(showing: nil, geometry: drawn, peeking: true, drawnNotch: true), short),
+      (
+        "wings-record",
+        Island(showing: nil, geometry: drawn, activities: [recording], drawnNotch: true), short
+      ),
+      (
+        "wings-awake", Island(showing: nil, geometry: drawn, activities: [awake], drawnNotch: true),
+        short
+      ),
+      (
+        "wings-peek",
+        Island(
+          showing: nil, geometry: drawn, peeking: true, activities: [recording], drawnNotch: true),
+        short
+      ),
+      ("card", card, 260),
+      (
+        "toast",
+        Island(
+          showing: .init(
+            title: "已复制", detail: "https://example.com/kitty-tools", tone: .success,
+            symbol: "checkmark.circle.fill", leading: .tone), geometry: drawn, drawnNotch: true),
+        short
+      ),
+      (
+        "board",
+        Island(showing: nil, geometry: drawn, board: [], quickActions: quick, drawnNotch: true), 300
+      ),
+      ("level", level, short),
+    ]
+    for (name, island, height) in cases {
+      for dark in [false, true] {
+        try snapshot(
+          IslandMenuBarStage(dark: dark) { IslandView(island: island) },
+          size: NSSize(width: drawn.windowSize.width, height: height), dark: dark,
+          to: "\(out)/island-drawn-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
   /// 新功能标记（Shell/WhatsNew.swift，2026-11-05）：设置窗停在通用页、提醒和「功能」那一节都标着（侧栏行尾的「新」、页里那一节
   /// 标题后的「新」；浅 / 深，外加窗口是 key、选中行是强调色的那一张），主界面里「新建提醒」名字前的小圆点和底栏「设置」前的小圆点
   /// （浅 / 深）。几秒，图以 whatsnew- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/whatsNew()'。
@@ -7786,6 +7848,37 @@ extension SnapshotProbeTests {
       try snapshot(
         TranscribeTab(center: center), size: NSSize(width: 620, height: 880), dark: dark,
         to: "\(out)/transcribe-settings\(suffix).png")
+    }
+  }
+}
+
+/// 截图自检：一块壁纸 + 一条假的菜单栏（24 高，浅 / 深），刘海岛摆在上面（画出来的刘海在菜单栏正中）
+private struct IslandMenuBarStage<Content: View>: View {
+  let dark: Bool
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    let chinese = Locale.current.language.languageCode == .chinese
+    ZStack(alignment: .top) {
+      LinearGradient(
+        colors: dark
+          ? [Color(red: 0.13, green: 0.15, blue: 0.24), Color(red: 0.27, green: 0.18, blue: 0.28)]
+          : [Color(red: 0.62, green: 0.71, blue: 0.98), Color(red: 0.96, green: 0.73, blue: 0.82)],
+        startPoint: .topLeading, endPoint: .bottomTrailing)
+      HStack(spacing: 14) {
+        Text(verbatim: "Safari").fontWeight(.semibold)
+        Text(verbatim: chinese ? "文件" : "File")
+        Text(verbatim: chinese ? "编辑" : "Edit")
+        Spacer()
+        Image(systemName: "wifi")
+        Text(verbatim: "14:20")
+      }
+      .font(.system(size: 13))
+      .foregroundStyle(dark ? Color.white : Color.black)
+      .padding(.horizontal, 12)
+      .frame(height: 24)
+      .background(dark ? Color.black.opacity(0.35) : Color.white.opacity(0.7))
+      content
     }
   }
 }

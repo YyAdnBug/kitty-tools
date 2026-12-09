@@ -19,6 +19,7 @@ struct IslandTab: View {
   private let drawsAdvanced: Bool
   /// 截图自检指定有没有刘海；nil = 看这台 Mac 的屏
   private let notch: Bool?
+  @AppStorage(Prefs.islandDisplay) private var display = Island.Display.notched
   @AppStorage(Prefs.islandActionOrder) private var order = ""
   @AppStorage(Prefs.islandActionsOff) private var offText = ""
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
@@ -68,8 +69,8 @@ struct IslandTab: View {
     }
   }
 
-  /// 这台 Mac 有刘海屏（截图自检可以指定）
-  private var hasNotch: Bool { notch ?? (Island.notchScreen != nil) }
+  /// 这台 Mac 上岛有家、点得了刘海（有刘海屏，或者「显示在」选了主显示器；截图自检可以指定）
+  private var hasNotch: Bool { notch ?? (Island.findHome(display: display) != nil) }
 
   /// 没有刘海屏时页头那一句（不说「点刘海」，产品体检 A4）
   static let notchlessSummary: LocalizedStringResource = "用快捷键叫出什么，菜单栏上挂什么"
@@ -99,12 +100,24 @@ struct IslandTab: View {
     ) { _ in accessChecks += 1 }
   }
 
-  /// 外面：（没有刘海时）快捷键、点刘海、快捷动作、活动、高级…、关于这个插件
+  /// 外面：显示在、（没有刘海时）快捷键、点刘海、快捷动作、活动、高级…、关于这个插件
   private var form: some View {
     Form {
-      // 没有刘海屏（Mac mini、iMac、合盖只用外接屏）：点刘海用不了，打开它就靠这个键（没有默认键）
-      if let center, !hasNotch {
-        Section {
+      Section {
+        // 显示在哪块屏（2026-12-08 拍板 A1）：没有刘海屏的 Mac、合盖只用外接屏时，选主显示器就在菜单栏正中画一个
+        SettingRow(
+          title: "显示在",
+          info:
+            "选主显示器时，它没有刘海就在菜单栏正中画一个：挂着东西、有提示、指针停上去时才长出来。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。"
+        ) {
+          Picker("显示在", selection: $display) {
+            Text("有刘海的屏").tag(Island.Display.notched)
+            Text("主显示器").tag(Island.Display.main)
+          }
+        }
+        .settingsAnchor(.islandDisplay)
+        // 没有家（Mac mini、iMac、合盖只用外接屏，又没选主显示器）：点刘海用不了，打开它就靠这个键（没有默认键）
+        if let center, !hasNotch {
           HotKeyRow(target: .global(.island), center: center, label: HotKeyRow.pluginLabel)
         }
       }

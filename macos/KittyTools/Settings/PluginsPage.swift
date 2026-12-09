@@ -189,7 +189,7 @@ private struct PluginRow: View {
                 Text("要授权").font(.subheadline).foregroundStyle(.orange)
               }
             }
-            Text(plain: plugin.blurb(notch: Island.notchScreen != nil))
+            Text(plain: plugin.blurb(notch: Island.hasHome))
               .font(.subheadline)
               .foregroundStyle(.secondary)
               .lineLimit(1)
