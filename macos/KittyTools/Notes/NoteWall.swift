@@ -165,6 +165,21 @@ nonisolated enum NoteWall {
     return (column + row) % 2 == 0 ? -size : size
   }
 
+  /// 拖着的那张像捏着一张纸（2026-12-09 手感 F4，Style.Motion.swing 追这个角度）：横向手速每 1000 点/秒歪这么多度，最多歪这么多
+  static let swingPerSpeed = 6.0
+  static let maxSwing = 8.0
+
+  /// 按下的那一点在卡片的哪一半（纯函数）：上半截正、下半截负（-1…1）；正中附近也至少 ±0.35，按哪都看得出在手里
+  nonisolated static func lever(grabY: CGFloat, height: CGFloat) -> Double {
+    let reach = min(max(Double((height / 2 - grabY) / max(height / 2, 1)), -1), 1)
+    return reach >= 0 ? max(0.35, reach) : min(-0.35, reach)
+  }
+
+  /// 拖着的那张该歪多少度（纯函数，顺时针为正）：往右拖，按在上半截的下半截往左甩（顺时针），按在下半截的反过来
+  nonisolated static func swing(velocity: CGFloat, lever: Double) -> Double {
+    min(max(Double(velocity) / 1000 * swingPerSpeed * lever, -maxSwing), maxSwing)
+  }
+
   // MARK: 方向键
 
   enum Direction: Sendable {
