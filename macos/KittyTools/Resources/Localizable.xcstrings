@@ -6087,6 +6087,23 @@
         }
       }
     },
+    "search.dockPreview.clickStyle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide,Minimize,Animation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "隐藏,最小化,动画"
+          }
+        }
+      }
+    },
     "search.dockPreview.cmdTab" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -33273,6 +33290,16 @@
         }
       }
     },
+    "收起方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse style"
+          }
+        }
+      }
+    },
     "收起：以后不自动翻译，点开再翻" : {
       "localizations" : {
         "en" : {
@@ -36041,6 +36068,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "最小化" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize"
           }
         }
       }
@@ -39494,6 +39531,16 @@
         }
       }
     },
+    "没有动画，别的桌面上的窗口也一起收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No animation; windows on other desktops are hidden too"
+          }
+        }
+      }
+    },
     "没有匹配的 App" : {
       "localizations" : {
         "en" : {
@@ -42034,12 +42081,12 @@
         }
       }
     },
-    "点图标隐藏前台 App" : {
+    "点图标收起前台 App" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click icon to hide frontmost app"
+            "value" : "Click icon to collapse frontmost app"
           }
         }
       }
@@ -42054,12 +42101,12 @@
         }
       }
     },
-    "点已经在前台的 App 的图标就把它藏起来，再点一下回来" : {
+    "点已经在前台的 App 的图标就把它收起来，再点一下回来" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click the Dock icon of the app you’re using to hide it; click again to bring it back"
+            "value" : "Click the Dock icon of the app you’re using to put it away; click again to bring it back"
           }
         }
       }
@@ -43692,12 +43739,12 @@
         }
       }
     },
-    "看着程序坞；鼠标停在图标上才截缩略图；打开了「点图标隐藏前台 App」才看着鼠标点在哪个图标上" : {
+    "看着程序坞；鼠标停在图标上才截缩略图；打开了「点图标收起前台 App」才看着鼠标点在哪个图标上" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches the Dock; takes thumbnails only when the pointer rests on an icon. With “Click icon to hide frontmost app” on, also checks which icon you click"
+            "value" : "Watches the Dock; takes thumbnails only when the pointer rests on an icon. With “Click icon to collapse frontmost app” on, also checks which icon you click"
           }
         }
       }
@@ -44549,6 +44596,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add a shadow to window screenshots"
+          }
+        }
+      }
+    },
+    "窗口缩进程序坞，只收当前桌面上的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows shrink into the Dock; only those on the current desktop"
           }
         }
       }

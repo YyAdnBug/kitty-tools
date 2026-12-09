@@ -4,8 +4,8 @@
 //   排到最上面）；这台 Mac 上有私有接口取不到时，组下面橙字说少了什么（别的桌面上的窗口不列、切窗口可能不准）；
 // 最后「关于这个插件」（后台、同步、移除）。
 // 第一组里另有「停多久再弹出」（2026-11-06 用户要的，Prefs.dockPreviewDelay，默认 0.4 秒）和「按 ⌘Tab 时也显示」
-// （2026-11-06 拍板 C2，Prefs.dockPreviewCmdTab，默认开）、「点图标隐藏前台 App」（issue #75，Prefs.dockPreviewClickHide，默认关）；
-// 功能关着时都变灰。
+// （2026-11-06 拍板 C2，Prefs.dockPreviewCmdTab，默认开）、「点图标收起前台 App」（issue #75，Prefs.dockPreviewClickHide，默认关）
+// 和它的「收起方式」（隐藏 / 最小化，Prefs.dockPreviewClickStyle，默认隐藏；开关关着时变灰）；功能关着时都变灰。
 // 别的设置都没有：缩略图大小、列哪些窗口都是定死的（拍板 C1 C5），以后要再加。页头由 SettingsRoot 画（家族色青）。
 
 import SwiftUI
@@ -16,6 +16,7 @@ struct DockPreviewTab: View {
   @AppStorage(Prefs.dockPreviewDelay) private var delay = 400
   @AppStorage(Prefs.dockPreviewCmdTab) private var cmdTab = true
   @AppStorage(Prefs.dockPreviewClickHide) private var clickHide = false
+  @AppStorage(Prefs.dockPreviewClickStyle) private var clickStyle = DockClick.Style.hide.rawValue
   /// 取不到的私有接口（截图自检传固定的；正常是 nil = 现问）
   var missing: [String]?
 
@@ -47,11 +48,32 @@ struct DockPreviewTab: View {
         .gated(by: .dockPreview)
         .settingsAnchor(.dockPreviewCmdTab)
         Toggle(isOn: $clickHide) {
-          Text("点图标隐藏前台 App")
-          Text("点已经在前台的 App 的图标就把它藏起来，再点一下回来")
+          Text("点图标收起前台 App")
+          Text("点已经在前台的 App 的图标就把它收起来，再点一下回来")
         }
         .gated(by: .dockPreview)
         .settingsAnchor(.dockPreviewClickHide)
+        // 导入的文件写了认不出的值时显示成隐藏（同 DockClick.style）
+        Picker(
+          selection: Binding {
+            DockClick.Style(rawValue: clickStyle) ?? .hide
+          } set: {
+            clickStyle = $0.rawValue
+          }
+        ) {
+          Text("隐藏").tag(DockClick.Style.hide)
+          Text("最小化").tag(DockClick.Style.minimize)
+        } label: {
+          Text("收起方式")
+          if DockClick.Style(rawValue: clickStyle) == .minimize {
+            Text("窗口缩进程序坞，只收当前桌面上的")
+          } else {
+            Text("没有动画，别的桌面上的窗口也一起收")
+          }
+        }
+        .gated(by: .dockPreview)
+        .disabled(!clickHide)
+        .settingsAnchor(.dockPreviewClickStyle)
       } header: {
         Text("程序坞预览")
       }

@@ -1,28 +1,47 @@
-// 程序坞预览的「点图标隐藏前台 App」（issue #75，2026-12-08 用户拍板：现在做、只做隐藏）：打开后，点已经在前台、屏上有看得见
-// 的窗口的那个 App 的程序坞图标，就把它隐藏（同 ⌘H）；再点一下由程序坞自己显示回来（系统本来就这样，不用补）。
-// 设置 › 程序坞预览，默认关（Prefs.dockPreviewClickHide）。
+// 程序坞预览的「点图标收起前台 App」（issue #75，2026-12-08 用户拍板：现在做；12-09 加「最小化」）：打开后，点已经在前台、
+// 屏上有看得见的窗口的那个 App 的程序坞图标，就把它收起来，再点一下回来。设置 › 程序坞预览，默认关（Prefs.dockPreviewClickHide）；
+// 收起方式（Prefs.dockPreviewClickStyle）：
+// - 隐藏（默认，同 ⌘H）：没有动画；再点由程序坞自己显示回来，别的桌面上的窗口一起（系统本来就这样，不用补）。
+// - 最小化：当前桌面上看得见的窗口逐扇设 AXMinimized，缩进程序坞；App 照旧在前台。记下这次收了哪几扇（remembered），再点图标、
+//   这个 App 屏上没有看得见的窗口时，程序坞自己只还原一扇（AppKit 默认的 reopen），剩下的由这里还原、原来最前面那扇抬到最前。
+//   之前就最小化着的不在记录里，不还原。
 // 只听不吞：NSEvent 全局监听左键按下 / 抬起（同 DockPreview.watchClicks），不建事件拦截。吞掉点击才挡得住程序坞的激活，
-// 但会吞的拦截里收鼠标按下会拖慢全系统的点击（2026-11-30 企业微信，mac-overlay-panel §11），所以等程序坞处理完这一下再藏：
-// 程序坞在松开时激活 App（对已在前台的是空操作），松开后 settle 还在前台才藏（对标的几个是按下后 0.15 秒，按得慢的会先藏、
-// 松开时又被程序坞激活回来）。系统忙、程序坞晚处理时最坏是藏了又被激活回来，等于这次没藏。
+// 但会吞的拦截里收鼠标按下会拖慢全系统的点击（2026-11-30 企业微信，mac-overlay-panel §11），所以等程序坞处理完这一下再动手：
+// 程序坞在松开时激活 App（对已在前台的是空操作），松开后 settle 才收 / 还原（对标的几个是按下后 0.15 秒，按得慢的会先收、
+// 松开时又被程序坞激活回来）。系统忙、程序坞晚处理时最坏是收了又被激活回来，等于这次没收。
 // 「点之前」的样子在按下那一刻记：在不在前台、屏上有没有看得见的窗口（DockWindows.showsWindow，不碰辅助功能）。
-// 照系统原样的（hides / counts）：带修饰键的（⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示）、双击的第二下（第一下刚把它
-// 切过来）、按住超过 holdLimit（出菜单）或按着挪了超过 dragLimit（挪图标）、点之前不在前台、屏上没有看得见的窗口（访达只剩桌面、全最小化了、窗口在别的
-// 桌面：程序坞照旧开新窗口、还原、切过去）、当前窗口全屏、访达（隐藏访达会连桌面图标一起藏）、Kitty 自己。
+// 照系统原样的（action / counts）：带修饰键的（⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示）、双击的第二下（第一下刚把它
+// 切过来）、按住超过 holdLimit（出菜单）或按着挪了超过 dragLimit（挪图标）、点之前不在前台又没收过、屏上没有看得见的窗口又没收过
+// （访达只剩桌面、自己最小化的、窗口在别的桌面：程序坞照旧开新窗口、还原、切过去）、当前窗口全屏、Kitty 自己；隐藏时还有访达
+// （隐藏访达会连桌面图标一起藏），最小化时访达照收。
 // 点图标时悬停卡片照旧立刻收（DockPreview 自己的点击判断），这里不管。
 // 开关打开、程序坞预览起着时才挂监听；偏好变化自己看着（同 FinderKeys.apply）。
 
 import AppKit
 
 @MainActor final class DockClick {
+  /// 收起方式（Prefs.dockPreviewClickStyle 存 rawValue；认不出的按隐藏）
+  enum Style: String {
+    case hide, minimize
+  }
+
+  /// 这一下点了要做什么
+  enum Action: Equatable {
+    /// 收起（隐藏或最小化）
+    case collapse
+    /// 把上次最小化收起的那几扇还原
+    case restore
+  }
+
   /// 鼠标停着的那个程序坞图标（DockWatcher.current）
   var hovered: () -> DockWatcher.Item? = { nil }
   /// 图标指向的开着的 App
   var app: (URL?) -> NSRunningApplication? = { _ in nil }
 
-  /// 按下那一刻记下的：点的是哪个 App、在哪、什么时候（事件的时间戳）
+  /// 按下那一刻记下的：点的是哪个 App、要做什么、在哪、什么时候（事件的时间戳）
   private struct Press {
     let app: NSRunningApplication
+    let action: Action
     let location: CGPoint
     let time: TimeInterval
   }
@@ -30,13 +49,21 @@ import AppKit
   private var monitor: Any?
   private var defaultsObserver: NSObjectProtocol?
   private var pending: Task<Void, Never>?
+  /// 最小化收起的：进程 → 收了哪几扇（前后顺序，最前面的在头）。还原时用掉；关掉开关时清掉
+  /// ponytail: 不跟着 App 退出清，一个 App 一条、只几个辅助功能对象；进程退了这几个对象就失效，还原时设不上也不出错
+  private var remembered: [pid_t: [AXUIElement]] = [:]
 
-  /// 按住超过这么久算长按（程序坞要出菜单），不藏
+  /// 按住超过这么久算长按（程序坞要出菜单），不收
   nonisolated static let holdLimit: TimeInterval = 0.5
-  /// 按着挪了超过这么多点算拖（挪图标、拖出程序坞），不藏。宁可严：挪了一点、程序坞仍当成点的，最多是这次没藏
+  /// 按着挪了超过这么多点算拖（挪图标、拖出程序坞），不收。宁可严：挪了一点、程序坞仍当成点的，最多是这次没收
   nonisolated static let dragLimit: CGFloat = 4
-  /// 松开后等程序坞处理完这一下再藏（对标的几个都是 0.15 秒）
+  /// 松开后等程序坞处理完这一下再动手（对标的几个都是 0.15 秒）
   static let settle: Duration = .milliseconds(150)
+
+  static var style: Style {
+    Style(rawValue: UserDefaults.standard.string(forKey: Prefs.dockPreviewClickStyle) ?? "")
+      ?? .hide
+  }
 
   func start() {
     guard defaultsObserver == nil else { return }
@@ -69,6 +96,7 @@ import AppKit
       self.monitor = nil
       press = nil
       pending?.cancel()
+      remembered = [:]
     }
   }
 
@@ -83,13 +111,15 @@ import AppKit
       else { return }
       let pid = target.processIdentifier
       guard
-        Self.hides(
+        let action = Self.action(
           wasFrontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
           clickCount: event.clickCount, modifiers: event.modifierFlags,
-          excluded: Self.excluded(bundleID: target.bundleIdentifier, isSelf: pid == getpid()),
+          excluded: Self.excluded(
+            bundleID: target.bundleIdentifier, isSelf: pid == getpid(), style: Self.style),
+          remembered: remembered[pid] != nil,
           showsWindow: { DockWindows.showsWindow(pid: pid) })
       else { return }
-      press = Press(app: target, location: mouse, time: event.timestamp)
+      press = Press(app: target, action: action, location: mouse, time: event.timestamp)
     } else {
       guard let press else { return }
       self.press = nil
@@ -98,29 +128,47 @@ import AppKit
           held: event.timestamp - press.time,
           moved: hypot(mouse.x - press.location.x, mouse.y - press.location.y))
       else { return }
-      let target = press.app
       pending = Task { [weak self] in
         try? await Task.sleep(for: Self.settle)
-        guard !Task.isCancelled, self != nil,
-          NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier,
-          !target.isHidden, !DockWindows.isFullScreen(target)
-        else { return }
-        DockWindows.hide(target)
+        guard !Task.isCancelled, let self else { return }
+        self.perform(press.action, on: press.app)
       }
+    }
+  }
+
+  private func perform(_ action: Action, on target: NSRunningApplication) {
+    let pid = target.processIdentifier
+    switch action {
+    case .collapse:
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid, !target.isHidden,
+        !DockWindows.isFullScreen(target)
+      else { return }
+      switch Self.style {
+      case .hide:
+        DockWindows.hide(target)
+      case .minimize:
+        let windows = DockWindows.minimizeVisible(target)
+        remembered[pid] = windows.isEmpty ? nil : windows
+      }
+    case .restore:
+      // 程序坞已经还原了一扇（或者把隐藏的 App 显示回来）：剩下的这里还原
+      DockWindows.restore(remembered.removeValue(forKey: pid) ?? [])
     }
   }
 
   // MARK: 纯函数（DockPreviewTests）
 
-  /// 按下这一下要不要准备藏：点之前就在前台、单击、不带修饰键、不是访达 / Kitty 自己、屏上有看得见的窗口。
-  /// 窗口最后问（要查一次窗口服务器），前面的不成就不查
-  nonisolated static func hides(
+  /// 按下这一下要做什么（nil = 照系统原样）：单击、不带修饰键、不是排除的 App；屏上有看得见的窗口、点之前就在前台 → 收起；
+  /// 屏上没有看得见的窗口、上次是这里最小化收起的 → 还原。窗口最后问（要查一次窗口服务器），前面的不成就不查
+  nonisolated static func action(
     wasFrontmost: Bool, clickCount: Int, modifiers: NSEvent.ModifierFlags, excluded: Bool,
-    showsWindow: () -> Bool
-  ) -> Bool {
-    wasFrontmost && clickCount == 1
-      && modifiers.intersection([.command, .option, .control, .shift]).isEmpty && !excluded
-      && showsWindow()
+    remembered: Bool, showsWindow: () -> Bool
+  ) -> Action? {
+    guard clickCount == 1, modifiers.intersection([.command, .option, .control, .shift]).isEmpty,
+      !excluded, wasFrontmost || remembered
+    else { return nil }
+    if showsWindow() { return wasFrontmost ? .collapse : nil }
+    return remembered ? .restore : nil
   }
 
   /// 松开这一下算不算点：没按太久（长按是出菜单）、按着没挪（挪了是拖图标）
@@ -135,8 +183,8 @@ import AppKit
     frame.insetBy(dx: -frame.width, dy: -frame.height).contains(mouse)
   }
 
-  /// 不藏的 App：访达（隐藏它会连桌面图标一起藏）、Kitty 自己
-  nonisolated static func excluded(bundleID: String?, isSelf: Bool) -> Bool {
-    isSelf || bundleID == "com.apple.finder"
+  /// 不收的 App：Kitty 自己；隐藏时还有访达（隐藏它会连桌面图标一起藏），最小化时访达照收
+  nonisolated static func excluded(bundleID: String?, isSelf: Bool, style: Style) -> Bool {
+    isSelf || (style == .hide && bundleID == "com.apple.finder")
   }
 }

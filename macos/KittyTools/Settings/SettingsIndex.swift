@@ -179,6 +179,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case dockPreviewDelay = "dockPreview.delay"
   case dockPreviewCmdTab = "dockPreview.cmdTab"
   case dockPreviewClickHide = "dockPreview.clickHide"
+  case dockPreviewClickStyle = "dockPreview.clickStyle"
   // 访达右键：一组登记一项（每一项的开关是 FinderMenuItem 排出来的）
   case finderMenu = "finderMenu.menu"
   case finderNewFile = "finderMenu.newFile"
@@ -1033,9 +1034,14 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.dockPreviewCmdTab])
     case .dockPreviewClickHide:
       Self.row(
-        .dockPreview, "点图标隐藏前台 App",
+        .dockPreview, "点图标收起前台 App",
         LocalizedStringResource("search.dockPreview.clickHide", defaultValue: "隐藏,收起,最小化,任务栏"),
         keys: [Prefs.dockPreviewClickHide])
+    case .dockPreviewClickStyle:
+      Self.row(
+        .dockPreview, "收起方式",
+        LocalizedStringResource("search.dockPreview.clickStyle", defaultValue: "隐藏,最小化,动画"),
+        keys: [Prefs.dockPreviewClickStyle])
     case .finderMenu:
       Self.row(
         .finderMenu, "访达右键",

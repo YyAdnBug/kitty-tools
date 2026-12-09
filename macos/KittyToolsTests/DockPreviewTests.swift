@@ -1,6 +1,6 @@
 // 程序坞预览（第九族）的纯函数：两张窗口表怎么并、编号怎么配、坐标换算、缩略图尺寸、全透明判断、缩略图缓存（新鲜的不再截）、
 // 「当 key」事件的字节；关掉功能时面板放掉（只建不显示）；停多久再弹出（2026-11-06）的档位和设置页的写法；
-// 点图标隐藏前台 App（issue #75）哪一下藏、哪一下照系统原样。
+// 点图标收起前台 App（issue #75）哪一下收、哪一下还原、哪一下照系统原样。
 
 import AppKit
 import ApplicationServices
@@ -530,40 +530,47 @@ struct DockPreviewTests {
     #expect(DockPreviewLayout.Edge(orientation: nil) == .bottom)
   }
 
-  // MARK: 点图标隐藏前台 App（issue #75，DockClick）
+  // MARK: 点图标收起前台 App（issue #75，DockClick）
 
-  @Test func clickHidesOnlyAPlainClickOnTheFrontAppWithWindows() {
-    func hides(
+  @Test func clickCollapsesThenRestoresOnlyWhatItCollapsed() {
+    func action(
       front: Bool = true, count: Int = 1, modifiers: NSEvent.ModifierFlags = [],
-      excluded: Bool = false, windows: Bool = true
-    ) -> Bool {
-      DockClick.hides(
+      excluded: Bool = false, remembered: Bool = false, windows: Bool = true
+    ) -> DockClick.Action? {
+      DockClick.action(
         wasFrontmost: front, clickCount: count, modifiers: modifiers, excluded: excluded,
-        showsWindow: { windows })
+        remembered: remembered, showsWindow: { windows })
     }
-    #expect(hides())
+    #expect(action() == .collapse)
     // 点之前不在前台 = 切过去（程序坞照旧）；双击的第二下：第一下刚把它切过来
-    #expect(!hides(front: false))
-    #expect(!hides(count: 2))
+    #expect(action(front: false) == nil)
+    #expect(action(count: 2) == nil)
     // ⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示：都照系统；大写锁定不算修饰键
-    #expect(!hides(modifiers: .option))
-    #expect(!hides(modifiers: .command))
-    #expect(!hides(modifiers: [.control]))
-    #expect(!hides(modifiers: [.shift]))
-    #expect(hides(modifiers: .capsLock))
-    // 屏上没有看得见的窗口（全最小化了、窗口在别的桌面、只剩桌面）：程序坞照旧还原 / 切过去 / 开新窗口
-    #expect(!hides(windows: false))
-    #expect(!hides(excluded: true))
+    #expect(action(modifiers: .option) == nil)
+    #expect(action(modifiers: .command) == nil)
+    #expect(action(modifiers: [.control]) == nil)
+    #expect(action(modifiers: [.shift]) == nil)
+    #expect(action(modifiers: .capsLock) == .collapse)
+    // 屏上没有看得见的窗口、不是这里收的（全最小化了、窗口在别的桌面、只剩桌面）：程序坞照旧还原 / 切过去 / 开新窗口
+    #expect(action(windows: false) == nil)
+    #expect(action(excluded: true) == nil)
+    // 最小化收起过的：屏上没窗口时再点（在不在前台都行）是还原；又有窗口了、在前台时照常收（换一份记录），在后台时照系统
+    #expect(action(remembered: true, windows: false) == .restore)
+    #expect(action(front: false, remembered: true, windows: false) == .restore)
+    #expect(action(remembered: true) == .collapse)
+    #expect(action(front: false, remembered: true) == nil)
+    #expect(action(count: 2, remembered: true, windows: false) == nil)
     // 前面的不成就不去查窗口（要问一次窗口服务器）
     var asked = false
-    _ = DockClick.hides(
-      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false,
+    _ = DockClick.action(
+      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false, remembered: false,
       showsWindow: {
         asked = true
         return true
       })
     #expect(!asked)
     #expect(Prefs.defaults[Prefs.dockPreviewClickHide] as? Bool == false)
+    #expect(Prefs.defaults[Prefs.dockPreviewClickStyle] as? String == DockClick.Style.hide.rawValue)
   }
 
   @Test func clickCountsOnlyAQuickReleaseOnTheIcon() {
@@ -578,10 +585,11 @@ struct DockPreviewTests {
     #expect(DockClick.onIcon(CGPoint(x: 50, y: 30), frame: icon))
     #expect(!DockClick.onIcon(CGPoint(x: 130, y: 200), frame: icon))
     #expect(!DockClick.onIcon(CGPoint(x: 400, y: 30), frame: icon))
-    // 访达（隐藏会连桌面图标一起藏）、Kitty 自己不藏
-    #expect(DockClick.excluded(bundleID: "com.apple.finder", isSelf: false))
-    #expect(DockClick.excluded(bundleID: "com.example", isSelf: true))
-    #expect(!DockClick.excluded(bundleID: "com.apple.Safari", isSelf: false))
+    // Kitty 自己不收；访达隐藏时不收（会连桌面图标一起藏），最小化时照收
+    #expect(DockClick.excluded(bundleID: "com.apple.finder", isSelf: false, style: .hide))
+    #expect(!DockClick.excluded(bundleID: "com.apple.finder", isSelf: false, style: .minimize))
+    #expect(DockClick.excluded(bundleID: "com.example", isSelf: true, style: .minimize))
+    #expect(!DockClick.excluded(bundleID: "com.apple.Safari", isSelf: false, style: .hide))
   }
 
   @Test func onScreenListCountsOnlyNormalWindows() {

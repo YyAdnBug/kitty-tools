@@ -5,7 +5,8 @@
 // 窗口编号靠私有的 _AXUIElementGetWindow；接口不在时按「标题 + 位置大小」去窗口服务器的表里配，配不上唯一一扇的不列。
 // 切：最小化的先还原、隐藏的 App 先显示，再按编号拿到最前（WindowServer.bringToFront，不成就 activate），最后让它当主窗口、抬到前面。
 // 关：按那扇窗口的关闭钮（别的桌面上的拿不到辅助功能对象，关不了，界面不给 ✕，拍板 C4）。
-// 点图标隐藏（issue #75，DockClick）：此刻在屏上有没有普通窗口（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App。
+// 点图标收起（issue #75，DockClick）：此刻在屏上有没有普通窗口（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
+// 最小化当前桌面上看得见的那几扇和还原它们。
 // 读别的 App 的辅助功能：每个对象读之前先设 0.3 秒超时（卡住的 App 默认要等 6 秒；DockWatcher.value 里统一设），在主线程读。
 // ponytail: 在主线程列，实测中位约 20 ms、最长约 50 ms（PLAN §10）；碰上卡住的 App 每个属性最多等 0.3 秒，几扇窗口就是一两秒——
 // 真碰到了再改成第一次超时（.cannotComplete）就不往下读，或者整个挪出主线程（要先把 AXUIElement 的读法收进 @concurrent 的一类）。
@@ -129,7 +130,7 @@ struct DockWindow: Identifiable, Equatable {
     return AXUIElementPerformAction(press, kAXPressAction as CFString) == .success
   }
 
-  // MARK: 点图标隐藏（issue #75，DockClick）
+  // MARK: 点图标收起（issue #75，DockClick）
 
   /// 这个 App 此刻在屏上有没有看得见的普通窗口：窗口服务器的在屏列表（隐藏的、最小化的、别的桌面上的都不在里面），
   /// 不碰辅助功能、不问在哪个桌面
@@ -151,6 +152,31 @@ struct DockWindow: Identifiable, Equatable {
     {
       app.hide()
     }
+  }
+
+  /// 最小化 App 在当前桌面上看得见的普通窗口（标准窗口、对话框，不太小、还没最小化的），交回最小化成功的那几扇
+  /// （辅助功能 kAXWindows 的顺序 = 前后顺序，最前面的在头）
+  static func minimizeVisible(_ app: NSRunningApplication) -> [AXUIElement] {
+    let element = AXUIElementCreateApplication(app.processIdentifier)
+    let windows = DockWatcher.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    let normal: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
+    return windows.filter { window in
+      guard normal.contains(DockWatcher.value(window, kAXSubroleAttribute) as? String ?? ""),
+        DockWatcher.value(window, kAXMinimizedAttribute) as? Bool != true,
+        isBigEnough(DockWatcher.size(window, kAXSizeAttribute) ?? .zero)
+      else { return false }
+      return AXUIElementSetAttributeValue(
+        window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
+    }
+  }
+
+  /// 还原这几扇里还最小化着的（从后往前），再把最前面那扇抬到最前
+  static func restore(_ windows: [AXUIElement]) {
+    for window in windows.reversed()
+    where DockWatcher.value(window, kAXMinimizedAttribute) as? Bool == true {
+      AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    }
+    if let first = windows.first { AXUIElementPerformAction(first, kAXRaiseAction as CFString) }
   }
 
   /// App 当前那扇窗口是不是全屏（辅助功能的 AXFullScreen；读不到当不是）
