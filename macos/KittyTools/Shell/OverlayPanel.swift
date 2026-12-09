@@ -30,6 +30,12 @@ final class OverlayPanel: NSPanel {
   /// 面板开着时用户点回了自家别的窗口就改记它；别的 App 被激活了就清掉。粘贴时直接落进它里面（R12）
   private(set) weak var pasteTargetWindow: NSWindow?
   private var isWatchingPasteTarget = false
+  /// 别的 App 被激活时清掉的那个粘贴目标和清掉它的那个 App：拿回键盘时抢走它的正是这个 App（慢 App 启动那一下），
+  /// 就放回去（LaunchSteal.onReclaim）；你点进别的 App 清掉的不放回
+  private weak var droppedPasteTarget: NSWindow?
+  private var droppedBy: pid_t?
+  /// 这一次拿键盘呼出：呼出前点开的慢 App 启动完抢走键盘时拿回来（Shell/LaunchSteal.swift）；收起就放掉
+  private var launchSteal: LaunchSteal?
   /// ⌘ 组合键先给它处理，返回 true 表示已处理
   var keyEquivalentHandler: ((NSEvent) -> Bool)?
   private let autoHide: AutoHide
@@ -209,7 +215,20 @@ final class OverlayPanel: NSPanel {
   /// 别的 App 被激活（用户点了别的 App）：清掉——固定着的剪贴板面板开着、点进文本编辑再回来粘贴，要粘进文本编辑
   @objc private func anotherAppActivated(_ note: Notification) {
     let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-    if app?.bundleIdentifier != Bundle.main.bundleIdentifier { pasteTargetWindow = nil }
+    guard app?.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+    if pasteTargetWindow != nil {
+      droppedPasteTarget = pasteTargetWindow
+      droppedBy = app?.processIdentifier
+    }
+    pasteTargetWindow = nil
+  }
+
+  /// 这一次呼出结束（hide / dismiss）：慢 App 抢键盘那件事不再管，清掉的粘贴目标也作废
+  private func endSession() {
+    launchSteal?.end()
+    launchSteal = nil
+    droppedPasteTarget = nil
+    droppedBy = nil
   }
 
   /// 面板收起：不再盯，记着的窗口也作废（下次呼出重新记）
@@ -255,6 +274,18 @@ final class OverlayPanel: NSPanel {
       if !keepsPlace { placeForShow() }
       animationBehavior = .none
       alphaValue = fades ? 0 : 1
+    }
+    // 新出现就是新的一次呼出；不拿键盘的（复制即译）没有键盘可丢
+    if appearing { endSession() }
+    if makingKey, let launchSteal {
+      launchSteal.summoned()  // 开着时再按快捷键拿回键盘：这一下也是自己的
+    } else if makingKey {
+      let steal = LaunchSteal()
+      steal.onReclaim = { [weak self] thief in
+        guard let self, self.pasteTargetWindow == nil, self.droppedBy == thief else { return }
+        self.pasteTargetWindow = self.droppedPasteTarget
+      }
+      launchSteal = steal
     }
     orderFrontRegardless()
     if makingKey {
@@ -353,6 +384,7 @@ final class OverlayPanel: NSPanel {
     alphaValue = 1
     removeMouseMonitors()
     stopWatchingPasteTarget()
+    endSession()
     onHide?()
   }
 
@@ -379,6 +411,7 @@ final class OverlayPanel: NSPanel {
     alphaValue = 1
     removeMouseMonitors()
     stopWatchingPasteTarget()
+    endSession()
     onHide?()
     // onHide 可能已经把 key 还给了别的浮层（翻译浮窗 → 剪贴板面板：记着的就是它），系统也可能已经还了，不重复
     if let returnTo, NSApp.keyWindow !== returnTo { returnTo.makeKey() }
@@ -633,12 +666,16 @@ final class OverlayPanel: NSPanel {
 
   override func resignKey() {
     super.resignKey()
+    guard isVisible else { return }
     // key 让给自己的 sheet（确认框等）、让给截图遮罩时不算失焦
-    if autoHide == .resignKey, isVisible, attachedSheet == nil, !isPinned(),
-      !Self.isSelectingRegion(in: NSApp.windows)
-    {
-      dismiss(byKeyboard: false)
+    let loseFocus = { [weak self] in
+      guard let self, self.autoHide == .resignKey, self.isVisible, !self.isKeyWindow,
+        self.attachedSheet == nil, !self.isPinned(), !Self.isSelectingRegion(in: NSApp.windows)
+      else { return }
+      self.dismiss(byKeyboard: false)
     }
+    // 拿键盘呼出的：先看是不是呼出前点开的慢 App 启动完抢走的（是就拿回来，不算失焦；50 ms 后才知道）
+    if let launchSteal { launchSteal.keyLost(by: self, otherwise: loseFocus) } else { loseFocus() }
   }
 
   /// 截图框选中（有看得见的遮罩）：遮罩当 key、点遮罩都不算失焦 / 点外。用户 2026-09-26：截图时本 App 开着的窗口
