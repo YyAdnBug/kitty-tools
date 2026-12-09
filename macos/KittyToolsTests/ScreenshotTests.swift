@@ -537,6 +537,34 @@ struct ScreenshotTests {
     #expect(stale == [old])
   }
 
+  /// 角落缩略图横扫（手感 F2）：往右 1:1、往左越拉越沉不超过 50；手速按最近 80 ms 算、停住再松手是 0；
+  /// 拖过 50 点、或过 16 点且手速到 500 点/秒算甩走，轻轻一碰不算
+  @Test func shelfSwipe() {
+    #expect(ShelfMover.followed(30) == 30)
+    #expect(ShelfMover.followed(0) == 0)
+    let pulled = ShelfMover.followed(-100)
+    #expect(pulled < -20 && pulled > -30)
+    #expect(ShelfMover.followed(-10_000) > -ShelfMover.leftReach)
+    // 弹回半路接着扫：反过来算回手指的距离
+    for swipe: CGFloat in [-80, -20, 0, 35] {
+      #expect(abs(ShelfMover.unfollowed(ShelfMover.followed(swipe)) - swipe) < 0.001)
+    }
+
+    typealias Sample = ShelfMover.Sample
+    let moving = [Sample(time: 1.00, distance: 10), Sample(time: 1.04, distance: 30)]
+    #expect(abs(ShelfMover.velocity(of: moving, at: 1.04) - 500) < 0.01)
+    // 停了 0.1 s 再松手：这 80 ms 里只有松手那一下
+    let held = moving + [Sample(time: 1.14, distance: 30)]
+    #expect(ShelfMover.velocity(of: held, at: 1.14) == 0)
+    #expect(ShelfMover.velocity(of: [], at: 1) == 0)
+
+    #expect(ShelfMover.flings(51, velocity: 0))
+    #expect(ShelfMover.flings(20, velocity: 600))
+    #expect(!ShelfMover.flings(20, velocity: 300))
+    #expect(!ShelfMover.flings(10, velocity: 2000))
+    #expect(!ShelfMover.flings(-60, velocity: 0))
+  }
+
   /// 存出去的文件（产品体检 C6）：默认原样给回那份 PNG；1 倍长宽按倍率缩、DPI 写 72；JPG 是 JPEG、透明处铺白、DPI 照倍率；
   /// 文件名换扩展名；两项默认关；读偏好用临时偏好域
   @Test func outputFormat() throws {
