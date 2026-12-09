@@ -1,7 +1,8 @@
 // 便签正文里点任务方框时那一下（2026-12-09 手感第二轮 G3，长相在 mac-whisker/notes.md「任务」）：新状态的方框从 0.85 倍
 // 弹回原大（pop），变成「完成」时对勾从左往右画出来（0.2 s）。只动方框——删除线、变淡照旧当场换。
 // 做法：在方框的位置盖一小块视图、只播一次；这期间布局管理器不画底下那个真方框（NoteLayoutManager.poppingBox），
-// 播完拆掉、真方框画回来。正文一改动（打字、撤销、外面换了正文）当场拆掉（NoteTextView.didChangeText）。
+// 播完拆掉、真方框画回来。正文一改动（打字、撤销：NoteTextView.didChangeText；换了一条、同步或外面换了正文：replaceAll）
+// 当场拆掉。
 // 减弱动态效果时不弹不画。方框按当时的外观画成一张小位图（动态色在这一刻取），换深浅色时它早播完了
 
 import AppKit
@@ -39,10 +40,11 @@ final class NoteTaskPop: NSView {
     }
     layer?.addSublayer(box)
     guard done else { return }
-    // 对勾同 NoteTaskBox.draw 里那三个点（方框里的比例），换成图层坐标（y 朝上）
+    // 对勾同 NoteTaskBox.draw 里那三个点（方框里的比例，y 朝下）：这块视图是翻转的、layer-backed，AppKit 给它的图层
+    // 设了 geometryFlipped，子图层的坐标也是 y 朝下（评审时用独立小程序实测过；当成 y 朝上会把对勾画倒）
     let rect = local.rect
     func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-      CGPoint(x: rect.minX + rect.width * x, y: bounds.height - (rect.minY + rect.height * y))
+      CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
     }
     let path = CGMutablePath()
     path.move(to: point(0.27, 0.52))

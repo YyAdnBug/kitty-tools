@@ -205,4 +205,51 @@ struct NoteTaskBoxTests {
       #expect(card.bodyHeight == drawn, "\(body.prefix(12))")
     }
   }
+
+  /// 点方框那一下（手感 G3）：弹出来的那一小块里，完成的对勾尖朝下（中间那个拐点比右边的末端低）。这块视图是翻转的、
+  /// layer-backed，子图层也是 y 朝下；当成 y 朝上会画成倒过来的「^」（评审抓到的）。放进翻转的父视图、摆在屏外，
+  /// 按图层树画出来（render(in:)，输出的第 0 行是上面）找蓝色的对勾
+  @MainActor @Test func poppedCheckPointsDown() throws {
+    let geometry = NoteTaskBox.Geometry(
+      rect: CGRect(x: 20, y: 20, width: 40, height: 40), corner: 8, stroke: 3, mark: 4)
+    let pop = NoteTaskPop(
+      state: .done, geometry: geometry, color: .red, mark: .blue,
+      appearance: try #require(NSAppearance(named: .aqua)), scale: 1)
+    let parent = FlippedView(frame: CGRect(x: 0, y: 0, width: 80, height: 80))
+    parent.wantsLayer = true
+    parent.addSubview(pop)
+    let window = NSWindow(
+      contentRect: CGRect(x: -40000, y: -40000, width: 80, height: 80), styleMask: [.borderless],
+      backing: .buffered, defer: false)
+    try #require(!NSScreen.screens.contains { $0.frame.intersects(window.frame) })
+    window.contentView = parent
+    CATransaction.flush()
+    let side = 80
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try #require(
+      CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+        space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.translateBy(x: 0, y: CGFloat(side))
+    context.scaleBy(x: 1, y: -1)
+    try #require(parent.layer).render(in: context)
+    let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+    /// 这一列里蓝色（对勾）的行
+    func blueRows(at column: Int) -> [Int] {
+      (0..<side).filter { row in
+        let index = (row * side + column) * 4
+        return pixels[index + 2] > 150 && pixels[index] < 120
+      }
+    }
+    // 拐点在方框的 (0.43, 0.68)、右端在 (0.74, 0.35)：拐点那一列的蓝在下面（行号大）
+    let vertex = try #require(blueRows(at: 37).max())
+    let tip = try #require(blueRows(at: 48).min())
+    #expect(vertex > tip, "拐点 \(vertex) 应在右端 \(tip) 下面")
+    #expect(abs(Double(vertex) - (20 + 40 * 0.68)) < 5)
+  }
+}
+
+/// 翻转的父视图（同正文视图 NSTextView：y 朝下）
+private final class FlippedView: NSView {
+  override var isFlipped: Bool { true }
 }

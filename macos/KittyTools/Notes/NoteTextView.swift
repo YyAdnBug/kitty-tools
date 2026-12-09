@@ -249,6 +249,8 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
   private func replaceAll(with text: String) {
     // 正在裁的那张图可能已经不在了（别处改了这条、换了一条）：收起裁切层
     endImageCrop(nil)
+    // 正在弹的方框（手感 G3）同理：换了正文它就不在那儿了（setAttributedString 不走 didChangeText）
+    endTaskPop()
     // 欠着的「标出搜索命中」是上一份正文的
     pendingReveal = nil
     reported = text

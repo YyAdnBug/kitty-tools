@@ -637,6 +637,15 @@ private final class PinView: NSView {
     case .opacity(let delta): changeOpacity(by: delta)
     case .none: break
     }
+    let ended: NSEvent.Phase = [.ended, .cancelled]
+    if !event.phase.isDisjoint(with: ended) || !event.momentumPhase.isDisjoint(with: ended) {
+      settleZoomDetent()
+    }
+  }
+
+  /// 一次手势结束时还卡在 100%：多推的那一截清零（还卡着，往哪边都要再推满 6%），不带到下一次手势
+  private func settleZoomDetent() {
+    if zoomHeld != nil { zoomHeld = 0 }
   }
 
   /// 发送设备 → 是不是妙控鼠标（同 ScrollTap：没公开的字段 87 + IOKit，同一台只查一次；重连换编号，多一条）
@@ -653,6 +662,7 @@ private final class PinView: NSView {
 
   override func magnify(with event: NSEvent) {
     zoom(by: 1 + event.magnification, detents: true)
+    if !event.phase.isDisjoint(with: [.ended, .cancelled]) { settleZoomDetent() }
   }
 
   /// 按着 ⌘ 滚动调透明度：同滑块的 10–100%，中央 HUD 显示「透明度 N%」（没有增量的——手指刚搭上、松开、横着滑——不闪）。
