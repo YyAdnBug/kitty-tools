@@ -435,6 +435,18 @@ import UniformTypeIdentifiers
     // 默认关的打开、放第一层：排在按类型的后面、照菜单里的顺序
     let erase = FinderMenuItem.layout(.archive, apps: 0) { $0 == .erase ? .top : defaults($0) }
     #expect(items(erase.top) == [.extract, .copyPath, .transfer, .erase])
+    // 出不出、不出时写什么：和预览一个口径
+    #expect(FinderMenuItem.extract.absence(in: .archive) == nil)
+    #expect(FinderMenuItem.compress.absence(in: .archive) != nil)
+    #expect(FinderMenuItem.copyText.absence(in: .file) != nil)
+    #expect(FinderMenuItem.cut.absence(in: .blank) != nil)
+    #expect(FinderMenuItem.openWith.absence(in: .blank) == nil)
+    for target in FinderMenuItem.Target.allCases {
+      let shown = Set(items(FinderMenuItem.layout(target, apps: 1) { _ in .top }.top))
+      for item in FinderMenuItem.allCases {
+        #expect(shown.contains(item) == item.appears(in: target), "\(item) \(target)")
+      }
+    }
     // 隐藏两项（隐藏、隐藏扩展名）
     let hide = FinderMenuItem.layout(.file, apps: 0) { $0 == .hide ? .group : .off }
     #expect(hide.group.map(\.id) == ["Hide.0", "Hide.1"])

@@ -6574,6 +6574,17 @@ struct SnapshotProbeTests {
           to: "\(out)/finder-preview-\(target)\(dark ? "-dark" : "").png")
       }
     }
+    // 切到图片、空白处时下面每一行跟着变灰（这种右键里没有的）
+    for target in [FinderMenuItem.Target.image, .blank] {
+      try snapshot(
+        FinderMenuTab(
+          extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
+          defaults: prefs, startTarget: target
+        )
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 2400), dark: false,
+        to: "\(out)/finder-settings-\(target).png")
+    }
     for item in FinderMenuItem.allCases { prefs.set(false, forKey: item.topKey) }
     try snapshot(
       FinderMenuTab(
