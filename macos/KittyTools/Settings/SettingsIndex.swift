@@ -254,6 +254,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandFocusQuiet = "island.focusQuiet"
   case islandActions = "island.actions"
   case islandShowsHistory = "island.showsHistory"
+  case islandDisplay = "island.display"
   case islandNotchClicks = "island.notchClicks"
   case islandHoverExpands = "island.hoverExpands"
   case islandHoverDelay = "island.hoverDelay"
@@ -1389,6 +1390,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "列出最近的提示",
         LocalizedStringResource("search.island.showsHistory", defaultValue: "通知"),
         keys: [Prefs.islandShowsHistory])
+    case .islandDisplay:
+      Self.row(
+        .island, "显示在",
+        LocalizedStringResource(
+          "search.island.display", defaultValue: "主显示器,外接显示器,显示器,没有刘海,假刘海"),
+        keys: [Prefs.islandDisplay])
     case .islandNotchClicks:
       Self.row(
         .island, "点刘海打开",

@@ -38,7 +38,7 @@ struct PluginIntroPage: View {
   private var actions: [HotKeyAction] { HotKeyAction.allCases.filter { $0.feature == plugin } }
 
   var body: some View {
-    let notch = notch ?? (Island.notchScreen != nil)
+    let notch = notch ?? Island.hasHome
     VStack(spacing: 0) {
       DetailHeader(title: plugin.page.titleResource, status: plugin.blurb(notch: notch)) {
         KindTile(symbol: plugin.page.symbol, color: plugin.page.color, size: 40)

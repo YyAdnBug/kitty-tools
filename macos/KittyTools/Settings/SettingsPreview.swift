@@ -314,10 +314,16 @@ struct PreviewStage: View {
     }
   }
 
-  /// 照真的岛：这台 Mac 有刘海的屏就演那块屏的刘海形体，没有就演浮着的胶囊（截图自检用 notch 指定）
+  /// 照真的岛：这台 Mac 上岛有家（有刘海的屏，或者「显示在」选了主显示器）就演家里的形体，没有就演浮着的胶囊
+  /// （截图自检用 notch 指定）
   private var geometry: Island.Geometry {
     if let notch { return notch ? .notch(width: 200, height: 32) : .capsule(menuBar: 24) }
-    return Island.notchScreen.map(Island.geometry(of:)) ?? .capsule(menuBar: 24)
+    return Island.findHome(display: .current)?.geometry ?? .capsule(menuBar: 24)
+  }
+
+  /// 家里的刘海是画出来的（主显示器没有硬件刘海）
+  private var drawn: Bool {
+    notch == nil && Island.findHome(display: .current)?.drawn == true
   }
 
   /// 新建一座摆出来的岛，摆到这一步
@@ -329,13 +335,14 @@ struct PreviewStage: View {
         showing: nil, geometry: geometry, board: Self.records,
         quickActions: HotKeyAction.islandShortcuts.prefix(5).map {
           Island.Action($0.titleResource, symbol: $0.symbol) {}
-        })
+        }, drawnNotch: drawn)
       island.isOpen = false
       island.isBoardOpen = false
     case .hoverExpand:
-      island = Island(showing: nil, geometry: geometry, activities: [Self.awake])
+      island = Island(
+        showing: nil, geometry: geometry, activities: [Self.awake], drawnNotch: drawn)
     default:
-      island = Island(showing: nil, geometry: geometry)
+      island = Island(showing: nil, geometry: geometry, drawnNotch: drawn)
       island.levelAccent = levelAccent
       island.levelPercent = levelPercent
     }

@@ -119,7 +119,8 @@ import SwiftUI
   var isSuppressed: () -> Bool = { false }
   /// 收起了（AppDelegate 拿它排空闲回收）
   var onHide: () -> Void = {}
-  /// 这块屏上刘海那一块（中间给刘海岛让位，拍板 C2）；单测和截图自检注入
+  /// 这块屏上刘海那一块（中间给刘海岛让位，拍板 C2；刘海岛显示在主显示器时画出来的那个也算，AppDelegate 给
+  /// `Island.notchZone(on:)`）；单测和截图自检注入
   var notch: (NSScreen) -> CGRect? = { Island.notchRect(of: $0) }
   /// 一条历史的那几样操作（AppDelegate 给，和截图历史窗口共用一份）
   var actions = ShotActions()

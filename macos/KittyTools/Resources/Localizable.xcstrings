@@ -7061,6 +7061,23 @@
         }
       }
     },
+    "search.island.display" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main Display,External Display,Display,No Notch,Simulated Notch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "主显示器,外接显示器,显示器,没有刘海,假刘海"
+          }
+        }
+      }
+    },
     "search.island.eventAlert" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -36105,6 +36122,16 @@
         }
       }
     },
+    "显示在" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show on"
+          }
+        }
+      }
+    },
     "显示已拒绝的日程" : {
       "localizations" : {
         "en" : {
@@ -37171,6 +37198,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A note’s text is over %lld MB, so notes weren’t included in the automatic backup"
+          }
+        }
+      }
+    },
+    "有刘海的屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notched Display"
           }
         }
       }
@@ -52930,6 +52967,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select a keyboard and add a mapping rule"
+          }
+        }
+      }
+    },
+    "选主显示器时，它没有刘海就在菜单栏正中画一个：挂着东西、有提示、指针停上去时才长出来。它全屏、菜单栏自动隐藏时，挂着的东西回到菜单栏右边。提示照旧出在指针所在的屏上。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With Main Display, a notch is drawn in the middle of its menu bar if it has none. It only grows out when Activities are showing, a notice comes in, or the pointer rests there. When that display is in full screen or its menu bar hides itself, Activities move back to the right side of the menu bar. Notices still appear on the display with the pointer."
           }
         }
       }

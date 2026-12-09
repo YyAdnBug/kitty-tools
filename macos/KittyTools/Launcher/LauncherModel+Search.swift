@@ -1107,7 +1107,7 @@ extension LauncherModel {
           kind: .prompt, target: pluginPrefix + plugin.rawValue,
           title: String(localized: "添加「\(plugin.page.title)」插件"),
           // 没有刘海屏时刘海岛换一套不说「点刘海」的（产品体检 A4）
-          subtitle: String(localized: plugin.blurb(notch: Island.notchScreen != nil)))
+          subtitle: String(localized: plugin.blurb(notch: Island.hasHome)))
       }
   }
   /// 下拉参数的一个选项那一行（第三轮 C1）：目标是「前缀 脚本路径⏎第几个参数⏎第几个选项」

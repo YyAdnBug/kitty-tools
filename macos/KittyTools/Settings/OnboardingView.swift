@@ -333,7 +333,7 @@ private struct FeatureChoice: View {
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
           Text(feature.title).fontWeight(.medium)
-          Text(plain: feature.blurb(notch: Island.notchScreen != nil))
+          Text(plain: feature.blurb(notch: Island.hasHome))
             .font(.subheadline).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
