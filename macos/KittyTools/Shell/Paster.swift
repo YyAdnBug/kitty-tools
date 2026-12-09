@@ -9,6 +9,21 @@
 
 import AppKit
 import Carbon.HIToolbox
+import Synchronization
+
+/// 本 App 自己发出去的按下最后一次是什么时候（开机以来的秒数）：粘贴的 ⌘V、片段展开的 ⌫、划词的 ⌘C、访达的 ⌘C / ⌘V、
+/// 触控板手势发的键、快进快退的 ← / →。系统的「上一次按下」（CGEventSource.secondsSinceLastEventType）把它们也算进去，
+/// 触控板手势认「正在打字」时要分出来（第七轮体检 E9 评审：快进快退连着划、角落连点第二下被当成打字吞掉）。哪个线程都能记、能读
+nonisolated enum OwnKeys {
+  private static let last = Mutex(-Double.infinity)
+
+  /// 发键之前调（发键是同步的，系统给事件打的时刻和这一刻差不了几毫秒）
+  static func sent(at time: Double = ProcessInfo.processInfo.systemUptime) {
+    last.withLock { $0 = time }
+  }
+
+  static var lastSent: Double { last.withLock { $0 } }
+}
 
 enum Paster {
   static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
@@ -125,6 +140,7 @@ enum Paster {
   @discardableResult static func press(_ key: Int, flags: CGEventFlags = []) -> Bool {
     guard Permissions.isAccessibilityTrusted else { return false }
     let source = CGEventSource(stateID: .combinedSessionState)
+    OwnKeys.sent()
     for keyDown in [true, false] {
       let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: keyDown)
       event?.flags = flags
@@ -140,6 +156,7 @@ enum Paster {
     guard Permissions.isAccessibilityTrusted else { return false }
     // ponytail: 按物理键位发 V（kVK_ANSI_V），Dvorak 这类布局下会变成别的键；真有人用再按布局查键码
     let source = CGEventSource(stateID: .combinedSessionState)
+    OwnKeys.sent()
     for keyDown in [true, false] {
       let event = CGEvent(
         keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: keyDown)
@@ -154,6 +171,7 @@ enum Paster {
     guard (1...maxCaretMoves).contains(moves) else { return true }
     Task {
       try? await Task.sleep(for: .milliseconds(50))
+      OwnKeys.sent()
       for _ in 0..<moves {
         for keyDown in [true, false] {
           let event = CGEvent(

@@ -114,6 +114,7 @@ nonisolated enum KeywordTap {
   /// 删掉打出来的关键词：按 count 下 ⌫（带记号，拦截不看）。发到会话层，和真的按键一样送到收键的窗口
   @MainActor static func deleteBackward(_ count: Int) {
     let source = CGEventSource(stateID: .combinedSessionState)
+    OwnKeys.sent()
     for _ in 0..<count {
       for keyDown in [true, false] {
         guard

@@ -159,10 +159,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case remindersList = "reminders.list"
   case remindersSnooze = "reminders.snooze"
   case remindersFocus = "reminders.focus"
+  case remindersCalls = "reminders.calls"
   // 状态屏
   case statusList = "statusScreen.list"
   case statusEntersFirst = "statusScreen.entersFirst"
   case statusAnimations = "statusScreen.animations"
+  case statusEmojiDownloads = "statusScreen.emojiDownloads"
   case statusExit = "statusScreen.exit"
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
@@ -194,6 +196,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case keepAwakeNow = "keepAwake.now"
   case keepAwakeDisplay = "keepAwake.display"
   case keepAwakeSchedule = "keepAwake.schedule"
+  case keepAwakeApps = "keepAwake.apps"
   case transcribeLanguage = "transcribe.language"
   case transcribeOpen = "transcribe.open"
   case transcribeGlossary = "transcribe.glossary"
@@ -232,6 +235,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandHidesWhenActive = "island.hidesWhenActive"
   case islandNextEvent = "island.nextEvent"
   case islandEventChime = "island.eventChime"
+  case islandNextEventLead = "island.nextEventLead"
+  case islandEventAlert = "island.eventAlert"
   case islandHourlyChime = "island.hourlyChime"
   case islandCalendar = "island.calendar"
   case islandCalendarDots = "island.calendarDots"
@@ -359,7 +364,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .general, "主界面里的格子",
         LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
-        keys: [Prefs.homeOrder, Prefs.homeHidden, Prefs.homeCommands],
+        // 放进来的启动器命令（Prefs.homeCommands）是用户攒的，恢复默认只管顺序和隐藏、不拿掉它们（第七轮体检 U2）
+        keys: [Prefs.homeOrder, Prefs.homeHidden],
         place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       Self.row(
@@ -860,7 +866,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.screenRecordShowsCursor])
     case .recordMicrophone:
       Self.row(
-        .record, "麦克风", LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒"))
+        .record, "麦克风",
+        LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒,录音"))
     case .recordKeysShown:
       Self.row(
         .record, "显示按键时",
@@ -960,6 +967,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .reminders, "专注模式开着时，到点的提醒",
         LocalizedStringResource("search.reminders.focus", defaultValue: "专注模式,勿扰"),
         keys: [Prefs.remindersDuringFocus])
+    case .remindersCalls:
+      Self.row(
+        .reminders, "开会、通话时也算专注模式",
+        LocalizedStringResource("search.reminders.calls", defaultValue: "开会,通话,会议,麦克风,勿扰"),
+        keys: [Prefs.remindersDuringCalls])
     case .statusList:
       Self.row(
         .statusScreen, "状态",
@@ -974,6 +986,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .statusScreen, "告示上的动画",
         LocalizedStringResource("search.statusScreen.animations", defaultValue: "动画,表情,出场"),
         keys: [Prefs.statusScreenAnimations])
+    // 设置 › 提醒「图标」那一组也有这一行（同一个偏好）：登记在状态屏这一处，搜到了落到这里（第七轮体检 U10）
+    case .statusEmojiDownloads:
+      Self.row(
+        .statusScreen, "自动下载动画表情",
+        LocalizedStringResource(
+          "search.statusScreen.emojiDownloads", defaultValue: "表情,下载,联网,动画,缩略图"),
+        keys: [Prefs.emojiPackDownloads])
     case .statusExit:
       Self.row(
         .statusScreen, "怎么退出",
@@ -1095,6 +1114,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .keepAwake, "按时段自动保持唤醒",
         LocalizedStringResource("search.keepAwake.schedule", defaultValue: "定时,时段,工作日"),
         keys: [Prefs.keepAwakeSchedule])
+    case .keepAwakeApps:
+      // 用户自己攒的名单：不登记键（「恢复默认」不该清掉它，同主界面里放的命令）
+      Self.row(
+        .keepAwake, "这些 App 开着时",
+        LocalizedStringResource("search.keepAwake.apps", defaultValue: "App,应用,自动,开着"))
     case .transcribeLanguage:
       Self.row(
         .transcribe, "识别语言",
@@ -1267,6 +1291,16 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "在刘海上显示下一个日程",
         LocalizedStringResource("search.island.nextEvent", defaultValue: "日程,日历,会议"),
         place: .subpage(.islandCalendar))
+    case .islandNextEventLead:
+      Self.row(
+        .island, "提前多久显示",
+        LocalizedStringResource("search.island.nextEventLead", defaultValue: "日程,日历,会议,提前,倒数"),
+        keys: [Prefs.islandNextEventLead], place: .subpage(.islandCalendar))
+    case .islandEventAlert:
+      Self.row(
+        .island, "日程开始时",
+        LocalizedStringResource("search.island.eventAlert", defaultValue: "日程,会议,边框,全屏,加入会议"),
+        keys: [Prefs.islandEventAlert], place: .subpage(.islandCalendar))
     case .islandEventChime:
       Self.row(
         .island, "日程开始时响一声",

@@ -710,7 +710,7 @@ struct ScreenshotSnapshotTests {
       hud.removeFromSuperview()  // 从它自己的窗口里拿出来，摆到假桌面上
       hud.frame.origin = RecordingHUD.origin(
         size: hud.frame.size, region: full ? bounds : region, screen: bounds, visible: visible,
-        isFullScreen: full, dragged: nil)
+        isFullScreen: full, dragged: nil, trailing: hud.trailing)
       root.addSubview(hud)
       // 暂停的那张连选区右下角一起拍（看边框）
       let corner = CGRect(x: region.maxX - 160, y: region.minY - 16, width: 176, height: 120)
@@ -724,8 +724,8 @@ struct ScreenshotSnapshotTests {
       }
     }
 
-    // 右边线对齐：从上到下是录制条（toolbarPlacement）、倒数、录制态（不带 / 带声音图标）、录了一小时多的（计时多三位），
-    // HUD 各按 origin 算 x，再往下错开摆
+    // 右边线对齐：从上到下是录制条（toolbarPlacement）、倒数（栏收在 ✕ 后面，比右边线短一个圆钮）、录制态（不带 / 带声音
+    // 图标）、录了一小时多的（计时多三位），HUD 各按 origin 算 x，再往下错开摆：✕ 在同一列
     do {
       let root = NSView(frame: bounds)
       root.wantsLayer = true
@@ -746,7 +746,7 @@ struct ScreenshotSnapshotTests {
         hud.removeFromSuperview()
         hud.frame.origin = RecordingHUD.origin(
           size: hud.frame.size, region: region, screen: bounds, visible: visible,
-          isFullScreen: false, dragged: nil)
+          isFullScreen: false, dragged: nil, trailing: hud.trailing)
         hud.frame.origin.y -= CGFloat(index + 1) * 48
         root.addSubview(hud)
         frames.append(hud.frame)
@@ -834,6 +834,71 @@ struct ScreenshotSnapshotTests {
         crop: frames.dropFirst().reduce(frames[0]) { $0.union($1) }.insetBy(dx: -24, dy: -24))
       ready.close()
     }
+  }
+
+  /// 第七轮体检 N8：录音 HUD 计时下面写这一次用的麦克风（假设备名）——录制中、名字很长（尾部截断）、暂停、没听到声音、
+  /// 「两者」麦克风断开、只录系统声音（没有那一行）；-align 是待录条（名字只在麦克风钮的悬停提示里）原地换成带名字的录制态，
+  /// 右边线不动。图名 shot-record-mic-…（26 起玻璃屏外画成一块白，另有一张 -content 只画内容）
+  @Test(.enabled(if: directory != nil)) func renderMicrophoneName() throws {
+    let desktop = try Self.desktop()
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let visible = bounds.insetBy(dx: 0, dy: 24).offsetBy(dx: 0, dy: -12)
+    let speech = (0..<24).map { index -> Float in -38 + 16 * sin(Float(index) * 0.9) }
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    // (图名, 麦克风, 暂停, 没听到声音, 「两者」麦克风断开)
+    let cases: [(String, String?, Bool, Bool, Bool)] = [
+      ("record-mic-hud", "MacBook Pro 麦克风", false, false, false),
+      ("record-mic-hud-usb", "Blue Yeti Stereo Microphone (USB Audio CODEC)", false, false, false),
+      ("record-mic-hud-paused", "MacBook Pro 麦克风", true, false, false),
+      ("record-mic-hud-silent", "AirPods Pro", false, true, false),
+      ("record-mic-hud-lost", "外置麦克风", false, false, true),
+      ("record-mic-hud-system", nil, false, false, false),
+    ]
+    for (name, microphone, paused, silent, lost) in cases {
+      let root = NSView(frame: bounds)
+      root.wantsLayer = true
+      root.layer?.contents = desktop
+      let hud = RecordingHUD(state: .recording(42), stopKey: nil, medium: .audio)
+      hud.setMicrophone(microphone)
+      hud.updateMeter(silent ? [Float](repeating: -120, count: 24) : speech)
+      if paused { hud.setPaused(true) }
+      if silent { hud.setSilent(true) }
+      if lost { hud.microphoneLost(animated: false) }
+      hud.removeFromSuperview()
+      hud.frame.origin = RecordingHUD.origin(
+        size: hud.frame.size, region: bounds, screen: bounds, visible: visible,
+        isFullScreen: true, dragged: nil)
+      root.addSubview(hud)
+      try shoot(offscreen(root), name, crop: hud.frame.insetBy(dx: -24, dy: -24))
+      try shootContent(hud, name)
+    }
+    // 待录 → 录制（带名字）：右边线不动、往左长
+    prefs.set(AudioRecorder.Source.microphone.rawValue, forKey: Prefs.audioRecordSource)
+    let root = NSView(frame: bounds)
+    root.wantsLayer = true
+    root.layer?.contents = desktop
+    let ready = RecordingHUD(state: .ready, stopKey: nil, medium: .audio, defaults: prefs)
+    ready.removeFromSuperview()
+    ready.frame.origin = RecordingHUD.origin(
+      size: ready.frame.size, region: bounds, screen: bounds, visible: visible,
+      isFullScreen: true, dragged: nil)
+    root.addSubview(ready)
+    let recording = RecordingHUD(state: .recording(3), stopKey: nil, medium: .audio)
+    recording.setMicrophone("MacBook Pro 麦克风")
+    recording.updateMeter(speech)
+    recording.removeFromSuperview()
+    recording.frame.origin = CGPoint(
+      x: RecordingHUD.x(width: recording.frame.width, maxX: ready.frame.maxX, in: visible),
+      y: ready.frame.minY + 48)
+    root.addSubview(recording)
+    try shoot(
+      offscreen(root), "record-mic-align",
+      crop: ready.frame.union(recording.frame).insetBy(dx: -24, dy: -24))
+    try shootContent(ready, "record-mic-ready")
+    try shootContent(recording, "record-mic-align-recording")
+    ready.close()
   }
 
   /// 录屏的点按圈（手测反馈第 1 批，InputOverlay）：上排左键按下（实心圆盘）、下排右键按下（空心环），三栏底色是白、

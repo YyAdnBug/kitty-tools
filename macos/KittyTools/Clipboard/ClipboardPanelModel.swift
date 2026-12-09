@@ -127,6 +127,8 @@ import Observation
   var query = "" {
     didSet {
       if query != oldValue { queriedAt = ProcessInfo.processInfo.systemUptime }
+      // 清空的确认卡开着时打字 = 没注意到卡、在找东西：收起卡，免得接着按 ↩ 想粘贴却清空了历史（第七轮体检 E1）
+      if query != oldValue, isConfirmingClear { dialog = nil }
       armsLastToken = false
       restartBrowsing()
       noteActivity()
@@ -247,6 +249,9 @@ import Observation
   var prettyJSON = true
   /// 美化后的 JSON（按条目缓存：透镜每次重画都要，别每次解析最多 10 万字；连正文一起记，同 linkCache）；收起面板时清空
   @ObservationIgnored private var prettyCache: [UUID: (text: String, pretty: String)] = [:]
+  /// ⌘K「转换 ›」用得上的几项和换出来的字（按条目缓存，连正文一起记，同 linkCache）；收起面板时清空
+  @ObservationIgnored private var transformCache:
+    [UUID: (text: String, results: [(transform: TextTransform, text: String)])] = [:]
 
   private var selectedID: UUID?
   /// 用户在主动浏览（方向键、⌘数字、修饰键点击）时，新条目进来不抢选中
@@ -463,8 +468,10 @@ import Observation
       } else {
         return false
       }
-    // 清空的确认卡没有自己的输入框（焦点留在搜索框）：↩ 从这里进来
-    case #selector(NSResponder.insertNewline(_:)) where isConfirmingClear: clearHistory()
+    // 清空的确认卡没有自己的输入框（焦点留在搜索框）：↩ 从这里进来。按住 ↩ 的连发不算（⌘K 里选「清空普通历史…」时
+    // 手多停一下，连发就把卡上的「清空」也按了；清空撤不回，第七轮体检 E1，同启动器上膛确认不认连发）
+    case #selector(NSResponder.insertNewline(_:)) where isConfirmingClear:
+      if !Style.isKeyRepeat { clearHistory() }
     case _ where dialog != nil: return false
     case #selector(NSResponder.insertTab(_:)):
       palette = palette == .filters ? nil : .filters
@@ -474,7 +481,7 @@ import Observation
     case #selector(NSResponder.insertNewline(_:)) where palette != nil: runSelectedAction()
     // → 进子列表（「移到收藏夹 ›」，光标在过滤词末尾时）；← 在过滤词为空时回上一级，第一级就关菜单
     case #selector(NSResponder.moveRight(_:))
-    where palette == .actions && caretAtEnd && selectedAction?.submenu != nil:
+    where palette == .actions && caretAtEnd && selectedAction?.hasSubmenu == true:
       runSelectedAction()
     case #selector(NSResponder.moveLeft(_:))
     where (palette == .actions || palette == .groups) && actionQuery.isEmpty:
@@ -802,8 +809,19 @@ import Observation
       return
     }
     if inputs == nil, asksInputs(items, copies: false, plainText: plainText) { return }
-    let payload = payload(
-      for: items, plainText: plainText ?? pastesPlainByDefault, inputs: inputs ?? [:])
+    send(payload(for: items, plainText: plainText ?? pastesPlainByDefault, inputs: inputs ?? [:]))
+  }
+
+  /// ⌘K「转换 ▸」选了一项（第七轮体检 N1）：换出来的字当新文字粘贴，和普通粘贴同一条路（收起面板、粘回原 App）。
+  /// 记进历史走 Paster.recordText（= Paster.write(string:record: true)：暂停记录、剪贴板关着、敏感文本过滤都照它），
+  /// 原来那条不动、不挪到最前
+  func paste(transformed text: String) {
+    send(Payload(writes: [[plainItem(text)]]))
+    Paster.recordText?(text)
+  }
+
+  /// 写剪贴板、收起面板、粘回原 App（粘贴和「转换」共用）
+  private func send(_ payload: Payload) {
     pendingCopy = nil  // 粘贴的那条才是剪贴板里的
     // 第 8 批：呼出面板前焦点在自家便签里（正文 / 标题框）→ 收起面板、把 key 还给它、直接调它的 paste(_:)。
     // 这条路不发合成按键、不要辅助功能授权（放在授权检查前面）
@@ -899,7 +917,9 @@ import Observation
   }
 
   /// 粘不出东西的条目（图片文件丢了、文件都已被移走）：写进去是空的，⌘V 会粘出剪贴板里原来的内容，
-  /// 所以先拦下来说清楚。nil = 都能用
+  /// 所以先拦下来说清楚。nil = 都能用。
+  /// ponytail: 在主线程上看文件在不在，只在用户对这一条动手（粘贴、拖、钉、打开）时；网络断了而卷还挂着时这一下会等到超时。
+  /// 打开面板、选中时显示的缩略图不碰文件（第七轮体检 E8）；要挪出主线程得把粘贴的整条时序改成异步
   private func unavailable(_ items: [ClipItem]) -> LocalizedStringResource? {
     for item in items {
       switch item.kind {
@@ -1352,15 +1372,22 @@ import Observation
     showToast(.notice(text, settings: skipped.sensitive > 0))
   }
 
-  /// 那一句（纯函数配单测）：两种原因合成一句；都没有是 nil
+  /// 那一句（纯函数配单测）：几种原因合成一句；都没有是 nil。攒到下次打开面板才说，可能是几天前的事，所以写「上次以来」，
+  /// 不写「刚才」（第七轮体检 U7）。底栏一行、后面还跟着「设置…」，原因用短说法
   static func skippedText(_ skipped: ClipboardWatcher.Skipped) -> String? {
-    let count = skipped.sensitive + skipped.tooLarge
-    switch (skipped.sensitive > 0, skipped.tooLarge > 0) {
-    case (true, true): return String(localized: "刚才有 \(count) 条没有记录：疑似密钥或卡号、超过 5 MB")
-    case (true, false): return String(localized: "刚才有 \(count) 条疑似密钥或卡号没有记录")
-    case (false, true): return String(localized: "刚才有 \(count) 条超过 5 MB 的文字没有记录")
-    case (false, false): return nil
+    let count = skipped.sensitive + skipped.tooLarge + skipped.images
+    var reasons: [String] = []
+    if skipped.sensitive > 0 {
+      reasons.append(String(localized: "疑似密钥", comment: "剪贴板底栏「N 条没记录：…」句中的原因，短说法"))
     }
+    if skipped.tooLarge > 0 {
+      reasons.append(String(localized: "超长文字", comment: "同上，超过 5 MB 的文字，短说法"))
+    }
+    if skipped.images > 0 {
+      reasons.append(String(localized: "太大的图片", comment: "同上，超像素上限或读不出的图片，短说法"))
+    }
+    guard !reasons.isEmpty else { return nil }
+    return String(localized: "上次以来 \(count) 条没记录：\(reasons.joinedAsList())")
   }
 
   /// 面板里有动静（按键、打字、点按、能撤销的改动）：重新计时。固定着的面板能开几个小时，删掉的平时等收起才落库——这期间
@@ -1424,6 +1451,13 @@ import Observation
       add("复制为纯文本", "doc.on.clipboard", section: 0) { [unowned self] in
         copy(targets, plainText: true)
       }
+    }
+    // 转换 ›（第七轮体检 N1）：只对一条文字；这一行出不出现不用真转（TextTransform.offers），子列表进去了才算
+    if let single, single.kind == .text, offersTransforms(single) {
+      actions.append(
+        ActionMenu.Item(
+          title: "转换", symbol: "arrow.left.arrow.right", id: Self.transformMenu, section: 0,
+          lazySubmenu: { [unowned self] in transformItems(for: single) }))
     }
     if let single, single.kind == .image, !(single.ocrText ?? "").isEmpty {
       add("复制图中文字", "text.viewfinder", section: 0) { [unowned self] in
@@ -1559,6 +1593,36 @@ import Observation
     return items
   }
 
+  /// ⌘K「转换 ›」子列表的 id（进了子列表时搜索框、空结果的字跟着换）
+  static let transformMenu = "transform"
+
+  /// 「转换 ›」那一行给不给：不空、不太长就给（至少有 Base64 编码），不用真转。片段粘出去的是展开后的字：带占位符的
+  /// （{clipboard}、{input}、日期、{cursor}、{uuid}）到粘的那一刻才定，不给。ponytail: 要给就在 run 里照 payload 先展开再转
+  /// （还得接填空对话框）
+  private func offersTransforms(_ item: ClipItem) -> Bool {
+    guard let text = item.text, TextTransform.offers(text) else { return false }
+    return !item.isSnippet || Snippet.expand(text, clipboard: { nil }).text == text
+  }
+
+  /// 「转换 ›」的子列表（第七轮体检 N1）：TextTransform 给出来的几项，选了粘贴换出来的字。只在真进子列表（⌘K 里进去、
+  /// 右键菜单画子菜单）时才算，结果按条目缓存（同 linkCache 连正文一起记），收起面板清空
+  private func transformItems(for item: ClipItem) -> [ActionMenu.Item] {
+    guard let text = item.text else { return [] }
+    let results: [(transform: TextTransform, text: String)]
+    if let cached = transformCache[item.id], cached.text == text {
+      results = cached.results
+    } else {
+      results = TextTransform.results(for: text)
+      transformCache[item.id] = (text, results)
+    }
+    return results.map { transform, result in
+      ActionMenu.Item(title: transform.title, symbol: transform.symbol, section: transform.section)
+      {
+        [unowned self] in paste(transformed: result)
+      }
+    }
+  }
+
   func firstLink(of item: ClipItem) -> URL? {
     guard item.kind == .text else { return nil }
     let text = item.text ?? ""
@@ -1677,7 +1741,7 @@ import Observation
 
   /// 有子列表的行：进去（过滤词清空、选第一行，菜单不关）；其余先关菜单再执行
   func run(_ action: ActionMenu.Item) {
-    if action.submenu != nil {
+    if action.hasSubmenu {
       actionSubmenu = action.id
       actionQuery = ""
       actionSelection = 0
@@ -1764,6 +1828,7 @@ import Observation
     anchorID = nil
     prettyJSON = true
     prettyCache = [:]
+    transformCache = [:]
     // 删掉的条目（删除、清空、到期、同步删的）不留在缓存里
     let live = Set(store.items.map(\.id))
     formCache = formCache.filter { live.contains($0.key) }

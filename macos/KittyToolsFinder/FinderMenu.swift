@@ -392,8 +392,8 @@ final class FinderMenu: FIFinderSync {
       && UTType(filenameExtension: url.pathExtension).map { $0.conforms(to: .package) } != true
   }
 
-  /// 是音频或视频（只看扩展名，不碰文件）
-  private static func isMedia(_ url: URL) -> Bool {
+  /// 是音频或视频（只看扩展名，不碰文件）。nonisolated：交给 allSatisfy 的函数引用不在主线程隔离里（第七轮体检 H2 的警告）
+  nonisolated private static func isMedia(_ url: URL) -> Bool {
     guard !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else {
       return false
     }
@@ -410,8 +410,8 @@ final class FinderMenu: FIFinderSync {
     #endif
   }
 
-  /// 是图片（只看扩展名，不碰文件）：系统读得了的图片，不算 SVG 这类矢量图（读不成位图）
-  private static func isImage(_ url: URL) -> Bool {
+  /// 是图片（只看扩展名，不碰文件）：系统读得了的图片，不算 SVG 这类矢量图（读不成位图）。nonisolated 同 isMedia
+  nonisolated private static func isImage(_ url: URL) -> Bool {
     guard !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else {
       return false
     }

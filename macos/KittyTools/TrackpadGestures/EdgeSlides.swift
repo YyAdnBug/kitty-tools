@@ -70,6 +70,8 @@ enum EdgeEffect: String, CaseIterable {
   /// 走 steps 步：一步一个按键
   func perform(steps: Int, fine: Bool) {
     guard steps != 0 else { return }
+    // 快进快退的 ← / → 是按下：记一笔，不算成正在打字（第七轮体检 E9 评审）；亮度、音量是系统定义事件，记了也不碍事
+    OwnKeys.sent()
     for _ in 0..<abs(steps) {
       for event in events(up: steps > 0, fine: fine) { event.post(tap: .cghidEventTap) }
     }

@@ -34,8 +34,9 @@ final class ShotShelf {
   var copyFile: (URL) -> Void = { _ in }
   /// 录屏、录音卡上的「转文字」（AppDelegate 给：交给 TranscribeCenter）
   var transcribe: (URL) -> Void = { _ in }
-  /// 「改标注」（X7，AppDelegate 给）：这张图、像素 / 点、记历史的那个任务（等它给出编号就接着改历史里那一条；没记成是 nil）
-  var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Void = { _, _, _ in }
+  /// 「改标注」（X7，AppDelegate 给）：这张图、像素 / 点、记历史的那个任务（等它给出编号就接着改历史里那一条；没记成是 nil）。
+  /// 交回 false = 没开（标注遮罩里正有改过的那张，第七轮体检 E11），卡片留着
+  var annotate: (CGImage, CGFloat, Task<UUID?, Never>?) -> Bool = { _, _, _ in false }
   /// 刘海岛（AppDelegate 给）：缩略图看起来没变的结果（再拷贝、存到同一个文件夹）、文件已不在时用它说
   var island: Island?
   /// 转出来的 GIF、压缩版也记进截图历史（AppDelegate 给，2026-10-26 拍板 B1）
@@ -111,13 +112,36 @@ final class ShotShelf {
     }
   }
 
-  /// 压缩出来的录屏（第二轮体检 R1）：同 GIF 卡在角落 pop 出来、旧卡让位；是一张不能再压的视频卡，图用原卡那张
-  /// （同一段画面的最后一帧）
-  func add(compressed url: URL, seconds: Int, poster: CGImage?, source: CGRect, at rect: CGRect) {
+  /// 压缩 / 修剪出来的录屏（第二轮体检 R1、第七轮体检 N5）：同 GIF 卡在角落 pop 出来、旧卡让位；压缩版（名字带「 压缩版」，
+  /// 压缩版剪出来的也是）是一张不能再压的视频卡。图：压缩版用原卡那张（同一段画面的最后一帧），修剪版是它自己的最后一帧
+  func add(video url: URL, seconds: Int, poster: CGImage?, source: CGRect, at rect: CGRect) {
     insert(at: rect, fadesIn: Style.reduceMotion, popsIn: !Style.reduceMotion) { screen, panel in
       ShelfCard(
         file: .video(url, seconds: seconds), poster: poster, source: source, rect: rect,
-        screen: screen, panel: panel, shelf: self, isCompressed: true)
+        screen: screen, panel: panel, shelf: self, isCompressed: VideoExport.isCompressed(url))
+    }
+  }
+
+  /// 修剪（第七轮体检 N5）：开修剪窗口，选好了照压缩那样导出（VideoJob.trim：进度岛、取消、结果岛），记进截图历史、
+  /// 在角落叠一张修剪版的视频卡。不靠原来那张卡：在窗口里选的时候它多半已经滑走了（rect、source 是它的，值）
+  func trim(_ url: URL, source: CGRect, at rect: CGRect) {
+    let notice = { [weak self] (text: String) -> Void in
+      self?.island?.show("\(text)", tone: .warning)
+    }
+    VideoTrimWindow.show(url, notice: notice) { [weak self] range in
+      // 选的这一会儿原文件被删了：照历史那条路（AppDelegate.convert）先说清楚，别报成「没能修剪」（N5 评审）
+      guard FileManager.default.fileExists(atPath: url.path) else {
+        self?.island?.show("文件已经不在了", tone: .warning, symbol: "questionmark.folder")
+        return
+      }
+      VideoJob.trim(range).start(url, island: self?.island) { [weak self] output in
+        guard let self else { return }
+        remember(output.file, output.poster, .video)
+        guard let corner = FlyCard.landingRect(for: rect, size: rect.size) else { return }
+        add(
+          video: output.file, seconds: output.seconds ?? 0, poster: output.poster, source: source,
+          at: corner)
+      }
     }
   }
 
@@ -230,8 +254,8 @@ final class ShotShelf {
       case .copy: String(localized: "拷贝")
       // 系统的共享面板（产品体检 C5，SharePicker）：同系统各 App 的「共享…」
       case .share: String(localized: "共享…")
-      // 录屏固定用 QuickTime Player 打开来剪掉首尾（产品体检 N2）：系统自带 App 的名字照写
-      case .trim: String(localized: "用 QuickTime Player 修剪")
+      // 开修剪窗口剪掉首尾（第七轮体检 N5，VideoTrimWindow；原来是交给 QuickTime Player，产品体检 N2）
+      case .trim: String(localized: "修剪…")
       case .gif: String(localized: "转成 GIF")
       case .transcribe: String(localized: "转文字")
       case .compress: String(localized: "压缩")
@@ -256,6 +280,9 @@ final class ShotShelf {
   /// 「压缩」的符号（悬停的圆钮）和刘海岛里圆底的那个
   static let compressSymbol = "arrow.down.right.and.arrow.up.left"
   static let compressIslandSymbol = "arrow.down.right.and.arrow.up.left.circle.fill"
+  /// 「修剪…」的符号（截图历史那一列）和刘海岛里圆底的那个（第七轮体检 N5）
+  static let trimSymbol = "scissors"
+  static let trimIslandSymbol = "scissors.circle.fill"
 
   let kind: Kind
   /// 显示的部分（长截图只露开头一屏；缩到卡片尺寸）；录屏没取到最后一帧、录音没有波形时 nil（HUD 底色 + 标记占位）
@@ -379,7 +406,7 @@ final class ShotShelf {
   }
 
   /// 右键菜单（一节一组，节间分隔线）：截图「拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过的）在访达中显示 / 在历史里看 ｜ 关闭」；
-  /// 录屏「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 用 QuickTime Player 修剪 / 在访达中显示 / 在历史里看 ｜ 移到废纸篓 ｜ 关闭」
+  /// 录屏「拷贝 / 共享… / 转成 GIF / 压缩 / 打开 / 修剪… / 在访达中显示 / 在历史里看 ｜ 移到废纸篓 ｜ 关闭」
   /// （压缩出来的那张没有「压缩」），录音、GIF 同录屏但没有「转成 GIF」「压缩」「修剪」（已经存了，没有存储；不是图，没有钉图）。
   /// 截图历史关着时没有「在历史里看」
   var menu: [[Command]] {
@@ -560,10 +587,10 @@ final class ShotShelf {
     }
   }
 
-  /// 用 QuickTime Player 修剪（产品体检 N2）：只有录屏
+  /// 修剪…（第七轮体检 N5）：只有录屏；开修剪窗口，后面的事归 ShotShelf.trim（这张卡可能等不到选好）
   func trim() {
     guard case .video(let url, _) = kind, exists(url) else { return }
-    VideoExport.trimInQuickTime(url)
+    shelf?.trim(url, source: source, at: rect)
   }
 
   /// 存过的文件还在不在；被移走 / 删掉了用刘海说（访达、打开都会什么也不做）
@@ -583,10 +610,10 @@ final class ShotShelf {
   }
 
   /// 「改标注」（X7）：打开标注遮罩，历史里有这一条就接着改它（原图和标注从历史读，改完回写），没有就对着这张图标。
-  /// 卡片收起：改完出的是新的图
+  /// 卡片收起：改完出的是新的图。没开成（标注遮罩里正有改过的那张，第七轮体检 E11）卡片留着：历史关着时这张图只在它上面
   func edit() {
-    guard kind == .image, let full = fullImage else { return }
-    shelf?.annotate(full, scale, history)
+    guard kind == .image, let full = fullImage, shelf?.annotate(full, scale, history) == true
+    else { return }
     close()
   }
 
@@ -746,8 +773,8 @@ final class ShotShelf {
         shelf.add(gif: output.file, first: first, source: source, at: corner)
       }
     case .compress:
-      shelf.add(
-        compressed: output.file, seconds: seconds, poster: shown, source: source, at: corner)
+      shelf.add(video: output.file, seconds: seconds, poster: shown, source: source, at: corner)
+    case .trim: break  // 不从这里走（ShotShelf.trim）
     }
   }
 

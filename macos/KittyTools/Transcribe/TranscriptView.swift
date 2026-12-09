@@ -5,6 +5,7 @@
 // 拖音频 / 视频文件进来：另开一扇窗口转它。
 // 第 4 批（S1–S3）：工具栏中间「文字稿 | 总结」两页；「纠错」逐组改、改过的字标品牌色下划线（悬停看原来的），
 // 改完一条横幅「撤回」；总结页流式出字、能拷贝、重新总结；启用了几个大模型时工具栏能临时换一个。
+// 重新转、换语言、换音轨都走 confirmRetranscribe：会丢掉总结、译文、纠错时先问（第七轮体检 E3）。
 
 import AppKit
 import SwiftUI
@@ -114,7 +115,7 @@ struct TranscriptView: View {
       Image(systemName: "character.bubble").foregroundStyle(Style.brandInk)
       Text("听起来是\(name)").font(.system(size: 12.5))
       Spacer(minLength: 0)
-      Button("用\(name)重新转") { center.retranscribe(document, locale: locale) }
+      Button("用\(name)重新转") { center.confirmRetranscribe(document, locale: locale) }
         .buttonStyle(.borderedProminent)
         .tint(Style.brand)
         .controlSize(.small)
@@ -390,9 +391,12 @@ struct TranscriptView: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: 340)
       HStack(spacing: 8) {
-        Button("下载") { center.download(locale, for: document) }
-          .buttonStyle(.borderedProminent)
-          .tint(Style.brand)
+        // 显式 key：「下载」这个 key 是下载文件夹（英文 Downloads）
+        Button(LocalizedStringResource("transcribe.download", defaultValue: "下载")) {
+          center.download(locale, for: document)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Style.brand)
         languageMenu
       }
     }
@@ -407,7 +411,7 @@ struct TranscriptView: View {
         .foregroundStyle(.secondary)
       Text(TranscribeCenter.reason(failure)).multilineTextAlignment(.center)
       if failure != .unavailable, failure != .noAudio, failure != .unreadable {
-        Button("重新转") { center.retranscribe(document) }
+        Button("重新转") { center.confirmRetranscribe(document) }
           .buttonStyle(.borderedProminent)
           .tint(Style.brand)
       }
@@ -460,7 +464,7 @@ struct TranscriptView: View {
       translateMenu
       exportMenu
       Button {
-        center.retranscribe(document)
+        center.confirmRetranscribe(document)
       } label: {
         Label("重新转", systemImage: "arrow.clockwise")
       }
@@ -523,7 +527,7 @@ struct TranscriptView: View {
     Menu {
       ForEach(languages, id: \.identifier) { locale in
         Button(TranscribeCenter.languageName(locale)) {
-          center.retranscribe(document, locale: locale)
+          center.confirmRetranscribe(document, locale: locale)
         }
       }
     } label: {
@@ -536,10 +540,12 @@ struct TranscriptView: View {
   private var trackMenu: some View {
     Menu {
       ForEach(0..<document.trackCount, id: \.self) { n in
-        Button("音轨 \(n + 1)") { center.retranscribe(document, track: n == 0 ? .first : .number(n)) }
+        Button("音轨 \(n + 1)") {
+          center.confirmRetranscribe(document, track: n == 0 ? .first : .number(n))
+        }
       }
       Divider()
-      Button("全部混在一起") { center.retranscribe(document, track: .all) }
+      Button("全部混在一起") { center.confirmRetranscribe(document, track: .all) }
     } label: {
       Label("音轨", systemImage: "waveform")
     }

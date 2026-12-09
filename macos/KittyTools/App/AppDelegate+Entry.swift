@@ -208,6 +208,7 @@ extension AppDelegate {
     if let feature = extra.section?.feature, !feature.isOn { return }
     switch extra {
     case .pauseClipboard: togglePauseRecording()
+    case .skipNextCopy: toggleSkipNextCopy()
     case .copyToTranslate: toggleCopyToTranslate()
     case .pinsToggle: pins.toggleHidden()
     case .pinsClose: closeAllPins()
@@ -229,6 +230,7 @@ extension AppDelegate {
   var menuState: LauncherItem.ActionState {
     LauncherItem.ActionState(
       recordingPaused: watcher.isUserPaused,
+      skipsNextCopy: watcher.skipsNextCopy,
       copyToTranslate: UserDefaults.standard.bool(forKey: Prefs.translateCopyToTranslate),
       pinsHidden: pins.panels.isEmpty ? nil : pins.isHidden, checksUpdates: updater.isSupported,
       recording: recorder != nil
@@ -377,23 +379,67 @@ extension AppDelegate {
     showSettings(page: .general, path: [SettingsSubpage.generalSync.route])
   }
 
-  /// 暂停记录剪贴板的三处一起设：采集、面板底栏、菜单栏图标的暂停角标（X13）
+  /// 暂停记录剪贴板的三处一起设：采集、面板底栏、菜单栏图标的暂停角标（X13）。恢复时取消到点恢复的计时
   func setRecordingPaused(_ paused: Bool) {
     watcher.isUserPaused = paused
     clipboardModel.isRecordingPaused = paused
     statusItem?.clipboardPaused = paused
+    if paused { watcher.skipsNextCopy = false }
+    if !paused {
+      clipboardResume?.task.cancel()
+      clipboardResume = nil
+    }
   }
 
   /// 暂停 / 恢复记录剪贴板（菜单栏、启动器，D4；主界面 2026-11-13 起不放开关）：不存盘，重启 App 自动恢复记录（免得忘了关）；
-  /// 菜单一关就看不出开没开，用刘海说（剪贴板面板底栏也写着「已暂停记录」）
+  /// 菜单一关就看不出开没开，用刘海说（剪贴板面板底栏也写着「已暂停记录」）。从启动器暂停是「直到恢复」
   private func togglePauseRecording() {
-    let paused = watcher.isUserPaused
-    setRecordingPaused(!paused)
+    guard watcher.isUserPaused else { return pauseRecording(for: nil) }
+    // 定时暂停中手动恢复：撤销时接着暂停到原来那一刻（没到点的话）
+    let remaining = clipboardResume.map { $0.at - .now }.flatMap { $0 > .zero ? $0 : nil }
+    setRecordingPaused(false)
     island.show(
-      paused ? "已恢复记录剪贴板" : "已暂停记录剪贴板",
-      detail: paused ? nil : "复制的内容不进历史，再点一次恢复", tone: .info,
-      symbol: paused ? "play.circle.fill" : "pause.circle.fill",
-      actions: [.init("撤销") { [unowned self] in togglePauseRecording() }])
+      "已恢复记录剪贴板", tone: .info, symbol: "play.circle.fill",
+      actions: [.init("撤销") { [unowned self] in pauseRecording(for: remaining) }])
+  }
+
+  /// 暂停一段（菜单栏「暂停记录剪贴板 ▸ 15 分钟 / 1 小时 / 直到我恢复」，第七轮体检 U6）：到点自己恢复、岛上说一声。
+  /// 连续时钟（睡着的时间也算：合上盖子一小时，醒来就该恢复了）
+  func pauseRecording(for duration: Duration?) {
+    setRecordingPaused(true)
+    clipboardResume?.task.cancel()
+    clipboardResume = duration.map { duration in
+      let task = Task { [weak self] in
+        try? await Task.sleep(for: duration, clock: .continuous)
+        guard let self, !Task.isCancelled, watcher.isUserPaused else { return }
+        setRecordingPaused(false)
+        island.show(
+          "已恢复记录剪贴板", detail: "暂停的时间到了", tone: .info, symbol: "play.circle.fill")
+      }
+      return (task, .now + duration)
+    }
+    let detail: LocalizedStringResource
+    if let duration {
+      let resumes = Date.now.addingTimeInterval(Double(duration.components.seconds))
+        .formatted(date: .omitted, time: .shortened)
+      detail = "复制的内容不进历史，\(resumes) 自动恢复"
+    } else {
+      detail = "复制的内容不进历史，再点一次恢复"
+    }
+    island.show(
+      "已暂停记录剪贴板", detail: detail, tone: .info, symbol: "pause.circle.fill",
+      actions: [.init("撤销") { [unowned self] in setRecordingPaused(false) }])
+  }
+
+  /// 忽略下一次复制（第七轮体检 U6）：要复制一条密码时用，复制完自己恢复；再点一次取消
+  private func toggleSkipNextCopy() {
+    watcher.skipsNextCopy.toggle()
+    guard watcher.skipsNextCopy else {
+      return island.show("照常记录剪贴板", tone: .info, symbol: "doc.on.clipboard")
+    }
+    island.show(
+      "下一次复制不记录", detail: "复制一次之后照常记录", tone: .info, symbol: "eye.slash.circle.fill",
+      actions: [.init("撤销") { [unowned self] in watcher.skipsNextCopy = false }])
   }
 
   /// 复制即译开关（菜单栏、启动器；另在 设置 › 翻译 和翻译浮窗上）：开关一关就看不出开没开，这个后台模式会影响之后的每次复制，用刘海说

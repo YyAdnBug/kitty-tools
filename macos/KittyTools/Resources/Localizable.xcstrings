@@ -816,6 +816,16 @@
         }
       }
     },
+    "%@（打不开）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (can’t be opened)"
+          }
+        }
+      }
+    },
     "%@（昨天）" : {
       "localizations" : {
         "en" : {
@@ -2744,6 +2754,16 @@
         }
       }
     },
+    "1 小时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 Hour"
+          }
+        }
+      }
+    },
     "1 小时后提醒我" : {
       "localizations" : {
         "en" : {
@@ -2790,6 +2810,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The 10% battery notice, volume, and brightness still show."
+          }
+        }
+      }
+    },
+    "15 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 Minutes"
           }
         }
       }
@@ -2971,6 +3001,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Azure Translator"
+          }
+        }
+      }
+    },
+    "Base64 编码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base64 Encode"
+          }
+        }
+      }
+    },
+    "Base64 解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Base64 Decode"
           }
         }
       }
@@ -3179,6 +3229,26 @@
     },
     "JSON" : {
       "shouldTranslate" : false
+    },
+    "JSON 压成一行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minify JSON"
+          }
+        }
+      }
+    },
+    "JSON 排版" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pretty-Print JSON"
+          }
+        }
+      }
     },
     "Kitty Tools" : {
       "shouldTranslate" : false
@@ -3447,6 +3517,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tab for elements"
+          }
+        }
+      }
+    },
+    "URL 编码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL Encode"
+          }
+        }
+      }
+    },
+    "URL 解码" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL Decode"
           }
         }
       }
@@ -5004,6 +5094,40 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "不显示"
+          }
+        }
+      }
+    },
+    "launcher.time.tomorrow" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomorrow %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "明天 %@"
+          }
+        }
+      }
+    },
+    "launcher.time.yesterday" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "昨天 %@"
           }
         }
       }
@@ -6920,6 +7044,23 @@
         }
       }
     },
+    "search.island.eventAlert" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "event,meeting,glow,full screen,join meeting"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日程,会议,边框,全屏,加入会议"
+          }
+        }
+      }
+    },
     "search.island.eventChime" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -7192,6 +7333,23 @@
         }
       }
     },
+    "search.island.nextEventLead" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Events,Calendar,Meeting,Ahead,Countdown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "日程,日历,会议,提前,倒数"
+          }
+        }
+      }
+    },
     "search.island.notchClicks" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -7375,6 +7533,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "歌名"
+          }
+        }
+      }
+    },
+    "search.keepAwake.apps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app,application,automatic,open,running"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App,应用,自动,开着"
           }
         }
       }
@@ -8304,13 +8479,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Input,Mic"
+            "value" : "Input,Mic,Record Audio"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "输入,话筒"
+            "value" : "输入,话筒,录音"
           }
         }
       }
@@ -8362,6 +8537,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "立即开始,控制条"
+          }
+        }
+      }
+    },
+    "search.reminders.calls" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meeting,call,microphone,do not disturb"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "开会,通话,会议,麦克风,勿扰"
           }
         }
       }
@@ -8974,6 +9166,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "动画,表情,出场"
+          }
+        }
+      }
+    },
+    "search.statusScreen.emojiDownloads" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji,Download,Network,Animation,Thumbnail"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "表情,下载,联网,动画,缩略图"
           }
         }
       }
@@ -10167,6 +10376,91 @@
         }
       }
     },
+    "transcribe.download" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "下载"
+          }
+        }
+      }
+    },
+    "transcribe.loss.corrections" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the corrections"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "纠错改过的字"
+          }
+        }
+      }
+    },
+    "transcribe.loss.edits" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "changes made to the .md elsewhere"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "在别处对 .md 的改动"
+          }
+        }
+      }
+    },
+    "transcribe.loss.summary" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the summary"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "总结"
+          }
+        }
+      }
+    },
+    "transcribe.loss.translations" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the translations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "译文"
+          }
+        }
+      }
+    },
     "transfer.headline" : {
       "comment" : "导入表单页头：文件是哪来的 + 不能撤销（两句话；英文中间要空格）",
       "extractionState" : "extracted_with_value",
@@ -10849,6 +11143,16 @@
         }
       }
     },
+    "「%@」开着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is open"
+          }
+        }
+      }
+    },
     "「%@」开着安全输入，⌥ 快捷键暂时不响应" : {
       "localizations" : {
         "en" : {
@@ -10881,6 +11185,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "「%1$@」开着安全输入，这会儿哪里都不展开：%2$@。"
+          }
+        }
+      }
+    },
+    "「%@」开着，接着保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is open, Keep Awake stays on"
           }
         }
       }
@@ -11133,6 +11447,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” is still running"
+          }
+        }
+      }
+    },
+    "「%@」退出了，不再保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” quit; Keep Awake is off"
           }
         }
       }
@@ -11650,6 +11974,34 @@
         }
       }
     },
+    "上次以来 %lld 条没记录：%@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copy: %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Skipped %lld copies: %@"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "上次以来 %1$lld 条没记录：%2$@"
+          }
+        }
+      }
+    },
     "上次位置" : {
       "localizations" : {
         "en" : {
@@ -11822,6 +12174,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next"
+          }
+        }
+      }
+    },
+    "下一次复制不记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your next copy won’t be recorded"
           }
         }
       }
@@ -12542,6 +12904,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Raised hand"
+          }
+        }
+      }
+    },
+    "之后照常记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording continues as usual"
           }
         }
       }
@@ -14090,6 +14462,26 @@
         }
       }
     },
+    "修剪…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim…"
+          }
+        }
+      }
+    },
+    "修剪「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim “%@”"
+          }
+        }
+      }
+    },
     "修复" : {
       "comment" : "更新日志一条改动的种类：修了问题",
       "localizations" : {
@@ -14538,6 +14930,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fill In Arguments"
+          }
+        }
+      }
+    },
+    "先完成或放弃正在标的那张" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish or discard the image you’re annotating first"
           }
         }
       }
@@ -16312,6 +16714,16 @@
         }
       }
     },
+    "列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台 Mac，不同步。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake stays on while any app in the list is open; when they all quit, your Mac sleeps as usual. Whether the display stays on follows “Display stays on” above. The list belongs to this Mac and doesn’t sync."
+          }
+        }
+      }
+    },
     "列表里直接显示图片" : {
       "localizations" : {
         "en" : {
@@ -16398,72 +16810,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "just now"
-          }
-        }
-      }
-    },
-    "刚才有 %lld 条没有记录：疑似密钥或卡号、超过 5 MB" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copy: likely secret or over 5 MB"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copies: likely secrets or over 5 MB"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "刚才有 %lld 条疑似密钥或卡号没有记录" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copy that looked like a secret or card number"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld copies that looked like secrets or card numbers"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "刚才有 %lld 条超过 5 MB 的文字没有记录" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld text copy over 5 MB"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Skipped %lld text copies over 5 MB"
-                }
-              }
-            }
           }
         }
       }
@@ -16882,12 +17228,22 @@
         }
       }
     },
-    "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。" : {
+    "别的 App 正在用麦克风时，到点的提醒照上面这一档出" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While another app’s password field has the keyboard (macOS has Secure Input on), macOS doesn’t pass shortcuts that use only ⌥ with a letter, number or symbol to any app, so passwords can’t be watched. With this on, each such shortcut temporarily also works with ⌃ added (press ⌃⌥C instead of ⌥C) until Secure Input turns off, so those combinations aren’t taken the rest of the time; any that would clash with another shortcut are skipped."
+            "value" : "When another app is using the microphone, due reminders follow the option above"
+          }
+        }
+      }
+    },
+    "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While another app’s password field has the keyboard (macOS has Secure Input on), macOS doesn’t pass shortcuts that use only ⌥ with a letter, number or symbol to any app, so passwords can’t be watched. With this on, each such shortcut temporarily also works with ⌃ added (press ⌃⌥C instead of ⌥C) until Secure Input turns off, so those combinations aren’t taken the rest of the time; any that would clash with another shortcut are skipped. Not added while a terminal has Secure Keyboard Entry on: it stays on, so the added combinations would stay taken."
           }
         }
       }
@@ -18350,6 +18706,16 @@
         }
       }
     },
+    "去掉首尾空白和空行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Up Whitespace"
+          }
+        }
+      }
+    },
     "去设置里添加" : {
       "localizations" : {
         "en" : {
@@ -19742,6 +20108,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste as One"
+          }
+        }
+      }
+    },
+    "合成一行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join into One Line"
           }
         }
       }
@@ -22176,6 +22552,16 @@
         }
       }
     },
+    "复制一次之后照常记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording resumes after one copy"
+          }
+        }
+      }
+    },
     "复制为 Markdown 链接" : {
       "localizations" : {
         "en" : {
@@ -22444,6 +22830,16 @@
         }
       }
     },
+    "复制的内容不进历史，%@ 自动恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you copy isn’t saved to history. Resumes at %@."
+          }
+        }
+      }
+    },
     "复制的内容不进历史，再点一次恢复" : {
       "localizations" : {
         "en" : {
@@ -22674,6 +23070,16 @@
         }
       }
     },
+    "大写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppercase"
+          }
+        }
+      }
+    },
     "大小" : {
       "localizations" : {
         "en" : {
@@ -22721,6 +23127,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sky"
+          }
+        }
+      }
+    },
+    "太大的图片" : {
+      "comment" : "同上，超像素上限或读不出的图片，短说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "large images"
           }
         }
       }
@@ -23130,6 +23547,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Done: save the annotations back to Screenshot History without exporting"
+          }
+        }
+      }
+    },
+    "完整的崩溃报告在访达里选中了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full crash report is selected in Finder"
           }
         }
       }
@@ -23756,6 +24183,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Small"
+          }
+        }
+      }
+    },
+    "小写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lowercase"
           }
         }
       }
@@ -24446,6 +24883,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kept the arrangement you just made"
+          }
+        }
+      }
+    },
+    "已修剪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trimmed"
           }
         }
       }
@@ -25588,6 +26035,44 @@
         }
       }
     },
+    "已开始：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started: %@"
+          }
+        }
+      }
+    },
+    "已开始：%@ 等 %lld 个" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Started: %1$@ (%2$lld event)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Started: %1$@ (%2$lld events)"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "已开始：%1$@ 等 %2$lld 个"
+          }
+        }
+      }
+    },
     "已强制结束 %@（PID %@）" : {
       "localizations" : {
         "en" : {
@@ -25860,6 +26345,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copied name"
+          }
+        }
+      }
+    },
+    "已拷贝崩溃信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crash info copied"
           }
         }
       }
@@ -26844,6 +27339,28 @@
         }
       }
     },
+    "已过去 %lld 天" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day ago"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已运行「%@」" : {
       "localizations" : {
         "en" : {
@@ -27398,6 +27915,16 @@
         }
       }
     },
+    "开会、通话时也算专注模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treat calls as Focus"
+          }
+        }
+      }
+    },
     "开关蓝牙；没有它这个插件什么都不做" : {
       "localizations" : {
         "en" : {
@@ -27468,22 +27995,22 @@
         }
       }
     },
-    "开始前 10 分钟在刘海两边倒数" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Counts down beside the notch from 10 minutes before"
-          }
-        }
-      }
-    },
     "开始前倒数" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Countdown"
+          }
+        }
+      }
+    },
+    "开始前在刘海两边倒数，开始后再留 5 分钟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Counts down beside the notch, stays 5 minutes after start"
           }
         }
       }
@@ -27654,12 +28181,12 @@
         }
       }
     },
-    "开着时让系统别睡；没开时什么都不跑" : {
+    "开着时让系统别睡；设了 App 时另看正在运行的 App，没开时别的什么都不跑" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prevents sleep while on; runs nothing while off"
+            "value" : "Prevents sleep while on; with apps set, also watches which apps are running; otherwise runs nothing while off"
           }
         }
       }
@@ -27932,16 +28459,6 @@
         }
       }
     },
-    "录制条上的麦克风开着时用哪个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Which mic the recording bar uses"
-          }
-        }
-      }
-    },
     "录制结束后再更新" : {
       "localizations" : {
         "en" : {
@@ -28028,6 +28545,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record your screen and audio"
+          }
+        }
+      }
+    },
+    "录屏和录音共用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared by screen and audio recording"
           }
         }
       }
@@ -28350,6 +28877,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t save the audio recording to “%@”"
+          }
+        }
+      }
+    },
+    "录音没能按时存好" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The recording wasn’t saved in time"
           }
         }
       }
@@ -28768,6 +29305,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jot down a Quick Note and it gets out of the way"
+          }
+        }
+      }
+    },
+    "忽略下一次复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore Next Copy"
           }
         }
       }
@@ -30571,6 +31118,16 @@
         }
       }
     },
+    "找不到麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No microphone found"
+          }
+        }
+      }
+    },
     "找出手机号、邮箱、银行卡号、身份证号，自动打码" : {
       "localizations" : {
         "en" : {
@@ -31109,6 +31666,16 @@
         }
       }
     },
+    "拷贝崩溃信息" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Crash Info"
+          }
+        }
+      }
+    },
     "拷贝文件" : {
       "localizations" : {
         "en" : {
@@ -31603,12 +32170,12 @@
         }
       }
     },
-    "按时段自动开，比如工作日 9:00–18:00" : {
+    "按时段自动开，比如工作日 9:00–18:00；也能在指定的 App 开着时自动开" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns on automatically on a schedule, such as Weekdays 9:00–18:00"
+            "value" : "Turns on automatically on a schedule, such as Weekdays 9:00–18:00, or while chosen apps are open"
           }
         }
       }
@@ -32319,6 +32886,16 @@
         }
       }
     },
+    "提前多久显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show before start"
+          }
+        }
+      }
+    },
     "提前结束" : {
       "localizations" : {
         "en" : {
@@ -32599,12 +33176,12 @@
         }
       }
     },
-    "搜来源或种类" : {
+    "搜来源、种类、文件名、图里的字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search source or type"
+            "value" : "Search source, type, file name or text in image"
           }
         }
       }
@@ -32855,6 +33432,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search Settings"
+          }
+        }
+      }
+    },
+    "搜索转换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search transforms"
           }
         }
       }
@@ -34851,6 +35438,16 @@
         }
       }
     },
+    "新转出来的文字稿会换掉现在这份，%@会丢掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new transcript replaces this one, and you’ll lose %@."
+          }
+        }
+      }
+    },
     "新闻" : {
       "localizations" : {
         "en" : {
@@ -35001,6 +35598,16 @@
         }
       }
     },
+    "日期" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date"
+          }
+        }
+      }
+    },
     "日期和时间" : {
       "localizations" : {
         "en" : {
@@ -35041,6 +35648,16 @@
         }
       }
     },
+    "日程开始时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When an event starts"
+          }
+        }
+      }
+    },
     "日程开始时响一声" : {
       "localizations" : {
         "en" : {
@@ -35057,6 +35674,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Japanese"
+          }
+        }
+      }
+    },
+    "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time zones and dates: type “Tokyo time”, “3pm London in Beijing”, “today + 30 days”, or “what day is Dec 25”; ↩ pastes the result"
           }
         }
       }
@@ -35703,6 +36330,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause Recording"
+          }
+        }
+      }
+    },
+    "暂停的时间到了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The pause is over"
           }
         }
       }
@@ -38043,6 +38680,16 @@
         }
       }
     },
+    "正在修剪…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trimming…"
+          }
+        }
+      }
+    },
     "正在准备识字模型…" : {
       "localizations" : {
         "en" : {
@@ -38785,12 +39432,12 @@
         }
       }
     },
-    "每到整点响一声轻的；开着专注模式、录屏或录音时不响" : {
+    "每到整点响一声轻的；开着专注模式、开会、录屏或录音时不响" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A soft sound on the hour; not during a Focus or while screen or audio recording"
+            "value" : "A soft sound on the hour; not during a Focus, a call, or while screen or audio recording"
           }
         }
       }
@@ -39758,6 +40405,16 @@
         }
       }
     },
+    "没有匹配的转换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching transforms"
+          }
+        }
+      }
+    },
     "没有匹配的进程" : {
       "localizations" : {
         "en" : {
@@ -40520,6 +41177,16 @@
         }
       }
     },
+    "没能修剪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t trim"
+          }
+        }
+      }
+    },
     "没能先备份现在的设置和数据（%@），所以没有导入" : {
       "localizations" : {
         "en" : {
@@ -40962,16 +41629,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t resume recording"
-          }
-        }
-      }
-    },
-    "没能继续录音" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t resume audio recording"
           }
         }
       }
@@ -42308,6 +42965,16 @@
         }
       }
     },
+    "照常记录剪贴板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard recording continues"
+          }
+        }
+      }
+    },
     "熄屏" : {
       "localizations" : {
         "en" : {
@@ -42384,6 +43051,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "the snippets command"
+          }
+        }
+      }
+    },
+    "片段设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets Settings"
+          }
+        }
+      }
+    },
+    "片段设置（⌘,）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets settings (⌘,)"
           }
         }
       }
@@ -42807,6 +43494,36 @@
         }
       }
     },
+    "现在：正在开会，到点的提醒不出声" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: on a call, due reminders are silent"
+          }
+        }
+      }
+    },
+    "现在：正在开会，到点的提醒只挂在刘海上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: on a call, due reminders only show on the Notch"
+          }
+        }
+      }
+    },
+    "现在：正在开会，到点的提醒等开完再响" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now: on a call, due reminders wait until it ends"
+          }
+        }
+      }
+    },
     "现有的「启动器」是搜索框，和启动台是两个东西：名字、设置、快捷键都分开。" : {
       "localizations" : {
         "en" : {
@@ -42929,16 +43646,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use Backup from %@"
-          }
-        }
-      }
-    },
-    "用 QuickTime Player 修剪" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trim in QuickTime Player"
           }
         }
       }
@@ -43496,6 +44203,17 @@
         }
       }
     },
+    "疑似密钥" : {
+      "comment" : "剪贴板底栏「N 条没记录：…」句中的原因，短说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "likely secrets"
+          }
+        }
+      }
+    },
     "登录时自动打开" : {
       "localizations" : {
         "en" : {
@@ -43686,6 +44404,16 @@
         }
       }
     },
+    "直到我恢复" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until I Resume"
+          }
+        }
+      }
+    },
     "直接粘贴" : {
       "localizations" : {
         "en" : {
@@ -43806,12 +44534,12 @@
         }
       }
     },
-    "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
+    "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watches for the pointer resting on the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
+            "value" : "Watches for the pointer resting on the notch. Listens for power, headphones, and network only with System Notices on, runs a small helper for playback info only with Now Playing on, reads your calendar only with Next Event on, checks whether another app is using the microphone (without listening) only with the hourly chime, event sound, or event start alerts on, and takes over the five volume and brightness keys only with Volume and Brightness on. Without the plugin, notices still appear."
           }
         }
       }
@@ -44857,12 +45585,22 @@
         }
       }
     },
-    "等着下一条提醒；一条都没有时什么都不跑" : {
+    "等着下一条提醒；开会时算专注模式的话，有开着的提醒时另看别的 App 有没有在用麦克风（不听声音）；一条都没有时什么都不跑" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waits for the next reminder; nothing runs when there are none"
+            "value" : "Waits for the next reminder; with “Treat calls as Focus” on and reminders turned on, also checks whether another app is using the microphone (without listening); nothing runs when there are none"
+          }
+        }
+      }
+    },
+    "等着下一次复制" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the next copy"
           }
         }
       }
@@ -44923,6 +45661,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Simplified Chinese"
+          }
+        }
+      }
+    },
+    "简体转繁体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To Traditional Chinese"
           }
         }
       }
@@ -45671,6 +46419,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Traditional Chinese"
+          }
+        }
+      }
+    },
+    "繁体转简体" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To Simplified Chinese"
           }
         }
       }
@@ -49226,6 +49984,17 @@
         }
       }
     },
+    "超长文字" : {
+      "comment" : "同上，超过 5 MB 的文字，短说法",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "huge text"
+          }
+        }
+      }
+    },
     "越南语" : {
       "localizations" : {
         "en" : {
@@ -49434,6 +50203,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Convert to GIF"
+          }
+        }
+      }
+    },
+    "转换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transform"
           }
         }
       }
@@ -49706,6 +50485,16 @@
         }
       }
     },
+    "边录边出字前先下载好（转文件时会另外问）。由系统从 Apple 下载，进度在刘海岛上" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download it before using live captions (transcribing a file asks separately). macOS downloads it from Apple; progress shows in the Notch."
+          }
+        }
+      }
+    },
     "边录边出字：关" : {
       "localizations" : {
         "en" : {
@@ -49742,6 +50531,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Live Transcription"
+          }
+        }
+      }
+    },
+    "边框、全屏上能直接加入会议；开着专注模式、开会、录屏时照常" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glow and Full Screen let you join the meeting; falls back to Normal during a Focus, a call, or recording"
           }
         }
       }
@@ -49973,6 +50772,28 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld files waiting to upload"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "还有 %lld 天" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day left"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days left"
                 }
               }
             }
@@ -50234,6 +51055,16 @@
         }
       }
     },
+    "还没有添加 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps added"
+          }
+        }
+      }
+    },
     "还没有片段或文字类的收藏" : {
       "localizations" : {
         "en" : {
@@ -50352,6 +51183,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Also missed: %@"
+          }
+        }
+      }
+    },
+    "这一次复制没有记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That copy wasn’t recorded"
           }
         }
       }
@@ -50924,6 +51765,16 @@
         }
       }
     },
+    "这些 App 开着时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While These Apps Are Open"
+          }
+        }
+      }
+    },
     "这些便签会被永久删除，不能撤销。" : {
       "localizations" : {
         "en" : {
@@ -51090,6 +51941,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apps not installed on this Mac are hidden and come back once installed."
+          }
+        }
+      }
+    },
+    "这张图在截图历史里，可以在那里改标注" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This image is in Screenshot History. You can annotate it there."
+          }
+        }
+      }
+    },
+    "这张图已存为「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved this image as “%@”"
           }
         }
       }
@@ -51274,6 +52145,26 @@
         }
       }
     },
+    "这段录屏修剪不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This recording can’t be trimmed"
+          }
+        }
+      }
+    },
+    "这段录屏打不开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This recording can’t be opened"
+          }
+        }
+      }
+    },
     "这段录音不带麦克风" : {
       "localizations" : {
         "en" : {
@@ -51334,12 +52225,12 @@
         }
       }
     },
-    "这种语言的模型还没下载：先用「转文字」转一个文件，按提示下载" : {
+    "这种语言的模型还没下载：到 设置 › 转文字 里下载" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This language’s model isn’t downloaded yet: transcribe a file with Transcribe first and follow the prompt to download it"
+            "value" : "This language’s model isn’t downloaded yet: download it in Settings › Transcribe"
           }
         }
       }
@@ -51680,6 +52571,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Takes effect after you quit and reopen"
+          }
+        }
+      }
+    },
+    "退出它之后电脑照常睡" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Mac sleeps as usual after it quits"
           }
         }
       }
@@ -52244,6 +53145,16 @@
         }
       }
     },
+    "选择的 App 开着时保持唤醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Awake stays on while the chosen apps are open"
+          }
+        }
+      }
+    },
     "选择的 App 里复制的内容不进剪贴板历史" : {
       "localizations" : {
         "en" : {
@@ -52334,12 +53245,12 @@
         }
       }
     },
-    "选的那个没接着时这次用系统默认的；录音照旧用系统默认的输入。" : {
+    "选的那个没接着时，这次用系统默认的输入，刘海上会说一声。录音时控制条上写着用的是哪一个。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If it isn’t connected, the system default input is used that time. Audio recordings always use the system default input."
+            "value" : "If the chosen one isn’t connected, the system default input is used that time and the Notch lets you know. While recording audio, the audio control bar shows which one is in use."
           }
         }
       }
@@ -52762,6 +53673,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transcribe Again"
+          }
+        }
+      }
+    },
+    "重新转「%@」？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe “%@” Again?"
           }
         }
       }
@@ -53652,6 +54573,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Food & Drink"
+          }
+        }
+      }
+    },
+    "首字母大写" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capitalize Words"
           }
         }
       }

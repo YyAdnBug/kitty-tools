@@ -240,7 +240,8 @@ struct ClipboardPanelTests {
   }
 
   /// ⌘K 与右键同一份动作表（体检 B12）：顺序、名字、分节一致；替代粘贴 / 复制为纯文本只给带格式的；按类型的动作带键位
-  /// （翻译 ⌘T、打开链接 / 打开 ⌘O、在访达中显示 ⌘R、复制路径 ⌥⌘C、图片钉到屏幕，体检 B14 D1 D2）
+  /// （翻译 ⌘T、打开链接 / 打开 ⌘O、在访达中显示 ⌘R、复制路径 ⌥⌘C、图片钉到屏幕，体检 B14 D1 D2）；一条文字第一节末尾有
+  /// 「转换 ›」（第七轮体检 N1，子列表的内容在 TextTransformTests）
   @Test func actionTable() throws {
     let (model, store) = try makeModel(["看 https://example.com/a 这篇", "纯文本"])
     let link = try item(model, "看 https://example.com/a 这篇")
@@ -249,10 +250,11 @@ struct ClipboardPanelTests {
     #expect(model.actions.map(\.title) == menu.map(\.title))
     #expect(
       menu.map(\.title) == [
-        "粘贴", "仅复制", "打开链接", "钉到屏幕", "翻译", "放大预览", "收藏", "放进新收藏夹…", "存为片段", "备注…", "编辑内容…",
-        "删除", "清空普通历史…",
+        "粘贴", "仅复制", "转换", "打开链接", "钉到屏幕", "翻译", "放大预览", "收藏", "放进新收藏夹…", "存为片段", "备注…",
+        "编辑内容…", "删除", "清空普通历史…",
       ])
-    #expect(menu.map(\.section) == [0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4])
+    #expect(menu.map(\.section) == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4])
+    #expect(menu.first { $0.title == "转换" }?.submenu?.isEmpty == false)
     #expect(menu.first { $0.title == "打开链接" }?.shortcut == "⌘O")
     #expect(menu.first { $0.title == "翻译" }?.shortcut == "⌘T")
     #expect(menu.last?.isDestructive == true)
@@ -305,6 +307,11 @@ struct ClipboardPanelTests {
     model.scope = .all
     // 删掉一条（进撤销栈）再清空：Esc 只关确认卡，什么都不删
     model.delete([try item(model, "四").id])
+    // 卡开着时打字 = 没注意到卡：收起卡，接着按 ↩ 不会清空（第七轮体检 E1）
+    action.run()
+    model.query = "二"
+    #expect(model.dialog == nil && store.items.count == 3)
+    model.query = ""
     model.multiSelection = [ordinary.id, try item(model, "一").id]
     action.run()
     #expect(model.isConfirmingClear)

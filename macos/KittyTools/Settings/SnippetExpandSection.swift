@@ -63,7 +63,8 @@ struct SnippetExpandSection: View {
       if expands {
         if !isTrusted {
           LabeledContent {
-            Button("去授权") { Permissions.requestAccessibility() }
+            // 问过一次之后系统不再弹框：照 grant 打开系统设置（第七轮体检 U1，同第五轮 U11）
+            Button("去授权") { Permissions.grant(.accessibility) }
           } label: {
             Text("没有辅助功能授权")
             Text("给了才能认出打的关键词、换成片段")

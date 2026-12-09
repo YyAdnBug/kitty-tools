@@ -733,10 +733,7 @@ import AppKit
       FileMoves.release(temporary)
       return .failed(PlaceProblem.noPermission.text)
     }
-    // 有密码的不走 ditto（它不会加密）
-    let package =
-      format == .zip && items.count == 1 && password == nil
-      && (try? items[0].resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
+    let package = Self.isWholePackage(items, format: format, password: password)
     // 进度（ByteMeter）：一共多大先数好；tar -v 每开始一个文件报「a 名字」，名字按它所在的文件夹拼回去看多大；
     // ditto -V 每打完一个报「N bytes for 名字」
     let excluded = package || image ? [] : await skipped(items, names: skip)
@@ -835,6 +832,13 @@ import AppKit
     return result?.status == 0 && !Task.isCancelled
   }
 
+  /// 只压一个包（.app 这类）、没密码：走 ditto 整个打，不用「压缩时跳过」名单（有密码的不走 ditto：它不会加密）
+  nonisolated static func isWholePackage(_ items: [URL], format: Format, password: String?) -> Bool
+  {
+    format == .zip && items.count == 1 && password == nil
+      && (try? items[0].resourceValues(forKeys: [.isPackageKey]))?.isPackage == true
+  }
+
   /// 打一个包；trash：打好、检查过了再把原件一样一样移到废纸篓（拍板 U5 U6）
   static func packChecked(
     _ items: [URL], format: Format, to archive: URL, skip: [String], level: Level,
@@ -850,8 +854,12 @@ import AppKit
     if tangled(items, archive: url) {
       return Packed(outcome: outcome, kept: String(localized: "压缩包在要移走的文件夹里面，原件没动"))
     }
-    // 「压缩时跳过」名单里的东西不在包里：原件一起进废纸篓，清空后就没了
-    if !skip.isEmpty, !(await skipped(items, names: skip)).isEmpty {
+    // 「压缩时跳过」名单里的东西不在包里：原件一起进废纸篓，清空后就没了。DMG、只压一个包时不用这张名单、全都在包里，
+    // 不查（第七轮体检 U10：原来照查，误报「有没放进包里的」、原件不移）
+    if !skip.isEmpty, format != .dmg,
+      !Self.isWholePackage(items, format: format, password: password),
+      !(await skipped(items, names: skip)).isEmpty
+    {
       return Packed(outcome: outcome, kept: String(localized: "有按「压缩时跳过」没放进包里的，原件没动"))
     }
     report(nil, String(localized: "正在检查压缩包"))
@@ -1230,6 +1238,15 @@ import AppKit
           "/usr/bin/hdiutil", ["detach", "-quiet", "-force", image.device])
       }
     }
+  }
+
+  /// 临时目录里本 App 的挂载点文件夹（上次没收尾留下的；正在解的那几个也在里面，调用方按 activeMounts 去掉）
+  static func leftoverMounts() -> [URL] {
+    let temporary = FileManager.default.temporaryDirectory
+    let names =
+      (try? FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false)))
+      ?? []
+    return names.filter { $0.hasPrefix(mountPrefix) }.map { temporary.appending(path: $0) }
   }
 
   /// 挂载用的临时文件夹名的开头（带 bundle id：Dev 版、正式版同时开着时各认各的；启动时按它扫一遍上次没卸掉的）

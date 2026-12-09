@@ -338,6 +338,26 @@ struct TranscriptTests {
     }
   }
 
+  /// 重新转之前问不问（第七轮体检 E3）：有总结、译文、纠错改过的字，或者 .md 在别处改过才问，写明丢什么
+  @Test func retranscribeAsksBeforeLosingWork() {
+    let doc = TranscriptDocument(media: URL(fileURLWithPath: "/tmp/a.m4a"))
+    doc.transcript = Transcript(
+      locale: "zh_CN", segments: [chinese("第一段。")], duration: 3, created: .now, summary: nil)
+    let written = Date(timeIntervalSince1970: 1_000)
+    #expect(TranscribeCenter.losses(doc, modified: written).isEmpty)  // 还没存过
+    doc.saved = URL(fileURLWithPath: "/tmp/a.md")
+    doc.savedModified = written
+    #expect(TranscribeCenter.losses(doc, modified: written).isEmpty)
+    #expect(TranscribeCenter.losses(doc, modified: nil).isEmpty)  // .md 不在了：没什么可丢
+    #expect(TranscribeCenter.losses(doc, modified: written + 5) == ["在别处对 .md 的改动"])
+    doc.transcript?.summary = "一句话"
+    doc.transcript?.segments[0].translation = "First."
+    doc.originals = [0: chinese("第一断。")]
+    #expect(TranscribeCenter.losses(doc, modified: written) == ["总结", "译文", "纠错改过的字"])
+    doc.transcript?.summary = ""
+    #expect(TranscribeCenter.losses(doc, modified: written) == ["译文", "纠错改过的字"])
+  }
+
   @Test func defaultLanguageFollowsTranslation() throws {
     let name = "kitty-transcribe-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: name))
@@ -612,18 +632,72 @@ struct TranscriptTests {
     mine.speaker = nil
     live.insert(mine, from: .microphone)
     #expect(live.finals.count == 1)
-    // tap 在音频线程上调（不是主线程）：不能带主线程隔离，不然一调就闪退
-    let tap = live.hooks.tap
+    // listen 在采集线程上调（录屏管线、只录麦克风的采集会话，都不是主线程）：不能带主线程隔离，不然一调就闪退
+    let listen = live.hooks.listen
     await withTaskGroup(of: Bool.self) { group in
       group.addTask {
         let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800)!
         buffer.frameLength = 4_800
-        tap(buffer, AVAudioTime(hostTime: mach_absolute_time()))
+        let seconds = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+        listen(Self.sampleBuffer(buffer, at: seconds)!, true)
         return pthread_main_np() != 0
       }
       for await onMain in group { #expect(!onMain) }
     }
+  }
+
+  /// 采集样本换好格式（第七轮体检 N8 起只录麦克风也走 CMSampleBuffer）：Float32 不交错的两个声道 48 kHz → 16 kHz 单声道
+  /// （两个声道取平均），
+  /// 开始时刻是样本的时刻（主机时钟，秒）；不是 Float32 的不认
+  @Test func liveChunkFromSampleBuffer() throws {
+    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+    let pcm = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800))
+    pcm.frameLength = 4_800
+    for channel in 0..<2 {
+      for i in 0..<4_800 { pcm.floatChannelData![channel][i] = channel == 0 ? 0.25 : 0.75 }
+    }
+    let sample = try #require(Self.sampleBuffer(pcm, at: 12.5))
+    let chunk = try #require(LiveAudio.chunk(sample))
+    #expect(chunk.samples.count == 1_600)
+    #expect(chunk.samples.allSatisfy { $0 == Int16(0.5 * 32767) })
+    #expect(abs((chunk.start ?? 0) - 12.5) < 0.000_1)
+    let int16 = try #require(
+      AVAudioFormat(
+        commonFormat: .pcmFormatInt16, sampleRate: 48_000, channels: 1, interleaved: true))
+    let integer = try #require(AVAudioPCMBuffer(pcmFormat: int16, frameCapacity: 480))
+    integer.frameLength = 480
+    let integerSample = try #require(Self.sampleBuffer(integer, at: 1))
+    #expect(LiveAudio.chunk(integerSample) == nil)
+  }
+
+  /// 一块 PCM 包成带时刻（秒）的 CMSampleBuffer：边录边转的单测、按需实录喂 LiveHooks.listen 用（同采集回调交过来的样子）
+  nonisolated static func sampleBuffer(_ pcm: AVAudioPCMBuffer, at seconds: Double)
+    -> CMSampleBuffer?
+  {
+    var description: CMAudioFormatDescription?
+    guard
+      CMAudioFormatDescriptionCreate(
+        allocator: nil, asbd: pcm.format.streamDescription, layoutSize: 0, layout: nil,
+        magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &description)
+        == noErr, let description
+    else { return nil }
+    var timing = CMSampleTimingInfo(
+      duration: CMTime(value: 1, timescale: CMTimeScale(pcm.format.sampleRate)),
+      presentationTimeStamp: CMTime(seconds: seconds, preferredTimescale: 1_000_000_000),
+      decodeTimeStamp: .invalid)
+    var sample: CMSampleBuffer?
+    guard
+      CMSampleBufferCreate(
+        allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil,
+        refcon: nil, formatDescription: description, sampleCount: CMItemCount(pcm.frameLength),
+        sampleTimingEntryCount: 1, sampleTimingArray: &timing, sampleSizeEntryCount: 0,
+        sampleSizeArray: nil, sampleBufferOut: &sample) == noErr, let sample,
+      CMSampleBufferSetDataBufferFromAudioBufferList(
+        sample, blockBufferAllocator: nil, blockBufferMemoryAllocator: nil, flags: 0,
+        bufferList: pcm.audioBufferList) == noErr
+    else { return nil }
+    return sample
   }
 
   // MARK: - 翻译（第 6 批）

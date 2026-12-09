@@ -2,16 +2,28 @@
 // 「现在」——在不在保持唤醒、还剩多久（每分钟走一下），没开时选一档「开始」，开着时「停止」；
 // 「屏幕」——屏幕也不熄（默认开；关掉只防系统睡眠）；
 // 「定时」——按时段自动保持唤醒（默认关）：哪几天、从几点到几点（或全天），跟着这台 Mac 不同步；
+// 「这些 App 开着时」——一张 App 名单（第七轮体检 N7，同平滑滚动「在这些 App 里停用」的样子：AppListRow、「＋ −」、⌫ 删除），
+//   任何一个开着就保持唤醒，跟着这台 Mac 不同步；
 // 最后「关于这个插件」：后台、同步，和「移除」（关掉开关，设置留着；移除后这一页就看不到了，SettingsRoot 带回插件页）。
 
 import SwiftUI
 
 struct KeepAwakeTab: View {
   let keepAwake: KeepAwake
+  /// 截图自检传固定的 App 名单；正常是 nil = 偏好里的
+  private let fixedApps: [String]?
   @AppStorage(Prefs.keepAwakeDisplay) private var display = true
   @AppStorage(Prefs.keepAwakeSchedule) private var scheduleText = ""
   /// 「开始」用哪一档（KeepAwakePlan.presets 的下标；默认 1 小时）
   @State private var preset = 1
+  @State private var apps: [String]
+  @State private var appSelection: String?
+
+  init(keepAwake: KeepAwake, apps: [String]? = nil) {
+    self.keepAwake = keepAwake
+    fixedApps = apps
+    _apps = State(initialValue: apps ?? Self.storedApps)
+  }
 
   var body: some View {
     Form {
@@ -82,10 +94,85 @@ struct KeepAwakeTab: View {
           "定时",
           info: "结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台 Mac，不同步。合上盖子时系统照样会睡（接着电源和外接显示器时除外）。")
       }
+      appsSection
       PluginAboutSection(plugin: .keepAwake)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  // MARK: 这些 App 开着时（N7）
+
+  private var appsSection: some View {
+    Section {
+      List(selection: $appSelection) {
+        if apps.isEmpty {
+          Text("还没有添加 App").foregroundStyle(.secondary)
+        }
+        ForEach(apps, id: \.self) { AppListRow(bundleID: $0).tag($0) }
+      }
+      .listStyle(.plain)
+      .scrollContentBackground(.hidden)
+      .orderedListFrame(rows: apps.count)
+      .onDeleteCommand(perform: removeSelectedApp)
+      ListEditBar(
+        removeTitle: "移除所选的 App", canRemove: appSelection != nil, remove: removeSelectedApp
+      ) {
+        Menu {
+          Menu("正在运行的 App") {
+            ForEach(AppListRow.runningApps, id: \.bundleID) { app in
+              Button(app.name) { addApp(app.bundleID) }
+                .disabled(apps.contains(app.bundleID))
+            }
+          }
+          Button("选择 App…") {
+            AppListRow.chooseApps(prompt: "添加", message: "选择的 App 开着时保持唤醒").forEach(addApp)
+          }
+        } label: {
+          Image(systemName: "plus")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .help("添加 App")
+      }
+    } header: {
+      InfoHeader(
+        "这些 App 开着时",
+        info: "列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台 Mac，不同步。"
+      )
+      .settingsAnchor(.keepAwakeApps)
+    }
+    // 导入落下了新的名单：页面跟上（偏好里是字符串数组，@AppStorage 存不了，自己读）
+    .task {
+      guard fixedApps == nil else { return }
+      for await _ in NotificationCenter.default.notifications(
+        named: UserDefaults.didChangeNotification)
+      where Self.storedApps != apps {
+        apps = Self.storedApps
+      }
+    }
+  }
+
+  private static var storedApps: [String] {
+    UserDefaults.standard.stringArray(forKey: Prefs.keepAwakeApps) ?? []
+  }
+
+  /// 本 App 自己不进名单（它一直开着，等于一直保持唤醒）
+  private func addApp(_ bundleID: String) {
+    guard !apps.contains(bundleID), bundleID != Bundle.main.bundleIdentifier else { return }
+    saveApps(apps + [bundleID])
+  }
+
+  private func removeSelectedApp() {
+    guard let appSelection else { return }
+    saveApps(apps.filter { $0 != appSelection })
+    self.appSelection = nil
+  }
+
+  private func saveApps(_ list: [String]) {
+    apps = list
+    guard fixedApps == nil else { return }
+    UserDefaults.standard.set(list, forKey: Prefs.keepAwakeApps)
   }
 
   private var schedule: KeepAwakePlan.Schedule { .decode(scheduleText) }

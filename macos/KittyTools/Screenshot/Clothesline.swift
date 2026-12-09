@@ -52,7 +52,7 @@ import SwiftUI
   /// 右键菜单和旁白动作（一节一组，节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 钉图 /（存过的）在访达中显示 /
   /// 在历史里看 ｜ 取下 ｜ 从历史里删掉」——同常驻缩略图那一整套（拍板 C3），多了「改标注」和末尾两条；
   /// 录制的那几条没有图，只有「拷贝 / 共享… / 打开 / 在访达中显示 / 在历史里看」，录屏另有「转成 GIF / 压缩」（同视频卡，
-  /// 第四轮体检 U1；压缩出来的那段没有「压缩」）和「用 QuickTime Player 修剪」（产品体检 N2）。纯函数，配单测
+  /// 第四轮体检 U1；压缩出来的那段没有「压缩」）和「修剪…」（第七轮体检 N5）。纯函数，配单测
   static func menu(
     for item: ShotHistory.Item, screenshotOn: Bool = Feature.screenshot.isOn,
     transcribeOn: Bool = Feature.transcribe.isOn
@@ -197,7 +197,7 @@ import SwiftUI
     case .reveal: ShotHistory.reveal(item, notice: actions.notice)
     case .open: ShotHistory.open(item, notice: actions.notice)
     case .share: actions.share(item)
-    case .trim: ShotHistory.trim(item, notice: actions.notice)
+    case .trim: ShotHistory.trim(item, actions: actions)
     case .unpeg: unpeg(item.id)
     case .gif: actions.convert(item, .gif)
     case .compress: actions.convert(item, .compress)

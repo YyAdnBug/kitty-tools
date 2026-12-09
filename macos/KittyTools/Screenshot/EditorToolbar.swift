@@ -597,18 +597,19 @@ final class RecordBar: HUDBar {
   }
   /// 栏上按顺序的钮（按钮的 tag 是这里的下标）
   private let items = Item.toggles + [.cancel, .start]
-  /// 系统当前的输入设备（名字、是不是蓝牙）：第一次查要几十毫秒（实测约 70 ms），不在建栏、悬停、点击时查，提示要弹出 / 读屏时
+  /// 这次会用的麦克风（名字、是不是蓝牙）：第一次查要几十毫秒（实测约 70 ms），不在建栏、悬停、点击时查，提示要弹出 / 读屏时
   /// 才查，这一次框选里记住
-  private lazy var input = Self.currentInput()
+  private lazy var input = Self.currentInput(defaults)
 
   /// 栏宽：按钮都是定宽的——左边 4 + GIF 32 + 分隔线 9（两边各 2）+ 四个开关 32（间距 2；有边录边出字时五个，多 34）
   /// + 分隔线 9（两边各 2）+ ✕ 32 + 4 + ● 28 + 右边 6，再加材质的内缩。录制 HUD 接在录制条的位置、右边线对着它的右边线时用
   /// （RecordingHUD.origin：那时录制条已经随遮罩收了）；单测锁住它和真的栏一样宽——往栏里加减钮要跟着改
   static var width: CGFloat { 266 + (Item.showsCaptions ? 34 : 0) + 2 * materialInset }
 
-  /// 系统当前的输入设备（录制条、录音控制条待录时的麦克风开关共用；慢，见上）
-  static func currentInput() -> (name: String, bluetooth: Bool)? {
-    AVCaptureDevice.default(for: .audio).map {
+  /// 这次会用的麦克风（录制条、录音控制条待录时的麦克风开关共用；慢，见上）：设置 › 录制「麦克风」选的那个，没选、选的
+  /// 不在了是系统默认的输入（第七轮体检 N8，原来一直写系统默认的）
+  static func currentInput(_ defaults: UserDefaults) -> (name: String, bluetooth: Bool)? {
+    ScreenRecorder.microphoneInUse(defaults).device.map {
       ($0.localizedName, isBluetooth($0.transportType))
     }
   }

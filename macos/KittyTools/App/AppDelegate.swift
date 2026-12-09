@@ -121,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 便签决定建不建窗口；便签这次用不了时是 nil
   var noteEdge: NoteEdge?
   lazy var watcher = ClipboardWatcher(store: clipboardStore)
+  /// 暂停记录剪贴板选了时长（15 分钟 / 1 小时，第七轮体检 U6）时到点恢复的那个任务和时刻；手动恢复、再暂停时取消
+  var clipboardResume: (task: Task<Void, Never>, at: ContinuousClock.Instant)?
   let serviceStore = TranslateServiceStore()
   lazy var coordinator = TranslateCoordinator(services: serviceStore, history: historyStore)
   let speaker = Speaker()
@@ -133,7 +135,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 刘海岛的正在播放（刘海岛扩展第 2 期）：开着才连包里的正在播放服务
   lazy var nowPlaying = NowPlaying(island: island)
   /// 刘海岛上的「下一个日程」（设置 › 刘海岛，默认关）
-  lazy var nextEvent = NextEvent(island: island)
+  lazy var nextEvent: NextEvent = {
+    let next = NextEvent(island: island)
+    // 开始时的边框 / 全屏卡（第七轮体检 N6）：录屏录音时（录进去）、状态屏开着时不出，降成照常
+    next.isBusy = { [unowned self] in
+      recorder != nil || audioRecorder?.isStarted == true || statusScreen.isActive
+    }
+    return next
+  }()
   /// 音量 / 亮度键换成刘海岛上的提示（设置 › 刘海岛，默认关）。状态屏开着时不重建它的拦截（新建的会排到状态屏那一处
   /// 前面，音量键穿过状态屏），退出时补（第五轮体检 E11）
   private(set) lazy var mediaKeys: MediaKeys = {
@@ -198,10 +207,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     screen.onExit = { [unowned self] in
       if Feature.reminders.isOn { reminders.recheck() }
       mediaKeys.resume()
+      smoothScroll.edgesAllowanceChanged()
       statusItem?.statusScreenExit = nil
     }
     // 菜单栏图标右下角挂状态屏的角标，悬停写怎么退出（不遮屏时屏幕上看得到它；issue #60 B5）
     screen.onEnter = { [unowned self] in
+      // 屏幕边上的滚轮这时放过、不吞（平滑滚动 U11 评审）
+      smoothScroll.edgesAllowanceChanged()
       statusItem?.statusScreenExit = StatusScreen.exitWording(
         passcode: statusScreen.passcode != nil)
     }
@@ -1189,8 +1201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Accent.shared.select(
       AccentChoice(rawValue: UserDefaults.standard.string(forKey: Prefs.accent) ?? "") ?? .system,
       persists: false)
-    // 正在录快捷键时热键停着，录完它自己会重新注册
-    if hotKeys.recording == nil { hotKeys.reload() }
+    // 热键停着（录快捷键、截图框选、状态屏）时只记下，停的那一方结束时按新偏好注册（第七轮体检 E13）
+    hotKeys.reloadUnlessSuspended()
     launchpad.applySettings()
     if Feature.clipboard.isOn { clipboardStore.recognizePendingImages() }
     // 功能开关变了的，偏好的变化通知到了 applyFeatures 自己跟上
@@ -1198,6 +1210,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   // MARK: 截图要的存储属性（截图的方法在 AppDelegate+Screenshot.swift）
+
+  /// 截图历史补图里的字（第七轮体检 N2）：闲下来 5 秒（没在框选、录屏录音，主面板都收着，同空闲回收的 isIdle）才识一条，
+  /// 识完还有就再等一次空闲——旧的几百条一条一条慢慢补，不一口气起几百个子进程。新记一条截图（ShotHistory.onTextPending）、
+  /// 启动和打开截图功能时（applyFeatures）排上；历史关着时 readNextText 自己不识。
+  /// 评审补的两条（电量）：低电量模式开着不补（等它关了再补）；剪贴板后台识字的子进程正在跑时先让一轮，两边不同时各起一个
+  lazy var shotTextReader: Memory.IdleTimer = Memory.IdleTimer(
+    after: .seconds(5),
+    isIdle: { [unowned self] in
+      Self.isIdle(windows: NSApp.windows, isCapturing: isCapturing) && recorder == nil
+        && audioRecorder?.isStarted != true && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        && !clipboardStore.isRecognizing
+    },
+    work: { [unowned self] in
+      shotHistory.readNextText { [unowned self] in shotTextReader.schedule() }
+    })
 
   /// 历史里一条的那几样操作：历史窗口和晾衣绳共用一份（只接一次）。
   /// 读原图、缩略图都在主线程外（R6：原来点一下「改标注」、单击晾衣绳上带标注的那张，主线程上整张解码）
@@ -1306,12 +1333,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           fromHistory: true)
       }
     }
-    // 录屏转成 GIF / 压缩（U1）：进度岛、取消、结果岛同常驻缩略图的视频卡（VideoJob）；做好的进历史
-    // （GIF 存进快速保存目录，压缩版在原文件旁边），封面用这一条的缩略图
+    // 录屏转成 GIF / 压缩（U1）/ 修剪（第七轮体检 N5，修剪窗口选好之后）：进度岛、取消、结果岛同常驻缩略图的视频卡
+    // （VideoJob）；做好的进历史（GIF 存进快速保存目录，压缩版、修剪版在原文件旁边），压缩版的封面用这一条的缩略图
+    // （修剪版取它自己的最后一帧，取不到才用这张）
     actions.convert = { [unowned self] item, job in
       guard let path = item.filePath, ShotHistory.fileExists(item) else { return missingShotFile() }
       Task {
-        let poster = job == .compress ? await shotHistory.thumbnail(for: item.id) : nil
+        let poster = job == .gif ? nil : await shotHistory.thumbnail(for: item.id)
         job.start(URL(filePath: path), poster: poster, island: island) { [unowned self] output in
           Task {
             await shotHistory.record(file: output.file, poster: output.poster, kind: job.kind)

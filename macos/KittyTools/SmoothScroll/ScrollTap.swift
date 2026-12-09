@@ -56,6 +56,9 @@ nonisolated final class ScrollShared: NSObject, Sendable {
     /// 屏幕边上拨滚轮调亮度 / 音量开着的边（issue #71），和各块屏的全局坐标（ScrollSmoothing.globalFrames）
     var edges: Set<FingerGesture.Edge> = []
     var displays: [CGRect] = []
+    /// 此刻能不能在屏幕边上调（SmoothScroll.allowsEdges：状态屏开着、会话切走时不能）：不能时那一格滚轮照常放过、不吞
+    /// （第七轮体检 U11 评审）。主线程在 push 时写（状态屏进出时 AppDelegate 调 edgesAllowanceChanged）
+    var edgesAllowed = true
     /// 探针模式（只给 SmoothScrollProbeTests）：真的滚轮放过，只认探针的；放出去的帧记下来、吞掉
     var probe = false
     var probeFrames: [ProbeFrame] = []
@@ -196,7 +199,7 @@ nonisolated final class ScrollTap: NSObject {
     let marker = event.getIntegerValueField(.eventSourceUserData)
     if marker == Self.ownMarker { return false }
     let (settings, excluded, probe, edges, displays) = shared.state.withLock {
-      ($0.settings, $0.excluded, $0.probe, $0.edges, $0.displays)
+      ($0.settings, $0.excluded, $0.probe, $0.edgesAllowed ? $0.edges : [], $0.displays)
     }
     if marker == Self.probeFrameMarker {
       guard probe else { return false }

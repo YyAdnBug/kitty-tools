@@ -1,5 +1,8 @@
 // 系统的实况文本（VisionKit）：钉图上选字、拷贝图中文字（接起来开着、或 Vision 还没准备好时，PR #45）共用一个识别器。
 // 识别在系统服务 mediaanalysisd 里跑，本进程只多几 MB（Vision 进程内 +100 MB 上下）。
+// 这个服务坏了的时候对任何图都几十毫秒交回空的（第七轮体检 E7 本机实测）：拷贝图中文字遇到空的、Vision 又已经准备好时
+// 再用 Vision 认一遍（AppDelegate.fastTextForCopy；没准备好时照旧算没字，不为没字的图现编模型）；钉图上选字不退
+// （选不出字就是没有可选的，不另起 Vision）。
 
 import CoreGraphics
 import ImageIO

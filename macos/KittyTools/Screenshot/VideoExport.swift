@@ -12,7 +12,8 @@
 // 压缩（第二轮体检 R1，文件末尾）：视频卡上点「压缩」（ShelfCard.compress），用系统的导出把录好的文件压小、另存一份
 // 「<原名> 压缩版.mp4」，原文件不动。先写隐藏的临时名、做完再改名（第四轮体检 E24）。
 // VideoJob（文件最后）：转 GIF / 压缩这一件活的进度岛、取消、结果岛，视频卡、截图历史、晾衣绳共用（第四轮体检 U1）。
-// 修剪（产品体检 N2，文件开头 trimInQuickTime）：固定用 QuickTime Player 打开，三处共用。
+// 修剪（第七轮体检 N5，原来产品体检 N2 是交给 QuickTime Player）：在 VideoTrimWindow 里用系统的修剪条选好留下的一段，
+// 这里照压缩的写法导出（trim：原样拷贝、不重新编码），存成同目录的「<原名> 修剪版.<原扩展名>」，原文件不动。
 
 import AVFoundation
 import AppKit
@@ -20,21 +21,6 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum VideoExport {
-  /// 「用 QuickTime Player 修剪」（产品体检 N2：修剪原来交给默认播放器，换成别的播放器的人就没有了）：录屏固定用 QuickTime Player
-  /// 打开，剪掉首尾在它的 编辑 › 修剪。系统自带、按 bundle id 找；万一找不到照默认 App 打开。
-  /// ponytail: 打开后不自动进修剪；应用内选起止点（转 GIF、压缩跟着裁）是以后的事
-  static func trimInQuickTime(_ url: URL) {
-    guard
-      let player = NSWorkspace.shared.urlForApplication(
-        withBundleIdentifier: "com.apple.QuickTimePlayerX")
-    else {
-      NSWorkspace.shared.open(url)
-      return
-    }
-    NSWorkspace.shared.open(
-      [url], withApplicationAt: player, configuration: NSWorkspace.OpenConfiguration())
-  }
-
   nonisolated static let frameRate = 15
   nonisolated static let maxSeconds: Double = 60
   nonisolated static let maxWidth: CGFloat = 960
@@ -159,11 +145,31 @@ enum VideoExport {
 
   /// 压缩后存成什么名字：原名后面加「 压缩版」，mp4；重名加序号
   static func compressedTarget(for video: URL, in directory: URL) -> URL {
-    let base = video.deletingPathExtension().lastPathComponent + compressedSuffix
-    var url = directory.appending(path: "\(base).mp4")
+    sibling(
+      video.deletingPathExtension().lastPathComponent + compressedSuffix, "mp4", in: directory)
+  }
+
+  /// 修剪出来的文件名后缀「 修剪版」（第七轮体检 N5）：**不翻**，同 compressedSuffix（存下来的名字，拍板 D6）
+  nonisolated static let trimmedSuffix = " 修剪版"
+
+  /// 修剪后存成什么名字：原文件旁边，原名后面加「 修剪版」、扩展名照旧；重名加序号。修剪版再剪一次不叠后缀
+  /// （「… 修剪版 2.mp4」，不是「… 修剪版 修剪版.mp4」）；压缩版剪出来的还带「 压缩版」，照旧不再给「压缩」
+  static func trimmedTarget(for video: URL) -> URL {
+    var base = video.deletingPathExtension().lastPathComponent
+    if let suffix = base.range(of: trimmedSuffix, options: .backwards),
+      base[suffix.upperBound...].allSatisfy({ " 0123456789".contains($0) })
+    {
+      base = String(base[..<suffix.lowerBound])
+    }
+    return sibling(base + trimmedSuffix, video.pathExtension, in: video.deletingLastPathComponent())
+  }
+
+  /// directory 里「base.ext」，被占了就「base 2.ext」「base 3.ext」……
+  private static func sibling(_ base: String, _ ext: String, in directory: URL) -> URL {
+    var url = directory.appending(path: "\(base).\(ext)")
     var index = 2
     while FileManager.default.fileExists(atPath: url.path) {
-      url = directory.appending(path: "\(base) \(index).mp4")
+      url = directory.appending(path: "\(base) \(index).\(ext)")
       index += 1
     }
     return url
@@ -172,49 +178,84 @@ enum VideoExport {
   /// 把 video 压小另存到 target（原文件不动）：系统的导出，「最高画质」预设 + 文件大小上限（compressedLimit）——分辨率、
   /// 帧率、音轨照旧，画面按上限重新编码成 H.264（原片是 HEVC 的也出 H.264：压缩版多半是拿去发给别人的，哪儿都能放）。
   /// 导出会话不是 Sendable：在主线程上建、主线程上等（编码在系统线程上跑，不卡界面）。progress：到百分之几了。
-  /// **先导出到同一个文件夹里的隐藏临时名**（partialName），做完再改名成 target（第四轮体检 E24：原来直接写 target，
-  /// 中途退出 / 闪退在保存目录里留一个打不开的「压缩版」）；改名时 target 被占了就照 compressedTarget 再起一个。
-  /// 返回最后存成的文件。取消（卡片被关掉）抛 CancellationError，压不成抛错；都会删掉写了一半的临时文件。
-  /// 临时文件的路径压的时候记在 defaults 里（Prefs.compressingFiles，同录制的「进行中」），做完、失败、取消都划掉；
-  /// 中途退出没划掉的下次启动时删（removePartials）
+  /// 先写隐藏的临时名、做完再改名（export）；改名时 target 被占了就照 compressedTarget 再起一个。
+  /// 返回最后存成的文件。取消（卡片被关掉）抛 CancellationError，压不成抛错
   @discardableResult
   static func compress(
     _ video: URL, to target: URL, defaults: UserDefaults = .standard,
     progress: @escaping (Int) -> Void
   ) async throws -> URL {
-    let partial = target.deletingLastPathComponent().appending(path: partialName())
+    let asset = AVURLAsset(url: video)
+    guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+      throw Failure(String(localized: "视频里没有画面"))
+    }
+    let pixels = try await track.load(.naturalSize)
+    let seconds = try await asset.load(.duration).seconds
+    var audio = 0.0
+    for track in try await asset.loadTracks(withMediaType: .audio) {
+      audio += Double(try await track.load(.estimatedDataRate))
+    }
+    let bytes = (try? video.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+    guard
+      let session = AVAssetExportSession(
+        asset: asset, presetName: AVAssetExportPresetHighestQuality)
+    else { throw Failure(String(localized: "这段视频压不了")) }
+    session.fileLengthLimit = compressedLimit(
+      pixels: pixels, seconds: seconds, audioBitrate: audio, bytes: Int64(bytes))
+    session.shouldOptimizeForNetworkUse = true
+    return try await export(
+      session, as: .mp4, to: target, partial: partialName(), defaults: defaults, progress: progress
+    ) { compressedTarget(for: video, in: target.deletingLastPathComponent()) }
+  }
+
+  /// 把 video 的 range 那一段另存到 target（第七轮体检 N5，原文件不动）：系统的导出，「原样拷贝」预设（不重新编码、只拷数据；
+  /// 画质、编码、音轨都和原片一样），容器照 target 的扩展名（录屏是 mp4）。写法、取消、临时文件同 compress；
+  /// target 被占了照 trimmedTarget 再起一个。
+  /// ponytail: 起点不在关键帧上时文件里从前一个关键帧存起、靠编辑表从 range 的起点开始放（系统的做法，同 QuickTime
+  /// Player 的修剪；评审实测 30 fps、2 秒一个关键帧的片子留 1–3 秒，文件里存了 0–3 秒）——认编辑表的播放器、
+  /// AVFoundation 从起点开始放，不认的（个别网页播放器、上传后重新转码的网站）会把剪掉的那一截（最多一个关键帧间隔）
+  /// 放出来，剪掉开头文件也几乎不变小。升级路径：起点不在关键帧上时改用最高画质预设重新编码（慢、会损失一点画质），
+  /// 或者 AVAssetReader / AVAssetWriter 只重编开头那一个 GOP。挑名字、改名在主线程碰保存目录（同 compress，第四轮体检
+  /// F4 那类网络盘卡住的问题原来就有），要挪就把「起名 + 改名」放进 @concurrent，照 ScreenRecorder.move
+  @discardableResult
+  static func trim(
+    _ video: URL, range: CMTimeRange, to target: URL, defaults: UserDefaults = .standard,
+    progress: @escaping (Int) -> Void
+  ) async throws -> URL {
+    guard
+      let session = AVAssetExportSession(
+        asset: AVURLAsset(url: video), presetName: AVAssetExportPresetPassthrough)
+    else { throw Failure(String(localized: "这段录屏修剪不了")) }
+    session.timeRange = range
+    let type = UTType(filenameExtension: target.pathExtension).map { AVFileType($0.identifier) }
+    return try await export(
+      session, as: type ?? .mp4, to: target,
+      partial: partialName("修剪中", ext: target.pathExtension), defaults: defaults,
+      progress: progress
+    ) { trimmedTarget(for: video) }
+  }
+
+  /// 导出会话写到 target 同一个文件夹里的隐藏临时名（partial），做完再改名成 target（第四轮体检 E24：原来直接写 target，
+  /// 中途退出 / 闪退在保存目录里留一个打不开的「压缩版」）；改名时 target 被占了用 retarget 另起一个（moveItem 不覆盖）。
+  /// 临时文件的路径写的时候记在 defaults 里（Prefs.compressingFiles，同录制的「进行中」），做完、失败、取消都划掉；
+  /// 中途退出没划掉的下次启动时删（removePartials）。取消抛 CancellationError；都会删掉写了一半的临时文件
+  private static func export(
+    _ session: AVAssetExportSession, as type: AVFileType, to target: URL, partial name: String,
+    defaults: UserDefaults, progress: @escaping (Int) -> Void, retarget: () -> URL
+  ) async throws -> URL {
+    let partial = target.deletingLastPathComponent().appending(path: name)
     noteCompressing(partial.path, true, in: defaults)
     defer { noteCompressing(partial.path, false, in: defaults) }
     do {
-      let asset = AVURLAsset(url: video)
-      guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-        throw Failure(String(localized: "视频里没有画面"))
-      }
-      let pixels = try await track.load(.naturalSize)
-      let seconds = try await asset.load(.duration).seconds
-      var audio = 0.0
-      for track in try await asset.loadTracks(withMediaType: .audio) {
-        audio += Double(try await track.load(.estimatedDataRate))
-      }
-      let bytes = (try? video.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-      guard
-        let session = AVAssetExportSession(
-          asset: asset, presetName: AVAssetExportPresetHighestQuality)
-      else { throw Failure(String(localized: "这段视频压不了")) }
-      session.fileLengthLimit = compressedLimit(
-        pixels: pixels, seconds: seconds, audioBitrate: audio, bytes: Int64(bytes))
-      session.shouldOptimizeForNetworkUse = true
       let updates = Task {
         for await state in session.states(updateInterval: 0.2) {
           if case .exporting(let done) = state { progress(Int(done.fractionCompleted * 100)) }
         }
       }
       defer { updates.cancel() }
-      try await session.export(to: partial, as: .mp4)
+      try await session.export(to: partial, as: type)
       try Task.checkCancellation()
-      let saved =
-        FileManager.default.fileExists(atPath: target.path)
-        ? compressedTarget(for: video, in: target.deletingLastPathComponent()) : target
+      let saved = FileManager.default.fileExists(atPath: target.path) ? retarget() : target
       try FileManager.default.moveItem(at: partial, to: saved)
       return saved
     } catch {
@@ -223,9 +264,11 @@ enum VideoExport {
     }
   }
 
-  /// 压缩中的隐藏临时名：「.Kitty 压缩中 <UUID>.mp4」（点开头，访达里看不见；扩展名留 mp4 给导出会话）。不翻：
-  /// 只按偏好里记的路径删（removePartials），不按名字认
-  nonisolated static func partialName() -> String { ".Kitty 压缩中 \(UUID().uuidString).mp4" }
+  /// 写到一半的隐藏临时名：「.Kitty 压缩中 <UUID>.mp4」「.Kitty 修剪中 <UUID>.mp4」（点开头，访达里看不见；扩展名留给导出会话）。
+  /// 不翻：只按偏好里记的路径删（removePartials），不按名字认
+  nonisolated static func partialName(_ doing: String = "压缩中", ext: String = "mp4") -> String {
+    ".Kitty \(doing) \(UUID().uuidString).\(ext)"
+  }
 
   /// 正在写的临时文件记上 / 划掉（几段可以同时压：存成路径的数组）：压缩，和暂停过的录制停止时拼成的那个文件
   /// （ScreenRecorder.joined，issue #48：拼到一半退出的下次启动删掉，各段还在、recover 重新拼）
@@ -261,19 +304,23 @@ enum VideoExport {
   }
 }
 
-// MARK: 转 GIF / 压缩这一件活（第四轮体检 U1）
+// MARK: 转 GIF / 压缩 / 修剪这一件活（第四轮体检 U1）
 
-/// 录屏的两件后续活：转成 GIF、压缩。常驻缩略图的视频卡、截图历史（详情、右键）、晾衣绳的菜单都从这里开始，
+/// 录屏的三件后续活：转成 GIF、压缩、修剪（第七轮体检 N5：在修剪窗口里选好留下的那一段才开始）。常驻缩略图的视频卡、
+/// 截图历史（详情、右键）、晾衣绳的菜单都从这里开始，
 /// 进度岛（百分比 + 细进度条）、岛上的「取消」、做完的结果岛同一份——原来都挂在卡片上，卡片 6 秒滑走就找不到了，
 /// 历史和绳子上也没有。同一段录屏同时只做一件：再点只让岛把正在做的那件再说一次，不重复开。
 /// 名字和符号全 App 一个（ShelfCard.Command 的叫法、ShelfCard 的符号）
-enum VideoJob: Equatable {
+enum VideoJob: Hashable {
   case gif, compress
+  /// 留下 range 那一段（VideoTrimWindow 选的）
+  case trim(CMTimeRange)
 
   var title: String {
     switch self {
     case .gif: ShelfCard.Command.gif.title
     case .compress: ShelfCard.Command.compress.title
+    case .trim: ShelfCard.Command.trim.title
     }
   }
 
@@ -281,6 +328,7 @@ enum VideoJob: Equatable {
     switch self {
     case .gif: ShelfCard.gifSymbol
     case .compress: ShelfCard.compressSymbol
+    case .trim: ShelfCard.trimSymbol
     }
   }
 
@@ -288,6 +336,7 @@ enum VideoJob: Equatable {
     switch self {
     case .gif: .gif
     case .compress: .compress
+    case .trim: .trim
     }
   }
 
@@ -295,39 +344,50 @@ enum VideoJob: Equatable {
   var kind: ShotHistory.Kind {
     switch self {
     case .gif: .gif
-    case .compress: .video
+    case .compress, .trim: .video
     }
   }
 
   /// 进度岛的标题：show、progress、dismiss(ifShowing:) 给同一个（岛按 Content.source 认这一条）
   private static let gifProgress: LocalizedStringResource = "正在转成 GIF…"
   private static let compressProgress: LocalizedStringResource = "正在压缩…"
+  private static let trimProgress: LocalizedStringResource = "正在修剪…"
 
   private var progressTitle: LocalizedStringResource {
-    self == .gif ? Self.gifProgress : Self.compressProgress
+    switch self {
+    case .gif: Self.gifProgress
+    case .compress: Self.compressProgress
+    case .trim: Self.trimProgress
+    }
   }
 
   private var islandSymbol: String {
     switch self {
     case .gif: ShelfCard.gifIslandSymbol
     case .compress: ShelfCard.compressIslandSymbol
+    case .trim: ShelfCard.trimIslandSymbol
     }
   }
 
-  /// 这一段录制能做哪几件（纯函数，配单测）：录屏才有（录音、GIF 没有）；压缩出来的那段不再压
+  /// 这一段录制能做哪几件（纯函数，配单测）：录屏才有（录音、GIF 没有）；压缩出来的那段不再压。
+  /// 修剪不在这里：它先开修剪窗口（ShelfCard.Command.trim，ShotHistory.canTrim），选好了才 start
   static func available(for kind: ShotHistory.Kind, file: URL?) -> [VideoJob] {
     guard kind == .video, let file else { return [] }
     return VideoExport.isCompressed(file) ? [.gif] : [.gif, .compress]
   }
 
-  /// 做出来的文件和它的封面（GIF 是第一帧；压缩版用原来那张）
+  /// 做出来的文件和它的封面（GIF 是第一帧；压缩版用原来那张；修剪版是它自己的最后一帧）、多长（修剪版；别的同原来）
   struct Output {
     let file: URL
     let poster: CGImage?
+    var seconds: Int?
   }
 
   /// 正在做的（按录屏文件）
   private static var running: [URL: (job: VideoJob, task: Task<Void, Never>)] = [:]
+
+  /// 这一段正在转 GIF / 压缩 / 修剪（开修剪窗口之前看：选好了才发现在忙，选的那一段就白选了，第七轮体检 N5 评审）
+  static func isRunning(_ video: URL) -> Bool { running[video] != nil }
 
   /// 开始做：岛挂进度（带「取消」），做完岛说结果、调 done（叠卡片、记历史）；取消不出岛、不留半成品，失败岛说原因。
   /// seconds：录屏多长（转 GIF 超过 60 s 时进度里说只转前 60 秒；不知道就读文件）；poster：压缩版的封面；
@@ -388,13 +448,32 @@ enum VideoJob: Equatable {
             "已压缩", detail: "\(Self.sizeChange(from: video, to: saved))",
             leading: poster.map(Island.thumbnail(of:)) ?? .tone, actions: .file(saved))
           output = Output(file: saved, poster: poster)
+        case .trim(let range):
+          let saved = try await VideoExport.trim(
+            video, range: range, to: VideoExport.trimmedTarget(for: video)
+          ) { percent in
+            island?.progress(
+              progress, detail: "\(ShelfCard.progressDetail(percent))",
+              fraction: Double(percent) / 100)
+          }
+          // 封面换成修剪版自己的最后一帧（剪掉了结尾的话原来那张对不上）；取不到用原来那张
+          let pixels = try? await AVURLAsset(url: saved).loadTracks(withMediaType: .video).first?
+            .load(.naturalSize)
+          let cover = await ScreenRecorder.poster(of: saved, pixels: pixels ?? .zero) ?? poster
+          let kept = Int(range.duration.seconds.rounded())
+          let before = try? await AVURLAsset(url: video).load(.duration).seconds
+          island?.show(
+            "已修剪",
+            detail: "\(Self.lengthChange(from: before.map { Int($0.rounded()) }, to: kept))",
+            leading: cover.map(Island.thumbnail(of:)) ?? .tone, actions: .file(saved))
+          output = Output(file: saved, poster: cover, seconds: kept)
         }
         done(output)
       } catch is CancellationError {
         island?.dismiss(ifShowing: progress)
       } catch {
         island?.show(
-          job == .gif ? "没能转成 GIF" : "没能压缩", detail: "\(error.localizedDescription)", tone: .error)
+          job.failureTitle, detail: "\(error.localizedDescription)", tone: .error)
       }
     }
     Self.running[video] = (job, task)
@@ -404,6 +483,19 @@ enum VideoJob: Equatable {
   /// 进度岛上的「取消」：GIF 不转了、不压了（不出岛、不留半成品）
   private static func cancel(_ video: URL) -> Island.Action {
     .init("取消") { running[video]?.task.cancel() }
+  }
+
+  private var failureTitle: LocalizedStringResource {
+    switch self {
+    case .gif: "没能转成 GIF"
+    case .compress: "没能压缩"
+    case .trim: "没能修剪"
+    }
+  }
+
+  /// 「0:42 → 0:15」（修剪；原来多长不知道就只说剪完多长）。纯函数，配单测
+  static func lengthChange(from old: Int?, to new: Int) -> String {
+    [old, new].compactMap { $0.map(ScreenRecorder.clock) }.joined(separator: " → ")
   }
 
   /// 「121.8 MB → 29.3 MB」

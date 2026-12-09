@@ -190,6 +190,28 @@ struct KeepAwakeTests {
     #expect(row.first?.target == LauncherModel.pluginPrefix + Feature.keepAwake.rawValue)
   }
 
+  /// 「这些 App 开着时」（第七轮体检 N7）：名单里正开着的按名单的顺序取第一个；bundle id 不分大小写；没开着、名单空着是 nil
+  @Test func appTrigger() {
+    let running = [
+      (id: "com.apple.Safari", name: "Safari"), (id: "com.apple.dt.Xcode", name: "Xcode"),
+      (id: "com.apple.dt.Xcode", name: "Xcode 2"),
+    ]
+    #expect(KeepAwakePlan.trigger(["com.apple.dt.Xcode"], running: running) == "Xcode")
+    #expect(
+      KeepAwakePlan.trigger(
+        ["com.example.none", "com.apple.safari", "com.apple.dt.Xcode"], running: running)
+        == "Safari")
+    #expect(KeepAwakePlan.trigger(["com.example.none"], running: running) == nil)
+    #expect(KeepAwakePlan.trigger([], running: running) == nil)
+    #expect(KeepAwakePlan.trigger(["com.apple.Safari"], running: []) == nil)
+    // 本 App 自己（一直开着）不算
+    let own = [(id: "com.yy.kitty-tools.native", name: "Kitty Tools")]
+    #expect(
+      KeepAwakePlan.trigger(
+        ["com.yy.kitty-tools.native"], running: own, own: "com.yy.kitty-tools.native")
+        == nil)
+  }
+
   /// 手动那一段在刘海岛上（刘海岛扩展 C3）：类别是保持唤醒，到点的写倒数、无限期不写数，卡片上一个「停止」
   @Test @MainActor func islandActivity() {
     var stopped = 0

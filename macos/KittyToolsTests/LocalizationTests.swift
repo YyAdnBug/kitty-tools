@@ -182,6 +182,12 @@ struct LocalizationTests {
       let parsed = KeepAwakePlan.parse(typed, now: now, calendar: Calendar(identifier: .gregorian))
       #expect(parsed != .invalid && parsed != .empty, "保持唤醒的例子解析不了：\(example)")
     }
+    // 时区和日期（第七轮体检 N3）：速查表里的例子中英都要算得出来
+    let times = examples("时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果")
+    #expect(times.count == 8)
+    for example in times {
+      #expect(TimeQuery.result(for: example) != nil, "时区和日期的例子算不出来：\(example)")
+    }
     let currency =
       examples("汇率换算；也可以直接输「100 美元 转 日元」（要联网取汇率）") + texts("launcher.currencyExample")
     #expect(currency.count == 4)
@@ -531,6 +537,7 @@ struct LocalizationTests {
   static let notTranslated: [(file: String, texts: [String], words: Bool, why: String)] = [
     ("KittyTools/Launcher/Calculator.swift", [], true, "单位、进制的中文名：解析输入用，中英都认"),
     ("KittyTools/Launcher/ExchangeRates.swift", [], true, "货币的中文叫法、问法里去掉的字：解析输入用"),
+    ("KittyTools/Launcher/TimeQuery.swift", [], true, "城市的中文名、时间日期问法里去掉的字：解析输入用，中英都认"),
     ("KittyTools/Reminders/ReminderPhrase.swift", [], true, "提醒那一句话里的时间说法、关键词：解析输入用"),
     (
       "KittyTools/KeepAwake/KeepAwakePlan.swift", [], true,
@@ -613,8 +620,8 @@ struct LocalizationTests {
       "拖出用的临时目录名：启动时按名字清空，换了语言也得认得上次的"
     ),
     (
-      "KittyTools/Screenshot/VideoExport.swift", [" 压缩版", "压缩中"], false,
-      "录屏压缩版的后缀（按它认文件）、写到一半的隐藏临时文件名"
+      "KittyTools/Screenshot/VideoExport.swift", [" 压缩版", "压缩中", " 修剪版", "修剪中"], false,
+      "录屏压缩版、修剪版的后缀（压缩版按它认文件，修剪版同一个规矩）、写到一半的隐藏临时文件名"
     ),
     (
       "KittyTools/Settings/ScreenshotTab.swift", ["敏捷的棕色狐狸", "跳过了懒狗"], false,

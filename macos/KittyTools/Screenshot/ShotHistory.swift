@@ -7,6 +7,10 @@
 // 和剪贴板的图片库各管各的（拷贝出去的截图照旧也进剪贴板历史）。
 // 留 30 天、总共最多 2 GB，超了先删最旧的（拍板 A3，Prefs.shotHistoryDays / shotHistoryMegabytes）；
 // 「保留截图历史」关掉后不再记、已记的留着（拍板 B3，Prefs.shotHistory）。历史不进全局同步（图太大）。
+// 图里的字（第七轮体检 N2，对标那类剪贴板工具搜截图里的字）：截图、长截图记下来以后，闲下来时一条一条在识字子进程里补上
+// （readNextText，和剪贴板后台识字同一个 OCR.recognizeTextInHelper），旧的也补；录屏、录音、GIF 不识。存在 shots 表的 ocr_text
+// 列（nil = 还没识，"" = 识过、图里没字），历史窗口按它搜、命中时卡片底下露一行摘录。原图换过（马赛克打进原图、裁过）就清掉重识：
+// 打码底下的字不能留在库里。
 // 写图、编码、读原图、删掉的那几条的原图和缩略图都在 @concurrent 里做，主线程只写库（第三轮体检 R6 B9：原来
 // writeFiles / thumbnail 没标 @concurrent，其实在主线程上跑）；拖出去用的临时文件用的时候不删（见 dragFile）。
 // **记历史不挡出图**：截图那条路先拷贝 / 存储 / 钉图，这里在后面并行记，拷贝 / 存储编好的那份 PNG 直接拿来当原图
@@ -86,6 +90,8 @@ import UniformTypeIdentifiers
     var bytes: Int = 0
     /// 透明圆角带阴影的窗口截图（第五轮体检 N1）：再钉出来时不套圆角和描边、圆钮放在窗口里；裁过就不算了
     var isWindow = false
+    /// 图里认出来的字（第七轮体检 N2）：nil = 还没识（录制的那几条一直是 nil），"" = 识过、图里没字
+    var text: String?
   }
 
   /// 新的在前
@@ -122,7 +128,8 @@ import UniformTypeIdentifiers
         annotations TEXT, -- [Annotation] 的 JSON（拍板 A1）
         pinned_at REAL, bytes INTEGER NOT NULL DEFAULT 0,
         frame TEXT, -- 当初框的那一块（NSStringFromRect），钉回原位用
-        window INTEGER) -- 1 = 透明圆角带阴影的窗口截图（第五轮体检 N1）
+        window INTEGER, -- 1 = 透明圆角带阴影的窗口截图（第五轮体检 N1）
+        ocr_text TEXT) -- 图里的字（第七轮体检 N2）：NULL = 还没识
       """)
     // 旧库补列（幂等，每次启动都跑；旧版本读写都写明列名，碰不到新加的列）
     let columns = try db.query("PRAGMA table_info(shots)", row: { $0.text(1) })
@@ -131,6 +138,9 @@ import UniformTypeIdentifiers
     }
     if !columns.contains("window") {
       try db.execute("ALTER TABLE shots ADD COLUMN window INTEGER")
+    }
+    if !columns.contains("ocr_text") {
+      try db.execute("ALTER TABLE shots ADD COLUMN ocr_text TEXT")
     }
     try db.execute("CREATE INDEX IF NOT EXISTS shots_created_at ON shots(created_at DESC)")
     try reload()
@@ -242,6 +252,7 @@ import UniformTypeIdentifiers
             Self.bakingMosaics(base, annotations: annotations, scale: scale).image, scale: scale),
           isLatest(), await Self.write(png, to: url(for: id))
         else { return }
+        originalRewritten(id)
         // 写的这一会儿整条删了：删文件的那一下可能比这次写早，别留孤儿原图
         guard item(id) != nil else {
           try? FileManager.default.removeItem(at: url(for: id))
@@ -285,6 +296,7 @@ import UniformTypeIdentifiers
       guard let png = await ScreenshotOutput.png(baked.image, scale: scale), isLatest(),
         await Self.write(png, to: url(for: id))
       else { return }
+      originalRewritten(id)
       guard item(id) != nil else {
         try? FileManager.default.removeItem(at: url(for: id))
         return
@@ -326,6 +338,14 @@ import UniformTypeIdentifiers
   /// 原图打好了码：马赛克从标注里拿掉，占用换成新原图 + 缩略图（同一条 UPDATE）
   private func commitBaked(_ id: UUID, _ annotations: [Annotation], bytes: Int) {
     store(id, annotations: annotations.filter { $0.tool != .mosaic }, bytes: bytes)
+  }
+
+  /// 盘上的原图刚换成新的（打了码、裁过）：紧跟着写盘做，不等后面落不落得了标注（第七轮体检 N2 评审：原来放在落标注那一步，
+  /// 中途又改了一回、提前 return 时，盘上已经打码 / 裁过，库里还是旧图的字）。版本加一——这之前开始读旧图的识字、拖出去的那份
+  /// 都不再认；认出来的字作废、排着照新图重识
+  private func originalRewritten(_ id: UUID) {
+    versions[id, default: 0] += 1
+    forgetText(id)
   }
 
   /// 给了就用给的，没给读盘
@@ -592,12 +612,15 @@ import UniformTypeIdentifiers
     NSWorkspace.shared.open(URL(filePath: path))
   }
 
-  /// 「用 QuickTime Player 修剪」（产品体检 N2；历史窗口、晾衣绳共用）：只有录屏有这一项（canTrim）
-  static func trim(_ item: Item, notice: (String, Bool) -> Void) {
+  /// 「修剪…」（第七轮体检 N5；历史窗口、晾衣绳共用）：只有录屏有这一项（canTrim）。开修剪窗口，选好了照转 GIF / 压缩那条路
+  /// （actions.convert → VideoJob：进度岛、结果岛，做好的修剪版记进历史）
+  static func trim(_ item: Item, actions: ShotActions) {
     guard let path = item.filePath, fileExists(item) else {
-      return notice(String(localized: "文件已经不在了"), true)
+      return actions.notice(String(localized: "文件已经不在了"), true)
     }
-    VideoExport.trimInQuickTime(URL(filePath: path))
+    VideoTrimWindow.show(
+      URL(filePath: path), notice: { actions.notice($0, true) },
+      trimmed: { actions.convert(item, .trim($0)) })
   }
 
   static func canTrim(_ item: Item) -> Bool { item.kind == .video && item.filePath != nil }
@@ -610,6 +633,66 @@ import UniformTypeIdentifiers
   func url(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString).png") }
 
   func thumbnailURL(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString)-t.png") }
+
+  // MARK: 图里的字（第七轮体检 N2）
+
+  /// 识不识图里的字：截图、长截图识；录屏、录音、GIF 不识（封面里的字搜到了也对不上那段录像）。
+  /// ponytail: 存进库的字和剪贴板一样封顶 OCR.maxCharacters（4096 个字），长截图后面的字搜不到；要搜全就给历史另设一个大的上限
+  /// （子进程的输出、库里一列都装得下），或者按屏分段识、分段存
+  nonisolated static func readsText(_ kind: Kind) -> Bool { kind == .shot || kind == .scroll }
+
+  /// 有一条等着识字了（新记了一条截图、原图换过要重识）：AppDelegate 排一轮空闲（shotTextReader）
+  @ObservationIgnored var onTextPending: () -> Void = {}
+  /// 正在识的那一条（同时只识一条）
+  @ObservationIgnored private var readingText: UUID?
+  /// 这次运行里识不成的（文件不在了、子进程和进程内都没识出来），不再试（同剪贴板的 ocrFailed；下次启动再试一回）
+  @ObservationIgnored private var textFailed: Set<UUID> = []
+
+  /// 下一条该识的（新的在前：刚截的先能搜）
+  private var nextUnread: Item? {
+    items.first { Self.readsText($0.kind) && $0.text == nil && !textFailed.contains($0.id) }
+  }
+
+  /// 识下一条还没识的，一次只识一条（旧的几百条也不一口气识完：AppDelegate 每闲下来一次才叫一次，见 shotTextReader）；
+  /// 识完还有没识的就调 more 排下一轮。历史关着（isOn）时不识、不补。
+  /// 识字和剪贴板后台识字同一条路：本 App 的可执行文件带 --ocr 起子进程（原图在 shots/ 里，OCR.helperRoots 认它）、
+  /// .utility、模型被系统清掉时等它重编（OCR.helperTimeout）。**子进程不成不退回进程内**（fallback: false，评审）：长截图在
+  /// 主进程里识峰值几百 MB、识字模型还留在主进程，补的是旧东西、不急，当这条识不成（下次启动再试）。recognize 只给单测换。
+  /// 识的这一会儿原图换过（改了标注、打了码、裁了：versions 变了）或者整条删了，这次的结果不要，下一轮照新原图再识
+  func readNextText(
+    more: @escaping () -> Void = {},
+    recognize: @escaping (URL) async -> String? = {
+      await OCR.recognizeTextInHelper(in: $0, fallback: false)
+    }
+  ) {
+    guard readingText == nil, isOn, let next = nextUnread else { return }
+    readingText = next.id
+    let version = versions[next.id]
+    Task {
+      let text = await recognize(url(for: next.id))
+      readingText = nil
+      if versions[next.id] == version, let index = items.firstIndex(where: { $0.id == next.id }) {
+        if let text {
+          items[index].text = text
+          try? db.execute(
+            "UPDATE shots SET ocr_text = ? WHERE id = ?", [text, next.id.uuidString])
+        } else {
+          textFailed.insert(next.id)
+        }
+      }
+      if isOn, nextUnread != nil { more() }
+    }
+  }
+
+  /// 原图换过了（马赛克打进去、裁过，originalRewritten）：认出来的字作废，排着重识
+  private func forgetText(_ id: UUID) {
+    textFailed.remove(id)
+    if let index = items.firstIndex(where: { $0.id == id }), items[index].text != nil {
+      items[index].text = nil
+      try? db.execute("UPDATE shots SET ocr_text = NULL WHERE id = ?", [id.uuidString])
+    }
+    onTextPending()
+  }
 
   // MARK: 删
 
@@ -625,6 +708,7 @@ import UniformTypeIdentifiers
       ShotThumbnails.shared.forget(id)
       dragFiles[id] = nil  // 拖出去的那份不删（见 dragFile）
       versions[id] = nil
+      textFailed.remove(id)
     }
     let files = ids.flatMap { [url(for: $0), thumbnailURL(for: $0)] }
     Task { await Self.delete(files) }
@@ -692,13 +776,15 @@ import UniformTypeIdentifiers
         item.frame.map(NSStringFromRect), item.isWindow ? 1 : nil,
       ])
     prune()
+    if Self.readsText(item.kind) { onTextPending() }
   }
 
   private func reload() throws {
     items = try db.query(
       """
       SELECT id, kind, created_at, pixel_width, pixel_height, scale, source_name, saved_path,
-        file_path, annotations, pinned_at, bytes, frame, window FROM shots ORDER BY created_at DESC
+        file_path, annotations, pinned_at, bytes, frame, window, ocr_text FROM shots
+      ORDER BY created_at DESC
       """
     ) { row -> Item? in
       guard let id = row.text(0).flatMap(UUID.init(uuidString:)),
@@ -711,7 +797,7 @@ import UniformTypeIdentifiers
         filePath: row.text(8), annotations: row.text(9).flatMap(Self.decode) ?? [],
         pinnedAt: row.double(10).map(Date.init(timeIntervalSinceReferenceDate:)),
         frame: row.text(12).map(NSRectFromString), bytes: Int(row.int(11) ?? 0),
-        isWindow: row.int(13) == 1)
+        isWindow: row.int(13) == 1, text: row.text(14))
     }.compactMap { $0 }
   }
 

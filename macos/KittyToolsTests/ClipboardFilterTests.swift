@@ -259,16 +259,18 @@ struct ClipboardFilterTests {
     #expect(remote.bumps.isEmpty)
   }
 
-  /// 产品体检 D8：没记下来的复制在面板底栏说一句，两种原因合成一句，都没有不说
+  /// 产品体检 D8：没记下来的复制在面板底栏说一句，几种原因合成一句，都没有不说。第七轮体检 U7：攒到下次打开才说，写
+  /// 「上次以来」；太大、读不出的图片也算
   @Test func skippedCopiesNotice() {
     typealias Skipped = ClipboardWatcher.Skipped
     #expect(ClipboardPanelModel.skippedText(Skipped()) == nil)
     #expect(
-      ClipboardPanelModel.skippedText(Skipped(sensitive: 1)) == "刚才有 1 条疑似密钥或卡号没有记录")
-    #expect(
-      ClipboardPanelModel.skippedText(Skipped(tooLarge: 2)) == "刚才有 2 条超过 5 MB 的文字没有记录")
+      ClipboardPanelModel.skippedText(Skipped(sensitive: 1)) == "上次以来 1 条没记录：疑似密钥")
     #expect(
       ClipboardPanelModel.skippedText(Skipped(sensitive: 1, tooLarge: 2))
-        == "刚才有 3 条没有记录：疑似密钥或卡号、超过 5 MB")
+        == "上次以来 3 条没记录：疑似密钥、超长文字")
+    #expect(
+      ClipboardPanelModel.skippedText(Skipped(sensitive: 1, tooLarge: 1, images: 1))
+        == "上次以来 3 条没记录：疑似密钥、超长文字、太大的图片")
   }
 }

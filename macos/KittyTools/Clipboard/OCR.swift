@@ -711,7 +711,7 @@ nonisolated enum OCR {
   }
 
   /// 子进程里跑的：识字，结果写标准输出。退出码 0 = 识出来了（图里没有文字时文字为空），1 = 识别失败，
-  /// 2 = 图片不在肯识的两处（helperRoots；这时标准输出什么都不写）
+  /// 2 = 图片不在肯识的那几处（helperRoots；这时标准输出什么都不写）
   @concurrent static func runHelper(_ image: URL) async -> Int32 {
     guard let path = helperPath(image, roots: helperRoots) else { return 2 }
     guard let data = readWithoutLinks(path),
@@ -723,17 +723,18 @@ nonisolated enum OCR {
   }
 
   /// 子进程模式的参数是信任边界：别的进程可以拿本 App 的可执行文件带 --ocr 起一个（让它自己当责任进程），借本 App 的
-  /// 「完全磁盘访问权限」、桌面 / 文稿 / 下载的文件夹授权去读它自己读不到的图，从标准输出拿图里的字。所以只肯识两处的文件：
-  /// 本 App 数据目录的 images（算法同 AppDelegate）和当前用户的临时目录（单测、探针的合成图在那里；它不受隐私保护）。
+  /// 「完全磁盘访问权限」、桌面 / 文稿 / 下载的文件夹授权去读它自己读不到的图，从标准输出拿图里的字。所以只肯识这几处的文件：
+  /// 本 App 数据目录的 images（剪贴板的图，算法同 AppDelegate）、shots（截图历史的原图，第七轮体检 N2：历史里补图里的字
+  /// 也走这个子进程）和当前用户的临时目录（单测、探针的合成图在那里；它不受隐私保护）。两个数据目录里都是本 App 自己存的图。
   /// 这里给的是真实路径的前缀
   static var helperRoots: [String] {
     let support = URL.applicationSupportDirectory
     let identifier = Bundle.main.bundleIdentifier ?? "com.yy.kitty-tools.native"
     let temporary = FileManager.default.temporaryDirectory
+    let home = support.deletingLastPathComponent().deletingLastPathComponent()
     return [
-      helperRoot(
-        anchor: support.deletingLastPathComponent().deletingLastPathComponent(),
-        support.pathComponents.suffix(2) + [identifier, "images"]),
+      helperRoot(anchor: home, support.pathComponents.suffix(2) + [identifier, "images"]),
+      helperRoot(anchor: home, support.pathComponents.suffix(2) + [identifier, "shots"]),
       helperRoot(anchor: temporary.deletingLastPathComponent(), [temporary.lastPathComponent]),
     ].compactMap { $0 }
   }
@@ -796,9 +797,10 @@ nonisolated enum OCR {
 
   /// 剪贴板后台识字：起一个子进程识、识完就退，本进程不加载识字模型。返回值同 recognizeText（失败 nil、没有文字 ""）。
   /// 图片文件不在直接算失败，不起子进程；子进程起不来、超时、非零退出、输出对不上时退回进程内识一次（功能不能丢），记一条日志。
+  /// fallback 给 false 时不退回、算失败（截图历史补字，第七轮体检 N2 评审：长截图在主进程里识峰值几百 MB、模型留在主进程）。
   /// executable 只给单测换（默认是本 App 自己）
   static func recognizeTextInHelper(
-    in url: URL, executable: String? = Bundle.main.executablePath
+    in url: URL, executable: String? = Bundle.main.executablePath, fallback: Bool = true
   ) async -> String? {
     guard FileManager.default.fileExists(atPath: url.path) else { return nil }
     // 模型还没编好时先等它，免得这一个子进程自己去编（编好后被系统清掉的那种看不出，靠 helperTimeout 等得够长）
@@ -814,6 +816,10 @@ nonisolated enum OCR {
       }
     if let result, result.status == 0, let text = decode(result.output) { return text }
     // 状态：-1 = 没起来；15 = 超时被杀；1 = 子进程里识别失败；0 = 输出对不上
+    guard fallback else {
+      Log.clipboard.error("子进程识字没成（状态 \(result?.status ?? -1)）")
+      return nil
+    }
     Log.clipboard.error("子进程识字没成（状态 \(result?.status ?? -1)），退回进程内识一次")
     return await recognizeText(in: url)
   }

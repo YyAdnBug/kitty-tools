@@ -133,6 +133,47 @@ struct ShortcutsTests {
       ])
     #expect(
       HotKeyCenter.secureInputFallbacks(for: [(id: 1, hotKey: key(kVK_Space, optionKey))]).isEmpty)
+    // 按 App 停用、让给前台 App 的组合不占回（第七轮体检 E16）
+    #expect(
+      HotKeyCenter.secureInputFallbacks(
+        for: [
+          (id: 1, hotKey: key(kVK_ANSI_C, optionKey)), (id: 2, hotKey: key(kVK_ANSI_A, optionKey)),
+        ],
+        reserved: [key(kVK_ANSI_C, optionKey | controlKey)]
+      ).map(\.id) == [2])
+  }
+
+  /// 第七轮体检 E13 评审：几方停着热键时，最后一方结束才定要不要重新注册。不遮屏的状态屏（停之前注册着）里开延时截图
+  /// （框选停的时候已经停了），框选先结束、状态屏后结束 → 状态屏结束时重新注册；反过来同样；停着时别处要过重新注册的也算
+  @Test func nestedSuspensionsResumeOnce() {
+    var holds = HotKeyHolds()
+    holds.suspend()  // 状态屏：之前注册着
+    holds.suspend()  // 框选：之前已经停了
+    #expect(holds.resume(wasActive: false) == nil)
+    #expect(holds.resume(wasActive: true) == true)
+    #expect(holds == HotKeyHolds())
+    holds.suspend()  // 框选：之前注册着
+    holds.suspend()  // 状态屏：之前已经停了
+    #expect(holds.resume(wasActive: true) == nil)
+    #expect(holds.resume(wasActive: false) == true)
+    // 停之前什么都没注册着：结束时不用重新注册；停着时同步落下了设置：要
+    holds.suspend()
+    #expect(holds.resume(wasActive: false) == false)
+    holds.suspend()
+    holds.pending = true
+    #expect(holds.resume(wasActive: false) == true)
+    // 多 resume 一次不会变成负的
+    #expect(holds.resume(wasActive: false) == false)
+    #expect(holds.count == 0)
+  }
+
+  /// 终端、iTerm2 的「安全键盘输入」会一直开着：不挂「加 ⌃」（E16）；别的照挂
+  @Test func terminalsTakeNoFallbacks() {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    #expect(!Block(holder: "终端", bundleID: "com.apple.Terminal").takesFallbacks)
+    #expect(!Block(holder: "iTerm2", bundleID: "com.googlecode.iterm2").takesFallbacks)
+    #expect(Block(holder: "Safari", bundleID: "com.apple.Safari").takesFallbacks)
+    #expect(Block(holder: nil).takesFallbacks)
   }
 
   /// 会话字典和 IORegistry 当前控制台用户那一条记的是同一个进程才认；对不上、缺一份、别的用户、不在控制台都不认
@@ -164,16 +205,16 @@ struct ShortcutsTests {
   }
 
   /// 挂着「加 ⌃」时，一句话和悬停说明里写出那时按什么（最多列 4 个）；没挂时照旧
-  @Test func secureInputBlockMentionsFallbacks() {
+  @Test func secureInputBlockMentionsFallbacks() throws {
     typealias Block = HotKeyCenter.SecureInputBlock
     let plain = Block(holder: "Safari", bundleID: "com.apple.Safari")
     #expect(plain.instead == nil)
     var with = plain
     with.fallbacks = ["⌃⌥C", "⌃⌥A", "⌃⌥D", "⌃⌥T", "⌃⌥S"]
     #expect(with.summary != plain.summary && with.summary.contains("Safari"))
-    let instead = try? #require(with.instead)
-    #expect(instead?.contains("⌃⌥T") == true && instead?.contains("⌃⌥S") == false)
-    #expect(with.explanation.contains(instead ?? "-"))
+    let instead = try #require(with.instead)
+    #expect(instead.contains("⌃⌥T") && !instead.contains("⌃⌥S"))
+    #expect(with.explanation.contains(instead))
     #expect(!plain.explanation.contains("⌃⌥C"))
   }
 

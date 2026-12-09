@@ -38,6 +38,7 @@ extension SelectionView {
     let point = point(event)
     modifiers = event.modifierFlags
     isSpaceDown = false  // 按下前就按着的空格不算平移（见 isSpaceDown）
+    interruptedTranslation = nil
     guard adjusts else {
       window?.makeKey()  // 按键跟着最后操作的那块屏幕走
       session.activate(self)
@@ -320,7 +321,13 @@ extension SelectionView {
       guard let selection, min(selection.width, selection.height) >= RegionSelector.minimumSide
       else {
         // 太小算误触：调整时恢复原来的选区（想拖边差了几点不该把选区弄丢），否则回到待选
-        if let restore { select(restore) } else { self.selection = nil }
+        if let restore {
+          select(restore)
+          // 误拖打断了正在翻的那次、又退回翻的那个选区（第七轮体检 E6 评审）：⌥S 时接着翻
+          if autoTranslates, restore == interruptedTranslation { translateInPlace() }
+        } else {
+          self.selection = nil
+        }
         return
       }
       if mode == .quick {

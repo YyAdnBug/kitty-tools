@@ -5,6 +5,8 @@
 // 音量键换成刘海岛上的提示时（MediaKeys，2026-11-14）也用它，而且是在拦截的那条线程上调：所以整个类型 nonisolated
 // （只是几个 CoreAudio 的 C 调用，哪条线程都能调），另有静音的读写。
 // ponytail: 静音着时拖卡片上的滑杆不解除静音（音量变了、还是没声）；按音量 + 键会解除（同系统）
+// 文件末尾另有「别的 App 有没有在用麦克风」（InputDevice / InputWatch，第七轮体检 N6：正在开会）：只读 CoreAudio 进程对象的
+// 属性，用得上时挂进程列表和各进程「开没开输入」的属性监听（主队列）——输出音量那一半照旧不挂监听。
 
 import AudioToolbox
 import CoreAudio
@@ -112,5 +114,169 @@ nonisolated enum OutputVolume {
     var size = UInt32(MemoryLayout<UInt32>.size)
     return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport) == noErr
       ? transport : nil
+  }
+}
+
+// MARK: 别的 App 有没有在用麦克风（第七轮体检 N6「正在开会」）
+
+/// 此刻有没有别的进程在用音频输入（开会、通话）：macOS 14 起的 CoreAudio 进程对象——系统对象的
+/// kAudioHardwarePropertyProcessObjectList 列出连着音频的进程，每个看 kAudioProcessPropertyIsRunningInput（它开着输入没有）、
+/// PID、BundleID。只读属性：不开麦克风、不读声音、不要授权。按进程看而不是按设备看（第七轮体检 N6 评审）：USB 耳麦、扩展坞、
+/// 显示器这类输入输出合一的设备放音乐时设备也在跑，会议 App 用的不是默认麦克风时设备那条又漏掉。
+nonisolated enum InputDevice {
+  /// 一直开着输入、却不是在开会的系统进程（按 bundle id）：
+  /// - com.apple.CoreSpeech：「嘿 Siri」打开时一直开着输入（2026-12-08 评审在本机实测）；
+  /// - com.apple.accessibility.heard：辅助功能「声音识别」打开时一直在听（没实测，按它的用途排除）；
+  /// - com.apple.replayd：系统录屏服务（没实测：本 App 用 ScreenCaptureKit 录屏开着麦克风时，开输入的可能是它而不是本 App）。
+  /// 没有 bundle id 的进程（systemstats、PerfPowerServices 这类守护进程）也不算：开会的都是 App。2026-12-08 本机没开会时
+  /// 31 个进程对象全是 0。ponytail: 别的常驻听写 / 语音控制工具开着输入会被当成一直在开会；碰到了往这里加
+  static let ignored: Set<String> = [
+    "com.apple.CoreSpeech", "com.apple.accessibility.heard", "com.apple.replayd",
+  ]
+
+  /// 一个开着输入的进程
+  struct User: Equatable, Sendable {
+    var pid: pid_t
+    var bundleID: String
+  }
+
+  /// 算不算有别人在用（纯函数）：去掉本 App 自己（ownPID：录屏、录音、边录边转那是自己在用）和上面那几个。
+  /// 没有 bundle id 的进程照算：FaceTime 这类系统通话开麦克风的可能是系统守护进程（没实测；本机平时没有任何进程开着输入，
+  /// 没有理由一律排除它们）
+  static func othersUsing(_ users: [User], ownPID: pid_t) -> Bool {
+    users.contains { $0.pid != ownPID && !ignored.contains($0.bundleID) }
+  }
+
+  /// 此刻开着输入的进程
+  static func users() -> [User] {
+    processes().compactMap { process in
+      guard uint32(process, kAudioProcessPropertyIsRunningInput) == 1 else { return nil }
+      var pid = pid_t(0)
+      var size = UInt32(MemoryLayout<pid_t>.size)
+      var address = propertyAddress(kAudioProcessPropertyPID)
+      guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &pid) == noErr else {
+        return nil
+      }
+      return User(pid: pid, bundleID: string(process, kAudioProcessPropertyBundleID) ?? "")
+    }
+  }
+
+  /// 连着音频的进程对象
+  static func processes() -> [AudioObjectID] {
+    var address = processListAddress
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    var size = UInt32(0)
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else {
+      return []
+    }
+    var list = [AudioObjectID](
+      repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &list) == noErr else {
+      return []
+    }
+    return Array(list.prefix(Int(size) / MemoryLayout<AudioObjectID>.size))
+  }
+
+  static var processListAddress: AudioObjectPropertyAddress {
+    propertyAddress(kAudioHardwarePropertyProcessObjectList)
+  }
+
+  static var runningInputAddress: AudioObjectPropertyAddress {
+    propertyAddress(kAudioProcessPropertyIsRunningInput)
+  }
+
+  private static func propertyAddress(_ selector: AudioObjectPropertySelector)
+    -> AudioObjectPropertyAddress
+  {
+    AudioObjectPropertyAddress(
+      mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain)
+  }
+
+  private static func uint32(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector)
+    -> UInt32?
+  {
+    var address = propertyAddress(selector)
+    var value = UInt32(0)
+    var size = UInt32(MemoryLayout<UInt32>.size)
+    return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr
+      ? value : nil
+  }
+
+  private static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector)
+    -> String?
+  {
+    var address = propertyAddress(selector)
+    var value: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr,
+      let value
+    else { return nil }
+    return value.takeRetainedValue() as String
+  }
+}
+
+/// 盯着「有没有进程开着输入」（ReminderFocus 起停，用得上时才建）：系统对象的进程列表变了、列表里哪个进程开 / 关了输入，都回调。
+/// 监听都投在主队列（回调就在主线程，同 SystemNotices 的默认输出设备）；进程列表一变，旧的那些进程上的监听摘干净、按新列表
+/// 重挂（同一个 block 挂在每个进程上）。空闲时 0 CPU，不轮询。用完要 stop()
+@MainActor final class InputWatch {
+  private let changed: () -> Void
+  private var listListener: AudioObjectPropertyListenerBlock?
+  private var processListener: AudioObjectPropertyListenerBlock?
+  /// processListener 现在挂在哪几个进程对象上
+  private var watched: [AudioObjectID] = []
+
+  init(changed: @escaping () -> Void) {
+    self.changed = changed
+    processListener = { [weak self] _, _ in
+      // 投在主队列上：回调就在主线程
+      MainActor.assumeIsolated { self?.changed() }
+    }
+    let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+      MainActor.assumeIsolated {
+        self?.follow()
+        self?.changed()
+      }
+    }
+    var address = InputDevice.processListAddress
+    if AudioObjectAddPropertyListenerBlock(
+      AudioObjectID(kAudioObjectSystemObject), &address, .main, listener) == noErr
+    {
+      listListener = listener
+    }
+    follow()
+  }
+
+  func stop() {
+    if let listListener {
+      var address = InputDevice.processListAddress
+      AudioObjectRemovePropertyListenerBlock(
+        AudioObjectID(kAudioObjectSystemObject), &address, .main, listListener)
+    }
+    listListener = nil
+    detach()
+    processListener = nil
+  }
+
+  /// 按现在的进程列表重挂
+  private func follow() {
+    detach()
+    guard let processListener else { return }
+    for process in InputDevice.processes() {
+      var address = InputDevice.runningInputAddress
+      if AudioObjectAddPropertyListenerBlock(process, &address, .main, processListener) == noErr {
+        watched.append(process)
+      }
+    }
+  }
+
+  private func detach() {
+    if let processListener {
+      for process in watched {
+        var address = InputDevice.runningInputAddress
+        AudioObjectRemovePropertyListenerBlock(process, &address, .main, processListener)
+      }
+    }
+    watched = []
   }
 }

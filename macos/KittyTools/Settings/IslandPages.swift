@@ -189,11 +189,15 @@ struct IslandMediaPage: View {
   }
 }
 
-/// 设置 › 刘海岛 › 日程与月历：下一个日程（打开时才问「日历」授权，mac-native §2「日历」）、日程开始时响一声、整点报时、
-/// 月历和它的几样、选择日历。从系统设置授权回来（本 App 回到前台）时重查
+/// 设置 › 刘海岛 › 日程与月历：下一个日程（打开时才问「日历」授权，mac-native §2「日历」）、日程开始时怎么提醒（照常 / 边框 /
+/// 全屏，第七轮体检 N6）、日程开始时响一声、整点报时、月历和它的几样、选择日历。从系统设置授权回来（本 App 回到前台）时重查
 struct IslandCalendarPage: View {
+  /// 截图自检：当作有没有「日历」授权（不碰 EventKit）；nil = 现查
+  var calendarAccess: Bool?
   @AppStorage(Prefs.islandNextEvent) private var nextEvent = false
   @AppStorage(Prefs.islandEventChime) private var eventChime = false
+  @AppStorage(Prefs.islandNextEventLead) private var eventLead = NextEvent.defaultLead
+  @AppStorage(Prefs.islandEventAlert) private var eventAlert = NextEvent.StartAlert.normal.rawValue
   @AppStorage(Prefs.islandHourlyChime) private var hourlyChime = false
   @AppStorage(Prefs.islandCalendar) private var monthCalendar = false
   @AppStorage(Prefs.islandCalendarDots) private var calendarDots = false
@@ -232,7 +236,7 @@ struct IslandCalendarPage: View {
               return
             }
             // 已经授权过：直接开（不绕一圈异步，开关不闪）
-            if NextEvent.isAuthorized {
+            if isAuthorized {
               nextEvent = true
               return
             }
@@ -240,12 +244,26 @@ struct IslandCalendarPage: View {
           }
         ) {
           Text("在刘海上显示下一个日程")
-          Text("开始前 10 分钟在刘海两边倒数")
+          Text("开始前在刘海两边倒数，开始后再留 5 分钟")
         }
         .previews(.calendar)
         .settingsAnchor(.islandNextEvent)
+        // 提前多久挂上去（第七轮体检 U3，原来写死 10 分钟）
+        // 同步来的、手改的不在几档里时显示真用的那一档（NextEvent.lead 兜底当 10），选单不空着
+        Picker(
+          "提前多久显示",
+          selection: Binding {
+            NextEvent.leadChoices.contains(eventLead) ? eventLead : NextEvent.defaultLead
+          } set: {
+            eventLead = $0
+          }
+        ) {
+          ForEach(NextEvent.leadChoices, id: \.self) { Text("\($0) 分钟").tag($0) }
+        }
+        .disabled(!nextEvent)
+        .settingsAnchor(.islandNextEventLead)
         // 开关关着、也没被拒绝过时不去查授权（截图自检画这一页不碰 EventKit）
-        if calendarDenied || (nextEvent && !NextEvent.isAuthorized) {
+        if calendarDenied || (nextEvent && !isAuthorized) {
           LabeledContent {
             // 系统还没问过（设置从别处带过来的）：按钮就是去问；问过了只能去系统设置里开
             if NextEvent.canAsk {
@@ -260,6 +278,24 @@ struct IslandCalendarPage: View {
           }
           .id(accessChecks)
         }
+        // 开始的那一刻（第七轮体检 N6）：边框、全屏借提醒的那两样；同步来的、手改的认不出时显示照常（NextEvent 也按照常）
+        Picker(
+          selection: Binding {
+            NextEvent.StartAlert(rawValue: eventAlert)?.rawValue
+              ?? NextEvent.StartAlert.normal.rawValue
+          } set: {
+            eventAlert = $0
+          }
+        ) {
+          ForEach(NextEvent.StartAlert.allCases, id: \.self) {
+            Text($0.titleResource).tag($0.rawValue)
+          }
+        } label: {
+          Text("日程开始时")
+          Text("边框、全屏上能直接加入会议；开着专注模式、开会、录屏时照常")
+        }
+        .disabled(!nextEvent)
+        .settingsAnchor(.islandEventAlert)
         Toggle(isOn: $eventChime) {
           Text("日程开始时响一声")
           Text("刘海上倒数的那个日程开始的那一刻")
@@ -268,7 +304,7 @@ struct IslandCalendarPage: View {
         .settingsAnchor(.islandEventChime)
         Toggle(isOn: $hourlyChime) {
           Text("整点报时")
-          Text("每到整点响一声轻的；开着专注模式、录屏或录音时不响")
+          Text("每到整点响一声轻的；开着专注模式、开会、录屏或录音时不响")
         }
         .settingsAnchor(.islandHourlyChime)
         SettingRow(
@@ -321,6 +357,7 @@ struct IslandCalendarPage: View {
       }
     }
     .task(id: "\(accessChecks)|\(nextEvent)|\(monthCalendar)") {
+      guard calendarAccess == nil else { return }
       eventCalendars = NextEvent.eventCalendars()
     }
     .onReceive(
@@ -333,6 +370,9 @@ struct IslandCalendarPage: View {
       }
     }
   }
+
+  /// 有没有「日历」授权（截图自检给定的、不碰 EventKit；平时现查）
+  private var isAuthorized: Bool { calendarAccess ?? NextEvent.isAuthorized }
 
   /// 「选择日历」里一行的开关：开着 = 不在关掉的名单里
   private func shows(calendar id: String) -> Binding<Bool> {

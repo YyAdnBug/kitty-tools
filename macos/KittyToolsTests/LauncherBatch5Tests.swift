@@ -277,7 +277,8 @@ struct LauncherBatch5Tests {
     let plain = LauncherItem.actions()
     #expect(
       plain.map(\.target) == [
-        "clipboard", "snippets", "pause-clipboard", "selectionTranslate", "translate-input",
+        "clipboard", "snippets", "pause-clipboard", "skip-next-copy", "selectionTranslate",
+        "translate-input",
         "translateReplace",
         "translate-screenshot", "copyToTranslate", "screenshot", "screenshotLastRegion",
         "delayedScreenshot", "ocr",

@@ -136,6 +136,79 @@ struct SystemFocusTests {
     #expect(ReminderFocus.effective(filter: .normal, focused: true, setting: .hold) == .normal)
   }
 
+  /// 开会、通话时（第七轮体检 N6）：没开专注模式也按「专注模式开着时」那一档；和专注模式、滤镜叠在一起取更安静的；
+  /// 设置是「照常」时开会也照常
+  @Test func callsCountAsFocus() {
+    #expect(
+      ReminderFocus.effective(filter: .follow, focused: false, setting: .light, inCall: true)
+        == .light)
+    #expect(
+      ReminderFocus.effective(filter: .follow, focused: false, setting: .hold, inCall: true)
+        == .hold)
+    #expect(
+      ReminderFocus.effective(filter: .follow, focused: false, setting: .normal, inCall: true)
+        == .normal)
+    // 滤镜说「照常」的模式开着时开会：照样按设置降
+    #expect(
+      ReminderFocus.effective(filter: .normal, focused: true, setting: .light, inCall: true)
+        == .light)
+    // 滤镜说「先不提醒」比设置的「挂图标」更安静：留着先不提醒
+    #expect(
+      ReminderFocus.effective(filter: .hold, focused: true, setting: .light, inCall: true) == .hold)
+    #expect(
+      ReminderFocus.effective(filter: .follow, focused: true, setting: .light, inCall: true)
+        == .light)
+    // 设置读出来是 follow（不会有，兜底）同挂图标
+    #expect(
+      ReminderFocus.effective(filter: .follow, focused: false, setting: .follow, inCall: true)
+        == .light)
+  }
+
+  /// 算不算开会：开关开着、麦克风有进程在用、不是本 App 自己在录才算
+  @Test func callNeedsSomeoneElseOnTheMicrophone() {
+    let own: pid_t = 100
+    func user(_ pid: pid_t, _ id: String) -> InputDevice.User { .init(pid: pid, bundleID: id) }
+    #expect(InputDevice.othersUsing([user(200, "us.zoom.xos")], ownPID: own))
+    // 本 App 自己在录、「嘿 Siri」、没有 bundle id 的守护进程、系统录屏服务都不算
+    #expect(!InputDevice.othersUsing([user(own, "com.yy.kitty-tools.native")], ownPID: own))
+    #expect(!InputDevice.othersUsing([user(300, "com.apple.CoreSpeech")], ownPID: own))
+    #expect(InputDevice.othersUsing([user(301, "")], ownPID: own))  // 系统守护进程（FaceTime 通话）照算
+    #expect(!InputDevice.othersUsing([user(302, "com.apple.replayd")], ownPID: own))
+    #expect(!InputDevice.othersUsing([], ownPID: own))
+    // 自己在录的时候来了电话：照样认得出
+    #expect(
+      InputDevice.othersUsing(
+        [user(own, "com.yy.kitty-tools.native"), user(400, "com.tencent.xinWeChat")], ownPID: own))
+  }
+
+  /// 开会状态去抖（评审 6）：有人开输入当场算；没人开要连着 25 秒才算没开会，中途又开了从头数；没在开会时读到没人开什么都不排
+  @Test func callDebounce() {
+    var state = CallDebounce()
+    let t0 = Date(timeIntervalSince1970: 1000)
+    #expect(state.update(raw: false, now: t0) == nil && !state.inCall)
+    #expect(state.update(raw: true, now: t0) == nil && state.inCall)
+    // 松开麦克风：还算在开会，25 秒后再看
+    #expect(state.update(raw: false, now: t0 + 5) == t0 + 30 && state.inCall)
+    #expect(state.update(raw: false, now: t0 + 20) == t0 + 30 && state.inCall)
+    // 又开了：从头数
+    #expect(state.update(raw: true, now: t0 + 22) == nil && state.inCall)
+    #expect(state.update(raw: false, now: t0 + 40) == t0 + 65 && state.inCall)
+    #expect(state.update(raw: false, now: t0 + 65) == nil && !state.inCall)
+  }
+
+  /// 用得上才盯麦克风（评审 7）：四样里有一样就盯，都没有不盯
+  @Test func watchesCallsOnlyWhenNeeded() {
+    #expect(
+      !ReminderFocus.watchesCalls(
+        reminders: false, hourlyChime: false, eventChime: false, eventCard: false))
+    #expect(
+      ReminderFocus.watchesCalls(
+        reminders: true, hourlyChime: false, eventChime: false, eventCard: false))
+    #expect(
+      ReminderFocus.watchesCalls(
+        reminders: false, hourlyChime: false, eventChime: false, eventCard: true))
+  }
+
   /// 一直跑着的子进程按行交出来（SystemFocus 的 log stream 走它）：分几次写的行拼得起来，最后没换行的半行读完了也交，再交退出码
   @MainActor @Test func subprocessLinesStreamsUntilExit() async {
     var got: [Subprocess.Line] = []

@@ -53,9 +53,14 @@ struct LaunchpadTab: View {
   /// 第一组的快捷键录制框（AppDelegate 挂进环境；截图自检没挂就不画这一行）
   @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
 
-  /// 「隐藏的 App」那一行的状态（先算好再传：可选参数里写三元式，抽字时第二个分支会漏掉）
+  /// 本机装着的 App（启动台的目录，页面出现时在后台扫；有隐藏的才扫）：「隐藏的 App」那一行只数还装着的
+  @State private var installed: Set<String>?
+
+  /// 「隐藏的 App」那一行的状态（先算好再传：可选参数里写三元式，抽字时第二个分支会漏掉）。只数还装着的（第七轮体检 U10：
+  /// 卸掉的还记在偏好里，原来算上了，和点进去看到的对不上）；目录还没扫完时先按偏好里的数
   private var hiddenValue: LocalizedStringResource {
-    let count = Launchpad.hiddenIDs(hiddenText).count
+    let hidden = Launchpad.hiddenIDs(hiddenText)
+    let count = installed.map { hidden.intersection($0).count } ?? hidden.count
     return count == 0 ? "没有" : "\(count) 个 App"
   }
 
@@ -135,6 +140,12 @@ struct LaunchpadTab: View {
             navigation.path = [LaunchpadHiddenPage.route]
           }
           .settingsAnchor(.launchpadHidden)
+          .task(id: hiddenText.isEmpty) {
+            guard !hiddenText.isEmpty, installed == nil else { return }
+            let scanned = await LaunchpadCatalog.loadInBackground()
+            guard !Task.isCancelled else { return }
+            installed = Set(scanned.map(\.id))
+          }
         } header: {
           InfoHeader("排列", info: "新装的 App 自动追加到最后一页末尾；卸掉的从布局里拿掉。拖动排序、建文件夹、删 App 都在启动台里做。")
         }

@@ -113,7 +113,7 @@ struct ClipboardPanelView: View {
       if model.palette == .actions {
         ActionMenu(
           items: model.filteredActions, selection: model.actionSelection,
-          emptyText: model.submenuTitle == nil ? "没有匹配的操作" : "没有匹配的收藏夹",
+          emptyText: actionsEmptyText,
           header: model.submenuTitle, onBack: model.leaveSubmenu, maxRows: 8.5,
           onHover: { model.actionSelection = $0 }, onRun: model.run
         )
@@ -265,12 +265,22 @@ struct ClipboardPanelView: View {
     }
   }
 
+  /// ⌘K 过滤后一行不剩时那句：第一级、「移到收藏夹」「转换」子列表各一句
+  private var actionsEmptyText: LocalizedStringResource {
+    switch model.actionSubmenu {
+    case nil: "没有匹配的操作"
+    case ClipboardPanelModel.transformMenu: "没有匹配的转换"
+    default: "没有匹配的收藏夹"
+    }
+  }
+
   private var placeholder: String {
     let text: LocalizedStringResource =
       switch model.palette {
       case .filters where !model.showsHistory: "筛选形态、来源"
       case .filters: "筛选范围、收藏夹、类型、来源"
-      // 子列表只有「移到收藏夹」这一个
+      // 子列表：「移到收藏夹」「转换」（第七轮体检 N1）
+      case .actions where model.actionSubmenu == ClipboardPanelModel.transformMenu: "搜索转换"
       case .actions: model.submenuTitle == nil ? "搜索操作" : "搜索收藏夹"
       case .groups: "搜索收藏夹"
       // 剪贴板关着、只剩片段时（2026-12-05）
@@ -395,9 +405,13 @@ struct ClipboardPanelView: View {
           .help("全部操作（⌘K 或 →）")
           Hairline(vertical: true).frame(height: 16)
         }
-        Button("剪贴板设置", systemImage: "gearshape", action: model.openSettings)
-          .labelStyle(.iconOnly)
-          .help("剪贴板设置（⌘,）")
+        // 只剩片段时（剪贴板关着）⌘, 和齿轮去的是 设置 › 片段（AppDelegate 接 openSettings）：照实写（第七轮体检 U10）
+        Button(
+          model.showsHistory ? "剪贴板设置" : "片段设置", systemImage: "gearshape",
+          action: model.openSettings
+        )
+        .labelStyle(.iconOnly)
+        .help(model.showsHistory ? "剪贴板设置（⌘,）" : "片段设置（⌘,）")
         // 固定只管点外面不收起（Esc、⌘W 照样关）；和 ⌘P 同一个开关，底栏就地提示
         Button(
           hideOnUnfocus ? "固定面板" : "取消固定", systemImage: hideOnUnfocus ? "pin" : "pin.fill",

@@ -13,7 +13,7 @@ struct ActionMenu: View {
   /// ↑↓ 换了选中：读屏开着时说出这一行（标题，说明；勾着的加「已选中」，带子列表的加「子菜单」；第五轮体检 A1）
   static func announce(_ item: Item) {
     let state =
-      item.submenu != nil
+      item.hasSubmenu
       ? String(localized: "子菜单") : item.isChecked == true ? String(localized: "已选中") : nil
     Island.announceSettled(
       item.title, [item.detail, state].compactMap { $0 }.joined(separator: Island.comma))
@@ -39,8 +39,11 @@ struct ActionMenu: View {
     var isChecked: Bool?
     /// 分节：和上一行不同时中间画一条发丝线（右键菜单里是分隔线）
     var section = 0
-    /// 一级子列表（「移到收藏夹 ›」）：执行 = 进去，run 不用
-    var submenu: [Item]?
+    /// 一级子列表（「移到收藏夹 ›」）：执行 = 进去，run 不用。真要用时才建（init 的 lazySubmenu：剪贴板「转换 ›」要把每一项
+    /// 真转一遍，进去了才算，第七轮体检评审）；有没有子列表看 hasSubmenu，别为了判断去取它
+    var submenu: [Item]? { loadSubmenu?() }
+    var hasSubmenu: Bool { loadSubmenu != nil }
+    private var loadSubmenu: (() -> [Item])?
     /// 删除这类：图标和标题用危险色（mac-whisker §3「危险色」），右键菜单里是 .destructive 的按钮
     var isDestructive = false
     var run: () -> Void
@@ -50,7 +53,9 @@ struct ActionMenu: View {
       title: LocalizedStringResource, symbol: String? = nil, image: NSImage? = nil,
       detail: LocalizedStringResource? = nil, shortcut: String? = nil, isChecked: Bool? = nil,
       id: String? = nil, section: Int = 0, submenu: [Item]? = nil, isDestructive: Bool = false,
-      run: @escaping () -> Void = {}
+      run: @escaping () -> Void = {},
+      // 放在 run 后面：调用处结尾的闭包要落到 run 上
+      lazySubmenu: (() -> [Item])? = nil
     ) {
       let shown = String(localized: title)
       original = title.chinese
@@ -62,7 +67,7 @@ struct ActionMenu: View {
       self.shortcut = shortcut
       self.isChecked = isChecked
       self.section = section
-      self.submenu = submenu
+      loadSubmenu = lazySubmenu ?? submenu.map { items in { items } }
       self.isDestructive = isDestructive
       self.run = run
     }
@@ -249,7 +254,7 @@ struct ActionMenu: View {
             .foregroundStyle(.tertiary)
             .lineLimit(1)
         }
-        if item.submenu != nil {
+        if item.hasSubmenu {
           Image(systemName: "chevron.right")
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary)
@@ -277,7 +282,7 @@ struct ActionMenu: View {
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(item.isChecked == true ? .isSelected : [])
-    .accessibilityHint(item.submenu != nil ? "打开子列表" : "")
+    .accessibilityHint(item.hasSubmenu ? "打开子列表" : "")
   }
 
   // MARK: 过滤（体检 C4）
@@ -323,8 +328,8 @@ struct ActionContextMenu: View {
     let items = items()
     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
       if index > 0, items[index - 1].section != item.section { Divider() }
-      if let submenu = item.submenu {
-        Menu(item.title) { ActionContextMenu { submenu } }
+      if item.hasSubmenu {
+        Menu(item.title) { ActionContextMenu { item.submenu ?? [] } }
       } else if let checked = item.isChecked {
         Toggle(item.title, isOn: Binding(get: { checked }, set: { _ in item.run() }))
       } else {

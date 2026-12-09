@@ -1,3 +1,4 @@
+import AVKit
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
@@ -347,7 +348,8 @@ struct SnapshotProbeTests {
         "toast-skipped",
         { m in
           m.toast = .notice(
-            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1)) ?? "", settings: true)
+            ClipboardPanelModel.skippedText(.init(sensitive: 1, tooLarge: 1, images: 1)) ?? "",
+            settings: true)
         }
       ),
       ("empty-search", { m in m.query = "zzzz" }),
@@ -2184,6 +2186,196 @@ struct SnapshotProbeTests {
         ReminderScreenView(model: model), size: NSSize(width: size.width, height: size.height),
         dark: false, to: "\(out)/reminders-\(name).png")
     }
+  }
+
+  /// 第七轮体检 N6「日程到点像提醒那样出」：设置 › 刘海岛 › 日程与月历（「日程开始时」选单，浅深）、设置 › 提醒「开会、通话时
+  /// 也算专注模式」、开始时的全屏卡（有 / 没有会议链接）、刘海上挂着的卡、边框（屏外拍不到图层窗口：拿 ReminderGlow 同一份渐变
+  /// 摆在一张假桌面上，刘海上那张卡贴在顶上中间，浅深各一张）。日程是假数据，不碰 EventKit；偏好用临时域。几秒，图以 event-alert- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/eventAlerts()'
+  @Test(.enabled(if: directory != nil)) func eventAlerts() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-event-alert-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Prefs.islandNextEvent)
+    prefs.set(true, forKey: Prefs.islandEventChime)
+    prefs.set(NextEvent.StartAlert.full.rawValue, forKey: Prefs.islandEventAlert)
+    let navigation = SettingsNavigation(defaults: nil)
+    for dark in [false, true] {
+      try snapshot(
+        NavigationStack { IslandCalendarPage(calendarAccess: true) }
+          .environment(navigation).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 900), dark: dark,
+        to: "\(out)/event-alert-settings-island\(dark ? "-dark" : "").png")
+    }
+    // 设置 › 提醒：「专注模式」一节里的新开关（列表空着，一节就在上面）
+    navigation.page = .reminders
+    for dark in [false, true] {
+      try snapshot(
+        SettingsRoot(navigation: navigation) { _ in
+          AnyView(RemindersTab(fixed: [], now: .now, plugins: [.reminders, .island]))
+        } onboarding: {
+          AnyView(EmptyView())
+        }, size: NSSize(width: 780, height: 820), dark: dark,
+        to: "\(out)/event-alert-settings-reminders\(dark ? "-dark" : "").png")
+    }
+    // 假日程：14:30–15:00、会议室 A、备注里有 Zoom 链接
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    let start = calendar.date(
+      from: DateComponents(year: 2026, month: 12, day: 8, hour: 14, minute: 30))!
+    let event = NextEvent.Entry(
+      id: "weekly", title: InterfaceLanguage.isEnglish ? "Product Sync" : "产品周会", start: start,
+      end: start.addingTimeInterval(1800),
+      location: InterfaceLanguage.isEnglish ? "Room A" : "会议室 A",
+      notes: "https://zoom.us/j/123456789")
+    let title = NextEvent.startedTitle(event)
+    let detail = NextEvent.detail(event)
+    // 全屏卡（永远深色）：有会议链接、没有
+    for (suffix, joins) in [("", true), ("-nolink", false)] {
+      let model = ReminderScreenModel(
+        content: .init(
+          title: title, detail: detail, symbol: "", seconds: 0, snoozes: [], joins: joins))
+      try snapshot(
+        ReminderScreenView(model: model), size: NSSize(width: 1440, height: 900), dark: true,
+        to: "\(out)/event-alert-full\(suffix).png")
+    }
+    // 边框模式时刘海上挂着的卡（同 Island.pin）：「知道了」主按钮在最右，「加入会议」
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    var content = Island.Content(
+      title: "\(title)", detail: "\(detail)", tone: .info, symbol: "calendar", leading: .tone)
+    content.isPinned = true
+    let island = Island(
+      showing: content, geometry: notch,
+      actions: [Island.Action("知道了") {}, Island.Action("加入会议") {}])
+    try snapshot(
+      IslandView(island: island), size: notch.windowSize, dark: false,
+      to: "\(out)/event-alert-island.png")
+    // 边框：假桌面 + 四条渐变 + 顶上那张卡
+    let card = try Self.transparentBitmap(IslandView(island: island), size: notch.windowSize)
+    for dark in [false, true] {
+      try Self.glowComposite(
+        size: CGSize(width: 1440, height: 900), dark: dark, card: card,
+        to: "\(out)/event-alert-glow\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 第七轮体检 N7：设置 › 保持唤醒「这些 App 开着时」——空着、列了三个 App（本机装着的两个 + 一个没装的），浅深。
+  /// 名单直接摆进去，不读写偏好；几秒，图以 keep-awake-apps- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/keepAwakeApps()'
+  @Test(.enabled(if: directory != nil)) func keepAwakeApps() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-awake-apps-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.keepAwake.prefsKey)
+    let size = NSSize(width: 600, height: 1180)
+    try snapshot(
+      KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: []).defaultAppStorage(prefs),
+      size: size, dark: false, to: "\(out)/keep-awake-apps-empty.png")
+    let apps = ["com.apple.dt.Xcode", "com.apple.Safari", "com.example.not-installed"]
+    for dark in [false, true] {
+      try snapshot(
+        KeepAwakeTab(keepAwake: KeepAwake(defaults: prefs), apps: apps).defaultAppStorage(prefs),
+        size: size, dark: dark, to: "\(out)/keep-awake-apps\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 第七轮体检 N8：设置 › 录制 的「麦克风」挪到「保存到」下面、录屏录音共用（只拍页面上半截：开关、保存到、麦克风、
+  /// 录屏那一节的开头）；-missing 是选过的麦克风现在没接着（假的编号），选单写「选过的麦克风（没接着）」。临时偏好域
+  @Test(.enabled(if: directory != nil)) func recordMicrophone() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-record-mic-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.record.prefsKey)
+    let size = NSSize(width: 640, height: 400)
+    for dark in [false, true] {
+      try snapshot(
+        RecordTab().defaultAppStorage(prefs), size: size, dark: dark,
+        to: "\(out)/record-mic-settings\(dark ? "-dark" : "").png")
+    }
+    prefs.set("kitty-snapshot-unplugged-mic", forKey: Prefs.screenRecordMicrophoneDevice)
+    try snapshot(
+      RecordTab().defaultAppStorage(prefs), size: size, dark: false,
+      to: "\(out)/record-mic-settings-missing.png")
+  }
+
+  /// 截图自检：把视图画成透明底的位图（刘海岛那张卡贴到假桌面上用；snapshot 底下垫着一层毛玻璃）
+  private static func transparentBitmap(_ view: some View, size: NSSize) throws
+    -> NSBitmapImageRep
+  {
+    let window = NSWindow(
+      contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+    host.frame = NSRect(origin: .zero, size: size)
+    window.contentView = host
+    window.orderFront(nil)
+    for _ in 0..<5 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    window.orderOut(nil)
+    return bitmap
+  }
+
+  /// 截图自检：边框在一块屏上的样子——灰色桌面、两扇假窗口、ReminderGlow 的四条渐变（同一份 gradient，按这个外观取强调色），
+  /// 顶上中间贴刘海岛那张卡。图层用 render(in:) 画（屏外窗口拍不到图层窗口），1 倍
+  private static func glowComposite(
+    size: CGSize, dark: Bool, card: NSBitmapImageRep, to path: String
+  ) throws {
+    guard wants(path) else { return }
+    let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
+    var brand = CGColor.clear
+    var desk = CGColor.clear
+    var pane = CGColor.clear
+    appearance.performAsCurrentDrawingAppearance {
+      brand = NSColor(Style.brand).cgColor
+      desk = NSColor(white: dark ? 0.16 : 0.82, alpha: 1).cgColor
+      pane = NSColor.windowBackgroundColor.cgColor
+    }
+    let root = CALayer()
+    root.frame = CGRect(origin: .zero, size: size)
+    root.backgroundColor = desk
+    for rect in [
+      CGRect(x: 160, y: 140, width: 620, height: 520),
+      CGRect(x: 700, y: 220, width: 560, height: 460),
+    ] {
+      let window = CALayer()
+      window.frame = rect
+      window.backgroundColor = pane
+      window.cornerRadius = 12
+      root.addSublayer(window)
+    }
+    for edge in ReminderGlow.Edge.allCases {
+      let gradient = ReminderGlow.gradient(edge, color: brand)
+      gradient.frame = edge.frame(in: root.frame, depth: ReminderGlow.depth)
+      root.addSublayer(gradient)
+    }
+    let context = try #require(
+      CGContext(
+        data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+        bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    root.render(in: context)
+    let image = try #require(card.cgImage)
+    let cardSize = card.size
+    context.draw(
+      image,
+      in: CGRect(
+        x: (size.width - cardSize.width) / 2, y: size.height - cardSize.height,
+        width: cardSize.width, height: cardSize.height))
+    let composite = try #require(context.makeImage())
+    let png = try #require(
+      NSBitmapImageRep(cgImage: composite).representation(using: .png, properties: [:]))
+    try png.write(to: URL(filePath: path))
   }
 
   /// 设置 › 快捷键 最下面「在这些 App 里停用」（2026-11-10，HotKeyBlock）：空着、三个 App（全部 / 只停两个 / 本机没装的），
@@ -7514,6 +7706,203 @@ struct SnapshotProbeTests {
     document.scroll(NSPoint(x: 0, y: document.bounds.height - scroll.contentSize.height))
   }
 
+  /// 剪贴板 ⌘K「转换 ▸」（第七轮体检 N1）。单独一个测试函数，几秒，图都以 clip-transform- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardTransform()'
+  /// 出：一条英文选中时的 ⌘K 第一级（「转换」那一行）、进了「转换」的子列表（大写、小写、首字母大写、URL、Base64），一条多行 JSON
+  /// 的子列表（滚到底，看得见 JSON 排版 / 压成一行），一条繁体中文的子列表（繁体转简体）；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardTransform() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let english = "Kitty Tools keeps your clipboard history"
+    let json = "{\n  \"name\" : \"kitty\",\n  \"tags\" : [1, 2]\n}"
+    let traditional = "會議紀要：週五發布新版本"
+    for (text, ago, name, bundle) in [
+      (english, 60.0, "Safari", "com.apple.Safari"), (json, 120, "Xcode", "com.apple.dt.Xcode"),
+      (traditional, 300, "备忘录", "com.apple.Notes"),
+    ] {
+      var item = ClipItem(
+        kind: .text, sourceName: name, sourceBundleID: bundle,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = text
+      store.record(item)
+    }
+    let model = ClipboardPanelModel(store: store)
+    func open(_ text: String, submenu: Bool) -> (ClipboardPanelModel) -> Void {
+      { m in
+        if let item = m.visibleItems.first(where: { $0.text == text }) { m.select(item) }
+        m.showsActions = true
+        if submenu,
+          let transform = m.actions.first(where: { $0.id == ClipboardPanelModel.transformMenu })
+        {
+          m.run(transform)
+        }
+      }
+    }
+    let states: [(String, (ClipboardPanelModel) -> Void)] = [
+      ("actions", open(english, submenu: false)), ("text", open(english, submenu: true)),
+      ("json", open(json, submenu: true)), ("chinese", open(traditional, submenu: true)),
+    ]
+    for dark in [false, true] {
+      for (name, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        configure(model)
+        try snapshot(
+          ClipboardPanelView(model: model),
+          size: NSSize(
+            width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+          dark: dark, to: "\(out)/clip-transform-\(name)\(dark ? "-dark" : "").png"
+        ) { _ in
+          // JSON 那两项在子列表最底下：菜单画出来以后选中最后一行，滚到看得见（选中变了才滚）
+          guard name == "json" else { return }
+          model.actionSelection = model.filteredActions.count - 1
+          RunLoop.main.run(until: .now.addingTimeInterval(0.3))
+        }
+      }
+    }
+  }
+
+  /// 启动器算时区和日期（第七轮体检 N3）。单独一个测试函数，几秒，图都以 launcher-time- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/launcherTime()'
+  /// 现在固定成 2026-12-07 23:30（北京时间），东京已经是第二天。英文截图（-testLanguage en）输英文说法；浅深
+  @Test(.enabled(if: directory != nil)) func launcherTime() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
+    model.engines = { [] }
+    model.historyItems = { [] }
+    model.boundHotKey = { $0.defaultHotKey }
+    let now = try Date("2026-12-07T15:30:00Z", strategy: .iso8601)
+    let zone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+    model.clock = { (now, zone) }
+    let english = InterfaceLanguage.isEnglish
+    for dark in [false, true] {
+      for (name, chinese, other) in [
+        ("tokyo", "东京时间", "Tokyo time"), ("convert", "伦敦 3pm 是北京几点", "3pm London in Beijing"),
+        ("offset", "今天 + 30 天", "today + 30 days"),
+        ("until", "2027-01-01 还有几天", "days until 2027-01-01"),
+      ] {
+        model.query = english ? other : chinese
+        try snapshot(
+          LauncherPanelView(model: model),
+          size: NSSize(width: 720, height: LauncherPanelView.height(for: model)), dark: dark,
+          to: "\(out)/launcher-time-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
+  /// 截图历史搜图里的字（第七轮体检 N2）。单独一个测试函数，几秒，图都以 shot-history-text- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/shotHistoryText()'
+  /// 出：搜一个图里有的词（命中的卡底下露一行摘录、命中的词标黄底，没命中字的卡不露）、搜一个来源名（只命中来源，一行摘录都不露）；
+  /// 浅深。缩略图是现画的带字的图，先放进缩略图缓存（不读盘、不读真历史）；英文截图（-testLanguage en）搜英文的词
+  @Test(.enabled(if: directory != nil)) func shotHistoryText() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let root = FileManager.default.temporaryDirectory.appending(path: "kitty-shot-text-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let model = ShotHistoryModel(history: history)
+    let english = InterfaceLanguage.isEnglish
+    let made: [(ShotHistory.Kind, Double, String, [String])] =
+      english
+      ? [
+        (.shot, 0.01, "Safari", ["Order summary", "Invoice No. 2026-118", "Total $128.00"]),
+        (.scroll, 0.03, "Mail", ["Monthly report", "Scanned invoice attached", "Thanks, Kitty"]),
+        (.shot, 0.05, "Xcode", ["func render()", "let image = draw()", "return image"]),
+        (.shot, 0.08, "Safari", ["Weather", "Sunny 21°C", "Wind 3 m/s"]),
+        (.shot, 1.1, "Preview", ["INVOICE", "Kitty Tools Ltd.", "Due Dec 31"]),
+      ]
+      : [
+        (.shot, 0.01, "Safari", ["订单摘要", "发票号 2026-118", "合计 ¥128.00"]),
+        (.scroll, 0.03, "邮件", ["月度报告", "附件：发票扫描件两张", "谢谢，Kitty"]),
+        (.shot, 0.05, "Xcode", ["func render()", "let image = draw()", "return image"]),
+        (.shot, 0.08, "Safari", ["天气", "晴 21°C", "风力 3 级"]),
+        (.shot, 1.1, "预览", ["增值税电子普通发票", "Kitty Tools 有限公司", "开票日期 12 月 31 日"]),
+      ]
+    let now = Date.now
+    var items: [ShotHistory.Item] = []
+    for (kind, daysAgo, source, lines) in made {
+      var item = ShotHistory.Item(
+        id: UUID(), kind: kind, createdAt: now.addingTimeInterval(-daysAgo * 86400),
+        pixelSize: CGSize(width: 1200, height: 360), scale: 2, source: source)
+      item.text = lines.joined(separator: "\n")
+      let picture = try ScreenshotTests.render(lines)
+      _ = await ShotThumbnails.shared.image(for: item) { picture }
+      items.append(item)
+    }
+    // 一条录屏（不识字）：搜来源时也在
+    items.append(
+      ShotHistory.Item(
+        id: UUID(), kind: .video, createdAt: now.addingTimeInterval(-0.2 * 86400),
+        pixelSize: CGSize(width: 1600, height: 1000), scale: 2, source: "Safari",
+        savedPath: "/tmp/kitty.mov", filePath: "/tmp/kitty.mov"))
+    defer { for item in items { ShotThumbnails.shared.forget(item.id) } }
+    history.seed(items)
+    for dark in [false, true] {
+      for (name, search) in [("hit", english ? "invoice" : "发票"), ("source", "Safari")] {
+        model.search = search
+        try snapshot(
+          ShotHistoryView(model: model), size: NSSize(width: 900, height: 560), dark: dark,
+          to: "\(out)/shot-history-text-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
+  /// 更新前就能看到这一版改了什么（第七轮体检 N4）。单独一个测试函数，几秒，图都以 update-summary- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/updateSummary()'
+  /// 出：刘海岛「有新版本」收着 / 悬停展开（摘要第一句 + 怎么更新，两个按钮）、菜单栏图标藏起来时那一句，关于页有新版本时那一组；
+  /// 长摘要（0.9.0 那一版，第一句到 160 字截断，评审）的岛和关于页各一张（-long）；浅深。摘要取随包更新日志里的，按界面语言挑、
+  /// 过 Updater.notes（同读清单时），不联网
+  @Test(.enabled(if: directory != nil)) func updateSummary() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    func release(_ entry: AboutTab.Release?) throws -> Updater.Release {
+      let entry = try #require(entry)
+      return Updater.Release(
+        version: "0.11.0", archive: URL(string: "https://example.com/Kitty_arm64.zip")!,
+        page: Updater.releasesPage,
+        notes: Updater.notes(InterfaceLanguage.isEnglish ? entry.summaryEn : entry.summary))
+    }
+    let latest = try release(AboutTab.releases.first)
+    let long = try release(AboutTab.releases.first { $0.version == "0.9.0" })
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      for (name, release, expanded, statusItem) in [
+        ("island", latest, false, true), ("island-expanded", latest, true, true),
+        ("island-no-icon", latest, true, false), ("island-long", long, true, true),
+      ] {
+        let island = Island(
+          showing: Island.Content(
+            title: "有新版本 \(release.version)",
+            detail: Updater.availableDetail(
+              release, skipping: false, obstacle: nil, statusItem: statusItem),
+            tone: .info, symbol: "arrow.down.circle.fill", leading: .tone),
+          geometry: notch,
+          actions: [Island.Action("更新") {}, Island.Action("跳过这个版本") {}], expanded: expanded)
+        try snapshot(
+          IslandView(island: island), size: notch.windowSize, dark: dark,
+          to: "\(out)/update-summary-\(name)\(suffix).png")
+      }
+      for (name, release) in [("about", latest), ("about-long", long)] {
+        try snapshot(
+          AboutTab(updater: Updater(state: .available(release), skipped: nil)),
+          size: NSSize(width: 590, height: 420), dark: dark,
+          to: "\(out)/update-summary-\(name)\(suffix).png")
+      }
+    }
+  }
+
   private func snapshot(
     _ view: some View, size: NSSize, dark: Bool, to path: String,
     prepare: ((NSView) -> Void)? = nil
@@ -7787,5 +8176,74 @@ extension SnapshotProbeTests {
         TranscribeTab(center: center), size: NSSize(width: 620, height: 880), dark: dark,
         to: "\(out)/transcribe-settings\(suffix).png")
     }
+  }
+}
+
+// MARK: - 修剪录屏（第七轮体检 N5）
+
+extension SnapshotProbeTests {
+  /// 修剪窗口和截图历史里录屏那一条的「修剪…」，浅深各一张，图以 video-trim- 开头，几秒：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/videoTrim()'
+  /// 窗口是一扇摆在屏外的有标题栏的窗口（不当 key、不激活），视频是临时目录里现写的一段噪点；系统的修剪条不截
+  /// （见 renderTrimWindow：AVKit 的控件会写偏好）。
+  /// 截图历史：选中一条录屏，右边那一列的操作里有「修剪…」
+  @MainActor @Test(.enabled(if: directory != nil)) func videoTrim() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let folder = FileManager.default.temporaryDirectory.appending(path: "kitty-trim-shot-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(
+      at: folder.appending(path: "Movies"), withIntermediateDirectories: true)
+    let video = folder.appending(path: "Movies/录屏 2026-12-08 10.24.31.mp4")
+    try await VideoExportTests.writeNoise(to: video, width: 1280, height: 720, frames: 90)
+    for dark in [false, true] {
+      try renderTrimWindow(
+        video, dark: dark, to: "\(out)/video-trim-window\(dark ? "-dark" : "").png")
+    }
+
+    let root = folder.appending(path: "history")
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let model = ShotHistoryModel(history: history)
+    let item = ShotHistory.Item(
+      id: UUID(), kind: .video, createdAt: .now, pixelSize: CGSize(width: 1280, height: 720),
+      scale: 2, source: "Safari", savedPath: video.path, filePath: video.path)
+    let picture = try ScreenshotTests.render(["▶︎ 0:03"])
+    _ = await ShotThumbnails.shared.image(for: item) { picture }
+    defer { ShotThumbnails.shared.forget(item.id) }
+    history.seed([item])
+    model.selection = item.id
+    for dark in [false, true] {
+      try snapshot(
+        ShotHistoryView(model: model), size: NSSize(width: 900, height: 600), dark: dark,
+        to: "\(out)/video-trim-history\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 修剪窗口摆在屏外截（同步：在主队列里转 run loop，async 函数里不许）。
+  /// **不截系统的修剪条**：AVKit 的播放控件一进修剪就往宿主（= Dev 版）的偏好里写它自己的键
+  /// （AVDesktopPlaybackControlsController…，2026-12-08 实测 md5 变了；评审实测只建控件、不进修剪不写），mac-native §4
+  /// 不许截图自检写用户的偏好，收尾再删也不行。
+  /// 所以这里把控件关掉（controlsStyle = .none）、不进修剪，只截窗口和标题这些我们自己的部分；修剪条是系统画的，看真机
+  private func renderTrimWindow(_ video: URL, dark: Bool, to path: String) throws {
+    guard Self.wants(path) else { return }
+    let trim = VideoTrimWindow(
+      video, item: AVPlayerItem(url: video), pixels: CGSize(width: 1280, height: 720),
+      duration: CMTime(value: 3, timescale: 1), window: OffscreenTitledWindow()
+    ) { _ in }
+    trim.playerView.controlsStyle = .none
+    let window = trim.window
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.orderFront(nil)
+    defer { window.orderOut(nil) }
+    #expect(window.screen == nil)  // 没被挪进屏幕里
+    for _ in 0..<5 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let frame = try #require(window.contentView?.superview)
+    let bitmap = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
+    frame.cacheDisplay(in: frame.bounds, to: bitmap)
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: path))
   }
 }

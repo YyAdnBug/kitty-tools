@@ -307,10 +307,13 @@ struct SystemCommandsTests {
     let wechat = app("WeChat", chinese: "微信")
     let model = LauncherModel(
       usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [wechat])
-    var running: [SystemCommands.Verb]? = [.quit, .hide, .forcequit]
     var performed: [SystemControl.Action] = []
     var hides = 0
-    model.runningApp = { path in running.map { (path: "/real" + path, verbs: $0) } }
+    // runningApp 是 @MainActor 的闭包（算 Sendable）：换一个新的，不改它抓着的变量
+    func running(_ verbs: [SystemCommands.Verb]?) {
+      model.runningApp = { path in verbs.map { (path: "/real" + path, verbs: $0) } }
+    }
+    running([.quit, .hide, .forcequit])
     model.perform = { performed.append($0) }
     model.hidePanel = { hides += 1 }
     model.query = "weixin"
@@ -333,11 +336,11 @@ struct SystemCommandsTests {
     #expect(performed.last == .forceQuit("/real" + wechat.target) && hides == 3)
     // 访达这类只能隐藏的只给隐藏；没在运行的什么都不加，↩ 照旧打开
     model.query = "weixin"
-    running = [.hide]
+    running([.hide])
     #expect(control("隐藏") != nil && control("退出") == nil && control("强制退出") == nil)
-    running = nil
+    running(nil)
     #expect(["退出", "隐藏", "强制退出"].allSatisfy { control($0) == nil })
-    running = [.quit, .hide, .forcequit]
+    running([.quit, .hide, .forcequit])
     model.commandTargets = { _ in [wechat] }
     model.query = "quit "
     let target = try #require(model.selectedItem)
