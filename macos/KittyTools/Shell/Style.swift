@@ -296,6 +296,11 @@ enum Style {
     /// 岛长开（提示那一行、耳朵、一瞥）和 ⌘Y 放大预览长出来：island 的时长、回弹降到 0.12（2026-12-09 设置焕新 B3：
     /// 悬停、快捷键叫出来的没有手势的动量，回弹大了显得晃；飞行卡片落地照旧 0.22，大面照旧 islandBloom）
     static let islandGrow = Animation.spring(duration: 0.42, bounce: 0.12)
+    /// 探头猫（Settings/Illustration.swift）：头从框沿后面冒上来 / 点一下缩回去再弹起（出现，带一点回弹）、爪子搭上框沿、
+    /// 头慢半拍偏向指针（比瞳孔的跟手慢：眼睛先到、头后到）
+    static let catRise = Animation.spring(duration: 0.5, bounce: 0.22)
+    static let catGrip = Animation.spring(duration: 0.3, bounce: 0.18)
+    static let catLook = Animation.spring(duration: 0.6, bounce: 0)
     /// 面板跟着内容变高 / 变矮（启动器、剪贴板的结果条数变了）：原来 0.18 / 0.14 s 的贝塞尔，换成同样时长、不回弹的弹簧
     static let panelTaller = Animation.spring(duration: 0.18, bounce: 0)
     static let panelShorter = Animation.spring(duration: 0.14, bounce: 0)
