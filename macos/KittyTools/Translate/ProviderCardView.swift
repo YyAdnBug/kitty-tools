@@ -948,19 +948,19 @@ final class LoopLayerView: NSView {
       animation = CABasicAnimation(keyPath: "transform.rotation.z")
       animation.fromValue = 0
       animation.toValue = 2 * Double.pi
-      animation.duration = 2.4
+      animation.duration = Style.Beat.comet
       animation.timingFunction = CAMediaTimingFunction(name: .linear)
     case .sweep:
       animation = CABasicAnimation(keyPath: "transform.translation.x")
       animation.fromValue = -bounds.width
       animation.toValue = 2 * bounds.width
-      animation.duration = 1.3
+      animation.duration = Style.Beat.shimmer
       animation.timingFunction = CAMediaTimingFunction(name: .linear)
     case .blink:
       animation = CABasicAnimation(keyPath: "opacity")
       animation.fromValue = 1
       animation.toValue = 0.35
-      animation.duration = 0.55
+      animation.duration = Style.Beat.caret
       animation.autoreverses = true
       animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.37, 0, 0.63, 1)
     }

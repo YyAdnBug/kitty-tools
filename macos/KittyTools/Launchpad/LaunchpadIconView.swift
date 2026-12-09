@@ -55,7 +55,7 @@ struct JigglingIcon: NSViewRepresentable {
         animation.toValue = NSValue(
           caTransform3D: CATransform3DMakeAffineTransform(
             LaunchpadJiggle.transform(degrees: 1.5, size: side, anchor: layer.anchorPoint)))
-        animation.duration = 0.13
+        animation.duration = Style.Beat.jiggle
         animation.autoreverses = true
         animation.repeatCount = .infinity
         animation.timeOffset = phase * 0.26

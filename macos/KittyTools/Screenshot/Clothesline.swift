@@ -475,7 +475,7 @@ import SwiftUI
     slide(down: false)
     NSAnimationContext.runAnimationGroup { context in
       // 和滑回去的位移同时跑（0.18 s：淡得太快就看不见它滑上去了）
-      context.duration = 0.18
+      context.duration = Style.Beat.lineFadeOut
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       panel.animator().alphaValue = 0
     } completionHandler: { [weak self] in

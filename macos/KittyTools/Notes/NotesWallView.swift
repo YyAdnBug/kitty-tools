@@ -402,7 +402,10 @@ private struct WallBoard: View, Equatable {
           )
         }
         guard let current = drag, current.id == id else { return }
-        drag?.point = value.location
+        // 跟手（track）：松手那条 glide 接上拖动的速度（设置焕新 B4）
+        withAnimation(Style.Motion.track.animation(reduced: reduceMotion)) {
+          drag?.point = value.location
+        }
         // 落点只看拖动开始时那份排法（让位之前的）：只取决于指针在哪，不会在两个位置之间来回跳
         let to = NoteWall.dropTarget(
           from: current.from, current: current.to, at: value.location, in: arrangement().base)

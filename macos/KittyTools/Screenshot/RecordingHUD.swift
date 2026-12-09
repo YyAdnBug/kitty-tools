@@ -774,7 +774,7 @@ private final class Dot: NSView {
     let breathe = CABasicAnimation(keyPath: "opacity")
     breathe.fromValue = 1
     breathe.toValue = 0.45
-    breathe.duration = 0.6  // autoreverses：一个来回 1.2 s
+    breathe.duration = Style.Beat.breathe  // autoreverses：一个来回 1.2 s
     breathe.autoreverses = true
     breathe.repeatCount = .infinity
     breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

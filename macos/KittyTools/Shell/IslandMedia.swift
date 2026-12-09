@@ -90,11 +90,13 @@ struct IslandBars: NSViewRepresentable {
   let color: NSColor
   /// 读环境里的（不读 Style.reduceMotion）：系统开关一变 SwiftUI 就重跑 updateNSView，条跟着停 / 动
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// 屏幕锁着、熄着时不跳（设置焕新 B6）：在上一级的 body 里建它时读，锁屏 / 解锁时上一级跟着重算
+  var awake = ScreenWake.shared.isAwake
 
   func makeNSView(context: Context) -> IslandBarsView { IslandBarsView() }
 
   func updateNSView(_ view: IslandBarsView, context: Context) {
-    view.update(moving: moving, animate: !reduceMotion, color: color)
+    view.update(moving: moving, animate: !reduceMotion && awake, color: color)
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: IslandBarsView, context: Context)

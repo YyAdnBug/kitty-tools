@@ -128,7 +128,7 @@ struct IslandView: View {
     if island.isOpen {
       // 大面（卡片、那一张）冲过头一点再落回；一行的提示、一瞥不过冲那么多
       return island.isExpanded || island.isBoardOpen
-        ? Island.bloom : Style.Motion.island.animation()
+        ? Island.bloom : Island.grow
     }
     return island.isPeeking ? Style.Motion.pop.animation() : Style.Motion.retract.animation()
   }

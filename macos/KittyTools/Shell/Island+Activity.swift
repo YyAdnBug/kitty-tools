@@ -67,7 +67,7 @@ extension Island {
     if !isStaged { menuItem.show(IslandMenuItem.pick(activities, wings: canShowWings)) }
     guard wanted != isShowingWings else { return }
     if wanted, !isOpen, !isStaged { showWindow(on: Self.notchScreen) }
-    withAnimation((wanted ? Style.Motion.island : Style.Motion.retract).animation()) {
+    withAnimation(wanted ? Self.grow : Style.Motion.retract.animation()) {
       isShowingWings = wanted
     }
     guard !wanted, !isOpen, !isStaged else { return }

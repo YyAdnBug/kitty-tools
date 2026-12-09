@@ -437,7 +437,7 @@ final class ShotShelf {
     panel.orderFrontRegardless()
     if fadingIn {
       NSAnimationContext.runAnimationGroup { context in
-        context.duration = 0.2
+        context.duration = Style.Beat.cardFadeIn
         panel.animator().alphaValue = 1
       }
     }
@@ -445,15 +445,12 @@ final class ShotShelf {
     if fileURL == nil { Task { await writeDragFile() } }
   }
 
-  /// 往上 / 往下挪（叠放让位），glide 的近似
+  /// 往上 / 往下挪（叠放让位），glide（连着来几张时中途换目标接着速度）
   func shift(by dy: CGFloat) {
     rect.origin.y += dy
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.reduceMotion ? 0 : 0.26
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      panel.animator().setFrame(
-        rect.insetBy(dx: -ShotShelf.margin, dy: -ShotShelf.margin), display: true)
-    }
+    panel.animateFrame(
+      rect.insetBy(dx: -ShotShelf.margin, dy: -ShotShelf.margin),
+      with: Style.reduceMotion ? nil : Style.Motion.glide.curve)
   }
 
   /// 向右滑出屏幕（0.28 s easeIn）；减弱动态效果时原地淡出
@@ -465,7 +462,7 @@ final class ShotShelf {
     dragFile = nil
     let exit = (screen?.frame.maxX ?? rect.maxX) - rect.minX + ShotShelf.margin + 10
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.reduceMotion ? 0.2 : 0.28
+      context.duration = Style.reduceMotion ? Style.Beat.reduced : Style.Beat.slideOut
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       if Style.reduceMotion {
         panel.animator().alphaValue = 0
@@ -781,12 +778,9 @@ final class ShotShelf {
       lastSwipe = (0, 0)
     }
     // 都走 animator：跟手的 0 秒动画会顶掉还没播完的弹回 / 让位动画（直接 setFrameOrigin 打断不了，两边抢位置）
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = ended && !Style.reduceMotion ? 0.26 : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      panel.animator().setFrameOrigin(
-        CGPoint(x: base + swipe, y: rect.minY - ShotShelf.margin))
-    }
+    panel.animateOrigin(
+      CGPoint(x: base + swipe, y: rect.minY - ShotShelf.margin),
+      with: ended && !Style.reduceMotion ? Style.Motion.glide.curve : nil)
   }
 }
 

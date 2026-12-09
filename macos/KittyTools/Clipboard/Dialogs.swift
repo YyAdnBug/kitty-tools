@@ -632,7 +632,10 @@ private struct ManageGroupsDialog: View {
     DragGesture(minimumDistance: 4)
       .onChanged { value in
         guard renaming == nil else { return }
-        drag = (group.id, value.translation.height)
+        // 跟手（track）：松手那条 snap 接上拖动的速度（设置焕新 B4）
+        withAnimation(Style.Motion.track.animation(reduced: reduceMotion)) {
+          drag = (group.id, value.translation.height)
+        }
         selection = group.id
       }
       .onEnded { _ in

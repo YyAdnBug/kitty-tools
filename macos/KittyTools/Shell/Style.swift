@@ -68,10 +68,13 @@ enum Style {
 
   static var isDoubleClick: Bool { clickCount >= 2 }
 
-  /// 七条命名曲线（SwiftUI `Spring(duration:bounce:)` 与 `CASpringAnimation(perceptualDuration:bounce:)` 参数一致）
+  /// 八条命名曲线（SwiftUI `Spring(duration:bounce:)` 与 `CASpringAnimation(perceptualDuration:bounce:)` 参数一致）
   enum Motion {
-    /// 按键连发、结果刷新、拖动、放大镜跟随、粘贴时收起面板：不做动画
+    /// 按键连发、结果刷新、放大镜跟随、粘贴时收起面板：不做动画
     case instant
+    /// 拖动中跟着手走（2026-12-09 设置焕新 B4，第 8 条）：SwiftUI 的 interactiveSpring，几乎是瞬时的；
+    /// 用它而不是不带动画，松手时接上的那条弹簧才拿得到拖动的速度（不带动画的话从静止起步、顿一下）
+    case track
     /// 键盘驱动的选中高亮、范围胶囊、键帽依次出现
     case snap
     /// 指针驱动的位移：截图悬停洞、工具滑块、语言胶囊互换
@@ -89,6 +92,8 @@ enum Style {
     var parameters: (duration: Double, bounce: Double)? {
       switch self {
       case .instant: nil
+      // interactiveSpring 的默认值（response 0.15、阻尼 0.86 ≈ bounce 0.14）
+      case .track: (0.15, 0.14)
       case .snap: (0.16, 0.15)
       // 2026-12-09 设置焕新 B2：原来 bounce 0.10，算出来超调只有 0.15%（300 pt 差 0.45 pt），看不出来，改 0
       case .glide: (0.26, 0)
@@ -99,15 +104,18 @@ enum Style {
       }
     }
 
-    /// 减弱动态效果时：snap / glide 变成不做动画，其余变成 0.2 s easeInOut（调用方只改透明度）
+    /// 减弱动态效果时：track / snap / glide 变成不做动画，其余变成 0.2 s easeInOut（调用方只改透明度）
     func animation(reduced: Bool = Style.reduceMotion) -> Animation? {
-      guard let (duration, bounce) = parameters else { return nil }
-      if reduced { return self == .snap || self == .glide ? nil : Style.Curve.reduced }
-      return .spring(duration: duration, bounce: bounce)
+      guard parameters != nil else { return nil }
+      if reduced {
+        return self == .track || self == .snap || self == .glide ? nil : Style.Curve.reduced
+      }
+      return curve
     }
 
     /// 不看减弱动态效果的那条弹簧（调用方自己判断减弱动态效果、或者要非可选的 Animation 时用）；instant 给 settle
     var curve: Animation {
+      if self == .track { return .interactiveSpring() }
       let (duration, bounce) = parameters ?? (0.24, 0)
       return .spring(duration: duration, bounce: bounce)
     }
@@ -120,7 +128,7 @@ enum Style {
       guard let (duration, standard) = parameters else { return nil }
       let bounce = override ?? standard
       if reduced {
-        guard self != .snap, self != .glide else { return nil }
+        guard self != .track, self != .snap, self != .glide else { return nil }
         let basic = CABasicAnimation(keyPath: keyPath)
         basic.duration = 0.2
         basic.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -131,6 +139,104 @@ enum Style {
       spring.duration = spring.settlingDuration
       return spring
     }
+  }
+
+  /// 弹簧在 t 秒时的进度和速度（进度从 0 走到 1；速度是进度 / 秒）：CASpringAnimation 的质量、刚度、阻尼、初速度
+  /// （初速度也按进度算，朝终点为正）。纯函数，换目标时拿它接速度（CALayer.addSpring），StyleTests 锁住
+  nonisolated static func spring(
+    at t: Double, mass: Double, stiffness: Double, damping: Double, initialVelocity v0: Double
+  ) -> (progress: Double, velocity: Double) {
+    // 离终点的位移 x = 进度 − 1：x(0) = −1，x'(0) = v0
+    let omega = (stiffness / mass).squareRoot()
+    let zeta = damping / (2 * (stiffness * mass).squareRoot())
+    let a = -1.0
+    if abs(zeta - 1) < 1e-6 {
+      let b = v0 + omega * a
+      let decay = exp(-omega * t)
+      return (1 + (a + b * t) * decay, decay * (b - omega * (a + b * t)))
+    }
+    if zeta < 1 {
+      let wd = omega * (1 - zeta * zeta).squareRoot()
+      let b = (v0 + zeta * omega * a) / wd
+      let decay = exp(-zeta * omega * t)
+      let (c, s) = (cos(wd * t), sin(wd * t))
+      let x = decay * (a * c + b * s)
+      let v = decay * ((b * wd - zeta * omega * a) * c - (a * wd + zeta * omega * b) * s)
+      return (1 + x, v)
+    }
+    let root = (zeta * zeta - 1).squareRoot()
+    let r1 = -omega * (zeta - root)
+    let r2 = -omega * (zeta + root)
+    let c2 = (v0 - r1 * a) / (r2 - r1)
+    let c1 = a - c2
+    let x = c1 * exp(r1 * t) + c2 * exp(r2 * t)
+    return (1 + x, r1 * c1 * exp(r1 * t) + r2 * c2 * exp(r2 * t))
+  }
+
+  /// 数、点、尺寸、矩形拆成分量（接速度用）；路径、变换这类拿不到速度，nil
+  nonisolated static func components(_ value: Any?) -> [Double]? {
+    if let number = value as? NSNumber { return [number.doubleValue] }
+    guard let value = value as? NSValue else { return nil }
+    switch String(cString: value.objCType) {
+    case let type where type.hasPrefix("{CGPoint"):
+      let point = value.pointValue
+      return [point.x, point.y]
+    case let type where type.hasPrefix("{CGSize"):
+      let size = value.sizeValue
+      return [size.width, size.height]
+    case let type where type.hasPrefix("{CGRect"):
+      let rect = value.rectValue
+      return [rect.minX, rect.minY, rect.width, rect.height]
+    default: return nil
+    }
+  }
+
+  /// Core Animation / NSAnimationContext 写的时长（秒）：和 Curve 一样起名字，调用处不写数字（2026-12-09 设置焕新 B4；
+  /// StyleTests.curvesHaveNames 一起扫）。数值都是原来调好的；ambient 循环写的是一程（autoreverses 的来回是它的两倍）
+  enum Beat {
+    /// 减弱动态效果的退路：0.2 s，只改透明度（同 Curve.reduced）
+    static let reduced = 0.2
+    /// 悬停底色淡变（标注工具栏按钮；同 Curve.hover）
+    static let hover = 0.10
+    /// 小东西收起、按下缩放（工具高亮缩回、按钮按下、遮罩换色）
+    static let quick = 0.12
+    /// 截图框选：遮罩淡进来
+    static let shadeIn = 0.15
+    /// 钉图关掉：缩一点、淡掉
+    static let pinClose = 0.16
+    /// 晾衣绳收走：和滑回去的位移同时跑（淡得太快就看不见它滑上去了）
+    static let lineFadeOut = 0.18
+    /// 截图卡片淡进来（不从别处飞来时）
+    static let cardFadeIn = 0.2
+    /// 截图卡片向右滑出屏幕（同 Curve.flyExit）
+    static let slideOut = 0.28
+    /// ⌘Y 放大预览缩回去
+    static let unzoom = 0.24
+    /// 长截图预览条往上 / 下推
+    static let stripSlide = 0.2
+    /// 长截图接缝处闪一下
+    static let seamFlash = 0.4
+    /// 长截图跟丢了：状态那一行左右晃
+    static let shake = 0.35
+    /// 刘海岛背后的渐进模糊长出来 / 收回去
+    static let blurIn = 0.3
+    static let blurOut = 0.08
+    /// 启动台抖动的一程（同 Curve.jiggle）
+    static let jiggle = 0.13
+    /// ambient：录制红点、菜单栏图标的呼吸一程（来回 1.2 s）
+    static let breathe = 0.6
+    /// ambient：长截图边框阴影慢呼吸一程（来回 2.4 s）
+    static let slowBreathe = 1.2
+    /// ambient：长截图边框行军蚁走一节
+    static let march = 0.5
+    /// ambient：标注工具条当前工具的脉冲一程
+    static let pulse = 0.7
+    /// ambient：截图框选的扫光一趟
+    static let sweep = 1.1
+    /// ambient：翻译卡片的彗星边框一圈、扫光一趟、末尾光标闪一程
+    static let comet = 2.4
+    static let shimmer = 1.3
+    static let caret = 0.55
   }
 
   /// 淡入 0.12 s easeOut / 淡出 0.10 s easeIn（面板进出、岛的内容）
@@ -175,6 +281,12 @@ enum Style {
     static let islandBloom = Animation.spring(duration: 0.38, bounce: 0.39)
     /// 宽度跟着内容变
     static let islandResize = Animation.spring(duration: 0.32, bounce: 0.15)
+    /// 岛长开（提示那一行、耳朵、一瞥）和 ⌘Y 放大预览长出来：island 的时长、回弹降到 0.12（2026-12-09 设置焕新 B3：
+    /// 悬停、快捷键叫出来的没有手势的动量，回弹大了显得晃；飞行卡片落地照旧 0.22，大面照旧 islandBloom）
+    static let islandGrow = Animation.spring(duration: 0.42, bounce: 0.12)
+    /// 面板跟着内容变高 / 变矮（启动器、剪贴板的结果条数变了）：原来 0.18 / 0.14 s 的贝塞尔，换成同样时长、不回弹的弹簧
+    static let panelTaller = Animation.spring(duration: 0.18, bounce: 0)
+    static let panelShorter = Animation.spring(duration: 0.14, bounce: 0)
     /// 捏一下（点刘海的按下）、换面时内容先淡出：0.12 s easeIn
     static let islandQuick = Animation.easeIn(duration: 0.12)
     /// 音量 / 亮度的提示长开
@@ -1022,5 +1134,65 @@ extension View {
         )
         .contentShape(shape)
     }
+  }
+}
+
+extension CALayer {
+  /// 加一条从 from 走到 to 的弹簧（2026-12-09 设置焕新 B4）：同一个 key 上还有一条弹簧在走（中途换目标）时，新的这条
+  /// 接上它此刻的速度——投到新的这一段上，不再从静止起步、顿一下。旧的不是弹簧、值不是数 / 点 / 尺寸 / 矩形时照旧从静止起步。
+  /// from、to 都写明（下一次换目标要靠它们算这一条的速度）；不是弹簧的动画原样加上
+  func addSpring(_ animation: CABasicAnimation, forKey key: String, from: Any, to: Any) {
+    animation.fromValue = from
+    animation.toValue = to
+    if let spring = animation as? CASpringAnimation,
+      let old = self.animation(forKey: key) as? CASpringAnimation, old.beginTime > 0,
+      let oldFrom = Style.components(old.fromValue), let oldTo = Style.components(old.toValue),
+      let newFrom = Style.components(from), let newTo = Style.components(to),
+      oldFrom.count == newFrom.count, oldTo.count == newTo.count, oldFrom.count == newTo.count
+    {
+      let elapsed = convertTime(CACurrentMediaTime(), from: nil) - old.beginTime
+      let rate = Style.spring(
+        at: max(0, elapsed), mass: old.mass, stiffness: old.stiffness, damping: old.damping,
+        initialVelocity: old.initialVelocity
+      ).velocity
+      let speed = zip(oldFrom, oldTo).map { rate * ($1 - $0) }
+      let span = zip(newFrom, newTo).map { $1 - $0 }
+      let length = span.reduce(0) { $0 + $1 * $1 }
+      if length > 1e-6 {
+        spring.initialVelocity = zip(speed, span).reduce(0) { $0 + $1.0 * $1.1 } / length
+        spring.duration = spring.settlingDuration
+      }
+    }
+    add(animation, forKey: key)
+  }
+}
+
+extension NSWindow {
+  /// 窗口帧走 SwiftUI 的弹簧（2026-12-09 设置焕新 B4：macOS 15 起 NSAnimationContext.animate 收 SwiftUI 的动画，
+  /// 窗口帧也认，实测真弹簧、中途换目标接着速度；原来窗口帧只能拿贝塞尔近似）。animation 为 nil（不动画、减弱动态
+  /// 效果）时走零时长的 animator：直接 setFrame 盖不掉正在跑的帧动画，零时长的 animator 盖得掉（同样实测过）。
+  /// completion 只放晚到也无妨的事（刷新阴影）：弹簧的完成回调要等完全停稳，0.42 s 的弹簧实测 1.1 s 才到
+  func animateFrame(
+    _ frame: NSRect, with animation: Animation?, completion: (@MainActor () -> Void)? = nil
+  ) {
+    if let animation {
+      NSAnimationContext.animate(animation) {
+        animator().setFrame(frame, display: true)
+      } completion: {
+        completion?()
+      }
+    } else {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0
+        animator().setFrame(frame, display: true)
+      } completionHandler: {
+        MainActor.assumeIsolated { completion?() }
+      }
+    }
+  }
+
+  /// 同上，只挪位置
+  func animateOrigin(_ origin: NSPoint, with animation: Animation?) {
+    animateFrame(NSRect(origin: origin, size: frame.size), with: animation)
   }
 }

@@ -118,7 +118,7 @@ extension Island {
     deadline = .now
     showWindow()
     // 决定画哪一种内容的那几样和 content 在同一个事务里清（见 apply 的说明）
-    withAnimation(isOpen ? Self.resize : Style.Motion.island.animation()) {
+    withAnimation(isOpen ? Self.resize : Self.grow) {
       isOpen = true
       seated = false
       content = nil

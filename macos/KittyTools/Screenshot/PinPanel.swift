@@ -364,7 +364,7 @@ final class PinPanel: NSPanel {
     let reduced = Style.reduceMotion
     NSAnimationContext.runAnimationGroup { context in
       // 减弱动态效果时 pop 退成 0.2 s easeInOut 淡入（§7）
-      context.duration = reduced ? 0.2 : Style.fadeIn
+      context.duration = reduced ? Style.Beat.reduced : Style.fadeIn
       context.timingFunction = CAMediaTimingFunction(name: reduced ? .easeInEaseOut : .easeOut)
       animator().alphaValue = opacity
     }
@@ -424,14 +424,14 @@ final class PinPanel: NSPanel {
           CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0),
           CATransform3DMakeScale(0.92, 0.92, 1)),
         CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0))
-      shrink.duration = 0.16
+      shrink.duration = Style.Beat.pinClose
       shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
       shrink.fillMode = .forwards
       shrink.isRemovedOnCompletion = false
       layer.add(shrink, forKey: "close")
     }
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0.16
+      context.duration = Style.Beat.pinClose
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       animator().alphaValue = 0
     } completionHandler: { [weak self] in

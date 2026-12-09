@@ -297,7 +297,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     let breathe = CABasicAnimation(keyPath: "opacity")
     breathe.fromValue = 1
     breathe.toValue = 0.45
-    breathe.duration = 0.6
+    breathe.duration = Style.Beat.breathe
     breathe.autoreverses = true
     breathe.repeatCount = .infinity
     breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)

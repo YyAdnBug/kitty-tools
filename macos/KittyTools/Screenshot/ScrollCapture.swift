@@ -762,14 +762,14 @@ final class ScrollBorderView: NSView {
       let march = CABasicAnimation(keyPath: "lineDashPhase")
       march.fromValue = 0
       march.toValue = -14
-      march.duration = 0.5
+      march.duration = Style.Beat.march
       march.repeatCount = .infinity
       line.add(march, forKey: "march")
     } else {
       let breathe = CABasicAnimation(keyPath: "shadowOpacity")
       breathe.fromValue = 0.25
       breathe.toValue = 0.6
-      breathe.duration = 1.2
+      breathe.duration = Style.Beat.slowBreathe
       breathe.autoreverses = true
       breathe.repeatCount = .infinity
       breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -1199,7 +1199,7 @@ final class ScrollCaptureHUD: NSView {
     if tone == .lost, lastTone != .lost, !Style.reduceMotion, let layer = status.layer {
       let shake = CAKeyframeAnimation(keyPath: "transform.translation.x")
       shake.values = [0, -6, 6, -4, 4, 0]
-      shake.duration = 0.35
+      shake.duration = Style.Beat.shake
       layer.add(shake, forKey: "shake")
     }
     lastTone = tone
@@ -1244,7 +1244,7 @@ final class ScrollCaptureHUD: NSView {
       let slide = CABasicAnimation(keyPath: "sublayerTransform.translation.y")
       slide.fromValue = growingUp ? min(shift, box.height) : -min(shift, box.height)
       slide.toValue = 0
-      slide.duration = 0.2
+      slide.duration = Style.Beat.stripSlide
       slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
       layer.add(slide, forKey: "tape")
     }
@@ -1260,7 +1260,7 @@ final class ScrollCaptureHUD: NSView {
     let flash = CABasicAnimation(keyPath: "opacity")
     flash.fromValue = 0.25
     flash.toValue = 0
-    flash.duration = 0.4
+    flash.duration = Style.Beat.seamFlash
     seam.add(flash, forKey: "flash")
   }
 

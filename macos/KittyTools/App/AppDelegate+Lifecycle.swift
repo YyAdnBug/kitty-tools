@@ -53,6 +53,8 @@ extension AppDelegate {
     watcher.onText = { [unowned self] text, twice in copyToTranslate(text, twice: twice) }
     // 锁屏是分布式通知：要立即送达（DistributedObserver）。原来的闭包版在本 App 不在前台时被系统攒着，锁屏时剪贴板没清、
     // 便签没落盘，要等 App 下次被激活才一起补上
+    // 屏幕醒没醒着：一启动就建好（头一回用到时正锁着的话会认成醒着），常驻动画看它停
+    _ = ScreenWake.shared
     lockObserver = DistributedObserver(.init("com.apple.screenIsLocked")) { [weak self] in
       guard let self else { return }
       if UserDefaults.standard.bool(forKey: Prefs.clipboardClearOnLock) {
