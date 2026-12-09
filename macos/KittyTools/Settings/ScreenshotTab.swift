@@ -366,25 +366,22 @@ struct ScreenshotTab: View {
           .toggleStyle(.switch)
       }
       .settingsAnchor(.screenshotHint)
-      SettingRow(
-        title: "框选时的放大镜", subtitle: "按 C 拷贝放大镜下的色值",
-        info: "不显示色值时 C 不取色，标注里的吸管照常能取。"
-      ) {
-        Picker("框选时的放大镜", selection: $loupe) {
-          ForEach(Prefs.Loupe.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
-        }
-      }
+      ThumbnailRow(
+        title: "框选时的放大镜", caption: Self.loupeCaption(Prefs.Loupe(rawValue: loupe) ?? .full),
+        info: "不显示色值时 C 不取色，标注里的吸管照常能取。",
+        options: Prefs.Loupe.allCases, name: \.title,
+        selection: Binding(
+          get: { Prefs.Loupe(rawValue: loupe) ?? .full }, set: { loupe = $0.rawValue })
+      ) { LoupeThumbnail(loupe: $0) }
       .settingsAnchor(.screenshotLoupe)
-      SettingRow(
+      ThumbnailRow(
         title: "工具栏位置",
-        info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。"
-      ) {
-        Picker("工具栏位置", selection: $toolbarAlign) {
-          Text("靠右").tag("right")
-          Text("居中").tag("center")
-        }
-        .pickerStyle(.segmented)
-      }
+        caption: toolbarAlign == "center" ? "在选区正下方" : "贴着选区右边，松手处就是 ✓",
+        info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。",
+        options: ["right", "center"],
+        name: { $0 == "center" ? String(localized: "居中") : String(localized: "靠右") },
+        selection: $toolbarAlign
+      ) { ToolbarAlignThumbnail(align: $0) }
       .settingsAnchor(.screenshotToolbar)
       SettingRow(
         title: "框选时保持屏幕原色", subtitle: "不压暗、不染色，取色时打开",
@@ -658,5 +655,16 @@ private struct JoinLinesPreview: View {
       .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: joins)
       .accessibilityLabel("效果示例")
       .accessibilityValue(text)
+  }
+}
+
+/// 放大镜那一行随选项换的那句（2026-12-09 设置焕新 A5）
+extension ScreenshotTab {
+  static func loupeCaption(_ loupe: Prefs.Loupe) -> LocalizedStringResource {
+    switch loupe {
+    case .full: return "按 C 拷贝放大镜下的色值"
+    case .loupe: return "只放大，不显示色值"
+    case .off: return "框选时只有十字"
+    }
   }
 }

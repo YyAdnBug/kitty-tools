@@ -37,6 +37,7 @@ struct TranslateTab: View {
   @AppStorage(Prefs.translateHistoryEnabled) private var historyEnabled = true
   @AppStorage(Prefs.translateHistoryLimit) private var historyLimit = 5000
   @AppStorage(Prefs.translatePanelPosition) private var panelPosition = "top"
+  @State private var previewFocus = PreviewFocus()
   /// 推进的详情页在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
   /// 列表里用键盘选中的服务（「−」和 ⌫ 删它；鼠标单击直接推进，不留选中）
@@ -52,6 +53,7 @@ struct TranslateTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .translate)
+        PreviewStage(still: .translatePopup).pinned().gatedPreview(by: .translate)
         form
       }
       .navigationTitle(SettingsPage.translate.title)
@@ -63,6 +65,7 @@ struct TranslateTab: View {
         }
       }
       .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
+      .environment(previewFocus)
     }
     .onChange(of: navigation.path) { keysRevision += 1 }
     .confirmationDialog(
@@ -144,17 +147,12 @@ struct TranslateTab: View {
               .toggleStyle(.switch)
           }
           .settingsAnchor(.translateAutoCopy)
-          SettingRow(
+          PanelPositionRow(
             title: "浮窗位置",
-            info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。"
-          ) {
-            Picker("浮窗位置", selection: $panelPosition) {
-              Text("屏幕上方").tag("top")
-              Text("跟随鼠标").tag("mouse")
-              Text("上次位置").tag("last")
-            }
-            .pickerStyle(.segmented)
-          }
+            info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。",
+            position: $panelPosition
+          )
+          .previews(.translatePopup)
           .settingsAnchor(.translatePanelPosition)
         }
         Section {

@@ -47,6 +47,7 @@ struct LauncherTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .launcher)
+        PreviewStage(still: .launcherPanel).pinned().gatedPreview(by: .launcher)
         form
       }
       .navigationTitle(SettingsPage.launcher.title)
@@ -193,16 +194,10 @@ struct LauncherTab: View {
           .toggleStyle(.switch)
       }
       .settingsAnchor(.launcherRomanInput)
-      SettingRow(
-        title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"
-      ) {
-        Picker("面板位置", selection: $panelPosition) {
-          Text("屏幕上方").tag("top")
-          Text("跟随鼠标").tag("mouse")
-          Text("上次位置").tag("last")
-        }
-        .pickerStyle(.segmented)
-      }
+      PanelPositionRow(
+        title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
+        position: $panelPosition
+      )
       .settingsAnchor(.launcherPanelPosition)
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",

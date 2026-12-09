@@ -160,7 +160,10 @@ struct NotesTab: View {
 
   /// 设置 › 便签 › 屏幕边缘
   private var deckPage: some View {
-    SubpageForm(subpage: .notesDeck, status: Self.deckValue(enabled: deckEnabled, edge: deckEdge)) {
+    SubpageForm(
+      subpage: .notesDeck, status: Self.deckValue(enabled: deckEnabled, edge: deckEdge),
+      preview: .notesDeck
+    ) {
       deck
         .gated(by: .notes)
     }
@@ -293,12 +296,14 @@ struct NotesTab: View {
       }
       .settingsAnchor(.notesDeck)
       Group {
-        Picker("位置", selection: $deckEdge) {
-          // 照屏幕上的方位：左边在前（2026-11-15 用户：原来「右边 | 左边」反着摆很别扭）；默认仍是右边
-          Text("左边").tag(NoteDeckOptions.Edge.left)
-          Text("右边").tag(NoteDeckOptions.Edge.right)
-        }
-        .pickerStyle(.segmented)
+        // 照屏幕上的方位：左边在前（2026-11-15 用户：原来「右边 | 左边」反着摆很别扭）；默认仍是右边
+        ThumbnailRow(
+          title: "位置", caption: deckEdge == .left ? "贴在屏幕左边" : "贴在屏幕右边",
+          options: [NoteDeckOptions.Edge.left, .right],
+          name: { $0 == .left ? String(localized: "左边") : String(localized: "右边") },
+          selection: $deckEdge
+        ) { NoteDeckThumbnail(edge: $0, style: deckStyle, size: deckSize) }
+        .previews(.notesDeck)
         .settingsAnchor(.notesDeckEdge)
         if displays.count > 1 {
           Picker("显示器", selection: display) {
@@ -309,18 +314,23 @@ struct NotesTab: View {
           }
           .settingsAnchor(.notesDeckDisplay)
         }
-        Picker("样式", selection: $deckStyle) {
-          Text("带标题的标签").tag(NoteDeckOptions.TabStyle.tabs)
-          Text("只有色块").tag(NoteDeckOptions.TabStyle.chips)
-        }
-        .pickerStyle(.segmented)
+        ThumbnailRow(
+          title: "样式",
+          caption: deckStyle == .tabs ? "每张标签上写着标题" : "只有一排纸色，更省地方",
+          options: [NoteDeckOptions.TabStyle.tabs, .chips],
+          name: {
+            $0 == .tabs ? String(localized: "带标题的标签") : String(localized: "只有色块")
+          },
+          selection: $deckStyle
+        ) { NoteDeckThumbnail(edge: deckEdge, style: $0, size: deckSize) }
+        .previews(.notesDeck)
         .settingsAnchor(.notesDeckStyle)
-        Picker("大小", selection: $deckSize) {
-          Text("小").tag(NoteDeckOptions.Size.small)
-          Text("标准").tag(NoteDeckOptions.Size.standard)
-          Text("大").tag(NoteDeckOptions.Size.large)
-        }
-        .pickerStyle(.segmented)
+        ThumbnailRow(
+          title: "大小", caption: Self.deckSizeCaption(deckSize),
+          options: [NoteDeckOptions.Size.small, .standard, .large], name: Self.deckSizeName,
+          selection: $deckSize
+        ) { NoteDeckThumbnail(edge: deckEdge, style: deckStyle, size: $0) }
+        .previews(.notesDeck)
         .settingsAnchor(.notesDeckSize)
         radios("感应范围", "鼠标离屏幕边缘多近就展开", selection: $sense) {
           ForEach(NoteDeckOptions.senseChoices, id: \.self) {
@@ -405,6 +415,25 @@ struct NotesTab: View {
     } label: {
       Text(title)
       Text(plain: detail)
+    }
+  }
+}
+
+/// 那叠的大小：名字和随选项换的那句（2026-12-09 设置焕新 A5）
+extension NotesTab {
+  static func deckSizeName(_ size: NoteDeckOptions.Size) -> String {
+    switch size {
+    case .small: return String(localized: "小")
+    case .standard: return String(localized: "标准")
+    case .large: return String(localized: "大")
+    }
+  }
+
+  static func deckSizeCaption(_ size: NoteDeckOptions.Size) -> LocalizedStringResource {
+    switch size {
+    case .small: return "标签窄一点，少挡东西"
+    case .standard: return "标签标准大小"
+    case .large: return "标签宽一点，字大一点"
     }
   }
 }

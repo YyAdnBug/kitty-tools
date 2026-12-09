@@ -6702,6 +6702,64 @@ struct SnapshotProbeTests {
   /// 标题后的「新」；浅 / 深，外加窗口是 key、选中行是强调色的那一张），主界面里「新建提醒」名字前的小圆点和底栏「设置」前的小圆点
   /// （浅 / 深）。几秒，图以 whatsnew- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/whatsNew()'。
   /// 标记直接摆在 SettingsNavigation.fresh / Home.sections 的 fresh 上，不碰偏好；开关读临时偏好域
+  /// 设置焕新第 2 批（2026-12-09）：各页的缩略图选项和钉在页头下面的预览。「高级…」里那几行在整页截图里落在下面看不见，
+  /// 这里摆在一张表单里；预览各换一种设置（跟随鼠标、上次位置、左边、只有色块、不倒数）再画一遍
+  @Test(.enabled(if: directory != nil)) func settingsThumbnails() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-thumbnails-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set("mouse", forKey: Prefs.clipboardPanelPosition)
+    prefs.set("last", forKey: Prefs.launcherPanelPosition)
+    prefs.set("mouse", forKey: Prefs.translatePanelPosition)
+    prefs.set(1.3, forKey: Prefs.translateFontScale)
+    prefs.set(NoteDeckOptions.Edge.left.rawValue, forKey: Prefs.notesDeckEdge)
+    prefs.set(NoteDeckOptions.TabStyle.chips.rawValue, forKey: Prefs.notesDeckStyle)
+    prefs.set(0, forKey: Prefs.screenRecordCountdown)
+    prefs.set(true, forKey: Prefs.screenRecordKeysShortcutsOnly)
+    let rows = Form {
+      Section {
+        PanelPositionRow(title: "面板位置", info: "说明", position: .constant("top"))
+        PanelPositionRow(title: "浮窗位置", info: "说明", position: .constant("last"))
+        ThumbnailRow(
+          title: "来源", caption: RecordTab.sourceCaption(.both), info: "说明",
+          options: [AudioRecorder.Source.microphone, .system, .both], name: RecordTab.sourceName,
+          selection: .constant(.both)
+        ) { AudioSourceThumbnail(source: $0) }
+        ThumbnailRow(
+          title: "框选时的放大镜", caption: ScreenshotTab.loupeCaption(.full), info: "说明",
+          options: Prefs.Loupe.allCases, name: \.title, selection: .constant(.full)
+        ) { LoupeThumbnail(loupe: $0) }
+        ThumbnailRow(
+          title: "工具栏位置", caption: "贴着选区右边", info: "说明", options: ["right", "center"],
+          name: { $0 }, selection: .constant("right")
+        ) { ToolbarAlignThumbnail(align: $0) }
+      }
+    }
+    .formStyle(.grouped)
+    for dark in [false, true] {
+      try snapshot(
+        rows, size: NSSize(width: 640, height: 820), dark: dark,
+        to: "\(out)/settings-thumbnails\(dark ? "-dark" : "").png")
+    }
+    let stages = VStack(spacing: 12) {
+      PreviewStage(still: .clipboardPanel)
+      PreviewStage(still: .launcherPanel)
+      PreviewStage(still: .translatePopup)
+      PreviewStage(still: .notesDeck)
+      PreviewStage(still: .recording)
+    }
+    .padding(20)
+    .defaultAppStorage(prefs)
+    for dark in [false, true] {
+      try snapshot(
+        stages, size: NSSize(width: 520, height: 720), dark: dark,
+        to: "\(out)/settings-stages\(dark ? "-dark" : "").png")
+    }
+  }
+
   @Test(.enabled(if: directory != nil)) func whatsNew() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)

@@ -15847,6 +15847,16 @@
         }
       }
     },
+    "出现在指针旁边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears next to the pointer"
+          }
+        }
+      }
+    },
     "分别压缩每一项（%lld 个包）" : {
       "localizations" : {
         "en" : {
@@ -18959,6 +18969,16 @@
         }
       }
     },
+    "只录麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone only"
+          }
+        }
+      }
+    },
     "只打开睡前由 Kitty Tools 关掉的；本来就关着的不会被打开" : {
       "localizations" : {
         "en" : {
@@ -18985,6 +19005,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only the password saved in this Mac’s keychain changes. Synced data stays, and syncing resumes right away."
+          }
+        }
+      }
+    },
+    "只放大，不显示色值" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magnifies only, no color value"
           }
         }
       }
@@ -19035,6 +19065,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only ZIP and DMG can have a password"
+          }
+        }
+      }
+    },
+    "只有一排纸色，更省地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just a strip of paper colors, takes less room"
           }
         }
       }
@@ -19607,6 +19647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lines in the same paragraph are joined, and line breaks between paragraphs are kept: Chinese and Japanese lines join directly, other text gets a space. Translate Screenshot always joins this way. If the selection contains a QR code or barcode, its content is copied."
+          }
+        }
+      }
+    },
+    "同样的画面小三分之一左右" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About a third smaller for the same picture"
           }
         }
       }
@@ -20333,6 +20383,16 @@
         }
       }
     },
+    "和屏幕一样清楚，文件大一些" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As sharp as the screen, larger files"
+          }
+        }
+      }
+    },
     "和截图的「快速保存到」是同一个" : {
       "localizations" : {
         "en" : {
@@ -20439,6 +20499,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens anywhere without extra software"
+          }
+        }
+      }
+    },
+    "哪里都能放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays everywhere"
           }
         }
       }
@@ -21827,6 +21897,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Change the line width or text size of the selected annotation"
+          }
+        }
+      }
+    },
+    "在选区正下方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centered below the selection"
           }
         }
       }
@@ -28003,6 +28083,16 @@
         }
       }
     },
+    "录电脑里放出来的声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records the sound your Mac plays"
+          }
+        }
+      }
+    },
     "录着时把文字发给大模型？" : {
       "localizations" : {
         "en" : {
@@ -30618,6 +30708,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag Out"
+          }
+        }
+      }
+    },
+    "拖到哪，下次还在哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens wherever you last dragged it"
           }
         }
       }
@@ -37387,6 +37487,36 @@
         }
       }
     },
+    "标签宽一点，字大一点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wider tabs, larger text"
+          }
+        }
+      }
+    },
+    "标签标准大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard-size tabs"
+          }
+        }
+      }
+    },
+    "标签窄一点，少挡东西" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Narrower tabs that cover less"
+          }
+        }
+      }
+    },
     "标题" : {
       "localizations" : {
         "en" : {
@@ -37552,6 +37682,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep screen colors while selecting"
+          }
+        }
+      }
+    },
+    "框选时只有十字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the crosshair while selecting"
           }
         }
       }
@@ -38652,6 +38792,16 @@
         }
       }
     },
+    "每张标签上写着标题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each tab shows its title"
+          }
+        }
+      }
+    },
     "每月" : {
       "localizations" : {
         "en" : {
@@ -38724,6 +38874,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turns off at every sleep: with the lid open, only the built-in keyboard and trackpad can wake your Mac"
+          }
+        }
+      }
+    },
+    "每次都在屏幕上方正中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always at the top center of the screen"
           }
         }
       }
@@ -48829,12 +48989,42 @@
         }
       }
     },
+    "贴在屏幕右边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the right edge of the screen"
+          }
+        }
+      }
+    },
+    "贴在屏幕左边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the left edge of the screen"
+          }
+        }
+      }
+    },
     "贴的图片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pasted images"
+          }
+        }
+      }
+    },
+    "贴着选区右边，松手处就是 ✓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hugs the right of the selection, ✓ lands where you let go"
           }
         }
       }
@@ -53487,6 +53677,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopped automatically because of a microphone problem"
+          }
+        }
+      }
+    },
+    "麦克风和电脑里的声音一起录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records the microphone and your Mac’s sound together"
           }
         }
       }
