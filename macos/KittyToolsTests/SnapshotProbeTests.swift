@@ -6299,7 +6299,9 @@ struct SnapshotProbeTests {
   /// 启动台页头下面、平滑滚动「屏幕边上的滚轮」那一组的演示舞台（2026-12-09，触控板手势演示拍板页里推荐的「以后也做」）：
   /// 摆成一列，浅 / 深。启动台：四指捏到一半（启动台浮出一半）、捏拢（静止帧）、张开到一半（「张开 → 收起启动台」）、五指 + 紧
   /// （捏得更深）、手势关着（灰字）、推到右上角半路、右上角到了（角亮、启动台开着）、没设角（灰字「屏幕角 · 关着」）。
-  /// 屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、上边亮度指针挪到一半、下边关着（灰字）。
+  /// 平滑滚动：系统原来拨到第二格、平滑之后（静止帧）、平滑关着、滚动距离 300%；屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、
+  /// 上边亮度指针挪到一半、下边关着（灰字）。App 快捷键：按住 ⌘ 圈走到一半、面板出来、按住 ⌥ 2 秒、关着。片段：打到第三个字、
+  /// 刚换上（闪着）、换好了、展开关着。
   /// 几秒，图以 gesture-demos 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/gestureDemos()'。偏好读临时偏好域
   @Test(.enabled(if: directory != nil)) func gestureDemos() throws {
     let out = try #require(Self.directory)
@@ -6336,25 +6338,52 @@ struct SnapshotProbeTests {
       (.corner, .still(.corner), usual),
       (.corner, .still(.corner), off),
     ]
-    let edges: [(FingerGesture.Edge, EdgeWheelDemoFrame)] = [
-      (.right, .init(travel: 1, glow: true, notches: 2, result: true)),
-      (.left, .still),
-      (.top, .init(travel: 0.5)),
-      (.bottom, .still),
+    func stage(_ view: some View, _ defaults: UserDefaults) -> AnyView {
+      AnyView(view.defaultAppStorage(defaults))
+    }
+    let still = try prefs([
+      Prefs.smoothScrollStrength: 0, Prefs.appShortcutsHold: false,
+      Prefs.clipboardSnippetExpand: false,
+    ])
+    let far = try prefs([
+      Prefs.smoothScrollSpeed: 300, Prefs.appShortcutsHoldKey: ModifierTaps.Key.option.rawValue,
+      Prefs.appShortcutsDelay: 2000,
+    ])
+    var rows: [AnyView] = launchpad.map { scene, frame, defaults in
+      stage(LaunchpadDemo(staged: (scene, frame)), defaults)
+    }
+    rows += [
+      // 平滑滚动：系统原来拨到第二格、平滑之后拨完（静止帧）、平滑关着、滚动距离 300%
+      stage(SmoothScrollDemo(staged: (.scroll, .init(notches: 2))), usual),
+      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), usual),
+      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), still),
+      stage(SmoothScrollDemo(staged: (.scroll, .still(.scroll))), far),
+      // 屏幕边上的滚轮：右边音量拨到第二格、左边亮度（静止帧）、上边指针挪到一半、下边关着
+      stage(
+        SmoothScrollDemo(
+          staged: (.edge(.right), .init(notches: 2, travel: 1, glow: true, result: true))),
+        usual),
+      stage(SmoothScrollDemo(staged: (.edge(.left), .still(.edge(.left)))), usual),
+      stage(SmoothScrollDemo(staged: (.edge(.top), .init(travel: 0.5))), usual),
+      stage(SmoothScrollDemo(staged: (.edge(.bottom), .still(.edge(.bottom)))), usual),
+      // App 快捷键：按住 ⌘ 圈走到一半、面板出来（静止帧）、按住 ⌥ 2 秒、关着
+      stage(AppShortcutsDemo(staged: .init(pressed: true, ring: 0.5)), usual),
+      stage(AppShortcutsDemo(staged: .still), usual),
+      stage(AppShortcutsDemo(staged: .still), far),
+      stage(AppShortcutsDemo(staged: .still), still),
+      // 片段：打到第三个字（d 亮着）、刚换上（闪着）、换好了（静止帧）、展开关着
+      stage(SnippetExpandDemo(staged: .init(typed: 3, key: "d")), usual),
+      stage(SnippetExpandDemo(staged: .init(typed: 5, expanded: true, flash: true)), usual),
+      stage(SnippetExpandDemo(staged: .still), usual),
+      stage(SnippetExpandDemo(staged: .init(typed: 5)), still),
     ]
     for dark in [false, true] {
       try snapshot(
         VStack(spacing: 10) {
-          ForEach(launchpad.indices, id: \.self) { index in
-            LaunchpadDemo(staged: (launchpad[index].0, launchpad[index].1))
-              .defaultAppStorage(launchpad[index].2)
-          }
-          ForEach(edges.indices, id: \.self) { index in
-            EdgeWheelDemo(staged: (edges[index].0, edges[index].1)).defaultAppStorage(usual)
-          }
+          ForEach(rows.indices, id: \.self) { rows[$0] }
         }
         .padding(20),
-        size: NSSize(width: 640, height: CGFloat(launchpad.count + edges.count) * 130 + 30),
+        size: NSSize(width: 640, height: CGFloat(rows.count) * 130 + 30),
         dark: dark, to: "\(out)/gesture-demos\(dark ? "-dark" : "").png")
     }
   }
@@ -6415,7 +6444,7 @@ struct SnapshotProbeTests {
     }
     for dark in [false, true] {
       try snapshot(
-        section(trusted: false, secure: nil), size: NSSize(width: 640, height: 400), dark: dark,
+        section(trusted: false, secure: nil), size: NSSize(width: 640, height: 540), dark: dark,
         to: "\(out)/snippet-settings\(dark ? "-dark" : "").png")
     }
     for (text, note, keyword) in [
@@ -6433,13 +6462,13 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         section(trusted: true, secure: .init(holder: "终端", bundleID: "com.apple.Terminal")),
-        size: NSSize(width: 640, height: 500), dark: dark,
+        size: NSSize(width: 640, height: 640), dark: dark,
         to: "\(out)/snippet-settings-any\(dark ? "-dark" : "").png")
     }
     // 设置 › 片段整页（2026-12-05 片段成了单独的功能）：开着、关着（变灰）、「高级…」表单
     for dark in [false, true] {
       try snapshot(
-        SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 520),
+        SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 660),
         dark: dark, to: "\(out)/snippet-settings-page\(dark ? "-dark" : "").png")
     }
     try snapshot(
@@ -6448,12 +6477,12 @@ struct SnapshotProbeTests {
       to: "\(out)/snippet-settings-advanced.png")
     prefs.set(false, forKey: Feature.snippets.prefsKey)
     try snapshot(
-      SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 520),
+      SnippetsTab(store: store).defaultAppStorage(prefs), size: NSSize(width: 640, height: 660),
       dark: false, to: "\(out)/snippet-settings-page-feature-off.png")
     prefs.removeObject(forKey: Feature.snippets.prefsKey)
     prefs.set(false, forKey: Prefs.clipboardSnippetExpand)
     try snapshot(
-      section(trusted: true, secure: nil), size: NSSize(width: 640, height: 300), dark: false,
+      section(trusted: true, secure: nil), size: NSSize(width: 640, height: 440), dark: false,
       to: "\(out)/snippet-settings-off.png")
     try snapshot(
       Form { SnippetExcludedSection() }.formStyle(.grouped).defaultAppStorage(prefs),
@@ -6670,19 +6699,19 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         AppShortcutsTab(trusted: false).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 640),
+        size: NSSize(width: 640, height: 780),
         dark: dark, to: "\(out)/app-shortcuts-settings\(dark ? "-dark" : "").png")
     }
     // 换成按住 ⇧（那一行下面多一句输入法的提醒）
     prefs.set(ModifierTaps.Key.shift.rawValue, forKey: Prefs.appShortcutsHoldKey)
     try snapshot(
       AppShortcutsTab(trusted: true).defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 640),
+      size: NSSize(width: 640, height: 780),
       dark: false, to: "\(out)/app-shortcuts-settings-shift.png")
     prefs.set(false, forKey: Prefs.appShortcutsHold)
     try snapshot(
       AppShortcutsTab(trusted: true).defaultAppStorage(prefs),
-      size: NSSize(width: 640, height: 640),
+      size: NSSize(width: 640, height: 780),
       dark: false, to: "\(out)/app-shortcuts-settings-off.png")
   }
 

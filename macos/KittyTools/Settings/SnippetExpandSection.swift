@@ -6,6 +6,7 @@
 //   辅助功能授权时一行「去授权」；页脚橙字说这会儿为什么不展开（授权有却听不到键盘、有关键词重复、有 App 开着安全输入）。
 //   产品体检 B4（2026-11-27）：最后一行「新建片段…」，点一行片段也能编辑——都是打开剪贴板面板、切到片段、弹出面板里现成的
 //   编辑框（AppDelegate.editSnippet），不在设置窗里另写一个编辑器。「新建片段…」不跟着展开开关藏（2026-12-05：这一页就是片段的）
+//   最上面一块演示（2026-12-09，SnippetExpandDemo）：滚到看得见时演一遍打关键词展开，停在开关那一行上一直演，拨开关演一遍。
 // - SnippetExcludedSection（「高级…」里）：「在这些 App 里不展开片段」——同「不记录」那张名单的样子（AppListRow、「＋ −」、⌫ 删除），
 //   默认是那几个密码管理器；改的时候从偏好现读（同 E19）
 
@@ -27,6 +28,8 @@ struct SnippetExpandSection: View {
   @State private var trusted = Permissions.isAccessibilityTrusted
   /// 开着的安全输入（没开 nil）：出现时、设置窗当 key 时现读
   @State private var secure: HotKeyCenter.SecureInputBlock?
+  /// 最上面那块演示
+  @State private var demo = SnippetExpandDemoFocus()
 
   init(
     store: ClipboardStore, expander: SnippetExpander? = nil,
@@ -48,6 +51,9 @@ struct SnippetExpandSection: View {
     let duplicates = SnippetKeyword.duplicates(items.compactMap(\.keyword))
     let isTrusted = fixedTrusted ?? trusted
     Section {
+      // 滚到看得见时先演一遍
+      SnippetExpandDemo()
+        .onAppear { demo.play([.expand]) }
       SettingRow(
         title: Self.title, subtitle: "在任何 App 里打出片段的关键词，换成片段的内容",
         info:
@@ -58,8 +64,12 @@ struct SnippetExpandSection: View {
         Toggle(Self.title, isOn: $expands)
           .toggleStyle(.switch)
       }
+      .demoHover(SnippetExpandDemoScene.expand)
       .settingsAnchor(.snippetsExpand)
-      .onChange(of: expands) { WhatsNew.touch(section: Self.title, of: .snippets) }
+      .onChange(of: expands) {
+        WhatsNew.touch(section: Self.title, of: .snippets)
+        demo.changed(.expand)
+      }
       if expands {
         if !isTrusted {
           LabeledContent {
@@ -118,6 +128,7 @@ struct SnippetExpandSection: View {
           .padding(.horizontal, 10)
       }
     }
+    .environment(demo)
     .onAppear { refresh() }
     // 从系统设置授权回来、设置窗再当 key：刷新授权和安全输入；授权刚给了的话拦截这会儿接上
     .onSettingsBecameKey {

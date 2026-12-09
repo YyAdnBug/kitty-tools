@@ -228,6 +228,10 @@ enum Style {
     static let pinchFollow = Animation.easeInOut(duration: 0.7)
     /// 几块演示里指针（和带它的那根手指）挪到屏幕角、屏幕边上
     static let pointerTravel = Animation.easeInOut(duration: 0.8)
+    /// 平滑滚动的演示：拨一格滑出去、先快后慢，3τ 滑完九成五（τ 同 ScrollSmoothing.Settings.tau）
+    static func wheelGlide(tau: Double) -> Animation { .easeOut(duration: tau * 3) }
+    /// App 快捷键的演示：按住的键外面那一圈走满「按住多久」
+    static func keyHold(seconds: Double) -> Animation { .linear(duration: seconds) }
   }
   /// 复制后图标换成对勾、停这么久再换回（Whisker §4 符号动效）：翻译卡片、透镜 / ⌘Y 色值、翻译历史行尾共用。
   /// 剪贴板底栏的文字提示（showToast）不是符号动效，不走它

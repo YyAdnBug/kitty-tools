@@ -3,8 +3,9 @@
 // 「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）；ⓘ 说只管滚轮鼠标（妙控鼠标只反向）、几个修饰键、点一下停下；
 //   页脚右边「恢复默认」只管这两条滑块（拖过就拖不回原来那一格，0.10.1 用户反馈；同子页页脚那一个，ResetDefaultsButton）；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
-// 「屏幕边上的滚轮」——最上面一块演示（2026-12-09，EdgeWheelDemo：滚到看得见时演一遍，停在哪条边演哪条，改了演一遍），
-//   四条边各一个选单（关 / 亮度 / 音量，issue #71，带读屏提示说怎么做）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
+// 页头下面钉着一块演示（2026-12-09，SmoothScrollDemo）：打开先演一遍（系统原来一格一跳 vs 平滑之后，再演设了的几条屏幕边），
+//   停在「平滑程度」「滚动距离」「鼠标上下反向」上演滚动、停在哪条边演哪条，改了演一遍；
+// 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71，带读屏提示说怎么做）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
 //   页脚一句怎么挑边；
 // 「在这些 App 里停用」——同快捷键页那张停用名单的样子（AppListRow、「＋ −」、⌫ 删除）；页脚说虚拟机、远程桌面、游戏自动照原样；
 // 「权限」——辅助功能（PluginPermissionSection，按 Shell/Plugin.swift 的声明；没有它用不了）；授权有却接不住滚轮、别的改滚轮的
@@ -40,7 +41,7 @@ struct SmoothScrollTab: View {
   @State private var selection: String?
   @State private var excluded: [String]
   /// 「屏幕边上的滚轮」那块演示演哪一条边
-  @State private var edgeDemo = EdgeWheelDemoFocus()
+  @State private var demo = SmoothScrollDemoFocus()
 
   init(
     smoothScroll: SmoothScroll, authorized: Bool? = nil, others: [String]? = nil,
@@ -55,15 +56,26 @@ struct SmoothScrollTab: View {
   }
 
   var body: some View {
-    form
-      .onAppear { running = SmoothScroll.runningOtherTools() }
-      // 从系统设置授权回来、设置窗再当 key：刷新授权、别的工具、系统的方向；授权刚给了的话这会儿接上
-      .onSettingsBecameKey {
-        accessChecks += 1
-        running = SmoothScroll.runningOtherTools()
-        systemNatural = SmoothScroll.naturalScrolling
-        smoothScroll.refresh()
-      }
+    VStack(spacing: 0) {
+      SmoothScrollDemo()
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .smoothScroll)
+      form
+    }
+    .environment(demo)
+    .onAppear { demo.play(SmoothScrollDemo.tour { edgeBinding($0).wrappedValue }) }
+    .onChange(of: strength) { demo.changed(.scroll) }
+    .onChange(of: speed) { demo.changed(.scroll) }
+    .onChange(of: reverseVertical) { demo.changed(.scroll) }
+    .onAppear { running = SmoothScroll.runningOtherTools() }
+    // 从系统设置授权回来、设置窗再当 key：刷新授权、别的工具、系统的方向；授权刚给了的话这会儿接上
+    .onSettingsBecameKey {
+      accessChecks += 1
+      running = SmoothScroll.runningOtherTools()
+      systemNatural = SmoothScroll.naturalScrolling
+      smoothScroll.refresh()
+    }
   }
 
   private var form: some View {
@@ -86,6 +98,7 @@ struct SmoothScrollTab: View {
           Text("平滑程度")
           Text(strength > 0 ? "越往右，拨一格滑得越久" : "拉到最左：不平滑，只按下面的开关反向")
         }
+        .demoHover(SmoothScrollDemoScene.scroll)
         .settingsAnchor(.smoothStrength)
         LabeledContent {
           HStack(spacing: 8) {
@@ -111,6 +124,7 @@ struct SmoothScrollTab: View {
           Text("滚动距离")
           Text("拨一格滚多远；跟着系统设置里鼠标的「滚动速度」一起变")
         }
+        .demoHover(SmoothScrollDemoScene.scroll)
         .settingsAnchor(.smoothDistance)
       } header: {
         InfoHeader(
@@ -135,6 +149,7 @@ struct SmoothScrollTab: View {
               ? "系统设置里开着「自然滚动」（鼠标和触控板是一个开关）：打开这一项，鼠标往下滚就往下翻（妙控鼠标也是），触控板不变"
               : "系统设置里关着「自然滚动」：打开这一项，鼠标滚动的方向反过来（妙控鼠标也是），触控板不变")
         }
+        .demoHover(SmoothScrollDemoScene.scroll)
         .settingsAnchor(.smoothReverseVertical)
         Toggle(isOn: $reverseHorizontal) {
           Text("鼠标左右反向")
@@ -152,7 +167,6 @@ struct SmoothScrollTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .environment(edgeDemo)
   }
 
   /// 「权限」组（辅助功能）；缺授权时画在最上面（插件页改版 C2）。页脚：接不住滚轮、别的改滚轮的工具开着时的橙字
@@ -210,9 +224,6 @@ struct SmoothScrollTab: View {
 
   private var edgesSection: some View {
     Section {
-      // 滚到看得见时先演一遍设了的几条边
-      EdgeWheelDemo()
-        .onAppear { edgeDemo.play(EdgeWheelDemo.edges { edgeBinding($0).wrappedValue }) }
       ForEach(FingerGesture.Edge.allCases, id: \.self) { edge in
         Picker(selection: edgeBinding(edge)) {
           ForEach(SmoothScroll.wheelEffects, id: \.self) { Text(plain: $0.title).tag($0) }
@@ -220,7 +231,7 @@ struct SmoothScrollTab: View {
           Text(plain: edge.title)
         }
         .accessibilityHint(Text(Self.edgeHint(edge)))
-        .demoHover(edge)
+        .demoHover(SmoothScrollDemoScene.edge(edge))
       }
     } header: {
       InfoHeader(
@@ -247,7 +258,7 @@ struct SmoothScrollTab: View {
       return SmoothScroll.wheelEffects.contains(effect) ? effect : .off
     } set: {
       stored.wrappedValue = $0.rawValue
-      edgeDemo.changed(edge)
+      demo.changed(.edge(edge))
     }
   }
 

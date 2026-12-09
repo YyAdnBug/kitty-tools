@@ -17770,6 +17770,16 @@
         }
       }
     },
+    "北京市朝阳区建国路 1 号" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "221B Baker Street, London"
+          }
+        }
+      }
+    },
     "区域" : {
       "localizations" : {
         "en" : {
@@ -23392,6 +23402,16 @@
         }
       }
     },
+    "寄到：" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ship to: "
+          }
+        }
+      }
+    },
     "密码" : {
       "localizations" : {
         "en" : {
@@ -27350,6 +27370,16 @@
         }
       }
     },
+    "平滑之后" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smoothed"
+          }
+        }
+      }
+    },
     "平滑只管滚轮鼠标；妙控鼠标本来就滑着滚，这两项不管它，它只跟着下面的反向开关；触控板都照系统的。按住 ⌥ 滚动时不平滑；按住 ⇧ 改成左右滚；按着 ⌘ 或 ⌃ 时交给 App（缩放这类）。滑着的时候点一下鼠标就停下。" : {
       "localizations" : {
         "en" : {
@@ -28590,6 +28620,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "往下拨三格" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll Down 3 Notches"
           }
         }
       }
@@ -29853,6 +29893,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "How far your finger slides along the edge for one step, as a share of the edge’s length. Smaller is more sensitive."
+          }
+        }
+      }
+    },
+    "打 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type %@"
           }
         }
       }
@@ -31589,6 +31639,22 @@
         }
       }
     },
+    "按住 %@ %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按住 %1$@ %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold %1$@ for %2$@"
+          }
+        }
+      }
+    },
     "按住 Esc 两秒退出" : {
       "localizations" : {
         "en" : {
@@ -31705,6 +31771,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold to show crosshairs"
+          }
+        }
+      }
+    },
+    "按住选的那个键不放，等一会儿弹出前台 App 的全部快捷键，松手收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold down the chosen key; after a moment all shortcuts of the frontmost app appear, and they go away when you let go"
           }
         }
       }
@@ -32133,6 +32209,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "换成片段" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expands to Snippet"
           }
         }
       }
@@ -45405,6 +45491,16 @@
         }
       }
     },
+    "系统原来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Default"
+          }
+        }
+      }
+    },
     "系统听写可以设成连按这个键，设了的话两边都会响应" : {
       "localizations" : {
         "en" : {
@@ -50712,6 +50808,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This App Isn’t Responding"
+          }
+        }
+      }
+    },
+    "这个 App 的快捷键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This App’s Shortcuts"
           }
         }
       }
