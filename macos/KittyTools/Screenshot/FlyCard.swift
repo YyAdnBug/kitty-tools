@@ -406,10 +406,10 @@ private struct FlyCardView: View {
     Image(decorative: landed ? image : full, scale: 1)
       .resizable()
       .aspectRatio(contentMode: .fill)
-      .animation(.spring(duration: 0.45, bounce: 0)) {
+      .animation(Style.Curve.flyFrame) {
         $0.frame(width: rect.width, height: rect.height)
       }
-      .animation(.easeOut(duration: 0.18)) { $0.shotCard(shape, shown: flying) }
+      .animation(Style.Curve.flyShrink) { $0.shotCard(shape, shown: flying) }
       // 第一帧要和选区一模一样：播放符号和时长落地才出来（和角标同时），常驻缩略图接手时原样接上
       .overlay {
         if landed, let seconds {
@@ -428,9 +428,9 @@ private struct FlyCardView: View {
       .animation(Style.Motion.pop.animation(reduced: false), value: landed && landing.badge != nil)
       .onChange(of: landed && landing.badge != nil) { _, shown in if shown { landing.onShow?() } }
       // 两轴弹簧时长不同，走出一道弧线
-      .animation(.spring(duration: 0.50, bounce: 0.10)) { $0.offset(y: rect.midY) }
-      .animation(.spring(duration: 0.42, bounce: 0.10)) { $0.offset(x: rect.midX) }
-      .animation(.easeIn(duration: 0.28)) { $0.offset(x: leaving ? exit : 0) }
+      .animation(Style.Curve.flyRise) { $0.offset(y: rect.midY) }
+      .animation(Style.Curve.flySlide) { $0.offset(x: rect.midX) }
+      .animation(Style.Curve.flyExit) { $0.offset(x: leaving ? exit : 0) }
       .position(x: 0, y: 0)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .task {

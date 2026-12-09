@@ -849,12 +849,11 @@ struct SnapshotProbeTests {
         to: "\(out)/settings-island-keys-\(name).png")
     }
     islandNavigation.path = []
-    // 设置 › 通用 › 高级…「菜单栏」（第 9 批 M1 M2；设置改版挪进「高级…」）：显示 + 彩色、隐藏（图标样式置灰），各出深色；
+    // 设置 › 通用 › 高级…「菜单栏」（第 9 批 M1；设置改版挪进「高级…」）：显示、隐藏，各出深色；
     // 临时偏好域，不动用户的菜单栏图标
     let barSuite = "kitty-snapshot-\(UUID().uuidString)"
     let barPrefs = try #require(UserDefaults(suiteName: barSuite))
     defer { barPrefs.removePersistentDomain(forName: barSuite) }
-    barPrefs.set(StatusItem.IconStyle.color.rawValue, forKey: Prefs.statusItemStyle)
     for (name, visible) in [("shown", true), ("hidden", false)] {
       barPrefs.set(visible, forKey: Prefs.statusItemVisible)
       for dark in [false, true] {
@@ -884,7 +883,7 @@ struct SnapshotProbeTests {
       }
     }
     try renderTransfer(out)
-    // 菜单栏上的两种图标（浅色 / 深色菜单栏各一张，右边放大 5 倍）；彩色图的 @2x 位图另存原图
+    // 菜单栏上的图标（浅色 / 深色菜单栏各一张，下面放大 5 倍）；@2x 位图另存原图
     for dark in [false, true] {
       try snapshot(
         StatusIconProbe(), size: NSSize(width: 260, height: 124), dark: dark,
@@ -2668,22 +2667,15 @@ struct SnapshotProbeTests {
     ]
     func shot(_ name: String, _ layout: Home.Layout, dark: Bool = false) throws {
       let sections = Home.sections(state: state, keys: keys, layout: layout)
-      let model = HomeModel(
-        sections: sections, iconStyle: layout.iconStyle,
-        emptied: sections.isEmpty && !layout.hidden.isEmpty)
+      let model = HomeModel(sections: sections, emptied: sections.isEmpty && !layout.hidden.isEmpty)
       try snapshot(HomeView(model: model), size: model.size, dark: dark, to: "\(out)/\(name).png")
-    }
-    for dark in [false, true] {
-      try shot("home-mono\(dark ? "-dark" : "")", Home.Layout(iconStyle: .mono), dark: dark)
     }
     let custom = Home.Layout(
       order: ["clipboard", "screenshot", "recognizeText", "launcher"],
       hidden: ["screenshotLastRegion", "delayedScreenshot", "translateReplace", "noteNew"],
       grouped: false)
     try shot("home-custom", custom)
-    var monoCustom = custom
-    monoCustom.iconStyle = .mono
-    try shot("home-custom-mono-dark", monoCustom, dark: true)
+    try shot("home-custom-dark", custom, dark: true)
     let everything = Set(Home.sections(state: state, keys: keys).flatMap(\.tiles).map(\.id))
     try shot("home-emptied", Home.Layout(hidden: everything))
     // 放进来的启动器命令（第 3 批）：单独一节「命令」，在插件前面
@@ -2752,7 +2744,6 @@ struct SnapshotProbeTests {
     defer { prefs.removePersistentDomain(forName: suite) }
     prefs.set("screenshotLastRegion\ndelayedScreenshot", forKey: Prefs.homeHidden)
     prefs.set("launcher\nclipboard", forKey: Prefs.homeOrder)
-    prefs.set(Home.IconStyle.mono.rawValue, forKey: Prefs.homeIconStyle)
     prefs.set("builtin:port\nsystem:lock", forKey: Prefs.homeCommands)
     for dark in [false, true] {
       try snapshot(
@@ -6151,7 +6142,7 @@ struct SnapshotProbeTests {
   }
 
   /// 功能开关（Shell/Feature.swift，2026-10-21）：设置 › 通用最上面的「功能」一组（全开、关了剪贴板和翻译；浅 / 深），
-  /// 关着的剪贴板页（第一组「启用剪贴板」，下面变灰，保留天数、清空那几项不灰）、关着的启动台页。十几秒，图以 features- 开头。
+  /// 关着的剪贴板页（页头右边的总开关关着，下面变灰，保留天数、清空那几项不灰）、关着的启动台页。十几秒，图以 features- 开头。
   /// 开关读的是临时偏好域（defaultAppStorage），不写用户的偏好
   @Test(.enabled(if: directory != nil)) func features() throws {
     let out = try #require(Self.directory)
@@ -7015,6 +7006,77 @@ struct SnapshotProbeTests {
   /// 标题后的「新」；浅 / 深，外加窗口是 key、选中行是强调色的那一张），主界面里「新建提醒」名字前的小圆点和底栏「设置」前的小圆点
   /// （浅 / 深）。几秒，图以 whatsnew- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/whatsNew()'。
   /// 标记直接摆在 SettingsNavigation.fresh / Home.sections 的 fresh 上，不碰偏好；开关读临时偏好域
+  /// 设置焕新（2026-12-09）：第 2 批各页的缩略图选项和钉在页头下面的预览，第 3 批空列表的探头猫。「高级…」里那几行在整页截图里落在下面看不见，
+  /// 这里摆在一张表单里；预览各换一种设置（跟随鼠标、上次位置、左边、只有色块、不倒数）再画一遍
+  @Test(.enabled(if: directory != nil)) func settingsRefresh() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-thumbnails-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set("mouse", forKey: Prefs.clipboardPanelPosition)
+    prefs.set("last", forKey: Prefs.launcherPanelPosition)
+    prefs.set("mouse", forKey: Prefs.translatePanelPosition)
+    prefs.set(1.3, forKey: Prefs.translateFontScale)
+    prefs.set(NoteDeckOptions.Edge.left.rawValue, forKey: Prefs.notesDeckEdge)
+    prefs.set(NoteDeckOptions.TabStyle.chips.rawValue, forKey: Prefs.notesDeckStyle)
+    prefs.set(0, forKey: Prefs.screenRecordCountdown)
+    prefs.set(true, forKey: Prefs.screenRecordKeysShortcutsOnly)
+    let rows = Form {
+      Section {
+        PanelPositionRow(title: "面板位置", info: "说明", position: .constant("top"))
+        PanelPositionRow(title: "浮窗位置", info: "说明", position: .constant("last"))
+        ThumbnailRow(
+          title: "来源", caption: RecordTab.sourceCaption(.both), info: "说明",
+          options: [AudioRecorder.Source.microphone, .system, .both], name: RecordTab.sourceName,
+          selection: .constant(.both)
+        ) { AudioSourceThumbnail(source: $0) }
+        ThumbnailRow(
+          title: "框选时的放大镜", caption: ScreenshotTab.loupeCaption(.full), info: "说明",
+          options: Prefs.Loupe.allCases, name: \.title, selection: .constant(.full)
+        ) { LoupeThumbnail(loupe: $0) }
+        ThumbnailRow(
+          title: "工具栏位置", caption: "贴着选区右边", info: "说明", options: ["right", "center"],
+          name: { $0 }, selection: .constant("right")
+        ) { ToolbarAlignThumbnail(align: $0) }
+      }
+    }
+    .formStyle(.grouped)
+    for dark in [false, true] {
+      try snapshot(
+        rows, size: NSSize(width: 640, height: 820), dark: dark,
+        to: "\(out)/settings-thumbnails\(dark ? "-dark" : "").png")
+    }
+    let stages = VStack(spacing: 12) {
+      PreviewStage(still: .clipboardPanel)
+      PreviewStage(still: .launcherPanel)
+      PreviewStage(still: .translatePopup)
+      PreviewStage(still: .notesDeck)
+      PreviewStage(still: .recording)
+    }
+    .padding(20)
+    .defaultAppStorage(prefs)
+    for dark in [false, true] {
+      try snapshot(
+        stages, size: NSSize(width: 520, height: 720), dark: dark,
+        to: "\(out)/settings-stages\(dark ? "-dark" : "").png")
+    }
+    // 第 3 批：整个列表空着时的探头猫（提醒、网页搜索）
+    prefs.set(SearchEngineDetail.encode([]), forKey: Prefs.launcherWebSearchEngines)
+    let navigation = SettingsNavigation(defaults: nil)
+    for dark in [false, true] {
+      let suffix = dark ? "-dark" : ""
+      try snapshot(
+        RemindersTab(fixed: []).environment(navigation), size: NSSize(width: 590, height: 620),
+        dark: dark, to: "\(out)/settings-empty-reminders\(suffix).png")
+      try snapshot(
+        NavigationStack { WebSearchPage() }.defaultAppStorage(prefs).environment(navigation),
+        size: NSSize(width: 590, height: 560), dark: dark,
+        to: "\(out)/settings-empty-websearch\(suffix).png")
+    }
+  }
+
   @Test(.enabled(if: directory != nil)) func whatsNew() throws {
     let out = try #require(Self.directory)
     try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
@@ -8105,29 +8167,21 @@ private struct NotePaperProbe: View {
   }
 }
 
-/// 截图自检：菜单栏上的两种图标。上面一条 24 pt 高的「菜单栏」里 1:1 摆着单色（模板图，跟着深浅着色）和彩色，
-/// 下面放大 5 倍看像素（不插值）
+/// 截图自检：菜单栏上的图标。上面一条 24 pt 高的「菜单栏」里 1:1 摆着，下面放大 5 倍看像素（不插值）
 private struct StatusIconProbe: View {
   var body: some View {
+    let image = StatusItem.colorIcon
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 0) {
-        ForEach(StatusItem.IconStyle.allCases) { style in
-          if let image = style.image { Image(nsImage: image).frame(width: 24, height: 24) }
-        }
+        Image(nsImage: image).frame(width: 24, height: 24)
         Text("9月29日 周二 10:24").font(.system(size: 13)).padding(.leading, 8)
       }
       .padding(.horizontal, 6)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.bar)
-      HStack(alignment: .bottom, spacing: 16) {
-        ForEach(StatusItem.IconStyle.allCases) { style in
-          if let image = style.image {
-            Image(nsImage: image).resizable().interpolation(.none)
-              .frame(width: image.size.width * 5, height: image.size.height * 5)
-          }
-        }
-      }
-      .padding(.horizontal, 12)
+      Image(nsImage: image).resizable().interpolation(.none)
+        .frame(width: image.size.width * 5, height: image.size.height * 5)
+        .padding(.horizontal, 12)
     }
   }
 }

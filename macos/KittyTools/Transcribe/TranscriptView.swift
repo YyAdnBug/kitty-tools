@@ -361,7 +361,7 @@ struct TranscriptView: View {
       }
       .onChange(of: current) { _, index in
         guard let index, document.isPlaying else { return }
-        withAnimation(.smooth(duration: 0.24)) { proxy.scrollTo(index, anchor: .center) }
+        withAnimation(Style.Motion.settle.curve) { proxy.scrollTo(index, anchor: .center) }
       }
       .onChange(of: document.matches?.first) { _, first in
         guard let first else { return }

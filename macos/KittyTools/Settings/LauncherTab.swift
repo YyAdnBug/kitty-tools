@@ -47,18 +47,21 @@ struct LauncherTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .launcher)
+        PreviewStage(still: .launcherPanel).pinned().gatedPreview(by: .launcher)
         form
       }
       .navigationTitle(SettingsPage.launcher.title)
       .navigationDestination(for: String.self) { id in
-        switch id {
-        case SettingsSubpage.launcherScripts.route: scriptsPage
-        case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
-        case AppAliasesPage.route: AppAliasesPage()
-        case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
-        case WebSearchPage.route: WebSearchPage()
-        default: SearchEngineDetail(id: id)
-        }
+        Group {
+          switch id {
+          case SettingsSubpage.launcherScripts.route: scriptsPage
+          case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
+          case AppAliasesPage.route: AppAliasesPage()
+          case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
+          case WebSearchPage.route: WebSearchPage()
+          default: SearchEngineDetail(id: id)
+          }
+        }.pushesIn()
       }
       .advancedSheet(.launcher, inline: drawsAdvanced) { advanced }
     }
@@ -72,7 +75,6 @@ struct LauncherTab: View {
   private var form: some View {
     Form {
       Section {
-        FeatureToggle(feature: .launcher, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .launcher).gated(by: .launcher)
       }
@@ -127,7 +129,7 @@ struct LauncherTab: View {
         }
         Section {
           SettingsPushRow(
-            title: "应用别名",
+            title: "应用别名", symbol: "app.badge", color: Style.Family.command,
             detail: aliasesDetail,
             isNew: WhatsNew.marks(section: "应用别名", of: .launcher, in: navigation.fresh)
           ) {
@@ -135,7 +137,7 @@ struct LauncherTab: View {
           }
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
-            title: "网页搜索与快捷链接",
+            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
             detail: "\(WebSearchPage.summary(SearchEngineDetail.decode(enginesData)))"
           ) {
             navigation.path = [WebSearchPage.route]
@@ -145,7 +147,7 @@ struct LauncherTab: View {
             on: scriptsOn, scripts: scripts?.scripts.count ?? 0,
             problems: scripts?.problems.count ?? 0)
           SettingsPushRow(
-            title: SettingsSubpage.launcherScripts.title,
+            subpage: .launcherScripts,
             isNew: SettingsItem.subpageIsNew(.launcherScripts, fresh: navigation.fresh),
             value: scriptsState.text, valueIsProblem: scriptsState.isProblem
           ) {
@@ -194,16 +196,10 @@ struct LauncherTab: View {
           .toggleStyle(.switch)
       }
       .settingsAnchor(.launcherRomanInput)
-      SettingRow(
-        title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"
-      ) {
-        Picker("面板位置", selection: $panelPosition) {
-          Text("屏幕上方").tag("top")
-          Text("跟随鼠标").tag("mouse")
-          Text("上次位置").tag("last")
-        }
-        .pickerStyle(.segmented)
-      }
+      PanelPositionRow(
+        title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
+        position: $panelPosition
+      )
       .settingsAnchor(.launcherPanelPosition)
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",

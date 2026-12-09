@@ -26,12 +26,22 @@ struct RecordTab: View {
   /// 接着的麦克风：打开这一页时读一次，插拔时（系统的接上 / 拔掉通知，2026-11-23 美化与提速 P6）再读。onAppear 里读：
   /// @State 的初值每次建视图都会算一遍
   @State private var microphones: [(id: String, name: String)] = []
+  @State private var previewFocus = PreviewFocus()
 
   var body: some View {
+    // 实时预览钉在页头下面（2026-12-09 设置焕新 A2）：照倒数、光标、按键的设置画录制框和录制条
+    VStack(spacing: 0) {
+      PreviewStage(still: .recording).pinned().gatedPreview(by: .record)
+      form
+    }
+    .environment(previewFocus)
+    .advancedSheet(.record, inline: drawsAdvanced) { advanced }
+  }
+
+  private var form: some View {
     // 关着时（Feature）变灰；存到哪个文件夹截图也在用，照常能改
     Form {
       Section {
-        FeatureToggle(feature: .record, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .record).gated(by: .record)
       }
@@ -61,7 +71,7 @@ struct RecordTab: View {
       Group {
         Section {
           SettingRow(
-            title: "清晰度", subtitle: "标准：文件小一半，小字糊一些",
+            title: "清晰度", subtitle: Self.sharpnessCaption(sharpness),
             info: "标准清晰度在高分屏上宽高各减半。录好的也可以在角落的缩略图上点「压缩」另存一份小的。"
           ) {
             Picker("清晰度", selection: $sharpness) {
@@ -76,21 +86,21 @@ struct RecordTab: View {
             Text("3 秒").tag(3)
             Text("5 秒").tag(5)
           }
+          .previews(.recording)
           .settingsAnchor(.recordCountdown)
           Toggle("显示光标", isOn: $showsCursor)
+            .previews(.recording)
             .settingsAnchor(.recordCursor)
         } header: {
           Text(ScreenRecorder.Medium.screen.nounResource)
         }
         Section {
-          SettingRow(title: "来源", info: "录系统声音时菜单栏会出现屏幕录制指示；录着时锁屏会停止。") {
-            Picker("来源", selection: $audioSource) {
-              Text("麦克风").tag(AudioRecorder.Source.microphone)
-              Text("系统声音").tag(AudioRecorder.Source.system)
-              Text("两者").tag(AudioRecorder.Source.both)
-            }
-            .pickerStyle(.segmented)
-          }
+          ThumbnailRow(
+            title: "来源", caption: Self.sourceCaption(audioSource),
+            info: "录系统声音时菜单栏会出现屏幕录制指示；录着时锁屏会停止。",
+            options: [AudioRecorder.Source.microphone, .system, .both], name: Self.sourceName,
+            selection: $audioSource
+          ) { AudioSourceThumbnail(source: $0) }
           .settingsAnchor(.recordAudioSource)
         } header: {
           Text(ScreenRecorder.Medium.audio.nounResource)
@@ -116,7 +126,6 @@ struct RecordTab: View {
     .onAppear { microphones = ScreenRecorder.microphones() }
     .task { await reloadMicrophones(on: AVCaptureDevice.wasConnectedNotification) }
     .task { await reloadMicrophones(on: AVCaptureDevice.wasDisconnectedNotification) }
-    .advancedSheet(.record, inline: drawsAdvanced) { advanced }
   }
 
   /// 插上 / 拔掉设备时重读选单（异步序列在主线程上接：通知不一定在主线程上发）
@@ -137,7 +146,10 @@ struct RecordTab: View {
         .pickerStyle(.segmented)
       }
       .settingsAnchor(.recordFrameRate)
-      SettingRow(title: "编码", info: "HEVC 同样的画面小三分之一左右，部分 App 和旧设备可能放不了。") {
+      SettingRow(
+        title: "编码", subtitle: Self.codecCaption(codec),
+        info: "HEVC 同样的画面小三分之一左右，部分 App 和旧设备可能放不了。"
+      ) {
         Picker("编码", selection: $codec) {
           Text("H.264").tag(ScreenRecorder.Codec.h264)
           Text("HEVC").tag(ScreenRecorder.Codec.hevc)
@@ -170,5 +182,38 @@ struct RecordTab: View {
       Text(ScreenRecorder.Medium.audio.nounResource)
     }
     .gated(by: .record)
+  }
+}
+
+/// 几行随选项换的那句说明、录音来源的名字（2026-12-09 设置焕新 A5：控件在右边，区别写在左边那句里）
+extension RecordTab {
+  static func sharpnessCaption(_ sharpness: ScreenRecorder.Sharpness) -> LocalizedStringResource {
+    switch sharpness {
+    case .original: return "和屏幕一样清楚，文件大一些"
+    case .standard: return "标准：文件小一半，小字糊一些"
+    }
+  }
+
+  static func codecCaption(_ codec: ScreenRecorder.Codec) -> LocalizedStringResource {
+    switch codec {
+    case .h264: return "哪里都能放"
+    case .hevc: return "同样的画面小三分之一左右"
+    }
+  }
+
+  static func sourceCaption(_ source: AudioRecorder.Source) -> LocalizedStringResource {
+    switch source {
+    case .microphone: return "只录麦克风"
+    case .system: return "录电脑里放出来的声音"
+    case .both: return "麦克风和电脑里的声音一起录"
+    }
+  }
+
+  static func sourceName(_ source: AudioRecorder.Source) -> String {
+    switch source {
+    case .microphone: return String(localized: "麦克风")
+    case .system: return String(localized: "系统声音")
+    case .both: return String(localized: "两者")
+    }
   }
 }

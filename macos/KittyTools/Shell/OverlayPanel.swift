@@ -364,11 +364,13 @@ final class OverlayPanel: NSPanel {
       animator().alphaValue = 1
     }
     guard !Style.reduceMotion, let layer = host.layer else { return }
-    let drop = CASpringAnimation(perceptualDuration: 0.24, bounce: 0.12)
-    drop.keyPath = "transform.translation.y"
+    // settle 带一点回弹（0.12）
+    guard
+      let drop = Style.Motion.settle.caAnimation(
+        keyPath: "transform.translation.y", reduced: false, bounce: 0.12) as? CABasicAnimation
+    else { return }
     drop.fromValue = 6  // AppKit 图层 y 向上：正值 = 在上方
     drop.toValue = 0
-    drop.duration = drop.settlingDuration
     layer.add(drop, forKey: "enter")
   }
 
@@ -543,14 +545,8 @@ final class OverlayPanel: NSPanel {
       context.timingFunction = CAMediaTimingFunction(name: .easeOut)
       animator().alphaValue = 1
     }
-    NSAnimationContext.runAnimationGroup { context in
-      // island 曲线（0.42 s）的近似：窗口帧动画只能用贝塞尔
-      context.duration = grows ? 0.36 : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.95, 0.3, 1)
-      animator().setFrame(target, display: true)
-    } completionHandler: {
-      MainActor.assumeIsolated { self.invalidateShadow() }
-    }
+    // 长出来：岛长开那条弹簧（2026-12-09 设置焕新 B4 起窗口帧也走真弹簧，原来是 0.36 s 贝塞尔近似）
+    animateFrame(target, with: grows ? Style.Curve.islandGrow : nil) { self.invalidateShadow() }
   }
 
   /// 缩回 source 并淡出（⌘Y / Esc 关掉放大预览）；减弱动态效果时原地淡出，没有 source（剪贴板面板已经不在）时系统淡出。
@@ -563,7 +559,7 @@ final class OverlayPanel: NSPanel {
     let generation = showGeneration
     removeMouseMonitors()
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.reduceMotion ? 0.2 : 0.24
+      context.duration = Style.reduceMotion ? Style.Beat.reduced : Style.Beat.unzoom
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       animator().setFrame(source, display: true)
       animator().alphaValue = 0
@@ -577,19 +573,16 @@ final class OverlayPanel: NSPanel {
     }
   }
 
-  /// 换位置和大小（放大预览换了条目）；animated 走 0.24 s（settle 的近似），连按方向键时调用方传 false。
+  /// 换位置和大小（放大预览换了条目）；animated 走 settle，连按方向键时调用方传 false。
   /// 不动画也走零时长的 animator，理由同 setContentHeight
   func move(to target: NSRect, animated: Bool) {
     if deferredUntilLaidOut({ [weak self] in self?.move(to: target, animated: animated) }) {
       return
     }
     guard target != frame else { return }
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = animated && isVisible && !Style.reduceMotion ? 0.24 : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      animator().setFrame(target, display: true)
-    } completionHandler: {
-      MainActor.assumeIsolated { self.invalidateShadow() }
+    let animates = animated && isVisible && !Style.reduceMotion
+    animateFrame(target, with: animates ? Style.Motion.settle.curve : nil) {
+      self.invalidateShadow()
     }
   }
 
@@ -726,13 +719,9 @@ final class OverlayPanel: NSPanel {
     }
     let animates =
       animated && isVisible && alphaValue == 1 && !isUserResizing && !Style.reduceMotion
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = animates ? (height > frame.height ? 0.18 : 0.14) : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      animator().setFrame(target, display: true)
-    } completionHandler: {
-      MainActor.assumeIsolated { self.invalidateShadow() }
-    }
+    // 连着打字时条数一直在变：弹簧中途换目标接着速度，不会每次顿一下（设置焕新 B4）
+    let curve = height > frame.height ? Style.Curve.panelTaller : Style.Curve.panelShorter
+    animateFrame(target, with: animates ? curve : nil) { self.invalidateShadow() }
   }
 
   private func placeForShow() {

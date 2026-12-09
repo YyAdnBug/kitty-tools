@@ -163,6 +163,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   private var visible: CGRect?
   /// 程序自己摆位置时不算拖
   private var isPlacing = false
+  /// 程序摆到的窗口右下角：变宽变窄走弹簧时窗口一路在动，右边线和底边不变——落在这里的移动都不算拖
+  private var placedCorner: CGPoint?
   /// 这次运行里各屏拖到的位置（HUD 的右下角，全局坐标：各种宽度的形态都按右边线摆）：录屏、录音的 HUD 各记各的
   private static var dragged: [Spot: CGPoint] = [:]
   private struct Spot: Hashable {
@@ -321,6 +323,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
       if widened { refit(edge: edge) }
       return
     }
+    // 倒数 / 待录 → 录制：整排内容淡变着换（2026-12-09 设置焕新 5b B1；宽度跟着 refit 走弹簧）
+    crossfade(stack)
     for view in stack.arrangedSubviews { view.removeFromSuperview() }
     let views: [NSView] =
       switch (next, medium) {
@@ -350,7 +354,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   }
 
   /// 量宽度；宽度变了**右边线不动**（✕ 和主圆钮留在原地，HUD 往左长 / 缩；倒数的栏右边再收一个圆钮的位置）、夹回可见区：
-  /// 换状态、计时多一位、出「没听到声音」。edge：右边线（换形态时按换之前的算好传进来）。还没摆过（init 里）只量
+  /// 换状态、计时多一位、出「没听到声音」。edge：右边线（换形态时按换之前的算好传进来）。还没摆过（init 里）只量。
+  /// 变宽变窄：右边线不动，走 settle（2026-12-09 设置焕新 5b B1 B3；原来一下子换宽度）
   private func refit(edge: CGFloat? = nil) {
     let old = screenFrame
     let edge = edge ?? old.maxX + trailing
@@ -359,7 +364,16 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     place(
       CGRect(
         x: Self.x(width: frame.width, maxX: edge - trailing, in: visible), y: old.minY,
-        width: frame.width, height: frame.height))
+        width: frame.width, height: frame.height), animated: true)
+  }
+
+  /// 整块内容淡变着换（换形态、暂停 / 继续）：图层的淡变转场，只动透明度
+  private func crossfade(_ view: NSView?) {
+    guard panel.isVisible, let layer = view?.layer else { return }
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = Style.Beat.crossfade
+    layer.add(fade, forKey: "swap")
   }
 
   /// 计时那一行，和旁白读的值（「已录 12 秒」，录音暂停着是「已暂停，已录 12 秒」）。数字往上滚（减弱动态效果时直接换）；
@@ -435,6 +449,9 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   func setPaused(_ paused: Bool) {
     guard paused != isPaused else { return }
     isPaused = paused
+    // 红点 ↔ ⏸、⏸ ↔ ▶：淡变着换（5b B2），不一下子跳
+    crossfade(dot.superview)
+    crossfade(pauseButton)
     dot.isHidden = paused
     pauseMark.isHidden = !paused
     if paused { dot.stop() } else { dot.start() }
@@ -460,6 +477,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   /// 开头 5 s 没听到声音：计时旁边出橙色「没听到声音」（播报由 AudioRecorder 发一次），有声音了收起
   func setSilent(_ silent: Bool) {
     guard medium == .audio, silence.isHidden == silent else { return }
+    crossfade(silence.superview)
     silence.isHidden = !silent
     refit()
   }
@@ -471,6 +489,7 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     if medium == .audio {
       silence.stringValue = String(localized: "麦克风断开了")
       silence.toolTip = String(localized: "麦克风断开了，后面没有麦克风声音")
+      crossfade(silence.superview)
       silence.isHidden = false
       return refit()
     }
@@ -575,9 +594,13 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
 
   /// 把 HUD 摆到 rect（全局坐标），窗口四周再留 margin
-  private func place(_ rect: CGRect) {
+  /// animated：变宽变窄走 settle（没在屏上、减弱动态效果时直接摆）。都走 animator：直接 setFrame 盖不掉还在走的弹簧
+  private func place(_ rect: CGRect, animated: Bool = false) {
+    let target = rect.insetBy(dx: -margin, dy: -margin)
+    placedCorner = CGPoint(x: target.maxX, y: target.minY)
     isPlacing = true
-    panel.setFrame(rect.insetBy(dx: -margin, dy: -margin), display: true)
+    let animates = animated && panel.isVisible && !Style.reduceMotion
+    panel.animateFrame(target, with: animates ? Style.Motion.settle.curve : nil)
     isPlacing = false
   }
 
@@ -585,6 +608,12 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
   /// （录屏、录音各记各的）
   func windowDidMove(_ notification: Notification) {
     guard !isPlacing, let display else { return }
+    // 弹簧走的那几帧（右边线、底边都在摆到的地方）不算拖
+    if let corner = placedCorner, abs(panel.frame.maxX - corner.x) < 0.5,
+      abs(panel.frame.minY - corner.y) < 0.5
+    {
+      return
+    }
     Self.dragged[Spot(display: display, medium: medium)] = CGPoint(
       x: screenFrame.maxX + trailing, y: screenFrame.minY)
   }
@@ -811,26 +840,51 @@ private final class Dot: NSView {
   /// 在这里取色：系统红按视图自己的外观（HUD 永远深色）解析
   override func updateLayer() { dot.backgroundColor = NSColor.systemRed.cgColor }
 
+  /// 呼吸着（录制中、没暂停）：锁屏、熄屏时先停下，醒了接着呼吸（只录声音时锁着屏也在录；2026-12-09 设置焕新 5b E3）
+  private var breathing = false
+  private lazy var wakeObserver = NotificationCenter.default.addObserver(
+    forName: ScreenWake.changed, object: nil, queue: .main
+  ) { [weak self] _ in
+    MainActor.assumeIsolated {
+      guard let self, self.breathing else { return }
+      if ScreenWake.shared.isAwake {
+        self.breathe(after: 0)
+      } else {
+        self.dot.removeAllAnimations()
+      }
+    }
+  }
+
   func start() {
     stop()
     guard !Style.reduceMotion,
       let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale", reduced: false)
         as? CABasicAnimation
     else { return }
+    breathing = true
+    _ = wakeObserver
+    guard ScreenWake.shared.isAwake else { return }
     pop.fromValue = 0.3
     dot.add(pop, forKey: "pop")
+    breathe(after: pop.duration)
+  }
+
+  private func breathe(after delay: CFTimeInterval) {
     let breathe = CABasicAnimation(keyPath: "opacity")
     breathe.fromValue = 1
     breathe.toValue = 0.45
-    breathe.duration = 0.6  // autoreverses：一个来回 1.2 s
+    breathe.duration = Style.Beat.breathe  // autoreverses：一个来回 1.2 s
     breathe.autoreverses = true
     breathe.repeatCount = .infinity
     breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-    breathe.beginTime = CACurrentMediaTime() + pop.duration
+    breathe.beginTime = CACurrentMediaTime() + delay
     dot.add(breathe, forKey: "breathe")
   }
 
-  func stop() { dot.removeAllAnimations() }
+  func stop() {
+    breathing = false
+    dot.removeAllAnimations()
+  }
 }
 
 /// 录制中的一个声音状态图标（只读，不接鼠标：点在上面算拖 HUD）：13 pt 符号，换图走 .replace（减弱动态效果时直接换）。

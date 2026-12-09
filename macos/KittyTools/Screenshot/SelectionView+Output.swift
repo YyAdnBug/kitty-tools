@@ -112,6 +112,7 @@ extension SelectionView {
       }
       // 标注不动：它们一直画在冻结帧上面，出图时照旧叠上去；马赛克读的是标注层手里那张图，换成新的
       annotationCanvas?.image = image
+      crossfadeImage()
       needsDisplay = true
       refresh()
       showTranslationCard(
@@ -184,12 +185,22 @@ extension SelectionView {
     flashHint([String(localized: "已拷贝译文")])
   }
 
+  /// 图上的内容整块换掉时交叉淡变（译文盖上去、看原文 / 换回译文；2026-12-09 设置焕新 5b A6）：图层的淡变转场，
+  /// 只动透明度，减弱动态效果时照样淡（不位移）
+  private func crossfadeImage() {
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = Style.Beat.crossfade
+    layer?.add(fade, forKey: "swap")
+  }
+
   /// 卡片上的「看原文」：图上换回原文 / 再换回译文，不重新请求；出图按当时看到的那张
   private func toggleOriginal() {
     guard let untranslated, let translated else { return }
     showingOriginal.toggle()
     image = showingOriginal ? untranslated.image : translated
     annotationCanvas?.image = image
+    crossfadeImage()
     needsDisplay = true
     translationCard?.showOriginal(showingOriginal)
     if translationCard != nil {

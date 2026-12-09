@@ -112,10 +112,10 @@ struct LaunchpadView: View {
   }
 
   /// 文件夹展开：纸从文件夹方块长到屏幕中间、后面一起缩到 0.97，不回弹
-  static let folderGrow = Animation.spring(duration: 0.3, bounce: 0)
+  static let folderGrow = Style.Curve.folderGrow
 
   /// 让位的动画：0.45 s、不弹，从当前位置接着动（照同类里最像 macOS 15 的那个：强 ease-out，弹簧写法同 Whisker 的签名时刻）
-  static let reflow = Animation.spring(duration: 0.45, bounce: 0)
+  static let reflow = Style.Curve.reflow
 
   /// 文件夹里的内容（名字、图标、页点）：晚一点淡进来（纸先长出去），关的时候先淡掉（纸再缩回去），同便签墙的编辑区
   private var folderContentTransition: AnyTransition {
@@ -124,7 +124,7 @@ struct LaunchpadView: View {
       : .asymmetric(
         insertion: .opacity.animation(.easeOut(duration: Style.fadeIn).delay(0.08)),
         // 关的时候比便签墙的编辑区淡得更快、一开始就掉：纸马上往文件夹那儿走，慢慢淡的话图标像被留在了中间（屏上逐帧录过）
-        removal: .opacity.animation(.easeOut(duration: 0.07)))
+        removal: .opacity.animation(Style.Curve.folderFade))
   }
 
   /// 文件夹开了 / 关了（点开、停在上面打开；点空白、Esc、拖出去、解散）：开了，纸从那个文件夹方块**现在**的位置长到中间；

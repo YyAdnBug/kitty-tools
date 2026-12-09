@@ -31,9 +31,11 @@ struct RemindersTab: View {
       }
       .navigationTitle(SettingsPage.reminders.title)
       .navigationDestination(for: String.self) { id in
-        ReminderDetail(
-          id: id, fixed: fixed, now: now, plugins: plugins,
-          fresh: navigation.freshReminder?.id == id ? navigation.freshReminder : nil)
+        Group {
+          ReminderDetail(
+            id: id, fixed: fixed, now: now, plugins: plugins,
+            fresh: navigation.freshReminder?.id == id ? navigation.freshReminder : nil)
+        }.pushesIn()
       }
     }
     .task { await StatusEmoji.warmStills() }
@@ -61,16 +63,23 @@ struct RemindersTab: View {
       Group {
         Section {
           if list.isEmpty {
-            Text("还没有提醒，点下面的「+」加一条")
-              .foregroundStyle(.secondary)
-              .frame(maxWidth: .infinity, alignment: .leading)
+            // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
+            EmptyIllustration(title: "还没有提醒", detail: "定个时间，到点在屏幕上提醒你") {
+              HStack(spacing: 8) {
+                Button("新建提醒") {
+                  let reminder = Reminder.new(now: now ?? .now)
+                  open(reminder.id, fresh: reminder)
+                }
+                Button("恢复示例提醒") { reminders = Reminder.restoringExamples(in: reminders) }
+              }
+            }
           } else {
             reminderList(list, statuses: statuses)
-          }
-          ListEditBar(
-            removeTitle: "删除所选的提醒", canRemove: selection != nil, remove: removeSelected
-          ) {
-            addMenu(list, isFull: isFull)
+            ListEditBar(
+              removeTitle: "删除所选的提醒", canRemove: selection != nil, remove: removeSelected
+            ) {
+              addMenu(list, isFull: isFull)
+            }
           }
         } header: {
           InfoHeader("提醒", info: "点一行编辑，右边的开关暂停或打开那一条。一次性的提醒点了「知道了」就从列表里拿掉。")

@@ -18,6 +18,9 @@ enum PreviewScene: Equatable {
   case squeeze
   /// 刘海岛页：点刘海打开、停在刘海上自动展开、正在播放、日程与月历、音量与亮度
   case notchClick, hoverExpand, nowPlaying, calendar, levels
+  /// 功能页钉在页头下面的实时预览（2026-12-09 设置焕新 A2，画法在 PagePreviews.swift）：剪贴板 / 启动器的面板、翻译浮窗
+  /// 出现在哪，便签那叠，录制
+  case clipboardPanel, launcherPanel, translatePopup, notesDeck, recording
 }
 
 /// 这一页停着的是哪一行：进来马上换，出去 0.3 s 后才回到静止帧（行和行之间滑过不闪）
@@ -60,6 +63,25 @@ private struct PreviewHover: ViewModifier {
   }
 }
 
+extension View {
+  /// 功能关着时舞台退成灰的（还看得见，同 gated 变淡的表单；2026-12-09 设置焕新 A2）
+  func gatedPreview(by feature: Feature) -> some View { modifier(PreviewGate(feature: feature)) }
+}
+
+private struct PreviewGate: ViewModifier {
+  @AppStorage private var isOn: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(feature: Feature) { _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey) }
+
+  func body(content: Content) -> some View {
+    content
+      .saturation(isOn ? 1 : 0)
+      .opacity(isOn ? 1 : Style.disabledOpacity)
+      .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: isOn)
+  }
+}
+
 /// 舞台：一块小桌面，演停着的那一行（没停着时画 still 这个场景的最后一帧）
 struct PreviewStage: View {
   /// 没停在任何一行上时画哪个场景
@@ -80,6 +102,19 @@ struct PreviewStage: View {
   @AppStorage(Prefs.islandHoverDelay) private var hoverDelay = 0.3
   @AppStorage(Prefs.islandNotchClicks) private var notchClicks = true
   @AppStorage(Prefs.islandHoverExpands) private var hoverExpands = false
+  @AppStorage(Prefs.clipboardPanelPosition) private var clipboardPosition = "top"
+  @AppStorage(Prefs.launcherPanelPosition) private var launcherPosition = "top"
+  @AppStorage(Prefs.translatePanelPosition) private var translatePosition = "top"
+  @AppStorage(Prefs.translateFontScale) private var translateFontScale = 1.0
+  @AppStorage(Prefs.clipboardShowPreview) private var clipboardLens = true
+  @AppStorage(Prefs.clipboardImageRows) private var clipboardImageRows = true
+  @AppStorage(Prefs.clipboardLinkPreview) private var clipboardLinkPreview = true
+  @AppStorage(Prefs.notesDeckEdge) private var deckEdge = NoteDeckOptions.Edge.right
+  @AppStorage(Prefs.notesDeckStyle) private var deckStyle = NoteDeckOptions.TabStyle.tabs
+  @AppStorage(Prefs.notesDeckSize) private var deckSize = NoteDeckOptions.Size.standard
+  @AppStorage(Prefs.screenRecordCountdown) private var countdown = 3
+  @AppStorage(Prefs.screenRecordShowsCursor) private var showsCursor = true
+  @AppStorage(Prefs.screenRecordKeysShortcutsOnly) private var shortcutsOnly = false
   /// 演到第几步（静止帧 = 这个场景的最后一步）
   @State private var step = 0
   /// 刘海岛场景每一轮新建一座摆出来的岛（它自己的计时会走，不复用）
@@ -106,7 +141,10 @@ struct PreviewStage: View {
       scene: playing,
       values: [
         placement, "\(squeeze)", "\(levelAccent)", "\(levelPercent)", "\(hoverDelay)",
-        "\(notchClicks)", "\(hoverExpands)",
+        "\(notchClicks)", "\(hoverExpands)", clipboardPosition, launcherPosition, translatePosition,
+        deckEdge.rawValue, deckStyle.rawValue, deckSize.rawValue, "\(countdown)", "\(showsCursor)",
+        "\(shortcutsOnly)", "\(translateFontScale)", "\(clipboardLens)", "\(clipboardImageRows)",
+        "\(clipboardLinkPreview)",
       ])
   }
   private var scene: PreviewScene { staged?.scene ?? playing ?? still }
@@ -138,7 +176,56 @@ struct PreviewStage: View {
     switch scene {
     case .placement: placementStage
     case .squeeze: squeezeStage
+    case .clipboardPanel:
+      // 现成的剪贴板示意（240 × 148）缩到一半
+      let size = CGSize(width: 120, height: clipboardImageRows ? 79 : 74)
+      panelStage(position: clipboardPosition, size: size) {
+        ClipboardPanelSketch(
+          showsLens: clipboardLens, showsLinkPreview: clipboardLinkPreview,
+          showsImageRow: clipboardImageRows
+        )
+        .scaleEffect(0.5)
+        .frame(width: size.width, height: size.height)
+      }
+    case .launcherPanel:
+      panelStage(position: launcherPosition, size: MiniPanel.size(.launcher)) {
+        MiniPanel(kind: .launcher)
+      }
+    case .translatePopup:
+      panelStage(position: translatePosition, size: MiniPanel.size(.translate)) {
+        MiniPanel(kind: .translate, fontScale: translateFontScale)
+      }
+    case .notesDeck:
+      NoteDeckSketch(edge: deckEdge, style: deckStyle, size: deckSize, step: step)
+        .frame(maxHeight: .infinity)
+        .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: deckEdge)
+    case .recording:
+      RecordingSketch(
+        countdown: countdown, showsCursor: showsCursor, shortcutsOnly: shortcutsOnly, step: step)
     default: islandStage
+    }
+  }
+
+  /// 面板 / 浮窗出现在哪：屏幕上方正中、指针旁边、上次拖到的地方（虚线是原来的位置）；换选项时滑过去
+  private func panelStage(position: String, size: CGSize, @ViewBuilder panel: () -> some View)
+    -> some View
+  {
+    let panel = panel()
+    return GeometryReader { proxy in
+      let spot = PanelSpot.place(position, panel: size, in: proxy.size)
+      ZStack {
+        if let ghost = spot.ghost {
+          ThumbnailGhost().frame(width: size.width, height: size.height).position(ghost)
+        }
+        panel
+          .scaleEffect(step == 0 ? 0.94 : 1)
+          .opacity(step == 0 ? 0 : 1)
+          .position(spot.center)
+        if let cursor = spot.cursor {
+          StageCursor().position(x: cursor.x + 5, y: cursor.y + 7)
+        }
+      }
+      .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: position)
     }
   }
 
@@ -245,6 +332,8 @@ struct PreviewStage: View {
     case .notchClick: notchClicks ? 2 : 0
     case .hoverExpand: hoverExpands ? 2 : 1
     case .nowPlaying, .calendar, .levels: 1
+    case .clipboardPanel, .launcherPanel, .translatePopup, .recording: 1
+    case .notesDeck: 2
     }
   }
 
@@ -273,7 +362,7 @@ struct PreviewStage: View {
       }
       // 被取消的那一轮别再动 step（不然可能盖掉新任务摆好的静止帧）
       if scene == .squeeze, !Task.isCancelled {
-        withAnimation(.easeIn(duration: 0.15)) { step = 0 }
+        withAnimation(Style.Curve.squeezeBack) { step = 0 }
       }
       try? await Task.sleep(for: .milliseconds(600))
     }
@@ -284,8 +373,16 @@ struct PreviewStage: View {
     switch scene {
     case .placement:
       (Prefs.ShotPlacement(rawValue: placement) ?? .corner) == .none
-        ? .easeOut(duration: 0.12) : Style.Motion.island.animation(reduced: false)
-    case .squeeze: squeeze ? .spring(duration: 0.42, bounce: 0.22) : .easeOut(duration: 0.2)
+        ? Style.Curve.fadeIn : Style.Motion.island.animation(reduced: false)
+    case .squeeze: squeeze ? Style.Motion.island.curve : Style.Curve.squeezeOff
+    // 面板出现：小东西出现那条（pop）；那叠扇出是 glide、便签滑出来是 island；录制从倒数到录着是淡入
+    case .clipboardPanel, .launcherPanel, .translatePopup:
+      Style.Motion.pop.animation(reduced: false)
+    case .notesDeck:
+      step == 1
+        ? Style.Motion.glide.animation(reduced: false)
+        : Style.Motion.island.animation(reduced: false)
+    case .recording: Style.Curve.fadeIn
     default: Style.Motion.island.animation(reduced: false)
     }
   }
@@ -309,7 +406,9 @@ struct PreviewStage: View {
 
   private static func isIsland(_ scene: PreviewScene) -> Bool {
     switch scene {
-    case .placement, .squeeze: false
+    case .placement, .squeeze, .clipboardPanel, .launcherPanel, .translatePopup, .notesDeck,
+      .recording:
+      false
     default: true
     }
   }

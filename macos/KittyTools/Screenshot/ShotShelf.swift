@@ -484,7 +484,7 @@ final class ShotShelf {
     panel.orderFrontRegardless()
     if fadingIn {
       NSAnimationContext.runAnimationGroup { context in
-        context.duration = 0.2
+        context.duration = Style.Beat.cardFadeIn
         panel.animator().alphaValue = 1
       }
     }
@@ -518,7 +518,7 @@ final class ShotShelf {
     }
     mover.stop()
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.reduceMotion ? 0.2 : 0.28
+      context.duration = Style.reduceMotion ? Style.Beat.reduced : Style.Beat.slideOut
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       if Style.reduceMotion {
         panel.animator().alphaValue = 0
@@ -1166,7 +1166,7 @@ struct ShelfCardView: View {
           .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
       }
       .animation(Style.Motion.pop.animation(reduced: reduceMotion), value: card.badge.folder)
-      .animation(.easeOut(duration: 0.12), value: card.isHovered)
+      .animation(Style.Curve.fadeIn, value: card.isHovered)
       // GIF 卡在角落弹出来（pop 0.85 → 1 + 淡入；减弱动态效果时 popsIn 为假，窗口淡入）
       .scaleEffect(hidden ? 0.85 : 1)
       .opacity(hidden ? 0 : 1)

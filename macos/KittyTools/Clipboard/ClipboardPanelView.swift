@@ -94,6 +94,12 @@ struct ClipboardPanelView: View {
       Hairline()
       if !trusted { permissionBanner }
       listArea(items, sections: sections, newSnippet: newSnippet, lensOpen: lensOpen)
+        // 删掉最后一条、清空历史：列表 ↔ 空的样子交叉淡变（2026-12-09 设置焕新 5b C10）。打字、换筛选时 listMotion 是
+        // instant，照旧一下子换
+        .animation(
+          model.listMotion == .instant ? nil : Style.Motion.settle.animation(reduced: reduceMotion),
+          value: items.isEmpty
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay { DialogOverlay(model: model) }
       bottomBar(count: items.count)
@@ -1094,7 +1100,7 @@ private struct ClipListRow: View, Equatable {
   private var lensTransition: AnyTransition {
     guard !reduceMotion, model.selectionMotion != .instant else { return .identity }
     return .asymmetric(
-      insertion: .opacity.combined(with: .offset(y: 4)).animation(.easeOut(duration: 0.16)),
+      insertion: .opacity.combined(with: .offset(y: 4)).animation(Style.Curve.lens),
       removal: .opacity.animation(.easeIn(duration: Style.fadeOut)))
   }
 }
@@ -1308,7 +1314,7 @@ private struct HoverHighlight: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
-    .animation(.easeOut(duration: 0.10), value: id)
+    .animation(Style.Curve.hover, value: id)
     .allowsHitTesting(false)
   }
 }

@@ -128,6 +128,89 @@ struct StyleTests {
     }
   }
 
+  /// 曲线都有名字（2026-12-09 设置焕新 B2）：Style.swift 以外不直接写时长、弹簧参数，要么 Style.Motion 的七条，要么
+  /// Style.Curve 里起了名字的。原来同一个「淡出」有 0.07、0.10、0.15 好几种。注释里的不算；参数是算出来的（变量）不算
+  /// 换目标接速度用的弹簧公式（设置焕新 B4）：拿 CASpringAnimation 的参数算，和 SwiftUI 同一条弹簧（perceptualDuration
+  /// 和 Spring(duration:bounce:) 是同一套参数）的位置、速度对得上，带初速度的也对。只比 bounce ≥ 0（App 里的曲线都是）：
+  /// 过阻尼的 SwiftUI Spring(mass:stiffness:damping:) 另有换算，不是同一条方程的解，那一支见下面的自洽检查
+  @Test func springMathMatchesSwiftUI() {
+    for (duration, bounce) in [(0.42, 0.22), (0.26, 0.0), (0.32, 0.25), (0.15, 0.14)] {
+      let ca = CASpringAnimation(perceptualDuration: duration, bounce: bounce)
+      let swiftUI = Spring(mass: ca.mass, stiffness: ca.stiffness, damping: ca.damping)
+      for v0 in [0.0, 3.0, -2.0] {
+        for t in stride(from: 0.0, through: 0.8, by: 0.05) {
+          let ours = Style.spring(
+            at: t, mass: ca.mass, stiffness: ca.stiffness, damping: ca.damping, initialVelocity: v0)
+          let progress = swiftUI.value(target: 1.0, initialVelocity: v0, time: t)
+          let velocity = swiftUI.velocity(target: 1.0, initialVelocity: v0, time: t)
+          #expect(abs(ours.progress - progress) < 1e-6, "进度 \(duration)/\(bounce) v0 \(v0) t \(t)")
+          #expect(abs(ours.velocity - velocity) < 1e-5, "速度 \(duration)/\(bounce) v0 \(v0) t \(t)")
+        }
+      }
+    }
+  }
+
+  /// 过阻尼那一支：起点是 0、初速度原样，速度是位置的导数（中心差分），走久了停在 1
+  @Test func overdampedSpringIsConsistent() {
+    let (mass, stiffness, damping) = (1.0, 685.389, 74.8)
+    for v0 in [0.0, -2.0, 4.0] {
+      let start = Style.spring(
+        at: 0, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+      #expect(abs(start.progress) < 1e-12 && abs(start.velocity - v0) < 1e-9)
+      for t in stride(from: 0.02, through: 0.6, by: 0.04) {
+        let h = 1e-5
+        let before = Style.spring(
+          at: t - h, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+        let after = Style.spring(
+          at: t + h, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+        let now = Style.spring(
+          at: t, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+        #expect(abs((after.progress - before.progress) / (2 * h) - now.velocity) < 1e-4)
+      }
+      let end = Style.spring(
+        at: 5, mass: mass, stiffness: stiffness, damping: damping, initialVelocity: v0)
+      #expect(abs(end.progress - 1) < 1e-6)
+    }
+  }
+
+  /// 接速度时认的几种值：数、点、尺寸、矩形；变换、路径不认（拿不到速度，照旧从静止起步）
+  @Test func springComponents() {
+    #expect(Style.components(NSNumber(value: 2.5)) == [2.5])
+    #expect(Style.components(NSValue(point: NSPoint(x: 1, y: 2))) == [1, 2])
+    #expect(Style.components(NSValue(size: NSSize(width: 3, height: 4))) == [3, 4])
+    #expect(
+      Style.components(NSValue(rect: NSRect(x: 1, y: 2, width: 3, height: 4))) == [1, 2, 3, 4])
+    #expect(Style.components(NSValue(caTransform3D: CATransform3DIdentity)) == nil)
+    #expect(Style.components(nil) == nil)
+  }
+
+  @Test func curvesHaveNames() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appending(path: "KittyTools")
+    let pattern = try Regex(
+      #"\.(easeInOut|easeOut|easeIn|linear)\(duration: *[0-9]|\.spring\((duration: *[0-9]|response)|\.smooth\(duration: *[0-9]|\.(snappy|bouncy)\b|\.interactiveSpring|Animation\.default|\.animation\(\.default|\.duration = [^/]*[0-9]\.[0-9]|perceptualDuration: *[0-9]"#
+    )
+    let files = try #require(
+      FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
+    )
+    .compactMap { $0 as? URL }
+    .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "Style.swift" }
+    #expect(files.count > 100)
+    var found: [String] = []
+    for file in files {
+      let lines = try String(contentsOf: file, encoding: .utf8).split(
+        separator: "\n", omittingEmptySubsequences: false)
+      for (index, line) in lines.enumerated() {
+        let code =
+          line.split(separator: "//", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        if code.contains(pattern) { found.append("\(file.lastPathComponent):\(index + 1)") }
+      }
+    }
+    // Core Animation 那边（2026-12-09 设置焕新 B4）：`.duration = 0.3` 这类小数、手写的 CASpringAnimation 参数也算；
+    // 零时长（`context.duration = 0`）不算
+    #expect(found.isEmpty, "这些地方手写了曲线，换成 Style.Motion / Style.Curve / Style.Beat：\(found)")
+  }
+
   /// 在并发线程池里解析（会调到动态色的取色闭包）
   @concurrent nonisolated private static func resolveOffMain(_ color: NSColor) async -> NSColor? {
     #expect(pthread_main_np() == 0)  // 确实不在主线程

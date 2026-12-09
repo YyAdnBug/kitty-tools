@@ -221,7 +221,7 @@ struct LiveCaptionView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
       .padding(.horizontal, 18)
       .padding(.vertical, 12)
-      .animation(Style.reduceMotion ? nil : .smooth(duration: 0.2), value: lines)
+      .animation(Style.reduceMotion ? nil : Style.Curve.captions, value: lines)
       if hovering {
         Button(action: close) {
           Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))

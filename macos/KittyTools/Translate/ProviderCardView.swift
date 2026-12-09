@@ -341,7 +341,7 @@ struct ProviderCardView: View {
     ZStack(alignment: .topLeading) {
       stateView(card.state)
     }
-    .animation(.easeInOut(duration: 0.18), value: phase)
+    .animation(Style.Curve.crossfade, value: phase)
   }
 
   @ViewBuilder private func stateView(_ state: TranslateCoordinator.CardState) -> some View {
@@ -738,7 +738,7 @@ private struct CometBorder: View {
         RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
           .strokeBorder(lineWidth: 1.5)
       }
-      .transition(.opacity.animation(.easeOut(duration: 0.35)))
+      .transition(.opacity.animation(Style.Curve.glowOut))
       .allowsHitTesting(false)
   }
 }
@@ -948,19 +948,19 @@ final class LoopLayerView: NSView {
       animation = CABasicAnimation(keyPath: "transform.rotation.z")
       animation.fromValue = 0
       animation.toValue = 2 * Double.pi
-      animation.duration = 2.4
+      animation.duration = Style.Beat.comet
       animation.timingFunction = CAMediaTimingFunction(name: .linear)
     case .sweep:
       animation = CABasicAnimation(keyPath: "transform.translation.x")
       animation.fromValue = -bounds.width
       animation.toValue = 2 * bounds.width
-      animation.duration = 1.3
+      animation.duration = Style.Beat.shimmer
       animation.timingFunction = CAMediaTimingFunction(name: .linear)
     case .blink:
       animation = CABasicAnimation(keyPath: "opacity")
       animation.fromValue = 1
       animation.toValue = 0.35
-      animation.duration = 0.55
+      animation.duration = Style.Beat.caret
       animation.autoreverses = true
       animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.37, 0, 0.63, 1)
     }

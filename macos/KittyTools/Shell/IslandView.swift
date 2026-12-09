@@ -149,16 +149,16 @@ struct IslandView: View {
     if island.isPulling { return nil }
     if anticipating { return .easeIn(duration: Island.anticipation) }
     // 捏回刘海 0.24 s、音量 / 亮度的提示长开 0.4 s，都不过冲（照 Alcove 的实录）
-    if island.pinched { return .smooth(duration: 0.24) }
-    if island.levelShaped { return .smooth(duration: 0.4) }
+    if island.pinched { return Style.Motion.settle.curve }
+    if island.levelShaped { return Style.Curve.islandLevel }
     // 音量 / 亮度的提示收回空刘海：比别的收起慢一点、尾巴长（Alcove：约 0.09 s 走一半、0.27 s 走九成）
-    if island.isSeated { return .smooth(duration: 0.42) }
+    if island.isSeated { return Style.Curve.islandSeat }
     // 松手没推够弹回来带一点弹（pop）；排在音量 / 亮度那几样后面：弹回的那半秒里按了音量键，照旧不过冲
     if island.isOpen, island.isPullSettling { return Style.Motion.pop.animation() }
     if island.isOpen {
       // 大面（卡片、那一张）冲过头一点再落回；一行的提示、一瞥不过冲那么多
       return island.isExpanded || island.isBoardOpen
-        ? Island.bloom : Style.Motion.island.animation()
+        ? Island.bloom : Island.grow
     }
     return island.isPeeking ? Style.Motion.pop.animation() : Style.Motion.retract.animation()
   }
@@ -292,7 +292,7 @@ struct IslandView: View {
         }
       }
       .modifier(Melt(progress: island.pinched ? 0 : 1, scales: false))
-      .animation(.smooth(duration: 0.24), value: island.pinched)
+      .animation(Style.Motion.settle.curve, value: island.pinched)
       .allowsHitTesting(!island.pinched)
       .transition(melt)
     }
@@ -310,7 +310,7 @@ struct IslandView: View {
         accent: island.levelAccent, percent: island.levelPercent, bumps: island.levelBumps
       )
       .modifier(Melt(progress: fading ? 0 : 1, scales: false))
-      .animation(.smooth(duration: 0.24), value: fading)
+      .animation(Style.Motion.settle.curve, value: fading)
       // 换了种类（音量 → 亮度）是另一个：旧的糊着退、新的糊着进（进来的慢半拍：形体长到一半才看得清，同 Alcove）
       .id(level.identity)
       .transition(
@@ -318,7 +318,7 @@ struct IslandView: View {
           ? melt
           : .asymmetric(
             insertion: .modifier(active: Melt(progress: 0), identity: Melt(progress: 1))
-              .animation(.smooth(duration: 0.3).delay(0.08)),
+              .animation(Style.Curve.islandMelt.delay(0.08)),
             removal: melt))
     }
   }
@@ -337,19 +337,19 @@ struct IslandView: View {
       : .asymmetric(
         insertion: .modifier(
           active: Emerge(progress: 0), identity: Emerge(progress: 1)
-        ).animation(.smooth(duration: 0.28).delay(0.06)),
+        ).animation(Style.Curve.islandEmerge.delay(0.06)),
         removal: .modifier(
           active: Emerge(progress: 0), identity: Emerge(progress: 1)
-        ).animation(.easeIn(duration: 0.18)))
+        ).animation(Style.Curve.islandLeave))
   }
 
   /// 刘海那一行里的小东西（耳朵上的封面、读数、音量提示）进出：blur 6 → 0、scale 0.85 → 1（原地）、透明度，0.24 s；
   /// 减弱动态效果时只淡
   private var melt: AnyTransition {
     reduceMotion
-      ? .opacity.animation(.easeInOut(duration: 0.2))
+      ? .opacity.animation(Style.Curve.reduced)
       : .modifier(active: Melt(progress: 0), identity: Melt(progress: 1))
-        .animation(.smooth(duration: 0.24))
+        .animation(Style.Motion.settle.curve)
   }
 
   /// 一瞥的那一行：音符 + 歌名 + 「· 艺人」，居中，12 pt；和耳朵那一条一样宽
@@ -517,7 +517,7 @@ struct IslandView: View {
         }
         .clipShape(Capsule())
         .frame(width: 56, height: 4)
-        .animation(reduceMotion ? nil : .linear(duration: 0.2), value: fraction)
+        .animation(reduceMotion ? nil : Style.Curve.progress, value: fraction)
         .accessibilityHidden(true)
     }
   }
@@ -619,7 +619,7 @@ private struct Press: ViewModifier {
     } keyframes: { _ in
       KeyframeTrack {
         CubicKeyframe(0.96, duration: 0.08)
-        SpringKeyframe(1, duration: 0.26, spring: .snappy)
+        SpringKeyframe(1, duration: 0.26, spring: Style.Curve.islandTap)
       }
     }
   }

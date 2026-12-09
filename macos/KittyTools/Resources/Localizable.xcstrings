@@ -6655,23 +6655,6 @@
         }
       }
     },
-    "search.general.homeIcons" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home,Color,Monochrome,Icons"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "主界面,彩色,单色,颜色"
-          }
-        }
-      }
-    },
     "search.general.homeTiles" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -6685,23 +6668,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "主界面,隐藏,排序,顺序,左键"
-          }
-        }
-      }
-    },
-    "search.general.iconStyle" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colorful,Monochrome"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "彩色,单色"
           }
         }
       }
@@ -13010,16 +12976,6 @@
         }
       }
     },
-    "主界面的图标" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home icons"
-          }
-        }
-      }
-    },
     "主界面里的格子" : {
       "localizations" : {
         "en" : {
@@ -16506,6 +16462,16 @@
         }
       }
     },
+    "出现在指针旁边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears next to the pointer"
+          }
+        }
+      }
+    },
     "分别压缩每一项（%lld 个包）" : {
       "localizations" : {
         "en" : {
@@ -18000,6 +17966,16 @@
         }
       }
     },
+    "加一个网址，在启动器里输关键词就能直接搜" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a URL, then type its keyword in the Launcher to search"
+          }
+        }
+      }
+    },
     "加了 Kitty Tools 滤镜的专注模式开着时，这一条照样按上面的方式提醒" : {
       "localizations" : {
         "en" : {
@@ -18386,16 +18362,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold by itself for a moment: shows every shortcut in the current app’s menus; release to close (set which key and how long in Settings)"
-          }
-        }
-      }
-    },
-    "单色" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monochrome"
           }
         }
       }
@@ -19744,6 +19710,16 @@
         }
       }
     },
+    "只录麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone only"
+          }
+        }
+      }
+    },
     "只打开睡前由 Kitty Tools 关掉的；本来就关着的不会被打开" : {
       "localizations" : {
         "en" : {
@@ -19780,6 +19756,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Front window only"
+          }
+        }
+      }
+    },
+    "只放大，不显示色值" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magnifies only, no color value"
           }
         }
       }
@@ -19840,6 +19826,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only apps with one window collapse"
+          }
+        }
+      }
+    },
+    "只有一排纸色，更省地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just a strip of paper colors, takes less room"
           }
         }
       }
@@ -20372,6 +20368,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lines in the same paragraph are joined, and line breaks between paragraphs are kept: Chinese and Japanese lines join directly, other text gets a space. Translate Screenshot always joins this way. If the selection contains a QR code or barcode, its content is copied."
+          }
+        }
+      }
+    },
+    "同样的画面小三分之一左右" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About a third smaller for the same picture"
           }
         }
       }
@@ -21108,6 +21114,16 @@
         }
       }
     },
+    "和屏幕一样清楚，文件大一些" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As sharp as the screen, larger files"
+          }
+        }
+      }
+    },
     "和截图的「快速保存到」是同一个" : {
       "localizations" : {
         "en" : {
@@ -21214,6 +21230,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opens anywhere without extra software"
+          }
+        }
+      }
+    },
+    "哪里都能放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays everywhere"
           }
         }
       }
@@ -21524,16 +21550,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icon not found: %@"
-          }
-        }
-      }
-    },
-    "图标样式" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icon style"
           }
         }
       }
@@ -22612,6 +22628,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Change the line width or text size of the selected annotation"
+          }
+        }
+      }
+    },
+    "在选区正下方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centered below the selection"
           }
         }
       }
@@ -23851,6 +23877,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Official API"
+          }
+        }
+      }
+    },
+    "定个时间，到点在屏幕上提醒你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick a time and get a reminder on screen"
           }
         }
       }
@@ -28969,6 +29005,16 @@
         }
       }
     },
+    "录电脑里放出来的声音" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records the sound your Mac plays"
+          }
+        }
+      }
+    },
     "录着时把文字发给大模型？" : {
       "localizations" : {
         "en" : {
@@ -29171,16 +29217,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Content"
-          }
-        }
-      }
-    },
-    "彩色" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Color"
           }
         }
       }
@@ -31634,6 +31670,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag Out"
+          }
+        }
+      }
+    },
+    "拖到哪，下次还在哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens wherever you last dragged it"
           }
         }
       }
@@ -38435,6 +38481,36 @@
         }
       }
     },
+    "标签宽一点，字大一点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wider tabs, larger text"
+          }
+        }
+      }
+    },
+    "标签标准大小" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard-size tabs"
+          }
+        }
+      }
+    },
+    "标签窄一点，少挡东西" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Narrower tabs that cover less"
+          }
+        }
+      }
+    },
     "标题" : {
       "localizations" : {
         "en" : {
@@ -38600,6 +38676,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep screen colors while selecting"
+          }
+        }
+      }
+    },
+    "框选时只有十字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the crosshair while selecting"
           }
         }
       }
@@ -39710,6 +39796,16 @@
         }
       }
     },
+    "每张标签上写着标题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each tab shows its title"
+          }
+        }
+      }
+    },
     "每月" : {
       "localizations" : {
         "en" : {
@@ -39782,6 +39878,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turns off at every sleep: with the lid open, only the built-in keyboard and trackpad can wake your Mac"
+          }
+        }
+      }
+    },
+    "每次都在屏幕上方正中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always at the top center of the screen"
           }
         }
       }
@@ -49716,12 +49822,12 @@
         }
       }
     },
-    "语言,英文,中文,English,Language,外观,浅色,深色,暗黑,主题,跟随系统,强调色,主题色,颜色,开机,登录,自启,权限,辅助功能,屏幕录制,麦克风,剪贴板访问,隐私,菜单栏,状态栏,图标,隐藏,彩色,单色,挤压,弹开,动画,动效,导出,导入,备份,恢复,迁移,换电脑,配置,功能,模块,关闭,停用,启用,不用,同步,iCloud,云盘,多台,几台,另一台,数据,数据目录,访达,文件夹" : {
+    "语言,英文,中文,English,Language,外观,浅色,深色,暗黑,主题,跟随系统,强调色,主题色,颜色,开机,登录,自启,权限,辅助功能,屏幕录制,麦克风,剪贴板访问,隐私,菜单栏,状态栏,图标,隐藏,挤压,弹开,动画,动效,导出,导入,备份,恢复,迁移,换电脑,配置,功能,模块,关闭,停用,启用,不用,同步,iCloud,云盘,多台,几台,另一台,数据,数据目录,访达,文件夹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Language,English,Chinese,Appearance,Light,Dark,Dark Mode,Theme,Auto,Accent Color,Color,Startup,Login,Open at Login,Permissions,Accessibility,Screen Recording,Microphone,Clipboard Access,Privacy,Menu Bar,Status Bar,Icon,Hide,Colorful,Monochrome,Squeeze,Bounce,Animation,Motion,Export,Import,Backup,Restore,Migrate,New Mac,Configuration,Features,Modules,Turn Off,Disable,Enable,Sync,iCloud,iCloud Drive,Multiple Macs,Another Mac,Data,Data Folder,Finder,Folder"
+            "value" : "Language,English,Chinese,Appearance,Light,Dark,Dark Mode,Theme,Auto,Accent Color,Color,Startup,Login,Open at Login,Permissions,Accessibility,Screen Recording,Microphone,Clipboard Access,Privacy,Menu Bar,Status Bar,Icon,Hide,Squeeze,Bounce,Animation,Motion,Export,Import,Backup,Restore,Migrate,New Mac,Configuration,Features,Modules,Turn Off,Disable,Enable,Sync,iCloud,iCloud Drive,Multiple Macs,Another Mac,Data,Data Folder,Finder,Folder"
           }
         }
       }
@@ -50150,12 +50256,42 @@
         }
       }
     },
+    "贴在屏幕右边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the right edge of the screen"
+          }
+        }
+      }
+    },
+    "贴在屏幕左边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the left edge of the screen"
+          }
+        }
+      }
+    },
     "贴的图片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pasted images"
+          }
+        }
+      }
+    },
+    "贴着选区右边，松手处就是 ✓" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hugs the right of the selection, ✓ lands where you let go"
           }
         }
       }
@@ -51243,6 +51379,16 @@
         }
       }
     },
+    "还没有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None yet"
+          }
+        }
+      }
+    },
     "还没有——在另一台电脑的 设置 › 通用 › 同步 里连同一个服务器上的同一个文件夹" : {
       "localizations" : {
         "en" : {
@@ -51313,12 +51459,12 @@
         }
       }
     },
-    "还没有提醒，点下面的「+」加一条" : {
+    "还没有提醒" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No reminders yet. Click + below to add one."
+            "value" : "No Reminders Yet"
           }
         }
       }
@@ -51393,6 +51539,16 @@
         }
       }
     },
+    "还没有网页搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Web Searches Yet"
+          }
+        }
+      }
+    },
     "还没有翻译历史" : {
       "localizations" : {
         "en" : {
@@ -51409,16 +51565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No scripts of your own yet"
-          }
-        }
-      }
-    },
-    "还没有，点下面的 + 添加" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None yet. Click + below to add one"
           }
         }
       }
@@ -55041,6 +55187,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopped automatically because of a microphone problem"
+          }
+        }
+      }
+    },
+    "麦克风和电脑里的声音一起录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Records the microphone and your Mac’s sound together"
           }
         }
       }

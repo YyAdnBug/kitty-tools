@@ -84,15 +84,17 @@ struct IslandTab: View {
     .environment(previewFocus)
     .navigationTitle(SettingsPage.island.title)
     .navigationDestination(for: String.self) { route in
-      switch SettingsSubpage(route: route) {
-      case .islandActions?: IslandActionsPage()
-      case .islandMedia?: IslandMediaPage()
-      case .islandCalendar?: IslandCalendarPage()
-      case .islandLevels?: IslandLevelsPage(mediaKeys: mediaKeys, keyStatus: keyStatus)
-      case .islandFocus?: IslandFocusPage()
-      case .islandNotices?: IslandNoticesPage()
-      default: EmptyView()
-      }
+      Group {
+        switch SettingsSubpage(route: route) {
+        case .islandActions?: IslandActionsPage()
+        case .islandMedia?: IslandMediaPage()
+        case .islandCalendar?: IslandCalendarPage()
+        case .islandLevels?: IslandLevelsPage(mediaKeys: mediaKeys, keyStatus: keyStatus)
+        case .islandFocus?: IslandFocusPage()
+        case .islandNotices?: IslandNoticesPage()
+        default: EmptyView()
+        }
+      }.pushesIn()
     }
     .advancedSheet(.island, inline: drawsAdvanced) { advanced }
     .onReceive(
@@ -197,7 +199,7 @@ struct IslandTab: View {
     _ subpage: SettingsSubpage, value: LocalizedStringResource, isProblem: Bool = false
   ) -> some View {
     SettingsPushRow(
-      title: subpage.title,
+      subpage: subpage,
       isNew: navigation.map { SettingsItem.subpageIsNew(subpage, fresh: $0.fresh) } ?? false,
       value: value, valueIsProblem: isProblem
     ) {

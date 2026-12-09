@@ -85,7 +85,7 @@ struct AboutTab: View {
     ScrollView {
       VStack(spacing: 0) {
         VStack(spacing: 12) {
-          BrandIcon(size: 128)
+          BrandIcon(size: 128, art: .peek)
           Text("Kitty Tools")
             .font(.system(size: 26, weight: .bold, design: .rounded))
           Text(Self.versionLine)
@@ -388,6 +388,8 @@ struct AboutTab: View {
 /// 读屏是一张图片
 struct BrandIcon: View {
   let size: CGFloat
+  /// 画插图不画 App 图标（关于页是探头猫，设置焕新 A6）：高 = size，宽按插图的比例
+  var art: Illustration? = nil
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var taps = 0
   /// 指针在图标上的位置，−1…1（中心为 0）
@@ -397,10 +399,14 @@ struct BrandIcon: View {
     Button {
       if !reduceMotion { taps += 1 }
     } label: {
-      Image(nsImage: NSApp.applicationIconImage)
-        .resizable()
-        .interpolation(.high)
-        .frame(width: size, height: size)
+      if let art {
+        art.image(width: size * Illustration.aspect)
+      } else {
+        Image(nsImage: NSApp.applicationIconImage)
+          .resizable()
+          .interpolation(.high)
+          .frame(width: size, height: size)
+      }
     }
     .buttonStyle(.plain)
     .rotation3DEffect(.degrees(tilt.width * 6), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
@@ -420,7 +426,7 @@ struct BrandIcon: View {
       guard !reduceMotion else { return }
       switch phase {
       case .active(let point):
-        withAnimation(.smooth(duration: 0.18)) {
+        withAnimation(Style.Curve.follow) {
           tilt = CGSize(width: point.x / size * 2 - 1, height: point.y / size * 2 - 1)
         }
       case .ended:

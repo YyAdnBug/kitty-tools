@@ -281,14 +281,14 @@ struct HomeTests {
 
   private func ids(_ section: Home.Section) -> [String] { section.tiles.map(\.id) }
 
-  /// 偏好按不可信的读：去空白和空行、去重；不认识的图标样式当彩色；写回去时藏掉的排好序、先后里这一版不认识的接在后面
+  /// 偏好按不可信的读：去空白和空行、去重；写回去时藏掉的排好序、先后里这一版不认识的接在后面
   @Test func layoutParsesStoredText() {
     let layout = Home.Layout(
       order: " screenshot\n\nclipboard\nscreenshot\nfuture.action\n", hidden: "b\na\n\na",
-      grouped: false, iconStyle: "rainbow")
+      grouped: false)
     #expect(layout.order == ["screenshot", "clipboard", "future.action"])
     #expect(layout.hidden == ["a", "b"])
-    #expect(!layout.grouped && layout.iconStyle == .color)
+    #expect(!layout.grouped)
     #expect(Home.Layout.text(hidden: ["b", "a"]) == "a\nb")
     #expect(
       Home.Layout.text(order: ["clipboard", "screenshot"], keeping: layout.order)
@@ -298,7 +298,7 @@ struct HomeTests {
       Home.Layout.ids(
         String(repeating: "x\n", count: 10) + (0..<1000).map(String.init).joined(separator: "\n")
       ).count == Home.Layout.maxIDs)
-    #expect(Home.Layout() == Home.Layout(order: "", hidden: "", grouped: true, iconStyle: "color"))
+    #expect(Home.Layout() == Home.Layout(order: "", hidden: "", grouped: true))
   }
 
   /// 藏掉的不出现；挪过的排在那一节前面、按挪过的先后，没挪过的跟在后面照原来的先后；不认识的编号不碍事

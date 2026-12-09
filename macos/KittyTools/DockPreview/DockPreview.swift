@@ -418,25 +418,22 @@ import SwiftUI
   /// 材质本身不动；减弱动态效果时直接出现、不动
   private func animateIn(edge: DockPreviewLayout.Edge, reduced: Bool) {
     guard !reduced, let layer = host?.layer else { return }
-    let rise = CASpringAnimation(perceptualDuration: 0.24, bounce: 0.12)
     // AppKit 图层 y 向上：程序坞在下面时从下方 6 点升上来，在左右两边时从那一侧出来
-    rise.keyPath = edge.isHorizontal ? "transform.translation.y" : "transform.translation.x"
+    guard
+      let rise = Style.Motion.settle.caAnimation(
+        keyPath: edge.isHorizontal ? "transform.translation.y" : "transform.translation.x",
+        reduced: false, bounce: 0.12) as? CABasicAnimation
+    else { return }
     rise.fromValue = edge == .right ? 6 : -6
     rise.toValue = 0
-    rise.duration = rise.settlingDuration
     layer.add(rise, forKey: "enter")
   }
 
-  /// 换图标、关掉一扇后面板滑到新位置、改尺寸。内容铺满宿主，大小只跟着窗口走，不另走一条曲线
-  /// ponytail: 窗口帧动画只能用贝塞尔，这里是 glide（0.26 s）的近似（同 OverlayPanel），中途换目标会丢掉速度；
-  /// 要真弹簧得改成一块固定的大窗口、里面的内容层做弹簧位移
+  /// 换图标、关掉一扇后面板滑到新位置、改尺寸：glide 的真弹簧（2026-12-09 设置焕新 B4，原来是贝塞尔近似），
+  /// 指针在程序坞上一路划过去时中途换目标接着速度。内容铺满宿主，大小只跟着窗口走，不另走一条曲线
   private func move(_ panel: NSPanel, to frame: NSRect, animated: Bool) {
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = animated ? 0.26 : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
-      panel.animator().setFrame(frame, display: true)
-    } completionHandler: {
-      MainActor.assumeIsolated { panel.invalidateShadow() }
+    panel.animateFrame(frame, with: animated ? Style.Motion.glide.curve : nil) {
+      panel.invalidateShadow()
     }
   }
 

@@ -77,7 +77,9 @@ struct LaunchpadTab: View {
       }
       .navigationTitle(SettingsPage.launchpad.title)
       .navigationDestination(for: String.self) { id in
-        if id == LaunchpadHiddenPage.route { LaunchpadHiddenPage() }
+        Group {
+          if id == LaunchpadHiddenPage.route { LaunchpadHiddenPage() }
+        }.pushesIn()
       }
     }
   }
@@ -136,7 +138,10 @@ struct LaunchpadTab: View {
             Text("按这段时间用得多的排，网格往下让一排")
           }
           .settingsAnchor(.launchpadFrequent)
-          SettingsPushRow(title: "隐藏的 App", value: hiddenValue) {
+          SettingsPushRow(
+            title: "隐藏的 App", symbol: "eye.slash.fill", color: Style.Family.launchpad,
+            value: hiddenValue
+          ) {
             navigation.path = [LaunchpadHiddenPage.route]
           }
           .settingsAnchor(.launchpadHidden)

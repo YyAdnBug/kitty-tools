@@ -575,7 +575,8 @@ final class AudioRecorder: NSObject {
       levels.add(max(pending.system, pending.microphone), listening: pending.microphone)
       pending = (-120, -120)
     }
-    hud?.updateMeter(levels.recent)
+    // 屏幕锁着、熄着时不画电平（每秒 20 次，没人看；设置焕新 B6）；录音和「没听到声音」的判断照旧
+    if ScreenWake.shared.isAwake { hud?.updateMeter(levels.recent) }
     let silent = listens && Self.showsSilence(heard: levels.heard, recorded: recorded)
     if silent != silenceShown {
       silenceShown = silent

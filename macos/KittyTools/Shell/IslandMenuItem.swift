@@ -39,7 +39,8 @@ import AppKit
     refresh()
     if activity.ticks, timer == nil {
       let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-        MainActor.assumeIsolated { self?.refresh() }
+        // 屏幕锁着、熄着时不刷（设置焕新 B6），醒了下一秒接着刷
+        MainActor.assumeIsolated { if ScreenWake.shared.isAwake { self?.refresh() } }
       }
       RunLoop.main.add(timer, forMode: .common)
       self.timer = timer

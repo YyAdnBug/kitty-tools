@@ -90,7 +90,9 @@ struct FinderMenuTab: View {
     }
     .navigationTitle(SettingsPage.finderMenu.title)
     .navigationDestination(for: String.self) { route in
-      if route == CompressSkipPage.route { CompressSkipPage() }
+      Group {
+        if route == CompressSkipPage.route { CompressSkipPage() }
+      }.pushesIn()
     }
   }
 
@@ -139,7 +141,10 @@ struct FinderMenuTab: View {
           ItemToggle(item)
           // 压缩时跳过的名字（2026-11-13 拍板 Z1 Z2）：跟在「压缩为」下面，开关和列表在推进去的那一页
           if item == .compress {
-            SettingsPushRow(title: "压缩时跳过", detail: "\(CompressSkipPage.summary(compressSkip))") {
+            SettingsPushRow(
+              title: "压缩时跳过", symbol: "doc.zipper", color: Style.Family.finderMenu,
+              detail: "\(CompressSkipPage.summary(compressSkip))"
+            ) {
               navigation?.path = [CompressSkipPage.route]
             }
             // 缩进到名字那一列：它是「压缩为」的一项设置（同 启动器「也搜浏览历史」）
@@ -306,7 +311,7 @@ struct FinderMenuTab: View {
           WhatsNew.marks(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu, in: $0.fresh)
         } ?? false
       ) {
-        Toggle("在访达里用 ⌘X 剪切、⌘V 移动", isOn: $keys)
+        Toggle("在访达里用 ⌘X 剪切、⌘V 移动", isOn: $keys.revealsRows)
           .toggleStyle(.switch)
       }
       .onChange(of: keys) { WhatsNew.touch(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu) }

@@ -14,7 +14,8 @@
 //   16、32 像素用手调的简化版）：App 不再用它，留着给 windows/tools/app-icon.swift 出 Windows 的 .ico，样子别动；
 // - ColorIcon16 / ColorIcon20（@1x / @2x）：平面图标的主体（裁掉留白、按超椭圆去掉底角的烘焙阴影），菜单栏彩色图标（16 pt）
 //   和设置侧栏「关于」那一行（20 pt）用——固定的样子，不跟系统的图标风格变；
-// - 菜单栏模板图 StatusIcon（22 × 16 pt，@1x / @2x）。
+// - 菜单栏模板图 StatusIcon（22 × 16 pt，@1x / @2x）；
+// - 设置里的三张插图 KittyEmpty / KittyStretch / KittyPeek（矢量 PDF，2026-12-09 设置焕新 A6）。
 // 另写 Config/dmg-background.tiff（DMG 窗口背景：设计区 600 × 400 pt 在左上角，奶油底、字标 Kitty Tools、虚点弧线箭头、
 // 「仍要打开」路径，说明中英各一行；整张画布 2560 × 1600 pt，窗口拉大也不露白；@1x + @2x，Deflate；改产品名或文案也改这里）。
 // 只用 AppKit / CoreGraphics / CoreText / ImageIO，几何都在这一个文件里：改角色就改这里再跑一遍。给了预览目录时另存放大的
@@ -415,6 +416,118 @@ func dmgCanvasImage(scale: Int) -> CGImage {
   return ctx.makeImage()!
 }
 
+// MARK: 设置里的插图（三个姿势，矢量 PDF）
+// 2026-12-09 设置焕新 A6：整页空着时「空空的」、引导最后一屏「伸懒腰」、关于页「探头」。和图标是同一只（上面这些函数、同一份坐标），
+// 只换姿势。垫一块图标同款的粉色渐变圆底（用户 12-09 先说「不要圆底好看一点」，在设置里看到后改口「还是带背景好看」）：
+// 卡片照图标画整张、下沿被圆底裁掉，闪光是奶油色。取景同拍板页的示意：正方形 x 68…956、y 128…1016。
+
+let illustrationBox = CGRect(x: 68, y: 128, width: 888, height: 888)
+/// 圆底：中心、半径（和拍板页示意同一份）
+let illustrationBase = (center: point(512, 572), radius: CGFloat(440))
+
+enum Pose: String, CaseIterable {
+  case empty = "KittyEmpty"
+  case stretch = "KittyStretch"
+  case peek = "KittyPeek"
+}
+
+/// 粉色渐变圆底（同图标的底：上 #FF86A9、过半 #FF4D7E、下 #E93A6D），之后画的都裁在圆里
+func illustrationBackdrop(_ ctx: CGContext) {
+  let (center, radius) = illustrationBase
+  let circle = CGPath(
+    ellipseIn: CGRect(
+      x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2),
+    transform: nil)
+  ctx.addPath(circle)
+  ctx.clip()
+  let gradient = CGGradient(
+    colorsSpace: sRGB, colors: [hex(0xFF86A9), hex(0xFF4D7E), hex(0xE93A6D)] as CFArray,
+    locations: [0, 0.55, 1])!
+  ctx.drawLinearGradient(
+    gradient, start: point(center.x, center.y - radius), end: point(center.x, center.y + radius),
+    options: [])
+}
+
+/// 空空的：卡片上一圈虚线框
+func emptyFrame(_ ctx: CGContext) {
+  ctx.setStrokeColor(cardLine)
+  ctx.setLineWidth(10)
+  ctx.setLineDash(phase: 0, lengths: [34, 26])
+  ctx.addPath(
+    CGPath(
+      roundedRect: CGRect(x: 252, y: 736, width: 520, height: 184), cornerWidth: 28,
+      cornerHeight: 28, transform: nil))
+  ctx.strokePath()
+  ctx.setLineDash(phase: 0, lengths: [])
+}
+
+/// 伸懒腰：眯成两道弯的眼睛
+func happyEyes(_ ctx: CGContext) {
+  ctx.setStrokeColor(cream)
+  ctx.setLineWidth(18)
+  ctx.setLineCap(.round)
+  for cx in eyeX {
+    ctx.move(to: point(cx - 40, 516))
+    ctx.addQuadCurve(to: point(cx + 40, 516), control: point(cx, 466))
+  }
+  ctx.strokePath()
+}
+
+/// 四角闪光（中心、放大倍数）
+func sparkle(_ ctx: CGContext, _ x: CGFloat, _ y: CGFloat, _ scale: CGFloat) {
+  ctx.saveGState()
+  ctx.translateBy(x: x, y: y)
+  ctx.scaleBy(x: scale, y: scale)
+  let star = CGMutablePath()
+  star.move(to: point(0, -40))
+  star.addCurve(to: point(40, 0), control1: point(4, -12), control2: point(12, -4))
+  star.addCurve(to: point(0, 40), control1: point(12, 4), control2: point(4, 12))
+  star.addCurve(to: point(-40, 0), control1: point(-4, 12), control2: point(-12, 4))
+  star.addCurve(to: point(0, -40), control1: point(-12, -4), control2: point(-4, -12))
+  ctx.setFillColor(cream)
+  ctx.addPath(star)
+  ctx.fillPath()
+  ctx.restoreGState()
+}
+
+/// 叠放顺序同 kitten()：圆底 → 耳朵和头 → 腮红 → 眼睛 → 鼻子嘴 → 卡片 → 爪子
+func illustration(_ pose: Pose, _ ctx: CGContext) {
+  illustrationBackdrop(ctx)
+  earsAndHead(ctx, inner: true)
+  blush(ctx)
+  if pose == .stretch {
+    happyEyes(ctx)
+  } else {
+    eyes(ctx)
+    glints(ctx)
+  }
+  noseAndMouth(ctx)
+  clipCard(ctx)
+  if pose == .empty { emptyFrame(ctx) } else { cardLines(ctx) }
+  pawShadows(ctx)
+  paws(ctx)
+  pawBeans(ctx)
+  if pose == .stretch {
+    sparkle(ctx, 206, 300, 1.1)
+    sparkle(ctx, 790, 300, 0.8)
+  }
+}
+
+/// 一页 PDF：媒体框 = 取景框（888 × 888 pt），翻成 y 向下、原点挪到取景框左上
+func illustrationPDF(_ pose: Pose) -> Data {
+  let data = NSMutableData()
+  var box = CGRect(origin: .zero, size: illustrationBox.size)
+  let ctx = CGContext(consumer: CGDataConsumer(data: data as CFMutableData)!, mediaBox: &box, nil)!
+  ctx.beginPDFPage(nil)
+  ctx.translateBy(x: 0, y: box.height)
+  ctx.scaleBy(x: 1, y: -1)
+  ctx.translateBy(x: -illustrationBox.minX, y: -illustrationBox.minY)
+  illustration(pose, ctx)
+  ctx.endPDFPage()
+  ctx.closePDF()
+  return data as Data
+}
+
 // MARK: 写文件
 
 func writePNG(_ image: CGImage, to url: URL) {
@@ -631,6 +744,30 @@ let flatIcon = CGImageSourceCreateImageAtIndex(
 for points in [16, 20] {
   writeImageSet("ColorIcon\(points)") { colorIcon(from: flatIcon, pixels: points * $0) }
 }
+// 设置里的插图：矢量 PDF，保留矢量（随便放多大都清楚）
+for pose in Pose.allCases {
+  let set = assets.appending(path: "\(pose.rawValue).imageset")
+  try! FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
+  // PDF 里带生成时刻和随机的文件编号（/ID）：除了这两样都一样就不重写（重跑时文件不变，不出无谓的改动）
+  let file = set.appending(path: "\(pose.rawValue).pdf")
+  let pdf = illustrationPDF(pose)
+  func undated(_ data: Data) -> String {
+    String(data: data, encoding: .isoLatin1)!.replacing(#/D:[0-9]{14}[^)]*/#, with: "")
+      .replacing(#//ID \[[^\]]*\]/#, with: "")
+  }
+  if let old = try? Data(contentsOf: file), undated(old) == undated(pdf) { continue }
+  try! pdf.write(to: file)
+  try! """
+  {
+    "images" : [
+      { "filename" : "\(pose.rawValue).pdf", "idiom" : "universal" }
+    ],
+    "info" : { "author" : "xcode", "version" : 1 },
+    "properties" : { "preserves-vector-representation" : true }
+  }
+
+  """.write(to: set.appending(path: "Contents.json"), atomically: true, encoding: .utf8)
+}
 // 分层图标：各层 PNG + icon.json（键排好序、缩进固定，重跑逐字节不变）
 let iconDoc = macos.appending(path: "KittyTools/Resources/AppIcon.icon")
 let iconAssets = iconDoc.appending(path: "Assets")
@@ -653,7 +790,7 @@ for scale in [1, 2] {
     ] as CFDictionary)
 }
 precondition(CGImageDestinationFinalize(dmg))
-print("已写入 AppIcon.icon（\(layers.count) 层）、AppIcon 10 张、ColorIcon16 / 20、StatusIcon、DMG 背景")
+print("已写入 AppIcon.icon（\(layers.count) 层）、AppIcon 10 张、ColorIcon16 / 20、StatusIcon、三张设置插图、DMG 背景")
 
 // 预览：大图原样，小图按像素放大 8 倍（不插值），菜单栏放在浅 / 深两条栏上
 if CommandLine.arguments.count > 1 {

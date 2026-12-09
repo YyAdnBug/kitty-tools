@@ -4,32 +4,25 @@ import Testing
 
 @testable import KittyTools
 
-/// 第 9 批：菜单栏图标可隐藏（M1）、可选彩色（M2）；第四轮体检 U12①：只有真的 ⌃点才弹菜单。不建真的 StatusItem（会往菜单栏里插一个图标），
-/// 只测偏好默认值、样式 → 图片、彩色图标的出图和启动器里的「退出」；不写用户的偏好
+/// 第 9 批：菜单栏图标可隐藏（M1）；2026-12-08 起只有彩色（单色剪影和「图标样式」那一行去掉了）；第四轮体检 U12①：只有真的 ⌃点
+/// 才弹菜单。不建真的 StatusItem（会往菜单栏里插一个图标），只测偏好默认值、彩色图标的出图和启动器里的「退出」；不写用户的偏好
 struct StatusItemTests {
-  /// 默认显示、单色（只读注册域）；没存过、认不得的样式都回落单色
-  @Test func prefsDefaultToVisibleTemplate() {
+  /// 默认显示（只读注册域）；单色 / 彩色的偏好不再注册（旧版本存下的值留在偏好里也没人读）
+  @Test func prefsDefaultToVisible() {
     Prefs.registerDefaults()
     let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
     #expect(registered[Prefs.statusItemVisible] as? Bool == true)
-    #expect(registered[Prefs.statusItemStyle] as? String == "template")
-    #expect(StatusItem.IconStyle(pref: nil) == .template)
-    #expect(StatusItem.IconStyle(pref: "rainbow") == .template)
-    #expect(StatusItem.IconStyle(pref: "color") == .color)
-    #expect(StatusItem.IconStyle.allCases.map(\.title) == ["单色", "彩色"])
+    #expect(registered["statusItemStyle"] == nil)
+    #expect(registered["homeIconStyle"] == nil)
   }
 
-  /// 单色是模板图（跟着菜单栏反色）；彩色不是模板、16 pt 正方形、@1x / @2x 两张；读屏名都是 Kitty Tools
-  @Test func styleImages() throws {
-    let template = try #require(StatusItem.IconStyle.template.image)
-    #expect(template.isTemplate && template.accessibilityDescription == "Kitty Tools")
-    let color = try #require(StatusItem.IconStyle.color.image)
+  /// 菜单栏上的图：不是模板（不跟着菜单栏反色）、16 pt 正方形、@1x / @2x 两张；读屏名是 Kitty Tools
+  @Test func colorImage() throws {
+    let color = StatusItem.colorIcon
     #expect(!color.isTemplate && color.accessibilityDescription == "Kitty Tools")
     #expect(color.size == NSSize(width: 16, height: 16))
     // 资源目录给的是 NSCGImageRep，同一倍率不止一张（实测 16、16、32、32）：看有哪几种像素宽
     #expect(Set(color.representations.map(\.pixelsWide)) == [16, 32])
-    // 只画一次
-    #expect(StatusItem.IconStyle.color.image === color)
   }
 
   /// 彩色小图（菜单栏 16 pt、设置侧栏「关于」那一行 20 pt）是平面 App 图标的主体：四角透明（画布留白没带进来），一圈边上
@@ -99,7 +92,7 @@ struct StatusItemTests {
   }
 
   /// 启动器内置动作最后是「退出 Kitty Tools」（菜单栏图标隐藏时只剩这里能退出），符号 power、通用家族灰
-  /// 「有新版本」的小圆点压在图标右上角、不出按钮：两种图标（22 × 16 剪影、16 × 16 彩色）、按钮翻不翻转都一样
+  /// 「有新版本」的小圆点压在图标右上角、不出按钮：宽一点的（22 × 16）和正方形（16 × 16，现在菜单栏上那张）、按钮翻不翻转都一样
   @Test func updateBadgeSitsOnIconCorner() {
     let bounds = NSRect(x: 0, y: 0, width: 24, height: 22)
     for icon in [NSSize(width: 22, height: 16), NSSize(width: 16, height: 16)] {
@@ -152,9 +145,9 @@ struct StatusItemTests {
     }
   }
 
-  /// 设置侧栏搜「菜单栏」「状态栏」「图标」「隐藏」「彩色」都能到通用页
+  /// 设置侧栏搜「菜单栏」「状态栏」「图标」「隐藏」都能到通用页（「彩色」「单色」2026-12-08 随「图标样式」那一行去掉了）
   @Test func sidebarSearchFindsMenuBarIcon() {
-    for word in ["菜单栏", "状态栏", "图标", "隐藏", "彩色"] {
+    for word in ["菜单栏", "状态栏", "图标", "隐藏"] {
       #expect(SettingsPage.general.matches(word), "\(word)")
     }
   }

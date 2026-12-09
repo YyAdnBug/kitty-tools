@@ -52,6 +52,9 @@ struct LauncherPanelView: View {
   /// 看脚本全文那一页的高度（不含搜索栏和底栏）
   static let reviewHeight: CGFloat = 320
 
+  /// 现在是哪一页：结果列表、脚本确认页、脚本输出页
+  private var pagePhase: Int { model.review != nil ? 1 : model.output != nil ? 2 : 0 }
+
   var body: some View {
     VStack(spacing: 0) {
       searchBar.frame(height: Self.searchHeight)
@@ -62,6 +65,7 @@ struct LauncherPanelView: View {
           .foregroundStyle(Color(nsColor: .systemRed))
           .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
           .padding(.horizontal, 16)
+          .transition(.opacity)
       }
       if let review = model.review {
         ScriptPageView(
@@ -101,6 +105,13 @@ struct LauncherPanelView: View {
       Spacer(minLength: 0)
       if !bare { bar }
     }
+    // 结果列表 ↔ 脚本的确认页 / 输出页：交叉淡变（2026-12-09 设置焕新 5b A2）；输出一行行冒出来时这个值不变，照旧瞬时
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: pagePhase)
+    // 「打不开 X」那一行出现时展开；每次搜索清掉它时照旧瞬时（打字是热路径，5b C7）
+    .animation(
+      model.error == nil ? nil : Style.Motion.settle.animation(reduced: reduceMotion),
+      value: model.error
+    )
     .overlay(alignment: .bottomTrailing) { actionMenu }
     .onChange(of: Self.height(for: model, rows: rows, update: hasUpdate), initial: true) {
       _, height in
@@ -586,6 +597,8 @@ private struct ScriptPageView: View {
   @State private var position = ScrollPosition(edge: .top)
   @State private var geometry: ScrollGeometry?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// 面板收起、被挡住时计时不走（脚本照样跑；2026-12-09 设置焕新 5b E6）
+  @State private var visible = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -593,10 +606,11 @@ private struct ScriptPageView: View {
         Text(title).font(.system(size: 14, weight: .medium)).lineLimit(1)
         Group {
           if let since {
-            // 一秒换一次的普通文字（不做数字滚动的过渡，开销很小）
-            TimelineView(.periodic(from: since, by: 1)) { context in
+            // 一秒换一次的普通文字（不做数字滚动的过渡，开销很小）；面板收起、被挡住时停
+            TimelineView(.animation(minimumInterval: 1, paused: !visible)) { context in
               Text(subtitle + " " + Self.elapsed(context.date.timeIntervalSince(since)))
             }
+            .background(WindowVisibility(visible: $visible))
           } else {
             Text(subtitle)
           }
@@ -665,7 +679,7 @@ private struct ScriptPageView: View {
     let delta = (abs(step) == 1 ? 48 : page) * (step < 0 ? -1 : 1)
     let bottom = max(geometry.contentSize.height - geometry.containerSize.height, 0)
     let target = min(max(geometry.contentOffset.y + delta, 0), bottom)
-    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { position.scrollTo(y: target) }
+    withAnimation(reduceMotion ? nil : Style.Curve.scroll) { position.scrollTo(y: target) }
   }
 }
 
@@ -780,7 +794,7 @@ private struct LauncherRow: View {
       in: .rect(cornerRadius: Style.Radius.card, style: .continuous)
     )
     .background {
-      HoverTracker { inside in withAnimation(.easeOut(duration: 0.10)) { hovered = inside } }
+      HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
     }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -837,7 +851,7 @@ private struct LauncherRow: View {
     }
     .animation(
       reduceMotion
-        ? .easeOut(duration: 0.12) : .easeOut(duration: 0.12).delay(Double(max(number, 0)) * 0.015),
+        ? Style.Curve.fadeIn : Style.Curve.fadeIn.delay(Double(max(number, 0)) * 0.015),
       value: showsShortcut)
   }
 }

@@ -91,8 +91,6 @@ final class NoteFloat: NSObject, NSWindowDelegate {
   private static let shadowMargin: CGFloat = 40
   /// 落下时夹进可见区、不靠拖浮出来时滑过去用多久（窗口的帧动画只认贝塞尔：settle 0.24 / glide 0.26 的近似，
   /// 同 OverlayPanel.move）
-  private static let settleDuration = 0.24
-  private static let glideDuration = 0.26
 
   let model: NoteFloatModel
   /// 没有浮着的是 nil
@@ -358,7 +356,7 @@ final class NoteFloat: NSObject, NSWindowDelegate {
       context.timingFunction = CAMediaTimingFunction(name: .easeOut)
       panel.animator().alphaValue = 1
     }
-    setFrame(arrival.frame, duration: Self.glideDuration)
+    setFrame(arrival.frame, motion: .glide)
   }
 
   @objc private func refreshShadow() { panel?.invalidateShadow() }
@@ -382,7 +380,7 @@ final class NoteFloat: NSObject, NSWindowDelegate {
   /// 夹进可见区（pointer：松手的地方，落在哪块屏按它算）。要挪才做动画；本来就在里面的一步到位
   private func settle(at pointer: CGPoint?) {
     let target = NoteFloatLayout.settled(rest, pointer: pointer, in: screens())
-    setFrame(target, duration: target == rest ? 0 : Self.settleDuration)
+    setFrame(target, motion: target == rest ? nil : .settle)
   }
 
   private func makePanel(frame: CGRect) -> NoteFloatPanel {
@@ -512,17 +510,14 @@ final class NoteFloat: NSObject, NSWindowDelegate {
       frame: rest, display: NoteFloatLayout.display(of: rest, pointer: pointer, in: screens()))
   }
 
-  /// 把面板摆到 frame，并记成它该在的位置。不做动画（duration 0）也走零时长的 animator：直接 setFrame 盖不掉正在跑的
+  /// 把面板摆到 frame，并记成它该在的位置。不做动画（motion 为 nil）也走零时长的 animator：直接 setFrame 盖不掉正在跑的
   /// 帧动画，动画结束会把旧目标写回来（同 OverlayPanel.setContentHeight）
-  private func setFrame(_ frame: CGRect, duration: Double = 0) {
+  private func setFrame(_ frame: CGRect, motion: Style.Motion? = nil) {
     rest = frame
     guard let panel else { return }
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = isAnimated ? duration : 0
-      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.9, 0.3, 1)
-      panel.animator().setFrame(frame, display: true)
-    } completionHandler: { [weak panel] in
-      MainActor.assumeIsolated { panel?.invalidateShadow() }
+    // 真弹簧（2026-12-09 设置焕新 B4，原来是贝塞尔近似）：中途换目标接着速度
+    panel.animateFrame(frame, with: isAnimated ? motion?.curve : nil) { [weak panel] in
+      panel?.invalidateShadow()
     }
   }
 

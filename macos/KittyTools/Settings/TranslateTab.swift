@@ -37,6 +37,7 @@ struct TranslateTab: View {
   @AppStorage(Prefs.translateHistoryEnabled) private var historyEnabled = true
   @AppStorage(Prefs.translateHistoryLimit) private var historyLimit = 5000
   @AppStorage(Prefs.translatePanelPosition) private var panelPosition = "top"
+  @State private var previewFocus = PreviewFocus()
   /// 推进的详情页在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
   /// 列表里用键盘选中的服务（「−」和 ⌫ 删它；鼠标单击直接推进，不留选中）
@@ -52,17 +53,21 @@ struct TranslateTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .translate)
+        PreviewStage(still: .translatePopup).pinned().gatedPreview(by: .translate)
         form
       }
       .navigationTitle(SettingsPage.translate.title)
       .navigationDestination(for: String.self) { id in
-        switch SettingsSubpage(route: id) {
-        case .translateLookup?: lookupPage
-        case .translateHistory?: historyPage
-        default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
-        }
+        Group {
+          switch SettingsSubpage(route: id) {
+          case .translateLookup?: lookupPage
+          case .translateHistory?: historyPage
+          default: TranslateServiceDetail(store: services, id: id, focusesKey: id == justAdded)
+          }
+        }.pushesIn()
       }
       .advancedSheet(.translate, inline: drawsAdvanced) { advanced }
+      .environment(previewFocus)
     }
     .onChange(of: navigation.path) { keysRevision += 1 }
     .confirmationDialog(
@@ -91,7 +96,6 @@ struct TranslateTab: View {
   private var form: some View {
     Form {
       Section {
-        FeatureToggle(feature: .translate, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .translate).gated(by: .translate)
       }
@@ -145,22 +149,17 @@ struct TranslateTab: View {
               .toggleStyle(.switch)
           }
           .settingsAnchor(.translateAutoCopy)
-          SettingRow(
+          PanelPositionRow(
             title: "浮窗位置",
-            info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。"
-          ) {
-            Picker("浮窗位置", selection: $panelPosition) {
-              Text("屏幕上方").tag("top")
-              Text("跟随鼠标").tag("mouse")
-              Text("上次位置").tag("last")
-            }
-            .pickerStyle(.segmented)
-          }
+            info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。",
+            position: $panelPosition
+          )
+          .previews(.translatePopup)
           .settingsAnchor(.translatePanelPosition)
         }
         Section {
           SettingsPushRow(
-            title: SettingsSubpage.translateLookup.title,
+            subpage: .translateLookup,
             isNew: SettingsItem.subpageIsNew(.translateLookup, fresh: navigation.fresh),
             value: Self.lookupValue(dictionary: systemDictionary, voice: wordVoice.wrappedValue)
           ) {
@@ -172,7 +171,7 @@ struct TranslateTab: View {
       // 翻译历史管的是已有的数据（保留条数、导出、清空）：功能关着也能进去
       Section {
         SettingsPushRow(
-          title: SettingsSubpage.translateHistory.title,
+          subpage: .translateHistory,
           isNew: SettingsItem.subpageIsNew(.translateHistory, fresh: navigation.fresh),
           value: Self.historyValue(enabled: historyEnabled, limit: historyLimit)
         ) {
@@ -338,7 +337,7 @@ struct TranslateTab: View {
       // 只是预览：上面的按钮（复制、重试、收起）不接点击
       .allowsHitTesting(false)
       .accessibilityHidden(true)
-      .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: fontScale)
+      .animation(reduceMotion ? nil : Style.Curve.follow, value: fontScale)
     }
     .gated(by: .translate)
     Section {

@@ -533,10 +533,15 @@ import SwiftUI
 
   /// 展开成卡片、开那一张的弹簧（2026-11-14 照 Alcove 的逐帧实录：约 250 ms 到顶、冲过头约 6.5% 再落回）。弹性 0.39
   /// 是逐帧量着定的：内容量好尺寸后形体的目标会变一次，实际的过冲比按参数算的小——0.35 实测约 4%、0.45 约 10%
-  /// （还会回落过头）。只给岛的「大面」用：提示那一行、耳朵出现照旧是 Style.Motion.island（0.42 / 0.22，过冲约 2%）——
+  /// （还会回落过头）。只给岛的「大面」用：提示那一行、耳朵出现是 Island.grow（0.42 / 0.12，12-09 前是 0.22、过冲约 2%）——
   /// 一行小东西弹这么大显得晃，Alcove 的提示、一瞥也不过冲。减弱动态效果时同别的曲线退成 0.2 s
   static var bloom: Animation? {
-    Style.reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.38, bounce: 0.39)
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandBloom
+  }
+  /// 长开（提示那一行、耳朵、一瞥）：island 的时长、回弹 0.12（2026-12-09 设置焕新 B3：悬停、快捷键叫出来的没有手势的
+  /// 动量，0.22 显得晃；飞行卡片落地照旧 Style.Motion.island）。减弱动态效果时同别的曲线退成 0.2 s
+  static var grow: Animation? {
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandGrow
   }
   /// 长成大面之前先微微缩一下的那一拍（Alcove 的实录：展开前约 85 ms），这段时间里画展开前的形体每侧缩
   /// anticipationDip.width、往上缩 anticipationDip.height（easeIn），之后才走 bloom。只在 IslandView 的画面上做。
@@ -704,7 +709,7 @@ import SwiftUI
 
   /// 岛的宽度跟着内容变时用的曲线
   static var resize: Animation {
-    Style.reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.32, bounce: 0.15)
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandResize
   }
 
   /// 进行中的岛改详情（更新包下载、转 GIF、压缩的百分比；fraction 是同一个进度，细进度条跟着走）：内容不重新出场、不播报
@@ -1112,7 +1117,7 @@ import SwiftUI
     // 指针刚停到耳朵上：别让「停一下自动展开」抢在前面把卡片开出来（这次按键就没有提示了）
     hoverExpand?.cancel()
     hoverExpand = nil
-    withAnimation(.easeIn(duration: 0.12)) { pinched = true }
+    withAnimation(Style.Curve.islandQuick) { pinched = true }
     pinch = Task { [weak self] in
       try? await Task.sleep(for: Self.pinchTime)
       guard !Task.isCancelled, let self, let latest = self.pendingLevel else { return }
@@ -1214,7 +1219,7 @@ import SwiftUI
     // 的 appear 退场）。原来是两拍：内容 0.12 s 淡出、等 0.2 s 形体才缩（用户 2026-10-26 试过同时走觉得没两拍好看，
     // 那次内容是纯淡出；这次是模糊退场，用户看了实录后定的）。形体只晚两帧：让内容先开始糊
     // 决定画哪一种内容的那几样和 content 在同一个事务里清（见 apply 的说明：先清它们会闪出一条普通样式的行）
-    withAnimation(.easeIn(duration: 0.12)) {
+    withAnimation(Style.Curve.islandQuick) {
       content = nil
       isBoardOpen = false
       actions = []
@@ -1332,7 +1337,7 @@ import SwiftUI
     // 不坐的时候不在这儿清（清它也得不带动画，会连累同一拍里别的变化）：settle 里和内容一起清
     if sits, !seated { Self.withoutAnimation { seated = true } }
     // 先让形体从刘海 / 小胶囊长开，内容由自己的过渡晚 60 ms 出场
-    withAnimation(Style.Motion.island.animation()) {
+    withAnimation(Self.grow) {
       settle()
       isOpen = true
       content = next

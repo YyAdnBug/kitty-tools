@@ -432,7 +432,7 @@ struct IslandLevelsPage: View {
           title: "按音量键、亮度键时显示在刘海上", subtitle: "换掉系统自己的音量、亮度提示",
           info: "按着 ⌥ 时照旧打开系统设置。只接音量 +、音量 −、静音、亮度 +、亮度 − 这五个键；锁屏时、接着调不了音量的输出设备或者外接显示器时，照旧是系统自己的提示。"
         ) {
-          Toggle("按音量键、亮度键时显示在刘海上", isOn: $keyLevels)
+          Toggle("按音量键、亮度键时显示在刘海上", isOn: $keyLevels.revealsRows)
             .toggleStyle(.switch)
         }
         .previews(.levels)
@@ -493,7 +493,7 @@ struct IslandFocusPage: View {
           info:
             "刘海两边显示模式的图标和名字；勿扰、睡眠、工作和自己建的模式都认。读的是系统日志里专注模式的切换记录，不要授权；开着时常驻一个约 4 MB 的小进程，这里和提醒都用不着时退出。"
         ) {
-          Toggle("在刘海上显示专注模式", isOn: $focus)
+          Toggle("在刘海上显示专注模式", isOn: $focus.revealsRows)
             .toggleStyle(.switch)
         }
         .settingsAnchor(.islandFocus)

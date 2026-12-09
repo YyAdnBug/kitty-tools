@@ -434,7 +434,7 @@ final class EditorToolbar: PopView {
     let pulse = CABasicAnimation(keyPath: "opacity")
     pulse.fromValue = 0.55
     pulse.toValue = 0.22
-    pulse.duration = 0.7
+    pulse.duration = Style.Beat.pulse
     pulse.autoreverses = true
     pulse.repeatCount = .infinity
     pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -522,7 +522,7 @@ final class EditorToolbar: PopView {
       let shrink = CABasicAnimation(keyPath: "transform.scale")
       shrink.fromValue = reduced ? 0.6 : fromScale
       for animation in [fade, shrink] {
-        animation.duration = 0.12
+        animation.duration = Style.Beat.quick
         animation.timingFunction = CAMediaTimingFunction(name: .easeIn)
       }
       toolHighlight.add(fade, forKey: "fade")
@@ -557,8 +557,10 @@ final class EditorToolbar: PopView {
         toolHighlight.removeAnimation(forKey: "scale")
       }
     } else if let slide = Style.Motion.glide.caAnimation(keyPath: "position") as? CABasicAnimation {
-      slide.fromValue = NSValue(point: from)
-      toolHighlight.add(slide, forKey: "slide")
+      // 连着点几个工具：接上还在滑的那一段的速度（设置焕新 B4）
+      toolHighlight.addSpring(
+        slide, forKey: "slide", from: NSValue(point: from),
+        to: NSValue(point: toolHighlight.position))
     }
   }
 
@@ -1168,8 +1170,13 @@ final class StyleBar: HUDBar {
       guard let slide = Style.Motion.settle.caAnimation(keyPath: key) as? CABasicAnimation else {
         continue
       }
-      slide.fromValue = from
-      owner.add(slide, forKey: "settle.\(key)")
+      // 上一段还没滑完又换工具：位置、大小接上速度（设置焕新 B4）；阴影的路径拿不到速度，照旧从现在的样子起步
+      if let from, let to = owner.value(forKeyPath: key) {
+        owner.addSpring(slide, forKey: "settle.\(key)", from: from, to: to)
+      } else {
+        slide.fromValue = from
+        owner.add(slide, forKey: "settle.\(key)")
+      }
     }
   }
 
@@ -1552,7 +1559,7 @@ class BarButton: NSButton {
     hovering = on
     let fade = CABasicAnimation(keyPath: "backgroundColor")
     fade.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
-    fade.duration = 0.10
+    fade.duration = Style.Beat.hover
     layer.backgroundColor = (on ? Style.HUD.hoverFill : .clear).cgColor
     layer.add(fade, forKey: "hover")
   }
@@ -1570,7 +1577,7 @@ class BarButton: NSButton {
     let animation = CABasicAnimation(keyPath: "transform")
     animation.fromValue = NSValue(caTransform3D: layer.presentation()?.transform ?? layer.transform)
     animation.toValue = NSValue(caTransform3D: target)
-    animation.duration = 0.12
+    animation.duration = Style.Beat.quick
     animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
     animation.fillMode = .forwards
     animation.isRemovedOnCompletion = false

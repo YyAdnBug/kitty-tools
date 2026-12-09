@@ -56,6 +56,8 @@ struct NotesWall<Header: View, Empty: View, Footer: View>: View {
       }
       footer
     }
+    // 删掉最后一条、换到空的范围：墙 ↔ 空的样子交叉淡变（5b C9）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notes.isEmpty)
     .overlay { editorLayer }
     .onChange(of: model.expanded) { old, new in expandedChanged(from: old, to: new) }
     // 编辑卡开着的那条在别处被删了 / 归档了 / 放回了（屏幕边缘那叠、浮动便签里）：它不再是这个视图里选中的那条，收回
@@ -149,7 +151,7 @@ struct NotesWall<Header: View, Empty: View, Footer: View>: View {
       .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
       .animation(
         reduceMotion
-          ? .easeInOut(duration: 0.2)
+          ? Style.Curve.reduced
           : (model.expanded != nil ? Style.Motion.glide : Style.Motion.settle).animation(),
         value: model.expanded)
     }
@@ -426,7 +428,10 @@ private struct WallBoard: View, Equatable {
             lever: NoteWall.lever(grabY: grab.height, height: frame.height))
         }
         guard let current = drag, current.id == id else { return }
-        drag?.point = value.location
+        // 跟手（track）：松手那条 glide 接上拖动的速度（设置焕新 B4）
+        withAnimation(Style.Motion.track.animation(reduced: reduceMotion)) {
+          drag?.point = value.location
+        }
         lean(velocity: value.velocity.width)
         // 落点只看拖动开始时那份排法（让位之前的）：只取决于指针在哪，不会在两个位置之间来回跳
         let to = NoteWall.dropTarget(
@@ -489,7 +494,7 @@ private struct OpenFade: ViewModifier {
     content
       .opacity(isOpen ? 0 : 1)
       .animation(
-        reduceMotion ? .easeInOut(duration: 0.2) : Style.Motion.settle.animation(), value: isOpen)
+        reduceMotion ? Style.Curve.reduced : Style.Motion.settle.animation(), value: isOpen)
   }
 }
 
