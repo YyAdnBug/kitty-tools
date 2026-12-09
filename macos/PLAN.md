@@ -3361,6 +3361,9 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   没做：缩短 ⌘C 的 500 ms 上限（没有慢 App 的实测）、先露出不当 key 的浮窗再取词（碰 mac-overlay-panel §6 红线，而且那半秒里打的字会落到前台 App）。
 - `19c17aa2` 划词、输入翻译从快捷键来时，按下（Carbon 事件自己的时刻）到露出超过 150 ms 记一条 `Log.hotkeys`，分按下到回调、取词、回调到露出，只有毫秒数。
   报告人补信息时请他贴这几行：系统把按键交给 App 之前就慢（App 被挂起、主线程忙）这一段本机量不到。
+同日用户录屏另报：⌥T 连按时浮窗一出来卡片先是红字「已中断，点重试重新翻译」再淡成骨架。原因是收起时 `cancel()` 把没出完的卡标成中断、
+收着的窗口里画成了红字，再打开时换回等待带着 0.18 s 交叉淡变。`a9426e4b`：浮窗收着时的变化不带动画（`TranslatePanelView` 的 `.transaction`），
+`OverlayPanel.present` 露出前先排一遍；单测 `TranslatePanelReopenTests`（修前第一帧 378 个红色像素，修后 0）。
 手测在 `HANDTEST.md`「快捷键叫出翻译浮窗（issue #81）」。更新日志等发版时写。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
