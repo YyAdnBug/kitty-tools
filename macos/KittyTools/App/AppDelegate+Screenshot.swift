@@ -134,7 +134,7 @@ extension AppDelegate {
     let capture = capture.window == nil ? capture : await WindowShot.dress(capture)
     // 先出图、历史在后面并行记（第三轮体检 R6：原来先等历史写完盘才拷贝 / 存储 / 钉图）；
     // 拷贝 / 存储编好的那份 PNG 历史直接拿去当原图，不再编一遍
-    let record = { [self] (png: Data) in remember(capture, png: png) }
+    let record = { [self] (png: Data, id: UUID) in remember(capture, png: png, id: id) }
     switch capture.action {
     case .copy:
       await output(
@@ -163,34 +163,39 @@ extension AppDelegate {
 
   /// 拷贝 / 存储 / 另存为：框选和长截图共用（第五轮体检 H1，原来两边各写一遍）。先出图、历史在后面并行记（R6）：
   /// record 拿编好的那份 PNG 记进历史（框选是 remember、长截图是 rememberScroll），交回历史那一条的任务。
+  /// 历史那一条的编号先在这里定好（晾衣绳 2026-12-09）：飞到绳子上那一刻历史可能还没记好，绳子先拿这个编号挂上占位图。
   /// window：透明圆角带阴影的窗口截图（N1，角落的缩略图钉图时不套框）；early：拷贝时已经取好的号和承诺的文件（N1 deliver）
   private func output(
     _ kind: ShotOutput, _ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false,
     early: (ticket: Int, offer: ScreenshotOutput.FileOffer?)? = nil,
-    record: (Data) -> Task<UUID?, Never>
+    record: (Data, UUID) -> Task<UUID?, Never>
   ) async {
+    let id = UUID()
     switch kind {
     case .copy:
       // 拷成文件时先占好剪贴板，再飞卡片、编码（按 ⌘C 的那一刻就得写好，见 offerShotFile）
       let ticket = early?.ticket ?? nextCopy()
       let offer = early.map { $0.offer } ?? offerShotFile(.image(image, scale: scale))
-      let land = captured(image, scale: scale, frame: frame, window: window)
-      guard let png = await encodePNG(image, scale: scale) else { return }
-      let remembered = record(png)
+      let land = captured(image, scale: scale, frame: frame, window: window, id: id)
+      guard let png = await encodePNG(image, scale: scale) else { return clothesline.abandon(id) }
+      let remembered = record(png, id)
       await copyPNG(png, offer: offer, ticket: ticket)
       land(.copied, png, remembered)
     case .save:
-      let land = captured(image, scale: scale, frame: frame, window: window)
-      guard let png = await encodePNG(image, scale: scale) else { return }
-      let remembered = record(png)
+      let land = captured(image, scale: scale, frame: frame, window: window, id: id)
+      guard let png = await encodePNG(image, scale: scale) else { return clothesline.abandon(id) }
+      let remembered = record(png, id)
       if let saved = await savePNG(png, asking: false) {
         land(.saved(saved), png, remembered)
         markSaved(remembered, at: saved)
+      } else {
+        // 存不成（另有提示）：飞到绳子上的那张不挂（同角落：失败时不留缩略图）
+        clothesline.abandon(id)
       }
     case .saveAs:
       FlyCard.playShutter()
       guard let png = await encodePNG(image, scale: scale) else { return }
-      let remembered = record(png)
+      let remembered = record(png, id)
       if let saved = await saveImageAs(image, png: png) {
         markSaved(remembered, at: saved)
       }
@@ -236,7 +241,9 @@ extension AppDelegate {
   /// 拼好的长图出成什么（E3：在「正在截图」的标记外面做）。同截图：先出图、历史在后面并行记，拷贝 / 存储编好的那份
   /// 历史直接用（R6，长图编一遍要好几百毫秒）
   private func deliver(_ result: ScrollCapture.Result, region: CGRect) async {
-    let record = { [self] (png: Data) in rememberScroll(result, png: png, region: region) }
+    let record = { [self] (png: Data, id: UUID) in
+      rememberScroll(result, png: png, region: region, id: id)
+    }
     switch result.action {
     case .copy:
       await output(.copy, result.image, scale: result.scale, frame: region, record: record)
@@ -253,13 +260,13 @@ extension AppDelegate {
 
   /// 长截图进历史（拼好的那张没有标注；标注窗口里改完了再回写）。同 remember：并行记、png 现成的就直接用
   private func rememberScroll(
-    _ result: ScrollCapture.Result, png: Data? = nil, region: CGRect
+    _ result: ScrollCapture.Result, png: Data? = nil, region: CGRect, id: UUID = UUID()
   ) -> Task<UUID?, Never> {
     let source = frontmostAppName()
     return Task {
       await shotHistory.record(
         result.image, png: png, composed: result.image, scale: result.scale, kind: .scroll,
-        source: source, frame: region)
+        source: source, frame: region, id: id)
     }
   }
 
@@ -268,7 +275,7 @@ extension AppDelegate {
   /// 编号是 nil = 没记（历史关着、写盘失败）。png 是拷贝 / 存储已经编好的那份：没画标注时原图就是它，直接共用
   /// （历史也按 72 × 倍率的 DPI 编，两份一模一样）；缩略图照成品图（capture.image）缩，不再合成一遍
   @discardableResult private func remember(
-    _ capture: RegionSelector.Capture, png: Data? = nil, pinned: Bool = false
+    _ capture: RegionSelector.Capture, png: Data? = nil, pinned: Bool = false, id: UUID = UUID()
   ) -> Task<UUID?, Never> {
     let original = capture.original ?? capture.image
     let shared = original === capture.image ? png : nil
@@ -277,7 +284,7 @@ extension AppDelegate {
       await shotHistory.record(
         original, png: shared, composed: capture.image, scale: capture.scale, kind: .shot,
         annotations: capture.annotations, source: source, pinned: pinned, frame: capture.frame,
-        window: capture.isWindow)
+        window: capture.isWindow, id: id)
     }
   }
 
@@ -640,7 +647,9 @@ extension AppDelegate {
   /// PNG 和记历史的那个任务，角标弹完后交给常驻缩略图（ShotShelf：拷贝、存储、拖出都用这份 PNG，不留整张解码的图）
   /// 或者挂到晾衣绳上（要历史的编号，记好了才挂，pegger）；减弱动态效果时不飞，land 时缩略图直接在角落淡入。
   /// 失败不调（另有提示）
-  private func captured(_ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false)
+  private func captured(
+    _ image: CGImage, scale: CGFloat, frame: CGRect, window: Bool = false, id: UUID
+  )
     -> (
       FlyCard.Badge, Data, Task<UUID?, Never>
     ) -> Void
@@ -668,13 +677,22 @@ extension AppDelegate {
     // 卡片落地弹完角标停 0.9 s 自己滑走（不给 linger）；减弱动态效果时只有岛
     let keeps = landing.placement != .none
     guard Style.reduceMotion else {
-      let flight = FlyCard.fly(image, from: frame, to: landing.slot, linger: keeps ? linger : nil)
+      // 挂到晾衣绳上：沿弹道飞到绳子上、落到那一刻交给绳子（先挂这个编号的占位图），历史记好了再换成历史里那条
+      let toss =
+        landing.placement == .clothesline
+        ? landing.screen.map {
+          clothesline.expect(id, pixels: pixels, on: $0)
+        } : nil
+      let flight = FlyCard.fly(
+        image, from: frame, to: landing.slot, linger: keeps && toss == nil ? linger : nil,
+        toss: toss)
       flight.onShow = { [weak self] in self?.statusItem?.pop() }
       return { [weak self] badge, data, remembered in
         png = data
         history = remembered
         if let self { peg = pegger(remembered, on: landing.screen) }
         flight.land(badge)
+        if toss != nil { peg() }
       }
     }
     return { [weak self] badge, data, remembered in

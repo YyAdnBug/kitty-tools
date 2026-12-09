@@ -3,16 +3,19 @@
 // 手边常备一排——它和右下角的常驻缩略图二选一（设置 › 截图「截完图放哪」，拍板 B1）。
 // 挂的就是截图历史里的那几条（拍板 B2：挂着的在这里记一笔，取下只是把这一笔去掉，历史不动；历史里删掉的跟着取下，forget），
 // 不另存一份数据，也不跨重启（B3：退出即清）。最多 8 张、屏幕窄时按宽度减，超了最旧的自动取下（还在历史里）。
-// 什么时候出来（C1 D3）：鼠标停在菜单栏那一条上 0.3 秒滑下来，离开 0.4 秒收起；只在鼠标所在的那块屏上，换屏跟过去；
-// 另有一个可设的全局快捷键（HotKeyAction.clothesline，默认不占键）。收不收按鼠标位置算，不用追踪区的进出
-// （面板改尺寸会重建追踪区、淡出时进来的事件会丢，同程序坞预览 mac-dock-preview §5）。
+// 什么时候出来（C1 D3）：鼠标停在菜单栏那一条上 0.3 秒，绳子受重力从菜单栏后面掉下来，离开 0.4 秒整块滑回去；
+// 只在鼠标所在的那块屏上，换屏跟过去；另有一个可设的全局快捷键（HotKeyAction.clothesline，默认不占键）。收不收按鼠标位置算，
+// 不用追踪区的进出（面板改尺寸会重建追踪区、淡出时进来的事件会丢，同程序坞预览 mac-dock-preview §5）。
+// 动作（2026-12-09 重做，拍板页 https://claude.ai/artifact/3XbxGtxoRiK412iwTMkm5U）：绳子是静止的弧线，动全在几根弹簧上
+// （ClotheslineMotion）；截图飞过来沿弹道正好落在卡片静止的位置（FlyCard.Toss），落到那一帧带着速度交给这里（catchCard），
+// 历史还没记好就先挂这个编号的占位图（编号在截图那一刻就定好了，ShotHistory.record 的 id）。
 // 面板和常驻缩略图同是 HoverKeyPanel（第五轮体检 A3）：无边框、不激活本 App、状态栏层级（截图的冻结帧和录屏的白名单按
 // 层级都不收它）、所有桌面上都在；指针在一张卡片上停够、最近没在别处打字时临时当 key 接 ⌘C 拷贝、⌘S 存储、Esc 收起
 // 绳子，移开就还键盘。
 // **不加 fullScreenAuxiliary**，所以别的 App 全屏占着那块屏时它不出来（拍板 D3，同便签屏幕边缘的药丸）。整块透明、
-// 没有毛玻璃底：透明的地方系统自己点穿，只有卡片接鼠标。收起前先还键盘，所以收起直接淡掉窗口自己的透明度（OverlayPanel
+// 没有毛玻璃底：透明的地方系统自己点穿，只有卡片接鼠标。收起前先还键盘，所以收起直接把内容滑走、再藏窗口（OverlayPanel
 // 要替身是因为淡出时它还当着 key）。
-// 内容在 ClotheslineView.swift，几何和时机在 ClotheslineLayout.swift（纯函数）。
+// 内容在 ClotheslineView.swift，几何和时机在 ClotheslineLayout.swift（纯函数），弹簧在 ClotheslineMotion.swift（纯值）。
 
 import AppKit
 import SwiftUI
@@ -27,10 +30,14 @@ import SwiftUI
   var hovered: UUID? { didSet { if hovered != oldValue { onHover(hovered) } } }
   /// 停到一张上 / 离开（Clothesline 接：拿键盘、还键盘，A3）
   @ObservationIgnored var onHover: (UUID?) -> Void = { _ in }
-  /// 这一帧每张卡挂在哪、歪多少（物理在跑时每帧换一份；减弱动态效果时就是 plan 里静止的样子）
+  /// 这一帧每张卡挂在哪、歪多少（动起来时每帧换一份；减弱动态效果时就是 plan 里静止的样子）
   var hangs: [Hang] = []
-  /// 两段绳子这一帧的质点（画线用）
+  /// 两段绳子这一帧的点（画线用）
   var ropes: [[CGPoint]] = []
+  /// 刚飞到绳子上、历史还没记好的那几张：先画飞过来的那张图（占位），历史记好、缩略图读进缓存了再换（2026-12-09）
+  private(set) var provided: [UUID: Placeholder] = [:]
+  /// 飞过来那张的角标（复制 / 保存成功了才弹，FlyCard.Landing）：交给绳子上的这张卡弹，弹完一会儿收掉
+  private(set) var badges: [UUID: FlyCard.Landing] = [:]
 
   /// 挂着的一张：面板内的框 + 绕挂点转的角度（弧度）
   struct Hang: Identifiable, Equatable {
@@ -38,6 +45,14 @@ import SwiftUI
     var rect: CGRect
     var angle: Double
   }
+
+  /// 占位：飞过来的那张图（落地尺寸的缩略图）、原图的像素尺寸（排法要它）、是哪一种（不是截图的画角标）
+  struct Placeholder {
+    let image: NSImage
+    let pixels: CGSize
+    let kind: ShotHistory.Kind
+  }
+
   /// 改完标注、缩略图重做好了要重画（ShotThumbnails 不是 @Observable，视图读它来建立依赖）
   private(set) var redraws = 0
   /// 卡片上的动作（Clothesline 接）
@@ -84,7 +99,17 @@ import SwiftUI
     return pegged.compactMap(history.item)
   }
 
-  var isEmpty: Bool { items.isEmpty }
+  /// 挂着、排得上的那几张和它们原图的像素尺寸：历史里的，加上刚接住、历史还没记好的占位
+  var hangable: [(id: UUID, pixels: CGSize)] {
+    pegged.compactMap { id in size(of: id).map { (id, $0) } }
+  }
+
+  /// 一张的原图像素尺寸：历史里的，或者占位那张
+  func size(of id: UUID) -> CGSize? {
+    history?.item(id)?.pixelSize ?? provided[id]?.pixels
+  }
+
+  var isEmpty: Bool { hangable.isEmpty }
 
   /// 拖的那一下要的文件（ShotHistory.dragFileNow，挂上来时就备好了）。还没有（刚改完标注、改了存成的格式，产品体检 C6）
   /// 就现在去做一份、同一张只做一次，做好了接着拖就有了
@@ -101,14 +126,53 @@ import SwiftUI
 
   /// 正在做拖出文件的那几张
   @ObservationIgnored private var preparing: Set<UUID> = []
+  /// 角标已经弹过的那几张
+  @ObservationIgnored private var badgesShown: Set<UUID> = []
 
   /// 挂着的这一条（每帧每张卡都要找：按编号，不在整个历史里线性找，P2）
   func item(_ id: UUID) -> ShotHistory.Item? {
     pegged.contains(id) ? history?.item(id) : nil
   }
 
-  /// 换一批（Clothesline 算好容量之后给）
-  func setPegged(_ ids: [UUID]) { pegged = ids }
+  /// 换一批（Clothesline 算好容量之后给）；拿下去的那几张的占位和角标一起清掉
+  func setPegged(_ ids: [UUID]) {
+    pegged = ids
+    let kept = Set(ids)
+    if provided.keys.contains(where: { !kept.contains($0) }) {
+      provided = provided.filter { kept.contains($0.key) }
+    }
+    if badges.keys.contains(where: { !kept.contains($0) }) {
+      badges = badges.filter { kept.contains($0.key) }
+    }
+    badgesShown.formIntersection(kept)
+  }
+
+  /// 先挂占位（历史还没记好）
+  func provide(_ id: UUID, image: CGImage, pixels: CGSize, kind: ShotHistory.Kind) {
+    provided[id] = Placeholder(
+      image: NSImage(cgImage: image, size: .zero), pixels: pixels, kind: kind)
+  }
+
+  /// 历史记好了、缩略图读进缓存了：不用占位了
+  func confirm(_ id: UUID) {
+    provided[id] = nil
+  }
+
+  /// 这张卡带着飞过来那张的角标
+  func attach(_ landing: FlyCard.Landing, to id: UUID) {
+    badges[id] = landing
+  }
+
+  /// 角标弹出来了（视图告诉的）：菜单栏图标跟着弹一下，停一会儿收掉。占位换成正式那张时视图会再说一次，只认第一次
+  func badgeShown(_ id: UUID) {
+    guard badgesShown.insert(id).inserted else { return }
+    badges[id]?.onShow?()
+    Task { [weak self] in
+      try? await Task.sleep(for: ClotheslineLayout.badgeHold)
+      guard let self else { return }
+      withAnimation(.easeOut(duration: Style.fadeIn)) { self.badges[id] = nil }
+    }
+  }
 }
 
 /// NSObject：display link 要一个 @objc 的靶子（同钉图的 popIn、OverlayPanel 的挤压入场）
@@ -123,7 +187,7 @@ import SwiftUI
   var notch: (NSScreen) -> CGRect? = { Island.notchRect(of: $0) }
   /// 一条历史的那几样操作（AppDelegate 给，和截图历史窗口共用一份）
   var actions = ShotActions()
-  /// 减弱动态效果（不跑物理：卡片直接在静止位置上，绳子画成静止的）；截图自检注入
+  /// 减弱动态效果（不动：卡片直接在静止位置上，绳子是静止的，出来收起只淡入淡出）；截图自检注入
   var reducesMotion: () -> Bool = { Style.reduceMotion }
   /// 「截完图放哪」现在选的是哪个（单测注入）：不是晾衣绳的话这根绳子整个不开——见 start()
   var placement: () -> Prefs.ShotPlacement = { Prefs.ShotPlacement.current() }
@@ -144,24 +208,27 @@ import SwiftUI
   /// 有一张正在飞过来（截图刚出图、飞行卡片在路上）：绳子先摆出来等着它，别等卡片到了才滑下来
   private var awaitingCard = false
   private var started = false
-  /// 两段绳子的物理（左、右）；挂着的卡片各挂在哪一段的哪个质点上
-  private var ropes: [ClotheslineRope] = []
-  private var nodes: [UUID: (rope: Int, index: Int)] = [:]
+  /// 绳子和卡片的弹簧（ClotheslineMotion）
+  private var motion = ClotheslineMotion()
   /// 这块屏上挂得下的那几张和它们静止时的框（排法里放不下的不在里面：窄屏上按下标配对，不按先后硬配，B9）
   private var hung: [(id: UUID, card: CGRect)] = []
-  /// 还在往下落的那几张（挂上去那一下，拍板的物理）
-  private var falling: [UUID: Falling] = [:]
+  /// 正在飞过来的那几张，按起飞的先后（expect 记下、catchCard 拿掉）：排的时候算进去、只占位置不画
+  /// （评审：原来不占位，两张同时飞会落到同一个位置）
+  private var incoming: [(id: UUID, pixels: CGSize)] = []
+  /// 飞到之前历史就记好了的那几张：接住时直接挂历史里那条，不用占位
+  private var confirmed: Set<UUID> = []
+  /// 飞着飞着不挂了的那几张（编码 / 存储失败，abandon）：落到时不接
+  private var dropped: Set<UUID> = []
+  /// 每张卡挂在哪一边（0 左、1 右）：第一次排上时定下，之后照它排，取下一张别的不换边（评审：原来按单双定，全换边、横穿）
+  private var sides: [UUID: Int] = [:]
+  /// 飞过来那张的角标还没弹 / 正弹着时绳子先不收，最晚到这个时候（复制、存到慢的文件夹要一会儿）
+  private var badgeDeadline: ContinuousClock.Instant?
+  /// 拷贝时往哪边晃（每次换一边）
+  private var nudgeLeft = false
   /// 每帧走一步的表；全停了就停表（Whisker §8：不能有常驻的循环动画）
   private var link: CADisplayLink?
-  /// 上一帧的时刻和攒下的零头：物理按真过去的时间走几步（ClotheslineRope.steps）
+  /// 上一帧的时刻：弹簧按真过去的时间走
   private var lastTick: CFTimeInterval?
-  private var carry: TimeInterval = 0
-
-  /// 一张正在落下来的卡片：离挂点还有多远（负数 = 在上面）、这一帧多快
-  private struct Falling {
-    var drop: CGFloat
-    var speed: CGFloat = 0
-  }
 
   init(history: ShotHistory?) {
     model = ClotheslineModel(history: history)
@@ -188,7 +255,9 @@ import SwiftUI
   /// 卡片上的一个动作（单击、双击、✕、拖到废纸篓、右键菜单、旁白动作都走它）
   func perform(_ command: ShelfCard.Command, on item: ShotHistory.Item) {
     switch command {
-    case .copy: actions.copy(item)
+    case .copy:
+      actions.copy(item)
+      nudge(item.id)
     case .save: actions.save(item)
     case .pin: actions.pin(item)
     case .edit: actions.edit(item)
@@ -207,10 +276,19 @@ import SwiftUI
     }
   }
 
+  /// 拷贝时那张卡轻晃一下（左右轮着来）
+  private func nudge(_ id: UUID) {
+    guard shown != nil, !reducesMotion() else { return }
+    nudgeLeft.toggle()
+    motion.nudge(id, by: (nudgeLeft ? 1 : -1) * ClotheslineMotion.copyNudge)
+    startTicking()
+  }
+
   /// 改完标注、缩略图重做好了（AppDelegate 转过来）：重画那张卡、拖出去的那份重做（旧的那份历史在改标注那一刻
   /// 就不给了，dragFileNow）
   func thumbnailChanged(_ id: UUID) {
     guard model.pegged.contains(id) else { return }
+    model.confirm(id)
     model.touch()
     guard let item = model.item(id) else { return }
     Task { await prepareDragFile(item) }
@@ -233,9 +311,14 @@ import SwiftUI
   func stop() {
     started = false
     awaitingCard = false
+    incoming = []
+    confirmed = []
+    dropped = []
+    sides = [:]
+    badgeDeadline = nil
     model.setPegged([])
     model.hovered = nil
-    falling = [:]
+    motion = ClotheslineMotion()
     hide(animated: false)
     updateWatching()
     reclaim()
@@ -256,9 +339,9 @@ import SwiftUI
   }
 
   /// 落到绳子上要历史那一条的编号，它在出图之后才并行记（R6：记历史不挡出图）。返回落地时调的那一下：
-  /// 记好了当场挂（和飞行卡片交接在同一刻，不隔一帧），没记好就等记完再挂（绳子已经摆出来等着了，prepare）；
-  /// 没记上（历史关着、写盘失败）就不挂。录制原来是异步赋编号、不飞的那条路同步就挂，编号永远是空的（R4）。
-  /// 拿到编号先 warm（把缩略图读进缓存）才算记好：交接那一帧卡片上就有图
+  /// 记好了当场挂、没记好就等记完再挂；没记上（历史关着、写盘失败）就不挂。
+  /// 飞过来的那一路（2026-12-09）卡片落到时已经先挂了占位，这里的 peg 只是把占位换成历史里那条。
+  /// 拿到编号先 warm（把缩略图读进缓存）才算记好：换的那一帧卡片上就有图
   static func pegWhenRecorded(
     _ remembered: Task<UUID?, Never>, warm: @escaping (UUID) async -> Void = { _ in },
     peg: @escaping (UUID) -> Void
@@ -282,7 +365,7 @@ import SwiftUI
   }
 
   /// 历史里删掉了（历史窗口、按天数 / 总量清理、「现在清空」）：挂着的跟着取下（R10：原来只是画的时候跳过，
-  /// 编号留在 pegged 里——删光了鼠标监听也一直装着，显示着时绳子上还给它留着位置和配重）
+  /// 编号留在 pegged 里——删光了鼠标监听也一直装着，显示着时绳子上还给它留着位置）
   func forget(_ ids: [UUID]) {
     for id in ids where model.pegged.contains(id) { unpeg(id) }
   }
@@ -300,45 +383,143 @@ import SwiftUI
   // MARK: 挂上、取下
 
   /// 挂一张上去（截图 / 长截图 / 录制刚进历史的那一条）：挂满了最旧的自动取下（还在历史里，拍板 B3），
-  /// 出来摇一下、先亮 2.5 秒。screen：飞行卡片落在哪块屏上（slot 照它排的；B9：原来按鼠标所在的屏取下，
-  /// 和落点不是一块屏时挂上去的位置对不上）
+  /// 出来摇一下、先亮 2.5 秒。screen：飞行卡片落在哪块屏上（slot 照它排的；B9）。
+  /// 飞过来的那一张（expect 过）：还在路上就只记一笔「记好了」，落到时直接挂；已经接住了（占位挂着）就把占位换掉
   func peg(_ id: UUID, on screen: NSScreen? = nil) {
     guard started, model.history != nil else { return }
+    if incoming.contains(where: { $0.id == id }) {
+      confirmed.insert(id)
+      return
+    }
+    if model.pegged.contains(id), model.provided[id] != nil {
+      model.confirm(id)
+      if let item = model.item(id) { Task { await prepareDragFile(item) } }
+      return
+    }
     let screen = screen ?? screenForMouse()
     var ids = model.pegged.filter { $0 != id }
     ids.append(id)
     ids = trimmed(ids, on: screen)
-    for dropped in Set(model.pegged).subtracting(ids) { falling[dropped] = nil }
     model.setPegged(ids)
     awaitingCard = false
-    // 从挂点上方落下来（减弱动态效果时直接到位）；飞行卡片刚把它送到的就是这个高度（slot 已经抬高了）
-    falling[id] = reducesMotion() ? nil : Falling(drop: -ClotheslineLayout.dropHeight)
     holdUntil = .now.advanced(by: ClotheslineLayout.pegHold)
     updateWatching()
     if let screen { present(on: screen) }
+    // 不是飞过来的（减弱动态效果、没有封面的录制、GIF）：在静止位置上摆一下出现（减弱动态效果时不摆）
+    if shown != nil, !reducesMotion(), let card = hung.first(where: { $0.id == id })?.card {
+      motion.catchCard(
+        id, at: card.midX, target: card.midX, tilt: ClotheslineLayout.tilt(for: id),
+        velocity: .zero, segment: segment(of: card.midX))
+      startTicking()
+    }
     if let item = model.item(id) {
       Task { await prepareDragFile(item) }
     }
   }
 
-  /// 取下（只去掉「挂着」这一笔，历史不动，拍板 B2 D2）：给那个质点一个向上的释放脉冲，绳子回弹；
-  /// 卡片往下坠一截、淡出（SwiftUI 的离场过渡，不进物理）
+  /// 取下（只去掉「挂着」这一笔，历史不动，拍板 B2 D2）：那儿的绳子往上一弹；
+  /// 卡片往下坠一截、淡出（SwiftUI 的离场过渡），别的沿绳子滑过去补位
   func unpeg(_ id: UUID) {
     guard model.pegged.contains(id) else { return }
     if model.hovered == id { model.hovered = nil }
-    falling[id] = nil
-    if let node = nodes[id], ropes.indices.contains(node.rope) {
-      ropes[node.rope].setLoaded(node.index, false)
-      ropes[node.rope].push(
-        node.index, dx: ClotheslineLayout.releaseImpulse.dx,
-        dy: ClotheslineLayout.releaseImpulse.dy)
+    confirmed.remove(id)
+    sides[id] = nil
+    // 收着时不弹：看不见，下次出来也不该重放（出来之前会 settle）
+    if shown != nil, let x = motion.x(of: id) {
+      motion.release(at: x, segment: segment(of: CGFloat(x)))
     }
-    nodes[id] = nil
     model.setPegged(model.pegged.filter { $0 != id })
     replan()
     withAnimation(.easeIn(duration: ClotheslineLayout.leaveDuration)) { publish() }
     if model.isEmpty { hide(animated: true) }
     updateWatching()
+  }
+
+  /// 一张要飞过来了（截图刚出图，AppDelegate 在起飞时调）：给飞行卡片的那份「落到绳子上」——
+  /// 最后一段跟着绳子此刻的起伏（offset），落到那一帧交给 catchCard。id 是截图历史那一条先定好的编号
+  func expect(
+    _ id: UUID, pixels: CGSize, kind: ShotHistory.Kind = .shot, on screen: NSScreen
+  ) -> FlyCard.Catch {
+    // 它在绳子上的 x（面板内坐标）和挂在哪一边：按起飞这一刻算的落点认（和 slot 同一份），之后排的时候它占着这个位置
+    let next = nextSlot(for: pixels, on: screen)
+    if let next { sides[id] = next.side }
+    incoming.append((id, pixels))
+    let x = next.map { $0.rect.midX - Self.panelFrame(for: screen).minX }
+    return FlyCard.Catch(
+      offset: { [weak self] in x.flatMap { self?.liveOffset(at: $0, on: screen) } ?? .zero },
+      onCatch: { [weak self] image, top, velocity, landing in
+        self?.catchCard(
+          id, image: image, pixels: pixels, kind: kind, top: top, velocity: velocity,
+          landing: landing, on: screen)
+      })
+  }
+
+  /// 那一张不挂了（截图编码 / 存储失败：原来失败时绳子上什么都不挂）。还在飞就落到时不接；已经接住了（占位）就取下
+  func abandon(_ id: UUID) {
+    if incoming.contains(where: { $0.id == id }) {
+      dropped.insert(id)
+    } else if model.provided[id] != nil {
+      unpeg(id)
+    }
+  }
+
+  /// 落到了：这一张从这一帧起挂在绳子上——位置就是飞行卡片最后一帧那儿、正着，带着它的速度（横向起摆、往下砸绳子）。
+  /// 历史还没记好就先挂占位（飞过来的那张图），记好了 peg 换掉；一直记不上（写盘失败、复制没成）过一会儿取下
+  private func catchCard(
+    _ id: UUID, image: CGImage, pixels: CGSize, kind: ShotHistory.Kind, top: CGPoint,
+    velocity: CGVector, landing: FlyCard.Landing, on screen: NSScreen
+  ) {
+    incoming.removeAll { $0.id == id }
+    guard started, model.history != nil, dropped.remove(id) == nil else {
+      confirmed.remove(id)
+      sides[id] = nil
+      return
+    }
+    let ready = confirmed.remove(id) != nil
+    if !ready {
+      model.provide(id, image: image, pixels: pixels, kind: kind)
+      Task { [weak self] in
+        try? await Task.sleep(for: ClotheslineLayout.placeholderLimit)
+        guard let self, self.model.provided[id] != nil else { return }
+        self.unpeg(id)
+      }
+    }
+    model.attach(landing, to: id)
+    // 角标还没弹（复制 / 存储还没完）、正在弹：绳子先不收（最多等 badgeWait）
+    badgeDeadline = .now.advanced(by: ClotheslineLayout.badgeWait)
+    var ids = model.pegged.filter { $0 != id }
+    ids.append(id)
+    model.setPegged(trimmed(ids, on: screen))
+    awaitingCard = false
+    holdUntil = .now.advanced(by: ClotheslineLayout.pegHold)
+    updateWatching()
+    // 绳子这会儿收着（飞的时候按了 Esc / 快捷键、被别的功能挡过）：直接摆出来，不再掉一次——卡片已经在这个位置了
+    present(on: screen, falls: shown != nil)
+    if !reducesMotion(), let card = hung.first(where: { $0.id == id })?.card {
+      let x = Double(top.x - Self.panelFrame(for: screen).minX)
+      motion.catchCard(
+        id, at: x, target: Double(card.midX), tilt: ClotheslineLayout.tilt(for: id),
+        // 屏幕坐标 y 向上，面板里 y 向下
+        velocity: CGVector(dx: velocity.dx, dy: -velocity.dy), segment: segment(of: CGFloat(x)))
+      publish()
+      startTicking()
+    }
+    if ready, let item = model.item(id) {
+      Task { await prepareDragFile(item) }
+    }
+  }
+
+  /// 绳子此刻在 x（面板内坐标）那儿的起伏和整块的位移（屏幕坐标，点，y 向上）：飞行卡片最后一段跟上它，
+  /// 落到那一帧对得上
+  private func liveOffset(at x: CGFloat, on screen: NSScreen) -> CGVector {
+    // 绳子正挂在落点那块屏上才跟（挂在别的屏上时它的起伏和这一张无关）
+    guard shown === screen, !reducesMotion() else { return .zero }
+    let side = segment(of: x)
+    guard model.plan.ropes.indices.contains(side) else { return CGVector(dx: 0, dy: motion.lifted) }
+    let rope = model.plan.ropes[side]
+    let sag = motion.ropeOffset(
+      at: Double(x), segment: side, span: Double(rope.from.x)...Double(rope.to.x))
+    return CGVector(dx: 0, dy: motion.lifted - sag)
   }
 
   /// 截图拖出去的那个文件（现合成的成品，和历史窗口同一份，见 ShotHistory.dragFile）：挂上来就先备好，
@@ -354,44 +535,65 @@ import SwiftUI
     _ = await ShotThumbnails.shared.image(for: item, in: history)
   }
 
-  /// 下一张挂在哪（屏幕坐标）：截图的飞行卡片照它落地（拍板 B1）。pixels 是原图的像素尺寸；
-  /// 挂不上（历史关着——「保留截图历史」关了也算，记不下就没有编号——、绳子一张都放不下）时 nil
+  /// 下一张挂在哪（屏幕坐标）：截图的飞行卡片照它落地（拍板 B1），就是这张卡在绳子上静止时的框。
+  /// pixels 是原图的像素尺寸；挂不上（历史关着——「保留截图历史」关了也算，记不下就没有编号——、绳子一张都放不下）时 nil
   func slot(for pixels: CGSize, on screen: NSScreen) -> CGRect? {
-    guard started, model.history?.isOn == true else { return nil }
-    var sizes = model.items.map(\.pixelSize)
-    sizes.append(pixels)
-    let width = screen.frame.width
-    let gap = ClotheslineLayout.gap(notch: notch(screen))
-    while sizes.count > 1, ClotheslineLayout.fits(sizes, width: width, gap: gap) < sizes.count {
-      sizes.removeFirst()
-    }
-    let plan = ClotheslineLayout.plan(sizes, width: width, gap: gap)
-    // 新的那一张排在最后（挂上的先后）
-    guard let card = plan.cards.last, plan.cards.count == sizes.count else { return nil }
-    // 往上抬一个落差：飞行卡片把它送到这儿，交接之后它从这儿落到绳子上（减弱动态效果时不落、直接到位）
-    let raised =
-      reducesMotion() ? card : card.offsetBy(dx: 0, dy: -ClotheslineLayout.dropHeight)
-    return Self.screenRect(raised, in: Self.panelFrame(for: screen))
+    nextSlot(for: pixels, on: screen)?.rect
   }
 
-  /// 挂不下的先从最旧的取下来（还在历史里）
+  /// 同 slot，另带它挂在哪一边。挂着的、正在飞的都算进去（飞着的占着位置），挂不下的从最旧的那张起不算
+  private func nextSlot(for pixels: CGSize, on screen: NSScreen) -> (rect: CGRect, side: Int)? {
+    guard started, model.history?.isOn == true else { return nil }
+    var items = planned
+    items.append((UUID(), pixels))
+    let width = screen.frame.width
+    let gap = ClotheslineLayout.gap(notch: notch(screen))
+    while items.count > 1, fits(items, width: width, gap: gap) < items.count {
+      items.removeFirst()
+    }
+    let plan = layoutPlan(items, width: width, gap: gap)
+    // 新的那一张排在最后（挂上的先后）
+    guard let card = plan.cards.last, let side = plan.sides.last, plan.cards.count == items.count
+    else { return nil }
+    return (Self.screenRect(card, in: Self.panelFrame(for: screen)), side)
+  }
+
+  /// 挂不下的先从最旧的取下来（还在历史里）；还在飞的那几张也占着位置
   private func trimmed(_ ids: [UUID], on screen: NSScreen?) -> [UUID] {
-    guard let screen, let history = model.history else { return ids }
+    guard let screen else { return ids }
     var ids = ids
     let gap = ClotheslineLayout.gap(notch: notch(screen))
     while ids.count > 1 {
-      let sizes = ids.compactMap { history.item($0)?.pixelSize }
-      guard
-        ClotheslineLayout.fits(sizes, width: screen.frame.width, gap: gap) < sizes.count
-      else { break }
+      let items =
+        ids.compactMap { id in model.size(of: id).map { (id: id, pixels: $0) } }
+        + incoming.filter { flying in !ids.contains(flying.id) }
+      guard fits(items, width: screen.frame.width, gap: gap) < items.count else { break }
       ids.removeFirst()
     }
     return ids
   }
 
+  /// 排的时候算进去的：挂着的（历史里的和占位）+ 正在飞过来的（只占位置、不画），按挂上 / 起飞的先后
+  private var planned: [(id: UUID, pixels: CGSize)] {
+    let hanging = model.hangable
+    return hanging + incoming.filter { flying in !hanging.contains { $0.id == flying.id } }
+  }
+
+  /// 照每张记下的那一边排
+  private func layoutPlan(_ items: [(id: UUID, pixels: CGSize)], width: CGFloat, gap: CGFloat)
+    -> ClotheslineLayout.Plan
+  {
+    ClotheslineLayout.plan(
+      items.map(\.pixels), width: width, gap: gap, sides: items.map { sides[$0.id] })
+  }
+
+  private func fits(_ items: [(id: UUID, pixels: CGSize)], width: CGFloat, gap: CGFloat) -> Int {
+    layoutPlan(items, width: width, gap: gap).cards.count
+  }
+
   // MARK: 出来、收起
 
-  /// 有一张正在飞过来：绳子先滑下来等着（2026-10-26 用户手测反馈——原来空绳时卡片先停在那儿、
+  /// 有一张正在飞过来：绳子先掉下来等着（2026-10-26 用户手测反馈——原来空绳时卡片先停在那儿、
   /// 过一会儿绳子才滑下来，看着像「飞到一半又回来」）。等不来（截图取消了、没拷成）就按 pegHold 自己收
   /// 返回绳子等不等（单测看：历史关着时不等）
   @discardableResult func prepare(on screen: NSScreen) -> Bool {
@@ -411,10 +613,13 @@ import SwiftUI
     present(on: screen)
   }
 
-  private func present(on screen: NSScreen) {
+  /// falls：从菜单栏后面掉下来（平常）；接住一张时绳子正收着就直接摆出来（那张已经在位置上了）
+  private func present(on screen: NSScreen, falls: Bool = true) {
     pendingShow?.cancel()
     pendingShow = nil
-    guard started, !model.isEmpty || awaitingCard, !isSuppressed() else { return }
+    guard started, !model.isEmpty || awaitingCard || !incoming.isEmpty, !isSuppressed() else {
+      return
+    }
     let panel = self.panel ?? makePanel()
     let frame = Self.panelFrame(for: screen)
     let moving = shown != nil && panel.isVisible
@@ -423,35 +628,34 @@ import SwiftUI
     replan(for: screen)
     linger = ClotheslineLayout.Linger()
     if moving {
-      // 换屏跟过去（D3）：直接挪，不再滑一次
+      // 换屏跟过去（D3）：直接挪，不再掉一次
       panel.setFrame(frame, display: true)
     } else {
       panel.setFrame(frame, display: false)
-      panel.alphaValue = 0
-      panel.orderFrontRegardless()
-      NSAnimationContext.runAnimationGroup { context in
-        context.duration = Style.fadeIn
-        context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        panel.animator().alphaValue = 1
+      host?.layer?.removeAnimation(forKey: "tuck")
+      // 收着时取下 / 换了位置的不在出来时重放：先都静在排好的位置上
+      motion.settle()
+      publish()
+      if reducesMotion() {
+        // 减弱动态效果：不掉、不晃，只淡入（拍板 D1）
+        setLift(0)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+          context.duration = Style.fadeIn
+          context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+          panel.animator().alphaValue = 1
+        }
+      } else {
+        // 受重力从菜单栏后面掉下来，到位那一下整根绳子一沉、卡片晃一下（ClotheslineMotion）
+        panel.alphaValue = 1
+        if falls { motion.startFalling(from: Double(frame.height + 12)) }
+        setLift(CGFloat(motion.lifted))
+        panel.orderFrontRegardless()
+        startTicking()
       }
-      slide(down: true)
     }
     startWatching()
-  }
-
-  /// 滑下来 / 收回去：窗口淡入淡出，内容在菜单栏下面上下滑（glide 弹簧）。
-  /// 减弱动态效果时 caAnimation 给 nil，只剩淡入淡出（拍板 D1）
-  private func slide(down: Bool) {
-    guard let layer = host?.layer, let height = panel?.frame.height else { return }
-    layer.transform = CATransform3DIdentity
-    guard
-      let slide = Style.Motion.glide.caAnimation(keyPath: "transform.translation.y")
-        as? CASpringAnimation
-    else { return }
-    // AppKit 图层 y 向上：收着时内容在面板上面（菜单栏底下，看不见）
-    slide.fromValue = down ? height : 0
-    slide.toValue = down ? 0 : height
-    layer.add(slide, forKey: "slide")
   }
 
   func hide(animated: Bool) {
@@ -463,129 +667,137 @@ import SwiftUI
     holdUntil = nil
     awaitingCard = false
     stopWatching()
-    stopTicking()  // 收起了一定停表（看不见的东西不许还在跑物理）
+    stopTicking()  // 收起了一定停表（看不见的东西不许还在动）
     guard shown != nil else { return }
     shown = nil
+    badgeDeadline = nil
+    // 还在往下掉时收起：从此刻的高度滑回去（不先跳到底）
+    let lifted = CGFloat(motion.lifted)
+    // 再出来时卡片都在静止的位置上（摆到一半收起的不接着摆）
+    motion.settle()
     guard let panel, panel.isVisible else { return }
     onHide()
-    guard animated, !Style.reduceMotion else {
+    guard animated, !reducesMotion(), let layer = host?.layer else {
       panel.orderOut(nil)
+      setLift(0)
       return
     }
-    slide(down: false)
-    NSAnimationContext.runAnimationGroup { context in
-      // 和滑回去的位移同时跑（0.18 s：淡得太快就看不见它滑上去了）
-      context.duration = 0.18
-      context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-      panel.animator().alphaValue = 0
-    } completionHandler: { [weak self] in
+    // 整块往上滑回菜单栏后面（0.2 s 缓入），滑完才藏窗口，不变半透明（拍板 D5）。AppKit 图层 y 向上
+    let height = panel.frame.height + 12
+    let tuck = CABasicAnimation(keyPath: "transform.translation.y")
+    tuck.fromValue = lifted
+    tuck.toValue = height
+    tuck.duration = ClotheslineLayout.tuckDuration
+    tuck.timingFunction = CAMediaTimingFunction(name: .easeIn)
+    CATransaction.begin()
+    CATransaction.setCompletionBlock { [weak self] in
       MainActor.assumeIsolated {
-        // 淡的时候又出来了就别收
+        // 滑的时候又出来了就别收
         guard let self, self.shown == nil else { return }
         panel.orderOut(nil)
+        self.setLift(0)
       }
     }
+    setLift(height)
+    layer.add(tuck, forKey: "tuck")
+    CATransaction.commit()
   }
 
-  // MARK: 排版和物理
+  /// 整块内容往上提多少（点；掉下来、滑回去都动它）。只改图层的变换、不重排
+  private func setLift(_ lift: CGFloat) {
+    guard let layer = host?.layer else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    layer.transform = CATransform3DMakeTranslation(0, lift, 0)
+    CATransaction.commit()
+  }
 
-  /// 重排：算静止时的样子（plan），再按它搭两段绳子、把每张卡挂到最近的那个质点上。
-  /// 绳子只在这块屏的宽度变了时重搭（换屏、插拔显示器）：不然每挂一张就把正在晃的绳子清零了
+  // MARK: 排版和动作
+
+  /// 重排：算静止时的样子（plan），每张卡沿绳子滑到自己的位置（新的直接在那儿）
   private func replan(for screen: NSScreen? = nil) {
     guard let screen = screen ?? shown else { return }
     layout(width: screen.frame.width, gap: ClotheslineLayout.gap(notch: notch(screen)))
     startTicking()
   }
 
-  /// 按这块宽度重排、搭绳子、把这一帧交给视图（截图自检和单测直接调它，不用真屏幕）
+  /// 按这块宽度重排、把这一帧交给视图（截图自检和单测直接调它，不用真屏幕）
   func layout(width: CGFloat, gap: CGFloat) {
-    let items = model.items
-    model.plan = ClotheslineLayout.plan(items.map(\.pixelSize), width: width, gap: gap)
-    hung = zip(model.plan.indices, model.plan.cards).map { (items[$0].id, $1) }
-    if ropes.count != model.plan.ropes.count
-      || zip(ropes, model.plan.ropes).contains(where: { rope, planned in
-        rope.point(0) != planned.from || rope.point(rope.nodes.count - 1) != planned.to
-      })
-    {
-      ropes = model.plan.ropes.map { ClotheslineRope(from: $0.from, to: $0.to) }
-      // 第一帧就是挂着东西时的静止样子（刚搭起来的绳子还没被重力拉开）
-      for index in ropes.indices { ropes[index].settle() }
-      nodes = [:]
+    let items = planned
+    model.plan = layoutPlan(items, width: width, gap: gap)
+    for (index, side) in zip(model.plan.indices, model.plan.sides) {
+      sides[items[index].id] = side
     }
-    // 每张卡挂在哪个质点上：按它静止时的中线找最近的
-    var taken: [UUID: (rope: Int, index: Int)] = [:]
+    // 飞着的只占位置、不画
+    let pegged = Set(model.pegged)
+    hung = zip(model.plan.indices, model.plan.cards).compactMap { index, card in
+      pegged.contains(items[index].id) ? (items[index].id, card) : nil
+    }
     for (id, card) in hung {
-      let side = card.midX < CGFloat(model.plan.ropes[0].to.x) ? 0 : 1
-      guard ropes.indices.contains(side) else { continue }
-      taken[id] = (side, ropes[side].nearest(x: card.midX))
+      motion.place(id, at: Double(card.midX), tilt: ClotheslineLayout.tilt(for: id))
     }
-    // 挂上 / 取下的重量跟着变
-    for index in ropes.indices {
-      for node in ropes[index].nodes.indices { ropes[index].setLoaded(node, false) }
-    }
-    for (id, node) in taken where falling[id] == nil {
-      ropes[node.rope].setLoaded(node.index, true)
-    }
-    nodes = taken
+    motion.keep(only: Set(hung.map(\.id)))
     publish()
   }
 
-  /// 跑到静止再出图（截图自检；真用的时候是 display link 一帧帧跑）
+  /// 跑到静止再出图（截图自检；真用的时候是 display link 一帧帧走）
   func settleNow() {
-    for index in ropes.indices { ropes[index].settle() }
-    falling = [:]
+    motion.settle()
     publish()
   }
 
-  /// 把这一帧的样子交给视图：卡片挂在质点下面、跟着两侧质点的连线转；减弱动态效果时就是 plan 里静止的样子
+  /// 卡片挂在绳子的哪一段（中间断开，左右两段）
+  private func segment(of x: CGFloat) -> Int {
+    guard let left = model.plan.ropes.first else { return 0 }
+    return x < left.to.x ? 0 : 1
+  }
+
+  /// 绳子在 x 处这一帧的高度（面板内坐标）：静止的弧线 + 弹簧的起伏（减弱动态效果时只有弧线）
+  private func ropeY(at x: CGFloat, still: Bool) -> CGFloat {
+    let side = segment(of: x)
+    guard model.plan.ropes.indices.contains(side) else { return ClotheslineLayout.ropeTop }
+    let rope = model.plan.ropes[side]
+    let resting = rope.from.y + ClotheslineLayout.drop(x: x, from: rope.from.x, to: rope.to.x)
+    guard !still else { return resting }
+    return resting
+      + CGFloat(
+        motion.ropeOffset(
+          at: Double(x), segment: side, span: Double(rope.from.x)...Double(rope.to.x)))
+  }
+
+  /// 把这一帧的样子交给视图：卡片挂在绳子上那一点下面、绕夹子转；减弱动态效果时就是 plan 里静止的样子
   private func publish() {
-    guard !reducesMotion(), !ropes.isEmpty else {
-      model.ropes = model.plan.ropes.map { Self.staticPoints($0) }
-      model.hangs = hung.map { Hang(id: $0.id, rect: $0.card, angle: 0) }
-      return
+    let still = reducesMotion()
+    model.ropes = model.plan.ropes.map { rope in
+      (0..<Self.ropePoints).map { index in
+        let t = CGFloat(index) / CGFloat(Self.ropePoints - 1)
+        let x = rope.from.x + (rope.to.x - rope.from.x) * t
+        return CGPoint(x: x, y: ropeY(at: x, still: still))
+      }
     }
-    model.ropes = ropes.map(\.points)
-    model.hangs = hung.compactMap { id, card in
-      guard let node = nodes[id], ropes.indices.contains(node.rope) else { return nil }
-      let point = ropes[node.rope].point(node.index)
-      let drop = falling[id]?.drop ?? 0
+    model.hangs = hung.map { id, card in
+      let tilt = ClotheslineLayout.tilt(for: id)
+      let x = still ? card.midX : motion.x(of: id).map { CGFloat($0) } ?? card.midX
       let rect = CGRect(
-        x: point.x - card.width / 2, y: point.y + ClotheslineLayout.hangDrop + drop,
+        x: x - card.width / 2, y: ropeY(at: x, still: still) + ClotheslineLayout.hangDrop,
         width: card.width, height: card.height)
-      let tilted =
-        Double(ropes[node.rope].angle(at: node.index)) + ClotheslineLayout.tilt(for: id)
-      return Hang(
-        id: id, rect: rect,
-        angle: min(max(tilted, -ClotheslineLayout.maxTilt), ClotheslineLayout.maxTilt))
+      return Hang(id: id, rect: rect, angle: still ? tilt : motion.angle(of: id) ?? tilt)
     }
   }
 
   private typealias Hang = ClotheslineModel.Hang
 
-  /// 静止的绳子（减弱动态效果时画它）：plan 里那条二次贝塞尔采几个点
-  private static func staticPoints(_ rope: ClotheslineLayout.Rope) -> [CGPoint] {
-    var points: [CGPoint] = []
-    points.reserveCapacity(ClotheslineRope.count)
-    for index in 0..<ClotheslineRope.count {
-      let t = CGFloat(index) / CGFloat(ClotheslineRope.count - 1)
-      let inverse = 1 - t
-      let point = CGPoint(
-        x: inverse * inverse * rope.from.x + 2 * inverse * t * rope.control.x + t * t * rope.to.x,
-        y: inverse * inverse * rope.from.y + 2 * inverse * t * rope.control.y + t * t * rope.to.y)
-      points.append(point)
-    }
-    return points
-  }
+  /// 画一段绳子取多少个点（中间用二次曲线连，拐角圆滑）
+  private static let ropePoints = 34
 
   // MARK: 表
 
-  /// 起表（减弱动态效果时不跑物理）。挂上、取下、换屏之后都调一次；全停了自己停表
+  /// 起表（减弱动态效果时不动）。挂上、取下、换屏、拷贝之后都调一次；全停了自己停表
   private func startTicking() {
     guard !reducesMotion(), link == nil, shown != nil, let view = panel?.contentView
     else { return }
-    let link = view.displayLink(target: self, selector: #selector(stepPhysics))
-    // 逐帧算物理，同钉图的 popIn、面板的挤压入场：最高 60 Hz
-    link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+    let link = view.displayLink(target: self, selector: #selector(advance))
+    // 跟着屏幕刷新走（120 Hz 的屏上也逐帧算：弹簧按真过去的时间积分）
     link.add(to: .main, forMode: .common)
     self.link = link
   }
@@ -594,45 +806,16 @@ import SwiftUI
     link?.invalidate()
     link = nil
     lastTick = nil
-    carry = 0
   }
 
-  /// 一帧：按真过去的时间走几步物理（参数是照 60 Hz 一帧一步调的，30 Hz 时一帧走两步，P2：原来按帧走、
-  /// 掉到 30 Hz 时摆得慢一半），再把这一帧交给视图；全停了就停表
-  @objc private func stepPhysics(_ link: CADisplayLink) {
-    let elapsed = lastTick.map { link.targetTimestamp - $0 } ?? ClotheslineRope.tick
+  /// 一帧：弹簧按真过去的时间走，整块的位移交给图层，这一帧交给视图；全停了就停表
+  @objc private func advance(_ link: CADisplayLink) {
+    let elapsed = lastTick.map { link.targetTimestamp - $0 } ?? 1.0 / 60
     lastTick = link.targetTimestamp
-    let steps = ClotheslineRope.steps(for: elapsed, carry: &carry)
-    guard steps > 0 else { return }
-    var moving = false
-    for _ in 0..<steps { moving = step() }
+    motion.advance(by: elapsed)
+    setLift(CGFloat(motion.lifted))
     publish()
-    if !moving { stopTicking() }
-  }
-
-  /// 物理走一步，返回还在不在动
-  private func step() -> Bool {
-    var moving = false
-    // 还在落的：自由落体，碰到绳子那一刻「咬住」——把挂点压低一下，波自然沿绳子传开
-    for (id, var fall) in falling {
-      fall.speed += ClotheslineLayout.dropGravity
-      fall.drop += fall.speed
-      if fall.drop >= 0 {
-        falling[id] = nil
-        if let node = nodes[id], ropes.indices.contains(node.rope) {
-          ropes[node.rope].setLoaded(node.index, true)
-          ropes[node.rope].push(node.index, dy: ClotheslineLayout.catchDip)
-        }
-      } else {
-        falling[id] = fall
-      }
-      moving = true
-    }
-    for index in ropes.indices {
-      ropes[index].step()
-      if !ropes[index].isAtRest { moving = true }
-    }
-    return moving
+    if motion.isAtRest { stopTicking() }
   }
 
   /// 面板：贴在菜单栏下沿、铺满这块屏的宽度
@@ -682,10 +865,10 @@ import SwiftUI
     monitors = []
     pendingShow?.cancel()
     pendingShow = nil
-    if shown != nil { hide(animated: false) }
+    if shown != nil, incoming.isEmpty, !awaitingCard { hide(animated: false) }
   }
 
-  /// 收着时：鼠标停到菜单栏那一条上 0.3 秒就滑下来（出来之后交给定时器）
+  /// 收着时：鼠标停到菜单栏那一条上 0.3 秒就掉下来（出来之后交给定时器）
   private func moved() {
     guard shown == nil, !isSuppressed() else { return }
     guard let screen = screenForMouse(), wantsShow(on: screen) else {
@@ -736,11 +919,15 @@ import SwiftUI
       holdUntil = nil
       awaitingCard = false
     }
-    if model.isEmpty, !awaitingCard { return hide(animated: false) }
+    if model.isEmpty, !awaitingCard, incoming.isEmpty { return hide(animated: false) }
     guard let under = screenForMouse() else { return }
     if under !== screen, wantsShow(on: under) { return present(on: under) }
-    // 还亮着：离开的倒计时等亮完再算
-    guard holdUntil == nil else {
+    // 飞过来那张的角标还没弹完：最多等到 badgeDeadline
+    if let deadline = badgeDeadline, .now >= deadline || model.badges.isEmpty {
+      badgeDeadline = nil
+    }
+    // 还亮着、还有一张在路上、角标还没弹完：离开的倒计时等它们完了再算
+    guard holdUntil == nil, incoming.isEmpty, badgeDeadline == nil else {
       linger = ClotheslineLayout.Linger()
       return
     }
@@ -758,7 +945,7 @@ import SwiftUI
       contentRect: CGRect(origin: .zero, size: CGSize(width: 100, height: 100)),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     panel.onKey = { [unowned self] in key($0) }
-    // 收着、正在淡出（shown 已经是 nil）时不拿键盘（A3 评审 6）
+    // 收着、正在滑走（shown 已经是 nil）时不拿键盘（A3 评审 6）
     panel.allowsKeyboard = { [unowned self] in shown != nil }
     // 本 App 失活时不收（NSPanel 默认收）
     panel.hidesOnDeactivate = false
@@ -774,7 +961,7 @@ import SwiftUI
     panel.becomesKeyOnlyIfNeeded = true
     let host = ClotheslineHost(rootView: ClotheslineView(model: model))
     host.sizingOptions = []
-    host.wantsLayer = true  // 滑下来的位移动在它的图层上
+    host.wantsLayer = true  // 掉下来、滑回去的位移动在它的图层上
     panel.setHostedContent(host)
     self.panel = panel
     self.host = host

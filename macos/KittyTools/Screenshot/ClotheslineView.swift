@@ -1,8 +1,9 @@
 // 晾衣绳面板的内容（第十族，2026-10-26 拍板 C3 D1 + 同日手测反馈重做了线 / 夹子 / 动画；
 // 长相见 mac-whisker/capture.md「晾衣绳」）：一根绳子横在屏幕顶上、中间断开给刘海岛让位，
 // 挂着的截图一张张从两边往中间挂，每张上面一枚品牌粉的木夹子。
-// **位置和角度每帧由绳子的物理给**（ClotheslineRope，verlet；模型里的 hangs / ropes），这里只管画——
-// 摇摆是绳子带的，卡片自己没有动画。
+// **位置和角度每帧由弹簧给**（ClotheslineMotion；模型里的 hangs / ropes），这里只管画——
+// 摆动、绳子的起伏都是那几根弹簧，卡片自己没有动画。刚飞到、历史还没记好的那张画占位图（model.provided），
+// 飞过来那张的角标交给绳子上的这张弹（model.badges）。
 // 卡片就是常驻缩略图那一张（圆角 10、white 0.25 发丝线描边 + black 0.28 / r16 / y6 阴影，Style.shotCard），
 // 图是截图历史里那条的缩略图（ShotThumbnail：和历史窗口共用一份缓存，读盘在主线程外、每张卡只读一次）。
 // 悬停压一层蒙层、右上角出 ✕（点它取下，拍板 D2）；单击拷贝、双击进标注窗口（录制的是打开）、拖出去是一个文件、
@@ -22,21 +23,26 @@ struct ClotheslineView: View {
     ZStack(alignment: .topLeading) {
       rope
       ForEach(model.hangs) { hang in
-        if let item = model.item(hang.id) {
-          ClotheslineCard(model: model, item: item)
-            .frame(width: hang.rect.width, height: hang.rect.height)
-            // 绕挂点转（挂点在卡片顶边上面 hangDrop 点，夹子就在那儿）
-            .rotationEffect(
-              .radians(hang.angle),
-              anchor: UnitPoint(x: 0.5, y: -ClotheslineLayout.hangDrop / hang.rect.height)
-            )
-            .position(x: hang.rect.midX, y: hang.rect.midY)
-            // 取下：往下坠一截、淡出（不进物理，绳子那边是一个向上的释放脉冲）
-            .transition(
-              .asymmetric(
-                insertion: .identity,
-                removal: .offset(y: ClotheslineLayout.leaveDrop).combined(with: .opacity)))
+        Group {
+          if let item = model.item(hang.id) {
+            ClotheslineCard(model: model, item: item)
+          } else if let placeholder = model.provided[hang.id] {
+            PlaceholderCard(model: model, id: hang.id, placeholder: placeholder)
+          }
         }
+        .frame(width: hang.rect.width, height: hang.rect.height)
+        // 绕挂点转（挂点在卡片顶边上面 hangDrop 点，夹子就在那儿）
+        .rotationEffect(
+          .radians(hang.angle),
+          anchor: UnitPoint(x: 0.5, y: -ClotheslineLayout.hangDrop / hang.rect.height)
+        )
+        .position(x: hang.rect.midX, y: hang.rect.midY)
+        // 取下：往下坠一截、淡出（卡片的离场是这个过渡，绳子那边是一个往上的弹）。
+        // 进场是 identity：飞过来的那张落到那一帧就得在，不能再淡入
+        .transition(
+          .asymmetric(
+            insertion: .identity,
+            removal: .offset(y: ClotheslineLayout.leaveDrop).combined(with: .opacity)))
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -90,9 +96,10 @@ private struct ClotheslineCard: View {
   private var isHovered: Bool { model.hovered == item.id }
 
   var body: some View {
-    // 代数跟着 redraws：改完标注、缩略图重做好之后重读（ShotThumbnails 不是 @Observable）
+    // 代数跟着 redraws：改完标注、缩略图重做好之后重读（ShotThumbnails 不是 @Observable）。
+    // 飞过来的那张图还在（占位还没换掉）就接着画它；同一个分支，换的时候鼠标视图不重建（不丢那一下单击、不掉悬停）
     ShotThumbnail(item: item, history: model.history, generation: model.redraws) { image in
-      card(image)
+      card(model.provided[item.id]?.image ?? image)
     }
   }
 
@@ -109,7 +116,7 @@ private struct ClotheslineCard: View {
       }
       // 不是截图的（长截图、录屏、录音、GIF）左下角一枚小角标，同历史窗口的网格
       .overlay(alignment: .bottomLeading) {
-        if item.kind != .shot, !isHovered { kindBadge }
+        if item.kind != .shot, !isHovered { KindBadge(kind: item.kind) }
       }
       .overlay {
         if isHovered {
@@ -126,6 +133,7 @@ private struct ClotheslineCard: View {
         Clip()
           .offset(y: -ClotheslineLayout.clipBar.height / 2 - ClotheslineLayout.clipCenterAboveCard)
       }
+      .overlay(alignment: .topTrailing) { CardBadge(model: model, id: item.id) }
       .animation(.easeOut(duration: 0.12), value: isHovered)
       .overlay { mouse(image) }
       .accessibilityElement(children: .ignore)
@@ -178,8 +186,14 @@ private struct ClotheslineCard: View {
       .accessibilityHidden(true)
   }
 
-  private var kindBadge: some View {
-    Text(item.kind.title)
+}
+
+/// 不是截图的那几种（长截图、录屏、录音、GIF）左下角的小角标，同历史窗口的网格
+private struct KindBadge: View {
+  let kind: ShotHistory.Kind
+
+  var body: some View {
+    Text(kind.title)
       .font(.system(size: 10, weight: .semibold))
       .padding(.horizontal, 6)
       .padding(.vertical, 2)
@@ -188,7 +202,57 @@ private struct ClotheslineCard: View {
       .padding(6)
       .accessibilityHidden(true)
   }
+}
 
+/// 刚飞到、历史还没记好的那张（一般不到一秒）：画飞过来的那张图；编号还没进历史，拿不到那条，没有鼠标和菜单
+private struct PlaceholderCard: View {
+  let model: ClotheslineModel
+  let id: UUID
+  let placeholder: ClotheslineModel.Placeholder
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
+    Color.clear
+      .overlay { Image(nsImage: placeholder.image).resizable().aspectRatio(contentMode: .fill) }
+      .overlay(alignment: .bottomLeading) {
+        if placeholder.kind != .shot { KindBadge(kind: placeholder.kind) }
+      }
+      .shotCard(shape)
+      .overlay(alignment: .top) {
+        Clip()
+          .offset(y: -ClotheslineLayout.clipBar.height / 2 - ClotheslineLayout.clipCenterAboveCard)
+      }
+      .overlay(alignment: .topTrailing) { CardBadge(model: model, id: id) }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(placeholder.kind.title)
+  }
+}
+
+/// 飞过来那张的角标（复制 / 保存成功了才有，FlyCard.Landing）：在绳子上这张卡的右上角弹出来，停一会儿淡掉
+/// （位置同飞行卡片和常驻缩略图，FlyCardBadge.offset）
+private struct CardBadge: View {
+  let model: ClotheslineModel
+  let id: UUID
+  /// 卡片插进来的那一帧角标往往已经有了（复制比飞得快）：插进来的下一拍才算出来，弹的动画才放得出来
+  @State private var appeared = false
+
+  var body: some View {
+    let badge = appeared ? model.badges[id]?.badge : nil
+    ZStack {
+      if let badge {
+        FlyCardBadge(badge: badge, drawsOn: true)
+          .offset(FlyCardBadge.offset)
+          .transition(.scale(scale: 0.4).combined(with: .opacity))
+      }
+    }
+    .animation(Style.Motion.pop.animation(reduced: Style.reduceMotion), value: badge != nil)
+    .onChange(of: badge != nil, initial: true) { _, shown in
+      if shown { model.badgeShown(id) }
+    }
+    .task { appeared = true }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
 }
 
 /// 木夹子（2026-10-26 手测反馈「要真的像夹子」，样机里挑的那个）：品牌粉的两片圆角竖条
