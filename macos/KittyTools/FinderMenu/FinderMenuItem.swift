@@ -4,6 +4,7 @@
 // - 「finderMenuTop<名字>」显示时放不放第一层（defaultTop，12-09 A2：常用的、按类型才出的放第一层，其余收进去）。
 // 扩展读同样的键（注册的默认值它读不到：没存过就用它自己抄的默认值，FinderLinkTests 读扩展源码比对）。
 // 旧的「全部收进一个子菜单」（Prefs.finderMenuGrouped）和「移动到」「复制到」共用一个开关（Transfer）由 migrateLegacy 换成新的写法。
+// 设置页的菜单预览（12-09 B1）按 layout 排，和扩展的 build 同一个排法。
 
 import Foundation
 
@@ -72,26 +73,30 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     }
   }
 
-  /// 设置里那一行的小字：在哪右键
-  var detail: LocalizedStringResource {
+  /// 行尾 ⓘ 里的说明（12-09 B1：原来每行一句「在哪右键」的小字去掉，预览就是说明；做法、规则挪进 ⓘ）
+  var info: LocalizedStringResource {
     switch self {
-    case .newFile: "文件夹窗口的空白处右键"
-    case .copyPath: "右键文件、文件夹，或者文件夹窗口的空白处"
-    case .copyName: "右键文件、文件夹；几样就一行一个，带扩展名"
-    case .copyText: "右键图片：认出图里的字拷进剪贴板，有二维码就拷它的内容；只在选中的都是图片时出现"
-    case .transfer: "右键文件、文件夹：送到下面的常用文件夹，或者另选一个"
-    case .copyTo: "右键文件、文件夹：复制一份到下面的常用文件夹，或者另选一个"
-    case .cut: "剪切之后，到别的文件夹空白处（或者右键那个文件夹）「粘贴」，或者在访达里按 ⌥⌘V"
-    case .deskAlias: "在桌面上放一个替身，原件挪了也照样打得开"
-    case .compress: "右键文件、文件夹：一键打成 zip、7z、tar.gz；「其他格式和选项…」里还有 tar.xz、dmg、iso 和压缩级别"
-    case .extract: "右键 zip、7z、rar、tar.gz、iso、dmg 这类压缩包；带密码的 zip、dmg 会先问密码"
-    case .fixNames: "只在名字像「ÖÐÎÄ」「╓╨╬─」这种乱码时出现，改回中文"
-    case .showHidden: "文件夹窗口的空白处右键：替你在访达里按 ⇧⌘.，要「辅助功能」授权"
-    case .hide: "右键文件、文件夹：隐藏 / 取消隐藏它，隐藏 / 显示扩展名"
-    case .hash: "右键文件：算 SHA-256、MD5 或 SHA-1 拷进剪贴板；剪贴板里原来有校验值就顺带比一下"
-    case .erase: "不进废纸篓、删了找不回来；一定先问一遍"
-    case .transcribe: "右键音频、视频：转成文字，存在它旁边的同名 .md；只在选中的都是音频或视频、添加了「转文字」插件时出现"
-    case .openWith: "下面列的每个 App 一项，比如「在“终端”中打开」"
+    case .newFile:
+      "里面有文本文件、Markdown、Word 文档、Excel 表格、PPT 演示文稿，和模板文件夹里放的文件；「从剪贴板新建」把剪贴板里的图存成 PNG、文字存成文本文件；「自定义后缀…」建一个任意后缀的空文件。建好后在访达里选中它、直接改名（要「辅助功能」授权）；重名的自动加「 2」。"
+    case .copyPath:
+      "完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径；按住 ⌥ 右键是终端里能直接用的写法。拷好后刘海岛说一声，剪贴板历史里也有。"
+    case .copyName: "带扩展名，几样就一行一个；按住 ⌥ 右键不带扩展名。"
+    case .copyText: "只在选中的都是图片时出现；有二维码就拷它的内容。"
+    case .transfer, .copyTo:
+      "送到下面的常用文件夹，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。"
+    case .cut: "剪切之后，到别的文件夹空白处右键「粘贴」，或者在访达里按 ⌥⌘V；又拷了别的东西，剪切就作废。"
+    case .compress:
+      "一键打成 zip、7z、tar.gz，「其他格式和选项…」里还有 tar.xz、dmg、iso 和压缩级别。zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件；包里不带访达的标签、替身和自定义图标。"
+    case .extract:
+      "只在选中的都是压缩包时出现，带密码的先问密码。只有一样东西就放在包旁边，几样就放进和包同名的文件夹；按住 ⌥ 右键是「解压到…」。"
+    case .fixNames: "只在名字像「ÖÐÎÄ」「╓╨╬─」这种乱码时出现，改回中文；刘海岛上能撤销。"
+    case .showHidden: "替你在访达里按 ⇧⌘.，要「辅助功能」授权。"
+    case .hide: "隐藏 / 取消隐藏选中的东西，隐藏 / 显示扩展名。点开头的文件本来就隐藏，不出现「取消隐藏」；隐藏了的在访达里按 ⇧⌘. 就能看到。"
+    case .hash: "只给文件算 SHA-256、MD5 或 SHA-1，拷进剪贴板；剪贴板里原来有校验值就顺带比一下。"
+    case .deskAlias: "原件挪了也照样打得开。"
+    case .erase: "不进废纸篓、删了找不回来；每次都先问。"
+    case .transcribe: "只在选中的都是音频或视频时出现；文字存在它旁边的同名 .md。"
+    case .openWith: "下面「在 App 中打开」里列的每个 App 一项，比如「在“终端”中打开」。"
     }
   }
 
@@ -102,6 +107,58 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
   func placement(_ defaults: UserDefaults = .standard) -> Placement {
     guard defaults.object(forKey: prefsKey) as? Bool ?? defaultOn else { return .off }
     return defaults.object(forKey: topKey) as? Bool ?? defaultTop ? .top : .group
+  }
+
+  /// 设置页的菜单预览右键的是什么（12-09 B1）
+  enum Target: CaseIterable {
+    case file, image, archive, blank
+  }
+
+  /// 菜单里的一项：哪一项、同一项里的第几个（「在“X”中打开」一个 App 一个，「隐藏」「隐藏扩展名」是两个）
+  struct Entry: Hashable, Identifiable {
+    let item: FinderMenuItem
+    var index = 0
+    var id: String { "\(item.rawValue).\(index)" }
+  }
+
+  /// 按类型才出、出了就排在第一层最前面的（12-09 A2：按相关性排；同扩展 build 里的 typeSpecific）
+  var isTypeSpecific: Bool { [.extract, .copyText, .transcribe, .fixNames].contains(self) }
+
+  /// 右键 target 时我们那几项怎么摆（同扩展的 build，那边改了这里跟着改）：第一层的（按类型才出的排最前）和收进
+  /// 「Kitty Tools ▸」的。apps 是「在 App 中打开」列了几个。不画只在特定时候才出的：剪切过才有的粘贴、名字像乱码才出的
+  /// 修复乱码文件名、音视频的转文字
+  static func layout(_ target: Target, apps: Int, placement: (FinderMenuItem) -> Placement)
+    -> (top: [Entry], group: [Entry])
+  {
+    let open = (0..<apps).map { Entry(item: .openWith, index: $0) }
+    var order: [Entry]
+    switch target {
+    case .blank:
+      order = [Entry(item: .newFile), Entry(item: .copyPath)] + open + [Entry(item: .showHidden)]
+    case .file, .image, .archive:
+      order = [Entry(item: .copyPath), Entry(item: .copyName)]
+      if target == .image { order.append(Entry(item: .copyText)) }
+      order += [Entry(item: .transfer), Entry(item: .copyTo), Entry(item: .cut)]
+      order.append(Entry(item: target == .archive ? .extract : .compress))
+      order += open
+      order += [
+        Entry(item: .hash), Entry(item: .hide), Entry(item: .hide, index: 1),
+        Entry(item: .deskAlias),
+        Entry(item: .erase),
+      ]
+    }
+    var typed: [Entry] = []
+    var top: [Entry] = []
+    var group: [Entry] = []
+    for entry in order {
+      switch placement(entry.item) {
+      case .top where entry.item.isTypeSpecific: typed.append(entry)
+      case .top: top.append(entry)
+      case .group: group.append(entry)
+      case .off: break
+      }
+    }
+    return (typed + top, group)
   }
 
   /// 旧版本（0.10.6 及以前）的写法换成新的（Prefs.migrate 里调：启动时、导入设置时；AppDelegate.settingsImported：同步落下后）。

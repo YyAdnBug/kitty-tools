@@ -6104,36 +6104,19 @@
         }
       }
     },
-    "search.finderMenu.archive" : {
+    "search.finderMenu.compressSkip" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compress,Extract,Unzip,zip,7z,Garbled Names"
+            "value" : "node_modules,.git,ignore,exclude"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "压缩,解压,zip,7z,乱码"
-          }
-        }
-      }
-    },
-    "search.finderMenu.copy" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy Path,Path,Name"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "拷贝路径,复制路径,名称"
+            "value" : "node_modules,.git,忽略"
           }
         }
       }
@@ -6155,19 +6138,36 @@
         }
       }
     },
-    "search.finderMenu.hidden" : {
+    "search.finderMenu.items" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide,Hash,Delete Immediately"
+            "value" : "top level,submenu,copy path,copy name,move,copy,cut,paste,compress,extract,garbled,terminal,hide,hash,alias,delete immediately"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "隐藏,哈希,彻底删除"
+            "value" : "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除"
+          }
+        }
+      }
+    },
+    "search.finderMenu.keys" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "shortcut,cut,paste,move"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "快捷键,剪切,粘贴,移动"
           }
         }
       }
@@ -6195,13 +6195,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Templates,File Extension"
+            "value" : "new file,template,extension,suffix"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "模板,后缀"
+            "value" : "新建文件,模板,后缀"
           }
         }
       }
@@ -6223,19 +6223,19 @@
         }
       }
     },
-    "search.finderMenu.organize" : {
+    "search.finderMenu.trashAfterExtract" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move,Copy,Cut,Paste,Alias"
+            "value" : "extract,trash"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "移动,复制,剪切,粘贴,替身"
+            "value" : "解压,废纸篓"
           }
         }
       }
@@ -11194,16 +11194,6 @@
         }
       }
     },
-    "「新建文件」里有文本文件、Markdown、Word 文档、Excel 表格、PPT 演示文稿，和模板文件夹里放的文件；「从剪贴板新建」把剪贴板里的图存成 PNG、文字存成文本文件；「自定义后缀…」建一个任意后缀的空文件，可以顺手记进菜单。建好后在访达里选中它、直接改名；重名的自动加「 2」。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“New File” offers Text File, Markdown, Word Document, Excel Workbook, PowerPoint Presentation, and the files in the templates folder. “New from Clipboard” saves a clipboard image as PNG and text as a text file. “Custom Extension…” creates an empty file with any extension and can add it to the menu. The new file is selected in Finder, ready to rename. Duplicate names get “ 2” added."
-          }
-        }
-      }
-    },
     "「移动到」「复制到」的常用文件夹" : {
       "localizations" : {
         "en" : {
@@ -11424,6 +11414,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste All"
+          }
+        }
+      }
+    },
+    "一键打成 zip、7z、tar.gz，「其他格式和选项…」里还有 tar.xz、dmg、iso 和压缩级别。zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件；包里不带访达的标签、替身和自定义图标。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One click makes a zip, 7z or tar.gz; Other Formats and Options… adds tar.xz, dmg, iso and compression levels. Non-English names in a zip stay readable on other systems, and Mac hidden files are left out. Archives don’t keep Finder tags, aliases or custom icons."
           }
         }
       }
@@ -11739,6 +11739,16 @@
         }
       }
     },
+    "上面是在访达里右键时我们这几项的样子。每一项可以放在第一层、收进最后一项「Kitty Tools」，或者不显示；收进去的那一组最后是「自定菜单…」，点了回到这里。按住 ⌥ 右键：「拷贝路径」换成终端写法，「拷贝名称」不带扩展名，「解压到这里」换成「解压到…」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Above is how these items look when you right-click in Finder. Each item can sit at the top level, go into the last item, “Kitty Tools”, or be hidden; that group ends with Customize Menu…, which brings you back here. Hold ⌥ while right-clicking: Copy Path gives a Terminal-ready path, Copy Name drops the extension, and Extract Here becomes Extract To…."
+          }
+        }
+      }
+    },
     "下一个" : {
       "localizations" : {
         "en" : {
@@ -11835,12 +11845,12 @@
         }
       }
     },
-    "下面列的每个 App 一项，比如「在“终端”中打开」" : {
+    "下面「在 App 中打开」里列的每个 App 一项，比如「在“终端”中打开」。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One item for each app below, like Open in “Terminal”"
+            "value" : "One item for each app listed under Open in App below, like Open in “Terminal”."
           }
         }
       }
@@ -11851,16 +11861,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No need to write it yourself: copy this guide to your AI of choice, describe what the script should do in the last section, and it writes one by the rules. Copy the script it gives you, go back to “Script Commands”, click “New from Clipboard”, take a look, and save it."
-          }
-        }
-      }
-    },
-    "不会覆盖：重名的自动加「 2」。搬得久时刘海岛显示进度、能停下，做完带「在访达中显示」。剪切之后又拷了别的东西，剪切就作废。⌘X、⌘V 只管按给访达的：改名、搜索时照常剪切粘贴，别的 App 不受影响；⌘V 的移动是访达自己做的（同 ⌥⌘V），重名时访达会问，撤销按 ⌘Z。要「辅助功能」授权。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing is overwritten: duplicate names get “ 2” added. For long transfers, the Notch shows progress and lets you stop, then offers “Show in Finder” when done. A cut is canceled if you copy something else afterward. ⌘X and ⌘V only apply to keys sent to Finder: they cut and paste text as usual while you rename or search, and other apps aren’t affected. The move on ⌘V is done by Finder itself (same as ⌥⌘V), so Finder asks about duplicate names and ⌘Z undoes it. Requires Accessibility permission."
           }
         }
       }
@@ -12175,12 +12175,12 @@
         }
       }
     },
-    "不进废纸篓、删了找不回来；一定先问一遍" : {
+    "不进废纸篓、删了找不回来；每次都先问。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skips the Trash and can’t be recovered; always asks first"
+            "value" : "Skips the Trash, so it can’t be undone; always asks first."
           }
         }
       }
@@ -16041,6 +16041,16 @@
         }
       }
     },
+    "切换隐藏文件、建好新文件后直接改名要「辅助功能」授权；彻底删除不进废纸篓，删了找不回来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Hidden Files and renaming a new file right away need Accessibility access. Delete Immediately skips the Trash and can’t be undone."
+          }
+        }
+      }
+    },
     "切换静音" : {
       "localizations" : {
         "en" : {
@@ -17131,6 +17141,16 @@
         }
       }
     },
+    "剪切" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cut"
+          }
+        }
+      }
+    },
     "剪切之后又拷了别的东西，或者剪切的已经不在了；再剪切一次" : {
       "localizations" : {
         "en" : {
@@ -17141,12 +17161,22 @@
         }
       }
     },
-    "剪切之后，到别的文件夹空白处（或者右键那个文件夹）「粘贴」，或者在访达里按 ⌥⌘V" : {
+    "剪切之后按 ⌘V 是移动，没剪切时照常粘贴。只管按给访达的：改名、搜索时照常剪切粘贴，别的 App 不受影响；⌘V 的移动是访达自己做的（同 ⌥⌘V），重名时访达会问，撤销按 ⌘Z。要「辅助功能」授权。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "After cutting, choose “Paste” on empty space in another folder (or by right-clicking that folder), or press ⌥⌘V in Finder"
+            "value" : "After a cut, ⌘V moves the items; without a cut it pastes as usual. Only keys sent to Finder count: cut and paste work as usual while renaming or searching, and other apps aren’t affected. Finder does the move itself (like ⌥⌘V), asks about name conflicts, and ⌘Z undoes it. Needs Accessibility access."
+          }
+        }
+      }
+    },
+    "剪切之后，到别的文件夹空白处右键「粘贴」，或者在访达里按 ⌥⌘V；又拷了别的东西，剪切就作废。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After cutting, right-click empty space in another folder and choose Paste, or press ⌥⌘V in Finder. Copying something else cancels the cut."
           }
         }
       }
@@ -17961,6 +17991,16 @@
         }
       }
     },
+    "压缩包" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive"
+          }
+        }
+      }
+    },
     "压缩包不在了，或者不是能解的格式" : {
       "localizations" : {
         "en" : {
@@ -18021,16 +18061,6 @@
         }
       }
     },
-    "压缩包放在旁边，重名的自动加「 2」；zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件（.DS_Store、._*、__MACOSX）。解压时只有一样东西就直接放在包旁边，几样就放进和包同名的文件夹；按住 ⌥ 右键是「解压到…」，自己选放在哪；别的系统打的 zip，中文名也解得对。修复乱码文件名之后，刘海岛上能撤销。包里不带访达的标签、替身和自定义图标，要在 Mac 之间原样传，用访达自带的「压缩」。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Archives go next to the originals, and duplicate names get “ 2” added. Chinese names in a zip stay readable on other systems, and Mac hidden files (.DS_Store, ._*, __MACOSX) are left out. When extracting, a single item goes right next to the archive; several go into a folder named after it. Hold ⌥ while right-clicking for “Extract To…” to choose where. Chinese names in zips made on other systems also come out right. After fixing garbled filenames, you can undo from the Notch. Archives don’t keep Finder tags, aliases, or custom icons; to move files between Macs as they are, use Finder’s own “Compress”."
-          }
-        }
-      }
-    },
     "压缩包没通过检查，原件没动" : {
       "localizations" : {
         "en" : {
@@ -18087,6 +18117,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The originals are on a read-only disk, locked, or you don’t have permission"
+          }
+        }
+      }
+    },
+    "原件挪了也照样打得开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It still opens the original after the original is moved."
           }
         }
       }
@@ -18933,12 +18973,12 @@
         }
       }
     },
-    "只在名字像「ÖÐÎÄ」「╓╨╬─」这种乱码时出现，改回中文" : {
+    "只在名字像「ÖÐÎÄ」「╓╨╬─」这种乱码时出现，改回中文；刘海岛上能撤销。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appears only when a name is garbled, like “ÖÐÎÄ” or “╓╨╬─”, and restores the original Chinese name"
+            "value" : "Appears only when names look garbled, like “ÖÐÎÄ” or “╓╨╬─”, and restores the Chinese names; you can undo it in the Notch."
           }
         }
       }
@@ -18989,6 +19029,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Added on this Mac only; not synced"
+          }
+        }
+      }
+    },
+    "只在选中的都是压缩包时出现，带密码的先问密码。只有一样东西就放在包旁边，几样就放进和包同名的文件夹；按住 ⌥ 右键是「解压到…」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears only when every selected item is an archive; asks for the password if there is one. A single item goes next to the archive, several go into a folder with the archive’s name. Hold ⌥ while right-clicking for Extract To…."
+          }
+        }
+      }
+    },
+    "只在选中的都是图片时出现；有二维码就拷它的内容。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears only when every selected item is an image; copies a QR code’s contents when there is one."
+          }
+        }
+      }
+    },
+    "只在选中的都是音频或视频时出现；文字存在它旁边的同名 .md。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appears only when every selected item is audio or video; the text is saved next to it as a .md file with the same name."
           }
         }
       }
@@ -19209,6 +19279,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only images in regular history count, not favorites."
+          }
+        }
+      }
+    },
+    "只给文件算 SHA-256、MD5 或 SHA-1，拷进剪贴板；剪贴板里原来有校验值就顺带比一下。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies the SHA-256, MD5 or SHA-1 of files to the clipboard, and compares it with a checksum already on the clipboard."
           }
         }
       }
@@ -19493,102 +19573,42 @@
         }
       }
     },
-    "右键 zip、7z、rar、tar.gz、iso、dmg 这类压缩包；带密码的 zip、dmg 会先问密码" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click archives such as zip, 7z, rar, tar.gz, iso, or dmg; asks first for the password of a protected zip or dmg"
-          }
-        }
-      }
-    },
-    "右键图片：认出图里的字拷进剪贴板，有二维码就拷它的内容；只在选中的都是图片时出现" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click images to copy the text in them to the clipboard, or a QR code’s content if there is one; appears only when everything selected is an image"
-          }
-        }
-      }
-    },
-    "右键文件、文件夹，或者文件夹窗口的空白处" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click files, folders, or empty space in a folder window"
-          }
-        }
-      }
-    },
-    "右键文件、文件夹：一键打成 zip、7z、tar.gz；「其他格式和选项…」里还有 tar.xz、dmg、iso 和压缩级别" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click files or folders to make a zip, 7z, or tar.gz in one click; “Other Formats and Options…” adds tar.xz, dmg, iso, and compression levels"
-          }
-        }
-      }
-    },
-    "右键文件、文件夹：复制一份到下面的常用文件夹，或者另选一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click files or folders to copy them to a favorite folder below, or choose another"
-          }
-        }
-      }
-    },
-    "右键文件、文件夹：送到下面的常用文件夹，或者另选一个" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click files or folders to send them to a favorite folder below, or choose another"
-          }
-        }
-      }
-    },
-    "右键文件、文件夹：隐藏 / 取消隐藏它，隐藏 / 显示扩展名" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click files or folders to hide or unhide them, or hide or show extensions"
-          }
-        }
-      }
-    },
-    "右键文件、文件夹；几样就一行一个，带扩展名" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click files or folders; several go one per line, with extensions"
-          }
-        }
-      }
-    },
-    "右键文件：算 SHA-256、MD5 或 SHA-1 拷进剪贴板；剪贴板里原来有校验值就顺带比一下" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click a file to copy its SHA-256, MD5, or SHA-1 to the clipboard; if the clipboard already has a checksum, they’re compared"
-          }
-        }
-      }
-    },
     "右键的不是文件夹" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "You didn’t right-click a folder"
+          }
+        }
+      }
+    },
+    "右键的是" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-clicking"
+          }
+        }
+      }
+    },
+    "右键菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context Menu"
+          }
+        }
+      }
+    },
+    "右键菜单预览" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Context menu preview"
           }
         }
       }
@@ -19603,12 +19623,12 @@
         }
       }
     },
-    "右键音频、视频：转成文字，存在它旁边的同名 .md；只在选中的都是音频或视频、添加了「转文字」插件时出现" : {
+    "右键里没有我们的项" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Right-click audio or video to transcribe it into a .md with the same name next to it; appears only when everything selected is audio or video and the Transcribe plugin is added"
+            "value" : "No Kitty Tools items"
           }
         }
       }
@@ -20437,12 +20457,12 @@
         }
       }
     },
-    "和右键「剪切」是同一个剪切；剪切之后按 ⌘V 是移动，没剪切时照常粘贴" : {
+    "和右键「剪切」是同一个剪切" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Same as “Cut” in the right-click menu. After cutting, ⌘V moves the items; otherwise ⌘V pastes as usual"
+            "value" : "The same cut as the Cut menu item"
           }
         }
       }
@@ -21069,6 +21089,16 @@
         }
       }
     },
+    "在“%@”中打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in “%@”"
+          }
+        }
+      }
+    },
     "在「%@」中停用快捷键" : {
       "localizations" : {
         "en" : {
@@ -21597,16 +21627,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Move between tiles (Tab, ⇧Tab too)"
-          }
-        }
-      }
-    },
-    "在桌面上放一个替身，原件挪了也照样打得开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puts an alias on the desktop that still opens the original after it moves"
           }
         }
       }
@@ -23119,6 +23139,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The full crash report is selected in Finder; rename it to .txt to attach it here"
+          }
+        }
+      }
+    },
+    "完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径；按住 ⌥ 右键是终端里能直接用的写法。拷好后刘海岛说一声，剪贴板历史里也有。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full path without quotes, one per line for several items; on empty space it’s the folder’s path. Hold ⌥ while right-clicking for a Terminal-ready path. The Notch confirms the copy, and it’s also in Clipboard History."
           }
         }
       }
@@ -27071,6 +27101,16 @@
         }
       }
     },
+    "带扩展名，几样就一行一个；按住 ⌥ 右键不带扩展名。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the extension, one per line for several items; hold ⌥ while right-clicking to drop the extension."
+          }
+        }
+      }
+    },
     "带按钮的、出错的跟着变长变短，进行中的不算。" : {
       "localizations" : {
         "en" : {
@@ -27323,16 +27363,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "建好后用编辑器打开，里面有一段能直接跑的示例；改好保存，%1$@%2$@"
-          }
-        }
-      }
-    },
-    "建好后直接改名要「辅助功能」授权，没有就只选中。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Renaming right away needs Accessibility permission; without it, the file is just selected."
           }
         }
       }
@@ -28379,16 +28409,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete “%@” immediately?"
-          }
-        }
-      }
-    },
-    "彻底删除每次都先问，删了不进废纸篓，找不回来。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Immediately always asks first; deleted items skip the Trash and can’t be recovered."
           }
         }
       }
@@ -34232,26 +34252,6 @@
         }
       }
     },
-    "文件夹窗口的空白处右键" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click empty space in a folder window"
-          }
-        }
-      }
-    },
-    "文件夹窗口的空白处右键：替你在访达里按 ⇧⌘.，要「辅助功能」授权" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right-click empty space in a folder window to press ⇧⌘. in Finder for you; requires Accessibility permission"
-          }
-        }
-      }
-    },
     "文件夹里叫这些名字的文件和文件夹，都不压进去" : {
       "localizations" : {
         "en" : {
@@ -35832,6 +35832,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Update progress"
+          }
+        }
+      }
+    },
+    "替你在访达里按 ⇧⌘.，要「辅助功能」授权。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presses ⇧⌘. in Finder for you; needs Accessibility access."
           }
         }
       }
@@ -44466,6 +44476,16 @@
         }
       }
     },
+    "空白处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty Space"
+          }
+        }
+      }
+    },
     "空闲时释放识字模型" : {
       "localizations" : {
         "en" : {
@@ -46822,6 +46842,16 @@
         }
       }
     },
+    "自定菜单…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customize Menu…"
+          }
+        }
+      }
+    },
     "自己加的、改过的提醒删掉就找不回来了。" : {
       "localizations" : {
         "en" : {
@@ -48171,6 +48201,16 @@
         }
       }
     },
+    "访达会马上重新打开。正在访达里拷贝、移动的会中断，可能留下没拷完的文件。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder reopens right away. Anything Finder is copying or moving is interrupted and may leave partly copied files."
+          }
+        }
+      }
+    },
     "访达右键" : {
       "localizations" : {
         "en" : {
@@ -48221,12 +48261,12 @@
         }
       }
     },
-    "访达扩展没在运行：装了安全软件的话，多半是它在扩展第一次运行时拦下了。在安全软件的拦截记录或信任列表里放行「KittyToolsFinder」（位置可以拷贝），再点「去重新打开…」把 Kitty Tools 关掉、重新打开；没装的话直接关掉再打开一次。" : {
+    "访达扩展没在运行。先试「重新启动访达…」；还不行多半是安全软件在它第一次运行时拦下了：在安全软件的拦截记录或信任列表里放行「KittyToolsFinder」（位置可以拷贝），再点「去重新打开…」把 Kitty Tools 关掉、重新打开。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Finder extension isn’t running. If you use security software, it most likely blocked the extension the first time it ran. Allow “KittyToolsFinder” in its blocked items or trusted list (you can copy its location), then click “Turn On Again…” to turn Kitty Tools off and back on. Without security software, just turn it off and on once."
+            "value" : "The Finder extension isn’t running. Try Relaunch Finder… first. If that doesn’t help, security software probably blocked it the first time it ran: allow “KittyToolsFinder” in its block log or trust list (you can copy the location), then click Turn On Again… to turn Kitty Tools off and back on."
           }
         }
       }
@@ -49151,16 +49191,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Near Pointer"
-          }
-        }
-      }
-    },
-    "路径是完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径；拷好后刘海岛说一声，剪贴板历史里也有。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paths are full paths without quotes, one per line for multiple items; on empty space, it’s the folder’s path. The Notch confirms the copy, and it’s also in Clipboard History."
           }
         }
       }
@@ -50823,16 +50853,6 @@
         }
       }
     },
-    "这几项默认关着。点开头的文件本来就是隐藏的，不出现「取消隐藏」；隐藏了的东西，在访达里按 ⇧⌘. 就能看到。拷贝哈希只给文件算，算完也记进剪贴板历史。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "These are off by default. Files starting with a dot are already hidden, so “Unhide” doesn’t appear for them; press ⇧⌘. in Finder to see hidden items. Copy Hash works only on files, and the result also goes into Clipboard History."
-          }
-        }
-      }
-    },
     "这台 Mac 上有的系统接口用不了：%@。" : {
       "localizations" : {
         "en" : {
@@ -51559,6 +51579,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exit code %@"
+          }
+        }
+      }
+    },
+    "送到下面的常用文件夹，或者另选一个。不会覆盖：重名的自动加「 2」；搬得久时刘海岛显示进度、能停下，做完能撤销。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends items to a favorite folder below, or one you choose. Nothing is overwritten: a name conflict adds “ 2”. Long jobs show progress in the Notch with a Stop button, and you can undo when done."
           }
         }
       }
@@ -52393,6 +52423,16 @@
         }
       }
     },
+    "里面有文本文件、Markdown、Word 文档、Excel 表格、PPT 演示文稿，和模板文件夹里放的文件；「从剪贴板新建」把剪贴板里的图存成 PNG、文字存成文本文件；「自定义后缀…」建一个任意后缀的空文件。建好后在访达里选中它、直接改名（要「辅助功能」授权）；重名的自动加「 2」。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Includes Text File, Markdown, Word Document, Excel Workbook, PowerPoint Presentation and anything in the templates folder. New from Clipboard saves a clipboard image as PNG or text as a text file; Custom Extension… makes an empty file with any extension. The new file is selected in Finder, ready to rename (needs Accessibility access); a name conflict adds “ 2”."
+          }
+        }
+      }
+    },
     "里面的 %lld 条便签会被永久删除，不能撤销。" : {
       "localizations" : {
         "en" : {
@@ -52471,6 +52511,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restart…"
+          }
+        }
+      }
+    },
+    "重新启动访达" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch Finder"
+          }
+        }
+      }
+    },
+    "重新启动访达…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch Finder…"
+          }
+        }
+      }
+    },
+    "重新启动访达？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch Finder?"
           }
         }
       }
@@ -53074,6 +53144,16 @@
         }
       }
     },
+    "隐藏 / 取消隐藏选中的东西，隐藏 / 显示扩展名。点开头的文件本来就隐藏，不出现「取消隐藏」；隐藏了的在访达里按 ⇧⌘. 就能看到。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides or unhides the selection and hides or shows extensions. Files starting with a dot are already hidden, so they don’t get Unhide; press ⇧⌘. in Finder to see hidden items."
+          }
+        }
+      }
+    },
     "隐藏 / 显示工具栏" : {
       "localizations" : {
         "en" : {
@@ -53114,16 +53194,6 @@
         }
       }
     },
-    "隐藏、哈希、删除" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide, Hash, and Delete"
-          }
-        }
-      }
-    },
     "隐藏全部钉图" : {
       "localizations" : {
         "en" : {
@@ -53160,6 +53230,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide and Hide Extension"
+          }
+        }
+      }
+    },
+    "隐藏扩展名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Extension"
           }
         }
       }

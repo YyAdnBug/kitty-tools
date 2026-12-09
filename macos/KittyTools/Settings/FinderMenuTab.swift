@@ -1,21 +1,20 @@
-// 设置 › 访达右键（第十一族，2026-11-08 拍板，PLAN §10「访达右键」；页头由 SettingsRoot 画，家族色石板蓝）。几组：
-// （2026-11-17 拍板 A1）第一组另有一行「控制访达」：访达工具栏按钮在 iCloud 云盘、网盘的文件夹里要它问访达选中了什么——
-//   没问过点「授权…」让系统问，拒绝过点「去打开…」到 系统设置 › 自动化；页脚说工具栏按钮怎么放上去，桌面或文稿同步在 iCloud
-//   里时多一行橙字（那里右键没有这些项）。
-// 「访达右键」——启用开关（Feature.finderMenu，默认关）；系统里扩展开没开（FIFinderSyncController.isExtensionEnabled）和
-//   「去打开…」；开着却没在跑（安全软件拦下了，issue #54，extensionState）时那一行是橙色 !、按钮「去重新打开…」，页脚说怎么放行、
-//   能拷贝扩展的位置；「控制访达」拒绝过时页脚说去哪打开、列表里没有时的 tccutil 命令（拍板 D3：直接到 系统设置 › 通用 › 登录项与扩展）。15.0、15.1 的系统设置里没有扩展的入口，那两版上给一条
-//   终端命令和「拷贝命令」（不替用户跑）。页脚说在哪右键、哪里不出现。
-// 「新建文件」——右键里显示不显示、模板文件夹一行 +「在访达中显示」，页脚说菜单里有什么、建好后怎样。
-// 「压缩和解压」里另有一行「压缩时跳过 ›」（2026-11-13 拍板 Z1，Prefs.finderCompressSkip）：小字写跳哪几个，推进 CompressSkipPage
-//   （2026-11-15 原来的一行文本框改成推进去的一页）。页头画在自己的 NavigationStack 里，推进时一起换掉。
-// 「拷贝」「整理文件」「压缩和解压」「隐藏、哈希、删除」——每一项三选一：第一层 / 收进「Kitty Tools」/ 不显示（FinderMenuItem，2026-12-09
-//   「访达右键下一版」A3；之前每项一个开关，2026-11-08 右键扩充拍板 A2），页脚说做法。
-//   「整理文件」里另有「在访达里用 ⌘X 剪切、⌘V 移动」（Prefs.finderMenuKeys，默认关，FinderKeys，issue #33）：开着又没有辅助功能
-//   授权时下面一行橙字 + 打开辅助功能设置的按钮（同 设置 › 刘海岛「音量和亮度」）。
-// 「「移动到」「复制到」的常用文件夹」——Prefs.finderTransferFolders（~ 开头的写法，默认桌面、文稿、下载）：加、移除。
-// 「在 App 中打开」——访达右键里列哪几个 App（菜单项照访达自己的写法「在“终端”中打开」）（Prefs.finderOpenWithApps，默认只有终端）：加（正在运行的 / 从「应用程序」里选）、移除；
-//   列表的写法同 剪贴板 › 不记录这些 App（从偏好现读再改、写回）。功能关着时这一组变灰。
+// 设置 › 访达右键（第十一族，2026-11-08 拍板，PLAN §10「访达右键」；页头由 SettingsRoot 画，家族色石板蓝）。2026-12-09「访达右键下一版」
+// B1 B2 起是这几组：
+// 「访达右键」——系统里扩展开没开（FIFinderSyncController.isExtensionEnabled）和「去打开…」（拍板 D3：直接到 系统设置 › 通用 ›
+//   登录项与扩展；15.0、15.1 的系统设置里没有入口，给一条终端命令和「拷贝命令」，不替用户跑）；开着却没在跑（安全软件拦下了，
+//   issue #54，extensionState）时那一行是橙色 !、按钮「去重新打开…」，页脚说怎么放行、能拷贝扩展的位置，另有「重新启动访达…」
+//   （12-09 C1，先问一遍）。「控制访达」（2026-11-17 拍板 A1）：访达工具栏按钮在 iCloud 云盘、网盘的文件夹里要它问访达选中了什么
+//   ——没问过点「授权…」让系统问，拒绝过点「去打开…」，页脚说去哪打开、列表里没有时的 tccutil 命令；桌面或文稿同步在 iCloud 里时
+//   多一行橙字（那里右键没有这些项）。
+// 「右键菜单」——上面一块预览（FinderMenuPreview：切换右键文件 / 图片 / 压缩包 / 空白处，画出第一层和「Kitty Tools ▸」），下面
+//   每一项一行：菜单里的图标和名字、ⓘ（做法、规则）、三选一（第一层 / 收进「Kitty Tools」/ 不显示，FinderMenuItem），改了预览跟着变。
+//   「压缩为」下面一行「压缩时跳过 ›」（2026-11-13 拍板 Z1，Prefs.finderCompressSkip）推进 CompressSkipPage；页头画在自己的
+//   NavigationStack 里，推进时一起换掉。页脚只说要授权的和删了找不回来的。
+// 「「移动到」「复制到」的常用文件夹」——Prefs.finderTransferFolders（~ 开头的写法，默认桌面、文稿、下载）：加、移除、拖动排序。
+// 「在 App 中打开」——列哪几个 App（菜单项照访达自己的写法「在“终端”中打开」）（Prefs.finderOpenWithApps，默认只有终端）：
+//   加（这台 Mac 上的终端和编辑器 / 正在运行的 / 从「应用程序」里选）、移除；列表的写法同 剪贴板 › 不记录这些 App（从偏好现读再改、写回）。
+// 页底「高级…」（12-09 B2，一年改一次的）：模板文件夹、在访达里用 ⌘X 剪切 ⌘V 移动（Prefs.finderMenuKeys，默认关，FinderKeys，
+//   issue #33：开着又没有辅助功能授权时下面一行橙字 + 打开辅助功能设置的按钮）、解压后把压缩包移到废纸篓。功能关着时这些组变灰。
 
 import FinderSync
 import SwiftUI
@@ -33,6 +32,16 @@ struct FinderMenuTab: View {
   var accessibilityTrusted: Bool?
   /// 「⌘X 剪切、⌘V 移动」授权有、拦截却没建起来（AppDelegate 给：FinderKeys.hasFailed）
   var keysFailed: () -> Bool = { false }
+  /// 截图自检：直接画「高级…」表单本身（sheet 画不进屏外截图）
+  var drawsAdvanced = false
+  /// 预览读每一项放哪的偏好域（截图自检传临时的，同页面的 defaultAppStorage）
+  var defaults: UserDefaults = .standard
+  /// 预览右键的是什么
+  @State private var previewTarget = FinderMenuItem.Target.file
+  /// 每一项放哪（nil：还没收到过偏好变了，现读 defaults）
+  @State private var placements: [FinderMenuItem: FinderMenuItem.Placement]?
+  /// 「重新启动访达…」的确认框
+  @State private var confirmsRelaunch = false
   @State private var automation = Permissions.automation(Self.finderID)
   @State private var enabled = FIFinderSyncController.isExtensionEnabled
   @State private var folders = Self.storedFolders
@@ -120,125 +129,29 @@ struct FinderMenuTab: View {
         }
       }
       Section {
-        ItemToggle(.newFile)
-        LabeledContent {
-          Button("在访达中显示") { NewFile.showTemplates() }
-        } label: {
-          Text("模板文件夹")
-          Text("放进去的任何文件，右键「新建文件」里就多一项")
-        }
-      } header: {
-        InfoHeader(
-          "新建文件",
-          info:
-            "「新建文件」里有文本文件、Markdown、Word 文档、Excel 表格、PPT 演示文稿，和模板文件夹里放的文件；「从剪贴板新建」把剪贴板里的图存成 PNG、文字存成文本文件；「自定义后缀…」建一个任意后缀的空文件，可以顺手记进菜单。建好后在访达里选中它、直接改名；重名的自动加「 2」。"
-        )
-        .settingsAnchor(.finderNewFile)
-      } footer: {
-        SectionFootnote("建好后直接改名要「辅助功能」授权，没有就只选中。")
-      }
-      .gated(by: .finderMenu)
-      Section {
-        ItemToggle(.copyPath)
-        ItemToggle(.copyName)
-        ItemToggle(.copyText)
-      } header: {
-        InfoHeader("拷贝", info: "路径是完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径；拷好后刘海岛说一声，剪贴板历史里也有。")
-          .settingsAnchor(.finderCopy)
-      }
-      .gated(by: .finderMenu)
-      // 转文字插件在这台 Mac 上有才列（macOS 26 起的 Apple 芯片）
-      if Feature.transcribe.isAvailable {
-        Section {
-          ItemToggle(.transcribe)
-        } header: {
-          Text("转文字")
-        }
-        .gated(by: .finderMenu)
-      }
-      Section {
-        ItemToggle(.transfer)
-        ItemToggle(.copyTo)
-        ItemToggle(.cut)
-        // 访达里的 ⌘X / ⌘V（FinderKeys，issue #33，默认关）
-        Toggle(isOn: $keys) {
-          HStack(spacing: 6) {
-            Text("在访达里用 ⌘X 剪切、⌘V 移动")
-            if let navigation,
-              WhatsNew.marks(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu, in: navigation.fresh)
-            {
-              NewTag()
+        FinderMenuPreview(
+          target: $previewTarget, top: layout.top, group: layout.group, apps: installedApps)
+        ForEach(Self.rows, id: \.self) { item in
+          ItemToggle(item)
+          // 压缩时跳过的名字（2026-11-13 拍板 Z1 Z2）：跟在「压缩为」下面，开关和列表在推进去的那一页
+          if item == .compress {
+            SettingsPushRow(title: "压缩时跳过", detail: "\(CompressSkipPage.summary(compressSkip))") {
+              navigation?.path = [CompressSkipPage.route]
             }
-          }
-          Text("和右键「剪切」是同一个剪切；剪切之后按 ⌘V 是移动，没剪切时照常粘贴")
-        }
-        .onChange(of: keys) { WhatsNew.touch(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu) }
-        // 开关关着时不去查授权
-        if keys {
-          let trusted = accessibilityTrusted ?? Permissions.isAccessibilityTrusted
-          if !trusted || keysFailed() {
-            LabeledContent {
-              Button(Permissions.Kind.accessibility.settingsTitle) {
-                Permissions.Kind.accessibility.openSettings()
-              }
-            } label: {
-              // 授权显示有、拦截建不起来（系统记的那份是旧的、被别的软件拦了）：同 设置 › 刘海岛「音量和亮度」那句
-              Text(
-                trusted
-                  ? "授权显示给了，却接不住这两个键：在系统设置里把 Kitty Tools 的「辅助功能」关掉再打开"
-                  : "没有「辅助功能」授权，接不住这两个键"
-              )
-              .foregroundStyle(.orange)
-            }
-            .id(accessChecks)
+            // 缩进到名字那一列：它是「压缩为」的一项设置（同 启动器「也搜浏览历史」）
+            .padding(.leading, 24)
+            .settingsAnchor(.finderCompressSkip)
           }
         }
-        ItemToggle(.deskAlias)
       } header: {
         InfoHeader(
-          "整理文件",
+          "右键菜单",
           info:
-            "不会覆盖：重名的自动加「 2」。搬得久时刘海岛显示进度、能停下，做完带「在访达中显示」。剪切之后又拷了别的东西，剪切就作废。⌘X、⌘V 只管按给访达的：改名、搜索时照常剪切粘贴，别的 App 不受影响；⌘V 的移动是访达自己做的（同 ⌥⌘V），重名时访达会问，撤销按 ⌘Z。要「辅助功能」授权。"
+            "上面是在访达里右键时我们这几项的样子。每一项可以放在第一层、收进最后一项「Kitty Tools」，或者不显示；收进去的那一组最后是「自定菜单…」，点了回到这里。按住 ⌥ 右键：「拷贝路径」换成终端写法，「拷贝名称」不带扩展名，「解压到这里」换成「解压到…」。"
         )
-        .settingsAnchor(.finderOrganize)
-      }
-      .gated(by: .finderMenu)
-      Section {
-        ItemToggle(.compress)
-        // 压缩时另外跳过的名字（2026-11-13 拍板 Z1 Z2）：开关和列表在推进去的那一页
-        SettingsPushRow(title: "压缩时跳过", detail: "\(CompressSkipPage.summary(compressSkip))") {
-          navigation?.path = [CompressSkipPage.route]
-        }
-        ItemToggle(.extract)
-        // 解压后把压缩包移到废纸篓（2026-11-17 拍板 B2，默认关）
-        Toggle(isOn: $trashAfterExtract) {
-          Text("解压后把压缩包移到废纸篓")
-          Text("解压成功了才移；在废纸篓里能放回原处")
-        }
-        ItemToggle(.fixNames)
-      } header: {
-        InfoHeader(
-          "压缩和解压",
-          info:
-            "压缩包放在旁边，重名的自动加「 2」；zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件（.DS_Store、._*、__MACOSX）。解压时只有一样东西就直接放在包旁边，几样就放进和包同名的文件夹；按住 ⌥ 右键是「解压到…」，自己选放在哪；别的系统打的 zip，中文名也解得对。修复乱码文件名之后，刘海岛上能撤销。包里不带访达的标签、替身和自定义图标，要在 Mac 之间原样传，用访达自带的「压缩」。"
-        )
-        .settingsAnchor(.finderArchive)
-      }
-      .gated(by: .finderMenu)
-      Section {
-        ItemToggle(.showHidden)
-        ItemToggle(.hide)
-        ItemToggle(.hash)
-        ItemToggle(.erase)
-      } header: {
-        InfoHeader(
-          "隐藏、哈希、删除",
-          info:
-            "这几项默认关着。点开头的文件本来就是隐藏的，不出现「取消隐藏」；隐藏了的东西，在访达里按 ⇧⌘. 就能看到。拷贝哈希只给文件算，算完也记进剪贴板历史。"
-        )
-        .settingsAnchor(.finderHidden)
+        .settingsAnchor(.finderItems)
       } footer: {
-        SectionFootnote("彻底删除每次都先问，删了不进废纸篓，找不回来。")
+        SectionFootnote("切换隐藏文件、建好新文件后直接改名要「辅助功能」授权；彻底删除不进废纸篓，删了找不回来。")
       }
       .gated(by: .finderMenu)
       Section {
@@ -260,7 +173,6 @@ struct FinderMenuTab: View {
       }
       .gated(by: .finderMenu)
       Section {
-        ItemToggle(.openWith)
         appList
         ListEditBar(
           removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
@@ -295,21 +207,132 @@ struct FinderMenuTab: View {
         .settingsAnchor(.finderOpenWith)
       }
       .gated(by: .finderMenu)
+      Section {
+      } footer: {
+        AdvancedButton(page: .finderMenu)
+      }
       PluginAboutSection(plugin: .finderMenu)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+    .advancedSheet(.finderMenu, inline: drawsAdvanced) { advanced }
+    .confirmationDialog("重新启动访达？", isPresented: $confirmsRelaunch) {
+      // 结束访达的进程：同「强制退出」一类，危险色（mac-whisker §3）
+      Button("重新启动访达", role: .destructive) { relaunchFinder() }
+    } message: {
+      Text("访达会马上重新打开。正在访达里拷贝、移动的会中断，可能留下没拷完的文件。")
+    }
     // 同步、导入落下了新的列表：页面跟上（同剪贴板页的排除列表）
     .task {
       for await _ in NotificationCenter.default.notifications(
         named: UserDefaults.didChangeNotification)
       {
+        // 每一项放哪变了（这一页的选单、同步、导入）：预览跟上
+        let now = Self.placements(defaults)
+        if placements != now { placements = now }
         let stored = Self.storedApps
         if stored != apps { apps = stored }
         let storedFolders = Self.storedFolders
         if storedFolders != folders { folders = storedFolders }
       }
     }
+  }
+
+  // MARK: 右键菜单（12-09 B1）
+
+  /// 一项一行，顺序同菜单里（扩展的 build）；转文字添加了插件才列（扩展也只在添加着时出这一项）
+  private static var rows: [FinderMenuItem] {
+    [
+      .newFile, .copyPath, .copyName, .copyText, .transcribe, .transfer, .copyTo, .cut, .compress,
+      .extract, .fixNames, .openWith, .hash, .hide, .deskAlias, .showHidden, .erase,
+    ].filter { $0 != .transcribe || Feature.transcribe.isOn }
+  }
+
+  /// 每一项放哪的快照：偏好变了、真有一项换了地方才换（设置窗挪一下也会发偏好变了的通知，别为它整页重算）
+  private static func placements(_ defaults: UserDefaults) -> [FinderMenuItem: FinderMenuItem
+    .Placement]
+  {
+    Dictionary(uniqueKeysWithValues: FinderMenuItem.allCases.map { ($0, $0.placement(defaults)) })
+  }
+
+  /// 「在 App 中打开」列的、这台 Mac 上找得到的 App（同扩展：找不到的不出）
+  private var installedApps: [String] {
+    apps.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+  }
+
+  /// 预览里我们那几项怎么摆
+  private var layout: (top: [FinderMenuItem.Entry], group: [FinderMenuItem.Entry]) {
+    let placements = placements ?? Self.placements(defaults)
+    return FinderMenuItem.layout(previewTarget, apps: installedApps.count) {
+      placements[$0] ?? .off
+    }
+  }
+
+  // MARK: 高级（12-09 B2：一年改一次的几样）
+
+  @ViewBuilder private var advanced: some View {
+    Section("新建文件") {
+      LabeledContent {
+        Button("在访达中显示") { NewFile.showTemplates() }
+      } label: {
+        Text("模板文件夹")
+        Text("放进去的任何文件，右键「新建文件」里就多一项")
+      }
+      .settingsAnchor(.finderNewFile)
+    }
+    .gated(by: .finderMenu)
+    Section("整理文件") {
+      // 访达里的 ⌘X / ⌘V（FinderKeys，issue #33，默认关）
+      SettingRow(
+        title: "在访达里用 ⌘X 剪切、⌘V 移动", subtitle: "和右键「剪切」是同一个剪切",
+        info:
+          "剪切之后按 ⌘V 是移动，没剪切时照常粘贴。只管按给访达的：改名、搜索时照常剪切粘贴，别的 App 不受影响；⌘V 的移动是访达自己做的（同 ⌥⌘V），重名时访达会问，撤销按 ⌘Z。要「辅助功能」授权。",
+        isNew: navigation.map {
+          WhatsNew.marks(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu, in: $0.fresh)
+        } ?? false
+      ) {
+        Toggle("在访达里用 ⌘X 剪切、⌘V 移动", isOn: $keys)
+          .toggleStyle(.switch)
+      }
+      .onChange(of: keys) { WhatsNew.touch(section: "在访达里用 ⌘X 剪切、⌘V 移动", of: .finderMenu) }
+      // 表单开着时从系统设置回来，当 key 的是表单不是设置窗（onSettingsBecameKey 不来）：App 回到前台时重查授权
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+      ) {
+        _ in accessChecks += 1
+      }
+      .settingsAnchor(.finderKeys)
+      // 开关关着时不去查授权
+      if keys {
+        let trusted = accessibilityTrusted ?? Permissions.isAccessibilityTrusted
+        if !trusted || keysFailed() {
+          LabeledContent {
+            Button(Permissions.Kind.accessibility.settingsTitle) {
+              Permissions.Kind.accessibility.openSettings()
+            }
+          } label: {
+            // 授权显示有、拦截建不起来（系统记的那份是旧的、被别的软件拦了）：同 设置 › 刘海岛「音量和亮度」那句
+            Text(
+              trusted
+                ? "授权显示给了，却接不住这两个键：在系统设置里把 Kitty Tools 的「辅助功能」关掉再打开"
+                : "没有「辅助功能」授权，接不住这两个键"
+            )
+            .foregroundStyle(.orange)
+          }
+          .id(accessChecks)
+        }
+      }
+    }
+    .gated(by: .finderMenu)
+    Section("压缩和解压") {
+      // 解压后把压缩包移到废纸篓（2026-11-17 拍板 B2，默认关）
+      Toggle(isOn: $trashAfterExtract) {
+        Text("解压后把压缩包移到废纸篓")
+        Text("解压成功了才移；在废纸篓里能放回原处")
+      }
+      .settingsAnchor(.finderTrashAfterExtract)
+    }
+    .gated(by: .finderMenu)
   }
 
   // MARK: 常用文件夹
@@ -482,10 +505,30 @@ struct FinderMenuTab: View {
 
   /// 扩展打开了却没在跑（issue #54）：多半是安全软件在它第一次跑起来时拦下了，之后一直不让跑；系统那边照旧记着「打开了」
   private var stalledHint: some View {
-    hint(copying: Self.extensionPath, button: "拷贝位置") {
-      Text(
-        "访达扩展没在运行：装了安全软件的话，多半是它在扩展第一次运行时拦下了。在安全软件的拦截记录或信任列表里放行「KittyToolsFinder」（位置可以拷贝），再点「去重新打开…」把 Kitty Tools 关掉、重新打开；没装的话直接关掉再打开一次。"
-      )
+    VStack(alignment: .leading, spacing: 6) {
+      hint(copying: Self.extensionPath, button: "拷贝位置") {
+        Text(
+          "访达扩展没在运行。先试「重新启动访达…」；还不行多半是安全软件在它第一次运行时拦下了：在安全软件的拦截记录或信任列表里放行「KittyToolsFinder」（位置可以拷贝），再点「去重新打开…」把 Kitty Tools 关掉、重新打开。"
+        )
+      }
+      Button("重新启动访达…") { confirmsRelaunch = true }
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+    }
+  }
+
+  /// 重新启动访达（12-09 C1，同几家「菜单不出来」时教的第一步）：结束访达的进程，系统马上把它重新开起来、窗口自己回来，
+  /// 访达起来时把打开着的扩展重新跑起来。正在访达里拷贝、移动的会停下，所以先问（confirmsRelaunch）。过几秒再看一眼扩展在不在跑
+  private func relaunchFinder() {
+    Task {
+      _ = try? await Subprocess.run("/usr/bin/killall", ["Finder"], timeout: .seconds(5))
+      // 访达没起来时看不出扩展在不在跑（extensionState 当没事）：等它起来再给它 3 秒把扩展跑起来，最多等 10 秒
+      for _ in 0..<20
+      where NSRunningApplication.runningApplications(withBundleIdentifier: Self.finderID).isEmpty {
+        try? await Task.sleep(for: .milliseconds(500))
+      }
+      try? await Task.sleep(for: .seconds(3))
+      accessChecks += 1
     }
   }
 
@@ -507,6 +550,8 @@ struct FinderMenuTab: View {
         .font(.caption)
         .foregroundStyle(Color(nsColor: .systemOrange))
         .textSelection(.enabled)
+        // 外面再套一层 VStack 时（扩展没在跑那一段）不让它截成一行
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
       Button(copied == value ? "已拷贝" : button) {
         Paster.write(string: value)
@@ -574,7 +619,7 @@ struct FinderMenuTab: View {
 
 }
 
-/// 访达右键里一项放哪（FinderMenuItem：第一层 / 收进「Kitty Tools」/ 不显示；名字和小字都从它取）
+/// 访达右键里一项放哪（FinderMenuItem：第一层 / 收进「Kitty Tools」/ 不显示；名字、说明都从它取）
 private struct ItemToggle: View {
   let item: FinderMenuItem
   @AppStorage private var isOn: Bool
@@ -595,21 +640,36 @@ private struct ItemToggle: View {
     Binding {
       isOn ? (isTop ? .top : .group) : .off
     } set: { placement in
-      if item == .transfer { copyToOn = copyToOn }
-      isOn = placement != .off
-      // 关掉时不动放哪：再打开回到原来那一层
-      if placement != .off { isTop = placement == .top }
+      // 只写变了的那个键（同步不会把没变的当成刚改的）；关掉时不动放哪：再打开回到原来那一层
+      if isOn != (placement != .off) {
+        if item == .transfer, placement == .off { copyToOn = copyToOn }
+        isOn = placement != .off
+      }
+      if placement != .off, isTop != (placement == .top) { isTop = placement == .top }
     }
   }
 
+  /// 左边是菜单里那个图标和名字（同预览），右边 ⓘ（做法、规则）和三选一；原来那句「在哪右键」的小字不要了：上面的预览就是说明
   var body: some View {
-    Picker(selection: placement) {
-      Text("第一层").tag(FinderMenuItem.Placement.top)
-      Text("收进「Kitty Tools」").tag(FinderMenuItem.Placement.group)
-      Text("不显示").tag(FinderMenuItem.Placement.off)
+    LabeledContent {
+      HStack(spacing: 8) {
+        InfoButton(item.info, about: item.title)
+        Picker(selection: placement) {
+          Text("第一层").tag(FinderMenuItem.Placement.top)
+          Text("收进「Kitty Tools」").tag(FinderMenuItem.Placement.group)
+          Text("不显示").tag(FinderMenuItem.Placement.off)
+        } label: {
+          Text(item.title)
+        }
+        .labelsHidden()
+        // 定宽：几行的 ⓘ 和选单对齐（中文「收进「Kitty Tools」」最宽）
+        .frame(width: 200, alignment: .trailing)
+      }
     } label: {
-      Text(item.title)
-      Text(item.detail)
+      HStack(spacing: 8) {
+        FinderMenuTile(symbol: FinderMenuItem.Entry(item: item).symbol, color: item.tint)
+        Text(item.title)
+      }
     }
   }
 }

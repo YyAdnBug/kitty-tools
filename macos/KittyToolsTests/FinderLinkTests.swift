@@ -357,6 +357,41 @@ import UniformTypeIdentifiers
     }
   }
 
+  /// 设置页预览的排法（同扩展的 build）：默认第一层是拷贝路径、移动到、压缩为，按类型才出的排最前；终端收进去；
+  /// 压缩包不出「压缩为」；全收进去时第一层什么都没有；关掉的不出
+  @Test func previewLayoutFollowsPlacement() {
+    let defaults = { (item: FinderMenuItem) -> FinderMenuItem.Placement in
+      item.defaultOn ? (item.defaultTop ? .top : .group) : .off
+    }
+    let items = { (entries: [FinderMenuItem.Entry]) in entries.map(\.item) }
+    let file = FinderMenuItem.layout(.file, apps: 1, placement: defaults)
+    #expect(items(file.top) == [.copyPath, .transfer, .compress])
+    #expect(items(file.group) == [.copyName, .copyTo, .cut, .openWith])
+    #expect(
+      items(FinderMenuItem.layout(.image, apps: 1, placement: defaults).top) == [
+        .copyText, .copyPath, .transfer, .compress,
+      ])
+    let archive = FinderMenuItem.layout(.archive, apps: 0, placement: defaults)
+    #expect(items(archive.top) == [.extract, .copyPath, .transfer])
+    #expect(!items(archive.top + archive.group).contains(.compress))
+    let blank = FinderMenuItem.layout(.blank, apps: 2, placement: defaults)
+    #expect(items(blank.top) == [.newFile, .copyPath])
+    #expect(blank.group.map(\.id) == ["OpenWith.0", "OpenWith.1"])
+    // 全收进去
+    let grouped = FinderMenuItem.layout(.file, apps: 1) { $0.defaultOn ? .group : .off }
+    #expect(grouped.top.isEmpty)
+    #expect(
+      items(grouped.group) == [
+        .copyPath, .copyName, .transfer, .copyTo, .cut, .compress, .openWith,
+      ])
+    // 默认关的打开、放第一层：排在按类型的后面、照菜单里的顺序
+    let erase = FinderMenuItem.layout(.archive, apps: 0) { $0 == .erase ? .top : defaults($0) }
+    #expect(items(erase.top) == [.extract, .copyPath, .transfer, .erase])
+    // 隐藏两项（隐藏、隐藏扩展名）
+    let hide = FinderMenuItem.layout(.file, apps: 0) { $0 == .hide ? .group : .off }
+    #expect(hide.group.map(\.id) == ["Hide.0", "Hide.1"])
+  }
+
   /// 旧版本的写法换成新的：「全部收进子菜单」开着、放哪一项都没存过 → 每项收进去（旧键留着）；「移动到」关着、「复制到」没存过 →
   /// 复制到也关。新的写法（复制到明写着、调过放哪）不动；跑两遍一样
   @Test func legacyMenuSettingsMigrate() throws {
@@ -431,6 +466,16 @@ import UniformTypeIdentifiers
       macos.appending(path: "KittyToolsFinder/Assets.xcassets/FinderIcons"), ".symbolset")
     #expect(sources == ["kitty.finder.copy.path", "kitty.finder.new.file"])
     #expect(sources == assets)
+    // App 里也有同一份（设置页的菜单预览画同样的图标，build-icons.swift finder 两边一起出）
+    for name in sources {
+      let file = "\(name).symbolset/\(name).svg"
+      let finder = try Data(
+        contentsOf: macos.appending(path: "KittyToolsFinder/Assets.xcassets/FinderIcons/\(file)"))
+      let app = try Data(
+        contentsOf: macos.appending(
+          path: "KittyTools/Resources/Assets.xcassets/FinderIcons/\(file)"))
+      #expect(finder == app, "\(name)")
+    }
     let source = try String(
       contentsOf: macos.appending(path: "KittyToolsFinder/FinderMenu.swift"), encoding: .utf8)
     for name in sources { #expect(source.contains("\"\(name)\""), "\(name)") }
@@ -475,6 +520,13 @@ import UniformTypeIdentifiers
         ), "\(item)")
     }
     #expect(source.contains("maxFiles = \(FinderLink.maxFiles)"))
+    // 设置页预览画的符号和扩展里的是同一个（FinderMenuItem.Entry.symbol；「在“X”中打开」用 App 的图标）
+    for item in FinderMenuItem.allCases where item != .openWith {
+      for index in item == .hide ? [0, 1] : [0] {
+        let symbol = FinderMenuItem.Entry(item: item, index: index).symbol
+        #expect(source.contains("\"\(symbol)\""), "\(item) \(symbol)")
+      }
+    }
     // 旧的「全部收进子菜单」扩展不再读（App 启动时换成每一项收进去，FinderMenuItem.migrateLegacy）
     #expect(!source.contains("\"\(Prefs.finderMenuGrouped)\""))
     // 哈希的几种（扩展里按序号对应）

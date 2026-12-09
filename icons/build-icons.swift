@@ -4,6 +4,7 @@
 //   windows  → windows/KittyTools/Shell/FeatureIcons.cs（24 格坐标的路径数据）
 //   finder   → icons/finder/*.svg（访达右键菜单里的图标，2026-11-08；线宽照 SF Symbols 常规粗细画，比功能图标细）
 //              → macos/KittyToolsFinder/Assets.xcassets/FinderIcons/<名字>.symbolset（扩展自己的资源目录）
+//              + macos/KittyTools/Resources/Assets.xcassets/FinderIcons/（同一份，App 的设置页画菜单预览用，2026-12-09）
 // 用法（仓库根目录）：swift icons/build-icons.swift mac | windows | mac windows
 // （main 上的 windows/ 是旧快照，只在 windows-wip 上出 windows 那份）
 // 只用 Foundation + CoreGraphics（路径的并集要 macOS 13）。自检：每个图标合成后的路径和逐个元素直接画的样子逐像素比，
@@ -533,10 +534,14 @@ if !targets.isDisjoint(with: ["mac", "windows"]) {
   if targets.contains("windows") { try writeWindows(icons) }
 }
 if targets.contains("finder") {
-  try writeMac(
-    load("icons/finder"),
-    folder: URL(fileURLWithPath: "macos/KittyToolsFinder/Assets.xcassets/FinderIcons"),
-    source: "icons/finder/", target: "finder")
+  // 扩展画菜单用；App 的 设置 › 访达右键 画同一份菜单的预览也用（2026-12-09「访达右键下一版」B1）
+  let icons = load("icons/finder")
+  for folder in [
+    "macos/KittyToolsFinder/Assets.xcassets/FinderIcons",
+    "macos/KittyTools/Resources/Assets.xcassets/FinderIcons",
+  ] {
+    try writeMac(icons, folder: URL(fileURLWithPath: folder), source: "icons/finder/", target: "finder")
+  }
   // 扩展的资源目录本身要一个根 Contents.json（App 的那个本来就有）
   try "{\n  \(contentsInfo)\n}\n".write(
     toFile: "macos/KittyToolsFinder/Assets.xcassets/Contents.json", atomically: true, encoding: .utf8)

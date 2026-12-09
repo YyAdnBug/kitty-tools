@@ -178,15 +178,15 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   // 程序坞预览
   case dockPreviewDelay = "dockPreview.delay"
   case dockPreviewCmdTab = "dockPreview.cmdTab"
-  // 访达右键：一组登记一项（每一项的开关是 FinderMenuItem 排出来的）
+  // 访达右键：「右键菜单」一组登记一项（每一项那一行是 FinderMenuItem 排出来的）
   case finderMenu = "finderMenu.menu"
-  case finderNewFile = "finderMenu.newFile"
-  case finderCopy = "finderMenu.copy"
-  case finderOrganize = "finderMenu.organize"
-  case finderArchive = "finderMenu.archive"
-  case finderHidden = "finderMenu.hidden"
+  case finderItems = "finderMenu.items"
+  case finderCompressSkip = "finderMenu.compressSkip"
   case finderFolders = "finderMenu.folders"
   case finderOpenWith = "finderMenu.openWith"
+  case finderNewFile = "finderMenu.newFile"
+  case finderKeys = "finderMenu.keys"
+  case finderTrashAfterExtract = "finderMenu.trashAfterExtract"
   // 保持唤醒
   case keepAwakeNow = "keepAwake.now"
   case keepAwakeDisplay = "keepAwake.display"
@@ -1034,27 +1034,18 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .finderMenu, "访达右键",
         LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"))
-    case .finderNewFile:
+    case .finderItems:
       Self.row(
-        .finderMenu, "新建文件",
-        LocalizedStringResource("search.finderMenu.newFile", defaultValue: "模板,后缀"))
-    case .finderCopy:
+        .finderMenu, "右键菜单",
+        LocalizedStringResource(
+          "search.finderMenu.items",
+          defaultValue: "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除"))
+    case .finderCompressSkip:
       Self.row(
-        .finderMenu, "拷贝",
-        LocalizedStringResource("search.finderMenu.copy", defaultValue: "拷贝路径,复制路径,名称"))
-    case .finderOrganize:
-      Self.row(
-        .finderMenu, "整理文件",
-        LocalizedStringResource("search.finderMenu.organize", defaultValue: "移动,复制,剪切,粘贴,替身"))
-    case .finderArchive:
-      Self.row(
-        .finderMenu, "压缩和解压",
-        LocalizedStringResource("search.finderMenu.archive", defaultValue: "压缩,解压,zip,7z,乱码"),
-        keys: [Prefs.finderTrashAfterExtract])
-    case .finderHidden:
-      Self.row(
-        .finderMenu, "隐藏、哈希、删除",
-        LocalizedStringResource("search.finderMenu.hidden", defaultValue: "隐藏,哈希,彻底删除"))
+        .finderMenu, "压缩时跳过",
+        LocalizedStringResource(
+          "search.finderMenu.compressSkip", defaultValue: "node_modules,.git,忽略"),
+        keys: [Prefs.finderCompressSkip])
     case .finderFolders:
       Self.row(
         .finderMenu, "「移动到」「复制到」的常用文件夹",
@@ -1063,6 +1054,21 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .finderMenu, "在 App 中打开",
         LocalizedStringResource("search.finderMenu.openWith", defaultValue: "终端,编辑器,打开方式"))
+    case .finderNewFile:
+      Self.row(
+        .finderMenu, "模板文件夹",
+        LocalizedStringResource("search.finderMenu.newFile", defaultValue: "新建文件,模板,后缀"),
+        place: .advanced)
+    case .finderKeys:
+      Self.row(
+        .finderMenu, "在访达里用 ⌘X 剪切、⌘V 移动",
+        LocalizedStringResource("search.finderMenu.keys", defaultValue: "快捷键,剪切,粘贴,移动"),
+        place: .advanced)
+    case .finderTrashAfterExtract:
+      Self.row(
+        .finderMenu, "解压后把压缩包移到废纸篓",
+        LocalizedStringResource("search.finderMenu.trashAfterExtract", defaultValue: "解压,废纸篓"),
+        keys: [Prefs.finderTrashAfterExtract], place: .advanced)
     case .keepAwakeNow:
       Self.row(
         .keepAwake, "现在", LocalizedStringResource("search.keepAwake.now", defaultValue: "时长,停止"))
