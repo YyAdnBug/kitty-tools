@@ -89,7 +89,7 @@ extension AppDelegate {
         enabled: Feature.enabled, available: Set(Feature.listed)),
       // 快捷键没反应时人多半先点图标：这时看一眼安全输入（issue #27）
       secureInput: hotKeys.secureInputBlock(),
-      settingsIsNew: WhatsNew.inSettingsOnly(fresh), iconStyle: layout.iconStyle,
+      settingsIsNew: WhatsNew.inSettingsOnly(fresh),
       // 不是功能全关着、而是格子全藏光了（不藏的话有格子）：中间给一颗「编辑主界面…」
       emptied: sections.isEmpty
         && !Home.sections(

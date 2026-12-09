@@ -847,12 +847,11 @@ struct SnapshotProbeTests {
         to: "\(out)/settings-island-keys-\(name).png")
     }
     islandNavigation.path = []
-    // 设置 › 通用 › 高级…「菜单栏」（第 9 批 M1 M2；设置改版挪进「高级…」）：显示 + 彩色、隐藏（图标样式置灰），各出深色；
+    // 设置 › 通用 › 高级…「菜单栏」（第 9 批 M1；设置改版挪进「高级…」）：显示、隐藏，各出深色；
     // 临时偏好域，不动用户的菜单栏图标
     let barSuite = "kitty-snapshot-\(UUID().uuidString)"
     let barPrefs = try #require(UserDefaults(suiteName: barSuite))
     defer { barPrefs.removePersistentDomain(forName: barSuite) }
-    barPrefs.set(StatusItem.IconStyle.color.rawValue, forKey: Prefs.statusItemStyle)
     for (name, visible) in [("shown", true), ("hidden", false)] {
       barPrefs.set(visible, forKey: Prefs.statusItemVisible)
       for dark in [false, true] {
@@ -882,7 +881,7 @@ struct SnapshotProbeTests {
       }
     }
     try renderTransfer(out)
-    // 菜单栏上的两种图标（浅色 / 深色菜单栏各一张，右边放大 5 倍）；彩色图的 @2x 位图另存原图
+    // 菜单栏上的图标（浅色 / 深色菜单栏各一张，下面放大 5 倍）；@2x 位图另存原图
     for dark in [false, true] {
       try snapshot(
         StatusIconProbe(), size: NSSize(width: 260, height: 124), dark: dark,
@@ -2465,22 +2464,15 @@ struct SnapshotProbeTests {
     ]
     func shot(_ name: String, _ layout: Home.Layout, dark: Bool = false) throws {
       let sections = Home.sections(state: state, keys: keys, layout: layout)
-      let model = HomeModel(
-        sections: sections, iconStyle: layout.iconStyle,
-        emptied: sections.isEmpty && !layout.hidden.isEmpty)
+      let model = HomeModel(sections: sections, emptied: sections.isEmpty && !layout.hidden.isEmpty)
       try snapshot(HomeView(model: model), size: model.size, dark: dark, to: "\(out)/\(name).png")
-    }
-    for dark in [false, true] {
-      try shot("home-mono\(dark ? "-dark" : "")", Home.Layout(iconStyle: .mono), dark: dark)
     }
     let custom = Home.Layout(
       order: ["clipboard", "screenshot", "recognizeText", "launcher"],
       hidden: ["screenshotLastRegion", "delayedScreenshot", "translateReplace", "noteNew"],
       grouped: false)
     try shot("home-custom", custom)
-    var monoCustom = custom
-    monoCustom.iconStyle = .mono
-    try shot("home-custom-mono-dark", monoCustom, dark: true)
+    try shot("home-custom-dark", custom, dark: true)
     let everything = Set(Home.sections(state: state, keys: keys).flatMap(\.tiles).map(\.id))
     try shot("home-emptied", Home.Layout(hidden: everything))
     // 放进来的启动器命令（第 3 批）：单独一节「命令」，在插件前面
@@ -2549,7 +2541,6 @@ struct SnapshotProbeTests {
     defer { prefs.removePersistentDomain(forName: suite) }
     prefs.set("screenshotLastRegion\ndelayedScreenshot", forKey: Prefs.homeHidden)
     prefs.set("launcher\nclipboard", forKey: Prefs.homeOrder)
-    prefs.set(Home.IconStyle.mono.rawValue, forKey: Prefs.homeIconStyle)
     prefs.set("builtin:port\nsystem:lock", forKey: Prefs.homeCommands)
     for dark in [false, true] {
       try snapshot(
@@ -7595,29 +7586,21 @@ private struct NotePaperProbe: View {
   }
 }
 
-/// 截图自检：菜单栏上的两种图标。上面一条 24 pt 高的「菜单栏」里 1:1 摆着单色（模板图，跟着深浅着色）和彩色，
-/// 下面放大 5 倍看像素（不插值）
+/// 截图自检：菜单栏上的图标。上面一条 24 pt 高的「菜单栏」里 1:1 摆着，下面放大 5 倍看像素（不插值）
 private struct StatusIconProbe: View {
   var body: some View {
+    let image = StatusItem.colorIcon
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 0) {
-        ForEach(StatusItem.IconStyle.allCases) { style in
-          if let image = style.image { Image(nsImage: image).frame(width: 24, height: 24) }
-        }
+        Image(nsImage: image).frame(width: 24, height: 24)
         Text("9月29日 周二 10:24").font(.system(size: 13)).padding(.leading, 8)
       }
       .padding(.horizontal, 6)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(.bar)
-      HStack(alignment: .bottom, spacing: 16) {
-        ForEach(StatusItem.IconStyle.allCases) { style in
-          if let image = style.image {
-            Image(nsImage: image).resizable().interpolation(.none)
-              .frame(width: image.size.width * 5, height: image.size.height * 5)
-          }
-        }
-      }
-      .padding(.horizontal, 12)
+      Image(nsImage: image).resizable().interpolation(.none)
+        .frame(width: image.size.width * 5, height: image.size.height * 5)
+        .padding(.horizontal, 12)
     }
   }
 }

@@ -15,15 +15,12 @@ enum Prefs {
   static let statusItemVisible = "statusItemVisible"
   /// macOS 26 上程序坞 / ⌘⇥ 里一直留着图标（PR #1，2026-11-12；只在 26 上有这一项，见 NSApplication.keepsDockIcon）
   static let dockIconOnTahoe = "dockIconOnTahoe"
-  /// 菜单栏图标样式（StatusItem.IconStyle.rawValue）：template 单色剪影（默认）/ color 彩色 App 图标（第 9 批 M2）
-  static let statusItemStyle = "statusItemStyle"
   /// 主界面（2026-11-28 issue #60，设置 › 通用 › 菜单栏）：格子挪过的先后、藏掉的格子（都是一行一个编号 = Home.Tile.id，
-  /// 读的时候过 Home.Layout；这一版不认识的编号留着）、按功能分组（默认开）、图标颜色（Home.IconStyle：color / mono）。
+  /// 读的时候过 Home.Layout；这一版不认识的编号留着）、按功能分组（默认开）。
   /// 空着 = 照原来的先后、全显示。跟着设置导出、同步
   static let homeOrder = "homeOrder"
   static let homeHidden = "homeHidden"
   static let homeGrouped = "homeGrouped"
-  static let homeIconStyle = "homeIconStyle"
   /// 放到主界面的启动器命令（issue #60 第 3 批）：一行一个命令表的编号（builtin:port、system:lock、bundled:…、script:~/…），
   /// 放的先后；拿掉就是删掉那一行。这台 Mac 上没有的（别的 Mac 上的脚本）留着、不画。跟着设置导出、同步
   static let homeCommands = "homeCommands"
@@ -749,11 +746,9 @@ enum Prefs {
       accent: AccentChoice.system.rawValue,
       statusItemVisible: true,
       dockIconOnTahoe: true,
-      statusItemStyle: StatusItem.IconStyle.template.rawValue,
       homeOrder: "",
       homeHidden: "",
       homeGrouped: true,
-      homeIconStyle: Home.IconStyle.color.rawValue,
       homeCommands: "",
       clipboardHideOnUnfocus: true,
       launcherBrowserBookmarks: defaultBookmarkIDs,
