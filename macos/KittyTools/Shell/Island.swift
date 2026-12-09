@@ -487,6 +487,18 @@ import SwiftUI
   static var bloom: Animation? {
     Style.reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.38, bounce: 0.39)
   }
+  /// 长成大面之前先微微缩一下的那一拍（Alcove 的实录：展开前约 85 ms），这段时间里画展开前的形体每侧缩
+  /// anticipationDip.width、往上缩 anticipationDip.height（easeIn），之后才走 bloom。只在 IslandView 的画面上做。
+  /// ponytail: 缩多少没量过（2026-11-14 的实录只记了时长），先取鼓起那一圈的一半；要对数就让 Alcove 开着跑
+  /// IslandFrameProbeTests.recording() 那套逐帧量法，量它展开前那几帧的宽高
+  static let anticipation: TimeInterval = 0.085
+  static let anticipationDip = CGSize(width: 4, height: 3)
+
+  /// 从这个形体长成大面前要不要先缩一下（纯函数）：只在它露在刘海外面时（耳朵、鼓起、一行的提示）；缩在刘海里的
+  /// 看不见，白等；没刘海的屏同「捏」一样不做
+  nonisolated static func anticipates(from shape: IslandGeometry) -> Bool {
+    !shape.capsule && shape.frame.height >= shape.contentTop
+  }
   /// 刚换面之后多久不轮（评审 1）：指针停在刘海上 0.3 秒卡片自己展开了，你那一下点击 / 下滑才到——本意是「打开」，
   /// 不能当成「轮到下一个」把刚出来的卡片又换掉
   static let turnGuard = Duration.milliseconds(800)
@@ -503,6 +515,8 @@ import SwiftUI
   static let historyLimit = 10
   /// 指针停在刘海上时岛比刘海宽出、长出多少（每侧 8、往下 5）；停在这一圈里也算停在刘海上
   static let peekGrow = CGSize(width: 8, height: 5)
+  /// 指针停在耳朵上时每侧宽出多少（往下同 peekGrow）：照 Alcove 的实录是 12，比空刘海的鼓起宽（它那里也是 8 左右）
+  static let wingPeekGrow: CGFloat = 12
 
   /// 标题、说明是能本地化的字：调用处写中文字面量就会被抽进目录；用户的数据（文件名、App 名、出错的原文）传 "\(x)"
   func show(

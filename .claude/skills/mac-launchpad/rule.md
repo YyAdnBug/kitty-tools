@@ -57,7 +57,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - **常用的一排**（issue #44，`Prefs.launchpadFrequentRow`，默认关）：打开时总控按 `systemUse` + `LauncherUsage` 全局分排好塞进 `model.frequent`
   （`Launchpad.frequent` 纯函数，0 分的不上、隐藏的不上、最多列数个），这次开着时不变；`model.metrics` 跟着它多留一排（`LaunchpadMetrics.frequentRow`），
   落点、格子中心都走同一份尺寸。这一排不在布局里、不能拖、方向键不进，点了走 `model.open(app:)`（照样记使用）。
-- 背景的壁纸（`LaunchpadWallpaper`）只读 `NSWorkspace.desktopImageURL` 那个文件，后台缩着读、裁、模糊，缓存一张；不截屏、不要权限。
+- 背景的壁纸（`LaunchpadWallpaper`）只读 `NSWorkspace.desktopImageURL` 那个文件，后台缩着读、裁、模糊，缓存一套（全糊的一张 + 开 / 收半路垫底的轻糊一张，`Blurred`）；不截屏、不要权限。
 - 第一次自动导入、设置里重新导入时，岛上先挂「正在按原来的启动台排列…」（`.progress`），排好换成结果（第一次自动导入先看旧库的文件在不在：系统里根本没有就直接按默认排法、不挂进行中也不出结果提示，第四轮体检 U13⑦）；导入期间用户动过布局就不覆盖、换成「已保留你刚才的排列」。打开到第一帧、翻页每帧的时间要量（R11），写进 PLAN。
 
 ## 3. 窗口

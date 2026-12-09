@@ -197,6 +197,24 @@ struct LaunchpadLookTests {
     #expect(right.blueComponent > right.redComponent)
     // 糊过：正中间（红蓝交界）两种颜色混在一起
     #expect(middle.redComponent > 0.2 && middle.blueComponent > 0.2)
+    // 糊得轻的那张（开 / 收的半路垫在底下）：交界旁边一点还是红的多，全糊的那张这里已经混得多
+    let light = try #require(
+      LaunchpadWallpaper.render(
+        source: source, width: 160, height: 100, strength: LaunchpadWallpaper.lightStrength))
+    let lightNear = try #require(NSBitmapImageRep(cgImage: light).colorAt(x: 70, y: 50))
+    let fullNear = try #require(rep.colorAt(x: 70, y: 50))
+    #expect(
+      lightNear.usingColorSpace(.sRGB)!.blueComponent
+        < fullNear.usingColorSpace(.sRGB)!.blueComponent)
+  }
+
+  /// 开 / 收的半路全糊的那张跟着 zoom 淡上来、底下垫着轻的；摆好时只剩全糊的；没有轻的那张时一直全不透明
+  @Test func wallpaperBlurFadesWithZoom() {
+    #expect(LaunchpadBlurFade.fullOpacity(zoom: 0, hasLight: true) == 0)
+    #expect(LaunchpadBlurFade.fullOpacity(zoom: 0.4, hasLight: true) == 0.4)
+    #expect(LaunchpadBlurFade.fullOpacity(zoom: 1, hasLight: true) == 1)
+    #expect(LaunchpadBlurFade.fullOpacity(zoom: 1.03, hasLight: true) == 1)
+    #expect(LaunchpadBlurFade.fullOpacity(zoom: 0.4, hasLight: false) == 1)
   }
 
   @Test func wallpaperMissingFileGivesNil() {

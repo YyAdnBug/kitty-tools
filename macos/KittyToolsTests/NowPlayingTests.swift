@@ -309,7 +309,7 @@ struct NowPlayingTests {
   /// 停在刘海、耳朵上自动展开：正在播放时右耳那一截是播放 / 暂停钮，停在它上面不展开；别的活动整座岛都算。
   /// 进度条拖到头 / 尾给一下触感：刚到那一头才给，停在那一头继续拖不重复给；长歌名多出不到 1 pt 不滚
   @Test func hoverExpandAndFeel() {
-    // 形体 700…1000，耳朵宽 36（另加鼓起的 8）：744 往左是左耳、956 往右是右耳，中间是刘海
+    // 形体 700…1000，耳朵宽 36（另加鼓起的 12）：748 往左是左耳、952 往右是右耳，中间是刘海
     let shape = CGRect(x: 700, y: 0, width: 300, height: 40)
     #expect(Island.hoverExpands(pointerX: 720, shape: shape, onMedia: true))
     // 刘海正中也算（2026-11-14：悬停、点、下滑开的是同一张面）

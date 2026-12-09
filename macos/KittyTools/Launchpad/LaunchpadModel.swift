@@ -94,6 +94,8 @@ final class LaunchpadModel {
   var zoomForward = false
   /// 背景：那块屏的壁纸模糊后的样子（总控在后台做好喂进来；nil = 系统毛玻璃）
   var wallpaper: CGImage?
+  /// 糊得轻一些的那张：开 / 收的半路垫在 wallpaper 底下，按 zoom 交叉淡变（LaunchpadBlurFade）；nil = 只淡 wallpaper
+  var wallpaperLight: CGImage?
 
   // MARK: 编辑（R4–R6）
   /// 开着的文件夹（nil = 没开）

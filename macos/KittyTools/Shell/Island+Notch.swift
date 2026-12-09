@@ -286,12 +286,12 @@ extension Island {
   }
 
   /// 指针在这个横坐标上停着算不算要展开（纯函数）：左耳算；右耳算，除非是正在播放（那一截是播放 / 暂停钮）；中间的
-  /// 刘海也算，除非设置里关了「点刘海打开」（notch）。耳朵 = 形体两头往里一只耳朵宽（另加鼓起的那一圈 8 pt）
+  /// 刘海也算，除非设置里关了「点刘海打开」（notch）。耳朵 = 形体两头往里一只耳朵宽（另加鼓起的那一圈 wingPeekGrow）
   static func hoverExpands(pointerX: CGFloat, shape: CGRect, onMedia: Bool, notch: Bool = true)
     -> Bool
   {
-    if pointerX > shape.maxX - wing - 8 { return !onMedia }
-    return pointerX < shape.minX + wing + 8 || notch
+    if pointerX > shape.maxX - wing - wingPeekGrow { return !onMedia }
+    return pointerX < shape.minX + wing + wingPeekGrow || notch
   }
 
   private func shapeOnScreen(_ window: NSWindow) -> CGRect {
