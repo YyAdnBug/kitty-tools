@@ -1131,8 +1131,8 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   手测 `HANDTEST.md`「晾衣绳重做」1–24。之后照这一版给 Windows 的晾衣绳另出方案。
   - 下一版更新日志（ui，截图）：晾衣绳的动作重做了：截图沿弧线飞上去、落到哪儿就挂在哪儿，绳子被砸得一沉、卡片晃几下就停；绳子从菜单栏后面掉下来，取下一张时别的沿着绳子滑过去补位。 /
     The Clothesline moves anew: screenshots arc up and hang right where they land, the line dips and the card swings a few times before it settles; the line drops from behind the menu bar, and when you take one down the others slide along to fill the gap.
-  - 下一版更新日志（ui，截图）：晾衣绳换了弹簧夹；鼠标停在卡片上它微微抬起、右上角出 ✕。 /
-    The Clothesline has new spring clothespins; hovering a card lifts it slightly and shows ✕.
+  - 下一版更新日志（ui，截图）：晾衣绳换了弹簧夹，每张夹的位置和高低都不一样，一排错落着挂；鼠标停在卡片上它微微抬起、右上角出 ✕。 /
+    The Clothesline has new spring clothespins, each clipped at a slightly different spot and height so the row hangs unevenly; hovering a card lifts it slightly and shows ✕.
   - 下一版更新日志（feat，截图）：晾衣绳右键「固定」：固定的挂在最左、新截图挤不掉；拖进文件夹就从绳子上取下；鼠标停在卡片上按空格看大图、⌫ 取下、⌘Z 挂回刚取下的。 /
     Keep on Line in the Clothesline’s right-click menu holds a screenshot at the left so new ones don’t push it off; dragging a card into a folder takes it down; with the pointer on a card, Space shows it large, Delete takes it down and ⌘Z puts back the one you just took down.
 

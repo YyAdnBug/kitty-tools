@@ -133,8 +133,8 @@ struct ClotheslineTests {
       id, at: 200, target: 200, tilt: 0, velocity: CGVector(dx: 300, dy: 300), segment: 0)
     right.advance(by: 0.05)
     #expect((right.angle(of: id) ?? 0) < 0)
-    // 拍板的「至少 8°」对每张都成立：自己那点小歪（±tiltRange / 2）朝哪边、横向速度有多大都一样（评审：最坏的只多 0.09°）
-    let half = ClotheslineLayout.tiltRange / 2
+    // 拍板的「至少 8°」对每张都成立：自己那点小歪（连夹子偏带的垂，±maxTilt）朝哪边、横向速度有多大都一样
+    let half = ClotheslineLayout.maxTilt
     for tilt in [-half, 0, half] {
       for dx in [-300.0, -60, 0, 60, 300] {
         var still = ClotheslineMotion()
@@ -887,5 +887,43 @@ struct ClotheslineTests {
     // 固定的少到挂得下：没固定的又能让位
     for item in items.dropFirst(2) { line.keep(item.id, false) }
     #expect(line.slot(for: photo, on: screen) != nil)
+  }
+  /// 夹子按编号散开（2026-12-09 用户：「夹子都是居中的，能否随机一下」）：同一张每次一样、在 ±clipRange 里、
+  /// 两边都有；夹子偏右的左边往下垂（逆时针，角度为负）；绳子穿过夹子的高度也散开；卡片挂在夹子那一点的绳子下面
+  @Test func clipsScatterAndCardsHangUnderThem() throws {
+    let ids = (0..<40).map { _ in UUID() }
+    let clips = ids.map(ClotheslineLayout.clip(for:))
+    #expect(ids.map(ClotheslineLayout.clip(for:)) == clips)
+    #expect(clips.allSatisfy { abs($0) <= ClotheslineLayout.clipRange })
+    #expect(clips.contains { $0 > 0.1 } && clips.contains { $0 < -0.1 })
+    #expect(Set(clips.map { ($0 * 100).rounded() }).count > 10, "散得太少")
+    for id in ids {
+      let tilt = ClotheslineLayout.tilt(for: id)
+      #expect(abs(tilt) <= ClotheslineLayout.maxTilt + 1e-9)
+      // 偏得明显的，垂的方向跟着夹子（小歪最多 ±1°，压不过偏 0.12 以上带出来的垂）
+      let clip = ClotheslineLayout.clip(for: id)
+      if abs(clip) > 0.12 { #expect((tilt < 0) == (clip > 0)) }
+    }
+    // 绳子穿过夹子的高度也按编号散开（用户选「夹子上下错开，卡片跟着高低不一」）：在范围里、几张之间高低不一
+    let hangs = ids.map(ClotheslineLayout.hang(for:))
+    #expect(ids.map(ClotheslineLayout.hang(for:)) == hangs)
+    let spread = ClotheslineLayout.hangSpread
+    #expect(
+      hangs.allSatisfy {
+        $0 >= ClotheslineLayout.hangDrop + spread.lowerBound
+          && $0 <= ClotheslineLayout.hangDrop + spread.upperBound
+      })
+    #expect((hangs.max() ?? 0) - (hangs.min() ?? 0) > 6, "高低差得太少")
+    let plain = ClotheslineLayout.plan([photo], width: 1512, gap: 220)
+    let clipped = ClotheslineLayout.plan([photo], width: 1512, gap: 220, clips: [0.2], hangs: [11])
+    let card = try #require(plain.cards.first)
+    let moved = try #require(clipped.cards.first)
+    #expect(moved.minX == card.minX, "夹子挪了，卡片的位置不挪")
+    let rope = try #require(plain.ropes.first)
+    let under =
+      ClotheslineLayout.ropeTop
+      + ClotheslineLayout.drop(x: card.midX + 0.2 * card.width, from: rope.from.x, to: rope.to.x)
+      + 11
+    #expect(abs(moved.minY - under) < 0.001, "卡片挂在夹子那一点的绳子下面、按它自己的高低")
   }
 }

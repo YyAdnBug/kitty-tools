@@ -3,7 +3,7 @@
 // （停到卡片上会拿键盘、离开会收起）。不动鼠标键盘、不碰剪贴板和偏好（历史在临时目录、偏好用临时域）。
 // 为什么要它：交接、摆、绳子起伏都是每帧算的，屏外截图只看得到静止的样子；SwiftUI 的隐式动画和每帧的位置打架、飞行窗口和
 // 绳子面板交接时空一帧 / 叠两张，只有屏上逐帧录才看得出来。
-// 录：ScreenCaptureKit 的录屏流（每秒 60 帧，画面不变就不出帧；别的 App 的窗口都排除在画面外，菜单栏还在），录屏幕顶上
+// 录：ScreenCaptureKit 的录屏流（每秒 60 帧，画面不变就不出帧；只录本 App 的窗口），录屏幕顶上
 // 那一块；角度另用显示链接每帧从模型里采（录屏流的帧和模型对不上那几毫秒）。几段：空绳掉下来、飞上去接住第一张、第二张、
 // 一张张挂满 8 张、拷贝时晃一下、取下一张别的滑过去补位、静下来、收回菜单栏后面。每帧一张半尺寸的 PNG + report.md。
 // 量拍板页第 4 批的数：交接那一帧位置差 ≤ 0.5 点、角度差 ≤ 0.5°；接住后摆幅至少 8°、1.5 秒内停；静下来以后表停了、
@@ -218,17 +218,25 @@ struct ClotheslineLiveTests {
     let start = CGRect(x: screen.frame.midX - 180, y: panel.minY - 300, width: 360, height: 225)
     let region = CGRect(
       x: 0, y: 0, width: screen.frame.width, height: screen.frame.maxY - start.minY + 10)
+    // 只录本 App 的窗口。本 App 没窗口时不在可录的 App 列表里，所以先把绳子的面板建出来、收起，再取列表。
+    // **不用「排除别的 App」**：同一个 bundle id 的 Dev 版另开着时（别的工作树编的），排除它会把自己也排除掉，
+    // 录出来一片空（2026-12-09 两次「掉下来 / 收起没有中间帧」就是这样，那时另一个 Dev 版正开着）
+    line.prepare(on: screen)
+    try? await Task.sleep(for: .milliseconds(300))
+    line.hide(animated: false)
     let shareable = try await SCShareableContent.excludingDesktopWindows(
       false, onScreenWindowsOnly: false)
     let number = try #require(
       screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
     let display = try #require(
       shareable.displays.first { $0.displayID == CGDirectDisplayID(number.uint32Value) })
-    // 别的 App 的窗口全不进画面（本 App 这会儿还没窗口、不在列表里，所以按「除了别人」过滤：之后开的面板也录得到）
     let me = ProcessInfo.processInfo.processIdentifier
-    let filter = SCContentFilter(
-      display: display, excludingApplications: shareable.applications.filter { $0.processID != me },
-      exceptingWindows: [])
+    let app = try #require(
+      shareable.applications.first { $0.processID == me }, "本 App 不在可录的 App 列表里")
+    let twins = shareable.applications.filter {
+      $0.bundleIdentifier == app.bundleIdentifier && $0.processID != me
+    }
+    let filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
     let config = SCStreamConfiguration()
     config.sourceRect = region
     config.width = Int(region.width / 2)
@@ -266,7 +274,7 @@ struct ClotheslineLiveTests {
     // 开录之后不抛错（抛了录屏流停不下来）：出了问题记一笔、接着走完
     func toss(_ item: ShotHistory.Item, shift: CGFloat) {
       // 和 AppDelegate.shotLanding 同一个先后：先要落点、绳子先掉下来、起飞时 expect、出图后 peg
-      guard let slot = line.slot(for: pixels, on: screen) else {
+      guard let slot = line.slot(for: pixels, id: item.id, on: screen) else {
         Issue.record("绳子没给 \(item.id) 落点")
         return handoffs.append((.infinity, .infinity))
       }
@@ -373,7 +381,9 @@ struct ClotheslineLiveTests {
       "帧回调比上屏晚 "
         + String(
           format: "%.0f–%.0f ms", (rows.map(\.lag).min() ?? 0) * 1000,
-          (rows.map(\.lag).max() ?? 0) * 1000), "",
+          (rows.map(\.lag).max() ?? 0) * 1000),
+      twins.isEmpty
+        ? "" : "同一个 bundle id 另开着的进程：\(twins.map(\.processID))（它们的窗口也可能录进来）", "",
     ]
     for (label, began) in steps {
       report += [

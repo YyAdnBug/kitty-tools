@@ -661,7 +661,7 @@ extension AppDelegate {
     // 记历史的那个任务（角落缩略图的「改标注」等它的编号，X7）
     var history: Task<UUID?, Never>?
     let pixels = CGSize(width: image.width, height: image.height)
-    let landing = shotLanding(pixels: pixels, frame: frame)
+    let landing = shotLanding(pixels: pixels, frame: frame, id: id)
     let linger: (CGRect, FlyCard.Badge) -> Void = { [weak self] rect, badge in
       guard let self else { return }
       switch landing.placement {
@@ -711,7 +711,8 @@ extension AppDelegate {
   /// 截完图放哪（晾衣绳拍板 B1）和落点：挂晾衣绳时落在绳子上那个位置（挂不上——历史关着、绳子一张都放不下——
   /// 就当「都不要」）；角落的缩略图和「都不要」按原来的右下角落点（nil = FlyCard 自己算）。
   /// screen 是落在哪块屏上：挂的时候照它排（B9：原来挂的时候按鼠标所在的屏取下，和落点不是一块屏就对不上）
-  func shotLanding(pixels: CGSize, frame: CGRect) -> (
+  /// id：飞到晾衣绳上那张历史里的编号（夹子按它散开，落点的高度跟着夹子；不飞的 GIF 不给）
+  func shotLanding(pixels: CGSize, frame: CGRect, id: UUID? = nil) -> (
     placement: Prefs.ShotPlacement, slot: CGRect?, screen: NSScreen?
   ) {
     let placement = Prefs.ShotPlacement.current()
@@ -719,7 +720,7 @@ extension AppDelegate {
       let screen = NSScreen.screens.first(where: {
         $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
       }) ?? NSScreen.main,
-      let slot = clothesline.slot(for: pixels, on: screen)
+      let slot = clothesline.slot(for: pixels, id: id, on: screen)
     else { return (placement == .clothesline ? .none : placement, nil, nil) }
     // 绳子先滑下来等着（这会儿卡片才刚起飞）：空绳时原来是卡片先停在那儿、绳子过一会儿才来
     clothesline.prepare(on: screen)

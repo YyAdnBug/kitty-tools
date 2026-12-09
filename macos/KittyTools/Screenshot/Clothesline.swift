@@ -477,9 +477,10 @@ import SwiftUI
     if let screen { present(on: screen) }
     // 不是飞过来的（减弱动态效果、没有封面的录制、GIF）：在静止位置上摆一下出现（减弱动态效果时不摆）
     if shown != nil, !reducesMotion(), let card = hung.first(where: { $0.id == id })?.card {
+      let pin = Self.pin(of: id, in: card)
       motion.catchCard(
-        id, at: card.midX, target: card.midX, tilt: ClotheslineLayout.tilt(for: id),
-        velocity: .zero, segment: segment(of: card.midX))
+        id, at: pin, target: pin, tilt: ClotheslineLayout.tilt(for: id), velocity: .zero,
+        segment: segment(of: pin))
       startTicking()
     }
     if let item = model.item(id) {
@@ -530,9 +531,10 @@ import SwiftUI
       return true
     }
     if shown != nil, !reducesMotion(), let card = hung.first(where: { $0.id == last.id })?.card {
+      let pin = Self.pin(of: last.id, in: card)
       motion.catchCard(
-        last.id, at: card.midX, target: card.midX, tilt: ClotheslineLayout.tilt(for: last.id),
-        velocity: .zero, segment: segment(of: card.midX))
+        last.id, at: pin, target: pin, tilt: ClotheslineLayout.tilt(for: last.id),
+        velocity: .zero, segment: segment(of: pin))
       startTicking()
     }
     // 拖进文件夹取下的那份被挪走了：拖出去的那份先备好，挂回来第一次拖不用等
@@ -627,10 +629,10 @@ import SwiftUI
     _ id: UUID, pixels: CGSize, kind: ShotHistory.Kind = .shot, on screen: NSScreen
   ) -> FlyCard.Catch {
     // 它在绳子上的 x（面板内坐标）和挂在哪一边：按起飞这一刻算的落点认（和 slot 同一份），之后排的时候它占着这个位置
-    let next = nextSlot(for: pixels, on: screen)
+    let next = nextSlot(for: pixels, id: id, on: screen)
     if let next { sides[id] = next.side }
     incoming.append((id, pixels))
-    let x = next.map { $0.rect.midX - Self.panelFrame(for: screen).minX }
+    let x = next.map { Self.pin(of: id, in: $0.rect) - Self.panelFrame(for: screen).minX }
     return FlyCard.Catch(
       offset: { [weak self] in x.flatMap { self?.liveOffset(at: $0, on: screen) } ?? .zero },
       onCatch: { [weak self] image, top, velocity, landing in
@@ -682,9 +684,12 @@ import SwiftUI
     // 绳子这会儿收着（飞的时候按了 Esc / 快捷键、被别的功能挡过）：直接摆出来，不再掉一次——卡片已经在这个位置了
     present(on: screen, falls: shown != nil)
     if !reducesMotion(), let card = hung.first(where: { $0.id == id })?.card {
-      let x = Double(top.x - Self.panelFrame(for: screen).minX)
+      // 飞行卡片给的是它上沿的中点：夹子在离中点 clip × 宽 的地方
+      let x = Double(
+        top.x - Self.panelFrame(for: screen).minX + CGFloat(ClotheslineLayout.clip(for: id))
+          * card.width)
       motion.catchCard(
-        id, at: x, target: Double(card.midX), tilt: ClotheslineLayout.tilt(for: id),
+        id, at: x, target: Self.pin(of: id, in: card), tilt: ClotheslineLayout.tilt(for: id),
         // 屏幕坐标 y 向上，面板里 y 向下
         velocity: CGVector(dx: velocity.dx, dy: -velocity.dy), segment: segment(of: CGFloat(x)))
       publish()
@@ -723,15 +728,18 @@ import SwiftUI
 
   /// 下一张挂在哪（屏幕坐标）：截图的飞行卡片照它落地（拍板 B1），就是这张卡在绳子上静止时的框。
   /// pixels 是原图的像素尺寸；挂不上（历史关着——「保留截图历史」关了也算，记不下就没有编号——、绳子一张都放不下）时 nil
-  func slot(for pixels: CGSize, on screen: NSScreen) -> CGRect? {
-    nextSlot(for: pixels, on: screen)?.rect
+  /// id：飞过来那张历史里的编号（截图、录屏都先定好了）：夹子不在正中，静止的高度跟着夹子那一点（没给按正中算）
+  func slot(for pixels: CGSize, id: UUID? = nil, on screen: NSScreen) -> CGRect? {
+    nextSlot(for: pixels, id: id, on: screen)?.rect
   }
 
   /// 同 slot，另带它挂在哪一边。挂着的、正在飞的都算进去（飞着的占着位置），挂不下的从最旧的那张起不算
-  private func nextSlot(for pixels: CGSize, on screen: NSScreen) -> (rect: CGRect, side: Int)? {
+  private func nextSlot(for pixels: CGSize, id: UUID? = nil, on screen: NSScreen) -> (
+    rect: CGRect, side: Int
+  )? {
     guard started, model.history?.isOn == true else { return nil }
     var items = planned
-    items.append((UUID(), pixels))
+    items.append((id ?? UUID(), pixels))
     let width = screen.frame.width
     let gap = ClotheslineLayout.gap(notch: notch(screen))
     while items.count > 1, fits(items, width: width, gap: gap) < items.count {
@@ -784,7 +792,9 @@ import SwiftUI
     -> ClotheslineLayout.Plan
   {
     ClotheslineLayout.plan(
-      items.map(\.pixels), width: width, gap: gap, sides: items.map { sides[$0.id] })
+      items.map(\.pixels), width: width, gap: gap, sides: items.map { sides[$0.id] },
+      clips: items.map { ClotheslineLayout.clip(for: $0.id) },
+      hangs: items.map { ClotheslineLayout.hang(for: $0.id) })
   }
 
   private func fits(_ items: [(id: UUID, pixels: CGSize)], width: CGFloat, gap: CGFloat) -> Int {
@@ -935,7 +945,7 @@ import SwiftUI
       pegged.contains(items[index].id) ? (items[index].id, card) : nil
     }
     for (id, card) in hung {
-      motion.place(id, at: Double(card.midX), tilt: ClotheslineLayout.tilt(for: id))
+      motion.place(id, at: Self.pin(of: id, in: card), tilt: ClotheslineLayout.tilt(for: id))
     }
     motion.keep(only: Set(hung.map(\.id)))
     // 正在看大图的那张被挤下去了（挂新的、⌘Z 挂回别的）：大图跟着收（评审 7）
@@ -980,15 +990,23 @@ import SwiftUI
     }
     model.hangs = hung.map { id, card in
       let tilt = ClotheslineLayout.tilt(for: id)
-      let x = still ? card.midX : motion.x(of: id).map { CGFloat($0) } ?? card.midX
+      // 弹簧管的是夹子那一点在绳子上的位置：卡片挂在那一点的绳子下面
+      let rest = CGFloat(Self.pin(of: id, in: card))
+      let pin = still ? rest : motion.x(of: id).map { CGFloat($0) } ?? rest
       let rect = CGRect(
-        x: x - card.width / 2, y: ropeY(at: x, still: still) + ClotheslineLayout.hangDrop,
+        x: pin - CGFloat(ClotheslineLayout.clip(for: id)) * card.width - card.width / 2,
+        y: ropeY(at: pin, still: still) + ClotheslineLayout.hang(for: id),
         width: card.width, height: card.height)
       return Hang(id: id, rect: rect, angle: still ? tilt : motion.angle(of: id) ?? tilt)
     }
   }
 
   private typealias Hang = ClotheslineModel.Hang
+
+  /// 一张卡的夹子在面板里的 x（card 是它静止时的框）
+  private static func pin(of id: UUID, in card: CGRect) -> Double {
+    Double(card.midX) + ClotheslineLayout.clip(for: id) * Double(card.width)
+  }
 
   /// 画一段绳子取多少个点（中间用二次曲线连，拐角圆滑）
   private static let ropePoints = 34

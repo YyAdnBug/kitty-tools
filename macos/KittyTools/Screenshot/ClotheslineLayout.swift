@@ -23,8 +23,13 @@ nonisolated enum ClotheslineLayout {
   static let ropeTop: CGFloat = -6
   /// 绳子动起来时最多再往下走多少（卡片落上来砸下去 10、滑下来到位一沉 10，ClotheslineMotion）：面板按这个多留地方
   static let motionRoom: CGFloat = 24
-  /// 挂点到卡片顶边：绳子从夹子中间穿过去（样机里卡片画在 node.y + 6）
+  /// 挂点到卡片顶边：绳子从夹子中间穿过去（样机里卡片画在 node.y + 6）。夹子按这个距离咬住卡片（夹子的图钉在卡片上）；
+  /// 每张卡实际挂多远另加 hangSpread（hang(for:)）
   static let hangDrop: CGFloat = 6
+  /// 每张卡在绳子上卡得高低不一（2026-12-09 用户：「夹子和绳子的位置」随机一下，选的是「夹子上下错开，卡片跟着高低不一」）：
+  /// 绳子穿过夹子的高度按编号在这个范围里散开，夹子咬卡片的深浅不变，所以卡片跟着一高一低。负的 = 挂得更高。
+  /// 夹子的图从绳子那一点算是 y −18…12：绳子落在 −9…3，一直在夹腿上
+  static let hangSpread: ClosedRange<CGFloat> = -3...9
   /// 绳子粗细、墨色的透明度、底下那道影（线宽 +1、往下偏 2.5、black 0.16）、上沿一道细高光（白 0.35、0.5 pt、
   /// 往上偏 0.4：看着是一根圆的线，2026-12-09 第 2 批）。
   /// 两端不画挂点：端点本来就在面板外面，画了也看不见（上面 ropeTop 那条）
@@ -76,17 +81,40 @@ nonisolated enum ClotheslineLayout {
   /// 取下的卡片往下坠多少、淡出多久
   static let leaveDrop: CGFloat = 60
   static let leaveDuration: Double = 0.22
-  /// 每张卡静止时自带的一点小歪（按编号算：同一张每次都一样，截图自检才稳）：±2°。
+  /// 每张卡静止时自带的一点小歪（按编号算：同一张每次都一样，截图自检才稳）：±1°，再加上夹子偏带出来的垂（lean）。
   /// 一个夹子夹着的照片是往下垂的，**不跟绳子的坡度歪**（2026-12-09 重做：原来跟坡度 × 0.6，两头那几张一直歪 9°）
-  static let tiltRange: Double = 0.07
+  static let tiltRange: Double = 0.035
+  /// 夹子夹在上沿的哪儿（相对卡片宽度、从正中算）：按编号在 ±clipRange 里散开（2026-12-09 用户：「夹子都是居中的，随机一下」）
+  static let clipRange: Double = 0.22
+  /// 夹子偏到一边，另一头往下垂多少（弧度 / 偏的比例）：偏满 0.22 垂约 2°。**不按真的重心算**——真挂着的话重心要落到
+  /// 夹子正下面，偏两成要歪二十来度，一排看着乱
+  static let lean: Double = 0.16
+  /// 静止时最多歪多少（单测扫它）
+  static let maxTilt = tiltRange / 2 + clipRange * lean
 
-  /// 这张卡自己歪多少（弧度）：按编号散开，范围 ±tiltRange / 2
-  static func tilt(for id: UUID) -> Double {
+  /// 编号打散成一个数（FNV-1a）：小歪、夹子的左右、夹子的上下各取一段，互不相关
+  static func scatter(_ id: UUID) -> UInt64 {
     var hash: UInt64 = 0x9E37_79B9_7F4A_7C15
     for byte in withUnsafeBytes(of: id.uuid, Array.init) {
       hash = (hash ^ UInt64(byte)) &* 0x0100_0000_01B3
     }
-    return (Double(hash % 1000) / 1000 - 0.5) * tiltRange
+    return hash
+  }
+
+  /// 这张卡的夹子在哪（相对宽度，-clipRange…clipRange；0 = 正中）
+  static func clip(for id: UUID) -> Double {
+    (Double(scatter(id) / 1000 % 1000) / 1000 - 0.5) * 2 * clipRange
+  }
+
+  /// 这张卡挂在绳子下面多远（卡片上沿到夹子那一点的绳子）：hangDrop + 按编号在 hangSpread 里取一个
+  static func hang(for id: UUID) -> CGFloat {
+    let unit = CGFloat(scatter(id) / 1_000_000 % 1000) / 1000
+    return hangDrop + hangSpread.lowerBound + unit * (hangSpread.upperBound - hangSpread.lowerBound)
+  }
+
+  /// 这张卡静止时歪多少（弧度，顺时针为正）：自己那点小歪 + 夹子偏右时左边往下垂（逆时针）、偏左时右边往下垂
+  static func tilt(for id: UUID) -> Double {
+    (Double(scatter(id) % 1000) / 1000 - 0.5) * tiltRange - clip(for: id) * lean
   }
 
   /// 绳子中间垂多少：跨度 400 / 646 / 900 / 1292 垂 50.4 / 66.3 / 86.5 / 116.5 点（跨度很小时按比例封顶）。
@@ -101,7 +129,8 @@ nonisolated enum ClotheslineLayout {
   /// 按中间只让 minimumGap 算（刘海屏让得更宽、跨度更小、垂得更浅，宽一点的估值兜得住）
   static func panelHeight(width: CGFloat) -> CGFloat {
     let span = max((width - minimumGap) / 2, 1)
-    return ropeTop + restSag(span: span) + motionRoom + hangDrop + cardHeight + shadowMargin
+    return ropeTop + restSag(span: span) + motionRoom + hangDrop + hangSpread.upperBound
+      + cardHeight + shadowMargin
   }
 
   /// 中间断开多宽：刘海那一块两边各多 12，至少 minimumGap
@@ -146,7 +175,12 @@ nonisolated enum ClotheslineLayout {
   /// 两边都放不下的不挂（屏幕窄时挂得少，调用方据此知道该把最旧的取下来）。
   /// sides：已经定了挂哪一边的照它（2026-12-09 评审：原来按第几张单双定左右，取下一张后面的全换边、横穿整块屏）；
   /// 没定的（新挂上的）挂到这时候张数少的那一边，一样多挂左边——都没取下过时就是上面那个一左一右的顺序
-  static func plan(_ sizes: [CGSize], width: CGFloat, gap: CGFloat, sides: [Int?] = []) -> Plan {
+  /// clips：每张的夹子在哪（`clip(for:)`；没给是正中）；hangs：每张挂在绳子下面多远（`hang(for:)`；没给是 hangDrop）。
+  /// 卡片挂在夹子那一点的绳子下面，所以静止的高度按夹子那一点算
+  static func plan(
+    _ sizes: [CGSize], width: CGFloat, gap: CGFloat, sides: [Int?] = [], clips: [Double] = [],
+    hangs: [CGFloat] = []
+  ) -> Plan {
     var plan = Plan()
     let half = ((width - gap) / 2).rounded()
     guard half > sideInset else { return plan }
@@ -170,10 +204,13 @@ nonisolated enum ClotheslineLayout {
       else { continue }
       let minX = side == 0 ? cursors[side] : cursors[side] - box
       cursors[side] += side == 0 ? box + spacing : -(box + spacing)
+      let clip = index < clips.count ? CGFloat(clips[index]) : 0
       let sagging = Self.drop(
-        x: minX + box / 2, from: plan.ropes[side].from.x, to: plan.ropes[side].to.x)
+        x: minX + box / 2 + clip * box, from: plan.ropes[side].from.x, to: plan.ropes[side].to.x)
       plan.cards.append(
-        CGRect(x: minX, y: ropeTop + sagging + hangDrop, width: box, height: cardHeight))
+        CGRect(
+          x: minX, y: ropeTop + sagging + (index < hangs.count ? hangs[index] : hangDrop),
+          width: box, height: cardHeight))
       plan.indices.append(index)
       plan.sides.append(side)
       counts[side] += 1

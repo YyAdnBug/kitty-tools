@@ -308,7 +308,7 @@ extension AppDelegate {
     }
     let size = audio ? AudioRecorder.posterSize : nil
     let pixels = result.poster.map { CGSize(width: $0.width, height: $0.height) } ?? size ?? .zero
-    let landing = shotLanding(pixels: pixels, frame: result.region)
+    let landing = shotLanding(pixels: pixels, frame: result.region, id: id)
     let slot = landing.slot
     let peg = pegger(remembered, on: landing.screen)
     let flies = result.poster != nil && !Style.reduceMotion

@@ -25,16 +25,19 @@ struct ClotheslineView: View {
       ForEach(model.hangs) { hang in
         Group {
           if let item = model.item(hang.id) {
-            ClotheslineCard(model: model, item: item)
+            ClotheslineCard(model: model, item: item, width: hang.rect.width)
           } else if let placeholder = model.provided[hang.id] {
-            PlaceholderCard(model: model, id: hang.id, placeholder: placeholder)
+            PlaceholderCard(
+              model: model, id: hang.id, placeholder: placeholder, width: hang.rect.width)
           }
         }
         .frame(width: hang.rect.width, height: hang.rect.height)
-        // 绕挂点转（挂点在卡片顶边上面 hangDrop 点，夹子就在那儿）
+        // 绕挂点转（挂点是夹子那一点的绳子，在卡片顶边上面 hang(for:) 点）
         .rotationEffect(
           .radians(hang.angle),
-          anchor: UnitPoint(x: 0.5, y: -ClotheslineLayout.hangDrop / hang.rect.height)
+          anchor: UnitPoint(
+            x: 0.5 + ClotheslineLayout.clip(for: hang.id),
+            y: -ClotheslineLayout.hang(for: hang.id) / hang.rect.height)
         )
         .position(x: hang.rect.midX, y: hang.rect.midY)
         // 取下：往下坠一截、淡出（卡片的离场是这个过渡，绳子那边是一个往上的弹）。
@@ -99,6 +102,8 @@ nonisolated private struct RopeShape: Shape {
 private struct ClotheslineCard: View {
   let model: ClotheslineModel
   let item: ShotHistory.Item
+  /// 卡片多宽（夹子横着挪多少按它算）
+  let width: CGFloat
   private var isHovered: Bool { model.hovered == item.id }
   private var lifted: Bool { isHovered && !Style.reduceMotion }
 
@@ -132,8 +137,13 @@ private struct ClotheslineCard: View {
       .shotCard(shape)
       // 悬停：以顶边为轴放大一点、阴影加深，像被拿起来一点（减弱动态效果时不放大）
       .shadow(color: Style.Shot.cardShadow.opacity(lifted ? 0.5 : 0), radius: 22, y: 9)
-      .scaleEffect(lifted ? ClotheslineLayout.hoverLift : 1, anchor: .top)
-      .overlay(alignment: .top) { ClothesPin(kept: model.isKept(item.id)) }
+      .scaleEffect(
+        lifted ? ClotheslineLayout.hoverLift : 1,
+        anchor: UnitPoint(x: 0.5 + ClotheslineLayout.clip(for: item.id), y: 0)
+      )
+      .overlay(alignment: .top) {
+        ClothesPin(id: item.id, kept: model.isKept(item.id), width: width)
+      }
       .overlay(alignment: .topTrailing) { CardBadge(model: model, id: item.id) }
       .animation(
         Style.Motion.glide.animation() ?? .easeOut(duration: Style.fadeIn), value: isHovered
@@ -233,6 +243,7 @@ private struct PlaceholderCard: View {
   let model: ClotheslineModel
   let id: UUID
   let placeholder: ClotheslineModel.Placeholder
+  let width: CGFloat
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
@@ -242,7 +253,7 @@ private struct PlaceholderCard: View {
         if placeholder.kind != .shot { KindBadge(kind: placeholder.kind) }
       }
       .shotCard(shape)
-      .overlay(alignment: .top) { ClothesPin(kept: false) }
+      .overlay(alignment: .top) { ClothesPin(id: id, kept: false, width: width) }
       .overlay(alignment: .topTrailing) { CardBadge(model: model, id: id) }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(placeholder.kind.title)
@@ -277,16 +288,25 @@ private struct CardBadge: View {
 }
 
 /// 弹簧夹（2026-12-09 重做第 2 批，拍板 D2：原来两根粉条加一道弧，「不像夹子，好假」）：夹在卡片顶边上，
-/// 绳子从夹口穿过（图里 y = 0 那一点就是绳子，在卡片顶边上方 hangDrop），下端咬进卡片 6 点。图是 PegArt 画好的
+/// 图钉在卡片上（图里 y = 0 那一点在卡片顶边上方 hangDrop），下端咬进卡片 6 点；绳子从夹腿上哪儿穿过每张不同
+/// （卡片挂多远按编号散开，ClotheslineLayout.hang(for:)：绳子落在图里 y −9…3）。图是 PegArt 画好的
 private struct ClothesPin: View {
+  /// 哪一张（夹子夹在上沿的哪儿按它散开，ClotheslineLayout.clip）
+  let id: UUID
   /// 固定住的那张：深灰（第 3 批）
   let kept: Bool
+  /// 卡片多宽
+  let width: CGFloat
 
   var body: some View {
     let bounds = PegArt.bounds
     Image(nsImage: PegArt.image(kept ? ClotheslineLayout.keptPeg : Style.Shot.accent))
       .frame(width: bounds.width, height: bounds.height)
-      .offset(y: bounds.minY - ClotheslineLayout.hangDrop)
+      // 横着挪到夹子那儿（从上沿正中挪 clip × 卡片宽）
+      .offset(
+        x: CGFloat(ClotheslineLayout.clip(for: id)) * width,
+        y: bounds.minY - ClotheslineLayout.hangDrop
+      )
       .allowsHitTesting(false)
       .accessibilityHidden(true)
   }
