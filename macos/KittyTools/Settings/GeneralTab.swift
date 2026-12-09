@@ -252,7 +252,7 @@ struct GeneralTab: View {
         .settingsAnchor(.generalHidesFromCapture)
       // 其他 App 发来的提示（issue #78）：推进一页，开关和来源名单在里面
       SettingsPushRow(
-        title: SettingsSubpage.generalExternal.title, isNew: isNew(.generalExternal),
+        subpage: .generalExternal, isNew: isNew(.generalExternal),
         value: ExternalNoticesPage.value(isOn: externalNotices, sourcesData: externalSources)
       ) {
         navigation?.path = [SettingsSubpage.generalExternal.route]

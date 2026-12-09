@@ -67,6 +67,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalSync: "arrow.triangle.2.circlepath"
     case .generalBackup: "clock.arrow.circlepath"
     case .generalMenuBar: "menubar.rectangle"
+    case .generalExternal: "app.badge.fill"
     case .screenshotHistory: "photo.on.rectangle.angled"
     case .translateLookup: "character.book.closed.fill"
     case .translateHistory: "clock.fill"
@@ -87,6 +88,7 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
     case .generalSync: Style.Family.url
     case .generalBackup: Style.Family.translate
     case .generalMenuBar: Style.Family.search
+    case .generalExternal: Style.Family.command
     case .islandActions: Style.Family.keyboard
     case .islandMedia: Style.Family.screenshot
     case .islandCalendar: Style.Family.reminders
