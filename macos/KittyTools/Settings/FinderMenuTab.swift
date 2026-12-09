@@ -36,8 +36,11 @@ struct FinderMenuTab: View {
   var drawsAdvanced = false
   /// 预览读每一项放哪的偏好域（截图自检传临时的，同页面的 defaultAppStorage）
   var defaults: UserDefaults = .standard
-  /// 预览右键的是什么
-  @State private var previewTarget = FinderMenuItem.Target.file
+  /// 截图自检：一打开预览右键的是什么
+  var startTarget = FinderMenuItem.Target.file
+  /// 预览右键的是什么（nil：还没切过，用 startTarget）；下面每一项那一行跟着它变灰
+  @State private var chosenTarget: FinderMenuItem.Target?
+  private var previewTarget: FinderMenuItem.Target { chosenTarget ?? startTarget }
   /// 每一项放哪（nil：还没收到过偏好变了，现读 defaults）
   @State private var placements: [FinderMenuItem: FinderMenuItem.Placement]?
   /// 「重新启动访达…」的确认框
@@ -136,9 +139,14 @@ struct FinderMenuTab: View {
       }
       Section {
         FinderMenuPreview(
-          target: $previewTarget, top: layout.top, group: layout.group, apps: installedApps)
+          target: Binding {
+            previewTarget
+          } set: {
+            chosenTarget = $0
+          }, top: layout.top,
+          group: layout.group, apps: installedApps)
         ForEach(Self.rows, id: \.self) { item in
-          ItemToggle(item)
+          ItemToggle(item, target: previewTarget)
           // 压缩时跳过的名字（2026-11-13 拍板 Z1 Z2）：跟在「压缩为」下面，开关和列表在推进去的那一页
           if item == .compress {
             SettingsPushRow(
@@ -651,14 +659,17 @@ struct FinderMenuTab: View {
 /// 访达右键里一项放哪（FinderMenuItem：第一层 / 收进「Kitty Tools」/ 不显示；名字、说明都从它取）
 private struct ItemToggle: View {
   let item: FinderMenuItem
+  /// 预览右键的是什么：这种右键里没有这一项时，名字和图标变灰、后面写它什么时候才有（选单照样能改）
+  let target: FinderMenuItem.Target
   @AppStorage private var isOn: Bool
   @AppStorage private var isTop: Bool
   /// 改「移动到」时把「复制到」的开关明写下来：0.10.6 及以前两个是一个开关，「移动到关着、复制到没存过」留给迁移认旧写法
   /// （FinderMenuItem.migrateLegacy）
   @AppStorage private var copyToOn: Bool
 
-  init(_ item: FinderMenuItem) {
+  init(_ item: FinderMenuItem, target: FinderMenuItem.Target) {
     self.item = item
+    self.target = target
     _isOn = AppStorage(wrappedValue: item.defaultOn, item.prefsKey)
     _isTop = AppStorage(wrappedValue: item.defaultTop, item.topKey)
     _copyToOn = AppStorage(
@@ -678,7 +689,8 @@ private struct ItemToggle: View {
     }
   }
 
-  /// 左边是菜单里那个图标和名字（同预览），右边 ⓘ（做法、规则）和三选一；原来那句「在哪右键」的小字不要了：上面的预览就是说明
+  /// 左边是菜单里那个图标和名字（同预览），右边 ⓘ（做法、规则）和三选一；原来那句「在哪右键」的小字不要了：上面的预览就是说明。
+  /// 预览切到的那种右键里没有这一项时变灰，名字后面写它什么时候才有（切换时下面跟着变，一看就知道切的是什么）
   var body: some View {
     LabeledContent {
       HStack(spacing: 8) {
@@ -695,9 +707,17 @@ private struct ItemToggle: View {
         .frame(width: 200, alignment: .trailing)
       }
     } label: {
+      let absence = item.absence(in: target)
       HStack(spacing: 8) {
         FinderMenuTile(symbol: FinderMenuItem.Entry(item: item).symbol, color: item.tint)
+          .opacity(absence == nil ? 1 : 0.4)
         Text(item.title)
+          .foregroundStyle(absence == nil ? .primary : .secondary)
+        if let absence {
+          Text(plain: absence)
+            .font(.subheadline)
+            .foregroundStyle(.tertiary)
+        }
       }
     }
   }

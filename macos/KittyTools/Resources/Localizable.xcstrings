@@ -4037,6 +4037,40 @@
         }
       }
     },
+    "finderMenu.preview.lead" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "右键"
+          }
+        }
+      }
+    },
+    "finderMenu.preview.trail" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ":"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时："
+          }
+        }
+      }
+    },
     "focus.driving" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -19057,6 +19091,16 @@
         }
       }
     },
+    "压缩包不出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not for archives"
+          }
+        }
+      }
+    },
     "压缩包不在了，或者不是能解的格式" : {
       "localizations" : {
         "en" : {
@@ -19103,6 +19147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The archive is inside a folder that would be moved; originals were left in place"
+          }
+        }
+      }
+    },
+    "压缩包才有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archives only"
           }
         }
       }
@@ -21113,6 +21167,16 @@
         }
       }
     },
+    "名字乱码时才有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garbled names only"
+          }
+        }
+      }
+    },
     "名字已经不像乱码了，或者没有权限改" : {
       "localizations" : {
         "en" : {
@@ -22243,6 +22307,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image storage used"
+          }
+        }
+      }
+    },
+    "图片才有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Images only"
           }
         }
       }
@@ -46726,6 +46800,16 @@
         }
       }
     },
+    "空白处才有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty space only"
+          }
+        }
+      }
+    },
     "空闲时释放识字模型" : {
       "localizations" : {
         "en" : {
@@ -54350,6 +54434,16 @@
         }
       }
     },
+    "选中东西时才有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected items only"
+          }
+        }
+      }
+    },
     "选中时原地展开预览" : {
       "localizations" : {
         "en" : {
@@ -56136,6 +56230,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume & Brightness"
+          }
+        }
+      }
+    },
+    "音频、视频才有" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio and video only"
           }
         }
       }

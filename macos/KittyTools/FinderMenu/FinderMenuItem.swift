@@ -137,35 +137,55 @@ nonisolated enum FinderMenuItem: String, CaseIterable {
     [.extract, .copyText, .translateText, .pin, .transcribe, .fixNames].contains(self)
   }
 
+  /// 右键 target 时有没有这一项（同扩展的 build：哪一项在哪种右键里出，那边改了这里跟着改）。剪切过才有的粘贴不算（跟着「剪切」）
+  func appears(in target: Target) -> Bool {
+    switch self {
+    case .copyPath, .openWith: true
+    case .newFile, .showHidden: target == .blank
+    case .copyText, .translateText, .pin: target == .image
+    case .extract: target == .archive
+    case .compress: target == .file || target == .image
+    // 只在音频、视频上 / 名字像乱码时才出：四种里都没有
+    case .transcribe, .fixNames: false
+    case .copyName, .transfer, .copyTo, .cut, .hash, .hide, .deskAlias, .erase: target != .blank
+    }
+  }
+
+  /// 右键 target 时没有这一项的话，它什么时候才有（设置页那一行变灰时写在名字后面）；有就是 nil
+  func absence(in target: Target) -> LocalizedStringResource? {
+    guard !appears(in: target) else { return nil }
+    switch self {
+    case .newFile, .showHidden: return "空白处才有"
+    case .copyText, .translateText, .pin: return "图片才有"
+    case .extract: return "压缩包才有"
+    case .transcribe: return "音频、视频才有"
+    case .fixNames: return "名字乱码时才有"
+    case .compress where target == .archive: return "压缩包不出"
+    default: return "选中东西时才有"
+    }
+  }
+
   /// 右键 target 时我们那几项怎么摆（同扩展的 build，那边改了这里跟着改）：第一层的（按类型才出的排最前）和收进
-  /// 「Kitty Tools ▸」的。apps 是「在 App 中打开」列了几个。不画只在特定时候才出的：剪切过才有的粘贴、名字像乱码才出的
-  /// 修复乱码文件名、音视频的转文字
+  /// 「Kitty Tools ▸」的；顺序是菜单里的顺序，出不出看 appears。apps 是「在 App 中打开」列了几个
   static func layout(_ target: Target, apps: Int, placement: (FinderMenuItem) -> Placement)
     -> (top: [Entry], group: [Entry])
   {
     let open = (0..<apps).map { Entry(item: .openWith, index: $0) }
-    var order: [Entry]
-    switch target {
-    case .blank:
-      order = [Entry(item: .newFile), Entry(item: .copyPath)] + open + [Entry(item: .showHidden)]
-    case .file, .image, .archive:
-      order = [Entry(item: .copyPath), Entry(item: .copyName)]
-      if target == .image {
-        order += [Entry(item: .copyText), Entry(item: .translateText), Entry(item: .pin)]
-      }
-      order += [Entry(item: .transfer), Entry(item: .copyTo), Entry(item: .cut)]
-      order.append(Entry(item: target == .archive ? .extract : .compress))
-      order += open
-      order += [
-        Entry(item: .hash), Entry(item: .hide), Entry(item: .hide, index: 1),
-        Entry(item: .deskAlias),
-        Entry(item: .erase),
+    let order =
+      [
+        newFile, copyPath, copyName, copyText, translateText, pin, transcribe, transfer, copyTo,
+        cut,
       ]
-    }
+      .map { Entry(item: $0) }
+      + [Entry(item: .compress), Entry(item: .extract), Entry(item: .fixNames)] + open
+      + [
+        Entry(item: .hash), Entry(item: .hide), Entry(item: .hide, index: 1),
+        Entry(item: .deskAlias), Entry(item: .showHidden), Entry(item: .erase),
+      ]
     var typed: [Entry] = []
     var top: [Entry] = []
     var group: [Entry] = []
-    for entry in order {
+    for entry in order where entry.item.appears(in: target) {
       switch placement(entry.item) {
       case .top where entry.item.isTypeSpecific: typed.append(entry)
       case .top: top.append(entry)

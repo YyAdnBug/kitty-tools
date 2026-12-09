@@ -1,5 +1,6 @@
 // 设置 › 访达右键 的菜单预览和每一项那一行（2026-12-09「访达右键下一版」B1）：预览画出在访达里右键会看到的我们那几项——
-// 第一层的，和最后一项「Kitty Tools ▸」展开的子菜单（末尾「自定菜单…」）；上面切换右键的是文件 / 图片 / 压缩包 / 空白处。
+// 第一层的，和最后一项「Kitty Tools ▸」展开的子菜单（末尾「自定菜单…」）；上面一句「右键 [文件 | 图片 | 压缩包 | 空白处] 时：」
+// 切换右键的是什么，设置页每一项那一行跟着变（这种右键里没有的变灰、写明什么时候才有，FinderMenuItem.absence）。
 // 排法是 FinderMenuItem.layout（同扩展的 build）。图标照扩展画的样子：彩色方块里一个白色符号（颜色、符号抄的扩展的 Tint 和
 // build，那边改了这里跟着改）；「在“X”中打开」用那个 App 的图标。只是示意：访达自己的项不画，底色、高亮用系统菜单的样子。
 
@@ -18,15 +19,21 @@ struct FinderMenuPreview: View {
 
   var body: some View {
     VStack(spacing: 12) {
-      Picker("右键的是", selection: $target) {
-        Text("文件").tag(FinderMenuItem.Target.file)
-        Text("图片").tag(FinderMenuItem.Target.image)
-        Text("压缩包").tag(FinderMenuItem.Target.archive)
-        Text("空白处").tag(FinderMenuItem.Target.blank)
+      // 写成一句话「右键 [文件 | 图片 | 压缩包 | 空白处] 时：」：光一排分段控件看不出切的是什么（用户真机反馈）；
+      // 下面每一项那一行也跟着它变（这种右键里没有的变灰）
+      HStack(spacing: 8) {
+        Text(LocalizedStringResource("finderMenu.preview.lead", defaultValue: "右键"))
+        Picker("右键的是", selection: $target) {
+          Text("文件").tag(FinderMenuItem.Target.file)
+          Text("图片").tag(FinderMenuItem.Target.image)
+          Text("压缩包").tag(FinderMenuItem.Target.archive)
+          Text("空白处").tag(FinderMenuItem.Target.blank)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        Text(LocalizedStringResource("finderMenu.preview.trail", defaultValue: "时："))
       }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .fixedSize()
       HStack(alignment: .top, spacing: 2) {
         menu {
           ForEach(top) { row($0) }
