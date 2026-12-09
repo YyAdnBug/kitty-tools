@@ -87,21 +87,21 @@ private struct NoteFlyView: View {
     .padding(.top, 16)
     // 字按起点的宽排好，跟着纸缩、被裁掉
     .frame(width: start.width, alignment: .leading)
-    .animation(.easeIn(duration: 0.2)) { $0.opacity(flying ? 0 : 1) }
-    .animation(.spring(duration: 0.45, bounce: 0)) {
+    .animation(Style.Curve.noteFlyFade) { $0.opacity(flying ? 0 : 1) }
+    .animation(Style.Curve.flyFrame) {
       $0.frame(width: rect.width, height: rect.height, alignment: .topLeading)
     }
-    .animation(.easeIn(duration: 0.2)) {
+    .animation(Style.Curve.noteFlyFade) {
       $0.overlay(alignment: .top) { paper.strip.frame(height: 4).opacity(flying ? 0 : 1) }
     }
-    .animation(.easeIn(duration: 0.4)) {
+    .animation(Style.Curve.noteFlyPaper) {
       $0.background(flying ? paper.strip : paper.paper, in: shape).clipShape(shape)
     }
-    .animation(.easeIn(duration: 0.2)) {
+    .animation(Style.Curve.noteFlyFade) {
       $0.shadow(color: .black.opacity(flying ? 0 : 0.22), radius: 14, y: 5)
     }
-    .animation(.spring(duration: 0.50, bounce: 0.10)) { $0.offset(y: rect.midY) }
-    .animation(.spring(duration: 0.42, bounce: 0.10)) { $0.offset(x: rect.midX) }
+    .animation(Style.Curve.flyRise) { $0.offset(y: rect.midY) }
+    .animation(Style.Curve.flySlide) { $0.offset(x: rect.midX) }
     .position(x: 0, y: 0)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .accessibilityHidden(true)

@@ -82,7 +82,7 @@ final class NoteTaskPop: NSView {
       draw.fromValue = 0
       draw.toValue = 1
       draw.beginTime = CACurrentMediaTime() + 0.05
-      draw.duration = 0.2
+      draw.duration = Style.Beat.checkDraw
       draw.fillMode = .backwards
       draw.timingFunction = CAMediaTimingFunction(name: .easeOut)
       check.add(draw, forKey: "draw")

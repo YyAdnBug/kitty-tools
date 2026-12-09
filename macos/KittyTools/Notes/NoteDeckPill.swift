@@ -229,7 +229,7 @@ private final class PillView: NSView {
       CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut),
       CAMediaTimingFunction(name: .easeInEaseOut),
     ]
-    swell.duration = 0.4
+    swell.duration = Style.Beat.pillSwell
     body.add(swell, forKey: "arrive")
   }
 

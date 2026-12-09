@@ -366,7 +366,7 @@ private struct TossCardView: View {
       .resizable()
       .aspectRatio(contentMode: .fill)
       .frame(width: size.width, height: size.height)
-      .animation(.easeOut(duration: 0.18)) { $0.shotCard(shape, shown: flying) }
+      .animation(Style.Curve.flyShrink) { $0.shotCard(shape, shown: flying) }
       .position(
         x: top.x + offset.dx * follow, y: top.y + offset.dy * follow + size.height / 2
       )

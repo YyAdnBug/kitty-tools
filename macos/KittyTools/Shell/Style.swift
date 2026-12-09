@@ -212,6 +212,10 @@ enum Style {
     static let crossfade = 0.18
     /// 钉图关掉：缩一点、淡掉
     static let pinClose = 0.16
+    /// 便签里勾上任务方框：对勾画出来（手感 G3）
+    static let checkDraw = 0.2
+    /// 屏幕边那叠接住飞来的纸条：药丸鼓一下（手感 F3）
+    static let pillSwell = 0.4
     /// 晾衣绳收走：和滑回去的位移同时跑（淡得太快就看不见它滑上去了）
     static let lineFadeOut = 0.18
     /// 截图卡片淡进来（不从别处飞来时）
@@ -326,6 +330,11 @@ enum Style {
     static let flyRise = Animation.spring(duration: 0.50, bounce: 0.10)
     static let flySlide = Animation.spring(duration: 0.42, bounce: 0.10)
     static let flyExit = Animation.easeIn(duration: 0.28)
+    // 快速记一条存好后纸条飞进屏幕边那叠（手感 F3）：位移、缩小照截图飞行卡片（flyFrame / flyRise / flySlide）
+    /// 字、纸条顶上的色带、阴影淡掉
+    static let noteFlyFade = Animation.easeIn(duration: 0.2)
+    /// 纸面换成那叠里的色条
+    static let noteFlyPaper = Animation.easeIn(duration: 0.4)
     // 启动台
     /// 文件夹展开：纸从方块长到屏幕中间，不回弹
     static let folderGrow = Animation.spring(duration: 0.3, bounce: 0)
