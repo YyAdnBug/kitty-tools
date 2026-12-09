@@ -1384,10 +1384,12 @@ private struct HeightReadingView: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      // 换字只淡入淡出、不用 numericText / interpolate：那两种每变一次都逐帧重画变形、带模糊的字，画出来的字形位图
+      // 留在系统的字形缓存里不还，用得越多常驻内存越高（2026-12-09 泄漏探针，mac-whisker §8）
       Text(reading.height, format: .number.grouping(.never))
         .font(.system(size: 22, weight: .semibold, design: .rounded))
         .monospacedDigit()
-        .contentTransition(.numericText(value: Double(reading.height)))
+        .contentTransition(.opacity)
         .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: reading.height)
       Text("像素高 · 宽 \(String(reading.width))")
         .font(.system(size: 10))

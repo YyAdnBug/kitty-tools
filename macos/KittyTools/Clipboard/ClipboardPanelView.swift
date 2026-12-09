@@ -478,8 +478,10 @@ struct ClipboardPanelView: View {
           Label("已暂停记录", systemImage: "pause.circle")
           Text("·").foregroundStyle(.tertiary)
         }
+        // 换字只淡入淡出、不用 numericText / interpolate：那两种每变一次都逐帧重画变形、带模糊的字，画出来的字形位图
+        // 留在系统的字形缓存里不还，用得越多常驻内存越高（2026-12-09 泄漏探针，mac-whisker §8）
         Text(countText(count))
-          .contentTransition(.numericText())
+          .contentTransition(.opacity)
           .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: count)
       }
     }

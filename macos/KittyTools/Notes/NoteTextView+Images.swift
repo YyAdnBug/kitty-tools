@@ -167,6 +167,8 @@ extension NoteTextView {
 
   /// 按在把手上：开始拖（不交给父类）。Esc 取消靠临时装一个按键监听
   func beginWidthDrag(at index: Int, event: NSEvent) {
+    // 上一次拖动没收到松手（拖到一半弹了菜单、模态框）：先收掉，不然它的按键监听被下面覆盖、再也卸不掉，临时宽度也留在 cell 上
+    cancelWidthDrag()
     guard let cell = imageCell(at: index), let rect = imageRect(ofCharacterAt: index) else {
       return
     }
