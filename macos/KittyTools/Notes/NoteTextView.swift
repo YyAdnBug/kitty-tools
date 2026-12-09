@@ -98,6 +98,8 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
   var onImageProblem: (String, String) -> Void = { _, _ in }
   /// 这条便签的图片目录（NoteStore.images 给的；nil = 图都画占位框、粘进来的存不了）。建附件、存图都用它
   var imageStore: NoteImageStore?
+  /// 点方框时盖在它上面弹一下的那一小块（手感 G3，NoteTaskPop.swift）
+  var taskPop: NoteTaskPop?
   /// 粘贴 / 拖进来的图存进目录时要等的这一刻里，正文变了没有（变了就插在当前光标处，见 NoteTextView+Images）
   var pendingImages: [NoteImages.Image] = []
   /// 组字期间欠着的插图插在哪（nil = 当前光标；选中的那一段会被换掉）
@@ -882,6 +884,7 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
 
   override func didChangeText() {
     super.didChangeText()
+    endTaskPop()  // 方框正在弹（手感 G3）：正文变了，位置可能不对了，当场拆
     settle()
   }
 
@@ -1311,6 +1314,7 @@ final class NoteTextView: NSTextView, NSTextStorageDelegate, NSLayoutManagerDele
     guard shouldChangeText(in: range, replacementString: flipped) else { return }
     storage.replaceCharacters(in: range, with: flipped)
     didChangeText()
+    popTaskBox(at: index)  // 方框弹一下、完成的对勾画出来（手感 G3，NoteTaskPop）
     announceTask(at: index)
   }
 
@@ -2191,6 +2195,8 @@ nonisolated final class NoteLayoutManager: NSLayoutManager {
   /// 正在画底色的那一次的原点（drawBackground 传进来的 origin）：fillBackgroundRectArray 拿到的矩形在视图坐标里，
   /// 换回文本容器的坐标才能找行片段
   private let backgroundOrigin = Mutex<NSPoint>(.zero)
+  /// 正在弹的那个任务方框（字的下标，手感 G3）：这时它由盖在上面的 NoteTaskPop 画，这里不画
+  let poppingBox = Mutex<Int?>(nil)
 
   override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
     backgroundOrigin.withLock { $0 = origin }
@@ -2220,6 +2226,7 @@ nonisolated final class NoteLayoutManager: NSLayoutManager {
         super.drawGlyphs(forGlyphRange: NSRange(start..<box.glyph), at: origin)
       }
       start = box.glyph + 1
+      if poppingBox.withLock({ $0 }) == box.char { continue }
       let attributes = storage.attributes(at: box.char, effectiveRange: nil)
       guard let color = attributes[.foregroundColor] as? NSColor,
         let geometry = taskBox(atGlyph: box.glyph, in: container, origin: origin, scale: scale)
