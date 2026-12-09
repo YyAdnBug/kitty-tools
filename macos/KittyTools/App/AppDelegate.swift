@@ -531,9 +531,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     isIdle: { [unowned self] in Self.isIdle(windows: NSApp.windows, isCapturing: isCapturing) },
     work: { [unowned self] in reclaimIdleMemory() })
 
-  /// 开机后闲下来（3 秒，没在框选、没有面板开着、没在走欢迎引导；忙着就再等一轮）在屏外预排启动器和剪贴板面板
+  /// 开机后闲下来（3 秒，没在框选、没有面板开着、没在走欢迎引导；忙着就再等一轮）在屏外预排启动器、剪贴板面板和翻译浮窗
   /// （2026-11-23 美化与提速 P7：第一次呼出要当场建 SwiftUI 树、排第一遍版，启动器约 155 ms、剪贴板 5000 条 100–155 ms；
-  /// 预排过 40–55 ms）。只做一次，启动时排上（applicationDidFinishLaunching）
+  /// 预排过 40–55 ms。翻译浮窗 2026-12-09 issue #81 加：第一次 ⌥T 103–109 → 15–30 ms，预排 65–74 ms、+5.5 MB，
+  /// TranslateHotkeyProbeTests）。只做一次，启动时排上（applicationDidFinishLaunching）
   lazy var panelPrewarm = Memory.IdleTimer(
     after: .seconds(3),
     isIdle: { [unowned self] in
@@ -554,6 +555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if !Feature.enabled.isDisjoint(with: [.clipboard, .snippets]), builtClipboardPanel == nil {
       clipboardPanel.prewarm()
     }
+    if Feature.translate.isOn, builtTranslatePanel == nil { translatePanel.prewarm() }
   }
 
   /// 上一次看到的「空闲时释放识字模型」。AppDelegate 建出来时默认值还没注册（bool(forKey:) 读到 false），先按注册的
