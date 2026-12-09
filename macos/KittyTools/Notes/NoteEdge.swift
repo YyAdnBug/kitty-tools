@@ -267,6 +267,20 @@ final class NoteEdge {
     return true
   }
 
+  /// 快速记一条存好后纸条往哪飞（手感 F3）：near 所在屏（没放就放了的第一块）那叠药丸里 id 这条的那一道色条，
+  /// 屏幕坐标；拿到时那一道先藏着，纸条落进去调 land。那叠没放、药丸不画（不显示药丸、一直展开、正扇出着）、
+  /// 这条归档了时 nil，调用方照旧出岛
+  func landing(for id: String, near point: CGPoint) -> (rect: CGRect, land: () -> Void)? {
+    // 先摆好：这是第一条、或者多了一条时那一道色条这时才在（之后 storeChanged 见颜色没变，不会再重摆一遍）
+    refresh()
+    guard let index = store.active.firstIndex(where: { $0.id == id }) else { return nil }
+    let home =
+      NSScreen.index(containing: point, in: decks.map { $0.deck.screen.frame })
+      .map { decks[$0] } ?? decks.first
+    guard let pill = home?.deck.pill, let rect = pill.awaitArrival(at: index) else { return nil }
+    return (rect, { [weak pill] in pill?.arrive(at: index) })
+  }
+
   /// 全局快捷键「屏幕边缘的便签」叫出来的结果
   enum Summon { case done, disabled, empty }
 

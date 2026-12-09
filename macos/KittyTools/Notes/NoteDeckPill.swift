@@ -13,6 +13,8 @@
 import AppKit
 
 final class NoteDeckPill {
+  /// 纸条落进来时药丸顺着长边鼓多大（手感 F3，小样里调的）
+  static let arrivalSwell = 1.12
   let panel: NSPanel
   private let view = PillView()
   /// 那叠展开着：药丸先淡掉（标签就在同一处）
@@ -84,6 +86,19 @@ final class NoteDeckPill {
     isShown = shown
     view.setBodyShown(shown && !hidesPill, animated: !Style.reduceMotion)
   }
+
+  /// 快速记一条的纸条要落进的那一道（手感 F3）：第 index 道色条在屏幕上的框；药丸没画（不显示药丸、那叠正展开着）
+  /// 时 nil。拿到就先把那一道藏起来（让出位置），落进来时 arrive
+  func awaitArrival(at index: Int) -> CGRect? {
+    guard isShown, !hidesPill, panel.isVisible, let rect = view.dashFrame(at: index) else {
+      return nil
+    }
+    view.awaited = index
+    return panel.convertToScreen(view.convert(rect, to: nil))
+  }
+
+  /// 纸条落进来：那一道色条弹出来，药丸顺着长边弹一下
+  func arrive(at index: Int) { view.arrive(at: index) }
 }
 
 /// 药丸的内容：一层 HUD 皮肤的圆角底 + 一道道色条，都是 CALayer
@@ -100,6 +115,26 @@ private final class PillView: NSView {
   private var sense: CGFloat = 14
   /// 正按着 ⌥ 拖
   private var isDragging = false
+  /// 快速记一条的纸条正往第几道飞（手感 F3）：这一道先藏着，中途重画也藏着，落进来再弹出（2 秒还没来就当来了）
+  var awaited: Int? {
+    didSet {
+      guard let awaited else { return }
+      let drawn = dashes
+      if !drawn.isEmpty {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        drawn[min(awaited, drawn.count - 1)].opacity = 0
+        CATransaction.commit()
+      }
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(2))
+        if self?.awaited == awaited { self?.arrive(at: awaited) }
+      }
+    }
+  }
+
+  /// 画出来的色条（从上到下；多于 maxDashes 条时最后一道是合起来的灰色）
+  private var dashes: [CALayer] { body.sublayers?.filter { $0.name == Self.dashName } ?? [] }
 
   init() {
     super.init(frame: .zero)
@@ -144,6 +179,7 @@ private final class PillView: NSView {
         x: (width - metrics.dashWidth) / 2,
         y: ((bounds.height + total) / 2 - CGFloat(index) * pitch - metrics.dashHeight).rounded(),
         width: metrics.dashWidth, height: metrics.dashHeight)
+      if let awaited, min(awaited, dashes.count - 1) == index { dash.opacity = 0 }
       body.addSublayer(dash)
     }
     CATransaction.commit()
@@ -151,6 +187,40 @@ private final class PillView: NSView {
   }
 
   private static let dashName = "dash"
+
+  /// 第 index 道色条在视图里的框（超过 maxDashes 的落在最后那道灰的上）
+  func dashFrame(at index: Int) -> CGRect? {
+    let dashes = dashes
+    guard !dashes.isEmpty else { return nil }
+    return body.convert(dashes[min(max(index, 0), dashes.count - 1)].frame, to: layer)
+  }
+
+  /// 纸条落进来（手感 F3）：那一道从 0.3 倍弹到原大（pop）、淡入，药丸顺着长边鼓一下再落回（0.4 s）
+  func arrive(at index: Int) {
+    awaited = nil
+    let dashes = dashes
+    guard !dashes.isEmpty else { return }
+    let dash = dashes[min(max(index, 0), dashes.count - 1)]
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    dash.opacity = 1
+    CATransaction.commit()
+    guard !Style.reduceMotion else { return }
+    if let pop = Style.Motion.pop.caAnimation(keyPath: "transform.scale") as? CASpringAnimation {
+      pop.fromValue = 0.3
+      pop.toValue = 1
+      dash.add(pop, forKey: "arrive")
+    }
+    let swell = CAKeyframeAnimation(keyPath: "transform.scale.y")
+    swell.values = [1, NoteDeckPill.arrivalSwell, 0.98, 1]
+    swell.keyTimes = [0, 0.3, 0.65, 1]
+    swell.timingFunctions = [
+      CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut),
+      CAMediaTimingFunction(name: .easeInEaseOut),
+    ]
+    swell.duration = 0.4
+    body.add(swell, forKey: "arrive")
+  }
 
   /// 淡入 fadeIn（0.12 s easeOut）、淡出 fadeOut（0.10 s easeIn）：mac-whisker §4 的那一对
   func setBodyShown(_ shown: Bool, animated: Bool) {

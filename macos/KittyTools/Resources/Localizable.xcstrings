@@ -26640,6 +26640,16 @@
         }
       }
     },
+    "已记下，在屏幕边缘的便签里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved. It’s in the notes at the edge of the screen."
+          }
+        }
+      }
+    },
     "已设置。按住满两秒之后，还要输入它才能退出。" : {
       "localizations" : {
         "en" : {
