@@ -12,6 +12,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import OSLog
 import SwiftUI
 
 final class OverlayPanel: NSPanel {
@@ -80,6 +81,15 @@ final class OverlayPanel: NSPanel {
   fileprivate var isDraggingHeight = false
   /// 内容最近一次要的高度：拖下边松手后先回到它（新上限算出来的高度要是没变，内容不会再要一次）
   fileprivate var requestedHeight: CGFloat?
+  /// 面板自己定的顶边（摆位置、改高度时记下）：改高度按它、不按窗口眼下的顶边。2026-12-09 用户报启动器偶尔顶到屏幕
+  /// 最上面、高度停在旧值：帧被别的东西改了（存下的位置顶边正好是菜单栏下沿、x 没动，像系统把伸出菜单栏的帧压回来的样子；
+  /// 屏外没复现出是谁），原来按眼下的顶边伸缩，就一直错下去。用户在面板上按下鼠标（拖窗口、拖边）就作废，听窗口的
+  private var anchoredTop: CGFloat?
+  /// 改高度的帧动画还有几段在放：中间帧不算被别人改了
+  private var heightAnimations = 0
+  /// 被改了的帧已经排着对回去 / 这次要的高度已经对回去过一次（系统再改回来就不拉锯，内容要新的高度时重置）
+  private var repairScheduled = false
+  private var hasRepaired = false
   /// 每次出现 / 收起加一：缩回动画的收尾发现期间又被打开（或已被别处收起）就什么都不做
   private var showGeneration = 0
   /// 出现时用挤压入场（设置 › 通用「动效」的开关，剪贴板 / 启动器 / 翻译浮窗共用）；false 用标准的淡入 + 下落
@@ -138,6 +148,10 @@ final class OverlayPanel: NSPanel {
       for edge in [ResizeEdge.Side.left, .right] { background.addSubview(ResizeEdge(side: edge)) }
     }
     contentView = root
+    for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(frameDidChange), name: name, object: self)
+    }
     // 不用 setFrameAutosaveName：它连跟随鼠标摆的位置也记，「上次位置」就成了上次弹出的地方
     if let frameName {
       if setFrameUsingName(frameName) {
@@ -170,6 +184,47 @@ final class OverlayPanel: NSPanel {
 
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
+
+  /// 用户在面板上按下鼠标：接下来可能拖窗口、拖边，顶边听窗口的（下次改高度时按那时的位置重新记）
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown { anchoredTop = nil }
+    super.sendEvent(event)
+  }
+
+  /// 收起后自己定的顶边作废：收着时代码怎么摆都算数，下次出现时 placeForShow 重新记
+  override func orderOut(_ sender: Any?) {
+    anchoredTop = nil
+    super.orderOut(sender)
+  }
+
+  /// 帧变了：用户没动过、不是自己的动画，却和要的顶边 / 高度对不上 = 被别的东西改了，下一轮对回去（不在这一刻改：
+  /// 可能正在排版或 SwiftUI 出内容的半路）
+  @objc private func frameDidChange() {
+    guard !repairScheduled, !hasRepaired, isDisplaced else { return }
+    repairScheduled = true
+    RunLoop.main.perform {
+      MainActor.assumeIsolated { [weak self] in self?.repairFrame() }
+    }
+  }
+
+  private var isDisplaced: Bool {
+    guard isVisible, squeeze == nil, heightAnimations == 0, !isDraggingHeight,
+      let top = anchoredTop, let height = requestedHeight
+    else { return false }
+    return abs(frame.maxY - top) > 0.5 || abs(frame.height - height) > 0.5
+  }
+
+  private func repairFrame() {
+    repairScheduled = false
+    guard !hasRepaired, isDisplaced, let top = anchoredTop, let height = requestedHeight else {
+      return
+    }
+    hasRepaired = true
+    Log.panel.notice(
+      "面板的帧被改了，对回去：顶边 \(Double(top)) 高 \(Double(height))，实际 \(String(describing: self.frame), privacy: .public)"
+    )
+    setContentHeight(height)
+  }
 
   /// macOS 27：**窗口自己排版的半路不能改它的帧**。orderFront、displayIfNeeded 都会让窗口排版，SwiftUI 在这一趟里当场
   /// 出内容，内容要的高度一变就会调 setContentHeight（⌘Y 大卡是 move）；这时改帧，排完系统又按排版前的尺寸把
@@ -535,6 +590,7 @@ final class OverlayPanel: NSPanel {
   /// 窗口本身在长（毛玻璃由窗口服务器按真实大小画），不缩放内容图层；减弱动态效果时在 target 淡入
   func zoom(from source: NSRect, to target: NSRect) {
     showGeneration += 1
+    anchoredTop = nil  // 位置由这里定，不是被别人改了
     let grows = (!isVisible || alphaValue < 1) && !Style.reduceMotion
     animationBehavior = .none
     if !isVisible {
@@ -583,6 +639,7 @@ final class OverlayPanel: NSPanel {
       return
     }
     guard target != frame else { return }
+    anchoredTop = nil  // 位置由这里定，不是被别人改了
     let animates = animated && isVisible && !Style.reduceMotion
     animateFrame(target, with: animates ? Style.Motion.settle.curve : nil) {
       self.invalidateShadow()
@@ -700,6 +757,7 @@ final class OverlayPanel: NSPanel {
     if deferredUntilLaidOut({ [weak self] in self?.setContentHeight(height, animated: animated) }) {
       return
     }
+    if requestedHeight != height { hasRepaired = false }
     requestedHeight = height
     guard !isDraggingHeight else { return }
     // 挤压入场还在弹：改它的终点（顶边不动），别另起一段帧动画和它抢
@@ -709,22 +767,29 @@ final class OverlayPanel: NSPanel {
       squeeze = running
       return
     }
-    guard abs(frame.height - height) > 0.5 else { return }
+    let top = isVisible ? anchoredTop ?? frame.maxY : frame.maxY
+    guard abs(frame.height - height) > 0.5 || abs(frame.maxY - top) > 0.5 else { return }
     var target = frame
-    target.origin.y = target.maxY - height
+    target.origin.y = top - height
     target.size.height = height
     if let visible = screen?.visibleFrame, target.minY < visible.minY {
       target.origin.y = min(visible.minY, visible.maxY - height)
     }
     // 程序挪的（变高出了屏幕往上挪）不算用户拖过：摆好的位置跟着改
-    if let placed, placed.topLeft == NSPoint(x: frame.minX, y: frame.maxY) {
+    if let placed, placed.topLeft == NSPoint(x: frame.minX, y: top) {
       self.placed = (NSPoint(x: target.minX, y: target.maxY), placed.width)
     }
+    if isVisible { anchoredTop = target.maxY }
     let animates =
       animated && isVisible && alphaValue == 1 && !isUserResizing && !Style.reduceMotion
     // 连着打字时条数一直在变：弹簧中途换目标接着速度，不会每次顿一下（设置焕新 B4）
     let curve = height > frame.height ? Style.Curve.panelTaller : Style.Curve.panelShorter
-    animateFrame(target, with: animates ? curve : nil) { self.invalidateShadow() }
+    // 弹簧走完（中途换目标的话等停稳）才回调：这期间帧在变，不算被别人改了（启动器顶到屏幕最上面）
+    if animates { heightAnimations += 1 }
+    animateFrame(target, with: animates ? curve : nil) {
+      if animates { self.heightAnimations -= 1 }
+      self.invalidateShadow()
+    }
   }
 
   private func placeForShow() {
@@ -743,7 +808,11 @@ final class OverlayPanel: NSPanel {
     let point = below.map { NSPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
     let screen = NSScreen.containing(point) ?? NSScreen.main
     guard let visible = screen?.visibleFrame else { return }
-    defer { placed = (NSPoint(x: frame.minX, y: frame.maxY), frame.width) }
+    defer {
+      placed = (NSPoint(x: frame.minX, y: frame.maxY), frame.width)
+      anchoredTop = frame.maxY
+      hasRepaired = false
+    }
     if let below {
       return setFrameOrigin(Self.frame(below: below, size: frame.size, in: visible).origin)
     }

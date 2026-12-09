@@ -91,6 +91,42 @@ struct OverlayPanelTests {
     #expect(!panel.isVisible && !panel.isKeyWindow)
   }
 
+  /// 露着的面板被别的东西改了帧（用户 2026-12-09 报启动器偶尔顶到屏幕最上面、高度停在旧值）：下一轮对回自己定的顶边和
+  /// 内容要的高度，之后再改高度也按原来的顶边伸缩；收起再出现时不认上一次的顶边。屏外、全透明、不当 key
+  @Test func displacedFrameReturnsToItsTop() {
+    let content = Resizing()
+    let panel = OverlayPanel(
+      size: NSSize(width: 320, height: 100), autoHide: .clickOutside, isPinned: { false },
+      content: ResizingView(model: content))
+    content.resize = { [unowned panel] in panel.setContentHeight($0) }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.alphaValue = 0
+    panel.orderFrontRegardless()
+    content.height = 150
+    panel.layoutIfNeeded()
+    let top = panel.frame.maxY
+    #expect(panel.frame.height == 150)
+    // 高度回到旧的 310、底边没动：顶边被顶上去 160
+    var displaced = panel.frame
+    displaced.size.height = 310
+    panel.setFrame(displaced, display: false)
+    for _ in 0..<3 { RunLoop.main.run(mode: .default, before: .now) }
+    #expect(panel.frame.maxY == top && panel.frame.height == 150, "对回去：\(panel.frame)")
+    content.height = 260
+    panel.layoutIfNeeded()
+    #expect(panel.frame.maxY == top && panel.frame.height == 260)
+    // 收起之后代码挪了它（下次出现摆在别处），再露出来改高度按新的顶边
+    panel.orderOut(nil)
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -31000))
+    let moved = panel.frame.maxY
+    panel.orderFrontRegardless()
+    content.height = 120
+    panel.layoutIfNeeded()
+    #expect(panel.frame.maxY == moved && panel.frame.height == 120, "\(panel.frame)")
+    panel.orderOut(nil)
+    #expect(!panel.isVisible && !panel.isKeyWindow)
+  }
+
   @Test func undoAndRedoKeysReachTheFocusedInput() throws {
     let draft = Draft()
     let panel = OverlayPanel(
