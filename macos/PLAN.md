@@ -31,6 +31,7 @@
 | AppKit：`NSPanel`、`NSHostingView`、`NSWindow` + `NSHostingController`（设置窗装 SwiftUI `NavigationSplitView`）、`NSStatusItem`（菜单栏图标与菜单）、`NSTextField`/`NSTextView`、`NSEvent` 监听、`NSWorkspace`、`NSRunningApplication` | 10.x | 不激活前台的浮层、设置窗、兼容输入法的输入框、来源 App、单实例检查 |
 | CoreText（`CTFontCreateWithName`、`CTFontGetBoundingRectsForGlyphs`、`CTFontGetAdvancesForGlyphs`） | 10.x | 便签正文里的任务方框：按 ☐ 量前进宽，让五种方框字一样宽（2026-10-13 第 5 批起，`Notes/NoteStyles.swift`；2026-10-18 起方框自己画，只用它占宽度） |
 | Carbon HIToolbox `RegisterEventHotKey`；`TISCopyCurrentKeyboardLayoutInputSource` + `UCKeyTranslate` | 10.0（26.2 SDK 中未废弃） | 全局热键；录制快捷键时显示键名 |
+| 安全输入挡快捷键（issue #27，2026-11-16 起，只在 `Shell/HotKeyCenter.swift`）：Carbon `IsSecureEventInputEnabled`；是哪个 App：CoreGraphics `CGSessionCopyCurrentDictionary` 和 IOKit `IORegistryGetRootEntry` / `IORegistryEntryCreateCFProperty`（根上的 `IOConsoleUsers`）各读一份 `kCGSSessionSecureInputPID`，两份对上才认（PR #82，2026-12-09） | 10.x / 12（`kIOMainPortDefault`） | 主界面、菜单栏小锁说安全输入开着、是哪个 App 和怎么关；挡着时挂「加 ⌃」的备用键 |
 | ApplicationServices：`AXIsProcessTrustedWithOptions`、`AXUIElement`、`AXUIElementSetMessagingTimeout`、`AXObserver` | 10.x | 辅助功能授权、读取选中文本；程序坞预览（第九族，2026-10-22）听程序坞图标列表的选中变化、读别的 App 的 `kAXWindows`、还原 / 抬起 / 按关闭钮 |
 | CoreGraphics `CGEvent` | 10.x | 模拟 ⌘V / ⌘C；长截图自动滚动发像素级滚轮事件（`CGWarpMouseCursorPosition` 先把光标挪进选区） |
 | CoreGraphics `CGEvent.tapCreate`（会话层、会吞事件的事件拦截）、`CGShieldingWindowLevel`、`CGSessionCopyCurrentDictionary` | 10.4 | 状态屏（2026-10-10，§10「状态屏」）：拦住键盘鼠标和媒体键（只要辅助功能授权，实测）、全屏面板的层级、解锁通知没到时的兜底；事件拦截只许在 `StatusScreen/InputBlock.swift` |

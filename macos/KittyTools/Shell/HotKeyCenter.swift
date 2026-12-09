@@ -987,8 +987,12 @@ enum HotKeyAction: String, CaseIterable {
       return SecureInputBlock(holder: app?.localizedName, bundleID: app?.bundleIdentifier)
     }
 
-    /// 前台 App 和打开安全输入的 App 可能不同：会话字典曾报前台的 Kettu，而 IORegistry 报 Vivaldi。
-    /// 两份记录都可能不准；只有同一控制台用户的两个 PID 对得上才显示 App 名，取不到仍保留安全输入提示。
+    /// 是哪个 App 开着（纯函数，单测）：会话字典和 IORegistry 根上 `IOConsoleUsers` 里当前控制台用户那一条各记一份
+    /// `kCGSSessionSecureInputPID`（只在开着时才有，2026-11-16 实测），两份是同一个进程才认（PR #82）。两份都会记错：
+    /// 后台 App 打开安全输入时，IORegistry 那份记成当时在前台的 App（rdar://48953777，10.14；2026-07 有人在 26.5.2 上
+    /// 见过记成别的 App、记着已经退出的进程）；PR #82 在 15.7.4 上见过会话字典记成前台的 Kettu、IORegistry 记 Vivaldi
+    /// （退出 Vivaldi 才解除）。对不上、缺一份时不写名字，只说有 App 开着。
+    /// ponytail: 两份记成同一个错的 App 时照样写错名字，公开接口没有更准的来源；真要更稳就把那句改成「可能是」
     static func reportedHolderPID(
       session: [String: Any]?, consoleUsers: [[String: Any]]
     ) -> pid_t? {
