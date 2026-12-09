@@ -535,12 +535,13 @@ struct DockPreviewTests {
   @Test func clickCollapsesThenRestoresOnlyWhatItCollapsed() {
     func action(
       front: Bool = true, count: Int = 1, modifiers: NSEvent.ModifierFlags = [],
-      excluded: Bool = false, follows: DockClick.Action? = nil, restorable: Bool = false,
-      windows: Bool = true
+      excluded: Bool = false, onlySingle: Bool = false, follows: DockClick.Action? = nil,
+      restorable: Bool = false, windows: Int = 1
     ) -> DockClick.Action? {
       DockClick.action(
         wasFrontmost: front, clickCount: count, modifiers: modifiers, excluded: excluded,
-        follows: follows, restorable: restorable, showsWindow: { windows })
+        onlySingle: onlySingle, follows: follows, restorable: restorable,
+        visibleWindows: { windows })
     }
     #expect(action() == .collapse)
     // 点之前不在前台 = 切过去（程序坞照旧）；双击的第二下：第一下刚把它切过来
@@ -554,39 +555,48 @@ struct DockPreviewTests {
     #expect(action(modifiers: [.shift]) == nil)
     #expect(action(modifiers: .capsLock) == .collapse)
     // 屏上没有看得见的窗口、没有要还原的（全最小化了、窗口在别的桌面、只剩桌面）：程序坞照旧还原 / 切过去 / 开新窗口
-    #expect(action(windows: false) == nil)
+    #expect(action(windows: 0) == nil)
     #expect(action(excluded: true) == nil)
     // 上次最小化收起的还有没还原的：单击就还原，在不在前台、屏上还有没有别的窗口都一样（只收最前面时再点一下是放回那一扇）
-    #expect(action(restorable: true, windows: false) == .restore)
-    #expect(action(front: false, restorable: true, windows: false) == .restore)
+    #expect(action(restorable: true, windows: 0) == .restore)
+    #expect(action(front: false, restorable: true, windows: 0) == .restore)
     #expect(action(restorable: true) == .restore)
     #expect(action(front: false, restorable: true) == .restore)
-    #expect(action(count: 2, restorable: true, windows: false) == nil)
+    #expect(action(count: 2, restorable: true, windows: 0) == nil)
     #expect(action(modifiers: .option, restorable: true) == nil)
     // 双击的第二下接着第一下做（12-09 真机反馈：收起后双击只回来一扇——第二下把第一下的还原取消了）：
     // 第一下是收起 → 收剩下的（第一下已经收完、程序坞又放回一扇时屏上没窗口也照收）；第一下是还原 → 还原全部（已经还原完了就照系统）；
     // 第一下不归我们管（刚把它切过来）→ 照系统
     #expect(action(count: 2, follows: .collapse) == .collapseRest)
-    #expect(action(count: 2, follows: .collapse, windows: false) == .collapseRest)
+    #expect(action(count: 2, follows: .collapse, windows: 0) == .collapseRest)
     #expect(action(count: 2, follows: .collapse, restorable: true) == .collapseRest)
     #expect(action(count: 2, follows: .collapseRest) == .collapseRest)
-    #expect(action(count: 2, follows: .restore, restorable: true, windows: false) == .restore)
+    #expect(action(count: 2, follows: .restore, restorable: true, windows: 0) == .restore)
     #expect(action(count: 2, follows: .restore, restorable: false) == nil)
     #expect(action(count: 2, follows: nil, restorable: true) == nil)
     #expect(action(count: 2, modifiers: .option, follows: .collapse) == nil)
+    // 有多扇窗口时「全部收起」/「只收最前面的」：几扇都收；「不收」（onlySingle）：只有一扇才收，多扇照系统（双击也一样）；
+    // 收起过的照样还原
+    #expect(action(windows: 3) == .collapse)
+    #expect(action(onlySingle: true, windows: 1) == .collapse)
+    #expect(action(onlySingle: true, windows: 2) == nil)
+    #expect(action(onlySingle: true, windows: 0) == nil)
+    #expect(action(onlySingle: true, restorable: true, windows: 2) == .restore)
+    #expect(action(count: 2, onlySingle: true, windows: 2) == nil)
     // 前面的不成就不去查窗口（要问一次窗口服务器）
     var asked = false
     _ = DockClick.action(
-      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false, follows: nil,
-      restorable: false,
-      showsWindow: {
+      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false, onlySingle: false,
+      follows: nil, restorable: false,
+      visibleWindows: {
         asked = true
-        return true
+        return 1
       })
     #expect(!asked)
     #expect(Prefs.defaults[Prefs.dockPreviewClickHide] as? Bool == false)
     #expect(Prefs.defaults[Prefs.dockPreviewClickStyle] as? String == DockClick.Style.hide.rawValue)
-    #expect(Prefs.defaults[Prefs.dockPreviewClickFrontOnly] as? Bool == false)
+    #expect(
+      Prefs.defaults[Prefs.dockPreviewClickMultiple] as? String == DockClick.Multiple.all.rawValue)
   }
 
   @Test func clickCountsOnlyAQuickReleaseOnTheIcon() {
@@ -610,13 +620,17 @@ struct DockPreviewTests {
 
   @Test func onScreenListCountsOnlyNormalWindows() {
     // 在屏列表里第 0 层、看得见、不太小的才算；菜单栏那层、全透明的、小浮条不算
-    #expect(DockWindows.showsWindow([server(1, place: nil)]))
-    #expect(!DockWindows.showsWindow([]))
-    #expect(!DockWindows.showsWindow([server(1, layer: 25, place: nil)]))
-    #expect(!DockWindows.showsWindow([server(1, alpha: 0, place: nil)]))
+    #expect(DockWindows.visibleCount([server(1, place: nil)]) == 1)
+    #expect(DockWindows.visibleCount([]) == 0)
+    #expect(DockWindows.visibleCount([server(1, layer: 25, place: nil)]) == 0)
+    #expect(DockWindows.visibleCount([server(1, alpha: 0, place: nil)]) == 0)
     #expect(
-      !DockWindows.showsWindow([
+      DockWindows.visibleCount([
         server(1, frame: CGRect(x: 0, y: 0, width: 300, height: 40), place: nil)
-      ]))
+      ]) == 0)
+    #expect(
+      DockWindows.visibleCount([server(1, place: nil), server(2, place: nil), server(3, layer: 3)])
+        == 2)
   }
+
 }

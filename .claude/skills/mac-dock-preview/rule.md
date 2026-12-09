@@ -86,9 +86,11 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 - 读不到那个列表（哪个系统版本改了结构）就一直不弹、不崩；设置页不提示（ponytail：按着 ⌘ 分不清「没按 Tab」和「读不到」）。
   探针 `TEST_RUNNER_KITTY_SWITCHER_PROBE=1` 跑 `DockPreviewProbeTests/switcher()`：要人在场按 ⌘Tab，只读、打出读到的结构。
 
-## 5¾. 点图标收起前台 App（issue #75，2026-12-08；12-09 加最小化和「单击只收最前面」，`DockClick.swift`）
+## 5¾. 点图标收起前台 App（issue #75，2026-12-08；12-09 加最小化和「有多扇窗口时」，`DockClick.swift`）
 - 设置 › 程序坞预览「点图标收起前台 App」（`Prefs.dockPreviewClickHide`，默认关）+「收起方式」（`Prefs.dockPreviewClickStyle`，
-  `DockClick.Style`：隐藏 / 最小化，默认隐藏）+「单击只收最前面的窗口」（`Prefs.dockPreviewClickFrontOnly`，默认关，只管最小化）：
+  `DockClick.Style`：隐藏 / 最小化，默认隐藏）+「有多扇窗口时」（`Prefs.dockPreviewClickMultiple`，`DockClick.Multiple`：全部收起 all（默认）/ 只收最前面的 front（单击收
+  最前面那一扇、双击收全部；只管最小化，隐藏时不列、存着也按全部）/ 不收 ignore（多扇照系统原样，同 Windows 任务栏合并的多窗口按钮）；
+  「几扇」= 此刻屏上看得见的普通窗口（`DockWindows.visibleCount`），自己最小化的不算；只有一扇时三种都是点一下收、再点回来）：
   点已经在前台、屏上有看得见的窗口的 App 的程序坞图标就收起它，再点回来。
   - 隐藏：同 ⌘H（辅助功能 `AXHidden`，退回 `hide()`），没有动画；**再点由程序坞自己显示回来**，不补。访达不收（会连桌面图标一起藏）。
   - 最小化：当前桌面上看得见的标准窗口 / 对话框设 `AXMinimized`（`DockWindows.minimizeVisible`；只收最前面时收主窗口，不是其中一扇
@@ -105,7 +107,7 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
   不碰辅助功能；记录只在有的时候读辅助功能）；**松开后 0.15 秒**才收 / 还原（程序坞在松开时激活 App；按下后就收的话按得慢会被激活回来）。
   最坏是收了又被激活回来，等于没收。
 - 做什么（纯函数 `action` / `counts` / `onIcon` / `excluded`，单测锁住）：单击——有要还原的 → 还原；点之前在前台、屏上有窗口 → 收起；
-  双击第二下——接着第一下（收起 → 收剩下的，还原 → 还原）。别的照系统原样：带 ⌘⌥⌃⇧ 的、第一下不归我们管的双击、按住 ≥ 0.5 秒、按着挪了超过
+  选「不收」时屏上不止一扇就照系统；双击第二下——接着第一下（收起 → 收剩下的，还原 → 还原）。别的照系统原样：带 ⌘⌥⌃⇧ 的、第一下不归我们管的双击、按住 ≥ 0.5 秒、按着挪了超过
   4 点、点之前不在前台又没有要还原的、屏上没窗口又没有要还原的、当前窗口全屏（AX `AXFullScreen`）、Kitty 自己。图标靠
   `DockWatcher.current`，鼠标在它选中时读的框四周各放宽一个图标以内才算（防程序坞没清的旧选中；不再读程序坞，免得每点一下都跨进程）。
 - 悬停卡片不用管：点图标时卡片按 §5 照旧立刻收。

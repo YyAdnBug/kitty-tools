@@ -6070,23 +6070,6 @@
         }
       }
     },
-    "search.dockPreview.clickFrontOnly" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Double-click,Minimize,Single window"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "双击,最小化,一扇"
-          }
-        }
-      }
-    },
     "search.dockPreview.clickHide" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -6100,6 +6083,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "隐藏,收起,最小化,任务栏"
+          }
+        }
+      }
+    },
+    "search.dockPreview.clickMultiple" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Multiple windows,Single window,Front,Double-click"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "多个窗口,一扇,最前面,双击"
           }
         }
       }
@@ -12006,6 +12006,16 @@
         }
       }
     },
+    "不收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do nothing"
+          }
+        }
+      }
+    },
     "不是 UTF-8 文本" : {
       "localizations" : {
         "en" : {
@@ -14840,6 +14850,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All actions (⌘K or →)"
+          }
+        }
+      }
+    },
+    "全部收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse all"
           }
         }
       }
@@ -17682,16 +17702,6 @@
         }
       }
     },
-    "单击只收最前面的窗口" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click collapses only the front window"
-          }
-        }
-      }
-    },
     "单击截下；滚轮往上换大一块、往下换小一块，Tab 只认整扇窗口；游戏这类自己画界面的认不出来。选「连网页里的也认」时，第一次停到浏览器或用网页技术做的 App 上会请它打开辅助功能（只有位置和名字的那一档），一直开到它退出，可能让它稍慢一点。" : {
       "localizations" : {
         "en" : {
@@ -19114,6 +19124,16 @@
         }
       }
     },
+    "只收最前面的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Front window only"
+          }
+        }
+      }
+    },
     "只显示了前 10 万字；粘贴、复制的是全部。" : {
       "localizations" : {
         "en" : {
@@ -19160,6 +19180,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only ZIP and DMG can have a password"
+          }
+        }
+      }
+    },
+    "只有一扇窗口的 App 才收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only apps with one window collapse"
           }
         }
       }
@@ -36507,6 +36537,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You choose which statuses there are and how each one looks"
+          }
+        }
+      }
+    },
+    "有多扇窗口时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With several windows"
           }
         }
       }

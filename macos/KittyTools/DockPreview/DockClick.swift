@@ -1,9 +1,13 @@
-// 程序坞预览的「点图标收起前台 App」（issue #75，2026-12-08 用户拍板：现在做；12-09 加「最小化」和「单击只收最前面的窗口」）：
+// 程序坞预览的「点图标收起前台 App」（issue #75，2026-12-08 用户拍板：现在做；12-09 加「最小化」和「有多扇窗口时」）：
 // 打开后，点已经在前台、屏上有看得见的窗口的那个 App 的程序坞图标，就把它收起来，再点一下回来。设置 › 程序坞预览，默认关
 // （Prefs.dockPreviewClickHide）；收起方式（Prefs.dockPreviewClickStyle）：
 // - 隐藏（默认，同 ⌘H）：没有动画；再点由程序坞自己显示回来，别的桌面上的窗口一起（系统本来就这样，不用补）。
 // - 最小化：当前桌面上看得见的窗口逐扇设 AXMinimized，缩进程序坞；App 照旧在前台。记下这次收了哪几扇（remembered）。
-//   打开「单击只收最前面的窗口」（Prefs.dockPreviewClickFrontOnly，只管最小化）时单击只收最前面那一扇。
+// 有多扇窗口时（Prefs.dockPreviewClickMultiple，Multiple；「几扇」= 此刻屏上看得见的普通窗口，自己最小化的不算）：
+// - 全部收起（默认）：同上；
+// - 只收最前面的（只管最小化，隐藏是整个 App 一起藏，选了也按全部）：单击只收最前面那一扇，双击收全部；
+// - 不收（12-09 用户转来的需求，同 Windows 任务栏合并的多窗口按钮）：照系统原样，停在图标上看缩略图。
+// 只有一扇时三种都是点一下收、再点一下回来。
 // 还原：记录里还有最小化着的，单击就把它们从后往前还原、原来最前面那扇抬到最前（程序坞自己最多还原一扇）——不看屏上还有没有
 // 窗口，不然「只收最前面」时再点一下会接着收下一扇、收起的那扇回不来。之前就最小化着的不在记录里，不还原。
 // 双击（12-09 真机反馈：收起后双击只回来一扇）：第二下按下时第一下多半还没动手（要等松开后 settle），原来第二下一按就把它取消了、
@@ -14,7 +18,7 @@
 // 但会吞的拦截里收鼠标按下会拖慢全系统的点击（2026-11-30 企业微信，mac-overlay-panel §11），所以等程序坞处理完这一下再动手：
 // 程序坞在松开时激活 App（对已在前台的是空操作），松开后 settle 才收 / 还原（对标的几个是按下后 0.15 秒，按得慢的会先收、
 // 松开时又被程序坞激活回来）。系统忙、程序坞晚处理时最坏是收了又被激活回来，等于这次没收。
-// 「点之前」的样子在按下那一刻记：在不在前台、屏上有没有看得见的窗口（DockWindows.showsWindow，不碰辅助功能）、记录里还有没有
+// 「点之前」的样子在按下那一刻记：在不在前台、屏上有几扇看得见的窗口（DockWindows.visibleCount，不碰辅助功能）、记录里还有没有
 // 最小化着的（有记录时才读辅助功能）。
 // 照系统原样的（action / counts）：带修饰键的（⌥ / ⌘⌥ 点是系统自己的隐藏、⌘ 点是在访达中显示）、第一下不归我们管的双击
 // （第一下刚把它切过来）、按住超过 holdLimit（出菜单）或按着挪了超过 dragLimit
@@ -29,6 +33,11 @@ import AppKit
   /// 收起方式（Prefs.dockPreviewClickStyle 存 rawValue；认不出的按隐藏）
   enum Style: String {
     case hide, minimize
+  }
+
+  /// 有多扇窗口时怎么办（Prefs.dockPreviewClickMultiple 存 rawValue；认不出的按全部收起）
+  enum Multiple: String {
+    case all, front, ignore
   }
 
   /// 这一下点了要做什么
@@ -75,10 +84,13 @@ import AppKit
       ?? .hide
   }
 
-  /// 单击只收最前面那一扇（只在最小化时有意义）
-  static var frontOnly: Bool {
-    style == .minimize && UserDefaults.standard.bool(forKey: Prefs.dockPreviewClickFrontOnly)
+  static var multiple: Multiple {
+    Multiple(rawValue: UserDefaults.standard.string(forKey: Prefs.dockPreviewClickMultiple) ?? "")
+      ?? .all
   }
+
+  /// 单击只收最前面那一扇（只在最小化时有意义）
+  static var frontOnly: Bool { style == .minimize && multiple == .front }
 
   func start() {
     guard defaultsObserver == nil else { return }
@@ -137,8 +149,9 @@ import AppKit
           clickCount: event.clickCount, modifiers: event.modifierFlags,
           excluded: Self.excluded(
             bundleID: target.bundleIdentifier, isSelf: pid == getpid(), style: Self.style),
+          onlySingle: Self.multiple == .ignore,
           follows: previous?.pid == pid ? previous?.action : nil, restorable: restorable,
-          showsWindow: { DockWindows.showsWindow(pid: pid) })
+          visibleWindows: { DockWindows.visibleCount(pid: pid) })
       else { return }
       lastPress = (pid, action)
       press = Press(app: target, action: action, location: mouse, time: event.timestamp)
@@ -199,11 +212,12 @@ import AppKit
   /// 按下这一下要做什么（nil = 照系统原样）。不带修饰键、不是排除的 App 才看：
   /// - 双击的第二下（follows = 第一下对这个 App 要做的）：第一下是收起 → 收剩下的；第一下是还原、还有没还原的 → 还原；
   ///   第一下不归我们管（比如刚把它切过来）→ 照系统；
-  /// - 单击：上次最小化收起的还有没还原的 → 还原；点之前就在前台、屏上有看得见的窗口 → 收起。
+  /// - 单击：上次最小化收起的还有没还原的 → 还原；点之前就在前台、屏上有看得见的窗口 → 收起（onlySingle =「有多扇窗口时
+  ///   不收」：屏上看得见的不止一扇就照系统）。
   /// 窗口最后问（要查一次窗口服务器），前面的不成就不查
   nonisolated static func action(
     wasFrontmost: Bool, clickCount: Int, modifiers: NSEvent.ModifierFlags, excluded: Bool,
-    follows: Action?, restorable: Bool, showsWindow: () -> Bool
+    onlySingle: Bool, follows: Action?, restorable: Bool, visibleWindows: () -> Int
   ) -> Action? {
     guard modifiers.intersection([.command, .option, .control, .shift]).isEmpty, !excluded
     else { return nil }
@@ -216,7 +230,9 @@ import AppKit
     }
     guard clickCount == 1 else { return nil }
     if restorable { return .restore }
-    return wasFrontmost && showsWindow() ? .collapse : nil
+    guard wasFrontmost else { return nil }
+    let count = visibleWindows()
+    return count > 0 && !(onlySingle && count > 1) ? .collapse : nil
   }
 
   /// 松开这一下算不算点：没按太久（长按是出菜单）、按着没挪（挪了是拖图标）

@@ -5,8 +5,8 @@
 // 最后「关于这个插件」（后台、同步、移除）。
 // 第一组里另有「停多久再弹出」（2026-11-06 用户要的，Prefs.dockPreviewDelay，默认 0.4 秒）和「按 ⌘Tab 时也显示」
 // （2026-11-06 拍板 C2，Prefs.dockPreviewCmdTab，默认开）、「点图标收起前台 App」（issue #75，Prefs.dockPreviewClickHide，默认关）
-// 和它的「收起方式」（隐藏 / 最小化，Prefs.dockPreviewClickStyle，默认隐藏；开关关着时变灰）、「单击只收最前面的窗口」
-// （Prefs.dockPreviewClickFrontOnly，默认关；不是最小化时变灰）；功能关着时都变灰。
+// 和它的「收起方式」（隐藏 / 最小化，Prefs.dockPreviewClickStyle，默认隐藏）、「有多扇窗口时」全部收起 / 只收最前面的
+// （只在最小化时列出）/ 不收（Prefs.dockPreviewClickMultiple，默认全部收起），这两行开关关着时变灰；功能关着时都变灰。
 // 别的设置都没有：缩略图大小、列哪些窗口都是定死的（拍板 C1 C5），以后要再加。页头由 SettingsRoot 画（家族色青）。
 
 import SwiftUI
@@ -18,7 +18,8 @@ struct DockPreviewTab: View {
   @AppStorage(Prefs.dockPreviewCmdTab) private var cmdTab = true
   @AppStorage(Prefs.dockPreviewClickHide) private var clickHide = false
   @AppStorage(Prefs.dockPreviewClickStyle) private var clickStyle = DockClick.Style.hide.rawValue
-  @AppStorage(Prefs.dockPreviewClickFrontOnly) private var clickFrontOnly = false
+  @AppStorage(Prefs.dockPreviewClickMultiple) private var clickMultiple = DockClick.Multiple.all
+    .rawValue
   /// 取不到的私有接口（截图自检传固定的；正常是 nil = 现问）
   var missing: [String]?
 
@@ -76,13 +77,24 @@ struct DockPreviewTab: View {
         .gated(by: .dockPreview)
         .disabled(!clickHide)
         .settingsAnchor(.dockPreviewClickStyle)
-        Toggle(isOn: $clickFrontOnly) {
-          Text("单击只收最前面的窗口")
-          Text("双击收起全部")
+        // 「只收最前面的」只有最小化做得到（隐藏是整个 App 一起藏），隐藏时不列、存着它也显示成全部收起（同 DockClick.frontOnly）
+        Picker(selection: multipleSelection) {
+          Text("全部收起").tag(DockClick.Multiple.all)
+          if minimizes {
+            Text("只收最前面的").tag(DockClick.Multiple.front)
+          }
+          Text("不收").tag(DockClick.Multiple.ignore)
+        } label: {
+          Text("有多扇窗口时")
+          if multipleSelection.wrappedValue == .front {
+            Text("双击收起全部")
+          } else if multipleSelection.wrappedValue == .ignore {
+            Text("只有一扇窗口的 App 才收")
+          }
         }
         .gated(by: .dockPreview)
-        .disabled(!clickHide || DockClick.Style(rawValue: clickStyle) != .minimize)
-        .settingsAnchor(.dockPreviewClickFrontOnly)
+        .disabled(!clickHide)
+        .settingsAnchor(.dockPreviewClickMultiple)
       } header: {
         Text("程序坞预览")
       }
@@ -91,6 +103,18 @@ struct DockPreviewTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  private var minimizes: Bool { DockClick.Style(rawValue: clickStyle) == .minimize }
+
+  /// 「有多扇窗口时」：认不出的值按全部收起；隐藏时「只收最前面的」也按全部收起
+  private var multipleSelection: Binding<DockClick.Multiple> {
+    Binding {
+      let value = DockClick.Multiple(rawValue: clickMultiple) ?? .all
+      return value == .front && !minimizes ? .all : value
+    } set: {
+      clickMultiple = $0.rawValue
+    }
   }
 
   /// 「权限」组（Shell/Plugin.swift 的声明：辅助功能、屏幕录制）；缺授权时画在最上面（插件页改版 C2）。页脚：这台 Mac 上

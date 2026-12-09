@@ -499,8 +499,9 @@ enum Prefs {
   nonisolated static let dockPreviewClickHide = "dockPreviewClickHide"
   /// 上面那个怎么收：DockClick.Style 的 rawValue（hide 隐藏 / minimize 最小化，默认隐藏；认不出的按隐藏）
   nonisolated static let dockPreviewClickStyle = "dockPreviewClickStyle"
-  /// 最小化时单击只收最前面那一扇、双击收全部（12-09 用户要的，默认关 = 单击就收全部；隐藏时不起作用）
-  nonisolated static let dockPreviewClickFrontOnly = "dockPreviewClickFrontOnly"
+  /// 有多扇窗口时怎么办：DockClick.Multiple 的 rawValue（all 全部收起，默认 / front 只收最前面的、双击收全部，只管最小化 /
+  /// ignore 不收、只有一扇时才收；12-09 用户先要 front、又转来 ignore 的需求，合成这一个选单）
+  nonisolated static let dockPreviewClickMultiple = "dockPreviewClickMultiple"
 
   /// 睡眠关蓝牙（插件，2026-11-17）：只在合上盖子时关（默认开；关掉 = 每次睡眠都关）、醒来时重新打开睡前关掉的（默认开）。
   /// 跟着导出、同步
@@ -788,7 +789,7 @@ enum Prefs {
       dockPreviewCmdTab: true,
       dockPreviewClickHide: false,
       dockPreviewClickStyle: DockClick.Style.hide.rawValue,
-      dockPreviewClickFrontOnly: false,
+      dockPreviewClickMultiple: DockClick.Multiple.all.rawValue,
       bluetoothSnoozeLidOnly: true,
       bluetoothSnoozeReopen: true,
       smoothScrollStrength: 50,

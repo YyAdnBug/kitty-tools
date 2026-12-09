@@ -132,15 +132,15 @@ struct DockWindow: Identifiable, Equatable {
 
   // MARK: 点图标收起（issue #75，DockClick）
 
-  /// 这个 App 此刻在屏上有没有看得见的普通窗口：窗口服务器的在屏列表（隐藏的、最小化的、别的桌面上的都不在里面），
+  /// 这个 App 此刻在屏上有几扇看得见的普通窗口：窗口服务器的在屏列表（隐藏的、最小化的、别的桌面上的都不在里面），
   /// 不碰辅助功能、不问在哪个桌面
-  static func showsWindow(pid: pid_t) -> Bool {
-    showsWindow(serverEntries(pid: pid, onScreen: true))
+  static func visibleCount(pid: pid_t) -> Int {
+    visibleCount(serverEntries(pid: pid, onScreen: true))
   }
 
-  /// 在屏列表里有没有一扇普通窗口（第 0 层、不透明度不是 0、不太小）
-  static func showsWindow(_ entries: [ServerEntry]) -> Bool {
-    entries.contains { $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size) }
+  /// 在屏列表里有几扇普通窗口（第 0 层、不透明度不是 0、不太小）
+  static func visibleCount(_ entries: [ServerEntry]) -> Int {
+    entries.count { $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size) }
   }
 
   /// 隐藏整个 App（同 ⌘H）：辅助功能设 AXHidden，设不成退回 NSRunningApplication.hide
