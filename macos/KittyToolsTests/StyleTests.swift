@@ -128,6 +128,33 @@ struct StyleTests {
     }
   }
 
+  /// 曲线都有名字（2026-12-09 设置焕新 B2）：Style.swift 以外不直接写时长、弹簧参数，要么 Style.Motion 的七条，要么
+  /// Style.Curve 里起了名字的。原来同一个「淡出」有 0.07、0.10、0.15 好几种。注释里的不算；参数是算出来的（变量）不算
+  @Test func curvesHaveNames() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appending(path: "KittyTools")
+    let pattern = try Regex(
+      #"\.(easeInOut|easeOut|easeIn|linear)\(duration: *[0-9]|\.spring\((duration: *[0-9]|response)|\.smooth\(duration: *[0-9]|\.(snappy|bouncy)\b|\.interactiveSpring|Animation\.default|\.animation\(\.default"#
+    )
+    let files = try #require(
+      FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
+    )
+    .compactMap { $0 as? URL }
+    .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "Style.swift" }
+    #expect(files.count > 100)
+    var found: [String] = []
+    for file in files {
+      let lines = try String(contentsOf: file, encoding: .utf8).split(
+        separator: "\n", omittingEmptySubsequences: false)
+      for (index, line) in lines.enumerated() {
+        let code =
+          line.split(separator: "//", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+        if code.contains(pattern) { found.append("\(file.lastPathComponent):\(index + 1)") }
+      }
+    }
+    #expect(found.isEmpty, "这些地方手写了曲线，换成 Style.Motion / Style.Curve：\(found)")
+  }
+
   /// 在并发线程池里解析（会调到动态色的取色闭包）
   @concurrent nonisolated private static func resolveOffMain(_ color: NSColor) async -> NSColor? {
     #expect(pthread_main_np() == 0)  // 确实不在主线程

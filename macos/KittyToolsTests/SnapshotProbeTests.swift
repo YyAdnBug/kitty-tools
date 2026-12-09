@@ -5939,7 +5939,7 @@ struct SnapshotProbeTests {
   }
 
   /// 功能开关（Shell/Feature.swift，2026-10-21）：设置 › 通用最上面的「功能」一组（全开、关了剪贴板和翻译；浅 / 深），
-  /// 关着的剪贴板页（第一组「启用剪贴板」，下面变灰，保留天数、清空那几项不灰）、关着的启动台页。十几秒，图以 features- 开头。
+  /// 关着的剪贴板页（页头右边的总开关关着，下面变灰，保留天数、清空那几项不灰）、关着的启动台页。十几秒，图以 features- 开头。
   /// 开关读的是临时偏好域（defaultAppStorage），不写用户的偏好
   @Test(.enabled(if: directory != nil)) func features() throws {
     let out = try #require(Self.directory)

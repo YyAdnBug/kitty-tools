@@ -386,7 +386,7 @@ struct BrandIcon: View {
       guard !reduceMotion else { return }
       switch phase {
       case .active(let point):
-        withAnimation(.smooth(duration: 0.18)) {
+        withAnimation(Style.Curve.follow) {
           tilt = CGSize(width: point.x / size * 2 - 1, height: point.y / size * 2 - 1)
         }
       case .ended:

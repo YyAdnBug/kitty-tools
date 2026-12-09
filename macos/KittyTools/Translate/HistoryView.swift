@@ -516,7 +516,7 @@ struct HistoryView: View {
 
   /// 悬停底 0.10 s 淡入淡出；移出时只清自己（快速划过时下一行的「移入」可能先到）
   private func hover(_ id: UUID, inside: Bool) {
-    withAnimation(.easeOut(duration: 0.10)) {
+    withAnimation(Style.Curve.hover) {
       if inside {
         hovered = id
       } else if hovered == id {

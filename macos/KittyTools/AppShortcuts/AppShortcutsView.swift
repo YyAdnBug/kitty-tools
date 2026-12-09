@@ -804,7 +804,7 @@ private struct ShortcutRow: View {
         } else if hovered {
           shape.fill(Style.hoverFill)
         }
-        HoverTracker { inside in withAnimation(.easeOut(duration: 0.10)) { hovered = inside } }
+        HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
       }
       .padding(.horizontal, -6)
     }
@@ -815,7 +815,7 @@ private struct ShortcutRow: View {
       }
     }
     .opacity(lit ? 1 : Style.disabledOpacity)
-    .animation(.easeOut(duration: 0.12), value: lit)
+    .animation(Style.Curve.fadeIn, value: lit)
     .contentShape(.rect)
     .onTapGesture(perform: perform)
     .accessibilityElement(children: .combine)
@@ -862,12 +862,12 @@ private struct FoldedRow: View {
           RoundedRectangle(cornerRadius: Style.Radius.mini, style: .continuous).fill(
             Style.hoverFill)
         }
-        HoverTracker { inside in withAnimation(.easeOut(duration: 0.10)) { hovered = inside } }
+        HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
       }
       .padding(.horizontal, -6)
     }
     .opacity(lit ? 1 : Style.disabledOpacity)
-    .animation(.easeOut(duration: 0.12), value: lit)
+    .animation(Style.Curve.fadeIn, value: lit)
     .contentShape(.rect)
     .onTapGesture(perform: expand)
     .accessibilityElement(children: .ignore)

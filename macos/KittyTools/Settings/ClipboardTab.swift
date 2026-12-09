@@ -38,7 +38,6 @@ struct ClipboardTab: View {
     // 关着时（Feature）变灰的是「怎么记、面板怎么样」；保留多久、退出 / 锁屏清空、立即清空这些管已有数据的照常能改
     Form {
       Section {
-        FeatureToggle(feature: .clipboard, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .clipboard).gated(by: .clipboard)
       }

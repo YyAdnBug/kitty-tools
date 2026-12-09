@@ -1545,7 +1545,7 @@ private struct SettingsHighlight: ViewModifier {
         .strokeBorder(Style.brand, lineWidth: 2)
         .padding(-6)
         .opacity(isOn ? 1 : 0)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: isOn)
+        .animation(reduceMotion ? nil : Style.Curve.highlightOut, value: isOn)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

@@ -341,7 +341,7 @@ struct ProviderCardView: View {
     ZStack(alignment: .topLeading) {
       stateView(card.state)
     }
-    .animation(.easeInOut(duration: 0.18), value: phase)
+    .animation(Style.Curve.crossfade, value: phase)
   }
 
   @ViewBuilder private func stateView(_ state: TranslateCoordinator.CardState) -> some View {
@@ -738,7 +738,7 @@ private struct CometBorder: View {
         RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
           .strokeBorder(lineWidth: 1.5)
       }
-      .transition(.opacity.animation(.easeOut(duration: 0.35)))
+      .transition(.opacity.animation(Style.Curve.glowOut))
       .allowsHitTesting(false)
   }
 }

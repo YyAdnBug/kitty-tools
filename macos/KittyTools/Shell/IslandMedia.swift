@@ -57,7 +57,7 @@ struct IslandMediaArt: View {
       // 上一次还没翻完又来一张：接着画正画着的那张（不闪一下中间那张）
       held = held ?? old
       flip = Task {
-        withAnimation(.easeIn(duration: 0.14)) { angle = 90 }
+        withAnimation(Style.Curve.flipOut) { angle = 90 }
         try? await Task.sleep(for: .milliseconds(140))
         // 被下一次换封面打断：状态归新的那一次管，这里不碰
         guard !Task.isCancelled else { return }
@@ -70,7 +70,7 @@ struct IslandMediaArt: View {
         }
         try? await Task.sleep(for: .milliseconds(20))
         guard !Task.isCancelled else { return }
-        withAnimation(.spring(duration: 0.32, bounce: 0.3)) { angle = 0 }
+        withAnimation(Style.Curve.flipIn) { angle = 0 }
       }
     }
     .onDisappear { flip?.cancel() }
@@ -379,7 +379,7 @@ struct IslandLevelBar: View {
         GeometryReader { proxy in
           Capsule().fill(accent ? Style.brand : .white)
             .frame(width: max(proxy.size.width * level.shown, level.shown > 0 ? 4 : 0))
-            .animation(reduceMotion ? nil : .linear(duration: 0.08), value: level.shown)
+            .animation(reduceMotion ? nil : Style.Curve.meter, value: level.shown)
         }
       }
       .frame(height: 4)
@@ -780,7 +780,7 @@ struct IslandScrubber: View {
     let lifted = seekable && (island.isHovered || dragged != nil)
     // 两条动画各管各的属性（叠在同一棵子树上时里面那条全赢：松手在卡片外面，圆点会照 1 秒线性慢慢收，评审 5）：
     // 往前推的管填充的宽、圆点的位置——平时每秒一格（线性 1 s），拖着、点着跳时跟手不做动画；变粗的管细条的高、圆点的显隐
-    let push: Animation? = dragged == nil && !reduceMotion ? .linear(duration: 1) : nil
+    let push: Animation? = dragged == nil && !reduceMotion ? Style.Curve.tick : nil
     let lift = Style.Motion.snap.animation(reduced: reduceMotion)
     return HStack(spacing: 8) {
       time(IslandMediaCard.clock(position))
@@ -1082,7 +1082,7 @@ struct IslandSkipArrow: View {
       .opacity(shown ? 1 : 0)
       .allowsHitTesting(false)
       .accessibilityHidden(true)
-      .animation(Style.Motion.snap.animation() ?? .easeInOut(duration: 0.15), value: shown)
+      .animation(Style.Motion.snap.animation() ?? Style.Curve.reduced, value: shown)
       .task(id: skip?.count) {
         guard let skip, skip.count != seen else { return }
         seen = skip.count

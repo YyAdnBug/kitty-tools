@@ -439,7 +439,7 @@ struct StatusScreenView: View {
                 .animation(Style.Motion.retract.animation(reduced: false))))
       }
     }
-    .animation(.default, value: screen.peek)
+    .animation(Style.Curve.peek, value: screen.peek)
   }
 
   /// 退出提示：HUD 胶囊（高 40，同截图家族的 HUD 条），进度环 +「按住 Esc 退出」。按住 esc 或用鼠标按住它，环 2 秒走满。

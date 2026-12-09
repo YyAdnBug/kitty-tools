@@ -72,7 +72,6 @@ struct LauncherTab: View {
   private var form: some View {
     Form {
       Section {
-        FeatureToggle(feature: .launcher, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .launcher).gated(by: .launcher)
       }

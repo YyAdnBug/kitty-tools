@@ -58,6 +58,9 @@ struct ScreenshotTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .screenshot)
+        // 实时预览钉在页头下面、表单在它下面滚（2026-12-09 设置焕新 A2；刘海岛页早就这样）：平时画照现在的设置截完是什么样，
+        // 停在有演示的行上演那一段；功能关着时退灰
+        PreviewStage(still: .placement).pinned().gatedPreview(by: .screenshot)
         form
       }
       .navigationTitle(SettingsPage.screenshot.title)
@@ -95,7 +98,6 @@ struct ScreenshotTab: View {
     // 关着时（Feature）变灰；存到哪个文件夹录制也在用，照常能改
     Form {
       Section {
-        FeatureToggle(feature: .screenshot, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .screenshot).gated(by: .screenshot)
       }
@@ -146,16 +148,15 @@ struct ScreenshotTab: View {
           .settingsAnchor(.screenshotCorners)
         }
         Section {
-          PreviewStage(still: .placement)
-          SettingRow(
-            title: "截完图放哪", subtitle: Self.placementSubtitle(placement),
-            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。"
+          ThumbnailRow(
+            title: "截完图放哪", caption: Self.placementSubtitle(placement),
+            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
+            options: Prefs.ShotPlacement.allCases, name: \.title,
+            selection: Binding(
+              get: { Prefs.ShotPlacement(rawValue: placement) ?? .corner },
+              set: { placement = $0.rawValue })
           ) {
-            Picker("截完图放哪", selection: $placement) {
-              ForEach(Prefs.ShotPlacement.allCases, id: \.rawValue) { choice in
-                Text(choice.title).tag(choice.rawValue)
-              }
-            }
+            ShotPlacementThumbnail(placement: $0)
           }
           .previews(.placement)
           .settingsAnchor(.screenshotPlacement)

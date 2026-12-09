@@ -91,7 +91,6 @@ struct TranslateTab: View {
   private var form: some View {
     Form {
       Section {
-        FeatureToggle(feature: .translate, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .translate).gated(by: .translate)
       }
@@ -338,7 +337,7 @@ struct TranslateTab: View {
       // 只是预览：上面的按钮（复制、重试、收起）不接点击
       .allowsHitTesting(false)
       .accessibilityHidden(true)
-      .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: fontScale)
+      .animation(reduceMotion ? nil : Style.Curve.follow, value: fontScale)
     }
     .gated(by: .translate)
     Section {

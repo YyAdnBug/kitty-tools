@@ -149,7 +149,7 @@ struct NotesWall<Header: View, Empty: View, Footer: View>: View {
       .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
       .animation(
         reduceMotion
-          ? .easeInOut(duration: 0.2)
+          ? Style.Curve.reduced
           : (model.expanded != nil ? Style.Motion.glide : Style.Motion.settle).animation(),
         value: model.expanded)
     }
@@ -445,7 +445,7 @@ private struct OpenFade: ViewModifier {
     content
       .opacity(isOpen ? 0 : 1)
       .animation(
-        reduceMotion ? .easeInOut(duration: 0.2) : Style.Motion.settle.animation(), value: isOpen)
+        reduceMotion ? Style.Curve.reduced : Style.Motion.settle.animation(), value: isOpen)
   }
 }
 

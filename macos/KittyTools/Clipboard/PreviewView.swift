@@ -38,7 +38,7 @@ struct PreviewView: View {
       footer
     }
     .animation(
-      model.selectionMotion == .instant || reduceMotion ? nil : .easeOut(duration: 0.12),
+      model.selectionMotion == .instant || reduceMotion ? nil : Style.Curve.fadeIn,
       value: item.id
     )
     .clipShape(shape)
@@ -71,7 +71,7 @@ struct PreviewView: View {
         colors: [Color(nsColor: tint), Color(nsColor: tint).mix(with: .black, by: 0.08)],
         startPoint: .top, endPoint: .bottom)
     )
-    .animation(.smooth(duration: 0.25), value: item.sourceBundleID)
+    .animation(Style.Curve.iconSwap, value: item.sourceBundleID)
   }
 
   /// 「JSON · 57 字 · 14:02」（时间写法同透镜的元信息行）
@@ -238,7 +238,7 @@ struct PressScale: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .scaleEffect(configuration.isPressed ? 0.97 : 1)
-      .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+      .animation(Style.Curve.hover, value: configuration.isPressed)
   }
 }
 

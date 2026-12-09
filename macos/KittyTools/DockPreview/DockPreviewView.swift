@@ -168,7 +168,7 @@ private struct PreviewCard: View {
     .background(
       RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
         .fill(hovered ? Style.hoverFill : .clear)
-        .animation(.easeOut(duration: 0.10), value: hovered)
+        .animation(Style.Curve.hover, value: hovered)
     )
     // 抬起是指针驱动的位移（glide；减弱动态效果时不抬）
     .offset(y: hovered && !reduceMotion ? -2 : 0)

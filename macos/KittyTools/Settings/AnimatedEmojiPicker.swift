@@ -147,7 +147,7 @@ struct AnimatedEmojiPicker: View {
       ForEach(Self.categories.filter { shown.contains($0.id) }, id: \.id) { category in
         let active = (section ?? shown.first) == category.id
         Button {
-          withAnimation(.easeOut(duration: 0.2)) { section = category.id }
+          withAnimation(Style.Curve.tab) { section = category.id }
         } label: {
           Image(systemName: category.symbol)
             .font(.system(size: 15))

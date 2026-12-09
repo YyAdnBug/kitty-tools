@@ -480,7 +480,7 @@ import SwiftUI
   /// （还会回落过头）。只给岛的「大面」用：提示那一行、耳朵出现照旧是 Style.Motion.island（0.42 / 0.22，过冲约 2%）——
   /// 一行小东西弹这么大显得晃，Alcove 的提示、一瞥也不过冲。减弱动态效果时同别的曲线退成 0.2 s
   static var bloom: Animation? {
-    Style.reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.38, bounce: 0.39)
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandBloom
   }
   /// 刚换面之后多久不轮（评审 1）：指针停在刘海上 0.3 秒卡片自己展开了，你那一下点击 / 下滑才到——本意是「打开」，
   /// 不能当成「轮到下一个」把刚出来的卡片又换掉
@@ -634,7 +634,7 @@ import SwiftUI
 
   /// 岛的宽度跟着内容变时用的曲线
   static var resize: Animation {
-    Style.reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.32, bounce: 0.15)
+    Style.reduceMotion ? Style.Curve.reduced : Style.Curve.islandResize
   }
 
   /// 进行中的岛改详情（更新包下载、转 GIF、压缩的百分比；fraction 是同一个进度，细进度条跟着走）：内容不重新出场、不播报
@@ -1031,7 +1031,7 @@ import SwiftUI
     // 指针刚停到耳朵上：别让「停一下自动展开」抢在前面把卡片开出来（这次按键就没有提示了）
     hoverExpand?.cancel()
     hoverExpand = nil
-    withAnimation(.easeIn(duration: 0.12)) { pinched = true }
+    withAnimation(Style.Curve.islandQuick) { pinched = true }
     pinch = Task { [weak self] in
       try? await Task.sleep(for: Self.pinchTime)
       guard !Task.isCancelled, let self, let latest = self.pendingLevel else { return }
@@ -1133,7 +1133,7 @@ import SwiftUI
     // 的 appear 退场）。原来是两拍：内容 0.12 s 淡出、等 0.2 s 形体才缩（用户 2026-10-26 试过同时走觉得没两拍好看，
     // 那次内容是纯淡出；这次是模糊退场，用户看了实录后定的）。形体只晚两帧：让内容先开始糊
     // 决定画哪一种内容的那几样和 content 在同一个事务里清（见 apply 的说明：先清它们会闪出一条普通样式的行）
-    withAnimation(.easeIn(duration: 0.12)) {
+    withAnimation(Style.Curve.islandQuick) {
       content = nil
       isBoardOpen = false
       actions = []

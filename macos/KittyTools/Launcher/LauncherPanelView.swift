@@ -665,7 +665,7 @@ private struct ScriptPageView: View {
     let delta = (abs(step) == 1 ? 48 : page) * (step < 0 ? -1 : 1)
     let bottom = max(geometry.contentSize.height - geometry.containerSize.height, 0)
     let target = min(max(geometry.contentOffset.y + delta, 0), bottom)
-    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { position.scrollTo(y: target) }
+    withAnimation(reduceMotion ? nil : Style.Curve.scroll) { position.scrollTo(y: target) }
   }
 }
 
@@ -778,7 +778,7 @@ private struct LauncherRow: View {
       in: .rect(cornerRadius: Style.Radius.card, style: .continuous)
     )
     .background {
-      HoverTracker { inside in withAnimation(.easeOut(duration: 0.10)) { hovered = inside } }
+      HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
     }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -835,7 +835,7 @@ private struct LauncherRow: View {
     }
     .animation(
       reduceMotion
-        ? .easeOut(duration: 0.12) : .easeOut(duration: 0.12).delay(Double(max(number, 0)) * 0.015),
+        ? Style.Curve.fadeIn : Style.Curve.fadeIn.delay(Double(max(number, 0)) * 0.015),
       value: showsShortcut)
   }
 }

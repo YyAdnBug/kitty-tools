@@ -17,7 +17,6 @@ struct SnippetsTab: View {
     // 关着时变灰的是展开和新建；「高级…」里那张名单同样
     Form {
       Section {
-        FeatureToggle(feature: .snippets, inPage: true)
         // 「片段」的快捷键（默认没设）：跳到快捷键页那一节（产品体检 B5）
         HotKeysLink(feature: .snippets).gated(by: .snippets)
       }

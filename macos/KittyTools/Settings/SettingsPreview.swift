@@ -60,6 +60,25 @@ private struct PreviewHover: ViewModifier {
   }
 }
 
+extension View {
+  /// 功能关着时舞台退成灰的（还看得见，同 gated 变淡的表单；2026-12-09 设置焕新 A2）
+  func gatedPreview(by feature: Feature) -> some View { modifier(PreviewGate(feature: feature)) }
+}
+
+private struct PreviewGate: ViewModifier {
+  @AppStorage private var isOn: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(feature: Feature) { _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey) }
+
+  func body(content: Content) -> some View {
+    content
+      .saturation(isOn ? 1 : 0)
+      .opacity(isOn ? 1 : Style.disabledOpacity)
+      .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: isOn)
+  }
+}
+
 /// 舞台：一块小桌面，演停着的那一行（没停着时画 still 这个场景的最后一帧）
 struct PreviewStage: View {
   /// 没停在任何一行上时画哪个场景
@@ -273,7 +292,7 @@ struct PreviewStage: View {
       }
       // 被取消的那一轮别再动 step（不然可能盖掉新任务摆好的静止帧）
       if scene == .squeeze, !Task.isCancelled {
-        withAnimation(.easeIn(duration: 0.15)) { step = 0 }
+        withAnimation(Style.Curve.squeezeBack) { step = 0 }
       }
       try? await Task.sleep(for: .milliseconds(600))
     }
@@ -284,8 +303,8 @@ struct PreviewStage: View {
     switch scene {
     case .placement:
       (Prefs.ShotPlacement(rawValue: placement) ?? .corner) == .none
-        ? .easeOut(duration: 0.12) : Style.Motion.island.animation(reduced: false)
-    case .squeeze: squeeze ? .spring(duration: 0.42, bounce: 0.22) : .easeOut(duration: 0.2)
+        ? Style.Curve.fadeIn : Style.Motion.island.animation(reduced: false)
+    case .squeeze: squeeze ? Style.Motion.island.curve : Style.Curve.squeezeOff
     default: Style.Motion.island.animation(reduced: false)
     }
   }

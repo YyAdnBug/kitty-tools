@@ -1078,7 +1078,7 @@ private struct ClipListRow: View, Equatable {
   private var lensTransition: AnyTransition {
     guard !reduceMotion, model.selectionMotion != .instant else { return .identity }
     return .asymmetric(
-      insertion: .opacity.combined(with: .offset(y: 4)).animation(.easeOut(duration: 0.16)),
+      insertion: .opacity.combined(with: .offset(y: 4)).animation(Style.Curve.lens),
       removal: .opacity.animation(.easeIn(duration: Style.fadeOut)))
   }
 }
@@ -1292,7 +1292,7 @@ private struct HoverHighlight: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
-    .animation(.easeOut(duration: 0.10), value: id)
+    .animation(Style.Curve.hover, value: id)
     .allowsHitTesting(false)
   }
 }

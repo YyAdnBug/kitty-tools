@@ -90,7 +90,8 @@ enum Style {
       switch self {
       case .instant: nil
       case .snap: (0.16, 0.15)
-      case .glide: (0.26, 0.10)
+      // 2026-12-09 设置焕新 B2：原来 bounce 0.10，算出来超调只有 0.15%（300 pt 差 0.45 pt），看不出来，改 0
+      case .glide: (0.26, 0)
       case .settle: (0.24, 0)
       case .pop: (0.32, 0.25)
       case .island: (0.42, 0.22)
@@ -101,7 +102,13 @@ enum Style {
     /// 减弱动态效果时：snap / glide 变成不做动画，其余变成 0.2 s easeInOut（调用方只改透明度）
     func animation(reduced: Bool = Style.reduceMotion) -> Animation? {
       guard let (duration, bounce) = parameters else { return nil }
-      if reduced { return self == .snap || self == .glide ? nil : .easeInOut(duration: 0.2) }
+      if reduced { return self == .snap || self == .glide ? nil : Style.Curve.reduced }
+      return .spring(duration: duration, bounce: bounce)
+    }
+
+    /// 不看减弱动态效果的那条弹簧（调用方自己判断减弱动态效果、或者要非可选的 Animation 时用）；instant 给 settle
+    var curve: Animation {
+      let (duration, bounce) = parameters ?? (0.24, 0)
       return .spring(duration: duration, bounce: bounce)
     }
 
@@ -129,6 +136,89 @@ enum Style {
   /// 淡入 0.12 s easeOut / 淡出 0.10 s easeIn（面板进出、岛的内容）
   static let fadeIn: Double = 0.12
   static let fadeOut: Double = 0.10
+
+  /// 七条命名曲线（Motion）之外有名字的几条（2026-12-09 设置焕新 B2）。调用处不直接写时长、弹簧参数：要么用 Motion 的七条，
+  /// 要么用这里的名字，StyleTests.curvesHaveNames 扫源码锁住。数值都是原来调好的——刘海岛、截图飞行卡片、启动台是照逐帧
+  /// 实录定的，别为了「整齐」改；改之前先看那一族的规则
+  enum Curve {
+    // 通用
+    /// 0.12 s 淡入：东西出现、悬停高亮出现、键帽依次出现（配 .delay 错开）
+    static let fadeIn = Animation.easeOut(duration: Style.fadeIn)
+    /// 0.10 s：悬停底色、按下变暗
+    static let hover = Animation.easeOut(duration: Style.fadeOut)
+    /// 减弱动态效果时的退路：只改透明度、不位移不缩放
+    static let reduced = Animation.easeInOut(duration: 0.2)
+    /// 滚轮、翻页带动的滚动
+    static let scroll = Animation.easeOut(duration: 0.15)
+    /// 跟着指针的小倾斜、拖滑块时的预览：短、不过冲
+    static let follow = Animation.smooth(duration: 0.18)
+    /// 剪贴板透镜换内容（≤ 0.18 s）
+    static let lens = Animation.easeOut(duration: 0.16)
+    /// 翻译卡片换状态（加载 → 结果）的交叉淡变
+    static let crossfade = Animation.easeInOut(duration: 0.18)
+    /// 彗星边框收起
+    static let glowOut = Animation.easeOut(duration: 0.35)
+    /// 设置里搜到的那一行，描边慢慢淡掉
+    static let highlightOut = Animation.easeOut(duration: 0.3)
+    /// 换来源 App 的图标
+    static let iconSwap = Animation.smooth(duration: 0.25)
+    /// 实时字幕往上推
+    static let captions = Animation.smooth(duration: 0.2)
+    /// 表情面板换分类
+    static let tab = Animation.easeOut(duration: 0.2)
+    /// 状态屏底边「按住 Esc」提示露出来
+    static let peek = Animation.default
+    // 刘海岛（照 Alcove 的逐帧实录）
+    /// 展开成卡片 / 那一张：冲过头约 7% 再落回，只给岛的大面
+    static let islandBloom = Animation.spring(duration: 0.38, bounce: 0.39)
+    /// 宽度跟着内容变
+    static let islandResize = Animation.spring(duration: 0.32, bounce: 0.15)
+    /// 捏一下（点刘海的按下）、换面时内容先淡出：0.12 s easeIn
+    static let islandQuick = Animation.easeIn(duration: 0.12)
+    /// 音量 / 亮度的提示长开
+    static let islandLevel = Animation.smooth(duration: 0.4)
+    /// 落座（换面之后坐回刘海）
+    static let islandSeat = Animation.smooth(duration: 0.42)
+    /// 内容化开（配 .delay(0.08)）
+    static let islandMelt = Animation.smooth(duration: 0.3)
+    /// 内容浮现（配 .delay(0.06)）
+    static let islandEmerge = Animation.smooth(duration: 0.28)
+    /// 内容离开
+    static let islandLeave = Animation.easeIn(duration: 0.18)
+    /// 点按的回弹（关键帧里的那一段）
+    static let islandTap = Spring.snappy
+    /// 播放 / 暂停换样子
+    static let playState = Animation.easeInOut(duration: 0.2)
+    /// 进度条往前走一小段
+    static let progress = Animation.linear(duration: 0.2)
+    /// 每秒一格的播放进度
+    static let tick = Animation.linear(duration: 1)
+    /// 电平条
+    static let meter = Animation.linear(duration: 0.08)
+    /// 封面翻过去 / 翻回来
+    static let flipOut = Animation.easeIn(duration: 0.14)
+    static let flipIn = Animation.spring(duration: 0.32, bounce: 0.3)
+    // 截图飞行卡片（招牌时刻 S1）
+    static let flyFrame = Animation.spring(duration: 0.45, bounce: 0)
+    static let flyShrink = Animation.easeOut(duration: 0.18)
+    static let flyRise = Animation.spring(duration: 0.50, bounce: 0.10)
+    static let flySlide = Animation.spring(duration: 0.42, bounce: 0.10)
+    static let flyExit = Animation.easeIn(duration: 0.28)
+    // 启动台
+    /// 文件夹展开：纸从方块长到屏幕中间，不回弹
+    static let folderGrow = Animation.spring(duration: 0.3, bounce: 0)
+    /// 拖动时别的图标让位
+    static let reflow = Animation.spring(duration: 0.45, bounce: 0)
+    /// 文件夹关上时内容一开始就掉
+    static let folderFade = Animation.easeOut(duration: 0.07)
+    /// 抖动的一下（SwiftUI 那条退路；平时走图层）
+    static let jiggle = Animation.easeInOut(duration: 0.13)
+    // 设置里的悬停演示
+    /// 挤压弹开演完收回
+    static let squeezeBack = Animation.easeIn(duration: 0.15)
+    /// 没开挤压弹开时的普通出现
+    static let squeezeOff = Animation.easeOut(duration: 0.2)
+  }
   /// 复制后图标换成对勾、停这么久再换回（Whisker §4 符号动效）：翻译卡片、透镜 / ⌘Y 色值、翻译历史行尾共用。
   /// 剪贴板底栏的文字提示（showToast）不是符号动效，不走它
   static let copiedHold: Duration = .seconds(1.2)

@@ -126,7 +126,7 @@ private struct ClotheslineCard: View {
         Clip()
           .offset(y: -ClotheslineLayout.clipBar.height / 2 - ClotheslineLayout.clipCenterAboveCard)
       }
-      .animation(.easeOut(duration: 0.12), value: isHovered)
+      .animation(Style.Curve.fadeIn, value: isHovered)
       .overlay { mouse(image) }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(item.kind.title + Island.comma + ShotHistoryModel.caption(item))

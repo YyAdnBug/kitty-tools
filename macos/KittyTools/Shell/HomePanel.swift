@@ -838,7 +838,7 @@ private struct HomeTile: View {
     .background {
       // 浮层不激活本 App，SwiftUI 的 onHover 不可靠（同启动器的行、选状态的卡片）
       HoverTracker { inside in
-        withAnimation(.easeOut(duration: 0.10)) {
+        withAnimation(Style.Curve.hover) {
           if inside { model.hovered = index } else if model.hovered == index { model.hovered = nil }
         }
       }
@@ -855,7 +855,7 @@ private struct PressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .scaleEffect(configuration.isPressed ? 0.97 : 1)
-      .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+      .animation(Style.Curve.hover, value: configuration.isPressed)
   }
 }
 

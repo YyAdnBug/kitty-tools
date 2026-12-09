@@ -974,25 +974,32 @@ struct SettingsBackButton: ToolbarContent {
   }
 }
 
-/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout，只有几页有；没有时标题和色块竖向居中）
+/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout；没有时标题和色块竖向居中）。功能页（不是插件的那几个）右边是
+/// 这个功能的总开关、那一句就是功能的说明（2026-12-09 设置焕新 A3：原来是每页第一行的「启用 X」，同 Stats 的模块页头）
 struct PageHeader: View {
   let page: SettingsPage
-  /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary
+  /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary，功能页是功能的说明
   var summary: LocalizedStringResource? = nil
+
+  /// 页头带总开关的功能：插件在插件页添加 / 移除，不在页头开关
+  private var master: Feature? { page.feature.flatMap { $0.isPlugin ? nil : $0 } }
 
   var body: some View {
     HStack(spacing: 12) {
-      KindTile(symbol: page.symbol, color: page.color, size: 40)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(page.title).font(.title2.weight(.semibold))
-        if let summary = summary ?? page.summary {
-          Text(plain: summary).font(.callout).foregroundStyle(.secondary)
+      HStack(spacing: 12) {
+        KindTile(symbol: page.symbol, color: page.color, size: 40)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(page.title).font(.title2.weight(.semibold))
+          if let line = summary ?? page.summary ?? master?.blurbResource {
+            Text(plain: line).font(.callout).foregroundStyle(.secondary)
+          }
         }
       }
+      .accessibilityElement(children: .combine)
       Spacer(minLength: 0)
+      if let master { FeatureSwitch(feature: master) }
     }
     .pageHeaderInsets()
-    .accessibilityElement(children: .combine)
   }
 }
 

@@ -248,7 +248,7 @@ struct IslandWings: View {
       // 暂停时封面暗一半（同 Alcove：一眼看得出停着）
       IslandMediaArt(media: media, size: 20)
         .opacity(media.snapshot.isPlaying ? 1 : 0.5)
-        .animation(.easeInOut(duration: 0.2), value: media.snapshot.isPlaying)
+        .animation(Style.Curve.playState, value: media.snapshot.isPlaying)
         .overlay { if reduceMotion { IslandSkipArrow(skip: skip, size: 20) } }
     } else if let emoji = activity.emoji {
       // 岛是深色（.colorScheme(.dark)）：要垫浅底的那两个表情按它垫（StatusEmoji.menuImage 看的是 AppKit 的外观，浅色模式下不垫）
@@ -399,7 +399,7 @@ struct IslandRing: View {
       Circle().trim(from: 0, to: min(max(fraction, 0), 1))
         .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
         .rotationEffect(.degrees(-90))
-        .animation(reduceMotion ? nil : .linear(duration: 0.2), value: fraction)
+        .animation(reduceMotion ? nil : Style.Curve.progress, value: fraction)
     }
     .accessibilityHidden(true)
   }

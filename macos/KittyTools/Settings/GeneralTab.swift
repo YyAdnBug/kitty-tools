@@ -809,38 +809,51 @@ enum AppAppearance: String, CaseIterable, Identifiable {
   }
 }
 
-/// 一个功能的开关（Feature）：通用 › 功能一节里的一行（家族色块 + 名字 + 说明），和每个功能页第一节的「启用剪贴板」
-/// （`inPage`，不带色块：页头已经有）。两处绑同一个偏好、互相跟着变；运行中的东西由 AppDelegate 看着偏好跟上
+/// 一个功能的开关（Feature）：通用 › 功能一节里的一行（家族色块 + 名字 + 说明）。和功能页页头右边的 FeatureSwitch
+/// 绑同一个偏好、互相跟着变；运行中的东西由 AppDelegate 看着偏好跟上
 struct FeatureToggle: View {
   let feature: Feature
-  var inPage = false
   @AppStorage private var isOn: Bool
 
-  init(feature: Feature, inPage: Bool = false) {
+  init(feature: Feature) {
     self.feature = feature
-    self.inPage = inPage
     _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey)
   }
 
   var body: some View {
     Toggle(isOn: $isOn) {
-      if inPage {
-        Text("启用\(feature.title)")
-        Text(feature.blurb)
-      } else {
-        // 自己排的行：说明同快捷键页的行，11 pt secondary（mac-whisker-settings「设置页的说明文字」）
-        HStack(spacing: 10) {
-          KindTile(symbol: feature.page.symbol, color: feature.page.color, size: 20)
-            .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(feature.title)
-            Text(feature.blurb).font(.subheadline).foregroundStyle(.secondary)
-          }
+      // 自己排的行：说明同快捷键页的行，11 pt secondary（mac-whisker-settings「设置页的说明文字」）
+      HStack(spacing: 10) {
+        KindTile(symbol: feature.page.symbol, color: feature.page.color, size: 20)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(feature.title)
+          Text(feature.blurb).font(.subheadline).foregroundStyle(.secondary)
         }
       }
     }
     // 通用页「功能」那一节新加的（WhatsNew 的 features）：拨过其中一个开关才算看过，光点进页面不算（2026-11-06）
-    .onChange(of: isOn) { if !inPage { WhatsNew.touch(section: "功能", of: .general) } }
+    .onChange(of: isOn) { WhatsNew.touch(section: "功能", of: .general) }
+  }
+}
+
+/// 功能页页头右边的总开关（2026-12-09 设置焕新 A3，原来是每页第一行的「启用 X」）：只有开关，名字和说明就是页头本身；
+/// 读屏读「启用 X」
+struct FeatureSwitch: View {
+  let feature: Feature
+  @AppStorage private var isOn: Bool
+
+  init(feature: Feature) {
+    self.feature = feature
+    _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey)
+  }
+
+  var body: some View {
+    Toggle("启用\(feature.title)", isOn: $isOn)
+      .toggleStyle(.switch)
+      // 和分组表单里各行的开关一样大（表单外面的开关默认大一号）
+      .controlSize(.small)
+      .labelsHidden()
   }
 }
 
