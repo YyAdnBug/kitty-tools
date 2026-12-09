@@ -225,6 +225,13 @@ import UniformTypeIdentifiers
     #expect(parse("do=hash&key=K-123&algo=md5&file=/a/b")?.action == .copyHash(.md5))
     #expect(parse("do=hash&key=K-123&algo=crc32&file=/a/b") == nil)
     #expect(parse("do=erase&key=K-123&file=/a/b")?.action == .erase)
+    // 「自定菜单…」：不带文件；带了不认
+    #expect(parse("do=settings&key=K-123")?.action == .customize)
+    #expect(parse("do=settings&key=K-123")?.action.item == nil)
+    #expect(parse("do=settings&key=K-123&file=/a") == nil)
+    // 移动到、复制到各归一项（2026-12-09 拆开），在“X”中打开归「在 App 中打开」
+    #expect(parse("do=move&key=K-123&to=choose&file=/a/b.txt")?.action.item == .transfer)
+    #expect(parse("do=copyto&key=K-123&to=choose&file=/a/b.txt")?.action.item == .copyTo)
     #expect(parse("do=clip&key=K-123&file=/a")?.action == .newFromClipboard)
     #expect(parse("do=clip&key=K-123&file=/a&file=/b") == nil)
     #expect(parse("do=erase&key=K-123&file=/a/b/..") == nil)
@@ -323,6 +330,68 @@ import UniformTypeIdentifiers
     #expect(!FinderLink.runs(.plainText) && !FinderLink.runs(.png) && !FinderLink.runs(nil))
   }
 
+  /// 每一项放哪：默认值（12-09 A2：常用的、按类型才出的在第一层，终端收进去，默认关的不显示）；关掉不动放哪，再打开回到原来那一层。
+  /// 按套件名开的偏好也会读到宿主 App（= Dev 版）自己的域，所以读的每个键都先明写
+  @Test func placementDefaultsAndStorage() throws {
+    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(
+      Set(FinderMenuItem.allCases.filter(\.defaultTop)) == [
+        .newFile, .copyPath, .copyText, .transfer, .compress, .extract, .fixNames, .transcribe,
+      ])
+    #expect(!FinderMenuItem.openWith.defaultTop && FinderMenuItem.openWith.defaultOn)
+    #expect(!FinderMenuItem.copyTo.defaultTop && FinderMenuItem.copyTo.defaultOn)
+    let item = FinderMenuItem.copyPath
+    defaults.set(true, forKey: item.topKey)
+    defaults.set(false, forKey: item.prefsKey)
+    #expect(item.placement(defaults) == .off)
+    defaults.set(true, forKey: item.prefsKey)
+    #expect(item.placement(defaults) == .top)
+    defaults.set(false, forKey: item.topKey)
+    #expect(item.placement(defaults) == .group)
+    // 两个键都注册了默认值（跟着导出、同步）
+    for item in FinderMenuItem.allCases {
+      #expect(Prefs.defaults[item.prefsKey] as? Bool == item.defaultOn)
+      #expect(Prefs.defaults[item.topKey] as? Bool == item.defaultTop)
+    }
+  }
+
+  /// 旧版本的写法换成新的：「全部收进子菜单」开着、放哪一项都没存过 → 每项收进去（旧键留着）；「移动到」关着、「复制到」没存过 →
+  /// 复制到也关。新的写法（复制到明写着、调过放哪）不动；跑两遍一样
+  @Test func legacyMenuSettingsMigrate() throws {
+    let suite = "FinderLinkTests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let stored = { defaults.persistentDomain(forName: suite) ?? [:] }
+    let migrate = { FinderMenuItem.migrateLegacy(defaults, domain: stored()) }
+    defaults.set(true, forKey: Prefs.finderMenuGrouped)
+    defaults.set(false, forKey: FinderMenuItem.transfer.prefsKey)
+    migrate()
+    // 旧键留着（退回旧版本、和旧版本同步时照旧收着）
+    #expect(stored()[Prefs.finderMenuGrouped] as? Bool == true)
+    for item in FinderMenuItem.allCases { #expect(stored()[item.topKey] as? Bool == false) }
+    #expect(stored()[FinderMenuItem.copyTo.prefsKey] as? Bool == false)
+    // 迁移过之后挪出来的不会被下一次启动收回去
+    defaults.set(true, forKey: FinderMenuItem.copyPath.topKey)
+    migrate()
+    #expect(stored()[FinderMenuItem.copyPath.topKey] as? Bool == true)
+    // 调过放哪的，同步来一个旧版本写的「收进子菜单」也不冲掉
+    defaults.removePersistentDomain(forName: suite)
+    defaults.set(true, forKey: FinderMenuItem.copyName.topKey)
+    defaults.set(true, forKey: Prefs.finderMenuGrouped)
+    migrate()
+    #expect(stored()[FinderMenuItem.copyName.topKey] as? Bool == true)
+    #expect(stored()[FinderMenuItem.copyPath.topKey] == nil)
+    // 新的写法：移动到关着、复制到明写开着，不动；没开过「收进子菜单」的不碰放哪
+    defaults.removePersistentDomain(forName: suite)
+    defaults.set(false, forKey: FinderMenuItem.transfer.prefsKey)
+    defaults.set(true, forKey: FinderMenuItem.copyTo.prefsKey)
+    migrate()
+    #expect(stored()[FinderMenuItem.copyTo.prefsKey] as? Bool == true)
+    #expect(stored()[FinderMenuItem.newFile.topKey] == nil)
+  }
+
   /// 凭证只在没有时生成，生成后不再变
   @Test func keyIsMadeOnce() throws {
     let suite = "FinderLinkTests-\(UUID().uuidString)"
@@ -387,7 +456,7 @@ import UniformTypeIdentifiers
       "finder", "auto", "items", "folder",
       "fixnames",
       "hiddenfiles", "hide", "ext", "on", "hash", "algo", "erase", "style", "shell", "stem",
-      "toomany", "stale", "clip",
+      "toomany", "stale", "clip", "settings",
     ]
     let literals =
       names + Prefs.finderOpenWithDefault + Prefs.finderTransferDefault + NewFile.builtIn
@@ -396,14 +465,18 @@ import UniformTypeIdentifiers
     for literal in literals {
       #expect(source.contains("\"\(literal)\""), "\(literal)")
     }
-    // 每一项的键和默认值（扩展读不到注册的默认值，自己抄了一份）
+    // 每一项的两个键和默认值（扩展读不到注册的默认值，自己抄了一份）：显示不显示、放不放第一层，写在同一处。
+    // 先把空白归一：长的那几行会被 swift-format 折开
+    let flat = source.replacing(/\(\s+/, with: "(").replacing(/\s+/, with: " ")
     for item in FinderMenuItem.allCases {
-      #expect(source.contains("\"\(item.prefsKey)\", default: \(item.defaultOn)"), "\(item)")
+      #expect(
+        flat.contains(
+          "slot(\"\(item.prefsKey)\", default: \(item.defaultOn), \"\(item.topKey)\", default: \(item.defaultTop))"
+        ), "\(item)")
     }
     #expect(source.contains("maxFiles = \(FinderLink.maxFiles)"))
-    // 收进子菜单：键名和默认值（扩展读不到注册的默认值）
-    #expect(Prefs.defaults[Prefs.finderMenuGrouped] as? Bool == false)
-    #expect(source.contains("\"\(Prefs.finderMenuGrouped)\", default: false"))
+    // 旧的「全部收进子菜单」扩展不再读（App 启动时换成每一项收进去，FinderMenuItem.migrateLegacy）
+    #expect(!source.contains("\"\(Prefs.finderMenuGrouped)\""))
     // 哈希的几种（扩展里按序号对应）
     let hashes = FileHash.Kind.allCases.map { "(\"\($0.rawValue)\", \"\($0.title)\")" }
     #expect(source.contains("[" + hashes.joined(separator: ", ") + "]"))

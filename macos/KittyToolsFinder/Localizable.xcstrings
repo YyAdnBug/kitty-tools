@@ -325,6 +325,16 @@
         }
       }
     },
+    "自定菜单…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customize Menu…"
+          }
+        }
+      }
+    },
     "解压到…" : {
       "localizations" : {
         "en" : {

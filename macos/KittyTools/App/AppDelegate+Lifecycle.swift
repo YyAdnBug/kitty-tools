@@ -37,6 +37,7 @@ extension AppDelegate {
     FinderLink.copyImageText = { [unowned self] urls in copyRecognizedText(inFiles: urls) }
     // 访达右键「转文字」（插件「转文字」）：选中的音频、视频一个开窗口、几个排队转
     FinderLink.transcribe = { [unowned self] urls in transcribe(urls) }
+    FinderLink.customize = { [unowned self] in showSettings(page: .finderMenu) }
     // 本 App 生成的新文字写剪贴板时同时记进历史（Paster.write(string:record:)，mac-native §5）；暂停记录、剪贴板关着时不记
     Paster.recordText = { [unowned self] in
       if recordsClipboard { clipboardStore.recordOwnText($0) }

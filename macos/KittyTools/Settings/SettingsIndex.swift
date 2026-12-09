@@ -1033,8 +1033,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .finderMenu:
       Self.row(
         .finderMenu, "访达右键",
-        LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"),
-        keys: [Prefs.finderMenuGrouped])
+        LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"))
     case .finderNewFile:
       Self.row(
         .finderMenu, "新建文件",

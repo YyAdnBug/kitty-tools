@@ -4,12 +4,13 @@
 //   里时多一行橙字（那里右键没有这些项）。
 // 「访达右键」——启用开关（Feature.finderMenu，默认关）；系统里扩展开没开（FIFinderSyncController.isExtensionEnabled）和
 //   「去打开…」；开着却没在跑（安全软件拦下了，issue #54，extensionState）时那一行是橙色 !、按钮「去重新打开…」，页脚说怎么放行、
-//   能拷贝扩展的位置；「控制访达」拒绝过时页脚说去哪打开、列表里没有时的 tccutil 命令；「收进一个子菜单」（Prefs.finderMenuGrouped，默认关）（拍板 D3：直接到 系统设置 › 通用 › 登录项与扩展）。15.0、15.1 的系统设置里没有扩展的入口，那两版上给一条
+//   能拷贝扩展的位置；「控制访达」拒绝过时页脚说去哪打开、列表里没有时的 tccutil 命令（拍板 D3：直接到 系统设置 › 通用 › 登录项与扩展）。15.0、15.1 的系统设置里没有扩展的入口，那两版上给一条
 //   终端命令和「拷贝命令」（不替用户跑）。页脚说在哪右键、哪里不出现。
 // 「新建文件」——右键里显示不显示、模板文件夹一行 +「在访达中显示」，页脚说菜单里有什么、建好后怎样。
 // 「压缩和解压」里另有一行「压缩时跳过 ›」（2026-11-13 拍板 Z1，Prefs.finderCompressSkip）：小字写跳哪几个，推进 CompressSkipPage
 //   （2026-11-15 原来的一行文本框改成推进去的一页）。页头画在自己的 NavigationStack 里，推进时一起换掉。
-// 「拷贝」「整理文件」「压缩和解压」「隐藏、哈希、删除」——每一项一个开关（FinderMenuItem，2026-11-08 右键扩充拍板 A2；同几家成熟产品每项能单独关），页脚说做法。
+// 「拷贝」「整理文件」「压缩和解压」「隐藏、哈希、删除」——每一项三选一：第一层 / 收进「Kitty Tools」/ 不显示（FinderMenuItem，2026-12-09
+//   「访达右键下一版」A3；之前每项一个开关，2026-11-08 右键扩充拍板 A2），页脚说做法。
 //   「整理文件」里另有「在访达里用 ⌘X 剪切、⌘V 移动」（Prefs.finderMenuKeys，默认关，FinderKeys，issue #33）：开着又没有辅助功能
 //   授权时下面一行橙字 + 打开辅助功能设置的按钮（同 设置 › 刘海岛「音量和亮度」）。
 // 「「移动到」「复制到」的常用文件夹」——Prefs.finderTransferFolders（~ 开头的写法，默认桌面、文稿、下载）：加、移除。
@@ -42,7 +43,6 @@ struct FinderMenuTab: View {
   @State private var copied: String?
   /// 打开了、访达却没把扩展跑起来（checkExtension）
   @State private var stalled = false
-  @AppStorage(Prefs.finderMenuGrouped) private var grouped = false
   @AppStorage(Prefs.finderCompressSkip) private var compressSkip = ""
   @AppStorage(Prefs.finderTrashAfterExtract) private var trashAfterExtract = false
   @AppStorage(Prefs.finderMenuKeys) private var keys = false
@@ -98,11 +98,6 @@ struct FinderMenuTab: View {
           symbol: "gearshape.2.fill", color: Style.Family.finderMenu,
           granted: (finderAutomation ?? automation) == .granted, button: automationButton
         ) { requestFinderAutomation() }
-        .gated(by: .finderMenu)
-        Toggle(isOn: $grouped) {
-          Text("收进一个子菜单")
-          Text("右键第一层只多一项「Kitty Tools」，下面开着的这几项都在它里面")
-        }
         .gated(by: .finderMenu)
       } header: {
         InfoHeader(
@@ -163,6 +158,7 @@ struct FinderMenuTab: View {
       }
       Section {
         ItemToggle(.transfer)
+        ItemToggle(.copyTo)
         ItemToggle(.cut)
         // 访达里的 ⌘X / ⌘V（FinderKeys，issue #33，默认关）
         Toggle(isOn: $keys) {
@@ -264,6 +260,7 @@ struct FinderMenuTab: View {
       }
       .gated(by: .finderMenu)
       Section {
+        ItemToggle(.openWith)
         appList
         ListEditBar(
           removeTitle: "移除所选的 App", canRemove: selection != nil, remove: removeSelected
@@ -577,18 +574,40 @@ struct FinderMenuTab: View {
 
 }
 
-/// 访达右键里一项的开关（FinderMenuItem：偏好键、默认值、名字和小字都从它取）
+/// 访达右键里一项放哪（FinderMenuItem：第一层 / 收进「Kitty Tools」/ 不显示；名字和小字都从它取）
 private struct ItemToggle: View {
   let item: FinderMenuItem
   @AppStorage private var isOn: Bool
+  @AppStorage private var isTop: Bool
+  /// 改「移动到」时把「复制到」的开关明写下来：0.10.6 及以前两个是一个开关，「移动到关着、复制到没存过」留给迁移认旧写法
+  /// （FinderMenuItem.migrateLegacy）
+  @AppStorage private var copyToOn: Bool
 
   init(_ item: FinderMenuItem) {
     self.item = item
     _isOn = AppStorage(wrappedValue: item.defaultOn, item.prefsKey)
+    _isTop = AppStorage(wrappedValue: item.defaultTop, item.topKey)
+    _copyToOn = AppStorage(
+      wrappedValue: FinderMenuItem.copyTo.defaultOn, FinderMenuItem.copyTo.prefsKey)
+  }
+
+  private var placement: Binding<FinderMenuItem.Placement> {
+    Binding {
+      isOn ? (isTop ? .top : .group) : .off
+    } set: { placement in
+      if item == .transfer { copyToOn = copyToOn }
+      isOn = placement != .off
+      // 关掉时不动放哪：再打开回到原来那一层
+      if placement != .off { isTop = placement == .top }
+    }
   }
 
   var body: some View {
-    Toggle(isOn: $isOn) {
+    Picker(selection: placement) {
+      Text("第一层").tag(FinderMenuItem.Placement.top)
+      Text("收进「Kitty Tools」").tag(FinderMenuItem.Placement.group)
+      Text("不显示").tag(FinderMenuItem.Placement.off)
+    } label: {
       Text(item.title)
       Text(item.detail)
     }

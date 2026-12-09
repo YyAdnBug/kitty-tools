@@ -11835,6 +11835,16 @@
         }
       }
     },
+    "下面列的每个 App 一项，比如「在“终端”中打开」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One item for each app below, like Open in “Terminal”"
+          }
+        }
+      }
+    },
     "不会写也没关系：把这份写法说明复制给你常用的 AI，在最后一段写上想让脚本做什么，AI 会照规矩写好。把它给的脚本复制下来，回到「脚本命令」点「从剪贴板新建」，看一眼就能存。" : {
       "localizations" : {
         "en" : {
@@ -11981,6 +11991,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not an archive, or the format isn’t supported"
+          }
+        }
+      }
+    },
+    "不显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Show"
           }
         }
       }
@@ -14040,6 +14060,16 @@
         }
       }
     },
+    "修复乱码文件名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fix Garbled Filenames"
+          }
+        }
+      }
+    },
     "修饰键" : {
       "localizations" : {
         "en" : {
@@ -16001,6 +16031,16 @@
         }
       }
     },
+    "切换隐藏文件" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Hidden Files"
+          }
+        }
+      }
+    },
     "切换静音" : {
       "localizations" : {
         "en" : {
@@ -17111,6 +17151,16 @@
         }
       }
     },
+    "剪切和粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cut and Paste"
+          }
+        }
+      }
+    },
     "剪切已经作废了" : {
       "localizations" : {
         "en" : {
@@ -17901,6 +17951,16 @@
         }
       }
     },
+    "压缩为" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compress As"
+          }
+        }
+      }
+    },
     "压缩包不在了，或者不是能解的格式" : {
       "localizations" : {
         "en" : {
@@ -18475,6 +18535,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send Shortcut"
+          }
+        }
+      }
+    },
+    "发送替身到桌面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send Alias to Desktop"
           }
         }
       }
@@ -19463,6 +19533,16 @@
         }
       }
     },
+    "右键文件、文件夹：复制一份到下面的常用文件夹，或者另选一个" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click files or folders to copy them to a favorite folder below, or choose another"
+          }
+        }
+      }
+    },
     "右键文件、文件夹：送到下面的常用文件夹，或者另选一个" : {
       "localizations" : {
         "en" : {
@@ -19509,16 +19589,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You didn’t right-click a folder"
-          }
-        }
-      }
-    },
-    "右键第一层只多一项「Kitty Tools」，下面开着的这几项都在它里面" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The right-click menu gets a single “Kitty Tools” item, with the items turned on below inside it"
           }
         }
       }
@@ -22159,6 +22229,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The copies were moved or renamed, or there’s no permission"
+          }
+        }
+      }
+    },
+    "复制到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy To"
           }
         }
       }
@@ -28283,6 +28363,16 @@
         }
       }
     },
+    "彻底删除…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Immediately…"
+          }
+        }
+      }
+    },
     "彻底删除「%@」？" : {
       "localizations" : {
         "en" : {
@@ -30988,12 +31078,42 @@
         }
       }
     },
+    "拷贝名称" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Name"
+          }
+        }
+      }
+    },
     "拷贝命令" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Command"
+          }
+        }
+      }
+    },
+    "拷贝哈希" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Hash"
+          }
+        }
+      }
+    },
+    "拷贝图中文字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Text from Image"
           }
         }
       }
@@ -31034,6 +31154,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy translation"
+          }
+        }
+      }
+    },
+    "拷贝路径" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Path"
           }
         }
       }
@@ -33266,12 +33396,12 @@
         }
       }
     },
-    "收进一个子菜单" : {
+    "收进「Kitty Tools」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Group into a submenu"
+            "value" : "In “Kitty Tools”"
           }
         }
       }
@@ -35106,156 +35236,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show “%@”"
-          }
-        }
-      }
-    },
-    "显示「修复乱码文件名」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Fix Garbled Filenames”"
-          }
-        }
-      }
-    },
-    "显示「切换隐藏文件」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Toggle Hidden Files”"
-          }
-        }
-      }
-    },
-    "显示「剪切」和「粘贴」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Cut” and “Paste”"
-          }
-        }
-      }
-    },
-    "显示「压缩为」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Compress As”"
-          }
-        }
-      }
-    },
-    "显示「发送替身到桌面」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Send Alias to Desktop”"
-          }
-        }
-      }
-    },
-    "显示「彻底删除…」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Delete Immediately…”"
-          }
-        }
-      }
-    },
-    "显示「拷贝名称」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Copy Name”"
-          }
-        }
-      }
-    },
-    "显示「拷贝哈希」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Copy Hash”"
-          }
-        }
-      }
-    },
-    "显示「拷贝图中文字」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Copy Text from Image”"
-          }
-        }
-      }
-    },
-    "显示「拷贝路径」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Copy Path”"
-          }
-        }
-      }
-    },
-    "显示「新建文件」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “New File”"
-          }
-        }
-      }
-    },
-    "显示「移动到」「复制到」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Move To” and “Copy To”"
-          }
-        }
-      }
-    },
-    "显示「解压到这里」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Extract Here”"
-          }
-        }
-      }
-    },
-    "显示「转文字」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Transcribe”"
-          }
-        }
-      }
-    },
-    "显示「隐藏」和「隐藏扩展名」" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show “Hide” and “Hide Extension”"
           }
         }
       }
@@ -44203,6 +44183,16 @@
         }
       }
     },
+    "移动到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move To"
+          }
+        }
+      }
+    },
     "移动选中" : {
       "localizations" : {
         "en" : {
@@ -44582,6 +44572,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Page %lld"
+          }
+        }
+      }
+    },
+    "第一层" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top Level"
           }
         }
       }
@@ -53150,6 +53150,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When hidden, open Kitty Tools again (from the Launcher or Finder) to show Home."
+          }
+        }
+      }
+    },
+    "隐藏和隐藏扩展名" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide and Hide Extension"
           }
         }
       }
