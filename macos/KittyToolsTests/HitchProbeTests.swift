@@ -116,7 +116,7 @@ struct HitchProbeTests {
     let target = NSRect(x: visible.maxX - 560, y: visible.minY + 40, width: 540, height: 380)
     let board = PinBoard()
     let image = try #require(Self.sampleImage())
-    let island = Island.notchScreen != nil ? Island() : nil
+    let island = NSScreen.screens.contains { Island.notchRect(of: $0) != nil } ? Island() : nil
     let navigation = SettingsNavigation(defaults: nil)
     let settings = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 780, height: 600),

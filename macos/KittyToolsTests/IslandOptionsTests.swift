@@ -65,7 +65,10 @@ import Testing
     #expect(!island.isPulling && island.pull == 0 && island.isOpen)
 
     var closed = false
-    island.pin("站起来活动一下", detail: nil, symbol: "alarm.fill", actions: []) { closed = true }
+    island.pin(
+      "站起来活动一下", detail: nil, symbol: "alarm.fill", actions: [],
+      owner: ReminderCenter.pinOwner
+    ) { closed = true }
     #expect(island.beginPull())
     island.pull(to: 200)
     island.releasePull(speed: 0)
@@ -75,7 +78,10 @@ import Testing
 
     // 挂着一条提醒、上面盖着别的提示时推够松手：dismiss 换回挂着的那条（岛还开着），推了几成清回 0，它不是缩着的；
     // 真收的那次推了几成留着（内容带着它退场），下一次打开前才清
-    island.pin("站起来活动一下", detail: nil, symbol: "alarm.fill", actions: []) {}
+    island.pin(
+      "站起来活动一下", detail: nil, symbol: "alarm.fill", actions: [],
+      owner: ReminderCenter.pinOwner
+    ) {}
     island.show("又一条", tone: .success)
     island.shapeFrame = CGRect(x: 0, y: 0, width: 360, height: 76)
     #expect(island.beginPull())
