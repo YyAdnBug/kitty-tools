@@ -113,6 +113,8 @@ extension Island {
       onToneChange?(nil)
     }
     isRetracting = false
+    // 上一次是推上去收的（Island+Pull）：推了几成留到这会儿，那一张从没推过开始（同 open(with:)）
+    resetPull()
     quickActions = boardActions()
     changedAt = .now
     deadline = .now
