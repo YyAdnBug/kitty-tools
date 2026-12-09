@@ -1,6 +1,7 @@
 // 慢启动的 App 抢走面板键盘时拿不拿回来（LaunchSteal，2026-12-08 面板焦点）：只测纯函数，不建面板、不起 App。
 // 时刻都按「第 95 秒呼出、第 100 秒丢 key」摆
 
+import Foundation
 import Testing
 
 @testable import KittyTools
