@@ -990,7 +990,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .launchpadKeys:
       Self.row(
         .launchpad, "启动台的按键",
-        LocalizedStringResource("search.launchpad.keys", defaultValue: "按键,速查"))
+        // 拖法在速查表里（issue #76 原话「自定义拖放位置」）
+        LocalizedStringResource(
+          "search.launchpad.keys", defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"))
     case .launchpadColumns:
       Self.row(
         .launchpad, "一页几列",

@@ -726,6 +726,14 @@ struct ShortcutsSheet: View {
           Entry("↩", text: "打开选中的 App（鼠标单击同样；打开后启动台自己收起）"),
           Entry("⌘←", "⌘→", text: "到第一页 / 最后一页"),
           Entry(String(localized: "两指左右滑"), text: "翻页，跟手；鼠标滚轮上下滚也行，点底下的圆点跳页"),
+          // 拖法（issue #76：拖动、文件夹、抖动在面板里没有任何提示，#44 的报告人也不知道能拖；LaunchpadModel「拖动」一节）
+          Entry(
+            String(localized: "拖动图标"),
+            text: "换位置，别的图标会让开；拖到屏幕左右边上停一下翻页，拖过最后一页新开一页"),
+          Entry(String(localized: "拖到图标正中"), text: "停一下再松手：建文件夹；拖到文件夹上就放进去"),
+          Entry(
+            String(localized: "按住图标约 1 秒"), "⌥",
+            text: "抖动：App Store 装的 App 上有 ✕，点它删掉；Esc 或点空白处停（按住 ⌥ 的松开就停）"),
           Entry(text: "一打开就直接打字：搜 App 的中文名、拼音、首字母或英文名，文件夹里的也算"),
           Entry("↩", text: "搜索时：打开第一个（或方向键选中的）"),
           Entry("Esc", text: "先清空搜索，再按一次收起；点空白处也收起"),

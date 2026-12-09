@@ -97,6 +97,9 @@ struct SettingsIndexTests {
     #expect(hits("workflow").first == .launcherScripts)
     #expect(hits("恢复默认").contains(.hotkeysPanels))
     #expect(hits("缩放").contains(.smoothExcluded))
+    // #76：拖法在「启动台的按键」那一行（速查表）
+    #expect(hits("拖放位置").contains(.launchpadKeys))
+    #expect(hits("启动台 拖动").first == .launchpadKeys)
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
     let shot = hits("截图翻译")
     #expect(Array(shot.prefix(2)) == [.translateOverlay, .translateCopyRecognized])

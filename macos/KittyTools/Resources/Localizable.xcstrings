@@ -7832,13 +7832,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keys,Keyboard Shortcuts"
+            "value" : "Keys,Keyboard Shortcuts,Drag,Drag and Drop,Arrange,Rearrange,Move,Folder,Jiggle,Delete"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "按键,速查"
+            "value" : "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"
           }
         }
       }
@@ -14115,6 +14115,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld done · Their originals were moved to the Trash"
+          }
+        }
+      }
+    },
+    "停一下再松手：建文件夹；拖到文件夹上就放进去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause, then let go to make a folder; drop it on a folder to add it"
           }
         }
       }
@@ -30725,6 +30735,16 @@
         }
       }
     },
+    "抖动：App Store 装的 App 上有 ✕，点它删掉；Esc 或点空白处停（按住 ⌥ 的松开就停）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jiggle: apps from the App Store show ✕, click it to delete; Esc or clicking empty space stops (with ⌥, just let go)"
+          }
+        }
+      }
+    },
     "折叠着时没有翻译，点右上角的重新翻译" : {
       "localizations" : {
         "en" : {
@@ -30775,12 +30795,32 @@
         }
       }
     },
+    "拖到图标正中" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drop on an Icon"
+          }
+        }
+      }
+    },
     "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag all the way left for square corners. Screenshots get transparent corners (PNG); apps that don’t support transparency may show them black or white. A whole window you click keeps its own corners while “Add a shadow to window screenshots” is on; screen recordings and Scrolling Capture stay square."
+          }
+        }
+      }
+    },
+    "拖动图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag an Icon"
           }
         }
       }
@@ -31389,6 +31429,16 @@
         }
       }
     },
+    "按住图标约 1 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold an Icon ~1 s"
+          }
+        }
+      }
+    },
     "按住多久" : {
       "localizations" : {
         "en" : {
@@ -31809,6 +31859,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try another word. Press Esc to clear"
+          }
+        }
+      }
+    },
+    "换位置，别的图标会让开；拖到屏幕左右边上停一下翻页，拖过最后一页新开一页" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move it, and other icons make room; pause at the left or right edge of the screen to turn the page, or past the last page to start a new one"
           }
         }
       }
