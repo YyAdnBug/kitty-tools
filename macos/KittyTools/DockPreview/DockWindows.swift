@@ -6,7 +6,7 @@
 // 切：最小化的先还原、隐藏的 App 先显示，再按编号拿到最前（WindowServer.bringToFront，不成就 activate），最后让它当主窗口、抬到前面。
 // 关：按那扇窗口的关闭钮（别的桌面上的拿不到辅助功能对象，关不了，界面不给 ✕，拍板 C4）。
 // 点图标收起（issue #75，DockClick）：此刻在屏上有几扇普通窗口、最前面那扇露没露着（窗口服务器的在屏列表）、当前窗口全不全屏、隐藏整个 App、
-// 最小化当前桌面上看得见的那几扇和还原它们。
+// 最小化当前桌面上看得见的那几扇和还原它们、收完把前台交给下一扇。
 // 读别的 App 的辅助功能：每个对象读之前先设 0.3 秒超时（卡住的 App 默认要等 6 秒；DockWatcher.value 里统一设），在主线程读。
 // ponytail: 在主线程列，实测中位约 20 ms、最长约 50 ms（PLAN §10）；碰上卡住的 App 每个属性最多等 0.3 秒，几扇窗口就是一两秒——
 // 真碰到了再改成第一次超时（.cannotComplete）就不往下读，或者整个挪出主线程（要先把 AXUIElement 的读法收进 @concurrent 的一类）。
@@ -134,6 +134,7 @@ struct DockWindow: Identifiable, Equatable {
 
   /// 在屏列表里的一扇窗口（只取判断要的几样；列表是从最前到最后排的）
   struct ScreenWindow: Equatable {
+    var id: CGWindowID = 0
     var pid: pid_t
     var layer: Int
     var alpha: Double
@@ -144,19 +145,43 @@ struct DockWindow: Identifiable, Equatable {
   /// 这个 App 此刻在屏上：有几扇看得见的普通窗口、最前面那扇有没有被别的 App 的窗口挡住。窗口服务器的在屏列表一次读完
   /// （隐藏的、最小化的、别的桌面上的都不在里面），不碰辅助功能
   static func look(pid: pid_t) -> (visible: Int, uncovered: Bool) {
+    look(screenWindows(), pid: pid)
+  }
+
+  /// 收完、这个 App 屏上不剩看得见的窗口时，把前台交给屏上最上面那扇别的窗口（同 Windows 最小化后焦点落到下一扇；隐藏时系统
+  /// 自己会交）。按编号拿到最前并当 key（同切窗口），不成就 activate 它的 App；一扇都没有（只剩桌面）就不动
+  static func bringNextToFront(after app: NSRunningApplication) {
+    guard !hasVisibleWindow(app),
+      let next = nextFront(screenWindows(), excluding: app.processIdentifier)
+    else { return }
+    if !WindowServer.bringToFront(pid: next.pid, window: next.id) {
+      NSRunningApplication(processIdentifier: next.pid)?.activate()
+    }
+  }
+
+  /// 屏上最上面那扇别的 App 的普通窗口（纯函数）：刚最小化的那几扇动画还没走完时还在列表里，按进程排除
+  static func nextFront(_ windows: [ScreenWindow], excluding pid: pid_t) -> ScreenWindow? {
+    windows.first {
+      $0.pid != pid && $0.id != 0 && $0.layer == 0 && $0.alpha > 0 && isBigEnough($0.frame.size)
+    }
+  }
+
+  /// 窗口服务器的在屏列表（从最前到最后）
+  private static func screenWindows() -> [ScreenWindow] {
     let info =
       CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
       as? [[String: Any]] ?? []
-    let windows = info.compactMap { window -> ScreenWindow? in
+    return info.compactMap { window -> ScreenWindow? in
       guard let owner = window[kCGWindowOwnerPID as String] as? Int32,
+        let number = window[kCGWindowNumber as String] as? Int,
+        let id = CGWindowID(exactly: number),
         let bounds = window[kCGWindowBounds as String] as? [String: Any],
         let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
       else { return nil }
       return ScreenWindow(
-        pid: owner, layer: window[kCGWindowLayer as String] as? Int ?? 0,
+        id: id, pid: owner, layer: window[kCGWindowLayer as String] as? Int ?? 0,
         alpha: window[kCGWindowAlpha as String] as? Double ?? 1, frame: frame)
     }
-    return look(windows, pid: pid)
   }
 
   /// 只看普通窗口（第 0 层、不透明度不是 0、不太小）：这个 App 有几扇；它最前面那扇之前（更靠前）的别的窗口有没有一扇跟它
@@ -184,13 +209,7 @@ struct DockWindow: Identifiable, Equatable {
   /// 不然收排在最前的
   static func minimizeVisible(_ app: NSRunningApplication, frontOnly: Bool) -> [AXUIElement] {
     let element = AXUIElementCreateApplication(app.processIdentifier)
-    let windows = DockWatcher.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
-    let normal: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
-    var visible = windows.filter { window in
-      normal.contains(DockWatcher.value(window, kAXSubroleAttribute) as? String ?? "")
-        && DockWatcher.value(window, kAXMinimizedAttribute) as? Bool != true
-        && isBigEnough(DockWatcher.size(window, kAXSizeAttribute) ?? .zero)
-    }
+    var visible = visibleWindows(element)
     if frontOnly, let first = visible.first {
       let main = DockWatcher.value(element, kAXMainWindowAttribute)
       visible = [visible.first { window in main.map { CFEqual(window, $0) } ?? false } ?? first]
@@ -198,6 +217,22 @@ struct DockWindow: Identifiable, Equatable {
     return visible.filter {
       AXUIElementSetAttributeValue($0, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
         == .success
+    }
+  }
+
+  /// 还有没有没最小化的普通窗口（辅助功能读，刚设完最小化马上读得到；不看在不在屏上）
+  static func hasVisibleWindow(_ app: NSRunningApplication) -> Bool {
+    !visibleWindows(AXUIElementCreateApplication(app.processIdentifier)).isEmpty
+  }
+
+  /// 当前桌面上没最小化的普通窗口（标准窗口、对话框，不太小），辅助功能 kAXWindows 的顺序
+  private static func visibleWindows(_ element: AXUIElement) -> [AXUIElement] {
+    let windows = DockWatcher.value(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
+    let normal: Set<String> = [kAXStandardWindowSubrole, kAXDialogSubrole]
+    return windows.filter { window in
+      normal.contains(DockWatcher.value(window, kAXSubroleAttribute) as? String ?? "")
+        && DockWatcher.value(window, kAXMinimizedAttribute) as? Bool != true
+        && isBigEnough(DockWatcher.size(window, kAXSizeAttribute) ?? .zero)
     }
   }
 

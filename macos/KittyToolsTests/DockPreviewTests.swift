@@ -655,5 +655,26 @@ struct DockPreviewTests {
       DockWindows.look([window(3, overlapping, layer: 25), window(me, left)], pid: me) == (1, true))
   }
 
+  @Test func handsTheFrontToTheTopWindowOfAnotherApp() {
+    // 最小化收完以后交前台给谁：在屏列表（从前到后）里最上面那扇别的 App 的普通窗口；刚最小化的那几扇动画没走完还在列表里，
+    // 按进程排除；面板那层、全透明的、小浮条、没编号的不算；一扇都没有就不交
+    func window(
+      _ id: CGWindowID, _ pid: pid_t, layer: Int = 0, alpha: Double = 1, small: Bool = false
+    )
+      -> DockWindows.ScreenWindow
+    {
+      DockWindows.ScreenWindow(
+        id: id, pid: pid, layer: layer, alpha: alpha,
+        frame: CGRect(x: 0, y: 0, width: small ? 300 : 800, height: small ? 40 : 600))
+    }
+    let me: pid_t = 7
+    let list = [
+      window(1, me), window(2, 9, layer: 25), window(3, 9, alpha: 0), window(4, 9, small: true),
+      window(0, 9), window(5, 9), window(6, 11),
+    ]
+    #expect(DockWindows.nextFront(list, excluding: me)?.id == 5)
+    #expect(DockWindows.nextFront([window(1, me), window(2, me)], excluding: me) == nil)
+    #expect(DockWindows.nextFront([], excluding: me) == nil)
+  }
 
 }

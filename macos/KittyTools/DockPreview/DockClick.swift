@@ -2,7 +2,9 @@
 // 打开后，点已经在前台、屏上有看得见的窗口的那个 App 的程序坞图标，就把它收起来，再点一下回来。设置 › 程序坞预览，默认关
 // （Prefs.dockPreviewClickHide）；收起方式（Prefs.dockPreviewClickStyle）：
 // - 隐藏（默认，同 ⌘H）：没有动画；再点由程序坞自己显示回来，别的桌面上的窗口一起（系统本来就这样，不用补）。
-// - 最小化：当前桌面上看得见的窗口逐扇设 AXMinimized，缩进程序坞；App 照旧在前台。记下这次收了哪几扇（remembered）。
+// - 最小化：当前桌面上看得见的窗口逐扇设 AXMinimized，缩进程序坞，记下这次收了哪几扇（remembered）。收完这个 App 屏上一扇都
+//   不剩时把前台交给屏上最上面那扇窗口（DockWindows.bringNextToFront，12-09 用户「也做这个」：不然它没窗口了还占着前台，菜单栏
+//   和键盘还在它身上）；只收了最前面一扇、还剩别的时不交。
 // 有多扇窗口时（Prefs.dockPreviewClickMultiple，Multiple；「几扇」= 此刻屏上看得见的普通窗口，自己最小化的不算）：
 // - 全部收起（默认）：同上；
 // - 只收最前面的（只管最小化，隐藏是整个 App 一起藏，选了也按全部）：单击只收最前面那一扇，双击收全部；
@@ -202,6 +204,7 @@ import AppKit
       case .minimize:
         let windows = DockWindows.minimizeVisible(target, frontOnly: Self.frontOnly)
         remembered[pid] = windows.isEmpty ? nil : windows
+        DockWindows.bringNextToFront(after: target)
       }
     case .collapseRest:
       // 第一下要是还没来得及收（被这一下的按下取消了），这里一起收；第一下收完了、程序坞又放回来的，这里再收一次
@@ -216,6 +219,7 @@ import AppKit
         }
         let windows = earlier + added
         remembered[pid] = windows.isEmpty ? nil : windows
+        DockWindows.bringNextToFront(after: target)
       }
     case .restore:
       // 程序坞已经还原了一扇（或者把隐藏的 App 显示回来）：剩下的这里还原
