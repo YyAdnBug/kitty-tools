@@ -123,6 +123,7 @@ internal sealed class ScreenshotSession
         OverlayHost.Hide(restoreForeground: false);
         TranslateHost.Hide(restoreForeground: false);
         List<FrozenScreen> screens;
+        var began = Environment.TickCount64;
         try
         {
             // 设置开着时藏起桌面图标、带上鼠标指针（PLAN-v11 F5、F6）：只在截冻结帧的这一下。
@@ -146,6 +147,7 @@ internal sealed class ScreenshotSession
             return;
         }
 
+        var captured = Environment.TickCount64;
         var windows = WindowList.Capture();
         // 悬停识别元素（PLAN-v20 E1）：每次框选重新问（窗口里的东西会变）
         ElementFinder.Reset();
@@ -154,11 +156,38 @@ internal sealed class ScreenshotSession
         {
             _sourceName = source,
             AutoTranslate = overlays,
+            BeganAt = began,
         };
         _current = session;
-        Log.Info($"screenshot.begin mode={mode} screens={screens.Count}");
+        // issue #80：抓屏、列窗口各用了多久；每块屏的大小和缩放（露出来用了多久见 screenshot.overlay-shown）
+        Log.Info($"screenshot.begin mode={mode} screens={screens.Count} capture={captured - began}ms " +
+                 $"windows={Environment.TickCount64 - captured}ms " +
+                 string.Join(' ', screens.Select(screen => $"{screen.Width}x{screen.Height}@{screen.Scale:0.##}")));
         session.ShowOverlays();
+        Log.Info($"screenshot.overlays-built ms={Environment.TickCount64 - began}");
     }
+
+    /// <summary>按下快捷键的那一刻（TickCount64；遮罩露出来时记日志用）。</summary>
+    public long BeganAt { get; private init; } = Environment.TickCount64;
+
+    /// <summary>自检（ShotPerfProbe，issue #80）：用给的（合成的）冻结帧开一次截图，不抓桌面、不列窗口、不选区。用完调 FinishCurrent。</summary>
+    internal static ScreenshotSession? StartProbe(List<FrozenScreen> screens)
+    {
+        if (_current is not null)
+        {
+            return null;
+        }
+
+        ShellRuntime.Instance?.HotKeys.UnregisterAll();
+        var session = new ScreenshotSession(ScreenshotMode.Capture, screens, new List<SnapWindow>());
+        _current = session;
+        session.ShowOverlays();
+        Log.Info($"screenshot.overlays-built ms={Environment.TickCount64 - session.BeganAt}");
+        return session;
+    }
+
+    /// <summary>自检用：每块屏的遮罩（顺序同 Screens）。</summary>
+    internal IReadOnlyList<SelectionOverlayWindow> Overlays => _overlays;
 
     /// <summary>
     /// 截图历史「改标注」（PLAN-v8 第 3 批）：原图 1:1 摆在鼠标所在屏的正中当冻结帧（四周深灰），选区就是这张图，
@@ -278,11 +307,26 @@ internal sealed class ScreenshotSession
     /// </summary>
     public void SetSelection(FrozenScreen screen, RectD rect)
     {
+        var before = SelectedBox();
+        var previousOwner = SelectionScreen;
         (SelectionScreen, Selection) = Rebased(screen, rect);
         PickedWindow = IntPtr.Zero;
         SelectionChanged();
-        InvalidateAll();
+        // 拖框时每挪一下都会来：只重画选区改前、改后沾到的屏和改前、改后选区归的那块屏（工具栏、尺寸胶囊在它上面）。
+        // 别的屏画的还是整屏压暗，不用动——三块屏时每次都全重画，拖起来卡（issue #80）。
+        var touched = ScreenSpan.Touched(before, SelectedBox(), _boxes).ToHashSet();
+        foreach (var overlay in _overlays)
+        {
+            if (overlay.Screen == SelectionScreen || overlay.Screen == previousOwner || touched.Contains(Screens.IndexOf(overlay.Screen)))
+            {
+                overlay.Invalidate();
+            }
+        }
     }
+
+    /// <summary>选区的全局矩形；没有选区是 null。</summary>
+    private (int Left, int Top, int Right, int Bottom)? SelectedBox()
+        => HasSelection ? Box(GlobalRect(SelectionScreen!, Selection)) : null;
 
     /// <summary>
     /// 单击整扇窗口截下（PLAN-v26 S3）：选区是那扇窗口的矩形，另记下它的句柄——出图时「窗口截图带阴影」开着就单独抓它。

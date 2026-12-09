@@ -1662,20 +1662,30 @@ internal sealed partial class SelectionOverlayWindow : Window
     private AnnotationStyle ShownStyle
         => _textEditor is null && _document.Selected is { } selected ? selected.Style : _style;
 
+    /// <summary>工具钮的前景是按哪个工具上的色（重建工具栏时清掉 _toolPainted）。</summary>
+    private bool _toolPainted;
+    private AnnotationKind? _paintedTool;
+
     /// <summary>当前工具（品牌粉实心底）、样式托盘、撤销 / 重做可用状态。</summary>
     private void UpdateToolbarChrome()
     {
-        foreach (var (tool, button) in _toolButtons)
+        // 拖框时每挪一下都会来：工具没换就不换前景（每次 new 画刷会让整个工具栏重新合成一遍，issue #80）
+        if (!_toolPainted || _paintedTool != _tool)
         {
-            var selected = tool == _tool;
-            var foreground = new SolidColorBrush(selected ? Theme.OnAccentColor : Theme.Shot.HudTextMuted);
-            if (button.Content is TextBlock text)
+            _toolPainted = true;
+            _paintedTool = _tool;
+            foreach (var (tool, button) in _toolButtons)
             {
-                text.Foreground = foreground;
-            }
-            else if (button.Content is FontIcon icon)
-            {
-                icon.Foreground = foreground;
+                var selected = tool == _tool;
+                var foreground = new SolidColorBrush(selected ? Theme.OnAccentColor : Theme.Shot.HudTextMuted);
+                if (button.Content is TextBlock text)
+                {
+                    text.Foreground = foreground;
+                }
+                else if (button.Content is FontIcon icon)
+                {
+                    icon.Foreground = foreground;
+                }
             }
         }
 
@@ -1694,6 +1704,14 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     private void OnDraw(CanvasControl sender, CanvasDrawEventArgs args)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        Draw(sender, args);
+        _drawCount++;
+        _drawTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
+    }
+
+    private void Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
         var width = (float)sender.ActualWidth;
         var height = (float)sender.ActualHeight;
@@ -1812,6 +1830,18 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_draft is { Kind: AnnotationKind.Spotlight } spotlight)
         {
             AnnotationRenderer.Draw(ds, shown.Append(spotlight).ToList(), _screen, _bitmap, new PointD(0, 0), 1 / _scale, 1, selection);
+            return;
+        }
+
+        // 还没有标注（框选、拖边、挪选区时一直是）：不清、不贴那张整屏的缓存，只画拖着的那条。
+        // 以前选区每变一下都要整屏清一遍、画一遍、贴一遍空的缓存（同 mac 标注层只重画变了的那块，issue #80）
+        if (shown.Count == 0)
+        {
+            if (_draft is { } first)
+            {
+                AnnotationRenderer.Draw(ds, new[] { first }, _screen, _bitmap, new PointD(0, 0), 1 / _scale, 1, selection);
+            }
+
             return;
         }
 
@@ -2398,7 +2428,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         _session.ClearSelection();
     }
 
-    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
+    private void OnPointerMoved(object sender, PointerRoutedEventArgs e) => e.Handled = PointerMoved();
+
+    /// <summary>指针挪了一下（PointerMoved 和自检共用）；返回 true = 拖着，事件算处理了。</summary>
+    private bool PointerMoved()
     {
         ReadCursor();
         if (_drag == DragKind.None)
@@ -2406,12 +2439,12 @@ internal sealed partial class SelectionOverlayWindow : Window
             UpdateHover();
             UpdateCursor();
             _canvas.Invalidate();
-            return;
+            return false;
         }
 
         UpdateDrag();
         UpdateCursor();
-        e.Handled = true;
+        return true;
     }
 
     private void PollCursor()
@@ -2449,7 +2482,10 @@ internal sealed partial class SelectionOverlayWindow : Window
             }
 
             // 鼠标、悬停目标都没变就不重画：不动鼠标也按 50 帧 / 秒整屏重画是白烧 CPU（第二版 §2 第 6 条）。
-            if (previousCursor == _cursor && Nullable.Equals(previousHover, _hover) && !crosshairChanged)
+            // 光标在别的屏上挪也不重画这块屏：放大镜、十字准线只画在光标所在、拿着键盘的那块屏上，这块屏画出来一模一样
+            // （以前几块屏每块都跟着光标 50 帧 / 秒整屏重画，屏越多越卡，issue #80）。
+            if (Nullable.Equals(previousHover, _hover) && !crosshairChanged &&
+                (previousCursor == _cursor || (!DrawsCursorAt(previousCursor) && !DrawsCursorAt(_cursor))))
             {
                 return;
             }
@@ -2526,6 +2562,41 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         return (_elementLayer, _layers?.Count ?? 0);
     }
+
+    /// <summary>自检（ShotPerfProbe，issue #80）：当成指针在全局物理像素 (x, y)；moved = 这扇窗口收到一次 PointerMoved。</summary>
+    internal void ProbePointer(int x, int y, bool moved)
+    {
+        _probeCursor = new PointD(x - _screen.Bounds.Left, y - _screen.Bounds.Top);
+        if (moved)
+        {
+            PointerMoved();
+        }
+    }
+
+    /// <summary>自检：在当前（假的）指针处按下开始框选（同 OnPointerPressed 没有选区时那条路）。</summary>
+    internal void ProbePress()
+    {
+        ReadCursor();
+        _pressed = _cursor;
+        _anchor = _cursor;
+        _drag = DragKind.Draw;
+        _restore = null;
+        _session.SetSelection(_screen, new RectD(_cursor.X, _cursor.Y, 0, 0));
+    }
+
+    /// <summary>自检：松手（只结束拖动、工具栏长回来；不出图）。</summary>
+    internal void ProbeRelease()
+    {
+        _drag = DragKind.None;
+        DispatcherQueue.TryEnqueue(Invalidate);
+    }
+
+    /// <summary>自检：画了几次、画的时候 UI 线程花了多少（Stopwatch 刻度）、什么时候露出来的（TickCount64，0 = 还隐身）。</summary>
+    internal (int Draws, long DrawTicks, long ShownAt) ProbeStats => (_drawCount, _drawTicks, _shownAt);
+
+    private int _drawCount;
+    private long _drawTicks;
+    private long _shownAt;
 
     private void ReadCursor()
     {
@@ -3200,6 +3271,9 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         CompositionTarget.Rendering -= OnRenderingWhileCloaked;
         SetCloaked(false);
+        _shownAt = Environment.TickCount64;
+        // issue #80（多屏卡顿）：每块屏从开始截图到露出来用了多久，反馈时看日志就知道慢在哪一步
+        Log.Info($"screenshot.overlay-shown screen={_screen.Index} ms={_shownAt - _session.BeganAt}");
     }
 
     /// <summary>

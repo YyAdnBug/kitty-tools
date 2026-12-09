@@ -66,6 +66,22 @@ public static class ScreenSpan
     public static Box? LastRegion(Box rect, IReadOnlyList<Box> screens)
         => Owner(rect, screens) is null ? null : Intersect(rect, Bounds(screens));
 
+    /// <summary>
+    /// 选区从 before 改成 after 时哪几块屏要重画（issue #80：几块屏时拖一下全都重画，卡）：和改前或改后的选区相交（面积大于 0，同 Spans）的屏。
+    /// 没有选区传 null；选区归的那块屏（工具栏、尺寸胶囊在它上面）调用方另外算上。
+    /// </summary>
+    public static IEnumerable<int> Touched(Box? before, Box? after, IReadOnlyList<Box> screens)
+    {
+        for (var index = 0; index < screens.Count; index++)
+        {
+            if ((before is { } old && Area(Intersect(old, screens[index])) > 0) ||
+                (after is { } now && Area(Intersect(now, screens[index])) > 0))
+            {
+                yield return index;
+            }
+        }
+    }
+
     private static Box Intersect(Box a, Box b)
         => (Math.Max(a.Left, b.Left), Math.Max(a.Top, b.Top), Math.Min(a.Right, b.Right), Math.Min(a.Bottom, b.Bottom));
 

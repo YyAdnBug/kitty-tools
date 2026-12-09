@@ -452,6 +452,15 @@ internal sealed class ShellRuntime
             DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = CaptureProbe.RunAsync(mode));
         }
 
+        // 自检档：几块屏时截图遮罩卡不卡（ShotPerfProbe，issue #80，只写日志）。
+        var shotPerf = Environment.GetCommandLineArgs()
+            .FirstOrDefault(arg => arg.StartsWith(ShotPerfProbe.ArgumentPrefix, StringComparison.OrdinalIgnoreCase));
+        if (shotPerf is not null && Paths.IsTestProfile)
+        {
+            var spec = shotPerf[ShotPerfProbe.ArgumentPrefix.Length..];
+            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() => _ = ShotPerfProbe.RunAsync(spec));
+        }
+
         // 自检档：录屏后内存回不回落（RecordMemoryProbe，只写日志）。
         var recordMemory = Environment.GetCommandLineArgs()
             .FirstOrDefault(arg => arg.StartsWith(RecordMemoryProbe.ArgumentPrefix, StringComparison.OrdinalIgnoreCase));

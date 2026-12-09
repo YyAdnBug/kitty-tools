@@ -571,6 +571,7 @@ internal sealed partial class SelectionOverlayWindow
         _redoButton = null;
         _toolChip = null;
         _trayKind = null;
+        _toolPainted = false;
         _styleTray.Visibility = Visibility.Collapsed;
         _toolbar = BuildToolbar();
         _root.Children.Add(_toolbar);
@@ -638,6 +639,10 @@ internal sealed partial class SelectionOverlayWindow
 
     /// <summary>光标在不在这块屏上（_cursor 是这块屏里的物理像素，在别的屏上时是负数或超出宽高）。</summary>
     private bool CursorOnScreen => _cursor.X >= 0 && _cursor.Y >= 0 && _cursor.X < _screen.Width && _cursor.Y < _screen.Height;
+
+    /// <summary>光标在 cursor 时这块屏画不画跟着光标的东西（放大镜、十字准线：拿着键盘、光标在这块屏上或正拖着，同 OnDraw）。</summary>
+    private bool DrawsCursorAt(PointD cursor)
+        => _key && (_drag != DragKind.None || (cursor.X >= 0 && cursor.Y >= 0 && cursor.X < _screen.Width && cursor.Y < _screen.Height));
 
     /// <summary>Ctrl + 方向键把那条边往外推、Alt + 方向键往里收（Shift 10 DIP，短边不小于 8 DIP；mac ⌘ / ⌥ + 方向键）。</summary>
     private void PushEdge(Windows.System.VirtualKey key, bool outward)

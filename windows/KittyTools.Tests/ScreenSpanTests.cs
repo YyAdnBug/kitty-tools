@@ -99,4 +99,19 @@ public sealed class ScreenSpanTests
         // 拔掉右边那块：只剩主屏上那一段
         Assert.AreEqual<(int, int, int, int)?>((1800, 100, 1920, 300), ScreenSpan.LastRegion(rect, new[] { Primary }));
     }
+
+    [TestMethod]
+    public void TouchedIsOnlyTheScreensTheSelectionWasOrIsOn()
+    {
+        // issue #80：两块 2K 加一块 1K，在左边那块里拖，另外两块不用重画
+        var screens = new[] { (0, 0, 2560, 1440), (2560, 0, 5120, 1440), (5120, 0, 7040, 1080) };
+        CollectionAssert.AreEqual(new[] { 0 }, ScreenSpan.Touched((100, 100, 500, 400), (100, 100, 600, 500), screens).ToArray());
+        // 拖过接缝：改前只在左边、改后跨到中间那块
+        CollectionAssert.AreEqual(new[] { 0, 1 }, ScreenSpan.Touched((2000, 100, 2500, 400), (2000, 100, 2700, 400), screens).ToArray());
+        // 缩回来：改前跨着，改后只在左边，中间那块也要擦掉那一段
+        CollectionAssert.AreEqual(new[] { 0, 1 }, ScreenSpan.Touched((2000, 100, 2700, 400), (2000, 100, 2500, 400), screens).ToArray());
+        // 边贴着接缝不算沾上（同 Spans）；刚按下还没有选区
+        CollectionAssert.AreEqual(new[] { 0 }, ScreenSpan.Touched(null, (2000, 100, 2560, 400), screens).ToArray());
+        Assert.AreEqual(0, ScreenSpan.Touched(null, null, screens).Count());
+    }
 }
