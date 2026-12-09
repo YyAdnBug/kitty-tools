@@ -1,5 +1,6 @@
 // 程序坞预览（第九族）的纯函数：两张窗口表怎么并、编号怎么配、坐标换算、缩略图尺寸、全透明判断、缩略图缓存（新鲜的不再截）、
-// 「当 key」事件的字节；关掉功能时面板放掉（只建不显示）；停多久再弹出（2026-11-06）的档位和设置页的写法。
+// 「当 key」事件的字节；关掉功能时面板放掉（只建不显示）；停多久再弹出（2026-11-06）的档位和设置页的写法；
+// 程序坞右边最小化的那一格配哪扇窗口、认不认同一格（2026-12-09）。
 
 import AppKit
 import ApplicationServices
@@ -22,9 +23,11 @@ struct DockPreviewTests {
   private func server(
     _ id: CGWindowID, _ title: String = "窗口", layer: Int = 0, alpha: Double = 1,
     frame: CGRect = CGRect(x: 0, y: 0, width: 800, height: 600),
-    place: WindowServer.Place? = .other
+    place: WindowServer.Place? = .other, pid: pid_t = 0, onScreen: Bool = false
   ) -> ServerEntry {
-    ServerEntry(id: id, title: title, layer: layer, alpha: alpha, frame: frame, place: place)
+    ServerEntry(
+      id: id, title: title, layer: layer, alpha: alpha, frame: frame, place: place, pid: pid,
+      onScreen: onScreen)
   }
 
   @Test func mergeKeepsNormalWindowsInOpeningOrderMinimizedLast() {
@@ -90,6 +93,41 @@ struct DockPreviewTests {
         server(6, "文稿", layer: 3, frame: frame),
       ])
     #expect(ids == [99, 1, nil, nil, nil])
+  }
+
+  /// 程序坞右边最小化的那一格（2026-12-09）：按全表里的名字配，只认不在屏上、在当前桌面（或不知道在哪）、普通层级、不太小的
+  @Test func minimizedCellMatchesByServerName() {
+    let candidates = DockWindows.minimizedCandidates(
+      "New Tab",
+      in: [
+        server(1, "New Tab", place: .current, pid: 10),
+        server(2, "New Tab", place: .current, pid: 11, onScreen: true),  // 正显示着
+        server(3, "New Tab", place: .other, pid: 12),  // 别的桌面上
+        server(4, "New Tab", place: .nowhere, pid: 13),  // 关了还留着
+        server(5, "New Tab", layer: 3, place: .current, pid: 14),
+        server(6, "New Tab", frame: CGRect(x: 0, y: 0, width: 300, height: 60), place: .current),
+        server(7, "New Tab - Google Chrome", place: .current, pid: 15),
+        server(8, "New Tab", place: nil, pid: 16),  // 查桌面的接口不在
+      ])
+    #expect(candidates.map(\.id) == [1, 8])
+    #expect(candidates.map(\.pid) == [10, 16])
+    // 没有屏幕录制授权时全表里的名字都是空的：空标题什么都不配
+    #expect(DockWindows.minimizedCandidates("", in: [server(1, "", place: .current)]).isEmpty)
+  }
+
+  /// 认「是不是同一格」：App 图标按它指向的 App，最小化的那一格按标题，位置不算
+  @Test func dockItemIdentity() {
+    let url = URL(fileURLWithPath: "/Applications/Safari.app")
+    let app = DockWatcher.Item(title: "Safari", bundleURL: url, frame: .zero, element: nil)
+    let moved = DockWatcher.Item(
+      title: "Safari", bundleURL: url, frame: CGRect(x: 5, y: 0, width: 60, height: 70),
+      element: nil)
+    let cell = DockWatcher.Item(
+      title: "Safari", bundleURL: nil, frame: .zero, element: nil, minimizedWindow: true)
+    #expect(app.identity == moved.identity)
+    #expect(app.identity != cell.identity)
+    #expect(app != cell)
+    #expect(DockWatcher.Item(title: "", bundleURL: nil, frame: .zero, element: nil).identity == nil)
   }
 
   @Test func axFrameFlipsToAppKitCoordinates() {

@@ -3,7 +3,8 @@
 //   - 程序坞的辅助功能结构（列表、各种子角色的图标各几个、App 图标带不带 AXURL）、观察者挂不挂得上；
 //   - 每个开着的普通 App 列窗口要多久、各种状态各几扇，每扇在哪个桌面；
 //   - 截缩略图（WindowServer 1x 截 + 缩小）每扇要多久；私有接口截出来的原图是有内容、全透明还是没截到（按窗口状态记，
-//     看最小化的窗口是哪一种）。
+//     看最小化的窗口是哪一种）；
+//   - minimized()：程序坞右边最小化的窗口那几格有哪些属性、按标题配不配得回窗口、停上去程序坞报不报选中（要人在场，2026-12-09）。
 // 不切窗口、不关窗口、不挪鼠标（停到图标上发不发通知要真机手测）。数字打进日志，grep「dock-probe」看；测试宿主是 Dev 版，
 // 它有没有辅助功能 / 屏幕录制授权就决定能量到什么。
 
@@ -86,6 +87,95 @@ struct DockPreviewProbeTests {
       if found >= 30 { break }
     }
     say("按着 ⌘ 共 \(held / 10) 秒，读到切换器 \(found) 次")
+  }
+
+  /// 程序坞右边「最小化的窗口」那几格（2026-12-09，停上去也弹预览的评估）：每一格的全部属性、能不能配回是哪个 App 的哪扇窗口、
+  /// 那扇窗口私有接口截不截得到；再看 20 秒程序坞的选中（停到那几格上选中会不会跟着变）。只读、不动窗口。
+  /// 跑之前先最小化一两扇窗口；开跑后 20 秒内鼠标在程序坞的 App 图标和右边那几格之间来回停一停
+  @Test(.enabled(if: DockPreviewProbeTests.isEnabled)) func minimized() async throws {
+    say(
+      "授权：辅助功能 \(Permissions.isAccessibilityTrusted) 屏幕录制 \(Permissions.isScreenRecordingAllowed)")
+    guard let dock = DockWatcher.dockElement() else { return say("拿不到程序坞") }
+    let lists = DockWatcher.lists(of: dock)
+    var cells: [(title: String, element: AXUIElement)] = []
+    for list in lists {
+      for item in DockWatcher.value(list, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+        guard
+          DockWatcher.value(item, kAXSubroleAttribute) as? String
+            == kAXMinimizedWindowDockItemSubrole
+        else { continue }
+        let title = DockWatcher.value(item, kAXTitleAttribute) as? String ?? ""
+        cells.append((title, item))
+        var names: CFArray?
+        AXUIElementCopyAttributeNames(item, &names)
+        say("最小化那一格「\(title)」属性：")
+        for name in names as? [String] ?? [] {
+          let value = DockWatcher.value(item, name).map { "\($0)" } ?? "（读不到）"
+          say("    \(name) = \(value.prefix(160))")
+        }
+        var actions: CFArray?
+        AXUIElementCopyActionNames(item, &actions)
+        say("    动作：\((actions as? [String] ?? []).joined(separator: " "))")
+      }
+    }
+    say("最小化的格子共 \(cells.count) 个")
+
+    for cell in cells {
+      let children = DockWatcher.value(cell.element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+      say("格子「\(cell.title)」子元素 \(children.count) 个")
+    }
+
+    // 窗口服务器全表里的名字（程序坞那一格的标题可能是它，不是辅助功能的 AXTitle）
+    let server =
+      CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
+      as? [[String: Any]] ?? []
+    var serverNames: [CGWindowID: String] = [:]
+    for info in server {
+      guard let number = info[kCGWindowNumber as String] as? Int,
+        let id = CGWindowID(exactly: number)
+      else { continue }
+      serverNames[id] = info[kCGWindowName as String] as? String ?? ""
+    }
+
+    // 每个 App 列出来的最小化窗口，和格子按标题配（辅助功能的标题、全表的名字各配一次）
+    let lister = DockWindows()
+    var owners: [String: [String]] = [:]
+    for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+      for window in lister.list(app) where window.state == .minimized {
+        let raw = WindowServer.capture(window.id)
+        let rawState = raw.map { WindowShots.isBlank($0) ? "全透明" : "有内容" } ?? "没截到"
+        let name = serverNames[window.id] ?? "（全表里没有）"
+        say(
+          "\(app.localizedName ?? "?") 最小化 #\(window.id) AX「\(window.title)」全表「\(name)」\(Int(window.size.width))×\(Int(window.size.height)) 桌面 \(WindowServer.place(of: window.id).map { "\($0)" } ?? "?") 原图 \(rawState)"
+        )
+        owners[window.title, default: []].append("\(app.localizedName ?? "?") #\(window.id) AX")
+        owners[name, default: []].append("\(app.localizedName ?? "?") #\(window.id) 全表")
+      }
+    }
+    for cell in cells {
+      say("格子「\(cell.title)」按标题配到：\(owners[cell.title]?.joined(separator: "，") ?? "无")")
+    }
+
+    say("接下来 45 秒：鼠标在 App 图标和最小化那几格之间来回停一停")
+    var last = ""
+    for _ in 0..<450 {
+      try await Task.sleep(for: .milliseconds(100))
+      let selected = lists.firstNonNil {
+        (DockWatcher.value($0, kAXSelectedChildrenAttribute) as? [AXUIElement])?.first
+      }
+      // 格子自己的 AXSelected（选中列表里没有它时，看它自己报不报）
+      let flagged = cells.filter {
+        DockWatcher.value($0.element, kAXSelectedAttribute) as? Bool == true
+      }
+      let line =
+        (selected.map {
+          "\(DockWatcher.value($0, kAXSubroleAttribute) as? String ?? "-")「\(DockWatcher.value($0, kAXTitleAttribute) as? String ?? "")」"
+        } ?? "没选中") + (flagged.isEmpty ? "" : "；最小化格子自己报选中：\(flagged.map(\.title))")
+      if line != last {
+        say("选中：\(line)")
+        last = line
+      }
+    }
   }
 
   @Test(.enabled(if: DockPreviewProbeTests.isEnabled)) func measure() async throws {

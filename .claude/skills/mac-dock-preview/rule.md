@@ -18,8 +18,12 @@ Dock Preview；开源的 DockDoor、AltTab 是 GPL，**只借做法、一行代�
 - 掩码、选项位、事件格式都是逆向来的：系统升级后跑 `DockPreviewProbeTests`、走 HANDTEST「程序坞预览手测」1–4。
 
 ## 2. 听程序坞（`DockWatcher.swift`）
-- 听程序坞 AXList 的 `kAXSelectedChildrenChangedNotification`，只认 `AXApplicationDockItem`（文件夹、废纸篓、分隔线算没停在
-  App 上）。图标的位置在收到通知那一刻读，**真用之前 `currentFrame` 重读一次**（放大、自动隐藏的动画可能没走完）。
+- 听程序坞 AXList 的 `kAXSelectedChildrenChangedNotification`，只认 `AXApplicationDockItem` 和最小化的窗口那一格
+  `AXMinimizedWindowDockItem`（文件夹、废纸篓、分隔线算没停在 App 上）。
+- **最小化的那一格只弹那一扇**（2026-12-09 拍板）：格子只有标题和位置（没有 AXURL、没有子元素，本机探针 `minimized()`），标题是
+  窗口服务器全表里的名字、不是辅助功能的标题（Chrome「New Tab」对「New Tab - Google Chrome」）；按 `DockWindows.minimizedCandidates`
+  找全表里名字一样、不在屏上、在当前桌面的**唯一一扇**，列那个 App 时核对它确实是最小化的，只列它。同名的几扇、没有屏幕录制授权
+  （全表里名字是空的）不弹，**配不上宁可不弹、不猜**。认「是不是同一格」用 `Item.identity`（App 图标按 URL、这一格按标题）。图标的位置在收到通知那一刻读，**真用之前 `currentFrame` 重读一次**（放大、自动隐藏的动画可能没走完）。
 - **程序坞是 LSUIElement，系统不发它的启动通知**：每 5 秒体检（进程号变了、列表换了一份、上次没挂上就重挂），别改回
   盯 `didLaunchApplicationNotification`。观察者拿的是不持有的 self，`isolated deinit` 里摘干净。
 - 读别的进程的辅助功能一律经 `DockWatcher.value`（每次读先给那个对象设 0.3 秒超时：超时只管设了的那一个对象）。

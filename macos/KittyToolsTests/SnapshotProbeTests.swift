@@ -6983,7 +6983,8 @@ struct SnapshotProbeTests {
     }
     func model(
       _ windows: [DockWindow], edge: DockPreviewLayout.Edge = .bottom, along: CGFloat = 1400,
-      thumbnails: Bool = true, imaged: Set<CGWindowID>? = nil, hovered: CGWindowID? = nil
+      thumbnails: Bool = true, imaged: Set<CGWindowID>? = nil, hovered: CGWindowID? = nil,
+      label: String = ""
     ) throws -> DockPreviewModel {
       let model = DockPreviewModel()
       model.appName = "Safari"
@@ -6991,7 +6992,8 @@ struct SnapshotProbeTests {
       model.edge = edge
       model.showsThumbnails = thumbnails
       model.plan = DockPreviewLayout.plan(
-        windows.map(\.size), edge: edge, along: along, across: 860, compact: !thumbnails)
+        windows.map(\.size), edge: edge, along: along, across: 860, compact: !thumbnails,
+        minimumWidth: label.isEmpty ? 0 : DockPreviewLayout.labelWidth(label))
       model.windows = Array(windows.prefix(model.plan.thumbs.count))
       model.closable = Set(windows.filter { $0.state != .elsewhere }.map(\.id))
       model.hovered = hovered
@@ -7023,6 +7025,13 @@ struct SnapshotProbeTests {
       try render(model(three, imaged: [11, 13], hovered: 11), "bottom", dark: dark)
       try render(model(three, edge: .left, along: 800, hovered: 13), "left", dark: dark)
       try render(model(three, thumbnails: false), "no-recording", dark: dark)
+      // 停在程序坞右边最小化的那一格上：只有那一扇，至少和程序坞写着窗口名的提示一样宽（2026-12-09）
+      try render(
+        model(
+          [
+            DockWindow(
+              id: 21, title: "起始页", state: .minimized, size: CGSize(width: 1710, height: 992))
+          ], hovered: 21, label: "起始页"), "minimized", dark: dark)
     }
     let many = (1...14).map {
       DockWindow(

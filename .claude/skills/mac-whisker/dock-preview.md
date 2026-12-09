@@ -47,6 +47,7 @@
 
 ## 5. 验收
 - 截图自检 `SnapshotProbeTests/dockPreview()`：`dock-preview-bottom`（第一张悬停：浅灰底、抬起、✕；第二张在别的桌面、还没截到图）、
-  `-left`（程序坞在左）、`-no-recording`、`-crowded`（换行）、`-single-untitled`，浅深；`settings-dock-preview`（浅深）、
+  `-left`（程序坞在左）、`-no-recording`、`-crowded`（换行）、`-single-untitled`、`-minimized`（停在最小化的那一格上：只有那一扇、
+至少和程序坞写着窗口名的提示一样宽，2026-12-09），浅深；`settings-dock-preview`（浅深）、
   `-missing`（缺接口的橙字）。悬停用模型里的 `hovered`（只给截图自检用的静态参数）。动画中途和真程序坞上的手感看真机
   （HANDTEST「程序坞预览手测」6–13）。
