@@ -172,6 +172,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         || (Feature.launchpad.isOn && launchpad.isOpen)
     }
     line.onHide = { [unowned self] in idleReclaim.schedule() }
+    line.notch = { [unowned self] in island.notchZone(on: $0) }
     line.actions = shotActions
     return line
   }()

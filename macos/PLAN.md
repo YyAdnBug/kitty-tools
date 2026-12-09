@@ -1417,6 +1417,8 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   音量提示都同刘海屏，收起缩成顶边上的一条线（`IslandGeometry.tucked(drawn:)` 高 0）；「坐在刘海里」只在硬件刘海上做。提示照旧跟着指针，
   在家那块屏上照家的样子摆（`place`），弹在别的屏上的收起后挪回家（`placedAtHome`；原来是「几何是刘海就不挪」，提示弹在内建屏的真刘海上时
   会把耳朵留在那里）。设置的悬停预览、插件介绍和引导里「点刘海」的说法跟着有没有家走（`Island.hasHome`）。
+- **晾衣绳**（C6）：问 `Island.notchZone(on:)` 要刘海那一块——家那块屏照家的（画出来的也算），别的屏只认硬件刘海；绳子中间照它留空，
+  指针停在那一块上归岛、绳子不滑下来。主显示器全屏时没有家，绳子中间回到至少 220。
 - 单测 `IslandExcerptTests.homeFollowsDisplaySetting` / `drawnNotchTucksIntoTheTopEdge`；截图自检 `islandDisplay()`（垫一条假的菜单栏，
   图以 island-drawn- 开头）、settings-island-*；手测 HANDTEST「刘海岛显示在主显示器」。开发机只有内建屏，外接屏上的真样子靠手测。
 - 不做（拍板页「这次不做」）：所有显示器都显示（要把岛拆成每屏一扇窗口）、指定某一块显示器、鼠标所在的屏、假刘海宽高微调、外接屏的亮度键。

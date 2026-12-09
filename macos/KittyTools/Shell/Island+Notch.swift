@@ -264,6 +264,14 @@ extension Island {
     zone(geometry(of: screen), on: screen.frame)
   }
 
+  /// 某块屏上刘海那一块：家那块屏照家的（画出来的刘海也算——晾衣绳给它让位、停在那里归岛，拍板 C6），别的屏只认硬件刘海
+  func notchZone(on screen: NSScreen) -> CGRect? {
+    if let home, home.screen.frame == screen.frame {
+      return Self.zone(home.geometry, on: screen.frame)
+    }
+    return Self.notchRect(of: screen)
+  }
+
   /// 指针在不在某块刘海上：只认刘海本身（鼓起那一圈是画出来的样子，不算——离刘海最近的菜单栏项可能就在那一圈里），
   /// 按指针的算法含屏幕最顶那一行、不往上越过顶边（上面摆着的外接屏底边那一条不算）
   static func onNotch(_ point: CGPoint, notches: [CGRect]) -> Bool {
