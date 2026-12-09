@@ -535,13 +535,12 @@ struct DockPreviewTests {
   @Test func clickCollapsesThenRestoresOnlyWhatItCollapsed() {
     func action(
       front: Bool = true, count: Int = 1, modifiers: NSEvent.ModifierFlags = [],
-      excluded: Bool = false, frontOnly: Bool = false, follows: Bool = false,
-      restorable: Bool = false, windows: Bool = true
+      excluded: Bool = false, follows: DockClick.Action? = nil, restorable: Bool = false,
+      windows: Bool = true
     ) -> DockClick.Action? {
       DockClick.action(
         wasFrontmost: front, clickCount: count, modifiers: modifiers, excluded: excluded,
-        frontOnly: frontOnly, followsCollapse: follows, restorable: restorable,
-        showsWindow: { windows })
+        follows: follows, restorable: restorable, showsWindow: { windows })
     }
     #expect(action() == .collapse)
     // 点之前不在前台 = 切过去（程序坞照旧）；双击的第二下：第一下刚把它切过来
@@ -564,17 +563,22 @@ struct DockPreviewTests {
     #expect(action(front: false, restorable: true) == .restore)
     #expect(action(count: 2, restorable: true, windows: false) == nil)
     #expect(action(modifiers: .option, restorable: true) == nil)
-    // 只收最前面：双击的第二下紧跟着我们收的那一下、屏上还有窗口 → 收剩下的；别的双击照系统
-    #expect(action(count: 2, frontOnly: true, follows: true) == .collapseRest)
-    #expect(action(count: 2, frontOnly: true, follows: true, restorable: true) == .collapseRest)
-    #expect(action(count: 2, frontOnly: true, follows: false) == nil)
-    #expect(action(count: 2, frontOnly: false, follows: true) == nil)
-    #expect(action(count: 2, frontOnly: true, follows: true, windows: false) == nil)
+    // 双击的第二下接着第一下做（12-09 真机反馈：收起后双击只回来一扇——第二下把第一下的还原取消了）：
+    // 第一下是收起 → 收剩下的（第一下已经收完、程序坞又放回一扇时屏上没窗口也照收）；第一下是还原 → 还原全部（已经还原完了就照系统）；
+    // 第一下不归我们管（刚把它切过来）→ 照系统
+    #expect(action(count: 2, follows: .collapse) == .collapseRest)
+    #expect(action(count: 2, follows: .collapse, windows: false) == .collapseRest)
+    #expect(action(count: 2, follows: .collapse, restorable: true) == .collapseRest)
+    #expect(action(count: 2, follows: .collapseRest) == .collapseRest)
+    #expect(action(count: 2, follows: .restore, restorable: true, windows: false) == .restore)
+    #expect(action(count: 2, follows: .restore, restorable: false) == nil)
+    #expect(action(count: 2, follows: nil, restorable: true) == nil)
+    #expect(action(count: 2, modifiers: .option, follows: .collapse) == nil)
     // 前面的不成就不去查窗口（要问一次窗口服务器）
     var asked = false
     _ = DockClick.action(
-      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false, frontOnly: false,
-      followsCollapse: false, restorable: false,
+      wasFrontmost: false, clickCount: 1, modifiers: [], excluded: false, follows: nil,
+      restorable: false,
       showsWindow: {
         asked = true
         return true
