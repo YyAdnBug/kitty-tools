@@ -59,6 +59,58 @@ import SwiftUI
     onOpen(item, false)
   }
 
+  // MARK: 搜索（第 4 批 D9）
+
+  /// 搜的字：nil = 没在搜（按 / 或 ⌘F 进来，Esc 清空、再按退出）。键盘在面板的 KeyView 上，不经输入法：中文按拼音、首字母搜
+  var query: String?
+  var results: [LauncherItem] = []
+  var resultSelection: String?
+  @ObservationIgnored var search: (String) -> [LauncherItem] = { _ in [] }
+  /// ↩ / 点了一行：它的目标（MenuBarSearch.target）
+  @ObservationIgnored var onRun: (String) -> Void = { _ in }
+  /// 进出搜索、结果条数变了：面板换高度
+  @ObservationIgnored var onResize: () -> Void = {}
+
+  func startSearch() { setQuery("") }
+
+  func type(_ text: String) { setQuery((query ?? "") + text) }
+
+  func deleteBackward() {
+    guard let query, !query.isEmpty else { return }
+    setQuery(String(query.dropLast()))
+  }
+
+  /// Esc：有字先清空，空着就退出搜索
+  func cancelSearch() {
+    if query?.isEmpty == false { return setQuery("") }
+    query = nil
+    results = []
+    resultSelection = nil
+    onResize()
+  }
+
+  func moveResult(_ step: Int) {
+    guard !results.isEmpty else { return }
+    let current = results.firstIndex { $0.id == resultSelection } ?? -step
+    resultSelection = results[max(0, min(results.count - 1, current + step))].id
+  }
+
+  func runResult() {
+    guard let row = results.first(where: { $0.id == resultSelection }) ?? results.first else {
+      return
+    }
+    onRun(row.target)
+  }
+
+  private func setQuery(_ text: String) {
+    let count = results.count
+    let wasSearching = query != nil
+    query = text
+    results = text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : search(text)
+    resultSelection = results.first?.id
+    if !wasSearching || results.count != count { onResize() }
+  }
+
   /// 按了一个字母：有这个字母的那一格就打开；true = 接住了
   func open(hint: Character) -> Bool {
     guard let item = flat.first(where: { $0.hint == hint }) else { return false }
@@ -77,6 +129,13 @@ enum MenuBarPanelLayout {
   static let footer: CGFloat = 30
   static let inset: CGFloat = 12
   static let empty: CGFloat = 96
+  static let field: CGFloat = 30
+  static let row: CGFloat = 36
+
+  /// 搜索时的高：搜索框 + 结果几行（至少留一行放提示）+ 底下一行
+  static func searchHeight(rows: Int) -> CGFloat {
+    inset * 2 + field + 6 + CGFloat(max(rows, 1)) * row + footer
+  }
 
   /// 高：每组一个标题 + 几行格子，底下一行说明；没有图标时只一块空状态
   static func height(itemsPerGroup: [Int]) -> CGFloat {
@@ -94,7 +153,9 @@ struct MenuBarPanelView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      if model.groups.isEmpty {
+      if let query = model.query {
+        searching(query)
+      } else if model.groups.isEmpty {
         empty
       } else {
         VStack(alignment: .leading, spacing: 8) {
@@ -125,8 +186,14 @@ struct MenuBarPanelView: View {
       }
       Spacer(minLength: 0)
       // 空着时没什么可点，不说
-      if !model.groups.isEmpty {
-        Text("点一个是它真的菜单，右键是它的右键菜单；按字母直达，Esc 收起")
+      if model.query != nil {
+        Text("↩ 打开，Esc 退出搜索")
+          .font(.system(size: 11))
+          .foregroundStyle(.tertiary)
+          .lineLimit(1)
+          .frame(height: MenuBarPanelLayout.footer, alignment: .bottom)
+      } else if !model.groups.isEmpty {
+        Text("点一个是它真的菜单，右键是它的右键菜单；按字母直达，/ 搜索")
           .font(.system(size: 11))
           .foregroundStyle(.tertiary)
           .lineLimit(1)
@@ -136,6 +203,41 @@ struct MenuBarPanelView: View {
     .padding(MenuBarPanelLayout.inset)
     .frame(width: MenuBarPanelLayout.width)
     .background(MenuBarPanelKeys(model: model))
+  }
+
+  /// 搜索：一行搜的字，下面对上的图标和记下来的菜单项（同启动器的行：App 图标、标题、上级菜单）
+  private func searching(_ query: String) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        if query.isEmpty {
+          Text("搜索图标和打开过的菜单项").foregroundStyle(.tertiary)
+        } else {
+          Text(verbatim: query)
+        }
+        Spacer(minLength: 0)
+      }
+      .font(.system(size: 13))
+      .padding(.horizontal, 8)
+      .frame(height: MenuBarPanelLayout.field)
+      .background(
+        RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
+          .fill(Style.controlFill))
+      if model.results.isEmpty {
+        Text(query.isEmpty ? "拼音、首字母都认" : "没有对上的；菜单里的项要先从这里打开过一次")
+          .font(.system(size: 12))
+          .foregroundStyle(.secondary)
+          .frame(height: MenuBarPanelLayout.row)
+      } else {
+        VStack(spacing: 0) {
+          ForEach(model.results, id: \.id) { row in
+            MenuBarPanelResult(row: row, selected: model.resultSelection == row.id) {
+              model.onRun(row.target)
+            }
+          }
+        }
+      }
+    }
   }
 
   private var empty: some View {
@@ -151,6 +253,41 @@ struct MenuBarPanelView: View {
     }
     .frame(maxWidth: .infinity)
     .frame(height: MenuBarPanelLayout.empty)
+  }
+}
+
+/// 搜索结果的一行：App 图标、标题、副标题（「菜单栏图标」或「App › 上级菜单」）
+private struct MenuBarPanelResult: View {
+  let row: LauncherItem
+  let selected: Bool
+  let run: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: run) {
+      HStack(spacing: 8) {
+        if let path = row.payload, let icon = LauncherIcons.icon(for: path) {
+          Image(nsImage: icon).resizable().frame(width: 20, height: 20)
+        } else {
+          Image(systemName: MenuBarTidy.symbol).frame(width: 20, height: 20)
+        }
+        VStack(alignment: .leading, spacing: 1) {
+          Text(verbatim: row.title).font(.system(size: 13)).lineLimit(1)
+          Text(verbatim: row.subtitle).font(.system(size: 11)).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.middle)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 8)
+      .frame(height: MenuBarPanelLayout.row)
+      .background(
+        RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
+          .fill(selected || hovered ? Style.selectedFill : .clear)
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hovered = $0 }
   }
 }
 
@@ -263,20 +400,51 @@ private struct MenuBarPanelKeys: NSViewRepresentable {
     }
 
     override func keyDown(with event: NSEvent) {
+      guard let model else { return super.keyDown(with: event) }
+      let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+      // 搜索时（第 4 批）：打的字进搜索框，空格也是字
+      if model.query != nil {
+        switch Int(event.keyCode) {
+        case kVK_Escape: return model.cancelSearch()
+        case kVK_Delete: return model.deleteBackward()
+        case kVK_Return, kVK_ANSI_KeypadEnter: return model.runResult()
+        case kVK_UpArrow: return model.moveResult(-1)
+        case kVK_DownArrow: return model.moveResult(1)
+        default:
+          if modifiers.isEmpty, let text = event.characters, Self.isTyped(text) {
+            return model.type(text)
+          }
+          return super.keyDown(with: event)
+        }
+      }
+      // / 或 ⌘F 进搜索（按键码经 ASCII 布局认：中文标点模式下这个键打的是「、」）
+      let key = HotKey.character(for: event.keyCode)?.lowercased()
+      let shifted = event.modifierFlags.contains(.shift)
+      if (modifiers.isEmpty && !shifted && key == "/") || (modifiers == .command && key == "f") {
+        return model.startSearch()
+      }
       switch Home.key(code: Int(event.keyCode), modifiers: event.modifierFlags) {
       case .cancel?: window?.cancelOperation(nil)
-      case .run?: model?.openSelected()
-      case .move(let direction)?: model?.move(direction)
+      case .run?: model.openSelected()
+      case .move(let direction)?: model.move(direction)
       case nil:
         // 按键码经 ASCII 布局翻出字母：俄文、希腊文这类布局下也认（中文输入法本来就不经过这里）
         if let typed = Home.typed(
           HotKey.character(for: event.keyCode), modifiers: event.modifierFlags),
-          let letter = typed.uppercased().first, model?.open(hint: letter) == true
+          let letter = typed.uppercased().first, model.open(hint: letter) == true
         {
           return
         }
         super.keyDown(with: event)
       }
+    }
+
+    /// 能打进搜索框的字：不是控制字符、方向键这类私用区
+    static func isTyped(_ text: String) -> Bool {
+      !text.isEmpty
+        && text.unicodeScalars.allSatisfy {
+          $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value)
+        }
     }
   }
 }

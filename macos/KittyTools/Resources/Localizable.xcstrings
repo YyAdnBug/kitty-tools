@@ -8126,6 +8126,23 @@
         }
       }
     },
+    "search.menuBarTidy.clickEmpty" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Empty Space,Click Menu Bar,Empty Area"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "点空白,点击空白处,菜单栏空白"
+          }
+        }
+      }
+    },
     "search.menuBarTidy.collapseOnSwitch" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8139,6 +8156,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "切换,收回"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.hover" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover,Mouse Over,Empty Space,Show Automatically"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "悬停,鼠标停,空白处,自动展开"
           }
         }
       }
@@ -8194,6 +8228,23 @@
         }
       }
     },
+    "search.menuBarTidy.remembersMenus" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search,Menu Items,Remember Menus"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "搜索,菜单项,记住菜单"
+          }
+        }
+      }
+    },
     "search.menuBarTidy.reset" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8207,6 +8258,40 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "恢复,改回,修复,系统设置,永远不显示"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.scroll" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll,Wheel,Pull Down,Gesture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "滚动,滚轮,下拉,手势"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.systemRelease" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock,Not Responding,Battery,Wi-Fi,Notification Center,Control Center"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "时钟,点不动,电池,Wi-Fi,通知中心,控制中心"
           }
         }
       }
@@ -10799,6 +10884,16 @@
         }
       }
     },
+    "↩ 打开，Esc 退出搜索" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ to open, Esc to leave search"
+          }
+        }
+      }
+    },
     "↩ 打开，⌘K 看全部操作" : {
       "localizations" : {
         "en" : {
@@ -11195,6 +11290,16 @@
         }
       }
     },
+    "「%@」打开的不是菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t open a menu"
+          }
+        }
+      }
+    },
     "「%@」插件没添加" : {
       "localizations" : {
         "en" : {
@@ -11271,6 +11376,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” is using it"
+          }
+        }
+      }
+    },
+    "「%@」此刻用不了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” isn’t available right now"
+          }
+        }
+      }
+    },
+    "「%@」没接这一下" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” didn’t respond"
           }
         }
       }
@@ -13422,6 +13547,16 @@
         }
       }
     },
+    "从面板、启动器打开过的菜单，里面的项以后直接搜得到" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items in menus opened from the panel or Launcher become searchable"
+          }
+        }
+      }
+    },
     "代码" : {
       "localizations" : {
         "en" : {
@@ -14487,6 +14622,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld done · Their originals were moved to the Trash"
+          }
+        }
+      }
+    },
+    "停一下就露出来，离开后照常收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause there to show them; they hide again after you move away"
           }
         }
       }
@@ -20652,6 +20797,16 @@
         }
       }
     },
+    "启动器里打 App 的名字或它菜单里的项；面板里按 / 搜。中文按拼音、首字母都认。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Launcher, type the app’s name or an item from its menu; in the panel, press / to search."
+          }
+        }
+      }
+    },
     "启动器里打一句话就能建一条" : {
       "localizations" : {
         "en" : {
@@ -21384,6 +21539,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icon style"
+          }
+        }
+      }
+    },
+    "图标的菜单是点开时才有的，所以只认打开过的。只记菜单项的标题，太长的（剪贴板内容这类）不记；只存在这台 Mac 上，不导出、不同步。关掉就全部忘掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icon menus only exist once opened, so only menus you’ve opened are known. Only item titles are kept, and long ones (like clipboard contents) are skipped. They stay on this Mac and aren’t exported or synced. Turning this off forgets them all."
           }
         }
       }
@@ -22230,6 +22395,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show the arrow in the menu bar"
+          }
+        }
+      }
+    },
+    "在菜单栏上滚动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll on the menu bar"
           }
         }
       }
@@ -23604,6 +23779,16 @@
         }
       }
     },
+    "它在菜单里是灰的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It’s dimmed in the menu"
+          }
+        }
+      }
+    },
     "它属于别的用户" : {
       "localizations" : {
         "en" : {
@@ -24668,6 +24853,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide again after"
+          }
+        }
+      }
+    },
+    "展开方式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing Icons"
           }
         }
       }
@@ -27118,6 +27313,16 @@
         }
       }
     },
+    "已经从搜索里拿掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from search"
+          }
+        }
+      }
+    },
     "已经在「%@」里了" : {
       "localizations" : {
         "en" : {
@@ -29006,6 +29211,16 @@
         }
       }
     },
+    "往下拉展开，往上推收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pull down to show, push up to hide"
+          }
+        }
+      }
+    },
     "待办" : {
       "localizations" : {
         "en" : {
@@ -29609,6 +29824,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open on hover"
+          }
+        }
+      }
+    },
+    "悬停在菜单栏空白处时展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show when hovering over empty menu bar space"
           }
         }
       }
@@ -30931,6 +31156,16 @@
         }
       }
     },
+    "打开菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Menu"
+          }
+        }
+      }
+    },
     "打开蓝牙设置" : {
       "localizations" : {
         "en" : {
@@ -31871,6 +32106,16 @@
         }
       }
     },
+    "拼音、首字母都认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinyin and initials work too"
+          }
+        }
+      }
+    },
     "拿掉这张图" : {
       "localizations" : {
         "en" : {
@@ -31917,6 +32162,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Next to Pointer"
+          }
+        }
+      }
+    },
+    "指针移到系统图标上时先放开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release when the pointer reaches system icons"
           }
         }
       }
@@ -32037,6 +32292,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press a new key for “%@”"
+          }
+        }
+      }
+    },
+    "按不到「%@」的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t press the “%@” icon"
           }
         }
       }
@@ -33429,6 +33694,16 @@
         }
       }
     },
+    "搜索图标和打开过的菜单项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search icons and menu items you’ve opened"
+          }
+        }
+      }
+    },
     "搜索应用" : {
       "localizations" : {
         "en" : {
@@ -33893,6 +34168,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While hidden, widens the divider to push the icons left of it off the screen; nothing else. Quitting or removing the plugin brings every icon back"
+          }
+        }
+      }
+    },
+    "收着时系统不理时钟、电池、Wi‑Fi 这些图标的点击。指针移过去时先全部放开（收起的图标会露一下），移开、它们的面板关了再收回。按 🌐 N 打开通知中心这个办法帮不上，收着时还是打不开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While icons are hidden, macOS ignores clicks on the clock, battery and Wi‑Fi. When the pointer moves over them, everything is released first (hidden icons flash briefly), then hidden again once you move away and their panel closes. This doesn’t help 🌐 N: Notification Center still won’t open that way while hidden."
           }
         }
       }
@@ -40838,6 +41123,16 @@
         }
       }
     },
+    "没有对上的；菜单里的项要先从这里打开过一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matches. Menu items show up after you open that menu from here once"
+          }
+        }
+      }
+    },
     "没有导入" : {
       "localizations" : {
         "en" : {
@@ -42938,12 +43233,12 @@
         }
       }
     },
-    "点一个是它真的菜单，右键是它的右键菜单；按字母直达，Esc 收起" : {
+    "点一个是它真的菜单，右键是它的右键菜单；按字母直达，/ 搜索" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Click for its menu, right-click for more, type a letter to jump"
+            "value" : "Click for its menu, right-click for more, a letter jumps, / searches"
           }
         }
       }
@@ -43204,6 +43499,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click the menu bar icon and choose “Update to %@”"
+          }
+        }
+      }
+    },
+    "点菜单栏空白处展开、收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click empty menu bar space to show or hide"
           }
         }
       }
@@ -48267,6 +48572,16 @@
         }
       }
     },
+    "菜单里没有「%@」了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is no longer in the menu"
+          }
+        }
+      }
+    },
     "菜单高亮和焦点环仍跟系统" : {
       "localizations" : {
         "en" : {
@@ -49100,6 +49415,16 @@
         }
       }
     },
+    "让时钟、电池、Wi‑Fi 点得动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So the clock, battery and Wi‑Fi respond to clicks"
+          }
+        }
+      }
+    },
     "让系统的提示露出来" : {
       "localizations" : {
         "en" : {
@@ -49126,6 +49451,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Added, but not saved yet"
+          }
+        }
+      }
+    },
+    "记下图标菜单里的项" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember items in icon menus"
           }
         }
       }
@@ -52130,6 +52465,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "None of these are saved as files yet. Save them first."
+          }
+        }
+      }
+    },
+    "这几样都只是看着指针：点在空白处的那一下照样落到菜单栏上，不拦、也不替你发按键或点击。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These only watch the pointer: a click on empty space still reaches the menu bar, and nothing is blocked or sent for you."
           }
         }
       }

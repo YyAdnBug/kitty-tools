@@ -204,6 +204,154 @@ struct MenuBarSectionsTests {
     #expect(model.selection == "b0")
   }
 
+  /// 记下来的图标菜单（D9）：标题收拾过；空的、太长的、太深的、重复的不要；最多 150 条
+  @Test func cleanMenu() {
+    let read = [
+      ["  代理模式 ", "全局"], ["设置…"], ["设置..."], [""], [String(repeating: "长", count: 61)],
+      ["a", "b", "c", "d"], ["代理模式", "全局"], ["退出"],
+    ]
+    #expect(MenuBarSections.cleanMenu(read) == [["代理模式", "全局"], ["设置"], ["退出"]])
+    let many = (0..<200).map { ["项 \($0)"] }
+    #expect(MenuBarSections.cleanMenu(many).count == MenuBarSections.menuLimit)
+    #expect(MenuBarSections.menuTitle("导出 PDF…") == "导出 PDF")
+  }
+
+  @Test func menusRoundTrip() {
+    let menus = ["io.clash.verge#0": [["代理模式", "全局"], ["退出"]]]
+    #expect(MenuBarSections.decodeMenus(MenuBarSections.encodeMenus(menus)) == menus)
+    // 键不对、空的、收拾完什么都不剩的丢掉
+    #expect(
+      MenuBarSections.decodeMenus(#"{"bad key": [["a"]], "a.b#x": [["a"]], "a.b#1": [[""]]}"#)
+        .isEmpty)
+    #expect(MenuBarSections.iconKey("com.a.b#2")! == ("com.a.b", 2))
+    #expect(MenuBarSections.iconKey("com.a.b") == nil)
+  }
+
+  /// 记菜单只新记两次都一样的项；读空的不动；读完的拿掉菜单里没了的，没读完的一条不丢
+  @Test func rememberedMenu() {
+    let first = [["代理", "全局"], ["复制: 密码123"], ["退出"]]
+    let second = [["代理", "全局"], ["复制: 别的"], ["退出"]]
+    // 第一次：没有上一次可比，什么都不记
+    #expect(
+      MenuBarSections.rememberedMenu(existing: nil, previous: nil, read: first, finished: true)
+        == nil)
+    // 第二次：两次一样的记下，变了的（剪贴板内容）不记
+    let kept = MenuBarSections.rememberedMenu(
+      existing: nil, previous: first, read: second, finished: true)
+    #expect(kept == [["代理", "全局"], ["退出"]])
+    // 读空的：不动
+    #expect(
+      MenuBarSections.rememberedMenu(existing: kept, previous: second, read: [], finished: true)
+        == kept)
+    // 读完、菜单里没了「全局」：拿掉；没读完：一条不丢
+    #expect(
+      MenuBarSections.rememberedMenu(
+        existing: kept, previous: second, read: [["退出"]], finished: true)
+        == [["退出"]])
+    #expect(
+      MenuBarSections.rememberedMenu(
+        existing: kept, previous: second, read: [["退出"]], finished: false)
+        == kept)
+    #expect(!MenuBarSections.remembersMenu(of: "org.p0deje.Maccy", excluded: []))
+    #expect(!MenuBarSections.remembersMenu(of: "io.clash.verge", excluded: ["io.clash.verge"]))
+    #expect(MenuBarSections.remembersMenu(of: "io.clash.verge", excluded: []))
+  }
+
+  /// 前台 App 的菜单标题照着平移到每块屏的菜单栏上
+  @Test func replicatedMenus() {
+    let strips = [
+      CGRect(x: 0, y: 0, width: 1512, height: 37), CGRect(x: 1512, y: 0, width: 1920, height: 25),
+    ]
+    let menus = [CGRect(x: 40, y: 0, width: 50, height: 37)]
+    #expect(
+      MenuBarSections.replicated(menus, across: strips)
+        == [
+          CGRect(x: 40, y: 0, width: 50, height: 37), CGRect(x: 1552, y: 0, width: 50, height: 37),
+        ])
+    #expect(MenuBarSections.replicated(menus, across: []) == menus)
+  }
+
+  /// 空白处：在菜单栏那一条上、不在任何占着的东西上（四周留 4 点）
+  @Test func emptySpace() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let occupied = [
+      CGRect(x: 0, y: 0, width: 300, height: 37), CGRect(x: 1100, y: 0, width: 400, height: 37),
+    ]
+    #expect(MenuBarSections.isEmpty(CGPoint(x: 700, y: 10), strip: strip, occupied: occupied))
+    #expect(!MenuBarSections.isEmpty(CGPoint(x: 302, y: 10), strip: strip, occupied: occupied))
+    #expect(!MenuBarSections.isEmpty(CGPoint(x: 700, y: 40), strip: strip, occupied: occupied))
+  }
+
+  /// 系统图标那一段：最左边那个系统图标到菜单栏右端；别的屏上的不算
+  @Test func systemZone() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let zone = MenuBarSections.systemZone(
+      [
+        CGRect(x: 1400, y: 0, width: 30, height: 37), CGRect(x: 1300, y: 0, width: 30, height: 37),
+        CGRect(x: 2000, y: 0, width: 30, height: 24),
+      ], strip: strip)
+    #expect(zone == CGRect(x: 1296, y: 0, width: 216, height: 37))
+    #expect(MenuBarSections.systemZone([], strip: strip) == nil)
+  }
+
+  /// 滚动：手指往下拉够 8 点展开、往上推收起；自然滚动开关两种方向；一次手势只算一下，停 0.3 s 算下一次
+  @Test func scrollGesture() {
+    var state = MenuBarSections.Scroll()
+    #expect(MenuBarSections.scroll(&state, deltaY: 5, natural: true, at: 0) == nil)
+    #expect(MenuBarSections.scroll(&state, deltaY: 5, natural: true, at: 0.05) == .expand)
+    #expect(MenuBarSections.scroll(&state, deltaY: 20, natural: true, at: 0.1) == nil)
+    #expect(MenuBarSections.scroll(&state, deltaY: 10, natural: true, at: 0.5) == .expand)
+    var other = MenuBarSections.Scroll()
+    #expect(MenuBarSections.scroll(&other, deltaY: 10, natural: false, at: 0) == .collapse)
+    var up = MenuBarSections.Scroll()
+    #expect(MenuBarSections.scroll(&up, deltaY: -10, natural: true, at: 0) == .collapse)
+  }
+
+  /// 搜索（D9）：图标按 App 名字配（拼音也认）；菜单项至少一个词对上标题、别的词对上 App 或上级菜单；只打 App 名字不列菜单项
+  @MainActor @Test func searchMatches() {
+    let rows =
+      MenuBarSearch.iconRows(
+        [("io.clash.verge#0", "Clash Verge"), ("com.tencent.xinWeChat#0", "微信")], paths: [:])
+      + MenuBarSearch.menuRows(
+        ["io.clash.verge#0": [["代理模式", "全局"], ["退出"]]], names: ["io.clash.verge#0": "Clash Verge"],
+        paths: [:])
+    #expect(MenuBarSearch.matched(rows, query: "clash").map(\.title) == ["Clash Verge"])
+    #expect(MenuBarSearch.matched(rows, query: "weixin").map(\.title) == ["微信"])
+    #expect(MenuBarSearch.matched(rows, query: "全局").map(\.title) == ["全局"])
+    #expect(MenuBarSearch.matched(rows, query: "clash 全局").map(\.title) == ["全局"])
+    #expect(MenuBarSearch.matched(rows, query: "dailimoshi 全局").map(\.title) == ["全局"])
+    #expect(MenuBarSearch.matched(rows, query: "微信 全局").isEmpty)
+    let global = MenuBarSearch.matched(rows, query: "全局")[0]
+    #expect(global.subtitle == "Clash Verge › 代理模式")
+    #expect(MenuBarSearch.target(global.target)! == ("io.clash.verge#0", ["代理模式", "全局"]))
+    #expect(MenuBarSearch.target("io.clash.verge#0")! == ("io.clash.verge#0", nil))
+    #expect(MenuBarSearch.target("garbage") == nil)
+  }
+
+  /// 面板里的搜索：/ 进来、打字出结果、Esc 先清空再退出
+  @MainActor @Test func panelSearch() {
+    let model = MenuBarPanelModel()
+    var resized = 0
+    model.onResize = { resized += 1 }
+    model.search = { query in
+      query == "c"
+        ? [LauncherItem(kind: .menuBarItem, target: "a.b#0", title: "Clash", subtitle: "")] : []
+    }
+    model.startSearch()
+    #expect(model.query == "" && resized == 1)
+    model.type("c")
+    #expect(
+      model.results.count == 1 && model.resultSelection == model.results[0].id && resized == 2)
+    var ran: String?
+    model.onRun = { ran = $0 }
+    model.runResult()
+    #expect(ran == "a.b#0")
+    model.cancelSearch()
+    #expect(model.query == "" && model.results.isEmpty)
+    model.cancelSearch()
+    #expect(model.query == nil)
+  }
+
   /// 面板的高：每组一个标题 + 几行格子 + 底下一行；没有图标时一块空状态
   @Test func panelHeight() {
     let one = MenuBarPanelLayout.height(itemsPerGroup: [3])

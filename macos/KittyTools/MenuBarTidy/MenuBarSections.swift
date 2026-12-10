@@ -286,4 +286,147 @@ nonisolated enum MenuBarSections {
 
   /// 展开后过多久自己收回（设置的档；0 = 不自动收回）
   static let rehideChoices = [5, 10, 30, 0]
+
+  // MARK: - 第 4 批：记下来的图标菜单（D9）
+
+  /// 一个图标菜单最多记多少条、多少层；标题多长就不记（多半是剪贴板内容、通知、网速这类会变的字）
+  static let menuLimit = 150
+  static let menuDepth = 3
+  static let menuTitleLimit = 60
+
+  /// 读到的一个图标菜单（一项一条路径，从上往下）收拾一遍再记：标题去首尾空白和结尾的「…」，空的、太长的不要
+  /// （路径上哪一段太长整条都不要）；最多 menuDepth 层；同一条只留一个；最多 menuLimit 条
+  static func cleanMenu(_ paths: [[String]]) -> [[String]] {
+    var seen = Set<[String]>()
+    var result: [[String]] = []
+    for path in paths where !path.isEmpty && path.count <= menuDepth {
+      let cleaned = path.map(menuTitle)
+      guard !cleaned.contains(where: { $0.isEmpty || $0.count > menuTitleLimit }),
+        seen.insert(cleaned).inserted
+      else { continue }
+      result.append(cleaned)
+      if result.count == menuLimit { break }
+    }
+    return result
+  }
+
+  /// 菜单项的标题（按它找回去时也这么比）：去首尾空白、换行和结尾的「…」「...」
+  static func menuTitle(_ title: String) -> String {
+    var text = title.components(separatedBy: .newlines).joined(separator: " ")
+      .trimmingCharacters(in: .whitespaces)
+    for tail in ["…", "..."] where text.hasSuffix(tail) {
+      text = String(text.dropLast(tail.count)).trimmingCharacters(in: .whitespaces)
+    }
+    return text
+  }
+
+  /// 这一次读到的、这次运行里上一次读到的、已经记下的合起来，该记成什么（nil = 一条都不剩）：
+  /// - 只新记两次打开都一样的项：会变的（剪贴板条目、网速、通知）留不下来（评审：60 字的上限拦不住剪贴板内容）
+  /// - 这次读空了：什么都不动（菜单先出「载入中」、读到一半的 App）
+  /// - 这次读完了：已经记下、这次菜单里没有了的拿掉；没读完（到点了）：已经记下的一条不丢
+  static func rememberedMenu(
+    existing: [[String]]?, previous: [[String]]?, read: [[String]], finished: Bool
+  ) -> [[String]]? {
+    let read = cleanMenu(read)
+    guard !read.isEmpty else { return existing }
+    let known = existing ?? []
+    let stable = previous.map { previous in read.filter(previous.contains) } ?? []
+    let kept =
+      finished
+      ? read.filter { stable.contains($0) || known.contains($0) }
+      : known + stable.filter { !known.contains($0) }
+    let clean = cleanMenu(kept)
+    return clean.isEmpty ? nil : clean
+  }
+
+  /// 不记菜单的 App：菜单里放的是剪贴板内容、密码条目、日程这类私密又会变的东西（bundle id 以这些开头），和剪贴板
+  /// 「不记录的 App」（excluded，精确的 bundle id）
+  static let privateMenuApps = [
+    "com.agilebits.", "com.1password.", "com.bitwarden.", "com.apple.Passwords", "org.p0deje.Maccy",
+    "com.wiheads.paste", "com.fiplab.", "com.flexibits.", "com.mowglii.", "com.tapbots.pastebot",
+    "com.tencent.xinWeChat", "ru.keepcoder.Telegram",
+  ]
+
+  static func remembersMenu(of bundle: String, excluded: Set<String>) -> Bool {
+    !excluded.contains(bundle) && !privateMenuApps.contains { bundle.hasPrefix($0) }
+  }
+
+  /// 记下来的全部：「bundle id#第几个图标」→ 那个菜单里的各条路径。JSON，读的时候照样收拾一遍（偏好文件谁都能改）
+  static func decodeMenus(_ text: String) -> [String: [[String]]] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: [[String]]]
+    else { return [:] }
+    var menus: [String: [[String]]] = [:]
+    for (key, paths) in raw {
+      guard let (bundle, _) = iconKey(key), isBundleID(bundle) else { continue }
+      let clean = cleanMenu(paths)
+      if !clean.isEmpty { menus[key] = clean }
+    }
+    return menus
+  }
+
+  static func encodeMenus(_ menus: [String: [[String]]]) -> String {
+    guard let data = try? JSONSerialization.data(withJSONObject: menus, options: [.sortedKeys])
+    else { return "" }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 「bundle id#第几个」拆开；不是这个样子的 nil
+  static func iconKey(_ key: String) -> (bundle: String, index: Int)? {
+    guard let mark = key.lastIndex(of: "#"), let index = Int(key[key.index(after: mark)...]),
+      index >= 0
+    else { return nil }
+    return (String(key[..<mark]), index)
+  }
+
+  // MARK: - 第 4 批：展开方式（悬停、点空白处、滚动、系统图标那一段）
+
+  /// 菜单栏那一条上这一点空着没有（不在 App 的菜单、任何图标、刘海上；occupied 是这些东西的位置，辅助功能的坐标）
+  static func isEmpty(_ point: CGPoint, strip: CGRect, occupied: [CGRect]) -> Bool {
+    strip.contains(point) && !occupied.contains { $0.insetBy(dx: -4, dy: -2).contains(point) }
+  }
+
+  /// 前台 App 的菜单标题：辅助功能只给活动那块屏菜单栏上的位置，别的屏上同样位置也是它的菜单（每块屏一份菜单栏），照着平移过去
+  static func replicated(_ menus: [CGRect], across strips: [CGRect]) -> [CGRect] {
+    menus.flatMap { menu -> [CGRect] in
+      guard let home = strips.first(where: { $0.contains(CGPoint(x: menu.midX, y: menu.midY)) })
+      else { return [menu] }
+      return [menu]
+        + strips.filter { $0 != home }.map {
+          menu.offsetBy(dx: $0.minX - home.minX, dy: $0.minY - home.minY)
+        }
+    }
+  }
+
+  /// 27 上白名单收着时点了没反应的那一段（D5）：这条菜单栏上最左边那个系统图标（时钟、电池、Wi‑Fi、控制中心……）
+  /// 到右端；这条上没有系统图标 nil
+  static func systemZone(_ system: [CGRect], strip: CGRect) -> CGRect? {
+    guard let left = system.filter({ $0.intersects(strip) && $0.width > 0 }).map(\.minX).min()
+    else { return nil }
+    return CGRect(x: left - 4, y: strip.minY, width: strip.maxX - left + 4, height: strip.height)
+  }
+
+  /// 在菜单栏上滚动：一次手势里手指往下拉够 travel 点 = 展开，往上推够 = 收起；一次手势只算一下，停 gap 秒算下一次
+  struct Scroll: Equatable {
+    var travel: CGFloat = 0
+    var last: TimeInterval = -.infinity
+    var fired = false
+    static let threshold: CGFloat = 8
+    static let gap: TimeInterval = 0.3
+  }
+
+  enum ScrollIntent: Equatable { case expand, collapse }
+
+  /// natural：系统的「自然滚动」（事件的 isDirectionInvertedFromDevice）——开着时手指往下滑 deltaY 是正的，关着时是负的
+  static func scroll(
+    _ state: inout Scroll, deltaY: CGFloat, natural: Bool, at time: TimeInterval
+  ) -> ScrollIntent? {
+    if time - state.last > Scroll.gap { state = Scroll() }
+    state.last = time
+    guard !state.fired else { return nil }
+    state.travel += natural ? deltaY : -deltaY
+    guard abs(state.travel) >= Scroll.threshold else { return nil }
+    state.fired = true
+    return state.travel > 0 ? .expand : .collapse
+  }
 }

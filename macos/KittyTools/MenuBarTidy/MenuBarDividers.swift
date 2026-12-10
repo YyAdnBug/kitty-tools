@@ -71,6 +71,8 @@ import AppKit
     if let push {
       item.button?.image = nil
       item.length = push
+      // 撑开时它占着菜单栏左边一大片：指针在上面移动也要收得到（展开方式的悬停，MenuBarReveal 的本地监听）
+      item.button?.window?.acceptsMouseMovedEvents = true
     } else {
       item.button?.image = Self.lineImage(count: lines)
       item.length = NSStatusItem.variableLength

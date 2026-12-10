@@ -130,36 +130,68 @@ nonisolated enum MenuBarItems {
     }
   }
 
-  /// 菜单栏上此刻画着的图标（27：系统菜单栏进程的辅助功能窗口一次读完，第一次约 0.24 s、之后约 5 ms；只要第三方的，
-  /// 系统自己的那几个没有 pid 以外的主人）：每个图标的主人和位置（辅助功能的坐标）。主线程外，每个元素 0.25 s 超时；agent：系统菜单栏进程
-  @concurrent static func drawnItems(agent: pid_t?) async -> [(pid: pid_t, frame: CGRect)] {
+  /// 系统菜单栏进程画着的一格：主人、位置（辅助功能的坐标）、是不是系统自己的（时钟、电池、Wi‑Fi……）
+  struct Drawn: Sendable, Equatable {
+    let pid: pid_t
+    let frame: CGRect
+    let system: Bool
+  }
+
+  /// 菜单栏上此刻画着的每一格（27：系统菜单栏进程的辅助功能窗口一次读完，第一次约 0.24 s、之后约 5 ms；每块屏一扇窗口，
+  /// 每扇里一份）。主线程外，每个元素 0.25 s 超时；agent：系统菜单栏进程
+  @concurrent static func drawnItems(agent: pid_t?) async -> [Drawn] {
     guard let agent else { return [] }
-    var found: [(pid: pid_t, frame: CGRect)] = []
+    var found: [Drawn] = []
     for window in children(AXUIElementCreateApplication(agent), kAXWindowsAttribute) {
       for slot in children(window) {
-        // 槽里一层层往下，最里面那个元素的进程才是图标的主人（槽本身都属于系统菜单栏进程）
+        // 槽里一层层往下，最里面那个元素的进程才是图标的主人（槽本身都属于系统菜单栏进程）；系统项在哪一层带着
+        // com.apple.menuextra. 开头的 AXIdentifier
         var leaf = slot
+        var system = isSystem(slot)
         for _ in 0..<4 {
           guard let first = children(leaf).first else { break }
           leaf = first
+          system = system || isSystem(leaf)
         }
         var pid: pid_t = 0
         AXUIElementGetPid(leaf, &pid)
-        if pid != agent { found.append((pid, frame(slot))) }
+        found.append(Drawn(pid: pid, frame: frame(slot), system: system || pid == agent))
       }
     }
     return found
   }
 
+  private static func isSystem(_ element: AXUIElement) -> Bool {
+    string(element, kAXIdentifierAttribute)?.hasPrefix("com.apple.menuextra.") == true
+  }
+
+  private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
+    AXUIElementSetMessagingTimeout(element, 0.25)
+    var raw: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &raw) == .success else {
+      return nil
+    }
+    return raw as? String
+  }
+
+  /// 某个 App 的第 index 个图标（从左到右）
+  private static func statusItem(pid: pid_t, index: Int) -> AXUIElement? {
+    guard let bar = element(AXUIElementCreateApplication(pid), "AXExtrasMenuBar") else {
+      return nil
+    }
+    let ordered = children(bar).map { ($0, frame($0).minX) }.sorted { $0.1 < $1.1 }.map(\.0)
+    return ordered.indices.contains(index) ? ordered[index] : nil
+  }
+
+  /// 那个图标此刻开着的菜单（没开、不是菜单——弹出的是一扇窗口——nil）
+  private static func openMenu(of item: AXUIElement) -> AXUIElement? {
+    children(item).first { string($0, kAXRoleAttribute) == kAXMenuRole }
+  }
+
   /// 按一下某个 App 的第 index 个图标（按从左到右）：showMenu = 右键（它的右键菜单，没有就照常按）。
   /// 27 上要先放出来、等它画出来再按：按一个没画出来的图标会把系统菜单栏卡在点菜单的状态里（Thaw 碰到过）。主线程，0.25 s 超时
   @MainActor @discardableResult static func press(pid: pid_t, index: Int, showMenu: Bool) -> Bool {
-    guard let bar = element(AXUIElementCreateApplication(pid), "AXExtrasMenuBar") else {
-      return false
-    }
-    let ordered = children(bar).map { ($0, frame($0).minX) }.sorted { $0.1 < $1.1 }.map(\.0)
-    guard ordered.indices.contains(index) else { return false }
-    let item = ordered[index]
+    guard let item = statusItem(pid: pid, index: index) else { return false }
     AXUIElementSetMessagingTimeout(item, 0.25)
     // 菜单开着时它要等菜单关了才回话，0.25 s 一到报 cannotComplete——那也是送到了，不再补按一次
     if showMenu {
@@ -170,7 +202,146 @@ nonisolated enum MenuBarItems {
     return pressed == .success || pressed == .cannotComplete
   }
 
-  /// 此刻有没有弹出菜单开着（菜单栏图标的菜单、App 的菜单、控制中心的面板都在 101 层）
+  /// 读到的一个菜单：各条路径，和读没读完（到点了、项太多停下的是 false）
+  struct MenuRead: Sendable, Equatable {
+    var paths: [[String]] = []
+    var finished = true
+  }
+
+  /// 读那个图标此刻开着的菜单（D9）：一项一条路径（子菜单往下，最多 MenuBarSections.menuDepth 层），分隔线、没标题的不要。
+  /// 没开着菜单 nil。主线程外，整次 0.5 s 封顶（菜单是点开时才建的，没打开过的读不到）
+  @concurrent static func readMenu(pid: pid_t, index: Int) async -> MenuRead? {
+    guard let item = statusItem(pid: pid, index: index), let menu = openMenu(of: item) else {
+      return nil
+    }
+    let deadline = ContinuousClock.now + .milliseconds(500)
+    var read = MenuRead()
+    func walk(_ menu: AXUIElement, _ path: [String]) {
+      for child in children(menu).prefix(200) {
+        guard ContinuousClock.now < deadline, read.paths.count < MenuBarSections.menuLimit else {
+          read.finished = false
+          return
+        }
+        guard string(child, kAXRoleAttribute) == kAXMenuItemRole,
+          let title = string(child, kAXTitleAttribute), !title.isEmpty
+        else { continue }
+        if let submenu = children(child).first {
+          if path.count + 1 < MenuBarSections.menuDepth { walk(submenu, path + [title]) }
+        } else {
+          read.paths.append(path + [title])
+        }
+      }
+    }
+    walk(menu, [])
+    return read
+  }
+
+  /// 按那个图标开着的菜单里的一项（按标题一级级找，标题照 MenuBarSections.menuTitle 收拾了再比）：按了 / 菜单里没有它了 /
+  /// 有、此刻灰着 / App 不接 / 打开的不是菜单
+  enum MenuPress: Sendable { case pressed, missing, disabled, refused, notOpen }
+
+  @concurrent static func pressMenuItem(pid: pid_t, index: Int, path: [String]) async -> MenuPress {
+    guard let item = statusItem(pid: pid, index: index), var menu = openMenu(of: item) else {
+      return .notOpen
+    }
+    for (depth, title) in path.enumerated() {
+      guard
+        let match = children(menu).first(where: {
+          MenuBarSections.menuTitle(string($0, kAXTitleAttribute) ?? "") == title
+        })
+      else { return .missing }
+      if depth == path.count - 1 {
+        AXUIElementSetMessagingTimeout(match, 0.25)
+        var enabled: CFTypeRef?
+        if AXUIElementCopyAttributeValue(match, kAXEnabledAttribute as CFString, &enabled)
+          == .success, (enabled as? Bool) == false
+        {
+          return .disabled
+        }
+        let result = AXUIElementPerformAction(match, kAXPressAction as CFString)
+        return result == .success || result == .cannotComplete ? .pressed : .refused
+      }
+      guard let submenu = children(match).first else { return .missing }
+      menu = submenu
+    }
+    return .missing
+  }
+
+  /// 收起那个图标开着的菜单（要按的那一项没了时）
+  @concurrent static func closeMenu(pid: pid_t, index: Int) async {
+    guard let item = statusItem(pid: pid, index: index), let menu = openMenu(of: item) else {
+      return
+    }
+    AXUIElementSetMessagingTimeout(menu, 0.25)
+    AXUIElementPerformAction(menu, kAXCancelAction as CFString)
+  }
+
+  /// 前台 App 菜单栏上各个菜单标题（苹果菜单、文件、编辑……）的位置：算菜单栏哪里是空白处
+  @concurrent static func appMenus(pid: pid_t?) async -> [CGRect] {
+    guard let pid, let bar = element(AXUIElementCreateApplication(pid), kAXMenuBarAttribute)
+    else { return [] }
+    return children(bar).map(frame)
+  }
+
+  /// 15–26 上菜单栏里各个图标的窗口（25 层）的位置；本 App 撑开的分隔线（很宽）不算。只读窗口列表的位置和属主，不要授权
+  static func statusWindows() -> [CGRect] {
+    guard
+      let windows = CGWindowListCopyWindowInfo(
+        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]]
+    else { return [] }
+    let level = Int(CGWindowLevelForKey(.statusWindow))
+    let own = getpid()
+    return windows.compactMap { info in
+      guard (info[kCGWindowLayer as String] as? Int) == level,
+        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat],
+        let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+      else { return nil }
+      if (info[kCGWindowOwnerPID as String] as? pid_t) == own, rect.width > 60 { return nil }
+      return rect
+    }
+  }
+
+  /// 此刻画着菜单栏的那几块屏上菜单栏那一条（辅助功能的坐标）：高取菜单栏的高、刘海屏的安全区、可见区上沿让出来的三样里
+  /// 最大的。全屏 App、自动隐藏菜单栏、「显示器具有单独的空间」关着时的副屏，顶上那一条是 App 的内容，不算（评审：不然在
+  /// 浏览器标签栏上点一下就收起 / 展开）——认窗口服务器画的那一扇 24 层的菜单栏窗口在不在那里（27.0.1 本机：
+  /// 「Window Server」的「Menubar」，和屏一样宽；只读层级和位置，不要授权）
+  @MainActor static func strips() -> [CGRect] {
+    guard let top = NSScreen.screens.first?.frame.maxY else { return [] }
+    let bars = menuBarWindows()
+    return NSScreen.screens.compactMap { screen in
+      let height = max(
+        NSStatusBar.system.thickness, screen.safeAreaInsets.top,
+        screen.frame.maxY - screen.visibleFrame.maxY)
+      let strip = CGRect(
+        x: screen.frame.minX, y: top - screen.frame.maxY, width: screen.frame.width,
+        height: height)
+      let shown = bars.contains {
+        $0.minY <= strip.minY + 2 && $0.maxY > strip.minY + 4 && $0.intersects(strip)
+          && $0.width >= strip.width * 0.5
+      }
+      return shown ? strip : nil
+    }
+  }
+
+  /// 屏上的菜单栏窗口（24 层）的位置
+  private static func menuBarWindows() -> [CGRect] {
+    guard
+      let windows = CGWindowListCopyWindowInfo(
+        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        as? [[String: Any]]
+    else { return [] }
+    let level = Int(CGWindowLevelForKey(.mainMenuWindow))
+    return windows.compactMap { info in
+      guard (info[kCGWindowLayer as String] as? Int) == level,
+        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat]
+      else { return nil }
+      return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+    }
+  }
+
+  /// 此刻有没有弹出菜单开着（菜单栏图标的菜单、App 的菜单、控制中心的面板都在 101 层），或者通知中心开着
+  /// （它那一扇差不多和屏幕一样高、不在 101 层；同一个进程画的桌面小组件矮得多，不算）
   @MainActor static func menuIsOpen() -> Bool {
     guard
       let windows = CGWindowListCopyWindowInfo(
@@ -178,6 +349,16 @@ nonisolated enum MenuBarItems {
         as? [[String: Any]]
     else { return false }
     let popUp = Int(CGWindowLevelForKey(.popUpMenuWindow))
-    return windows.contains { ($0[kCGWindowLayer as String] as? Int) == popUp }
+    let tall = (NSScreen.screens.map(\.frame.height).min() ?? 800) * 0.8
+    let center = NSRunningApplication.runningApplications(
+      withBundleIdentifier: "com.apple.notificationcenterui"
+    ).first?.processIdentifier
+    return windows.contains { info in
+      if (info[kCGWindowLayer as String] as? Int) == popUp { return true }
+      guard let center, (info[kCGWindowOwnerPID as String] as? pid_t) == center,
+        let bounds = info[kCGWindowBounds as String] as? [String: CGFloat]
+      else { return false }
+      return (bounds["Height"] ?? 0) >= tall
+    }
   }
 }

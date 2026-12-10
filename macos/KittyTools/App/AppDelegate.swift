@@ -745,6 +745,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       else { return nil }
       return app
     }
+    // 菜单栏图标和它们菜单里记下来的项（菜单栏收纳第 4 批 D9）
+    model.menuBarMatches = { [unowned self] in menuBarTidy.searchRows($0) }
+    model.openMenuBar = { [unowned self] in menuBarTidy.open(target: $0) }
     model.pressMenu = { [unowned self] entry in
       guard Feature.appShortcuts.isOn,
         let app = NSRunningApplication(processIdentifier: entry.pid), !app.isTerminated

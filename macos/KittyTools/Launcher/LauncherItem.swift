@@ -38,6 +38,9 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     case scriptResult
     /// 前台 App 的一个菜单项（第五轮体检 N3，MenuSearch；目标是「pid⏎位置」，菜单项本身在 menuItem 里）：↩ 执行它（不记使用）
     case menuItem
+    /// 菜单栏收纳插件（2026-12-10 第 4 批 D9）：一个菜单栏图标（目标「bundle id#第几个」，↩ 打开它的菜单），或者记下来的
+    /// 它菜单里的一项（目标再接一个换行和各级标题，用 U+001F 隔开；↩ 打开那个菜单、按那一项）。payload 是 App 的路径（画图标）
+    case menuBarItem
 
     /// 只有这些记使用、能出现在「常用」里、能收藏
     var isRecorded: Bool { [.app, .action, .url, .path, .system, .script].contains(self) }

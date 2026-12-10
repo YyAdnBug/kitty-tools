@@ -222,6 +222,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyReset = "menuBarTidy.reset"
   case menuBarTidyClick = "menuBarTidy.click"
   case menuBarTidyPanelPlace = "menuBarTidy.panelPlace"
+  case menuBarTidyHover = "menuBarTidy.hover"
+  case menuBarTidyClickEmpty = "menuBarTidy.clickEmpty"
+  case menuBarTidyScroll = "menuBarTidy.scroll"
+  case menuBarTidySystemRelease = "menuBarTidy.systemRelease"
+  case menuBarTidyRemembersMenus = "menuBarTidy.remembersMenus"
   case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
@@ -1279,6 +1284,32 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .menuBarTidy, "麦克风、摄像头开始用时展开",
         LocalizedStringResource("search.menuBarTidy.capture", defaultValue: "麦克风,摄像头,隐私,提示"),
         keys: [Prefs.menuBarTidyCaptureExpands])
+    case .menuBarTidyHover:
+      Self.row(
+        .menuBarTidy, "悬停在菜单栏空白处时展开",
+        LocalizedStringResource("search.menuBarTidy.hover", defaultValue: "悬停,鼠标停,空白处,自动展开"),
+        keys: [Prefs.menuBarTidyHover])
+    case .menuBarTidyClickEmpty:
+      Self.row(
+        .menuBarTidy, "点菜单栏空白处展开、收起",
+        LocalizedStringResource("search.menuBarTidy.clickEmpty", defaultValue: "点空白,点击空白处,菜单栏空白"),
+        keys: [Prefs.menuBarTidyClickEmpty])
+    case .menuBarTidyScroll:
+      Self.row(
+        .menuBarTidy, "在菜单栏上滚动",
+        LocalizedStringResource("search.menuBarTidy.scroll", defaultValue: "滚动,滚轮,下拉,手势"),
+        keys: [Prefs.menuBarTidyScroll])
+    case .menuBarTidySystemRelease:
+      Self.row(
+        .menuBarTidy, "指针移到系统图标上时先放开",
+        LocalizedStringResource(
+          "search.menuBarTidy.systemRelease", defaultValue: "时钟,点不动,电池,Wi-Fi,通知中心,控制中心"),
+        keys: [Prefs.menuBarTidySystemRelease])
+    case .menuBarTidyRemembersMenus:
+      Self.row(
+        .menuBarTidy, "记下图标菜单里的项",
+        LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
+        keys: [Prefs.menuBarTidyRemembersMenus])
     case .menuBarTidyClick:
       Self.row(
         .menuBarTidy, "点小箭头",
@@ -1532,7 +1563,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .notesDeckDisplay: NSScreen.screens.count > 1
     case .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
     // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
-    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands: !MenuBarTidy.usesDividers
+    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease:
+      !MenuBarTidy.usesDividers
     case .islandMenuBarIcons: Feature.menuBarTidy.isOn
     default: true
     }

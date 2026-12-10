@@ -29,6 +29,11 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyPanelPlace) private var panelPlace = MenuBarSections.PanelPlace
     .chevron.rawValue
   @AppStorage(Prefs.menuBarTidyGroups) private var groupsText = ""
+  @AppStorage(Prefs.menuBarTidyHover) private var hover = false
+  @AppStorage(Prefs.menuBarTidyClickEmpty) private var clickEmpty = false
+  @AppStorage(Prefs.menuBarTidyScroll) private var scroll = false
+  @AppStorage(Prefs.menuBarTidySystemRelease) private var systemRelease = true
+  @AppStorage(Prefs.menuBarTidyRemembersMenus) private var remembersMenus = true
   /// 「新建分组…」给哪个 App 起名（nil = 没在起）
   @State private var naming: String?
   @State private var newGroup = ""
@@ -125,6 +130,19 @@ struct MenuBarTidyTab: View {
             "点菜单栏上的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键是菜单。快捷键默认没设，到 设置 › 快捷键 里设。"
         )
       }
+      revealSection
+      Section {
+        SettingRow(
+          title: "记下图标菜单里的项", subtitle: "从面板、启动器打开过的菜单，里面的项以后直接搜得到",
+          info: "图标的菜单是点开时才有的，所以只认打开过的。只记菜单项的标题，太长的（剪贴板内容这类）不记；只存在这台 Mac 上，不导出、不同步。关掉就全部忘掉。"
+        ) {
+          Toggle("记下图标菜单里的项", isOn: $remembersMenus).toggleStyle(.switch)
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyRemembersMenus)
+      } header: {
+        InfoHeader("搜索", info: "启动器里打 App 的名字或它菜单里的项；面板里按 / 搜。中文按拼音、首字母都认。")
+      }
       Section {
         LabeledContent {
           HStack(spacing: 8) {
@@ -179,6 +197,40 @@ struct MenuBarTidyTab: View {
   }
 
   // MARK: - 菜单栏上的图标
+
+  /// 展开方式（第 4 批）：悬停、点空白处、滚动，27 上系统图标那一段（D5）
+  private var revealSection: some View {
+    Section {
+      Toggle(isOn: $hover) {
+        Text("悬停在菜单栏空白处时展开")
+        Text("停一下就露出来，离开后照常收回")
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyHover)
+      Toggle("点菜单栏空白处展开、收起", isOn: $clickEmpty)
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyClickEmpty)
+      Toggle(isOn: $scroll) {
+        Text("在菜单栏上滚动")
+        Text("往下拉展开，往上推收起")
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyScroll)
+      if !usesDividers {
+        SettingRow(
+          title: "指针移到系统图标上时先放开", subtitle: "让时钟、电池、Wi‑Fi 点得动",
+          info:
+            "收着时系统不理时钟、电池、Wi‑Fi 这些图标的点击。指针移过去时先全部放开（收起的图标会露一下），移开、它们的面板关了再收回。按 🌐 N 打开通知中心这个办法帮不上，收着时还是打不开。"
+        ) {
+          Toggle("指针移到系统图标上时先放开", isOn: $systemRelease).toggleStyle(.switch)
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidySystemRelease)
+      }
+    } header: {
+      InfoHeader("展开方式", info: "这几样都只是看着指针：点在空白处的那一下照样落到菜单栏上，不拦、也不替你发按键或点击。")
+    }
+  }
 
   private var appsSection: some View {
     Section {

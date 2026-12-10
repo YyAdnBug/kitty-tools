@@ -549,6 +549,15 @@ enum Prefs {
   nonisolated static let menuBarTidyClick = "menuBarTidyClick"
   nonisolated static let menuBarTidyPanelPlace = "menuBarTidyPanelPlace"
   nonisolated static let menuBarTidyGroups = "menuBarTidyGroups"
+  /// 菜单栏收纳第 4 批：悬停在菜单栏空白处展开、点空白处展开 / 收起、在菜单栏上滚动（往下拉展开、往上推收起），默认都关；
+  /// 27 上指针移到系统图标那一段时白名单先放开（D5，默认开）；记下图标菜单里的项（D9，默认开）。都跟着导出
+  nonisolated static let menuBarTidyHover = "menuBarTidyHover"
+  nonisolated static let menuBarTidyClickEmpty = "menuBarTidyClickEmpty"
+  nonisolated static let menuBarTidyScroll = "menuBarTidyScroll"
+  nonisolated static let menuBarTidySystemRelease = "menuBarTidySystemRelease"
+  nonisolated static let menuBarTidyRemembersMenus = "menuBarTidyRemembersMenus"
+  /// 记下来的图标菜单（MenuBarSections.decodeMenus 的 JSON）：这台 Mac 自己的，不注册默认值（不导出、不同步）
+  nonisolated static let menuBarTidyMenus = "menuBarTidyMenus"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
   nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
@@ -829,6 +838,11 @@ enum Prefs {
       menuBarTidyPanelPlace: MenuBarSections.PanelPlace.chevron.rawValue,
       menuBarTidyGroups: "",
       islandMenuBarIcons: true,
+      menuBarTidyHover: false,
+      menuBarTidyClickEmpty: false,
+      menuBarTidyScroll: false,
+      menuBarTidySystemRelease: true,
+      menuBarTidyRemembersMenus: true,
       trackpadGestureBindings: TrackpadGestureBindings.defaultText,
       clipboardSnippetExpand: true,
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,

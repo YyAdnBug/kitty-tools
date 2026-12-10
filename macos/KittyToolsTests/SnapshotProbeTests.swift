@@ -6145,7 +6145,7 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1100), dark: dark,
+        size: NSSize(width: 640, height: 1500), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
     // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）
@@ -6195,6 +6195,35 @@ struct SnapshotProbeTests {
       size: NSSize(
         width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
       dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
+    // 面板里的搜索（第 4 批）：一个图标、两项记下来的菜单项，选中第一行
+    let searching = MenuBarPanelModel()
+    searching.query = "qj"
+    searching.results = [
+      LauncherItem(
+        kind: .menuBarItem, target: "io.clash.verge#0\n代理模式\u{1F}全局", title: "全局",
+        subtitle: "Clash Verge › 代理模式"),
+      LauncherItem(
+        kind: .menuBarItem, target: "io.clash.verge#0\n切换到全局", title: "切换到全局",
+        subtitle: "Clash Verge"),
+      LauncherItem(
+        kind: .menuBarItem, target: "x.qj#0", title: "QJ Tools",
+        subtitle: String(localized: "菜单栏图标")),
+    ]
+    searching.resultSelection = searching.results[0].id
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: searching),
+        size: NSSize(
+          width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 3)),
+        dark: dark, to: "\(out)/menubar-tidy-search\(dark ? "-dark" : "").png")
+    }
+    let blank = MenuBarPanelModel()
+    blank.query = ""
+    try snapshot(
+      MenuBarPanelView(model: blank),
+      size: NSSize(
+        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 0)),
+      dark: false, to: "\(out)/menubar-tidy-search-empty.png")
     for block in [MenuBarTidy.Block.outsideApplications, .rival] {
       tidy.block = block
       try snapshot(
