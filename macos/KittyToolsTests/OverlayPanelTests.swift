@@ -2,6 +2,7 @@
 // 焦点所在输入框里打的字回去、再回来——多行的（SourceTextView：翻译原文框、剪贴板的编辑对话框）和单行的
 // （CommandTextField：字段编辑器自己的栈）。面板只建不显示、不当 key；事件对象直接交给面板，不往系统里发。
 // 另有 macOS 27 的「排版里改高度，contentView 和窗口差一截」（2026-10-17）。
+// 另有「内容比窗口高时贴顶」（2026-12-10：变高时内容先换、窗口后长，宿主原来上下居中，启动器首字抖一下）。
 // 另有输入法组字的回报（issue #16）：组着的字确认前不进绑定，两种输入框都要报「在组字」，外面自己画的占位据此藏起来；
 // 报了之后那次重画不能拿绑定盖掉组到一半的拼音（issue #30：打 zhe 只剩 he）。
 
@@ -125,6 +126,36 @@ struct OverlayPanelTests {
     #expect(panel.frame.maxY == moved && panel.frame.height == 120, "\(panel.frame)")
     panel.orderOut(nil)
     #expect(!panel.isVisible && !panel.isKeyWindow)
+  }
+
+  /// 内容比窗口高（变高时内容先换、窗口后长那两三帧）：贴着顶边、多出的往下裁，不上下居中——宿主原来居中，启动器打第一个
+  /// 字时搜索框先往上窜 18 pt、底栏露出半截（2026-12-10 用户录屏）。屏外、不显示
+  @Test func overflowingContentStaysAtTheTop() throws {
+    let panel = OverlayPanel(
+      size: NSSize(width: 200, height: 56), autoHide: .clickOutside, isPinned: { false },
+      content: VStack(spacing: 0) {
+        Color(red: 1, green: 0, blue: 0).frame(height: 56)
+        Spacer(minLength: 0)
+        Color(red: 0, green: 0, blue: 1).frame(height: 36)
+      })
+    func host(in view: NSView?) -> NSView? {
+      guard let view else { return nil }
+      if String(describing: type(of: view)).hasPrefix("NSHostingView") { return view }
+      return view.subviews.firstNonNil { host(in: $0) }
+    }
+    let content = try #require(host(in: panel.contentView))
+    panel.contentView?.layoutSubtreeIfNeeded()
+    #expect(content.bounds.height == 56)
+    let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+    content.cacheDisplay(in: content.bounds, to: bitmap)
+    let scale = CGFloat(bitmap.pixelsHigh) / content.bounds.height
+    for y: CGFloat in [2, 28, 52] {  // 从顶边往下数，都该是红的（居中时 38 往下是蓝的）
+      let color = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(y * scale))?.usingColorSpace(
+        .sRGB)
+      #expect(
+        (color?.redComponent ?? 0) > 0.8 && (color?.blueComponent ?? 1) < 0.2,
+        "顶边往下 \(y) pt：\(String(describing: color))")
+    }
   }
 
   @Test func undoAndRedoKeysReachTheFocusedInput() throws {
