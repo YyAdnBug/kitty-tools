@@ -240,6 +240,11 @@ TEST_RUNNER_KITTY_LIVE_SNIPPET_TAP=1 xcodebuild -project macos/KittyTools.xcodep
 TEST_RUNNER_KITTY_ISLAND_FRAMES=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/IslandFrameProbeTests/measure()'
 
+# 接拔显示器时刘海岛窗口的探针（按需，默认 90 秒，issue #84；**要用户在场插拔外接屏，跑之前先问**，指针别碰岛）：真的岛挂着耳朵，
+# 只看不动，记每次屏幕参数通知、岛窗口每次挪动（AppKit 的 frame 和窗口服务器那边的位置）、最后在不在家；grep「island-screens」
+TEST_RUNNER_KITTY_LIVE_ISLAND_SCREENS=/tmp/kitty-island-screens xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/IslandScreensLiveTests/recordReconnect()'
+
 # 边框提醒和刘海上那张卡的屏上探针（按需，约 50 秒，issue #51；**跑之前先问用户**、手离开键鼠）：真的岛 + 真的边框，
 # 岛上几种状态 × 进出全屏空间（一扇测试窗口全屏六次）的动画中途到点 / 收起，报岛窗口在不在屏上、卡画没画出来（要「屏幕录制」授权）、
 # 边框收没收干净；grep「reminder-glow」。改了 Island 的 pin / 窗口、ReminderGlow 后跑

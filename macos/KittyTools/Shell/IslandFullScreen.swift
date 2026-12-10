@@ -9,7 +9,8 @@
 // 正是程序坞所在的那块时认得出。
 // ponytail: 程序坞设成「自动隐藏」时，放大到屏幕底的窗口可能也被当成全屏（自动隐藏时程序坞那扇窗口还在不在没实测）；
 // 程序坞在别的屏上时这一项等于不起作用。要准就用辅助功能读前台窗口的 AXFullScreen（要授权）。
-// 另一件也读同一份窗口列表：岛的窗口这会儿到底在不在当前桌面上（isOnScreen，issue #55，用法见 Island+Notch 的 verifyOnScreen）。
+// 另一件也读同一份窗口列表：岛的窗口这会儿到底在不在当前桌面上（isOnScreen，issue #55，用法见 Island+Notch 的 verifyOnScreen）、
+// 窗口服务器把它摆在哪（serverFrame，issue #84，用法见 Island+Notch 的 settleAfterScreenChange）。
 
 import AppKit
 
@@ -72,6 +73,23 @@ enum IslandFullScreen {
       !list.isEmpty
     else { return nil }
     return list.contains { $0[kCGWindowNumber as String] as? Int == number }
+  }
+
+  /// 窗口服务器那边这扇窗口在哪（CG 坐标：原点在主屏左上；issue #84）；问不到是 nil
+  static func serverFrame(_ number: Int) -> CGRect? {
+    guard number > 0,
+      let info =
+        (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(number))
+        as? [[String: Any]])?.first,
+      let bounds = info[kCGWindowBounds as String] as? NSDictionary
+    else { return nil }
+    return CGRect(dictionaryRepresentation: bounds)
+  }
+
+  /// 窗口服务器摆的位置和 AppKit 记的 frame 对不上（纯函数，issue #84）：frame 翻成 CG 坐标（主屏顶边 = mainTop）比左上角，
+  /// 差 1 pt 以上算。高度不比：AppKit 改了高、窗口服务器跟上之前那一拍两边本来就不一样，按左上角比不受它影响
+  static func displaced(frame: CGRect, server: CGRect, mainTop: CGFloat) -> Bool {
+    abs(frame.minX - server.minX) >= 1 || abs(mainTop - frame.maxY - server.minY) >= 1
   }
 
   /// 算不算掉出了当前桌面（纯函数，issue #55）：窗口自己以为排在屏上、有屏幕（屏都睡着时列表是空的）、窗口服务器却说不在
