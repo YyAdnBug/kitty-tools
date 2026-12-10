@@ -7,6 +7,8 @@
 //   系统的捏合手势还开着时给一行提示：macOS 26 给「复制命令」让用户自己在终端里关，其他版本给「打开触控板设置」（只读系统设置，不改）；
 //   私有框架加载不了时这一行灰掉写明；
 // 「排列数据」——从系统旧启动台导入（确认，导入前留一份可撤销）、恢复默认排列、撤销上一次导入或恢复默认（改行列数挤过的也算）。
+// 页头下面钉着一块演示舞台（2026-12-09，LaunchpadDemo）：打开先演一遍捏合（设了角再演角），停在「屏幕角」「触控板手势」
+// 「灵敏度」上演那一段，改了演一遍；这几行另带读屏提示说怎么做。
 // 页头由 SettingsRoot 画（家族色薄荷绿）。布局本身不在这里改，拖动、文件夹、抖动删 App 全在面板里（R4–R6）。
 
 import AppKit
@@ -46,6 +48,8 @@ struct LaunchpadTab: View {
   /// 闭包不可观察），能不能撤仍以 canUndo 为准
   @AppStorage(Prefs.launchpadUndoLayout) private var undoLayout: String?
   @State private var systemPinch = false
+  /// 页头下面那块演示演哪一段
+  @State private var demo = LaunchpadDemoFocus()
   @AppStorage(Prefs.launchpadFrequentRow) private var frequentRow = false
   @AppStorage(Prefs.launchpadHiddenApps) private var hiddenText = ""
   /// 推进去的「隐藏的 App」在 navigation.path（主菜单「返回」也要读写它）
@@ -53,9 +57,14 @@ struct LaunchpadTab: View {
   /// 第一组的快捷键录制框（AppDelegate 挂进环境；截图自检没挂就不画这一行）
   @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
 
-  /// 「隐藏的 App」那一行的状态（先算好再传：可选参数里写三元式，抽字时第二个分支会漏掉）
+  /// 本机装着的 App（启动台的目录，页面出现时在后台扫；有隐藏的才扫）：「隐藏的 App」那一行只数还装着的
+  @State private var installed: Set<String>?
+
+  /// 「隐藏的 App」那一行的状态（先算好再传：可选参数里写三元式，抽字时第二个分支会漏掉）。只数还装着的（第七轮体检 U10：
+  /// 卸掉的还记在偏好里，原来算上了，和点进去看到的对不上）；目录还没扫完时先按偏好里的数
   private var hiddenValue: LocalizedStringResource {
-    let count = Launchpad.hiddenIDs(hiddenText).count
+    let hidden = Launchpad.hiddenIDs(hiddenText)
+    let count = installed.map { hidden.intersection($0).count } ?? hidden.count
     return count == 0 ? "没有" : "\(count) 个 App"
   }
 
@@ -68,11 +77,19 @@ struct LaunchpadTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .launchpad)
+        LaunchpadDemo()
+          .padding(.horizontal, 20)
+          .padding(.top, 10)
+          .gatedPreview(by: .launchpad)
         form
       }
+      .environment(demo)
+      .onAppear { demo.play(LaunchpadDemo.tour(corner: corner)) }
       .navigationTitle(SettingsPage.launchpad.title)
       .navigationDestination(for: String.self) { id in
-        if id == LaunchpadHiddenPage.route { LaunchpadHiddenPage() }
+        Group {
+          if id == LaunchpadHiddenPage.route { LaunchpadHiddenPage() }
+        }.pushesIn()
       }
     }
   }
@@ -131,10 +148,19 @@ struct LaunchpadTab: View {
             Text("按这段时间用得多的排，网格往下让一排")
           }
           .settingsAnchor(.launchpadFrequent)
-          SettingsPushRow(title: "隐藏的 App", value: hiddenValue) {
+          SettingsPushRow(
+            title: "隐藏的 App", symbol: "eye.slash.fill", color: Style.Family.launchpad,
+            value: hiddenValue
+          ) {
             navigation.path = [LaunchpadHiddenPage.route]
           }
           .settingsAnchor(.launchpadHidden)
+          .task(id: hiddenText.isEmpty) {
+            guard !hiddenText.isEmpty, installed == nil else { return }
+            let scanned = await LaunchpadCatalog.loadInBackground()
+            guard !Task.isCancelled else { return }
+            installed = Set(scanned.map(\.id))
+          }
         } header: {
           InfoHeader("排列", info: "新装的 App 自动追加到最后一页末尾；卸掉的从布局里拿掉。拖动排序、建文件夹、删 App 都在启动台里做。")
         }
@@ -195,9 +221,18 @@ struct LaunchpadTab: View {
     .onChange(of: columns) { old, _ in reflow(LaunchpadGrid(columns: old, rows: rows)) }
     .onChange(of: rows) { old, _ in reflow(LaunchpadGrid(columns: columns, rows: old)) }
     .onChange(of: enabled) { pinchChanged() }
-    .onChange(of: gesture) { pinchChanged() }
-    .onChange(of: pinchSense) { pinchChanged() }
-    .onChange(of: corner) { cornerChanged() }
+    .onChange(of: gesture) {
+      pinchChanged()
+      demo.changed(.pinch)
+    }
+    .onChange(of: pinchSense) {
+      pinchChanged()
+      demo.changed(.pinch)
+    }
+    .onChange(of: corner) {
+      cornerChanged()
+      demo.changed(.corner)
+    }
     .confirmationDialog("恢复默认排列？", isPresented: $confirmsReset) {
       Button("恢复", role: .destructive, action: resetDefault)
     } message: {
@@ -222,6 +257,8 @@ struct LaunchpadTab: View {
       Text("屏幕角")
       Text("鼠标推到角上停一下打开")
     }
+    .accessibilityHint(Text("把指针推到选的那个屏幕角上停一下，打开启动台"))
+    .demoHover(LaunchpadDemoScene.corner)
     .settingsAnchor(.launchpadCorner)
     if let option = LaunchpadCornerOption(rawValue: corner),
       option != .off, LaunchpadCorner.systemCornerIsOn(option)
@@ -250,6 +287,8 @@ struct LaunchpadTab: View {
         }
         .pickerStyle(.segmented)
         .disabled(!enabled)
+        .accessibilityHint(Text("拇指和另外几根手指一起在触控板上往中间捏，打开启动台；张开收起"))
+        .demoHover(LaunchpadDemoScene.pinch)
         .settingsAnchor(.launchpadPinch)
         Picker(selection: $pinchSense) {
           ForEach(PinchRecognizer.Sensitivity.allCases, id: \.rawValue) { level in
@@ -261,6 +300,7 @@ struct LaunchpadTab: View {
         }
         .pickerStyle(.segmented)
         .disabled(!enabled || off)
+        .demoHover(LaunchpadDemoScene.pinch)
         if systemPinch, !off {
           if TrackpadSystemGesture.usesDockPinchSetting {
             LabeledContent {

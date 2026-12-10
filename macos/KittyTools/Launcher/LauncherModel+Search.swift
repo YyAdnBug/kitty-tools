@@ -344,7 +344,10 @@ extension LauncherModel {
     }
     let engines = engines()
     let direct = DirectItems.items(for: query)
-    let keyword = WebSearch.keywordItem(for: query, engines: engines)
+    // 参数里有密码时不出网页搜索的行：兜底和关键词那一行的标题都是整句明文，↩ / ⌘2 / 点一下就把密码发给了搜索引擎
+    // （第七轮体检 E10，同 ⌥↩ / ⌃↩；脚本别名和某个网页搜索的关键词撞了时关键词那一行也会出）
+    let secret = holdsSecret
+    let keyword = secret ? nil : WebSearch.keywordItem(for: query, engines: engines)
     let prompts = WebSearch.promptItems(for: query, engines: engines)
     let filePrompts = FileSearch.promptItems(for: typed)
     let systemPrompts = SystemCommands.promptItems(for: typed)
@@ -359,6 +362,8 @@ extension LauncherModel {
     let tx = features.contains(.reminders) ? labeled(Self.reminderPrompts(for: typed)) : []
     // 没添加的插件：打到它的名字或关键词时，本地结果后面、兜底前面一行「添加…插件」（A4）
     let offers = Self.pluginOffers(for: typed, added: features)
+    // 对得上的设置项（S3）：排在最后——没有本地结果时 ↩ 照旧是网页搜索、第 2 行照旧是「在文件里搜」
+    let settingRows = Self.settingRows(for: typed, features: features)
     let exactPrompts: [LauncherItem] =
       prompts.exact + labeled(filePrompts.exact + systemPrompts.exact)
     let partialPrompts: [LauncherItem] =
@@ -407,7 +412,7 @@ extension LauncherModel {
     let wantsFallback =
       local.isEmpty || UserDefaults.standard.bool(forKey: Prefs.launcherFallbackAlways)
     let fallback =
-      keyword == nil && wantsFallback && !explicit
+      keyword == nil && wantsFallback && !explicit && !secret
       ? WebSearch.fallbackItems(for: query, engines: engines) : []
     // 直达项和书签 / 用过的网址可能是同一项：按 id 去重，保留靠前的
     var seen = Set<String>()
@@ -421,9 +426,9 @@ extension LauncherModel {
     // 没有本地结果：兜底后面一行「在文件里搜「x」」，↩ 才去查（产品体检 B1；普通搜索照旧不混排文件）。排在兜底后面：
     // 没有本地结果时 ↩ 照旧是网页搜索，默认只有一个兜底，它就在第 2 行
     let files =
-      head.isEmpty && !explicit && settings.isOn("builtin:open")
+      head.isEmpty && !explicit && !secret && settings.isOn("builtin:open")
       ? [FileSearch.searchItem(for: query)].compactMap { $0 } : []
-    let tail = tx + history + partialPrompts + offers + fallback + files
+    let tail = tx + history + partialPrompts + offers + fallback + files + settingRows
     var rows =
       (head.isEmpty ? tail + menus + menuBar : head + menus + menuBar + tail).filter {
         seen.insert($0.id).inserted
@@ -1108,9 +1113,26 @@ extension LauncherModel {
           kind: .prompt, target: pluginPrefix + plugin.rawValue,
           title: String(localized: "添加「\(plugin.page.title)」插件"),
           // 没有刘海屏时刘海岛换一套不说「点刘海」的（产品体检 A4）
-          subtitle: String(localized: plugin.blurb(notch: Island.notchScreen != nil)))
+          subtitle: String(localized: plugin.blurb(notch: Island.hasHome)))
       }
   }
+  /// 设置项那几行（2026-12-08 可发现性 S3）的目标：前缀接 SettingsItem 的 rawValue
+  static let settingPrefix = "setting-"
+
+  /// 打的字对得上的设置项（纯函数，和设置窗侧栏搜索同一个 SettingsItem.matching）：两个字起（一个字对上的设置一大片）、最多
+  /// 3 行；没添加的插件的设置不列（同侧栏），它们有「添加…插件」那一行。副标题写在哪（设置 › 翻译 · 高级），↩ 落到那一行
+  static func settingRows(for typed: String, features: Set<Feature>) -> [LauncherItem] {
+    let text = typed.trimmingCharacters(in: .whitespaces)
+    guard text.count >= 2 else { return [] }
+    let hidden = Set(Feature.plugins.filter { !features.contains($0) }.map(\.page))
+    return SettingsItem.matching(text, hidden: hidden, limit: 3).map { item in
+      LauncherItem(
+        kind: .prompt, target: settingPrefix + item.rawValue,
+        title: String(localized: item.info.title),
+        subtitle: String(localized: "设置 › \(item.location)"))
+    }
+  }
+
   /// 下拉参数的一个选项那一行（第三轮 C1）：目标是「前缀 脚本路径⏎第几个参数⏎第几个选项」
   static let choicePrefix = "script-choice\n"
 
@@ -1158,7 +1180,9 @@ extension LauncherModel {
   /// 取到了原地换掉那一行（id 不变，选中不跳）；一份都没有时先是占位行（正在取 / 没取到），存着旧的就先用旧的
   /// currency：「命令」表里汇率换算开着（关着时只算算式、单位、进制，不换算货币、不取汇率表）
   private func calculationItem(_ query: String, currency: Bool = true) -> LauncherItem? {
-    guard currency else { return Calculator.item(for: query, rates: nil) }
+    guard currency else {
+      return Calculator.item(for: query, rates: nil, now: clock().now, zone: clock().zone)
+    }
     if ExchangeRates.request(for: query) != nil,
       ratesTask == nil, rates.map({ ExchangeRates.isStale($0, now: .now) }) ?? true
     {
@@ -1186,9 +1210,23 @@ extension LauncherModel {
 
   /// 算出来的那一行；汇率换算还没有表时是占位行（不取表，取表在 calculationItem）
   private func calculationRow(_ query: String) -> LauncherItem? {
-    if let item = Calculator.item(for: query, rates: rates) { return item }
+    if let item = Calculator.item(for: query, rates: rates, now: clock().now, zone: clock().zone) {
+      return item
+    }
     guard rates == nil, ExchangeRates.request(for: query) != nil else { return nil }
     return ExchangeRates.placeholder(for: query, failed: ratesFailed)
+  }
+
+  /// 计算那一行要粘贴 / 复制时按这一刻再算一遍：时区和日期跟着钟走，启动器开着放一会儿，「东京时间」不粘出列出来那一刻的钟点
+  /// （同提醒 ↩ 时重新解析，第七轮体检评审）；算不出来（汇率还没表）就用列出来的那份
+  func refreshed(_ item: LauncherItem) -> LauncherItem {
+    guard item.kind == .calculation, item.payload != nil else { return item }
+    let clock = clock()
+    var item = item
+    item.payload =
+      Calculator.result(for: item.target, rates: rates, now: clock.now, zone: clock.zone)?.payload
+      ?? item.payload
+    return item
   }
 
   /// 等汇率表取完（截图自检、单测用）

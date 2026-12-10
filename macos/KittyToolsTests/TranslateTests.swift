@@ -3,7 +3,7 @@
 // 等待卡的循环动效只动图层的变换（第二轮体检第 1 批）、生成中光标的位置（第 1b 批）、历史行的时间补零（第 1c 批）；
 // 体检第 4 批：复制即译过滤、自动复制按来源、截断与思考的流约定、错误种类、划词没取到、输入翻译再打开、⌘D 收藏、
 // 历史 ⌘K 与分页、浮窗跟随鼠标、历史保留档位升级、朗读声线；
-// 结果卡片的 Markdown（块级，2026-10-29）；
+// 结果卡片的 Markdown（块级，2026-10-29）；划词取词什么时候不用 ⌘C 兜底（issue #81）；
 // 以及按需启用的联网冒烟测试（TEST_RUNNER_KITTY_LIVE_TRANSLATE=1，用内置智谱 key 真翻一句）。
 
 import AVFoundation
@@ -427,15 +427,17 @@ struct HistoryStoreTests {
     // 保持唤醒（第一个插件，2026-11-12，不设默认键）接在后面，显示 App 快捷键（2026-11-17，不设默认键）接在后面，
     // 屏幕边缘的便签（第四轮体检 X16，不设默认键）接在后面，延时截图（第五轮体检 N2，不设默认键）接在后面，
     // 暂停 / 继续录制（issue #48，不设默认键）接在后面，记下选中的字（产品体检 C7，不设默认键）接在后面，
-    // 片段（2026-12-05，不设默认键）接在后面，菜单栏收纳的两项（2026-12-09，不设默认键）接在最后
+    // 片段（2026-12-05，不设默认键）、转文字接在后面，搜索文件（issue #86，不设默认键）、菜单栏收纳的五项（2026-12-09，
+    // 不设默认键）接在最后
     #expect(
-      Array(HotKeyAction.allCases.suffix(27)) == [
+      Array(HotKeyAction.allCases.suffix(28)) == [
         .translateReplace, .screenRecord, .audioRecord, .pinClipboard, .statusScreen, .noteCapture,
         .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home, .reminderNew,
         .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause, .noteFromSelection,
-        .snippets, .transcribe, .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel,
+        .snippets, .transcribe, .fileSearch, .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel,
         .menuBarTidyProfile, .menuBarTidyPresent,
       ])
+    #expect(HotKeyAction.fileSearch.defaultHotKey == nil)
     #expect(HotKeyAction.snippets.defaultHotKey == nil)
     #expect(HotKeyAction.noteFromSelection.defaultHotKey == nil)
     #expect(HotKeyAction.delayedScreenshot.defaultHotKey == nil)
@@ -1269,8 +1271,9 @@ struct TranslateBatch4Tests {
     try await settle()
     #expect(coordinator.cards.map(\.state) == [.done("字40"), .done("字40")])
     // 两个服务 80 段：段段都写是 80 多次；合帧后是开头的新卡、等待、第一段马上写的那一次、（慢的话）满一帧再写一两次、
-    // 两张卡各完成一次
-    #expect(writes.count < 15, "\(writes.count)")
+    // 两张卡各完成一次。上限给 30：全量并行跑时主线程挤，这一段拖了 200 多秒、过了好几帧，数到过 15（2026-12-06，
+    // 第七轮体检 H1 让全量第一次真跑完时挂的）；分得清「合了帧」和「段段都写」就够了
+    #expect(writes.count < 30, "\(writes.count)")
 
     ending = "truncate"
     coordinator.translate("Coalesce these streaming updates again", fromCopy: true)
@@ -2031,4 +2034,76 @@ struct TranslateFavoriteProbeTests {
 /// 单测里数模型被改了几次（TranslateBatch4Tests.countWrites）
 final class WriteCount {
   var count = 0
+}
+
+/// 截图翻译来的那块图（2026-12-08 可发现性 H1）：浮窗原文那一排的「盖回原图」只给这一次，别的来源开始翻译、清空时就没了
+@MainActor struct OverlayShotTests {
+  @Test func goesAwayWithTheNextSource() throws {
+    let coordinator = TranslateCoordinator(
+      services: TranslateServiceStore(services: []),
+      history: try HistoryStore(db: Database(path: ":memory:")))
+    coordinator.collapsed = { [] }
+    let pixel = try #require(
+      CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+    let shot = TranslateCoordinator.OverlayShot(
+      image: pixel, frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+    coordinator.overlayShot = shot
+    coordinator.translate("hello")
+    #expect(coordinator.overlayShot == nil)
+    coordinator.overlayShot = shot
+    coordinator.beginInput()
+    #expect(coordinator.overlayShot == nil)
+  }
+}
+
+/// 划词取词：AX 说「焦点在原生输入框里、选中的是空的」才算确定没选中、不发 ⌘C 白等（issue #81）；读不到、或者焦点不是
+/// 输入框（网页区域、自绘视图）照旧交给 ⌘C 兜底
+struct SelectionReaderTests {
+  @Test func emptySelectionInTextInputSkipsCopy() {
+    for role in ["AXTextField", "AXTextArea", "AXComboBox"] {
+      #expect(SelectionReader.outcome(role: role, selected: "") == .empty)
+      #expect(SelectionReader.outcome(role: role, selected: " \n") == .empty)
+    }
+  }
+
+  @Test func otherCasesFallBackToCopy() {
+    // AX 读不到（Chromium / Electron 常见）
+    #expect(SelectionReader.outcome(role: "AXTextArea", selected: nil) == .unknown)
+    // 报空但不是输入框：可能只是没实现
+    for role in ["AXWebArea", "AXGroup", "AXScrollArea"] {
+      #expect(SelectionReader.outcome(role: role, selected: "") == .unknown)
+    }
+    #expect(SelectionReader.outcome(role: nil, selected: "") == .unknown)
+  }
+
+  @Test func selectedTextIsUsedAsIs() {
+    #expect(SelectionReader.outcome(role: "AXWebArea", selected: " hello ") == .text(" hello "))
+    #expect(SelectionReader.outcome(role: nil, selected: "你好") == .text("你好"))
+  }
+}
+
+/// 快捷键叫出翻译浮窗慢了记的那句（issue #81）：超过 150 ms 才记，按下到回调 / 取词 / 回调到露出分开写
+struct TranslateLatencyNoteTests {
+  @Test func fastPressesAreNotLogged() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.01)
+    #expect(AppDelegate.latencyNote(press, shown: 100.149) == nil)
+  }
+
+  @Test func slowPressesAreSplit() {
+    let press = HotKeyCenter.Press(pressed: 100, fired: 100.2)
+    #expect(
+      AppDelegate.latencyNote(press, shown: 100.25)
+        == "共 250 ms：按下到回调 200 ms，回调到露出 50 ms")
+    #expect(
+      AppDelegate.latencyNote(press, reading: 0.53, shown: 100.8)
+        == "共 800 ms：按下到回调 200 ms，其中取词 530 ms，回调到露出 600 ms")
+  }
+
+  /// Carbon 事件的时刻和 ProcessInfo.systemUptime 是同一个钟（开机以来的秒数），两边才能相减
+  @Test func carbonEventTimeSharesUptimeClock() {
+    #expect(abs(GetCurrentEventTime() - ProcessInfo.processInfo.systemUptime) < 0.05)
+  }
 }

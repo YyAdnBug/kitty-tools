@@ -146,7 +146,9 @@ extension Feature {
         "在访达里右键：新建文件、拷贝路径、用指定的 App 打开", "移动、复制到常用的位置，压缩和解压",
         "能在访达里用 ⌘X 剪切、⌘V 移动")
     case .keepAwake:
-      Self.points("手动开一段：无限期、几小时，或到某一刻", "按时段自动开，比如工作日 9:00–18:00", "可以只防系统睡眠、让屏幕照常熄")
+      Self.points(
+        "手动开一段：无限期、几小时，或到某一刻", "按时段自动开，比如工作日 9:00–18:00；也能在指定的 App 开着时自动开",
+        "可以只防系统睡眠、让屏幕照常熄")
     case .bluetoothSnooze:
       Self.points("合上盖子睡下去时关掉蓝牙，放进包里不会被蓝牙鼠标、键盘弄醒", "醒来时只打开睡前自己关掉的蓝牙；接着外接显示器时不关")
     case .smoothScroll:
@@ -216,12 +218,12 @@ extension Feature {
   var pluginBackground: LocalizedStringResource? {
     switch self {
     case .notes: "屏幕边缘一条细药丸；开着同步时跟着合"
-    case .reminders: "等着下一条提醒；一条都没有时什么都不跑"
+    case .reminders: "等着下一条提醒；开会时算专注模式的话，有开着的提醒时另看别的 App 有没有在用麦克风（不听声音）；一条都没有时什么都不跑"
     case .statusScreen: "没进入时什么都不跑"
     case .launchpad: "看着触控板捏合和触发角，装卸 App 时重扫一遍"
     case .dockPreview: "看着程序坞；鼠标停在图标上才截缩略图；打开了「点图标收起前台 App」才看着鼠标点在哪个图标上"
     case .finderMenu: "只在你右键时动；打开了「⌘X 剪切、⌘V 移动」才看着按给访达的这两个键，别的键不看、不记"
-    case .keepAwake: "开着时让系统别睡；没开时什么都不跑"
+    case .keepAwake: "开着时让系统别睡；设了 App 时另看正在运行的 App，没开时别的什么都不跑"
     case .bluetoothSnooze: "等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"
     case .smoothScroll: "接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做"
     case .appShortcuts: "看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台 App 的菜单，启动器收起半分钟后丢掉"
@@ -235,13 +237,13 @@ extension Feature {
         : UserDefaults.standard.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch"
           ? Self.tidySwitchBackground : Self.tidyAllowListBackground
     case .island:
-      "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了音量和亮度才接那五个键。不添加时提示照常弹"
+      "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil
     }
   }
 
   // 没有刘海屏的 Mac 上刘海岛换一套说法（产品体检 A4，2026-11-27）：点刘海用不了，介绍页、插件页那一行、欢迎引导里不说「点刘海」。
-  // notch 由界面传（Island.notchScreen != nil；截图自检摆），别的插件照旧
+  // notch 由界面传（Island.hasHome：有刘海的屏，或者「显示在」选了主显示器；截图自检摆），别的插件照旧
 
   /// 一句话（插件页那一行、介绍页页头、引导）
   func blurb(notch: Bool) -> LocalizedStringResource {

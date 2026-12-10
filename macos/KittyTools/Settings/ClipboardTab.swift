@@ -1,6 +1,7 @@
 // 设置 › 剪贴板（2026-11-18 设置改版 S4）：外面是常用的——保留普通历史（一行按时间，体检 A4）与普通图片占用；怎么粘贴（单击直接
 // 粘贴、默认纯文本）；隐私（敏感文本、自动清空（退出 / 锁屏两个开关合成一个选单，S6）、立即清空）；不记录的 App（按 bundle ID
-// 精确匹配，体检 A11）。「高级…」：面板（带实时示意图的透镜、链接预览、位置、大小）、图片里的文字。
+// 精确匹配，体检 A11）。面板位置、透镜、图片行、链接预览在第一组、页头预览的底下（2026-12-10 手测反馈：原来在「高级…」里，
+// 表单盖着预览、换了看不见；表单里自带的示意图又占了表单一半多）——预览画的就是这四样。「高级…」：面板大小、图片里的文字。
 // 片段展开的两节 2026-12-05 跟着片段挪到 设置 › 片段（SnippetsTab）。
 // 上限类设置改了立即生效（执行一次清理）；会删掉东西时先问（第四轮体检 E4，取消就不改）。控件分工（Whisker §6）：
 // > 5 项弹出菜单、3–5 项单选（选项字长、英文横排放不下的用弹出菜单）。排除的 App 跟着偏好走：同步 / 导入换了列表，开着的
@@ -32,15 +33,57 @@ struct ClipboardTab: View {
   @State private var limitChange: LimitChange?
   /// 确认框收起后让两个选项重建一次：取消时值没改，但弹出菜单可能已经停在点的那一项上
   @State private var limitPickers = 0
+  @State private var previewFocus = PreviewFocus()
   @Environment(Island.self) private var island: Island?
 
   var body: some View {
+    // 实时预览钉在页头下面（2026-12-09 设置焕新 A2）：照现在的位置、透镜、图片行画面板
+    VStack(spacing: 0) {
+      PreviewStage(still: .clipboardPanel).pinned().gatedPreview(by: .clipboard)
+      form
+    }
+    .environment(previewFocus)
+    .advancedSheet(.clipboard, inline: drawsAdvanced) { advanced }
+  }
+
+  private var form: some View {
     // 关着时（Feature）变灰的是「怎么记、面板怎么样」；保留多久、退出 / 锁屏清空、立即清空这些管已有数据的照常能改
     Form {
       Section {
-        FeatureToggle(feature: .clipboard, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .clipboard).gated(by: .clipboard)
+        // 页头预览画的就是这四样：放在它底下，换的时候看得见面板挪过去、变样子，停在哪一行上都演面板弹出来
+        Group {
+          PanelPositionRow(
+            title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
+            position: $panelPosition
+          )
+          .settingsAnchor(.clipboardPanelPosition)
+          SettingRow(
+            title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
+          ) {
+            Toggle("选中时原地展开预览", isOn: $showPreview)
+              .toggleStyle(.switch)
+          }
+          .settingsAnchor(.clipboardLens)
+          SettingRow(
+            title: "列表里直接显示图片", subtitle: "图片条目显示成一张小图，选中时原地放大",
+            info: "关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"
+          ) {
+            Toggle("列表里直接显示图片", isOn: $imageRows)
+              .toggleStyle(.switch)
+          }
+          .settingsAnchor(.clipboardImageRows)
+          SettingRow(
+            title: "链接显示网页标题和图片", subtitle: "选中链接时联网读取", info: "本机、内网和带登录令牌的网址不读。"
+          ) {
+            Toggle("链接显示网页标题和图片", isOn: $linkPreview)
+              .toggleStyle(.switch)
+          }
+          .settingsAnchor(.clipboardLinkPreview)
+        }
+        .previews(.clipboardPanel)
+        .gated(by: .clipboard)
       }
       Section {
         SettingRow(title: "保留普通历史", info: "收藏和片段一直留着，不算在里面。") {
@@ -131,7 +174,6 @@ struct ClipboardTab: View {
     .formStyle(.grouped)
     .settingsScrollTarget()
     .onChange(of: imageOCR) { store.recognizePendingImages() }
-    .advancedSheet(.clipboard, inline: drawsAdvanced) { advanced }
     // 同步、导入落下了新的排除列表：页面跟上（异步序列在主线程上接：偏好不一定是在主线程上改的）。
     // object 不填：UserDefaults 不是 Sendable，填 .standard 会报警告；别的偏好域发来的也只是多比一次
     .task {
@@ -163,44 +205,9 @@ struct ClipboardTab: View {
     }
   }
 
-  /// 「高级…」表单：面板（实时示意图、透镜、链接预览、位置、大小）、图片里的文字
+  /// 「高级…」表单：面板大小、图片里的文字（透镜、图片行、链接预览、位置在页上，预览画的就是它们）
   @ViewBuilder private var advanced: some View {
     Section("面板") {
-      ClipboardPanelSketch(showsLens: showPreview, showsLinkPreview: linkPreview)
-        .frame(maxWidth: .infinity)
-      SettingRow(
-        title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
-      ) {
-        Toggle("选中时原地展开预览", isOn: $showPreview)
-          .toggleStyle(.switch)
-      }
-      .settingsAnchor(.clipboardLens)
-      SettingRow(
-        title: "列表里直接显示图片", subtitle: "图片条目显示成一张小图，选中时原地放大",
-        info: "关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"
-      ) {
-        Toggle("列表里直接显示图片", isOn: $imageRows)
-          .toggleStyle(.switch)
-      }
-      .settingsAnchor(.clipboardImageRows)
-      SettingRow(
-        title: "链接显示网页标题和图片", subtitle: "选中链接时联网读取", info: "本机、内网和带登录令牌的网址不读。"
-      ) {
-        Toggle("链接显示网页标题和图片", isOn: $linkPreview)
-          .toggleStyle(.switch)
-      }
-      .settingsAnchor(.clipboardLinkPreview)
-      SettingRow(
-        title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"
-      ) {
-        Picker("面板位置", selection: $panelPosition) {
-          Text("屏幕上方").tag("top")
-          Text("跟随鼠标").tag("mouse")
-          Text("上次位置").tag("last")
-        }
-        .pickerStyle(.segmented)
-      }
-      .settingsAnchor(.clipboardPanelPosition)
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.clipboardPanelWidth,
@@ -459,6 +466,8 @@ struct AppListRow: View {
 struct ClipboardPanelSketch: View {
   let showsLens: Bool
   let showsLinkPreview: Bool
+  /// 列表里直接显示图片：图片那一行画成一张小图（设置页钉着的预览用）
+  var showsImageRow = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -479,7 +488,11 @@ struct ClipboardPanelSketch: View {
         row(tile: .primary.opacity(0.14))
         lens
         row(tile: .primary.opacity(0.14))
-        row(tile: Style.Family.clipboard.opacity(0.5))
+        if showsImageRow {
+          imageRow
+        } else {
+          row(tile: Style.Family.clipboard.opacity(0.5))
+        }
         if !showsLens { row(tile: .primary.opacity(0.14)) }
         Spacer(minLength: 0)
       }
@@ -497,7 +510,7 @@ struct ClipboardPanelSketch: View {
       .padding(.horizontal, 8)
       .frame(height: 14)
     }
-    .frame(width: 240, height: 136)
+    .frame(width: 240, height: showsImageRow ? 146 : 136)
     .background(.background, in: panel)
     .overlay(panel.hairlineBorder())
     .clipShape(panel)
@@ -505,6 +518,7 @@ struct ClipboardPanelSketch: View {
     // 减弱动态效果：直接变（不展开、不缩放）
     .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: showsLens)
     .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: showsLinkPreview)
+    .animation(reduceMotion ? nil : Style.Motion.settle.animation(), value: showsImageRow)
     .padding(.vertical, 6)
     .accessibilityHidden(true)
   }
@@ -518,6 +532,22 @@ struct ClipboardPanelSketch: View {
     }
     .padding(.horizontal, 5)
     .frame(height: 14)
+  }
+
+  /// 列表里直接显示的图片：一张横着的小图占一行半
+  private var imageRow: some View {
+    HStack {
+      RoundedRectangle(cornerRadius: 3, style: .continuous)
+        .fill(
+          LinearGradient(
+            colors: [Style.Family.clipboard.opacity(0.55), Style.Family.screenshot.opacity(0.4)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+        .frame(width: 64, height: 20)
+      Spacer()
+    }
+    .padding(.horizontal, 5)
+    .frame(height: 24)
   }
 
   /// 选中行：一块中性高亮；开着透镜时在原地展开成链接预览（头图 + 标题）+ 元信息

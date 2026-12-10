@@ -153,9 +153,9 @@ enum WhatsNew {
     Entry(
       id: "plugin-transcribe", version: "0.10.6", feature: nil, page: .plugins,
       plugin: .transcribe),
-    // 下一版：新插件「菜单栏收纳」（2026-12-09，同转文字在侧栏「插件」那一行标）。版本号先按 0.10.7 写，发版时按真的改
+    // 0.11.0：新插件「菜单栏收纳」（2026-12-09 立项、12-10 合进 0.11.0；同转文字在侧栏「插件」那一行标）
     Entry(
-      id: "plugin-menu-bar-tidy", version: "0.10.7", feature: nil, page: .plugins,
+      id: "plugin-menu-bar-tidy", version: "0.11.0", feature: nil, page: .plugins,
       plugin: .menuBarTidy),
   ]
 

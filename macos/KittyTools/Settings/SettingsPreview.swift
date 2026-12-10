@@ -5,6 +5,8 @@
 // 表单滚的舞台在停到「活动」那几行时早就滚出去了，所以钉在页头下面（pinned()），表单在它下面滚；设置窗最矮时下面还露四五行。
 // 首批三个场景：截完图放哪（截图页）、呼出面板时挤压弹开（通用 › 高级）、刘海岛的点刘海 / 自动展开 / 正在播放 / 日程 / 音量。
 // 规矩：只在有行被停着时演（.task 跟着停着的那一行，离开就取消、回到静止帧，不另起定时器）；减弱动态效果时只给静止的一帧；
+// 改一项时舞台从原来的样子过渡到新的样子（各场景自己的曲线，没写的走 settle；减弱动态效果时整块淡入淡出），演着时改的先看完
+// 过渡再从头演（2026-12-09 手测反馈「切换截完图放哪顶部没有动画」）；
 // 读屏整块藏起来（装饰，行的副标题已经说了效果）；舞台里的一切是摆出来的——刘海岛用「摆出来的岛」Island(showing:…)：
 // 不建窗口、不给触感、不读本机状态，不放声音、不写偏好、不接点击。
 
@@ -18,6 +20,9 @@ enum PreviewScene: Equatable {
   case squeeze
   /// 刘海岛页：点刘海打开、停在刘海上自动展开、正在播放、日程与月历、音量与亮度
   case notchClick, hoverExpand, nowPlaying, calendar, levels
+  /// 功能页钉在页头下面的实时预览（2026-12-09 设置焕新 A2，画法在 PagePreviews.swift）：剪贴板 / 启动器的面板、翻译浮窗
+  /// 出现在哪，便签那叠，录制
+  case clipboardPanel, launcherPanel, translatePopup, notesDeck, recording
 }
 
 /// 这一页停着的是哪一行：进来马上换，出去 0.3 s 后才回到静止帧（行和行之间滑过不闪）
@@ -60,6 +65,25 @@ private struct PreviewHover: ViewModifier {
   }
 }
 
+extension View {
+  /// 功能关着时舞台退成灰的（还看得见，同 gated 变淡的表单；2026-12-09 设置焕新 A2）
+  func gatedPreview(by feature: Feature) -> some View { modifier(PreviewGate(feature: feature)) }
+}
+
+private struct PreviewGate: ViewModifier {
+  @AppStorage private var isOn: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(feature: Feature) { _isOn = AppStorage(wrappedValue: feature.defaultOn, feature.prefsKey) }
+
+  func body(content: Content) -> some View {
+    content
+      .saturation(isOn ? 1 : 0)
+      .opacity(isOn ? 1 : Style.disabledOpacity)
+      .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: isOn)
+  }
+}
+
 /// 舞台：一块小桌面，演停着的那一行（没停着时画 still 这个场景的最后一帧）
 struct PreviewStage: View {
   /// 没停在任何一行上时画哪个场景
@@ -80,10 +104,25 @@ struct PreviewStage: View {
   @AppStorage(Prefs.islandHoverDelay) private var hoverDelay = 0.3
   @AppStorage(Prefs.islandNotchClicks) private var notchClicks = true
   @AppStorage(Prefs.islandHoverExpands) private var hoverExpands = false
+  @AppStorage(Prefs.clipboardPanelPosition) private var clipboardPosition = "top"
+  @AppStorage(Prefs.launcherPanelPosition) private var launcherPosition = "top"
+  @AppStorage(Prefs.translatePanelPosition) private var translatePosition = "top"
+  @AppStorage(Prefs.translateFontScale) private var translateFontScale = 1.0
+  @AppStorage(Prefs.clipboardShowPreview) private var clipboardLens = true
+  @AppStorage(Prefs.clipboardImageRows) private var clipboardImageRows = true
+  @AppStorage(Prefs.clipboardLinkPreview) private var clipboardLinkPreview = true
+  @AppStorage(Prefs.notesDeckEdge) private var deckEdge = NoteDeckOptions.Edge.right
+  @AppStorage(Prefs.notesDeckStyle) private var deckStyle = NoteDeckOptions.TabStyle.tabs
+  @AppStorage(Prefs.notesDeckSize) private var deckSize = NoteDeckOptions.Size.standard
+  @AppStorage(Prefs.screenRecordCountdown) private var countdown = 3
+  @AppStorage(Prefs.screenRecordShowsCursor) private var showsCursor = true
+  @AppStorage(Prefs.screenRecordKeysShortcutsOnly) private var shortcutsOnly = false
   /// 演到第几步（静止帧 = 这个场景的最后一步）
   @State private var step = 0
   /// 刘海岛场景每一轮新建一座摆出来的岛（它自己的计时会走，不复用）
   @State private var island: Island?
+  /// 上一轮在演哪个场景（nil = 没在演）：同一个场景里改了设置先看过渡、再从头演；离开时滑回静止帧
+  @State private var played: PreviewScene?
 
   static let height: CGFloat = 120
 
@@ -106,7 +145,10 @@ struct PreviewStage: View {
       scene: playing,
       values: [
         placement, "\(squeeze)", "\(levelAccent)", "\(levelPercent)", "\(hoverDelay)",
-        "\(notchClicks)", "\(hoverExpands)",
+        "\(notchClicks)", "\(hoverExpands)", clipboardPosition, launcherPosition, translatePosition,
+        deckEdge.rawValue, deckStyle.rawValue, deckSize.rawValue, "\(countdown)", "\(showsCursor)",
+        "\(shortcutsOnly)", "\(translateFontScale)", "\(clipboardLens)", "\(clipboardImageRows)",
+        "\(clipboardLinkPreview)",
       ])
   }
   private var scene: PreviewScene { staged?.scene ?? playing ?? still }
@@ -119,8 +161,15 @@ struct PreviewStage: View {
         endPoint: .bottom)
       // 菜单栏
       Color(white: colorScheme == .dark ? 0 : 1, opacity: 0.35).frame(height: 7)
+      // 改一项：平时各场景从原来的样子滑到新的样子（场景里自己的 .animation 盖过这里的 settle）；减弱动态效果时不挪不落，
+      // 整块换一份、淡入淡出
       stage
+        .id(reduceMotion ? play.values : [])
+        .transition(.opacity)
     }
+    .animation(
+      reduceMotion ? Style.Curve.reduced : Style.Motion.settle.curve, value: play.values
+    )
     .frame(maxWidth: .infinity)
     .frame(height: Self.height)
     .clipShape(shape)
@@ -138,47 +187,107 @@ struct PreviewStage: View {
     switch scene {
     case .placement: placementStage
     case .squeeze: squeezeStage
+    case .clipboardPanel:
+      // 现成的剪贴板示意（240 × 148）缩到一半
+      let size = CGSize(width: 120, height: clipboardImageRows ? 79 : 74)
+      panelStage(position: clipboardPosition, size: size) {
+        ClipboardPanelSketch(
+          showsLens: clipboardLens, showsLinkPreview: clipboardLinkPreview,
+          showsImageRow: clipboardImageRows
+        )
+        .scaleEffect(0.5)
+        .frame(width: size.width, height: size.height)
+      }
+    case .launcherPanel:
+      panelStage(position: launcherPosition, size: MiniPanel.size(.launcher)) {
+        MiniPanel(kind: .launcher)
+      }
+    case .translatePopup:
+      panelStage(position: translatePosition, size: MiniPanel.size(.translate)) {
+        MiniPanel(kind: .translate, fontScale: translateFontScale)
+      }
+    case .notesDeck:
+      NoteDeckSketch(edge: deckEdge, style: deckStyle, size: deckSize, step: step)
+        .frame(maxHeight: .infinity)
+        .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: deckEdge)
+    case .recording:
+      RecordingSketch(
+        countdown: countdown, showsCursor: showsCursor, shortcutsOnly: shortcutsOnly, step: step)
     default: islandStage
     }
   }
 
-  /// 截完图放哪：选区闪一下，卡片飞到右下角 / 挂上晾衣绳 / 右下角白闪一下
+  /// 面板 / 浮窗出现在哪：屏幕上方正中、指针旁边、上次拖到的地方（虚线是原来的位置）；换选项时滑过去
+  private func panelStage(position: String, size: CGSize, @ViewBuilder panel: () -> some View)
+    -> some View
+  {
+    let panel = panel()
+    return GeometryReader { proxy in
+      let spot = PanelSpot.place(position, panel: size, in: proxy.size)
+      ZStack {
+        if let ghost = spot.ghost {
+          ThumbnailGhost().frame(width: size.width, height: size.height).position(ghost)
+        }
+        panel
+          .scaleEffect(step == 0 ? 0.94 : 1)
+          .opacity(step == 0 ? 0 : 1)
+          .position(spot.center)
+        if let cursor = spot.cursor {
+          StageCursor().position(x: cursor.x + 5, y: cursor.y + 7)
+        }
+      }
+      .animation(Style.Motion.glide.animation(reduced: reduceMotion), value: position)
+    }
+  }
+
+  /// 截完图放哪：选区闪一下，截下来的那一张飞到右下角 / 挂上晾衣绳 / 从右下角滑走（只留一圈虚线）。
+  /// 三种去处是同一张卡：换选项时它从原来的去处挪到新的去处——滑出、滑进右下角，飞上从顶上落下来的晾衣绳挂好，都不要时淡掉
   private var placementStage: some View {
     GeometryReader { proxy in
       let size = proxy.size
       let center = CGPoint(x: size.width / 2, y: size.height / 2 + 4)
       let choice = Prefs.ShotPlacement(rawValue: placement) ?? .corner
-      let card = RoundedRectangle(cornerRadius: 3, style: .continuous)
+      let spot = Self.shotSpot(choice, step: step, in: size)
       ZStack {
-        if choice == .clothesline { clothesline(size) }
+        if choice == .clothesline {
+          clothesline(size).transition(.move(edge: .top))
+        }
+        if choice == .none, step > 0 {
+          ThumbnailGhost().frame(width: 30, height: 18).position(Self.corner(in: size))
+        }
         // 选区：品牌粉 1 pt
         if step == 0 {
           Rectangle().strokeBorder(Style.brand, lineWidth: 1)
             .frame(width: 70, height: 44)
             .position(center)
         }
-        switch choice {
-        case .corner:
-          shot(card)
-            .frame(width: 66, height: 40)
-            .scaleEffect(step == 0 ? 1 : 0.45)
-            .position(step == 0 ? center : CGPoint(x: size.width - 26, y: size.height - 18))
-        case .clothesline:
-          // 落到绳上：缩成和挂着的那两张一样大，夹子跟着出现
-          VStack(spacing: 0) {
-            Capsule().fill(Style.brand).frame(width: 4, height: 6).opacity(step == 0 ? 0 : 1)
-            shot(card).frame(width: step == 0 ? 66 : 26, height: step == 0 ? 40 : 16)
-          }
-          .position(
-            step == 0
-              ? CGPoint(x: center.x, y: center.y - 3) : CGPoint(x: size.width / 2 + 30, y: 32))
-        case .none:
-          if step == 0 { shot(card).frame(width: 66, height: 40).position(center) }
-          Rectangle().fill(.white).frame(width: 46, height: 28)
-            .position(x: size.width - 30, y: size.height - 20)
-            .opacity(step == 1 ? 0.9 : 0)
-        }
+        shot(RoundedRectangle(cornerRadius: 3, style: .continuous))
+          .frame(width: 66, height: 40)
+          .scaleEffect(spot.scale)
+          .opacity(spot.opacity)
+          .position(spot.center)
       }
+      // 同真的：飞行卡片落地、绳子落下来都是 island
+      .animation(Style.Motion.island.animation(reduced: reduceMotion), value: placement)
+    }
+  }
+
+  /// 右下角那张缩略图的中心
+  private static func corner(in size: CGSize) -> CGPoint {
+    CGPoint(x: size.width - 26, y: size.height - 18)
+  }
+
+  /// 截下来的那一张在哪、多大、看不看得见：第 0 步在选区里，之后在它的去处（都不要 = 从右下角往外滑走、淡掉）
+  private static func shotSpot(_ choice: Prefs.ShotPlacement, step: Int, in size: CGSize)
+    -> (center: CGPoint, scale: CGFloat, opacity: Double)
+  {
+    guard step > 0 else { return (CGPoint(x: size.width / 2, y: size.height / 2 + 4), 1, 1) }
+    let corner = corner(in: size)
+    switch choice {
+    case .corner: return (corner, 0.45, 1)
+    // 挂在第三个夹子底下，和已经挂着的两张一样大
+    case .clothesline: return (CGPoint(x: size.width / 2 + 30, y: 35), 0.4, 1)
+    case .none: return (CGPoint(x: corner.x + 44, y: corner.y), 0.45, 0)
     }
   }
 
@@ -189,9 +298,9 @@ struct PreviewStage: View {
       .shotCard(shape)
   }
 
-  /// 晾衣绳：菜单栏下面一根静止的悬链线、两张已经挂着的卡片和品牌粉夹子（不跑物理）
+  /// 晾衣绳：菜单栏下面一根静止的悬链线、两张已经挂着的卡片和三个品牌粉夹子（第三个等截下来的那一张；不跑物理）
   private func clothesline(_ size: CGSize) -> some View {
-    let card = RoundedRectangle(cornerRadius: 2, style: .continuous)
+    let card = RoundedRectangle(cornerRadius: 3, style: .continuous)
     return ZStack {
       Path { path in
         path.move(to: CGPoint(x: 12, y: 16))
@@ -199,13 +308,14 @@ struct PreviewStage: View {
           to: CGPoint(x: size.width - 12, y: 16), control: CGPoint(x: size.width / 2, y: 30))
       }
       .stroke(Color(white: colorScheme == .dark ? 0.85 : 0.35), lineWidth: 1)
-      ForEach(0..<2, id: \.self) { index in
+      ForEach(0..<3, id: \.self) { index in
         let x = size.width / 2 - 70 + CGFloat(index) * 50
-        VStack(spacing: 0) {
-          Capsule().fill(Style.brand).frame(width: 4, height: 6)
-          shot(card).frame(width: 26, height: 16)
+        Capsule().fill(Style.brand).frame(width: 4, height: 6)
+          .position(x: x, y: 24)
+          .opacity(index == 2 && step == 0 ? 0 : 1)
+        if index < 2 {
+          shot(card).frame(width: 66, height: 40).scaleEffect(0.4).position(x: x, y: 35)
         }
-        .position(x: x, y: 32)
       }
     }
   }
@@ -245,6 +355,8 @@ struct PreviewStage: View {
     case .notchClick: notchClicks ? 2 : 0
     case .hoverExpand: hoverExpands ? 2 : 1
     case .nowPlaying, .calendar, .levels: 1
+    case .clipboardPanel, .launcherPanel, .translatePopup, .recording: 1
+    case .notesDeck: 2
     }
   }
 
@@ -259,9 +371,19 @@ struct PreviewStage: View {
   /// 停着一行时一轮一轮地演（一轮 1.6–2.4 s，演完停 0.6 s 再来）；离开时被取消，回到静止帧
   private func run() async {
     guard let scene = playing, last(scene) > 0 else {
-      settle()
+      // 刚才在演：滑回静止帧，不一下子跳（第一次画出来、截图自检照旧直接摆好；刘海岛每次新建一座，没法滑）
+      let back = played.map { !Self.isIsland($0) } ?? false
+      played = nil
+      withAnimation(back ? Style.Motion.settle.animation(reduced: reduceMotion) : nil) { settle() }
       return
     }
+    // 演着时改了一项（还是这个场景）：先让舞台从原来的样子过渡到新的样子，看清了再从头演——马上从头演的话第 0 步把
+    // 过渡一下子盖掉（截完图放哪的卡片跳回选区、面板先藏起来）。刘海岛每轮新建一座岛，新设置要从头演才看得到，照旧马上重演
+    if played == scene, !Self.isIsland(scene) {
+      try? await Task.sleep(for: .milliseconds(700))
+      guard !Task.isCancelled else { return }
+    }
+    played = scene
     while !Task.isCancelled {
       step = 0
       island = Self.isIsland(scene) ? makeIsland(scene, step: 0) : nil
@@ -273,7 +395,7 @@ struct PreviewStage: View {
       }
       // 被取消的那一轮别再动 step（不然可能盖掉新任务摆好的静止帧）
       if scene == .squeeze, !Task.isCancelled {
-        withAnimation(.easeIn(duration: 0.15)) { step = 0 }
+        withAnimation(Style.Curve.squeezeBack) { step = 0 }
       }
       try? await Task.sleep(for: .milliseconds(600))
     }
@@ -282,10 +404,15 @@ struct PreviewStage: View {
   /// 每一步用哪条曲线（同真的：飞行卡片落地、刘海岛长出来是 island；挤压弹开照 OverlayPanel.squeezeIn）
   private func animation(_ scene: PreviewScene, step: Int) -> Animation? {
     switch scene {
-    case .placement:
-      (Prefs.ShotPlacement(rawValue: placement) ?? .corner) == .none
-        ? .easeOut(duration: 0.12) : Style.Motion.island.animation(reduced: false)
-    case .squeeze: squeeze ? .spring(duration: 0.42, bounce: 0.22) : .easeOut(duration: 0.2)
+    case .squeeze: squeeze ? Style.Motion.island.curve : Style.Curve.squeezeOff
+    // 面板出现：小东西出现那条（pop）；那叠扇出是 glide、便签滑出来是 island；录制从倒数到录着是淡入
+    case .clipboardPanel, .launcherPanel, .translatePopup:
+      Style.Motion.pop.animation(reduced: false)
+    case .notesDeck:
+      step == 1
+        ? Style.Motion.glide.animation(reduced: false)
+        : Style.Motion.island.animation(reduced: false)
+    case .recording: Style.Curve.fadeIn
     default: Style.Motion.island.animation(reduced: false)
     }
   }
@@ -309,15 +436,23 @@ struct PreviewStage: View {
 
   private static func isIsland(_ scene: PreviewScene) -> Bool {
     switch scene {
-    case .placement, .squeeze: false
+    case .placement, .squeeze, .clipboardPanel, .launcherPanel, .translatePopup, .notesDeck,
+      .recording:
+      false
     default: true
     }
   }
 
-  /// 照真的岛：这台 Mac 有刘海的屏就演那块屏的刘海形体，没有就演浮着的胶囊（截图自检用 notch 指定）
+  /// 照真的岛：这台 Mac 上岛有家（有刘海的屏，或者「显示在」选了主显示器）就演家里的形体，没有就演浮着的胶囊
+  /// （截图自检用 notch 指定）
   private var geometry: Island.Geometry {
     if let notch { return notch ? .notch(width: 200, height: 32) : .capsule(menuBar: 24) }
-    return Island.notchScreen.map(Island.geometry(of:)) ?? .capsule(menuBar: 24)
+    return Island.findHome(display: .current)?.geometry ?? .capsule(menuBar: 24)
+  }
+
+  /// 家里的刘海是画出来的（主显示器没有硬件刘海）
+  private var drawn: Bool {
+    notch == nil && Island.findHome(display: .current)?.drawn == true
   }
 
   /// 新建一座摆出来的岛，摆到这一步
@@ -329,13 +464,14 @@ struct PreviewStage: View {
         showing: nil, geometry: geometry, board: Self.records,
         quickActions: HotKeyAction.islandShortcuts.prefix(5).map {
           Island.Action($0.titleResource, symbol: $0.symbol) {}
-        })
+        }, drawnNotch: drawn)
       island.isOpen = false
       island.isBoardOpen = false
     case .hoverExpand:
-      island = Island(showing: nil, geometry: geometry, activities: [Self.awake])
+      island = Island(
+        showing: nil, geometry: geometry, activities: [Self.awake], drawnNotch: drawn)
     default:
-      island = Island(showing: nil, geometry: geometry)
+      island = Island(showing: nil, geometry: geometry, drawnNotch: drawn)
       island.levelAccent = levelAccent
       island.levelPercent = levelPercent
     }

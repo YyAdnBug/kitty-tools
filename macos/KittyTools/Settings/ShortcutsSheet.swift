@@ -364,7 +364,7 @@ struct ShortcutsSheet: View {
       // mac-whisker §6 启动器（N8–N10，体检第 5 批）；代码在 LauncherModel.handleCommand / handleKeyEquivalent
       Group(
         title: "启动器", symbol: HotKeyAction.launcher.symbol, color: Style.Family.command,
-        globals: [.launcher],
+        globals: [.launcher, .fileSearch],
         entries: [
           Entry("↩", text: "打开选中项（计算结果是粘贴；双击同样）"),
           Entry("⌘↩", text: "在访达中显示（find 搜到的是打开，计算结果只复制，网址用第二个浏览器打开）"),
@@ -372,6 +372,8 @@ struct ShortcutsSheet: View {
           Entry("⌃↩", text: "用第一个网页搜索搜输入的文字"),
           Entry("⌘K", "→", text: "打开 / 关闭操作菜单：选中项的全部操作（→ 要在搜索词末尾按；右键同一份）"),
           Entry("Tab", text: "补全（计算结果接着算、目录接着往下找）"),
+          // 第七轮体检 N3：计算器那一行也算时区和日期（TimeQuery）；例子要真能解析（LocalizationTests.examplesParse）
+          Entry("↩", text: "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，↩ 粘贴结果"),
           Entry("⌘C", text: "复制路径、网址或计算结果"),
           Entry("⇧⌘C", text: "把网址复制为 Markdown 链接"),
           Entry("⌘D", text: "加入 / 取消收藏（收藏排在空搜索框的最上面）"),
@@ -726,6 +728,14 @@ struct ShortcutsSheet: View {
           Entry("↩", text: "打开选中的 App（鼠标单击同样；打开后启动台自己收起）"),
           Entry("⌘←", "⌘→", text: "到第一页 / 最后一页"),
           Entry(String(localized: "两指左右滑"), text: "翻页，跟手；鼠标滚轮上下滚也行，点底下的圆点跳页"),
+          // 拖法（issue #76：拖动、文件夹、抖动在面板里没有任何提示，#44 的报告人也不知道能拖；LaunchpadModel「拖动」一节）
+          Entry(
+            String(localized: "拖动图标"),
+            text: "换位置，别的图标会让开；拖到屏幕左右边上停一下翻页，拖过最后一页新开一页"),
+          Entry(String(localized: "拖到图标正中"), text: "停一下再松手：建文件夹；拖到文件夹上就放进去"),
+          Entry(
+            String(localized: "按住图标约 1 秒"), "⌥",
+            text: "抖动：App Store 装的 App 上有 ✕，点它删掉；Esc 或点空白处停（按住 ⌥ 的松开就停）"),
           Entry(text: "一打开就直接打字：搜 App 的中文名、拼音、首字母或英文名，文件夹里的也算"),
           Entry("↩", text: "搜索时：打开第一个（或方向键选中的）"),
           Entry("Esc", text: "先清空搜索，再按一次收起；点空白处也收起"),

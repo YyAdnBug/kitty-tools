@@ -28,7 +28,7 @@ struct BluetoothSnoozeTab: View {
     Form {
       permissions(at: .top)
       Section {
-        Toggle(isOn: $lidOnly) {
+        Toggle(isOn: $lidOnly.revealsRows) {
           Text("只在合上盖子时关")
           Text(lidOnly ? "开着盖子睡着时不关，蓝牙键盘鼠标照样能叫醒电脑" : "每次睡眠都关：开着盖子时只能用电脑自己的键盘、触控板叫醒它")
         }

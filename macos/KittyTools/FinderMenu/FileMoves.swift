@@ -155,11 +155,18 @@ import AppKit
   /// 启动时：上次没收尾的临时名删掉。等半分钟再动：更新重启、退出后马上重开时，上一次的 ditto / tar 可能还在往里写，
   /// 一起删会删不干净。所在的文件夹不在（盘没接上）的留着账，下次再看
   static func cleanLeftovers(after delay: Duration = .seconds(30)) {
-    // 解 ISO、DMG 时退出了（或者被停时挂载在后台才做完）：映像还挂在临时目录里，先卸掉（只认本 App 的挂载点名字）
+    // 解 ISO、DMG 时退出了（或者被停时挂载在后台才做完）：映像还挂在临时目录里，先卸掉（只认本 App 的挂载点名字）。
+    // 临时目录里真有本 App 的挂载点文件夹（正常解完会删掉）才问系统挂着什么（第七轮体检 H2：原来每次启动都起一次 hdiutil info）；
+    // 卸完把空了的文件夹删掉（rmdir：还挂着的不空、删不掉），下次启动不再问
     if ledger != nil {
       Task {
         try? await Task.sleep(for: delay)
+        let leftovers = Archives.leftoverMounts()
+        guard !leftovers.isEmpty else { return }
         await Archives.detachMounts(under: Archives.mountPrefix)
+        for folder in leftovers where !Archives.activeMounts.contains(folder.lastPathComponent) {
+          rmdir(folder.path(percentEncoded: false))
+        }
       }
     }
     guard let list = ledger?.stringArray(forKey: Prefs.finderTemporaries) else { return }
@@ -636,6 +643,34 @@ import AppKit
     let recent = (UserDefaults.standard.stringArray(forKey: Prefs.finderRecentFolders) ?? [])
       .filter { !favorites.contains($0) }.prefix(3)
     return (favorites + recent).map { URL(filePath: expand($0), directoryHint: .isDirectory) }
+  }
+
+  /// 「移动到」「复制到」里列的外接盘（2026-12-09「访达右键下一版」D1，同 Windows「发送到」列的可移动磁盘）：不是启动盘
+  /// （从外接盘启动的 Mac 上「/」也能推出、不是内置）、能推出、
+  /// 本地、写得了、访达里看得见的卷，而且系统答得上来是不是内置的——磁盘映像答不上来（nil，2026-12-09 本机挂映像实测，
+  /// 能推出、可写的映像也是 nil），真的外接盘答 false（读卡器里的卡没实测）。扩展里抄了一份同样的判断
+  /// （KittyToolsFinder/FinderMenu 的 externalVolumes，FinderLinkTests 比对）
+  nonisolated static func isExternalVolume(
+    root: Bool?, ejectable: Bool?, builtIn: Bool?, local: Bool?, readOnly: Bool?, browsable: Bool?
+  ) -> Bool {
+    root != true && ejectable == true && builtIn != nil && local == true && readOnly != true
+      && browsable == true
+  }
+
+  /// 这个网址是不是一块插着的外接盘的根（只问它自己：不挨个问别的卷，网络盘卡住时不跟着等）
+  static func isExternalVolume(_ url: URL) -> Bool {
+    let keys: Set<URLResourceKey> = [
+      .volumeURLKey, .volumeIsRootFileSystemKey, .volumeIsEjectableKey, .volumeIsInternalKey,
+      .volumeIsLocalKey, .volumeIsReadOnlyKey, .volumeIsBrowsableKey,
+    ]
+    guard let values = try? url.resourceValues(forKeys: keys), let root = values.volume,
+      plainPath(root) == plainPath(url)
+    else { return false }
+    return isExternalVolume(
+      root: values.volumeIsRootFileSystem, ejectable: values.volumeIsEjectable,
+      builtIn: values.volumeIsInternal,
+      local: values.volumeIsLocal, readOnly: values.volumeIsReadOnly,
+      browsable: values.volumeIsBrowsable)
   }
 
   /// 记下用「选择文件夹…」选的（~ 开头的写法，最近的在前，存 5 个）

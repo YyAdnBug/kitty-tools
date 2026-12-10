@@ -57,7 +57,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - **常用的一排**（issue #44，`Prefs.launchpadFrequentRow`，默认关）：打开时总控按 `systemUse` + `LauncherUsage` 全局分排好塞进 `model.frequent`
   （`Launchpad.frequent` 纯函数，0 分的不上、隐藏的不上、最多列数个），这次开着时不变；`model.metrics` 跟着它多留一排（`LaunchpadMetrics.frequentRow`），
   落点、格子中心都走同一份尺寸。这一排不在布局里、不能拖、方向键不进，点了走 `model.open(app:)`（照样记使用）。
-- 背景的壁纸（`LaunchpadWallpaper`）只读 `NSWorkspace.desktopImageURL` 那个文件，后台缩着读、裁、模糊，缓存一张；不截屏、不要权限。
+- 背景的壁纸（`LaunchpadWallpaper`）只读 `NSWorkspace.desktopImageURL` 那个文件，后台缩着读、裁、模糊，缓存一套（全糊的一张 + 开 / 收半路垫底的轻糊一张，`Blurred`）；不截屏、不要权限。
 - 第一次自动导入、设置里重新导入时，岛上先挂「正在按原来的启动台排列…」（`.progress`），排好换成结果（第一次自动导入先看旧库的文件在不在：系统里根本没有就直接按默认排法、不挂进行中也不出结果提示，第四轮体检 U13⑦）；导入期间用户动过布局就不覆盖、换成「已保留你刚才的排列」。打开到第一帧、翻页每帧的时间要量（R11），写进 PLAN。
 
 ## 3. 窗口
@@ -74,6 +74,9 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
   **不装全局按键监听**。两指滑 / 滚轮从面板的 `sendEvent` 进（`.scrollWheel`），别处不许装事件监听。
   按 ⌥ 进抖动只认「⌥ 从没按着到按着、而且只按着 ⌥」（`LaunchpadModel.optionChange`，第四轮体检 E24⑥）：打开那一刻按着的修饰键记在模型的 `modifiers` 里（用带 ⌥ 的快捷键打开的），面板成为 key 时再对一次（打开到当 key 之间松开的收不到 flagsChanged），松开它们不算按下 ⌥；⌘⌥ 这类组合不进。
 - 点空白处收起：由界面的背景层收（面板盖满整块屏）；文件夹开着时点空白只收文件夹。
+- 失去 key 就收起（F23，`LaunchpadPanelShouldClose`：新的 key 窗口是自己的 sheet / 子窗口不收）。**例外**（2026-12-08 面板焦点，
+  PLAN §10「面板焦点」）：打开启动台之前点开的慢 App 启动完自己跳上来抢走的那一下不收，前台还给原 App、把键盘拿回来——判据和做法在
+  `Shell/LaunchSteal.swift`，一次打开一份（`open` 建、`close` 放），丢 key 后 50 ms 才判，所以别的失焦也晚 50 ms 收。
 - 搜索框的焦点按面板自己的 `firstResponder` 拿放（`LaunchpadPanel.setSearchFocus`，model 的 `onSearchFocus` 接，模型里一律走 `setSearchFocus`）：
   开文件夹、进抖动时放掉，关掉 / 退出时还回去（G9：原来只放不还，之后打字只会响一声）。不用 `NSApp.keyWindow`。
 - 点在搜索框上：面板 `sendEvent` 收到 `.leftMouseDown` 时按点 hitTest，落在搜索框（`initialFirstResponder`，**只认 NSTextField**：界面刚挂上时那里先是

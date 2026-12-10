@@ -68,10 +68,14 @@ enum Style {
 
   static var isDoubleClick: Bool { clickCount >= 2 }
 
-  /// 七条命名曲线（SwiftUI `Spring(duration:bounce:)` 与 `CASpringAnimation(perceptualDuration:bounce:)` 参数一致）
+  /// 九条命名曲线（SwiftUI `Spring(duration:bounce:)` 与 `CASpringAnimation(perceptualDuration:bounce:)` 参数一致；
+  /// bounce = 1 − 阻尼比）
   enum Motion {
-    /// 按键连发、结果刷新、拖动、放大镜跟随、粘贴时收起面板：不做动画
+    /// 按键连发、结果刷新、放大镜跟随、粘贴时收起面板：不做动画
     case instant
+    /// 拖动中跟着手走（2026-12-09 设置焕新 B4，第 8 条）：SwiftUI 的 interactiveSpring，几乎是瞬时的；
+    /// 用它而不是不带动画，松手时接上的那条弹簧才拿得到拖动的速度（不带动画的话从静止起步、顿一下）
+    case track
     /// 键盘驱动的选中高亮、范围胶囊、键帽依次出现
     case snap
     /// 指针驱动的位移：截图悬停洞、工具滑块、语言胶囊互换
@@ -84,24 +88,42 @@ enum Style {
     case island
     /// 刘海岛缩回
     case retract
+    /// 拿得起来的物件（纸、卡片、照片）绕一个支点摆（2026-12-09 手感 R0，mac-whisker §4）：周期 0.5 s、阻尼比 0.45，
+    /// 冲过头再回来两三下；只在用户动它或它刚落位时摆，不循环。便签墙拖着的那张用它；晾衣绳的摆另有自己的参数
+    case swing
 
     /// (duration, bounce)；instant 为 nil
     var parameters: (duration: Double, bounce: Double)? {
       switch self {
       case .instant: nil
+      // interactiveSpring 的默认值（response 0.15、阻尼 0.86 ≈ bounce 0.14）
+      case .track: (0.15, 0.14)
       case .snap: (0.16, 0.15)
+      // 2026-12-09 设置焕新 B2 改成 0、12-10 改回 0.10（用户：截图框选从一扇窗口挪到另一扇没 0.10.6 丝滑）：超调只有 0.15% 看不出来，
+      // 差在收尾——0 是临界阻尼，200 ms 时还差 4.6%、拖着一条长尾巴；0.10 同一刻只差 1.6%，250 ms 就到了
       case .glide: (0.26, 0.10)
       case .settle: (0.24, 0)
       case .pop: (0.32, 0.25)
       case .island: (0.42, 0.22)
       case .retract: (0.34, 0)
+      case .swing: (0.5, 0.55)
       }
     }
 
-    /// 减弱动态效果时：snap / glide 变成不做动画，其余变成 0.2 s easeInOut（调用方只改透明度）
+    /// 减弱动态效果时：track / snap / glide / swing 变成不做动画，其余变成 0.2 s easeInOut（调用方只改透明度）
     func animation(reduced: Bool = Style.reduceMotion) -> Animation? {
-      guard let (duration, bounce) = parameters else { return nil }
-      if reduced { return self == .snap || self == .glide ? nil : .easeInOut(duration: 0.2) }
+      guard parameters != nil else { return nil }
+      if reduced { return Self.still.contains(self) ? nil : Style.Curve.reduced }
+      return curve
+    }
+
+    /// 减弱动态效果时不做动画的几条
+    private static let still: [Motion] = [.track, .snap, .glide, .swing]
+
+    /// 不看减弱动态效果的那条弹簧（调用方自己判断减弱动态效果、或者要非可选的 Animation 时用）；instant 给 settle
+    var curve: Animation {
+      if self == .track { return .interactiveSpring() }
+      let (duration, bounce) = parameters ?? (0.24, 0)
       return .spring(duration: duration, bounce: bounce)
     }
 
@@ -113,7 +135,7 @@ enum Style {
       guard let (duration, standard) = parameters else { return nil }
       let bounce = override ?? standard
       if reduced {
-        guard self != .snap, self != .glide else { return nil }
+        guard !Self.still.contains(self) else { return nil }
         let basic = CABasicAnimation(keyPath: keyPath)
         basic.duration = 0.2
         basic.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -126,9 +148,228 @@ enum Style {
     }
   }
 
+  /// 弹簧在 t 秒时的进度和速度（进度从 0 走到 1；速度是进度 / 秒）：CASpringAnimation 的质量、刚度、阻尼、初速度
+  /// （初速度也按进度算，朝终点为正）。纯函数，换目标时拿它接速度（CALayer.addSpring），StyleTests 锁住
+  nonisolated static func spring(
+    at t: Double, mass: Double, stiffness: Double, damping: Double, initialVelocity v0: Double
+  ) -> (progress: Double, velocity: Double) {
+    // 离终点的位移 x = 进度 − 1：x(0) = −1，x'(0) = v0
+    let omega = (stiffness / mass).squareRoot()
+    let zeta = damping / (2 * (stiffness * mass).squareRoot())
+    let a = -1.0
+    if abs(zeta - 1) < 1e-6 {
+      let b = v0 + omega * a
+      let decay = exp(-omega * t)
+      return (1 + (a + b * t) * decay, decay * (b - omega * (a + b * t)))
+    }
+    if zeta < 1 {
+      let wd = omega * (1 - zeta * zeta).squareRoot()
+      let b = (v0 + zeta * omega * a) / wd
+      let decay = exp(-zeta * omega * t)
+      let (c, s) = (cos(wd * t), sin(wd * t))
+      let x = decay * (a * c + b * s)
+      let v = decay * ((b * wd - zeta * omega * a) * c - (a * wd + zeta * omega * b) * s)
+      return (1 + x, v)
+    }
+    let root = (zeta * zeta - 1).squareRoot()
+    let r1 = -omega * (zeta - root)
+    let r2 = -omega * (zeta + root)
+    let c2 = (v0 - r1 * a) / (r2 - r1)
+    let c1 = a - c2
+    let x = c1 * exp(r1 * t) + c2 * exp(r2 * t)
+    return (1 + x, r1 * c1 * exp(r1 * t) + r2 * c2 * exp(r2 * t))
+  }
+
+  /// 数、点、尺寸、矩形拆成分量（接速度用）；路径、变换这类拿不到速度，nil
+  nonisolated static func components(_ value: Any?) -> [Double]? {
+    if let number = value as? NSNumber { return [number.doubleValue] }
+    guard let value = value as? NSValue else { return nil }
+    switch String(cString: value.objCType) {
+    case let type where type.hasPrefix("{CGPoint"):
+      let point = value.pointValue
+      return [point.x, point.y]
+    case let type where type.hasPrefix("{CGSize"):
+      let size = value.sizeValue
+      return [size.width, size.height]
+    case let type where type.hasPrefix("{CGRect"):
+      let rect = value.rectValue
+      return [rect.minX, rect.minY, rect.width, rect.height]
+    default: return nil
+    }
+  }
+
+  /// Core Animation / NSAnimationContext 写的时长（秒）：和 Curve 一样起名字，调用处不写数字（2026-12-09 设置焕新 B4；
+  /// StyleTests.curvesHaveNames 一起扫）。数值都是原来调好的；ambient 循环写的是一程（autoreverses 的来回是它的两倍）
+  enum Beat {
+    /// 减弱动态效果的退路：0.2 s，只改透明度（同 Curve.reduced）
+    static let reduced = 0.2
+    /// 悬停底色淡变（标注工具栏按钮；同 Curve.hover）
+    static let hover = 0.10
+    /// 小东西收起、按下缩放（工具高亮缩回、按钮按下、遮罩换色）
+    static let quick = 0.12
+    /// 截图框选：遮罩淡进来
+    static let shadeIn = 0.15
+    /// 图上整块换掉时的交叉淡变（截图翻译盖回译文、看原文；同 Curve.crossfade）
+    static let crossfade = 0.18
+    /// 钉图关掉：缩一点、淡掉
+    static let pinClose = 0.16
+    /// 便签里勾上任务方框：对勾画出来（手感 G3）
+    static let checkDraw = 0.2
+    /// 屏幕边那叠接住飞来的纸条：药丸鼓一下（手感 F3）
+    static let pillSwell = 0.4
+    /// 晾衣绳收走：和滑回去的位移同时跑（淡得太快就看不见它滑上去了）
+    static let lineFadeOut = 0.18
+    /// 截图卡片淡进来（不从别处飞来时）
+    static let cardFadeIn = 0.2
+    /// 截图卡片向右滑出屏幕（同 Curve.flyExit）
+    static let slideOut = 0.28
+    /// ⌘Y 放大预览缩回去
+    static let unzoom = 0.24
+    /// 长截图预览条往上 / 下推
+    static let stripSlide = 0.2
+    /// 长截图接缝处闪一下
+    static let seamFlash = 0.4
+    /// 长截图跟丢了：状态那一行左右晃
+    static let shake = 0.35
+    /// 刘海岛背后的渐进模糊长出来 / 收回去
+    static let blurIn = 0.3
+    static let blurOut = 0.08
+    /// 启动台抖动的一程（同 Curve.jiggle）
+    static let jiggle = 0.13
+    /// ambient：录制红点、菜单栏图标的呼吸一程（来回 1.2 s）
+    static let breathe = 0.6
+    /// ambient：长截图边框阴影慢呼吸一程（来回 2.4 s）
+    static let slowBreathe = 1.2
+    /// ambient：长截图边框行军蚁走一节
+    static let march = 0.5
+    /// ambient：标注工具条当前工具的脉冲一程
+    static let pulse = 0.7
+    /// ambient：截图框选的扫光一趟
+    static let sweep = 1.1
+    /// ambient：翻译卡片的彗星边框一圈、扫光一趟、末尾光标闪一程
+    static let comet = 2.4
+    static let shimmer = 1.3
+    static let caret = 0.55
+  }
+
   /// 淡入 0.12 s easeOut / 淡出 0.10 s easeIn（面板进出、岛的内容）
   static let fadeIn: Double = 0.12
   static let fadeOut: Double = 0.10
+
+  /// 七条命名曲线（Motion）之外有名字的几条（2026-12-09 设置焕新 B2）。调用处不直接写时长、弹簧参数：要么用 Motion 的七条，
+  /// 要么用这里的名字，StyleTests.curvesHaveNames 扫源码锁住。数值都是原来调好的——刘海岛、截图飞行卡片、启动台是照逐帧
+  /// 实录定的，别为了「整齐」改；改之前先看那一族的规则
+  enum Curve {
+    // 通用
+    /// 0.12 s 淡入：东西出现、悬停高亮出现、键帽依次出现（配 .delay 错开）
+    static let fadeIn = Animation.easeOut(duration: Style.fadeIn)
+    /// 0.10 s：悬停底色、按下变暗
+    static let hover = Animation.easeOut(duration: Style.fadeOut)
+    /// 减弱动态效果时的退路：只改透明度、不位移不缩放
+    static let reduced = Animation.easeInOut(duration: 0.2)
+    /// 滚轮、翻页带动的滚动
+    static let scroll = Animation.easeOut(duration: 0.15)
+    /// 跟着指针的小倾斜、拖滑块时的预览：短、不过冲
+    static let follow = Animation.smooth(duration: 0.18)
+    /// 剪贴板透镜换内容（≤ 0.18 s）
+    static let lens = Animation.easeOut(duration: 0.16)
+    /// 翻译卡片换状态（加载 → 结果）的交叉淡变
+    static let crossfade = Animation.easeInOut(duration: 0.18)
+    /// 彗星边框收起
+    static let glowOut = Animation.easeOut(duration: 0.35)
+    /// 设置里搜到的那一行，描边慢慢淡掉
+    static let highlightOut = Animation.easeOut(duration: 0.3)
+    /// 快捷键页按下哪个键、那一行闪一下之后淡掉（设置焕新 A7）
+    static let rowFlash = Animation.easeOut(duration: 1.2)
+    /// 换来源 App 的图标
+    static let iconSwap = Animation.smooth(duration: 0.25)
+    /// 实时字幕往上推
+    static let captions = Animation.smooth(duration: 0.2)
+    /// 表情面板换分类
+    static let tab = Animation.easeOut(duration: 0.2)
+    /// 状态屏底边「按住 Esc」提示露出来
+    static let peek = Animation.default
+    // 刘海岛（照 Alcove 的逐帧实录）
+    /// 展开成卡片 / 那一张：冲过头约 7% 再落回，只给岛的大面
+    static let islandBloom = Animation.spring(duration: 0.38, bounce: 0.39)
+    /// 宽度跟着内容变
+    static let islandResize = Animation.spring(duration: 0.32, bounce: 0.15)
+    /// 岛长开（提示那一行、耳朵、一瞥）和 ⌘Y 放大预览长出来：island 的时长、回弹降到 0.12（2026-12-09 设置焕新 B3：
+    /// 悬停、快捷键叫出来的没有手势的动量，回弹大了显得晃；飞行卡片落地照旧 0.22，大面照旧 islandBloom）
+    static let islandGrow = Animation.spring(duration: 0.42, bounce: 0.12)
+    /// 探头猫（Settings/Illustration.swift）：头从框沿后面冒上来 / 点一下缩回去再弹起（出现，带一点回弹）、爪子搭上框沿、
+    /// 头慢半拍偏向指针（比瞳孔的跟手慢：眼睛先到、头后到）
+    static let catRise = Animation.spring(duration: 0.5, bounce: 0.22)
+    static let catGrip = Animation.spring(duration: 0.3, bounce: 0.18)
+    static let catLook = Animation.spring(duration: 0.6, bounce: 0)
+    /// 面板跟着内容变高 / 变矮（启动器、剪贴板的结果条数变了）：原来 0.18 / 0.14 s 的贝塞尔，换成同样时长、不回弹的弹簧
+    static let panelTaller = Animation.spring(duration: 0.18, bounce: 0)
+    static let panelShorter = Animation.spring(duration: 0.14, bounce: 0)
+    /// 捏一下（点刘海的按下）、换面时内容先淡出：0.12 s easeIn
+    static let islandQuick = Animation.easeIn(duration: 0.12)
+    /// 音量 / 亮度的提示长开
+    static let islandLevel = Animation.smooth(duration: 0.4)
+    /// 落座（换面之后坐回刘海）
+    static let islandSeat = Animation.smooth(duration: 0.42)
+    /// 内容化开（配 .delay(0.08)）
+    static let islandMelt = Animation.smooth(duration: 0.3)
+    /// 内容浮现（配 .delay(0.06)）
+    static let islandEmerge = Animation.smooth(duration: 0.28)
+    /// 内容离开
+    static let islandLeave = Animation.easeIn(duration: 0.18)
+    /// 点按的回弹（关键帧里的那一段）
+    static let islandTap = Spring.snappy
+    /// 播放 / 暂停换样子
+    static let playState = Animation.easeInOut(duration: 0.2)
+    /// 进度条往前走一小段
+    static let progress = Animation.linear(duration: 0.2)
+    /// 每秒一格的播放进度
+    static let tick = Animation.linear(duration: 1)
+    /// 电平条
+    static let meter = Animation.linear(duration: 0.08)
+    /// 封面翻过去 / 翻回来
+    static let flipOut = Animation.easeIn(duration: 0.14)
+    static let flipIn = Animation.spring(duration: 0.32, bounce: 0.3)
+    // 截图飞行卡片（招牌时刻 S1）
+    static let flyFrame = Animation.spring(duration: 0.45, bounce: 0)
+    static let flyShrink = Animation.easeOut(duration: 0.18)
+    static let flyRise = Animation.spring(duration: 0.50, bounce: 0.10)
+    static let flySlide = Animation.spring(duration: 0.42, bounce: 0.10)
+    static let flyExit = Animation.easeIn(duration: 0.28)
+    // 快速记一条存好后纸条飞进屏幕边那叠（手感 F3）：位移、缩小照截图飞行卡片（flyFrame / flyRise / flySlide）
+    /// 字、纸条顶上的色带、阴影淡掉
+    static let noteFlyFade = Animation.easeIn(duration: 0.2)
+    /// 纸面换成那叠里的色条
+    static let noteFlyPaper = Animation.easeIn(duration: 0.4)
+    // 启动台
+    /// 文件夹展开：纸从方块长到屏幕中间，不回弹
+    static let folderGrow = Animation.spring(duration: 0.3, bounce: 0)
+    /// 拖动时别的图标让位
+    static let reflow = Animation.spring(duration: 0.45, bounce: 0)
+    /// 文件夹关上时内容一开始就掉
+    static let folderFade = Animation.easeOut(duration: 0.07)
+    /// 抖动的一下（SwiftUI 那条退路；平时走图层）
+    static let jiggle = Animation.easeInOut(duration: 0.13)
+    // 设置里的悬停演示
+    /// 挤压弹开演完收回
+    static let squeezeBack = Animation.easeIn(duration: 0.15)
+    /// 没开挤压弹开时的普通出现
+    static let squeezeOff = Animation.easeOut(duration: 0.2)
+    /// 触控板手势的演示：点下去那一圈往外散开
+    static let tapRipple = Animation.easeOut(duration: 0.5)
+    /// 触控板手势的演示：长按的环走满，和识别一样长
+    static let holdRing = Animation.linear(duration: FingerGesture.holdDuration)
+    /// 触控板手势的演示：手指顺着边滑过去（5 步 × 0.28 s，同 TrackpadGesturesDemo.stepMilliseconds，刻度跟着亮）
+    static let edgeSlide = Animation.linear(duration: 1.4)
+    /// 启动台的演示：手指捏拢、启动台跟着浮出来（同一条，两边对得上）
+    static let pinchFollow = Animation.easeInOut(duration: 0.7)
+    /// 几块演示里指针（和带它的那根手指）挪到屏幕角、屏幕边上
+    static let pointerTravel = Animation.easeInOut(duration: 0.8)
+    /// 平滑滚动的演示：拨一格滑出去、先快后慢，3τ 滑完九成五（τ 同 ScrollSmoothing.Settings.tau）
+    static func wheelGlide(tau: Double) -> Animation { .easeOut(duration: tau * 3) }
+    /// App 快捷键的演示：按住的键外面那一圈走满「按住多久」
+    static func keyHold(seconds: Double) -> Animation { .linear(duration: seconds) }
+  }
   /// 复制后图标换成对勾、停这么久再换回（Whisker §4 符号动效）：翻译卡片、透镜 / ⌘Y 色值、翻译历史行尾共用。
   /// 剪贴板底栏的文字提示（showToast）不是符号动效，不走它
   static let copiedHold: Duration = .seconds(1.2)
@@ -490,27 +731,19 @@ struct KindTile: View {
   let symbol: String
   let color: Color
   var size: CGFloat = 24
-  /// 单色（主界面「图标：单色」，issue #60 拍板 A5）：中性灰底、符号用正文色，不带家族色
-  var mono = false
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Style.Radius.tile(size), style: .continuous)
     glyph
-      .foregroundStyle(mono ? Color.primary.opacity(0.8) : Style.Family.onTile(color))
+      .foregroundStyle(Style.Family.onTile(color))
       .frame(width: size, height: size)
       .background {
-        if mono {
-          shape.fill(Color.primary.opacity(0.08))
-        } else {
-          shape.fill(
-            LinearGradient(
-              colors: [color.opacity(0.95), color.mix(with: .black, by: 0.18)], startPoint: .top,
-              endPoint: .bottom))
-        }
+        shape.fill(
+          LinearGradient(
+            colors: [color.opacity(0.95), color.mix(with: .black, by: 0.18)], startPoint: .top,
+            endPoint: .bottom))
       }
-      .overlay(
-        shape.strokeBorder(
-          mono ? Color.primary.opacity(0.06) : .white.opacity(0.18), lineWidth: 0.5))
+      .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
   }
 
   /// 自画的 kitty.* 用配好字号的 NSImage 画：设置侧栏的 List 里按名字取的资源符号（Image("kitty.…")）什么都不画
@@ -943,5 +1176,65 @@ extension View {
         )
         .contentShape(shape)
     }
+  }
+}
+
+extension CALayer {
+  /// 加一条从 from 走到 to 的弹簧（2026-12-09 设置焕新 B4）：同一个 key 上还有一条弹簧在走（中途换目标）时，新的这条
+  /// 接上它此刻的速度——投到新的这一段上，不再从静止起步、顿一下。旧的不是弹簧、值不是数 / 点 / 尺寸 / 矩形时照旧从静止起步。
+  /// from、to 都写明（下一次换目标要靠它们算这一条的速度）；不是弹簧的动画原样加上
+  func addSpring(_ animation: CABasicAnimation, forKey key: String, from: Any, to: Any) {
+    animation.fromValue = from
+    animation.toValue = to
+    if let spring = animation as? CASpringAnimation,
+      let old = self.animation(forKey: key) as? CASpringAnimation, old.beginTime > 0,
+      let oldFrom = Style.components(old.fromValue), let oldTo = Style.components(old.toValue),
+      let newFrom = Style.components(from), let newTo = Style.components(to),
+      oldFrom.count == newFrom.count, oldTo.count == newTo.count, oldFrom.count == newTo.count
+    {
+      let elapsed = convertTime(CACurrentMediaTime(), from: nil) - old.beginTime
+      let rate = Style.spring(
+        at: max(0, elapsed), mass: old.mass, stiffness: old.stiffness, damping: old.damping,
+        initialVelocity: old.initialVelocity
+      ).velocity
+      let speed = zip(oldFrom, oldTo).map { rate * ($1 - $0) }
+      let span = zip(newFrom, newTo).map { $1 - $0 }
+      let length = span.reduce(0) { $0 + $1 * $1 }
+      if length > 1e-6 {
+        spring.initialVelocity = zip(speed, span).reduce(0) { $0 + $1.0 * $1.1 } / length
+        spring.duration = spring.settlingDuration
+      }
+    }
+    add(animation, forKey: key)
+  }
+}
+
+extension NSWindow {
+  /// 窗口帧走 SwiftUI 的弹簧（2026-12-09 设置焕新 B4：macOS 15 起 NSAnimationContext.animate 收 SwiftUI 的动画，
+  /// 窗口帧也认，实测真弹簧、中途换目标接着速度；原来窗口帧只能拿贝塞尔近似）。animation 为 nil（不动画、减弱动态
+  /// 效果）时走零时长的 animator：直接 setFrame 盖不掉正在跑的帧动画，零时长的 animator 盖得掉（同样实测过）。
+  /// completion 只放晚到也无妨的事（刷新阴影）：弹簧的完成回调要等完全停稳，0.42 s 的弹簧实测 1.1 s 才到
+  func animateFrame(
+    _ frame: NSRect, with animation: Animation?, completion: (@MainActor () -> Void)? = nil
+  ) {
+    if let animation {
+      NSAnimationContext.animate(animation) {
+        animator().setFrame(frame, display: true)
+      } completion: {
+        completion?()
+      }
+    } else {
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0
+        animator().setFrame(frame, display: true)
+      } completionHandler: {
+        MainActor.assumeIsolated { completion?() }
+      }
+    }
+  }
+
+  /// 同上，只挪位置
+  func animateOrigin(_ origin: NSPoint, with animation: Animation?) {
+    animateFrame(NSRect(origin: origin, size: frame.size), with: animation)
   }
 }

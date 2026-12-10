@@ -100,6 +100,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
   /// 开着哪些功能（Feature：关着的功能的动作和它那一节的菜单栏项都不列；放在这里，缓存才会跟着开关变）
   struct ActionState: Equatable {
     var recordingPaused = false
+    /// 「忽略下一次复制」等着（第七轮体检 U6）
+    var skipsNextCopy = false
     var copyToTranslate = false
     var pinsHidden: Bool?
     var checksUpdates = false
@@ -123,9 +125,10 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
         || (action == .menuBarTidy && menuBarExpanded)
     }
 
-    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列（快捷键页、速查表照常列：那里是设键的地方）
+    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列；搜索文件（issue #86）一直不列——它就是
+    /// 「启动器 + 一个空格」，启动器里打「文件」、空格同样（快捷键页、速查表照常列：那里是设键的地方）
     func lists(_ action: HotKeyAction) -> Bool {
-      action != .recordPause || recording != nil
+      action != .fileSearch && (action != .recordPause || recording != nil)
     }
   }
 
@@ -167,6 +170,7 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     let subtitle =
       switch (extra, extra.isOn(state)) {
       case (.pauseClipboard, let on?): on ? String(localized: "已暂停") : String(localized: "正在记录")
+      case (.skipNextCopy, let on?): on ? String(localized: "等着下一次复制") : "Kitty Tools"
       case (_, let on?): on ? String(localized: "已开启") : String(localized: "已关闭")
       default: "Kitty Tools"
       }

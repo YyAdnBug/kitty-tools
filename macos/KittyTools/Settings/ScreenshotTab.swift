@@ -1,5 +1,6 @@
 // 设置 › 截图（2026-11-18 设置改版 S4）：外面是常用的——⌘S 快速保存的位置（访达里的名字，选过的能恢复默认，体检 A28；录屏、
-// 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪、
+// 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪（第一组、
+// 页头预览底下，2026-12-10）、
 // 快门声（可试听）；「截图历史 ›」推进子页（开关、保留多久、最多占用、打开历史、现在清空；改短保留期 / 改小占用会删掉东西时
 // 先问，第四轮体检 E24，改了当场清一次）；按键两行（N11：速查表、「截图里的快捷键…」跳快捷键页）。
 // 「高级…」：存成 JPG、Retina 屏按 1 倍大小存（产品体检 C6，存出去的文件）、带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
@@ -58,11 +59,18 @@ struct ScreenshotTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .screenshot)
+        // 实时预览钉在页头下面、表单在它下面滚（2026-12-09 设置焕新 A2；刘海岛页早就这样）：平时画照现在的设置截完是什么样，
+        // 停在有演示的行上演那一段；功能关着时退灰
+        PreviewStage(still: .placement).pinned().gatedPreview(by: .screenshot)
         form
       }
+      // 舞台和表单都要拿到它：只挂在表单上时钉在外面的舞台不知道停在哪一行，从来不演（2026-12-09 手测反馈）
+      .environment(previewFocus)
       .navigationTitle(SettingsPage.screenshot.title)
       .navigationDestination(for: String.self) { route in
-        if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
+        Group {
+          if SettingsSubpage(route: route) == .screenshotHistory { historyPage }
+        }.pushesIn()
       }
       .advancedSheet(.screenshot, inline: drawsAdvanced) {
         advanced
@@ -90,14 +98,43 @@ struct ScreenshotTab: View {
     }
   }
 
-  /// 外面：快速保存到、截图拷贝为、截完图放哪、快门声、截图历史 ›、按键两行、高级…
+  /// 外面：截完图放哪（和快捷键一组）、快速保存到、截图拷贝为、快门声、截图历史 ›、按键两行、高级…
   private var form: some View {
     // 关着时（Feature）变灰；存到哪个文件夹录制也在用，照常能改
     Form {
       Section {
-        FeatureToggle(feature: .screenshot, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .screenshot).gated(by: .screenshot)
+        // 页头预览画的就是截完放哪：放在它底下，换的时候看得见（2026-12-10 手测反馈：原来在第四组，默认大小的窗口里要滚下去）
+        Group {
+          ThumbnailRow(
+            title: "截完图放哪", caption: Self.placementSubtitle(placement),
+            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
+            options: Prefs.ShotPlacement.allCases, name: \.title,
+            selection: Binding(
+              get: { Prefs.ShotPlacement(rawValue: placement) ?? .corner },
+              set: { placement = $0.rawValue })
+          ) {
+            ShotPlacementThumbnail(placement: $0)
+          }
+          .previews(.placement)
+          .settingsAnchor(.screenshotPlacement)
+          // 晾衣绳挂的是截图历史里的那几条：历史关着时说一声，旁边一个文字按钮推进去打开（设置改版起历史在子页里）
+          if placement == Prefs.ShotPlacement.clothesline.rawValue, !keepsHistory {
+            HStack(spacing: 8) {
+              Text("晾衣绳挂的是截图历史，先打开截图历史")
+                .font(.system(size: 11))
+                .foregroundStyle(Color(nsColor: .systemOrange))
+              Spacer(minLength: 0)
+              Button("去打开") { navigation.open(.screenshotHistory) }
+                .buttonStyle(.plain)
+                .foregroundStyle(Style.brandInk)
+                .pointerStyle(.link)
+                .font(.system(size: 11))
+            }
+          }
+        }
+        .gated(by: .screenshot)
       }
       Section {
         SaveDirectoryRow(
@@ -124,7 +161,7 @@ struct ScreenshotTab: View {
           .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
           .settingsAnchor(.screenshotCopyAs)
           SettingRow(
-            title: "截图圆角", subtitle: "框选的框和截出来的图都是这个圆角",
+            title: "截图圆角", subtitle: Self.cornerSubtitle(windowShadow: windowShadow),
             info:
               "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。",
             isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
@@ -138,41 +175,14 @@ struct ScreenshotTab: View {
               Text(cornerRadius > 0 ? "\(Int(cornerRadius)) 点" : "直角")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 40, alignment: .trailing)
+                .lineLimit(1)
+                // 英文「Square」40 宽放不下、折成两行（2026-12-10）；48 放得下「Square」「24 pt」「24 点」
+                .frame(width: 48, alignment: .trailing)
             }
           }
           // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
           .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
           .settingsAnchor(.screenshotCorners)
-        }
-        Section {
-          PreviewStage(still: .placement)
-          SettingRow(
-            title: "截完图放哪", subtitle: Self.placementSubtitle(placement),
-            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。"
-          ) {
-            Picker("截完图放哪", selection: $placement) {
-              ForEach(Prefs.ShotPlacement.allCases, id: \.rawValue) { choice in
-                Text(choice.title).tag(choice.rawValue)
-              }
-            }
-          }
-          .previews(.placement)
-          .settingsAnchor(.screenshotPlacement)
-          // 晾衣绳挂的是截图历史里的那几条：历史关着时说一声，旁边一个文字按钮推进去打开（设置改版起历史在子页里）
-          if placement == Prefs.ShotPlacement.clothesline.rawValue, !keepsHistory {
-            HStack(spacing: 8) {
-              Text("晾衣绳挂的是截图历史，先打开截图历史")
-                .font(.system(size: 11))
-                .foregroundStyle(Color(nsColor: .systemOrange))
-              Spacer(minLength: 0)
-              Button("去打开") { navigation.open(.screenshotHistory) }
-                .buttonStyle(.plain)
-                .foregroundStyle(Style.brandInk)
-                .pointerStyle(.link)
-                .font(.system(size: 11))
-            }
-          }
         }
         Section {
           SettingRow(
@@ -194,7 +204,7 @@ struct ScreenshotTab: View {
       // 截图历史管的是已有的数据（保留多久、清空）：功能关着也能改（同剪贴板的保留天数）
       Section {
         SettingsPushRow(
-          title: SettingsSubpage.screenshotHistory.title,
+          subpage: .screenshotHistory,
           isNew: SettingsItem.subpageIsNew(.screenshotHistory, fresh: navigation.fresh),
           value: Self.historyValue(
             keeps: keepsHistory, days: historyDays, megabytes: historyMegabytes)
@@ -230,7 +240,13 @@ struct ScreenshotTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .environment(previewFocus)
+  }
+
+  /// 「截图圆角」的副标题：开着「窗口截图带阴影」时单击整扇窗口截的是窗口原形、框也照它画，点明这一点（2026-12-10 用户
+  /// 以为设置不生效：悬停窗口的框一直是窗口自己的圆角）。同 placementSubtitle 别写成三元式
+  static func cornerSubtitle(windowShadow: Bool) -> LocalizedStringResource {
+    if windowShadow { return "拖出来的框和截图用它，整扇窗口按自己的" }
+    return "框选的框和截出来的图都是这个圆角"
   }
 
   /// 「截完图放哪」的副标题：跟着选的那一项（别写成三元式：抽字会漏）
@@ -258,7 +274,7 @@ struct ScreenshotTab: View {
           title: "保留截图历史", subtitle: "能回头改标注、再钉一次",
           info: "截图、长截图、录屏录音都留在这里；打码会直接打进存下的图。历史只在这台 Mac 上，不跟着同步。"
         ) {
-          Toggle("保留截图历史", isOn: $keepsHistory)
+          Toggle("保留截图历史", isOn: $keepsHistory.revealsRows)
             .toggleStyle(.switch)
         }
         .settingsAnchor(.screenshotHistory)
@@ -304,7 +320,7 @@ struct ScreenshotTab: View {
         title: "存成 JPG", subtitle: "透明的地方铺白",
         info: "存储、拖出去、拷贝成文件、共享的都是 JPG；拷贝的图像照旧是 PNG。截图历史里留的原图不变。"
       ) {
-        Toggle("存成 JPG", isOn: $savesJPEG)
+        Toggle("存成 JPG", isOn: $savesJPEG.revealsRows)
           .toggleStyle(.switch)
       }
       .settingsAnchor(.screenshotJPEG)
@@ -365,25 +381,22 @@ struct ScreenshotTab: View {
           .toggleStyle(.switch)
       }
       .settingsAnchor(.screenshotHint)
-      SettingRow(
-        title: "框选时的放大镜", subtitle: "按 C 拷贝放大镜下的色值",
-        info: "不显示色值时 C 不取色，标注里的吸管照常能取。"
-      ) {
-        Picker("框选时的放大镜", selection: $loupe) {
-          ForEach(Prefs.Loupe.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
-        }
-      }
+      ThumbnailRow(
+        title: "框选时的放大镜", caption: Self.loupeCaption(Prefs.Loupe(rawValue: loupe) ?? .full),
+        info: "不显示色值时 C 不取色，标注里的吸管照常能取。",
+        options: Prefs.Loupe.allCases, name: \.title,
+        selection: Binding(
+          get: { Prefs.Loupe(rawValue: loupe) ?? .full }, set: { loupe = $0.rawValue })
+      ) { LoupeThumbnail(loupe: $0) }
       .settingsAnchor(.screenshotLoupe)
-      SettingRow(
+      ThumbnailRow(
         title: "工具栏位置",
-        info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。"
-      ) {
-        Picker("工具栏位置", selection: $toolbarAlign) {
-          Text("靠右").tag("right")
-          Text("居中").tag("center")
-        }
-        .pickerStyle(.segmented)
-      }
+        caption: toolbarAlign == "center" ? "在选区正下方" : "贴着选区右边，松手处就是 ✓",
+        info: "放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。",
+        options: ["right", "center"],
+        name: { $0 == "center" ? String(localized: "居中") : String(localized: "靠右") },
+        selection: $toolbarAlign
+      ) { ToolbarAlignThumbnail(align: $0) }
       .settingsAnchor(.screenshotToolbar)
       SettingRow(
         title: "框选时保持屏幕原色", subtitle: "不压暗、不染色，取色时打开",
@@ -657,5 +670,16 @@ private struct JoinLinesPreview: View {
       .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: joins)
       .accessibilityLabel("效果示例")
       .accessibilityValue(text)
+  }
+}
+
+/// 放大镜那一行随选项换的那句（2026-12-09 设置焕新 A5）
+extension ScreenshotTab {
+  static func loupeCaption(_ loupe: Prefs.Loupe) -> LocalizedStringResource {
+    switch loupe {
+    case .full: return "按 C 拷贝放大镜下的色值"
+    case .loupe: return "只放大，不显示色值"
+    case .off: return "框选时只有十字"
+    }
   }
 }

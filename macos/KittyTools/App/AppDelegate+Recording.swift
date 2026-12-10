@@ -300,13 +300,15 @@ extension AppDelegate {
     // 录制的也进同一个历史（拍板 B1）：只记文件路径和一张封面，不复制那个文件。
     // 挂到晾衣绳上要它的编号：记完再挂（R4：原来异步赋值、不飞的那条路同步就挂，编号一定是空的，绳子空着下来又收回）
     let source = frontmostAppName()
+    // 编号先定好：飞到晾衣绳上那一刻历史可能还没记好，绳子先拿它挂上占位图（2026-12-09）
+    let id = UUID()
     let remembered = Task {
       await shotHistory.record(
-        file: file, poster: result.poster, kind: audio ? .audio : .video, source: source)
+        file: file, poster: result.poster, kind: audio ? .audio : .video, source: source, id: id)
     }
     let size = audio ? AudioRecorder.posterSize : nil
     let pixels = result.poster.map { CGSize(width: $0.width, height: $0.height) } ?? size ?? .zero
-    let landing = shotLanding(pixels: pixels, frame: result.region)
+    let landing = shotLanding(pixels: pixels, frame: result.region, id: id)
     let slot = landing.slot
     let peg = pegger(remembered, on: landing.screen)
     let flies = result.poster != nil && !Style.reduceMotion
@@ -328,13 +330,20 @@ extension AppDelegate {
       }
       return false
     }
+    let toss =
+      landing.placement == .clothesline
+      ? landing.screen.map {
+        clothesline.expect(id, pixels: pixels, kind: audio ? .audio : .video, on: $0)
+      } : nil
     let flight = FlyCard.fly(
       poster, from: result.region, size: size, to: slot,
-      linger: keepsThumbnail ? linger : nil,
-      seconds: seconds, audio: audio)
+      linger: keepsThumbnail && toss == nil ? linger : nil,
+      seconds: seconds, audio: audio, toss: toss)
     flight.onShow = { [weak self] in self?.statusItem?.pop() }
     // 文件已经存好了：直接给角标（落地时弹出来）；结果由调用方说（带时长，或中断的岛）
     flight.land(.saved(file), announces: false)
+    // 挂到晾衣绳上：历史记好了就换成历史里那条（飞到之前记好的，落到那一刻直接挂这条）
+    if toss != nil { peg() }
     return true
   }
 }

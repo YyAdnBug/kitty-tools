@@ -2,8 +2,9 @@
 // （第 12 批：只列本机装了的，每家一行 16 pt App 图标 + 名字 + 书签开关，写读到了几条 / 没找到书签文件 / 需要完全磁盘访问权限
 // （体检 B39）；开着时下面缩进一行「也搜浏览历史」，默认关，体检 D8）、文件搜索的文件夹授权，四个推进行：「应用别名 ›」
 // 「网页搜索与快捷链接 ›」（WebSearchPage）「脚本命令 ›」（子页，里面是 ScriptsSection；「怎么写脚本」再推一层 ScriptGuidePage）
-// 「命令和别名 ›」（LauncherCommandsPage），按键行。「高级…」：呼出时切英文输入法、面板位置（屏幕上方 / 跟随鼠标 / 上次位置，
-// 同翻译浮窗）、面板大小、清空使用记录（管数据，功能关着也能点）。页头画在自己的 NavigationStack 里，推进时一起换掉。
+// 「命令和别名 ›」（LauncherCommandsPage），按键行。面板位置（屏幕上方 / 跟随鼠标 / 上次位置，同翻译浮窗）在第一组、页头预览的
+// 底下（2026-12-10 从「高级…」挪出来）。「高级…」：呼出时切英文输入法、面板大小、清空使用记录（管数据，功能关着也能点）。
+// 页头画在自己的 NavigationStack 里，推进时一起换掉。
 // 按键说明不写在这里（N11，进快捷键速查表）；启动器没有固定，失焦就收起（N8）。
 
 import SwiftUI
@@ -28,7 +29,11 @@ struct LauncherTab: View {
   @AppStorage(Prefs.launcherScripts) private var scriptsOn = true
   /// 推进的详情页在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
+  /// 「文件搜索」那一组的快捷键录制框（issue #86）；截图自检单独画这一页时没有
+  @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
   @State private var confirmsClear = false
+  /// 停在「面板位置」上时页头下面的预览演面板弹出来
+  @State private var previewFocus = PreviewFocus()
   /// 文件搜索的文件夹授权：nil = 还没问过，否则是被拒绝的文件夹（出现、设置窗成为 key 时刷新；
   /// 不写成初始值：初始值每次重建视图都会求值，要去读受保护目录）
   @State private var deniedFolders: [String]?
@@ -47,18 +52,23 @@ struct LauncherTab: View {
     NavigationStack(path: Bindable(navigation).path) {
       VStack(spacing: 0) {
         PageHeader(page: .launcher)
+        PreviewStage(still: .launcherPanel).pinned().gatedPreview(by: .launcher)
         form
       }
+      // 停在「面板位置」上时舞台演面板弹出来：舞台和表单都要拿到它
+      .environment(previewFocus)
       .navigationTitle(SettingsPage.launcher.title)
       .navigationDestination(for: String.self) { id in
-        switch id {
-        case SettingsSubpage.launcherScripts.route: scriptsPage
-        case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
-        case AppAliasesPage.route: AppAliasesPage()
-        case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
-        case WebSearchPage.route: WebSearchPage()
-        default: SearchEngineDetail(id: id)
-        }
+        Group {
+          switch id {
+          case SettingsSubpage.launcherScripts.route: scriptsPage
+          case LauncherCommandsPage.route: LauncherCommandsPage(library: scripts)
+          case AppAliasesPage.route: AppAliasesPage()
+          case ScriptGuidePage.route: ScriptGuidePage(library: scripts)
+          case WebSearchPage.route: WebSearchPage()
+          default: SearchEngineDetail(id: id)
+          }
+        }.pushesIn()
       }
       .advancedSheet(.launcher, inline: drawsAdvanced) { advanced }
     }
@@ -72,9 +82,16 @@ struct LauncherTab: View {
   private var form: some View {
     Form {
       Section {
-        FeatureToggle(feature: .launcher, inPage: true)
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .launcher).gated(by: .launcher)
+        // 放在页头预览的底下（2026-12-10 手测反馈：原来在「高级…」里，表单盖着预览，换了看不见）
+        PanelPositionRow(
+          title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
+          position: $panelPosition
+        )
+        .previews(.launcherPanel)
+        .gated(by: .launcher)
+        .settingsAnchor(.launcherPanelPosition)
       }
       Group {
         Section {
@@ -122,12 +139,18 @@ struct LauncherTab: View {
             }
           }
           .settingsAnchor(.launcherFileSearch)
+          // 按下直接搜文件（issue #86，默认不设）：用到的地方露一个，和快捷键页那一行是同一个
+          if let center {
+            // 行名同快捷键页那一行（HotKeyAction.fileSearch 的标题，目录里同一个 key）
+            HotKeyRow(target: .global(.fileSearch), center: center, label: "搜索文件")
+              .settingsAnchor(.launcherFileSearchKey)
+          }
         } header: {
           Text("文件搜索")
         }
         Section {
           SettingsPushRow(
-            title: "应用别名",
+            title: "应用别名", symbol: "app.badge", color: Style.Family.command,
             detail: aliasesDetail,
             isNew: WhatsNew.marks(section: "应用别名", of: .launcher, in: navigation.fresh)
           ) {
@@ -135,7 +158,7 @@ struct LauncherTab: View {
           }
           .settingsAnchor(.launcherAppAliases)
           SettingsPushRow(
-            title: "网页搜索与快捷链接",
+            title: "网页搜索与快捷链接", symbol: "magnifyingglass", color: Style.Family.search,
             detail: "\(WebSearchPage.summary(SearchEngineDetail.decode(enginesData)))"
           ) {
             navigation.path = [WebSearchPage.route]
@@ -145,7 +168,7 @@ struct LauncherTab: View {
             on: scriptsOn, scripts: scripts?.scripts.count ?? 0,
             problems: scripts?.problems.count ?? 0)
           SettingsPushRow(
-            title: SettingsSubpage.launcherScripts.title,
+            subpage: .launcherScripts,
             isNew: SettingsItem.subpageIsNew(.launcherScripts, fresh: navigation.fresh),
             value: scriptsState.text, valueIsProblem: scriptsState.isProblem
           ) {
@@ -186,7 +209,7 @@ struct LauncherTab: View {
     }
   }
 
-  /// 「高级…」表单：输入法、面板位置和大小、清空使用记录（管数据，功能关着也能点；确认框挂在表单里）
+  /// 「高级…」表单：输入法、面板大小、清空使用记录（管数据，功能关着也能点；确认框挂在表单里）
   @ViewBuilder private var advanced: some View {
     Section {
       SettingRow(title: "呼出时切到英文输入法", subtitle: "只在搜索框里，离开后恢复", info: "要搜中文时先关掉。") {
@@ -194,17 +217,6 @@ struct LauncherTab: View {
           .toggleStyle(.switch)
       }
       .settingsAnchor(.launcherRomanInput)
-      SettingRow(
-        title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"
-      ) {
-        Picker("面板位置", selection: $panelPosition) {
-          Text("屏幕上方").tag("top")
-          Text("跟随鼠标").tag("mouse")
-          Text("上次位置").tag("last")
-        }
-        .pickerStyle(.segmented)
-      }
-      .settingsAnchor(.launcherPanelPosition)
       PanelSizeRow(
         detail: "拖面板的边改大小", info: "拖左右两边改宽度，拖下边改最多显示几行。",
         widthKey: Prefs.launcherPanelWidth,

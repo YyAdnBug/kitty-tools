@@ -42,10 +42,8 @@ import SwiftUI
   var heldModifiers: Set<String> = []
   /// 系统的「移动与调整大小」点开了（拍板 C2）
   private(set) var expanded = false
-  /// 第几次弹出来：各栏依次浮现跟着它重来一遍（拍板 F1）
+  /// 第几次弹出来：各栏跟着它重建一遍（滚动位置、悬停都回到开头）
   private(set) var presentation = 0
-  /// 刚弹出来、还没搜索或点开过：只有这时新出来的栏依次浮现（清空搜索后栏数变回来，那几栏直接出现）
-  private(set) var entering = false
   private(set) var query = ""
   /// 选中的那一行（MenuShortcut.id）；没搜、也没按过 ↑↓ 时没有
   var selection: [Int]?
@@ -98,7 +96,6 @@ import SwiftUI
     expanded = false
     heldModifiers = []
     presentation += 1
-    entering = true
     layout = AppShortcutsLayout.make(
       groups: Self.lines(groups, folding: true),
       base: AppShortcutsLayout.baseWidth(for: reading.shortcuts), available: available)
@@ -124,7 +121,6 @@ import SwiftUI
 
   /// 打开时的样子就用打开时排好的；搜索、点开了「移动与调整大小」时照打开时的大小和栏数重排
   private func relayout() {
-    entering = false
     layout =
       folds
       ? opened
@@ -577,7 +573,7 @@ struct AppShortcutsView: View {
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // 每次弹出来各栏重建一遍、依次浮现（拍板 F1）；搜索、点开时同一批栏换内容，不重来
+            // 每次弹出来各栏重建一遍；搜索、点开时同一批栏换内容，不重来
             .id(model.presentation)
           }
           .scrollDisabled(!model.layout.scrolls)
@@ -663,34 +659,24 @@ struct AppShortcutsView: View {
 /// 一栏：组名、子菜单的小标题、一行行快捷键，从上往下
 private struct ColumnView: View {
   let lines: [AppShortcutsLayout.Line]
-  /// 第几栏：浮现时晚 index × 22 ms
+  /// 第几栏：第一栏左边不画线
   let index: Int
   /// 最高那一栏的高：栏左边那根线（第一栏没有）画这么长
   let height: CGFloat
   let model: AppShortcutsModel
-  @State private var shown = false
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  // 不做「各栏依次浮现」（2026-11-20 拍板 F1，2026-12-09 用户拍板去掉）：SwiftUI 逐帧重算整棵树，Claude 那样上百行时
+  // 弹出后 0.3 s 里主线程要花约 240 ms，正好挤着面板的淡入，机器忙时面板停在半透明（用户报的卡住）；整块跟着面板淡入、下落
   var body: some View {
     content
       .frame(maxWidth: .infinity, alignment: .leading)
       .overlay(alignment: .topLeading) {
-        // 栏间一根发丝线，在间距正中；挂在栏上，跟着栏一起浮现
+        // 栏间一根发丝线，在间距正中；挂在右边那一栏上
         if index > 0 {
           Hairline(vertical: true)
             .frame(height: height)
             .offset(x: -AppShortcutsLayout.gap / 2)
         }
-      }
-      .opacity(shown ? 1 : 0)
-      .offset(y: shown ? 0 : 5)
-      .onAppear {
-        // 弹出来那一下（同 S4「键帽依次浮现」：snap、每个晚一点，全部在 0.22 s 内）；减弱动态效果时直接出现
-        guard !shown else { return }
-        let animation =
-          reduceMotion || !model.entering
-          ? nil : Style.Motion.snap.animation()?.delay(Double(index) * 0.022)
-        withAnimation(animation) { shown = true }
       }
   }
 
@@ -804,7 +790,7 @@ private struct ShortcutRow: View {
         } else if hovered {
           shape.fill(Style.hoverFill)
         }
-        HoverTracker { inside in withAnimation(.easeOut(duration: 0.10)) { hovered = inside } }
+        HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
       }
       .padding(.horizontal, -6)
     }
@@ -815,7 +801,7 @@ private struct ShortcutRow: View {
       }
     }
     .opacity(lit ? 1 : Style.disabledOpacity)
-    .animation(.easeOut(duration: 0.12), value: lit)
+    .animation(Style.Curve.fadeIn, value: lit)
     .contentShape(.rect)
     .onTapGesture(perform: perform)
     .accessibilityElement(children: .combine)
@@ -862,12 +848,12 @@ private struct FoldedRow: View {
           RoundedRectangle(cornerRadius: Style.Radius.mini, style: .continuous).fill(
             Style.hoverFill)
         }
-        HoverTracker { inside in withAnimation(.easeOut(duration: 0.10)) { hovered = inside } }
+        HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
       }
       .padding(.horizontal, -6)
     }
     .opacity(lit ? 1 : Style.disabledOpacity)
-    .animation(.easeOut(duration: 0.12), value: lit)
+    .animation(Style.Curve.fadeIn, value: lit)
     .contentShape(.rect)
     .onTapGesture(perform: expand)
     .accessibilityElement(children: .ignore)

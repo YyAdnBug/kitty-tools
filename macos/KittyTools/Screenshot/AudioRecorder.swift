@@ -3,21 +3,23 @@
 // [系统声音][麦克风] ｜ [✕][●]、不录（不写「进行中」记录、不建文件、不问授权、没有停止项、不防睡眠、不装中断监听），点 ●
 // 或再触发一次才 start()（来源这一刻才读，控制条原地换成录制态）；设置 › 录制「按快捷键后立即开始录音」开着时 AppDelegate
 // 直接 start()，和以前一样。
-// AVAudioRecorder 录 m4a（AAC、48 kHz、单声道、128 kbps），输入设备跟随系统；在主线程直接用
-// （第 0 批实测：init + prepareToRecord 10 ms、record() 冷启动 41 ms）。不挂委托：录着时 20 Hz 的电平定时器顺带看它还在
-// 不在录（编码出错这类它会自己停），停了按失败收尾、保住已录的部分（ponytail，上限和升级路径见 tick()）。
+// 只录麦克风走 MicrophoneCapture（AVCaptureSession + AVCaptureAudioFileOutput 写 m4a：AAC、48 kHz、单声道、128 kbps；第七轮体检
+// N8 由 AVAudioRecorder 换过来，它只能录系统默认的输入）：用 设置 › 录制「麦克风」选的那个（录屏、录音共用），没选是系统默认的
+// 输入，选的不在了这次用默认的、岛上说一声（同录屏 X18）；开始写了（didStartRecording）才出 HUD、计时，没人叫停它却停了（编码
+// 出错、磁盘满、设备没了）按失败 / 麦克风断开收尾、保住已录的部分。录音 HUD 计时下面写这一次用的麦克风（「两者」是录屏管线开流
+// 时定下的那个）。
 // - 授权：开录前看麦克风授权，没问过就问（这里没有遮罩，直接问）；拒绝 / 受限不录，警告岛，之前就拒绝过的打开系统设置。
 // - 文件：先写 ScreenRecorder.workFile（和快速保存目录同卷、系统不清理），停止后挪进快速保存目录「录音 <开录时刻>.m4a」，
 //   挪不进留在原地、在访达里选中；「进行中」记在偏好里，闪退后下次启动由 ScreenRecorder.recover 接手（同录屏）。
-// - 暂停 / 继续：pause() / record() 续写同一个文件（第 0 批实测），计时不算暂停的时间；暂停时不防睡眠、系统睡眠不结束
+// - 暂停 / 继续：pauseRecording / resumeRecording 续写同一个文件，计时不算暂停的时间；暂停时不防睡眠、系统睡眠不结束
 //   （issue #48 拍板 Q2：暂停时什么都不录，回来接着录）。系统声音 / 两者交给 engine 分段（见下）。
-// - 电平：20 Hz updateMeters() + averagePower；Levels 留最近 3 s 给 HUD、整段的包络（桶数有上限）给波形 poster。开头 5 s
+// - 电平：20 Hz 读录制那条连接的 averagePowerLevel（MicrophoneCapture.power）；Levels 留最近 3 s 给 HUD、整段的包络（桶数有上限）给波形 poster。开头 5 s
 //   一直低于 −70 dB（数字静音在 −120，安静房间的底噪约 −41 到 −51，第 0 批实测）时 HUD 出「没听到声音」，有声音就收起。
 // - 中断（C6-a 录音的写法）：只录麦克风，锁屏、显示器睡眠照录；系统睡眠、开录时的输入设备断开、卷剩余不到 1 GB 停止并保存；
 //   录着时防系统闲置睡眠（不禁显示器睡眠；暂停时放开）。
-// - 界面：RecordingHUD 的录音形态（鼠标所在屏可见区底部居中）+ 菜单栏「■ 0:42」停止项（同录屏）；停止后电平包络画成波形
+// - 界面：RecordingHUD 的录音形态（鼠标所在屏可见区底部居中）+ 刘海岛耳朵上的记号、耳朵不露时菜单栏「■」停止项（同录屏）；停止后电平包络画成波形
 //   poster，AppDelegate 从 HUD 的位置按 S1 飞到右下角、交给常驻缩略图的录音卡。
-// - 来源（录音第 6 批，拍板 A2-a，设置 › 录制「录音」）：麦克风走上面的 AVAudioRecorder；系统声音 / 两者复用录屏管线
+// - 来源（录音第 6 批，拍板 A2-a，设置 › 录制「录音」）：麦克风走上面的 MicrophoneCapture；系统声音 / 两者复用录屏管线
 //   （ScreenRecorder 的只录声音模式 engine：鼠标所在屏左上角 64 × 64 点、1 fps，写 mp4、录完无损导出成 m4a）。那两种
 //   暂停时 engine 停流、继续时新开一段，停止时几段的音轨接成一个 m4a（issue #48；SCRecordingOutput 没有暂停）；
 //   录着时锁屏、系统睡眠、显示器睡眠、被录的屏变了都停止并保存（同录屏，在 engine 里；暂停着时锁屏、睡眠不结束），
@@ -124,8 +126,6 @@ final class AudioRecorder: NSObject {
   /// 边录边转（转文字第 5 批）：真正开始那一刻按来源要一个口子（AppDelegate 建 LiveCaptions；不要就是 nil）
   var makeLive: (Source) -> LiveHooks? = { _ in nil }
   private var live: LiveHooks?
-  /// 只录麦克风时另开的那路输入（AVAudioRecorder 拿不到样本）：边录边转才有
-  private var micTap: MicrophoneTap?
   private let directory: URL
   /// 只录麦克风时写的文件；系统声音 / 两者的文件在 engine 里（这里只拿它查磁盘剩余，同一个卷）。用到才定（workFile 会建
   /// 目录，待录时不碰磁盘）
@@ -140,15 +140,19 @@ final class AudioRecorder: NSObject {
   private weak var island: Island?
   /// 待录时临时注册 Esc（第五轮体检 A3，同录屏倒数：控制条不当 key，只用键盘的人原来关不掉它）；单测里是 nil
   private weak var hotKeys: HotKeyCenter?
-  /// 待录的 Esc 注册上了（开始录、收掉、前台换了 App 时注销）
-  private var escapes = false
+  /// 待录时挂的 Esc 的标识（开始录、收掉、前台换了 App 时注销；只注销自己这一个，第七轮体检 E14）；nil = 没挂
+  private var escape: Int?
+  private var escapes: Bool { escape != nil }
   /// 待录条打开时的前台 App 和看着前台切换的那个观察者：换到别的 App 去干活了就注销 Esc（评审 3：待录条可能开很久，
   /// 挂着时别的 App 都收不到 Esc）。切到本 App 自己不算（Esc 交给本 App 的窗口）
   private var escapeFront: pid_t?
   private var escapeWatch: NSObjectProtocol?
   /// 正在看剩余空间（主线程外，第五轮体检 P2；同 ScreenRecorder）：上一次还没回来就不再起
   private var diskCheck: Task<Void, Never>?
-  private var recorder: AVAudioRecorder?
+  /// 只录麦克风（第七轮体检 N8）：会话开起来到文件收好之间是它
+  private var capture: MicrophoneCapture?
+  /// 只录麦克风开了会话、5 s 还没开始写：当没开起来
+  private var startDeadline: Task<Void, Never>?
   /// 系统声音 / 两者：录屏管线的只录声音模式（麦克风授权、开流、中断、导出 m4a、挪文件、「进行中」记录都在它那里）
   private var engine: ScreenRecorder?
   /// engine 送来的电平（dB）：这一格（50 ms）里系统声音、麦克风各自最响的一块
@@ -158,8 +162,8 @@ final class AudioRecorder: NSObject {
   /// 飞入的起点：收 HUD 那一刻记下（engine 的收尾要等文件写完、导出，那时 HUD 早收了）
   private var region: CGRect = .zero
   private(set) var isPaused = false
-  /// engine 开始写过了（系统声音 / 两者）：之后叫停是停止并保存；之前叫停当取消。不看 resumedAt：暂停时它是 nil
-  private var engineBegan = false
+  /// 开始写过了（capture / engine）：之后叫停是停止并保存；之前叫停当取消。不看 resumedAt：暂停时它是 nil
+  private var began = false
   /// 要停了（第一个原因为准；收尾在下一轮）
   private var stopping: ScreenRecorder.Reason?
   /// 还没开始录就要停（等授权框时再按了一次快捷键、退出）：开始前当取消
@@ -177,7 +181,7 @@ final class AudioRecorder: NSObject {
   private var timer: Timer?
   private var activity: NSObjectProtocol?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
-  /// 开录时的默认输入设备（AVCaptureDevice.uniqueID）：它断开了就停
+  /// 这次录的麦克风（AVCaptureDevice.uniqueID；选的那个，没选是默认输入）：它断开了就停
   private var microphoneID: String?
 
   /// directory：快速保存目录（进行中的文件在和它同一个卷的 workFile）；defaults：来源从这里读、「进行中」记在这里；
@@ -199,13 +203,12 @@ final class AudioRecorder: NSObject {
   /// 不建文件、不问授权、没有停止项、不防睡眠、不装中断监听。之后 start()（控制条的 ●、AppDelegate 再收到一次录音）开始，
   /// stop()（✕）关掉、按取消收尾。
   /// ponytail: 待录时没有电平预览，开录前看不到麦克风有没有声音（开头 5 s 的「没听到声音」要录起来才有）。升级路径：
-  /// AVAudioEngine 的输入 tap，或只为读电平把 AVAudioRecorder 录到 /dev/null；两种都会让菜单栏的麦克风指示在开录前就亮
+  /// MicrophoneCapture 先开会话、不开始写，只读电平（第七轮体检 N8 起）；会让菜单栏的麦克风指示在开录前就亮
   func open() {
     guard hud == nil, !isStarted else { return }
     // 开着时挂一个不带修饰键的 Esc（= ✕ 关掉；挂着时别的 App 收不到 Esc，开始录、收掉就注销；本 App 自己的面板拿着键盘时
     // 这一下交给它，HotKeyCenter.escapePressed）
-    escapes =
-      hotKeys?.registerEscape(toWindows: true) { [weak self] in self?.stop(.cancelled) } ?? false
+    escape = hotKeys?.registerEscape(toWindows: true) { [weak self] in self?.stop(.cancelled) }
     if escapes {
       escapeFront = NSWorkspace.shared.frontmostApplication?.processIdentifier
       escapeWatch = NSWorkspace.shared.notificationCenter.addObserver(
@@ -232,6 +235,7 @@ final class AudioRecorder: NSObject {
     hud?.setStarting()
     if source != .microphone { return startEngine() }
     defaults.set(temp.path, forKey: ScreenRecorder.Medium.audio.inProgressKey)
+    defaults.removeObject(forKey: ScreenRecorder.Medium.audio.partsKey)  // 同 ScreenRecorder.start
     Task { await begin() }
   }
 
@@ -253,17 +257,21 @@ final class AudioRecorder: NSObject {
     if let engine {
       guard stopping == nil else { return }
       stopping = reason
-      if !engineBegan { hud?.panel.orderOut(nil) }
-      return engine.stop(engineBegan ? reason : .cancelled)
+      if !began { hud?.panel.orderOut(nil) }
+      return engine.stop(began ? reason : .cancelled)
     }
-    guard recorder != nil else {
+    guard let capture else {
       stoppedEarly = true
       hud?.panel.orderOut(nil)
       return
     }
+    // 只录麦克风（N8）：同 engine——还没开始写当取消；HUD、停止项这一刻（下一轮）就收，文件收好了（captured(.finished)）再交回
     guard stopping == nil else { return }
-    stopping = reason
-    Task { finish(reason) }
+    stopping = began ? reason : .cancelled
+    recordedBefore = recorded
+    resumedAt = nil
+    if began { Task { tearDown() } } else { hud?.panel.orderOut(nil) }
+    capture.stop()
   }
 
   /// 待录时当场收掉控制条、不回调 onFinish（AppDelegate：要录屏了、退出 App——没有东西要收尾，不等下一轮）。
@@ -279,18 +287,14 @@ final class AudioRecorder: NSObject {
   func togglePause() {
     guard stopping == nil else { return }
     if let engine { return engine.togglePause() }
-    guard let recorder else { return }
+    guard let capture, began else { return }
+    // 继续不成（设备没了这类）会话自己收尾、经 captured(.finished) 回来，这里不等
     if isPaused {
-      micTap?.resume()
-      guard recorder.record() else { return stop(.failed(String(localized: "没能继续录音"))) }
-      if micTap != nil { live?.span(true) }
+      capture.resume()
     } else {
-      recorder.pause()
-      if let micTap {
-        micTap.pause()
-        live?.span(false)
-      }
+      capture.pause()
     }
+    if capture.isListening { live?.span(isPaused) }
     showPaused(!isPaused)
   }
 
@@ -316,9 +320,9 @@ final class AudioRecorder: NSObject {
   /// 刘海岛上录音那个活动的编号（录屏的是 ScreenRecorder.islandActivity）
   static let islandActivity = "audio-record"
 
-  /// 刘海岛耳朵上的录音（刘海岛扩展 C1）：左边红色的麦克风、右边计时（不算暂停的时间）；暂停时停在那一刻、按钮换成「继续」
+  /// 刘海岛耳朵上的录音（刘海岛扩展 C1）：只有左边红色的麦克风（暂停时换成暂停记号），不走秒——计时只在 HUD 上
+  /// （2026-12-08 用户：三处计时太重复）；暂停时按钮换成「继续」
   private func islandState() -> Island.Activity {
-    let seconds = Double(recorded.components.seconds)
     // 暂停后的「继续」（Resume）和欢迎引导的「继续」（Continue）英文不同：显式 key
     let resume = LocalizedStringResource(
       "record.resume", defaultValue: "继续", comment: "录音暂停后接着录")
@@ -329,10 +333,15 @@ final class AudioRecorder: NSObject {
     return Island.Activity(
       id: Self.islandActivity, kind: .record,
       title: isPaused ? String(localized: "录音已暂停") : String(localized: "录音中"),
-      symbol: "mic.circle.fill", tone: .error,
-      trailing: isPaused
-        ? .text(ScreenRecorder.clock(Int(seconds))) : .elapsed(since: .now - seconds),
-      actions: actions)
+      symbol: isPaused ? "pause.circle.fill" : "mic.circle.fill", tone: .error, actions: actions)
+  }
+
+  /// 这一次用的麦克风的名字（录音 HUD 计时下面那行，第七轮体检 N8）：只录麦克风是会话里那个设备；「两者」是录屏管线开流时
+  /// 定下的那个（没拿到授权、只录系统声音时 nil）
+  private var microphoneName: String? {
+    if let capture { return capture.device.localizedName }
+    guard let engine, engine.capturesMicrophone else { return nil }
+    return engine.microphoneID.flatMap { AVCaptureDevice(uniqueID: $0)?.localizedName }
   }
 
   /// 录了多久（不算暂停的时间）
@@ -354,44 +363,73 @@ final class AudioRecorder: NSObject {
     case .denied: return finish(.noMicrophoneAccess, microphoneDenied: true)
     }
     if stoppedEarly { return finish(.cancelled) }
-    let recorder: AVAudioRecorder
-    do {
-      recorder = try AVAudioRecorder(url: temp, settings: Self.settings)
-    } catch {
-      Log.record.error("录音开不起来：\(error)")
+    // 用哪个麦克风（第七轮体检 N8）：设置 › 录制「麦克风」选的那个，不在了这次用系统默认的、岛上说一声（同录屏 makeStream）。
+    // 列设备第一次约 70 ms（第 4 批实测），选过才列
+    let (device, missing) = ScreenRecorder.microphoneInUse(defaults)
+    guard let device else { return finish(.failed(String(localized: "找不到麦克风"))) }
+    if missing {
+      island?.show(
+        "选的麦克风不在", detail: "这次用系统默认的输入；设置 › 录制 里能换", tone: .warning,
+        symbol: "mic.badge.xmark")
+    }
+    // 边录边转：同一个会话里另一路样本（不再另开一个 AVAudioEngine 听默认输入）；开始写之前就在出，文字稿的时间不偏早
+    let capture = MicrophoneCapture(device: device, listen: live?.listen) { [weak self] in
+      self?.captured($0)
+    }
+    guard capture.start(writingTo: temp) else {
       return finish(.failed(String(localized: "没能开始录音")))
     }
-    recorder.isMeteringEnabled = true
-    // 边录边转：另一路输入先开起来（AVAudioEngine 起来要几十到几百毫秒），再开始写，文字稿的时间才不偏早
-    if let live {
-      let tap = MicrophoneTap()
-      if tap.start(live.tap) {
-        micTap = tap
-      } else {
-        island?.show(
-          "这次没能边录边出字", detail: "麦克风的输入开不起来", tone: .warning, symbol: TranscribeCenter.symbol)
+    if live != nil, !capture.isListening {
+      island?.show(
+        "这次没能边录边出字", detail: "麦克风的输入开不起来", tone: .warning, symbol: TranscribeCenter.symbol)
+    }
+    self.capture = capture
+    microphoneID = device.uniqueID
+    // 开始写（didStartRecording）平常几十毫秒；5 s 还没来当没开起来：收掉、不留文件
+    startDeadline = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(5))
+      guard !Task.isCancelled, let self, !self.began, self.stopping == nil else { return }
+      Log.record.error("录音：开了会话 5 s 还没开始写")
+      self.stopping = .failed(String(localized: "没能开始录音"))
+      self.hud?.panel.orderOut(nil)
+      capture.stop()
+    }
+  }
+
+  /// 只录麦克风的会话：开始写了 → 计时从这时起、出 HUD 和停止项（开始写之前就叫停了的不出）；文件收好了 → 收尾。没人叫停
+  /// 它却收了（编码出错、磁盘满、设备没了）：设备不在了按麦克风断开，别的按「录音意外停止」，已录的部分照样存
+  private func captured(_ event: MicrophoneCapture.Event) {
+    startDeadline?.cancel()
+    switch event {
+    case .started:
+      guard stopping == nil, !began, let capture else { return }
+      began = true
+      resumedAt = .now
+      if capture.isListening { live?.span(true) }
+      showChrome()
+    case .finished(let error):
+      if let error { Log.record.error("录音停了：\(error, privacy: .public)") }
+      if stopping == nil {
+        stopping =
+          !began
+          ? .failed(String(localized: "没能开始录音"))
+          : capture?.device.isConnected == false
+            ? .microphoneLost : .failed(String(localized: "录音意外停止"))
       }
+      finish(stopping ?? .user)
     }
-    guard recorder.prepareToRecord(), recorder.record() else {
-      Log.record.error("录音 record() 失败")
-      return finish(.failed(String(localized: "没能开始录音")))
-    }
-    self.recorder = recorder
-    resumedAt = .now
-    if micTap != nil { live?.span(true) }
-    showChrome()
-    // 开录这一刻的默认输入（麦克风跟随系统输入）：它断开了才停。第一次查约 70 ms（第 4 批实测），放在 HUD 出来之后
-    microphoneID = AVCaptureDevice.default(for: .audio)?.uniqueID
   }
 
   /// 系统声音 / 两者（拍板 A2-a「复用录屏管线」）：鼠标所在屏左上角那一小块只为声音，开起来了（onStarted）才出 HUD 和停止项
   private func startEngine() {
+    // 「两者」的麦克风同样用设置里选的那个（第七轮体检 N8）：开流那一刻录屏管线核对，不在了用默认的、岛上说一声
+    var options = ScreenRecorder.Options(systemAudio: true, microphone: source == .both)
+    options.chosenMicrophone = defaults.string(forKey: Prefs.screenRecordMicrophoneDevice)
     guard
       let screen = NSScreen.underMouse,
       let engine = ScreenRecorder(
         region: ScreenRecorder.audioOnlyRegion(screen.frame), directory: directory,
-        defaults: defaults, island: island,
-        audioOnly: .init(systemAudio: true, microphone: source == .both), live: live,
+        defaults: defaults, island: island, audioOnly: options, live: live,
         onFinish: { [weak self] in self?.engineFinished($0) })
     else { return finish(.failed(String(localized: "找不到要录的屏幕"))) }
     engine.microphoneStatus = microphoneStatus
@@ -409,7 +447,7 @@ final class AudioRecorder: NSObject {
   private func engineStarted() {
     guard stopping == nil, let engine else { return }
     listens = engine.capturesMicrophone
-    engineBegan = true
+    began = true
     resumedAt = .now
     showChrome()
   }
@@ -442,10 +480,11 @@ final class AudioRecorder: NSObject {
   }
 
   /// 出录音控制条：鼠标所在屏可见区底部居中，从底边长出来（待录、直接开始的录制态共用）
-  private func presentHUD(_ state: RecordingHUD.State) {
+  private func presentHUD(_ state: RecordingHUD.State, microphone: String? = nil) {
     let hud = RecordingHUD(
       state: state, stopKey: HotKeyAction.audioRecord.hotKey?.display, escapes: escapes,
       medium: .audio, defaults: defaults)
+    hud.setMicrophone(microphone)
     hud.onClick = { [weak self] in self?.clicked($0) }
     if let screen = NSScreen.underMouse {
       hud.present(region: screen.frame, on: screen, isFullScreen: true)
@@ -456,14 +495,19 @@ final class AudioRecorder: NSObject {
   /// HUD、菜单栏停止项、20 Hz 的电平 / 计时、防睡眠、中断监听（只录麦克风时；系统声音 / 两者的中断在 engine 里，同录屏）。
   /// 待录的控制条已经在了：同一个 HUD 原地换成录制态（右边线不动、往左长，红点 pop），不先收再出
   private func showChrome() {
+    // 计时下面写这一次用的麦克风（第七轮体检 N8；只录系统声音、「两者」没拿到麦克风授权时不写）
+    let microphone = microphoneName
     if let hud {
+      hud.setMicrophone(microphone)
       hud.update(.recording(0))
     } else {
-      presentHUD(.recording(0))
+      presentHUD(.recording(0), microphone: microphone)
     }
+    // 先挂上耳朵再建停止项：耳朵露着时停止项一出来就藏着（ScreenRecorder.followWings）
+    island?.setActivity(islandState())
     stopItem = ScreenRecorder.makeStopItem(
       label: String(localized: "停止录音"), target: self, action: #selector(stopClicked))
-    island?.setActivity(islandState())
+    ScreenRecorder.followWings(stopItem, island: island)
     // 菜单开着（.eventTracking）时电平和计时也要走
     let timer = Timer(timeInterval: 1 / Double(Self.meterRate), repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.tick() }
@@ -509,7 +553,7 @@ final class AudioRecorder: NSObject {
 
   // MARK: 录制中
 
-  /// 20 Hz：没暂停时每 5 s 查剩余空间（主线程外，P2）、看还在不在录、读电平（HUD 电平、「没听到声音」）、走计时
+  /// 20 Hz：没暂停时每 5 s 查剩余空间（主线程外，P2）、读电平（HUD 电平、「没听到声音」）、走计时
   private func tick() {
     ticks += 1
     guard stopping == nil else { return }
@@ -520,21 +564,19 @@ final class AudioRecorder: NSObject {
         if low, self?.stopping == nil { self?.stop(.lowDisk) }
       }
     }
+    // 耳朵露没露（换屏、合盖、移除刘海岛插件）：停止项跟上（读的是存着的标记，20 Hz 也不花什么；暂停着也跟）
+    ScreenRecorder.followWings(stopItem, island: island)
     guard !isPaused else { return }
-    if let recorder {
-      // 没人叫停它却不录了（编码出错这类，AVAudioRecorder 自己停）：保住已录的部分。
-      // ponytail: 不挂委托、靠这里看 isRecording：看不到具体出错原因（只能说「录音意外停止」）、最多晚一个 tick（50 ms）
-      // 才发现、暂停中不查。真遇到了按 mac-native §3 挂 nonisolated 的 AVAudioRecorderDelegate
-      // （audioRecorderEncodeErrorDidOccur / audioRecorderDidFinishRecording），把错误文字投回主线程再收尾
-      guard recorder.isRecording else { return stop(.failed(String(localized: "录音意外停止"))) }
-      recorder.updateMeters()
-      levels.add(recorder.averagePower(forChannel: 0))
+    if let capture {
+      // 没人叫停它却不录了（编码出错、磁盘满、设备没了）不在这里看：会话自己收好文件、经 captured(.finished) 回来（N8）
+      levels.add(capture.power)
     } else {
       // engine：这一格里两路最响的画电平，「没听到声音」只看麦克风那一路
       levels.add(max(pending.system, pending.microphone), listening: pending.microphone)
       pending = (-120, -120)
     }
-    hud?.updateMeter(levels.recent)
+    // 屏幕锁着、熄着时不画电平（每秒 20 次，没人看；设置焕新 B6）；录音和「没听到声音」的判断照旧
+    if ScreenWake.shared.isAwake { hud?.updateMeter(levels.recent) }
     let silent = listens && Self.showsSilence(heard: levels.heard, recorded: recorded)
     if silent != silenceShown {
       silenceShown = silent
@@ -580,12 +622,13 @@ final class AudioRecorder: NSObject {
 
   // MARK: 收尾
 
-  /// 停录（AVAudioRecorder.stop 当场关文件）、HUD 和停止项收掉、挪文件、画波形 poster；飞入的起点是 HUD 的位置
+  /// 文件收好之后（只录麦克风是 MicrophoneCapture 的 finished；没拿到授权、没开起来时没有文件）：HUD 和停止项收掉、挪文件、
+  /// 画波形 poster；飞入的起点是 HUD 的位置
   private func finish(_ reason: ScreenRecorder.Reason, microphoneDenied: Bool = false) {
     let duration = recorded
-    let started = recorder != nil
-    recorder?.stop()
-    recorder = nil
+    let started = began
+    startDeadline?.cancel()
+    capture = nil
     tearDown()
     // 挪文件在主线程外（保存目录可能在卡住的网络盘上，P2）：挪好了再删「进行中」记录（挪到一半退出 / 闪退的，下次启动
     // 照样由 recover 接手）、交回
@@ -594,6 +637,7 @@ final class AudioRecorder: NSObject {
         temp, into: directory, medium: .audio,
         keeps: started && reason != .discarded && reason != .cancelled)
       defaults.removeObject(forKey: ScreenRecorder.Medium.audio.inProgressKey)
+      defaults.removeObject(forKey: ScreenRecorder.Medium.audio.partsKey)
       var result = ScreenRecorder.Result(
         file: file, moved: moved, moveDenied: denied, duration: duration, reason: reason,
         region: region)
@@ -607,9 +651,9 @@ final class AudioRecorder: NSObject {
   private func dropEscape() {
     if let escapeWatch { NSWorkspace.shared.notificationCenter.removeObserver(escapeWatch) }
     escapeWatch = nil
-    guard escapes else { return }
-    escapes = false
-    hotKeys?.unregisterEscape()
+    guard let escape else { return }
+    self.escape = nil
+    hotKeys?.unregisterEscape(escape)
     hud?.setEscapes(false)
   }
 
@@ -629,8 +673,6 @@ final class AudioRecorder: NSObject {
   /// HUD、停止项、计时、防睡眠、中断监听收掉（收 HUD 前记下飞入的起点）；可以重复调
   private func tearDown() {
     dropEscape()
-    micTap?.stop()
-    micTap = nil
     if let hud { region = Self.flightStart(hud: hud.screenFrame) }
     timer?.invalidate()
     timer = nil

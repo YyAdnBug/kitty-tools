@@ -1,5 +1,6 @@
 // 设置 › 转文字（插件，2026-12-03 拍板页「全部按推荐」，PLAN §10「转文字」）。页头由 SettingsRoot 画（录制的家族色）。
-// 「语言」——识别用哪种语言：默认跟翻译的第一语言（T3），能选别的；没装的语言第一次转时问一句再下载（R2）。
+// 「语言」——识别用哪种语言：默认跟翻译的第一语言（T3），能选别的；没装的语言第一次转时问一句再下载（R2）。选的语言没装时
+//   下面多一行「下载」（第七轮体检 U8：边录边出字不会问，原来没地方下），进度在刘海岛上；它跟着「识别语言」那一行，不另登记。
 // 「文字稿」——转一个文件（音频、视频都行），文字稿存在它旁边的同名 .md（T7）。
 // 「大模型」——纠错、总结用哪个服务（翻译服务里第一个启用的大模型，S1；这里只显示）和词表（A3）。最后「关于这个插件」。
 // 「边录边转」——录屏、录音时边录边出字（第 5 批，L1；和录制条上的开关是同一个偏好）。
@@ -11,6 +12,8 @@ import UniformTypeIdentifiers
 struct TranscribeTab: View {
   let center: TranscribeCenter
   @AppStorage(Prefs.transcribeLanguage) private var language = ""
+  /// 识别语言选「跟翻译的第一语言」时跟它（翻译那边改了，「要下载」那一行跟着重新看）
+  @AppStorage(Prefs.translateFirst) private var translateFirst = Lang.zhHans.rawValue
   @AppStorage(Prefs.transcribeGlossary) private var glossary = ""
   @AppStorage(Prefs.transcribeLive) private var live = false
   @AppStorage(Prefs.transcribeLiveCorrect) private var liveCorrect = false
@@ -18,6 +21,8 @@ struct TranscribeTab: View {
   @State private var confirmingCorrect = false
   @State private var languages: [Locale] = []
   @State private var installed: Set<String> = []
+  /// 选的语言（解析成系统认的那种）没装模型时是它
+  @State private var missing: Locale?
 
   var body: some View {
     Form {
@@ -33,6 +38,18 @@ struct TranscribeTab: View {
           Text("一次只认一种语言，中文里夹几个英文词用中文就行。没装的语言第一次转时会问你要不要下载")
         }
         .settingsAnchor(.transcribeLanguage)
+        if let missing {
+          LabeledContent {
+            Button(LocalizedStringResource("transcribe.download", defaultValue: "下载")) {
+              center.installLanguage(missing)
+            }
+            // 同一时间只下一个；这种语言在文字稿窗口里正在下也不再开
+            .disabled(center.installing != nil || center.isDownloading(missing))
+          } label: {
+            Text("这种语言的模型还没下载")
+            Text("边录边出字前先下载好（转文件时会另外问）。由系统从 Apple 下载，进度在刘海岛上")
+          }
+        }
       } header: {
         Text("语言")
       }
@@ -104,7 +121,23 @@ struct TranscribeTab: View {
     .task {
       guard #available(macOS 26, *) else { return }
       languages = await Transcriber.languages()
-      installed = Set(await Transcriber.installedLanguages().map(\.identifier))
+    }
+    // 换了语言、翻译的第一语言变了、下好了一种（窗口里、这里下的都算）时重新看装没装；换得快时旧的那次回来别写状态
+    .task(id: [language, translateFirst, String(center.installedGeneration)]) {
+      guard #available(macOS 26, *) else { return }
+      let installedNow = Set(await Transcriber.installedLanguages().map(\.identifier))
+      guard !Task.isCancelled else { return }
+      installed = installedNow
+      let resolved = await Transcriber.locale(
+        for: Locale(identifier: language.isEmpty ? translateFirst : language))
+      guard !Task.isCancelled else { return }
+      guard let resolved else {
+        missing = nil
+        return
+      }
+      let ready = await Transcriber.isReady(resolved)
+      guard !Task.isCancelled else { return }
+      missing = ready ? nil : resolved
     }
   }
 

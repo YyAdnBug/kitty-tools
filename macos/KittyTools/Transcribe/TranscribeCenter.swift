@@ -3,8 +3,10 @@
 // - 打开一个文件：旁边已经有 Kitty 写的 .md 就直接打开（不重转，T7），没有就开窗口并开始转。一次给好几个（访达里多选）：
 //   不开窗口，转过的跳过，排队一个个转完各自存好，最后岛上说一声；岛上的「取消」停掉这一整批。
 // - 语言（T3）：设置里选的，没选跟翻译的第一语言；这种语言的模型没装时不替用户下载，窗口里问（R2），点了才下、岛上显示进度
-//   （批量转时碰到要下载的，开那一个的窗口问）。
+//   （批量转时碰到要下载的，只开第一个的窗口问；下好了这一批里等同一种语言的都接着转，那扇窗口关了 = 这次不下，第七轮体检 E5）。
+//   设置 › 转文字里也能下（不绑文字稿，第七轮体检 U8：边录边出字选的语言没装时原来没地方下）。
 // - 取消：岛上的「取消」或窗口里的「停止」，不留半截；重新转时被取消的那次不动窗口，上次的文字稿留着。
+// - 重新转（重新转、换语言、换音轨）会丢掉总结、译文、纠错改过的字、在别处对 .md 的改动时先问一句（第七轮体检 E3）。
 // - 窗口关了、插件移除了：排着的不再转，下载停掉；正在转的照转完、存好。
 
 import AVFoundation
@@ -29,12 +31,21 @@ import Observation
   @ObservationIgnored private var windows: [URL: TranscriptWindow] = [:]
   /// 换语言 / 音轨时正在转的那一份：取消后由那次的收尾重新排进队
   @ObservationIgnored private var restart: TranscriptDocument?
+  /// 设置里「下载」正在下的语言模型（第七轮体检 U8；同一时间只下一个）
+  private(set) var installing: Locale?
+  @ObservationIgnored private var installTask: Task<Void, Never>?
+  /// 下好一种语言模型就 +1（窗口里、设置里下的都算）：设置页靠它刷新「要下载」那一行
+  private(set) var installedGeneration = 0
 
   /// 不开窗口、一次转好几个：这一批有哪些、转好存在哪、几个没转成（最后一起说）
   struct Batch {
     var members: Set<URL> = []
     var saved: [URL] = []
     var failed = 0
+    /// 开了窗口问要不要下载语言模型的那一个（第七轮体检 E5：一批里只问一次，别的等它的回答）
+    var asking: URL?
+    /// 这次不下的语言（问的那扇关了、那一份不等了）：这一批里再碰到要下它的直接算没转成，不再开窗口问
+    var declined: Set<String> = []
   }
   @ObservationIgnored private var batch: Batch?
 
@@ -117,7 +128,54 @@ import Observation
     }
   }
 
-  /// 用户点了「下载」：下载语言模型（岛上进度），下完接着转；窗口关了、插件移除了就停
+  /// 窗口里的「重新转」、换语言、换音轨、「用 X 重新转」（第七轮体检 E3）：新稿子没有总结、译文、纠错前的原文，原来直接覆盖。
+  /// 会丢掉这些、或者那份 .md 在别处改过时，先在那扇窗口上问一句、写明丢什么；没有这些的照旧直接重转
+  func confirmRetranscribe(
+    _ document: TranscriptDocument, locale: Locale? = nil, track: Transcriber.Track? = nil
+  ) {
+    Task {
+      var modified: Date?
+      if let saved = document.saved { modified = await TranscriptFiles.modified(saved) }
+      // 每个 await 之后再看窗口还在、插件还添加着：await 期间关了窗口时别跳过确认直接重转（第七轮体检评审）
+      guard let window = windows[document.media]?.window, Feature.transcribe.isOn else { return }
+      let losses = Self.losses(document, modified: modified)
+      if !losses.isEmpty {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "重新转「\(document.title)」？")
+        alert.informativeText = String(
+          localized: "新转出来的文字稿会换掉现在这份，\(losses.joinedAsList())会丢掉。")
+        // 第一个按钮是默认的（回车）：取消，同访达右键的「彻底删除」——丢掉的撤不回，回车不该直接丢
+        alert.addButton(withTitle: String(localized: "取消"))
+        alert.addButton(withTitle: String(localized: "重新转")).hasDestructiveAction = true
+        guard await alert.beginSheetModal(for: window) == .alertSecondButtonReturn,
+          windows[document.media] != nil, Feature.transcribe.isOn
+        else { return }
+      }
+      retranscribe(document, locale: locale, track: track)
+    }
+  }
+
+  /// 重新转会丢掉的（纯函数一样只看文字稿，配单测）：总结、译文、纠错改过的字、在别处对那份 .md 的改动（modified：它现在的修改时间）
+  static func losses(_ document: TranscriptDocument, modified: Date?) -> [String] {
+    var losses: [String] = []
+    if document.transcript?.summary?.isEmpty == false {
+      losses.append(String(localized: "transcribe.loss.summary", defaultValue: "总结"))
+    }
+    if document.hasTranslations {
+      losses.append(String(localized: "transcribe.loss.translations", defaultValue: "译文"))
+    }
+    if !document.originals.isEmpty {
+      losses.append(String(localized: "transcribe.loss.corrections", defaultValue: "纠错改过的字"))
+    }
+    if document.saved != nil, let modified, modified != document.savedModified {
+      losses.append(String(localized: "transcribe.loss.edits", defaultValue: "在别处对 .md 的改动"))
+    }
+    return losses
+  }
+
+  /// 用户点了「下载」：下载语言模型（岛上进度），下完接着转；窗口关了、插件移除了就停。
+  /// ponytail: 设置里正在下同一种语言时这里照样再开一个请求（系统多半合成一个，没实测）；真撞上了再让窗口这边等设置那边的
   func download(_ locale: Locale, for document: TranscriptDocument) {
     guard #available(macOS 26, *), downloads[document.media] == nil else { return }
     let title: LocalizedStringResource = "正在下载语言模型…"
@@ -129,19 +187,78 @@ import Observation
     downloads[document.media] = Task {
       defer { downloads[document.media] = nil }
       do {
-        try await Transcriber.install(locale) { [weak self] fraction in
+        try await Transcriber.install(locale) { fraction in
+          // 窗口关了、取消了之后进度还会来几下（报进度的是另一个任务）：别把已经记成没转成的改回「正在下载」
+          guard case .downloading = document.state,
+            self.downloads[document.media]?.isCancelled == false
+          else { return }
           document.state = .downloading(fraction)
-          self?.island?.progress(
+          self.island?.progress(
             title, detail: "\(name) · \(Int(fraction * 100))%", fraction: fraction)
         }
         island?.dismiss(ifShowing: title)
+        installedGeneration += 1
         if wanted(document) { enqueue(document, force: true) }
+        resumeWaiting(locale)
       } catch Transcriber.Failure.cancelled {
-        document.state = .needsDownload(locale)
+        // 一批里问下载的那扇关掉时已经记成没转成（closed），别再换回「要下载」
+        if case .downloading = document.state { document.state = .needsDownload(locale) }
         island?.dismiss(ifShowing: title)
       } catch {
         document.state = .failed(.downloadFailed)
         island?.show("没能下载语言模型", detail: "\(name)", tone: .error)
+      }
+    }
+  }
+
+  /// 设置里的「下载」（第七轮体检 U8：边录边出字选的语言没装时原来没地方下）：不绑文字稿，岛上进度、能取消；同一时间只下一个。
+  /// 下好了在等这种语言的文字稿接着转
+  func installLanguage(_ locale: Locale) {
+    guard #available(macOS 26, *), installing == nil, !isDownloading(locale) else { return }
+    let title: LocalizedStringResource = "正在下载语言模型…"
+    let name = Self.languageName(locale)
+    installing = locale
+    island?.show(
+      title, detail: "\(name)", tone: .progress, symbol: Self.symbol,
+      actions: [Island.Action("取消") { [weak self] in self?.installTask?.cancel() }])
+    installTask = Task {
+      defer {
+        installing = nil
+        installTask = nil
+      }
+      do {
+        try await Transcriber.install(locale) { fraction in
+          guard self.installTask?.isCancelled == false else { return }  // 取消之后还会来几下
+          self.island?.progress(
+            title, detail: "\(name) · \(Int(fraction * 100))%", fraction: fraction)
+        }
+        island?.dismiss(ifShowing: title)
+        installedGeneration += 1
+        resumeWaiting(locale)
+      } catch Transcriber.Failure.cancelled {
+        island?.dismiss(ifShowing: title)
+      } catch {
+        island?.show("没能下载语言模型", detail: "\(name)", tone: .error)
+      }
+    }
+  }
+
+  /// 这种语言此刻有没有在下（设置里的、文字稿窗口里的）：设置页的「下载」据此变灰、不再重复开
+  func isDownloading(_ locale: Locale) -> Bool {
+    installing?.identifier == locale.identifier
+      || documents.values.contains { document in
+        guard case .downloading = document.state else { return false }
+        return document.locale?.identifier == locale.identifier
+      }
+  }
+
+  /// 这种语言的模型下好了：在等它的（一批里没开窗口的那几个、别的窗口里问着的）都接着转（第七轮体检 E5：原来只接着转点了下载的那一个）
+  private func resumeWaiting(_ locale: Locale) {
+    for document in documents.values {
+      if case .needsDownload(let waiting) = document.state,
+        waiting.identifier == locale.identifier, wanted(document)
+      {
+        enqueue(document)
       }
     }
   }
@@ -157,6 +274,9 @@ import Observation
       queue.removeAll { members.contains($0.media) && windows[$0.media] == nil }
       refreshQueued()
       batch = nil
+      // 拿掉的那几份记录一起放掉（没开窗口、不在转的；正在转的由 run 收尾时放）。第七轮体检 E4：留着的话之后再单独打开其中
+      // 一个，open 当它不是新的、不再 load，窗口一直停在「排在第 N 个」
+      for url in members where windows[url] == nil && running?.media != url { documents[url] = nil }
     }
     cancelCurrent()
   }
@@ -167,8 +287,11 @@ import Observation
     batch = nil
     restart = nil
     for download in downloads.values { download.cancel() }
+    installTask?.cancel()
     cancelCurrent()
     for window in windows.values { window.window.close() }
+    // 开着窗口的由 closed 放掉；剩下没窗口、不在转的（排过队、一批里的）也放掉（第七轮体检 E4，同 cancelFromIsland）
+    documents = documents.filter { windows[$0.key] != nil || $0.value === running }
   }
 
   /// 窗口关掉：排着的不再转、下载停掉、文字稿放掉（正在转的照转完、存好）
@@ -176,10 +299,28 @@ import Observation
     windows[document.media] = nil
     document.close()
     downloads[document.media]?.cancel()
+    // 在转时换了语言又马上关窗：收尾时别再没窗口地转一遍（第七轮体检评审）
+    if restart === document { restart = nil }
     if batch?.members.contains(document.media) != true {
       queue.removeAll { $0 === document }
       refreshQueued()
       if running !== document { documents[document.media] = nil }
+    } else if batch?.asking == document.media {
+      // 一批里问下载的那扇关了 = 这次不下（第七轮体检 E5）：它和这一批里别的等模型的都算没转成，这一批收尾
+      declineWaiting()
+      finishIfIdle()
+    }
+  }
+
+  /// 这一批这次不下语言模型（第七轮体检 E5：问的那扇关了，或者那一份不等了）：没开窗口、还在等模型的都记成没转成，
+  /// 记下这几种语言（这一批里再碰到直接算没转成，不再开窗口问）
+  private func declineWaiting() {
+    batch?.asking = nil
+    for url in batch?.members ?? [] where windows[url] == nil {
+      guard let waiting = documents[url], Self.waitsForModel(waiting.state) else { continue }
+      if let locale = waiting.locale { batch?.declined.insert(locale.identifier) }
+      waiting.state = .failed(.needsDownload)
+      batch?.failed += 1
     }
   }
 
@@ -247,8 +388,18 @@ import Observation
     document.locale = locale
     guard await Transcriber.isReady(locale) else {
       document.state = .needsDownload(locale)
-      // 批量转时：开这一个的窗口问要不要下载（不替用户下）
-      if windows[document.media] == nil { showWindow(for: document) }
+      // 批量转时：开这一个的窗口问要不要下载（不替用户下）。一批里只问一次（第七轮体检 E5：原来一个文件一扇）——开批之前就
+      // 开着窗口的那一份也算问过，别的等它的回答；这一批已经说了不下的语言直接算没转成
+      if batch?.members.contains(document.media) == true {
+        if batch?.declined.contains(locale.identifier) == true {
+          fail(document, .needsDownload)
+        } else if batch?.asking == nil {
+          batch?.asking = document.media
+          showWindow(for: document)
+        }
+      } else if windows[document.media] == nil {
+        showWindow(for: document)
+      }
       return
     }
     document.partial = []
@@ -338,10 +489,17 @@ import Observation
 
   /// 一批都转完了（没在转、没排着这一批的）：岛上说一声，「在访达中显示」选中存好的那几份；没开窗口的放掉
   private func finishIfIdle() {
-    guard let batch, running == nil,
-      !queue.contains(where: { batch.members.contains($0.media) }),
-      !batch.members.contains(where: { documents[$0]?.state == .loading })
+    guard let current = batch, running == nil,
+      !queue.contains(where: { current.members.contains($0.media) }),
+      !current.members.contains(where: { documents[$0]?.state == .loading })
     else { return }
+    if let asking = current.asking {
+      // 问下载的那一份还在等模型：等用户在那扇窗口里决定（第七轮体检 E5）
+      if documents[asking].map({ Self.waitsForModel($0.state) }) == true { return }
+      // 它不等了（下好转完了、换成装好的语言转了、因为别的没转成）：剩下等模型的这次不下，不然这一批永远收不了尾
+      declineWaiting()
+    }
+    guard let batch else { return }
     self.batch = nil
     island?.dismiss(ifShowing: Self.progressTitle)
     let saved = batch.saved
@@ -360,6 +518,14 @@ import Observation
           ])
     }
     for url in batch.members where windows[url] == nil { documents[url] = nil }
+  }
+
+  /// 在等语言模型：没下载、正在下载、下载没成（第七轮体检 E5）
+  private static func waitsForModel(_ state: TranscriptDocument.State) -> Bool {
+    switch state {
+    case .needsDownload, .downloading, .failed(.downloadFailed): true
+    default: false
+    }
   }
 
   // MARK: - 窗口

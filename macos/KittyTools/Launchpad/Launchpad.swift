@@ -41,6 +41,8 @@ final class Launchpad {
   /// 打开中的窗口 / 收起的簿记（F20：按窗口记，不信一个全局代号）
   private let book = LaunchpadWindowBook()
   private var panel: LaunchpadPanel? { book.panel as? LaunchpadPanel }
+  /// 这一次打开：打开前点开的慢 App 启动完抢走键盘时拿回来、不收（Shell/LaunchSteal.swift）；收起就放掉
+  private var launchSteal: LaunchSteal?
   private var model: LaunchpadModel?
   private var catalog: [LaunchpadProjectApp] = []
   private var signature: [Date?] = []
@@ -167,9 +169,12 @@ final class Launchpad {
       LaunchpadCatalog.folderName(first: first, second: second)
     }
     // 壁纸：做过的直接用；没做过（第一次、换了壁纸）后台做好再换上，这次先是系统毛玻璃
-    model.wallpaper = wallpaper.image(for: screen) { [weak model] image in
-      model?.wallpaper = image
+    let blurred = wallpaper.image(for: screen) { [weak model] images in
+      model?.wallpaperLight = images.light
+      model?.wallpaper = images.full
     }
+    model.wallpaperLight = blurred?.light
+    model.wallpaper = blurred?.full
     // 先停在「收着」：面板第一帧画完再走（present）
     model.zoom = 0
     // 打开这一刻按着的键（用带 ⌥ 的快捷键打开的）：松开它们不算按下 ⌥（E24⑥）
@@ -211,6 +216,7 @@ final class Launchpad {
     model.onSettled = { [weak self] in self?.applyPending() }
     book.adopt(panel)
     isOpen = true
+    launchSteal = LaunchSteal()
     // 岛在面板之后出：面板一 orderFrontRegardless 就盖满屏，先出岛会被盖住（F14）
     let showNotice: (() -> Void)? = notice.map { notice in
       { [weak self] in
@@ -333,6 +339,8 @@ final class Launchpad {
     lastPage = model?.page ?? lastPage
     model?.beginClosing(forward: forward)
     isOpen = false
+    launchSteal?.end()
+    launchSteal = nil
     if awaitingCommit {
       // 捏一下又退回去：没真的打开过，第一次自动导入留到下次真打开（那时还没存过布局，会再排上）
       pendingAutoImport = false
@@ -491,14 +499,13 @@ final class Launchpad {
 
   /// 面板失去 key（F23）：新的 key 窗口不是自己的（确认框的 sheet、文件夹上弹出的东西）才收起。
   /// 打开 App 时那个 App 自己会变 key，这时也要收——它不挂在面板上，判断照样成立。
+  /// 例外（2026-12-08 面板焦点）：打开启动台之前点开的慢 App 启动完自己跳上来，不收、把键盘拿回来（LaunchSteal 判，50 ms 后才知道）
   private func panelResignedKey() {
-    guard isOpen else { return }
+    guard isOpen, let panel, let launchSteal else { return }
     // 等这一轮 key 的交接走完再看：resignKey 发出来的时候 NSApp.keyWindow 可能还是自己
-    DispatchQueue.main.async { [weak self] in
-      guard let self, self.isOpen else { return }
-      guard LaunchpadPanelShouldClose.onResign(key: NSApp.keyWindow, own: self.panel) else {
-        return
-      }
+    launchSteal.keyLost(by: panel) { [weak self, weak panel] in
+      guard let self, self.isOpen, let panel, panel === self.panel else { return }
+      guard LaunchpadPanelShouldClose.onResign(key: NSApp.keyWindow, own: panel) else { return }
       self.close(animated: false)
     }
   }

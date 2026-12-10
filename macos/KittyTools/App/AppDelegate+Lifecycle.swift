@@ -37,6 +37,11 @@ extension AppDelegate {
     FinderLink.copyImageText = { [unowned self] urls in copyRecognizedText(inFiles: urls) }
     // 访达右键「转文字」（插件「转文字」）：选中的音频、视频一个开窗口、几个排队转
     FinderLink.transcribe = { [unowned self] urls in transcribe(urls) }
+    // 访达右键「自定菜单…」：落到 设置 › 访达右键「右键菜单」那一组
+    FinderLink.customize = { [unowned self] in showSettings(SettingsItem.finderItems) }
+    // 访达右键「翻译图中文字」「钉到屏幕」（2026-12-09 E1 E2）
+    FinderLink.translateImageText = { [unowned self] url in translateText(inImage: url) }
+    FinderLink.pinImages = { [unowned self] urls in pinImages(inFiles: urls) }
     // 本 App 生成的新文字写剪贴板时同时记进历史（Paster.write(string:record:)，mac-native §5）；暂停记录、剪贴板关着时不记
     Paster.recordText = { [unowned self] in
       if recordsClipboard { clipboardStore.recordOwnText($0) }
@@ -51,8 +56,14 @@ extension AppDelegate {
     clipboardStore.images.removeOrphans(
       keeping: Set(clipboardStore.items.map(\.id)), createdBefore: launchedAt)
     watcher.onText = { [unowned self] text, twice in copyToTranslate(text, twice: twice) }
+    watcher.onSkippedNext = { [unowned self] in
+      island.show(
+        "这一次复制没有记录", detail: "之后照常记录", tone: .info, symbol: "eye.slash.circle.fill")
+    }
     // 锁屏是分布式通知：要立即送达（DistributedObserver）。原来的闭包版在本 App 不在前台时被系统攒着，锁屏时剪贴板没清、
     // 便签没落盘，要等 App 下次被激活才一起补上
+    // 屏幕醒没醒着：一启动就建好（头一回用到时正锁着的话会认成醒着），常驻动画看它停
+    _ = ScreenWake.shared
     lockObserver = DistributedObserver(.init("com.apple.screenIsLocked")) { [weak self] in
       guard let self else { return }
       if UserDefaults.standard.bool(forKey: Prefs.clipboardClearOnLock) {
@@ -133,18 +144,27 @@ extension AppDelegate {
     try? FileManager.default.removeItem(at: ShotShelf.dragDirectory)
     shelf.copy = { [unowned self] png in await copyPNG(png) }
     // 角落缩略图的「改标注」（X7）：历史里记好了这一条就同截图历史的「改标注」（原图 + 标注接着改、回写那一条），
-    // 没记成（历史关着）就对着这张图标、不回写
+    // 没记成（历史关着）就对着这张图标、不回写。标注遮罩里正有改过的那张就不开、卡片留着（第七轮体检 E11）
     shelf.annotate = { [unowned self] image, scale, remembered in
+      guard !keepsChangedAnnotate() else { return false }
       Task {
         if let id = await remembered?.value, let item = shotHistory.item(id),
           let original = await shotHistory.image(for: id)
         {
-          return openAnnotate(
+          if !openAnnotate(
             original, scale: item.scale, history: { id }, annotations: item.annotations,
             fromHistory: true)
+          {
+            await keepRefusedAnnotate(original, scale: item.scale, inHistory: true)
+          }
+          return
         }
-        openAnnotate(image, scale: scale)
+        // 卡片已经收了：这时（等历史的这一会儿里）遮罩又被改过、没开成的，图别丢（E11 评审）
+        if !openAnnotate(image, scale: scale) {
+          await keepRefusedAnnotate(image, scale: scale, inHistory: false)
+        }
       }
+      return true
     }
     shelf.island = island
     shelf.save = { [unowned self] in await savePNG($0, asking: false) }
@@ -165,6 +185,8 @@ extension AppDelegate {
     }
     // 历史里删掉的（历史窗口、清理、「现在清空」）：晾衣绳上挂着的跟着取下（R10）
     shotHistory.onRemoved = { [unowned self] ids in clothesline.forget(ids) }
+    // 新记了一条截图、原图换过：闲下来时补图里的字（第七轮体检 N2）
+    shotHistory.onTextPending = { [unowned self] in shotTextReader.schedule() }
     shelf.copyFile = { [unowned self] url in
       Paster.write(files: [url])
       if recordsClipboard { clipboardStore.recordFiles([url]) }
@@ -220,15 +242,16 @@ extension AppDelegate {
     SystemFocus.shared.onChange = { _, mode in ReminderFocus.shared.set(mode: mode) }
     SystemFocus.shared.apply()
     ReminderFocus.shared.set(mode: SystemFocus.shared.current)
+    ReminderFocus.shared.settingChanged()
     nowPlaying.apply()
     nextEvent.apply()
     mediaKeys.apply()
     smoothScroll.apply()
     trackpadGestures.perform = { [unowned self] in performGesture($0) }
-    // 边缘滑动发亮度、音量键：状态屏开着（键会被它的拦截吞掉、算一次触碰）、锁屏时不发
-    trackpadGestures.allowsEdges = { [unowned self] in
-      !statusScreen.isActive && !InputBlock.isSessionAway
-    }
+    // 边缘滑动、屏幕边上的滚轮发亮度、音量键：状态屏开着（键会被它的拦截吞掉、算一次触碰）、锁屏时不发
+    let allowsEdges = { [unowned self] in !statusScreen.isActive && !InputBlock.isSessionAway }
+    trackpadGestures.allowsEdges = allowsEdges
+    SmoothScroll.allowsEdges = allowsEdges
     trackpadGestures.apply()
     finderKeys.apply()
     // 状态屏里键盘被拦着、录快捷键时按的是要录的组合：都不展开
@@ -250,16 +273,22 @@ extension AppDelegate {
         detail: "到 设置 › 快捷键 里看原因、换一个组合",
         tone: .warning, symbol: "keyboard", actions: [openHotKeySettings])
     }
-    // 上次录屏 / 录音没正常收尾（闪退）：能播的挪进快速保存目录，说一声（C7）。
-    // 压缩到一半退出留下的隐藏临时文件也删掉（E24：只删记下的那几个路径，不列保存目录）
-    Task { await VideoExport.removePartials() }
     // 选过快速保存的文件夹却没存名字（0.10.0 及以前）：主线程外补上（第五轮体检 P2）
     ScreenshotOutput.rememberSaveFolderName()
+    // 上次录屏 / 录音没正常收尾（闪退）：能播的挪进快速保存目录，说一声（C7）。
+    // 压缩、拼段到一半退出留下的隐藏临时文件先删掉（E24：只删记下的那几个路径，不列保存目录）、删完再恢复（第七轮体检 E12：
+    // 只录声音的几段拼成的 m4a 名字是固定的，并着跑会把恢复这一次刚拼好的删掉）。
+    // 要恢复的记录在这里（第一个 await 之前）同步读好：等删临时文件的这一会儿开机就开录的那一段也写「进行中」，
+    // 不能被当成上次没正常结束（同 E12 评审）
+    let pending = [ScreenRecorder.Medium.screen, .audio].compactMap { medium in
+      ScreenRecorder.pending(medium).map { (medium, $0) }
+    }
     Task {
-      for medium in [ScreenRecorder.Medium.screen, .audio] {
+      await VideoExport.removePartials()
+      for (medium, paths) in pending {
         guard
           let found = await ScreenRecorder.recover(
-            into: ScreenshotOutput.saveDirectory, medium: medium)
+            paths, into: ScreenshotOutput.saveDirectory, medium: medium)
         else { continue }
         island.show("\(found.title)", detail: "\(found.detail)", tone: found.tone)
       }
@@ -301,6 +330,8 @@ extension AppDelegate {
     // 访达右键把 App 冷启动时交过来的动作：剪贴板历史、偏好都起来了再做（拷贝的路径才记得进历史）
     for url in pendingLinks { FinderLink.perform(url, island: island) }
     pendingLinks = []
+    // 冷启动时别的程序推来的提示（公开网址）：岛和偏好都起来了再过一遍
+    publicLinks.ready()
     // 闲下来以后在屏外预排启动器和剪贴板面板（P7）
     panelPrewarm.schedule()
   }
@@ -313,6 +344,8 @@ extension AppDelegate {
     // 这两样和「提示停多久」在 设置 › 通用「提示」里，不随刘海岛插件（产品体检 D4：没添加插件的人也藏得掉提示）
     island.hidesFromCapture = UserDefaults.standard.bool(forKey: Prefs.islandHidesFromCapture)
     island.hidesInFullScreen = UserDefaults.standard.bool(forKey: Prefs.islandHidesInFullScreen)
+    // 显示在哪块屏（设置 › 刘海岛，插件没添加时岛自己不算数）
+    island.display = Island.Display.current
     let defaults = UserDefaults.standard
     island.dwellScale =
       (defaults.string(forKey: Prefs.islandNoticeLength).flatMap(Island.DwellLength.init)
@@ -394,6 +427,7 @@ extension AppDelegate {
     }
     // 剪贴板的轮询：记历史要它，复制即译也要它（剪贴板关着时只为复制即译跑、不入库）
     watcher.records = now.contains(.clipboard)
+    if !watcher.records { watcher.skipsNextCopy = false }
     // 连按两下 ⌘C：复制即译开着时每次都翻，用不着判
     watcher.watchesCopyTwice = now.contains(.translate) && copyModes.twice && !copyModes.every
     if now.contains(.clipboard) || (now.contains(.translate) && copyToTranslate) {
@@ -402,6 +436,8 @@ extension AppDelegate {
       watcher.stop()
     }
     if turnedOn.contains(.clipboard) { clipboardStore.recognizePendingImages() }
+    // 截图历史里还没识过字的（旧的、上次没识完的）：闲下来时一条一条补（第七轮体检 N2）
+    if turnedOn.contains(.screenshot) { shotTextReader.schedule() }
     // 启动器：约 65ms，放在启动时，第一次呼出就不用等；运行中打开的，第一次呼出时 prepareForShow 自己扫
     if launching, turnedOn.contains(.launcher) { launcherModel.rescanApps() }
     // 启动台的本机 App 目录也在启动时扫一遍（约 130ms Debug，见 PLAN §10「启动台」的量）：扫在启动时、不在打开时，
@@ -504,8 +540,8 @@ extension AppDelegate {
     }
 
     guard !launching else { return }
-    // 正在录快捷键时热键停着，录完它自己会重新注册；只是复制即译开关变了不用重新注册
-    if now != before, hotKeys.recording == nil { hotKeys.reload() }
+    // 热键停着（录快捷键、截图框选、状态屏）时只记下，停的那一方结束时按新偏好注册（第七轮体检 E13）；只是复制即译开关变了不用重新注册
+    if now != before { hotKeys.reloadUnlessSuspended() }
     // 同步不跟着功能开关起停（设置那部分一直在合）：关着的功能那部分一轮里跳过（featureOn）；打开的那一刻合一轮。
     // 要在下面「没关掉什么就返回」之前：原来写在后面，只打开功能时走不到
     if !turnedOn.isDisjoint(with: Self.syncFeatures.values.joined()) { noteSyncer?.syncNow() }
@@ -764,18 +800,25 @@ extension AppDelegate {
     }
   }
 
-  /// 访达右键的扩展把动作交过来（App 自己的网址，Info.plist 的 CFBundleURLTypes）。先看发送方是不是自家的访达扩展
-  /// （本团队签名；这一刻的苹果事件里带着发送方，冷启动时存起来的也是在这里核对过的）；别的网址、对不上凭证的都不做
+  /// 打开本 App 的网址。公开网址 kittytools://（Info.plist 的 CFBundleURLTypes 第二项，issue #78）交给 PublicLinks：
+  /// 谁都能打开，它自己认发送方、问一次。别的是访达右键的扩展把动作交过来（以 bundle id 命名的那个网址）：先看发送方是不是
+  /// 自家的访达扩展（本团队签名；这一刻的苹果事件里带着发送方，冷启动时存起来的也是在这里核对过的）；别的网址、对不上凭证的都不做
   func application(_ application: NSApplication, open urls: [URL]) {
-    guard FinderLink.fromOwnExtension(NSAppleEventManager.shared().currentAppleEvent) else {
+    let event = NSAppleEventManager.shared().currentAppleEvent
+    let (shared, finder) = urls.reduce(into: ([URL](), [URL]())) {
+      if $1.scheme?.lowercased() == PublicLinks.scheme { $0.0.append($1) } else { $0.1.append($1) }
+    }
+    if !shared.isEmpty { publicLinks.receive(shared, event: event) }
+    guard !finder.isEmpty else { return }
+    guard FinderLink.fromOwnExtension(event) else {
       Log.finder.notice("网址不是自家访达扩展发来的，没理")
       return
     }
     guard isRunning else {
-      pendingLinks += urls
+      pendingLinks += finder
       return
     }
-    for url in urls { FinderLink.perform(url, island: island) }
+    for url in finder { FinderLink.perform(url, island: island) }
   }
 
   /// 再打开一次本 App：点程序坞图标（设置窗等普通窗口开着时才有）、在访达或启动器里打开已经在运行的它。

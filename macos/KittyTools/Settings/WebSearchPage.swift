@@ -17,25 +17,42 @@ struct WebSearchPage: View {
   @State private var selection: String?
   /// 等确认删除的自定义搜索 / 快捷链接
   @State private var removing: String?
+  /// 列表空着时，指针在那块框里的位置（猫的眼睛跟着看）
+  @State private var catGaze: CGPoint?
 
   var body: some View {
     VStack(spacing: 0) {
       // 页里的说法不说「点进去」（人已经在这一页了）
       DetailHeader(
         title: "网页搜索与快捷链接",
-        status: engines.isEmpty ? "还没有，点下面的 + 添加" : "\(Self.summary(engines))"
+        status: engines.isEmpty ? "还没有" : "\(Self.summary(engines))"
       ) {
         KindTile(symbol: "globe", color: Style.Family.search, size: 40)
       }
       Form {
         Section {
-          engineList
-          ListEditBar(
-            removeTitle: "删除所选的一条", canRemove: selection != nil, remove: removeSelected
-          ) {
-            addMenu
+          if engines.isEmpty {
+            // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
+            EmptyIllustration(
+              title: "还没有网页搜索", detail: "加一个网址，在启动器里输关键词就能直接搜", gaze: $catGaze
+            ) {
+              Menu("添加…") { addItems }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+          } else {
+            engineList
+            ListEditBar(
+              removeTitle: "删除所选的一条", canRemove: selection != nil, remove: removeSelected
+            ) {
+              addMenu
+            }
           }
           Toggle("有本地结果时也显示兜底搜索", isOn: $fallbackAlways)
+        } header: {
+          // 空着时猫趴在这块框的上沿：组标题本来没有，只为挂它（组里面的内容画不出框外）
+          if engines.isEmpty { Color.clear.frame(height: 1).catOnBox(true, gaze: catGaze) }
         } footer: {
           SectionFootnote(
             "网址里有 {query} 的是搜索（「关键词 空格 内容」直达，开关 = 没有本地结果时兜底），没有的是快捷链接。拖动调整顺序，搜索的关键词重复时用靠前的；点一行编辑。")
@@ -131,6 +148,19 @@ struct WebSearchPage: View {
   /// 「+」：还没加的预置搜索，或新建一条自定义的（加进列表末尾、直接推进详情页填）
   private var addMenu: some View {
     Menu {
+      addItems
+    } label: {
+      Image(systemName: "plus")
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .accessibilityLabel("添加搜索或快捷链接")
+    .help("添加搜索或快捷链接")
+  }
+
+  /// 「+」和空列表里「添加…」两处的菜单项
+  @ViewBuilder private var addItems: some View {
+    Group {
       let added = Set(engines.map(\.id))
       ForEach(WebSearch.presets.filter { !added.contains($0.id) }) { preset in
         Button("\(preset.displayName)（\(preset.keyword)）") { engines.append(preset) }
@@ -143,13 +173,7 @@ struct WebSearchPage: View {
         engines.append(engine)
         open(engine.id)
       }
-    } label: {
-      Image(systemName: "plus")
     }
-    .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
-    .accessibilityLabel("添加搜索或快捷链接")
-    .help("添加搜索或快捷链接")
   }
 
   private var engines: [SearchEngine] {

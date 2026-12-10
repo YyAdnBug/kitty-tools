@@ -8,6 +8,7 @@
 //   英文（2026-11-16 多语言第 10 批）：多久之后提醒那边本来就认（2h、2 hours、30 min、half an hour），18:00 也认；另补
 //   for / until / till、indefinitely，和这里自己认的 6pm、6:30 pm、tomorrow 8:00（englishMoment；提醒那边不认，不动它）。
 // - 剩多久的说法（菜单栏、启动器、设置页、岛上同一句）：跟界面语言，钟点用 FormatStyle（中文 24 小时制下和以前手拼的一样）。
+// - 「这些 App 开着时」挑哪个 App（trigger，第七轮体检 N7）。
 
 import Foundation
 
@@ -274,6 +275,21 @@ nonisolated enum KeepAwakePlan {
       let joined = !keyword.allSatisfy(\.isASCII) && lower.count > keyword.count
       guard lower.hasPrefix(keyword + " ") || (joined && lower.hasPrefix(keyword)) else { continue }
       return String(text.dropFirst(keyword.count)).trimmingCharacters(in: .whitespaces)
+    }
+    return nil
+  }
+
+  /// 「这些 App 开着时」（第七轮体检 N7）：名单（bundle id）里正开着的第一个 App 的名字——按名单的顺序，同一个 App 开了几份
+  /// 取第一份的名字；bundle id 不分大小写（LaunchServices 也不分）；own（本 App 自己，一直开着）不算。没有是 nil = 不因为 App
+  /// 保持唤醒
+  static func trigger(_ list: [String], running: [(id: String, name: String)], own: String? = nil)
+    -> String?
+  {
+    for wanted in list where own.map({ wanted.caseInsensitiveCompare($0) != .orderedSame }) ?? true
+    {
+      if let hit = running.first(where: { $0.id.caseInsensitiveCompare(wanted) == .orderedSame }) {
+        return hit.name
+      }
     }
     return nil
   }

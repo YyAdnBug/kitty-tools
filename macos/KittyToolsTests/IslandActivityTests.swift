@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import KittyTools
@@ -343,5 +344,41 @@ struct IslandActivityTests {
     #expect(island.isBoardOpen)
     island.toggleBoard()
     #expect(!island.isBoardOpen && island.isShowingWings)
+  }
+}
+
+/// 耳朵上那一项多久推一次（设置焕新 B6）：倒数 10 分钟以上就在换字的那一刻推，最后 10 分钟和正计时每秒，锁着不推
+@MainActor
+struct WingScheduleTests {
+  @Test func pushesWhenTheWingTextChanges() {
+    let end = Date(timeIntervalSinceReferenceDate: 100_000)
+    func next(_ remaining: Double) -> Double {
+      end.timeIntervalSince(WingSchedule.after(end.addingTimeInterval(-remaining), end: end))
+    }
+    // 还剩 25 分：下一次在还剩 24 分整的那一刻（耳朵从「25分」换成「24分」）
+    #expect(next(1500) == 1440)
+    #expect(next(1440) == 1380)
+    #expect(next(1439.5) == 1380)
+    // 过了 10 分钟那条线就走秒
+    #expect(next(601) == 600)
+    #expect(next(600) == 599)
+    #expect(next(30) == 29)
+    // 每次推的时刻上耳朵的字真的变了：推之前一刻和推的那一刻字不一样
+    let now = end.addingTimeInterval(-1500)
+    let pushed = WingSchedule.after(now, end: end)
+    let before = Island.Activity.wingReading(
+      .countdown(to: end), now: pushed.addingTimeInterval(-0.5))
+    #expect(before != Island.Activity.wingReading(.countdown(to: end), now: pushed))
+    // 正计时每秒
+    let start = Date(timeIntervalSinceReferenceDate: 5)
+    #expect(WingSchedule.after(start, end: nil) == start.addingTimeInterval(1))
+  }
+
+  @Test func pausedYieldsOnlyNow() {
+    let start = Date(timeIntervalSinceReferenceDate: 0)
+    let paused = Array(WingSchedule(end: nil, paused: true).entries(from: start, mode: .normal))
+    #expect(paused == [start])
+    let running = WingSchedule(end: nil, paused: false).entries(from: start, mode: .normal)
+    #expect(Array(running.prefix(3)) == [start, start + 1, start + 2])
   }
 }

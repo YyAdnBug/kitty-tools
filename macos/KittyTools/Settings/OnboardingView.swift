@@ -333,7 +333,7 @@ private struct FeatureChoice: View {
           .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 1) {
           Text(feature.title).fontWeight(.medium)
-          Text(plain: feature.blurb(notch: Island.notchScreen != nil))
+          Text(plain: feature.blurb(notch: Island.hasHome))
             .font(.subheadline).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -436,6 +436,9 @@ private struct TryScreen: View {
   @Binding var launchAtLogin: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  /// 卡片右上角那只猫多宽
+  private static let catWidth: CGFloat = 64
+
   /// 有默认键的几个功能各挑最常用的一个（七行正好放得下）
   private static let shown: [HotKeyAction] = [
     .clipboard, .launcher, .selectionTranslate, .screenshot, .screenshotTranslate, .screenRecord,
@@ -456,6 +459,13 @@ private struct TryScreen: View {
       } else {
         Heading(title: "按一下试试", subtitle: "在任何 App 里按下这些键，对应的功能就会出来")
         RowCard(items: actions) { row($0) }
+          // 探头猫趴在这张卡片的右上角（设置焕新 A6）：开心地眯着眼，每打上一个勾点一下头。在卡片外面的那一截不占位置，
+          // 画在标题右边的空处
+          .overlay(alignment: .topTrailing) {
+            PeekingCat(width: Self.catWidth, mood: .happy, nods: tried.count)
+              .offset(y: -PeekingCat.edge(width: Self.catWidth))
+              .padding(.trailing, 18)
+          }
           .padding(.top, 18)
       }
       Group {

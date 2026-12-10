@@ -42,7 +42,8 @@ struct ScreenshotBatch7Tests {
 
   // MARK: B40 长截图时钉图让开
 
-  // 和选区相交的钉图不接鼠标、淡到 0.3，不相交的不动；结束后回到用户选的透明度
+  // 和选区相交的钉图不接鼠标、淡到 0.3，不相交的不动；结束后回到用户选的透明度（2026-12-09 设置焕新 5b C11 起是淡过去的：
+  // 等淡完再看）
   @Test func pinsStepAsideForScrollCapture() throws {
     let board = PinBoard()
     board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 200, height: 100))
@@ -52,11 +53,13 @@ struct ScreenshotBatch7Tests {
     let (over, aside) = (board.panels[0], board.panels[1])
     over.opacity = 0.6
     board.suspend(covering: CGRect(x: -19950, y: -19950, width: 400, height: 300))
+    settle()
     #expect(over.ignoresMouseEvents)
     #expect(abs(over.alphaValue - 0.3) < 0.01)
     #expect(!aside.ignoresMouseEvents && !aside.isSuspended)
     #expect(abs(aside.alphaValue - 1) < 0.01)
     board.resume()
+    settle()
     #expect(!over.ignoresMouseEvents && !over.isSuspended)
     #expect(abs(over.alphaValue - 0.6) < 0.01)
   }
@@ -475,6 +478,36 @@ struct ScreenshotBatch7Tests {
     #expect(label.stringValue == "35%" && slider.accessibilityValueDescription() == "35%")
     #expect(view.accessibilityValue() as? String == "200 × 100 点，透明度 35%")
     #expect(try row().0.doubleValue == 35)
+  }
+
+  /// 钉图捏合是连续的缩放（2026-12-10 用户：0.11.0 的「经过 100% 卡一下」让刚钉上往里捏不动，去掉）：大小带小数的钉图
+  /// （窗口取整后比例略大于 1）慢慢往里捏每一下都变小，再往外捏经过 100% 每一下都变大
+  @Test func pinPinchZoomsContinuously() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 687.62, height: 149))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    settle()
+    let view = try #require(panel.contentView)
+    // 合成的捏合：手势事件（29）、子类型缩放（字段 110 = 8）、倍数在字段 113，NSEvent 认成 .magnify
+    func pinch(_ magnification: Double) throws {
+      let cg = try #require(CGEvent(source: nil))
+      cg.type = try #require(CGEventType(rawValue: 29))
+      cg.setIntegerValueField(try #require(CGEventField(rawValue: 110)), value: 8)
+      cg.setDoubleValueField(try #require(CGEventField(rawValue: 113)), value: magnification)
+      let event = try #require(NSEvent(cgEvent: cg))
+      try #require(event.type == .magnify)
+      view.magnify(with: event)
+    }
+    for (step, count) in [(-0.004, 30), (0.004, 50)] {
+      for _ in 0..<count {
+        let width = panel.frame.width
+        try pinch(step)
+        #expect(step < 0 ? panel.frame.width < width : panel.frame.width > width)
+      }
+    }
+    #expect(panel.frame.width > 687.62 * 1.05)
   }
 
   // MARK: D18 截完图放哪（2026-10-26 晾衣绳拍板 B1 起是三选一）

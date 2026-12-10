@@ -14,6 +14,7 @@
 // 也像轻点；那次点按我们吞不掉（不建事件拦截、不要辅助功能），所以这一下不做。绑了角落时挂着鼠标按下的全局 + 本地监听（只记时刻，
 // 本地的原样放过），主线程收到角落的一下后等 ClickYield.after 再看前后有没有鼠标按下（ClickYield.coincides），有就扔掉、连这个角
 // 在等的第一下一起作废，没有才过 TapDispatch。
+// 打字时（最近 1 秒按过键）落下的一根不开角落和边缘滑动、认出滑动那一刻鼠标键按着的不算滑动（第七轮体检 E9，systemBusy）。
 // 边缘滑动：识别器每走满一步才派一次回主线程（不是每帧），主线程照这条边的设置打触感（HapticCadence，按设备记）、发媒体键
 // （EdgeEffect.perform）；状态屏开着、锁屏时不发（allowsEdges）。钉指针不经主线程：识别器每帧把这个设备上滑动走到哪了交给
 // EdgePointer 的共享状态。发键和钉指针都要辅助功能授权：没有授权时边缘不开滑动（当普通的挪指针），回到前台、醒来、
@@ -61,6 +62,8 @@ nonisolated final class GestureTracker: Sendable {
   private let clicks: [Int: [String?]]
   /// 边缘滑动时钉指针（有边设了动作时才有）
   private let pin: PointerPinShared?
+  /// 此刻在打字、鼠标键按着（FingerGesture.update 的 busy，E9）：订阅时给 TrackpadGestures.systemBusy，单测给定值
+  private let busy: @Sendable () -> Bool
   /// 设备、认出的那一下、那一帧的时间
   let onEvent: @Sendable (UInt, FingerGesture.Event, Double) -> Void
 
@@ -68,8 +71,10 @@ nonisolated final class GestureTracker: Sendable {
     taps: Set<Int>, holds: Set<Int>, corners: Set<FingerGesture.Corner>,
     edges: [FingerGesture.Edge: Double] = [:], seekEdges: Set<FingerGesture.Edge> = [],
     clicks: [Int: [String?]] = [:], pin: PointerPinShared? = nil,
+    busy: @escaping @Sendable () -> Bool = { false },
     onEvent: @escaping @Sendable (UInt, FingerGesture.Event, Double) -> Void
   ) {
+    self.busy = busy
     self.taps = taps
     self.holds = holds
     self.corners = corners
@@ -111,12 +116,14 @@ nonisolated final class GestureTracker: Sendable {
 
   func feed(device: UInt, frame: TouchFrame) {
     let front = self.front.withLock { $0 }
+    // ponytail: busy（两次 CGEventSource 的跨进程读）在锁里调，拦截线程的 claimClick 这时要等它；只在一根手指落在角上 / 设了
+    // 动作的边上、认出滑动的那一刻调（一次手势最多两次），挪到锁外得先在锁外把这一帧要不要问算一遍。真有人觉得按下去的点按慢了再挪
     let (event, phase) = gestures.withLock {
       table -> (FingerGesture.Event?, FingerGesture.SlidePhase) in
       var entry = table[device] ?? Entry()
       let event = entry.gesture.update(
         frame.touches, at: frame.time, slides: front.seeks ? edges : withoutSeek,
-        allowed: entry.target.map { $0 == front.pid } ?? true)
+        allowed: entry.target.map { $0 == front.pid } ?? true, busy: busy)
       // 快进快退的一段开出来的那一帧记下前台；停了清掉
       entry.target =
         entry.gesture.slideEdge.map(seekEdges.contains) == true
@@ -334,7 +341,7 @@ final class TrackpadGestures: NSObject {
     let tracker = GestureTracker(
       taps: listening.taps, holds: listening.holds, corners: listening.corners,
       edges: listening.edges, seekEdges: listening.seekEdges, clicks: listening.clicks,
-      pin: listening.edges.isEmpty ? nil : pointer.shared,
+      pin: listening.edges.isEmpty ? nil : pointer.shared, busy: Self.systemBusy,
       onEvent: Self.forwarder(to: self, generation: generation))
     tracker.setFront(Self.front(NSWorkspace.shared.frontmostApplication))
     pointer.shared.clicks.withLock {
@@ -384,12 +391,34 @@ final class TrackpadGestures: NSObject {
     }
   }
 
-  /// 最近这么多秒里按过键就不认长按
-  static let typingQuiet = 1.0
+  /// 最近这么多秒里按过键就不认长按、落下的一根不开角落和边缘滑动（E9）
+  nonisolated static let typingQuiet = 1.0
+  /// 系统记的最后一次按下和本 App 最后一次发键差不到这么多秒，就是本 App 发的（OwnKeys）
+  nonisolated static let ownKeySlack = 0.05
 
-  /// 正在打字：两手掌搭在触控板边上打字时会被认成四指长按（2026-11-28 真机探针），手掌又不抬起来、不算轻点。
-  /// 只挡长按：复制完马上四指轻点开剪贴板是常见用法，轻点不挡
-  static func isTyping(secondsSinceKey: Double) -> Bool { secondsSinceKey < typingQuiet }
+  /// 正在打字（纯函数）：两手掌搭在触控板边上打字时会被认成四指长按（2026-11-28 真机探针），手掌又不抬起来、不算轻点；搭在边上、
+  /// 角上会开出边缘滑动、角落轻点（第七轮体检 E9）。多指轻点不挡：复制完马上四指轻点开剪贴板是常见用法。
+  /// 最后一次按下是本 App 自己发的（快进快退的 ← / →、手势绑的键、粘贴的 ⌘V：离现在的秒数和 secondsSinceOwnKey 差不到
+  /// ownKeySlack）不算（E9 评审：不然快进快退 1 秒内再划一下不开滑动、角落连点第二下被吞）
+  nonisolated static func isTyping(secondsSinceKey: Double, secondsSinceOwnKey: Double = .infinity)
+    -> Bool
+  {
+    secondsSinceKey < typingQuiet && !(abs(secondsSinceKey - secondsSinceOwnKey) < ownKeySlack)
+  }
+
+  /// 此刻在不在打字：读系统的最后一次按下（CGEventSource，跨进程、不碰 AppKit）和 OwnKeys
+  nonisolated static func typingNow() -> Bool {
+    let sinceKey = CGEventSource.secondsSinceLastEventType(
+      .combinedSessionState, eventType: .keyDown)
+    let sinceOwn = ProcessInfo.processInfo.systemUptime - OwnKeys.lastSent
+    return isTyping(secondsSinceKey: sinceKey, secondsSinceOwnKey: sinceOwn)
+  }
+
+  /// 识别器的 busy（E9）：正在打字，或者鼠标左键按着（按下去拖着沿边走）。读的是系统的按键 / 按钮状态（CGEventSource，跨进程、
+  /// 不碰 AppKit），框架线程上调；只在一根手指落在角上 / 边上、认出滑动的那一刻调
+  nonisolated static func systemBusy() -> Bool {
+    CGEventSource.buttonState(.combinedSessionState, button: .left) || typingNow()
+  }
 
   private func received(_ event: FingerGesture.Event, device: UInt, sampledAt sampled: Double) {
     switch event {
@@ -399,9 +428,7 @@ final class TrackpadGestures: NSObject {
       // 切换 App：抬起来才换过去（这个触控板上没在切时什么都不做）；状态屏开着、锁屏时不换
       switcher.finish(device: device, commit: commit && allowsEdges())
     case .hold(let fingers):
-      let sinceKey = CGEventSource.secondsSinceLastEventType(
-        .combinedSessionState, eventType: .keyDown)
-      guard !Self.isTyping(secondsSinceKey: sinceKey) else { return }
+      guard !Self.typingNow() else { return }
       fire(TrackpadGesture(fingers: fingers, kind: .hold))
     case .tap(let fingers): tap(.fingers(fingers), device: device)
     case .corner(let corner):
@@ -529,6 +556,7 @@ final class TrackpadGestures: NSObject {
 
   /// 发一个组合给前台 App（他的 sendKey）：按下、抬起各一条、带修饰键，发到 HID 层（同真按了一下；要「辅助功能」授权）
   static func send(_ key: HotKey) {
+    OwnKeys.sent()
     for down in [true, false] { keyEvent(key, down: down)?.post(tap: .cghidEventTap) }
   }
 

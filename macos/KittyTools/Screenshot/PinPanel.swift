@@ -337,14 +337,22 @@ final class PinPanel: NSPanel {
     finishPopIn()
     isSuspended = true
     ignoresMouseEvents = true
-    alphaValue = min(opacity, 0.3)
+    fade(to: min(opacity, 0.3))
   }
 
   func resume() {
     guard isSuspended else { return }
     isSuspended = false
     ignoresMouseEvents = false
-    alphaValue = opacity
+    fade(to: opacity)
+  }
+
+  /// 长截图开始 / 结束时淡到 30% / 淡回来（2026-12-09 设置焕新 5b C11；原来一下子变）
+  private func fade(to alpha: CGFloat) {
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Style.Beat.crossfade
+      animator().alphaValue = alpha
+    }
   }
 
   /// 钉上的回弹：终点（原位）、开始时间、逐帧驱动
@@ -364,7 +372,7 @@ final class PinPanel: NSPanel {
     let reduced = Style.reduceMotion
     NSAnimationContext.runAnimationGroup { context in
       // 减弱动态效果时 pop 退成 0.2 s easeInOut 淡入（§7）
-      context.duration = reduced ? 0.2 : Style.fadeIn
+      context.duration = reduced ? Style.Beat.reduced : Style.fadeIn
       context.timingFunction = CAMediaTimingFunction(name: reduced ? .easeInEaseOut : .easeOut)
       animator().alphaValue = opacity
     }
@@ -424,14 +432,14 @@ final class PinPanel: NSPanel {
           CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0),
           CATransform3DMakeScale(0.92, 0.92, 1)),
         CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0))
-      shrink.duration = 0.16
+      shrink.duration = Style.Beat.pinClose
       shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
       shrink.fillMode = .forwards
       shrink.isRemovedOnCompletion = false
       layer.add(shrink, forKey: "close")
     }
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0.16
+      context.duration = Style.Beat.pinClose
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       animator().alphaValue = 0
     } completionHandler: { [weak self] in
@@ -643,9 +651,19 @@ private final class PinView: NSView {
     showBadge(String(localized: "透明度 \(percent)%"))
   }
 
+  /// 换钉图的大小：animated 走 settle，否则一下子到。都走 animator——直接 setFrame 盖不掉还在走的弹簧（按 ⌘+ 后马上滚轮）
+  private func resize(_ window: NSWindow, to frame: CGRect, animated: Bool) {
+    window.animateFrame(
+      frame, with: animated && !Style.reduceMotion ? Style.Motion.settle.curve : nil
+    ) { [weak window] in window?.invalidateShadow() }
+    window.invalidateShadow()
+  }
+
   /// 缩放，保持宽高比：最小到原大的 10%、且宽高都不小于 24 点（原图本来更小就是原大），最大 5 倍。
-  /// 锚点（全局坐标）默认是鼠标（滚轮、捏合）；⌘+ / ⌘- 和菜单传钉图中心
-  private func zoom(by factor: CGFloat, at anchor: CGPoint? = nil) {
+  /// 锚点（全局坐标）默认是鼠标（滚轮、捏合）；⌘+ / ⌘- 和菜单传钉图中心。
+  /// 捏合、滚动经过 100% 不卡（2026-12-10 用户：0.11.0 手感 G1 加的卡位去掉，回到 0.10.6 的连续缩放——钉图的大小带小数、
+  /// 窗口取整后比例不是正好 1，刚钉上往里捏第一下就被卡住，小幅度捏怎么都不动）
+  private func zoom(by factor: CGFloat, at anchor: CGPoint? = nil, animated: Bool = false) {
     guard let window, factor.isFinite, factor > 0 else { return }
     panel?.finishPopIn()
     let frame = window.frame
@@ -653,21 +671,24 @@ private final class PinView: NSView {
     let scale = min(max(frame.width / originalSize.width * factor, minimum), 5)
     let ratio = originalSize.width * scale / frame.width
     let anchor = anchor ?? NSEvent.mouseLocation
-    window.setFrame(
-      CGRect(
+    resize(
+      window,
+      to: CGRect(
         x: anchor.x - (anchor.x - frame.minX) * ratio,
         y: anchor.y - (anchor.y - frame.minY) * ratio,
-        width: originalSize.width * scale, height: originalSize.height * scale), display: true)
-    window.invalidateShadow()
+        width: originalSize.width * scale, height: originalSize.height * scale),
+      animated: animated)
     textLayer?.setContentsRectNeedsUpdate()
     needsDisplay = true  // 圆角跟着缩放（updateLayer）
     showZoom(scale)
   }
 
-  /// 圆钮贴右上角、各让 6；带阴影的窗口截图再往里让出阴影的留边（按现在的缩放），落在窗口本体上（N1）。
-  /// 建的时候和每次缩放完调（别挪进 layout()，见 init 里 issue #6 那段）
-  private func placeControls() {
-    let zoom = originalSize.width > 0 ? bounds.width / originalSize.width : 1
+  /// 圆钮贴右上角、各让 6；带阴影的窗口截图再往里让出阴影的留边（按 zoom 缩放），落在窗口本体上（N1）。
+  /// zoom：这次缩放要到的倍数（不给 = 按现在的大小）。按键缩放走 settle（5b C12），调到这里时窗口还是原来的大小，
+  /// 按现在的倍数算留边的话，弹簧走完圆钮离右上角差一截：落进阴影里，或缩进图里（2026-12-10）。之后窗口改尺寸靠掩码
+  /// 跟着走、离右上角的距离不变。建的时候和每次缩放完调（别挪进 layout()，见 init 里 issue #6 那段）
+  private func placeControls(zoom: CGFloat? = nil) {
+    let zoom = zoom ?? (originalSize.width > 0 ? bounds.width / originalSize.width : 1)
     let inset = shaped ? WindowShot.margins : NSEdgeInsets()
     controls.frame.origin = CGPoint(
       x: bounds.maxX - inset.right * zoom - controls.frame.width - 6,
@@ -676,7 +697,7 @@ private final class PinView: NSView {
 
   /// 中央 HUD 显示当前倍数，停手 0.7 s 后淡出
   private func showZoom(_ scale: CGFloat) {
-    placeControls()
+    placeControls(zoom: scale)
     showBadge("\(Int((scale * 100).rounded()))%")
   }
 
@@ -937,9 +958,16 @@ private final class PinView: NSView {
   @objc private func zoomIn() { zoomAroundCenter(by: AnnotateOverlay.zoomStep) }
   @objc private func zoomOut() { zoomAroundCenter(by: 1 / AnnotateOverlay.zoomStep) }
 
+  /// 按键改大小走 settle（2026-12-09 设置焕新 5b C12）：只在这一下真是按键、又不是按住连发时；菜单、点按、滚轮、捏合照旧
+  /// 一下子到。先看是不是按键再问 isARepeat：别的事件问它会抛 NSInternalInconsistencyException（单测里崩过）
+  private var keyAnimates: Bool {
+    guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
+    return !event.isARepeat
+  }
+
   private func zoomAroundCenter(by factor: CGFloat) {
     guard let frame = window?.frame else { return }
-    zoom(by: factor, at: CGPoint(x: frame.midX, y: frame.midY))
+    zoom(by: factor, at: CGPoint(x: frame.midX, y: frame.midY), animated: keyAnimates)
   }
 
   /// 回到钉上时的大小，左上角不动
@@ -947,11 +975,11 @@ private final class PinView: NSView {
     guard let window else { return }
     panel?.finishPopIn()
     let frame = window.frame
-    window.setFrame(
-      CGRect(
+    resize(
+      window,
+      to: CGRect(
         x: frame.minX, y: frame.maxY - originalSize.height, width: originalSize.width,
-        height: originalSize.height), display: true)
-    window.invalidateShadow()
+        height: originalSize.height), animated: keyAnimates)
     textLayer?.setContentsRectNeedsUpdate()
     showZoom(1)
   }

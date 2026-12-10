@@ -83,7 +83,7 @@ struct HotkeysTab: View {
         SettingRow(
           title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
           info:
-            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。"
+            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。终端开着「安全键盘输入」时不加：它会一直开着，加的组合就一直占着。"
         ) {
           Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
             .toggleStyle(.switch)
@@ -135,9 +135,9 @@ struct HotkeysTab: View {
       ])
   }
 
-  /// 各行的录制框跟着 generation 重读；正在录的那一行录完自己会重新注册
+  /// 各行的录制框跟着 generation 重读；热键停着时（正在录的那一行、截图框选、状态屏）只记下，停的那一方结束时按新的注册
   private func reloadKeys() {
-    if center.recording == nil { center.reload() }
+    center.reloadUnlessSuspended()
   }
 }
 
@@ -149,7 +149,8 @@ struct HotKeysLink: View {
 
   var body: some View {
     SettingsPushRow(
-      title: SettingsPage.hotkeys.titleResource,
+      title: SettingsPage.hotkeys.titleResource, symbol: SettingsPage.hotkeys.symbol,
+      color: SettingsPage.hotkeys.color,
       keys: HotKeyAction.primary(of: feature)?.hotKey?.display
     ) {
       navigation?.page = .hotkeys
@@ -166,6 +167,8 @@ struct HotKeyRow: View {
   var withheld: (HotKeyAction) -> String? = { $0.withheldNote }
   var label: LocalizedStringResource? = nil
   @State private var message: String?
+  /// 刚按下这一行的键：底下亮一块强调色，1.2 s 淡掉（设置焕新 A7）
+  @State private var flashed = false
   /// 主界面藏掉的格子（右键「在主界面显示」，issue #60）
   @AppStorage(Prefs.homeHidden) private var homeHidden = ""
 
@@ -175,6 +178,22 @@ struct HotKeyRow: View {
 
   var body: some View {
     row
+      // 按下这一行的快捷键：先一下子亮起来，再淡掉
+      .background {
+        RoundedRectangle(cornerRadius: Style.Radius.control, style: .continuous)
+          .fill(Style.brand.opacity(0.16))
+          .padding(-6)
+          .opacity(flashed ? 1 : 0)
+      }
+      .onChange(of: center.fireCount) {
+        guard case .global(let action) = target, center.lastFired == action else { return }
+        flashed = true
+        Task {
+          // 等亮起来那一帧画出去再淡（只让出一下的话，亮和灭可能并进同一帧）
+          try? await Task.sleep(for: .milliseconds(40))
+          withAnimation(Style.Curve.rowFlash) { flashed = false }
+        }
+      }
       // 右键「在主界面显示」（issue #60；#59 以后的「拷贝网址」到时候并排放在这里）：主界面里列的动作才有。录制框自己的右键菜单
       // （恢复默认、清除）照旧，点在录制框上出它的
       .contextMenu {

@@ -1,6 +1,6 @@
 // 启动器状态与操作：查询 → 结果。空查询先列「收藏」（⌘D 加，按加入顺序、⌥⌘↑↓ 调），再用「常用」（全局使用分）补足到
 // 8 行（体检 A22 D13；设置 › 启动器可以不列常用，issue #2）。结果顺序：这个查询选过的本地结果（第四轮体检 E8）、直达网址 / 路径、计算结果（含单位换算、
-// 进制，体检 D11；汇率换算 2026-11-04，汇率表要联网取，取到了只换那一行）、关键词搜索，然后 App 目录
+// 进制，体检 D11；汇率换算 2026-11-04，汇率表要联网取，取到了只换那一行；时区和日期，第七轮体检 N3）、关键词搜索，然后 App 目录
 // （含系统设置面板，体检 D9）+ 内置动作 + 快捷链接 / 搜索提示 + 书签 + 用过的网址 / 文件按匹配分排序（同分系统命令最后，
 // 体检 B36），再是浏览历史（各家开了「也搜浏览历史」才有，排在书签后、不和书签 / 用过的重复，最多 5 行，体检 D8），网页搜索兜底；
 // 「cb 关键词」只有一行，↩ 收起启动器、呼出剪贴板面板并把关键词填进它的搜索框（N9；单输 cb 时它排第一、后面照常接本地结果）；
@@ -276,6 +276,8 @@ import UniformTypeIdentifiers
   @ObservationIgnored var openNewReminder: (Reminder) -> Void = { _ in }
   /// 「添加…插件」（2026-11-12 拍板 A4）：打开 设置 › 全部插件 里它的介绍页（2026-11-17 插件页改版 G1；原来是 设置 › 通用 › 功能 那张卡）（AppDelegate 给）
   @ObservationIgnored var offerPlugin: (Feature) -> Void = { _ in }
+  /// 设置项那一行（2026-12-08 可发现性 S3）：打开设置、落到那一行描一圈（AppDelegate.showSettings(_:)）
+  @ObservationIgnored var openSetting: (SettingsItem) -> Void = { _ in }
   /// 「awake …」（保持唤醒插件 B2）：手动开着时还剩多久（没开 nil）、开一段（结束时刻，nil = 无限期；行上的说法）、停掉
   @ObservationIgnored var keepAwakeStatus: () -> String? = { nil }
   @ObservationIgnored var keepAwakeBegin: (Date?, String) -> Void = { _, _ in }
@@ -529,6 +531,8 @@ import UniformTypeIdentifiers
   }
   /// 手上的那份（正式运行时启动就从偏好读，取到新的写回去；单测、截图自检里不读不写偏好）
   @ObservationIgnored var rates: ExchangeRates.Table?
+  /// 计算器里时区和日期（TimeQuery，第七轮体检 N3）用的现在和本机时区；截图自检换成固定的，图每次一样
+  @ObservationIgnored var clock: () -> (now: Date, zone: TimeZone) = { (.now, .current) }
   @ObservationIgnored var ratesTask: Task<Void, Never>?
   /// 上一次取没取到（占位行写「没取到」；再打字、再呼出时重取）
   @ObservationIgnored var ratesFailed = false

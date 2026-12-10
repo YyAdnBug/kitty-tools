@@ -21,8 +21,9 @@ final class ShotCountdown {
 
   /// 数完（或点了数字）true，取消（✕、Esc、再按一次快捷键）false。返回前 HUD 已经收掉、Esc 已经注销
   func run() async -> Bool {
-    let escapes = hotKeys.registerEscape { [weak self] in self?.cancel() }
-    defer { hotKeys.unregisterEscape() }
+    let escape = hotKeys.registerEscape { [weak self] in self?.cancel() }
+    defer { hotKeys.unregisterEscape(escape) }
+    let escapes = escape != nil
     let hud = RecordingHUD(state: .countdown(seconds), stopKey: nil, escapes: escapes)
     hud.setAccessibilityLabel(String(localized: "延时截图"))
     hud.onClick = { [weak self] item in

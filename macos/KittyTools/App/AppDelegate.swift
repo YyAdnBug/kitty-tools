@@ -121,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 便签决定建不建窗口；便签这次用不了时是 nil
   var noteEdge: NoteEdge?
   lazy var watcher = ClipboardWatcher(store: clipboardStore)
+  /// 暂停记录剪贴板选了时长（15 分钟 / 1 小时，第七轮体检 U6）时到点恢复的那个任务和时刻；手动恢复、再暂停时取消
+  var clipboardResume: (task: Task<Void, Never>, at: ContinuousClock.Instant)?
   let serviceStore = TranslateServiceStore()
   lazy var coordinator = TranslateCoordinator(services: serviceStore, history: historyStore)
   let speaker = Speaker()
@@ -128,12 +130,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let island = Island()
   /// 刘海岛上的系统一瞬提示（电源、电量、耳机、网络；设置 › 刘海岛「系统提示」，开着的才监听）
   lazy var systemNotices = SystemNotices(island: island)
+  /// 公开网址 kittytools://（issue #78）：别的程序推提示上岛
+  lazy var publicLinks = PublicLinks(island: island)
   /// 整点报时（设置 › 刘海岛「日程」，默认关；Shell/Chime.swift）
   let hourlyChime = HourlyChime()
   /// 刘海岛的正在播放（刘海岛扩展第 2 期）：开着才连包里的正在播放服务
   lazy var nowPlaying = NowPlaying(island: island)
   /// 刘海岛上的「下一个日程」（设置 › 刘海岛，默认关）
-  lazy var nextEvent = NextEvent(island: island)
+  lazy var nextEvent: NextEvent = {
+    let next = NextEvent(island: island)
+    // 开始时的边框 / 全屏卡（第七轮体检 N6）：录屏录音时（录进去）、状态屏开着时不出，降成照常
+    next.isBusy = { [unowned self] in
+      recorder != nil || audioRecorder?.isStarted == true || statusScreen.isActive
+    }
+    return next
+  }()
   /// 音量 / 亮度键换成刘海岛上的提示（设置 › 刘海岛，默认关）。状态屏开着时不重建它的拦截（新建的会排到状态屏那一处
   /// 前面，音量键穿过状态屏），退出时补（第五轮体检 E11）
   private(set) lazy var mediaKeys: MediaKeys = {
@@ -172,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         || (Feature.launchpad.isOn && launchpad.isOpen)
     }
     line.onHide = { [unowned self] in idleReclaim.schedule() }
+    line.notch = { [unowned self] in island.notchZone(on: $0) }
     line.actions = shotActions
     return line
   }()
@@ -198,10 +210,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     screen.onExit = { [unowned self] in
       if Feature.reminders.isOn { reminders.recheck() }
       mediaKeys.resume()
+      smoothScroll.edgesAllowanceChanged()
       statusItem?.statusScreenExit = nil
     }
     // 菜单栏图标右下角挂状态屏的角标，悬停写怎么退出（不遮屏时屏幕上看得到它；issue #60 B5）
     screen.onEnter = { [unowned self] in
+      // 屏幕边上的滚轮这时放过、不吞（平滑滚动 U11 评审）
+      smoothScroll.edgesAllowanceChanged()
       statusItem?.statusScreenExit = StatusScreen.exitWording(
         passcode: statusScreen.passcode != nil)
     }
@@ -545,9 +560,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     isIdle: { [unowned self] in Self.isIdle(windows: NSApp.windows, isCapturing: isCapturing) },
     work: { [unowned self] in reclaimIdleMemory() })
 
-  /// 开机后闲下来（3 秒，没在框选、没有面板开着、没在走欢迎引导；忙着就再等一轮）在屏外预排启动器和剪贴板面板
+  /// 开机后闲下来（3 秒，没在框选、没有面板开着、没在走欢迎引导；忙着就再等一轮）在屏外预排启动器、剪贴板面板和翻译浮窗
   /// （2026-11-23 美化与提速 P7：第一次呼出要当场建 SwiftUI 树、排第一遍版，启动器约 155 ms、剪贴板 5000 条 100–155 ms；
-  /// 预排过 40–55 ms）。只做一次，启动时排上（applicationDidFinishLaunching）
+  /// 预排过 40–55 ms。翻译浮窗 2026-12-09 issue #81 加：第一次 ⌥T 103–109 → 15–30 ms，预排 65–74 ms、+5.5 MB，
+  /// TranslateHotkeyProbeTests）。只做一次，启动时排上（applicationDidFinishLaunching）
   lazy var panelPrewarm = Memory.IdleTimer(
     after: .seconds(3),
     isIdle: { [unowned self] in
@@ -568,6 +584,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if !Feature.enabled.isDisjoint(with: [.clipboard, .snippets]), builtClipboardPanel == nil {
       clipboardPanel.prewarm()
     }
+    if Feature.translate.isOn, builtTranslatePanel == nil { translatePanel.prewarm() }
   }
 
   /// 上一次看到的「空闲时释放识字模型」。AppDelegate 建出来时默认值还没注册（bool(forKey:) 读到 false），先按注册的
@@ -730,6 +747,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.openReminder = { [unowned self] in openReminder($0) }
     model.openNewReminder = { [unowned self] in openNewReminder($0) }
     model.offerPlugin = { [unowned self] in showPlugin($0) }
+    model.openSetting = { [unowned self] in showSettings($0) }
     model.keepAwakeStatus = { [unowned self] in
       keepAwake.sessionEnd == nil ? nil : keepAwake.status()
     }
@@ -854,9 +872,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     panel.squeezesIn = { Self.squeezesIn() }
     model.hidePanel = { [unowned panel] in panel.hide() }
     model.pasteTargetView = { [unowned panel] in panel.pasteTarget() }
-    // 打字带来的高度变化直接到位（isTyping，美化与提速 P3）
+    // 打字带来的、开菜单带来的高度变化直接到位（resizeAnimates）
     model.resize = { [unowned panel, unowned model] in
-      panel.setContentHeight($0, animated: !model.isTyping)
+      panel.setContentHeight($0, animated: model.resizeAnimates)
     }
     panel.maxSize = NSSize(
       width: Style.listPanelWidths.upperBound, height: .greatestFiniteMagnitude)
@@ -975,11 +993,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 原文那一排、历史 ⌘K 的「记成便签」（产品体检 C7）：记原文
     coordinator.recordNote = { [unowned self] in recordAsNote($0) }
     coordinator.historyList.recordNote = { [unowned self] in recordAsNote($0) }
+    // 截图翻译来的那次，浮窗上的「盖回原图」（可发现性 H1）
+    coordinator.overlayOnShot = { [unowned self] in overlayInPlace($0) }
     panel.onHide = { [unowned self, unowned panel] in
       // 收起即作废进行中的请求（省额度）、停下朗读（体检 B23）；把 key 还给之前处于 key 的浮层（剪贴板面板 / 启动器）。
       // 已有别的窗口成了 key（因失焦而收起）就不抢
       coordinator.cancel()
       speaker.stop()
+      // 截图翻译交过来的那块图不留着（「盖回原图」点了的那一次自己拿着它）
+      coordinator.overlayShot = nil
       if NSApp.keyWindow == nil, let previous = panel.previousKeyPanel, previous.isVisible {
         previous.makeKey()
       }
@@ -1209,15 +1231,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Accent.shared.select(
       AccentChoice(rawValue: UserDefaults.standard.string(forKey: Prefs.accent) ?? "") ?? .system,
       persists: false)
-    // 正在录快捷键时热键停着，录完它自己会重新注册
-    if hotKeys.recording == nil { hotKeys.reload() }
+    // 热键停着（录快捷键、截图框选、状态屏）时只记下，停的那一方结束时按新偏好注册（第七轮体检 E13）
+    hotKeys.reloadUnlessSuspended()
     launchpad.applySettings()
     if Feature.clipboard.isOn { clipboardStore.recognizePendingImages() }
+    // 同步落下来的旧版本写法（访达右键「全部收进子菜单」这类）换成新的；导入时 SettingsArchive 已经跑过 Prefs.migrate，再跑一遍也一样
+    FinderMenuItem.migrateLegacy(
+      .standard,
+      domain: Bundle.main.bundleIdentifier.flatMap(UserDefaults.standard.persistentDomain(forName:))
+        ?? [:])
     // 功能开关变了的，偏好的变化通知到了 applyFeatures 自己跟上
     return clipboardStore.enforceLimits()
   }
 
   // MARK: 截图要的存储属性（截图的方法在 AppDelegate+Screenshot.swift）
+
+  /// 截图历史补图里的字（第七轮体检 N2）：闲下来 5 秒（没在框选、录屏录音，主面板都收着，同空闲回收的 isIdle）才识一条，
+  /// 识完还有就再等一次空闲——旧的几百条一条一条慢慢补，不一口气起几百个子进程。新记一条截图（ShotHistory.onTextPending）、
+  /// 启动和打开截图功能时（applyFeatures）排上；历史关着时 readNextText 自己不识。
+  /// 评审补的两条（电量）：低电量模式开着不补（等它关了再补）；剪贴板后台识字的子进程正在跑时先让一轮，两边不同时各起一个
+  lazy var shotTextReader: Memory.IdleTimer = Memory.IdleTimer(
+    after: .seconds(5),
+    isIdle: { [unowned self] in
+      Self.isIdle(windows: NSApp.windows, isCapturing: isCapturing) && recorder == nil
+        && audioRecorder?.isStarted != true && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        && !clipboardStore.isRecognizing
+    },
+    work: { [unowned self] in
+      shotHistory.readNextText { [unowned self] in shotTextReader.schedule() }
+    })
 
   /// 历史里一条的那几样操作：历史窗口和晾衣绳共用一份（只接一次）。
   /// 读原图、缩略图都在主线程外（R6：原来点一下「改标注」、单击晾衣绳上带标注的那张，主线程上整张解码）
@@ -1326,12 +1368,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           fromHistory: true)
       }
     }
-    // 录屏转成 GIF / 压缩（U1）：进度岛、取消、结果岛同常驻缩略图的视频卡（VideoJob）；做好的进历史
-    // （GIF 存进快速保存目录，压缩版在原文件旁边），封面用这一条的缩略图
+    // 录屏转成 GIF / 压缩（U1）/ 修剪（第七轮体检 N5，修剪窗口选好之后）：进度岛、取消、结果岛同常驻缩略图的视频卡
+    // （VideoJob）；做好的进历史（GIF 存进快速保存目录，压缩版、修剪版在原文件旁边），压缩版的封面用这一条的缩略图
+    // （修剪版取它自己的最后一帧，取不到才用这张）
     actions.convert = { [unowned self] item, job in
       guard let path = item.filePath, ShotHistory.fileExists(item) else { return missingShotFile() }
       Task {
-        let poster = job == .compress ? await shotHistory.thumbnail(for: item.id) : nil
+        let poster = job == .gif ? nil : await shotHistory.thumbnail(for: item.id)
         job.start(URL(filePath: path), poster: poster, island: island) { [unowned self] output in
           Task {
             await shotHistory.record(file: output.file, poster: output.poster, kind: job.kind)

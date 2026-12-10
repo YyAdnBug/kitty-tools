@@ -537,6 +537,50 @@ struct ScreenshotTests {
     #expect(stale == [old])
   }
 
+  /// 甩走的缩略图一定会交回去（手感 F2 评审 1）：整扇窗口出了屏 display link 就不回调，靠 1.5 s 的兜底；
+  /// 这里的窗口根本没摆上屏（也就是回调不来的情形），照样在 2.5 s 内交回去
+  @MainActor @Test func flungCardAlwaysFinishes() async {
+    let panel = NSPanel(
+      contentRect: CGRect(x: -40000, y: -40000, width: 120, height: 80), styleMask: [.borderless],
+      backing: .buffered, defer: true)
+    panel.contentView = NSView()
+    let mover = ShelfMover(panel: panel)
+    mover.place(at: panel.frame.origin)
+    let finished = FlingFlag()
+    mover.fling(velocity: 1000, past: 10_000) { finished.on = true }
+    for _ in 0..<50 where !finished.on { try? await Task.sleep(for: .milliseconds(50)) }
+    #expect(finished.on)
+    mover.stop()
+  }
+
+  /// 角落缩略图横扫（手感 F2）：往右 1:1、往左越拉越沉不超过 50；手速按最近 80 ms 算、停住再松手是 0；
+  /// 拖过 50 点、或过 16 点且手速到 500 点/秒算甩走，轻轻一碰不算
+  @Test func shelfSwipe() {
+    #expect(ShelfMover.followed(30) == 30)
+    #expect(ShelfMover.followed(0) == 0)
+    let pulled = ShelfMover.followed(-100)
+    #expect(pulled < -20 && pulled > -30)
+    #expect(ShelfMover.followed(-10_000) > -ShelfMover.leftReach)
+    // 弹回半路接着扫：反过来算回手指的距离
+    for swipe: CGFloat in [-80, -20, 0, 35] {
+      #expect(abs(ShelfMover.unfollowed(ShelfMover.followed(swipe)) - swipe) < 0.001)
+    }
+
+    typealias Sample = ShelfMover.Sample
+    let moving = [Sample(time: 1.00, distance: 10), Sample(time: 1.04, distance: 30)]
+    #expect(abs(ShelfMover.velocity(of: moving, at: 1.04) - 500) < 0.01)
+    // 停了 0.1 s 再松手：这 80 ms 里只有松手那一下
+    let held = moving + [Sample(time: 1.14, distance: 30)]
+    #expect(ShelfMover.velocity(of: held, at: 1.14) == 0)
+    #expect(ShelfMover.velocity(of: [], at: 1) == 0)
+
+    #expect(ShelfMover.flings(51, velocity: 0))
+    #expect(ShelfMover.flings(20, velocity: 600))
+    #expect(!ShelfMover.flings(20, velocity: 300))
+    #expect(!ShelfMover.flings(10, velocity: 2000))
+    #expect(!ShelfMover.flings(-60, velocity: 0))
+  }
+
   /// 存出去的文件（产品体检 C6）：默认原样给回那份 PNG；1 倍长宽按倍率缩、DPI 写 72；JPG 是 JPEG、透明处铺白、DPI 照倍率；
   /// 文件名换扩展名；两项默认关；读偏好用临时偏好域
   @Test func outputFormat() throws {
@@ -743,7 +787,7 @@ struct ScreenshotTests {
   @MainActor @Test(arguments: [false, true])
   func copyPrefersBarcodesToText(liveText: Bool) async {
     let result = await AppDelegate.fastTextForCopy(
-      codes: ["https://example.com/kitty", "12345"], liveText: liveText
+      codes: ["https://example.com/kitty", "12345"], liveText: liveText, visionPrepared: true
     ) {
       Issue.record("有条码就不用分析旁边的文字")
       return "caption"
@@ -755,21 +799,35 @@ struct ScreenshotTests {
     #expect(text == "https://example.com/kitty\n12345")
   }
 
-  @MainActor
-  @Test(arguments: [
-    (" first line\nsecond line\n", "first line\nsecond line"), ("", ""), (" \t\n", ""),
-  ])
-  func successfulTranscriptDoesNotRequireVision(transcript: String, expected: String) async {
-    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true) { transcript }
+  @MainActor @Test func successfulTranscriptDoesNotRequireVision() async {
+    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: true)
+    {
+      " first line\nsecond line\n"
+    }
     guard case .text(let text)? = result else {
-      Issue.record("实况文本成功（包括空白图）不该再走 Vision")
+      Issue.record("实况文本认出了字就不该再走 Vision")
       return
     }
-    #expect(text == expected)
+    #expect(text == "first line\nsecond line")
+  }
+
+  /// 实况文本没认出字（空的、只有空白）也再用 Vision 认一遍（第七轮体检 E7：系统的实况文本服务坏了时对任何图都交回空）；
+  /// 识字模型还没准备好时不退（没字的图别为它干等一分钟准备模型），照旧算没字
+  @MainActor @Test(arguments: ["", " \t\n"])
+  func emptyTranscriptFallsBackToVision(transcript: String) async {
+    #expect(
+      await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: true) {
+        transcript
+      } == nil)
+    #expect(
+      await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: false) {
+        transcript
+      } == .text(""))
   }
 
   @MainActor @Test func visionCopySkipsTranscript() async {
-    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: false) {
+    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: false, visionPrepared: true)
+    {
       Issue.record("一行一行原样拷只有 Vision 给得出，不用实况文本")
       return "joined paragraphs"
     }
@@ -794,7 +852,8 @@ struct ScreenshotTests {
 
   @MainActor @Test(arguments: [false, true])
   func unavailableOrFailedTranscriptRequestsVision(failed: Bool) async {
-    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true) {
+    let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true, visionPrepared: true)
+    {
       if failed { throw CocoaError(.featureUnsupported) }
       return nil
     }
@@ -804,7 +863,9 @@ struct ScreenshotTests {
   @MainActor @Test(arguments: [false, true])
   func cancelledAnalysisNeverRequestsFallbackOrCopiesLateText(throwsCancellation: Bool) async {
     let cancelled = await Task { @MainActor in
-      let result = await AppDelegate.fastTextForCopy(codes: [], liveText: true) {
+      let result = await AppDelegate.fastTextForCopy(
+        codes: [], liveText: true, visionPrepared: true
+      ) {
         if throwsCancellation { throw CancellationError() }
         withUnsafeCurrentTask { $0?.cancel() }
         return "late transcript"
@@ -1126,7 +1187,7 @@ struct ScreenshotTests {
   /// 放的是 Vision 的私有接口（VNSession.globalSession.releaseCachedResources）。系统升级后这条挂了 = 接口没了或改了，
   /// 进程内识过字之后模型又会一直留着（约 50 MB）：先跑内存探针的识字一节看放掉后回落多少，再定是换接口还是去掉这一步。
   /// 别的测试也在进程内识字，正有人在识时不放（返回 false），所以等它们识完再试几次
-  @Test(.timeLimit(.minutes(3))) func modelReleasesWhenIdleAndReloads() async throws {
+  @Test(.timeLimit(.minutes(10))) func modelReleasesWhenIdleAndReloads() async throws {
     let image = try Self.render(["Release me 2026"])
     #expect(await OCR.recognizeLines(in: image)?.isEmpty == false)
     var released = false
@@ -1267,9 +1328,10 @@ struct ScreenshotTests {
     #expect(await joined.value)
   }
 
-  /// 时限给 3 分钟，同别的主线程测试：全量并行跑时主线程排着别的测试，这一条开头那次 prepare 就要等一分多钟（2026-11-22 实测，
-  /// 给 1 分钟时三次全量都超时被杀；单跑 1 s）
-  @MainActor @Test(.timeLimit(.minutes(3))) func rearmedWatcherRepairsRepeatedCacheDeletion()
+  /// 时限给 10 分钟，同别的主线程测试：全量并行跑时主线程排着别的测试，这一条开头那次 prepare 就要等一分多钟（2026-11-22 实测，
+  /// 给 1 分钟时三次全量都超时被杀；单跑 1 s）。时限从开跑算、排队的时间也算：2026-12-06 测试到 2834 条时 3 分钟也不够了，
+  /// 四遍里三遍超时——超时不是这一条失败，是 Xcode 杀掉整个测试进程重启、后面两千多条都不跑（第七轮体检 H1）。时限只防真死锁
+  @MainActor @Test(.timeLimit(.minutes(10))) func rearmedWatcherRepairsRepeatedCacheDeletion()
     async throws
   {
     let root = modelCacheRoot()
@@ -1381,6 +1443,10 @@ struct ScreenshotTests {
       let fallback = await OCR.recognizeTextInHelper(in: worded, executable: executable)
       #expect(fallback?.contains("Helper Process") == true, "\(executable ?? "nil")")
     }
+    // 截图历史补字（fallback: false，第七轮体检 N2 评审）：子进程不成就算识不成，不退回主进程里识
+    #expect(
+      await OCR.recognizeTextInHelper(in: worded, executable: "/usr/bin/false", fallback: false)
+        == nil)
   }
 
   /// 子进程模式只识本 App 数据目录的 images 和临时目录里的文件（参数是信任边界：别的进程能拿本 App 的可执行文件去读它
@@ -1413,11 +1479,14 @@ struct ScreenshotTests {
     try FileManager.default.removeItem(at: images)
     try FileManager.default.createSymbolicLink(at: images, withDestinationURL: documents)
     #expect(OCR.helperPath(images.appending(path: "x.png"), roots: roots) == nil)
-    // 真的那两处：数据目录按 bundle id 算（Debug / Release 各自的）、临时目录；临时目录里的文件认，别处的不认
+    // 真的那三处：数据目录（按 bundle id 算，Debug / Release 各自的）的 images 和 shots（截图历史，第七轮体检 N2）、临时目录；
+    // 临时目录里的文件认，别处的不认
     let real = OCR.helperRoots
     let identifier = try #require(Bundle.main.bundleIdentifier)
-    #expect(real.count == 2)
+    #expect(real.count == 3)
     #expect(real.first?.hasSuffix("/Library/Application Support/\(identifier)/images") == true)
+    #expect(
+      real.dropFirst().first?.hasSuffix("/Library/Application Support/\(identifier)/shots") == true)
     #expect(OCR.helperPath(secret, roots: real) != nil)
     #expect(OCR.helperPath(URL(filePath: "/usr/bin/true"), roots: real) == nil)
   }
@@ -1704,4 +1773,9 @@ struct ScreenshotTests {
     NSGraphicsContext.restoreGraphicsState()
     return try #require(bitmap.cgImage)
   }
+}
+
+/// flungCardAlwaysFinishes 的回调记一笔（回调是 @Sendable，不能直接改局部变量）
+@MainActor private final class FlingFlag {
+  var on = false
 }

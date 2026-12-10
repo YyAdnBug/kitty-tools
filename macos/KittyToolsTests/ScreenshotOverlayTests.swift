@@ -771,6 +771,20 @@ struct ScreenshotOverlayTests {
     #expect(AppDelegate.splitBatch("译文一 译文二", count: 2) == nil)
   }
 
+  /// 合批请求出错（第七轮体检 E18）：试过的服务里有一家被截断才逐段再请求一遍（逐段更短，补得回来；截断的不一定是最后
+  /// 一家）；都是断网、密钥、服务报错就直接报，不白等两倍时间
+  @Test func batchErrorsRetrySegmentsOnlyWhenTruncated() {
+    #expect(AppDelegate.retriesSegments(after: [TranslateError.truncated]))
+    #expect(AppDelegate.retriesSegments(after: [TranslateError.truncated, TranslateError.offline]))
+    #expect(AppDelegate.retriesSegments(after: [URLError(.timedOut), TranslateError.truncated]))
+    #expect(!AppDelegate.retriesSegments(after: []))
+    #expect(!AppDelegate.retriesSegments(after: [TranslateError.offline]))
+    #expect(
+      !AppDelegate.retriesSegments(after: [
+        TranslateError.emptyResult, TranslateError.config("缺密钥"), URLError(.timedOut),
+      ]))
+  }
+
   // MARK: 不变式（2026-11-08 独立复查：按方向筛障碍会漏掉跨过本段边的，随机版面里两段译文叠过 14 次）
 
   /// 排出来的每段：译文占的地方在图里、互不相交、不碰别的段的原文；每段不是画了就是进了卡片

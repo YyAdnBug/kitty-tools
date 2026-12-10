@@ -16,6 +16,8 @@ final class HoverKeyPanel: NSPanel {
   /// 这时候能不能拿（调用方给：卡片在滑走、绳子收着 / 在淡出时不行）
   var allowsKeyboard: () -> Bool = { true }
   private var keyable = false
+  /// 先拿着（hold）：指针不在哪张卡上也不还，等调用方说指针离开了（endHold）或者停到别的卡上
+  private(set) var holding = false
   /// 停够 dwell 再拿：指针停在卡片上时每隔 dwell 看一次条件
   private var waiting: Task<Void, Never>?
 
@@ -31,7 +33,8 @@ final class HoverKeyPanel: NSPanel {
   func pointer(inside: Bool) {
     waiting?.cancel()
     waiting = nil
-    guard inside else { return releaseKeyboard() }
+    guard inside else { return holding ? () : releaseKeyboard() }
+    holding = false
     waiting = Task { [weak self] in
       while !Task.isCancelled {
         try? await Task.sleep(for: Self.dwell)
@@ -66,11 +69,24 @@ final class HoverKeyPanel: NSPanel {
     makeFirstResponder(nil)
   }
 
+  /// 拿着键盘时先别还（晾衣绳第 3 批评审 1）：指针下面那张刚被 ⌫ / ✕ 取下（补位滑过来的那张停在不动的光标下，
+  /// 收不到进入，要动一下鼠标、再停够 dwell 才算停上——这期间紧跟着的 ⌘Z、第二下 ⌫ 会落进前台 App）、
+  /// 大图开着（指针挪到大图上去点播放）。没拿着就什么都不做
+  func hold() {
+    if keyable { holding = true }
+  }
+
+  /// 指针离开了（调用方看）：先拿着的还回去
+  func endHold() {
+    if holding { releaseKeyboard() }
+  }
+
   /// 指针移开、卡片收走、按了不认的键：还键盘。本 App 不在前台（键盘本来在别的 App 里）就 deactivate 一次——不激活的面板
   /// 不当 key 之后 AppKit 会把 key 交给本进程别的面板、一直不放（同 Island.releaseKeyboard、NoteFloats.returnKeyboard）
   func releaseKeyboard() {
     waiting?.cancel()
     waiting = nil
+    holding = false
     guard keyable else { return }
     keyable = false
     if isKeyWindow, !NSApp.isActive { NSApp.deactivate() }
@@ -85,6 +101,7 @@ final class HoverKeyPanel: NSPanel {
   override func resignKey() {
     super.resignKey()
     keyable = false
+    holding = false
   }
 
   /// 收起之前先还（还当着 key 就收起的话，AppKit 会把 key 交给本进程别的面板）
@@ -131,6 +148,31 @@ final class HoverKeyPanel: NSPanel {
 
   static func command(for event: NSEvent) -> ShelfCard.Command? {
     command(
+      key: event.shortcutCharacters ?? "", keyCode: Int(event.keyCode),
+      flags: event.modifierFlags)
+  }
+
+  /// 晾衣绳多认的三个键（2026-12-09 重做第 3 批）：空格看大图、⌫ / ⌦ 取下、⌘Z 把刚取下的挂回去。
+  /// 常驻缩略图不认（它没有这几样）。Z 按打出来的字认（同 command），空格、删除按键位。纯函数，配单测
+  enum LineKey: Equatable {
+    case preview, takeDown, undo
+  }
+
+  static func lineKey(key: String, keyCode: Int, flags: NSEvent.ModifierFlags) -> LineKey? {
+    let flags = flags.intersection([.command, .control, .option, .shift])
+    if flags.isEmpty {
+      switch keyCode {
+      case kVK_Space: return .preview
+      case kVK_Delete, kVK_ForwardDelete: return .takeDown
+      default: return nil
+      }
+    }
+    guard flags == .command, HotKey.keyCode(keyCode, typing: key) == kVK_ANSI_Z else { return nil }
+    return .undo
+  }
+
+  static func lineKey(for event: NSEvent) -> LineKey? {
+    lineKey(
       key: event.shortcutCharacters ?? "", keyCode: Int(event.keyCode),
       flags: event.modifierFlags)
   }

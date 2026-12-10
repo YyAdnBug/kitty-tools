@@ -65,8 +65,65 @@ struct SettingsIndexTests {
     #expect(SettingsItem.matching("  ", hidden: []).isEmpty)
   }
 
+  /// 用户在 issue 里的说法搜得到那一行（2026-12-08 可发现性 S1 S2；证据表在 macos/build/research/discoverability-2026-12-08）
+  @Test func usersWordsFindTheRow() {
+    func hits(_ query: String) -> [SettingsItem] {
+      SettingsItem.matching(query, hidden: [], limit: .max)
+    }
+    // #74：没有一个词和标题一样
+    #expect(hits("原图").first == .translateOverlay)
+    #expect(hits("覆盖").contains(.translateOverlay))
+    #expect(hits("盖回原图").contains(.translateOverlay))
+    // 空格隔开的几个词各自对上；拼音、拼音首字母
+    #expect(hits("截图 翻译").contains(.translateOverlay))
+    #expect(hits("翻译 原图").contains(.translateOverlay))
+    #expect(hits("jietufanyi").contains(.translateOverlay))
+    #expect(hits("caidanlan").contains(.generalMenuBarIcon))
+    #expect(hits("jtfy").contains(.translateOverlay))
+    // 不打空格、字按顺序出现（「菜单图标」不是哪个标题、搜索词的一段，只有按顺序那一档对得上）
+    #expect(hits("菜单图标").contains(.generalMenuBarIcon))
+    #expect(SettingsItem.generalMenuBarIcon.rank("菜单图标") == 4)
+    #expect(hits("app里停用").contains(.hotkeysBlocked))
+    // 两个英文字母不靠夹在全拼中间的那一段凑数（评审：「an」原来多出 163 行、侧栏列出几乎所有页）
+    // （中文界面里英文标题也进第 3 档：and、any、animation 这些词的开头照样对得上，只是不再有夹在拼音中间的那一大片）
+    let loose = SettingsItem.allCases.filter { $0.rank("an") == 3 }.count
+    #expect(loose < 40, "「an」第 3 档 \(loose) 行")
+    #expect(SettingsItem.allCases.filter { $0.rank("ai") == 3 }.count < 5)
+    #expect(hits("定时清空").first == .clipboardAutoClear)
+    #expect(hits("清空历史").contains(.clipboardClearNow))
+    #expect(hits("清空历史").contains(.screenshotHistoryClear))
+    #expect(hits("搜文件").first == .launcherFileSearch)
+    // #86：按下直接搜文件的快捷键
+    #expect(hits("默认搜文件").first == .launcherFileSearchKey)
+    #expect(hits("工作流").first == .launcherScripts)
+    #expect(hits("workflow").first == .launcherScripts)
+    #expect(hits("恢复默认").contains(.hotkeysPanels))
+    #expect(hits("缩放").contains(.smoothExcluded))
+    // #85：访达右键的图标能关
+    #expect(hits("关闭图标").contains(.finderIcons))
+    // #76：拖法在「启动台的按键」那一行（速查表）
+    #expect(hits("拖放位置").contains(.launchpadKeys))
+    #expect(hits("启动台 拖动").first == .launchpadKeys)
+    // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
+    let shot = hits("截图翻译")
+    #expect(Array(shot.prefix(2)) == [.translateOverlay, .translateCopyRecognized])
+    // 不是设置的一行，落到页上：录成 GIF 在录制页、关掉刘海岛在刘海岛页（没添加时在插件页）
+    #expect(SettingsPage.matching("GIF", hidden: []).contains(.record))
+    #expect(SettingsPage.matching("关闭刘海", hidden: []).contains(.island))
+    #expect(SettingsPage.matching("关闭刘海", hidden: [.island]).contains(.plugins))
+  }
+
+  @Test func charactersInOrder() {
+    #expect(SettingsItem.appearsInOrder("菜单栏图标", in: ["在菜单栏显示图标"]))
+    #expect(SettingsItem.appearsInOrder("app里停用", in: ["在这些 App 里停用"]))
+    #expect(!SettingsItem.appearsInOrder("图标菜单栏", in: ["在菜单栏显示图标"]))
+    // 一两个字不按顺序认；不带汉字的不认（英文交给拼音和首字母那一档）
+    #expect(!SettingsItem.appearsInOrder("菜图", in: ["在菜单栏显示图标"]))
+    #expect(!SettingsItem.appearsInOrder("mbi", in: ["menu bar icon"]))
+  }
+
   /// 每一项的标题就是那一行（或那一节标题）的字面量：锚点前 25 行里能找到它。不查的：标题不是字面量的（语言那一行用显式
-  /// key、打开全部便签那一行用动作名），和标题写在共用零件里的（权限行、面板大小那一行、另存一份到那一行）
+  /// key、打开全部便签那一行用动作名），和标题写在共用零件里的（权限行、面板大小那一行、另存一份到那一行、自动下载动画表情）
   @Test func titlesMatchTheirRows() throws {
     let files = try FileManager.default.contentsOfDirectory(
       at: Self.settings, includingPropertiesForKeys: nil
@@ -82,6 +139,7 @@ struct SettingsIndexTests {
     let skipped: Set<SettingsItem> = [
       .generalLanguage, .notesOpenAll, .generalAccessibility, .generalScreenRecording,
       .generalMirror, .clipboardPanelSize, .launcherPanelSize, .translatePanelSize,
+      .statusEmojiDownloads,
       // 推进行的标题是子页名（SettingsSubpage.title）
       .launcherScripts,
       // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
@@ -145,7 +203,7 @@ struct SettingsPlacesTests {
     #expect(navigation.page == .screenshot)
     #expect(navigation.path == [SettingsSubpage.screenshotHistory.route])
     #expect(navigation.advanced == nil)
-    navigation.open(.clipboardLens)
+    navigation.open(.clipboardPanelSize)
     #expect(navigation.page == .clipboard)
     #expect(navigation.path.isEmpty)
     #expect(navigation.advanced == .clipboard)

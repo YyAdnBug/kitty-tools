@@ -50,7 +50,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var translateHandler: ((CGImage, CGFloat) async -> ScreenshotOverlay.Outcome)?
   /// 框完松手、单击选中就直接翻（⌥S：截图翻译 = 截图 + 自动点「翻译」，人还留在截图页）
   var autoTranslates: Bool { session.autoTranslates }
-  /// 正在就地翻译：选区上出脉冲、框选和工具栏暂时不动
+  /// 正在就地翻译：选区上出扫光；这时动了选区就停掉这次（selection 的 didSet，第七轮体检 E6）
   var translating = false
   /// 一键打码正在识字（再点「自动」不重复跑）
   var redacting = false
@@ -60,6 +60,9 @@ final class SelectionView: NSView, NSTextViewDelegate {
   }
   /// 正在跑的就地翻译（Esc / 换屏框选时取消：不然剩下的段会继续打翻译服务）
   var translateTask: Task<Void, Never>?
+  /// 这一下鼠标操作打断的就地翻译翻的是哪个选区（第七轮体检 E6 评审）：选区外误拖、太小又退回这个选区时，⌥S 接着翻。
+  /// 每次按下鼠标清掉
+  var interruptedTranslation: CGRect?
   /// 就地翻译之前的冻结帧，和译文贴在哪个选区上（2026-11-06 用户：翻完再框别处，上次的译文还留在「屏幕」上，像是
   /// 上一张截图贴在了屏幕里）。译文只属于翻的那个选区：选区一变（重新框、挪、拉边、D、右键回到待选）就换回原图
   var untranslated: (image: CGImage, selection: CGRect)?
@@ -88,6 +91,12 @@ final class SelectionView: NSView, NSTextViewDelegate {
       if selection != oldValue { hudMenu?.dismiss() }
       // 有了选区，悬停停在哪一层就作废：回到待选时从最小那层重新来
       if selection != nil { stack = nil }
+      // 还在翻就动了选区（拖边、挪、重新框）：停掉这次（第七轮体检 E6）——原来翻的时候新选区不翻（⌥S 框完也不自动翻），
+      // 翻完回来的结果选区对不上又被悄悄扔掉，两头落空。停了以后 ⌥S 重新框的那一下照常自动翻
+      if translating, selection != oldValue {
+        interruptedTranslation = oldValue
+        cancelTranslation()
+      }
       // 译文贴在原来那个选区上：选区变了就换回原图，放不下的那张卡片也收起
       if let untranslated, selection != untranslated.selection { restoreUntranslated() }
       if let translationCard, selection != translationCard.selection { closeTranslationCard() }
@@ -121,6 +130,12 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var dragPoint: CGPoint?
   /// 吸上的边（x 竖线、y 横线），拖动时整屏画粉色虚线参考线；交互测试读它
   var guides: (x: CGFloat?, y: CGFloat?) = (nil, nil)
+  /// 吸上那一下触控板轻轻一下（2026-12-09 手感 F1）：拖动事件喂给系统的对齐过滤器，它按手速定给不给（快速划过不给）
+  let alignmentFeedback = NSAlignmentFeedbackFilter()
+  /// 这一次重算是鼠标拖出来的（按修饰键、方向键重算不打触感）
+  var dragsFeedback = false
+  /// 上一次拖动时吸附前的鼠标位置：过滤器要「上一刻在哪」；松手清掉
+  var lastRawPoint: CGPoint?
 
   // 标注（截图模式）。截图自检直接设它们摆出各种状态
   var annotations: [Annotation] = [] { didSet { syncAnnotations() } }

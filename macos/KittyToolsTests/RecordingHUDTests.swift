@@ -1,5 +1,6 @@
 // 录制 HUD（录屏第 2 批，RecordingHUD）：摆位（选区外 = 录制条的位置、整屏 = 可见区底部居中离底 24、拖过的按拖到的地方；
-// 2026-10-12 视觉对齐起按右边线对齐：录制条 → 倒数 → 录制态、录音的待录 → 录制，✕ 和主圆钮不挪，宽度变了右边线不动）、
+// 2026-10-12 视觉对齐起按右边线对齐：录制条 → 倒数 → 录制态、录音的待录 → 录制，✕ 和主圆钮不挪，宽度变了右边线不动；
+// 倒数没有圆钮，栏收在 ✕ 后面、比右边线短一个圆钮，2026-12-08）、
 // 放弃要点两下的时序（纯状态）、窗口不进截图冻结帧和录制白名单（状态栏层级的普通 NSPanel，永不当 key）、按钮在两种状态下
 // 交回什么；录制中的声音状态（录屏第 4 批：只读图标、两个都关不显示、麦克风断开变橙）；录音的形态（录音第 5 批：暂停钮、
 // 暂停时的样子与旁白、「没听到声音」让 HUD 变宽、名字）；「两者」麦克风断开的橙字（录系统声音 issue #48 起也能暂停）。
@@ -8,7 +9,7 @@
 // 录音的待录态（手测反馈第 3 批）：[系统声音][麦克风] ｜ [✕][●]——有哪些钮、名字和提示、✕ 点一下就关、● 交回 .start、
 // 来源开关读写临时偏好域（至少留一个、只重画变了的那个、别处改了偏好跟着重画、不经 onClick）、开始中置灰、原地换成
 // 录制态（换完的头一小段不认 ■：它正好落在刚才 ● 的位置）。
-// HUD 的窗口只建不显示（不弹到屏幕上、不抢键盘）。
+// HUD 的窗口只建不显示（不弹到屏幕上、不抢键盘）；只有变宽时右边线不动那一条摆到屏幕外很远处，让窗口帧的弹簧真的跑。
 
 import AppKit
 import Testing
@@ -86,7 +87,8 @@ struct RecordingHUDTests {
   }
 
   /// 右边线对齐（2026-10-12 视觉对齐）：录制条 → 倒数 → 录制态都接在同一条右边线上，✕ 三态同一个位置、■ 落在录制条的 ●
-  /// 上；倒数没有圆钮，那个位置空着。之后计时多一位（10:00、1:00:00）HUD 往左长、右边线不动
+  /// 上；倒数没有圆钮，栏收在 ✕ 后面（不留空着的一格，2026-12-08 用户反馈多余空间）。之后计时多一位（10:00、1:00:00）
+  /// HUD 往左长、右边线不动
   /// 工具栏靠右时（设置 › 截图「工具栏位置」）录制条的右边线对齐选区右边线，HUD 跟着它的右边线
   @Test func followsARightAlignedRecordBar() {
     func origin(_ region: CGRect) -> CGPoint {
@@ -127,11 +129,16 @@ struct RecordingHUDTests {
       region: region, screen: Self.screen, visible: Self.visible, display: 0x7E57_0001,
       isFullScreen: false)
     #expect(!hud.panel.isVisible)
-    // 倒数：比录制条窄，右边线、底边和录制条一样；✕ 在录制条的 ✕ 那里（右边空着圆钮的位置）
-    #expect(hud.screenFrame.maxX == barFrame.maxX && hud.screenFrame.minY == barFrame.minY)
+    // 倒数：比录制条窄，底边和录制条一样；栏收在 ✕ 后面（右边只留 6，同圆钮那头），✕ 在录制条的 ✕ 那里——栏的右边
+    // 比录制条的短一个圆钮的位置
+    let countdownClose = fromRight(try #require(hud.button(for: .cancel)), in: hud)
+    let tucked: CGFloat = 6 + 16  // 右边留的 6 + ✕ 的半宽
+    #expect(countdownClose == tucked)
+    #expect(hud.screenFrame.maxX - countdownClose == barFrame.maxX - barClose)
+    #expect(hud.screenFrame.minY == barFrame.minY && hud.screenFrame.maxX < barFrame.maxX)
     #expect(hud.screenFrame.width < barFrame.width)
-    #expect(fromRight(try #require(hud.button(for: .cancel)), in: hud) == barClose)
-    // 录制态：右边线不动，✕ 还在原地，■ 落在 ● 上（issue #48 加了 ⏸ 之后带声音图标的比录制条宽，往左多出来）
+    // 录制态：回到录制条的右边线（往右长出 ■），✕ 还在原地，■ 落在 ● 上（issue #48 加了 ⏸ 之后带声音图标的比录制条宽，
+    // 往左多出来）
     hud.update(.recording(0))
     #expect(hud.screenFrame.maxX == barFrame.maxX && hud.screenFrame.minY == barFrame.minY)
     #expect(fromRight(try #require(hud.button(for: .discard)), in: hud) == barClose)
@@ -173,10 +180,15 @@ struct RecordingHUDTests {
     let next = RecordingHUD(state: .countdown(3), stopKey: nil)
     defer { next.close() }
     arrange(next)
-    #expect(next.screenFrame.maxX == spot.maxX && next.screenFrame.minY == spot.minY)
+    // 倒数的栏收在 ✕ 后面：右边比拖到的右边线短一个圆钮（4 + 28），✕ 照样在原地
+    #expect(next.screenFrame.maxX == spot.maxX - 32 && next.screenFrame.minY == spot.minY)
     #expect(next.screenFrame.width != spot.width)
     next.update(.recording(0))
     #expect(next.screenFrame == spot)  // 录制态回到拖到的那个位置
+    // 倒数时拖：记的是右边线（栏的右边再加一个圆钮），录制态照样摆回 spot
+    next.update(.countdown(2))
+    #expect(next.screenFrame.maxX == spot.maxX - 32)
+    next.windowDidMove(Notification(name: NSWindow.didMoveNotification))
     // 程序自己摆（换状态变宽）不算拖：再来一个还是那个位置
     let third = RecordingHUD(state: .recording(0), stopKey: nil)
     defer { third.close() }
@@ -227,6 +239,33 @@ struct RecordingHUDTests {
     #expect(hud.screenFrame == recording)
     hud.microphoneLost()
     #expect(hud.screenFrame.maxX == ready.maxX && hud.screenFrame.width > recording.width)
+  }
+
+  /// 变宽的那一段窗口帧走弹簧（2026-12-09 设置焕新 5b B1 B3）：每一拍 HUD 的右边线（屏幕坐标）都在原地，✕ 和 ■ 不跟着
+  /// 窗口左边线滑（2026-12-10：HUD 原来钉在窗口左边，栏当场换成新宽度、窗口后跟上，右端先伸出窗口被裁、再往左滑一整段）。
+  /// 只有这一条把窗口摆出来：在屏幕外很远、不当 key
+  @Test func rightEdgeStaysPutWhileTheWindowWidens() throws {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let suite = "kitty-test-hud-spring-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let hud = RecordingHUD(state: .ready, stopKey: nil, medium: .audio, defaults: defaults)
+    defer { hud.close() }
+    let far = Self.screen.offsetBy(dx: -30000, dy: -30000)
+    hud.arrange(region: far, screen: far, visible: far, display: 0x7E57_0004, isFullScreen: true)
+    hud.panel.orderFrontRegardless()
+    let right = hud.screenFrame.maxX
+    var edges: Set<CGFloat> = []
+    var widths: Set<CGFloat> = []
+    hud.update(.recording(0))
+    let end = Date().addingTimeInterval(0.6)
+    while Date() < end {
+      edges.insert((hud.panel.convertToScreen(hud.frame).maxX * 10).rounded() / 10)
+      widths.insert(hud.panel.frame.width)
+      RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
+    }
+    #expect(widths.count > 2, "窗口宽度没有中间值：弹簧没跑")
+    #expect(edges == [right], "右边线该一直是 \(right)：\(edges.sorted())")
   }
 
   /// ■ 换到了刚点过的 ● 的位置上：换上来后的一小段（系统的双击间隔，最多 1 s）不认 ■，免得双击 ● 刚开始录就停了。
@@ -696,5 +735,57 @@ struct RecordingHUDTests {
     silent.setSilent(true)
     silent.microphoneLost()
     #expect(try #require(note(silent)).stringValue == "麦克风断开了")
+  }
+
+  /// 录音计时下面的麦克风名字（第七轮体检 N8）：没写时不占地方（和以前一样宽）；写了在计时下面、和计时的字左对齐，HUD 高度
+  /// 不变；名字太长尾部截断、HUD 最多宽出一截；摆好之后写上 / 去掉右边线不动；录屏的 HUD 不认
+  @Test func audioShowsMicrophoneUnderClock() throws {
+    func find<T: NSView>(_ type: T.Type, in root: NSView, where test: (T) -> Bool = { _ in true })
+      -> T?
+    {
+      var views: [NSView] = [root]
+      while let view = views.popLast() {
+        if let match = view as? T, test(match) { return match }
+        views += view.subviews
+      }
+      return nil
+    }
+    let hud = RecordingHUD(state: .recording(42), stopKey: nil, medium: .audio)
+    hud.arrange(
+      region: Self.screen, screen: Self.screen, visible: Self.visible, display: nil,
+      isFullScreen: true)
+    let (width, height, right) = (hud.frame.width, hud.frame.height, hud.screenFrame.maxX)
+    hud.setMicrophone("MacBook Pro 麦克风")
+    hud.layoutSubtreeIfNeeded()
+    let name = try #require(
+      find(NSTextField.self, in: hud) { $0.stringValue == "MacBook Pro 麦克风" })
+    #expect(!name.isHiddenOrHasHiddenAncestor)
+    #expect(name.textColor == Style.HUD.secondaryText && name.font?.pointSize == 11)
+    let ticker = try #require(find(TickerView.self, in: hud))
+    let (nameFrame, tickerFrame) = (
+      name.convert(name.bounds, to: hud), ticker.convert(ticker.bounds, to: hud)
+    )
+    // 在计时下面（不和它叠着），左边对齐计时的字（标签自己的文字内缩约 2）
+    #expect(
+      hud.isFlipped
+        ? nameFrame.minY >= tickerFrame.maxY - 1 : nameFrame.maxY <= tickerFrame.minY + 1)
+    #expect(abs(nameFrame.minX - tickerFrame.minX) <= 3)
+    #expect(hud.frame.height == height && hud.screenFrame.maxX == right)
+    // 名字很长：尾部截断，HUD 宽出的不超过名字的上限
+    hud.setMicrophone(String(repeating: "外接的 USB 麦克风", count: 8))
+    #expect(hud.frame.width < width + 180 && hud.screenFrame.maxX == right)
+    // 去掉：回到原来的宽度
+    hud.setMicrophone(nil)
+    #expect(hud.frame.width == width && hud.screenFrame.maxX == right)
+    #expect(
+      find(NSTextField.self, in: hud) {
+        !$0.isHiddenOrHasHiddenAncestor && $0.stringValue.contains("USB")
+      } == nil)
+    // 录屏的 HUD：不认
+    let screen = RecordingHUD(state: .recording(5), stopKey: nil)
+    let screenWidth = screen.frame.width
+    screen.setMicrophone("MacBook Pro 麦克风")
+    #expect(screen.frame.width == screenWidth)
+    #expect(find(NSTextField.self, in: screen) { $0.stringValue == "MacBook Pro 麦克风" } == nil)
   }
 }

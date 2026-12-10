@@ -56,6 +56,8 @@ struct NotesWall<Header: View, Empty: View, Footer: View>: View {
       }
       footer
     }
+    // 删掉最后一条、换到空的范围：墙 ↔ 空的样子交叉淡变（5b C9）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.notes.isEmpty)
     .overlay { editorLayer }
     .onChange(of: model.expanded) { old, new in expandedChanged(from: old, to: new) }
     // 编辑卡开着的那条在别处被删了 / 归档了 / 放回了（屏幕边缘那叠、浮动便签里）：它不再是这个视图里选中的那条，收回
@@ -149,7 +151,7 @@ struct NotesWall<Header: View, Empty: View, Footer: View>: View {
       .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
       .animation(
         reduceMotion
-          ? .easeInOut(duration: 0.2)
+          ? Style.Curve.reduced
           : (model.expanded != nil ? Style.Motion.glide : Style.Motion.settle).animation(),
         value: model.expanded)
     }
@@ -188,6 +190,11 @@ private struct WallBoard: View, Equatable {
   /// 选中跟随滚动用哪条曲线：键盘 snap、连发 instant、点选 glide
   @State private var motion = Style.Motion.snap
   @State private var drag: WallDrag?
+  /// 拖着的那张绕按下的那一点歪多少（手感 F4）：松手后接着摆停，所以和 drag 分开留着；停手 60 ms 就回 0
+  @State private var swing: WallSwing?
+  /// 上一张拖过的（可能还在摆回 0）：它的支点留着
+  @State private var previousSwing: WallSwing?
+  @State private var swingRelax: Task<Void, Never>?
 
   nonisolated static func == (a: Self, b: Self) -> Bool {
     a.model === b.model && a.spot === b.spot
@@ -268,8 +275,14 @@ private struct WallBoard: View, Equatable {
     )
     // 正拖着的时候系统把这一下手势取消了（拖着时 ⌘⌫ 删了它、别处改了顺序、换了视图、打了搜索词），SwiftUI 不报松手：
     // 清掉，不然它一直悬在指针最后的地方
-    .onChange(of: model.notes.map(\.id)) { drag = nil }
-    .onChange(of: canReorder) { drag = nil }
+    .onChange(of: model.notes.map(\.id)) {
+      drag = nil
+      settleSwing()
+    }
+    .onChange(of: canReorder) {
+      drag = nil
+      settleSwing()
+    }
     .focusable()
     .focused(focus)
     .focusEffectDisabled()
@@ -356,6 +369,13 @@ private struct WallBoard: View, Equatable {
       isDragged: dragged != nil, spot: spot
     )
     .frame(width: frame.width, height: frame.height)
+    // 拖着的那张像捏着一张纸（手感 F4）：绕按下的那一点按手速歪、停下摆正。外面那层 transaction 拿掉拖着那张的动画
+    // （它跟手、不跟着让位滑），这一层自己的弹簧照样有
+    .animation(Style.Motion.swing.animation(reduced: reduceMotion)) {
+      // 支点各认各的：刚松手、还在摆的上一张留着它自己的支点摆回 0（换成新那张的按下点、或者正中，都会滑一下）
+      let swung = [swing, previousSwing].lazy.compactMap { $0 }.first { $0.id == note.id }
+      $0.rotationEffect(.degrees(swung?.angle ?? 0), anchor: swung?.anchor ?? .center)
+    }
     // 放大成编辑卡的那张淡掉、收回时淡回来：它自己看着 expanded，墙不看
     .modifier(OpenFade(model: model, id: note.id))
     .contentShape(.rect)
@@ -395,14 +415,24 @@ private struct WallBoard: View, Equatable {
           let base = arrangement().base
           guard let from = base.index(of: id) else { return }
           let frame = base.frames[from]
-          drag = WallDrag(
-            id: id, from: from, to: from, point: value.location,
-            grab: CGSize(
-              width: value.startLocation.x - frame.minX, height: value.startLocation.y - frame.minY)
-          )
+          let grab = CGSize(
+            width: value.startLocation.x - frame.minX, height: value.startLocation.y - frame.minY)
+          drag = WallDrag(id: id, from: from, to: from, point: value.location, grab: grab)
+          if let old = swing, old.id != id {
+            previousSwing = WallSwing(id: old.id, anchor: old.anchor, lever: old.lever)
+          }
+          swing = WallSwing(
+            id: id,
+            anchor: UnitPoint(
+              x: grab.width / max(frame.width, 1), y: grab.height / max(frame.height, 1)),
+            lever: NoteWall.lever(grabY: grab.height, height: frame.height))
         }
         guard let current = drag, current.id == id else { return }
-        drag?.point = value.location
+        // 跟手（track）：松手那条 glide 接上拖动的速度（设置焕新 B4）
+        withAnimation(Style.Motion.track.animation(reduced: reduceMotion)) {
+          drag?.point = value.location
+        }
+        lean(velocity: value.velocity.width)
         // 落点只看拖动开始时那份排法（让位之前的）：只取决于指针在哪，不会在两个位置之间来回跳
         let to = NoteWall.dropTarget(
           from: current.from, current: current.to, at: value.location, in: arrangement().base)
@@ -429,7 +459,26 @@ private struct WallBoard: View, Equatable {
             section: base.sections[section])
         }
         withAnimation(Style.Motion.glide.animation(reduced: reduceMotion)) { drag = nil }
+        settleSwing()
       }
+  }
+
+  /// 拖动中：按横向手速定歪多少（同一根弹簧追，换目标时带着速度）；停手 60 ms 没有新的拖动就回 0（摆正时冲过一点）。
+  /// 减弱动态效果时不歪
+  private func lean(velocity: CGFloat) {
+    guard !reduceMotion, let lever = swing?.lever else { return }
+    swing?.angle = NoteWall.swing(velocity: velocity, lever: lever)
+    swingRelax?.cancel()
+    swingRelax = Task {
+      try? await Task.sleep(for: .milliseconds(60))
+      if !Task.isCancelled { swing?.angle = 0 }
+    }
+  }
+
+  /// 松手、手势被取消：同一根弹簧摆回 0（指针还在卡片上就立正，移开再斜回它自己的角度）
+  private func settleSwing() {
+    swingRelax?.cancel()
+    swing?.angle = 0
   }
 }
 
@@ -445,7 +494,7 @@ private struct OpenFade: ViewModifier {
     content
       .opacity(isOpen ? 0 : 1)
       .animation(
-        reduceMotion ? .easeInOut(duration: 0.2) : Style.Motion.settle.animation(), value: isOpen)
+        reduceMotion ? Style.Curve.reduced : Style.Motion.settle.animation(), value: isOpen)
   }
 }
 
@@ -453,6 +502,14 @@ private struct OpenFade: ViewModifier {
 private struct WallItem: Identifiable {
   let id: String
   let index: Int
+}
+
+/// 拖着的那张怎么歪（手感 F4）：哪一张、绕哪一点（按下的地方，卡片里的比例）、按在哪一半（NoteWall.lever）、现在歪多少度
+private struct WallSwing: Equatable {
+  let id: String
+  let anchor: UnitPoint
+  let lever: Double
+  var angle = 0.0
 }
 
 /// 正拖着的那张：原来第几张、现在让到第几张、指针在哪（墙的坐标）、按下时指针离卡片左上角多远

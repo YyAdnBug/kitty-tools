@@ -66,7 +66,10 @@ struct ScriptsSection: View {
       .settingsAnchor(.launcherScriptsEnabled)
       Group {
         // 子页里再推一层：path 两项（启动器 › 脚本命令 › 怎么写脚本）
-        SettingsPushRow(title: "怎么写脚本", detail: "三步上手、开头几行怎么写、结果给谁，带一个能直接用的例子") {
+        SettingsPushRow(
+          title: "怎么写脚本", symbol: "book.fill", color: Style.Family.command,
+          detail: "三步上手、开头几行怎么写、结果给谁，带一个能直接用的例子"
+        ) {
           navigation?.path = [SettingsSubpage.launcherScripts.route, ScriptGuidePage.route]
         }
         .settingsAnchor(.launcherScriptsGuide)
@@ -280,6 +283,9 @@ struct ScriptsSection: View {
 struct SettingsPushRow: View {
   /// 别处算好的字（一句摘要）传 "\(x)"（TRANSLATION.md 二）
   let title: LocalizedStringResource
+  /// 行首的彩色色块（2026-12-09 设置焕新 A4：推进去的是一组东西，带图标标「这是谁」；就地改的开关、选单不带）
+  let symbol: String
+  let color: Color
   /// 三元式先在外面算成 LocalizedStringResource 再传（可选参数里直接写，抽字时第二个分支会漏掉）
   var detail: LocalizedStringResource? = nil
   /// 名字后面挂「新」（WhatsNew）
@@ -308,11 +314,20 @@ struct SettingsPushRow: View {
             .accessibilityHidden(true)
         }
       } label: {
-        HStack(spacing: 6) {
-          Text(plain: title)
-          if isNew { NewTag() }
+        // 同权限行、插件行：24 pt 色块 + 名字和一句小字（11 pt，和系统画的行副标题同一个字号）
+        HStack(spacing: 10) {
+          KindTile(symbol: symbol, color: color, size: 24)
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+              Text(plain: title)
+              if isNew { NewTag() }
+            }
+            if let detail {
+              Text(plain: detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+          }
         }
-        if let detail { Text(plain: detail) }
       }
       .contentShape(.rect)
     }
@@ -320,6 +335,19 @@ struct SettingsPushRow: View {
     // 读屏：行尾的状态读成值（「权限，缺 1 项」）
     .accessibilityValue(value.map { String(localized: $0) } ?? keys ?? "")
     .accessibilityHint("打开「\(String(localized: title))」")
+  }
+}
+
+extension SettingsPushRow {
+  /// 推进到一个子页：名字和色块都是子页自己的
+  init(
+    subpage: SettingsSubpage, detail: LocalizedStringResource? = nil, isNew: Bool = false,
+    value: LocalizedStringResource? = nil, valueIsProblem: Bool = false,
+    action: @escaping () -> Void
+  ) {
+    self.init(
+      title: subpage.title, symbol: subpage.symbol, color: subpage.color, detail: detail,
+      isNew: isNew, value: value, valueIsProblem: valueIsProblem, action: action)
   }
 }
 
@@ -394,7 +422,10 @@ struct LauncherCommandsRow: View {
   @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
   var body: some View {
-    SettingsPushRow(title: "命令和别名", detail: "\(summary)") {
+    SettingsPushRow(
+      title: "命令和别名", symbol: "command", color: Style.Family.command,
+      detail: "\(summary)"
+    ) {
       navigation?.path = [LauncherCommandsPage.route]
     }
     .settingsAnchor(.launcherCommands)

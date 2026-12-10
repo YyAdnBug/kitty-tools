@@ -227,13 +227,13 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   var keywords: LocalizedStringResource {
     switch self {
     case .general:
-      "语言,英文,中文,English,Language,外观,浅色,深色,暗黑,主题,跟随系统,强调色,主题色,颜色,开机,登录,自启,权限,辅助功能,屏幕录制,麦克风,剪贴板访问,隐私,菜单栏,状态栏,图标,隐藏,彩色,单色,挤压,弹开,动画,动效,导出,导入,备份,恢复,迁移,换电脑,配置,功能,模块,关闭,停用,启用,不用,同步,iCloud,云盘,多台,几台,另一台,数据,数据目录,访达,文件夹"
+      "语言,英文,中文,English,Language,外观,浅色,深色,暗黑,主题,跟随系统,强调色,主题色,颜色,开机,登录,自启,权限,辅助功能,屏幕录制,麦克风,剪贴板访问,隐私,菜单栏,状态栏,图标,隐藏,挤压,弹开,动画,动效,导出,导入,备份,恢复,迁移,换电脑,配置,功能,模块,关闭,停用,启用,不用,同步,iCloud,云盘,多台,几台,另一台,数据,数据目录,访达,文件夹"
     case .plugins:
       // 插件自己的名字和词不放这里：没添加的插件的页对上了，算这一页对上（matching）
       "插件,添加,移除,扩展,更多功能,全部插件,新插件"
     case .island:
       // 不放快捷动作的名字（截图、录屏…）：搜它们要停在那个功能的页，这一页排在前面会先被选中
-      "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音"
+      "刘海,灵动岛,那一张,快捷动作,排序,最近的提示,通知,正在播放,音乐,封面,切歌,日程,日历,月历,会议,模糊,触感,自动展开,音量,亮度,静音,关闭刘海,关掉刘海"
     case .clipboard:
       "历史,天数,保留,永久,图片,占用,预览,链接,网页,格式,纯文本,识别,文字,OCR,隐私,密钥,银行卡,清空,退出,锁屏,排除,App,收藏,收藏夹,密码,敏感,网站,标题,透镜,单击,双击,点击,粘贴,位置,面板位置,鼠标,跟随鼠标,上次位置"
     case .snippets:
@@ -245,7 +245,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .screenshot:
       "保存,存储,目录,文件夹,快门,声音,缩略图,识字,换行,二维码,标注,长截图,钉图,按键,速查,工具栏,位置,靠右,居中,录制条,原色,压暗,遮罩,滤镜,取色,颜色,拷贝,复制,文件,PNG,对拷线,远程,元素,识别,悬停,网页,浏览器,指针,鼠标指针,桌面图标,隐藏"
     case .record:
-      "录屏,录音,视频,保存,文件夹,系统声音,麦克风,来源,立即开始,控制条,倒数,帧率,光标,按键,速查,清晰度,分辨率,画质,编码,H.264,HEVC,文件大小,体积,压缩,只显示快捷键"
+      "录屏,录音,视频,保存,文件夹,系统声音,麦克风,来源,立即开始,控制条,倒数,帧率,光标,按键,速查,清晰度,分辨率,画质,编码,H.264,HEVC,文件大小,体积,压缩,只显示快捷键,GIF,动图"
     case .notes:
       "笔记,备忘,便利贴,快速记,记一条,字号,字体大小,最近删除,归档,备份,导出,导入,屏幕边缘,边缘,药丸,标签,色块,感应范围,一直展开,悬停,预览,全屏,显示器,便签大小,Markdown,粗体,斜体,链接,引用,行距,行高,间距,代码块"
     case .statusScreen:
@@ -746,6 +746,9 @@ struct SettingsRoot: View {
         }
         page(navigation.page)
       }
+      // 换页只淡入 0.12 s（设置焕新 A7）：随页换 id，新的一页从透明淡进来
+      .fadesIn()
+      .id(navigation.page)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .navigationTitle(navigation.page.title)
       // 插件的页上能点：回插件页（L1）；推进的详情页各自再声明一个
@@ -979,25 +982,32 @@ struct SettingsBackButton: ToolbarContent {
   }
 }
 
-/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout，只有几页有；没有时标题和色块竖向居中）
+/// 页头：40 pt 家族色块 + 标题（title2）+ 一句说明（callout；没有时标题和色块竖向居中）。功能页（不是插件的那几个）右边是
+/// 这个功能的总开关、那一句就是功能的说明（2026-12-09 设置焕新 A3：原来是每页第一行的「启用 X」，同 Stats 的模块页头）
 struct PageHeader: View {
   let page: SettingsPage
-  /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary
+  /// 换掉页头那一句（没有刘海屏时的刘海岛页，产品体检 A4）；nil = page.summary，功能页是功能的说明
   var summary: LocalizedStringResource? = nil
+
+  /// 页头带总开关的功能：插件在插件页添加 / 移除，不在页头开关
+  private var master: Feature? { page.feature.flatMap { $0.isPlugin ? nil : $0 } }
 
   var body: some View {
     HStack(spacing: 12) {
-      KindTile(symbol: page.symbol, color: page.color, size: 40)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(page.title).font(.title2.weight(.semibold))
-        if let summary = summary ?? page.summary {
-          Text(plain: summary).font(.callout).foregroundStyle(.secondary)
+      HStack(spacing: 12) {
+        KindTile(symbol: page.symbol, color: page.color, size: 40)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(page.title).font(.title2.weight(.semibold))
+          if let line = summary ?? page.summary ?? master?.blurbResource {
+            Text(plain: line).font(.callout).foregroundStyle(.secondary)
+          }
         }
       }
+      .accessibilityElement(children: .combine)
       Spacer(minLength: 0)
+      if let master { FeatureSwitch(feature: master) }
     }
     .pageHeaderInsets()
-    .accessibilityElement(children: .combine)
   }
 }
 

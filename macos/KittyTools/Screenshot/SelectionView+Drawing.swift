@@ -28,7 +28,7 @@ extension SelectionView {
     let fade = CABasicAnimation(keyPath: "opacity")
     fade.fromValue = 0
     fade.toValue = 1
-    fade.duration = 0.15
+    fade.duration = Style.Beat.shadeIn
     shade.add(fade, forKey: "enter")
     if showsHint { showHint(for: 3) }
   }
@@ -156,7 +156,7 @@ extension SelectionView {
         let sweep = CABasicAnimation(keyPath: "transform.translation.x")
         sweep.fromValue = 0
         sweep.toValue = distance
-        sweep.duration = 1.1
+        sweep.duration = Style.Beat.sweep
         sweep.repeatCount = .infinity
         sweep.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         translatingBand.add(sweep, forKey: "sweep")
@@ -293,7 +293,7 @@ extension SelectionView {
       let fade = CABasicAnimation(keyPath: "fillColor")
       fade.fromValue = shade.presentation()?.fillColor ?? shade.fillColor
       fade.toValue = fill
-      fade.duration = 0.12
+      fade.duration = Style.Beat.quick
       shade.add(fade, forKey: "fill")
     }
     shade.fillColor = fill

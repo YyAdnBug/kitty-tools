@@ -3,9 +3,11 @@
 // project 层的 Debug / Release 配置分别引用 Debug.xcconfig / Release.xcconfig，二者都 #include 本文件。
 
 // 版本号唯一数据源；build-dmg.sh 从产物的 Info.plist 读回
-MARKETING_VERSION = 0.10.6
+MARKETING_VERSION = 0.11.0
 CURRENT_PROJECT_VERSION = 1
 APP_BUNDLE_ID = com.yy.kitty-tools.native
+// 公开网址（issue #78，Shell/PublicLinks.swift）：别的程序推提示上岛用的 kittytools://；Debug 改成 kittytools-dev。发布后不改
+PUBLIC_URL_SCHEME = kittytools
 PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)$(BUNDLE_ID_SUFFIX)
 // .app 名、可执行文件名和显示名（N16）；Debug 改成 Kitty Tools Dev，Tests.xcconfig 的 TEST_HOST 也读它
 APP_PRODUCT_NAME = Kitty Tools

@@ -10,6 +10,9 @@
 // 要收按键；它不吞事件（不同于状态屏的面板），鼠标点按钮照常走 SwiftUI，带 ⌘ 的组合吞掉（不然 ⌘Q 落到主菜单上退出了 App）。
 // 层级同状态屏（CGShieldingWindowLevel：盖住菜单栏、程序坞、通知横幅），不调 NSApp.activate。
 // 表情的帧在主线程外解好再换上（同状态屏，解完之前是静止画面；减弱动态效果时只用静止画面），收起时放掉。
+// 日程开始时的全屏卡（第七轮体检 N6，NextEvent 自己一份实例）也是它：没有「稍后」（snoozes 空着，那一组连字一起不画），
+// 有会议链接时多一颗「加入会议」（HUD 胶囊，排在「知道了」左边；↩ / Esc 仍是知道了，加入会议只能点——它会拉起会议 App）。
+// 提醒和日程的两组同时出着时（评审 9）：后出的那组拿着 key，收掉它时把还出着的另一组设成 key，↩ / Esc 接着管用（showing）。
 
 import AppKit
 import SwiftUI
@@ -27,10 +30,12 @@ import SwiftUI
     var snoozes: [Int]
     /// 进入状态屏没进去的原因（C12）；grants：缺授权，带「去授权」
     var note: (text: String, grants: Bool)?
+    /// 多一颗「加入会议」（日程开始时，N6）
+    var joins = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-      (lhs.title, lhs.detail, lhs.symbol, lhs.seconds, lhs.snoozes)
-        == (rhs.title, rhs.detail, rhs.symbol, rhs.seconds, rhs.snoozes)
+      (lhs.title, lhs.detail, lhs.symbol, lhs.seconds, lhs.snoozes, lhs.joins)
+        == (rhs.title, rhs.detail, rhs.symbol, rhs.seconds, rhs.snoozes, rhs.joins)
         && lhs.note?.text == rhs.note?.text && lhs.note?.grants == rhs.note?.grants
     }
   }
@@ -40,6 +45,7 @@ import SwiftUI
   var onExpire: (TimeInterval) -> Void = { _ in }
   var onSnooze: (Int) -> Void = { _ in }
   var onGrant: () -> Void = {}
+  var onJoin: () -> Void = {}
   private let model = ReminderScreenModel()
   private var panels: [ReminderScreenPanel] = []
   private var countdown: Timer?
@@ -47,9 +53,25 @@ import SwiftUI
   private var countdownStart = ContinuousClock.now
   private var guardTask: Task<Void, Never>?
   private var framesTask: Task<Void, Never>?
+  /// 锁屏、熄屏时表情停在静止画面（挂一整夜也没人看；2026-12-09 设置焕新 5b E2），醒了重新解帧接着动；倒数照旧走
+  private lazy var wakeObserver = NotificationCenter.default.addObserver(
+    forName: ScreenWake.changed, object: nil, queue: .main
+  ) { [weak self] _ in
+    MainActor.assumeIsolated {
+      guard let self, let symbol = self.model.content?.symbol else { return }
+      if ScreenWake.shared.isAwake {
+        self.loadFrames(symbol)
+      } else {
+        self.framesTask?.cancel()
+        self.model.frames = nil
+      }
+    }
+  }
 
   /// 出现后多久之内的按键、点击不算（C7）
   static let settleTime: Duration = .seconds(1)
+  /// 正出着的几组（提醒一组、日程一组；后出的在后面）
+  private static var showing: [ReminderScreen] = []
 
   /// 显示着（按内容算：屏全没了的那一刻面板是空的，屏回来时照样补上）
   var isShowing: Bool { model.content != nil }
@@ -64,6 +86,7 @@ import SwiftUI
     // 换了内容（又有一条合进来）也重新等那 1 秒：正要点给旧内容的那一下，不能把没看到的新一条处理掉
     settle()
     guard panels.isEmpty else { return }
+    if !Self.showing.contains(where: { $0 === self }) { Self.showing.append(self) }
     arrangePanels()
     let text = [content.title, content.detail].compactMap { $0 }.joined(separator: Island.comma)
     Island.announce("\(text)。回车表示知道了")
@@ -88,13 +111,18 @@ import SwiftUI
       panel.done = { [weak self] in self?.done() }
       panel.snooze = { [weak self] in self?.snooze($0) }
       panel.grant = { [weak self] in self?.onGrant() }
+      panel.join = { [weak self] in self?.join() }
       panel.present(fading: !Style.reduceMotion)
       panels.append(panel)
     }
     guard !panels.contains(where: \.isKeyWindow) else { return }
-    // 鼠标所在那块屏的当 key（含最上一行，NSScreen.index；哪块都不在就第一块，同状态屏）
+    takeKey()
+  }
+
+  /// 鼠标所在那块屏的当 key（含最上一行，NSScreen.index；哪块都不在就第一块，同状态屏）
+  private func takeKey() {
     let key = NSScreen.index(
-      containing: NSEvent.mouseLocation, in: zip(screens, panels).map { $0.0.frame }
+      containing: NSEvent.mouseLocation, in: zip(NSScreen.screens, panels).map { $0.0.frame }
     ).map { panels[$0] }
     (key ?? panels.first)?.makeKey()
   }
@@ -120,6 +148,9 @@ import SwiftUI
     panels = []
     model.content = nil
     model.frames = nil
+    Self.showing.removeAll { $0 === self }
+    // 另一组还出着：key 交给它（不然它不再是 key，↩ / Esc 失灵）
+    Self.showing.last?.takeKey()
   }
 
   private func key() {
@@ -134,6 +165,11 @@ import SwiftUI
   private func snooze(_ minutes: Int) {
     guard model.isSettled else { return }
     onSnooze(minutes)
+  }
+
+  private func join() {
+    guard model.isSettled else { return }
+    onJoin()
   }
 
   /// 设了时长的每秒数一下，到 0 交给 onExpire（不看 isSettled：时长至少 20 秒）
@@ -160,9 +196,10 @@ import SwiftUI
 
   /// 表情的帧在主线程外解（同状态屏）；减弱动态效果时只用静止画面
   private func loadFrames(_ symbol: String) {
+    _ = wakeObserver
     framesTask?.cancel()
     model.frames = nil
-    guard !symbol.isEmpty, !Style.reduceMotion else { return }
+    guard !symbol.isEmpty, !Style.reduceMotion, ScreenWake.shared.isAwake else { return }
     framesTask = Task { [weak self] in
       let frames = await StatusEmoji.load(symbol)
       guard !Task.isCancelled, let self, self.model.content?.symbol == symbol else { return }
@@ -192,6 +229,7 @@ final class ReminderScreenPanel: NSPanel {
   var done: () -> Void = {}
   var snooze: (Int) -> Void = { _ in }
   var grant: () -> Void = {}
+  var join: () -> Void = {}
 
   init(frame: CGRect, model: ReminderScreenModel) {
     // styleMask 必须在 init 里一次写全：.nonactivatingPanel 初始化后再加不生效
@@ -212,7 +250,8 @@ final class ReminderScreenPanel: NSPanel {
     let host = NSHostingView(
       rootView: ReminderScreenView(
         model: model, done: { [weak self] in self?.done() },
-        snooze: { [weak self] in self?.snooze($0) }, grant: { [weak self] in self?.grant() }))
+        snooze: { [weak self] in self?.snooze($0) }, grant: { [weak self] in self?.grant() },
+        join: { [weak self] in self?.join() }))
     host.sizingOptions = []
     // 宿主包在普通容器里（mac-overlay-panel §1 setHostedContent）：换屏时改面板大小不会在「更新约束」里绕下去
     setHostedContent(host)
@@ -265,6 +304,7 @@ struct ReminderScreenView: View {
   var done: () -> Void = {}
   var snooze: (Int) -> Void = { _ in }
   var grant: () -> Void = {}
+  var join: () -> Void = {}
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorSchemeContrast) private var contrast
 
@@ -360,13 +400,20 @@ struct ReminderScreenView: View {
 
   private func buttons(_ content: ReminderScreen.Content) -> some View {
     HStack(spacing: 10) {
-      Text("稍后").foregroundStyle(Color(nsColor: Style.HUD.secondaryText))
-      ForEach(content.snoozes, id: \.self) { minutes in
-        Button(minutes % 60 == 0 ? "\(minutes / 60) 小时" : "\(minutes) 分钟") { snooze(minutes) }
-          .buttonStyle(HUDCapsuleButtonStyle())
-          .accessibilityLabel("稍后 \(minutes) 分钟")
+      // 日程的全屏卡没有「稍后」：这一组连字一起不画
+      if !content.snoozes.isEmpty {
+        Text("稍后").foregroundStyle(Color(nsColor: Style.HUD.secondaryText))
+        ForEach(content.snoozes, id: \.self) { minutes in
+          Button(minutes % 60 == 0 ? "\(minutes / 60) 小时" : "\(minutes) 分钟") { snooze(minutes) }
+            .buttonStyle(HUDCapsuleButtonStyle())
+            .accessibilityLabel("稍后 \(minutes) 分钟")
+        }
+        Spacer().frame(width: 12)
       }
-      Spacer().frame(width: 12)
+      if content.joins {
+        Button("加入会议", action: join)
+          .buttonStyle(HUDCapsuleButtonStyle())
+      }
       Button(action: done) {
         Text("知道了")
           .padding(.horizontal, 10)

@@ -153,8 +153,8 @@ struct ClipRowView: View {
     }
     .animation(
       reduceMotion
-        ? .easeOut(duration: 0.12)
-        : .easeOut(duration: 0.12).delay(Double(shortcutIndex ?? 0) * 0.015), value: showsShortcut
+        ? Style.Curve.fadeIn
+        : Style.Curve.fadeIn.delay(Double(shortcutIndex ?? 0) * 0.015), value: showsShortcut
     )
     .padding(.horizontal, Self.padding)
     .frame(

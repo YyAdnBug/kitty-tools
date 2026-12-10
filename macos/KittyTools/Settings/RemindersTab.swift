@@ -1,7 +1,7 @@
 // 设置 › 提醒（PLAN §10「提醒」D1，排在「状态屏」后面）：启用开关、提醒列表（行 = 表情的静止画面 / 标题 / 一行摘要 / 开关，
 // 拖动排序，「+ −」增删，单击一行推进到 ReminderDetail 编辑——和状态屏的状态同一套 OrderedList 交互）、「稍后」推多久。
-// 下面一节「专注模式」：开着任何专注模式时到点的提醒怎么出、现在生没生效、按模式另选的滤镜在系统设置哪里（2026-11-17，
-// ReminderFocus / SystemFocus）。
+// 下面一节「专注模式」：开着任何专注模式时到点的提醒怎么出、现在生没生效、开会时也算不算（第七轮体检 N6）、按模式另选的
+// 滤镜在系统设置哪里（2026-11-17，ReminderFocus / SystemFocus）。
 // 页头画在自己的 NavigationStack 里，推进时一起换掉。列表直接读写偏好里的 JSON（Prefs.reminders）：ReminderCenter 看着偏好变化跟上，
 // 它删掉响过的一次性提醒时这一页也跟着变。「+」›「新提醒」先不存：推进详情页，第一次改动或点页头的「添加」时才加进列表
 // （Reminder.saving）；启动器一句话认出的重复提醒（产品体检 C4）也这样推进来，预填好（SettingsNavigation.freshReminder）。
@@ -20,6 +20,8 @@ struct RemindersTab: View {
   @Environment(SettingsNavigation.self) private var navigation
   /// 列表里用键盘选中的一条（「−」和 ⌫ 删它；鼠标单击直接推进，不留选中）
   @State private var selection: String?
+  /// 列表空着时，指针在那块框里的位置（猫的眼睛跟着看）
+  @State private var catGaze: CGPoint?
   /// 等确认删除的（自己加的、改过的）
   @State private var removing: String?
 
@@ -31,9 +33,11 @@ struct RemindersTab: View {
       }
       .navigationTitle(SettingsPage.reminders.title)
       .navigationDestination(for: String.self) { id in
-        ReminderDetail(
-          id: id, fixed: fixed, now: now, plugins: plugins,
-          fresh: navigation.freshReminder?.id == id ? navigation.freshReminder : nil)
+        Group {
+          ReminderDetail(
+            id: id, fixed: fixed, now: now, plugins: plugins,
+            fresh: navigation.freshReminder?.id == id ? navigation.freshReminder : nil)
+        }.pushesIn()
       }
     }
     .task { await StatusEmoji.warmStills() }
@@ -61,19 +65,27 @@ struct RemindersTab: View {
       Group {
         Section {
           if list.isEmpty {
-            Text("还没有提醒，点下面的「+」加一条")
-              .foregroundStyle(.secondary)
-              .frame(maxWidth: .infinity, alignment: .leading)
+            // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
+            EmptyIllustration(title: "还没有提醒", detail: "定个时间，到点在屏幕上提醒你", gaze: $catGaze) {
+              HStack(spacing: 8) {
+                Button("新建提醒") {
+                  let reminder = Reminder.new(now: now ?? .now)
+                  open(reminder.id, fresh: reminder)
+                }
+                Button("恢复示例提醒") { reminders = Reminder.restoringExamples(in: reminders) }
+              }
+            }
           } else {
             reminderList(list, statuses: statuses)
-          }
-          ListEditBar(
-            removeTitle: "删除所选的提醒", canRemove: selection != nil, remove: removeSelected
-          ) {
-            addMenu(list, isFull: isFull)
+            ListEditBar(
+              removeTitle: "删除所选的提醒", canRemove: selection != nil, remove: removeSelected
+            ) {
+              addMenu(list, isFull: isFull)
+            }
           }
         } header: {
           InfoHeader("提醒", info: "点一行编辑，右边的开关暂停或打开那一条。一次性的提醒点了「知道了」就从列表里拿掉。")
+            .catOnBox(list.isEmpty, gaze: catGaze)
             .settingsAnchor(.remindersList)
         } footer: {
           // 满了是状态，照旧写在页脚
@@ -254,7 +266,7 @@ struct ReminderIcon: View {
 }
 
 /// 专注模式那一节（2026-11-17 拍板 B8，晚上改成任何专注模式都认，B2）：开着专注模式时怎么出、现在生没生效（滤镜加在哪几个模式上
-/// 读不到）；按钮打开系统设置里专注模式那一页，按模式另选。刘海岛插件没添加时「只在刘海上挂图标」那一档灰着、选着它的按
+/// 读不到）、开会时也算不算（第七轮体检 N6，ReminderFocus.inCall）；按钮打开系统设置里专注模式那一页，按模式另选。刘海岛插件没添加时「只在刘海上挂图标」那一档灰着、选着它的按
 /// 「照弹轻提醒、不出声」算（ReminderCenter.focusOutcome），菜单旁边一颗「添加刘海岛」（产品体检 D1 P6；不写说明）
 private struct FocusSection: View {
   /// 截图自检：不读这台 Mac 现在的专注模式（画「照常」、读得到日志）
@@ -262,11 +274,13 @@ private struct FocusSection: View {
   /// 截图自检：刘海岛添加没有；nil = 偏好里的
   var islandAdded: Bool?
   @AppStorage(Prefs.remindersDuringFocus) private var during = ReminderFocusStyle.light.rawValue
+  @AppStorage(Prefs.remindersDuringCalls) private var duringCalls = true
   @AppStorage(Feature.island.prefsKey) private var islandOn = Feature.island.defaultOn
 
   var body: some View {
     let style = fixed ? ReminderFocusStyle.normal : ReminderFocus.shared.style
     let mode = fixed ? nil : ReminderFocus.shared.mode
+    let call = fixed ? false : ReminderFocus.shared.inCall && duringCalls
     let island = islandAdded ?? islandOn
     Section {
       let picker = Picker(selection: $during) {
@@ -275,7 +289,7 @@ private struct FocusSection: View {
         Text("照常提醒").tag(ReminderFocusStyle.normal.rawValue)
       } label: {
         Text("专注模式开着时，到点的提醒")
-        Text(Self.status(style, mode: mode?.displayName, islandAdded: island))
+        Text(Self.status(style, mode: mode?.displayName, inCall: call, islandAdded: island))
       }
       Group {
         if island {
@@ -289,11 +303,16 @@ private struct FocusSection: View {
             }
           } label: {
             Text("专注模式开着时，到点的提醒")
-            Text(Self.status(style, mode: mode?.displayName, islandAdded: island))
+            Text(Self.status(style, mode: mode?.displayName, inCall: call, islandAdded: island))
           }
         }
       }
       .settingsAnchor(.remindersFocus)
+      Toggle(isOn: $duringCalls) {
+        Text("开会、通话时也算专注模式")
+        Text("别的 App 正在用麦克风时，到点的提醒照上面这一档出")
+      }
+      .settingsAnchor(.remindersCalls)
       // 读不到系统日志：只剩滤镜（不是管理员账户、系统改了日志的写法）
       if !fixed, SystemFocus.shared.isRunning, !SystemFocus.shared.isReadable {
         Text("读不到系统的专注模式：只认加了「提醒」滤镜的模式").foregroundStyle(.orange)
@@ -318,11 +337,20 @@ private struct FocusSection: View {
   /// 系统设置里专注模式那一页
   static let settingsURL = "x-apple.systempreferences:com.apple.Focus-Settings.extension"
 
-  /// 「现在」那一行（纯函数）：认得出是哪个模式时带上名字。刘海岛没添加时「挂图标」挂不上，照弹轻提醒、不出声（D1）
-  static func status(_ style: ReminderFocusStyle, mode: String?, islandAdded: Bool = true)
-    -> LocalizedStringResource
-  {
-    switch (style, mode) {
+  /// 「现在」那一行（纯函数）：认得出是哪个模式时带上名字。刘海岛没添加时「挂图标」挂不上，照弹轻提醒、不出声（D1）。
+  /// 没开专注模式、正在开会时说开会（N6）
+  static func status(
+    _ style: ReminderFocusStyle, mode: String?, inCall: Bool = false, islandAdded: Bool = true
+  ) -> LocalizedStringResource {
+    if mode == nil, inCall {
+      switch style {
+      case .light where !islandAdded: return "现在：正在开会，到点的提醒不出声"
+      case .light: return "现在：正在开会，到点的提醒只挂在刘海上"
+      case .hold: return "现在：正在开会，到点的提醒等开完再响"
+      default: break
+      }
+    }
+    return switch (style, mode) {
     case (.light, let name?) where !islandAdded: "现在：「\(name)」开着，到点的提醒不出声"
     case (.light, nil) where !islandAdded: "现在：专注模式开着，到点的提醒不出声"
     case (.light, let name?): "现在：「\(name)」开着，到点的提醒只挂在刘海上"

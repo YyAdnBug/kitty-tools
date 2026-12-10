@@ -31,6 +31,9 @@
 // 抢先体验（2026-11-27 产品体检 P1，设置 › 关于，默认关）：开着时也认 GitHub 上的预发布（prerelease: true）。清单只挂在 latest
 // （正式版）上，预发布只在 API 的 release 列表里，所以开着时清单之外总再问一次 API，两边取版本号大的；API 没问成照旧用清单那份
 // （latest(earlyAccess:)）。关着时一个字都不变。验签、版本号核对照旧；关掉后已经装上的预发布不降级（isNewer 不认更旧的）。
+// 更新前就能看到这一版改了什么（第七轮体检 N4，对标带更新说明的更新框）：build-dmg.sh 往清单里加了 changelog.json 这一版的
+// summary / summaryEn 两个键（只加新键，旧版本不认、照旧能读）；读清单时按界面语言挑一份、按不可信输入收拾成一句（notes），
+// 岛上「有新版本 x」、关于页、菜单「更新到 x…」下面各露一句。API 那条路（release 列表）没有它，照旧只写版本号。
 // 只有正式版（bundle id com.yy.kitty-tools.native）更新：Debug 版的 bundle id 不同，装过去会把 Dev 换成正式版。
 
 import AppKit
@@ -50,6 +53,8 @@ import Synchronization
     var site: Site = .github
     /// GitHub 上标着预发布（抢先体验，P1；API 那条路才有，清单那份都是正式版）：抢先体验关着时当没有（counts）
     var prerelease = false
+    /// 这一版改了什么（第七轮体检 N4）：清单里的摘要按界面语言挑好、收拾成的一句（Updater.notes）；API 那条路、老清单没有
+    var notes: String? = nil
   }
 
   /// 发布在哪个站（GitCode 国内分发，见文件头）：publish-gitcode.sh 把 GitHub 上的 release 原样搬到 GitCode，附件名一样，
@@ -297,15 +302,9 @@ import Synchronization
         let skipping = release.version == skipped
         if toMenu || (trigger == .schedule && notified != release.version && !skipping) {
           UserDefaults.standard.set(release.version, forKey: Prefs.updateNotifiedVersion)
-          // 菜单栏图标隐藏了（设置 › 通用）就指到关于页的按钮；跳过了的（菜单里点「检查更新…」才说）指到取消跳过
-          let hint: LocalizedStringResource =
-            skipping
-            ? "已跳过这个版本，到 设置 › 关于 里能取消跳过"
-            : UserDefaults.standard.bool(forKey: Prefs.statusItemVisible)
-              ? "点菜单栏图标，选「更新到 \(release.version)」" : "到 设置 › 关于 里点「更新并重新打开」"
-          // 换不了（E10）：详情写原因，按钮是「打开发布页」
-          var detail = hint
-          if let obstacle { detail = "\(obstacle.reason)" }
+          let detail = Self.availableDetail(
+            release, skipping: skipping, obstacle: obstacle,
+            statusItem: UserDefaults.standard.bool(forKey: Prefs.statusItemVisible))
           let update = obstacle == nil ? installAction("更新") : pageAction(release)
           island?.show(
             "有新版本 \(release.version)", detail: detail, tone: .info,
@@ -751,6 +750,30 @@ import Synchronization
     return installOnQuit && ready.version != skipped
   }
 
+  /// 岛上「有新版本 x」的详情：菜单栏图标隐藏了（设置 › 通用）就指到关于页的按钮；跳过了的（菜单里点「检查更新…」才说）
+  /// 指到取消跳过；换不了原地（E10）写原因（按钮是「打开发布页」）。
+  /// 第七轮体检 N4：清单里有这一版的摘要时，前面先说改了什么、后面接着提示（摘要那句有句号就接成两句：中文直接接、英文隔一个空格；
+  /// 截短了没句号的用分号并成一句）。摘要在岛上**只占约两行**（brief 截到 islandColumns 个半角字宽：中文约 50 字、英文约 100 字；
+  /// 评审：0.8.0–0.9.0 的第一句都到 160 字，展开的卡片最多 4 行、约 112 个中文字，「怎么更新」整句被挤掉），全句在关于页和
+  /// 菜单的悬停提示里。跳过了的、换不了的照旧只说那一句：摘要不能把「怎么办」挤掉
+  static func availableDetail(
+    _ release: Release, skipping: Bool, obstacle: Obstacle?, statusItem: Bool
+  ) -> LocalizedStringResource {
+    if let obstacle { return "\(obstacle.reason)" }
+    let hint: LocalizedStringResource =
+      skipping
+      ? "已跳过这个版本，到 设置 › 关于 里能取消跳过"
+      : statusItem
+        ? "点菜单栏图标，选「更新到 \(release.version)」" : "到 设置 › 关于 里点「更新并重新打开」"
+    guard !skipping, let whole = release.notes else { return hint }
+    let notes = brief(whole, columns: islandColumns)
+    guard let last = notes.last else { return hint }
+    let next = String(localized: hint)
+    if "。！？".contains(last) { return "\(notes + next)" }
+    if ".!?".contains(last) { return "\(notes + " " + next)" }
+    return "\([notes, next].joinedAsClauses())"
+  }
+
   /// 该不该提示这一版：跳过的那个版本不提（更新的版本出来照常提）
   static func nudge(_ available: Release?, skipped: String?) -> Release? {
     available?.version == skipped ? nil : available
@@ -857,9 +880,13 @@ import Synchronization
 
   /// 更新清单（build-dmg.sh 生成，GitCode 那份由 publish-gitcode.sh 改写地址）→ 那一版。认 version（只有数字和点）、
   /// url 和 page（site 这个站上本仓库 release 里的 https 地址）、sha256（64 位十六进制），缺一样、不对就 nil；别的键不管
-  /// （size 现在没用上）。**格式发布后别改**（已装的老版本会读 latest 上的它）：只加新键；要改已有键的意思就换一个文件名，旧名字的照发
+  /// （size 现在没用上）。**格式发布后别改**（已装的老版本会读 latest 上的它）：只加新键；要改已有键的意思就换一个文件名，旧名字的照发。
+  /// 第七轮体检 N4 加的 summary / summaryEn（这一版的摘要）是可选的、单独解：没有、类型不对都只是没有 notes，不连累这一版认不认。
+  /// 英文界面只用 summaryEn，没有就不显示——不退回中文（更新日志页缺英文时退回中文，那是随包的、0.10.0 起都齐；清单这里宁可
+  /// 少一句，也不给英文用户看中文；build-dmg.sh 缺英文本来就中止）
   static func release(
-    fromManifest data: Data, suffix: String = archiveSuffix, site: Site = .github
+    fromManifest data: Data, suffix: String = archiveSuffix, site: Site = .github,
+    isEnglish: Bool = InterfaceLanguage.isEnglish
   ) -> Release? {
     struct Manifest: Decodable {
       let version: String
@@ -867,7 +894,12 @@ import Synchronization
       let sha256: String
       let page: URL
     }
+    struct Summary: Decodable {
+      let summary: String?
+      let summaryEn: String?
+    }
     guard let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return nil }
+    let summary = try? JSONDecoder().decode(Summary.self, from: data)
     let sha256 = manifest.sha256.lowercased()
     guard manifest.version.wholeMatch(of: /[0-9]+(\.[0-9]+)*/) != nil,
       site.owns(manifest.url), site.owns(manifest.page),
@@ -876,7 +908,64 @@ import Synchronization
     else { return nil }
     return Release(
       version: manifest.version, archive: manifest.url, page: manifest.page, sha256: sha256,
-      site: site)
+      site: site, notes: notes(isEnglish ? summary?.summaryEn : summary?.summary))
+  }
+
+  /// 摘要最多显示多少个字（关于页两行、悬停提示；岛上另截到 islandColumns，菜单 menuColumns）
+  nonisolated static let maxNotes = 160
+  /// 岛上那句摘要最宽多少个半角字宽（约两行：后面还要放得下「怎么更新」那句）
+  nonisolated static let islandColumns = 100
+  /// 菜单「更新到 x…」下面那行小字最宽多少个半角字宽（菜单不被撑宽）
+  nonisolated static let menuColumns = 40
+
+  /// 清单里的摘要 → 显示的那一句（N4）。清单来自网上，按不可信输入收拾：控制字符（换行、制表……）和行 / 段分隔符换成空格，
+  /// 看不见的格式字符（方向覆盖、零宽空格这类）去掉，零宽连接符留着（表情要它）；一个字后面最多留 3 个组合附加符号（评审：上千个叠在
+  /// 一个字上只算 1 个字、截不掉，画出来很高一团）；连着的空白并成一个、去头尾；只要第一句（摘要是
+  /// 一段话，整段岛上、菜单里放不下；全文在发布页）：中文到「。！？」，英文到后面跟着空白或结尾的「. ! ?」（「15.0」不算）；
+  /// 再长截到 maxNotes 个字补「…」；空的是 nil。只看前 4096 个字（清单不该有这么长的，坏的也不白算）。纯函数，配单测
+  nonisolated static func notes(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    var scalars = String.UnicodeScalarView()
+    var marks = 0
+    for scalar in raw.unicodeScalars.prefix(4096) {
+      switch scalar.properties.generalCategory {
+      case .control, .lineSeparator, .paragraphSeparator: scalars.append(" ")
+      case .format where scalar != "\u{200D}": continue
+      case .nonspacingMark, .spacingMark, .enclosingMark:
+        marks += 1
+        if marks <= 3 { scalars.append(scalar) }
+        continue
+      default: scalars.append(scalar)
+      }
+      marks = 0
+    }
+    let line = String(scalars).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    var end = line.endIndex
+    var index = line.startIndex
+    while index < line.endIndex {
+      let next = line.index(after: index)
+      if "。！？".contains(line[index])
+        || ("!?.".contains(line[index]) && (next == line.endIndex || line[next].isWhitespace))
+      {
+        end = next
+        break
+      }
+      index = next
+    }
+    let sentence = line[..<end]
+    guard !sentence.isEmpty else { return nil }
+    return sentence.count > maxNotes ? sentence.prefix(maxNotes - 1) + "…" : String(sentence)
+  }
+
+  /// 那一句再截到 columns 个半角字宽（中日韩这类非 ASCII 的字算两个）、截了补「…」（N4）：岛上 islandColumns、菜单
+  /// menuColumns；全句在关于页和悬停提示里
+  nonisolated static func brief(_ notes: String, columns: Int) -> String {
+    var used = 0
+    let head = notes.prefix { character in
+      used += character.isASCII ? 1 : 2
+      return used <= columns
+    }
+    return head.count < notes.count ? head + "…" : String(head)
   }
 
   /// GitHub release 列表的 JSON → 版本号最大的那个 mac 版（版本、更新包、发布页）。只认 macos-v* 的 tag、带 https 的

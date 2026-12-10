@@ -121,7 +121,7 @@ final class IslandBackdrop: NSView {
     let grow = CABasicAnimation(keyPath: "filters.variableBlur.inputRadius")
     grow.fromValue = 0
     grow.toValue = Self.radius
-    grow.duration = 0.3
+    grow.duration = Style.Beat.blurIn
     grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
     backdrop.add(grow, forKey: "radius")
   }
@@ -141,7 +141,7 @@ final class IslandBackdrop: NSView {
     }
     let shrink = CABasicAnimation(keyPath: "filters.variableBlur.inputRadius")
     shrink.toValue = 0
-    shrink.duration = 0.08
+    shrink.duration = Style.Beat.blurOut
     shrink.fillMode = .forwards
     shrink.isRemovedOnCompletion = false
     backdrop.add(shrink, forKey: "radius")

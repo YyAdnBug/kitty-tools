@@ -15,6 +15,9 @@
 //   这段候选作废（当普通的挪指针）。认出来以后每顺着边走满一步距离交一次「走了几步」（往上、往右是正）；离开这条边（离边超过 14%）、
 //   落下第二根手指 = 停下、不算数（commit false），抬起来 = 停下（commit true）。调用方说这一段不许了（allowed false：快进快退开着时
 //   前台换了 App，他的 slideAllowed）也停下、不算数，抬起来那一下的 commit 照它。
+// - 打字、按着鼠标键时（busy，第七轮体检 E9）：一根手指落下时正在打字（最近 1 秒按过键）或者鼠标键按着，这一下不开角落、不开滑动
+//   ——打字时手掌搭在触控板边上会开出滑动（钉住指针，外接鼠标也动不了）、角落轻点；认出滑动的那一刻鼠标键按着（按下去拖着沿边走）
+//   候选作废。只在这两个时刻问（调用方查系统的按键 / 按钮状态，跨进程），不每帧问；多指的轻点、长按不归它管。
 // - 双击：同一个设备、同样手指数（同一个角）的两下轻点，第二下在第一下之后 0.29 s 内（他的还按前台 App 分开，这里不分）。
 // 都是纯的、时间从外面给：FingerGesture 在框架线程上的 Mutex 里跑，TapSequence 在主线程上跑；他的自检（GestureChecks.swift
 // 里多指、角落、边缘的那几条）照搬进了 TrackpadGesturesTests。
@@ -183,9 +186,11 @@ nonisolated struct FingerGesture {
   var isStill: Bool { still }
 
   /// 喂一帧（时间是框架给的，秒）：全抬起来的那一帧可能是轻点、滑动停了，按着的那几帧可能到了长按、滑动走了几步。
-  /// slides：设了动作的边和每步多远（归一化），只有它们开得了滑动；allowed false = 正在滑的这一段不许了（停下、不算数）
+  /// slides：设了动作的边和每步多远（归一化），只有它们开得了滑动；allowed false = 正在滑的这一段不许了（停下、不算数）；
+  /// busy：此刻在打字或者鼠标键按着（E9），只在一根手指落在角上 / 设了动作的边上、认出滑动的那一刻问
   mutating func update(
-    _ touches: [TouchPoint], at time: Double, slides: [Edge: Double] = [:], allowed: Bool = true
+    _ touches: [TouchPoint], at time: Double, slides: [Edge: Double] = [:], allowed: Bool = true,
+    busy: () -> Bool = { false }
   ) -> Event? {
     // 只认真按在面上的（3 = 刚碰上、4 = 按着；悬着、正在离开的不算）、坐标在面内的（同他的驱动）
     let touching = touches.filter {
@@ -214,18 +219,22 @@ nonisolated struct FingerGesture {
     // 单指的一下还没等到全抬起来的那一帧，下一下就落下了：快快点两下时前一根还在「正在离开」，后一根已经碰上，中间没有一帧是空的
     // （2026-11-28 真机探针：角上双击被认成了一下 0.35 s 的按着）。换了一根手指 = 前一下已经抬起来了：按抬起算完它，再从这一帧起算新的
     if peak == 1, origins.count == 1, touching.count == 1, origins[touching[0].id] == nil {
-      let lifted = update([], at: time, slides: slides, allowed: allowed)
-      let next = update(touches, at: time, slides: slides)
+      let lifted = update([], at: time, slides: slides, allowed: allowed, busy: busy)
+      let next = update(touches, at: time, slides: slides, busy: busy)
       return lifted ?? next
     }
     if origins.isEmpty {
       started = time
-      corner = touching.count == 1 ? Corner(x: touching[0].x, y: touching[0].y) : nil
-      if touching.count == 1, let edge = Edge(startingAt: touching[0].x, y: touching[0].y),
-        let step = slides[edge]
-      {
-        slide = Slide(
-          edge: edge, step: step, id: touching[0].id, start: (touching[0].x, touching[0].y))
+      let first = touching[0]
+      let single = touching.count == 1
+      corner = single ? Corner(x: first.x, y: first.y) : nil
+      let edge = single ? Edge(startingAt: first.x, y: first.y) : nil
+      let step = edge.flatMap { slides[$0] }
+      // 落在角上、设了动作的边上时才问在不在打字（E9）：在打字就当普通挪指针
+      if corner != nil || step != nil, busy() {
+        corner = nil
+      } else if let edge, let step {
+        slide = Slide(edge: edge, step: step, id: first.id, start: (first.x, first.y))
       }
     }
     if corner != nil, touching.count != 1 || Corner(x: touching[0].x, y: touching[0].y) != corner {
@@ -240,7 +249,7 @@ nonisolated struct FingerGesture {
       }
     }
     // 滑动只有一根手指，长按要三根以上：同一帧里不会两样都有
-    let slid = advanceSlide(touching, allowed: allowed)
+    let slid = advanceSlide(touching, allowed: allowed, busy: busy)
     let current = holdCandidate
     if current != candidate {
       candidate = current
@@ -252,7 +261,9 @@ nonisolated struct FingerGesture {
   }
 
   /// 边缘滑动往前走一帧（他的 Gesture.update 后半段）：没有、刚作废、没走满一步都是 nil
-  private mutating func advanceSlide(_ touching: [TouchPoint], allowed: Bool) -> Event? {
+  private mutating func advanceSlide(_ touching: [TouchPoint], allowed: Bool, busy: () -> Bool)
+    -> Event?
+  {
     guard var current = slide else { return nil }
     let touch = touching[0]
     guard allowed, touching.count == 1, touch.id == current.id,
@@ -268,6 +279,11 @@ nonisolated struct FingerGesture {
         return nil
       }
       guard abs(along) >= min(Self.slideStart, current.step), abs(along) > abs(across) else {
+        return nil
+      }
+      // 按下去拖着沿边走（选字、拖窗口）不是滑动：候选作废（E9）
+      guard !busy() else {
+        slide = nil
         return nil
       }
       current.recognized = true

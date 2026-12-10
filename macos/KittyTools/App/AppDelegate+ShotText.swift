@@ -7,30 +7,91 @@ import VisionKit
 extension AppDelegate {
   /// 本机识别文字 → 原文记进剪贴板历史 → 现有的多服务翻译浮窗（钉图上的翻译走这里）。
   /// 总是按段送去翻（体检 A32：同一段的行接起来、段间空一行，不看「接起来」开关）
-  func translateInPanel(_ image: CGImage) async {
-    guard let recognized = await recognizeForTranslation(image) else { return }
+  /// frame：选区在屏幕上的位置（⌥S、截图工具栏的「翻译」知道；钉图上的翻译不知道）：浮窗上给「盖回原图」，钉回这里。
+  /// 钉图归截图这个功能，截图关着时不给
+  func translateInPanel(_ image: CGImage, frame: CGRect? = nil) async {
+    guard case .text(_, let text) = await recognizeForTranslation(image) else { return }
     await untilCaptureEnds()
-    coordinator.translate(recognized.text)
+    coordinator.translate(text)
+    // 画进新的位图再留着：⌥S 交来的是 cropping 的结果，会拖住整屏冻结帧（5K 屏几十 MB），浮窗开着就一直不放
+    // （ponytail：每次 ⌥S 交给浮窗都拷一份选区，主线程上；整屏那么大的选区约几十毫秒，嫌慢再挪到 @concurrent）
+    let size = CGSize(width: image.width, height: image.height)
+    if let frame, Feature.screenshot.isOn,
+      let copy = Annotation.render(
+        [], over: image, pixelRect: CGRect(origin: .zero, size: size), viewSize: size)
+    {
+      coordinator.overlayShot = .init(image: copy, frame: frame)
+    }
     presentTranslate()
+  }
+
+  /// 翻译浮窗上的「盖回原图」（2026-12-08 可发现性 H1：#74 的人在浮窗里找不到这个）：用截图翻译交过来的那张图走盖回的
+  /// 同一套（overlayTranslate），钉在框选的原处。岛上「以后都这样」才打开设置里的开关，不替人改设置
+  func overlayInPlace(_ shot: TranslateCoordinator.OverlayShot) {
+    // 浮窗开着时关掉了截图（钉图归它）：钉不上，别白翻一遍
+    guard Feature.screenshot.isOn else { return NSSound.beep() }
+    translatePanel.dismiss()
+    Task {
+      let pixelsPerPoint = CGFloat(shot.image.width) / max(shot.frame.width, 1)
+      // 原文在浮窗那一次已经记过历史（开着「复制识别出的原文」时也写过剪贴板）：这次不再记、不再写
+      let outcome = await island.showIfSlow("正在盖回原图…", symbol: "photo.on.rectangle.angled") {
+        await overlayTranslate(shot.image, pixelsPerPoint: pixelsPerPoint, records: false)
+      }
+      // 合成要几秒：这期间又开始了截图，等框选收了再钉（同 translateInPanel）
+      await untilCaptureEnds()
+      // 识字、翻译、合成没成的原因 overlayTranslate 自己在岛上说过；它不说的只有「一段都放不下」
+      guard let image = outcome.image else {
+        if !outcome.leftovers.isEmpty {
+          island.show(
+            "没盖回去", detail: "\(outcome.leftovers.count) 段都放不下", tone: .warning)
+        }
+        return
+      }
+      pins.pin(image, frame: shot.frame)
+      // 放不下的段（Outcome.leftovers）没盖上：截图页里列在译文卡片上，钉图没有那张卡，只说一声
+      let detail: LocalizedStringResource =
+        outcome.leftovers.isEmpty
+        ? "钉在框选的原处" : "有 \(outcome.leftovers.count) 段放不下，没盖上"
+      // 设置里已经是「盖回原图」（比如刚在「⋯」里勾上）就不再问
+      let defaults = UserDefaults.standard
+      let always = Island.Action("以后都这样") {
+        defaults.set(true, forKey: Prefs.translateScreenshotOverlay)
+      }
+      let asks = !defaults.bool(forKey: Prefs.translateScreenshotOverlay)
+      island.show("已盖回原图", detail: detail, actions: asks ? [always] : [])
+    }
   }
 
   /// 就地翻译（截图工具栏「翻译」用）：识别 + 逐段翻译 + 覆盖渲染，交回贴了译文的图和放不下的段。
   /// pixelsPerPoint 是选区图每点几个像素（字号下限按点算）。
   /// 失败时消息交回遮罩上的提示，岛上另外说一遍（收起遮罩后也能看到原因）
-  func overlayTranslate(_ image: CGImage, pixelsPerPoint: CGFloat) async
+  /// records：原文记不记进剪贴板历史（浮窗上的「盖回原图」传 false：浮窗那一次记过了）
+  func overlayTranslate(_ image: CGImage, pixelsPerPoint: CGFloat, records: Bool = true) async
     -> ScreenshotOverlay.Outcome
   {
-    // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）
-    guard let recognized = await recognizeForTranslation(image, droppingIcons: true) else {
-      return .init(message: String(localized: "识别失败"))
+    // 图标被认成的单字（首页的剪贴板图标认成「目」）不翻、不擦（拍板 F1）。
+    // 没认出字和真出错分开说（第七轮体检 U9：原来没字时遮罩上写「识别失败」、岛上写「没有识别到文字」）
+    let lines: [OCR.Line]
+    let source: String
+    switch await recognizeForTranslation(image, droppingIcons: true, records: records) {
+    case .text(let recognized, let text): (lines, source) = (recognized, text)
+    case .failed: return .init(message: String(localized: "识别失败"))
+    case .empty: return .init(message: String(localized: "没有识别到文字"))
+    case .cancelled: return .init(message: String(localized: "已取消"))
     }
-    let segments = await ScreenshotOverlay.prepareSegments(of: recognized.lines, in: image)
-    guard !segments.isEmpty else { return .init(message: String(localized: "没有识别到文字")) }
+    let segments = await ScreenshotOverlay.prepareSegments(of: lines, in: image)
+    guard !segments.isEmpty else {
+      island.show("没有识别到文字", detail: "可以把选区框大一些再试", tone: .warning)
+      return .init(message: String(localized: "没有识别到文字"))
+    }
     do {
-      let translations = try await translateSegments(segments, source: recognized.text)
+      let translations = try await translateSegments(segments, source: source)
+      // 翻完时这次已经被停掉（选区动了、Esc）：不白合成（E6 评审）
+      try Task.checkCancellation()
       var composed = await ScreenshotOverlay.render(
         image, segments: segments, translations: translations, pixelsPerPoint: pixelsPerPoint)
       guard composed.image != nil || !composed.leftovers.isEmpty else {
+        island.show("合成失败", tone: .error)
         return .init(message: String(localized: "合成失败"))
       }
       // 卡片的「拷贝译文」拷全部翻了的段（纯符号、本来就是目标语言的段没翻，不算）
@@ -49,36 +110,48 @@ extension AppDelegate {
     }
   }
 
+  /// recognizeForTranslation 的结果：认出的行和接好的原文，或者为什么没有（识字出错、没有字、取消了）
+  enum TranslationSource {
+    case text([OCR.Line], String)
+    case failed, empty, cancelled
+  }
+
   /// 截图翻译和钉图的翻译共用的那一半：识别 + 原文记进剪贴板历史（设置 › 翻译 开着「截图翻译时复制识别出的原文」
-  /// 时同时写进剪贴板）。返回 nil 时岛上已经说过原因
-  private func recognizeForTranslation(_ image: CGImage, droppingIcons: Bool = false) async
-    -> (lines: [OCR.Line], text: String)?
+  /// 时同时写进剪贴板）。出错、没有字时岛上已经说过原因（取消了不说）。
+  /// records 是 false 时不记、不写（同一块图第二次识，浮窗上的「盖回原图」）
+  private func recognizeForTranslation(
+    _ image: CGImage, droppingIcons: Bool = false, records: Bool = true
+  ) async
+    -> TranslationSource
   {
     guard
       let lines = await recognizing({
         await OCR.recognizeLines(in: image, droppingIcons: droppingIcons)
       })
     else {
+      guard !Task.isCancelled else { return .cancelled }
       island.show("文字识别失败", detail: "请重试", tone: .error)
-      return nil
+      return .failed
     }
     // 识别这段时间里会话可能已经被取消（用户按 Esc 收起截图）：这时不要再写剪贴板历史、也不往下翻
-    guard !Task.isCancelled else { return nil }
+    guard !Task.isCancelled else { return .cancelled }
     guard !lines.isEmpty else {
       island.show("没有识别到文字", detail: "可以把选区框大一些再试", tone: .warning)
-      return nil
+      return .empty
     }
     // 没有结果岛（接着翻译、开浮窗）：「识别中」「正在准备」出过就收掉
     island.dismiss(ifShowing: Self.recognizingTitle)
     island.dismiss(ifShowing: Self.preparingTitle)
     let text = OCR.text(lines, joined: true, separator: "\n\n")
     // 默认不写剪贴板、只记进历史（同一个入口：过敏感文本过滤、已有同文只挪到最前）；开了就当复制一次（写剪贴板 + 记历史）
-    if UserDefaults.standard.bool(forKey: Prefs.translateCopyRecognized) {
-      Paster.write(string: text, record: true)
-    } else {
-      Paster.recordText?(text)
+    if records {
+      if UserDefaults.standard.bool(forKey: Prefs.translateCopyRecognized) {
+        Paster.write(string: text, record: true)
+      } else {
+        Paster.recordText?(text)
+      }
     }
-    return (lines, text)
+    return .text(lines, text)
   }
 
   /// 截图翻译盖回时的进度岛：和划词翻译并替换那条「翻译中…」分开（同名的话进度会写到那条上）
@@ -193,21 +266,25 @@ extension AppDelegate {
   }
 
   /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段）就在这一批里逐段翻，
-  /// 不另开并发。取消照样往外抛
+  /// 不另开并发。请求本身出错直接往外抛（retriesSegments）；取消照样往外抛
   nonisolated static func translateBatch(
     _ requests: [TranslateRequest], services: [TranslateService]
   ) async throws -> (texts: [String], service: TranslateService) {
     if requests.count > 1, let first = requests.first {
       let joined = requests.map { $0.text.replacingOccurrences(of: "\n", with: " ") }
         .joined(separator: "\n")
+      // 每个服务各报了什么错（translateSegment 只往外抛最后一个）：有一家截断过就逐段补（retriesSegments）
+      var failures: [Error] = []
       do {
         let batch = try await translateSegment(
-          TranslateRequest(text: joined, from: first.from, to: first.to), services: services)
+          TranslateRequest(text: joined, from: first.from, to: first.to), services: services
+        ) { failures.append($0) }
         if let lines = splitBatch(batch.text, count: requests.count) {
           return (lines, batch.service)
         }
       } catch {
         if error is CancellationError || Task.isCancelled { throw error }
+        guard retriesSegments(after: failures) else { throw error }
       }
     }
     var texts: [String] = []
@@ -218,6 +295,13 @@ extension AppDelegate {
       used = used ?? output.service
     }
     return (texts, used ?? services[0])
+  }
+
+  /// 合批请求出错后要不要逐段再请求一遍（第七轮体检 E18，纯函数配单测）：failures 是这一批试过的每个服务各自的错，
+  /// 有一家是被截断（.truncated：批太长，逐段更短、补得回来）就逐段补——按顺序试服务时截断的那家不一定是最后一家。
+  /// 别的错（断网、密钥不对、服务报错、没有译文）逐段再来一遍也一样错，原来要白等两倍时间才报
+  nonisolated static func retriesSegments(after failures: [Error]) -> Bool {
+    failures.contains { ($0 as? TranslateError) == .truncated }
   }
 
   /// 合批的译文按行分回去：去掉空行和首尾空白后正好 count 行才算对得上
@@ -257,9 +341,10 @@ extension AppDelegate {
     return results.compactMap { $0 }
   }
 
-  /// 一段：按启用顺序试服务，第一个出了非空译文的就用；都失败抛最后一个错误，取消照样往外抛
+  /// 一段：按启用顺序试服务，第一个出了非空译文的就用；都失败抛最后一个错误，取消照样往外抛。
+  /// failed：每个服务失败时各报一次（合批那条路要知道有没有哪家截断过，第七轮体检 E18）
   private nonisolated static func translateSegment(
-    _ request: TranslateRequest, services: [TranslateService]
+    _ request: TranslateRequest, services: [TranslateService], failed: (Error) -> Void = { _ in }
   ) async throws -> (text: String, service: TranslateService) {
     var failure: Error = TranslateError(message: String(localized: "翻译失败"))
     for service in services {
@@ -274,6 +359,7 @@ extension AppDelegate {
         return (latest, service)
       } catch {
         if error is CancellationError || Task.isCancelled { throw error }
+        failed(error)
         failure = error
       }
     }
@@ -397,9 +483,13 @@ extension AppDelegate {
     joined || !visionPrepared
   }
 
-  /// 有码拷码；nil = 走 Vision（不用实况文本、机器不支持、它报错）。实况文本成功但没字就到此为止，不再跑 Vision
+  /// 有码拷码；nil = 走 Vision（不用实况文本、机器不支持、它报错、它说没有字而 Vision 已经准备好）。
+  /// 实况文本没认出字、Vision 已经准备好（visionPrepared）时再用 Vision 认一遍（第七轮体检 E7）：系统的实况文本服务坏了的
+  /// 时候对任何图都几十毫秒交回空（本机实测，Vision 照样认得出同一张图），原来就直接说「没有识别到文字」；真没字的图多花
+  /// 约 0.2 s（模型已经在了）。Vision 还没准备好时照旧算没字：没字的图不该干等一分钟现编模型
   static func fastTextForCopy(
-    codes: [String], liveText: Bool, transcript: () async throws -> String?
+    codes: [String], liveText: Bool, visionPrepared: Bool,
+    transcript: () async throws -> String?
   ) async -> CopyResult? {
     guard !Task.isCancelled else { return .cancelled }
     if !codes.isEmpty { return .codes(codes.joined(separator: "\n")) }
@@ -407,7 +497,9 @@ extension AppDelegate {
     do {
       let text = try await transcript()
       guard !Task.isCancelled else { return .cancelled }
-      return text.map { .text($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+      guard let text else { return nil }
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      return trimmed.isEmpty && visionPrepared ? nil : .text(trimmed)
     } catch {
       return error is CancellationError || Task.isCancelled ? .cancelled : nil
     }
@@ -420,7 +512,9 @@ extension AppDelegate {
     func fastRead() async -> CopyResult? {
       guard !Task.isCancelled else { return .cancelled }
       let codes = await OCR.barcodes(in: image)
-      return await Self.fastTextForCopy(codes: codes, liveText: liveText) {
+      return await Self.fastTextForCopy(
+        codes: codes, liveText: liveText, visionPrepared: OCR.isPrepared()
+      ) {
         try await LiveText.analysis(of: image)?.transcript
       }
     }
@@ -476,6 +570,27 @@ extension AppDelegate {
       isCode ? "已复制二维码" : "已复制",
       detail: "\(Island.excerpt(text))",
       symbol: isCode ? "qrcode" : nil)
+  }
+
+  /// 访达右键「翻译图中文字」（2026-12-09「访达右键下一版」E1）：同钉图上的「翻译」（translateInPanel）——认出图里的字、
+  /// 原文记进剪贴板历史，在翻译浮窗里出译文。扩展只在选中一张图时出这一项；工具栏按钮在 iCloud 里看不到选中了几张，交过来
+  /// 几张也只翻第一张（FinderLink）。还没从 iCloud 下载的不读（一读就整个下载，同拷贝图中文字）
+  func translateText(inImage url: URL) {
+    Task {
+      guard !Self.notDownloaded(url), let image = await OCR.image(at: url) else {
+        return island.show("没能读这张图", detail: "读不了，或者还没从 iCloud 下载", tone: .warning)
+      }
+      await translateInPanel(image)
+    }
+  }
+
+  /// 在 iCloud 里、还没下载到这台 Mac 上（访达右键读图前先看：一读就整个下载、主线程等着）
+  static func notDownloaded(_ url: URL) -> Bool {
+    let cloud = try? url.resourceValues(forKeys: [
+      .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
+    ])
+    return cloud?.isUbiquitousItem == true
+      && cloud?.ubiquitousItemDownloadingStatus == .notDownloaded
   }
 
   /// 访达右键「拷贝图中文字」（2026-11-17 拍板 C1）：一张张认，每张同截图识字（有二维码 / 条码拷它的内容，没有就识字、

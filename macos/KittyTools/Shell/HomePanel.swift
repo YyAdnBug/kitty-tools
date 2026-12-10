@@ -11,7 +11,7 @@
 // 高亮滑过去），↩ / 空格执行，Esc 收起，⌘, 设置，⌘Q 退出；直接打字（字母、数字、标点）就收起主界面、在启动器里搜它（第四轮体检 X12）。
 // 按键由一块当第一响应者的 NSView 收（同选状态的面板）。
 // 自己挑、自己排（2026-11-28 issue #60，拍板页 https://claude.ai/artifact/FvRu14zBBJzBvuATUdknG4 A1–A8）：每一格能藏
-// （只藏入口：快捷键、菜单、启动器照旧）、能排（设置 › 通用 › 菜单栏 里拖）、「按功能分组」能关、图标能换单色（Home.Layout）。
+// （只藏入口：快捷键、菜单、启动器照旧）、能排（设置 › 通用 › 菜单栏 里拖）、「按功能分组」能关（Home.Layout）。
 // 格子右键「从主界面隐藏」「编辑主界面…」。一行里一格快捷键都没有时这一行不留快捷键那行小字的高（产品体检 V4）。
 // 分节、排版、选中怎么移动、按键对应什么都是纯函数（enum Home），单测锁住。
 
@@ -87,10 +87,11 @@ enum Home {
   /// 主界面里不列的动作：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉，这里不再摆一格）；
   /// 「记下选中的字」（产品体检 C7）先不摆：插件那一节会多出只有一格的一行，等主界面自定义（#60）并进来再定
   /// 「转文字…」（2026-12-03）是选文件，主入口在录音卡、视频卡和访达右键；摆进来插件那一节也会多出只有一格的一行
-  /// 「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳摆一格「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
+  /// 「搜索文件」（issue #86）是启动器的一种开法，格子里已经有启动器；「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳摆一格
+  /// 「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
   static let unlisted: Set<HotKeyAction> = [
-    .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll, .menuBarTidyPanel,
-    .menuBarTidyProfile, .menuBarTidyPresent,
+    .home, .pinClipboard, .noteFromSelection, .transcribe, .fileSearch, .menuBarTidyAll,
+    .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent,
   ]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）
@@ -112,48 +113,29 @@ enum Home {
     defaults.set(ids.joined(separator: "\n"), forKey: Prefs.homeCommands)
   }
 
-  /// 图标的颜色（拍板 A5）：彩色 = 家族色的色块（默认）；单色 = 中性灰底、符号用正文色。不做「统一用强调色」：强调色只标
-  /// 现在该操作的东西（Whisker 原则 2）
-  enum IconStyle: String, CaseIterable, Identifiable {
-    // 先单色后彩色：同一页上面菜单栏图标的样式也是这个顺序（StatusItem.IconStyle）
-    case mono, color
-    var id: String { rawValue }
-    var title: LocalizedStringResource {
-      switch self {
-      case .color: "彩色"
-      case .mono: "单色"
-      }
-    }
-  }
-
-  /// 主界面怎么排（拍板 A1–A3、A5、A7）：挪过的先后、藏掉的格子、按不按功能分组、图标颜色。编号就是 Tile.id（动作的
+  /// 主界面怎么排（拍板 A1–A3、A7）：挪过的先后、藏掉的格子、按不按功能分组（图标一律是家族色的色块：A5 的单色 2026-12-08
+  /// 按用户要求去掉了）。编号就是 Tile.id（动作的
   /// rawValue）。偏好是导入、同步来的：解析时不信它（去空行、去重、限条数）；这一版不认识的编号留着、不画（新版本加的格子、
   /// 别的 Mac 上才有的），设置里拖完写回去时也接在后面留着（text(order:keeping:)）
   struct Layout: Equatable {
     var order: [String] = []
     var hidden: Set<String> = []
     var grouped = true
-    var iconStyle = IconStyle.color
 
     /// 一份偏好最多认这么多个编号（主界面全开不到 40 格；文件、同步来的再多也不读）
     static let maxIDs = 400
 
-    init(
-      order: [String] = [], hidden: Set<String> = [], grouped: Bool = true,
-      iconStyle: IconStyle = .color
-    ) {
+    init(order: [String] = [], hidden: Set<String> = [], grouped: Bool = true) {
       self.order = order
       self.hidden = hidden
       self.grouped = grouped
-      self.iconStyle = iconStyle
     }
 
     /// 偏好里存的样子：先后、藏掉的都是一行一个编号
-    init(order: String, hidden: String, grouped: Bool, iconStyle: String) {
+    init(order: String, hidden: String, grouped: Bool) {
       self.order = Self.ids(order)
       self.hidden = Set(Self.ids(hidden))
       self.grouped = grouped
-      self.iconStyle = IconStyle(rawValue: iconStyle) ?? .color
     }
 
     /// 读偏好（主界面每次呼出前、设置页）
@@ -161,8 +143,7 @@ enum Home {
       Layout(
         order: defaults.string(forKey: Prefs.homeOrder) ?? "",
         hidden: defaults.string(forKey: Prefs.homeHidden) ?? "",
-        grouped: defaults.object(forKey: Prefs.homeGrouped) as? Bool ?? true,
-        iconStyle: defaults.string(forKey: Prefs.homeIconStyle) ?? "")
+        grouped: defaults.object(forKey: Prefs.homeGrouped) as? Bool ?? true)
     }
 
     /// 一行一个的编号：去掉首尾空白和空行、重复的只留第一个、超过 maxIDs 的不要、一个编号超过 maxLength 的不要（纯函数）
@@ -476,8 +457,6 @@ enum Home {
 @Observable final class HomeModel {
   private(set) var sections: [Home.Section]
   private(set) var offCount: Int
-  /// 图标颜色（Home.Layout.iconStyle）
-  private(set) var iconStyle: Home.IconStyle
   /// 格子全被藏光了（不是功能全关着）：中间放一颗「编辑主界面…」
   private(set) var emptied: Bool
   /// 安全输入挡着只带 ⌥ 的快捷键（打开时看的那一眼）；没挡着 nil
@@ -547,11 +526,10 @@ enum Home {
     sections: [Home.Section] = [], offCount: Int = 0,
     secureInput: HotKeyCenter.SecureInputBlock? = nil, settingsIsNew: Bool = false,
     syncTrouble: Bool = false, selection: Int? = nil, hovered: Int? = nil,
-    iconStyle: Home.IconStyle = .color, emptied: Bool = false
+    emptied: Bool = false
   ) {
     self.sections = sections
     self.offCount = offCount
-    self.iconStyle = iconStyle
     self.emptied = emptied
     self.secureInput = secureInput
     self.settingsIsNew = settingsIsNew
@@ -576,7 +554,7 @@ enum Home {
   /// 那个编号现在指着别的格子；HoverTracker 只报进出，鼠标移出再移进那一格才重新有悬停底）
   func update(
     _ sections: [Home.Section], offCount: Int, secureInput: HotKeyCenter.SecureInputBlock? = nil,
-    settingsIsNew: Bool = false, iconStyle: Home.IconStyle = .color, emptied: Bool = false,
+    settingsIsNew: Bool = false, emptied: Bool = false,
     appearing: Bool
   ) {
     let changed = sections.flatMap(\.tiles).map(\.id) != tiles.map(\.id)
@@ -584,7 +562,6 @@ enum Home {
     self.offCount = offCount
     self.secureInput = secureInput
     self.settingsIsNew = settingsIsNew
-    self.iconStyle = iconStyle
     self.emptied = emptied
     if appearing {
       selection = nil
@@ -629,11 +606,13 @@ enum Home {
 struct HomeView: View {
   let model: HomeModel
   @Namespace private var selection
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     VStack(spacing: 0) {
       if let detail = model.detail {
         HomeDetailView(model: model, kind: detail)
+          .transition(.opacity)
       } else {
         grid
         if model.sections.isEmpty && model.emptied { emptied }
@@ -642,6 +621,8 @@ struct HomeView: View {
         bar
       }
     }
+    // 格子 ↔ 端口 / IP 那一页：交叉淡变（2026-12-09 设置焕新 5b A3）
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: model.detail)
     .background { HomeKeys(model: model) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("主界面")
@@ -805,10 +786,8 @@ private struct HomeTile: View {
       model.activate(index)
     } label: {
       VStack(spacing: 0) {
-        KindTile(
-          symbol: tile.symbol, color: tile.color, size: 30, mono: model.iconStyle == .mono
-        )
-        .padding(.top, 9)
+        KindTile(symbol: tile.symbol, color: tile.color, size: 30)
+          .padding(.top, 9)
         // 新功能：名字前面一个小圆点（iOS 主屏新装 App 的那种，拍板 A1）
         // 英文的名字长：一行放不下时整块面板的格子高一行（Home.tileHeight），名字折成两行、居中；这时每格的名字都占两行高、
         // 顶对齐，一行的和两行的格子里快捷键在同一高度（第五轮体检 U3②：原来两行的那格快捷键往下掉一行）。
@@ -868,7 +847,7 @@ private struct HomeTile: View {
     .background {
       // 浮层不激活本 App，SwiftUI 的 onHover 不可靠（同启动器的行、选状态的卡片）
       HoverTracker { inside in
-        withAnimation(.easeOut(duration: 0.10)) {
+        withAnimation(Style.Curve.hover) {
           if inside { model.hovered = index } else if model.hovered == index { model.hovered = nil }
         }
       }
@@ -885,7 +864,7 @@ private struct PressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .scaleEffect(configuration.isPressed ? 0.97 : 1)
-      .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+      .animation(Style.Curve.hover, value: configuration.isPressed)
   }
 }
 

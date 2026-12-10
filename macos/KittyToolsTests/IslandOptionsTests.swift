@@ -10,6 +10,160 @@ import Testing
 @testable import KittyTools
 
 @MainActor struct IslandOptionsTests {
+  /// 双指往上推（手感 G2）：推到一半前 1:1、之后减半，最多 1；推过一半、或者推得够快松手就收（轻轻一碰不算）；
+  /// 往上走了 6 点以上、明显比横着多才开始跟；手速按最近 80 ms 算，停住再松手是 0
+  @Test func pullFollowsFingers() {
+    #expect(Island.pulled(0, travel: 40) == 0)
+    #expect(Island.pulled(-5, travel: 40) == 0)
+    #expect(Island.pulled(10, travel: 40) == 0.25)
+    #expect(Island.pulled(20, travel: 40) == 0.5)
+    #expect(Island.pulled(40, travel: 40) == 0.75)
+    #expect(Island.pulled(500, travel: 40) == 1)
+    #expect(Island.pullCommits(0.5, speed: 0))
+    #expect(!Island.pullCommits(0.4, speed: 0))
+    #expect(Island.pullCommits(0.2, speed: 700))
+    #expect(!Island.pullCommits(0.05, speed: 2000))
+    #expect(Island.startsPull(slide: 0, swipe: 6))
+    #expect(!Island.startsPull(slide: 0, swipe: 5))
+    #expect(!Island.startsPull(slide: 5, swipe: 6))
+    #expect(!Island.startsPull(slide: 0, swipe: -10))
+    let moving: [(time: CFTimeInterval, distance: CGFloat)] = [(1.0, 10), (1.04, 30)]
+    #expect(abs(Island.pullSpeed(of: moving, at: 1.04) - 500) < 0.01)
+    #expect(Island.pullSpeed(of: moving + [(1.14, 30)], at: 1.14) == 0)
+  }
+
+  /// 推着时形体往缩进刘海的样子靠：0 不变，1 就是收起的样子（左右居中、顶边不动、两侧的弧 0、底角 8）
+  @Test func pulledShapeHeadsIntoTheNotch() {
+    let open = IslandGeometry(
+      frame: CGRect(x: 100, y: 0, width: 420, height: 150), ear: 24, bottom: 44, floor: .zero,
+      contentTop: 37.5, capsule: false)
+    let tucked = IslandGeometry.tucked(notchWidth: 212, notchHeight: 37.5)
+    #expect(open.pulled(0, toward: tucked, canvas: 620) == open)
+    let gone = open.pulled(1, toward: tucked, canvas: 620)
+    #expect(gone.frame.size == tucked && gone.frame.midX == 310 && gone.frame.minY == 0)
+    #expect(gone.ear == 0 && gone.bottom == 8)
+    #expect(open.pulled(0.5, toward: tucked, canvas: 620).frame.height == (150 + tucked.height) / 2)
+  }
+
+  /// 只在刘海屏、岛开着时跟；推着时跟着变、过门槛那一下记下（触感），松手没推够回到 0（弹回）；推够了收起，
+  /// 挂着的提醒算处理了；下一条出来前清掉推了几成
+  @Test func pullOnlyWhenOpenOnNotch() {
+    let notch = Island.Geometry.notch(width: 212, height: 37.5)
+    let toast = Island.Content(title: "已复制截图", tone: .success, symbol: "circle", leading: .tone)
+    #expect(!Island(showing: nil, geometry: notch).beginPull())
+    #expect(!Island(showing: toast, geometry: .capsule(menuBar: 24)).beginPull())
+    let island = Island(showing: toast, geometry: notch)
+    island.shapeFrame = CGRect(x: 0, y: 0, width: 360, height: 76)
+    #expect(island.beginPull() && island.isPulling)
+    island.pull(to: 10)
+    #expect(island.pull > 0 && island.pull < Island.pullCommit && !island.pullArmed)
+    island.pull(to: 40)
+    #expect(island.pull >= Island.pullCommit && island.pullArmed)
+    island.pull(to: 10)
+    #expect(!island.pullArmed)
+    island.releasePull(speed: 0)
+    #expect(!island.isPulling && island.pull == 0 && island.isOpen)
+
+    var closed = false
+    island.pin(
+      "站起来活动一下", detail: nil, symbol: "alarm.fill", actions: [],
+      owner: ReminderCenter.pinOwner
+    ) { closed = true }
+    #expect(island.beginPull())
+    island.pull(to: 200)
+    island.releasePull(speed: 0)
+    #expect(closed && !island.isPulling)
+    island.show("已复制截图", tone: .success)
+    #expect(island.pull == 0)
+
+    // 挂着一条提醒、上面盖着别的提示时推够松手：dismiss 换回挂着的那条（岛还开着），推了几成清回 0，它不是缩着的；
+    // 真收的那次推了几成留着（内容带着它退场），下一次打开前才清
+    island.pin(
+      "站起来活动一下", detail: nil, symbol: "alarm.fill", actions: [],
+      owner: ReminderCenter.pinOwner
+    ) {}
+    island.show("又一条", tone: .success)
+    island.shapeFrame = CGRect(x: 0, y: 0, width: 360, height: 76)
+    #expect(island.beginPull())
+    island.pull(to: 200)
+    island.releasePull(speed: 0)
+    #expect(island.isOpen && island.content?.isPinned == true && island.pull == 0)
+    #expect(island.beginPull())
+    island.pull(to: 200)
+    island.releasePull(speed: 0)
+    #expect(island.content == nil && island.pull > 0)
+    // 推上去收了以后点刘海打开那一张：从没推过开始，不是缩着、看不见的
+    island.openBoard()
+    #expect(island.isBoardOpen && island.pull == 0)
+    // 推着的时候不要渐进模糊（形体每一帧都在变），松手弹回来再要
+    island.isExpanded = true
+    #expect(island.wantsBackdrop)
+    #expect(island.beginPull())
+    #expect(!island.wantsBackdrop)
+    island.releasePull(speed: 0)
+    #expect(island.wantsBackdrop)
+  }
+
+  /// 往下推着开（2026-12-10）：形体从开之前的样子（rest）长开——1 就是它（一点不跳）、0 是开好的样子，中间各样一起线性插
+  @Test func pulledShapeGrowsFromRest() {
+    let open = IslandGeometry(
+      frame: CGRect(x: 100, y: 0, width: 420, height: 300), ear: 24, bottom: 44, floor: .zero,
+      contentTop: 37.5, capsule: false)
+    var rest = open
+    rest.frame = CGRect(x: 194, y: 0, width: 232, height: 42.5)
+    rest.ear = 10
+    rest.bottom = 13
+    #expect(open.pulled(0, toward: rest) == open)
+    #expect(open.pulled(1, toward: rest) == rest)
+    let half = open.pulled(0.5, toward: rest)
+    #expect(half.frame.midX == 310 && half.frame.height == (300 + 42.5) / 2)
+    #expect(half.ear == 17 && half.bottom == 28.5)
+  }
+
+  /// 往下推着开：刘海屏上没开着东西才跟（开着那一张 / 卡片时照旧是轮到下一个）；当场开出来、还是开之前的样子，跟着手指
+  /// 往开好走（1:1 到一半），推过一半给触感；松手没推够收回去，推够了带一点弹地落到开着的样子。点刘海开同样是落到开着的
+  /// 样子（不先缩一下），下一次打开前清掉「从哪长出来」
+  @Test func openPullFollowsFingersDown() {
+    let notch = Island.Geometry.notch(width: 212, height: 37.5)
+    #expect(!Island(showing: nil, geometry: .capsule(menuBar: 24)).beginOpen())
+    let toast = Island.Content(title: "已复制截图", tone: .success, symbol: "circle", leading: .tone)
+    #expect(!Island(showing: toast, geometry: notch).beginOpen())
+
+    let island = Island(showing: nil, geometry: notch)
+    let peek = IslandGeometry(
+      frame: CGRect(x: 186, y: 0, width: 228, height: 42.5), ear: 10, bottom: 13,
+      floor: CGSize(width: 196, height: 31.5), contentTop: 37.5, capsule: false)
+    island.shapeTarget = peek
+    island.openHeight = 242.5
+    #expect(island.beginOpen())
+    #expect(island.isBoardOpen && island.isPulling && island.pull == 1 && island.pullRest == peek)
+    // 开着那一张时往下推不再是跟手开（swipeDown 轮到下一个）
+    #expect(!island.beginOpen())
+    island.pull(to: 50)
+    #expect(island.pull == 0.75 && !island.pullArmed)
+    island.pull(to: 120)
+    #expect(island.pull < 1 - Island.pullCommit && island.pullArmed)
+    island.pull(to: 20)
+    island.releasePull(speed: 0)
+    #expect(!island.isBoardOpen && island.content == nil && !island.isPulling)
+
+    #expect(island.beginOpen())
+    island.pull(to: 150)
+    island.releasePull(speed: 0)
+    #expect(island.isBoardOpen && island.pull == 0 && island.isPullSettling && !island.isPulling)
+    // 往上推收起时朝缩进刘海的样子缩，不是朝开之前的样子
+    island.shapeFrame = CGRect(x: 0, y: 0, width: 420, height: 242.5)
+    #expect(island.beginPull() && island.pullRest == nil)
+    island.pull(to: 200)
+    island.releasePull(speed: 0)
+    #expect(!island.isBoardOpen)
+
+    // 点刘海开（openTop）：直接是落到开着的样子，不跟手
+    island.openTop()
+    #expect(island.isBoardOpen && island.isPullSettling && !island.isPulling && island.pull == 0)
+    #expect(island.pullRest == nil)
+  }
+
   @Test func dwellLengthScales() {
     #expect(Island.DwellLength.standard.scale == 1)
     #expect(Island.DwellLength.short.scale < 1 && Island.DwellLength.long.scale > 1)

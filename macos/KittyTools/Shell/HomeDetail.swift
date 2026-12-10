@@ -256,6 +256,7 @@ extension HomeModel {
 struct HomeDetailView: View {
   let model: HomeModel
   let kind: HomeDetail.Kind
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     VStack(spacing: 0) {
@@ -264,7 +265,11 @@ struct HomeDetailView: View {
         .padding(.horizontal, Home.inset)
         .padding(.top, Home.top)
         .padding(.bottom, Home.bottom)
+        .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: hasRows)
       bar
+        .animation(
+          Style.Motion.snap.animation(reduced: reduceMotion) ?? Style.Curve.fadeIn,
+          value: model.detailNotice != nil)
     }
   }
 
@@ -313,6 +318,18 @@ struct HomeDetailView: View {
               }
             }
           }
+          // 选中的高亮是整列底下一块，滑过去（同别处的列表；2026-12-09 设置焕新 5b C1，原来每行自己画、一下子跳）
+          .background(alignment: .top) {
+            if let index = model.detailSelection {
+              RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
+                .fill(Style.selectedFill)
+                .frame(height: HomeDetail.rowHeight(kind))
+                .offset(y: CGFloat(index) * HomeDetail.rowHeight(kind))
+                .transition(.opacity)
+            }
+          }
+          .animation(
+            Style.Motion.snap.animation(reduced: reduceMotion), value: model.detailSelection)
         }
         .scrollDisabled(model.detailRowCount <= HomeDetail.maxRows)
         .onChange(of: model.detailSelection) { _, index in
@@ -327,6 +344,9 @@ struct HomeDetailView: View {
       .frame(height: height)
     }
   }
+
+  /// 「正在读取…」↔ 行：只在空 ↔ 有之间交叉淡变（第一次读到；之后每 2 秒刷新照旧瞬时，5b C2）
+  private var hasRows: Bool { model.detailRowCount > 0 }
 
   static let loadingText: LocalizedStringResource = "正在读取…"
 
@@ -345,6 +365,8 @@ struct HomeDetailView: View {
           Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         }
         .foregroundStyle(.secondary)
+        // 同剪贴板、启动器底栏的就地提示（5b C3）
+        .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
       }
       Spacer(minLength: 8)
       if let index = model.detailSelection {
@@ -429,12 +451,6 @@ private struct PortRow: View {
     }
     .padding(.horizontal, 6)
     .frame(height: HomeDetail.portRowHeight)
-    .background {
-      if selected {
-        RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-          .fill(Style.selectedFill)
-      }
-    }
     .contentShape(.rect)
     .onTapGesture { model.detailSelection = index }
     .accessibilityElement(children: .contain)
@@ -459,9 +475,13 @@ private struct PortRow: View {
       .padding(.horizontal, armed ? 8 : 0)
       .padding(.vertical, 3)
       .background {
-        if armed { Capsule().fill(Style.danger) }
+        if armed {
+          Capsule().fill(Style.danger).transition(.scale(scale: 0.8).combined(with: .opacity))
+        }
       }
       .contentShape(.rect)
+      // 上了膛：红色胶囊弹出来，不一下子出现（5b C4）
+      .animation(Style.Motion.pop.animation(), value: armed)
     }
     .buttonStyle(.plain)
     .accessibilityLabel(
@@ -509,12 +529,6 @@ private struct AddressRow: View {
     }
     .padding(.horizontal, 6)
     .frame(height: HomeDetail.addressRowHeight)
-    .background {
-      if selected {
-        RoundedRectangle(cornerRadius: Style.Radius.card, style: .continuous)
-          .fill(Style.selectedFill)
-      }
-    }
     .contentShape(.rect)
     .onTapGesture {
       model.detailSelection = index

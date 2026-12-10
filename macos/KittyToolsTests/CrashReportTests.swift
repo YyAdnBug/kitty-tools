@@ -159,5 +159,9 @@ struct CrashReportTests {
     let plain = try items(AboutTab.feedbackURL(version: "0.10.5", environment: "ENV"))
     #expect(plain["title"] == "[macOS 0.10.5] ")
     #expect(plain["body"]?.hasPrefix("ENV\n\n") == true)
+    // 第七轮体检 U5：「拷贝崩溃信息」是同样的标题和正文，帧一帧不砍
+    let copied = AboutTab.crashText(environment: "ENV", crash: long)
+    #expect(copied.hasPrefix("[macOS \(AboutTab.version)] EXC_BREAKPOINT (SIGTRAP)\n\nENV\n\n"))
+    #expect(copied.contains("9  Kitty Tools"))
   }
 }

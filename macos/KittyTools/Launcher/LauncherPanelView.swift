@@ -52,6 +52,9 @@ struct LauncherPanelView: View {
   /// 看脚本全文那一页的高度（不含搜索栏和底栏）
   static let reviewHeight: CGFloat = 320
 
+  /// 现在是哪一页：结果列表、脚本确认页、脚本输出页
+  private var pagePhase: Int { model.review != nil ? 1 : model.output != nil ? 2 : 0 }
+
   var body: some View {
     VStack(spacing: 0) {
       searchBar.frame(height: Self.searchHeight)
@@ -62,6 +65,7 @@ struct LauncherPanelView: View {
           .foregroundStyle(Color(nsColor: .systemRed))
           .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
           .padding(.horizontal, 16)
+          .transition(.opacity)
       }
       if let review = model.review {
         ScriptPageView(
@@ -101,6 +105,13 @@ struct LauncherPanelView: View {
       Spacer(minLength: 0)
       if !bare { bar }
     }
+    // 结果列表 ↔ 脚本的确认页 / 输出页：交叉淡变（2026-12-09 设置焕新 5b A2）；输出一行行冒出来时这个值不变，照旧瞬时
+    .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: pagePhase)
+    // 「打不开 X」那一行出现时展开；每次搜索清掉它时照旧瞬时（打字是热路径，5b C7）
+    .animation(
+      model.error == nil ? nil : Style.Motion.settle.animation(reduced: reduceMotion),
+      value: model.error
+    )
     .overlay(alignment: .bottomTrailing) { actionMenu }
     .onChange(of: Self.height(for: model, rows: rows, update: hasUpdate), initial: true) {
       _, height in
@@ -586,6 +597,8 @@ private struct ScriptPageView: View {
   @State private var position = ScrollPosition(edge: .top)
   @State private var geometry: ScrollGeometry?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// 面板收起、被挡住时计时不走（脚本照样跑；2026-12-09 设置焕新 5b E6）
+  @State private var visible = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -593,10 +606,11 @@ private struct ScriptPageView: View {
         Text(title).font(.system(size: 14, weight: .medium)).lineLimit(1)
         Group {
           if let since {
-            // 一秒换一次的普通文字（不做数字滚动的过渡，开销很小）
-            TimelineView(.periodic(from: since, by: 1)) { context in
+            // 一秒换一次的普通文字（不做数字滚动的过渡，开销很小）；面板收起、被挡住时停
+            TimelineView(.animation(minimumInterval: 1, paused: !visible)) { context in
               Text(subtitle + " " + Self.elapsed(context.date.timeIntervalSince(since)))
             }
+            .background(WindowVisibility(visible: $visible))
           } else {
             Text(subtitle)
           }
@@ -665,7 +679,7 @@ private struct ScriptPageView: View {
     let delta = (abs(step) == 1 ? 48 : page) * (step < 0 ? -1 : 1)
     let bottom = max(geometry.contentSize.height - geometry.containerSize.height, 0)
     let target = min(max(geometry.contentOffset.y + delta, 0), bottom)
-    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { position.scrollTo(y: target) }
+    withAnimation(reduceMotion ? nil : Style.Curve.scroll) { position.scrollTo(y: target) }
   }
 }
 
@@ -736,10 +750,12 @@ private struct LauncherRow: View {
           .font(.system(size: 11, weight: .semibold))
           .foregroundStyle(.tertiary)
         // 大字按千分位分组、单位换算带单位（体检 D11）；粘贴的是不分组的 payload
+        // 换字只淡入淡出、不用 numericText / interpolate：那两种每变一次都逐帧重画变形、带模糊的字，画出来的字形位图
+        // 留在系统的字形缓存里不还，用得越多常驻内存越高（2026-12-09 泄漏探针，mac-whisker §8）
         Text(item.title)
           .font(.system(size: 28, weight: .semibold, design: .rounded))
           .monospacedDigit()
-          .contentTransition(.numericText())
+          .contentTransition(.opacity)
           .lineLimit(1)
           .minimumScaleFactor(0.5)
           .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: item.title)
@@ -778,7 +794,7 @@ private struct LauncherRow: View {
       in: .rect(cornerRadius: Style.Radius.card, style: .continuous)
     )
     .background {
-      HoverTracker { inside in withAnimation(.easeOut(duration: 0.10)) { hovered = inside } }
+      HoverTracker { inside in withAnimation(Style.Curve.hover) { hovered = inside } }
     }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -840,7 +856,7 @@ private struct LauncherRow: View {
     }
     .animation(
       reduceMotion
-        ? .easeOut(duration: 0.12) : .easeOut(duration: 0.12).delay(Double(max(number, 0)) * 0.015),
+        ? Style.Curve.fadeIn : Style.Curve.fadeIn.delay(Double(max(number, 0)) * 0.015),
       value: showsShortcut)
   }
 }
@@ -857,6 +873,11 @@ extension LauncherItem {
     Feature(rawValue: String(target.dropFirst(LauncherModel.pluginPrefix.count)))?.page
   }
 
+  /// 设置项那一行在哪一页（色块、符号取它的，同设置窗侧栏的搜索结果；可发现性 S3）
+  fileprivate var settingPage: SettingsPage? {
+    SettingsItem(rawValue: String(target.dropFirst(LauncherModel.settingPrefix.count)))?.page
+  }
+
   /// 行里种类色块的符号：内置动作用它自己的
   fileprivate var tileSymbol: String {
     switch kind {
@@ -864,6 +885,8 @@ extension LauncherItem {
     case .prompt where target.hasPrefix("reminder-"): SettingsPage.reminders.symbol
     case .prompt where target.hasPrefix(LauncherModel.pluginPrefix):
       pluginPage?.symbol ?? "puzzlepiece.extension.fill"
+    case .prompt where target.hasPrefix(LauncherModel.settingPrefix):
+      settingPage?.symbol ?? "gearshape.fill"
     case .prompt where target.hasPrefix(LauncherModel.awakePrefix): SettingsPage.keepAwake.symbol
     case .calculation: "equal"
     case .path where contentType?.conforms(to: .volume) == true: "externaldrive.fill"
@@ -912,6 +935,8 @@ extension LauncherItem {
     case .prompt where target.hasPrefix("reminder-"): Style.Family.reminders
     case .prompt where target.hasPrefix(LauncherModel.pluginPrefix):
       pluginPage?.color ?? Style.Family.general
+    case .prompt where target.hasPrefix(LauncherModel.settingPrefix):
+      settingPage?.color ?? Style.Family.general
     case .prompt where target.hasPrefix(LauncherModel.awakePrefix): Style.Family.keepAwake
     case .system, .process, .ip, .script, .scriptResult: Style.Family.command
     case .prompt where target.hasPrefix("system-"): Style.Family.command
@@ -953,7 +978,9 @@ extension LauncherItem {
       String(localized: "launcher.kind.translate", defaultValue: "翻译", comment: "启动器行右侧的类型")
     case .prompt where target == "translate-fy":
       String(localized: "launcher.kind.translate", defaultValue: "翻译", comment: "启动器行右侧的类型")
-    case .url where isSettingsPane, .prompt where target == FileSearch.spotlightTarget:
+    // Kitty 自己的设置项（可发现性 S3）和系统设置的页同一个词
+    case .url where isSettingsPane, .prompt where target == FileSearch.spotlightTarget,
+      .prompt where target.hasPrefix(LauncherModel.settingPrefix):
       String(localized: "launcher.kind.settings", defaultValue: "设置", comment: "启动器行右侧的类型")
     case .url: String(localized: "launcher.kind.url", defaultValue: "网址", comment: "启动器行右侧的类型")
     case .prompt where LauncherModel.accessTargets.contains(target):

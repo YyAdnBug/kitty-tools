@@ -55,7 +55,7 @@ struct JigglingIcon: NSViewRepresentable {
         animation.toValue = NSValue(
           caTransform3D: CATransform3DMakeAffineTransform(
             LaunchpadJiggle.transform(degrees: 1.5, size: side, anchor: layer.anchorPoint)))
-        animation.duration = 0.13
+        animation.duration = Style.Beat.jiggle
         animation.autoreverses = true
         animation.repeatCount = .infinity
         animation.timeOffset = phase * 0.26
@@ -109,11 +109,11 @@ struct Jiggle: ViewModifier {
           // 下一轮再开始：和进抖动同一轮的布局变化别被这条一直重复的动画带上
           DispatchQueue.main.async {
             withAnimation(
-              .easeInOut(duration: 0.13).repeatForever(autoreverses: true).delay(phase * 0.13)
+              Style.Curve.jiggle.repeatForever(autoreverses: true).delay(phase * 0.13)
             ) { tilted = true }
           }
         } else {
-          withAnimation(.easeOut(duration: 0.1)) { tilted = false }
+          withAnimation(Style.Curve.hover) { tilted = false }
         }
       }
   }

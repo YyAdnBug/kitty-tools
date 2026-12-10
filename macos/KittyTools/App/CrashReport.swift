@@ -1,6 +1,7 @@
 // 闪退之后（2026-11-27 产品体检 P2）：启动后看 ~/Library/Logs/DiagnosticReports 里本 App 的新崩溃报告（.ips），有就由 AppDelegate
 // 在岛上问一次「上次意外退出了」+「反馈」——点了打开「反馈问题」那个新建问题的页面，预填异常类型和崩溃线程的前几帧
-// （AboutTab.feedbackURL），同时在访达里选中那份报告，附不附用户自己定。**不自动上传、不读别的 App 的报告**：只看名字是
+// （AboutTab.feedbackURL），同时在访达里选中那份报告，附不附用户自己定；更新走 GitCode 的按钮换成「拷贝崩溃信息」（同一段写进
+// 剪贴板，AboutTab.crashText），岛上挂着带按钮的提示时等它走了再问（第七轮体检 U5）。**不自动上传、不读别的 App 的报告**：只看名字是
 // 「<本进程名>-….ips」的，再核报告头里的 bundle id（Release 和 Dev 进程名、bundle id 都不同，各认各的）、是不是崩溃（bug_type 309），
 // 剪贴板后台识字的子进程（同一个可执行文件、父进程是本 App）闪退的不算「意外退出」。
 // 「新」= 比上次看的时刻（Prefs.crashReportsCheckedAt，这台电脑自己的）晚；第一次只记时间不问。报告的头一行是一段 JSON（头），

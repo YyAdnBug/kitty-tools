@@ -15,9 +15,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalAppearance = "general.appearance"
   case generalAccent = "general.accent"
   case generalSqueeze = "general.squeeze"
+  case generalHaptics = "general.haptics"
   case generalMenuBarIcon = "general.menuBarIcon"
-  case generalIconStyle = "general.iconStyle"
-  case generalHomeIcons = "general.homeIcons"
   case generalHomeGrouped = "general.homeGrouped"
   case generalHomeTiles = "general.homeTiles"
   case generalDockIcon = "general.dockIcon"
@@ -25,6 +24,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case generalNoticeLength = "general.noticeLength"
   case generalHidesInFullScreen = "general.hidesInFullScreen"
   case generalHidesFromCapture = "general.hidesFromCapture"
+  case generalExternalNotices = "general.externalNotices"
+  case generalExternalSound = "general.externalSound"
+  case generalExternalFormat = "general.externalFormat"
   case generalAccessibility = "general.accessibility"
   case generalScreenRecording = "general.screenRecording"
   case generalMicrophone = "general.microphone"
@@ -62,6 +64,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case launcherKeys = "launcher.keys"
   case launcherAppAliases = "launcher.appAliases"
   case launcherFileSearch = "launcher.fileSearch"
+  case launcherFileSearchKey = "launcher.fileSearchKey"
   case launcherBrowsers = "launcher.browsers"
   case launcherWebSearch = "launcher.webSearch"
   case launcherScripts = "launcher.scripts"
@@ -159,10 +162,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case remindersList = "reminders.list"
   case remindersSnooze = "reminders.snooze"
   case remindersFocus = "reminders.focus"
+  case remindersCalls = "reminders.calls"
   // 状态屏
   case statusList = "statusScreen.list"
   case statusEntersFirst = "statusScreen.entersFirst"
   case statusAnimations = "statusScreen.animations"
+  case statusEmojiDownloads = "statusScreen.emojiDownloads"
   case statusExit = "statusScreen.exit"
   case statusExitHint = "statusScreen.exitHint"
   // 启动台
@@ -181,19 +186,21 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case dockPreviewClickHide = "dockPreview.clickHide"
   case dockPreviewClickStyle = "dockPreview.clickStyle"
   case dockPreviewClickMultiple = "dockPreview.clickMultiple"
-  // 访达右键：一组登记一项（每一项的开关是 FinderMenuItem 排出来的）
+  // 访达右键：「右键菜单」一组登记一项（每一项那一行是 FinderMenuItem 排出来的）
   case finderMenu = "finderMenu.menu"
-  case finderNewFile = "finderMenu.newFile"
-  case finderCopy = "finderMenu.copy"
-  case finderOrganize = "finderMenu.organize"
-  case finderArchive = "finderMenu.archive"
-  case finderHidden = "finderMenu.hidden"
+  case finderItems = "finderMenu.items"
+  case finderIcons = "finderMenu.icons"
+  case finderCompressSkip = "finderMenu.compressSkip"
   case finderFolders = "finderMenu.folders"
   case finderOpenWith = "finderMenu.openWith"
+  case finderNewFile = "finderMenu.newFile"
+  case finderKeys = "finderMenu.keys"
+  case finderTrashAfterExtract = "finderMenu.trashAfterExtract"
   // 保持唤醒
   case keepAwakeNow = "keepAwake.now"
   case keepAwakeDisplay = "keepAwake.display"
   case keepAwakeSchedule = "keepAwake.schedule"
+  case keepAwakeApps = "keepAwake.apps"
   case transcribeLanguage = "transcribe.language"
   case transcribeOpen = "transcribe.open"
   case transcribeGlossary = "transcribe.glossary"
@@ -253,6 +260,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandHidesWhenActive = "island.hidesWhenActive"
   case islandNextEvent = "island.nextEvent"
   case islandEventChime = "island.eventChime"
+  case islandNextEventLead = "island.nextEventLead"
+  case islandEventAlert = "island.eventAlert"
   case islandHourlyChime = "island.hourlyChime"
   case islandCalendar = "island.calendar"
   case islandCalendarDots = "island.calendarDots"
@@ -269,6 +278,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case islandFocusQuiet = "island.focusQuiet"
   case islandActions = "island.actions"
   case islandShowsHistory = "island.showsHistory"
+  case islandDisplay = "island.display"
   case islandNotchClicks = "island.notchClicks"
   case islandHoverExpands = "island.hoverExpands"
   case islandHoverDelay = "island.hoverDelay"
@@ -356,21 +366,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .general, "呼出面板时挤压弹开",
         LocalizedStringResource("search.general.squeeze", defaultValue: "挤压,弹开,动画,动效"),
         keys: [Prefs.panelSqueezeEntrance], place: .advanced)
+    case .generalHaptics:
+      Self.row(
+        .general, "触控板触感",
+        LocalizedStringResource("search.general.haptics", defaultValue: "触感,震动,吸附,对齐"),
+        keys: [Prefs.haptics], place: .advanced)
     case .generalMenuBarIcon:
       Self.row(
         .general, "在菜单栏显示图标",
-        LocalizedStringResource("search.general.menuBarIcon", defaultValue: "菜单栏,状态栏,隐藏图标"),
+        LocalizedStringResource(
+          "search.general.menuBarIcon", defaultValue: "菜单栏,状态栏,隐藏图标,菜单栏图标,藏起图标"),
         keys: [Prefs.statusItemVisible], place: .subpage(.generalMenuBar))
-    case .generalIconStyle:
-      Self.row(
-        .general, "图标样式",
-        LocalizedStringResource("search.general.iconStyle", defaultValue: "彩色,单色"),
-        keys: [Prefs.statusItemStyle], place: .subpage(.generalMenuBar))
-    case .generalHomeIcons:
-      Self.row(
-        .general, "主界面的图标",
-        LocalizedStringResource("search.general.homeIcons", defaultValue: "主界面,彩色,单色,颜色"),
-        keys: [Prefs.homeIconStyle], place: .subpage(.generalMenuBar))
     case .generalHomeGrouped:
       Self.row(
         .general, "按功能分组",
@@ -380,7 +386,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .general, "主界面里的格子",
         LocalizedStringResource("search.general.homeTiles", defaultValue: "主界面,隐藏,排序,顺序,左键"),
-        keys: [Prefs.homeOrder, Prefs.homeHidden, Prefs.homeCommands],
+        // 放进来的启动器命令（Prefs.homeCommands）是用户攒的，恢复默认只管顺序和隐藏、不拿掉它们（第七轮体检 U2）
+        keys: [Prefs.homeOrder, Prefs.homeHidden],
         place: .subpage(.generalMenuBar))
     case .generalDockIcon:
       Self.row(
@@ -407,6 +414,26 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .general, "截图、录屏时藏起来",
         LocalizedStringResource("search.general.hidesFromCapture", defaultValue: "截图,录屏,提示,刘海岛"),
         keys: [Prefs.islandHidesFromCapture])
+    // 其他 App 发来的提示（issue #78）：开关和名单是这台 Mac 自己的、不注册默认值，所以不登记键
+    case .generalExternalNotices:
+      Self.row(
+        .general, "接收其他 App 发来的提示",
+        LocalizedStringResource(
+          "search.general.externalNotices",
+          defaultValue: "刘海岛,通知,推送,外部,脚本,AI,钩子,hooks,网址,kittytools"),
+        place: .subpage(.generalExternal))
+    case .generalExternalSound:
+      Self.row(
+        .general, "提示音",
+        LocalizedStringResource(
+          "search.general.externalSound", defaultValue: "声音,铃声,sound,外部推送"),
+        place: .subpage(.generalExternal))
+    case .generalExternalFormat:
+      Self.row(
+        .general, "怎么发",
+        LocalizedStringResource(
+          "search.general.externalFormat", defaultValue: "网址,格式,例子,notify,url scheme,open"),
+        place: .subpage(.generalExternal))
     case .generalAccessibility:
       Self.row(
         .general, "辅助功能",
@@ -476,17 +503,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .clipboard, "选中时原地展开预览",
         LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
-        keys: [Prefs.clipboardShowPreview], place: .advanced)
+        keys: [Prefs.clipboardShowPreview])
     case .clipboardImageRows:
       Self.row(
         .clipboard, "列表里直接显示图片",
         LocalizedStringResource("search.clipboard.imageRows", defaultValue: "图片,缩略图,预览,大图"),
-        keys: [Prefs.clipboardImageRows], place: .advanced)
+        keys: [Prefs.clipboardImageRows])
     case .clipboardLinkPreview:
       Self.row(
         .clipboard, "链接显示网页标题和图片",
         LocalizedStringResource("search.clipboard.linkPreview", defaultValue: "链接,网页,标题"),
-        keys: [Prefs.clipboardLinkPreview], place: .advanced)
+        keys: [Prefs.clipboardLinkPreview])
     case .clipboardPasteOnClick:
       Self.row(
         .clipboard, "单击条目直接粘贴",
@@ -497,7 +524,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .clipboard, "面板位置",
         LocalizedStringResource(
           "search.clipboard.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.clipboardPanelPosition], place: .advanced)
+        keys: [Prefs.clipboardPanelPosition])
     case .clipboardPanelSize:
       Self.row(
         .clipboard, "面板大小",
@@ -521,12 +548,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .clipboardAutoClear:
       Self.row(
         .clipboard, "自动清空普通历史",
-        LocalizedStringResource("search.clipboard.autoClear", defaultValue: "清空,退出,锁屏"),
+        LocalizedStringResource(
+          "search.clipboard.autoClear", defaultValue: "清空,退出,锁屏,定时清空,自动删除,清空历史"),
         keys: [Prefs.clipboardClearOnQuit, Prefs.clipboardClearOnLock])
     case .clipboardClearNow:
       Self.row(
         .clipboard, "立即清空普通历史…",
-        LocalizedStringResource("search.clipboard.clearNow", defaultValue: "清空"))
+        LocalizedStringResource("search.clipboard.clearNow", defaultValue: "清空,清空历史,一键清空,全部删除"))
     case .clipboardExcludedApps:
       Self.row(
         .clipboard, "不记录这些 App 里的复制",
@@ -551,7 +579,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launcher, "面板位置",
         LocalizedStringResource("search.launcher.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.launcherPanelPosition], place: .advanced)
+        keys: [Prefs.launcherPanelPosition])
     case .launcherPanelSize:
       Self.row(
         .launcher, "面板大小",
@@ -569,7 +597,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launcher, "桌面、文稿、下载、iCloud 云盘",
         LocalizedStringResource(
-          "search.launcher.fileSearch", defaultValue: "文件,文件搜索,open,find,文件夹授权"))
+          "search.launcher.fileSearch", defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权"))
+    case .launcherFileSearchKey:
+      Self.row(
+        .launcher, "搜索文件",
+        LocalizedStringResource(
+          "search.launcher.fileSearchKey", defaultValue: "默认搜文件,直接搜文件,空格,快捷键,文件模式"))
     case .launcherBrowsers:
       Self.row(
         .launcher, "浏览器书签与历史",
@@ -584,7 +617,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .launcherScripts:
       Self.row(
         .launcher, "脚本命令",
-        LocalizedStringResource("search.launcher.scripts", defaultValue: "脚本,AI,新建脚本"))
+        LocalizedStringResource(
+          "search.launcher.scripts", defaultValue: "脚本,AI,新建脚本,工作流,workflow,自动化"))
     case .launcherScriptsEnabled:
       Self.row(
         .launcher, "启用脚本命令",
@@ -690,16 +724,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.translate.copyTwice", defaultValue: "连按两下,⌘C,两次复制"),
         keys: [Prefs.translateCopyToTranslate, Prefs.translateCopyTwice])
     case .translateAutoCopy: Self.row(.translate, "自动复制译文", keys: [Prefs.translateAutoCopy])
+    // 这两行 12-08 从「高级…」挪回外面「行为」一组（可发现性 L1：#74 问过的不放高级），盖回那一行改成两项的选单
     case .translateOverlay:
       Self.row(
-        .translate, "截图翻译时把译文直接盖回截图上",
-        LocalizedStringResource("search.translate.overlay", defaultValue: "截图翻译,盖回"),
-        keys: [Prefs.translateScreenshotOverlay], place: .advanced)
+        .translate, "截图翻译",
+        LocalizedStringResource(
+          "search.translate.overlay", defaultValue: "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看"),
+        keys: [Prefs.translateScreenshotOverlay])
     case .translateCopyRecognized:
       Self.row(
         .translate, "截图翻译时复制识别出的原文",
-        LocalizedStringResource("search.translate.copyRecognized", defaultValue: "截图翻译,原文"),
-        keys: [Prefs.translateCopyRecognized], place: .advanced)
+        LocalizedStringResource(
+          "search.translate.copyRecognized", defaultValue: "截图翻译,原文,复制原文,识别"),
+        keys: [Prefs.translateCopyRecognized])
     case .translateHistory:
       Self.row(
         .translate, "记录翻译历史",
@@ -714,7 +751,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .translate, "导出和清空",
         LocalizedStringResource(
-          "search.translate.historyExport", defaultValue: "导出,CSV,Anki,清空,历史"),
+          "search.translate.historyExport", defaultValue: "导出,CSV,Anki,清空,历史,清空历史"),
         place: .subpage(.translateHistory))
     case .translateKeys:
       Self.row(
@@ -799,7 +836,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .screenshotHistoryClear:
       Self.row(
         .screenshot, "现在清空…",
-        LocalizedStringResource("search.screenshot.historyClear", defaultValue: "清空,删除,截图历史"),
+        LocalizedStringResource(
+          "search.screenshot.historyClear", defaultValue: "清空,删除,截图历史,清空历史,一键清空"),
         place: .subpage(.screenshotHistory))
     case .screenshotHint:
       Self.row(
@@ -881,12 +919,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.screenRecordShowsCursor])
     case .recordMicrophone:
       Self.row(
-        .record, "麦克风", LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒"))
+        .record, "麦克风",
+        LocalizedStringResource("search.record.microphone", defaultValue: "输入,话筒,录音"))
     case .recordKeysShown:
       Self.row(
         .record, "显示按键时",
         LocalizedStringResource("search.record.keysShown", defaultValue: "按键,只显示快捷键"),
-        keys: [Prefs.screenRecordKeysShortcutsOnly], place: .advanced)
+        keys: [Prefs.screenRecordKeysShortcutsOnly])
     case .recordAudioSource:
       Self.row(
         .record, "来源",
@@ -981,6 +1020,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .reminders, "专注模式开着时，到点的提醒",
         LocalizedStringResource("search.reminders.focus", defaultValue: "专注模式,勿扰"),
         keys: [Prefs.remindersDuringFocus])
+    case .remindersCalls:
+      Self.row(
+        .reminders, "开会、通话时也算专注模式",
+        LocalizedStringResource("search.reminders.calls", defaultValue: "开会,通话,会议,麦克风,勿扰"),
+        keys: [Prefs.remindersDuringCalls])
     case .statusList:
       Self.row(
         .statusScreen, "状态",
@@ -995,6 +1039,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .statusScreen, "告示上的动画",
         LocalizedStringResource("search.statusScreen.animations", defaultValue: "动画,表情,出场"),
         keys: [Prefs.statusScreenAnimations])
+    // 设置 › 提醒「图标」那一组也有这一行（同一个偏好）：登记在状态屏这一处，搜到了落到这里（第七轮体检 U10）
+    case .statusEmojiDownloads:
+      Self.row(
+        .statusScreen, "自动下载动画表情",
+        LocalizedStringResource(
+          "search.statusScreen.emojiDownloads", defaultValue: "表情,下载,联网,动画,缩略图"),
+        keys: [Prefs.emojiPackDownloads])
     case .statusExit:
       Self.row(
         .statusScreen, "怎么退出",
@@ -1007,7 +1058,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .launchpadKeys:
       Self.row(
         .launchpad, "启动台的按键",
-        LocalizedStringResource("search.launchpad.keys", defaultValue: "按键,速查"))
+        // 拖法在速查表里（issue #76 原话「自定义拖放位置」）
+        LocalizedStringResource(
+          "search.launchpad.keys", defaultValue: "按键,速查,拖动,拖放,拖放位置,拖动位置,排列,移动,文件夹,抖动,删除"))
     case .launchpadColumns:
       Self.row(
         .launchpad, "一页几列",
@@ -1072,29 +1125,25 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .finderMenu:
       Self.row(
         .finderMenu, "访达右键",
-        LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"),
-        keys: [Prefs.finderMenuGrouped])
-    case .finderNewFile:
+        LocalizedStringResource("search.finderMenu.menu", defaultValue: "右键菜单,子菜单,扩展"))
+    case .finderItems:
       Self.row(
-        .finderMenu, "新建文件",
-        LocalizedStringResource("search.finderMenu.newFile", defaultValue: "模板,后缀"))
-    case .finderCopy:
+        .finderMenu, "右键菜单",
+        LocalizedStringResource(
+          "search.finderMenu.items",
+          defaultValue: "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除"))
+    case .finderIcons:
       Self.row(
-        .finderMenu, "拷贝",
-        LocalizedStringResource("search.finderMenu.copy", defaultValue: "拷贝路径,复制路径,名称"))
-    case .finderOrganize:
+        .finderMenu, "菜单里显示图标",
+        LocalizedStringResource(
+          "search.finderMenu.icons", defaultValue: "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐"),
+        keys: [Prefs.finderMenuIcons])
+    case .finderCompressSkip:
       Self.row(
-        .finderMenu, "整理文件",
-        LocalizedStringResource("search.finderMenu.organize", defaultValue: "移动,复制,剪切,粘贴,替身"))
-    case .finderArchive:
-      Self.row(
-        .finderMenu, "压缩和解压",
-        LocalizedStringResource("search.finderMenu.archive", defaultValue: "压缩,解压,zip,7z,乱码"),
-        keys: [Prefs.finderTrashAfterExtract])
-    case .finderHidden:
-      Self.row(
-        .finderMenu, "隐藏、哈希、删除",
-        LocalizedStringResource("search.finderMenu.hidden", defaultValue: "隐藏,哈希,彻底删除"))
+        .finderMenu, "压缩时跳过",
+        LocalizedStringResource(
+          "search.finderMenu.compressSkip", defaultValue: "node_modules,.git,忽略"),
+        keys: [Prefs.finderCompressSkip])
     case .finderFolders:
       Self.row(
         .finderMenu, "「移动到」「复制到」的常用文件夹",
@@ -1103,6 +1152,21 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .finderMenu, "在 App 中打开",
         LocalizedStringResource("search.finderMenu.openWith", defaultValue: "终端,编辑器,打开方式"))
+    case .finderNewFile:
+      Self.row(
+        .finderMenu, "模板文件夹",
+        LocalizedStringResource("search.finderMenu.newFile", defaultValue: "新建文件,模板,后缀"),
+        place: .advanced)
+    case .finderKeys:
+      Self.row(
+        .finderMenu, "在访达里用 ⌘X 剪切、⌘V 移动",
+        LocalizedStringResource("search.finderMenu.keys", defaultValue: "快捷键,剪切,粘贴,移动"),
+        place: .advanced)
+    case .finderTrashAfterExtract:
+      Self.row(
+        .finderMenu, "解压后把压缩包移到废纸篓",
+        LocalizedStringResource("search.finderMenu.trashAfterExtract", defaultValue: "解压,废纸篓"),
+        keys: [Prefs.finderTrashAfterExtract], place: .advanced)
     case .keepAwakeNow:
       Self.row(
         .keepAwake, "现在", LocalizedStringResource("search.keepAwake.now", defaultValue: "时长,停止"))
@@ -1116,6 +1180,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .keepAwake, "按时段自动保持唤醒",
         LocalizedStringResource("search.keepAwake.schedule", defaultValue: "定时,时段,工作日"),
         keys: [Prefs.keepAwakeSchedule])
+    case .keepAwakeApps:
+      // 用户自己攒的名单：不登记键（「恢复默认」不该清掉它，同主界面里放的命令）
+      Self.row(
+        .keepAwake, "这些 App 开着时",
+        LocalizedStringResource("search.keepAwake.apps", defaultValue: "App,应用,自动,开着"))
     case .transcribeLanguage:
       Self.row(
         .transcribe, "识别语言",
@@ -1176,7 +1245,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .smoothExcluded:
       Self.row(
         .smoothScroll, "在这些 App 里停用",
-        LocalizedStringResource("search.smoothScroll.excluded", defaultValue: "停用,游戏,虚拟机,远程桌面"))
+        LocalizedStringResource(
+          "search.smoothScroll.excluded", defaultValue: "停用,游戏,虚拟机,远程桌面,缩放,放大缩小"))
     case .smoothEdges:
       Self.row(
         .smoothScroll, "屏幕边上的滚轮",
@@ -1394,6 +1464,16 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "在刘海上显示下一个日程",
         LocalizedStringResource("search.island.nextEvent", defaultValue: "日程,日历,会议"),
         place: .subpage(.islandCalendar))
+    case .islandNextEventLead:
+      Self.row(
+        .island, "提前多久显示",
+        LocalizedStringResource("search.island.nextEventLead", defaultValue: "日程,日历,会议,提前,倒数"),
+        keys: [Prefs.islandNextEventLead], place: .subpage(.islandCalendar))
+    case .islandEventAlert:
+      Self.row(
+        .island, "日程开始时",
+        LocalizedStringResource("search.island.eventAlert", defaultValue: "日程,会议,边框,全屏,加入会议"),
+        keys: [Prefs.islandEventAlert], place: .subpage(.islandCalendar))
     case .islandEventChime:
       Self.row(
         .island, "日程开始时响一声",
@@ -1476,6 +1556,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .island, "列出最近的提示",
         LocalizedStringResource("search.island.showsHistory", defaultValue: "通知"),
         keys: [Prefs.islandShowsHistory])
+    case .islandDisplay:
+      Self.row(
+        .island, "显示在",
+        LocalizedStringResource(
+          "search.island.display", defaultValue: "主显示器,外接显示器,显示器,没有刘海,假刘海"),
+        keys: [Prefs.islandDisplay])
     case .islandNotchClicks:
       Self.row(
         .island, "点刘海打开",
@@ -1533,7 +1619,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource("search.hotkeys.shotOutput", defaultValue: "截图,钉图,长截图,识字"))
     case .hotkeysPanels:
       Self.row(
-        .hotkeys, "面板里的按键", LocalizedStringResource("search.hotkeys.panels", defaultValue: "速查"))
+        .hotkeys, "面板里的按键",
+        LocalizedStringResource("search.hotkeys.panels", defaultValue: "速查,恢复默认,全部恢复默认,还原快捷键"))
     case .hotkeysBlocked:
       Self.row(
         .hotkeys, "在这些 App 里停用",
@@ -1624,8 +1711,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   /// 标题的几种说法：当前语言的、中文原文（英文界面里打中文也找得到，同 SettingsPage.titles）
   var titles: [String] { Self.words[self]?.titles ?? [] }
 
+  /// 一项拿来比的词
+  private struct Words {
+    /// 标题：当前语言的、中文原文
+    let titles: [String]
+    /// 搜索词（两种语言）和子页名
+    let keywords: [String]
+    /// 启动器那一套（LauncherItem.searchTerms）：标题、中文、英文、全拼、搜索词（折叠过），和首字母
+    let names: [String]
+    let initials: [String]
+  }
+
   /// 界面语言要重新打开才换：每项的词算一次就够（每打一个字都要扫一遍全部）
-  private static let words: [SettingsItem: (titles: [String], keywords: [String])] =
+  private static let words: [SettingsItem: Words] =
     Dictionary(
       uniqueKeysWithValues: allCases.map { item in
         let info = item.info
@@ -1639,10 +1737,19 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         {
           keywords += [String(localized: subpage.title), subpage.title.chinese]
         }
-        return (item, ([String(localized: info.title), info.title.chinese], keywords))
+        let title = String(localized: info.title)
+        let terms = LauncherItem.searchTerms(title, info.title, aliases: keywords)
+        return (
+          item,
+          Words(
+            titles: [title, info.title.chinese], keywords: keywords, names: terms.names,
+            initials: terms.initials)
+        )
       })
 
-  /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；nil 没对上
+  /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；后两档是 12-08 可发现性 S2 放宽的、排在
+  /// 最后：3 照启动器的匹配（空格隔开的几个词各自对上、拼音、首字母、中文界面里打英文），4 不打空格的中文按顺序出现在
+  /// 标题里（appearsInOrder）；nil 没对上
   func rank(_ query: String) -> Int? {
     guard let words = Self.words[self] else { return nil }
     if words.titles.contains(where: {
@@ -1652,7 +1759,33 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     }
     if words.titles.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return 1 }
     if words.keywords.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return 2 }
-    return nil
+    if Self.loosely(query, words: words) { return 3 }
+    return Self.appearsInOrder(query, in: words.titles) ? 4 : nil
+  }
+
+  /// 第 3 档：启动器的打分。只是某个名字中间夹着它（40 分）的，要带汉字或者至少 4 个字母才算——拼音是连写的全拼，
+  /// 「ai」「an」「ji」这种两三个字母夹在几十行的拼音中间，侧栏会列出几乎所有页（评审实测「an」多 163 行）；
+  /// 拼音开头、词的开头、首字母（≥ 50 分）照算
+  private static func loosely(_ query: String, words: Words) -> Bool {
+    guard LauncherMatch.isLongEnough(query) else { return false }
+    let score = LauncherMatch.score(query, names: words.names, initials: words.initials)
+    return score >= 50
+      || (score > 0 && (query.contains(/\p{Han}/) || query.filter { !$0.isWhitespace }.count >= 4))
+  }
+
+  /// 中文的字按顺序出现在某个标题里，中间能隔着别的字（「菜单图标」→「在菜单栏显示图标」）：用户照自己的说法打、不打空格。
+  /// 3 个字起，一两个字按顺序认会搜出一大片；夹着英文的（「app里停用」）不分大小写
+  static func appearsInOrder(_ query: String, in titles: [String]) -> Bool {
+    let wanted = Array(LauncherMatch.fold(query).filter { !$0.isWhitespace })
+    guard wanted.count >= 3, query.contains(/\p{Han}/) else { return false }
+    return titles.contains { title in
+      var rest = wanted[...]
+      for character in LauncherMatch.fold(title) where character == rest.first {
+        rest = rest.dropFirst()
+        if rest.isEmpty { return true }
+      }
+      return false
+    }
   }
 
   /// 侧栏「设置项」那一组列多少条
@@ -1707,7 +1840,7 @@ private struct SettingsHighlight: ViewModifier {
         .strokeBorder(Style.brand, lineWidth: 2)
         .padding(-6)
         .opacity(isOn ? 1 : 0)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: isOn)
+        .animation(reduceMotion ? nil : Style.Curve.highlightOut, value: isOn)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

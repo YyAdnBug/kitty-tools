@@ -11,8 +11,9 @@
 // 菜单每次打开前重建（快捷键、钉图状态会变），用 sectionHeader 分 剪贴板与启动器 / 翻译 / 截图与录制 三节（N15，AppDelegate 按
 // HotKeyAction.sections 填，和快捷键页同名同序），菜单项左侧是家族色符号，没设快捷键的右边留空。
 // 不对应全局热键的项（暂停记录、复制即译、钉图、设置、关于、检查更新、退出）是 MenuExtra，启动器的内置动作读同一份。
-// 图标默认是角色「探头」的剪影（资源 StatusIcon，22 × 16 pt 模板图，由 macos/brand-icons.swift 生成）；设置 › 通用可换成
-// 彩色（完整的 App 图标）或隐藏（第 9 批 M1 M2），偏好一变立刻跟着变。隐藏只是 isVisible = false，动效照常调、看不见而已；
+// 图标是彩色的 App 图标（资源 ColorIcon16，由 macos/brand-icons.swift 生成；2026-12-08 用户定「设置里的单色图标删除，只保留
+// 彩色」，原来默认的单色剪影 StatusIcon 只剩 App 入口那个不插入的 MenuBarExtra 在用）；设置 › 通用可隐藏（第 9 批 M1），
+// 偏好一变立刻跟着变。隐藏只是 isVisible = false，动效照常调、看不见而已；
 // 隐藏后靠再打开一次本 App 回到主界面（AppDelegate.applicationShouldHandleReopen，设置从那里一键过去），退出在启动器里（MenuExtra.quit）。
 // 有新版本时图标右上角一个强调色小圆点（updateVersion，2026-10-06）：常驻到更新为止，点开菜单最上面就是「更新到 x…」。
 // 暂停记录剪贴板时右下角一个灰色的暂停角标（clipboardPaused，第四轮体检 X13）：暂停只在这次运行里有效，很容易忘了。
@@ -36,8 +37,6 @@ final class StatusItem: NSObject, NSMenuDelegate {
   var prefersMenu: () -> Bool = { false }
   private var isWorking = false
   private var isApplying = false
-  /// 按钮上现在是哪种图（nil = 还没设）
-  private var style: IconStyle?
   private let badge = BadgeDot(.update)
   private let pauseBadge = BadgeDot(.paused)
   private let lockBadge = BadgeDot(.lock)
@@ -61,32 +60,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
   }
   private var statusScreenOn: Bool { statusScreenExit != nil }
 
-  /// 图标样式（设置 › 通用「图标样式」）：单色 = 角色剪影模板图（跟着菜单栏深浅反色）；彩色 = 完整的 App 图标
-  /// （不反色，菜单打开时的高亮上也保持原色）
-  enum IconStyle: String, CaseIterable, Identifiable {
-    case template, color
-
-    var id: String { rawValue }
-
-    /// 偏好值 → 样式；没存过、存了认不得的值都算单色
-    init(pref: String?) { self = pref.flatMap(Self.init(rawValue:)) ?? .template }
-
-    var title: String { self == .template ? String(localized: "单色") : String(localized: "彩色") }
-
-    /// 菜单栏上的图（设置页分段里的小预览也用它）
-    var image: NSImage? { self == .template ? StatusItem.templateIcon : StatusItem.colorIcon }
-  }
-
-  static let templateIcon: NSImage? = {
-    let image = NSImage(named: "StatusIcon")
-    image?.isTemplate = true
-    image?.accessibilityDescription = "Kitty Tools"
-    return image
-  }()
-
-  /// 彩色 = 平面 App 图标的主体（资源里的 ColorIcon16：brand-icons.swift 从 1024 px 那张裁掉四周留白、按主体外形去掉
-  /// 底角的烘焙阴影，预先画成 16 pt 的 @1x / @2x；不用 16 / 32 px 手调简化版）。16 pt 高，和单色剪影的视觉高度一样；按钮仍是
-  /// squareLength，换样式宽度不跳。不从 NSApp.applicationIconImage 现画（2026-11-24 美化 V6）：26 起它是系统按图标风格
+  /// 菜单栏上的图 = 平面 App 图标的主体（不反色，菜单打开时的高亮上也保持原色）（资源里的 ColorIcon16：brand-icons.swift 从 1024 px 那张裁掉四周留白、按主体外形去掉
+  /// 底角的烘焙阴影，预先画成 16 pt 的 @1x / @2x；不用 16 / 32 px 手调简化版）。16 pt 高，按钮是 squareLength。不从 NSApp.applicationIconImage 现画（2026-11-24 美化 V6）：26 起它是系统按图标风格
   /// （深色 / 着色 / 透明）渲的分层图标，菜单栏上的彩色图标不该跟着程序坞的风格变色
   static let colorIcon: NSImage = {
     let image = NSImage(named: "ColorIcon16") ?? NSImage(size: NSSize(width: 16, height: 16))
@@ -97,6 +72,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
   override init() {
     super.init()
     item.button?.wantsLayer = true
+    item.button?.image = Self.colorIcon
     menu.delegate = self
     item.button?.target = self
     item.button?.action = #selector(clicked)
@@ -120,7 +96,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     }
   }
 
-  /// 按偏好显示 / 隐藏、换样式：启动时（AppDelegate 已 registerDefaults）和偏好一变都调。
+  /// 按偏好显示 / 隐藏：启动时（AppDelegate 已 registerDefaults）和偏好一变都调。
   /// behavior 没有 .removalAllowed：按住 ⌘ 只能挪位置、拖不出菜单栏，isVisible 只有这里改，不用反过来同步回偏好
   private func applyPrefs() {
     // 防重入：isVisible 的 setter 会先把自己的 autosave 键（NSStatusItem Visible Item-N）写进 standard、同步发出
@@ -134,14 +110,9 @@ final class StatusItem: NSObject, NSMenuDelegate {
     if item.isVisible != visible { item.isVisible = visible }
     // 强调色在设置里换了：圆点跟着重画
     badge.needsDisplay = true
-    let style = IconStyle(pref: defaults.string(forKey: Prefs.statusItemStyle))
-    guard style != self.style else { return }
-    self.style = style
-    item.button?.image = style.image
-    applyBadge()
   }
 
-  /// 圆点贴在图标的右上角、暂停角标 / 小锁贴在右下角（两种图标大小不一样，换样式时跟着挪）。不做出场动画：后台查到新版本的那一刻没人在看
+  /// 圆点贴在图标的右上角、暂停角标 / 小锁贴在右下角。不做出场动画：后台查到新版本的那一刻没人在看
   private func applyBadge() {
     guard let button = item.button else { return }
     let tips = [
@@ -326,7 +297,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     let breathe = CABasicAnimation(keyPath: "opacity")
     breathe.fromValue = 1
     breathe.toValue = 0.45
-    breathe.duration = 0.6
+    breathe.duration = Style.Beat.breathe
     breathe.autoreverses = true
     breathe.repeatCount = .infinity
     breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
@@ -432,6 +403,8 @@ private final class BadgeDot: NSView {
 /// 菜单栏图标可以隐藏，那时只剩启动器能退出）
 enum MenuExtra: String, CaseIterable {
   case pauseClipboard = "pause-clipboard"
+  /// 第七轮体检 U6：下一次复制不记
+  case skipNextCopy = "skip-next-copy"
   case copyToTranslate
   case pinsToggle = "pins-toggle"
   case pinsClose = "pins-close"
@@ -440,7 +413,7 @@ enum MenuExtra: String, CaseIterable {
   /// 接在哪一节的末尾（那一节里有这个热键动作）；nil = 最后的设置那一节
   var section: HotKeyAction? {
     switch self {
-    case .pauseClipboard: .clipboard
+    case .pauseClipboard, .skipNextCopy: .clipboard
     case .copyToTranslate: .selectionTranslate
     case .pinsToggle, .pinsClose: .screenshot
     case .settings, .shortcuts, .about, .updates, .quit: nil
@@ -455,6 +428,7 @@ enum MenuExtra: String, CaseIterable {
   func titleResource(pinsHidden: Bool = false) -> LocalizedStringResource {
     switch self {
     case .pauseClipboard: "暂停记录剪贴板"
+    case .skipNextCopy: "忽略下一次复制"
     case .copyToTranslate: "复制即译"
     case .pinsToggle: pinsHidden ? "显示全部钉图" : "隐藏全部钉图"
     case .pinsClose: "关闭全部钉图"
@@ -470,6 +444,7 @@ enum MenuExtra: String, CaseIterable {
   var alias: String {
     switch self {
     case .pauseClipboard: "Pause Clipboard Recording"
+    case .skipNextCopy: "Ignore Next Copy Skip"
     case .copyToTranslate: "Copy to Translate"
     case .pinsToggle: "Show Hide Pins"
     case .pinsClose: "Close Pins"
@@ -484,6 +459,7 @@ enum MenuExtra: String, CaseIterable {
   var symbol: String {
     switch self {
     case .pauseClipboard: "pause.circle"
+    case .skipNextCopy: "eye.slash"
     case .copyToTranslate: "doc.on.doc"
     case .pinsToggle: "pin"
     case .pinsClose: "pin.slash"
@@ -498,10 +474,11 @@ enum MenuExtra: String, CaseIterable {
   /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译、钉图算截图），最后一节是通用灰
   var color: Color { section?.color ?? Style.Family.general }
 
-  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版
+  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版，「忽略下一次复制」在暂停着时没有意义
   func isAvailable(_ state: LauncherItem.ActionState) -> Bool {
     switch self {
     case .pinsToggle, .pinsClose: state.pinsHidden != nil
+    case .skipNextCopy: !state.recordingPaused
     case .updates: state.checksUpdates
     default: true
     }
@@ -511,6 +488,7 @@ enum MenuExtra: String, CaseIterable {
   func isOn(_ state: LauncherItem.ActionState) -> Bool? {
     switch self {
     case .pauseClipboard: state.recordingPaused
+    case .skipNextCopy: state.skipsNextCopy
     case .copyToTranslate: state.copyToTranslate
     default: nil
     }

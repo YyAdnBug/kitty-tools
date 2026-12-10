@@ -1,8 +1,8 @@
 // 边录边转（插件「转文字」第 5 批，拍板 L1 / A2，PLAN §10「转文字」）：录屏、录音时把声音交给系统的识别器，录着就出字
 // （字幕窗 LiveCaptionPanel：白字是定稿、灰字是还在变的草稿），录完就是文字稿——存成文件旁边的同名 .md，点「转文字」直接打开。
 // - 两路各认各的（A2）：麦克风是「我」，系统声音是「对方」（线上会议抢话不再丢）；只录一路时不标。对方好几个人分不开（第二期）。
-// - 声音从哪来：录屏、录系统声音走录屏管线的样本回调（RecordingEvents 的 listen）；只录麦克风时 AVAudioRecorder 拿不到样本，
-//   另开一个 AVAudioEngine 听同一个输入（MicrophoneTap）。回调线程里换成识别器要的 16 kHz 单声道 Int16（LiveAudio，纯函数；
+// - 声音从哪来：录屏、录系统声音走录屏管线的样本回调（RecordingEvents 的 listen）；只录麦克风时是同一个采集会话里另挂的那路
+//   样本（MicrophoneCapture，第七轮体检 N8 起；原来另开一个 AVAudioEngine 听系统默认输入）。回调线程里换成识别器要的 16 kHz 单声道 Int16（LiveAudio，纯函数；
 //   12-03 实测 bestAvailableAudioFormat 就是它），带上这一块的开始时刻（主机时钟）投进那一路的 AsyncStream，样本不带出回调
 //   （mac-native §3：只投 Sendable 的 AnalyzerInput，回调这边不加状态、不加锁）。
 // - 时间：识别器给的是主机时钟上的时刻；录制每段开始、暂停的时刻记在 LiveTimeline 里，换成文件里的时刻（暂停的时间不算）。
@@ -47,7 +47,7 @@ nonisolated enum LiveAudio {
     return out
   }
 
-  /// 一块录制样本（录屏管线的 .audio / .microphone）→ 换好的一块；不是 Float32 线性 PCM 的跳过
+  /// 一块录制样本（录屏管线的 .audio / .microphone、只录麦克风的采集会话）→ 换好的一块；不是 Float32 线性 PCM 的跳过
   static func chunk(_ buffer: CMSampleBuffer) -> LiveChunk? {
     guard let format = buffer.formatDescription?.audioStreamBasicDescription,
       let samples = RecordingEvents.floatSamples(buffer)
@@ -58,27 +58,6 @@ nonisolated enum LiveAudio {
       rate: format.mSampleRate)
     let time = buffer.presentationTimeStamp
     return pcm.isEmpty ? nil : LiveChunk(samples: pcm, start: time.isNumeric ? time.seconds : nil)
-  }
-
-  /// 麦克风（AVAudioEngine 的 tap）的一块 → 换好的一块
-  static func chunk(_ buffer: AVAudioPCMBuffer, at time: AVAudioTime) -> LiveChunk? {
-    guard let data = buffer.floatChannelData else { return nil }
-    let frames = Int(buffer.frameLength)
-    let channels = Int(buffer.format.channelCount)
-    let interleaved = buffer.format.isInterleaved
-    var samples: [Float] = []
-    samples.reserveCapacity(frames * channels)
-    if interleaved {
-      samples.append(contentsOf: UnsafeBufferPointer(start: data[0], count: frames * channels))
-    } else {
-      for c in 0..<channels {
-        samples.append(contentsOf: UnsafeBufferPointer(start: data[c], count: frames))
-      }
-    }
-    let pcm = resample(
-      samples, channels: channels, interleaved: interleaved, rate: buffer.format.sampleRate)
-    let start = time.isHostTimeValid ? AVAudioTime.seconds(forHostTime: time.hostTime) : nil
-    return pcm.isEmpty ? nil : LiveChunk(samples: pcm, start: start)
   }
 
   /// 换好的样本 → 识别器的输入（开始时刻按 16 kHz 的采样点记）
@@ -232,10 +211,8 @@ nonisolated enum LiveEcho {
 
 /// 边录边转接进录制的口子（录屏的 ScreenRecorder、录音的 AudioRecorder 用；这几样 macOS 15 上也有，录制那边不用判断系统版本）
 struct LiveHooks {
-  /// 录屏管线的一块声音样本（任意线程；第二个参数：是不是麦克风那一路）
+  /// 录屏管线、只录麦克风的采集会话的一块声音样本（任意线程；第二个参数：是不是麦克风那一路）
   let listen: @Sendable (CMSampleBuffer, Bool) -> Void
-  /// 只录麦克风时 AVAudioEngine 的一块（音频线程）
-  let tap: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void
   /// 开始写了 / 暂停了（主线程）
   let span: (Bool) -> Void
   /// 开流之前定下来真录哪几路（麦克风开着但没拿到授权时没有那一路；主线程）：麦克风、系统声音
@@ -296,12 +273,6 @@ struct LiveHooks {
         else { return }
         feed.yield(chunk)
       },
-      tap: { buffer, time in
-        guard let feed = feeds[.microphone], let chunk = LiveAudio.chunk(buffer, at: time) else {
-          return
-        }
-        feed.yield(chunk)
-      },
       span: { timelineHook($0) },
       lanes: { lanesHook($0, $1) })
     timelineHook = { [weak self] recording in
@@ -330,13 +301,18 @@ struct LiveHooks {
     source == .microphone ? String(localized: "我") : String(localized: "对方")
   }
 
-  /// 开始识别：没有本机识别、模型要下载时抛 Transcriber.Failure（这次不出字）
+  /// 开始识别：没有本机识别、模型要下载时抛 Transcriber.Failure（这次不出字）。中途被 cancel 了就不开、直接回来
+  /// （第七轮体检 E17：开录后马上移除插件、放弃录制时，原来照样建分析器和读结果的任务——输入已经收掉、finish 又不再收尾，
+  /// 它们一直挂到退出。所以每个 await 之后都看一眼）
   func start(locale preferred: Locale) async throws {
-    guard let locale = await Transcriber.locale(for: preferred) else {
-      throw Transcriber.Failure.unsupportedLanguage
-    }
-    guard await Transcriber.isReady(locale) else { throw Transcriber.Failure.needsDownload }
+    let resolved = await Transcriber.locale(for: preferred)
+    guard !cancelled else { return }
+    guard let locale = resolved else { throw Transcriber.Failure.unsupportedLanguage }
+    let ready = await Transcriber.isReady(locale)
+    guard !cancelled else { return }
+    guard ready else { throw Transcriber.Failure.needsDownload }
     try await Transcriber.install(locale)  // 系统里有的只登记
+    guard !cancelled else { return }
     self.locale = locale
     for (source, pipe) in pipes {
       let module = SpeechTranscriber(
@@ -348,9 +324,12 @@ struct LiveHooks {
         format.sampleRate == LiveAudio.rate, format.channelCount == 1,
         format.commonFormat == .pcmFormatInt16
       else { throw Transcriber.Failure.failed(String(localized: "识别器要的声音格式变了")) }
+      guard !cancelled else { return }
       let analyzer = SpeechAnalyzer(
         modules: [module], options: .init(priority: .userInitiated, modelRetention: .whileInUse))
       try await analyzer.start(inputSequence: LiveInputs(chunks: pipe.stream, origin: origin))
+      // 开分析器的这一下里被 cancel 了：cancel 那时它还不在 analyzers 里，这里自己停掉
+      guard !cancelled else { return await analyzer.cancelAndFinishNow() }
       analyzers.append(analyzer)
       let speaker = labels ? Self.speaker(source) : nil
       readers.append(
@@ -502,36 +481,5 @@ struct LiveHooks {
     for pipe in pipes.values { pipe.continuation.finish() }
     for analyzer in analyzers { Task { await analyzer.cancelAndFinishNow() } }
     for reader in readers { reader.cancel() }
-  }
-}
-
-/// 只录麦克风时另开一个 AVAudioEngine 听同一个输入（AVAudioRecorder 拿不到样本）：tap 在音频线程回调，直接交给
-/// LiveHooks.tap（@Sendable、不带主线程隔离）
-final class MicrophoneTap {
-  private let engine = AVAudioEngine()
-
-  /// 开始听；输入设备不可用时 false
-  func start(_ tap: @escaping @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void) -> Bool {
-    let input = engine.inputNode
-    let format = input.outputFormat(forBus: 0)
-    guard format.sampleRate > 0, format.channelCount > 0 else { return false }
-    input.installTap(onBus: 0, bufferSize: 4_096, format: format, block: tap)
-    do {
-      try engine.start()
-      return true
-    } catch {
-      input.removeTap(onBus: 0)
-      Log.record.error("边录边转开不了麦克风：\(error.localizedDescription, privacy: .public)")
-      return false
-    }
-  }
-
-  func pause() { engine.pause() }
-
-  func resume() { try? engine.start() }
-
-  func stop() {
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
   }
 }
