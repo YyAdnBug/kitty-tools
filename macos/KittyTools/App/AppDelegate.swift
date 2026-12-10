@@ -853,9 +853,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     panel.squeezesIn = { Self.squeezesIn() }
     model.hidePanel = { [unowned panel] in panel.hide() }
     model.pasteTargetView = { [unowned panel] in panel.pasteTarget() }
-    // 打字带来的高度变化直接到位（isTyping，美化与提速 P3）
+    // 打字带来的、开菜单带来的高度变化直接到位（resizeAnimates）
     model.resize = { [unowned panel, unowned model] in
-      panel.setContentHeight($0, animated: !model.isTyping)
+      panel.setContentHeight($0, animated: model.resizeAnimates)
     }
     panel.maxSize = NSSize(
       width: Style.listPanelWidths.upperBound, height: .greatestFiniteMagnitude)

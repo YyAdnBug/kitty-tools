@@ -101,7 +101,9 @@ struct ClipboardPanelView: View {
           value: items.isEmpty
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay { DialogOverlay(model: model) }
+        // 贴着列表区顶上（搜索栏下沿）：开对话框时列表区一下子要最高、窗口还在长，卡片比列表区高的那几帧往下裁，
+        // 不居中——居中的话卡片先往上冒到搜索栏上、再一路滑下来 40 pt（2026-12-10）
+        .overlay(alignment: .top) { DialogOverlay(model: model) }
       bottomBar(count: items.count)
     }
     .overlay(alignment: .topLeading) {
