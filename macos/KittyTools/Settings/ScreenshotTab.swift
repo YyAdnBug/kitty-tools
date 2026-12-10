@@ -63,6 +63,8 @@ struct ScreenshotTab: View {
         PreviewStage(still: .placement).pinned().gatedPreview(by: .screenshot)
         form
       }
+      // 舞台和表单都要拿到它：只挂在表单上时钉在外面的舞台不知道停在哪一行，从来不演（2026-12-09 手测反馈）
+      .environment(previewFocus)
       .navigationTitle(SettingsPage.screenshot.title)
       .navigationDestination(for: String.self) { route in
         Group {
@@ -233,7 +235,6 @@ struct ScreenshotTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .environment(previewFocus)
   }
 
   /// 「截完图放哪」的副标题：跟着选的那一项（别写成三元式：抽字会漏）
