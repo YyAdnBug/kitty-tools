@@ -1176,6 +1176,19 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
     The Clothesline has new spring clothespins, each clipped at a slightly different spot and height so the row hangs unevenly; hovering a card lifts it slightly and shows ✕.
   - 下一版更新日志（feat，截图）：晾衣绳右键「固定」：固定的挂在最左、新截图挤不掉；拖进文件夹就从绳子上取下；鼠标停在卡片上按空格看大图、⌫ 取下、⌘Z 挂回刚取下的。 /
     Keep on Line in the Clothesline’s right-click menu holds a screenshot at the left so new ones don’t push it off; dragging a card into a folder takes it down; with the pointer on a card, Space shows it large, Delete takes it down and ⌘Z puts back the one you just took down.
+- **大图飞上去卡（2026-12-10 手测反馈）**：用户报「图片过大截图后飞到晾衣绳的过程中会卡，不是次次都卡」。新弹道是主线程显示链逐帧算的，
+  主线程上的活都会掉帧。探针 `ClotheslineHitchProbeTests`（屏外 `costs()`、屏上 `measure()`，照 `output(.copy)` 的先后走一遍、
+  显示链记主线程每一拍）量出三样：① 起飞那一下在主线程上把原图高质量缩成卡片图（整屏 9–14 ms、5K 15–25 ms），连同建视图同步 21–46 ms；
+  ② 历史记好、占位换掉时马上备拖出去那份，有标注的要在主线程上合成整张图——5K 带标注接住后摆着时卡 129–259 ms；
+  ③ 飞行卡片用选区原图，**图不在屏幕的色彩空间时第一帧提交那一下 Core Animation 在主线程上逐像素换色**（P3 的合成图整屏约
+  90 ms、5K 约 165 ms；图在屏幕的色彩空间时 5K 也只要 1 ms）。真截屏和屏幕是同一个色彩空间（实测），③ 碰不上；
+  给窗口设图的色彩空间只在屏外有用、屏上没用，没留。改：① 挪到主线程外（`FlyCard.cardImageInBackground`，接住 / 落地时早做好了，
+  没好就等它）；② 等绳子的表停了再备（`Clothesline.prepareDragFile`，摆停之前就拖的当场做）。屏上前后（Debug，主屏 3420 × 2224、
+  60 Hz、机器空着）：起飞同步 21–41 ms → 4 ms；整屏 / 5K / 5K 带标注 / 真截屏飞行中最长一拍 50 / 50 / 49 / 33 ms → 17 / 17 / 21 / 21 ms，
+  5K 带标注接住后最长 129 ms → 17 ms，掉帧的拍数都到 0；长截图 39 → 33 ms（开头一拍）。
+  **没改的**：「截图拷贝为 PNG 文件」时剪贴板里是文件承诺，后台编完之前有别的程序来读，主线程当场编一遍 PNG（整屏 127–195 ms、
+  5K 246–382 ms、长截图 0.6–1 s，屏外量的）——是 2026-11-06 定的做法（按 ⌘C 那一刻就得写好），碰不碰得上看有没有程序马上来读，
+  像「不是次次都卡」；还卡的话先换成「图像」对比，再决定要不要让被读时等后台那一遍。手测 `HANDTEST.md`「晾衣绳重做」26。
 
 ### 主界面（0.7.0，2026-10-29 立项）
 

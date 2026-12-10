@@ -272,6 +272,8 @@ import SwiftUI
   }
   /// 每帧走一步的表；全停了就停表（Whisker §8：不能有常驻的循环动画）
   private var link: CADisplayLink?
+  /// 等表停了再备的拖出文件（prepareDragFile）
+  private var dragFilesWhenStill: Set<UUID> = []
   /// 上一帧的时刻：弹簧按真过去的时间走
   private var lastTick: CFTimeInterval?
 
@@ -360,7 +362,7 @@ import SwiftUI
     model.confirm(id)
     model.touch()
     guard let item = model.item(id) else { return }
-    Task { await prepareDragFile(item) }
+    prepareDragFile(item)
   }
 
   // MARK: 起停
@@ -464,7 +466,7 @@ import SwiftUI
     }
     if model.pegged.contains(id), model.provided[id] != nil {
       model.confirm(id)
-      if let item = model.item(id) { Task { await prepareDragFile(item) } }
+      if let item = model.item(id) { prepareDragFile(item) }
       return
     }
     let screen = screen ?? screenForMouse()
@@ -485,7 +487,7 @@ import SwiftUI
       startTicking()
     }
     if let item = model.item(id) {
-      Task { await prepareDragFile(item) }
+      prepareDragFile(item)
     }
   }
 
@@ -539,7 +541,7 @@ import SwiftUI
       startTicking()
     }
     // 拖进文件夹取下的那份被挪走了：拖出去的那份先备好，挂回来第一次拖不用等
-    if let item = model.item(last.id) { Task { await prepareDragFile(item) } }
+    if let item = model.item(last.id) { prepareDragFile(item) }
     updateWatching()
     return true
   }
@@ -697,7 +699,7 @@ import SwiftUI
       startTicking()
     }
     if ready, let item = model.item(id) {
-      Task { await prepareDragFile(item) }
+      prepareDragFile(item)
     }
   }
 
@@ -715,10 +717,16 @@ import SwiftUI
   }
 
   /// 截图拖出去的那个文件（现合成的成品，和历史窗口同一份，见 ShotHistory.dragFile）：挂上来就先备好，
-  /// 拖的那一下不用等（卡片拖的时候找历史要：ShotHistory.dragFileNow）。录制的不先备：拖的那一下才克隆
-  private func prepareDragFile(_ item: ShotHistory.Item) async {
+  /// 拖的那一下不用等（卡片拖的时候找历史要：ShotHistory.dragFileNow）。录制的不先备：拖的那一下才克隆。
+  /// **绳子还在动时先不做、表停了再做**（stopTicking）：有标注的要在主线程上把整张原图合成一遍（5K 约 12 ms、
+  /// 长截图约 50 ms，2026-12-10 量的），接住后摆着的时候做就掉帧；表停之前就拖的，model.dragFile 当场去做
+  private func prepareDragFile(_ item: ShotHistory.Item) {
     guard item.filePath == nil else { return }
-    _ = await model.history?.dragFile(for: item)
+    guard link == nil else {
+      dragFilesWhenStill.insert(item.id)
+      return
+    }
+    Task { _ = await model.history?.dragFile(for: item) }
   }
 
   /// 挂上去之前把它的缩略图读进缓存（第三轮体检：卡片的图原来要等它自己读，和飞行卡片交接那一刻先露一下深色底）
@@ -1033,6 +1041,9 @@ import SwiftUI
     link?.invalidate()
     link = nil
     lastTick = nil
+    let waiting = dragFilesWhenStill
+    dragFilesWhenStill = []
+    for id in waiting { model.item(id).map(prepareDragFile) }
   }
 
   /// 一帧：弹簧按真过去的时间走，整块的位移交给图层，这一帧交给视图；全停了就停表
