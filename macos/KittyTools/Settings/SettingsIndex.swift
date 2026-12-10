@@ -501,7 +501,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .clipboard, "面板位置",
         LocalizedStringResource(
           "search.clipboard.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.clipboardPanelPosition], place: .advanced)
+        keys: [Prefs.clipboardPanelPosition])
     case .clipboardPanelSize:
       Self.row(
         .clipboard, "面板大小",
@@ -556,7 +556,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launcher, "面板位置",
         LocalizedStringResource("search.launcher.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.launcherPanelPosition], place: .advanced)
+        keys: [Prefs.launcherPanelPosition])
     case .launcherPanelSize:
       Self.row(
         .launcher, "面板大小",
