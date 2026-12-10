@@ -5,7 +5,7 @@
 // 「方向」——鼠标上下 / 左右反向（只反鼠标；副标题写系统设置里的「自然滚动」现在开没开）；页脚说不同步；
 // 「屏幕边上的滚轮」——四条边各一个选单（关 / 亮度 / 音量，issue #71）；ⓘ 说一格一档、多屏只认外沿、哪些时候照常滚；
 //   页脚一句怎么挑边；
-// 「在这些 App 里停用」——同快捷键页那张停用名单的样子（AppListRow、「＋ −」、⌫ 删除）；页脚说虚拟机、远程桌面、游戏自动照原样；
+// 「在这些 App 里停用」——同快捷键页那张停用名单的样子（AppListRow、「＋ −」、⌫ 删除）；页脚说虚拟机、远程桌面、游戏自动不平滑，停用的 App 里反向照旧（issue #89）；
 // 「权限」——辅助功能（PluginPermissionSection，按 Shell/Plugin.swift 的声明；没有它用不了）；授权有却接不住滚轮、别的改滚轮的
 //   工具开着时页脚橙字说；
 // 最后「关于这个插件」（后台、同步、移除）。行为在 SmoothScroll/。
@@ -139,7 +139,7 @@ struct SmoothScrollTab: View {
         }
         .settingsAnchor(.smoothReverseHorizontal)
       } header: {
-        InfoHeader("方向", info: "反向只管这台 Mac 接的鼠标，不跟着同步；停用的 App 里也不反向。")
+        InfoHeader("方向", info: "反向只管这台 Mac 接的鼠标，不跟着同步；下面停用的 App 里照样反向。")
       }
       .gated(by: .smoothScroll)
       edgesSection.gated(by: .smoothScroll)
@@ -264,7 +264,7 @@ struct SmoothScrollTab: View {
             }
           }
           Button("选择 App…") {
-            AppListRow.chooseApps(prompt: "停用平滑滚动", message: "选择的 App 在前台时，滚轮照系统原样")
+            AppListRow.chooseApps(prompt: "停用平滑滚动", message: "选择的 App 在前台时不平滑，反向照旧")
               .forEach(add)
           }
         } label: {
@@ -277,7 +277,7 @@ struct SmoothScrollTab: View {
     } header: {
       InfoHeader(
         "在这些 App 里停用",
-        info: "列表里的 App 在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面和标明是游戏的 App 自动照原样，不用放进来；别的游戏、自己管滚轮的 App 放进来。"
+        info: "列表里的 App 在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面和标明是游戏的 App 自动不平滑，不用放进来；别的游戏、自己管滚轮的 App 放进来。"
       )
       .settingsAnchor(.smoothExcluded)
     }
