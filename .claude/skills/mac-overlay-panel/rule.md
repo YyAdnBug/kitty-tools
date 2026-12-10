@@ -314,6 +314,10 @@ M1 起的实测结论。代码：`Shell/OverlayPanel.swift`、`HotKeyCenter.swif
   改了 `ClotheslineMotion` 的参数、`FlyCard` 的弹道、绳子面板的出来 / 收起后跑它；跑之前跟用户说一声，期间别把鼠标挪到屏幕顶上。Dev 版的截图功能关着时绳子不接截图，开录之前就停下说原因。
   **收起**是整块往上滑回菜单栏后面（0.2 s 缓入，宿主图层的变换），滑完才藏窗口，不变半透明（拍板 D5）。
   每帧主线程的开销屏外量过（`ClotheslineProbeTests`，`TEST_RUNNER_KITTY_CLOTHESLINE_PROBE=1`）：挂 8 张中位 0.5 ms，不是瓶颈。
+  **大图飞上去不能卡**（2026-12-10 手测反馈，`ClotheslineHitchProbeTests`）：飞行和摆都是主线程逐帧算的，这一段里主线程上
+  不做重活——落地尺寸的卡片图在主线程外缩（`FlyCard.cardImageInBackground`），拖出去那份（有标注时要在主线程上合成整张图）
+  等表停了再备（`Clothesline.prepareDragFile`）；飞行卡片照旧用选区原图，第一帧便宜的前提是它在屏幕的色彩空间里（截屏默认如此），
+  不在的话第一帧提交时主线程逐像素换色（FlyCard 里的 ponytail）。
 - **固定、拖进文件夹、三个键**（2026-12-09 重做第 3 批，拍板 D4）：右键「固定」/「取消固定」（`ShelfCard.Command.keep` /
   `unkeep`，英文用显式 key 和「钉图」「固定面板」分开）：固定的排在最前、挪到左边那一段最外头（原来在右边的直接摆过去、
   不横穿，`motion.snap`），夹子换深灰（`ClotheslineLayout.keptPeg`）；挤掉最旧的那张时**跳过固定的**，只剩固定的还挂不下就不挂
