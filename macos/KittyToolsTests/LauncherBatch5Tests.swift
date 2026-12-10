@@ -292,11 +292,9 @@ struct LauncherBatch5Tests {
         "about",
         "quit",
       ])
-    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面）；
-    // 搜索文件（issue #86）一直不列：就是启动器里打一个空格
-    #expect(!plain.contains { $0.hotKeyAction == .fileSearch })
+    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面）
     for action in HotKeyAction.allCases
-    where ![.launcher, .statusScreen, .recordPause, .fileSearch].contains(action) {
+    where action != .launcher && action != .statusScreen && action != .recordPause {
       let item = plain.first { $0.hotKeyAction == action }
       #expect(item?.title == action.title && item?.symbol == action.symbol, "\(action)")
     }

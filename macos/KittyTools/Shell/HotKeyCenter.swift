@@ -404,7 +404,7 @@ enum HotKeyAction: String, CaseIterable {
     screenshotLastRegion, recognizeText, translateReplace, screenRecord, audioRecord, pinClipboard,
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
-    noteFromSelection, snippets, transcribe, fileSearch
+    noteFromSelection, snippets, transcribe
 
   var title: String { String(localized: titleResource) }
 
@@ -418,8 +418,6 @@ enum HotKeyAction: String, CaseIterable {
     case .inputTranslate: "输入翻译"
     case .screenshotTranslate: "截图翻译"
     case .launcher: "启动器"
-    // issue #86：呼出启动器、直接是搜文件（同搜索词里的叫法「搜索文件」）
-    case .fileSearch: "搜索文件"
     // 同一个中文、英文不同（页名「截图」是 Screenshot）：显式 key 分开
     case .screenshot:
       LocalizedStringResource("action.screenshot", defaultValue: "截图", comment: "动作：框选截图")
@@ -542,8 +540,6 @@ enum HotKeyAction: String, CaseIterable {
     case .appShortcuts: nil
     // 延时截图（第五轮体检 N2）不设默认键：要的人到 设置 › 快捷键 里自己设
     case .delayedScreenshot: nil
-    // 搜索文件（issue #86）不设默认键：⌥Space 后打一个空格同样，常搜文件的人自己设
-    case .fileSearch: nil
     }
   }
 
@@ -681,7 +677,7 @@ enum HotKeyAction: String, CaseIterable {
     switch self {
     case .clipboard: .clipboard
     case .snippets: .snippets
-    case .launcher, .fileSearch: .launcher
+    case .launcher: .launcher
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate: .translate
     case .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .pinClipboard,
       .shotHistory, .clothesline:
@@ -715,8 +711,7 @@ enum HotKeyAction: String, CaseIterable {
 
   private static let allSections: [(title: LocalizedStringResource, actions: [HotKeyAction])] = [
     // 片段（2026-12-05 从剪贴板里分出来的功能）跟剪贴板挨着；三个都开着时节名照旧（片段是剪贴板里的东西）
-    // 搜索文件（issue #86）只在快捷键页、速查表里：菜单栏、主界面、启动器不列（ActionState.lists）
-    ("剪贴板与启动器", [.clipboard, .snippets, .launcher, .fileSearch]),
+    ("剪贴板与启动器", [.clipboard, .snippets, .launcher]),
     ("翻译", [.selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate]),
     // 钉住剪贴板里的图排在最后：菜单栏、启动器里有钉图时紧接着是「隐藏 / 关闭全部钉图」（MenuExtra），钉图的几项挨在一起
     (
@@ -779,7 +774,6 @@ enum HotKeyAction: String, CaseIterable {
     switch self {
     case .clipboard: "kitty.clipboard"
     case .launcher: "kitty.launcher"
-    case .fileSearch: "doc.text.magnifyingglass"
     case .selectionTranslate: "kitty.translate.selection"
     case .inputTranslate: "kitty.translate.input"
     case .translateReplace: "kitty.translate.replace"
@@ -823,7 +817,7 @@ enum HotKeyAction: String, CaseIterable {
   var color: Color {
     switch self {
     case .clipboard, .snippets: Style.Family.clipboard
-    case .launcher, .fileSearch: Style.Family.command
+    case .launcher: Style.Family.command
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate:
       Style.Family.translate
     case .screenshot, .screenshotLastRegion, .delayedScreenshot, .recognizeText, .screenRecord,

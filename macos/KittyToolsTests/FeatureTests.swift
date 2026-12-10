@@ -59,18 +59,17 @@ struct FeatureTests {
     #expect(HotKeyAction.visibleSections(enabled: []).map(\.title) == ["主界面"])
     #expect(HotKeyAction.visibleSections(enabled: [.island]).map(\.title) == ["刘海岛", "主界面"])
 
-    // 搜索文件（issue #86）跟在启动器后面：快捷键页、速查表里有，菜单栏、主界面、启动器不列（ActionState.lists）
-    #expect(full.first?.actions == [.clipboard, .snippets, .launcher, .fileSearch])
+    #expect(full.first?.actions == [.clipboard, .snippets, .launcher])
     // 剪贴板、片段、启动器一节（2026-12-05）：关掉一个时剩下两个的名字连起来，只剩一个时是它的名字
     let noClipboard = HotKeyAction.visibleSections(enabled: all.subtracting([.clipboard]))
     #expect(noClipboard.first?.title == "片段与启动器")
-    #expect(noClipboard.first?.actions == [.snippets, .launcher, .fileSearch])
+    #expect(noClipboard.first?.actions == [.snippets, .launcher])
     let noLauncher = HotKeyAction.visibleSections(enabled: all.subtracting([.launcher]))
     #expect(noLauncher.first?.title == "剪贴板与片段")
     let onlyLauncher = HotKeyAction.visibleSections(
       enabled: all.subtracting([.clipboard, .snippets]))
     #expect(onlyLauncher.first?.title == "启动器")
-    #expect(onlyLauncher.first?.actions == [.launcher, .fileSearch])
+    #expect(onlyLauncher.first?.actions == [.launcher])
     #expect(
       HotKeyAction.visibleSections(enabled: all.subtracting([.clipboard, .launcher])).first?.title
         == "片段")

@@ -364,7 +364,7 @@ struct ShortcutsSheet: View {
       // mac-whisker §6 启动器（N8–N10，体检第 5 批）；代码在 LauncherModel.handleCommand / handleKeyEquivalent
       Group(
         title: "启动器", symbol: HotKeyAction.launcher.symbol, color: Style.Family.command,
-        globals: [.launcher, .fileSearch],
+        globals: [.launcher],
         entries: [
           Entry("↩", text: "打开选中项（计算结果是粘贴；双击同样）"),
           Entry("⌘↩", text: "在访达中显示（find 搜到的是打开，计算结果只复制，网址用第二个浏览器打开）"),

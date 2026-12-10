@@ -119,10 +119,9 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
       return recording == action || (action == .keepAwake && awake)
     }
 
-    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列；搜索文件（issue #86）一直不列——它就是
-    /// 「启动器 + 一个空格」，启动器里打「文件」、空格同样（快捷键页、速查表照常列：那里是设键的地方）
+    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列（快捷键页、速查表照常列：那里是设键的地方）
     func lists(_ action: HotKeyAction) -> Bool {
-      action != .fileSearch && (action != .recordPause || recording != nil)
+      action != .recordPause || recording != nil
     }
   }
 
