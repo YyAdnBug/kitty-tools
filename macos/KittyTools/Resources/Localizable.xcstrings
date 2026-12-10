@@ -6801,13 +6801,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock"
+            "value" : "Dock,Dock Icon,Icon Stays,Hide Dock Icon,Close Settings"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "程序坞,Dock"
+            "value" : "程序坞,Dock,Dock图标,程序坞图标,图标不消失,图标一直在,关闭设置窗口"
           }
         }
       }
@@ -12278,6 +12278,16 @@
         }
       }
     },
+    "一直留着，关掉后面板可能接不到键盘" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always shown; turning off can stop panels getting keys"
+          }
+        }
+      }
+    },
     "一起粘贴" : {
       "localizations" : {
         "en" : {
@@ -16185,16 +16195,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When off, emoji stay still, no entrance"
-          }
-        }
-      }
-    },
-    "关掉后面板可能接不到键盘" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turning it off can stop panels getting keys"
           }
         }
       }
@@ -52940,12 +52940,12 @@
         }
       }
     },
-    "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着。关掉后，设置窗口关上时图标跟着收起。" : {
+    "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着，关上设置窗口也不收。关掉后，设置窗口关上时图标跟着收起。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On this version of macOS, hiding the Dock icon keeps panels that open afterward from getting the keyboard (you can’t type straight into Launchpad or the Launcher), so it stays by default. When off, the icon goes away when the Settings window closes."
+            "value" : "On this version of macOS, hiding the Dock icon keeps panels that open afterward from getting the keyboard (you can’t type straight into Launchpad or the Launcher), so by default it stays, even after the Settings window closes. When off, the icon goes away when the Settings window closes."
           }
         }
       }

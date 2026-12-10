@@ -1,12 +1,13 @@
 // 设置 › 通用（2026-11-18 设置改版 S2：外面只留常用的，成组的推进子页，零散的收进「高级…」）。外面四组：
 // ① 功能 ›（各功能的开关，FeaturesPage；Shell/Feature.swift）、插件 ›（侧栏的「插件」那一页）、菜单栏 ›（菜单栏图标和主界面怎么排，
 // MenuBarPage；2026-11-28 issue #60，菜单栏图标的两项从「高级…」挪过去）；
-// ② 语言（跟随系统 / 简体中文 / English，重新打开后生效；Shell/InterfaceLanguage.swift）、外观（三张缩略图）、强调色、登录时自动打开；
+// ② 语言（跟随系统 / 简体中文 / English，重新打开后生效；Shell/InterfaceLanguage.swift）、外观（三张缩略图）、强调色、登录时自动打开、
+// 在程序坞显示图标（只在 26 上；2026-12-10 从「高级…」挪来，有人问过）；
 // 「提示」：屏幕顶上冒出来的提示停多久、全屏时藏起来、截图录屏时不显示（产品体检 D4，2026-11-27 从刘海岛页的「高级…」挪来：
 // 提示是全 App 的，不随刘海岛插件，偏好键照旧是 island… 那三个），和「其他 App 发来的提示 ›」（issue #78，ExternalNoticesPage）；
 // ③ 权限 ›（辅助功能、屏幕录制、麦克风、15.4 起的剪贴板访问，同一种 PermissionRow；缺授权时这一组挪到最上面、行尾橙字）、
 // 同步 ›（SyncSection 原样搬进子页，行尾写上次同步）、备份与导出导入 ›（TransferSection 原样搬进子页）。
-// 「高级…」：呼出面板时挤压弹开、程序坞图标（只在 26 上）、数据目录。
+// 「高级…」：呼出面板时挤压弹开、触控板触感、数据目录。
 // 页头画在自己的 NavigationStack 里，推进子页时一起换掉。
 
 import AVFoundation
@@ -142,7 +143,7 @@ struct GeneralTab: View {
     }
   }
 
-  /// 外面四组：功能和插件；语言、外观、强调色、登录时打开；提示；权限、同步、备份三行推进行（缺授权时这一组挪到最上面）
+  /// 外面四组：功能和插件；语言、外观、强调色、登录时打开、程序坞图标；提示；权限、同步、备份三行推进行（缺授权时这一组挪到最上面）
   private var form: some View {
     Form {
       if missing > 0 { Section { subpageRows } }
@@ -212,6 +213,7 @@ struct GeneralTab: View {
               .foregroundStyle(.secondary)
           }
         }
+        dockIconRow
       } footer: {
         // 开关置灰的原因放页脚：写成开关的副标题会跟着一起变淡
         if !LaunchAtLogin.isInstalled {
@@ -304,7 +306,22 @@ struct GeneralTab: View {
     navigation.map { SettingsItem.subpageIsNew(subpage, fresh: $0.fresh) } ?? false
   }
 
-  /// 「高级…」表单：动效、程序坞的图标、数据目录（菜单栏图标挪进了「菜单栏 ›」）
+  /// 在程序坞显示图标，只在 macOS 26 上有（PR #1）：别的系统没有关掉设置后面板接不到键盘的问题。
+  /// 原来在「高级…」里，2026-12-10 有人在 26.6.2 上问「关闭设置窗口，dock 的图标不消失」，照 mac-native §1 ④ 挪到外面
+  @ViewBuilder private var dockIconRow: some View {
+    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
+      SettingRow(
+        title: "在程序坞显示图标", subtitle: "一直留着，关掉后面板可能接不到键盘",
+        info: "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着，关上设置窗口也不收。关掉后，设置窗口关上时图标跟着收起。"
+      ) {
+        Toggle("在程序坞显示图标", isOn: $dockIconOnTahoe)
+          .toggleStyle(.switch)
+      }
+      .settingsAnchor(.generalDockIcon)
+    }
+  }
+
+  /// 「高级…」表单：动效、数据目录（菜单栏图标挪进了「菜单栏 ›」，程序坞的图标挪到了外面）
   @ViewBuilder private var advanced: some View {
     Section {
       PreviewStage(still: .squeeze)
@@ -327,19 +344,6 @@ struct GeneralTab: View {
       .settingsAnchor(.generalHaptics)
     }
     .environment(previewFocus)
-    // 只在 macOS 26 上有（PR #1）：别的系统没有关掉设置后面板接不到键盘的问题
-    if ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26 {
-      Section {
-        SettingRow(
-          title: "在程序坞显示图标", subtitle: "关掉后面板可能接不到键盘",
-          info: "这一版系统上，收起程序坞图标会让之后弹出的面板接不到键盘（启动台、启动器不能直接打字），所以默认一直留着。关掉后，设置窗口关上时图标跟着收起。"
-        ) {
-          Toggle("在程序坞显示图标", isOn: $dockIconOnTahoe)
-            .toggleStyle(.switch)
-        }
-        .settingsAnchor(.generalDockIcon)
-      }
-    }
     Section {
       // 设置在系统的偏好设置里、日志在系统日志里，都不在这个目录：说明里不提（2026-10-29 照 Windows 的「数据目录」加）
       LabeledContent {
