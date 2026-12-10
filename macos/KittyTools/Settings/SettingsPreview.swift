@@ -105,6 +105,7 @@ struct PreviewStage: View {
   @AppStorage(Prefs.islandNotchClicks) private var notchClicks = true
   @AppStorage(Prefs.islandHoverExpands) private var hoverExpands = false
   @AppStorage(Prefs.clipboardPanelPosition) private var clipboardPosition = "top"
+  @AppStorage(Prefs.clipboardStyle) private var clipboardStyle = "list"
   @AppStorage(Prefs.launcherPanelPosition) private var launcherPosition = "top"
   @AppStorage(Prefs.translatePanelPosition) private var translatePosition = "top"
   @AppStorage(Prefs.translateFontScale) private var translateFontScale = 1.0
@@ -148,7 +149,7 @@ struct PreviewStage: View {
         "\(notchClicks)", "\(hoverExpands)", clipboardPosition, launcherPosition, translatePosition,
         deckEdge.rawValue, deckStyle.rawValue, deckSize.rawValue, "\(countdown)", "\(showsCursor)",
         "\(shortcutsOnly)", "\(translateFontScale)", "\(clipboardLens)", "\(clipboardImageRows)",
-        "\(clipboardLinkPreview)",
+        "\(clipboardLinkPreview)", clipboardStyle,
       ])
   }
   private var scene: PreviewScene { staged?.scene ?? playing ?? still }
@@ -187,6 +188,16 @@ struct PreviewStage: View {
     switch scene {
     case .placement: placementStage
     case .squeeze: squeezeStage
+    case .clipboardPanel where clipboardStyle == "cards":
+      // 卡片样式（issue #88）：底部横跨的一排卡，从底边升起
+      GeometryReader { proxy in
+        ClipShelfSketch()
+          .frame(width: proxy.size.width - 8, height: ClipShelfSketch.height)
+          .offset(y: step == 0 ? 12 : 0)
+          .opacity(step == 0 ? 0 : 1)
+          .position(x: proxy.size.width / 2, y: proxy.size.height - 4 - ClipShelfSketch.height / 2)
+      }
+      .transition(.opacity)
     case .clipboardPanel:
       // 现成的剪贴板示意（240 × 148）缩到一半
       let size = CGSize(width: 120, height: clipboardImageRows ? 79 : 74)

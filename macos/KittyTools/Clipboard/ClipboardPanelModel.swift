@@ -487,7 +487,10 @@ import Observation
     let tabs = shelfTabs
     guard tabs.count > 1 else { return }
     let current = tabs.firstIndex(of: shelfTab) ?? 0
-    selectTab(tabs[(current + offset + tabs.count) % tabs.count])
+    let next = tabs[(current + offset + tabs.count) % tabs.count]
+    selectTab(next)
+    // 卡片样式里没有筛选标签可读：说出换到了哪个（焦点一直在搜索框）
+    Island.post(title(of: next))
   }
 
   /// 标签上写的字

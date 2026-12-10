@@ -21,6 +21,7 @@ struct ClipCard: View, Equatable {
   /// 点按、拖动、右键菜单都经它；不参与比较（一块面板一直是同一个）
   let model: ClipboardPanelModel
   @State private var hovered = false
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
   static let width: CGFloat = 236
   static let height: CGFloat = 248
@@ -48,7 +49,10 @@ struct ClipCard: View, Equatable {
       footer
     }
     .frame(width: Self.width, height: Self.height)
-    .background(Self.paper)
+    // 降低透明度：纸不透（Whisker §7，只在 15；26 的玻璃自己变实）
+    .background(
+      Self.paper.opacity(Style.opaqueUnderlay(reduceTransparency: reduceTransparency) ? 1 : 0.92)
+    )
     .overlay {
       if isChecked == true { Style.brand.opacity(0.14) }
       if hovered && !isSelected { Style.hoverFill }
@@ -89,8 +93,8 @@ struct ClipCard: View, Equatable {
     .contextMenu { ActionContextMenu { model.actions(for: item, targets: [item]) } }
   }
 
-  /// 卡片的纸：浅色近白、深色近黑（同文本视图的底，略透一点让玻璃的颜色透上来）
-  private static let paper = Color(nsColor: .textBackgroundColor).opacity(0.92)
+  /// 卡片的纸：浅色近白、深色近黑（同文本视图的底，平时透 0.92 让玻璃的颜色透上来）
+  private static let paper = Color(nsColor: .textBackgroundColor)
 
   // MARK: 色带
 

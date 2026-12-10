@@ -481,6 +481,52 @@ struct AppListRow: View {
   }
 }
 
+/// 卡片样式的示意（设置页钉着的预览，issue #88）：顶栏（搜索框 + 粉色的「全部」）+ 一排带色带的小卡，第一张选中
+struct ClipShelfSketch: View {
+  static let height: CGFloat = 40
+
+  var body: some View {
+    let panel = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    VStack(spacing: 3) {
+      HStack(spacing: 3) {
+        Capsule().fill(.primary.opacity(0.12)).frame(width: 34, height: 5)
+        Capsule().fill(Style.brand.opacity(0.35)).frame(width: 10, height: 5)
+        Capsule().fill(.primary.opacity(0.08)).frame(width: 10, height: 5)
+      }
+      .frame(maxWidth: .infinity)
+      GeometryReader { proxy in
+        HStack(spacing: 3) {
+          ForEach(0..<Int(proxy.size.width / 21), id: \.self) { index in
+            VStack(spacing: 0) {
+              Self.bands[index % Self.bands.count].opacity(0.7).frame(height: 5)
+              // 纸同真的卡（文本底色）：深色里是深的
+              Color(nsColor: .textBackgroundColor)
+            }
+            .frame(width: 18)
+            .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 2, style: .continuous).hairlineBorder())
+            .overlay {
+              if index == 0 {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                  .strokeBorder(Style.brand, lineWidth: 1).padding(-1.5)
+              }
+            }
+          }
+        }
+      }
+    }
+    .padding(.horizontal, 5)
+    .padding(.vertical, 4)
+    .background(.background, in: panel)
+    .overlay(panel.hairlineBorder())
+    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+    .accessibilityHidden(true)
+  }
+
+  /// 几张卡的色带（来源 App 的颜色，示意；同「面板样式」的缩略图）
+  private static let bands: [Color] = [.blue, .green, .orange, .purple, .teal, .pink]
+}
+
 /// 剪贴板面板的示意图（实时预览，Sleeve 式）：单列 + 一块透镜 + 底栏，跟着「选中时原地展开预览」「链接显示网页标题和图片」变——
 /// 关掉透镜时选中行只是一条中性高亮（纯列表，多露出几行）；透镜里的链接有没有头图。只是线框，不画真内容
 /// 剪贴板面板的示意（「高级…」里跟着开关变；设置里的悬停预览也拿它演「挤压弹开」）

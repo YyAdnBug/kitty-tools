@@ -203,6 +203,14 @@ extension ClipShelfTests {
     #expect(none.search == 440 && none.shown.isEmpty && !none.more)
   }
 
+  /// 顶栏中间那一组：两边都让得开就在正中；左边一排多选动词（英文）压过来时挪到挨着它；两边都压到时贴左边
+  @Test func middleShift() {
+    #expect(ClipShelfView.middleShift(panel: 1454, left: 60, right: 260, middle: 700) == 0)
+    #expect(ClipShelfView.middleShift(panel: 1264, left: 600, right: 200, middle: 300) == 154)
+    #expect(ClipShelfView.middleShift(panel: 1264, left: 60, right: 600, middle: 300) == -154)
+    #expect(ClipShelfView.middleShift(panel: 1264, left: 600, right: 600, middle: 300) == 154)
+  }
+
   /// 对话框（#88 K2）：放得下时面板往上长对话框那么高、对话框贴着顶栏上沿；矮屏长到顶为止，对话框往下压到卡上
   @Test func dialogLayout() {
     #expect(ClipShelfView.dialogLayout(card: 300, limit: .infinity) == (300, 318))

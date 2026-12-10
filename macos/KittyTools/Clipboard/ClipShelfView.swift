@@ -22,6 +22,11 @@ struct ClipShelfView: View {
   @State private var groupsButtonX: CGFloat = 0
   /// 面板多宽（顶栏中间那一组按它分：搜索框多宽、几个收藏夹标签摆得下）
   @State private var panelWidth: CGFloat = 1454
+  /// 顶栏左边（条数 / 提示 / 多选动词）、右边（粘贴 · 操作 · 齿轮 图钉）、中间那一组实际多宽：中间那组照两边剩下的分，
+  /// 正中放不下时往空的那边挪（英文的多选动词比中文宽一倍）
+  @State private var leftWidth: CGFloat = 120
+  @State private var rightWidth: CGFloat = 260
+  @State private var middleWidth: CGFloat = 0
   /// 搜索框的左缘（面板坐标）：Tab 筛选面板从它下面落下来
   @State private var searchX: CGFloat = 0
   /// 开着的对话框多高（连外边距）：面板往上长这么多。记着是哪个对话框量的：换了一个（高的换矮的）先按 0 算，
@@ -36,9 +41,10 @@ struct ClipShelfView: View {
   static let height: CGFloat = barHeight + ClipCard.height + stripPadding * 2
   /// 搜索框（胶囊）最窄 / 最宽：顶栏中间放不下时先收收藏夹标签，再让搜索框
   static let searchWidths: ClosedRange<CGFloat> = 260...440
-  /// 顶栏两边给条数 / 按钮留的宽；多选时左边是一排动词，留得多
-  static let side: CGFloat = 260
-  static let multiSide: CGFloat = 480
+  /// 中间那一组最窄多宽（最窄的搜索框 + 收成一个的标签按钮）：左边的状态最多让到给它留下这么多
+  static let middleMin: CGFloat = 160 + 86
+  /// 中间那一组和两边至少隔多远
+  static let gutter: CGFloat = 16
   /// 「更多 ▾」那一格多宽、标签那一组的内边距、搜索框和标签之间的空
   static let moreWidth: CGFloat = 70
   static let segmentPadding: CGFloat = 6
@@ -160,9 +166,8 @@ struct ClipShelfView: View {
   private func topBar(count: Int) -> some View {
     let state = ClipBar.state(model: model, count: count, shownKeys: shownKeys)
     let tabs = model.shelfTabs
-    let side = model.multiSelection.isEmpty ? Self.side : Self.multiSide
     let middle = Self.middle(
-      available: panelWidth - side * 2 - 40,
+      available: panelWidth - 40 - leftWidth - rightWidth - Self.gutter * 2,
       tabWidths: tabs.map { Self.tabWidth(model.title(of: $0), symbol: Self.symbol(of: $0)) },
       groups: Set(tabs.indices.filter { if case .group = tabs[$0] { true } else { false } }),
       current: tabs.firstIndex(of: model.shelfTab) ?? 0)
@@ -185,10 +190,24 @@ struct ClipShelfView: View {
             UpdateBarHint { model.hidePanel() }.disabled(model.dialog != nil)
           }
         }
-        // 左边不越过给它留的宽（多选动词放不下时先截「已选 N 条」），中间那一组按这个宽算过
-        .frame(maxWidth: side, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) {
+          $0.size.width
+        } action: {
+          leftWidth = $0
+        }
+        // 左边最多让到中间那一组剩最窄（再放不下先截「已选 N 条」）
+        .frame(
+          maxWidth: max(0, panelWidth - 40 - rightWidth - Self.gutter * 2 - Self.middleMin),
+          alignment: .leading
+        )
+        .layoutPriority(1)
         Spacer(minLength: 0)
-        ClipBarControls(model: model, count: count)
+        HStack(spacing: 12) { ClipBarControls(model: model, count: count) }
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+          } action: {
+            rightWidth = $0
+          }
       }
       .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: state)
       .font(.system(size: 12))
@@ -201,8 +220,27 @@ struct ClipShelfView: View {
           segment(tabs, shown: middle.shown, more: middle.more)
         }
       }
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.width
+      } action: {
+        middleWidth = $0
+      }
+      .offset(
+        x: Self.middleShift(
+          panel: panelWidth, left: leftWidth, right: rightWidth, middle: middleWidth))
     }
     .frame(height: Self.barHeight)
+  }
+
+  /// 中间那一组往哪挪（纯函数，配单测）：放在正中；正中会压到左边 / 右边时挪到挨着它（两边各留 gutter），
+  /// 两边都压到时贴左边
+  static func middleShift(panel: CGFloat, left: CGFloat, right: CGFloat, middle: CGFloat)
+    -> CGFloat
+  {
+    let centered = (panel - middle) / 2
+    let minX = 20 + left + gutter
+    let maxX = panel - 20 - right - gutter - middle
+    return max(min(centered, maxX), minX) - centered
   }
 
   /// 顶栏中间那一组怎么分（纯函数，配单测；#88 S1）：标签先全摆，搜索框放不到最窄时从后往前把收藏夹收进「更多 ▾」；

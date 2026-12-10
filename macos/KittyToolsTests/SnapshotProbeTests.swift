@@ -7353,6 +7353,14 @@ struct SnapshotProbeTests {
         stages, size: NSSize(width: 520, height: 720), dark: dark,
         to: "\(out)/settings-stages\(dark ? "-dark" : "").png")
     }
+    // 剪贴板选了卡片样式（issue #88）：底部一排卡
+    prefs.set("cards", forKey: Prefs.clipboardStyle)
+    for dark in [false, true] {
+      try snapshot(
+        PreviewStage(still: .clipboardPanel).padding(20).defaultAppStorage(prefs),
+        size: NSSize(width: 520, height: 160), dark: dark,
+        to: "\(out)/settings-stage-clipboard-cards\(dark ? "-dark" : "").png")
+    }
     // 第 3 批：整个列表空着时的探头猫（提醒、网页搜索）
     prefs.set(SearchEngineDetail.encode([]), forKey: Prefs.launcherWebSearchEngines)
     let navigation = SettingsNavigation(defaults: nil)
