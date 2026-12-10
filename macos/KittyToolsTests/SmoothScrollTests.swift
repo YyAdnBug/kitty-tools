@@ -26,7 +26,7 @@ struct SmoothScrollTests {
     // 连续的、带阶段的不平滑（触控板放过；妙控鼠标只反向，见下一条）
     #expect(S.decide(.init(continuous: true, dy: -3), settings: settings, excluded: false) == .pass)
     #expect(S.decide(.init(phased: true, dy: -3), settings: settings, excluded: false) == .pass)
-    // 停用的 App 在前台、没有距离的：放过
+    // 停用的 App 在前台（没开反向）、没有距离的：放过
     #expect(S.decide(.init(dy: -1), settings: settings, excluded: true) == .pass)
     #expect(S.decide(.init(), settings: settings, excluded: false) == .pass)
     // 鼠标滚轮：一行 40 点
@@ -64,8 +64,10 @@ struct SmoothScrollTests {
       #expect(
         S.decide(wheel, settings: reverse, excluded: false)
           == .flip(vertical: true, horizontal: false))
-      // 停用的 App 里不反
-      #expect(S.decide(wheel, settings: reverse, excluded: true) == .pass)
+      // 停用的 App 里照样反（issue #89）
+      #expect(
+        S.decide(wheel, settings: reverse, excluded: true)
+          == .flip(vertical: true, horizontal: false))
     }
     // 修饰键、平滑程度 0 都不影响反向；左右反向管妙控鼠标左右划（它有真的横向，⇧ 不改归哪个开关）
     var both = reverse
@@ -171,8 +173,10 @@ struct SmoothScrollTests {
     #expect(
       S.decide(.init(dy: 1, dx: 1, command: true), settings: settings, excluded: false)
         == .flip(vertical: true, horizontal: true))
-    // 停用的 App 里也不反
-    #expect(S.decide(.init(dy: -1, option: true), settings: settings, excluded: true) == .pass)
+    // 停用的 App 里照样反（issue #89）
+    #expect(
+      S.decide(.init(dy: -1, option: true), settings: settings, excluded: true)
+        == .flip(vertical: true, horizontal: false))
   }
 
   /// issue #37：按着 ⌘ / ⌃ / ⌥ 拨的一格原样放过（缩放交给 App 和系统），滑着的那一段停下（不然一边缩放一边往下滚）。
@@ -231,7 +235,7 @@ struct SmoothScrollTests {
   }
 
   /// 投给一格一页的界面（issue #72：15 及以前的系统启动台，程序坞画的）的一格：不平滑、反向照旧，一格还是一格；
-  /// 停用的 App 照旧整个不管，妙控鼠标照旧只反向，正在滑的那一段停下
+  /// 停用的 App 同样不平滑、照样反（issue #89），妙控鼠标照旧只反向，正在滑的那一段停下
   @Test func pagedTargetsGetWholeNotches() {
     var settings = S.Settings()
     #expect(S.decide(.init(dy: -1), settings: settings, excluded: false, paged: true) == .pass)
@@ -240,7 +244,9 @@ struct SmoothScrollTests {
     #expect(
       S.decide(.init(dy: -1), settings: settings, excluded: false, paged: true)
         == .flip(vertical: true, horizontal: false))
-    #expect(S.decide(.init(dy: -1), settings: settings, excluded: true, paged: true) == .pass)
+    #expect(
+      S.decide(.init(dy: -1), settings: settings, excluded: true, paged: true)
+        == .flip(vertical: true, horizontal: false))
     #expect(
       S.decide(
         .init(continuous: true, phased: true, magicMouse: true, dy: -1), settings: settings,
@@ -463,6 +469,32 @@ struct SmoothScrollTests {
   }
 
   // MARK: 停用的 App、别的工具
+
+  /// issue #89：远程桌面 App（自带的停用名单里）里「鼠标上下反向」不起作用，App 自己的设置页、连上的 Windows 里都是——停用原来
+  /// 连反向一起不管。停用的 App 在前台时只是不平滑：一格还是一格，反向照开关来，正在滑的那一段停下；没开反向的原样放过
+  @Test func excludedAppsStillReverse() {
+    var settings = S.Settings()
+    let remote = S.isExcluded(app: "com.microsoft.rdc.macos", category: nil, list: [])
+    #expect(remote)
+    #expect(S.decide(.init(dy: -1), settings: settings, excluded: remote) == .pass)
+    settings.reverseVertical = true
+    let down = S.decide(.init(dy: -1), settings: settings, excluded: remote)
+    #expect(down == .flip(vertical: true, horizontal: false))
+    #expect(S.halts(.init(dy: -1), decision: down))
+    // 用户自己加的、游戏同样；左右反向、⇧ 拨的跟着上下反向，同不停用时
+    settings.reverseHorizontal = true
+    #expect(
+      S.decide(.init(dy: 2, dx: -1), settings: settings, excluded: true)
+        == .flip(vertical: true, horizontal: true))
+    settings.reverseHorizontal = false
+    #expect(
+      S.decide(.init(dx: 1, shift: true), settings: settings, excluded: true)
+        == .flip(vertical: false, horizontal: true))
+    // 触控板照旧放过
+    #expect(
+      S.decide(.init(continuous: true, phased: true, dy: -1), settings: settings, excluded: true)
+        == .pass)
+  }
 
   @Test func excludedApps() {
     #expect(S.isGame(category: "public.app-category.games"))

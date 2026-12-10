@@ -18264,22 +18264,22 @@
         }
       }
     },
+    "列表里的 App 在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面和标明是游戏的 App 自动不平滑，不用放进来；别的游戏、自己管滚轮的 App 放进来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While an app in this list is in front, scrolling isn’t smoothed, but reversing above still applies. Common virtual machines, remote desktops and apps marked as games aren’t smoothed automatically, so you don’t need to add them; add other games and apps that handle the wheel themselves."
+          }
+        }
+      }
+    },
     "列表里的 App 在前台时，打关键词照原样留着。密码框不用放进来：输密码时系统不让任何程序看到按键。默认放着几个密码管理器。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "While an app in this list is in front, keywords stay as you typed them. Password fields don’t need to be here: the system hides keystrokes from every app while you type a password. A few password managers are in the list by default."
-          }
-        }
-      }
-    },
-    "列表里的 App 在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面和标明是游戏的 App 自动照原样，不用放进来；别的游戏、自己管滚轮的 App 放进来。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "While an app in this list is in front, the wheel scrolls the way the system does (and isn’t reversed). Common virtual machines, remote desktops and apps marked as games are left alone automatically, so you don’t need to add them; add other games and apps that handle the wheel themselves."
           }
         }
       }
@@ -20536,12 +20536,12 @@
         }
       }
     },
-    "反向只管这台 Mac 接的鼠标，不跟着同步；停用的 App 里也不反向。" : {
+    "反向只管这台 Mac 接的鼠标，不跟着同步；下面停用的 App 里照样反向。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reversing applies only to the mouse on this Mac and doesn’t sync. It’s also off in the apps listed below."
+            "value" : "Reversing applies only to the mouse on this Mac and doesn’t sync. It still applies in the apps listed below."
           }
         }
       }
@@ -24040,12 +24040,12 @@
         }
       }
     },
-    "在游戏、虚拟机这类自己管滚轮的 App 里自动照原样，也能自己加" : {
+    "在游戏、虚拟机这类自己管滚轮的 App 里自动不平滑（反向照旧），也能自己加" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leaves apps that handle the wheel themselves, like games and virtual machines, alone automatically, and you can add your own"
+            "value" : "Automatically stops smoothing in apps that handle the wheel themselves, like games and virtual machines (reversing still applies), and you can add your own"
           }
         }
       }
@@ -57363,6 +57363,16 @@
         }
       }
     },
+    "选择的 App 在前台时不平滑，反向照旧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While a chosen app is in front, scrolling isn’t smoothed; reversing still applies"
+          }
+        }
+      }
+    },
     "选择的 App 在前台时，快捷键交给它" : {
       "localizations" : {
         "en" : {
@@ -57379,16 +57389,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While a chosen app is in front, keywords don’t expand"
-          }
-        }
-      }
-    },
-    "选择的 App 在前台时，滚轮照系统原样" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "While a chosen app is in front, the wheel scrolls the way the system does"
           }
         }
       }

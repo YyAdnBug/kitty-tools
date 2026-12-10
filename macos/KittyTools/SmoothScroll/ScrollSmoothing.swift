@@ -3,7 +3,8 @@
 // - 归不归它管（decide）：平滑只管鼠标滚轮——一格一格的、不连续的事件；连续的、带滚动 / 惯性阶段的（触控板、妙控鼠标）不平滑。
 //   妙控鼠标（按发送设备认，ScrollTap.isMagicMouse）只照两个反向开关就地反过来，同一下从开始到惯性的每个事件都反（开始那个
 //   行数是 0、像素不是 0，2026-11-18 用户的妙控鼠标实测）；触控板原样放过。Mos 按「有阶段就是触控板」认，分不出妙控鼠标。
-//   停用的 App 在前台时整个不管（不平滑、不反向）。修饰键：⌥ 按着时不平滑（临时关掉）；⇧ 按着时改成左右滚（照样平滑）；
+//   停用的 App 在前台时不平滑、照样反向（issue #89：原来连反向一起不管，远程桌面、虚拟机里反向不起作用；反向是这只鼠标的
+//   方向，哪个 App 里都一样）。修饰键：⌥ 按着时不平滑（临时关掉）；⇧ 按着时改成左右滚（照样平滑）；
 //   ⌘ / ⌃ 按着时不平滑（缩放这类交给 App 和系统）。反向不看修饰键，照样反；⇧ 按着时拨的还是上下那个滚轮，跟着「上下反向」。
 //   平滑程度拉到 0 = 不平滑、只反向。
 //   一格一页的系统界面（paged，issue #72：15 及以前的系统启动台，程序坞画的）同样不平滑、只反向：这类界面把一串像素滚动当成
@@ -68,11 +69,11 @@ nonisolated enum ScrollSmoothing {
     case smooth(dx: Double, dy: Double, flipped: Bool)
   }
 
-  /// excluded：前台 App 停用了平滑滚动（isExcluded）；paged：这一格投给一格一页的界面（pagedProcesses），不平滑、照样反向
+  /// excluded：前台 App 停用了平滑滚动（isExcluded）；paged：这一格投给一格一页的界面（pagedProcesses）。两样都是不平滑、
+  /// 照样反向（同按着 ⌥ 的一格）
   static func decide(_ wheel: Wheel, settings: Settings, excluded: Bool, paged: Bool = false)
     -> Decision
   {
-    guard !excluded else { return .pass }
     if wheel.continuous || wheel.phased {
       // 妙控鼠标本来就滑着滚：不平滑，只照开关反向（不看距离是不是 0：同一下的每个事件都反，开头才不会倒着动一个点）
       let (flipY, flipX) = (settings.reverseVertical, settings.reverseHorizontal)
@@ -84,7 +85,7 @@ nonisolated enum ScrollSmoothing {
     let flipY = settings.reverseVertical && wheel.dy != 0
     let flipX =
       (wheel.shift ? settings.reverseVertical : settings.reverseHorizontal) && wheel.dx != 0
-    if wheel.option || wheel.command || paged || !settings.smooths {
+    if wheel.option || wheel.command || paged || excluded || !settings.smooths {
       return flipY || flipX ? .flip(vertical: flipY, horizontal: flipX) : .pass
     }
     var dy = lines(flipY ? -wheel.dy : wheel.dy)
@@ -168,7 +169,7 @@ nonisolated enum ScrollSmoothing {
 
   // MARK: 停用的 App
 
-  /// 自己管滚轮、不该平滑的：虚拟机、远程桌面（一格变成几十个小滚动传过去）。游戏另按 App 的分类认（isGame）
+  /// 自己管滚轮、不该平滑的：虚拟机、远程桌面（一格变成几十个小滚动传过去；反向照旧，issue #89）。游戏另按 App 的分类认（isGame）
   static let builtInExcluded: Set<String> = [
     "com.parallels.desktop.console", "com.vmware.fusion", "com.utmapp.UTM",
     "org.virtualbox.app.VirtualBox", "org.virtualbox.app.VirtualBoxVM",
@@ -183,7 +184,7 @@ nonisolated enum ScrollSmoothing {
     return category.hasSuffix("games")
   }
 
-  /// 前台 App 停没停用：用户的名单、自带的那几个、游戏
+  /// 前台 App 停没停用平滑（反向照旧）：用户的名单、自带的那几个、游戏
   static func isExcluded(app: String?, category: String?, list: Set<String>) -> Bool {
     if let app, list.contains(app) || builtInExcluded.contains(app) { return true }
     return isGame(category: category)
