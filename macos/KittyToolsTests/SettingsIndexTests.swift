@@ -197,7 +197,7 @@ struct SettingsPlacesTests {
     #expect(navigation.page == .screenshot)
     #expect(navigation.path == [SettingsSubpage.screenshotHistory.route])
     #expect(navigation.advanced == nil)
-    navigation.open(.clipboardLens)
+    navigation.open(.clipboardPanelSize)
     #expect(navigation.page == .clipboard)
     #expect(navigation.path.isEmpty)
     #expect(navigation.advanced == .clipboard)

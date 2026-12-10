@@ -480,17 +480,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .clipboard, "选中时原地展开预览",
         LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
-        keys: [Prefs.clipboardShowPreview], place: .advanced)
+        keys: [Prefs.clipboardShowPreview])
     case .clipboardImageRows:
       Self.row(
         .clipboard, "列表里直接显示图片",
         LocalizedStringResource("search.clipboard.imageRows", defaultValue: "图片,缩略图,预览,大图"),
-        keys: [Prefs.clipboardImageRows], place: .advanced)
+        keys: [Prefs.clipboardImageRows])
     case .clipboardLinkPreview:
       Self.row(
         .clipboard, "链接显示网页标题和图片",
         LocalizedStringResource("search.clipboard.linkPreview", defaultValue: "链接,网页,标题"),
-        keys: [Prefs.clipboardLinkPreview], place: .advanced)
+        keys: [Prefs.clipboardLinkPreview])
     case .clipboardPasteOnClick:
       Self.row(
         .clipboard, "单击条目直接粘贴",
@@ -897,7 +897,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .record, "显示按键时",
         LocalizedStringResource("search.record.keysShown", defaultValue: "按键,只显示快捷键"),
-        keys: [Prefs.screenRecordKeysShortcutsOnly], place: .advanced)
+        keys: [Prefs.screenRecordKeysShortcutsOnly])
     case .recordAudioSource:
       Self.row(
         .record, "来源",
