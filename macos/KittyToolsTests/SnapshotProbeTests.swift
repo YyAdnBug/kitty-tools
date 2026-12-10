@@ -8252,6 +8252,64 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 剪贴板置顶（issue #88）。单独一个测试函数，几秒，图都以 clip-topped- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardTopped()'
+  /// 出：两条几天前的置顶在最上面一组「置顶 · 2」（第一条选中、透镜展开），下面是今天的；在置顶那条上开 ⌘K（「取消置顶」）；
+  /// 搜一个两边都有的词（置顶的命中仍在最上面一组）；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardTopped() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let address = "北京市海淀区中关村大街 1 号 3 层"
+    let invoice = "发票抬头：某某科技有限公司，税号 91110108MA00000000"
+    for (text, ago, name, bundle) in [
+      (address, 4 * 86_400.0, "备忘录", "com.apple.Notes"),
+      (invoice, 6 * 86_400, "邮件", "com.apple.mail"),
+      ("会议纪要第三条：周五前交初稿", 120, "备忘录", "com.apple.Notes"),
+      ("https://example.com/report", 600, "Safari", "com.apple.Safari"),
+      ("北京的那家店周日不开门", 3_600, "信息", "com.apple.MobileSMS"),
+    ] {
+      var item = ClipItem(
+        kind: .text, sourceName: name, sourceBundleID: bundle,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = text
+      store.record(item)
+    }
+    let id = { (text: String) in store.items.first { $0.text == text }!.id }
+    store.toggleTop([id(address)], now: Date.now.addingTimeInterval(-60))
+    store.toggleTop([id(invoice)])
+    let model = ClipboardPanelModel(store: store)
+    let states: [(String, (ClipboardPanelModel) -> Void)] = [
+      ("list", { _ in }),
+      (
+        "actions",
+        { m in
+          m.select(m.visibleItems[0])
+          m.showsActions = true
+        }
+      ),
+      ("search", { m in m.query = "北京" }),
+    ]
+    for dark in [false, true] {
+      for (name, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        configure(model)
+        try snapshot(
+          ClipboardPanelView(model: model),
+          size: NSSize(
+            width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+          dark: dark, to: "\(out)/clip-topped-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
   /// 启动器算时区和日期（第七轮体检 N3）。单独一个测试函数，几秒，图都以 launcher-time- 开头：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/launcherTime()'
   /// 现在固定成 2026-12-07 23:30（北京时间），东京已经是第二天。英文截图（-testLanguage en）输英文说法；浅深

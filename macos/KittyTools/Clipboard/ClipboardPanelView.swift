@@ -79,6 +79,8 @@ struct ClipboardPanelView: View {
     return min(max((rows - 0.5).rounded() + 0.5, rowRange.lowerBound), rowRange.upperBound)
   }
   static let emptyListHeight: CGFloat = 140
+  /// 「置顶」那一组的身份（分组按那天的零点认，置顶的不属于哪一天）
+  static let toppedDay = Date.distantFuture
   /// 筛选面板 / ⌘K 开着时列表区至少这么高（8.5 行菜单 + 上下余量），短列表时面板先长到放得下
   static let paletteListHeight: CGFloat = ActionMenu.rowHeight * 8.5 + 26
   /// 面板根视图的坐标系（多选底栏按钮报位置用）
@@ -86,7 +88,7 @@ struct ClipboardPanelView: View {
 
   var body: some View {
     let items = model.visibleItems
-    let sections = Self.daySections(items, now: shownAt)
+    let sections = Self.daySections(items, now: shownAt, topped: model.showsHistory)
     let lensOpen = showsLens && model.multiSelection.isEmpty
     let newSnippet = model.showsNewSnippetRow(in: items)
     VStack(spacing: 0) {
@@ -224,7 +226,7 @@ struct ClipboardPanelView: View {
     return height(
       rowsHeight: rowsHeight(
         items, newSnippet: model.showsNewSnippetRow(in: items), imageRows: imageRows),
-      sections: daySections(items).count,
+      sections: daySections(items, topped: model.showsHistory).count,
       reservesLens: showsLens && !items.isEmpty, banner: banner, model: model, maxRows: maxRows)
   }
 
@@ -336,11 +338,23 @@ struct ClipboardPanelView: View {
   /// 按天分组：今天 / 昨天 / M月d日 / yyyy年M月d日（有搜索词时也是，标题后的数字就是命中条数）。
   /// 行号是在整个列表里的序号（⌘数字用）。列表按复制时间新→旧，同一天是连续的：只在换天时算零点、格式化一次，
   /// 落在当前这组那天里的直接归进去（每条都算 startOfDay 的话 800 条要 3 ms，每次按键都重算一遍）
-  static func daySections(_ items: [ClipItem], now: Date = .now) -> [DaySection] {
+  /// topped：开头连着的置顶条目（visibleItems 已经把它们挪到最前，issue #88）单独一组「置顶」，在日子分组前面；
+  /// 只剩片段时（置顶是收藏的一种排法）传 false
+  static func daySections(_ items: [ClipItem], now: Date = .now, topped: Bool = false)
+    -> [DaySection]
+  {
     let calendar = Calendar.current
     var sections: [DaySection] = []
+    let toppedCount = topped ? (items.firstIndex { !$0.isTopped } ?? items.count) : 0
+    if toppedCount > 0 {
+      sections.append(
+        (
+          toppedDay, String(localized: "clipboard.section.topped", defaultValue: "置顶"),
+          Array(items.enumerated().prefix(toppedCount))
+        ))
+    }
     var day: Range<Date>?
-    for row in items.enumerated() {
+    for row in items.enumerated().dropFirst(toppedCount) {
       if let day, day.contains(row.element.copiedAt) {
         sections[sections.count - 1].rows.append(row)
       } else {
@@ -670,7 +684,12 @@ private struct ClipList: View, Equatable {
     // 让整块透镜露出来：只在它（连同吸顶的分组标题）被挡住时滚，按前缀和算（共用 ListReveal）
     .modifier(
       RevealsSelection(
-        position: $position, key: selected?.id, motion: model.selectionMotion,
+        position: $position,
+        key: selected.map {
+          // 带上在不在「置顶」那一组：置顶 / 取消置顶挪了位置、选中的还是这一条时也要滚过去（issue #88）
+          RowID(section: $0.isTopped ? ClipboardPanelView.toppedDay : .distantPast, item: $0.id)
+        },
+        motion: model.selectionMotion,
         coveredTop: ClipboardPanelView.headerHeight, inset: ClipboardPanelView.inset
       ) {
         guard let id = selected?.id, let offset = layout.offset(of: id) else { return nil }

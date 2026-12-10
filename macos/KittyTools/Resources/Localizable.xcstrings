@@ -3807,6 +3807,23 @@
         }
       }
     },
+    "clipboard.section.topped" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "置顶"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned"
+          }
+        }
+      }
+    },
     "clothesline.keep" : {
       "comment" : "晾衣绳上把一张固定住，新截图挤不掉它",
       "extractionState" : "extracted_with_value",
@@ -19915,6 +19932,16 @@
         }
       }
     },
+    "取消置顶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin from Top"
+          }
+        }
+      }
+    },
     "取消跳过" : {
       "localizations" : {
         "en" : {
@@ -26404,6 +26431,16 @@
         }
       }
     },
+    "已取消置顶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpinned from top"
+          }
+        }
+      }
+    },
     "已取消隐藏" : {
       "localizations" : {
         "en" : {
@@ -28244,6 +28281,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resumed"
+          }
+        }
+      }
+    },
+    "已置顶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned to top"
           }
         }
       }
@@ -48600,6 +48647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Romanian"
+          }
+        }
+      }
+    },
+    "置顶" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin to Top"
           }
         }
       }

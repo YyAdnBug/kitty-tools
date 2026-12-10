@@ -284,6 +284,23 @@ import Observation
   // MARK: 列表
 
   var visibleItems: [ClipItem] {
+    let found = filteredItems
+    // 置顶的排在最前（issue #88）：先置顶的在上，同一刻置顶的照复制时间新→旧。置顶是收藏的一种排法，只剩片段时不排
+    guard showsHistory, store.mayHaveTopped else { return found }
+    return Self.toppedFirst(found)
+  }
+
+  /// 置顶的挪到最前（稳定：别的条目照原来的顺序），没有置顶的原样返回
+  static func toppedFirst(_ items: [ClipItem]) -> [ClipItem] {
+    var topped = items.filter(\.isTopped)
+    guard !topped.isEmpty else { return items }
+    topped.sort {
+      $0.toppedAt != $1.toppedAt ? $0.toppedAt! < $1.toppedAt! : $0.copiedAt > $1.copiedAt
+    }
+    return topped + items.filter { !$0.isTopped }
+  }
+
+  private var filteredItems: [ClipItem] {
     let found = store.search(query)
     // 范围是「全部」、没有筛选时就是搜索结果，不再逐条判断（每次按键要取好几次，800 条一次约 1 ms）
     guard
@@ -754,7 +771,10 @@ import Observation
   /// 列表已经算好时用它，省一次搜索
   func targets(in items: [ClipItem]) -> [ClipItem] {
     guard !multiSelection.isEmpty else { return selectedItem(in: items).map { [$0] } ?? [] }
-    return items.filter { multiSelection.contains($0.id) }.reversed()
+    let picked = items.filter { multiSelection.contains($0.id) }
+    // 列表按复制时间新→旧，反过来就是旧→新；置顶的被挪到了最前（issue #88），这时按复制时间重排
+    guard picked.contains(where: \.isTopped) else { return picked.reversed() }
+    return picked.sorted { $0.copiedAt < $1.copiedAt }
   }
 
   var targetIDs: Set<UUID> { Set(targets.map(\.id)) }
@@ -1274,6 +1294,19 @@ import Observation
     warnExpiring(expiring)
   }
 
+  /// ⌘K / 右键「置顶」「取消置顶」（issue #88）：置顶的在列表最上面一组，置顶时顺手收藏；取消置顶回到按时间的位置、仍是收藏。
+  /// 条目不会从当前列表消失（置顶只换位置），选中跟着它走
+  func toggleTop(_ ids: Set<UUID>) {
+    guard showsHistory else { return }
+    noteActivity()
+    listMotion = .settle
+    // 刚打开时选中的是「第一条」（selectedID 空着）：置顶 / 取消置顶会换掉第一条，先把选中定在现在这一条
+    if selectedID == nil { selectedID = selectedItem?.id }
+    let text: LocalizedStringResource = store.toggleTop(ids) ? "已置顶" : "已取消置顶"
+    guard isQuickLooking, let island else { return showToast(.message(text)) }
+    island.show(text, tone: .info, symbol: "arrow.up.to.line.circle.fill")
+  }
+
   /// 移出片段（体检 C1）：收藏、收藏夹、备注都不动
   func removeFromSnippets(_ ids: Set<UUID>) {
     var expiring = 0
@@ -1504,6 +1537,11 @@ import Observation
       let favorite = targets.allSatisfy(\.favorite)
       add(favorite ? "取消收藏" : "收藏", favorite ? "star.slash" : "star", "⌘D", section: 2) {
         [unowned self] in toggleFavorite(ids)
+      }
+      // 置顶（issue #88）：收藏的一种排法，不设快捷键（⌘P 是固定面板）
+      let topped = targets.allSatisfy(\.isTopped)
+      add(topped ? "取消置顶" : "置顶", topped ? "arrow.down.to.line" : "arrow.up.to.line", section: 2) {
+        [unowned self] in toggleTop(ids)
       }
       // 收藏夹：有收藏夹时是一级子列表（当前的 ✓、移出、新建，体检 C3），一个都没有就直接新建
       if store.groups.isEmpty {

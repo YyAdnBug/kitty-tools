@@ -121,6 +121,7 @@ LaunchServices 按调用方 App 自己的语言给，界面定成中文时英文
 | 截取上次区域 | Capture Previous Area（Previous Area） | |
 | 识字 | Capture Text | |
 | 钉图 | Pin（Pinned Screenshot） | |
+| 置顶（剪贴板条目，issue #88） | Pin to Top / Unpin from Top；列表里那一组 Pinned | 和 ⌘P 固定面板（Pin / Unpin）、钉到屏幕（Pin to Screen）是三件事，动作名别缩成 Pin |
 | 长截图 | Scrolling Capture | |
 | 截图历史 | Screenshot History（History） | |
 | 标注 / 打码 | Annotate / Blur | |
