@@ -15,6 +15,8 @@ extension AppDelegate {
     guard !features.isDisjoint(with: [.clipboard, .snippets]) else { return }
     clipboardModel.showsHistory = features.contains(.clipboard)
     clipboardModel.showsSnippets = features.contains(.snippets)
+    // 卡片样式（issue #88）的键位、标签只在卡片面板开着时算数
+    clipboardModel.cardsLayout = Self.cardsStyle
     // 已开着但不是 key 时 toggle 是「聚焦」而不是收起：同样要收起另一个
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) {
       builtLauncherPanel?.hide()
@@ -168,13 +170,13 @@ extension AppDelegate {
       return toggleClipboard()
     }
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
   }
 
   /// 启动器「sn 关键词」：呼出面板、停在片段、带上搜索词
   func searchSnippets(_ keyword: String) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     clipboardModel.query = keyword
   }
 
@@ -183,7 +185,7 @@ extension AppDelegate {
   func editSnippet(_ id: UUID?) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
     // 换范围会把选中清回第一条：先换范围再选中
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     if let id, let item = clipboardStore.items.first(where: { $0.id == id }) {
       clipboardModel.select(item)
       clipboardModel.dialog = .edit(id)

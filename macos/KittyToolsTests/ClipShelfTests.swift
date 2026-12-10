@@ -97,3 +97,117 @@ extension ClipShelfTests {
     #expect(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == 0)
   }
 }
+
+// MARK: 键盘、标签、顶栏、跟着选中滚（第 3 批）
+
+extension ClipShelfTests {
+  /// texts[0] 是最新的一条（第一张）
+  private func makeModel(_ texts: [String]) throws -> ClipboardPanelModel {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: directory))
+    for (index, text) in texts.enumerated().reversed() {
+      var item = ClipItem(kind: .text, copiedAt: Date.now.addingTimeInterval(-Double(index + 1)))
+      item.text = text
+      store.record(item)
+    }
+    let model = ClipboardPanelModel(store: store)
+    model.writeClipboard = { _ in }
+    model.cardsLayout = true
+    return model
+  }
+
+  /// 卡片样式（11-24 D1 D2）：←→ 换卡、到头不绕，↑↓ 吞掉不动，⌘↑ ⌘↓ 第一张 / 最后一张，⇧→ 扩展多选；列表的键位照旧
+  @Test func cardKeys() throws {
+    let model = try makeModel(["a", "b", "c"])
+    func selected() -> String? { model.selectedItem?.text }
+    #expect(model.handleCommand(#selector(NSResponder.moveRight(_:))) && selected() == "b")
+    #expect(model.handleCommand(#selector(NSResponder.moveDown(_:))) && selected() == "b")
+    #expect(model.handleCommand(#selector(NSResponder.moveUp(_:))) && selected() == "b")
+    #expect(
+      model.handleCommand(#selector(NSResponder.moveToEndOfDocument(_:))) && selected() == "c")
+    #expect(model.handleCommand(#selector(NSResponder.moveRight(_:))) && selected() == "c")
+    #expect(
+      model.handleCommand(#selector(NSResponder.moveToBeginningOfDocument(_:))) && selected() == "a"
+    )
+    // 第一张上按 ←：不动，勾着的也别清
+    model.multiSelection = Set(model.visibleItems.prefix(2).map(\.id))
+    #expect(model.handleCommand(#selector(NSResponder.moveLeft(_:))) && selected() == "a")
+    #expect(model.multiSelection.count == 2)
+    model.multiSelection = []
+    #expect(model.handleCommand(#selector(NSResponder.moveRightAndModifySelection(_:))))
+    #expect(model.targets.compactMap(\.text) == ["a", "b"].reversed())
+    // 列表：↓ 往下走、到头绕回，⌘↓ 不归面板（交给搜索框挪光标）
+    model.reset()
+    model.cardsLayout = false
+    #expect(model.handleCommand(#selector(NSResponder.moveUp(_:))) && selected() == "c")
+    #expect(!model.handleCommand(#selector(NSResponder.moveToEndOfDocument(_:))))
+    #expect(!model.handleCommand(#selector(NSResponder.moveToEndOfLine(_:))))
+  }
+
+  /// 顶栏的标签（#88 S1）：全部 · 收藏 · 各个收藏夹 · 片段；⇧Tab、⌘← ⌘→ 换；范围、收藏夹不出筛选标签，Tab 筛选里也不列；
+  /// 片段关着没有「片段」，只剩片段时一个都不摆
+  @Test func shelfTabs() throws {
+    let model = try makeModel(["a", "b"])
+    let group = try #require(model.store.createGroup(named: "工作"))
+    model.store.assign([try #require(model.store.items.last).id], to: group.id)
+    #expect(
+      model.shelfTabs == [.scope(.all), .scope(.favorites), .group(group.id), .scope(.snippets)])
+    #expect(model.shelfTab == .scope(.all))
+    #expect(model.handleCommand(#selector(NSResponder.insertBacktab(_:))))
+    #expect(model.shelfTab == .scope(.favorites))
+    #expect(model.handleCommand(#selector(NSResponder.moveToEndOfLine(_:))))
+    #expect(model.shelfTab == .group(group.id) && model.visibleItems.compactMap(\.text) == ["b"])
+    #expect(model.tokens.isEmpty)
+    #expect(model.handleCommand(#selector(NSResponder.moveToRightEndOfLine(_:))))
+    #expect(model.shelfTab == .scope(.snippets) && model.groupFilter == .all)
+    #expect(model.handleCommand(#selector(NSResponder.moveToBeginningOfLine(_:))))
+    #expect(model.shelfTab == .group(group.id))
+    let ids = model.filterItems.map(\.id)
+    #expect(!ids.contains("scope.favorites") && !ids.contains("group.\(group.id)"))
+    #expect(ids.contains("manage"))
+    // 收藏夹被删了（别的电脑同步删的）、筛选还指着它：标签回到「全部」
+    model.store.deleteGroup(group.id)
+    #expect(model.shelfTab == .scope(.all))
+    let kept = try #require(model.store.createGroup(named: "生活"))
+    model.selectTab(.group(kept.id))
+    model.showsSnippets = false
+    #expect(model.shelfTabs.last == .group(kept.id))
+    model.showsHistory = false
+    #expect(model.shelfTabs.isEmpty)
+    // 列表：照旧出范围、收藏夹的标签
+    model.showsHistory = true
+    model.cardsLayout = false
+    model.selectTab(.group(kept.id))
+    #expect(model.tokens.map(\.kind) == [.group])
+  }
+
+  /// 顶栏中间那一组（#88 S1）：宽的全摆、搜索框 440；窄的从后往前把收藏夹收进「更多」，全部 / 收藏 / 片段一直在，
+  /// 搜索框最窄 160；没有标签（只剩片段）时只有搜索框
+  @Test func topBarMiddle() {
+    let widths: [CGFloat] = [70, 70, 90, 90, 70]
+    let wide = ClipShelfView.middle(available: 1000, tabWidths: widths, groups: [2, 3])
+    #expect(wide.search == 440 && wide.shown == [0, 1, 2, 3, 4] && !wide.more)
+    let narrow = ClipShelfView.middle(available: 600, tabWidths: widths, groups: [2, 3])
+    // 标签之间各 2 pt 也算进去：6 + 70 + 70 + 70 + 70（更多）+ 3 × 2 + 10 = 302
+    #expect(narrow.shown == [0, 1, 4] && narrow.more && narrow.search == 298)
+    // 收藏夹都收了还放不下（窄屏上多选）：整组收成一个按钮
+    let tiny = ClipShelfView.middle(available: 300, tabWidths: widths, groups: [2, 3])
+    #expect(tiny.shown.isEmpty && tiny.more && tiny.search == 214)
+    // 收起时按钮上写当前标签的名字，按它的宽算（比「更多」宽的收藏夹名）
+    let named = ClipShelfView.middle(available: 300, tabWidths: widths, groups: [2, 3], current: 2)
+    #expect(named.shown.isEmpty && named.search == 194)
+    #expect(ClipShelfView.middle(available: 100, tabWidths: widths, groups: [2, 3]).search == 160)
+    let none = ClipShelfView.middle(available: 600, tabWidths: [], groups: [])
+    #expect(none.search == 440 && none.shown.isEmpty && !none.more)
+  }
+
+  /// 选中的卡露出来（同竖排的 ListReveal）：看得见不滚；挡在右边贴右边、挡在左边贴左边，两头留 inset
+  @Test func revealTarget() {
+    #expect(ClipShelfStrip.revealTarget(index: 1, topped: 0, offset: 0, width: 1454) == nil)
+    #expect(ClipShelfStrip.revealTarget(index: 8, topped: 0, offset: 0, width: 1454) == 802)
+    #expect(ClipShelfStrip.revealTarget(index: 2, topped: 0, offset: 2000, width: 1454) == 496)
+    #expect(ClipShelfStrip.revealTarget(index: 0, topped: 0, offset: 300, width: 1454) == 0)
+  }
+}

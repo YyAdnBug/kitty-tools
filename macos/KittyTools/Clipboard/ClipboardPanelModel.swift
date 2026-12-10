@@ -155,6 +155,9 @@ import Observation
   /// 截图自检、单测直接设。剪贴板关着时面板里只剩片段（范围锁在片段，收藏、收藏夹、普通历史都不出现）；片段关着时面板里
   /// 看不到片段（片段范围、⌘N、存为 / 移出片段、关键词都没有，只是片段、不是收藏的条目不列）
   var showsHistory = true { didSet { normalizeScope() } }
+  /// 现在是卡片样式（issue #88，设置 › 剪贴板「面板样式」）：←→ 换卡、⌘←→ / ⇧Tab 换顶栏的范围和收藏夹标签、↑↓ 不动，
+  /// 范围和收藏夹不出筛选标签（顶栏摆着）、Tab 筛选里也不列；列表的键位一个不变。AppDelegate 每次呼出前按设置设
+  var cardsLayout = false
   var showsSnippets = true { didSet { normalizeScope() } }
 
   /// 范围的起点：复位、删掉范围标签、再选一次已选的范围都回到它。剪贴板关着时是片段
@@ -399,7 +402,7 @@ import Observation
   /// 生效的范围 / 筛选，按 范围 → 类型或形态 → 来源 → 收藏夹 排
   var tokens: [Token] {
     var tokens: [Token] = []
-    if scope != homeScope { tokens.append(Token(kind: .scope, title: scope.title)) }
+    if scope != homeScope, !cardsLayout { tokens.append(Token(kind: .scope, title: scope.title)) }
     if let form {
       tokens.append(Token(kind: .type, title: form.title))
     } else if let kind {
@@ -409,7 +412,7 @@ import Observation
       let name = store.items.first { $0.sourceBundleID == sourceBundleID }?.sourceTitle
       tokens.append(Token(kind: .source, title: name ?? sourceBundleID))
     }
-    if case .group(let id) = groupFilter {
+    if case .group(let id) = groupFilter, !cardsLayout {
       tokens.append(
         Token(
           kind: .group, title: store.groups.first { $0.id == id }?.name ?? String(localized: "收藏夹"))
@@ -432,10 +435,63 @@ import Observation
 
   /// ⇧Tab：范围在 全部 → 收藏 → 片段 之间循环（片段关着时只有前两个；剪贴板关着时只有片段，不动）
   func cycleScope() {
+    if cardsLayout { return cycleTab(by: 1) }
     let all = scopes
     guard all.count > 1 else { return }
     palette = nil
     scope = all[((all.firstIndex(of: scope) ?? 0) + 1) % all.count]
+  }
+
+  // MARK: 卡片样式顶栏的标签（issue #88 S1）
+
+  /// 顶栏的一个标签：范围（全部、收藏、片段）或一个收藏夹
+  enum ShelfTab: Hashable {
+    case scope(Scope)
+    case group(UUID)
+  }
+
+  /// 卡片样式顶栏摆的标签：全部 · 收藏 · 各个收藏夹（按拖动顺序）· 片段（片段关着时没有）；剪贴板关着、只剩片段时一个都不摆
+  var shelfTabs: [ShelfTab] {
+    guard showsHistory else { return [] }
+    return [.scope(.all), .scope(.favorites)] + store.groups.map { .group($0.id) }
+      + (showsSnippets ? [.scope(.snippets)] : [])
+  }
+
+  /// 现在停在哪个标签：按了收藏夹的就是那个收藏夹，否则是范围
+  var shelfTab: ShelfTab {
+    if case .group(let id) = groupFilter, store.groups.contains(where: { $0.id == id }) {
+      return .group(id)
+    }
+    return .scope(scope)
+  }
+
+  /// 点一个标签：范围换范围（收藏夹筛选清掉），收藏夹 = 范围「全部」里按这个收藏夹筛
+  func selectTab(_ tab: ShelfTab) {
+    palette = nil
+    switch tab {
+    case .scope(let scope):
+      groupFilter = .all
+      self.scope = scope
+    case .group(let id):
+      scope = .all
+      groupFilter = .group(id)
+    }
+  }
+
+  /// ⇧Tab、⌘← / ⌘→：在标签里前后换（到头绕回去）
+  func cycleTab(by offset: Int) {
+    let tabs = shelfTabs
+    guard tabs.count > 1 else { return }
+    let current = tabs.firstIndex(of: shelfTab) ?? 0
+    selectTab(tabs[(current + offset + tabs.count) % tabs.count])
+  }
+
+  /// 标签上写的字
+  func title(of tab: ShelfTab) -> String {
+    switch tab {
+    case .scope(let scope): scope.title
+    case .group(let id): store.groups.first { $0.id == id }?.name ?? String(localized: "收藏夹")
+    }
   }
 
   /// ⌫（搜索为空）：第一下选中最后一个标签，第二下删掉
@@ -515,6 +571,29 @@ import Observation
       pasteSelection(plainText: !pastesPlainByDefault)
     case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) where palette != nil: break
     case _ where palette != nil: return false
+    // 卡片样式（issue #88，11-24 D1 D2 + S1）：←→ 换卡（搜索词里挪光标用 ⌥←→ 或鼠标）、⇧←→ 扩展多选、↑↓ 不动、
+    // ⌘↑ ⌘↓ 第一张 / 最后一张、⌘← ⌘→ 换顶栏的标签。输入法组字时这些键归输入法（系统不回调）
+    case #selector(NSResponder.moveLeft(_:)) where cardsLayout: move(by: -1, wraps: false)
+    case #selector(NSResponder.moveRight(_:)) where cardsLayout: move(by: 1, wraps: false)
+    case #selector(NSResponder.moveLeftAndModifySelection(_:)) where cardsLayout:
+      move(by: -1, extending: true)
+    case #selector(NSResponder.moveRightAndModifySelection(_:)) where cardsLayout:
+      move(by: 1, extending: true)
+    case #selector(NSResponder.moveUp(_:)) where cardsLayout,
+      #selector(NSResponder.moveDown(_:)) where cardsLayout,
+      #selector(NSResponder.moveUpAndModifySelection(_:)) where cardsLayout,
+      #selector(NSResponder.moveDownAndModifySelection(_:)) where cardsLayout:
+      break
+    case #selector(NSResponder.moveToBeginningOfDocument(_:)) where cardsLayout:
+      moveToEnd(last: false)
+    case #selector(NSResponder.moveToEndOfDocument(_:)) where cardsLayout:
+      moveToEnd(last: true)
+    case #selector(NSResponder.moveToBeginningOfLine(_:)) where cardsLayout,
+      #selector(NSResponder.moveToLeftEndOfLine(_:)) where cardsLayout:
+      cycleTab(by: -1)
+    case #selector(NSResponder.moveToEndOfLine(_:)) where cardsLayout,
+      #selector(NSResponder.moveToRightEndOfLine(_:)) where cardsLayout:
+      cycleTab(by: 1)
     case #selector(NSResponder.moveRight(_:)) where caretAtEnd && selectedItem != nil:
       palette = .actions
     case #selector(NSResponder.deleteBackward(_:)) where query.isEmpty:
@@ -643,17 +722,20 @@ import Observation
     return true
   }
 
-  /// extending：⇧↑ / ⇧↓，从锚点到新位置整段选中（和系统列表一致）
-  private func move(by offset: Int, extending: Bool = false) {
+  /// extending：⇧↑ / ⇧↓，从锚点到新位置整段选中（和系统列表一致）。wraps：到头绕回另一头（列表）；
+  /// 卡片样式不绕（一排几千张，← 一下跳到最后一张不对）
+  private func move(by offset: Int, extending: Bool = false, wraps: Bool = true) {
     let items = visibleItems
     guard !items.isEmpty else { return }
     // 选中项先取出来：写进 firstIndex 的闭包里的话每比一条都重新搜索、过滤整个列表（选中第 700 条时按一下 300 ms）
     let selectedID = selectedItem(in: items)?.id
     let current = items.firstIndex { $0.id == selectedID } ?? 0
     let next =
-      extending
+      extending || !wraps
       ? min(max(current + offset, 0), items.count - 1)
       : (current + offset + items.count) % items.count
+    // 卡片样式在第一张按 ←、最后一张按 →：不动，多选也别清
+    if next == current, !extending, !wraps { return }
     isBrowsing = true
     selectionMotion = Style.isKeyRepeat ? .instant : .snap
     if extending {
@@ -666,6 +748,18 @@ import Observation
     select(items[next])
     // 焦点一直在搜索框：说出选中了什么（A1；图片的摘要本来就是「图片 宽×高」，不再说一遍种类）
     let item = items[next]
+    Island.announceSettled(item.title, item.kind == .image ? nil : item.kind.title)
+  }
+
+  /// 卡片样式 ⌘↑ / ⌘↓：第一张 / 最后一张（多选取消）
+  private func moveToEnd(last: Bool) {
+    let items = visibleItems
+    guard let item = last ? items.last : items.first else { return }
+    isBrowsing = true
+    // 一下跳几千张：不带动画（滚过去的每一帧都要画一批新卡）
+    selectionMotion = .instant
+    multiSelection = []
+    select(item)
     Island.announceSettled(item.title, item.kind == .image ? nil : item.kind.title)
   }
 
@@ -1687,10 +1781,12 @@ import Observation
       ) { [unowned self] in self.scope = self.scope == scope ? homeScope : scope }
     }
     // 收藏、收藏夹、管理收藏夹是剪贴板的；范围「片段」两个都开着才有（只剩片段时范围就是它）；类型只剩片段时没有（片段都是文字）
-    var items = showsHistory ? [scopeItem(.favorites)] : []
+    // 卡片样式（issue #88）：范围、收藏夹摆在顶栏的标签里，这里不列
+    let listsScopes = !cardsLayout
+    var items = showsHistory && listsScopes ? [scopeItem(.favorites)] : []
     var groupCounts: [UUID: Int] = [:]
     for item in store.items { if let id = item.groupID { groupCounts[id, default: 0] += 1 } }
-    for group in store.groups where showsHistory {
+    for group in store.groups where showsHistory && listsScopes {
       let isOn = groupFilter == .group(group.id)
       items.append(
         ActionMenu.Item(
@@ -1698,7 +1794,7 @@ import Observation
           isChecked: isOn, id: "group.\(group.id)"
         ) { [unowned self] in groupFilter = isOn ? .all : .group(group.id) })
     }
-    if showsHistory, showsSnippets { items.append(scopeItem(.snippets)) }
+    if showsHistory, showsSnippets, listsScopes { items.append(scopeItem(.snippets)) }
     for kind in [ClipItem.Kind.text, .image, .file] where showsHistory {
       let isOn = self.kind == kind && form == nil
       items.append(

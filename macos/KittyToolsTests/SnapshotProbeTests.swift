@@ -8360,8 +8360,12 @@ struct SnapshotProbeTests {
       "会议纪要第三条：周五前交初稿，周一评审。初稿要包括这次改版的范围、要用户拍板的几项，以及每一批大概多久。",
       ago: 30, ("备忘录", "com.apple.Notes"))
     store.toggleTop([store.items.first { $0.text?.hasPrefix("北京") == true }!.id])
+    // 收藏夹（#88 S1：顶栏的标签，1280 宽时放不下的收进「更多」）
+    let groups = ["工作", "生活", "购物清单", "旅行计划"].compactMap { store.createGroup(named: $0) }
+    store.assign([store.items.first { $0.text?.hasPrefix("{") == true }!.id], to: groups[0].id)
     _ = await ThumbnailView.load(image.id, images: store.images, maxPixel: ThumbnailView.lensPixel)
     let model = ClipboardPanelModel(store: store)
+    model.cardsLayout = true
     let suite = "kitty-snapshot-\(UUID().uuidString)"
     let prefs = try #require(UserDefaults(suiteName: suite))
     defer { prefs.removePersistentDomain(forName: suite) }
@@ -8374,12 +8378,16 @@ struct SnapshotProbeTests {
       ("-multi", 1470, { m in m.multiSelection = Set(m.visibleItems.prefix(3).map(\.id)) }),
       ("-empty", 1470, { m in m.query = "没有这样的字" }),
       ("-1280", 1280, { _ in }),
+      ("-group", 1470, { m in m.selectTab(.group(groups[0].id)) }),
+      ("-1280-more", 1280, { m in m.selectTab(.group(groups[3].id)) }),
+      ("-1280-multi", 1280, { m in m.multiSelection = Set(m.visibleItems.prefix(2).map(\.id)) }),
     ]
     for dark in [false, true] {
       for (name, width, configure) in states {
         model.reset()
         model.showsHistory = true
         model.showsSnippets = true
+        model.cardsLayout = true
         configure(model)
         try snapshot(
           ClipShelfView(model: model).defaultAppStorage(prefs),

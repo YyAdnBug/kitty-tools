@@ -20,6 +20,8 @@ struct ClipShelfView: View {
   @State private var shownKeys: EventModifiers = []
   /// 多选「收藏夹…」按钮的左缘（面板坐标）
   @State private var groupsButtonX: CGFloat = 0
+  /// 面板多宽（顶栏中间那一组按它分：搜索框多宽、几个收藏夹标签摆得下）
+  @State private var panelWidth: CGFloat = 1454
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   static let barHeight: CGFloat = 52
@@ -27,8 +29,17 @@ struct ClipShelfView: View {
   static let stripPadding: CGFloat = 9
   /// 整块面板的高：顶栏 + 一排卡
   static let height: CGFloat = barHeight + ClipCard.height + stripPadding * 2
-  /// 搜索框（胶囊）宽
-  static let searchWidth: CGFloat = 440
+  /// 搜索框（胶囊）最窄 / 最宽：顶栏中间放不下时先收收藏夹标签，再让搜索框
+  static let searchWidths: ClosedRange<CGFloat> = 260...440
+  /// 顶栏两边给条数 / 按钮留的宽；多选时左边是一排动词，留得多
+  static let side: CGFloat = 260
+  static let multiSide: CGFloat = 480
+  /// 「更多 ▾」那一格多宽、标签那一组的内边距、搜索框和标签之间的空
+  static let moreWidth: CGFloat = 70
+  static let segmentPadding: CGFloat = 6
+  /// 标签之间的空
+  static let tabSpacing: CGFloat = 2
+  static let middleGap: CGFloat = 10
   nonisolated static let space = "clipShelf"
 
   var body: some View {
@@ -62,6 +73,11 @@ struct ClipShelfView: View {
       model.itemsChanged()
     }
     .coordinateSpace(.named(Self.space))
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.width
+    } action: {
+      panelWidth = $0
+    }
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
       trusted = Permissions.isAccessibilityTrusted
       shownAt = .now
@@ -72,24 +88,35 @@ struct ClipShelfView: View {
 
   private func topBar(count: Int) -> some View {
     let state = ClipBar.state(model: model, count: count, shownKeys: shownKeys)
+    let tabs = model.shelfTabs
+    let side = model.multiSelection.isEmpty ? Self.side : Self.multiSide
+    let middle = Self.middle(
+      available: panelWidth - side * 2 - 40,
+      tabWidths: tabs.map { Self.tabWidth(model.title(of: $0), symbol: Self.symbol(of: $0)) },
+      groups: Set(tabs.indices.filter { if case .group = tabs[$0] { true } else { false } }),
+      current: tabs.firstIndex(of: model.shelfTab) ?? 0)
     return ZStack {
       HStack(spacing: 12) {
-        Group {
-          if trusted || state != "count" {
-            ClipBarStatus(
-              model: model, count: count, shownKeys: shownKeys, space: Self.space,
-              groupsButtonX: $groupsButtonX)
-          } else {
-            permissionNote
+        HStack(spacing: 12) {
+          Group {
+            if trusted || state != "count" {
+              ClipBarStatus(
+                model: model, count: count, shownKeys: shownKeys, space: Self.space,
+                groupsButtonX: $groupsButtonX)
+            } else {
+              permissionNote
+            }
+          }
+          .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+          .id(state)
+          .disabled(model.dialog != nil && model.toast == nil)
+          if state == "count" {
+            UpdateBarHint { model.hidePanel() }.disabled(model.dialog != nil)
           }
         }
-        .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
-        .id(state)
-        .disabled(model.dialog != nil && model.toast == nil)
-        if state == "count" {
-          UpdateBarHint { model.hidePanel() }.disabled(model.dialog != nil)
-        }
-        Spacer(minLength: Self.searchWidth + 24)
+        // 左边不越过给它留的宽（多选动词放不下时先截「已选 N 条」），中间那一组按这个宽算过
+        .frame(maxWidth: side, alignment: .leading)
+        Spacer(minLength: 0)
         ClipBarControls(model: model, count: count)
       }
       .animation(Style.Motion.settle.animation(reduced: reduceMotion), value: state)
@@ -97,9 +124,124 @@ struct ClipShelfView: View {
       .foregroundStyle(.secondary)
       .buttonStyle(.plain)
       .padding(.horizontal, 20)
-      searchField
+      HStack(spacing: Self.middleGap) {
+        searchField.frame(width: middle.search)
+        if !tabs.isEmpty {
+          segment(tabs, shown: middle.shown, more: middle.more)
+        }
+      }
     }
     .frame(height: Self.barHeight)
+  }
+
+  /// 顶栏中间那一组怎么分（纯函数，配单测；#88 S1）：标签先全摆，搜索框放不到最窄时从后往前把收藏夹收进「更多 ▾」；
+  /// 收藏夹都收了还放不下（窄屏上多选时左边一排动词），整组收成一个写着当前标签的「全部 ▾」（shown 空、more true）；
+  /// 剩下的给搜索框（最宽 440，最窄 160）。groups：哪几个标签是收藏夹（能单独收）
+  /// current：整组收起时按钮上那个标签的宽（按钮上写它的名字）
+  static func middle(
+    available: CGFloat, tabWidths: [CGFloat], groups: Set<Int>, current: Int = 0
+  ) -> (search: CGFloat, shown: [Int], more: Bool) {
+    guard !tabWidths.isEmpty else {
+      return (min(searchWidths.upperBound, max(160, available)), [], false)
+    }
+    var shown = Array(tabWidths.indices)
+    var more = false
+    func segment() -> CGFloat {
+      // 整组收起时那个按钮写的是当前标签的名字，比「更多」宽（英文 Favorites、长的收藏夹名）
+      let button = shown.isEmpty ? max(moreWidth, tabWidths[current]) : more ? moreWidth : 0
+      let cells = shown.count + (more ? 1 : 0)
+      return shown.reduce(segmentPadding) { $0 + tabWidths[$1] } + button
+        + CGFloat(max(cells - 1, 0)) * tabSpacing + middleGap
+    }
+    while available - segment() < searchWidths.lowerBound,
+      let drop = shown.last(where: groups.contains)
+    {
+      shown.removeAll { $0 == drop }
+      more = true
+    }
+    if available - segment() < searchWidths.lowerBound {
+      shown = []
+      more = true
+    }
+    return (min(searchWidths.upperBound, max(160, available - segment())), shown, more)
+  }
+
+  /// 一个标签多宽：图标 13 + 间距 5 + 字（13 semibold，收藏夹名最多 120）+ 左右各 11
+  static func tabWidth(_ title: String, symbol: String) -> CGFloat {
+    let text = (title as NSString).size(
+      withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)]
+    ).width
+    return 13 + 5 + min(ceil(text), 120) + 22
+  }
+
+  static func symbol(of tab: ClipboardPanelModel.ShelfTab) -> String {
+    switch tab {
+    case .scope(let scope): scope.symbol
+    case .group: "folder"
+    }
+  }
+
+  /// 范围和收藏夹的标签（#88 S1，11-24 B4）：点一下或 ⌘← ⌘→ / ⇧Tab 换；选中那个品牌色底；放不下的收藏夹在「更多 ▾」里
+  private func segment(
+    _ tabs: [ClipboardPanelModel.ShelfTab], shown: [Int], more: Bool
+  ) -> some View {
+    let current = model.shelfTab
+    let hidden = tabs.indices.filter { !shown.contains($0) }.map { tabs[$0] }
+    // 整组收起来时按钮上写当前标签（「全部 ▾」），否则写「更多 ▾」
+    let moreTitle = shown.isEmpty ? model.title(of: current) : String(localized: "更多")
+    return HStack(spacing: Self.tabSpacing) {
+      ForEach(shown.map { tabs[$0] }, id: \.self) { tab in
+        tabButton(tab, on: tab == current)
+      }
+      if more {
+        Menu {
+          ForEach(hidden, id: \.self) { tab in
+            Toggle(
+              model.title(of: tab),
+              isOn: Binding(get: { tab == current }, set: { _ in model.selectTab(tab) }))
+          }
+        } label: {
+          // 箭头写在字里：菜单按钮的标签是图标 + 字的话图标被排到前面
+          Text(verbatim: "\(moreTitle) ▾").lineLimit(1).frame(maxWidth: 140)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .font(.system(size: 13, weight: hidden.contains(current) ? .semibold : .regular))
+        .foregroundStyle(hidden.contains(current) ? Style.brandInk : Color.secondary)
+        .padding(.horizontal, 9)
+        .frame(height: 26)
+        .background(
+          Capsule().fill(hidden.contains(current) ? Style.brand.opacity(0.14) : .clear))
+      }
+    }
+    .padding(Self.segmentPadding / 2)
+    .background(Capsule().fill(Style.inputFill))
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("范围")
+    .animation(Style.Motion.snap.animation(reduced: reduceMotion), value: current)
+  }
+
+  private func tabButton(_ tab: ClipboardPanelModel.ShelfTab, on: Bool) -> some View {
+    Button {
+      model.selectTab(tab)
+    } label: {
+      HStack(spacing: 5) {
+        Image(systemName: Self.symbol(of: tab)).font(.system(size: 12))
+        Text(model.title(of: tab))
+          .font(.system(size: 13, weight: on ? .semibold : .regular))
+          .lineLimit(1)
+          .frame(maxWidth: 120)
+          .fixedSize(horizontal: true, vertical: false)
+      }
+      .padding(.horizontal, 11)
+      .frame(height: 26)
+      .foregroundStyle(on ? Style.brandInk : Color.secondary)
+      .background(Capsule().fill(on ? Style.brand.opacity(0.14) : .clear))
+      .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
   }
 
   /// 没授权辅助功能：只能写进剪贴板、粘不回原 App（列表是一条橙色横幅；货架高度固定，放在左边条数的位置）
@@ -134,7 +276,7 @@ struct ClipShelfView: View {
       .frame(maxWidth: .infinity)
     }
     .padding(.horizontal, 12)
-    .frame(width: Self.searchWidth, height: 32)
+    .frame(height: 32)
     .background(Capsule().fill(Style.inputFill))
   }
 }
@@ -151,6 +293,23 @@ struct ClipShelfStrip: View, Equatable {
   @State private var band = 0
   /// 这一排的可见宽度（第一次排版前先按 13 英寸的宽估，开头几张一次画出来）
   @State private var width: CGFloat = 1470
+  @State private var position = ScrollPosition()
+  /// 可见区的左边：滚动时只写这个盒子、不重画这一排（选中换了才读）
+  @State private var viewport = Viewport()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  final class Viewport {
+    var offset: CGFloat = 0
+  }
+
+  /// 什么时候看一眼选中的卡露没露出来：换了选中、选中的那张挪了位置（置顶、取消置顶、新条目挤进来）、换了列表、
+  /// 重新呼出（滚到右边后收起再开，选中还是第一张）
+  struct RevealKey: Equatable {
+    let id: UUID?
+    let index: Int?
+    let generation: Int
+    let shownAt: Date
+  }
 
   static let gap: CGFloat = 12
   static let inset: CGFloat = 18
@@ -179,6 +338,16 @@ struct ClipShelfStrip: View, Equatable {
     let visible = Int((width / stride).rounded(.up)) + 1
     let lower = min(max(0, band - 2), count)
     return lower..<min(count, max(lower, band + visible + 2))
+  }
+
+  /// 选中的卡露出来要滚到哪（纯函数，配单测；同竖排的 ListReveal）：在可见区里就不滚（nil），挡在左边就让它贴左边、
+  /// 挡在右边就让它贴右边，两头各留 inset
+  static func revealTarget(index: Int, topped: Int, offset: CGFloat, width: CGFloat) -> CGFloat? {
+    let left = x(of: index, topped: topped)
+    let right = left + ClipCard.width
+    if left - inset < offset { return max(0, left - inset) }
+    if right + inset > offset + width { return right + inset - width }
+    return nil
   }
 
   var body: some View {
@@ -211,7 +380,27 @@ struct ClipShelfStrip: View, Equatable {
       .padding(.vertical, ClipShelfView.stripPadding)
     }
     .scrollIndicators(.never)
+    .scrollPosition($position)
     .background(ShelfScroll())
+    // 选中换了（键盘、点选、搜索换列表回到第一张）：出了可见区才滚，键盘 snap、连发和换列表瞬间、点选 glide
+    .onChange(
+      of: RevealKey(
+        id: selected?.id, index: items.firstIndex { $0.id == selected?.id },
+        generation: model.listGeneration, shownAt: shownAt)
+    ) { _, key in
+      guard let index = key.index,
+        let target = Self.revealTarget(
+          index: index, topped: topped, offset: viewport.offset, width: width)
+      else { return }
+      withAnimation(model.selectionMotion.animation(reduced: reduceMotion)) {
+        position.scrollTo(x: target)
+      }
+    }
+    .onScrollGeometryChange(for: CGFloat.self) {
+      $0.contentOffset.x
+    } action: { _, x in
+      viewport.offset = x
+    }
     .onScrollGeometryChange(for: Int.self) { geometry in
       max(0, Int((geometry.contentOffset.x - Self.inset) / Self.stride))
     } action: { _, new in

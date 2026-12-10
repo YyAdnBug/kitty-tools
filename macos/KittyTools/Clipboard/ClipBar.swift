@@ -147,7 +147,7 @@ struct ClipBarControls: View {
         } label: {
           ClipBar.hint("操作", key: "⌘K")
         }
-        .help("全部操作（⌘K 或 →）")
+        .help(model.cardsLayout ? "全部操作（⌘K）" : "全部操作（⌘K 或 →）")
         Hairline(vertical: true).frame(height: 16)
       }
       // 只剩片段时（剪贴板关着）⌘, 和齿轮去的是 设置 › 片段（AppDelegate 接 openSettings）：照实写（第七轮体检 U10）

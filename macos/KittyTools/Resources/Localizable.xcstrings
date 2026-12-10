@@ -6475,16 +6475,16 @@
     "search.clipboard.style" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "样式,卡片,横排,底部,列表,面板样式,一屏显示更多"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Style,Cards,Horizontal,Bottom,List,Panel Style,Show More"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "样式,卡片,横排,底部,列表,面板样式,一屏显示更多"
           }
         }
       }
@@ -15973,6 +15973,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All actions (⌘K or →)"
+          }
+        }
+      }
+    },
+    "全部操作（⌘K）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All actions (⌘K)"
           }
         }
       }
