@@ -23367,6 +23367,16 @@
         }
       }
     },
+    "在选的键盘上按的那个键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key you press on the selected keyboard"
+          }
+        }
+      }
+    },
     "在面板里编辑" : {
       "localizations" : {
         "en" : {
@@ -33083,6 +33093,38 @@
         }
       }
     },
+    "按 %@ → 当成 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press %1$@ → Acts as %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按 %1$@ → 当成 %2$@"
+          }
+        }
+      }
+    },
+    "按 %@ → 当成 %@ · 还没设" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press %1$@ → Acts as %2$@ · Not Set"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "按 %1$@ → 当成 %2$@ · 还没设"
+          }
+        }
+      }
+    },
     "按 %@ 显示工具栏" : {
       "localizations" : {
         "en" : {
@@ -33507,6 +33549,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose per Focus"
+          }
+        }
+      }
+    },
+    "按源键时 Mac 收到的键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key your Mac receives when you press the source key"
           }
         }
       }
