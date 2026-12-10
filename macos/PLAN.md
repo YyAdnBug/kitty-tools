@@ -3463,8 +3463,10 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   这一版撤掉了，名单照旧留在本机（`SettingsSync.localKeys`）。D2 拨系统设置「允许在菜单栏中显示」的收法——开源代码里找不到 `trackedApplications` 每一条的写法（Thaw 3 的在闭源的
   PlatformRuntimeKit 里，Ice #995 用的是白名单），盲写会弄坏用户的系统设置。2026-12-10 晚用户点头跑了只读探针（打开面板里选文件就能读、
   不用完全磁盘访问）：顶层 `trackedApplications` 是一段 Data，里面是二进制 plist 的数组、键值交替（Swift 编码非字符串键的字典），键
-  `{bundle: {_0: <bundle id>}}`，值 `{isAllowed, location: {bundle: …}, menuItemLocations: [{bundle: …}]}`；写进去系统认不认（直写文件还是走
-  cfprefsd、MenuBarAgent 要不要推一下）还要一个「写一次再改回去」的探针（要用户点头）才知道，详见共享笔记 notes.md；网址调用（`kittytools://menubar/…`）等公开网址入口（PublicLinks，issue #78）合进这个分支再接。真机项在 HANDTEST「菜单栏收纳第 6 批」。
+  `{bundle: {_0: <bundle id>}}`，值 `{isAllowed, location: {bundle: …}, menuItemLocations: [{bundle: …}]}`。同晚用户点头跑了写入探针：
+  `_CFPreferencesSetValueWithContainer` + `_CFPreferencesSynchronizeWithContainer`（经 cfprefsd，container 是组容器根目录）把一个 App 的
+  `isAllowed` 改成 false，图标当场消失、不用推菜单栏，改回后回来、一字不差（第一轮会话中断把用户的 Clash 关着了，已恢复；之后的探针被打断也会先改回）。
+  第一次要在打开面板里选那份文件，之后读写不用再选。D2 能做了，还没开工；详见共享笔记 notes.md；网址调用（`kittytools://menubar/…`）等公开网址入口（PublicLinks，issue #78）合进这个分支再接。真机项在 HANDTEST「菜单栏收纳第 6 批」。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 
