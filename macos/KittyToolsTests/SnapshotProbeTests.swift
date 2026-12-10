@@ -1403,6 +1403,24 @@ struct SnapshotProbeTests {
         IslandView(island: island), size: geometry.windowSize, dark: false,
         to: "\(out)/\(name).png")
     }
+    // 两指往下推着开（2026-12-10）：推到一半——形体从鼓起的样子长开到一半、内容刚开始亮（推够 55% 之前还看不见）
+    if case .notch(let width, let height) = notch {
+      for (name, amount) in [("island-pull-open-50", 0.5), ("island-pull-open-25", 0.25)] {
+        let island = Island(showing: nil, geometry: notch, board: records, quickActions: quick)
+        let peek = CGSize(
+          width: width + Island.peekGrow.width * 2, height: height + Island.peekGrow.height)
+        island.pullRest = IslandGeometry(
+          frame: CGRect(
+            x: (Island.canvasWidth - peek.width) / 2, y: 0, width: peek.width, height: peek.height),
+          ear: 10, bottom: 13,
+          floor: IslandGeometry.tucked(notchWidth: width, notchHeight: height),
+          contentTop: height, capsule: false)
+        island.pull = amount
+        try snapshot(
+          IslandView(island: island), size: notch.windowSize, dark: false,
+          to: "\(out)/\(name).png")
+      }
+    }
     // 设置 › 刘海岛 里不列最近的提示（PR #17）：只有快捷动作；快捷动作也都关了就一句话
     for (name, actions) in [("island-board-no-history", quick), ("island-board-nothing", [])] {
       let island = Island(
