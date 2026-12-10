@@ -402,7 +402,7 @@ enum HotKeyAction: String, CaseIterable {
     screenshotLastRegion, recognizeText, translateReplace, screenRecord, audioRecord, pinClipboard,
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
-    noteFromSelection, snippets, transcribe, menuBarTidy, menuBarTidyAll
+    noteFromSelection, snippets, transcribe, menuBarTidy, menuBarTidyAll, menuBarTidyPanel
 
   var title: String { String(localized: titleResource) }
 
@@ -445,6 +445,7 @@ enum HotKeyAction: String, CaseIterable {
     case .appShortcuts: "显示 App 快捷键"
     case .menuBarTidy: "显示收起的图标"
     case .menuBarTidyAll: "显示全部菜单栏图标"
+    case .menuBarTidyPanel: "打开收起的图标"
     }
   }
 
@@ -542,7 +543,7 @@ enum HotKeyAction: String, CaseIterable {
     // 延时截图（第五轮体检 N2）不设默认键：要的人到 设置 › 快捷键 里自己设
     case .delayedScreenshot: nil
     // 菜单栏收纳（2026-12-09）：主入口是菜单栏上的小箭头，键给想用键盘的人自己设
-    case .menuBarTidy, .menuBarTidyAll: nil
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel: nil
     }
   }
 
@@ -693,7 +694,7 @@ enum HotKeyAction: String, CaseIterable {
     case .keepAwake: .keepAwake
     case .transcribe: .transcribe
     case .appShortcuts: .appShortcuts
-    case .menuBarTidy, .menuBarTidyAll: .menuBarTidy
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel: .menuBarTidy
     // 「打开刘海岛」2026-11-13 起归刘海岛插件（原来 nil、一直在）；岛上的提示不归它
     case .island: .island
     case .home: nil
@@ -742,7 +743,7 @@ enum HotKeyAction: String, CaseIterable {
     // 转文字（插件，2026-12-03）：排在刘海岛前面（同设置侧栏）
     ("转文字", [.transcribe]),
     // 菜单栏收纳（插件，2026-12-09）：排在刘海岛前面（同设置侧栏）
-    ("菜单栏收纳", [.menuBarTidy, .menuBarTidyAll]),
+    ("菜单栏收纳", [.menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel]),
     // 刘海岛（2026-10-26）：2026-11-13 起归刘海岛插件，没添加时不列
     ("刘海岛", [.island]),
     // 主界面（2026-10-29）：不属于哪个功能、一直在；菜单栏菜单里不列（菜单就是图标的另一半），主界面里也不列它自己
@@ -819,6 +820,8 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidy: SettingsPage.menuBarTidy.symbol
     // 往下展开的那一块：连始终隐藏的一起露出来
     case .menuBarTidyAll: "menubar.arrow.down.rectangle"
+    // 菜单栏下面掉下来的那一块
+    case .menuBarTidyPanel: "rectangle.grid.3x2"
     }
   }
 
@@ -839,7 +842,7 @@ enum HotKeyAction: String, CaseIterable {
     case .keepAwake: Style.Family.keepAwake
     case .transcribe: Style.Family.screenshot
     case .appShortcuts: Style.Family.keyboard
-    case .menuBarTidy, .menuBarTidyAll: Style.Family.menuBarTidy
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel: Style.Family.menuBarTidy
     case .island, .home: Style.Family.general
     }
   }

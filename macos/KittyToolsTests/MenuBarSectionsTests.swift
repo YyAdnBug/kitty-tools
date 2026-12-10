@@ -132,6 +132,89 @@ struct MenuBarSectionsTests {
       !MenuBarSections.coveredByNotch([CGRect(x: 800, y: 7, width: 24, height: 24)], notches: []))
   }
 
+  /// 字母直达：先给每个名字的第一个字母（中文转拼音），撞了取名字里下一个，再按 A–Z 补；后面的名字的首字母不被前面的抢
+  @Test func hints() {
+    #expect(
+      MenuBarSections.hints(for: ["Clash", "Chrome", "微信", "Docker"]) == ["C", "H", "W", "D"])
+    // 「Clash」已经占了 C，Chrome 取名字里下一个 H；第二个 Clash 没有空着的字母，按 A–Z 补
+    #expect(MenuBarSections.hints(for: ["Clash", "Clash"]) == ["C", "L"])
+    #expect(MenuBarSections.hints(for: ["123", ""]) == ["A", "B"])
+    let many = (0..<30).map { "App \($0)" }
+    #expect(MenuBarSections.hints(for: many).compactMap(\.self).count == 26)
+    #expect(MenuBarSections.hints(for: many).last == .some(nil))
+  }
+
+  /// 面板分组：自己起的在前（按名字），然后收起、始终隐藏；空的组不出
+  @Test func panelGroups() {
+    let items: [(id: String, bundle: String, section: MenuBarSections.Section)] = [
+      ("a#0", "a", .hidden), ("b#0", "b", .alwaysHidden), ("c#0", "c", .hidden),
+      ("c#1", "c", .hidden),
+      ("d#0", "d", .alwaysHidden),
+    ]
+    let groups = MenuBarSections.panelGroups(items, groups: ["c": "Work", "d": "Dev"])
+    // 自己起的按名字排（跟着界面语言：中文界面里汉字排在字母前，这里只拿字母比）
+    #expect(groups.map(\.name) == ["Dev", "Work", nil, nil])
+    #expect(groups.map(\.items) == [["d#0"], ["c#0", "c#1"], ["a#0"], ["b#0"]])
+    #expect(groups.map(\.section) == [.hidden, .hidden, .hidden, .alwaysHidden])
+    #expect(MenuBarSections.panelGroups([], groups: [:]).isEmpty)
+    #expect(
+      MenuBarSections.panelGroups([("a#0", "a", .hidden)], groups: [:]).map(\.section) == [.hidden])
+  }
+
+  @Test func groupsRoundTrip() {
+    let map = ["a.b": "工作", "c.d": "  Dev  \n"]
+    let text = MenuBarSections.encodeGroups(map)
+    #expect(MenuBarSections.decodeGroups(text) == ["a.b": "工作", "c.d": "Dev"])
+    #expect(MenuBarSections.decodeGroups(#"{"a.b": "   ", "bad key": "x"}"#) == [:])
+    #expect(MenuBarSections.groupName(String(repeating: "长", count: 60))?.count == 40)
+  }
+
+  /// 从面板里点开的那个 App：收着时也放行
+  @Test func planRevealsOne() {
+    let plan = MenuBarSections.plan(
+      running: ["a.b", "c.d", own], sections: ["a.b": .hidden, "c.d": .hidden], state: .collapsed,
+      own: own,
+      revealing: ["a.b"])
+    #expect(plan == .init(holds: true, allowed: ["a.b", own].sorted()))
+  }
+
+  /// 面板里的方向键：每组从新的一行开始，↓ 走到下一组的同一列（没那么多就最后一个），← → 跨组接着走
+  @MainActor @Test func panelArrowsFollowRows() {
+    let model = MenuBarPanelModel()
+    func items(_ prefix: String, _ count: Int) -> [MenuBarPanelModel.Item] {
+      (0..<count).map {
+        .init(id: "\(prefix)\($0)", bundleID: prefix, index: $0, name: prefix, hint: nil)
+      }
+    }
+    model.groups = [
+      .init(id: "a", title: "A", items: items("a", 2)),
+      .init(id: "b", title: "B", items: items("b", 7)),
+    ]
+    model.move(.down)
+    #expect(model.selection == "a0")
+    model.selection = "a1"
+    model.move(.down)
+    #expect(model.selection == "b1")
+    model.move(.down)
+    #expect(model.selection == "b6")
+    model.move(.up)
+    #expect(model.selection == "b1")
+    model.selection = "a1"
+    model.move(.right)
+    #expect(model.selection == "b0")
+  }
+
+  /// 面板的高：每组一个标题 + 几行格子 + 底下一行；没有图标时一块空状态
+  @Test func panelHeight() {
+    let one = MenuBarPanelLayout.height(itemsPerGroup: [3])
+    let six = MenuBarPanelLayout.height(itemsPerGroup: [6])
+    #expect(six - one == MenuBarPanelLayout.tile.height + MenuBarPanelLayout.gap)
+    let two = MenuBarPanelLayout.height(itemsPerGroup: [3, 1])
+    #expect(two - one == MenuBarPanelLayout.title + MenuBarPanelLayout.tile.height + 8)
+    #expect(
+      MenuBarPanelLayout.height(itemsPerGroup: []) == MenuBarPanelLayout.height(itemsPerGroup: [0]))
+  }
+
   /// 「展开后自动收回」的档：0 是不自动，默认的 10 秒在里面
   @Test func rehideChoices() {
     #expect(MenuBarSections.rehideChoices.contains(0))

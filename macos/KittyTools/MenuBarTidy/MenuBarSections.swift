@@ -98,9 +98,11 @@ nonisolated enum MenuBarSections {
 
   // MARK: - 放行哪些
 
-  /// 这一刻的放行名单。running：在跑的 App 的 bundle id；own：Kitty 自己（小箭头和 Kitty 的图标一直在）
+  /// 这一刻的放行名单。running：在跑的 App 的 bundle id；own：Kitty 自己（小箭头和 Kitty 的图标一直在）；
+  /// revealing：从面板里点开、临时放出来的那几个（收着时也放行，菜单关了再收回去）
   static func plan(
-    running: some Sequence<String>, sections: [String: Section], state: State, own: String
+    running: some Sequence<String>, sections: [String: Section], state: State, own: String,
+    revealing: Set<String> = []
   ) -> Plan {
     let hides: Set<Section> =
       switch state {
@@ -111,7 +113,7 @@ nonisolated enum MenuBarSections {
     var allowed = Set<String>()
     var hidesSomething = false
     for bundle in running where bundle != own {
-      if hides.contains(section(of: bundle, in: sections)) {
+      if hides.contains(section(of: bundle, in: sections)), !revealing.contains(bundle) {
         hidesSomething = true
       } else {
         allowed.insert(bundle)
@@ -174,6 +176,112 @@ nonisolated enum MenuBarSections {
           && frame.minY < notch.maxY + 4 && frame.maxY > notch.minY - 4
       }
     }
+  }
+
+  // MARK: - 面板（第 3 批）
+
+  /// 点小箭头做什么（设置「点小箭头」）
+  enum Click: String, CaseIterable, Sendable {
+    /// 在菜单栏上露出来
+    case bar
+    /// 打开收起图标的面板
+    case panel
+    /// 有刘海的屏上用面板（露出来的会挤到刘海后面），别的屏在菜单栏上露出来
+    case auto
+  }
+
+  /// 面板开在哪（快捷键、菜单、启动器打开的；点小箭头的一律挂在小箭头下面）
+  enum PanelPlace: String, CaseIterable, Sendable {
+    case chevron, pointer, top
+  }
+
+  /// 字母直达：每个图标一个字母，先取名字的第一个字母（中文名先转成拼音），撞了取名字里下一个，再不行按 A–Z 补；
+  /// 26 个用完的没有。键在面板里不带修饰键按
+  static func hints(for names: [String]) -> [Character?] {
+    var used = Set<Character>()
+    var result: [Character?] = Array(repeating: nil, count: names.count)
+    let letters = names.map { name -> [Character] in
+      let latin = name.applyingTransform(.toLatin, reverse: false) ?? name
+      let plain = latin.applyingTransform(.stripDiacritics, reverse: false) ?? latin
+      return plain.uppercased().filter { $0.isASCII && $0.isLetter }
+    }
+    // 先给每个名字的第一个字母，再轮到名字里别的字母，最后 A–Z：前面的名字不会抢走后面名字的首字母
+    for (index, word) in letters.enumerated() {
+      if let first = word.first, !used.contains(first) {
+        result[index] = first
+        used.insert(first)
+      }
+    }
+    let alphabet = (UInt8(ascii: "A")...UInt8(ascii: "Z")).map { Character(UnicodeScalar($0)) }
+    for (index, word) in letters.enumerated() where result[index] == nil {
+      if let next = (word + alphabet).first(where: { !used.contains($0) }) {
+        result[index] = next
+        used.insert(next)
+      }
+    }
+    return result
+  }
+
+  /// 面板里的一组：自己起名的分组在前（按名字排），然后「收起」「始终隐藏」；空的组不出
+  struct PanelGroup: Equatable, Sendable {
+    /// nil = 段名（收起 / 始终隐藏，界面上翻）；有字 = 用户起的分组名
+    var name: String?
+    var section: Section
+    var items: [String]
+  }
+
+  /// 把面板里的图标（编号、App、段）按分组排好
+  static func panelGroups(
+    _ items: [(id: String, bundle: String, section: Section)], groups: [String: String]
+  ) -> [PanelGroup] {
+    var named: [String: [String]] = [:]
+    var hidden: [String] = []
+    var always: [String] = []
+    for item in items {
+      if let name = groups[item.bundle] {
+        named[name, default: []].append(item.id)
+      } else if item.section == .alwaysHidden {
+        always.append(item.id)
+      } else {
+        hidden.append(item.id)
+      }
+    }
+    let custom = named.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map {
+      PanelGroup(name: $0, section: .hidden, items: named[$0] ?? [])
+    }
+    return
+      (custom + [
+        PanelGroup(name: nil, section: .hidden, items: hidden),
+        PanelGroup(name: nil, section: .alwaysHidden, items: always),
+      ]).filter { !$0.items.isEmpty }
+  }
+
+  /// 分组名单存法：{bundle id: 分组名} 的 JSON；名字去掉首尾空白、最多 40 个字，空的不算
+  static func decodeGroups(_ text: String) -> [String: String] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+    else { return [:] }
+    var map: [String: String] = [:]
+    for (bundle, name) in raw where isBundleID(bundle) {
+      if let clean = groupName(name) { map[bundle] = clean }
+    }
+    return map
+  }
+
+  static func encodeGroups(_ map: [String: String]) -> String {
+    let clean = map.filter { isBundleID($0.key) }.compactMapValues(groupName)
+    guard let data = try? JSONSerialization.data(withJSONObject: clean, options: [.sortedKeys])
+    else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 收拾一个分组名：去首尾空白、换行，截到 40 个字；空的 nil
+  static func groupName(_ text: String) -> String? {
+    let trimmed = text.components(separatedBy: .newlines).joined(separator: " ")
+      .trimmingCharacters(in: .whitespaces)
+    return trimmed.isEmpty ? nil : String(trimmed.prefix(40))
   }
 
   /// 展开后过多久自己收回（设置的档；0 = 不自动收回）

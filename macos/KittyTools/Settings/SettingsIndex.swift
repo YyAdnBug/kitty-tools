@@ -220,6 +220,9 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyChevron = "menuBarTidy.chevron"
   case menuBarTidyCaptureExpands = "menuBarTidy.captureExpands"
   case menuBarTidyReset = "menuBarTidy.reset"
+  case menuBarTidyClick = "menuBarTidy.click"
+  case menuBarTidyPanelPlace = "menuBarTidy.panelPlace"
+  case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
   case trackpadThreeFingers = "trackpadGestures.three"
@@ -1250,7 +1253,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .menuBarTidy, "菜单栏上的图标",
         LocalizedStringResource("search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,始终隐藏,图标,App"),
-        keys: [Prefs.menuBarTidySections])
+        keys: [Prefs.menuBarTidySections, Prefs.menuBarTidyGroups])
     case .menuBarTidyNewApps:
       Self.row(
         .menuBarTidy, "新出现的图标",
@@ -1276,6 +1279,21 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .menuBarTidy, "麦克风、摄像头开始用时展开",
         LocalizedStringResource("search.menuBarTidy.capture", defaultValue: "麦克风,摄像头,隐私,提示"),
         keys: [Prefs.menuBarTidyCaptureExpands])
+    case .menuBarTidyClick:
+      Self.row(
+        .menuBarTidy, "点小箭头",
+        LocalizedStringResource("search.menuBarTidy.click", defaultValue: "面板,刘海,点击,第二条栏"),
+        keys: [Prefs.menuBarTidyClick])
+    case .menuBarTidyPanelPlace:
+      Self.row(
+        .menuBarTidy, "快捷键打开的面板",
+        LocalizedStringResource("search.menuBarTidy.panelPlace", defaultValue: "面板,位置,指针,屏幕上方"),
+        keys: [Prefs.menuBarTidyPanelPlace])
+    case .islandMenuBarIcons:
+      Self.row(
+        .island, "列出收起的菜单栏图标",
+        LocalizedStringResource("search.island.menuBarIcons", defaultValue: "菜单栏,收纳,收起的图标"),
+        keys: [Prefs.islandMenuBarIcons])
     case .menuBarTidyReset:
       Self.row(
         .menuBarTidy, "出了问题",
@@ -1515,6 +1533,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
     // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
     case .menuBarTidyNewApps, .menuBarTidyCaptureExpands: !MenuBarTidy.usesDividers
+    case .islandMenuBarIcons: Feature.menuBarTidy.isOn
     default: true
     }
   }

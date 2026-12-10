@@ -89,7 +89,7 @@ enum Home {
   /// 「转文字…」（2026-12-03）是选文件，主入口在录音卡、视频卡和访达右键；摆进来插件那一节也会多出只有一格的一行
   /// 「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳摆一格「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
   static let unlisted: Set<HotKeyAction> = [
-    .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
+    .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll, .menuBarTidyPanel,
   ]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）

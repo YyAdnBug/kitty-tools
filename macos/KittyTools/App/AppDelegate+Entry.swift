@@ -288,6 +288,7 @@ extension AppDelegate {
     case .transcribe: transcribeCenter.chooseFiles()
     case .menuBarTidy: menuBarTidy.toggle()
     case .menuBarTidyAll: menuBarTidy.expand(all: true)
+    case .menuBarTidyPanel: menuBarTidy.togglePanel()
     }
   }
 

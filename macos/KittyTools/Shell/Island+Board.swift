@@ -114,6 +114,11 @@ extension Island {
     }
     isRetracting = false
     quickActions = boardActions()
+    if !isStaged {
+      menuBarIcons =
+        UserDefaults.standard.bool(forKey: Prefs.islandMenuBarIcons)
+        ? (menuBarIconsProvider?() ?? []) : []
+    }
     changedAt = .now
     deadline = .now
     showWindow()

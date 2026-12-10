@@ -6161,6 +6161,40 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 860), dark: dark,
         to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
     }
+    // 收起图标的面板（第 3 批）：两组自己起的分组 + 收起 + 始终隐藏，选中第二格；空的
+    let model = MenuBarPanelModel()
+    func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)
+      -> MenuBarPanelModel.Item
+    {
+      .init(id: "\(bundle)#\(index)", bundleID: bundle, index: index, name: name, hint: hint)
+    }
+    model.groups = [
+      .init(
+        id: "dev", title: "开发",
+        items: [item("x.docker", "Docker", "D"), item("x.local", "本地服务", "B")]),
+      .init(
+        id: "hidden", title: String(localized: MenuBarTidyTab.hiddenTitle),
+        items: [
+          item("io.clash.verge", "Clash Verge", "C"), item("com.tencent.xinWeChat", "微信", "W"),
+          item("eu.exelban.Stats", "Stats", "S"), item("eu.exelban.Stats", "Stats", "T", index: 1),
+          item("eu.exelban.Stats", "Stats", "A", index: 2),
+          item("com.netease.uuremote", "UU 远程", "U"),
+        ]),
+      .init(id: "always", title: String(localized: "始终隐藏"), items: [item("x.backup", "更新助手", "G")]),
+    ]
+    model.selection = "com.tencent.xinWeChat#0"
+    let panelHeight = MenuBarPanelLayout.height(itemsPerGroup: model.groups.map(\.items.count))
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: model),
+        size: NSSize(width: MenuBarPanelLayout.width, height: panelHeight),
+        dark: dark, to: "\(out)/menubar-tidy-panel\(dark ? "-dark" : "").png")
+    }
+    try snapshot(
+      MenuBarPanelView(model: MenuBarPanelModel()),
+      size: NSSize(
+        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
+      dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
     for block in [MenuBarTidy.Block.outsideApplications, .rival] {
       tidy.block = block
       try snapshot(

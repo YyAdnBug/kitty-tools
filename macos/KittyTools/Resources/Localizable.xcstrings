@@ -7258,6 +7258,23 @@
         }
       }
     },
+    "search.island.menuBarIcons" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar,Tidy,Hidden Icons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "菜单栏,收纳,收起的图标"
+          }
+        }
+      }
+    },
     "search.island.musicFavorite" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8092,6 +8109,23 @@
         }
       }
     },
+    "search.menuBarTidy.click" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel,Notch,Click,Second Bar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "面板,刘海,点击,第二条栏"
+          }
+        }
+      }
+    },
     "search.menuBarTidy.collapseOnSwitch" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8122,6 +8156,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "新图标,新 App,问我"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.panelPlace" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel,Position,Pointer,Top of Screen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "面板,位置,指针,屏幕上方"
           }
         }
       }
@@ -11504,6 +11555,16 @@
         }
       }
     },
+    "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头一律在菜单栏上全部露出来。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Panel on Notched Screens” opens the panel when the arrow is on a screen with a notch, and shows icons in the menu bar on other screens. ⌥-clicking the arrow always shows everything in the menu bar."
+          }
+        }
+      }
+    },
     "「移动到」「复制到」的常用文件夹" : {
       "localizations" : {
         "en" : {
@@ -12211,6 +12272,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "possible keys and card numbers will no longer be filtered"
+          }
+        }
+      }
+    },
+    "不分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Group"
           }
         }
       }
@@ -16311,6 +16382,16 @@
         }
       }
     },
+    "分组的名字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group name"
+          }
+        }
+      }
+    },
     "分钟" : {
       "localizations" : {
         "en" : {
@@ -16547,6 +16628,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "List listening ports: ↩ ends the process using it, ⌘↩ force ends (press again to confirm)"
+          }
+        }
+      }
+    },
+    "列出收起的菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List hidden menu bar icons"
           }
         }
       }
@@ -22143,12 +22234,32 @@
         }
       }
     },
+    "在菜单栏上露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Menu Bar"
+          }
+        }
+      }
+    },
     "在菜单栏显示图标" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show icon in menu bar"
+          }
+        }
+      }
+    },
+    "在设置里挑要收起的 App…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Apps to Hide in Settings…"
           }
         }
       }
@@ -23503,6 +23614,16 @@
         }
       }
     },
+    "它的图标没出来，菜单栏可能放不下了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its icon didn’t appear. The menu bar may be full"
+          }
+        }
+      }
+    },
     "安全和同步" : {
       "localizations" : {
         "en" : {
@@ -24165,6 +24286,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Small"
+          }
+        }
+      }
+    },
+    "小箭头下面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Below the Arrow"
           }
         }
       }
@@ -29041,12 +29172,32 @@
         }
       }
     },
+    "快捷键、菜单和启动器打开时放在哪" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where it opens from the shortcut, menu or Launcher"
+          }
+        }
+      }
+    },
     "快捷键在 设置 › 快捷键 里设置，默认没有。在菜单栏、启动器里选一个状态，都是直接进入。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Set the shortcut in Settings › Shortcuts; there’s none by default. Choosing a status from the menu bar or Launcher enters it directly."
+          }
+        }
+      }
+    },
+    "快捷键打开的面板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel from shortcut"
           }
         }
       }
@@ -30650,6 +30801,16 @@
         }
       }
     },
+    "打开收起的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Hidden Icons"
+          }
+        }
+      }
+    },
     "打开数据库失败：%@" : {
       "localizations" : {
         "en" : {
@@ -30866,6 +31027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open the link, or open the file in its default app"
+          }
+        }
+      }
+    },
+    "打开面板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Panel"
           }
         }
       }
@@ -31736,6 +31907,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waits while the pointer is on the menu bar or a menu is open"
+          }
+        }
+      }
+    },
+    "指针旁边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next to Pointer"
           }
         }
       }
@@ -35274,6 +35455,26 @@
         }
       }
     },
+    "新建分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Group"
+          }
+        }
+      }
+    },
+    "新建分组…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Group…"
+          }
+        }
+      }
+    },
     "新建提醒" : {
       "localizations" : {
         "en" : {
@@ -37156,6 +37357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A note’s text is over %lld MB, so notes weren’t included in the automatic backup"
+          }
+        }
+      }
+    },
+    "有刘海时用面板" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel on Notched Screens"
           }
         }
       }
@@ -40757,6 +40968,16 @@
         }
       }
     },
+    "没有收起的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hidden icons"
+          }
+        }
+      }
+    },
     "没有改名" : {
       "localizations" : {
         "en" : {
@@ -42707,6 +42928,26 @@
         }
       }
     },
+    "点一个打开它的菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click one to open its menu"
+          }
+        }
+      }
+    },
+    "点一个是它真的菜单，右键是它的右键菜单；按字母直达，Esc 收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click for its menu, right-click for more, type a letter to jump"
+          }
+        }
+      }
+    },
     "点一张切过去，悬停点 ✕ 关掉；按 ⌘Tab 时也能显示" : {
       "localizations" : {
         "en" : {
@@ -42853,6 +43094,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click it to open Calendar; with Calendar access, today’s events are listed beside it."
+          }
+        }
+      }
+    },
+    "点小箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicking the arrow"
           }
         }
       }
@@ -48203,6 +48454,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smileys & People"
+          }
+        }
+      }
+    },
+    "被刘海挡住的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behind the Notch"
           }
         }
       }
@@ -54404,6 +54665,16 @@
         }
       }
     },
+    "面板在菜单栏下面，不会被刘海挡住" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The panel sits below the menu bar, never behind the notch"
+          }
+        }
+      }
+    },
     "面板大小" : {
       "localizations" : {
         "en" : {
@@ -54424,12 +54695,52 @@
         }
       }
     },
+    "面板里放进哪个分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which group it goes in on the panel"
+          }
+        }
+      }
+    },
+    "面板里的分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel group"
+          }
+        }
+      }
+    },
     "面板里的按键" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keys in panels"
+          }
+        }
+      }
+    },
+    "面板里：按图标右上角的字母直达；右键一个是它的右键菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the panel: press the letter on an icon to open it; right-click one for its context menu"
+          }
+        }
+      }
+    },
+    "面板里：挪选中；↩ 或空格打开它真的菜单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the panel: move the selection; ↩ or Space opens its real menu"
           }
         }
       }

@@ -543,6 +543,14 @@ enum Prefs {
   nonisolated static let menuBarTidyCollapseOnSwitch = "menuBarTidyCollapseOnSwitch"
   nonisolated static let menuBarTidyChevron = "menuBarTidyChevron"
   nonisolated static let menuBarTidyCaptureExpands = "menuBarTidyCaptureExpands"
+  /// 菜单栏收纳第 3 批：点小箭头做什么（MenuBarSections.Click，默认 auto = 有刘海的屏上开面板）、快捷键 / 菜单打开的面板开在哪
+  /// （PanelPlace，默认挂在小箭头下面）、面板里的分组（{bundle id: 分组名} 的 JSON，MenuBarSections.decodeGroups）。都跟着导出；
+  /// 分组同名单留在本机（SettingsSync.localKeys）
+  nonisolated static let menuBarTidyClick = "menuBarTidyClick"
+  nonisolated static let menuBarTidyPanelPlace = "menuBarTidyPanelPlace"
+  nonisolated static let menuBarTidyGroups = "menuBarTidyGroups"
+  /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
+  nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
   /// 跟着这台 Mac 接的键盘走，**不注册默认值**：不跟着导出 / 导入、同步走（别人给的设置文件不该能改你的键）；没存过 = 没有规则
   nonisolated static let keyRemappingRules = "keyRemappingRules"
@@ -817,6 +825,10 @@ enum Prefs {
       menuBarTidyCollapseOnSwitch: false,
       menuBarTidyChevron: true,
       menuBarTidyCaptureExpands: true,
+      menuBarTidyClick: MenuBarSections.Click.auto.rawValue,
+      menuBarTidyPanelPlace: MenuBarSections.PanelPlace.chevron.rawValue,
+      menuBarTidyGroups: "",
+      islandMenuBarIcons: true,
       trackpadGestureBindings: TrackpadGestureBindings.defaultText,
       clipboardSnippetExpand: true,
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,

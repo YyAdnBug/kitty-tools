@@ -246,6 +246,7 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     // 菜单栏收纳（插件，2026-12-09）：搜「菜单栏」「隐藏图标」「收纳」都找得到
     .menuBarTidy: "Show Hidden Menu Bar Icons Menu Bar Tidy 菜单栏 隐藏图标 收纳",
     .menuBarTidyAll: "Show All Menu Bar Icons Menu Bar Tidy 菜单栏 全部图标 收纳",
+    .menuBarTidyPanel: "Open Hidden Icons Panel Menu Bar Tidy 菜单栏 面板 收纳",
   ]
 
   /// trimsEllipsis：菜单栏那一项的标题去掉菜单的「…」（中文原文、英文同样去掉再进搜索名）

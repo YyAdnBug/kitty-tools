@@ -25,6 +25,13 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyCollapseOnSwitch) private var collapseOnSwitch = false
   @AppStorage(Prefs.menuBarTidyChevron) private var chevron = true
   @AppStorage(Prefs.menuBarTidyCaptureExpands) private var captureExpands = true
+  @AppStorage(Prefs.menuBarTidyClick) private var click = MenuBarSections.Click.auto.rawValue
+  @AppStorage(Prefs.menuBarTidyPanelPlace) private var panelPlace = MenuBarSections.PanelPlace
+    .chevron.rawValue
+  @AppStorage(Prefs.menuBarTidyGroups) private var groupsText = ""
+  /// 「新建分组…」给哪个 App 起名（nil = 没在起）
+  @State private var naming: String?
+  @State private var newGroup = ""
 
   var body: some View {
     form
@@ -62,6 +69,27 @@ struct MenuBarTidyTab: View {
           .gated(by: .menuBarTidy)
           .settingsAnchor(.menuBarTidyNewApps)
         }
+        SettingRow(
+          title: "点小箭头", subtitle: "面板在菜单栏下面，不会被刘海挡住",
+          info: "「有刘海时用面板」：小箭头在有刘海的屏上时打开面板，别的屏在菜单栏上露出来。⌥ 点小箭头一律在菜单栏上全部露出来。"
+        ) {
+          Picker("点小箭头", selection: $click) {
+            Text("有刘海时用面板").tag(MenuBarSections.Click.auto.rawValue)
+            Text("打开面板").tag(MenuBarSections.Click.panel.rawValue)
+            Text("在菜单栏上露出来").tag(MenuBarSections.Click.bar.rawValue)
+          }
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyClick)
+        SettingRow(title: "快捷键打开的面板", subtitle: "快捷键、菜单和启动器打开时放在哪") {
+          Picker("快捷键打开的面板", selection: $panelPlace) {
+            Text("小箭头下面").tag(MenuBarSections.PanelPlace.chevron.rawValue)
+            Text("指针旁边").tag(MenuBarSections.PanelPlace.pointer.rawValue)
+            Text("屏幕上方").tag(MenuBarSections.PanelPlace.top.rawValue)
+          }
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyPanelPlace)
         SettingRow(title: "展开后自动收回", subtitle: "指针在菜单栏上、有菜单开着时会等一等") {
           Picker("展开后自动收回", selection: $rehide) {
             ForEach(MenuBarSections.rehideChoices, id: \.self) { seconds in
@@ -118,6 +146,36 @@ struct MenuBarTidyTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+    .sheet(
+      isPresented: Binding {
+        naming != nil
+      } set: {
+        if !$0 { naming = nil }
+      }
+    ) {
+      VStack(alignment: .leading, spacing: 12) {
+        Text("新建分组").font(.headline)
+        TextField("分组的名字", text: $newGroup)
+          .textFieldStyle(.roundedBorder)
+          .frame(width: 260)
+          .onSubmit(commitGroup)
+        HStack {
+          Spacer()
+          Button("取消") { naming = nil }
+            .keyboardShortcut(.cancelAction)
+          Button("新建", action: commitGroup)
+            .keyboardShortcut(.defaultAction)
+            .disabled(MenuBarSections.groupName(newGroup) == nil)
+        }
+      }
+      .padding(20)
+    }
+  }
+
+  private func commitGroup() {
+    guard let bundle = naming, let name = MenuBarSections.groupName(newGroup) else { return }
+    setGroup(name, for: bundle)
+    naming = nil
   }
 
   // MARK: - 菜单栏上的图标
@@ -157,6 +215,15 @@ struct MenuBarTidyTab: View {
     }
     let covered = tidy.apps.filter {
       MenuBarSections.coveredByNotch($0.frames, notches: notches ?? MenuBarItems.notchesInAXSpace())
+    }
+    ForEach(tidy.apps) { app in
+      LabeledContent {
+        groupMenu(bundle: app.bundleID)
+      } label: {
+        appLabel(
+          name: Self.displayName(app), count: app.count, outside: false,
+          icon: NSRunningApplication(processIdentifier: app.pid)?.icon)
+      }
     }
     if !covered.isEmpty {
       VStack(alignment: .leading, spacing: 2) {
@@ -206,32 +273,97 @@ struct MenuBarTidyTab: View {
     -> some View
   {
     LabeledContent {
-      Picker(selection: binding(for: bundle)) {
-        Text("常显").tag(MenuBarSections.Section.shown)
-        Text(plain: Self.hiddenTitle).tag(MenuBarSections.Section.hidden)
-        Text("始终隐藏").tag(MenuBarSections.Section.alwaysHidden)
-      } label: {
-        Text(verbatim: name)
+      HStack(spacing: 6) {
+        groupMenu(bundle: bundle)
+        sectionPicker(bundle: bundle, name: name)
       }
-      .labelsHidden()
-      .fixedSize()
     } label: {
-      HStack(spacing: 8) {
-        Group {
-          if let icon {
-            Image(nsImage: icon).resizable()
+      appLabel(name: name, count: count, outside: outside, icon: icon)
+    }
+  }
+
+  private func sectionPicker(bundle: String, name: String) -> some View {
+    Picker(selection: binding(for: bundle)) {
+      Text("常显").tag(MenuBarSections.Section.shown)
+      Text(plain: Self.hiddenTitle).tag(MenuBarSections.Section.hidden)
+      Text("始终隐藏").tag(MenuBarSections.Section.alwaysHidden)
+    } label: {
+      Text(verbatim: name)
+    }
+    .labelsHidden()
+    .fixedSize()
+    // 右边对齐、宽度一样：左边的分组按钮每行落在同一列
+    .frame(minWidth: 140, alignment: .trailing)
+  }
+
+  /// 面板里放进哪个分组（自己起的名字；不分组的按段排在「收起」「始终隐藏」里）
+  private func groupMenu(bundle: String) -> some View {
+    let groups = MenuBarSections.decodeGroups(groupsText)
+    let current = groups[bundle]
+    let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    return Menu {
+      Button {
+        setGroup(nil, for: bundle)
+      } label: {
+        if current == nil { Label("不分组", systemImage: "checkmark") } else { Text("不分组") }
+      }
+      if !names.isEmpty { Divider() }
+      ForEach(names, id: \.self) { name in
+        Button {
+          setGroup(name, for: bundle)
+        } label: {
+          if current == name {
+            Label {
+              Text(verbatim: name)
+            } icon: {
+              Image(systemName: "checkmark")
+            }
           } else {
-            Image(systemName: "app.dashed").resizable().foregroundStyle(.secondary)
+            Text(verbatim: name)
           }
         }
-        .frame(width: 20, height: 20)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(verbatim: name).lineLimit(1).truncationMode(.tail)
-          if outside {
-            Text("装在「应用程序」外面，收着时总是被藏").foregroundStyle(.orange)
-          } else if count > 1 {
-            Text("\(count) 个图标，一起收")
-          }
+      }
+      Divider()
+      Button("新建分组…") {
+        newGroup = ""
+        naming = bundle
+      }
+    } label: {
+      if let current {
+        Text(verbatim: current)
+      } else {
+        Image(systemName: "folder")
+      }
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help(Text("面板里放进哪个分组"))
+    .accessibilityLabel(Text("面板里的分组"))
+  }
+
+  private func setGroup(_ name: String?, for bundle: String) {
+    var groups = MenuBarSections.decodeGroups(groupsText)
+    groups[bundle] = name.flatMap(MenuBarSections.groupName)
+    groupsText = MenuBarSections.encodeGroups(groups)
+  }
+
+  private func appLabel(name: String, count: Int, outside: Bool, icon: NSImage?) -> some View {
+    HStack(spacing: 8) {
+      Group {
+        if let icon {
+          Image(nsImage: icon).resizable()
+        } else {
+          Image(systemName: "app.dashed").resizable().foregroundStyle(.secondary)
+        }
+      }
+      .frame(width: 20, height: 20)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(verbatim: name).lineLimit(1).truncationMode(.tail)
+        if outside {
+          Text("装在「应用程序」外面，收着时总是被藏").foregroundStyle(.orange)
+        } else if count > 1 {
+          Text("\(count) 个图标，一起收")
         }
       }
     }

@@ -39,7 +39,7 @@ import Foundation
     // 保持唤醒的定时跟着这台 Mac（拍板 B4）
     Prefs.keepAwakeSchedule,
     // 菜单栏收纳的名单跟着这台装的 App 和屏幕（拍板 D15：跨 Mac 同步默认关，第 6 批做成能勾）
-    Prefs.menuBarTidySections,
+    Prefs.menuBarTidySections, Prefs.menuBarTidyGroups,
     // 另走一类（StatusPresetSync）
     Prefs.statusScreenPresets,
     // 另走一类（ReminderSync）

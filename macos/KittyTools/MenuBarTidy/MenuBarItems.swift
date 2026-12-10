@@ -76,25 +76,25 @@ nonisolated enum MenuBarItems {
 
   /// 一个 App 在菜单栏上的每个图标的位置（读不到的位置记成零：照样算一个图标）；没有图标空的
   private static func itemFrames(pid: pid_t) -> [CGRect] {
-    let app = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(app, 0.25)
-    guard let bar = element(app, "AXExtrasMenuBar") else { return [] }
-    AXUIElementSetMessagingTimeout(bar, 0.25)  // 超时按元素记：卡住的 App 不能等默认的 6 秒（评审 9）
-    var children: CFTypeRef?
-    guard
-      AXUIElementCopyAttributeValue(bar, kAXChildrenAttribute as CFString, &children) == .success,
-      let items = children as? [AXUIElement]
-    else { return [] }
-    return items.map { item in
-      var origin = CGPoint.zero
-      var size = CGSize.zero
-      if let value = value(item, kAXPositionAttribute) { AXValueGetValue(value, .cgPoint, &origin) }
-      if let value = value(item, kAXSizeAttribute) { AXValueGetValue(value, .cgSize, &size) }
-      return CGRect(origin: origin, size: size)
-    }
+    guard let bar = element(AXUIElementCreateApplication(pid), "AXExtrasMenuBar") else { return [] }
+    // 按从左到右（子元素常按建的先后排）：面板、截图、按下去都按这个数第几个
+    return children(bar).map(frame).sorted { $0.minX < $1.minX }
   }
 
+  /// 元素的位置和大小（辅助功能的坐标）；读不到的记成零
+  private static func frame(_ element: AXUIElement) -> CGRect {
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    if let value = value(element, kAXPositionAttribute) {
+      AXValueGetValue(value, .cgPoint, &origin)
+    }
+    if let value = value(element, kAXSizeAttribute) { AXValueGetValue(value, .cgSize, &size) }
+    return CGRect(origin: origin, size: size)
+  }
+
+  /// 下面三个读之前都给那个元素设 0.25 s 超时：超时按元素记（设在 App 上的管不到它的子元素），卡住的 App 不能等默认的 6 秒
   private static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
+    AXUIElementSetMessagingTimeout(parent, 0.25)
     var raw: CFTypeRef?
     guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &raw) == .success, let raw,
       CFGetTypeID(raw) == AXUIElementGetTypeID()
@@ -103,11 +103,23 @@ nonisolated enum MenuBarItems {
   }
 
   private static func value(_ element: AXUIElement, _ attribute: String) -> AXValue? {
+    AXUIElementSetMessagingTimeout(element, 0.25)
     var raw: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &raw) == .success, let raw,
       CFGetTypeID(raw) == AXValueGetTypeID()
     else { return nil }
     return (raw as! AXValue)
+  }
+
+  private static func children(_ element: AXUIElement, _ attribute: String = kAXChildrenAttribute)
+    -> [AXUIElement]
+  {
+    AXUIElementSetMessagingTimeout(element, 0.25)
+    var raw: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &raw) == .success else {
+      return []
+    }
+    return raw as? [AXUIElement] ?? []
   }
 
   /// 有刘海的屏上刘海那一块，换成辅助功能的坐标（左上角为原点，以主屏的顶边为 0）
@@ -116,6 +128,46 @@ nonisolated enum MenuBarItems {
     return NSScreen.screens.compactMap(Island.notchRect(of:)).map {
       CGRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height)
     }
+  }
+
+  /// 菜单栏上此刻画着的图标（27：系统菜单栏进程的辅助功能窗口一次读完，第一次约 0.24 s、之后约 5 ms；只要第三方的，
+  /// 系统自己的那几个没有 pid 以外的主人）：每个图标的主人和位置（辅助功能的坐标）。主线程外，每个元素 0.25 s 超时；agent：系统菜单栏进程
+  @concurrent static func drawnItems(agent: pid_t?) async -> [(pid: pid_t, frame: CGRect)] {
+    guard let agent else { return [] }
+    var found: [(pid: pid_t, frame: CGRect)] = []
+    for window in children(AXUIElementCreateApplication(agent), kAXWindowsAttribute) {
+      for slot in children(window) {
+        // 槽里一层层往下，最里面那个元素的进程才是图标的主人（槽本身都属于系统菜单栏进程）
+        var leaf = slot
+        for _ in 0..<4 {
+          guard let first = children(leaf).first else { break }
+          leaf = first
+        }
+        var pid: pid_t = 0
+        AXUIElementGetPid(leaf, &pid)
+        if pid != agent { found.append((pid, frame(slot))) }
+      }
+    }
+    return found
+  }
+
+  /// 按一下某个 App 的第 index 个图标（按从左到右）：showMenu = 右键（它的右键菜单，没有就照常按）。
+  /// 27 上要先放出来、等它画出来再按：按一个没画出来的图标会把系统菜单栏卡在点菜单的状态里（Thaw 碰到过）。主线程，0.25 s 超时
+  @MainActor @discardableResult static func press(pid: pid_t, index: Int, showMenu: Bool) -> Bool {
+    guard let bar = element(AXUIElementCreateApplication(pid), "AXExtrasMenuBar") else {
+      return false
+    }
+    let ordered = children(bar).map { ($0, frame($0).minX) }.sorted { $0.1 < $1.1 }.map(\.0)
+    guard ordered.indices.contains(index) else { return false }
+    let item = ordered[index]
+    AXUIElementSetMessagingTimeout(item, 0.25)
+    // 菜单开着时它要等菜单关了才回话，0.25 s 一到报 cannotComplete——那也是送到了，不再补按一次
+    if showMenu {
+      let shown = AXUIElementPerformAction(item, kAXShowMenuAction as CFString)
+      if shown == .success || shown == .cannotComplete { return true }
+    }
+    let pressed = AXUIElementPerformAction(item, kAXPressAction as CFString)
+    return pressed == .success || pressed == .cannotComplete
   }
 
   /// 此刻有没有弹出菜单开着（菜单栏图标的菜单、App 的菜单、控制中心的面板都在 101 层）

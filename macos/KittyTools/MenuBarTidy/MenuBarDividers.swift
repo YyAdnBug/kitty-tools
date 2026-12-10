@@ -41,6 +41,17 @@ import AppKit
     set(always, pushing: lengths.always, lines: 2)
   }
 
+  /// 一个图标（辅助功能的坐标，x 和屏幕坐标同一根轴）在哪段：在 ‖ 左边 = 始终隐藏，在 | 左边 = 收起，别的 = 常显。
+  /// 量不到线在哪（线没建、在别的屏上）nil
+  func section(of frame: CGRect?) -> MenuBarSections.Section? {
+    guard let frame, let hiddenLine = hidden?.button?.window?.frame,
+      let alwaysLine = always?.button?.window?.frame
+    else { return nil }
+    if frame.maxX <= alwaysLine.minX + 1 { return .alwaysHidden }
+    if frame.maxX <= hiddenLine.minX + 1 { return .hidden }
+    return .shown
+  }
+
   private func make(autosave: String, lines: Int) -> NSStatusItem {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.autosaveName = autosave

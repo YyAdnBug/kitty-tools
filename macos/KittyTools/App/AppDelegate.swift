@@ -223,6 +223,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let tidy = MenuBarTidy()
     tidy.island = island
     tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
+    // 刘海岛那一张上的一排收起的图标（D8）：插件添加着才给
+    island.menuBarIconsProvider = { [unowned self] in
+      Feature.menuBarTidy.isOn ? menuBarTidy.islandIcons() : []
+    }
     return tidy
   }()
   /// 提醒（PLAN §10「提醒」）：到点挂在刘海岛上。起停跟着功能开关（applyFeatures），列表变了看着偏好跟上
