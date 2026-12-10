@@ -683,10 +683,12 @@ private final class PinView: NSView {
     showZoom(scale)
   }
 
-  /// 圆钮贴右上角、各让 6；带阴影的窗口截图再往里让出阴影的留边（按现在的缩放），落在窗口本体上（N1）。
-  /// 建的时候和每次缩放完调（别挪进 layout()，见 init 里 issue #6 那段）
-  private func placeControls() {
-    let zoom = originalSize.width > 0 ? bounds.width / originalSize.width : 1
+  /// 圆钮贴右上角、各让 6；带阴影的窗口截图再往里让出阴影的留边（按 zoom 缩放），落在窗口本体上（N1）。
+  /// zoom：这次缩放要到的倍数（不给 = 按现在的大小）。按键缩放走 settle（5b C12），调到这里时窗口还是原来的大小，
+  /// 按现在的倍数算留边的话，弹簧走完圆钮离右上角差一截：落进阴影里，或缩进图里（2026-12-10）。之后窗口改尺寸靠掩码
+  /// 跟着走、离右上角的距离不变。建的时候和每次缩放完调（别挪进 layout()，见 init 里 issue #6 那段）
+  private func placeControls(zoom: CGFloat? = nil) {
+    let zoom = zoom ?? (originalSize.width > 0 ? bounds.width / originalSize.width : 1)
     let inset = shaped ? WindowShot.margins : NSEdgeInsets()
     controls.frame.origin = CGPoint(
       x: bounds.maxX - inset.right * zoom - controls.frame.width - 6,
@@ -695,7 +697,7 @@ private final class PinView: NSView {
 
   /// 中央 HUD 显示当前倍数，停手 0.7 s 后淡出
   private func showZoom(_ scale: CGFloat) {
-    placeControls()
+    placeControls(zoom: scale)
     showBadge("\(Int((scale * 100).rounded()))%")
   }
 
