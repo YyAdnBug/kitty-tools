@@ -6635,6 +6635,40 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 设置 › 插件 › 键位映射页头下面的演示（2026-12-09）：摆成一列，浅 / 深。没有规则时的例子 Caps Lock → Esc（静止帧、灰字
+  /// 「· 还没设」）、例子按下去还没亮那一下、存着的 F24 → 🌐（静止帧）、F1 → 亮度 +（亮度条涨了一格）、F2 → 音量 −、
+  /// 长名字 Esc → Forward Delete ⌦ 和 Right Command → Esc（键帽缩字）。规则直接传进去，不碰偏好、不碰系统的键位映射。
+  /// 两边都是长名字（Right Command → Forward Delete ⌦）时浅色那张屏外截图里下面那行字整行画不出来，深色和 ImageRenderer
+  /// 都画得出来（2026-12-10 查过，是 cacheDisplay 的毛病、不是舞台的），所以不摆那一行。
+  /// 几秒，图以 key-remapping-demo 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/keyRemappingDemo()'
+  @Test(.enabled(if: directory != nil)) func keyRemappingDemo() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let globe = RemapRule(source: 0x7_0000_0073, target: HIDKey.globe.id)
+    let brightness = RemapRule(source: 0x7_0000_003A, target: 0xC_0000_006F)
+    let volume = RemapRule(source: 0x7_0000_003B, target: 0xC_0000_00EA)
+    let longTarget = RemapRule(source: 0x7_0000_0029, target: 0x7_0000_004C)
+    let longSource = RemapRule(source: 0x7_0000_00E7, target: 0x7_0000_0029)
+    let rows: [AnyView] = [
+      AnyView(KeyRemappingDemo(rules: [], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [], staged: .init(pressed: true))),
+      AnyView(KeyRemappingDemo(rules: [globe], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [brightness, globe], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [volume], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [longTarget], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [longSource], staged: .still)),
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          ForEach(rows.indices, id: \.self) { rows[$0] }
+        }
+        .padding(20),
+        size: NSSize(width: 640, height: CGFloat(rows.count) * 130 + 30),
+        dark: dark, to: "\(out)/key-remapping-demo\(dark ? "-dark" : "").png")
+    }
+  }
+
   /// 边缘滑动「切换 App」的面板（触控板手势，issue #59 E2）：十二个 App 选中第七个（一排摆九个、选中的在中间）、
   /// 三个 App（最窄的面板、名字放得下），浅 / 深。图标借系统自带的几个 App 的（只读图标，不碰它们）。
   /// 几秒，图以 trackpad-switcher- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/trackpadSwitcher()'

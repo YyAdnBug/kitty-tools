@@ -266,6 +266,33 @@ struct DemoDesk<Content: View>: View {
   }
 }
 
+/// 一个键帽（App 快捷键的修饰键、键位映射的源键和目标键）：按下去沉一点、变暗；lit = 起作用的那一下填强调色。
+/// 字和大小由 label 自己定（键帽的底、边、沉下去在这里）
+struct DemoKey<Label: View>: View {
+  var held = false
+  var lit = false
+  @ViewBuilder let label: Label
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    label
+      .foregroundStyle(lit ? Style.onBrand : .primary)
+      .background(
+        shape
+          .fill(
+            lit
+              ? Style.brand
+              : Color(nsColor: held ? .unemphasizedSelectedContentBackgroundColor : .controlColor)
+          )
+          .shadow(color: .black.opacity(held ? 0 : 0.25), radius: 0, y: 1.5)
+      )
+      .overlay(shape.strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: 0.5))
+      .offset(y: held ? 1.5 : 0)
+      .animation(Style.Motion.snap.curve, value: held)
+      .animation(Style.Curve.fadeIn, value: lit)
+  }
+}
+
 /// 屏幕上的指针（系统的箭头）
 struct DemoPointer: View {
   var body: some View {
