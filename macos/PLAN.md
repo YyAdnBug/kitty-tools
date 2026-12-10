@@ -3312,7 +3312,7 @@ https://claude.ai/artifact/45ELLHvkYFYdjZkdW3a5xx 。12-09 用户「全部按推
 回调时机、卡顿按苹果的口径量（< 5 ms/s）、补缺、常驻动画查停；C1 Windows mac 做完再翻（图标同 mac 一律彩色）；C2 五批进 0.11。
 - 第 1 批（通用件）：页头 `PageHeader` 加功能说明 + `FeatureSwitch`，六页的「启用 X」行去掉；`ThumbnailRow`（截图页「截完图放哪」先换上）；
   截图页的舞台钉到页头下面、功能关着退灰；曲线收拢——`Style.Curve` 给 71 处手写曲线起名字（数值不变，刘海岛 / 飞行卡片 / 启动台照旧），
-  `Motion.curve` 取非可选的那条，glide 的 bounce 改 0，`StyleTests.curvesHaveNames` 扫源码。Windows 的「主界面的图标」记在 windows/MAC-DIFF.md。
+  `Motion.curve` 取非可选的那条，glide 的 bounce 改 0（12-10 改回 0.10：截图悬停洞收尾拖长尾巴，用户觉得不如 0.10.6 丝滑），`StyleTests.curvesHaveNames` 扫源码。Windows 的「主界面的图标」记在 windows/MAC-DIFF.md。
 - 第 2 批（另外五页的预览 + 缩略图）：剪贴板、启动器、翻译、录制钉上舞台（`Settings/PagePreviews.swift` 画；面板 / 浮窗照
   「面板位置」摆在屏幕上方正中、指针旁边或上次的地方（虚线是原来的位置），剪贴板用现成的 `ClipboardPanelSketch`（加了「列表里直接显示图片」那一行），
   翻译卡片跟字号，录制跟倒数、光标、只显示快捷键）；便签那叠的舞台放在 便签 › 屏幕边缘 子页（选项都在那里），跟位置、样式、大小。

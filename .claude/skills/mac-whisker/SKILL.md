@@ -21,7 +21,7 @@ description: 原生分支的视觉与动效设计语言 Whisker（用户 2026-09
 
 红线速查：
 - 三种皮肤：Panel（系统毛玻璃，深浅跟随设置 › 通用的「外观」，16 pt）/ HUD（永远深色）/ Island（纯黑）。圆角、字号、颜色、曲线只从 `Shell/Style.swift` 取，不硬编码。
-- 九条曲线：instant / track（跟手，interactiveSpring，2026-12-09 加）/ snap 0.16·0.15 / glide 0.26·0（2026-12-09 起不回弹） / settle 0.24 / pop 0.32·0.25 / island 0.42·0.22 / retract 0.34 / swing 0.5·0.55（只给纸、卡片这类物件绕支点摆，用户动它才摆、1.5 s 内停），外加 ambient；除 swing 和写明的例外，bounce ≤ 0.25。岛长开用 `Island.grow`（0.42·0.12）；窗口帧走 `NSWindow.animateFrame`（真弹簧），图层中途换目标用 `CALayer.addSpring` 接速度；CA 的时长用 `Style.Beat`。
+- 九条曲线：instant / track（跟手，interactiveSpring，2026-12-09 加）/ snap 0.16·0.15 / glide 0.26·0.10 / settle 0.24 / pop 0.32·0.25 / island 0.42·0.22 / retract 0.34 / swing 0.5·0.55（只给纸、卡片这类物件绕支点摆，用户动它才摆、1.5 s 内停），外加 ambient；除 swing 和写明的例外，bounce ≤ 0.25。岛长开用 `Island.grow`（0.42·0.12）；窗口帧走 `NSWindow.animateFrame`（真弹簧），图层中途换目标用 `CALayer.addSpring` 接速度；CA 的时长用 `Style.Beat`。
 - 先瞬时再动画：粘贴、连发、拖动、结果刷新 0 ms；粘贴路径无退场动画。
 - 强调色 = `Style.brand`（文字 `Style.brandInk`、填充上的符号 `Style.onBrand`，截图家族 `Style.Shot.accent` / `onAccent`），全 App 统一，取自 `Shell/Accent.swift`：默认跟随系统（系统「多色」= 品牌粉），设置 › 通用可换 8 色；不用 `Color.accentColor` / `controlAccentColor`、不写死品牌粉或白字；只给光标、焦点环、主按钮、当前工具、多选勾、生成中的光；列表选中用中性灰高亮、文字不反白，一块高亮滑动（不用 matchedGeometryEffect）；设置窗侧栏例外：选中自绘，窗口 key 时强调色填充 + `onBrand` 字、否则中性灰（原生高亮关掉，settings.md「设置」）；剪贴板的高亮就是透镜的底（按类型定高的常数）。浮起的菜单 / ⌘K 共用 `Shell/ActionMenu.swift`。
 - 危险色 = `Style.danger`（系统红，HUD 是 `Style.HUD.danger`）：删除、清空、移到废纸篓、放弃录制、强制退出 / 结束这类操作的图标和文字，和它们的二次确认（提示文字、主按钮键帽 `KeyCap(danger:)`）全 App 统一用它（用户 2026-10-07）；动作菜单给 `isDestructive`、设置里的系统按钮用 `DangerButton`，确认框和系统菜单只给 `role: .destructive`；不手写 systemRed / `.red`，报错和「录制中」的红是别的语义（rule §3「危险色」）。
