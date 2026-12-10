@@ -575,7 +575,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launcher, "桌面、文稿、下载、iCloud 云盘",
         LocalizedStringResource(
-          "search.launcher.fileSearch", defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权"))
+          "search.launcher.fileSearch",
+          defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权,默认搜文件,直接搜文件,空格开头"))
     case .launcherBrowsers:
       Self.row(
         .launcher, "浏览器书签与历史",
