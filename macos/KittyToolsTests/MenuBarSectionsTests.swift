@@ -300,6 +300,27 @@ struct MenuBarSectionsTests {
         [entry(-60, 60, allDay: true), entry(-60, 60, declined: true)], now: now))
   }
 
+  /// 图标间距（D14）：标准不写；读到的两个数认得回是哪一档，认不出的是 nil
+  @Test func spacingLevels() {
+    for level in MenuBarSpacing.Level.allCases {
+      #expect(
+        MenuBarSpacing.Level(spacing: level.values?.spacing, padding: level.values?.padding)
+          == level)
+    }
+    #expect(MenuBarSpacing.Level(spacing: 13, padding: 16) == nil)
+    #expect(MenuBarSpacing.Level.standard.values == nil)
+  }
+
+  /// 名单几段 JSON 按长字走导出（4096 字的上限装不下几套配置档）
+  @Test func listsExportAsText() {
+    for key in [
+      Prefs.menuBarTidySections, Prefs.menuBarTidyGroups, Prefs.menuBarTidyConditions,
+      Prefs.menuBarTidyProfiles,
+    ] {
+      #expect(SettingsArchive.kinds[key] == .text)
+    }
+  }
+
   /// 记菜单只新记两次都一样的项；读空的不动；读完的拿掉菜单里没了的，没读完的一条不丢
   @Test func rememberedMenu() {
     let first = [["代理", "全局"], ["复制: 密码123"], ["退出"]]

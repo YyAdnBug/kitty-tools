@@ -619,6 +619,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Annotation.releaseCaches()  // 打码的缩小图和模糊用的 Core Image 上下文（约 45 MB，2026-11-12）
     releaseClosedNotesWindow()
     releaseClosedSettingsWindow()
+    // 菜单栏收纳搜索的行（带拼音；最多 30 个图标 × 150 项约 9 MB，内存探针第 8 节）：下次搜时重建
+    if Feature.menuBarTidy.isOn { menuBarTidy.dropSearchCache() }
     // 便签正文里解好的图片缩略图（第 7 批：按像素数算 cost，闲下来整块放掉）；浮在屏幕上的那张便签里的图留着
     // （清了它下一次重画先闪一块纸色）
     let floating = (noteEdge?.floats.floatingIDs ?? []).compactMap { noteStore?.note($0) }

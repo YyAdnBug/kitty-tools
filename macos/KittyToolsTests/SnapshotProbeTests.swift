@@ -6230,6 +6230,13 @@ struct SnapshotProbeTests {
       size: NSSize(
         width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 0)),
       dark: false, to: "\(out)/menubar-tidy-search-empty.png")
+    // 「高级…」（第 6 批）：图标间距、名单跟着同步
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/menubar-tidy-advanced\(dark ? "-dark" : "").png")
+    }
     for block in [MenuBarTidy.Block.outsideApplications, .rival] {
       tidy.block = block
       try snapshot(

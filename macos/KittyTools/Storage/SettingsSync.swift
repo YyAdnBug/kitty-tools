@@ -38,7 +38,8 @@ import Foundation
     Prefs.clipboardHideOnUnfocus, Prefs.floatingPinned,
     // 保持唤醒的定时跟着这台 Mac（拍板 B4）
     Prefs.keepAwakeSchedule,
-    // 菜单栏收纳的名单跟着这台装的 App 和屏幕（拍板 D15：跨 Mac 同步默认关，第 6 批做成能勾）
+    // 菜单栏收纳的名单跟着这台装的 App 和屏幕（拍板 D15：跨 Mac 同步默认关）。要做成能勾得另走一类、一个 App 一条
+    // （整串 JSON 按后改的赢会抹掉另一台没装的 App 的设置；在用哪套配置档跟着这台的屏幕，不能同步）：2026-12-10 第 6 批评审后没做
     Prefs.menuBarTidySections, Prefs.menuBarTidyGroups, Prefs.menuBarTidyConditions,
     Prefs.menuBarTidyProfiles, Prefs.menuBarTidyProfile, Prefs.menuBarTidySensitive,
     // 另走一类（StatusPresetSync）

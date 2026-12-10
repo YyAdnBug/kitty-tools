@@ -941,6 +941,29 @@ import os
     return MenuBarSearch.matched(searchCache?.rows ?? [], query: query, limit: limit)
   }
 
+  /// 正在重新打开菜单栏上的 App（图标间距，设置 › 高级…；放在这里不放在页面上：换一页再回来不复位、不会叠着开第二轮）
+  private(set) var isRelaunching = false
+
+  /// 重新打开确认过的那几个 App（MenuBarSpacing.relaunch），完了岛上说结果
+  func relaunch(_ apps: [NSRunningApplication]) {
+    guard !isRelaunching, !apps.isEmpty else { return }
+    isRelaunching = true
+    Task {
+      let skipped = await MenuBarSpacing.relaunch(apps)
+      isRelaunching = false
+      if skipped.isEmpty {
+        island?.show("重新打开好了", tone: .success, symbol: Self.symbol)
+      } else {
+        island?.show(
+          "这几个没有重新打开", detail: "\(ListFormatter.localizedString(byJoining: skipped))",
+          tone: .warning, symbol: Self.symbol)
+      }
+    }
+  }
+
+  /// 空闲回收（AppDelegate.reclaimIdleMemory）：丢掉搜索的行，下次搜时重建
+  func dropSearchCache() { searchCache = nil }
+
   /// 搜得到的图标（bundle id#第几个 → 名字，在跑的、有图标的 App，同设置页）和 App 的路径
   private func searchable() -> (
     icons: [(key: String, name: String)], names: [String: String], paths: [String: String]

@@ -318,6 +318,11 @@ struct SettingsArchive: Codable, Equatable {
     kinds[Prefs.launcherCommandHotKeys] = .text
     // 触控板手势绑的命令编号是脚本的路径，九行长一点就过了 string 的 4096 字
     kinds[Prefs.trackpadGestureBindings] = .text
+    // 菜单栏收纳的名单（一段 JSON；配置档里每套带完整名单，过 4096 字就从导出里消失、导入时被删回默认，2026-12-10 评审）
+    kinds[Prefs.menuBarTidySections] = .text
+    kinds[Prefs.menuBarTidyGroups] = .text
+    kinds[Prefs.menuBarTidyConditions] = .text
+    kinds[Prefs.menuBarTidyProfiles] = .text
     // 启动台的布局是用户的数据，不按字符串的 4096 字上限走，也不「文件里没有就删本机的」：单独收（capture / sanitized /
     // apply 里那三处），和状态屏的状态列表一个待遇
     kinds[Prefs.launchpadLayout] = nil

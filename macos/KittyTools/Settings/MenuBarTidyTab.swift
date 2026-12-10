@@ -16,6 +16,8 @@ struct MenuBarTidyTab: View {
   var legacy: Bool?
   /// 截图自检摆刘海（辅助功能的坐标）；nil = 读这台的屏幕
   var notches: [CGRect]?
+  /// 截图自检直接画「高级…」表单（sheet 画不进屏外截图）
+  var drawsAdvanced = false
 
   private var usesDividers: Bool { legacy ?? MenuBarTidy.usesDividers }
   /// 设置窗重新当 key 时 +1：「权限」组重查、重新读一遍菜单栏
@@ -36,6 +38,10 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyRemembersMenus) private var remembersMenus = true
   @AppStorage(Prefs.menuBarTidyPresentAuto) private var presentAuto = true
   @AppStorage(Prefs.menuBarTidyShowNewApps) private var showNewApps = true
+  /// 图标间距此刻是哪一档（打开表单时读系统的；"" = 别处改成了别的数）
+  @State private var spacing = MenuBarSpacing.current()?.rawValue ?? ""
+  /// 确认框列的那几个 App（确认后就重开它们，不再重算：中间新出现的不会没经确认就被退出）
+  @State private var toRelaunch: [NSRunningApplication]?
   /// 「新建配置档…」的名字（nil = 没在起）
   @State private var newProfile: String?
   /// 「新建分组…」给哪个 App 起名（nil = 没在起）
@@ -44,6 +50,7 @@ struct MenuBarTidyTab: View {
 
   var body: some View {
     form
+      .advancedSheet(.menuBarTidy, inline: drawsAdvanced) { advanced }
       .onSettingsBecameKey {
         accessChecks += 1
         if tidy.isRunning { tidy.scan() }
@@ -172,6 +179,10 @@ struct MenuBarTidyTab: View {
         .settingsAnchor(.menuBarTidyReset)
       }
       permissions(at: .bottom)
+      Section {
+      } footer: {
+        AdvancedButton(page: .menuBarTidy)
+      }
       PluginAboutSection(plugin: .menuBarTidy)
     }
     .formStyle(.grouped)
@@ -209,6 +220,76 @@ struct MenuBarTidyTab: View {
   }
 
   // MARK: - 菜单栏上的图标
+
+  // MARK: - 高级…（第 6 批：图标间距 D14、名单跟着同步 D15）
+
+  @ViewBuilder private var advanced: some View {
+    Section {
+      SettingRow(
+        title: "图标间距", subtitle: "改完要各 App 重新打开才变",
+        info:
+          "改的是这台 Mac 的系统设置，所有 App 的菜单栏图标都跟着变，移除这个插件也不会改回来。系统只在 App 建图标的那一刻读它：要各 App 重新打开；系统自己的图标（时钟、控制中心）要重新登录。改回「标准」就回到系统默认。"
+      ) {
+        Picker("图标间距", selection: spacingBinding) {
+          ForEach(MenuBarSpacing.Level.allCases, id: \.self) {
+            Text(Self.spacingTitle($0)).tag($0.rawValue)
+          }
+          if spacing.isEmpty { Text("别处改过的").tag("") }
+        }
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidySpacing)
+      LabeledContent {
+        Button("重新打开它们…") {
+          toRelaunch = MenuBarSpacing.relaunchable(tidy.apps.map(\.pid))
+        }
+        .disabled(tidy.isRelaunching || tidy.apps.isEmpty)
+      } label: {
+        Text("重新打开菜单栏上的 App")
+        Text("会退出再打开，有没存的东西的 App 会先问你")
+      }
+      .gated(by: .menuBarTidy)
+      .confirmationDialog(
+        "重新打开 \(toRelaunch?.count ?? 0) 个 App？",
+        isPresented: Binding {
+          toRelaunch?.isEmpty == false
+        } set: {
+          if !$0 { toRelaunch = nil }
+        },
+        titleVisibility: .visible
+      ) {
+        Button("重新打开", role: .destructive) {
+          tidy.relaunch(toRelaunch ?? [])
+          toRelaunch = nil
+        }
+      } message: {
+        Text(
+          verbatim: ListFormatter.localizedString(
+            byJoining: (toRelaunch ?? []).map { $0.localizedName ?? "" }))
+      }
+    } header: {
+      Text("图标间距")
+    }
+  }
+
+  private var spacingBinding: Binding<String> {
+    Binding {
+      spacing
+    } set: { raw in
+      guard let level = MenuBarSpacing.Level(rawValue: raw) else { return }
+      MenuBarSpacing.set(level)
+      spacing = raw
+    }
+  }
+
+  static func spacingTitle(_ level: MenuBarSpacing.Level) -> LocalizedStringResource {
+    switch level {
+    case .standard: "标准"
+    case .compact: "紧凑"
+    case .tighter: "更紧"
+    case .tightest: "最紧"
+    }
+  }
 
   /// 配置档（第 5 批，27）：几套「收起哪些」，手动换、快捷键按顺序换、条件满足时自动换过去
   private var profilesSection: some View {

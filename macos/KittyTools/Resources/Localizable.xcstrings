@@ -5352,16 +5352,16 @@
       "comment" : "设置里一个 App 下面的小字：演示模式时藏起它",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "演示时藏起来"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hidden while presenting"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "演示时藏起来"
           }
         }
       }
@@ -8371,6 +8371,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "新打开,启动时露出,刚打开"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.spacing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spacing,Crowded Icons,Compact,Too Many Icons,Notch"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "间距,图标挤,紧凑,图标太多,刘海"
           }
         }
       }
@@ -14013,6 +14030,16 @@
         }
       }
     },
+    "会退出再打开，有没存的东西的 App 会先问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each app quits and reopens; apps with unsaved work ask you first"
+          }
+        }
+      }
+    },
     "位置" : {
       "localizations" : {
         "en" : {
@@ -17579,6 +17606,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "An alias is the word you type in the Launcher. Once you change it, the old word stops working; clear it and the command is found by name only. Commands that are off don’t appear in search."
+          }
+        }
+      }
+    },
+    "别处改过的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed Elsewhere"
           }
         }
       }
@@ -21745,6 +21782,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icon menus only exist once opened, so only menus you’ve opened are known. Only item titles are kept, and long ones (like clipboard contents) are skipped. They stay on this Mac and aren’t exported or synced. Turning this off forgets them all."
+          }
+        }
+      }
+    },
+    "图标间距" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icon Spacing"
           }
         }
       }
@@ -34988,6 +35035,16 @@
         }
       }
     },
+    "改完要各 App 重新打开才变" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps must reopen before it takes effect"
+          }
+        }
+      }
+    },
     "改少了，每页挤不下的顺到下一页开头" : {
       "localizations" : {
         "en" : {
@@ -35044,6 +35101,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit annotations (recordings open in the default app)"
+          }
+        }
+      }
+    },
+    "改的是这台 Mac 的系统设置，所有 App 的菜单栏图标都跟着变，移除这个插件也不会改回来。系统只在 App 建图标的那一刻读它：要各 App 重新打开；系统自己的图标（时钟、控制中心）要重新登录。改回「标准」就回到系统默认。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This changes a system setting on this Mac, so every app’s menu bar icons follow it, and removing this plugin won’t change it back. macOS reads it only when an app creates its icon: apps need to reopen, and system icons (the clock, Control Center) change after you log in again. Choose Standard to go back to the system default."
           }
         }
       }
@@ -37580,6 +37647,16 @@
         }
       }
     },
+    "更紧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tighter"
+          }
+        }
+      }
+    },
     "替换原文" : {
       "localizations" : {
         "en" : {
@@ -37768,6 +37845,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Minimize Window"
+          }
+        }
+      }
+    },
+    "最紧" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tightest"
           }
         }
       }
@@ -53067,6 +53154,16 @@
         }
       }
     },
+    "这几个没有重新打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These didn’t reopen"
+          }
+        }
+      }
+    },
     "这几个都已经在里面了" : {
       "localizations" : {
         "en" : {
@@ -54879,6 +54976,38 @@
         }
       }
     },
+    "重新打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reopen"
+          }
+        }
+      }
+    },
+    "重新打开 %lld 个 App？" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Reopen %lld app?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Reopen %lld apps?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "重新打开 Kitty Tools 后换成新的语言" : {
       "localizations" : {
         "en" : {
@@ -54889,12 +55018,42 @@
         }
       }
     },
+    "重新打开好了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reopened"
+          }
+        }
+      }
+    },
+    "重新打开它们…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reopen Them…"
+          }
+        }
+      }
+    },
     "重新打开本 App" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relaunch"
+          }
+        }
+      }
+    },
+    "重新打开菜单栏上的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reopen menu bar apps"
           }
         }
       }

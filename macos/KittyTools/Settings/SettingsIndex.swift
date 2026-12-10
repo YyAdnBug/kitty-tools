@@ -231,6 +231,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyProfiles = "menuBarTidy.profiles"
   case menuBarTidyPresent = "menuBarTidy.present"
   case menuBarTidyPresentAuto = "menuBarTidy.presentAuto"
+  case menuBarTidySpacing = "menuBarTidy.spacing"
   case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
@@ -1314,6 +1315,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .menuBarTidy, "记下图标菜单里的项",
         LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
         keys: [Prefs.menuBarTidyRemembersMenus])
+    case .menuBarTidySpacing:
+      Self.row(
+        .menuBarTidy, "图标间距",
+        LocalizedStringResource("search.menuBarTidy.spacing", defaultValue: "间距,图标挤,紧凑,图标太多,刘海"),
+        place: .advanced)
     case .menuBarTidyShowNewApps:
       Self.row(
         .menuBarTidy, "刚打开的 App 先露 8 秒",
