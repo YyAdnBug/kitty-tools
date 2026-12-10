@@ -213,6 +213,13 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case appShortcutsHold = "appShortcuts.hold"
   case appShortcutsKey = "appShortcuts.key"
   case appShortcutsDelay = "appShortcuts.delay"
+  case menuBarTidyApps = "menuBarTidy.apps"
+  case menuBarTidyNewApps = "menuBarTidy.newApps"
+  case menuBarTidyRehide = "menuBarTidy.rehide"
+  case menuBarTidyCollapseOnSwitch = "menuBarTidy.collapseOnSwitch"
+  case menuBarTidyChevron = "menuBarTidy.chevron"
+  case menuBarTidyCaptureExpands = "menuBarTidy.captureExpands"
+  case menuBarTidyReset = "menuBarTidy.reset"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
   case trackpadThreeFingers = "trackpadGestures.three"
@@ -1239,6 +1246,40 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .appShortcuts, "按住多久",
         LocalizedStringResource("search.appShortcuts.delay", defaultValue: "多久"),
         keys: [Prefs.appShortcutsDelay])
+    case .menuBarTidyApps:
+      Self.row(
+        .menuBarTidy, "菜单栏上的图标",
+        LocalizedStringResource("search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,始终隐藏,图标,App"),
+        keys: [Prefs.menuBarTidySections])
+    case .menuBarTidyNewApps:
+      Self.row(
+        .menuBarTidy, "新出现的图标",
+        LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,问我"),
+        keys: [Prefs.menuBarTidyNewApps])
+    case .menuBarTidyRehide:
+      Self.row(
+        .menuBarTidy, "展开后自动收回",
+        LocalizedStringResource("search.menuBarTidy.rehide", defaultValue: "自动收回,自动隐藏,秒"),
+        keys: [Prefs.menuBarTidyRehide])
+    case .menuBarTidyCollapseOnSwitch:
+      Self.row(
+        .menuBarTidy, "切换 App 时收回",
+        LocalizedStringResource("search.menuBarTidy.collapseOnSwitch", defaultValue: "切换,收回"),
+        keys: [Prefs.menuBarTidyCollapseOnSwitch])
+    case .menuBarTidyChevron:
+      Self.row(
+        .menuBarTidy, "在菜单栏上显示小箭头",
+        LocalizedStringResource("search.menuBarTidy.chevron", defaultValue: "小箭头,箭头,分隔"),
+        keys: [Prefs.menuBarTidyChevron])
+    case .menuBarTidyCaptureExpands:
+      Self.row(
+        .menuBarTidy, "麦克风、摄像头开始用时展开",
+        LocalizedStringResource("search.menuBarTidy.capture", defaultValue: "麦克风,摄像头,隐私,提示"),
+        keys: [Prefs.menuBarTidyCaptureExpands])
+    case .menuBarTidyReset:
+      Self.row(
+        .menuBarTidy, "出了问题",
+        LocalizedStringResource("search.menuBarTidy.reset", defaultValue: "恢复,改回,修复,系统设置,永远不显示"))
     case .islandNowPlaying:
       Self.row(
         .island, "在刘海上显示正在播放",

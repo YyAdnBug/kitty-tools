@@ -1,0 +1,529 @@
+// 菜单栏收纳（插件，2026-12-09 立项，PLAN §10「菜单栏收纳」）的执行层：收起 / 展开、菜单栏上的小箭头、自动收回、
+// 新出现的 App 归哪段，跟着 App 起停、醒来、系统菜单栏进程重启重新上。
+// - 名单和「这一刻放行哪些」在 MenuBarSections（纯函数）；27 上的收起办法在 MenuBarAllowList（私有接口）；谁在菜单栏上有图标在
+//   MenuBarItems（辅助功能，主线程外）；麦克风 / 摄像头在 CaptureActivity。
+// - 没什么要藏时不开白名单（开着会连带藏掉正在播放、麦克风提示这些系统图标）：展开时只要没有「始终隐藏」的，白名单就整个撤掉。
+// - 换一份名单先开新的、开成了再撤旧的（不闪）；正在开的回话之前不撤，回话了过时的当场撤掉（generation，评审 2）。
+// - 收不起的三种情况（block）：这台系统没有这套接口、Kitty 不在「应用程序」文件夹里（系统不认它的放行，会把它自己的图标和小箭头
+//   一起藏掉，D4）、另一个收纳工具在跑（两边互相顶掉，D17）。这时一律展开着，点小箭头在岛上说为什么。
+// - 停（插件移除、退出）= 撤掉白名单、拿掉小箭头。崩溃时系统 1.5 s 内自己收回（27.0.1 实测）。
+
+import AppKit
+import os
+
+@MainActor @Observable final class MenuBarTidy {
+  /// 为什么现在收不起来
+  enum Block: Equatable {
+    case unavailable, outsideApplications, rival
+  }
+
+  private(set) var state: MenuBarSections.State = .collapsed
+  /// nil = 能收
+  /// 截图自检直接摆（正常由 apply 算）
+  var block: Block?
+  /// 设置页列的：在菜单栏上有图标的 App（scan 读的，按名字排好）
+  var apps: [MenuBarItems.App] = []
+  private(set) var isScanning = false
+  /// 三段名单（偏好里那份读出来的；截图自检直接摆）
+  var sections: [String: MenuBarSections.Section] = [:]
+
+  /// 岛上说一声（AppDelegate 接；单测里是 nil）
+  @ObservationIgnored weak var island: Island?
+  /// 小箭头右键菜单里的「设置…」（AppDelegate 接）
+  @ObservationIgnored var openSettings: () -> Void = {}
+
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private var assertion: NSObject?
+  /// 正在开、还没回话的那几份（按 generation）：回话之前不撤（框架没说回话前撤了算不算），回话了再看——最新的换上，
+  /// 过时的、没开成的当场撤掉。不然一份晚到、开成了的白名单就没人拿着、撤不掉，图标一直藏到 Kitty 退出（评审 2）
+  @ObservationIgnored private var inFlight: [Int: NSObject] = [:]
+  /// 最近一次要的名单（一样就不重开）
+  @ObservationIgnored private var wanted = MenuBarSections.Plan.none
+  /// 上一次没开成：下一次 apply 不按「名单一样就跳过」算，watch 每 10 秒重试一次（评审 3）
+  @ObservationIgnored private var needsRetry = false
+  @ObservationIgnored private var generation = 0
+  /// 开白名单时的系统菜单栏进程：它换了（重启过），白名单跟着没了，要重新开
+  @ObservationIgnored private var agentPID: pid_t?
+  @ObservationIgnored private var chevron: NSStatusItem?
+  @ObservationIgnored private var rehide: Task<Void, Never>?
+  @ObservationIgnored private var watch: Task<Void, Never>?
+  @ObservationIgnored private var scanTask: Task<Void, Never>?
+  @ObservationIgnored private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+  /// 在跑的 App 的列表（KVO）：只住在菜单栏里的 App（LSUIElement）系统不发「启动 / 退出」的通知，菜单栏 App 大多是这种（评审 1）
+  @ObservationIgnored private var runningObservation: NSKeyValueObservation?
+  /// 上一次看时麦克风 / 摄像头在不在用（开始用的那一下才展开）；不管开没开白名单每秒都看，免得拿着过时的值
+  @ObservationIgnored private var captureWasOn = false
+  /// 偏好里和这个插件有关的那几样上一次的样子（别的偏好变了不动）
+  @ObservationIgnored private var lastPrefs: [String] = []
+  /// 这次运行里问过「收不收」的 App（不反复问）
+  @ObservationIgnored private var asked: Set<String> = []
+  @ObservationIgnored private var isApplyingPrefs = false
+  @ObservationIgnored private var isApplyingChevron = false
+  @ObservationIgnored private(set) var isRunning = false
+
+  /// 这台系统上能用（第 1 批只有 27 的白名单）
+  nonisolated static var isAvailable: Bool { MenuBarAllowList.isAvailable }
+
+  init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+  private var ownBundle: String { Bundle.main.bundleIdentifier ?? "" }
+
+  // MARK: - 起停
+
+  func start() {
+    guard !isRunning else { return }
+    isRunning = true
+    state = .collapsed
+    sections = MenuBarSections.decode(defaults.string(forKey: Prefs.menuBarTidySections) ?? "")
+    lastPrefs = prefsSnapshot()
+    captureWasOn = captureInUse() != nil
+    // 列表在主线程的事件循环里变（NSWorkspace 文档），回调里只取值、投回主线程
+    runningObservation = NSWorkspace.shared.observe(\.runningApplications, options: [.new]) {
+      @Sendable [weak self] _, change in
+      let launched = (change.newValue ?? []).compactMap(Self.candidate(of:))
+      Task { @MainActor in
+        self?.apply()
+        for app in launched { self?.noticeLaunch(of: app) }
+      }
+    }
+    let workspace = NSWorkspace.shared.notificationCenter
+    observe(workspace, NSWorkspace.didWakeNotification) { [weak self] in self?.apply(force: true) }
+    observe(workspace, NSWorkspace.didActivateApplicationNotification) { [weak self] in
+      guard let self, defaults.bool(forKey: Prefs.menuBarTidyCollapseOnSwitch), state != .collapsed
+      else { return }
+      collapseWhenIdle(after: 0)
+    }
+    observe(NotificationCenter.default, UserDefaults.didChangeNotification) { [weak self] in
+      self?.prefsChanged()
+    }
+    applyChevron()
+    apply()
+    scan()
+    watch = Task { [weak self] in
+      var tick = 0
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(1))
+        tick += 1
+        self?.watchTick(tick)
+      }
+    }
+  }
+
+  func stop() {
+    guard isRunning else { return }
+    isRunning = false
+    for (center, token) in observers { center.removeObserver(token) }
+    observers = []
+    runningObservation?.invalidate()
+    runningObservation = nil
+    watch?.cancel()
+    rehide?.cancel()
+    scanTask?.cancel()
+    generation += 1  // 还在开的那几份回话时一律当过时的撤掉
+    release()
+    wanted = .none
+    needsRetry = false
+    if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
+    chevron = nil
+    apps = []
+    block = nil
+    state = .collapsed
+  }
+
+  private func observe(
+    _ center: NotificationCenter, _ name: Notification.Name,
+    _ handler: @escaping @MainActor () -> Void
+  ) {
+    let token = center.addObserver(forName: name, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated { handler() }
+    }
+    observers.append((center, token))
+  }
+
+  /// 一个 App 取成值（KVO 的回调里调，不在主线程隔离里）
+  nonisolated private static func candidate(of app: NSRunningApplication) -> MenuBarItems.Candidate?
+  {
+    guard let bundle = app.bundleIdentifier else { return nil }
+    return MenuBarItems.Candidate(
+      bundleID: bundle, name: app.localizedName ?? bundle, pid: app.processIdentifier,
+      path: app.bundleURL?.path ?? "")
+  }
+
+  // MARK: - 收起 / 展开
+
+  /// 点小箭头、快捷键「显示收起的图标」：收着就展开，露着就收起；all = 连「始终隐藏」的一起（⌥ 点、「全部展开」）
+  func toggle(all: Bool = false) {
+    guard explainBlock() else { return }
+    move(to: MenuBarSections.toggled(state, all: all))
+  }
+
+  func expand(all: Bool = false) {
+    guard explainBlock() else { return }
+    move(to: all ? .expandedAll : .expanded)
+  }
+
+  func collapse() {
+    guard block == nil else { return }
+    move(to: .collapsed)
+  }
+
+  private func move(to next: MenuBarSections.State) {
+    state = next
+    apply()
+    applyChevron()
+    if state == .collapsed {
+      rehide?.cancel()
+    } else {
+      let seconds = defaults.integer(forKey: Prefs.menuBarTidyRehide)
+      if seconds > 0 { collapseWhenIdle(after: seconds) } else { rehide?.cancel() }
+    }
+  }
+
+  /// 收不起来时在岛上说为什么、手上的白名单撤掉；能收 true
+  private func explainBlock() -> Bool {
+    let next = currentBlock()
+    if next != block {
+      block = next
+      apply()
+      applyChevron()
+    }
+    guard let next else { return true }
+    switch next {
+    case .unavailable:
+      island?.show("这台 Mac 上收不了菜单栏图标", tone: .warning, symbol: Self.symbol)
+    case .outsideApplications:
+      island?.show(
+        "把 Kitty Tools 挪进「应用程序」文件夹才能收起", detail: "放在别处时系统会把它自己的图标也一起藏掉",
+        tone: .warning, symbol: Self.symbol)
+    case .rival:
+      island?.show(
+        "另一个收纳菜单栏图标的 App 正在运行", detail: "两个一起用会互相顶掉，先不收起", tone: .warning,
+        symbol: Self.symbol)
+    }
+    return false
+  }
+
+  /// 过一会儿收起；指针还在菜单栏上、有菜单开着（多半是刚露出来的那个图标的菜单、弹窗）时再等一秒。
+  /// 自动收回和「切换 App 时收回」都走这里：点开一个图标的弹窗常会把它的 App 切到前台，不能当场收（评审 4）
+  private func collapseWhenIdle(after seconds: Int) {
+    rehide?.cancel()
+    rehide = Task { [weak self] in
+      if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
+      while !Task.isCancelled {
+        guard let self, state != .collapsed else { return }
+        if !Self.pointerInMenuBar(), !MenuBarItems.menuIsOpen() { return collapse() }
+        try? await Task.sleep(for: .seconds(1))
+      }
+    }
+  }
+
+  /// 指针在哪块屏的菜单栏那一条上（刘海屏的菜单栏比别的高）。顶上那一排像素 y == maxY，frame.contains 不算它（评审 6）
+  private static func pointerInMenuBar() -> Bool {
+    let point = NSEvent.mouseLocation
+    guard let screen = NSScreen.screens.first(where: { NSMouseInRect(point, $0.frame, false) })
+    else {
+      return false
+    }
+    let height = max(NSStatusBar.system.thickness, screen.safeAreaInsets.top)
+    return point.y >= screen.frame.maxY - height - 2
+  }
+
+  // MARK: - 白名单
+
+  /// 按现在的名单、状态算该放行哪些，变了就换一份。force：名单没变也重开（醒来、系统菜单栏进程重启过）
+  func apply(force: Bool = false) {
+    guard isRunning else { return }
+    block = currentBlock()
+    let running = MenuBarItems.runningBundles()
+    let plan =
+      block == nil
+      ? MenuBarSections.plan(running: running, sections: sections, state: state, own: ownBundle)
+      : .none
+    guard force || needsRetry || plan != wanted else { return }
+    wanted = plan
+    needsRetry = false
+    generation += 1
+    guard plan.holds else { return release() }
+    let current = generation
+    guard
+      let next = MenuBarAllowList.activate(
+        allowing: plan.allowed,
+        done: { [weak self] succeeded in self?.activated(succeeded, generation: current) })
+    else {
+      needsRetry = true
+      Log.menuBar.error("menubar-tidy: 开不了白名单")
+      return
+    }
+    inFlight[current] = next
+  }
+
+  private func activated(_ succeeded: Bool, generation current: Int) {
+    guard let next = inFlight.removeValue(forKey: current) else { return }
+    // 过时的（后来又要了别的、或者已经停了）：开成了也撤掉
+    guard current == generation, isRunning else { return MenuBarAllowList.invalidate(next) }
+    guard succeeded else {
+      MenuBarAllowList.invalidate(next)
+      needsRetry = true
+      Log.menuBar.error("menubar-tidy: 白名单没开成")
+      return
+    }
+    if let assertion { MenuBarAllowList.invalidate(assertion) }
+    assertion = next
+    agentPID = Self.agentPID()
+  }
+
+  /// 撤掉手上的白名单（全部图标回来）；还在开的那几份回话时按过时的撤（调用前 generation 已经变过）
+  private func release() {
+    if let assertion { MenuBarAllowList.invalidate(assertion) }
+    assertion = nil
+    agentPID = nil
+  }
+
+  private func currentBlock() -> Block? {
+    if !Self.isAvailable { return .unavailable }
+    if !MenuBarSections.isInApplications(Bundle.main.bundlePath) { return .outsideApplications }
+    let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
+    if running.contains(where: MenuBarSections.isRival) { return .rival }
+    return nil
+  }
+
+  private static func agentPID() -> pid_t? {
+    NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MenuBarAgent").first?
+      .processIdentifier
+  }
+
+  /// 每秒一次：麦克风 / 摄像头开始用了、白名单正开着就全部展开一次；开着白名单时每 30 秒看系统菜单栏进程换没换；
+  /// 上次没开成的每 10 秒重试一次
+  private func watchTick(_ tick: Int) {
+    if needsRetry, tick % 10 == 0 { apply() }
+    if assertion != nil, tick % 30 == 0, Self.agentPID() != agentPID { apply(force: true) }
+    guard defaults.bool(forKey: Prefs.menuBarTidyCaptureExpands) else { return }
+    let user = captureInUse()
+    defer { captureWasOn = user != nil }
+    guard let user, !captureWasOn, assertion != nil else { return }
+    move(to: .expandedAll)
+    switch user {
+    case .camera:
+      island?.show(
+        "摄像头开始用了", detail: "收起的图标先露出来，让系统的提示看得见", tone: .info, symbol: "video.fill")
+    case .microphone(let name):
+      island?.show(
+        "「\(name)」在用麦克风", detail: "收起的图标先露出来，让系统的提示看得见", tone: .info, symbol: "mic.fill")
+    }
+  }
+
+  private enum CaptureUser {
+    case microphone(String)
+    case camera
+  }
+
+  private func captureInUse() -> CaptureUser? {
+    if let pid = CaptureActivity.microphoneUsers().first {
+      let name =
+        NSRunningApplication(processIdentifier: pid)?.localizedName ?? String(localized: "一个 App")
+      return .microphone(name)
+    }
+    return CaptureActivity.cameraInUse() ? .camera : nil
+  }
+
+  // MARK: - 名单
+
+  /// 设置页改一个 App 的段
+  func setSection(_ section: MenuBarSections.Section, for bundle: String) {
+    var next = sections
+    next[bundle] = section
+    save(next)
+  }
+
+  /// 「全部常显」：名单里每个 App 都放回常显（收不回来时的一键修复）
+  func showEverything() {
+    save(sections.mapValues { _ in .shown })
+    move(to: .collapsed)
+  }
+
+  private func save(_ map: [String: MenuBarSections.Section]) {
+    sections = map
+    defaults.set(MenuBarSections.encode(map), forKey: Prefs.menuBarTidySections)
+    apply()
+  }
+
+  /// 偏好变了：只在和这个插件有关的那几样变了时动（别的偏好一天写很多次）
+  private func prefsChanged() {
+    guard isRunning, !isApplyingPrefs else { return }
+    let snapshot = prefsSnapshot()
+    guard snapshot != lastPrefs else { return }
+    lastPrefs = snapshot
+    isApplyingPrefs = true
+    defer { isApplyingPrefs = false }
+    let stored = MenuBarSections.decode(defaults.string(forKey: Prefs.menuBarTidySections) ?? "")
+    if stored != sections { sections = stored }
+    applyChevron()
+    apply()
+  }
+
+  private func prefsSnapshot() -> [String] {
+    [
+      defaults.string(forKey: Prefs.menuBarTidySections) ?? "",
+      "\(defaults.bool(forKey: Prefs.menuBarTidyChevron))",
+    ]
+  }
+
+  /// 重新读一遍谁在菜单栏上有图标（设置页打开时、启动时）；第一次读到的一律常显，以后新出现的照「新出现的图标」那一档
+  func scan() {
+    scanTask?.cancel()
+    isScanning = true
+    let candidates = MenuBarItems.candidates()
+    scanTask = Task { [weak self] in
+      let found = await MenuBarItems.scan(candidates)
+      guard let self, !Task.isCancelled else { return }
+      isScanning = false
+      apps = found
+      place(found, firstScan: sections.isEmpty)
+    }
+  }
+
+  /// 新启动的 App 过一会儿（图标要等它建好）看它有没有图标
+  private func noticeLaunch(of candidate: MenuBarItems.Candidate) {
+    let bundle = candidate.bundleID
+    guard sections[bundle] == nil, bundle != ownBundle else { return }
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(2))
+      let found = await MenuBarItems.scan([candidate])
+      guard let self, isRunning, !found.isEmpty else { return }
+      apps = (apps.filter { $0.bundleID != bundle } + found).sorted {
+        $0.name.localizedStandardCompare($1.name) == .orderedAscending
+      }
+      place(found, firstScan: sections.isEmpty)
+    }
+  }
+
+  /// 没在名单里的 App 写进去（或者问一句）
+  private func place(_ found: [MenuBarItems.App], firstScan: Bool) {
+    let rule =
+      MenuBarSections.NewApps(rawValue: defaults.string(forKey: Prefs.menuBarTidyNewApps) ?? "")
+      ?? .shown
+    var next = sections
+    for app in found where next[app.bundleID] == nil {
+      if let section = MenuBarSections.placement(rule: rule, firstScan: firstScan) {
+        next[app.bundleID] = section
+      } else if !asked.contains(app.bundleID) {
+        asked.insert(app.bundleID)
+        ask(about: app)
+      }
+    }
+    if next != sections { save(next) }
+  }
+
+  /// 「新出现的图标：问我」：岛上问收不收
+  private func ask(about app: MenuBarItems.App) {
+    let bundle = app.bundleID
+    island?.show(
+      "「\(app.name)」在菜单栏上加了图标", detail: "要收起来吗？", tone: .info, symbol: Self.symbol,
+      actions: [
+        Island.Action(
+          LocalizedStringResource(
+            "menuBarTidy.ask.hide", defaultValue: "收起", comment: "刘海岛上问新图标收不收：收起")
+        ) {
+          [weak self] in self?.setSection(.hidden, for: bundle)
+        },
+        Island.Action("一直显示") { [weak self] in self?.setSection(.shown, for: bundle) },
+      ])
+  }
+
+  // MARK: - 小箭头
+
+  static let symbol = "menubar.arrow.up.rectangle"
+
+  /// 按偏好放上 / 拿掉小箭头，换方向。防重入：建 / 拿掉状态栏项、设 autosaveName 时系统同步写自己的偏好键、发
+  /// didChangeNotification，回到 prefsChanged 又进来（Kitty 自己的图标 2026-09-29 就这样递归到栈溢出，StatusItem.applyPrefs）
+  private func applyChevron() {
+    guard !isApplyingChevron else { return }
+    isApplyingChevron = true
+    defer { isApplyingChevron = false }
+    let wants = isRunning && defaults.bool(forKey: Prefs.menuBarTidyChevron)
+    if !wants {
+      if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
+      chevron = nil
+      return
+    }
+    if chevron == nil {
+      let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+      chevron = item
+      item.autosaveName = "kitty.menuBarTidy.chevron"
+      item.button?.target = self
+      item.button?.action = #selector(chevronClicked)
+      item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+      item.button?.setAccessibilityCustomActions([
+        NSAccessibilityCustomAction(name: String(localized: "显示菜单")) { [weak self] in
+          self?.showChevronMenu()
+          return true
+        }
+      ])
+    }
+    guard let button = chevron?.button else { return }
+    let collapsed = state == .collapsed && block == nil
+    let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+    let image = NSImage(
+      systemSymbolName: collapsed ? "chevron.left" : "chevron.right",
+      accessibilityDescription: collapsed
+        ? String(localized: "显示收起的图标") : String(localized: "收起菜单栏图标"))?
+      .withSymbolConfiguration(config)
+    image?.isTemplate = true
+    button.image = image
+    button.toolTip =
+      collapsed
+      ? String(localized: "显示收起的图标（⌥ 点：连始终隐藏的一起）") : String(localized: "收起菜单栏图标")
+  }
+
+  @objc private func chevronClicked() {
+    let event = NSApp.currentEvent
+    if StatusItem.showsMenu(
+      type: event?.type, flags: event?.modifierFlags ?? [],
+      pressedButtons: NSEvent.pressedMouseButtons,
+      held: NSEvent.modifierFlags)
+    {
+      return showChevronMenu()
+    }
+    toggle(all: (event?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
+  }
+
+  private func showChevronMenu() {
+    guard let button = chevron?.button else { return }
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    func add(_ title: String, enabled: Bool = true, _ run: @escaping () -> Void) {
+      let item = NSMenuItem(
+        title: title, action: #selector(ClosureMenuTarget.fire), keyEquivalent: "")
+      let target = ClosureMenuTarget(run)
+      item.target = target
+      item.representedObject = target
+      item.isEnabled = enabled
+      menu.addItem(item)
+    }
+    add(
+      String(
+        localized: "menuBarTidy.menu.collapse", defaultValue: "收起", comment: "小箭头右键菜单的一项：把图标收起来"),
+      enabled: state != .collapsed
+    ) { [weak self] in self?.collapse() }
+    add(String(localized: "显示收起的图标"), enabled: state != .expanded) { [weak self] in self?.expand() }
+    add(
+      String(
+        localized: "menuBarTidy.menu.showAll", defaultValue: "全部显示",
+        comment: "小箭头右键菜单的一项：连始终隐藏的一起露出来"),
+      enabled: state != .expandedAll
+    ) { [weak self] in
+      self?.expand(all: true)
+    }
+    menu.addItem(.separator())
+    add(String(localized: "菜单栏收纳设置…")) { [weak self] in self?.openSettings() }
+    let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
+    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: button)
+  }
+}
+
+/// 菜单项点了跑一个闭包（菜单项的 representedObject 拿着它）
+private final class ClosureMenuTarget: NSObject {
+  private let run: () -> Void
+  init(_ run: @escaping () -> Void) { self.run = run }
+  @objc func fire() { run() }
+}

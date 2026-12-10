@@ -449,6 +449,13 @@ extension AppDelegate {
     }
 
     if turnedOn.contains(.keyRemapping) { keyRemapping.start() }
+    // 菜单栏收纳：收起不要授权；运行中添加、还没有辅助功能授权时同 App 快捷键当场带去授权（列不出谁有图标）
+    if turnedOn.contains(.menuBarTidy) {
+      menuBarTidy.start()
+      if !launching, !settingsNavigation.showsOnboarding, !Permissions.isAccessibilityTrusted {
+        Permissions.requestAccessibility()
+      }
+    }
 
     // 睡眠关蓝牙：运行中添加、还没问过蓝牙授权时当场问（同程序坞预览：启动时、欢迎引导里勾上的不当场弹）
     if turnedOn.contains(.bluetoothSnooze) {
@@ -550,6 +557,7 @@ extension AppDelegate {
     if turnedOff.contains(.bluetoothSnooze) { bluetoothSnooze.stop() }
     if turnedOff.contains(.appShortcuts) { appShortcuts.stop() }
     if turnedOff.contains(.keyRemapping) { keyRemapping.stop() }
+    if turnedOff.contains(.menuBarTidy) { menuBarTidy.stop() }  // 白名单撤掉、收起的图标全部回来
     if turnedOff.contains(.reminders) { reminders.stop() }
     idleReclaim.schedule()  // 关掉的功能占着的缓存跟着还
   }
@@ -738,6 +746,7 @@ extension AppDelegate {
     ocrMarkerWatcher?.stop()
     ocrMarkerWatcher = nil
     if Feature.keyRemapping.isOn { keyRemapping.stop() }
+    if Feature.menuBarTidy.isOn { menuBarTidy.stop() }  // 进程退出系统也会撤（1.5 s 内），这里先撤不等它
     FileMoves.forgetCut()  // 访达右键剪切的清单只在内存里：退出后扩展别再列「粘贴」
     statusScreen.exit(.quit)  // 在状态屏里被要求退出（远程、脚本）：拦截当场撤掉
     SystemFocus.shared.terminate()  // 读专注模式的 log stream 当场停掉，不留给 launchd（评审）

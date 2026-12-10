@@ -105,6 +105,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     var recordPaused = false
     /// 保持唤醒手动开着一段（那一项叫「停止保持唤醒」）
     var awake = false
+    /// 菜单栏收纳露着收起的图标（那一项叫「收起菜单栏图标」）
+    var menuBarExpanded = false
     var statusPresets: [StatusPreset] = []
     var statusEntersFirst = false
     /// 不遮屏、鼠标没拦着时正在的那个状态（菜单栏最上面「退出「X」」，issue #60 B6）；别的时候 nil
@@ -115,6 +117,7 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     func isRunning(_ action: HotKeyAction) -> Bool {
       if action == .recordPause { return recordPaused }
       return recording == action || (action == .keepAwake && awake)
+        || (action == .menuBarTidy && menuBarExpanded)
     }
 
     /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列（快捷键页、速查表照常列：那里是设键的地方）
@@ -240,6 +243,9 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .home: "Home Main Window 全部功能",
     // 保持唤醒（插件）：搜「awake」「防息屏」「不睡眠」都找得到这一项（按一下开无限期，开着时叫「停止保持唤醒」）
     .keepAwake: "Keep Awake Caffeinate Caffeine Prevent Sleep 防息屏 防止睡眠 不睡眠 屏幕常亮",
+    // 菜单栏收纳（插件，2026-12-09）：搜「菜单栏」「隐藏图标」「收纳」都找得到
+    .menuBarTidy: "Show Hidden Menu Bar Icons Menu Bar Tidy 菜单栏 隐藏图标 收纳",
+    .menuBarTidyAll: "Show All Menu Bar Icons Menu Bar Tidy 菜单栏 全部图标 收纳",
   ]
 
   /// trimsEllipsis：菜单栏那一项的标题去掉菜单的「…」（中文原文、英文同样去掉再进搜索名）

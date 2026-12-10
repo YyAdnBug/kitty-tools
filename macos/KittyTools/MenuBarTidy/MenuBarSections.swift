@@ -1,0 +1,153 @@
+// 菜单栏收纳（插件，2026-12-09 立项，PLAN §10「菜单栏收纳」）的纯函数：三段名单怎么存、新出现的 App 归哪段、这一刻该放行哪些。
+// 执行层在 MenuBarTidy.swift；这里不碰系统，单测直接喂值（MenuBarSectionsTests）。
+// - 27 上系统只认 App（一个 App 的几个图标一起收、一起出），所以名单按 bundle id 记、不按图标位置记：重启、换屏、系统升级后照样对得上
+//   （各家 issue 里最多的「布局乱了」在这里不存在）。
+// - 放行名单 = 在跑的 App 里这一刻不该藏的 + Kitty 自己；没什么要藏时不开白名单（开着会连带藏掉正在播放、麦克风提示这些系统图标）。
+
+import Foundation
+
+nonisolated enum MenuBarSections {
+  /// 一个 App 的图标放在哪段
+  enum Section: String, CaseIterable, Codable, Sendable {
+    /// 一直在菜单栏上
+    case shown
+    /// 收起：点小箭头、按快捷键时露出来
+    case hidden
+    /// 始终隐藏：⌥ 点小箭头、「全部展开」时才露出来
+    case alwaysHidden
+  }
+
+  /// 新出现的 App（第一次见到它在菜单栏上有图标）归哪段（设置「新出现的图标」）
+  enum NewApps: String, CaseIterable, Sendable {
+    case shown, hidden
+    /// 刘海岛上问一句；没答之前算常显
+    case ask
+  }
+
+  /// 收起 / 展开到哪一步
+  enum State: Equatable, Sendable {
+    /// 「收起」「始终隐藏」都藏着
+    case collapsed
+    /// 露出「收起」的，「始终隐藏」照旧藏着
+    case expanded
+    /// 全部露出来（⌥ 点小箭头、麦克风 / 摄像头刚开始用时）
+    case expandedAll
+  }
+
+  /// 这一刻要不要开白名单、放行哪些（排好序：比较「名单变没变」时不受顺序影响）
+  struct Plan: Equatable, Sendable {
+    var holds: Bool
+    var allowed: [String]
+
+    static let none = Plan(holds: false, allowed: [])
+  }
+
+  /// 输入法、VPN 这类系统的旧式图标：没写进名单时也算常显（27.0.1 实测放行 bundle id 就留下）
+  static let systemExtras: Set<String> = [
+    "com.apple.TextInputMenuAgent", "com.apple.systemuiserver",
+  ]
+
+  // MARK: - 存法
+
+  /// 偏好里存的是一段 JSON：{bundle id: 段}；读不出来、认不得的段当没写（= 常显）
+  static func decode(_ text: String) -> [String: Section] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+    else { return [:] }
+    var map: [String: Section] = [:]
+    for (bundle, value) in raw where isBundleID(bundle) {
+      if let section = Section(rawValue: value) { map[bundle] = section }
+    }
+    return map
+  }
+
+  /// 键排好序：同一份名单编出来字节一样（导出、比较都不受字典顺序影响）
+  static func encode(_ map: [String: Section]) -> String {
+    let raw = map.filter { isBundleID($0.key) }.mapValues(\.rawValue)
+    guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]) else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 像个 bundle id（导入的文件是不可信输入）：不空、不太长、只有字母数字和 .-_
+  static func isBundleID(_ text: String) -> Bool {
+    guard !text.isEmpty, text.utf8.count <= 255 else { return false }
+    return text.unicodeScalars.allSatisfy {
+      ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "." || $0 == "-" || $0 == "_"
+    }
+  }
+
+  // MARK: - 归哪段
+
+  /// 没写进名单的 App 算哪段：全算常显（新出现的那一刻由 placement 决定要不要写进去）
+  static func section(of bundle: String, in map: [String: Section]) -> Section {
+    map[bundle] ?? .shown
+  }
+
+  /// 第一次见到一个有图标的 App 时写进名单的段；nil = 先不写（要问，或者是第一次扫：已有的一律常显，不替用户藏）
+  static func placement(rule: NewApps, firstScan: Bool) -> Section? {
+    if firstScan { return .shown }
+    switch rule {
+    case .shown: return .shown
+    case .hidden: return .hidden
+    case .ask: return nil
+    }
+  }
+
+  // MARK: - 放行哪些
+
+  /// 这一刻的放行名单。running：在跑的 App 的 bundle id；own：Kitty 自己（小箭头和 Kitty 的图标一直在）
+  static func plan(
+    running: some Sequence<String>, sections: [String: Section], state: State, own: String
+  ) -> Plan {
+    let hides: Set<Section> =
+      switch state {
+      case .collapsed: [.hidden, .alwaysHidden]
+      case .expanded: [.alwaysHidden]
+      case .expandedAll: []
+      }
+    var allowed = Set<String>()
+    var hidesSomething = false
+    for bundle in running where bundle != own {
+      if hides.contains(section(of: bundle, in: sections)) {
+        hidesSomething = true
+      } else {
+        allowed.insert(bundle)
+      }
+    }
+    guard hidesSomething else { return .none }
+    allowed.insert(own)
+    return Plan(holds: true, allowed: allowed.sorted())
+  }
+
+  /// 小箭头点一下之后到哪一步：收着 → 露出「收起」的；露着 → 收起。⌥ 点：收着 → 全部露出来
+  static func toggled(_ state: State, all: Bool) -> State {
+    switch state {
+    case .collapsed: all ? .expandedAll : .expanded
+    case .expanded: all ? .expandedAll : .collapsed
+    case .expandedAll: .collapsed
+    }
+  }
+
+  // MARK: - 别的收纳工具
+
+  /// 认得出的别的菜单栏收纳工具（bundle id 开头）：它们在跑时不收，两边的白名单 / 分隔线会互相顶掉。
+  /// ponytail: 只认得这几个常见的（Bartender、Ice、Thaw、Hidden Bar、SaneBar、Dozer、Vanilla）；别的认不出就照常收
+  static let rivals = [
+    "com.surteesstudios.Bartender", "com.jordanbaird.Ice", "com.stonerl.Thaw",
+    "com.dwarvesv.minimalbar", "com.sanebar.app", "com.mortennn.Dozer", "net.matthewpalmer.Vanilla",
+  ]
+
+  static func isRival(_ bundle: String) -> Bool {
+    rivals.contains { bundle.hasPrefix($0) }
+  }
+
+  /// 系统只认装在「应用程序」文件夹里的 App 的放行（27.0.1 实测：放在别处的照样被藏）
+  static func isInApplications(_ path: String) -> Bool {
+    path.hasPrefix("/Applications/") || path.hasPrefix("/System/")
+  }
+
+  /// 展开后过多久自己收回（设置的档；0 = 不自动收回）
+  static let rehideChoices = [5, 10, 30, 0]
+}

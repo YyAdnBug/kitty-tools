@@ -284,7 +284,7 @@ struct LauncherBatch5Tests {
         "screenRecord", "audioRecord", "pinClipboard", "shotHistory", "clothesline", "noteCapture",
         "noteNew",
         "noteAll", "noteDeck", "noteFromSelection", "reminderNew", "launchpad", "keepAwake",
-        "appShortcuts", "transcribe", "island",
+        "appShortcuts", "transcribe", "menuBarTidy", "menuBarTidyAll", "island",
         "home",
         "settings",
         "shortcuts",

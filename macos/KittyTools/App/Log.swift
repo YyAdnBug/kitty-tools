@@ -20,4 +20,6 @@ nonisolated enum Log {
   static let keyRemapping = Logger(subsystem: subsystem, category: "keyremapping")
   /// 长截图（ScrollCapture）：开始时的帧大小、每一帧对不上时各步投票的结果、结束时的汇总（只有数，没有画面内容；issue #57）
   static let scroll = Logger(subsystem: subsystem, category: "scroll")
+  /// 菜单栏收纳（插件，2026-12-09）：白名单开没开成、系统菜单栏进程重启
+  static let menuBar = Logger(subsystem: subsystem, category: "menubar")
 }

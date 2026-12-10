@@ -648,6 +648,8 @@ struct SnapshotProbeTests {
       // 没 start()：不列键盘、不碰系统的键位
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: KeyRemapping(rulesKey: "unused")))
       case .transcribe: AnyView(EmptyView())
+      // 没 start()：不放小箭头、不开白名单、不读菜单栏
+      case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))
       // 系统的三指手势、触控板在不在按固定的画（图不跟着机器变）
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
@@ -6098,6 +6100,61 @@ struct SnapshotProbeTests {
     try snapshot(
       BluetoothSnoozeTab(requestAccess: {}, authorized: true).defaultAppStorage(prefs),
       size: NSSize(width: 640, height: 640), dark: false, to: "\(out)/bt-settings-any.png")
+  }
+
+  /// 设置 › 菜单栏收纳（插件，2026-12-09）：摆好的几个 App（一个有三个图标、一个装在「应用程序」外面、输入法）、两个没在运行的，
+  /// 浅 / 深；收不起来时页顶的橙字（不在「应用程序」里、另一个收纳工具在跑）。几秒，图以 menubar-tidy- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/menuBarTidySettings()'。偏好读临时偏好域，名单和读到的 App 直接摆（不 start：
+  /// 不放小箭头、不开白名单、不读菜单栏），授权按固定的「给了」画
+  @Test(.enabled(if: directory != nil)) func menuBarTidySettings() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-menubar-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.menuBarTidy.prefsKey)
+    prefs.set(MenuBarSections.NewApps.ask.rawValue, forKey: Prefs.menuBarTidyNewApps)
+    let tidy = MenuBarTidy(defaults: prefs)
+    tidy.apps = [
+      .init(
+        bundleID: "io.clash.verge", name: "Clash Verge", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "com.apple.TextInputMenuAgent", name: "TextInputMenuAgent", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "dev.local.agent", name: "local-agent", pid: -1, count: 1,
+        outsideApplications: true),
+      .init(
+        bundleID: "eu.exelban.Stats", name: "Stats", pid: -1, count: 3, outsideApplications: false),
+      .init(
+        bundleID: "com.netease.uuremote", name: "UU 远程", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "com.tencent.xinWeChat", name: "微信", pid: -1, count: 1, outsideApplications: false
+      ),
+    ]
+    tidy.sections = [
+      "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden,
+      "com.netease.uuremote": .alwaysHidden,
+      "eu.exelban.Stats": .shown, "com.apple.TextInputMenuAgent": .shown,
+      "dev.local.agent": .hidden,
+      "example.backup.helper": .alwaysHidden, "example.cloud.drive": .hidden,
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1100), dark: dark,
+        to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
+    }
+    for block in [MenuBarTidy.Block.outsideApplications, .rival] {
+      tidy.block = block
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: false).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 560), dark: false,
+        to: "\(out)/menubar-tidy-blocked-\(block == .rival ? "rival" : "outside").png")
+    }
   }
 
   /// 设置 › 平滑滚动整页：没授权、默认值（浅 / 深），授权了、调过两条滑块、上下反向、屏幕边上的滚轮左边亮度 / 右边音量（issue #71）、

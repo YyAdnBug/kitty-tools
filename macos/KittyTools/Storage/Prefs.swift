@@ -532,6 +532,17 @@ enum Prefs {
   /// App 快捷键：按住哪个修饰键（ModifierTaps.Key 的 rawValue：command / option / control / shift，默认 command；2026-11-18
   /// 用户要能换）。读它走 AppShortcuts.holdKey，认不出的按 ⌘。跟着导出、同步
   nonisolated static let appShortcutsHoldKey = "appShortcutsHoldKey"
+  /// 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）：三段名单（{bundle id: shown / hidden / alwaysHidden} 的 JSON，
+  /// MenuBarSections.decode / encode；没写进去的 App 算常显）、新出现的图标归哪段（MenuBarSections.NewApps，默认常显）、
+  /// 展开后几秒收回（MenuBarSections.rehideChoices，0 = 不自动，默认 10）、切换 App 时收回（默认关）、菜单栏上放小箭头（默认开）、
+  /// 麦克风 / 摄像头开始用时展开（默认开）。都跟着导出；名单跟着这台装的 App 和屏幕，先留在本机不同步（SettingsSync.localKeys，
+  /// 拍板 D15：跨 Mac 同步默认关、第 6 批做成能勾）
+  nonisolated static let menuBarTidySections = "menuBarTidySections"
+  nonisolated static let menuBarTidyNewApps = "menuBarTidyNewApps"
+  nonisolated static let menuBarTidyRehide = "menuBarTidyRehide"
+  nonisolated static let menuBarTidyCollapseOnSwitch = "menuBarTidyCollapseOnSwitch"
+  nonisolated static let menuBarTidyChevron = "menuBarTidyChevron"
+  nonisolated static let menuBarTidyCaptureExpands = "menuBarTidyCaptureExpands"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
   /// 跟着这台 Mac 接的键盘走，**不注册默认值**：不跟着导出 / 导入、同步走（别人给的设置文件不该能改你的键）；没存过 = 没有规则
   nonisolated static let keyRemappingRules = "keyRemappingRules"
@@ -800,6 +811,12 @@ enum Prefs {
       appShortcutsHold: true,
       appShortcutsDelay: 1000,
       appShortcutsHoldKey: ModifierTaps.Key.command.rawValue,
+      menuBarTidySections: "",
+      menuBarTidyNewApps: MenuBarSections.NewApps.shown.rawValue,
+      menuBarTidyRehide: 10,
+      menuBarTidyCollapseOnSwitch: false,
+      menuBarTidyChevron: true,
+      menuBarTidyCaptureExpands: true,
       trackpadGestureBindings: TrackpadGestureBindings.defaultText,
       clipboardSnippetExpand: true,
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,

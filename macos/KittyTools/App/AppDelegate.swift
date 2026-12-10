@@ -218,6 +218,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     keepAwake.island = island
     return keepAwake
   }()
+  /// 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）：收起别的 App 的菜单栏图标。起停跟着插件添没添加（applyFeatures）
+  private(set) lazy var menuBarTidy: MenuBarTidy = {
+    let tidy = MenuBarTidy()
+    tidy.island = island
+    tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
+    return tidy
+  }()
   /// 提醒（PLAN §10「提醒」）：到点挂在刘海岛上。起停跟着功能开关（applyFeatures），列表变了看着偏好跟上
   lazy var reminders: ReminderCenter = {
     let center = ReminderCenter()
@@ -1112,6 +1119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AnyView(BluetoothSnoozeTab { [unowned self] in bluetoothSnooze.requestAccess() })
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: smoothScroll))
       case .appShortcuts: AnyView(AppShortcutsTab())
+      case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: menuBarTidy))
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: keyRemapping))
       case .trackpadGestures:
         AnyView(

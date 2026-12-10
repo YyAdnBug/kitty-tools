@@ -1487,6 +1487,16 @@
         }
       }
     },
+    "%lld 个图标，一起收" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld icons, hidden together"
+          }
+        }
+      }
+    },
     "%lld 个快捷键" : {
       "localizations" : {
         "en" : {
@@ -5238,6 +5248,96 @@
         }
       }
     },
+    "menuBarTidy.ask.hide" : {
+      "comment" : "刘海岛上问新图标收不收：收起",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
+    "menuBarTidy.menu.collapse" : {
+      "comment" : "小箭头右键菜单的一项：把图标收起来",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Icons"
+          }
+        }
+      }
+    },
+    "menuBarTidy.menu.showAll" : {
+      "comment" : "小箭头右键菜单的一项：连始终隐藏的一起露出来",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "全部显示"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All"
+          }
+        }
+      }
+    },
+    "menuBarTidy.seconds" : {
+      "comment" : "展开后几秒自动收回：10 秒",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld 秒"
+          }
+        }
+      }
+    },
+    "menuBarTidy.section.hidden" : {
+      "comment" : "菜单栏收纳的一段：点小箭头才露出来的图标",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        }
+      }
+    },
     "mode 写 list 时，脚本每打印一行就是一条结果，写成「结果⇥说明」（中间是 Tab），↩ 粘贴选中的那条。打字时会重新跑。" : {
       "localizations" : {
         "en" : {
@@ -7937,6 +8037,125 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "地图"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.apps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide,Hidden,Always Shown,Always Hidden,Icons,App"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起,隐藏,常显,始终隐藏,图标,App"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.capture" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone,Camera,Privacy,Indicator"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "麦克风,摄像头,隐私,提示"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.chevron" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrow,Chevron,Divider"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "小箭头,箭头,分隔"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.collapseOnSwitch" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch,Rehide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "切换,收回"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.newApps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Icons,New Apps,Ask"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "新图标,新 App,问我"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.rehide" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Rehide,Auto Hide,Seconds"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "自动收回,自动隐藏,秒"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.reset" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset,Restore,Fix,System Settings,Never Show"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "恢复,改回,修复,系统设置,永远不显示"
           }
         }
       }
@@ -10649,6 +10868,16 @@
         }
       }
     },
+    "⌥ 点" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌥-Click"
+          }
+        }
+      }
+    },
     "⌥方向键" : {
       "localizations" : {
         "en" : {
@@ -10835,6 +11064,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Merge “%@” with the computers already syncing?"
+          }
+        }
+      }
+    },
+    "「%@」在用麦克风" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is using the microphone"
+          }
+        }
+      }
+    },
+    "「%@」在菜单栏上加了图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” added a menu bar icon"
           }
         }
       }
@@ -11275,6 +11524,16 @@
         }
       }
     },
+    "一个 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An app"
+          }
+        }
+      }
+    },
     "一个 emoji、SF 符号的名字、同一个文件夹里的图片文件名，或者 https 开头的图片网址（第一次用时下载一次，以后不再联网）；深色主题换一张写在 @kitty.iconDark" : {
       "localizations" : {
         "en" : {
@@ -11455,6 +11714,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "all the time"
+          }
+        }
+      }
+    },
+    "一直显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Shown"
           }
         }
       }
@@ -12156,6 +12425,16 @@
         }
       }
     },
+    "不自动收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        }
+      }
+    },
     "不要图标" : {
       "localizations" : {
         "en" : {
@@ -12352,6 +12631,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Focus Settings…"
+          }
+        }
+      }
+    },
+    "两个一起用会互相顶掉，先不收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running both makes them undo each other, so nothing is hidden for now"
           }
         }
       }
@@ -14864,6 +15153,16 @@
         }
       }
     },
+    "全部改回常显" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All Again"
+          }
+        }
+      }
+    },
     "全部显示" : {
       "localizations" : {
         "en" : {
@@ -15076,6 +15375,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When off, undownloaded ones show a thumbnail"
+          }
+        }
+      }
+    },
+    "关掉后用快捷键、主界面或菜单展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, use the shortcut, Home or the menu to show hidden icons"
           }
         }
       }
@@ -15962,6 +16271,16 @@
         }
       }
     },
+    "出了问题" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something wrong?"
+          }
+        }
+      }
+    },
     "分别压缩每一项（%lld 个包）" : {
       "localizations" : {
         "en" : {
@@ -16038,6 +16357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apps per Row in Switcher"
+          }
+        }
+      }
+    },
+    "切换 App 时收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide again when switching apps"
           }
         }
       }
@@ -18752,6 +19081,26 @@
         }
       }
     },
+    "另一个收纳菜单栏图标的 App 正在运行" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another menu bar organizer is running"
+          }
+        }
+      }
+    },
+    "另一个收纳菜单栏图标的 App 正在运行：两个一起用会互相顶掉，先不收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another menu bar organizer is running: the two would undo each other, so nothing is hidden for now"
+          }
+        }
+      }
+    },
     "另一台电脑那份同步记录还读不出来（多半是还没下载完），读到了自己接着同步" : {
       "localizations" : {
         "en" : {
@@ -19524,6 +19873,16 @@
         }
       }
     },
+    "右键" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-Click"
+          }
+        }
+      }
+    },
     "右键 zip、7z、rar、tar.gz、iso、dmg 这类压缩包；带密码的 zip、dmg 会先问密码" : {
       "localizations" : {
         "en" : {
@@ -19912,6 +20271,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When an app on this list is in front, the shortcuts above don’t respond and the keys go to that app. You can also right-click the menu bar icon while in that app and disable them from the menu."
+          }
+        }
+      }
+    },
+    "名单里的（%lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the list (%lld)"
           }
         }
       }
@@ -21754,12 +22123,32 @@
         }
       }
     },
+    "在菜单栏上显示小箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the arrow in the menu bar"
+          }
+        }
+      }
+    },
     "在菜单栏显示图标" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show icon in menu bar"
+          }
+        }
+      }
+    },
+    "在设置里挑要收起的 App；点菜单栏上的小箭头或按快捷键露出来，过一会儿自己收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the apps to hide in Settings; click the arrow in the menu bar or press the shortcut to show them, and they hide again after a moment"
           }
         }
       }
@@ -22825,6 +23214,16 @@
         }
       }
     },
+    "始终隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always Hidden"
+          }
+        }
+      }
+    },
     "娱乐" : {
       "localizations" : {
         "en" : {
@@ -23760,6 +24159,16 @@
         }
       }
     },
+    "小箭头的菜单：收起、全部显示、设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The arrow’s menu: hide, show all, settings"
+          }
+        }
+      }
+    },
     "少选一些再右键" : {
       "localizations" : {
         "en" : {
@@ -24098,6 +24507,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show All Examples"
+          }
+        }
+      }
+    },
+    "展开后自动收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide again after"
           }
         }
       }
@@ -27128,6 +27547,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frame rate"
+          }
+        }
+      }
+    },
+    "常显" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown"
           }
         }
       }
@@ -30603,6 +31032,36 @@
         }
       }
     },
+    "把 Kitty Tools 挪进「应用程序」文件夹才能收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Kitty Tools to the Applications folder to hide icons"
+          }
+        }
+      }
+    },
+    "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Kitty Tools to the Applications folder to hide icons: anywhere else, macOS hides its own icon too"
+          }
+        }
+      }
+    },
+    "把不常用的菜单栏图标收起来，点小箭头或按快捷键再露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide menu bar icons you rarely use; click the arrow or press a shortcut to show them"
+          }
+        }
+      }
+    },
     "把写法说明给 AI，再从剪贴板新建" : {
       "localizations" : {
         "en" : {
@@ -31231,12 +31690,32 @@
         }
       }
     },
+    "指针在菜单栏上、有菜单开着时会等一等" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waits while the pointer is on the menu bar or a menu is open"
+          }
+        }
+      }
+    },
     "按 %@ 显示工具栏" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press %@ to show the toolbar"
+          }
+        }
+      }
+    },
+    "按 App 收：一个 App 有几个图标就一起收、一起出（系统只认 App）。名单按 App 记，不按位置，重启、换显示器后照样对得上。Wi‑Fi、电池、控制中心、时钟这些系统图标一直在；收着时系统还会连带藏起正在播放、专注模式的图标。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons are hidden per app: an app’s icons hide and show together (macOS only works per app). The list is kept by app, not by position, so it still holds after a restart or a display change. System icons such as Wi‑Fi, battery, Control Center and the clock always stay; while icons are hidden, macOS also hides the Now Playing and Focus icons."
           }
         }
       }
@@ -31679,6 +32158,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show on the notch when you press the volume or brightness keys"
+          }
+        }
+      }
+    },
+    "挑出不常用的 App，把它们的菜单栏图标收起来；新出现的图标能自动收起或先问你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the apps you rarely use and hide their menu bar icons; new icons can be hidden automatically or ask you first"
           }
         }
       }
@@ -32869,6 +33358,16 @@
         }
       }
     },
+    "摄像头开始用了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera is in use"
+          }
+        }
+      }
+    },
     "摄影" : {
       "localizations" : {
         "en" : {
@@ -33157,6 +33656,26 @@
         }
       }
     },
+    "收着时系统会把「谁在用麦克风、摄像头」的提示也一起藏起来。开始用的那一刻全部展开一次，之后照常收回；屏幕角上的小圆点一直都在。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While icons are hidden, macOS also hides the indicator showing who is using the microphone or camera. When one starts, everything is shown once, then hides again as usual; the dot in the screen corner always stays."
+          }
+        }
+      }
+    },
+    "收着时让系统只显示没收起的 App 的图标；收着时每秒看一眼麦克风、摄像头有没有开始用。退出、移除时图标全部放回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While hidden, asks macOS to show only the icons of apps that aren’t hidden, and checks once a second whether the microphone or camera has started. Quitting or removing the plugin brings every icon back"
+          }
+        }
+      }
+    },
     "收藏" : {
       "localizations" : {
         "en" : {
@@ -33347,6 +33866,16 @@
         }
       }
     },
+    "收起和展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiding and Showing"
+          }
+        }
+      }
+    },
     "收起工具 / 退出（画过要按两下）" : {
       "localizations" : {
         "en" : {
@@ -33363,6 +33892,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collapse style"
+          }
+        }
+      }
+    },
+    "收起的图标先露出来，让系统的提示看得见" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden icons are shown so the system indicator is visible"
+          }
+        }
+      }
+    },
+    "收起菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Menu Bar Icons"
           }
         }
       }
@@ -33779,6 +34328,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put Back Originals"
+          }
+        }
+      }
+    },
+    "放在别处时系统会把它自己的图标也一起藏掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anywhere else, macOS hides its own icon too"
           }
         }
       }
@@ -34580,6 +35139,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New note title"
+          }
+        }
+      }
+    },
+    "新出现的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New icons"
           }
         }
       }
@@ -35391,6 +35960,16 @@
         }
       }
     },
+    "显示全部菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All Menu Bar Icons"
+          }
+        }
+      }
+    },
     "显示全部钉图" : {
       "localizations" : {
         "en" : {
@@ -35487,6 +36066,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show keystrokes: On\nKeys you press are recorded. Turn this off before typing a password."
+          }
+        }
+      }
+    },
+    "显示收起的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Hidden Icons"
+          }
+        }
+      }
+    },
+    "显示收起的图标（⌥ 点：连始终隐藏的一起）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show hidden icons (⌥-click: include always hidden)"
           }
         }
       }
@@ -38573,6 +39172,16 @@
         }
       }
     },
+    "正在读菜单栏…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the menu bar…"
+          }
+        }
+      }
+    },
     "正在转成 GIF…" : {
       "localizations" : {
         "en" : {
@@ -39344,6 +39953,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing runs unless it’s transcribing; recognition happens in a system service"
+          }
+        }
+      }
+    },
+    "没在运行的（%lld）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not running (%lld)"
           }
         }
       }
@@ -42178,6 +42797,16 @@
         }
       }
     },
+    "点小箭头或按快捷键露出来，过一会儿自己收回；⌥ 点连始终隐藏的一起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the arrow or press the shortcut to show them, and they hide again after a moment; ⌥-click includes always hidden ones"
+          }
+        }
+      }
+    },
     "点已经在前台的 App 的图标就把它收起来，再点一下回来" : {
       "localizations" : {
         "en" : {
@@ -42224,6 +42853,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "clicking a thumbnail may not switch to that window"
+          }
+        }
+      }
+    },
+    "点菜单栏上的小箭头露出收起的图标，再点一下收起；⌥ 点连始终隐藏的一起露出来，右键是菜单。快捷键默认没设，到 设置 › 快捷键 里设。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the arrow in the menu bar to show hidden icons, and click again to hide them; ⌥-click also shows always hidden ones, and right-click opens a menu. Shortcuts aren’t set by default; set them in Settings › Shortcuts."
+          }
+        }
+      }
+    },
+    "点菜单栏上的小箭头：露出收起的图标，再点一下收起；过一会儿自己收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the arrow in the menu bar: show hidden icons, click again to hide; they hide again after a moment"
           }
         }
       }
@@ -43756,6 +44405,16 @@
         }
       }
     },
+    "看哪些 App 在菜单栏上有图标；没有它列不出来，收起照常" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sees which apps have menu bar icons; without it the list stays empty, but hiding still works"
+          }
+        }
+      }
+    },
     "看得见的部分里没找到要打码的内容" : {
       "localizations" : {
         "en" : {
@@ -44444,6 +45103,16 @@
         }
       }
     },
+    "移除后收起的图标全部放回菜单栏、小箭头拿掉；名单留着，再添加就回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing it puts every hidden icon back and takes the arrow away; the list is kept for when you add it again"
+          }
+        }
+      }
+    },
     "移除后点刘海没反应、刘海两边不挂计时；岛上的提示照常弹。设置留着，再添加就回来" : {
       "localizations" : {
         "en" : {
@@ -44753,6 +45422,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Page %lld"
+          }
+        }
+      }
+    },
+    "第一次添加这个插件时菜单栏上已有的 App 一律常显；以后新出现的照这里放。选「问我」时刘海岛上问一句，没答之前算常显。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps already in the menu bar when you first add this plugin are all shown; new ones follow this setting. With “Ask”, the Notch asks you, and the icon stays shown until you answer."
           }
         }
       }
@@ -45481,6 +46160,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System UK"
+          }
+        }
+      }
+    },
+    "系统菜单（VPN 等）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System menu extras (VPN etc.)"
           }
         }
       }
@@ -47187,6 +47876,16 @@
         }
       }
     },
+    "菜单栏,状态栏,图标,收纳,收起,隐藏,隐藏图标,整理,小箭头,刘海,挡住,溢出,始终隐藏,自动收回,新图标,麦克风,摄像头,menu bar,menubar,hide" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar,Status Bar,Icons,Tidy,Hide,Hidden,Hidden Icons,Organize,Arrow,Notch,Covered,Overflow,Always Hidden,Auto Hide,New Icons,Microphone,Camera,menu bar,menubar,hide"
+          }
+        }
+      }
+    },
     "菜单栏、主界面，或在启动器里打「awake 2小时」" : {
       "localizations" : {
         "en" : {
@@ -47197,12 +47896,42 @@
         }
       }
     },
+    "菜单栏上的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Icons"
+          }
+        }
+      }
+    },
     "菜单栏图标" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu bar icon"
+          }
+        }
+      }
+    },
+    "菜单栏收纳" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Tidy"
+          }
+        }
+      }
+    },
+    "菜单栏收纳设置…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Tidy Settings…"
           }
         }
       }
@@ -47448,6 +48177,16 @@
         }
       }
     },
+    "装在「应用程序」外面，收着时总是被藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outside the Applications folder, so always hidden while collapsed"
+          }
+        }
+      }
+    },
     "装好会自动重新打开" : {
       "localizations" : {
         "en" : {
@@ -47628,6 +48367,16 @@
         }
       }
     },
+    "要收起来吗？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide it?"
+          }
+        }
+      }
+    },
     "要放进去的文件夹不在了" : {
       "localizations" : {
         "en" : {
@@ -47644,6 +48393,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When what’s shown differs from what’s pasted, print JSON like the above."
+          }
+        }
+      }
+    },
+    "要某个图标永远不出现，去 系统设置 › 菜单栏 里关掉它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To never show an icon, turn it off in System Settings › Menu Bar"
           }
         }
       }
@@ -47986,6 +48745,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Have an AI model fix misrecognized words; changes are marked and can be undone"
+          }
+        }
+      }
+    },
+    "让系统的提示露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So the system indicator shows"
           }
         }
       }
@@ -49636,6 +50405,16 @@
         }
       }
     },
+    "输入法" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input Menu"
+          }
+        }
+      }
+    },
     "输入监听" : {
       "localizations" : {
         "en" : {
@@ -50324,6 +51103,16 @@
         }
       }
     },
+    "还没读到菜单栏上的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No menu bar icons read yet"
+          }
+        }
+      }
+    },
     "还能用约 %lld 分钟" : {
       "localizations" : {
         "en" : {
@@ -51004,6 +51793,16 @@
         }
       }
     },
+    "这台 Mac 上收不了菜单栏图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu bar icons can’t be hidden on this Mac"
+          }
+        }
+      }
+    },
     "这台 Mac 上有的系统接口用不了：%@。" : {
       "localizations" : {
         "en" : {
@@ -51540,6 +52339,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Including images in note text"
+          }
+        }
+      }
+    },
+    "连始终隐藏的一起露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also show always hidden icons"
           }
         }
       }
@@ -52616,6 +53425,16 @@
         }
       }
     },
+    "重启、换显示器后照样记得；麦克风、摄像头开始用时自动露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remembered across restarts and display changes; shown automatically when the microphone or camera starts"
+          }
+        }
+      }
+    },
     "重复" : {
       "localizations" : {
         "en" : {
@@ -53141,6 +53960,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "闪退：%1$@，版本 %2$@"
+          }
+        }
+      }
+    },
+    "问我" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask"
           }
         }
       }
@@ -53722,6 +54551,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Microphone"
+          }
+        }
+      }
+    },
+    "麦克风、摄像头开始用时展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show icons when the mic or camera starts"
           }
         }
       }
