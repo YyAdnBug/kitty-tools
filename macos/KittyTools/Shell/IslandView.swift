@@ -25,7 +25,8 @@ struct IslandView: View {
 
   var body: some View {
     let geometry = island.geometry
-    let target = shape(geometry)
+    let resting = shape(geometry)
+    let target = pulled(resting, geometry)
     let blooming = self.blooming
     // 展开前那 85 ms 画的是展开前的形体缩一点（curve 这时是 easeIn），放行后才照目标走 bloom
     let shape =
@@ -56,7 +57,11 @@ struct IslandView: View {
     .contentShape(IslandOutline(shape: shape))
     .onTapGesture { island.tapped() }
     .onChange(of: target.frame, initial: true) { island.shapeFrame = target.frame }
-    .onChange(of: target, initial: true) { if !blooming { heldShape = target } }
+    .onChange(of: target, initial: true) {
+      island.shapeTarget = target
+      if !blooming { heldShape = target }
+    }
+    .onChange(of: resting.frame.height, initial: true) { island.openHeight = resting.frame.height }
     .onChange(of: blooming) { _, now in letBloomThrough(now) }
     .onChange(of: island.wantsBackdrop) { island.syncBackdrop() }
     .modifier(Shake(count: island.shakes, enabled: !reduceMotion))
@@ -125,13 +130,6 @@ struct IslandView: View {
         contentTop: notchHeight, capsule: false)
       // 滑动切歌：只往一侧伸（另一侧的边不动）——整体宽了 stretch、中线往那一侧挪一半
       if wings, !open { geometry.shift = island.stretch / 2 }
-      // 双指往上推（手感 G2）：开着的形体按推了几成往缩进刘海的样子靠（宽、高、两侧的弧、底角一起）
-      if open, island.pull > 0 {
-        geometry = geometry.pulled(
-          island.pull,
-          toward: IslandGeometry.tucked(notchWidth: notchWidth, notchHeight: notchHeight),
-          canvas: canvas)
-      }
       return geometry
     case .capsule:
       let size = CGSize(
@@ -143,11 +141,23 @@ struct IslandView: View {
     }
   }
 
+  /// 推着时形体按推了几成往哪个样子靠（宽、高、两侧的弧、底角一起）：双指往上推（手感 G2）是缩进刘海的样子，往下推着开
+  /// 是开之前的样子（Island.pullRest）。只在刘海屏上开着的形体上做（捏回刘海、音量提示、坐在刘海里那几样不推）
+  private func pulled(_ resting: IslandGeometry, _ geometry: Island.Geometry) -> IslandGeometry {
+    guard island.pull > 0, island.isOpen, !island.pinched, !island.levelShaped, !island.isSeated,
+      case .notch(let notchWidth, let notchHeight) = geometry
+    else { return resting }
+    if let rest = island.pullRest { return resting.pulled(island.pull, toward: rest) }
+    return resting.pulled(
+      island.pull, toward: IslandGeometry.tucked(notchWidth: notchWidth, notchHeight: notchHeight),
+      canvas: Island.canvasWidth)
+  }
+
   /// 形体的弹簧：开着（出现、展开、换内容、开那一张）带一点弹；收起不过冲（终点藏在刘海里，过冲会露出来）；
   /// 鼓起是 pop（小东西出现的那条，带一点弹）。减弱动态效果时不伸缩
   private var curve: Animation? {
     if reduceMotion { return nil }
-    // 双指往上推（手感 G2）：跟着手指时不带动画
+    // 双指往上推（手感 G2）、往下推着开：跟着手指时不带动画
     if island.isPulling { return nil }
     if anticipating { return .easeIn(duration: Island.anticipation) }
     // 捏回刘海 0.24 s、音量 / 亮度的提示长开 0.4 s，都不过冲（照 Alcove 的实录）
@@ -155,7 +165,8 @@ struct IslandView: View {
     if island.levelShaped { return Style.Curve.islandLevel }
     // 音量 / 亮度的提示收回空刘海：比别的收起慢一点、尾巴长（Alcove：约 0.09 s 走一半、0.27 s 走九成）
     if island.isSeated { return Style.Curve.islandSeat }
-    // 松手没推够弹回来带一点弹（pop）；排在音量 / 亮度那几样后面：弹回的那半秒里按了音量键，照旧不过冲
+    // 落到开着的样子（往上推没推够弹回来、往下推够了松手、点刘海开）带一点弹（pop）；排在音量 / 亮度那几样后面：
+    // 那半秒里按了音量键，照旧不过冲
     if island.isOpen, island.isPullSettling { return Style.Motion.pop.animation() }
     if island.isOpen {
       // 大面（卡片、那一张）冲过头一点再落回；一行的提示、一瞥不过冲那么多
@@ -168,9 +179,11 @@ struct IslandView: View {
   /// 形体这一刻要长成大面（卡片、那一张）：curve 走 bloom 的那个条件
   private var blooming: Bool { island.isOpen && (island.isExpanded || island.isBoardOpen) }
 
-  /// 在不在展开前那 85 ms 里：刚要长成大面、还没放行，而且展开前的形体露在刘海外面（缩在刘海里的、没刘海的屏不等）
+  /// 在不在展开前那 85 ms 里：刚要长成大面、还没放行，而且展开前的形体露在刘海外面（缩在刘海里的、没刘海的屏不等）。
+  /// 往下推着开、点刘海开（落到开着的样子）不缩：那一缩只留给停在上面自动展开（2026-12-10）
   private var anticipating: Bool {
-    !reduceMotion && blooming && !bloomShown && heldShape.map(Island.anticipates) == true
+    !reduceMotion && blooming && !bloomShown && !island.isPulling && !island.isPullSettling
+      && heldShape.map(Island.anticipates) == true
   }
 
   /// 长成大面时：露在外面的先等 Island.anticipation 再放行（这段时间画缩一点的旧形体），别的当场放行；收回去就重新算
@@ -332,17 +345,22 @@ struct IslandView: View {
   }
 
   /// 内容出场：晚 60 ms，blur 8 → 0、scale 0.9 → 1（顶部锚点）、透明度（smooth 0.28）；退场同一套反着走、0.18 s
-  /// （2026-11-14 照 Alcove：内容进出一律「模糊 + 缩放」，原来退场是 0.12 s 纯淡出）。形体那边同时在长 / 缩，内容被它裁着
+  /// （2026-11-14 照 Alcove：内容进出一律「模糊 + 缩放」，原来退场是 0.12 s 纯淡出）。形体那边同时在长 / 缩，内容被它裁着。
+  /// 往下推着开时不另出场（内容跟着推了几成亮起来，PullFade）；落到开着的样子时（点刘海开、往下推够了松手）和形体同一条
+  /// pop、按推上去的那一套反着亮起来，同往上推没推够弹回来（2026-12-10）
   private var appear: AnyTransition {
-    reduceMotion
-      ? .opacity
-      : .asymmetric(
-        insertion: .modifier(
-          active: Emerge(progress: 0), identity: Emerge(progress: 1)
-        ).animation(Style.Curve.islandEmerge.delay(0.06)),
-        removal: .modifier(
-          active: Emerge(progress: 0), identity: Emerge(progress: 1)
-        ).animation(Style.Curve.islandLeave))
+    if reduceMotion { return .opacity }
+    let leave = AnyTransition.modifier(
+      active: Emerge(progress: 0), identity: Emerge(progress: 1)
+    ).animation(Style.Curve.islandLeave)
+    if island.isPulling { return .asymmetric(insertion: .identity, removal: leave) }
+    let insertion: AnyTransition =
+      island.isPullSettling
+      ? AnyTransition.modifier(active: PullFade(amount: 1), identity: PullFade(amount: 0))
+        .animation(Style.Motion.pop.curve)
+      : AnyTransition.modifier(active: Emerge(progress: 0), identity: Emerge(progress: 1))
+        .animation(Style.Curve.islandEmerge.delay(0.06))
+    return .asymmetric(insertion: insertion, removal: leave)
   }
 
   /// 刘海那一行里的小东西（耳朵上的封面、读数、音量提示）进出：blur 6 → 0、scale 0.85 → 1（原地）、透明度，0.24 s；
@@ -915,24 +933,36 @@ nonisolated struct IslandGeometry: Equatable {
     return copy
   }
 
-  /// 双指往上推着（手感 G2，纯函数）：按推了几成 amount（0…1）往缩进刘海的样子 tucked 靠——宽、高线性插，
-  /// 两侧的弧收到 0、底角收到 8（同收起的终点），左右居中、顶边不动
-  func pulled(_ amount: CGFloat, toward tucked: CGSize, canvas: CGFloat) -> IslandGeometry {
+  /// 推着（纯函数）：按推了几成 amount（0…1）往 rest 靠——位置、宽高、两侧的弧、底角、中线一起线性插。往下推着开时
+  /// rest 是开之前的鼓起 / 耳朵（1 就是它，一点不跳）
+  func pulled(_ amount: CGFloat, toward rest: IslandGeometry) -> IslandGeometry {
     let t = min(max(amount, 0), 1)
     func lerp(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * t }
     var next = self
-    let size = CGSize(
-      width: lerp(frame.width, tucked.width), height: lerp(frame.height, tucked.height))
     next.frame = CGRect(
-      x: (canvas - size.width) / 2, y: frame.minY, width: size.width, height: size.height)
-    next.ear = lerp(ear, 0)
-    next.bottom = lerp(bottom, 8)
+      x: lerp(frame.minX, rest.frame.minX), y: lerp(frame.minY, rest.frame.minY),
+      width: lerp(frame.width, rest.frame.width), height: lerp(frame.height, rest.frame.height))
+    next.ear = lerp(ear, rest.ear)
+    next.bottom = lerp(bottom, rest.bottom)
+    next.shift = lerp(shift, rest.shift)
     return next
+  }
+
+  /// 双指往上推着（手感 G2，纯函数）：往缩进刘海的样子 tucked 靠——两侧的弧收到 0、底角收到 8（同收起的终点），
+  /// 左右居中、顶边不动
+  func pulled(_ amount: CGFloat, toward tucked: CGSize, canvas: CGFloat) -> IslandGeometry {
+    var rest = self
+    rest.frame = CGRect(
+      x: (canvas - tucked.width) / 2, y: frame.minY, width: tucked.width, height: tucked.height)
+    rest.ear = 0
+    rest.bottom = 8
+    rest.shift = 0
+    return pulled(amount, toward: rest)
   }
 }
 
 /// 双指往上推（手感 G2）：内容跟着推了几成淡（推到 55% 已经看不见）、糊（最多 8）、往上缩（顶边不动，最多缩一成）。
-/// 同内容退场的那一套（模糊 + 缩放），只是跟着手指走
+/// 同内容退场的那一套（模糊 + 缩放），只是跟着手指走。往下推着开、点刘海开反着走同一套（IslandView.appear）
 struct PullFade: ViewModifier {
   let amount: CGFloat
 

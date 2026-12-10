@@ -67,6 +67,13 @@ struct IslandFrameProbeTests {
     try await step("收起", seconds: 0.9) { island.dismiss() }
     try await step("开那一张", seconds: 1.0) { island.toggleBoard() }
     try await step("收那一张", seconds: 1.0) { island.toggleBoard() }
+    // 指针停在刘海上鼓起、点刘海开那一张（openTop）
+    try await step("鼓起", seconds: 0.5) {
+      island.showWindow()
+      island.isPeeking = true
+    }
+    try await step("点开那一张", seconds: 1.0) { island.openTop() }
+    try await step("收那一张 2", seconds: 1.0) { island.toggleBoard() }
     try await step("进行中", seconds: 0.6) { island.show("正在压缩…", tone: .progress) }
     try await step("换成结果", seconds: 0.8) {
       island.show("已压缩", detail: "12.4 MB → 3.1 MB", actions: .file(url))
@@ -157,6 +164,17 @@ struct IslandFrameProbeTests {
     try await step("收起", seconds: 0.8) { island.dismiss() }
     try await step("开那一张", seconds: 0.9) { island.toggleBoard() }
     try await step("收那一张", seconds: 0.8) { island.toggleBoard() }
+    // 指针停在刘海上鼓起、点刘海开那一张（openTop）：2026-12-10 起同往下推够了松手，从鼓起的样子带一点弹（pop）长开，
+    // 不先缩一下；之前是先缩 85 ms 再走 bloom（冲过头约 7%）
+    try await step("鼓起", seconds: 0.5) {
+      island.showWindow()
+      island.isPeeking = true
+    }
+    try await step("点开那一张", seconds: 0.9) {
+      island.presses += 1
+      island.openTop()
+    }
+    try await step("收那一张 2", seconds: 0.8) { island.toggleBoard() }
     try await stream.stopCapture()
 
     let frames = sink.frames.withLock { $0 }
