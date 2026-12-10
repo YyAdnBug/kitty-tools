@@ -1,6 +1,7 @@
 // 菜单栏收纳（插件，2026-12-09）的纯函数：三段名单的存取（导入的文件是不可信输入）、新出现的 App 归哪段、这一刻放行哪些、
 // 小箭头点一下到哪一步、别的收纳工具和「应用程序」文件夹的判断。执行层（白名单、小箭头、辅助功能）不测：会真的改菜单栏。
 
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -92,6 +93,43 @@ struct MenuBarSectionsTests {
       !MenuBarSections.isInApplications(
         "/Users/me/Library/Developer/Xcode/DerivedData/x/Kitty Tools Dev.app"))
     #expect(!MenuBarSections.isInApplications("/Users/me/Downloads/Kitty Tools.app"))
+  }
+
+  /// 15–26 的两条分隔线：收着时收起那条撑开，展开时始终隐藏那条撑开，全部展开都不撑；宽度是屏宽两倍、500–10,000 点
+  @Test func dividerLengths() {
+    #expect(MenuBarSections.dividerLengths(.collapsed, widestScreen: 1512) == (3024, nil))
+    #expect(MenuBarSections.dividerLengths(.expanded, widestScreen: 1512) == (nil, 3024))
+    #expect(MenuBarSections.dividerLengths(.expandedAll, widestScreen: 1512) == (nil, nil))
+    #expect(MenuBarSections.dividerLengths(.collapsed, widestScreen: 6016).hidden == 10_000)
+    #expect(MenuBarSections.dividerLengths(.collapsed, widestScreen: 100).hidden == 500)
+  }
+
+  /// 被刘海挡住：图标和刘海那一块横着、竖着都有重叠；推出屏幕的、没大小的、别的屏上的不算
+  @Test func coveredByNotch() {
+    let notch = CGRect(x: 756, y: 0, width: 200, height: 37)
+    #expect(
+      MenuBarSections.coveredByNotch(
+        [CGRect(x: 900, y: 7, width: 24, height: 24)], notches: [notch]))
+    #expect(
+      MenuBarSections.coveredByNotch(
+        [CGRect(x: 740, y: 7, width: 24, height: 24)], notches: [notch]))
+    // 刘海右边、看得见的
+    #expect(
+      !MenuBarSections.coveredByNotch(
+        [CGRect(x: 1000, y: 7, width: 24, height: 24)], notches: [notch]))
+    // 被分隔线推出屏幕的、读不到位置的
+    #expect(
+      !MenuBarSections.coveredByNotch(
+        [CGRect(x: -9000, y: 7, width: 24, height: 24)], notches: [notch]))
+    #expect(
+      !MenuBarSections.coveredByNotch([CGRect(x: 800, y: 7, width: 0, height: 0)], notches: [notch])
+    )
+    // 另一块屏（竖着对不上）
+    #expect(
+      !MenuBarSections.coveredByNotch(
+        [CGRect(x: 800, y: -1080, width: 24, height: 24)], notches: [notch]))
+    #expect(
+      !MenuBarSections.coveredByNotch([CGRect(x: 800, y: 7, width: 24, height: 24)], notches: []))
   }
 
   /// 「展开后自动收回」的档：0 是不自动，默认的 10 秒在里面

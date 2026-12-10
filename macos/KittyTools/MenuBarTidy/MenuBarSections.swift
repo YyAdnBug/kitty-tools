@@ -4,6 +4,7 @@
 //   （各家 issue 里最多的「布局乱了」在这里不存在）。
 // - 放行名单 = 在跑的 App 里这一刻不该藏的 + Kitty 自己；没什么要藏时不开白名单（开着会连带藏掉正在播放、麦克风提示这些系统图标）。
 
+import CoreGraphics
 import Foundation
 
 nonisolated enum MenuBarSections {
@@ -146,6 +147,33 @@ nonisolated enum MenuBarSections {
   /// 系统只认装在「应用程序」文件夹里的 App 的放行（27.0.1 实测：放在别处的照样被藏）
   static func isInApplications(_ path: String) -> Bool {
     path.hasPrefix("/Applications/") || path.hasPrefix("/System/")
+  }
+
+  // MARK: - 15–26：两条分隔线
+
+  /// 两条分隔线这一刻多宽：nil = 露着（画细线、按内容宽），数 = 撑开把它左边的推出屏幕。宽度照 Hidden Bar：最宽那块屏的两倍、
+  /// 500–10,000 点（系统给状态栏项的长度封顶 10,000）
+  static func dividerLengths(_ state: State, widestScreen: CGFloat) -> (
+    hidden: CGFloat?, always: CGFloat?
+  ) {
+    let push = max(500, min(2 * widestScreen, 10_000))
+    switch state {
+    // 收起那条撑开时，始终隐藏那条本来就在它左边、一起出了屏，不用再撑
+    case .collapsed: return (push, nil)
+    case .expanded: return (nil, push)
+    case .expandedAll: return (nil, nil)
+    }
+  }
+
+  /// 一个 App 的图标有没有被刘海挡住（15–26：放不下的图标落在刘海后面、系统不画；27 由系统的「«」管）。
+  /// frames、notches 都是辅助功能的坐标（左上角为原点）；只看和刘海那一块有没有重叠，推出屏幕的（我们收起的）不算
+  static func coveredByNotch(_ frames: [CGRect], notches: [CGRect]) -> Bool {
+    frames.contains { frame in
+      notches.contains { notch in
+        frame.width > 0 && frame.maxX > notch.minX && frame.minX < notch.maxX
+          && frame.minY < notch.maxY + 4 && frame.maxY > notch.minY - 4
+      }
+    }
   }
 
   /// 展开后过多久自己收回（设置的档；0 = 不自动收回）

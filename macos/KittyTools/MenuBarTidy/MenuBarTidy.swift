@@ -1,7 +1,8 @@
 // 菜单栏收纳（插件，2026-12-09 立项，PLAN §10「菜单栏收纳」）的执行层：收起 / 展开、菜单栏上的小箭头、自动收回、
 // 新出现的 App 归哪段，跟着 App 起停、醒来、系统菜单栏进程重启重新上。
-// - 名单和「这一刻放行哪些」在 MenuBarSections（纯函数）；27 上的收起办法在 MenuBarAllowList（私有接口）；谁在菜单栏上有图标在
-//   MenuBarItems（辅助功能，主线程外）；麦克风 / 摄像头在 CaptureActivity。
+// - 名单和「这一刻放行哪些」在 MenuBarSections（纯函数）；27 上的收起办法在 MenuBarAllowList（私有接口），15–26 上是
+//   MenuBarDividers（两条分隔线，公开接口；第 2 批）；谁在菜单栏上有图标在 MenuBarItems（辅助功能，主线程外）；麦克风 / 摄像头在
+//   CaptureActivity。15–26 上名单不起作用（图标归哪段看它在哪条线左边），白名单、麦克风那一套都不碰。
 // - 没什么要藏时不开白名单（开着会连带藏掉正在播放、麦克风提示这些系统图标）：展开时只要没有「始终隐藏」的，白名单就整个撤掉。
 // - 换一份名单先开新的、开成了再撤旧的（不闪）；正在开的回话之前不撤，回话了过时的当场撤掉（generation，评审 2）。
 // - 收不起的三种情况（block）：这台系统没有这套接口、Kitty 不在「应用程序」文件夹里（系统不认它的放行，会把它自己的图标和小箭头
@@ -61,8 +62,17 @@ import os
   @ObservationIgnored private var isApplyingChevron = false
   @ObservationIgnored private(set) var isRunning = false
 
-  /// 这台系统上能用（第 1 批只有 27 的白名单）
-  nonisolated static var isAvailable: Bool { MenuBarAllowList.isAvailable }
+  /// 15–26 用两条分隔线（MenuBarDividers），27 起用白名单（MenuBarAllowList：27 上撑宽的分隔线会被系统踢出菜单栏）
+  nonisolated static var usesDividers: Bool {
+    if #available(macOS 27, *) { return false }
+    return true
+  }
+
+  /// 这台系统上能用：15–26 的分隔线一直能用；27 起看私有框架还在不在
+  nonisolated static var isAvailable: Bool { usesDividers || MenuBarAllowList.isAvailable }
+
+  /// 15–26 的两条分隔线（27 上不建）
+  @ObservationIgnored private let dividers = MenuBarDividers()
 
   init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -96,7 +106,12 @@ import os
     observe(NotificationCenter.default, UserDefaults.didChangeNotification) { [weak self] in
       self?.prefsChanged()
     }
+    // 小箭头先建、分隔线后建：新建的状态栏项排在最左，线在小箭头左边（15–26）
     applyChevron()
+    if Self.usesDividers {
+      dividers.clicked = { [weak self] in self?.toggle() }
+      dividers.install()
+    }
     apply()
     scan()
     watch = Task { [weak self] in
@@ -125,6 +140,7 @@ import os
     needsRetry = false
     if let chevron { NSStatusBar.system.removeStatusItem(chevron) }
     chevron = nil
+    dividers.remove()
     apps = []
     block = nil
     state = .collapsed
@@ -234,6 +250,8 @@ import os
   func apply(force: Bool = false) {
     guard isRunning else { return }
     block = currentBlock()
+    // 15–26：只管两条线多宽；收不起来时（别的收纳工具在跑）两条都露着
+    if Self.usesDividers { return dividers.apply(block == nil ? state : .expandedAll) }
     let running = MenuBarItems.runningBundles()
     let plan =
       block == nil
@@ -281,7 +299,10 @@ import os
 
   private func currentBlock() -> Block? {
     if !Self.isAvailable { return .unavailable }
-    if !MenuBarSections.isInApplications(Bundle.main.bundlePath) { return .outsideApplications }
+    // 不在「应用程序」里只碍着 27 的白名单（系统不认放行）；15–26 的分隔线不管 App 在哪
+    if !Self.usesDividers, !MenuBarSections.isInApplications(Bundle.main.bundlePath) {
+      return .outsideApplications
+    }
     let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
     if running.contains(where: MenuBarSections.isRival) { return .rival }
     return nil
@@ -297,7 +318,8 @@ import os
   private func watchTick(_ tick: Int) {
     if needsRetry, tick % 10 == 0 { apply() }
     if assertion != nil, tick % 30 == 0, Self.agentPID() != agentPID { apply(force: true) }
-    guard defaults.bool(forKey: Prefs.menuBarTidyCaptureExpands) else { return }
+    // 15–26 的分隔线不藏系统的麦克风提示：不用看
+    guard !Self.usesDividers, defaults.bool(forKey: Prefs.menuBarTidyCaptureExpands) else { return }
     let user = captureInUse()
     defer { captureWasOn = user != nil }
     guard let user, !captureWasOn, assertion != nil else { return }
@@ -397,8 +419,9 @@ import os
     }
   }
 
-  /// 没在名单里的 App 写进去（或者问一句）
+  /// 没在名单里的 App 写进去（或者问一句）。15–26 上图标归哪段看位置，不记名单、不问
   private func place(_ found: [MenuBarItems.App], firstScan: Bool) {
+    guard !Self.usesDividers else { return }
     let rule =
       MenuBarSections.NewApps(rawValue: defaults.string(forKey: Prefs.menuBarTidyNewApps) ?? "")
       ?? .shown

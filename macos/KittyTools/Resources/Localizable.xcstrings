@@ -5252,16 +5252,16 @@
       "comment" : "刘海岛上问新图标收不收：收起",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "收起"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起"
           }
         }
       }
@@ -5270,16 +5270,16 @@
       "comment" : "小箭头右键菜单的一项：把图标收起来",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "收起"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide Icons"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起"
           }
         }
       }
@@ -5288,16 +5288,16 @@
       "comment" : "小箭头右键菜单的一项：连始终隐藏的一起露出来",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "全部显示"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show All"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "全部显示"
           }
         }
       }
@@ -5324,16 +5324,16 @@
       "comment" : "菜单栏收纳的一段：点小箭头才露出来的图标",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "收起"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hidden"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起"
           }
         }
       }
@@ -15895,6 +15895,16 @@
         }
       }
     },
+    "再往左拖过双线（‖）就是始终隐藏；拖回小箭头右边就一直显示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Past the double line (‖) means always hidden; drag back right of the arrow to keep it shown"
+          }
+        }
+      }
+    },
     "再按 %@ 强制退出「%@」，没存的内容会丢失" : {
       "localizations" : {
         "en" : {
@@ -24159,6 +24169,16 @@
         }
       }
     },
+    "小箭头左边有一条竖线（|），再往左一条双线（‖）。收着时竖线撑开，把它左边的图标推出屏幕；点小箭头露出来，双线左边的照旧藏着，⌥ 点才全部露出来。图标在哪段系统按位置记着，重启后照样。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left of the arrow is a line (|), and further left a double line (‖). While hidden, the line widens and pushes the icons left of it off the screen; click the arrow to show them, while those left of the double line stay hidden until you ⌥-click. macOS remembers where each icon sits, so it holds after a restart."
+          }
+        }
+      }
+    },
     "小箭头的菜单：收起、全部显示、设置" : {
       "localizations" : {
         "en" : {
@@ -29211,6 +29231,16 @@
         }
       }
     },
+    "怎么收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to Hide Icons"
+          }
+        }
+      }
+    },
     "怎么用" : {
       "localizations" : {
         "en" : {
@@ -31052,6 +31082,16 @@
         }
       }
     },
+    "把不常用的拖到竖线左边收起来，给它们腾出地方" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag icons you rarely use left of the line to make room for them"
+          }
+        }
+      }
+    },
     "把不常用的菜单栏图标收起来，点小箭头或按快捷键再露出来" : {
       "localizations" : {
         "en" : {
@@ -31856,6 +31896,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold Esc for 2 seconds, or move the mouse and hold the notice that appears at the bottom of the screen for 2 seconds (in the Clear style, hold the pill at the top, or choose Exit from the menu bar icon). It also ends at its end time, or when you unlock your Mac."
+          }
+        }
+      }
+    },
+    "按住 ⌘ 把要收起的图标拖到小箭头左边的竖线（|）左边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold ⌘ and drag icons to the left of the line (|) next to the arrow to hide them"
           }
         }
       }
@@ -33652,6 +33702,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send back to the edge (even when pinned); keep typing in the app you were using"
+          }
+        }
+      }
+    },
+    "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While hidden, widens the divider to push the icons left of it off the screen; nothing else. Quitting or removing the plugin brings every icon back"
           }
         }
       }
@@ -47926,6 +47986,26 @@
         }
       }
     },
+    "菜单栏收纳的分隔线：左边的图标始终隐藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Tidy divider: icons to the left are always hidden"
+          }
+        }
+      }
+    },
+    "菜单栏收纳的分隔线：左边的图标收起" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Tidy divider: icons to the left are hidden"
+          }
+        }
+      }
+    },
     "菜单栏收纳设置…" : {
       "localizations" : {
         "en" : {
@@ -48123,6 +48203,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smileys & People"
+          }
+        }
+      }
+    },
+    "被刘海挡住的：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behind the notch: %@"
           }
         }
       }

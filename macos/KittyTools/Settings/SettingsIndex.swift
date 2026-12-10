@@ -1513,6 +1513,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       if #available(macOS 15.4, *) { true } else { false }
     case .notesDeckDisplay: NSScreen.screens.count > 1
     case .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
+    // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
+    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands: !MenuBarTidy.usesDividers
     default: true
     }
   }

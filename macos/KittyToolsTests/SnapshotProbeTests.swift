@@ -6148,6 +6148,19 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 1100), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
+    // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）
+    tidy.apps[0].frames = [CGRect(x: 800, y: 7, width: 30, height: 24)]
+    tidy.apps[5].frames = [CGRect(x: 840, y: 7, width: 24, height: 24)]
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(
+          tidy: tidy, trusted: true, legacy: true,
+          notches: [CGRect(x: 756, y: 0, width: 200, height: 37)]
+        )
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 860), dark: dark,
+        to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
+    }
     for block in [MenuBarTidy.Block.outsideApplications, .rival] {
       tidy.block = block
       try snapshot(

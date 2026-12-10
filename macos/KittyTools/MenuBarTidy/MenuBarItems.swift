@@ -17,6 +17,8 @@ nonisolated enum MenuBarItems {
     let count: Int
     /// 装在「应用程序」文件夹外面：收起时系统不认它的放行，总是被藏（27.0.1 实测）
     let outsideApplications: Bool
+    /// 每个图标的位置（辅助功能的坐标，左上角为原点；收着的是旧的）：15–26 上算谁被刘海挡住
+    var frames: [CGRect] = []
 
     var id: String { bundleID }
   }
@@ -61,32 +63,59 @@ nonisolated enum MenuBarItems {
     var found: [App] = []
     for candidate in candidates {
       guard Date.now < deadline, !Task.isCancelled else { break }
-      let count = itemCount(pid: candidate.pid)
-      guard count > 0 else { continue }
+      let frames = itemFrames(pid: candidate.pid)
+      guard !frames.isEmpty else { continue }
       found.append(
         App(
-          bundleID: candidate.bundleID, name: candidate.name, pid: candidate.pid, count: count,
-          outsideApplications: !MenuBarSections.isInApplications(candidate.path)))
+          bundleID: candidate.bundleID, name: candidate.name, pid: candidate.pid,
+          count: frames.count,
+          outsideApplications: !MenuBarSections.isInApplications(candidate.path), frames: frames))
     }
     return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
 
-  /// 一个 App 在菜单栏上有几个图标（读不到 0）
-  private static func itemCount(pid: pid_t) -> Int {
+  /// 一个 App 在菜单栏上的每个图标的位置（读不到的位置记成零：照样算一个图标）；没有图标空的
+  private static func itemFrames(pid: pid_t) -> [CGRect] {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 0.25)
-    var bar: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &bar) == .success,
-      let bar, CFGetTypeID(bar) == AXUIElementGetTypeID()
-    else { return 0 }
-    AXUIElementSetMessagingTimeout(bar as! AXUIElement, 0.25)  // 超时按元素记：卡住的 App 不能等默认的 6 秒（评审 9）
-    var count: CFIndex = 0
+    guard let bar = element(app, "AXExtrasMenuBar") else { return [] }
+    AXUIElementSetMessagingTimeout(bar, 0.25)  // 超时按元素记：卡住的 App 不能等默认的 6 秒（评审 9）
+    var children: CFTypeRef?
     guard
-      AXUIElementGetAttributeValueCount(
-        bar as! AXUIElement, kAXChildrenAttribute as CFString, &count)
-        == .success
-    else { return 0 }
-    return count
+      AXUIElementCopyAttributeValue(bar, kAXChildrenAttribute as CFString, &children) == .success,
+      let items = children as? [AXUIElement]
+    else { return [] }
+    return items.map { item in
+      var origin = CGPoint.zero
+      var size = CGSize.zero
+      if let value = value(item, kAXPositionAttribute) { AXValueGetValue(value, .cgPoint, &origin) }
+      if let value = value(item, kAXSizeAttribute) { AXValueGetValue(value, .cgSize, &size) }
+      return CGRect(origin: origin, size: size)
+    }
+  }
+
+  private static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
+    var raw: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &raw) == .success, let raw,
+      CFGetTypeID(raw) == AXUIElementGetTypeID()
+    else { return nil }
+    return (raw as! AXUIElement)
+  }
+
+  private static func value(_ element: AXUIElement, _ attribute: String) -> AXValue? {
+    var raw: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &raw) == .success, let raw,
+      CFGetTypeID(raw) == AXValueGetTypeID()
+    else { return nil }
+    return (raw as! AXValue)
+  }
+
+  /// 有刘海的屏上刘海那一块，换成辅助功能的坐标（左上角为原点，以主屏的顶边为 0）
+  @MainActor static func notchesInAXSpace() -> [CGRect] {
+    guard let top = NSScreen.screens.first?.frame.maxY else { return [] }
+    return NSScreen.screens.compactMap(Island.notchRect(of:)).map {
+      CGRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height)
+    }
   }
 
   /// 此刻有没有弹出菜单开着（菜单栏图标的菜单、App 的菜单、控制中心的面板都在 101 层）
