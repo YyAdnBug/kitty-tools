@@ -56,16 +56,24 @@ extension AppDelegate {
 
   /// 全局快捷键「搜索文件」（issue #86，默认不设键）：呼出启动器、直接是搜文件——输入框前面放一个空格，同手动打的空格（列最近的
   /// 文件，接着打字就搜，⌫ 删掉空格回到搜 App）。开着时按：已经在搜文件 = 收起（同 ⌥Space），打着别的字 = 把它们换成搜文件。
-  /// 刚收起的查询（90 秒内，LauncherModel.keptAt）不接着用：接着用是全选着的，一打字就把空格替换掉了
+  /// 刚收起的查询（90 秒内，LauncherModel.keptAt）不接着用：接着用是全选着的，一打字就把空格替换掉了。
+  /// 「命令」表里关掉了 open（空格开头不再是搜文件）时就是普通的启动器开关，不然放了空格也不是搜文件、再按也收不起来（评审）
   func toggleFileSearch() {
+    guard launcherModel.commandSettings().isOn("builtin:open") else { return toggleLauncher() }
     let active = launcherPanel.isVisible && launcherPanel.isKeyWindow
     if active, launcherModel.fileRequest != nil { return toggleLauncher() }
     if !active {
       if !launcherPanel.isVisible { launcherModel.keptAt = nil }
       toggleLauncher()
     }
-    // 「命令」表里关掉了 open 时空格开头不是搜文件：别一按一个空格往前叠
-    if launcherModel.fileRequest == nil, launcherModel.query.first?.isWhitespace != true {
+    guard launcherModel.fileRequest == nil else {
+      // 面板露着、键盘在别处时已经在搜文件：拿回键盘时输入框把字全选了，插入点挪到末尾（不然一打字就把开头的空格替换掉）
+      if let editor = launcherPanel.firstResponder as? NSTextView {
+        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+      }
+      return
+    }
+    if launcherModel.query.first?.isWhitespace != true {
       launcherModel.query = " " + launcherModel.query
     }
   }
