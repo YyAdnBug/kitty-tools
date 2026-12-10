@@ -1014,11 +1014,13 @@ private struct PanelRoot<Content: View>: View {
   let content: Content
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  /// 内容比窗口高时贴顶、多出的往下裁（minHeight: 0：比窗口矮时 frame 就是内容的高，照旧）。变高时内容先换、窗口
-  /// 后长（弹簧零初速起步，2–3 帧），宿主原来把装不下的内容上下居中：启动器打第一个字，搜索框先往上窜 18 pt、底栏
-  /// 露出半截再落回（2026-12-10 用户录屏，屏上实录对上）
+  /// 纵向铺满窗口、内容贴顶：比窗口高时多出的往下裁，比窗口矮时空在下面。改高度都是顶边不动、往下伸缩，内容当场换、
+  /// 窗口后跟上（弹簧零初速起步），宿主原来把内容上下居中：启动器打第一个字，搜索框先往上窜 18 pt、底栏露出半截再落回
+  /// （2026-12-10 用户录屏，屏上实录对上）；主界面从「端口 / IP」退回格子这种变矮，自然高度的内容先往下掉一截再升回来
+  /// （同日屏外实测 100 pt）。别的浮层的内容本来就铺满（Spacer / maxHeight .infinity），停稳时不变
   var body: some View {
-    content.ignoresSafeArea().frame(minHeight: 0, alignment: .top).overlay(PanelRim())
+    content.ignoresSafeArea().frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+      .overlay(PanelRim())
       .symbolEffectsRemoved(reduceMotion).appAccent()
   }
 }
