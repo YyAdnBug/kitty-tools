@@ -6574,6 +6574,23 @@
         }
       }
     },
+    "search.finderMenu.icons" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icons,Hide Icons,Color,Style,Consistent,Native,System Menu,Align"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐"
+          }
+        }
+      }
+    },
     "search.finderMenu.items" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8015,6 +8032,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "文件,文件搜索,搜文件,找文件,open,find,文件夹授权"
+          }
+        }
+      }
+    },
+    "search.launcher.fileSearchKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Files by Default,Search Files Directly,Space,Shortcut,File Mode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "默认搜文件,直接搜文件,空格,快捷键,文件模式"
           }
         }
       }
@@ -16121,6 +16155,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When off, nothing shows on screen and the only way out is holding Esc for 2 seconds. Leave it on if your keyboard has no Esc key."
+          }
+        }
+      }
+    },
+    "关掉后我们这几项一个图标都不带，子菜单里的文件夹、App 和文件类型也不带。macOS 15 上访达自己的右键项没有图标，关掉后字就排齐了。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When this is off, none of our items show an icon, including the folders, apps and file types in submenus. Finder’s own menu items have no icons on macOS 15, so turning this off lines up the text."
           }
         }
       }
@@ -49538,6 +49582,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menu bar icon"
+          }
+        }
+      }
+    },
+    "菜单里显示图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show icons in the menu"
           }
         }
       }

@@ -1030,8 +1030,9 @@ struct SnapshotProbeTests {
         TranslateServiceDetail(store: TranslateServiceStore(services: [index]), id: index.id),
         size: NSSize(width: 590, height: 620), dark: dark,
         to: "\(out)/settings-translate-detail-index\(suffix).png")
+      // 带快捷键中心：「文件搜索」一组里「搜索文件」的录制框（issue #86）画得出来
       try snapshot(
-        LauncherTab().defaultAppStorage(engines).environment(navigation),
+        LauncherTab().defaultAppStorage(engines).environment(navigation).environment(hotKeys),
         size: NSSize(width: 590, height: 1500),
         dark: dark, to: "\(out)/settings-launcher-list\(suffix).png")
       // 设置改版：脚本命令子页（没有脚本库：读不成的那几行不出）、「高级…」表单
@@ -7045,6 +7046,19 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 2400), dark: false,
         to: "\(out)/finder-settings-\(target).png")
     }
+    // 关掉「菜单里显示图标」（issue #85）：预览里一个图标都不画，下面每一项那一行照旧带图标
+    prefs.set(false, forKey: Prefs.finderMenuIcons)
+    for dark in [false, true] {
+      try snapshot(
+        FinderMenuTab(
+          extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
+          defaults: prefs, startTarget: .blank
+        )
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 900), dark: dark,
+        to: "\(out)/finder-settings-noicons\(dark ? "-dark" : "").png")
+    }
+    prefs.removeObject(forKey: Prefs.finderMenuIcons)
     for item in FinderMenuItem.allCases { prefs.set(false, forKey: item.topKey) }
     try snapshot(
       FinderMenuTab(
