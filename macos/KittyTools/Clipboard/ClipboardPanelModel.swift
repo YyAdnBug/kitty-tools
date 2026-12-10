@@ -98,6 +98,10 @@ import Observation
   @ObservationIgnored var hidePanel: () -> Void = {}
   /// 面板高度变了（条数、筛选、透镜开关）：窗口顶边不动地伸缩
   @ObservationIgnored var resize: (CGFloat) -> Void = { _ in }
+  /// 卡片样式那一块的高度（开对话框往上长，#88 K2）：两种样式的视图都在时各报各的，不混用 resize
+  @ObservationIgnored var resizeShelf: (CGFloat) -> Void = { _ in }
+  /// 卡片那一块最多能长多高（所在屏可见区减上下各 8）：对话框比上面那块高时往下压到卡上，不让顶被截掉
+  @ObservationIgnored var shelfHeightLimit: CGFloat = .infinity
   @ObservationIgnored var openTranslate: (String) -> Void = { _ in }
   @ObservationIgnored var openSettings: () -> Void = {}
   /// 打开设置、落到那一行（底栏「没记下来」那句的「设置…」，D8）

@@ -22,6 +22,11 @@ struct ClipShelfView: View {
   @State private var groupsButtonX: CGFloat = 0
   /// 面板多宽（顶栏中间那一组按它分：搜索框多宽、几个收藏夹标签摆得下）
   @State private var panelWidth: CGFloat = 1454
+  /// 搜索框的左缘（面板坐标）：Tab 筛选面板从它下面落下来
+  @State private var searchX: CGFloat = 0
+  /// 开着的对话框多高（连外边距）：面板往上长这么多。记着是哪个对话框量的：换了一个（高的换矮的）先按 0 算，
+  /// 量出来再长，不先长到上一个的高再缩回
+  @State private var dialogHeight: (id: String, height: CGFloat)?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   static let barHeight: CGFloat = 52
@@ -44,6 +49,8 @@ struct ClipShelfView: View {
 
   var body: some View {
     let items = model.visibleItems
+    let measured = dialogHeight.flatMap { $0.id == model.dialog?.id ? $0.height : nil } ?? 0
+    let dialog = Self.dialogLayout(card: measured, limit: model.shelfHeightLimit)
     VStack(spacing: 0) {
       topBar(count: items.count)
       if items.isEmpty {
@@ -58,7 +65,24 @@ struct ClipShelfView: View {
         .equatable()
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .frame(height: Self.height)
+    .overlay { menus }
+    // 开对话框时面板往上长（#88 K2）：这一条贴底不动，长出来的那块在上面放对话框
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+    .overlay(alignment: .bottom) {
+      DialogOverlay(
+        model: model, cardWidth: ClipboardPanelView.width, above: dialog.above,
+        onCardHeight: { height in
+          if let id = model.dialog?.id { dialogHeight = (id, height) }
+        })
+    }
+    .onChange(of: Self.height + (model.dialog == nil ? 0 : dialog.room), initial: true) {
+      _, height in model.resizeShelf(height)
+    }
+    .animation(
+      Style.Motion.snap.animation(reduced: reduceMotion) ?? .easeOut(duration: Style.fadeIn),
+      value: model.palette
+    )
     .onModifierKeysChanged(mask: [.command, .option]) { _, keys in heldKeys = keys }
     .task(id: heldKeys) {
       shownKeys.formIntersection(heldKeys)
@@ -81,6 +105,53 @@ struct ClipShelfView: View {
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
       trusted = Permissions.isAccessibilityTrusted
       shownAt = .now
+    }
+  }
+
+  /// 对话框怎么摆（纯函数，配单测）：card 是对话框的高，limit 是这一块最多能多高。放得下时面板往上长 card、
+  /// 对话框贴着顶栏上沿；放不下（矮屏、高的对话框）长到 limit 为止，对话框往下压到卡上（above 变小）
+  static func dialogLayout(card: CGFloat, limit: CGFloat) -> (room: CGFloat, above: CGFloat) {
+    (min(card, max(0, limit - height)), min(height, max(0, limit - card)))
+  }
+
+  // MARK: 菜单
+
+  /// Tab 筛选、⌘K、多选「收藏夹…」：从顶栏往下落在卡上（8.5 行放得下，不用长高），锚在各自的按钮下面
+  @ViewBuilder private var menus: some View {
+    let top = Self.barHeight - 6
+    switch model.palette {
+    case .filters:
+      ActionMenu(
+        items: model.filteredActions, selection: model.actionSelection,
+        emptyText: "没有匹配的筛选", anchor: .topLeading, maxRows: 8.5,
+        onHover: { model.actionSelection = $0 }, onRun: model.run
+      )
+      .padding(.leading, searchX)
+      .padding(.top, top)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    case .actions:
+      ActionMenu(
+        items: model.filteredActions, selection: model.actionSelection,
+        emptyText: ClipBar.actionsEmptyText(model), header: model.submenuTitle,
+        onBack: model.leaveSubmenu,
+        anchor: .topTrailing, maxRows: 8.5,
+        onHover: { model.actionSelection = $0 }, onRun: model.run
+      )
+      // 右缘对着「操作 ⌘K」的键帽：右内边距 20 + 图钉 + 齿轮 + 竖线和间距
+      .padding(.trailing, 86)
+      .padding(.top, top)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    case .groups:
+      ActionMenu(
+        items: model.filteredActions, selection: model.actionSelection,
+        emptyText: "没有匹配的收藏夹", anchor: .topLeading, maxRows: 8.5,
+        onHover: { model.actionSelection = $0 }, onRun: model.run
+      )
+      .padding(.leading, max(groupsButtonX - 8, 12))
+      .padding(.top, top)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    case nil:
+      EmptyView()
     }
   }
 
@@ -278,6 +349,11 @@ struct ClipShelfView: View {
     .padding(.horizontal, 12)
     .frame(height: 32)
     .background(Capsule().fill(Style.inputFill))
+    .onGeometryChange(for: CGFloat.self) {
+      $0.frame(in: .named(Self.space)).minX
+    } action: {
+      searchX = $0
+    }
   }
 }
 
@@ -369,6 +445,9 @@ struct ClipShelfStrip: View, Equatable {
             shortcut: showsShortcut && index < 9 ? index + 1 : nil, shownAt: shownAt, model: model
           )
           .equatable()
+          .background {
+            if item.id == selected?.id { SelectedCardFrame(id: item.id, model: model) }
+          }
           .offset(x: Self.x(of: index, topped: topped))
           .id(item.id)
         }
@@ -483,5 +562,25 @@ struct ShelfScroll: NSViewRepresentable {
       ShelfScroll.turn(cg)
       return NSEvent(cgEvent: cg)
     }
+  }
+}
+
+/// 选中的卡在面板里的位置（⌘Y 大卡从它长出来、收回它，同列表的透镜报 cardFrame）：滚出可见区的部分不算，
+/// 整张看不见时报 nil（大卡退回从面板长出）
+private struct SelectedCardFrame: View {
+  let id: UUID
+  let model: ClipboardPanelModel
+
+  var body: some View {
+    Color.clear
+      .onGeometryChange(for: CGRect.self) { proxy in
+        let global = proxy.frame(in: .global)
+        let visible = CGRect(origin: .zero, size: proxy.size)
+          .intersection(proxy.bounds(of: .scrollView) ?? .infinite)
+        return visible.isEmpty ? .null : visible.offsetBy(dx: global.minX, dy: global.minY)
+      } action: { rect in
+        model.cardFrame = rect.isNull ? nil : (id, rect)
+      }
+      .onDisappear { if model.cardFrame?.id == id { model.cardFrame = nil } }
   }
 }

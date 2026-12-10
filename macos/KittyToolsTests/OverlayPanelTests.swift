@@ -153,6 +153,41 @@ struct OverlayPanelTests {
     #expect(!panel.isVisible && !panel.isKeyWindow)
   }
 
+  /// 卡片样式（bottomSpanning，#88 K2）：改高度时底边不动、往上长；内容贴底（长出来的那块在上面、卡不动）
+  @Test func bottomSpanningGrowsUpward() throws {
+    let panel = OverlayPanel(
+      size: NSSize(width: 200, height: 56), bottomSpanning: true, autoHide: .clickOutside,
+      isPinned: { false },
+      content: VStack(spacing: 0) {
+        Color(red: 0, green: 0, blue: 1).frame(height: 36)
+        Color(red: 1, green: 0, blue: 0).frame(height: 56)
+      })
+    // 摆在所有屏外面：没有所在屏，只看底边
+    panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 200, height: 56), display: false)
+    panel.setContentHeight(92)
+    #expect(panel.frame.minY == -20_000 && panel.frame.height == 92)
+    panel.setContentHeight(56)
+    #expect(panel.frame.minY == -20_000 && panel.frame.height == 56)
+    // 内容比窗口高（长高的那一拍）：贴着底边，底下的红条照样在
+    func host(in view: NSView?) -> NSView? {
+      guard let view else { return nil }
+      if String(describing: type(of: view)).hasPrefix("NSHostingView") { return view }
+      return view.subviews.firstNonNil { host(in: $0) }
+    }
+    let content = try #require(host(in: panel.contentView))
+    panel.contentView?.layoutSubtreeIfNeeded()
+    let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+    content.cacheDisplay(in: content.bounds, to: bitmap)
+    let scale = CGFloat(bitmap.pixelsHigh) / content.bounds.height
+    for y: CGFloat in [2, 28, 52] {
+      let color = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(y * scale))?.usingColorSpace(
+        .sRGB)
+      #expect(
+        (color?.redComponent ?? 0) > 0.8 && (color?.blueComponent ?? 1) < 0.2,
+        "顶边往下 \(y) pt：\(String(describing: color))")
+    }
+  }
+
   /// 内容比窗口高（变高时内容先换、窗口后长那两三帧）：贴着顶边、多出的往下裁，不上下居中——宿主原来居中，启动器打第一个
   /// 字时搜索框先往上窜 18 pt、底栏露出半截（2026-12-10 用户录屏）。屏外、不显示
   @Test func overflowingContentStaysAtTheTop() throws {

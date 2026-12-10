@@ -29,6 +29,9 @@ extension AppDelegate {
     // 卡片样式（issue #88）不看它，每次都摆在鼠标所在屏的底部
     if Self.cardsStyle {
       clipboardPanel.toggle()
+      if let visible = clipboardPanel.screen?.visibleFrame {
+        clipboardModel.shelfHeightLimit = visible.height - 16
+      }
     } else {
       let place = OverlayPanel.placement(
         UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),

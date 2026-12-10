@@ -120,7 +120,7 @@ struct ClipboardPanelView: View {
       if model.palette == .actions {
         ActionMenu(
           items: model.filteredActions, selection: model.actionSelection,
-          emptyText: actionsEmptyText,
+          emptyText: ClipBar.actionsEmptyText(model),
           header: model.submenuTitle, onBack: model.leaveSubmenu, maxRows: 8.5,
           onHover: { model.actionSelection = $0 }, onRun: model.run
         )
@@ -273,14 +273,6 @@ struct ClipboardPanelView: View {
   }
 
   /// ⌘K 过滤后一行不剩时那句：第一级、「移到收藏夹」「转换」子列表各一句
-  private var actionsEmptyText: LocalizedStringResource {
-    switch model.actionSubmenu {
-    case nil: "没有匹配的操作"
-    case ClipboardPanelModel.transformMenu: "没有匹配的转换"
-    default: "没有匹配的收藏夹"
-    }
-  }
-
   private var placeholder: String {
     let text: LocalizedStringResource =
       switch model.palette {

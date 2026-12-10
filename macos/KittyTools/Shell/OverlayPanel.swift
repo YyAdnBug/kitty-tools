@@ -10,7 +10,8 @@
 // 带 atTop 时在屏幕上方，都不带时回到用户上次拖到的位置（userFrame；所在屏不是鼠标所在屏时换算到鼠标所在屏同一相对位置）；
 // 只有用户拖过、拖宽过才记下新位置。剪贴板面板、启动器的这三种由设置里的「面板位置」选（2026-11-04，同翻译「浮窗位置」）。
 // 剪贴板的卡片样式（bottomSpanning，issue #88）：每次摆在鼠标所在屏可见区的底部、左右下各留 8 pt 横跨整块屏，不能拖、
-// 不记位置；从屏幕底边升起（glide 弹簧，同挤压入场逐帧挪窗口）、关掉时替身往下沉着淡出。
+// 不记位置；从屏幕底边升起（glide 弹簧，同挤压入场逐帧挪窗口）、关掉时替身往下沉着淡出。改高度时底边不动、往上长
+// （开对话框，#88 K2），内容贴底；⌘Y 大卡摆在它上面那块。
 
 import AppKit
 import Carbon.HIToolbox
@@ -125,8 +126,8 @@ final class OverlayPanel: NSPanel {
     // 要第一下点击的才换成子类（别的面板照旧是系统的宿主，StyleTests 按类型数）
     let hosting: NSHostingView<PanelRoot<Content>> =
       firstMouse
-      ? FirstMouseHost(rootView: PanelRoot(content: content))
-      : NSHostingView(rootView: PanelRoot(content: content))
+      ? FirstMouseHost(rootView: PanelRoot(content: content, bottom: bottomSpanning))
+      : NSHostingView(rootView: PanelRoot(content: content, bottom: bottomSpanning))
     hosting.sizingOptions = []  // 窗口大小由这里定，不让 SwiftUI 的理想尺寸反推窗口
     hosting.wantsLayer = true
     host = hosting
@@ -611,10 +612,12 @@ final class OverlayPanel: NSPanel {
       x: frame.minX + rect.minX, y: frame.maxY - rect.maxY, width: rect.width, height: rect.height)
   }
 
-  /// ⌘Y 大卡最大能多大：所在屏可见区的 90%
+  /// ⌘Y 大卡最大能多大：所在屏可见区的 90%；卡片样式（贴着屏幕底）是它上面那块，不盖住卡
   var cardLimit: NSSize {
     let visible = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
-    return NSSize(width: visible.width * 0.9, height: visible.height * 0.9)
+    let height =
+      bottomSpanning ? max(visible.maxY - frame.maxY - 24, 160) : visible.height * 0.9
+    return NSSize(width: visible.width * 0.9, height: height)
   }
 
   /// 以这块面板为中心摆 size 大的卡片（⌘Y 大卡）：最大到 cardLimit，再整个挪进可见区
@@ -622,9 +625,11 @@ final class OverlayPanel: NSPanel {
     let visible = (screen ?? NSScreen.main)?.visibleFrame ?? .zero
     let width = min(size.width, cardLimit.width)
     let height = min(size.height, cardLimit.height)
+    // 卡片样式：摆在它上面那块的正中
+    let midY = bottomSpanning ? (frame.maxY + visible.maxY) / 2 : frame.midY
     return NSRect(
       x: min(max(frame.midX - width / 2, visible.minX), visible.maxX - width),
-      y: min(max(frame.midY - height / 2, visible.minY), visible.maxY - height), width: width,
+      y: min(max(midY - height / 2, visible.minY), visible.maxY - height), width: width,
       height: height)
   }
 
@@ -804,7 +809,9 @@ final class OverlayPanel: NSPanel {
     guard !isDraggingHeight else { return }
     // 挤压入场还在弹：改它的终点（顶边不动），别另起一段帧动画和它抢
     if var running = squeeze {
-      running.end.origin.y = running.end.maxY - height
+      if !bottomSpanning { running.end.origin.y = running.end.maxY - height }
+      // 卡片样式升起的半路开对话框（设置 › 片段「新建片段…」）：顶边跟着变，记下来，升完别当成被别人改了
+      if bottomSpanning, isVisible { anchoredTop = running.end.minY + height }
       running.end.size.height = height
       squeeze = running
       return
@@ -814,7 +821,13 @@ final class OverlayPanel: NSPanel {
     var target = frame
     target.origin.y = top - height
     target.size.height = height
-    if let visible = screen?.visibleFrame, target.minY < visible.minY {
+    if bottomSpanning {
+      // 卡片样式：底边不动、往上长（#88 K2）；按所在屏重摆一遍，被别的东西挪过也对得回去
+      target.origin.y = frame.minY
+      if let visible = screen?.visibleFrame {
+        target = Self.frame(spanningBottomOf: visible, height: height)
+      }
+    } else if let visible = screen?.visibleFrame, target.minY < visible.minY {
       target.origin.y = min(visible.minY, visible.maxY - height)
     }
     // 程序挪的（变高出了屏幕往上挪）不算用户拖过：摆好的位置跟着改
@@ -1067,6 +1080,8 @@ private final class FirstMouseHost<Content: View>: NSHostingView<PanelRoot<Conte
 /// 浮层内容的根：描边 + 减弱动态效果时去掉全部 SF Symbol 动效（mac-whisker §7，一处管三个面板）
 private struct PanelRoot<Content: View>: View {
   let content: Content
+  /// 贴底（卡片样式：往上长，长出来的那块在上面，下面的卡不动）
+  let bottom: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// 纵向铺满窗口、内容贴顶：比窗口高时多出的往下裁，比窗口矮时空在下面。改高度都是顶边不动、往下伸缩，内容当场换、
@@ -1074,7 +1089,8 @@ private struct PanelRoot<Content: View>: View {
   /// （2026-12-10 用户录屏，屏上实录对上）；主界面从「端口 / IP」退回格子这种变矮，自然高度的内容先往下掉一截再升回来
   /// （同日屏外实测 100 pt）。别的浮层的内容本来就铺满（Spacer / maxHeight .infinity），停稳时不变
   var body: some View {
-    content.ignoresSafeArea().frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+    content.ignoresSafeArea()
+      .frame(minHeight: 0, maxHeight: .infinity, alignment: bottom ? .bottom : .top)
       .overlay(PanelRim())
       .symbolEffectsRemoved(reduceMotion).appAccent()
   }

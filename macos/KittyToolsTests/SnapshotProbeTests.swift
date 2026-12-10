@@ -8381,6 +8381,33 @@ struct SnapshotProbeTests {
       ("-group", 1470, { m in m.selectTab(.group(groups[0].id)) }),
       ("-1280-more", 1280, { m in m.selectTab(.group(groups[3].id)) }),
       ("-1280-multi", 1280, { m in m.multiSelection = Set(m.visibleItems.prefix(2).map(\.id)) }),
+      // 第 4 批：菜单从顶栏往下落在卡上；对话框往上长（截图按 480 高的对话框区画，实际按卡的高度长）
+      ("-actions", 1470, { m in m.palette = .actions }),
+      ("-filters", 1470, { m in m.palette = .filters }),
+      (
+        "-groups", 1470,
+        { m in
+          m.multiSelection = Set(m.visibleItems.prefix(2).map(\.id))
+          m.palette = .groups
+        }
+      ),
+      ("-dialog-note", 1470, { m in m.dialog = .note(m.visibleItems[1].id) }),
+      (
+        "-dialog-new-snippet", 1470,
+        { m in
+          m.keywordsOn = { true }
+          m.dialog = .newSnippet
+        }
+      ),
+      ("-dialog-clear", 1280, { m in m.dialog = .clearHistory }),
+      // 矮屏（1280 × 800 带程序坞）：长到顶也放不下，对话框往下压到卡上
+      (
+        "-dialog-short-screen", 1280,
+        { m in
+          m.shelfHeightLimit = 650
+          m.dialog = .edit(m.visibleItems[1].id)
+        }
+      ),
     ]
     for dark in [false, true] {
       for (name, width, configure) in states {
@@ -8388,10 +8415,14 @@ struct SnapshotProbeTests {
         model.showsHistory = true
         model.showsSnippets = true
         model.cardsLayout = true
+        model.shelfHeightLimit = .infinity
         configure(model)
         try snapshot(
           ClipShelfView(model: model).defaultAppStorage(prefs),
-          size: NSSize(width: width - 16, height: ClipShelfView.height),
+          size: NSSize(
+            width: width - 16,
+            height: min(
+              ClipShelfView.height + (model.dialog == nil ? 0 : 480), model.shelfHeightLimit)),
           dark: dark, to: "\(out)/clip-shelf\(name)\(dark ? "-dark" : "").png")
       }
     }

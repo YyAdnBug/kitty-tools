@@ -203,6 +203,13 @@ extension ClipShelfTests {
     #expect(none.search == 440 && none.shown.isEmpty && !none.more)
   }
 
+  /// 对话框（#88 K2）：放得下时面板往上长对话框那么高、对话框贴着顶栏上沿；矮屏长到顶为止，对话框往下压到卡上
+  @Test func dialogLayout() {
+    #expect(ClipShelfView.dialogLayout(card: 300, limit: .infinity) == (300, 318))
+    #expect(ClipShelfView.dialogLayout(card: 450, limit: 700) == (382, 250))
+    #expect(ClipShelfView.dialogLayout(card: 450, limit: 200) == (0, 0))
+  }
+
   /// 选中的卡露出来（同竖排的 ListReveal）：看得见不滚；挡在右边贴右边、挡在左边贴左边，两头留 inset
   @Test func revealTarget() {
     #expect(ClipShelfStrip.revealTarget(index: 1, topped: 0, offset: 0, width: 1454) == nil)

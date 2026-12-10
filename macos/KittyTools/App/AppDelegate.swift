@@ -894,6 +894,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       model.reset()
       idleReclaim.schedule()
     }
+    // 开对话框时一下子往上长、关了缩回（#88 K2，同列表开对话框）：卡在原地，长出来的那块放对话框
+    model.resizeShelf = { [unowned panel] in panel.setContentHeight($0) }
     wireClipboardModel()
     builtShelfPanel = panel
     return panel
@@ -941,6 +943,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 没显示的 hide() 什么都不做；启动后的第一条通知就是改样式（同步改的）时开着的那块也要收
     builtListPanel?.hide()
     builtShelfPanel?.hide()
+    // 另一种样式报的选中位置作废（⌘Y 大卡从它长出来就错了）
+    clipboardModel.cardFrame = nil
   }
 
   /// ⌘Y 放大预览：剪贴板选中条目的大卡片。不抢键盘（点它里面的文字才当 key），点外面就关。
@@ -1062,10 +1066,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for: item, form: clipboardModel.contentForm(of: item), within: clipboardPanel.cardLimit))
   }
 
-  /// 透镜（选中行）的屏幕坐标：剪贴板面板不在、透镜滚出可见区、报上来的不是当前选中项时为 nil（放大卡退回从面板长出）。
-  /// 卡片样式（issue #88）先不报（这次运行里用过列表的话 cardFrame 还是透镜的坐标），从面板长出
+  /// 透镜（选中行）/ 选中的卡（卡片样式）的屏幕坐标：剪贴板面板不在、滚出可见区、报上来的不是当前选中项时为 nil
+  /// （放大卡退回从面板长出）
   private var cardScreenFrame: NSRect? {
-    guard !Self.cardsStyle, clipboardPanel.isVisible, let card = clipboardModel.cardFrame,
+    guard clipboardPanel.isVisible, let card = clipboardModel.cardFrame,
       card.id == clipboardModel.selectedItem?.id
     else { return nil }
     return clipboardPanel.screenRect(of: card.rect)

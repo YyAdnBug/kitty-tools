@@ -6,6 +6,15 @@
 import SwiftUI
 
 enum ClipBar {
+  /// ⌘K 里搜不到时说什么（第一级 / 「转换 ›」/「移到收藏夹 ›」）
+  static func actionsEmptyText(_ model: ClipboardPanelModel) -> LocalizedStringResource {
+    switch model.actionSubmenu {
+    case nil: "没有匹配的操作"
+    case ClipboardPanelModel.transformMenu: "没有匹配的转换"
+    default: "没有匹配的收藏夹"
+    }
+  }
+
   /// 左边现在显示哪一种（换的时候 blurReplace、外面按它 .id）
   static func state(model: ClipboardPanelModel, count: Int, shownKeys: EventModifiers) -> String {
     if let toast = model.toast { return "toast \(toast)" }
