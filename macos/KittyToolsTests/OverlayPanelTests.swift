@@ -153,6 +153,33 @@ struct OverlayPanelTests {
     #expect(!panel.isVisible && !panel.isKeyWindow)
   }
 
+  /// 改高度的弹簧没走完就收起、马上又呼出（启动器停一下删光字、面板往回缩时 ⌥Space 两下）：呼出时顶掉弹簧要落到内容要的
+  /// 高度，不停在半路——内容要的高度没再变，没人把它对回来，只剩搜索框、下面却多出一大块空白（2026-12-10 用户报）。
+  /// 屏外摆出来；呼出那一步（placeForShow）会把面板摆到屏幕上，这里直接调它开头那一下
+  @Test func showingAgainLandsAnUnfinishedResize() {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let content = Resizing()
+    content.height = 400
+    let panel = OverlayPanel(
+      size: NSSize(width: 320, height: 400), autoHide: .clickOutside, isPinned: { false },
+      content: ResizingView(model: content))
+    content.resize = { [unowned panel] in panel.setContentHeight($0, animated: true) }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    RunLoop.main.run(until: .now + 0.1)
+    let top = panel.frame.maxY
+    #expect(panel.frame.height == 400)
+    // 往矮里走弹簧：内容一换就开始，窗口的第一拍还没到
+    content.height = 56
+    panel.contentView?.layoutSubtreeIfNeeded()
+    #expect(panel.frame.height == 400, "弹簧刚起步")
+    panel.orderOut(nil)
+    panel.stopFrameAnimation()
+    #expect(panel.frame.height == 56 && panel.frame.maxY == top, "落到内容要的高度：\(panel.frame)")
+    RunLoop.main.run(until: .now + 1.2)
+    #expect(panel.frame.height == 56, "顶掉的弹簧不再往窗口上写：\(panel.frame)")
+  }
+
   /// 内容比窗口高（变高时内容先换、窗口后长那两三帧）：贴着顶边、多出的往下裁，不上下居中——宿主原来居中，启动器打第一个
   /// 字时搜索框先往上窜 18 pt、底栏露出半截（2026-12-10 用户录屏）。屏外、不显示
   @Test func overflowingContentStaysAtTheTop() throws {
