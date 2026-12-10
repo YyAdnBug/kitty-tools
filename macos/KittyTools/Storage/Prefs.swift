@@ -566,6 +566,11 @@ enum Prefs {
   nonisolated static let menuBarTidySensitive = "menuBarTidySensitive"
   nonisolated static let menuBarTidyPresentAuto = "menuBarTidyPresentAuto"
   nonisolated static let menuBarTidyShowNewApps = "menuBarTidyShowNewApps"
+  /// 菜单栏收纳在 27 上怎么收（D2）："allowList"（白名单，没存过 = 它）/ "systemSwitch"（拨系统设置 › 菜单栏的开关，要用户选一次
+  /// 控制中心的偏好文件）。跟着这台 Mac 有没有那份文件的访问：不注册默认值（不导出、不同步，导入换不了它）
+  nonisolated static let menuBarTidyEngine = "menuBarTidyEngine"
+  /// 系统开关方式下 Kitty 关掉了哪些 App（bundle id 的数组，MenuBarSystemSwitch 的账本）：这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidySwitchedOff = "menuBarTidySwitchedOff"
   /// 记下来的图标菜单（MenuBarSections.decodeMenus 的 JSON）：这台 Mac 自己的，不注册默认值（不导出、不同步）
   nonisolated static let menuBarTidyMenus = "menuBarTidyMenus"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）

@@ -207,6 +207,8 @@ extension Feature {
   /// 菜单栏收纳的「后台」：27 是白名单，15–26 是两条分隔线（三元式里只抽得出第一个字面量，各写一个）
   private static let tidyAllowListBackground: LocalizedStringResource =
     "收着时让系统只显示没收起的 App 的图标；收着时每秒看一眼麦克风、摄像头有没有开始用。退出、移除时图标全部放回来"
+  private static let tidySwitchBackground: LocalizedStringResource =
+    "收着时在 系统设置 › 菜单栏 里把收起的 App 关掉，露出来时打开；退出、移除时全部打开回来。Kitty 在收着时意外退出的话，要等它再打开才回来"
   private static let tidyDividersBackground: LocalizedStringResource =
     "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来"
 
@@ -228,7 +230,10 @@ extension Feature {
       "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；有辅助功能授权时另看鼠标键，几根手指一起按下去的那一下算轻点、不再点到东西；一个都没设时什么都不读"
     case .transcribe: "没在转的时候什么都不跑；识别在系统服务里做"
     case .menuBarTidy:
-      MenuBarTidy.usesDividers ? Self.tidyDividersBackground : Self.tidyAllowListBackground
+      MenuBarTidy.usesDividers
+        ? Self.tidyDividersBackground
+        : UserDefaults.standard.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch"
+          ? Self.tidySwitchBackground : Self.tidyAllowListBackground
     case .island:
       "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil

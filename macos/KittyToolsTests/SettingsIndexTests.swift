@@ -84,6 +84,8 @@ struct SettingsIndexTests {
       .generalMirror, .clipboardPanelSize, .launcherPanelSize, .translatePanelSize,
       // 推进行的标题是子页名（SettingsSubpage.title）
       .launcherScripts,
+      // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
+      .menuBarTidyEngine,
     ]
     for item in SettingsItem.allCases where !skipped.contains(item) {
       let title = "\"" + item.info.title.key + "\""

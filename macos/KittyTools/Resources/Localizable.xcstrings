@@ -1150,6 +1150,16 @@
         }
       }
     },
+    "%@：是 Kitty 关的，没能打开回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Kitty switched them off and couldn’t turn them back on"
+          }
+        }
+      }
+    },
     "%@；%lld 条要改一下" : {
       "localizations" : {
         "en" : {
@@ -5276,6 +5286,24 @@
         }
       }
     },
+    "menuBarTidy.engine.title" : {
+      "comment" : "菜单栏收纳在 27 上用哪种办法收起图标",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to hide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "收起方式"
+          }
+        }
+      }
+    },
     "menuBarTidy.menu.collapse" : {
       "comment" : "小箭头右键菜单的一项：把图标收起来",
       "extractionState" : "extracted_with_value",
@@ -8184,6 +8212,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "切换,收回"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.engine" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow List,System Switch,Allow in the Menu Bar,Clock Not Responding,Now Playing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"
           }
         }
       }
@@ -11323,6 +11368,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Merge “%@” with the computers already syncing?"
+          }
+        }
+      }
+    },
+    "「%@」在 系统设置 › 菜单栏 里是关着的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is switched off in System Settings › Menu Bar"
           }
         }
       }
@@ -15036,6 +15091,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "px tall · %@ wide"
+          }
+        }
+      }
+    },
+    "允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
           }
         }
       }
@@ -31811,12 +31876,12 @@
         }
       }
     },
-    "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉" : {
+    "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉。或者把下面的收起方式换成「系统开关」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move Kitty Tools to the Applications folder to hide icons: anywhere else, macOS hides its own icon too"
+            "value" : "Move Kitty Tools into the Applications folder to hide icons: anywhere else, macOS hides its own icon too. Or switch How to Hide below to System Switch"
           }
         }
       }
@@ -32241,6 +32306,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blocks the keyboard and mouse, so wiping the screen or a curious kid won’t do anything; hold Esc to leave"
+          }
+        }
+      }
+    },
+    "拨 系统设置 › 菜单栏 里各 App 的开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flips each app’s switch in System Settings › Menu Bar"
           }
         }
       }
@@ -34575,6 +34650,16 @@
         }
       }
     },
+    "收着时在 系统设置 › 菜单栏 里把收起的 App 关掉，露出来时打开；退出、移除时全部打开回来。Kitty 在收着时意外退出的话，要等它再打开才回来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While hidden, switches the hidden apps off in System Settings › Menu Bar and back on when shown; quitting or removing the plugin turns them all back on. If Kitty quits unexpectedly while icons are hidden, they come back next time Kitty opens"
+          }
+        }
+      }
+    },
     "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来" : {
       "localizations" : {
         "en" : {
@@ -35333,12 +35418,12 @@
         }
       }
     },
-    "放在别处时系统会把它自己的图标也一起藏掉" : {
+    "放在别处时系统会把它自己的图标也一起藏掉；或者在设置里把收起方式换成「系统开关」" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anywhere else, macOS hides its own icon too"
+            "value" : "Anywhere else, macOS hides its own icon too. Or switch How to Hide to System Switch in Settings"
           }
         }
       }
@@ -41208,6 +41293,16 @@
         }
       }
     },
+    "没换成系统开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didn’t switch to System Switch"
+          }
+        }
+      }
+    },
     "没接电源时，降到 20% 和 10% 各说一次" : {
       "localizations" : {
         "en" : {
@@ -45436,6 +45531,26 @@
         }
       }
     },
+    "白名单" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow List"
+          }
+        }
+      }
+    },
+    "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow List needs no permission, and icons come back on their own if Kitty quits or crashes; but while hidden, the clock, battery and Wi‑Fi ignore clicks, and system icons like Now Playing, Focus and the microphone indicator hide too. System Switch flips “Allow in the Menu Bar” in System Settings › Menu Bar directly, without those side effects, and works even when Kitty isn’t in Applications; you pick a system preferences file once, and if Kitty crashes while icons are hidden, those apps come back when Kitty opens again. Kitty only turns back on what it turned off; apps you switched off yourself stay off."
+          }
+        }
+      }
+    },
     "白色" : {
       "localizations" : {
         "en" : {
@@ -47239,6 +47354,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "System audio: On"
+          }
+        }
+      }
+    },
+    "系统开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Switch"
           }
         }
       }
@@ -49648,6 +49773,16 @@
         }
       }
     },
+    "要在打开面板里选中「group.com.apple.controlcenter.plist」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select “group.com.apple.controlcenter.plist” in the open panel"
+          }
+        }
+      }
+    },
     "要填密钥" : {
       "localizations" : {
         "en" : {
@@ -50116,6 +50251,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "So the clock, battery and Wi‑Fi respond to clicks"
+          }
+        }
+      }
+    },
+    "让系统只显示没收起的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks macOS to show only apps that aren’t hidden"
           }
         }
       }
@@ -51034,6 +51179,16 @@
         }
       }
     },
+    "请选中「group.com.apple.controlcenter.plist」，让 Kitty Tools 能拨系统设置里菜单栏的开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select “group.com.apple.controlcenter.plist” so Kitty Tools can flip menu bar switches in System Settings"
+          }
+        }
+      }
+    },
     "请重试" : {
       "localizations" : {
         "en" : {
@@ -51060,6 +51215,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play British pronunciation of %@"
+          }
+        }
+      }
+    },
+    "读不了系统设置里菜单栏的开关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read the menu bar switches in System Settings"
+          }
+        }
+      }
+    },
+    "读不了系统设置里菜单栏的开关：在「收起方式」那里重新选一次那份文件，或者换回「白名单」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t read the menu bar switches in System Settings: select that file again under How to Hide, or switch back to Allow List"
           }
         }
       }
@@ -53154,6 +53329,16 @@
         }
       }
     },
+    "这几个 App 还关在 系统设置 › 菜单栏 里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These apps are still switched off in System Settings › Menu Bar"
+          }
+        }
+      }
+    },
     "这几个没有重新打开" : {
       "localizations" : {
         "en" : {
@@ -54544,6 +54729,16 @@
         }
       }
     },
+    "选文件…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose File…"
+          }
+        }
+      }
+    },
     "选状态时：不进了，关闭" : {
       "localizations" : {
         "en" : {
@@ -55114,6 +55309,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transcribe Again"
+          }
+        }
+      }
+    },
+    "重新选一次那份文件，或者在设置里把收起方式换回「白名单」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select that file again, or switch How to Hide back to Allow List in Settings"
+          }
+        }
+      }
+    },
+    "重新选那份文件…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select the File Again…"
           }
         }
       }

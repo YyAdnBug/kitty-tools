@@ -232,6 +232,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyPresent = "menuBarTidy.present"
   case menuBarTidyPresentAuto = "menuBarTidy.presentAuto"
   case menuBarTidySpacing = "menuBarTidy.spacing"
+  case menuBarTidyEngine = "menuBarTidy.engine"
   case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
@@ -1315,6 +1316,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .menuBarTidy, "记下图标菜单里的项",
         LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
         keys: [Prefs.menuBarTidyRemembersMenus])
+    case .menuBarTidyEngine:
+      Self.row(
+        .menuBarTidy, MenuBarTidyTab.engineTitle,
+        LocalizedStringResource(
+          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"))
     case .menuBarTidySpacing:
       Self.row(
         .menuBarTidy, "图标间距",
@@ -1594,7 +1600,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
     // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
     case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease,
-      .menuBarTidyProfiles:
+      .menuBarTidyProfiles, .menuBarTidyEngine:
       !MenuBarTidy.usesDividers
     case .islandMenuBarIcons: Feature.menuBarTidy.isOn
     default: true

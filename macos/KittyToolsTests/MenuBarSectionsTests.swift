@@ -311,6 +311,48 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSpacing.Level.standard.values == nil)
   }
 
+  /// 系统开关方式（D2）：照本机探针读到的格式造一份（键值交替：键 {bundle: {_0: id}}，值 {isAllowed, location, menuItemLocations}）
+  private func tracked(_ apps: [(String, Bool)]) throws -> Data {
+    let items: [Any] = apps.flatMap { bundle, allowed -> [Any] in
+      let key: [String: Any] = ["bundle": ["_0": bundle]]
+      return [
+        key, ["isAllowed": allowed, "location": key, "menuItemLocations": [key]] as [String: Any],
+      ]
+    }
+    return try PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0)
+  }
+
+  @Test func systemSwitchData() throws {
+    let data = try tracked([("a.b", true), ("c.d", false), ("e.f", true)])
+    #expect(MenuBarSystemSwitch.allowed(in: data) == ["a.b": true, "c.d": false, "e.f": true])
+    let changed = try #require(MenuBarSystemSwitch.setting(["a.b": false, "x.y": false], in: data))
+    #expect(MenuBarSystemSwitch.allowed(in: changed) == ["a.b": false, "c.d": false, "e.f": true])
+    // 只动 isAllowed：别的字段原样
+    let items = try #require(
+      try PropertyListSerialization.propertyList(from: changed, format: nil) as? [[String: Any]])
+    #expect(items.count == 6 && (items[1]["menuItemLocations"] as? [Any])?.count == 1)
+    // 一个都没变：nil（不写）
+    #expect(MenuBarSystemSwitch.setting(["a.b": true], in: data) == nil)
+    #expect(MenuBarSystemSwitch.allowed(in: Data("x".utf8)) == nil)
+  }
+
+  /// 只关开着的、只开账上的：用户自己关掉的不记账、不打开
+  @Test func systemSwitchPlan() {
+    let allowed = ["a.b": true, "c.d": false, "e.f": false, "g.h": true]
+    // 收起 a.b 和 c.d（c.d 是用户自己关的）；e.f 是上次 Kitty 关的、这次不藏了
+    let plan = MenuBarSystemSwitch.plan(
+      hide: ["a.b", "c.d"], switchedOff: ["e.f"], allowed: allowed)
+    #expect(plan.changes == ["a.b": false, "e.f": true])
+    #expect(plan.switchedOff == ["a.b"])
+    // 全部露出来：账上的打开、清账；用户关的照旧关着
+    let open = MenuBarSystemSwitch.plan(
+      hide: [], switchedOff: ["a.b"], allowed: ["a.b": false, "c.d": false])
+    #expect(open.changes == ["a.b": true] && open.switchedOff.isEmpty)
+    // 系统没记过的 App 拨不了
+    #expect(
+      MenuBarSystemSwitch.plan(hide: ["z.z"], switchedOff: [], allowed: allowed).changes.isEmpty)
+  }
+
   /// 名单几段 JSON 按长字走导出（4096 字的上限装不下几套配置档）
   @Test func listsExportAsText() {
     for key in [

@@ -38,6 +38,7 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyRemembersMenus) private var remembersMenus = true
   @AppStorage(Prefs.menuBarTidyPresentAuto) private var presentAuto = true
   @AppStorage(Prefs.menuBarTidyShowNewApps) private var showNewApps = true
+  @AppStorage(Prefs.menuBarTidyEngine) private var engine = "allowList"
   /// 图标间距此刻是哪一档（打开表单时读系统的；"" = 别处改成了别的数）
   @State private var spacing = MenuBarSpacing.current()?.rawValue ?? ""
   /// 确认框列的那几个 App（确认后就重开它们，不再重算：中间新出现的不会没经确认就被退出）
@@ -71,6 +72,7 @@ struct MenuBarTidyTab: View {
       }
       permissions(at: .top)
       appsSection
+      if !usesDividers { engineSection }
       Section {
         if !usesDividers {
           SettingRow(
@@ -288,6 +290,52 @@ struct MenuBarTidyTab: View {
     case .compact: "紧凑"
     case .tighter: "更紧"
     case .tightest: "最紧"
+    }
+  }
+
+  /// 收起方式（D2，27）：白名单（默认）/ 拨系统设置的开关
+  private var engineSection: some View {
+    Section {
+      SettingRow(
+        title: Self.engineTitle,
+        subtitle: engine == "systemSwitch" ? Self.switchSubtitle : Self.allowListSubtitle,
+        info:
+          "白名单：不要任何授权，Kitty 退出、崩了图标都自己回来；但收着时时钟、电池、Wi‑Fi 点了没反应，正在播放、专注模式、麦克风提示这些系统图标也跟着藏。系统开关：直接拨 系统设置 › 菜单栏「允许在菜单栏中显示」，没有这些副作用，Kitty 不在「应用程序」里也能收；要你选一次系统的那份偏好文件，Kitty 在收着时崩了，那几个 App 要等 Kitty 再打开才回来。只会打开 Kitty 自己关掉的，你在系统设置里关掉的不碰。"
+      ) {
+        Picker(selection: engineBinding) {
+          Text("白名单").tag("allowList")
+          Text("系统开关").tag("systemSwitch")
+        } label: {
+          Text(Self.engineTitle)
+        }
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyEngine)
+      if tidy.block == .noAccess {
+        Button("重新选那份文件…") { tidy.regainAccess() }
+      }
+    }
+  }
+
+  /// 「收起方式」：别处的同字是别的意思，显式 key 分开；副标题两句各一个（三元式里只抽得出第一个字面量）
+  static let engineTitle = LocalizedStringResource(
+    "menuBarTidy.engine.title", defaultValue: "收起方式", comment: "菜单栏收纳在 27 上用哪种办法收起图标")
+  static let switchSubtitle: LocalizedStringResource = "拨 系统设置 › 菜单栏 里各 App 的开关"
+  static let allowListSubtitle: LocalizedStringResource = "让系统只显示没收起的 App"
+
+  private var engineBinding: Binding<String> {
+    Binding {
+      engine
+    } set: { next in
+      guard next == "systemSwitch" else {
+        engine = next
+        return
+      }
+      if !tidy.useSystemSwitch() {
+        tidy.island?.show(
+          "没换成系统开关", detail: "要在打开面板里选中「group.com.apple.controlcenter.plist」", tone: .warning,
+          symbol: MenuBarTidy.symbol)
+      }
     }
   }
 
@@ -724,7 +772,7 @@ struct MenuBarTidyTab: View {
       .frame(width: 20, height: 20)
       VStack(alignment: .leading, spacing: 1) {
         Text(verbatim: name).lineLimit(1).truncationMode(.tail)
-        if outside {
+        if outside, engine != "systemSwitch" {
           Text("装在「应用程序」外面，收着时总是被藏").foregroundStyle(.orange)
         } else if count > 1 {
           Text("\(count) 个图标，一起收")
@@ -798,8 +846,10 @@ struct MenuBarTidyTab: View {
   static func blockWording(_ block: MenuBarTidy.Block) -> LocalizedStringResource {
     switch block {
     case .unavailable: "这台 Mac 上收不了菜单栏图标"
-    case .outsideApplications: "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉"
+    case .outsideApplications:
+      "把 Kitty Tools 挪进「应用程序」文件夹才能收起：放在别处时系统会把它自己的图标也一起藏掉。或者把下面的收起方式换成「系统开关」"
     case .rival: "另一个收纳菜单栏图标的 App 正在运行：两个一起用会互相顶掉，先不收起"
+    case .noAccess: "读不了系统设置里菜单栏的开关：在「收起方式」那里重新选一次那份文件，或者换回「白名单」"
     }
   }
 
