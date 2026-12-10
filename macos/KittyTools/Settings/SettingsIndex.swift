@@ -390,10 +390,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         keys: [Prefs.homeOrder, Prefs.homeHidden],
         place: .subpage(.generalMenuBar))
     case .generalDockIcon:
+      // 2026-12-10 有人在 macOS 26.6.2 上问「关闭设置窗口，dock 的图标不消失」：原话补进搜索词、挪出「高级…」
       Self.row(
         .general, "在程序坞显示图标",
-        LocalizedStringResource("search.general.dockIcon", defaultValue: "程序坞,Dock"),
-        keys: [Prefs.dockIconOnTahoe], place: .advanced)
+        LocalizedStringResource(
+          "search.general.dockIcon", defaultValue: "程序坞,Dock,Dock图标,程序坞图标,图标不消失,图标一直在,关闭设置窗口"),
+        keys: [Prefs.dockIconOnTahoe])
     case .generalLogin:
       Self.row(
         .general, "登录时自动打开",
