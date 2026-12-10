@@ -777,8 +777,7 @@ struct SnapshotProbeTests {
         to: "\(out)/settings-record-advanced\(suffix).png")
       try snapshot(
         ClipboardTab(store: store, drawsAdvanced: true).defaultAppStorage(shotPrefs),
-        // 面板示意钉在表单顶上，表单高出 160（AdvancedSheet.pinnedExtra）
-        size: NSSize(width: advanced.width, height: advanced.height + 160),
+        size: advanced,
         dark: dark, to: "\(out)/settings-clipboard-advanced\(suffix).png")
     }
     // 录制页的默认样子：没选过文件夹、30 fps、倒数 3 秒，录音来源麦克风、「按快捷键后立即开始录音」关。空的临时偏好域

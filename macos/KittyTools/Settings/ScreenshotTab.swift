@@ -1,5 +1,6 @@
 // 设置 › 截图（2026-11-18 设置改版 S4）：外面是常用的——⌘S 快速保存的位置（访达里的名字，选过的能恢复默认，体检 A28；录屏、
-// 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪、
+// 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪（第一组、
+// 页头预览底下，2026-12-10）、
 // 快门声（可试听）；「截图历史 ›」推进子页（开关、保留多久、最多占用、打开历史、现在清空；改短保留期 / 改小占用会删掉东西时
 // 先问，第四轮体检 E24，改了当场清一次）；按键两行（N11：速查表、「截图里的快捷键…」跳快捷键页）。
 // 「高级…」：存成 JPG、Retina 屏按 1 倍大小存（产品体检 C6，存出去的文件）、带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
@@ -97,13 +98,43 @@ struct ScreenshotTab: View {
     }
   }
 
-  /// 外面：快速保存到、截图拷贝为、截完图放哪、快门声、截图历史 ›、按键两行、高级…
+  /// 外面：截完图放哪（和快捷键一组）、快速保存到、截图拷贝为、快门声、截图历史 ›、按键两行、高级…
   private var form: some View {
     // 关着时（Feature）变灰；存到哪个文件夹录制也在用，照常能改
     Form {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .screenshot).gated(by: .screenshot)
+        // 页头预览画的就是截完放哪：放在它底下，换的时候看得见（2026-12-10 手测反馈：原来在第四组，默认大小的窗口里要滚下去）
+        Group {
+          ThumbnailRow(
+            title: "截完图放哪", caption: Self.placementSubtitle(placement),
+            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
+            options: Prefs.ShotPlacement.allCases, name: \.title,
+            selection: Binding(
+              get: { Prefs.ShotPlacement(rawValue: placement) ?? .corner },
+              set: { placement = $0.rawValue })
+          ) {
+            ShotPlacementThumbnail(placement: $0)
+          }
+          .previews(.placement)
+          .settingsAnchor(.screenshotPlacement)
+          // 晾衣绳挂的是截图历史里的那几条：历史关着时说一声，旁边一个文字按钮推进去打开（设置改版起历史在子页里）
+          if placement == Prefs.ShotPlacement.clothesline.rawValue, !keepsHistory {
+            HStack(spacing: 8) {
+              Text("晾衣绳挂的是截图历史，先打开截图历史")
+                .font(.system(size: 11))
+                .foregroundStyle(Color(nsColor: .systemOrange))
+              Spacer(minLength: 0)
+              Button("去打开") { navigation.open(.screenshotHistory) }
+                .buttonStyle(.plain)
+                .foregroundStyle(Style.brandInk)
+                .pointerStyle(.link)
+                .font(.system(size: 11))
+            }
+          }
+        }
+        .gated(by: .screenshot)
       }
       Section {
         SaveDirectoryRow(
@@ -152,34 +183,6 @@ struct ScreenshotTab: View {
           // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
           .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
           .settingsAnchor(.screenshotCorners)
-        }
-        Section {
-          ThumbnailRow(
-            title: "截完图放哪", caption: Self.placementSubtitle(placement),
-            info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
-            options: Prefs.ShotPlacement.allCases, name: \.title,
-            selection: Binding(
-              get: { Prefs.ShotPlacement(rawValue: placement) ?? .corner },
-              set: { placement = $0.rawValue })
-          ) {
-            ShotPlacementThumbnail(placement: $0)
-          }
-          .previews(.placement)
-          .settingsAnchor(.screenshotPlacement)
-          // 晾衣绳挂的是截图历史里的那几条：历史关着时说一声，旁边一个文字按钮推进去打开（设置改版起历史在子页里）
-          if placement == Prefs.ShotPlacement.clothesline.rawValue, !keepsHistory {
-            HStack(spacing: 8) {
-              Text("晾衣绳挂的是截图历史，先打开截图历史")
-                .font(.system(size: 11))
-                .foregroundStyle(Color(nsColor: .systemOrange))
-              Spacer(minLength: 0)
-              Button("去打开") { navigation.open(.screenshotHistory) }
-                .buttonStyle(.plain)
-                .foregroundStyle(Style.brandInk)
-                .pointerStyle(.link)
-                .font(.system(size: 11))
-            }
-          }
         }
         Section {
           SettingRow(
