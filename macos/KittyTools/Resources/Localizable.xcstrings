@@ -32579,6 +32579,16 @@
         }
       }
     },
+    "拖出来的框和截图用它，整扇窗口按自己的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used for dragged areas; whole windows keep their own"
+          }
+        }
+      }
+    },
     "拖到哪，下次还在哪" : {
       "localizations" : {
         "en" : {

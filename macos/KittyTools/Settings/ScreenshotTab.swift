@@ -130,7 +130,7 @@ struct ScreenshotTab: View {
           .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
           .settingsAnchor(.screenshotCopyAs)
           SettingRow(
-            title: "截图圆角", subtitle: "框选的框和截出来的图都是这个圆角",
+            title: "截图圆角", subtitle: Self.cornerSubtitle(windowShadow: windowShadow),
             info:
               "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。",
             isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
@@ -144,7 +144,9 @@ struct ScreenshotTab: View {
               Text(cornerRadius > 0 ? "\(Int(cornerRadius)) 点" : "直角")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: 40, alignment: .trailing)
+                .lineLimit(1)
+                // 英文「Square」40 宽放不下、折成两行（2026-12-10）；48 放得下「Square」「24 pt」「24 点」
+                .frame(width: 48, alignment: .trailing)
             }
           }
           // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
@@ -235,6 +237,13 @@ struct ScreenshotTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
+  }
+
+  /// 「截图圆角」的副标题：开着「窗口截图带阴影」时单击整扇窗口截的是窗口原形、框也照它画，点明这一点（2026-12-10 用户
+  /// 以为设置不生效：悬停窗口的框一直是窗口自己的圆角）。同 placementSubtitle 别写成三元式
+  static func cornerSubtitle(windowShadow: Bool) -> LocalizedStringResource {
+    if windowShadow { return "拖出来的框和截图用它，整扇窗口按自己的" }
+    return "框选的框和截出来的图都是这个圆角"
   }
 
   /// 「截完图放哪」的副标题：跟着选的那一项（别写成三元式：抽字会漏）
