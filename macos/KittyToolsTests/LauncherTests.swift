@@ -3,6 +3,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import SwiftUI
 import Testing
 
 @testable import KittyTools
@@ -1005,5 +1006,55 @@ struct LauncherLanguageTests {
     // 菜单栏「新建提醒」在英文界面预填「remind 」：提醒的解析认它
     #expect(ReminderPhrase.query("remind 10 min stretch") == "10 min stretch")
     #expect(ReminderPhrase.isKeyword("remind"))
+  }
+}
+
+/// 启动器打第一个字（用户 2026-12-10 录屏：搜索框先往上窜 18 pt、底栏露出半截再落回）：拿真的启动器面板屏外摆出来、真跑
+/// 弹簧（同 AppDelegate 的接法：停一下再打的第一个字照常动画），逐拍量搜索框离窗口顶边多远——一路不动
+@MainActor
+struct LauncherFirstKeyTests {
+  @Test func searchFieldStaysPutWhileThePanelGrows() throws {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let suite = "kitty-test-launcher-grow-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let apps = ["Calculator", "Calendar", "Chess", "Contacts", "Clock"].map {
+      AppCatalog.item(path: "/System/Applications/\($0).app", languages: ["en"])
+    }
+    let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: apps)
+    model.boundHotKey = { $0.defaultHotKey }
+    // 空搜索框不列常用、没收藏：只剩搜索框（isBare，56 高、没有底栏），用户录屏里就是从这里打第一个字
+    model.showsFrequent = { false }
+    let panel = OverlayPanel(
+      size: NSSize(width: 720, height: 56), topAnchored: true, autoHide: .clickOutside,
+      isPinned: { true }, content: LauncherPanelView(model: model).defaultAppStorage(prefs))
+    model.resize = { [unowned panel, unowned model] in
+      panel.setContentHeight($0, animated: !model.showsActions && !model.isTyping)
+    }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    RunLoop.main.run(until: .now + 0.8)
+    let short = panel.frame.height
+    #expect(short == LauncherPanelView.searchHeight, "只剩搜索框")
+    func fieldTop() -> CGFloat? {
+      func find(_ view: NSView) -> NSView? {
+        view is CommandTextField.FocusField ? view : view.subviews.firstNonNil(find)
+      }
+      guard let content = panel.contentView, let field = find(content) else { return nil }
+      return content.bounds.height - field.convert(field.bounds, to: nil).maxY
+    }
+    let before = try #require(fieldTop())
+    model.query = "c"
+    var tops: [CGFloat] = []
+    var heights: Set<CGFloat> = []
+    let end = Date().addingTimeInterval(0.8)
+    while Date() < end {
+      if let top = fieldTop() { tops.append(top) }
+      heights.insert(panel.frame.height)
+      RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
+    }
+    #expect(heights.count > 2 && panel.frame.height > short + 80, "面板走弹簧长高了：\(heights.sorted())")
+    #expect(tops.allSatisfy { abs($0 - before) <= 0.5 }, "搜索框一路离顶边 \(before)：\(tops)")
   }
 }
