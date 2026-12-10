@@ -302,6 +302,8 @@ import SwiftUI
   @ObservationIgnored var spaceCheck: Task<Void, Never>?
   /// 上一次因为掉出了所有桌面换窗口的时刻（rebuildWindow：隔一会儿才换第二次）
   @ObservationIgnored var rebuiltAt: ContinuousClock.Instant?
+  /// 屏幕变了、稳下来以后再对一遍位置（settleAfterScreenChange，issue #84）
+  @ObservationIgnored var screenSettle: Task<Void, Never>?
   @ObservationIgnored var geometry = Geometry.capsule(menuBar: 24)
   @ObservationIgnored var window: IslandPanel?
   @ObservationIgnored var host: IslandHost?
@@ -1449,16 +1451,18 @@ import SwiftUI
       drawnNotch = false
       placedAtHome = false
     }
-    let size = geometry.windowSize
-    let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-    let top =
-      if case .notch = geometry { screen.frame.maxY } else { screen.frame.maxY - menuBar - 8 }
     window.setFrame(
-      CGRect(
-        x: screen.frame.midX - size.width / 2, y: top - size.height, width: size.width,
-        height: size.height),
-      display: false)
+      Self.frame(geometry, on: screen.frame, visible: screen.visibleFrame), display: false)
     host?.rootView = IslandView(island: self)
+  }
+
+  /// 岛的窗口摆在哪（纯函数）：屏幕顶边正中，刘海（画出来的也算）贴着顶边，胶囊在菜单栏下方 8 pt
+  static func frame(_ geometry: Geometry, on screen: CGRect, visible: CGRect) -> CGRect {
+    let size = geometry.windowSize
+    let top = if case .notch = geometry { screen.maxY } else { visible.maxY - 8 }
+    return CGRect(
+      x: screen.midX - size.width / 2, y: top - size.height, width: size.width,
+      height: size.height)
   }
 
   static func geometry(of screen: NSScreen) -> Geometry {
