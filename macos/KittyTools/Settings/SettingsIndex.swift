@@ -188,6 +188,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   // 访达右键：「右键菜单」一组登记一项（每一项那一行是 FinderMenuItem 排出来的）
   case finderMenu = "finderMenu.menu"
   case finderItems = "finderMenu.items"
+  case finderIcons = "finderMenu.icons"
   case finderCompressSkip = "finderMenu.compressSkip"
   case finderFolders = "finderMenu.folders"
   case finderOpenWith = "finderMenu.openWith"
@@ -1104,6 +1105,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         LocalizedStringResource(
           "search.finderMenu.items",
           defaultValue: "第一层,子菜单,拷贝路径,拷贝名称,移动,复制,剪切,粘贴,压缩,解压,乱码,终端,隐藏,哈希,替身,彻底删除"))
+    case .finderIcons:
+      Self.row(
+        .finderMenu, "菜单里显示图标",
+        LocalizedStringResource(
+          "search.finderMenu.icons", defaultValue: "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐"),
+        keys: [Prefs.finderMenuIcons])
     case .finderCompressSkip:
       Self.row(
         .finderMenu, "压缩时跳过",

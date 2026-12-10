@@ -509,6 +509,10 @@ import UniformTypeIdentifiers
     #expect(Prefs.defaults[Prefs.finderMenuKey] == nil)
     #expect(Prefs.defaults[Prefs.finderOpenWithApps] as? [String] == ["com.apple.Terminal"])
     #expect(SettingsSync.localKeys.contains(Feature.finderMenu.prefsKey))
+    // 菜单里带不带图标（issue #85）：默认带，跟着导出和同步
+    #expect(Prefs.finderMenuIcons == "finderMenuIcons")
+    #expect(Prefs.defaults[Prefs.finderMenuIcons] as? Bool == true)
+    #expect(!SettingsSync.localKeys.contains(Prefs.finderMenuIcons))
   }
 
   /// 扩展的菜单图标：icons/finder/ 的源和扩展资源目录里生成的对得上，扩展里用到的名字都有
@@ -581,6 +585,8 @@ import UniformTypeIdentifiers
         ), "\(item)")
     }
     #expect(source.contains("maxFiles = \(FinderLink.maxFiles)"))
+    // 菜单里带不带图标：扩展读同一个键、没存过当带（同 Prefs.defaults）
+    #expect(flat.contains("shows(\"\(Prefs.finderMenuIcons)\", default: true)"))
     // 设置页预览画的符号和扩展里的是同一个（FinderMenuItem.Entry.symbol；「在“X”中打开」用 App 的图标）
     for item in FinderMenuItem.allCases where item != .openWith {
       for index in item == .hide ? [0, 1] : [0] {

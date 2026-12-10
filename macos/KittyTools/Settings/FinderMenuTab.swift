@@ -6,8 +6,8 @@
 //   （12-09 C1，先问一遍）。「控制访达」（2026-11-17 拍板 A1）：访达工具栏按钮在 iCloud 云盘、网盘的文件夹里要它问访达选中了什么
 //   ——没问过点「授权…」让系统问，拒绝过点「去打开…」，页脚说去哪打开、列表里没有时的 tccutil 命令；桌面或文稿同步在 iCloud 里时
 //   多一行橙字（那里右键没有这些项）。
-// 「右键菜单」——上面一块预览（FinderMenuPreview：切换右键文件 / 图片 / 压缩包 / 空白处，画出第一层和「Kitty Tools ▸」），下面
-//   每一项一行：菜单里的图标和名字、ⓘ（做法、规则）、三选一（第一层 / 收进「Kitty Tools」/ 不显示，FinderMenuItem），改了预览跟着变。
+// 「右键菜单」——上面一块预览（FinderMenuPreview：切换右键文件 / 图片 / 压缩包 / 空白处，画出第一层和「Kitty Tools ▸」），接着一行
+//   「菜单里显示图标」（Prefs.finderMenuIcons，issue #85，默认开；关掉后预览也不画图标），下面每一项一行：菜单里的图标和名字、ⓘ（做法、规则）、三选一（第一层 / 收进「Kitty Tools」/ 不显示，FinderMenuItem），改了预览跟着变。
 //   「压缩为」下面一行「压缩时跳过 ›」（2026-11-13 拍板 Z1，Prefs.finderCompressSkip）推进 CompressSkipPage；页头画在自己的
 //   NavigationStack 里，推进时一起换掉。页脚只说要授权的和删了找不回来的。
 // 「「移动到」「复制到」的常用文件夹」——Prefs.finderTransferFolders（~ 开头的写法，默认桌面、文稿、下载）：加、移除、拖动排序。
@@ -62,6 +62,7 @@ struct FinderMenuTab: View {
   @AppStorage(Prefs.finderCompressSkip) private var compressSkip = ""
   @AppStorage(Prefs.finderTrashAfterExtract) private var trashAfterExtract = false
   @AppStorage(Prefs.finderMenuKeys) private var keys = false
+  @AppStorage(Prefs.finderMenuIcons) private var icons = true
   /// 设置窗重新当 key 时 +1：从系统设置给完辅助功能回来，「没有授权」那一行跟着重查
   @State private var accessChecks = 0
   /// 推进「压缩时跳过」用（截图自检单独画这一页时没有）
@@ -144,7 +145,17 @@ struct FinderMenuTab: View {
           } set: {
             chosenTarget = $0
           }, top: layout.top,
-          group: layout.group, apps: installedApps)
+          group: layout.group, apps: installedApps, icons: icons)
+        // 整个菜单带不带图标（issue #85）：紧跟在预览下面，拨了上面当场变
+        SettingRow(
+          title: "菜单里显示图标",
+          info:
+            "关掉后我们这几项一个图标都不带，子菜单里的文件夹、App 和文件类型也不带。macOS 15 上访达自己的右键项没有图标，关掉后字就排齐了。"
+        ) {
+          Toggle("菜单里显示图标", isOn: $icons)
+            .toggleStyle(.switch)
+        }
+        .settingsAnchor(.finderIcons)
         ForEach(Self.rows, id: \.self) { item in
           ItemToggle(item, target: previewTarget)
           // 压缩时跳过的名字（2026-11-13 拍板 Z1 Z2）：跟在「压缩为」下面，开关和列表在推进去的那一页

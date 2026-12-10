@@ -6992,6 +6992,19 @@ struct SnapshotProbeTests {
         size: NSSize(width: 640, height: 2400), dark: false,
         to: "\(out)/finder-settings-\(target).png")
     }
+    // 关掉「菜单里显示图标」（issue #85）：预览里一个图标都不画，下面每一项那一行照旧带图标
+    prefs.set(false, forKey: Prefs.finderMenuIcons)
+    for dark in [false, true] {
+      try snapshot(
+        FinderMenuTab(
+          extensionEnabled: true, finderAutomation: .granted, desktopInICloud: false,
+          defaults: prefs, startTarget: .blank
+        )
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 900), dark: dark,
+        to: "\(out)/finder-settings-noicons\(dark ? "-dark" : "").png")
+    }
+    prefs.removeObject(forKey: Prefs.finderMenuIcons)
     for item in FinderMenuItem.allCases { prefs.set(false, forKey: item.topKey) }
     try snapshot(
       FinderMenuTab(

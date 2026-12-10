@@ -97,6 +97,8 @@ struct SettingsIndexTests {
     #expect(hits("workflow").first == .launcherScripts)
     #expect(hits("恢复默认").contains(.hotkeysPanels))
     #expect(hits("缩放").contains(.smoothExcluded))
+    // #85：访达右键的图标能关
+    #expect(hits("关闭图标").contains(.finderIcons))
     // #76：拖法在「启动台的按键」那一行（速查表）
     #expect(hits("拖放位置").contains(.launchpadKeys))
     #expect(hits("启动台 拖动").first == .launchpadKeys)

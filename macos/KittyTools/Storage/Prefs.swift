@@ -570,6 +570,10 @@ enum Prefs {
   /// （FinderMenuItem.topKey），新版本不读这个键，只在迁移时看一眼：开着、每一项又都没存过放哪时换成每一项都收进去
   /// （FinderMenuItem.migrateLegacy）。不删、仍注册默认值：退回旧版本、和旧版本的电脑同步、导入旧版本导出的文件都照认
   nonisolated static let finderMenuGrouped = "finderMenuGrouped"
+  /// 访达右键里我们的项带不带图标（issue #85，2026-12-10；设置 › 访达右键「右键菜单」，默认带）：关掉后整棵菜单一个图标都不带
+  /// （macOS 15 上访达自己的项没有图标，带着的话我们的字往右错开一截）。注册了默认值，跟着导出、同步；扩展读同一个键
+  /// （键名和默认值在 KittyToolsFinder/FinderMenu 里抄了一份）
+  nonisolated static let finderMenuIcons = "finderMenuIcons"
   /// 访达里用 ⌘X 剪切、⌘V 移动（FinderMenu/FinderKeys.swift，issue #33，2026-11-18）：没存过 = 关；要「辅助功能」授权。
   /// 只有 App 读。跟着这台 Mac 的授权走：**不注册默认值**——不导出、不同步（同 islandKeyLevels）
   static let finderMenuKeys = "finderMenuKeys"
@@ -927,6 +931,7 @@ enum Prefs {
       notesDeckOverFullScreen: false,
       notesDeckNoteSize: NoteDeckOptions.NoteSize.medium.rawValue,
       finderMenuGrouped: false,
+      finderMenuIcons: true,
       finderCompressSkip: "",
       finderTrashAfterExtract: false,
       islandActionOrder: "",
