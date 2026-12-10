@@ -1029,8 +1029,9 @@ struct SnapshotProbeTests {
         TranslateServiceDetail(store: TranslateServiceStore(services: [index]), id: index.id),
         size: NSSize(width: 590, height: 620), dark: dark,
         to: "\(out)/settings-translate-detail-index\(suffix).png")
+      // 带快捷键中心：「文件搜索」一组里「搜索文件」的录制框（issue #86）画得出来
       try snapshot(
-        LauncherTab().defaultAppStorage(engines).environment(navigation),
+        LauncherTab().defaultAppStorage(engines).environment(navigation).environment(hotKeys),
         size: NSSize(width: 590, height: 1500),
         dark: dark, to: "\(out)/settings-launcher-list\(suffix).png")
       // 设置改版：脚本命令子页（没有脚本库：读不成的那几行不出）、「高级…」表单

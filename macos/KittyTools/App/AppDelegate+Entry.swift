@@ -54,6 +54,22 @@ extension AppDelegate {
     }
   }
 
+  /// 全局快捷键「搜索文件」（issue #86，默认不设键）：呼出启动器、直接是搜文件——输入框前面放一个空格，同手动打的空格（列最近的
+  /// 文件，接着打字就搜，⌫ 删掉空格回到搜 App）。开着时按：已经在搜文件 = 收起（同 ⌥Space），打着别的字 = 把它们换成搜文件。
+  /// 刚收起的查询（90 秒内，LauncherModel.keptAt）不接着用：接着用是全选着的，一打字就把空格替换掉了
+  func toggleFileSearch() {
+    let active = launcherPanel.isVisible && launcherPanel.isKeyWindow
+    if active, launcherModel.fileRequest != nil { return toggleLauncher() }
+    if !active {
+      if !launcherPanel.isVisible { launcherModel.keptAt = nil }
+      toggleLauncher()
+    }
+    // 「命令」表里关掉了 open 时空格开头不是搜文件：别一按一个空格往前叠
+    if launcherModel.fileRequest == nil, launcherModel.query.first?.isWhitespace != true {
+      launcherModel.query = " " + launcherModel.query
+    }
+  }
+
   /// 快捷键「打开主界面」、启动器里那一项：开着、是 key 时再按一次 = 收起
   func toggleHome() {
     if homePanel.isVisible && homePanel.isKeyWindow { return homePanel.dismiss() }
@@ -257,6 +273,7 @@ extension AppDelegate {
     case .clipboard: toggleClipboard()
     case .snippets: toggleSnippets()
     case .launcher: toggleLauncher()
+    case .fileSearch: toggleFileSearch()
     case .selectionTranslate: selectionTranslate(hotKey: byKey ? hotKeys.lastPress : nil)
     case .inputTranslate: showInputTranslate(hotKey: byKey ? hotKeys.lastPress : nil)
     case .translateReplace: translateAndReplace()

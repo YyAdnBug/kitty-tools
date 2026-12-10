@@ -8036,6 +8036,23 @@
         }
       }
     },
+    "search.launcher.fileSearchKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search Files by Default,Search Files Directly,Space,Shortcut,File Mode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "默认搜文件,直接搜文件,空格,快捷键,文件模式"
+          }
+        }
+      }
+    },
     "search.launcher.frequent" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {

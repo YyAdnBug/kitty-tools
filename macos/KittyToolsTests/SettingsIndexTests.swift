@@ -93,6 +93,8 @@ struct SettingsIndexTests {
     #expect(hits("清空历史").contains(.clipboardClearNow))
     #expect(hits("清空历史").contains(.screenshotHistoryClear))
     #expect(hits("搜文件").first == .launcherFileSearch)
+    // #86：按下直接搜文件的快捷键
+    #expect(hits("默认搜文件").first == .launcherFileSearchKey)
     #expect(hits("工作流").first == .launcherScripts)
     #expect(hits("workflow").first == .launcherScripts)
     #expect(hits("恢复默认").contains(.hotkeysPanels))

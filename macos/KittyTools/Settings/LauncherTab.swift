@@ -28,6 +28,8 @@ struct LauncherTab: View {
   @AppStorage(Prefs.launcherScripts) private var scriptsOn = true
   /// 推进的详情页在 navigation.path（主菜单「返回」也要读写它）
   @Environment(SettingsNavigation.self) private var navigation
+  /// 「文件搜索」那一组的快捷键录制框（issue #86）；截图自检单独画这一页时没有
+  @Environment(HotKeyCenter.self) private var center: HotKeyCenter?
   @State private var confirmsClear = false
   /// 文件搜索的文件夹授权：nil = 还没问过，否则是被拒绝的文件夹（出现、设置窗成为 key 时刷新；
   /// 不写成初始值：初始值每次重建视图都会求值，要去读受保护目录）
@@ -124,6 +126,12 @@ struct LauncherTab: View {
             }
           }
           .settingsAnchor(.launcherFileSearch)
+          // 按下直接搜文件（issue #86，默认不设）：用到的地方露一个，和快捷键页那一行是同一个
+          if let center {
+            // 行名同快捷键页那一行（HotKeyAction.fileSearch 的标题，目录里同一个 key）
+            HotKeyRow(target: .global(.fileSearch), center: center, label: "搜索文件")
+              .settingsAnchor(.launcherFileSearchKey)
+          }
         } header: {
           Text("文件搜索")
         }
