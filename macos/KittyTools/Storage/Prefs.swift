@@ -125,6 +125,9 @@ enum Prefs {
   /// 剪贴板面板出现在哪（设置 › 剪贴板「面板」，2026-11-04 用户要求和翻译浮窗一致）：top 鼠标所在屏的上方正中（默认）/
   /// mouse 光标右下（放不下翻到另一侧）/ last 上次拖到的地方（没拖过 = 屏幕上方）。启动器同一套（launcherPanelPosition）
   static let clipboardPanelPosition = "clipboardPanelPosition"
+  /// 剪贴板面板的样子（设置 › 剪贴板「面板样式」，issue #88，2026-12-10）：list 贴在屏幕上方的列表（默认）/ cards 屏幕底部
+  /// 横跨的一排卡片（ClipShelfView）。卡片样式固定在屏幕底部，不看「面板位置」「面板大小」
+  static let clipboardStyle = "clipboardStyle"
 
   /// 源语言：没设 = 自动检测。只在翻译浮窗顶部切换，全局记住
   static let translateSource = "translateSourceLang"
@@ -853,6 +856,7 @@ enum Prefs {
       clipboardLinkPreview: true,
       clipboardPasteOnClick: false,
       clipboardPanelPosition: "top",
+      clipboardStyle: "list",
       launcherPanelPosition: "top",
       translateFirst: Lang.zhHans.rawValue,
       translateSecond: Lang.en.rawValue,

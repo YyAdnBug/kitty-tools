@@ -20,6 +20,7 @@ struct ClipboardTab: View {
   @AppStorage(Prefs.clipboardLinkPreview) private var linkPreview = true
   @AppStorage(Prefs.clipboardPasteOnClick) private var pasteOnClick = false
   @AppStorage(Prefs.clipboardPanelPosition) private var panelPosition = "top"
+  @AppStorage(Prefs.clipboardStyle) private var panelStyle = "list"
   @AppStorage(Prefs.clipboardPastePlain) private var pastePlain = false
   @AppStorage(Prefs.clipboardImageOCR) private var imageOCR = true
   @AppStorage(Prefs.clipboardBlockSensitive) private var blockSensitive = true
@@ -57,12 +58,18 @@ struct ClipboardTab: View {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .clipboard).gated(by: .clipboard)
         // 放在页头预览的底下：换的时候看得见面板挪过去，停在这一行上演面板弹出来
+        // 面板样式（issue #88）：列表 / 屏幕底部一排卡片；选卡片时「面板位置」不管用（卡片固定在屏幕底部），变灰
+        PanelStyleRow(title: "面板样式", style: $panelStyle)
+          .previews(.clipboardPanel)
+          .gated(by: .clipboard)
+          .settingsAnchor(.clipboardStyle)
         PanelPositionRow(
           title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
           position: $panelPosition
         )
         .previews(.clipboardPanel)
         .gated(by: .clipboard)
+        .disabled(panelStyle == "cards")
         .settingsAnchor(.clipboardPanelPosition)
       }
       Section {
@@ -225,6 +232,8 @@ struct ClipboardTab: View {
         widthKey: Prefs.clipboardPanelWidth,
         heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth
       )
+      // 卡片样式横跨屏幕、高度固定，不看这里（issue #88）
+      .disabled(panelStyle == "cards")
       .settingsAnchor(.clipboardPanelSize)
     }
     .gated(by: .clipboard)

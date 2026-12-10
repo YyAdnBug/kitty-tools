@@ -664,8 +664,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// 三块主面板建过没有（lazy：一碰就建）。只是要收起时看它们：没建过就不用收，别为了收起把关着的功能（Feature）的面板
   /// 建出来、一直留在内存里（打开设置窗、呼出别的面板、划词时都会收一遍）
   weak var builtLauncherPanel: OverlayPanel?
-  weak var builtClipboardPanel: OverlayPanel?
   weak var builtTranslatePanel: OverlayPanel?
+  /// 剪贴板面板的两种样式各一块（设置 › 剪贴板「面板样式」，issue #88）：列表 / 屏幕底部一排卡片
+  weak var builtListPanel: OverlayPanel?
+  weak var builtShelfPanel: OverlayPanel?
+  /// 现在这种样式的那一块建过没有：收起、互斥都只管它（换样式时 applyClipboardStyle 把两块都收了）
+  var builtClipboardPanel: OverlayPanel? { Self.cardsStyle ? builtShelfPanel : builtListPanel }
+  /// 剪贴板面板现在用的是哪一块（换样式后下一次呼出就是另一块）
+  var clipboardPanel: OverlayPanel { Self.cardsStyle ? shelfPanel : listPanel }
+  /// 设置 › 剪贴板「面板样式」选的是卡片
+  static var cardsStyle: Bool {
+    UserDefaults.standard.string(forKey: Prefs.clipboardStyle) == "cards"
+  }
+  /// 上一次看到的面板样式：变了就把开着的那块收起（applyClipboardStyle）
+  var appliedCardsStyle: Bool?
+  /// 两块面板共用的那份模型接线做过没有（wireClipboardModel）
+  private var clipboardModelWired = false
 
   lazy var launcherPanel: OverlayPanel = {
     let model = launcherModel
@@ -834,7 +848,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  lazy var clipboardPanel: OverlayPanel = {
+  lazy var listPanel: OverlayPanel = {
     let model = clipboardModel
     // 透镜指令条：和启动器同位置同宽（顶边在可见区 20%），高度按条数伸缩、顶边不动
     let panel = OverlayPanel(
@@ -851,12 +865,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       idleReclaim.schedule()
     }
     panel.squeezesIn = { Self.squeezesIn() }
-    model.hidePanel = { [unowned panel] in panel.hide() }
-    model.pasteTargetView = { [unowned panel] in panel.pasteTarget() }
-    // 打字带来的、开菜单带来的高度变化直接到位（resizeAnimates）
-    model.resize = { [unowned panel, unowned model] in
-      panel.setContentHeight($0, animated: model.resizeAnimates)
-    }
     panel.maxSize = NSSize(
       width: Style.listPanelWidths.upperBound, height: .greatestFiniteMagnitude)
     panel.widthKey = Prefs.clipboardPanelWidth
@@ -867,6 +875,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       UserDefaults.standard.set(
         ClipboardPanelView.rows(forHeight: height, banner: !Permissions.isAccessibilityTrusted),
         forKey: Prefs.clipboardPanelRows)
+    }
+    wireClipboardModel()
+    builtListPanel = panel
+    return panel
+  }()
+
+  /// 卡片样式（issue #88）：鼠标所在屏底部横跨的一条（ClipShelfView），从底边升起；高度固定、不能拖、不记位置
+  lazy var shelfPanel: OverlayPanel = {
+    let model = clipboardModel
+    let panel = OverlayPanel(
+      size: NSSize(width: 1200, height: ClipShelfView.height), bottomSpanning: true,
+      autoHide: .clickOutside,
+      isPinned: { !UserDefaults.standard.bool(forKey: Prefs.clipboardHideOnUnfocus) },
+      content: AnyView(ClipShelfView(model: model).environment(updater)))
+    panel.keyEquivalentHandler = { [unowned model] in model.handleKeyEquivalent($0) }
+    panel.onHide = { [unowned self, unowned model] in
+      model.reset()
+      idleReclaim.schedule()
+    }
+    wireClipboardModel()
+    builtShelfPanel = panel
+    return panel
+  }()
+
+  /// 两块面板共用一个模型：模型要做的面板上的事（收起、粘进哪个窗口、改高度、开别的窗口）接到「现在用的那一块」上，
+  /// 只接一次（哪块先建都行）
+  private func wireClipboardModel() {
+    guard !clipboardModelWired else { return }
+    clipboardModelWired = true
+    let model = clipboardModel
+    model.hidePanel = { [unowned self] in clipboardPanel.hide() }
+    model.pasteTargetView = { [unowned self] in clipboardPanel.pasteTarget() }
+    // 打字带来的、开菜单带来的高度变化直接到位（resizeAnimates）。列表的视图要的高度只给列表那一块
+    model.resize = { [unowned self, unowned model] in
+      builtListPanel?.setContentHeight($0, animated: model.resizeAnimates)
     }
     // 剪贴板面板保持打开（兄弟浮层），翻译浮窗出现在旁边。翻译关着（Feature）时面板里没有这一项，这里再挡一道
     model.openTranslate = { [unowned self] text in
@@ -888,9 +931,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       Self.closeQuickLook(
         quickLookPanel.panel, owner: clipboardPanel, animated: animated, to: cardScreenFrame)
     }
-    builtClipboardPanel = panel
-    return panel
-  }()
+  }
+
+  /// 面板样式换了（设置页、同步、导入）：开着的那块收起，下一次呼出用另一块
+  func applyClipboardStyle() {
+    let cards = Self.cardsStyle
+    guard cards != appliedCardsStyle else { return }
+    appliedCardsStyle = cards
+    // 没显示的 hide() 什么都不做；启动后的第一条通知就是改样式（同步改的）时开着的那块也要收
+    builtListPanel?.hide()
+    builtShelfPanel?.hide()
+  }
 
   /// ⌘Y 放大预览：剪贴板选中条目的大卡片。不抢键盘（点它里面的文字才当 key），点外面就关。
   /// 用时再建、收起后放掉（TransientPanel）；放掉时把大卡那一档的缩略图也丢掉，再让分配器把空页还给系统（体检 M1 M4）
@@ -1011,9 +1062,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for: item, form: clipboardModel.contentForm(of: item), within: clipboardPanel.cardLimit))
   }
 
-  /// 透镜（选中行）的屏幕坐标：剪贴板面板不在、透镜滚出可见区、报上来的不是当前选中项时为 nil（放大卡退回从面板长出）
+  /// 透镜（选中行）的屏幕坐标：剪贴板面板不在、透镜滚出可见区、报上来的不是当前选中项时为 nil（放大卡退回从面板长出）。
+  /// 卡片样式（issue #88）先不报（这次运行里用过列表的话 cardFrame 还是透镜的坐标），从面板长出
   private var cardScreenFrame: NSRect? {
-    guard clipboardPanel.isVisible, let card = clipboardModel.cardFrame,
+    guard !Self.cardsStyle, clipboardPanel.isVisible, let card = clipboardModel.cardFrame,
       card.id == clipboardModel.selectedItem?.id
     else { return nil }
     return clipboardPanel.screenRect(of: card.rect)

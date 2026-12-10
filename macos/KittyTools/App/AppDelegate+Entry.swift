@@ -23,11 +23,16 @@ extension AppDelegate {
     }
     let appearing = !clipboardPanel.isVisible
     if appearing { clipboardStore.enforceLimits() }
-    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）
-    let place = OverlayPanel.placement(
-      UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
-      hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
-    clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）；
+    // 卡片样式（issue #88）不看它，每次都摆在鼠标所在屏的底部
+    if Self.cardsStyle {
+      clipboardPanel.toggle()
+    } else {
+      let place = OverlayPanel.placement(
+        UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
+        hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
+      clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    }
     // 上次以来没记下来的复制（太大、像密钥），底栏说一次（产品体检 D8）
     if appearing { clipboardModel.showSkipped(watcher.takeSkipped()) }
   }

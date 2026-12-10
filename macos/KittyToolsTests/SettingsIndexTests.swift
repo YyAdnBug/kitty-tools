@@ -92,6 +92,9 @@ struct SettingsIndexTests {
     #expect(hits("定时清空").first == .clipboardAutoClear)
     #expect(hits("清空历史").contains(.clipboardClearNow))
     #expect(hits("清空历史").contains(.screenshotHistoryClear))
+    // #88：「面板样式」「卡片」「横排」落到剪贴板的面板样式
+    #expect(hits("面板样式").first == .clipboardStyle)
+    #expect(hits("卡片").contains(.clipboardStyle) && hits("横排").contains(.clipboardStyle))
     #expect(hits("搜文件").first == .launcherFileSearch)
     // #86：按下直接搜文件的快捷键
     #expect(hits("默认搜文件").first == .launcherFileSearchKey)

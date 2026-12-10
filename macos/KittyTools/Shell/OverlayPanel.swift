@@ -9,6 +9,8 @@
 // 翻译浮窗、剪贴板面板、启动器（frameName）：present 带 anchor 时出现在光标右下 12 pt（放不下翻到另一侧，体检 A13），
 // 带 atTop 时在屏幕上方，都不带时回到用户上次拖到的位置（userFrame；所在屏不是鼠标所在屏时换算到鼠标所在屏同一相对位置）；
 // 只有用户拖过、拖宽过才记下新位置。剪贴板面板、启动器的这三种由设置里的「面板位置」选（2026-11-04，同翻译「浮窗位置」）。
+// 剪贴板的卡片样式（bottomSpanning，issue #88）：每次摆在鼠标所在屏可见区的底部、左右下各留 8 pt 横跨整块屏，不能拖、
+// 不记位置；从屏幕底边升起（glide 弹簧，同挤压入场逐帧挪窗口）、关掉时替身往下沉着淡出。
 
 import AppKit
 import Carbon.HIToolbox
@@ -57,6 +59,9 @@ final class OverlayPanel: NSPanel {
   var ignoresClick: (NSPoint) -> Bool = { _ in false }
   /// 启动器：每次都放在鼠标所在屏、顶边在可见区 20% 处，高度随内容往下伸缩
   private let topAnchored: Bool
+  /// 剪贴板的卡片样式（issue #88）：每次都摆在鼠标所在屏可见区的底部、横跨整块屏（frame(spanningBottomOf:height:)），
+  /// 从底边升起、往下沉着收起；不能拖、不记位置
+  private let bottomSpanning: Bool
   private var mouseMonitors: [Any] = []
   /// SwiftUI 内容：入场时它下落，材质本身不动
   private let host: NSView
@@ -94,8 +99,8 @@ final class OverlayPanel: NSPanel {
   private var showGeneration = 0
   /// 出现时用挤压入场（设置 › 通用「动效」的开关，剪贴板 / 启动器 / 翻译浮窗共用）；false 用标准的淡入 + 下落
   var squeezesIn: () -> Bool = { false }
-  /// 正在挤压入场：起止帧、开始时刻、逐帧驱动的显示器刷新
-  private var squeeze: (start: NSRect, end: NSRect, began: CFTimeInterval)?
+  /// 正在挤压入场 / 升起：起止帧、开始时刻、用哪条弹簧，逐帧驱动的显示器刷新
+  private var squeeze: (start: NSRect, end: NSRect, began: CFTimeInterval, spring: Spring)?
   private var squeezeLink: CADisplayLink?
   /// 窗口自己的排版（layoutIfNeeded）嵌套了几层；排版中要改的帧排完再改（见 layoutIfNeeded）
   private var layoutDepth = 0
@@ -105,15 +110,18 @@ final class OverlayPanel: NSPanel {
   ///   - minSize: 传了就允许拖左右边改宽度（无边框窗口没有系统的拖边，用两条 ResizeEdge）
   ///   - frameName: 传了就记住用户拖到的位置和宽度（首次居中），present 可带锚点跟随鼠标；不传则每次显示都居中到鼠标所在屏幕
   ///   - topAnchored: 放在屏幕上部（启动器），配合 setContentHeight 伸缩
+  ///   - bottomSpanning: 摆在屏幕底部、横跨整块屏（剪贴板的卡片样式），从底边升起
   ///   - firstMouse: 不是 key 时第一下点击也交给内容（App 快捷键：按着 ⌘ 时面板不拿键盘，点一行要直接执行）
   init<Content: View>(
     size: NSSize, minSize: NSSize? = nil, frameName: String? = nil, topAnchored: Bool = false,
-    firstMouse: Bool = false, autoHide: AutoHide, isPinned: @escaping () -> Bool, content: Content
+    bottomSpanning: Bool = false, firstMouse: Bool = false, autoHide: AutoHide,
+    isPinned: @escaping () -> Bool, content: Content
   ) {
     self.autoHide = autoHide
     self.isPinned = isPinned
     self.frameName = frameName
     self.topAnchored = topAnchored
+    self.bottomSpanning = bottomSpanning
     // 要第一下点击的才换成子类（别的面板照旧是系统的宿主，StyleTests 按类型数）
     let hosting: NSHostingView<PanelRoot<Content>> =
       firstMouse
@@ -133,7 +141,8 @@ final class OverlayPanel: NSPanel {
     becomesKeyOnlyIfNeeded = false
     isReleasedWhenClosed = false
     collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-    isMovableByWindowBackground = true
+    // 卡片样式横跨屏幕底部、每次重新摆：不让拖走
+    isMovableByWindowBackground = !bottomSpanning
     isOpaque = false
     backgroundColor = .clear
     hasShadow = true
@@ -360,7 +369,13 @@ final class OverlayPanel: NSPanel {
     }
     if autoHide == .clickOutside || !makingKey, mouseMonitors.isEmpty { installMouseMonitors() }
     if fades {
-      if squeezesIn() && !Style.reduceMotion { squeezeIn() } else { animateIn() }
+      if bottomSpanning && !Style.reduceMotion {
+        riseIn()
+      } else if squeezesIn() && !Style.reduceMotion {
+        squeezeIn()
+      } else {
+        animateIn()
+      }
     }
   }
 
@@ -381,7 +396,29 @@ final class OverlayPanel: NSPanel {
     let start = NSRect(
       x: end.midX - size.width / 2, y: end.maxY - size.height, width: size.width,
       height: size.height)
-    squeeze = (start, end, CACurrentMediaTime())
+    step(from: start, to: end, spring: Spring(duration: 0.42, bounce: 0.22))
+  }
+
+  /// 卡片样式（issue #88）从屏幕底边升起：窗口从几乎整块落在可见区底边下面（程序坞后面）的地方弹到原位，glide 弹簧，
+  /// 同时淡入。走挤压入场那一套逐帧挪窗口，只改位置、不改大小（窗口服务器不用重分配缓冲）。起点要留一截在屏内：
+  /// 程序坞在左右、副屏没有程序坞时可见区的底就是屏幕底边，整块在屏外的话视图不在任何显示器上，displayLink 不触发
+  /// （Apple 文档），窗口就停在屏外、看不见却当着 key（评审抓的）
+  private func riseIn() {
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Style.fadeIn
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      animator().alphaValue = 1
+    }
+    let end = frame
+    let (duration, bounce) = Style.Motion.glide.parameters ?? (0, 0)
+    step(
+      from: end.offsetBy(dx: 0, dy: -end.height), to: end,
+      spring: Spring(duration: duration, bounce: bounce))
+  }
+
+  /// 从 start 逐帧弹到 end（挤压入场、升起）：跟着显示器刷新按弹簧算帧
+  private func step(from start: NSRect, to end: NSRect, spring: Spring) {
+    squeeze = (start, end, CACurrentMediaTime(), spring)
     setFrame(start, display: false)
     guard let link = contentView?.displayLink(target: self, selector: #selector(stepSqueeze))
     else { return endSqueeze() }
@@ -392,7 +429,7 @@ final class OverlayPanel: NSPanel {
 
   @objc private func stepSqueeze(_ link: CADisplayLink) {
     guard let squeeze else { return endSqueeze() }
-    let spring = Spring(duration: 0.42, bounce: 0.22)
+    let spring = squeeze.spring
     let time = CACurrentMediaTime() - squeeze.began
     guard time < spring.settlingDuration(target: 1.0, epsilon: 0.002) else { return endSqueeze() }
     let progress = spring.value(target: 1.0, time: time)
@@ -465,7 +502,7 @@ final class OverlayPanel: NSPanel {
     saveFrameIfMoved()
     showGeneration += 1
     lastDismiss = CACurrentMediaTime()
-    if !Style.reduceMotion { fadeOutStandIn() }
+    if !Style.reduceMotion { fadeOutStandIn(sinks: bottomSpanning) }
     animationBehavior = .none
     orderOut(nil)
     alphaValue = 1
@@ -483,7 +520,8 @@ final class OverlayPanel: NSPanel {
   /// 窗口自己那层画面，不带毛玻璃对背后的压暗，淡出第一帧整块面板变成浅灰——屏上逐帧实测，深色背景上面板亮度
   /// 42 → 87，再用约 130 ms 淡掉，看着就是关闭时泛白闪一下（用户 2026-10-03 报，三块面板都是）。
   /// 替身的毛玻璃是活的，窗口透明度动画不丢压暗（实测亮度单调降到背景）
-  private func fadeOutStandIn() {
+  /// sinks：卡片样式（issue #88）关掉时替身同时往下沉（沉下去约四成高，时长是淡出的两倍）
+  private func fadeOutStandIn(sinks: Bool = false) {
     let images = Self.snapshots(of: host)
     guard !images.isEmpty else { return }
     let standIn = PanelStandIn(
@@ -506,9 +544,13 @@ final class OverlayPanel: NSPanel {
     background.addSubview(content)
     standIn.order(.above, relativeTo: windowNumber)
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Style.fadeOut
+      context.duration = sinks ? Style.fadeOut * 2 : Style.fadeOut
       context.timingFunction = CAMediaTimingFunction(name: .easeIn)
       standIn.animator().alphaValue = 0
+      if sinks {
+        standIn.animator().setFrameOrigin(
+          NSPoint(x: standIn.frame.minX, y: standIn.frame.minY - standIn.frame.height * 0.4))
+      }
     } completionHandler: {
       MainActor.assumeIsolated { standIn.orderOut(nil) }
     }
@@ -820,6 +862,9 @@ final class OverlayPanel: NSPanel {
     if let below {
       return setFrameOrigin(Self.frame(below: below, size: frame.size, in: visible).origin)
     }
+    if bottomSpanning {
+      return setFrame(Self.frame(spanningBottomOf: visible, height: frame.height), display: false)
+    }
     // 这一次指定的（锚点、屏幕上方）在前，记着的位置（frameName）其次，topAnchored 最后：剪贴板面板、启动器
     // 「面板位置」选上次位置时既 topAnchored 又有 frameName，要回到拖到的地方
     if let anchor {
@@ -902,6 +947,16 @@ final class OverlayPanel: NSPanel {
     if bottom < visible.minY { bottom = min(visible.minY, visible.maxY - size.height) }
     return NSRect(
       x: visible.midX - size.width / 2, y: bottom, width: size.width, height: size.height)
+  }
+
+  /// 屏幕底部横跨（剪贴板的卡片样式，issue #88，纯函数配单测）：左右下各留 8 pt、宽是可见区宽减 16（在程序坞上面：
+  /// 可见区本来就不含程序坞）；比可见区还高时夹到可见区里
+  static func frame(spanningBottomOf visible: NSRect, height: CGFloat) -> NSRect {
+    let inset: CGFloat = 8
+    let height = min(height, visible.height - inset * 2)
+    return NSRect(
+      x: visible.minX + inset, y: visible.minY + inset, width: visible.width - inset * 2,
+      height: height)
   }
 
   /// 挂在菜单栏图标下面（主界面，纯函数配单测）：右边对着图标的右边，顶边在图标（菜单栏）下面 6 pt；

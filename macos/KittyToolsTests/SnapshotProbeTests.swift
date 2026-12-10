@@ -8310,6 +8310,85 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 剪贴板的卡片样式（issue #88）。单独一个测试函数，十几秒，图都以 clip-shelf- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardShelf()'
+  /// 出：13 英寸（可见区 1470 宽，面板左右各留 8）一排各类型的卡（文字、代码、JSON、颜色、链接、图片、文件，第一张选中，
+  /// 置顶的那张和后面隔一道竖线）；选中第三张；搜索；只看收藏；多选三张；搜不到（空态）；1280 宽；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardShelf() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    func text(_ body: String, ago: Double, _ source: (String, String)) {
+      var item = ClipItem(
+        kind: .text, sourceName: source.0, sourceBundleID: source.1,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = body
+      store.record(item)
+    }
+    let picture = try Self.windowShot(1600, 1000, lines: ["Lens Bar", "透镜指令条"])
+    let png = try #require(
+      NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]))
+    var image = ClipItem(
+      kind: .image, sourceName: "微信", sourceBundleID: "com.tencent.xinWeChat",
+      copiedAt: Date.now.addingTimeInterval(-240))
+    try png.write(to: store.images.url(for: image.id))
+    image.image = .init(
+      width: picture.width, height: picture.height, byteCount: png.count,
+      sha256: image.id.uuidString)
+    var file = ClipItem(
+      kind: .file, sourceName: "访达", sourceBundleID: "com.apple.finder",
+      copiedAt: Date.now.addingTimeInterval(-900))
+    file.filePaths = ["/System/Applications/Notes.app", "/System/Applications/Calculator.app"]
+    store.record(file)
+    text("北京市海淀区中关村大街 1 号 3 层", ago: 6 * 86_400, ("备忘录", "com.apple.Notes"))
+    text(
+      "https://developer.apple.com/documentation/appkit", ago: 600, ("Safari", "com.apple.Safari"))
+    store.record(image)
+    text(
+      "{\n  \"name\" : \"kitty\",\n  \"nested\" : {\n    \"ok\" : true\n  },\n  \"tags\" : [1, 2]\n}",
+      ago: 180, ("Xcode", "com.apple.dt.Xcode"))
+    text("#3478F6", ago: 120, ("Safari", "com.apple.Safari"))
+    text(
+      "func greet(_ name: String) -> String {\n  \"Hello, \\(name)!\"\n}", ago: 90,
+      ("Xcode", "com.apple.dt.Xcode"))
+    text(
+      "会议纪要第三条：周五前交初稿，周一评审。初稿要包括这次改版的范围、要用户拍板的几项，以及每一批大概多久。",
+      ago: 30, ("备忘录", "com.apple.Notes"))
+    store.toggleTop([store.items.first { $0.text?.hasPrefix("北京") == true }!.id])
+    _ = await ThumbnailView.load(image.id, images: store.images, maxPixel: ThumbnailView.lensPixel)
+    let model = ClipboardPanelModel(store: store)
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.set(false, forKey: Prefs.clipboardLinkPreview)  // 不联网
+    let states: [(String, CGFloat, (ClipboardPanelModel) -> Void)] = [
+      ("", 1470, { _ in }),
+      ("-selected", 1470, { m in m.select(m.visibleItems[2]) }),
+      ("-search", 1470, { m in m.query = "kitty" }),
+      ("-favorites", 1470, { m in m.scope = .favorites }),
+      ("-multi", 1470, { m in m.multiSelection = Set(m.visibleItems.prefix(3).map(\.id)) }),
+      ("-empty", 1470, { m in m.query = "没有这样的字" }),
+      ("-1280", 1280, { _ in }),
+    ]
+    for dark in [false, true] {
+      for (name, width, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        configure(model)
+        try snapshot(
+          ClipShelfView(model: model).defaultAppStorage(prefs),
+          size: NSSize(width: width - 16, height: ClipShelfView.height),
+          dark: dark, to: "\(out)/clip-shelf\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
   /// 启动器算时区和日期（第七轮体检 N3）。单独一个测试函数，几秒，图都以 launcher-time- 开头：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/launcherTime()'
   /// 现在固定成 2026-12-07 23:30（北京时间），东京已经是第二天。英文截图（-testLanguage en）输英文说法；浅深

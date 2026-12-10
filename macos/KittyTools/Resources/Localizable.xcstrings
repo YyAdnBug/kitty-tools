@@ -3810,16 +3810,16 @@
     "clipboard.section.topped" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "置顶"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pinned"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "置顶"
           }
         }
       }
@@ -6468,6 +6468,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "片段,关键词,展开,自动展开,缩写,文本扩展,文字替换"
+          }
+        }
+      }
+    },
+    "search.clipboard.style" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "样式,卡片,横排,底部,列表,面板样式,一屏显示更多"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style,Cards,Horizontal,Bottom,List,Panel Style,Show More"
           }
         }
       }
@@ -19022,6 +19039,26 @@
         }
       }
     },
+    "卡片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cards"
+          }
+        }
+      }
+    },
+    "卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The card style always sits along the bottom of the screen, across its full width. Panel position and panel size only apply to the list."
+          }
+        }
+      }
+    },
     "印地语" : {
       "localizations" : {
         "en" : {
@@ -25383,6 +25420,16 @@
         }
       }
     },
+    "屏幕上方的列表" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A list near the top of the screen"
+          }
+        }
+      }
+    },
     "屏幕也不熄" : {
       "localizations" : {
         "en" : {
@@ -25429,6 +25476,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep Display On"
+          }
+        }
+      }
+    },
+    "屏幕底部一排卡片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A row of cards along the bottom"
           }
         }
       }
@@ -34036,6 +34093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow…"
+          }
+        }
+      }
+    },
+    "授权「辅助功能」后才能直接粘贴" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Accessibility access to paste directly"
           }
         }
       }
@@ -56312,6 +56379,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After panels have been closed for 2 minutes, this frees the memory used by the text recognition model, and the next Capture Text has to load it again. When it’s off, the model stays loaded, and it’s loaded in the background at launch if Screenshot or Translate is on, so the first Capture Text is a little faster."
+          }
+        }
+      }
+    },
+    "面板样式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel style"
           }
         }
       }
