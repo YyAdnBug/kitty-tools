@@ -1364,7 +1364,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .menuBarTidyReset:
       Self.row(
         .menuBarTidy, "出了问题",
-        LocalizedStringResource("search.menuBarTidy.reset", defaultValue: "恢复,改回,修复,系统设置,永远不显示"))
+        LocalizedStringResource(
+          "search.menuBarTidy.reset", defaultValue: "一键还原,还原,恢复,改回,修复,误操作,全部显示,系统设置,永远不显示"))
     case .islandNowPlaying:
       Self.row(
         .island, "在刘海上显示正在播放",

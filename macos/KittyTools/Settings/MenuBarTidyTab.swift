@@ -2,9 +2,10 @@
 // 收不起来时最上面一行橙字说为什么（不在「应用程序」里、另一个收纳工具在跑）；缺辅助功能时「权限」在最上面；
 // 「菜单栏上的图标」——在菜单栏上有图标的 App 一行一个，各选常显 / 收起 / 始终隐藏（27 上系统按 App 收，D5），没在运行的
 //   名单里那几个折在下面；「收起和展开」——新出现的图标归哪段、几秒收回、切 App 时收回、小箭头、麦克风摄像头；
-// 「出了问题」——全部改回常显、打开 系统设置 › 菜单栏（要永久不显示的去那里关，D17）；最后「关于这个插件」。行为在 MenuBarTidy/。
+// 「出了问题」——一键还原（2026-12-10 用户：把插件改过的全部撤回，MenuBarTidy.restoreEverything）、打开 系统设置 › 菜单栏
+// （要永久不显示的去那里关，D17）；最后「关于这个插件」。行为在 MenuBarTidy/。
 // 15–26（第 2 批，两条分隔线）：没有按 App 的名单——第一组换成「怎么收起」一句（按住 ⌘ 拖到竖线左边）和被刘海挡住的图标；
-// 「新出现的图标」「麦克风、摄像头」「全部改回常显」不出（分隔线不藏系统的提示，图标归哪段看位置）。
+// 「新出现的图标」「麦克风、摄像头」不出（分隔线不藏系统的提示，图标归哪段看位置）。
 
 import SwiftUI
 
@@ -43,6 +44,7 @@ struct MenuBarTidyTab: View {
   @State private var spacing = MenuBarSpacing.current()?.rawValue ?? ""
   /// 确认框列的那几个 App（确认后就重开它们，不再重算：中间新出现的不会没经确认就被退出）
   @State private var toRelaunch: [NSRunningApplication]?
+  @State private var confirmsRestore = false
   /// 「新建配置档…」的名字（nil = 没在起）
   @State private var newProfile: String?
   /// 「新建分组…」给哪个 App 起名（nil = 没在起）
@@ -167,18 +169,22 @@ struct MenuBarTidyTab: View {
       Section {
         LabeledContent {
           HStack(spacing: 8) {
-            if !usesDividers {
-              Button("全部改回常显") { tidy.showEverything() }
-                .disabled(!tidy.sections.values.contains { $0 != .shown })
-            }
+            Button("一键还原…") { confirmsRestore = true }
             Button("打开系统设置") { Self.openSystemSettings() }
           }
         } label: {
           Text("出了问题")
-          Text("要某个图标永远不出现，去 系统设置 › 菜单栏 里关掉它")
+          Text("一键还原：把这个插件改过的全部撤回；要某个图标永远不出现，去 系统设置 › 菜单栏 里关掉它")
         }
         .gated(by: .menuBarTidy)
         .settingsAnchor(.menuBarTidyReset)
+        .confirmationDialog(
+          "把菜单栏收纳改过的全部还原？", isPresented: $confirmsRestore, titleVisibility: .visible
+        ) {
+          Button("还原", role: .destructive) { tidy.restoreEverything() }
+        } message: {
+          Text(MenuBarTidy.restoreExplanation)
+        }
       }
       permissions(at: .bottom)
       Section {

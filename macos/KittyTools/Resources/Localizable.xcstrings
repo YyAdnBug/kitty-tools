@@ -8375,13 +8375,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset,Restore,Fix,System Settings,Never Show"
+            "value" : "Restore Everything,Restore,Reset,Undo,Fix,Mistake,Show All,System Settings,Never Show"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "恢复,改回,修复,系统设置,永远不显示"
+            "value" : "一键还原,还原,恢复,改回,修复,误操作,全部显示,系统设置,永远不显示"
           }
         }
       }
@@ -12102,6 +12102,26 @@
         }
       }
     },
+    "一键还原…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Everything…"
+          }
+        }
+      }
+    },
+    "一键还原：把这个插件改过的全部撤回；要某个图标永远不出现，去 系统设置 › 菜单栏 里关掉它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Everything undoes all this plugin’s changes. To never show an icon, turn it off in System Settings › Menu Bar"
+          }
+        }
+      }
+    },
     "一页几列" : {
       "localizations" : {
         "en" : {
@@ -15573,16 +15593,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Collapse all"
-          }
-        }
-      }
-    },
-    "全部改回常显" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show All Again"
           }
         }
       }
@@ -30882,6 +30892,16 @@
         }
       }
     },
+    "所有图标都露出来、改回常显（先换回默认的配置档）；系统开关方式下 Kitty 关掉的 App 打开回来、换回白名单；图标间距改回系统默认；关掉演示模式。分组、配置档里存的名单、记下的菜单项都留着。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All icons show and go back to Shown (switching to the Default profile first); apps Kitty switched off with System Switch are turned back on and How to Hide goes back to Allow List; icon spacing returns to the system default; Presentation Mode turns off. Groups, saved profile lists and remembered menu items are kept."
+          }
+        }
+      }
+    },
     "所有显示器" : {
       "localizations" : {
         "en" : {
@@ -31982,6 +32002,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Drag a script file here to import it"
+          }
+        }
+      }
+    },
+    "把菜单栏收纳改过的全部还原？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore everything Menu Bar Tidy changed?"
           }
         }
       }
@@ -49302,6 +49332,16 @@
         }
       }
     },
+    "菜单栏上的图标全部露出来了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All menu bar icons are showing"
+          }
+        }
+      }
+    },
     "菜单栏图标" : {
       "localizations" : {
         "en" : {
@@ -49733,6 +49773,16 @@
         }
       }
     },
+    "要一直露着，按住 ⌘ 把图标拖回小箭头右边" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To keep them shown, hold ⌘ and drag icons back to the right of the arrow"
+          }
+        }
+      }
+    },
     "要从 Apple 下载「%@」的语言模型" : {
       "localizations" : {
         "en" : {
@@ -49859,16 +49909,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "When what’s shown differs from what’s pasted, print JSON like the above."
-          }
-        }
-      }
-    },
-    "要某个图标永远不出现，去 系统设置 › 菜单栏 里关掉它" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "To never show an icon, turn it off in System Settings › Menu Bar"
           }
         }
       }
@@ -52223,6 +52263,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Less than 1 min left"
+          }
+        }
+      }
+    },
+    "还原" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore"
           }
         }
       }
@@ -54985,6 +55035,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "All allowed"
+          }
+        }
+      }
+    },
+    "都还原了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything is restored"
+          }
+        }
+      }
+    },
+    "都还原了，图标间距要各 App 重新打开才变回去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything is restored. Icon spacing changes back once apps reopen"
           }
         }
       }

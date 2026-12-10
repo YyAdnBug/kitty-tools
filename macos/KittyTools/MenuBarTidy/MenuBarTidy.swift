@@ -668,10 +668,31 @@ import os
     save(next)
   }
 
-  /// 「全部常显」：名单里每个 App 都放回常显（收不回来时的一键修复）
-  func showEverything() {
-    save(sections.mapValues { _ in .shown })
-    move(to: .collapsed)
+  /// 一键还原（用户 2026-12-10「防止用户误操作」）：这个插件对菜单栏和系统改过的全部撤回——系统开关里 Kitty 关掉的按账打开、
+  /// 收起方式换回白名单、图标间距改回系统默认、名单全部改回常显（先换回默认那套配置档）、关掉演示模式，图标当场全部露出来。
+  /// Kitty 自己的分组、配置档里存的名单、记下的菜单项不动。15–26 上图标归哪段看位置，只能全部展开（不自动收回）
+  func restoreEverything() {
+    guard isRunning else { return }
+    presenting = false
+    if !profile.isEmpty { switchProfile(to: "", announce: false) }
+    let left = MenuBarSystemSwitch.restore(defaults)
+    defaults.removeObject(forKey: Prefs.menuBarTidyEngine)
+    let spacingChanged = MenuBarSpacing.current() != .standard
+    if spacingChanged { MenuBarSpacing.set(.standard) }
+    if Self.usesDividers {
+      move(to: .expandedAll)
+      rehide?.cancel()
+    } else {
+      save(sections.mapValues { _ in .shown })
+      move(to: .collapsed)
+    }
+    if let left { return Self.announceStillOff(left, island: island) }
+    let detail: LocalizedStringResource =
+      Self.usesDividers
+      ? "要一直露着，按住 ⌘ 把图标拖回小箭头右边" : "菜单栏上的图标全部露出来了"
+    island?.show(
+      spacingChanged ? "都还原了，图标间距要各 App 重新打开才变回去" : "都还原了", detail: detail,
+      tone: .success, symbol: Self.symbol)
   }
 
   private func save(_ map: [String: MenuBarSections.Section]) {
@@ -1393,7 +1414,7 @@ import os
   }
 
   /// 换到某一套配置档（名字空的是默认）：先把现在的名单存回这一套，再换上那一套的
-  func switchProfile(to name: String) {
+  func switchProfile(to name: String, announce: Bool = true) {
     guard isRunning, !Self.usesDividers, name != profile,
       let index = profiles.firstIndex(where: { $0.name == name })
     else { return }
@@ -1411,6 +1432,7 @@ import os
     isApplyingPrefs = outer
     lastPrefs = prefsSnapshot()
     apply()
+    guard announce else { return }
     island?.show(
       name.isEmpty ? "换回默认的配置档" : "换到配置档「\(name)」", tone: .info, symbol: Self.symbol)
   }
@@ -1461,6 +1483,23 @@ import os
   private func saveProfiles() {
     defaults.set(MenuBarSections.encodeProfiles(profiles), forKey: Prefs.menuBarTidyProfiles)
   }
+
+  /// 小箭头菜单「一键还原…」：先问一句（和设置页同一段说明）
+  private func confirmRestore() {
+    let alert = NSAlert()
+    alert.messageText = String(localized: "把菜单栏收纳改过的全部还原？")
+    alert.informativeText = String(localized: Self.restoreExplanation)
+    alert.addButton(withTitle: String(localized: "还原"))
+    alert.addButton(withTitle: String(localized: "取消"))
+    alert.buttons.first?.hasDestructiveAction = true
+    NSApp.activate()
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    restoreEverything()
+  }
+
+  /// 一键还原会做什么（设置页的确认框、小箭头菜单的弹框同一段）
+  static let restoreExplanation: LocalizedStringResource =
+    "所有图标都露出来、改回常显（先换回默认的配置档）；系统开关方式下 Kitty 关掉的 App 打开回来、换回白名单；图标间距改回系统默认；关掉演示模式。分组、配置档里存的名单、记下的菜单项都留着。"
 
   // MARK: - 小箭头
 
@@ -1593,6 +1632,7 @@ import os
       menu.addItem(holder)
     }
     menu.addItem(.separator())
+    add(String(localized: "一键还原…")) { [weak self] in self?.confirmRestore() }
     add(String(localized: "菜单栏收纳设置…")) { [weak self] in self?.openSettings() }
     let below = button.isFlipped ? button.bounds.maxY + 5 : button.bounds.minY - 5
     menu.popUp(positioning: nil, at: NSPoint(x: 0, y: below), in: button)
