@@ -227,6 +227,10 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case menuBarTidyScroll = "menuBarTidy.scroll"
   case menuBarTidySystemRelease = "menuBarTidy.systemRelease"
   case menuBarTidyRemembersMenus = "menuBarTidy.remembersMenus"
+  case menuBarTidyShowNewApps = "menuBarTidy.showNewApps"
+  case menuBarTidyProfiles = "menuBarTidy.profiles"
+  case menuBarTidyPresent = "menuBarTidy.present"
+  case menuBarTidyPresentAuto = "menuBarTidy.presentAuto"
   case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
@@ -1310,6 +1314,26 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .menuBarTidy, "记下图标菜单里的项",
         LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
         keys: [Prefs.menuBarTidyRemembersMenus])
+    case .menuBarTidyShowNewApps:
+      Self.row(
+        .menuBarTidy, "刚打开的 App 先露 8 秒",
+        LocalizedStringResource("search.menuBarTidy.showNewApps", defaultValue: "新打开,启动时露出,刚打开"),
+        keys: [Prefs.menuBarTidyShowNewApps])
+    case .menuBarTidyProfiles:
+      Self.row(
+        .menuBarTidy, "配置档",
+        LocalizedStringResource("search.menuBarTidy.profiles", defaultValue: "配置档,预设,外接屏,切换名单"),
+        keys: [Prefs.menuBarTidyProfiles, Prefs.menuBarTidyProfile])
+    case .menuBarTidyPresent:
+      Self.row(
+        .menuBarTidy, "演示模式",
+        LocalizedStringResource("search.menuBarTidy.present", defaultValue: "演示,隐私,敏感,录屏,投屏,共享屏幕"),
+        keys: [Prefs.menuBarTidySensitive])
+    case .menuBarTidyPresentAuto:
+      Self.row(
+        .menuBarTidy, "Kitty 截图、录屏和投屏时自动打开",
+        LocalizedStringResource("search.menuBarTidy.presentAuto", defaultValue: "演示,截图,录屏,投屏,镜像"),
+        keys: [Prefs.menuBarTidyPresentAuto])
     case .menuBarTidyClick:
       Self.row(
         .menuBarTidy, "点小箭头",
@@ -1563,7 +1587,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
     case .notesDeckDisplay: NSScreen.screens.count > 1
     case .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
     // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
-    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease:
+    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease,
+      .menuBarTidyProfiles:
       !MenuBarTidy.usesDividers
     case .islandMenuBarIcons: Feature.menuBarTidy.isOn
     default: true

@@ -81,11 +81,13 @@ import os
 
   /// 要不要读（纯函数）：刘海上显示专注模式（插件添加着），或者提醒开着、专注模式时不是照常，或者开着整点报时 /
   /// 日程开始时响一声（专注模式时它们不响，得知道开没开）
+  /// menuBar：菜单栏收纳有「专注模式开着时」的条件或配置档（第 5 批）
   nonisolated static func wanted(
-    island: Bool, islandFocus: Bool, reminders: Bool, reminderStyle: String, chimes: Bool = false
+    island: Bool, islandFocus: Bool, reminders: Bool, reminderStyle: String, chimes: Bool = false,
+    menuBar: Bool = false
   ) -> Bool {
     (island && (islandFocus || chimes))
-      || (reminders && reminderStyle != ReminderFocusStyle.normal.rawValue)
+      || (reminders && reminderStyle != ReminderFocusStyle.normal.rawValue) || menuBar
   }
 
   /// 专注模式开着时不弹电源、电量、耳机、网络的提示（设置 › 刘海岛「专注模式」那一节，默认关；SystemNotices 看它）
@@ -150,7 +152,8 @@ import os
       reminders: Feature.reminders.isOn,
       reminderStyle: defaults.string(forKey: Prefs.remindersDuringFocus) ?? "",
       chimes: defaults.bool(forKey: Prefs.islandHourlyChime)
-        || defaults.bool(forKey: Prefs.islandEventChime))
+        || defaults.bool(forKey: Prefs.islandEventChime),
+      menuBar: Feature.menuBarTidy.isOn && MenuBarTidy.usesFocus(defaults))
     if wanted, !isRunning {
       start()
     } else if !wanted, isRunning {

@@ -432,9 +432,13 @@ extension AppDelegate {
     noteEdge?.suspend(.keepsOpen)
     if hidingPanels { hideUnpinnedPanels() }
     Task {
+      // 菜单栏收纳的演示模式（第 5 批 D11）：要藏的 App 先藏好再冻结屏幕；出完图再放（开始录了的话录着时照样藏着）
+      let tidy = Feature.menuBarTidy.isOn ? menuBarTidy : nil
+      let counted = await tidy?.prepareForCapture() ?? false
       let output = await select()
       isCapturing = false
       await output?()
+      if counted { tidy?.captureEnded() }
     }
   }
 

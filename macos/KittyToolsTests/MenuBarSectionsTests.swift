@@ -227,6 +227,79 @@ struct MenuBarSectionsTests {
     #expect(MenuBarSections.iconKey("com.a.b") == nil)
   }
 
+  /// 条件（D10）：存成的字认得回来、认不出的丢掉；满足任意一条就露；电量只在没充电时算
+  @Test func conditions() {
+    let all: [MenuBarSections.Condition] = [
+      .frontmost, .batteryBelow(20), .charging, .offline, .focus(nil), .focus("work"), .meeting,
+      .externalDisplay,
+    ]
+    for condition in all { #expect(MenuBarSections.Condition(code: condition.code) == condition) }
+    #expect(MenuBarSections.Condition(code: "battery<0") == nil)
+    #expect(MenuBarSections.Condition(code: "nonsense") == nil)
+    let map: [String: [MenuBarSections.Condition]] = [
+      "a.b": [.frontmost], "c.d": [.batteryBelow(20)], "e.f": [.offline, .externalDisplay],
+    ]
+    #expect(MenuBarSections.decodeConditions(MenuBarSections.encodeConditions(map)) == map)
+    #expect(
+      MenuBarSections.decodeConditions(#"{"a.b": ["x", "frontmost", "frontmost"]}"#) == [
+        "a.b": [.frontmost]
+      ])
+    var signals = MenuBarSections.Signals(frontmost: "a.b", battery: 15, charging: false)
+    #expect(MenuBarSections.conditionsMet(map, signals: signals) == ["a.b", "c.d"])
+    signals.charging = true
+    signals.online = false
+    #expect(MenuBarSections.conditionsMet(map, signals: signals) == ["a.b", "e.f"])
+  }
+
+  /// 演示模式（D11）：要藏的 App 什么状态都藏，从面板放出来、条件满足也不放
+  @Test func planHidesSensitive() {
+    let plan = MenuBarSections.plan(
+      running: ["a.b", "c.d", own], sections: ["a.b": .shown, "c.d": .hidden], state: .expandedAll,
+      own: own, revealing: ["c.d"], hiding: ["a.b"])
+    #expect(plan == .init(holds: true, allowed: ["c.d", own].sorted()))
+  }
+
+  /// 配置档：存得回来；默认那套在第一个；自动换到第一套条件满足的，都不满足回默认
+  @Test func profiles() {
+    let profiles: [MenuBarSections.Profile] = [
+      .init(name: "外接屏", sections: ["a.b": .hidden], trigger: .externalDisplay),
+      .init(name: "", sections: ["a.b": .shown], trigger: nil),
+      .init(name: "会议", sections: [:], trigger: .meeting),
+    ]
+    let decoded = MenuBarSections.decodeProfiles(MenuBarSections.encodeProfiles(profiles))
+    #expect(decoded.map(\.name) == ["", "外接屏", "会议"])
+    #expect(decoded[1].sections == ["a.b": .hidden] && decoded[1].trigger == .externalDisplay)
+    #expect(MenuBarSections.autoProfile(decoded, signals: .init()) == "")
+    #expect(MenuBarSections.autoProfile(decoded, signals: .init(meeting: true)) == "会议")
+    #expect(
+      MenuBarSections.autoProfile(decoded, signals: .init(meeting: true, externalDisplay: true))
+        == "外接屏")
+    // 按 App 的条件（在前台）不能当配置档的条件；默认那套不带条件
+    let odd = MenuBarSections.decodeProfiles(
+      #"[{"name": "x", "sections": {}, "trigger": "frontmost"}, {"name": "", "sections": {}, "trigger": "external"}]"#
+    )
+    #expect(odd.allSatisfy { $0.trigger == nil })
+  }
+
+  /// 开会：此刻在进行的、不是全天的、没拒绝的
+  @Test func ongoingMeeting() {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    func entry(
+      _ start: TimeInterval, _ end: TimeInterval, allDay: Bool = false, declined: Bool = false
+    )
+      -> NextEvent.Entry
+    {
+      NextEvent.Entry(
+        id: "x", title: "", start: now.addingTimeInterval(start), end: now.addingTimeInterval(end),
+        isAllDay: allDay, declined: declined)
+    }
+    #expect(NextEvent.isOngoing([entry(-60, 60)], now: now))
+    #expect(!NextEvent.isOngoing([entry(60, 120), entry(-120, -60)], now: now))
+    #expect(
+      !NextEvent.isOngoing(
+        [entry(-60, 60, allDay: true), entry(-60, 60, declined: true)], now: now))
+  }
+
   /// 记菜单只新记两次都一样的项；读空的不动；读完的拿掉菜单里没了的，没读完的一条不丢
   @Test func rememberedMenu() {
     let first = [["代理", "全局"], ["复制: 密码123"], ["退出"]]

@@ -768,7 +768,10 @@ struct ShortcutsSheet: View {
       // 菜单栏收纳（插件，2026-12-09，MenuBarTidy/）：小箭头的点法在 MenuBarTidy.chevronClicked；两个全局键默认不设
       Group(
         title: "菜单栏收纳", symbol: HotKeyAction.menuBarTidy.symbol, color: Style.Family.menuBarTidy,
-        globals: [.menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel],
+        globals: [
+          .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+          .menuBarTidyPresent,
+        ],
         entries: [
           Entry(text: "点菜单栏上的小箭头：露出收起的图标，再点一下收起；过一会儿自己收回"),
           Entry(String(localized: "⌥ 点"), text: "连始终隐藏的一起露出来"),

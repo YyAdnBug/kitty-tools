@@ -289,6 +289,8 @@ extension AppDelegate {
     case .menuBarTidy: menuBarTidy.toggle()
     case .menuBarTidyAll: menuBarTidy.expand(all: true)
     case .menuBarTidyPanel: menuBarTidy.togglePanel()
+    case .menuBarTidyProfile: menuBarTidy.cycleProfile()
+    case .menuBarTidyPresent: menuBarTidy.togglePresenting()
     }
   }
 

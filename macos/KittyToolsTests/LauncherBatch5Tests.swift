@@ -285,7 +285,7 @@ struct LauncherBatch5Tests {
         "noteNew",
         "noteAll", "noteDeck", "noteFromSelection", "reminderNew", "launchpad", "keepAwake",
         "appShortcuts", "transcribe", "menuBarTidy", "menuBarTidyAll",
-        "menuBarTidyPanel", "island",
+        "menuBarTidyPanel", "menuBarTidyProfile", "menuBarTidyPresent", "island",
         "home",
         "settings",
         "shortcuts",

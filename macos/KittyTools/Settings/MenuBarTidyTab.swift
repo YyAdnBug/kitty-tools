@@ -34,6 +34,10 @@ struct MenuBarTidyTab: View {
   @AppStorage(Prefs.menuBarTidyScroll) private var scroll = false
   @AppStorage(Prefs.menuBarTidySystemRelease) private var systemRelease = true
   @AppStorage(Prefs.menuBarTidyRemembersMenus) private var remembersMenus = true
+  @AppStorage(Prefs.menuBarTidyPresentAuto) private var presentAuto = true
+  @AppStorage(Prefs.menuBarTidyShowNewApps) private var showNewApps = true
+  /// 「新建配置档…」的名字（nil = 没在起）
+  @State private var newProfile: String?
   /// 「新建分组…」给哪个 App 起名（nil = 没在起）
   @State private var naming: String?
   @State private var newGroup = ""
@@ -107,6 +111,12 @@ struct MenuBarTidyTab: View {
         Toggle("切换 App 时收回", isOn: $collapseOnSwitch)
           .gated(by: .menuBarTidy)
           .settingsAnchor(.menuBarTidyCollapseOnSwitch)
+        Toggle(isOn: $showNewApps) {
+          Text("刚打开的 App 先露 8 秒")
+          Text("收起的 App 打开时让它的图标露一下，看得见它起来了")
+        }
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyShowNewApps)
         Toggle(isOn: $chevron) {
           Text("在菜单栏上显示小箭头")
           Text("关掉后用快捷键、主界面或菜单展开")
@@ -143,6 +153,8 @@ struct MenuBarTidyTab: View {
       } header: {
         InfoHeader("搜索", info: "启动器里打 App 的名字或它菜单里的项；面板里按 / 搜。中文按拼音、首字母都认。")
       }
+      if !usesDividers { profilesSection }
+      presentSection
       Section {
         LabeledContent {
           HStack(spacing: 8) {
@@ -197,6 +209,176 @@ struct MenuBarTidyTab: View {
   }
 
   // MARK: - 菜单栏上的图标
+
+  /// 配置档（第 5 批，27）：几套「收起哪些」，手动换、快捷键按顺序换、条件满足时自动换过去
+  private var profilesSection: some View {
+    Section {
+      ForEach(tidy.profiles, id: \.name) { entry in
+        LabeledContent {
+          HStack(spacing: 8) {
+            if !entry.name.isEmpty {
+              Picker(selection: triggerBinding(entry.name)) {
+                Text("只手动换").tag("")
+                ForEach(Self.profileTriggers, id: \.code) {
+                  Text(Self.conditionTitle($0)).tag($0.code)
+                }
+              } label: {
+                Text(verbatim: entry.name)
+              }
+              .labelsHidden()
+              .fixedSize()
+            }
+            if entry.name == tidy.profile {
+              Text("在用").foregroundStyle(.secondary)
+            } else {
+              Button("换到这一套") { tidy.switchProfile(to: entry.name) }
+            }
+            if !entry.name.isEmpty {
+              Button {
+                tidy.removeProfile(entry.name)
+              } label: {
+                Image(systemName: "minus.circle").foregroundStyle(Style.danger)
+              }
+              .buttonStyle(.borderless)
+              .help(Text("删掉这一套"))
+              .accessibilityLabel(Text("删掉这一套"))
+            }
+          }
+        } label: {
+          if entry.name.isEmpty {
+            Text("默认")
+          } else {
+            Text(verbatim: entry.name)
+          }
+          Text("收起 \(Self.hiddenCount(entry, active: tidy)) 个 App")
+        }
+      }
+      Button("新建配置档…") { newProfile = "" }
+    } header: {
+      InfoHeader(
+        "配置档",
+        info:
+          "几套不同的「收起哪些」。新建的照现在的名单抄一份；换到哪一套，上面的名单改的就是那一套。快捷键「切换菜单栏配置档」按顺序换；设了条件的，条件满足时自动换过去，不满足了换回默认。"
+      )
+    }
+    .gated(by: .menuBarTidy)
+    .settingsAnchor(.menuBarTidyProfiles)
+    .sheet(
+      isPresented: Binding {
+        newProfile != nil
+      } set: {
+        if !$0 { newProfile = nil }
+      }
+    ) {
+      VStack(alignment: .leading, spacing: 12) {
+        Text("新建配置档").font(.headline)
+        TextField(
+          "配置档的名字",
+          text: Binding {
+            newProfile ?? ""
+          } set: {
+            newProfile = $0
+          }
+        )
+        .textFieldStyle(.roundedBorder)
+        .frame(width: 260)
+        .onSubmit(commitProfile)
+        HStack {
+          Spacer()
+          Button("取消") { newProfile = nil }
+            .keyboardShortcut(.cancelAction)
+          Button("新建", action: commitProfile)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!Self.isNewProfileName(newProfile ?? "", in: tidy.profiles))
+        }
+      }
+      .padding(20)
+    }
+  }
+
+  /// 配置档能用的自动切换条件（菜单里的先后）
+  static let profileTriggers: [MenuBarSections.Condition] = [
+    .externalDisplay, .focus(nil), .meeting, .charging, .offline,
+  ]
+
+  static func isNewProfileName(_ name: String, in profiles: [MenuBarSections.Profile]) -> Bool {
+    MenuBarSections.groupName(name).map { name in !profiles.contains { $0.name == name } } ?? false
+  }
+
+  /// 那一套收起几个 App（在用的那一套看此刻的名单）
+  static func hiddenCount(_ entry: MenuBarSections.Profile, active tidy: MenuBarTidy) -> Int {
+    let sections = entry.name == tidy.profile ? tidy.sections : entry.sections
+    return sections.values.filter { $0 != .shown }.count
+  }
+
+  private func commitProfile() {
+    guard let name = newProfile, Self.isNewProfileName(name, in: tidy.profiles) else { return }
+    tidy.addProfile(name)
+    newProfile = nil
+  }
+
+  private func triggerBinding(_ name: String) -> Binding<String> {
+    Binding {
+      tidy.profiles.first { $0.name == name }?.trigger?.code ?? ""
+    } set: { code in
+      let trigger = MenuBarSections.Condition(code: code)
+      guard trigger == .meeting else { return tidy.setTrigger(trigger, for: name) }
+      withCalendar { tidy.setTrigger(trigger, for: name) }
+    }
+  }
+
+  /// 有「日历」授权才做（没问过当场问，给了才做；以前拒绝过的岛上说去哪开）
+  private func withCalendar(_ action: @escaping () -> Void) {
+    if NextEvent.isAuthorized { return action() }
+    guard NextEvent.canAsk else {
+      tidy.island?.show(
+        "没有日历的授权", detail: "在 系统设置 › 隐私与安全性 › 日历 里打开 Kitty Tools", tone: .warning,
+        symbol: "calendar")
+      return
+    }
+    Task {
+      if await NextEvent.requestAccess() { action() }
+    }
+  }
+
+  /// 演示模式（第 5 批 D11）：手动开关、截图录屏投屏时自动开、要藏哪些
+  private var presentSection: some View {
+    Section {
+      Toggle(
+        isOn: Binding {
+          tidy.isPresenting
+        } set: { _ in
+          tidy.togglePresenting()
+        }
+      ) {
+        Text("演示模式")
+        Text("要藏的 App 收起来，连面板、刘海岛、搜索里都不出，点也不出")
+      }
+      .gated(by: .menuBarTidy)
+      .settingsAnchor(.menuBarTidyPresent)
+      Toggle("Kitty 截图、录屏和投屏时自动打开", isOn: $presentAuto)
+        .gated(by: .menuBarTidy)
+        .settingsAnchor(.menuBarTidyPresentAuto)
+      LabeledContent("要藏的 App") {
+        if tidy.sensitive.isEmpty {
+          Text("还没挑：在上面每个 App 的 ⋯ 里勾「演示时藏起来」").foregroundStyle(.secondary)
+        } else {
+          Text(
+            verbatim: ListFormatter.localizedString(
+              byJoining: tidy.sensitive.sorted().map(Self.installedName))
+          )
+          .foregroundStyle(.secondary)
+        }
+      }
+    } header: {
+      InfoHeader(
+        "演示模式",
+        info: usesDividers
+          ? "这台系统上只能整段收起：演示模式开着时，要藏的 App 在收起的那段里，那一段就不展开；放在常显那段的照样看得见。投屏指有屏幕在镜像。"
+          : "投屏指有屏幕在镜像。截图时先把要藏的 App 藏好再定住屏幕，多等不到半秒。"
+      )
+    }
+  }
 
   /// 展开方式（第 4 批）：悬停、点空白处、滚动，27 上系统图标那一段（D5）
   private var revealSection: some View {
@@ -270,11 +452,11 @@ struct MenuBarTidyTab: View {
     }
     ForEach(tidy.apps) { app in
       LabeledContent {
-        groupMenu(bundle: app.bundleID)
+        appMenu(bundle: app.bundleID)
       } label: {
         appLabel(
           name: Self.displayName(app), count: app.count, outside: false,
-          icon: NSRunningApplication(processIdentifier: app.pid)?.icon)
+          icon: NSRunningApplication(processIdentifier: app.pid)?.icon, bundle: app.bundleID)
       }
     }
     if !covered.isEmpty {
@@ -326,11 +508,11 @@ struct MenuBarTidyTab: View {
   {
     LabeledContent {
       HStack(spacing: 6) {
-        groupMenu(bundle: bundle)
+        appMenu(bundle: bundle)
         sectionPicker(bundle: bundle, name: name)
       }
     } label: {
-      appLabel(name: name, count: count, outside: outside, icon: icon)
+      appLabel(name: name, count: count, outside: outside, icon: icon, bundle: bundle)
     }
   }
 
@@ -348,50 +530,97 @@ struct MenuBarTidyTab: View {
     .frame(minWidth: 140, alignment: .trailing)
   }
 
-  /// 面板里放进哪个分组（自己起的名字；不分组的按段排在「收起」「始终隐藏」里）
-  private func groupMenu(bundle: String) -> some View {
+  /// 每个 App 一行右边的「⋯」：面板里的分组、收着时也露出来的条件（第 5 批 D10）、演示时藏起来（D11）
+  private func appMenu(bundle: String) -> some View {
     let groups = MenuBarSections.decodeGroups(groupsText)
     let current = groups[bundle]
     let names = Set(groups.values).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     return Menu {
-      Button {
-        setGroup(nil, for: bundle)
-      } label: {
-        if current == nil { Label("不分组", systemImage: "checkmark") } else { Text("不分组") }
-      }
-      if !names.isEmpty { Divider() }
-      ForEach(names, id: \.self) { name in
-        Button {
-          setGroup(name, for: bundle)
-        } label: {
-          if current == name {
-            Label {
-              Text(verbatim: name)
-            } icon: {
-              Image(systemName: "checkmark")
+      Menu("放进分组") {
+        Toggle(
+          isOn: Binding {
+            current == nil
+          } set: {
+            if $0 { setGroup(nil, for: bundle) }
+          }
+        ) {
+          Text("不分组")
+        }
+        if !names.isEmpty { Divider() }
+        ForEach(names, id: \.self) { name in
+          Toggle(
+            isOn: Binding {
+              current == name
+            } set: {
+              if $0 { setGroup(name, for: bundle) }
             }
-          } else {
+          ) {
             Text(verbatim: name)
           }
         }
+        Divider()
+        Button("新建分组…") {
+          newGroup = ""
+          naming = bundle
+        }
       }
-      Divider()
-      Button("新建分组…") {
-        newGroup = ""
-        naming = bundle
+      Menu("收着时也露出来") {
+        conditionToggle(.frontmost, bundle: bundle)
+        Picker("电量低于", selection: batteryBinding(bundle)) {
+          Text("不看").tag(0)
+          ForEach(MenuBarSections.batteryChoices, id: \.self) { Text("\($0)%").tag($0) }
+        }
+        ForEach(Self.otherConditions, id: \.code) { conditionToggle($0, bundle: bundle) }
       }
+      Toggle(isOn: sensitiveBinding(bundle)) { Text("演示时藏起来") }
     } label: {
-      if let current {
-        Text(verbatim: current)
-      } else {
-        Image(systemName: "folder")
-      }
+      Image(systemName: "ellipsis.circle")
     }
     .menuStyle(.borderlessButton)
     .menuIndicator(.hidden)
     .fixedSize()
-    .help(Text("面板里放进哪个分组"))
-    .accessibilityLabel(Text("面板里的分组"))
+    .help(Text("分组、什么时候也露出来、演示时藏不藏"))
+    .accessibilityLabel(Text("更多"))
+  }
+
+  /// 电量以外、能按 App 设的条件（菜单里的先后）
+  static let otherConditions: [MenuBarSections.Condition] = [
+    .charging, .offline, .focus(nil), .meeting, .externalDisplay,
+  ]
+
+  private func conditionToggle(_ condition: MenuBarSections.Condition, bundle: String) -> some View
+  {
+    Toggle(
+      isOn: Binding {
+        tidy.conditions[bundle]?.contains(condition) == true
+      } set: { on in
+        // 开会要读日历：在这里勾的那一刻问一次授权，给了才勾上（mac-native §2「日历」）
+        guard on, condition == .meeting else {
+          return tidy.setCondition(condition, on: on, for: bundle)
+        }
+        withCalendar { tidy.setCondition(condition, on: true, for: bundle) }
+      }
+    ) {
+      Text(Self.conditionTitle(condition))
+    }
+  }
+
+  private func batteryBinding(_ bundle: String) -> Binding<Int> {
+    Binding {
+      tidy.conditions[bundle]?.firstNonNil { condition -> Int? in
+        if case .batteryBelow(let percent) = condition { percent } else { nil }
+      } ?? 0
+    } set: {
+      tidy.setCondition(.batteryBelow(max($0, 1)), on: $0 > 0, for: bundle)
+    }
+  }
+
+  private func sensitiveBinding(_ bundle: String) -> Binding<Bool> {
+    Binding {
+      tidy.sensitive.contains(bundle)
+    } set: {
+      tidy.setSensitive($0, for: bundle)
+    }
   }
 
   private func setGroup(_ name: String?, for bundle: String) {
@@ -400,7 +629,9 @@ struct MenuBarTidyTab: View {
     groupsText = MenuBarSections.encodeGroups(groups)
   }
 
-  private func appLabel(name: String, count: Int, outside: Bool, icon: NSImage?) -> some View {
+  private func appLabel(
+    name: String, count: Int, outside: Bool, icon: NSImage?, bundle: String? = nil
+  ) -> some View {
     HStack(spacing: 8) {
       Group {
         if let icon {
@@ -417,8 +648,30 @@ struct MenuBarTidyTab: View {
         } else if count > 1 {
           Text("\(count) 个图标，一起收")
         }
+        if let bundle, let summary = summary(bundle) {
+          Text(verbatim: summary)
+        }
       }
     }
+  }
+
+  /// 一行下面的小字：收着时也露出来的条件、演示时藏、分组
+  private func summary(_ bundle: String) -> String? {
+    var parts: [String] = []
+    if let list = tidy.conditions[bundle], !list.isEmpty {
+      let joined = ListFormatter.localizedString(byJoining: list.map(Self.conditionShort))
+      parts.append(String(localized: "收着时也露出：\(joined)"))
+    }
+    if tidy.sensitive.contains(bundle) {
+      parts.append(
+        String(
+          localized: "menuBarTidy.summary.sensitive", defaultValue: "演示时藏起来",
+          comment: "设置里一个 App 下面的小字：演示模式时藏起它"))
+    }
+    if let group = MenuBarSections.decodeGroups(groupsText)[bundle] {
+      parts.append(String(localized: "分组：\(group)"))
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
   private func binding(for bundle: String) -> Binding<MenuBarSections.Section> {
@@ -430,6 +683,32 @@ struct MenuBarTidyTab: View {
   }
 
   // MARK: - 字
+
+  /// 条件在菜单里的说法
+  static func conditionTitle(_ condition: MenuBarSections.Condition) -> String {
+    switch condition {
+    case .frontmost: String(localized: "它在前台时")
+    case .batteryBelow(let percent): String(localized: "电量低于 \(percent)% 时")
+    case .charging: String(localized: "在充电时")
+    case .offline: String(localized: "断网时")
+    case .focus: String(localized: "专注模式开着时")
+    case .meeting: String(localized: "日历里在开会时")
+    case .externalDisplay: String(localized: "接着外接显示器时")
+    }
+  }
+
+  /// 条件在一行小字里的短说法
+  static func conditionShort(_ condition: MenuBarSections.Condition) -> String {
+    switch condition {
+    case .frontmost: String(localized: "在前台")
+    case .batteryBelow(let percent): String(localized: "电量低于 \(percent)%")
+    case .charging: String(localized: "在充电")
+    case .offline: String(localized: "断网")
+    case .focus: String(localized: "专注模式")
+    case .meeting: String(localized: "开会")
+    case .externalDisplay: String(localized: "接外接屏")
+    }
+  }
 
   /// 段名「收起」：别处的「收起」是动词（Collapse），这里是一段的名字，显式 key 分开
   static let hiddenTitle = LocalizedStringResource(

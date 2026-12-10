@@ -90,6 +90,7 @@ enum Home {
   /// 「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳摆一格「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
   static let unlisted: Set<HotKeyAction> = [
     .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll, .menuBarTidyPanel,
+    .menuBarTidyProfile, .menuBarTidyPresent,
   ]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）

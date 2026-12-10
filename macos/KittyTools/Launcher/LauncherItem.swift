@@ -250,6 +250,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .menuBarTidy: "Show Hidden Menu Bar Icons Menu Bar Tidy 菜单栏 隐藏图标 收纳",
     .menuBarTidyAll: "Show All Menu Bar Icons Menu Bar Tidy 菜单栏 全部图标 收纳",
     .menuBarTidyPanel: "Open Hidden Icons Panel Menu Bar Tidy 菜单栏 面板 收纳",
+    .menuBarTidyProfile: "Switch Menu Bar Profile 菜单栏 配置档 收纳",
+    .menuBarTidyPresent: "Menu Bar Presentation Mode 菜单栏 演示 隐私 收纳",
   ]
 
   /// trimsEllipsis：菜单栏那一项的标题去掉菜单的「…」（中文原文、英文同样去掉再进搜索名）

@@ -270,7 +270,25 @@ import EventKit
     return agenda
   }
 
+  /// 此刻有没有日程在进行（菜单栏收纳的「开会时露出」，2026-12-10 第 5 批）：同 agenda，只在已经有授权时读、从不弹框
+  func inMeeting(now: Date = .now) -> Bool {
+    guard Self.isAuthorized else { return false }
+    let store = store ?? agendaStore ?? EKEventStore()
+    agendaStore = self.store == nil ? store : nil
+    let chosen = calendars(in: store)
+    guard chosen?.isEmpty != true else { return false }
+    let predicate = store.predicateForEvents(
+      withStart: now.addingTimeInterval(-12 * 3600), end: now.addingTimeInterval(60),
+      calendars: chosen)
+    return Self.isOngoing(store.events(matching: predicate).map(Self.entry), now: now)
+  }
+
   // MARK: 纯函数（单测锁住）
+
+  /// 有没有一个此刻在进行的日程：全天的、拒绝 / 取消的不算
+  static func isOngoing(_ entries: [Entry], now: Date) -> Bool {
+    entries.contains { !$0.isAllDay && !$0.declined && $0.start <= now && $0.end > now }
+  }
 
   /// 今天的日程排成月历旁边那几行：全天的在前，其余按开始时刻；已经结束的、拒绝 / 取消的不列；最多 limit 条，
   /// 另记还有几条。标题空的写「日程」、最多 80 个字

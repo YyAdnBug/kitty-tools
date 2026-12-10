@@ -6116,6 +6116,12 @@ struct SnapshotProbeTests {
     prefs.set(true, forKey: Feature.menuBarTidy.prefsKey)
     prefs.set(MenuBarSections.NewApps.ask.rawValue, forKey: Prefs.menuBarTidyNewApps)
     let tidy = MenuBarTidy(defaults: prefs)
+    // 第 5 批：Clash 在前台、断网时也露；微信演示时藏
+    tidy.setCondition(.frontmost, on: true, for: "io.clash.verge")
+    tidy.setCondition(.offline, on: true, for: "io.clash.verge")
+    tidy.setSensitive(true, for: "com.tencent.xinWeChat")
+    tidy.addProfile("外接屏")
+    tidy.setTrigger(.externalDisplay, for: "外接屏")
     tidy.apps = [
       .init(
         bundleID: "io.clash.verge", name: "Clash Verge", pid: -1, count: 1,
@@ -6145,7 +6151,7 @@ struct SnapshotProbeTests {
     for dark in [false, true] {
       try snapshot(
         MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
-        size: NSSize(width: 640, height: 1500), dark: dark,
+        size: NSSize(width: 640, height: 1900), dark: dark,
         to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
     }
     // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）

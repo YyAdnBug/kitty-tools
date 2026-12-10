@@ -223,6 +223,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let tidy = MenuBarTidy()
     tidy.island = island
     tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
+    // 演示模式（第 5 批 D11）：录屏时自动开；条件「开会时」读日历（只在已经有授权时）
+    tidy.isRecordingScreen = { [unowned self] in recorder != nil }
+    tidy.signals.inMeeting = { [unowned self] in nextEvent.inMeeting() }
     // 刘海岛那一张上的一排收起的图标（D8）：插件添加着才给
     island.menuBarIconsProvider = { [unowned self] in
       Feature.menuBarTidy.isOn ? menuBarTidy.islandIcons() : []

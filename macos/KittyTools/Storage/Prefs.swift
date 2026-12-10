@@ -556,6 +556,16 @@ enum Prefs {
   nonisolated static let menuBarTidyScroll = "menuBarTidyScroll"
   nonisolated static let menuBarTidySystemRelease = "menuBarTidySystemRelease"
   nonisolated static let menuBarTidyRemembersMenus = "menuBarTidyRemembersMenus"
+  /// 菜单栏收纳第 5 批：按条件露出（{bundle id: [条件]} 的 JSON，MenuBarSections.decodeConditions）、配置档（MenuBarSections.
+  /// decodeProfiles 的 JSON）和此刻用的那一套（名字，空 = 默认）、演示模式时藏的敏感 App、Kitty 截图 / 录屏 / 投屏时自动开
+  /// 演示模式（默认开）、刚打开的 App 先露 8 秒（默认开）。名单类的（条件、配置档、敏感 App）同三段名单留在本机
+  /// （SettingsSync.localKeys），跟着导出
+  nonisolated static let menuBarTidyConditions = "menuBarTidyConditions"
+  nonisolated static let menuBarTidyProfiles = "menuBarTidyProfiles"
+  nonisolated static let menuBarTidyProfile = "menuBarTidyProfile"
+  nonisolated static let menuBarTidySensitive = "menuBarTidySensitive"
+  nonisolated static let menuBarTidyPresentAuto = "menuBarTidyPresentAuto"
+  nonisolated static let menuBarTidyShowNewApps = "menuBarTidyShowNewApps"
   /// 记下来的图标菜单（MenuBarSections.decodeMenus 的 JSON）：这台 Mac 自己的，不注册默认值（不导出、不同步）
   nonisolated static let menuBarTidyMenus = "menuBarTidyMenus"
   /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
@@ -843,6 +853,12 @@ enum Prefs {
       menuBarTidyScroll: false,
       menuBarTidySystemRelease: true,
       menuBarTidyRemembersMenus: true,
+      menuBarTidyConditions: "",
+      menuBarTidyProfiles: "",
+      menuBarTidyProfile: "",
+      menuBarTidySensitive: [String](),
+      menuBarTidyPresentAuto: true,
+      menuBarTidyShowNewApps: true,
       trackpadGestureBindings: TrackpadGestureBindings.defaultText,
       clipboardSnippetExpand: true,
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,

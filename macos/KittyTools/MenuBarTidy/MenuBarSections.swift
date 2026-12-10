@@ -99,10 +99,11 @@ nonisolated enum MenuBarSections {
   // MARK: - 放行哪些
 
   /// 这一刻的放行名单。running：在跑的 App 的 bundle id；own：Kitty 自己（小箭头和 Kitty 的图标一直在）；
-  /// revealing：从面板里点开、临时放出来的那几个（收着时也放行，菜单关了再收回去）
+  /// revealing：从面板里点开、临时放出来的、条件满足的、刚打开先露一下的那几个（收着时也放行）；
+  /// hiding：演示模式时的敏感 App（第 5 批 D11）——什么状态都藏，revealing 也放不出来
   static func plan(
     running: some Sequence<String>, sections: [String: Section], state: State, own: String,
-    revealing: Set<String> = []
+    revealing: Set<String> = [], hiding: Set<String> = []
   ) -> Plan {
     let hides: Set<Section> =
       switch state {
@@ -113,7 +114,9 @@ nonisolated enum MenuBarSections {
     var allowed = Set<String>()
     var hidesSomething = false
     for bundle in running where bundle != own {
-      if hides.contains(section(of: bundle, in: sections)), !revealing.contains(bundle) {
+      if hiding.contains(bundle)
+        || (hides.contains(section(of: bundle, in: sections)) && !revealing.contains(bundle))
+      {
         hidesSomething = true
       } else {
         allowed.insert(bundle)
@@ -286,6 +289,187 @@ nonisolated enum MenuBarSections {
 
   /// 展开后过多久自己收回（设置的档；0 = 不自动收回）
   static let rehideChoices = [5, 10, 30, 0]
+
+  // MARK: - 第 5 批：按条件露出（D10）
+
+  /// 一个 App 什么时候收着也露出来（满足任意一条就露）
+  enum Condition: Hashable, Sendable {
+    /// 它在前台时
+    case frontmost
+    /// 电量低于这个百分比、没在充电时
+    case batteryBelow(Int)
+    /// 在充电时
+    case charging
+    /// 断网时
+    case offline
+    /// 专注模式开着时（nil = 哪个都算，否则是那个模式的编号）
+    case focus(String?)
+    /// 日历里此刻有日程在进行时（开会）
+    case meeting
+    /// 接着外接显示器时
+    case externalDisplay
+
+    /// 存成的字（偏好里一个 App 一组）
+    var code: String {
+      switch self {
+      case .frontmost: "frontmost"
+      case .batteryBelow(let percent): "battery<\(percent)"
+      case .charging: "charging"
+      case .offline: "offline"
+      case .focus(nil): "focus"
+      case .focus(let id?): "focus:" + id
+      case .meeting: "meeting"
+      case .externalDisplay: "external"
+      }
+    }
+
+    init?(code: String) {
+      switch code {
+      case "frontmost": self = .frontmost
+      case "charging": self = .charging
+      case "offline": self = .offline
+      case "focus": self = .focus(nil)
+      case "meeting": self = .meeting
+      case "external": self = .externalDisplay
+      default:
+        if code.hasPrefix("battery<"), let percent = Int(code.dropFirst(8)),
+          (1...99).contains(percent)
+        {
+          self = .batteryBelow(percent)
+        } else if code.hasPrefix("focus:"), code.count > 6, code.count < 200 {
+          self = .focus(String(code.dropFirst(6)))
+        } else {
+          return nil
+        }
+      }
+    }
+  }
+
+  /// 电量那一条能选的档
+  static let batteryChoices = [10, 20, 30, 50]
+
+  /// 此刻的情况（MenuBarSignals 读的；条件里没用到的那几样不读，留着默认值）
+  struct Signals: Equatable, Sendable {
+    var frontmost: String?
+    /// 内建电池的电量（没有电池 nil）
+    var battery: Int?
+    var charging = false
+    var online = true
+    /// 开着的专注模式的编号（没开 nil）
+    var focus: String?
+    var meeting = false
+    var externalDisplay = false
+  }
+
+  static func isMet(_ condition: Condition, bundle: String, signals: Signals) -> Bool {
+    switch condition {
+    case .frontmost: signals.frontmost == bundle
+    case .batteryBelow(let percent):
+      !signals.charging && (signals.battery.map { $0 < percent } ?? false)
+    case .charging: signals.charging
+    case .offline: !signals.online
+    case .focus(nil): signals.focus != nil
+    case .focus(let id?): signals.focus == id
+    case .meeting: signals.meeting
+    case .externalDisplay: signals.externalDisplay
+    }
+  }
+
+  /// 条件满足、此刻该露出来的 App
+  static func conditionsMet(_ conditions: [String: [Condition]], signals: Signals) -> Set<String> {
+    Set(
+      conditions.compactMap { bundle, list in
+        list.contains { isMet($0, bundle: bundle, signals: signals) } ? bundle : nil
+      })
+  }
+
+  /// 条件的存法：{bundle id: ["frontmost", "battery<20", …]} 的 JSON；认不出的那一条丢掉
+  static func decodeConditions(_ text: String) -> [String: [Condition]] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [String: [String]]
+    else { return [:] }
+    var map: [String: [Condition]] = [:]
+    for (bundle, codes) in raw where isBundleID(bundle) {
+      var list: [Condition] = []
+      for condition in codes.compactMap(Condition.init(code:)) where !list.contains(condition) {
+        list.append(condition)
+      }
+      if !list.isEmpty { map[bundle] = list }
+    }
+    return map
+  }
+
+  static func encodeConditions(_ map: [String: [Condition]]) -> String {
+    let raw = map.filter { isBundleID($0.key) && !$0.value.isEmpty }.mapValues { $0.map(\.code) }
+    guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]) else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  // MARK: - 第 5 批：配置档
+
+  /// 一套「收起哪些」：名字（空的是默认那一套）、三段名单、什么时候自动换过去（nil = 只手动换）
+  struct Profile: Equatable, Sendable {
+    var name: String
+    var sections: [String: Section]
+    var trigger: Condition?
+  }
+
+  /// 配置档能用的自动切换条件（按 App 的那几条里和某个 App 无关的）
+  static func isProfileTrigger(_ condition: Condition) -> Bool {
+    switch condition {
+    case .externalDisplay, .focus, .charging, .offline, .meeting: true
+    case .frontmost, .batteryBelow: false
+    }
+  }
+
+  /// 存法：[{name, sections, trigger}] 的 JSON；名字收拾过、不重复，默认那一套（空名字）总在第一个
+  static func decodeProfiles(_ text: String) -> [Profile] {
+    guard let data = text.data(using: .utf8),
+      let raw = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+    else { return [] }
+    var profiles: [Profile] = []
+    for entry in raw.prefix(20) {
+      let name = (entry["name"] as? String).flatMap(groupName) ?? ""
+      guard !profiles.contains(where: { $0.name == name }),
+        let sections = entry["sections"] as? [String: String]
+      else { continue }
+      let trigger = (entry["trigger"] as? String).flatMap(Condition.init(code:))
+      profiles.append(
+        Profile(
+          name: name,
+          sections: sections.reduce(into: [:]) { map, pair in
+            if isBundleID(pair.key), let section = Section(rawValue: pair.value) {
+              map[pair.key] = section
+            }
+          },
+          trigger: name.isEmpty ? nil : trigger.flatMap { isProfileTrigger($0) ? $0 : nil }))
+    }
+    return profiles.sorted { $0.name.isEmpty && !$1.name.isEmpty }
+  }
+
+  static func encodeProfiles(_ profiles: [Profile]) -> String {
+    let raw: [[String: Any]] = profiles.map { profile in
+      var entry: [String: Any] = [
+        "name": profile.name, "sections": profile.sections.mapValues(\.rawValue),
+      ]
+      if let trigger = profile.trigger { entry["trigger"] = trigger.code }
+      return entry
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]) else {
+      return ""
+    }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  /// 此刻该自动换到哪一套：第一个条件满足的有名字的那套；都不满足回默认（空名字）
+  static func autoProfile(_ profiles: [Profile], signals: Signals) -> String {
+    profiles.first { profile in
+      !profile.name.isEmpty
+        && profile.trigger.map { isMet($0, bundle: "", signals: signals) } == true
+    }?.name ?? ""
+  }
 
   // MARK: - 第 4 批：记下来的图标菜单（D9）
 

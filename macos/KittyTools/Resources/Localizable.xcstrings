@@ -3281,6 +3281,16 @@
         }
       }
     },
+    "Kitty 截图、录屏和投屏时自动打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on automatically when Kitty takes screenshots, records or mirrors the screen"
+          }
+        }
+      }
+    },
     "Linux 和开发者常用" : {
       "localizations" : {
         "en" : {
@@ -5334,6 +5344,24 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "收起"
+          }
+        }
+      }
+    },
+    "menuBarTidy.summary.sensitive" : {
+      "comment" : "设置里一个 App 下面的小字：演示模式时藏起它",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "演示时藏起来"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden while presenting"
           }
         }
       }
@@ -8211,6 +8239,57 @@
         }
       }
     },
+    "search.menuBarTidy.present" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presentation,Privacy,Sensitive,Recording,Screen Sharing,Mirroring"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "演示,隐私,敏感,录屏,投屏,共享屏幕"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.presentAuto" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presentation,Screenshot,Recording,Mirroring"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "演示,截图,录屏,投屏,镜像"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.profiles" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profiles,Presets,External Display,Switch Lists"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "配置档,预设,外接屏,切换名单"
+          }
+        }
+      }
+    },
     "search.menuBarTidy.rehide" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -8275,6 +8354,23 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "滚动,滚轮,下拉,手势"
+          }
+        }
+      }
+    },
+    "search.menuBarTidy.showNewApps" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Apps,Show on Launch,Just Opened"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "新打开,启动时露出,刚打开"
           }
         }
       }
@@ -12571,6 +12667,16 @@
         }
       }
     },
+    "不看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore"
+          }
+        }
+      }
+    },
     "不睡眠" : {
       "localizations" : {
         "en" : {
@@ -12787,6 +12893,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "While a Focus is on and music is playing, the right side of the notch shows the Focus icon"
+          }
+        }
+      }
+    },
+    "专注模式开着时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a Focus is on"
           }
         }
       }
@@ -16477,6 +16593,16 @@
         }
       }
     },
+    "几套不同的「收起哪些」。新建的照现在的名单抄一份；换到哪一套，上面的名单改的就是那一套。快捷键「切换菜单栏配置档」按顺序换；设了条件的，条件满足时自动换过去，不满足了换回默认。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate sets of which icons to hide. A new profile copies the current list, and editing the list above changes whichever profile is in use. The “Switch Menu Bar Profile” shortcut cycles through them; a profile with a condition switches in automatically when it’s met and back to Default when it isn’t."
+          }
+        }
+      }
+    },
     "几点开始、过了多久；定了自动结束的是还剩多久" : {
       "localizations" : {
         "en" : {
@@ -16527,12 +16653,32 @@
         }
       }
     },
+    "分组、什么时候也露出来、演示时藏不藏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group, when to also show it, and whether to hide it while presenting"
+          }
+        }
+      }
+    },
     "分组的名字" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Group name"
+          }
+        }
+      }
+    },
+    "分组：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group: %@"
           }
         }
       }
@@ -16633,6 +16779,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toggle Full Screen"
+          }
+        }
+      }
+    },
+    "切换菜单栏配置档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Menu Bar Profile"
           }
         }
       }
@@ -17043,6 +17199,16 @@
         }
       }
     },
+    "刚打开的 App 先露 8 秒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show newly opened apps for 8 seconds"
+          }
+        }
+      }
+    },
     "创建" : {
       "localizations" : {
         "en" : {
@@ -17189,6 +17355,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove Translation"
+          }
+        }
+      }
+    },
+    "删掉这一套" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete This Profile"
           }
         }
       }
@@ -19689,6 +19865,16 @@
         }
       }
     },
+    "只手动换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual Only"
+          }
+        }
+      }
+    },
     "只打开睡前由 Kitty Tools 关掉的；本来就关着的不会被打开" : {
       "localizations" : {
         "en" : {
@@ -21523,6 +21709,16 @@
         }
       }
     },
+    "图标归哪段看它在哪条线左边，换名单换不动" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here an icon’s section depends on which line it’s left of, so lists can’t be swapped"
+          }
+        }
+      }
+    },
     "图标找不到：%@" : {
       "localizations" : {
         "en" : {
@@ -21725,12 +21921,42 @@
         }
       }
     },
+    "在 系统设置 › 隐私与安全性 › 日历 里打开 Kitty Tools" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Kitty Tools in System Settings › Privacy & Security › Calendars"
+          }
+        }
+      }
+    },
     "在 设置 › 截图 › 截图历史 里打开「保留截图历史」，截图、长截图和录屏录音就会留在这里" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn on “Keep Screenshot History” in Settings › Screenshot › Screenshot History to keep screenshots, scrolling captures, and recordings here"
+          }
+        }
+      }
+    },
+    "在 设置 › 菜单栏收纳 每个 App 的 ⋯ 里勾「演示时藏起来」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings › Menu Bar Tidy, check “Hide While Presenting” in an app’s ⋯ menu"
+          }
+        }
+      }
+    },
+    "在 设置 › 菜单栏收纳 里新建" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create one in Settings › Menu Bar Tidy"
           }
         }
       }
@@ -21917,6 +22143,26 @@
         }
       }
     },
+    "在充电" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "charging"
+          }
+        }
+      }
+    },
+    "在充电时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While charging"
+          }
+        }
+      }
+    },
     "在几台电脑之间同步" : {
       "localizations" : {
         "en" : {
@@ -21983,6 +22229,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On another desktop"
+          }
+        }
+      }
+    },
+    "在前台" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "frontmost"
           }
         }
       }
@@ -22345,6 +22601,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "在现在的键盘布局下 %1$@ 用来打「%2$@」，所以默认没占用；要用就在右边设一个"
+          }
+        }
+      }
+    },
+    "在用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Use"
           }
         }
       }
@@ -23775,6 +24041,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It may have been deleted or moved"
+          }
+        }
+      }
+    },
+    "它在前台时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When it’s frontmost"
           }
         }
       }
@@ -30038,6 +30314,16 @@
         }
       }
     },
+    "截图、录屏或投屏结束后自己关" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It turns off when the screenshot, recording or mirroring ends"
+          }
+        }
+      }
+    },
     "截图、录屏时藏起来" : {
       "localizations" : {
         "en" : {
@@ -31652,6 +31938,16 @@
         }
       }
     },
+    "投屏指有屏幕在镜像。截图时先把要藏的 App 藏好再定住屏幕，多等不到半秒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mirroring means any display is mirrored. Before a screenshot freezes the screen, the apps to hide are hidden first, adding under half a second."
+          }
+        }
+      }
+    },
     "折叠着时没有翻译，点右上角的重新翻译" : {
       "localizations" : {
         "en" : {
@@ -32820,12 +33116,42 @@
         }
       }
     },
+    "换到这一套" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use This"
+          }
+        }
+      }
+    },
+    "换到配置档「%@」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switched to profile “%@”"
+          }
+        }
+      }
+    },
     "换回导入、恢复默认或改行列数之前的样子，只能用一次" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Goes back to before the last import, restore or grid change. Works once."
+          }
+        }
+      }
+    },
+    "换回默认的配置档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switched back to the Default profile"
           }
         }
       }
@@ -33190,6 +33516,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Added after the built-in prompt for translations, word lookups and explanations"
+          }
+        }
+      }
+    },
+    "接外接屏" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "external display"
+          }
+        }
+      }
+    },
+    "接着外接显示器时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With an external display connected"
           }
         }
       }
@@ -34162,6 +34508,26 @@
         }
       }
     },
+    "收着时也露出来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also Show While Hidden"
+          }
+        }
+      }
+    },
+    "收着时也露出：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also shows: %@"
+          }
+        }
+      }
+    },
     "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来" : {
       "localizations" : {
         "en" : {
@@ -34382,6 +34748,28 @@
         }
       }
     },
+    "收起 %lld 个 App" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hides %lld app"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Hides %lld apps"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "收起%@" : {
       "localizations" : {
         "en" : {
@@ -34422,12 +34810,32 @@
         }
       }
     },
+    "收起的 App 打开时让它的图标露一下，看得见它起来了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a hidden app opens, its icon shows briefly so you can see it started"
+          }
+        }
+      }
+    },
     "收起的图标先露出来，让系统的提示看得见" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hidden icons are shown so the system indicator is visible"
+          }
+        }
+      }
+    },
+    "收起的图标里有要藏的 App，先不展开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden icons include apps to keep out of sight, so they stay hidden"
           }
         }
       }
@@ -34994,6 +35402,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It steps aside for music and countdowns; open it to go to Focus settings."
+          }
+        }
+      }
+    },
+    "放进分组" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group"
           }
         }
       }
@@ -35628,12 +36046,32 @@
         }
       }
     },
+    "断网" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        }
+      }
+    },
     "断网、网络恢复" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Network lost or restored"
+          }
+        }
+      }
+    },
+    "断网时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When offline"
           }
         }
       }
@@ -35856,6 +36294,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New Script"
+          }
+        }
+      }
+    },
+    "新建配置档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Profile"
+          }
+        }
+      }
+    },
+    "新建配置档…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Profile…"
           }
         }
       }
@@ -36102,6 +36560,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Calendars"
+          }
+        }
+      }
+    },
+    "日历里在开会时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During a calendar event"
           }
         }
       }
@@ -41293,6 +41761,16 @@
         }
       }
     },
+    "没有日历的授权" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Calendar access"
+          }
+        }
+      }
+    },
     "没有更多内容" : {
       "localizations" : {
         "en" : {
@@ -43103,6 +43581,66 @@
         }
       }
     },
+    "演示时藏起来" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide While Presenting"
+          }
+        }
+      }
+    },
+    "演示模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presentation Mode"
+          }
+        }
+      }
+    },
+    "演示模式关了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presentation Mode off"
+          }
+        }
+      }
+    },
+    "演示模式开着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presentation Mode on"
+          }
+        }
+      }
+    },
+    "演示模式开着，先不打开它" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presentation Mode is on, so it won’t open"
+          }
+        }
+      }
+    },
+    "演示模式自动开着" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presentation Mode is on automatically"
+          }
+        }
+      }
+    },
     "潜艇" : {
       "localizations" : {
         "en" : {
@@ -44614,6 +45152,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Low Battery"
+          }
+        }
+      }
+    },
+    "电量低于" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Battery Below"
+          }
+        }
+      }
+    },
+    "电量低于 %lld%%" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "battery below %lld%%"
+          }
+        }
+      }
+    },
+    "电量低于 %lld%% 时" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When battery is below %lld%%"
           }
         }
       }
@@ -48572,6 +49140,16 @@
         }
       }
     },
+    "菜单栏演示模式" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menu Bar Presentation Mode"
+          }
+        }
+      }
+    },
     "菜单里没有「%@」了" : {
       "localizations" : {
         "en" : {
@@ -49151,6 +49729,36 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "要藏的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps to Hide"
+          }
+        }
+      }
+    },
+    "要藏的 App 收起来，连面板、刘海岛、搜索里都不出，点也不出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps to hide stay hidden, even from the panel, the Notch and search, and won’t open"
+          }
+        }
+      }
+    },
+    "要藏的 App 连面板里都不出" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apps to hide won’t show, even in the panel"
           }
         }
       }
@@ -51579,6 +52187,26 @@
         }
       }
     },
+    "还没挑要藏的 App" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No apps chosen to hide yet"
+          }
+        }
+      }
+    },
+    "还没挑：在上面每个 App 的 ⋯ 里勾「演示时藏起来」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None yet: check “Hide While Presenting” in an app’s ⋯ menu above"
+          }
+        }
+      }
+    },
     "还没有——在另一台电脑的 设置 › 通用 › 同步 里连同一个服务器上的同一个文件夹" : {
       "localizations" : {
         "en" : {
@@ -51605,6 +52233,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No notes yet"
+          }
+        }
+      }
+    },
+    "还没有别的配置档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No other profiles yet"
           }
         }
       }
@@ -52585,6 +53223,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apps not installed on this Mac are hidden and come back once installed."
+          }
+        }
+      }
+    },
+    "这台系统上只能整段收起：演示模式开着时，要藏的 App 在收起的那段里，那一段就不展开；放在常显那段的照样看得见。投屏指有屏幕在镜像。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On this macOS version icons hide by section: while presenting, a section containing an app to hide won’t expand, and apps in the always-shown section stay visible. Mirroring means any display is mirrored."
+          }
+        }
+      }
+    },
+    "这台系统上没有配置档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profiles aren’t available on this macOS version"
           }
         }
       }
@@ -54049,6 +54707,26 @@
         }
       }
     },
+    "配置档" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profiles"
+          }
+        }
+      }
+    },
+    "配置档的名字" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile name"
+          }
+        }
+      }
+    },
     "醒来时只打开睡前自己关掉的蓝牙；接着外接显示器时不关" : {
       "localizations" : {
         "en" : {
@@ -55036,26 +55714,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "After panels have been closed for 2 minutes, this frees the memory used by the text recognition model, and the next Capture Text has to load it again. When it’s off, the model stays loaded, and it’s loaded in the background at launch if Screenshot or Translate is on, so the first Capture Text is a little faster."
-          }
-        }
-      }
-    },
-    "面板里放进哪个分组" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Which group it goes in on the panel"
-          }
-        }
-      }
-    },
-    "面板里的分组" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panel group"
           }
         }
       }
