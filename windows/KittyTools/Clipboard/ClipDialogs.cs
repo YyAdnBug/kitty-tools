@@ -59,12 +59,16 @@ internal sealed partial class ClipDialogHost : Grid
     public bool IsOpen => Visibility == Visibility.Visible;
 
     /// <summary>
-    /// 卡片样式（PLAN-v39，mac DialogOverlay cardWidth / above）：卡同列表面板宽（720）、居中，贴着顶栏上沿（面板往上长出来的那块）；
+    /// 卡片样式（PLAN-v39，mac DialogOverlay cardWidth / above）：卡同列表面板里的宽（708）、居中，贴着顶栏上沿（面板往上长出来的那块）；
     /// 这一层不压暗（压暗的是下面那排卡，面板另画一层），顶栏照常能点。false 换回列表样式（铺满、压暗整个列表区）。
     /// </summary>
+    private bool _cards;
+
     public void SetCards(bool cards)
     {
-        _card.Width = cards ? PanelMetrics.DefaultPanelWidth : double.NaN;
+        _cards = cards;
+        // 卡宽同列表面板里的卡（720 − 左右各 6 = 708，mac-whisker clipboard.md「对话框宽同列表面板（708）」）
+        _card.Width = cards ? PanelMetrics.DefaultPanelWidth - 12 : double.NaN;
         _card.HorizontalAlignment = cards ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         Background = cards ? null : new SolidColorBrush(Color.FromArgb(46, 0, 0, 0));
     }
@@ -331,7 +335,8 @@ internal sealed partial class ClipDialogHost : Grid
         }
 
         Visibility = Visibility.Visible;
-        Motion.Entrance(_card, MotionCurve.Settle, rise: -8);
+        // 列表从搜索栏下沿往下落 8；卡片样式贴着顶栏往上长，从下面升 8（mac DialogOverlay offset(y: above == nil ? -8 : 8)）
+        Motion.Entrance(_card, MotionCurve.Settle, rise: _cards ? 8 : -8);
     }
 
     /// <summary>新建收藏夹：名字去空白、不重名、最多 24 字（满了右边显示「24/24」，不悄悄截断）。</summary>
@@ -710,7 +715,8 @@ internal sealed partial class ClipDialogHost : Grid
 
         RefreshSave();
         Visibility = Visibility.Visible;
-        Motion.Entrance(_card, MotionCurve.Settle, rise: -8);
+        // 列表从搜索栏下沿往下落 8；卡片样式贴着顶栏往上长，从下面升 8（mac DialogOverlay offset(y: above == nil ? -8 : 8)）
+        Motion.Entrance(_card, MotionCurve.Settle, rise: _cards ? 8 : -8);
     }
 
     private void RefreshSave()

@@ -54,12 +54,13 @@ internal sealed partial class ClipCardView : Grid
         };
         Children.Add(_ring);
 
-        // 纸：浅色近白、深色近黑，平时透 0.92 让面板的材质透上来；高对比度不透（mac 降低透明度时纸不透）
+        // 纸：浅色近白、深色近黑，平时透 0.92 让面板的材质透上来；关了透明效果、高对比度时不透（mac 降低透明度时纸不透）
         var paper = Theme.Value(0xFFFFFF, 0x1E1E1E);
+        var opaque = Theme.IsHighContrast || !Effects.AdvancedEffectsEnabled;
         var card = new Grid
         {
             CornerRadius = corner,
-            Background = new SolidColorBrush(Theme.IsHighContrast ? paper : Color.FromArgb(235, paper.R, paper.G, paper.B)),
+            Background = new SolidColorBrush(opaque ? paper : Color.FromArgb(235, paper.R, paper.G, paper.B)),
             BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
             BorderThickness = new Thickness(1),
         };
@@ -129,10 +130,18 @@ internal sealed partial class ClipCardView : Grid
         }
         else
         {
-            var (family, glyph) = ClipRowView.KindOf(entry, form);
-            icon.Child = KindTile.Create(family, glyph, 40);
+            // 没有来源程序（自己新建的片段）：一个 22 号的种类符号（mac text.alignleft / photo / doc），不是色块
+            icon.Child = new FontIcon
+            {
+                Glyph = entry.Kind switch { ClipKind.Image => Glyphs.Image, ClipKind.Files => Glyphs.File, _ => Glyphs.Text },
+                FontSize = 22,
+                Foreground = Theme.PrimaryText(),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
         }
 
+        AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         SetColumn(icon, 2);
         band.Children.Add(icon);
         _tint.Child = band;
@@ -169,7 +178,7 @@ internal sealed partial class ClipCardView : Grid
         if (entry.Kind == ClipKind.Text && form is not (ContentForm.Color or ContentForm.Link))
         {
             // 底下 28 渐隐：盖一条从透明到纸色的渐变（WinUI 3 没有不透明度蒙版；同便签墙的做法）
-            var fadeTo = Theme.IsHighContrast ? paper : Color.FromArgb(235, paper.R, paper.G, paper.B);
+            var fadeTo = opaque ? paper : Color.FromArgb(235, paper.R, paper.G, paper.B);
             body.Children.Add(new Border
             {
                 Height = 28,
@@ -220,6 +229,9 @@ internal sealed partial class ClipCardView : Grid
         AutomationProperties.SetName(this, $"{ClipRowView.TitleText(entry)}，{(hasNote ? entry.Note : Detail(entry))}");
         SetChecked(context.Multi ? false : null);
     }
+
+    /// <summary>系统「透明效果」开没开（设置 › 个性化 › 颜色，= mac 的降低透明度反过来）。</summary>
+    private static readonly Windows.UI.ViewManagement.UISettings Effects = new();
 
     internal ClipEntry Entry { get; }
 
@@ -357,9 +369,7 @@ internal sealed partial class ClipCardView : Grid
 
         if (form is ContentForm.Code or ContentForm.Json)
         {
-            var code = ClipLensView.Code(text, form == ContentForm.Json, context.Query, height: 0, maxLines: 12, fontSize: 11);
-            code.Margin = new Thickness(12);
-            return code;
+            return Code(text, form == ContentForm.Json);
         }
 
         var shown = text.Length > 400 ? text[..400] : text;
@@ -390,6 +400,40 @@ internal sealed partial class ClipCardView : Grid
         return block;
     }
 
+    /// <summary>
+    /// 代码 / JSON（mac ClipCard）：JSON 先美化（同透镜的默认），取前 600 字，等宽 11、行距 2、着色，排满整段再裁（不补「…」、不带行号），底下渐隐。
+    /// </summary>
+    private static FrameworkElement Code(string text, bool json)
+    {
+        var source = json ? ClipPreviewRules.PrettyJson(text) ?? text : text;
+        source = source.Length > 600 ? source[..600] : source;
+        var block = new TextBlock
+        {
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 11,
+            LineHeight = 15,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(12),
+        };
+        foreach (var (start, length, kind) in ClipPreviewRules.Highlight(source, json))
+        {
+            var run = new Run { Text = source.Substring(start, length), Foreground = new SolidColorBrush(ClipLensView.SyntaxColor(kind)) };
+            if (kind == SyntaxKind.Keyword)
+            {
+                run.FontWeight = FontWeights.SemiBold;
+            }
+            else if (kind == SyntaxKind.Comment)
+            {
+                run.FontStyle = Windows.UI.Text.FontStyle.Italic;
+            }
+
+            block.Inlines.Add(run);
+        }
+
+        return block;
+    }
+
     /// <summary>图片：8 一格的棋盘格上、四周留 8、按比例放下（解码到卡宽的像素，进列表图片行那个缓存）。</summary>
     private static FrameworkElement Picture(ClipEntry entry, double scale)
     {
@@ -407,18 +451,18 @@ internal sealed partial class ClipCardView : Grid
         return grid;
     }
 
-    /// <summary>文件：前 3 个的系统图标（40，错开叠着）+ 名字（最多 3 行）。</summary>
+    /// <summary>文件（mac ClipCard）：前 3 个 72 的系统图标（错开叠 18）+ 名字（12 号，最多 3 行）。</summary>
     private static FrameworkElement FileList(IReadOnlyList<string> paths, double scale)
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
-        var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = -10 };
+        var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = -18 };
         foreach (var path in paths.Take(3))
         {
             var cell = new Border
             {
-                Width = 40,
-                Height = 40,
-                Child = new FontIcon { Glyph = Directory.Exists(path) ? Glyphs.Folder : Glyphs.File, FontSize = 28, Foreground = Theme.SecondaryText() },
+                Width = 72,
+                Height = 72,
+                Child = new FontIcon { Glyph = Directory.Exists(path) ? Glyphs.Folder : Glyphs.File, FontSize = 48, Foreground = Theme.SecondaryText() },
             };
             void Show(ImageSource image)
             {
@@ -426,7 +470,7 @@ internal sealed partial class ClipCardView : Grid
                 cell.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
             }
 
-            if (ClipIcons.AppIcon(path, scale, 40, Show) is { } cached)
+            if (ClipIcons.AppIcon(path, scale, 72, Show) is { } cached)
             {
                 Show(cached);
             }
@@ -478,14 +522,29 @@ internal sealed partial class ClipCardView : Grid
             MaxLines = 2,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        details.Children.Add(new TextBlock
+        // 网站那一行：取到的网站图标 14（没有就是 11 号地球）+「站名 · 主机」12 次要色
+        var site = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        if (cached?.IconBytes is { Length: > 0 } iconBytes)
         {
-            Text = cached?.Preview.Site is { Length: > 0 } site ? $"{site} · {host}" : host,
+            var favicon = new Microsoft.UI.Xaml.Controls.Image { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center };
+            _ = DecodeAsync(favicon, iconBytes);
+            site.Children.Add(favicon);
+        }
+        else
+        {
+            site.Children.Add(new FontIcon { Glyph = Glyphs.Globe, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        }
+
+        site.Children.Add(new TextBlock
+        {
+            Text = cached?.Preview.Site is { Length: > 0 } siteName && siteName != host ? $"{siteName} · {host}" : host,
             FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center,
         });
+        details.Children.Add(site);
         details.Children.Add(new TextBlock
         {
             Text = uri.ToString(),

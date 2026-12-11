@@ -111,6 +111,10 @@ public static partial class L10nTable
         ("卡片", "Cards"),
         ("屏幕上方的列表", "A list near the top of the screen"),
         ("屏幕底部一排卡片", "A row of cards along the bottom"),
+        // 「面板样式」那一行的搜索词（mac search.clipboard.style：Style,Cards,Horizontal,Bottom,List,Panel Style,Show More）
+        ("横排", "Horizontal"),
+        ("底部", "Bottom"),
+        ("一屏显示更多", "Show More"),
         ("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。", "The card style always sits along the bottom of the screen, across its full width. Panel position and panel size only apply to the list."),
         // 用 Win+V 打开剪贴板、快捷键设成 Ctrl+空格时的提醒（issue #66，Windows 独有）
         ("中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样",

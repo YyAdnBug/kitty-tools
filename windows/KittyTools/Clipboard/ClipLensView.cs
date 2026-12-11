@@ -150,7 +150,7 @@ internal static class ClipLensView
     }
 
     /// <summary>着色的颜色（照 mac：数字紫、关键字粉、字符串红、JSON 的键蓝、注释灰斜体），深浅色各一套系统色。</summary>
-    private static Color SyntaxColor(SyntaxKind kind) => kind switch
+    internal static Color SyntaxColor(SyntaxKind kind) => kind switch
     {
         SyntaxKind.Number => Theme.Value(0xAF52DE, 0xBF5AF2),
         SyntaxKind.Keyword => Theme.Value(0xFF2D55, 0xFF375F),

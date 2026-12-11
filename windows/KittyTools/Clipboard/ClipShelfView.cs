@@ -225,7 +225,12 @@ internal sealed partial class ClipShelfView : Grid
             args.Handled = true;
             ItemRightTapped?.Invoke(index, card, args.GetPosition(card));
         };
-        card.DragStarting += (_, args) => ItemDragStarting?.Invoke(index, args);
+        ClipListView.DimWhilePressed(card);
+        card.DragStarting += (_, args) =>
+        {
+            card.Opacity = 1;
+            ItemDragStarting?.Invoke(index, args);
+        };
         card.DropCompleted += (_, args) => ItemDropCompleted?.Invoke(args.DropResult);
         return card;
     }

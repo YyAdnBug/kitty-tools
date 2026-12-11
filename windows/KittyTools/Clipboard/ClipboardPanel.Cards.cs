@@ -165,6 +165,26 @@ public sealed partial class ClipboardPanel
     {
         switch (e.Key)
         {
+            case VirtualKey.Left or VirtualKey.Right when IsDown(VirtualKey.Menu):
+            {
+                // 搜索词里挪光标（←→ 归卡了）：Alt+←→ 按词跳（mac 卡片样式里是 ⌥←→），带 Shift 连选中一起
+                e.Handled = true;
+                var text = SearchBox.Text;
+                var caret = SearchBox.SelectionStart + (e.Key == VirtualKey.Right ? SearchBox.SelectionLength : 0);
+                var target = SearchWordBoundary(text, caret, e.Key == VirtualKey.Right);
+                if (shift)
+                {
+                    var anchor = e.Key == VirtualKey.Right ? SearchBox.SelectionStart : SearchBox.SelectionStart + SearchBox.SelectionLength;
+                    SearchBox.Select(Math.Min(anchor, target), Math.Abs(target - anchor));
+                }
+                else
+                {
+                    SearchBox.Select(target, 0);
+                }
+
+                return true;
+            }
+
             case VirtualKey.Left when control:
                 e.Handled = true;
                 CycleTab(-1);
@@ -193,6 +213,7 @@ public sealed partial class ClipboardPanel
                 e.Handled = true;
                 // 一下跳几千张：不带动画，多选取消
                 var index = e.Key == VirtualKey.End ? _visible.Count - 1 : 0;
+                _browsing = true;
                 _checked.Clear();
                 SetViewChecked(null);
                 Select(index, MotionCurve.Instant);
@@ -205,6 +226,38 @@ public sealed partial class ClipboardPanel
             default:
                 return false;
         }
+    }
+
+    /// <summary>从 caret 往前 / 往后跳到下一个词的边上（空白隔开的词；中文没有空白时一下跳到头）。</summary>
+    internal static int SearchWordBoundary(string text, int caret, bool forward)
+    {
+        var at = Math.Clamp(caret, 0, text.Length);
+        if (forward)
+        {
+            while (at < text.Length && char.IsWhiteSpace(text[at]))
+            {
+                at++;
+            }
+
+            while (at < text.Length && !char.IsWhiteSpace(text[at]))
+            {
+                at++;
+            }
+        }
+        else
+        {
+            while (at > 0 && char.IsWhiteSpace(text[at - 1]))
+            {
+                at--;
+            }
+
+            while (at > 0 && !char.IsWhiteSpace(text[at - 1]))
+            {
+                at--;
+            }
+        }
+
+        return at;
     }
 
     /// <summary>多选勾选变了：两种样子里建好的那几行 / 几张跟着换。</summary>
@@ -311,7 +364,7 @@ public sealed partial class ClipboardPanel
             _scope = ClipScope.Favorites;
             _groupFilterId = id;
             RefreshGroups();
-            Refresh();
+            Refresh(restart: true);
         }
         else
         {

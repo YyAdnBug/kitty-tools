@@ -342,7 +342,12 @@ internal sealed partial class ClipListView : Grid
                     args.Handled = true;
                     ItemRightTapped?.Invoke(item, row, args.GetPosition(row));
                 };
-                row.DragStarting += (_, args) => ItemDragStarting?.Invoke(item, args);
+                DimWhilePressed(row);
+                row.DragStarting += (_, args) =>
+                {
+                    row.Opacity = 1;
+                    ItemDragStarting?.Invoke(item, args);
+                };
                 row.DropCompleted += (_, args) => ItemDropCompleted?.Invoke(args.DropResult);
                 return row;
             }
@@ -397,6 +402,25 @@ internal sealed partial class ClipListView : Grid
 
         _stickyHost.Visibility = Visibility.Visible;
         _stickyHost.Margin = new Thickness(Inset, Inset + y - offset, Inset, 0);
+    }
+
+    /// <summary>
+    /// 按着的那一行 / 那张卡变暗 0.75（mac ClipPress，同按钮按住时的观感，PLAN-v39 对齐）；松手、移出去、拖出去之后复原。
+    /// </summary>
+    internal static void DimWhilePressed(UIElement element)
+    {
+        element.PointerPressed += (_, args) =>
+        {
+            if (args.GetCurrentPoint(element).Properties.IsLeftButtonPressed)
+            {
+                element.Opacity = 0.75;
+            }
+        };
+        void Restore(object sender, PointerRoutedEventArgs args) => element.Opacity = 1;
+        element.PointerReleased += Restore;
+        element.PointerExited += Restore;
+        element.PointerCanceled += Restore;
+        element.PointerCaptureLost += Restore;
     }
 
     /// <summary>分组标题：那一天（今天 / 昨天 / 10 月 26 日），置顶的那一组是「置顶」（PLAN-v39，mac clipboard.section.topped）。</summary>

@@ -107,6 +107,15 @@ internal sealed unsafe class OverlayWindow : Window
         _host.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnHostPointerMoved), true);
         _host.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndDrag()), true);
         _host.PointerCaptureLost += (_, _) => EndDrag();
+        // 面板样式在别处换了（同步、导入、设置页）：开着的剪贴板面板收起，下一次呼出是另一种样子（mac applyClipboardStyle，PLAN-v39）
+        SettingsService.Changed += () =>
+        {
+            if (_visible && _kind == OverlayKind.Clipboard && _clipboard is { } clipboard &&
+                clipboard.IsCards != (SettingsService.Current.ClipboardStyle == "cards"))
+            {
+                HideOverlay(restoreForeground: false);
+            }
+        };
     }
 
     public bool IsVisible => _visible;

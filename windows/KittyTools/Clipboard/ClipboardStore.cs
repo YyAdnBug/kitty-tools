@@ -1001,11 +1001,15 @@ internal sealed class ClipboardStore
                     _database.SetGroup(entry.Id, old.GroupId);
                 }
 
-                // 撤销改回去时连置顶一起回来（PLAN-v39，同 mac）
+                // 撤销改回去时连置顶一起回来（PLAN-v39，同 mac）；改回的是「不是收藏」就不能留着置顶（库里 SetFavorite(false) 已经清了）
                 if (old.Favorite && old.ToppedAt is { } topped)
                 {
                     entry.ToppedAt = topped;
                     _database.SetTop(entry.Id, topped);
+                }
+                else if (!old.Favorite)
+                {
+                    entry.ToppedAt = null;
                 }
 
                 restored.Add(entry);
