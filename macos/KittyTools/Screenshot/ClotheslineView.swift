@@ -6,7 +6,7 @@
 // 飞过来那张的角标交给绳子上的这张弹（model.badges）。
 // 卡片就是常驻缩略图那一张（圆角 10、white 0.25 发丝线描边 + black 0.28 / r16 / y6 阴影，Style.shotCard），
 // 图是截图历史里那条的缩略图（ShotThumbnail：和历史窗口共用一份缓存，读盘在主线程外、每张卡只读一次）。
-// 悬停压一层蒙层、右上角出 ✕（点它取下，拍板 D2）；单击拷贝、双击进标注窗口（录制的是打开）、拖出去是一个文件、
+// 悬停压一层蒙层、右上角出 ✕（点它取下，拍板 D2）和它左边的图钉（点它固定 / 取消固定，2026-12-11）；单击拷贝、双击进标注窗口（录制的是打开）、拖出去是一个文件、
 // 拖到废纸篓取下、右键是一整套菜单——鼠标全在 CardMouse 那块 AppKit 视图里收（本 App 不激活、面板平时不当 key——只有指针停在卡片上时临时接键盘，HoverKeyPanel，
 // SwiftUI 的 onHover 和手势在这种窗口里都不稳，同常驻缩略图的做法）。
 // 排法、静止时的样子由 ClotheslineLayout 算（面板内坐标，原点左上）。
@@ -98,13 +98,14 @@ nonisolated private struct RopeShape: Shape {
   }
 }
 
-/// 挂在绳子上的一张：缩略图 + 顶上那枚夹子 + 悬停时的蒙层和 ✕
+/// 挂在绳子上的一张：缩略图 + 顶上那枚夹子 + 悬停时的蒙层、图钉和 ✕
 private struct ClotheslineCard: View {
   let model: ClotheslineModel
   let item: ShotHistory.Item
   /// 卡片多宽（夹子横着挪多少按它算）
   let width: CGFloat
   private var isHovered: Bool { model.hovered == item.id }
+  private var isKept: Bool { model.isKept(item.id) }
   private var lifted: Bool { isHovered && !Style.reduceMotion }
 
   var body: some View {
@@ -130,9 +131,16 @@ private struct ClotheslineCard: View {
       .overlay(alignment: .bottomLeading) {
         if item.kind != .shot, !isHovered { KindBadge(kind: item.kind) }
       }
-      // 悬停：右上角弹出 ✕（拍板 D3：不再压暗，看得清是哪张）
+      // 悬停：右上角弹出图钉和 ✕（拍板 D3：不再压暗，看得清是哪张）
       .overlay(alignment: .topTrailing) {
-        if isHovered { closeButton.transition(.scale(scale: 0.6).combined(with: .opacity)) }
+        if isHovered {
+          HStack(spacing: ClotheslineLayout.buttonGap) {
+            roundButton(isKept ? "pin.fill" : "pin")
+            roundButton("xmark")
+          }
+          .padding(ClotheslineLayout.closeInset)
+          .transition(.scale(scale: 0.6).combined(with: .opacity))
+        }
       }
       .shotCard(shape)
       // 悬停：以顶边为轴放大一点、阴影加深，像被拿起来一点（减弱动态效果时不放大）
@@ -142,7 +150,7 @@ private struct ClotheslineCard: View {
         anchor: UnitPoint(x: 0.5 + ClotheslineLayout.clip(for: item.id), y: 0)
       )
       .overlay(alignment: .top) {
-        ClothesPin(id: item.id, kept: model.isKept(item.id), width: width)
+        ClothesPin(id: item.id, kept: isKept, width: width)
       }
       .overlay(alignment: .topTrailing) { CardBadge(model: model, id: item.id) }
       .animation(
@@ -153,14 +161,14 @@ private struct ClotheslineCard: View {
       .accessibilityLabel(item.kind.title + Island.comma + ShotHistoryModel.caption(item))
       .accessibilityActions {
         ForEach(
-          ClotheslineModel.menu(for: item, kept: model.isKept(item.id)).flatMap { $0 }, id: \.self
+          ClotheslineModel.menu(for: item, kept: isKept).flatMap { $0 }, id: \.self
         ) { command in
           Button(command.title) { model.onCommand(command, item) }
         }
       }
   }
 
-  /// 鼠标：悬停、单击 / 双击、点 ✕、拖出去（见 CardMouse）
+  /// 鼠标：悬停、单击 / 双击、点图钉 / ✕、拖出去（见 CardMouse）
   private func mouse(_ image: NSImage?) -> some View {
     CardMouse(
       image: image, file: { [model] in model.dragFile(for: item) },
@@ -175,6 +183,7 @@ private struct ClotheslineCard: View {
       onClick: { model.onCommand(.copy, item) },
       // 录制的双击是用默认 App 打开（同截图历史窗口；原来一律进标注遮罩）
       onDoubleClick: { model.onCommand(item.filePath == nil ? .edit : .open, item) },
+      onKeep: { [isKept] in model.onCommand(isKept ? .unkeep : .keep, item) },
       onClose: { model.onCommand(.unpeg, item) },
       onTrash: { model.onCommand(.unpeg, item) },
       // 拖进文件夹（访达在同一块盘上放下来是移动）：存在那儿了，卡片取下（还在历史里，第 3 批）
@@ -183,7 +192,7 @@ private struct ClotheslineCard: View {
     // 右键不归它：落到宿主上弹这个菜单（危险项交给系统画，mac-whisker §3「危险色」）
     .contextMenu {
       ForEach(
-        Array(ClotheslineModel.menu(for: item, kept: model.isKept(item.id)).enumerated()),
+        Array(ClotheslineModel.menu(for: item, kept: isKept).enumerated()),
         id: \.offset
       ) { index, group in
         if index > 0 { Divider() }
@@ -196,13 +205,13 @@ private struct ClotheslineCard: View {
     }
   }
 
-  private var closeButton: some View {
-    Image(systemName: "xmark")
+  /// 右上角的小圆钮（只是画：点击在 CardMouse 里按位置认；旁白走 accessibilityActions 里同名的动作）
+  private func roundButton(_ symbol: String) -> some View {
+    Image(systemName: symbol)
       .font(.system(size: 10, weight: .bold))
       .frame(width: ClotheslineLayout.closeSide, height: ClotheslineLayout.closeSide)
       // 小圆钮不换玻璃：26 起玻璃在这么小的圆上画出来是一块带圆角的方块（Style.hudSkin 那条注释）
       .hudSkin(Circle(), glass: false)
-      .padding(ClotheslineLayout.closeInset)
       .accessibilityHidden(true)
   }
 
@@ -444,7 +453,7 @@ private enum PegArt {
 }
 
 /// 一张卡片上的鼠标（第 2 批，拍板 C3）：本 App 从不激活、面板平时不当 key（HoverKeyPanel 只在停着时临时接键盘），SwiftUI 的 onHover 和点击手势在这种窗口里
-/// 都不稳（常驻缩略图同样自建追踪区，mac-overlay-panel §8），所以悬停、单击 / 双击、点 ✕、拖出去都在这里收。
+/// 都不稳（常驻缩略图同样自建追踪区，mac-overlay-panel §8），所以悬停、单击 / 双击、点图钉 / ✕、拖出去都在这里收。
 /// 单击当场拷贝、不等双击间隔（2026-12-11：等的话岛上的提示晚半秒）；双击的第一下也拷了，第二下再改标注 / 打开。
 /// 拖出去用 AppKit 的拖拽会话，**拖到废纸篓（operation 是 .delete）、拖进文件夹（.move）就取下**——SwiftUI 的 onDrag
 /// 没有结束回调，收不到这件事。拖出目录里那份才许 .move（ClotheslineLayout.dragOperations，第 3 批）：访达在同一块盘上
@@ -461,6 +470,7 @@ private struct CardMouse: NSViewRepresentable {
   let onHover: (Bool) -> Void
   let onClick: () -> Void
   let onDoubleClick: () -> Void
+  let onKeep: () -> Void
   let onClose: () -> Void
   let onTrash: () -> Void
   let onMoved: () -> Void
@@ -473,6 +483,7 @@ private struct CardMouse: NSViewRepresentable {
     view.onHover = onHover
     view.onClick = onClick
     view.onDoubleClick = onDoubleClick
+    view.onKeep = onKeep
     view.onClose = onClose
     view.onTrash = onTrash
     view.onMoved = onMoved
@@ -486,6 +497,7 @@ private struct CardMouse: NSViewRepresentable {
     var onHover: (Bool) -> Void = { _ in }
     var onClick: () -> Void = {}
     var onDoubleClick: () -> Void = {}
+    var onKeep: () -> Void = {}
     var onClose: () -> Void = {}
     var onTrash: () -> Void = {}
     var onMoved: () -> Void = {}
@@ -495,12 +507,14 @@ private struct CardMouse: NSViewRepresentable {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    /// 整张卡片都接鼠标；✕ 那一小块也归它（SwiftUI 画的按钮在这块真视图下面，点不到）
-    private var closeRect: CGRect {
+    /// 整张卡片都接鼠标；✕ 和图钉那两小块也归它（SwiftUI 画的按钮在这块真视图下面，点不到）。
+    /// 第几个从右数：0 是 ✕，1 是它左边的图钉
+    private func buttonRect(_ index: CGFloat) -> CGRect {
       let side = ClotheslineLayout.closeSide
       let inset = ClotheslineLayout.closeInset
       return CGRect(
-        x: bounds.maxX - inset - side, y: bounds.maxY - inset - side, width: side, height: side)
+        x: bounds.maxX - inset - side - index * (side + ClotheslineLayout.buttonGap),
+        y: bounds.maxY - inset - side, width: side, height: side)
     }
 
     override func updateTrackingAreas() {
@@ -549,7 +563,8 @@ private struct CardMouse: NSViewRepresentable {
     override func mouseUp(with event: NSEvent) {
       guard let pressedAt, bounds.contains(pressedAt) else { return }
       self.pressedAt = nil
-      if closeRect.contains(pressedAt) { return onClose() }
+      if buttonRect(0).contains(pressedAt) { return onClose() }
+      if buttonRect(1).contains(pressedAt) { return onKeep() }
       guard event.clickCount < 2 else { return onDoubleClick() }
       // 单击当场拷贝（2026-12-11 用户：原来先等一个双击间隔、第二下没来才拷，岛上的「已复制」晚约半秒）。
       // 双击照旧改标注 / 打开，它的第一下已经拷过了——剪贴板里多了这张图，不碍事

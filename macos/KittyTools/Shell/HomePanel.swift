@@ -696,7 +696,7 @@ struct HomeView: View {
 
   /// 「「Google Chrome」开着安全输入，⌥ 快捷键暂时不响应」：橙字（同快捷键页注册失败的那行），悬停说为什么、按开着它的 App
   /// 怎么关、哪些不受影响（SecureInputBlock.explanation）。只是告诉人为什么没反应，不给按钮——能做的是让那个 App 把安全输入关掉，
-  /// 或者把快捷键换成带 ⌘ / ⌃ 的、连按两下
+  /// 或者把快捷键换成带 ⌘ / ⌃ 的、连按两下（浏览器、1Password 8、Bitwarden 留着的，「帮我关掉」在菜单那一行下面和按 ⌥ 时岛上那条里）
   private func secureInputNote(_ block: HotKeyCenter.SecureInputBlock) -> some View {
     // App 名原样显示（Text(String) 不按 Markdown 解析）
     Text(block.summary)

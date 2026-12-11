@@ -1086,6 +1086,8 @@ extension UserDefaults {
     var likely = false
     /// 这时临时挂着的「加 ⌃」的组合（显示用，按快捷键页的先后；没开「输密码时加按 ⌃」时空）
     var fallbacks: [String] = []
+    /// 开着它的进程（「帮我关掉」用，SecureInputRelease）
+    var pid: pid_t? = nil
 
     /// 此刻的安全输入状态（不管挡没挡着快捷键；片段展开的设置页也用）；没开 nil
     static func current() -> SecureInputBlock? {
@@ -1094,7 +1096,8 @@ extension UserDefaults {
       let found = reportedHolder(session: session, consoleUsers: readConsoleUsers())
       let app = found.flatMap { NSRunningApplication(processIdentifier: $0.pid) }
       return SecureInputBlock(
-        holder: app?.localizedName, bundleID: app?.bundleIdentifier, likely: found?.likely == true)
+        holder: app?.localizedName, bundleID: app?.bundleIdentifier, likely: found?.likely == true,
+        pid: app?.processIdentifier)
     }
 
     /// 是哪个 App 开着（纯函数，单测）：会话字典和 IORegistry 根上 `IOConsoleUsers` 里当前控制台用户那一条各记一份

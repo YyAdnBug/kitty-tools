@@ -75,9 +75,11 @@ nonisolated enum ClotheslineLayout {
   static let maxCards = 8
   /// 卡片四周给阴影留的余量（面板比卡片高这么多）
   static let shadowMargin: CGFloat = 18
-  /// 悬停时右上角那个 ✕（和常驻缩略图的圆钮同样大）和它离卡片边的距离
+  /// 悬停时右上角那个 ✕（和常驻缩略图的圆钮同样大）和它离卡片边的距离；✕ 左边隔 buttonGap 是「固定」那个圆钮
+  /// （2026-12-11 用户要的，同样大）
   static let closeSide: CGFloat = 22
   static let closeInset: CGFloat = 6
+  static let buttonGap: CGFloat = 4
   /// 取下的卡片往下坠多少、淡出多久
   static let leaveDrop: CGFloat = 60
   static let leaveDuration: Double = 0.22
