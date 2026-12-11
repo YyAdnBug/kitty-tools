@@ -49,8 +49,8 @@ public sealed class SettingsIndexTests
             Assert.IsTrue(SettingsIndex.Items.Any(item => item.Page == page), page);
         }
 
-        // 新的六个子页（PLAN-v28 X2）都有行
-        foreach (var (page, sub) in new[] { ("general", "sync"), ("general", "backup"), ("screenshot", "history"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck"), ("finderMenu", "skip") })
+        // 新的六个子页（PLAN-v28 X2）都有行。资源管理器右键「压缩时跳过」同 mac 只登记页上那一行（finderMenu.compressSkip，PLAN-v44 复查）
+        foreach (var (page, sub) in new[] { ("general", "sync"), ("general", "backup"), ("screenshot", "history"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck") })
         {
             Assert.IsTrue(SettingsIndex.In(page, sub).Any(), $"{page}.{sub}");
         }

@@ -1,6 +1,6 @@
 // 设置 › App 快捷键（插件，PLAN-v32；照 mac Settings/AppShortcutsTab.swift，88231297）：页头色块是键盘的橙。
 // 「App 快捷键」一组——按住一个键叫出来（开关）、按哪个键（Ctrl / Alt / Shift / Win，默认 Ctrl；mac 是 ⌘ ⌥ ⌃ ⇧）、按住多久
-// （0.6 / 1 / 2 秒），组的 ⓘ 说怎么用、只列菜单里的；后两行在开关关着时变灰。Windows 不用另外授权，没有 mac 的「权限」组。
+// （下拉：0.6 / 1 / 2 秒），组的 ⓘ 说怎么用、只列菜单里的；后两行在开关关着时变灰。Windows 不用另外授权，没有 mac 的「权限」组。
 // 最底下一行「移除插件」（同保持唤醒）。行为在 AppShortcuts/。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -18,7 +18,7 @@ internal sealed partial class SettingsWindow
         var demo = AddDemo(SettingsDemo.AppShortcuts());
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.Section(T("App 快捷键"), null,
-            T("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。不想长按的话在快捷键页给「显示 App 快捷键」设一个组合；启动器里打字也搜得到当前程序的菜单项，没有快捷键的也算。")));
+            T("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。")));
 
         Border? keyCard = null;
         Border? delayCard = null;
@@ -55,8 +55,8 @@ internal sealed partial class SettingsWindow
             }));
 
         var delays = HoldKeys.DelayChoices.ToArray();
-        // 导入的文件写了别的数时显示成 1 秒（同读的地方）
-        delayCard = Anchor("appShortcuts.delay", AddSegmented(T("按住多久"), string.Empty, delays.Select(delay => DelayTitle(delay)).ToArray(),
+        // 导入的文件写了别的数时显示成 1 秒（同读的地方）；下拉（mac Picker，不是分段）
+        delayCard = Anchor("appShortcuts.delay", AddCombo(T("按住多久"), string.Empty, delays.Select(delay => DelayTitle(delay)).ToArray(),
             Array.IndexOf(delays, HoldKeys.Delay(settings.AppShortcutsDelay)), index =>
             {
                 settings.AppShortcutsDelay = delays[index];
