@@ -33,6 +33,12 @@ public sealed class SyncRoundResult
     /// <summary>别的电脑（device.json 里的名字，读不到名字就是编号）。</summary>
     public List<string> Devices { get; set; } = new();
 
+    /// <summary>
+    /// 别的电脑和它最后一次有改动的时刻（同 Devices 的先后；Seen 是那台子文件夹里最后一次有文件变的时候，UTC 毫秒，读不到是 0）：
+    /// 设置 › 通用 › 同步「其他电脑」写「名字（x 前有改动）」（mac NoteSyncDisk.Peer.seen）。
+    /// </summary>
+    public List<SyncPeer> Peers { get; set; } = new();
+
     /// <summary>这一轮认出库被退回去了、换了编号。</summary>
     public bool Rotated { get; set; }
 
@@ -54,6 +60,9 @@ public sealed class SyncRoundResult
         return this;
     }
 }
+
+/// <summary>别的一台电脑：名字、最后一次有改动的时刻（UTC 毫秒，0 = 不知道）。</summary>
+public sealed record SyncPeer(string Name, long Seen);
 
 public sealed class SyncRunner(
     ISyncDevice device, IReadOnlyList<ISyncSource> sources, string deviceName, Action<string>? log = null,
@@ -204,11 +213,12 @@ public sealed class SyncRunner(
         }
 
         result.FolderOk = true;
-        result.Devices = snapshot.Peers
+        result.Peers = snapshot.Peers
             .Where(peer => peer.Key != device.Id)
-            .Select(peer => peer.Value.Name ?? peer.Key)
-            .OrderBy(name => name, StringComparer.CurrentCulture)
+            .Select(peer => new SyncPeer(peer.Value.Name ?? peer.Key, peer.Value.Seen))
+            .OrderBy(peer => peer.Name, StringComparer.CurrentCulture)
             .ToList();
+        result.Devices = result.Peers.Select(peer => peer.Name).ToList();
 
         var writes = new Dictionary<string, string>(StringComparer.Ordinal);
         string? trouble = null;
@@ -690,6 +700,9 @@ public sealed class SyncRunner(
 
             public int Epoch { get; init; }
 
+            /// <summary>这台子文件夹里最后一次有文件变的时刻（UTC 毫秒；0 = 读不到）。</summary>
+            public long Seen { get; init; }
+
             public Dictionary<string, string?> Files { get; } = new(StringComparer.Ordinal);
         }
 
@@ -733,7 +746,7 @@ public sealed class SyncRunner(
                     noteDevice.Epoch = parsed?.Epoch;
                 }
 
-                var peer = new Peer { DeviceText = text, Name = parsed?.Name, Epoch = parsed?.Epoch ?? 0 };
+                var peer = new Peer { DeviceText = text, Name = parsed?.Name, Epoch = parsed?.Epoch ?? 0, Seen = disk.LastChange(id) };
                 foreach (var kind in kinds)
                 {
                     peer.Files[kind] = disk.ReadText(SyncDisk.KindPath(id, kind));

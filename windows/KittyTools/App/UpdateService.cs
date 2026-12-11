@@ -57,6 +57,16 @@ internal static class UpdateService
         Notify();
     }
 
+    /// <summary>取消跳过（关于页「已跳过新版本 x」后面那个，mac Updater.unskip）：托盘、主界面又挂「更新到 x」，开着后台下载就下起来。</summary>
+    public static void UnskipAvailable()
+    {
+        SettingsService.Current.UpdateSkippedVersion = null;
+        SettingsService.Save();
+        Log.Info("update.unskip");
+        Notify();
+        _ = AutoUpdater.PrepareInBackgroundAsync();
+    }
+
     public static string? AvailableUrl { get; private set; }
 
     /// <summary>对应架构的 zip 和它的 .sha256（App 内自动更新用，第二版 §5）。</summary>

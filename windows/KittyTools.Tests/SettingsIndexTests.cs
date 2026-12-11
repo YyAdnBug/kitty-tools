@@ -50,7 +50,7 @@ public sealed class SettingsIndexTests
         }
 
         // 新的六个子页（PLAN-v28 X2）都有行
-        foreach (var (page, sub) in new[] { ("general", "sync"), ("general", "backup"), ("screenshot", "history"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck"), ("finderMenu", "skip") })
+        foreach (var (page, sub) in new[] { ("general", "permissions"), ("general", "sync"), ("general", "backup"), ("screenshot", "history"), ("translate", "lookup"), ("translate", "history"), ("notes", "deck"), ("finderMenu", "skip") })
         {
             Assert.IsTrue(SettingsIndex.In(page, sub).Any(), $"{page}.{sub}");
         }
@@ -134,6 +134,44 @@ public sealed class SettingsIndexTests
         Assert.IsFalse(SettingsIndex.Matching("屏幕也不熄", pages.Where(page => page != "keepAwake").ToList()).Any());
         // 这会儿没有的行不出
         Assert.IsFalse(SettingsIndex.Matching("显示器", pages, item => item.Id != "notes.deckDisplay").Any(item => item.Id == "notes.deckDisplay"));
+    }
+
+    /// <summary>
+    /// 英文界面里按英文词搜得到（PLAN-v44 复查：mac 每行一串英文搜索词 search.&lt;id&gt;，原来中文词逐个查表几乎查不到）；
+    /// 中文界面里打英文同样认（搜索中英都认）。「语言」那一行的英文是 Language，不是翻译页那组的 Languages。
+    /// </summary>
+    [TestMethod]
+    public void EnglishWordsFindTheRow()
+    {
+        var cases = new (string Query, string Id)[]
+        {
+            ("Theme", "general.appearance"), ("Startup", "general.login"), ("lock", "clipboard.autoClear"),
+            ("exclude", "clipboard.excludedApps"), ("Youdao", "translate.services"), ("timer", "reminders.list"),
+            ("QR", "screenshot.joinLines"), ("Pill", "notes.deckHidesPill"), ("fallback", "launcher.webSearch"),
+            // id 和 mac 不一样的、Windows 独有的
+            ("Text Expansion", "snippets.expand"), ("Toasts", "general.notice"), ("OneDrive", "general.sync"),
+        };
+        try
+        {
+            foreach (var english in new[] { true, false })
+            {
+                L10n.Start(english ? L10n.English : L10n.Chinese, Array.Empty<string>());
+                foreach (var (query, id) in cases)
+                {
+                    Assert.IsTrue(SettingsIndex.Matching(query, SidebarPages, limit: int.MaxValue).Any(item => item.Id == id), $"{query} → {id}（英文界面：{english}）");
+                }
+            }
+
+            L10n.Start(L10n.English, Array.Empty<string>());
+            var language = SettingsIndex.Find("general.language")!;
+            Assert.AreEqual("Language", SettingsIndex.DisplayTitle(language));
+            Assert.AreEqual(0, SettingsIndex.Rank(language, "Language"));
+            Assert.IsTrue(SettingsIndex.EnglishWords(SettingsIndex.Find("general.appearance")!).Contains("Theme"));
+        }
+        finally
+        {
+            L10n.Start(L10n.Chinese, Array.Empty<string>());
+        }
     }
 
     [TestMethod]

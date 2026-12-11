@@ -87,6 +87,8 @@ internal sealed partial class SettingsWindow
     private static (string Family, string Glyph) SubpageLook(string page, string sub) => (page, sub) switch
     {
         ("general", "features") => ("general", "\uE80A"),
+        // 权限（mac hand.raised.fill、剪贴板的家族色）：Segoe 的 Permissions
+        ("general", "permissions") => ("clipboard", "\uE8D7"),
         ("general", "sync") => ("url", Glyphs.Update),
         ("general", "backup") => ("translate", Glyphs.History),
         ("general", "home") => ("search", Glyphs.Home),

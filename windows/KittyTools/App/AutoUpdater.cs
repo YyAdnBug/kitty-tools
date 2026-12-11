@@ -466,6 +466,21 @@ internal static class AutoUpdater
         }
     }
 
+    private static bool? _canReplace;
+
+    /// <summary>
+    /// 原地换不了的原因（mac Updater.obstacle）：安装目录写不进去（装在 Program Files、只读的盘）时给「到发布页下载」和这句；能换是 null。
+    /// 写一个探测文件看一次，一次运行里记住（关于页每次重画都问，安装目录的权限运行中不会变）。
+    /// </summary>
+    public static string? Obstacle
+    {
+        get
+        {
+            _canReplace ??= InstallDirectory() is { } directory && UpdateInstaller.CanWriteInstallDirectory(directory);
+            return _canReplace == true ? null : UpdateFailure.Message(UpdateFailure.Kind.Permission).Detail;
+        }
+    }
+
     private static string? InstallDirectory()
     {
         var exe = Paths.ExecutablePath;

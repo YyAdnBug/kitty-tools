@@ -264,8 +264,9 @@ public sealed class PlanV29HomeTests
         Assert.AreEqual(SettingValue.Of("mono"), style.Incoming("\"mono\""));
         Assert.IsNull(style.Incoming("\"rainbow\""));
         Assert.AreEqual("\"clipboard\\nlauncher\"", SettingsSyncMap.FindWindows("pref:HomeOrder")!.Outgoing(SettingValue.Of("clipboard\nlauncher")));
-        // 设置 › 通用 › 主界面 最后一行「恢复默认」管这四个键（「主界面的图标」那一行 PLAN-v44 删了，同 mac d59f21eb；键照旧在 Windows 之间同步、没人读）
-        CollectionAssert.AreEquivalent(new[] { "HomeGrouped", "HomeOrder", "HomeHidden", "HomeCommands" },
+        // 设置 › 通用 › 主界面 最后一行「恢复默认」管这三个键（「主界面的图标」那一行 PLAN-v44 删了，同 mac d59f21eb；键照旧在 Windows 之间同步、没人读）。
+        // 放上来的命令 HomeCommands 是用户攒的，不归恢复默认管（同 mac SettingsIndex generalHomeTiles，第七轮体检 U2）
+        CollectionAssert.AreEquivalent(new[] { "HomeGrouped", "HomeOrder", "HomeHidden" },
             SettingsIndex.ResetKeys("general", "home"));
     }
 
