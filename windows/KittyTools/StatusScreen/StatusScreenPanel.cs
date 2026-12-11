@@ -260,7 +260,8 @@ internal sealed unsafe partial class StatusScreenPanel
             ? new Action<IntPtr>(hwnd => growth = new Growth(hwnd, null, card, Bounds, Scale, () => _closed))
             : null);
         growth?.Start();
-        var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8, _animates, footer);
+        // 底板连内边距不超过屏宽 80%（mac sign：左右各留屏宽 10% 的 padding 套在底板外面），那一列再减掉左右内边距
+        var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8 - _title * 1.4, _animates, footer);
         _column = column;
         // Windows 核验：窗口按量出来的大小摆好后，那一列在窗口里排得比量的窄，右边露出一条没画的白边（--status-screen-probe 的图）：
         // 底板铺满整扇窗、那一列在里面居中，宽窄差一点也都是 HUD 的底色
@@ -307,7 +308,7 @@ internal sealed unsafe partial class StatusScreenPanel
             return;
         }
 
-        _plateContent.Measure(new Windows.Foundation.Size(_width * 0.8 + _title * 1.4, double.PositiveInfinity));
+        _plateContent.Measure(new Windows.Foundation.Size(_width * 0.8, double.PositiveInfinity));
         var size = _plateContent.DesiredSize;
         var width = MonitorLayout.Pixels(size.Width, Scale);
         var height = MonitorLayout.Pixels(size.Height, Scale);

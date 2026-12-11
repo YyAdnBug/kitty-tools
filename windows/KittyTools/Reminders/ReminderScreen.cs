@@ -3,6 +3,10 @@
 // 和状态屏的根本区别：不拦键盘鼠标，按钮直接点。鼠标所在那块屏的底板拿前台，Enter / Esc = 知道了；稍后只能点。
 // 出现后 1 秒内的按键、点击都不算，按钮这 1 秒里淡入（正在打字时弹出来，下一下回车不会把它关掉）。设了时长的到点自己收 = 知道了。
 // 出场和状态屏一样（StatusScreenView.PlayEntrance：标题逐字浮现；倒数那行小字的数字滚过去）。
+// 底板里的排法照 mac ReminderScreenView（PLAN-v38 块 7 样式对齐）：表情 → 标题 → 说明 → 小字（max(13, 标题 × 0.22)、离上面 标题 × 0.4）
+// → 进不去状态屏的橙字（max(13, 标题 × 0.2)）→ 一排按钮（离上面 标题 × 0.55）：次要色的「稍后」+ 几颗 HUD 胶囊（white 0.16、白字、高 30、
+// 左右 14，按下 0.24、缩到 0.96）、空 12、强调色胶囊的「知道了」（高 30）；14 号 medium，间距 10。按钮 1 秒后才淡入（0.12 s）。
+// 底板连内边距不超过屏宽 80%（左右各留 10%）。
 // 又有一条合进来时原地换内容（PLAN-v12 第 7 批，同 mac）：压暗层和窗口都不动，底板里换成新的一列、重新出场，时长和那 1 秒从这一刻重新数。
 // 进入状态屏没进去时，底板上多一行橙字说为什么。正在录屏 / 录音时不出全屏（ReminderCenter 降成轻提醒）。
 // ponytail: 底板窗口退场不淡出（PLAN-v7 §1）。
@@ -15,6 +19,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 using Windows.System;
@@ -297,46 +302,89 @@ internal static class ReminderScreen
         return new Screen { Scrim = scrim, Plate = plate, Root = root, Board = board, Bounds = bounds, Scale = scale, Key = key };
     }
 
-    /// <summary>底板里放这一次的一列（表情、标题、说明、小字、按钮、橙字），摆到屏幕正中、出场、读屏念一遍。</summary>
+    /// <summary>底板里放这一次的一列（表情、标题、说明、小字、橙字、按钮），摆到屏幕正中、出场、读屏念一遍。</summary>
     private static void Fill(Screen screen, Content content)
     {
         var (bounds, scale) = (screen.Bounds, screen.Scale);
+        var screenWidth = bounds.Width / scale;
         // 底板上的标题比状态屏的小一档（mac ReminderScreenView：titleSize × 0.8）。
         var title = StatusScreenRules.TitleSize(bounds.Height / scale) * 0.8;
         var preset = new StatusPreset { Title = content.Title, Detail = content.Detail, Symbol = content.Symbol, Style = StatusPresets.Dim };
         var column = StatusScreenView.BuildColumn(
-            preset, title, bounds.Width / scale * 0.7, animated: !Motion.Reduced, Footer());
+            preset, title, screenWidth * 0.8 - title * 1.4, animated: !Motion.Reduced, Footer(), footerScale: 0.22, footerGap: 0.4);
         // 设了时长的那行是倒数（数字往下滚），点了才收的只有时刻。
         column.Footer.Direction = content.Seconds > 0 ? -1 : 1;
         screen.Footer = column.Footer;
 
+        // 进入状态屏没进去：橙字在小字下面、按钮上面（mac note；Windows 进状态屏不要授权，没有 mac 的「去授权」）
+        if (content.Note is { } note)
+        {
+            column.Root.Children.Add(new TextBlock
+            {
+                Text = note,
+                Foreground = new SolidColorBrush(Theme.Argb(255, 255, 159, 10)),
+                FontSize = Math.Max(13, title * 0.2),
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, title * 0.25, 0, 0),
+            });
+        }
+
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            Spacing = 10,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, title * 0.5, 0, 0),
+            Margin = new Thickness(0, title * 0.55, 0, 0),
         };
-        foreach (var minutes in content.Snoozes)
+        if (content.Snoozes.Count > 0)
         {
-            var later = new Button { Content = minutes == 60 ? T("稍后 1 小时") : T("稍后 {0} 分钟", minutes) };
-            later.Click += (_, _) =>
+            buttons.Children.Add(new TextBlock
             {
-                if (Settled)
+                Text = T("稍后"),
+                FontSize = 14,
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                Foreground = new SolidColorBrush(StatusScreenView.HudSecondary),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            foreach (var minutes in content.Snoozes)
+            {
+                var later = CapsuleButton(minutes % 60 == 0 ? T("{0} 小时", minutes / 60) : T("{0} 分钟", minutes));
+                AutomationProperties.SetName(later, T("稍后 {0} 分钟", minutes));
+                later.Click += (_, _) =>
                 {
-                    Snooze(minutes);
-                }
-            };
-            buttons.Children.Add(later);
+                    if (Settled)
+                    {
+                        Snooze(minutes);
+                    }
+                };
+                buttons.Children.Add(later);
+            }
+
+            // 「稍后」那一组和「知道了」之间多空 12（mac Spacer 12）
+            buttons.Children.Add(new Border { Width = 12 });
         }
 
-        var done = new Button { Content = T("知道了") };
+        var done = new Button
+        {
+            Content = T("知道了"),
+            FontSize = 14,
+            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+            Height = 30,
+            MinHeight = 0,
+            Padding = new Thickness(26, 0, 26, 0),
+            CornerRadius = new CornerRadius(15),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         if (Theme.Style("AccentButtonStyle") is { } accent)
         {
             done.Style = accent;
         }
 
-        AutomationProperties.SetName(done, T("知道了（Enter）"));
+        PressScale(done, 0.97f);
+        AutomationProperties.SetName(done, T("知道了"));
+        AutomationProperties.SetHelpText(done, T("回车或 Esc 也是知道了"));
         done.Click += (_, _) =>
         {
             if (Settled)
@@ -346,19 +394,6 @@ internal static class ReminderScreen
         };
         buttons.Children.Add(done);
         column.Root.Children.Add(buttons);
-        if (content.Note is { } note)
-        {
-            column.Root.Children.Add(new TextBlock
-            {
-                Text = note,
-                Foreground = new SolidColorBrush(Theme.Argb(255, 255, 159, 10)),
-                FontSize = 13,
-                TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 12, 0, 0),
-            });
-        }
 
         screen.Board.Padding = StatusScreenView.PlatePadding(title);
         screen.Board.Child = column.Root;
@@ -378,11 +413,14 @@ internal static class ReminderScreen
             }
 
             StatusScreenView.PlayEntrance(column, animates: true);
-            Motion.FadeIn(buttons, 0.2, SettleMs - 200);
+            // 那 1 秒里按钮藏着、点不了，过了再淡入（mac C7：opacity 0 → fadeIn）
+            Motion.FadeIn(buttons, MotionCurves.FadeInSeconds, SettleMs);
             var peer = FrameworkElementAutomationPeer.FromElement(root) ?? FrameworkElementAutomationPeer.CreatePeerForElement(root);
+            // 同 mac：「标题，说明。回车表示知道了」
+            var spoken = string.Join(Core.L10n.Id("list.separator", "，"), new[] { content.Title, content.Detail }.Where(part => !string.IsNullOrEmpty(part)));
             peer?.RaiseNotificationEvent(
                 AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent,
-                content.Detail is { } detail ? T("提醒：{0}，{1}", content.Title, detail) : T("提醒：{0}", content.Title), "kitty-reminder");
+                T("{0}。回车表示知道了", spoken), "kitty-reminder");
         }
 
         if (screen.Root.IsLoaded)
@@ -400,5 +438,53 @@ internal static class ReminderScreen
 
             screen.Root.Loaded += OnLoaded;
         }
+    }
+
+    /// <summary>
+    /// 底板上的次要按钮（「5 分钟」这几颗，mac HUDCapsuleButtonStyle）：white 0.16 的胶囊、白字、高 30、左右 14，按下 0.24、缩到 0.96；
+    /// 不跟系统按钮的悬停 / 主题底色（mac 没有悬停态）。
+    /// </summary>
+    private static Button CapsuleButton(string text)
+    {
+        var fill = new SolidColorBrush(Theme.Argb(41, 255, 255, 255));
+        var pressed = new SolidColorBrush(Theme.Argb(61, 255, 255, 255));
+        var white = new SolidColorBrush(StatusScreenView.HudText);
+        var none = new SolidColorBrush(Colors.Transparent);
+        var button = new Button
+        {
+            Content = text,
+            FontSize = 14,
+            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+            Height = 30,
+            MinHeight = 0,
+            Padding = new Thickness(14, 0, 14, 0),
+            CornerRadius = new CornerRadius(15),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = fill,
+            Foreground = white,
+            BorderBrush = none,
+        };
+        button.Resources["ButtonBackground"] = fill;
+        button.Resources["ButtonBackgroundPointerOver"] = fill;
+        button.Resources["ButtonBackgroundPressed"] = pressed;
+        button.Resources["ButtonForeground"] = white;
+        button.Resources["ButtonForegroundPointerOver"] = white;
+        button.Resources["ButtonForegroundPressed"] = white;
+        button.Resources["ButtonBorderBrush"] = none;
+        button.Resources["ButtonBorderBrushPointerOver"] = none;
+        button.Resources["ButtonBorderBrushPressed"] = none;
+        PressScale(button, 0.96f);
+        return button;
+    }
+
+    /// <summary>按下时缩一点、松开 / 移开回原样（mac 按钮的 scaleEffect；按钮自己吃掉按下，所以连已处理的也听）。</summary>
+    private static void PressScale(Button button, float scale)
+    {
+        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Motion.Zoom(button, scale, MotionCurve.Instant)), true);
+        void Release(object sender, PointerRoutedEventArgs args) => Motion.Zoom(button, 1f, MotionCurve.Instant);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(Release), true);
+        button.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(Release), true);
+        button.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(Release), true);
     }
 }

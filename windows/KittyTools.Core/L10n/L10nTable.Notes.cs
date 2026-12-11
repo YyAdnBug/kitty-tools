@@ -108,17 +108,13 @@ public static partial class L10nTable
         ("reminders.chime.basso", "Low Tone"),
         ("reminders.chime.sosumi", "Chimes"),
         ("time.hourMinute", "{0:t}"),
-        ("稍后 1 小时", "Snooze 1 Hour"),
-        ("知道了（Enter）", "Got It (Enter)"),
         ("提醒：{0}", "Reminder: {0}"),
-        ("提醒：{0}，{1}", "Reminder: {0}, {1}"),
         ("没能进入状态屏：{0}", "Couldn’t enter Status Screen: {0}"),
         ("输入「{0} 空格 时间 内容」，如「{0} 10分钟 喝水」；Enter 或 Tab 补全关键词",
             "Type “{0} <time> <reminder>”, like “{0} 10 min stretch”; press Enter or Tab to fill in the keyword"),
 
         // ---- 状态屏 ----
         ("{0} 状态屏", "{0} Status Screen"),
-        ("选择 ←→ · 直接进入 1–9 · 取消 Esc", "Choose ←→ · Enter Directly 1–9 · Cancel Esc"),
         ("选一个状态进入：{0}", "Choose a status to enter: {0}"),
         ("找不到这个状态", "Can’t find this status"),
         ("状态屏在 设置 › 通用 › 功能 里关着", "Status Screen is off in Settings › General › Features"),

@@ -1,10 +1,14 @@
 // 选状态的面板（PLAN-v12 N5，照 mac StatusScreen/StatusPicker.swift）：按状态屏的全局快捷键先出它（这时键盘鼠标还没被拦）。
 // 外壳同主界面 / 剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进 Alt+Tab，鼠标所在屏中央，失去激活就收起。
-// 一行最多 4 张卡片、多了折行；卡片 = 缩小的真画面（StatusScreenView.Preview，200 × 125）+ 下面一行数字键帽（前 9 张）和标题。
-// 选中 = 卡片外一圈强调色（2）、缩小的画面放大到 1.04（snap 曲线，标题不跟着放大；打开面板、按住方向键连发时直接到位，R107 同 mac）；
-// 悬停铺一层淡底、不改选中。默认选中上次进入的那个。
-// 键盘：←→↑↓ 换选中、1–9 直接进入那一张、Enter 进入、Esc / Ctrl+W 收起；开着时再按一次快捷键 = 选中下一张。点卡片直接进入。
-// 底栏照启动器：左边只提示键位的「选择 ←→ · 直接进入 1–9 · 取消 Esc」，右边能点的「进入 ↩」。
+// 尺寸照 mac（PLAN-v38 块 7 样式对齐，数在 StatusScreenRules.Picker*）：一行最多 4 张卡片、多了折行，面板宽至少两格、四周内缩 16，
+// 格子横向间距 8、行间 12；卡片 = 缩小的真画面（StatusScreenView.Preview，200 × 125）四周留 4 给选中那一圈 + 下面 6 一行（18 高、居中）
+// 数字键帽（前 9 张）和标题（13 号，选中的主文字色、别的次要色）。
+// 选中 = 画面外一圈强调色（2，和画面之间空 2）、圈连画面一起放大到 1.04（snap 曲线，标题不跟着放大；打开面板、按住方向键连发时直接到位，R107 同 mac）；
+// 没选中的悬停时整格（圈 + 那行字）铺一层淡底。默认选中上次进入的那个。
+// 键盘：←→ 挨个走、到头回绕，↑↓ 换行（StatusScreenRules.PickerMoved，同 mac）、1–9 直接进入那一张、Enter 进入、Esc / Ctrl+W 收起；
+// 开着时再按一次快捷键 = 选中下一张。点卡片直接进入。
+// 底栏照启动器：左边三条只提示键位、不能点的「选择 ←→」「直接进入 1–N」「取消 Esc」（次要色字 + 键帽，组间距 12），右边能点的「进入 ↩」；
+// 左右比别的面板多缩 4（= 选中圈），和卡片共用左右边线。
 // 设置里开了「按快捷键直接进入排在最前面的状态」时不出面板（ToggleOrEnterFirst）。
 // 和剪贴板面板、启动器、主界面互斥：打开它收起那几块。
 // 进入：面板当场收起，选中那张卡片里缩小的画面从它在屏幕上的位置长到整屏（StatusScreenHost.Enter 的 growFrom，R107 同 mac Z14a）；
@@ -30,18 +34,16 @@ namespace KittyTools;
 
 internal sealed class StatusPicker : Window
 {
-    private const double CardWidth = 200;
-    private const double CardHeight = 125;
-    private const double Gap = 12;
-    private const int PerRow = 4;
-
     private static StatusPicker? _instance;
 
     private readonly UserControl _keys;
     private readonly Grid _grid;
     private readonly ScrollViewer _scroll;
     private readonly HWND _hwnd;
+    private readonly StackPanel _hints;
     private readonly List<Border> _cards = new();
+    private readonly List<Border> _rings = new();
+    private readonly List<TextBlock> _labels = new();
     private readonly List<FrameworkElement> _previews = new();
     private List<StatusPreset> _presets = new();
     private int _selection;
@@ -52,10 +54,25 @@ internal sealed class StatusPicker : Window
     private StatusPicker()
     {
         Title = T("{0} 状态屏", Paths.ProductName);
-        _grid = new Grid { ColumnSpacing = Gap, RowSpacing = Gap, Margin = new Thickness(16, 16, 16, 12) };
+        _grid = new Grid
+        {
+            ColumnSpacing = StatusScreenRules.PickerGap,
+            RowSpacing = StatusScreenRules.PickerRowGap,
+            Margin = new Thickness(StatusScreenRules.PickerInset),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
         _scroll = new ScrollViewer { Content = _grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var footer = new PanelFooter { Status = T("选择 ←→ · 直接进入 1–9 · 取消 Esc") };
+        var footer = new PanelFooter();
+        // 左边三条按键提示（Build 里按张数填「1–N」）；左右多缩 4，和卡片的选中圈对齐（mac 底栏左右 20 = 内缩 16 + 圈 4）
+        _hints = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Margin = new Thickness(StatusScreenRules.PickerRing, 0, 0, 0),
+        };
+        footer.SetLeading(_hints);
         footer.AddVerb(T("进入"), "↩", primary: true, EnterSelected);
+        footer.Right.Margin = new Thickness(0, 0, StatusScreenRules.PickerRing, 0);
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -141,19 +158,15 @@ internal sealed class StatusPicker : Window
         _presets = StatusScreenHost.Presets;
         Build();
 
-        // 鼠标所在屏中央；高超过可见区九成时里面滚。
+        // 鼠标所在屏中央；高超过可见区九成时里面滚（StatusScreenRules.PickerLayout，同 mac）。
         var display = Displays.AtCursor();
         var scale = display.Scale <= 0 ? 1 : display.Scale;
-        var columns = Math.Min(PerRow, _presets.Count);
-        var rows = (_presets.Count + PerRow - 1) / PerRow;
-        var widthDip = 32 + columns * CardWidth + (columns - 1) * Gap;
-        var heightDip = Math.Min(
-            16 + 12 + rows * (CardHeight + 32) + (rows - 1) * Gap + 36,
-            display.Work.Height / scale * 0.9);
-        var width = MonitorLayout.Pixels(widthDip, scale);
-        var height = MonitorLayout.Pixels(heightDip, scale);
-        AppWindow.MoveAndResize(new RectInt32(
-            display.Work.Left + (display.Work.Width - width) / 2, display.Work.Top + (display.Work.Height - height) / 2, width, height));
+        var layout = StatusScreenRules.PickerLayout(_presets.Count, display.Work.Height / scale * 0.9);
+        var width = MonitorLayout.Pixels(layout.Width, scale);
+        var height = MonitorLayout.Pixels(layout.Height, scale);
+        // 客户区正好是排出来的大小（系统边框另加，HudFrame.WithFrame）：少一两个像素卡片那一块就会冒出滚动条
+        AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(
+            display.Work.Left + (display.Work.Width - width) / 2, display.Work.Top + (display.Work.Height - height) / 2, width, height)));
         _visible = true;
         Activate();
         Foreground.Restore(_hwnd);
@@ -178,6 +191,8 @@ internal sealed class StatusPicker : Window
             // 卡片里的预览放掉（下次打开按那时的列表重建）。
             _grid.Children.Clear();
             _cards.Clear();
+            _rings.Clear();
+            _labels.Clear();
             _previews.Clear();
             if (restoreForeground && _previous != default)
             {
@@ -196,61 +211,119 @@ internal sealed class StatusPicker : Window
         _grid.RowDefinitions.Clear();
         _grid.ColumnDefinitions.Clear();
         _cards.Clear();
+        _rings.Clear();
+        _labels.Clear();
         _previews.Clear();
-        var columns = Math.Min(PerRow, _presets.Count);
+        const int perRow = StatusScreenRules.PickerColumns;
+        var columns = Math.Min(perRow, _presets.Count);
         for (var column = 0; column < columns; column++)
         {
-            _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CardWidth) });
+            _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(StatusScreenRules.PickerCell.Width) });
         }
 
         for (var index = 0; index < _presets.Count; index++)
         {
-            if (index % PerRow == 0)
+            if (index % perRow == 0)
             {
                 _grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             }
 
             var card = Card(_presets[index], index);
-            Grid.SetRow(card, index / PerRow);
-            Grid.SetColumn(card, index % PerRow);
+            Grid.SetRow(card, index / perRow);
+            Grid.SetColumn(card, index % perRow);
             _grid.Children.Add(card);
             _cards.Add(card);
         }
+
+        _hints.Children.Clear();
+        _hints.Children.Add(Hint(T("选择"), "←→"));
+        _hints.Children.Add(Hint(T("直接进入"), StatusScreenRules.PickerDigitsCap(_presets.Count)));
+        _hints.Children.Add(Hint(T("取消"), "Esc"));
     }
 
-    /// <summary>一张卡片：缩小的真画面 + 一行（数字键帽 + 标题）；外面一圈选中描边（没选中是透明的）。</summary>
+    /// <summary>底栏左边一条只提示键位的（不能点）：次要色的字 + 键帽，间距 6（mac StatusPickerView.hint）。</summary>
+    private static StackPanel Hint(string text, string key)
+    {
+        var hint = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        hint.Children.Add(new TextBlock
+        {
+            Text = text,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Foreground = Theme.SecondaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        hint.Children.Add(KeyCap.Create(key));
+        return hint;
+    }
+
+    /// <summary>
+    /// 一张卡片（mac PickerCard）：缩小的真画面（200 × 125）外面一圈选中描边（2，和画面之间空 2；没选中是透明的）+ 下面 6 一行
+    /// （数字键帽 + 标题，200 宽、18 高、居中）。悬停时（没选中的）整格铺一层淡底，圆角 = 卡片圆角 + 4（同心）。
+    /// </summary>
     private Border Card(StatusPreset preset, int index)
     {
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(2, 6, 2, 0) };
+        var preview = StatusScreenView.Preview(preset, StatusScreenRules.PickerCardWidth, StatusScreenRules.PickerCardHeight);
+        _previews.Add(preview);
+        var ring = new Border
+        {
+            Padding = new Thickness(StatusScreenRules.PickerRing - 2),
+            BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(StatusScreenRules.CardRadius + StatusScreenRules.PickerRing),
+            BorderBrush = new SolidColorBrush(Colors.Transparent),
+            Child = preview,
+        };
+        _rings.Add(ring);
+        // 两列（键帽 ｜ 标题）的格子：短的缩到内容那么宽、居中，长的到 200 为止、标题截掉（StackPanel 横排时不给子元素限宽，截不了）
+        var line = new Grid
+        {
+            ColumnSpacing = 6,
+            Height = StatusScreenRules.PickerLabelHeight,
+            MaxWidth = StatusScreenRules.PickerCardWidth,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, StatusScreenRules.PickerLabelGap, 0, 0),
+        };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         if (index < 9)
         {
             line.Children.Add(KeyCap.Create((index + 1).ToString()));
         }
+        else
+        {
+            // 第 10 张起没有键帽：空着的那一列不留间距，标题居中
+            line.ColumnSpacing = 0;
+        }
 
-        line.Children.Add(new TextBlock
+        // 13 号（mac 13；PLAN-v7 的 13 → 14 在这里不换：这一行只有 18 高）
+        var label = new TextBlock
         {
             Text = StatusPresets.DisplayTitle(preset),
+            FontSize = 13,
+            Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
-        });
-        // 画面四周留 4（圈 2 + 空 4）：选中时放大 1.04 不压到圈（mac ring 4）
-        var preview = StatusScreenView.Preview(preset, CardWidth - 12, (CardWidth - 12) * CardHeight / CardWidth);
-        _previews.Add(preview);
+        };
+        _labels.Add(label);
+        Grid.SetColumn(label, 1);
+        line.Children.Add(label);
         var stack = new StackPanel();
-        stack.Children.Add(preview);
+        stack.Children.Add(ring);
         stack.Children.Add(line);
         var card = new Border
         {
-            Padding = new Thickness(4),
-            CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(2),
-            BorderBrush = new SolidColorBrush(Colors.Transparent),
+            CornerRadius = new CornerRadius(StatusScreenRules.CardRadius + StatusScreenRules.PickerRing),
             Background = new SolidColorBrush(Colors.Transparent),
             Child = stack,
         };
         AutomationProperties.SetName(card, T("{0}，{1}", StatusPresets.DisplayTitle(preset), StatusPresets.Summary(preset)));
-        card.PointerEntered += (_, _) => card.Background = Theme.Brush("SubtleFillColorSecondaryBrush", Theme.Argb(20, 128, 128, 128));
+        card.PointerEntered += (_, _) =>
+        {
+            if (index != _selection)
+            {
+                card.Background = Theme.Brush("SubtleFillColorSecondaryBrush", Theme.Argb(20, 128, 128, 128));
+            }
+        };
         card.PointerExited += (_, _) => card.Background = new SolidColorBrush(Colors.Transparent);
         card.Tapped += (_, _) => EnterAt(index);
         return card;
@@ -267,10 +340,22 @@ internal sealed class StatusPicker : Window
         _selection = Math.Clamp(index, 0, _cards.Count - 1);
         for (var i = 0; i < _cards.Count; i++)
         {
-            _cards[i].BorderBrush = new SolidColorBrush(i == _selection ? Theme.AccentColor : Colors.Transparent);
-            if (i < _previews.Count)
+            var selected = i == _selection;
+            if (selected)
             {
-                Motion.Zoom(_previews[i], i == _selection ? (float)StatusScreenRules.PickerSelectedScale : 1f, curve);
+                // 选中的不铺悬停底（mac：hovered && !selected）
+                _cards[i].Background = new SolidColorBrush(Colors.Transparent);
+            }
+
+            if (i < _rings.Count)
+            {
+                _rings[i].BorderBrush = new SolidColorBrush(selected ? Theme.AccentColor : Colors.Transparent);
+                Motion.Zoom(_rings[i], selected ? (float)StatusScreenRules.PickerSelectedScale : 1f, curve);
+            }
+
+            if (i < _labels.Count)
+            {
+                _labels[i].Foreground = selected ? Theme.PrimaryText() : Theme.SecondaryText();
             }
         }
 
@@ -295,7 +380,8 @@ internal sealed class StatusPicker : Window
     }
 
     /// <summary>
-    /// 第 index 张卡片里缩小的画面在屏幕上的位置（物理像素，R107）：画面从这里长到整屏。选中的那张是放大了 1.04 的样子（绕中心）。
+    /// 第 index 张卡片里缩小的画面在屏幕上的位置（物理像素，R107）：画面从这里长到整屏。选中的那张是放大了 1.04 的样子
+    /// （放大的是外面那一圈，绕它的中心——和画面的中心是同一点）。
     /// 量不出来（还没排好、窗口没了）是 null，进入时就不长。
     /// </summary>
     private unsafe PixelRect? CardRect(int index)
@@ -333,27 +419,27 @@ internal sealed class StatusPicker : Window
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        var columns = Math.Max(1, Math.Min(PerRow, _presets.Count));
+        var count = _presets.Count;
         // 按住方向键连发时直接到位（mac Style.isKeyRepeat → instant）
         var curve = e.KeyStatus.WasKeyDown ? MotionCurve.Instant : MotionCurve.Snap;
         e.Handled = true;
         switch (e.Key)
         {
             case VirtualKey.Left:
-                Select(_selection - 1, curve);
+                Select(StatusScreenRules.PickerMoved(_selection, -1, 0, count), curve);
                 break;
             case VirtualKey.Right:
-                Select(_selection + 1, curve);
+                Select(StatusScreenRules.PickerMoved(_selection, 1, 0, count), curve);
                 break;
             // Tab = →、Shift+Tab = ←（mac StatusPicker.swift:125，REVIEW R102）
             case VirtualKey.Tab:
-                Select(_selection + (IsDown(VirtualKey.Shift) ? -1 : 1), curve);
+                Select(StatusScreenRules.PickerMoved(_selection, IsDown(VirtualKey.Shift) ? -1 : 1, 0, count), curve);
                 break;
             case VirtualKey.Up:
-                Select(_selection - columns, curve);
+                Select(StatusScreenRules.PickerMoved(_selection, 0, -1, count), curve);
                 break;
             case VirtualKey.Down:
-                Select(_selection + columns, curve);
+                Select(StatusScreenRules.PickerMoved(_selection, 0, 1, count), curve);
                 break;
             case VirtualKey.Enter:
                 EnterSelected();

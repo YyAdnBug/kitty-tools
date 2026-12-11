@@ -597,6 +597,78 @@ public static class StatusScreenRules
     /// <summary>选状态的面板里选中的那张放大到多少（mac StatusPicker.selectedScale，snap 曲线）。</summary>
     public const double PickerSelectedScale = 1.04;
 
+    // 选状态的面板的尺寸（DIP，照 mac StatusPicker，PLAN-v38 块 7 样式对齐）：卡片 200 × 125；四周留给选中那一圈 4（圈 2 + 空 2）；
+    // 卡片到下面那行字 6、那行字高 18；格子横向间距 8、行间 12；面板四周内缩 16；底栏高 36。
+    public const double PickerCardWidth = 200;
+    public const double PickerCardHeight = 125;
+    public const double PickerRing = 4;
+    public const double PickerLabelGap = 6;
+    public const double PickerLabelHeight = 18;
+    public const double PickerGap = 8;
+    public const double PickerRowGap = 12;
+    public const double PickerInset = 16;
+    public const double PickerBarHeight = 36;
+    public const int PickerColumns = 4;
+
+    /// <summary>一格的宽高：卡片连四周那一圈 + 下面那行字（208 × 157）。</summary>
+    public static (double Width, double Height) PickerCell
+        => (PickerCardWidth + PickerRing * 2, PickerRing * 2 + PickerCardHeight + PickerLabelGap + PickerLabelHeight);
+
+    /// <summary>
+    /// count 个状态怎么排（mac StatusPicker.layout）：一行最多 4 张；面板宽至少两格（底栏的按键提示放得下）；高不超过 maxHeight
+    /// （鼠标所在屏可见区的九成，至少露出一整行），超了卡片那一块在面板里滚。
+    /// </summary>
+    public static (int Columns, int Rows, double Width, double Height, bool Scrolls) PickerLayout(int count, double maxHeight)
+    {
+        count = Math.Max(count, 1);
+        var columns = Math.Min(count, PickerColumns);
+        var rows = (count + PickerColumns - 1) / PickerColumns;
+        var cell = PickerCell;
+        var full = PickerInset * 2 + rows * cell.Height + (rows - 1) * PickerRowGap + PickerBarHeight;
+        var limit = Math.Max(maxHeight, PickerInset * 2 + cell.Height + PickerBarHeight);
+        return (columns, rows, PickerInset * 2 + PickerGridWidth(Math.Max(columns, 2)), Math.Min(full, limit), full > limit);
+    }
+
+    /// <summary>columns 列卡片那一块多宽。</summary>
+    public static double PickerGridWidth(int columns) => columns * PickerCell.Width + (columns - 1) * PickerGap;
+
+    /// <summary>
+    /// 选中怎么移动（mac StatusPicker.moved）：←→ 挨个走、到头回绕；↑↓ 换行、列不变，到了第一行 / 最后一行不动；
+    /// 下一行不满、正下方没有卡片时落在最后一张。dx：-1 / 1 是 ← / →；dy：-1 / 1 是 ↑ / ↓。
+    /// </summary>
+    public static int PickerMoved(int selection, int dx, int dy, int count)
+    {
+        if (count <= 0)
+        {
+            return 0;
+        }
+
+        if (dx != 0)
+        {
+            return ((selection + Math.Sign(dx)) % count + count) % count;
+        }
+
+        if (dy < 0)
+        {
+            return selection >= PickerColumns ? selection - PickerColumns : selection;
+        }
+
+        if (dy > 0)
+        {
+            if (selection + PickerColumns < count)
+            {
+                return selection + PickerColumns;
+            }
+
+            return selection / PickerColumns < (count - 1) / PickerColumns ? count - 1 : selection;
+        }
+
+        return selection;
+    }
+
+    /// <summary>底栏「直接进入」后面的键帽：有几张写到几（最多 9；只有一张就是「1」，mac digitsCap）。</summary>
+    public static string PickerDigitsCap(int count) => count > 1 ? $"1–{Math.Min(count, 9)}" : "1";
+
     /// <summary>卡片长成整屏走多久：island 曲线的时长（mac StatusScreenPanel.grow，约 0.42 s）。</summary>
     public const double GrowSeconds = 0.42;
 

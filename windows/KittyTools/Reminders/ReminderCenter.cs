@@ -188,10 +188,17 @@ internal static partial class ReminderCenter
         return true;
     }
 
-    /// <summary>锁屏（WTS_SESSION_LOCK）：一条都不响，解锁后再看。</summary>
-    public static void Locked() => _locked = true;
+    /// <summary>
+    /// 锁屏（WTS_SESSION_LOCK）：一条都不响，解锁后再看。亮着的边框先收起（mac 0.11.0 设置焕新 5b E2：锁着屏没人看，
+    /// 呼吸不用挂一整夜），提醒本身照旧挂着，解锁时照现在的屏再亮。
+    /// </summary>
+    public static void Locked()
+    {
+        _locked = true;
+        ReminderGlow.Dismiss();
+    }
 
-    /// <summary>解锁：间隔提醒算休息过了；锁着时到点的这会儿再看（晚了 5 分钟以内照常响）。</summary>
+    /// <summary>解锁：间隔提醒算休息过了；锁着时到点的这会儿再看（晚了 5 分钟以内照常响）；锁屏时收起的边框再亮。</summary>
     public static void Unlocked()
     {
         _locked = false;
@@ -199,6 +206,11 @@ internal static partial class ReminderCenter
         if (_running)
         {
             RestartIntervals(DateTime.UtcNow);
+            if (_mode == Reminder.Glow && Firing.Count > 0 && !StatusScreenHost.Active)
+            {
+                ReminderGlow.Show();
+            }
+
             Check();
         }
     }
