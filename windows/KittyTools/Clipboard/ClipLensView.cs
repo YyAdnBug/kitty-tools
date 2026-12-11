@@ -392,7 +392,7 @@ internal static class ClipLensView
     /// 在不在、是不是文件夹放到线程池上查（REVIEW R51：路径在断开的网络位置上时每个都能卡好几秒）；先按「在」画出来，
     /// 查完回来改图标、变淡、加「找不到了」，在的再取系统缩略图。
     /// </summary>
-    private static async Task CheckFileAsync(string path, FontIcon icon, TextBlock name, FrameworkElement cell, Grid thumb, uint size)
+    internal static async Task CheckFileAsync(string path, FontIcon icon, TextBlock name, FrameworkElement cell, Grid thumb, uint size)
     {
         var (exists, folder) = await Task.Run(() =>
         {
@@ -557,22 +557,36 @@ internal sealed partial class ClipLinkLens : Grid
     private readonly Border _siteIcon;
     private readonly TextBlock _site;
 
-    public ClipLinkLens(Uri uri)
+    /// <param name="shelf">
+    /// 卡片样式的一张卡（PLAN-v39，mac LinkCard(shelf:)）：竖排，头图 96 铺满卡宽（不圆角，卡自己的角裁），下面标题（14 semibold ≤ 2 行）、
+    /// 网站、网址（从中间截），左右 12；别的（渐变 + 44 的网站色块、取的时候扫光、取到了淡入）同透镜。
+    /// </param>
+    public ClipLinkLens(Uri uri, bool shelf = false)
     {
         Uri = uri;
-        ColumnSpacing = 12;
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var corner = Theme.Corner("Kitty.Corner.Control");
+        var corner = shelf ? new CornerRadius(0) : Theme.Corner("Kitty.Corner.Control");
+        if (shelf)
+        {
+            RowSpacing = 8;
+            RowDefinitions.Add(new RowDefinition { Height = new GridLength(96) });
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+        else
+        {
+            ColumnSpacing = 12;
+            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
+            ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+
         var url = Theme.Family.Url;
         var search = Theme.Family.Search;
         _hero = new Grid
         {
-            Width = 160,
-            Height = 90,
+            Width = shelf ? double.NaN : 160,
+            Height = shelf ? 96 : 90,
             CornerRadius = corner,
             BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
-            BorderThickness = new Thickness(1),
+            BorderThickness = shelf ? new Thickness(0, 0, 0, 1) : new Thickness(1),
             Background = new LinearGradientBrush
             {
                 StartPoint = new Windows.Foundation.Point(0, 0),
@@ -592,11 +606,12 @@ internal sealed partial class ClipLinkLens : Grid
         _hero.Children.Add(_shimmer);
         Children.Add(_hero);
 
-        var details = new StackPanel { Spacing = 6, Padding = new Thickness(0, 2, 0, 0) };
+        var details = new StackPanel { Spacing = 6, Padding = shelf ? new Thickness(12, 0, 12, 0) : new Thickness(0, 2, 0, 0) };
         _title = new TextBlock
         {
             Text = uri.Host,
-            FontSize = 15,
+            // 卡上 mac 13 → Windows 14（PLAN-v7 §2.1）；透镜里照旧 15
+            FontSize = shelf ? 14 : 15,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 2,
@@ -626,14 +641,23 @@ internal sealed partial class ClipLinkLens : Grid
         details.Children.Add(siteRow);
         details.Children.Add(new TextBlock
         {
-            Text = uri.ToString(),
+            // 卡上网址从中间截（mac truncationMode(.middle)），透镜照旧截尾
+            Text = shelf ? LauncherText.MiddleEllipsis(uri.ToString(), 34) : uri.ToString(),
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 11,
+            FontSize = shelf ? 12 : 11,
             Foreground = Theme.Brush("Kitty.Text.Tertiary", Color.FromArgb(140, 0, 0, 0)),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         });
-        SetColumn(details, 1);
+        if (shelf)
+        {
+            SetRow(details, 1);
+        }
+        else
+        {
+            SetColumn(details, 1);
+        }
+
         Children.Add(details);
         AutomationProperties.SetName(this, uri.Host);
     }

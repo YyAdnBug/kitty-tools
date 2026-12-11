@@ -134,16 +134,6 @@ internal sealed partial class ClipShelfView : Grid
         }
     }
 
-    /// <summary>某一张重建（链接取到预览之后，PLAN-v39）。</summary>
-    public void Rebuild(int index)
-    {
-        if (_realized.Remove(index, out var card))
-        {
-            _canvas.Children.Remove(card);
-            Realize(force: true);
-        }
-    }
-
     /// <summary>选中的卡挡住了就滚到贴边（mac revealTarget）：键盘 / 点选带动画，连发、换列表、跳到头尾不带。</summary>
     public void Reveal(int index, MotionCurve curve = MotionCurve.Instant)
     {

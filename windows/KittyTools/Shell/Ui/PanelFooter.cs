@@ -138,11 +138,8 @@ public sealed partial class PanelFooter : Grid
         _extra.Visibility = Visibility.Collapsed;
         Left.Children.Add(notice);
         Motion.FadeIn(notice, MotionCurves.FadeInSeconds);
-        // 提示顶掉整个左半（mac ClipBarStatus：有 toast 时只画它），左边那排动词先藏着
-        foreach (var action in _leftActions)
-        {
-            action.Visibility = Visibility.Collapsed;
-        }
+        // 提示顶掉整个左半（mac ClipBarStatus：有 toast 时只画它），左边那一组先藏着
+        _leftGroup.Visibility = Visibility.Collapsed;
 
         _noticeTimer.Stop();
         _noticeTimer.Interval = NoticeDuration;
@@ -157,36 +154,45 @@ public sealed partial class PanelFooter : Grid
         RemoveNotice();
     }
 
-    /// <summary>左边那一排动词（剪贴板多选、按住修饰键的替代动作，PLAN-v39 照 mac ClipBarStatus）：有就地提示时先藏着。</summary>
-    private readonly List<UIElement> _leftActions = new();
-
     /// <summary>
-    /// 对话框开着时（mac ClipBarControls / ClipBarStatus .disabled(dialog != nil)，PLAN-v39）：右边和左边那排动词点不动、变淡（0.35）；
-    /// 就地提示（「撤销」）照常能点。
+    /// 对话框开着时（mac ClipBarControls / ClipBarStatus / UpdateBarHint .disabled(dialog != nil)，PLAN-v39）：右边、左边那一组动词、
+    /// 状态字后面的「更新到 x」点不动、变淡（0.35）；就地提示（「撤销」）照常能点。
     /// </summary>
     public void SetActionsEnabled(bool enabled)
     {
-        _actionsEnabled = enabled;
-        Right.IsHitTestVisible = enabled;
-        Right.Opacity = enabled ? 1 : 0.35;
-        foreach (var action in _leftActions)
+        foreach (var element in new UIElement[] { Right, _leftGroup, _extra })
         {
-            action.IsHitTestVisible = enabled;
-            action.Opacity = enabled ? 1 : 0.35;
+            element.IsHitTestVisible = enabled;
+            element.Opacity = enabled ? 1 : 0.35;
         }
     }
 
-    private bool _actionsEnabled = true;
+    /// <summary>
+    /// 左边那一组（剪贴板多选的动词、按住修饰键的替代动作和提示字，PLAN-v39 照 mac ClipBarStatus）：自己一排、间距 4（加按钮两边各 4 = 字和字之间 12，
+    /// 同 mac，不看 Left 的间距）；第一次用时接在状态字后面，有就地提示时整组藏起来（mac 提示顶掉整个左半）。
+    /// </summary>
+    private readonly StackPanel _leftGroup = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>往左边那一组放一样只提示、不能点的东西（「·」「Ctrl+1–9」键帽「直接粘贴」）；ClearActions 一起清。</summary>
+    public void AddLeft(UIElement element)
+    {
+        AttachLeftGroup();
+        _leftGroup.Children.Add(element);
+    }
+
+    private void AttachLeftGroup()
+    {
+        if (!Left.Children.Contains(_leftGroup))
+        {
+            Left.Children.Add(_leftGroup);
+            _leftGroup.Visibility = HasNotice ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
 
     public void ClearActions()
     {
         Right.Children.Clear();
-        foreach (var action in _leftActions)
-        {
-            Left.Children.Remove(action);
-        }
-
-        _leftActions.Clear();
+        _leftGroup.Children.Clear();
     }
 
     /// <summary>
@@ -237,13 +243,8 @@ public sealed partial class PanelFooter : Grid
         button.Click += (_, _) => action();
         if (left)
         {
-            // 按块 3 并进来以后 Left.Spacing = 10 算：10 − 6 + 两边按钮各 4 = 动词之间 12（mac HStack spacing 12）
-            button.Margin = new Thickness(-6, 0, 0, 0);
-            button.Visibility = HasNotice ? Visibility.Collapsed : Visibility.Visible;
-            button.IsHitTestVisible = _actionsEnabled;
-            button.Opacity = _actionsEnabled ? 1 : 0.35;
-            _leftActions.Add(button);
-            Left.Children.Add(button);
+            AttachLeftGroup();
+            _leftGroup.Children.Add(button);
         }
         else
         {
@@ -319,11 +320,7 @@ public sealed partial class PanelFooter : Grid
             _notice = null;
         }
 
-        foreach (var action in _leftActions)
-        {
-            action.Visibility = Visibility.Visible;
-        }
-
+        _leftGroup.Visibility = Visibility.Visible;
         _noticeLeaving = false;
         _status.Visibility = Visibility.Visible;
         _leading.Visibility = _leading.Child is null ? Visibility.Collapsed : Visibility.Visible;

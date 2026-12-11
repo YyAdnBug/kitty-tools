@@ -45,6 +45,14 @@ internal sealed partial class ClipDialogHost : Grid
             BorderThickness = new Thickness(1),
         };
         Children.Add(_card);
+        // 卡的内容变高变矮（名字报错那一行出来、多一行关键词）：告诉面板重量一次（卡片样式的面板照它往上长，mac onCardHeight 一直量）
+        _card.SizeChanged += (_, _) =>
+        {
+            if (IsOpen)
+            {
+                CardResized?.Invoke();
+            }
+        };
         // 点压暗的地方 = 取消（同点菜单外面）。
         Tapped += (_, args) =>
         {
@@ -57,6 +65,9 @@ internal sealed partial class ClipDialogHost : Grid
     }
 
     public bool IsOpen => Visibility == Visibility.Visible;
+
+    /// <summary>开着的卡自己的高变了（PLAN-v39）。</summary>
+    public event Action? CardResized;
 
     /// <summary>
     /// 卡片样式（PLAN-v39，mac DialogOverlay cardWidth / above）：卡同列表面板里的宽（708）、居中，贴着顶栏上沿（面板往上长出来的那块）；

@@ -92,7 +92,8 @@ public sealed partial class ClipboardPanel
             {
                 CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(ClipShelfLayout.SegmentPadding / 2),
-                Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)),
+                // mac Style.inputFill（0.045 / 0.07）= Windows 的 Kitty.Input
+                Background = Theme.Brush("Kitty.Input", Color.FromArgb(11, 0, 0, 0)),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = _shelfTabs,
             };
@@ -106,6 +107,10 @@ public sealed partial class ClipboardPanel
                 RenderTransform = new TranslateTransform(),
             };
             Root.SizeChanged += (_, _) => LayoutShelfBar();
+            // 顶栏两边实际多宽一变（条数、多选动词、就地提示出来 / 退了）就重分中间那一组（mac onGeometryChange 一直量），
+            // 按 ←→ 换卡这种两边不变的不重排
+            Footer.Left.SizeChanged += (_, _) => LayoutShelfBar();
+            Footer.Right.SizeChanged += (_, _) => LayoutShelfBar();
         }
 
         // 三行：对话框长出来的那块（*）/ 顶栏 52 / 一排卡 266
@@ -121,6 +126,8 @@ public sealed partial class ClipboardPanel
         Grid.SetRow(_shelfMiddle, 1);
         Grid.SetRow(Footer, 1);
         Footer.SetTopBar(true);
+        // 左边设了最宽以后要靠左（mac .frame(maxWidth:, alignment: .leading)），不然被居中、往右偏
+        Footer.Left.HorizontalAlignment = HorizontalAlignment.Left;
         Grid.SetRow(ListHost, 2);
         ListHost.Children.Remove(_list);
         ListHost.Children.Insert(0, _shelf);
@@ -147,6 +154,8 @@ public sealed partial class ClipboardPanel
         Grid.SetRow(Footer, 2);
         Footer.SetTopBar(false);
         Footer.Left.MaxWidth = double.PositiveInfinity;
+        Footer.Left.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _shelfLayoutKey = string.Empty;
         Grid.SetRow(ListHost, 1);
         ListHost.Children.Remove(_shelf!);
         ListHost.Children.Remove(_shelfScrim!);
@@ -302,6 +311,7 @@ public sealed partial class ClipboardPanel
         }
 
         _shelfSegment.Visibility = _tabs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _shelfLayoutKey = string.Empty;
         LayoutShelfBar();
     }
 
@@ -313,7 +323,8 @@ public sealed partial class ClipboardPanel
         content.Children.Add(new TextBlock
         {
             Text = TabTitle(tab),
-            FontSize = 13,
+            // mac 13 → Windows 14（PLAN-v7 §2.1 的换算）
+            FontSize = 14,
             FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
             MaxWidth = 120,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -331,10 +342,25 @@ public sealed partial class ClipboardPanel
             Background = new SolidColorBrush(on ? Color.FromArgb(36, accent.R, accent.G, accent.B) : Microsoft.UI.Colors.Transparent),
             Tag = tab,
         };
+        Plain(button);
         AutomationProperties.SetName(button, TabTitle(tab));
         AutomationProperties.SetItemStatus(button, on ? T("已选中") : string.Empty);
         button.Click += (_, _) => SelectTab(tab);
         return button;
+    }
+
+    /// <summary>
+    /// 标签、「更多 ▾」是 mac 的 .plain 按钮：悬停、按下时底和字都不变（系统按钮模板的悬停会把粉底品牌字换成灰底主文字色）。
+    /// 照 WinUI 的轻量样式写法，把这几种状态的画刷都设成按钮自己现在的。
+    /// </summary>
+    private static void Plain(Button button)
+    {
+        foreach (var state in new[] { "PointerOver", "Pressed" })
+        {
+            button.Resources["ButtonBackground" + state] = button.Background;
+            button.Resources["ButtonForeground" + state] = button.Foreground;
+            button.Resources["ButtonBorderBrush" + state] = button.Background;
+        }
     }
 
     private string TabTitle(ShelfTab tab) => tab.GroupId is { } id
@@ -409,6 +435,14 @@ public sealed partial class ClipboardPanel
         Footer.Left.MaxWidth = Math.Max(0, panel - 2 * ClipShelfLayout.BarPadding - right - 2 * ClipShelfLayout.Gutter - ClipShelfLayout.MiddleMin);
         Footer.Left.Measure(infinite);
         var left = Math.Min(Footer.Left.DesiredSize.Width, Footer.Left.MaxWidth);
+        // 宽度、标签、停着的那个都没变：不重排（不拆「更多 ▾」，开着的菜单不被关掉）
+        var key = $"{panel:F0}|{left:F0}|{right:F0}|{_tabs.Count}|{_scope}|{_groupFilterId}";
+        if (key == _shelfLayoutKey)
+        {
+            return;
+        }
+
+        _shelfLayoutKey = key;
 
         // 先把被「更多」收掉的按钮放回来量宽
         var buttons = _shelfTabs.Children.OfType<Button>().Where(button => button.Tag is ShelfTab).ToList();
@@ -449,6 +483,9 @@ public sealed partial class ClipboardPanel
         }
     }
 
+    /// <summary>上一次排顶栏中间那一组时的宽度和标签（LayoutShelfBar 看它跳过没变的）。</summary>
+    private string _shelfLayoutKey = string.Empty;
+
     /// <summary>「更多 ▾」（整组收起时写当前标签的名字）：点开是系统菜单，勾着现在停着的那个。</summary>
     private Button MoreButton(bool collapsedAll, int current, IReadOnlyList<int> hidden)
     {
@@ -469,7 +506,7 @@ public sealed partial class ClipboardPanel
             Content = new TextBlock
             {
                 Text = $"{title} ▾",
-                FontSize = 13,
+                FontSize = 14,
                 FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal,
                 MaxWidth = 140,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -483,6 +520,7 @@ public sealed partial class ClipboardPanel
             Background = new SolidColorBrush(on ? Color.FromArgb(36, accent.R, accent.G, accent.B) : Microsoft.UI.Colors.Transparent),
             Flyout = menu,
         };
+        Plain(button);
         AutomationProperties.SetName(button, title);
         return button;
     }
@@ -493,18 +531,33 @@ public sealed partial class ClipboardPanel
     /// </summary>
     private void AnchorShelfPalette(string kind)
     {
+        // 上沿在顶栏底边往上 6（mac top = barHeight − 6）：菜单在下面那排卡那一行里，往上伸 6
         _palette.VerticalAlignment = VerticalAlignment.Top;
         if (kind == "actions")
         {
             _palette.HorizontalAlignment = HorizontalAlignment.Right;
-            // 右内边距 20 + 图钉 + 齿轮 + 竖线和间距（同 mac 的 86）
-            _palette.Margin = new Thickness(0, 4, 86, 0);
+            _palette.Margin = new Thickness(0, -6, ActionsRightInset(), 0);
             return;
         }
 
         FrameworkElement? anchor = kind == "groups" ? _groupsVerb : SearchLineControl;
         var x = anchor is null ? 12 : anchor.TransformToVisual(ListHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
         _palette.HorizontalAlignment = HorizontalAlignment.Left;
-        _palette.Margin = new Thickness(Math.Max(12, x - (kind == "groups" ? 8 : 0)), 4, 0, 0);
+        _palette.Margin = new Thickness(Math.Max(12, x - (kind == "groups" ? 8 : 0)), -6, 0, 0);
+    }
+
+    /// <summary>
+    /// Ctrl+K 菜单的右缘对着「操作 Ctrl+K」键帽的右缘（mac：⌘K 右缘对着键帽）：按钮右边减它自己的右内边距 4，换算成离 ListHost 右边多远。
+    /// 量不到（还没排版）时按 86（mac 的常数）。列表样式同样用它。
+    /// </summary>
+    private double ActionsRightInset()
+    {
+        if (_actionsVerb is not { ActualWidth: > 0 } verb || ListHost.ActualWidth <= 0)
+        {
+            return 86;
+        }
+
+        var left = verb.TransformToVisual(ListHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+        return Math.Max(0, ListHost.ActualWidth - (left + verb.ActualWidth - 4));
     }
 }

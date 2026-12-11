@@ -10,7 +10,9 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using System.Numerics;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.UI;
@@ -30,6 +32,9 @@ internal sealed partial class ClipCardView : Grid
     private readonly StackPanel _titles;
     private readonly Border _keyCap;
     private readonly TextBlock _footer;
+    private readonly FontIcon _symbol;
+    /// <summary>色带上字的颜色（没来源是主文字色；取到程序色以后是白或 0.85 黑）：没勾的勾选圈、种类符号也用它（mac ink）。</summary>
+    private Brush _ink = Theme.PrimaryText();
     private bool _hovered;
     private bool _selected;
 
@@ -86,7 +91,8 @@ internal sealed partial class ClipCardView : Grid
         var kind = new TextBlock
         {
             Text = ClipLensView.TypeTitle(entry, form),
-            FontSize = 15,
+            // mac 15 / 11 → Windows 16 / 12（PLAN-v7 §2.1 换算：Segoe 同号看着小一圈，最小 12）
+            FontSize = 16,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -94,7 +100,7 @@ internal sealed partial class ClipCardView : Grid
         var when = new TextBlock
         {
             Text = ClipRowView.Relative(entry.CopiedAt),
-            FontSize = 11,
+            FontSize = 12,
             Opacity = 0.85,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -117,28 +123,38 @@ internal sealed partial class ClipCardView : Grid
             band.Children.Add(star);
         }
 
-        var icon = new Border { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Top };
+        // 右上 40：先放种类符号（22 号，mac text.alignleft / photo / doc），有来源程序、图标取到了再换成图标（带一点阴影）；
+        // 取不到的照旧是符号（mac 退回种类符号）
+        var icon = new Grid { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Top };
+        var shadowHost = new Canvas { Width = 40, Height = 40, IsHitTestVisible = false };
+        icon.Children.Add(shadowHost);
+        _symbol = new FontIcon
+        {
+            Glyph = entry.Kind switch { ClipKind.Image => Glyphs.Image, ClipKind.Files => Glyphs.File, _ => Glyphs.Text },
+            FontSize = 22,
+            Foreground = _ink,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        icon.Children.Add(_symbol);
         if (hasSource)
         {
-            void ShowIcon(ImageSource image) => icon.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
+            var image = new Microsoft.UI.Xaml.Controls.Image { Width = 40, Height = 40, Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed };
+            icon.Children.Add(image);
+            void ShowIcon(ImageSource source)
+            {
+                image.Source = source;
+                image.Visibility = Visibility.Visible;
+                _symbol.Visibility = Visibility.Collapsed;
+                IconShadow(shadowHost, image);
+            }
+
             if (ClipIcons.AppIcon(entry.SourceExe!, context.Scale, 40, ShowIcon) is { } cached)
             {
                 ShowIcon(cached);
             }
 
             _ = TintAsync(entry.SourceExe!, context.Scale, kind, when);
-        }
-        else
-        {
-            // 没有来源程序（自己新建的片段）：一个 22 号的种类符号（mac text.alignleft / photo / doc），不是色块
-            icon.Child = new FontIcon
-            {
-                Glyph = entry.Kind switch { ClipKind.Image => Glyphs.Image, ClipKind.Files => Glyphs.File, _ => Glyphs.Text },
-                FontSize = 22,
-                Foreground = Theme.PrimaryText(),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
         }
 
         AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
@@ -205,10 +221,13 @@ internal sealed partial class ClipCardView : Grid
         _footer = new TextBlock
         {
             Text = hasNote ? ClipLens.TextTitle(entry.Note) : Detail(entry),
-            FontSize = 11,
+            FontSize = 12,
             Foreground = hasNote ? Theme.SecondaryText() : Theme.TertiaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
+            // mac 底行在 ZStack 里居中
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(12, 0, 12, 0),
         };
@@ -262,7 +281,8 @@ internal sealed partial class ClipCardView : Grid
         _titles.Margin = new Thickness(isChecked is null ? 0 : 24, 0, 0, 0);
         var accent = Theme.AccentColor;
         _check.Background = new SolidColorBrush(isChecked == true ? accent : Colors.Transparent);
-        _check.BorderBrush = isChecked == true ? new SolidColorBrush(accent) : Theme.SecondaryText();
+        // 没勾的圈用色带上字的颜色（深色色带上是白的，mac ink）
+        _check.BorderBrush = isChecked == true ? new SolidColorBrush(accent) : _ink;
         _check.Child.Visibility = isChecked == true ? Visibility.Visible : Visibility.Collapsed;
         ApplyOverlay();
     }
@@ -305,6 +325,34 @@ internal sealed partial class ClipCardView : Grid
         var ink = new SolidColorBrush(style.DarkText ? Color.FromArgb(217, 0, 0, 0) : Colors.White);
         kind.Foreground = ink;
         when.Foreground = ink;
+        _ink = ink;
+        _symbol.Foreground = ink;
+        SetChecked(_checked);
+    }
+
+    /// <summary>
+    /// 程序图标底下一点阴影（mac .shadow(black 0.2, radius 2, y 1)）：Composition 的 DropShadow 挂在图标后面那块画布上、按图标的透明度画，
+    /// 不参与命中测试（没有 ThemeShadow 的点击穿透）。取不到时就没有阴影。
+    /// </summary>
+    private static void IconShadow(Canvas host, Microsoft.UI.Xaml.Controls.Image image)
+    {
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+            var shadow = compositor.CreateDropShadow();
+            shadow.BlurRadius = 4;
+            shadow.Offset = new Vector3(0, 1, 0);
+            shadow.Color = Color.FromArgb(51, 0, 0, 0);
+            shadow.Mask = image.GetAlphaMask();
+            var sprite = compositor.CreateSpriteVisual();
+            sprite.Size = new Vector2(40, 40);
+            sprite.Shadow = shadow;
+            ElementCompositionPreview.SetElementChildVisual(host, sprite);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"clipboard.card-icon-shadow-failed {ex.GetType().Name}");
+        }
     }
 
     /// <summary>「70 字」/「1200×800 · 120 KB」/「2 个文件」（同透镜的元信息）。</summary>
@@ -364,7 +412,7 @@ internal sealed partial class ClipCardView : Grid
 
         if (form == ContentForm.Link && ContentForms.FirstLink(text) is { } uri)
         {
-            return Link(uri);
+            return Link(uri, text);
         }
 
         if (form is ContentForm.Code or ContentForm.Json)
@@ -376,8 +424,9 @@ internal sealed partial class ClipCardView : Grid
         var block = new TextBlock
         {
             Text = shown,
-            FontSize = 13,
-            LineHeight = 19,
+            // mac 13、行距 3 → Windows 14、行高 20
+            FontSize = 14,
+            LineHeight = 20,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap,
             Foreground = new SolidColorBrush(ClipLensView.Ink),
@@ -410,8 +459,9 @@ internal sealed partial class ClipCardView : Grid
         var block = new TextBlock
         {
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 11,
-            LineHeight = 15,
+            // mac SF Mono 11、行距 2 → Cascadia 12（PLAN-v7 §2.1 代码 12，Windows 最小 12）
+            FontSize = 12,
+            LineHeight = 16,
             LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(12),
@@ -451,131 +501,109 @@ internal sealed partial class ClipCardView : Grid
         return grid;
     }
 
-    /// <summary>文件（mac ClipCard）：前 3 个 72 的系统图标（错开叠 18）+ 名字（12 号，最多 3 行）。</summary>
+    /// <summary>
+    /// 文件（mac ClipCard）：前 3 个 72 的缩略图叠 18 + 名字（12 号，一个一行）。先按「在」画出系统的文件符号，在不在、是不是文件夹、
+    /// 缩略图都在线程池上查（透镜的 CheckFileAsync：网络盘断了不卡界面），不在了的变淡、悬停写「找不到了」。
+    /// </summary>
     private static FrameworkElement FileList(IReadOnlyList<string> paths, double scale)
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(12) };
-        var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = -18 };
+        var thumbs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = -18 };
+        var names = new StackPanel();
         foreach (var path in paths.Take(3))
         {
-            var cell = new Border
+            var thumb = new Grid { Width = 72, Height = 72 };
+            var icon = new FontIcon { Glyph = Glyphs.File, FontSize = 48, Foreground = Theme.SecondaryText() };
+            thumb.Children.Add(icon);
+            thumbs.Children.Add(thumb);
+            var name = new TextBlock
             {
-                Width = 72,
-                Height = 72,
-                Child = new FontIcon { Glyph = Directory.Exists(path) ? Glyphs.Folder : Glyphs.File, FontSize = 48, Foreground = Theme.SecondaryText() },
+                Text = Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } fileName ? fileName : path,
+                FontSize = 12,
+                Foreground = new SolidColorBrush(ClipLensView.Ink),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
             };
-            void Show(ImageSource image)
-            {
-                cell.Child = null;
-                cell.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
-            }
-
-            if (ClipIcons.AppIcon(path, scale, 72, Show) is { } cached)
-            {
-                Show(cached);
-            }
-
-            icons.Children.Add(cell);
+            names.Children.Add(name);
+            ToolTipService.SetToolTip(thumb, path);
+            _ = ClipLensView.CheckFileAsync(path, icon, name, thumb, thumb, (uint)Math.Round(72 * Math.Max(1, scale)));
         }
 
-        panel.Children.Add(icons);
-        panel.Children.Add(new TextBlock
-        {
-            Text = string.Join('\n', paths.Take(3).Select(path => Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : path)),
-            FontSize = 12,
-            Foreground = new SolidColorBrush(ClipLensView.Ink),
-            MaxLines = 3,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        });
+        panel.Children.Add(thumbs);
+        panel.Children.Add(names);
         return panel;
     }
 
     /// <summary>
-    /// 链接（mac LinkCard shelf）：头图 96 铺满卡宽（取过预览才有，没有时网址家族色 + 大地球），下面标题（取到的或主机名，最多 2 行）、
-    /// 网站和主机、等宽 11 的网址。没取过的在选中时由面板取（同列表的透镜），取到后整张卡重建。
+    /// 链接（mac LinkCard(shelf:)）：透镜那块链接卡的竖排版（渐变 + 网站色块、取的时候扫光、取到了淡入）；取过的直接显示，没取过的
+    /// 这张卡出现 0.25 s 后自己去取（同透镜的拦截规则，最多同时 2 个），取到了原地换上。
     /// </summary>
-    private static FrameworkElement Link(Uri uri)
+    private static FrameworkElement Link(Uri uri, string text)
     {
-        var cached = LinkPreviewService.Enabled ? LinkPreviewService.Peek(uri) : null;
-        var host = uri.Host is { Length: > 0 } name ? name : uri.ToString();
-        var panel = new StackPanel { Spacing = 8 };
-        var hero = new Grid { Height = 96, Background = Theme.Family.Tint(Theme.Family.Url, 60) };
-        if (cached?.ImageBytes is { Length: > 0 } bytes)
+        var lens = new ClipLinkLens(uri, shelf: true);
+        if (!LinkPreviewService.Enabled)
         {
-            var image = new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.UniformToFill };
-            hero.Children.Add(image);
-            _ = DecodeAsync(image, bytes);
-        }
-        else
-        {
-            hero.Children.Add(new FontIcon { Glyph = Glyphs.Globe, FontSize = 36, Foreground = new SolidColorBrush(Theme.Family.Url) });
+            return lens;
         }
 
-        panel.Children.Add(hero);
-        var details = new StackPanel { Spacing = 6, Margin = new Thickness(12, 0, 12, 0) };
-        details.Children.Add(new TextBlock
+        if (LinkPreviewService.Peek(uri) is { } cached)
         {
-            Text = cached?.Preview.Title is { Length: > 0 } title ? title : host,
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-            MaxLines = 2,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        // 网站那一行：取到的网站图标 14（没有就是 11 号地球）+「站名 · 主机」12 次要色
-        var site = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        if (cached?.IconBytes is { Length: > 0 } iconBytes)
-        {
-            var favicon = new Microsoft.UI.Xaml.Controls.Image { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center };
-            _ = DecodeAsync(favicon, iconBytes);
-            site.Children.Add(favicon);
+            lens.Update(cached, animate: false);
         }
-        else
+        else if (LinkPreviewRules.CanFetch(uri) && !SensitiveText.LooksSensitive(text))
         {
-            site.Children.Add(new FontIcon { Glyph = Glyphs.Globe, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+            lens.Loaded += async (_, _) => await FetchAsync(lens);
         }
 
-        site.Children.Add(new TextBlock
-        {
-            Text = cached?.Preview.Site is { Length: > 0 } siteName && siteName != host ? $"{siteName} · {host}" : host,
-            FontSize = 12,
-            Foreground = Theme.SecondaryText(),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        details.Children.Add(site);
-        details.Children.Add(new TextBlock
-        {
-            Text = uri.ToString(),
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 11,
-            Foreground = Theme.TertiaryText(),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
-        });
-        panel.Children.Add(details);
-        return panel;
+        return lens;
     }
 
-    private static async Task DecodeAsync(Microsoft.UI.Xaml.Controls.Image image, byte[] bytes)
+    /// <summary>卡片样式里同时取的链接最多 2 个（一排十几张链接卡一起出来时不一下子开十几个请求）。</summary>
+    private static readonly SemaphoreSlim LinkFetches = new(2);
+
+    private static async Task FetchAsync(ClipLinkLens lens)
     {
+        await Task.Delay(250);
+        if (lens.XamlRoot is null || !LinkPreviewService.Enabled)
+        {
+            return;
+        }
+
+        if (LinkPreviewService.Peek(lens.Uri) is { } already)
+        {
+            lens.Update(already, animate: false);
+            return;
+        }
+
+        await LinkFetches.WaitAsync();
         try
         {
-            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            using (var writer = new Windows.Storage.Streams.DataWriter(stream.GetOutputStreamAt(0)))
+            // 卡已经滚出去、被拆了（XamlRoot 没了）就不取
+            if (lens.XamlRoot is null)
             {
-                writer.WriteBytes(bytes);
-                await writer.StoreAsync();
+                return;
             }
 
-            var bitmap = new BitmapImage { DecodePixelWidth = 480 };
-            await bitmap.SetSourceAsync(stream);
-            image.Source = bitmap;
+            lens.SetLoading(true);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var cached = await LinkPreviewService.FetchAsync(lens.Uri, timeout.Token);
+            if (cached is not null && LinkPreviewService.Enabled)
+            {
+                lens.Update(cached, animate: true);
+            }
+            else
+            {
+                lens.SetLoading(false);
+            }
         }
         catch (Exception ex)
         {
-            Log.Warn($"clipboard.card-hero-failed {ex.GetType().Name}");
+            lens.SetLoading(false);
+            Log.Warn($"clipboard.card-link-failed {ex.GetType().Name}");
+        }
+        finally
+        {
+            LinkFetches.Release();
         }
     }
 }

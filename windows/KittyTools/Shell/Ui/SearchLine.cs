@@ -146,7 +146,8 @@ public sealed partial class SearchLine : Grid
         Height = capsule ? 32 : 56;
         Padding = capsule ? new Thickness(12, 0, 12, 0) : new Thickness(18, 0, 18, 0);
         CornerRadius = capsule ? new CornerRadius(16) : new CornerRadius(0);
-        Background = capsule ? Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)) : null;
+        // mac Style.inputFill（0.045 / 0.07）= Kitty.Input
+        Background = capsule ? Theme.Brush("Kitty.Input", Color.FromArgb(11, 0, 0, 0)) : null;
         _icon.FontSize = capsule ? 14 : 17;
         _icon.Margin = new Thickness(0, 0, capsule ? 8 : 12, 0);
         _icon.Width = capsule ? 16 : 20;

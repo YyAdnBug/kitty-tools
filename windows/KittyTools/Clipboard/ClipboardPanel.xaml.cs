@@ -90,6 +90,8 @@ public sealed partial class ClipboardPanel : UserControl
         SearchLineControl.ExtendHairline();
         SearchBox.TextChanged += OnSearchTextChanged;
         AddHandler(KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: true);
+        // 卡片样式的 ←→ / Home / End / Ctrl+←→ / Shift+←→ 在搜索框处理之前接走（mac 这几个键只归卡，de9b251b doCommandBy），PLAN-v39
+        AddHandler(PreviewKeyDownEvent, new KeyEventHandler(OnPreviewKeyDown), handledEventsToo: true);
         AddHandler(KeyUpEvent, new KeyEventHandler(OnKeyUp), handledEventsToo: true);
         SearchBox.TextCompositionStarted += (_, _) => _composing = true;
         SearchBox.TextCompositionEnded += (_, _) =>
@@ -114,6 +116,14 @@ public sealed partial class ClipboardPanel : UserControl
         ListHost.Children.Add(_palette);
         ListHost.Children.Add(_dialogs);
         _dialogs.Closed += OnDialogClosed;
+        // 卡片样式：对话框里多出一行（报错、关键词）就跟着再往上长（mac onCardHeight）
+        _dialogs.CardResized += () =>
+        {
+            if (_cards && _active)
+            {
+                HeightRequested?.Invoke(ContentHeightDip, false);
+            }
+        };
         _palette.Closed += OnPaletteClosed;
         _palette.FilterReset += () => SetSearchQuietly(string.Empty);
         _list.ItemTapped += OnItemTapped;
@@ -640,12 +650,11 @@ public sealed partial class ClipboardPanel : UserControl
 
                 Footer.AddVerb(T("删除"), "Del", primary: false, DeleteSelected, danger: true, left: true);
                 Footer.AddVerb(T("取消"), "Esc", primary: false, CancelMultiSelect, left: true);
-                ToolTipService.SetToolTip(Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette),
-                    _cards ? T("全部操作（Ctrl+K）") : T("全部操作（Ctrl+K 或 →）"));
+                _actionsVerb = Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette);
+                ToolTipService.SetToolTip(_actionsVerb, _cards ? T("全部操作（Ctrl+K）") : T("全部操作（Ctrl+K 或 →）"));
                 Footer.AddSeparator();
                 AddFooterIcons();
             });
-            LayoutShelfBar();
             return;
         }
 
@@ -653,11 +662,8 @@ public sealed partial class ClipboardPanel : UserControl
         var paused = ClipboardService.Instance?.Paused == true && _mode.ShowsHistory;
         // 按住 Shift / Ctrl（mac 按住 ⌥ / ⌘）：左边换成那个键的替代动作，状态字让开
         var held = hasItems ? _shiftHeld ? "shift" : _showKeyHints ? "control" : string.Empty : string.Empty;
-        Footer.Status = held.Length > 0
-            ? string.Empty
-            : hasItems || paused
-                ? PanelFooterText.ClipStatus(_visible.Count, VisibleTotal, paused)
-                : string.Empty;
+        // 搜不到时照样写「0 / 总数 条」（mac countText 一直在）
+        Footer.Status = held.Length > 0 ? string.Empty : PanelFooterText.ClipStatus(_visible.Count, VisibleTotal, paused);
         var update = held.Length == 0 ? UpdateService.OfferedVersion : null;
         SetFooterActions($"single:{hasItems}:{_pinned}:{held}:{DefaultPlain}:{update}", () =>
         {
@@ -673,25 +679,23 @@ public sealed partial class ClipboardPanel : UserControl
             else if (held == "control")
             {
                 Footer.AddVerb(T("仅复制"), "Ctrl+Enter", primary: false, CopySelected, left: true, leadingKey: true);
-                Footer.Left.Children.Add(FooterHint("·"));
-                var cap = Ui.KeyCap.Create("Ctrl+1–9");
-                _footerHints.Add(cap);
-                Footer.Left.Children.Add(cap);
-                Footer.Left.Children.Add(FooterHint(T("直接粘贴")));
+                // 只提示、不能点的（mac：「·」tertiary、键帽、「直接粘贴」secondary），在左边那一组里，提示出来时一起藏
+                Footer.AddLeft(FooterHint("·", tertiary: true));
+                Footer.AddLeft(Ui.KeyCap.Create("Ctrl+1–9"));
+                Footer.AddLeft(FooterHint(T("直接粘贴")));
             }
 
             if (hasItems)
             {
                 // 悬停提示同 mac ClipBarControls：「粘贴到当前应用（Enter）」「全部操作（Ctrl+K 或 →）」，卡片样式里 → 是换卡，只写 Ctrl+K
                 ToolTipService.SetToolTip(Footer.AddVerb(T("粘贴"), "↩", primary: true, PasteDefault), T("粘贴到当前应用（Enter）"));
-                ToolTipService.SetToolTip(Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette),
-                    _cards ? T("全部操作（Ctrl+K）") : T("全部操作（Ctrl+K 或 →）"));
+                _actionsVerb = Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette);
+                ToolTipService.SetToolTip(_actionsVerb, _cards ? T("全部操作（Ctrl+K）") : T("全部操作（Ctrl+K 或 →）"));
                 Footer.AddSeparator();
             }
 
             AddFooterIcons();
         });
-        LayoutShelfBar();
     }
 
     private Button UpdateHint(string version)
@@ -714,6 +718,7 @@ public sealed partial class ClipboardPanel : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("更新到 {0}", version));
+        ToolTipService.SetToolTip(button, T("有新版本：下载并安装 {0}，装好自动重新打开", version));
         button.Click += (_, _) =>
         {
             CloseRequested?.Invoke();
@@ -725,19 +730,14 @@ public sealed partial class ClipboardPanel : UserControl
         return button;
     }
 
-    /// <summary>底栏左边只提示、不能点的字（mac：secondary）；跟着 ClearActions 一起清掉。</summary>
-    private TextBlock FooterHint(string text)
+    /// <summary>底栏左边只提示、不能点的字（mac：secondary，「·」tertiary）；放进 Footer 左边那一组，跟着 ClearActions 一起清掉。</summary>
+    private static TextBlock FooterHint(string text, bool tertiary = false) => new()
     {
-        var block = new TextBlock
-        {
-            Text = text,
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        _footerHints.Add(block);
-        return block;
-    }
+        Text = text,
+        FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+        Foreground = tertiary ? Theme.TertiaryText() : Theme.SecondaryText(),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     /// <summary>齿轮（Ctrl+,）、图钉（Ctrl+P）。</summary>
     private void AddFooterIcons()
@@ -764,8 +764,8 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>多选「收藏夹…」那个按钮（收藏夹列表锚在它上面 / 下面）。</summary>
     private Button? _groupsVerb;
 
-    /// <summary>底栏左边那几个只提示的字（按住 Ctrl 时的「· Ctrl+1–9 直接粘贴」），换样子时拿掉。</summary>
-    private readonly List<FrameworkElement> _footerHints = new();
+    /// <summary>「操作 Ctrl+K」那个按钮（Ctrl+K 菜单的右缘对着它的键帽，ActionsRightInset）。</summary>
+    private Button? _actionsVerb;
 
     private void SetFooterActions(string key, Action build)
     {
@@ -776,13 +776,8 @@ public sealed partial class ClipboardPanel : UserControl
 
         _footerActions = key;
         Footer.ClearActions();
-        foreach (var hint in _footerHints)
-        {
-            Footer.Left.Children.Remove(hint);
-        }
-
-        _footerHints.Clear();
         _groupsVerb = null;
+        _actionsVerb = null;
         build();
     }
 
@@ -1391,8 +1386,40 @@ public sealed partial class ClipboardPanel : UserControl
         return _titleMeasure.DesiredSize.Width;
     }
 
+    /// <summary>
+    /// 卡片样式的键（PLAN-v39）：在隧道阶段接走，搜索框根本收不到——不然它先挪了光标、Shift+→ 选中了搜索词、Ctrl+←→ 按词跳，
+    /// 再冒泡到这里换卡。菜单、对话框开着、输入法组字时不接（键归它们）。
+    /// </summary>
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        _cardKeyEaten = false;
+        if (!_active || !_cards || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen || _palette.IsOpen)
+        {
+            return;
+        }
+
+        if (HandleCardKey(e, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)))
+        {
+            _cardKeyEaten = true;
+            if (_pendingChip)
+            {
+                _pendingChip = false;
+                UpdateFilterChips();
+            }
+        }
+    }
+
+    /// <summary>这一下已经在 OnPreviewKeyDown 里当卡片的键处理了：冒泡上来的 KeyDown 不再做一遍。</summary>
+    private bool _cardKeyEaten;
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardKeyEaten)
+        {
+            _cardKeyEaten = false;
+            return;
+        }
+
         // REVIEW R64 E：输入法组字时的 Enter / Esc / ↑↓ 是给输入法的（上屏、取消、选词），别当成粘贴、收起、换行。
         // 0xE5 = VK_PROCESSKEY：按键先交给了输入法。
         if (!_active || _composing || e.Key == (VirtualKey)0xE5)
@@ -1463,12 +1490,6 @@ public sealed partial class ClipboardPanel : UserControl
 
         // 菜单开着：↑↓ Enter → ← Esc Tab 归菜单；Ctrl 组合键做了才收起菜单（mac：同启动器）。
         if (_palette.IsOpen && HandlePaletteKey(e, control))
-        {
-            return;
-        }
-
-        // 卡片样式（PLAN-v39）：←→ 换卡、↑↓ 吞掉、Home / End 第一张 / 最后一张、Ctrl+←→ / Shift+Tab 换顶栏的标签
-        if (_cards && HandleCardKey(e, control, shift))
         {
             return;
         }
@@ -2034,10 +2055,8 @@ public sealed partial class ClipboardPanel : UserControl
         _linkCts?.Cancel();
         _linkPending = null;
 
-        // 卡片样式没有透镜：选中的那张是链接就取它的（取到后那张卡重建，PLAN-v39）
-        var uri = _cards
-            ? SelectedEntry is { Kind: ClipKind.Text, Form: ContentForm.Link } link ? ContentForms.FirstLink(link.Text) : null
-            : _linkLens?.Uri;
+        // 卡片样式没有透镜：每张链接卡自己去取（ClipCardView.Link，PLAN-v39）
+        var uri = _cards ? null : _linkLens?.Uri;
         if (!LinkPreviewService.Enabled || uri is null || LinkPreviewService.Peek(uri) is not null ||
             !LinkPreviewRules.CanFetch(uri) || SensitiveText.LooksSensitive(SelectedEntry?.Text ?? string.Empty))
         {
@@ -2064,16 +2083,6 @@ public sealed partial class ClipboardPanel : UserControl
     private async Task LoadLinkPreviewAsync(Uri uri, CancellationToken cancellationToken)
     {
         var cached = await LinkPreviewService.FetchAsync(uri, cancellationToken);
-        if (_cards)
-        {
-            if (!cancellationToken.IsCancellationRequested && cached is not null && LinkPreviewService.Enabled && _selected >= 0)
-            {
-                _shelf?.Rebuild(_selected);
-            }
-
-            return;
-        }
-
         if (cancellationToken.IsCancellationRequested || _linkLens is not { } lens || lens.Uri != uri)
         {
             return;
@@ -2405,7 +2414,8 @@ public sealed partial class ClipboardPanel : UserControl
         {
             _palette.HorizontalAlignment = top ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             _palette.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-            _palette.Margin = top ? new Thickness(12, 4, 0, 0) : new Thickness(0, 0, 12, 4);
+            // Ctrl+K 的右缘对着「操作 Ctrl+K」的键帽（mac），筛选面板锚在搜索线左下
+            _palette.Margin = top ? new Thickness(12, 4, 0, 0) : new Thickness(0, 0, ActionsRightInset(), 4);
             if (kind == "groups" && _groupsVerb is { } verb)
             {
                 // 多选「收藏夹…」：锚在那个按钮上方、左缘对齐（mac 体检 C3）

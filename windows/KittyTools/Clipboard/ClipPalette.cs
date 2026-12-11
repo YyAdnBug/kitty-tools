@@ -3,6 +3,7 @@
 // 行 28：[勾选列 12] 图标 12（主文字色）+ 名字 13 ⋯ 说明 11 tertiary + 键位 11 medium secondary 的纯字 / ›；勾着的是品牌粉 ✓，
 // 危险项的图标和名字用危险色，节和节之间一条发丝线；有子列表的行尾一个 ›，进去后顶上一行「‹ 标题」。
 // ↑↓ 选、Enter 执行（子列表行是进去）、→ 进子列表、过滤词为空时 ← 回上一级；鼠标悬停选中、点击执行。
+using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Ui;
 using Microsoft.UI;
@@ -10,6 +11,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
@@ -54,8 +56,8 @@ internal sealed partial class ClipPalette : Grid
         BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0));
         BorderThickness = new Thickness(1);
         Visibility = Visibility.Collapsed;
-        // 不用 ThemeShadow + Translation Z：菜单浮在列表上时它可能让点击落到后面的条目上（2026-10-28 用户报点菜单穿透）；
-        // 边上一条发丝线就分得开层次（mac 另有浮起阴影 0.25 / 18 / 8，MAC-DIFF 记着）。
+        // 浮起阴影（mac floatingShadow 0.25 / 18 / 下移 8）不用 ThemeShadow + Translation Z：菜单浮在列表上时它让点击落到后面的条目上
+        // （2026-10-28 用户报点菜单穿透）；改成 Composition 的 DropShadow 画在 Scrim 里一块跟着菜单的画布上（ApplyShadow），不参与命中测试。
         _rows.Padding = new Thickness(5, 0, 5, 0);
         _scroll = new ScrollViewer
         {
@@ -64,7 +66,20 @@ internal sealed partial class ClipPalette : Grid
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             IsTabStop = false,
         };
+        // 子列表顶上的「‹ 标题」在滚动区外面（mac headerRow），滚动时不会被滚走
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Children.Add(_header);
+        SetRow(_scroll, 1);
         Children.Add(_scroll);
+        Scrim.Children.Add(_shadowHost);
+        LayoutUpdated += (_, _) =>
+        {
+            if (_open)
+            {
+                PlaceShadow();
+            }
+        };
         AutomationProperties.SetName(this, T("菜单"));
         Scrim.Tapped += (_, args) =>
         {
@@ -78,7 +93,18 @@ internal sealed partial class ClipPalette : Grid
         };
     }
 
-    public bool IsOpen => Visibility == Visibility.Visible;
+    /// <summary>开着（关的时候先算关了、再淡出 0.10 s 才真的收起，mac removal opacity fadeOut）。</summary>
+    public bool IsOpen => _open;
+
+    private bool _open;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _hideTimer;
+
+    /// <summary>子列表顶上的「‹ 标题」那一行和它下面的发丝线（滚动区外面）。</summary>
+    private readonly StackPanel _header = new() { Padding = new Thickness(5, 0, 5, 0) };
+
+    /// <summary>Scrim 里跟着菜单的那块画布：DropShadow 挂在它上面。</summary>
+    private readonly Canvas _shadowHost = new() { IsHitTestVisible = false };
+    private Microsoft.UI.Composition.SpriteVisual? _shadow;
 
     /// <summary>
     /// 底：应用内的亚克力（WinUI 3 的 AcrylicBrush 只模糊窗口里垫在下面的内容 = mac 的 regularMaterial；数照 Fluent 的 AcrylicInAppFillColorDefault），
@@ -127,10 +153,93 @@ internal sealed partial class ClipPalette : Grid
         _filter = string.Empty;
         _selected = 0;
         ApplySurface();
+        _open = true;
+        _hideTimer?.Stop();
+        IsHitTestVisible = true;
+        Scrim.IsHitTestVisible = true;
         Visibility = Visibility.Visible;
         Scrim.Visibility = Visibility.Visible;
         Render();
-        Motion.Entrance(this, MotionCurve.Settle, rise: Kind == "filter" ? -6 : 6);
+        AnimateIn();
+    }
+
+    /// <summary>
+    /// 出现：从锚着的那个角 0.92 → 1 放大 + 淡入，snap 弹簧（mac ActionMenu.appear：⌘K 锚在右下、筛选面板左上；卡片样式三个都锚在上面）。
+    /// 锚哪个角看宿主给的对齐（右对齐 = 右边、下对齐 = 下边）。系统关了动画效果时只淡入（mac reduceMotion）。2026-12-11 起动效跟 mac，
+    /// 推翻原来「全 App 不做从小放大」那条。
+    /// </summary>
+    private void AnimateIn()
+    {
+        try
+        {
+            UpdateLayout();
+            var visual = ElementCompositionPreview.GetElementVisual(this);
+            var compositor = visual.Compositor;
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0f, 0f);
+            fade.InsertKeyFrame(1f, 1f);
+            fade.Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds);
+            visual.StartAnimation("Opacity", fade);
+            ApplyShadow(1f);
+            var spring = MotionCurves.Effective(MotionCurve.Snap, Motion.Reduced);
+            if (spring is null)
+            {
+                visual.Scale = Vector3.One;
+                return;
+            }
+
+            visual.CenterPoint = new Vector3(
+                HorizontalAlignment == HorizontalAlignment.Right ? (float)ActualWidth : 0f,
+                VerticalAlignment == VerticalAlignment.Bottom ? (float)ActualHeight : 0f,
+                0f);
+            visual.Scale = new Vector3(0.92f, 0.92f, 1f);
+            visual.StartAnimation("Scale", Motion.CurveTo(compositor, Vector3.One, spring.Value));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"palette.appear-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// 浮起阴影（mac floatingShadow：黑 0.25、模糊 18、下移 8）：Scrim 里一块和菜单一样大、一样位置的透明画布挂 DropShadow。
+    /// 第一次打开时建，之后每次布局跟着菜单挪（PlaceShadow）；淡入淡出和菜单一起。
+    /// </summary>
+    private void ApplyShadow(float opacity)
+    {
+        try
+        {
+            if (_shadow is null)
+            {
+                var compositor = ElementCompositionPreview.GetElementVisual(_shadowHost).Compositor;
+                var shadow = compositor.CreateDropShadow();
+                shadow.BlurRadius = 18;
+                shadow.Offset = new Vector3(0, 8, 0);
+                shadow.Color = Color.FromArgb(64, 0, 0, 0);
+                _shadow = compositor.CreateSpriteVisual();
+                _shadow.Shadow = shadow;
+                ElementCompositionPreview.SetElementChildVisual(_shadowHost, _shadow);
+            }
+
+            PlaceShadow();
+            Motion.Fade(_shadowHost, opacity, opacity > 0 ? MotionCurves.FadeInSeconds : MotionCurves.FadeOutSeconds);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"palette.shadow-failed {ex.GetType().Name}");
+        }
+    }
+
+    private void PlaceShadow()
+    {
+        if (_shadow is null || Scrim.XamlRoot is null || XamlRoot is null)
+        {
+            return;
+        }
+
+        var at = TransformToVisual(Scrim).TransformPoint(new Windows.Foundation.Point(0, 0));
+        _shadow.Offset = new Vector3((float)at.X, (float)at.Y, 0);
+        _shadow.Size = new Vector2((float)ActualWidth, (float)ActualHeight);
     }
 
     /// <summary>条目变了（比如收藏夹多了一个）：照现在这一级重画，选中的位置不动。</summary>
@@ -144,7 +253,7 @@ internal sealed partial class ClipPalette : Grid
 
     public void Close()
     {
-        if (!IsOpen)
+        if (!_open)
         {
             return;
         }
@@ -152,10 +261,33 @@ internal sealed partial class ClipPalette : Grid
         // 菜单关了（执行了、Esc）：排着要念的那一行不念了（PLAN-v30 §3）
         ScreenReader.Cancel();
 
-        Visibility = Visibility.Collapsed;
-        Scrim.Visibility = Visibility.Collapsed;
+        // 马上算关了（点不到、键盘不归它），画面淡出 0.10 s 再收起（mac removal：opacity fadeOut）；这期间又打开就接着用
+        _open = false;
+        IsHitTestVisible = false;
+        Scrim.IsHitTestVisible = false;
         _parent = null;
+        Motion.Fade(this, 0f, MotionCurves.FadeOutSeconds);
+        ApplyShadow(0f);
+        _hideTimer ??= CreateHideTimer();
+        _hideTimer.Stop();
+        _hideTimer.Start();
         Closed?.Invoke();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateHideTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (!_open)
+            {
+                Visibility = Visibility.Collapsed;
+                Scrim.Visibility = Visibility.Collapsed;
+            }
+        };
+        return timer;
     }
 
     /// <summary>搜索框里的字（菜单开着时它是过滤词）；按名字和拼音首字母、全拼过滤当前这一级。</summary>
@@ -261,7 +393,7 @@ internal sealed partial class ClipPalette : Grid
     private void Render()
     {
         var level = _parent?.Submenu ?? _root;
-        _shown = level.Where(item => Search.MatchesTitle(item.Title, _filter)).ToList();
+        _shown = level.Where(item => Matches(item, _filter)).ToList();
         if (_selected >= _shown.Count)
         {
             _selected = Math.Max(0, _shown.Count - 1);
@@ -274,6 +406,7 @@ internal sealed partial class ClipPalette : Grid
 
         _rows.Children.Clear();
         _rowViews.Clear();
+        _header.Children.Clear();
         if (_parent is { } parent)
         {
             var back = HeaderRow(parent.Title);
@@ -282,9 +415,12 @@ internal sealed partial class ClipPalette : Grid
                 args.Handled = true;
                 Back();
             };
-            _rows.Children.Add(back);
-            _rows.Children.Add(Separator());
+            _header.Children.Add(back);
+            _header.Children.Add(Separator());
         }
+
+        // 子列表少给 1.5 行（「‹ 标题」和它下面的线），整个菜单不比第一级高（mac height(header:)）
+        _scroll.MaxHeight = _parent is null ? MaxListHeight : MaxListHeight - RowHeight * 1.5;
 
         // 这一级里有能勾的（筛选面板、收藏夹列表，或者哪一项勾着）：每行前面留 12 的勾选列（mac checkable）
         var checkable = Kind == "filter" || Kind == "groups" || level.Any(item => item.Checked);
@@ -346,6 +482,44 @@ internal sealed partial class ClipPalette : Grid
                 "groups" => T("没有匹配的收藏夹"),
                 _ => T("没有匹配的操作"),
             };
+
+    /// <summary>
+    /// 过滤（mac ActionMenu.filter）：标题（名字和拼音首字母、全拼）、说明（打「来源」列出全部来源那几行）、英文界面里标题的中文原文
+    /// （mac item.original：英文界面里打中文、拼音也找得到）。
+    /// </summary>
+    private static bool Matches(PaletteItem item, string filter)
+        => filter.Length == 0 ||
+           Search.MatchesTitle(item.Title, filter) ||
+           (item.Detail is { } detail && Search.MatchesTitle(detail, filter)) ||
+           (Original(item.Title) is { } original && Search.MatchesTitle(original, filter));
+
+    /// <summary>英文界面里一个显示的标题对应的中文原文（按英文表反查，第一次用时建；中文界面不用）。</summary>
+    private static string? Original(string shown)
+    {
+        if (!L10n.IsEnglish)
+        {
+            return null;
+        }
+
+        if (_originals is null)
+        {
+            // ponytail: 整张英文表反过来存一份（几千条字符串），只在英文界面开过菜单后才建
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (_, entries) in L10nTable.Parts())
+            {
+                foreach (var (key, english) in entries)
+                {
+                    map.TryAdd(english, key);
+                }
+            }
+
+            _originals = map;
+        }
+
+        return _originals.TryGetValue(shown, out var chinese) ? chinese : null;
+    }
+
+    private static Dictionary<string, string>? _originals;
 
     /// <summary>节和节之间一条发丝线（左右 8、上下 4）。</summary>
     private static Border Separator() => new()
@@ -461,7 +635,8 @@ internal sealed partial class ClipPalette : Grid
             var text = new TextBlock
             {
                 Text = detail,
-                FontSize = 11,
+                // mac 11 → Windows 12（PLAN-v7 §2.1，Windows 最小 12）
+                FontSize = 12,
                 Foreground = Theme.TertiaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = 120,
@@ -475,7 +650,7 @@ internal sealed partial class ClipPalette : Grid
             ? new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 10, Foreground = Theme.SecondaryText() }
             : item.Shortcut is { } shortcut
                 // 键位是纯字（mac 11 medium rounded secondary），不画键帽
-                ? new TextBlock { Text = shortcut, FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Theme.SecondaryText() }
+                ? new TextBlock { Text = shortcut, FontSize = 12, FontWeight = FontWeights.Medium, Foreground = Theme.SecondaryText() }
                 : null;
         if (trailing is not null)
         {
