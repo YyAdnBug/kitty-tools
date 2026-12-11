@@ -237,6 +237,29 @@ struct LaunchpadTests {
     #expect(layout.pageCount == 1)
     #expect(layout.tiles.isEmpty)
   }
+
+  /// 「恢复默认排列」认「已经是默认的了」：同样的 App 建两次默认排法算一样（「其他」文件夹的 id 每次不同），挪了一格就不一样
+  @Test func defaultLayoutIsArrangedLikeItself() {
+    let apps = [
+      app("Safari", system: true), app("Notes", system: true), app("Terminal", utilities: true),
+      app("Disk Utility", utilities: true), app("Zed"),
+    ]
+    let first = LaunchpadLayout.defaultLayout(apps, capacity: 35)
+    let second = LaunchpadLayout.defaultLayout(apps, capacity: 35)
+    #expect(first != second)  // 文件夹 id 不同
+    #expect(first.isArranged(like: second))
+    var moved = first
+    moved.pages[0].swapAt(0, 1)
+    #expect(!first.isArranged(like: moved))
+    var renamed = first
+    if let index = renamed.pages[0].firstIndex(where: { $0.folder != nil }),
+      var folder = renamed.pages[0][index].folder
+    {
+      folder.name += "x"
+      renamed.pages[0][index] = .folder(folder)
+    }
+    #expect(!first.isArranged(like: renamed))
+  }
 }
 
 /// macOS 15 上整个藏起来（2026-10-19 用户定：15 有系统自带的启动台）。开发机是 27，真 15 只能手测；

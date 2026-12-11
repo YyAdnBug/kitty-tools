@@ -99,10 +99,11 @@ private struct AdvancedSheet<Content: View>: View {
         .settingsScrollTarget()
         .overlay(alignment: .top) { Hairline() }
       HStack(spacing: 10) {
-        ResetDefaultsButton(
-          keys: SettingsReset.keys(
-            of: SettingsItem.allCases.filter { $0.page == page && $0.place == .advanced }),
-          place: page.advancedTitle)
+        // 这一页的高级里没有能恢复的键（菜单栏收纳：只有图标间距，它有自己的「标准」）就不放：放了永远是灰的
+        let keys = page.advancedResetKeys
+        if !keys.isEmpty {
+          ResetDefaultsButton(keys: keys, place: page.advancedTitle)
+        }
         Spacer()
         Button("完成", action: close)
           .buttonStyle(BrandButtonStyle())
