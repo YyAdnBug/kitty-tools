@@ -106,7 +106,10 @@ final class SelectionView: NSView, NSTextViewDelegate {
   /// 截图：选区已确定，可以调整、标注、选输出方式
   var isAdjusting = false {
     didSet {
-      if !isAdjusting { toolbarOrigin = nil }  // 重新框、回到待选：栏回到贴着选区的位置
+      if !isAdjusting {  // 重新框、回到待选：栏、尺寸胶囊回到贴着选区的位置
+        toolbarOrigin = nil
+        sizeFieldMoved = nil
+      }
       if isAdjusting, !oldValue, let selection {
         announce(String(localized: "已选中 \(sizeText(selection))"))
       }
@@ -173,8 +176,10 @@ final class SelectionView: NSView, NSTextViewDelegate {
     case moveAnnotation(Annotation, start: CGPoint, before: [Annotation], copyOf: UUID?)
     /// 拖选中标注的手柄改大小；offset 是按下时手柄离按下的点多远（线类两端、弯曲手柄：按在手柄边上一拖，手柄不先跳到光标上）
     case resizeAnnotation(Annotation, Annotation.Handle, before: [Annotation], offset: CGVector)
-    /// 按住工具栏的空白处（把手、按钮之间、两头、分隔线）拖：挪开工具栏（issue #65）；origin 是按下时栏的左下角
+    /// 按住工具栏（录屏是录制条）的空白处（把手、按钮之间、两头、分隔线）拖：挪开它（issue #65）；origin 是按下时栏的左下角
     case moveToolbar(start: CGPoint, origin: CGPoint)
+    /// 按住译文卡片的边距、标题拖：挪开卡片；origin 是按下时卡片的左下角
+    case moveCard(start: CGPoint, origin: CGPoint)
   }
 
   var annotationCanvas: AnnotationCanvas?
@@ -216,6 +221,8 @@ final class SelectionView: NSView, NSTextViewDelegate {
   var styleBar: StyleBar?
   /// 拖过的工具栏左下角（issue #65）：这个选区里一直按它摆，挪选区、改大小都不跳回去；重新框、选上次区域、双击把手作废
   var toolbarOrigin: CGPoint? { didSet { if toolbarOrigin != oldValue { refresh() } } }
+  /// 拖过的尺寸胶囊左下角（同 toolbarOrigin）：这个选区里一直按它摆，重新框、选上次区域作废
+  var sizeFieldMoved: CGPoint? { didSet { if sizeFieldMoved != oldValue { refresh() } } }
   /// 按 H 藏起了工具栏、样式托盘和尺寸胶囊（issue #65）：这一次截图里一直藏着（重新框也是），再按一次回来
   var barsHidden = false { didSet { refresh() } }
   /// 录屏的录制条（截图工具栏的位置）
@@ -400,6 +407,10 @@ final class SelectionView: NSView, NSTextViewDelegate {
     sizeField.onCommit = { [unowned self] in finishSizeEditing(commit: true) }
     sizeField.onCancel = { [unowned self] in escape() }
     sizeField.onRatio = { [unowned self] in toggleRatioMenu() }
+    sizeField.onMove = { [unowned self] origin in
+      hudMenu?.dismiss()  // 比例菜单锚在胶囊上，不跟着走
+      sizeFieldMoved = origin
+    }
     addSubview(sizeField)
     hint.setParts(hintParts)
     // 不显示操作提示：一开始就是透明的（不设 isHidden，同 dismissHint）；flashHint 照样浮上来再淡出
@@ -633,6 +644,7 @@ final class SelectionView: NSView, NSTextViewDelegate {
     drag = nil
     draft = nil
     toolbarOrigin = nil
+    sizeFieldMoved = nil
     selection = rect
     isAdjusting = true
     refreshCursor()

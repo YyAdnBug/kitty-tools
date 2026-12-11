@@ -69,18 +69,30 @@ extension SelectionView {
       session.activate(self)
       mouse = point
     }
-    // 工具栏上没按钮的地方（把手、按钮间隙、两头、分隔线）不接事件，顺着响应链落到这里：按住拖是挪开工具栏，双击回到
-    // 贴着选区的位置（issue #65）。按钮自己接点按，到不了这里
-    if let toolbar, toolbar.isShown, toolbar.frame.contains(point) {
+    // 工具栏（录屏是录制条）上没按钮的地方（把手、按钮间隙、两头、分隔线）不接事件，顺着响应链落到这里：按住拖是挪开
+    // 它，双击回到贴着选区的位置（issue #65）。按钮自己接点按，到不了这里
+    if let bar = [toolbar as PopView?, recordBar].compactMap({ $0 }).first(where: {
+      $0.isShown && $0.frame.contains(point)
+    }) {
       if event.clickCount == 2 {
         toolbarOrigin = nil
         return
       }
       NSCursor.closedHand.set()
-      drag = .moveToolbar(start: point, origin: toolbar.frame.origin)
+      drag = .moveToolbar(start: point, origin: bar.frame.origin)
       return
     }
-    // 别的栏（样式托盘、菜单、译文卡片）的间隙、边距同样落到这里：当作点在栏上，什么也不做
+    // 译文卡片的边距、标题（按钮、字、滚动条自己接）：同工具栏，按住拖挪开，双击回到贴着选区
+    if let card = translationCard, card.frame.contains(point), let selection {
+      if event.clickCount == 2 {
+        card.setFrameOrigin(cardHome(size: card.frame.size, selection: selection).origin)
+        return refresh()
+      }
+      NSCursor.closedHand.set()
+      drag = .moveCard(start: point, origin: card.frame.origin)
+      return
+    }
+    // 别的栏（样式托盘、菜单）的间隙、边距同样落到这里：当作点在栏上，什么也不做
     if isOverBars(point) { return }
     // 在输入文字时点了输入框外面：先把文字收下，这一下不做别的
     if editor != nil { return endEditing() }
@@ -190,6 +202,13 @@ extension SelectionView {
     case .moveToolbar(let start, let origin)?:
       NSCursor.closedHand.set()
       toolbarOrigin = CGPoint(x: origin.x + point.x - start.x, y: origin.y + point.y - start.y)
+    case .moveCard(let start, let origin)?:
+      NSCursor.closedHand.set()
+      guard let card = translationCard, let selection else { break }
+      let moved = CGPoint(x: origin.x + point.x - start.x, y: origin.y + point.y - start.y)
+      card.setFrameOrigin(
+        Self.draggedToolbar(moved, size: card.frame.size, selection: selection, in: bounds).origin)
+      refresh()  // 尺寸胶囊让着卡片
     case nil:
       break
     }
@@ -396,7 +415,7 @@ extension SelectionView {
         replace(original)
       }
       recordUndo(from: before)
-    case .move?, .resize?, .moveToolbar?, nil:
+    case .move?, .resize?, .moveToolbar?, .moveCard?, nil:
       break
     }
     if adjusts { refreshCursor() }
@@ -425,10 +444,14 @@ extension SelectionView {
     if let translationCard, translationCard.hasText(at: point, in: self) {
       return NSCursor.iBeam.set()
     }
-    // 工具栏上拖得动的地方（没按钮的）是张开的手（issue #65）
+    // 工具栏、录制条、译文卡片上拖得动的地方（没按钮的）是张开的手（issue #65）
     if let toolbar, toolbar.isShown, toolbar.frame.contains(point),
       toolbar.isBlank(at: convert(point, to: toolbar))
     {
+      return NSCursor.openHand.set()
+    }
+    for bar in [recordBar as HUDBar?, translationCard].compactMap({ $0 })
+    where bar.isShown && bar.frame.contains(point) && bar.isBlank(at: convert(point, to: bar)) {
       return NSCursor.openHand.set()
     }
     if isOverControls(point) { return NSCursor.arrow.set() }

@@ -158,9 +158,7 @@ extension SelectionView {
       finishSizeEditing(commit: true)
       endEditing()
     }
-    let toolbarFrame = toolbar.flatMap { $0.isShown ? $0.frame : nil }
-    let (origin, edge) = Self.cardPlacement(
-      size: card.frame.size, selection: selection, toolbar: toolbarFrame, in: bounds)
+    let (origin, edge) = cardHome(size: card.frame.size, selection: selection)
     card.setFrameOrigin(origin)
     addSubview(card)
     translationCard = card
@@ -206,6 +204,12 @@ extension SelectionView {
     if translationCard != nil {
       flashHint([showingOriginal ? String(localized: "正在看原文") : String(localized: "已换回译文")])
     }
+  }
+
+  /// 卡片贴着选区的位置（cardPlacement，让着现在的工具栏）：挂上时、双击卡片空白处回去时
+  func cardHome(size: CGSize, selection: CGRect) -> (origin: CGPoint, edge: PopView.Edge) {
+    let toolbarFrame = toolbar.flatMap { $0.isShown ? $0.frame : nil }
+    return Self.cardPlacement(size: size, selection: selection, toolbar: toolbarFrame, in: bounds)
   }
 
   /// 译文卡片放哪（拍板 B3，纯函数，配单测）：选区外、工具栏的另一侧（栏在下面挂上面、栏在上面挂下面），离选区 10，

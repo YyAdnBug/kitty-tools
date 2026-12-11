@@ -56,6 +56,69 @@ struct ShotChromeTests {
     #expect(record.edge == .top)
   }
 
+  // 尺寸胶囊（2026-12-11 用户拍板「先下面再里面」）：一律贴着选区左边那条线——左上角外 → 左下角外 → 选区里左上角
+  // （离边 8）→ 又高又窄时才去两侧（先左后右，和上边对齐，不竖直居中贴着中间的拉手）；挂着译文卡片时两侧排在选区里前面
+  // （同日拍板「贴上面的角放两侧」）；挡到栏 / 提示（左右留 6）的跳过
+  @Test func sizeFieldOrigin() {
+    let bounds = CGRect(x: 0, y: 0, width: 1200, height: 800)
+    let size = CGSize(width: 150, height: 26)
+    func place(_ selection: CGRect, _ obstacles: [CGRect] = [], card: Bool = false) -> CGPoint? {
+      SelectionView.sizeFieldOrigin(
+        size: size, selection: selection, in: bounds, avoiding: obstacles, sidesFirst: card)
+    }
+    // 平常：左上角外 8；小数点的选区落在整点上
+    #expect(place(CGRect(x: 300, y: 300, width: 400, height: 200)) == CGPoint(x: 300, y: 508))
+    #expect(place(CGRect(x: 300.4, y: 300.6, width: 400, height: 200)) == CGPoint(x: 300, y: 509))
+    // 很小（菜单栏、程序坞图标）照样在左上角外
+    #expect(place(CGRect(x: 500, y: 400, width: 20, height: 20)) == CGPoint(x: 500, y: 428))
+    // 贴左、贴右：横向夹在屏内
+    #expect(place(CGRect(x: 0, y: 300, width: 400, height: 200)) == CGPoint(x: 0, y: 508))
+    #expect(place(CGRect(x: 1150, y: 300, width: 50, height: 200)) == CGPoint(x: 1050, y: 508))
+    // 贴顶：左下角外 8
+    let top = CGRect(x: 300, y: 700, width: 400, height: 100)
+    #expect(place(top) == CGPoint(x: 300, y: 666))
+    // 贴顶、下面左边被工具栏占着：进选区左上角，不去右侧
+    let toolbar = CGRect(x: 250, y: 646, width: 450, height: 44)
+    #expect(place(top, [toolbar]) == CGPoint(x: 308, y: 766))
+    // 贴底、工具栏翻到上方占着左上角外：下面出屏，进选区
+    let bottom = CGRect(x: 300, y: 0, width: 400, height: 100)
+    #expect(
+      place(bottom, [CGRect(x: 200, y: 110, width: 500, height: 44)]) == CGPoint(x: 308, y: 66))
+    // 顶部提示挡着左上角外：去左下角外
+    let underHint = CGRect(x: 300, y: 650, width: 400, height: 100)
+    #expect(
+      place(underHint, [CGRect(x: 200, y: 750, width: 800, height: 28)]) == CGPoint(x: 300, y: 616))
+    // 左右留 6：栏离胶囊右边只差 4 也算挡着
+    let middle = CGRect(x: 300, y: 300, width: 400, height: 200)
+    #expect(
+      place(middle, [CGRect(x: 454, y: 500, width: 200, height: 44)]) == CGPoint(x: 300, y: 266))
+    #expect(
+      place(middle, [CGRect(x: 457, y: 500, width: 200, height: 44)]) == CGPoint(x: 300, y: 508))
+    // 整屏、贴顶贴底的高窗口：进选区左上角
+    #expect(place(bounds) == CGPoint(x: 8, y: 766))
+    #expect(place(CGRect(x: 300, y: 0, width: 400, height: 800)) == CGPoint(x: 308, y: 766))
+    // 又高又窄、里面放不下：左侧外 8、和上边对齐（原来去右侧、竖直居中到 y 387）；左边贴屏时去右侧
+    #expect(place(CGRect(x: 500, y: 0, width: 100, height: 800)) == CGPoint(x: 342, y: 774))
+    #expect(place(CGRect(x: 0, y: 0, width: 100, height: 800)) == CGPoint(x: 108, y: 774))
+    // 比胶囊矮的贴顶小图标、下面被栏占着：左侧竖直居中，夹在屏内
+    let icon = CGRect(x: 500, y: 776, width: 60, height: 24)
+    #expect(
+      place(icon, [CGRect(x: 300, y: 722, width: 450, height: 44)]) == CGPoint(x: 342, y: 774))
+    // 挂着译文卡片（上面卡片、下面工具栏）：先两侧（贴左上角、和上边对齐），不进选区挡译文；没有卡片时照样进选区
+    let translated = CGRect(x: 300, y: 300, width: 400, height: 200)
+    let card = CGRect(x: 300, y: 510, width: 400, height: 120)
+    let below = CGRect(x: 0, y: 246, width: 700, height: 44)
+    #expect(place(translated, [card, below], card: true) == CGPoint(x: 142, y: 474))
+    #expect(place(translated, [card, below]) == CGPoint(x: 308, y: 466))
+    // 左边也贴屏：去右侧；两侧都放不下才进选区
+    let wide = CGRect(x: 0, y: 300, width: 1200, height: 200)
+    let wideCard = CGRect(x: 0, y: 510, width: 420, height: 120)
+    let wideBar = CGRect(x: 0, y: 246, width: 1200, height: 44)
+    #expect(place(wide, [wideCard, wideBar], card: true) == CGPoint(x: 8, y: 466))
+    // 哪儿都放不下：nil（调用方放进选区、只读）
+    #expect(place(bounds, [bounds]) == nil)
+  }
+
   // 靠右（设置 › 截图「工具栏位置」，2026-11-05 拍板）：栏的右边线对齐选区右边线、夹在屏内 10 pt；翻到上方同样右对齐；
   // 放进选区时离选区右边 10（不压能拖的边和角手柄）。长出来的锚点对着选区右边的角，够不着时取栏上离角最近的点；居中是中点
   @Test func toolbarPlacementAlignsRight() throws {

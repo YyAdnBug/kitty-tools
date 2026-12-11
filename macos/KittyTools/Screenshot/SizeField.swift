@@ -19,6 +19,8 @@ final class SizeField: NSView, NSTextFieldDelegate {
   var onCancel: () -> Void = {}
   /// 点了比例按钮
   var onRatio: () -> Void = {}
+  /// 按住拖开（过了 3 pt）：挪胶囊，交出新的左下角（遮罩坐标，夹屏归 SelectionView）。没拖开的松手才算点
+  var onMove: (CGPoint) -> Void = { _ in }
 
   /// 调整选区时：数字能点、有比例按钮
   private(set) var isInteractive = false
@@ -28,6 +30,8 @@ final class SizeField: NSView, NSTextFieldDelegate {
   private let times = NSTextField(labelWithString: "×")
   private let chip = RatioChip()
   private let chipLabel = NSTextField(labelWithString: "")
+  /// 按下的那一下（窗口坐标）、那时胶囊的左下角、拖开了没有
+  private var press: (point: CGPoint, origin: CGPoint, moved: Bool)?
   private let ring = CALayer()
   /// macOS 26：深色液态玻璃的 contentView，零件和焦点环都在它里面（和自己一样大，坐标相同）；15 是 nil，零件直接放在
   /// 自己上、HUD 皮肤画在自己的图层上
@@ -231,17 +235,32 @@ final class SizeField: NSView, NSTextFieldDelegate {
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-  /// 左半边改宽、右半边改高，比例按钮（外扩 3 pt）弹菜单
+  /// 按住拖开（过了 3 pt）挪胶囊（同工具栏，issue #65 那一套）；没拖开就是点：左半边改宽、右半边改高，比例按钮（外扩
+  /// 3 pt）弹菜单——点在松手时算（按下就算的话拖不了）。拖动、松手都不顺着响应链漏给遮罩
   override func mouseDown(with event: NSEvent) {
     guard !isEditing else { return }
-    let point = convert(event.locationInWindow, from: nil)
+    press = (event.locationInWindow, frame.origin, false)
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    guard var press else { return }
+    let dx = event.locationInWindow.x - press.point.x
+    let dy = event.locationInWindow.y - press.point.y
+    guard press.moved || hypot(dx, dy) >= 3 else { return }
+    press.moved = true
+    self.press = press
+    NSCursor.closedHand.set()
+    onMove(CGPoint(x: press.origin.x + dx, y: press.origin.y + dy))
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    guard let press else { return }
+    self.press = nil
+    guard !press.moved, !isEditing else { return }
+    let point = convert(press.point, from: nil)
     if !chip.isHidden, point.x >= chip.frame.minX - 3 { return onRatio() }
     onEdit(point.x < times.frame.midX ? .width : .height)
   }
-
-  /// 拖动、松手不顺着响应链漏给遮罩
-  override func mouseDragged(with event: NSEvent) {}
-  override func mouseUp(with event: NSEvent) {}
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
     switch selector {

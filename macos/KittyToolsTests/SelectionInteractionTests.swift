@@ -1729,25 +1729,89 @@ struct SelectionInteractionTests {
     #expect(dock.view.selection == CGRect(x: 530, y: 25, width: 60, height: 60))
   }
 
-  // 贴着屏幕顶、上面放不下尺寸胶囊（2026-11-09 用户：上面被译文栏占着时它进了选区、挡住要截的字）：先去选区右侧外面，
-  // 左右都贴边时去左下角外面，外面都放不下（整屏）才进选区
+  // 贴着屏幕顶、上面放不下尺寸胶囊（2026-12-11 用户拍板「先下面再里面」）：一律贴着选区左边那条线——先去左下角外面
+  // （2026-11-09 用户：外面放得下就别进选区挡字），下面被工具栏占着才进选区左上角，整屏同样进选区；不跳到选区右侧
   @Test func sizeFieldPrefersOutsideSelection() throws {
-    let top = CGRect(x: 100, y: 690, width: 600, height: 100)
     let h = Harness()
-    h.view.select(top)
+    h.view.select(CGRect(x: 100, y: 690, width: 1000, height: 100))
     let field = try #require(h.sizeField)
-    #expect(!field.frame.intersects(top), "\(field.frame)")
-    #expect(field.frame.minX == top.maxX + 8, "\(field.frame)")
+    let toolbar = try #require(h.toolbar)
+    #expect(field.frame.origin == CGPoint(x: 100, y: 682 - field.frame.height), "\(field.frame)")
+    #expect(!field.frame.intersects(toolbar.frame), "\(toolbar.frame)")
     #expect(field.isInteractive)
-    let wide = Harness()
-    let band = CGRect(x: 0, y: 600, width: 1200, height: 200)
-    wide.view.select(band)
-    let below = try #require(wide.sizeField)
-    #expect(!below.frame.intersects(band), "\(below.frame)")
+    // 选区窄、工具栏把左下角占了：进选区左上角（离左边、上边各 8）
+    let narrow = Harness()
+    narrow.view.select(CGRect(x: 100, y: 690, width: 300, height: 100))
+    let inside = try #require(narrow.sizeField)
+    #expect(inside.frame.origin == CGPoint(x: 108, y: 782 - inside.frame.height), "\(inside.frame)")
+    #expect(inside.isInteractive)
     let full = Harness()
     full.view.select(CGRect(x: 0, y: 0, width: 1200, height: 800))
-    let inside = try #require(full.sizeField)
-    #expect(inside.frame.origin == CGPoint(x: 8, y: 800 - 8 - inside.frame.height))
+    let whole = try #require(full.sizeField)
+    #expect(whole.frame.origin == CGPoint(x: 8, y: 800 - 8 - whole.frame.height))
+  }
+
+  // 尺寸胶囊和工具栏一样拖得动（2026-12-11 用户「这些面板都和工具面板一样加个拖动」）：按住拖开 3 pt 才算拖，没拖开
+  // 照样是点数字；夹在屏内 10、挪选区不跟着跳；重新选区域回到贴着选区
+  @Test func sizeFieldDrags() throws {
+    let h = Harness()
+    let selection = CGRect(x: 300, y: 200, width: 400, height: 300)
+    h.view.select(selection)
+    let field = try #require(h.sizeField)
+    let auto = field.frame.origin
+    let start = CGPoint(x: field.frame.midX, y: field.frame.midY)
+    h.drag(start, CGPoint(x: start.x + 100, y: start.y + 50))
+    #expect(field.frame.origin == CGPoint(x: auto.x + 100, y: auto.y + 50))
+    #expect(!field.isEditing)
+    #expect(h.view.selection == selection)
+    // 挪选区：胶囊留在拖到的地方
+    h.drag(CGPoint(x: 400, y: 300), CGPoint(x: 420, y: 310))
+    #expect(h.view.selection == selection.offsetBy(dx: 20, dy: 10))
+    #expect(field.frame.origin == CGPoint(x: auto.x + 100, y: auto.y + 50))
+    // 拖出屏幕：夹回屏内 10
+    h.drag(CGPoint(x: field.frame.midX, y: field.frame.midY), CGPoint(x: -2000, y: -2000))
+    #expect(field.frame.origin == CGPoint(x: 10, y: 10))
+    // 只挪了 2 pt：算点，开始改宽
+    let number = CGPoint(x: field.frame.minX + 12, y: field.frame.midY)
+    h.drag(number, CGPoint(x: number.x + 2, y: number.y))
+    #expect(field.isEditing)
+    h.view.finishSizeEditing(commit: false)
+    // 重新选区域：回到贴着选区
+    h.view.select(selection)
+    #expect(field.frame.origin == auto)
+  }
+
+  // 录制条同工具栏（共用拖到的位置）：按住没按钮的地方拖，双击回到贴着选区；按钮上不算空白
+  @Test func recordBarDrags() throws {
+    let h = Harness(mode: .record)
+    h.makeSelection()
+    let bar = try #require(h.recordBar)
+    let auto = bar.frame.origin
+    let blank = CGPoint(x: bar.frame.minX + 2, y: bar.frame.midY)
+    #expect(bar.isBlank(at: h.view.convert(blank, to: bar)))
+    let start = try #require(bar.button(for: .start))
+    #expect(!bar.isBlank(at: start.convert(CGPoint(x: 14, y: 14), to: bar)))
+    try Self.forwardDrag(h, from: blank, by: CGVector(dx: -100, dy: 200))
+    #expect(bar.frame.origin == CGPoint(x: auto.x - 100, y: auto.y + 200))
+    #expect(h.view.selection == Self.initial)
+    try Self.forwardDrag(h, from: CGPoint(x: bar.frame.minX + 2, y: bar.frame.midY), clicks: 2)
+    #expect(bar.frame.origin == auto)
+  }
+
+  // 译文卡片按住标题（只读标签）、边距拖开，选区不动、卡片不收；双击回到贴着选区
+  @Test func translationCardDrags() throws {
+    let h = Harness()
+    h.makeSelection()
+    h.view.showTranslationCard([], translation: "Translated text", toggles: true)
+    let card = try #require(h.card)
+    let auto = card.frame.origin
+    try Self.forwardDrag(
+      h, from: CGPoint(x: card.frame.minX + 16, y: card.frame.midY), by: CGVector(dx: 50, dy: -30))
+    #expect(card.frame.origin == CGPoint(x: auto.x + 50, y: auto.y - 30))
+    #expect(h.view.selection == Self.initial)
+    #expect(h.card === card)
+    try Self.forwardDrag(h, from: CGPoint(x: card.frame.minX + 2, y: card.frame.midY), clicks: 2)
+    #expect(card.frame.origin == auto)
   }
 
   // 选区底边离屏幕底不到一个工具栏加托盘：工具栏不放下面（托盘会翻进选区、压住下边），下边照样拖得动

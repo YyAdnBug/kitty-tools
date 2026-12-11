@@ -2,7 +2,8 @@
 // 翻完总挂着：全部排得下时只是一条窄栏——「译文」｜看原文（点一下图上换回原文、再点换回译文）｜拷贝全部译文｜✕；
 // 有到字号下限也放不下的段时，标题换成「放不下的 N 段译文」，下面每段一行原文（次要色、一行、末尾省略）+ 译文全文
 // （13 pt，能选中），最高到屏幕高度的四成，再多在卡片里滚动。只在截图页上，不进出图（出的是当时看到的那张图）。
-// 什么时候出、放哪（SelectionView.cardPlacement）、什么时候收（选区一变、✕、Esc）、看原文怎么换图都归 SelectionView 管。
+// 什么时候出、放哪（SelectionView.cardPlacement；按住边距、标题能拖开，双击回去）、什么时候收（选区一变、✕、Esc）、
+// 看原文怎么换图都归 SelectionView 管。
 // HUD 皮肤同工具栏、HUD 菜单（HUDBar：15 是深色材质 + 描边 + 阴影，26 起是深色玻璃）
 
 import AppKit
@@ -138,9 +139,17 @@ final class TranslationCard: HUDBar {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-  /// 边距、标题上的点击不往下漏给遮罩（否则会当成点在选区外、重新框选）
-  override func mouseDown(with event: NSEvent) {}
+  // 边距、标题上的按下顺着响应链交给遮罩：按住拖是挪开卡片、双击回去（SelectionView.mouseDown，同工具栏的空白处）
   override func rightMouseDown(with event: NSEvent) {}
+
+  /// 标题、原文那行（只读的标签）不接按下：按在上面同按在边距上，能拖卡片
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    let hit = super.hitTest(point)
+    guard let label = hit as? NSTextField, !label.isEditable, !label.isSelectable else {
+      return hit
+    }
+    return self
+  }
 
   /// 焦点在不在卡片的字上（截图页据此把 ⌘C ⌘A、方向键交给它，收卡片时把焦点要回去）
   func owns(_ responder: NSResponder?) -> Bool {

@@ -194,6 +194,19 @@ class HUDBar: PopView {
       path: CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
   }
 
+  /// 这一点（自身坐标）不在按钮、滚动条上：录制条、译文卡片按住能拖动的地方（issue #65，同工具栏的 isBlank；卡片里的
+  /// 字归光标那一条先判）
+  func isBlank(at point: CGPoint) -> Bool {
+    func hits(_ view: NSView) -> Bool {
+      view.subviews.contains {
+        guard !$0.isHidden else { return false }
+        let control = $0 is NSButton || $0 is NSScroller
+        return (control && $0.convert($0.bounds, to: self).contains(point)) || hits($0)
+      }
+    }
+    return !hits(self)
+  }
+
   /// 材质离栏边的距离：15 给外圈 0.5 pt 描边让位，26 的玻璃没有这圈描边。栏宽、菜单行、钉图圆钮的按钮都从它算
   static var materialInset: CGFloat {
     if #available(macOS 26, *) { return 0 }

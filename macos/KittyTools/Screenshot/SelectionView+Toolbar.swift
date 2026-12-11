@@ -84,10 +84,15 @@ extension SelectionView {
         hudMenu?.dismiss()
         return
       }
-      // 录制条外侧没有样式托盘，不用给它留地方
-      let (origin, edge, anchorX) = Self.toolbarPlacement(
-        size: recordBar.frame.size, selection: selection, in: bounds, tray: 0,
-        alignRight: alignRight)
+      // 录制条外侧没有样式托盘，不用给它留地方；拖过就按拖到的地方（同工具栏，按 R 切过来时接着用工具栏拖到的位置）。
+      // ponytail: 开录后录制 HUD 照旧在它自己的位置（默认或上次拖到的），不接到拖过的录制条那里；要接得经 ScreenRecorder 把位置传给 HUD
+      let (origin, edge, anchorX) =
+        toolbarOrigin.map {
+          Self.draggedToolbar($0, size: recordBar.frame.size, selection: selection, in: bounds)
+        }
+        ?? Self.toolbarPlacement(
+          size: recordBar.frame.size, selection: selection, in: bounds, tray: 0,
+          alignRight: alignRight)
       if recordBar.frame.origin != origin { recordBar.setFrameOrigin(origin) }
       return recordBar.grow(true, from: edge, anchorX: anchorX)
     }
@@ -603,7 +608,6 @@ extension SelectionView {
       || (sizeField.isInteractive && !sizeField.isHidden && sizeField.frame.contains(point))
   }
 
-  func isOverBars(_ rect: CGRect) -> Bool {
-    bars.contains { !$0.isHidden && $0.frame.intersects(rect) }
-  }
+  /// 露着的栏和菜单占的地方：尺寸胶囊让开它们（sizeFieldOrigin）
+  var barFrames: [CGRect] { bars.filter { !$0.isHidden }.map(\.frame) }
 }

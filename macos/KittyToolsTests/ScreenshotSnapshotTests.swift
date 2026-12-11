@@ -423,6 +423,33 @@ struct ScreenshotSnapshotTests {
       h.window, "record-switched", crop: switched.frame.union(chosen).insetBy(dx: -24, dy: -24))
   }
 
+  // 尺寸胶囊放哪（2026-12-11 用户拍板「先下面再里面」，ShotChromeTests.sizeFieldOrigin）：一律贴着选区左边那条线，
+  // 平常左上角外；贴顶去左下角外，下面被工具栏占着进选区左上角；整屏进选区；又高又窄才去右侧（和上边对齐）
+  @Test(.enabled(if: directory != nil)) func renderSizeFieldPlacement() throws {
+    let desktop = try Self.desktop()
+    let cases: [(String, CGRect)] = [
+      ("middle", CGRect(x: 300, y: 300, width: 400, height: 200)),
+      ("top", CGRect(x: 200, y: 608, width: 736, height: 192)),
+      ("top-narrow", CGRect(x: 100, y: 690, width: 300, height: 100)),
+      ("bottom", CGRect(x: 300, y: 0, width: 400, height: 100)),
+      ("left", CGRect(x: 0, y: 300, width: 400, height: 200)),
+      ("right", CGRect(x: 900, y: 300, width: 300, height: 200)),
+      ("full", CGRect(x: 0, y: 0, width: 1200, height: 800)),
+      ("tall", CGRect(x: 500, y: 0, width: 100, height: 800)),
+      ("small", CGRect(x: 500, y: 400, width: 20, height: 20)),
+    ]
+    for (name, selection) in cases {
+      let h = Harness(windows: Self.windows, image: desktop)
+      h.view.select(selection)
+      try shoot(h.window, "size-field-\(name)")
+    }
+    // 挂着译文卡片（上面卡片、下面工具栏）：去选区左侧、和上边齐，不进选区挡译文
+    let h = Harness(windows: Self.windows, image: desktop)
+    h.view.select(CGRect(x: 300, y: 300, width: 400, height: 200))
+    h.view.showTranslationCard([], translation: "Translated text", toggles: true)
+    try shoot(h.window, "size-field-card")
+  }
+
   @Test(.enabled(if: directory != nil)) func renderPeripherals() throws {
     let out = try #require(Self.directory)
     let desktop = try Self.desktop()
