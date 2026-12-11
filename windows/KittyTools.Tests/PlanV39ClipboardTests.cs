@@ -49,7 +49,8 @@ public sealed class PlanV39ClipboardTests
     [TestMethod]
     public void SchemaAddsTopAtLast()
     {
-        Assert.AreEqual(12, Schema.CurrentVersion);
+        // 第 13 步（12 是块 4 的 shots.ocr_text，并完以后连着）
+        Assert.AreEqual(13, Schema.CurrentVersion);
         StringAssert.Contains(Schema.Steps[^1].Sql, "top_at");
         StringAssert.Contains(Schema.DropHalfTops, "favorite = 0");
     }
