@@ -68,24 +68,44 @@ public static class MotionCurves
         => reduced || curve == MotionCurve.Instant ? null : Of(curve);
 
     /// <summary>
-    /// swing 那根弹簧真实的样子（SwiftUI Spring(duration: 0.5, bounce: 0.55)：固有周期 0.5 s、阻尼比 0.45），从静止出发 seconds 秒时
-    /// 走到哪：冲过头约 20%（0.28 s）、退回去约 4%、再冲过不到 1%，约 0.94 s 停稳。便签墙拖着的那张松手 / 停手后摆正用（mac 手感 F4：
-    /// 「冲过竖直一点再摆两下停正」）。拖着追手速时照旧用 SpringEase 的近似（它起步就有速度，跟得上一下下换目标；真弹簧从静止起步要慢一拍）。
+    /// 一根真弹簧（SwiftUI Spring(duration:bounce:)：固有周期 duration、阻尼比 1 − bounce；bounce 0 是临界阻尼）的解析解：从 from、
+    /// 带着速度 velocity（每秒）出发走向 to，seconds 秒时在哪、速度多少。便签墙拖着的那张摆（换目标时带着这一刻的速度接着走，
+    /// mac SwiftUI 弹簧的样子）、快速记一条的纸条飞（x / y 是 bounce 0.10 的弹簧，mac NoteFly）都用它。
     /// </summary>
-    public static double SwingProgress(double seconds)
+    public static (double Value, double Velocity) SpringState(SpringSpec spec, double from, double to, double velocity, double seconds)
     {
-        if (seconds <= 0)
+        if (seconds <= 0 || spec.Duration <= 0)
         {
-            return 0;
+            return (from, velocity);
         }
 
-        var spec = Of(MotionCurve.Swing)!.Value;
         var natural = 2 * Math.PI / spec.Duration;
-        var zeta = spec.DampingRatio;
+        var zeta = Math.Clamp(spec.DampingRatio, 0, 1);
+        var offset = from - to;
+        if (zeta >= 1)
+        {
+            // 临界阻尼：x = to + (A + Ct)·e^(−ωt)，C = v0 + ωA
+            var c = velocity + natural * offset;
+            var fall = Math.Exp(-natural * seconds);
+            return (to + (offset + c * seconds) * fall, fall * (velocity - natural * c * seconds));
+        }
+
         var damped = natural * Math.Sqrt(1 - zeta * zeta);
+        var b = (velocity + zeta * natural * offset) / damped;
         var decay = Math.Exp(-zeta * natural * seconds);
-        return 1 - decay * (Math.Cos(damped * seconds) + zeta * natural / damped * Math.Sin(damped * seconds));
+        var (sin, cos) = Math.SinCos(damped * seconds);
+        return (to + decay * (offset * cos + b * sin),
+            decay * ((-zeta * natural * offset + damped * b) * cos + (-zeta * natural * b - damped * offset) * sin));
     }
+
+    /// <summary>真弹簧从静止的 0 出发走向 1，seconds 秒时走到哪（SpringState 的特例）。</summary>
+    public static double SpringProgress(SpringSpec spec, double seconds) => SpringState(spec, 0, 1, 0, seconds).Value;
+
+    /// <summary>
+    /// swing 那根弹簧真实的样子（SwiftUI Spring(duration: 0.5, bounce: 0.55)：固有周期 0.5 s、阻尼比 0.45），从静止出发 seconds 秒时
+    /// 走到哪：冲过头约 20%（0.28 s）、退回去约 4%、再冲过不到 1%，约 0.94 s 停稳（mac 手感 F4：「冲过竖直一点再摆两下停正」）。
+    /// </summary>
+    public static double SwingProgress(double seconds) => SpringProgress(Of(MotionCurve.Swing)!.Value, seconds);
 
     /// <summary>swing 摆到看不出还在动（离终点的包络不到 0.5%）要多久：约 0.94 s（mac 规矩「1.5 s 内停」）。</summary>
     public static double SwingSeconds

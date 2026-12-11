@@ -1,8 +1,8 @@
 // 便签正文里点任务方框时那一下（mac 0.11.0 手感 G3，Notes/NoteTaskPop.swift；长相在 mac-whisker/notes.md「任务」）：新状态的方框从 0.85 倍
 // 弹回原大（pop），变成「完成」时对勾从左往右画出来（晚 0.05 s，用 0.2 s）。只动方框——删除线、变淡照旧当场换。
-// Windows 的方框是存着的那个字本身（Segoe UI Symbol，NoteEditor.cs 文件头）。做法同 mac「在方框的位置盖一小块、只播一次」：正文框上面
-// 一层不接鼠标的画布，盖一小块纸色挡住 RichEdit 里那个真方框（mac 是让布局管理器这期间不画它），上面摆同字体、同字号、同颜色的同一个字，
-// 按 RichEdit 给的基线对齐；「完成」先摆一个空方框 ☐，再把 ☑ 叠在上面从左往右露出来（两个字的方框是同一个，露出来的只有那个勾）。
+// 方框是自己画的（NoteEditor.Decor.TaskBoxView，同 mac NoteTaskBox；PLAN-v45 复查）。做法同 mac「在方框的位置盖一小块、只播一次」：正文框上面
+// 一层不接鼠标的画布，盖一小块纸色挡住那一格（叠着画的方框这时已经是新的状态），上面摆一个新状态的方框弹一下；完成的那个对勾挂一个裁切
+// 从左往右露出来（对勾的线本来就是从左往右画的，同 816fac93 修过的方向）。
 // 播完拆掉；正文一改动（打字：OnTextChanging；我们自己改字：ApplyChange；换了一条、撤销、同步或外面换了正文：Replace）当场拆掉。
 // 只在鼠标点方框时有（Ctrl+T、右键「任务状态」不弹）；系统关了动画效果时不弹不画。点方框、Ctrl+T 之后读屏念这一行现在的状态（AnnounceTask）。
 // ponytail: 播的那 0.36 s 里滚动正文，盖的那一块留在原处（拆掉就好了）；要跟着滚就挂正文 ScrollViewer 的 ViewChanged 当场拆。
@@ -22,14 +22,12 @@ namespace KittyTools;
 
 internal sealed partial class NoteEditor
 {
-    private const string BoxFont = "Segoe UI Symbol";
-
     /// <summary>点方框时盖在正文上面的那一层（第一次用时建）、正在播的那一小块、播完拆掉它的计时。</summary>
     private Canvas? _popLayer;
     private FrameworkElement? _taskPop;
     private DispatcherQueueTimer? _taskPopTimer;
 
-    /// <summary>方框那个字的颜色（StyleLine 和点方框时弹的那一下共用）：紧急是红，完成 / 取消是 TaskDone，别的是 TaskStroke。</summary>
+    /// <summary>方框那个字的颜色（StyleLine 用：那个字照旧画、被叠着画的方框盖着，叠的那层还没排上的一瞬也不突兀）：紧急是红，完成 / 取消是 TaskDone，别的是 TaskStroke。</summary>
     private Color BoxColor(NoteTaskState state)
         => state == NoteTaskState.Urgent
             ? Shade(NotePaper.TextColor(NoteColor.Red, _dark, faded: false, _contrast))
@@ -48,49 +46,36 @@ internal sealed partial class NoteEditor
 
         try
         {
-            // RichEdit 给的方框那一格（宽 = 这个字占的宽，高 = 那一行）和它的基线，正文 ScrollViewer 的内容坐标（同 TextPoint）
-            var range = _box.Document.GetRange(position, position + 1);
-            range.GetRect(PointOptions.ClientCoordinates, out var cell, out _);
-            range.GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Baseline, PointOptions.ClientCoordinates, out var baseline);
-            if (cell.Width <= 0 || cell.Height <= 0)
+            // 方框那一格和自己画的方框（同 NoteEditor.Decor 叠着画的那个，这一层的坐标）
+            var layer = PopLayer();
+            if (TaskBoxAt(position, _box.XamlRoot?.RasterizationScale ?? 1, layer) is not { } placed)
             {
                 return;
             }
 
-            var layer = PopLayer();
-            var corner = FromText(layer, new Point(cell.X, cell.Y));
-            var foot = FromText(layer, baseline);
-            var ink = new SolidColorBrush(BoxColor(state));
-            var done = state == NoteTaskState.Done;
-            var under = Glyph(done ? NoteTasks.Character(NoteTaskState.Todo) : box, ink);
-            under.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var glyphs = new Grid { Children = { under } };
-            var check = done ? Glyph(box, ink) : null;
-            if (check is not null)
-            {
-                glyphs.Children.Add(check);
-            }
-
-            // 一小块画布摆在那一格的左上角（画布不裁里面的东西，冲过原大那一下不会被那一格切掉）：底下垫纸色挡住 RichEdit 里那个
-            // 已经换了状态的真方框，上面是字，按基线对齐（TextBlock 的基线离它自己的顶 BaselineOffset）
+            var (cell, geometry) = placed;
+            var (view, mark) = TaskBoxView(state, geometry);
+            // 底下垫纸色挡住正文里那一格（叠着画的方框已经是新的状态了），上面是新的方框；画布不裁里面的东西，冲过原大那一下不会被切掉
             var backing = new Border
             {
                 Width = cell.Width,
                 Height = cell.Height,
                 Background = new SolidColorBrush(Rgb(_paper.Tone(_dark).Paper)),
             };
-            Canvas.SetTop(glyphs, foot.Y - corner.Y - under.BaselineOffset);
-            var pop = new Canvas { Children = { backing, glyphs } };
-            Canvas.SetLeft(pop, corner.X);
-            Canvas.SetTop(pop, corner.Y);
+            Canvas.SetLeft(backing, cell.X);
+            Canvas.SetTop(backing, cell.Y);
+            Canvas.SetLeft(view, geometry.Rect.X);
+            Canvas.SetTop(view, geometry.Rect.Y);
+            var pop = new Canvas { Children = { backing, view } };
             layer.Children.Add(pop);
             _taskPop = pop;
 
-            var size = under.DesiredSize;
-            NoteMotion.PopFrom(glyphs, 0.85f, new Vector2((float)size.Width / 2, (float)size.Height / 2), MotionCurve.Pop);
-            if (check is not null)
+            var side = (float)geometry.Rect.Width;
+            NoteMotion.PopFrom(view, 0.85f, new Vector2(side / 2, side / 2), MotionCurve.Pop);
+            if (mark is not null)
             {
-                NoteMotion.RevealFromLeft(check, (float)size.Width, TimeSpan.FromMilliseconds(50), 0.2);
+                // 完成：底一下子有、对勾晚 0.05 s 用 0.2 s 从左往右画出来（mac strokeEnd 0 → 1）
+                NoteMotion.RevealFromLeft(mark, side, TimeSpan.FromMilliseconds(50), 0.2);
             }
 
             if (_taskPopTimer is null)
@@ -133,14 +118,6 @@ internal sealed partial class NoteEditor
             _popLayer?.Children.Remove(pop);
         }
     }
-
-    private TextBlock Glyph(char box, Brush ink) => new()
-    {
-        Text = box.ToString(),
-        FontFamily = new FontFamily(BoxFont),
-        FontSize = _fontSize * NoteStyles.BoxScale,
-        Foreground = ink,
-    };
 
     /// <summary>正文框上面那一层（和正文框同一格、在它上面、不接鼠标、读屏不进）。</summary>
     private Canvas PopLayer()

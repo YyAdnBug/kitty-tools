@@ -956,22 +956,29 @@ public sealed class NoteDeckLayoutTests
     {
         var start = new RectD(360, 80, 720, 120);
         var end = new RectD(1426, 400, 6, 10);
-        var (begin, tint) = NoteDeckLayout.Flight(start, end, 0);
+        var (begin, tint, fade) = NoteDeckLayout.Flight(start, end, 0);
         Assert.AreEqual(start.X, begin.X, 1e-9);
         Assert.AreEqual(start.Y, begin.Y, 1e-9);
         Assert.AreEqual(start.Width, begin.Width, 1e-9);
         Assert.AreEqual(0, tint);
-        var (landed, done) = NoteDeckLayout.Flight(start, end, NoteDeckLayout.FlightSeconds);
+        Assert.AreEqual(0, fade);
+        var (landed, done, gone) = NoteDeckLayout.Flight(start, end, NoteDeckLayout.FlightSeconds);
         Assert.AreEqual(end.X, landed.X, 1e-9);
         Assert.AreEqual(end.Y, landed.Y, 1e-9);
         Assert.AreEqual(end.Height, landed.Height, 1e-9);
         Assert.AreEqual(1, done);
-        var (middle, _) = NoteDeckLayout.Flight(start, end, 0.2);
+        Assert.AreEqual(1, gone);
+        var (middle, _, _) = NoteDeckLayout.Flight(start, end, 0.2);
         var acrossX = (middle.MidX - start.MidX) / (end.MidX - start.MidX);
         var acrossY = (middle.MidY - start.MidY) / (end.MidY - start.MidY);
         Assert.IsTrue(acrossX > acrossY && acrossY > 0, $"{acrossX} {acrossY}");
         var widths = Enumerable.Range(0, 14).Select(step => NoteDeckLayout.Flight(start, end, step * 0.05).Frame.Width).ToList();
         Assert.IsTrue(widths.Zip(widths.Skip(1)).All(pair => pair.Second <= pair.First));
         Assert.AreEqual(1, NoteDeckLayout.Flight(start, end, 0.4).Tint, 1e-9);
+        // 字、色带、阴影头 0.2 s 淡掉（mac noteFlyFade）
+        Assert.AreEqual(1, NoteDeckLayout.Flight(start, end, 0.2).Fade, 1e-9);
+        // x / y 是真弹簧（bounce 0.10）：冲过头不到 0.5%，不会飞出屏幕边再回来
+        var overshoot = Enumerable.Range(1, 64).Max(step => (NoteDeckLayout.Flight(start, end, step * 0.01).Frame.MidX - start.MidX) / (end.MidX - start.MidX));
+        Assert.IsTrue(overshoot is > 1 and < 1.005, overshoot.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 }

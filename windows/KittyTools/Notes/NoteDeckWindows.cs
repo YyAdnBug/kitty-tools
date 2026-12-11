@@ -10,7 +10,7 @@
 // 只用到系统画的东西：圆角、阴影是 DWM 的（药丸和标签列用 NoteDeckUi.Shell；预览卡、打开的便签用系统边框的外壳），都不要 DWM 那圈细边框
 // （NoteDeckUi.NoOutline，同 mac 没有描边），菜单是 MenuFlyout。
 // 动效（R108，照 mac NoteDeckView）：标签一张接一张从边外滑出来、收回时一起滑回去淡掉，标签斜 3°（打开的那张立正、探出 8，停着 / 拖着的探出 4），
-// 拖动排序时别的让位，打开的便签从边缘那侧滑出来、淡入，它自己带着一张标签（NoteSheetView 的 TabSide），预览卡里的字从边那侧偏 8 淡入（snap）。**窗口都不挪**：每扇窗摆在动画的终点，
+// 拖动排序时别的让位，打开的便签从边缘那侧滑出来、从 0.97 放回原大、淡入，它自己带着一张标签（NoteSheetView 的 TabSide），预览卡里的字从边那侧偏 8 淡入（snap）。**窗口都不挪**：每扇窗摆在动画的终点，
 // 动的是里面的内容（NoteMotion，Composition，合成器线程上跑）——窗口的外缘就是工作区的边，标签从外缘之外滑进来，看上去就是从屏幕边上出来。
 // 不按显示器刷新挪窗口：滑到工作区外会压到任务栏 / 隔壁那块屏，每帧 SetWindowPos 在主线程上，打开便签那一下主线程正排正文，最容易掉帧。
 // 代价：标签列那扇窗（亚克力）一露出来就是整条，标签随后滑进来；打开的便签、预览卡那扇窗先出纸，里面的东西随后滑进来、淡入（mac 是整张纸一起）；
@@ -409,6 +409,28 @@ internal sealed class NoteDeckPillWindow : Window
         NoteMotion.Swell(
             _dashes, (float)NoteDeckLayout.ArrivalSwell, new Vector2((float)_dashes.ActualWidth / 2, (float)_dashes.ActualHeight / 2),
             NoteDeckLayout.ArrivalSwellSeconds);
+    }
+
+    /// <summary>读屏开着时念一句（快速记一条的纸条落进来之后）：药丸露在屏上，从它这里发的通知读屏念得出来。</summary>
+    public void Announce(string text)
+    {
+        if (_closed || !ScreenReader.IsOn)
+        {
+            return;
+        }
+
+        try
+        {
+            var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_root)
+                       ?? Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(_root);
+            peer?.RaiseNotificationEvent(
+                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.ActionCompleted,
+                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent, text, "notes.flew");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"notes.fly-announce-failed {ex.GetType().Name}");
+        }
     }
 
     /// <summary>按住 Alt 拖着的时候：只挪（显示 / 收起不动）。</summary>
@@ -1431,8 +1453,8 @@ internal sealed partial class NoteDeckSheetWindow : Window
     }
 
     /// <summary>
-    /// 出场（mac NoteEmerge）：里面的东西从边缘那侧偏 24 滑回原位（glide）、淡入（0.12 s）——纸（这扇窗）本身不动，见文件头；
-    /// mac 还从 0.97 放大，Windows 全 App 不做从小放大。系统关了动画效果时直接出现。换一条便签时也来一遍（同 mac：一条一块）。
+    /// 出场（mac NoteEmerge）：里面的东西从边缘那侧偏 24、缩到 0.97（锚在边缘那一侧的竖直正中）滑回原位、放回原大（glide）、淡入（0.12 s）——
+    /// 纸（这扇窗）本身不动，见文件头。系统关了动画效果时直接出现。换一条便签时也来一遍（同 mac：一条一块）。
     /// </summary>
     private void Emerge()
     {
@@ -1441,6 +1463,7 @@ internal sealed partial class NoteDeckSheetWindow : Window
         {
             NoteMotion.SetTranslation(target, Vector3.Zero);
             NoteMotion.SetOpacity(target, 1);
+            NoteMotion.PopFrom(target, 1, Vector2.Zero, MotionCurve.Instant);
             return;
         }
 
@@ -1448,7 +1471,15 @@ internal sealed partial class NoteDeckSheetWindow : Window
         NoteMotion.SetOpacity(target, 0);
         NoteMotion.TranslateTo(target, Vector3.Zero, MotionCurve.Glide);
         NoteMotion.FadeTo(target, 1, MotionCurves.FadeInSeconds, easeIn: false);
+        // 锚在边缘那一侧：那叠在右边缘时是右边（同 mac anchor: .trailing / .leading）
+        var width = target.ActualWidth > 0 ? target.ActualWidth : AppWindow.Size.Width / _bay.Scale;
+        var height = target.ActualHeight > 0 ? target.ActualHeight : AppWindow.Size.Height / _bay.Scale;
+        var anchor = new Vector2(_bay.Edge == NoteDeckEdge.Right ? (float)width : 0, (float)height / 2);
+        NoteMotion.PopFrom(target, EmergeScale, anchor, MotionCurve.Glide);
     }
+
+    /// <summary>打开的便签出场时从多大放回原大（mac NoteEmerge 0.97；PLAN-v45 复查用户定：Windows 照做）。</summary>
+    private const float EmergeScale = 0.97f;
 
     /// <summary>收起（留着下次用）。里面的便签放掉：藏着的窗口里的编辑器仍算「开着」，空白便签就删不掉了。</summary>
     public void HideQuietly()

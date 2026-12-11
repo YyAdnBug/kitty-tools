@@ -1,9 +1,10 @@
 // 便签那叠的动效（R108，照 mac NoteDeckView 的出场、探出、倾斜、让位、打开的便签出场；曲线和时长在 Core 的 MotionCurves / NoteDeckLayout）。
-// mac 0.11.0 的便签手感也用它：便签墙拖着的那张摆（RotateTo + swing 曲线）、纸条落进药丸（PopFrom、Swell）、点方框（PopFrom、RevealFromLeft）。
+// mac 0.11.0 的便签手感也用它：便签墙拖着的那张摆（Swing：swing 那根真弹簧，换目标带着速度）、纸条落进药丸（PopFrom、Swell）、点方框（PopFrom、RevealFromLeft）。
 // 只动窗口里的内容（Composition 的手递 visual：Translation、RotationAngleInDegrees、Scale、Opacity、裁切），窗口本身不挪：
 // 动画在合成器线程上跑，主线程正忙着排便签正文的那一下也不掉帧；画面上的变换不改布局和点击区（同 mac「只转画面」）。
 // 曲线照 Shell/Motion.cs 的做法采样成关键帧（this.StartingValue 起：被打断时从现在的值接着走）；单独一份是为了不碰全 App 共用的 Motion.cs。
 // 系统关了动画效果（Motion.Reduced）时：位移、倾斜直接设到终点，淡入淡出也不做（同 mac：标签直接出现 / 消失）。
+// 例外 FrameTo（便签墙编辑卡那块纸长出来 / 缩回去）：要真的改大小（圆角、描边、阴影不变形），是 XAML 的依赖动画，在界面线程上跑。
 using System.Globalization;
 using System.Numerics;
 using KittyTools.Core;
@@ -11,6 +12,7 @@ using KittyTools.Infrastructure;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace KittyTools;
 
@@ -114,11 +116,24 @@ internal static class NoteMotion
         visual.StartAnimation("RotationAngleInDegrees", animation);
     }
 
+    /// <summary>每个在摆的元素这一段弹簧从哪、带着多大的速度、几时出发、往哪摆（换目标时按 MotionCurves.SpringState 算出这一刻的角度和速度）。</summary>
+    private sealed class SwingState
+    {
+        public double From;
+        public double To;
+        public double Velocity;
+        public long Started;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, SwingState> Swings = new();
+
     /// <summary>
-    /// 绕 center 摆到 degrees，走 swing 那根真弹簧（MotionCurves.SwingProgress：冲过头、再摆一两下，约 0.94 s 停稳）：便签墙拖着的那张
-    /// 松手 / 停手后摆正（mac 手感 F4）。从现在的角度接着走；系统关了动画效果时直接设。
+    /// 绕 center 摆到 degrees，走 swing 那根真弹簧（Composition 的 SpringScalarNaturalMotionAnimation：Period 0.5 s、阻尼比 0.45，
+    /// 同 SwiftUI Spring(duration: 0.5, bounce: 0.55)）：便签墙拖着的那张追手速、停手 / 松手后摆正（mac 手感 F4）。**换目标时带着这一刻的速度**
+    /// （mac SwiftUI 弹簧的样子：甩着突然停下，先顺着原来的方向再走一点才回头）——合成器不报正在跑的动画的速度，按上一段的起点、速度、
+    /// 出发了多久用解析解算（MotionCurves.SpringState）。系统关了动画效果时直接设。
     /// </summary>
-    public static void SwingBack(UIElement element, float degrees, Vector2 center)
+    public static void Swing(UIElement element, float degrees, Vector2 center)
     {
         if (VisualOf(element, translation: false) is not { } visual)
         {
@@ -126,28 +141,26 @@ internal static class NoteMotion
         }
 
         visual.CenterPoint = new Vector3(center, 0);
-        if (MotionCurves.Effective(MotionCurve.Swing, Motion.Reduced) is null)
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (MotionCurves.Effective(MotionCurve.Swing, Motion.Reduced) is not { } spec)
         {
+            Swings.Remove(element);
             visual.StopAnimation("RotationAngleInDegrees");
             visual.RotationAngleInDegrees = degrees;
             return;
         }
 
-        // 一个周期约 0.56 s，40 帧（每帧约 23 ms）看不出折线
-        const int steps = 40;
-        var seconds = MotionCurves.SwingSeconds;
-        var compositor = visual.Compositor;
-        var animation = compositor.CreateScalarKeyFrameAnimation();
-        animation.SetScalarParameter("target", degrees);
-        animation.Duration = TimeSpan.FromSeconds(seconds);
-        var linear = compositor.CreateLinearEasingFunction();
-        for (var step = 1; step <= steps; step++)
-        {
-            var t = step / (double)steps;
-            var progress = (step == steps ? 1 : MotionCurves.SwingProgress(t * seconds)).ToString("0.####", CultureInfo.InvariantCulture);
-            animation.InsertExpressionKeyFrame((float)t, $"this.StartingValue + (target - this.StartingValue) * {progress}", linear);
-        }
-
+        // 这一刻在哪、多快：上一段还在的话按它算，没有就是静止在现在的角度
+        var (angle, velocity) = Swings.TryGetValue(element, out var last)
+            ? MotionCurves.SpringState(spec, last.From, last.To, last.Velocity, System.Diagnostics.Stopwatch.GetElapsedTime(last.Started, now).TotalSeconds)
+            : (visual.RotationAngleInDegrees, 0d);
+        Swings.AddOrUpdate(element, new SwingState { From = angle, To = degrees, Velocity = velocity, Started = now });
+        var animation = visual.Compositor.CreateSpringScalarAnimation();
+        animation.Period = spec.Period;
+        animation.DampingRatio = (float)spec.DampingRatio;
+        animation.FinalValue = degrees;
+        // 不设 InitialValue：从合成器里这一刻的角度接着走（和算的那份差一点也不跳），只把速度接上
+        animation.InitialVelocity = (float)velocity;
         visual.StartAnimation("RotationAngleInDegrees", animation);
     }
 
@@ -222,6 +235,91 @@ internal static class NoteMotion
         }
 
         clip.StartAnimation("RightInset", animation);
+    }
+
+    /// <summary>每个在长 / 缩的元素正跑着的那一段（再来一段时先停掉它）。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Storyboard> Frames = new();
+
+    /// <summary>
+    /// 摆在 Canvas 里的一块从 from 长 / 缩到 to（位置和大小一起，沿 curve 的弹簧；是真的改大小，不是缩放：圆角、描边、阴影不跟着变形），
+    /// fadeOut 时同时淡掉（easeIn）：便签墙的编辑卡那块纸从卡片长到中央、收回时缩回去（mac NotesWallView WallSheetPaper）。
+    /// XAML 的依赖动画（Canvas.Left / Top、Width、Height 在界面线程上跑：只有一块纯色的纸，不排字）；系统关了动画效果、curve 是 Instant 时直接到 to。
+    /// 透明度走 XAML 的 Opacity（这块纸用着 XAML 的 Translation 投阴影，合成器那边一样不碰，PLAN-v45 复查 B1）。
+    /// </summary>
+    public static void FrameTo(FrameworkElement element, RectD from, RectD to, MotionCurve curve, bool fadeOut = false)
+    {
+        if (Frames.TryGetValue(element, out var running))
+        {
+            running.Stop();
+            Frames.Remove(element);
+        }
+
+        if (MotionCurves.Effective(curve, Motion.Reduced) is not { } spec)
+        {
+            Place(element, to);
+            element.Opacity = fadeOut ? 0 : 1;
+            return;
+        }
+
+        Place(element, from);
+        element.Opacity = 1;
+        var storyboard = new Storyboard();
+        foreach (var (property, start, end) in new[]
+                 {
+                     ("(Canvas.Left)", from.X, to.X), ("(Canvas.Top)", from.Y, to.Y), ("Width", from.Width, to.Width),
+                     ("Height", from.Height, to.Height),
+                 })
+        {
+            var frames = new DoubleAnimationUsingKeyFrames { EnableDependentAnimation = true };
+            for (var step = 1; step <= Steps; step++)
+            {
+                var t = step / (double)Steps;
+                frames.KeyFrames.Add(new LinearDoubleKeyFrame
+                {
+                    KeyTime = TimeSpan.FromSeconds(spec.Duration * t),
+                    Value = start + (end - start) * SpringEase.Progress(t, spec.Bounce),
+                });
+            }
+
+            Storyboard.SetTarget(frames, element);
+            Storyboard.SetTargetProperty(frames, property);
+            storyboard.Children.Add(frames);
+        }
+
+        if (fadeOut)
+        {
+            var fade = new DoubleAnimation
+            {
+                To = 0,
+                Duration = new Duration(spec.Period),
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn },
+            };
+            Storyboard.SetTarget(fade, element);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+            storyboard.Children.Add(fade);
+        }
+
+        // 停在终点（FillBehavior 默认 HoldEnd）；下一段开始前停掉它，属性回到本地值，所以本地值也先设成终点
+        storyboard.Completed += (_, _) =>
+        {
+            if (Frames.TryGetValue(element, out var current) && ReferenceEquals(current, storyboard))
+            {
+                Place(element, to);
+                element.Opacity = fadeOut ? 0 : 1;
+                storyboard.Stop();
+                Frames.Remove(element);
+            }
+        };
+        Frames.AddOrUpdate(element, storyboard);
+        storyboard.Begin();
+    }
+
+    private static void Place(FrameworkElement element, RectD rect)
+    {
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(element, rect.X);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(element, rect.Y);
+        element.Width = Math.Max(rect.Width, 1);
+        element.Height = Math.Max(rect.Height, 1);
     }
 
     /// <summary>透明度直接设（停掉在跑的）。</summary>

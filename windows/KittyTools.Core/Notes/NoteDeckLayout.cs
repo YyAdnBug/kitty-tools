@@ -565,22 +565,28 @@ public sealed record NoteDeckLayout
     }
 
     /// <summary>
-    /// 纸条飞到 seconds 秒时在哪、多大（mac NoteFlyView，同截图飞入 S1 的三根弹簧）：中心的 x 走 0.42 s、y 走 0.50 s（两轴时长不同，
-    /// 走出一道弧线），尺寸走 0.45 s 从正文那一块缩成那一道色条；Tint 是纸色换成色条色走到哪了（0.4 s 缓入，0–1）。坐标单位不管。
-    /// ponytail: mac 的 x / y 是 bounce 0.10 的真弹簧（冲过头只有千分之一点几，看不出来）；SpringEase 的回弹那一支在 0.10 时会冲过 5%，
-    /// 纸条会飞出屏幕边再回来，所以这里三根都用它不回弹的那一支（三次方缓出，到点正好停）。
+    /// 纸条飞到 seconds 秒时在哪、多大（mac NoteFlyView，同截图飞入 S1 的三根弹簧）：中心的 x 是 spring(0.42, bounce 0.10)、y 是
+    /// spring(0.50, 0.10)（两轴时长不同，走出一道弧线；真弹簧，MotionCurves.SpringState），尺寸 spring(0.45, 0) 从正文那一块缩成那一道色条；
+    /// Tint 是纸色换成色条色、圆角收到色条半高走到哪了（0.4 s 缓入，0–1）；Fade 是字、顶上那道色带、阴影淡掉走到哪了（0.2 s 缓入，0–1）。
+    /// 到 FlightSeconds 正好落在终点（y 那根这时离终点只差千分之一，落进去的那一下不跳）。坐标单位不管。
     /// </summary>
-    public static (RectD Frame, double Tint) Flight(RectD start, RectD end, double seconds)
+    public static (RectD Frame, double Tint, double Fade) Flight(RectD start, RectD end, double seconds)
     {
-        var x = SpringEase.Progress(seconds / 0.42, 0);
-        var y = SpringEase.Progress(seconds / 0.50, 0);
-        var size = SpringEase.Progress(seconds / 0.45, 0);
+        if (seconds >= FlightSeconds)
+        {
+            return (end, 1, 1);
+        }
+
+        var x = MotionCurves.SpringProgress(new SpringSpec(0.42, 0.10), seconds);
+        var y = MotionCurves.SpringProgress(new SpringSpec(0.50, 0.10), seconds);
+        var size = MotionCurves.SpringProgress(new SpringSpec(0.45, 0), seconds);
         var width = start.Width + (end.Width - start.Width) * size;
         var height = start.Height + (end.Height - start.Height) * size;
         var midX = start.MidX + (end.MidX - start.MidX) * x;
         var midY = start.MidY + (end.MidY - start.MidY) * y;
         var tint = Math.Clamp(seconds / 0.4, 0, 1);
-        return (new RectD(midX - width / 2, midY - height / 2, width, height), tint * tint);
+        var fade = Math.Clamp(seconds / 0.2, 0, 1);
+        return (new RectD(midX - width / 2, midY - height / 2, width, height), tint * tint, fade * fade);
     }
 
     // ---- 放哪块屏、哪条边 ----

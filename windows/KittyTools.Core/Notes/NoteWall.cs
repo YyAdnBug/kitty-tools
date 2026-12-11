@@ -61,6 +61,9 @@ public static class NoteWall
     /// <summary>悬停 / 拖着的卡片往上抬多少、阴影多深（ThemeShadow 跟着 z 走：平时 RestDepth，抬起来 RaisedDepth；
     /// mac 的阴影是 0.18 / r5 / y1 → 0.30 / r10 / y4）。R108。</summary>
     public const double Lift = 2;
+
+    /// <summary>悬停 / 拖着的卡片放大多少（mac WallCard scaleEffect 1.02；PLAN-v45 复查用户定：Windows 照做）。</summary>
+    public const double LiftScale = 1.02;
     public const double RestDepth = 8;
     public const double RaisedDepth = 24;
 
@@ -605,7 +608,7 @@ public static class NoteWall
     }
 
     /// <summary>一张卡片的姿势（mac WallCard）：悬停 / 拖着的立正、抬起来、阴影加深；方向键挑中的（selected）只立正；别的时候斜着。
-    /// 转多少度、往上抬多少、阴影多深。mac 抬起来时还放大到 1.02：Windows 全 App 不做放大。</summary>
+    /// 转多少度、往上抬多少、阴影多深。抬起来时还放大到 LiftScale（mac 1.02），窗口代码按 raised 设。</summary>
     public static (double Angle, double Rise, double Depth) Pose(double tilt, bool raised, bool selected = false)
         => raised ? (0, Lift, RaisedDepth) : selected ? (0, 0, RestDepth) : (tilt, 0, RestDepth);
 

@@ -130,4 +130,37 @@ public sealed class NoteStylesTests
         CollectionAssert.AreEqual(
             new[] { R(2, 4) }, NoteStyles.RoleChanges(paired, none, NoteMarkdown.CodeBlocks(paired), position => position < 6));
     }
+
+    /// <summary>
+    /// 自己画的任务方框的几何（PLAN-v45 复查 C §7.4「方框自己画」；期望值照 mac NoteTaskBoxTests.geometry）：方的、边长约字号 × 0.88、
+    /// 描边约字号 ÷ 11（不小于 1）、圆角 = 边长 × 0.24、记号 = 描边 × 1.2；2x 屏上外沿和描边落在整像素上；横向在那一格里居中、竖向对着
+    /// 基线上方 capHeight / 2；1x 屏上 15 号字是 13 的方框、1 的描边。
+    /// </summary>
+    [TestMethod]
+    public void TaskBoxGeometryMatchesTheMac()
+    {
+        foreach (var size in new[] { 13.0, 15.0, 17.0, 20.0 })
+        {
+            var capHeight = size * 0.7;
+            var box = NoteStyles.TaskBoxGeometry(size, 10.3, 15.5, 20.25, capHeight, 2);
+            Assert.AreEqual(box.Rect.Width, box.Rect.Height);
+            Assert.AreEqual(size * 0.88, box.Rect.Width, 0.25);
+            Assert.AreEqual(Math.Max(size / 11, 1), box.Stroke, 0.25);
+            Assert.AreEqual(box.Rect.Width * 0.24, box.Corner, 0.001);
+            Assert.AreEqual(box.Stroke * 1.2, box.Mark, 0.001);
+            foreach (var value in new[] { box.Rect.X, box.Rect.Y, box.Rect.Width, box.Stroke })
+            {
+                Assert.AreEqual(Math.Round(value * 2), value * 2, 1e-9, $"{size} {value}");
+            }
+
+            Assert.AreEqual(10.3 + 15.5 / 2, box.Rect.MidX, 0.25);
+            Assert.AreEqual(20.25 - capHeight / 2, box.Rect.MidY, 0.25);
+        }
+
+        var one = NoteStyles.TaskBoxGeometry(15, 0.4, 14.1, 18.3, 10.6, 1);
+        Assert.AreEqual(Math.Round(one.Rect.X), one.Rect.X);
+        Assert.AreEqual(Math.Round(one.Rect.Y), one.Rect.Y);
+        Assert.AreEqual(13.0, one.Rect.Width);
+        Assert.AreEqual(1.0, one.Stroke);
+    }
 }

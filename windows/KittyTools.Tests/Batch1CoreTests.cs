@@ -435,6 +435,33 @@ public sealed class MotionCurveTests
         Assert.IsTrue(MotionCurves.SwingSeconds is > 0.9 and < 1.5, MotionCurves.SwingSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.AreEqual(1, MotionCurves.SwingProgress(MotionCurves.SwingSeconds), 0.01);
     }
+
+    /// <summary>
+    /// 真弹簧的解析解（PLAN-v45 复查 C §7.4：换目标时带着速度、纸条 x / y 的 bounce 0.10）：给的速度就是位置的导数（数值差分对得上），
+    /// 0 秒时原样返回起点和速度；临界阻尼（bounce 0）一样；纸条那根（0.42 s、bounce 0.10）0.42 s 时差不多到位、冲过头不到 0.5%。
+    /// </summary>
+    [TestMethod]
+    public void SpringStateCarriesVelocity()
+    {
+        foreach (var spec in new[] { new SpringSpec(0.5, 0.55), new SpringSpec(0.24, 0), new SpringSpec(0.42, 0.10) })
+        {
+            Assert.AreEqual((3.0, 7.0), MotionCurves.SpringState(spec, 3, -2, 7, 0));
+            foreach (var seconds in new[] { 0.05, 0.2, 0.4 })
+            {
+                const double h = 1e-6;
+                var slope = (MotionCurves.SpringState(spec, 3, -2, 7, seconds + h).Value
+                             - MotionCurves.SpringState(spec, 3, -2, 7, seconds - h).Value) / (2 * h);
+                Assert.AreEqual(slope, MotionCurves.SpringState(spec, 3, -2, 7, seconds).Velocity, 1e-4);
+            }
+
+            Assert.AreEqual(-2, MotionCurves.SpringState(spec, 3, -2, 7, 5).Value, 1e-6);
+        }
+
+        var fly = new SpringSpec(0.42, 0.10);
+        Assert.AreEqual(1, MotionCurves.SpringProgress(fly, 0.42), 0.01);
+        Assert.IsTrue(Enumerable.Range(1, 100).Max(step => MotionCurves.SpringProgress(fly, step / 100.0)) < 1.005);
+        Assert.AreEqual(MotionCurves.SwingProgress(0.3), MotionCurves.SpringProgress(new SpringSpec(0.5, 0.55), 0.3), 1e-12);
+    }
 }
 
 [TestClass]

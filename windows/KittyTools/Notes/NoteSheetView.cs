@@ -430,7 +430,16 @@ internal sealed class NoteSheetView
         };
         // 固定着是实心的图钉（mac pin.fill），不是划掉的图钉
         ((FontIcon)_pin.Content).Glyph = note.IsPinned ? PinFilled : Glyphs.Pin;
-        ToolTipService.SetToolTip(_pin, T("{0}（Ctrl+P）", NotesWindowRules.PinTitle(note)));
+        // 读屏名是「固定（Ctrl+P）」；浮着的便签悬停提示多半句：固定了重启后还浮在这里（mac NoteSheet pinHelp）
+        var pinName = T("{0}（Ctrl+P）", NotesWindowRules.PinTitle(note));
+        var floating = _host.Chrome && _host.IsFloating();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_pin, pinName);
+        ToolTipService.SetToolTip(_pin, !floating ? pinName
+            : note.IsPinned ? T("取消固定（Ctrl+P）：重启后不再浮在这里") : T("固定（Ctrl+P）：重启后还浮在这里"));
+        // 关闭钮：浮着时叫「收回边缘（Esc）」/「取消浮动（Esc）」（同它带着的那张标签，mac model.tuckTitle），那叠里「关闭（Esc）」
+        var closeName = T("{0}（Esc）", floating ? _host.TabName() : T("关闭"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_close, closeName);
+        ToolTipService.SetToolTip(_close, closeName);
         var readOnly = note.DeletedAt is not null;
         _task.IsEnabled = !readOnly;
         _title.IsReadOnly = readOnly;

@@ -8,12 +8,12 @@
 //   整段换字（切到另一条便签）先排开头一屏，其余的停手后一段段补（同 mac 手测反馈第 6 批）。
 // - **Markdown 的标记只在「该露的行」露出来**：拿着焦点时选区碰到的那几行淡淡显示，别的行 CharacterFormat.Hidden 藏起来。
 // - **撤销 / 重做自己管**（NoteUndo）：RichEdit 自己的撤销栈关掉（UndoLimit = 0），它会把改格式也记进去。
-// - 任务方框是存着的那五个字本身（Segoe UI Symbol 画，按状态上色）：点方框切换（mac 自己画圆角方框，MAC-DIFF 记了）；
+// - 任务方框：存着的那五个字照旧占位、照旧能点（点方框切换），上面自己画 mac 那个圆角方框（NoteEditor.Decor.cs，PLAN-v45 复查）；
 //   点的那一下方框弹一下、完成的对勾画出来（NoteEditor.TaskPop.cs，mac 0.11.0 手感 G3）。
+// - 代码块整块的圆角底、引用左边的竖线、图片的选中圈和改宽度的把手也是叠在正文框上下画的（NoteEditor.Decor.cs）。
 // - 上限：会让正文超过 Note.MaxBodyBytes 的那一次改动退回（响一声），组字期间不判断。
 // ponytail: 每次改字都整篇读一遍字（GetText）再和上一份比出改了哪一段：1 MB 的正文每个字一两毫秒；真卡了改成接 TOM 的改动通知。
 // ponytail: 字号、行高按 0.75 磅 / DIP 换算（XAML 的 FontSize 是 DIP，TOM 的 Size 是磅）；Windows 上核验字号和设置里的一致。
-// ponytail: 引用块没有左边那条竖线，只缩进 + 色条色的字（RichEdit 画不了段落旁的竖线；MAC-DIFF 记了）。
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -178,6 +178,8 @@ internal sealed partial class NoteEditor
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Grid.SetRow(_box, 1);
         _root.Children.Add(_box);
+        // 代码块的底、引用的竖线、自己画的任务方框、图片的选中圈和把手（NoteEditor.Decor）
+        BuildDecor();
         NoteEditing.Register(this);
     }
 
@@ -934,6 +936,9 @@ internal sealed partial class NoteEditor
         {
             _applying = false;
         }
+
+        // 行高、藏起来的标记变了，叠着画的那几样跟着挪
+        QueueDecor();
     }
 
     private double LineSize(NoteStyles.Shape shape) => shape.Kind switch
@@ -956,8 +961,9 @@ internal sealed partial class NoteEditor
         var baseFormat = whole.CharacterFormat;
         baseFormat.Name = KittyTools.Core.WindowsVersions.FontFor(shape.Kind == NoteStyles.ShapeKind.Code ? "Cascadia Mono" : "Segoe UI Variable Text");
         baseFormat.Size = (float)(size * PointsPerDip);
-        baseFormat.ForegroundColor = shape.Kind == NoteStyles.ShapeKind.Quote ? Shade(_paper.QuoteBar(_dark, _contrast)) : Ink(1);
-        baseFormat.BackgroundColor = shape.Kind == NoteStyles.ShapeKind.Code ? Shade(_paper.CodeFill(_dark)) : Colors.Transparent;
+        // 引用：次要的墨（左边那条竖线是叠着画的，NoteEditor.Decor）；代码块整块的圆角底也是叠着画的，字不再逐字垫底
+        baseFormat.ForegroundColor = shape.Kind == NoteStyles.ShapeKind.Quote ? Shade(_paper.SecondaryInk(_dark, _contrast)) : Ink(1);
+        baseFormat.BackgroundColor = Colors.Transparent;
         baseFormat.Bold = shape.Kind == NoteStyles.ShapeKind.Heading ? FormatEffect.On : FormatEffect.Off;
         baseFormat.Italic = FormatEffect.Off;
         baseFormat.Strikethrough = FormatEffect.Off;
@@ -1020,7 +1026,16 @@ internal sealed partial class NoteEditor
             {
                 format.Name = "Cascadia Mono";
                 format.Size = (float)(NoteStyles.CodeSize(look.Heading > 0 ? NoteStyles.HeadingSize(look.Heading, _fontSize) : _fontSize) * PointsPerDip);
-                format.BackgroundColor = Shade(_paper.CodeFill(_dark));
+                // 行内代码垫字那么高的底；代码块的底是整块叠着画的（NoteEditor.Decor）
+                if (look.IsCode && !look.IsCodeBlock && !look.IsFence)
+                {
+                    format.BackgroundColor = Shade(_paper.CodeFill(_dark));
+                    // 引用里的行内代码用墨色（次要的墨压在代码的底上不到 4.5:1，mac）
+                    if (shape.Kind == NoteStyles.ShapeKind.Quote)
+                    {
+                        format.ForegroundColor = Ink(1);
+                    }
+                }
             }
 
             var ink = look.Color is { } color
