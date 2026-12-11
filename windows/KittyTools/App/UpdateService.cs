@@ -38,6 +38,9 @@ internal static class UpdateService
             ? version
             : null;
 
+    /// <summary>这一版改了什么（清单里的摘要，PLAN-v45 R243）：关于页、「有新版本」提示露一句；发布列表那条路、老清单没有。</summary>
+    public static string? AvailableNotes { get; private set; }
+
     /// <summary>发现的那一版是 GitHub 上的预发布（抢先体验，PLAN-v35 D5）：抢先体验关着时它不算数。</summary>
     public static bool AvailablePrerelease { get; private set; }
 
@@ -229,7 +232,8 @@ internal static class UpdateService
             }
 
             var json = System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
-            var offer = UpdateManifest.Parse(json, Architecture, address => UpdateHttp.TestMode || UpdateTrust.IsAllowedDownloadUrl(address));
+            var offer = UpdateManifest.Parse(json, Architecture, address => UpdateHttp.TestMode || UpdateTrust.IsAllowedDownloadUrl(address),
+                english: Core.L10n.IsEnglish);
             if (offer is null)
             {
                 Log.Warn("update.manifest-unreadable");
@@ -284,6 +288,7 @@ internal static class UpdateService
         AvailableAssetName = newer ? found!.AssetName : null;
         AvailableSha256 = newer ? found!.Sha256 : null;
         AvailablePrerelease = newer && found!.Prerelease;
+        AvailableNotes = newer ? found!.Notes : null;
         Notify();
         var skipped = newer && bestVersion == SettingsService.Current.UpdateSkippedVersion;
         if (newer && !skipped && bestVersion is not null &&
@@ -291,7 +296,9 @@ internal static class UpdateService
         {
             SettingsService.Current.NotifiedUpdateVersion = bestVersion;
             SettingsService.Save();
-            NotifyUser(T("有新版本"), AvailablePrerelease ? T("Kitty Tools {0} 已发布（抢先体验）", bestVersion) : T("Kitty Tools {0} 已发布", bestVersion),
+            // 摘要在前（PLAN-v45 R243，mac availableDetail）：先说改了什么，再接着那句
+            NotifyUser(T("有新版本"), UpdateNotes.Detail(AvailableNotes,
+                    AvailablePrerelease ? T("Kitty Tools {0} 已发布（抢先体验）", bestVersion) : T("Kitty Tools {0} 已发布", bestVersion)),
                 NoticeTone.Normal,
                 new NoticeAction(T("更新"), () => _ = AutoUpdater.StartAsync()),
                 new NoticeAction(T("跳过这个版本"), SkipAvailable));

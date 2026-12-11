@@ -127,6 +127,67 @@ public sealed class UpdateManifestTests
         {
             StringAssert.Contains(script, key);
         }
+
+        // PLAN-v45 R243：这一版的摘要两个键，名字和 Parse 读的一样（同 mac manifestCarriesSummary 那一条）
+        StringAssert.Contains(script, "$manifest['summary'] = [string]$entry.summary");
+        StringAssert.Contains(script, "$manifest['summaryEn'] = [string]$entry.summaryEn");
+    }
+
+    [TestMethod]
+    public void ManifestCarriesSummary()
+    {
+        // 期望值照 mac manifestCarriesSummary：中文界面读 summary、英文读 summaryEn（没有就不显示，不退回中文），只要第一句；
+        // 老清单没有、类型不对、空的都只是没有摘要，那一版照样认
+        string With(string extra) => Manifest().TrimEnd().TrimEnd('}') + extra + "}";
+        var both = With(",\"summary\":\"截图历史能搜图里的字。还有别的。\",\"summaryEn\":\"Screenshot History can search text in images. And more.\"");
+        Assert.AreEqual("截图历史能搜图里的字。", UpdateManifest.Parse(both, "x64", _ => true)?.Notes);
+        Assert.AreEqual("Screenshot History can search text in images.", UpdateManifest.Parse(both, "x64", _ => true, english: true)?.Notes);
+        var chineseOnly = With(",\"summary\":\"截图历史能搜图里的字。\"");
+        Assert.IsNull(UpdateManifest.Parse(chineseOnly, "x64", _ => true, english: true)?.Notes);
+        Assert.AreEqual("0.2.0", UpdateManifest.Parse(chineseOnly, "x64", _ => true, english: true)?.Version);
+        foreach (var extra in new[] { "", ",\"summary\":42", ",\"summary\":[\"x\"]", ",\"summary\":\"   \"", ",\"summary\":null" })
+        {
+            var offer = UpdateManifest.Parse(With(extra), "x64", _ => true);
+            Assert.IsNotNull(offer, extra);
+            Assert.IsNull(offer.Notes, extra);
+        }
+
+        Assert.AreEqual("截图历史能搜图里的字。", UpdateFound.From(UpdateManifest.Parse(both, "x64", _ => true)!).Notes);
+    }
+
+    [TestMethod]
+    public void NotesAreSanitized()
+    {
+        // 期望值照 mac notesAreSanitized
+        Assert.IsNull(UpdateNotes.Notes(null));
+        Assert.IsNull(UpdateNotes.Notes(" \n\t "));
+        Assert.AreEqual("片段成了 单独的 功能。", UpdateNotes.Notes("片段成了\n单独的\u0007功能。新插件"));
+        Assert.AreEqual("Kitty evil text", UpdateNotes.Notes("Kitty \u202Eevil\u200B text"));
+        Assert.AreEqual("Needs Windows 10.0 or later.", UpdateNotes.Notes("Needs Windows 10.0 or later. Then more."));
+        Assert.AreEqual("No full stop at all", UpdateNotes.Notes("No full stop at all"));
+        Assert.AreEqual("Wow!", UpdateNotes.Notes("Wow! More"));
+        Assert.AreEqual("👨\u200D👩\u200D👧 family", UpdateNotes.Notes("👨\u200D👩\u200D👧 family"), "零宽连接符留着");
+        Assert.AreEqual("a\u0301\u0301\u0301b", UpdateNotes.Notes("a" + string.Concat(Enumerable.Repeat("\u0301", 1000)) + "b"), "组合附加符号最多留 3 个");
+        Assert.AreEqual("e\u0301te\u0301", UpdateNotes.Notes("e\u0301te\u0301"));
+        var longer = UpdateNotes.Notes(new string('长', 500))!;
+        Assert.AreEqual(UpdateNotes.MaxNotes, new System.Globalization.StringInfo(longer).LengthInTextElements);
+        Assert.IsTrue(longer.EndsWith('…'));
+        Assert.AreEqual("短的", UpdateNotes.Brief("短的", 40));
+        Assert.AreEqual(new string('字', 20) + "…", UpdateNotes.Brief(new string('字', 30), 40), "中文算两个");
+        Assert.AreEqual(new string('a', 40) + "…", UpdateNotes.Brief(new string('a', 50), 40));
+    }
+
+    [TestMethod]
+    public void DetailLeadsWithNotes()
+    {
+        // 同 mac availableDetailLeadsWithNotes：有句号接成两句（中文直接接、英文隔一个空格），截短了的用分号；没有摘要就是原来那句
+        Assert.AreEqual("截图历史能搜图里的字。Kitty Tools 0.6.0 已发布", UpdateNotes.Detail("截图历史能搜图里的字。", "Kitty Tools 0.6.0 已发布"));
+        Assert.AreEqual("Screenshot History can search text. Kitty Tools 0.6.0 is out", UpdateNotes.Detail("Screenshot History can search text.", "Kitty Tools 0.6.0 is out"));
+        Assert.AreEqual("截图历史能搜图里的…；Kitty Tools 0.6.0 已发布", UpdateNotes.Detail("截图历史能搜图里的…", "Kitty Tools 0.6.0 已发布"));
+        Assert.AreEqual("Kitty Tools 0.6.0 已发布", UpdateNotes.Detail(null, "Kitty Tools 0.6.0 已发布"));
+        var detail = UpdateNotes.Detail(UpdateNotes.Notes(new string('长', 159) + "。"), "尾巴");
+        Assert.IsTrue(detail.EndsWith("尾巴", StringComparison.Ordinal), "长摘要也放得下后面那句");
+        Assert.IsTrue(detail[..^2].Sum(ch => ch < 128 ? 1 : 2) <= UpdateNotes.NoticeColumns + 4);
     }
 
     private static string WindowsRoot([CallerFilePath] string path = "")

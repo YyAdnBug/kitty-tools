@@ -4790,6 +4790,24 @@ internal sealed partial class SettingsWindow : Window
                     RefreshUpdateRow();
                 }));
             }
+
+            // 这一版改了什么（PLAN-v45 R243，mac 关于页那一句）：清单里有摘要时在下面一行，最多两行
+            if (UpdateService.AvailableNotes is { } notes)
+            {
+                var stack = new StackPanel { Spacing = 4 };
+                stack.Children.Add(row);
+                stack.Children.Add(new TextBlock
+                {
+                    Text = notes,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxLines = 2,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 520,
+                    Foreground = Theme.SecondaryText(),
+                    FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                });
+                return stack;
+            }
         }
         else
         {

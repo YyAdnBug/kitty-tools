@@ -48,6 +48,11 @@ if (-not $entry) {
     throw "changelog.json 里没有 $version 的条目，先补更新日志"
 }
 
+# 更新清单要带英文摘要（PLAN-v45 R243：英文界面只读 summaryEn，缺了就什么都不显示；同 mac build-dmg.sh 缺英文中止）
+if ([string]::IsNullOrWhiteSpace([string]$entry.summaryEn)) {
+    throw "changelog.json 里 $version 没有 summaryEn（英文摘要），先补上"
+}
+
 $build = Join-Path $root 'build'
 $outRoot = Join-Path $build "release/$version"
 New-Item -ItemType Directory -Force $outRoot | Out-Null
@@ -204,6 +209,9 @@ foreach ($target in $targets) {
 
 # 更新清单（文件名和 Core/UpdateManifest.FileName 一样，单测比对）：UTF-8 不带 BOM。
 $manifest = [ordered]@{ version = $version; page = "$releaseBase/tag/windows-v$version" }
+# 这一版的摘要（PLAN-v45 R243，同 mac build-dmg.sh 的 summary / summaryEn）：App 更新前就在提示、关于页露一句。只加新键，旧版本不认、照旧能读
+$manifest['summary'] = [string]$entry.summary
+$manifest['summaryEn'] = [string]$entry.summaryEn
 foreach ($label in $manifestAssets.Keys) {
     $manifest[$label] = $manifestAssets[$label]
 }
