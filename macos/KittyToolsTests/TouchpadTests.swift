@@ -104,6 +104,35 @@ struct TouchpadTests {
     #expect(second.frames.withLock { $0.first?.touches.map(\.id) } == [20, 21])
     #expect(second.devices.withLock { Set($0) } == [0x20])
   }
+
+  /// 启动台数手指（触控板上拖着翻页抬手就松手，2026-12-11）：在框架线程上收帧（G1：不写 nonisolated 会当场 trap），
+  /// 手指全抬起来才报（3 → 1 是拇指按着、食指挪位，不报）。帧在主线程上先造好（测试里的局部函数是 MainActor 的，后台线程调它会 trap）
+  @Test func fingerCountReportsWhenAllFingersLiftOffTheMainThread() async {
+    let lifts = Mutex(0)
+    let counter = FingerCount { lifts.withLock { $0 += 1 } }
+    let consumer = LaunchpadFingers.consumer(feeding: counter)
+    let frames = [3, 3, 1, 0, 2, 4, 0].map { fingers in
+      TouchFrame(
+        time: 0,
+        touches: (0..<fingers).map { TouchPoint(id: Int32($0), x: 0.5, y: 0.5, state: 4) })
+    }
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      DispatchQueue.global().async {
+        for frame in frames.prefix(2) { consumer(1, frame) }
+        continuation.resume()
+      }
+    }
+    #expect(counter.count == 3)
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      DispatchQueue.global().async {
+        for frame in frames.dropFirst(2) { consumer(1, frame) }
+        continuation.resume()
+      }
+    }
+    #expect(lifts.withLock { $0 } == 2)
+    #expect(counter.count == 0)
+  }
+
 }
 
 /// 订阅者在（可能是后台的）框架线程上记下收到的帧（Mutex 不能直接被逃逸闭包捕获，包一层）

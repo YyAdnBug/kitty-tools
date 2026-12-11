@@ -2,7 +2,7 @@
 // 「以后也做」之一，用户「把这个也做了」）：怎么打开它。两段——
 // 捏合：左边触控板上拇指和另外三根（五指捏合是四根）手指一起往中间捏，右边小屏幕上启动台跟着手指一点点浮出来；松手停一会儿，
 // 再张开、启动台跟着收起。捏多深跟着「灵敏度」（越紧捏得越深）；手势关着时照样演，字是灰的「… · 关着」。
-// 屏幕角：触控板上一根手指往那个角的方向滑，屏幕上的指针跟着推到角上，角亮一下、停 0.3 s（同真的）启动台打开；没设角时拿左上角演。
+// 屏幕角：触控板上一根手指往那个角的方向滑，屏幕上的指针跟着推到角上，角亮一下、停 `LaunchpadCorner.dwell`（同真的）启动台打开；没设角时拿左上角演。
 // 打开这一页先演一遍（捏合，设了角再演角），演完停在捏合的静止帧；停在「触控板手势」「灵敏度」那两行演捏合，停在「屏幕角」演角，
 // 改了这几行当场演一遍。舞台外框、手指、小屏幕和「停在哪一行」是几块演示共用的（Settings/DemoStage.swift，规矩写在那里）。
 
@@ -217,7 +217,7 @@ struct LaunchpadDemo: View {
   // MARK: 演
 
   /// 一轮：捏合（落下 → 往中间捏、启动台跟着出来 → 抬起 → 再落下张开、启动台收起），或者屏幕角（手指一滑、指针推到角上 → 角亮、
-  /// 停 0.3 s → 启动台打开 → 收起）。曲线挂在各部件上，这里只改值
+  /// 停一下 → 启动台打开 → 收起）。曲线挂在各部件上，这里只改值
   private func cycle(_ scene: LaunchpadDemoScene) async {
     let pause = LaunchpadDemoFocus.pause
     withTransaction(.instant) { frame = LaunchpadDemoFrame() }
@@ -246,8 +246,9 @@ struct LaunchpadDemo: View {
       guard await pause(800) else { return }
       frame.fingers = .lifted
       frame.glow = true
-      // 停够约 0.3 s 打开（LaunchpadCorner）
-      guard await pause(300) else { return }
+      // 停够了打开，和真的同一个数
+      try? await Task.sleep(for: LaunchpadCorner.dwell)
+      guard !Task.isCancelled else { return }
       frame.open = 1
       guard await pause(1600) else { return }
       frame.open = 0

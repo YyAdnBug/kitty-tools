@@ -72,7 +72,21 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - 键盘：搜索框（`CommandTextField`）挂进窗口时登记成 `initialFirstResponder`，一打开就能打字；方向键 / ↩ / Esc 走
   `doCommandBy`（组字期间归输入法，不抢）；⌘← / ⌘→ / ⌘W 走面板的 `performKeyEquivalent`；焦点不在搜索框时走面板 `keyDown`。
   **不装全局按键监听**。两指滑 / 滚轮从面板的 `sendEvent` 进（`.scrollWheel`），别处不许装事件监听。
-  按 ⌥ 进抖动只认「⌥ 从没按着到按着、而且只按着 ⌥」（`LaunchpadModel.optionChange`，第四轮体检 E24⑥）：打开那一刻按着的修饰键记在模型的 `modifiers` 里（用带 ⌥ 的快捷键打开的），面板成为 key 时再对一次（打开到当 key 之间松开的收不到 flagsChanged），松开它们不算按下 ⌥；⌘⌥ 这类组合不进。
+- **触控板上拖着翻页**（2026-12-11，用户反馈「三指滑会卡住，松手才按距离翻」，又要求「其他手势也考虑到」）：三指拖移、单指轻点两下拖移
+  对 App 来说就是按住拖，空白处起手本来就翻页；补齐两处——① 按下时触控板上有三根以上手指（`LaunchpadModel.fingersOnTrackpad`）、
+  起手在图标上、不在抖动：这一下是翻页（`swipe`；文件夹开着翻文件夹的页），不拿起图标；没挪够 5 pt 就抬手 = 点了这个图标
+  （三根手指搭着、另一根按下去的点击）；抖动时、鼠标和单指按住拖照旧拖图标。松开由格子和**界面最外层那份**一起收（`isSwiping`；
+  只收松开、不收挪动——同一位置喂两遍会把速度压下去）：关了文件夹、换了布局，格子被拆掉、它的松开收不到，不收的话 `swipe` 卡住、
+  下一次点图标被吃掉。② 系统的三指拖移和轻点两下拖移抬手后约半秒才发松开（好让手指放回去接着拖）：拖着翻页起手时触控板上有手指
+  （`liftEnds`；鼠标拖时没有，不管）、手指**全抬起来**的那一刻（`fingersLifted`）就按松手翻 / 弹回、接着手指的速度，晚到的松开只收尾
+  （`awaitingMouseUp`），不再算一次、也不当成点了空白。只认全抬起来：拇指按着、食指抬起来挪位接着拖是常见拖法，不能当松手。
+  拖着翻页的时间一律用挂钟（`Date()`），不用 DragGesture 值里的时间：和抬手那一下的时间混用，松手算出的停顿不对、速度变 0。
+  手指数来自 `LaunchpadFingers`（`TouchpadWatcher.swift`）：启动台开着时在 `Shell/Touchpad` 上另订一份（key `launchpad.fingers`），
+  框架线程上只数手指、全抬起来那一下才派回主线程；收起时退订。
+  别的手势：两指滑、鼠标滚轮（含横向、⇧ 滚轮）、妙控鼠标单指左右扫都是滚动事件，走上面那条 `.scrollWheel`。四指左右扫（切桌面）、
+  四指上推 / 下推、两指从右边缘滑、查询、智能缩放是系统的，App 收不到；它们出来时启动台靠丢 key 收起（F23）。**没另接换桌面的通知**：
+  多块屏各有各的桌面时焦点换屏也报换桌面、捏合松手那一刻才拿键盘也会碰上，误收；真机看到切了桌面启动台还盖着再说
+  （HANDTEST「启动台里三指拖移翻页、各种手势」第 9、10 条）。
 - 点空白处收起：由界面的背景层收（面板盖满整块屏）；文件夹开着时点空白只收文件夹。
 - 失去 key 就收起（F23，`LaunchpadPanelShouldClose`：新的 key 窗口是自己的 sheet / 子窗口不收）。**例外**（2026-12-08 面板焦点，
   PLAN §10「面板焦点」）：打开启动台之前点开的慢 App 启动完自己跳上来抢走的那一下不收，前台还给原 App、把键盘拿回来——判据和做法在
@@ -178,7 +192,7 @@ Kitty 的第八族「启动台」（SPEC 在 `macos/build/research/launchpad/SPE
 - 选中的角每屏放一个 4 × 4 pt 的 `NSPanel` 实例（照便签边缘药丸，不子类化；`LaunchpadCorner.makeSensorPanel`）：层级 `.statusBar`
   （顶上两角不被菜单栏盖住）、**真画一层 1% 的底色**（`backgroundColor = NSColor(white: 0, alpha: 0.01)`，窗口 alpha 留 1——整块透明的
   窗口会被系统点穿，追踪区收不到进出，G6）、`ignoresMouseEvents = false`、`sharingType = .none`（截图 / 录屏里不收）、
-  `[.canJoinAllSpaces, .fullScreenAuxiliary]`；用追踪区感应进入，停够约 0.3 s 打开；**不挂全局鼠标监听、不轮询**。
+  `[.canJoinAllSpaces, .fullScreenAuxiliary]`；用追踪区感应进入，停够 0.15 s 打开（`LaunchpadCorner.dwell`；2026-12-10 用户嫌 0.3 s 不灵敏改的，再短甩指针去点角边上的菜单时容易误开）；**不挂全局鼠标监听、不轮询**。
   代价：那 4 × 4 pt 里的点击被它吃掉（左上角是苹果菜单的最边上），所以只做这么小。
 - 触发一次后，要等鼠标**真的离开**角（启动台没开着时的离开；开着时全屏面板盖住了角，离开 / 进来都不算）才重新武装；`apply` 不复位
   武装状态（G7）。
