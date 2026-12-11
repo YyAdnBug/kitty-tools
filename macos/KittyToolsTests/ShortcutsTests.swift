@@ -4,6 +4,7 @@
 
 import Carbon.HIToolbox
 import Foundation
+import Synchronization
 import Testing
 
 @testable import KittyTools
@@ -219,6 +220,26 @@ struct ShortcutsTests {
     sure.fallbacks = ["⌃⌥C"]
     likely.fallbacks = ["⌃⌥C"]
     #expect(likely.summary.contains("Google Chrome") && likely.summary != sure.summary)
+  }
+
+  /// 后台被留着没关的 15 秒再看，开着它的在前台 3 秒；「输密码时加按 ⌃」的 KVO 属性名就是偏好的键、改了会通知
+  /// （临时偏好域，不碰真实偏好；取自 PR #90）
+  @Test func secureInputRecheckAndFallbackObservation() throws {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    #expect(Block(holder: "Google Chrome", likely: true).recheckInterval == .seconds(15))
+    #expect(Block(holder: "Google Chrome").recheckInterval == .seconds(3))
+    #expect(#keyPath(UserDefaults.hotkeysSecureInputFallback) == Prefs.hotkeysSecureInputFallback)
+    let suite = "kitty-tests.secure-fallback.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let changes = Mutex(0)
+    let observation = defaults.observe(\.hotkeysSecureInputFallback) { _, _ in
+      changes.withLock { $0 += 1 }
+    }
+    defaults.set(false, forKey: Prefs.hotkeysSecureInputFallback)
+    #expect(!defaults.hotkeysSecureInputFallback)
+    #expect(changes.withLock { $0 } == 1)
+    observation.invalidate()
   }
 
   /// 挂着「加 ⌃」时，一句话和悬停说明里写出那时按什么（最多列 4 个）；没挂时照旧

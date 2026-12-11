@@ -89,7 +89,6 @@ struct HotkeysTab: View {
             .toggleStyle(.switch)
         }
         // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
-        .onChange(of: secureInputFallback) { center.checkSecureInput() }
         .settingsAnchor(.hotkeysSecureInput)
       }
       Section {
