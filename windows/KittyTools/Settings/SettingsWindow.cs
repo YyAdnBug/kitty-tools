@@ -320,8 +320,9 @@ internal sealed partial class SettingsWindow : Window
             _active = args.WindowActivationState != WindowActivationState.Deactivated;
             // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
             UpdateNavSelection();
-            // 演示舞台只在设置窗在前台时演（mac appearsActive）：退到后面摆静止帧，回来接着演
+            // 演示舞台、停在行上演的预览只在设置窗在前台时演（mac appearsActive）：退到后面摆静止帧，回来接着演
             _demo?.ActiveChanged();
+            _preview?.ActiveChanged();
             // 设置窗失去前台就不录了（PLAN-v23 H2，mac didResignKey）：XAML 的焦点不因窗口失活而丢，不停的话热键一直停着
             if (!_active && _recordingAction is { } recording)
             {
@@ -1372,13 +1373,20 @@ internal sealed partial class SettingsWindow : Window
     private void BuildGeneralAdvanced()
     {
         AddAdvancedHeader("general");
-        Anchor("general.squeeze", AddToggle(T("呼出面板时挤压弹开"), string.Empty,
+        // 「挤压弹开」那一组的第一行是一块舞台（mac GeneralTab 高级 Section 里的 PreviewStage(still: .squeeze)：和开关在同一个框里，跟着表单滚，
+        // 同片段的演示舞台）：指针停在开关那一行上演面板弹出来
+        var squeeze = new SettingsPreview(SettingsPreview.Scene.Squeeze, null);
+        _preview = squeeze;
+        _pageStops.Add(squeeze.Stop);
+        _content.Children.Add(SettingsUi.Row(squeeze.View));
+        PreviewHover(Anchor("general.squeeze", AddToggle(T("呼出面板时挤压弹开"), string.Empty,
             SettingsService.Current.PanelSqueezeEntrance,
             isOn =>
             {
                 SettingsService.Current.PanelSqueezeEntrance = isOn;
                 SettingsService.Save();
-            }, T("剪贴板、启动器和翻译浮窗都这样；系统关了动画效果时不弹。")));
+                RefreshPreview();
+            }, T("剪贴板、启动器和翻译浮窗都这样；系统关了动画效果时不弹。"))));
         var reveal = new Button { Content = T("在资源管理器中显示") };
         AutomationProperties.SetName(reveal, T("在资源管理器中显示数据目录"));
         reveal.Click += (_, _) => OpenDataDirectory();
@@ -2598,23 +2606,24 @@ internal sealed partial class SettingsWindow : Window
         var settings = SettingsService.Current;
         Anchor("clipboard.panelPosition", AddPanelPositionRow(T("面板位置"), settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value));
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
-        Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
+        // 这几行停上去页头的预览演面板弹出来（mac .previews(.clipboardPanel)；面板位置那一行在 AddPanelPositionRow 里挂）
+        PreviewHover(Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
             settings.ClipboardShowLens,
             isOn =>
             {
                 settings.ClipboardShowLens = isOn;
                 SettingsService.Save();
                 RefreshPreview();
-            }, T("关掉就是纯列表，一屏多露出几行。")));
-        Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("图片条目显示成一张小图，选中时原地放大"),
+            }, T("关掉就是纯列表，一屏多露出几行。"))));
+        PreviewHover(Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("图片条目显示成一张小图，选中时原地放大"),
             settings.ClipboardImageRows,
             isOn =>
             {
                 settings.ClipboardImageRows = isOn;
                 SettingsService.Save();
                 RefreshPreview();
-            }, T("关掉就和别的条目一样，行首一个小方块，一屏多露出几行。")));
-        Anchor("clipboard.linkPreview", AddToggle(T("链接显示网页标题和图片"), T("选中链接时联网读取"),
+            }, T("关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"))));
+        PreviewHover(Anchor("clipboard.linkPreview", AddToggle(T("链接显示网页标题和图片"), T("选中链接时联网读取"),
             settings.LinkPreviews,
             isOn =>
             {
@@ -2626,7 +2635,7 @@ internal sealed partial class SettingsWindow : Window
                 }
 
                 RefreshPreview();
-            }, T("本机、内网和带登录令牌的网址不读。")));
+            }, T("本机、内网和带登录令牌的网址不读。"))));
     }
 
     /// <summary>占用多少（「图片当前占用」那一行，mac .byteCount(style: .file)）：KB / MB / GB，按资源管理器的 1024 进位。</summary>
@@ -3890,7 +3899,8 @@ internal sealed partial class SettingsWindow : Window
         var historyOff = SettingsUi.Row(historyOffLine);
         void ShowHistoryOff(string placement)
             => historyOff.Visibility = placement == "clothesline" && !SettingsService.Current.ShotHistory ? Visibility.Visible : Visibility.Collapsed;
-        Anchor("screenshot.placement", AddCard(Thumbnails.Row(T("截完图放哪"), index => PlacementNote(placements[index]),
+        // 停上去页头的预览演截下来的那一张飞去它的去处（mac .previews(.placement)）
+        PreviewHover(Anchor("screenshot.placement", AddCard(Thumbnails.Row(T("截完图放哪"), index => PlacementNote(placements[index]),
             T("角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到屏幕最上沿它就出来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。"),
             new[] { T("角落的缩略图"), T("挂到晾衣绳上"), T("都不要") },
             index => Thumbnails.Placement(placements[index]),
@@ -3901,7 +3911,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
                 ShowHistoryOff(placements[index]);
                 RefreshPreview();
-            })));
+            }))));
         ShowHistoryOff(SettingsService.Current.ShotPlacement);
         _content.Children.Add(historyOff);
 
@@ -4323,26 +4333,27 @@ internal sealed partial class SettingsWindow : Window
                 }
             }, T("标准清晰度把画面长边缩到 1920，大屏、高分屏上文件小一半多。录好的也可以在角落的卡上点「压缩」另存一份小的。")));
         var countdowns = new[] { 0, 3, 5 };
-        Anchor("record.countdown", AddCombo(T("开始前倒数"), string.Empty, new[] { T("不倒数"), T("3 秒"), T("5 秒") },
+        // 倒数、显示光标、显示按键、显示按键时停上去页头的预览演一遍倒数完开录（mac .previews(.recording)；显示按键那一行 Windows 才有，预览画着它的胶囊）
+        PreviewHover(Anchor("record.countdown", AddCombo(T("开始前倒数"), string.Empty, new[] { T("不倒数"), T("3 秒"), T("5 秒") },
             Math.Max(0, Array.IndexOf(countdowns, SettingsService.Current.RecordCountdown)),
             index =>
             {
                 SettingsService.Current.RecordCountdown = countdowns[index];
                 SettingsService.Save();
                 RefreshPreview();
-            }));
-        Anchor("record.cursor", AddToggle(T("显示光标"), string.Empty,
+            })));
+        PreviewHover(Anchor("record.cursor", AddToggle(T("显示光标"), string.Empty,
             SettingsService.Current.RecordCursor,
             value =>
             {
                 SettingsService.Current.RecordCursor = value;
                 SettingsService.Save();
                 RefreshPreview();
-            }));
+            })));
         // 显示按键、显示按键时（PLAN-v44，同 mac 44d44fe1：预览底下那颗按键胶囊画的就是它，从「高级」挪到显示光标下面）
         Border? keysMode = null;
         // 登记 id 同 mac：mac 的 record.keysShown 是「显示按键时」那一行；Windows 独有的开关叫 record.showKeys
-        Anchor("record.showKeys", AddToggle(T("显示按键"), T("按下的键在画面底部显示成胶囊"),
+        PreviewHover(Anchor("record.showKeys", AddToggle(T("显示按键"), T("按下的键在画面底部显示成胶囊"),
             SettingsService.Current.RecordKeys,
             value =>
             {
@@ -4354,15 +4365,15 @@ internal sealed partial class SettingsWindow : Window
                 }
 
                 RefreshPreview();
-            }));
-        keysMode = Anchor("record.keysShown", AddSegmented(T("显示按键时"), string.Empty, new[] { T("全部按键"), T("只显示快捷键") },
+            })));
+        keysMode = PreviewHover(Anchor("record.keysShown", AddSegmented(T("显示按键时"), string.Empty, new[] { T("全部按键"), T("只显示快捷键") },
             SettingsService.Current.RecordKeysShortcutsOnly ? 1 : 0,
             index =>
             {
                 SettingsService.Current.RecordKeysShortcutsOnly = index == 1;
                 SettingsService.Save();
                 RefreshPreview();
-            }, T("全部按键会把打的字也录进去；只显示快捷键：带 Ctrl、Alt、Win 的组合键、Esc 和 F 键才进画面，打字不显示。")));
+            }, T("全部按键会把打的字也录进去；只显示快捷键：带 Ctrl、Alt、Win 的组合键、Esc 和 F 键才进画面，打字不显示。"))));
         SetCardEnabled(keysMode, SettingsService.Current.RecordKeys);
         Anchor("record.systemSound", AddToggle(T("系统声音"), T("录默认输出设备的声音"),
             SettingsService.Current.RecordSystemSound,
@@ -6426,7 +6437,8 @@ internal sealed partial class SettingsWindow : Window
     {
         var positions = new[] { "top", "mouse", "last" };
         var captions = new[] { T("每次都在屏幕上方正中"), T("出现在指针旁边"), T("拖到哪，下次还在哪") };
-        return AddCard(Thumbnails.Row(title, index => captions[index],
+        // 三处都停上去页头的预览演面板 / 浮窗弹出来（mac 三处 PanelPositionRow 都挂 .previews）
+        return PreviewHover(AddCard(Thumbnails.Row(title, index => captions[index],
             info ?? T("屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"),
             new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") },
             index => Thumbnails.PanelPosition(positions[index]),
@@ -6436,7 +6448,7 @@ internal sealed partial class SettingsWindow : Window
                 store(positions[index]);
                 SettingsService.Save();
                 RefreshPreview();
-            }));
+            })));
     }
 
     /// <summary>
