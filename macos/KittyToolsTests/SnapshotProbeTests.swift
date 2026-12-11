@@ -7935,7 +7935,7 @@ struct SnapshotProbeTests {
           to: "\(out)/\(name)\(dark ? "-dark" : "").png")
       }
     }
-    // 悬停在中间那张上：压一层蒙层、右上角出 ✕；长截图那张的左下角有角标
+    // 悬停在中间那张上：右上角出图钉和 ✕；长截图那张的左下角有角标
     stage(items.prefix(4).map(\.id) + [items[7].id], notch: nil)
     model.hovered = items[2].id
     for dark in [false, true] {
@@ -7952,6 +7952,12 @@ struct SnapshotProbeTests {
     try snapshot(
       ClotheslineView(model: model), size: size, dark: false,
       to: "\(out)/clothesline-kept.png")
+    // 悬停在固定的那张上：图钉是实心的
+    model.hovered = items[3].id
+    try snapshot(
+      ClotheslineView(model: model), size: size, dark: false,
+      to: "\(out)/clothesline-kept-hover.png")
+    model.hovered = nil
     line.keep(items[3].id, false)
     // 减弱动态效果：不跑物理，卡片在静止位置上、绳子是静止的悬链线
     stage(items.prefix(4).map(\.id), notch: nil, reduced: true)

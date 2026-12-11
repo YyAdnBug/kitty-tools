@@ -65,6 +65,10 @@ struct ClotheslineTests {
       ClotheslineLayout.width(of: CGSize(width: 5000, height: 300))
         == ClotheslineLayout.cardWidths.upperBound)
     #expect(ClotheslineLayout.width(of: .zero) == ClotheslineLayout.cardHeight)
+    // 最窄的那张（长截图）悬停时右上角也放得下图钉和 ✕ 两个圆钮
+    let buttons =
+      2 * (ClotheslineLayout.closeSide + ClotheslineLayout.closeInset) + ClotheslineLayout.buttonGap
+    #expect(ClotheslineLayout.cardWidths.lowerBound >= buttons)
   }
 
   /// 绳子两端固定、中间垂 restSag（绳长比跨度多出来的那一截摊成抛物线）

@@ -1199,6 +1199,10 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
   （`ShotHistory.originalPNG`，0.8 / 1.4–2.9 / 5.5 ms；存的时候就是同样的 DPI 编的）。截图历史窗口里的「拷贝」同一条路，一起快了。
   手测 `HANDTEST.md`「晾衣绳重做」27、28。
   - 更新日志：并进 0.11.0「晾衣绳重做」那一条的末尾（「挂着的重新打开、更新 App 后还在，单击马上拷贝」/ 英文同）。
+- **悬停出图钉（2026-12-11 用户「关闭按钮左侧加一个固定的快捷 icon」）**：悬停时 ✕ 左边隔 4 点再一个同样的 22 pt 圆钮，
+  没固定是 `pin`、固定着是 `pin.fill`，点一下固定 / 取消固定（同右键那一项，`.keep` / `.unkeep`）。点击照旧在 `CardMouse` 里按位置认
+  （`buttonRect`：从右数第 0 个是 ✕、第 1 个是图钉）；最窄的卡 64 点放得下两个钮（60 点，单测守着）。截图自检 `clothesline-hover`、
+  `clothesline-kept-hover`。手测 `HANDTEST.md`「晾衣绳重做」29。
 
 ### 主界面（0.7.0，2026-10-29 立项）
 
