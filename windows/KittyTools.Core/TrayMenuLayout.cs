@@ -1,11 +1,13 @@
 // 托盘右键菜单排成什么样（PLAN-v29 M4，照 mac Shell/StatusMenuLayout.swift，mac 0.10.5 bcba5fbe「右键菜单改短、固定」，issue #60）。
 // 原来托盘把全部动作平铺一遍；主界面是全部功能一览、能藏能排，右键只留常用的和开关：
-// ① 正在进行的放最上面：录着时「停止录屏 / 录音」「暂停 / 继续」，有钉图时「隐藏 / 显示全部钉图」「关闭全部钉图」；
-// ② 四个常用：剪贴板历史、启动器、截图、输入翻译（功能关着的不列）。mac 第四个是划词翻译，托盘里没有它（MAC-DIFF「主界面」那条：
-//    一点托盘原来的程序就不在前台了），换成翻译在托盘里的第一项；
+// ① 正在进行的放最上面：录着时「停止录屏 / 录音」「暂停 / 继续」，有钉图时「隐藏 / 显示全部钉图」「关闭全部钉图」，排着粘贴队列时
+//    「粘贴下一条」「停止粘贴队列」（PLAN-v40 R201，mac b6e5cc9a）；有新版本时的「更新到 x…」由 TrayMenu 放在更上面（同 mac buildStatusMenu）；
+// ② 四个常用：剪贴板历史、启动器、截图、划词翻译（功能关着的不列）。PLAN-v40 R204 起同 mac：原来托盘里不列划词翻译（一点托盘原来的程序
+//    就不在前台了），现在托盘里点它先把前台还给最上面那扇程序窗口再取字（同托盘「记下选中的字」，TrayMenu.ActionItem）；
 // ③ 每一族一行：多于一项的是子菜单（= 那一节，同名同序，最上面有的也在里面），只有一项的直接一行；提醒、状态屏、保持唤醒照旧是
 //    自己的子菜单；一节里的动作都已经在最上面、又没有别的的（剪贴板与启动器）不另列；「复制即译」在「翻译 ›」里打勾；
-// ④ 「暂停记录剪贴板」和「在「X」中停用快捷键」一组；⑤ 设置…、关于、检查更新、退出。
+// ④ 「暂停记录剪贴板」和「在「X」中停用快捷键」一组（暂停记录没暂停时是子菜单：忽略下一次复制 ｜ 15 分钟、1 小时、直到我恢复，mac 8dc4b540 U6，
+//    画在 TrayMenu）；⑤ 设置…、关于、检查更新…、退出。
 // mac「菜单栏图标的显示和样式」那两行 Windows 没有（托盘图标由系统管）；在状态屏里点托盘图标直接退出（PLAN-v29 第 1 批，Shell/Tray.cs），
 // 菜单里不用 mac 的「退出「X」」那一项。纯函数配单测；画成 Win32 菜单在 Shell/TrayMenu.cs。
 namespace KittyTools.Core;
@@ -44,6 +46,9 @@ public sealed record TrayMenuState(IReadOnlyList<ActionSection> Sections)
     public bool Pauses { get; init; }
 
     public bool Pins { get; init; }
+
+    /// <summary>排着粘贴队列（PLAN-v40 R201）：最上面列「粘贴下一条」「停止粘贴队列」。</summary>
+    public bool PasteQueue { get; init; }
 }
 
 public static class TrayMenuLayout
@@ -52,18 +57,21 @@ public static class TrayMenuLayout
     public const string PinsClose = "pins-close";
     public const string CopyTranslate = "copy-translate";
     public const string PauseClipboard = "pause-clipboard";
+
+    /// <summary>停止粘贴队列（PLAN-v40 R201，mac MenuExtra.stopPasteQueue）：排着时在最上面。</summary>
+    public const string StopPasteQueue = "stop-paste-queue";
     public const string Settings = "settings";
     public const string About = "about";
     public const string Updates = "updates";
     public const string Quit = "quit";
 
     /// <summary>最上面的四个（mac top）：新装默认开的四个功能各一项，都有默认快捷键。</summary>
-    public static readonly IReadOnlyList<string> Top = new[] { "clipboard", "launcher", "screenshot", "inputTranslate" };
+    public static readonly IReadOnlyList<string> Top = new[] { "clipboard", "launcher", "screenshot", "selectionTranslate" };
 
-    /// <summary>托盘里不列的：划词翻译、划词翻译并替换（取的是前台程序选中的字，一点托盘它就不在前台了）、打开主界面（就是托盘图标的左键）。</summary>
+    /// <summary>托盘里不列的：打开主界面（就是托盘图标的左键；mac 也不列那一节）。</summary>
     public static readonly IReadOnlySet<string> Unlisted = new HashSet<string>(StringComparer.Ordinal)
     {
-        "selectionTranslate", "translateReplace", "home",
+        "home",
     };
 
     public static List<TrayEntry> Entries(TrayMenuState state)
@@ -86,7 +94,9 @@ public static class TrayMenuLayout
             result.AddRange(list);
         }
 
-        bool Lists(string action) => !Unlisted.Contains(action) && (action != "recordPause" || state.Pauses);
+        // 暂停 / 继续录制只在录着时列，粘贴下一条只在排着粘贴队列时列（mac ActionState.lists）
+        bool Lists(string action) => !Unlisted.Contains(action) && (action != "recordPause" || state.Pauses) &&
+                                     (action != "pasteNext" || state.PasteQueue);
 
         // ① 正在进行的
         var live = state.Live.Select(action => new TrayEntry(TrayEntryKind.Action, action)).ToList();
@@ -99,6 +109,12 @@ public static class TrayMenuLayout
         {
             live.Add(new TrayEntry(TrayEntryKind.Extra, PinsToggle));
             live.Add(new TrayEntry(TrayEntryKind.Extra, PinsClose));
+        }
+
+        if (state.PasteQueue)
+        {
+            live.Add(new TrayEntry(TrayEntryKind.Action, "pasteNext"));
+            live.Add(new TrayEntry(TrayEntryKind.Extra, StopPasteQueue));
         }
 
         Group(live);
@@ -131,13 +147,14 @@ public static class TrayMenuLayout
             var actions = section.Actions.Where(Lists).ToList();
             // 节里的开关只剩复制即译（暂停记录剪贴板在下面那一组，钉图两项在最上面）：跟着有划词翻译的那一节（翻译开着）
             var extras = section.Actions.Contains("selectionTranslate") ? new[] { CopyTranslate } : Array.Empty<string>();
-            if (extras.Length == 0 && actions.All(action => Top.Contains(action)))
+            // 只有一项不在最上面那组：单列它（一个动作的节；剪贴板与启动器里的「片段」——不为它开一个把上面两项再列一遍的子菜单）。
+            // 排着队时的「粘贴下一条」已经在①里，不为它把剪贴板那一节开成子菜单
+            var rest = actions.Where(action => !Top.Contains(action) && action != "pasteNext").ToList();
+            if (extras.Length == 0 && rest.Count == 0)
             {
                 continue;
             }
 
-            // 只有一项不在最上面那组：单列它（一个动作的节；剪贴板与启动器里的「片段」——不为它开一个把上面两项再列一遍的子菜单）
-            var rest = actions.Where(action => !Top.Contains(action)).ToList();
             families.Add(rest.Count == 1 && extras.Length == 0
                 ? new TrayEntry(TrayEntryKind.Action, rest[0])
                 : new TrayEntry(TrayEntryKind.Submenu, section.Title, actions, extras));

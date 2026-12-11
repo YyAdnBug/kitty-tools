@@ -1,4 +1,5 @@
-// PLAN-v8 第 1 批：截图历史的清理规则、标注 JSON 往返、缩略图尺寸、按天分组的标题；PLAN-v15：临时文件夹清哪些。
+// PLAN-v8 第 1 批：截图历史的清理规则、标注 JSON 往返、缩略图尺寸、按天分组的标题；PLAN-v15：临时文件夹清哪些；
+// PLAN-v42 R216：搜图里的字、卡片底下的摘录（期望值照 mac ShotHistoryTests.searchesTextInImages）；复查 A23：按字素切。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -127,5 +128,64 @@ public sealed class ShotHistoryTests
         Assert.AreEqual("昨天", ShotHistoryRules.DayTitle(new DateTime(2026, 10, 25, 23, 59, 0), today));
         Assert.AreEqual("10 月 24 日", ShotHistoryRules.DayTitle(new DateTime(2026, 10, 24), today));
         Assert.AreEqual("2025 年 12 月 31 日", ShotHistoryRules.DayTitle(new DateTime(2025, 12, 31), today));
+    }
+
+    // PLAN-v42 R216（期望值照 mac searchesTextInImages）：不分大小写、全半角；按空白切词，每个词都要命中、可以落在不同的地方；
+    // 只命中来源的不露摘录，命中字的露从命中处前面几个字起的一段，拉丁文字从词首开始。
+    [TestMethod]
+    public void SearchesTextInImages()
+    {
+        const string text = "Order summary\nInvoice No. 2026-118\n合计 ¥128";
+        var items = new (string Name, string Fields, byte[]? Text)[]
+        {
+            ("invoice", "截图 Safari", Search.FoldBytes(text)),
+            ("empty", "长截图 Chrome", Search.FoldBytes(string.Empty)),
+            ("video", "录屏 Invoice Maker", null),
+        };
+        string[] Shown(string query) => items
+            .Where(item => ShotHistoryRules.Matches(item.Fields, item.Text, query))
+            .Select(item => item.Name).ToArray();
+
+        CollectionAssert.AreEqual(new[] { "invoice", "video" }, Shown("invoice"));
+        CollectionAssert.AreEqual(new[] { "invoice" }, Shown("ＩＮＶＯＩＣＥ"));
+        CollectionAssert.AreEqual(new[] { "invoice" }, Shown("合计"));
+        CollectionAssert.AreEqual(Array.Empty<string>(), Shown("nothing"));
+        CollectionAssert.AreEqual(new[] { "invoice" }, Shown("summary invoice"));
+        CollectionAssert.AreEqual(new[] { "invoice" }, Shown("safari 合计"));
+        CollectionAssert.AreEqual(new[] { "video" }, Shown("invoice maker"));
+        CollectionAssert.AreEqual(Array.Empty<string>(), Shown("invoice nothing"));
+        CollectionAssert.AreEqual(new[] { "invoice", "empty", "video" }, Shown("  "));
+
+        Assert.AreEqual("…summary Invoice No. 2026-118 合计 ¥128", ShotHistoryRules.TextExcerpt(text, "invoice"));
+        Assert.AreEqual("…2026-118 合计 ¥128", ShotHistoryRules.TextExcerpt(text, "safari 合计"));
+        Assert.AreEqual("…summary Invoice No. 2026-118 合计 ¥128", ShotHistoryRules.TextExcerpt(text, "合计 invoice"));
+        Assert.AreEqual("…invoice", ShotHistoryRules.TextExcerpt("Supercalifragilisticexpialidocious invoice", "invoice"));
+        Assert.AreEqual(text.Replace("\n", " "), ShotHistoryRules.TextExcerpt(text, "order"));
+        Assert.IsNull(ShotHistoryRules.TextExcerpt(text, "safari"));
+        Assert.IsNull(ShotHistoryRules.TextExcerpt(text, "  "));
+        Assert.IsNull(ShotHistoryRules.TextExcerpt(null, "invoice"));
+    }
+
+    // PLAN-v42 R216：录制的不识；存之前去掉 NUL、截到上限
+    [TestMethod]
+    public void StoredTextIsCleanAndCapped()
+    {
+        Assert.IsTrue(ShotHistoryRules.ReadsText(ShotKind.Shot));
+        Assert.IsTrue(ShotHistoryRules.ReadsText(ShotKind.Scroll));
+        Assert.IsFalse(ShotHistoryRules.ReadsText(ShotKind.Video));
+        Assert.IsFalse(ShotHistoryRules.ReadsText(ShotKind.Gif));
+        Assert.AreEqual("ab", ShotHistoryRules.StoredText(" a\0b \n"));
+        Assert.AreEqual(string.Empty, ShotHistoryRules.StoredText(null));
+        Assert.AreEqual(ShotHistoryRules.MaxTextCharacters, ShotHistoryRules.StoredText(new string('x', 5000)).Length);
+    }
+
+    // PLAN-v42 复查 A23：上限和摘录的起止按字素算（同 mac 的 Character），emoji 不切成半个
+    [TestMethod]
+    public void TextCutsWholeCharacters()
+    {
+        var head = new string('a', ShotHistoryRules.MaxTextCharacters - 1);
+        Assert.AreEqual(head + "😀", ShotHistoryRules.StoredText(head + "😀b"));
+        Assert.AreEqual("…😀😀😀😀😀😀发票", ShotHistoryRules.TextExcerpt("a😀😀😀😀😀😀😀发票", "发票"));
+        Assert.AreEqual("😀发票", ShotHistoryRules.TextExcerpt("😀发票", "发票"));
     }
 }

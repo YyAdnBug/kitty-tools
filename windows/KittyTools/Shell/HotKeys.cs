@@ -85,7 +85,9 @@ internal sealed class HotKeyManager
     public void RegisterAll(Settings settings)
     {
         UnregisterAll();
-        if (_held)
+        // 截图框选中（PLAN-v45 R247，mac 5e563b04 E13）：同步落下别的电脑改的快捷键、功能开关时不当场注册回来；框选结束
+        // （ScreenshotSession.Finish 先清 _current）再按当时的设置注册
+        if (_held || ScreenshotSession.IsActive)
         {
             return;
         }
@@ -275,25 +277,34 @@ internal sealed class HotKeyManager
             () => Fire(HotKeyActions.Clipboard));
     }
 
-    private void OnDoubleTap(string action)
+    private void OnDoubleTap(string action, long lagMs)
     {
         if (!_registered.Contains(action))
         {
             return;
         }
 
-        Fire(action);
+        Fire(action, lagMs);
     }
 
     public void OnHotKey(int id)
     {
         if (_idToAction.TryGetValue(id, out var action))
         {
-            Fire(action);
+            // 按下到这里隔了多久（PLAN-v41 R212）：WM_HOTKEY 的消息时间和 Environment.TickCount 是同一个钟；隔得离谱（消息时间不是它的）当 0
+            var lag = unchecked((uint)(Environment.TickCount - PInvoke.GetMessageTime()));
+            Fire(action, lag <= 10_000 ? lag : 0);
         }
     }
 
-    private void Fire(string action)
+    /// <summary>
+    /// 正在处理的这一下快捷键（按下、处理到它的时刻）：只在 Pressed 回调里有，别的入口（托盘、启动器）是 null。
+    /// 翻译浮窗慢了记日志用（PLAN-v41 R212，mac HotKeyCenter.lastPress）。
+    /// </summary>
+    public HotKeyPress? CurrentPress { get; private set; }
+
+    /// <param name="lagMs">按下到现在隔了多久（连按修饰键的按第二下按下算，PLAN-v41 复查 C6；Win+V 钩子来的当 0）。</param>
+    private void Fire(string action, long lagMs = 0)
     {
         // 全屏游戏（PLAN-v17 W2）：全屏进出系统不发通知，按下时再查一次；是就这一下不做事，并且全部停到下次前台变化（后面几下到游戏）
         if (HotKeyBlocker.FullscreenGameNow())
@@ -309,7 +320,16 @@ internal sealed class HotKeyManager
             return;
         }
 
-        Pressed?.Invoke(action);
+        var now = Environment.TickCount64;
+        CurrentPress = new HotKeyPress(now - lagMs, now);
+        try
+        {
+            Pressed?.Invoke(action);
+        }
+        finally
+        {
+            CurrentPress = null;
+        }
     }
 
     public bool IsRegistered(string action) => _registered.Contains(action);

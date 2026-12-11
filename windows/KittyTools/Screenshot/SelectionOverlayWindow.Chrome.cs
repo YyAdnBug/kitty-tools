@@ -140,7 +140,7 @@ internal sealed partial class SelectionOverlayWindow
             Padding = new Thickness(4, 0, 3, 0),
             Background = new SolidColorBrush(Theme.Shot.LabelBackground),
             BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(0.5),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             Child = row,
             Visibility = Visibility.Collapsed,
         };
@@ -517,8 +517,11 @@ internal sealed partial class SelectionOverlayWindow
         }
     }
 
-    /// <summary>粉色实心圆钮（拷贝、开始录制，mac 28 pt Shot.accent）：32 的按钮里一个 28 的圆。</summary>
-    private static Button AccentCircleButton(UIElement mark, string tooltip, string name)
+    /// <summary>
+    /// 粉色实心圆钮（拷贝、开始录制，mac 28 pt Shot.accent、showsHover = false）：按钮本身就是 28 的圆，悬停、按下不叠系统的底
+    /// （块 4 复查 A27：原来 32 的按钮里一个 28 的圆，悬停时外面多一圈系统的灰底）。离左边的 ✕ 4 由调用方给 Margin。
+    /// </summary>
+    internal static Button AccentCircleButton(UIElement mark, string tooltip, string name)
     {
         var circle = new Border
         {
@@ -531,18 +534,23 @@ internal sealed partial class SelectionOverlayWindow
         var button = new Button
         {
             Content = circle,
-            Width = 32,
-            Height = 32,
+            Width = 28,
+            Height = 28,
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(16),
+            CornerRadius = new CornerRadius(14),
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             AllowFocusOnInteraction = false,
         };
+        var clear = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBackgroundPointerOver"] = clear;
+        button.Resources["ButtonBackgroundPressed"] = clear;
+        button.Resources["ButtonBorderBrushPointerOver"] = clear;
+        button.Resources["ButtonBorderBrushPressed"] = clear;
         ToolTipService.SetToolTip(button, tooltip);
         AutomationProperties.SetName(button, name);
         return button;
@@ -674,8 +682,9 @@ internal sealed partial class SelectionOverlayWindow
     {
         var x = (float)Math.Floor(_cursor.X / _scale);
         var y = (float)Math.Floor(_cursor.Y / _scale);
-        var light = Theme.Argb(217, 255, 255, 255);
-        var dark = Theme.Argb(115, 0, 0, 0);
+        // mac 白 0.6 + 黑 0.25（PLAN-v42）
+        var light = Theme.Argb(153, 255, 255, 255);
+        var dark = Theme.Argb(64, 0, 0, 0);
         ds.DrawLine(x + 1.5f, 0, x + 1.5f, height, dark, 1);
         ds.DrawLine(0, y + 1.5f, width, y + 1.5f, dark, 1);
         ds.DrawLine(x + 0.5f, 0, x + 0.5f, height, light, 1);

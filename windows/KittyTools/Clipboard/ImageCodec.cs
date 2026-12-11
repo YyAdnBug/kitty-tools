@@ -49,8 +49,10 @@ internal static class ImageCodec
     /// <summary>
     /// 任意系统认得的图片格式（PNG / JPEG / BMP / GIF / TIFF / WebP 扩展装了的话）→ PNG；本来就是 PNG 的字节不改。
     /// 「钉住剪贴板里的图」复制的是图片文件时用（PLAN-v9 F3）。
+    /// upright：按照片里记的 EXIF 方向转正（资源管理器右键读图片文件，PLAN-v45 复查 A5，同 mac OCR.image(at:)：手机竖着拍的照片原始像素是横的）。
+    /// ponytail: PNG 照旧原样返回、不看方向（PNG 里很少记方向）；要管时 upright 的 PNG 也走下面解码那条。
     /// </summary>
-    public static async Task<DecodedImage?> AnyToPngAsync(byte[] data)
+    public static async Task<DecodedImage?> AnyToPngAsync(byte[] data, bool upright = false)
     {
         try
         {
@@ -61,8 +63,11 @@ internal static class ImageCodec
                 return new DecodedImage(data, (int)decoder.PixelWidth, (int)decoder.PixelHeight);
             }
 
-            using var bitmap = await decoder.GetSoftwareBitmapAsync(
-                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+            using var bitmap = upright
+                ? await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, new BitmapTransform(),
+                    ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage)
+                : await decoder.GetSoftwareBitmapAsync(
+                    BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
             using var output = new InMemoryRandomAccessStream();
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output);
             encoder.SetSoftwareBitmap(bitmap);

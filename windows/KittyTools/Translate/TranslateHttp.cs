@@ -22,11 +22,12 @@ internal enum TranslateErrorKind
 
 internal sealed class TranslateError : Exception
 {
-    public TranslateError(string message, TranslateErrorKind kind = TranslateErrorKind.Service, int? status = null)
+    public TranslateError(string message, TranslateErrorKind kind = TranslateErrorKind.Service, int? status = null, string? serverMessage = null)
         : base(message)
     {
         Kind = kind;
         Status = status;
+        ServerMessage = serverMessage;
     }
 
     /// <summary>下面几个全 App 一份的（按引用认）：存中文原文，Message 取的时候才翻（静态字段可能在定语言之前就建了，PLAN-v37 §3）。</summary>
@@ -44,6 +45,12 @@ internal sealed class TranslateError : Exception
     public TranslateErrorKind Kind { get; }
 
     public int? Status { get; }
+
+    /// <summary>
+    /// 服务端说明的原文（不截断、不带我们的前缀）：大模型请求看它决定要不要换一种参数重发（Core AiEndpoint.Retry，PLAN-v41 R213）。
+    /// 只用来判断，不进日志、不显示。
+    /// </summary>
+    public string? ServerMessage { get; }
 
     public static TranslateError Config(string message) => new(message, TranslateErrorKind.Config);
 
@@ -461,7 +468,7 @@ internal static class TranslateHttp
             text = $"{text}：{clipped}";
         }
 
-        return new TranslateError(text, kind, code);
+        return new TranslateError(text, kind, code, serverMessage);
     }
 
     private static TranslateError NetworkError(HttpRequestException ex)

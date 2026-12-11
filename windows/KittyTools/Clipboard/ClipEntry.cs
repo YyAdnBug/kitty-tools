@@ -76,6 +76,14 @@ internal sealed class ClipEntry
     /// <summary>片段的关键词（mac 0.10.3；SnippetKeyword 的规矩，没有是 null）：搜得到、同步、导出；不再是片段时留着但不起作用。</summary>
     public string? Keyword { get; set; }
 
+    /// <summary>
+    /// 置顶的时刻（PLAN-v39，mac issue #88 toppedAt；Unix 毫秒，null = 没置顶）：置顶的排在面板最前、先置顶的在上。
+    /// 不变式：置顶的一定是收藏（取消收藏就清掉，ClipboardStore 和库的 SetFavorite 守着）。只在这台电脑：不同步、不导出。
+    /// </summary>
+    public long? ToppedAt { get; set; }
+
+    public bool IsTopped => ToppedAt is not null;
+
     /// <summary>带格式（库里存着 HTML / RTF）：行上的「带格式」标记、替代粘贴和「复制为纯文本」只给它。</summary>
     public bool Rich { get; set; }
 

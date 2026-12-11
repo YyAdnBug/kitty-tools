@@ -23,6 +23,9 @@ internal static partial class HotKeyBlocker
     };
 
     private static IntPtr _hook;
+
+    /// <summary>前台换了（界面线程上；录音待录条看着它，换到别处就放开临时 Esc，PLAN-v43 R229）。</summary>
+    public static event Action<IntPtr>? ForegroundChanged;
     /// <summary>算规则用的外部前台的 exe 名（前台是我们自己时沿用它）。</summary>
     private static string? _frontExe;
     /// <summary>最后一个外部应用（不是我们、任务栏、桌面）：exe 完整路径和窗口。</summary>
@@ -102,6 +105,7 @@ internal static partial class HotKeyBlocker
         try
         {
             Changed(new HWND(hwnd));
+            ForegroundChanged?.Invoke(hwnd);
         }
         catch (Exception ex)
         {

@@ -28,10 +28,11 @@
             <SolidColorBrush x:Key="Kitty.Danger" Color="#C42B1C" />
             <SolidColorBrush x:Key="Kitty.OnDanger" Color="#FFFFFF" />
             <SolidColorBrush x:Key="Kitty.Favorite" Color="#FFCC00" />
-            <SolidColorBrush x:Key="Kitty.ErrorFill" Color="#0DC42B1C" />
-            <SolidColorBrush x:Key="Kitty.ErrorStroke" Color="#2EC42B1C" />
-            <SolidColorBrush x:Key="Kitty.WarningFill" Color="#0D9D5D00" />
-            <SolidColorBrush x:Key="Kitty.WarningStroke" Color="#2E9D5D00" />
+            <!-- 翻译错误卡（PLAN-v41 样式对齐）：mac 的 systemRed / systemOrange，底 0.05、描边 0.18 -->
+            <SolidColorBrush x:Key="Kitty.ErrorFill" Color="#0DFF3B30" />
+            <SolidColorBrush x:Key="Kitty.ErrorStroke" Color="#2EFF3B30" />
+            <SolidColorBrush x:Key="Kitty.WarningFill" Color="#0DFF9500" />
+            <SolidColorBrush x:Key="Kitty.WarningStroke" Color="#2EFF9500" />
             <!-- 开关圆点、输入框的字（2026-11-01 用户截图：深色下都是黑的）。WinUI 默认把它们接到全 App 共用的
                  TextFillColor*Brush 上，那一份按 App 的主题（跟系统）解，设置里选的外观和系统不一样就整套反了；这里给死浅 / 深两套，
                  值同 WinUI 默认。例外：开着的圆点两套都是白（同 mac；WinUI 深色是黑）。高对比度不覆盖，走系统的。 -->
@@ -66,10 +67,10 @@
             <SolidColorBrush x:Key="Kitty.Danger" Color="#FF6B5B" />
             <SolidColorBrush x:Key="Kitty.OnDanger" Color="#FFFFFF" />
             <SolidColorBrush x:Key="Kitty.Favorite" Color="#FFD60A" />
-            <SolidColorBrush x:Key="Kitty.ErrorFill" Color="#16C42B1C" />
-            <SolidColorBrush x:Key="Kitty.ErrorStroke" Color="#3DC42B1C" />
-            <SolidColorBrush x:Key="Kitty.WarningFill" Color="#169D5D00" />
-            <SolidColorBrush x:Key="Kitty.WarningStroke" Color="#3D9D5D00" />
+            <SolidColorBrush x:Key="Kitty.ErrorFill" Color="#0DFF453A" />
+            <SolidColorBrush x:Key="Kitty.ErrorStroke" Color="#2EFF453A" />
+            <SolidColorBrush x:Key="Kitty.WarningFill" Color="#0DFF9F0A" />
+            <SolidColorBrush x:Key="Kitty.WarningStroke" Color="#2EFF9F0A" />
             <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
             <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF" />
             <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF" />
@@ -121,10 +122,13 @@
     <x:Double x:Key="Kitty.FontSize.Reading">15</x:Double>
     <x:Double x:Key="Kitty.FontSize.RowTitle">14</x:Double>
     <x:Double x:Key="Kitty.FontSize.Body">14</x:Double>
+    <!-- mac 的正文、副标题 13（PLAN-v41：启动器的副标题、算式和空结果那一行先用它；Body 要不要整个换成 13 由主会话定） -->
+    <x:Double x:Key="Kitty.FontSize.Subtitle">13</x:Double>
     <x:Double x:Key="Kitty.FontSize.Label">12</x:Double>
     <x:Double x:Key="Kitty.FontSize.Meta">12</x:Double>
-    <x:Double x:Key="Kitty.FontSize.GroupHeader">12</x:Double>
-    <x:Double x:Key="Kitty.FontSize.KeyCap">11</x:Double>
+    <!-- 分组标题、键帽照 mac（PLAN-v41，推翻 PLAN-v7 的 12 / 11：mac 11 semibold、10.5 medium，全 App 都是这两个） -->
+    <x:Double x:Key="Kitty.FontSize.GroupHeader">11</x:Double>
+    <x:Double x:Key="Kitty.FontSize.KeyCap">10.5</x:Double>
     <x:Double x:Key="Kitty.FontSize.Code">12</x:Double>
     <x:Double x:Key="Kitty.FontSize.Brand">26</x:Double>
 

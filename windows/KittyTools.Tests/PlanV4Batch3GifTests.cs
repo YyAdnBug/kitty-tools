@@ -84,24 +84,36 @@ public sealed class GifWriterTests
 [TestClass]
 public sealed class GifRulesTests
 {
+    /// <summary>PLAN-v43 起照 mac VideoExportTests.sizeCapsWidthAt960：宽超过 960 才缩、高取偶数（原来是长边 800）。</summary>
     [TestMethod]
-    public void ScalesLongEdgeTo800()
+    public void CapsWidthAt960()
     {
-        Assert.AreEqual((800, 450), GifRules.TargetSize(2560, 1440));
-        Assert.AreEqual((800, 800), GifRules.TargetSize(1200, 1200));
-        Assert.AreEqual((640, 480), GifRules.TargetSize(640, 480));
+        Assert.AreEqual((960, 540), GifRules.TargetSize(1280, 720));
+        Assert.AreEqual((960, 624), GifRules.TargetSize(3420, 2224));
+        // 按比例算出奇数高时取偶数
+        Assert.AreEqual((960, 320), GifRules.TargetSize(3000, 1001));
+        // 不比原片大：本来就不宽的原样
+        Assert.AreEqual((960, 540), GifRules.TargetSize(960, 540));
+        Assert.AreEqual((640, 1200), GifRules.TargetSize(640, 1200));
         Assert.AreEqual((1, 1), GifRules.TargetSize(0, 0));
     }
 
+    /// <summary>PLAN-v43 起照 mac VideoExportTests.framesAt15fpsUpTo60Seconds（原来 10 fps、多一帧）。</summary>
     [TestMethod]
-    public void SamplesAtTenFps()
+    public void FramesAt15FpsUpTo60Seconds()
     {
-        Assert.AreEqual(1, GifRules.SampleStep(10));
-        Assert.AreEqual(2, GifRules.SampleStep(15));
-        Assert.AreEqual(3, GifRules.SampleStep(30));
-        Assert.AreEqual(6, GifRules.SampleStep(60));
+        Assert.AreEqual(30, GifRules.FrameCount(2));
+        // 超过 60 s 只转前 60 s
+        Assert.AreEqual(900, GifRules.FrameCount(95.4));
+        // 浮点误差别多出或少掉一帧：1.4 s 是 21 帧
+        Assert.AreEqual(21, GifRules.FrameCount(1.4));
+        // 不到一帧也给一帧；什么都没有就没有
+        Assert.AreEqual(1, GifRules.FrameCount(0.03));
+        Assert.AreEqual(0, GifRules.FrameCount(0));
+        Assert.AreEqual(1, GifRules.SampleStep(15));
+        Assert.AreEqual(2, GifRules.SampleStep(30));
+        Assert.AreEqual(4, GifRules.SampleStep(60));
         Assert.AreEqual(1, GifRules.SampleStep(0));
-        Assert.AreEqual(601, GifRules.MaxFrames(10));
     }
 
     [TestMethod]

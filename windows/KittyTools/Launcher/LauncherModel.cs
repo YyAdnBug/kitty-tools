@@ -42,6 +42,12 @@ internal sealed partial class LauncherModel
     private List<PathBrowse.Entry>? _pathEntries;
     private string? _pathProblem;
 
+    /// <summary>路径模式要的文件夹还没读到时：0.15 s 后才清空、写「正在读取…」（mac waitForPath）。</summary>
+    private CancellationTokenSource? _pathWaitCts;
+
+    /// <summary>这次 Search 之前的分组（路径模式等着读时连同结果一起先留着）。</summary>
+    private List<LauncherGroup> _groupsBefore = new();
+
     /// <summary>现在是路径模式（Shift+Tab 回上一级、多选认它）。</summary>
     public bool InPathMode { get; private set; }
 
@@ -131,6 +137,12 @@ internal sealed partial class LauncherModel
 
     /// <summary>没有结果时那一行字。</summary>
     public string EmptyText { get; private set; } = T("没有匹配的结果");
+
+    /// <summary>
+    /// 打不开时搜索线下面那一行红字（PLAN-v41 复查 L23，mac model.error）：网址 / 搜索页的地址不成样子时面板不收、写在这里；
+    /// 每次搜索、呼出都清掉。收起之后才打不开的（系统拒绝）照旧是右下角的提示。
+    /// </summary>
+    public string? Error { get; private set; }
 
     /// <summary>空查询：「收藏」+「常用」。</summary>
     public bool IsShowingHome => Mode == LauncherMode.Normal && Query.Trim().Length == 0;
@@ -247,16 +259,33 @@ internal sealed partial class LauncherModel
             Payload = arguments is null ? null : string.Join('\u001F', arguments),
             Completion = script.TakesInput ? (alias ?? script.Title) + " " : null,
             // 头部写的图标（PLAN-v20 L1，mac scriptIcon）：表情照画、脚本旁边的图片读进来；深色下有 iconDark 用它。
-            // Segoe 图标名（mac 是 SF 符号名，Windows 没有对照）、网址（不下载）照旧画统一的脚本图标
+            // https 网址第一次要画时在后台下载一次、下到了换上（PLAN-v41 复查 MD:76，mac ScriptIcons.fetch）；
+            // Segoe 图标名（mac 是 SF 符号名，Windows 没有对照）照旧画统一的脚本图标
             Emoji = ScriptLibrary.IconFor(script) is ScriptIcon.Emoji emoji && StatusEmojiCatalog.IsCustom(emoji.Text.TrimEnd('\uFE0F')) ? emoji.Text : null,
-            IconData = ScriptLibrary.IconFor(script) is ScriptIcon.Image image ? ScriptLibrary.ImageBytes(image.Path) : null,
+            IconData = ScriptLibrary.IconFor(script) switch
+            {
+                ScriptIcon.Image image => ScriptLibrary.ImageBytes(image.Path),
+                ScriptIcon.Remote remote => ScriptIcons.Remote(remote.Url, ScriptIconArrived),
+                _ => null,
+            },
         };
+    }
+
+    /// <summary>脚本的网址图标下到了：开着就按原来的查询重列一遍（选中留在原来那一行），图标换上。上着膛时不动。</summary>
+    private void ScriptIconArrived()
+    {
+        if (_shown && _armed is null && Mode == LauncherMode.Normal)
+        {
+            Search(Query);
+            ResultsChanged(null);
+        }
     }
 
     /// <summary>收起：执行过、或者查询是空的，清空；没执行就收起的留着查询和选中项。带对象模式的列表再呼出时重列。</summary>
     public void DidHide(string? selectedId)
     {
         _shown = false;
+        DetachPage();
         _armed = null;
         _forgotten = null;
         _bareHome = false;
@@ -270,6 +299,7 @@ internal sealed partial class LauncherModel
         _pathFolder = null;
         _pathEntries = null;
         _pathProblem = null;
+        StopPathWait();
         ResetIp();
         if ((Executed && !_executedFile) || Query.Trim().Length == 0)
         {
@@ -305,9 +335,11 @@ internal sealed partial class LauncherModel
     {
         _bareHome &= query == Query;
         Query = query;
+        Error = null;
         _armed = null;
         _forgotten = null;
         FavoriteCount = 0;
+        _groupsBefore = Groups;
         Groups = new List<LauncherGroup>();
         // 「命令」表（PLAN-v18 L2）：改过的别名换回原关键词交给原来那一套；原关键词改掉 / 关掉的那几条挡住
         _commands = LauncherCommandTable.FromStored(SettingsService.Current.LauncherCommandAliases, SettingsService.Current.LauncherCommandsOff);
@@ -365,6 +397,7 @@ internal sealed partial class LauncherModel
         _pathFolder = null;
         _pathEntries = null;
         _pathProblem = null;
+        StopPathWait();
 
         if (mode.IsFileMode())
         {
@@ -546,10 +579,11 @@ internal sealed partial class LauncherModel
         var fallback = keywordItem is null && wantsFallback && !isExplicit
             ? WebSearch.FallbackItems(trimmed, engines)
             : new List<LauncherItem>();
-        // 兜底那一组的第一行「在文件里找「词」」（PLAN-v25 F15）：Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出
+        // 兜底那一组最后一行「在文件里搜「词」」（PLAN-v25 F15；PLAN-v41 照 mac 挪到网页兜底后面：没有本地结果时 Enter 照旧是网页搜索）：
+        // Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出
         if (keywordItem is null && wantsFallback && !isExplicit && CommandOn("builtin:open") && !LauncherCommands.IsTooShort(trimmed))
         {
-            fallback.Insert(0, FileSearchHints.FallbackItem(trimmed));
+            fallback.Add(FileSearchHints.FallbackItem(trimmed));
         }
 
         // 直达项和书签 / 用过的网址可能是同一项：按 id 去重，留靠前的。
@@ -583,6 +617,8 @@ internal sealed partial class LauncherModel
             // 没添加的插件打到名字或关键词：「添加…插件」一行，本地结果后面、兜底前面（PLAN-v20 K2）
             .Concat(PluginOffers.For(trimmed, Features.PluginInfos, Features.Plugins.Where(Features.IsOn).Select(Features.Key).ToHashSet()))
             .Concat(fallback)
+            // 对得上的设置项（PLAN-v41 R209，mac 036e71c2 S3）：排在最后——没有本地结果时 Enter 照旧是兜底那一行
+            .Concat(SettingsIndex.LauncherRows(trimmed, SettingsWindow.SearchablePages(), SettingsWindow.Shown))
             .ToList();
         // 前台程序的菜单项（PLAN-v32，mac N3）：同书签至少 2 个字才搜；排在本地结果后面、浏览历史前面，本地结果一条都没有时排到兜底后面
         var menus = longEnough ? MenuMatches(trimmed) : new List<LauncherItem>();
@@ -716,6 +752,16 @@ internal sealed partial class LauncherModel
             ? ExchangeRates.Placeholder(query, _ratesFailed)
             : null;
     }
+
+    /// <summary>
+    /// 计算那一行要粘贴 / 复制时按这一刻再算一遍（PLAN-v41 R208，mac refreshed）：时区和日期跟着钟走，启动器开着放一会儿，
+    /// 「东京时间」不粘出列出来那一刻的钟点；算不出来（汇率还没表）就用列出来的那份。
+    /// </summary>
+    private LauncherItem Refreshed(LauncherItem item)
+        => item.Kind == LauncherKind.Calculation && item.Payload is not null &&
+           Calculator.ResultFor(item.Target, Rates, HomeCurrency) is { } result
+            ? item with { Payload = result.Payload }
+            : item;
 
     /// <summary>
     /// 是汇率换算、又没有表或表过期了：停 0.3 s 再取（还在打字就撤掉），取到存起来、换掉计算那一行；过期的表取到之前照旧用。
@@ -935,7 +981,11 @@ internal sealed partial class LauncherModel
     private static PathBrowse.Parsed? PathQuery(string query)
         => PathBrowse.Parse(query, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetEnvironmentVariable);
 
-    /// <summary>列出输入的那个文件夹：读过就按没打完的那段筛，没读过先在后台读（读好了重搜一遍）。</summary>
+    /// <summary>
+    /// 列出输入的那个文件夹（PLAN-v41 复查 L24，mac showPath）：读过就按没打完的那段筛，没读过先在后台读（读好了重搜一遍）；
+    /// 第一行是这个文件夹自己（Enter 打开它），没有分组标题，副标题写所在位置，最多 50 行、多的最后一行「还有 N 项」。
+    /// 还没读到时先留着上一次的结果，0.15 s 还没到才清空、写「正在读取…」。
+    /// </summary>
     private void BrowsePath(PathBrowse.Parsed browse)
     {
         if (!string.Equals(_pathFolder, browse.Folder, StringComparison.OrdinalIgnoreCase))
@@ -945,42 +995,106 @@ internal sealed partial class LauncherModel
 
         if (_pathEntries is not { } entries)
         {
-            Results = new List<LauncherItem>();
-            EmptyText = _pathProblem ?? T("正在读这个文件夹…");
+            if (_pathProblem is { } problem)
+            {
+                StopPathWait();
+                Results = new List<LauncherItem>();
+                EmptyText = problem;
+                return;
+            }
+
+            Groups = _groupsBefore;
+            WaitForPath();
             return;
         }
 
+        StopPathWait();
         var rows = new List<LauncherItem>();
         if (browse.Partial.Length == 0)
         {
-            // 「C:\Windows\」：先是这个文件夹自己（Enter 打开它），下面是里面的东西
-            var name = Path.GetFileName(browse.Folder.TrimEnd('\\'));
-            rows.Add(new LauncherItem
-            {
-                Kind = LauncherKind.Path,
-                Target = browse.Folder,
-                Title = name.Length > 0 ? T("打开「{0}」", name) : T("打开 {0}", browse.Folder),
-                Subtitle = LauncherText.MiddleEllipsis(browse.Folder),
-                IsFileResult = true,
-                IsFolder = true,
-            });
+            rows.Add(PathFolderRow(browse));
         }
 
-        rows.AddRange(PathBrowse.Filter(entries, browse.Partial).Select(entry => new LauncherItem
+        var location = LauncherText.MiddleEllipsis(PathBrowse.Location(browse.Folder));
+        var (picked, total) = PathBrowse.Pick(entries, browse.Partial);
+        rows.AddRange(picked.Select(entry => new LauncherItem
         {
             Kind = LauncherKind.Path,
             Target = browse.Folder + entry.Name,
             Title = entry.Name,
-            Subtitle = entry.IsFolder ? T("文件夹 · Tab 进入") : Path.GetExtension(entry.Name) is { Length: > 1 } extension
-                ? T("{0} 文件", extension[1..].ToUpperInvariant())
-                : L10n.Id("launcher.kind.file", "文件"),
+            // 种类（文件夹、「PDF 文件」）在右边那一格，副标题写所在位置（mac pathRow：FileSearch.location(of: directory)）
+            Subtitle = location,
             Completion = PathBrowse.Completion(browse, entry),
             IsFileResult = true,
             IsFolder = entry.IsFolder,
         }));
+        if (total > picked.Count)
+        {
+            rows.Add(new LauncherItem
+            {
+                Kind = LauncherKind.Prompt,
+                Target = PathBrowse.OpenPrefix + browse.Folder,
+                Title = T("还有 {0} 项", total - picked.Count),
+                Subtitle = T("接着输入名字筛选；Enter 在资源管理器中打开"),
+            });
+        }
+
         Results = rows;
-        Groups = new List<LauncherGroup> { new(0, LauncherText.MiddleEllipsis(browse.Folder)) };
-        EmptyText = entries.Count == 0 ? T("这个文件夹是空的") : T("没有名字对得上的");
+        EmptyText = T("没有名字里有「{0}」的项", browse.Partial);
+    }
+
+    /// <summary>
+    /// 第一行：这个文件夹自己（mac pathFolderRow）：标题是文件夹名（根是「C:\」），副标题「上一级 · 这个文件夹」（根只写「这个文件夹」）。
+    /// </summary>
+    private static LauncherItem PathFolderRow(PathBrowse.Parsed browse)
+    {
+        var trimmed = browse.Folder.TrimEnd('\\');
+        var name = Path.GetFileName(trimmed);
+        var parent = name.Length == 0 ? null : Path.GetDirectoryName(trimmed);
+        return new LauncherItem
+        {
+            Kind = LauncherKind.Path,
+            Target = browse.Folder,
+            Title = name.Length > 0 ? name : browse.Folder,
+            Subtitle = string.IsNullOrEmpty(parent)
+                ? T("这个文件夹")
+                : T("{0} · 这个文件夹", LauncherText.MiddleEllipsis(PathBrowse.Location(parent))),
+            Completion = browse.Typed,
+            IsFileResult = true,
+            IsFolder = true,
+        };
+    }
+
+    /// <summary>要的文件夹还没读到：结果先不动，0.15 s 还没读到才清空、写「正在读取…」（mac waitForPath）。</summary>
+    private void WaitForPath()
+    {
+        if (_pathWaitCts is not null)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _pathWaitCts = cts;
+        var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        _ = Task.Delay(150, cts.Token).ContinueWith(task => dispatcher?.TryEnqueue(() =>
+        {
+            if (task.IsCanceled || cts.IsCancellationRequested || !_shown || !InPathMode)
+            {
+                return;
+            }
+
+            _pathWaitCts = null;
+            Results = new List<LauncherItem>();
+            Groups = new List<LauncherGroup>();
+            EmptyText = T("正在读取…");
+            ResultsChanged(null);
+        }), TaskScheduler.Default);
+    }
+
+    private void StopPathWait()
+    {
+        _pathWaitCts?.Cancel();
+        _pathWaitCts = null;
     }
 
     /// <summary>
@@ -1560,8 +1674,8 @@ internal sealed partial class LauncherModel
         switch (item.Kind)
         {
             case LauncherKind.Calculation:
-                // 「正在取汇率…」「没取到汇率」那一行没有结果：只响一声。
-                if (item.Payload is { } value)
+                // 「正在取汇率…」「没取到汇率」那一行没有结果：只响一声。时区和日期按这一刻再算（PLAN-v41 R208）。
+                if (Refreshed(item).Payload is { } value)
                 {
                     RememberCurrencies(item.Target);
                     Paste(value);
@@ -1625,6 +1739,11 @@ internal sealed partial class LauncherModel
                 {
                     RunFileHint(item.Target);
                 }
+                else if (item.Target.StartsWith(PathBrowse.OpenPrefix, StringComparison.Ordinal))
+                {
+                    // 路径模式「还有 N 项」：在资源管理器中打开这个文件夹（mac pathOpenPrefix「在访达中打开」）
+                    Open(item.Target[PathBrowse.OpenPrefix.Length..], null);
+                }
                 else if (KeepAwakeLauncher.IsKeepAwake(item.Target))
                 {
                     RunKeepAwake(item);
@@ -1635,9 +1754,22 @@ internal sealed partial class LauncherModel
                     Close();
                     ShellRuntime.Instance?.FocusPlugin(item.Target[PluginOffers.Prefix.Length..]);
                 }
+                else if (SettingsIndex.FromLauncher(item.Target) is { } setting)
+                {
+                    // 设置项那一行（PLAN-v41 R209）：打开设置、落到那一行描一圈
+                    Close();
+                    ShellRuntime.Instance?.ShowSettingsItem(setting.Id);
+                }
 
                 break;
             case LauncherKind.Search:
+                // 地址不成样子：面板不收，搜索线下面写一行（PLAN-v41 复查 L23，mac「打不开搜索页」）
+                if (!IsOpenable(item.Target))
+                {
+                    Error = T("打不开搜索页");
+                    return;
+                }
+
                 Open(item.Target, null);
                 break;
             case LauncherKind.Action when ReminderLauncher.IsReminder(item.Target):
@@ -1688,10 +1820,19 @@ internal sealed partial class LauncherModel
                 break;
             case LauncherKind.Setting:
             case LauncherKind.Url:
+                if (item.Kind == LauncherKind.Url && !IsOpenable(item.Target))
+                {
+                    Error = T("打不开「{0}」", item.Title);
+                    return;
+                }
+
                 Open(item.Target, item);
                 break;
         }
     }
+
+    /// <summary>交给系统之前先看地址成不成样子（mac URL(string:) 那一下）：不成样子的不收面板。</summary>
+    private static bool IsOpenable(string target) => Uri.TryCreate(WebSearch.OpenUrl(target), UriKind.Absolute, out _);
 
     /// <summary>
     /// 「awake …」那几行（PLAN-v20 K1，mac runKeepAwake）：「到…」的按这一刻再算一遍（行列出来之后过了一会儿，「2小时」要从现在算，
@@ -1939,12 +2080,16 @@ internal sealed partial class LauncherModel
         }
     }
 
-    /// <summary>计算结果：收起后粘贴回原来的程序（Paster 自己收起浮层、还前台）。</summary>
+    /// <summary>
+    /// 计算结果、ip、脚本的一行：收起后粘贴回原来的程序（Paster 自己收起浮层、还前台）。本 App 给出的新文字同时记进剪贴板历史
+    /// （PLAN-v41 细节核对：mac Paster.write(record: true)，mac-native §5；原来只有 Ctrl+Enter 复制时记，Enter 粘贴不记）。
+    /// </summary>
     private void Paste(string text)
     {
         var target = OverlayHost.PasteTarget;
         Executed = true;
         Paster.PasteText(target, text);
+        ClipboardService.Instance?.Store.RecordOwnText(text);
         HidePanel();
     }
 
@@ -2125,6 +2270,7 @@ internal sealed partial class LauncherModel
 
         if (item.Kind == LauncherKind.Calculation)
         {
+            item = Refreshed(item); // 时区和日期按这一刻再算
             RememberCurrencies(item.Target);
         }
 
@@ -2295,6 +2441,18 @@ internal sealed partial class LauncherModel
         if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.HintTarget)
         {
             return (T("改一下再建"), Glyphs.Edit, false);
+        }
+
+        // 设置项那一行（PLAN-v41 R209）：「打开设置」、齿轮（mac act("打开设置", "gearshape")）
+        if (item.Kind == LauncherKind.Prompt && SettingsIndex.FromLauncher(item.Target) is not null)
+        {
+            return (T("打开设置"), Glyphs.Settings, false);
+        }
+
+        // 路径模式「还有 N 项」（PLAN-v41 复查 L24，mac act("在访达中打开", "folder")）
+        if (item.Kind == LauncherKind.Prompt && item.Target.StartsWith(PathBrowse.OpenPrefix, StringComparison.Ordinal))
+        {
+            return (T("在资源管理器中打开"), Glyphs.Folder, false);
         }
 
         // 「提醒 每天9点 吃药」（PLAN-v29 E1，mac 4322f41d）
@@ -2539,7 +2697,7 @@ internal sealed partial class LauncherModel
         if (CommandIdFor(item) is { } homeId && LauncherCommandKeys.Rows.Any(row => row.Id == homeId))
         {
             var pinned = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands).Contains(homeId);
-            actions.Add(new PaletteItem(pinned ? T("从主界面拿掉") : T("放到主界面"), Glyphs.Home, 4, () =>
+            actions.Add(new PaletteItem(pinned ? T("从主界面拿掉") : T("放到主界面"), Glyphs.Grid, 4, () =>
             {
                 SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, homeId, !pinned);
                 SettingsService.Save();
@@ -2795,6 +2953,13 @@ internal sealed partial class LauncherModel
             return;
         }
 
+        // 从网上下载的：列表原地换成全文，看过了才跑（写了 confirm 的不再上膛：看全文就是确认；PLAN-v41 复查 MD:74，mac showReview）
+        if (script.IsDownloaded)
+        {
+            ShowReview(script, arguments);
+            return;
+        }
+
         if (script.Confirmation is { } text && !Confirm(item, commandKey: false, text))
         {
             return;
@@ -2806,10 +2971,7 @@ internal sealed partial class LauncherModel
             Record(item with { Payload = null, Subtitle = string.Empty });
         }
 
-        var target = OverlayHost.PasteTarget;
-        Executed = true;
-        HidePanel();
-        ScriptHost.Run(script, arguments, target);
+        StartScript(script, arguments);
     }
 
     /// <summary>「从启动器里隐藏」：记进隐藏名单（按目标），这一行原地删掉；设置 › 启动器 › 应用 里能恢复。</summary>

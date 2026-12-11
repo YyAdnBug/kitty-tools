@@ -106,6 +106,16 @@ public static partial class L10nTable
         ("可能还有程序占用着文件。请手动删除：{0}", "A program may still be using some files. Delete it manually: {0}"),
 
         // 设置窗：剪贴板、启动器、录制的麦克风、截图、录制、快捷键页
+        // ---- 剪贴板面板样式（PLAN-v39，mac 0.11.0 issue #88；英文照 mac）
+        ("面板样式", "Panel style"),
+        ("卡片", "Cards"),
+        ("屏幕上方的列表", "A list near the top of the screen"),
+        ("屏幕底部一排卡片", "A row of cards along the bottom"),
+        // 「面板样式」那一行的搜索词（mac search.clipboard.style：Style,Cards,Horizontal,Bottom,List,Panel Style,Show More）
+        ("横排", "Horizontal"),
+        ("底部", "Bottom"),
+        ("一屏显示更多", "Show More"),
+        ("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。", "The card style always sits along the bottom of the screen, across its full width. Panel position and panel size only apply to the list."),
         // 用 Win+V 打开剪贴板、快捷键设成 Ctrl+空格时的提醒（issue #66，Windows 独有）
         ("中文输入法常用 Ctrl+Space 切换输入法，设成它以后这个切换就不起作用了，代码编辑器里的 Ctrl+Space 补全也一样",
             "Chinese input methods often use Ctrl+Space to switch modes; once it’s set here, that switch stops working, and so does Ctrl+Space completion in code editors"),
@@ -937,6 +947,8 @@ public static partial class L10nTable
         ("添加了才出现在托盘、主界面、快捷键和启动器里", "Once added, it shows up in the tray, Home, shortcuts, and the Launcher"),
         ("新装时插件都没添加。添加了才出现在托盘、主界面、快捷键和启动器里，设置在这一页点进去；移除了设置和数据都留着，再添加就回来。", "Plugins aren’t added on a new install. Once added, a plugin shows up in the tray, Home, shortcuts, and the Launcher, and its settings open from this page. If you remove it, its settings and data stay for when you add it again."),
         ("还没添加；便签、提醒、保持唤醒这些都在里面", "None added yet; Notes, Reminders, Keep Awake, and more are in here"),
+        // 并块 7（PLAN-v45 R242）：保持唤醒「能做什么」第二条，英文同 mac
+        ("按时段自动开，比如工作日 9:00–18:00；也能在指定的程序开着时自动开", "Turns on automatically on a schedule, such as Weekdays 9:00–18:00, or while chosen apps are open"),
         ("便签、提醒、保持唤醒这些在「插件」里添加", "Add Notes, Reminders, Keep Awake, and more in Plugins"),
         // PLAN-v44 复查（general）
         // 通用页：权限子页、移除、强调色
@@ -999,5 +1011,22 @@ public static partial class L10nTable
         ("search.finderMenu.skip", "Skip,Exclude,node_modules,.git"),
         // PLAN-v44 复查（shell）
         ("没能取消开机启动", "Couldn’t turn off start at login"),
+
+        // 设置 › 提醒「开会、通话时」（PLAN-v45 块 7 复查，mac 6e454d02 N6 的「专注模式」一节；Core ReminderCalls 的「现在：…」）
+        ("开会、通话时", "Meetings and Calls"),
+        ("别的程序正在用麦克风时算在开会（看的是 设置 › 隐私和安全性 › 麦克风 里记的使用情况，不听声音），挂断后约 25 秒才算开完；Kitty Tools 自己录屏、录音不算。挂在顶部胶囊上的提醒，开完后一起弹一次。提示不在屏幕顶部、或者关了顶部胶囊的「一小时内的提醒倒数」时挂不上，照常弹出、不出声。要紧的提醒在它的详情里打开「开会、通话时也照常提醒」。",
+            "Another app using the microphone counts as a meeting (based on the usage that Settings › Privacy & security › Microphone keeps; nothing is listened to), and the meeting ends about 25 seconds after you hang up. Kitty Tools’ own screen and audio recordings don’t count. Reminders held on the top capsule pop up together when the meeting ends. If notices aren’t at the top of the screen, or “Countdown to reminders within an hour” is off for the top capsule, they can’t be held there and pop up as usual without sound. For important reminders, turn on “Also remind during calls” in their details."),
+        ("开会、通话时，到点的提醒", "During meetings and calls, due reminders"),
+        ("只挂在顶部胶囊上", "Only show on the top capsule"),
+        ("先不提醒，开完再响", "Hold until the call ends"),
+        ("开会、通话时也照常提醒", "Also remind during calls"),
+        ("别的程序正在用麦克风时，这一条照样按上面的方式提醒", "While another app is using the microphone, this reminder still alerts as set above"),
+        ("现在：正在开会，到点的提醒不出声", "Now: on a call, due reminders are silent"),
+        ("现在：正在开会，到点的提醒只挂在顶部胶囊上", "Now: on a call, due reminders only show on the top capsule"),
+        ("现在：正在开会，到点的提醒等开完再响", "Now: on a call, due reminders wait until it ends"),
+        // 停在胶囊上自动展开（PLAN-v45 复查 C §7.5，英文照 mac「停在刘海上自动展开」那两句，notch 换 capsule）
+        ("停在胶囊上自动展开", "Expand when hovering over the capsule"),
+        ("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。",
+            "When off, hovering only bulges it slightly and you click to expand; when on, if something is showing in the top capsule, a brief hover expands it into a card."),
     ];
 }

@@ -132,6 +132,10 @@ public static class SettingsSyncMap
         // 顶部胶囊上的正在播放和它的颜色（PLAN-v34，mac 刘海岛的「正在播放」，键照 mac）
         Flag("islandNowPlaying", "CapsuleNowPlaying");
         Choice("islandMediaColor", "CapsuleMediaColor", MediaRules.Colors);
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛的「停在刘海上自动展开」，键照 mac；读进来的夹进 0.1–3 秒，同 mac）
+        Flag("islandHoverExpands", "IslandHoverExpands");
+        keys.Add(new(PrefPrefix + "islandHoverDelay", "IslandHoverDelay", SettingType.Double, true, Same,
+            value => double.IsFinite(value.Real) ? SettingValue.Of(Math.Clamp(value.Real, 0.1, 3)) : null));
 
         // 剪贴板
         Number("clipboardHistoryRetentionDays", "ClipboardRetentionDays");
@@ -147,6 +151,8 @@ public static class SettingsSyncMap
         Flag("clipboardLinkPreview", "LinkPreviews");
         Flag("clipboardPasteOnClick", "ClipboardPasteOnClick");
         Choice("clipboardPanelPosition", "ClipboardPanelPosition", Positions);
+        // PLAN-v39（mac issue #88，注册了默认值、跟着同步）
+        Choice("clipboardStyle", "ClipboardStyle", "list", "cards");
 
         // 启动器
         Choice("launcherPanelPosition", "LauncherPanelPosition", Positions);
@@ -221,6 +227,8 @@ public static class SettingsSyncMap
         Choice("screenRecordSharpness", "RecordSharpness", "original", "standard");
         Flag("screenRecordKeysShortcutsOnly", "RecordKeysShortcutsOnly");
         Flag("screenRecordSystemAudio", "RecordSystemSound");
+        // PLAN-v43 R224（mac 0.11.0 834b2e99，issue #73）：录制条上的「GIF」开关，mac 注册了默认值、跟着同步
+        Flag("screenRecordGIF", "RecordGif");
         Flag("screenRecordShowsClicks", "RecordClicks");
         Flag("audioRecordStartsImmediately", "RecordInstantStart");
 
@@ -229,6 +237,11 @@ public static class SettingsSyncMap
         Flag("statusScreenHotKeyEntersFirst", "StatusScreenHotKeyEntersFirst");
         Flag("statusScreenAnimations", "StatusScreenAnimations");
         Number("remindersSnoozeMinutes", "RemindersSnoozeMinutes");
+        // 开会、通话时那一档（PLAN-v45 块 7 复查，mac 6e454d02 N6）：两边意思一样——mac 开会时用的就是 remindersDuringFocus 这一档、
+        // remindersDuringCalls 管开会算不算；Windows 没有专注模式，这一档只在开会时用。Windows 的设置页选「照常」只关 remindersDuringCalls、
+        // 不改 remindersDuringFocus（Core ReminderCalls.Choose），mac 那边专注模式的档不会被它改成照常。mac 的 follow 是滤镜才有的值、不进偏好
+        Choice("remindersDuringFocus", "RemindersDuringFocus", ReminderCalls.Styles);
+        Flag("remindersDuringCalls", "RemindersDuringCalls");
         // R107：「自动下载动画表情」Windows 也有了，从 D 组（mac 独有、透传）挪过来（mac 注册了默认值、跟着同步）
         Flag("emojiPackDownloads", "EmojiPackDownloads");
         // App 快捷键（插件，PLAN-v32）：按不按住、按多久和 mac 互认；按哪个键两边的键不一样，归 C 组
@@ -262,7 +275,11 @@ public static class SettingsSyncMap
         foreach (var item in Enum.GetValues<ExplorerItem>())
         {
             Flag(ExplorerMenuRules.MacKey(item), "FinderMenu" + ExplorerMenuRules.Key(item));
+            // PLAN-v45：放不放第一层（mac finderMenuTop<名字>，注册了默认值）
+            Flag(ExplorerMenuRules.TopKey(item), "FinderMenuTop" + ExplorerMenuRules.Key(item));
         }
+
+        Flag("finderMenuIcons", "FinderMenuIcons");
 
         keys.Add(new(PrefPrefix + "finderCompressSkip", "FinderCompressSkip", SettingType.Text, true, Same, ShortText));
         Flag("finderTrashAfterExtract", "FinderTrashAfterExtract");
@@ -315,13 +332,12 @@ public static class SettingsSyncMap
         // 保持唤醒：开关和「屏幕也不熄」同步，定时每台的作息不一样、不同步（PLAN-v20 D3）
         Flag("KeepAwakeDisplay");
         keys.Add(new(PrefPrefix + "feature.keepAwake", "feature.keepAwake", SettingType.Bool, false, Same, Same));
-        // 主界面（PLAN-v29 M1 M2，mac homeOrder 那五个，存法同 mac：一行一个编号）：格子的编号两边不一样（mac 有启动台、刘海岛那些格子，
-        // 录屏叫 screenRecord），只在 Windows 之间同步；编号照 C 组的规矩用 Windows 的设置名，不和 mac 透传过来的 pref:homeOrder 撞
+        // 主界面（PLAN-v29 M1 M2，mac homeOrder 那四个，存法同 mac：一行一个编号）：格子的编号两边不一样（mac 有启动台、刘海岛那些格子，
+        // 录屏叫 screenRecord），只在 Windows 之间同步；编号照 C 组的规矩用 Windows 的设置名，不和 mac 透传过来的 pref:homeOrder 撞。
+        // HomeIconStyle（单色图标）同 mac d59f21eb 删了：旧版本发来的 pref:HomeIconStyle 当不认识的键原样透传
         keys.Add(new(PrefPrefix + "HomeOrder", "HomeOrder", SettingType.Text, false, Same, Same));
         keys.Add(new(PrefPrefix + "HomeHidden", "HomeHidden", SettingType.Text, false, Same, Same));
         Flag("HomeGrouped");
-        keys.Add(new(PrefPrefix + "HomeIconStyle", "HomeIconStyle", SettingType.Text, false, Same,
-            value => value.Text is "color" or "mono" ? value : null));
         keys.Add(new(PrefPrefix + "HomeCommands", "HomeCommands", SettingType.Text, false, Same, Same));
         // 在这些应用里不展开片段（PLAN-v30 §1，mac clipboardSnippetExcluded）：exe 名，同「不记录」那张只在 Windows 之间（mac 存 bundle id）
         List("ClipboardSnippetExcluded");

@@ -19,6 +19,12 @@ public enum SyntaxKind : byte
 
 public static partial class ClipPreviewRules
 {
+    /// <summary>
+    /// 只按名字猜是不是文件夹：没有扩展名的多半是（PLAN-v40 R203，mac 8dc4b540 E8 FileThumbnail.typeIcon）。界面线程上画图标时用它，
+    /// 不去碰路径本身——文件在网络盘上、网络断了而盘还挂着时，看一眼在不在要等到超时（几十秒）。真的图标 / 缩略图在后台取。
+    /// </summary>
+    public static bool LooksLikeFolder(string path) => !Path.HasExtension(path.TrimEnd('\\', '/'));
+
     /// <summary>JSON 美化（缩进 2，中文不转义）；不是合法 JSON 时 null。</summary>
     public static string? PrettyJson(string? text)
     {
@@ -170,9 +176,19 @@ public static partial class ClipPreviewRules
     /// 偏亮的（相对亮度 ≥ 0.3）用黑字，其余白字，白字不到 4.5:1 时每次压暗 8% 直到够（最多 12 次）。
     /// </summary>
     public static (byte R, byte G, byte B, bool DarkText) HeaderStyle(byte red, byte green, byte blue)
+        => Readable(red, green, blue, softness: 1);
+
+    /// <summary>
+    /// 卡片样式那张卡的色带（PLAN-v39，mac ClipCard.band，#88 S2）：同页眉那一套取色，饱和度再压到 0.6（一排几张都是满饱和的程序色太吵），
+    /// 对比度规则同页眉。
+    /// </summary>
+    public static (byte R, byte G, byte B, bool DarkText) BandStyle(byte red, byte green, byte blue)
+        => Readable(red, green, blue, softness: 0.6);
+
+    private static (byte R, byte G, byte B, bool DarkText) Readable(byte red, byte green, byte blue, double softness)
     {
         var (hue, saturation, brightness) = Hsb(red / 255.0, green / 255.0, blue / 255.0);
-        saturation = Math.Min(1, saturation * 1.25 + 0.08);
+        saturation = Math.Min(1, saturation * 1.25 + 0.08) * softness;
         brightness = Math.Clamp(brightness, 0.35, 0.75);
         var (r, g, b) = FromHsb(hue, saturation, brightness);
         if (Luminance(r, g, b) >= 0.3)

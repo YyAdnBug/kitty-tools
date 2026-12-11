@@ -15,7 +15,7 @@ internal static partial class ReminderCenter
     /// <summary>一小时以内要响的那条挂上倒数（没有就收掉）；还早时返回该开始倒数的那一刻（Check 把它算进下一次醒来）。</summary>
     private static DateTime? UpdateCountdown(DateTime now)
     {
-        var showing = Firing.Concat(Missed).ToHashSet(StringComparer.Ordinal);
+        var showing = Showing(); // 开会时压着的也不倒数
         var next = PausedUntil is not null
             ? default
             : _list.Where(reminder => reminder.IsOn && reminder.Schedule.Kind == ReminderSchedule.Once && !showing.Contains(reminder.Id))
@@ -40,6 +40,8 @@ internal static partial class ReminderCenter
         NoticeHost.SetActivity(new CapsuleActivity(CountdownActivity, CapsuleActivityKind.Reminder, Reminders.DisplayTitle(reminder), NoticeHost.AlarmGlyph)
         {
             Detail = Core.L10n.Id("reminders.countdownAt", "{0} 提醒", Core.L10n.Id("time.hourMinute", "{0:H:mm}", due.ToLocalTime())),
+            // 胶囊左边画这条提醒的表情（mac 耳朵上是它的图标；没选表情时照旧闹钟，PLAN-v45 §8）
+            Emoji = reminder.Symbol.Length > 0 ? reminder.Symbol : null,
             Reading = CapsuleReading.Until(due),
             Actions = new[]
             {

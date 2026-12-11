@@ -13,6 +13,9 @@ internal static class HomeTiles
     public const string PinsToggle = "extra:pins-toggle";
     public const string PinsClose = "extra:pins-close";
 
+    /// <summary>停止粘贴队列（PLAN-v40 R201，mac extra.stop-paste-queue）：排着时接在剪贴板那一节末尾，同钉图那两项、不让藏。</summary>
+    public const string StopPasteQueue = "extra:stop-paste-queue";
+
     /// <summary>这一版有这个动作（表里先写上的、还没并进来的批次的动作没有）。</summary>
     public static bool Known(string action) => SettingsDefaults.Find(action) is not null;
 
@@ -38,12 +41,21 @@ internal static class HomeTiles
         var groups = new List<HomeSection>();
         foreach (var section in sections)
         {
-            var tiles = section.Actions.Where(action => !HomeLayout.Unlisted.Contains(action)).Select(action => Tile(action, live)).ToList();
+            // 暂停 / 继续录制只在录着时列（同启动器、托盘）；设置里列全部（能先藏掉，mac Home.catalog）
+            var recording = RecordingHost.IsRecording || (AudioHost.IsRecording && !AudioHost.IsArmed);
+            var tiles = section.Actions.Where(action => !HomeLayout.Unlisted.Contains(action) && (!live || HomeLayout.Lists(action, recording)))
+                .Select(action => Tile(action, live)).ToList();
             // 钉图两项接在截图那一节末尾（截图关着就没有，同原来）；藏起 / 显示跟着钉图变（PinHost.Changed）
             if (live && section.Actions.Contains(HotKeyActions.Screenshot) && PinHost.Count > 0)
             {
                 tiles.Add(new HomeTile(PinsToggle, PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), Glyphs.Pin, "capture"));
                 tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Close, "capture"));
+            }
+
+            // 排着粘贴队列：「停止粘贴队列」接在剪贴板那一节末尾（主界面不摆「粘贴下一条」，HomeLayout.Unlisted）；开始 / 停了面板跟着重排（PasteQueueHost.Changed）
+            if (live && section.Actions.Contains(HotKeyActions.Clipboard) && PasteQueueHost.IsActive)
+            {
+                tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.Stop, "clipboard"));
             }
 
             // 插件（保持唤醒）收进最后一节「插件」（REVIEW R88）
@@ -66,6 +78,8 @@ internal static class HomeTiles
             HotKeyActions.Record when live && RecordingHost.IsRecording => T("停止录屏"),
             HotKeyActions.Audio when live && AudioHost.IsRecording => T("停止录音"),
             HotKeyActions.KeepAwake => live && KeepAwakeHost.HasSession ? T("停止保持唤醒") : T("保持唤醒"),
+            // 录着时跟着暂停没暂停换名字（同启动器那一行）
+            HotKeyActions.RecordPause when live => (RecordingHost.IsRecording ? RecordingHost.IsPaused : AudioHost.IsPaused) ? T("继续录制") : T("暂停录制"),
             // 动作名存中文（快捷键页、托盘同一份），显示时翻（同 A 的托盘菜单）；「截图」用 mac 的显式键 Take Screenshot
             HotKeyActions.Screenshot => L10n.Id("action.screenshot", SettingsDefaults.Find(action)?.DisplayName ?? "截图"),
             _ => T(SettingsDefaults.Find(action)?.DisplayName ?? action),

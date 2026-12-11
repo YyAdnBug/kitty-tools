@@ -603,6 +603,7 @@ internal static class ArchiveService
             writer.WriteBoolean("ocrJoinLines", settings.OcrJoinLines);
             // PLAN-v12 N2 / N4：键名和值同 mac Prefs（clipboardPanelPosition、launcherPanelPosition、screenshotToolbarAlign）。
             writer.WriteString("clipboardPanelPosition", settings.ClipboardPanelPosition);
+            writer.WriteString("clipboardStyle", settings.ClipboardStyle); // PLAN-v39，键名和值同 mac
             writer.WriteString("launcherPanelPosition", settings.LauncherPanelPosition);
             writer.WriteBoolean("launcherShowsFrequent", settings.LauncherShowsFrequent); // PLAN-v16 L1，键名同 mac
             writer.WriteBoolean("launcherUseEverything", settings.LauncherUseEverything); // PLAN-v25 F11，Windows 自己的
@@ -620,6 +621,14 @@ internal static class ArchiveService
             // PLAN-v20 K1 保持唤醒：键名和写法同 mac（定时是一段 JSON 文字）
             writer.WriteBoolean("keepAwakeDisplay", settings.KeepAwakeDisplay);
             writer.WriteString("keepAwakeSchedule", settings.KeepAwakeSchedule ?? string.Empty);
+            // PLAN-v45：「这些 App 开着时」的名单是 exe 名，mac 是 bundle id：用 Windows 自己的键名（同 appShortcutsWinHoldKey）
+            writer.WriteStartArray("keepAwakeWinApps");
+            foreach (var app in settings.KeepAwakeApps)
+            {
+                writer.WriteStringValue(app);
+            }
+
+            writer.WriteEndArray();
             // PLAN-v31 平滑滚动、睡眠关蓝牙：键名和取值同 mac（mac 注册了默认值，会导出）；停用名单存 exe 名，键另起（同 hotKeyBlockedExes）
             writer.WriteNumber("smoothScrollStrength", settings.SmoothScrollStrength);
             writer.WriteNumber("smoothScrollSpeed", settings.SmoothScrollSpeed);
@@ -647,7 +656,11 @@ internal static class ArchiveService
             foreach (var item in Enum.GetValues<ExplorerItem>())
             {
                 writer.WriteBoolean(ExplorerMenuRules.MacKey(item), ExplorerMenuHost.IsOn(settings, item));
+                // PLAN-v45：放不放第一层（mac finderMenuTop<名字>）
+                writer.WriteBoolean(ExplorerMenuRules.TopKey(item), ExplorerMenuHost.IsTop(settings, item));
             }
+
+            writer.WriteBoolean("finderMenuIcons", settings.FinderMenuIcons);
 
             writer.WriteString("finderCompressSkip", settings.FinderCompressSkip);
             writer.WriteBoolean("finderTrashAfterExtract", settings.FinderTrashAfterExtract);
@@ -665,6 +678,9 @@ internal static class ArchiveService
             // PLAN-v12 N6 提醒：同 mac Prefs.reminders（时刻写 ISO 8601，同 mac 导出的 .iso8601）、remindersSnoozeMinutes。
             // 处理到哪一刻、推到几点（RemindersState）是这台电脑自己的，不导出。
             writer.WriteNumber("remindersSnoozeMinutes", settings.RemindersSnoozeMinutes);
+            // 开会、通话时那一档（PLAN-v45 块 7 复查，键名同 mac）
+            writer.WriteString("remindersDuringFocus", settings.RemindersDuringFocus);
+            writer.WriteBoolean("remindersDuringCalls", settings.RemindersDuringCalls);
             if (settings.Reminders is { } reminders)
             {
                 writer.WriteStartArray("reminders");
@@ -834,6 +850,9 @@ internal static class ArchiveService
                 case "clipboardPanelPosition" when value.ValueKind == JsonValueKind.String && value.GetString() is "top" or "mouse" or "last":
                     settings.ClipboardPanelPosition = value.GetString()!;
                     break;
+                case "clipboardStyle" when value.ValueKind == JsonValueKind.String && value.GetString() is "list" or "cards":
+                    settings.ClipboardStyle = value.GetString()!;
+                    break;
                 case "launcherPanelPosition" when value.ValueKind == JsonValueKind.String && value.GetString() is "top" or "mouse" or "last":
                     settings.LauncherPanelPosition = value.GetString()!;
                     break;
@@ -919,14 +938,34 @@ internal static class ArchiveService
                     break;
                 // PLAN-v33 资源管理器右键：mac 那几项里 Windows 有的才认（隐藏、哈希、彻底删除、替身、剪切、乱码文件名这些 Windows 没有，忽略）
                 case "finderMenuNewFile" or "finderMenuCopyPath" or "finderMenuCopyName" or "finderMenuCopyText" or "finderMenuTransfer"
-                    or "finderMenuCompress" or "finderMenuExtract" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    or "finderMenuCompress" or "finderMenuExtract" or "finderMenuCopyTo" or "finderMenuTranslateText" or "finderMenuPin"
+                    when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     ExplorerMenuHost.Put(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.MacKey(item) == key), value.GetBoolean());
+                    break;
+                // PLAN-v45：放不放第一层（mac 那几项里 Windows 没有的忽略）、菜单图标
+                case { } top when top.StartsWith("finderMenuTop", StringComparison.Ordinal) &&
+                                  value.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+                                  Enum.GetValues<ExplorerItem>().Any(item => ExplorerMenuRules.TopKey(item) == top):
+                    ExplorerMenuHost.PutTop(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.TopKey(item) == top), value.GetBoolean());
+                    break;
+                case "finderMenuIcons" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.FinderMenuIcons = value.GetBoolean();
                     break;
                 case "finderCompressSkip" when value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= 4096 } skip:
                     settings.FinderCompressSkip = skip;
                     break;
                 case "finderTrashAfterExtract" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.FinderTrashAfterExtract = value.GetBoolean();
+                    break;
+                case "keepAwakeWinApps" when value.ValueKind == JsonValueKind.Array:
+                    // exe 名：只收一段文件名、最多 100 个（按不可信输入收拾）
+                    settings.KeepAwakeApps = value.EnumerateArray()
+                        .Where(item => item.ValueKind == JsonValueKind.String)
+                        .Select(item => item.GetString() ?? string.Empty)
+                        .Where(name => name.Length is > 0 and <= 260 && name == Path.GetFileName(name) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(100)
+                        .ToList();
                     break;
                 case "keepAwakeSchedule" when value.ValueKind == JsonValueKind.String:
                     // 读一遍再存规范的写法（越界的夹回来）；空的 = 默认
@@ -937,6 +976,13 @@ internal static class ArchiveService
                 case "remindersSnoozeMinutes" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var snooze) &&
                                                    Reminders.SnoozeChoices.Contains(snooze):
                     settings.RemindersSnoozeMinutes = snooze;
+                    break;
+                case "remindersDuringFocus" when value.ValueKind == JsonValueKind.String && value.GetString() is { } callsStyle &&
+                                                 ReminderCalls.Styles.Contains(callsStyle):
+                    settings.RemindersDuringFocus = callsStyle;
+                    break;
+                case "remindersDuringCalls" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.RemindersDuringCalls = value.GetBoolean();
                     break;
                 case "reminders":
                     // 按 id 更新和添加、本机独有的不删；文件里本机没有、时间已经过了的一次性提醒不加（mac Reminder.merged）。

@@ -375,6 +375,31 @@ public static class KeepAwakePlan
 
         return null;
     }
+
+    /// <summary>
+    /// 「这些 App 开着时」（PLAN-v45 R242，mac 第七轮体检 N7 KeepAwakePlan.trigger）：名单（exe 名）里正开着的第一个——按名单的顺序；
+    /// 同一个程序开了几份取第一份；exe 名不分大小写；own（本 App 自己，一直开着）不算。给的是那个正在跑的（exe、显示名），没有是 null。
+    /// </summary>
+    public static (string Exe, string Name)? Trigger(IReadOnlyList<string> list, IReadOnlyList<(string Exe, string Name)> running, string? own = null)
+    {
+        foreach (var wanted in list)
+        {
+            if (own is not null && string.Equals(wanted, own, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            foreach (var app in running)
+            {
+                if (string.Equals(app.Exe, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    return app;
+                }
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>

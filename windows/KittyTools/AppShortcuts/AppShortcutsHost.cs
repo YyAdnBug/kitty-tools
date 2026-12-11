@@ -7,6 +7,11 @@
 //   不是本 App 的窗口、任务栏 / 桌面，截图框选、状态屏没开着，前台程序没在「按应用停用快捷键」里停了全部或停了「显示 App 快捷键」，
 //   不是全屏游戏。
 // - 什么时候读：单独按住 0.3 秒起在线程池上读（MenuReader，整次 1 秒封顶），到点时一般已经读完；每次现读、不缓存（mac F1）。
+//   读回来、还单独按着就在没露面的面板里先排好版（AppShortcutsWindow.Prepare，mac 52c83d2e prepare），到点只露出来；没弹成的放掉（Discard）。
+// - 低级鼠标钩子挂在 UI 线程上：系统每一下鼠标都要等这条线程回话，它忙着排版时整机鼠标跟着卡，超过 LowLevelHooksTimeout 系统还会悄悄
+//   摘掉钩子（之后点外面收不掉，复查 B2）。所以 UI 线程要忙的那几下不挂：排版前摘掉按住时那个、排完再挂回去；看外面点击的那个等面板画出
+//   第一帧再挂。ponytail: 排版那一下（几十到几百毫秒）里的点击、滚轮看不到，到点时只按「鼠标键还按着、指针挪远了没」再核一遍；
+//   要一下都不漏得把钩子挪到自己的线程上（同 SmoothScroll/ScrollHook）。
 // - 弹出来时不拿键盘（WS_EX_NOACTIVATE）：按着那个键再按别的键 = 那个快捷键照常给程序、面板收起；按着它再按住别的修饰键只亮带它们的行
 //   （mac F2）；松开那个键、点了外面也收。按的是 Alt / Win / Shift 时，弹出来的那一刻敲一下没分配的 vkE8（Keyboard.TapUnassigned）：
 //   不然松开 Alt 会选中程序的菜单栏、松开 Win 会打开开始菜单、单按 Shift 会切输入法的中英文。
@@ -205,27 +210,48 @@ internal static partial class AppShortcutsHost
         try
         {
             await Task.Delay(ReadAfterMs, cts.Token);
+            // 被作废的那一次醒来：别再 Cancel，_pending 可能已经是新的一次按住（PLAN-v45 R247，mac 52c83d2e）
+            if (_pending != cts)
+            {
+                return;
+            }
+
             if (!Holding(hold))
             {
                 Cancel();
                 return;
             }
 
-            var reading = MenuReader.ReadAsync(hold.Window, includesPlain: false, withIcon: true, cts.Token);
+            var result = await MenuReader.ReadAsync(hold.Window, includesPlain: false, withIcon: true, cts.Token);
+            if (cts.IsCancellationRequested || _pending != cts)
+            {
+                // 这一次已经被作废了（作废的那一方收拾过）；别再 Cancel：_pending 可能已经是新的一次按住（mac 52c83d2e）
+                return;
+            }
+
+            if (result is null || !Holding(hold))
+            {
+                Cancel();
+                return;
+            }
+
+            // 到点前先排好（mac prepare）：排版在 UI 线程上同步做，这时摘掉按住期间的鼠标钩子，排完再挂回去（见文件头）
+            MouseWatch.Stop();
+            _window ??= new AppShortcutsWindow(Perform, Unwatch);
+            _window.Prepare(result, hold.Window, HoldKeys.Name(CurrentHoldKey), openedByKey: false);
+            MouseWatch.Start(hold.X, hold.Y, MaxDrift * hold.Scale, inside: null, onBreak: Cancel);
             var left = HoldKeys.Delay(SettingsService.Current.AppShortcutsDelay) - (Environment.TickCount64 - hold.Since);
             if (left > 0)
             {
                 await Task.Delay((int)left, cts.Token);
             }
 
-            if (!Holding(hold))
+            if (_pending != cts)
             {
-                Cancel();
                 return;
             }
 
-            var result = await reading;
-            if (result is null || cts.IsCancellationRequested || _pending != cts || !Holding(hold))
+            if (!Holding(hold))
             {
                 Cancel();
                 return;
@@ -239,7 +265,7 @@ internal static partial class AppShortcutsHost
                 Keyboard.TapUnassigned();
             }
 
-            Show(result, hold.Window, staying: false);
+            Present(result, hold.Window);
         }
         catch (OperationCanceledException)
         {
@@ -294,11 +320,12 @@ internal static partial class AppShortcutsHost
         return HotKeyBlock.RuleFor(exe, SettingsService.Current.HotKeyBlockedApps, known)?.Blocks(HotKeyActions.AppShortcuts) != true;
     }
 
-    /// <summary>作废这一次按住：不等了、读到一半的不要了、摘掉鼠标钩子。</summary>
+    /// <summary>作废这一次按住：不等了、读到一半的不要了、排好没弹的放掉、摘掉鼠标钩子。</summary>
     private static unsafe void Cancel()
     {
         _pending?.Cancel();
         _pending = null;
+        _window?.Discard();
         if (_window?.IsPeeking != true)
         {
             MouseWatch.Stop();
@@ -307,17 +334,51 @@ internal static partial class AppShortcutsHost
 
     // ---- 面板
 
-    private static unsafe void Show(MenuReader.Result result, IntPtr window, bool staying)
+    /// <summary>快捷键打开（Toggle）：排好、直接留住（拿键盘，点外面由失去激活收起，不挂钩子）。</summary>
+    private static unsafe void Show(MenuReader.Result result, IntPtr window)
     {
         _window ??= new AppShortcutsWindow(Perform, Unwatch);
         _shownWindow = window;
         _shownApp = result.AppName;
-        _window.ShowPanel(result, window, HoldKeys.Name(CurrentHoldKey), staying, openedByKey: staying);
-        if (!staying)
+        _window.ShowPanel(result, window, HoldKeys.Name(CurrentHoldKey), staying: true, openedByKey: true);
+    }
+
+    /// <summary>
+    /// 按住到点：把排好的露出来（没拿键盘）。点外面收起、点面板留住（面板自己的 PointerPressed 也认，这里是点在外面那一半）的钩子
+    /// 等面板画出第一帧再挂（复查 B2：挂在排版、头一帧之前，UI 线程忙着时整机鼠标跟着卡、钩子会被系统摘掉）。
+    /// </summary>
+    private static unsafe void Present(MenuReader.Result result, IntPtr window)
+    {
+        _window ??= new AppShortcutsWindow(Perform, Unwatch);
+        _shownWindow = window;
+        _shownApp = result.AppName;
+        var panel = _window;
+        if (panel.IsPrepared)
         {
-            // 没拿键盘时点外面收起、点面板留住（面板自己的 PointerPressed 也认，这里是点在外面那一半）
-            MouseWatch.Start(0, 0, double.MaxValue, inside: _window.Contains, onBreak: () => _window?.HidePanel(restoreForeground: false));
+            panel.Present(staying: false);
         }
+        else
+        {
+            panel.ShowPanel(result, window, HoldKeys.Name(CurrentHoldKey), staying: false, openedByKey: false);
+        }
+
+        var frames = 0;
+        void OnFrame(object? sender, object e)
+        {
+            // 第一下是这一帧排版之前，第二下时头一帧已经画出去了
+            if (++frames < 2)
+            {
+                return;
+            }
+
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnFrame;
+            if (ReferenceEquals(_window, panel) && panel.IsPeeking)
+            {
+                MouseWatch.Start(0, 0, double.MaxValue, inside: panel.Contains, onBreak: () => _window?.HidePanel(restoreForeground: false));
+            }
+        }
+
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnFrame;
     }
 
     /// <summary>面板收起了、留住了（拿到键盘，点外面由失去激活收起）：摘掉看外面点击的钩子。</summary>
@@ -382,7 +443,7 @@ internal static partial class AppShortcutsHost
         }
 
         _opening = null;
-        Show(result, window, staying: true);
+        Show(result, window);
     }
 
     /// <summary>启动器搜菜单项对着哪扇窗口：呼出启动器之前的前台；是本 App、任务栏、桌面时 0。</summary>

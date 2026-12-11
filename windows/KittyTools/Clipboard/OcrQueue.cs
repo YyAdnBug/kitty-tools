@@ -25,6 +25,9 @@ internal static class OcrQueue
         _ = Task.Run(PumpAsync);
     }
 
+    /// <summary>正在识剪贴板的图（截图历史补字时先让它一轮，两边不同时识，PLAN-v42 R216，mac clipboardStore.isRecognizing）。</summary>
+    public static bool Running => _running;
+
     /// <summary>新图片入库后踢一下（已经跑着就不管）。</summary>
     public static void Kick() => _ = Task.Run(PumpAsync);
 

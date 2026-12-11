@@ -198,7 +198,7 @@ internal static class Features
     /// <summary>这个热键动作属于哪个功能（关掉那个功能就不注册它）；打开主界面不归哪个功能，看开没开用 IsOnFor。</summary>
     public static Feature ForHotKey(string action) => action switch
     {
-        HotKeyActions.Clipboard => Feature.Clipboard,
+        HotKeyActions.Clipboard or HotKeyActions.PasteNext => Feature.Clipboard,
         HotKeyActions.Snippets => Feature.Snippets,
         HotKeyActions.Launcher => Feature.Launcher,
         HotKeyActions.SelectionTranslate or HotKeyActions.InputTranslate or HotKeyActions.ScreenshotTranslate

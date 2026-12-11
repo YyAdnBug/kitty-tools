@@ -10,7 +10,7 @@ namespace KittyTools.Infrastructure;
 
 internal sealed class Settings
 {
-    public int Version { get; set; } = 4;
+    public int Version { get; set; } = 5;
 
     public bool StartWithWindows { get; set; } = true;
 
@@ -88,19 +88,27 @@ internal sealed class Settings
     /// </summary>
     public string ClipboardPanelPosition { get; set; } = "top";
 
+    /// <summary>
+    /// 剪贴板面板的样子（PLAN-v39，mac clipboardStyle，issue #88，值同 mac，跟着导出和同步）：list = 屏幕上方的列表（默认）/
+    /// cards = 屏幕底部横跨的一排卡片。卡片固定在屏幕底部，不看「面板位置」「面板大小」。
+    /// </summary>
+    public string ClipboardStyle { get; set; } = "list";
+
     /// <summary>启动器出现在哪（mac launcherPanelPosition）：同 ClipboardPanelPosition。</summary>
     public string LauncherPanelPosition { get; set; } = "top";
 
     /// <summary>
-    /// 轻提示出在哪（PLAN-v27 I1，设置 › 通用「提示显示在」）："bottom" 屏幕底部、任务栏上方（默认，0.1.0 定的 Windows 样子）/
-    /// "top" 屏幕顶部正中、黑色胶囊（灵动岛样式）。Windows 独有，进 windows-settings 一类（Windows 之间同步、跟导出导入）。
+    /// 轻提示出在哪（PLAN-v27 I1，设置 › 通用「提示显示在」）："top" 屏幕顶部正中、黑色胶囊（默认，照 mac 的刘海岛；用户 2026-12-11
+    /// 「改成顶部，照 mac」，原来默认底部）/ "bottom" 屏幕底部、任务栏上方。Windows 独有，进 windows-settings 一类（Windows 之间同步、跟导出导入）。
+    /// 升级上来没改过的在 SettingsService.Load（Version 5）换成顶部。
     /// </summary>
-    public string NoticePosition { get; set; } = "bottom";
+    public string NoticePosition { get; set; } = "top";
 
     /// <summary>
-    /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 主界面；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeIconStyle / homeCommands）：
+    /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 主界面；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeCommands）：
     /// 格子挪过的先后、藏掉的格子、放上来的启动器命令都是一行一个编号（读的时候过 Core HomeLayout.Ids，不信它）；空着 = 照原来的先后、全显示。
     /// 格子的编号是 Windows 的动作名，和 mac 的不一样：只在 Windows 之间同步（C 组），跟着导出导入。
+    /// 原来的 HomeIconStyle（单色 / 彩色）同 mac d59f21eb 删了：旧 settings.json 里的值读的时候丢掉，导入、同步来的当不认识的键。
     /// </summary>
     public string HomeOrder { get; set; } = string.Empty;
 
@@ -108,9 +116,6 @@ internal sealed class Settings
 
     /// <summary>主界面按功能分组（默认开）；关掉是一整片、没有节标题。</summary>
     public bool HomeGrouped { get; set; } = true;
-
-    /// <summary>主界面的图标：color 彩色（默认）/ mono 单色。</summary>
-    public string HomeIconStyle { get; set; } = "color";
 
     public string HomeCommands { get; set; } = string.Empty;
 
@@ -137,6 +142,14 @@ internal sealed class Settings
     public bool CapsuleNowPlaying { get; set; }
 
     public string CapsuleMediaColor { get; set; } = "artwork";
+
+    /// <summary>
+    /// 指针停在顶部胶囊（活动收着的那颗）上自动展开成卡片、停多久（秒，0.1–3）（PLAN-v45 块 7 复查 C §7.5，mac islandHoverExpands /
+    /// islandHoverDelay，键照 mac、和 mac 互认）：默认关（同 mac，点了才展开）、0.3 秒。Shell/NoticeActivities.cs 读。
+    /// </summary>
+    public bool IslandHoverExpands { get; set; }
+
+    public double IslandHoverDelay { get; set; } = 0.3;
 
     /// <summary>
     /// 剪贴板面板、启动器上次被拖到的左上角（物理像素；null = 没拖过）。这台电脑自己的状态，不在导出清单里
@@ -354,6 +367,14 @@ internal sealed class Settings
     public string ShotPlacement { get; set; } = "card";
 
     /// <summary>
+    /// 晾衣绳上挂着的、固定着的那几条截图历史编号（PLAN-v42 R217，mac Prefs.clotheslinePegged / clotheslineKept）：重新打开、更新之后挂回去，
+    /// 先后和固定照旧；关掉截图、「截完图放哪」换成别的才清，退出不清。这台电脑自己的：不在导出白名单里、不在同步表里（同 mac 不注册默认值）。
+    /// </summary>
+    public List<string>? ClotheslinePegged { get; set; }
+
+    public List<string>? ClotheslineKept { get; set; }
+
+    /// <summary>
     /// 长截图自动滚动的速度（PLAN-v12 N3，mac scrollCaptureSpeed）：slow / normal（默认）/ fast = 每秒滚出 0.3 / 0.6 / 1.2 个选区高
     /// （Core ScrollPacer）。在长截图预览面板上换，记住上次；不在设置页里。
     /// </summary>
@@ -453,8 +474,14 @@ internal sealed class Settings
     public bool RecordMicrophone { get; set; }
 
     /// <summary>
-    /// 录屏用哪个麦克风（PLAN-v11 F12，mac X18）：WASAPI 的端点 Id，null = 跟随系统（默认）。只管录屏，录音照旧用系统默认的。
-    /// 选的设备录的时候不在（拔了、关了）就用系统默认的，录制条上提示。
+    /// 录制条最前面的「GIF」开关（PLAN-v43 R224，mac 0.11.0 issue #73 screenRecordGIF；默认关、记住上次、设置页不重复）：开着时这次不录声音
+    /// （系统声音、麦克风两个开关自己记的值不动、在录制条上变灰），录满 1 分钟自动停，停下后自动转成 GIF、只留 GIF；转不成 / 取消就存成录屏。
+    /// </summary>
+    public bool RecordGif { get; set; }
+
+    /// <summary>
+    /// 用哪个麦克风（PLAN-v11 F12，mac X18）：WASAPI 的端点 Id，null = 跟随系统（默认）。PLAN-v43 R226 起录屏、录音共用（mac 第七轮体检 N8，原来只管录屏）。
+    /// 选的设备录的时候不在（拔了、关了）就用系统默认的，开录时提示一句。不导出、不同步（跟着这台电脑的设备）。
     /// </summary>
     public string? RecordMicrophoneDevice { get; set; }
 
@@ -559,6 +586,12 @@ internal sealed class Settings
     /// <summary>保持唤醒时屏幕也不熄（默认开：要的就是防息屏；关了只防系统睡）。</summary>
     public bool KeepAwakeDisplay { get; set; } = true;
 
+    /// <summary>
+    /// 「这些 App 开着时」保持唤醒（PLAN-v45 R242，mac keepAwakeApps）：exe 名（mac 存 bundle id）。跟着这台电脑，不同步（同 mac localKeys）；
+    /// 导出时写成 keepAwakeWinApps（mac 读到不认识的键丢掉）。
+    /// </summary>
+    public List<string> KeepAwakeApps { get; set; } = new();
+
     // 平滑滚动（插件，PLAN-v31，键名同 mac Prefs.smoothScroll*）。程度、距离和 mac 同步；反向、屏幕边上的滚轮跟着这台电脑的鼠标和屏幕，
     // 只跟着导出导入（同 mac localKeys）；停用名单存 exe 名，只在 Windows 之间同步（导出的键另起 smoothScrollExcludedExes）。
 
@@ -631,6 +664,23 @@ internal sealed class Settings
 
     public bool FinderMenuExtract { get; set; } = true;
 
+    // PLAN-v45（mac 2026-12-09「访达右键下一版」）：复制到从移动到拆出来、图片的两项，都默认显示（同 mac defaultOn）
+
+    public bool FinderMenuCopyTo { get; set; } = true;
+
+    public bool FinderMenuTranslateText { get; set; } = true;
+
+    public bool FinderMenuPin { get; set; } = true;
+
+    /// <summary>
+    /// 每一项显示时放不放第一层（mac finderMenuTop&lt;名字&gt;）：键是 ExplorerMenuRules.Key（NewFile…），没有这一项 = 默认（ExplorerMenuRules.DefaultTop）。
+    /// 同步、导出时一项一个键（和 mac 互认）；这里只是存法。
+    /// </summary>
+    public Dictionary<string, bool>? FinderMenuTop { get; set; }
+
+    /// <summary>右键菜单里显示图标（mac finderMenuIcons，issue #85，默认开）：关掉后整个菜单（第一层、「Kitty Tools」和它里面）都不带图标。跟着导出、同步。</summary>
+    public bool FinderMenuIcons { get; set; } = true;
+
     /// <summary>压缩时另外跳过的名字（逗号隔开，同 mac；默认空）。</summary>
     public string FinderCompressSkip { get; set; } = string.Empty;
 
@@ -643,8 +693,26 @@ internal sealed class Settings
 
     public bool FinderCompressSeparately { get; set; }
 
+    /// <summary>
+    /// 右键「移动到 ▸」「复制到 ▸」里用「选择文件夹…」最近选过的（完整路径，最近的在前，存 5 个、列 3 个；PLAN-v45 复查，同 mac finderRecentFolders）。
+    /// 这台电脑自己的状态，不导出、不同步（同 mac 不注册默认值）。
+    /// </summary>
+    public List<string>? FinderRecentFolders { get; set; }
+
     /// <summary>上次进入的状态（选状态的面板默认选中它）。这台电脑自己的状态，不导出。</summary>
     public string? StatusScreenLastPreset { get; set; }
+
+    // 其他 App 发来的提示（PLAN-v45 R241，mac Prefs.externalNotices / externalSources / externalSound）：这台电脑自己的，不导出、不同步
+    // （同 mac 不注册默认值：别人给的文件不该能打开它、改名单）。
+
+    /// <summary>接收其他 App 发来的提示（默认关）。开着时才登记 kittytools:// 网址（PublicLinks.Apply）。</summary>
+    public bool ExternalNotices { get; set; }
+
+    /// <summary>问过的来源（允许 / 不允许、上次发来；Core PublicLinkRules 管增删，最多 50 个）。</summary>
+    public List<KittyTools.Core.ExternalSource>? ExternalSources { get; set; }
+
+    /// <summary>网址里带 sound=1 时响哪一声（提醒的声音编号；null = 玻璃，空串 = 不响）。</summary>
+    public string? ExternalSound { get; set; }
 
     // 提醒（PLAN-v12 N6，mac Prefs.reminders / remindersState / remindersSnoozeMinutes）。
 
@@ -656,6 +724,15 @@ internal sealed class Settings
 
     /// <summary>「稍后」推几分钟（5 / 10 / 15 / 30，默认 5）。</summary>
     public int RemindersSnoozeMinutes { get; set; } = 5;
+
+    /// <summary>
+    /// 开会、通话时到点的提醒那一档（PLAN-v45 块 7 复查，mac remindersDuringFocus：light 只挂在顶部胶囊上 / hold 开完再响 / normal 照常，
+    /// 默认 light；mac 专注模式开着时也用这一档）。和下一个合起来读：Core ReminderCalls.Setting。
+    /// </summary>
+    public string RemindersDuringFocus { get; set; } = KittyTools.Core.ReminderCalls.Light;
+
+    /// <summary>开会、通话时也算（mac remindersDuringCalls，默认开）：别的程序正在用麦克风时，到点的提醒照上面那一档出。</summary>
+    public bool RemindersDuringCalls { get; set; } = true;
 
     // 便签（PLAN-v13，键名同 mac Prefs.notes*；设置窗、那叠、浮动便签、全部便签窗口读它们）。
 
@@ -932,6 +1009,20 @@ internal static class SettingsService
                     }
 
                     _current.Version = 4;
+                }
+
+                // 提示默认改到屏幕顶部（PLAN-v45 复查，用户 2026-12-11「改成顶部，照 mac」）：没改过位置的升级用户也换成顶部，改过的不动。
+                // ponytail: settings.json 每项都写，原来的默认「底部」和自己选的「底部」分不开——只有开着同步时记过它改动时刻的
+                // （SyncChangedAtWindows 里有 pref:NoticePosition）认得出是自己选的；要分得清得从这一版起只写改过的项
+                if (_current.Version < 5)
+                {
+                    if (_current.NoticePosition != "top" && _current.SyncChangedAtWindows?.ContainsKey("pref:NoticePosition") != true)
+                    {
+                        _current.NoticePosition = "top";
+                        Log.Info("settings.notice-moved-top");
+                    }
+
+                    _current.Version = 5;
                 }
 
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。

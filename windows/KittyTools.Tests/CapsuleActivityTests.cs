@@ -1,5 +1,6 @@
 // 顶部胶囊的活动（PLAN-v34）：读数、先后、换下一个，正在播放的进度、上不上胶囊、跳到哪、拖过之后先顶着、封面取色、颜色三档。
 // 期望值照搬 mac IslandActivityTests（readings / wingReadings / top）和 NowPlayingTests（position / seeking / holding / artworkTint / wings / decode）。
+// 收着那一行的标题、详情最宽多少（PLAN-v45，NoticeRules.RowRoom）照 mac LocalizationTests.islandRowFits（mac 量真字，这里给量好的宽）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -245,5 +246,36 @@ public sealed class CapsuleActivityTests
         Assert.AreEqual(0x0000FFu, MediaRules.FromHsb(2.0 / 3, 1, 1));
         Assert.AreEqual(0xFFFFFFu, MediaRules.FromHsb(0.5, 0, 1));
         Assert.AreEqual(0xFF3333u, MediaRules.FromHsb(0, 0.8, 1));
+    }
+
+    /// <summary>
+    /// 顶部胶囊收着那一行（mac LocalizationTests.islandRowFits）：放得下时标题不限、详情 280；英文长标题加详情、按钮放不下时截短，
+    /// 整行不超过 460；挂着的提醒两个按钮都算进去，整行照样不超过。
+    /// </summary>
+    [TestMethod]
+    public void IslandRowFits()
+    {
+        Assert.AreEqual(((double?)null, 280.0), NoticeRules.RowRoom(100, 170, new[] { 24.0 }, fraction: false), "已复制到剪贴板 + 一句详情 + 撤销");
+        Assert.IsNull(NoticeRules.RowRoom(40, null, Array.Empty<double>(), fraction: false).Title, "Copied");
+
+        // 前导 26、左右 18、间距 10；按钮的字宽 + 左右各 10、按钮之间 8
+        static double Row(double titleRoom, double detailRoom, params double[] buttonTexts)
+            => 36 + 26 + 10 + titleRoom + 10 + detailRoom + 10 + buttonTexts.Sum(width => width + 20) + (buttonTexts.Length - 1) * 8;
+
+        var turnOn = 48.0;
+        var (title, detail) = NoticeRules.RowRoom(380, 280, new[] { turnOn }, fraction: false);
+        Assert.IsNotNull(title);
+        Assert.IsTrue(detail >= NoticeRules.RowDetailMin);
+        Assert.IsTrue(Row(title!.Value, detail, turnOn) <= NoticeRules.RowMaxWidth + 1e-9);
+
+        var buttons = new[] { 36.0, 90.0 };
+        var (pinnedTitle, pinnedDetail) = NoticeRules.RowRoom(400, 260, buttons, fraction: false);
+        Assert.IsNotNull(pinnedTitle);
+        Assert.IsTrue(pinnedDetail >= NoticeRules.RowDetailMin);
+        Assert.IsTrue(Row(pinnedTitle!.Value, pinnedDetail, buttons) <= NoticeRules.RowMaxWidth + 1e-9);
+
+        // 进度条也占地方（56 + 间距 10）：同样的标题不带进度条放得下，带了就截到 388 − 66
+        Assert.IsNull(NoticeRules.RowRoom(350, null, Array.Empty<double>(), fraction: false).Title);
+        Assert.AreEqual((double?)322, NoticeRules.RowRoom(350, null, Array.Empty<double>(), fraction: true).Title);
     }
 }

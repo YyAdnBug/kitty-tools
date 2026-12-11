@@ -5,6 +5,8 @@
 // quit / forcequit 不列资源管理器（关掉它 = 任务栏、桌面一起没了，同 mac 的访达只能隐藏）。
 // ponytail: 商店应用的窗口挂在 ApplicationFrameHost 名下，一个进程装着好几个应用，先不列；要列得按窗口拆行。
 // 应用那一行的 Ctrl+K（退出 / 最小化 / 强制退出，PLAN-v29 L2）按 exe 路径找它在不在运行（RunningApp）。
+// 主界面端口那一页的项目目录（PLAN-v45 复查 §8.3，mac lsof -d cwd）：没窗口、不是服务的在听端口的进程读它的工作目录（WorkingDirectory：
+// PEB 里 ProcessParameters.CurrentDirectory，只读、同用户的进程打得开；读不了的不写）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -187,6 +189,7 @@ internal static unsafe partial class RunningProcesses
 
         var snapshot = ClipboardFormats.SnapshotProcesses();
         var windows = AppWindows();
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var owners = new List<PortOwner>();
         foreach (var (pid, list) in ports)
         {
@@ -224,8 +227,11 @@ internal static unsafe partial class RunningProcesses
                 label = ClipboardFormats.DisplayName(path);
             }
 
+            var service = HomeDetail.IsService(pid, session, exe);
+            // 项目目录只给命令行起的那种（开发服务器之类）：有窗口的应用不写（mac 程序坞里的 App 不写），服务读不了也没意思
+            var directory = hasWindow || service ? null : HomeDetail.ProjectDirectory(WorkingDirectory(pid), home, WindowsDirectory);
             owners.Add(new PortOwner(pid, (int)entry.Parent, string.IsNullOrWhiteSpace(label) ? $"PID {pid}" : label, memory, list,
-                hasWindow, HomeDetail.IsService(pid, session, exe)));
+                hasWindow, service, directory));
         }
 
         return HomeDetail.Listeners(owners, Environment.ProcessId);
@@ -241,6 +247,100 @@ internal static unsafe partial class RunningProcesses
             keyword);
 
     private static string WindowsDirectory => Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+    /// <summary>
+    /// 别的进程的工作目录（mac lsof -d cwd）：NtQueryInformationProcess 拿 PEB 的地址，ReadProcessMemory 一路读到
+    /// ProcessParameters.CurrentDirectory.DosPath（只读进程内存，不要别的权限；同用户、没提权的进程打得开）。偏移是 64 位的 PEB
+    /// （x64、ARM64、ARM64 上模拟的 x64 一样）；32 位程序（WOW64）的那份 64 位 PEB 不是它真在用的，不读。打不开、读不出来给 null。
+    /// 读的时候它可能正好在换目录：最坏读到半截的字，只是显示，不拿它做事。线程池里调。
+    /// </summary>
+    private static string? WorkingDirectory(int pid)
+    {
+        if (!Environment.Is64BitProcess)
+        {
+            return null;
+        }
+
+        var process = OpenProcess(ProcessQueryLimitedInformation | ProcessVmRead, false, (uint)pid);
+        if (process == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!IsWow64Process(process, out var wow64) || wow64)
+            {
+                return null;
+            }
+
+            ProcessBasicInformation basic;
+            if (NtQueryInformationProcess(process, 0, &basic, (uint)sizeof(ProcessBasicInformation), out _) != 0 ||
+                basic.PebBaseAddress == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            IntPtr parameters;
+            if (!ReadProcessMemory(process, basic.PebBaseAddress + PebProcessParameters, &parameters, (nuint)IntPtr.Size, out _) ||
+                parameters == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            UnicodeString path;
+            if (!ReadProcessMemory(process, parameters + ParametersCurrentDirectory, &path, (nuint)sizeof(UnicodeString), out _) ||
+                path.Length == 0 || path.Length % 2 != 0 || path.Buffer == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            var text = new char[path.Length / 2];
+            fixed (char* buffer = text)
+            {
+                return ReadProcessMemory(process, path.Buffer, buffer, path.Length, out var read) && read == path.Length
+                    ? new string(text)
+                    : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"launcher.cwd-unreadable {ex.GetType().Name}");
+            return null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+    private const uint ProcessVmRead = 0x0010;
+
+    /// <summary>64 位 PEB 里 ProcessParameters 的偏移；RTL_USER_PROCESS_PARAMETERS 里 CurrentDirectory（CURDIR 的 DosPath）的偏移。</summary>
+    private const int PebProcessParameters = 0x20;
+    private const int ParametersCurrentDirectory = 0x38;
+
+    /// <summary>PROCESS_BASIC_INFORMATION（64 位：ExitStatus 补齐到 8 字节）。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessBasicInformation
+    {
+        public IntPtr ExitStatus;
+        public IntPtr PebBaseAddress;
+        public IntPtr AffinityMask;
+        public IntPtr BasePriority;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    /// <summary>UNICODE_STRING：Length / MaximumLength 是字节数，Buffer 是对方进程里的地址。</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UnicodeString
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
 
     /// <summary>
     /// 启动器应用那一行的 Ctrl+K（PLAN-v29 L2，mac SystemCommands.running(at:)）：这个 exe 正在运行、有应用窗口时是那个进程，没有给 null。
@@ -429,4 +529,22 @@ internal static unsafe partial class RunningProcesses
 
     [LibraryImport("dwmapi.dll")]
     private static partial int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint pid);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CloseHandle(IntPtr handle);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWow64Process(IntPtr process, [MarshalAs(UnmanagedType.Bool)] out bool wow64);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ReadProcessMemory(IntPtr process, IntPtr address, void* buffer, nuint size, out nuint read);
+
+    [LibraryImport("ntdll.dll")]
+    private static partial int NtQueryInformationProcess(IntPtr process, int infoClass, void* info, uint length, out uint returned);
 }

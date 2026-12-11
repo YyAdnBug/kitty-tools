@@ -25,7 +25,25 @@ internal static class Theme
     /// </summary>
     public static class Shot
     {
-        public static readonly Color Accent = BrandPink;
+        /// <summary>
+        /// 截图家族的强调色（PLAN-v42 样式对齐，mac Shot.accent）：跟着设置里的强调色走、取深色外观那一档（HUD 一律深色）；
+        /// 原来写死品牌粉，和当前工具底块用的 Theme.AccentColor 两种粉混着用。
+        /// </summary>
+        public static Color Accent => AccentInDark;
+
+        /// <summary>
+        /// 截图强调色填充上的符号 / 文字（mac Shot.onAccent = onFill.dark）：白字够 3:1 就白，不够（橙、绿、黄、浅石墨）用 black 0.85。
+        /// 当前工具底块上的图标、拷贝圆钮的 ✓ 用它（块 4 复查 A16：原来按全 App 的 OnAccent 挑黑白，品牌粉上会挑成黑）。
+        /// </summary>
+        public static Color OnAccent
+        {
+            get
+            {
+                var accent = Accent;
+                var argb = AccentPalette.OnFill(((uint)accent.R << 16) | ((uint)accent.G << 8) | accent.B);
+                return Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+            }
+        }
         public static readonly Color Dim = Color.FromArgb(115, 0, 0, 0);
         public static readonly Color HandleFill = Color.FromArgb(255, 255, 255, 255);
         public static readonly Color HudBackground = Color.FromArgb(255, 32, 32, 32);
@@ -41,8 +59,10 @@ internal static class Theme
         /// <summary>角落缩略图悬停时盖在图上的蒙层（mac Shot.cardScrim，black 0.35）。</summary>
         public static readonly Color CardScrim = Color.FromArgb(89, 0, 0, 0);
 
-        /// <summary>HUD 小控件的内描边（white 0.14）和悬停、按下的底。</summary>
-        public static readonly Color HudStroke = Color.FromArgb(36, 255, 255, 255);
+        /// <summary>HUD 小控件的内描边（white 0.14；增强对比度 = 高对比度开着时 white 0.35、1 宽，mac HUD.innerStroke / strokeWidth）。</summary>
+        public static Color HudStroke => IncreaseContrast ? Color.FromArgb(89, 255, 255, 255) : Color.FromArgb(36, 255, 255, 255);
+
+        public static double HudStrokeWidth => IncreaseContrast ? 1 : 0.5;
 
         /// <summary>灵动岛样式的轻提示（PLAN-v27 I1）：纯黑底（同 mac 的岛，深浅色都黑），详情字 white 0.7。</summary>
         public static readonly Color IslandBackground = Color.FromArgb(255, 0, 0, 0);
@@ -53,6 +73,24 @@ internal static class Theme
         /// <summary>样式托盘选项分段的轨道（mac HUD.chipFill，white 0.08）和选中的那段（HUD.selectedFill，white 0.18）。</summary>
         public static readonly Color ChipFill = Color.FromArgb(20, 255, 255, 255);
         public static readonly Color SelectedFill = Color.FromArgb(46, 255, 255, 255);
+
+        /// <summary>
+        /// mac 的 HUD 刻度（PLAN-v42 样式对齐，mac Style.swift HUD）：小件的底 #D11C1C1C（胶囊、圆钮、角标、尺寸胶囊、提示、放大镜信息卡），
+        /// 外圈 0.5 宽 black 0.5 的描边；字三档 white 0.95 / 0.60 / 0.40；分隔线 white 0.14；分段选中 white 0.16。
+        /// 旧常量还有别处在用，先并排放着，各窗口对齐时换过来。
+        /// 无障碍两档（块 4 复查 A26，mac Style.swift HUD）：系统「透明效果」关着（= 降低透明度）时底 0.97 不透明，
+        /// 高对比度开着（= 增强对比度）时内描边、分隔线、选中段加深；两个开关一秒最多问一次系统（遮罩每帧读十几次）。
+        /// </summary>
+        public static Color HudFill => ReduceTransparency ? Color.FromArgb(247, 28, 28, 28) : Color.FromArgb(209, 28, 28, 28);
+        public static readonly Color HudOutline = Color.FromArgb(128, 0, 0, 0);
+        public static readonly Color HudLabel = Color.FromArgb(242, 255, 255, 255);
+        public static readonly Color HudSecondaryLabel = Color.FromArgb(153, 255, 255, 255);
+        public static readonly Color HudTertiaryLabel = Color.FromArgb(102, 255, 255, 255);
+        public static Color HudSeparator => IncreaseContrast ? Color.FromArgb(89, 255, 255, 255) : Color.FromArgb(36, 255, 255, 255);
+        public static Color HudSelectedFill => IncreaseContrast ? Color.FromArgb(82, 255, 255, 255) : Color.FromArgb(41, 255, 255, 255);
+
+        /// <summary>晾衣绳上固定着的那几张的夹子（mac ClotheslineLayout.keptPeg）。</summary>
+        public static readonly Color KeptPeg = Color.FromArgb(255, ClotheslineLayout.KeptPeg.R, ClotheslineLayout.KeptPeg.G, ClotheslineLayout.KeptPeg.B);
 
         // 标注的 8 色是内容色，在 Core 的 AnnotationPalette（照 mac，PLAN-v9-annotate D4）。
     }
@@ -185,6 +223,93 @@ internal static class Theme
             var palette = AccentPalette.FromSetting(SettingsService.Current.Accent, EffectiveTheme == ElementTheme.Dark);
             return ToColor(AccentPalette.Value(palette, EffectiveTheme == ElementTheme.Dark));
         }
+    }
+
+    /// <summary>
+    /// 当前强调色在深色外观下的那一档（截图的 HUD 一律深色，mac Shot.accent）。跟随系统时取系统强调色的深色档
+    /// （WinUI 深色主题的强调填充用 AccentLight2，块 4 复查 A24）。按设置值缓存，跟随系统时一秒最多问一次系统
+    /// （遮罩每帧读十几次，原来每读一次 new UISettings()，块 4 复查 B7）。
+    /// </summary>
+    public static Color AccentInDark
+    {
+        get
+        {
+            var setting = SettingsService.Current.Accent;
+            var now = Environment.TickCount64;
+            if (setting == _darkAccentKey && (setting != "system" || now - _darkAccentAt < 1000))
+            {
+                return _darkAccent;
+            }
+
+            if (setting == "system")
+            {
+                try
+                {
+                    _darkAccent = new UISettings().GetColorValue(UIColorType.AccentLight2);
+                }
+                catch
+                {
+                    _darkAccent = BrandPink;
+                }
+            }
+            else
+            {
+                _darkAccent = ToColor(AccentPalette.Value(AccentPalette.FromSetting(setting, true), true));
+            }
+
+            _darkAccentKey = setting;
+            _darkAccentAt = now;
+            return _darkAccent;
+        }
+    }
+
+    private static string? _darkAccentKey;
+    private static long _darkAccentAt;
+    private static Color _darkAccent;
+
+    /// <summary>系统「透明效果」关着（mac 的「降低透明度」）。一秒最多问一次。</summary>
+    public static bool ReduceTransparency
+    {
+        get
+        {
+            RefreshAccess();
+            return _reduceTransparency;
+        }
+    }
+
+    /// <summary>高对比度开着（mac 的「增强对比度」）。一秒最多问一次。</summary>
+    public static bool IncreaseContrast
+    {
+        get
+        {
+            RefreshAccess();
+            return _increaseContrast;
+        }
+    }
+
+    private static long _accessAt = long.MinValue / 2;
+    private static bool _reduceTransparency;
+    private static bool _increaseContrast;
+
+    private static void RefreshAccess()
+    {
+        var now = Environment.TickCount64;
+        if (now - _accessAt < 1000)
+        {
+            return;
+        }
+
+        _accessAt = now;
+        try
+        {
+            _reduceTransparency = !new UISettings().AdvancedEffectsEnabled;
+        }
+        catch
+        {
+            _reduceTransparency = false;
+        }
+
+        _increaseContrast = IsHighContrast;
     }
 
     /// <summary>填充上的符号色（键帽主动作、图标）。</summary>

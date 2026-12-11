@@ -49,6 +49,34 @@ public static class RecorderRules
         _ => (false, true),
     };
 
+    /// <summary>
+    /// 录音电平的一根竖条多高（PLAN-v43 R230，mac AudioRecorder.meterHeight）：−50 dB 及以下 2、0 dB 到最高（控制条上 20），中间按 dB 线性。
+    /// </summary>
+    public static double MeterHeight(float decibels, double tallest = 20)
+    {
+        var level = float.IsFinite(decibels) ? Math.Clamp(decibels, -50f, 0f) : -50f;
+        return 2 + (tallest - 2) * ((level + 50) / 50);
+    }
+
+    /// <summary>
+    /// 录屏 / 录音存好之后那条提示（PLAN-v43，mac ScreenRecorder.resultIsland）：正常停「已保存录屏 · 文件名 · 时长」；
+    /// 麦克风中途断过（正常停）「已保存录屏 · 后半段没有麦克风声音 · 时长」（警告，卡片上就有文件，省掉文件名）；
+    /// 中途出事「已保存已录的部分 · 原因（· 后半段没有麦克风声音）· 时长」（警告）。
+    /// </summary>
+    public static (string Title, string Detail, bool Warning) ResultText(bool screen, string fileName, string? reason, bool microphoneLost, string clock)
+    {
+        var notes = microphoneLost ? new List<string> { T("后半段没有麦克风声音") } : new List<string>();
+        if (reason is not null)
+        {
+            return (T("已保存已录的部分"), string.Join(" · ", new[] { reason }.Concat(notes).Append(clock)), true);
+        }
+
+        var saved = screen ? T("已保存录屏") : T("已保存录音");
+        return notes.Count == 0
+            ? (saved, $"{fileName} · {clock}", false)
+            : (saved, string.Join(" · ", notes.Append(clock)), true);
+    }
+
     public static string Duration(long milliseconds)
     {
         var span = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));

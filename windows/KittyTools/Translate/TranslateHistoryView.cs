@@ -5,6 +5,11 @@
 // 按键：↑↓ 选（首尾循环）、Enter / 双击重新翻译、Shift+Tab 换范围、光标在搜索词末尾时 → 和 Ctrl+K 开动作菜单（ClipPalette，同启动器）、
 // Ctrl+C 复制译文（搜索框有选中的字时交还）、Ctrl+Shift+C 复制原文、Ctrl+D 收藏、Ctrl+Delete 删（不确认，Ctrl+Z 撤销）、
 // Esc 先关菜单 → 清空搜索 → 关历史。右键是系统菜单，条目和 Ctrl+K 同一份。
+// 动效照 mac HistoryView（PLAN-v41 复查 T23）：换「全部 / 收藏」整张列表交叉淡变（settle）；删一行、「收藏」里取消收藏那一行淡出并以左边
+// 为心缩到 0.96，下面的行和分组标题滑上来，撤销删除插回的那行从上面滑下来淡入（settle）；收藏 / 取消收藏时星标淡入淡出（mac 还从小放大，
+// Windows 不放大：0.1.0 定的）；复制后时间和「✓ 已复制」交叉淡变 0.12 s；悬停底 0.10 s 淡入淡出；范围胶囊换底色字色 snap、按下缩到 0.97；
+// 按住 ↑↓ 连发时高亮不做动画。关了动画效果时位移、缩放都不做，只留淡变。行右边的时间和原文那一行按基线对齐（mac firstTextBaseline）。
+using System.Diagnostics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -13,8 +18,10 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.System;
 
 namespace KittyTools;
@@ -55,6 +62,16 @@ internal sealed partial class TranslateHistoryView : Grid
     private string _savedQuery = string.Empty;
     private bool _quiet;
 
+    /// <summary>正在走的选中跟随滚动（逐帧采样）：曲线、起点、终点、开始的时刻。</summary>
+    private (SpringSpec Spring, double From, double To, long Start)? _scrollAnimation;
+    private bool _ticking;
+
+    /// <summary>刚收藏 / 取消收藏的那一条：重建出来的行里星标淡入 / 淡出。</summary>
+    private string? _starFlip;
+
+    /// <summary>刚换成 / 换回「已复制」的那一条：重建出来的行里时间和「已复制」交叉淡变。</summary>
+    private string? _copyFlip;
+
     public TranslateHistoryView(
         Action<TranslationEntry> retranslate, Action close, Func<Microsoft.UI.WindowId> owner, Action<bool> holdOpen)
     {
@@ -86,8 +103,11 @@ internal sealed partial class TranslateHistoryView : Grid
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
             ColumnSpacing = 6,
-            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            // 同原文框那种输入框（PLAN-v41 样式对齐，mac InputBox）：卡片圆角、发丝线描边
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
             Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0)),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
         };
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -142,6 +162,8 @@ internal sealed partial class TranslateHistoryView : Grid
                 LoadMore();
             }
         };
+        // 用户自己滚了：不再追选中（mac RevealsSelection：拖、滚时放弃待滚的目标）
+        _scroll.AddHandler(PointerWheelChangedEvent, new PointerEventHandler((_, _) => _scrollAnimation = null), true);
         _listHost = new Grid();
         _listHost.Children.Add(_scroll);
         _listHost.Children.Add(_palette.Scrim);
@@ -158,11 +180,12 @@ internal sealed partial class TranslateHistoryView : Grid
         if (TranslationHistory.Instance is { } history)
         {
             // 同步落地这类可能不在 UI 线程上来：排回 UI 线程再刷。
+            // 自己删、收藏、撤销时已经带着动画刷过一遍：内容一样就不再重建，免得把正在走的动画打断。
             history.Changed += () => DispatcherQueue.TryEnqueue(() =>
             {
                 if (Visibility == Visibility.Visible)
                 {
-                    Refresh(keepSelection: true);
+                    Refresh(keepSelection: true, onlyIfChanged: true);
                 }
             });
         }
@@ -213,10 +236,10 @@ internal sealed partial class TranslateHistoryView : Grid
         switch (e.Key)
         {
             case VirtualKey.Up when !control:
-                Move(-1);
+                Move(-1, e.KeyStatus.WasKeyDown);
                 return true;
             case VirtualKey.Down when !control:
-                Move(1);
+                Move(1, e.KeyStatus.WasKeyDown);
                 return true;
             case VirtualKey.Enter when !control && !shift:
                 if (Selected is { } entry)
@@ -321,8 +344,12 @@ internal sealed partial class TranslateHistoryView : Grid
         _pages = 1;
         _selectedId = null;
         UpdateScope();
-        Refresh(keepSelection: false);
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        // 换整张列表：交叉淡变（mac 2026-12-09 设置焕新 5b A5，settle），整块换，不让一行行各自挪。
+        Crossfade(() =>
+        {
+            Refresh(keepSelection: false);
+            _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        });
     }
 
     private void UpdateScope()
@@ -333,7 +360,12 @@ internal sealed partial class TranslateHistoryView : Grid
 
     // ---- 列表
 
-    private void Refresh(bool keepSelection)
+    /// <summary>
+    /// 重查、重建列表。onlyIfChanged：内容（编号、收藏、原文、译文、时间）和眼下一样就什么都不做。
+    /// animate（删、撤销删除、收藏 / 取消收藏：mac 这几处包在 withAnimation(settle) 里）：不在了的行淡出缩到 0.96、不在了的分组标题
+    /// 淡出，还在的行和标题从原来的位置滑到新位置，新出现的行从上面滑下来淡入，高亮 snap；列表空了 / 从空变有时整块交叉淡变。
+    /// </summary>
+    private void Refresh(bool keepSelection, bool onlyIfChanged = false, bool animate = false)
     {
         if (TranslationHistory.Instance is not { } history)
         {
@@ -341,7 +373,43 @@ internal sealed partial class TranslateHistoryView : Grid
         }
 
         var query = _palette.IsOpen ? _savedQuery : _search.Text;
-        _entries = history.Search(query, _favoritesOnly, limit: _pages * PageSize);
+        var entries = history.Search(query, _favoritesOnly, limit: _pages * PageSize);
+        if (onlyIfChanged && SameRows(entries, _entries))
+        {
+            return;
+        }
+
+        if (!keepSelection)
+        {
+            // 换了一批（搜索、换范围、重新打开）：还没走完的跟随滚动作废，调用方自己摆滚动位置
+            _scrollAnimation = null;
+        }
+
+        animate = animate && IsLoaded && Visibility == Visibility.Visible;
+        if (animate && (entries.Count == 0) != (_entries.Count == 0))
+        {
+            Crossfade(() => Refresh(keepSelection));
+            return;
+        }
+
+        Dictionary<string, double>? oldTops = null;
+        Dictionary<string, double>? oldHeaders = null;
+        if (animate)
+        {
+            oldTops = new Dictionary<string, double>(StringComparer.Ordinal);
+            for (var index = 0; index < _entries.Count; index++)
+            {
+                oldTops.TryAdd(_entries[index].Id, _layout.Top(index));
+            }
+
+            oldHeaders = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var (title, top) in _layout.Headers)
+            {
+                oldHeaders.TryAdd(title, top);
+            }
+        }
+
+        _entries = entries;
         if (!keepSelection || _entries.All(entry => entry.Id != _selectedId))
         {
             _selectedId = _entries.FirstOrDefault()?.Id;
@@ -349,15 +417,33 @@ internal sealed partial class TranslateHistoryView : Grid
 
         var times = _entries.Select(entry => DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime).ToList();
         _layout = new HistoryListLayout(times, DateTime.Now);
+        var ids = animate ? _entries.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal) : null;
         foreach (var row in _rows.Values)
         {
-            _canvas.Children.Remove(row);
+            if (ids is not null && row.Tag is string id && !ids.Contains(id))
+            {
+                // 不在了的这一行留在原处淡出、缩到 0.96（mac rowTransition 的 removal），走完再拿掉
+                row.IsHitTestVisible = false;
+                Motion.ShrinkOut(row, 0.96f, () => _canvas.Children.Remove(row));
+            }
+            else
+            {
+                _canvas.Children.Remove(row);
+            }
         }
 
         _rows.Clear();
+        var titles = animate ? _layout.Headers.Select(header => header.Title).ToHashSet(StringComparer.Ordinal) : null;
         foreach (var header in _headers)
         {
-            _canvas.Children.Remove(header);
+            if (titles is not null && header.Tag is string title && !titles.Contains(title))
+            {
+                Motion.Crossfade(header, show: false, fromZero: false, animate: true, done: () => _canvas.Children.Remove(header));
+            }
+            else
+            {
+                _canvas.Children.Remove(header);
+            }
         }
 
         _headers.Clear();
@@ -369,11 +455,169 @@ internal sealed partial class TranslateHistoryView : Grid
             Canvas.SetLeft(header, SideInset);
             _headers.Add(header);
             _canvas.Children.Add(header);
+            if (oldHeaders is null)
+            {
+                continue;
+            }
+
+            if (!oldHeaders.TryGetValue(title, out var was))
+            {
+                Motion.SettleIn(header);
+            }
+            else if (Math.Abs(was - top) > 0.5)
+            {
+                Motion.SlideFrom(header, 0, was - top, MotionCurve.Settle);
+            }
         }
 
         ShowEmpty();
         Realize(force: true);
-        MoveHighlight(MotionCurve.Instant);
+        if (oldTops is not null)
+        {
+            foreach (var (index, row) in _rows)
+            {
+                var top = _layout.Top(index);
+                if (!oldTops.TryGetValue(_entries[index].Id, out var was))
+                {
+                    // 新出现的（撤销删除插回的）：从上面一行高的地方滑下来、淡入（mac .move(edge: .top) + .opacity）
+                    Motion.SlideFrom(row, 0, -HistoryListLayout.RowHeight, MotionCurve.Settle);
+                    Motion.SettleIn(row);
+                }
+                else if (Math.Abs(was - top) > 0.5)
+                {
+                    Motion.SlideFrom(row, 0, was - top, MotionCurve.Settle);
+                }
+            }
+        }
+
+        _starFlip = null;
+        MoveHighlight(animate ? MotionCurve.Snap : MotionCurve.Instant);
+    }
+
+    /// <summary>两份列表画出来一样（编号、收藏、原文、译文、时间都一样）。</summary>
+    private static bool SameRows(List<TranslationEntry> a, List<TranslationEntry> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < a.Count; index++)
+        {
+            var (x, y) = (a[index], b[index]);
+            if (x.Id != y.Id || x.Favorite != y.Favorite || x.CreatedAt != y.CreatedAt || x.Source != y.Source || x.Result != y.Result)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 整块换内容时的交叉淡变（mac 换范围的 .id + .transition(.opacity)，settle；关了动画效果 0.2 s）：眼下的行、分组标题、高亮（复制一块）
+    /// 或空状态挪进一层替身，按眼下的滚动位置摆好、裁在列表区里，淡出后拿掉；change 同步换好新内容，新内容淡入。没上屏时直接换。
+    /// </summary>
+    private void Crossfade(Action change)
+    {
+        var detached = DetachContent();
+        if (detached is null)
+        {
+            change();
+            return;
+        }
+
+        Grid ghost = detached;
+        _listHost.Children.Insert(_listHost.Children.IndexOf(_scroll) + 1, ghost);
+        change();
+
+        // 替身刚挂上去：等它进了可视树再淡出（Crossfade 对还没进树的直接到位）
+        void FadeGhost() => Motion.Crossfade(ghost, show: false, fromZero: false, animate: true, done: () => _listHost.Children.Remove(ghost));
+        if (ghost.XamlRoot is not null)
+        {
+            FadeGhost();
+        }
+        else
+        {
+            void OnLoaded(object sender, RoutedEventArgs args)
+            {
+                ghost.Loaded -= OnLoaded;
+                FadeGhost();
+            }
+
+            ghost.Loaded += OnLoaded;
+        }
+
+        if (_entries.Count > 0)
+        {
+            Motion.SettleIn(_scroll);
+        }
+        else if (_empty is not null)
+        {
+            Motion.SettleIn(_empty);
+        }
+    }
+
+    /// <summary>把眼下画着的内容挪进一层替身（不接鼠标）；没上屏、什么都没画时给 null。</summary>
+    private Grid? DetachContent()
+    {
+        if (!IsLoaded || _listHost.ActualWidth <= 0 || _listHost.ActualHeight <= 0)
+        {
+            return null;
+        }
+
+        var ghost = new Grid
+        {
+            IsHitTestVisible = false,
+            Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, _listHost.ActualWidth, _listHost.ActualHeight) },
+        };
+        if (_empty is not null)
+        {
+            _listHost.Children.Remove(_empty);
+            ghost.Children.Add(_empty);
+            _empty = null;
+            return ghost;
+        }
+
+        if (_scroll.Visibility != Visibility.Visible)
+        {
+            return null;
+        }
+
+        var canvas = new Canvas
+        {
+            Width = _canvas.Width,
+            Height = _canvas.Height,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            RenderTransform = new TranslateTransform { Y = -_scroll.VerticalOffset },
+        };
+        var selected = _entries.FindIndex(entry => entry.Id == Selected?.Id);
+        if (_highlight.Visibility == Visibility.Visible && selected >= 0)
+        {
+            var copy = new Border
+            {
+                Width = _highlight.Width,
+                Height = _highlight.Height,
+                CornerRadius = _highlight.CornerRadius,
+                Background = _highlight.Background,
+            };
+            Canvas.SetLeft(copy, SideInset);
+            Canvas.SetTop(copy, _layout.Top(selected));
+            canvas.Children.Add(copy);
+        }
+
+        foreach (var element in _headers.Concat<FrameworkElement>(_rows.Values).ToList())
+        {
+            _canvas.Children.Remove(element);
+            canvas.Children.Add(element);
+        }
+
+        _headers.Clear();
+        _rows.Clear();
+        _hovered = -1;
+        ghost.Children.Add(canvas);
+        return ghost;
     }
 
     private void LoadMore()
@@ -441,49 +685,94 @@ internal sealed partial class TranslateHistoryView : Grid
         var row = new Grid
         {
             Height = HistoryListLayout.RowHeight,
-            Padding = new Thickness(10, 0, 10, 0),
-            ColumnSpacing = 8,
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
             Background = new SolidColorBrush(Colors.Transparent),
             Tag = entry.Id,
         };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
-        texts.Children.Add(new TextBlock
+        // 悬停底单独一层，透明度放在合成层上 0.10 s 淡入淡出（mac Style.Curve.hover）；选中的行不画（高亮已经在它下面）
+        var hover = new Border
+        {
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            Background = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(0x0A, 0, 0, 0)),
+            IsHitTestVisible = false,
+        };
+        ElementCompositionPreview.GetElementVisual(hover).Opacity = index == _hovered && entry.Id != Selected?.Id ? 1f : 0f;
+        row.Children.Add(hover);
+
+        // 原文、译文两行间距 2；右边时间在上、星标在下（间距 4）。时间和原文同一排、都贴着这一排的底边：两行的基线对齐
+        // （mac HStack(alignment: .firstTextBaseline)）；13 和 11 号字的降部差约 0.5，时间往上让 0.5。
+        // 左右两块之间至少 24（mac HStack spacing 8 + Spacer(minLength: 8) + 8）：原文长时离时间这么远就截。
+        var body = new Grid { Margin = new Thickness(10, 0, 10, 0), ColumnSpacing = 24, VerticalAlignment = VerticalAlignment.Center };
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var source = new TextBlock
         {
             Text = OneLine(entry.Source),
             FontSize = 13,
             TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        texts.Children.Add(new TextBlock
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        var result = new TextBlock
         {
             Text = OneLine(entry.Result),
             FontSize = 12,
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+            Margin = new Thickness(0, 2, 0, 0),
+        };
+        Grid.SetRow(result, 1);
         var copied = entry.Id == _copiedId;
-        meta.Children.Add(new TextBlock
+        var time = new Grid
         {
-            Text = copied ? T("✓ 已复制") : HistoryListLayout.RowTime(DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime),
-            FontSize = 11,
-            Foreground = copied ? new SolidColorBrush(Theme.AccentTextColor) : Theme.TertiaryText(),
-        });
-        if (entry.Favorite)
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 0.5),
+        };
+        var label = TimeLabel(entry, copied);
+        time.Children.Add(label);
+        if (entry.Id == _copyFlip)
         {
-            meta.Children.Add(new FontIcon
-            {
-                Glyph = Glyphs.StarFilled,
-                FontSize = 11,
-                Foreground = Theme.Brush("Kitty.Favorite", Theme.Argb(255, 0xFF, 0xCC, 0x00)),
-            });
+            // 换成 / 换回「已复制」：两样叠在一起交叉淡变（mac contentTransition(.opacity)，easeOut 0.12 s）
+            var before = TimeLabel(entry, !copied);
+            time.Children.Add(before);
+            Motion.FadeIn(label, MotionCurves.FadeInSeconds);
+            Motion.Fade(before, 0f, MotionCurves.FadeInSeconds);
         }
 
-        Grid.SetColumn(meta, 1);
-        row.Children.Add(texts);
-        row.Children.Add(meta);
+        Grid.SetColumn(time, 1);
+        body.Children.Add(source);
+        body.Children.Add(result);
+        body.Children.Add(time);
+        if (entry.Favorite || entry.Id == _starFlip)
+        {
+            var star = new FontIcon
+            {
+                Glyph = Glyphs.StarFilled,
+                FontSize = 10,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 4, 0, 0),
+                Foreground = Theme.Brush("Kitty.Favorite", Theme.Argb(255, 0xFF, 0xCC, 0x00)),
+            };
+            Grid.SetRow(star, 1);
+            Grid.SetColumn(star, 1);
+            body.Children.Add(star);
+            if (entry.Id == _starFlip)
+            {
+                // 收藏时淡入、取消收藏时淡出（settle；mac 另带从小放大 / 缩没，Windows 不做放大：0.1.0 定的）
+                if (entry.Favorite)
+                {
+                    Motion.SettleIn(star);
+                }
+                else
+                {
+                    Motion.Fade(star, 0f, Motion.Reduced ? MotionCurves.ReducedFadeSeconds : MotionCurves.Of(MotionCurve.Settle)?.Duration ?? 0.24);
+                }
+            }
+        }
+
+        row.Children.Add(body);
         AutomationProperties.SetName(row, entry.Favorite
             ? T("{0}，译文：{1}，已收藏", entry.Source, entry.Result)
             : T("{0}，译文：{1}", entry.Source, entry.Result));
@@ -510,7 +799,57 @@ internal sealed partial class TranslateHistoryView : Grid
         return row;
     }
 
-    /// <summary>悬停底 0.10 s 淡入淡出，选中的那行不画（高亮已经在它下面）。</summary>
+    /// <summary>行右边那一格：时间（11 tertiary，分组已写日期，只写时:分）或「✓ 已复制」（对勾图标 + tertiary 字）。</summary>
+    private static StackPanel TimeLabel(TranslationEntry entry, bool copied)
+    {
+        var label = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 3,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        if (copied)
+        {
+            label.Children.Add(new FontIcon
+            {
+                Glyph = Glyphs.Check,
+                FontSize = 10,
+                Foreground = Theme.TertiaryText(),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+
+        label.Children.Add(new TextBlock
+        {
+            Text = copied ? T("已复制") : HistoryListLayout.RowTime(DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime),
+            FontSize = 11,
+            Foreground = Theme.TertiaryText(),
+            VerticalAlignment = VerticalAlignment.Bottom,
+        });
+        return label;
+    }
+
+    private static void ShowHover(Grid row, bool shown, bool fade)
+    {
+        if (row.Children.Count == 0 || row.Children[0] is not Border hover)
+        {
+            return;
+        }
+
+        if (fade)
+        {
+            Motion.Fade(hover, shown ? 1f : 0f, MotionCurves.FadeOutSeconds);
+        }
+        else
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(hover);
+            visual.StopAnimation("Opacity");
+            visual.Opacity = shown ? 1f : 0f;
+        }
+    }
+
+    /// <summary>悬停底 0.10 s 淡入淡出（mac hover），选中的那行不画；移出时只清自己（快速划过时下一行的「移入」可能先到）。</summary>
     private void SetHover(int index, bool inside)
     {
         if (!inside && _hovered != index)
@@ -518,32 +857,33 @@ internal sealed partial class TranslateHistoryView : Grid
             return;
         }
 
-        if (_hovered >= 0 && _rows.TryGetValue(_hovered, out var old))
+        if (_hovered >= 0 && _hovered != index && _rows.TryGetValue(_hovered, out var old))
         {
-            old.Background = new SolidColorBrush(Colors.Transparent);
+            ShowHover(old, false, fade: true);
         }
 
         _hovered = inside ? index : -1;
-        if (inside && _rows.TryGetValue(index, out var row) && _entries[index].Id != Selected?.Id)
+        if (_rows.TryGetValue(index, out var row))
         {
-            row.Background = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(0x0A, 0, 0, 0));
+            ShowHover(row, inside && _entries[index].Id != Selected?.Id, fade: true);
         }
     }
 
     private void Select(string id, MotionCurve curve)
     {
         _selectedId = id;
+        // 选中换到悬停着的那行：它的悬停底直接收掉（高亮滑过去，不和它叠着淡）
         if (_hovered >= 0 && _rows.TryGetValue(_hovered, out var hovered))
         {
-            hovered.Background = new SolidColorBrush(Colors.Transparent);
+            ShowHover(hovered, _entries[_hovered].Id != id, fade: false);
         }
 
         MoveHighlight(curve);
-        Reveal();
+        Reveal(curve);
     }
 
-    /// <summary>↑↓：首尾循环；还有下一页时 ↓ 走过最后一条先取下一页再往下走。</summary>
-    private void Move(int offset)
+    /// <summary>↑↓：首尾循环；还有下一页时 ↓ 走过最后一条先取下一页再往下走；按住连发时高亮不做动画（mac isKeyRepeat → instant）。</summary>
+    private void Move(int offset, bool repeat = false)
     {
         if (_entries.Count == 0)
         {
@@ -557,7 +897,7 @@ internal sealed partial class TranslateHistoryView : Grid
         }
 
         var next = (current + offset + _entries.Count) % _entries.Count;
-        Select(_entries[next].Id, MotionCurve.Snap);
+        Select(_entries[next].Id, repeat ? MotionCurve.Instant : MotionCurve.Snap);
         // 焦点一直在搜索框：说出选中的原文和译文开头（PLAN-v30 §3，mac A1）
         var entry = _entries[next];
         ScreenReader.AnnounceSettled(this, () => entry.Source, () => SelectionAnnouncement.Excerpt(entry.Result));
@@ -578,14 +918,52 @@ internal sealed partial class TranslateHistoryView : Grid
         Motion.SlideTo(_highlight, 0, _layout.Top(index), Motion.Reduced ? MotionCurve.Instant : curve);
     }
 
-    private void Reveal()
+    /// <summary>
+    /// 选中跟随滚动（mac RevealsSelection，跟高亮同一条曲线：键盘 snap、点选 glide、连发 instant）：逐帧按 Core 的 SpringEase 采样
+    /// （ScrollViewer 自己的滚动动画不是这条曲线）；看不看得见按还在走的那段滚动的终点判断；用户自己滚了就不再追。
+    /// </summary>
+    private void Reveal(MotionCurve curve = MotionCurve.Instant)
     {
         var index = _entries.FindIndex(entry => entry.Id == Selected?.Id);
-        if (_layout.Reveal(index, _scroll.VerticalOffset, _scroll.ViewportHeight) is { } target)
+        var destination = _scrollAnimation?.To ?? _scroll.VerticalOffset;
+        if (_layout.Reveal(index, destination, _scroll.ViewportHeight) is not { } target)
         {
+            return;
+        }
+
+        if (MotionCurves.Effective(curve, Motion.Reduced) is not { } spring)
+        {
+            _scrollAnimation = null;
             _scroll.ChangeView(null, target, null, disableAnimation: true);
             Realize();
+            return;
         }
+
+        _scrollAnimation = (spring, _scroll.VerticalOffset, target, Stopwatch.GetTimestamp());
+        if (!_ticking)
+        {
+            _ticking = true;
+            CompositionTarget.Rendering += OnRendering;
+        }
+    }
+
+    private void OnRendering(object? sender, object e)
+    {
+        if (_scrollAnimation is { } scroll)
+        {
+            var t = Stopwatch.GetElapsedTime(scroll.Start).TotalSeconds / Math.Max(0.001, scroll.Spring.Duration);
+            var done = t >= 1;
+            var value = done ? scroll.To : scroll.From + ((scroll.To - scroll.From) * SpringEase.Progress(t, scroll.Spring.Bounce));
+            _scroll.ChangeView(null, value, null, disableAnimation: true);
+            _scrollAnimation = done ? null : scroll;
+            if (!done)
+            {
+                return;
+            }
+        }
+
+        CompositionTarget.Rendering -= OnRendering;
+        _ticking = false;
     }
 
     private void ShowEmpty()
@@ -624,9 +1002,17 @@ internal sealed partial class TranslateHistoryView : Grid
         // 原文、译文都是本 App 给出的文字：同时记进剪贴板历史。
         ClipboardService.Instance?.MarkOwnWrite();
         ClipboardService.Instance?.Store.RecordOwnText(text);
+        var flips = _copiedId != entry.Id;
+        if (_copiedId is { } other && other != entry.Id)
+        {
+            // 上一条的「已复制」换回时间（mac 同一时刻只有一条是「已复制」；原来那一条要等滚走重建才换回来）
+            _copiedId = null;
+            RebuildRow(other, flips: true);
+        }
+
         _copiedId = entry.Id;
         var tick = ++_copyTick;
-        RebuildRow(entry.Id);
+        RebuildRow(entry.Id, flips);
         Announce(source ? T("已复制原文") : T("已复制译文"));
         _ = ClearCopiedAsync(tick, entry.Id);
     }
@@ -637,17 +1023,20 @@ internal sealed partial class TranslateHistoryView : Grid
         if (tick == _copyTick)
         {
             _copiedId = null;
-            RebuildRow(id);
+            RebuildRow(id, flips: true);
         }
     }
 
-    private void RebuildRow(string id)
+    /// <summary>重建一行（复制后换「已复制」、到点换回时间）；flips 时时间和「已复制」交叉淡变。</summary>
+    private void RebuildRow(string id, bool flips = false)
     {
         var index = _entries.FindIndex(entry => entry.Id == id);
         if (index >= 0 && _rows.Remove(index, out var old))
         {
             _canvas.Children.Remove(old);
+            _copyFlip = flips ? id : null;
             Realize(force: true);
+            _copyFlip = null;
         }
     }
 
@@ -659,7 +1048,10 @@ internal sealed partial class TranslateHistoryView : Grid
             MoveSelectionAway(entry);
         }
 
+        // 「全部」里这一行的星标淡入 / 淡出；「收藏」里取消收藏的那一行淡出缩没、下面的滑上来（settle）
+        _starFlip = _favoritesOnly ? null : entry.Id;
         TranslationHistory.Instance?.SetFavorite(entry.Id, !entry.Favorite);
+        Refresh(keepSelection: true, animate: true);
         Announce(entry.Favorite ? T("已取消收藏") : T("已收藏"));
     }
 
@@ -667,6 +1059,7 @@ internal sealed partial class TranslateHistoryView : Grid
     {
         MoveSelectionAway(entry);
         TranslationHistory.Instance?.Delete(entry.Id);
+        Refresh(keepSelection: true, animate: true);
         NoticeHost.Show(T("已删除"), T("Ctrl+Z 可以撤销"), NoticeTone.Normal, new NoticeAction(T("撤销"), UndoDelete));
     }
 
@@ -675,8 +1068,8 @@ internal sealed partial class TranslateHistoryView : Grid
         if (TranslationHistory.Instance?.Undo() is { } entry)
         {
             _selectedId = entry.Id;
-            Refresh(keepSelection: true);
-            Reveal();
+            Refresh(keepSelection: true, animate: true);
+            Reveal(MotionCurve.Snap);
             Announce(T("已恢复"));
         }
     }
@@ -870,41 +1263,89 @@ internal sealed partial class TranslateHistoryView : Grid
             "translate.history");
     }
 
-    /// <summary>范围胶囊（22 高）：选中的强调色 0.16 底 + 强调色字，没选中的 secondary 字。</summary>
+    /// <summary>
+    /// 范围胶囊（22 高，mac ScopeCapsule）：选中的强调色 0.16 底 + 强调色字，没选中的无底 secondary 字；plain——系统按钮模板的
+    /// 悬停 / 按下底色都不要，按下缩到 0.97（PressScale）；换选中时底色、字色 snap（0.16 s，关了动画效果直接换）。
+    /// </summary>
     private static Button ScopeCapsule(string title, Action select)
     {
+        var pill = new Border
+        {
+            Height = 22,
+            Padding = new Thickness(10, 0, 10, 0),
+            CornerRadius = new CornerRadius(11),
+            Child = new TextBlock
+            {
+                Text = title,
+                FontSize = 12,
+                FontWeight = FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = Theme.SecondaryText(),
+            },
+        };
         var button = new Button
         {
-            Content = title,
-            Height = 22,
+            Content = pill,
+            Padding = new Thickness(0),
             MinHeight = 0,
             MinWidth = 0,
-            Padding = new Thickness(10, 0, 10, 0),
-            FontSize = 12,
-            FontWeight = FontWeights.Medium,
-            CornerRadius = new CornerRadius(11),
+            Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             IsTabStop = false,
         };
+        var clear = new SolidColorBrush(Colors.Transparent);
+        foreach (var key in new[] { "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed" })
+        {
+            button.Resources[key] = clear;
+        }
+
         button.Click += (_, _) => select();
+        Motion.PressScale(button);
         AutomationProperties.SetName(button, T("范围：{0}", title));
         return button;
     }
 
     private static void StyleCapsule(Button button, bool on)
     {
+        if (button.Content is not Border { Child: TextBlock text } pill)
+        {
+            return;
+        }
+
         var accent = Theme.AccentColor;
-        button.Background = on
-            ? new SolidColorBrush(Theme.Argb(41, accent.R, accent.G, accent.B))
-            : new SolidColorBrush(Colors.Transparent);
-        button.Foreground = on ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText();
+        var fill = on ? Theme.Argb(41, accent.R, accent.G, accent.B) : Theme.Argb(0, accent.R, accent.G, accent.B);
+        var ink = on ? Theme.AccentTextColor : (Theme.SecondaryText() as SolidColorBrush)?.Color ?? Colors.Gray;
+        var animate = button.IsLoaded && !Motion.Reduced;
+        var snap = TimeSpan.FromSeconds(MotionCurves.Of(MotionCurve.Snap)?.Duration ?? 0.16);
+        pill.BackgroundTransition = animate ? new BrushTransition { Duration = snap } : null;
+        pill.Background = new SolidColorBrush(fill);
+        if (!animate)
+        {
+            text.Foreground = on ? new SolidColorBrush(ink) : Theme.SecondaryText();
+            return;
+        }
+
+        // 字色同一条 snap 走过去：动的是这枚自己的一份画刷（主题画刷是全 App 共用的，不能动它）；走完换回主题画刷（跟着深浅色变）
+        var brush = new SolidColorBrush((text.Foreground as SolidColorBrush)?.Color ?? ink);
+        text.Foreground = brush;
+        var change = new ColorAnimation { To = ink, Duration = new Duration(snap), EnableDependentAnimation = true };
+        Storyboard.SetTarget(change, brush);
+        Storyboard.SetTargetProperty(change, "Color");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(change);
+        storyboard.Completed += (_, _) =>
+        {
+            storyboard.Stop();
+            text.Foreground = on ? new SolidColorBrush(ink) : Theme.SecondaryText();
+        };
+        storyboard.Begin();
     }
 
     /// <summary>分组标题：24 高、11 semibold tertiary，缩进 10（行内边距）、贴底留 2。</summary>
     private static FrameworkElement Header(string title)
     {
-        var host = new Grid { Height = HistoryListLayout.HeaderHeight, IsHitTestVisible = false };
+        var host = new Grid { Height = HistoryListLayout.HeaderHeight, IsHitTestVisible = false, Tag = title };
         host.Children.Add(new TextBlock
         {
             Text = title,

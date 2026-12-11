@@ -29,6 +29,10 @@ internal static class ClipIcons
             return Task.FromResult(png);
         });
 
+    /// <summary>别的尺寸的程序 / 文件图标（卡片样式色带右上 40、文件卡 40，PLAN-v39），按尺寸各记一份。</summary>
+    public static ImageSource? AppIcon(string exePath, double scale, double dip, Action<ImageSource> ready)
+        => Get($"app{dip}:" + exePath, ready, () => Task.FromResult(ShellIcons.LoadPng(exePath, scale, dip)));
+
     /// <summary>图片条目的缩略图（图标块里铺满裁切；解码宽 72 px，同 mac iconPixel，高缩放屏按比例放大）。</summary>
     public static ImageSource? Thumbnail(long id, string path, double scale, Action<ImageSource> ready)
         => Get("img:" + id, ready, async () =>

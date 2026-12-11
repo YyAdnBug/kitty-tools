@@ -1,4 +1,5 @@
-// 底栏左边的就地提示（PLAN-v7 §2.2）：成功是绿色圆底白勾 + secondary 字；「撤销」用 AccentText。
+// 底栏左边的就地提示（PLAN-v7 §2.2，mac BarNoticeView）：成功是绿色圆底白勾 + secondary 字；警告（没记下来的复制、只复制了第 1 条）
+// 是橙色三角 + secondary 字（PLAN-v39 / PLAN-v40 C4，mac .warning / .notice，三角是 systemOrange、字不上色）；能撤销的不带符号；「撤销」用 AccentText。
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -10,7 +11,7 @@ namespace KittyTools.Ui;
 
 internal static class BarNotice
 {
-    public static StackPanel Create(string text, string? actionText = null, Action? action = null, bool success = true)
+    public static StackPanel Create(string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false)
     {
         var row = new StackPanel
         {
@@ -18,7 +19,18 @@ internal static class BarNotice
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (success)
+        if (warning)
+        {
+            row.Children.Add(new FontIcon
+            {
+                Glyph = Glyphs.Warning,
+                FontSize = 12,
+                // mac systemOrange（PLAN-v39；不用 Windows 的 Caution 暗黄）
+                Foreground = new SolidColorBrush(Theme.Value(0xFF9500, 0xFF9F0A)),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        else if (success)
         {
             var badge = new Border
             {

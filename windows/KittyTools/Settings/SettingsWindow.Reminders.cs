@@ -5,6 +5,9 @@
 // 还没存的一条（mac ReminderDetail 的 fresh：「+」›「新提醒」、空列表的「新建提醒」、启动器「提醒 每天9点 吃药」认出的重复提醒）：
 // 照它推进详情页，页头行尾一颗「添加」；第一次改动、或点「添加」才进列表（mac Reminder.saving），没改就离开的不留（PLAN-v44 复查提醒 1、2）。
 // 状态屏插件没添加时「进入状态屏」那一档灰着、旁边品牌粉「添加状态屏」（PLAN-v29 E4，mac P6）。
+// 「开会、通话时」一节（PLAN-v45 块 7 复查，mac RemindersTab 的 FocusSection，mac 6e454d02 N6）：Windows 认不出专注模式，mac 的
+// 「专注模式开着时，到点的提醒」+「开会、通话时也算专注模式」合成一个选单「开会、通话时，到点的提醒」（只挂在顶部胶囊上 / 先不提醒、开完再响 /
+// 照常提醒），下面一句「现在：…」；详情页「提醒方式」最后一行「开会、通话时也照常提醒」（mac「专注模式时也照常提醒」，同一个字段）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -134,6 +137,36 @@ internal sealed partial class SettingsWindow
                 settings.RemindersSnoozeMinutes = Reminders.SnoozeChoices[index];
                 SettingsService.Save();
             }));
+
+        // 开会、通话时（mac FocusSection；两个键合成一个选单，Core ReminderCalls.Setting / Choose）
+        _content.Children.Add(SettingsUi.Section(T("开会、通话时"), null,
+            T("别的程序正在用麦克风时算在开会（看的是 设置 › 隐私和安全性 › 麦克风 里记的使用情况，不听声音），挂断后约 25 秒才算开完；Kitty Tools 自己录屏、录音不算。挂在顶部胶囊上的提醒，开完后一起弹一次。提示不在屏幕顶部、或者关了顶部胶囊的「一小时内的提醒倒数」时挂不上，照常弹出、不出声。要紧的提醒在它的详情里打开「开会、通话时也照常提醒」。")));
+        var callChoice = ReminderCalls.Setting(settings.RemindersDuringCalls, settings.RemindersDuringFocus);
+        var callCard = AddCombo(T("开会、通话时，到点的提醒"), ReminderCenter.CallStatus(),
+            new[] { T("只挂在顶部胶囊上"), T("先不提醒，开完再响"), T("照常提醒") },
+            Math.Max(0, Array.IndexOf(ReminderCalls.Styles, callChoice)),
+            index =>
+            {
+                var (duringCalls, style) = ReminderCalls.Choose(ReminderCalls.Styles[index], settings.RemindersDuringFocus);
+                settings.RemindersDuringCalls = duringCalls;
+                settings.RemindersDuringFocus = style ?? ReminderCalls.Light;
+                SettingsService.Save();
+            });
+        Anchor("reminders.calls", callCard);
+        // 「现在：…」跟着开会开完变（mac 的设置页是观察着的）：这一页开着时每 5 秒现读一次，换页就停
+        var callTicks = DispatcherQueue.CreateTimer();
+        callTicks.Interval = TimeSpan.FromSeconds(5);
+        callTicks.Tick += (_, _) =>
+        {
+            if (_currentPage != "reminders" || _detail is not null || !callCard.IsLoaded)
+            {
+                callTicks.Stop();
+                return;
+            }
+
+            SettingsUi.SetDescription(callCard, ReminderCenter.CallStatus());
+        };
+        callTicks.Start();
         AddPluginAbout(Feature.Reminders);
     }
 
@@ -406,6 +439,9 @@ internal sealed partial class SettingsWindow
         }
 
         var alertNote = (TextBlock)SettingsUi.Footnote(string.Empty);
+        // 要紧的穿过开会（PLAN-v45，mac「专注模式时也照常提醒」，同一个字段 DuringFocus）：「提醒方式」一节最后一行，名字 + 副标题 + 开关
+        var duringCalls = new ToggleSwitch { IsOn = draft.DuringFocus };
+        var duringCallsRow = DetailRow(T("开会、通话时也照常提醒"), duringCalls, T("别的程序正在用麦克风时，这一条照样按上面的方式提醒"));
         var fullSeconds = new ComboBox
         {
             ItemsSource = Reminders.FullChoices.Select(seconds => seconds == 0 ? T("点了才收") : Reminders.DurationTitle(seconds)).ToList(),
@@ -559,7 +595,7 @@ internal sealed partial class SettingsWindow
             alertRows.Add(statusOff);
         }
 
-        alertRows.AddRange(new UIElement[] { fullRow, statusRow, alertNote });
+        alertRows.AddRange(new UIElement[] { fullRow, statusRow, duringCallsRow, alertNote });
         AddDetailSection(L10n.Id("reminders.alertSection", "提醒方式"), alertRows.ToArray());
         AddDetailSection(T("声音和催促"), sound.View, chimeRow, nagRow, nagCustomRow);
         // 还没存的没有可删的（返回就不留，mac 同）
@@ -695,6 +731,7 @@ internal sealed partial class SettingsWindow
             draft.FullSeconds = Reminders.FullChoices[Math.Max(0, fullSeconds.SelectedIndex)];
             draft.StatusID = presets.Count > 0 ? presets[Math.Max(0, status.SelectedIndex)].Id : string.Empty;
             draft.Sound = Reminders.Sounds[Math.Max(0, sound.SelectedIndex)];
+            draft.DuringFocus = duringCalls.IsOn;
             if (chime.SelectedIndex >= 0 && chime.SelectedIndex < chimeIds.Count)
             {
                 draft.Chime = chimeIds[chime.SelectedIndex];
@@ -802,6 +839,7 @@ internal sealed partial class SettingsWindow
 
         alert.SelectionChanged += (_, _) => Refresh();
         sound.SelectionChanged += (_, _) => Refresh();
+        duringCalls.Toggled += (_, _) => Refresh();
 
         date.DateChanged += (_, _) =>
         {

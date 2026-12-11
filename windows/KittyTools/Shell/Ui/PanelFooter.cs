@@ -23,6 +23,9 @@ public sealed partial class PanelFooter : Grid
 
     private readonly Border _hairline;
     private readonly Border _leading;
+
+    /// <summary>状态字后面的一样东西（启动器有新版本时的「更新到 x」，mac 放在种类名后面）；就地提示出来时让开。</summary>
+    private readonly Border _extra = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _status;
     private readonly DispatcherQueueTimer _noticeTimer;
     private FrameworkElement? _notice;
@@ -35,6 +38,8 @@ public sealed partial class PanelFooter : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+        // 左边几样的间距：默认 6（便签快速记一条那一排按键提示、剪贴板的状态字）；启动器把它改成 10、色块自己包一个 24 宽的格子
+        // （PLAN-v41 复查 B1：mac 只在启动器底栏 `.frame(width: 24)`、种类名间距 10）
         Left = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -50,6 +55,7 @@ public sealed partial class PanelFooter : Grid
         };
         Left.Children.Add(_leading);
         Left.Children.Add(_status);
+        Left.Children.Add(_extra);
         SetColumn(Left, 0);
         Children.Add(Left);
 
@@ -84,6 +90,15 @@ public sealed partial class PanelFooter : Grid
 
     public StackPanel Left { get; }
 
+    /// <summary>剪贴板卡片样式（PLAN-v39）：底栏当顶栏用，高 52、左右 20、不要顶上那条发丝线；false 换回 36 / 16 / 有线。</summary>
+    public void SetTopBar(bool top)
+    {
+        Height = top ? 52 : 36;
+        Padding = top ? new Thickness(20, 0, 20, 0) : new Thickness(16, 0, 16, 0);
+        _hairline.Margin = top ? new Thickness(-20, 0, -20, 0) : new Thickness(-16, 0, -16, 0);
+        _hairline.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     public StackPanel Right { get; }
 
     /// <summary>有没有就地提示挂着（挂着时状态字先不显示）。</summary>
@@ -103,20 +118,30 @@ public sealed partial class PanelFooter : Grid
         _leading.Visibility = element is null || HasNotice ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>状态字后面那一样（PLAN-v41，mac 启动器底栏的「更新到 x」）；null 就不占位置。</summary>
+    public void SetExtra(UIElement? element)
+    {
+        _extra.Child = element;
+        _extra.Visibility = element is null || HasNotice ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>
     /// 底栏左边的就地提示（「✓ 已复制」「已删除 3 条 · 撤销 Ctrl+Z」）：换掉状态字，5 s 后淡出换回。
     /// 新提示直接顶掉旧的；同时发 UIA 通知。
     /// </summary>
-    public void ShowNotice(string text, string? actionText = null, Action? action = null, bool success = true)
+    public void ShowNotice(string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false)
     {
         RemoveNotice();
-        var notice = BarNotice.Create(text, actionText, action, success);
+        var notice = BarNotice.Create(text, actionText, action, success, warning);
         _notice = notice;
         _noticeLeaving = false;
         _status.Visibility = Visibility.Collapsed;
         _leading.Visibility = Visibility.Collapsed;
+        _extra.Visibility = Visibility.Collapsed;
         Left.Children.Add(notice);
         Motion.FadeIn(notice, MotionCurves.FadeInSeconds);
+        // 提示顶掉整个左半（mac ClipBarStatus：有 toast 时只画它），左边那一组先藏着
+        _leftGroup.Visibility = Visibility.Collapsed;
 
         _noticeTimer.Stop();
         _noticeTimer.Interval = NoticeDuration;
@@ -131,13 +156,70 @@ public sealed partial class PanelFooter : Grid
         RemoveNotice();
     }
 
-    public void ClearActions() => Right.Children.Clear();
+    /// <summary>
+    /// 对话框开着时（mac ClipBarControls / ClipBarStatus / UpdateBarHint .disabled(dialog != nil)，PLAN-v39）：右边、左边那一组动词、
+    /// 状态字后面的「更新到 x」点不动、变淡（0.35）；就地提示（「撤销」）照常能点。
+    /// </summary>
+    public void SetActionsEnabled(bool enabled)
+    {
+        foreach (var element in new UIElement[] { Right, _leftGroup, _extra })
+        {
+            element.IsHitTestVisible = enabled;
+            element.Opacity = enabled ? 1 : 0.35;
+        }
+    }
 
     /// <summary>
-    /// 「动词 + 键帽」：primary 的键帽用强调色（粘贴 ↩）；danger 的字用危险色（多选的「删除」），
-    /// primary 又 danger 时键帽也换成危险色实心（启动器上膛的「确认… ↩」）。
+    /// 左边那一组（剪贴板多选的动词、按住修饰键的替代动作和提示字，PLAN-v39 照 mac ClipBarStatus）：自己一排、间距 4（加按钮两边各 4 = 字和字之间 12，
+    /// 同 mac，不看 Left 的间距）；第一次用时接在状态字后面，有就地提示时整组藏起来（mac 提示顶掉整个左半）。
     /// </summary>
-    public Button AddVerb(string verb, string? key, bool primary, Action action, bool danger = false)
+    private readonly StackPanel _leftGroup = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>往左边那一组放一样只提示、不能点的东西（「·」「Ctrl+1–9」键帽「直接粘贴」）；ClearActions 一起清。</summary>
+    public void AddLeft(UIElement element)
+    {
+        AttachLeftGroup();
+        _leftGroup.Children.Add(element);
+    }
+
+    private void AttachLeftGroup()
+    {
+        if (!Left.Children.Contains(_leftGroup))
+        {
+            Left.Children.Add(_leftGroup);
+            _leftGroup.Visibility = HasNotice ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    public void ClearActions()
+    {
+        Right.Children.Clear();
+        _leftGroup.Children.Clear();
+    }
+
+    /// <summary>
+    /// 「动词 + 键帽」（mac ClipBar.hint）：动词是普通的主文字色（mac .primary，不加粗、不上色），primary 的键帽是强调色实心（粘贴 ↩）；
+    /// danger 的字用危险色（多选的「删除」），primary 又 danger 时键帽也换成危险色实心（启动器上膛的「确认… ↩」）。
+    /// left：放在左边状态字后面（mac 多选动词在左半）；leadingKey：键帽在前（按住修饰键时的替代动作「Shift+Enter 粘贴为纯文本」）。
+    /// </summary>
+    public Button AddVerb(string verb, string? key, bool primary, Action action, bool danger = false, bool left = false, bool leadingKey = false)
+    {
+        var button = Verb(verb, key, primary, action, danger, leadingKey);
+        if (left)
+        {
+            AttachLeftGroup();
+            _leftGroup.Children.Add(button);
+        }
+        else
+        {
+            Right.Children.Add(button);
+        }
+
+        return button;
+    }
+
+    /// <summary>同 AddVerb，但不放进右边（启动器多选时左边「已选 N 个」后面的「取消 Esc」，mac resultBar）。</summary>
+    public static Button Verb(string verb, string? key, bool primary, Action action, bool danger = false, bool leadingKey = false)
     {
         var content = new StackPanel
         {
@@ -145,21 +227,25 @@ public sealed partial class PanelFooter : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // 动词 12 regular、主色字（主动作只靠强调色键帽认），危险的用危险色（PLAN-v41 样式对齐，mac PanelFooter 的动词按钮）
         content.Children.Add(new TextBlock
         {
             Text = verb,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            FontWeight = FontWeights.SemiBold,
-            Foreground = danger
-                ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28))
-                : primary
-                    ? new SolidColorBrush(Theme.AccentTextColor)
-                    : Theme.PrimaryText(),
+            Foreground = danger ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)) : Theme.PrimaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
         if (!string.IsNullOrEmpty(key))
         {
             content.Children.Add(KeyCap.Create(key, primary && !danger, primary && danger));
+        }
+
+        // 键帽在前（按住修饰键的替代动作「[Shift+Enter] 粘贴为纯文本」，mac ClipBar.hint leadingKey；调用方不会同时给 primary）
+        if (leadingKey && content.Children.Count == 2)
+        {
+            var cap = content.Children[1];
+            content.Children.RemoveAt(1);
+            content.Children.Insert(0, cap);
         }
 
         var button = new Button
@@ -174,7 +260,6 @@ public sealed partial class PanelFooter : Grid
         var spoken = key == "↩" ? "Enter" : key;
         AutomationProperties.SetName(button, string.IsNullOrEmpty(spoken) ? verb : $"{verb} {spoken}");
         button.Click += (_, _) => action();
-        Right.Children.Add(button);
         return button;
     }
 
@@ -244,9 +329,11 @@ public sealed partial class PanelFooter : Grid
             _notice = null;
         }
 
+        _leftGroup.Visibility = Visibility.Visible;
         _noticeLeaving = false;
         _status.Visibility = Visibility.Visible;
         _leading.Visibility = _leading.Child is null ? Visibility.Collapsed : Visibility.Visible;
+        _extra.Visibility = _extra.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Announce(string text)

@@ -1,7 +1,7 @@
 // 全部便签窗口的「便签墙」（PLAN-v13，照 mac Notes/NoteWall.swift 的纯函数部分；卡片的高照 NoteWallCard 的算法）：
 // - 卡片一样宽、高随内容（有上下限），按窗口宽度排几列（列宽固定、整块居中）；瀑布流：每张放进当时最矮的那一列；
 //   分段（固定的 / 其他，各有一行小标题；最近删除里不分）。
-// - 每张微微斜一点：大小按便签编号定（1–2°，每次一样），方向按位置交错。
+// - 每张微微斜一点：大小按便签编号定（1–2°，每次一样），方向按位置交错；拖着的那张按横向手速绕按下的点歪（Lever / Swing，mac 手感 F4）。
 // - 方向键在卡片之间怎么走、指针下面是哪张、拖动排序落到哪（只看拖动开始时那份排法）、落成仓库的哪个下标；
 //   编辑卡多大、它那块纸从哪长出来 / 缩回哪。
 // - 卡片上那段字（Excerpt：标题之后的开头几行 + 这一段里的代码块）和卡片多高（Card：字的高由窗口代码量好传进来——
@@ -61,6 +61,9 @@ public static class NoteWall
     /// <summary>悬停 / 拖着的卡片往上抬多少、阴影多深（ThemeShadow 跟着 z 走：平时 RestDepth，抬起来 RaisedDepth；
     /// mac 的阴影是 0.18 / r5 / y1 → 0.30 / r10 / y4）。R108。</summary>
     public const double Lift = 2;
+
+    /// <summary>悬停 / 拖着的卡片放大多少（mac WallCard scaleEffect 1.02；PLAN-v45 复查用户定：Windows 照做）。</summary>
+    public const double LiftScale = 1.02;
     public const double RestDepth = 8;
     public const double RaisedDepth = 24;
 
@@ -206,6 +209,23 @@ public static class NoteWall
         var size = MinTilt + (MaxTilt - MinTilt) * (hash % 1001) / 1000;
         return (column + row) % 2 == 0 ? -size : size;
     }
+
+    // ---- 拖着摆（mac 0.11.0 手感 F4：拖着的那张像捏着一张纸，MotionCurve.Swing 追这个角度）----
+
+    /// <summary>横向手速每 1000 DIP/秒歪这么多度，最多歪这么多。</summary>
+    public const double SwingPerSpeed = 6;
+    public const double MaxSwing = 8;
+
+    /// <summary>按下的那一点在卡片的哪一半：上半截正、下半截负（−1…1）；正中附近也至少 ±0.35，按哪都看得出在手里。</summary>
+    public static double Lever(double grabY, double height)
+    {
+        var reach = Math.Clamp((height / 2 - grabY) / Math.Max(height / 2, 1), -1, 1);
+        return reach >= 0 ? Math.Max(0.35, reach) : Math.Min(-0.35, reach);
+    }
+
+    /// <summary>拖着的那张该歪多少度（顺时针为正）：往右拖，按在上半截的下半截往左甩（顺时针），按在下半截的反过来。</summary>
+    public static double Swing(double velocity, double lever)
+        => Math.Clamp(velocity / 1000 * SwingPerSpeed * lever, -MaxSwing, MaxSwing);
 
     // ---- 只建可见区附近的（R108）----
 
@@ -588,7 +608,7 @@ public static class NoteWall
     }
 
     /// <summary>一张卡片的姿势（mac WallCard）：悬停 / 拖着的立正、抬起来、阴影加深；方向键挑中的（selected）只立正；别的时候斜着。
-    /// 转多少度、往上抬多少、阴影多深。mac 抬起来时还放大到 1.02：Windows 全 App 不做放大。</summary>
+    /// 转多少度、往上抬多少、阴影多深。抬起来时还放大到 LiftScale（mac 1.02），窗口代码按 raised 设。</summary>
     public static (double Angle, double Rise, double Depth) Pose(double tilt, bool raised, bool selected = false)
         => raised ? (0, Lift, RaisedDepth) : selected ? (0, 0, RestDepth) : (tilt, 0, RestDepth);
 

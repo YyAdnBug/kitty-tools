@@ -19,8 +19,8 @@ namespace KittyTools;
 
 internal sealed partial class ClipDialogHost : Grid
 {
-    /// <summary>新建片段的占位符说明（同 mac Snippet.placeholderHelp）；跟着界面语言（PLAN-v37 C）。</summary>
-    public static string PlaceholderHelp => T("{date} 日期、{time} 时间、{datetime} 日期和时间、{weekday} 星期几、{uuid} 随机编号、{clipboard} 当前剪贴板、{clipboard:1}–{clipboard:9} 历史第 N 条文字（不算片段）、{input:称呼} 粘贴前填空、{cursor} 粘贴后光标停在这里；日期时间能加偏移和格式：{date+1d}、{date-1w:yyyy/MM/dd}（单位 m 分钟、h 小时、d 天、w 周、M 月、y 年）");
+    /// <summary>新建 / 编辑片段的占位符说明（PLAN-v40 R205 起和 mac Snippet.placeholderHelp 一字不差，连「占位符：」）；跟着界面语言（PLAN-v37 C）。</summary>
+    public static string PlaceholderHelp => T("占位符：{date} 日期、{time} 时间、{datetime} 日期和时间、{weekday} 星期几（能加偏移和格式：{date+1d}、{date-1w:yyyy/MM/dd}；单位 m 分钟、h 小时、d 天、w 周、M 月、y 年）、{uuid} 随机编号、{clipboard} 当前剪贴板、{clipboard:1}–{clipboard:9} 历史第 N 条文字（不算片段）、{input:称呼} 粘贴前填空、{cursor} 粘贴后光标停在这里");
 
     private readonly Grid _card;
     /// <summary>保存：返回 false = 留着对话框（比如名字不能用，原因已经显示出来）。</summary>
@@ -45,6 +45,14 @@ internal sealed partial class ClipDialogHost : Grid
             BorderThickness = new Thickness(1),
         };
         Children.Add(_card);
+        // 卡的内容变高变矮（名字报错那一行出来、多一行关键词）：告诉面板重量一次（卡片样式的面板照它往上长，mac onCardHeight 一直量）
+        _card.SizeChanged += (_, _) =>
+        {
+            if (IsOpen)
+            {
+                CardResized?.Invoke();
+            }
+        };
         // 点压暗的地方 = 取消（同点菜单外面）。
         Tapped += (_, args) =>
         {
@@ -57,6 +65,39 @@ internal sealed partial class ClipDialogHost : Grid
     }
 
     public bool IsOpen => Visibility == Visibility.Visible;
+
+    /// <summary>开着的卡自己的高变了（PLAN-v39）。</summary>
+    public event Action? CardResized;
+
+    /// <summary>
+    /// 卡片样式（PLAN-v39，mac DialogOverlay cardWidth / above）：卡同列表面板里的宽（708）、居中，贴着顶栏上沿（面板往上长出来的那块）；
+    /// 这一层不压暗（压暗的是下面那排卡，面板另画一层），顶栏照常能点。false 换回列表样式（铺满、压暗整个列表区）。
+    /// </summary>
+    private bool _cards;
+
+    public void SetCards(bool cards)
+    {
+        _cards = cards;
+        // 卡宽同列表面板里的卡（720 − 左右各 6 = 708，mac-whisker clipboard.md「对话框宽同列表面板（708）」）
+        _card.Width = cards ? PanelMetrics.DefaultPanelWidth - 12 : double.NaN;
+        _card.HorizontalAlignment = cards ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        Background = cards ? null : new SolidColorBrush(Color.FromArgb(46, 0, 0, 0));
+    }
+
+    /// <summary>开着的卡自然多高（连上面的外边距、下面留 6）：卡片样式的面板往上长这么多。</summary>
+    public double CardHeight
+    {
+        get
+        {
+            if (!IsOpen)
+            {
+                return 0;
+            }
+
+            _card.Measure(new Windows.Foundation.Size(PanelMetrics.DefaultPanelWidth, double.PositiveInfinity));
+            return _card.DesiredSize.Height + 6;
+        }
+    }
 
     public event Action? Closed;
 
@@ -140,31 +181,97 @@ internal sealed partial class ClipDialogHost : Grid
     }
 
     /// <summary>
-    /// 片段的填空（PLAN-v26 C1，mac 0.10.0 X20 的 {input:称呼}）：粘贴 / 复制前一个空一个输入框（同名只问一次，没写名字的叫「填空」），
-    /// Enter 跳到下一个、最后一个的 Enter 粘贴；Esc 不粘。
+    /// 片段的填空（PLAN-v26 C1，mac 0.10.0 X20 的 {input:称呼}；PLAN-v40 R205 照 mac FillDialog 重做）：{input:名字} 一个一个问（同名只问一次）——
+    /// 标题「填写「名字」」（没写名字的「填写片段里的空」），两个以上时右上角「2/3」；Enter / Tab 下一个、最后一个 Enter 就粘贴（复制），
+    /// Shift+Tab 回上一个，第一个空上什么都不做（焦点不跑出对话框）；Esc 不粘。一直是同一个输入框（换掉它焦点会回到搜索框），换一个空只换字和标题；
+    /// 主按钮和键位提示的动词：不是最后一个空是「下一个」，最后一个是 verb。
     /// </summary>
     public void ShowInputs(IReadOnlyList<string> names, string verb, Action<IReadOnlyDictionary<string, string>> done)
     {
-        var boxes = names.Select(name => Input(name.Length == 0 ? T("填空") : name, string.Empty)).ToList();
-        for (var index = 0; index < boxes.Count - 1; index++)
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        var step = 0;
+        var box = Input(string.Empty, string.Empty);
+        var title = new TextBlock { FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var counter = new TextBlock
         {
-            var next = boxes[index + 1];
-            boxes[index].KeyDown += (_, args) =>
+            FontSize = 11,
+            Foreground = Theme.SecondaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = names.Count > 1 ? Visibility.Visible : Visibility.Collapsed,
+        };
+        var header = new Grid { ColumnSpacing = 8 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(title);
+        SetColumn(counter, 1);
+        header.Children.Add(counter);
+        var hints = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        bool IsLast() => step + 1 >= names.Count;
+        string Verb() => IsLast() ? verb : T("下一个");
+        void Show()
+        {
+            var label = names[step];
+            title.Text = label.Length == 0 ? T("填写片段里的空") : T("填写「{0}」", label);
+            counter.Text = $"{step + 1}/{names.Count}";
+            box.PlaceholderText = label.Length == 0 ? T("要填进去的字") : label;
+            AutomationProperties.SetName(box, title.Text);
+            box.Text = values.GetValueOrDefault(label, string.Empty);
+            box.SelectionStart = box.Text.Length;
+            hints.Children.Clear();
+            hints.Children.Add(KeyHints((Verb(), "Enter")));
+            if (step > 0)
             {
-                if (args.Key == VirtualKey.Enter)
-                {
-                    args.Handled = true;
-                    Focus(next);
-                }
-            };
+                hints.Children.Add(Dot());
+                hints.Children.Add(KeyHints((T("上一个"), "Shift+Tab")));
+            }
+
+            if (_saveButton is not null)
+            {
+                _saveButton.Content = Verb();
+            }
         }
 
-        Open(T("填一下再{0}", verb), boxes, () =>
+        // Enter、主按钮：记下这一格，最后一格就交出去（返回 true 收起对话框），不是就换下一格
+        bool Advance()
         {
-            done(names.Select((name, index) => (name, boxes[index].Text)).ToDictionary(pair => pair.name, pair => pair.Text, StringComparer.Ordinal));
-            return true;
-        }, () => true, hint: null, singleLine: boxes[^1], saveText: verb);
-        Focus(boxes[0]);
+            values[names[step]] = box.Text;
+            if (IsLast())
+            {
+                done(values);
+                return true;
+            }
+
+            step++;
+            Show();
+            return false;
+        }
+
+        box.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key != VirtualKey.Tab)
+            {
+                return;
+            }
+
+            // Tab 只往下一个空走（最后一个空上不粘贴：粘贴只认 Enter）；Shift+Tab 回上一个
+            args.Handled = true;
+            if (IsDown(VirtualKey.Shift))
+            {
+                if (step > 0)
+                {
+                    values[names[step]] = box.Text;
+                    step--;
+                    Show();
+                }
+            }
+            else if (!IsLast())
+            {
+                Advance();
+            }
+        };
+        Open(string.Empty, new FrameworkElement[] { box, hints }, Advance, () => true, hint: null, singleLine: box, saveText: Verb(), header: header);
+        Show();
+        Focus(box);
     }
 
     /// <summary>
@@ -173,9 +280,13 @@ internal sealed partial class ClipDialogHost : Grid
     /// </summary>
     public void ShowKeyword(string? current, IReadOnlyList<SnippetKeyword.Other> others, Action<string?> save)
     {
-        var (box, message, check) = KeywordField(current, others);
+        var (box, lines, check) = KeywordField(current, others, T("如 ;mail：在任何程序里打出它就换成这段"));
         box.TextChanged += (_, _) => RefreshSave();
-        Open(T("关键词"), new FrameworkElement[] { box, message }, () =>
+        // 输入框下面一行（mac KeywordDialog）：「保存 Enter · 打完最后一个字就展开；空着保存就是不要关键词」
+        var hints = KeyHints((T("保存"), "Enter"));
+        hints.Children.Add(Dot());
+        hints.Children.Add(HintText(T("打完最后一个字就展开；空着保存就是不要关键词")));
+        Open(T("关键词"), new FrameworkElement[] { box, lines, hints }, () =>
         {
             save(SnippetKeyword.Normalized(box.Text));
             return true;
@@ -183,11 +294,14 @@ internal sealed partial class ClipDialogHost : Grid
         Focus(box);
     }
 
-    /// <summary>新建片段（PLAN-v26 C4 多一行关键词）：名称（可选）+ 关键词（可选）+ 正文；名称、关键词框里 Enter 跳到下一格。</summary>
-    public void ShowNewSnippet(IReadOnlyList<SnippetKeyword.Other> others, string hint, Action<string?, string?, string> save)
+    /// <summary>
+    /// 新建片段（PLAN-v26 C4 多一行关键词）：名称（可选）+ 关键词（可选）+ 正文；名称、关键词框里 Enter 跳到下一格。
+    /// asksKeyword：打关键词展开片段开着才问关键词（PLAN-v40 R205，同 mac keywordsOn：关键词只在它那里有用）。
+    /// </summary>
+    public void ShowNewSnippet(IReadOnlyList<SnippetKeyword.Other> others, string hint, bool asksKeyword, Action<string?, string?, string> save)
     {
         var name = Input(T("名称（可选，用于搜索）"), string.Empty);
-        var (keyword, message, check) = KeywordField(null, others);
+        var (keyword, lines, check) = KeywordField(null, others, T("关键词（可选，如 ;mail：在任何程序里打出它就换成这段）"));
         var body = new TextBox
         {
             AcceptsReturn = true,
@@ -198,7 +312,7 @@ internal sealed partial class ClipDialogHost : Grid
         };
         ScrollViewer.SetVerticalScrollBarVisibility(body, ScrollBarVisibility.Auto);
         StyleInput(body);
-        foreach (var (from, to) in new (TextBox, Control)[] { (name, keyword), (keyword, body) })
+        foreach (var (from, to) in asksKeyword ? new (TextBox, Control)[] { (name, keyword), (keyword, body) } : new (TextBox, Control)[] { (name, body) })
         {
             from.KeyDown += (_, args) =>
             {
@@ -212,39 +326,45 @@ internal sealed partial class ClipDialogHost : Grid
 
         keyword.TextChanged += (_, _) => RefreshSave();
         body.TextChanged += (_, _) => RefreshSave();
-        Open(T("新建片段"), new FrameworkElement[] { name, keyword, message, body }, () =>
+        Open(T("新建片段"), asksKeyword ? new FrameworkElement[] { name, keyword, lines, body } : new FrameworkElement[] { name, body }, () =>
         {
-            save(name.Text, SnippetKeyword.Normalized(keyword.Text), body.Text);
+            save(name.Text, asksKeyword ? SnippetKeyword.Normalized(keyword.Text) : null, body.Text);
             return true;
-        }, () => body.Text.Trim().Length > 0 && check().Problem is null, hint, singleLine: null);
+        }, () => body.Text.Trim().Length > 0 && (!asksKeyword || check().Problem is null), hint, singleLine: null);
         Focus(name);
     }
 
-    /// <summary>关键词输入框 + 下面那一行说明（红字 = 存不了、橙字 = 提醒）+ 现在的检查结果。</summary>
-    private static (TextBox Box, TextBlock Message, Func<SnippetKeyword.Check> Check) KeywordField(
-        string? current, IReadOnlyList<SnippetKeyword.Other> others)
+    /// <summary>
+    /// 关键词输入框 + 下面一两行（mac KeywordCheckLines：存不了的一行红字，要提醒的每条一行橙字，没有就不占地方）+ 现在的检查结果。
+    /// </summary>
+    private static (TextBox Box, FrameworkElement Lines, Func<SnippetKeyword.Check> Check) KeywordField(
+        string? current, IReadOnlyList<SnippetKeyword.Other> others, string placeholder)
     {
-        var box = Input(T("关键词（可选，如 ;addr）：在任何程序里打出来就换成这条片段"), current ?? string.Empty);
-        box.MaxLength = 64;
+        var box = Input(placeholder, current ?? string.Empty);
+        // 打不进超过上限的字（mac maxLength: SnippetKeyword.maxLength，PLAN-v40 R205；原来 64、多出来的报「太长」）
+        box.MaxLength = SnippetKeyword.MaxLength;
+        // 只收英文类输入（mac romanOnly，PLAN-v40 C1）：输入范围设成半角字母数字，输入法在这个框里默认英文（同启动器「呼出时切到英文输入法」）
+        var scope = new InputScope();
+        scope.Names.Add(new InputScopeName(InputScopeNameValue.AlphanumericHalfWidth));
+        box.InputScope = scope;
         AutomationProperties.SetName(box, T("关键词"));
-        var message = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var problem = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A)) };
+        var warnings = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Caution() };
+        var lines = new StackPanel { Spacing = 2, Children = { problem, warnings } };
         SnippetKeyword.Check Check() => SnippetKeyword.Evaluate(box.Text, others);
         void Show()
         {
             var check = Check();
-            var text = check.Problem is { } problem ? SnippetKeyword.Message(problem)
-                : check.Warnings.Count > 0 ? string.Join("；", check.Warnings.Select(SnippetKeyword.Message))
-                : null;
-            message.Text = text ?? string.Empty;
-            message.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-            message.Foreground = check.Problem is not null
-                ? new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A))
-                : Theme.Caution();
+            problem.Text = check.Problem is { } found ? SnippetKeyword.Message(found) : string.Empty;
+            problem.Visibility = check.Problem is null ? Visibility.Collapsed : Visibility.Visible;
+            warnings.Text = string.Join("\n", check.Warnings.Select(SnippetKeyword.Message));
+            warnings.Visibility = check.Warnings.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            lines.Visibility = check.Problem is null && check.Warnings.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
         box.TextChanged += (_, _) => Show();
         Show();
-        return (box, message, Check);
+        return (box, lines, Check);
     }
 
     /// <summary>清空普通历史的确认卡开着（PLAN-v29 C2）：卡里没有输入框、焦点留在面板的搜索框，Enter / Esc 由面板接。</summary>
@@ -305,7 +425,8 @@ internal sealed partial class ClipDialogHost : Grid
         }
 
         Visibility = Visibility.Visible;
-        Motion.Entrance(_card, MotionCurve.Settle, rise: -8);
+        // 列表从搜索栏下沿往下落 8；卡片样式贴着顶栏往上长，从下面升 8（mac DialogOverlay offset(y: above == nil ? -8 : 8)）
+        Motion.Entrance(_card, MotionCurve.Settle, rise: _cards ? 8 : -8);
     }
 
     /// <summary>新建收藏夹：名字去空白、不重名、最多 24 字（满了右边显示「24/24」，不悄悄截断）。</summary>
@@ -613,9 +734,10 @@ internal sealed partial class ClipDialogHost : Grid
         };
     }
 
+    /// <param name="header">标题那一行要另画的（填空的「填写「称呼」 2/3」）；null = 只是 title 那一行字。</param>
     private void Open(
         string title, IReadOnlyList<FrameworkElement> fields, Func<bool> save, Func<bool> canSave, string? hint, TextBox? singleLine,
-        string? saveText = null, bool cancel = true)
+        string? saveText = null, bool cancel = true, FrameworkElement? header = null)
     {
         _card.Children.Clear();
         _card.RowDefinitions.Clear();
@@ -624,7 +746,7 @@ internal sealed partial class ClipDialogHost : Grid
         _canSave = canSave;
         var rows = new List<FrameworkElement>
         {
-            new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold },
+            header ?? new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold },
         };
         rows.AddRange(fields);
         if (singleLine is null && cancel)
@@ -684,7 +806,8 @@ internal sealed partial class ClipDialogHost : Grid
 
         RefreshSave();
         Visibility = Visibility.Visible;
-        Motion.Entrance(_card, MotionCurve.Settle, rise: -8);
+        // 列表从搜索栏下沿往下落 8；卡片样式贴着顶栏往上长，从下面升 8（mac DialogOverlay offset(y: above == nil ? -8 : 8)）
+        Motion.Entrance(_card, MotionCurve.Settle, rise: _cards ? 8 : -8);
     }
 
     private void RefreshSave()
@@ -769,6 +892,20 @@ internal sealed partial class ClipDialogHost : Grid
         FontSize = 11,
         Foreground = new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A)),
         Visibility = Visibility.Collapsed,
+    };
+
+    /// <summary>提示那一行里隔开两段的「·」（mac 的 tertiary 色）。</summary>
+    private static TextBlock Dot() => new() { Text = "·", FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>提示那一行里的一段说明（11、secondary）。</summary>
+    private static TextBlock HintText(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        Foreground = Theme.SecondaryText(),
+        TextWrapping = TextWrapping.Wrap,
+        VerticalAlignment = VerticalAlignment.Center,
+        MaxWidth = 560,
     };
 
     private static StackPanel KeyHints(params (string Verb, string Key)[] hints)

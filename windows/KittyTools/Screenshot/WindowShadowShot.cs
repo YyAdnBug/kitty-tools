@@ -21,6 +21,9 @@ internal static partial class WindowShadowShot
 {
     /// <summary>阴影的几何（DIP）：四周留白、往下偏、模糊。</summary>
     private const float Margin = 32;
+
+    /// <summary>出图四周的阴影边多宽（物理像素，和 ComposeAsync 里的取整一样；钉图按它切掉阴影边，块 4 复查 B5）。</summary>
+    internal static int MarginPixels(double scale) => (int)Math.Round(Margin * (float)scale);
     private const float OffsetY = 6;
     private const float Blur = 12;
 
@@ -146,7 +149,7 @@ internal static partial class WindowShadowShot
     }
 
     /// <summary>窗口自己的圆角（DIP）：Windows 11 默认 8、小圆角 4；说了不要圆角的、最大化的、Windows 10 是 0。</summary>
-    private static float CornerRadius(IntPtr hwnd)
+    internal static float CornerRadius(IntPtr hwnd)
     {
         if (Environment.OSVersion.Version.Build < 22000 || IsZoomed(hwnd))
         {

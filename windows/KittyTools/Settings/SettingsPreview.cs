@@ -361,7 +361,16 @@ internal sealed class SettingsPreview
             case Scene.Placement:
                 DrawPlacement(settings.ShotPlacement, animate);
                 break;
+            case Scene.Clipboard when settings.ClipboardStyle == "cards":
+                DrawShelf(animate);
+                break;
             case Scene.Clipboard:
+                if (_drawnKey == ShelfKey)
+                {
+                    // 从卡片换回列表：整块换一份（不把列表的内容塞进那一条里）
+                    _panel = null;
+                }
+
                 DrawPanel(settings.ClipboardPanelPosition, ClipboardPanel(settings.ClipboardShowLens, settings.ClipboardImageRows, settings.LinkPreviews),
                     $"clip|{settings.ClipboardShowLens}|{settings.ClipboardImageRows}|{settings.LinkPreviews}", animate);
                 break;
@@ -598,6 +607,63 @@ internal sealed class SettingsPreview
             + (imageRows ? 3 + 12 : 0);
         // 影子照 mac ClipboardPanelSketch（黑 0.08、模糊 6、往下 2）缩一半
         return Panel(rows, 120, height, radius: 6, shadow: 0.08, blur: 3, drop: 1);
+    }
+
+    private const string ShelfKey = "shelf";
+
+    /// <summary>
+    /// 剪贴板卡片样式（PLAN-v39，mac ClipShelfSketch）：任务栏上面横跨的一条——顶栏（灰的搜索框 + 强调色的「全部」+ 一枚灰标签）+ 一排带色带的小卡，
+    /// 第一张选中。换样式、宽度变了整块换一份（换样式时淡进来）；停在行上演时同面板淡入（Pose 认 _panel）。
+    /// ponytail: mac 还从底边升起 12、选中圈在卡外 1.5，这里只淡、圈画在卡自己的描边上。
+    /// </summary>
+    private void DrawShelf(bool animate)
+    {
+        var fresh = _drawnKey != ShelfKey;
+        _canvas.Children.Clear();
+        DrawTaskbar();
+        var accent = Theme.AccentColor;
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Height = 5, HorizontalAlignment = HorizontalAlignment.Center };
+        bar.Children.Add(Bar(34, 5, 0.12));
+        bar.Children.Add(new Border { Width = 10, Height = 5, CornerRadius = new CornerRadius(2.5), Background = new SolidColorBrush(Theme.Argb(89, accent.R, accent.G, accent.B)) });
+        bar.Children.Add(Bar(10, 5, 0.08));
+        var width = W - 8;
+        var cards = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Height = 18, Margin = new Thickness(0, 3, 0, 0) };
+        // 色带同「面板样式」那张缩略图（Thumbnails.PanelStyle）；纸是窗口底色（深色里是深的，同真的卡）
+        var bands = new[] { Theme.Family.Clipboard, Theme.Family.Translate, Theme.Family.Shortcut, Theme.Family.Launcher };
+        var paper = Theme.EffectiveTheme == ElementTheme.Dark ? Color.FromArgb(255, 30, 30, 30) : Colors.White;
+        var count = Math.Max(1, (int)((width - 12) / 21));
+        for (var index = 0; index < count; index++)
+        {
+            var card = new Grid
+            {
+                Width = 18,
+                CornerRadius = new CornerRadius(2),
+                BorderThickness = new Thickness(1),
+                BorderBrush = index == 0 ? new SolidColorBrush(accent) : Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            };
+            card.RowDefinitions.Add(new RowDefinition { Height = new GridLength(5) });
+            card.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            card.Children.Add(new Border { Background = new SolidColorBrush(bands[index % bands.Length]), Opacity = 0.7 });
+            var sheet = new Border { Background = new SolidColorBrush(paper) };
+            Grid.SetRow(sheet, 1);
+            card.Children.Add(sheet);
+            cards.Children.Add(card);
+        }
+
+        var content = new StackPanel();
+        content.Children.Add(bar);
+        content.Children.Add(cards);
+        // 影子照 mac（黑 0.08、模糊 6、往下 2）缩一半，同剪贴板面板
+        var shelf = Panel(content, width, 40, radius: 6, shadow: 0.08, blur: 3, drop: 1);
+        _canvas.Children.Add(shelf);
+        _panel = shelf;
+        _panelCenter = new Point(W / 2, StageHeight - Taskbar - 4 - 20);
+        Center(shelf, _panelCenter);
+        _drawnKey = ShelfKey;
+        if (animate && fresh)
+        {
+            Motion.Appear(shelf);
+        }
     }
 
     /// <summary>启动器面板（mac MiniPanel launcher）：搜索条 + 三行，行首是色块，第一行选中。</summary>

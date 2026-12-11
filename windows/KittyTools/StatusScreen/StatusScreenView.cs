@@ -5,7 +5,9 @@
 // 永远深色（HUD 家族），只有退出提示的进度环用强调色（截图那一套不随深浅的品牌粉）。
 // 出场（PlayEntrance，状态屏和全屏提醒共用）：表情落下弹一下、标题逐字浮现（StatusEntrance 的时间表，每个字各自从下面浮上来、
 // 从放大一点收到原样、淡入，R107）、说明和小字随后淡入；小字是 TickerText（整行排一次再切开，变了的数字滚过去）。
-// mac 的每个字还从模糊 8 变清楚：WinUI 给一块元素加模糊要离屏表面 + 效果画刷（每个字一份），这里用放大 1.12 收回来逼近那种「散开」的样子。
+// 每个字还从模糊 8 变清楚（mac GlyphEmerge，PLAN-v45 块 7 复查）：每个字那一块上面盖一个背景模糊的合成层精灵（BackdropBrush + 高斯模糊，
+// 模糊量跟着这个字的时间表收到 0），播完拿掉；建不起来时退回放大 1.12 收回来（R107 的做法）。
+// 标题放不下两行时先缩、最多缩到一半再截（mac minimumScaleFactor(0.5)，FitTitle），字号在切片之前定。
 // 不遮屏（PLAN-v29 Z1，mac fe1bfc8f / f48e8317 的 clearCapsule）：顶上一枚胶囊（ClearContent）——表情 22 + 外面一圈 30 的进度环、标题、
 // 「按住 Esc 退出」；收着只剩表情。告示 / 透出那行小字按状态的「显示时间」显示不显示（Z2，mac efca5e46）。
 using KittyTools.Core;
@@ -25,10 +27,10 @@ namespace KittyTools;
 
 internal static class StatusScreenView
 {
-    /// <summary>HUD 的字色：主文字白，说明和小字白 65%（给路过的人看的，不用第三档）。</summary>
-    public static readonly Color HudText = Colors.White;
+    /// <summary>HUD 的字色（mac Style.HUD.text / secondaryText）：主文字白 95%，说明和小字白 60%（给路过的人看的，不用第三档）。</summary>
+    public static readonly Color HudText = ColorHelper.FromArgb(242, 255, 255, 255);
 
-    public static readonly Color HudSecondary = ColorHelper.FromArgb(166, 255, 255, 255);
+    public static readonly Color HudSecondary = ColorHelper.FromArgb(153, 255, 255, 255);
 
     /// <summary>HUD 底板 / 胶囊的底（同长截图面板、录制条的深灰）。</summary>
     public static readonly Color HudFill = ColorHelper.FromArgb(255, 32, 32, 32);
@@ -121,6 +123,9 @@ internal static class StatusScreenView
                 return;
             }
 
+            // 每个字从模糊 8 变清楚；建不起来就退回放大一点再收回来
+            var blur = BlurGlyphs(box, title, slices, entrance);
+            var scale = blur is null ? (float)StatusEntrance.EmergeScale : 1f;
             var copies = new List<TextBlock>(slices.Count);
             for (var index = 0; index < slices.Count; index++)
             {
@@ -148,11 +153,11 @@ internal static class StatusScreenView
                 copies.Add(copy);
                 Motion.Emerge(
                     copy, entrance.GlyphStart(index), StatusEntrance.GlyphSpan, (float)(title.FontSize * StatusEntrance.RiseFactor),
-                    (float)StatusEntrance.EmergeScale,
+                    scale,
                     new System.Numerics.Vector2((float)(slice.X + slice.Width / 2), (float)(slice.Y + slice.Height / 2)));
             }
 
-            _ = HandBackAsync(box, title, copies, entrance.End);
+            _ = HandBackAsync(box, title, copies, entrance.End, blur is not null);
         }
 
         void OnLayout(object? sender, object args) => Start();
@@ -161,8 +166,8 @@ internal static class StatusScreenView
         Start();
     }
 
-    /// <summary>播完（End 之后再等一帧多）拿掉各份、露出原来那个标题。窗口关了也只是从一棵不在屏上的树里拿掉几个元素。</summary>
-    private static async Task HandBackAsync(Grid box, TextBlock title, List<TextBlock> copies, double end)
+    /// <summary>播完（End 之后再等一帧多）拿掉各份和模糊那一层、露出原来那个标题。窗口关了也只是从一棵不在屏上的树里拿掉几个元素。</summary>
+    private static async Task HandBackAsync(Grid box, TextBlock title, List<TextBlock> copies, double end, bool blurred)
     {
         await Task.Delay(TimeSpan.FromSeconds(end + 0.05));
         try
@@ -172,10 +177,68 @@ internal static class StatusScreenView
             {
                 box.Children.Remove(copy);
             }
+
+            if (blurred)
+            {
+                ElementCompositionPreview.SetElementChildVisual(box, null);
+            }
         }
         catch (Exception ex)
         {
             Log.Warn($"status.title-handback-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// 每个字从模糊 8 变清楚（mac GlyphEmerge 的 blur）：每个字那一块（GlyphSlices，标题坐标）上面盖一个合成层精灵，画的是它身后的东西
+    /// （BackdropBrush：那个字浮上来的那一份和身后纯色的底）过一道高斯模糊，模糊量跟这个字的时间表一样从 8 收到 0（三次方缓出）。
+    /// 精灵挂在那一格上（ElementCompositionPreview，压在各份上面），块和块正好接上、不叠（叠的地方会模糊两遍）；边上按「硬边」取
+    /// （BorderMode.Hard），身后是纯色的底，块的边上不露缝。播完 HandBackAsync 拿掉。建不起来（效果、背景画刷不支持）给 null。
+    /// </summary>
+    private static Microsoft.UI.Composition.ContainerVisual? BlurGlyphs(
+        Grid box, TextBlock title, IReadOnlyList<Windows.Foundation.Rect> slices, StatusEntrance entrance)
+    {
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(box).Compositor;
+            var origin = title.TransformToVisual(box).TransformPoint(new Windows.Foundation.Point(0, 0));
+            // 效果描述只在建工厂时读一次（不在显卡上实现，不用放）
+            var effect = new Microsoft.Graphics.Canvas.Effects.GaussianBlurEffect
+            {
+                Name = "Blur",
+                BlurAmount = (float)StatusEntrance.BlurRadius,
+                BorderMode = Microsoft.Graphics.Canvas.Effects.EffectBorderMode.Hard,
+                Source = new Microsoft.UI.Composition.CompositionEffectSourceParameter("backdrop"),
+            };
+            var factory = compositor.CreateEffectFactory(effect, new[] { "Blur.BlurAmount" });
+            var ease = compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.33f, 1f), new System.Numerics.Vector2(0.68f, 1f));
+            var container = compositor.CreateContainerVisual();
+            for (var index = 0; index < slices.Count; index++)
+            {
+                var slice = slices[index];
+                var brush = factory.CreateBrush();
+                brush.SetSourceParameter("backdrop", compositor.CreateBackdropBrush());
+                var sprite = compositor.CreateSpriteVisual();
+                sprite.Brush = brush;
+                sprite.Offset = new System.Numerics.Vector3((float)(origin.X + slice.X), (float)(origin.Y + slice.Y), 0);
+                sprite.Size = new System.Numerics.Vector2((float)slice.Width, (float)slice.Height);
+                var clear = compositor.CreateScalarKeyFrameAnimation();
+                clear.InsertKeyFrame(0f, (float)StatusEntrance.BlurRadius);
+                clear.InsertKeyFrame(1f, 0f, ease);
+                clear.Duration = TimeSpan.FromSeconds(StatusEntrance.GlyphSpan);
+                clear.DelayTime = TimeSpan.FromSeconds(Math.Max(0, entrance.GlyphStart(index)));
+                clear.DelayBehavior = Microsoft.UI.Composition.AnimationDelayBehavior.SetInitialValueBeforeDelay;
+                brush.StartAnimation("Blur.BlurAmount", clear);
+                container.Children.InsertAtTop(sprite);
+            }
+
+            ElementCompositionPreview.SetElementChildVisual(box, container);
+            return container;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"status.title-blur-failed {ex.GetType().Name} 0x{ex.HResult:X8}");
+            return null;
         }
     }
 
@@ -258,8 +321,12 @@ internal static class StatusScreenView
 
     /// <summary>
     /// 告示那一列（标题字号 title、最宽 maxWidth DIP）。animated：表情播帧（进入后的整屏告示）；footer：那行小字（null = 不要，预览里也有）。
+    /// footerScale / footerGap：小字的字号（max(13, 标题 × 它)）和离上面多远（标题 × 它）——状态屏 0.2 / 0.5，全屏提醒 0.22 / 0.4（mac ReminderScreenView）；
+    /// footerMedium：小字用 medium（全屏提醒，mac ReminderScreenView 的 .medium；状态屏是常规）。
     /// </summary>
-    public static Column BuildColumn(StatusPreset preset, double title, double maxWidth, bool animated, string? footer)
+    public static Column BuildColumn(
+        StatusPreset preset, double title, double maxWidth, bool animated, string? footer, double footerScale = 0.2, double footerGap = 0.5,
+        bool footerMedium = false)
     {
         var root = new StackPanel
         {
@@ -317,6 +384,8 @@ internal static class StatusScreenView
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
+        // 放不下两行先缩（最多缩到一半）再截：逐字浮现按排好的字切片，字号要在这里定下来
+        titleText.FontSize = FitTitle(titleText, maxWidth);
         // 标题放在一格里：逐字浮现时每个字的那一份叠在同一格（同样的可用宽，排法一模一样）
         var titleBox = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
         titleBox.Children.Add(titleText);
@@ -329,7 +398,7 @@ internal static class StatusScreenView
             {
                 Text = preset.Detail,
                 FontSize = title * 0.36,
-                Foreground = new SolidColorBrush(HudSecondary),
+                Foreground = new SolidColorBrush(StatusScreenPanel.HighContrast() ? HudText : HudSecondary),
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 3,
@@ -341,16 +410,55 @@ internal static class StatusScreenView
         }
 
         // 小字：做着动画的整屏里变了的数字滚过去（TickerText；已经多久往上滚，倒数往下滚），预览里直接换。
+        // 说明和小字高对比度时提到主文字色（mac：增强对比度时 secondaryText → text）
+        var minor = new SolidColorBrush(StatusScreenPanel.HighContrast() ? HudText : HudSecondary);
         var footerText = new TickerText(
-            Math.Max(13, title * 0.2), new SolidColorBrush(HudSecondary), animated, preset.AutoEndMinutes > 0 ? -1 : 1)
+            Math.Max(13, title * footerScale), minor, animated, preset.AutoEndMinutes > 0 ? -1 : 1,
+            footerMedium ? FontWeights.Medium : (Windows.UI.Text.FontWeight?)null)
         {
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, title * 0.5, 0, 0),
+            Margin = new Thickness(0, title * footerGap, 0, 0),
             Visibility = footer is null ? Visibility.Collapsed : Visibility.Visible,
         };
         footerText.Text = footer ?? string.Empty;
         root.Children.Add(footerText);
         return new Column { Root = root, Title = titleText, TitleBox = titleBox, Emoji = emoji, Detail = detail, Footer = footerText };
+    }
+
+    /// <summary>
+    /// 标题的字号（mac lineLimit(2) + minimumScaleFactor(0.5)）：照原样两行放得下就不动；放不下往小里缩，最多到一半（Core FitFontSize），
+    /// 还放不下照旧截成「…」。量法：同样的字、同样的字重，一行不折时多高、在 width 里折行时多高，折出来不超过两行就算放得下。
+    /// 还没挂上窗口也量得出（TextBlock 自己排版）；量不出来（宽是 0、出错）不缩。
+    /// </summary>
+    private static double FitTitle(TextBlock title, double width)
+    {
+        var size = title.FontSize;
+        if (width <= 0 || !double.IsFinite(width) || string.IsNullOrEmpty(title.Text))
+        {
+            return size;
+        }
+
+        try
+        {
+            var probe = new TextBlock { Text = title.Text, FontWeight = title.FontWeight, TextAlignment = title.TextAlignment };
+            bool Fits(double candidate)
+            {
+                probe.FontSize = candidate;
+                probe.TextWrapping = TextWrapping.NoWrap;
+                probe.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                var line = probe.DesiredSize.Height;
+                probe.TextWrapping = TextWrapping.Wrap;
+                probe.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+                return line <= 0 || probe.DesiredSize.Height <= line * 2 + 1;
+            }
+
+            return StatusScreenRules.FitFontSize(size, StatusScreenRules.TitleMinimumScale, Fits);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"status.title-fit-failed {ex.GetType().Name}");
+            return size;
+        }
     }
 
     /// <summary>不遮屏的胶囊里要单独动的几块（PLAN-v29 Z1）。</summary>
@@ -373,14 +481,42 @@ internal static class StatusScreenView
     }
 
     /// <summary>
-    /// 不遮屏的胶囊（mac clearCapsule）：表情 22（会动；没选表情的画功能色块）+ 外面一圈 30 的进度环 ｜ 标题 13 半粗（占剩下的、放不下截掉）｜
+    /// 举手（mac hand.raised.fill，不遮屏的胶囊没选表情时画它）：SF 符号在 Windows 上不能用、Segoe Fluent Icons 里没有举手，照它的样子自己画的
+    /// 路径（24 格：四根手指 + 手掌 + 斜伸出去的拇指，非零填充并成一块）。
+    /// </summary>
+    internal const string RaisedHand =
+        "F1 M9.3 5.15Q9.3 3.9 10.55 3.9Q11.8 3.9 11.8 5.15L11.8 12.4L9.3 12.4Z M12.1 3.85Q12.1 2.6 13.35 2.6Q14.6 2.6 14.6 3.85L14.6 12.4L12.1 12.4Z " +
+        "M14.9 4.85Q14.9 3.6 16.15 3.6Q17.4 3.6 17.4 4.85L17.4 12.4L14.9 12.4Z M17.7 7Q17.7 5.8 18.9 5.8Q20.1 5.8 20.1 7L20.1 12.4L17.7 12.4Z " +
+        "M10.3 10.4L19.1 10.4Q20.1 10.4 20.1 11.4L20.1 16.4Q20.1 21.4 15.1 21.4L14.3 21.4Q9.3 21.4 9.3 16.4L9.3 11.4Q9.3 10.4 10.3 10.4Z " +
+        "M9.35 16.36L4.95 11.96Q3.99 11 4.95 10.04Q5.9 9.09 6.85 10.04L11.26 14.45Z";
+
+    /// <summary>举手的符号（主文字色）：side 是 24 格缩成多大（手本身约占八成高；19 ≈ mac 14 号的符号）。</summary>
+    private static FrameworkElement RaisedHandIcon(double side) => new Viewbox
+    {
+        Width = side,
+        Height = side,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        IsHitTestVisible = false,
+        Child = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = KindTile.Geometry(RaisedHand),
+            Fill = new SolidColorBrush(HudText),
+            Width = 24,
+            Height = 24,
+            Stretch = Stretch.None,
+        },
+    };
+
+    /// <summary>
+    /// 不遮屏的胶囊（mac clearCapsule）：表情 22（会动；没选表情的画白色举手，mac hand.raised.fill）+ 外面一圈 30 的进度环 ｜ 标题 13 半粗（占剩下的、放不下截掉）｜
     /// 「按住 [Esc] 退出」（次要色，高对比度时主文字色）。高 40，展开时左右各 12、收着各 5（只剩表情，40 × 40）。新建的是收着的。
     /// </summary>
     public static ClearParts ClearContent(StatusPreset preset, bool animated)
     {
         FrameworkElement emoji = preset.Symbol.Length > 0
             ? StatusEmoji.Create(preset.Symbol, 22, animated)
-            : KindTile.Create("statusScreen", "\uE8E4", 22);
+            : RaisedHandIcon(19);
         emoji.HorizontalAlignment = HorizontalAlignment.Center;
         emoji.VerticalAlignment = VerticalAlignment.Center;
         var ring = new ProgressRing
@@ -461,7 +597,9 @@ internal static class StatusScreenView
             Width = 20,
             Height = 20,
             Foreground = new SolidColorBrush(Theme.BrandPink),
-            Background = new SolidColorBrush(ColorHelper.FromArgb(46, 255, 255, 255)),
+            // 轨道 = HUD 的分隔线色（mac HUD.separator：white 0.14，高对比度 0.35）；环和「按住」之间多空 2（mac padding.trailing 2）
+            Background = new SolidColorBrush(ColorHelper.FromArgb(StatusScreenPanel.HighContrast() ? (byte)89 : (byte)36, 255, 255, 255)),
+            Margin = new Thickness(0, 0, 2, 0),
         };
         var content = new StackPanel
         {
@@ -530,35 +668,33 @@ internal static class StatusScreenView
     };
 
     /// <summary>
-    /// 缩小的预览（设置里改一个状态、选状态的面板的卡片）：一块 1440 × 900 的假屏幕按真画面排、整体缩到 width × height；
-    /// 熄屏是纯黑（靠标题认），透出是一张假桌面压暗再垫底板，不遮屏是假桌面（不压暗）+ 顶边往下 8 一枚展开的胶囊；关了「显示时间」的没有小字。
+    /// 缩小的预览（设置里改一个状态、选状态的面板的卡片；照 mac StatusPreview，PLAN-v38 块 7 样式对齐）：一块 1200 × 750 的假屏幕按真画面排、
+    /// 整体缩到 width × height。熄屏是纯黑（靠标题认）；透出、不遮屏底下垫一张示意的浅色桌面（上浅蓝下浅紫的渐变 + 两扇有几行「字」的白窗口，
+    /// 画的、不截真屏幕），透出再整屏压暗、中间垫底板；不遮屏是顶边往下 8 一枚展开的胶囊（Windows 顶上没有菜单栏：不画 mac 那条示意的菜单栏）。
+    /// 小字摆成 14:02 开始、过了 1 分 23 秒（同 mac）；关了「显示时间」的没有小字。外面 8 圆角 + 一圈发丝线。
     /// animated：表情播动画（设置里的详情页，REVIEW G9）；选状态的面板里静止。
     /// </summary>
     public static FrameworkElement Preview(StatusPreset preset, double width, double height, bool animated = false)
     {
         // 自带的状态没改过的按界面语言显示（选状态的面板、设置里的预览）
         preset = StatusPresets.Displayed(preset);
-        const double screenWidth = 1440;
-        const double screenHeight = 900;
+        const double screenWidth = 1200;
+        const double screenHeight = 750;
         var screen = new Grid { Width = screenWidth, Height = screenHeight, Background = new SolidColorBrush(Colors.Black) };
         if (preset.Style is StatusPresets.Dim or StatusPresets.Clear)
         {
-            // 假桌面：几块浅一点的「窗口」；透出再整屏压暗。
-            screen.Background = new SolidColorBrush(ColorHelper.FromArgb(255, 70, 92, 120));
-            foreach (var (x, y, w, h) in new[] { (120.0, 110.0, 620.0, 420.0), (640.0, 300.0, 680.0, 470.0) })
+            screen.Background = new LinearGradientBrush
             {
-                screen.Children.Add(new Border
+                StartPoint = new Windows.Foundation.Point(0.5, 0),
+                EndPoint = new Windows.Foundation.Point(0.5, 1),
+                GradientStops =
                 {
-                    Width = w,
-                    Height = h,
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(x, y, 0, 0),
-                    CornerRadius = new CornerRadius(16),
-                    Background = new SolidColorBrush(ColorHelper.FromArgb(255, 236, 236, 236)),
-                });
-            }
-
+                    new GradientStop { Color = ColorHelper.FromArgb(255, 158, 189, 235), Offset = 0 },
+                    new GradientStop { Color = ColorHelper.FromArgb(255, 214, 204, 240), Offset = 1 },
+                },
+            };
+            screen.Children.Add(DesktopWindow(80, 85, 640, 440, 9));
+            screen.Children.Add(DesktopWindow(600, 345, 520, 340, 6));
             if (preset.Style == StatusPresets.Dim)
             {
                 screen.Children.Add(new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(ScrimAlpha(false), 0, 0, 0)) });
@@ -580,16 +716,21 @@ internal static class StatusScreenView
         else if (preset.Style != StatusPresets.Blackout)
         {
             var title = StatusScreenRules.TitleSize(screenHeight);
+            var dim = preset.Style == StatusPresets.Dim;
+            // 告示那一列左右各留屏宽 10%；透出的底板（连内边距）不超过屏宽 80%（mac sign 的 padding 套在底板外面）
             var column = BuildColumn(
-                preset, title, screenWidth * 0.8, animated: animated,
-                StatusPresets.ShowsClock(preset) ? StatusScreenRules.Footer(StatusScreenRules.StartedText(DateTime.Now), 0, preset.AutoEndMinutes) : null);
-            if (preset.Style == StatusPresets.Dim)
+                preset, title, screenWidth * 0.8 - (dim ? title * 1.4 : 0), animated: animated,
+                StatusPresets.ShowsClock(preset)
+                    ? StatusScreenRules.Footer(StatusScreenRules.StartedText(DateTime.Today.AddHours(14).AddMinutes(2)), 83, preset.AutoEndMinutes)
+                    : null);
+            if (dim)
             {
                 screen.Children.Add(new Border
                 {
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
-                    CornerRadius = new CornerRadius(24),
+                    // mac Radius.panel 16（真的底板是一扇窗，圆角由 DWM 画、8）
+                    CornerRadius = new CornerRadius(16),
                     Padding = PlatePadding(title),
                     Background = new SolidColorBrush(HudFill),
                     Child = column.Root,
@@ -603,7 +744,46 @@ internal static class StatusScreenView
 
         var view = new Viewbox { Width = width, Height = height, Stretch = Stretch.Uniform, Child = screen };
         AutomationProperties.SetName(view, T("预览：{0}，{1}", StatusPresets.StyleTitle(preset.Style), preset.Title));
-        return new Border { Width = width, Height = height, CornerRadius = new CornerRadius(8), Child = view };
+        var frame = new Grid { Width = width, Height = height };
+        frame.Children.Add(new Border { CornerRadius = new CornerRadius(StatusScreenRules.CardRadius), Child = view });
+        // 发丝线压在画面上面（mac hairlineBorder）：熄屏的纯黑卡片在深色面板上也有边
+        frame.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(StatusScreenRules.CardRadius),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Theme.Brush("Kitty.Hairline", ColorHelper.FromArgb(20, 0, 0, 0)),
+            IsHitTestVisible = false,
+        });
+        return frame;
+    }
+
+    /// <summary>示意桌面上的一扇窗（mac StatusPreview.window）：白底 14 圆角，内边距 32，几行 12 高的胶囊当「字」（第一行深、短）。</summary>
+    private static Border DesktopWindow(double x, double y, double width, double height, int lines)
+    {
+        var stack = new StackPanel { Spacing = 16, Margin = new Thickness(32) };
+        for (var line = 0; line < lines; line++)
+        {
+            stack.Children.Add(new Border
+            {
+                Width = line == 0 ? 180 : line % 3 == 0 ? 260 : 400,
+                Height = 12,
+                CornerRadius = new CornerRadius(6),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Background = new SolidColorBrush(ColorHelper.FromArgb(line == 0 ? (byte)153 : (byte)77, 0, 0, 0)),
+            });
+        }
+
+        return new Border
+        {
+            Width = width,
+            Height = height,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(x, y, 0, 0),
+            CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Colors.White),
+            Child = stack,
+        };
     }
 
     private static TextBlock Label(string text, Color? color = null) => new()

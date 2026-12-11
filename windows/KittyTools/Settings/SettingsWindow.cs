@@ -180,6 +180,8 @@ internal sealed partial class SettingsWindow : Window
         {
             "录屏", "录音", "视频", "保存", "文件夹", "系统声音", "麦克风", "来源", "立即开始", "控制条", "帧率", "点按", "按键", "速查",
             "清晰度", "分辨率", "画质", "文件大小", "倒数", "光标", "只显示快捷键",
+            // 用户的说法（PLAN-v41，mac f0c40a27 S1：搜「GIF」停在录制页）；PLAN-v43：录成 GIF 在录制条上、不是设置的一行，修剪在视频卡上
+            "GIF", "动图", "修剪", "剪辑",
         },
         ["statusScreen"] = new[]
         {
@@ -691,8 +693,9 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private void RememberPage(bool pageChanged)
     {
-        // 侧栏里这一页那一行还列着就留着搜索词（mac keepsQuery：插件的页算「插件」那一行——搜「最近删除」停在便签页、‹ 回插件页时不清）
-        if (_sidebarQuery.Length > 0 && !SettingsSearch.Matching(SearchPages(), _sidebarQuery, AbsentPlugins())
+        // 侧栏里这一页那一行还列着就留着搜索词（mac keepsQuery：插件的页算「插件」那一行——搜「最近删除」停在便签页、‹ 回插件页时不清）；
+        // 列着的页算上搜到的行所在的页（ListedPages，PLAN-v41 复查 A1）：点了「设置项」里的结果不清搜索词
+        if (_sidebarQuery.Length > 0 && !ListedPages(_sidebarQuery)
                 .Any(page => SettingsSidebar.SidebarPage(page) == SettingsSidebar.SidebarPage(_currentPage)))
         {
             _sidebarQuery = string.Empty;
@@ -749,6 +752,17 @@ internal sealed partial class SettingsWindow : Window
                 .Select(SettingsDefaults.RowTitle)) // 中文原文（B：RowTitle 交中文，显示用 RowTitleShown）：SearchForms 再配上当前语言和英文
             : PageKeywords[page.Tag]).Concat(SettingsIndex.PageWords(page.Tag))))
         .ToList();
+
+    /// <summary>
+    /// 侧栏搜索时列的页（PLAN-v41 复查 A1，同 mac SettingsPage.listed）：页的词对上的，加上搜到的那些行所在的页（全部的，不止「设置项」里列的那几条）——
+    /// 搜「jtfy」「这些停用」这种只有放宽的两档认得出的，侧栏也留着那一页、点了结果搜索词不被清掉。打字时停到哪一页照旧只看页的词（PageFor）。
+    /// </summary>
+    private static List<string> ListedPages(string query)
+    {
+        var pages = SettingsSearch.Matching(SearchPages(), query, AbsentPlugins());
+        var rowPages = SettingsIndex.Matching(query, SearchablePages(), Shown, int.MaxValue).Select(item => item.Page).ToHashSet();
+        return rowPages.Count == 0 ? pages : Pages.Select(page => page.Tag).Where(tag => pages.Contains(tag) || rowPages.Contains(tag)).ToList();
+    }
 
     /// <summary>没添加的插件的页：侧栏、搜索里都没有它（同 mac SettingsPage.absentPlugins）。</summary>
     private static HashSet<string> AbsentPlugins()
@@ -1057,6 +1071,9 @@ internal sealed partial class SettingsWindow : Window
             case "home":
                 BuildGeneralHome();
                 return;
+            case "external":
+                BuildExternalNotices();
+                return;
         }
 
         AddHeader(PageHeader("general"));
@@ -1282,6 +1299,9 @@ internal sealed partial class SettingsWindow : Window
             settings.NoticeHidesFromCapture = isOn;
             SettingsService.Save();
         }, T("开着时别的程序截图、录屏、共享屏幕也拍不到提示。Kitty Tools 自己截图、录屏时一直不拍进去。")));
+        // 其他 App 发来的提示（PLAN-v45 R241，mac 通用「提示」最下面那一行）：推进去一页
+        AddSubpageRow(T("其他 App 发来的提示"), T("脚本、AI 工具推来的提示"), () => OpenSubpage("general", "external"),
+            new SettingsSummary.RowValue(ExternalSummary(), false));
 
         // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）：只在提示显示在屏幕顶部时挂。改了 SettingsService.Changed 自己跟上
         _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), T("提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片")));
@@ -1317,6 +1337,28 @@ internal sealed partial class SettingsWindow : Window
             }));
         SettingsUi.MarkChild(mediaColor);
         SettingsUi.SetEnabled(mediaColor, settings.CapsuleNowPlaying);
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛「停在刘海上自动展开」+「停多久展开」0.3 / 0.6 / 1 秒，关着时下一行停用；
+        // 「停多久」同 mac 是下拉）
+        var delays = new[] { 0.3, 0.6, 1.0 };
+        Border? delayCard = null;
+        Anchor("general.capsuleHoverExpands", AddToggle(T("停在胶囊上自动展开"), string.Empty, settings.IslandHoverExpands, isOn =>
+        {
+            settings.IslandHoverExpands = isOn;
+            SettingsService.Save();
+            if (delayCard is not null)
+            {
+                SetCardEnabled(delayCard, isOn);
+            }
+        }, T("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。")));
+        // 同步、导入来的别的数（0.1–3 秒）显示成最近的那一档
+        var nearest = Array.IndexOf(delays, delays.MinBy(delay => Math.Abs(delay - settings.IslandHoverDelay)));
+        delayCard = Anchor("general.capsuleHoverDelay", AddCombo(T("停多久展开"), string.Empty,
+            new[] { T("0.3 秒"), T("0.6 秒"), T("1 秒") }, nearest, index =>
+            {
+                settings.IslandHoverDelay = delays[index];
+                SettingsService.Save();
+            }));
+        SetCardEnabled(delayCard, settings.IslandHoverExpands);
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>
@@ -2599,30 +2641,53 @@ internal sealed partial class SettingsWindow : Window
 
     /// <summary>
     /// 剪贴板页第一组里、「快捷键 ›」下面那几行（PLAN-v44，同 mac 44d44fe1：页头预览画的那几项放在第一组、紧挨着预览，换了马上看得见）：
-    /// 面板位置（缩略图）、选中时原地展开预览、列表里直接显示图片、链接显示网页标题和图片。原来在「高级」里。
+    /// 面板样式（PLAN-v39，缩略图）、面板位置（缩略图）、选中时原地展开预览、列表里直接显示图片、链接显示网页标题和图片。原来在「高级」里。
+    /// 选了卡片样式时只管列表的三行变灰（mac ClipboardTab .disabled(panelStyle == "cards")：位置、原地展开、列表里的图片；「高级…」里的面板大小同样）。
     /// </summary>
     private void AddClipboardLookRows()
     {
         var settings = SettingsService.Current;
-        Anchor("clipboard.panelPosition", AddPanelPositionRow(T("面板位置"), settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value));
+        var listOnly = new List<Border>();
+        // 面板样式（PLAN-v39，mac issue #88 PanelStyleRow）：列表 / 屏幕底部一排卡片；下次打开面板时生效，开着的那块收起（同 mac 换样式时收起）
+        var styles = new[] { "list", "cards" };
+        var styleCaptions = new[] { T("屏幕上方的列表"), T("屏幕底部一排卡片") };
+        PreviewHover(Anchor("clipboard.style", AddCard(Thumbnails.Row(T("面板样式"), index => styleCaptions[index],
+            T("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。"),
+            new[] { T("列表"), T("卡片") }, index => Thumbnails.PanelStyle(styles[index]),
+            Math.Max(0, Array.IndexOf(styles, settings.ClipboardStyle)),
+            index =>
+            {
+                settings.ClipboardStyle = styles[index];
+                SettingsService.Save();
+                OverlayHost.HideKind(OverlayKind.Clipboard);
+                // 只管列表的几行原地变灰 / 变回来（不整页重建：重建时整页的开关都闪一下，2026-10-29 用户反馈）
+                foreach (var card in listOnly)
+                {
+                    SetCardEnabled(card, styles[index] != "cards");
+                }
+
+                RefreshPreview();
+            }))));
+        listOnly.Add(Anchor("clipboard.panelPosition", AddPanelPositionRow(T("面板位置"), settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value)));
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
         // 这几行停上去页头的预览演面板弹出来（mac .previews(.clipboardPanel)；面板位置那一行在 AddPanelPositionRow 里挂）
-        PreviewHover(Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
+        listOnly.Add(PreviewHover(Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
             settings.ClipboardShowLens,
             isOn =>
             {
                 settings.ClipboardShowLens = isOn;
                 SettingsService.Save();
                 RefreshPreview();
-            }, T("关掉就是纯列表，一屏多露出几行。"))));
-        PreviewHover(Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("图片条目显示成一张小图，选中时原地放大"),
+            }, T("关掉就是纯列表，一屏多露出几行。")))));
+        listOnly.Add(PreviewHover(Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("图片条目显示成一张小图，选中时原地放大"),
             settings.ClipboardImageRows,
             isOn =>
             {
                 settings.ClipboardImageRows = isOn;
                 SettingsService.Save();
                 RefreshPreview();
-            }, T("关掉就和别的条目一样，行首一个小方块，一屏多露出几行。"))));
+            }, T("关掉就和别的条目一样，行首一个小方块，一屏多露出几行。")))));
+        // 「链接显示网页标题和图片」卡片样式里也管用，不变灰（同 mac）
         PreviewHover(Anchor("clipboard.linkPreview", AddToggle(T("链接显示网页标题和图片"), T("选中链接时联网读取"),
             settings.LinkPreviews,
             isOn =>
@@ -2636,6 +2701,13 @@ internal sealed partial class SettingsWindow : Window
 
                 RefreshPreview();
             }, T("本机、内网和带登录令牌的网址不读。"))));
+        if (settings.ClipboardStyle == "cards")
+        {
+            foreach (var card in listOnly)
+            {
+                SetCardEnabled(card, false);
+            }
+        }
     }
 
     /// <summary>占用多少（「图片当前占用」那一行，mac .byteCount(style: .file)）：KB / MB / GB，按资源管理器的 1024 进位。</summary>
@@ -2646,20 +2718,28 @@ internal sealed partial class SettingsWindow : Window
         _ => $"{bytes / 1_073_741_824.0:F2} GB",
     };
 
-    /// <summary>设置 › 剪贴板 › 高级：面板大小、识字（面板位置、透镜、图片行、链接预览 PLAN-v44 挪到页上第一组，示意图也去掉了：预览就是页头那一块）。</summary>
+    /// <summary>
+    /// 设置 › 剪贴板 › 高级：面板大小、识字（面板位置、透镜、图片行、链接预览 PLAN-v44 挪到页上第一组，示意图也去掉了：预览就是页头那一块）。
+    /// 卡片样式横跨屏幕、高度固定，面板大小不看这里，变灰（PLAN-v39，mac 9bc677a5）。
+    /// </summary>
     private void BuildClipboardAdvanced()
     {
         AddAdvancedHeader("clipboard");
         var settings = SettingsService.Current;
         // 两组「面板」「内容」（mac ClipboardTab 的「高级…」）
         _content.Children.Add(SettingsUi.Section(T("面板")));
-        Anchor("clipboard.panelSize", AddPanelSizeCard(
+        var sizeCard = Anchor("clipboard.panelSize", AddPanelSizeCard(
             () => settings.ClipboardPanelWidth is not null || settings.ClipboardPanelRows is not null,
             () =>
             {
                 settings.ClipboardPanelWidth = null;
                 settings.ClipboardPanelRows = null;
             }));
+        if (settings.ClipboardStyle == "cards")
+        {
+            SetCardEnabled(sizeCard, false);
+        }
+
         _content.Children.Add(SettingsUi.Section(T("内容")));
         Anchor("clipboard.ocr", AddToggle(T("识别图片中的文字，用于搜索"), string.Empty,
             settings.ClipboardImageOcr,
@@ -3769,21 +3849,21 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 录屏用哪个麦克风（PLAN-v11 F12，mac X18）：先只有「跟随系统」（和选过、现在没连着的那个），设备列出来再补上；
-    /// 选了存 WASAPI 的端点 Id。录音不看它。
+    /// 用哪个麦克风（PLAN-v11 F12，mac X18；PLAN-v43 R226 起录屏、录音共用，mac 第七轮体检 N8；PLAN-v44 同 mac 44d44fe1 摆在录屏、录音两节下面、「保存到」后面）：
+    /// 先只有「跟随系统」（和选过、现在没连着的那个），设备列出来再补上；选了存 WASAPI 的端点 Id。
     /// </summary>
     private void AddMicrophoneDeviceRow()
     {
         var saved = SettingsService.Current.RecordMicrophoneDevice;
         var ids = new List<string?> { null };
-        var names = new List<string> { L10n.Id("settings.microphone.system", "跟随系统") };
+        var names = new List<string> { T("跟随系统输入") };
         if (!string.IsNullOrEmpty(saved))
         {
             ids.Add(saved);
-            names.Add(T("选过的麦克风（没连着）"));
+            names.Add(T("选过的麦克风（没接着）"));
         }
 
-        var combo = SettingsUi.Combo(names.ToArray(), ids.Count - 1, _ => { }, T("录屏用的麦克风"));
+        var combo = SettingsUi.Combo(names.ToArray(), ids.Count - 1, _ => { }, T("录屏和录音用的麦克风"));
         var filling = true;
         combo.SelectionChanged += (_, _) =>
         {
@@ -3795,8 +3875,8 @@ internal sealed partial class SettingsWindow : Window
             SettingsService.Current.RecordMicrophoneDevice = ids[combo.SelectedIndex];
             SettingsService.Save();
         };
-        _content.Children.Add(Anchor("record.microphoneDevice", SettingsUi.Card(T("录哪个麦克风"), T("录屏开着麦克风时用哪个"), combo,
-            info: T("选的那个录的时候没连着，这次用系统默认的，录制条上会提示；录音照旧用系统默认的输入。"))));
+        _content.Children.Add(Anchor("record.microphoneDevice", SettingsUi.Card(T("录哪个麦克风"), T("录屏和录音共用"), combo,
+            info: T("选的那个没接着时，这次用系统默认的输入，开录时会提示一句。录音时控制条上写着用的是哪一个。"))));
         _ = FillAsync();
 
         // 插拔麦克风时列表马上跟上（PLAN-v26 V3，同 mac 0.10.3）：这一行在的时候看着录音设备，离开这一页（行被卸下）就退订。
@@ -3833,7 +3913,7 @@ internal sealed partial class SettingsWindow : Window
             if (!string.IsNullOrEmpty(saved) && !AudioEndpoints.IsPresent(saved, devices.Select(device => device.Id)))
             {
                 ids.Add(saved);
-                names.Add(T("选过的麦克风（没连着）"));
+                names.Add(T("选过的麦克风（没接着）"));
             }
 
             combo.Items.Clear();
@@ -4296,9 +4376,9 @@ internal sealed partial class SettingsWindow : Window
     };
 
     /// <summary>
-    /// 设置 › 录制（PLAN-v28 §1.4，照 mac RecordTab）：启用 ｜ 保存到 ｜ 录屏（清晰度、倒数、光标、系统声音、麦克风、录哪个麦克风）｜
-    /// 录音（来源）｜ 按键 ｜ 高级 ›（帧率、显示点按和按键、隐藏桌面图标、立即开始录音）。
-    /// 保存位置和截图分开（录屏默认在「视频」里，同系统的截图工具，MAC-DIFF.md）。
+    /// 设置 › 录制（PLAN-v28 §1.4，照 mac RecordTab）：启用 ｜ 录屏（清晰度、倒数、光标、显示按键、系统声音、麦克风）｜
+    /// 录音（来源）｜ 保存到、录哪个麦克风（录屏录音共用，PLAN-v43；PLAN-v44 挪到两节下面）｜ 按键 ｜ 高级…（帧率、显示点按、隐藏桌面图标、立即开始录音）。
+    /// 保存位置和截图同一个（没选过时录屏默认在「视频」里，同系统的截图工具，MAC-DIFF.md）。
     /// </summary>
     private void BuildRecord()
     {
@@ -4697,7 +4777,8 @@ internal sealed partial class SettingsWindow : Window
         var sections = new List<(string Title, List<string> Actions)>
         {
             // 片段（PLAN-v29 C1）跟剪贴板挨着；三个都开着时节名照旧
-            (T("剪贴板与启动器"), new List<string> { HotKeyActions.Clipboard, HotKeyActions.Snippets, HotKeyActions.Launcher }),
+            // 粘贴下一条（PLAN-v40 R201）紧跟剪贴板
+            (T("剪贴板与启动器"), new List<string> { HotKeyActions.Clipboard, HotKeyActions.PasteNext, HotKeyActions.Snippets, HotKeyActions.Launcher }),
             (T("翻译"), new List<string>
             {
                 HotKeyActions.SelectionTranslate, HotKeyActions.InputTranslate, HotKeyActions.TranslateReplace,
@@ -4806,8 +4887,10 @@ internal sealed partial class SettingsWindow : Window
 
         // 连按两下 Alt / Shift 的副作用、Ctrl+空格 占了输入法的切换，写在那一行下面（PLAN-v18 D6、issue #66）
         var hint = HotKeyRules.Hint(binding.VirtualKey, binding.Modifiers);
+        // 要多说一句的（mac HotKeyAction.rowNote）：「粘贴下一条」什么时候用得着（PLAN-v40 R201）
+        var note = action == HotKeyActions.PasteNext ? T("剪贴板 Ctrl+K「排成队列」后按它粘下一条；平时直接按 Ctrl+V 就会自动换下一条") : null;
         var card = SettingsUi.Card(
-            SettingsDefaults.RowTitleShown(action), failure ?? hint ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
+            SettingsDefaults.RowTitleShown(action), failure ?? hint ?? note ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
         _hotKeyCards[action] = card;
         // 右键「在主界面显示」（mac HotKeyRow contextMenu，issue #60）：主界面里列的动作才有；读写同 设置 › 通用 › 主界面 那张表（HomeHidden）。
         // 点在录制框上出录制框自己的菜单（恢复默认、清除）
@@ -5524,19 +5607,42 @@ internal sealed partial class SettingsWindow : Window
                 UpdateService.SkipAvailable();
                 RefreshUpdateRow();
             }));
-            if (obstacle is not null)
+            // 下面另起几行（mac AboutTab 的顺序）：先是这一版改了什么（PLAN-v45 R243：清单里有摘要时，最多两行，放不下时悬停看全句），
+            // 再是原地换不了的原因（mac 版本胶囊下面那一句，多行、次要色）
+            var notes = UpdateService.AvailableNotes;
+            if (obstacle is not null || notes is not null)
             {
-                // 原因另起一行（mac 版本胶囊下面那一句，多行、次要色）
                 var lines = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
                 lines.Children.Add(row);
-                lines.Children.Add(new TextBlock
+                if (notes is not null)
                 {
-                    Text = obstacle,
-                    Foreground = Theme.SecondaryText(),
-                    TextWrapping = TextWrapping.Wrap,
-                    TextAlignment = TextAlignment.Center,
-                    MaxWidth = 420,
-                });
+                    var summary = new TextBlock
+                    {
+                        Text = notes,
+                        TextWrapping = TextWrapping.Wrap,
+                        MaxLines = 2,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        TextAlignment = TextAlignment.Center,
+                        MaxWidth = 520,
+                        Foreground = Theme.SecondaryText(),
+                        FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                    };
+                    ToolTipService.SetToolTip(summary, notes);
+                    lines.Children.Add(summary);
+                }
+
+                if (obstacle is not null)
+                {
+                    lines.Children.Add(new TextBlock
+                    {
+                        Text = obstacle,
+                        Foreground = Theme.SecondaryText(),
+                        TextWrapping = TextWrapping.Wrap,
+                        TextAlignment = TextAlignment.Center,
+                        MaxWidth = 420,
+                    });
+                }
+
                 return lines;
             }
         }
@@ -5942,8 +6048,9 @@ internal sealed partial class SettingsWindow : Window
 
         StartMenuShortcut.Remove();
         Autostart.Set(false);
-        // 资源管理器右键（PLAN-v33）：菜单一起删
+        // 资源管理器右键（PLAN-v33）：菜单一起删；公开网址的登记也删（PLAN-v45）
         ExplorerMenuHost.Remove();
+        PublicLinks.Remove();
         var deleted = Credentials.DeleteAll();
         var removeData = result == ContentDialogResult.Secondary;
         Log.Info($"uninstall shortcut credentials={deleted} data={removeData}");
@@ -6068,10 +6175,15 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.AppShortcuts => FeatureIcons.AppShortcuts,
             HotKeyActions.Snippets => FeatureIcons.Snippets,
             HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
+            // 共用的那套功能图标里没有队列（mac 同，用 SF 的 list.number）
+            HotKeyActions.PasteNext => Glyphs.Queue,
             _ => FeatureIcons.Screenshot,
         };
 
-    private static string FamilyForPage(string tag) => tag switch
+    /// <summary>侧栏那一页的图标（启动器的设置项那一行也用，PLAN-v41 R209）。</summary>
+    internal static string PageGlyph(string tag) => Pages.FirstOrDefault(page => page.Tag == tag).Glyph ?? FeatureIcons.General;
+
+    internal static string FamilyForPage(string tag) => tag switch
     {
         "hotkeys" or "shortcuts" => "shortcut",
         // 片段是剪贴板库里的东西：用剪贴板的家族色（同 mac）

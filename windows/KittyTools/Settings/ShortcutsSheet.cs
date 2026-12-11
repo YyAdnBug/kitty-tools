@@ -409,7 +409,7 @@ internal static class ShortcutsSheet
     {
         // Clipboard/ClipboardPanel.xaml.cs 的 OnKeyDown / OnKeyUp。
         // 片段（PLAN-v29 C1）用同一块面板：全局多一行「片段」（Windows 的速查表不跟功能开关换组名、藏行，MAC-DIFF）
-        new("clipboard", "剪贴板", "clipboard", FeatureIcons.Clipboard, new[] { HotKeyActions.Clipboard, HotKeyActions.Snippets }, new ShortcutEntry[]
+        new("clipboard", "剪贴板", "clipboard", FeatureIcons.Clipboard, new[] { HotKeyActions.Clipboard, HotKeyActions.PasteNext, HotKeyActions.Snippets }, new ShortcutEntry[]
         {
             new("Enter", "粘贴选中的条目（多选时合并 / 一起 / 依次粘贴）"),
             new("Shift+Enter", "粘贴为纯文本"),
@@ -478,6 +478,8 @@ internal static class ShortcutsSheet
             new("fy", "翻译输入的文字"),
             new("ip", "本机的局域网 / 内网地址和外网地址（外网要联网查）：Enter 粘贴，Ctrl+Enter 只复制"),
             new("currency", "汇率换算；也可以直接输「100 美元 转 日元」（要联网取汇率）"),
+            // PLAN-v41 R208（mac 第七轮体检 N3）：计算那一行也算时区和日期（Core TimeQuery）；例子都要真能认出来（TimeQueryTests）
+            new("Enter", "时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，Enter 粘贴结果"),
             new(new[] { "g", "bing", "bd", "gh" }, "关键词 + 空格 + 要搜的字：网页搜索（设置 › 启动器 里能加能改）"),
             new(new[] { "lock", "sleep", "emptytrash" }, "系统命令（锁定、睡眠、关闭显示器、屏保、回收站、注销、重启、关机、音量）：中文、英文、拼音都能搜"),
         }),

@@ -42,6 +42,12 @@ internal static partial class HudFrame
     /// </summary>
     public static void Close(Window window)
     {
+        if (Resizing.TryGetValue(window, out var running))
+        {
+            running.Timer.Stop();
+            Resizing.Remove(window);
+        }
+
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var disabled = 1;
         DwmSetWindowAttribute(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref disabled, sizeof(int));
@@ -79,13 +85,15 @@ internal static partial class HudFrame
     /// 客户区的宽改成内容要的宽：右边线不动、左边伸缩，夹进所在屏的工作区（HudPlacement.RightAnchoredX）；宽度没变不动窗口。
     /// 高、上下位置不动。拖过之后照样按拖到的地方算。
     /// </summary>
-    public static void FitWidth(Window window, FrameworkElement content)
+    /// <param name="growRightDip">右边线这一次往右挪多少（DIP）：录屏倒数 → 录制时往右长出 ■（PLAN-v43，mac 00d6e777）。</param>
+    public static void FitWidth(Window window, FrameworkElement content, double growRightDip = 0)
     {
         var appWindow = window.AppWindow;
         var display = Displays.AtWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(window));
         var width = (int)Math.Ceiling(ContentWidth(content) * display.Scale);
         var client = appWindow.ClientSize;
-        if (width <= 0 || width == client.Width)
+        var shift = (int)Math.Round(growRightDip * display.Scale);
+        if (width <= 0 || (width == client.Width && shift == 0))
         {
             return;
         }
@@ -94,14 +102,68 @@ internal static partial class HudFrame
         var frameY = Math.Max(0, appWindow.Size.Height - client.Height);
         var left = appWindow.Position.X + frameX / 2;
         var top = appWindow.Position.Y + frameY / 2;
-        var x = HudPlacement.RightAnchoredX(left + client.Width, width, display.Work.Left, display.Work.Right);
-        appWindow.MoveAndResize(WithFrame(window, new RectInt32(x, top, width, client.Height)));
+        var x = HudPlacement.RightAnchoredX(left + client.Width + shift, width, display.Work.Left, display.Work.Right);
+        var target = WithFrame(window, new RectInt32(x, top, width, client.Height));
+        if (Resizing.TryGetValue(window, out var running))
+        {
+            if (running.Target.Equals(target))
+            {
+                return;
+            }
+
+            running.Timer.Stop();
+            Resizing.Remove(window);
+        }
+
+        // 宽度变了走 settle（mac：窗口帧走弹簧、右边线不动；这里 0.25 s 缓出）；减弱动态效果时当场换
+        if (Motion.Reduced)
+        {
+            appWindow.MoveAndResize(target);
+            return;
+        }
+
+        var from = new RectInt32(appWindow.Position.X, appWindow.Position.Y, appWindow.Size.Width, appWindow.Size.Height);
+        var started = Environment.TickCount64;
+        var timer = window.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(15);
+        timer.IsRepeating = true;
+        Resizing.AddOrUpdate(window, new Resize(timer, target));
+        timer.Tick += (_, _) =>
+        {
+            var t = Math.Min(1, (Environment.TickCount64 - started) / 250.0);
+            var eased = 1 - Math.Pow(1 - t, 3);
+            int Lerp(int a, int b) => a + (int)Math.Round((b - a) * eased);
+            try
+            {
+                appWindow.MoveAndResize(new RectInt32(Lerp(from.X, target.X), target.Y, Lerp(from.Width, target.Width), target.Height));
+            }
+            catch
+            {
+                t = 1;
+            }
+
+            if (t >= 1)
+            {
+                timer.Stop();
+                Resizing.Remove(window);
+            }
+        };
+        timer.Start();
     }
 
-    /// <summary>按住 <paramref name="surface"/> 上按钮以外的地方拖着窗口走（按钮自己吃掉按下，点按钮不会拖）。</summary>
-    public static void EnableDrag(Window window, UIElement surface)
+    /// <summary>正在缓动的宽度（同一个目标不重开）。</summary>
+    private sealed record Resize(Microsoft.UI.Dispatching.DispatcherQueueTimer Timer, RectInt32 Target);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, Resize> Resizing = new();
+
+    /// <summary>
+    /// 按住 <paramref name="surface"/> 上按钮以外的地方拖着窗口走（按钮自己吃掉按下，点按钮不会拖）。
+    /// <paramref name="dropped"/>：真拖动过、松手时交回客户区的右边线和底边（物理像素），录制条、录音条按屏记下来（PLAN-v43，mac 拖过的位置这次运行有效）。
+    /// </summary>
+    public static void EnableDrag(Window window, UIElement surface, Action<PointInt32>? dropped = null)
     {
         var dragging = false;
+        var moved = false;
         var offset = default(PointInt32);
         surface.PointerPressed += (_, e) =>
         {
@@ -111,6 +173,7 @@ internal static partial class HudFrame
             }
 
             dragging = true;
+            moved = false;
             PInvoke.GetCursorPos(out var cursor);
             offset = new PointInt32(cursor.X - window.AppWindow.Position.X, cursor.Y - window.AppWindow.Position.Y);
             surface.CapturePointer(e.Pointer);
@@ -124,10 +187,27 @@ internal static partial class HudFrame
 
             PInvoke.GetCursorPos(out var cursor);
             window.AppWindow.Move(new PointInt32(cursor.X - offset.X, cursor.Y - offset.Y));
+            moved = true;
         };
-        surface.PointerReleased += (_, _) => dragging = false;
+        surface.PointerReleased += (_, _) =>
+        {
+            if (dragging && moved && dropped is not null)
+            {
+                var appWindow = window.AppWindow;
+                var client = appWindow.ClientSize;
+                var left = appWindow.Position.X + Math.Max(0, appWindow.Size.Width - client.Width) / 2;
+                var top = appWindow.Position.Y + Math.Max(0, appWindow.Size.Height - client.Height) / 2;
+                dropped(new PointInt32(left + client.Width, top + client.Height));
+            }
+
+            dragging = false;
+        };
         surface.PointerCaptureLost += (_, _) => dragging = false;
     }
+
+    /// <summary>这扇窗口在哪块屏上。</summary>
+    public static Displays.Display DisplayOf(Window window)
+        => Displays.AtWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(window));
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static partial int GetWindowLong(IntPtr hwnd, int index);

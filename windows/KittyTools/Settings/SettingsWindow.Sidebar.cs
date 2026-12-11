@@ -513,11 +513,12 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var query = _sidebarQuery;
-        var matches = SettingsSearch.Matching(SearchPages(), query, AbsentPlugins());
+        // 列的页 = 页的词对上的 + 搜到的行所在的页（ListedPages，PLAN-v41 复查 A1，同 mac SettingsPage.listed）
+        var matches = ListedPages(query);
         var off = Pages.Select(page => page.Tag).Where(tag => Features.ForPage(tag) is { } feature && !Features.IsOn(feature)).ToHashSet();
         var collapsed = (settings.SettingsCollapsedGroups ?? new List<string>()).ToHashSet();
         // PLAN-v28 D2：插件在侧栏只有「插件」一行；搜到哪个插件（添加没添加都算）都是这一行出来——没添加的 Matching 算成插件页对上，
-        // 添加了的页 Build 算到「插件」那一行（SidebarPage）
+        // 添加了的页（和搜到的行在添加了的插件页上）Build 算到「插件」那一行（SidebarPage）
         var groups = SettingsSidebar.Build(matches, off);
         var layout = groups.Select(group =>
         {

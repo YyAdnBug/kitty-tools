@@ -65,6 +65,12 @@ internal static class HotKeyActions
     public const string Clothesline = "clothesline";
     /// <summary>显示 App 快捷键（插件，PLAN-v32，同 mac appShortcuts）：直接打开成留住的样子、开着时再按收起；不设默认键。</summary>
     public const string AppShortcuts = "appShortcuts";
+
+    /// <summary>
+    /// 粘贴下一条（PLAN-v40 R201，同 mac pasteNext）：剪贴板 Ctrl+K「排成队列」之后粘下一条；不设默认键——按 Ctrl+V 就会自动换下一条，
+    /// 听不到 Ctrl+V 时才用得着。
+    /// </summary>
+    public const string PasteNext = "pasteNext";
 }
 
 internal sealed record HotKeyDefault(
@@ -108,6 +114,7 @@ internal static class SettingsDefaults
         new(HotKeyActions.NoteFromSelection, "记下选中的字", HotKeyModifiers.None, 0),
         new(HotKeyActions.Clothesline, "晾衣绳", HotKeyModifiers.None, 0),
         new(HotKeyActions.AppShortcuts, "显示 App 快捷键", HotKeyModifiers.None, 0),
+        new(HotKeyActions.PasteNext, "粘贴下一条", HotKeyModifiers.None, 0),
     };
 
     public static void Apply(Settings settings)

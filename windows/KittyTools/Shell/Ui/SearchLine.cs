@@ -31,8 +31,9 @@ public sealed partial class SearchLine : Grid
             FontSize = 17,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 10, 0),
-            Width = 22,
+            // 同 mac SearchLine：符号定宽 20、右边 6 + 间距 6，输入框的字从左边 18 + 20 + 12 = 50 起（PLAN-v41 样式对齐）
+            Margin = new Thickness(0, 0, 12, 0),
+            Width = 20,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         SetColumn(_icon, 0);
@@ -43,8 +44,9 @@ public sealed partial class SearchLine : Grid
             Orientation = Orientation.Horizontal,
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 0),
         };
+        // 有标签时标签和字之间空 6（mac 同一排 spacing 6）；没有标签时不留，字照旧从 50 起
+        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? 6 : 0, 0);
         SetColumn(Chips, 1);
         Children.Add(Chips);
 
@@ -135,6 +137,24 @@ public sealed partial class SearchLine : Grid
         }
     }
 
+    /// <summary>
+    /// 剪贴板卡片样式顶栏正中的那个搜索框（PLAN-v39，mac ClipShelfView.searchField）：高 32 的胶囊底、左右 12，14 号放大镜、15 号字，
+    /// 没有发丝线；false 换回平时的搜索线（56 高、左右 18、17 / 20 号、底下发丝线）。
+    /// </summary>
+    public void SetCapsule(bool capsule)
+    {
+        Height = capsule ? 32 : 56;
+        Padding = capsule ? new Thickness(12, 0, 12, 0) : new Thickness(18, 0, 18, 0);
+        CornerRadius = capsule ? new CornerRadius(16) : new CornerRadius(0);
+        // mac Style.inputFill（0.045 / 0.07）= Kitty.Input
+        Background = capsule ? Theme.Brush("Kitty.Input", Color.FromArgb(11, 0, 0, 0)) : null;
+        _icon.FontSize = capsule ? 14 : 17;
+        _icon.Margin = new Thickness(0, 0, capsule ? 8 : 12, 0);
+        _icon.Width = capsule ? 16 : 20;
+        Box.FontSize = capsule ? 15 : Theme.FontSize("Kitty.FontSize.Search");
+        _hairline.Visibility = capsule ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>下面什么都没有时（启动器的空首页）藏起发丝线，免得贴着面板底边多一条线。</summary>
     public void ShowHairline(bool shows) => _hairline.Visibility = shows ? Visibility.Visible : Visibility.Collapsed;
 
@@ -148,11 +168,12 @@ public sealed partial class SearchLine : Grid
         {
             Height = 22,
             CornerRadius = new CornerRadius(11),
-            Padding = new Thickness(8, 0, 6, 0),
+            // mac：左 10、带 × 时右 8、字到 × 6（× 的钮 16 宽、符号 9 居中，两边各空 3.5；PLAN-v39 对齐，原来 8 / 6 / 3）
+            Padding = new Thickness(10, 0, onRemove is null ? 10 : 4.5, 0),
             Background = new SolidColorBrush(Color.FromArgb(31, accent.R, accent.G, accent.B)),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2.5, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(new TextBlock
         {
             Text = text,

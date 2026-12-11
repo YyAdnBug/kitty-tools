@@ -17,4 +17,8 @@ public static class CompressionRules
         var path = Path.Combine(directory, name + " 压缩版.mp4");
         return File.Exists(path) ? Path.Combine(directory, name + " 压缩版 (2).mp4") : path;
     }
+
+    /// <summary>压缩出来的那段（名字里带「 压缩版」，这个后缀不翻）：不再压（同 mac VideoJob.available，第四轮体检 U1）。</summary>
+    public static bool IsCompressed(string? path)
+        => path is { Length: > 0 } && Path.GetFileNameWithoutExtension(path).Contains(" 压缩版", StringComparison.Ordinal);
 }

@@ -28,8 +28,8 @@ internal sealed partial class SettingsWindow
     private bool _focusServiceKey;
 
     /// <summary>
-    /// 设置 › 翻译（PLAN-v28 §1.5，照 mac TranslateTab）：页头总开关 + 预览 ｜ 快捷键、浮窗位置 ｜ 语言 ｜ 翻译服务（列表）｜ 行为（复制即译、自动复制译文）｜
-    /// 查词与朗读 ›、翻译历史 › ｜ 按键 ｜ 高级 ›（译文字号、面板大小、接换行、截图翻译两项）。
+    /// 设置 › 翻译（PLAN-v28 §1.5，照 mac TranslateTab）：页头总开关 + 预览 ｜ 快捷键、浮窗位置 ｜ 语言 ｜ 翻译服务（列表）｜ 行为（复制即译、自动复制译文、
+    /// 截图翻译（在浮窗里看 / 盖回原图）、复制识别出的原文：PLAN-v41 R209 从「高级」挪出来）｜ 查词与朗读 ›、翻译历史 › ｜ 按键 ｜ 高级…（译文字号、面板大小、接换行）。
     /// </summary>
     private void BuildTranslate()
     {
@@ -135,6 +135,21 @@ internal sealed partial class SettingsWindow
             settings.TranslateAutoCopy = isOn;
             SettingsService.Save();
         }, T("复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。")));
+        // 截图翻译的两行（PLAN-v41 R209，mac f0c40a27 可发现性 L1：issue #74 问过的不放「高级」，两种结果的开关做成两项的选单）。键照旧
+        Anchor("translate.overlay", AddSegmented(T("截图翻译"), string.Empty,
+            new[] { T("在浮窗里看"), T("盖回原图") }, settings.TranslateScreenshotOverlay ? 1 : 0, index =>
+            {
+                settings.TranslateScreenshotOverlay = index == 1;
+                SettingsService.Save();
+            }, T("盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。")));
+        Anchor("translate.copyRecognized", AddToggle(T("截图翻译时复制识别出的原文"), string.Empty,
+            settings.TranslateCopyRecognized, isOn =>
+            {
+                settings.TranslateCopyRecognized = isOn;
+                SettingsService.Save();
+            }, settings.TranslateAutoCopy
+                ? T("识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着「自动复制译文」）。")
+                : T("识别出来就放进剪贴板，Ctrl+V 能直接粘贴；关着时只记进剪贴板历史。")));
 
         // ---- 查词与朗读、翻译历史（推进去的子页；历史管数据，翻译关着也进得去）
         _content.Children.Add(new Border { Height = 8 });
@@ -242,7 +257,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(Ungated(Anchor("translate.historyExport", SettingsUi.Card(T("导出和清空"), string.Empty, historyButtons))));
     }
 
-    /// <summary>设置 › 翻译 › 高级：译文字号（连一张真卡片预览）、面板大小、翻译前接换行、截图翻译时盖回 / 复制原文。</summary>
+    /// <summary>设置 › 翻译 › 高级：译文字号（连一张真卡片预览）、面板大小、翻译前接换行（截图翻译那两行 PLAN-v41 挪到外面「行为」）。</summary>
     private void BuildTranslateAdvanced(TranslateServiceStore store)
     {
         AddAdvancedHeader("translate");
@@ -304,23 +319,6 @@ internal sealed partial class SettingsWindow
             settings.TranslateJoinLines = isOn;
             SettingsService.Save();
         }));
-
-        _content.Children.Add(SettingsUi.Section(T("截图翻译")));
-        // PLAN-v16 S1（mac d4901574）：默认关
-        Anchor("translate.overlay", AddToggle(T("截图翻译时把译文直接盖回截图上"), T("译文盖回原处，能接着标注"),
-            settings.TranslateScreenshotOverlay, isOn =>
-            {
-                settings.TranslateScreenshotOverlay = isOn;
-                SettingsService.Save();
-            }, T("截图翻译和截图工具栏里的「翻译」都留在截图页里，可以接着标注、复制、保存；关着时在翻译浮窗里看，能对比几个服务、复制译文。")));
-        Anchor("translate.copyRecognized", AddToggle(T("截图翻译时复制识别出的原文"), string.Empty,
-            settings.TranslateCopyRecognized, isOn =>
-            {
-                settings.TranslateCopyRecognized = isOn;
-                SettingsService.Save();
-            }, settings.TranslateAutoCopy
-                ? T("识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着「自动复制译文」）。")
-                : T("识别出来就放进剪贴板，Ctrl+V 能直接粘贴；关着时只记进剪贴板历史。")));
     }
 
     /// <summary>第一 / 第二语言选成同一种（简繁也算）就互换，免得「自动」变成中译中。</summary>

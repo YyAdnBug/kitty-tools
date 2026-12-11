@@ -36,6 +36,8 @@ internal static class UninstallCleanup
         Step("autostart", () => Autostart.Set(false));
         // 资源管理器右键（PLAN-v33）：HKCU 里的菜单删掉（不删的话卸载后右键还有一项、点了没反应）
         Step("explorer-menu", ExplorerMenuHost.Remove);
+        // 公开网址（PLAN-v45）：kittytools:// 的登记删掉
+        Step("public-links", PublicLinks.Remove);
         Step("credentials", () =>
         {
             lines.Add($"credentials deleted={Credentials.DeleteAll()}");

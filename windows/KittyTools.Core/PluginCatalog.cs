@@ -62,7 +62,8 @@ public static class PluginCatalog
         },
         "keepAwake" => new[]
         {
-            T("手动开一段：无限期、几小时，或到某一刻"), T("按时段自动开，比如工作日 9:00–18:00"), T("可以只防系统睡眠、让屏幕照常熄"),
+            // 第二条同 mac（PLAN-v45 R242「这些 App 开着时」）
+            T("手动开一段：无限期、几小时，或到某一刻"), T("按时段自动开，比如工作日 9:00–18:00；也能在指定的程序开着时自动开"), T("可以只防系统睡眠、让屏幕照常熄"),
         },
         "bluetoothSnooze" => new[]
         {
@@ -105,7 +106,8 @@ public static class PluginCatalog
         "statusScreen" => T("没进入时什么都不跑"),
         // PLAN-v33：同 mac pluginBackground 的前半句
         "finderMenu" => T("只在你右键时动：资源管理器起一个 Kitty Tools 把要做的转过来"),
-        "keepAwake" => T("开着时让系统别睡；没开时什么都不跑"),
+        // PLAN-v45 R242：设了「这些 App 开着时」每 5 秒看一眼正在运行的程序（mac「设了 App 时另看正在运行的 App」）
+        "keepAwake" => T("开着时让系统别睡；设了 App 时每 5 秒看一眼正在运行的程序，没开时别的什么都不跑"),
         "bluetoothSnooze" => T("等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"),
         "smoothScroll" => T("接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做"),
         "appShortcuts" => T("看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉"),

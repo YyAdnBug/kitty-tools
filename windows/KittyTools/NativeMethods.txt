@@ -3,6 +3,7 @@ WNDCLASSEXW
 WNDPROC
 DefWindowProc
 GetMessage
+GetMessageTime
 TranslateMessage
 DispatchMessage
 PostMessage
@@ -41,6 +42,7 @@ DwmSetWindowAttribute
 DwmGetWindowAttribute
 DwmFlush
 GetClipboardSequenceNumber
+CountClipboardFormats
 GetClipboardOwner
 OpenClipboard
 CloseClipboard

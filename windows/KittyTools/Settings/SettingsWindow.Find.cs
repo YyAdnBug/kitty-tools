@@ -18,15 +18,17 @@ internal sealed partial class SettingsWindow
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _ringTimer;
 
     /// <summary>侧栏「设置项」那一组此刻列的（搜索词对上的行）。</summary>
-    private List<SettingsItem> SearchResults(string query)
+    private List<SettingsItem> SearchResults(string query) => SettingsIndex.Matching(query, SearchablePages(), Shown);
+
+    /// <summary>侧栏此刻有的页（按侧栏顺序，没添加的插件不算）：侧栏搜索和启动器的设置项那几行（PLAN-v41 R209）共用。</summary>
+    internal static List<string> SearchablePages()
     {
         var hidden = AbsentPlugins();
-        var pages = Pages.Select(page => page.Tag).Where(tag => !hidden.Contains(tag)).ToList();
-        return SettingsIndex.Matching(query, pages, Shown);
+        return Pages.Select(page => page.Tag).Where(tag => !hidden.Contains(tag)).ToList();
     }
 
     /// <summary>这台电脑上、这会儿页面上有没有这一行（只在多块屏时才有的那种）：没有的不列进结果，点了只会换到一页、找不到那一行。</summary>
-    private static bool Shown(SettingsItem item) => item.Id switch
+    internal static bool Shown(SettingsItem item) => item.Id switch
     {
         "notes.deckDisplay" => Displays.All().Count > 1,
         "hotkeys.shotTools" or "hotkeys.shotOutput" => Features.IsOn(Feature.Screenshot),

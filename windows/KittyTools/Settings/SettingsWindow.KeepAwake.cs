@@ -1,5 +1,6 @@
 // 设置 › 保持唤醒（PLAN-v20 K1，照 mac Settings/KeepAwakeTab.swift）。插件页、介绍页、「关于这个插件」在 SettingsWindow.Plugins.cs。
-// 保持唤醒页：现在（状态、时长 +「开始」/「停止」、屏幕也不熄）｜ 定时（开关、星期、全天、从 / 到）｜ 关于这个插件。插件页顶上没有「启用」：
+// 保持唤醒页：现在（状态、时长 +「开始」/「停止」、屏幕也不熄）｜ 定时（开关、星期、全天、从 / 到）｜ 这些 App 开着时（exe 名单，
+// PLAN-v45 R242）｜ 关于这个插件。插件页顶上没有「启用」：
 // 添加了才看得到这一页，页底统一一组「关于这个插件」（mac PluginAboutSection）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -165,6 +166,18 @@ internal sealed partial class SettingsWindow
         {
             SetCardEnabled(row, schedule.IsOn);
         }
+
+        // 这些 App 开着时（PLAN-v45 R242，mac 第七轮体检 N7）：名单的样子同平滑滚动「在这些程序里停用」
+        _content.Children.Add(Anchor("keepAwake.apps", (FrameworkElement)SettingsUi.Section(T("这些 App 开着时"), null,
+            T("列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台电脑，不同步。"))));
+        // 本 App 自己不进名单（它一直开着，等于一直保持唤醒；mac addApp 拦着）：「浏览 exe…」选了它的，加完重建这一页时就拿掉
+        if (Path.GetFileName(Environment.ProcessPath) is { } own &&
+            settings.KeepAwakeApps.RemoveAll(app => string.Equals(app, own, StringComparison.OrdinalIgnoreCase)) > 0)
+        {
+            SettingsService.Save();
+        }
+
+        BuildExcludedApps(settings.KeepAwakeApps, "keepAwake", T("还没有添加 App"));
 
         AddPluginAbout(Feature.KeepAwake);
     }

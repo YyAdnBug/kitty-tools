@@ -5,7 +5,7 @@
 // - Ctrl+T 任务切换；Ctrl+B / I / Shift+X / E 粗体、斜体、删除线、行内代码（NoteMarkdown.Toggle）；Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z 撤销重做；
 //   Ctrl+F 查找；Esc（查找条开着先关它）、Ctrl+W 交给外面收起。
 // - 粘贴一律当纯文本（存的就是纯文本）；选中一段字粘贴一个网址 = 粘成链接（NoteMarkdown.LinkPaste）。粘贴图片在第 7 批。
-// - 点方框切换状态；按住 Ctrl 点链接打开（只认 http / https / mailto）。
+// - 点方框切换状态（方框弹一下，NoteEditor.TaskPop.cs）；按住 Ctrl 点链接打开（只认 http / https / mailto）。
 // - 右键菜单：剪切 / 拷贝 / 粘贴、格式 ›、任务状态 ›、文字颜色 ›（同 mac 的正文菜单）。
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
@@ -182,6 +182,7 @@ internal sealed partial class NoteEditor
         }
 
         ApplyChange(change, start);
+        AnnounceTask(Selection.Location);
         return true;
     }
 
@@ -508,6 +509,9 @@ internal sealed partial class NoteEditor
             ApplyChange(new NoteTasks.Change(
                 new[] { new NoteTasks.Replacement(new NoteRange(box, 1), flipped.ToString()) },
                 new NoteRange(selection.Location - start, selection.Length)), start);
+            // 方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）；读屏念新的状态
+            PopTaskBox(start + box, flipped);
+            AnnounceTask(start + box);
             e.Handled = true;
             return;
         }

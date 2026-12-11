@@ -1,5 +1,6 @@
 // 底部提示停多久、全屏时藏不藏（PLAN-v29 G1，照 mac Shell/Island.swift 的 dwell / DwellLength / hides，0.10.5 a200851e 产品体检 D4）。
 // 设置 › 通用「提示」：停多久（短 / 标准 / 长）、全屏时藏起来；App 那一半在 Shell/Notice.cs。纯函数，配单测。
+// 顶部胶囊收着那一行的标题、详情最宽多少（RowRoom，PLAN-v45 照 mac Island.rowRoom）。
 namespace KittyTools.Core;
 
 public static class NoticeRules
@@ -28,6 +29,48 @@ public static class NoticeRules
     /// <summary>实际停多久（秒）：进行中的 60 秒兜底、不乘倍数；别的 Dwell × Scale。</summary>
     public static double Seconds(bool progress, bool error, bool warning, bool hasDetail, bool hasActions, string? length)
         => progress ? ProgressSeconds : Dwell(error, warning, hasDetail, hasActions) * Scale(length);
+
+    /// <summary>顶部胶囊最宽多少（mac Island.maxWidth）、收着那一行里详情平时最宽 / 压到最窄多少。</summary>
+    public const double RowMaxWidth = 460;
+
+    public const double RowDetailMax = 280;
+
+    public const double RowDetailMin = 120;
+
+    /// <summary>
+    /// 顶部胶囊收着那一行的标题、详情最宽多少（mac Island.rowRoom，多语言第 9 批）：整行（左右各 18、前导 26、间距 10、进度条 56、
+    /// 露出来的按钮——平时是第一个，挂着的那条是全部，按钮左右各 10、之间 8）不超过 RowMaxWidth。放不下时先把详情压到最窄 120，
+    /// 还不够再截标题的尾巴（最窄 60）；放得下时标题不限（null）、详情 280。宽度都是量好的一行字宽：标题 semibold、详情 regular、
+    /// 按钮的字 12 semibold（不含按钮的内边距）。
+    /// </summary>
+    public static (double? Title, double Detail) RowRoom(double titleWidth, double? detailWidth, IReadOnlyList<double> buttonWidths, bool fraction)
+    {
+        var budget = RowMaxWidth - 36 - 26 - 10;
+        if (fraction)
+        {
+            budget -= 56 + 10;
+        }
+
+        if (buttonWidths.Count > 0)
+        {
+            budget -= buttonWidths.Sum(width => width + 20) + (buttonWidths.Count - 1) * 8 + 10;
+        }
+
+        if (detailWidth is not { } detail)
+        {
+            return (titleWidth <= budget ? null : Math.Max(budget, 60), RowDetailMax);
+        }
+
+        budget -= 10;
+        var shown = Math.Min(detail, RowDetailMax);
+        if (titleWidth + shown <= budget)
+        {
+            return (null, RowDetailMax);
+        }
+
+        var detailRoom = Math.Min(shown, Math.Max(RowDetailMin, budget - titleWidth));
+        return (Math.Max(budget - detailRoom, 60), detailRoom);
+    }
 
     /// <summary>
     /// 「全屏时藏起来」（mac Island.hides）：开着、前台窗口（看得见的边框，物理像素）盖满提示所在的那块屏（整块，含任务栏那条）才藏；

@@ -52,10 +52,10 @@ internal static partial class ScreenshotOutput
         }
         else
         {
-            // DIB 先在后台转好，写剪贴板时一次写完（第二版 §2 第 7 条）。按 100% 存时先缩（缩不成就放原图）。
+            // PNG 原样当场进剪贴板，DIB 延迟渲染（PLAN-v42 复查 A5，mac 4e49d698 ②：长截图「已复制」不再等转 DIB 的那一秒多）。
+            // 按 100% 存时先缩（缩不成就放原图）。
             var image = await ExportAsync(png, scale, clipboard) ?? png;
-            var prepared = await ClipboardWriter.PrepareImageAsync(image);
-            written = ClipboardWriter.WriteImagePng(prepared.Png, prepared.Dib);
+            written = ClipboardWriter.WriteImagePngDeferred(image);
         }
 
         if (!written)

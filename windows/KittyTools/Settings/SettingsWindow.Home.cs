@@ -30,7 +30,7 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var catalog = HomeTiles.Catalog();
-        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped, settings.HomeIconStyle);
+        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped);
         AddSubpageHeader("general", "home", HomeLayout.Summary(settings.HomeHidden, CatalogIds(catalog)));
 
         // 组标题「主界面」+ 一行开关（mac MenuBarPage Section("主界面")；没有副标题）
@@ -79,7 +79,7 @@ internal sealed partial class SettingsWindow
     private void SaveHomeOrder(IReadOnlyList<HomeSection> catalog, IReadOnlyList<string> changed)
     {
         var settings = SettingsService.Current;
-        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped, settings.HomeIconStyle);
+        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped);
         settings.HomeOrder = HomeLayout.Reordered(catalog, layout, changed);
         SettingsService.Save();
         BuildPage("general");

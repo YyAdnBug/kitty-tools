@@ -135,8 +135,8 @@ internal sealed partial class ClipRowView : Grid
             markers.Children.Add(Marker(Glyphs.StarFilled, Theme.Brush("Kitty.Favorite", Color.FromArgb(255, 255, 204, 0)), T("收藏")));
         }
 
-        // 按住 Ctrl 才出的数字键帽（前 9 行）。
-        _keyCap = KeyCap.Create(index < 9 ? (index + 1).ToString() : string.Empty);
+        // 按住 Ctrl 才出的数字键帽（前 9 行）：写全「Ctrl+1」（mac「⌘1」，PLAN-v39 对齐，原来只写数字）。
+        _keyCap = KeyCap.Create(index < 9 ? $"Ctrl+{index + 1}" : string.Empty);
         _keyCap.VerticalAlignment = VerticalAlignment.Center;
         _keyCap.Margin = new Thickness(Spacing, 0, 0, 0);
         _keyCap.Visibility = context.ShowsKeyHints && index < 9 ? Visibility.Visible : Visibility.Collapsed;
@@ -484,7 +484,8 @@ internal sealed partial class ClipRowView : Grid
     public static (string Family, string Glyph) KindOf(ClipEntry entry, ContentForm? form) => entry.Kind switch
     {
         ClipKind.Image => ("capture", Glyphs.Image),
-        ClipKind.Files => ("shortcut", entry.Files.Length == 1 && !System.IO.Directory.Exists(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
+        // 不在界面线程上看路径（PLAN-v40 R203，mac E8）：一个文件按名字猜，没有扩展名的当文件夹
+        ClipKind.Files => ("shortcut", entry.Files.Length == 1 && !ClipPreviewRules.LooksLikeFolder(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
         _ => form switch
         {
             ContentForm.Color => ("general", Glyphs.Palette),
@@ -555,6 +556,32 @@ internal static class ClipHeaderView
             // 吸顶的那条不进读屏（列表里那条读得到），也不接点击。
             AutomationProperties.SetAccessibilityView(grid, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             grid.IsHitTestVisible = false;
+            // 底下再往下 12 从实淡到透明（mac stickyHeaderFill，PLAN-v39 对齐：下面那行字不再从硬边下露出半截）；高对比度不淡
+            if (!Theme.IsHighContrast)
+            {
+                var fill = Theme.Value(0xFBFBFB, 0x2B2B2B);
+                var stack = new Grid { IsHitTestVisible = false };
+                stack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ClipListLayout.HeaderHeight) });
+                stack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
+                stack.Children.Add(grid);
+                var fade = new Border
+                {
+                    Background = new LinearGradientBrush
+                    {
+                        StartPoint = new Windows.Foundation.Point(0, 0),
+                        EndPoint = new Windows.Foundation.Point(0, 1),
+                        GradientStops =
+                        {
+                            new GradientStop { Color = fill, Offset = 0 },
+                            new GradientStop { Color = Color.FromArgb(0, fill.R, fill.G, fill.B), Offset = 1 },
+                        },
+                    },
+                };
+                Grid.SetRow(fade, 1);
+                stack.Children.Add(fade);
+                AutomationProperties.SetAccessibilityView(stack, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                return stack;
+            }
         }
 
         return grid;

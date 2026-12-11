@@ -372,6 +372,7 @@ public sealed class L10nTests
             "单测和 --settings-probe 用的检查结果（mac 读不读得了），不显示"),
         ("KittyTools.Core/Calculator.cs", Array.Empty<string>(), true, "单位、进制的中文名：解析输入用，中英都认（同 mac）"),
         ("KittyTools.Core/CompressionRules.cs", new[] { " 压缩版" }, false, "录屏压缩版的文件名后缀：按它认压缩版，永远不翻（PLAN-v37 D 替用户定的 1）"),
+        ("KittyTools.Core/TrimRules.cs", new[] { " 修剪版" }, false, "录屏修剪版的文件名后缀：按它认修剪版、再剪不叠后缀，永远不翻（PLAN-v43，同 mac trimmedSuffix）"),
         ("KittyTools.Core/ExchangeRates.cs", Array.Empty<string>(), true, "货币的中文叫法、问法里去掉的字：解析输入用（同 mac）"),
         ("KittyTools.Core/FileSearchHints.cs", new[] { " 万项" }, false, "只在中文界面走的分支（英文没有「万」，写 {0} items）"),
         ("KittyTools.Core/ImportReview.cs", new[] { "Kitty Tools 自动备份", "Kitty Tools 导入前" }, false, "备份的文件名：列备份、轮换、恢复都按它认，永远不翻"),
@@ -426,7 +427,7 @@ public sealed class L10nTests
         ("KittyTools/Clipboard/ClipboardPanel.xaml.cs", new[] { "工作", "灵感" }, false, "截图自检建的两个收藏夹：用户数据"),
         ("KittyTools/ExplorerMenu/ExplorerMenuHost.cs", new[] { "路径" }, false, "CopiedDetail 认的单位（只认「路径」「名称」两种整句，PLAN-v37 E 替用户定的 6）"),
         ("KittyTools/Launcher/LauncherActions.cs",
-            new[] { "贴图", "截完图", "划词", "选中", "防息屏", "防止睡眠", "快捷键列表", "菜单快捷键", "脚本命令", "脚本写法" }, false,
+            new[] { "贴图", "截完图", "划词", "选中", "防息屏", "防止睡眠", "快捷键列表", "菜单快捷键", "脚本命令", "脚本写法", "粘贴队列", "下一条" }, false,
             "动作的英文别名后面另加的中文搜索词：只进搜索名（同 mac LauncherItem）"),
         ("KittyTools/Launcher/LauncherModel.cs", new[] { "保持唤醒 " }, false, "认行标题的中文前缀（界面语言的那个之外再认中文的）"),
         ("KittyTools/Launcher/LauncherPanel.xaml.cs", new[] { "录", "100 美元 转 英" }, false, "截图自检往搜索框里填的"),
@@ -460,6 +461,7 @@ public sealed class L10nTests
                 "远程", "立即开始", "控制条", "点按", "分辨率", "画质", "文件大小", "倒数", "清洁", "擦屏幕", "拦住", "表情",
                 "常亮", "笔记", "备忘", "药丸", "浮动", "休息", "催促", "全屏", "边框", "间隔", "热键", "冲突",
                 "截图时", "连按", "屏蔽", "不响应", "版本", "日志", "发布", "自动检查", "欢迎", "引导",
+                "动图", "剪辑",
                 "Kitty Tools 自动备份", "Kitty Tools 导入前", "下课铃.mp3",
             }, false,
             "侧栏「搜索设置」每一页的搜索词（PageKeywords）：只进搜索，表里有英文的另外认英文；备份的文件名永远不翻；提醒编辑框截图自检的假提示音文件"),
@@ -499,6 +501,7 @@ public sealed class L10nTests
     private static readonly (string File, string Why)[] WholeFiles =
     [
         ("KittyTools.Core/Schema.cs", "数据库迁移每一步的说明，只在代码里看"),
+        ("KittyTools.Core/TimeQuery.cs", "城市名、问法里的词和正则：只用来解析输入，不显示（同 mac TimeQuery；显示的字都走 T，表里有英文）"),
         ("KittyTools/App/CopyFileProbe.cs", "--copy-file-probe"),
         ("KittyTools/App/ElementProbe.cs", "--element-probe"),
         ("KittyTools/App/HeightAnimationProbe.cs", "高度动画逐帧自检"),

@@ -6,6 +6,8 @@
 // 按住面板上没有控件的地方（底栏的字、空白处）拖动能挪，松手记下左上角（上次位置用它，没拖过按屏幕上方）。
 // 拖边改大小（PLAN-v14 V9–V11，mac 3e94388d）：系统的拖边（PanelResize），左右改宽（560–1200）、下边改最多几行（6.5–14.5，按半行吸附）、
 // 下面两个角两样一起；顶边不动。拖的时候内容改高度先不做，松手记进设置（这台电脑自己的，不导出）、再按新上限改一次高度。
+// 剪贴板的卡片样式（PLAN-v39，mac OverlayPanel bottomSpanning）：鼠标所在屏工作区底部横跨、左右下各留 8，从底边升起；
+// 不能拖、不能拖边、不记位置；开对话框时往上长（底边不动）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -45,6 +47,8 @@ internal sealed unsafe class OverlayWindow : Window
     private bool _hiding;
     // 固定面板（第三版 §4）：固定后点别处不收起，粘贴粘进最近一个不是本 App 的前台窗口。
     private bool _pinned;
+    /// <summary>这一次呼出：呼出前点开的慢程序启动完抢走前台时拿回来（PLAN-v41 复查 C3，mac LaunchSteal）；收起就放掉。</summary>
+    private LaunchSteal? _launchSteal;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _foregroundTimer;
     private double _scale = 1;
     /// <summary>这次出现在的那块屏的工作区（长高时夹进去）。</summary>
@@ -105,6 +109,15 @@ internal sealed unsafe class OverlayWindow : Window
         _host.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnHostPointerMoved), true);
         _host.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndDrag()), true);
         _host.PointerCaptureLost += (_, _) => EndDrag();
+        // 面板样式在别处换了（同步、导入、设置页）：开着的剪贴板面板收起，下一次呼出是另一种样子（mac applyClipboardStyle，PLAN-v39）
+        SettingsService.Changed += () =>
+        {
+            if (_visible && _kind == OverlayKind.Clipboard && _clipboard is { } clipboard &&
+                clipboard.IsCards != (SettingsService.Current.ClipboardStyle == "cards"))
+            {
+                HideOverlay(restoreForeground: false);
+            }
+        };
     }
 
     public bool IsVisible => _visible;
@@ -170,6 +183,16 @@ internal sealed unsafe class OverlayWindow : Window
         _kind = kind;
         _pinned = false;
         _host.RequestedTheme = Theme.ElementTheme;
+        // 开着时换成另一块（剪贴板 ↔ 启动器）也算一次呼出（mac summoned()）
+        if (_visible && _launchSteal is not null)
+        {
+            _launchSteal.Summoned();
+        }
+        else
+        {
+            _launchSteal?.End();
+            _launchSteal = new LaunchSteal();
+        }
 
         var before = Foreground.Get();
         // 便签的正文拿着焦点（全部便签窗口、那叠里打开的、浮动便签）：粘进那条便签（PLAN-v13 第 8 批，同 mac「从剪贴板 / 启动器粘贴落进便签」；
@@ -185,6 +208,8 @@ internal sealed unsafe class OverlayWindow : Window
             _previousForeground = default;
         }
 
+        // 收起前改高度的弹簧可能还没走完（变高 0.18 s）：停掉它，不然露出来以后被拖回上一次要的高度（PLAN-v41 R214，mac b8668fe0 / 3bc57bae）
+        _heightTimer.Stop();
         _host.Children.Clear();
         if (kind == OverlayKind.Clipboard && ClipboardService.Instance is not null)
         {
@@ -216,7 +241,16 @@ internal sealed unsafe class OverlayWindow : Window
         }
 
         Log.Info($"overlay.content kind={kind} height={_heightDip:F0}");
-        PositionAtPointer(_heightDip);
+        _resize.Enabled = !Cards;
+        if (Cards)
+        {
+            PositionShelf(_heightDip);
+        }
+        else
+        {
+            PositionAtPointer(_heightDip);
+        }
+
         _visible = true;
         Activate();
         Foreground.Restore(_hwnd);
@@ -232,13 +266,19 @@ internal sealed unsafe class OverlayWindow : Window
         PInvoke.DwmFlush();
         // 入场：透明度 0→1 + 内容下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。
         var panel = kind == OverlayKind.Clipboard ? (FrameworkElement)_clipboard! : _launcher!;
-        if (SettingsService.Current.PanelSqueezeEntrance)
+        if (Cards)
+        {
+            // 卡片样式从底边升起（mac glide；窗口本身不挪，内容往上走 24 + 淡入；减弱动画时只淡入）
+            Motion.Entrance(panel, MotionCurve.Glide, rise: 24);
+        }
+        else if (SettingsService.Current.PanelSqueezeEntrance)
         {
             Motion.SqueezeIn(panel);
         }
         else
         {
-            Motion.Entrance(panel);
+            // 内容从上方 6 落下：settle 带 0.12 的回弹（PLAN-v41 样式对齐，mac OverlayPanel.animateIn）
+            Motion.Entrance(panel, MotionCurve.Settle, spring: new SpringSpec(0.24, 0.12));
         }
         Log.Info($"overlay.show kind={kind} height={_heightDip:F0}");
     }
@@ -255,6 +295,8 @@ internal sealed unsafe class OverlayWindow : Window
         {
             _visible = false;
             _pinned = false;
+            _launchSteal?.End();
+            _launchSteal = null;
             _foregroundTimer?.Stop();
             _clipboard?.OnHidden();
             _launcher?.OnHidden();
@@ -326,8 +368,8 @@ internal sealed unsafe class OverlayWindow : Window
     }
 
     /// <summary>
-    /// 内容高度变了：顶边不动，只改高度（PLAN-v2 §3.5）。按内容变化（换选中、换范围、开面板）
-    /// 用 settle 弹簧；每按一个键结果就变的那种不带动画，直接跳。
+    /// 内容高度变了：顶边不动，只改高度（PLAN-v2 §3.5）。按内容变化（换选中、换范围、开面板、后到的结果）走不回弹的弹簧
+    /// （变高 0.18 s、变矮 0.14 s，同 mac Style.Motion.panelTaller / panelShorter，PLAN-v41）；连着打字、Ctrl+K 菜单开着时不带动画，直接跳。
     /// </summary>
     private void RequestHeight(double dip, bool animated)
     {
@@ -338,7 +380,9 @@ internal sealed unsafe class OverlayWindow : Window
             return;
         }
 
-        if (!_visible || Math.Abs(dip - _heightDip) < 1)
+        // 弹簧还在走：眼下的高度是半路上的，和这次要的一样也照改——往高里刚起步又要回原来的高度时，按眼下的高度比就跳过了，
+        // 弹簧接着走完、停在高的那头，下面留一大块空白（PLAN-v41 R214，mac 17c8252b：启动器打 z 马上删掉）
+        if (!_visible || (Math.Abs(dip - _heightDip) < 1 && !_heightTimer.IsRunning))
         {
             return;
         }
@@ -359,8 +403,8 @@ internal sealed unsafe class OverlayWindow : Window
 
     private void StepHeight()
     {
-        var spec = MotionCurves.Of(MotionCurve.Settle);
-        var duration = spec?.Duration ?? 0.24;
+        // 变高 0.18 s、变矮 0.14 s，不回弹（mac panelTaller / panelShorter）
+        var duration = _heightTo >= _heightFrom ? 0.18 : 0.14;
         var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / duration;
         if (t >= 1)
         {
@@ -370,13 +414,21 @@ internal sealed unsafe class OverlayWindow : Window
             return;
         }
 
-        var height = SpringEase.Lerp(_heightFrom, _heightTo, t, spec?.Bounce ?? 0);
+        var height = SpringEase.Lerp(_heightFrom, _heightTo, t, 0);
         _heightDip = height;
         ApplyHeight(height);
     }
 
     private void ApplyHeight(double dip)
     {
+        if (Cards)
+        {
+            // 底边不动、往上长（夹在工作区里）
+            var shelf = ClipShelfLayout.Frame(_work, _scale, dip);
+            AppWindow.MoveAndResize(new RectInt32(shelf.X, shelf.Y, shelf.Width, shelf.Height));
+            return;
+        }
+
         var widthPx = MonitorLayout.Pixels(_widthDip, _scale);
         var heightPx = MonitorLayout.Pixels(dip, _scale);
         var position = AppWindow.Position;
@@ -476,6 +528,8 @@ internal sealed unsafe class OverlayWindow : Window
             // 点的可能是归面板所有的窗口（Ctrl+Y 放大预览）：WS_EX_NOACTIVATE 拦不住 XAML 点击时抢焦点把它激活，
             // 以前面板一失去激活就收起、放大卡跟着没了（2026-10-29 用户反馈；mac 点放大卡面板不收）。
             // 等这一轮激活换完再看前台是谁：是面板自己的附属窗口就不收，把激活还给面板（键盘一直归面板）。
+            // 呼出前点开的慢程序启动完抢走的那一下（PLAN-v41 复查 C3）也不收：拿回来。鼠标键按没按着要在这一刻读（点了别处时还按着）。
+            var click = LaunchSteal.MouseButtonDown();
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (!_visible || _hiding)
@@ -495,6 +549,11 @@ internal sealed unsafe class OverlayWindow : Window
                     return;
                 }
 
+                if (_launchSteal?.Steals(foreground, click) == true && Reclaim())
+                {
+                    return;
+                }
+
                 HideOverlay(restoreForeground: false);
             });
             return;
@@ -511,6 +570,27 @@ internal sealed unsafe class OverlayWindow : Window
                 DispatcherQueue.TryEnqueue(() => _launcher?.FocusSearch());
             }
         }
+    }
+
+    /// <summary>
+    /// 慢程序启动时抢走前台的那一下（PLAN-v41 复查 C3，mac LaunchSteal.reclaim）：前台先还给呼出前的程序（慢程序开在它后面，
+    /// 粘贴照旧落回它；从自己的窗口呼出的没有它），再把面板拿回来、焦点回输入框（CodeActivated 那一支）。
+    /// 拿之前再看一眼：这一会儿鼠标键按下了（点了别处）、面板收了，就不拿，照常收起。
+    /// </summary>
+    private bool Reclaim()
+    {
+        if (_previousForeground != default && PInvoke.IsWindow(_previousForeground))
+        {
+            Foreground.Restore(_previousForeground);
+        }
+
+        if (!_visible || _hiding || LaunchSteal.MouseButtonDown())
+        {
+            return false;
+        }
+
+        Activate();
+        return Foreground.Restore(_hwnd);
     }
 
     /// <summary>
@@ -553,11 +633,25 @@ internal sealed unsafe class OverlayWindow : Window
         AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
     }
 
+    /// <summary>这一次是剪贴板的卡片样式（面板 OnShown 时按设置定）。</summary>
+    private bool Cards => _kind == OverlayKind.Clipboard && _clipboard?.IsCards == true;
+
+    /// <summary>卡片样式：鼠标所在屏的工作区底部横跨（Core ClipShelfLayout.Frame）。</summary>
+    private void PositionShelf(double heightDip)
+    {
+        var display = Displays.AtCursor();
+        _scale = display.Scale <= 0 ? 1 : display.Scale;
+        _work = display.Work;
+        var rect = ClipShelfLayout.Frame(_work, _scale, heightDip);
+        AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+    }
+
     // ---- 拖动挪面板（上次位置记的就是这里）
 
     private void OnHostPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (!_visible || !e.GetCurrentPoint(_host).Properties.IsLeftButtonPressed ||
+        // 卡片样式固定在屏幕底部，不能拖（mac bottomSpanning 不记位置）
+        if (!_visible || Cards || !e.GetCurrentPoint(_host).Properties.IsLeftButtonPressed ||
             IsControl(e.OriginalSource as DependencyObject))
         {
             return;

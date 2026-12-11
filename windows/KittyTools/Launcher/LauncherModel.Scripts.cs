@@ -1,0 +1,298 @@
+// 启动器里脚本的一整页（PLAN-v41 复查 MD:74，照 mac LauncherModel+Scripts：review / output）：列表原地换成高 320 的一页，不再另开窗口。
+// - 看全文：从网上下载的脚本第一次跑之前，Enter「运行」（刚显示出来那 1 秒的 Enter 不算，看不见的字放不过）、Esc「返回」。
+// - 全部输出（mode full）：启动器留着、边跑边显示；跑完 Enter 粘贴、Ctrl+C 复制、Ctrl+R 重跑、Esc 返回；还在跑时 Esc 停。
+//   跑着时启动器收起了：接着跑，右下角挂「正在运行」带「停止」，跑完说结果（mac detach + deliver）。
+// 页的样子在 ScriptPageView，底栏和按键在 LauncherPanel。
+using System.Text;
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+
+namespace KittyTools;
+
+/// <summary>脚本那一页现在的样子（一次看全文或一次运行一份）。</summary>
+internal sealed class ScriptPage
+{
+    public required ScriptCommand Script { get; init; }
+
+    public required IReadOnlyList<string> Arguments { get; init; }
+
+    /// <summary>true = 看全文那一页；false = 全部输出那一页。</summary>
+    public required bool IsReview { get; init; }
+
+    /// <summary>看全文：显示出来的全文（看不见的字标成 ⟦U+…⟧）；读不出来是 null。</summary>
+    public string? Text { get; init; }
+
+    /// <summary>看全文：有看不见的字，不能运行。</summary>
+    public bool Blocked { get; init; }
+
+    /// <summary>看全文：读不出来的原因（mac reading.problem）。</summary>
+    public string? Problem { get; init; }
+
+    /// <summary>显示出来的时刻（TickCount64）：看全文的 1 秒、输出页的「已 N 秒」都按它。</summary>
+    public long ShownAt { get; set; } = Environment.TickCount64;
+
+    /// <summary>输出：写到现在的全部（含颜色码）。</summary>
+    public StringBuilder Raw { get; } = new();
+
+    public bool IsRunning { get; set; }
+
+    /// <summary>输出：没跑成的那一句（红字）。</summary>
+    public string? Failure { get; set; }
+
+    public CancellationTokenSource? Stop { get; set; }
+
+    /// <summary>看全文：看够 1 秒、读到了、没有看不见的字（mac isRunnable && isSettled）。</summary>
+    public bool IsRunnable => IsReview && Text is not null && !Blocked && Environment.TickCount64 - ShownAt >= LauncherModel.ReviewDwellMs;
+
+    /// <summary>输出：粘贴、复制的那一份（去掉颜色码、结尾的换行）。</summary>
+    public string Payload => ScriptText.Payload(Raw.ToString());
+}
+
+internal sealed partial class LauncherModel
+{
+    /// <summary>看全文那一页刚出来时 Enter 不算的那一段（mac reviewDwell）：呼出时照习惯连按两下 Enter 的第二下不能直接放行。</summary>
+    public const long ReviewDwellMs = 1000;
+
+    /// <summary>脚本那一页；null = 结果列表。</summary>
+    public ScriptPage? Page { get; private set; }
+
+    /// <summary>那一页换了、长了（面板重画那一页和底栏）。</summary>
+    public Action PageChanged { get; set; } = () => { };
+
+    /// <summary>全部输出的脚本在跑着时启动器收起了的（跑完右下角说结果）。</summary>
+    private readonly HashSet<ScriptPage> _detachedPages = new();
+
+    /// <summary>从网上下载的脚本：列表换成它的全文（mac showReview）。</summary>
+    private void ShowReview(ScriptCommand script, IReadOnlyList<string> arguments)
+    {
+        string? text = null;
+        string? problem = null;
+        try
+        {
+            text = File.ReadAllText(script.Path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem = T("没能打开「{0}」", script.Title);
+            Log.Warn($"script.review-read {ex.GetType().Name}");
+        }
+
+        var (shown, blocked) = text is null ? ((string?)null, false) : ScriptText.Revealed(text);
+        _armed = null;
+        Page = new ScriptPage { Script = script, Arguments = arguments, IsReview = true, Text = shown, Blocked = blocked, Problem = problem };
+        PageChanged();
+        Announce(T("这个脚本是从网上下载的，先看一眼再运行。按回车运行，按 Esc 返回"));
+        Log.Info($"script.review blocked={blocked}");
+    }
+
+    /// <summary>看过了（Enter / 「运行」）：去掉下载标记，照常跑（mac approveReview）。</summary>
+    public void ApproveReview()
+    {
+        if (Page is not { IsReview: true } page || !page.IsRunnable)
+        {
+            Beep();
+            return;
+        }
+
+        Page = null;
+        ScriptRunner.ClearDownloaded(page.Script.Path);
+        ScriptLibrary.Refresh();
+        var script = page.Script with { IsDownloaded = false };
+        if (script.Mode == ScriptMode.List)
+        {
+            // 列表脚本：回到结果，脚本库重读完（去掉了下载标记）会重列、这下可以跑了（mac approveReview → search）
+            PageChanged();
+            return;
+        }
+
+        if (!script.HasSecret)
+        {
+            Record(ScriptItem(script) with { Payload = null, Subtitle = string.Empty });
+        }
+
+        StartScript(script, page.Arguments);
+    }
+
+    /// <summary>不跑了（Esc / 「返回」）：回到结果。</summary>
+    public void CancelReview()
+    {
+        if (Page is { IsReview: true })
+        {
+            Page = null;
+            PageChanged();
+        }
+    }
+
+    /// <summary>跑一条看过（或不用看）的脚本：全部输出的留在启动器里，别的收起再跑（ScriptHost 按模式交结果）。</summary>
+    private void StartScript(ScriptCommand script, IReadOnlyList<string> arguments)
+    {
+        if (script.Mode == ScriptMode.Full)
+        {
+            StartFull(script, arguments);
+            return;
+        }
+
+        var target = OverlayHost.PasteTarget;
+        Executed = true;
+        HidePanel();
+        ScriptHost.Run(script, arguments, target);
+    }
+
+    /// <summary>全部输出（mac startFull）：列表换成输出那一页，边跑边把写到现在的放上去；Ctrl+R 重跑也走这里。</summary>
+    private void StartFull(ScriptCommand script, IReadOnlyList<string> arguments)
+    {
+        var page = new ScriptPage { Script = script, Arguments = arguments, IsReview = false, IsRunning = true, Stop = new CancellationTokenSource() };
+        Page = page;
+        PageChanged();
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        var pending = false;
+        void Live(string piece) => queue?.TryEnqueue(() =>
+        {
+            page.Raw.Append(piece);
+            // 最多 0.1 s 重画一次（边跑边来的输出可能很碎）
+            if (!pending && Page == page)
+            {
+                pending = true;
+                var timer = queue.CreateTimer();
+                timer.Interval = TimeSpan.FromMilliseconds(100);
+                timer.IsRepeating = false;
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    pending = false;
+                    if (Page == page)
+                    {
+                        PageChanged();
+                    }
+                };
+                timer.Start();
+            }
+        });
+
+        _ = RunFullAsync(page, Live);
+    }
+
+    private async Task RunFullAsync(ScriptPage page, Action<string> live)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var outcome = await ScriptRunner.RunAsync(page.Script, page.Arguments, page.Stop!.Token, live);
+        Log.Info($"script.run end={outcome.End} code={outcome.ExitCode} ms={watch.ElapsedMilliseconds} mode={page.Script.Mode}");
+        page.IsRunning = false;
+        page.Stop = null;
+        page.Failure = ScriptHost.Failure(outcome, page.Script);
+        // 输出那一页是这一次的全部：没跑成时接上错误输出（mac outputPage）
+        page.Raw.Clear();
+        page.Raw.Append(outcome.Output);
+        if (!outcome.Succeeded && ScriptText.Payload(outcome.Error).Length > 0)
+        {
+            var text = page.Raw.ToString().TrimEnd('\n', '\r');
+            page.Raw.Clear();
+            page.Raw.Append(text).Append(text.Length == 0 ? string.Empty : "\n\n").Append(outcome.Error);
+        }
+
+        if (_detachedPages.Remove(page))
+        {
+            // 跑着时启动器收起了：右下角说结果（Esc 停掉的不说）
+            if (outcome.End != ScriptRunner.End.Stopped)
+            {
+                NoticeHost.Show(page.Failure is null ? T("「{0}」运行完了", page.Script.Title) : T("「{0}」没成", page.Script.Title),
+                    page.Failure ?? ScriptText.LastLine(outcome.Output) ?? string.Empty,
+                    page.Failure is null ? NoticeTone.Normal : NoticeTone.Error);
+            }
+
+            return;
+        }
+
+        if (Page == page)
+        {
+            page.ShownAt = Environment.TickCount64;
+            PageChanged();
+            Announce(page.Failure ?? T("「{0}」运行完了", page.Script.Title));
+        }
+    }
+
+    /// <summary>输出那一页的 Ctrl+R：同样的参数再跑一次（按脚本现在的样子；还在跑的、写了 confirm 的、已经不在了的不跑）。</summary>
+    public void RerunOutput()
+    {
+        if (Page is not { IsReview: false, IsRunning: false } page || page.Script.Confirmation is not null)
+        {
+            Beep();
+            return;
+        }
+
+        if (Scripts.FirstOrDefault(script => string.Equals(script.Path, page.Script.Path, StringComparison.OrdinalIgnoreCase)) is not { IsDownloaded: false } script)
+        {
+            NoticeHost.Show(T("「{0}」不在了", page.Script.Title), T("脚本被删掉、关掉或者换过了"), NoticeTone.Normal);
+            Beep();
+            return;
+        }
+
+        StartFull(script, page.Arguments);
+    }
+
+    /// <summary>这一页能不能 Ctrl+R（底栏的「重跑」跟着它）。</summary>
+    public bool CanRerunOutput => Page is { IsReview: false, IsRunning: false } page && page.Script.Confirmation is null;
+
+    /// <summary>输出那一页的 Esc：回到结果，还在跑就停掉。</summary>
+    public void CloseOutput()
+    {
+        if (Page is not { IsReview: false } page)
+        {
+            return;
+        }
+
+        page.Stop?.Cancel();
+        Page = null;
+        PageChanged();
+    }
+
+    /// <summary>输出那一页的 Enter：把全部输出粘贴到原来的程序（同计算结果的粘贴，记进剪贴板历史）。</summary>
+    public void PasteOutput()
+    {
+        if (Page is not { IsReview: false, IsRunning: false } page || page.Payload.Length == 0)
+        {
+            Beep();
+            return;
+        }
+
+        Page = null;
+        Paste(page.Payload);
+    }
+
+    /// <summary>输出那一页的 Ctrl+C：全部复制（记进剪贴板历史），收起，右下角说一声。</summary>
+    public void CopyOutput()
+    {
+        if (Page is not { IsReview: false, IsRunning: false } page || page.Payload.Length == 0)
+        {
+            Beep();
+            return;
+        }
+
+        var text = page.Payload;
+        Page = null;
+        if (ClipboardWriter.WriteText(text))
+        {
+            ClipboardService.Instance?.MarkOwnWrite();
+            ClipboardService.Instance?.Store.RecordOwnText(text);
+        }
+
+        Close();
+        NoticeHost.Show(T("已复制「{0}」的输出", page.Script.Title), LauncherText.FirstLine(text), NoticeTone.Normal);
+    }
+
+    /// <summary>收起时：看全文的不留；全部输出还在跑的接着跑，右下角挂「正在运行」带「停止」（mac detach）。</summary>
+    private void DetachPage()
+    {
+        if (Page is not { } page)
+        {
+            return;
+        }
+
+        Page = null;
+        if (page is { IsReview: false, IsRunning: true, Stop: { } stop })
+        {
+            _detachedPages.Add(page);
+            NoticeHost.Show(T("正在运行「{0}」", page.Script.Title), string.Empty, NoticeTone.Normal, new NoticeAction(T("停止"), stop.Cancel));
+        }
+    }
+}

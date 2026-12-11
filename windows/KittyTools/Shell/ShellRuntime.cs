@@ -81,6 +81,8 @@ internal sealed class ShellRuntime
             {
                 Clipboard = ClipboardService.Start(database, new ImageStore(Paths.ImagesDirectory));
                 Clipboard.Suspended = !Features.IsOn(Feature.Clipboard);
+                // 「忽略下一次复制」用掉了（PLAN-v40 R202）：顶部说一声
+                Clipboard.SkippedNext += () => NoticeHost.Show(T("这一次复制没有记录"), T("之后照常记录"), NoticeTone.Normal);
                 // 自检用：不记剪贴板（同步冒烟、内存探针这类不该把用户此刻复制的东西录进测试库）。
                 Clipboard.Paused = Paths.IsTestProfile && Environment.GetCommandLineArgs()
                     .Contains("--clipboard-paused", StringComparer.OrdinalIgnoreCase);
@@ -89,6 +91,8 @@ internal sealed class ShellRuntime
                 LauncherFavorites.Start(database);
                 // 截图历史（PLAN-v8）：同一个库的 shots 表，图在 <数据目录>\shots\。
                 ShotHistory.Start(database, DispatcherQueue.GetForCurrentThread()!);
+                // 晾衣绳上次挂着的挂回去（PLAN-v42 R217，mac 4e49d698 跨重启）：不出来、不摇
+                Clothesline.Restore();
                 // 同步（第五版）：本机编号、账本和执行层。
                 var syncDevice = SyncDevice.Start(database);
                 var syncLedger = SyncLedger.Start(database);
@@ -193,6 +197,8 @@ internal sealed class ShellRuntime
         SmoothScrollHost.Apply();
         // 资源管理器右键（插件，PLAN-v33）：添加了写菜单（先问一次系统 tar），没添加删掉上次留下的
         ExplorerMenuHost.Apply();
+        // 其他 App 发来的提示（PLAN-v45）：开着时登记 kittytools:// 网址，关着删掉上次留下的
+        PublicLinks.Apply();
 
         // App 快捷键（插件，PLAN-v32）：添加了才听键盘；起停跟着 ApplyFeatures
         if (Features.IsOn(Feature.AppShortcuts))
@@ -226,6 +232,8 @@ internal sealed class ShellRuntime
             dispatcher?.TryEnqueue(HomePanel.ShowAtCursor));
         // 这次是资源管理器右键起的：管道开了（别的几样会转进来）再交那一样，攒成一批
         ExplorerMenuHost.ReceivePending();
+        // 这次是公开网址起的：同上
+        PublicLinks.ReceivePending();
 
         Log.Info("shell.ready");
         Theme.VerifyThemeResources();
@@ -235,6 +243,7 @@ internal sealed class ShellRuntime
         DesktopIcons.RecoverAfterCrash();
         _ = RecordingHost.RecoverOnStartupAsync();
         _ = AudioHost.RecoverOnStartupAsync();
+        VideoJobs.CleanUpOnStartup();
 
         // REVIEW R11：截图卡片拖出去的临时 PNG 启动时清空（用时生成，不在每次拖出后删）。
         try
@@ -1268,20 +1277,153 @@ internal sealed class ShellRuntime
         }
     }
 
+    /// <summary>暂停记录选了时长（15 分钟 / 1 小时）时到点恢复的计时和那一刻（UTC）；手动恢复、再暂停时取消（PLAN-v40 R202，mac clipboardResume）。</summary>
+    private CancellationTokenSource? _clipboardResume;
+    private DateTime? _clipboardResumeAt;
+
+    /// <summary>
+    /// 暂停 / 恢复记录剪贴板（托盘、启动器）：不存盘，重启后自动恢复记录（免得忘了关）。没暂停时 = 暂停到手动恢复；暂停着时 = 恢复，
+    /// 「撤销」接着暂停到原来那一刻（定时暂停没到点的话，mac togglePauseRecording）。
+    /// </summary>
     public void TogglePauseClipboard(bool quiet = false)
+    {
+        if (Clipboard is not { } clipboard || !Features.IsOn(Feature.Clipboard))
+        {
+            return;
+        }
+
+        if (!clipboard.Paused)
+        {
+            PauseClipboard(null, quiet);
+            return;
+        }
+
+        TimeSpan? remaining = _clipboardResumeAt is { } at && at > DateTime.UtcNow ? at - DateTime.UtcNow : null;
+        SetClipboardPaused(false);
+        if (!quiet)
+        {
+            NoticeHost.Show(T("已恢复记录剪贴板"), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () => PauseClipboard(remaining)));
+        }
+    }
+
+    /// <summary>
+    /// 暂停一段（托盘「暂停记录剪贴板 ▸ 15 分钟 / 1 小时 / 直到我恢复」，PLAN-v40 R202，mac 8dc4b540 U6 pauseRecording(for:)）：到点自己恢复、顶部说一声。
+    /// duration 是 null = 直到恢复。
+    /// </summary>
+    public void PauseClipboard(TimeSpan? duration, bool quiet = false)
     {
         if (Clipboard is null || !Features.IsOn(Feature.Clipboard))
         {
             return;
         }
 
-        Clipboard.Paused = !Clipboard.Paused;
-        Tray.Refresh();
-        if (!quiet)
+        SetClipboardPaused(true);
+        _clipboardResume?.Cancel();
+        _clipboardResume = null;
+        _clipboardResumeAt = null;
+        if (duration is { } span)
         {
-            NoticeHost.Show(T("剪贴板记录"), Clipboard.Paused ? T("已暂停") : L10n.Id("clipboard.recordingResumed", "已恢复"), NoticeTone.Normal,
-                new NoticeAction(T("撤销"), () => TogglePauseClipboard()));
+            var at = DateTime.UtcNow + span;
+            _clipboardResumeAt = at;
+            _clipboardResume = new CancellationTokenSource();
+            _ = ResumeClipboardAtAsync(at, _clipboardResume.Token);
         }
+
+        if (quiet)
+        {
+            return;
+        }
+
+        var detail = _clipboardResumeAt is { } resumes
+            ? T("复制的内容不进历史，{0:t} 自动恢复", resumes.ToLocalTime())
+            : T("复制的内容不进历史，再点一次恢复");
+        NoticeHost.Show(T("已暂停记录剪贴板"), detail, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+        {
+            if (Clipboard?.Paused == true)
+            {
+                SetClipboardPaused(false);
+            }
+        }));
+    }
+
+    /// <summary>暂停记录的几处一起设（采集、托盘图标）：暂停时清掉「忽略下一次复制」，恢复时取消到点恢复的计时（mac setRecordingPaused）。</summary>
+    private void SetClipboardPaused(bool paused)
+    {
+        if (Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        clipboard.Paused = paused;
+        if (paused)
+        {
+            clipboard.SkipsNextCopy = false;
+        }
+        else
+        {
+            _clipboardResume?.Cancel();
+            _clipboardResume = null;
+            _clipboardResumeAt = null;
+        }
+
+        Tray.Refresh();
+    }
+
+    /// <summary>
+    /// 到点恢复。mac 用连续时钟（睡着的时间也算：合上盖子一小时，醒来就该恢复了）；Windows 的计时器睡眠时不走，所以按墙上的时间、
+    /// 每分钟最多看一次，醒来时（WM_POWERBROADCAST）另外当场看一次（ResumeClipboardIfDue）。
+    /// </summary>
+    private async Task ResumeClipboardAtAsync(DateTime at, CancellationToken token)
+    {
+        try
+        {
+            while (DateTime.UtcNow < at)
+            {
+                var wait = Math.Clamp((at - DateTime.UtcNow).TotalMilliseconds, 1, 60_000);
+                await Task.Delay(TimeSpan.FromMilliseconds(wait), token);
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested || Clipboard?.Paused != true)
+        {
+            return;
+        }
+
+        SetClipboardPaused(false);
+        NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+    }
+
+    /// <summary>醒来时当场看一眼定时暂停到点没有（PLAN-v40 C6）：睡着的时间也算，到了就恢复，不等每分钟那一下。</summary>
+    private void ResumeClipboardIfDue()
+    {
+        if (_clipboardResumeAt is { } at && DateTime.UtcNow >= at && Clipboard?.Paused == true)
+        {
+            SetClipboardPaused(false);
+            NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+        }
+    }
+
+    /// <summary>「忽略下一次复制」（托盘「暂停记录剪贴板 ▸」第一项、启动器，PLAN-v40 R202，mac toggleSkipNextCopy）：要复制一条密码时用，复制完自己恢复；再点一次取消。</summary>
+    public void ToggleSkipNextCopy()
+    {
+        if (Clipboard is not { } clipboard || !Features.IsOn(Feature.Clipboard) || clipboard.Paused)
+        {
+            return;
+        }
+
+        clipboard.SkipsNextCopy = !clipboard.SkipsNextCopy;
+        if (!clipboard.SkipsNextCopy)
+        {
+            NoticeHost.Show(T("照常记录剪贴板"), string.Empty, NoticeTone.Normal);
+            return;
+        }
+
+        NoticeHost.Show(T("下一次复制不记录"), T("复制一次之后照常记录"), NoticeTone.Normal,
+            new NoticeAction(T("撤销"), () => clipboard.SkipsNextCopy = false));
     }
 
     public void OpenClipboard()
@@ -1313,6 +1455,16 @@ internal sealed class ShellRuntime
         if (Clipboard is { } clipboard)
         {
             clipboard.Suspended = !Features.IsOn(Feature.Clipboard);
+            if (clipboard.Suspended)
+            {
+                clipboard.SkipsNextCopy = false;
+            }
+        }
+
+        // 粘贴队列是剪贴板的：关掉剪贴板就停（不说，功能都关了；PLAN-v40 R201）
+        if (!Features.IsOn(Feature.Clipboard))
+        {
+            PasteQueueHost.StopQuietly();
         }
 
         // 关掉剪贴板功能时暂停角标也撤掉（暂停只对开着的剪贴板有意义）。
@@ -1322,6 +1474,12 @@ internal sealed class ShellRuntime
             "features " + string.Join(
                 ' ',
                 Enum.GetValues<Feature>().Select(feature => $"{Features.Key(feature)}={Features.IsOn(feature)}")));
+
+        // 截图功能开着：截图历史里还没识过字的闲下来接着补（PLAN-v42 R216，mac applyFeatures 打开截图时排一轮）
+        if (Features.IsOn(Feature.Screenshot))
+        {
+            ShotHistory.Instance?.ScheduleText();
+        }
 
         // 剪贴板、片段有一个拨了就收起剪贴板面板（PLAN-v29 C1，同 mac：面板的样子是呼出时按两个开关定的）；
         // 拨别的功能不收（只剩片段的面板要能开着）
@@ -1613,29 +1771,21 @@ internal sealed class ShellRuntime
         const uint WmTimeChange = 0x001E;
         if (msg == PInvoke.WM_HOTKEY)
         {
-            // 录屏倒数期间 Esc 取消（第四版）。
-            if (RecordingCountdown.Active && (int)wParam.Value == RecordingCountdown.EscapeId)
+            // 临时 Esc（录屏倒数、延时截图倒数、录音待录条、指针停着的角落卡和晾衣绳，叠成一摞交给最后挂的那个，PLAN-v43 R229）
+            if (EscapeKey.Handle((int)wParam.Value))
             {
-                RecordingCountdown.Cancel();
                 return;
             }
 
-            // 指针停在角落缩略图上时临时挂的 Ctrl+C / Ctrl+S / Esc（PLAN-v26 S5）。
+            // 指针停在角落缩略图上时临时挂的 Ctrl+C / Ctrl+S（PLAN-v26 S5；它的 Esc 在上面那一摞里）。
             if (ScreenshotCard.HandleKey((int)wParam.Value))
             {
                 return;
             }
 
-            // 指针停在晾衣绳的一张卡上时临时挂的 Ctrl+C / Ctrl+S / Esc（PLAN-v35 D4）
+            // 指针停在晾衣绳的一张卡上时临时挂的 Ctrl+C / Ctrl+S / 空格 / ⌫ / Delete / Ctrl+Z（PLAN-v35 D4、PLAN-v42；它的 Esc 在上面那一摞里）
             if (Clothesline.HandleKey((int)wParam.Value))
             {
-                return;
-            }
-
-            // 延时截图倒数期间 Esc 取消（PLAN-v26 S2）。
-            if (DelayedShot.Active && (int)wParam.Value == DelayedShot.EscapeId)
-            {
-                DelayedShot.Cancel();
                 return;
             }
 
@@ -1699,11 +1849,14 @@ internal sealed class ShellRuntime
             ReminderGlow.DisplaysChanged();
             NoteDeck.Refresh();
             ScreenshotSession.DisplaysChanged();
+            // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
+            NoticeHost.DisplaysChanged();
         }
         else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x002F /* SPI_SETWORKAREA */)
         {
-            // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆。
+            // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）
             NoteDeck.Refresh();
+            NoticeHost.DisplaysChanged();
         }
         else if (msg == WmTimeChange)
         {
@@ -1717,6 +1870,7 @@ internal sealed class ShellRuntime
             ScheduleBackup();
             ReminderCenter.Resumed();
             KeepAwakeHost.Evaluate();
+            ResumeClipboardIfDue();
             _ = Syncer.Instance?.RoundAsync();
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
@@ -1733,16 +1887,18 @@ internal sealed class ShellRuntime
     /// </summary>
     private static void StopRecordingForSession(bool locking)
     {
+        // 原因同 mac（「锁屏时已自动停止」「睡眠前已自动停止」），提示是「已保存已录的部分」
+        var reason = locking ? T("锁屏时已自动停止") : T("睡眠前已自动停止");
         if (RecordingHost.IsRecording)
         {
             Log.Info("record.session-stop");
-            RecordingHost.Stop();
+            RecordingHost.StopFor(reason);
         }
 
         if (AudioHost.IsRecording && (!locking || AudioHost.RecordsSystemAudio))
         {
             Log.Info("audio.session-stop");
-            AudioHost.Stop();
+            AudioHost.StopFor(reason);
         }
     }
 
@@ -1750,6 +1906,16 @@ internal sealed class ShellRuntime
     {
         // 功能关掉了就什么都不做（热键本来也没注册，保险）。状态屏里也不响应（键盘本来就被拦着，保险）。
         if (!Features.IsOnFor(action) || StatusScreenHost.Active)
+        {
+            return;
+        }
+
+        // 托盘菜单开着时按的（块 4 复查 A10，mac 2b023154 HotKeyAction.freezesScreen）：截图、截取上次区域、截图翻译、识字、录屏照常派发
+        // （冻结帧拍进菜单，ScreenshotSession 冻完再收菜单）；别的先收起菜单、等它的模态循环退出再做——不然启动器、剪贴板在菜单
+        // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去
+        if (TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
+                HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
+            TrayMenu.CloseThen(() => OnHotKey(action)))
         {
             return;
         }
@@ -1764,10 +1930,10 @@ internal sealed class ShellRuntime
                 OverlayHost.Toggle(OverlayKind.Launcher);
                 break;
             case HotKeyActions.SelectionTranslate:
-                TranslateHost.ShowSelection();
+                TranslateHost.ShowSelection(HotKeys.CurrentPress);
                 break;
             case HotKeyActions.InputTranslate:
-                TranslateHost.ToggleInput();
+                TranslateHost.ToggleInput(HotKeys.CurrentPress);
                 break;
             case HotKeyActions.ScreenshotTranslate:
                 ScreenshotSession.Start(ScreenshotMode.Translate);
@@ -1836,6 +2002,10 @@ internal sealed class ShellRuntime
                 // 片段（PLAN-v29 C1）：呼出面板停在片段，开着且停在片段时收起
                 OverlayHost.ToggleSnippets();
                 break;
+            case HotKeyActions.PasteNext:
+                // 粘贴下一条（PLAN-v40 R201）：排着粘贴队列时粘出这一条再换；没排着时说怎么排
+                PasteQueueHost.PasteNext();
+                break;
             case HotKeyActions.NoteFromSelection:
                 // 记下选中的字（PLAN-v29 N1）：取字同划词翻译，记成一条便签
                 NotesHost.NoteFromSelection();
@@ -1885,7 +2055,8 @@ internal sealed class ShellRuntime
         }
 
         // 保持唤醒的定时、屏幕熄不熄改了：当场重算（定时被改了引起的进出不说，KeepAwakeHost 自己认）
-        var awake = SettingsService.Current.KeepAwakeSchedule + "|" + SettingsService.Current.KeepAwakeDisplay;
+        var awake = SettingsService.Current.KeepAwakeSchedule + "|" + SettingsService.Current.KeepAwakeDisplay + "|" +
+                    string.Join(",", SettingsService.Current.KeepAwakeApps);
         if (awake != _awakeSignature)
         {
             _awakeSignature = awake;

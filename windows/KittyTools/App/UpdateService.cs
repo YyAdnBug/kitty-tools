@@ -8,6 +8,8 @@
 // GitCode 国内分发（PLAN-gitcode.md）：国内打不开 GitHub。GitHub 和 GitCode 的清单一起问，先回来、认得出的那份为准（FirstManifestAsync）；
 // GitCode 那份要签名对得上 UpdateManifest.SigningKey 才认（Windows 包没有代码签名，不能凭 GitCode 说了算）。下载核清单里的 sha256，
 // zip 没下成换另一个站（UpdateHttp.DownloadWithMirrorAsync）；「打开发布页」跟着上一次先回来的那个站。
+// 先回来的那个站记在数据目录的 update-site 里（同 mac Prefs.updateSite：跟着这台电脑的网络，不进设置、不导出不同步；没有 = GitHub）：
+// 启动 8 秒「上次意外退出了」出来时第一次检查还没跑，也知道这台多半打不开 GitHub（CrashLog 换成「拷贝崩溃信息」，mac 5e563b04 U5）。
 // 抢先体验（PLAN-v35 D5，mac e772f475 产品体检 P1，设置 › 关于，默认关）：开着时清单之外总再读一次发布列表、连 windows-v* 的预发布一起挑
 // 版本号最大的，和清单那份取新的（Core UpdateReleases，配单测）；关着时和以前逐字一样。查的途中拨了开关按新口径重查（SettledAsync）；
 // 关着时预发布不算数（OfferedVersion、后台下载、退出时安装都按 Counts）；拨掉的那一刻（ShellRuntime 存设置后 → EarlyAccessChanged，
@@ -38,6 +40,9 @@ internal static class UpdateService
             ? version
             : null;
 
+    /// <summary>这一版改了什么（清单里的摘要，PLAN-v45 R243）：关于页、「有新版本」提示露一句；发布列表那条路、老清单没有。</summary>
+    public static string? AvailableNotes { get; private set; }
+
     /// <summary>发现的那一版是 GitHub 上的预发布（抢先体验，PLAN-v35 D5）：抢先体验关着时它不算数。</summary>
     public static bool AvailablePrerelease { get; private set; }
 
@@ -57,14 +62,14 @@ internal static class UpdateService
         Notify();
     }
 
-    /// <summary>取消跳过（关于页「已跳过新版本 x」后面那个，mac Updater.unskip）：托盘、主界面又挂「更新到 x」，开着后台下载就下起来。</summary>
+    /// <summary>关于页「已跳过新版本 x」后面的「取消跳过」（mac Updater.unskip）：托盘、主界面、启动器底栏重新挂「更新到 x」，开着「退出时安装」的接着在后台下。</summary>
     public static void UnskipAvailable()
     {
         SettingsService.Current.UpdateSkippedVersion = null;
         SettingsService.Save();
         Log.Info("update.unskip");
-        Notify();
         _ = AutoUpdater.PrepareInBackgroundAsync();
+        Notify();
     }
 
     public static string? AvailableUrl { get; private set; }
@@ -80,8 +85,55 @@ internal static class UpdateService
     /// <summary>清单里写的 zip 的 sha256（PLAN-gitcode：有它就只核它）；API 那条路没有。</summary>
     public static string? AvailableSha256 { get; private set; }
 
-    /// <summary>上一次清单是 GitCode 那份先回来的（「打开发布页」去 GitCode）。</summary>
-    private static bool _fromGitCode;
+    /// <summary>上一次清单先回来的站：0 还没读过 update-site，1 GitHub，2 GitCode（线程池、UI 线程都读写，整数一次写完）。</summary>
+    private static int _site;
+
+    /// <summary>
+    /// 上一次清单是 GitCode 那份先回来的（「打开发布页」去 GitCode、闪退后给「拷贝崩溃信息」）。只在读到清单时记（同 mac Site.remember），
+    /// 清单都没读到、走了发布列表的不改。
+    /// </summary>
+    internal static bool FromGitCode
+    {
+        get
+        {
+            if (Volatile.Read(ref _site) == 0)
+            {
+                var gitCode = false;
+                try
+                {
+                    gitCode = File.Exists(SiteFile) && File.ReadAllText(SiteFile).Trim() == "gitcode";
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"update.site-unreadable {ex.GetType().Name}");
+                }
+
+                Volatile.Write(ref _site, gitCode ? 2 : 1);
+            }
+
+            return Volatile.Read(ref _site) == 2;
+        }
+    }
+
+    private static string SiteFile => Path.Combine(Paths.DataDirectory, "update-site");
+
+    private static void RememberSite(bool gitCode)
+    {
+        if (gitCode == FromGitCode)
+        {
+            return;
+        }
+
+        Volatile.Write(ref _site, gitCode ? 2 : 1);
+        try
+        {
+            File.WriteAllText(SiteFile, gitCode ? "gitcode" : "github");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"update.site-unsaved {ex.GetType().Name}");
+        }
+    }
 
     public static event Action? Changed;
 
@@ -153,22 +205,17 @@ internal static class UpdateService
                 () => SettingsService.Current.UpdateEarlyAccess,
                 earlyAccess => UpdateReleases.LatestAsync(
                     earlyAccess,
-                    () =>
-                    {
-                        // 清单没读到时「打开发布页」去 GitHub（FirstManifestAsync 读到 GitCode 那份时改回来）
-                        _fromGitCode = false;
-                        return manifestUrl == UpdateManifest.Url
-                            ? FirstManifestAsync()
-                            : manifestUrl is null
-                                ? Task.FromResult<UpdateOffer?>(null)
-                                : ReadManifestAsync(manifestUrl, signed: false, CancellationToken.None);
-                    },
+                    () => manifestUrl == UpdateManifest.Url
+                        ? FirstManifestAsync()
+                        : manifestUrl is null
+                            ? Task.FromResult<UpdateOffer?>(null)
+                            : ReadManifestAsync(manifestUrl, signed: false, CancellationToken.None),
                     () => UpdateHttp.GetFeedAsync(list),
                     Architecture,
                     AllowedAsset));
             var newer = found is not null && UpdateReleases.IsNewer(found.Version, current);
             Log.Info($"update.check newer={newer} version={found?.Version ?? "none"} source={(found?.FromManifest == true ? "manifest" : "api")} " +
-                     $"early={early} prerelease={found?.Prerelease == true} localFeed={UsingLocalFeed} gitcode={_fromGitCode}");
+                     $"early={early} prerelease={found?.Prerelease == true} localFeed={UsingLocalFeed} gitcode={FromGitCode}");
             LastCheckFailed = false;
             LastCheckRateLimited = false;
             ApplyResult(newer, found, current, userInitiated);
@@ -211,7 +258,7 @@ internal static class UpdateService
             if (await done is { } offer)
             {
                 cancel.Cancel();
-                _fromGitCode = done != github;
+                RememberSite(done != github);
                 return offer;
             }
         }
@@ -239,7 +286,8 @@ internal static class UpdateService
             }
 
             var json = System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
-            var offer = UpdateManifest.Parse(json, Architecture, address => UpdateHttp.TestMode || UpdateTrust.IsAllowedDownloadUrl(address));
+            var offer = UpdateManifest.Parse(json, Architecture, address => UpdateHttp.TestMode || UpdateTrust.IsAllowedDownloadUrl(address),
+                english: Core.L10n.IsEnglish);
             if (offer is null)
             {
                 Log.Warn("update.manifest-unreadable");
@@ -254,12 +302,12 @@ internal static class UpdateService
         }
     }
 
-    /// <summary>Kitty Tools 的发布页（限流时去那里下载）：上一次清单从 GitCode 先回来就去 GitCode 的。</summary>
+    /// <summary>Kitty Tools 的发布页（限流时去那里下载）：上一次清单从 GitCode 先回来就去 GitCode 的（记在 update-site，跨重启）。</summary>
     public static void OpenReleasesPage()
     {
         try
         {
-            var page = _fromGitCode ? UpdateManifest.GitCodeReleasesPage : UpdateManifest.ReleasesPage;
+            var page = FromGitCode ? UpdateManifest.GitCodeReleasesPage : UpdateManifest.ReleasesPage;
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true });
         }
         catch (Exception ex)
@@ -294,24 +342,27 @@ internal static class UpdateService
         AvailableAssetName = newer ? found!.AssetName : null;
         AvailableSha256 = newer ? found!.Sha256 : null;
         AvailablePrerelease = newer && found!.Prerelease;
+        AvailableNotes = newer ? found!.Notes : null;
         Notify();
         var skipped = newer && bestVersion == SettingsService.Current.UpdateSkippedVersion;
-        if (newer && !skipped && bestVersion is not null &&
-            SettingsService.Current.NotifiedUpdateVersion != bestVersion)
+        // 定时检查每个版本只提示一次、跳过的不提；自己点「检查更新」每次都说（mac check(.menu) 同一个 availableDetail、同一组按钮）
+        if (newer && bestVersion is not null &&
+            (userInitiated || (!skipped && SettingsService.Current.NotifiedUpdateVersion != bestVersion)))
         {
             SettingsService.Current.NotifiedUpdateVersion = bestVersion;
             SettingsService.Save();
-            NotifyUser(T("有新版本"), AvailablePrerelease ? T("Kitty Tools {0} 已发布（抢先体验）", bestVersion) : T("Kitty Tools {0} 已发布", bestVersion),
-                NoticeTone.Normal,
-                new NoticeAction(T("更新"), () => _ = AutoUpdater.StartAsync()),
-                new NoticeAction(T("跳过这个版本"), SkipAvailable));
+            // 摘要在前（PLAN-v45 R243，mac availableDetail）：先说改了什么，再接着那句；跳过了的只说怎么取消跳过、不带摘要（摘要不能把「怎么办」挤掉）
+            var detail = skipped
+                ? T("已跳过这个版本，到 设置 › 关于 里能取消跳过")
+                : UpdateNotes.Detail(AvailableNotes,
+                    AvailablePrerelease ? T("Kitty Tools {0} 已发布（抢先体验）", bestVersion) : T("Kitty Tools {0} 已发布", bestVersion));
+            var update = new NoticeAction(T("更新"), () => _ = AutoUpdater.StartAsync());
+            NotifyUser(T("有新版本"), detail, NoticeTone.Normal,
+                skipped ? new[] { update } : new[] { update, new NoticeAction(T("跳过这个版本"), SkipAvailable) });
         }
-        else if (userInitiated)
+        else if (userInitiated && !newer)
         {
-            NotifyUser(
-                newer ? T("有新版本") : T("已是最新版本"),
-                newer ? $"Kitty Tools {bestVersion}" : current,
-                NoticeTone.Normal);
+            NotifyUser(T("已是最新版本"), current, NoticeTone.Normal);
         }
 
         // 后台下好、退出时装（PLAN-v11 F7）：跳过的不下；设置关着、装在没有写权限的目录时 AutoUpdater 自己不做。

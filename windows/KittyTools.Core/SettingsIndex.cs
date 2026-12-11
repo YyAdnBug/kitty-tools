@@ -4,6 +4,9 @@
 //   剪贴板面板、翻译浮窗这些地方的「设置…」也经它直达那一行。
 // - 子页和「高级」最后一行的「恢复默认」只管登记在那里的设置（ResetKeys）；会当场删数据的上限和功能开关不管。
 // - 视图上每一行调 Anchor("<id>", …)；单测读 App 的源码，查每一项都挂了、只挂了一次（SettingsIndexTests）。
+// - 启动器里也搜得到（PLAN-v41 R209，mac 036e71c2 可发现性 S3）：两个字起、最多 3 行，排在全部结果最后（LauncherRows），Enter 落到那一行。
+// - 搜索在原来三档后面多两档（PLAN-v41 R209，mac f0c40a27 S2）：照启动器的匹配（几个词、拼音、首字母、中文界面里打英文），
+//   和不打空格的中文按顺序出现在标题里（「菜单图标」→「在菜单栏显示图标」）。
 // 新加一行设置：这里加一项、那一行挂上锚。
 namespace KittyTools.Core;
 
@@ -70,6 +73,8 @@ public static class SettingsIndex
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
         // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
         new SettingsSubpage("general", "home", "主界面"),
+        // PLAN-v45（mac ExternalNoticesPage：通用「提示」最下面推进去）
+        new SettingsSubpage("general", "external", "其他 App 发来的提示"),
         // PLAN-v33（mac CompressSkipPage：从「压缩和解压」推进去）
         new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
     };
@@ -108,6 +113,8 @@ public static class SettingsIndex
         ["snippets.excluded"] = "search.clipboard.snippetExcluded",
         ["launcher.apps"] = "search.launcher.appAliases",
         ["notes.deckEnabled"] = "search.notes.deck",
+        // Windows 原来登记成 finderMenu.skip（PLAN-v44 复查起同 mac 叫 compressSkip），英文词还在那个键上
+        ["finderMenu.compressSkip"] = "search.finderMenu.skip",
     };
 
     /// <summary>登记的全部行（顺序 = 页面上的先后；搜索同一档里按它排）。</summary>
@@ -183,7 +190,8 @@ public static class SettingsIndex
     }
 
     /// <summary>
-    /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；null 没对上。
+    /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；后两档是 mac 可发现性 S2 放宽的、排在最后：
+    /// 3 照启动器的匹配（空格隔开的几个词各自对上、拼音、首字母、中文界面里打英文），4 不打空格的中文按顺序出现在标题里；null 没对上。
     /// 子页的名字算在这个子页第一行的搜索词里（搜「截图历史」落进那个子页）。
     /// 搜索中英都认（PLAN-v37 C，mac SettingsItem.titles）：标题、搜索词都拿当前语言、中文原文、英文三种说法去对；
     /// 搜索词另加 mac 那一串英文（EnglishWords，PLAN-v44 复查：中文词逐个查表几乎都查不到，Theme、Startup、lock 这些原来搜不到）。
@@ -207,8 +215,18 @@ public static class SettingsIndex
             return 1;
         }
 
-        return Words(item).SelectMany(word => L10n.SearchForms(word)).Concat(EnglishWords(item))
-            .Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)) ? 2 : null;
+        if (Words(item).SelectMany(word => L10n.SearchForms(word)).Concat(EnglishWords(item))
+            .Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            return 2;
+        }
+
+        if (Loosely(item, text))
+        {
+            return 3;
+        }
+
+        return AppearsInOrder(text, titles) ? 4 : null;
     }
 
     /// <summary>这一行的英文搜索词（mac 的 search.&lt;id&gt;，英文界面、中文界面都认，同 mac 英文界面里两份词都在）。</summary>
@@ -222,6 +240,95 @@ public static class SettingsIndex
             ? L10n.InEnglish(key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : Enumerable.Empty<string>();
     }
+
+    /// <summary>
+    /// 第 3 档：启动器的打分。只是某个名字中间夹着它（40 分）的，要带汉字或者至少 4 个字母才算——拼音是连写的全拼，「ai」「an」「ji」
+    /// 这种两三个字母夹在几十行的拼音中间，侧栏会列出几乎所有页（mac 评审实测「an」多 163 行）；拼音开头、词的开头、首字母（≥ 50 分）照算。
+    /// </summary>
+    private static bool Loosely(SettingsItem item, string query)
+    {
+        if (!LauncherMatch.IsLongEnough(query))
+        {
+            return false;
+        }
+
+        var score = LauncherMatch.Score(query, Probe(item));
+        return score >= 50 || (score > 0 && (query.Any(Pinyin.IsHan) || query.Count(character => !char.IsWhiteSpace(character)) >= 4));
+    }
+
+    /// <summary>
+    /// 中文的字按顺序出现在某个标题里，中间能隔着别的字（「菜单图标」→「在菜单栏显示图标」）：用户照自己的说法打、不打空格。
+    /// 3 个字起，一两个字按顺序认会搜出一大片；不带汉字的不认（英文交给拼音和首字母那一档）；夹着英文的不分大小写。
+    /// </summary>
+    public static bool AppearsInOrder(string query, IEnumerable<string> titles)
+    {
+        var wanted = LauncherMatch.Fold(query).Where(character => !char.IsWhiteSpace(character)).ToArray();
+        if (wanted.Length < 3 || !query.Any(Pinyin.IsHan))
+        {
+            return false;
+        }
+
+        foreach (var title in titles)
+        {
+            var next = 0;
+            foreach (var character in LauncherMatch.Fold(title))
+            {
+                if (character == wanted[next] && ++next == wanted.Length)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 第 3 档拿来比的（同启动器 LauncherMatch.SearchTerms）：标题的当前语言、中文、英文、全拼，搜索词（两种语言）和首字母。
+    /// 界面语言要重新打开才换，每项按语言各算一次（单测里会切英文）；启动器在后台线程也会搜，用并发字典。
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(bool English, string Id), LauncherItem> Probes = new();
+
+    private static LauncherItem Probe(SettingsItem item)
+        => Probes.GetOrAdd((L10n.IsEnglish, item.Id), _ =>
+        {
+            var (names, initials) = LauncherMatch.SearchTerms(
+                T(item.Title), item.Title, L10n.Has(item.Title) ? L10n.InEnglish(item.Title) : null,
+                Words(item).SelectMany(word => L10n.SearchForms(word)).Concat(EnglishWords(item)).Distinct().ToList());
+            return new LauncherItem { Names = names, Initials = initials };
+        });
+
+    /// <summary>启动器里设置项那一行的目标前缀（接登记表的 id，mac settingPrefix）。</summary>
+    public const string LauncherPrefix = "setting-";
+
+    /// <summary>
+    /// 启动器里对得上的设置项（PLAN-v41 R209，mac LauncherModel.settingRows）：和侧栏搜索同一个 Matching，两个字起（一个字对上的设置一大片）、
+    /// 最多 3 行；pages 是侧栏此刻有的页（没添加的插件的页不在里面：它们有「添加…插件」那一行）。副标题写在哪（设置 › 翻译 · 高级），
+    /// 行尾「设置」；没写「开着 / 关着」（截图翻译那两项选单存的也是开关，写「关着」会读成截图翻译关着，同 mac）。
+    /// </summary>
+    public static List<LauncherItem> LauncherRows(string typed, IReadOnlyList<string> pages, Func<SettingsItem, bool>? shown = null)
+    {
+        var text = typed.Trim();
+        if (text.Length < 2)
+        {
+            return new List<LauncherItem>();
+        }
+
+        return Matching(text, pages, shown, limit: 3)
+            .Select(item => new LauncherItem
+            {
+                Kind = LauncherKind.Prompt,
+                Target = LauncherPrefix + item.Id,
+                Title = T(item.Title),
+                Subtitle = T("设置 › {0}", Location(item)),
+                Note = L10n.Id("launcher.kind.settings", "设置"),
+            })
+            .ToList();
+    }
+
+    /// <summary>启动器那一行落到登记表的哪一项；不是设置项那一行是 null。</summary>
+    public static SettingsItem? FromLauncher(string target)
+        => target.StartsWith(LauncherPrefix, StringComparison.Ordinal) ? Find(target[LauncherPrefix.Length..]) : null;
 
     /// <summary>这一行认的搜索词（登记的 + 它是子页第一行时子页的名字、「高级」第一行时「高级」）。</summary>
     public static IReadOnlyList<string> Words(SettingsItem item)
@@ -309,15 +416,23 @@ public static class SettingsIndex
         Row("general.accent", null, "强调色", "主题色,颜色", "Accent");
         Row("general.login", null, "登录时自动打开", "开机,登录,自启,启动");
         // 「提示」一组（PLAN-v29 G1，mac a200851e）：「提示显示在」从高级挪来，另三行 id 同 mac
-        Row("general.notice", null, "提示显示在", "提示,轻提示,通知,灵动岛,刘海,顶部,底部", "NoticePosition");
+        // 「关闭刘海 / 关掉刘海」（PLAN-v41 复查 A10，mac f0c40a27 加在刘海岛页）：Windows 没有刘海岛页，对应的是「提示显示在」和顶部胶囊那三个开关
+        Row("general.notice", null, "提示显示在", "提示,轻提示,通知,灵动岛,刘海,顶部,底部,关闭刘海,关掉刘海", "NoticePosition");
         Row("general.noticeLength", null, "提示停多久", "提示,轻提示,停留,多久", "NoticeLength");
         Row("general.hidesInFullScreen", null, "全屏时藏起来", "全屏,提示,游戏,视频", "NoticeHidesInFullScreen");
         Row("general.hidesFromCapture", null, "截图、录屏时藏起来", "截图,录屏,提示,共享屏幕", "NoticeHidesFromCapture");
+        // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
+        Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
+        Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
+        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start");
         // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
-        Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时", "CapsuleRecording");
-        Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数", "CapsuleReminder");
-        Row("general.capsuleNowPlaying", null, "正在播放", "顶部胶囊,灵动岛,刘海,活动,音乐,歌,媒体,播放", "CapsuleNowPlaying");
+        Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时,关闭刘海,关掉刘海", "CapsuleRecording");
+        Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数,关闭刘海,关掉刘海", "CapsuleReminder");
+        Row("general.capsuleNowPlaying", null, "正在播放", "顶部胶囊,灵动岛,刘海,活动,音乐,歌,媒体,播放,关闭刘海,关掉刘海", "CapsuleNowPlaying");
         Row("general.capsuleMediaColor", null, "跳动条和进度条的颜色", "顶部胶囊,正在播放,封面,颜色", "CapsuleMediaColor");
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac islandHoverExpands / islandHoverDelay）：「顶部胶囊」一组最后两行
+        Row("general.capsuleHoverExpands", null, "停在胶囊上自动展开", "顶部胶囊,灵动岛,刘海,悬停,停上去,自动展开", "IslandHoverExpands");
+        Row("general.capsuleHoverDelay", null, "停多久展开", "顶部胶囊,悬停,自动展开,多久", "IslandHoverDelay");
         // 权限（PLAN-v44 复查，mac GeneralPermissionsPage）：推进去的子页，Windows 只有麦克风这一行
         Row("general.microphone", "permissions", "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
@@ -332,12 +447,14 @@ public static class SettingsIndex
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
         // 主界面（PLAN-v29 M1 M2，mac homeGrouped / homeTiles；「主界面的图标」2026-12-11 同 mac d59f21eb 删了）
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
-        // 放上来的启动器命令（HomeCommands）是用户攒的：恢复默认只管顺序和隐藏、不拿掉它们（同 mac 第七轮体检 U2）
+        // 放上来的启动器命令（HomeCommands）是用户攒的：不登记它，恢复默认只管顺序和隐藏、不拿掉它们（PLAN-v45 R247，mac 5e563b04 第七轮体检 U2）
         Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden");
 
         // 剪贴板（先后 = 页面上的先后：第一组、历史、粘贴、隐私、不记录的程序；搜索同一档里按它排）
         // issue #66，Windows 独有，在第一组「快捷键 ›」下面；这台电脑自己的设置，不登记键（不跟着恢复默认，外面的行本来也没有恢复默认）
         Row("clipboard.winV", null, "用 Win+V 打开剪贴板", "Win+V,系统剪贴板,剪贴板历史,快捷键,接管,替代");
+        // PLAN-v39（mac clipboard.style，issue #88）：第一组面板位置上面那一行
+        Row("clipboard.style", null, "面板样式", "样式,卡片,横排,底部,列表,面板样式,一屏显示更多", "ClipboardStyle");
         Row("clipboard.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "ClipboardPanelPosition");
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，「透镜」留在搜索词里
         Row("clipboard.lens", null, "选中时原地展开预览", "透镜,预览", "ClipboardShowLens");
@@ -366,11 +483,11 @@ public static class SettingsIndex
         Row("launcher.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "LauncherPanelPosition");
         Row("launcher.frequent", null, "空搜索框里列出常用", "常用,最近,使用记录,收藏", "LauncherShowsFrequent");
         Row("launcher.browsers", null, "浏览器书签与历史", "书签,浏览历史,浏览器,Edge,Chrome,Firefox,Brave");
-        Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,空格开头,索引,Windows 搜索");
+        Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,空格开头,索引,Windows 搜索,默认搜文件,直接搜文件");
         Row("launcher.everything", null, "装了 Everything 并且它在运行时用它搜", "Everything,文件搜索", "LauncherUseEverything");
         Row("launcher.apps", null, "应用", "别名,应用别名,便携,隐藏的应用,应用文件夹");
         Row("launcher.webSearch", null, "网页搜索与快捷链接", "搜索,引擎,快捷链接,关键词,兜底");
-        Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入,工作流,workflow,自动化");
+        Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入,工作流,workflow,自动化,Automation");
         Row("launcher.scriptsEnabled", "scripts", "启用脚本命令", "脚本,脚本命令", "LauncherScripts");
         // 脚本命令子页里的几行（复查 B9，id、标题、搜索词同 mac SettingsIndex.swift）
         Row("launcher.scriptsGuide", "scripts", "怎么写脚本", "脚本,写法,例子");
@@ -392,6 +509,10 @@ public static class SettingsIndex
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");
+        // PLAN-v41 R209（mac f0c40a27 可发现性 L1）：从「高级」挪到外面「行为」，盖回那一行改成两项的选单「截图翻译」；搜索词补 issue #74 的说法
+        Row("translate.overlay", null, "截图翻译",
+            "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,Overlay,On the Image,In Place", "TranslateScreenshotOverlay");
+        Row("translate.copyRecognized", null, "截图翻译时复制识别出的原文", "截图翻译,原文,复制原文,识别", "TranslateCopyRecognized");
         Row("translate.keys", null, "翻译浮窗里的按键", "按键,速查");
         Row("translate.wordMode", "lookup", "查单个词时大模型按词典回答（读音、词性、例句）", "查词,词典,单词,音标,例句", "TranslateWordLookup");
         Row("translate.pronunciation", "lookup", "英文单词发音", "发音,真人,真人发音,美音,英音,有道,系统声音", "TranslateWordRecording", "TranslateWordAccent");
@@ -402,8 +523,6 @@ public static class SettingsIndex
         Row("translate.fontScale", A, "译文字号", "字号,大小", "TranslateFontScale");
         Row("translate.panelSize", A, "面板大小", "宽度,高度,恢复默认大小");
         Row("translate.removeNewlines", A, "翻译前把同一段里的换行接起来（适合 PDF 复制的文字）", "换行,PDF", "TranslateJoinLines");
-        Row("translate.overlay", A, "截图翻译时把译文直接盖回截图上", "截图翻译,盖回,原位", "TranslateScreenshotOverlay");
-        Row("translate.copyRecognized", A, "截图翻译时复制识别出的原文", "截图翻译,原文", "TranslateCopyRecognized");
 
         // 截图（先后 = 页面上的先后）
         Row("screenshot.placement", null, "截完图放哪", "缩略图,角落,晾衣绳", "ShotPlacement");
@@ -416,7 +535,7 @@ public static class SettingsIndex
         Row("screenshot.historyDays", "history", "保留", "截图历史,天数,保留多久", "ShotHistoryDays");
         Row("screenshot.historySize", "history", "最多占用", "截图历史,占用,空间", "ShotHistoryMegabytes");
         // 打开、清空分两行登记（同 mac historyOpen / historyClear；页面上是同一行的左右两颗按钮）
-        Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开");
+        Row("screenshot.historyOpen", "history", "打开截图历史…", "截图历史,窗口,打开,打开或清空截图历史");
         Row("screenshot.historyClear", "history", "现在清空…", "清空,删除,截图历史,清空历史,一键清空");
         Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
         Row("screenshot.editKeys", null, "改按键", "快捷键,改键");
@@ -446,7 +565,7 @@ public static class SettingsIndex
         // 和截图的「快速保存到」是同一个（PLAN-v44 复查）；以前单独选过录屏文件夹的多一行（只在有的时候出，Find.Shown）
         Row("record.saveFolder", null, "保存到", "保存,文件夹");
         Row("record.separateFolder", null, "录屏、录音另存在", "保存,文件夹,录屏,录音");
-        Row("record.microphoneDevice", null, "录哪个麦克风", "麦克风,输入,设备");
+        Row("record.microphoneDevice", null, "录哪个麦克风", "麦克风,输入,设备,录音,耳机,话筒");
         Row("record.keys", null, "录屏和录音的按键", "按键,速查");
         Row("record.frameRate", A, "帧率", "fps", "RecordFps");
         Row("record.clicks", A, "显示点按", "点按,鼠标", "RecordClicks");
@@ -479,17 +598,22 @@ public static class SettingsIndex
         // 不重排的页（PLAN-v28 §1.8）：行不挪，登记进搜索
         Row("reminders.list", null, "提醒", "定时,闹钟,倒计时,喝水,休息,每天,每周,工作日,间隔");
         Row("reminders.snooze", null, "「稍后」推多久", "稍后,推迟", "RemindersSnoozeMinutes");
+        // PLAN-v45 块 7 复查（mac reminders.focus + reminders.calls 合成一行，Windows 没有专注模式；搜索词同 mac search.reminders.calls）
+        Row("reminders.calls", null, "开会、通话时，到点的提醒", "开会,通话,会议,麦克风,勿扰,专注,meeting,call,microphone,do not disturb",
+            "RemindersDuringFocus", "RemindersDuringCalls");
         Row("statusScreen.list", null, "状态", "告示,清洁,擦屏幕,请勿触碰,马上回来");
         Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
         Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
-        // 提醒「图标」那一组也有这一行（同一个设置）：登记在状态屏这一处，搜到了落到这里（同 mac statusEmojiDownloads）
-        Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图", "EmojiPackDownloads");
+        // 提醒「图标」那一组也有这一行（同一个设置）：登记在状态屏这一处，搜到了落到这里（同 mac statusEmojiDownloads，PLAN-v45 R247 mac 5e563b04 U10）
+        Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图,network,thumbnail", "EmojiPackDownloads");
         Row("statusScreen.exit", null, "怎么退出", "退出,Esc");
         Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,Esc", "StatusScreenExitHint");
         // 行名同 mac（挂在「现在」组标题上，那一行的名字随状态换）；搜索词 mac 的两个之外留着 Windows 原来的几个说法
         Row("keepAwake.now", null, "现在", "时长,停止,awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");
         Row("keepAwake.schedule", null, "按时段自动保持唤醒", "定时,时段,工作日,全天");
+        // PLAN-v45（mac keepAwake.apps）：用户自己攒的名单，不登记键（「恢复默认」不该清掉它）
+        Row("keepAwake.apps", null, "这些 App 开着时", "App,应用,程序,自动,开着,application,open,running");
         // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
@@ -503,20 +627,25 @@ public static class SettingsIndex
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
-        // PLAN-v33 插件（id 同 mac SettingsIndex：finderMenu.*，一组一项；Windows 没有 hidden、folders、openWith 那三组）
-        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,tar");
-        Row("finderMenu.newFile", null, "新建文件", "新建,文本文件", "FinderMenuNewFile");
-        Row("finderMenu.copy", null, "拷贝", "拷贝路径,复制路径,名称,图中文字,识字", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText");
-        Row("finderMenu.organize", null, "整理文件", "移动,复制,移动到,复制到", "FinderMenuTransfer");
-        Row("finderMenu.archive", null, "压缩和解压", "压缩,解压,zip,7z,tar", "FinderMenuCompress", "FinderMenuExtract", "FinderTrashAfterExtract");
-        // 同 mac finderMenu.compressSkip：登记在页上「压缩时跳过 ›」那一行（子页里不登记）
+        // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
+        // compressSkip / trashAfterExtract；Windows 没有 folders、openWith、newFile 模板、keys）
+        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,tar");
+        Row("finderMenu.items", null, "右键菜单",
+            "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单",
+            "FinderMenuNewFile", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText", "FinderMenuTranslateText", "FinderMenuPin",
+            "FinderMenuTransfer", "FinderMenuCopyTo", "FinderMenuCompress", "FinderMenuExtract",
+            "FinderMenuTopNewFile", "FinderMenuTopCopyPath", "FinderMenuTopCopyName", "FinderMenuTopCopyText", "FinderMenuTopTranslateText",
+            "FinderMenuTopPin", "FinderMenuTopTransfer", "FinderMenuTopCopyTo", "FinderMenuTopCompress", "FinderMenuTopExtract");
+        Row("finderMenu.icons", null, "菜单里显示图标", "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐", "FinderMenuIcons");
+        // 同 mac finderMenu.compressSkip：登记在页上「压缩为」下面「压缩时跳过 ›」那一行（子页里不登记，PLAN-v44 复查）
         Row("finderMenu.compressSkip", null, "压缩时跳过", "node_modules,.git,忽略,跳过,排除", "FinderCompressSkip");
+        Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         // 全屏游戏时停用快捷键（Windows 独有，mac「输密码时加按 ⌃」那个位置：截图时的两组和面板里的按键之间，单独一组）
         Row("hotkeys.fullscreen", null, "全屏游戏时停用快捷键", "全屏,游戏,演示,不响应,没反应", "HotKeyBlockFullscreen");
         Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");
-        Row("hotkeys.blocked", null, "在这些应用里停用", "停用,屏蔽,不响应");
+        Row("hotkeys.blocked", null, "在这些应用里停用", "停用,屏蔽,不响应,游戏,全屏");
         Row("about.autoCheck", null, "自动检查更新", "更新", "AutoCheckUpdates");
         Row("about.installOnQuit", null, "在后台下载新版本，退出时安装", "更新,下载", "UpdateInstallOnQuit");
         // 抢先体验（PLAN-v35 D5，id 和关键词同 mac SettingsIndex.aboutEarlyAccess）

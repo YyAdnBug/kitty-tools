@@ -21,6 +21,11 @@ internal sealed class AudioCaptureSet : IDisposable
 
     public bool HasSource => _sources.Count > 0;
 
+    /// <summary>
+    /// 还在采的几路（界面线程上读）。ponytail: 采集线程上会删掉断了的那一路，这里不加锁只读个数（List.Count 是一次读，最坏晚一秒才看到）。
+    /// </summary>
+    public int Live => _sources.Count;
+
     public bool MicrophoneDenied { get; private set; }
 
     public float LoopbackPeak => Peak(loopback: true);
@@ -38,7 +43,8 @@ internal sealed class AudioCaptureSet : IDisposable
     /// </summary>
     public string? FallbackNote { get; private set; }
 
-    public static string MicrophoneFallbackText => T("选的麦克风没连着，用的是系统默认的");
+    /// <summary>选的麦克风不在时（mac N8 岛上的第二行）。</summary>
+    public static string MicrophoneFallbackText => T("这次用系统默认的输入；设置 › 录制 里能换");
 
     /// <param name="microphoneDevice">录屏选的麦克风（WASAPI 端点 Id，F12）；null = 系统默认（录音一直是 null）。</param>
     public static AudioCaptureSet Open(bool systemSound, bool microphone, string? microphoneDevice = null)

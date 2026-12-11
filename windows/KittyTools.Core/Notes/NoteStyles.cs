@@ -469,6 +469,23 @@ public static class NoteStyles
     /// <summary>方框那个字（只用来占宽度，方框是自己画的）比正文的字大多少。</summary>
     public const double BoxScale = 1.1;
 
+    /// <summary>自己画的任务方框（mac NoteTaskBox）：外沿（描边画在它里面）、圆角、描边宽、记号（对勾、感叹号、横线）的线宽。</summary>
+    public readonly record struct TaskBox(RectD Rect, double Corner, double Stroke, double Mark);
+
+    /// <summary>
+    /// 任务方框画在哪、多粗（mac NoteTaskBox.geometry，y 朝下）：边长 = 字号 × 0.88，圆角 = 边长 × 0.24，描边 = 字号 ÷ 11（不小于 1），
+    /// 记号比描边粗 1.2 倍；横向在方框那个字占的那一格里居中，竖向中心对着基线上方 capHeight / 2；外沿、描边取整到整像素（scale = 像素 / DIP）。
+    /// </summary>
+    public static TaskBox TaskBoxGeometry(double size, double advanceX, double advanceWidth, double baseline, double capHeight, double scale)
+    {
+        scale = Math.Max(scale, 1);
+        double Snap(double value) => Math.Round(value * scale, MidpointRounding.AwayFromZero) / scale;
+        var side = Math.Max(Snap(size * 0.88), 1 / scale);
+        var stroke = Math.Max(Snap(Math.Max(size / 11, 1)), 1 / scale);
+        var rect = new RectD(Snap(advanceX + (advanceWidth - side) / 2), Snap(baseline - capHeight / 2 - side / 2), side, side);
+        return new TaskBox(rect, side * 0.24, stroke, stroke * 1.2);
+    }
+
     /// <summary>标题比正文的字大多少（一到六级；五、六级和正文一样大，只加粗）。</summary>
     public static readonly double[] HeadingScales = { 1.6, 1.4, 1.25, 1.12, 1, 1 };
 

@@ -8,13 +8,17 @@
 // - 让位：有提示要出时同一扇窗口原地换成提示（ShowCore 里 LeaveActivityView），提示收起时换回胶囊（Hide 里 FallBackToWings），同 mac 提示从刘海长出来盖住耳朵。
 //   挂着的提醒（Pin）在胶囊前面。
 // - 点一下（或滚轮往下）展开成它的卡片：录制「停止」「暂停 / 继续」，提醒「提前结束」「推后 5 分钟」，正在播放是封面、歌名、能拖的进度条、上一首 / 播放暂停 / 下一首。
-//   停在上面不展开（mac efda705d）；正在播放停上去时右边的跳动条换成播放 / 暂停，点它直接切换。卡片开着时滚轮、或卡片上的「下一个」换到下一个活动
-//   （mac 两指下滑；Windows 没有「那一张」，轮完回到第一个）。离开以后照提示停多久合回胶囊（至少 1.5 秒）。点按钮先合回胶囊再执行（同 mac）。
+//   停在上面默认不展开（mac efda705d）；设置开了「停在胶囊上自动展开」（mac islandHoverExpands，PLAN-v45 复查 C §7.5）停够那么久展开。
+//   正在播放停上去时右边的跳动条换成播放 / 暂停，点它直接切换（停在它上面不自动展开）。卡片开着时滚轮、或卡片上的「下一个」换到下一个活动
+//   （mac 两指下滑；Windows 没有「那一张」，轮完回到第一个）；触控板两指往上滑合回胶囊（mac 两指上滑）。离开以后照提示停多久合回胶囊
+//   （至少 1.5 秒）。点按钮先合回胶囊再执行（同 mac）。
+// - 右边的读数等宽、变的那几位滚（TickerText，PLAN-v45 复查）；点胶囊时整座缩一下再弹回（mac Press）。
 // - 胶囊和卡片一律不进截图、录屏（WDA_EXCLUDEFROMCAPTURE）：一直挂在屏幕顶上，Kitty Tools 自己截图也只有这一个开关能把它滤掉；提示照旧按「截图、录屏时藏起来」。
 // - 读数每秒推一次（只在胶囊或卡片露着时转）；「全屏时藏起来」开着、前台全屏时胶囊先藏起（DWM cloak），出了全屏再露。
 // - 胶囊放在出现那一刻指针所在的屏上，之后不跟着指针走；那块屏拔掉了挪到指针那块屏。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using KittyTools.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -53,6 +57,12 @@ internal sealed record CapsuleActivity(string Id, CapsuleActivityKind Kind, stri
 
     public CapsuleMedia? Media { get; init; }
 
+    /// <summary>
+    /// 胶囊左边画这个表情、不画 Glyph（提醒自己的图标，状态屏表情的 id，mac Island.Activity.emoji，拍板 C5）；卡片前导照旧用 Glyph。
+    /// 空 = 画 Glyph。
+    /// </summary>
+    public string? Emoji { get; init; }
+
     /// <summary>上不上胶囊：正在播放暂停 30 秒后 false，卡片照样轮得到。</summary>
     public bool OnWings { get; init; } = true;
 
@@ -64,8 +74,16 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>收着的胶囊多高（DIP；mac 刘海高，提示那一行是 46）。</summary>
     private const double WingsHeight = 32;
 
-    /// <summary>正在播放的卡片多宽、最高多少。</summary>
-    private const double MediaCardWidth = 320;
+    /// <summary>
+    /// 指针停在胶囊上时每侧宽出、往下长出多少（PLAN-v45 R246，mac 45675a40 Island.wingPeekGrow 12 / peekGrow 往下 5）：
+    /// 停上去鼓开一圈，不展开（点了才展开）。
+    /// </summary>
+    private const double PeekGrowWidth = 12;
+
+    private const double PeekGrowHeight = 5;
+
+    /// <summary>正在播放的卡片多宽（mac IslandMediaCard 360）、最高多少。</summary>
+    private const double MediaCardWidth = 360;
 
     private const double MediaCardHeight = 190;
 
@@ -93,7 +111,20 @@ internal sealed unsafe partial class NoticeHost
     private FontIcon _wingGlyph = null!;
     private Border _wingCover = null!;
     private Grid _wingRight = null!;
-    private TextBlock _wingText = null!;
+
+    /// <summary>胶囊左边的表情（Emoji）和现在画的是哪个（换了才重建）。</summary>
+    private Border _wingEmoji = null!;
+    private string? _wingEmojiSymbol;
+    /// <summary>
+    /// 胶囊右边的读数（mac 耳朵上的倒数 / 计时：数字等宽、变的那几位滚，reminders.md「耳朵上的倒数」）：TickerText，数在变大的往上滚、倒数往下滚。
+    /// 字色换了（最后 1 分钟换成活动的颜色）整个换一个新的（TickerText 的字色建的时候定、已经画好的位图不跟着变）。
+    /// </summary>
+    private TickerText _wingTicker = null!;
+    private Color _wingTickerColor;
+
+    /// <summary>停在胶囊上多久自动展开（设置开着时，mac islandHoverExpands）；指针在正在播放右边那一截（播放 / 暂停钮）上不展开。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _hoverExpand;
+    private bool _onWingRight;
     private StackPanel _wingBars = null!;
     private FontIcon _wingPlay = null!;
     private TextBlock _cardReading = null!;
@@ -251,18 +282,18 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>录制的活动：左边红色的录制记号、右边计时（不算暂停的时间）；暂停时停在那一刻；按钮「停止」「暂停 / 继续」。</summary>
+    /// <summary>
+    /// 录制的活动：只有左边红色的录制记号（暂停时换成暂停记号），不走秒——计时只在录制条上（PLAN-v43 R228，mac 00d6e777：
+    /// 用户「三处计时太重复」选了只留一个）；按钮「停止」「暂停 / 继续」。
+    /// </summary>
     private static CapsuleActivity RecordActivity(bool screen)
     {
         var paused = screen ? RecordingHost.IsPaused : AudioHost.IsPaused;
-        var elapsed = screen ? RecordingHost.ElapsedMs : AudioHost.ElapsedMs;
         var title = screen ? (paused ? T("录屏已暂停") : T("录屏中")) : (paused ? T("录音已暂停") : T("录音中"));
-        return new CapsuleActivity(screen ? ScreenRecordId : AudioRecordId, CapsuleActivityKind.Record, title, screen ? Glyphs.Record : Glyphs.Microphone)
+        var glyph = paused ? Glyphs.Pause : screen ? Glyphs.Record : Glyphs.Microphone;
+        return new CapsuleActivity(screen ? ScreenRecordId : AudioRecordId, CapsuleActivityKind.Record, title, glyph)
         {
             Tint = RecordRed,
-            Reading = paused
-                ? CapsuleReading.Fixed(CapsuleActivities.Clock(elapsed / 1000))
-                : CapsuleReading.Since(DateTime.UtcNow.AddMilliseconds(-elapsed)),
             Actions = new[]
             {
                 new NoticeAction(T("停止"), screen ? new Action(RecordingHost.Stop) : AudioHost.Stop),
@@ -305,17 +336,21 @@ internal sealed unsafe partial class NoticeHost
             Visibility = Visibility.Collapsed,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // 表情 15（mac 左耳 StatusPresetIcon 15）
+        _wingEmoji = new Border
+        {
+            Width = 15,
+            Height = 15,
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         var left = new Grid { Width = 24, Height = WingsHeight };
         left.Children.Add(_wingGlyph);
         left.Children.Add(_wingCover);
-        _wingText = new TextBlock
-        {
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextLineBounds = TextLineBounds.Tight,
-        };
+        left.Children.Add(_wingEmoji);
+        _wingTickerColor = WingInk;
+        _wingTicker = NewWingTicker(_wingTickerColor);
         _wingBars = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -337,11 +372,25 @@ internal sealed unsafe partial class NoticeHost
             Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
             Visibility = Visibility.Collapsed,
         };
-        // ponytail: 数字不是等宽的（WinUI 的 TextBlock 没有等宽数字的开关），右对齐、最少 44 宽，每秒换字时只有最左边那一位会挪一点
+        // 右对齐、最少 44 宽；读数是等宽数字（TickerText），每秒换字时各位不挪
         _wingRight = new Grid { MinWidth = 44, Height = WingsHeight, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-        _wingRight.Children.Add(_wingText);
+        _wingRight.Children.Add(_wingTicker);
         _wingRight.Children.Add(_wingBars);
         _wingRight.Children.Add(_wingPlay);
+        // 停在正在播放右边那一截（播放 / 暂停钮）上不自动展开，移开再算（mac hoverExpands(onMedia:)）
+        _wingRight.PointerEntered += (_, _) =>
+        {
+            _onWingRight = true;
+            if (FindVisible(_wingsId)?.Media is not null)
+            {
+                _hoverExpand?.Stop();
+            }
+        };
+        _wingRight.PointerExited += (_, _) =>
+        {
+            _onWingRight = false;
+            ArmHoverExpand(_peeking && _wings);
+        };
         // 正在播放：点右边那一截直接播放 / 暂停（mac 右耳是一个按钮），别处点了展开
         _wingRight.Tapped += (_, args) =>
         {
@@ -370,7 +419,10 @@ internal sealed unsafe partial class NoticeHost
         _titleRow.Children.Add(_cardReading);
         _nextActivity = MakeIconButton(Glyphs.ChevronDown, T("下一个活动"), () => TurnActivity(1));
         _nextActivity.Visibility = Visibility.Collapsed;
-        _row.Children.Insert(_row.Children.IndexOf(_close), _nextActivity);
+        _nextActivity.Margin = new Thickness(8, 0, 0, 0);
+        // 第一行的第 4 列（按钮之后、× 之前）
+        Grid.SetColumn(_nextActivity, 3);
+        _row.Children.Add(_nextActivity);
 
         BuildMediaCard();
 
@@ -391,13 +443,15 @@ internal sealed unsafe partial class NoticeHost
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(IslandTitle),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         };
         _mediaByline = new TextBlock
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary),
+            // mac 艺人 · App 那一行 white 0.55
+            Foreground = new SolidColorBrush(IslandDetail),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         };
@@ -461,7 +515,8 @@ internal sealed unsafe partial class NoticeHost
         transport.Children.Add(_mediaToggle);
         transport.Children.Add(_mediaNext);
 
-        _mediaPanel = new StackPanel { Width = MediaCardWidth, Spacing = 8 };
+        // 宽是卡片里面那一块（mac .frame(width: 360) 在内边距外面：减掉左右 20）；三段之间 12（mac VStack spacing 12）
+        _mediaPanel = new StackPanel { Width = MediaCardWidth - 40, Spacing = 12 };
         _mediaPanel.Children.Add(top);
         _mediaPanel.Children.Add(progress);
         _mediaPanel.Children.Add(transport);
@@ -497,11 +552,11 @@ internal sealed unsafe partial class NoticeHost
         return button;
     }
 
-    /// <summary>收着的胶囊高 32，提示那一行 46（Place 用）。</summary>
-    private double CollapsedHeight => _wings ? WingsHeight : RowHeight;
+    /// <summary>收着的胶囊高 32，提示那一行（顶部 36，Row）（Place 用）。</summary>
+    private double CollapsedHeight => _wings ? WingsHeight : Row;
 
-    /// <summary>展开时最高多少（正在播放的卡片比提示高）。</summary>
-    private double ExpandedMaxHeight => ReferenceEquals(_content.Child, _mediaPanel) ? MediaCardHeight : MaxCardHeight;
+    /// <summary>展开时最高多少（正在播放的卡片、最下面多一行来源的外来提示比普通提示高）。</summary>
+    private double ExpandedMaxHeight => ReferenceEquals(_content.Child, _mediaPanel) || _origin is not null ? MediaCardHeight : MaxCardHeight;
 
     /// <summary>活动、设置变了时胶囊 / 卡片跟上。</summary>
     private void UpdateActivityView()
@@ -567,6 +622,7 @@ internal sealed unsafe partial class NoticeHost
     private void FillWings(CapsuleActivity activity, DateTime now)
     {
         var tint = activity.Media?.Tint ?? activity.Tint ?? Theme.AccentColor;
+        _wingEmoji.Visibility = Visibility.Collapsed;
         if (activity.Media is { } media)
         {
             _wingGlyph.Visibility = media.Cover is null ? Visibility.Visible : Visibility.Collapsed;
@@ -575,7 +631,7 @@ internal sealed unsafe partial class NoticeHost
             _wingCover.Visibility = media.Cover is null ? Visibility.Collapsed : Visibility.Visible;
             _wingCover.Background = media.Cover is { } cover ? new ImageBrush { ImageSource = cover, Stretch = Stretch.UniformToFill } : null;
             _wingCover.Opacity = media.Snapshot.IsPlaying ? 1 : 0.5;
-            _wingText.Visibility = Visibility.Collapsed;
+            _wingTicker.Visibility = Visibility.Collapsed;
             _wingPlay.Glyph = media.Snapshot.IsPlaying ? Glyphs.Pause : Glyphs.Play;
             _wingPlay.Visibility = _peeking ? Visibility.Visible : Visibility.Collapsed;
             _wingBars.Visibility = _peeking ? Visibility.Collapsed : Visibility.Visible;
@@ -588,7 +644,16 @@ internal sealed unsafe partial class NoticeHost
         }
         else
         {
-            _wingGlyph.Visibility = Visibility.Visible;
+            // 设了图标的提醒：左边画它的表情（静止的那一帧，mac 拍板 C5）；没设是 Glyph（闹钟）
+            var emoji = activity.Emoji is { Length: > 0 } symbol ? symbol : null;
+            if (emoji is not null && emoji != _wingEmojiSymbol)
+            {
+                _wingEmoji.Child = StatusEmoji.Still(emoji, 15, dark: true);
+            }
+
+            _wingEmojiSymbol = emoji;
+            _wingEmoji.Visibility = emoji is null ? Visibility.Collapsed : Visibility.Visible;
+            _wingGlyph.Visibility = emoji is null ? Visibility.Visible : Visibility.Collapsed;
             _wingGlyph.Glyph = activity.Glyph;
             _wingGlyph.Foreground = new SolidColorBrush(tint);
             _wingCover.Visibility = Visibility.Collapsed;
@@ -596,7 +661,7 @@ internal sealed unsafe partial class NoticeHost
             _wingBars.Visibility = Visibility.Collapsed;
             _wingPlay.Visibility = Visibility.Collapsed;
             SetBars(false);
-            _wingText.Visibility = Visibility.Visible;
+            _wingTicker.Visibility = Visibility.Visible;
             FillWingReading(activity, now);
         }
 
@@ -606,21 +671,86 @@ internal sealed unsafe partial class NoticeHost
         }.Where(part => !string.IsNullOrEmpty(part))));
     }
 
-    /// <summary>右边的字：胶囊上的写法（倒数一小时以上「N小时」、十分钟以上「N分」）；最后 1 分钟用活动的颜色，别的白 85%。字数变了重新摆。</summary>
+    /// <summary>
+    /// 右边的字：胶囊上的写法（倒数一小时以上「N小时」、十分钟以上「N分」）；最后 1 分钟用活动的颜色，别的白 85%。数字等宽、变的那几位滚
+    /// （计时往上、倒数往下，mac 耳朵上的读数）。字数变了重新摆。
+    /// </summary>
     private void FillWingReading(CapsuleActivity activity, DateTime now)
     {
         var text = CapsuleActivities.WingReading(activity.Reading, now) ?? string.Empty;
         var closing = CapsuleActivities.IsClosing(activity.Reading, now);
-        _wingText.Foreground = new SolidColorBrush(closing ? activity.Tint ?? Theme.AccentColor : Theme.Shot.HudTextMuted);
-        if (_wingText.Text != text)
+        var before = _wingTicker.Text;
+        // 耳朵上的字白 85%（mac reminders.md「耳朵上的倒数」）；换了颜色换一个新的读数（旧的位图是旧颜色画的）
+        var color = closing ? activity.Tint ?? Theme.AccentColor : WingInk;
+        if (!color.Equals(_wingTickerColor))
         {
-            var relayout = _wingText.Text.Length != text.Length;
-            _wingText.Text = text;
-            if (relayout && _wings)
-            {
-                Place(expanded: false);
-            }
+            var index = _wingRight.Children.IndexOf(_wingTicker);
+            var fresh = NewWingTicker(color);
+            fresh.Visibility = _wingTicker.Visibility;
+            _wingRight.Children[index] = fresh;
+            _wingTicker = fresh;
+            _wingTickerColor = color;
         }
+
+        _wingTicker.Direction = activity.Reading.Kind switch
+        {
+            CapsuleReadingKind.Elapsed => 1,
+            CapsuleReadingKind.Countdown => -1,
+            _ => 0,
+        };
+        _wingTicker.Text = text;
+        if (before.Length != text.Length && _wings)
+        {
+            Place(expanded: false);
+        }
+    }
+
+    /// <summary>胶囊右边读数的字色：白 85%（mac 耳朵上的倒数）。</summary>
+    private static Color WingInk => Color.FromArgb(217, 255, 255, 255);
+
+    /// <summary>
+    /// 胶囊右边的读数：12 号（mac 11 → 刻度 12）、数字等宽、变的那几位滚（TickerText，动画关着、减弱动态效果时整行直接换）。
+    /// 字重中粗（mac `.semibold`，TickerText 的 fontWeight）。
+    /// </summary>
+    private static TickerText NewWingTicker(Color color) => new(12, new SolidColorBrush(color), animated: true, direction: 1, Microsoft.UI.Text.FontWeights.SemiBold)
+    {
+        HorizontalAlignment = HorizontalAlignment.Right,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    /// <summary>停在胶囊上时排「停一下自动展开」（设置开着时，mac armHoverExpand）；on = false 或设置关着就取消。已经排着的不重排。</summary>
+    private void ArmHoverExpand(bool on)
+    {
+        if (!on || !SettingsService.Current.IslandHoverExpands)
+        {
+            _hoverExpand?.Stop();
+            return;
+        }
+
+        if (_hoverExpand is null)
+        {
+            _hoverExpand = _window.DispatcherQueue.CreateTimer();
+            _hoverExpand.IsRepeating = false;
+            _hoverExpand.Tick += (_, _) => HoverExpand();
+        }
+        else if (_hoverExpand.IsRunning)
+        {
+            return;
+        }
+
+        _hoverExpand.Interval = TimeSpan.FromSeconds(Math.Clamp(SettingsService.Current.IslandHoverDelay, 0.1, 3));
+        _hoverExpand.Start();
+    }
+
+    /// <summary>到点：还鼓着、还是胶囊（没出提示）就展开最要紧的那个；停在正在播放的播放 / 暂停钮上不展开（mac armHoverExpand 的到点检查）。</summary>
+    private void HoverExpand()
+    {
+        if (!_wings || !_peeking || FindVisible(_wingsId) is not { } activity || (activity.Media is not null && _onWingRight))
+        {
+            return;
+        }
+
+        ExpandActivity(activity);
     }
 
     /// <summary>跳动条开 / 停（在播且速率 &gt; 0 才动；四根各自的快慢错开）。</summary>
@@ -661,6 +791,66 @@ internal sealed unsafe partial class NoticeHost
         {
             FillWings(activity, DateTime.UtcNow);
         }
+
+        // 停上去两边鼓开一圈、离开缩回（mac 45675a40）：同一块卡片的形状在合成器里过渡（Place）；鼓开走 pop（小东西出现，带一点弹）、
+        // 缩回走 retract（不过冲），同 mac IslandView.curve
+        if (_wings)
+        {
+            Place(expanded: false, curve: peeking ? MotionCurve.Pop : MotionCurve.Retract);
+        }
+
+        // 设置里开了「停在胶囊上自动展开」（mac islandHoverExpands，默认关）：停够那么久展开成卡片
+        ArmHoverExpand(peeking && _wings);
+    }
+
+    /// <summary>
+    /// 接拔显示器、改分辨率之后（PLAN-v45 R246，mac c3572e3d issue #84）：系统挪这扇工具窗不一定挪对（摆在别的屏顶上、半截在屏外），
+    /// 1 秒、3 秒后各按它现在所在的屏重摆一次；那块屏没了挪到指针那块屏。
+    /// </summary>
+    private void Rehome()
+    {
+        if (!_visible && !_wings)
+        {
+            return;
+        }
+
+        var position = _window.AppWindow.Position;
+        var size = _window.AppWindow.Size;
+        var lost = !Displays.IsOnScreen(position.X + size.Width / 2, position.Y + size.Height / 2);
+        Place(expanded: _cardId is not null || (_hovered && !_wings), atCursor: lost);
+        Log.Info($"notice.rehome lost={lost}");
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _rehome;
+    private int _rehomeLeft;
+
+    /// <summary>WM_DISPLAYCHANGE（ShellRuntime 转来）：1 秒、3 秒各对一遍（同 mac settleAfterScreenChange）。</summary>
+    public static void DisplaysChanged()
+    {
+        if (_current is not { } host)
+        {
+            return;
+        }
+
+        if (host._rehome is null)
+        {
+            host._rehome = host._window.DispatcherQueue.CreateTimer();
+            host._rehome.IsRepeating = false;
+            host._rehome.Tick += (timer, _) =>
+            {
+                host.Rehome();
+                if (--host._rehomeLeft > 0)
+                {
+                    timer.Interval = TimeSpan.FromSeconds(2);
+                    timer.Start();
+                }
+            };
+        }
+
+        host._rehomeLeft = 2;
+        host._rehome.Stop();
+        host._rehome.Interval = TimeSpan.FromSeconds(1);
+        host._rehome.Start();
     }
 
     /// <summary>
@@ -677,6 +867,11 @@ internal sealed unsafe partial class NoticeHost
         _pending = null;
         _progress = false;
         _showingPin = false;
+        _buttonsOut = false;
+        _outside = false;
+        _source = null;
+        _origin = null;
+        _mute = null;
         _visible = true;
         _hovered = true;
         _hideTimer.Stop();
@@ -706,7 +901,8 @@ internal sealed unsafe partial class NoticeHost
             if (!ReferenceEquals(_content.Child, _mediaPanel))
             {
                 _content.Child = _mediaPanel;
-                _content.Padding = new Thickness(14, 12, 14, 10);
+                // mac：左右 20、上 12、下 14
+                _content.Padding = new Thickness(20, 12, 20, 14);
             }
 
             _actions = Array.Empty<NoticeAction>();
@@ -726,12 +922,17 @@ internal sealed unsafe partial class NoticeHost
         _actions = activity.Actions;
         BuildButtons();
         _title.Text = activity.Title;
-        _detail.Text = activity.Detail;
+        _detailLine = activity.Detail.ReplaceLineEndings(" ");
+        _detail.Text = _detailLine;
         _detailFull.Text = activity.Detail;
-        _detailFull.Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary);
+        _detailFull.Foreground = DetailBrush;
         _progressBar.Visibility = Visibility.Collapsed;
-        _icon.Glyph = activity.Glyph;
-        _icon.Foreground = new SolidColorBrush(activity.Tint ?? Theme.AccentColor);
+        // 卡片前导：活动自己颜色的圆底 + 符号（mac Content.tint：亮的底上用深色，别的白）
+        var plate = activity.Tint ?? Theme.AccentColor;
+        var ink = AccentPalette.OnAccent(((uint)plate.R << 16) | ((uint)plate.G << 8) | plate.B) == 0xFFFFFFu
+            ? Microsoft.UI.Colors.White
+            : Color.FromArgb(217, 0, 0, 0);
+        SetLeading(activity.Glyph, plate, ink, PlateGlyphSize);
         var reading = CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow);
         _cardReading.Text = reading ?? string.Empty;
         _cardReading.Visibility = reading is null ? Visibility.Collapsed : Visibility.Visible;
@@ -837,10 +1038,27 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>滚轮：胶囊上往下滚 = 点它；卡片上往下 / 往上换下一个 / 上一个活动。</summary>
+    /// <summary>
+    /// 滚轮：胶囊上往下滚 = 点它；卡片上往下 / 往上换下一个 / 上一个活动。触控板两指往上滑（报的不是 120 的整数倍，或者指明是触控板）
+    /// 在提示、卡片上 = 推回去（mac 两指上滑 swipeAway：同 ×，挂着的提醒算「知道了」，卡片合回胶囊）。
+    /// </summary>
     private void OnActivityWheel(object sender, PointerRoutedEventArgs args)
     {
-        var delta = args.GetCurrentPoint(_root).Properties.MouseWheelDelta;
+        var point = args.GetCurrentPoint(_root);
+        var delta = point.Properties.MouseWheelDelta;
+        // 只在顶部胶囊上（往上推 = 推回屏幕顶上；底部样式往上推的方向不对，不认）
+        var touchpad = args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touchpad || !new WheelInput(delta).Notched;
+        if (_top && touchpad && !_wings && _visible && !_scrubbing && !point.Properties.IsHorizontalMouseWheel && delta > 0)
+        {
+            args.Handled = true;
+            if (SwipedUp(delta))
+            {
+                Dismiss();
+            }
+
+            return;
+        }
+
         if (_wings)
         {
             args.Handled = true;
@@ -875,6 +1093,8 @@ internal sealed unsafe partial class NoticeHost
         args.Handled = true;
         if (FindVisible(_wingsId) is { } activity)
         {
+            // 点到岛本身：整座缩一下再弹回（mac Press，tapped 时 presses += 1）
+            PressStage();
             ExpandActivity(activity);
         }
 
@@ -963,6 +1183,10 @@ internal sealed unsafe partial class NoticeHost
         _actions = Array.Empty<NoticeAction>();
         _buttons.Children.Clear();
         _showingPin = false;
+        _buttonsOut = false;
+        _source = null;
+        _origin = null;
+        _mute = null;
         _cardId = null;
         _scrubbing = false;
         _wings = false;

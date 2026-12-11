@@ -1,7 +1,8 @@
 // 写剪贴板：文本（可选带 HTML / RTF）、图片（PNG + CF_DIBV5）、文件（CF_HDROP + 复制效果）。
 // 写完由 ClipboardService.MarkOwnWrite() 记下序号，监听那边就跳过这次自己写入。
 // 图片要的 DIB 有几百毫秒的转换：先在后台转好（PrepareImageAsync），再打开剪贴板一次写完，
-// 不占着全局剪贴板等编码（第二版 §2 第 7 条）。
+// 不占着全局剪贴板等编码（第二版 §2 第 7 条）。截图的拷贝另走 WriteImagePngDeferred（PLAN-v42 复查 A5，mac 4e49d698 ②）：
+// PNG 原样当场写进去，CF_DIBV5 延迟渲染，有程序来要时隐藏窗口收到 WM_RENDERFORMAT 再交——「已复制」不再等转 DIB。
 using System.Buffers.Binary;
 using System.Text;
 using KittyTools.Core;
@@ -150,6 +151,106 @@ internal static class ClipboardWriter
 
         MarkQuietForProbe();
         return true;
+    }
+
+    // ---- 截图的 DIB 晚点再给（PLAN-v42 复查 A5）
+
+    private const uint WmRenderFormat = 0x0305;
+    private const uint WmRenderAllFormats = 0x0306;
+    private const uint WmDestroyClipboard = 0x0307;
+
+    /// <summary>剪贴板里那张图还欠着的 CF_DIBV5（后台正在转）：有程序来要时等它转完交出去；剪贴板被清掉（谁清的都算）就扔掉。</summary>
+    private static Task<byte[]?>? _pendingDib;
+    private static bool _listening;
+
+    /// <summary>
+    /// 截图的拷贝（ScreenshotOutput.CopyPngAsync）：PNG 当场写进剪贴板，CF_DIBV5 用延迟渲染（SetClipboardData(格式, NULL)）——
+    /// 后台马上开始转，哪个程序来要 DIB / 位图（系统从 DIBV5 合成 CF_DIB、CF_BITMAP 时也走这一条）隐藏窗口收到 WM_RENDERFORMAT
+    /// 再交出去；多数时候早就转完了。本程序退出时（WM_RENDERALLFORMATS）把还欠着的交掉。
+    /// ponytail: 等的那一下在 UI 线程上（剪贴板的拥有者是隐藏窗口）：开着剪贴板历史（Win+V）时系统写完就来要，长截图转 DIB 那一秒多
+    /// 界面会顿一下；要更好就另起一个线程、建它自己的拥有者窗口。
+    /// </summary>
+    public static bool WriteImagePngDeferred(byte[] png)
+    {
+        if (!_listening)
+        {
+            _listening = true;
+            HiddenWindow.Message += OnRenderMessage;
+        }
+
+        var dib = Task.Run(() => ImageCodec.PngToDibAsync(png));
+        if (!ClipboardFormats.OpenClipboard())
+        {
+            Log.Warn("clipboard.write-open-failed");
+            return false;
+        }
+
+        try
+        {
+            // 上一张还欠着的 DIB：EmptyClipboard 里先收到 WM_DESTROYCLIPBOARD，扔掉
+            if (!PInvoke.EmptyClipboard() || !SetBytes(ClipboardFormats.PngFormat, png))
+            {
+                return false;
+            }
+
+            PInvoke.SetClipboardData(ClipboardFormats.CF_DIBV5, default);
+            _pendingDib = dib;
+            MarkQuietForProbe();
+            return true;
+        }
+        finally
+        {
+            PInvoke.CloseClipboard();
+        }
+    }
+
+    private static void OnRenderMessage(uint msg, WPARAM wParam, LPARAM lParam)
+    {
+        if (msg == WmDestroyClipboard)
+        {
+            _pendingDib = null;
+        }
+        else if (msg == WmRenderFormat && (uint)wParam.Value == ClipboardFormats.CF_DIBV5)
+        {
+            // 要的那个程序开着剪贴板，这里不用（也不能）再开
+            RenderDib();
+        }
+        else if (msg == WmRenderAllFormats && _pendingDib is not null && PInvoke.OpenClipboard(HiddenWindow.Hwnd))
+        {
+            try
+            {
+                if (PInvoke.GetClipboardOwner() == HiddenWindow.Hwnd)
+                {
+                    RenderDib();
+                }
+            }
+            finally
+            {
+                PInvoke.CloseClipboard();
+            }
+        }
+    }
+
+    /// <summary>把欠着的 DIB 交出去：还没转完就等（转在线程池上，这里阻塞等不会锁死）；转不成就不给，要的程序拿不到 DIB、PNG 照样在。</summary>
+    private static void RenderDib()
+    {
+        if (_pendingDib is not { } pending)
+        {
+            return;
+        }
+
+        _pendingDib = null;
+        try
+        {
+            if (pending.GetAwaiter().GetResult() is { Length: > 0 } dib)
+            {
+                SetBytes(ClipboardFormats.CF_DIBV5, dib);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"clipboard.render-dib-failed {ex.GetType().Name}");
+        }
     }
 
     public static bool WriteFiles(IReadOnlyList<string> paths)
