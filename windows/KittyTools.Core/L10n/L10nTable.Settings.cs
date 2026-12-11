@@ -843,5 +843,7 @@ public static partial class L10nTable
         ("能搜应用、Windows 设置、文件、书签、网址、路径、算式（也能换算单位和进制）和系统命令（lock、quit、kill 这些）。",
             "Search apps, Windows Settings, files, bookmarks, URLs, paths, math (including unit and base conversion), and system commands (lock, quit, kill, and more)."),
         ("Ctrl+R 重新翻译；划词来的翻译可以「替换原文」。", "Ctrl+R translates again; translations of selected text can “Replace Original”."),
+        ("{0}和{1}都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", "{0} and {1} are off, so they don’t sync; turn them on in Settings › General › Features to resume"),
+        ("想先看内容用 ↑↓；Ctrl 单击、Shift 单击照常多选。", "Use ↑↓ to look first; Ctrl-click and Shift-click still select several."),
     ];
 }

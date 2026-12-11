@@ -1877,7 +1877,7 @@ internal sealed partial class SettingsWindow : Window
             AddSyncPart(Core.Notes.NoteSyncFolder.NotesPart, T("便签"), T("连同正文里的图片"), Feature.Notes,
                 settings.SyncNotes, value => settings.SyncNotes = value, 0);
             // 剪贴板、片段哪个开着都同步（PLAN-v29 C1，mac clipsDetail）
-            AddSyncPart(Core.Sync.ClipSync.Kind, T("片段与收藏"), T("文字的片段、收藏和收藏夹；图片和文件的收藏不同步"), Feature.Clipboard,
+            AddSyncPart(Core.Sync.ClipSync.Kind, T("片段和收藏"), T("文字的片段、收藏和收藏夹；图片和文件的收藏不同步"), Feature.Clipboard,
                 settings.SyncClips, value => settings.SyncClips = value, others, also: Feature.Snippets);
             AddSyncPart(Core.Sync.VocabularySync.Kind, T("生词本"), T("翻译里收藏的词句"), Feature.Translate,
                 settings.SyncVocabulary, value => settings.SyncVocabulary = value, others);
@@ -1942,8 +1942,8 @@ internal sealed partial class SettingsWindow : Window
         }
 
         return also is { } second
-            ? T("{0}和{1}都关着，先不同步；在上面「功能」里打开就接着同步", Features.Title(feature), Features.Title(second))
-            : T("{0}关着，先不同步；在上面「功能」里打开就接着同步", Features.Title(feature));
+            ? T("{0}和{1}都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature), Features.Title(second))
+            : T("{0}关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", Features.Title(feature));
     }
 
     /// <summary>
@@ -2151,7 +2151,8 @@ internal sealed partial class SettingsWindow : Window
         _content.Children.Add(Ungated(SettingsUi.Section(T("历史"))));
         // 两个上限：换到会删掉东西的那一档先问，取消回原值（第四轮体检 E4，mac ClipboardTab.limited）。
         var days = new[] { 1, 7, 30, 90, 365, 0 };
-        var dayTitles = new[] { T("1 天"), T("7 天"), T("30 天"), T("90 天"), T("1 年"), T("永久") };
+        // 档名同 mac：1 天 / 1 周 / 1 个月 / 3 个月 / 1 年 / 永久
+        var dayTitles = new[] { T("1 天"), T("1 周"), T("1 个月"), T("3 个月"), T("1 年"), T("永久") };
         _content.Children.Add(Ungated(Anchor("clipboard.retention", SettingsUi.Card(T("保留普通历史"), string.Empty, LimitCombo(
             dayTitles,
             Math.Max(0, Array.IndexOf(days, settings.ClipboardRetentionDays) is var dayIndex and >= 0 ? dayIndex : 5),
@@ -2210,7 +2211,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 settings.ClipboardPasteOnClick = isOn;
                 SettingsService.Save();
-            }, T("关着时单击选中、双击粘贴。想先看内容用 ↑↓；Ctrl 单击、Shift 单击照常多选。")));
+            }, T("想先看内容用 ↑↓；Ctrl 单击、Shift 单击照常多选。")));
         Anchor("clipboard.pastePlain", AddToggle(T("默认粘贴为纯文本"), T("Enter 粘贴纯文本，Shift+Enter 保留格式"),
             settings.ClipboardPastePlain,
             isOn =>

@@ -104,10 +104,20 @@ internal sealed partial class SettingsWindow
 
         var create = new Button { Content = T("新建片段…") };
         create.Click += (_, _) => EditSnippetInPanel(null);
-        _content.Children.Add(SettingsUi.Card(expands && keyed.Count == 0 ? T("还没有片段设关键词") : string.Empty, string.Empty, create));
+        var createRow = SettingsUi.Card(expands && keyed.Count == 0 ? T("还没有片段设关键词") : string.Empty, string.Empty, create);
+        // 「还没有片段设关键词」是次要字色（mac）
+        if (createRow.Child is Grid createGrid && createGrid.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() is TextBlock hint)
+        {
+            hint.Foreground = Theme.SecondaryText();
+        }
+
+        _content.Children.Add(createRow);
         if (expands && duplicated.Count > 0)
         {
-            _content.Children.Add(SettingsUi.Footnote(T("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。")));
+            // 关键词重复是要处理的状态：橙字（mac）
+            var duplicates = (TextBlock)SettingsUi.Footnote(T("有片段的关键词重复：打出来时用最近用过的那条。在面板里给其中一条换个关键词。"));
+            duplicates.Foreground = Theme.Caution();
+            _content.Children.Add(duplicates);
         }
 
         AddAdvancedRow("snippets");

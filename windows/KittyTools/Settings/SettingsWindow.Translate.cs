@@ -140,6 +140,8 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(new Border { Height = 8 });
         AddSubpageRow(T("查词与朗读"), string.Empty, () => OpenSubpage("translate", "lookup"),
             SettingsSummary.Lookup(settings.TranslateWordLookup, WordVoiceChoice.Index(settings.TranslateWordRecording, settings.TranslateWordAccent)));
+        // 两个推进行各在一个框里（mac 两个 Section）
+        _content.Children.Add(new Border { Height = 8 });
         Ungated(AddSubpageRow(T("翻译历史"), string.Empty, () => OpenSubpage("translate", "history"),
             SettingsSummary.TranslateHistory(settings.TranslateHistoryEnabled, settings.TranslateHistoryLimit)));
 
@@ -160,11 +162,14 @@ internal sealed partial class SettingsWindow
         AddSubpageHeader("translate", "lookup", settings.TranslateWordLookup
             ? T("查单个词时按词典回答；英文单词：{0}", WordVoiceChoice.Titles[voice])
             : T("英文单词：{0}", WordVoiceChoice.Titles[voice]));
+        // 两组「查词」「朗读」（mac TranslateTab 查词与朗读子页）
+        _content.Children.Add(SettingsUi.Section(T("查词")));
         Anchor("translate.wordMode", AddToggle(T("查单个词时大模型按词典回答"), T("读音、词性、例句"), settings.TranslateWordLookup, isOn =>
         {
             settings.TranslateWordLookup = isOn;
             SettingsService.Save();
         }, T("查单个词时不自动复制、不给「替换原文」。")));
+        _content.Children.Add(SettingsUi.Section(T("朗读")));
         // 英文单词发音（PLAN-v28 X7：真人发音的开关和美音 / 英音合成一个下拉，键不变、只写变了的那个）
         Anchor("translate.pronunciation", AddCombo(T("英文单词发音"), T("真人发音会把单词发给有道"), WordVoiceChoice.Titles, voice, index =>
         {
@@ -181,7 +186,8 @@ internal sealed partial class SettingsWindow
 
             SettingsService.Save();
         }, T("取不到录音时用系统声音。句子用系统声音：在 Windows 设置 › 时间和语言 › 语音 里添加语音，可以换更自然的声音。")));
-        _content.Children.Add(Anchor("translate.speechSpeed", SettingsUi.Card(T("朗读速度"), T("所有喇叭都按它读"), SettingsUi.Segmented(
+        // 横排单选（同 mac radioGroup：四档）
+        _content.Children.Add(Anchor("translate.speechSpeed", SettingsUi.Card(T("朗读速度"), T("原文、译文和单词的小喇叭都按它读，练听力可以放慢"), SettingsUi.Radios(
             SpeechSpeed.Titles.Select(speed => speed.Any(c => c is >= '\u4e00' and <= '\u9fff') ? T(speed) : speed).ToArray(), SpeechSpeed.IndexOf(settings.TranslateSpeechSpeed), index =>
             {
                 settings.TranslateSpeechSpeed = SpeechSpeed.Choices[index];
@@ -283,8 +289,11 @@ internal sealed partial class SettingsWindow
         sizeControls.Children.Add(slider);
         sizeControls.Children.Add(percent);
         Preview(settings.TranslateFontScale);
+        // 一组「译文字号」：「大小」那一行，下面一张真卡片跟着变（mac「高级…」）；面板大小、接换行是另一组
+        _content.Children.Add(SettingsUi.Section(T("译文字号")));
+        _content.Children.Add(Anchor("translate.fontScale", SettingsUi.Card(T("大小"), string.Empty, sizeControls)));
         _content.Children.Add(preview.Root);
-        _content.Children.Add(Anchor("translate.fontScale", SettingsUi.Card(T("译文字号"), string.Empty, sizeControls)));
+        _content.Children.Add(new Border { Height = 8 });
         Anchor("translate.panelSize", AddPanelSizeCard(
             () => Math.Abs(settings.TranslateWindowWidth - TranslateSession.DefaultWidth) > 0.5 || settings.TranslateWindowMaxHeight is not null,
             () =>
