@@ -14,6 +14,9 @@
 // 撤销「知道了」（PLAN-v29 E2，mac 4322f41d C3）：「知道了」/ × / 全屏里 Enter、Esc 拿掉了一次性的，底部提示「已从列表里拿掉」带「撤销」，
 // 原样放回原处（连处理进度、推到的时刻），原样挂回去（不出声、不升方式）；几条一起拿掉的一次全回来。倒数完自己收起、进了状态屏算处理的不给。
 // 挂着的那条也给托盘用（CurrentNotice / Acknowledge / Snooze，mac issue #51：边框亮着、提示看不见时总还有一条路关掉）。
+// 开会、通话时（PLAN-v45 块 7 复查，mac 6e454d02 N6）：别的程序正在用麦克风时，到点的提醒照设置 › 提醒「开会、通话时」那一档出——
+// 压着、只挂在顶部胶囊上 / 开完再响，挂不上胶囊时照弹、不出声；开完（挂断 25 秒后）压着的照提示的样子弹一次。在 ReminderCenter.Calls.cs。
+// 熄屏（没锁）时边框同锁屏一样先收起，亮屏再亮（mac 0.11.0 设置焕新 5b E2；GUID_CONSOLE_DISPLAY_STATE）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -76,6 +79,8 @@ internal static partial class ReminderCenter
             ReminderSound.Purge(_list.Select(reminder => reminder.Chime).Append(SettingsService.Current.ExternalSound ?? string.Empty));
         }
 
+        _callsSignature = CallsSignature();
+        WatchDisplay();
         RestartIntervals(DateTime.UtcNow);
         Reconcile();
         Check();
@@ -92,6 +97,8 @@ internal static partial class ReminderCenter
 
         _running = false;
         NoticeHost.EndActivity(CountdownActivity);
+        StopCalls();
+        StopDisplayWatch();
         SettingsService.Changed -= OnSettingsChanged;
         StatusScreenHost.Exited -= Recheck;
         _wake?.Stop();
@@ -149,7 +156,7 @@ internal static partial class ReminderCenter
     public static (Reminder Reminder, DateTime At)? NextUp()
     {
         var now = DateTime.UtcNow;
-        var showing = Firing.Concat(Missed).ToHashSet(StringComparer.Ordinal);
+        var showing = Showing();
         var paused = PausedUntil is not null;
         return _list.Where(reminder => reminder.IsOn && !showing.Contains(reminder.Id) &&
                                        !(paused && reminder.Schedule.Kind == ReminderSchedule.Interval && !_state.Snoozed.ContainsKey(reminder.Id)))
@@ -206,7 +213,7 @@ internal static partial class ReminderCenter
         if (_running)
         {
             RestartIntervals(DateTime.UtcNow);
-            if (_mode == Reminder.Glow && Firing.Count > 0 && !StatusScreenHost.Active)
+            if (_mode == Reminder.Glow && Firing.Count > 0 && !StatusScreenHost.Active && !_displayOff)
             {
                 ReminderGlow.Show();
             }
@@ -214,6 +221,83 @@ internal static partial class ReminderCenter
             Check();
         }
     }
+
+    // ---- 熄屏（没锁）
+
+    /// <summary>GUID_CONSOLE_DISPLAY_STATE：这个会话的显示器开 / 关 / 变暗（数据是一个 DWORD：0 关、1 开、2 变暗）。</summary>
+    private static readonly Guid ConsoleDisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
+
+    private static bool _displayOff;
+    private static bool _displayHooked;
+    private static IntPtr _displayNotification;
+
+    /// <summary>
+    /// 开始听显示器开关（mac 0.11.0 设置焕新 5b E2：熄屏时边框收起，醒了照现在的屏再出）。注册时系统马上报一次现在的状态。
+    /// 消息在 HiddenWindow 上（同睡眠关蓝牙听合盖）。
+    /// </summary>
+    private static unsafe void WatchDisplay()
+    {
+        if (!_displayHooked)
+        {
+            _displayHooked = true;
+            HiddenWindow.Message += OnDisplayMessage;
+        }
+
+        if (_displayNotification == IntPtr.Zero)
+        {
+            var guid = ConsoleDisplayState;
+            _displayNotification = RegisterPowerSettingNotification((IntPtr)HiddenWindow.Hwnd.Value, &guid, 0 /* DEVICE_NOTIFY_WINDOW_HANDLE */);
+        }
+    }
+
+    private static void StopDisplayWatch()
+    {
+        if (_displayNotification != IntPtr.Zero)
+        {
+            UnregisterPowerSettingNotification(_displayNotification);
+            _displayNotification = IntPtr.Zero;
+        }
+
+        _displayOff = false;
+    }
+
+    private static unsafe void OnDisplayMessage(uint message, Windows.Win32.Foundation.WPARAM wParam, Windows.Win32.Foundation.LPARAM lParam)
+    {
+        // WM_POWERBROADCAST / PBT_POWERSETTINGCHANGE：POWERBROADCAST_SETTING { Guid; uint DataLength; byte Data[] }
+        if (!_running || message != 0x0218 || (uint)wParam.Value != 0x8013)
+        {
+            return;
+        }
+
+        var setting = (byte*)lParam.Value;
+        if (setting is null || *(Guid*)setting != ConsoleDisplayState || *(uint*)(setting + 16) < 4)
+        {
+            return;
+        }
+
+        var off = *(uint*)(setting + 20) == 0; // 变暗（2）还算开着：人可能就在跟前
+        if (off == _displayOff)
+        {
+            return;
+        }
+
+        _displayOff = off;
+        if (off)
+        {
+            ReminderGlow.Dismiss();
+        }
+        else if (_mode == Reminder.Glow && Firing.Count > 0 && !StatusScreenHost.Active && !_locked)
+        {
+            // 亮屏：照现在的屏再亮（ReminderGlow.Show 每次按现在的屏摆）
+            ReminderGlow.Show();
+        }
+    }
+
+    [LibraryImport("user32.dll")]
+    private static unsafe partial IntPtr RegisterPowerSettingNotification(IntPtr recipient, Guid* setting, uint flags);
+
+    [LibraryImport("user32.dll")]
+    private static partial int UnregisterPowerSettingNotification(IntPtr handle);
 
     /// <summary>
     /// 醒来（PBT_APMRESUMESUSPEND）：间隔提醒算休息过了，再看一遍；锁没锁不碰（同 mac didWake 只清 isAway）——设了醒来要登录的，
@@ -261,6 +345,15 @@ internal static partial class ReminderCenter
             return;
         }
 
+        // 开会、通话时那一档、提示在不在顶部 / 胶囊上的提醒开没开变了（mac focusChanged）：再看一遍，压着的跟着挂 / 收 / 放出来
+        var calls = CallsSignature();
+        if (calls != _callsSignature)
+        {
+            _callsSignature = calls;
+            Check();
+            PresentHeld();
+        }
+
         var signature = Signature(SettingsService.Current.Reminders);
         if (signature == _signature)
         {
@@ -276,12 +369,19 @@ internal static partial class ReminderCenter
         on.ExceptWith(ReminderCheck.Rescheduled(old, _list));
         Firing.RemoveAll(id => !on.Contains(id));
         Missed.RemoveAll(id => !on.Contains(id));
+        // 压着的打开了「开会、通话时也照常提醒」：放出来照常挂（mac defaultsChanged 的 urgent）
+        var urgent = _list.Where(reminder => reminder.DuringFocus).Select(reminder => reminder.Id).ToHashSet(StringComparer.Ordinal);
+        Firing.AddRange(HeldFired.Where(id => on.Contains(id) && urgent.Contains(id)));
+        Missed.AddRange(HeldMissed.Where(id => on.Contains(id) && urgent.Contains(id)));
+        HeldFired.RemoveAll(id => !on.Contains(id) || urgent.Contains(id));
+        HeldMissed.RemoveAll(id => !on.Contains(id) || urgent.Contains(id));
         Reconcile();
         if (!Firing.SequenceEqual(before.Item1) || !Missed.SequenceEqual(before.Item2) || Firing.Count > 0 || Missed.Count > 0)
         {
             Present();
         }
 
+        PresentHeld();
         Check();
     }
 
@@ -304,7 +404,7 @@ internal static partial class ReminderCenter
             rules[reminder.Id] = reminder.Schedule.Copy();
             var same = AnchorRules.TryGetValue(reminder.Id, out var rule) && rule.SameAs(reminder.Schedule);
             // 正挂着的没有锚点（处理了才从那一刻数），规则没变就别给它补一个。
-            if (same && (Firing.Contains(reminder.Id) || Missed.Contains(reminder.Id)))
+            if (same && Showing().Contains(reminder.Id))
             {
                 continue;
             }
@@ -327,13 +427,17 @@ internal static partial class ReminderCenter
         WatchIdle(intervals.Count > 0);
     }
 
-    /// <summary>间隔提醒都从 at 重新数（启动、醒来、解锁、离开电脑回来），推过的也作废；正挂着的不动。</summary>
-    private static void RestartIntervals(DateTime at)
+    /// <summary>
+    /// 间隔提醒都从 at 重新数（启动、醒来、解锁、离开电脑回来），推过的也作废；正挂着的、压着的不动。
+    /// quietOnly：只数开会时歇着的那些（没开「开会、通话时也照常提醒」的，mac B6）。
+    /// </summary>
+    private static void RestartIntervals(DateTime at, bool quietOnly = false)
     {
         var cleared = false;
+        var showing = Showing();
         foreach (var reminder in _list.Where(reminder => reminder.IsOn && reminder.Schedule.Kind == ReminderSchedule.Interval))
         {
-            if (Firing.Contains(reminder.Id) || Missed.Contains(reminder.Id))
+            if (showing.Contains(reminder.Id) || (quietOnly && reminder.DuringFocus))
             {
                 continue;
             }
@@ -374,10 +478,25 @@ internal static partial class ReminderCenter
         }
 
         var paused = PausedUntil;
+        var holding = _locked || StatusScreenHost.Active || paused is not null;
+        // 开会、通话时那一档（mac focusOutcome）：压着到点的看 Holds，间隔类歇着看 Rests（挂不上胶囊、照弹不出声时也照旧歇着）
+        var outcome = CallOutcome();
+        // 开完了：期间歇着的间隔提醒从这一刻重新数（同离开电脑，mac B6）
+        if (_resting && !outcome.Rests)
+        {
+            RestartIntervals(now, quietOnly: true);
+        }
+
+        _resting = outcome.Rests;
+        if (!holding)
+        {
+            ReleaseHeld();
+        }
+
         // 暂停着的间隔类同离开电脑：不响也不等，暂停结束重新数（E6）
         var result = ReminderCheck.Check(
-            _list, _state, Anchors, Firing.Concat(Missed).ToHashSet(StringComparer.Ordinal), now, Zone,
-            held: _locked || StatusScreenHost.Active || paused is not null, away: _away || paused is not null);
+            _list, _state, Anchors, Showing(), now, Zone,
+            held: holding, away: _away || paused is not null, focus: outcome.Rests);
         // 过了点、已经出了时段的间隔类：不补响，从现在数（下一个时段，E6）
         foreach (var id in result.Rested)
         {
@@ -403,29 +522,47 @@ internal static partial class ReminderCenter
                 Anchors.Remove(id);
             }
 
-            Firing.AddRange(result.Fire);
-            Missed.AddRange(result.Missed);
+            // 开会时先压着的（mac B2 B4）：不弹、不响、不升方式、不催
+            var heldNow = ReminderCalls.HeldBack(result.Fire, _list, outcome.Holds);
+            var heldLost = ReminderCalls.HeldBack(result.Missed, _list, outcome.Holds);
+            HeldFired.AddRange(heldNow);
+            HeldMissed.AddRange(heldLost);
+            var fire = result.Fire.Where(id => !heldNow.Contains(id)).ToList();
+            var lost = result.Missed.Where(id => !heldLost.Contains(id)).ToList();
+            Firing.AddRange(fire);
+            Missed.AddRange(lost);
             SaveState();
-            var newly = result.Fire.Select(Find).Where(reminder => reminder is not null).Select(reminder => reminder!).ToList();
-            if (newly.Count > 0)
+            Log.Info($"reminder.fire fire={fire.Count} missed={lost.Count} held={heldNow.Count + heldLost.Count}");
+            if (heldNow.Count > 0 || heldLost.Count > 0)
             {
-                _nags = 0;
-                _quiet = false;
+                PresentHeld();
             }
 
-            Sound(newly);
-            Log.Info($"reminder.fire fire={result.Fire.Count} missed={result.Missed.Count}");
-            // 进了状态屏的只算这一批处理了：之前挂着没理的、这次一起算出来错过的照样留着。
-            if (Escalate(newly))
+            if (fire.Count > 0 || lost.Count > 0)
             {
-                Firing.RemoveAll(result.Fire.Contains);
-                Finish(result.Fire);
-                return;
-            }
+                var newly = fire.Select(Find).OfType<Reminder>().ToList();
+                if (newly.Count > 0)
+                {
+                    _nags = 0;
+                    _quiet = false;
+                }
 
-            Present();
-            ScheduleNag();
+                Sound(newly);
+                // 进了状态屏的只算这一批处理了：之前挂着没理的、这次一起算出来错过的照样留着。
+                if (Escalate(newly))
+                {
+                    Firing.RemoveAll(fire.Contains);
+                    Finish(fire);
+                    return;
+                }
+
+                Present();
+                ScheduleNag();
+            }
         }
+
+        // 压着提醒、或者间隔提醒歇着的时候，每隔几秒看一眼开完了没有（ReminderCenter.Calls.cs）
+        WatchCalls();
 
         // 顶部胶囊上一小时以内的倒数（PLAN-v34，ReminderCenter.Countdown.cs）：还早时到该开始倒数的那一刻再看一眼
         var countdown = UpdateCountdown(now);
@@ -454,10 +591,12 @@ internal static partial class ReminderCenter
             return false;
         }
 
-        var target = ReminderAlerts.Alert(newly, IsRecording);
+        // 开会时静音的那几条（挂不上顶部胶囊、照弹不出声）不算：只按照常提醒的那几条升方式（mac audible）
+        var loud = Audible(newly);
+        var target = ReminderAlerts.Alert(loud, IsRecording);
         if (target == Reminder.Status)
         {
-            var preset = newly.First(reminder => reminder.Alert == Reminder.Status).StatusID;
+            var preset = loud.First(reminder => reminder.Alert == Reminder.Status).StatusID;
             if (StatusScreenHost.Enter(preset, quiet: true, fallbackToFirst: true) is not { } failure)
             {
                 return true;
@@ -521,7 +660,8 @@ internal static partial class ReminderCenter
         }
 
         ReminderScreen.Dismiss();
-        if (fired.Count > 0 && _mode == Reminder.Glow)
+        // 锁着屏、熄着屏时边框先不亮（解锁 / 亮屏时再亮）
+        if (fired.Count > 0 && _mode == Reminder.Glow && !_locked && !_displayOff)
         {
             ReminderGlow.Show();
         }
@@ -556,7 +696,9 @@ internal static partial class ReminderCenter
     private static void ScheduleNag()
     {
         _nagTimer?.Stop();
-        var minutes = Firing.Select(Find).Where(reminder => reminder is { NagMinutes: > 0 }).Select(reminder => reminder!.NagMinutes).ToList();
+        // 开会时静音的那几条不催：催就是再响一声（mac audible）
+        var minutes = Audible(Firing.Select(Find).OfType<Reminder>()).Where(reminder => reminder.NagMinutes > 0)
+            .Select(reminder => reminder.NagMinutes).ToList();
         if (_mode == Reminder.Full || _quiet || minutes.Count == 0)
         {
             return;
@@ -582,6 +724,12 @@ internal static partial class ReminderCenter
         }
 
         var fired = Firing.Select(Find).Where(reminder => reminder is not null).Select(reminder => reminder!).ToList();
+        // 排下这一次之后开起了会、剩下的都静音：不催
+        if (Audible(fired).Count == 0)
+        {
+            return;
+        }
+
         _nags++;
         Sound(fired);
         if (_nags >= 2)
@@ -693,8 +841,8 @@ internal static partial class ReminderCenter
         }
     }
 
-    /// <summary>处理前挂在哪儿（撤销时原样挂回去）：到点的、错过的。</summary>
-    private sealed record Shelf(List<string> Firing, List<string> Missed);
+    /// <summary>处理前挂在哪儿（撤销时原样挂回去）：到点的、错过的、开会时压着的（mac Shelf）。</summary>
+    private sealed record Shelf(List<string> Firing, List<string> Missed, List<string>? HeldFired = null, List<string>? HeldMissed = null);
 
     /// <summary>「知道了」拿掉的一次性提醒：原样和在列表里的位置、处理进度和推到几点的记录、处理前挂在哪儿。</summary>
     private sealed record Removal(List<(int Index, Reminder Reminder)> Items, ReminderState Records, Shelf Shelf);
@@ -799,18 +947,32 @@ internal static partial class ReminderCenter
         SettingsService.Current.Reminders = _list.Select(reminder => reminder.Copy()).ToList();
         _signature = Signature(SettingsService.Current.Reminders);
         _state = _state.Restoring(removal.Records, restored);
-        Firing.AddRange(removal.Shelf.Firing.Where(restored.Contains));
-        Missed.AddRange(removal.Shelf.Missed.Where(restored.Contains));
+        // 压着的回到顶部胶囊上；这会儿已经不压着了就挂回提示上（mac undo）
+        var shelf = removal.Shelf;
+        var holds = HeldHolds;
+        var heldFired = shelf.HeldFired ?? new List<string>();
+        var heldMissed = shelf.HeldMissed ?? new List<string>();
+        Firing.AddRange(shelf.Firing.Concat(holds ? Enumerable.Empty<string>() : heldFired).Where(restored.Contains));
+        Missed.AddRange(shelf.Missed.Concat(holds ? Enumerable.Empty<string>() : heldMissed).Where(restored.Contains));
+        if (holds)
+        {
+            HeldFired.AddRange(heldFired.Where(restored.Contains));
+            HeldMissed.AddRange(heldMissed.Where(restored.Contains));
+        }
+
         Log.Info($"reminder.undo count={restored.Count}");
         Reconcile();
         SaveState();
         Present();
+        PresentHeld();
         Check();
     }
 
     /// <summary>声音（只响一声）：几条一起到点时按第一条要出声的——提示音，或者把这几条的标题念出来。录屏录音时不出声。</summary>
-    private static void Sound(IReadOnlyList<Reminder> reminders)
+    private static void Sound(IReadOnlyList<Reminder> all)
     {
+        // 开会时挂不上顶部胶囊、照弹的那几条不出声（mac audible）
+        var reminders = Audible(all);
         if (IsRecording || reminders.FirstOrDefault(reminder => reminder.Sound != Reminder.SoundNone) is not { } first)
         {
             return;

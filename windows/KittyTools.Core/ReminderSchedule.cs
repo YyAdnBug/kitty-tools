@@ -339,16 +339,18 @@ public static class ReminderCheck
     /// <summary>
     /// 此刻的检查。关着的、正挂着的不算；held（锁着屏、在状态屏里、暂停着）时一条都不响也不算错过；away（5 分钟没碰键盘鼠标）时
     /// 间隔类（没推过的）不响也不等，回来重设锚点再数；间隔类晚了不算错过。
+    /// focus（开会、通话时那一档让提醒安静着，mac 同名参数，PLAN-v45 块 7 复查）：没开「开会、通话时也照常提醒」的间隔类同 away，不攒，结束后重新数。
     /// </summary>
     public static Result Check(
         IReadOnlyList<Reminder> list, ReminderState state, IReadOnlyDictionary<string, DateTime> anchors, IReadOnlySet<string> showing,
-        DateTime nowUtc, TimeZoneInfo zone, bool held = false, bool away = false)
+        DateTime nowUtc, TimeZoneInfo zone, bool held = false, bool away = false, bool focus = false)
     {
         var result = new Result();
         foreach (var reminder in list.Where(reminder => reminder.IsOn && !showing.Contains(reminder.Id)))
         {
             var isInterval = reminder.Schedule.Kind == ReminderSchedule.Interval;
-            if (isInterval && away && !state.Snoozed.ContainsKey(reminder.Id))
+            var resting = away || (focus && !reminder.DuringFocus);
+            if (isInterval && resting && !state.Snoozed.ContainsKey(reminder.Id))
             {
                 continue;
             }

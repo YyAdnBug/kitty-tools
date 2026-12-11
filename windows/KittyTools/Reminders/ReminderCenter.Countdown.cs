@@ -15,7 +15,7 @@ internal static partial class ReminderCenter
     /// <summary>一小时以内要响的那条挂上倒数（没有就收掉）；还早时返回该开始倒数的那一刻（Check 把它算进下一次醒来）。</summary>
     private static DateTime? UpdateCountdown(DateTime now)
     {
-        var showing = Firing.Concat(Missed).ToHashSet(StringComparer.Ordinal);
+        var showing = Showing(); // 开会时压着的也不倒数
         var next = PausedUntil is not null
             ? default
             : _list.Where(reminder => reminder.IsOn && reminder.Schedule.Kind == ReminderSchedule.Once && !showing.Contains(reminder.Id))

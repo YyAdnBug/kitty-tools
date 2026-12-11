@@ -671,6 +671,9 @@ internal static class ArchiveService
             // PLAN-v12 N6 提醒：同 mac Prefs.reminders（时刻写 ISO 8601，同 mac 导出的 .iso8601）、remindersSnoozeMinutes。
             // 处理到哪一刻、推到几点（RemindersState）是这台电脑自己的，不导出。
             writer.WriteNumber("remindersSnoozeMinutes", settings.RemindersSnoozeMinutes);
+            // 开会、通话时那一档（PLAN-v45 块 7 复查，键名同 mac）
+            writer.WriteString("remindersDuringFocus", settings.RemindersDuringFocus);
+            writer.WriteBoolean("remindersDuringCalls", settings.RemindersDuringCalls);
             if (settings.Reminders is { } reminders)
             {
                 writer.WriteStartArray("reminders");
@@ -963,6 +966,13 @@ internal static class ArchiveService
                 case "remindersSnoozeMinutes" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var snooze) &&
                                                    Reminders.SnoozeChoices.Contains(snooze):
                     settings.RemindersSnoozeMinutes = snooze;
+                    break;
+                case "remindersDuringFocus" when value.ValueKind == JsonValueKind.String && value.GetString() is { } callsStyle &&
+                                                 ReminderCalls.Styles.Contains(callsStyle):
+                    settings.RemindersDuringFocus = callsStyle;
+                    break;
+                case "remindersDuringCalls" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.RemindersDuringCalls = value.GetBoolean();
                     break;
                 case "reminders":
                     // 按 id 更新和添加、本机独有的不删；文件里本机没有、时间已经过了的一次性提醒不加（mac Reminder.merged）。

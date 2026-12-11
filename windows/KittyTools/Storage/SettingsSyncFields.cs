@@ -106,7 +106,6 @@ internal static class SettingsSyncFields
         Text("HomeOrder", s => s.HomeOrder, (s, v) => s.HomeOrder = v ?? string.Empty);
         Text("HomeHidden", s => s.HomeHidden, (s, v) => s.HomeHidden = v ?? string.Empty);
         Flag("HomeGrouped", s => s.HomeGrouped, (s, v) => s.HomeGrouped = v);
-        Text("HomeIconStyle", s => s.HomeIconStyle, (s, v) => s.HomeIconStyle = v is "mono" ? "mono" : "color");
         Text("HomeCommands", s => s.HomeCommands, (s, v) => s.HomeCommands = v ?? string.Empty);
         // 提示（PLAN-v29 G1，键照 mac）：停多久认不出的按标准
         Text("NoticeLength", s => s.NoticeLength, (s, v) => s.NoticeLength = v is "short" or "long" ? v : "standard");
@@ -213,6 +212,9 @@ internal static class SettingsSyncFields
         Flag("StatusScreenHotKeyEntersFirst", s => s.StatusScreenHotKeyEntersFirst, (s, v) => s.StatusScreenHotKeyEntersFirst = v);
         Flag("StatusScreenAnimations", s => s.StatusScreenAnimations, (s, v) => s.StatusScreenAnimations = v);
         Number("RemindersSnoozeMinutes", s => s.RemindersSnoozeMinutes, (s, v) => s.RemindersSnoozeMinutes = v);
+        // PLAN-v45 块 7 复查：开会、通话时那一档（mac remindersDuringFocus / remindersDuringCalls）
+        Text("RemindersDuringFocus", s => s.RemindersDuringFocus, (s, v) => s.RemindersDuringFocus = v ?? ReminderCalls.Light);
+        Flag("RemindersDuringCalls", s => s.RemindersDuringCalls, (s, v) => s.RemindersDuringCalls = v);
         Flag("EmojiPackDownloads", s => s.EmojiPackDownloads, (s, v) => s.EmojiPackDownloads = v);
         Flag("KeepAwakeDisplay", s => s.KeepAwakeDisplay, (s, v) => s.KeepAwakeDisplay = v);
         // App 快捷键（插件，PLAN-v32）

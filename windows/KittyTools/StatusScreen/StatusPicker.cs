@@ -6,6 +6,8 @@
 // 选中 = 画面外一圈强调色（2，和画面之间空 2）、圈连画面一起放大到 1.04（snap 曲线，标题不跟着放大；打开面板、按住方向键连发时直接到位，R107 同 mac）；
 // 没选中的悬停时整格（圈 + 那行字）铺一层淡底。默认选中上次进入的那个。
 // 键盘：←→ 挨个走、到头回绕，↑↓ 换行（StatusScreenRules.PickerMoved，同 mac）、1–9 直接进入那一张、Enter 进入、Esc / Ctrl+W 收起；
+// 多到要滚时（矮屏、十几张）选中的那一行被挡住才滚（mac RevealsSelection，StatusScreenRules.PickerReveal：顶上让出、底下留内缩），
+// 换选中带动画、打开和连发时直接到位；刚呼出时先滚到选中的那一行（PickerInitialScroll）。
 // 开着时再按一次快捷键 = 选中下一张。点卡片直接进入。
 // 底栏照启动器：左边三条只提示键位、不能点的「选择 ←→」「直接进入 1–N」「取消 Esc」（次要色字 + 键帽，组间距 12），右边能点的「进入 ↩」；
 // 左右比别的面板多缩 4（= 选中圈），和卡片共用左右边线。
@@ -47,6 +49,9 @@ internal sealed class StatusPicker : Window
     private readonly List<FrameworkElement> _previews = new();
     private List<StatusPreset> _presets = new();
     private int _selection;
+
+    /// <summary>还没滚到的目标（带动画滚的途中又换了选中，按目标算看不看得见，同 mac viewport.destination）；滚停了清掉。</summary>
+    private double? _scrollTarget;
     private bool _visible;
     private bool _hiding;
     private HWND _previous;
@@ -62,6 +67,13 @@ internal sealed class StatusPicker : Window
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         _scroll = new ScrollViewer { Content = _grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        _scroll.ViewChanged += (_, args) =>
+        {
+            if (!args.IsIntermediate)
+            {
+                _scrollTarget = null;
+            }
+        };
         var footer = new PanelFooter();
         // 左边三条按键提示（Build 里按张数填「1–N」）；左右多缩 4，和卡片的选中圈对齐（mac 底栏左右 20 = 内缩 16 + 圈 4）
         _hints = new StackPanel
@@ -170,7 +182,14 @@ internal sealed class StatusPicker : Window
         _visible = true;
         Activate();
         Foreground.Restore(_hwnd);
-        Select(StatusScreenRules.DefaultIndex(_presets, SettingsService.Current.StatusScreenLastPreset), MotionCurve.Instant);
+        // 刚呼出：先滚到选中的那一行（看得见就在顶上），按排出来的大小算、不等量
+        var selection = StatusScreenRules.DefaultIndex(_presets, SettingsService.Current.StatusScreenLastPreset);
+        var initial = layout.Scrolls ? StatusScreenRules.PickerInitialScroll(selection, layout.Height) : 0;
+        _scroll.UpdateLayout();
+        _scroll.ChangeView(null, initial, null, disableAnimation: true);
+        // 滚动位置要到下一拍才换上：先按要滚到的算，Select 就不会再滚一次
+        _scrollTarget = initial;
+        Select(selection, MotionCurve.Instant);
         DispatcherQueue.TryEnqueue(() => _keys.Focus(FocusState.Programmatic));
         Motion.Entrance(_scroll);
         Log.Info($"status.picker-show count={_presets.Count}");
@@ -359,7 +378,14 @@ internal sealed class StatusPicker : Window
             }
         }
 
-        _cards[_selection].StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        // 选中的那一行被挡住才滚（mac RevealsSelection）：键盘换选中带动画（snap 那一下），打开、连发直接到位，减弱动态效果时不动画
+        var offset = _scrollTarget ?? _scroll.VerticalOffset;
+        if (StatusScreenRules.PickerReveal(_selection, offset, _scroll.ViewportHeight) is { } target && Math.Abs(target - offset) >= 1)
+        {
+            _scrollTarget = target;
+            _scroll.ChangeView(null, target, null, disableAnimation: curve == MotionCurve.Instant || Motion.Reduced);
+        }
+
         AutomationProperties.SetName(_keys, T("选一个状态进入：{0}", StatusPresets.DisplayTitle(_presets[_selection])));
     }
 

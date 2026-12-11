@@ -311,7 +311,8 @@ internal static class ReminderScreen
         var title = StatusScreenRules.TitleSize(bounds.Height / scale) * 0.8;
         var preset = new StatusPreset { Title = content.Title, Detail = content.Detail, Symbol = content.Symbol, Style = StatusPresets.Dim };
         var column = StatusScreenView.BuildColumn(
-            preset, title, screenWidth * 0.8 - title * 1.4, animated: !Motion.Reduced, Footer(), footerScale: 0.22, footerGap: 0.4);
+            preset, title, screenWidth * 0.8 - title * 1.4, animated: !Motion.Reduced, Footer(), footerScale: 0.22, footerGap: 0.4,
+            footerMedium: true);
         // 设了时长的那行是倒数（数字往下滚），点了才收的只有时刻。
         column.Footer.Direction = content.Seconds > 0 ? -1 : 1;
         screen.Footer = column.Footer;

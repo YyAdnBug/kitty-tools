@@ -98,9 +98,10 @@ internal sealed class Settings
     public string NoticePosition { get; set; } = "bottom";
 
     /// <summary>
-    /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 主界面；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeIconStyle / homeCommands）：
+    /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 主界面；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeCommands）：
     /// 格子挪过的先后、藏掉的格子、放上来的启动器命令都是一行一个编号（读的时候过 Core HomeLayout.Ids，不信它）；空着 = 照原来的先后、全显示。
     /// 格子的编号是 Windows 的动作名，和 mac 的不一样：只在 Windows 之间同步（C 组），跟着导出导入。
+    /// 原来的 HomeIconStyle（单色 / 彩色）同 mac d59f21eb 删了：旧 settings.json 里的值读的时候丢掉，导入、同步来的当不认识的键。
     /// </summary>
     public string HomeOrder { get; set; } = string.Empty;
 
@@ -108,9 +109,6 @@ internal sealed class Settings
 
     /// <summary>主界面按功能分组（默认开）；关掉是一整片、没有节标题。</summary>
     public bool HomeGrouped { get; set; } = true;
-
-    /// <summary>主界面的图标：color 彩色（默认）/ mono 单色。</summary>
-    public string HomeIconStyle { get; set; } = "color";
 
     public string HomeCommands { get; set; } = string.Empty;
 
@@ -137,6 +135,14 @@ internal sealed class Settings
     public bool CapsuleNowPlaying { get; set; }
 
     public string CapsuleMediaColor { get; set; } = "artwork";
+
+    /// <summary>
+    /// 指针停在顶部胶囊（活动收着的那颗）上自动展开成卡片、停多久（秒，0.1–3）（PLAN-v45 块 7 复查 C §7.5，mac islandHoverExpands /
+    /// islandHoverDelay，键照 mac、和 mac 互认）：默认关（同 mac，点了才展开）、0.3 秒。Shell/NoticeActivities.cs 读。
+    /// </summary>
+    public bool IslandHoverExpands { get; set; }
+
+    public double IslandHoverDelay { get; set; } = 0.3;
 
     /// <summary>
     /// 剪贴板面板、启动器上次被拖到的左上角（物理像素；null = 没拖过）。这台电脑自己的状态，不在导出清单里
@@ -651,7 +657,7 @@ internal sealed class Settings
     /// </summary>
     public Dictionary<string, bool>? FinderMenuTop { get; set; }
 
-    /// <summary>右键菜单里显示图标（mac finderMenuIcons，issue #85，默认开）：关掉后第一层的几项和「Kitty Tools」都不带图标。跟着导出、同步。</summary>
+    /// <summary>右键菜单里显示图标（mac finderMenuIcons，issue #85，默认开）：关掉后整个菜单（第一层、「Kitty Tools」和它里面）都不带图标。跟着导出、同步。</summary>
     public bool FinderMenuIcons { get; set; } = true;
 
     /// <summary>压缩时另外跳过的名字（逗号隔开，同 mac；默认空）。</summary>
@@ -665,6 +671,12 @@ internal sealed class Settings
     public string? FinderCompressLevel { get; set; }
 
     public bool FinderCompressSeparately { get; set; }
+
+    /// <summary>
+    /// 右键「移动到 ▸」「复制到 ▸」里用「选择文件夹…」最近选过的（完整路径，最近的在前，存 5 个、列 3 个；PLAN-v45 复查，同 mac finderRecentFolders）。
+    /// 这台电脑自己的状态，不导出、不同步（同 mac 不注册默认值）。
+    /// </summary>
+    public List<string>? FinderRecentFolders { get; set; }
 
     /// <summary>上次进入的状态（选状态的面板默认选中它）。这台电脑自己的状态，不导出。</summary>
     public string? StatusScreenLastPreset { get; set; }
@@ -691,6 +703,15 @@ internal sealed class Settings
 
     /// <summary>「稍后」推几分钟（5 / 10 / 15 / 30，默认 5）。</summary>
     public int RemindersSnoozeMinutes { get; set; } = 5;
+
+    /// <summary>
+    /// 开会、通话时到点的提醒那一档（PLAN-v45 块 7 复查，mac remindersDuringFocus：light 只挂在顶部胶囊上 / hold 开完再响 / normal 照常，
+    /// 默认 light；mac 专注模式开着时也用这一档）。和下一个合起来读：Core ReminderCalls.Setting。
+    /// </summary>
+    public string RemindersDuringFocus { get; set; } = KittyTools.Core.ReminderCalls.Light;
+
+    /// <summary>开会、通话时也算（mac remindersDuringCalls，默认开）：别的程序正在用麦克风时，到点的提醒照上面那一档出。</summary>
+    public bool RemindersDuringCalls { get; set; } = true;
 
     // 便签（PLAN-v13，键名同 mac Prefs.notes*；设置窗、那叠、浮动便签、全部便签窗口读它们）。
 

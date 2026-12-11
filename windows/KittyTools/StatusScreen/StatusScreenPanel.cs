@@ -153,8 +153,10 @@ internal sealed unsafe partial class StatusScreenPanel
         var window = BareWindow(frame: true);
         _clearWindow = window;
         var hwnd = Handle(window);
-        // 收着只有 40 宽：放开系统给顶层窗口定的最小宽（约 136），不然被撑宽；边框和圆角留着
-        NoteDeckTiny.Allow(hwnd, frameless: false);
+        // 收着只有 40 宽：放开系统给顶层窗口定的最小宽（约 136），不然被撑宽。PLAN-v45 块 7 复查：只放开最小宽时真机量到收着是 56 × 41
+        // （MAC-DIFF PLAN-v29 第 1 批），改成连系统边框一起去掉（窗口 = 客户区，同便签的药丸），DWM 的圆角和阴影照留；HudFrame.WithFrame
+        // 量到的边框跟着变成 0。要上机核：收着是不是 40 × 40、圆角阴影还在、展开 / 密码框的宽对不对
+        NoteDeckTiny.Allow(hwnd, frameless: true);
         window.Content = parts.Root;
         PlaceClear();
         // 挂上之后量得准，再摆一次（会话可能在挂上之前就让它展开了）

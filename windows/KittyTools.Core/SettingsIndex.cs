@@ -290,8 +290,7 @@ public static class SettingsIndex
         Row("general.uninstall", null, "从这台电脑移除 Kitty Tools…", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
-        // 主界面（PLAN-v29 M1 M2，mac general.homeIcons / homeGrouped / homeTiles）
-        Row("general.homeIcons", "home", "主界面的图标", "主界面,彩色,单色,颜色", "HomeIconStyle");
+        // 主界面（PLAN-v29 M1 M2，mac general.homeGrouped / homeTiles；「主界面的图标」单色 / 彩色 mac d59f21eb 删了，图标一律家族色的色块）
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
         // 放进主界面的命令是用户自己攒的：不登记 HomeCommands（「恢复默认」不该清掉它，PLAN-v45 R247，mac 5e563b04 U2）
         Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden");
@@ -424,6 +423,9 @@ public static class SettingsIndex
         // 不重排的页（PLAN-v28 §1.8）：行不挪，登记进搜索
         Row("reminders.list", null, "提醒", "定时,闹钟,喝水,休息,每天,每周,工作日,间隔");
         Row("reminders.snooze", null, "「稍后」推多久", "稍后,推迟", "RemindersSnoozeMinutes");
+        // PLAN-v45 块 7 复查（mac reminders.focus + reminders.calls 合成一行，Windows 没有专注模式；搜索词同 mac search.reminders.calls）
+        Row("reminders.calls", null, "开会、通话时，到点的提醒", "开会,通话,会议,麦克风,勿扰,专注,meeting,call,microphone,do not disturb",
+            "RemindersDuringFocus", "RemindersDuringCalls");
         Row("statusScreen.list", null, "状态", "告示,清洁,擦屏幕,请勿触碰,马上回来");
         Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
         Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
