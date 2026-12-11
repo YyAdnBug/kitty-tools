@@ -167,7 +167,12 @@ public static class Schema
             """
             ALTER TABLE clips ADD COLUMN keyword TEXT;
             """),
-        // 第 12 步是块 4 的 shots.ocr_text（PLAN-v42，claude/win-v38-shot）：主会话并的时候 12 在前、13 在后，两步都留
+        new SchemaStep(
+            12,
+            "shots.ocr_text：截图历史里图里的字（PLAN-v42 R216，mac 75fdf28e N2；NULL = 还没识，空串 = 识过、没字；旧版本读写都写明列名、碰不到它）",
+            """
+            ALTER TABLE shots ADD COLUMN ocr_text TEXT;
+            """),
         new SchemaStep(
             13,
             "clips.top_at：置顶的时刻（PLAN-v39，mac issue #88 clips.top_at；空 = 没置顶；旧版本读写都写明列名、碰不到它）",

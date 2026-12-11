@@ -59,4 +59,22 @@ public sealed class AccentPaletteTests
         Assert.AreEqual(1.0, AccentPalette.RelativeLuminance(0xFFFFFF), 0.0001);
         Assert.AreEqual(0x808080u, AccentPalette.Scale(0xFFFFFF, 0.5019607843));
     }
+
+    [TestMethod]
+    public void TiersMatchMacAndScreenshotSymbolFollowsMacRule()
+    {
+        // mac Shell/Accent.swift fixed（块 4 复查 A1）：品牌粉深浅同值，截图 HUD 取深色那一档
+        Assert.AreEqual(0xFF4D7Eu, AccentPalette.Value(AccentPalette.Default, dark: true));
+        Assert.AreEqual(0xA550A7u, AccentPalette.Value(AccentPalette.Find("purple")!, dark: true));
+        Assert.AreEqual(0xE0383Eu, AccentPalette.Value(AccentPalette.Find("red")!, dark: false));
+        Assert.AreEqual(0x8C8C8Cu, AccentPalette.Value(AccentPalette.Find("graphite")!, dark: true));
+
+        // mac onColor：白字够 3:1 就白（品牌粉 3.2、蓝 4.0），不够用 black 0.85
+        Assert.AreEqual(0xFFFFFFFFu, AccentPalette.OnFill(0xFF4D7E));
+        Assert.AreEqual(0xFFFFFFFFu, AccentPalette.OnFill(0x007AFF));
+        Assert.AreEqual(0xD9000000u, AccentPalette.OnFill(0xF7821B));
+        Assert.AreEqual(0xD9000000u, AccentPalette.OnFill(0xFFC600));
+        Assert.AreEqual(0xFFFFFFFFu, AccentPalette.OnFill(0x8C8C8C));
+        Assert.AreEqual(0xD9000000u, AccentPalette.OnFill(0x989898));
+    }
 }

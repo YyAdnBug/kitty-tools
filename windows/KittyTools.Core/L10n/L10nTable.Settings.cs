@@ -796,5 +796,8 @@ public static partial class L10nTable
         ("打不开数据库", "Can’t open the database"),
         ("数据库没有打开", "The database isn’t open"),
         ("绑定参数失败（{0}）", "Couldn’t bind a parameter ({0})"),
+
+        // PLAN-v42 R223（mac 1c391e59）
+        ("拖出来的框和截图用它，整扇窗口按自己的", "Used for dragged areas; whole windows keep their own"),
     ];
 }

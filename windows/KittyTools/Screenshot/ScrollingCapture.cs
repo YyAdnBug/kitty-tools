@@ -34,7 +34,8 @@ internal static class ScrollingCapture
 {
     public const int EnterId = 920;
 
-    public const int ResumeId = 934;
+    // 原来是 934，和角落缩略图的 Esc（ScreenshotCard.CloseKeyId）撞号：长截图暂停时角落卡在拿键，两边互相撤（块 4 复查时钉图那份查出来的）
+    public const int ResumeId = 935;
 
     /// <summary>手动滚时的保底间隔（静止时的 40 / 200 ms 由 ManualDelayMs 定，拼完再排下一帧）。</summary>
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(200);

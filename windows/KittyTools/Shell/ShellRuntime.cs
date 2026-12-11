@@ -91,6 +91,8 @@ internal sealed class ShellRuntime
                 LauncherFavorites.Start(database);
                 // 截图历史（PLAN-v8）：同一个库的 shots 表，图在 <数据目录>\shots\。
                 ShotHistory.Start(database, DispatcherQueue.GetForCurrentThread()!);
+                // 晾衣绳上次挂着的挂回去（PLAN-v42 R217，mac 4e49d698 跨重启）：不出来、不摇
+                Clothesline.Restore();
                 // 同步（第五版）：本机编号、账本和执行层。
                 var syncDevice = SyncDevice.Start(database);
                 var syncLedger = SyncLedger.Start(database);
@@ -1468,6 +1470,12 @@ internal sealed class ShellRuntime
                 ' ',
                 Enum.GetValues<Feature>().Select(feature => $"{Features.Key(feature)}={Features.IsOn(feature)}")));
 
+        // 截图功能开着：截图历史里还没识过字的闲下来接着补（PLAN-v42 R216，mac applyFeatures 打开截图时排一轮）
+        if (Features.IsOn(Feature.Screenshot))
+        {
+            ShotHistory.Instance?.ScheduleText();
+        }
+
         // 剪贴板、片段有一个拨了就收起剪贴板面板（PLAN-v29 C1，同 mac：面板的样子是呼出时按两个开关定的）；
         // 拨别的功能不收（只剩片段的面板要能开着）
         var clipMode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
@@ -1888,6 +1896,16 @@ internal sealed class ShellRuntime
     {
         // 功能关掉了就什么都不做（热键本来也没注册，保险）。状态屏里也不响应（键盘本来就被拦着，保险）。
         if (!Features.IsOnFor(action) || StatusScreenHost.Active)
+        {
+            return;
+        }
+
+        // 托盘菜单开着时按的（块 4 复查 A10，mac 2b023154 HotKeyAction.freezesScreen）：截图、截取上次区域、截图翻译、识字、录屏照常派发
+        // （冻结帧拍进菜单，ScreenshotSession 冻完再收菜单）；别的先收起菜单、等它的模态循环退出再做——不然启动器、剪贴板在菜单
+        // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去
+        if (TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
+                HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
+            TrayMenu.CloseThen(() => OnHotKey(action)))
         {
             return;
         }

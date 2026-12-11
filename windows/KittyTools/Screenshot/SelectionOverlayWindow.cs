@@ -26,7 +26,7 @@ namespace KittyTools;
 
 internal sealed partial class SelectionOverlayWindow : Window
 {
-    private static readonly Color Accent = Theme.Shot.Accent;
+    private static Color Accent => Theme.Shot.Accent;
     private static readonly Color Dim = Theme.Shot.Dim;
 
     /// <summary>
@@ -375,13 +375,16 @@ internal sealed partial class SelectionOverlayWindow : Window
     private IReadOnlyList<Annotation> _opened = Array.Empty<Annotation>();
 
     /// <summary>改过没有：标注和打开时不一样、或正打着字（mac isChanged）。新截的就是 HasAnnotations。</summary>
-    private bool IsChanged
+    internal bool IsChanged
         => !string.IsNullOrWhiteSpace(_textEditor?.Text) || !_document.Items.SequenceEqual(_opened);
 
     public FrozenScreen Screen => _screen;
 
     /// <summary>--ui-snapshots 用：现在的选区（M4 取截图历史的原图）。</summary>
     internal RectD ProbeSelection => _session.Selection;
+
+    /// <summary>上一次 ExportPngAsync 出的是带阴影的整扇窗口时，四周阴影边多宽（物理像素；钉图只显示窗口本体，块 4 复查 B5）。</summary>
+    private int _exportedShadowMargin;
 
     /// <summary>选区 + 标注合成成 PNG（像素和冻结帧 1:1）。</summary>
     public async Task<byte[]?> ExportPngAsync()
@@ -393,6 +396,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         // 打着字就点了拷贝 / 保存 / 钉图：先把字收下（mac output 先 endEditing）
         CommitText();
+        _exportedShadowMargin = 0;
         // 跨屏的选区（PLAN-v30 §4）：各块屏的冻结帧拼起来（跨屏时没有标注）
         if (_session.Spans)
         {
@@ -404,13 +408,15 @@ internal sealed partial class SelectionOverlayWindow : Window
             await WindowShadowShot.CaptureAsync(_session.PickedWindow, _scale) is { } windowPng)
         {
             Log.Info("screenshot.window-shadow ok");
+            _exportedShadowMargin = WindowShadowShot.MarginPixels(_scale);
             return windowPng;
         }
 
         var selection = _session.Selection;
         var width = Math.Max(1, (int)Math.Ceiling(selection.Width));
         var height = Math.Max(1, (int)Math.Ceiling(selection.Height));
-        var corner = CornerRadius * (float)_scale;
+        // 抓窗口没成、照旧裁的那条路也按框的形状裁（框是窗口的圆角就裁窗口的，块 4 复查 A9）
+        var corner = SelectionRadius * (float)_scale;
         using var target = new CanvasRenderTarget(_canvas, width, height, 96);
         using (var ds = target.CreateDrawingSession())
         {
@@ -1009,12 +1015,13 @@ internal sealed partial class SelectionOverlayWindow : Window
             tools.Children.Add(button);
         }
 
+        // 当前工具的底块（mac 32 × 32、圆角 12、截图强调色，PLAN-v42）
         _toolChip = new Border
         {
             Width = 32,
             Height = 32,
-            CornerRadius = new CornerRadius(4),
-            Background = new SolidColorBrush(Theme.AccentColor),
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Accent),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
@@ -1075,17 +1082,22 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             actions.Children.Add(Separator());
-            var save = ShotButton(Glyphs.Save, T("存储"), T("存储"), "save");
+            // 存储 30 宽、▾ 14 宽 9 号次要色、两颗贴着（mac EditorToolbar，PLAN-v42）
+            var save = ShotButton(Glyphs.Save, T("存储"), T("存储"), "save", width: 30);
             save.Click += (_, _) => _ = _session.SaveSelectionAsync(saveAs: false);
-            actions.Children.Add(save);
-            var saveMenu = ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs", width: 18);
+            var saveMenu = ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs", width: 14);
             if (saveMenu.Content is FontIcon chevron)
             {
-                chevron.FontSize = 10;
+                chevron.FontSize = 9;
+                chevron.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
             }
 
             saveMenu.Click += (_, _) => ShowSaveMenu(saveMenu);
-            actions.Children.Add(saveMenu);
+            var savePair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+            savePair.Children.Add(save);
+            savePair.Children.Add(saveMenu);
+            actions.Children.Add(savePair);
             actions.Children.Add(Separator());
         }
 
@@ -1104,10 +1116,17 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             var done = AccentCircleButton(
-                new FontIcon { Glyph = Glyphs.Check, FontSize = 14, Foreground = new SolidColorBrush(Colors.White) },
+                // ✓ 13 号粗、onAccent（黄、橙、绿强调色上是黑的，mac）
+                new FontIcon
+                {
+                    Glyph = Glyphs.Check, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(OnShotAccent),
+                },
                 T("拷贝（Enter · 双击选区）"), T("拷贝"));
             done.Click += (_, _) => _ = _session.CopySelectionAsync();
             AttachRebind(done, "copy", T("拷贝（Enter · 双击选区）"));
+            // ✕ 和拷贝之间 4（mac setCustomSpacing(4, after: cancel)；栈的间距是 2）
+            done.Margin = new Thickness(2, 0, 0, 0);
             actions.Children.Add(done);
         }
         else
@@ -1124,6 +1143,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                     : T("开始录制（Enter · 双击选区）"),
                 T("开始录制"));
             start.Click += (_, _) => _session.BeginRecordingSelection();
+            start.Margin = new Thickness(2, 0, 0, 0);
             actions.Children.Add(start);
         }
 
@@ -1138,7 +1158,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             record.Children.Add(BuildRecordBar());
             record.Children.Add(Separator());
             record.Children.Add(actions);
-            row.Children.Add(Capsule(record));
+            row.Children.Add(Capsule(record, right: 5.5));
         }
         else
         {
@@ -1152,7 +1172,7 @@ internal sealed partial class SelectionOverlayWindow : Window
 
         if (_session.Mode != ScreenshotMode.Record)
         {
-            row.Children.Add(Capsule(actions));
+            row.Children.Add(Capsule(actions, right: 5.5));
         }
 
         var toolbar = new Border
@@ -1190,33 +1210,49 @@ internal sealed partial class SelectionOverlayWindow : Window
         menu.ShowAt(anchor);
     }
 
-    private static Border Capsule(UIElement child) => new()
+    /// <summary>
+    /// 工具栏的一段（mac HUDBar，PLAN-v42 样式对齐）：高 40、圆角 16（panel）、深色 HUD 材质（HudMaterial）、
+    /// 外 0.5 black 0.5 + 内 0.5 white 0.14 两圈描边（材质内缩 0.5、圆角 15.5，同心）。按钮 32 高竖着居中，
+    /// 左右离外沿 4.5（外圈 0.5 + 内圈 0.5 + 3.5 = mac 材质内缩 0.5 + 栈 4）；右段、录制条右边 6.5（mac edgeInsets.right = 6，块 4 复查 A27）。
+    /// </summary>
+    private static Border Capsule(UIElement child, double right = 3.5) => new()
     {
         Height = 40,
-        CornerRadius = new CornerRadius(8),
-        Padding = new Thickness(4),
-        Background = new LinearGradientBrush
-        {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(0, 1),
-            GradientStops =
-            {
-                new GradientStop { Color = Theme.Argb(242, 38, 38, 38), Offset = 0 },
-                new GradientStop { Color = Theme.Shot.HudBackgroundStrong, Offset = 1 },
-            },
-        },
-        BorderBrush = new SolidColorBrush(Theme.Argb(36, 255, 255, 255)),
+        CornerRadius = new CornerRadius(16),
+        BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
         BorderThickness = new Thickness(0.5),
-        Child = child,
+        Child = new Border
+        {
+            CornerRadius = new CornerRadius(15.5),
+            Padding = new Thickness(3.5, 0, right, 0),
+            Background = HudMaterial(),
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
+            Child = child,
+        },
     };
 
+    /// <summary>
+    /// 栏的深色 HUD 材质（块 4 复查 C6，mac HUDBar 的 .hudWindow + vibrantDark、withinWindow：模糊窗口里的冻结帧）：工具栏和冻结帧在
+    /// 同一棵 XAML 树里，用窗口内的 AcrylicBrush 模糊下面的 Win2D 画布；系统「透明效果」关着、省电时它自己退成 FallbackColor
+    /// （= HudFill，降低透明度时 0.97 不透明）。ponytail: 着色 / 亮度两档是照着 mac 深色 HUD 估的，没并排比过，真机看了再调。
+    /// </summary>
+    internal static Brush HudMaterial() => new AcrylicBrush
+    {
+        TintColor = Color.FromArgb(255, 28, 28, 28),
+        TintOpacity = 0.72,
+        TintLuminosityOpacity = 0.86,
+        FallbackColor = Theme.Shot.HudFill,
+    };
+
+    /// <summary>分隔线（mac 1 × 18、white 0.14、两边各 4）。</summary>
     private static Border Separator() => new()
     {
         Width = 1,
         Height = 18,
-        Background = new SolidColorBrush(Theme.Shot.ToolbarSeparator),
+        Background = new SolidColorBrush(Theme.Shot.HudSeparator),
         VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(2, 0, 2, 0),
+        Margin = new Thickness(4, 0, 4, 0),
     };
 
     /// <summary>
@@ -1234,7 +1270,7 @@ internal sealed partial class SelectionOverlayWindow : Window
             Padding = new Thickness(6, 0, 6, 0),
             Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
             BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(0.5),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             Child = _trayRow,
             Visibility = Visibility.Collapsed,
         };
@@ -1375,8 +1411,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             Height = diameter,
             CornerRadius = new CornerRadius(diameter / 2),
             Background = new SolidColorBrush(fill),
-            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(outlined ? 1 : 0),
+            // 色点描边 0.5 white 0.35（mac swatchStroke，PLAN-v42）
+            BorderBrush = new SolidColorBrush(Theme.Argb(89, 255, 255, 255)),
+            BorderThickness = new Thickness(outlined ? 0.5 : 0),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
@@ -1502,8 +1539,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             y = above ? toolbarTop + barHeight + 6 : toolbarTop - size.Height - 6;
         }
 
-        // 栏在选区旁边：托盘夹在那一侧、不伸进选区（SelectionChrome.TrayLane）；否则夹在屏内 4
-        var (laneMin, laneMax) = (4.0, _screen.Width / _scale - 4);
+        // 栏在选区旁边：托盘夹在那一侧、不伸进选区（SelectionChrome.TrayLane）；否则夹在屏内 10（mac 10，PLAN-v42）
+        var (laneMin, laneMax) = (10.0, _screen.Width / _scale - 10);
         var selectionDip = ToDip(VisiblePart(_session.Selection));
         if (_session.SelectionScreen == _screen &&
             SelectionChrome.TrayLane(new RectD(toolbarLeft, toolbarTop, _toolbar.DesiredSize.Width, barHeight),
@@ -1548,7 +1585,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 {
                     Glyph = label,
                     FontSize = 16,
-                    Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
+                    Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
                 }
                 : label.Length == 0
                     ? new FontIcon { Glyph = "\uE790", FontSize = 14 }
@@ -1556,14 +1593,16 @@ internal sealed partial class SelectionOverlayWindow : Window
                     {
                         Text = label,
                         FontSize = 12,
-                        Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
+                        Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
                     },
             Width = width,
             Height = 32,
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(4),
+            // mac 的栏按钮：悬停圆角 12 的 white 0.10 底（和栏同心）、按下不换色、禁用整颗 0.35；HUD 一律深色（PLAN-v42）
+            CornerRadius = new CornerRadius(12),
+            RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -1581,10 +1620,20 @@ internal sealed partial class SelectionOverlayWindow : Window
             number.Margin = new Thickness(0, 0, 0, 4);
         }
 
+        var hover = new SolidColorBrush(Theme.Argb(26, 255, 255, 255));
+        button.Resources["ButtonBackgroundPointerOver"] = hover;
+        button.Resources["ButtonBackgroundPressed"] = hover;
+        button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Colors.Transparent);
+        button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.35;
         ToolTipService.SetToolTip(button, tooltip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, automationName);
         return button;
     }
+
+    /// <summary>截图强调色上的符号色（mac Shot.onAccent，Theme 里按 onFill 的规矩算）。</summary>
+    internal static Color OnShotAccent => Theme.Shot.OnAccent;
 
     private Button? _undoButton;
     private Button? _redoButton;
@@ -1677,7 +1726,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             foreach (var (tool, button) in _toolButtons)
             {
                 var selected = tool == _tool;
-                var foreground = new SolidColorBrush(selected ? Theme.OnAccentColor : Theme.Shot.HudTextMuted);
+                // 没选中 white 0.95（mac HUD.text）、选中用截图强调色底块上的符号色（mac Shot.onAccent，块 4 复查 A16：原来 0.90 和按全 App 强调色挑的黑白）
+                var foreground = new SolidColorBrush(selected ? OnShotAccent : Theme.Shot.HudLabel);
                 if (button.Content is TextBlock text)
                 {
                     text.Foreground = foreground;
@@ -1759,23 +1809,37 @@ internal sealed partial class SelectionOverlayWindow : Window
             ds.FillRectangle((float)right, (float)top, width - (float)right, (float)(bottom - top), Shade);
             var outline = new Windows.Foundation.Rect(
                 left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
-            if (selection is null)
+            // 洞、悬停框、选区框同一个圆角（块 4 复查 A9，mac cornerRadius(of:) / selectionRadius）：框的形状就是出图的形状；
+            // 跨屏的图不切圆角（PLAN-v30 §4），这里也不压
+            var radius = selection is null
+                ? _hover is { } hovered ? RadiusFor(HoverWindow(hovered)) : 0
+                : spans ? 0 : SelectionRadius;
+            if (radius > 0)
             {
-                ds.DrawRectangle(outline, Theme.Shot.Outline, 1.5f);
-            }
-            else if (CornerRadius > 0 && !spans)
-            {
-                // 截图圆角（PLAN-v26 S4）：选区四个角外面那一小块也压暗，看到的就是截出来的样子（跨屏的图不切圆角，这里也不压）
+                // 截图圆角（PLAN-v26 S4）：四个角外面那一小块也压暗，看到的就是截出来的样子
                 using var square = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRectangle(ds, outline);
-                using var round = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(ds, outline, CornerRadius, CornerRadius);
+                using var round = Microsoft.Graphics.Canvas.Geometry.CanvasGeometry.CreateRoundedRectangle(ds, outline, radius, radius);
                 using var corners = square.CombineWith(round, System.Numerics.Matrix3x2.Identity,
                     Microsoft.Graphics.Canvas.Geometry.CanvasGeometryCombine.Exclude);
                 ds.FillGeometry(corners, Shade);
             }
+
+            if (selection is null)
+            {
+                if (radius > 0)
+                {
+                    ds.DrawRoundedRectangle(outline, radius, radius, Theme.Shot.Outline, 1.5f);
+                }
+                else
+                {
+                    ds.DrawRectangle(outline, Theme.Shot.Outline, 1.5f);
+                }
+            }
         }
         else
         {
-            ds.FillRectangle(0, 0, width, height, Shade);
+            // 没有洞（还没框、没停在窗口上）时只压 0.18（mac SelectionView：有洞 0.45、没洞 0.18，PLAN-v42 样式对齐）
+            ds.FillRectangle(0, 0, width, height, _keepsColors ? Microsoft.UI.Colors.Transparent : Theme.Argb(46, 0, 0, 0));
         }
 
         if (selection is { } own && owns)
@@ -1987,16 +2051,59 @@ internal sealed partial class SelectionOverlayWindow : Window
         _session.Finish();
     }
 
-    /// <summary>截图圆角（DIP，设置 › 截图「截图圆角」，PLAN-v26 S4）：框选的框和出图都按它；单击整扇窗口带阴影出图时按窗口自己的。</summary>
-    private static float CornerRadius => (float)Math.Clamp(SettingsService.Current.ScreenshotCornerRadius, 0, 24);
+    /// <summary>截图圆角（DIP，设置 › 截图「截图圆角」，PLAN-v26 S4）。</summary>
+    private static float ShotRadius => (float)Math.Clamp(SettingsService.Current.ScreenshotCornerRadius, 0, 24);
+
+    /// <summary>窗口自己的圆角（DIP），按句柄记下（悬停时每一帧都要，DWM 一次问一扇）。</summary>
+    private readonly Dictionary<IntPtr, float> _windowRadii = new();
+
+    /// <summary>
+    /// 这一块按多大的圆角画（DIP；洞、悬停框、选区框同一个，mac cornerRadius(of:)，块 4 复查 A9）：录屏录的是矩形，一律直角；
+    /// 截图、开着「窗口截图带阴影」、这一块是整扇窗口（window 不是 0：出图会换成单独抓的那张，WindowShadowShot）时按窗口自己的圆角
+    /// （Windows 11 默认 8、小圆角 4，最大化、说了不要的、Windows 10 是 0）；别的按「截图圆角」。
+    /// </summary>
+    private float RadiusFor(IntPtr window)
+    {
+        if (_session.Mode == ScreenshotMode.Record)
+        {
+            return 0;
+        }
+
+        if (window == IntPtr.Zero || _session.Mode != ScreenshotMode.Capture || !SettingsService.Current.ScreenshotWindowShadow)
+        {
+            return ShotRadius;
+        }
+
+        if (!_windowRadii.TryGetValue(window, out var radius))
+        {
+            radius = WindowShadowShot.CornerRadius(window);
+            _windowRadii[window] = radius;
+        }
+
+        return radius;
+    }
+
+    /// <summary>
+    /// 选区的圆角（mac selectionRadius）：单击选中的整扇窗口、选区没再动过、没画标注（同出图换成单独抓窗口的条件，ExportPngAsync）
+    /// 按窗口的；拖出来的、改过的按「截图圆角」；录屏直角。
+    /// </summary>
+    private float SelectionRadius => RadiusFor(_document.Items.Count == 0 ? _session.PickedWindow : IntPtr.Zero);
+
+    /// <summary>悬停的这一块是整扇窗口时它的句柄，元素那一层、桌面是 0。</summary>
+    private IntPtr HoverWindow(PixelBounds hover)
+    {
+        var index = _windows.FindIndex(window => window == hover);
+        return index >= 0 ? _windowHandles[index] : IntPtr.Zero;
+    }
 
     private void DrawSelection(Microsoft.Graphics.Canvas.CanvasDrawingSession ds, RectD selection)
     {
         var rect = ToDip(selection);
         // 跨屏的图不切圆角（PLAN-v30 §4），框也画直角
-        if (CornerRadius > 0 && !_session.Spans)
+        var radius = _session.Spans ? 0 : SelectionRadius;
+        if (radius > 0)
         {
-            ds.DrawRoundedRectangle(rect, CornerRadius, CornerRadius, Accent, 2);
+            ds.DrawRoundedRectangle(rect, radius, radius, Accent, 2);
         }
         else
         {
@@ -2175,6 +2282,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        ForgetInterruptedTranslation();
         // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）
         if (_textEditor is not null)
         {
@@ -2829,6 +2937,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             if (restore is { } previous)
             {
                 _session.SetSelection(_screen, previous);
+                // 误拖打断了正在翻的那次、又退回翻的那个选区：截图翻译时接着翻（PLAN-v42 R220，mac E6 评审）
+                ResumeInterruptedTranslation(previous);
             }
             else
             {
@@ -3091,10 +3201,11 @@ internal sealed partial class SelectionOverlayWindow : Window
             screen.Bounds.Top + (int)Math.Round(selection.Y),
             screen.Bounds.Left + (int)Math.Round(selection.Right),
             screen.Bounds.Top + (int)Math.Round(selection.Bottom));
+        var margin = _exportedShadowMargin;
         _session.RecordHistory(screen, selection, png, pinned: true);
         _session.Finish();
         ShotFeedback.PlayShutter();
-        PinHost.Show(png, global);
+        PinHost.Show(png, global, margin);
     }
 
     /// <summary>

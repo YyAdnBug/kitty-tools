@@ -335,5 +335,15 @@ public static partial class L10nTable
         ("裁不出选区", "Couldn’t crop to the selection"),
         ("设备管理器不接受 D3D 设备（0x{0:X8}）", "The device manager doesn’t accept the D3D device (0x{0:X8})"),
         ("选区不在屏幕里", "The selection isn’t on the screen"),
+
+        // PLAN-v42：截图历史搜图里的字、晾衣绳重做、第七轮体检第 3 批（英文照 mac Localizable.xcstrings）
+        ("搜来源、种类、文件名、图里的字", "Search source, type, file name or text in image"),
+        ("{0}，{1:M 月 d 日 HH:mm}，{2}", "{0}, {1:MMM d} {1:t}, {2}"),
+        ("clothesline.keep", "Keep on Line"),
+        ("clothesline.unkeep", "Stop Keeping"),
+        ("绳子挂满了固定的，先取消固定一张", "The line is full of kept shots. Stop keeping one first."),
+        ("先完成或放弃正在标的那张", "Finish or discard the image you’re annotating first"),
+        ("这张图在截图历史里，可以在那里改标注", "This image is in Screenshot History. You can annotate it there."),
+        ("这张图已存为「{0}」", "Saved this image as “{0}”"),
     ];
 }

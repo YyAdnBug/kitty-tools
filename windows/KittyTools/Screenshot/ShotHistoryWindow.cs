@@ -1,9 +1,11 @@
 // 截图历史窗口（PLAN-v8 第 2 批 H5，照 mac 的 ShotHistoryWindow / ShotHistoryView）：普通的 WinUI 窗口（外壳跟 Windows），
 // 左边按天分组的缩略图网格，右边 280 宽的预览、两行信息和一列操作；顶上「全部 / 截图 / 长截图 / 录制」+ 搜索框。
+// 网格是自己排的（ShotGridPanel，PLAN-v42 复查 C8，照 mac LazyVGrid adaptive + 顶对齐）：只有命中图里的字、多一行摘录的那张高，
+// 同一行别的卡不跟着撑高；卡片是能拿焦点的 ContentControl（没有 GridViewItem 的悬停底、按下缩小、焦点框，复查 A8 H6/H7）。
 // 只建一扇；关掉就整扇放掉，缩略图跟着放。入口：快捷动作「截图历史」（托盘、启动器、快捷键页）、设置 › 截图。
 // 多选（照 mac 1ec2ca9a）：Ctrl 点加选或去掉、Shift 点从锚点连过去（Ctrl 点出来的零散的不丢）、Ctrl+A 全选列出来的、Shift + 方向键连着选；
 // 选着两张以上时右边换成「已选 N 项」+ 各几个一共多大 + 能一起做的四件（拷贝 / 存储 / 在资源管理器中显示 / 删除），右键点选中的那几张里的
-// 一张是整批的菜单，点选中外面那张还是单条那套、选中不变。分组是好几个 GridView，系统的多选跨不了组，选中自己管（GridView 不选，卡上自己画描边）。
+// 一张是整批的菜单，点选中外面那张还是单条那套、选中不变。选中自己管（卡上自己画描边）。
 // 快捷键（照 mac 933c1dd9）：Ctrl+C 拷贝、Ctrl+S 存储、Ctrl+Shift+S 另存为、Ctrl+P 钉图、Ctrl+O 识字并拷贝、Ctrl+Shift+R 在资源管理器中显示、
 // Enter 改标注、Delete 删除、Ctrl+F 搜索、Ctrl+1–4 换筛选、方向键挑图（↑↓ 跳一行，一行几张按网格宽度量）；在搜索框里打字时方向键、Ctrl+C / A、
 // Enter、Delete 让给输入框。右边每一行操作后面写着它的键。
@@ -12,6 +14,9 @@
 // PLAN-v29：网格底下一行「共 N 条 · 保留 N 天」+「清空历史…」（S3，mac a42b9b3e，整个历史、不看搜索筛选，存到文件夹的文件不动）；
 // 单条多一项「共享…」（S4，截图在「另存为…」后、录制在「拷贝」后，给的是拖出去那一份）；存储、另存为、拖出去、拷贝成文件按
 // 设置 › 截图 › 高级存成 JPG / 按 100% 存（S5，缩放用条目记的）。
+// 搜图里的字（PLAN-v42 R216，mac 75fdf28e N2）：搜索按空白切词、每个词都要命中、可以落在不同的地方（来源、种类、文件名、图里的字；
+// 复查 C14 起不搜日期，同 mac）；命中了图里的字的卡片底下露一行摘录，命中的词标黄底（同剪贴板透镜，深浅两档 systemYellow）。
+// 识出一条字时（TextRead）只动那一张：它现在才命中、原来不在网格里才重排，已经在的只换摘录（复查 A6）。
 using System.Globalization;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -23,6 +28,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -46,6 +52,9 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private const double CardHeight = 112;
 
+    /// <summary>卡片的圆角（mac Style.Radius.card 10；Styles.xaml 的 Kitty.Corner.Card 还是 8，块 6 统一刻度时再收）。</summary>
+    private const double CardRadius = 10;
+
     private static ShotHistoryWindow? _current;
 
     private readonly ShotHistory _history;
@@ -54,10 +63,13 @@ internal sealed partial class ShotHistoryWindow : Window
     private readonly TextBox _search;
     private readonly StackPanel _groups;
     private readonly Image _preview;
+
+    /// <summary>大预览没有图时的种类符号（mac 28 secondary，复查 A8 H10）。</summary>
+    private readonly FontIcon _previewGlyph;
     private readonly TextBlock _infoTime;
     private readonly TextBlock _infoState;
     private readonly StackPanel _actions;
-    private readonly List<GridView> _grids = new();
+    private readonly List<ShotGridPanel> _grids = new();
 
     /// <summary>网格底下那一行（PLAN-v29 S3）：一共几条、留多久 + 「清空历史…」；历史空了不显示。</summary>
     private readonly Border _clearBar;
@@ -70,14 +82,19 @@ internal sealed partial class ShotHistoryWindow : Window
     /// <summary>选中的几张（照 mac：picked + 锚点；正好一张时右边是它的详情）。</summary>
     private readonly HashSet<string> _picked = new();
 
-    /// <summary>每张卡的选中描边，和卡在哪个 GridView 里（换选中时不用整个重排）。</summary>
+    /// <summary>每张卡的选中描边和卡本身（换选中时不用整个重排）。</summary>
     private readonly Dictionary<string, Border> _marks = new();
-    private readonly Dictionary<string, (GridView Grid, FrameworkElement Card)> _cards = new();
+    private readonly Dictionary<string, ContentControl> _cards = new();
     private int _shown = PageSize;
     private string? _anchor;
 
     /// <summary>方向键从哪张出发（最后点的、挪到的那张）。</summary>
     private string? _cursor;
+
+    /// <summary>
+    /// 图里的字折叠后的字节（同剪贴板搜索：每打一个字都在全部历史里找，现折几百条长截图的字会卡）。按编号记，字变了（刚识出来、原图换过）重折。
+    /// </summary>
+    private readonly Dictionary<string, (string Text, byte[] Key)> _textKeys = new();
 
     private ShotHistoryWindow(ShotHistory history)
     {
@@ -97,7 +114,8 @@ internal sealed partial class ShotHistoryWindow : Window
         _filter.SelectionChanged += (_, _) => Rebuild(resetPaging: true);
         _search = new TextBox
         {
-            PlaceholderText = T("搜索"),
+            // PLAN-v42 R216 起也搜图里的字（mac 同一句）
+            PlaceholderText = T("搜来源、种类、文件名、图里的字"),
             Width = 240,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -110,14 +128,17 @@ internal sealed partial class ShotHistoryWindow : Window
         Grid.SetColumn(_search, 1);
         top.Children.Add(_search);
 
-        _groups = new StackPanel { Spacing = 4, Padding = new Thickness(16, 4, 16, 24) };
+        // 组和组之间 18、四边 16（mac ShotHistoryView，PLAN-v42 样式对齐；复查 A8 H2 底边也是 16）
+        // Tab 只进一次网格（进来落在选中的那张上），卡和卡之间用方向键挑（120 张卡不该是 120 个 Tab 停靠点）
+        _groups = new StackPanel { Spacing = 18, Padding = new Thickness(16), TabFocusNavigation = KeyboardNavigationMode.Once };
         var scroll = new ScrollViewer
         {
             Content = _groups,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
 
-        _preview = new Image { Stretch = Stretch.Uniform, CanDrag = true };
+        // 图四边让 4（mac .padding(4)，复查 A8 H9）
+        _preview = new Image { Stretch = Stretch.Uniform, CanDrag = true, Margin = new Thickness(4) };
         _preview.DragStarting += (_, args) =>
         {
             if (OnlyPicked() is { } item)
@@ -129,16 +150,29 @@ internal sealed partial class ShotHistoryWindow : Window
                 args.Cancel = true;
             }
         };
+        _previewGlyph = new FontIcon
+        {
+            FontSize = 28,
+            Foreground = Theme.SecondaryText(),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
+        var previewFill = new Grid();
+        previewFill.Children.Add(_previewGlyph);
+        previewFill.Children.Add(_preview);
+        // 圆角同卡片 10（复查 A8 H8）
         var previewBox = new Border
         {
             Height = 180,
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            CornerRadius = new CornerRadius(CardRadius),
             Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)),
-            Child = _preview,
+            Child = previewFill,
         };
+        // 第一行 12 号（时间 · 尺寸 · 来源，mac caption）；第二行 Meta secondary、没东西写时整行收起（复查 A8 H11 / H12）
         _infoTime = new TextBlock
         {
-            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+            FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
         };
         _infoState = new TextBlock
@@ -147,11 +181,18 @@ internal sealed partial class ShotHistoryWindow : Window
             Foreground = Theme.SecondaryText(),
             TextWrapping = TextWrapping.Wrap,
         };
-        _actions = new StackPanel { Spacing = 2 };
+        // 操作一行一行隔 8（mac VStack spacing 8，复查 A8 H14）
+        _actions = new StackPanel { Spacing = 8 };
         var detail = new StackPanel { Spacing = 10, Padding = new Thickness(16) };
         detail.Children.Add(previewBox);
         detail.Children.Add(_infoTime);
         detail.Children.Add(_infoState);
+        // 信息和操作之间一条分隔线（mac Divider，复查 A8 H13）
+        detail.Children.Add(new Border
+        {
+            Height = 1,
+            Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
+        });
         detail.Children.Add(_actions);
         var detailPane = new Border
         {
@@ -161,7 +202,8 @@ internal sealed partial class ShotHistoryWindow : Window
             Child = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
         };
 
-        // 网格底下一行（PLAN-v29 S3，同 mac 全部便签窗口「最近删除」那一行）：上边一条发丝线、高 40，左右边距同网格
+        // 网格底下一行（PLAN-v29 S3，同 mac 全部便签窗口「最近删除」那一行）：上边一条发丝线、高 36（复查 A8 H26），左右边距同网格，
+        // 右边的「清空历史…」是小号按钮（mac DangerButton small）
         _countLine = new TextBlock
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
@@ -174,6 +216,9 @@ internal sealed partial class ShotHistoryWindow : Window
             Content = T("清空历史…"),
             Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)),
             VerticalAlignment = VerticalAlignment.Center,
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Padding = new Thickness(8, 1, 8, 2),
+            MinHeight = 0,
         };
         clear.Click += (_, _) => _ = ClearAsync();
         var clearRow = new Grid { ColumnSpacing = 8 };
@@ -184,7 +229,7 @@ internal sealed partial class ShotHistoryWindow : Window
         clearRow.Children.Add(clear);
         _clearBar = new Border
         {
-            Height = 40,
+            Height = 36,
             Padding = new Thickness(16, 0, 16, 0),
             BorderThickness = new Thickness(0, 1, 0, 0),
             BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
@@ -220,18 +265,27 @@ internal sealed partial class ShotHistoryWindow : Window
         var hwnd = (Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         var scale = PInvoke.GetDpiForWindow(hwnd) / 96.0;
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(960 * scale), (int)Math.Round(620 * scale)));
+        // 最小 720 × 420（mac ShotHistoryWindow contentMinSize，PLAN-v42）
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter overlapped)
+        {
+            overlapped.PreferredMinimumWidth = (int)Math.Round(720 * scale);
+            overlapped.PreferredMinimumHeight = (int)Math.Round(420 * scale);
+        }
+
         // 标题栏左上角的图标（2026-10-29 用户反馈：以前传 exe 路径，SetIcon 不认，显示的是系统默认图标）。
         AppWindow.SetIcon(Paths.AppIconFile);
         Theme.ApplyTitleBar(AppWindow);
 
-        // 先于网格看到按键（不然方向键被 GridView 拿去挪焦点）。
+        // 先于网格看到按键（方向键、Enter、Delete 在这里认，不让卡片 / 滚动区拿去）。
         _root.PreviewKeyDown += OnPreviewKeyDown;
         _history.Changed += OnHistoryChanged;
         _history.ThumbnailChanged += OnThumbnailChanged;
+        _history.TextRead += OnTextRead;
         Closed += (_, _) =>
         {
             _history.Changed -= OnHistoryChanged;
             _history.ThumbnailChanged -= OnThumbnailChanged;
+            _history.TextRead -= OnTextRead;
             _groups.Children.Clear();
             _grids.Clear();
             _cards.Clear();
@@ -300,6 +354,46 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private void OnHistoryChanged() => Rebuild(resetPaging: false);
 
+    /// <summary>
+    /// 刚识出一条的字（复查 A6：原来正在搜时整片重建——缩略图、预览重读，焦点和开着的右键菜单丢，补旧图的那几十分钟每 5 秒闪一次）：
+    /// 不在搜就不动；它已经在网格里（别的字段命中的）只换它那一格的摘录；原来不在、现在命中了、落在这一页里才重排（多出一张）。
+    /// </summary>
+    private void OnTextRead(string id)
+    {
+        var query = _search.Text.Trim();
+        if (query.Length == 0 || _history.Find(id) is not { } item)
+        {
+            return;
+        }
+
+        if (_cards.TryGetValue(id, out var cell))
+        {
+            ShowExcerpt(cell, item, query);
+        }
+        else if (Filtered().Take(_shown).Any(listed => listed.Id == id))
+        {
+            Rebuild(resetPaging: false);
+        }
+    }
+
+    /// <summary>这一条图里的字折叠后的字节；没识过、没字是 null。</summary>
+    private byte[]? TextKey(ShotItem item)
+    {
+        if (string.IsNullOrEmpty(item.Text))
+        {
+            return null;
+        }
+
+        if (_textKeys.TryGetValue(item.Id, out var known) && string.Equals(known.Text, item.Text, StringComparison.Ordinal))
+        {
+            return known.Key;
+        }
+
+        var key = Search.FoldBytes(item.Text);
+        _textKeys[item.Id] = (item.Text, key);
+        return key;
+    }
+
     private void OnThumbnailChanged(string id)
     {
         Rebuild(resetPaging: false);
@@ -309,39 +403,39 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         var filter = _filter.Items.IndexOf(_filter.SelectedItem);
         var query = _search.Text.Trim();
-        var today = DateTime.Now;
-        foreach (var item in _history.Items)
+        return _history.Items.Where(item => Listed(item, filter, query));
+    }
+
+    /// <summary>
+    /// 这一条列不列：种类对得上筛选，搜的词都命中——来源、种类（英文界面里打中文也找得到：中文原名也拼进去，同 mac titleResource.chinese）、
+    /// 文件名、图里的字（mac ShotHistoryModel.filtered；复查 C14 起不搜日期，mac 也不搜）。
+    /// </summary>
+    private bool Listed(ShotItem item, int filter, string query)
+    {
+        var kindMatches = filter switch
         {
-            var kindMatches = filter switch
-            {
-                1 => item.Kind == ShotKind.Shot,
-                2 => item.Kind == ShotKind.Scroll,
-                3 => ShotHistoryRules.IsRecording(item.Kind),
-                _ => true,
-            };
-            if (!kindMatches)
-            {
-                continue;
-            }
-
-            if (query.Length > 0)
-            {
-                var created = LocalTime(item.CreatedAt);
-                var haystack = string.Join(
-                    ' ',
-                    ShotHistoryRules.Title(item.Kind),
-                    ShotHistoryRules.DayTitle(created, today),
-                    created.ToString("yyyy-MM-dd HH:mm"),
-                    item.Source,
-                    Path.GetFileName(item.SavedPath ?? item.FilePath ?? string.Empty));
-                if (!haystack.Contains(query, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-            }
-
-            yield return item;
+            1 => item.Kind == ShotKind.Shot,
+            2 => item.Kind == ShotKind.Scroll,
+            3 => ShotHistoryRules.IsRecording(item.Kind),
+            _ => true,
+        };
+        if (!kindMatches)
+        {
+            return false;
         }
+
+        if (query.Length == 0)
+        {
+            return true;
+        }
+
+        var fields = string.Join(
+            ' ',
+            ShotHistoryRules.Title(item.Kind),
+            ShotHistoryRules.ChineseTitle(item.Kind),
+            item.Source,
+            Path.GetFileName(item.SavedPath ?? item.FilePath ?? string.Empty));
+        return ShotHistoryRules.Matches(fields, TextKey(item), query);
     }
 
     private void Rebuild(bool resetPaging)
@@ -362,9 +456,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var items = Filtered().ToList();
         if (items.Count == 0)
         {
-            _groups.Children.Add(_history.Items.Count == 0
-                ? EmptyState.Create(Glyphs.History, T("还没有截图"), T("截图、长截图、钉过的图和录制都会记在这里，留 30 天"))
-                : EmptyState.Create(Glyphs.Search, T("没有符合的"), T("换个关键词，或者切回「全部」")));
+            _groups.Children.Add(EmptyStateNow());
             Apply(Array.Empty<string>(), null, null);
             return;
         }
@@ -375,25 +467,24 @@ internal sealed partial class ShotHistoryWindow : Window
             _groups.Children.Add(new TextBlock
             {
                 Text = ShotHistoryRules.DayTitle(group.Key, today),
-                FontSize = Theme.FontSize("Kitty.FontSize.GroupHeader"),
+                FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Theme.TertiaryText(),
-                Margin = new Thickness(0, 12, 0, 4),
+                Margin = new Thickness(10, 0, 0, 0),
             });
-            // 系统的选中关掉（跨不了组），点卡走 ItemClick，选中自己画。
-            var grid = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+            // 卡片自己排（ShotGridPanel，复查 C8：只有命中图里的字的那张高）；点卡、选中自己管。
+            var grid = new ShotGridPanel { ItemWidth = CardWidth };
             var count = 0;
             foreach (var item in group)
             {
                 var card = Card(item);
-                grid.Items.Add(card);
-                _cards[item.Id] = (grid, card);
+                grid.Children.Add(card);
+                _cards[item.Id] = card;
                 _listed.Add(item);
                 count++;
             }
 
             _groupSizes.Add(count);
-            grid.ItemClick += OnCardClick;
             _grids.Add(grid);
             _groups.Children.Add(grid);
         }
@@ -428,27 +519,73 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    private FrameworkElement Card(ShotItem item)
+    /// <summary>
+    /// 网格里一条都没有时（照 mac ShotHistoryView.emptyState，复查 A22）：在搜 → 搜不到；历史关着（截图功能或「保留截图历史」）→
+    /// 已关闭 + 去设置的入口；别的（筛选到空、没在打字也算）→ 还没有截图，保留几天照设置说。离网格顶 80。
+    /// </summary>
+    private FrameworkElement EmptyStateNow()
+    {
+        StackPanel empty;
+        var days = SettingsService.Current.ShotHistoryDays;
+        if (_search.Text.Trim().Length > 0)
+        {
+            empty = EmptyState.Create(Glyphs.Search, T("没有匹配的截图"), T("换个词试试"));
+        }
+        else if (!ShotHistory.IsOn)
+        {
+            empty = EmptyState.Create(Glyphs.History, T("截图历史已关闭"),
+                T("在 设置 › 截图 › 截图历史 里打开「保留截图历史」，截图、长截图和录屏录音就会留在这里"));
+            var open = new HyperlinkButton { Content = T("打开设置"), HorizontalAlignment = HorizontalAlignment.Center };
+            open.Click += (_, _) => ShellRuntime.Instance?.ShowSettingsItem("screenshot.history");
+            empty.Children.Add(open);
+            // 说明那句最宽 360（mac frame(maxWidth: 360)），加上 EmptyState 自己左右各 24
+            empty.MaxWidth = 408;
+        }
+        else
+        {
+            empty = EmptyState.Create(Glyphs.History, T("还没有截图"), days > 0
+                ? T("截图、长截图和录屏录音都会留在这里，保留 {0} 天", days)
+                : T("截图、长截图和录屏录音都会留在这里，一直留着"));
+        }
+
+        empty.Margin = new Thickness(0, 80, 0, 0);
+        return empty;
+    }
+
+    /// <summary>
+    /// 一张卡（照 mac ShotHistoryView.ShotCard，PLAN-v42 样式对齐）：168 × 112 的圆角 10 底（quaternary 0.4 ≈ Kitty.Fill.Control），
+    /// 缩略图按比例放进去、四边让 2、圆角 8；不是截图的左下角一枚黑 0.55 底白字 10 号半粗的胶囊角标；选中是 2 宽的强调色描边（不加底）。
+    /// 卡片下面 6 一行时间（11 号次要色）；搜的词命中了图里的字时再一行摘录，命中的词标黄底（PLAN-v42 R216；只有这张高，复查 C8）。
+    /// 外面一层 ContentControl 拿焦点（方向键挑到它、读屏跟着念），名字是「种类，时间 · 尺寸 · 来源[，摘录]」（mac accessibilityLabel，
+    /// 复查 C14），选中时状态是「已选中」。没有悬停底、按下缩小、焦点框（mac 没有；选中描边就是指示，复查 A8 H7）。
+    /// </summary>
+    private ContentControl Card(ShotItem item)
     {
         var card = new Grid
         {
             Width = CardWidth,
             Height = CardHeight,
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            CornerRadius = new CornerRadius(CardRadius),
             Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)),
-            Tag = item,
         };
         if (File.Exists(ShotHistory.ThumbnailPath(item.Id)))
         {
-            card.Children.Add(new Image
+            card.Children.Add(new Border
             {
-                Stretch = Stretch.UniformToFill,
-                Source = new BitmapImage
+                Margin = new Thickness(2),
+                CornerRadius = new CornerRadius(CardRadius - 2),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new Image
                 {
-                    DecodePixelType = DecodePixelType.Logical,
-                    DecodePixelWidth = (int)CardWidth,
-                    CreateOptions = BitmapCreateOptions.IgnoreImageCache,
-                    UriSource = new Uri(ShotHistory.ThumbnailPath(item.Id)),
+                    Stretch = Stretch.Uniform,
+                    Source = new BitmapImage
+                    {
+                        DecodePixelType = DecodePixelType.Logical,
+                        DecodePixelWidth = (int)CardWidth,
+                        CreateOptions = BitmapCreateOptions.IgnoreImageCache,
+                        UriSource = new Uri(ShotHistory.ThumbnailPath(item.Id)),
+                    },
                 },
             });
         }
@@ -457,65 +594,168 @@ internal sealed partial class ShotHistoryWindow : Window
             card.Children.Add(new FontIcon
             {
                 Glyph = KindGlyph(item.Kind),
-                FontSize = 28,
-                Foreground = Theme.TertiaryText(),
+                FontSize = 22,
+                Foreground = Theme.SecondaryText(),
             });
         }
 
         if (item.Kind != ShotKind.Shot)
         {
-            // 不是截图的左下角一枚黑底白字的小角标（长截图 / 录屏 / 录音 / GIF）。
+            // 不是截图的左下角一枚胶囊角标（长截图 / 录屏 / 录音 / GIF），mac 黑 0.55、10 号半粗
             card.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(166, 0, 0, 0)),
-                CornerRadius = Theme.Corner("Kitty.Corner.Control"),
-                Padding = new Thickness(6, 1, 6, 2),
+                Background = new SolidColorBrush(Color.FromArgb(140, 0, 0, 0)),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(6, 2, 6, 2),
                 Margin = new Thickness(6),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Child = new TextBlock
                 {
                     Text = ShotHistoryRules.Title(item.Kind),
-                    FontSize = 11,
+                    FontSize = 10,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 },
             });
         }
 
-        // 选中：强调色描边 + 一层选中底（画在最上面，不挡点击）。
+        // 选中：强调色 2 宽描边（画在最上面，不挡点击；mac 不加底）
         var mark = new Border
         {
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            CornerRadius = new CornerRadius(CardRadius),
             BorderThickness = new Thickness(2),
             BorderBrush = new SolidColorBrush(Theme.AccentColor),
-            Background = Theme.Brush("Kitty.Fill.Selected", Color.FromArgb(18, 0, 0, 0)),
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
         card.Children.Add(mark);
         _marks[item.Id] = mark;
 
-        AutomationProperties.SetName(
-            card, T("{0}，{1:M 月 d 日 HH:mm}", ShotHistoryRules.Title(item.Kind), LocalTime(item.CreatedAt)));
-        card.DoubleTapped += (_, _) => Open(item);
-        card.ContextFlyout = Menu(item);
-        card.CanDrag = true;
-        card.DragStarting += (_, args) => OnDragStarting(item, args);
-        return card;
+        var stack = new StackPanel { Spacing = 6 };
+        stack.Children.Add(card);
+        stack.Children.Add(new TextBlock
+        {
+            Text = LocalTime(item.CreatedAt).ToString("t", L10n.Culture),
+            FontSize = 11,
+            Foreground = Theme.SecondaryText(),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        var cell = new ContentControl
+        {
+            Width = CardWidth,
+            Tag = item,
+            Content = stack,
+            IsTabStop = true,
+            UseSystemFocusVisuals = false,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Top,
+        };
+        ShowExcerpt(cell, item, _search.Text.Trim());
+        cell.Tapped += (_, _) => OnCardTapped(cell, item);
+        cell.DoubleTapped += (_, _) => Open(item);
+        cell.ContextFlyout = Menu(item);
+        cell.CanDrag = true;
+        cell.DragStarting += (_, args) => OnDragStarting(item, args);
+        return cell;
+    }
+
+    /// <summary>
+    /// 卡片底下那行摘录（搜的词命中了图里的字才有）和读屏念的名字：建卡时、识出这一条的字时（OnTextRead）照现在搜的词重画这一格。
+    /// 黄底照 mac systemYellow 分深浅两档（浅 255,204,0、深 255,214,10，透明度同剪贴板透镜 0.35；复查 C14）。
+    /// </summary>
+    private void ShowExcerpt(ContentControl cell, ShotItem item, string query)
+    {
+        if (cell.Content is not StackPanel stack)
+        {
+            return;
+        }
+
+        while (stack.Children.Count > 2)
+        {
+            stack.Children.RemoveAt(2);
+        }
+
+        var excerpt = ShotHistoryRules.TextExcerpt(item.Text, query);
+        if (excerpt is not null)
+        {
+            var line = new TextBlock
+            {
+                Text = excerpt,
+                FontSize = 11,
+                Margin = new Thickness(0, -3, 0, 0),
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            var yellow = _root.ActualTheme == ElementTheme.Dark
+                ? Color.FromArgb(89, 255, 214, 10)
+                : Color.FromArgb(89, 255, 204, 0);
+            var highlighter = new TextHighlighter { Background = new SolidColorBrush(yellow) };
+            foreach (var (start, length) in Search.HitRanges(excerpt, query))
+            {
+                highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = length });
+            }
+
+            line.TextHighlighters.Add(highlighter);
+            stack.Children.Add(line);
+        }
+
+        var name = T("{0}，{1}", ShotHistoryRules.Title(item.Kind), Caption(item));
+        AutomationProperties.SetName(cell, excerpt is null ? name : T("{0}，{1}", name, excerpt));
+    }
+
+    /// <summary>一条的说明（mac ShotHistoryModel.caption）：时间 · 像素尺寸 · 来源。右边信息的第一行、卡片读屏的名字用。</summary>
+    internal static string Caption(ShotItem item)
+    {
+        var parts = new List<string> { LocalTime(item.CreatedAt).ToString("t", L10n.Culture) };
+        if (item.PixelWidth > 0)
+        {
+            parts.Add($"{item.PixelWidth} × {item.PixelHeight}");
+        }
+
+        if (!string.IsNullOrEmpty(item.Source))
+        {
+            parts.Add(item.Source);
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>
+    /// 第二行（mac ShotHistoryModel.details，复查 A8 H12）：已存到「文件夹」· N 条标注 · 钉过；都没有就是空的（整行收起）。
+    /// 文件夹写资源管理器里的名字（「桌面」不是「Desktop」）。
+    /// ponytail: 名字每次换选中现问一次（SHGetFileInfo），文件夹在卡住的网络盘上会顿；要更好就存的那一刻把名字一起记进历史（mac 同一个 ponytail）。
+    /// </summary>
+    private static string Details(ShotItem item)
+    {
+        var parts = new List<string>();
+        if (item.SavedPath is { Length: > 0 } saved && Path.GetDirectoryName(saved) is { Length: > 0 } folder)
+        {
+            parts.Add(T("已存到「{0}」", ShellIcons.DisplayName(folder)));
+        }
+
+        if (item.Annotations.Count > 0)
+        {
+            parts.Add(T("{0} 条标注", item.Annotations.Count));
+        }
+
+        if (item.PinnedAt is not null)
+        {
+            parts.Add(T("钉过"));
+        }
+
+        return string.Join(" · ", parts);
     }
 
     private static bool IsDown(Windows.System.VirtualKey key)
         => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
-    /// <summary>点一张：单点只选它、Ctrl 点加选或去掉、Shift 点从锚点连过去（ShotHistoryRules.Click）。</summary>
-    private void OnCardClick(object sender, ItemClickEventArgs args)
+    /// <summary>点一张：单点只选它、Ctrl 点加选或去掉、Shift 点从锚点连过去（ShotHistoryRules.Click）。焦点挪到这张上（搜索框里的方向键不再挡着）。</summary>
+    private void OnCardTapped(ContentControl cell, ShotItem item)
     {
-        if (args.ClickedItem is not FrameworkElement { Tag: ShotItem item })
-        {
-            return;
-        }
-
+        cell.Focus(FocusState.Pointer);
         var (picked, anchor) = ShotHistoryRules.Click(
             Ids(), _picked, _anchor, item.Id, IsDown(Windows.System.VirtualKey.Control), IsDown(Windows.System.VirtualKey.Shift));
         Apply(picked, anchor, item.Id);
@@ -533,7 +773,12 @@ internal sealed partial class ShotHistoryWindow : Window
         _cursor = cursor;
         foreach (var (id, mark) in _marks)
         {
-            mark.Visibility = _picked.Contains(id) ? Visibility.Visible : Visibility.Collapsed;
+            var picked = _picked.Contains(id);
+            mark.Visibility = picked ? Visibility.Visible : Visibility.Collapsed;
+            if (_cards.TryGetValue(id, out var cell))
+            {
+                AutomationProperties.SetItemStatus(cell, picked ? T("已选中") : string.Empty);
+            }
         }
 
         var items = PickedItems();
@@ -560,6 +805,7 @@ internal sealed partial class ShotHistoryWindow : Window
         if (item is null)
         {
             _preview.Source = null;
+            _previewGlyph.Visibility = Visibility.Collapsed;
             _infoTime.Text = string.Empty;
             _infoState.Text = string.Empty;
             return;
@@ -578,39 +824,13 @@ internal sealed partial class ShotHistoryWindow : Window
                 CreateOptions = BitmapCreateOptions.IgnoreImageCache,
                 UriSource = new Uri(previewPath),
             };
+        // 没有图（录音、文件不在了）时画种类符号（复查 A8 H10）
+        _previewGlyph.Glyph = KindGlyph(item.Kind);
+        _previewGlyph.Visibility = previewPath is null ? Visibility.Visible : Visibility.Collapsed;
 
-        var created = LocalTime(item.CreatedAt);
-        var parts = new List<string> { created.ToString("yyyy-MM-dd HH:mm") };
-        if (item.PixelWidth > 0)
-        {
-            parts.Add($"{item.PixelWidth} × {item.PixelHeight}");
-        }
-
-        if (!string.IsNullOrEmpty(item.Source))
-        {
-            parts.Add(item.Source);
-        }
-
-        _infoTime.Text = string.Join(" · ", parts);
-        var state = new List<string>
-        {
-            item.SavedPath is { Length: > 0 } saved
-                ? (ShotHistory.FileExists(item)
-                    ? T("已存到 {0}", Path.GetFileName(Path.GetDirectoryName(saved)) ?? saved)
-                    : T("存过（文件已经不在了）"))
-                : T("没存成文件"),
-        };
-        if (item.Annotations.Count > 0)
-        {
-            state.Add(T("{0} 条标注", item.Annotations.Count));
-        }
-
-        if (item.PinnedAt is not null)
-        {
-            state.Add(T("钉过"));
-        }
-
-        _infoState.Text = string.Join(" · ", state);
+        _infoTime.Text = Caption(item);
+        _infoState.Text = Details(item);
+        _infoState.Visibility = _infoState.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var action in Actions(item))
         {
@@ -623,9 +843,12 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         _actions.Children.Clear();
         _preview.Source = null;
+        _previewGlyph.Visibility = Visibility.Collapsed;
         _infoTime.Text = T("已选 {0} 项", items.Count);
         _infoState.Text = ShotHistoryRules.Summary(items.Select(item => (item.Kind, SizeOf(item))).ToList());
-        foreach (var action in ManyActions(items))
+        _infoState.Visibility = Visibility.Visible;
+        // 右边那列不带条数（同单条的叫法；条数只在右键菜单里写，复查 A8 H23）
+        foreach (var action in ManyActions(items, menu: false))
         {
             _actions.Children.Add(ActionButton(action));
         }
@@ -651,15 +874,28 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private static Button ActionButton((string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger) action)
     {
+        // mac 的 plain 按钮（复查 A8 H14）：没有内边距、没有悬停 / 按下的底，一行就是图标 + 字 + 右边的键
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var button = new Button
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Background = clear,
             BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            MinHeight = 0,
             IsEnabled = action.Enabled,
             Content = ActionContent(action.Glyph, action.Title, action.Key, action.Enabled, action.Danger),
         };
+        foreach (var resource in new[]
+                 {
+                     "ButtonBackgroundPointerOver", "ButtonBackgroundPressed", "ButtonBackgroundDisabled",
+                     "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled",
+                 })
+        {
+            button.Resources[resource] = clear;
+        }
+
         AutomationProperties.SetName(button, action.Title);
         if (action.Key is { } key)
         {
@@ -679,7 +915,7 @@ internal sealed partial class ShotHistoryWindow : Window
         var menu = new MenuFlyout();
         Fill(menu, Actions(item));
         menu.Opening += (_, _) =>
-            Fill(menu, _picked.Count > 1 && _picked.Contains(item.Id) ? ManyActions(PickedItems()) : Actions(item));
+            Fill(menu, _picked.Count > 1 && _picked.Contains(item.Id) ? ManyActions(PickedItems(), menu: true) : Actions(item));
         return menu;
     }
 
@@ -702,6 +938,11 @@ internal sealed partial class ShotHistoryWindow : Window
             if (danger)
             {
                 entry.Foreground = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28));
+                // 删除前一条分隔线（mac Divider，复查 A8 H24）
+                if (menu.Items.Count > 0)
+                {
+                    menu.Items.Add(new MenuFlyoutSeparator());
+                }
             }
 
             entry.Click += (_, _) => action();
@@ -709,9 +950,14 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    /// <summary>一条能做的操作（右边那一列和右键菜单是同一份），后面写着它的键。</summary>
+    /// <summary>
+    /// 一条能做的操作（右边那一列和右键菜单是同一份），后面写着它的键。顺序、叫法照 mac（复查 A8 H16 / H17）：录制的是打开、拷贝、共享…、
+    /// 转成 GIF、压缩、在资源管理器中显示、删除；没存成文件的「在资源管理器中显示」灰着（mac hasFile）；删除就叫「删除」（确认框里再说清楚）。
+    /// </summary>
     private List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)> Actions(ShotItem item)
     {
+        var reveal = (Glyphs.Folder, T("在资源管理器中显示"), (string?)"Ctrl+Shift+R", (Action)(() => Reveal(item)), HasFile(item), false);
+        var delete = (Glyphs.Delete, T("删除"), (string?)"Delete", (Action)(() => _ = ForgetAsync(item)), true, true);
         if (ShotHistoryRules.IsRecording(item.Kind))
         {
             var recording = new List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)>
@@ -719,18 +965,22 @@ internal sealed partial class ShotHistoryWindow : Window
                 (Glyphs.OpenInNewWindow, T("打开"), "Enter", () => Open(item), true, false),
                 (Glyphs.Copy, T("拷贝"), "Ctrl+C", () => CopyFile(item), true, false),
                 (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
-                (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => Reveal(item), true, false),
             };
             // 录屏的转 GIF / 压缩（第四轮体检 U1）：以前只在角落卡上（卡滑走就找不到）和托盘里「最近录的那一段」。
             if (item.Kind == ShotKind.Video)
             {
-                recording.Add((Glyphs.Image, T("转成 GIF（10 fps，长边 800）"), null, () => ConvertRecording(item, gif: true),
+                recording.Add((Glyphs.Gif, T("转成 GIF"), null, () => ConvertRecording(item, gif: true),
                     !GifService.IsRunning, false));
-                recording.Add((Glyphs.Down, T("压缩（不超过 60%）"), null, () => ConvertRecording(item, gif: false),
-                    !CompressionService.IsRunning, false));
+                // 压缩出来的那段不再压（同 mac VideoJob.available）
+                if (!CompressionRules.IsCompressed(item.FilePath))
+                {
+                    recording.Add((Glyphs.Compress, T("压缩"), null, () => ConvertRecording(item, gif: false),
+                        !CompressionService.IsRunning, false));
+                }
             }
 
-            recording.Add((Glyphs.Delete, T("从历史里删掉…"), "Delete", () => _ = ForgetAsync(item), true, true));
+            recording.Add(reveal);
+            recording.Add(delete);
             return recording;
         }
 
@@ -743,34 +993,43 @@ internal sealed partial class ShotHistoryWindow : Window
             (Glyphs.Share, T("共享…"), null, () => _ = ShareAsync(item), true, false),
             (Glyphs.Pin, T("钉到屏幕"), "Ctrl+P", () => Pin(item), true, false),
             (Glyphs.Ocr, T("识字并拷贝"), "Ctrl+O", () => _ = RecognizeAsync(item), true, false),
-            (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => Reveal(item), true, false),
-            (Glyphs.Delete, T("删除…"), "Delete", () => _ = ForgetAsync(item), true, true),
+            reveal,
+            delete,
         };
     }
 
-    /// <summary>选着好几张时能一起做的（同 mac）：拷贝成几个文件、一条条存到截图文件夹、在资源管理器里选中、删除。</summary>
-    private List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)> ManyActions(List<ShotItem> items)
+    /// <summary>有没有文件可以在资源管理器里选中（录制的那个文件、存过的那份；mac hasFile 只看有没有记着，不在了点了再说）。</summary>
+    private static bool HasFile(ShotItem item) => (item.FilePath ?? item.SavedPath) is { Length: > 0 };
+
+    /// <summary>
+    /// 选着好几张时能一起做的（同 mac）：拷贝成几个文件、一条条存到截图文件夹、在资源管理器里选中、删除。右边那一列不带条数（menu 是 false），
+    /// 右键菜单带（「拷贝 N 项」「存储 N 项到「文件夹」」「删除 N 项」，复查 A8 H23 / H24）。
+    /// </summary>
+    private List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)> ManyActions(List<ShotItem> items, bool menu)
     {
         var count = items.Count;
         return new()
         {
-            (Glyphs.Copy, T("拷贝 {0} 项", count), "Ctrl+C", () => _ = CopyManyAsync(items), true, false),
-            (Glyphs.Save, T("存储 {0} 项", count), "Ctrl+S", () => _ = SaveManyAsync(items),
-                items.Any(item => !ShotHistoryRules.IsRecording(item.Kind)), false),
+            (Glyphs.Copy, menu ? T("拷贝 {0} 项", count) : T("拷贝"), "Ctrl+C", () => _ = CopyManyAsync(items), true, false),
+            (Glyphs.Save, menu ? T("存储 {0} 项到「{1}」", count, ShellIcons.DisplayName(ScreenshotOutput.SaveFolder)) : T("存储"),
+                "Ctrl+S", () => _ = SaveManyAsync(items), items.Any(item => !ShotHistoryRules.IsRecording(item.Kind)), false),
             (Glyphs.Folder, T("在资源管理器中显示"), "Ctrl+Shift+R", () => RevealMany(items), true, false),
-            (Glyphs.Delete, T("删除 {0} 项…", count), "Delete", () => _ = ForgetManyAsync(items), true, true),
+            (Glyphs.Delete, menu ? T("删除 {0} 项", count) : T("删除"), "Delete", () => _ = ForgetManyAsync(items), true, true),
         };
     }
 
-    /// <summary>一行操作：图标 + 名字，右边是它的键（置灰的那行键也跟着灰）。</summary>
+    /// <summary>
+    /// 一行操作（mac row，复查 A8 H14）：图标 13 + 名字，右边是它的键（tertiary）；名字和键同一个字号（正文档），图标到字、字到键 6。
+    /// 置灰的那行整行变淡。
+    /// </summary>
     private static Grid ActionContent(string glyph, string title, string? key, bool enabled, bool danger)
     {
         var foreground = danger ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)) : null;
-        var row = new Grid { ColumnSpacing = 10 };
+        var row = new Grid { ColumnSpacing = 6, Opacity = enabled ? 1 : 0.4 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = new FontIcon { Glyph = glyph, FontSize = 14 };
+        var icon = new FontIcon { Glyph = glyph, FontSize = 13 };
         var text = new TextBlock { Text = title, FontSize = Theme.FontSize("Kitty.FontSize.Body") };
         if (foreground is not null)
         {
@@ -786,9 +1045,10 @@ internal sealed partial class ShotHistoryWindow : Window
             var cap = new TextBlock
             {
                 Text = key,
-                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-                Foreground = enabled ? Theme.SecondaryText() : Theme.TertiaryText(),
+                FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+                Foreground = Theme.TertiaryText(),
                 VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(2, 0, 0, 0),
             };
             Grid.SetColumn(cap, 2);
             row.Children.Add(cap);
@@ -851,8 +1111,10 @@ internal sealed partial class ShotHistoryWindow : Window
 
     internal static async Task CopyAsync(ShotItem item)
     {
-        if (Output(item) is not { } png)
+        // 原图在线程池上读（长截图几十 MB，复查 A5：原来在界面线程上同步读）；PNG 当场进剪贴板、DIB 晚点给（ScreenshotOutput.CopyPngAsync）
+        if (await Task.Run(() => ShotHistory.ReadOutput(item.Id)) is not { } png)
         {
+            NoticeHost.Show(T("原图不在了"), T("历史里的图被删掉了，这一条只剩记录"), NoticeTone.Warning);
             return;
         }
 
@@ -1048,29 +1310,10 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    /// <summary>删前问一次。截图的记录和图都删；录制的只是不在历史里了，文件不动。</summary>
-    private async Task ForgetAsync(ShotItem item)
-    {
-        var recording = ShotHistoryRules.IsRecording(item.Kind);
-        var dialog = new ContentDialog
-        {
-            RequestedTheme = Theme.ElementTheme,
-            Title = recording ? T("从历史里删掉这一条？") : T("删除这张截图？"),
-            Content = recording
-                ? T("录制的文件不动，只是不在历史里了。")
-                : T("原图和标注都会删掉，已经存成文件的不动。"),
-            PrimaryButtonText = T("删除"),
-            CloseButtonText = T("取消"),
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = _root.XamlRoot,
-        };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-        {
-            _history.Remove(new[] { item.Id });
-        }
-    }
+    /// <summary>删一条（右边那列、右键、Delete、晾衣绳卡片上的「从历史里删掉…」）：同几条一起删，问同一句。</summary>
+    private Task ForgetAsync(ShotItem item) => ForgetManyAsync(new List<ShotItem> { item });
 
-    // ---- 按键（照 mac 933c1dd9；先于网格看到，方向键不让 GridView 拿去挪焦点）
+    // ---- 按键（照 mac 933c1dd9；先于网格看到，方向键不让滚动区拿去滚）
 
     private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -1150,8 +1393,8 @@ internal sealed partial class ShotHistoryWindow : Window
     {
         var ids = Ids();
         var current = _cursor is { } cursor ? ids.IndexOf(cursor) : -1;
-        // GridView 的每一格多出 4 的外边距（系统样式）。
-        var columns = ShotHistoryRules.Columns(_grids.FirstOrDefault()?.ActualWidth ?? 0, CardWidth + 4);
+        // 一行几张和 ShotGridPanel 排的一样算
+        var columns = ShotGridPanel.ColumnsFor(_grids.FirstOrDefault()?.ActualWidth ?? 0, CardWidth);
         if (ShotHistoryRules.Moved(current < 0 ? null : current, dx, dy, _groupSizes, columns) is not { } next)
         {
             return;
@@ -1168,10 +1411,10 @@ internal sealed partial class ShotHistoryWindow : Window
             Apply(new[] { target }, target, target);
         }
 
-        if (_cards.TryGetValue(target, out var place))
+        if (_cards.TryGetValue(target, out var cell))
         {
-            place.Card.StartBringIntoView();
-            (place.Grid.ContainerFromItem(place.Card) as Control)?.Focus(FocusState.Keyboard);
+            cell.StartBringIntoView();
+            cell.Focus(FocusState.Keyboard);
         }
     }
 
@@ -1431,14 +1674,17 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
-    /// <summary>好几张一起删：问一次（截图的原图和标注删掉，录制的文件不动、只是不在历史里了）。</summary>
+    /// <summary>
+    /// 删前问一次（照 mac：一条几条都是这一句，复查 A8 H25）。截图的记录和原图、标注删掉；录制的只是不在历史里了，文件不动；
+    /// 已经存到文件夹里的都不动。
+    /// </summary>
     private async Task ForgetManyAsync(List<ShotItem> items)
     {
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            Title = T("删除这 {0} 项？", items.Count),
-            Content = T("截图的原图和标注会删掉，已经存成文件的不动；录制的文件也不动，只是不在历史里了。"),
+            Title = T("删掉 {0} 条？", items.Count),
+            Content = T("历史里这几条连同留着的原图一起删掉，不能撤销；已经存到文件夹里的文件不动。"),
             PrimaryButtonText = T("删除"),
             CloseButtonText = T("取消"),
             DefaultButton = ContentDialogButton.Close,
@@ -1468,4 +1714,69 @@ internal sealed partial class ShotHistoryWindow : Window
     };
 
     private static DateTime LocalTime(long unixMs) => DateTimeOffset.FromUnixTimeMilliseconds(unixMs).LocalDateTime;
+}
+
+/// <summary>
+/// 截图历史里一天的那一组卡（PLAN-v42 复查 C8，照 mac LazyVGrid(.adaptive(minimum: 168), spacing: 12, alignment: .top)）：
+/// 一行几张 = 放得下几张 ItemWidth 宽 + 12 间距的；列宽均分这一行的宽、卡在列里居中；行间 12。一行的高是这一行里最高的那张，
+/// 卡片顶对齐：只有命中图里的字、多一行摘录的那张高一点，同一行别的卡不跟着撑高（GridView 的格子一样高，做不到）。
+/// ponytail: 不虚拟化，一页最多 PageSize（120）张；真到上万张再换 ItemsRepeater + 自己的虚拟化布局。
+/// </summary>
+internal sealed partial class ShotGridPanel : Panel
+{
+    public const double Spacing = 12;
+
+    public double ItemWidth { get; set; } = 168;
+
+    /// <summary>这么宽放得下几列（至少 1）；方向键的 ↑↓ 跳一行也按它算。</summary>
+    public static int ColumnsFor(double width, double item) => Math.Max(1, (int)((width + Spacing) / (item + Spacing)));
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        var width = double.IsInfinity(available.Width) ? ItemWidth : available.Width;
+        var columns = ColumnsFor(width, ItemWidth);
+        double height = 0;
+        double row = 0;
+        for (var index = 0; index < Children.Count; index++)
+        {
+            var child = Children[index];
+            child.Measure(new Windows.Foundation.Size(ItemWidth, double.PositiveInfinity));
+            row = Math.Max(row, child.DesiredSize.Height);
+            if (index % columns == columns - 1 || index == Children.Count - 1)
+            {
+                height += row + (index == Children.Count - 1 ? 0 : Spacing);
+                row = 0;
+            }
+        }
+
+        return new Windows.Foundation.Size(width, height);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        var columns = ColumnsFor(final.Width, ItemWidth);
+        var column = Math.Max(0, (final.Width - Spacing * (columns - 1)) / columns);
+        double top = 0;
+        for (var start = 0; start < Children.Count; start += columns)
+        {
+            var end = Math.Min(Children.Count, start + columns);
+            double row = 0;
+            for (var index = start; index < end; index++)
+            {
+                row = Math.Max(row, Children[index].DesiredSize.Height);
+            }
+
+            for (var index = start; index < end; index++)
+            {
+                var child = Children[index];
+                var size = child.DesiredSize;
+                var left = (index - start) * (column + Spacing) + Math.Max(0, (column - size.Width) / 2);
+                child.Arrange(new Windows.Foundation.Rect(left, top, size.Width, size.Height));
+            }
+
+            top += row + Spacing;
+        }
+
+        return final;
+    }
 }

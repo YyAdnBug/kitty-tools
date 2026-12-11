@@ -3505,9 +3505,13 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.ScreenshotCopyAs = copyKinds[index];
                 SettingsService.Save();
             }, T("选 {0} 文件时，剪贴板里是一个图片文件，和复制一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。", fileKind)));
-        // 截图圆角（PLAN-v26 S4，D5 = A：框选默认直角，单击整扇窗口跟窗口自己的圆角）
+        // 截图圆角（PLAN-v26 S4，D5 = A：框选默认直角，单击整扇窗口跟窗口自己的圆角）。副标题跟着「窗口截图带阴影」换
+        // （PLAN-v42 R223，mac 1c391e59：开着时单击整扇窗口截的是窗口原形、框也照它画，有人以为圆角设置不生效）
         var radii = new[] { 0, 4, 8, 12, 16, 20, 24 };
-        Anchor("screenshot.corners", AddCombo(T("截图圆角"), T("框选的框和截出来的图同一个圆角"), radii.Select(radius => radius == 0 ? T("直角") : $"{radius}").ToArray(),
+        var cornerNote = SettingsService.Current.ScreenshotWindowShadow
+            ? T("拖出来的框和截图用它，整扇窗口按自己的")
+            : T("框选的框和截出来的图都是这个圆角");
+        Anchor("screenshot.corners", AddCombo(T("截图圆角"), cornerNote, radii.Select(radius => radius == 0 ? T("直角") : $"{radius}").ToArray(),
             Math.Max(0, Array.IndexOf(radii, (int)Math.Round(SettingsService.Current.ScreenshotCornerRadius))),
             index =>
             {

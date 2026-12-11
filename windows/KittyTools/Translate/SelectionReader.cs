@@ -221,6 +221,8 @@ internal static class SelectionReader
         }
 
         service.PauseForSelection();
+        // 停在晾衣绳 / 角落卡 / 钉图上临时挂着的 Ctrl+C 先撤掉，不然这一下落到卡片上、拷的是截图（块 4 复查 B8，mac HoverKeyPanel.releaseAll）
+        KeyActivity.ReleaseAll();
         var backup = ClipboardFormats.CaptureSnapshot();
         try
         {

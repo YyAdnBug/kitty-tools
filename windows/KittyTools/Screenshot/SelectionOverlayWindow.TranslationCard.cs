@@ -140,7 +140,7 @@ internal sealed partial class SelectionOverlayWindow
             Padding = new Thickness(pad),
             Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
             BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(0.5),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             Child = content,
         };
         AutomationProperties.SetName(card, title);

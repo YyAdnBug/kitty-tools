@@ -253,6 +253,10 @@ internal static class TranslateHost
                 case ScreenshotTranslator.FailureKind.NoText:
                     NoticeHost.Show(T("没有识别到文字"), T("可以把选区框大一些再试"), NoticeTone.Warning);
                     break;
+                // 识字出错（块 4 PLAN-v42 R220 分出来的一种，说法同截图页）
+                case ScreenshotTranslator.FailureKind.Recognize:
+                    NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
+                    break;
                 case ScreenshotTranslator.FailureKind.Compose:
                     NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
                     break;

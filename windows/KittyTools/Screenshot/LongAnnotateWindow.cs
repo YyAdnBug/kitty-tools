@@ -48,10 +48,19 @@ internal sealed class LongAnnotateWindow
 
     private static LongAnnotateWindow? _instance;
 
+    /// <summary>长图标注窗口开着（晾衣绳这时不出来，mac isCovered 算上标注遮罩；块 4 复查 A18）。</summary>
+    internal static bool IsOpen => _instance is not null;
+
     private readonly Window _window;
     private byte[] _bgra;
     private int _width;
     private int _height;
+
+    /// <summary>底下那一帧屏幕（打开前冻的，画在暗底里；第一次画成位图后放掉字节）。</summary>
+    private CanvasControl? _backdrop;
+    private byte[]? _backdropBgra;
+    private (int Width, int Height) _backdropSize;
+    private CanvasBitmap? _backdropBitmap;
 
     /// <summary>截图时那块屏的缩放：标注的粗细、字号按它从 DIP 换成长图的像素（同截图遮罩）。</summary>
     private readonly double _scale;
@@ -215,12 +224,15 @@ internal sealed class LongAnnotateWindow
         ocr.Click += (_, _) => _ = RecognizeAsync();
         bar.Children.Add(ocr);
         bar.Children.Add(Separator());
-        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, ShotKeys.Tip(T("存储"), "save", SettingsService.Current.ScreenshotKeys), T("存储"));
+        // 存储 30、▾ 14 宽 9 号次要色、两颗贴着（mac EditorToolbar 长图模式，PLAN-v42 样式对齐）
+        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, ShotKeys.Tip(T("存储"), "save", SettingsService.Current.ScreenshotKeys), T("存储"), width: 30);
         save.Click += (_, _) => Save(saveAs: false);
-        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), width: 18);
+        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), width: 14);
         if (saveMenu.Content is FontIcon chevron)
         {
-            chevron.FontSize = 10;
+            chevron.FontSize = 9;
+            chevron.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
         }
 
         saveMenu.Click += (_, _) => ShowSaveMenu(saveMenu);
@@ -234,20 +246,20 @@ internal sealed class LongAnnotateWindow
             finish.Click += (_, _) => FinishToHistory();
         }
 
-        var copy = new Button
-        {
-            Content = T("拷贝"),
-            Height = 32,
-            Padding = new Thickness(14, 0, 14, 0),
-            CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(Theme.BrandPink),
-            Foreground = new SolidColorBrush(Colors.White),
-            AllowFocusOnInteraction = false,
-        };
-        ToolTipService.SetToolTip(copy, T("拷贝（Enter）"));
+        // 拷贝：同截图工具栏的 28 强调色实心圆 + 13 号粗 ✓（mac，PLAN-v42；原来是「拷贝」两个字的粉色胶囊）
+        var copy = SelectionOverlayWindow.AccentCircleButton(
+            new FontIcon
+            {
+                Glyph = Glyphs.Check, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = new SolidColorBrush(SelectionOverlayWindow.OnShotAccent),
+            },
+            T("拷贝（Enter）"), T("拷贝"));
+        copy.Margin = new Thickness(2, 0, 0, 0);
         copy.Click += (_, _) => Copy();
-        bar.Children.Add(save);
-        bar.Children.Add(saveMenu);
+        var savePair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+        savePair.Children.Add(save);
+        savePair.Children.Add(saveMenu);
+        bar.Children.Add(savePair);
         bar.Children.Add(Separator());
         if (finish is not null)
         {
@@ -278,9 +290,10 @@ internal sealed class LongAnnotateWindow
         };
         var root = new Grid
         {
-            // 永远深色：长图后面是暗底（同 mac 的标注遮罩；不用透明窗口，透明那层在用户机器上是白的）。
+            // 永远深色：长图后面是暗底（同 mac 的标注遮罩）。暗底是打开前冻下来的那一帧屏幕压 0.68 黑（块 4 复查 C15，mac 整屏
+            // 盖 HUD.scrim）：不用透明窗口，透明那层在用户机器上是白的；冻不下来时退回 #181818（shell 的底）。
             RequestedTheme = ElementTheme.Dark,
-            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 24, 24, 24)),
+            Background = new SolidColorBrush(Colors.Transparent),
             Padding = new Thickness(24, 24, 24, 16),
         };
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -308,12 +321,29 @@ internal sealed class LongAnnotateWindow
                 _spaceDown = false;
             }
         };
-        _window.Content = root;
-        _window.Closed += (_, _) => Release();
-
+        var shell = new Grid
+        {
+            RequestedTheme = ElementTheme.Dark,
+            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 24, 24, 24)),
+        };
         PInvoke.GetCursorPos(out var cursor);
         var display = Displays.AtPoint(cursor.X, cursor.Y);
         var work = display.Work;
+        // 窗口还没露出来：冻下来的是它底下的桌面
+        if (ScreenCapture.CaptureRegion(new PixelBounds(work.Left, work.Top, work.Right, work.Bottom)) is { } frozen)
+        {
+            _backdropBgra = frozen;
+            _backdropSize = (work.Right - work.Left, work.Bottom - work.Top);
+            _backdrop = new CanvasControl { IsHitTestVisible = false };
+            _backdrop.Draw += OnBackdropDraw;
+            AutomationProperties.SetAccessibilityView(_backdrop, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            shell.Children.Add(_backdrop);
+        }
+
+        shell.Children.Add(root);
+        _window.Content = shell;
+        _window.Closed += (_, _) => Release();
+
         _origin = new PixelBounds(work.Left, work.Top, work.Left + Math.Min(width, work.Right - work.Left), work.Top + Math.Min(height, work.Bottom - work.Top));
         _window.AppWindow.MoveAndResize(new RectInt32(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top));
         UpdateToolbar();
@@ -323,15 +353,24 @@ internal sealed class LongAnnotateWindow
     /// 开一扇长图标注。bgra / 宽高是没画标注的原图，annotations 是当初画的（长图像素坐标），historyId 是截图历史里那一条
     /// （出图时回写；没记历史时 null），png 是原图编好的（没画标注时直接用）。fromHistory：从截图历史打开改标注的（多一颗「完成」，
     /// PLAN-v29 S8；长截图拼完按「标注」的没有）。
+    /// 已经开着一扇（PLAN-v42 R220，mac 45c3232b E11）：改过的（画过标注、裁过、正打着字）不被顶掉，提到前面、说一声，交回 false；
+    /// 没改过的照旧换掉。原来一律只把开着的那扇提到前面、新的一声不响地不开。打开时出错（已经说过「长图标注打不开」）交回 null。
     /// </summary>
-    public static void Open(
+    public static bool? Open(
         byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
         bool fromHistory = false)
     {
         if (_instance is { } open)
         {
-            open._window.Activate();
-            return;
+            if (open.IsChanged)
+            {
+                open._window.Activate();
+                NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
+                return false;
+            }
+
+            open._window.Close();
+            _instance = null;
         }
 
         try
@@ -346,7 +385,25 @@ internal sealed class LongAnnotateWindow
             Log.Error("screenshot.long-annotate-failed", ex);
             _instance = null;
             NoticeHost.Show(T("长图标注打不开"), T("可以先拷贝或钉出来看"), NoticeTone.Warning);
+            return null;
         }
+
+        return true;
+    }
+
+    /// <summary>改过没有：画过标注、裁过、正打着还没收下的字（E11；Esc 按两下才放弃也是这个口径）。</summary>
+    private bool IsChanged => _document.CanUndo || _cropped || !string.IsNullOrWhiteSpace(_editor?.Text);
+
+    /// <summary>开着一扇、而且改过：提到前面，交回 true（截图历史开别的那张之前问它，ScreenshotSession.RefusesEdit）。</summary>
+    internal static bool FrontIfChanged()
+    {
+        if (_instance is not { IsChanged: true } open)
+        {
+            return false;
+        }
+
+        open._window.Activate();
+        return true;
     }
 
     private static Border Separator() => new()
@@ -1526,7 +1583,7 @@ internal sealed class LongAnnotateWindow
         }
 
         var now = Environment.TickCount64;
-        if ((_document.CanUndo || _cropped) && now - _escapeArmedAt > 2000)
+        if (IsChanged && now - _escapeArmedAt > 2000)
         {
             _escapeArmedAt = now;
             ShowHint(T("再按一次 Esc 放弃这次的标注"));
@@ -2000,11 +2057,39 @@ internal sealed class LongAnnotateWindow
         SelectTool(null);
     }
 
+    /// <summary>暗底：冻下来的那一帧铺满，压 0.68 黑（增强对比度 0.82，mac HUD.scrim）。</summary>
+    private void OnBackdropDraw(CanvasControl sender, CanvasDrawEventArgs args)
+    {
+        if (_backdropBitmap is null && _backdropBgra is { } bgra)
+        {
+            _backdropBitmap = CanvasBitmap.CreateFromBytes(
+                sender, bgra, _backdropSize.Width, _backdropSize.Height, DirectXPixelFormat.B8G8R8A8UIntNormalized);
+            _backdropBgra = null;
+        }
+
+        var size = new Windows.Foundation.Rect(0, 0, sender.ActualWidth, sender.ActualHeight);
+        if (_backdropBitmap is { } bitmap)
+        {
+            args.DrawingSession.DrawImage(bitmap, size);
+        }
+
+        args.DrawingSession.FillRectangle(size, Theme.Argb(Theme.IncreaseContrast ? (byte)209 : (byte)173, 0, 0, 0));
+    }
+
     private void Release()
     {
         if (ReferenceEquals(_instance, this))
         {
             _instance = null;
+        }
+
+        _backdropBitmap?.Dispose();
+        _backdropBitmap = null;
+        _backdropBgra = null;
+        if (_backdrop is { } backdrop)
+        {
+            backdrop.Draw -= OnBackdropDraw;
+            backdrop.RemoveFromVisualTree();
         }
 
         foreach (var band in _bands.Values)

@@ -360,6 +360,14 @@ internal sealed class Settings
     public string ShotPlacement { get; set; } = "card";
 
     /// <summary>
+    /// 晾衣绳上挂着的、固定着的那几条截图历史编号（PLAN-v42 R217，mac Prefs.clotheslinePegged / clotheslineKept）：重新打开、更新之后挂回去，
+    /// 先后和固定照旧；关掉截图、「截完图放哪」换成别的才清，退出不清。这台电脑自己的：不在导出白名单里、不在同步表里（同 mac 不注册默认值）。
+    /// </summary>
+    public List<string>? ClotheslinePegged { get; set; }
+
+    public List<string>? ClotheslineKept { get; set; }
+
+    /// <summary>
     /// 长截图自动滚动的速度（PLAN-v12 N3，mac scrollCaptureSpeed）：slow / normal（默认）/ fast = 每秒滚出 0.3 / 0.6 / 1.2 个选区高
     /// （Core ScrollPacer）。在长截图预览面板上换，记住上次；不在设置页里。
     /// </summary>

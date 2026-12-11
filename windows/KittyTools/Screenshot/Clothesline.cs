@@ -1,41 +1,96 @@
 // 晾衣绳（PLAN-v35 D4，用户 2026-12-06 拍板「做」；照 mac Screenshot/Clothesline.swift，提交 758ba482 起的晾衣绳四批、08d64efc、
-// e9a4e2a8、10921d2b）：设置 › 截图「截完图放哪」选「挂到晾衣绳上」时，截完的图（截图、长截图、录屏、录音、GIF）挂到鼠标所在那块屏
-// 顶上的一排里，手边常备几张——拖出去、单击拷贝、双击改标注、右键存储 / 共享 / 钉图 / 全部存储。它和角落缩略图二选一。
-// 挂的就是截图历史里的那几条（mac 拍板 B2：这里只记「挂着」这一笔，取下不动历史；历史里删掉的跟着取下），不另存数据、不跨重启。
-// 最多 8 张、屏幕窄时按宽度减，超了最旧的自动取下（还在历史里）；排法在 Core 的 ClotheslineLayout（纯函数，配单测）。
-// 什么时候出来：挂上一张时出来亮 2.5 秒；鼠标停在屏幕最上沿 0.3 秒；全局快捷键「晾衣绳」（默认不设键）出来 / 收起。
+// e9a4e2a8、10921d2b；PLAN-v42 R217 R218 照 mac 2026-12-09 重做 b489ebd7 c5d7a93b 5c6a4d5a c4fc7d0a 和 4e49d698）：
+// 设置 › 截图「截完图放哪」选「挂到晾衣绳上」时，截完的图（截图、长截图、录屏、录音、GIF）挂到鼠标所在那块屏顶上的一排里，
+// 手边常备几张——拖出去、单击拷贝、双击改标注、右键存储 / 共享 / 钉图 / 固定 / 全部存储。它和角落缩略图二选一。
+// 挂的就是截图历史里的那几条（mac 拍板 B2：这里只记「挂着」这一笔，取下不动历史；历史里删掉的跟着取下）。挂着的、固定的编号记在这台电脑的
+// 设置里（ClotheslinePegged / ClotheslineKept，不导出不同步），重新打开、更新之后挂回去；关掉截图、换了落点才清，退出不清（mac 4e49d698）。
+// 最多 8 张、屏幕窄时按宽度减，超了最旧的没固定的自动取下（还在历史里）；固定的排最前、挂最左、挤不掉，只剩固定的挂不下时新截图不往上挂。
+// 排法在 Core 的 ClotheslineLayout（每张挂哪一边第一次定下、按编号错落、挂在绳子的弧线下面），动作在 Core 的 ClotheslineMotion（滑、摆、
+// 绳子起伏的那几根弹簧）。绳子、弹簧夹、正在摆 / 正在取下的卡画在盖在卡片上面的分层窗口里（ClotheslineLayer，块 4 复查 C1 C2）。
+// 什么时候出来：挂上一张时出来亮 2.5 秒；鼠标停在屏幕最上沿 0.3 秒；全局快捷键「晾衣绳」（默认不设键）出来 / 收起。出来是从屏幕顶边上面
+// 受重力掉下来、到位一沉一弹、挂着的左右交替晃一下，收起是往上滑回去（0.2 s 缓入，mac D5）；系统关了动画效果时直接出现 / 消失。
+// 屏幕上面接着别的屏、顶上有任务栏时照样掉 / 滑，卡片小窗裁到工作区里（块 4 复查 C11）。挂上来那张摆一下、拷贝时轻晃、补位滑过去被带着晃（C2）。
 // 鼠标离开这一排满 0.4 秒收起；只在鼠标所在的那块屏上，换屏跟过去；截图遮罩、长截图、状态屏开着，或者别的程序全屏占着那块屏时不出来。
-// 和 mac 不一样（MAC-DIFF）：没有绳子和物理，每张卡是一扇不透明的 DWM 小窗（ClotheslineCard），排成一条直线；出来的触发是屏幕最上沿
-// （Windows 没有菜单栏）；Windows 多一个「全部存储」。
+// 指针停在一张卡上 0.4 秒、最近 1 秒没按过键、指针下面真是这张卡、键盘不在本程序别的窗口里时临时挂键（mac HoverKeyPanel，KeyActivity）：Ctrl+C 拷贝、Ctrl+S 存储、Esc 收起，空格看大图、Backspace / Delete 取下、
+// Ctrl+Z 挂回刚取下的（mac 第 3 批）；取下、开着大图时键先留着，指针离开这一排才撤（不然紧跟的 Ctrl+Z、第二下 Backspace 落进前台程序）。
+// 和 mac 不一样（MAC-DIFF）：每张卡是一扇不透明的 DWM 小窗（ClotheslineCard），静止时不歪（只在摆的那一两秒画进分层窗口里转）；
+// 出来的触发是屏幕最上沿（Windows 没有菜单栏）；Windows 多一个「全部存储」；截完图不从选区飞过来（Windows 的截图不飞，0.1.0 用户定的），
+// 挂上去那一下那儿往下砸、卡片摆一下（mac 不飞的那条路）。录屏时分层窗口不出来（它进录屏，卡片不进），那几秒没有绳子。
 // ponytail: 挂着东西时每 150 ms（出来时 100 ms）看一眼指针在哪——Windows 没有「只听移动、不吞点击」的办法：贴在顶边的感应条会吃掉
 // 最大化窗口顶上那一行的点击（标签页、右上角的关闭），低级鼠标钩子又要单独的线程；什么都没挂时不跑。要省就换成钩子线程。
 // ponytail: 收着时那几扇小窗留着（再出来不用重建，8 张也就几 MB）；取下、停掉时才关。
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Media;
 using Windows.Win32;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 
 namespace KittyTools;
 
-internal static class Clothesline
+internal static partial class Clothesline
 {
     public const int CopyKeyId = 960;
     public const int SaveKeyId = 961;
     public const int CloseKeyId = 962;
+    public const int PreviewKeyId = 963;
+    public const int BackKeyId = 964;
+    public const int DeleteKeyId = 965;
+    public const int UndoKeyId = 966;
 
     /// <summary>挂着的历史编号，挂上的先后（先挂上的靠外）。它就是「挂着」那个标记。</summary>
     private static readonly List<string> Pegged = new();
 
+    /// <summary>固定着的（按固定的先后；排最前、挂最左、挤不掉）。</summary>
+    private static readonly List<string> Kept = new();
+
+    /// <summary>每张挂在哪一边（0 左、1 右）：第一次排时定下，取下一张别的不换边。</summary>
+    private static readonly Dictionary<string, int> Sides = new();
+
     /// <summary>每张挂着的卡（收着时窗口藏着、不关）。</summary>
     private static readonly Dictionary<string, ClotheslineCard> Cards = new();
+
+    /// <summary>每张静止时在这一排里的框（DIP，Y 是错落下去多少），和挂在哪一段。逐帧按它加上弹簧的起伏摆窗口。</summary>
+    private static readonly Dictionary<string, (RectD Rest, int Side)> Places = new();
+
+    /// <summary>正往下坠的取下来的卡（取下那一刻起；坠完关掉）。</summary>
+    private static readonly List<Leaver> Leaving = new();
+
+    /// <summary>
+    /// 正在摆的卡的快照（分层窗口拿它转着画；停下来就扔，下次摆再拍）、正在拍的、拍不成的（这一次摆就不转了，停了再说），
+    /// 拍好以后要做的（挂上来那一下、拷贝那一晃：等快照好了再起摆，不然先正着露一下再一下子歪过去）。
+    /// </summary>
+    private static readonly Dictionary<ClotheslineCard, CanvasBitmap> Faces = new();
+
+    private static readonly HashSet<ClotheslineCard> Capturing = new();
+    private static readonly HashSet<ClotheslineCard> FaceFailed = new();
+    private static readonly Dictionary<ClotheslineCard, List<Action>> AfterFace = new();
+
+    /// <summary>每张卡上一帧画成什么样（取下的那一刻从这里接着往下坠）。</summary>
+    private static readonly Dictionary<string, ClotheslineLayerCard> Drawn = new();
+
+    /// <summary>拷贝时左右轮着晃（mac nudgeLeft）。</summary>
+    private static bool _nudgeLeft;
+
+    /// <summary>录屏开着：分层窗口藏着（它进录屏、卡片不进）。</summary>
+    private static bool _layerOff;
+
+    private static bool _keysSubscribed;
+
+    private static readonly ClotheslineMotion Springs = new();
 
     private static DispatcherQueueTimer? _watch;
     private static DispatcherQueueTimer? _keysTimer;
     private static bool _shown;
     private static bool _subscribed;
+    private static bool _restored;
     private static Displays.Display _display;
     private static WorkArea _monitor;
     private static int _cardsBottom;
+    private static double _widthDip;
 
     /// <summary>刚挂上 / 刚叫出来：先亮着不收（看得见它落在哪），共享面板开着时也靠它撑 60 秒（同角落缩略图）。</summary>
     private static long _holdUntil;
@@ -45,7 +100,28 @@ internal static class Clothesline
 
     private static ClotheslineLinger _linger;
     private static ClotheslineCard? _hovered;
-    private static ClotheslineCard? _keyed;
+
+    /// <summary>临时挂着键（指针停在卡上 0.4 秒起）；取下一张、开着大图时留着到指针离开这一排（mac HoverKeyPanel.hold）。</summary>
+    private static bool _keysTaken;
+
+    private static bool _keysHeld;
+
+    /// <summary>刚取下的那一张（Ctrl+Z 挂回）。</summary>
+    private static ClotheslineTakeDown? _takeDown;
+
+    /// <summary>
+    /// 逐帧在走（CompositionTarget.Rendering 挂着）、上一帧的时刻（秒，Stopwatch：TickCount64 粒度约 15.6 ms，60 Hz 下隔十几帧来一次双倍步长、
+    /// 120 Hz 屏上隔一帧不动——正是 mac 这次重做要治的「不丝滑」）；收起动画从哪一刻开始（null = 没在收）。
+    /// </summary>
+    private static bool _ticking;
+
+    private static double _lastFrame;
+    private static double? _hidingSince;
+
+    /// <summary>收起要往上滑多高（DIP，屏幕顶上有任务栏时加上它）。</summary>
+    private static double _liftHeight;
+
+    private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
     /// <summary>截图功能开着、「截完图放哪」选的是晾衣绳。</summary>
     public static bool IsOn => Features.IsOn(Feature.Screenshot) && SettingsService.Current.ShotPlacement == "clothesline";
@@ -58,42 +134,108 @@ internal static class Clothesline
         => Pegged.Select(id => ShotHistory.Instance?.Find(id)).OfType<ShotItem>()
             .Where(item => !ShotHistoryRules.IsRecording(item.Kind)).ToList();
 
+    public static bool IsKept(string id) => Kept.Contains(id);
+
+    /// <summary>
+    /// 启动时（ShellRuntime，截图历史起来以后）：上次挂着的、固定的挂回去（历史里还在的那几张），先后、固定照旧；不出来不摇（mac 4e49d698）。
+    /// 截图关着、落点不是晾衣绳时设置里记的就清掉（同 Stop）。
+    /// </summary>
+    public static void Restore()
+    {
+        if (_restored)
+        {
+            return;
+        }
+
+        _restored = true;
+        var settings = SettingsService.Current;
+        if (!CanHang)
+        {
+            if (settings.ClotheslinePegged is { Count: > 0 } || settings.ClotheslineKept is { Count: > 0 })
+            {
+                settings.ClotheslinePegged = null;
+                settings.ClotheslineKept = null;
+                SettingsService.Save();
+            }
+
+            return;
+        }
+
+        var history = ShotHistory.Instance!;
+        Pegged.AddRange((settings.ClotheslinePegged ?? new()).Where(id => history.Find(id) is not null).Distinct());
+        Kept.AddRange((settings.ClotheslineKept ?? new()).Where(Pegged.Contains).Distinct());
+        Log.Info($"clothesline.restored count={Pegged.Count} kept={Kept.Count}");
+        if (Pegged.Count > 0)
+        {
+            Watch();
+        }
+    }
+
+    /// <summary>挂着的、固定的记进这台电脑的设置（跨重启）。</summary>
+    private static void Remember()
+    {
+        var settings = SettingsService.Current;
+        settings.ClotheslinePegged = Pegged.Count == 0 ? null : Pegged.ToList();
+        settings.ClotheslineKept = Kept.Count == 0 ? null : Kept.ToList();
+        SettingsService.Save();
+    }
+
     /// <summary>
     /// 截完的图（ShotFeedback.Delivered）：等它记进截图历史再挂（记历史不挡出图，ShotHistory.IdFor 在记好之后才认得这份 PNG）。
-    /// 挂不上（历史关着、截图关着）返回 false，调用方当「都不要」：右下角闪一下（同 mac shotLanding）。
+    /// 挂不上（历史关着、截图关着、挂满了固定的）返回 false，调用方当「都不要」：右下角闪一下（同 mac shotLanding）。
     /// </summary>
-    public static bool Peg(byte[] png, PixelBounds origin)
+    public static bool Peg(byte[] png, PixelBounds origin, string? savedPath = null)
     {
-        if (!CanHang)
+        var display = Displays.AtPoint((origin.Left + origin.Right) / 2, (origin.Top + origin.Bottom) / 2);
+        if (!CanHang || !HasRoom(display))
         {
             return false;
         }
 
-        var display = Displays.AtPoint((origin.Left + origin.Right) / 2, (origin.Top + origin.Bottom) / 2);
-        WhenRecorded(() => ShotHistory.IdFor(png), display);
+        WhenRecorded(() => ShotHistory.IdFor(png), display, savedPath ?? string.Empty);
         return true;
     }
 
     /// <summary>录完 / 转完的文件（ScreenshotCard.ShowFile）：同样等它进了历史再挂；挂不上返回 false（不出别的卡）。</summary>
     public static bool PegFile(string path)
     {
-        if (!CanHang)
+        var display = Displays.AtCursor();
+        if (!CanHang || !HasRoom(display))
         {
             return false;
         }
 
         WhenRecorded(
             () => ShotHistory.Instance?.Items.FirstOrDefault(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase))?.Id,
-            Displays.AtCursor());
+            display);
         return true;
     }
 
-    /// <summary>找得到就挂；找不到就跟着历史的每次变化再找一次，15 秒还没有就算了（记历史失败）。</summary>
-    private static void WhenRecorded(Func<string?> find, Displays.Display display)
+    /// <summary>
+    /// 还给新截图留得出一个位置吗（mac slot 给 nil）：没固定的都能让位，只剩固定的还挂不下一张新的就没有。
+    /// ponytail: 新的按一张 16:9 的算、只按这块屏算（mac 同样只按这块屏）。
+    /// </summary>
+    private static bool HasRoom(Displays.Display display, IReadOnlyList<string>? kept = null)
+    {
+        var fixedOnes = (kept ?? Kept).Where(Pegged.Contains).ToList();
+        if (fixedOnes.Count == 0)
+        {
+            return true;
+        }
+
+        var sizes = fixedOnes.Select(SizeOf).Append((1600, 900)).ToList();
+        return ClotheslineLayout.Fits(sizes, WidthDip(display)) > fixedOnes.Count;
+    }
+
+    /// <summary>
+    /// 找得到就挂；找不到就跟着历史的每次变化再找一次，15 秒还没有就算了（记历史失败）。result：挂上后右上角那枚角标——
+    /// 截图是 ""（拷贝的 ✓）或存到的路径（文件夹 + 文件夹名），录制的是 null（不出角标，mac 录制的落地没有角标）。
+    /// </summary>
+    private static void WhenRecorded(Func<string?> find, Displays.Display display, string? result = null)
     {
         if (find() is { } id)
         {
-            Hang(id, display);
+            Hang(id, display, result);
             return;
         }
 
@@ -110,7 +252,7 @@ internal static class Clothesline
             {
                 history.Changed -= changed;
                 giveUp.Stop();
-                Hang(found, display);
+                Hang(found, display, result);
             }
         };
         giveUp.Interval = TimeSpan.FromSeconds(15);
@@ -120,8 +262,11 @@ internal static class Clothesline
         giveUp.Start();
     }
 
-    /// <summary>挂一张上去：挂满了最旧的自动取下（还在历史里），出来亮 2.5 秒；新的那张淡入。</summary>
-    private static void Hang(string id, Displays.Display display)
+    /// <summary>
+    /// 挂一张上去：挂满了最旧的没固定的自动取下（还在历史里），出来亮 2.5 秒；新的那张那儿往下砸一下，右上角弹出结果角标、停 1.3 s
+    /// （mac model.badges）。
+    /// </summary>
+    private static void Hang(string id, Displays.Display display, string? result = null)
     {
         if (!CanHang || ShotHistory.Instance?.Find(id) is null)
         {
@@ -131,35 +276,71 @@ internal static class Clothesline
         Pegged.Remove(id);
         Pegged.Add(id);
         Trim(display);
+        Remember();
         _holdUntil = Environment.TickCount64 + ClotheslineLayout.PegHoldMs;
         Log.Info($"clothesline.peg count={Pegged.Count}");
         Watch();
         Present(display, arriving: id);
-    }
-
-    /// <summary>挂不下的先从最旧的取下来（还在历史里）。</summary>
-    private static void Trim(Displays.Display display)
-    {
-        while (Pegged.Count > 1 && ClotheslineLayout.Fits(Sizes(), WidthDip(display)) < Pegged.Count)
+        if (result is not null && Cards.TryGetValue(id, out var card))
         {
-            Close(Pegged[0]);
-            Pegged.RemoveAt(0);
+            // 挂上来那一下要摆：角标直接出来、一起拍进摆的快照里（跟着卡片一起摆，mac 同），摆完再算 1.3 秒
+            card.ShowResult(result.Length > 0 ? result : null, hold: _shown && !_layerOff && !Motion.Reduced);
         }
     }
 
-    /// <summary>取下（只去掉「挂着」这一笔，历史不动）：那张淡出关掉，剩下的重排；空了就收起。</summary>
-    public static void Unpeg(string id)
+    /// <summary>
+    /// 挂不下的先从最旧的没固定的取下来（还在历史里）；keep 是刚挂回的那张（Ctrl+Z）：跳过它，没得挤了就取下它、响一声（mac 同）。
+    /// 只剩固定的就不再取。
+    /// </summary>
+    private static void Trim(Displays.Display display, string? keep = null)
     {
-        if (!Pegged.Remove(id))
+        while (Pegged.Count > 1 && ClotheslineLayout.Fits(Sizes(), WidthDip(display), SidesOf()) < Pegged.Count)
+        {
+            if (Pegged.FirstOrDefault(id => !Kept.Contains(id) && id != keep) is not { } oldest)
+            {
+                if (keep is not null && Pegged.Contains(keep))
+                {
+                    Remove(keep, falls: false);
+                    Beep();
+                }
+
+                break;
+            }
+
+            Remove(oldest, falls: _shown);
+        }
+    }
+
+    /// <summary>取下（只去掉「挂着」这一笔，历史不动）：那张往下坠、关掉，那儿往上一弹，剩下的滑过去补位；空了就收起。undoable：能 Ctrl+Z 挂回。</summary>
+    public static void Unpeg(string id, bool undoable = false)
+    {
+        var index = Pegged.IndexOf(id);
+        if (index < 0)
         {
             return;
         }
 
-        Close(id);
+        // 历史里删掉别的那张（undoable 为 false）不清掉记着的那张
+        _takeDown = undoable
+            ? new ClotheslineTakeDown(id, index, Sides.TryGetValue(id, out var side) ? side : null, Kept.IndexOf(id))
+            : _takeDown;
+        Remove(id, falls: _shown);
+        Remember();
+        // 取下（✕、右键、Backspace、拖进文件夹）之后键先拿着到指针离开这一排，Ctrl+Z 挂上（不然紧跟的 Ctrl+Z 落进前台程序，mac hold）
+        if (undoable && _keysTaken)
+        {
+            _keysHeld = true;
+            UpdateUndoKey();
+        }
         if (Pegged.Count == 0)
         {
-            Hide();
-            Unwatch();
+            // 留着能撤销的那一张时还亮着一会儿（键也留着）：不然紧跟的 Ctrl+Z 落进前台程序
+            if (_takeDown is null)
+            {
+                Hide();
+                Unwatch();
+            }
+
             return;
         }
 
@@ -169,16 +350,145 @@ internal static class Clothesline
         }
     }
 
-    private static void Close(string id)
+    /// <summary>Ctrl+Z：刚取下的挂回原来的位置、原来那一边，固定的照旧固定、回到固定的里原来那个位置。没有能撤销的交回 false。</summary>
+    public static bool UndoTakeDown()
     {
-        if (Cards.Remove(id, out var card))
+        if (_takeDown is not { } record || !CanHang || ShotHistory.Instance?.Find(record.Id) is null)
         {
-            if (_hovered == card)
+            _takeDown = null;
+            return false;
+        }
+
+        _takeDown = null;
+        Pegged.Remove(record.Id);
+        Pegged.Insert(Math.Clamp(record.PeggedIndex, 0, Pegged.Count), record.Id);
+        if (record.Side is { } side)
+        {
+            Sides[record.Id] = side;
+        }
+
+        if (record.KeptIndex >= 0 && !Kept.Contains(record.Id))
+        {
+            Kept.Insert(Math.Clamp(record.KeptIndex, 0, Kept.Count), record.Id);
+        }
+
+        var display = _shown ? _display : Displays.AtCursor();
+        Trim(display, keep: record.Id);
+        Remember();
+        if (!Pegged.Contains(record.Id))
+        {
+            return true;
+        }
+
+        Watch();
+        Present(display, arriving: record.Id);
+        // 挂回之后指针还在这一排：第二下 Ctrl+Z 吞掉、什么都不做（mac 面板还拿着键盘）
+        if (_keysTaken)
+        {
+            _keysHeld = true;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 固定 / 取消固定（mac 第 3 批）：固定的排最前、挪到左边最外头（原来在右边的直接摆过去、不横穿），夹子深灰；固定了以后新截图没位置了
+    /// 就不固定、说一句（ponytail：只按这块屏算）。
+    /// </summary>
+    public static void SetKept(string id, bool kept)
+    {
+        if (!Pegged.Contains(id) || Kept.Contains(id) == kept)
+        {
+            return;
+        }
+
+        var display = _shown ? _display : Displays.AtCursor();
+        if (kept && !HasRoom(display, Kept.Append(id).ToList()))
+        {
+            NoticeHost.Show(T("绳子挂满了固定的，先取消固定一张"), string.Empty, NoticeTone.Warning);
+            return;
+        }
+
+        // 固定的挂最左：原来在右边的直接摆过去（不横穿），原来就在左边的、取消固定的照弹簧滑（mac motion.snap 只在换边时）
+        var wasRight = Sides.TryGetValue(id, out var side) && side == 1;
+        if (kept)
+        {
+            Kept.Add(id);
+            Sides[id] = 0;
+            // 固定的排到最前，挂不下的那张挤掉最旧的没固定的（mac 同）
+            Trim(display);
+        }
+        else
+        {
+            Kept.Remove(id);
+        }
+
+        Remember();
+        if (Cards.TryGetValue(id, out var card))
+        {
+            card.SetKept(kept);
+        }
+
+        if (_shown)
+        {
+            Present(_display, arriving: null, snap: kept && wasRight ? id : null);
+        }
+    }
+
+    /// <summary>从挂着的里拿掉一张：窗口往下坠（出来着的时候）或直接关掉。</summary>
+    private static void Remove(string id, bool falls)
+    {
+        Pegged.Remove(id);
+        Kept.Remove(id);
+        Sides.Remove(id);
+        // 那儿往上一弹：弹在夹子那一点（卡片此刻的位置 + 夹子偏的那一截，mac release(at: 夹子)）
+        if (Places.Remove(id, out var place) && falls)
+        {
+            var x = Springs.X(id) ?? place.Rest.X;
+            Springs.Release(x + place.Rest.Width / 2 + ClotheslineLayout.Clip(id) * place.Rest.Width, place.Side);
+        }
+
+        ClotheslineLayerCard? last = Drawn.Remove(id, out var drawn) ? drawn : null;
+        if (!Cards.Remove(id, out var card))
+        {
+            return;
+        }
+
+        if (_hovered == card)
+        {
+            _hovered = null;
+        }
+
+        ClotheslinePreview.CloseIfShowing(id);
+        if (falls && !Motion.Reduced && card.AppWindow.IsVisible)
+        {
+            // 往下坠、淡掉：快照在分层窗口里坠（正在摆的接着用它那张、转着的角度不变；没在摆的现拍一张），拍不成挪小窗
+            var leaver = new Leaver { Card = card, Last = last ?? default, Asked = Now, Top = card.AppWindow.Position.Y };
+            Leaving.Add(leaver);
+            if (_layerOff || last is null)
             {
-                _hovered = null;
+                leaver.Since = Now;
+            }
+            else if (Faces.Remove(card, out var face))
+            {
+                leaver.Face = face;
+                leaver.Since = Now;
+                card.CloseCard();
+            }
+            else
+            {
+                Capture(card);
             }
 
-            ReleaseKeys(card);
+            StartTicking();
+        }
+        else
+        {
+            if (Faces.Remove(card, out var face))
+            {
+                face.Dispose();
+            }
+
             card.CloseCard();
         }
     }
@@ -202,66 +512,103 @@ internal static class Clothesline
         Present(Displays.AtCursor(), arriving: null);
     }
 
-    /// <summary>停（截图关了、换了落点、历史关了）：收起、取下全部、窗口都关掉。</summary>
+    /// <summary>停（截图关了、换了落点、历史关了）：收起、取下全部、窗口都关掉，设置里记的也清掉。</summary>
     public static void Stop()
     {
-        Hide();
+        Hide(animated: false);
         foreach (var id in Pegged.ToList())
         {
-            Close(id);
+            Remove(id, falls: false);
         }
 
         Pegged.Clear();
+        Kept.Clear();
+        Sides.Clear();
+        Places.Clear();
+        Drawn.Clear();
+        foreach (var leaver in Leaving)
+        {
+            leaver.Card.CloseCard();
+            leaver.Face?.Dispose();
+        }
+
+        Leaving.Clear();
+        foreach (var face in Faces.Values)
+        {
+            face.Dispose();
+        }
+
+        Faces.Clear();
+        FaceFailed.Clear();
+        AfterFace.Clear();
+        // 绳子那一层、它在显卡上的画布、夹子缓存都放掉（下次挂上再建）
+        ClotheslineLayer.Close();
+        KeyActivity.Watch(Owner, false);
+        _takeDown = null;
+        Remember();
         Unwatch();
     }
 
     // ---- 出来、收起
 
-    private static void Present(Displays.Display display, string? arriving)
+    /// <summary>
+    /// 排好、摆上：arriving 是刚挂上的那张（那儿往下砸一下）；snap 是换了边的那张（直接摆过去）；falls 为 false 时出来不再掉一次
+    /// （换屏跟过去，mac 是直接挪过去）。
+    /// </summary>
+    private static void Present(Displays.Display display, string? arriving, string? snap = null, bool falls = true)
     {
         if (Pegged.Count == 0 || ShotHistory.Instance is not { } history)
         {
             return;
         }
 
-        var center = (display.Work.Left + display.Work.Width / 2, display.Work.Top + display.Work.Height / 2);
-        var monitor = Displays.MonitorBoundsAt(center.Item1, center.Item2);
+        var monitor = Displays.MonitorBoundsAt(display.Work.Left + display.Work.Width / 2, display.Work.Top + display.Work.Height / 2);
         if (Suppressed(monitor))
         {
             return;
         }
 
-        var items = Pegged.Select(history.Find).ToList();
-        var plan = ClotheslineLayout.Plan(Sizes(), WidthDip(display));
+        var order = ClotheslineLayout.Hangable(Pegged, Kept);
+        var width = WidthDip(display);
+        var plan = ClotheslineLayout.Plan(
+            order.Select(SizeOf).ToList(), width,
+            order.Select(id => Sides.TryGetValue(id, out var side) ? side : (int?)null).ToList(),
+            order.Select(ClotheslineLayout.Clip).ToList(),
+            order.Select(ClotheslineLayout.Hang).ToList());
         var scale = display.Scale <= 0 ? 1 : display.Scale;
-        var top = display.Work.Top + MonitorLayout.Pixels(ClotheslineLayout.TopMargin, scale);
+        var comingOut = !_shown;
         var placed = new HashSet<string>();
+        Places.Clear();
         for (var index = 0; index < plan.Cards.Count; index++)
         {
-            if (items[plan.Indices[index]] is not { } item)
+            var id = order[plan.Indices[index]];
+            if (history.Find(id) is not { } item)
             {
                 continue;
             }
 
             var rect = plan.Cards[index];
-            if (!Cards.TryGetValue(item.Id, out var card))
+            var side = plan.Sides[index];
+            Sides[id] = side;
+            Places[id] = (rect, side);
+            if (!Cards.TryGetValue(id, out var card))
             {
-                card = new ClotheslineCard(item);
-                Cards[item.Id] = card;
+                card = new ClotheslineCard(item, Kept.Contains(id));
+                Cards[id] = card;
             }
 
             card.Item = item;
-            card.Place(
-                display.Work.Left + MonitorLayout.Pixels(rect.X, scale), top,
-                MonitorLayout.Pixels(rect.Width, scale), MonitorLayout.Pixels(rect.Height, scale));
-            if (item.Id == arriving)
+            Springs.Place(id, rect.X);
+            if (id == snap || comingOut || id == arriving)
             {
-                card.Arrive();
+                Springs.Snap(id);
             }
 
-            placed.Add(item.Id);
+            card.Resize(MonitorLayout.Pixels(rect.Width, scale), MonitorLayout.Pixels(rect.Height, scale));
+            placed.Add(id);
         }
 
+        Springs.Keep(placed);
         // 这块屏上放不下的那几张先藏着（换到宽的屏上再露出来）
         foreach (var (_, card) in Cards.Where(pair => !placed.Contains(pair.Key)))
         {
@@ -270,14 +617,61 @@ internal static class Clothesline
 
         _display = display;
         _monitor = monitor;
-        _cardsBottom = top + MonitorLayout.Pixels(ClotheslineLayout.CardHeight, scale);
+        _widthDip = width;
+        _cardsBottom = display.Work.Top + MonitorLayout.Pixels(plan.Cards.Count == 0 ? 0 : plan.Cards.Max(card => card.Bottom), scale);
         _shown = true;
+        _hidingSince = null;
         _edgeSince = null;
         _linger = default;
+        // 出来：从工作区顶边上面受重力掉下来（掉的那一截卡片裁掉、绳子在分层窗口外面，上面接着别的屏、顶上有任务栏都不露出来，C11）
+        _liftHeight = ClotheslineLayout.FallHeight(width);
+        if (comingOut && falls && !Motion.Reduced)
+        {
+            Springs.StartFalling(_liftHeight);
+        }
+
+        if (Motion.Reduced)
+        {
+            Springs.Settle();
+        }
+
+        Apply();
+        foreach (var id in placed)
+        {
+            var card = Cards[id];
+            if (!card.AppWindow.IsVisible)
+            {
+                card.Show();
+                card.PlaceAgain();
+            }
+        }
+
+        // 新露出来的小窗在最上面：绳子、夹子那一层提回它们上面
+        ClotheslineLayer.Raise();
+        KeyActivity.Watch(Owner, true);
+        // 挂上来的那张：摆一下、那儿往下砸（mac 不飞的那条路；系统关了动画效果时不摆）
+        if (arriving is not null && placed.Contains(arriving) && !Motion.Reduced && Places.TryGetValue(arriving, out var arrived))
+        {
+            var id = arriving;
+            var rest = arrived.Rest;
+            Kick(Cards[id], () =>
+            {
+                if (Places.TryGetValue(id, out var place) && place.Rest == rest)
+                {
+                    Springs.Catch(id, rest.X, ClotheslineLayout.PinX(id, rest), place.Side);
+                }
+            });
+        }
+
+        StartTicking();
         Watch();
     }
 
-    public static void Hide()
+    /// <summary>KeyActivity.Watch 用的「谁在看」。</summary>
+    private static readonly object Owner = new();
+
+    /// <summary>收起：往上滑回工作区顶边上面（0.2 s 缓入，mac D5；露到工作区外面的那一截裁掉），滑完才藏；animated 为 false、系统关了动画效果时直接藏。</summary>
+    public static void Hide(bool animated = true)
     {
         if (!_shown)
         {
@@ -286,7 +680,8 @@ internal static class Clothesline
 
         _shown = false;
         _hovered = null;
-        ReleaseKeys(_keyed);
+        ClotheslinePreview.Close();
+        ReleaseKeys(force: true);
         if (_watch is not null)
         {
             _watch.Interval = TimeSpan.FromMilliseconds(150);
@@ -295,16 +690,449 @@ internal static class Clothesline
         foreach (var card in Cards.Values)
         {
             card.SetHover(false);
-            card.AppWindow.Hide();
+        }
+
+        KeyActivity.Watch(Owner, false);
+        if (animated && !Motion.Reduced)
+        {
+            _hidingSince = Now;
+            StartTicking();
+        }
+        else
+        {
+            HideWindows();
         }
 
         IdleReclaimer.Schedule();
     }
 
-    /// <summary>别的功能占着屏幕（截图遮罩、长截图、状态屏），或者别的程序全屏占着这块屏（mac D3：不盖在全屏程序上）。</summary>
+    private static void HideWindows()
+    {
+        _hidingSince = null;
+        Springs.Settle();
+        // 收着时绳子那一层连显卡上的画布一起放掉（再出来重建，几毫秒）
+        ClotheslineLayer.Close();
+        foreach (var card in Cards.Values)
+        {
+            card.AppWindow.Hide();
+            card.Clip(null, null);
+            DropFace(card);
+        }
+    }
+
+    /// <summary>
+    /// 别的功能占着屏幕（截图遮罩、长截图、长图标注窗口、状态屏；mac isCovered 算上标注遮罩，块 4 复查 A18），
+    /// 或者别的程序全屏占着这块屏（mac D3：不盖在全屏程序上）。
+    /// </summary>
     private static bool Suppressed(WorkArea monitor)
-        => ScreenshotSession.IsActive || ScrollingCapture.Active || StatusScreenHost.Active ||
+        => ScreenshotSession.IsActive || ScrollingCapture.Active || StatusScreenHost.Active || LongAnnotateWindow.IsOpen ||
            NoticeRules.HidesInFullScreen(true, NoticeHost.ForegroundBounds(), monitor, pinned: false);
+
+    // ---- 逐帧（弹簧、坠下、收起；全静下来就停，Whisker §8）
+
+    private static void StartTicking()
+    {
+        if (_ticking)
+        {
+            return;
+        }
+
+        _ticking = true;
+        _lastFrame = Now;
+        CompositionTarget.Rendering += OnFrame;
+    }
+
+    private static void StopTicking()
+    {
+        if (!_ticking)
+        {
+            return;
+        }
+
+        _ticking = false;
+        CompositionTarget.Rendering -= OnFrame;
+    }
+
+    private static void OnFrame(object? sender, object args)
+    {
+        var now = Now;
+        var dt = now - _lastFrame;
+        _lastFrame = now;
+        Springs.Advance(dt);
+
+        // 取下的那几张往下坠 LeaveDrop、淡掉（mac leaveDrop / leaveDuration）：拍好快照的画在分层窗口里坠、淡；
+        // 拍不成（录屏开着、显卡不给）的照旧挪小窗，只坠不淡（窗口淡不了）
+        for (var index = Leaving.Count - 1; index >= 0; index--)
+        {
+            var leaver = Leaving[index];
+            if (leaver.Since is not { } since)
+            {
+                // 还在拍快照：拍得太久（0.3 秒）就不等了，挪小窗
+                if (now - leaver.Asked > 0.3)
+                {
+                    leaver.Since = now;
+                }
+
+                continue;
+            }
+
+            var t = Math.Min(1, (now - since) / ClotheslineLayout.LeaveSeconds);
+            if (t >= 1)
+            {
+                leaver.Card.CloseCard();
+                leaver.Face?.Dispose();
+                if (Faces.Remove(leaver.Card, out var stale))
+                {
+                    stale.Dispose();
+                }
+
+                Leaving.RemoveAt(index);
+            }
+            else if (leaver.Face is null)
+            {
+                leaver.Card.MoveTo(leaver.Card.AppWindow.Position.X, leaver.Top + (int)Math.Round(ClotheslineLayout.LeaveDrop * t * t * Scale));
+            }
+        }
+
+        var hiding = false;
+        if (_hidingSince is { } hideStart)
+        {
+            var t = (now - hideStart) / ClotheslineLayout.HideSeconds;
+            if (t >= 1)
+            {
+                HideWindows();
+            }
+            else
+            {
+                hiding = true;
+                Apply(lift: _liftHeight * t * t);
+            }
+        }
+
+        if (_shown || (!hiding && Leaving.Count > 0))
+        {
+            Apply();
+        }
+
+        if (!hiding && Leaving.Count == 0 && (!_shown || Springs.IsAtRest))
+        {
+            StopTicking();
+            // 停下来了：摆完的换回小窗（最后一帧 Apply 已经按停了画过；这里把快照扔掉）
+            foreach (var card in Faces.Keys.ToList())
+            {
+                DropFace(card);
+            }
+        }
+    }
+
+    private static double Scale => _display.Scale <= 0 ? 1 : _display.Scale;
+
+    /// <summary>
+    /// 按弹簧此刻的样子摆每张卡、画分层窗口：x 是滑的那根；绳子在夹子那一点的高度 = 静止的弧线 + 弹簧的起伏 − 还在上面多高，
+    /// 卡片挂在它下面 Hang(id)。在摆、拍好了快照的卡画进分层窗口里绕夹子转，小窗裁成转过的形状（被快照盖住）；
+    /// 露在工作区上面的那一截裁掉（出来、收起时，C11）。
+    /// </summary>
+    private static void Apply(double lift = 0)
+    {
+        var scale = Scale;
+        var left = _display.Work.Left;
+        var top = _display.Work.Top;
+        // 摆不摆：分层窗口开着（没在录屏）、没关动画效果
+        var swings = !_layerOff && !Motion.Reduced;
+        var drawn = new List<ClotheslineLayerCard>();
+        foreach (var (id, place) in Places)
+        {
+            if (!Cards.TryGetValue(id, out var card))
+            {
+                continue;
+            }
+
+            var rect = place.Rest;
+            var x = Springs.X(id) ?? rect.X;
+            var pin = x + rect.Width / 2 + ClotheslineLayout.Clip(id) * rect.Width;
+            var rope = RopeY(pin, place.Side, lift);
+            var y = rope + ClotheslineLayout.Hang(id);
+            var windowX = left + (int)Math.Round(x * scale);
+            var windowY = top + (int)Math.Round(y * scale);
+            card.MoveTo(windowX, windowY);
+
+            var swinging = swings && Springs.Swinging(id);
+            var face = swinging ? FaceFor(card) : null;
+            if (!swinging)
+            {
+                DropFace(card);
+            }
+
+            var angle = face is null ? 0 : Springs.Angle(id);
+            var frame = new RectD(x, y, rect.Width, rect.Height);
+            var drawnCard = new ClotheslineLayerCard(
+                frame, pin, rope, pin, y - ClotheslineLayout.HangDrop, angle, PegColor(id), face, 1);
+            drawn.Add(drawnCard);
+            Drawn[id] = drawnCard;
+            card.Clip(
+                face is null ? null : Turned(frame, pin, rope, angle, scale, windowX - left, windowY - top),
+                windowY < top ? top - windowY : null);
+        }
+
+        foreach (var leaver in Leaving)
+        {
+            if (leaver.Face is null && leaver.Since is null)
+            {
+                // 还在拍快照：小窗还在原地，照旧挖空
+                drawn.Add(leaver.Last with { Face = null, Angle = 0 });
+            }
+            else if (leaver.Face is { } face && leaver.Since is { } since)
+            {
+                var t = Math.Clamp((Now - since) / ClotheslineLayout.LeaveSeconds, 0, 1);
+                var drop = ClotheslineLayout.LeaveDrop * t * t;
+                var last = leaver.Last;
+                drawn.Add(last with
+                {
+                    Rect = new RectD(last.Rect.X, last.Rect.Y + drop, last.Rect.Width, last.Rect.Height),
+                    PivotY = last.PivotY + drop,
+                    PegY = last.PegY + drop,
+                    Face = face,
+                    Opacity = 1 - t,
+                });
+            }
+        }
+
+        if (_layerOff)
+        {
+            // 录屏开着：分层窗口不出来（它进录屏，卡片不进）
+            ClotheslineLayer.Hide();
+            return;
+        }
+
+        var ropes = new List<IReadOnlyList<System.Numerics.Vector2>>();
+        for (var side = 0; side < 2; side++)
+        {
+            var (from, to) = ClotheslineLayout.Segment(side, _widthDip);
+            var points = new List<System.Numerics.Vector2>(ClotheslineLayout.RopePoints);
+            for (var index = 0; index < ClotheslineLayout.RopePoints; index++)
+            {
+                var x = from + (to - from) * index / (ClotheslineLayout.RopePoints - 1);
+                points.Add(new System.Numerics.Vector2((float)x, (float)RopeY(x, side, lift)));
+            }
+
+            ropes.Add(points);
+        }
+
+        ClotheslineLayer.Draw(left, top, _widthDip, ClotheslineLayout.PanelHeight(_widthDip), scale, ropes, drawn);
+    }
+
+    /// <summary>绳子在 x 处这一帧的高度（这一排里的 DIP）：静止的弧线 + 弹簧的起伏 − 还在上面多高。</summary>
+    private static double RopeY(double x, int side, double lift)
+    {
+        var (from, to) = ClotheslineLayout.Segment(side, _widthDip);
+        return ClotheslineLayout.RopeTop + ClotheslineLayout.Drop(x, from, to) + Springs.Offset(x, side, from, to) - Springs.Lifted - lift;
+    }
+
+    /// <summary>
+    /// 转过 angle（绕 pivot）的卡片往里收 3 DIP 的那一圈（物理像素，相对小窗左上）：小窗裁成它，整个被分层窗口里转着画的快照盖住
+    /// （快照是圆角的，收一点免得小窗的直角露出来）。offsetX / offsetY 是小窗左上在这一排里的位置（物理像素）。
+    /// </summary>
+    private static Point32[] Turned(RectD rect, double pivotX, double pivotY, double angle, double scale, int offsetX, int offsetY)
+    {
+        const double inset = 3;
+        var (sin, cos) = Math.SinCos(angle);
+        var corners = new[]
+        {
+            (rect.X + inset, rect.Y + inset),
+            (rect.Right - inset, rect.Y + inset),
+            (rect.Right - inset, rect.Bottom - inset),
+            (rect.X + inset, rect.Bottom - inset),
+        };
+        return corners.Select(corner =>
+        {
+            var dx = corner.Item1 - pivotX;
+            var dy = corner.Item2 - pivotY;
+            var x = pivotX + dx * cos - dy * sin;
+            var y = pivotY + dx * sin + dy * cos;
+            return new Point32((int)Math.Round(x * scale) - offsetX, (int)Math.Round(y * scale) - offsetY);
+        }).ToArray();
+    }
+
+    /// <summary>夹子的颜色：截图强调色（深色那一档，mac Shot.accent），固定着的深灰（mac keptPeg）。</summary>
+    private static Windows.UI.Color PegColor(string id) => Kept.Contains(id) ? Theme.Shot.KeptPeg : Theme.Shot.Accent;
+
+    // ---- 快照（摆、取下时分层窗口转着画的那张）
+
+    /// <summary>这张的快照：有就给；没有就去拍（这一帧先不转，照旧是小窗），拍不成的这一次摆就不转了。</summary>
+    private static CanvasBitmap? FaceFor(ClotheslineCard card)
+    {
+        if (Faces.TryGetValue(card, out var face))
+        {
+            return face;
+        }
+
+        if (!FaceFailed.Contains(card))
+        {
+            Capture(card);
+        }
+
+        return null;
+    }
+
+    /// <summary>拍一张快照（已经在拍就只记下拍好以后要做的）；拍好、拍不成都把 then 做了、再起表。</summary>
+    private static async void Capture(ClotheslineCard card, Action? then = null)
+    {
+        if (then is not null)
+        {
+            if (!AfterFace.TryGetValue(card, out var list))
+            {
+                AfterFace[card] = list = new List<Action>();
+            }
+
+            list.Add(then);
+        }
+
+        if (Faces.ContainsKey(card) || !Capturing.Add(card))
+        {
+            if (Faces.ContainsKey(card))
+            {
+                RunAfterFace(card);
+            }
+
+            return;
+        }
+
+        var shot = await card.CaptureFaceAsync();
+        Capturing.Remove(card);
+        var face = shot is { } pixels ? ClotheslineLayer.Face(pixels.Pixels, pixels.Width, pixels.Height) : null;
+
+        // 取下的那张等着它：拍好就关小窗、开始在分层窗口里坠；等太久已经改成挪小窗的，快照用不上了
+        if (Leaving.FirstOrDefault(leaver => leaver.Card == card) is { } leaving)
+        {
+            AfterFace.Remove(card);
+            if (leaving.Since is null && face is not null)
+            {
+                leaving.Face = face;
+                leaving.Since = Now;
+                card.CloseCard();
+            }
+            else
+            {
+                leaving.Since ??= Now;
+                face?.Dispose();
+            }
+
+            StartTicking();
+            return;
+        }
+
+        // 已经取下关掉了，或者等拍好时已经摆完、也没人等它：用不上（留着下次摆会是旧的样子）
+        if (!Cards.ContainsValue(card) || (!AfterFace.ContainsKey(card) && !Springs.Swinging(card.Item.Id)))
+        {
+            face?.Dispose();
+            AfterFace.Remove(card);
+            return;
+        }
+
+        if (face is null)
+        {
+            FaceFailed.Add(card);
+        }
+        else
+        {
+            if (Faces.Remove(card, out var old))
+            {
+                old.Dispose();
+            }
+
+            Faces[card] = face;
+        }
+
+        RunAfterFace(card);
+        StartTicking();
+    }
+
+    private static void RunAfterFace(ClotheslineCard card)
+    {
+        if (AfterFace.Remove(card, out var actions))
+        {
+            foreach (var action in actions)
+            {
+                action();
+            }
+        }
+    }
+
+    /// <summary>
+    /// 摆完了：快照扔掉（下次摆再拍——这期间卡上的东西可能变了），小窗不裁；挂上来时一起拍进快照里的结果角标从这时起算 1.3 秒。
+    /// </summary>
+    private static void DropFace(ClotheslineCard card)
+    {
+        var failed = FaceFailed.Remove(card);
+        if (Faces.Remove(card, out var face))
+        {
+            face.Dispose();
+            card.Clip(null, null);
+            card.ReleaseResult();
+        }
+        else if (failed)
+        {
+            card.ReleaseResult();
+        }
+    }
+
+    /// <summary>起摆（挂上来、拷贝）：先拍好快照再起（分层窗口没开、关了动画效果时直接起）。</summary>
+    private static void Kick(ClotheslineCard card, Action kick)
+    {
+        if (_layerOff || Motion.Reduced)
+        {
+            kick();
+            StartTicking();
+            return;
+        }
+
+        Capture(card, () =>
+        {
+            kick();
+            StartTicking();
+        });
+    }
+
+    /// <summary>录屏开始 / 结束（RecordingHost.Changed）：分层窗口进录屏，录着的时候藏起来，录完画回来。</summary>
+    private static void OnRecordingChanged()
+    {
+        var off = RecordingHost.IsRecording;
+        if (off == _layerOff)
+        {
+            return;
+        }
+
+        _layerOff = off;
+        if (off)
+        {
+            ClotheslineLayer.Hide();
+            foreach (var card in Faces.Keys.ToList())
+            {
+                DropFace(card);
+            }
+        }
+
+        if (_shown)
+        {
+            Apply();
+        }
+    }
+
+    /// <summary>正往下坠的一张：上一帧画成什么样、快照（拍好之前是 null）、从哪一刻开始坠（拍快照的时候是 null）。</summary>
+    private sealed class Leaver
+    {
+        public required ClotheslineCard Card { get; init; }
+
+        public required ClotheslineLayerCard Last { get; init; }
+
+        public required double Asked { get; init; }
+
+        public required int Top { get; init; }
+
+        public CanvasBitmap? Face { get; set; }
+
+        public double? Since { get; set; }
+    }
 
     // ---- 看指针在哪
 
@@ -328,12 +1156,21 @@ internal static class Clothesline
             _watch.Start();
         }
 
-        // 历史里删掉的跟着取下、改了标注的重读缩略图（挂着东西时才听）
+        // 历史里删掉的跟着取下、改了标注的重读缩略图、录屏开始时分层窗口藏起来（挂着东西时才听）
         if (!_subscribed && ShotHistory.Instance is { } history)
         {
             _subscribed = true;
             history.Changed += OnHistoryChanged;
             history.ThumbnailChanged += OnThumbnailChanged;
+            RecordingHost.Changed += OnRecordingChanged;
+            _layerOff = RecordingHost.IsRecording;
+        }
+
+        // 划词取词发合成 Ctrl+C 之前：临时挂着的键都撤掉（mac HoverKeyPanel.releaseAll，块 4 复查 B8）
+        if (!_keysSubscribed)
+        {
+            _keysSubscribed = true;
+            KeyActivity.Released += () => ReleaseKeys(force: true);
         }
     }
 
@@ -346,6 +1183,7 @@ internal static class Clothesline
             _subscribed = false;
             history.Changed -= OnHistoryChanged;
             history.ThumbnailChanged -= OnThumbnailChanged;
+            RecordingHost.Changed -= OnRecordingChanged;
         }
     }
 
@@ -358,15 +1196,21 @@ internal static class Clothesline
             return;
         }
 
+        PInvoke.GetCursorPos(out var cursor);
+        var now = Environment.TickCount64;
         if (Pegged.Count == 0)
         {
-            Hide();
-            Unwatch();
+            // 最后一张刚取下、还能撤销：指针离开这一排再收
+            if (_takeDown is null || !_shown || !ClotheslineLayout.KeepsOpen(cursor.X, cursor.Y, _monitor, _cardsBottom))
+            {
+                _takeDown = null;
+                Hide();
+                Unwatch();
+            }
+
             return;
         }
 
-        PInvoke.GetCursorPos(out var cursor);
-        var now = Environment.TickCount64;
         if (!_shown)
         {
             var under = Displays.MonitorBoundsAt(cursor.X, cursor.Y);
@@ -396,8 +1240,17 @@ internal static class Clothesline
         var monitor = Displays.MonitorBoundsAt(cursor.X, cursor.Y);
         if (monitor != _monitor && ClotheslineLayout.WantsShow(cursor.X, cursor.Y, monitor))
         {
-            Present(Displays.AtPoint(cursor.X, cursor.Y), arriving: null);
+            Hide(animated: false);
+            Present(Displays.AtPoint(cursor.X, cursor.Y), arriving: null, falls: false);
             return;
+        }
+
+        // 指针在这一排上、或者在大图上，都算还在（mac：指针在大图上也算还在绳子上）
+        var inside = ClotheslineLayout.KeepsOpen(cursor.X, cursor.Y, _monitor, _cardsBottom) || ClotheslinePreview.Contains(cursor.X, cursor.Y);
+        // 取下一张、开着大图时留着的键：指针离开这一排和大图才撤
+        if (_keysHeld && !inside && _hovered is null)
+        {
+            ReleaseKeys(force: true);
         }
 
         // 还亮着、指针在一张卡上、右键菜单开着：不算离开
@@ -407,7 +1260,7 @@ internal static class Clothesline
             return;
         }
 
-        if (_linger.Update(ClotheslineLayout.KeepsOpen(cursor.X, cursor.Y, _monitor, _cardsBottom), now))
+        if (_linger.Update(inside, now))
         {
             Hide();
         }
@@ -454,9 +1307,11 @@ internal static class Clothesline
         {
             case ShelfCommand.Copy when recording:
                 ShotHistoryWindow.CopyFile(item);
+                Nudge(item.Id, card);
                 break;
             case ShelfCommand.Copy:
                 _ = ShotHistoryWindow.CopyAsync(item);
+                Nudge(item.Id, card);
                 break;
             case ShelfCommand.Save when !recording:
                 _ = SaveAsync(item);
@@ -469,15 +1324,15 @@ internal static class Clothesline
                 break;
             case ShelfCommand.Edit:
             case ShelfCommand.Open:
-                // 改标注要开截图遮罩 / 长图标注窗口：先收起，免得盖在上面、被拍进冻结画面
-                Hide();
+                // 改标注要开截图遮罩 / 长图标注窗口：先收起，免得盖在上面
+                Hide(animated: false);
                 ShotHistoryWindow.Open(item);
                 break;
             case ShelfCommand.Reveal:
                 ShotHistoryWindow.Reveal(item);
                 break;
             case ShelfCommand.History:
-                Hide();
+                Hide(animated: false);
                 ShotHistoryWindow.ShowWindow();
                 break;
             case ShelfCommand.Gif:
@@ -487,15 +1342,32 @@ internal static class Clothesline
             case ShelfCommand.SaveAll:
                 _ = ShotHistoryWindow.SaveManyAsync(PeggedShots());
                 break;
+            case ShelfCommand.Keep:
+            case ShelfCommand.Unkeep:
+                SetKept(item.Id, command == ShelfCommand.Keep);
+                break;
             case ShelfCommand.Unpeg:
-                Unpeg(item.Id);
+                Unpeg(item.Id, undoable: true);
                 break;
             case ShelfCommand.Forget:
                 // 照历史的规矩问一次：打开历史窗口在那里问（mac 拍板 D2）；删了的经 Changed 跟着取下
-                Hide();
+                Hide(animated: false);
                 ShotHistoryWindow.ShowWindow(item.Id);
                 break;
         }
+    }
+
+    /// <summary>拷贝时那张卡轻晃一下（左右轮着来，mac nudge）；收着、关了动画效果时不晃。</summary>
+    private static void Nudge(string id, ClotheslineCard card)
+    {
+        if (!_shown || Motion.Reduced || !Cards.ContainsValue(card))
+        {
+            return;
+        }
+
+        _nudgeLeft = !_nudgeLeft;
+        var angle = (_nudgeLeft ? 1 : -1) * ClotheslineMotion.CopyNudge;
+        Kick(card, () => Springs.Nudge(id, angle));
     }
 
     /// <summary>存储：成品存到截图文件夹（按设置的格式、100% 那些，同截图历史），记进历史。</summary>
@@ -525,18 +1397,24 @@ internal static class Clothesline
         ShareSheet.Show(card.Hwnd, new[] { path });
     }
 
-    // ---- 指针停在一张卡上时的键盘（同角落缩略图 PLAN-v26 S5、mac HoverKeyPanel）：停 0.4 秒后临时挂 Ctrl+C 拷贝、Ctrl+S 存储
-    // （截图才有）、Esc 收起，移开 / 收起就撤。ponytail: 同角落缩略图，没看「最近没在别处打字」。
+    // ---- 指针停在一张卡上时的键盘（同角落缩略图 PLAN-v26 S5、mac HoverKeyPanel）：停 0.4 秒后临时挂键，移开 / 收起就撤。
+    // ponytail: 同角落缩略图，没看「最近没在别处打字」。
 
     public static void Hovered(ClotheslineCard card, bool inside)
     {
         if (inside)
         {
+            // 停到另一张卡上：「先拿着」作废，照常停够再拿（mac 同）
+            if (_hovered != card)
+            {
+                _keysHeld = false;
+            }
+
             _hovered = card;
             if (_keysTimer is null && DispatcherQueue.GetForCurrentThread() is { } queue)
             {
                 _keysTimer = queue.CreateTimer();
-                _keysTimer.Interval = TimeSpan.FromMilliseconds(400);
+                _keysTimer.Interval = TimeSpan.FromMilliseconds(HoverKeys.DwellMs);
                 _keysTimer.IsRepeating = false;
                 _keysTimer.Tick += (_, _) => TakeKeys();
             }
@@ -552,60 +1430,132 @@ internal static class Clothesline
             _keysTimer?.Stop();
         }
 
-        ReleaseKeys(card);
+        ReleaseKeys(force: false);
     }
+
+    /// <summary>这扇是晾衣绳自己的卡（前台在它上面不算「键盘在本程序别的窗口里」）。</summary>
+    private static bool IsOwnCard(IntPtr hwnd) => Cards.Values.Any(card => card.Hwnd == hwnd);
 
     private static void TakeKeys()
     {
-        if (_hovered is not { } card || !_shown)
+        if (_hovered is null || !_shown)
         {
             return;
         }
 
-        ReleaseKeys(_keyed);
-        _keyed = card;
-        var hwnd = HiddenWindow.Hwnd;
-        PInvoke.RegisterHotKey(hwnd, CopyKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x43);
-        if (!ShotHistoryRules.IsRecording(card.Item.Kind))
+        // 能不能拿（mac HoverKeyPanel.mayTake）：最近 1 秒在别处按过键（只看按键，鼠标移动不算）、指针下面不是这张卡（被别的窗口盖着）、
+        // 键盘在本程序别的窗口里（设置、剪贴板面板里正在打字）、正在收起，都先不拿，400 ms 后再看
+        if (!KeyActivity.MayTake(_hovered.Hwnd, _hidingSince is null, IsOwnCard))
         {
-            PInvoke.RegisterHotKey(hwnd, SaveKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x53);
+            _keysTimer?.Start();
+            return;
         }
 
-        PInvoke.RegisterHotKey(hwnd, CloseKeyId, 0, 0x1B);
+        var hwnd = HiddenWindow.Hwnd;
+        if (!_keysTaken)
+        {
+            _keysTaken = true;
+            // 按住不放的自动重复只认第一下（MOD_NOREPEAT，mac 同）
+            PInvoke.RegisterHotKey(hwnd, CopyKeyId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x43);
+            PInvoke.RegisterHotKey(hwnd, SaveKeyId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x53);
+            PInvoke.RegisterHotKey(hwnd, CloseKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x1B);
+            PInvoke.RegisterHotKey(hwnd, PreviewKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x20);
+            PInvoke.RegisterHotKey(hwnd, BackKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x08);
+            PInvoke.RegisterHotKey(hwnd, DeleteKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x2E);
+        }
+
+        UpdateUndoKey();
     }
 
-    private static void ReleaseKeys(ClotheslineCard? card)
+    /// <summary>
+    /// Ctrl+Z 只在有能挂回的那一张、或者刚取下 / 刚挂回、键还先拿着时挂着（没有就不吞前台程序的撤销；拿着的时候第二下吞掉不做事，mac 同）。
+    /// </summary>
+    private static void UpdateUndoKey()
     {
-        if (card is null || _keyed != card)
+        var hwnd = HiddenWindow.Hwnd;
+        PInvoke.UnregisterHotKey(hwnd, UndoKeyId);
+        if (_keysTaken && (_takeDown is not null || _keysHeld))
+        {
+            PInvoke.RegisterHotKey(hwnd, UndoKeyId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x5A);
+        }
+    }
+
+    /// <summary>撤掉临时的键：force 为 false 时，取下过一张、开着大图的先留着（_keysHeld，指针离开这一排时 Tick 再撤）。</summary>
+    private static void ReleaseKeys(bool force)
+    {
+        if (!_keysTaken || (!force && (_keysHeld || ClotheslinePreview.IsShowing)))
         {
             return;
         }
 
-        _keyed = null;
+        _keysTaken = false;
+        _keysHeld = false;
         var hwnd = HiddenWindow.Hwnd;
-        PInvoke.UnregisterHotKey(hwnd, CopyKeyId);
-        PInvoke.UnregisterHotKey(hwnd, SaveKeyId);
-        PInvoke.UnregisterHotKey(hwnd, CloseKeyId);
+        foreach (var id in new[] { CopyKeyId, SaveKeyId, CloseKeyId, PreviewKeyId, BackKeyId, DeleteKeyId, UndoKeyId })
+        {
+            PInvoke.UnregisterHotKey(hwnd, id);
+        }
+    }
+
+    /// <summary>键落在哪张卡上：指针停着的那张，没有就认指针底下那张（取下一张后补位滑过来的那张收不到「进入」，mac 同）。</summary>
+    private static ClotheslineCard? Target()
+    {
+        if (_hovered is { } hovered)
+        {
+            return hovered;
+        }
+
+        PInvoke.GetCursorPos(out var cursor);
+        return Cards.Values.FirstOrDefault(card => card.AppWindow.IsVisible && card.Contains(cursor.X, cursor.Y));
     }
 
     /// <summary>ShellRuntime 的 WM_HOTKEY：是晾衣绳临时挂的那几个键就交给它，返回 true。</summary>
     public static bool HandleKey(int id)
     {
-        if (_keyed is not { } card || id is not (CopyKeyId or SaveKeyId or CloseKeyId))
+        if (!_keysTaken || id is < CopyKeyId or > UndoKeyId)
         {
             return false;
         }
 
         switch (id)
         {
-            case CopyKeyId:
+            case CopyKeyId when Target() is { } card:
                 Perform(ShelfCommand.Copy, card.Item, card);
                 break;
-            case SaveKeyId:
+            case SaveKeyId when Target() is { } card && !ShotHistoryRules.IsRecording(card.Item.Kind):
                 Perform(ShelfCommand.Save, card.Item, card);
                 break;
-            default:
-                Hide();
+            case CloseKeyId:
+                // 大图开着时先收大图（mac 同）
+                if (!ClotheslinePreview.Close())
+                {
+                    Hide();
+                }
+
+                break;
+            case PreviewKeyId:
+                if (!ClotheslinePreview.Close() && Target() is { } shown)
+                {
+                    if (ClotheslinePreview.CanShow(shown.Item))
+                    {
+                        ClotheslinePreview.Show(shown.Item, _display, _cardsBottom);
+                        _keysHeld = true;
+                        UpdateUndoKey();
+                    }
+                    else if (shown.Item.Kind != ShotKind.Audio)
+                    {
+                        // 文件不在了（mac 同：响一声）；录音本来就没有能看的，不响
+                        Beep();
+                    }
+                }
+
+                break;
+            case BackKeyId or DeleteKeyId when Target() is { } card:
+                Unpeg(card.Item.Id, undoable: true);
+                break;
+            case UndoKeyId:
+                UndoTakeDown();
+                UpdateUndoKey();
                 break;
         }
 
@@ -614,9 +1564,21 @@ internal static class Clothesline
 
     // ---- 几何
 
-    private static List<(int Width, int Height)> Sizes()
-        => Pegged.Select(id => ShotHistory.Instance?.Find(id) is { } item ? (item.PixelWidth, item.PixelHeight) : (0, 0)).ToList();
+    private static (int Width, int Height) SizeOf(string id)
+        => ShotHistory.Instance?.Find(id) is { } item ? (item.PixelWidth, item.PixelHeight) : (0, 0);
+
+    /// <summary>按排法的先后（固定的在前）每张的尺寸。</summary>
+    private static List<(int Width, int Height)> Sizes() => ClotheslineLayout.Hangable(Pegged, Kept).Select(SizeOf).ToList();
+
+    private static List<int?> SidesOf()
+        => ClotheslineLayout.Hangable(Pegged, Kept).Select(id => Sides.TryGetValue(id, out var side) ? side : (int?)null).ToList();
 
     private static double WidthDip(Displays.Display display)
         => display.Work.Width / (display.Scale <= 0 ? 1 : display.Scale);
+
+    private static void Beep() => MessageBeep(0xFFFFFFFF);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool MessageBeep(uint type);
 }
