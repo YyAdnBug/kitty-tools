@@ -15,9 +15,11 @@
 // 录屏倒数的临时 Esc 不受名单管。本 App 的浮层不激活自己，开在名单里的 App 上面时前台还是它、快捷键照样停着。
 // 安全输入（issue #27）：别的 App 开着它时只带 ⌥ 的出字的键收不到（HotKey.yieldsToSecureInput），注册照样成功、什么都看不出来；
 // 系统故意的，公开接口绕不过去（2026-11-20 实测）。主界面打开时看一眼（secureInputBlock），挡着就在底下写一行是哪个 App；
-// 菜单栏图标的橙色小锁跟着 checkSecureInput 走（切换前台 App、按下 ⌥ 或 ⌃ 时看，挡着时 3 秒复查到没了为止）。
-// 挡着的那段时间里，每个只带 ⌥ 的出字的键临时多挂一个「加 ⌃」的（⌃⌥C，applyFallbacks；设置 › 快捷键「输密码时加按 ⌃」，
-// 默认开，2026-12-04 用户拍板）：⌃⌥ 不出字、系统放行；没挡着时撤掉，平时不占这些组合。
+// 菜单栏图标的橙色小锁跟着 checkSecureInput 走（切换前台 App、按下 ⌥ 或 ⌃ 时看；前台 App 持有时每 3 秒复查，后台残留降到 15 秒，
+// 并支持暂时忽略本次后台残留，直到安全输入关闭、换了持有者或该 App 回到前台）。
+// 只在确认是当前前台 App 开着安全输入时，才把只带 ⌥ 的出字的键临时多挂一个「加 ⌃」的（⌃⌥C，FallbackRegistrations；设置 › 快捷键
+// 「输密码时加按 ⌃」，默认开，2026-12-04 用户拍板）：后台 App 残留或来源不明时不挂，避免在别的 App 里劫持 ⌃⌥ 组合；
+// 切离持有者时立刻撤掉，平时不占这些组合。
 // 重新注册、停用都记一条日志（类别 hotkeys）。
 
 import AppKit
@@ -833,6 +835,13 @@ enum HotKeyAction: String, CaseIterable {
   }
 }
 
+extension UserDefaults {
+  /// 用偏好本身的键作 KVO key path；进程外的 defaults write 也会通知。
+  @objc nonisolated dynamic var hotkeysSecureInputFallback: Bool {
+    bool(forKey: Prefs.hotkeysSecureInputFallback)
+  }
+}
+
 @Observable final class HotKeyCenter {
   /// 当前生效的组合（菜单显示用）
   private(set) var bindings: [HotKeyAction: HotKey] = [:]
@@ -867,10 +876,6 @@ enum HotKeyAction: String, CaseIterable {
   private static let sessionBase: UInt32 = 0xD00
   /// 命令的快捷键的热键 id 从这里起（第几条加上它）
   private static let commandBase: UInt32 = 0x1000
-  /// 输密码时临时挂的「加 ⌃」的热键 id：动作的从这里起（加下标，在动作的下标之上、长截图那组之下）；命令的是它自己的号
-  /// 加上 fallbackCommandOffset。ponytail: 命令的号假定不到 0x40000（这次运行里加过的命令条数），真有那么多再分段
-  private static let fallbackBase: UInt32 = 0x800
-  private static let fallbackCommandOffset: UInt32 = 0x40000
   /// 要注册的命令的快捷键（编号、组合；按编号排好）和按下时做什么
   @ObservationIgnored var commandHotKeys: () -> [(id: String, hotKey: HotKey)] = { [] }
   @ObservationIgnored var onCommand: (String) -> Void = { _ in }
@@ -884,8 +889,6 @@ enum HotKeyAction: String, CaseIterable {
   /// 这条命令在这台 Mac 上有没有（录制框查重只算有的：同步来的、删掉的脚本留下的组合没有那一行，改不掉，不该挡别人）
   @ObservationIgnored var knowsCommand: (String) -> Bool = { _ in true }
 
-  /// 有生效的热键（动作的或命令的，或者只是因为前台 App 在停用名单里才没注册）：截图框选、状态屏停热键前看它，结束时才重新注册
-  var isActive: Bool { !bindings.isEmpty || !commandBindings.isEmpty || blockedSomething }
   /// 连按两下要辅助功能授权、还没有（failures 里的值，不是 Carbon 的错误码）
   static let needsAccessibility: OSStatus = 1
   /// 连按两下：哪个修饰键归哪个动作，和认连按的状态机、两个监听（全局：别的 App 在前台；本地：本 App 的面板拿着键盘）
@@ -896,23 +899,23 @@ enum HotKeyAction: String, CaseIterable {
   @ObservationIgnored private var trustObserver: DistributedObserver?
   @ObservationIgnored private var trustedWhenLoaded = false
   /// 热键停着（录快捷键、截图框选、状态屏）：授权变了也先不重新注册，等停的那一方自己 reload
-  @ObservationIgnored private var suspended = false
-  /// 按 App 停用：上次 reload 时对前台 App 生效的规则（nil = 没停），和因为它没注册的（isActive 也算它们：
-  /// 截图框选、状态屏结束时据此决定要不要 reload，不然在名单 App 里开的截图结束后热键就永远停着了）
+  @ObservationIgnored private(set) var suspended = true
+  /// 按 App 停用：上次 reload 时对前台 App 生效的规则（nil = 没停），和是否因此跳过了注册（日志用）
   @ObservationIgnored private var appliedBlock: HotKeyBlock.Rule?
   @ObservationIgnored private var blockedSomething = false
   @ObservationIgnored private var frontObserver: NSObjectProtocol?
   /// 菜单栏图标的橙色小锁（AppDelegate 接）：挡着快捷键的安全输入出现、换了持有者、没了时调（checkSecureInput）
   @ObservationIgnored var onSecureInputChange: (SecureInputBlock?) -> Void = { _ in }
-  /// 上次交给 onSecureInputChange 的；排着的那次复查；按下 ⌥ 时看一眼的全局监听
+  /// 上次交给 onSecureInputChange 的；排着的那次复查；用户暂时忽略的那次后台残留；按下 ⌥ 时看一眼的全局监听
   @ObservationIgnored private var secureBlock: SecureInputBlock?
   @ObservationIgnored private var secureCheck: Task<Void, Never>?
-  /// 挡着时临时挂的「加 ⌃」（applyFallbacks）：注册和要挂的那组组合
-  @ObservationIgnored private var fallbackRefs: [EventHotKeyRef] = []
-  @ObservationIgnored private var fallbackKeys: [HotKey] = []
+  @ObservationIgnored private var dismissedSecureInput: SecureInputDismissal?
+  @ObservationIgnored private var fallbacks = FallbackRegistrations()
+  @ObservationIgnored private var fallbackObservation: NSKeyValueObservation?
   @ObservationIgnored private var optionMonitor: Any?
-  /// 前台 App 的 bundle id：开始看时取一次，之后跟着激活通知改（通知里带的那个，不在通知里再读 frontmostApplication）
+  /// 前台 App 的 bundle id 和 PID：开始看时取一次，之后跟着激活通知改（通知里带的那个，不在通知里再读 frontmostApplication）
   @ObservationIgnored private var frontID: String?
+  @ObservationIgnored private var frontPID: pid_t?
 
   func setHandler(for action: HotKeyAction, _ handler: @escaping () -> Void) {
     handlers[action] = handler
@@ -959,6 +962,12 @@ enum HotKeyAction: String, CaseIterable {
     registerCommands(blocked: block?.blocksCommands == true)
     watchTaps()
     watchOption()
+    if fallbackObservation == nil {
+      fallbackObservation = UserDefaults.standard.observe(\.hotkeysSecureInputFallback) {
+        @Sendable [weak self] _, _ in
+        Task { @MainActor in self?.checkSecureInput() }
+      }
+    }
     checkSecureInput()
     watchTrust(HotKeyAction.allCases.contains { $0.isActive && $0.hotKey?.doubleTap != nil })
     // 只记个数和错误码（命令的编号可能是用户的脚本名，不记）
@@ -971,21 +980,40 @@ enum HotKeyAction: String, CaseIterable {
   }
 
   /// 此刻挡着快捷键的安全输入（主界面底下那一行、菜单栏图标的小锁、菜单最上面那行）。
-  /// holder / bundleID：两份系统记录指向同一个 App 时显示，来源不明时为 nil。
+  /// holder / bundleID / holderPID：两份系统记录指向同一个 App 时填写，来源不明时为 nil；
+  /// isForeground：确认一致的持有者 PID 等于当前前台 App 时为 true，后台残留或来源不明时为 false。
   struct SecureInputBlock: Equatable {
     var holder: String?
     var bundleID: String? = nil
-    /// 这时临时挂着的「加 ⌃」的组合（显示用，按快捷键页的先后；没开「输密码时加按 ⌃」时空）
+    var holderPID: pid_t? = nil
+    enum Position { case foreground, background, unknown }
+    var position: Position = .unknown
+    var isForeground: Bool { position == .foreground }
+    /// 这时临时挂着的「加 ⌃」的组合（显示用，按快捷键页的先后；没开「输密码时加按 ⌃」或非前台持有者时空）
     var fallbacks: [String] = []
 
     /// 此刻的安全输入状态（不管挡没挡着快捷键；片段展开的设置页也用）；没开 nil
-    static func current() -> SecureInputBlock? {
+    static func current(
+      frontPID: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    ) -> SecureInputBlock? {
       guard IsSecureEventInputEnabled() else { return nil }
       let session = CGSessionCopyCurrentDictionary() as? [String: Any]
       let pid = reportedHolderPID(session: session, consoleUsers: readConsoleUsers())
       let app = pid.flatMap { NSRunningApplication(processIdentifier: $0) }
-      return SecureInputBlock(holder: app?.localizedName, bundleID: app?.bundleIdentifier)
+      return SecureInputBlock(
+        holder: app?.localizedName, bundleID: app?.bundleIdentifier, holderPID: pid,
+        position: position(holderPID: pid, frontPID: frontPID))
     }
+
+    /// 只有确认一致的持有者 PID 和当前前台 App 的 PID 对得上，才算当前前台 App 正在开着安全输入
+    static func position(holderPID: pid_t?, frontPID: pid_t?) -> Position {
+      guard let holderPID, let frontPID, holderPID > 0, frontPID > 0 else { return .unknown }
+      return holderPID == frontPID ? .foreground : .background
+    }
+
+    /// 复查间隔：前台 App 输密码时 3 秒复查（离开密码框马上撤掉备用键和小锁）；
+    /// 后台残留或来源不明时降到 15 秒低频复查，减少持续轮询
+    var recheckInterval: Duration { isForeground ? .seconds(3) : .seconds(15) }
 
     /// 是哪个 App 开着（纯函数，单测）：会话字典和 IORegistry 根上 `IOConsoleUsers` 里当前控制台用户那一条各记一份
     /// `kCGSSessionSecureInputPID`（只在开着时才有，2026-11-16 实测），两份是同一个进程才认（PR #82）。两份都会记错：
@@ -1002,11 +1030,12 @@ enum HotKeyAction: String, CaseIterable {
         let userID = (session[kCGSessionUserIDKey] as? NSNumber)?.uint32Value,
         let pid = (session[pidKey] as? NSNumber)?.int32Value, pid > 0
       else { return nil }
-      let consoleUser = consoleUsers.first {
+      let matching = consoleUsers.filter {
         ($0[kCGSessionOnConsoleKey] as? NSNumber)?.boolValue == true
           && ($0[kCGSessionUserIDKey] as? NSNumber)?.uint32Value == userID
       }
-      guard (consoleUser?[pidKey] as? NSNumber)?.int32Value == pid else { return nil }
+      guard !matching.isEmpty, matching.allSatisfy({ ($0[pidKey] as? NSNumber)?.int32Value == pid })
+      else { return nil }
       return pid
     }
 
@@ -1019,11 +1048,15 @@ enum HotKeyAction: String, CaseIterable {
       return value?.takeRetainedValue() as? [[String: Any]] ?? []
     }
 
-    /// 「「Google Chrome」开着安全输入，⌥ 快捷键暂时不响应」；挂着「加 ⌃」的时候说「这时加按 ⌃」
+    /// 「「Google Chrome」开着安全输入，⌥ 快捷键暂时不响应」；挂着「加 ⌃」的时候说「这时加按 ⌃」；
+    /// 已知是后台残留时明确写出「后台的「X」还开着安全输入」
     var summary: String {
       if !fallbacks.isEmpty {
         return holder.map { String(localized: "「\($0)」开着安全输入，⌥ 快捷键这时加按 ⌃") }
           ?? String(localized: "有 App 开着安全输入，⌥ 快捷键这时加按 ⌃")
+      }
+      if position == .background, let holder {
+        return String(localized: "后台的「\(holder)」还开着安全输入，⌥ 快捷键暂时不响应")
       }
       return holder.map { String(localized: "「\($0)」开着安全输入，⌥ 快捷键暂时不响应") }
         ?? String(localized: "有 App 开着安全输入，⌥ 快捷键暂时不响应")
@@ -1084,20 +1117,65 @@ enum HotKeyAction: String, CaseIterable {
     }
   }
 
-  /// 有进程开着安全输入、生效的快捷键里又有只带 ⌥ 的出字的键（这时它们按了没反应）才有
+  /// 忽略后台残留的安全输入提示（仅在本次残留期间有效）：
+  /// 系统安全输入关闭、换了别的持有者、或该持有者回到前台时自动失效
+  struct SecureInputDismissal: Equatable {
+    var holderPID: pid_t?
+
+    func suppresses(_ block: SecureInputBlock) -> Bool {
+      !block.isForeground && block.holderPID == holderPID
+    }
+  }
+
+  /// 只有在热键未停用、且确认是当前前台 App 开着安全输入时，才挂「输密码时加按 ⌃」备用键；
+  /// 后台 App 残留或来源不明时不挂，避免在别的 App 里劫持 ⌃⌥ 快捷键
+  static func shouldRegisterFallbacks(for block: SecureInputBlock?, suspended: Bool, enabled: Bool)
+    -> Bool
+  {
+    guard enabled, !suspended, let block else { return false }
+    return block.isForeground
+  }
+
+  static func shouldKeepDismissal(
+    _ dismissed: SecureInputDismissal?, for raw: SecureInputBlock?
+  ) -> Bool {
+    guard let dismissed, let raw else { return false }
+    return dismissed.suppresses(raw)
+  }
+
+  static func visibleSecureInputBlock(
+    _ raw: SecureInputBlock?, dismissed: SecureInputDismissal?
+  ) -> SecureInputBlock? {
+    guard let raw else { return nil }
+    if let dismissed, dismissed.suppresses(raw) { return nil }
+    return raw
+  }
+
+  /// 全局修饰键监听关注哪些键：开着「输密码时加按 ⌃」时同时看 ⌥ 和 ⌃（先按 ⌃ 时提前挂上），
+  /// 关着时只看 ⌥，避免每次按 ⌃ 组合键都触发安全输入检查
+  static func watchedModifierCodes(fallbackIsOn: Bool) -> [Int] {
+    fallbackIsOn
+      ? [kVK_Option, kVK_RightOption, kVK_Control, kVK_RightControl]
+      : [kVK_Option, kVK_RightOption]
+  }
+
+  /// 打开菜单或主界面时也同步核对注册和提示，并从这次检查起安排复查。
   func secureInputBlock() -> SecureInputBlock? {
-    guard
-      bindings.values.contains(where: \.yieldsToSecureInput)
-        || commandBindings.values.contains(where: \.yieldsToSecureInput),
-      var block = SecureInputBlock.current()
-    else { return nil }
-    block.fallbacks = fallbackPlan().map(\.hotKey.display)
-    return block
+    checkSecureInput()
+    return secureBlock
+  }
+
+  func dismissBackgroundSecureInput(_ shown: SecureInputBlock) {
+    guard !shown.isForeground, let current = secureInputBlock(), !current.isForeground,
+      current.holderPID == shown.holderPID
+    else { return }
+    dismissedSecureInput = SecureInputDismissal(holderPID: current.holderPID)
+    checkSecureInput()
   }
 
   /// 设置 › 快捷键「输密码时加按 ⌃」（默认开）
   static var secureInputFallbackIsOn: Bool {
-    UserDefaults.standard.bool(forKey: Prefs.hotkeysSecureInputFallback)
+    UserDefaults.standard.hotkeysSecureInputFallback
   }
 
   /// 输密码时临时多挂哪些（纯函数，单测）：keys 是此刻注册着的全部快捷键（按先后排好），每个只带 ⌥ 的出字的键一个
@@ -1115,70 +1193,102 @@ enum HotKeyAction: String, CaseIterable {
     }
   }
 
-  /// 此刻该挂的「加 ⌃」和它们的热键 id：动作按快捷键页的先后（fallbackBase + 下标），命令按编号（加 fallbackCommandOffset）；
-  /// 开关关着时空
+  /// 此刻该挂的「加 ⌃」和它们的热键 id：动作按快捷键页的先后，命令按编号。
   private func fallbackPlan() -> [(id: UInt32, hotKey: HotKey)] {
-    guard Self.secureInputFallbackIsOn else { return [] }
     let actions = HotKeyAction.allCases.enumerated().compactMap { index, action in
-      bindings[action].map { (id: Self.fallbackBase + UInt32(index), hotKey: $0) }
+      bindings[action].map { (id: UInt32(index), hotKey: $0) }
     }
     let commands = commandBindings.compactMap { command, hotKey in
-      commandNumbers[command].map { (id: $0 + Self.fallbackCommandOffset, hotKey: hotKey) }
+      commandNumbers[command].map { (id: $0, hotKey: hotKey) }
     }.sorted { $0.id < $1.id }
     return Self.secureInputFallbacks(for: actions + commands)
   }
 
-  /// 安全输入挡着时把「加 ⌃」挂上、没挡着（或热键停着）时撤掉；要挂的变了（换了键、拨了开关）就整组重挂。每次看安全输入时都调，
-  /// 没变时什么都不做
-  private func applyFallbacks(_ block: SecureInputBlock?) {
-    let wanted = block == nil || suspended ? [] : fallbackPlan()
-    guard wanted.map(\.hotKey) != fallbackKeys else { return }
-    removeFallbacks()
-    for (id, hotKey) in wanted {
-      var ref: EventHotKeyRef?
-      let status = RegisterEventHotKey(
-        hotKey.keyCode, hotKey.modifiers, EventHotKeyID(signature: Self.signature, id: id),
-        GetApplicationEventTarget(), 0, &ref)
-      if status == noErr, let ref { fallbackRefs.append(ref) }
+  /// 备用键用独立的一段 Carbon 编号，每次注册取新号。注销前入队的事件即使在重新打开后才到，也认不成新注册。
+  struct FallbackRegistrations {
+    static let firstID: UInt32 = 0x8000_0000
+    private var nextID = firstID
+    private var attempted: [(id: UInt32, hotKey: HotKey)] = []
+    private var registered: [(id: UInt32, target: UInt32, key: HotKey, ref: EventHotKeyRef)] = []
+
+    var keys: [String] { registered.map(\.key.display) }
+
+    func target(for id: UInt32) -> UInt32? { registered.first { $0.id == id }?.target }
+
+    mutating func apply(
+      _ wanted: [(id: UInt32, hotKey: HotKey)],
+      register: @MainActor (UInt32, HotKey) -> EventHotKeyRef? = HotKeyCenter.registerFallback,
+      unregister: (EventHotKeyRef) -> Void = { _ = UnregisterEventHotKey($0) }
+    ) {
+      guard !wanted.elementsEqual(attempted, by: { $0 == $1 }) else { return }
+      for entry in registered { unregister(entry.ref) }
+      registered.removeAll()
+      attempted = wanted
+      for (target, key) in wanted {
+        guard nextID < UInt32.max else { break }
+        let id = nextID
+        nextID += 1
+        if let ref = register(id, key) { registered.append((id, target, key, ref)) }
+      }
+      let count = registered.count
+      Log.hotkeys.notice("输密码时加按 ⌃：挂着 \(count) 个（要挂 \(wanted.count) 个）")
     }
-    // 记要挂的（不只是挂上的）：有一个没挂上时，不该每 3 秒复查都当变了重挂一遍
-    fallbackKeys = wanted.map(\.hotKey)
-    Log.hotkeys.notice("输密码时加按 ⌃：挂着 \(self.fallbackRefs.count) 个（要挂 \(wanted.count) 个）")
   }
 
-  private func removeFallbacks() {
-    for ref in fallbackRefs { UnregisterEventHotKey(ref) }
-    fallbackRefs = []
-    fallbackKeys = []
+  fileprivate static func registerFallback(id: UInt32, key: HotKey) -> EventHotKeyRef? {
+    var ref: EventHotKeyRef?
+    let status = RegisterEventHotKey(
+      key.keyCode, key.modifiers, EventHotKeyID(signature: signature, id: id),
+      GetApplicationEventTarget(), 0, &ref)
+    return status == noErr ? ref : nil
   }
 
-  /// 看一眼安全输入挡没挡着快捷键，和上次不一样就交给 onSecureInputChange（菜单栏图标的小锁）。挡着时 3 秒后再看一次，
-  /// 直到没了——安全输入关掉没有通知，只能复查；不挡着时不排下一次，平时不轮询。delay：切换前台 App 时等半秒（从密码框
-  /// 切走的那一刻安全输入可能还没关，马上看会让小锁闪一下）
-  func checkSecureInput(after delay: Duration = .zero) {
+  private func scheduleSecureCheck(after delay: Duration) {
     secureCheck?.cancel()
     secureCheck = Task { [weak self] in
-      if delay > .zero { try? await Task.sleep(for: delay) }
-      guard !Task.isCancelled, let self else { return }
-      let block = secureInputBlock()
-      applyFallbacks(block)
-      if block != secureBlock {
-        secureBlock = block
-        Log.hotkeys.notice(
-          "安全输入挡着只带 ⌥ 的快捷键：\(block?.bundleID ?? (block == nil ? "没了" : "认不出"), privacy: .public)"
-        )
-        onSecureInputChange(block)
-      }
-      guard block != nil else { return }
-      try? await Task.sleep(for: .seconds(3))
+      try? await Task.sleep(for: delay)
       guard !Task.isCancelled else { return }
-      checkSecureInput()
+      self?.checkSecureInput()
     }
   }
 
-  /// 有只带 ⌥ 的出字的键注册着时，看着全局的修饰键变化：⌥ 或 ⌃ 按下的那一刻多半是要按快捷键（输密码时改按 ⌃⌥C 的人常常先按
-  /// ⌃），看一眼安全输入、该挂的「加 ⌃」当场挂上——比按下字母早几十毫秒（安全输入开着时修饰键的变化照样收得到，2026-11-20
-  /// 实测）。要辅助功能授权，没有时监听收不到东西，只剩切换前台 App 那一处在看
+  /// 在主线程一次完成检测、注册和发布。延迟任务只负责叫醒，不保存开关或持有者的快照。
+  private func checkSecureInput(
+    frontPID: pid_t? = NSWorkspace.shared.frontmostApplication?.processIdentifier
+  ) {
+    secureCheck?.cancel()
+    secureCheck = nil
+    let affected =
+      bindings.values.contains(where: \.yieldsToSecureInput)
+      || commandBindings.values.contains(where: \.yieldsToSecureInput)
+    var block: SecureInputBlock?
+    if !suspended, affected {
+      // 激活通知和即时查询还没对上时，暂时无法确定前后台。
+      block = SecureInputBlock.current(frontPID: frontPID == self.frontPID ? frontPID : nil)
+      if !Self.shouldKeepDismissal(dismissedSecureInput, for: block) { dismissedSecureInput = nil }
+      block = Self.visibleSecureInputBlock(block, dismissed: dismissedSecureInput)
+    }
+    if block?.holderPID != secureBlock?.holderPID { fallbacks.apply([]) }
+    let enabled = Self.shouldRegisterFallbacks(
+      for: block, suspended: suspended, enabled: Self.secureInputFallbackIsOn)
+    fallbacks.apply(enabled ? fallbackPlan() : [])
+    block?.fallbacks = fallbacks.keys
+    setSecureBlock(block)
+    if let block { scheduleSecureCheck(after: block.recheckInterval) }
+  }
+
+  private func setSecureBlock(_ block: SecureInputBlock?) {
+    guard block != secureBlock else { return }
+    secureBlock = block
+    Log.hotkeys.notice(
+      "安全输入挡着只带 ⌥ 的快捷键：\(block?.bundleID ?? (block == nil ? "没了" : "认不出"), privacy: .public)"
+    )
+    onSecureInputChange(block)
+  }
+
+  /// 有只带 ⌥ 的出字的键注册着时，看着全局的修饰键变化：开着「输密码时加按 ⌃」时看 ⌥ / ⌃（先按 ⌃ 的人字母按下前就能挂上），
+  /// 关着时只看 ⌥（安全输入开着时修饰键的变化照样收得到，2026-11-20 实测）。要辅助功能授权，没有时监听收不到东西，
+  /// 只剩切换前台 App 那一处在看
   private func watchOption() {
     if let optionMonitor { NSEvent.removeMonitor(optionMonitor) }
     optionMonitor = nil
@@ -1189,10 +1299,13 @@ enum HotKeyAction: String, CaseIterable {
     optionMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) {
       [weak self] event in
       MainActor.assumeIsolated {
-        guard !event.modifierFlags.isDisjoint(with: [.option, .control]),
-          [kVK_Option, kVK_RightOption, kVK_Control, kVK_RightControl].contains(Int(event.keyCode))
+        guard let self else { return }
+        let fallbackIsOn = Self.secureInputFallbackIsOn
+        let wantedFlags: NSEvent.ModifierFlags = fallbackIsOn ? [.option, .control] : [.option]
+        guard !event.modifierFlags.isDisjoint(with: wantedFlags),
+          Self.watchedModifierCodes(fallbackIsOn: fallbackIsOn).contains(Int(event.keyCode))
         else { return }
-        self?.checkSecureInput()
+        self.checkSecureInput()
       }
     }
   }
@@ -1250,6 +1363,7 @@ enum HotKeyAction: String, CaseIterable {
   func suspend() {
     Log.hotkeys.notice("停用全部快捷键（录快捷键、框选或状态屏）")
     unregisterAll()
+    setSecureBlock(nil)
   }
 
   private func unregisterAll() {
@@ -1264,7 +1378,9 @@ enum HotKeyAction: String, CaseIterable {
     commandFailures = [:]
     appliedBlock = nil
     blockedSomething = false
-    removeFallbacks()
+    secureCheck?.cancel()
+    secureCheck = nil
+    fallbacks.apply([])
     watchTaps()
     watchOption()
   }
@@ -1272,31 +1388,42 @@ enum HotKeyAction: String, CaseIterable {
   /// 第一次 reload 时开始看前台切换（之后一直看着；只比较规则，开销可以忽略）
   private func watchFront() {
     guard frontObserver == nil else { return }
-    frontID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    let front = NSWorkspace.shared.frontmostApplication
+    frontID = front?.bundleIdentifier
+    frontPID = front?.processIdentifier
     frontObserver = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
     ) { [weak self] note in
       let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
       let id = app?.bundleIdentifier
-      MainActor.assumeIsolated { self?.frontChanged(id) }
+      let pid = app?.processIdentifier
+      MainActor.assumeIsolated { self?.frontChanged(id, pid: pid) }
     }
   }
 
   /// 前台换了 App：对它生效的停用规则和上次注册时不一样才重新注册（大多数切换两边都是「不停」，什么都不做）。
+  /// 切离安全输入持有者时立刻撤掉临时「加 ⌃」备用键（不等 500 ms 复查，免得刚切进别的 App 时 ⌃⌥ 被抢）。
   /// 热键停着（录快捷键、截图框选、状态屏）时不动，停的那一方结束时 reload 会按那时的前台算
-  private func frontChanged(_ bundleID: String?) {
+  private func frontChanged(_ bundleID: String?, pid: pid_t?) {
     frontID = bundleID
-    checkSecureInput(after: .milliseconds(500))
-    guard !suspended, handlerRef != nil,
-      HotKeyBlock.rule(for: bundleID, in: HotKeyBlock.stored) != appliedBlock
-    else { return }
-    reload()
+    frontPID = pid
+    if let pid, dismissedSecureInput?.holderPID == pid { dismissedSecureInput = nil }
+    guard !suspended else { return }
+    if handlerRef != nil, HotKeyBlock.rule(for: bundleID, in: HotKeyBlock.stored) != appliedBlock {
+      reload()
+    } else {
+      if let previous = secureBlock, previous.isForeground, previous.holderPID != pid {
+        fallbacks.apply([])
+        checkSecureInput(frontPID: pid)
+      }
+    }
+    scheduleSecureCheck(after: .milliseconds(500))
   }
 
   /// 停用名单改了（设置页、菜单栏那一项）：对此刻的前台重新算一遍
   func blocksChanged() {
     guard recording == nil, frontObserver != nil else { return }
-    frontChanged(frontID)
+    frontChanged(frontID, pid: frontPID)
   }
 
   /// 设了连按两下（有授权）才挂两个监听，否则摘掉；换了一批就从头认
@@ -1451,11 +1578,12 @@ enum HotKeyAction: String, CaseIterable {
   }
 
   private func fire(_ id: UInt32) {
-    // 输密码时临时挂的「加 ⌃」：当成原来那个按下
-    if id >= Self.commandBase + Self.fallbackCommandOffset {
-      return fire(id - Self.fallbackCommandOffset)
+    if id >= FallbackRegistrations.firstID {
+      guard fallbacks.target(for: id) != nil else { return }
+      checkSecureInput()
+      guard let target = fallbacks.target(for: id) else { return }
+      return fire(target)
     }
-    if (Self.fallbackBase..<Self.sessionBase).contains(id) { return fire(id - Self.fallbackBase) }
     if id == Self.escapeID { return escapePressed() }
     if (Self.sessionBase..<Self.escapeID).contains(id) {
       return sessionPressed(Int(id - Self.sessionBase))
@@ -1467,6 +1595,7 @@ enum HotKeyAction: String, CaseIterable {
     }
     guard Int(id) < HotKeyAction.allCases.count else { return }
     let action = HotKeyAction.allCases[Int(id)]
+    guard bindings[action] != nil else { return }
     lastFired = action
     fireCount += 1
     handlers[action]?()

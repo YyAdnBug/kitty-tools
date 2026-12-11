@@ -94,6 +94,34 @@ struct SettingsArchiveTests {
     }
   }
 
+  @Test func secureInputFallbackImportSyncAndReset() throws {
+    let (defaults, name) = try suite()
+    defer { defaults.removePersistentDomain(forName: name) }
+    let key = Prefs.hotkeysSecureInputFallback
+    defaults.register(defaults: Prefs.defaults)
+    defaults.set(false, forKey: key)
+    let backup = SettingsArchive.capture(from: defaults, domainName: name, services: [], notes: [])
+    #expect(backup.preferences?[key] == .bool(false))
+    let empty = try archive(json: file(#""preferences":{},"hotkeys":{}"#))
+    empty.apply([.hotkeys], to: defaults, domainName: name)
+    #expect(!defaults.hotkeysSecureInputFallback)
+    empty.apply([.preferences], to: defaults, domainName: name)
+    #expect(defaults.hotkeysSecureInputFallback)
+    backup.apply([.preferences], to: defaults, domainName: name)
+    let before = SettingsReset.reset([key], in: defaults, domain: name)
+    #expect(defaults.hotkeysSecureInputFallback)
+    SettingsReset.restore(before, in: defaults)
+    #expect(!defaults.hotkeysSecureInputFallback)
+    var applied = 0
+    let sync = SettingsSync(defaults: defaults, domainName: name) { applied += 1 }
+    let id = "pref:" + key
+    let off = try #require(sync.syncValues()[id])
+    #expect(sync.applySync([id: nil], ledger: .init(), library: name) == .saved)
+    #expect(defaults.hotkeysSecureInputFallback)
+    #expect(sync.applySync([id: off], ledger: .init(), library: name) == .saved)
+    #expect(!defaults.hotkeysSecureInputFallback && applied == 2)
+  }
+
   /// 只带用户存过的：没碰过的设置不进文件（以后默认值变了跟着变）；快捷键分得清「设了」「清除了」「没动过」
   @Test func capturesOnlyWhatWasStored() throws {
     let (defaults, name) = try suite()

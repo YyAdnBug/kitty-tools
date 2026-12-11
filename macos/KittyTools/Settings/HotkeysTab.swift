@@ -83,13 +83,11 @@ struct HotkeysTab: View {
         SettingRow(
           title: "输密码时加按 ⌃", subtitle: "别的 App 在输密码时，只带 ⌥ 的快捷键加按 ⌃ 照样能用",
           info:
-            "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。"
+            "别的 App 的密码框拿着键盘时，系统会暂停只带 ⌥ 的字母、数字和符号快捷键。打开后，如果确认是前台 App 开着安全输入，会临时加上可用的 ⌃ 组合（例如 ⌃⌥C）。关闭后会撤掉这些备用键，菜单栏仍会提示哪些快捷键受影响。"
         ) {
           Toggle("输密码时加按 ⌃", isOn: $secureInputFallback)
             .toggleStyle(.switch)
         }
-        // 拨了马上按新的开关挂上或撤掉（正挡着的时候）
-        .onChange(of: secureInputFallback) { center.checkSecureInput() }
         .settingsAnchor(.hotkeysSecureInput)
       }
       Section {
@@ -137,7 +135,7 @@ struct HotkeysTab: View {
 
   /// 各行的录制框跟着 generation 重读；正在录的那一行录完自己会重新注册
   private func reloadKeys() {
-    if center.recording == nil { center.reload() }
+    if !center.suspended { center.reload() }
   }
 }
 

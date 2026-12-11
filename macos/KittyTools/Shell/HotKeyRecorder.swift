@@ -61,6 +61,7 @@ struct HotKeyRecorder: View {
   let center: HotKeyCenter
   /// 录制时的提示，显示在那一行下面
   @Binding var message: String?
+  @AppStorage(Prefs.hotkeysSecureInputFallback) private var fallbackIsOn = true
   /// 设好的组合（UserDefaults 不可观察：这里记一份，save 时改；同步、导入改了偏好后热键中心会 reload，跟着重读）
   @State private var current: HotKey?
   @State private var monitor: Any?
@@ -130,7 +131,15 @@ struct HotKeyRecorder: View {
       Button("清除") { save(nil) }
         .disabled(current == nil)
     }
-    .onChange(of: center.generation) { current = target.current }
+    .onChange(of: center.generation) {
+      if current != target.current { message = nil }
+      current = target.current
+    }
+    .onChange(of: fallbackIsOn) { wasOn, isOn in
+      if let oldHint = current?.secureInputHint(fallback: wasOn), message == oldHint {
+        message = current?.secureInputHint(fallback: isOn)
+      }
+    }
     .onChange(of: center.recording) { _, recording in
       // 点了别的录制框：这里停止监听、收掉这一行录错的提示，热键由那一个录完再恢复
       if recording != target, monitor != nil {
@@ -274,7 +283,7 @@ struct HotKeyRecorder: View {
     } else {
       message =
         hotKey?.swallowHint
-        ?? hotKey?.secureInputHint(fallback: HotKeyCenter.secureInputFallbackIsOn)
+        ?? hotKey?.secureInputHint(fallback: fallbackIsOn)
     }
   }
 
@@ -300,7 +309,7 @@ struct HotKeyRecorder: View {
     if isRecording { stop() } else if center.recording == nil { center.reload() }
     message =
       hotKey?.swallowHint
-      ?? hotKey?.secureInputHint(fallback: HotKeyCenter.secureInputFallbackIsOn)
+      ?? hotKey?.secureInputHint(fallback: fallbackIsOn)
   }
 
   /// 哪条命令用了这个组合（名字）：这台 Mac 上没有的那条不算（第 4 批评审：没有那一行、清不掉，会一直挡着）

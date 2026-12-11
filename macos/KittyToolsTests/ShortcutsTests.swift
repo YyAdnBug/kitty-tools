@@ -153,6 +153,8 @@ struct ShortcutsTests {
     let otherUser = session(2002, userID: 502)
     let offConsole = session(2002, onConsole: false)
     #expect(lookup(frontApp, [browser]) == nil)
+    #expect(lookup(frontApp, [frontApp, browser]) == nil)
+    #expect(lookup(frontApp, [browser, frontApp]) == nil)
     #expect(lookup(browser, [browser]) == 2002)
     #expect(lookup(frontApp, []) == nil)
     #expect(lookup(session(nil), [browser]) == nil)
@@ -161,6 +163,137 @@ struct ShortcutsTests {
     #expect(lookup(browser, [offConsole]) == nil)
     #expect(lookup(offConsole, [browser]) == nil)
     #expect(lookup(browser, [otherUser, offConsole, browser]) == 2002)
+  }
+
+  /// 区分前台 App 正在输密码与后台 App 残留：
+  /// 只有确认一致的持有者 PID 等于前台 App 才挂 ⌃⌥ 备用键、走 3 秒复查；后台残留降到 15 秒并支持「暂时忽略这次提示」
+  @Test func secureInputForegroundVsBackground() {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    typealias Dismissal = HotKeyCenter.SecureInputDismissal
+
+    #expect(Block.position(holderPID: 2002, frontPID: 2002) == .foreground)
+    #expect(Block.position(holderPID: 2002, frontPID: 1001) == .background)
+    #expect(Block.position(holderPID: nil, frontPID: 1001) == .unknown)
+    #expect(Block.position(holderPID: 2002, frontPID: nil) == .unknown)
+    #expect(Block.position(holderPID: 0, frontPID: 0) == .unknown)
+
+    let foreground = Block(
+      holder: "Safari", bundleID: "com.apple.Safari", holderPID: 1001, position: .foreground)
+    let background = Block(
+      holder: "WeChat", bundleID: "com.tencent.xinWeChat", holderPID: 2002, position: .background)
+    let unknownBackground = Block(holder: nil)
+
+    #expect(HotKeyCenter.shouldRegisterFallbacks(for: foreground, suspended: false, enabled: true))
+    #expect(!HotKeyCenter.shouldRegisterFallbacks(for: foreground, suspended: true, enabled: true))
+    #expect(!HotKeyCenter.shouldRegisterFallbacks(for: background, suspended: false, enabled: true))
+    #expect(
+      !HotKeyCenter.shouldRegisterFallbacks(for: unknownBackground, suspended: false, enabled: true)
+    )
+    #expect(!HotKeyCenter.shouldRegisterFallbacks(for: nil, suspended: false, enabled: true))
+
+    #expect(
+      !HotKeyCenter.shouldRegisterFallbacks(for: foreground, suspended: false, enabled: false))
+
+    #expect(foreground.recheckInterval == .seconds(3))
+    #expect(background.recheckInterval == .seconds(15))
+    #expect(unknownBackground.recheckInterval == .seconds(15))
+
+    #expect(background.summary.contains("WeChat"))
+    #expect(
+      background.summary != Block(holder: "WeChat", bundleID: "com.tencent.xinWeChat").summary)
+    #expect(unknownBackground.summary == Block(holder: nil).summary)
+
+    // 忽略后台残留：同一后台持有者被压住；安全输入关闭、换持有者或该 App 回到前台时自动解除忽略
+    let dismissedWeChat = Dismissal(holderPID: 2002)
+    #expect(HotKeyCenter.shouldKeepDismissal(dismissedWeChat, for: background))
+    #expect(HotKeyCenter.visibleSecureInputBlock(background, dismissed: dismissedWeChat) == nil)
+    #expect(!HotKeyCenter.shouldKeepDismissal(dismissedWeChat, for: nil))
+    let otherBackground = Block(
+      holder: "QQ", bundleID: "com.tencent.qq", holderPID: 3003, position: .background)
+    #expect(!HotKeyCenter.shouldKeepDismissal(dismissedWeChat, for: otherBackground))
+    #expect(
+      HotKeyCenter.visibleSecureInputBlock(otherBackground, dismissed: dismissedWeChat)
+        == otherBackground)
+    let returnedToForeground = Block(
+      holder: "WeChat", bundleID: "com.tencent.xinWeChat", holderPID: 2002, position: .foreground)
+    #expect(!HotKeyCenter.shouldKeepDismissal(dismissedWeChat, for: returnedToForeground))
+    #expect(
+      HotKeyCenter.visibleSecureInputBlock(returnedToForeground, dismissed: dismissedWeChat)
+        == returnedToForeground)
+
+    // 来源不明的后台残留也能按 nil 暂时忽略；切到前台确认持有者后失效
+    let dismissedUnknown = Dismissal(holderPID: nil)
+    #expect(HotKeyCenter.shouldKeepDismissal(dismissedUnknown, for: unknownBackground))
+    #expect(
+      HotKeyCenter.visibleSecureInputBlock(unknownBackground, dismissed: dismissedUnknown) == nil)
+    #expect(!HotKeyCenter.shouldKeepDismissal(dismissedUnknown, for: foreground))
+
+    // 关掉「输密码时加按 ⌃」后不再为了备用键监听 ⌃
+    #expect(HotKeyCenter.watchedModifierCodes(fallbackIsOn: true).contains(kVK_Control))
+    #expect(!HotKeyCenter.watchedModifierCodes(fallbackIsOn: false).contains(kVK_Control))
+    #expect(HotKeyCenter.watchedModifierCodes(fallbackIsOn: false).contains(kVK_Option))
+  }
+
+  /// 一组里只有注册成功的键能显示、派发和注销。关掉后又打开，旧事件也不能落到新注册上。
+  @Test func fallbackRegistrationLifetime() throws {
+    let first = HotKey(keyCode: kVK_ANSI_C, modifiers: controlKey | optionKey)
+    let second = HotKey(keyCode: kVK_ANSI_D, modifiers: controlKey | optionKey)
+    let plan: [(id: UInt32, hotKey: HotKey)] = [(3, first), (0x1000, second)]
+    let ref = try #require(OpaquePointer(bitPattern: 1))
+    var registrations = HotKeyCenter.FallbackRegistrations()
+    var ids: [UInt32] = []
+    var removed: [OpaquePointer] = []
+    func apply(_ wanted: [(id: UInt32, hotKey: HotKey)]) {
+      registrations.apply(wanted) { id, key in
+        ids.append(id)
+        return key == first ? nil : ref
+      } unregister: {
+        removed.append($0)
+      }
+    }
+    apply(plan)
+    apply(plan)
+    #expect(ids.count == 2)
+    #expect(registrations.keys == [second.display])
+    #expect(registrations.target(for: ids[0]) == nil)
+    #expect(registrations.target(for: ids[1]) == 0x1000)
+    apply([])
+    apply([])
+    #expect(removed == [ref])
+    #expect(registrations.keys.isEmpty)
+    #expect(registrations.target(for: ids[1]) == nil)
+    apply(plan)
+    #expect(registrations.target(for: ids[1]) == nil)
+    #expect(registrations.target(for: ids[3]) == 0x1000)
+  }
+
+  @Test func fallbackPreferenceUsesRegisteredDefault() throws {
+    let domain = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let key = Prefs.hotkeysSecureInputFallback
+    #expect(#keyPath(UserDefaults.hotkeysSecureInputFallback) == key)
+    defaults.register(defaults: [key: true])
+    defaults.set(false, forKey: key)
+    defaults.register(defaults: [key: true])
+    #expect(!defaults.hotkeysSecureInputFallback)
+    defaults.removeObject(forKey: key)
+    #expect(defaults.hotkeysSecureInputFallback)
+  }
+
+  @Test func homeUpdatesFallbackHintWhileOpen() {
+    let model = HomeModel()
+    var resizes = 0
+    model.resized = { resizes += 1 }
+    var block = HotKeyCenter.SecureInputBlock(holder: "Safari", fallbacks: ["⌃⌥C"])
+    model.updateSecureInput(block)
+    #expect(model.secureInput?.instead != nil)
+    block.fallbacks = []
+    model.updateSecureInput(block)
+    #expect(model.secureInput == block && model.secureInput?.instead == nil)
+    #expect(resizes == 1)
+    model.updateSecureInput(nil)
+    #expect(model.secureInput == nil && resizes == 2)
   }
 
   /// 挂着「加 ⌃」时，一句话和悬停说明里写出那时按什么（最多列 4 个）；没挂时照旧

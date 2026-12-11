@@ -16882,12 +16882,12 @@
         }
       }
     },
-    "别的 App 的密码框拿着键盘时（系统开着安全输入），系统不把只带 ⌥ 的字母、数字、符号快捷键交给任何 App，免得被偷看密码。打开后，那段时间里每个这样的快捷键临时多一个加 ⌃ 的组合（⌥C 那时按 ⌃⌥C），安全输入关了就撤掉，平时不占这些组合；和别的快捷键撞了的不加。" : {
+    "别的 App 的密码框拿着键盘时，系统会暂停只带 ⌥ 的字母、数字和符号快捷键。打开后，如果确认是前台 App 开着安全输入，会临时加上可用的 ⌃ 组合（例如 ⌃⌥C）。关闭后会撤掉这些备用键，菜单栏仍会提示哪些快捷键受影响。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "While another app’s password field has the keyboard (macOS has Secure Input on), macOS doesn’t pass shortcuts that use only ⌥ with a letter, number or symbol to any app, so passwords can’t be watched. With this on, each such shortcut temporarily also works with ⌃ added (press ⌃⌥C instead of ⌥C) until Secure Input turns off, so those combinations aren’t taken the rest of the time; any that would clash with another shortcut are skipped."
+            "value" : "When a password field in another app has keyboard focus, macOS pauses shortcuts that use only ⌥ with a letter, number, or symbol. Turn this on to add available ⌃ combinations (such as ⌃⌥C) while the frontmost app is confirmed to have Secure Input on. Turning it off removes those extra shortcuts. The menu bar still shows which shortcuts are affected."
           }
         }
       }
@@ -19992,6 +19992,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Background"
+          }
+        }
+      }
+    },
+    "后台的「%@」还开着安全输入，⌥ 快捷键暂时不响应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” still has Secure Input on in the background, so ⌥ shortcuts won’t respond for now"
           }
         }
       }
@@ -28772,6 +28782,16 @@
         }
       }
     },
+    "忽略" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore"
+          }
+        }
+      }
+    },
     "怎么写脚本" : {
       "localizations" : {
         "en" : {
@@ -35723,6 +35743,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archive notes you don’t need for now, and unarchive them when you do"
+          }
+        }
+      }
+    },
+    "暂时忽略这次提示" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore This Notice for Now"
           }
         }
       }

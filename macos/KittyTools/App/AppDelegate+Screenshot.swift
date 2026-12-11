@@ -494,7 +494,7 @@ extension AppDelegate {
       island.show("截屏失败", detail: "\(error.localizedDescription)", tone: .error)
       return nil
     }
-    let hotKeysWereActive = hotKeys.isActive
+    let hotKeysWereActive = !hotKeys.suspended
     hotKeys.suspend()
     defer { if hotKeysWereActive { hotKeys.reload() } }
     let previousKey = NSApp.keyWindow
