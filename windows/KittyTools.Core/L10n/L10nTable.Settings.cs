@@ -860,5 +860,17 @@ public static partial class L10nTable
         ("程序名单", "App List"),
         ("移除所选的程序", "Remove Selected App"),
         ("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。", "Shortcuts marked Global work in any app and can be changed in Settings › Shortcuts; the rest are keys in panels and the Settings window."),
+        // PLAN-v44 复查（launcher）
+        ("settings.subpage.launcherApps", "Apps"),
+        ("网址里没有 {query}：快捷链接，搜名字或关键词直接打开这个网址（也可以填 C:\\ 这类文件夹路径）。",
+            "No {query} in the URL: a quicklink. Searching its name or keyword opens this URL directly (it can also be a folder path like C:\\)."),
+        ("从网上下载的脚本，第一次运行前会先给你看一眼全文。Kitty Tools 自带的大功能（保持唤醒、平滑滚动这些）是插件，在 设置 › 插件 里添加。",
+            "Scripts downloaded from the internet show you their full text before the first run. Kitty Tools’ larger built-in features (Keep Awake, Smooth Scrolling, and more) are plugins; add them in Settings › Plugins."),
+        ("几台电脑共用的脚本文件夹，只读", "A shared scripts folder, read only"),
+        ("比如放在 OneDrive 里的；不往里写。", "For example one in OneDrive; nothing is written to it."),
+        ("图标太大（最多 1 MB）", "The icon is too big (1 MB max)"),
+        ("导入的脚本.ps1", "Imported Script.ps1"),
+        ("文件太大了，脚本最多 1 MB", "The file is too big; scripts can be 1 MB at most"),
+        ("保存，在启动器里输关键词，按 Enter", "Save, type the keyword in the Launcher, and press Enter"),
     ];
 }
