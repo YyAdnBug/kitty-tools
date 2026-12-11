@@ -324,7 +324,12 @@ internal sealed partial class LauncherRowView : Grid
     /// <summary>计算卡：算式 → 结果（大字千分位分组、单位换算带单位；粘贴的是不分组的原值）。按住 Ctrl 时算式换成替代动作。</summary>
     private FrameworkElement Calculation(LauncherItem item, LauncherRowContext context)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        // 算式 → 结果：结果放不下先缩小、不截成省略号（PLAN-v41 样式对齐，mac minimumScaleFactor 0.5）——放在占满剩下宽度的那一列里、
+        // Viewbox 只缩不放；ponytail: mac 最多缩到 0.5 再截，这里一直缩，长到那份上的结果本来就少见
+        var row = new Grid { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _subtitle = new TextBlock
         {
             Text = context.SubtitleIsAlternate || context.Armed ? context.Subtitle : item.Target.Trim(),
@@ -337,23 +342,32 @@ internal sealed partial class LauncherRowView : Grid
             VerticalAlignment = VerticalAlignment.Center,
         };
         row.Children.Add(_subtitle);
-        row.Children.Add(new FontIcon
+        var arrow = new FontIcon
         {
             Glyph = "",
             FontSize = 11,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
-        });
-        row.Children.Add(new TextBlock
+        };
+        SetColumn(arrow, 1);
+        row.Children.Add(arrow);
+        var result = new Viewbox
         {
-            Text = item.Title,
-            FontSize = Theme.FontSize("Kitty.FontSize.Result"),
-            FontWeight = FontWeights.SemiBold,
-            FontFamily = new FontFamily(WindowsVersions.FontFor("Segoe UI Variable Display")),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
+            Stretch = Stretch.Uniform,
+            StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-        });
+            Child = new TextBlock
+            {
+                Text = item.Title,
+                FontSize = Theme.FontSize("Kitty.FontSize.Result"),
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = new FontFamily(WindowsVersions.FontFor("Segoe UI Variable Display")),
+                MaxLines = 1,
+            },
+        };
+        SetColumn(result, 2);
+        row.Children.Add(result);
         return row;
     }
 }

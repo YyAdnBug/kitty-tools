@@ -670,6 +670,21 @@ internal sealed partial class TranslateCardView
         {
             _card.ClearValue(Border.BackgroundProperty);
             _card.ClearValue(Border.BorderBrushProperty);
+            // 深色下卡片顶上一道高光：描边从上往下由 white 0.12 叠在发丝线上、到 40% 处回到发丝线（PLAN-v41 样式对齐，mac Style.swift
+            // 卡片 rim）。ponytail: mac 是发丝线里面另画一圈，这里并进描边，看着一样；高对比度不画
+            if (Theme.EffectiveTheme == ElementTheme.Dark && !Theme.IsHighContrast)
+            {
+                _card.BorderBrush = new LinearGradientBrush
+                {
+                    StartPoint = new Windows.Foundation.Point(0.5, 0),
+                    EndPoint = new Windows.Foundation.Point(0.5, 1),
+                    GradientStops =
+                    {
+                        new GradientStop { Color = Theme.Argb(56, 255, 255, 255), Offset = 0 },
+                        new GradientStop { Color = Theme.Argb(26, 255, 255, 255), Offset = 0.4 },
+                    },
+                };
+            }
         }
     }
 
