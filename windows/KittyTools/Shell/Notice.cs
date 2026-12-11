@@ -271,6 +271,13 @@ internal sealed unsafe partial class NoticeHost
     private int _framesUntilUncloak;
     private DispatcherQueueTimer? _cloakFallback;
     private bool _progress;
+
+    /// <summary>
+    /// 出错的那条要整座抖一下、窗口还隐身着等出场（mac 出错时 shakes += 1）：出场动画和抖是同一个 Translation，一起放会互相顶掉，
+    /// 等出场了再抖（Uncloak）；_shakeLater 是底部样式等出场动画走完的那一拍。
+    /// </summary>
+    private bool _shakeOnReveal;
+    private DispatcherQueueTimer? _shakeLater;
     private int _generation;
     private IReadOnlyList<NoticeAction> _actions = Array.Empty<NoticeAction>();
 
@@ -810,6 +817,8 @@ internal sealed unsafe partial class NoticeHost
         _progress = fraction is not null;
         _actions = actions;
         _outside = outside;
+        // 挂着的那条原样再出一次（同标题同说明、正露着）不晃闹钟；弹出来、换了内容才晃（mac 那张卡按标题 + 说明认，换了才是新的一张）
+        var samePin = _showingPin && _visible && _title.Text == title && _detailFull.Text == detail;
         _showingPin = _pin is { } pin && pin.Title == title && pin.Detail == detail;
         BuildButtons();
         _stage.RequestedTheme = _top ? ElementTheme.Dark : Theme.EffectiveTheme;
@@ -830,9 +839,8 @@ internal sealed unsafe partial class NoticeHost
         if (_showingPin)
         {
             // 挂着的提醒：闹钟（mac alarm.fill），弹出来、换了内容、每次催促时晃两下（PLAN-v45 R244，mac 7ec614cc 手感 G4；
-            // 只晃符号，关了动画效果时不晃）
+            // 只晃符号、圆底不动，关了动画效果时不晃）。晃在 Place 之后：符号刚换了字号，排过版中心才对
             SetLeading(AlarmGlyph, Theme.AccentColor, Theme.OnAccentColor, PlateGlyphSize);
-            Motion.Wiggle(_icon);
         }
 
         var dwell = seconds ?? NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
@@ -848,6 +856,16 @@ internal sealed unsafe partial class NoticeHost
         }
 
         Place(_hovered);
+        if (_showingPin && !samePin)
+        {
+            Motion.Wiggle(_icon);
+        }
+
+        // 出错的那条整座左右抖一下（mac Island.show：error 且不是进度原地换）
+        if (tone == NoticeTone.Error && !quiet)
+        {
+            ShakeStage();
+        }
 
         // 进不进截图和录屏每条按当时的设置和状态设（ExcludedFromCapture）：以前一律不进——开录那条「正在录屏」会录进每段视频的开头。
         SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ExcludedFromCapture ? 0x11u /* WDA_EXCLUDEFROMCAPTURE */ : 0u /* WDA_NONE */);
@@ -959,7 +977,8 @@ internal sealed unsafe partial class NoticeHost
         _content.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
         _content.Width = width;
         _content.Height = height;
-        var radius = _capsule ? (expanded ? IslandCardRadius : CollapsedHeight / 2) : CardRadius;
+        // 收着是两头半圆（高的一半；停在活动胶囊上鼓开时高了 5，照样两头半圆）
+        var radius = _capsule ? (expanded ? IslandCardRadius : height / 2) : CardRadius;
         var spring = _onScreen && !moved && old.Width > 0 ? MotionCurves.Effective(curve, Motion.Reduced) : null;
         Morph(_cardRect, radius, spring);
         if (spring is { } motion)
@@ -1447,11 +1466,53 @@ internal sealed unsafe partial class NoticeHost
             var seconds = MotionCurves.Of(MotionCurve.Island)?.Duration ?? MotionCurves.FadeInSeconds;
             Motion.Emerge(_stage, 0, seconds, 0, 0.6f, CardTop());
             Settle(seconds);
+            // 出错的抖和放大一起（mac 同一拍：Emerge 的位移是 0 → 0，抖接过去不打架）
+            if (_shakeOnReveal)
+            {
+                _shakeOnReveal = false;
+                ShakeStage();
+            }
+
             return;
         }
 
+        var glide = MotionCurves.Of(MotionCurve.Glide)?.Duration ?? MotionCurves.FadeInSeconds;
         Motion.Entrance(_stage, MotionCurve.Glide, rise: (float)(_top ? -TravelDip : TravelDip));
-        Settle(MotionCurves.Of(MotionCurve.Glide)?.Duration ?? MotionCurves.FadeInSeconds);
+        Settle(glide);
+        if (_shakeOnReveal)
+        {
+            // 底部样式升上来用的就是 Translation：落定了再抖
+            _shakeOnReveal = false;
+            if (_shakeLater is null)
+            {
+                _shakeLater = _window.DispatcherQueue.CreateTimer();
+                _shakeLater.IsRepeating = false;
+                _shakeLater.Tick += (_, _) =>
+                {
+                    if (_onScreen)
+                    {
+                        ShakeStage();
+                    }
+                };
+            }
+
+            _shakeLater.Interval = TimeSpan.FromSeconds(glide);
+            _shakeLater.Start();
+        }
+    }
+
+    /// <summary>整座左右抖一下（mac Shake：−7 / 6 / −4 / 2 / 0，0.4 s；出错的那条、催促）：露着就当场抖，还隐身着等出场了再抖。关了动画效果不抖。</summary>
+    private void ShakeStage()
+    {
+        if (_onScreen && !_cloaked)
+        {
+            Motion.Shake(_stage);
+            Settle(0.4);
+        }
+        else
+        {
+            _shakeOnReveal = true;
+        }
     }
 
     /// <summary>卡片顶边的正中（舞台坐标）：顶部胶囊出现、收起时缩放的支点。</summary>
@@ -1531,6 +1592,8 @@ internal sealed unsafe partial class NoticeHost
         _progress = false;
         _hovered = false;
         _pending = null;
+        _shakeOnReveal = false;
+        _shakeLater?.Stop();
         _actions = Array.Empty<NoticeAction>();
         _buttons.Children.Clear();
         // 别处来的提示收起了、还有挂着的：再露出来（挂着的那条自己被收起是 Unpin / 按钮处理过了，_pin 已经是 null）。
@@ -1584,18 +1647,27 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>催一下：挂着的那条再出一次（播报），卡片左右晃。</summary>
     public static void Nudge()
     {
-        if (_current is not { _pin: not null } host)
+        if (_current is not { _pin: { } pin } host)
         {
             return;
         }
 
-        host.ShowPin();
-        // 露着的是别处来的提示时 ShowPin 不换上来：那就不晃（不然晃的是别人那条）。
         if (host._showingPin && host._visible)
         {
-            Motion.Shake(host._stage);
-            host.Settle(0.4);
+            // 正露着：再播报一遍；指针不在上面时整座抖一下、闹钟晃两下（mac Island.nudge：指针在岛上时不抖、闹钟也不晃——
+            // 人已经在看了，抖起来按钮会从指针底下跑开，2026-11-18 用户点错过）。悬停着也照样播报（以前这时排进队里，移开才念）
+            host.Announce(pin.Title, pin.Detail);
+            if (!host._hovered)
+            {
+                host.ShakeStage();
+                Motion.Wiggle(host._icon);
+            }
+
+            return;
         }
+
+        // 没露着：再出一次（会晃闹钟）；露着的是别处来的提示时 ShowPin 不换上来，等它收起（不晃别人那条）
+        host.ShowPin();
     }
 
     private void ShowPin()

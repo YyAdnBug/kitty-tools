@@ -655,7 +655,8 @@ internal sealed unsafe partial class NoticeHost
     {
         var text = CapsuleActivities.WingReading(activity.Reading, now) ?? string.Empty;
         var closing = CapsuleActivities.IsClosing(activity.Reading, now);
-        _wingText.Foreground = new SolidColorBrush(closing ? activity.Tint ?? Theme.AccentColor : Theme.Shot.HudTextMuted);
+        // 耳朵上的字白 85%（mac reminders.md「耳朵上的倒数」）
+        _wingText.Foreground = new SolidColorBrush(closing ? activity.Tint ?? Theme.AccentColor : Color.FromArgb(217, 255, 255, 255));
         if (_wingText.Text != text)
         {
             var relayout = _wingText.Text.Length != text.Length;
@@ -706,10 +707,11 @@ internal sealed unsafe partial class NoticeHost
             FillWings(activity, DateTime.UtcNow);
         }
 
-        // 停上去两边鼓开一圈、离开缩回（mac 45675a40）：同一块卡片的形状在合成器里过渡（Place）
+        // 停上去两边鼓开一圈、离开缩回（mac 45675a40）：同一块卡片的形状在合成器里过渡（Place）；鼓开走 pop（小东西出现，带一点弹）、
+        // 缩回走 retract（不过冲），同 mac IslandView.curve
         if (_wings)
         {
-            Place(expanded: false);
+            Place(expanded: false, curve: peeking ? MotionCurve.Pop : MotionCurve.Retract);
         }
     }
 
