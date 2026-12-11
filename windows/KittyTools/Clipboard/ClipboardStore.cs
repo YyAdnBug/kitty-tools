@@ -99,6 +99,12 @@ internal sealed class ClipboardStore
     public void ApplySyncPlan(ClipSyncPlan plan, Action saveLedger)
     {
         var inserted = new Dictionary<SyncClipWrite, long>();
+        // 同正文合并时被删的那条置顶着（PLAN-v39，同 mac keeper.toppedAt ?? loser.toppedAt）：置顶挪给留下的那条（它还是收藏时）
+        var deletes = plan.Deletes.ToHashSet();
+        var droppedTops = _items.Where(item => deletes.Contains(item.Id) && item.ToppedAt is not null && item.Text is not null)
+            .GroupBy(item => item.Text!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Min(item => item.ToppedAt!.Value), StringComparer.Ordinal);
+        var carried = new Dictionary<SyncClipWrite, long>();
         _database.BeginTransaction();
         try
         {
@@ -121,6 +127,14 @@ internal sealed class ClipboardStore
                         Snippet = write.Snippet, Note = write.Note, GroupId = write.Group, CopiedAt = write.CopiedAt,
                         Keyword = write.Keyword,
                     });
+                }
+
+                var target = write.Row ?? inserted[write];
+                if (write.Favorite && droppedTops.TryGetValue(write.Text, out var topped) &&
+                    _items.FirstOrDefault(item => item.Id == target) is not { IsTopped: true })
+                {
+                    _database.SetTop(target, topped);
+                    carried[write] = topped;
                 }
             }
 
@@ -152,11 +166,22 @@ internal sealed class ClipboardStore
 
             entry.Text = write.Text;
             entry.Favorite = write.Favorite;
+            // 置顶只在这台电脑（PLAN-v39）：对面取消了收藏，这里跟着取消置顶（库里 SetSynced 同样清）
+            if (!write.Favorite)
+            {
+                entry.ToppedAt = null;
+            }
+
             entry.Snippet = write.Snippet;
             entry.Note = write.Note;
             entry.GroupId = write.Group;
             entry.CopiedAt = write.CopiedAt;
             entry.Keyword = write.Keyword;
+            if (carried.TryGetValue(write, out var top))
+            {
+                entry.ToppedAt = top;
+            }
+
             entry.Folded = null;
         }
 
@@ -239,7 +264,7 @@ internal sealed class ClipboardStore
             return 0;
         }
 
-        var before = targets.Select(entry => new RetentionSnapshot(entry, entry.Favorite, entry.Snippet, entry.GroupId)).ToList();
+        var before = targets.Select(entry => new RetentionSnapshot(entry, entry.Favorite, entry.Snippet, entry.GroupId, entry.ToppedAt)).ToList();
         foreach (var entry in targets)
         {
             change(entry);
@@ -831,14 +856,59 @@ internal sealed class ClipboardStore
             if (!favorite)
             {
                 entry.GroupId = null;
+                // 置顶的一定是收藏（PLAN-v39）：取消收藏 = 同时取消置顶，再收藏也不回来
+                entry.ToppedAt = null;
             }
 
-            // 取消收藏时库里顺带清掉 group_id（SetFavorite 里）。
+            // 取消收藏时库里顺带清掉 group_id 和 top_at（SetFavorite 里）。
             _database.SetFavorite(entry.Id, favorite);
         });
     }
 
     public int ToggleFavorite(long id) => ToggleFavorite(new[] { id });
+
+    /// <summary>
+    /// 置顶 / 取消置顶（PLAN-v39，同 mac toggleTop）：全部已置顶 → 全部取消（仍是收藏、回到按时间的位置），否则全部置顶、顺手收藏；
+    /// 已置顶的不换时刻。一批置顶的同一个时刻（同一刻的按复制时间新→旧排）。返回是不是置顶了。
+    /// </summary>
+    public bool ToggleTop(IReadOnlyCollection<long> ids, long? now = null)
+    {
+        var targets = _items.Where(item => ids.Contains(item.Id)).ToList();
+        if (targets.Count == 0)
+        {
+            return false;
+        }
+
+        var top = !targets.All(item => item.IsTopped);
+        var at = now ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        Log.Info($"clipboard.top count={targets.Count} value={top}");
+        foreach (var entry in targets)
+        {
+            if (top)
+            {
+                if (!entry.Favorite)
+                {
+                    entry.Favorite = true;
+                    EnsureUid(entry);
+                    _database.SetFavorite(entry.Id, true);
+                }
+
+                if (entry.ToppedAt is null)
+                {
+                    entry.ToppedAt = at;
+                    _database.SetTop(entry.Id, at);
+                }
+            }
+            else if (entry.ToppedAt is not null)
+            {
+                entry.ToppedAt = null;
+                _database.SetTop(entry.Id, null);
+            }
+        }
+
+        Changed?.Invoke();
+        return top;
+    }
 
     /// <summary>可撤销的删除：先从列表拿掉、压进撤销栈，收起面板时才真的删库删图片。</summary>
     public void DeleteWithUndo(IReadOnlyCollection<long> ids)
@@ -929,6 +999,17 @@ internal sealed class ClipboardStore
                 if (old.GroupId is not null)
                 {
                     _database.SetGroup(entry.Id, old.GroupId);
+                }
+
+                // 撤销改回去时连置顶一起回来（PLAN-v39，同 mac）；改回的是「不是收藏」就不能留着置顶（库里 SetFavorite(false) 已经清了）
+                if (old.Favorite && old.ToppedAt is { } topped)
+                {
+                    entry.ToppedAt = topped;
+                    _database.SetTop(entry.Id, topped);
+                }
+                else if (!old.Favorite)
+                {
+                    entry.ToppedAt = null;
                 }
 
                 restored.Add(entry);
@@ -1133,8 +1214,8 @@ internal sealed class UndoBatch
     public List<RetentionSnapshot>? Unretained { get; init; }
 }
 
-/// <summary>取消收藏 / 移出片段之前的样子。</summary>
-internal sealed record RetentionSnapshot(ClipEntry Entry, bool Favorite, bool Snippet, string? GroupId);
+/// <summary>取消收藏 / 移出片段之前的样子（置顶的时刻也记着，撤销时一起回来，PLAN-v39）。</summary>
+internal sealed record RetentionSnapshot(ClipEntry Entry, bool Favorite, bool Snippet, string? GroupId, long? ToppedAt = null);
 
 internal enum ClipUndoKind
 {

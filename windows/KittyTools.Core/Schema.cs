@@ -167,7 +167,20 @@ public static class Schema
             """
             ALTER TABLE clips ADD COLUMN keyword TEXT;
             """),
+        // 第 12 步是块 4 的 shots.ocr_text（PLAN-v42，claude/win-v38-shot）：主会话并的时候 12 在前、13 在后，两步都留
+        new SchemaStep(
+            13,
+            "clips.top_at：置顶的时刻（PLAN-v39，mac issue #88 clips.top_at；空 = 没置顶；旧版本读写都写明列名、碰不到它）",
+            """
+            ALTER TABLE clips ADD COLUMN top_at INTEGER;
+            """),
     };
+
+    /// <summary>
+    /// 每次打开库都跑一遍（PLAN-v39，同 mac ClipboardStore.init）：置顶的一定是收藏——退回旧版本时在那边取消过收藏的（旧版本的
+    /// UPDATE 不碰 top_at），回来不留半截置顶。
+    /// </summary>
+    public const string DropHalfTops = "UPDATE clips SET top_at = NULL WHERE favorite = 0 AND top_at IS NOT NULL;";
 
     /// <summary>从 currentVersion 开始还要跑的步骤（升序）。比代码新的库（用户装过更新的版本）一步都不跑。</summary>
     public static IReadOnlyList<SchemaStep> Pending(int currentVersion)

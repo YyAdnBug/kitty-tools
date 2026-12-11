@@ -86,11 +86,12 @@ public sealed partial class ClipboardPanel : UserControl
     {
         InitializeComponent();
         // XAML 里的字在这里按界面语言设（PLAN-v37 §3：XAML 不走表）
-        EmptyClear.Content = T("清除搜索和筛选");
         SearchBox.PlaceholderText = DefaultPlaceholder;
         SearchLineControl.ExtendHairline();
         SearchBox.TextChanged += OnSearchTextChanged;
         AddHandler(KeyDownEvent, new KeyEventHandler(OnKeyDown), handledEventsToo: true);
+        // 卡片样式的 ←→ / Home / End / Ctrl+←→ / Shift+←→ 在搜索框处理之前接走（mac 这几个键只归卡，de9b251b doCommandBy），PLAN-v39
+        AddHandler(PreviewKeyDownEvent, new KeyEventHandler(OnPreviewKeyDown), handledEventsToo: true);
         AddHandler(KeyUpEvent, new KeyEventHandler(OnKeyUp), handledEventsToo: true);
         SearchBox.TextCompositionStarted += (_, _) => _composing = true;
         SearchBox.TextCompositionEnded += (_, _) =>
@@ -115,6 +116,14 @@ public sealed partial class ClipboardPanel : UserControl
         ListHost.Children.Add(_palette);
         ListHost.Children.Add(_dialogs);
         _dialogs.Closed += OnDialogClosed;
+        // 卡片样式：对话框里多出一行（报错、关键词）就跟着再往上长（mac onCardHeight）
+        _dialogs.CardResized += () =>
+        {
+            if (_cards && _active)
+            {
+                HeightRequested?.Invoke(ContentHeightDip, false);
+            }
+        };
         _palette.Closed += OnPaletteClosed;
         _palette.FilterReset += () => SetSearchQuietly(string.Empty);
         _list.ItemTapped += OnItemTapped;
@@ -181,6 +190,12 @@ public sealed partial class ClipboardPanel : UserControl
     {
         get
         {
+            // 卡片样式（PLAN-v39）：固定 318，开对话框时往上长对话框那么高（窗口按工作区夹）
+            if (_cards)
+            {
+                return CardsHeightDip;
+            }
+
             // 拖下边定的最多几行（PLAN-v14 V10，null = 默认 8.5）
             var rows = PanelMetrics.StoredRows(SettingsService.Current.ClipboardPanelRows);
             var height = PanelMetrics.ClipboardHeightFor(
@@ -206,8 +221,8 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>Enter / 双击 / Ctrl+1–9 / 单击直接粘贴：看「默认粘贴为纯文本」。</summary>
     private void PasteDefault() => Paste(DefaultPlain);
 
-    /// <summary>片段范围、没有搜索词时第一行固定一条「＋ 新建片段 Ctrl+N」（mac）。</summary>
-    private bool ShowsNewSnippetRow => _scope == ClipScope.Snippets && _mode.ShowsSnippets && SearchBox.Text.Trim().Length == 0;
+    /// <summary>片段范围、没有搜索词时第一行固定一条「＋ 新建片段 Ctrl+N」（mac）；卡片样式没有这一张（mac 只在列表里画）。</summary>
+    private bool ShowsNewSnippetRow => !_cards && _scope == ClipScope.Snippets && _mode.ShowsSnippets && SearchBox.Text.Trim().Length == 0;
 
     private static ClipboardStore? Store => ClipboardService.Instance?.Store;
 
@@ -220,7 +235,10 @@ public sealed partial class ClipboardPanel : UserControl
         // 外观可能在收起期间换过：底栏按钮按新颜色重建一次。
         _footerActions = string.Empty;
         Footer.HideNotice();
+        _browsing = false;
         _mode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));
+        // 面板样式（PLAN-v39，设置 › 剪贴板）每次呼出时按设置定
+        ApplyStyle(SettingsService.Current.ClipboardStyle == "cards");
         SearchBox.Text = string.Empty;
         SetKeyHints(false);
         SetScope(_mode.Home, refresh: false);
@@ -250,11 +268,11 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (sensitive > 0)
         {
-            Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false);
+            Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false, warning: true);
         }
         else
         {
-            Footer.ShowNotice(text, success: false);
+            Footer.ShowNotice(text, success: false, warning: true);
         }
     }
 
@@ -350,6 +368,7 @@ public sealed partial class ClipboardPanel : UserControl
         _prettyJson = true;
         _prettyCache.Clear();
         _list.SetItems(_visible, Array.Empty<long>(), false, RowContext(), null, -1, null, 0);
+        _shelf?.SetItems(_visible, 0, RowContext(), null, -1);
         if (Store is { } store)
         {
             store.CommitDeletion();
@@ -398,21 +417,37 @@ public sealed partial class ClipboardPanel : UserControl
         return (median, p95, times.Count);
     }
 
-    public void Refresh(long? keepSelection = null, bool animated = true)
+    /// <param name="restart">搜索、筛选、范围换了（mac restartBrowsing）：回到第一条，不留着原来选中的那条。</param>
+    public void Refresh(long? keepSelection = null, bool animated = true, bool restart = false)
     {
         if (Store is not { } store)
         {
             return;
         }
 
-        var previous = keepSelection ?? SelectedEntry?.Id;
+        if (restart)
+        {
+            _browsing = false;
+        }
+
+        // 卡片样式：筛着的收藏夹被删了（同步删的、管理收藏夹里删的）标签回到「全部」（mac shelfTab；列表照旧留着那个筛选，同 mac）
+        if (_cards && _groupFilterId is { } group && store.Groups.All(item => item.Id != group))
+        {
+            RefreshGroups();
+        }
+
+        _storeFirst = store.Items.Count > 0 ? store.Items[0].Id : null;
+        _storeCount = store.Items.Count;
+        var previous = restart ? null : keepSelection ?? SelectedEntry?.Id;
         _visible.Clear();
         var query = _palette.IsOpen ? _savedQuery ?? string.Empty : SearchBox.Text;
-        _visible.AddRange(store.Filter(query.Trim(), _scope, _groupFilterId).Where(entry =>
+        var found = store.Filter(query.Trim(), _scope, _groupFilterId).Where(entry =>
             _mode.Shows(entry.Snippet, entry.Favorite) &&
             (_kindFilter is not { } kind || entry.Kind == kind) &&
             (_formFilter is not { } form || entry.Form == form) &&
-            (_sourceFilter is null || string.Equals(entry.SourceExe, _sourceFilter, StringComparison.OrdinalIgnoreCase))));
+            (_sourceFilter is null || string.Equals(entry.SourceExe, _sourceFilter, StringComparison.OrdinalIgnoreCase))).ToList();
+        // 置顶的排在最前（PLAN-v39，mac visibleItems）：先置顶的在上；搜索、收藏、收藏夹筛选里一样。置顶是收藏的一种排法，只剩片段时不排
+        _visible.AddRange(_mode.ShowsHistory ? ClipOrder.ToppedFirst(found, entry => entry.ToppedAt, entry => entry.CopiedAt) : found);
         // 某来源的条目都没了自动清掉这个筛选（mac）。
         if (_sourceFilter is { } source && !store.Items.Any(entry => string.Equals(entry.SourceExe, source, StringComparison.OrdinalIgnoreCase)))
         {
@@ -430,17 +465,35 @@ public sealed partial class ClipboardPanel : UserControl
 
         var index = previous is { } id ? _visible.FindIndex(entry => entry.Id == id) : 0;
         _selected = _visible.Count == 0 ? -1 : Math.Max(0, index);
-        var (lens, lensHeight) = BuildLens();
-        _list.SetItems(
-            _visible, _visible.Select(entry => ClipRowView.DayKey(entry.CopiedAt)).ToList(), ShowsNewSnippetRow, RowContext(),
-            CheckedOrNull(), _selected, lens, lensHeight);
-        if (_selected >= 0)
+        // 开头连着的置顶条目单独一组「置顶 · N」（mac daySections(topped:)），卡片样式里隔一道竖线
+        var topped = ToppedCount;
+        if (_cards && _shelf is { } shelf)
         {
-            _list.Reveal(_selected);
+            _linkLens = null;
+            shelf.SetItems(_visible, topped, RowContext(), CheckedOrNull(), _selected);
+            if (_selected >= 0)
+            {
+                shelf.Reveal(_selected);
+            }
+            else
+            {
+                shelf.ScrollToStart();
+            }
         }
         else
         {
-            _list.ScrollToTop();
+            var (lens, lensHeight) = BuildLens();
+            _list.SetItems(
+                _visible, _visible.Select((entry, index) => index < topped ? ClipOrder.ToppedDay : ClipRowView.DayKey(entry.CopiedAt)).ToList(),
+                ShowsNewSnippetRow, RowContext(), CheckedOrNull(), _selected, lens, lensHeight);
+            if (_selected >= 0)
+            {
+                _list.Reveal(_selected);
+            }
+            else
+            {
+                _list.ScrollToTop();
+            }
         }
 
         ScheduleLinkPreview();
@@ -458,9 +511,17 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         _selected = index;
-        var (lens, lensHeight) = BuildLens();
-        _list.SetSelection(index, lens, lensHeight, Motion.Reduced ? MotionCurve.Instant : curve);
-        _list.Reveal(index);
+        if (_cards && _shelf is { } shelf)
+        {
+            shelf.SetSelection(index, Motion.Reduced ? MotionCurve.Instant : curve);
+        }
+        else
+        {
+            var (lens, lensHeight) = BuildLens();
+            _list.SetSelection(index, lens, lensHeight, Motion.Reduced ? MotionCurve.Instant : curve);
+            _list.Reveal(index);
+        }
+
         if (_quickLook?.IsOpen == true)
         {
             // 放大卡开着时 ↑↓ 换条目，它跟着换。
@@ -484,7 +545,7 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>勾选变了：行上的勾选圈跟着换，透镜在多选时收起。</summary>
     private void CheckedChanged(MotionCurve curve)
     {
-        _list.SetChecked(CheckedOrNull());
+        SetViewChecked(CheckedOrNull());
         Select(_selected, curve);
     }
 
@@ -497,6 +558,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         var entry = _visible[index];
+        _browsing = true;
         var click = ClipOrder.Click(
             modifiers.HasFlag(VirtualKeyModifiers.Control), modifiers.HasFlag(VirtualKeyModifiers.Shift), clicks: 1,
             SettingsService.Current.ClipboardPasteOnClick);
@@ -510,7 +572,7 @@ public sealed partial class ClipboardPanel : UserControl
             }
 
             _checked.Clear();
-            _list.SetChecked(null);
+            SetViewChecked(null);
             Select(index, MotionCurve.Instant);
             PasteDefault();
             return;
@@ -551,68 +613,159 @@ public sealed partial class ClipboardPanel : UserControl
             _anchorId = entry.Id;
         }
 
-        _list.SetChecked(CheckedOrNull());
+        SetViewChecked(CheckedOrNull());
         Select(index, MotionCurve.Glide);
         FocusSearch();
     }
 
     /// <summary>
-    /// PLAN-v7 §3.1 底栏：左边「N 条」（暂停记录时带「⏸ 已暂停记录 ·」，按住 Shift 换成纯文本粘贴的说明），
-    /// 右边「粘贴 ↩ · 操作 Ctrl+K ｜ 齿轮 图钉」；多选时左边「已选 N 条」，右边 合并粘贴 / 收藏 / 删除 / 取消。
+    /// 底栏（卡片样式是顶栏，同一份；PLAN-v39 照 mac ClipBarStatus / ClipBarControls）：
+    /// 左边「N 条」/「n / 总数 条」（暂停记录时带「⏸ 已暂停记录 ·」），多选时「已选 N 条」+ 一排动词（合并粘贴 ↩ · 收藏 Ctrl+D · 收藏夹… · 删除 Del · 取消 Esc），
+    /// 按住 Shift / Ctrl 时换成那个键的替代动作；右边「粘贴 ↩ · 操作 Ctrl+K ｜ 齿轮 图钉」（多选时没有「粘贴」，没有条目时只有齿轮、图钉）。
     /// </summary>
     private void UpdateFooter()
     {
         var selected = SelectedEntries;
+        var hasItems = _visible.Count > 0;
         if (selected.Count > 1)
         {
             var mode = MultiPaste.Mode(
                 selected.Count,
                 selected.All(entry => entry.Kind == ClipKind.Text),
                 selected.All(entry => entry.Kind == ClipKind.Files));
+            var allFavorite = selected.All(entry => entry.Favorite);
             Footer.Status = PanelFooterText.ClipSelected(selected.Count);
-            SetFooterActions($"multi:{mode}", () =>
+            SetFooterActions($"multi:{mode}:{allFavorite}:{_pinned}", () =>
             {
-                Footer.AddVerb(MultiPaste.ShortVerb(mode), "↩", primary: true, PasteDefault);
+                Footer.SetExtra(null);
+                Footer.AddVerb(MultiPaste.ShortVerb(mode), "↩", primary: true, PasteDefault, left: true);
                 // 收藏、收藏夹是剪贴板的：只剩片段时没有（PLAN-v29 C1）
                 if (_mode.ShowsHistory)
                 {
-                    Footer.AddVerb(T("收藏"), "Ctrl+D", primary: false, FavoriteSelected);
-                    // 「收藏夹…」打开收藏夹列表（和 Ctrl+K 的「移到收藏夹」子列表同一份，mac 体检 C3）。
-                    Footer.AddVerb(T("收藏夹…"), null, primary: false, () => OpenPalette("groups", GroupItems(SelectedEntries), top: false));
+                    Footer.AddVerb(allFavorite ? T("取消收藏") : T("收藏"), "Ctrl+D", primary: false, FavoriteSelected, left: true);
+                    // 「收藏夹…」打开收藏夹列表（和 Ctrl+K 的「移到收藏夹」子列表同一份，mac 体检 C3），锚在这个按钮上
+                    _groupsVerb = Footer.AddVerb(T("收藏夹…"), null, primary: false,
+                        () => OpenPalette("groups", GroupItems(SelectedEntries), top: false), left: true);
                 }
 
-                Footer.AddVerb(T("删除"), "Del", primary: false, DeleteSelected, danger: true);
-                Footer.AddVerb(T("取消"), "Esc", primary: false, CancelMultiSelect);
+                Footer.AddVerb(T("删除"), "Del", primary: false, DeleteSelected, danger: true, left: true);
+                Footer.AddVerb(T("取消"), "Esc", primary: false, CancelMultiSelect, left: true);
+                _actionsVerb = Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette);
+                ToolTipService.SetToolTip(_actionsVerb, _cards ? T("全部操作（Ctrl+K）") : T("全部操作（Ctrl+K 或 →）"));
+                Footer.AddSeparator();
+                AddFooterIcons();
             });
             return;
         }
 
         // 暂停记录是剪贴板的：只剩片段时不出「⏸」
         var paused = ClipboardService.Instance?.Paused == true && _mode.ShowsHistory;
-        Footer.Status = _shiftHeld && _visible.Count > 0
-            ? DefaultPlain ? PanelFooterText.ShiftHintRich : PanelFooterText.ShiftHint
-            : _visible.Count > 0 || paused
-                ? PanelFooterText.ClipStatus(_visible.Count, paused)
-                : string.Empty;
-        var hasItems = _visible.Count > 0;
-        SetFooterActions($"single:{hasItems}:{_pinned}", () =>
+        // 按住 Shift / Ctrl（mac 按住 ⌥ / ⌘）：左边换成那个键的替代动作，状态字让开
+        var held = hasItems ? _shiftHeld ? "shift" : _showKeyHints ? "control" : string.Empty : string.Empty;
+        // 搜不到时照样写「0 / 总数 条」（mac countText 一直在）
+        Footer.Status = held.Length > 0 ? string.Empty : PanelFooterText.ClipStatus(_visible.Count, VisibleTotal, paused);
+        var update = held.Length == 0 ? UpdateService.OfferedVersion : null;
+        SetFooterActions($"single:{hasItems}:{_pinned}:{held}:{DefaultPlain}:{update}", () =>
         {
+            // 有新版本：条数后面常驻一枚强调色的「⬇ 更新到 x」（mac UpdateBarHint，只在左边是条数时露；就地提示出来时让开）。
+            // 点了先收起面板再装。放在块 3 的 Footer.SetExtra 里（启动器同一个位置）
+            Footer.SetExtra(update is null ? null : UpdateHint(update));
+
+            if (held == "shift")
+            {
+                Footer.AddVerb(DefaultPlain ? T("保留格式粘贴") : T("粘贴为纯文本"), "Shift+Enter", primary: false,
+                    () => Paste(!DefaultPlain), left: true, leadingKey: true);
+            }
+            else if (held == "control")
+            {
+                Footer.AddVerb(T("仅复制"), "Ctrl+Enter", primary: false, CopySelected, left: true, leadingKey: true);
+                // 只提示、不能点的（mac：「·」tertiary、键帽、「直接粘贴」secondary），在左边那一组里，提示出来时一起藏
+                Footer.AddLeft(FooterHint("·", tertiary: true));
+                Footer.AddLeft(Ui.KeyCap.Create("Ctrl+1–9"));
+                Footer.AddLeft(FooterHint(T("直接粘贴")));
+            }
+
             if (hasItems)
             {
-                Footer.AddVerb(T("粘贴"), "↩", primary: true, PasteDefault);
-                Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette);
+                // 悬停提示同 mac ClipBarControls：「粘贴到当前应用（Enter）」「全部操作（Ctrl+K 或 →）」，卡片样式里 → 是换卡，只写 Ctrl+K
+                ToolTipService.SetToolTip(Footer.AddVerb(T("粘贴"), "↩", primary: true, PasteDefault), T("粘贴到当前应用（Enter）"));
+                _actionsVerb = Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, OpenActionPalette);
+                ToolTipService.SetToolTip(_actionsVerb, _cards ? T("全部操作（Ctrl+K）") : T("全部操作（Ctrl+K 或 →）"));
                 Footer.AddSeparator();
             }
 
-            Footer.AddIconButton(Glyphs.Settings, _mode.ShowsHistory ? T("打开剪贴板设置") : T("打开片段设置"), T("设置"),
-                () => SettingsRequested?.Invoke(GearItem));
-            Footer.AddIconButton(
-                _pinned ? Glyphs.Unpin : Glyphs.Pin,
-                _pinned ? T("取消固定剪贴板面板") : T("固定剪贴板面板"),
-                _pinned ? T("取消固定（Ctrl+P）") : T("固定面板（Ctrl+P）"),
-                () => PinRequested?.Invoke());
+            AddFooterIcons();
         });
     }
+
+    private Button UpdateHint(string version)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        content.Children.Add(new FontIcon { Glyph = Glyphs.SaveToHistory /* Download，mac arrow.down.circle.fill */, FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor) });
+        content.Children.Add(new TextBlock
+        {
+            Text = T("更新到 {0}", version),
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Foreground = new SolidColorBrush(Theme.AccentTextColor),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(4, 2, 4, 2),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("更新到 {0}", version));
+        ToolTipService.SetToolTip(button, T("有新版本：下载并安装 {0}，装好自动重新打开", version));
+        button.Click += (_, _) =>
+        {
+            CloseRequested?.Invoke();
+            if (!AutoUpdater.IsBusy)
+            {
+                _ = AutoUpdater.StartAsync();
+            }
+        };
+        return button;
+    }
+
+    /// <summary>底栏左边只提示、不能点的字（mac：secondary，「·」tertiary）；放进 Footer 左边那一组，跟着 ClearActions 一起清掉。</summary>
+    private static TextBlock FooterHint(string text, bool tertiary = false) => new()
+    {
+        Text = text,
+        FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+        Foreground = tertiary ? Theme.TertiaryText() : Theme.SecondaryText(),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    /// <summary>齿轮（Ctrl+,）、图钉（Ctrl+P）。</summary>
+    private void AddFooterIcons()
+    {
+        Footer.AddIconButton(Glyphs.Settings, _mode.ShowsHistory ? T("打开剪贴板设置") : T("打开片段设置"),
+            _mode.ShowsHistory ? T("剪贴板设置（Ctrl+,）") : T("片段设置（Ctrl+,）"),
+            () => SettingsRequested?.Invoke(GearItem));
+        var pin = Footer.AddIconButton(
+            _pinned ? Glyphs.Unpin : Glyphs.Pin,
+            _pinned ? T("取消固定剪贴板面板") : T("固定剪贴板面板"),
+            _pinned ? T("取消固定（Ctrl+P）") : T("固定面板（Ctrl+P）"),
+            () => PinRequested?.Invoke());
+        // 固定着时图钉是强调色的字色、读屏念「已选中」（mac ClipBarControls：pin.fill + brandInk + isSelected）
+        if (_pinned && pin.Content is FontIcon icon)
+        {
+            icon.Foreground = new SolidColorBrush(Theme.AccentTextColor);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(pin, T("已选中"));
+        }
+    }
+
+    /// <summary>这个样子里一共有几条（底栏「n / 总数 条」的总数；mac totalCount）。</summary>
+    private int VisibleTotal => Store?.Items.Count(entry => _mode.Shows(entry.Snippet, entry.Favorite)) ?? _visible.Count;
+
+    /// <summary>多选「收藏夹…」那个按钮（收藏夹列表锚在它上面 / 下面）。</summary>
+    private Button? _groupsVerb;
+
+    /// <summary>「操作 Ctrl+K」那个按钮（Ctrl+K 菜单的右缘对着它的键帽，ActionsRightInset）。</summary>
+    private Button? _actionsVerb;
 
     private void SetFooterActions(string key, Action build)
     {
@@ -623,6 +776,8 @@ public sealed partial class ClipboardPanel : UserControl
 
         _footerActions = key;
         Footer.ClearActions();
+        _groupsVerb = null;
+        _actionsVerb = null;
         build();
     }
 
@@ -937,25 +1092,63 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
+    /// <summary>
+    /// 没有条目时（mac ClipEmptyState，列表和卡片同一份）：符号 28 + 标题 14 semibold + 说明 12——空的收藏夹、搜索 / 筛选没结果
+    /// （「清除搜索和筛选」强调色文字按钮）、还没有收藏、还没有历史四种。
+    /// </summary>
     private void UpdateEmptyState()
     {
         var empty = _visible.Count == 0 && !ShowsNewSnippetRow;
-        EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyHost.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         if (!empty)
         {
+            EmptyHost.Children.Clear();
             return;
         }
 
-        // 搜索 / 筛选没结果：「没有匹配的条目 · 清除搜索和筛选」（后半句能点，mac）。
-        var filtered = SearchBox.Text.Trim().Length > 0 || _scope != _mode.Home || _groupFilterId is not null;
-        EmptyText.Text = filtered ? T("没有匹配的条目 ·") : T("还没有剪贴板历史，复制点什么就会出现");
-        EmptyClear.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
+        // 同 mac isFiltered / isEmptyGroup：只按一个收藏夹筛、它里面一条都没有时教怎么放进来，不给「清除」（一点连收藏夹筛选也清了）
+        var filtered = SearchBox.Text.Trim().Length > 0 || _kindFilter is not null || _formFilter is not null || _sourceFilter is not null;
+        StackPanel state;
+        if (_groupFilterId is { } group && !filtered && _scope != ClipScope.Snippets &&
+            Store?.Items.Any(entry => entry.GroupId == group) != true)
+        {
+            state = Ui.EmptyState.Create(Glyphs.Folder, T("这个收藏夹还是空的"), T("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来"));
+        }
+        else if (filtered || _groupFilterId is not null)
+        {
+            state = Ui.EmptyState.Create(Glyphs.Search, T("没有匹配的条目"), string.Empty);
+            var clear = new HyperlinkButton
+            {
+                Content = T("清除搜索和筛选"),
+                Padding = new Thickness(0),
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                Foreground = new SolidColorBrush(Theme.AccentTextColor),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                IsTabStop = false,
+            };
+            clear.Click += OnEmptyClearClick;
+            state.Children.Add(clear);
+        }
+        else if (_scope == ClipScope.Favorites)
+        {
+            state = Ui.EmptyState.Create(Glyphs.Star, T("还没有收藏"), T("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响"));
+        }
+        else
+        {
+            state = Ui.EmptyState.Create(Glyphs.Paste, T("还没有剪贴板历史"), T("复制的文本、图片和文件会出现在这里"));
+        }
+
+        EmptyHost.Children.Clear();
+        EmptyHost.Children.Add(state);
     }
 
     private void OnEmptyClearClick(object sender, RoutedEventArgs e)
     {
         SearchBox.Text = string.Empty;
         _groupFilterId = null;
+        _kindFilter = null;
+        _formFilter = null;
+        _sourceFilter = null;
         SetScope(_mode.Home);
         FocusSearch();
     }
@@ -970,17 +1163,38 @@ public sealed partial class ClipboardPanel : UserControl
 
         _showKeyHints = show;
         _list.SetKeyHints(show);
+        _shelf?.SetKeyHints(show);
+        // 按住 Ctrl：底栏左边换成「Ctrl+Enter 仅复制 · Ctrl+1–9 直接粘贴」（mac 按住 ⌘）
+        _footerActions = string.Empty;
+        UpdateFooter();
     }
 
     private ClipEntry? SelectedEntry => _selected >= 0 && _selected < _visible.Count ? _visible[_selected] : null;
 
+    /// <summary>列表开头有几条置顶的（只剩片段时不排、不算，PLAN-v39）。</summary>
+    private int ToppedCount => _mode.ShowsHistory ? ClipOrder.ToppedCount(_visible, entry => entry.ToppedAt) : 0;
+
+    /// <summary>
+    /// 库变了：新条目进来（最新的那条、条数变了）而用户没在浏览（没按方向键、没点过）时回到第一条（mac itemsChanged）；
+    /// 别的（收藏、置顶、改备注、同步改了正文）选中留在原来那条。
+    /// </summary>
     private void OnStoreChanged()
     {
-        if (_active)
+        if (!_active || Store is not { } store)
         {
-            Refresh(SelectedEntry?.Id, animated: false);
+            return;
         }
+
+        var arrived = (store.Items.Count > 0 ? store.Items[0].Id : (long?)null) != _storeFirst || store.Items.Count != _storeCount;
+        Refresh(arrived && !_browsing ? null : SelectedEntry?.Id, animated: false, restart: arrived && !_browsing);
     }
+
+    /// <summary>上一次刷新时库里最新的那条和条数（OnStoreChanged 认新条目进来）。</summary>
+    private long? _storeFirst;
+    private int _storeCount;
+
+    /// <summary>用户在浏览（按过方向键、点过一条）：新条目进来时选中不跳回第一条（mac isBrowsing）；呼出、换搜索 / 筛选时复位。</summary>
+    private bool _browsing;
 
     private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
     {
@@ -1002,7 +1216,7 @@ public sealed partial class ClipboardPanel : UserControl
             UpdateFilterChips();
         }
 
-        Refresh(animated: false);
+        Refresh(animated: false, restart: true);
     }
 
     private void SetScope(ClipScope scope, bool refresh = true)
@@ -1012,7 +1226,7 @@ public sealed partial class ClipboardPanel : UserControl
         RefreshGroups();
         if (refresh)
         {
-            Refresh();
+            Refresh(restart: true);
             SearchBox.Focus(FocusState.Programmatic);
         }
     }
@@ -1020,8 +1234,16 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>收藏夹筛选只在「收藏」范围里有；收藏夹被删了就清掉这个筛选。</summary>
     private void RefreshGroups()
     {
-        if (_scope != ClipScope.Favorites ||
-            (_groupFilterId is { } id && Store?.Groups.Any(group => group.Id == id) != true))
+        if (_groupFilterId is { } id && Store?.Groups.Any(group => group.Id == id) != true)
+        {
+            // 收藏夹被删了（别的电脑同步删的）：卡片样式的标签回到「全部」（mac shelfTab 退回范围、而点收藏夹标签时范围是全部）
+            _groupFilterId = null;
+            if (_cards)
+            {
+                _scope = _mode.Home;
+            }
+        }
+        else if (_scope != ClipScope.Favorites)
         {
             _groupFilterId = null;
         }
@@ -1164,8 +1386,40 @@ public sealed partial class ClipboardPanel : UserControl
         return _titleMeasure.DesiredSize.Width;
     }
 
+    /// <summary>
+    /// 卡片样式的键（PLAN-v39）：在隧道阶段接走，搜索框根本收不到——不然它先挪了光标、Shift+→ 选中了搜索词、Ctrl+←→ 按词跳，
+    /// 再冒泡到这里换卡。菜单、对话框开着、输入法组字时不接（键归它们）。
+    /// </summary>
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        _cardKeyEaten = false;
+        if (!_active || !_cards || _composing || e.Key == (VirtualKey)0xE5 || _dialogs.IsOpen || _palette.IsOpen)
+        {
+            return;
+        }
+
+        if (HandleCardKey(e, IsDown(VirtualKey.Control), IsDown(VirtualKey.Shift)))
+        {
+            _cardKeyEaten = true;
+            if (_pendingChip)
+            {
+                _pendingChip = false;
+                UpdateFilterChips();
+            }
+        }
+    }
+
+    /// <summary>这一下已经在 OnPreviewKeyDown 里当卡片的键处理了：冒泡上来的 KeyDown 不再做一遍。</summary>
+    private bool _cardKeyEaten;
+
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (_cardKeyEaten)
+        {
+            _cardKeyEaten = false;
+            return;
+        }
+
         // REVIEW R64 E：输入法组字时的 Enter / Esc / ↑↓ 是给输入法的（上屏、取消、选词），别当成粘贴、收起、换行。
         // 0xE5 = VK_PROCESSKEY：按键先交给了输入法。
         if (!_active || _composing || e.Key == (VirtualKey)0xE5)
@@ -1470,7 +1724,7 @@ public sealed partial class ClipboardPanel : UserControl
                 if (number < _visible.Count)
                 {
                     _checked.Clear();
-                    _list.SetChecked(null);
+                    SetViewChecked(null);
                     Select(number, MotionCurve.Instant);
                     PasteDefault();
                 }
@@ -1568,16 +1822,23 @@ public sealed partial class ClipboardPanel : UserControl
     /// <summary>
     /// ↑↓ 移动（到头绕回，mac）/ Shift+↑↓ 从锚点整段选（到头停住）；按住连发时不动画。
     /// </summary>
-    private void MoveSelection(int delta, bool extending, bool repeat)
+    private void MoveSelection(int delta, bool extending, bool repeat, bool wraps = true)
     {
         if (_visible.Count == 0)
         {
             return;
         }
 
+        _browsing = true;
         var current = Math.Max(0, _selected);
         var count = _visible.Count;
-        var next = extending ? Math.Clamp(current + delta, 0, count - 1) : (current + delta + count) % count;
+        // wraps：到头绕回另一头（列表）；卡片样式不绕（一排几千张，← 一下跳到最后一张不对），到头不动、勾着的也不清
+        var next = extending || !wraps ? Math.Clamp(current + delta, 0, count - 1) : (current + delta + count) % count;
+        if (next == current && !extending && !wraps)
+        {
+            return;
+        }
+
         if (extending)
         {
             if (_anchorId is null || _checked.Count == 0)
@@ -1592,12 +1853,12 @@ public sealed partial class ClipboardPanel : UserControl
                 _checked.Add(_visible[at].Id);
             }
 
-            _list.SetChecked(CheckedOrNull());
+            SetViewChecked(CheckedOrNull());
         }
         else if (_checked.Count > 0)
         {
             _checked.Clear();
-            _list.SetChecked(null);
+            SetViewChecked(null);
         }
 
         Select(next, repeat ? MotionCurve.Instant : MotionCurve.Snap);
@@ -1623,6 +1884,8 @@ public sealed partial class ClipboardPanel : UserControl
         if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
         {
             _dialogs.ShowInputs(names, T("粘贴"), filled => _ = PasteAsync(plain, filled));
+            // 填空卡和别的对话框一样要地方（卡片样式往上长、压暗那排卡，PLAN-v39）
+            OnDialogOpened();
             return;
         }
 
@@ -1792,13 +2055,15 @@ public sealed partial class ClipboardPanel : UserControl
         _linkCts?.Cancel();
         _linkPending = null;
 
-        if (!LinkPreviewService.Enabled || _linkLens is not { } lens || LinkPreviewService.Peek(lens.Uri) is not null ||
-            !LinkPreviewRules.CanFetch(lens.Uri) || SensitiveText.LooksSensitive(SelectedEntry?.Text ?? string.Empty))
+        // 卡片样式没有透镜：每张链接卡自己去取（ClipCardView.Link，PLAN-v39）
+        var uri = _cards ? null : _linkLens?.Uri;
+        if (!LinkPreviewService.Enabled || uri is null || LinkPreviewService.Peek(uri) is not null ||
+            !LinkPreviewRules.CanFetch(uri) || SensitiveText.LooksSensitive(SelectedEntry?.Text ?? string.Empty))
         {
             return;
         }
 
-        _linkPending = lens.Uri;
+        _linkPending = uri;
         _linkTimer.Tick -= OnLinkTimerTick;
         _linkTimer.Tick += OnLinkTimerTick;
         _linkTimer.Start();
@@ -1872,6 +2137,8 @@ public sealed partial class ClipboardPanel : UserControl
         if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
         {
             _dialogs.ShowInputs(names, T("复制"), filled => Copy(entry, filled));
+            // 填空卡和别的对话框一样要地方（卡片样式往上长、压暗那排卡，PLAN-v39）
+            OnDialogOpened();
             return;
         }
 
@@ -1975,6 +2242,31 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>
+    /// Ctrl+K / 右键「置顶」「取消置顶」（PLAN-v39，mac toggleTop）：置顶的在最上面一组、置顶时顺手收藏；取消置顶回到按时间的位置、仍是收藏。
+    /// 条目不会从当前列表消失（只换位置），选中跟着它走、滚到看得见；放大卡开着时提示走顶部（底栏被挡着）。
+    /// </summary>
+    private void ToggleTop(List<ClipEntry> targets)
+    {
+        if (targets.Count == 0 || Store is not { } store || !_mode.ShowsHistory)
+        {
+            return;
+        }
+
+        var keep = SelectedEntry?.Id;
+        var top = store.ToggleTop(targets.Select(entry => entry.Id).ToList());
+        Refresh(keep, animated: false);
+        var text = top ? T("已置顶") : T("已取消置顶");
+        if (_quickLook?.IsOpen == true)
+        {
+            NoticeHost.Show(text, string.Empty, NoticeTone.Normal);
+        }
+        else
+        {
+            Footer.ShowNotice(text);
+        }
+    }
+
+    /// <summary>
     /// 取消收藏 / 移出片段后已经超过保留天数的：底栏「超过 N 天，收起面板后会被清理 · 撤销 Ctrl+Z」（mac changeRetention）。
     /// </summary>
     private bool ShowExpiredNotice(int expired)
@@ -2070,7 +2362,7 @@ public sealed partial class ClipboardPanel : UserControl
         if (targets.Count == 1)
         {
             _checked.Clear();
-            _list.SetChecked(null);
+            SetViewChecked(null);
             Select(index, MotionCurve.Glide);
         }
 
@@ -2113,9 +2405,26 @@ public sealed partial class ClipboardPanel : UserControl
 
         _quickLook?.Hide();
 
-        _palette.HorizontalAlignment = top ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        _palette.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-        _palette.Margin = top ? new Thickness(12, 4, 0, 0) : new Thickness(0, 0, 12, 4);
+        if (_cards)
+        {
+            // 卡片样式（PLAN-v39，mac ClipShelfView.menus）：三个菜单都从顶栏往下落在卡上，锚在各自的按钮下面
+            AnchorShelfPalette(kind);
+        }
+        else
+        {
+            _palette.HorizontalAlignment = top ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            _palette.VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+            // Ctrl+K 的右缘对着「操作 Ctrl+K」的键帽（mac），筛选面板锚在搜索线左下
+            _palette.Margin = top ? new Thickness(12, 4, 0, 0) : new Thickness(0, 0, ActionsRightInset(), 4);
+            if (kind == "groups" && _groupsVerb is { } verb)
+            {
+                // 多选「收藏夹…」：锚在那个按钮上方、左缘对齐（mac 体检 C3）
+                var x = verb.TransformToVisual(ListHost).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
+                _palette.HorizontalAlignment = HorizontalAlignment.Left;
+                _palette.Margin = new Thickness(Math.Max(12, x - 8), 0, 0, 4);
+            }
+        }
+
         _palette.Open(kind, items, submenu);
         SearchBox.PlaceholderText = kind == "filter" ? T("过滤筛选项") : T("过滤操作");
         UpdateFooter();
@@ -2155,8 +2464,10 @@ public sealed partial class ClipboardPanel : UserControl
     private List<PaletteItem> FilterItems()
     {
         var items = new List<PaletteItem>();
-        var groups = _mode.ShowsHistory ? Store?.Groups.OrderBy(item => item.Position).ToList() ?? new List<ClipGroup>() : new List<ClipGroup>();
-        if (_mode.ShowsHistory)
+        // 卡片样式（PLAN-v39，mac filterItems listsScopes）：范围、收藏夹摆在顶栏的标签里，这里不列
+        var listsScopes = !_cards;
+        var groups = _mode.ShowsHistory && listsScopes ? Store?.Groups.OrderBy(item => item.Position).ToList() ?? new List<ClipGroup>() : new List<ClipGroup>();
+        if (_mode.ShowsHistory && listsScopes)
         {
             items.Add(new PaletteItem(L10n.Id("clipboard.scope.favorites", "收藏"), Glyphs.Star, 0, () => ToggleScope(ClipScope.Favorites), Checked: _scope == ClipScope.Favorites && _groupFilterId is null));
         }
@@ -2176,11 +2487,11 @@ public sealed partial class ClipboardPanel : UserControl
                 _scope = ClipScope.Favorites;
                 _groupFilterId = id;
                 RefreshGroups();
-                Refresh();
+                Refresh(restart: true);
             }, Checked: _groupFilterId == id));
         }
 
-        if (_mode.ShowsHistory && _mode.ShowsSnippets)
+        if (_mode.ShowsHistory && _mode.ShowsSnippets && listsScopes)
         {
             items.Add(new PaletteItem(L10n.Id("clipboard.scope.snippets", "片段"), Glyphs.Snippet, 0, () => ToggleScope(ClipScope.Snippets), Checked: _scope == ClipScope.Snippets));
         }
@@ -2195,7 +2506,7 @@ public sealed partial class ClipboardPanel : UserControl
                 _kindFilter = _kindFilter == kind && _formFilter is null ? null : kind;
                 // 选图片或文件就清掉形态（mac 联动）。
                 _formFilter = null;
-                Refresh(animated: false);
+                Refresh(animated: false, restart: true);
                 UpdateFilterChips();
             }, Checked: _kindFilter == kind && _formFilter is null));
         }
@@ -2208,7 +2519,7 @@ public sealed partial class ClipboardPanel : UserControl
                 // 选了形态自动把类型切到文本（mac 联动）。
                 _formFilter = _formFilter == form ? null : form;
                 _kindFilter = _formFilter is null ? null : ClipKind.Text;
-                Refresh(animated: false);
+                Refresh(animated: false, restart: true);
                 UpdateFilterChips();
             }, Checked: _formFilter == form));
         }
@@ -2218,7 +2529,7 @@ public sealed partial class ClipboardPanel : UserControl
             items.Add(new PaletteItem(name, Glyphs.App, 3, () =>
             {
                 _sourceFilter = _sourceFilter == exe ? null : exe;
-                Refresh(animated: false);
+                Refresh(animated: false, restart: true);
                 UpdateFilterChips();
             }, Checked: string.Equals(_sourceFilter, exe, StringComparison.OrdinalIgnoreCase)));
         }
@@ -2326,6 +2637,9 @@ public sealed partial class ClipboardPanel : UserControl
         {
             var favorite = targets.All(entry => entry.Favorite);
             items.Add(new PaletteItem(favorite ? T("取消收藏") : T("收藏"), favorite ? Glyphs.FavoriteFilled : Glyphs.Star, 2, FavoriteSelected, "Ctrl+D"));
+            // 置顶（PLAN-v39，mac issue #88）：收藏的一种排法，不设快捷键（Ctrl+P 是固定面板）
+            var topped = targets.All(entry => entry.IsTopped);
+            items.Add(new PaletteItem(topped ? T("取消置顶") : T("置顶"), topped ? Glyphs.Down : Glyphs.Up, 2, () => ToggleTop(targets)));
             if (Store?.Groups.Count is null or 0)
             {
                 items.Add(new PaletteItem(T("放进新收藏夹…"), Glyphs.Folder, 2, () => ShowNewGroupFor(targets)));
@@ -2389,7 +2703,8 @@ public sealed partial class ClipboardPanel : UserControl
             Footer.HideNotice();
             var removed = store.ClearOrdinary();
             Refresh(animated: false);
-            Footer.ShowNotice(removed > 0 ? T("已清空普通历史 {0} 条，收藏和片段留着", removed) : T("没有可清空的普通历史"));
+            // 提示走顶部的提示（mac 走刘海岛，PLAN-v39 对齐：Windows 的岛就是这个）
+            NoticeHost.Show(removed > 0 ? T("已清空普通历史 {0} 条，收藏和片段留着", removed) : T("没有可清空的普通历史"), string.Empty, NoticeTone.Normal);
         });
         OnDialogOpened();
         // 卡里没有输入框：焦点留在搜索框，Enter / Esc 才到得了面板（从右键菜单点进来时焦点可能不在这里）
@@ -2566,7 +2881,8 @@ public sealed partial class ClipboardPanel : UserControl
     {
         SearchLineControl.Chips.Children.Clear();
         var chips = new List<(string Text, Action Remove)>();
-        if (_groupFilterId is { } id)
+        // 卡片样式（PLAN-v39，mac tokens）：范围和收藏夹摆在顶栏的标签里，不出筛选标签
+        if (!_cards && _groupFilterId is { } id)
         {
             chips.Add((Store?.GroupName(id) ?? T("收藏夹"), () =>
             {
@@ -2574,7 +2890,7 @@ public sealed partial class ClipboardPanel : UserControl
                 SetScope(_mode.Home);
             }));
         }
-        else if (_scope != _mode.Home)
+        else if (!_cards && _scope != _mode.Home)
         {
             // 只剩片段时片段就是起点，不出标签（PLAN-v29 C1）
             chips.Add((_scope == ClipScope.Favorites ? L10n.Id("clipboard.scope.favorites", "收藏") : L10n.Id("clipboard.scope.snippets", "片段"),
@@ -2641,6 +2957,8 @@ public sealed partial class ClipboardPanel : UserControl
         {
             SearchBox.PlaceholderText = chips.Count > 0 ? T("搜索") : DefaultPlaceholder;
         }
+
+        UpdateShelfTabs();
     }
 
     private void RemoveLastChip()
@@ -2693,7 +3011,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         Copy(targets[0]);
-        Footer.ShowNotice(T("只复制了第 1 条，图片和别的一起没法放进剪贴板"), success: false);
+        Footer.ShowNotice(T("只复制了第 1 条，图片和别的一起没法放进剪贴板"), success: false, warning: true);
     }
 
     /// <summary>复制为纯文本：去掉格式写进剪贴板，收起面板时记一条。</summary>
@@ -2751,7 +3069,12 @@ public sealed partial class ClipboardPanel : UserControl
                 _prettyJson = !_prettyJson;
                 Select(_selected, MotionCurve.Instant);
             }, _prettyJson ? T("原文") : T("美化"), Glyphs.Code),
-            _ => (_ => FavoriteSelected(), entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
+            // 点了以后大卡重建一次：「收藏」跟着变成「取消收藏」（mac 跟着变，PLAN-v39 对齐）
+            _ => (_ =>
+            {
+                FavoriteSelected();
+                ShowQuickLook();
+            }, entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
         };
         if (!_mode.ShowsHistory && entry.Kind == ClipKind.Text && entry.Form is not (ContentForm.Link or ContentForm.Json))
         {
@@ -2773,7 +3096,8 @@ public sealed partial class ClipboardPanel : UserControl
                     _quickLook?.Hide();
                     OpenActionPalette();
                 }),
-            panel);
+            panel,
+            abovePanel: _cards);
     }
 
     // ---- 对话框（画在面板里，PLAN-v9-clipboard D2）
@@ -2782,11 +3106,16 @@ public sealed partial class ClipboardPanel : UserControl
     {
         _palette.Close();
         _quickLook?.Hide();
+        SetShelfScrim(true);
+        // 对话框开着时底栏（卡片样式是顶栏）的动作点不动：点「粘贴」会收起面板、丢掉对话框里没保存的字（mac 同）
+        Footer.SetActionsEnabled(false);
         HeightRequested?.Invoke(ContentHeightDip, false);
     }
 
     private void OnDialogClosed()
     {
+        SetShelfScrim(false);
+        Footer.SetActionsEnabled(true);
         if (_active)
         {
             HeightRequested?.Invoke(ContentHeightDip, false);

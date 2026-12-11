@@ -2298,6 +2298,22 @@ internal sealed partial class SettingsWindow : Window
 
         var settings = SettingsService.Current;
 
+        // 面板样式（PLAN-v39，mac issue #88）：列表 / 屏幕底部一排卡片；下次打开面板时生效，开着的那块收起（同 mac 换样式时收起）。
+        // 卡片固定在屏幕底部，高级里只管列表的那几行（位置、大小、原地展开、列表里的图片）变灰
+        Border? styleCard = null;
+        styleCard = Anchor("clipboard.style", AddSegmented(T("面板样式"),
+            settings.ClipboardStyle == "cards" ? T("屏幕底部一排卡片") : T("屏幕上方的列表"),
+            new[] { T("列表"), T("卡片") }, settings.ClipboardStyle == "cards" ? 1 : 0, index =>
+            {
+                settings.ClipboardStyle = index == 1 ? "cards" : "list";
+                SettingsService.Save();
+                OverlayHost.HideKind(OverlayKind.Clipboard);
+                if (styleCard is not null)
+                {
+                    SettingsUi.SetDescription(styleCard, index == 1 ? T("屏幕底部一排卡片") : T("屏幕上方的列表"));
+                }
+            }, T("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。")));
+
         // 历史
         _content.Children.Add(SettingsUi.Section(T("历史")));
         // 两个上限：换到会删掉东西的那一档先问，取消回原值（第四轮体检 E4，mac ClipboardTab.limited）。
@@ -2459,8 +2475,10 @@ internal sealed partial class SettingsWindow : Window
             }
         }
 
+        // 卡片样式（PLAN-v39）：只管列表的几行变灰（mac 44d44fe1：位置、原地展开、列表里的图片；大小 9bc677a5）
+        var listOnly = settings.ClipboardStyle != "cards";
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
-        Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
+        var lensCard = Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
             settings.ClipboardShowLens,
             isOn =>
             {
@@ -2468,7 +2486,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
                 RedrawSketch();
             }, T("关掉就是纯列表，一屏多露出几行。")));
-        Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("选中时在下面放大"),
+        var imageRowsCard = Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("选中时在下面放大"),
             settings.ClipboardImageRows,
             isOn =>
             {
@@ -2489,14 +2507,19 @@ internal sealed partial class SettingsWindow : Window
                 RedrawSketch();
             }, T("本机、内网和带登录令牌的网址不读。")));
         // 面板位置（PLAN-v12 N2，mac b923b882，同翻译「浮窗位置」）：下次打开面板时生效。
-        Anchor("clipboard.panelPosition", AddPanelPositionCombo(settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value));
-        Anchor("clipboard.panelSize", AddPanelSizeCard(
+        var positionCard = Anchor("clipboard.panelPosition", AddPanelPositionCombo(settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value));
+        var sizeCard = Anchor("clipboard.panelSize", AddPanelSizeCard(
             () => settings.ClipboardPanelWidth is not null || settings.ClipboardPanelRows is not null,
             () =>
             {
                 settings.ClipboardPanelWidth = null;
                 settings.ClipboardPanelRows = null;
             }));
+        foreach (var card in new[] { lensCard, imageRowsCard, positionCard, sizeCard })
+        {
+            SettingsUi.SetEnabled(card, listOnly);
+        }
+
         Anchor("clipboard.ocr", AddToggle(T("识别图片中的文字，用于搜索"), string.Empty,
             settings.ClipboardImageOcr,
             isOn =>

@@ -6,6 +6,8 @@
 // 按住面板上没有控件的地方（底栏的字、空白处）拖动能挪，松手记下左上角（上次位置用它，没拖过按屏幕上方）。
 // 拖边改大小（PLAN-v14 V9–V11，mac 3e94388d）：系统的拖边（PanelResize），左右改宽（560–1200）、下边改最多几行（6.5–14.5，按半行吸附）、
 // 下面两个角两样一起；顶边不动。拖的时候内容改高度先不做，松手记进设置（这台电脑自己的，不导出）、再按新上限改一次高度。
+// 剪贴板的卡片样式（PLAN-v39，mac OverlayPanel bottomSpanning）：鼠标所在屏工作区底部横跨、左右下各留 8，从底边升起；
+// 不能拖、不能拖边、不记位置；开对话框时往上长（底边不动）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
@@ -105,6 +107,15 @@ internal sealed unsafe class OverlayWindow : Window
         _host.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnHostPointerMoved), true);
         _host.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndDrag()), true);
         _host.PointerCaptureLost += (_, _) => EndDrag();
+        // 面板样式在别处换了（同步、导入、设置页）：开着的剪贴板面板收起，下一次呼出是另一种样子（mac applyClipboardStyle，PLAN-v39）
+        SettingsService.Changed += () =>
+        {
+            if (_visible && _kind == OverlayKind.Clipboard && _clipboard is { } clipboard &&
+                clipboard.IsCards != (SettingsService.Current.ClipboardStyle == "cards"))
+            {
+                HideOverlay(restoreForeground: false);
+            }
+        };
     }
 
     public bool IsVisible => _visible;
@@ -216,7 +227,16 @@ internal sealed unsafe class OverlayWindow : Window
         }
 
         Log.Info($"overlay.content kind={kind} height={_heightDip:F0}");
-        PositionAtPointer(_heightDip);
+        _resize.Enabled = !Cards;
+        if (Cards)
+        {
+            PositionShelf(_heightDip);
+        }
+        else
+        {
+            PositionAtPointer(_heightDip);
+        }
+
         _visible = true;
         Activate();
         Foreground.Restore(_hwnd);
@@ -232,7 +252,12 @@ internal sealed unsafe class OverlayWindow : Window
         PInvoke.DwmFlush();
         // 入场：透明度 0→1 + 内容下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。
         var panel = kind == OverlayKind.Clipboard ? (FrameworkElement)_clipboard! : _launcher!;
-        if (SettingsService.Current.PanelSqueezeEntrance)
+        if (Cards)
+        {
+            // 卡片样式从底边升起（mac glide；窗口本身不挪，内容往上走 24 + 淡入；减弱动画时只淡入）
+            Motion.Entrance(panel, MotionCurve.Glide, rise: 24);
+        }
+        else if (SettingsService.Current.PanelSqueezeEntrance)
         {
             Motion.SqueezeIn(panel);
         }
@@ -377,6 +402,14 @@ internal sealed unsafe class OverlayWindow : Window
 
     private void ApplyHeight(double dip)
     {
+        if (Cards)
+        {
+            // 底边不动、往上长（夹在工作区里）
+            var shelf = ClipShelfLayout.Frame(_work, _scale, dip);
+            AppWindow.MoveAndResize(new RectInt32(shelf.X, shelf.Y, shelf.Width, shelf.Height));
+            return;
+        }
+
         var widthPx = MonitorLayout.Pixels(_widthDip, _scale);
         var heightPx = MonitorLayout.Pixels(dip, _scale);
         var position = AppWindow.Position;
@@ -553,11 +586,25 @@ internal sealed unsafe class OverlayWindow : Window
         AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
     }
 
+    /// <summary>这一次是剪贴板的卡片样式（面板 OnShown 时按设置定）。</summary>
+    private bool Cards => _kind == OverlayKind.Clipboard && _clipboard?.IsCards == true;
+
+    /// <summary>卡片样式：鼠标所在屏的工作区底部横跨（Core ClipShelfLayout.Frame）。</summary>
+    private void PositionShelf(double heightDip)
+    {
+        var display = Displays.AtCursor();
+        _scale = display.Scale <= 0 ? 1 : display.Scale;
+        _work = display.Work;
+        var rect = ClipShelfLayout.Frame(_work, _scale, heightDip);
+        AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+    }
+
     // ---- 拖动挪面板（上次位置记的就是这里）
 
     private void OnHostPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (!_visible || !e.GetCurrentPoint(_host).Properties.IsLeftButtonPressed ||
+        // 卡片样式固定在屏幕底部，不能拖（mac bottomSpanning 不记位置）
+        if (!_visible || Cards || !e.GetCurrentPoint(_host).Properties.IsLeftButtonPressed ||
             IsControl(e.OriginalSource as DependencyObject))
         {
             return;

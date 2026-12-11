@@ -8,8 +8,9 @@
     mc:Ignorable="mc">
 
     <!-- 照 mac 的透镜指令条：搜索线 56（含底下一条发丝线）+ 列表 + 底栏 36，没有外边距；
-         列表是 ClipListView（前缀和摆放，四周内缩 6），由代码放进 ListHost。 -->
-    <Grid>
+         列表是 ClipListView（前缀和摆放，四周内缩 6），由代码放进 ListHost。
+         卡片样式（PLAN-v39）时同一块换摆法：三行换成「对话框长出来的那块 / 顶栏 52 / 一排卡」，见 ClipboardPanel.Cards.cs。 -->
+    <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -18,31 +19,12 @@
 
         <ui:SearchLine x:Name="SearchLineControl" Grid.Row="0" />
 
+        <!-- 空状态（mac ClipEmptyState：符号 28 + 标题 + 说明 / 「清除搜索和筛选」），内容由代码按情形建 -->
         <Grid x:Name="ListHost" Grid.Row="1">
-            <StackPanel
-                x:Name="EmptyState"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Orientation="Horizontal"
-                Spacing="6"
-                Visibility="Collapsed">
-                <TextBlock
-                    x:Name="EmptyText"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    FontSize="{StaticResource Kitty.FontSize.RowTitle}"
-                    VerticalAlignment="Center" />
-                <HyperlinkButton
-                    x:Name="EmptyClear"
-                    Padding="0"
-                    FontSize="{StaticResource Kitty.FontSize.RowTitle}"
-                    Visibility="Collapsed"
-                    VerticalAlignment="Center"
-                    IsTabStop="False"
-                    Click="OnEmptyClearClick" />
-            </StackPanel>
+            <Grid x:Name="EmptyHost" Visibility="Collapsed" />
         </Grid>
 
-        <!-- PLAN-v7 §3.1 底栏：左「N 条」/ 就地提示，右「粘贴 ↩ · 操作 Ctrl+K ｜ 齿轮 图钉」 -->
+        <!-- PLAN-v7 §3.1 底栏：左「N 条」/ 就地提示 / 多选动词，右「粘贴 ↩ · 操作 Ctrl+K ｜ 齿轮 图钉」 -->
         <ui:PanelFooter x:Name="Footer" Grid.Row="2" />
     </Grid>
 </UserControl>
