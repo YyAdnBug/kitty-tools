@@ -317,20 +317,28 @@ public static class SettingsIndex
         Row("snippets.excluded", A, "在这些应用里不展开片段", "不展开,密码管理器,终端,排除", "ClipboardSnippetExcluded");
 
         // 启动器
+        // 先后照页面（复查启动器 15：面板位置是页上第一行）；搜索词补齐 mac 的
+        Row("launcher.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "LauncherPanelPosition");
         Row("launcher.frequent", null, "空搜索框里列出常用", "常用,最近,使用记录,收藏", "LauncherShowsFrequent");
         Row("launcher.browsers", null, "浏览器书签与历史", "书签,浏览历史,浏览器,Edge,Chrome,Firefox,Brave");
-        Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,open,find,索引,Windows 搜索");
+        Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,空格开头,索引,Windows 搜索");
         Row("launcher.everything", null, "装了 Everything 并且它在运行时用它搜", "Everything,文件搜索", "LauncherUseEverything");
         Row("launcher.apps", null, "应用", "别名,应用别名,便携,隐藏的应用,应用文件夹");
         Row("launcher.webSearch", null, "网页搜索与快捷链接", "搜索,引擎,快捷链接,关键词,兜底");
-        Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入");
-        Row("launcher.scriptsEnabled", "scripts", "启用脚本命令", "脚本", "LauncherScripts");
+        Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入,工作流,workflow,自动化");
+        Row("launcher.scriptsEnabled", "scripts", "启用脚本命令", "脚本,脚本命令", "LauncherScripts");
+        // 脚本命令子页里的几行（复查 B9，id、标题、搜索词同 mac SettingsIndex.swift）
+        Row("launcher.scriptsGuide", "scripts", "怎么写脚本", "脚本,写法,例子");
+        Row("launcher.scriptsAI", "scripts", "让 AI 来写", "AI,脚本,剪贴板");
+        Row("launcher.scriptsFolder", "scripts", "脚本文件夹", "脚本,新建脚本,文件夹");
+        Row("launcher.scriptsOtherFolders", "scripts", "其他文件夹", "脚本,OneDrive,网盘,文件夹");
+        Row("launcher.scriptsImport", "scripts", "把脚本文件拖到这里导入", "脚本,导入,拖");
         Row("launcher.commands", null, "命令和别名", "命令,别名,系统命令");
         Row("launcher.keys", null, "启动器里的按键", "按键,速查");
         Row("launcher.romanInput", A, "呼出时切到英文输入法", "英文,输入法", "LauncherRomanInput");
-        Row("launcher.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "LauncherPanelPosition");
         Row("launcher.panelSize", A, "面板大小", "宽度,行数,恢复默认大小");
-        Row("launcher.clearUsage", A, "使用记录", "清空使用记录,清空,常用");
+        // 标题照 mac 是那颗按钮的字（复查启动器 8）
+        Row("launcher.clearUsage", A, "清空使用记录…", "使用记录,清空,常用");
 
         // 翻译
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
