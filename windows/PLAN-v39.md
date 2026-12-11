@@ -122,7 +122,8 @@ REVIEW 号 R192–R199，手测 2800–2869。
 - **块 4**（`claude/win-v38-shot`）：`Core/Schema.cs` 撞一处——两边都在第 11 步后面加了一步：**两步都留，块 4 的 `shots.ocr_text` 是 12、本分支的 `clips.top_at` 是 13**（本分支已经写成 13）。
 - **块 5 / 块 7**：`SettingsSyncTests` 的 Shared 条数撞——各块加的合起来（本块 +1）。
 - **块 6**（`claude/win-v38-settings`）：`Settings/SettingsWindow.cs` 撞——取块 6 的，照 R193「并的时候」那段接上「面板样式」。
-- **块 2**：干净（块 2 的「转换 ›」子菜单空结果写「没有匹配的转换」，英文在本分支 `L10nTable.Panels.cs`）。
+- **块 2**（`claude/win-v38-clip` `fbf09acc`）：`Clipboard/ClipPalette.cs` 撞——**取本分支的**：块 2 在它上面加的三样（`SubmenuTitle`、`EmptyTextFor`、带子列表的行念「打开子列表」）本分支已经原样收了，空结果那一行写成 `EmptyTextFor?.Invoke(_parent?.Title) ?? EmptyText`（块 2 给「转换 ›」的那句先用，没给的按菜单说）；「没有匹配的转换」的英文用块 2 `L10nTable.Clip.cs` 那条。
+- **块 3** 后来又加的 `PanelFooter.SetExtra`（「更新到 x」挪到状态字后面）本分支原样收了、剪贴板的「更新到 x」也走它：并起来干净。
 
 ## 4. 手测（`HANDTEST.md` 新一节「PLAN-v39：剪贴板置顶和卡片样式，面板整体对齐 mac」，2800–2869）
 
@@ -323,7 +324,7 @@ REVIEW 号 R192–R199，手测 2800–2869。
 | 65 | 不露滚动条 | `ClipShelfView.cs`（`HorizontalScrollBarVisibility.Hidden`） | 已做 |
 | 66 | 顶栏左边 = 列表底栏的左半（条数 / 提示 / 多选动词 / 按住修饰键）、右边 = 右半 | `ClipboardPanel.Cards.cs:61`（`Footer` 挪到顶栏那一行）、`ClipboardPanel.xaml.cs:616` | 已做 |
 | 67 | 没授权辅助功能时左边是橙色锁 +「去授权」 | 不适用：Windows 粘贴不用授权 | 不适用 |
-| 68 | 有新版本时左边条数后面常驻「⬇ 更新到 x」（强调色），点了先收起再装（列表的底栏同样） | `ClipboardPanel.xaml.cs:660` | 补（列表原来也没有） |
+| 68 | 有新版本时左边条数后面常驻「⬇ 更新到 x」（强调色），点了先收起再装，提示出来时让开（列表的底栏同样） | `ClipboardPanel.xaml.cs` `UpdateHint` + 块 3 的 `PanelFooter.SetExtra` | 补（列表原来也没有） |
 | 69 | 正中胶囊搜索框：放大镜 14、间距 8、15 号字、inputFill 底、高 32、左右 12；占位「搜索剪贴板，Tab 筛选」、有标签时「搜索」 | `Shell/Ui/SearchLine.cs:144`（间距 8 是这一轮补的） | 已做 / 补 |
 | 70 | 新条目进来、没在浏览时回到第一张；勾选剪掉看不见的；来源筛选没了就清 | `ClipboardPanel.xaml.cs:1168`（列表样式同样）；后两样原来就有（`Refresh`） | 补（第一样） |
 
