@@ -7,7 +7,7 @@
 **状态：审查方在 Mac 上写的，一行没编译、没跑单测、没上机。** 分支 `claude/win-v38-settings`：`ecbe0fd4` 外壳 + 共用件 + 焕新、
 `de14a968` 演示舞台、`f855f9e6` 本页初稿、`31bf8ee0` 有序列表的「+ −」条；之后用户要求「多注意每一个功能的细节」，照 mac 的每个提交逐行核对（§7），
 补了几轮：`36e4b794` 演示舞台、`2a37e99c` `0a4fe3b4` `5e1f9b18` `13812078` 一至四轮、`aa4d4201` 总开关焦点、`8611b37d` 程序名单、`c546a132` 启动器子页变灰、
-`da8df721` 速查表页头，最后一个提交是本页定稿（§7）。
+`da8df721` 速查表页头、`55e5e26b` §7 定稿。之后两份独立复查（111 + 116 条）分给八个代理改，并回本分支（§8），最后一个提交是本页加 §8。
 猫的分层素材、演示舞台和五张核对表是这边开的后台子代理写的，我读过、接了线、改过，同样没编译。
 主会话并到 `claude/win-v38` 时收：§3 进 `REVIEW.md`「PLAN-v38」、§4 进 `HANDTEST.md`、§5 进 `changelog.json`、§6 进 `MAC-DIFF.md`。
 
@@ -104,11 +104,26 @@
   字没被勾选框的前景色盖成别的颜色；第三屏的行是带 `BorderBrush` / `Padding` 的 Grid（行间发丝线）；②有序列表下面的「+ −」条（`ListEditBar`）：四张表（提醒、状态、翻译服务、网页搜索）点一行再点 − 删掉那一行、
   没选中时 − 是灰的；③截图历史子页最后一行是 `SettingsUi.Row`（左「打开截图历史…」、右红字「现在清空…」）；④「截图圆角」的副标题跟着「窗口截图带阴影」换，在「高级…」里拨了以后要关掉表单、页面重画才换
   （ponytail：不另外刷新那一行）；⑤便签屏幕边缘总开关的 ⓘ 是两句拼起来的，英文中间补一个空格（`L10n.IsEnglish`）；
-  ⑥拨页头总开关后焦点回到新的开关上（`FeatureSwitch` 在新开关 Loaded 时 `Focus(Programmatic)`）；⑦`AddSubpageTitle` 也记变灰起点：启动器关着时网页搜索、脚本命令、应用、命令和别名、怎么写脚本几页变灰；
+  ⑥拨页头总开关后焦点回到新的开关上（`FeatureSwitch` 在新开关 Loaded 时 `Focus(Programmatic)`）；⑦启动器关着时只有网页搜索、脚本命令两个子页变灰（`AddSubpageTitle` 的 `gated` 参数，launcher `05454150`；`c546a132` 原来让启动器的子页全变灰，说明写错了，复查纠正）；
   ⑧速查表 `ContentDialog.Title` 换成一块 Grid（40 色块 + 标题 + 一句），对话框高跟着 `XamlRoot.Size`；⑨`BuildExcludedApps` 改用 `ReorderableList` + `ListEditBar`（「+」是一颗带 Flyout 的普通 Button）。
 
+- **两份复查的修补（§8，八个分支并进来）先核对**（各代理列的没把握处，按风险排）：
+  ①**编译**：八个分支各自没编译，并在一起后更没编过。我看过的合并层面的坑只修了一处（`Disclosure` static，`75f3e9cb`）；`TreatWarningsAsErrors` 下可空、未用变量、未用 using（`KeepAwake.cs` 可能有两个）都会断。
+  ②**插件化**（plugins）：升级上来存了 false 的便签 / 提醒 / 状态屏成了「没添加」、页进不来；新装三样都没添加、引导第一屏的插件那组能勾；侧栏「插件」那一行在三页上亮；主界面三样的格子挪进「插件」节；搜索没添加的插件落到插件页并描出那一行。
+  ③**保存到**（capture）：设过 `RecordDirectory` 的录制页多一行「另存在 X」+「改存到上面」、点了以后录屏存进上面的文件夹；两个都没设时截图进「屏幕截图」、录屏进「视频 › Screen Recordings」。
+  ④**外壳**（shell）：`Compact.xaml` 的路径在 WinAppSDK 2.x 里加载得到；表单 `_sheetHost` 的裁剪、滑下 / 收回、透明底挡点击；Tab / F6 出不了表单、讲述人当对话框；引导 sheet 里勾选框上按 ↩；侧栏拖条（`ProtectedCursor` 子类在 AOT 下）；只留一个 Tab 停点后焦点进得去；`Reveal` 展开时卡片最矮 38 临时放到 0 再还原；DropShadow 的形状。
+  ⑤**详情页分组表单**（notes）：网页搜索、提醒、状态三种详情都换成了「左名字右控件」的行；新提醒没改就离开不留（TextBox 建好后补发的 TextChanged 不算改动）；DatePicker 的下限夹回不来回触发。
+  ⑥**通用 / 关于**（general）：几个 Segoe 码点（E8D7、EC61、E783、E785、EDE1、E8B5）；强调色名字的负边距；关于页图标的摇和倾斜；`DangerButtonStyle` 挂在 ContentDialog 上；`SyncDisk.LastChange` 在 OneDrive 占位文件上不触发下载；`AutoUpdater.Obstacle` 在 UI 线程上写探测文件卡不卡。
+  ⑦**启动器**（launcher）：拖放区能收到资源管理器拖来的文件；网站图标在没开过启动器页时取不取得到；Opera / Vivaldi / Brave 的 App Paths 名字；网页搜索 `ListInBox` 里行的悬停底色。
+  ⑧**翻译**：`PlaybackRate` 在 `MediaOpened` 里设了是否生效、音高保不保；↻ 空地址时灰。
+  ⑨**各插件页**（pluginpages）：TimePicker 不带 Header 时宽度和 24 小时制；压缩时跳过的列表关了拖动后点一行能选中、Delete 能删；平滑滚动撤销时页面重建过走 `RebuildSmoothScrollIfShowing`。
+  各代理的完整「先核对」在合并提交对应分支的提交正文里（`git log claude/win-v44-<代号>`）。
+
 单测这一块改了的：`SettingsIndexTests`（剪贴板「高级」的恢复默认键、第一行、位置）、`PlanV29HomeTests`（主界面恢复默认四个键）、`SettingsSidebarTests`（当前页在里面也能收起）。都是照 mac 改的行为，不是为了变绿。
-**同步表的条数没变**（Shared、C 组都不动：`HomeIconStyle` 照旧在 Windows 之间同步）。
+**同步表的条数没变**（Shared、C 组都不动：`HomeIconStyle` 照旧在 Windows 之间同步）。两份复查的修补也都没动同步表条数（各代理核过）。
+复查修补改了 / 加了的单测：`PlanV29HomeTests`（主界面恢复默认三个键，B3）、`SettingsIndexTests`（`EveryPageAndSubpageHasRows` 加 permissions、去掉 finderMenu/skip；`LocalKeys` 加 `NotesDeckDisplay`；新 `EnglishWordsFindTheRow`、`RetentionSnapsToNextChoice`）、
+`SettingsSidebarTests`（分组换成 通用 ｜ 文字与搜索 ｜ 截图与录制 ｜ 插件 ｜ 快捷键与关于，三样不再进「已关闭」，`PluginPagesLightThePluginsRow`）、`SettingsSearchTests`（没添加的插件算插件页、`HiddenMatch`）、`L10nTests`（白名单加 mac pluginWords、对照块的示例中文）、
+新 `PluginCatalogTests`、`ExplorerMenuTests.SkipAdditionsAndSummaryLikeTheMac`。都是照 mac 的行为改。
 
 ## 4. 手测（HANDTEST 3150–3219）
 
@@ -171,6 +186,25 @@
 - 3202 保持唤醒页：「现在」组标题带 ⓘ（启动器里能打 awake 2小时）；「屏幕」自己一组；「定时」组标题带 ⓘ，开关下面那句是「在时段里自动开始、出了时段自动停；手动开的那一段优先」。
 - 3203 切到英文界面把 3194–3202 走一遍：没有中文漏出来，便签屏幕边缘开关的 ⓘ 两句之间有空格。
 
+### 两份复查之后（§8）
+
+- 3204 从旧版升级上来（便签、提醒、状态屏开着）：设置 › 插件「已添加」里有这三样，侧栏没有「便签与提醒」那组；点进便签页没有页头开关，页底「关于这个插件」三行；「移除…」之后回到插件页、那一行描两秒，托盘、主界面、快捷键页里便签的东西都不见了。
+- 3205 新装：引导第一屏下面一组插件默认不勾；不勾直接完成，便签、提醒、状态屏都没添加；插件页里点「便签」那一行进介绍页（能做什么、怎么用、快捷键、关于），点「添加」后换成「已添加」+「打开设置」。
+- 3206 设置搜索打「便签」（便签没添加）：落到插件页、便签那一行描一圈；英文界面打 Theme、lock、Youdao、QR、fallback 都搜得到对的行，「语言」那一行显示 Language。
+- 3207 截图「快速保存到」选一个文件夹：录一段屏，视频存进同一个文件夹。以前在录制页单独选过录屏文件夹的（升级上来）：录制页「保存到」下面一行「录屏、录音另存在 X」，点「改存到上面」后那一行消失、下一段录屏存进上面那个。
+- 3208 通用页：麦克风被系统关掉时「权限 › 同步 › 备份」这组跑到最上面，「权限 ›」写缺 1 项；点进去一行麦克风 + 橙「!」+「打开设置」；最底下一行「从这台电脑移除 Kitty Tools」右边红色「移除…」。
+- 3209 导出：页头「导出设置与数据」+「勾选要写进文件的内容。」，没内容的类灰着勾不上；勾「包含翻译服务的密钥」后密码要输两遍、写「密码不会存在任何地方」。
+- 3210 「高级…」：背后不变暗，从工具栏底下滑下来、点「完成」滑回去；表单里拨一个开关，表单不重新落下、滚动和焦点留在原处；Tab 走不出表单。
+- 3211 侧栏：指上去不铺灰；Tab 一下就从搜索框进到表单（侧栏只停一次），侧栏里用 ↑↓；右沿能拖宽拖窄（180–250）；高对比度下选中那行是系统高亮色。
+- 3212 功能关着的页：框和行间线不淡、只有行里的字和控件淡；预览变成灰的再退淡。下拉框、输入框比原来矮一截，开关大小不变。
+- 3213 快捷键页：停用名单是一张列表 +「+ −」，每行右边「停哪些」下拉，从「全部快捷键」里能单独取消一个；行上右键「在主界面显示」；「全屏游戏时停用快捷键」单独一组；页脚右边「全部恢复默认」是链接。
+- 3214 截图页：圆角是滑块，右边写「8 点 / 直角」；「截图 · 高级」里接换行下面一块对照示例，拨开关时换一份；「都不要」那句是「只在右下角闪一下，照样进历史」。
+- 3215 提醒：「+」›「新提醒」进去什么都不改就返回，列表里没有多一条；改了标题再返回，这一条在列表里；时刻能选到 9:03。
+- 3216 启动器：脚本命令页把一个 .ps1 从资源管理器拖进虚线框，先给看全文再存；命令和别名表一个框一行列头，右键一行脚本有「在主界面显示 / 在资源管理器中显示 / 编辑 / 移到回收站」；网页搜索每行前面有网站图标。
+- 3217 翻译：单词真人发音在朗读速度「慢」时也变慢；百度详情页密钥那一格英文是 Secret Key；「翻译 · 高级」译文字号的预览卡在框里。
+- 3218 保持唤醒：「现在」没开时右边是时长下拉（1 小时）+「开始」，开了以后行名变「保持唤醒中」、每分钟刷还剩多久；定时关着时下面几行变灰，全天时「从 / 到」两行藏起来。
+- 3219 欢迎引导：是一张和「高级…」一样从顶上滑下来的表单；第三屏注册失败的快捷键那一行下面橙字写原因；把「登录时自动打开」勾掉再「开始使用」，开机启动真的关了。
+
 ## 5. 更新日志建议（0.6.0，type 只用 ui；中英）
 
 - ui · 设置：整个设置窗换成和 Mac 版一样的样子：左边一整条侧栏，右边分组的表单，页头带开关，「高级…」是一张表单
@@ -182,6 +216,12 @@
 - ui · 设置：平滑滚动、App 快捷键、片段的设置页上有一块演示，打开就演给你看怎么用
   / Smooth Scrolling, App Shortcuts, and Snippets settings show a demo of how they work
 - ui · 设置：主界面的图标只留彩色 / Home icons are now always in color
+- ui · 插件：便签、提醒、状态屏和 Mac 版一样放进「插件」里；从旧版升级上来的照旧开着，新装时在欢迎引导或 设置 › 插件 里添加；每个插件有一页介绍
+  / Notes, Reminders, and Status Screen are now plugins, like on the Mac; they stay on when you upgrade, and new installs add them from the welcome screen or Settings › Plugins, where each plugin has an intro page
+- ui · 截图：截图和录屏共用一个「保存到」；以前单独给录屏选过文件夹的照旧存在那里，录制页上能一键改成同一个
+  / Screenshots and recordings now share one “Save to” folder; if you picked a separate recordings folder before, it keeps working and you can switch it in one click
+- ui · 设置：「权限」成了单独一页，缺授权时排到通用页最上面；导出时能单独选要不要带翻译服务的密钥
+  / Permissions now have their own page and move to the top of General when something is missing; exporting lets you choose whether to include translation service keys
 
 ## 6. `MAC-DIFF.md`「设置窗」要改的
 
@@ -211,7 +251,36 @@
   便签库打不开时便签页多一张橙字卡；截图「高级」里窗口阴影、放大镜、保持原色、悬停识别、钉图选字几处 ⓘ 和录音来源的 ⓘ 写的是 Windows 的实际做法；提醒、状态列表的 ⓘ 多一句右键菜单；
   翻译「查词与朗读 ›」行尾的「词典 · 」挂在「大模型按词典回答」上（Windows 没有系统词典）。
 
+### 6.1 两份复查之后要改的（§8；主会话并进 `MAC-DIFF.md`）
+
+**删掉**（照 mac 改了）：第 71 行「从 Ctrl+K 改别名进来滚到那一行、描两秒」；第 75 行「没有把脚本文件拖进来导入」；第 124 行「截图 / 录制的保存位置分开」（换成下面那条）；第 334 行「启动器认出的提醒…」；
+第 349 行「全部恢复默认是按钮、灰着」；本节上面「有序列表」那条里「还没换的」快捷键停用名单、压缩时跳过、应用别名都换了（脚本文件夹现在是「其他文件夹」一行，见 §8.6）。
+**改写**：第 97 行（「显示按键」已经在页上，显示光标下面）；第 136 行 Win+V 那一行在第一组「快捷键 ›」下面；第 210 行详情页照 mac 分组表单，「新建的直接进列表」只对状态、网页搜索成立，提醒照 mac 第一次改动才存。
+
+另外删掉（shell 照 mac 改了）：「侧栏的行指上去多一层浅灰」「『高级…』背后铺 10% 黑」「欢迎引导还是 ContentDialog」「开关带出的子行只淡入」「缩略图不换行」「预览只变淡不去饱和」「演示舞台退到后面照演」「舞台字截末尾」「小键盘键帽直接换色」；本节上面「开关、下拉框…WinUI 系统控件」那条改成下面的「开关」一条。
+
+**新的长期例外**（一句一条）：
+- **开关**：ToggleSwitch 照旧是系统的 40 × 20，紧凑密度不缩它——缩到 mac 小号（约 32 × 18）只能缩放或改模板，点按目标会缩到 Windows 的下限以下（**无障碍**）；下拉框、输入框用 WinUI 的 Compact 密度。
+- **表单**（「高级…」、欢迎引导）的滑出 / 收回是自己做的 settle 0.24 s（WinUI 没有窗口级的 sheet）；预览去色是一下子变灰，只有透明度过渡（WinUI 元素没有饱和度属性）；侧栏拖过的宽度不记，重开回 200。
+- **保存到**：同一个「保存到」（同 mac）；没选过时截图在「屏幕截图」、录屏录音在「视频 › Screen Recordings」（Windows 系统截图工具本来就分两处）；以前单独选过录屏文件夹的继续生效，录制页多一行「另存在 X」+「改存到上面」（过渡用）。
+- **插件**：介绍页没有状态屏的小预览；「要的授权」只有睡眠关蓝牙一项（控制无线电），介绍页不现查；保持唤醒、App 快捷键的添加状态只在 Windows 电脑之间同步，资源管理器右键、睡眠关蓝牙、平滑滚动不同步；资源管理器右键「移除」那一句是 Windows 自己的；侧栏搜索落到插件页只在换页那一下描边。
+- **权限子页只有麦克风一行**（截图、粘贴、划词在 Windows 上不要授权）；录制开着、系统不让桌面应用用麦克风时算「缺 1 项」（Windows 没有「还没问过」这一态，替用户定的）。
+- **「从这台电脑移除」**是 Windows 独有的一行（便携版也要能干净地拿掉）。
+- **强调色「跟随系统」**七块扇形拼（WinUI 没有角向渐变），英文写 System。
+- **关于页**没有「已装好，现在重新打开」这一态（Windows 装完直接重开）；「上次没装上的原因」用底部提示说、关于页不记；本机备份没备成的原因只记在这次运行里。
+- **导出表单**「设置」「快捷键」写「共 N 项」（Windows 整类写进文件）。
+- **全屏游戏时停用快捷键**是 Windows 独有的一组，放在 mac「输密码时加按 ⌃」的位置。
+- **名单行的选中**是强调色 20% 的淡底（WinUI ListViewItem 的选中底会被行底盖住）；剪贴板图片占用按 1024 进位（同资源管理器）。
+- **截图「都不要」**：右下角一块白 0.4 s 淡出；录屏 / 录音选「都不要」时什么都不出（mac 卡片照飞）。
+- **翻译**：没有「查单个词时显示系统词典的释义」那一行（Windows 没有系统词典，它的 ⓘ 也就没有）；服务组 ⓘ 没有「除了系统翻译」（PLAN-v29 T5）；「查词与朗读 ›」行尾的「词典 · 」挂在「大模型按词典回答」上。
+- **启动器**：自带命令没有「复制一份到我的脚本」「在资源管理器中显示」（C# 内置命令，没有脚本文件）；脚本图标的橙字只报「找不到」「太大」（不下载网址图标）；浏览器图标按 App Paths 登记的 exe 取；导入时按 Windows 的编码重存（.ps1 带 BOM、CRLF），「选择文件…」只列 .ps1 / .cmd / .bat / .py；「看说明全文」是自绘的展开行；「其他文件夹」写 OneDrive。
+- **提醒**：「提醒方式」页脚写 Windows 的实际做法（录屏录音时降成底部提示、不出声；进不去状态屏时退成全屏）；一次性提醒日期下限靠选完夹回（DatePicker 只能限年份）。
+- **平滑滚动**的橙字放在页底（Windows 不要授权，没有「权限」组）；**睡眠关蓝牙**权限行名字是「控制无线电」，没找到蓝牙时橙字说一声。
+- **压缩时跳过**列表名字从尾巴截断（WinUI 没有截中间），「+」是 Flyout；**保持唤醒**「还剩」从打开页面起每 60 s 刷一次；`keepAwake.now` 搜索词多留了 Windows 原来的几个说法。
+
 ## 7. 细节核对表
+
+> **这一节是 `55e5e26b` 时的样子。** 之后两份独立复查逐条判过、改过，结果在 §8：这里「不一样 / 缺」的 90 行 §8 都写了处理；原来标「已补 / 已对」其实没改的几行（片段「关键词」英文、译文字号预览卡、「都不要」那句、新建提醒）已在行里纠正，下面的计数表没跟着重算。
 
 用户：「多注意每一个功能的细节」。照 mac 的每个提交逐行读 diff，把用户看得见的细节（默认值、中英文案、出现条件、按键、空 / 出错状态、提示、撤销、动效曲线和时长、读屏名、设置项、和别的功能的牵连）一条一条列出来，
 对到 Windows 的文件:行。五张表是五个只读子代理核的（A–C 按 `f855f9e6` / `31bf8ee0`，D 按 `f855f9e6`，E 按 `36e4b794`），我按表补了三轮（`36e4b794` `2a37e99c` `0a4fe3b4` `5e1f9b18`），
@@ -298,7 +367,7 @@ mac 行号按 44d44fe1 时的文件（`git show 44d44fe1:macos/KittyTools/Settin
 | 三张的画法（角落一张 / 绳子 + 两张斜卡 / 角落虚线框） | ThumbnailRow.swift:152-182 | W/Thumbnails.cs:230-261（因任务栏上移 2–3） | 已对 |
 | 左边那句：角落「角落留一张缩略图」 | ScreenshotTab.swift:246 | W/SettingsWindow.cs:3328 | 已对 |
 | 左边那句：晾衣绳「挂到屏幕顶上的绳子上，最多 8 张」/ Hangs on a line at the top, up to 8 | ScreenshotTab.swift:247 | W/SettingsWindow.cs:3356「挂到屏幕顶上的绳子上，最多 8 张」 | 已补 |
-| 左边那句：都不要「只在右下角闪一下，照样进历史」/ Just flashes; still saved to history | ScreenshotTab.swift:248 | W/SettingsWindow.cs:3355「截完不出缩略图，照样进历史」；L10n.Mac.cs:1439 英文「Just flashes; still saved to history」 | 已补 |
+| 左边那句：都不要「只在右下角闪一下，照样进历史」/ Just flashes; still saved to history | ScreenshotTab.swift:248 | W/SettingsWindow.cs:3355「截完不出缩略图，照样进历史」；L10n.Mac.cs:1439 英文「Just flashes; still saved to history」 | 已补（复查纠正：原来标「已补」，中文其实没改；capture `ad573671` 换成 mac 那句，Windows 本来就闪，§8.7） |
 | ⓘ：拖出、钉图、存储；晾衣绳怎么叫出来、单击 / 双击 / 拖 / 叉 | ScreenshotTab.swift:112 | W/SettingsWindow.cs:3314（「菜单栏那一条」改成「屏幕最上沿」） | 已对（平台） |
 | 选晾衣绳且截图历史关着：橙字一句 + 「去打开」推进历史子页 | ScreenshotTab.swift:122-136 | W/SettingsWindow.cs:3296-3322 | 已对 |
 | 这一行跟截图功能变灰 | ScreenshotTab.swift:137 `.gated` | W/SettingsWindow.cs:3290（gate 起点在它前面） | 已对 |
@@ -380,7 +449,7 @@ mac 行号按 44d44fe1 时的文件（`git show 44d44fe1:macos/KittyTools/Settin
 | SettingsIndex `launcher.panelPosition` 在页上 | SettingsIndex.swift:555-559 | KittyTools.Core/SettingsIndex.cs:328 | 已对 |
 | **翻译页（db6320c8 / 44d44fe1）** | | | |
 | 第一组：快捷键 › + 浮窗位置（缩略图）；「行为」里没有 | 44d44fe1 TranslateTab.swift:100-112、161-164 | W/SettingsWindow.Translate.cs:71-74、135-149 | 已对 |
-| 译文字号留在「高级…」，带一张真卡片跟着变 | TranslateTab.swift（advanced） | W/SettingsWindow.Translate.cs:240-283 | 已对 |
+| 译文字号留在「高级…」，带一张真卡片跟着变 | TranslateTab.swift（advanced） | W/SettingsWindow.Translate.cs:240-283 | 已补（复查纠正：原来标「已对」，预览卡其实在框外；translate `cf522ca7` 包进 `SettingsUi.Row`，§8.5） |
 | SettingsIndex `translate.panelPosition` 在页上 | SettingsIndex.swift:678-682 | KittyTools.Core/SettingsIndex.cs:338 | 已对 |
 | `translate.panelPosition` 搜索词「位置,跟随鼠标」 | SettingsIndex.swift:681 | KittyTools.Core/SettingsIndex.cs:338「位置,鼠标,跟随鼠标,屏幕上方」 | 已补 |
 | **录制页（db6320c8 / 44d44fe1）** | | | |
@@ -499,7 +568,7 @@ mac 行号按 44d44fe1 时的文件（`git show 44d44fe1:macos/KittyTools/Settin
 | 空列表：标题 14 半粗 + 一句 12 次要色居中 + 下面按钮（间距 6 + 上边距 6） | Illustration.swift:234-245 | Settings/SettingsUi.cs:835-855 | 已对 |
 | 空列表：顶上让出爪子那一截（pawDepth + 4）、底 14 | Illustration.swift:248-249 | Settings/SettingsUi.cs:835 `Padding(16, paws + 6, 16, 14)` | 已对（差 2） |
 | 提醒：标题「还没有提醒」/ "No Reminders Yet"，一句「定个时间，到点在屏幕上提醒你」/ "Pick a time and get a reminder on screen" | 3132626a RemindersTab.swift:69 | Settings/SettingsWindow.Reminders.cs:83；Core/L10n/L10nTable.Settings.cs:810-811 | 已对 |
-| 提醒：两颗淡粉按钮「新建提醒」/ "New Reminder"、「恢复示例提醒」/ "Restore Sample Reminders"，并排间距 8；新建 = 推进新的那条的详情 | 3132626a RemindersTab.swift:69-78 | Settings/SettingsWindow.Reminders.cs:74-82；Settings/SettingsUi.cs:846；L10nTable.Mac.cs:2910、2365 | 已对 |
+| 提醒：两颗淡粉按钮「新建提醒」/ "New Reminder"、「恢复示例提醒」/ "Restore Sample Reminders"，并排间距 8；新建 = 推进新的那条的详情 | 3132626a RemindersTab.swift:69-78 | Settings/SettingsWindow.Reminders.cs:74-82；Settings/SettingsUi.cs:846；L10nTable.Mac.cs:2910、2365 | 已补（复查纠正：Windows 原来先存再推，notes `3e96ecc9` 改成推一条没存的，§8.8） |
 | 提醒空着时「+ −」藏起来；组标题（带 ⓘ）照旧、猫挂在它上面 | RemindersTab.swift:79-88 | Settings/SettingsWindow.Reminders.cs:69-70、110-113 | 已对 |
 | 网页搜索：标题「还没有网页搜索」/ "No Web Searches Yet"，一句「加一个网址，在启动器里输关键词就能直接搜」/ "Add a URL, then type its keyword in the Launcher to search" | 3132626a WebSearchPage.swift:36-37 | Settings/SettingsWindow.cs:2595；L10nTable.Settings.cs:812-813 | 已对 |
 | 网页搜索：一颗淡粉按钮「添加…」/ "Add…"，点开是原来的添加菜单（还没加的预置 + 自定义）；「+ −」藏起来 | WebSearchPage.swift:39-49、145-170 | Settings/SettingsWindow.cs:2591-2601；L10nTable.Mac.cs:3547 | 已对 |
@@ -884,7 +953,7 @@ Windows 的字比 mac 大一号（PLAN-v44 §2.3）、⌘→Ctrl、App→应用 
 |---|---|---|---|
 | 页头 + 总开关 | SnippetsTab.swift；SettingsWindow.swift:1000-1024 | SettingsWindow.Snippets.cs:25-26 | 已对 |
 | 第一组：快捷键 › | SnippetsTab.swift:19-22 | SettingsWindow.Snippets.cs:26 | 已对 |
-| 「关键词」组标题 | SnippetExpandSection.swift:115-118 | SettingsWindow.Snippets.cs:40 | 已对 |
+| 「关键词」组标题 | SnippetExpandSection.swift:115-118 | SettingsWindow.Snippets.cs `L10n.Id("snippets.keywords", "关键词")` | 已补（复查纠正：原来标「已对」，其实英文是单数 Keyword；capture `ad573671` 换成显式键 `snippets.keywords`，§8.4） |
 | 演示舞台 | 「关键词」框里的第一行（SnippetExpandSection.swift:55-56） | SettingsWindow.Snippets.cs:43-47 | 已补 |
 | 打关键词展开片段：副标题 | 「在任何 App 里…」（SnippetExpandSection.swift:57-58） | 「在任何程序里…」（SettingsWindow.Snippets.cs:46） | 已对 |
 | 打关键词展开片段：ⓘ | 含「前面紧挨着字母或数字时不展开」「最近打的十几个字」「不上传」（SnippetExpandSection.swift:59-60） | 少前一句、「几个字」、没有「不上传」，多「「高级」里列的程序里」（SettingsWindow.Snippets.cs:55） | 不一样（小）：ⓘ 仍少「前面紧挨着字母或数字时不展开」「十几个字」「不上传」、多「「高级」里列的程序里」（SettingsWindow.Snippets.cs:77） |
@@ -994,7 +1063,7 @@ Windows 的字比 mac 大一号（PLAN-v44 §2.3）、⌘→Ctrl、App→应用 
 | 翻译历史：页头那一句 | 同行尾（关 / 不限 / 最多 5000 条）（TranslateTab.swift:290-293） | Translate.cs:204 `value.Text`（`13812078`） | 已补 |
 | 翻译历史：记录、最多保留（分段 + ⓘ、关着灰）、导出和清空 | TranslateTab.swift:294-318 | SettingsWindow.Translate.cs:199-230 | 已对（Windows「导出和清空」多一个副标题「CSV、Anki 或生词本」，小） |
 | 翻译历史：变灰规则（只有「记录翻译历史」跟着功能） | TranslateTab.swift:295-296 | SettingsWindow.Translate.cs:196-229 | 已对 |
-| 高级：译文字号 | 组标题「译文字号」，行名「大小」（滑块 + %），预览卡在行**下面**、都在框里（TranslateTab.swift:324-348） | SettingsWindow.Translate.cs:293-295 | 已补 |
+| 高级：译文字号 | 组标题「译文字号」，行名「大小」（滑块 + %），预览卡在行**下面**、都在框里（TranslateTab.swift:324-348） | SettingsWindow.Translate.cs:293-295 | 已补（复查纠正：原来标「已补」，预览卡在框外；translate `cf522ca7`，§8.5） |
 | 高级：滑块范围 | 0.8–1.6 步 0.1（Translate/TranslateCoordinator.swift:785） | 0.8–1.6 步 0.1（SettingsWindow.Translate.cs:261-266） | 已对 |
 | 高级：面板大小 ⓘ | 「…拖下边改最高多高（内容少时照样变矮）。」（TranslateTab.swift:351） | Translate.cs:300（`13812078`） | 已补 |
 | 高级：接换行 | 一行开关（TranslateTab.swift:356-357） | 标题 + 副标题（SettingsWindow.Translate.cs:293-297） | 已对 |
@@ -1019,7 +1088,7 @@ Windows 的字比 mac 大一号（PLAN-v44 §2.3）、⌘→Ctrl、App→应用 
 | 第一组「截完图放哪」三张缩略图、名字、ⓘ | ScreenshotTab.swift:110-121；Prefs.swift:1089-1095 | SettingsWindow.cs:3313-3326 | 已对（ⓘ 里晾衣绳的触发换成屏幕最上沿：MAC-DIFF PLAN-v35） |
 | 随选项换的那句：角落 | ScreenshotTab.swift:255 | SettingsWindow.cs:3332 | 已对 |
 | 随选项换的那句：晾衣绳 | ScreenshotTab.swift:256「挂到屏幕顶上的绳子上，最多 8 张」 | SettingsWindow.cs:3331「挂到屏幕顶上那一排…」 | 归块 4 |
-| 随选项换的那句：都不要 | ScreenshotTab.swift:257「只在右下角闪一下，照样进历史」 | SettingsWindow.cs:3330「截完不出缩略图，照样进历史」 | 不一样：仍写「截完不出缩略图，照样进历史」（SettingsWindow.cs:3355）；行为也不同（Screenshot/ScreenshotCard.cs:255） |
+| 随选项换的那句：都不要 | ScreenshotTab.swift:257「只在右下角闪一下，照样进历史」 | SettingsWindow.cs:3330「截完不出缩略图，照样进历史」 | 已补（capture `ad573671`，§8.7） |
 | 晾衣绳 + 历史关着时的橙字「去打开」 | ScreenshotTab.swift:123-135（组里一行） | SettingsWindow.cs:3296-3312（框外一行） | 归块 4 |
 | 「快速保存到」单独一组、功能关着照常能改 | ScreenshotTab.swift:139-145 | SettingsWindow.cs:3362,3374,3400（三组，空隙 Border） | 已补 |
 | 「快速保存到」副标题 | ScreenshotTab.swift:141「录屏、录音也存这里」 | SettingsWindow.cs:3345「Ctrl+S 存到这里」 | 不跟：截图、录制的保存位置分开（MAC-DIFF） |
@@ -1150,7 +1219,7 @@ Windows 的字比 mac 大一号（PLAN-v44 §2.3）、⌘→Ctrl、App→应用 
 |---|---|---|---|
 | 页头 | RemindersTab.swift:31（插件：只有标题） | Reminders.cs:27（功能：一句 + 总开关） | 不跟：P8 |
 | 组标题「提醒」ⓘ | RemindersTab.swift:87「点一行编辑，右边的开关暂停或打开那一条。一次性的提醒点了「知道了」就从列表里拿掉。」 | Reminders.cs:69-70（拖动、右键、示例默认关着…） | 不跟：Windows 的列表多右键菜单（上移、下移、删除），ⓘ 多说这一句 |
-| 空列表：猫 +「还没有提醒」+ 一句 + 两颗淡粉按钮，「+ −」藏起来 | RemindersTab.swift:67-77 | Reminders.cs:71-84 | 已对（「新建提醒」先进列表：MAC-DIFF 第 8 批 E1） |
+| 空列表：猫 +「还没有提醒」+ 一句 + 两颗淡粉按钮，「+ −」藏起来 | RemindersTab.swift:67-77 | Reminders.cs:71-84 | 已对；「新建提醒」那半复查纠正：原来写「先进列表，MAC-DIFF 第 8 批 E1」，mac 其实不先存——notes `3e96ecc9` 改成第一次改动才进列表（§8.8） |
 | 列表行：表情 / 色块、标题、摘要、开关 | RemindersTab.swift:220-254 | Reminders.cs:155-200 | 已对 |
 | 列表行行尾 › | RemindersTab.swift:245 | Reminders.cs:183-185（有开关的卡不画箭头） | 不一样：有开关的列表行仍没有行尾 ›（Reminders.cs 的 ReminderRow） |
 | 列表连一框 + 下面「+ −」 | RemindersTab.swift:79-84 | Reminders.cs:90、113 | 已对（31bf8ee0） |
@@ -1392,3 +1461,198 @@ Windows 的字比 mac 大一号（PLAN-v44 §2.3）、⌘→Ctrl、App→应用 
 | 临时位置运行时换一句说明 | OnboardingView.swift:448-452 | — | 不适用 |
 | 走完才记看过、没走完下次接着开 | OnboardingView.swift:63-70 | Onboarding.cs:171 | 不适用（没有授权屏，不会被系统要求重开） |
 
+## 8. 两份独立复查的逐条处理（2026-12-11）
+
+第一份（各页逐页对照）111 条：页面差别 102、运行会错 9；第二份（外壳共用件 + §7 那 90 行逐条判断 + B 类）116 条。两份重复的算一条（第二份「二」的行号 L… 指 §7 在 `55e5e26b` 时的行，对到第一份哪条写在括号里）。
+分给八个代理各在自己的分支上改（`claude/win-v44-<代号>`，都从 `55e5e26b` 切），我逐个并回本分支：translate `cf522ca7`、pluginpages `3773d6ea`、notes `3e96ecc9` `941a7696`、capture `ad573671`、
+launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、shell（见 8.10）。**全都没编译、没跑单测。** 下面「已改」都指那个分支的提交；「不改」写原因；「待定」等用户。
+
+### 8.1 主会话替用户定的（2026-12-11，最后报告里说明）
+
+| 决定 | 怎么做的 |
+|---|---|
+| 便签、提醒、状态屏照 mac 改成插件（推翻 PLAN-v20 P8） | plugins `4f107f77`：`Feature.cs` 加 `DefaultOn`——功能和这三个「没存过 = 开」，别的插件没存过 = 没添加；`IsOn`、同步表「没有这一项 = 默认值」都读它，所以**升级上来的什么都不变**；新装 `SeedNewInstall` 照旧把核心以外的写成关，新装不添加。三页去掉页头总开关、页底「关于这个插件」、‹ 回插件页；侧栏「便签与提醒」一组去掉，换成一行「插件」；没添加时进不来、不进搜索和「功能」列表；主界面里这三样的格子挪进最后一节「插件」；欢迎引导第一屏加了一组插件（默认不勾） |
+| 截图 / 录制的保存位置合成一个「保存到」 | capture `ad573671`：同一行、同一个键 `ScreenshotSaveFolder`。`RecordingHost.Folder` 依次看——①以前在录制页单独选过的 `RecordDirectory` 照旧生效，录制页「保存到」下面多一行看得见的「录屏、录音另存在 X」+「改存到上面」（点了清掉它），截图页副标题写「录屏、录音另存在「X」，在录制页能改」；②再看 `ScreenshotSaveFolder`；③都没选过时录屏录音存「视频 › Screen Recordings」、截图存「屏幕截图」（各自的系统默认，同系统截图工具）。副标题按选没选过换说法，选过时用 mac 原句。偏好键一个没改名 |
+| 「权限」做成子页、缺授权时整组挪到最上面 | general `33ef4ab5`：子页 `general/permissions`（只有麦克风一行），页头「都已允许 / 缺 N 项」；缺时「权限 › 同步 › 备份」这组挪到通用页最上面 |
+| 「从这台电脑移除…」做成行尾一颗危险色按钮 | general `33ef4ab5` |
+| 开关 / 下拉 / 输入框用 WinUI 的 Compact 密度 | shell（见 8.10） |
+| 「停在行上演」（外壳 17）= D7 用户拍板不做 | §6 写成「用户拍板不做（D7）」；第一份里同一类的三条（启动器 11「面板位置」悬停演、提醒便签 12 便签缩略图悬停演、通用 9「挤压弹开」那块舞台）**待定：D7，等用户**，没动 |
+
+### 8.2 B 类（运行会错）
+
+| 条目 | 处理 |
+|---|---|
+| B1 网页搜索点一行进成通用页 | 已改 launcher `f1f3757b`（`BuildDetailPage`：launcher-web 先设子页再建启动器页） |
+| B2 快捷键停用名单的勾反了 | 已改 capture `ad573671` |
+| B3 主界面恢复默认清掉放上来的命令 | 已改 general `33ef4ab5`（不登记 `HomeCommands`，`PlanV29HomeTests` 跟着改） |
+| B4 平滑滚动恢复默认拖过滑块还灰 | 已改 pluginpages `3773d6ea` |
+| B5 截图圆角不在档位上显示「直角」 | 已改 capture `ad573671`（换成滑块） |
+| B6 保留天数不认识的显示「永久」 | 已改 capture `ad573671`（Core `RetentionChoice.Normalize`，往上取最近一档，读设置时规整一次） |
+| B7 保持唤醒「还剩 x」不走 | 已改 pluginpages `3773d6ea`（60 s 计时，换页停） |
+| B8 便签截图自检找不到「位置」 | 已改 notes `941a7696` |
+| B9 漏登记 | 已改：launcher.scripts* 五行 launcher `a62436ce` `2d8d8fd0`；statusScreen.emojiDownloads / exit、notes.deckDisplay 键 notes `3e96ecc9` `941a7696`。**还差**：`NotesDeckDisplay` 没接进 `SettingsSyncFields`，屏幕边缘子页的「恢复默认」碰不到它（mac 也是本机键，下一批看要不要接） |
+
+### 8.3 各页共用、通用和关于
+
+| 条目 | 处理 |
+|---|---|
+| 共用 1 英文界面搜不到 | 已改 general `33ef4ab5`（Core `SettingsIndex.EnglishWords` 读 mac 的 `search.<id>`，四行 id 对不上的用 `SearchIds` 对过去；Windows 独有的 25 行补英文词；单测 `EnglishWordsFindTheRow`） |
+| 共用 2 详情页不是分组表单 | 已改 notes `3e96ecc9`（`AddDetailSection` 照 mac 分组表单；网页搜索、提醒、状态详情一起变） |
+| 通用 1 权限 | 已改（见 8.1） |
+| 通用 2 同步子页（= L829、L830、L832–L835、L837、L839） | 已改 general `33ef4ab5`（设置与快捷键第一、四类短副标题 + ⓘ、组 ⓘ 照 mac、没开那行长副标题 +「正在看这个文件夹…」、状态和橙字两行、开锁符号、停止同步提示补全、其他电脑「x 前有改动」） |
+| 通用 3 备份子页（= L847、L851、L852） | 已改 general（一组「导出与导入」、本机没备成的原因挂「已有的备份」下、「最近一份」不带日期、ⓘ 补「便签」、OneDrive 留着） |
+| 通用 4 导出 / 导入对话框 | 已改 general |
+| 通用 5 从这台电脑移除 | 已改（见 8.1） |
+| 通用 6 主界面子页 | 已改 general |
+| 通用 7 强调色 | 已改 general（七块扇形拼的彩虹、名字在色点正下方、不描边、英文 System） |
+| 通用 8 顶部胶囊「颜色」 | 已改 general（下拉 + 副标题，挂在「正在播放」下当子行） |
+| 通用 9「挤压弹开」示意 | 待定：D7 |
+| 通用 10 麦克风状态 | 已改 general |
+| 通用 11 英文「Languages」 | 已改 general（认显式键 `general.language`） |
+| 通用 12 WebDAV 对话框 | 已改 general（停止同步确认钮危险色） |
+| 通用 13 关于页更新行和图标（= L1340、L1346、L1348、L1349、L1351） | 部分 general：「已跳过新版本 x」+「取消跳过」、「新版本 x 已下载好」+「更新并重新打开」、换不了原地时「到发布页下载」+ 原因（`AutoUpdater.Obstacle`）、图标点一下摇、悬停倾斜。**不改**：「已装好 + 现在重新打开」——Windows 没有这一态（装完直接带 --updated 重开，或者退出时装），L1351 核过，记 MAC-DIFF；「上次没装上的原因」Windows 用提示说、关于页不记 |
+
+### 8.4 快捷键、剪贴板、片段
+
+| 条目 | 处理 |
+|---|---|
+| 快捷键 1（= L1310）停用名单 | 已改 capture（列表 + 右边「停哪些」下拉 +「+ −」、Delete 删、「+」列正在运行的程序） |
+| 快捷键 2（= L1300）右键「在主界面显示」 | 已改 capture |
+| 快捷键 3「全屏游戏时停用快捷键」 | 已改 capture（单独一组，mac「输密码时加按 ⌃」的位置，登记 `hotkeys.fullscreen`） |
+| 快捷键 4「全部恢复默认」 | 已改 capture（页脚右边强调色链接、一直能点） |
+| 快捷键 5 从「功能」过来描节标题 | 已改 capture |
+| 快捷键 6 空名单英文 | 已改 capture |
+| 剪贴板 1（= L874）清空普通历史 | 已改 capture（隐私框里一行、危险色按钮） |
+| 剪贴板 2（= L868）图片占用 | 已改 capture（「普通 X · 留下的 Y」，1024 进位） |
+| 剪贴板 3 搜索词 | 已改 capture |
+| 剪贴板 4 不记录的程序名单 | 已改 capture（三处共用：不能拖、选中有淡底、一行图标 + 名字） |
+| 剪贴板 5 Win+V 那一行的位置 | 已改 capture（第一组「快捷键 ›」下面） |
+| 剪贴板 6 登记顺序 | 已改 capture（截图、录制顺手排好） |
+| 片段 1「关键词」英文 | 已改 capture（`snippets.keywords`；§7 原来标「已对」是错的，已改） |
+| 片段 2（= L891）关键词行 | 已改 capture（等宽、叫法次要字、橙字「重复」、没 ›、Tab 进得去、拨开关不整页重建） |
+| 片段 3（= L889）ⓘ | 已改 capture |
+
+### 8.5 翻译
+
+翻译 1–16 全部已改 translate `cf522ca7`（智谱隐私说明、译文字号预览卡进框——§7 原来标「已补」是错的、详情测试和删除进框、附加要求进框、「+」读屏名、真人录音跟朗读速度（`Speech.cs` 设 `PlaybackRate`）、组 ⓘ、百度 Secret Key、AI 状态顺序、哔哩哔哩说明挪页脚、↻ 取不了时灰、两个开关一整行标题、发音 ⓘ、导出和清空去副标题、几处英文、搜索词）。
+「截图翻译时复制识别出的原文」挪进「行为」：**不改**——块 3 `cd6d6753`（`claude/win-v38-launch`）已经挪了；并块 3 时放在「自动复制译文」后面（mac `screenshotRows` 是「行为」的最后）。
+
+### 8.6 启动器
+
+| 条目 | 处理 |
+|---|---|
+| 启动器 1 网页搜索详情 | 已改 launcher `cf5b9d2a` |
+| 启动器 2 拖脚本文件导入 | 已改 launcher `2d8d8fd0`（拖放区 +「选择文件…」，先给看全文再存） |
+| 启动器 3（= L951、L952、L954、L956）脚本命令子页 | 已改 launcher `2d8d8fd0`（一个框、「其他文件夹」一行、开关关着下面变淡、ⓘ 照 mac） |
+| 启动器 4 命令表每一行 | 部分 launcher `a1924025` `9f458cfb`：图标、文件名、读不出图标的橙字、关着只变淡别名照改、右键（在主界面显示、在资源管理器中显示、编辑、移到回收站带撤销）。**不改**「复制一份到我的脚本」和自带命令的「在资源管理器中显示」：Windows 自带的命令是 C# 写的，没有脚本文件 |
+| 启动器 5（= L926–L930）应用别名页 | 已改 launcher `952430b6` |
+| 启动器 6（= L908）浏览器图标 | 已改 launcher `cf5b9d2a`（App Paths 找 exe） |
+| 启动器 7（= L506、L939、L942）网页搜索列表 | 已改 launcher `cf5b9d2a`（24 图标、快捷链接那行留开关位、列表和兜底开关同框、`EmptyList` 加 footer；右键菜单留着、页脚照 mac 原句、右键那句挪进行的读屏提示） |
+| 启动器 8（= L917）高级「使用记录」 | 已改 launcher |
+| 启动器 9 筛选分段英文 | 已改 launcher `a1924025` |
+| 启动器 10 从 Ctrl+K「改别名…」进来 | 已改 launcher `a1924025`（只列那一条 +「显示全部」） |
+| 启动器 11「面板位置」悬停演 | 待定：D7 |
+| 启动器 12（= L964、L966、L967）命令表排法 | 已改 launcher `a1924025` |
+| 启动器 13 怎么写脚本 | 已改 launcher `2d8d8fd0` |
+| 启动器 14 新建脚本对话框 | 已改 launcher `2d8d8fd0` |
+| 启动器 15 搜索词、登记顺序 | 已改 launcher `a62436ce` |
+| 启动器 16 变灰范围 | 已改 launcher `05454150`（只网页搜索、脚本命令两页变灰；`c546a132` 的说明写错了，§3 ⑦ 已改） |
+
+### 8.7 截图、录制、状态屏
+
+| 条目 | 处理 |
+|---|---|
+| 截图 1（= L1028）圆角滑块 | 已改 capture（0–24 步 2、读数「N 点 / 直角」） |
+| 截图 2（= L1070）接换行对照块 | 已改 capture |
+| 截图 3 保存位置 | 已改（见 8.1） |
+| 截图 4（= L1021）「都不要」 | 部分 capture：核过 Windows 截图选「都不要」本来就在右下角闪（`ShotFlash` 0.4 s 淡出），文案换成 mac 那句（§7 原来标「已补」是错的，已改）。**不改**：①不改成 0.2 s——mac 是卡片飞到右下角停一下再滑走，没有 0.2 s 这个数；②录屏 / 录音选「都不要」时 Windows 仍然什么都不出（`ScreenshotCard.ShowFile` 分不出是刚录完还是压缩 / 转 GIF 调来的），记 MAC-DIFF |
+| 截图 5 晾衣绳橙字 | 已改 capture（框里一行 +「去打开」） |
+| 截图 6（= L1055）延时 ⓘ | 已改 capture |
+| 截图 7「试听」 | 已改 capture |
+| 截图 8 显示按键的登记 id | 已改 capture（`record.keysShown` = 显示按键时；Windows 独有的开关叫 `record.showKeys`；删 `record.keysMode`） |
+| 截图 9 状态详情页 | 已改 notes `3e96ecc9` |
+| 截图 10 退出密码「设置」 | 已改 notes（`statusScreen.setPasscode`） |
+| 截图 11 状态屏是插件 | 已改（见 8.1） |
+| 截图 12 搜索词 | 已改 capture |
+| 截图 13 截图历史两行登记 | 已改 capture（`historyOpen`、`historyClear`） |
+| L1038 截图历史 ⓘ「钉过的图」 | 已改 capture：核过，钉图只是截图的一种出口、历史里收的是那张截图，从剪贴板钉的不进历史——删掉那几个字，同 mac |
+
+### 8.8 提醒、便签
+
+| 条目 | 处理 |
+|---|---|
+| 提醒便签 1 新建的提醒先存进列表 | 已改 notes `3e96ecc9`：推进一条没存的；照 mac 实际行为（`Reminder.saving`），**第一次真的改动**就进列表，没改就离开不留（比交代的「点添加才存」更贴 mac）。§7 和 MAC-DIFF:210 原来写「同 mac」是错的，已改 |
+| 2「添加」在页头 | 已改 notes |
+| 3 图标进第一节 | 已改 notes |
+| 4 说明文字 | 已改 notes（「自定义…」是一行「每隔 [N] 分钟」，从「不催」切过去填 2） |
+| 5 时间精确到分钟 | 已改 notes（一次性日期有下限：WinUI 只能限年份，比下限早的选完夹回去） |
+| 6（= L1154）有开关的行尾 › | 已改 notes |
+| 7「提醒」组 ⓘ | 已改 notes |
+| 8「+」菜单 | 已改 notes |
+| 9「提醒方式」显式键 | 已改 notes |
+| 10 屏幕边缘缩略图原地重画 | 已改 notes `941a7696` |
+| 11 便签总开关关着 Tab 还能进 | 随插件化消失（插件页没有总开关） |
+| 12 屏幕边缘缩略图悬停演 | 待定：D7 |
+| 13 登记 | 已改 notes `941a7696` |
+
+### 8.9 插件页和各插件页
+
+| 条目 | 处理 |
+|---|---|
+| 插件 1（= L1202、L1226、L1246、L1259、L1272、L1289）「关于这个插件」 | 已改 plugins `4f107f77`（`AddPluginAbout`：后台、同步、「X插件」+「移除」，八页一起换；`AddPluginRemove` 删了） |
+| 插件 2（= L822、L1193–L1199）插件页结构 | 已改 plugins（新文件 `SettingsWindow.Plugins.cs`；Core `PluginCatalog`：「已添加」在上、没添加的按用途分四组、28 色块 + 一句 + 品牌粉「添加」+ ›；说明挪成最后一组下的页脚） |
+| 插件 3 介绍页 | 已改 plugins（添加那一行、能做什么、怎么用 + 全局动作、要的授权、关于；启动器「添加…插件」落到这里） |
+| 插件 4（= L1212–L1214）保持唤醒「现在」 | 已改 pluginpages `3773d6ea` |
+| 插件 5（= L1219–L1224）保持唤醒「定时」 | 已改 pluginpages（从 / 到两行、全天藏、关着变灰、星期至少一天、删「现在的定时」和页脚） |
+| 插件 6（= L1253、L1256）App 快捷键 | 已改 pluginpages |
+| 插件 7（= L1284–L1286）压缩时跳过子页 | 已改 pluginpages（列表 +「+ −」、「+」弹输入、mac 的几条检查——Core `TarArchives.SkipAdditions` 加单测） |
+| 插件 8（= L1282）页上那一行 | 已改 pluginpages（小字列出跳哪几个；登记 `finderMenu.compressSkip`） |
+| 插件 9（= L1268、L1270）睡眠关蓝牙 | 已改 pluginpages |
+| 插件 10 平滑滚动恢复默认 | 已改 pluginpages（底部提示带「撤销」、英文复数、不整页重建，顺带做了 L618 的平滑滚动那一半） |
+| 插件 11 平滑滚动橙字位置 | 已改 pluginpages（挪到页底；Windows 没有「权限」组，记 MAC-DIFF） |
+| 插件 12 搜索词 | 已改 pluginpages |
+| 插件 13「脚本命令 ›」 | 已改 plugins（换到启动器页） |
+| 外壳 16 读屏名「插件」 | 已改 plugins（`SetPluginBack`） |
+
+### 8.10 外壳、共用件、动效、引导（第二份「一」「三」和 7.1–7.3 那几行；shell `3097e64b`）
+
+| 条目 | 处理 |
+|---|---|
+| 外壳 1 变灰连框一起淡 | 已改（`SettingsUi.Dim`：只淡行里的内容；`ApplyGate`、`Card(enabled:false)`、`SetEnabled` 都走它） |
+| 外壳 2 悬停铺灰 | 已改（侧栏行、组标题、「设置项」结果、「+ −」都不铺底） |
+| 外壳 3「高级…」背后变暗 | 已改（透明底挡点击） |
+| 外壳 4 控件尺寸 | 部分：设置窗根上合并 WinUI 的 `Compact.xaml`，下拉框、输入框变矮；**ToggleSwitch 不缩**——缩到 mac 小号会把点按目标缩到 Windows 的下限以下，理由是**无障碍**，记 MAC-DIFF |
+| 外壳 5 子行展开 | 部分：`Reveal` 改成高度 settle 0.24 s 展开 + 淡入（`Motion.HeightFrom`），各代理把自己页上带出子行的开关改成不重建（片段、备份、保持唤醒、平滑滚动、便签缩略图、胶囊颜色等）；**还在整页重建的**：睡眠关蓝牙「只在合上盖子时关」、便签「在屏幕边缘显示便签」、「启用脚本命令」、主界面「按功能分组」（这一个要重排列表，算合理）和页头总开关（A3 设计如此），下一批改 |
+| 外壳 6 页头字号 | 已改（18，那一句能折行） |
+| 外壳 7 侧栏搜索框 | 已改（`Kitty.InputStyle`） |
+| 外壳 8 推进行行尾顺序 | 已改（状态 → 键帽 → ›，› 正文字号） |
+| 外壳 9 侧栏能拖 | 已改（4 px 拖条，180–250，换算 mac 170–240）；宽度不记，重开回 200（ponytail，mac 记不记要上机看） |
+| 外壳 10「高级…」高度 | 已改（max(300, min(480, 高 − 60))，跟着窗口变） |
+| 外壳 11 表单滑下 / 收回 | 已改（`PresentSheet` / `DismissSheet`，裁在工具栏以下） |
+| 外壳 12 缩略图换行 | 已改（放不下时整排换到名字下面一行） |
+| 外壳 13 预览去饱和 | 已改（关着时整块换灰度再退淡；去色是一下子，只有透明度过渡，记 MAC-DIFF） |
+| 外壳 14 舞台在后台照演 | 已改（`SettingsDemo.ActiveChanged`） |
+| 外壳 15 欢迎引导是 ContentDialog | 已改（和「高级…」同一层的 sheet，580 × 至少 520） |
+| 外壳 16 读屏名 | 已改 plugins（见 8.9） |
+| 外壳 17 D7 | 见 8.1 |
+| L266 预览退灰过渡 | 已改（`OpacityTransition` 0.24 s） |
+| L290、L330、L334 淡影子 | 已改（`Thumbnails.Shadowed`：块底下垫 Rectangle 的 `GetAlphaMask` 做 DropShadow，数照 mac） |
+| L332、L349 面板高度、便签标签宽度 settle | 已改 |
+| L506 | 已改 launcher（见 8.6） |
+| L532 行闪画在行底下 | 已改（行里 Grid 第 0 个位置一块 Border） |
+| L584 舞台字截中间 | 已改 |
+| L618 恢复默认只演变了的那段 | 已改：平滑滚动 pluginpages `3773d6ea`（原地、只演滚动那段、带撤销）；shell 写的 `_demoReplay` 留着备用 |
+| L687 键帽换色 0.10 s | 已改 |
+| L1385 引导注册失败的橙字 | 已改 |
+| L1390「开始使用」改登录项 | 已改（`ApplyOnboardingLogin`：动过勾就照勾改，勾掉会关） |
+| B 类 1 预览、缩略图不裁剪 | 已改（`Thumbnails.ClipRounded`） |
+| B 类 2「高级…」开着整页重建重演入场 | 已改（同一页重建换上新表单、不重演、滚动和焦点留着） |
+| B 类 3 侧栏每行都是 Tab 停点 | 已改（只留一个停点，行间 ↑↓） |
+| B 类 4 高对比度选中色 | 已改（`AccentFill()` / `OnAccentInk()`，高对比度用系统高亮色） |
+| B 类 5「‹」可点区域换屏不更新 | 已改（`XamlRoot.Changed`） |
+| B 类 6 ↑↓ 从焦点算 | 已改（「设置项」结果、组标题也在里面） |
+| B 类 7「高级…」不是真模态 | 已改（`GettingFocus` 里取消出表单；`SetIsDialog`） |
+| B 类 8 ListViewItem 系统底色 | 已改，上机核（轻量样式键清透明、圆角 0） |
+| B 类 9 开关右沿对不齐 | 已改，上机核（`Margin(0, 0, -12, 0)`） |
+
+合并时我补的一处：launcher 新写的 `Disclosure`（怎么写脚本的展开行）是 static、里面调 `Reveal`，shell 把 `Reveal` 改成了实例方法，合在一起编不过——去掉 static（`75f3e9cb`）。
