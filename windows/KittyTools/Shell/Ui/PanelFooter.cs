@@ -23,6 +23,9 @@ public sealed partial class PanelFooter : Grid
 
     private readonly Border _hairline;
     private readonly Border _leading;
+
+    /// <summary>状态字后面的一样东西（启动器有新版本时的「更新到 x」，mac 放在种类名后面）；就地提示出来时让开。</summary>
+    private readonly Border _extra = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _status;
     private readonly DispatcherQueueTimer _noticeTimer;
     private FrameworkElement? _notice;
@@ -51,6 +54,7 @@ public sealed partial class PanelFooter : Grid
         };
         Left.Children.Add(_leading);
         Left.Children.Add(_status);
+        Left.Children.Add(_extra);
         SetColumn(Left, 0);
         Children.Add(Left);
 
@@ -104,6 +108,13 @@ public sealed partial class PanelFooter : Grid
         _leading.Visibility = element is null || HasNotice ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>状态字后面那一样（PLAN-v41，mac 启动器底栏的「更新到 x」）；null 就不占位置。</summary>
+    public void SetExtra(UIElement? element)
+    {
+        _extra.Child = element;
+        _extra.Visibility = element is null || HasNotice ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>
     /// 底栏左边的就地提示（「✓ 已复制」「已删除 3 条 · 撤销 Ctrl+Z」）：换掉状态字，5 s 后淡出换回。
     /// 新提示直接顶掉旧的；同时发 UIA 通知。
@@ -116,6 +127,7 @@ public sealed partial class PanelFooter : Grid
         _noticeLeaving = false;
         _status.Visibility = Visibility.Collapsed;
         _leading.Visibility = Visibility.Collapsed;
+        _extra.Visibility = Visibility.Collapsed;
         Left.Children.Add(notice);
         Motion.FadeIn(notice, MotionCurves.FadeInSeconds);
 
@@ -244,6 +256,7 @@ public sealed partial class PanelFooter : Grid
         _noticeLeaving = false;
         _status.Visibility = Visibility.Visible;
         _leading.Visibility = _leading.Child is null ? Visibility.Collapsed : Visibility.Visible;
+        _extra.Visibility = _extra.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Announce(string text)

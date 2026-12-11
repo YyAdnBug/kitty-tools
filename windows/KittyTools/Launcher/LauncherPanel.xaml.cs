@@ -849,8 +849,49 @@ public sealed partial class LauncherPanel : UserControl
 
     /// <summary>
     /// 底栏（mac bar）：左边是选中项的种类（16 色块 + 种类名），右边「主动作 ↩」（上膛 / 强制的字和键帽是危险色）·「操作 Ctrl+K」；
-    /// 有新版本时右边最前面多一枚「更新到 x」（mac 在左边种类后面；Windows 底栏左边要让给就地提示）。没有选中项时只剩它。
+    /// 有新版本时左边种类名后面多一枚「更新到 x」（下载图标 + 强调色字，没有键帽；PLAN-v41 照 mac 挪过来，就地提示出来时让开）。
     /// </summary>
+    /// <summary>底栏的「更新到 x」（mac BarNotice 的更新那一枚：arrow.down.circle.fill + brandInk 字，plain 按钮）。</summary>
+    private Button UpdateLink(string version)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        content.Children.Add(new FontIcon { Glyph = "\uE896", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock
+        {
+            Text = T("更新到 {0}", version),
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var accent = new SolidColorBrush(Theme.AccentTextColor);
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(0),
+            MinHeight = 0,
+            MinWidth = 0,
+            Background = clear,
+            BorderThickness = new Thickness(0),
+            Foreground = accent,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        // 悬停、按下不冒灰底、不换字色（mac plain 按钮）
+        button.Resources["ButtonBackgroundPointerOver"] = clear;
+        button.Resources["ButtonBackgroundPressed"] = clear;
+        button.Resources["ButtonForegroundPointerOver"] = accent;
+        button.Resources["ButtonForegroundPressed"] = accent;
+        button.Click += (_, _) =>
+        {
+            CloseRequested?.Invoke();
+            if (!AutoUpdater.IsBusy)
+            {
+                _ = AutoUpdater.StartAsync();
+            }
+        };
+        AutomationProperties.SetName(button, T("更新到 {0}", version));
+        return button;
+    }
+
     private void UpdateFooter()
     {
         var item = SelectedItem;
@@ -866,17 +907,7 @@ public sealed partial class LauncherPanel : UserControl
 
         _footerKey = key;
         Footer.ClearActions();
-        if (update is not null)
-        {
-            Footer.AddVerb(T("更新到 {0}", update), null, primary: false, () =>
-            {
-                CloseRequested?.Invoke();
-                if (!AutoUpdater.IsBusy)
-                {
-                    _ = AutoUpdater.StartAsync();
-                }
-            });
-        }
+        Footer.SetExtra(update is null ? null : UpdateLink(update));
 
         if (item is null)
         {
