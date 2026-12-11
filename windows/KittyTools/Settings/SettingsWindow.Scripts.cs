@@ -476,7 +476,7 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>能展开的一行（mac DisclosureGroup）：› + 标题，点了转成 ⌄、下面露出 content；读屏是一个能展开的按钮。</summary>
-    private static StackPanel Disclosure(string title, UIElement content)
+    private StackPanel Disclosure(string title, UIElement content)
     {
         var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         var head = new Button
