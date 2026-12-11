@@ -2,7 +2,8 @@
 // 每个动作的组合存在 UserDefaults；清除后为 nil、不注册。默认非独占注册：别的 App 注册了同一组合也会成功，
 // 按一次两边都响应，且检测不到这种跨进程冲突（M1 实测，见 mac-overlay-panel 技能）。
 // 另外给界面用：动作的分组 / 色块（快捷键页、速查表、引导、菜单栏共用）、注册失败的原因、最近一次触发（引导「按一下试试」）。
-// 本 App 自己的菜单开着时热键事件会压在队列里、关了才派发，所以看到热键就先关菜单（watch(_:)）。
+// 本 App 自己的菜单开着时热键事件会压在队列里、关了才派发，所以看到热键就先关菜单（watch(_:)）；截图家族先冻结（拍进菜单）
+// 再关（freezesScreen、closeOpenMenu）。
 // 录屏倒数期间临时注册一个不带修饰键的 Esc（registerEscape，录制 HUD 不当 key、收不到按键；和各动作的热键分开记）。
 // 几处同时要它时（倒数中开了录音条、录音条开着进长截图）叠成一摞：后挂的收 Esc，注销只拿掉自己那一个（第七轮体检 E14）。
 // 长截图期间临时挂一组键（registerSessionKeys：Esc ↩ 空格 A ⌘C ⌘S ⇧⌘S，长截图面板不当 key——被截的 App 失焦会变样，issue #57）。
@@ -727,6 +728,12 @@ enum HotKeyAction: String, CaseIterable {
     allSections.lazy.flatMap(\.actions).first { $0.feature == feature }
   }
 
+  /// 按下先冻结屏幕的（截图家族、录屏框选）：本 App 的菜单开着时不先收菜单，冻结帧要拍到它（HotKeyCenter.watch）
+  var freezesScreen: Bool {
+    [.screenshot, .screenshotLastRegion, .screenshotTranslate, .recognizeText, .screenRecord]
+      .contains(self)
+  }
+
   /// 这台系统上有没有这一项（启动台只在 macOS 26 起有）：没有的不注册、不参与查重
   var isAvailable: Bool { feature?.isAvailable ?? true }
 
@@ -934,6 +941,9 @@ extension UserDefaults {
   /// 菜单跟踪通知的接收者（selector 形式，见 MenuTracking）
   @ObservationIgnored private var menuTracking: MenuTracking?
   @ObservationIgnored private var menuWatch: CFRunLoopTimer?
+  /// 本 App 正在跟踪的菜单（根菜单；didBeginTracking 到 didEndTracking 之间）：冻结帧留不留自家菜单看它，
+  /// 冻结完由 closeOpenMenu 收
+  @ObservationIgnored private(set) weak var openMenu: NSMenu?
   /// 临时注册的 Esc（不带修饰键）：摞里有人就挂着，最上面那个收；suspend / reload 不碰它
   @ObservationIgnored private var escapeRef: EventHotKeyRef?
   @ObservationIgnored private var escapes = EscapeStack()
@@ -1729,15 +1739,18 @@ extension UserDefaults {
   /// 跟踪期间一直看着 Carbon 主队列：有热键就先关菜单，压着的那个事件随后由主循环照常派发给
   /// fire()——只用它这一个，不会重复触发，也不用反注册、自己匹配键位。定时器 50 ms 看一次、只在菜单开着时跑
   /// （不指望热键唤醒跟踪中的 run loop）；关菜单不带淡出，带淡出浮层要多等约 0.25 s。实测按下到触发 15–65 ms，
-  /// 见 HotKeyMenuTests
+  /// 见 HotKeyMenuTests。
+  /// 截图家族（freezesScreen，2026-12-11 用户：录屏、截图截不到弹出菜单）反过来：菜单留着，那个事件从队列里取出来当场
+  /// fire()，冻结帧拍进菜单之后 frozenSelection 再 closeOpenMenu（同 ⌘⇧4 开着菜单时按）
   fileprivate func watch(_ menu: NSMenu?) {
+    openMenu = menu
     if let menuWatch { CFRunLoopTimerInvalidate(menuWatch) }
     menuWatch = nil
     // 录快捷键、框选截图时热键停着，不用看
     guard let menu, !refs.isEmpty else { return }
     let timer = CFRunLoopTimerCreateWithHandler(
       nil, CFAbsoluteTimeGetCurrent() + 0.05, 0.05, 0, 0
-    ) { timer in
+    ) { [weak self] timer in
       MainActor.assumeIsolated {
         var spec = EventTypeSpec(
           eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -1746,14 +1759,38 @@ extension UserDefaults {
           let event = AcquireFirstMatchingEventInQueue(
             GetMainEventQueue(), 1, &spec, OptionBits(kEventQueueOptionsNone))
         else { return }
-        ReleaseEvent(event)
-        CFRunLoopTimerInvalidate(timer)
-        menu.cancelTrackingWithoutAnimation()
+        defer { ReleaseEvent(event) }
+        var hotKeyID = EventHotKeyID()
+        GetEventParameter(
+          event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+          MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
+        guard let self, Self.action(for: hotKeyID.id)?.freezesScreen == true else {
+          CFRunLoopTimerInvalidate(timer)
+          return menu.cancelTrackingWithoutAnimation()
+        }
+        // 定时器接着看：这一下没开成截图（响了一声、没授权）菜单还开着，再按别的照常先收菜单
+        RemoveEventFromQueue(GetMainEventQueue(), event)
+        self.fire(hotKeyID.id, pressedAt: GetEventTime(event))
       }
     }
     CFRunLoopAddTimer(
       CFRunLoopGetMain(), timer, CFRunLoopMode(RunLoop.Mode.eventTracking.rawValue as CFString))
     menuWatch = timer
+  }
+
+  /// 收起本 App 开着的菜单（截图家族冻结完、出遮罩之前），等它的跟踪循环退出：遮罩要当 key、接鼠标，跟踪没退出时事件还归菜单。
+  /// 实测 13 ms（SelfCaptureLiveTests.menusInEveryPath）。ponytail: 每 10 ms 看一眼、最多等 0.3 s；要省就换成 didEndTracking
+  /// 时 resume 的 continuation
+  func closeOpenMenu() async {
+    guard let menu = openMenu else { return }
+    menu.cancelTrackingWithoutAnimation()
+    for _ in 0..<30 where openMenu != nil { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  /// 热键 id 对应的动作（「加 ⌃」的那份按原来的算）；命令、临时键是 nil
+  private static func action(for id: UInt32) -> HotKeyAction? {
+    let index = (fallbackBase..<sessionBase).contains(id) ? id - fallbackBase : id
+    return index < HotKeyAction.allCases.count ? HotKeyAction.allCases[Int(index)] : nil
   }
 
   private func installHandlerIfNeeded() {

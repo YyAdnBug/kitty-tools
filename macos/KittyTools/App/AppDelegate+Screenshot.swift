@@ -519,19 +519,26 @@ extension AppDelegate {
     _ feature: LocalizedStringResource, cursor: Bool = false,
     _ select: ([ScreenCapture.Shot]) async -> T?
   ) async -> T? {
-    guard screenRecordingAllowed(for: feature) else { return nil }
+    guard screenRecordingAllowed(for: feature) else {
+      await hotKeys.closeOpenMenu()
+      return nil
+    }
     let shots: [ScreenCapture.Shot]
     do {
+      // 本 App 的菜单开着（热键在菜单开着时按的、延时截图数完时开着）：拍进去，冻结完再收（HotKeyCenter.watch）
+      let menus = hotKeys.openMenu != nil
       // 截屏的系统服务不返回时最多等 5 秒（E22）：不然 isCapturing 一直为真，截图家族的热键全被静默忽略
-      guard
-        let frozen = try await ScreenCapture.within(
-          ScreenCapture.freezeTimeout, { try await ScreenCapture.freeze(cursor: cursor) })
-      else {
+      let frozen = try await ScreenCapture.within(
+        ScreenCapture.freezeTimeout,
+        { try await ScreenCapture.freeze(cursor: cursor, menus: menus) })
+      await hotKeys.closeOpenMenu()
+      guard let frozen else {
         island.show("截屏没有响应", detail: "请再试一次", tone: .warning)
         return nil
       }
       shots = frozen
     } catch {
+      await hotKeys.closeOpenMenu()
       island.show("截屏失败", detail: "\(error.localizedDescription)", tone: .error)
       return nil
     }
