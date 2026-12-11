@@ -15,6 +15,8 @@
 // 不按显示器刷新挪窗口：滑到工作区外会压到任务栏 / 隔壁那块屏，每帧 SetWindowPos 在主线程上，打开便签那一下主线程正排正文，最容易掉帧。
 // 代价：标签列那扇窗（亚克力）一露出来就是整条，标签随后滑进来；打开的便签、预览卡那扇窗先出纸，里面的东西随后滑进来、淡入（mac 是整张纸一起）；
 // 窗口退场照旧不淡出（PLAN-v7 §1）。
+// 快速记一条的纸条落进药丸（mac 0.11.0 手感 F3）：落点那一道先藏着，落进来时从 0.3 倍弹出来、那排色条顺着长边鼓一下
+// （NoteDeckPillWindow.AwaitArrival / Arrive；纸条本身在 NoteFly.cs）。
 using System.Numerics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -230,6 +232,14 @@ internal sealed class NoteDeckPillWindow : Window
     private bool _shown;
     private bool _hides;
     private bool _dragging;
+    private bool _closed;
+
+    // 快速记一条的纸条（mac 0.11.0 手感 F3）：药丸本身摆在哪（物理像素）、几条便签、纸条正往第几道飞（这一道先藏着，中途重画也藏着），
+    // 2 秒还没落进来就当来了的兜底（只认最后那一次：连记两条落进同一道时，前一次的兜底不在后一张纸条半路上把它弹出来）
+    private RectInt32 _body;
+    private int _count;
+    private int? _awaited;
+    private DispatcherQueueTimer? _arrival;
 
     public NoteDeckPillWindow(NoteDeckBay bay)
     {
@@ -243,7 +253,12 @@ internal sealed class NoteDeckPillWindow : Window
                 _bay.PillEntered(NoteDeckUi.KeyDown(0x12 /* VK_MENU */));
             }
         });
-        Closed += (_, _) => NoteDeckSense.Destroy(_sense);
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _arrival?.Stop();
+            NoteDeckSense.Destroy(_sense);
+        };
         _dashes = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _root = NoteDeckUi.Root();
         _root.Children.Add(_dashes);
@@ -274,6 +289,8 @@ internal sealed class NoteDeckPillWindow : Window
     {
         _hides = hides;
         _senseFrame = sense;
+        _body = body;
+        _count = colors.Count;
         AppWindow.MoveAndResize(body);
         ApplyShown();
         _dashes.Children.Clear();
@@ -296,14 +313,79 @@ internal sealed class NoteDeckPillWindow : Window
                 Height = metrics.DashHeight,
                 CornerRadius = new CornerRadius(metrics.DashWidth / 2),
                 Background = NoteDeckUi.Brush(fill),
+                Opacity = index == _awaited ? 0 : 1,
             });
         }
+    }
+
+    /// <summary>
+    /// 快速记一条的纸条要落进的那一道（mac NoteDeckPill.awaitArrival）：第 index 条便签那道色条在屏幕上的框（物理像素）；
+    /// 药丸没露着（不显示药丸、那叠展开着、被全屏程序盖住）时 null。拿到就先把那一道藏起来（让出位置），纸条落进来时 Arrive。
+    /// </summary>
+    public RectInt32? AwaitArrival(int index)
+    {
+        if (_closed || _hides || !_shown || !AppWindow.IsVisible || _dashes.Children.Count == 0)
+        {
+            return null;
+        }
+
+        var scale = _bay.Scale;
+        var dash = NoteDeckLayout.DashFrame(
+            _body.Width / scale, _body.Height / scale, _count, index, new NoteDeckMetrics(_bay.Options.Size.Scale()));
+        var slot = Math.Clamp(index, 0, _dashes.Children.Count - 1);
+        _dashes.Children[slot].Opacity = 0;
+        _awaited = slot;
+        if (_arrival is null)
+        {
+            _arrival = DispatcherQueue.CreateTimer();
+            _arrival.Interval = TimeSpan.FromSeconds(2);
+            _arrival.IsRepeating = false;
+            _arrival.Tick += (_, _) =>
+            {
+                if (_awaited is { } waiting)
+                {
+                    Arrive(waiting);
+                }
+            };
+        }
+
+        _arrival.Stop();
+        _arrival.Start();
+        return new RectInt32(
+            _body.X + (int)Math.Round(dash.X * scale), _body.Y + (int)Math.Round(dash.Y * scale),
+            Math.Max((int)Math.Round(dash.Width * scale), 1), Math.Max((int)Math.Round(dash.Height * scale), 1));
+    }
+
+    /// <summary>纸条落进来（mac NoteDeckPill.arrive）：那一道从 0.3 倍弹出来（pop），那排色条顺着长边鼓一下再落回（0.4 s）。
+    /// 药丸是一扇亚克力小窗，窗口本身鼓不了，鼓的是里面那排色条。系统关了动画效果时只露出来。</summary>
+    public void Arrive(int index)
+    {
+        _awaited = null;
+        _arrival?.Stop();
+        if (_closed || _dashes.Children.Count == 0)
+        {
+            return;
+        }
+
+        var dash = _dashes.Children[Math.Clamp(index, 0, _dashes.Children.Count - 1)];
+        dash.Opacity = 1;
+        if (Motion.Reduced)
+        {
+            return;
+        }
+
+        var metrics = new NoteDeckMetrics(_bay.Options.Size.Scale());
+        NoteMotion.PopFrom(dash, 0.3f, new Vector2((float)metrics.DashWidth / 2, (float)metrics.DashHeight / 2), MotionCurve.Pop);
+        NoteMotion.Swell(
+            _dashes, (float)NoteDeckLayout.ArrivalSwell, new Vector2((float)_dashes.ActualWidth / 2, (float)_dashes.ActualHeight / 2),
+            NoteDeckLayout.ArrivalSwellSeconds);
     }
 
     /// <summary>按住 Alt 拖着的时候：只挪（显示 / 收起不动）。</summary>
     public void Move(RectInt32 sense, RectInt32 body)
     {
         _senseFrame = sense;
+        _body = body;
         AppWindow.MoveAndResize(body);
         NoteDeckSense.Place(_sense, _senseFrame, _hwnd, _shown);
     }

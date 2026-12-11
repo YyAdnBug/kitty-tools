@@ -6,7 +6,8 @@
 //   （选哪边就放哪边，和另一块屏相接也放：PLAN-v18 L13，mac issue #11）、药丸 / 那叠 / 打开的便签摆在哪、拖药丸落在哪、拖动排序落在第几格、热区；
 // - NoteDeckLabel：竖排的标题——哪些字正着放、怎么分段、太长怎么截（每段多长由窗口代码量好传进来）；
 // - NoteDeckState：静置 / 扇出 / 打开的状态机，和状态变了该做哪几件事（Effects）；
-// - 动效的数（R108）：出场每张晚多少、从多远滑进来，探出多少，拖动排序时别的标签让多少，标签在标签列那扇窗里摆在哪。
+// - 动效的数（R108）：出场每张晚多少、从多远滑进来，探出多少，拖动排序时别的标签让多少，标签在标签列那扇窗里摆在哪；
+//   快速记一条的纸条落进药丸的哪一道、一路怎么飞（DashFrame / Flight，mac 0.11.0 手感 F3）。
 // **坐标（和 mac 不一样）**：Windows 的屏幕坐标原点在左上、y 向下（mac 是左下、y 向上），这里的函数一律按 y 向下写。
 // 屏幕给的是那块屏的整块（Frame）和**工作区**（WorkArea：去掉任务栏的矩形，相当于 mac 的 visibleFrame），由调用方传进来，
 // 单位由调用方定（全局 DIP 或全局像素，一套里别混）。「离面板顶多远」这类距离（ColumnTop、NoteTop、TabCenter）mac 也是从顶往下量的，
@@ -540,6 +541,46 @@ public sealed record NoteDeckLayout
     {
         var width = Math.Min(metrics.PillWidth, Math.Max(frame.Width - 1, 1));
         return new RectD(edge == NoteDeckEdge.Right ? frame.Right - width - 1 : frame.X + 1, frame.Y, width, frame.Height);
+    }
+
+    // ---- 快速记一条的纸条飞进药丸（mac 0.11.0 手感 F3，NoteFly / NoteDeckPill.arrive）----
+
+    /// <summary>纸条落进来时那排色条顺着长边鼓多大、鼓一下多久。</summary>
+    public const double ArrivalSwell = 1.12;
+    public const double ArrivalSwellSeconds = 0.4;
+
+    /// <summary>纸条从起飞到落进去多久：y 那根弹簧（0.50 s）到这时才停稳，早收的话纸条会在离那道色条几点的地方没了。</summary>
+    public const double FlightSeconds = 0.65;
+
+    /// <summary>药丸里第 index 条便签那一道色条的框，相对药丸本身（width × height，DIP）：色条竖着居中排（同药丸窗口里那一列），
+    /// 新的排最前 = 最上面那道；第 MaxDashes 条起都落在最后那道合起来的灰的上（mac NoteDeckPill.dashFrame）。count 是没归档的便签几条。</summary>
+    public static RectD DashFrame(double width, double height, int count, int index, NoteDeckMetrics metrics)
+    {
+        var dashes = Math.Max(Math.Min(count, MaxDashes) + (count > MaxDashes ? 1 : 0), 1);
+        var slot = Math.Clamp(index, 0, dashes - 1);
+        var total = dashes * metrics.DashHeight + (dashes - 1) * metrics.DashGap;
+        return new RectD(
+            (width - metrics.DashWidth) / 2, (height - total) / 2 + slot * (metrics.DashHeight + metrics.DashGap), metrics.DashWidth,
+            metrics.DashHeight);
+    }
+
+    /// <summary>
+    /// 纸条飞到 seconds 秒时在哪、多大（mac NoteFlyView，同截图飞入 S1 的三根弹簧）：中心的 x 走 0.42 s、y 走 0.50 s（两轴时长不同，
+    /// 走出一道弧线），尺寸走 0.45 s 从正文那一块缩成那一道色条；Tint 是纸色换成色条色走到哪了（0.4 s 缓入，0–1）。坐标单位不管。
+    /// ponytail: mac 的 x / y 是 bounce 0.10 的真弹簧（冲过头只有千分之一点几，看不出来）；SpringEase 的回弹那一支在 0.10 时会冲过 5%，
+    /// 纸条会飞出屏幕边再回来，所以这里三根都用它不回弹的那一支（三次方缓出，到点正好停）。
+    /// </summary>
+    public static (RectD Frame, double Tint) Flight(RectD start, RectD end, double seconds)
+    {
+        var x = SpringEase.Progress(seconds / 0.42, 0);
+        var y = SpringEase.Progress(seconds / 0.50, 0);
+        var size = SpringEase.Progress(seconds / 0.45, 0);
+        var width = start.Width + (end.Width - start.Width) * size;
+        var height = start.Height + (end.Height - start.Height) * size;
+        var midX = start.MidX + (end.MidX - start.MidX) * x;
+        var midY = start.MidY + (end.MidY - start.MidY) * y;
+        var tint = Math.Clamp(seconds / 0.4, 0, 1);
+        return (new RectD(midX - width / 2, midY - height / 2, width, height), tint * tint);
     }
 
     // ---- 放哪块屏、哪条边 ----

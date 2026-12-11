@@ -122,6 +122,23 @@ public sealed class NoteWallTests
         Assert.IsTrue(layout.Tilts[0] < 0 && layout.Tilts[1] > 0 && layout.Tilts[2] < 0);
     }
 
+    /// <summary>拖着摆（mac 0.11.0 手感 F4，期望值照 mac dragSwingFollowsSpeedAndGrab）：按在上半截是正、下半截是负，正中附近至少 ±0.35；
+    /// 往右拖按上半截顺时针歪，每 1000 DIP/秒 6°、最多 8°。</summary>
+    [TestMethod]
+    public void DragSwingFollowsSpeedAndGrab()
+    {
+        Assert.AreEqual(1, NoteWall.Lever(0, 200));
+        Assert.AreEqual(-1, NoteWall.Lever(200, 200));
+        Assert.AreEqual(0.35, NoteWall.Lever(100, 200));
+        Assert.AreEqual(-0.35, NoteWall.Lever(110, 200));
+        Assert.AreEqual(0.5, NoteWall.Lever(50, 200));
+        Assert.AreEqual(6, NoteWall.Swing(1000, 1));
+        Assert.AreEqual(-6, NoteWall.Swing(1000, -1));
+        Assert.AreEqual(-3, NoteWall.Swing(-500, 1));
+        Assert.AreEqual(NoteWall.MaxSwing, NoteWall.Swing(5000, 1));
+        Assert.AreEqual(0, NoteWall.Swing(0, 0.35));
+    }
+
     // ---- 方向键 ----
 
     /// <summary>↑↓ 在同一列里走（这一列那边没有了去最近的列）；←→ 去旁边那列里竖直方向离得最近的；走不动是 null。</summary>

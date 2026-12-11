@@ -1139,6 +1139,10 @@ internal sealed class NotesWindow : Window
     // 立正，指针进到同一段里另一张的里面（四边各收 20%）时它让到那个位置，别的卡片滑开（glide）；落点只看拖动开始时那份排法
     // （NoteWall.DropTarget）；松手按 NoteWall.StoreIndex 写回仓库的顺序（NoteBook.Move：只改它自己的顺序值、记改顺序的时刻，同步照合）。
     // 拖到可见区外不会自己滚（同 mac 的 ponytail）。
+    // 拖着的那张像捏着一张纸（mac 0.11.0 手感 F4）：绕按下的那一点按横向手速歪（NoteWall.Lever / Swing，每 1000 DIP/秒 6°、最多 8°），
+    // swing 曲线追；停手 60 ms 回 0（冲过一点再摆正），松手 / 被取消后同一根曲线摆停。转的是外层 holder 的手递 visual（Composition，合成器里跑）：
+    // 卡片本身的 Rotation 给排法的倾斜和立正用（XAML 的 Rotation 和 Composition 的转动不能用在同一个元素上），两层叠起来。
+    // 支点各认各的：刚松手、还在摆的上一张留着它自己 visual 上的支点摆回 0，不会被新拖的那张换掉。系统关了动画效果时不歪。
 
     /// <summary>卡片的高看的东西：显示的标题、正文、固定（标题让出图钉的位置）、在不在最近删除（那里显示原文）。</summary>
     private readonly record struct CardKey(string Title, string Body, bool Pinned, bool Deleted);
@@ -1162,13 +1166,19 @@ internal sealed class NotesWindow : Window
         public bool Selected { get; set; }
     }
 
-    /// <summary>正拖着的那张：编号、拖动开始时那份排法里原来是第几张、现在让到第几张、按下时指针离卡片左上角多远。</summary>
-    private sealed class WallDrag(string id, int from, Vector2 grab)
+    /// <summary>正拖着的那张：编号、拖动开始时那份排法里原来是第几张、现在让到第几张、按下时指针离卡片左上角多远、
+    /// 按在哪一半（NoteWall.Lever，拖着摆用）。</summary>
+    private sealed class WallDrag(string id, int from, Vector2 grab, double lever)
     {
         public string Id { get; } = id;
         public int From { get; } = from;
         public int To { get; set; } = from;
         public Vector2 Grab { get; } = grab;
+        public double Lever { get; } = lever;
+
+        /// <summary>上一次量手速时指针的横坐标和时间戳（微秒，PointerPoint.Timestamp）；还没量过是 NaN。</summary>
+        public double SpeedX { get; set; } = double.NaN;
+        public ulong SpeedStamp { get; set; }
     }
 
     private readonly Dictionary<string, (CardKey Key, double Height)> _cardHeights = new(StringComparer.Ordinal);
@@ -1188,6 +1198,12 @@ internal sealed class NotesWindow : Window
     // 按下了一张卡片（还没算拖）：哪张、按下的地方（墙的坐标）
     private string? _wallPressed;
     private Vector2 _wallPressedAt;
+
+    // 拖着摆（mac 手感 F4）：正在摆的那张的外层、绕哪一点（holder 自己的坐标）、现在追着的角度；停手 60 ms 回 0 的计时
+    private Grid? _swingHolder;
+    private Vector2 _swingCenter;
+    private double _swingAngle;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _swingRelax;
 
     /// <summary>能拖动排序：「全部」里、没在搜索（墙；列表另有 CanReorder）。</summary>
     private bool CanReorderWall => _scope == NotesScope.All && !SortedByModified && Core.Search.Tokens(_search.Text).Length == 0;
@@ -1242,6 +1258,7 @@ internal sealed class NotesWindow : Window
             {
                 // 拖着的时候墙变了（它被删了、别处改了顺序）：当没拖
                 _wallDrag = null;
+                SettleSwing();
             }
             else if (drag.To != drag.From)
             {
@@ -1563,7 +1580,8 @@ internal sealed class NotesWindow : Window
             return;
         }
 
-        var position = e.GetCurrentPoint(_wallCanvas).Position;
+        var current = e.GetCurrentPoint(_wallCanvas);
+        var position = current.Position;
         var point = new Vector2((float)position.X, (float)position.Y);
         if (_wallDrag is null)
         {
@@ -1574,7 +1592,10 @@ internal sealed class NotesWindow : Window
             }
 
             var frame = based.Frames[from];
-            _wallDrag = new WallDrag(id, from, _wallPressedAt - new Vector2((float)frame.X, (float)frame.Y));
+            var grab = _wallPressedAt - new Vector2((float)frame.X, (float)frame.Y);
+            _wallDrag = new WallDrag(id, from, grab, NoteWall.Lever(grab.Y, frame.Height));
+            _swingRelax?.Stop();
+            _swingHolder = null;
             if (_wallViews.TryGetValue(id, out var lifted))
             {
                 // 抬起来：立正、阴影加深（glide）、压在别的上面，跟着指针走（位置不做动画）
@@ -1582,6 +1603,10 @@ internal sealed class NotesWindow : Window
                 lifted.Offset = Vector2.Zero;
                 Pose(lifted, raised: true, animated: true);
                 Canvas.SetZIndex(lifted.Holder, 10_000);
+                // 拖着摆：绕按下的那一点（上一张还在摆的话它留着自己的支点摆完）
+                _swingHolder = lifted.Holder;
+                _swingCenter = grab;
+                _swingAngle = 0;
             }
         }
 
@@ -1595,6 +1620,7 @@ internal sealed class NotesWindow : Window
             var origin = point - drag.Grab;
             Canvas.SetLeft(view.Holder, origin.X);
             Canvas.SetTop(view.Holder, origin.Y);
+            Lean(drag, point.X, current.Timestamp);
         }
 
         if (_wallBase is not { } baseLayout)
@@ -1663,6 +1689,7 @@ internal sealed class NotesWindow : Window
             return;
         }
 
+        SettleSwing();
         if (drag.To != drag.From && NoteStore.Instance is { } store && _wallBase is { } based && based.SectionOf(drag.From) is { } section
             && NoteWall.StoreIndex(drag.Id, NoteWall.Moved(based.Ids, drag.From, drag.To), based.Sections[section],
                 store.Book.Active.Select(note => note.Id).ToList()) is { } at)
@@ -1673,6 +1700,64 @@ internal sealed class NotesWindow : Window
 
         // 落下：被拖的那张从松手的地方、让过位的从让到的地方滑到排好的位置（glide）
         ArrangeWall(animate: true);
+    }
+
+    /// <summary>
+    /// 拖动中按横向手速定歪多少（swing 曲线追，每次从现在的角度接着走），停手 60 ms 没有新的挪动就回 0。手速按两次指针事件之间算，
+    /// 间隔不到 8 ms 的攒到一起再算（高回报率的鼠标一下只挪零点几，算出来全是噪声）；角度变化不到 0.2° 不重新起动画。系统关了动画效果时不歪。
+    /// </summary>
+    private void Lean(WallDrag drag, double x, ulong stamp)
+    {
+        if (Motion.Reduced || _swingHolder is null)
+        {
+            return;
+        }
+
+        if (double.IsNaN(drag.SpeedX) || stamp <= drag.SpeedStamp)
+        {
+            drag.SpeedX = x;
+            drag.SpeedStamp = stamp;
+            return;
+        }
+
+        var seconds = (stamp - drag.SpeedStamp) / 1_000_000.0;
+        if (seconds < 0.008)
+        {
+            return;
+        }
+
+        var angle = NoteWall.Swing((x - drag.SpeedX) / seconds, drag.Lever);
+        drag.SpeedX = x;
+        drag.SpeedStamp = stamp;
+        SwingTo(angle);
+        if (_swingRelax is null)
+        {
+            _swingRelax = DispatcherQueue.CreateTimer();
+            _swingRelax.Interval = TimeSpan.FromMilliseconds(60);
+            _swingRelax.IsRepeating = false;
+            _swingRelax.Tick += (_, _) => SwingTo(0);
+        }
+
+        _swingRelax.Stop();
+        _swingRelax.Start();
+    }
+
+    /// <summary>松手、被取消、墙变了：同一根曲线摆回 0（冲过一点再摆正）。</summary>
+    private void SettleSwing()
+    {
+        _swingRelax?.Stop();
+        SwingTo(0);
+    }
+
+    private void SwingTo(double angle)
+    {
+        if (_swingHolder is not { } holder || (Math.Abs(angle - _swingAngle) < 0.2 && (angle != 0 || _swingAngle == 0)))
+        {
+            return;
+        }
+
+        _swingAngle = angle;
+        NoteMotion.RotateTo(holder, (float)angle, _swingCenter, MotionCurve.Swing, animated: true);
     }
 
     private void OnCardCaptureLost(string id)
@@ -1687,6 +1772,7 @@ internal sealed class NotesWindow : Window
         {
             // 被系统取消了：当没拖，都滑回原位。推到下一拍再排：「丢了指针」可能是在排墙的半路上同步来的，不在里面再排一遍
             _wallDrag = null;
+            SettleSwing();
             DispatcherQueue.TryEnqueue(() => ArrangeWall(animate: true));
         }
     }
@@ -1797,6 +1883,8 @@ internal sealed class NotesWindow : Window
         _measureTimer?.Stop();
         _wallDrag = null;
         _wallPressed = null;
+        _swingRelax?.Stop();
+        _swingHolder = null;
         foreach (var view in _wallViews.Values)
         {
             _wallCanvas.Children.Remove(view.Holder);

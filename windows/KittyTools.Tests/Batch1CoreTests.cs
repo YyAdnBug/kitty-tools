@@ -383,6 +383,9 @@ public sealed class MotionCurveTests
         Assert.AreEqual(new SpringSpec(0.32, 0.25), MotionCurves.Of(MotionCurve.Pop));
         Assert.AreEqual(new SpringSpec(0.42, 0.22), MotionCurves.Of(MotionCurve.Island));
         Assert.AreEqual(new SpringSpec(0.34, 0), MotionCurves.Of(MotionCurve.Retract));
+        // 第八条（mac 0.11.0 手感 R0）：周期 0.5 s、阻尼比 0.45
+        Assert.AreEqual(new SpringSpec(0.5, 0.55), MotionCurves.Of(MotionCurve.Swing));
+        Assert.AreEqual(0.45, MotionCurves.Of(MotionCurve.Swing)!.Value.DampingRatio, 1e-9);
     }
 
     [TestMethod]
@@ -408,6 +411,9 @@ public sealed class MotionCurveTests
         Assert.IsNotNull(MotionCurves.Effective(MotionCurve.Snap, reduced: false));
         Assert.IsFalse(MotionCurves.RunsWhenReduced(MotionCurve.Glide));
         Assert.IsTrue(MotionCurves.RunsWhenReduced(MotionCurve.Island));
+        // swing 同 snap / glide：减弱动态效果时不摆（mac animation(reduced:) 给 nil）
+        Assert.IsNull(MotionCurves.Effective(MotionCurve.Swing, reduced: true));
+        Assert.IsFalse(MotionCurves.RunsWhenReduced(MotionCurve.Swing));
     }
 }
 

@@ -173,6 +173,15 @@ internal static partial class NoteDeck
     /// <summary>这条便签现在开在哪一叠里。</summary>
     public static bool IsOpen(string id) => Bays.Any(bay => bay.OpenId == id);
 
+    /// <summary>
+    /// 快速记一条存好后纸条往哪飞（mac 0.11.0 手感 F3，NoteEdge.landing）：(x, y)（物理像素，面板的正中）所在那块屏的那叠药丸里，
+    /// id 这条那一道色条（物理像素）；拿到时那一道先藏着，纸条落进去调 Land。那块屏上没放那叠、药丸没露着（不显示药丸、一直展开、
+    /// 正扇出着、被全屏程序盖住）、这条归档了时 null，调用方照旧出提示。**不跨屏飞**（同 mac）：纸条是一扇小窗，跨屏时缩放不一样。
+    /// 新建的那条这时已经在那叠里了：仓库的 Changed 是同步发的，条数、颜色变了当场重摆（StoreChanged → Refresh）。
+    /// </summary>
+    public static (RectInt32 Rect, Action Land)? Landing(string id, int x, int y)
+        => Bays.FirstOrDefault(bay => bay.ContainsScreenPoint(x, y))?.Landing(id);
+
     /// <summary>一块屏的那叠要展开了：别的屏的让开（固定着的便签不收）。</summary>
     internal static void Expanding(NoteDeckBay from)
     {
@@ -625,6 +634,29 @@ internal sealed partial class NoteDeckBay
         }
 
         Render();
+    }
+
+    /// <summary>快速记一条的纸条落在这一叠的哪一道（NoteDeck.Landing）：药丸没露着、这条不在（归档了）时 null。</summary>
+    public (RectInt32 Rect, Action Land)? Landing(string id)
+    {
+        var notes = Notes;
+        for (var index = 0; index < notes.Count; index++)
+        {
+            if (notes[index].Id != id)
+            {
+                continue;
+            }
+
+            var at = index;
+            if (_pill is not { } pill || pill.AwaitArrival(at) is not { } rect)
+            {
+                return null;
+            }
+
+            return (rect, () => pill.Arrive(at));
+        }
+
+        return null;
     }
 
     /// <summary>这块屏不放了：都收掉。</summary>

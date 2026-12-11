@@ -1,5 +1,6 @@
 // 便签那叠的动效（R108，照 mac NoteDeckView 的出场、探出、倾斜、让位、打开的便签出场；曲线和时长在 Core 的 MotionCurves / NoteDeckLayout）。
-// 只动窗口里的内容（Composition 的手递 visual：Translation、RotationAngleInDegrees、Opacity），窗口本身不挪：
+// mac 0.11.0 的便签手感也用它：便签墙拖着的那张摆（RotateTo + swing 曲线）、纸条落进药丸（PopFrom、Swell）、点方框（PopFrom、RevealFromLeft）。
+// 只动窗口里的内容（Composition 的手递 visual：Translation、RotationAngleInDegrees、Scale、Opacity、裁切），窗口本身不挪：
 // 动画在合成器线程上跑，主线程正忙着排便签正文的那一下也不掉帧；画面上的变换不改布局和点击区（同 mac「只转画面」）。
 // 曲线照 Shell/Motion.cs 的做法采样成关键帧（this.StartingValue 起：被打断时从现在的值接着走）；单独一份是为了不碰全 App 共用的 Motion.cs。
 // 系统关了动画效果（Motion.Reduced）时：位移、倾斜直接设到终点，淡入淡出也不做（同 mac：标签直接出现 / 消失）。
@@ -111,6 +112,79 @@ internal static class NoteMotion
         animation.SetScalarParameter("target", degrees);
         Fill(visual.Compositor, animation, spec, TimeSpan.Zero);
         visual.StartAnimation("RotationAngleInDegrees", animation);
+    }
+
+    /// <summary>
+    /// 从 from 倍沿 curve 弹回原大（绕 center，元素自己的坐标）：纸条落进药丸时那一道色条（0.3 倍）、点任务方框时新的方框（0.85 倍），
+    /// mac 0.11.0 手感 F3 / G3。不动画时直接原大。
+    /// </summary>
+    public static void PopFrom(UIElement element, float from, Vector2 center, MotionCurve curve)
+    {
+        if (VisualOf(element, translation: false) is not { } visual)
+        {
+            return;
+        }
+
+        visual.CenterPoint = new Vector3(center, 0);
+        visual.StopAnimation("Scale");
+        if (MotionCurves.Effective(curve, Motion.Reduced) is not { } spec)
+        {
+            visual.Scale = Vector3.One;
+            return;
+        }
+
+        // 先摆到起点：关键帧从 this.StartingValue（= 开始那一刻的值）走
+        visual.Scale = new Vector3(from, from, 1);
+        var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
+        animation.SetVector3Parameter("target", Vector3.One);
+        Fill(visual.Compositor, animation, spec, TimeSpan.Zero);
+        visual.StartAnimation("Scale", animation);
+    }
+
+    /// <summary>竖直方向鼓到 peak 再落回（1 → peak → 0.98 → 1，seconds 秒，绕 center）：纸条落进药丸时那排色条（mac NoteDeckPill.arrive 的 swell）。
+    /// 系统关了动画效果时不鼓。</summary>
+    public static void Swell(UIElement element, float peak, Vector2 center, double seconds)
+    {
+        if (Motion.Reduced || VisualOf(element, translation: false) is not { } visual)
+        {
+            return;
+        }
+
+        var compositor = visual.Compositor;
+        var easeInOut = compositor.CreateCubicBezierEasingFunction(new Vector2(0.42f, 0), new Vector2(0.58f, 1));
+        visual.CenterPoint = new Vector3(center, 0);
+        var animation = compositor.CreateVector3KeyFrameAnimation();
+        animation.InsertKeyFrame(0f, Vector3.One);
+        animation.InsertKeyFrame(0.3f, new Vector3(1, peak, 1), EaseOut(compositor));
+        animation.InsertKeyFrame(0.65f, new Vector3(1, 0.98f, 1), easeInOut);
+        animation.InsertKeyFrame(1f, Vector3.One, easeInOut);
+        animation.Duration = TimeSpan.FromSeconds(seconds);
+        visual.StartAnimation("Scale", animation);
+    }
+
+    /// <summary>
+    /// 从左往右露出来（晚 delay 开始，seconds 秒缓出）：点方框变成「完成」时对勾画出来（mac NoteTaskPop 的 strokeEnd 0 → 1）。
+    /// 做法是给元素的手递 visual 挂一个裁切、右边的内缩从 width 收到 0。系统关了动画效果时调用方不调。
+    /// </summary>
+    public static void RevealFromLeft(UIElement element, float width, TimeSpan delay, double seconds)
+    {
+        if (VisualOf(element, translation: false) is not { } visual)
+        {
+            return;
+        }
+
+        var compositor = visual.Compositor;
+        var clip = compositor.CreateInsetClip(0, 0, width, 0);
+        visual.Clip = clip;
+        var animation = compositor.CreateScalarKeyFrameAnimation();
+        animation.InsertKeyFrame(1f, 0f, EaseOut(compositor));
+        animation.Duration = TimeSpan.FromSeconds(Math.Max(0.001, seconds));
+        if (delay > TimeSpan.Zero)
+        {
+            animation.DelayTime = delay;
+        }
+
+        clip.StartAnimation("RightInset", animation);
     }
 
     /// <summary>透明度直接设（停掉在跑的）。</summary>

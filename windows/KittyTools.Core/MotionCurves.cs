@@ -1,7 +1,7 @@
-// 动效的七条曲线（纯数据，配单测）：参数照 mac 的 Style.swift `Motion` 搬过来。
+// 动效的八条曲线（纯数据，配单测）：参数照 mac 的 Style.swift `Motion` 搬过来（第八条 swing 是 mac 0.11.0 手感 R0 加的）。
 // duration / bounce 是感知参数；Windows 的 Composition 弹簧用
 // DampingRatio = 1 − bounce、Period = duration（近似换算，肉眼对一下）。
-// 减弱动态效果时：snap / glide 直接不做动画，其余只留 0.2 s 的淡入淡出。
+// 减弱动态效果时：snap / glide / swing 直接不做动画，其余只留 0.2 s 的淡入淡出。
 namespace KittyTools.Core;
 
 public enum MotionCurve
@@ -20,6 +20,12 @@ public enum MotionCurve
     Island,
     /// <summary>刘海岛缩回。</summary>
     Retract,
+    /// <summary>
+    /// 拿得起来的物件（纸、卡片、照片）绕一个支点摆：便签墙拖着的那张按手速歪、停下冲过一点再摆正（mac 手感 R0 / F4）。
+    /// 不受「回弹不超过 0.25」的限制，边界写死（mac-whisker §4）：只给纸、卡片、照片这类物件（控件、面板、列表、提示一律不用）；
+    /// 只在用户动它、或它刚落位时摆，1.5 s 内停，不循环；只动变换。
+    /// </summary>
+    Swing,
 }
 
 /// <summary>一条曲线的弹簧定义（duration 秒、bounce 0–1）。</summary>
@@ -49,12 +55,13 @@ public static class MotionCurves
         MotionCurve.Pop => new SpringSpec(0.32, 0.25),
         MotionCurve.Island => new SpringSpec(0.42, 0.22),
         MotionCurve.Retract => new SpringSpec(0.34, 0),
+        MotionCurve.Swing => new SpringSpec(0.5, 0.55),
         _ => null,
     };
 
-    /// <summary>减弱动态效果时这条曲线还动不动（snap / glide 变成直接设值，其余只淡入淡出）。</summary>
+    /// <summary>减弱动态效果时这条曲线还动不动（snap / glide / swing 变成直接设值，其余只淡入淡出）。</summary>
     public static bool RunsWhenReduced(MotionCurve curve)
-        => curve is not (MotionCurve.Instant or MotionCurve.Snap or MotionCurve.Glide);
+        => curve is not (MotionCurve.Instant or MotionCurve.Snap or MotionCurve.Glide or MotionCurve.Swing);
 
     /// <summary>要用的弹簧；减弱动态效果时一律返回 null（调用方只做淡入淡出 / 直接设值）。</summary>
     public static SpringSpec? Effective(MotionCurve curve, bool reduced)

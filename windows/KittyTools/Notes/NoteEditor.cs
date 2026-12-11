@@ -8,7 +8,8 @@
 //   整段换字（切到另一条便签）先排开头一屏，其余的停手后一段段补（同 mac 手测反馈第 6 批）。
 // - **Markdown 的标记只在「该露的行」露出来**：拿着焦点时选区碰到的那几行淡淡显示，别的行 CharacterFormat.Hidden 藏起来。
 // - **撤销 / 重做自己管**（NoteUndo）：RichEdit 自己的撤销栈关掉（UndoLimit = 0），它会把改格式也记进去。
-// - 任务方框是存着的那五个字本身（Segoe UI Symbol 画，按状态上色）：点方框切换（mac 自己画圆角方框，MAC-DIFF 记了）。
+// - 任务方框是存着的那五个字本身（Segoe UI Symbol 画，按状态上色）：点方框切换（mac 自己画圆角方框，MAC-DIFF 记了）；
+//   点的那一下方框弹一下、完成的对勾画出来（NoteEditor.TaskPop.cs，mac 0.11.0 手感 G3）。
 // - 上限：会让正文超过 Note.MaxBodyBytes 的那一次改动退回（响一声），组字期间不判断。
 // ponytail: 每次改字都整篇读一遍字（GetText）再和上一份比出改了哪一段：1 MB 的正文每个字一两毫秒；真卡了改成接 TOM 的改动通知。
 // ponytail: 字号、行高按 0.75 磅 / DIP 换算（XAML 的 FontSize 是 DIP，TOM 的 Size 是磅）；Windows 上核验字号和设置里的一致。
@@ -386,6 +387,8 @@ internal sealed partial class NoteEditor
     /// <summary>整篇换成这些字（换便签、撤销、外面换了正文）：先放字（图先是一个占位的 U+FFFC），排开头一屏，再一张张换成图。</summary>
     private void Replace(string text, IReadOnlyList<NoteImages.Image> images, NoteRange selection)
     {
+        // 正在弹的方框（NoteEditor.TaskPop）：换了正文它就不在那儿了
+        EndTaskPop();
         _applying = true;
         try
         {
@@ -477,6 +480,7 @@ internal sealed partial class NoteEditor
             return;
         }
 
+        EndTaskPop();
         // 改了哪一段：共同的头、共同的尾之间
         var prefix = 0;
         var max = Math.Min(old.Length, now.Length);
@@ -651,6 +655,7 @@ internal sealed partial class NoteEditor
             return;
         }
 
+        EndTaskPop();
         // 先在内存里算出改完的字和图片表：被换掉的那段里的图按顺序给换上来的那段里的 U+FFFC（加标记包住一张图时还是它），
         // 多出来的拿掉；超了 1 MB 就不改（同打字，PLAN-v13 复查）
         var old = _text;
@@ -1038,11 +1043,7 @@ internal sealed partial class NoteEditor
                 format.Size = (float)(_fontSize * NoteStyles.BoxScale * PointsPerDip);
                 format.Strikethrough = FormatEffect.Off;
                 // 紧急：方框就是这个字本身，画成 mac 那个方框的红底色（TaskUrgentMark 是 mac 红底上感叹号的颜色，Windows 核验时照它画成了白 / 黑）
-                format.ForegroundColor = state == NoteTaskState.Urgent
-                    ? Shade(NotePaper.TextColor(NoteColor.Red, _dark, faded: false, _contrast))
-                    : NoteTasks.IsClosed(state)
-                        ? Shade(_paper.TaskDone(_dark, _contrast))
-                        : Shade(_paper.TaskStroke(_dark, _contrast));
+                format.ForegroundColor = BoxColor(state);
             }
 
             if (look.IsMarker)

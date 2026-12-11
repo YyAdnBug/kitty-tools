@@ -923,4 +923,55 @@ public sealed class NoteDeckLayoutTests
         Assert.AreEqual("右", NoteDeckEdge.Right.Title());
         Assert.AreEqual(NoteDeckEdge.Left, NoteDeckEdge.Right.Opposite());
     }
+
+    /// <summary>快速记一条的纸条往药丸里落（mac 0.11.0 手感 F3，期望值照 mac quickNoteLandsOnItsDash 的几何那一半）：落点在药丸里，
+    /// 新建的排最前 = 最上面那道；超过 14 条的落在最后那道灰的上（第 15、16 条落在同一道），它在第二道下面。
+    /// 「药丸没露着不给落点」要真窗口，跳过。</summary>
+    [TestMethod]
+    public void QuickNoteLandsOnItsDash()
+    {
+        var metrics = new NoteDeckMetrics(1);
+        var height = NoteDeckLayout.PillHeight(16, metrics);
+        var top = NoteDeckLayout.DashFrame(metrics.PillWidth, height, 16, 0, metrics);
+        var second = NoteDeckLayout.DashFrame(metrics.PillWidth, height, 16, 1, metrics);
+        var overflow = NoteDeckLayout.DashFrame(metrics.PillWidth, height, 16, 15, metrics);
+        foreach (var dash in new[] { top, second, overflow })
+        {
+            Assert.IsTrue(dash.X >= 0 && dash.Y >= 0 && dash.Right <= metrics.PillWidth && dash.Bottom <= height, dash.ToString());
+        }
+
+        Assert.IsTrue(top.Bottom < second.Y, "第一道在最上面");
+        Assert.AreEqual(NoteDeckLayout.DashFrame(metrics.PillWidth, height, 16, 14, metrics), overflow);
+        Assert.IsTrue(overflow.Y > second.Bottom);
+        // 只有一条便签：那一道就在药丸正中
+        var single = NoteDeckLayout.DashFrame(metrics.PillWidth, NoteDeckLayout.PillHeight(1, metrics), 1, 0, metrics);
+        Assert.AreEqual(NoteDeckLayout.PillHeight(1, metrics) / 2, single.MidY, 1e-9);
+        Assert.AreEqual(metrics.PillWidth / 2, single.MidX, 1e-9);
+    }
+
+    /// <summary>纸条一路怎么飞（mac 没有这一条单测；参数照 mac NoteFlyView）：起点是正文那一块、到点正好落在那道色条上、纸色到 0.4 s
+    /// 换完；半路上 x 走得比 y 快（两轴时长不同，走出一道弧线），尺寸一路只缩不涨。</summary>
+    [TestMethod]
+    public void QuickNoteFliesInAnArc()
+    {
+        var start = new RectD(360, 80, 720, 120);
+        var end = new RectD(1426, 400, 6, 10);
+        var (begin, tint) = NoteDeckLayout.Flight(start, end, 0);
+        Assert.AreEqual(start.X, begin.X, 1e-9);
+        Assert.AreEqual(start.Y, begin.Y, 1e-9);
+        Assert.AreEqual(start.Width, begin.Width, 1e-9);
+        Assert.AreEqual(0, tint);
+        var (landed, done) = NoteDeckLayout.Flight(start, end, NoteDeckLayout.FlightSeconds);
+        Assert.AreEqual(end.X, landed.X, 1e-9);
+        Assert.AreEqual(end.Y, landed.Y, 1e-9);
+        Assert.AreEqual(end.Height, landed.Height, 1e-9);
+        Assert.AreEqual(1, done);
+        var (middle, _) = NoteDeckLayout.Flight(start, end, 0.2);
+        var acrossX = (middle.MidX - start.MidX) / (end.MidX - start.MidX);
+        var acrossY = (middle.MidY - start.MidY) / (end.MidY - start.MidY);
+        Assert.IsTrue(acrossX > acrossY && acrossY > 0, $"{acrossX} {acrossY}");
+        var widths = Enumerable.Range(0, 14).Select(step => NoteDeckLayout.Flight(start, end, step * 0.05).Frame.Width).ToList();
+        Assert.IsTrue(widths.Zip(widths.Skip(1)).All(pair => pair.Second <= pair.First));
+        Assert.AreEqual(1, NoteDeckLayout.Flight(start, end, 0.4).Tint, 1e-9);
+    }
 }

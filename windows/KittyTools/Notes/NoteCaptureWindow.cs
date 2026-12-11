@@ -3,6 +3,8 @@
 // 顶上一行「记到」+ 记成新便签时的标题框（占位「标题（可不填）」）/ 记到已有的某条时它的标题 + 右边一排目的地（新便签 + 最近的 8 条，
 // 各是它的纸色圆点，选中的外面一圈强调色）；中间多行输入框（Enter 记下、Shift+Enter 换行，组字时不误提交；Tab 去标题框），3 行起、最多 8 行；
 // 底栏左边是键位提示，存不了时换成原因；右边「记下 ↵」。
+// 记下：收起面板，一张纸条从正文处飞进屏幕边那叠的药丸（mac 0.11.0 手感 F3，NoteFly；那叠没放、药丸没露着、关了动画效果、读屏开着时
+// 照旧是提示「已记下」+「打开」）。
 // 收起：Esc 清空草稿（提示里能「恢复」）、Ctrl+W / 再按一次快捷键 / 点别处留着草稿。草稿停手 1 秒、收起、退出前存进 notes-draft.json。
 // 贴图（PLAN-v26 N2，同 mac X5）：Ctrl+V 剪贴板里只有图（没有字）时存进便签的图片目录，正文下面一排缩略图（× 去掉）；记下时每张一行
 // 接在正文后面；图跟着草稿走，Esc 之后「恢复」也带回来；图没存完不让记下；草稿清掉之后晚到的图不掉进下一份草稿。
@@ -470,16 +472,40 @@ internal sealed class NoteCaptureWindow : Window
         }
 
         Reset();
+        // 收起之前记下面板在哪（收起只是藏起来，位置还在；纸条从这里的正文处起飞）
+        var panel = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
         Hide(clear: false);
         if (store.SaveProblem is { } problem)
         {
             NoticeHost.Show(T("记下了，但还没存上"), problem, NoticeTone.Warning);
         }
-        else
+        else if (!FlyAway(id, panel, _scale))
         {
             NoticeHost.Show(T("已记下"), store.Book.Find(id)?.DisplayTitle ?? string.Empty, NoticeTone.Normal,
                 new NoticeAction(T("打开"), () => NotesHost.Open(id), Opens: true));
         }
+    }
+
+    /// <summary>
+    /// 存好后一张纸条从正文处飞进屏幕边那叠的药丸（mac 0.11.0 手感 F3，NoteFly）：看得见记到哪了，飞了就不再出「已记下」的提示（返回 true）。
+    /// 系统关了动画效果、读屏开着、面板所在的屏上没放那叠、药丸没露着（不显示药丸、一直展开、扇着、被全屏程序盖住）、这条归档了时不飞，
+    /// 照旧出提示。读屏开着时不飞是 Windows 自己定的：mac 飞了只给读屏说一句，这里从刚收起的面板发的读屏通知不保证念得出来，
+    /// 提示自己会播报、还带「打开」。panel：面板收起前的框（物理像素）。
+    /// </summary>
+    private static bool FlyAway(string id, RectInt32 panel, double scale)
+    {
+        if (Motion.Reduced || ScreenReader.IsOn || NoteStore.Instance?.Book.Find(id) is not { } note
+            || NoteDeck.Landing(id, panel.X + panel.Width / 2, panel.Y + panel.Height / 2) is not { } target)
+        {
+            return false;
+        }
+
+        // 正文那一块：去掉顶上「记到」那一行（44）和底栏（36）
+        var top = 44 * scale;
+        var body = new RectD(panel.X, panel.Y + top, panel.Width, Math.Max(panel.Height - top - 36 * scale, 40 * scale));
+        var end = new RectD(target.Rect.X, target.Rect.Y, target.Rect.Width, target.Rect.Height);
+        NoteFly.Fly(note.Color, body, end, scale, target.Land);
+        return true;
     }
 
     /// <summary>Esc：清空并收起；清掉的不是空的，提示里能「恢复」。</summary>
