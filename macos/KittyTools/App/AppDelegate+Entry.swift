@@ -210,6 +210,7 @@ extension AppDelegate {
     case .pauseClipboard: togglePauseRecording()
     case .skipNextCopy: toggleSkipNextCopy()
     case .copyToTranslate: toggleCopyToTranslate()
+    case .stopPasteQueue: stopPasteQueue(.stopped)
     case .pinsToggle: pins.toggleHidden()
     case .pinsClose: closeAllPins()
     case .settings: showSettings()
@@ -240,6 +241,7 @@ extension AppDelegate {
       statusPresets: StatusPreset.load(),
       statusEntersFirst: UserDefaults.standard.bool(forKey: Prefs.statusScreenHotKeyEntersFirst),
       statusExitTitle: statusScreen.exitableTitle,
+      pasteQueue: pasteQueue?.position,
       features: Feature.enabled)
   }
 
@@ -287,6 +289,7 @@ extension AppDelegate {
     case .keepAwake: keepAwake.toggle()
     case .appShortcuts: appShortcuts.toggle()
     case .transcribe: transcribeCenter.chooseFiles()
+    case .pasteNext: pasteNextInQueue()
     }
   }
 

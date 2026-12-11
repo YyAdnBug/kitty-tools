@@ -19,6 +19,8 @@
 // - 便签的正文（NoteTextView）里：不发合成按键，等打的最后一个字落进正文（键先过拦截、后到本 App 的主线程，最多等 0.3 s），
 //   直接把那段关键词换成内容（insertText(_:replacementRange:)，能 ⌘Z），不借剪贴板；{cursor} 照样挪光标
 // - 日志只记没展开的原因和拦截是哪一种，不记关键词、不记打的字
+// - 剪贴板的粘贴队列（第七轮体检 N9）借这条拦截听 ⌘V（不另建一处）：排着时 watchesPaste（AppDelegate 设），有辅助功能就起着——
+//   片段展开关着、没有关键词也起；status 照旧只说片段展开（设置页看它），只为队列起着时不展开任何东西（expand 看 status）
 
 import AppKit
 import Carbon.HIToolbox
@@ -57,6 +59,20 @@ import Synchronization
   @ObservationIgnored var isBusy: () -> Bool = { false }
   /// 带 {input} 的片段：删掉关键词之后交给剪贴板面板问（第 3 批接）；nil = 这种片段不展开
   @ObservationIgnored var fill: ((ClipItem) -> Void)?
+  /// 粘贴队列排着（第七轮体检 N9，AppDelegate 设）：拦截也听发给别的 App 的 ⌘V，听到了调 onPaste
+  @ObservationIgnored var watchesPaste = false {
+    didSet {
+      guard watchesPaste != oldValue else { return }
+      shared.watchesPaste.store(watchesPaste, ordering: .relaxed)
+      apply()
+    }
+  }
+  @ObservationIgnored var onPaste: (() -> Void)?
+  /// 排着队时拦截没建起来 / 中途失效了：⌘V 不会再自动换，岛上要重说一遍（AppDelegate 设）
+  @ObservationIgnored var onPasteLost: (() -> Void)?
+  /// 粘贴队列此刻听得到 ⌘V（拦截线程起着）：听不到的（没有辅助功能、建不起来）只能按「粘贴下一条」换。
+  /// ponytail: 线程起着不等于拦截建成了——建不起来要等它报回来（tapFailed）才知道，这之前当成听得到
+  var listensForPaste: Bool { watchesPaste && thread != nil }
   // ponytail: 没有给截图自检、单测换掉通知和条目监听的口子：只在 AppDelegate 里建一份（截图自检、内存探针给设置页传 nil）
 
   /// 拦截线程投回主线程时找到这一份（init 里 self 还不能被闭包拿着）
@@ -69,9 +85,13 @@ import Synchronization
     self.store = store
     self.defaults = defaults
     let relay = Relay()
-    shared = KeywordTap.Shared { match in
-      Task { @MainActor in relay.expander?.expand(match) }
-    }
+    shared = KeywordTap.Shared(
+      matched: { match in
+        Task { @MainActor in relay.expander?.expand(match) }
+      },
+      pasted: {
+        Task { @MainActor in relay.expander?.onPaste?() }
+      })
     super.init()
     relay.expander = self
     let centers = [
@@ -129,7 +149,8 @@ import Synchronization
       gaveUp = true
     }
     let added = Self.isOn(defaults)
-    if !added { gaveUp = false }
+    // 只为粘贴队列起着、建不起来的那次也要记着（不然每次 apply 都重起、重报）
+    if !added, !watchesPaste { gaveUp = false }
     let keywords = added ? Self.keywords(in: store.items) : []
     shared.keywords.withLock { if $0 != keywords { $0 = keywords } }
     let next: Status =
@@ -144,14 +165,17 @@ import Synchronization
       } else {
         .running
       }
-    if next == .running {
+    // 粘贴队列排着时也起（只要辅助功能，同片段展开；建不起来过的等下一次 refresh）
+    let queues = watchesPaste && !gaveUp && Permissions.isAccessibilityTrusted
+    if next == .running || queues {
       if thread == nil {
         generation += 1
         let current = generation
         thread = KeywordTap.start(shared: shared) { [weak self] in
           Task { @MainActor in self?.tapFailed(generation: current) }
         }
-        Log.clipboard.notice("片段展开：开始听键盘")
+        Log.clipboard.notice(
+          "\(next == .running ? "片段展开" : "粘贴队列", privacy: .public)：开始听键盘")
       }
     } else {
       stop()
@@ -171,14 +195,16 @@ import Synchronization
     guard thread != nil, failed == generation else { return }
     thread = nil
     gaveUp = true
-    status = .failed
+    // 照开关重算：只为粘贴队列起着时（片段展开关着、没有关键词）不报成片段展开失败
+    apply()
+    if watchesPaste { onPasteLost?() }
   }
 
   private func stop() {
     guard let thread else { return }
     KeywordTap.stop(thread, shared: shared)
     self.thread = nil
-    Log.clipboard.notice("片段展开：不再听键盘")
+    Log.clipboard.notice("片段展开 / 粘贴队列：不再听键盘")
   }
 
   // MARK: 展开

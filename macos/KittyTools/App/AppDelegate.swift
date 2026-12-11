@@ -421,6 +421,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }()
   /// 菜单栏图标与菜单（启动后才建：单测以本 App 为宿主时不往菜单栏加东西）
   var statusItem: StatusItem?
+  /// 剪贴板的粘贴队列（第七轮体检 N9，AppDelegate+PasteQueue）：nil = 没在排队。不存盘
+  var pasteQueue: PasteQueue?
   /// 标注遮罩（长截图按 A、历史里双击打开，收起就放掉）
   var annotateOverlay: AnnotateOverlay?
   /// 截图历史窗口（菜单栏 / 启动器打开，关掉就放掉）

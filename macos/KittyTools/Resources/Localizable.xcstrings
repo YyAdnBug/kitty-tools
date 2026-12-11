@@ -15345,6 +15345,16 @@
         }
       }
     },
+    "停止粘贴队列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Paste Queue"
+          }
+        }
+      }
+    },
     "停用平滑滚动" : {
       "localizations" : {
         "en" : {
@@ -18301,6 +18311,16 @@
         }
       }
     },
+    "剪贴板 ⌘K「排成队列」后按它粘下一条；授权了辅助功能，直接按 ⌘V 就会自动换下一条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After ⌘K “Queue for Pasting” in Clipboard History, press it to paste the next item. With Accessibility allowed, ⌘V moves on by itself"
+          }
+        }
+      }
+    },
     "剪贴板、启动器、翻译、截图、录制的开关" : {
       "localizations" : {
         "en" : {
@@ -18397,6 +18417,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "the clipboard command"
+          }
+        }
+      }
+    },
+    "剪贴板换成了别的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The clipboard now holds something else"
           }
         }
       }
@@ -22689,6 +22719,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "On another desktop"
+          }
+        }
+      }
+    },
+    "在剪贴板历史里多选几条，⌘K「排成队列」" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select several items in Clipboard History, then ⌘K “Queue for Pasting”"
           }
         }
       }
@@ -33987,6 +34027,16 @@
         }
       }
     },
+    "授权辅助功能后每次 ⌘V 自动换下一条；现在用「粘贴下一条」换" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Accessibility so ⌘V moves on by itself; for now, use “Paste Next”"
+          }
+        }
+      }
+    },
     "排列" : {
       "localizations" : {
         "en" : {
@@ -34043,6 +34093,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sort: manual order / recently modified"
+          }
+        }
+      }
+    },
+    "排成队列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queue for Pasting"
           }
         }
       }
@@ -40869,6 +40929,16 @@
         }
       }
     },
+    "每按一次 ⌘V 粘一条，粘完自动换下一条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each ⌘V pastes the next item in turn"
+          }
+        }
+      }
+    },
     "每月" : {
       "localizations" : {
         "en" : {
@@ -42090,6 +42160,16 @@
         }
       }
     },
+    "没有排着的粘贴队列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No paste queue"
+          }
+        }
+      }
+    },
     "没有排除的 App" : {
       "localizations" : {
         "en" : {
@@ -42824,6 +42904,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "没能执行「%1$@」：%2$@的菜单变了"
+          }
+        }
+      }
+    },
+    "没能排成队列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t queue for pasting"
           }
         }
       }
@@ -44745,6 +44835,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settings, snippets, favorites, and more can sync now too: select the categories below, and you’ll be asked whether to merge as you select each one"
+          }
+        }
+      }
+    },
+    "现在听不到 ⌘V，用「粘贴下一条」换下一条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t hear ⌘V right now; use “Paste Next” to move on"
           }
         }
       }
@@ -47270,6 +47370,16 @@
         }
       }
     },
+    "粘贴下一条" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste Next"
+          }
+        }
+      }
+    },
     "粘贴为纯文本" : {
       "localizations" : {
         "en" : {
@@ -47356,6 +47466,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Paste the selected item (or double-click; Settings can make it a single click. With several selected: text is merged, files are pasted together, anything else one by one)"
+          }
+        }
+      }
+    },
+    "粘贴队列 %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste Queue %@"
+          }
+        }
+      }
+    },
+    "粘贴队列到最后一条了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste queue is at the last item"
+          }
+        }
+      }
+    },
+    "粘贴队列已停止" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste queue stopped"
+          }
+        }
+      }
+    },
+    "粘贴队列已粘完" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste queue finished"
           }
         }
       }

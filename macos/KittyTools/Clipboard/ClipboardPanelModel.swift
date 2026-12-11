@@ -71,12 +71,13 @@ import Observation
     var id: String { String(describing: self) }
   }
 
-  /// 填完空要接着做的那次粘贴 / 复制：条目（按当时的顺序）、要问的空、是不是复制、粘贴方式
+  /// 填完空要接着做的那次粘贴 / 复制：条目（按当时的顺序）、要问的空、是不是复制、粘贴方式；queues：是排成队列（第七轮体检 N9）
   struct Fill {
     var items: [UUID]
     var labels: [String]
     var copies: Bool
     var plainText: Bool?
+    var queues = false
   }
 
   /// 一次粘贴 / 复制写进剪贴板的东西：writes 每项是一次写入（逐条粘贴时有多项）
@@ -112,6 +113,8 @@ import Observation
   /// 第 8 批：呼出面板前焦点在自家哪个能编辑的文本视图里（便签正文、标题框的字段编辑器）。有就直接粘进去，
   /// 不发合成按键、不要辅助功能授权；nil = 照旧 Paster.pasteToFrontmost
   @ObservationIgnored var pasteTargetView: () -> NSTextView? = { nil }
+  /// ⌘K「排成队列」备好的条目交出去（AppDelegate 接 startPasteQueue；单测里接住看排了什么）。面板已经收起
+  @ObservationIgnored var startQueue: ([PasteQueue.Entry]) -> Void = { _ in }
   /// 剪贴板的 changeCount（单测换掉它，真剪贴板随时会被别的 App 改）
   @ObservationIgnored var clipboardChangeCount: () -> Int = { NSPasteboard.general.changeCount }
   /// 刘海岛（AppDelegate 给，单测里是 nil）：面板收起、底栏被放大预览挡住、出错时的提示走它
@@ -820,6 +823,27 @@ import Observation
     Paster.recordText?(text)
   }
 
+  /// ⌘K「排成队列」（第七轮体检 N9）：按复制先后（同依次粘贴）一条一条备好要写进剪贴板的样子（和粘贴同一个 payload：片段展开、
+  /// {clipboard} 是排队这一刻的剪贴板、带不带格式看「默认粘贴为纯文本」；条与条之间不补换行），收起面板交给 AppDelegate。
+  /// 带 {input} 的先问（填完回来接着排）；有用不了的条目（图片文件丢了、文件都被移走）整个不排，同粘贴
+  func queue(_ items: [ClipItem], inputs: [String: String]? = nil) {
+    guard items.count > 1 else { return }
+    if let gone = unavailable(items) {
+      island?.show("没能排成队列", detail: gone, tone: .error)
+      return
+    }
+    if inputs == nil, asksInputs(items, copies: false, queues: true, plainText: nil) { return }
+    let plain = pastesPlainByDefault
+    let entries = items.map { item in
+      PasteQueue.Entry(
+        items: payload(for: [item], plainText: plain, inputs: inputs ?? [:]).writes[0],
+        title: item.title)
+    }
+    pendingCopy = nil  // 剪贴板里马上是队列的第一条
+    hidePanel()
+    startQueue(entries)
+  }
+
   /// 写剪贴板、收起面板、粘回原 App（粘贴和「转换」共用）
   private func send(_ payload: Payload) {
     pendingCopy = nil  // 粘贴的那条才是剪贴板里的
@@ -1116,13 +1140,17 @@ import Observation
   }
 
   /// 片段里有 {input} 要填（X20）：开填空对话框、这次先不粘，填完由 finishFill 接着做；没有要填的返回 false
-  private func asksInputs(_ items: [ClipItem], copies: Bool, plainText: Bool?) -> Bool {
+  private func asksInputs(
+    _ items: [ClipItem], copies: Bool, queues: Bool = false, plainText: Bool?
+  ) -> Bool {
     var seen = Set<String>()
     let labels = items.filter(\.isSnippet).flatMap { Snippet.inputs(in: $0.text ?? "") }
       .filter { seen.insert($0).inserted }
     guard !labels.isEmpty else { return false }
     dialog = .fill(
-      Fill(items: items.map(\.id), labels: labels, copies: copies, plainText: plainText))
+      Fill(
+        items: items.map(\.id), labels: labels, copies: copies, plainText: plainText,
+        queues: queues))
     noteActivity()
     return true
   }
@@ -1135,7 +1163,9 @@ import Observation
       island?.show(fill.copies ? "没能复制" : "没能粘贴", detail: "这几条已经删掉了", tone: .error)
       return
     }
-    if fill.copies {
+    if fill.queues {
+      queue(items, inputs: values)
+    } else if fill.copies {
       copy(items, plainText: fill.plainText ?? false, inputs: values)
     } else {
       paste(items, plainText: fill.plainText, inputs: values)
@@ -1451,6 +1481,10 @@ import Observation
       add("复制为纯文本", "doc.on.clipboard", section: 0) { [unowned self] in
         copy(targets, plainText: true)
       }
+    }
+    // 排成队列（第七轮体检 N9）：多选时才有，之后每按一次 ⌘V 粘下一条。队列是剪贴板这个功能的（只剩片段时没有）
+    if showsHistory, targets.count > 1 {
+      add("排成队列", PasteQueue.symbol, section: 0) { [unowned self] in queue(targets) }
     }
     // 转换 ›（第七轮体检 N1）：只对一条文字；这一行出不出现不用真转（TextTransform.offers），子列表进去了才算
     if let single, single.kind == .text, offersTransforms(single) {

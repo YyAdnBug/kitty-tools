@@ -287,10 +287,12 @@ struct NoteBacklogTests {
   }
 
   @Test func deckActionIsLastAndNotes() {
-    // 第五轮体检 N2 的延时截图、issue #48 的暂停 / 继续录制、产品体检 C7 的记下选中的字、2026-12-05 的片段和转文字又追加在它后面
+    // 第五轮体检 N2 的延时截图、issue #48 的暂停 / 继续录制、产品体检 C7 的记下选中的字、2026-12-05 的片段和转文字、
+    // 第七轮体检 N9 的粘贴下一条又追加在它后面
     #expect(
-      HotKeyAction.allCases.suffix(6) == [
+      HotKeyAction.allCases.suffix(7) == [
         .noteDeck, .delayedScreenshot, .recordPause, .noteFromSelection, .snippets, .transcribe,
+        .pasteNext,
       ])
     #expect(
       HotKeyAction.noteFromSelection.feature == .notes
