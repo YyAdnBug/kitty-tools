@@ -17981,6 +17981,26 @@
         }
       }
     },
+    "切回「%@」，在网页空白处点一下；还不行就退出它再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch back to “%@” and click a blank spot on the page; if that doesn’t help, quit and reopen it"
+          }
+        }
+      }
+    },
+    "切回浏览器，在网页空白处点一下；还不行就退出浏览器再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch back to the browser and click a blank spot on the page; if that doesn’t help, quit and reopen the browser"
+          }
+        }
+      }
+    },
     "切换 App" : {
       "localizations" : {
         "en" : {
@@ -33809,16 +33829,6 @@
         }
       }
     },
-    "把「%@」切到后台再切回前台；还不行就退出它再打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch away from “%@” and back; if that doesn’t help, quit and reopen it"
-          }
-        }
-      }
-    },
     "把不常用的拖到竖线左边收起来，给它们腾出地方" : {
       "localizations" : {
         "en" : {
@@ -33895,16 +33905,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Push the pointer into the chosen screen corner and pause to open Launchpad"
-          }
-        }
-      }
-    },
-    "把浏览器切到后台再切回前台；还不行就退出浏览器再打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch away from the browser and back; if that doesn’t help, quit and reopen the browser"
           }
         }
       }
