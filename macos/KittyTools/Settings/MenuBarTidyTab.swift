@@ -6,6 +6,8 @@
 // （要永久不显示的去那里关，D17）；最后「关于这个插件」。行为在 MenuBarTidy/。
 // 15–26（第 2 批，两条分隔线）：没有按 App 的名单——第一组换成「怎么收起」一句（按住 ⌘ 拖到竖线左边）和被刘海挡住的图标；
 // 「新出现的图标」「麦克风、摄像头」不出（分隔线不藏系统的提示，图标归哪段看位置）。
+// 页头下面钉着一块演示（2026-12-11，MenuBarTidyDemo）：打开先演一遍（收起、点小箭头、开着的展开方式、麦克风），停在名单、
+// 「点小箭头」「展开后自动收回」「在菜单栏上显示小箭头」、麦克风和三种展开方式那几行上演那一段，改了演一遍。
 
 import SwiftUI
 
@@ -50,14 +52,36 @@ struct MenuBarTidyTab: View {
   /// 「新建分组…」给哪个 App 起名（nil = 没在起）
   @State private var naming: String?
   @State private var newGroup = ""
+  /// 页头下面那块演示
+  @State private var demo = MenuBarTidyDemoFocus()
 
   var body: some View {
-    form
-      .advancedSheet(.menuBarTidy, inline: drawsAdvanced) { advanced }
-      .onSettingsBecameKey {
-        accessChecks += 1
-        if tidy.isRunning { tidy.scan() }
-      }
+    VStack(spacing: 0) {
+      MenuBarTidyDemo(notch: notches.map { !$0.isEmpty })
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .menuBarTidy)
+      form
+    }
+    .environment(demo)
+    .onAppear {
+      demo.play(
+        MenuBarTidyDemoScene.tour(
+          hover: hover, clickEmpty: clickEmpty, scroll: scroll,
+          capture: !usesDividers && captureExpands))
+    }
+    .onChange(of: click) { demo.changed(.chevron) }
+    .onChange(of: chevron) { demo.changed(.chevron) }
+    .onChange(of: rehide) { demo.changed(.rehide) }
+    .onChange(of: hover) { demo.changed(.hover) }
+    .onChange(of: clickEmpty) { demo.changed(.clickEmpty) }
+    .onChange(of: scroll) { demo.changed(.scroll) }
+    .onChange(of: captureExpands) { demo.changed(.capture) }
+    .advancedSheet(.menuBarTidy, inline: drawsAdvanced) { advanced }
+    .onSettingsBecameKey {
+      accessChecks += 1
+      if tidy.isRunning { tidy.scan() }
+    }
   }
 
   private var form: some View {
@@ -100,6 +124,7 @@ struct MenuBarTidyTab: View {
           }
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.chevron)
         .settingsAnchor(.menuBarTidyClick)
         SettingRow(title: "快捷键打开的面板", subtitle: "快捷键、菜单和启动器打开时放在哪") {
           Picker("快捷键打开的面板", selection: $panelPlace) {
@@ -118,6 +143,7 @@ struct MenuBarTidyTab: View {
           }
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.rehide)
         .settingsAnchor(.menuBarTidyRehide)
         Toggle("切换 App 时收回", isOn: $collapseOnSwitch)
           .gated(by: .menuBarTidy)
@@ -133,6 +159,7 @@ struct MenuBarTidyTab: View {
           Text("关掉后用快捷键、主界面或菜单展开")
         }
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.chevron)
         .settingsAnchor(.menuBarTidyChevron)
         if !usesDividers {
           SettingRow(
@@ -142,6 +169,7 @@ struct MenuBarTidyTab: View {
             Toggle("麦克风、摄像头开始用时展开", isOn: $captureExpands).toggleStyle(.switch)
           }
           .gated(by: .menuBarTidy)
+          .demoHover(MenuBarTidyDemoScene.capture)
           .settingsAnchor(.menuBarTidyCaptureExpands)
         }
       } header: {
@@ -523,15 +551,18 @@ struct MenuBarTidyTab: View {
         Text("停一下就露出来，离开后照常收回")
       }
       .gated(by: .menuBarTidy)
+      .demoHover(MenuBarTidyDemoScene.hover)
       .settingsAnchor(.menuBarTidyHover)
       Toggle("点菜单栏空白处展开、收起", isOn: $clickEmpty)
         .gated(by: .menuBarTidy)
+        .demoHover(MenuBarTidyDemoScene.clickEmpty)
         .settingsAnchor(.menuBarTidyClickEmpty)
       Toggle(isOn: $scroll) {
         Text("在菜单栏上滚动")
         Text("往下拉展开，往上推收起")
       }
       .gated(by: .menuBarTidy)
+      .demoHover(MenuBarTidyDemoScene.scroll)
       .settingsAnchor(.menuBarTidyScroll)
       if !usesDividers {
         SettingRow(
@@ -582,6 +613,7 @@ struct MenuBarTidyTab: View {
       Text("再往左拖过双线（‖）就是始终隐藏；拖回小箭头右边就一直显示")
         .font(.subheadline).foregroundStyle(.secondary)
     }
+    .demoHover(MenuBarTidyDemoScene.collapse)
     let covered = tidy.apps.filter {
       MenuBarSections.coveredByNotch($0.frames, notches: notches ?? MenuBarItems.notchesInAXSpace())
     }
@@ -593,6 +625,7 @@ struct MenuBarTidyTab: View {
           name: Self.displayName(app), count: app.count, outside: false,
           icon: NSRunningApplication(processIdentifier: app.pid)?.icon, bundle: app.bundleID)
       }
+      .demoHover(MenuBarTidyDemoScene.collapse)
     }
     if !covered.isEmpty {
       VStack(alignment: .leading, spacing: 2) {
@@ -649,6 +682,7 @@ struct MenuBarTidyTab: View {
     } label: {
       appLabel(name: name, count: count, outside: outside, icon: icon, bundle: bundle)
     }
+    .demoHover(MenuBarTidyDemoScene.collapse)
   }
 
   private func sectionPicker(bundle: String, name: String) -> some View {

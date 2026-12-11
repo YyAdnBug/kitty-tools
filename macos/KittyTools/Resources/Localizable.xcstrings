@@ -13663,6 +13663,16 @@
         }
       }
     },
+    "不常用的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rarely Used Icons"
+          }
+        }
+      }
+    },
     "不收" : {
       "localizations" : {
         "en" : {
@@ -16773,6 +16783,16 @@
         }
       }
     },
+    "全部露出来一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All Once"
+          }
+        }
+      }
+    },
     "共 %lld 条 · 一直留着" : {
       "localizations" : {
         "en" : {
@@ -17627,6 +17647,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Check Again"
+          }
+        }
+      }
+    },
+    "再点一下小箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the Arrow Again"
           }
         }
       }
@@ -31502,6 +31532,26 @@
         }
       }
     },
+    "往上推" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push Up"
+          }
+        }
+      }
+    },
+    "往下拉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pull Down"
+          }
+        }
+      }
+    },
     "往下拉展开，往上推收起" : {
       "localizations" : {
         "en" : {
@@ -32145,6 +32195,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open on hover"
+          }
+        }
+      }
+    },
+    "悬停在空白处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hover on Empty Space"
           }
         }
       }
@@ -36961,6 +37021,16 @@
         }
       }
     },
+    "收回去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Again"
+          }
+        }
+      }
+    },
     "收回边缘" : {
       "localizations" : {
         "en" : {
@@ -37359,6 +37429,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "In “Kitty Tools”"
+          }
+        }
+      }
+    },
+    "收进小箭头后面" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tucked Away"
           }
         }
       }
@@ -46428,6 +46508,16 @@
         }
       }
     },
+    "点一下小箭头" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click the Arrow"
+          }
+        }
+      }
+    },
     "点一下搜索框能留住，打字搜菜单里的名字；启动器里打字也搜得到当前 App 的菜单项，没有快捷键的也算" : {
       "localizations" : {
         "en" : {
@@ -46674,6 +46764,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click a shortcut field and press a new combination, or quickly press one of ⌘ ⌥ ⌃ ⇧ twice; Esc cancels, ⌫ clears, and right-click restores the default. Pressing twice needs Accessibility permission."
+          }
+        }
+      }
+    },
+    "点空白处" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Empty Space"
           }
         }
       }
@@ -51874,6 +51974,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Statuses you added or changed can’t be recovered once deleted."
+          }
+        }
+      }
+    },
+    "自己收回去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides Again"
           }
         }
       }
@@ -59167,6 +59277,46 @@
         }
       }
     },
+    "露出 %@后" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After %@"
+          }
+        }
+      }
+    },
+    "露出收起的图标" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal Icons"
+          }
+        }
+      }
+    },
+    "露出来以后不收回" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stays Shown"
+          }
+        }
+      }
+    },
+    "露出来，再点收回去" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show or Hide"
+          }
+        }
+      }
+    },
     "青" : {
       "localizations" : {
         "en" : {
@@ -59584,6 +59734,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Records the microphone and your Mac’s sound together"
+          }
+        }
+      }
+    },
+    "麦克风开始用" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mic Starts"
           }
         }
       }
