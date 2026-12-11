@@ -3819,7 +3819,8 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
     连接上有 `audioChannels.averagePowerLevel`（20 Hz 主线程读，各声道取最响，`MicrophoneCapture.loudest`），出错（磁盘满、设备没了、编码出错）
     自己收好文件、回调 `didFinishRecording(error:)`。委托在别的线程回调：`CaptureEvents` 无状态、只投 AsyncStream（同 `RecordingEvents`）。
     开始写（`didStartRecording`）才出 HUD、开始计时；开了会话 5 s 还没开始写当没开起来（不留文件）；叫停后 HUD、停止项当场收，文件收好
-    （`didFinish`）再挪，10 s 还没收好就停掉会话、当收好了。没人叫停却停了：设备不在了按「麦克风断开了」，别的按「录音意外停止」，已录的
+    （`didFinish`）再挪，10 s 还没收好就停掉会话、当收好了（两个超时都按醒着的时间算，`Task.sleep(…, clock: .suspending)`：那一下
+    合了盖，醒来不马上判失败；评审补的）。会话开不起来时把事件流也收掉（`start` 返回 false 之前 `feed.finish()`，不留一个一直等着的 Task）。没人叫停却停了：设备不在了按「麦克风断开了」，别的按「录音意外停止」，已录的
     部分照存（原来靠 20 Hz 看 `isRecording` 的那条 ponytail 去掉）。授权（只在开录时问）、中断（系统睡眠、开录时的那个设备断开、磁盘不到
     1 GB）、「没听到声音」、闪退恢复（`recover`）、挪文件都照旧。`startRunning` / `stopRunning` 在主线程等（同原来 `record()` 在主线程）。
   - 边录边转：同一个会话另挂一个 `AVCaptureAudioDataOutput`（只在要边录边转时；`audioSettings` 要 Float32 交错的 PCM，`LiveAudio.chunk`
@@ -3830,7 +3831,7 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   - 显示：录音 HUD 计时下面一行 11 pt 再次文字色写这一次用的麦克风（`RecordingHUD.setMicrophone`：和计时的字左对齐、最宽 160 尾部截断、
     高度不变、右边线不动；只录系统声音、「两者」没拿到麦克风授权时没有这行）；「两者」写录屏管线开流时定下的那个（`ScreenRecorder.microphoneID`）。
     录制条、录音控制条待录时麦克风开关的提示写这一次会用的那个（`RecordBar.currentInput(defaults)`，原来一直写系统默认的）。
-  - ponytail：样本时刻按主机时钟算（同录屏管线，没在真机核对）；`startRunning` 在主线程等，蓝牙耳机切通话模式这类慢设备会卡一下，真卡
+  - ponytail：样本时刻按主机时钟算（同录屏管线，没在真机核对；暂停之后的字幕时间会不会多出暂停那一段，HANDTEST 第七轮体检 104 专门看）；`startRunning` 在主线程等，蓝牙耳机切通话模式这类慢设备会卡一下，真卡
     得明显就把会话挪到自己的串行队列上；暂停时会话开着、菜单栏的麦克风指示照亮（停会话就接不上同一个文件）。没做：待录时的电平预览、
     设置里「跟随系统输入」后面写现在默认的是哪个。
 - **N9 剪贴板粘贴队列：连续粘几样，每按一次 ⌘V 粘下一条**（对标那类剪贴板工具 2025-11 改版的粘贴队列；第四轮 X22、产品体检 N5 都选了
