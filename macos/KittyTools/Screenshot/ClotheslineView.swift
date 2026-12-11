@@ -445,7 +445,7 @@ private enum PegArt {
 
 /// 一张卡片上的鼠标（第 2 批，拍板 C3）：本 App 从不激活、面板平时不当 key（HoverKeyPanel 只在停着时临时接键盘），SwiftUI 的 onHover 和点击手势在这种窗口里
 /// 都不稳（常驻缩略图同样自建追踪区，mac-overlay-panel §8），所以悬停、单击 / 双击、点 ✕、拖出去都在这里收。
-/// 单击和双击分得开：单击先排在双击间隔之后，期间来了第二下就作废（SwiftUI 两个 tap 手势叠着时单击会先响一次）。
+/// 单击当场拷贝、不等双击间隔（2026-12-11：等的话岛上的提示晚半秒）；双击的第一下也拷了，第二下再改标注 / 打开。
 /// 拖出去用 AppKit 的拖拽会话，**拖到废纸篓（operation 是 .delete）、拖进文件夹（.move）就取下**——SwiftUI 的 onDrag
 /// 没有结束回调，收不到这件事。拖出目录里那份才许 .move（ClotheslineLayout.dragOperations，第 3 批）：访达在同一块盘上
 /// 放下来报移动；拖进别的 App 报拷贝，卡片留着。ponytail: 拖到另一块盘上访达也报拷贝，和拖进别的 App 分不出来，卡片留着；
@@ -521,9 +521,6 @@ private struct CardMouse: NSViewRepresentable {
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       guard window == nil else { return }
-      // 卡片被取下 / 面板收起：等着的那一下单击作废（不然动作落在已经不在绳子上的那条上）
-      NSObject.cancelPreviousPerformRequests(
-        withTarget: self, selector: #selector(fireClick), object: nil)
       setInside(false)
     }
 
@@ -544,8 +541,6 @@ private struct CardMouse: NSViewRepresentable {
       else { return }
       self.pressedAt = nil
       dragging = file
-      NSObject.cancelPreviousPerformRequests(
-        withTarget: self, selector: #selector(fireClick), object: nil)
       let item = NSDraggingItem(pasteboardWriter: file as NSURL)
       item.setDraggingFrame(bounds, contents: image)
       beginDraggingSession(with: [item], event: event, source: self)
@@ -555,14 +550,11 @@ private struct CardMouse: NSViewRepresentable {
       guard let pressedAt, bounds.contains(pressedAt) else { return }
       self.pressedAt = nil
       if closeRect.contains(pressedAt) { return onClose() }
-      NSObject.cancelPreviousPerformRequests(
-        withTarget: self, selector: #selector(fireClick), object: nil)
       guard event.clickCount < 2 else { return onDoubleClick() }
-      // 单击先等一个双击间隔：第二下来了就作废
-      perform(#selector(fireClick), with: nil, afterDelay: NSEvent.doubleClickInterval)
+      // 单击当场拷贝（2026-12-11 用户：原来先等一个双击间隔、第二下没来才拷，岛上的「已复制」晚约半秒）。
+      // 双击照旧改标注 / 打开，它的第一下已经拷过了——剪贴板里多了这张图，不碍事
+      onClick()
     }
-
-    @objc private func fireClick() { onClick() }
 
     func draggingSession(
       _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext

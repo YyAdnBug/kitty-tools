@@ -548,6 +548,10 @@ import UniformTypeIdentifiers
   /// 原图（用时才读盘，解码在主线程外；录制的那几条没有原图）
   func image(for id: UUID) async -> CGImage? { await Self.decode(url(for: id)) }
 
+  /// 原图的 PNG 原样读出来（读盘在主线程外）：没画标注的那条拷贝时直接放进剪贴板，不解码再编一遍——5K 编一遍
+  /// 0.25–0.4 s，岛上的「已复制」跟着晚（2026-12-11）。存的时候就是按 72 × 倍率的 DPI 编的，和重编出来的一样
+  func originalPNG(for id: UUID) async -> Data? { await Self.read(url(for: id)) }
+
   /// 成品图（原图 + 标注）：没画标注就是原图本身，不白渲一遍（拍板 A1、C2）。
   /// 拷贝 / 存储 / 钉图、拖出去都走它。读原图在主线程外，合成在主线程（Annotation.render 是 MainActor 的）
   func composed(_ item: Item) async -> CGImage? {
@@ -848,6 +852,10 @@ import UniformTypeIdentifiers
     context.draw(image, in: CGRect(origin: .zero, size: size))
     guard let small = context.makeImage() else { return nil }
     return await ScreenshotOutput.png(small, scale: 1)
+  }
+
+  @concurrent nonisolated private static func read(_ url: URL) async -> Data? {
+    try? Data(contentsOf: url)
   }
 
   /// 读盘、当场解码（kCGImageSourceShouldCacheImmediately：不然解码拖到第一次画的时候、又回到主线程上，同

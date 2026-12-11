@@ -13,7 +13,7 @@
 // 照 AppDelegate.output(.copy) 的先后走一遍：起飞（slot、prepare、expect、FlyCard.fly）→ 主线程外编 PNG → 记历史 →
 // 写剪贴板 → land → 等历史记好挂上（pegWhenRecorded）。期间挂一条显示链，记主线程每一拍回调的时刻：主线程被占着回调就晚，
 // 间隔超过 1.5 拍算卡。costs() 屏外单独量几样主线程上的活（起飞时缩卡片图、有标注时合成、剪贴板读文件承诺时当场编码、
-// 写剪贴板），和飞行卡片的第一帧：几种图（原图、重画成各色彩空间、半分辨率、缩略图）各摆一遍。
+// 写剪贴板、从历史拷贝一条时解码再编 vs 原样读），和飞行卡片的第一帧：几种图（原图、重画成各色彩空间、半分辨率、缩略图）各摆一遍。
 // 结果 grep「clothesline-hitch」。只看主线程这一侧；渲染服务那一侧（大图传上去、阴影离屏）这里看不到。
 
 import AppKit
@@ -185,9 +185,24 @@ struct ClotheslineHitchProbeTests {
           ],
           scale: scale)
       }
+      // 从截图历史拷贝一条没画标注的（晾衣绳单击）：原来读盘解码再编一遍 PNG，2026-12-11 起原图的 PNG 原样读
+      let file = FileManager.default.temporaryDirectory.appending(
+        path: "kitty-clothesline-hitch-\(UUID().uuidString).png")
+      try png?.write(to: file)
+      defer { try? FileManager.default.removeItem(at: file) }
+      let reencode = clock.measure {
+        let source = CGImageSourceCreateWithURL(file as CFURL, nil)
+        let decoded = source.flatMap {
+          CGImageSourceCreateImageAtIndex(
+            $0, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        }
+        _ = decoded.flatMap { ScreenshotOutput.encode($0, scale: scale) }
+      }
+      let raw = clock.measure { _ = try? Data(contentsOf: file) }
       lines.append(
         "\(scenario.name)：起飞缩卡片图 \(Self.ms(card))、当场编 PNG（文件承诺被读）\(Self.ms(encode))"
-          + "（\(size / 1024) KB）、写剪贴板 \(Self.ms(paste))、合成一个标注 \(Self.ms(compose))")
+          + "（\(size / 1024) KB）、写剪贴板 \(Self.ms(paste))、合成一个标注 \(Self.ms(compose))、"
+          + "从历史拷贝：解码再编 \(Self.ms(reencode)) / 原样读 \(Self.ms(raw))")
     }
     for line in lines { print("clothesline-hitch 单项 \(line)") }
 

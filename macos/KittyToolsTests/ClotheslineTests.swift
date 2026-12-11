@@ -618,6 +618,50 @@ struct ClotheslineTests {
     #expect(!line.isWatchingMouse, "挂着的全删光了，鼠标监听还装着")
   }
 
+  /// 挂着的、固定的跨重启（2026-12-11 用户「全部保留」）：记在偏好里，新起的一根（同重新打开 App）挂回去——先后、
+  /// 固定照旧，历史里已经没有的不挂；「截完图放哪」换成别的就取下、记着的清掉，换回来是空的
+  @MainActor @Test func pegsSurviveRestarts() throws {
+    let root = FileManager.default.temporaryDirectory.appending(
+      path: "kitty-clothesline-\(UUID().uuidString)")
+    let suite = "kitty-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      defaults.removePersistentDomain(forName: suite)
+    }
+    let history = try ShotHistory(
+      db: Database(path: ":memory:"), directory: root.appending(path: "shots"))
+    let items = (0..<3).map {
+      ShotHistory.Item(
+        id: UUID(), kind: .shot, createdAt: Date.now.addingTimeInterval(Double($0)),
+        pixelSize: photo, scale: 2)
+    }
+    history.seed(items)
+    let line = Clothesline(history: history)
+    line.placement = { .clothesline }
+    line.memory = defaults
+    line.start()
+    defer { line.stop() }
+    line.model.setPegged(items.map(\.id))
+    line.model.setKept(items[2].id, true)
+    // 退出不走 stop；关着的这段时间历史里第一张被清掉了（按天数 / 总量）
+    history.remove([items[0].id])
+    let again = Clothesline(history: history)
+    again.placement = { .clothesline }
+    again.memory = defaults
+    again.start()
+    defer { again.stop() }
+    #expect(again.model.pegged == [items[1].id, items[2].id])
+    #expect(again.model.kept == [items[2].id])
+    #expect(again.isWatchingMouse)
+    again.placement = { .corner }
+    again.start()
+    #expect(again.model.pegged.isEmpty)
+    again.placement = { .clothesline }
+    again.start()
+    #expect(again.model.pegged.isEmpty, "换成别的落点时记着的没清掉")
+  }
+
   /// 「保留截图历史」关着时挂不上：没有落点、绳子不先滑下来等（记不下就没有编号），打开之后照常
   @MainActor @Test func noSlotWhileHistoryIsOff() throws {
     let screen = try #require(NSScreen.screens.first)

@@ -199,6 +199,11 @@ enum Prefs {
   /// 截完图放哪（2026-10-26 晾衣绳拍板 B1，ShotPlacement 的 rawValue）：corner 右下角的常驻缩略图（默认，
   /// 体检 D18 原来那样）/ clothesline 挂到屏幕顶上的晾衣绳上 / none 都不要（只进历史，飞行卡片落地停 0.9 s 就滑走）
   static let screenshotPlacement = "screenshotPlacement"
+  /// 晾衣绳上挂着的、固定的那几张（截图历史的编号字符串，挂上 / 固定的先后；2026-12-11 用户「全部保留」：重新安装、
+  /// 更新、重启后照旧挂着，推翻拍板 B3 的「退出即清」）。这台电脑自己的状态、**不注册默认值**（不导出、不同步：
+  /// 编号只对这台的截图历史有意义）；关掉截图、「截完图放哪」换成别的时清掉（Clothesline.stop）
+  static let clotheslinePegged = "clotheslinePegged"
+  static let clotheslineKept = "clotheslineKept"
   /// 截图工具栏（和录屏的录制条、开录后的录制 HUD）贴选区哪边（2026-11-05 拍板，设置 › 截图「工具栏位置」）：
   /// right 栏的右边线对齐选区右边线（默认：从左上往右下拖完，✓ 就在鼠标旁边）/ center 选区下方居中（0.7.1 及之前）。
   /// 读它用 toolbarAlignsRight

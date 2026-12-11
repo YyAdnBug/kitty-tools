@@ -460,7 +460,7 @@ extension AppDelegate {
     }
 
     // 晾衣绳（第十族）：截图开着、而且「截完图放哪」选的就是它才听鼠标（start 自己再查一次落点，
-    // 选了别的就当场取下、收起）；截图关掉时也取下全部（挂着的标记本来就不跨重启）
+    // 选了别的就当场取下、收起）；截图关掉时也取下全部（偏好里记着的跟着清掉）。第一次起时把上次挂着的挂回去
     if Feature.screenshot.isOn { clothesline.start() }
 
     if turnedOn.contains(.reminders) { reminders.start() }

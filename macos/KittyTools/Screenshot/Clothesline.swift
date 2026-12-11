@@ -2,7 +2,8 @@
 // mac-overlay-panel §14、长相在 mac-whisker/capture.md「晾衣绳」）：截完图挂到屏幕顶上一根绳子上，
 // 手边常备一排——它和右下角的常驻缩略图二选一（设置 › 截图「截完图放哪」，拍板 B1）。
 // 挂的就是截图历史里的那几条（拍板 B2：挂着的在这里记一笔，取下只是把这一笔去掉，历史不动；历史里删掉的跟着取下，forget），
-// 不另存一份数据，也不跨重启（B3：退出即清）。最多 8 张、屏幕窄时按宽度减，超了最旧的自动取下（还在历史里）。
+// 不另存一份数据；挂着的、固定的编号记在这台 Mac 的偏好里，重新安装、更新、重启后照旧挂着（2026-12-11 用户「全部保留」，
+// 推翻 B3 的「退出即清」；memory）。最多 8 张、屏幕窄时按宽度减，超了最旧的自动取下（还在历史里）。
 // 什么时候出来（C1 D3）：鼠标停在菜单栏那一条上 0.3 秒，绳子受重力从菜单栏后面掉下来，离开 0.4 秒整块滑回去；
 // 只在鼠标所在的那块屏上，换屏跟过去；另有一个可设的全局快捷键（HotKeyAction.clothesline，默认不占键）。收不收按鼠标位置算，
 // 不用追踪区的进出（面板改尺寸会重建追踪区、淡出时进来的事件会丢，同程序坞预览 mac-dock-preview §5）。
@@ -22,7 +23,8 @@ import SwiftUI
 
 /// 绳子上要画的东西（Clothesline 填，视图只读）
 @Observable final class ClotheslineModel {
-  /// 挂着的历史编号，挂上的先后（先挂上的靠外）。**它就是「挂着」那个标记**（拍板 B2）：不进库、不跨重启
+  /// 挂着的历史编号，挂上的先后（先挂上的靠外）。**它就是「挂着」那个标记**（拍板 B2）：不进库，记在这台 Mac 的偏好里
+  /// 跨重启（Clothesline.memory，2026-12-11）
   private(set) var pegged: [UUID] = []
   /// 这块屏上排好的样子（面板内坐标）
   var plan = ClotheslineLayout.Plan()
@@ -38,7 +40,7 @@ import SwiftUI
   private(set) var provided: [UUID: Placeholder] = [:]
   /// 飞过来那张的角标（复制 / 保存成功了才弹，FlyCard.Landing）：交给绳子上的这张卡弹，弹完一会儿收掉
   private(set) var badges: [UUID: FlyCard.Landing] = [:]
-  /// 固定住的那几张，按固定的先后（2026-12-09 第 3 批）：排在最左、夹子深灰，新截图挤不掉；同 pegged，不跨重启
+  /// 固定住的那几张，按固定的先后（2026-12-09 第 3 批）：排在最左、夹子深灰，新截图挤不掉；同 pegged，跨重启
   private(set) var kept: [UUID] = []
   /// 空格正在看大图的那一张和它的文件（ClotheslinePreview 读）
   var previewing: UUID?
@@ -62,6 +64,8 @@ import SwiftUI
   private(set) var redraws = 0
   /// 卡片上的动作（Clothesline 接）
   @ObservationIgnored var onCommand: (ShelfCard.Command, ShotHistory.Item) -> Void = { _, _ in }
+  /// 挂着的、固定的那两串变了（Clothesline 接：记进偏好，重启后挂回去）
+  @ObservationIgnored var onListChange: () -> Void = {}
   /// 截图历史：绳子只是它的一个视图（B2）。这次用不了（功能关着、历史关着）时是 nil，什么都挂不上
   @ObservationIgnored let history: ShotHistory?
 
@@ -120,6 +124,7 @@ import SwiftUI
   func setKept(_ id: UUID, _ on: Bool, at index: Int? = nil) {
     kept.removeAll { $0 == id }
     if on, pegged.contains(id) { kept.insert(id, at: min(index ?? kept.count, kept.count)) }
+    onListChange()
   }
 
   /// 一张的原图像素尺寸：历史里的，或者占位那张
@@ -172,6 +177,7 @@ import SwiftUI
       kept.removeAll { !still.contains($0) }
     }
     badgesShown.formIntersection(still)
+    onListChange()
   }
 
   /// 先挂占位（历史还没记好）
@@ -219,6 +225,9 @@ import SwiftUI
   var reducesMotion: () -> Bool = { Style.reduceMotion }
   /// 「截完图放哪」现在选的是哪个（单测注入）：不是晾衣绳的话这根绳子整个不开——见 start()
   var placement: () -> Prefs.ShotPlacement = { Prefs.ShotPlacement.current() }
+  /// 挂着的、固定的那几张记在哪（Prefs.clotheslinePegged / clotheslineKept；AppDelegate 给 .standard）：重新安装、更新、
+  /// 重启后照旧挂着（2026-12-11 用户「全部保留」）。没给（单测、探针）就不记、也不挂回——测试不写用户的偏好
+  var memory: UserDefaults?
 
   private var panel: HoverKeyPanel?
   private var host: ClotheslineHost?
@@ -281,6 +290,7 @@ import SwiftUI
     model = ClotheslineModel(history: history)
     super.init()
     model.onCommand = { [unowned self] command, item in perform(command, on: item) }
+    model.onListChange = { [unowned self] in remember() }
     model.onHover = { [unowned self] id in panel?.pointer(inside: id != nil) }
   }
 
@@ -373,12 +383,36 @@ import SwiftUI
   /// 偏好一变 AppDelegate.applyFeatures 就再调一次这里
   func start() {
     guard placement() == .clothesline else { return stop() }
+    if !started { restore() }
     started = true
     updateWatching()
   }
 
-  /// 停（关掉截图功能、退出）：收起、取下全部（挂着的标记本来就不跨重启），面板当场放掉（R10：原来一直留着，
-  /// 空闲回收又只在截图开着时才放它）
+  /// 上次挂着的那几张挂回去（启动、打开截图、换回晾衣绳时；历史里已经没有的不挂）：先后和固定照旧。不出来、不摇，
+  /// 鼠标停到菜单栏那一条才滑下来；拖出去那份先备上（表没走，当场做）
+  private func restore() {
+    guard let memory, let history = model.history, model.pegged.isEmpty else { return }
+    let saved = { (key: String) in
+      (memory.stringArray(forKey: key) ?? []).compactMap(UUID.init(uuidString:)).filter {
+        history.item($0) != nil
+      }
+    }
+    // 两串先都读出来：setPegged 一调就把偏好里的那串固定的写成空的
+    let pegged = saved(Prefs.clotheslinePegged)
+    let kept = saved(Prefs.clotheslineKept)
+    model.setPegged(pegged)
+    for id in kept { model.setKept(id, true) }
+    for item in model.items { prepareDragFile(item) }
+  }
+
+  /// 挂着的、固定的记进偏好（每次变了都写：截图历史还没记好的占位也记，挂回去时历史里没有的就不挂）
+  private func remember() {
+    memory?.set(model.pegged.map(\.uuidString), forKey: Prefs.clotheslinePegged)
+    memory?.set(model.kept.map(\.uuidString), forKey: Prefs.clotheslineKept)
+  }
+
+  /// 停（关掉截图功能、「截完图放哪」换成别的）：收起、取下全部（偏好里记着的跟着清掉，再开时是空的；退出 App 不走这里，
+  /// 挂着的照旧记着），面板当场放掉（R10：原来一直留着，空闲回收又只在截图开着时才放它）
   func stop() {
     started = false
     awaitingCard = false

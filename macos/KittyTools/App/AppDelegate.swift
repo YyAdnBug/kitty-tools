@@ -185,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     line.onHide = { [unowned self] in idleReclaim.schedule() }
     line.notch = { [unowned self] in island.notchZone(on: $0) }
     line.actions = shotActions
+    line.memory = .standard  // 挂着的、固定的跨重启（2026-12-11）
     return line
   }()
   /// 状态屏（PLAN §10）：进入时收起三块浮层、停用全局热键，退出时恢复。正在录屏 / 录音时不让进（控制条和停止项
@@ -1259,9 +1260,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             leading: poster.map { Island.thumbnail(of: $0) } ?? .tone)
           return
         }
-        guard let image = await shotHistory.composed(item) else { return missingShot() }
         // 拷成文件时借存过的文件名（同拖出去的那份）
         let name = shotHistory.dragName(for: item)
+        // 没画标注：存着的原图就是成品，PNG 原样放进剪贴板（不解码再编一遍，大图岛上的提示早三四百毫秒，2026-12-11）；
+        // 岛上的小图用历史的缩略图
+        if item.annotations.isEmpty, let png = await shotHistory.originalPNG(for: item.id) {
+          let copied = await copyPNG(png, name: name)
+          let small = await shotHistory.thumbnail(for: item.id)
+          island.show(
+            "已复制截图", detail: copied.detail.map { "\($0)" as LocalizedStringResource },
+            leading: small.map { Island.thumbnail(of: $0) } ?? .tone)
+          return
+        }
+        guard let image = await shotHistory.composed(item) else { return missingShot() }
         guard let copied = await copyImage(image, scale: item.scale, name: name) else { return }
         island.show(
           "已复制截图", detail: copied.detail.map { "\($0)" as LocalizedStringResource },
