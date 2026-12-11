@@ -1357,15 +1357,18 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     // ---- 指针停在卡上时的键盘（PLAN-v26 S5，照 mac 0.10.1 A3 HoverKeyPanel）：停 0.4 秒后临时挂 Ctrl+C 拷贝、Ctrl+S 存储、Esc 关，
-    // 移开 / 关掉就撤。卡片不抢前台（不当 key），所以是临时的全局热键（同录屏倒数的 Esc）。
+    // 移开 / 关掉就撤。卡片不抢前台（不当 key），所以是临时的全局热键。Esc 挂进全 App 那一摞（EscapeKey，PLAN-v43 R229）：
+    // 和录屏倒数、延时截图倒数、录音待录条谁后挂谁收，撤的时候只拿掉自己的（原来自己注册 934，别人先挂着时注册不上）。
     // 拿之前看（复查 C12，mac mayTake，Core HoverKeys）：指针下面真是这张卡、最近 1 秒没在别处按过键（只看真键盘，鼠标移动不算）、
     // 键盘不在本程序别的窗口里；不行就隔 0.4 s 再看，指针离开为止。划词发合成 Ctrl+C 之前撤（KeyActivity.Released，复查 B8）。
 
     public const int CopyKeyId = 932;
     public const int SaveKeyId = 933;
-    public const int CloseKeyId = 934;
 
     private static ScreenshotCard? _keyed;
+
+    /// <summary>挂在 EscapeKey 那一摞里的标识（没挂上是 null）。</summary>
+    private static int? _escape;
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _keysTimerField;
 
@@ -1403,7 +1406,7 @@ internal sealed partial class ScreenshotCard : Window
         var hwnd = HiddenWindow.Hwnd;
         Windows.Win32.PInvoke.RegisterHotKey(hwnd, CopyKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x43);
         Windows.Win32.PInvoke.RegisterHotKey(hwnd, SaveKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x53);
-        Windows.Win32.PInvoke.RegisterHotKey(hwnd, CloseKeyId, 0, 0x1B);
+        _escape = EscapeKey.Push(() => Dismiss());
     }
 
     /// <summary>前台这扇是不是另一张角落卡（不算「键盘在本程序别的窗口里」）。</summary>
@@ -1421,28 +1424,25 @@ internal sealed partial class ScreenshotCard : Window
         var hwnd = HiddenWindow.Hwnd;
         Windows.Win32.PInvoke.UnregisterHotKey(hwnd, CopyKeyId);
         Windows.Win32.PInvoke.UnregisterHotKey(hwnd, SaveKeyId);
-        Windows.Win32.PInvoke.UnregisterHotKey(hwnd, CloseKeyId);
+        EscapeKey.Pop(_escape);
+        _escape = null;
     }
 
-    /// <summary>ShellRuntime 的 WM_HOTKEY：是卡片临时挂的那几个键就交给它，返回 true。</summary>
+    /// <summary>ShellRuntime 的 WM_HOTKEY：是卡片临时挂的 Ctrl+C / Ctrl+S 就交给它，返回 true（Esc 走 EscapeKey.Handle）。</summary>
     public static bool HandleKey(int id)
     {
-        if (_keyed is not { } card || id is not (CopyKeyId or SaveKeyId or CloseKeyId))
+        if (_keyed is not { } card || id is not (CopyKeyId or SaveKeyId))
         {
             return false;
         }
 
-        switch (id)
+        if (id == CopyKeyId)
         {
-            case CopyKeyId:
-                _ = card.CopyAsync();
-                break;
-            case SaveKeyId:
-                _ = card.SaveAsync();
-                break;
-            default:
-                card.Dismiss();
-                break;
+            _ = card.CopyAsync();
+        }
+        else
+        {
+            _ = card.SaveAsync();
         }
 
         return true;

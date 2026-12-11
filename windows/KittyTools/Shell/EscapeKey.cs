@@ -3,7 +3,8 @@
 // 打开录音条、或者反过来，后来的那个没有 Esc；先挂的那方结束时一注销，剩下的也没了。
 // 现在只注册一次（摞里有人就挂着、摞空了才注销），按下时交给最上面那个（Core/EscapeStack.cs）；注销只拿掉自己的。
 // 挂着时别的程序都收不到 Esc：只在倒数那几秒、待录条开着且前台没换时挂。
-// 角落缩略图、晾衣绳悬停时挂的 Ctrl+C / Ctrl+S / Esc 还是自己注册的（块 4 的文件，主会话并的时候改成走这里，见 PLAN-v43 R229）。
+// 角落缩略图、晾衣绳悬停时的 Esc 也挂在这里（并 PLAN-v38 时改的，PLAN-v43 R229）；它们的 Ctrl+C / Ctrl+S 等别的键还是自己注册。
+// 按住不放的自动重复只认第一下（MOD_NOREPEAT）：晾衣绳的 Esc 先收大图、再按才收绳子，按住不该一下子两步都做了。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -23,7 +24,8 @@ internal static class EscapeKey
     {
         if (!_registered)
         {
-            if (!PInvoke.RegisterHotKey(HiddenWindow.Hwnd, HotKeyId, 0, (uint)Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_ESCAPE))
+            if (!PInvoke.RegisterHotKey(HiddenWindow.Hwnd, HotKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_NOREPEAT,
+                    (uint)Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_ESCAPE))
             {
                 Log.Warn("escape.register-failed");
                 return null;

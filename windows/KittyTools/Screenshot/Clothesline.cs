@@ -35,7 +35,6 @@ internal static partial class Clothesline
 {
     public const int CopyKeyId = 960;
     public const int SaveKeyId = 961;
-    public const int CloseKeyId = 962;
     public const int PreviewKeyId = 963;
     public const int BackKeyId = 964;
     public const int DeleteKeyId = 965;
@@ -1463,7 +1462,8 @@ internal static partial class Clothesline
             // 按住不放的自动重复只认第一下（MOD_NOREPEAT，mac 同）
             PInvoke.RegisterHotKey(hwnd, CopyKeyId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x43);
             PInvoke.RegisterHotKey(hwnd, SaveKeyId, HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x53);
-            PInvoke.RegisterHotKey(hwnd, CloseKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x1B);
+            // Esc 挂进全 App 那一摞（EscapeKey，PLAN-v43 R229）：和倒数、录音待录条谁后挂谁收，撤的时候只拿掉自己的
+            _escape = EscapeKey.Push(OnEscape);
             PInvoke.RegisterHotKey(hwnd, PreviewKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x20);
             PInvoke.RegisterHotKey(hwnd, BackKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x08);
             PInvoke.RegisterHotKey(hwnd, DeleteKeyId, HOT_KEY_MODIFIERS.MOD_NOREPEAT, 0x2E);
@@ -1496,9 +1496,24 @@ internal static partial class Clothesline
         _keysTaken = false;
         _keysHeld = false;
         var hwnd = HiddenWindow.Hwnd;
-        foreach (var id in new[] { CopyKeyId, SaveKeyId, CloseKeyId, PreviewKeyId, BackKeyId, DeleteKeyId, UndoKeyId })
+        foreach (var id in new[] { CopyKeyId, SaveKeyId, PreviewKeyId, BackKeyId, DeleteKeyId, UndoKeyId })
         {
             PInvoke.UnregisterHotKey(hwnd, id);
+        }
+
+        EscapeKey.Pop(_escape);
+        _escape = null;
+    }
+
+    /// <summary>挂在 EscapeKey 那一摞里的标识（没挂上是 null）。</summary>
+    private static int? _escape;
+
+    /// <summary>Esc：大图开着时先收大图，不然收起绳子（mac 同）。</summary>
+    private static void OnEscape()
+    {
+        if (!ClotheslinePreview.Close())
+        {
+            Hide();
         }
     }
 
@@ -1529,14 +1544,6 @@ internal static partial class Clothesline
                 break;
             case SaveKeyId when Target() is { } card && !ShotHistoryRules.IsRecording(card.Item.Kind):
                 Perform(ShelfCommand.Save, card.Item, card);
-                break;
-            case CloseKeyId:
-                // 大图开着时先收大图（mac 同）
-                if (!ClotheslinePreview.Close())
-                {
-                    Hide();
-                }
-
                 break;
             case PreviewKeyId:
                 if (!ClotheslinePreview.Close() && Target() is { } shown)

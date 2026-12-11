@@ -1759,19 +1759,19 @@ internal sealed class ShellRuntime
         const uint WmTimeChange = 0x001E;
         if (msg == PInvoke.WM_HOTKEY)
         {
-            // 临时 Esc（录屏倒数、延时截图倒数、录音待录条，叠成一摞交给最后挂的那个，PLAN-v43 R229）
+            // 临时 Esc（录屏倒数、延时截图倒数、录音待录条、指针停着的角落卡和晾衣绳，叠成一摞交给最后挂的那个，PLAN-v43 R229）
             if (EscapeKey.Handle((int)wParam.Value))
             {
                 return;
             }
 
-            // 指针停在角落缩略图上时临时挂的 Ctrl+C / Ctrl+S / Esc（PLAN-v26 S5）。
+            // 指针停在角落缩略图上时临时挂的 Ctrl+C / Ctrl+S（PLAN-v26 S5；它的 Esc 在上面那一摞里）。
             if (ScreenshotCard.HandleKey((int)wParam.Value))
             {
                 return;
             }
 
-            // 指针停在晾衣绳的一张卡上时临时挂的 Ctrl+C / Ctrl+S / Esc（PLAN-v35 D4）
+            // 指针停在晾衣绳的一张卡上时临时挂的 Ctrl+C / Ctrl+S / 空格 / ⌫ / Delete / Ctrl+Z（PLAN-v35 D4、PLAN-v42；它的 Esc 在上面那一摞里）
             if (Clothesline.HandleKey((int)wParam.Value))
             {
                 return;
