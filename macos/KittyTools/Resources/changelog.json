@@ -1,7 +1,7 @@
 [
   {
     "version": "0.11.0",
-    "date": "2026-12-09",
+    "date": "2026-12-11",
     "summary": "刘海岛能显示在主显示器上，别的程序也能把提示推上来，日程开始时能像提醒那样出。新插件「菜单栏收纳」能把别的 App 的菜单栏图标收起来。剪贴板能置顶条目、换成屏幕底部一排卡片，还能排成粘贴队列、加了「转换」，启动器能算时区和日期、搜得到设置项，截图历史能搜图里的字；录屏能录成 GIF、在 App 里修剪，录音能选麦克风。程序坞预览点图标就能收起前台 App；访达右键收短了、每项能选放哪。晾衣绳重做、设置焕新，很多地方加了触控板轻触和更跟手的动效。修了专注模式一直挂在刘海上、刚启动完的 App 抢走输入框键盘等问题。",
     "summaryEn": "The Notch can now show on the main display, other apps can push alerts to it, and calendar events can start like reminders. A new Menu Bar Tidy plugin hides other apps’ menu bar icons. Clipboard can pin items to the top, switch to a row of cards along the bottom of the screen, queue items for pasting and Transform text, the Launcher works out time zones and dates and finds individual settings, and Screenshot History searches text inside images; screen recordings can be saved as GIFs and trimmed in the app, and audio recordings can use a chosen microphone. Dock Preview can collapse the frontmost app when you click its icon, and Finder Menu is shorter with a choice of where each item goes. The Clothesline is rebuilt, Settings are refreshed, and many places now give a light trackpad tap and follow your fingers more closely. Fixed the Focus indicator staying on the Notch and freshly launched apps taking the keyboard from input fields.",
     "changes": [
