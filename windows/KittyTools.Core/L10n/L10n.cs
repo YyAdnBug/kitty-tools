@@ -56,7 +56,20 @@ public static class L10n
         Culture = IsEnglish
             ? CultureInfo.CurrentCulture.TwoLetterISOLanguageName == "en" ? CultureInfo.CurrentCulture : CultureInfo.GetCultureInfo("en-US")
             : CultureInfo.GetCultureInfo("zh-CN");
+        DayFirst = IsEnglish && Culture.DateTimeFormat.MonthDayPattern.TrimStart().StartsWith('d');
     }
+
+    /// <summary>英文区域是日在月前的（en-GB、en-AU、en-IN）：英文表里的日期写的是美式「MMM d」，格式化前换成「d MMM」。</summary>
+    private static bool DayFirst { get; set; }
+
+    /// <summary>
+    /// 「{0:MMM d}」→「{0:d MMM}」、「MMM d, yyyy」→「d MMM yyyy」、「dddd, MMM d」→「dddd d MMM」（mac 的日期跟 locale：en-GB「Tuesday 8 Dec」）。
+    /// 英文表只写这四种美式写法（月份全写的「MMMM」不在表里，换了会错）。
+    /// </summary>
+    public static string DayFirstDates(string template) => template
+        .Replace("MMM d, yyyy", "d MMM yyyy", StringComparison.Ordinal)
+        .Replace("MMM d", "d MMM", StringComparison.Ordinal)
+        .Replace("dddd, d MMM", "dddd d MMM", StringComparison.Ordinal);
 
     /// <summary>选 choice、系统语言列表是 system 时界面是不是英文（mac InterfaceLanguage.resolved）。</summary>
     public static bool Resolve(string? choice, IReadOnlyList<string> system) => choice switch
@@ -168,7 +181,8 @@ public static class L10n
     {
         try
         {
-            return string.Format(Culture, Pick(template, args), args);
+            var picked = Pick(template, args);
+            return string.Format(Culture, DayFirst ? DayFirstDates(picked) : picked, args);
         }
         catch (FormatException)
         {

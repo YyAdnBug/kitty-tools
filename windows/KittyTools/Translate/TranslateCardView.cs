@@ -1,10 +1,10 @@
 // 一个翻译服务的结果卡（照 mac ProviderCardView，PLAN-v9-translate 8c）：标题行 18 = 服务方块 18 + 服务名 12 semibold（去掉「（免费）」
 // 这种括号）+ 大模型的模型名 11 tertiary，右边一组图标：朗读（开关）、复制（Ctrl+N，复制后换对勾）、重新翻译、收起 / 展开（按服务记住）；
-// 每格 20 × 18、间距 4、平时 0.45 透明。正文：等待是两根骨架条 + 扫光（模型在思考时上面多一行「思考中」）；生成中新字直接出现、末尾一根
+// 每格 20 × 18、间距 4、平时 0.45 透明（复制换对勾淡变、朗读中喇叭波纹轮换 SpeakerWave）。正文：等待是两根骨架条 + 扫光（模型在思考时上面多一行「思考中」，字上同一种扫光）；生成中新字直接出现、末尾一根
 // 光标；截断的照常显示、下面一行说明；出错只显示错误行（配置问题橙色钥匙 + 「打开设置」直达这个服务，网络 / 服务问题红色三角 + 「重试」，
 // 只有这一家启用时再给「换一个免费服务」（PLAN-v29 T4），自建 AI 另给「打开设置」），整张卡染橙 / 红。
 // 大模型生成中边框上一段强调色光绕行（2.4 s 一圈，同一条描边上叠几层虚线、合成器上动），完成时整圈闪一下；
-// 复制时整卡闪一下；折叠着（= 不自动翻译，PLAN-v22）不画彗星、不闪完成那一圈。换状态时正文淡变 0.18 s；重新翻译时骨架先撑到上次正文的高。正文最多 8 行，再长在卡里滚（不做上下渐隐，见构造函数里的说明）。
+// 复制时整卡闪一下；折叠着（= 不自动翻译，PLAN-v22）不画彗星、不闪完成那一圈。换状态时正文淡变 0.18 s；重新翻译时骨架先撑到上次正文的高。正文最多 8 行，再长在卡里滚、上下一行高渐隐（UpdateFade）。收起 / 展开时正文滑出滑进、箭头转半圈（ApplyCollapse）。
 // 大模型的结果有 Markdown 时按 Markdown 显示（Core 的 InlineMarkdown：行内记号 + 标题、列表、引用、代码块）。
 // 单词卡（大模型单词模式、有道词典，PLAN-v14 V5 V6）：右上角的喇叭只读第一行释义；第一行整行是「美 /…/ 英 /…/」时换成一行
 // 「美 /rʌn/ 🔊  英 /rʌn/ 🔊」，小喇叭放那个口音的真人发音（Speech.ToggleWord），正文从第二行起。
@@ -52,7 +52,17 @@ internal sealed partial class TranslateCardView
     private readonly Border _card;
     private readonly Grid _host;
     private readonly StackPanel _actions;
+    private readonly Button _speakButton;
+    private readonly FontIcon _speakIcon;
+    private readonly Button _copyButton;
+    private readonly FontIcon _copyIcon;
+    private readonly FontIcon _checkIcon;
+    private readonly Button _retryButton;
+    private readonly Button _collapseButton;
+    private readonly FontIcon _chevron;
+    private readonly Grid _bodyFrame;
     private readonly Grid _body;
+    private readonly Grid _thinkingHost;
     private readonly ScrollViewer _scroll;
     private readonly RichTextBlock _text;
     private readonly Paragraph _paragraph = new();
@@ -68,6 +78,25 @@ internal sealed partial class TranslateCardView
     private readonly TextBlock _idleHint;
     private readonly List<Border> _bands = new();
     private readonly Border _copyFlash;
+
+    /// <summary>正文上下渐隐（UpdateFade）：两块合成表面（正文那一块套遮罩、右边滚动条那一条原样）和它们的容器。</summary>
+    private ContainerVisual? _fadeRoot;
+    private CompositionVisualSurface? _fadeSurface;
+    private CompositionVisualSurface? _stripSurface;
+    private SpriteVisual? _fadeSprite;
+    private SpriteVisual? _stripSprite;
+    private CompositionLinearGradientBrush? _fadeMask;
+    private bool _fadeOn;
+
+    /// <summary>「思考中」的扫光：字当遮罩的一块、上面走的那条带子（RunThinkingSweep）。</summary>
+    private SpriteVisual? _sweep;
+    private CompositionLinearGradientBrush? _sweepBand;
+
+    /// <summary>收起 / 展开的第几次：收起的动画走完时已经又展开了就不收布局。</summary>
+    private int _revealGeneration;
+
+    /// <summary>箭头上次摆的角度（-1 = 还没摆过：第一次直接摆，不转）。</summary>
+    private float _chevronAngle = -1;
 
     private ContainerVisual? _effects;
     private ShapeVisual? _comet;
@@ -116,22 +145,49 @@ internal sealed partial class TranslateCardView
             FontWeight = FontWeights.SemiBold,
             Opacity = 0.85,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
         };
         var titles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(name);
         if (ModelName(service) is { Length: > 0 } model)
         {
-            titles.Children.Add(new TextBlock
+            var modelText = new TextBlock
             {
                 Text = model,
                 FontSize = 11,
                 Foreground = Theme.TertiaryText(),
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 1, 0, 0),
-            });
+                VerticalAlignment = VerticalAlignment.Top,
+            };
+            // 服务名 12 和模型名 11 按基线对齐（PLAN-v41 复查 T29，mac HStack(alignment: .firstTextBaseline)；原来是居中再凑 1）：
+            // 两个都贴顶，排好以后模型名往下挪两者第一行基线之差
+            modelText.SizeChanged += (_, _) =>
+            {
+                var drop = Math.Max(0, Math.Round(name.BaselineOffset - modelText.BaselineOffset, 1));
+                if (Math.Abs(modelText.Margin.Top - drop) > 0.05)
+                {
+                    modelText.Margin = new Thickness(0, drop, 0, 0);
+                }
+            };
+            titles.Children.Add(modelText);
         }
+
+        // 右上角四颗按钮一直是这四个对象（PLAN-v41 复查 T9 T26 T29：箭头要转过去、复制换对勾要淡变、喇叭要轮换波纹，重建就没有过渡了）
+        _speakIcon = new FontIcon { Glyph = Glyphs.Volume, FontSize = 13 };
+        _speakButton = IconAction(_speakIcon, T("朗读"), () => Speech.Toggle(SpeechText.ForCard(_last?.Text ?? string.Empty, _wordStyle), _language?.Code()));
+        _copyIcon = new FontIcon { Glyph = Glyphs.Copy, FontSize = 13 };
+        _checkIcon = new FontIcon { Glyph = Glyphs.Check, FontSize = 13, Opacity = 0 };
+        // 复制 → 对勾淡变（mac contentTransition(.symbolEffect(.replace))；Windows 不做缩放，只淡变 0.2 s）
+        _copyIcon.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.2) };
+        _checkIcon.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.2) };
+        var copyGlyphs = new Grid();
+        copyGlyphs.Children.Add(_copyIcon);
+        copyGlyphs.Children.Add(_checkIcon);
+        _copyButton = IconAction(copyGlyphs, T("复制"), _copy);
+        _retryButton = IconAction(new FontIcon { Glyph = Glyphs.Refresh, FontSize = 13 }, T("重新翻译"), _retry);
+        // 一个朝下的箭头，展开着转 180°（mac chevron.down + rotationEffect，settle）
+        _chevron = new FontIcon { Glyph = Glyphs.ChevronDown, FontSize = 13 };
+        _collapseButton = IconAction(_chevron, T("收起：以后不自动翻译，点开再翻"), _toggleCollapse);
 
         _actions = new StackPanel
         {
@@ -194,8 +250,11 @@ internal sealed partial class TranslateCardView
             HorizontalScrollMode = ScrollMode.Disabled,
             IsTabStop = false,
         };
-        // 不做上下渐隐（2026-10-29 用户反馈：以前盖在两头的卡底色渐变在半透明的窗口上对不上色，看着像两道阴影）。
-        // mac 是透明度遮罩；WinUI 3 没有 OpacityMask，要做得把正文渲成合成表面再套 CompositionMaskBrush，先不做。
+        // 超过 8 行时上下渐隐（PLAN-v41 复查 T7，mac scroller 的 mask）：是透明度遮罩、不配颜色（2026-10-29 用户反馈过以前盖在两头的
+        // 卡底色渐变在半透明的窗口上对不上色）。WinUI 3 没有 OpacityMask：把滚动区渲成合成表面、套 CompositionMaskBrush，见 UpdateFade
+        _scroll.ViewChanged += (_, _) => UpdateFade();
+        _scroll.SizeChanged += (_, _) => UpdateFade();
+        _textPanel.SizeChanged += (_, _) => UpdateFade();
 
         _failure = new Grid { ColumnSpacing = 8, Padding = new Thickness(SideInset, 0, SideInset, 0), Visibility = Visibility.Collapsed };
         _failure.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(IconSlot) });
@@ -208,10 +267,13 @@ internal sealed partial class TranslateCardView
             FontSize = 12,
             FontWeight = FontWeights.Medium,
             Foreground = Theme.SecondaryText(),
-            Visibility = Visibility.Collapsed,
         };
+        // 「思考中」的扫光是字当遮罩（mac ThinkingLabel），画在这一格的子视觉上（RunThinkingSweep）
+        _thinkingHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+        _thinkingHost.Children.Add(_thinking);
+        _thinking.SizeChanged += (_, _) => RunThinkingSweep();
         _skeleton = new StackPanel { Spacing = 4, Padding = new Thickness(SideInset, 2, SideInset, 2), Visibility = Visibility.Collapsed };
-        _skeleton.Children.Add(_thinking);
+        _skeleton.Children.Add(_thinkingHost);
         var bars = new StackPanel { Spacing = 6 };
         foreach (var share in new[] { 0.94, 0.58 })
         {
@@ -229,15 +291,20 @@ internal sealed partial class TranslateCardView
             Visibility = Visibility.Collapsed,
         };
 
-        _body = new Grid { Margin = new Thickness(0, 3, 0, 0) };
+        _body = new Grid();
         _body.Children.Add(_scroll);
         _body.Children.Add(_failure);
         _body.Children.Add(_skeleton);
         _body.Children.Add(_idleHint);
+        // 正文放进裁剪的格子里收起 / 展开：往上收时不会滑过标题行（mac 外面那层 VStack.clipped()）
+        _bodyFrame = new Grid { Margin = new Thickness(0, 3, 0, 0) };
+        _bodyFrame.Children.Add(_body);
+        _bodyFrame.SizeChanged += (_, args) =>
+            _bodyFrame.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, args.NewSize.Width, args.NewSize.Height) };
 
         var stack = new StackPanel();
         stack.Children.Add(header);
-        stack.Children.Add(_body);
+        stack.Children.Add(_bodyFrame);
         _card = new Border
         {
             Style = Theme.Style("Kitty.CardStyle"),
@@ -318,8 +385,8 @@ internal sealed partial class TranslateCardView
         if (collapsed != _collapsed)
         {
             _collapsed = collapsed;
-            _body.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
-            _card.Padding = new Thickness(0, 7, 0, collapsed ? 7 : 8);
+            // 第一次摆出来时直接到位；之后点了箭头才带动画
+            ApplyCollapse(animate: previous is not null && _host.XamlRoot is not null);
         }
 
         var pending = card.State is CardState.Waiting or CardState.Running;
@@ -341,7 +408,7 @@ internal sealed partial class TranslateCardView
         _failure.Visibility = phase == 3 ? Visibility.Visible : Visibility.Collapsed;
         _idleHint.Visibility = phase == 4 ? Visibility.Visible : Visibility.Collapsed;
         _truncated.Visibility = card.State == CardState.Truncated ? Visibility.Visible : Visibility.Collapsed;
-        _thinking.Visibility = card.Thinking ? Visibility.Visible : Visibility.Collapsed;
+        _thinkingHost.Visibility = card.Thinking ? Visibility.Visible : Visibility.Collapsed;
         // 读音行：流式中第一行没出完照原样
         var phonetic = pronounce is not null && phase is 1 or 2 ? SpeechText.PhoneticLine(card.Text) : null;
         _shownPhonetics = phonetic?.Phonetics ?? System.Array.Empty<Phonetic>();
@@ -368,16 +435,18 @@ internal sealed partial class TranslateCardView
             _settledHeight = _scroll.ActualHeight;
         }
 
-        // 换状态时正文淡变 0.18 s（生成中到完成还是同一种，不淡）。
+        // 换状态时正文淡变 0.18 s（生成中到完成还是同一种，不淡）；正在收起时不抢收起的淡出。
         if (phase != _phase)
         {
-            if (_phase >= 0)
+            if (_phase >= 0 && !_collapsed)
             {
                 Motion.FadeIn(_body, 0.18);
             }
 
             _phase = phase;
         }
+
+        UpdateFade();
 
         var generating = card.State == CardState.Running && hasText;
         _cursor.Visibility = generating ? Visibility.Visible : Visibility.Collapsed;
@@ -405,6 +474,9 @@ internal sealed partial class TranslateCardView
     {
         if (_last is { } card)
         {
+            // 浮窗刚把喇叭波纹的表清掉（SpeakerWave.Reset）：照眼下的样子重新登记一遍，没变的也要
+            _actionsKey = string.Empty;
+            _phoneticKey = string.Empty;
             BuildActions(card, _lastIndex, _copied);
             BuildPhonetics();
         }
@@ -436,7 +508,8 @@ internal sealed partial class TranslateCardView
             var label = accent == Accent.Uk ? L10n.Id("translate.phonetic.uk", "英") : L10n.Id("translate.phonetic.us", "美");
             var speaking = Speech.Speaking == SpeechText.Key(word, accent);
             var group = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-            // 读音用正文主色，小喇叭 11 号、18 × 16 的格子、平时 0.7，读着时换成实心喇叭、颜色不变（PLAN-v41 样式对齐，mac DictionaryCardView）
+            // 读音用正文主色；小喇叭 11 号、18 × 16 的格子、平时次要色 0.7，读着时强调色字、不透明、波纹轮换
+            // （PLAN-v41 复查 T26，mac PronounceButton：secondary 0.7 → brandInk + variableColor；原来写的「颜色不变」不对）
             group.Children.Add(new TextBlock
             {
                 Text = $"{label} /{phonetic.Text}/",
@@ -445,9 +518,14 @@ internal sealed partial class TranslateCardView
                 IsTextSelectionEnabled = true,
                 VerticalAlignment = VerticalAlignment.Center,
             });
-            var button = IconAction(speaking ? Glyphs.VolumeOn : Glyphs.Volume,
+            var icon = new FontIcon
+            {
+                FontSize = 11,
+                Foreground = speaking ? new SolidColorBrush(Theme.AccentTextColor) : Theme.SecondaryText(),
+            };
+            SpeakerWave.Set(icon, speaking);
+            var button = IconAction(icon,
                 accent == Accent.Uk ? T("英音朗读 {0}", word) : T("美音朗读 {0}", word), () => Speech.ToggleWord(word, accent));
-            ((FontIcon)button.Content).FontSize = 11;
             button.Width = 18;
             button.Height = 16;
             button.Opacity = speaking ? 1 : 0.7;
@@ -482,36 +560,45 @@ internal sealed partial class TranslateCardView
         }
 
         _actionsKey = key;
-        _actions.Children.Clear();
-        if (hasText)
+        // 四颗按钮是同一批对象，只换样子（PLAN-v41 复查）；没有字时朗读、复制不在
+        if (_actions.Children.Count == 0)
         {
-            var speak = IconAction(speaking ? Glyphs.VolumeOn : Glyphs.Volume, speaking ? T("停止朗读") : T("朗读"),
-                () => Speech.Toggle(SpeechText.ForCard(_last?.Text ?? string.Empty, _wordStyle), _language?.Code()));
-            if (speaking)
-            {
-                speak.Foreground = new SolidColorBrush(Theme.AccentColor);
-            }
-            else if (!Speech.HasVoice(_language?.Code()))
-            {
-                speak.IsEnabled = false;
-                ToolTipService.SetToolTip(speak, Speech.NoVoiceHint(_language));
-            }
-
-            _actions.Children.Add(speak);
-            _actions.Children.Add(IconAction(copied ? Glyphs.Check : Glyphs.Copy,
-                index < 9 ? T("复制（Ctrl+{0}）", index + 1) : T("复制"), _copy));
+            _actions.Children.Add(_speakButton);
+            _actions.Children.Add(_copyButton);
+            _actions.Children.Add(_retryButton);
+            _actions.Children.Add(_collapseButton);
         }
 
-        _actions.Children.Add(IconAction(Glyphs.Refresh, T("重新翻译"), _retry));
-        _actions.Children.Add(IconAction(_collapsed ? Glyphs.ChevronDown : Glyphs.ChevronUp,
-            _collapsed ? T("展开：以后自动翻译") : T("收起：以后不自动翻译，点开再翻"), _toggleCollapse));
+        _speakButton.Visibility = _copyButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+        // 朗读中：波纹轮换，颜色不变（mac 卡片的朗读按钮只有 variableColor，不换色；原来换成强调色）
+        SpeakerWave.Set(_speakIcon, speaking);
+        var voiced = speaking || Speech.HasVoice(_language?.Code());
+        _speakButton.IsEnabled = voiced;
+        var speakName = speaking ? T("停止朗读") : T("朗读");
+        ToolTipService.SetToolTip(_speakButton, voiced ? speakName : Speech.NoVoiceHint(_language));
+        AutomationProperties.SetName(_speakButton, speakName);
+        _copyIcon.Opacity = copied ? 0 : 1;
+        _checkIcon.Opacity = copied ? 1 : 0;
+        var copyName = index < 9 ? T("复制（Ctrl+{0}）", index + 1) : T("复制");
+        ToolTipService.SetToolTip(_copyButton, copyName);
+        AutomationProperties.SetName(_copyButton, copyName);
+        var collapseName = _collapsed ? T("展开：以后自动翻译") : T("收起：以后不自动翻译，点开再翻");
+        ToolTipService.SetToolTip(_collapseButton, collapseName);
+        AutomationProperties.SetName(_collapseButton, collapseName);
+        // 箭头：收着朝下、展开着转 180° 朝上，跟着 settle 转（第一次直接摆）
+        var angle = _collapsed ? 0f : 180f;
+        if (Math.Abs(angle - _chevronAngle) > 0.5f)
+        {
+            Motion.RotateTo(_chevron, angle, _chevronAngle < 0 ? MotionCurve.Instant : MotionCurve.Settle);
+            _chevronAngle = angle;
+        }
     }
 
-    private static Button IconAction(string glyph, string name, Action run)
+    private static Button IconAction(UIElement content, string name, Action run)
     {
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 13 },
+            Content = content,
             Width = 20,
             Height = 18,
             Padding = new Thickness(0),
@@ -758,7 +845,7 @@ internal sealed partial class TranslateCardView
         return bar;
     }
 
-    /// <summary>骨架扫光：1.3 s 一趟，前 2/3 从左扫到右，后 1/3 歇着；思考中那行字同步一明一暗。</summary>
+    /// <summary>骨架扫光：1.3 s 一趟，前 2/3 从左扫到右，后 1/3 歇着；「思考中」那行字上同一种扫光（RunThinkingSweep）。</summary>
     private void SetShimmer(bool on)
     {
         if (on == _shimmering)
@@ -767,7 +854,6 @@ internal sealed partial class TranslateCardView
         }
 
         _shimmering = on && !Motion.Reduced;
-        var thinking = ElementCompositionPreview.GetElementVisual(_thinking);
         foreach (var band in _bands)
         {
             if (_shimmering)
@@ -785,18 +871,217 @@ internal sealed partial class TranslateCardView
 
         if (_shimmering)
         {
-            var pulse = thinking.Compositor.CreateScalarKeyFrameAnimation();
-            pulse.InsertKeyFrame(0f, 1f);
-            pulse.InsertKeyFrame(0.5f, 0.45f);
-            pulse.InsertKeyFrame(1f, 1f);
-            pulse.Duration = TimeSpan.FromSeconds(1.3);
-            pulse.IterationBehavior = AnimationIterationBehavior.Forever;
-            thinking.StartAnimation("Opacity", pulse);
+            RunThinkingSweep();
         }
-        else
+        else if (_sweep is not null)
         {
-            thinking.StopAnimation("Opacity");
-            thinking.Opacity = 1;
+            _sweepBand?.StopAnimation("Offset");
+            _sweep.IsVisible = false;
+        }
+    }
+
+    /// <summary>
+    /// 「思考中」的扫光（PLAN-v41 复查 T6，mac ThinkingLabel：原来是整行一明一暗）：字是次要色，上面一条和字一样宽的带子
+    /// （正中 primary 0.55，两头透明）1.3 s 一趟——前 2/3 从左边外面扫到右边外面、后 1/3 歇着，字当遮罩，只亮在笔画上。
+    /// 带子是合成层的线性渐变，动它的 Offset；遮罩是 TextBlock.GetAlphaMask()。关了动画效果时没有扫光（_shimmering 是 false）。
+    /// </summary>
+    private void RunThinkingSweep()
+    {
+        var width = (float)_thinking.ActualWidth;
+        var height = (float)_thinking.ActualHeight;
+        if (!_shimmering || width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var compositor = ElementCompositionPreview.GetElementVisual(_thinkingHost).Compositor;
+            if (_sweep is null || _sweepBand is null)
+            {
+                _sweepBand = compositor.CreateLinearGradientBrush();
+                _sweepBand.MappingMode = CompositionMappingMode.Absolute;
+                var masked = compositor.CreateMaskBrush();
+                masked.Source = _sweepBand;
+                masked.Mask = _thinking.GetAlphaMask();
+                _sweep = compositor.CreateSpriteVisual();
+                _sweep.Brush = masked;
+                ElementCompositionPreview.SetElementChildVisual(_thinkingHost, _sweep);
+            }
+
+            _sweep.IsVisible = true;
+            _sweep.Size = new Vector2(width, height);
+            var ink = Theme.EffectiveTheme == ElementTheme.Dark ? (byte)255 : (byte)0;
+            _sweepBand.StartPoint = Vector2.Zero;
+            _sweepBand.EndPoint = new Vector2(width, 0);
+            _sweepBand.ColorStops.Clear();
+            _sweepBand.ColorStops.Add(compositor.CreateColorGradientStop(0f, Theme.Argb(0, ink, ink, ink)));
+            _sweepBand.ColorStops.Add(compositor.CreateColorGradientStop(0.5f, Theme.Argb(140, ink, ink, ink)));
+            _sweepBand.ColorStops.Add(compositor.CreateColorGradientStop(1f, Theme.Argb(0, ink, ink, ink)));
+            var linear = compositor.CreateLinearEasingFunction();
+            var travel = compositor.CreateVector2KeyFrameAnimation();
+            travel.InsertKeyFrame(0f, new Vector2(-width, 0), linear);
+            travel.InsertKeyFrame(2f / 3f, new Vector2(width, 0), linear);
+            travel.InsertKeyFrame(1f, new Vector2(width, 0), linear);
+            travel.Duration = TimeSpan.FromSeconds(1.3);
+            travel.IterationBehavior = AnimationIterationBehavior.Forever;
+            _sweepBand.StartAnimation("Offset", travel);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"translate.thinking-sweep-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// 正文超过 8 行时上下渐隐（PLAN-v41 复查 T7，mac ProviderCardView.scroller 的 mask）：下面还有时底部一行高渐隐，滚下去以后顶部也渐隐，
+    /// 程度 = 滚过的 / 剩下的 ÷ 一行高（夹在 0–1）；右边滚动条那一条（12，内边距里）不渐隐，滚动条两头不跟着淡。只动透明度、不配颜色。
+    /// WinUI 3 没有 OpacityMask：滚动区的视觉渲成两块合成表面（同 Windows 社区工具包 OpacityMaskView 的做法：表面照画、原来的视觉透明度 0；
+    /// 点、选字、滚轮照旧落在原来的滚动区上），正文那一块套线性渐变遮罩，挂在正文格的子视觉上。没溢出时整个拆掉、原样显示。
+    /// </summary>
+    private void UpdateFade()
+    {
+        var width = (float)_scroll.ActualWidth;
+        var height = (float)_scroll.ActualHeight;
+        var strip = (float)SideInset;
+        var overflow = _scroll.Visibility == Visibility.Visible && _scroll.ScrollableHeight > 0.5 && width > strip && height > 0;
+        try
+        {
+            var scrollVisual = ElementCompositionPreview.GetElementVisual(_scroll);
+            if (!overflow)
+            {
+                if (_fadeOn)
+                {
+                    ElementCompositionPreview.SetElementChildVisual(_body, null);
+                    scrollVisual.Opacity = 1;
+                    _fadeOn = false;
+                }
+
+                return;
+            }
+
+            var compositor = scrollVisual.Compositor;
+            if (_fadeRoot is null || _fadeSurface is null || _stripSurface is null || _fadeSprite is null || _stripSprite is null || _fadeMask is null)
+            {
+                _fadeSurface = compositor.CreateVisualSurface();
+                _fadeSurface.SourceVisual = scrollVisual;
+                _stripSurface = compositor.CreateVisualSurface();
+                _stripSurface.SourceVisual = scrollVisual;
+                var body = compositor.CreateSurfaceBrush(_fadeSurface);
+                body.Stretch = CompositionStretch.None;
+                body.HorizontalAlignmentRatio = 0;
+                body.VerticalAlignmentRatio = 0;
+                var side = compositor.CreateSurfaceBrush(_stripSurface);
+                side.Stretch = CompositionStretch.None;
+                side.HorizontalAlignmentRatio = 0;
+                side.VerticalAlignmentRatio = 0;
+                _fadeMask = compositor.CreateLinearGradientBrush();
+                _fadeMask.MappingMode = CompositionMappingMode.Absolute;
+                var masked = compositor.CreateMaskBrush();
+                masked.Source = body;
+                masked.Mask = _fadeMask;
+                _fadeSprite = compositor.CreateSpriteVisual();
+                _fadeSprite.Brush = masked;
+                _stripSprite = compositor.CreateSpriteVisual();
+                _stripSprite.Brush = side;
+                _fadeRoot = compositor.CreateContainerVisual();
+                _fadeRoot.Children.InsertAtTop(_fadeSprite);
+                _fadeRoot.Children.InsertAtTop(_stripSprite);
+            }
+
+            if (!_fadeOn)
+            {
+                ElementCompositionPreview.SetElementChildVisual(_body, _fadeRoot);
+                scrollVisual.Opacity = 0;
+                _fadeOn = true;
+            }
+
+            var left = width - strip;
+            _fadeSurface.SourceOffset = Vector2.Zero;
+            _fadeSurface.SourceSize = new Vector2(left, height);
+            _stripSurface.SourceOffset = new Vector2(left, 0);
+            _stripSurface.SourceSize = new Vector2(strip, height);
+            _fadeSprite.Size = new Vector2(left, height);
+            _stripSprite.Offset = new Vector3(left, 0, 0);
+            _stripSprite.Size = new Vector2(strip, height);
+            _fadeRoot.Size = new Vector2(width, height);
+
+            var line = (float)LineHeight;
+            var top = (float)Math.Clamp(_scroll.VerticalOffset / line, 0, 1);
+            var bottom = (float)Math.Clamp((_scroll.ScrollableHeight - _scroll.VerticalOffset) / line, 0, 1);
+            var edge = Math.Min(line / height, 0.5f);
+            _fadeMask.StartPoint = Vector2.Zero;
+            _fadeMask.EndPoint = new Vector2(0, height);
+            _fadeMask.ColorStops.Clear();
+            _fadeMask.ColorStops.Add(compositor.CreateColorGradientStop(0f, Theme.Argb((byte)Math.Round(255 * (1 - top)), 0, 0, 0)));
+            _fadeMask.ColorStops.Add(compositor.CreateColorGradientStop(edge, Theme.Argb(255, 0, 0, 0)));
+            _fadeMask.ColorStops.Add(compositor.CreateColorGradientStop(1 - edge, Theme.Argb(255, 0, 0, 0)));
+            _fadeMask.ColorStops.Add(compositor.CreateColorGradientStop(1f, Theme.Argb((byte)Math.Round(255 * (1 - bottom)), 0, 0, 0)));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"translate.body-fade-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// 收起 / 展开（PLAN-v41 复查 T9，mac ProviderCardView：正文 .move(edge: .top) + 透明度、settle，外面裁剪）：展开时正文格先摆出来、
+    /// 正文从标题行下面滑下来淡入；收起时正文滑上去淡出，走完才把正文格收掉（浮窗跟着 _cardsPanel 变矮再改高度）。
+    /// animate 是 false（第一次摆、不在可视树里）时直接到位。
+    /// </summary>
+    private void ApplyCollapse(bool animate)
+    {
+        var generation = ++_revealGeneration;
+        if (!_collapsed)
+        {
+            _bodyFrame.Visibility = Visibility.Visible;
+            _card.Padding = new Thickness(0, 7, 0, 8);
+            if (animate)
+            {
+                // 先排一遍才知道正文多高（从往上这么高的地方滑下来）
+                _bodyFrame.UpdateLayout();
+                Motion.Reveal(_body, true, (float)_body.ActualHeight);
+            }
+            else
+            {
+                ResetBodyVisual();
+            }
+
+            return;
+        }
+
+        if (!animate)
+        {
+            _bodyFrame.Visibility = Visibility.Collapsed;
+            _card.Padding = new Thickness(0, 7, 0, 7);
+            return;
+        }
+
+        Motion.Reveal(_body, false, (float)_body.ActualHeight, () =>
+        {
+            if (_collapsed && generation == _revealGeneration)
+            {
+                _bodyFrame.Visibility = Visibility.Collapsed;
+                _card.Padding = new Thickness(0, 7, 0, 7);
+            }
+        });
+    }
+
+    /// <summary>正文的合成视觉回到原样（收起的动画留下的透明、上移清掉）。</summary>
+    private void ResetBodyVisual()
+    {
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(_body);
+            ElementCompositionPreview.SetIsTranslationEnabled(_body, true);
+            visual.StopAnimation("Opacity");
+            visual.StopAnimation("Translation");
+            visual.Opacity = 1;
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"translate.body-reset-failed {ex.GetType().Name}");
         }
     }
 
@@ -1055,4 +1340,69 @@ internal sealed partial class TranslateCardView
 
     [GeneratedRegex("（.*）$")]
     private static partial Regex TrailingNote();
+}
+
+/// <summary>
+/// 朗读中喇叭的波纹（PLAN-v41 复查 T26，mac symbolEffect(.variableColor.iterative.reversing)：一道一道亮起来再退回去）：Segoe 没有能
+/// 分层上色的喇叭，用 Volume1 / Volume2 / Volume3 轮换（1 → 2 → 3 → 2 → 1…），一格 0.2 s；平时是 Volume。翻译浮窗原文那一排、
+/// 卡片右上角、读音行的小喇叭共用一个计时器，没有在读的就停。关了动画效果时停在三道波上。
+/// ponytail: 一格多久是对着 mac 录屏估的，没量；Speech.Changed 时浮窗先 Reset，重建掉的读音小喇叭不会一直留在表里。
+/// </summary>
+internal static class SpeakerWave
+{
+    private static readonly string[] Frames = { Glyphs.VolumeWave1, Glyphs.VolumeWave2, Glyphs.VolumeWave3, Glyphs.VolumeWave2 };
+    private static readonly HashSet<FontIcon> Icons = new();
+    private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _timer;
+    private static int _frame;
+
+    public static void Set(FontIcon icon, bool speaking)
+    {
+        if (!speaking)
+        {
+            Icons.Remove(icon);
+            icon.Glyph = Glyphs.Volume;
+            if (Icons.Count == 0)
+            {
+                _timer?.Stop();
+            }
+
+            return;
+        }
+
+        if (Motion.Reduced)
+        {
+            icon.Glyph = Glyphs.VolumeWave3;
+            return;
+        }
+
+        icon.Glyph = Frames[_frame];
+        if (Icons.Add(icon) && _timer is not { IsRunning: true })
+        {
+            if (_timer is null)
+            {
+                _timer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+                _timer.Interval = TimeSpan.FromMilliseconds(200);
+                _timer.IsRepeating = true;
+                _timer.Tick += (_, _) => Step();
+            }
+
+            _timer.Start();
+        }
+    }
+
+    /// <summary>朗读开始 / 结束时（Speech.Changed）先清掉：各处接着按眼下在不在读重新 Set。</summary>
+    public static void Reset()
+    {
+        Icons.Clear();
+        _timer?.Stop();
+    }
+
+    private static void Step()
+    {
+        _frame = (_frame + 1) % Frames.Length;
+        foreach (var icon in Icons)
+        {
+            icon.Glyph = Frames[_frame];
+        }
+    }
 }

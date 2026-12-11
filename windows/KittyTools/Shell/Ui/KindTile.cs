@@ -256,6 +256,8 @@ internal static class KindTile
         LauncherKind.Prompt => target switch
         {
             "file-open" or "file-find" => Glyphs.Search,
+            // 「在文件里搜「x」」（PLAN-v41 复查 A4，mac doc.text.magnifyingglass；Segoe 没有带放大镜的文档，用文档）
+            FileSearchHints.FallbackTarget => Glyphs.File,
             "system-quit" => Glyphs.Close,
             "system-hide" => Glyphs.Minimize,
             "system-forcequit" => Glyphs.Error,

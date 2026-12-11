@@ -538,4 +538,235 @@ internal static class Motion
 
         element.Loaded += OnLoaded;
     }
+
+    // ---- PLAN-v41 复查：翻译浮窗照 mac 补的几种动效
+
+    /// <summary>
+    /// 按下缩到 0.97、松开 / 拖出去回到 1（mac PressScale、BrandButtonStyle：Style.Curve.hover = easeOut 0.10 s）：翻译浮窗的互换钮、
+    /// 复制即译胶囊、「翻译 ↩」、空状态的主按钮。绕元素中心、合成器上动；系统关了动画效果时不缩（Whisker §7：减弱时不位移不缩放）。
+    /// 按钮自己把按下标成已处理，所以用 handledEventsToo 挂。
+    /// </summary>
+    public static void PressScale(FrameworkElement element)
+    {
+        void To(float scale)
+        {
+            if (Reduced && scale < 1)
+            {
+                return;
+            }
+
+            try
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(element);
+                var compositor = visual.Compositor;
+                visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
+                var animation = compositor.CreateVector3KeyFrameAnimation();
+                animation.InsertKeyFrame(
+                    1f, new Vector3(scale, scale, 1), compositor.CreateCubicBezierEasingFunction(new Vector2(0f, 0f), new Vector2(0.58f, 1f)));
+                animation.Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds);
+                visual.StartAnimation("Scale", animation);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"motion.failed {ex.GetType().Name}");
+            }
+        }
+
+        var press = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => To(0.97f));
+        var release = new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => To(1f));
+        element.AddHandler(UIElement.PointerPressedEvent, press, handledEventsToo: true);
+        element.AddHandler(UIElement.PointerReleasedEvent, release, handledEventsToo: true);
+        element.AddHandler(UIElement.PointerCaptureLostEvent, release, handledEventsToo: true);
+        element.AddHandler(UIElement.PointerCanceledEvent, release, handledEventsToo: true);
+        element.AddHandler(UIElement.PointerExitedEvent, release, handledEventsToo: true);
+    }
+
+    /// <summary>
+    /// 转到 degrees 度（翻译卡片收起 / 展开的箭头，mac rotationEffect(180°) 跟着 settle）：绕元素中心、从眼下的角度接着转；
+    /// Instant 或关了动画效果时直接设。
+    /// </summary>
+    public static void RotateTo(FrameworkElement element, float degrees, MotionCurve curve)
+        => WhenReady(element, visual =>
+        {
+            visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
+            if (MotionCurves.Effective(curve, Reduced) is not { } spring)
+            {
+                visual.StopAnimation("RotationAngleInDegrees");
+                visual.RotationAngleInDegrees = degrees;
+                return;
+            }
+
+            visual.StartAnimation("RotationAngleInDegrees", CurveTo(visual.Compositor, degrees, spring));
+        });
+
+    /// <summary>
+    /// 折起来的东西露出 / 收回（翻译卡片的正文，mac ProviderCardView：.move(edge: .top) + 透明度，settle）：show 时从往上 distance 处
+    /// 滑下来、淡入；否则滑上去、淡出，走完调 done（调用方这时再收起布局）。外面要有裁剪，滑上去才不会盖住标题行。
+    /// 关了动画效果时只淡变 0.2 s；还没进可视树、出了错时不动、直接调 done。
+    /// </summary>
+    public static void Reveal(FrameworkElement element, bool show, float distance, Action? done = null)
+    {
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            EnableTranslation(element);
+            if (element.XamlRoot is null)
+            {
+                visual.StopAnimation("Opacity");
+                visual.StopAnimation("Translation");
+                visual.Opacity = show ? 1f : 0f;
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+                done?.Invoke();
+                return;
+            }
+
+            var compositor = visual.Compositor;
+            var spring = MotionCurves.Effective(MotionCurve.Settle, Reduced);
+            if (show)
+            {
+                visual.Opacity = 0f;
+                visual.Properties.InsertVector3("Translation", new Vector3(0, spring is null ? 0 : -distance, 0));
+            }
+
+            var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+            if (spring is { } settle)
+            {
+                visual.StartAnimation("Translation", CurveTo(compositor, show ? Vector3.Zero : new Vector3(0, -distance, 0), settle));
+                visual.StartAnimation("Opacity", CurveTo(compositor, show ? 1f : 0f, settle));
+            }
+            else
+            {
+                visual.StopAnimation("Translation");
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+                StartFade(visual, show ? 1f : 0f, MotionCurves.ReducedFadeSeconds);
+            }
+
+            batch.End();
+            if (done is not null)
+            {
+                batch.Completed += (_, _) => done();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"motion.failed {ex.GetType().Name}");
+            done?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// 交叉淡变的一半（mac settle 交叉淡变：翻译结果区换一种、开关翻译历史）：show 时淡到 1（fromZero 从 0 起，否则从眼下的透明度接着），
+    /// 否则淡到 0、走完调 done（调用方这时再收起）。关了动画效果时 0.2 s 纯淡变；animate 是 false（收着的窗口里换内容）、
+    /// 还没进可视树、出了错时直接到位、直接调 done。
+    /// </summary>
+    public static void Crossfade(FrameworkElement element, bool show, bool fromZero, bool animate, Action? done = null)
+    {
+        try
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            if (!animate || element.XamlRoot is null)
+            {
+                visual.StopAnimation("Opacity");
+                visual.Opacity = show ? 1f : 0f;
+                done?.Invoke();
+                return;
+            }
+
+            var compositor = visual.Compositor;
+            if (show && fromZero)
+            {
+                visual.Opacity = 0f;
+            }
+
+            var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+            if (MotionCurves.Effective(MotionCurve.Settle, Reduced) is { } settle)
+            {
+                visual.StartAnimation("Opacity", CurveTo(compositor, show ? 1f : 0f, settle));
+            }
+            else
+            {
+                StartFade(visual, show ? 1f : 0f, MotionCurves.ReducedFadeSeconds);
+            }
+
+            batch.End();
+            if (done is not null)
+            {
+                batch.Completed += (_, _) => done();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"motion.failed {ex.GetType().Name}");
+            done?.Invoke();
+        }
+    }
+
+    // ---- PLAN-v41 复查：翻译历史、服务方块照 mac 补的两种
+
+    /// <summary>
+    /// 淡入（mac .transition(.opacity) 在 settle 下的进场：翻译历史换范围后的新列表、撤销删除插回的行、服务方块取到的官网图标）：
+    /// 先压成透明，进了可视树再沿 settle 淡到 1；关了动画效果时 0.2 s 纯淡入。
+    /// </summary>
+    public static void SettleIn(FrameworkElement element)
+    {
+        try
+        {
+            ElementCompositionPreview.GetElementVisual(element).Opacity = 0f;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"motion.failed {ex.GetType().Name}");
+            return;
+        }
+
+        WhenReady(element, visual =>
+        {
+            if (MotionCurves.Effective(MotionCurve.Settle, Reduced) is { } settle)
+            {
+                visual.StartAnimation("Opacity", CurveTo(visual.Compositor, 1f, settle));
+            }
+            else
+            {
+                StartFade(visual, 1f, MotionCurves.ReducedFadeSeconds);
+            }
+        });
+    }
+
+    /// <summary>
+    /// 一行被拿掉（mac 翻译历史 rowTransition 的 removal：.opacity + .scale(0.96, anchor: .leading)，settle）：淡出、同时以左边中点为心
+    /// 缩到 scale，走完调 done（调用方这时再从树上拿掉）。关了动画效果时只淡出 0.2 s；没进可视树、出了错时直接调 done。
+    /// </summary>
+    public static void ShrinkOut(FrameworkElement element, float scale, Action done)
+    {
+        try
+        {
+            if (element.XamlRoot is null)
+            {
+                done();
+                return;
+            }
+
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var compositor = visual.Compositor;
+            var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+            if (MotionCurves.Effective(MotionCurve.Settle, Reduced) is { } settle)
+            {
+                visual.CenterPoint = new Vector3(0, (float)(element.ActualHeight / 2), 0);
+                visual.StartAnimation("Opacity", CurveTo(compositor, 0f, settle));
+                visual.StartAnimation("Scale", CurveTo(compositor, new Vector3(scale, scale, 1), settle));
+            }
+            else
+            {
+                StartFade(visual, 0f, MotionCurves.ReducedFadeSeconds);
+            }
+
+            batch.End();
+            batch.Completed += (_, _) => done();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"motion.failed {ex.GetType().Name}");
+            done();
+        }
+    }
 }

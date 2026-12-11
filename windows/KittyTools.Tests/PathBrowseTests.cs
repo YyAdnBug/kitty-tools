@@ -58,6 +58,31 @@ public sealed class PathBrowseTests
     }
 
     [TestMethod]
+    public void PicksFiftyAndCountsTheRest()
+    {
+        // mac PathBrowser.pick：最多 50 行，另报一共对上几项（「还有 N 项」那一行用）
+        var entries = Enumerable.Range(0, 120).Select(i => new PathBrowse.Entry($"f{i:000}.txt", false, false)).ToList();
+        var (picked, total) = PathBrowse.Pick(entries, string.Empty);
+        Assert.AreEqual(PathBrowse.Limit, picked.Count);
+#pragma warning disable MSTEST0032 // 常量：钉住 mac 的 50，改了要有意
+        Assert.AreEqual(50, PathBrowse.Limit);
+#pragma warning restore MSTEST0032
+        Assert.AreEqual(120, total);
+        Assert.AreEqual("f000.txt", picked[0].Name);
+        var (some, count) = PathBrowse.Pick(entries, "f01");
+        Assert.AreEqual(10, some.Count);
+        Assert.AreEqual(10, count);
+    }
+
+    [TestMethod]
+    public void LocationDropsTrailingSeparator()
+    {
+        Assert.AreEqual(@"C:\Windows", PathBrowse.Location(@"C:\Windows\"));
+        Assert.AreEqual(@"C:\", PathBrowse.Location(@"C:\"));
+        Assert.AreEqual(@"\\nas\share", PathBrowse.Location(@"\\nas\share\"));
+    }
+
+    [TestMethod]
     public void CompletionKeepsTypedForm()
     {
         var parsed = Parse(@"~\Doc\a")!.Value;

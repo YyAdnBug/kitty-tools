@@ -275,14 +275,14 @@ internal sealed class HotKeyManager
             () => Fire(HotKeyActions.Clipboard));
     }
 
-    private void OnDoubleTap(string action)
+    private void OnDoubleTap(string action, long lagMs)
     {
         if (!_registered.Contains(action))
         {
             return;
         }
 
-        Fire(action);
+        Fire(action, lagMs);
     }
 
     public void OnHotKey(int id)
@@ -301,7 +301,7 @@ internal sealed class HotKeyManager
     /// </summary>
     public HotKeyPress? CurrentPress { get; private set; }
 
-    /// <param name="lagMs">按下到现在隔了多久（连按修饰键、Win+V 这些钩子来的当 0）。</param>
+    /// <param name="lagMs">按下到现在隔了多久（连按修饰键的按第二下按下算，PLAN-v41 复查 C6；Win+V 钩子来的当 0）。</param>
     private void Fire(string action, long lagMs = 0)
     {
         // 全屏游戏（PLAN-v17 W2）：全屏进出系统不发通知，按下时再查一次；是就这一下不做事，并且全部停到下次前台变化（后面几下到游戏）

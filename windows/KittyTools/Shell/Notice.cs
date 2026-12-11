@@ -673,6 +673,7 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>
     /// 进行中、报得出百分比（<paramref name="fraction"/> 0–1）：标题后面一条 56 宽的系统进度条，详情照旧写百分比。
     /// 同一个标题再调就原地改（只动进度条和宽度），不重新出场、不播报；一直挂着，60 s 兜底。只在 UI 线程调。
+    /// 报不出百分比（mac island.showIfSlow 那种「正在…」）给 double.NaN：进度条来回走（IsIndeterminate）。
     /// </summary>
     public static void ShowProgress(string title, string detail, double fraction, params NoticeAction[] actions)
     {
@@ -715,7 +716,17 @@ internal sealed unsafe partial class NoticeHost
         _progressBar.Visibility = _progress ? Visibility.Visible : Visibility.Collapsed;
         if (fraction is { } value)
         {
-            _progressBar.Value = Math.Clamp(value, 0, 1);
+            // 只在变了时改：IsIndeterminate 反复置同一个值会让动画重来
+            var unknown = double.IsNaN(value);
+            if (_progressBar.IsIndeterminate != unknown)
+            {
+                _progressBar.IsIndeterminate = unknown;
+            }
+
+            if (!unknown)
+            {
+                _progressBar.Value = Math.Clamp(value, 0, 1);
+            }
         }
 
         ApplyTone(tone);

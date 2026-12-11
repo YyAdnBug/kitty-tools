@@ -45,6 +45,8 @@ internal sealed unsafe class OverlayWindow : Window
     private bool _hiding;
     // 固定面板（第三版 §4）：固定后点别处不收起，粘贴粘进最近一个不是本 App 的前台窗口。
     private bool _pinned;
+    /// <summary>这一次呼出：呼出前点开的慢程序启动完抢走前台时拿回来（PLAN-v41 复查 C3，mac LaunchSteal）；收起就放掉。</summary>
+    private LaunchSteal? _launchSteal;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _foregroundTimer;
     private double _scale = 1;
     /// <summary>这次出现在的那块屏的工作区（长高时夹进去）。</summary>
@@ -170,6 +172,16 @@ internal sealed unsafe class OverlayWindow : Window
         _kind = kind;
         _pinned = false;
         _host.RequestedTheme = Theme.ElementTheme;
+        // 开着时换成另一块（剪贴板 ↔ 启动器）也算一次呼出（mac summoned()）
+        if (_visible && _launchSteal is not null)
+        {
+            _launchSteal.Summoned();
+        }
+        else
+        {
+            _launchSteal?.End();
+            _launchSteal = new LaunchSteal();
+        }
 
         var before = Foreground.Get();
         // 便签的正文拿着焦点（全部便签窗口、那叠里打开的、浮动便签）：粘进那条便签（PLAN-v13 第 8 批，同 mac「从剪贴板 / 启动器粘贴落进便签」；
@@ -258,6 +270,8 @@ internal sealed unsafe class OverlayWindow : Window
         {
             _visible = false;
             _pinned = false;
+            _launchSteal?.End();
+            _launchSteal = null;
             _foregroundTimer?.Stop();
             _clipboard?.OnHidden();
             _launcher?.OnHidden();
@@ -481,6 +495,8 @@ internal sealed unsafe class OverlayWindow : Window
             // 点的可能是归面板所有的窗口（Ctrl+Y 放大预览）：WS_EX_NOACTIVATE 拦不住 XAML 点击时抢焦点把它激活，
             // 以前面板一失去激活就收起、放大卡跟着没了（2026-10-29 用户反馈；mac 点放大卡面板不收）。
             // 等这一轮激活换完再看前台是谁：是面板自己的附属窗口就不收，把激活还给面板（键盘一直归面板）。
+            // 呼出前点开的慢程序启动完抢走的那一下（PLAN-v41 复查 C3）也不收：拿回来。鼠标键按没按着要在这一刻读（点了别处时还按着）。
+            var click = LaunchSteal.MouseButtonDown();
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (!_visible || _hiding)
@@ -500,6 +516,11 @@ internal sealed unsafe class OverlayWindow : Window
                     return;
                 }
 
+                if (_launchSteal?.Steals(foreground, click) == true && Reclaim())
+                {
+                    return;
+                }
+
                 HideOverlay(restoreForeground: false);
             });
             return;
@@ -516,6 +537,27 @@ internal sealed unsafe class OverlayWindow : Window
                 DispatcherQueue.TryEnqueue(() => _launcher?.FocusSearch());
             }
         }
+    }
+
+    /// <summary>
+    /// 慢程序启动时抢走前台的那一下（PLAN-v41 复查 C3，mac LaunchSteal.reclaim）：前台先还给呼出前的程序（慢程序开在它后面，
+    /// 粘贴照旧落回它；从自己的窗口呼出的没有它），再把面板拿回来、焦点回输入框（CodeActivated 那一支）。
+    /// 拿之前再看一眼：这一会儿鼠标键按下了（点了别处）、面板收了，就不拿，照常收起。
+    /// </summary>
+    private bool Reclaim()
+    {
+        if (_previousForeground != default && PInvoke.IsWindow(_previousForeground))
+        {
+            Foreground.Restore(_previousForeground);
+        }
+
+        if (!_visible || _hiding || LaunchSteal.MouseButtonDown())
+        {
+            return false;
+        }
+
+        Activate();
+        return Foreground.Restore(_hwnd);
     }
 
     /// <summary>

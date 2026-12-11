@@ -23,8 +23,20 @@ internal static class ScreenshotTranslator
     /// <summary>同时最多几个请求（同 mac 第二轮 G1：免费服务会限流，不全放出去；合批后批和逐段补的一起算）。</summary>
     private const int MaxConcurrent = 3;
 
+    /// <summary>「做不了」是哪一种（浮窗上的「盖回原图」按它挑说法，不拿翻译过的消息比，PLAN-v41 复查 A3）。</summary>
+    internal enum FailureKind
+    {
+        NoEngine,
+        NoText,
+        Compose,
+        NoService,
+    }
+
     /// <summary>翻译失败、取消之外的「做不了」：消息直接给遮罩上的提示。</summary>
-    internal sealed class Failure(string message) : Exception(message);
+    internal sealed class Failure(FailureKind kind, string message) : Exception(message)
+    {
+        public FailureKind Kind { get; } = kind;
+    }
 
     /// <summary>
     /// 就地翻译交回的结果（mac ScreenshotOverlay.Outcome）：贴了译文的选区图（一段都没画时 null）、到字号下限也放不下的段（图上留原文，
@@ -43,14 +55,14 @@ internal static class ScreenshotTranslator
     {
         if (!OcrService.HasEngine)
         {
-            throw new Failure(T("没装可用的识字组件"));
+            throw new Failure(FailureKind.NoEngine, T("没装可用的识字组件"));
         }
 
         var (text, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: true, separator: "\n\n");
         cancellationToken.ThrowIfCancellationRequested();
         if (lines.Count == 0 || string.IsNullOrWhiteSpace(text))
         {
-            throw new Failure(T("没有识别到文字"));
+            throw new Failure(FailureKind.NoText, T("没有识别到文字"));
         }
 
         // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次（同一块图第二次识不再记、不再写）
@@ -68,7 +80,7 @@ internal static class ScreenshotTranslator
         cancellationToken.ThrowIfCancellationRequested();
         if (segments.Count == 0)
         {
-            throw new Failure(T("没有识别到文字"));
+            throw new Failure(FailureKind.NoText, T("没有识别到文字"));
         }
 
         var translations = await TranslateSegmentsAsync(segments, text, progress, cancellationToken);
@@ -78,7 +90,7 @@ internal static class ScreenshotTranslator
         var all = string.Join("\n\n", translations.Select(translation => translation.Trim()).Where(translation => translation.Length > 0));
         if (image is null && leftovers.Count == 0)
         {
-            throw new Failure(T("合成失败"));
+            throw new Failure(FailureKind.Compose, T("合成失败"));
         }
 
         return new Outcome(image, leftovers.Select(index => (segments[index].Text, translations[index].Trim())).ToList(), all);
@@ -97,7 +109,7 @@ internal static class ScreenshotTranslator
         var services = TranslateCoordinator.ReplaceServices();
         if (services.Count == 0)
         {
-            throw new Failure(T("没有启用的翻译服务，先在设置 › 翻译里开一个"));
+            throw new Failure(FailureKind.NoService, T("没有启用的翻译服务，先在设置 › 翻译里开一个"));
         }
 
         var settings = SettingsService.Current;

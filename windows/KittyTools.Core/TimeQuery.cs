@@ -13,7 +13,7 @@
 // 启动器每打一个字都问，没数字、也没有「时间 / 几点 / time」的直接 null。
 // 时区用 Windows 的时区 id（TimeZoneInfo 认 IANA 名要 ICU，这里不靠它；工程没开 InvariantGlobalization，但时区表写 Windows 的名字
 // 两种情况都能用、本机时区 TimeZoneInfo.Local.Id 也是这种名字，直接比得上）。Windows 的一个时区管好几座城（柏林、罗马、阿姆斯特丹
-// 都是 W. Europe Standard Time），规则和 IANA 那几座一样；本机时区写名字时取表里第一座。
+// 都是 W. Europe Standard Time），规则和 IANA 那几座一样；本机时区写名字时先按 IANA 名认（每行另记 mac 的那个名字），认不出取第一座。
 // ponytail: 钟点只认阿拉伯数字（「三点」不认），不写年份的「12/25」不认（月 / 日的先后各地不一样）；城市是一张几十个的表，
 // 缺了往表里加一行。
 using System.Text.RegularExpressions;
@@ -23,49 +23,49 @@ namespace KittyTools.Core;
 public static partial class TimeQuery
 {
     /// <summary>城市（和只有一个时区的几个国家）：中文名、英文名（各自第一个是显示的名字）→ Windows 的时区 id。顺序同 mac。</summary>
-    private static readonly (string[] Zh, string[] En, string Zone)[] Places =
+    private static readonly (string[] Zh, string[] En, string Zone, string Iana)[] Places =
     {
-        (new[] { "北京", "中国", "上海", "广州", "深圳" }, new[] { "Beijing", "China", "Shanghai", "Guangzhou", "Shenzhen" }, "China Standard Time"),
-        (new[] { "香港" }, new[] { "Hong Kong" }, "China Standard Time"),
-        (new[] { "台北", "台湾" }, new[] { "Taipei", "Taiwan" }, "Taipei Standard Time"),
-        (new[] { "东京", "日本", "大阪" }, new[] { "Tokyo", "Japan", "Osaka" }, "Tokyo Standard Time"),
-        (new[] { "首尔", "韩国" }, new[] { "Seoul", "Korea" }, "Korea Standard Time"),
-        (new[] { "新加坡" }, new[] { "Singapore" }, "Singapore Standard Time"),
-        (new[] { "吉隆坡", "马来西亚" }, new[] { "Kuala Lumpur", "Malaysia" }, "Singapore Standard Time"),
-        (new[] { "曼谷", "泰国" }, new[] { "Bangkok", "Thailand" }, "SE Asia Standard Time"),
-        (new[] { "河内", "胡志明市", "越南" }, new[] { "Hanoi", "Ho Chi Minh City", "Vietnam" }, "SE Asia Standard Time"),
-        (new[] { "雅加达" }, new[] { "Jakarta" }, "SE Asia Standard Time"),
-        (new[] { "马尼拉", "菲律宾" }, new[] { "Manila", "Philippines" }, "Singapore Standard Time"),
-        (new[] { "孟买", "新德里", "印度" }, new[] { "Mumbai", "New Delhi", "India" }, "India Standard Time"),
-        (new[] { "迪拜", "阿联酋" }, new[] { "Dubai", "UAE" }, "Arabian Standard Time"),
-        (new[] { "莫斯科" }, new[] { "Moscow" }, "Russian Standard Time"),
-        (new[] { "伊斯坦布尔", "土耳其" }, new[] { "Istanbul", "Turkey" }, "Turkey Standard Time"),
-        (new[] { "伦敦", "英国" }, new[] { "London", "UK" }, "GMT Standard Time"),
-        (new[] { "巴黎", "法国" }, new[] { "Paris", "France" }, "Romance Standard Time"),
-        (new[] { "柏林", "德国" }, new[] { "Berlin", "Germany" }, "W. Europe Standard Time"),
-        (new[] { "罗马", "意大利" }, new[] { "Rome", "Italy" }, "W. Europe Standard Time"),
-        (new[] { "马德里", "西班牙" }, new[] { "Madrid", "Spain" }, "Romance Standard Time"),
-        (new[] { "阿姆斯特丹", "荷兰" }, new[] { "Amsterdam", "Netherlands" }, "W. Europe Standard Time"),
-        (new[] { "苏黎世", "瑞士" }, new[] { "Zurich", "Switzerland" }, "W. Europe Standard Time"),
-        (new[] { "开罗", "埃及" }, new[] { "Cairo", "Egypt" }, "Egypt Standard Time"),
-        (new[] { "约翰内斯堡", "南非" }, new[] { "Johannesburg", "South Africa" }, "South Africa Standard Time"),
-        (new[] { "纽约", "华盛顿", "波士顿" }, new[] { "New York", "NYC", "Washington", "Boston" }, "Eastern Standard Time"),
-        (new[] { "芝加哥" }, new[] { "Chicago" }, "Central Standard Time"),
-        (new[] { "丹佛" }, new[] { "Denver" }, "Mountain Standard Time"),
-        (new[] { "洛杉矶" }, new[] { "Los Angeles" }, "Pacific Standard Time"),
-        (new[] { "旧金山", "硅谷" }, new[] { "San Francisco", "Silicon Valley" }, "Pacific Standard Time"),
-        (new[] { "西雅图" }, new[] { "Seattle" }, "Pacific Standard Time"),
-        (new[] { "多伦多" }, new[] { "Toronto" }, "Eastern Standard Time"),
-        (new[] { "温哥华" }, new[] { "Vancouver" }, "Pacific Standard Time"),
-        (new[] { "墨西哥城" }, new[] { "Mexico City" }, "Central Standard Time (Mexico)"),
-        (new[] { "圣保罗", "巴西" }, new[] { "São Paulo", "Sao Paulo", "Brazil" }, "E. South America Standard Time"),
-        (new[] { "悉尼" }, new[] { "Sydney" }, "AUS Eastern Standard Time"),
-        (new[] { "墨尔本" }, new[] { "Melbourne" }, "AUS Eastern Standard Time"),
-        (new[] { "奥克兰", "新西兰" }, new[] { "Auckland", "New Zealand" }, "New Zealand Standard Time"),
-        (new[] { "檀香山", "夏威夷" }, new[] { "Honolulu", "Hawaii" }, "Hawaiian Standard Time"),
-        (new[] { "UTC", "协调世界时" }, new[] { "UTC" }, "UTC"),
+        (new[] { "北京", "中国", "上海", "广州", "深圳" }, new[] { "Beijing", "China", "Shanghai", "Guangzhou", "Shenzhen" }, "China Standard Time", "Asia/Shanghai"),
+        (new[] { "香港" }, new[] { "Hong Kong" }, "China Standard Time", "Asia/Hong_Kong"),
+        (new[] { "台北", "台湾" }, new[] { "Taipei", "Taiwan" }, "Taipei Standard Time", "Asia/Taipei"),
+        (new[] { "东京", "日本", "大阪" }, new[] { "Tokyo", "Japan", "Osaka" }, "Tokyo Standard Time", "Asia/Tokyo"),
+        (new[] { "首尔", "韩国" }, new[] { "Seoul", "Korea" }, "Korea Standard Time", "Asia/Seoul"),
+        (new[] { "新加坡" }, new[] { "Singapore" }, "Singapore Standard Time", "Asia/Singapore"),
+        (new[] { "吉隆坡", "马来西亚" }, new[] { "Kuala Lumpur", "Malaysia" }, "Singapore Standard Time", "Asia/Kuala_Lumpur"),
+        (new[] { "曼谷", "泰国" }, new[] { "Bangkok", "Thailand" }, "SE Asia Standard Time", "Asia/Bangkok"),
+        (new[] { "河内", "胡志明市", "越南" }, new[] { "Hanoi", "Ho Chi Minh City", "Vietnam" }, "SE Asia Standard Time", "Asia/Ho_Chi_Minh"),
+        (new[] { "雅加达" }, new[] { "Jakarta" }, "SE Asia Standard Time", "Asia/Jakarta"),
+        (new[] { "马尼拉", "菲律宾" }, new[] { "Manila", "Philippines" }, "Singapore Standard Time", "Asia/Manila"),
+        (new[] { "孟买", "新德里", "印度" }, new[] { "Mumbai", "New Delhi", "India" }, "India Standard Time", "Asia/Kolkata"),
+        (new[] { "迪拜", "阿联酋" }, new[] { "Dubai", "UAE" }, "Arabian Standard Time", "Asia/Dubai"),
+        (new[] { "莫斯科" }, new[] { "Moscow" }, "Russian Standard Time", "Europe/Moscow"),
+        (new[] { "伊斯坦布尔", "土耳其" }, new[] { "Istanbul", "Turkey" }, "Turkey Standard Time", "Europe/Istanbul"),
+        (new[] { "伦敦", "英国" }, new[] { "London", "UK" }, "GMT Standard Time", "Europe/London"),
+        (new[] { "巴黎", "法国" }, new[] { "Paris", "France" }, "Romance Standard Time", "Europe/Paris"),
+        (new[] { "柏林", "德国" }, new[] { "Berlin", "Germany" }, "W. Europe Standard Time", "Europe/Berlin"),
+        (new[] { "罗马", "意大利" }, new[] { "Rome", "Italy" }, "W. Europe Standard Time", "Europe/Rome"),
+        (new[] { "马德里", "西班牙" }, new[] { "Madrid", "Spain" }, "Romance Standard Time", "Europe/Madrid"),
+        (new[] { "阿姆斯特丹", "荷兰" }, new[] { "Amsterdam", "Netherlands" }, "W. Europe Standard Time", "Europe/Amsterdam"),
+        (new[] { "苏黎世", "瑞士" }, new[] { "Zurich", "Switzerland" }, "W. Europe Standard Time", "Europe/Zurich"),
+        (new[] { "开罗", "埃及" }, new[] { "Cairo", "Egypt" }, "Egypt Standard Time", "Africa/Cairo"),
+        (new[] { "约翰内斯堡", "南非" }, new[] { "Johannesburg", "South Africa" }, "South Africa Standard Time", "Africa/Johannesburg"),
+        (new[] { "纽约", "华盛顿", "波士顿" }, new[] { "New York", "NYC", "Washington", "Boston" }, "Eastern Standard Time", "America/New_York"),
+        (new[] { "芝加哥" }, new[] { "Chicago" }, "Central Standard Time", "America/Chicago"),
+        (new[] { "丹佛" }, new[] { "Denver" }, "Mountain Standard Time", "America/Denver"),
+        (new[] { "洛杉矶" }, new[] { "Los Angeles" }, "Pacific Standard Time", "America/Los_Angeles"),
+        (new[] { "旧金山", "硅谷" }, new[] { "San Francisco", "Silicon Valley" }, "Pacific Standard Time", "America/Los_Angeles"),
+        (new[] { "西雅图" }, new[] { "Seattle" }, "Pacific Standard Time", "America/Los_Angeles"),
+        (new[] { "多伦多" }, new[] { "Toronto" }, "Eastern Standard Time", "America/Toronto"),
+        (new[] { "温哥华" }, new[] { "Vancouver" }, "Pacific Standard Time", "America/Vancouver"),
+        (new[] { "墨西哥城" }, new[] { "Mexico City" }, "Central Standard Time (Mexico)", "America/Mexico_City"),
+        (new[] { "圣保罗", "巴西" }, new[] { "São Paulo", "Sao Paulo", "Brazil" }, "E. South America Standard Time", "America/Sao_Paulo"),
+        (new[] { "悉尼" }, new[] { "Sydney" }, "AUS Eastern Standard Time", "Australia/Sydney"),
+        (new[] { "墨尔本" }, new[] { "Melbourne" }, "AUS Eastern Standard Time", "Australia/Melbourne"),
+        (new[] { "奥克兰", "新西兰" }, new[] { "Auckland", "New Zealand" }, "New Zealand Standard Time", "Pacific/Auckland"),
+        (new[] { "檀香山", "夏威夷" }, new[] { "Honolulu", "Hawaii" }, "Hawaiian Standard Time", "Pacific/Honolulu"),
+        (new[] { "UTC", "协调世界时" }, new[] { "UTC" }, "UTC", "Etc/UTC"),
         // mac 是 IANA 的 GMT（固定 +0、没有夏令时）；Windows 的「GMT Standard Time」是伦敦（有夏令时），所以写 UTC
-        (new[] { "GMT", "格林尼治时间" }, new[] { "GMT" }, "UTC"),
+        (new[] { "GMT", "格林尼治时间" }, new[] { "GMT" }, "UTC", "Etc/GMT"),
     };
 
     /// <summary>认城市用的名字（小写；Shown 是表里的写法，右边小字写用户打的那个名字），长的在前：同一处先认「胡志明市」不认别的短名。</summary>
@@ -126,7 +126,8 @@ public static partial class TimeQuery
     [GeneratedRegex(@"(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)?\s*([0-9]{1,2})(?:\s*(:|点|时)\s*(半|[0-9]{1,2})?\s*分?)?\s*(am|pm|a\.m\.?|p\.m\.?)?")]
     private static partial Regex ClockPattern();
 
-    [GeneratedRegex(@"\btime\b")]
+    // 不用 \b：.NET 里汉字也算词里的字，「东京time」两边就没有词界了（mac 的 \b 按 Unicode 词界，汉字和字母之间算）
+    [GeneratedRegex(@"(?<![a-z0-9_])time(?![a-z0-9_])")]
     private static partial Regex TimeWord();
 
     /// <summary>
@@ -134,7 +135,8 @@ public static partial class TimeQuery
     /// nowUtc、zone（本机时区）是注入的（单测固定）；english：本机时区写名字时用英文名（null = 看界面语言）。
     /// 日期、钟点按界面语言的 Culture 写（T 的格式项）。
     /// </summary>
-    public static Calculator.Result? Result(string query, DateTime nowUtc, TimeZoneInfo zone, bool? english = null)
+    /// region：认本机时区在表里是哪一座用的国家 / 地区（null = 系统的区域设置；单测固定）。
+    public static Calculator.Result? Result(string query, DateTime nowUtc, TimeZoneInfo zone, bool? english = null, string? region = null)
     {
         var text = Fold(query).Trim();
         while (text.Length > 0 && "?。.".Contains(text[^1]))
@@ -156,7 +158,7 @@ public static partial class TimeQuery
             return date;
         }
 
-        return ZoneResult(text, nowUtc, zone, english ?? L10n.IsEnglish);
+        return ZoneResult(text, nowUtc, zone, english ?? L10n.IsEnglish, region);
     }
 
     /// <summary>同 mac 的 widthInsensitive + caseInsensitive：全角 ！–～ 换半角、全角空格换空格，再小写。</summary>
@@ -337,7 +339,7 @@ public static partial class TimeQuery
 
     // MARK: 时区
 
-    private static Calculator.Result? ZoneResult(string text, DateTime nowUtc, TimeZoneInfo zone, bool english)
+    private static Calculator.Result? ZoneResult(string text, DateTime nowUtc, TimeZoneInfo zone, bool english, string? region)
     {
         var rest = text;
         (int Hour, int Minute)? clock = null;
@@ -388,12 +390,57 @@ public static partial class TimeQuery
             return Zone(Places[found[1].Place].Zone) is { } target ? Show(instant, target, found[1].Name, instant, source) : null;
         }
 
-        // 没写目标城市：本机时区在表里就写表里的名字（按界面语言），不在就写系统给的时区名
-        var index = Array.FindIndex(Places, place => place.Zone == zone.Id);
-        var local = index >= 0
-            ? (english ? Places[index].En[0] : Places[index].Zh[0])
-            : (string.IsNullOrEmpty(zone.StandardName) ? zone.Id : zone.StandardName);
+        // 没写目标城市：本机时区在表里就写表里的名字（按界面语言），不在就写「GMT+8」这种
+        var index = LocalPlace(zone, region);
+        var local = index >= 0 ? (english ? Places[index].En[0] : Places[index].Zh[0]) : Gmt(zone.GetUtcOffset(instant));
         return Show(instant, zone, local, instant, source);
+    }
+
+    /// <summary>
+    /// 本机时区是表里的哪一行：先按 Windows id + 国家 / 地区换成 IANA 名认（香港的人 China Standard Time → Asia/Hong_Kong →「香港」，
+    /// 同 mac 按 IANA 认），换不出（没有 ICU、不是表里的）再按 Windows id 取第一座。认不出 -1。
+    /// </summary>
+    private static int LocalPlace(TimeZoneInfo zone, string? region)
+    {
+        region ??= RegionOrNull();
+        if (TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, region, out var iana) &&
+            Array.FindIndex(Places, place => place.Iana == iana) is var byIana and >= 0)
+        {
+            return byIana;
+        }
+
+        return Array.FindIndex(Places, place => place.Zone == zone.Id);
+    }
+
+    private static string? RegionOrNull()
+    {
+        try
+        {
+            return System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 表里没有的本机时区写「GMT+8」「GMT-3」「GMT+5:30」（mac 的 localizedName(.shortGeneric) 认不出时最后也退成这种；
+    /// Windows 的 StandardName 跟系统显示语言、只有标准时间那个名字，不跟界面语言）。
+    /// ponytail: 不写「巴西时间」这种地名（要 ICU 的本地化时区名，.NET 没有接口），缺的城市往表里加一行。
+    /// </summary>
+    private static string Gmt(TimeSpan offset)
+    {
+        if (offset == TimeSpan.Zero)
+        {
+            return "GMT";
+        }
+
+        var sign = offset < TimeSpan.Zero ? "-" : "+";
+        var abs = offset.Duration();
+        return abs.Minutes == 0
+            ? $"GMT{sign}{abs.Hours}"
+            : $"GMT{sign}{abs.Hours}:{abs.Minutes.ToString("00", System.Globalization.CultureInfo.InvariantCulture)}";
     }
 
     private static TimeZoneInfo? Zone(string id)

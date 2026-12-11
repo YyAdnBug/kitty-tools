@@ -19,6 +19,15 @@ public sealed class LauncherListLayout
     /// <summary>多露出半行，让人看得出下面还能滚。</summary>
     public const double VisibleRows = 8.5;
 
+    /// <summary>选中高亮、悬停底的圆角（mac Style.Radius.card；PLAN-v41 复查 C7：高亮是自己画的，不受 DWM 的 8 管）。</summary>
+    public const double HighlightRadius = 10;
+
+    /// <summary>打不开时搜索线下面那一行红字（mac model.error，PLAN-v41 复查 L23）。</summary>
+    public const double ErrorHeight = 28;
+
+    /// <summary>脚本全文 / 全部输出那一页（mac reviewHeight，不含搜索线和底栏；PLAN-v41 复查 MD:74）。</summary>
+    public const double PageHeight = 320;
+
     private readonly double[] _heights;
     private readonly double[] _tops;
     private readonly HashSet<int> _groupStarts;

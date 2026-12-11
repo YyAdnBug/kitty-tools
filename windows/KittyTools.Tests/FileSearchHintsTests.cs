@@ -127,9 +127,10 @@ public sealed class FileSearchHintsTests
     [TestMethod]
     public void FooterNamesTheNewRows()
     {
-        Assert.AreEqual("文件", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.FallbackTarget));
+        // 兜底那一行照 mac：种类「搜索」、主动作「搜索文件」（PLAN-v41 复查 A4）
+        Assert.AreEqual("搜索", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.FallbackTarget));
         Assert.AreEqual("文件", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.SettingsTarget));
-        Assert.AreEqual("搜文件", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.FallbackTarget, armed: false).Text);
+        Assert.AreEqual("搜索文件", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.FallbackTarget, armed: false).Text);
         Assert.AreEqual("启用", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.ServiceTarget, armed: false).Text);
         Assert.AreEqual("打开设置", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.SettingsTarget, armed: false).Text);
     }

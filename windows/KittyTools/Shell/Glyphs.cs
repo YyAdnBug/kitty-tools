@@ -166,6 +166,14 @@ internal static class Glyphs
     /// <summary>四个方块（Segoe GridView；mac square.grid.2x2）：启动器 Ctrl+K「放到主界面」（PLAN-v41，MAC-DIFF 那条去掉）。</summary>
     public const string Grid = "\uF0E2";
 
+    /// <summary>启动器多选的勾选圆（PLAN-v41 复查 L18，mac checkmark.circle.fill / circle）：CompletedSolid、CircleRing。</summary>
+    public const string CheckCircle = "\uEC61";
+
+    public const string Circle = "\uEA3A";
+
+    /// <summary>启动器看脚本全文那一页底栏的色块（PLAN-v41 复查 MD:74，mac exclamationmark.shield.fill）：Shield。</summary>
+    public const string Shield = "\uEA18";
+
     /// <summary>笑脸（状态和提醒图标格子最后一格「系统表情」，PLAN-v16 E1；R107 前叫「其他表情」）。</summary>
     public const string Emoji = "\uE76E";
 
@@ -190,4 +198,12 @@ internal static class Glyphs
     /// 和「片段」的标记同一个字形（剪贴板面板里那几处），各在各的地方不会挨着。
     /// </summary>
     public const string NoteFromSelection = "\uE70B";
+
+    /// <summary>\u6717\u8BFB\u4E2D\u5587\u53ED\u7684\u4E09\u6863\u6CE2\u7EB9\uFF08PLAN-v41 \u590D\u67E5 T26\uFF0Cmac speaker.wave \u7684 variableColor\uFF09\uFF1ASegoe \u7684 Volume1 / Volume2 / Volume3 \u8F6E\u6362\u3002</summary>
+    public const string VolumeWave1 = "\uE993";
+    public const string VolumeWave2 = "\uE994";
+    public const string VolumeWave3 = "\uE995";
+
+    /// <summary>\u4E66\uFF08mac character.book.closed\uFF1A\u7FFB\u8BD1\u6D6E\u7A97\u300C\u542F\u7528\u7684\u670D\u52A1\u53EA\u80FD\u67E5\u5355\u8BCD\u300D\uFF09\uFF1ASegoe \u7684 Dictionary\u3002</summary>
+    public const string Dictionary = "\uE82D";
 }

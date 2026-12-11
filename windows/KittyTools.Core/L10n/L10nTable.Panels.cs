@@ -411,5 +411,10 @@ public static partial class L10nTable
         ("没盖回去", "Couldn’t put it on the image"),
         ("{0} 段都放不下", "{0|{0} segment didn’t fit|None of the {0} segments fit}"),
         ("以后都这样", "Always Do This"),
+        // PLAN-v41 复查 · 主会话
+        // PLAN-v41 复查 · 启动器
+        ("接着输入名字筛选；Enter 在资源管理器中打开", "Keep typing a name to filter; Enter opens it in File Explorer"),
+        // PLAN-v41 复查 · 翻译浮窗
+        // PLAN-v41 复查 · 翻译历史与服务图标
     ];
 }

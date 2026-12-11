@@ -30,7 +30,8 @@ public sealed class TimeQueryTests
         L10n.Start(L10n.Chinese, Array.Empty<string>());
     }
 
-    private static Calculator.Result? Result(string query, bool english = false) => TimeQuery.Result(query, Now, Zone, english);
+    /// <summary>国家 / 地区钉成中国大陆：本机时区 China Standard Time 写「北京」（测试机的区域设置是香港时会写「香港」，见 LocalPlaceByRegion）。</summary>
+    private static Calculator.Result? Result(string query, bool english = false) => TimeQuery.Result(query, Now, Zone, english, region: "CN");
 
     private static void Expect(string[] queries, string display, string note)
     {
@@ -67,9 +68,36 @@ public sealed class TimeQueryTests
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
         L10n.Start(L10n.English, Array.Empty<string>());
         var english = Result("Tokyo time", english: true);
-        StringAssert.Contains(english?.Display, "12:30");
-        StringAssert.StartsWith(english?.Display, "Tomorrow");
-        Assert.AreEqual("Tokyo · Tuesday, Dec 8", english?.Note);
+        Assert.IsNotNull(english);
+        StringAssert.Contains(english.Display, "12:30");
+        StringAssert.StartsWith(english.Display, "Tomorrow");
+        Assert.AreEqual("Tokyo · Tuesday, Dec 8", english.Note);
+
+        // 日在月前的英文区域（en-GB）：日期跟区域，同 mac 的 locale（「Tuesday 8 Dec」）
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-GB");
+        L10n.Start(L10n.English, Array.Empty<string>());
+        Assert.AreEqual("Tokyo · Tuesday 8 Dec", Result("Tokyo time", english: true)?.Note);
+    }
+
+    /// <summary>「东京time」不打空格也认（.NET 的 \b 把汉字算词里的字，mac 的 \b 按 Unicode 词界认得出）。</summary>
+    [TestMethod]
+    public void TimeWordNextToChinese()
+    {
+        Expect(new[] { "东京time", "东京 time" }, "明天 00:30", "东京 · 12月8日 星期二");
+        Expect(new[] { "北京time" }, "23:30", "北京 · 12月7日 星期一");
+    }
+
+    /// <summary>
+    /// 本机时区在表里是哪一座先按国家 / 地区换成 IANA 名认：香港的人（China Standard Time + HK）写「香港」、大陆写「北京」（mac 认 Asia/Hong_Kong）；
+    /// 表里没有的本机时区写「GMT+3」这种（不跟系统显示语言）。要 ICU 才换得出 IANA 名，Win10 1903 起系统自带。
+    /// </summary>
+    [TestMethod]
+    public void LocalPlaceByRegion()
+    {
+        Assert.AreEqual("香港 · 12月7日 星期一", TimeQuery.Result("伦敦 3pm", Now, Zone, english: false, region: "HK")?.Note);
+        Assert.AreEqual("北京 · 12月7日 星期一", TimeQuery.Result("伦敦 3pm", Now, Zone, english: false, region: "CN")?.Note);
+        var nairobi = TimeZoneInfo.FindSystemTimeZoneById("E. Africa Standard Time");
+        Assert.AreEqual("GMT+3", TimeQuery.Result("伦敦 3pm", Now, nairobi, english: false, region: "KE")?.Note?.Split(" · ")[0]);
     }
 
     // mac: conversions()

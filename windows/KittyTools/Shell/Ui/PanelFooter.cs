@@ -38,14 +38,15 @@ public sealed partial class PanelFooter : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // 左边：16 的色块放进宽 24 的格子（中心对齐行图标那一列），和种类名间距 10（PLAN-v41 样式对齐，mac PanelFooter）
+        // 左边几样的间距：默认 6（便签快速记一条那一排按键提示、剪贴板的状态字）；启动器把它改成 10、色块自己包一个 24 宽的格子
+        // （PLAN-v41 复查 B1：mac 只在启动器底栏 `.frame(width: 24)`、种类名间距 10）
         Left = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
+            Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _leading = new Border { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center, Width = 24 };
+        _leading = new Border { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         _status = new TextBlock
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
@@ -152,6 +153,14 @@ public sealed partial class PanelFooter : Grid
     /// </summary>
     public Button AddVerb(string verb, string? key, bool primary, Action action, bool danger = false)
     {
+        var button = Verb(verb, key, primary, action, danger);
+        Right.Children.Add(button);
+        return button;
+    }
+
+    /// <summary>同 AddVerb，但不放进右边（启动器多选时左边「已选 N 个」后面的「取消 Esc」，mac resultBar）。</summary>
+    public static Button Verb(string verb, string? key, bool primary, Action action, bool danger = false)
+    {
         var content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -183,7 +192,6 @@ public sealed partial class PanelFooter : Grid
         var spoken = key == "↩" ? "Enter" : key;
         AutomationProperties.SetName(button, string.IsNullOrEmpty(spoken) ? verb : $"{verb} {spoken}");
         button.Click += (_, _) => action();
-        Right.Children.Add(button);
         return button;
     }
 

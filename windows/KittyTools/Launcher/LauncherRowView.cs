@@ -1,7 +1,9 @@
 // 启动器列表的一行（PLAN-v9-launcher V4–V10，照 mac LauncherPanelView.LauncherRow）：40 高、左右 10；图标 24（应用 / 文件 / 网站图标，
 // 没有就是种类色块）；标题 14 medium 后面同一行跟副标题（secondary；上了膛是危险色，按住修饰键时换成替代动作、primary）；
 // 右边是种类 12 tertiary，按住 Ctrl 150 ms 后换成「Ctrl+1」…键帽（每行错开 15 ms 淡入）；选中的内置动作种类前面多一组它的
-// 全局快捷键键帽。计算卡 64 高、一行：算式（等宽 14 secondary）→ 结果（28 semibold）。没选中的行悬停铺 Fill.Hover（0.10 s）。
+// 全局快捷键键帽。计算卡 64 高、一行：算式（等宽 13 secondary）→ 结果（28 semibold，放不下先缩、最多缩到一半再截，换字淡变）。
+// 没选中的行悬停铺 Fill.Hover（0.10 s，圆角 10）。多选时行首一格勾选圆（15 号；勾上的是强调色实心对勾、底铺强调色 0.14），
+// 不能勾的行留同样宽的空位（PLAN-v41 复查 L18，mac LauncherRow.check）。
 using KittyTools.Core;
 using KittyTools.Ui;
 using Microsoft.UI;
@@ -22,7 +24,16 @@ internal sealed record LauncherRowContext(
     bool Armed,
     string KindName,
     string? HotKey,
-    ImageSource? Icon);
+    ImageSource? Icon,
+    LauncherCheck? Check = null);
+
+/// <summary>多选时行首那一格（mac LauncherRow.CheckMark）：不能勾的留空位；不在多选时整格没有（null）。</summary>
+internal enum LauncherCheck
+{
+    Blank,
+    Unchecked,
+    Checked,
+}
 
 internal sealed partial class LauncherRowView : Grid
 {
@@ -32,8 +43,11 @@ internal sealed partial class LauncherRowView : Grid
     private readonly Grid _kindHost;
     /// <summary>键帽上现在写的是 Ctrl+几（从看得见的第一行数起，PLAN-v26 L6）。</summary>
     private int _shortcutSlot;
-    /// <summary>多选勾上了（PLAN-v26 L3）：底色同悬停、一直亮着。</summary>
+    /// <summary>多选勾上了（PLAN-v26 L3）：底铺强调色 0.14、一直亮着（PLAN-v41 复查 L18，mac brand.opacity(0.14)）。</summary>
     private bool _marked;
+    private readonly FontIcon _check;
+    private TextBlock? _result;
+    private Grid? _resultStack;
     private readonly StackPanel _trailing;
     private TextBlock? _subtitle;
     private FrameworkElement? _hotKey;
@@ -50,7 +64,8 @@ internal sealed partial class LauncherRowView : Grid
 
         _hover = new Border
         {
-            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            // 圆角 10，同选中高亮（PLAN-v41 复查 C7）
+            CornerRadius = new CornerRadius(LauncherListLayout.HighlightRadius),
             Background = Theme.Brush("Kitty.Fill.Hover", Color.FromArgb(10, 0, 0, 0)),
             IsHitTestVisible = false,
         };
@@ -63,9 +78,21 @@ internal sealed partial class LauncherRowView : Grid
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Children.Add(content);
 
+        // 图标前面是多选的勾选圆（隔 10；不在多选时收起、不占位置，图标还是一条竖线。放在同一格里：Grid 的列间距收起的列也算）
+        _check = new FontIcon
+        {
+            FontSize = 15,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 10, 0),
+            Visibility = Visibility.Collapsed,
+        };
+        AutomationProperties.SetAccessibilityView(_check, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var icon = Icon(item, context.Icon);
         icon.VerticalAlignment = VerticalAlignment.Center;
-        content.Children.Add(icon);
+        var lead = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        lead.Children.Add(_check);
+        lead.Children.Add(icon);
+        content.Children.Add(lead);
 
         var middle = item.Kind == LauncherKind.Calculation ? Calculation(item, context) : Line(item, context);
         SetColumn(middle, 1);
@@ -95,6 +122,7 @@ internal sealed partial class LauncherRowView : Grid
         SetColumn(_trailing, 2);
         content.Children.Add(_trailing);
         SetHotKey(context.HotKey);
+        SetCheck(context.Check);
 
         AutomationProperties.SetName(this, string.IsNullOrEmpty(context.Subtitle)
             ? $"{item.Title}，{context.KindName}"
@@ -121,6 +149,46 @@ internal sealed partial class LauncherRowView : Grid
         _marked = marked;
         AutomationProperties.SetItemStatus(this, marked ? T("已勾选") : _selected ? T("已选中") : string.Empty);
         ApplyHover();
+    }
+
+    /// <summary>
+    /// 多选时行首那一格（mac LauncherRow.check）：勾上的是强调色实心对勾，没勾的是次要色空心圆，不能勾的留同样宽的空位；
+    /// null = 不在多选，整格收起。
+    /// </summary>
+    public void SetCheck(LauncherCheck? check)
+    {
+        _check.Visibility = check is null ? Visibility.Collapsed : Visibility.Visible;
+        _check.Opacity = check == LauncherCheck.Blank ? 0 : 1;
+        _check.Glyph = check == LauncherCheck.Checked ? Glyphs.CheckCircle : Glyphs.Circle;
+        _check.Foreground = check == LauncherCheck.Checked ? new SolidColorBrush(Theme.AccentColor) : Theme.SecondaryText();
+    }
+
+    /// <summary>
+    /// 计算卡的结果换了字（打字时每次重建整行）：旧字叠在上面淡出、新字淡入，snap 的时长（mac contentTransition(.opacity)
+    /// + Style.Motion.snap）；关了系统动画直接换。
+    /// </summary>
+    public void FadeResultFrom(string previous)
+    {
+        if (_result is null || _resultStack is not { } stack || Motion.Reduced)
+        {
+            return;
+        }
+
+        var old = ResultText(previous);
+        old.MaxWidth = _result.MaxWidth;
+        stack.Children.Add(old);
+        var seconds = MotionCurves.Of(MotionCurve.Snap)!.Value.Duration;
+        Motion.Fade(old, 0, seconds);
+        Motion.FadeIn(_result, seconds);
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(seconds + 0.05);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            stack.Children.Remove(old);
+        };
+        timer.Start();
     }
 
     public void SetSelected(bool selected)
@@ -210,6 +278,8 @@ internal sealed partial class LauncherRowView : Grid
 
     private void ApplyHover()
     {
+        // 勾上的铺强调色 0.14（选中着也铺），没勾的悬停铺 Fill.Hover（mac LauncherRow 的 background）
+        _hover.Background = _marked ? MarkedFill() : Theme.Brush("Kitty.Fill.Hover", Color.FromArgb(10, 0, 0, 0));
         var target = (_hovered && !_selected) || _marked ? 1 : 0;
         if (Motion.Reduced)
         {
@@ -219,6 +289,12 @@ internal sealed partial class LauncherRowView : Grid
         {
             Motion.Fade(_hover, target, 0.10);
         }
+    }
+
+    private static SolidColorBrush MarkedFill()
+    {
+        var accent = Theme.AccentColor;
+        return new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B));
     }
 
     /// <summary>
@@ -324,8 +400,8 @@ internal sealed partial class LauncherRowView : Grid
     /// <summary>计算卡：算式 → 结果（大字千分位分组、单位换算带单位；粘贴的是不分组的原值）。按住 Ctrl 时算式换成替代动作。</summary>
     private FrameworkElement Calculation(LauncherItem item, LauncherRowContext context)
     {
-        // 算式 → 结果：结果放不下先缩小、不截成省略号（PLAN-v41 样式对齐，mac minimumScaleFactor 0.5）——放在占满剩下宽度的那一列里、
-        // Viewbox 只缩不放；ponytail: mac 最多缩到 0.5 再截，这里一直缩，长到那份上的结果本来就少见
+        // 算式 → 结果：结果放不下先缩小（mac minimumScaleFactor 0.5）——放在占满剩下宽度的那一列里、Viewbox 只缩不放；
+        // 字最宽到那一列的两倍、再长截成省略号，缩到一半就不再缩（PLAN-v41 复查 L16）。等宽数字：Segoe UI Variable 的数字默认就是等宽的
         var row = new Grid { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -351,23 +427,39 @@ internal sealed partial class LauncherRowView : Grid
         };
         SetColumn(arrow, 1);
         row.Children.Add(arrow);
+        _result = ResultText(item.Title);
+        Grid stack = new();
+        _resultStack = stack;
+        stack.Children.Add(_result);
         var result = new Viewbox
         {
             Stretch = Stretch.Uniform,
             StretchDirection = StretchDirection.DownOnly,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock
-            {
-                Text = item.Title,
-                FontSize = Theme.FontSize("Kitty.FontSize.Result"),
-                FontWeight = FontWeights.SemiBold,
-                FontFamily = new FontFamily(WindowsVersions.FontFor("Segoe UI Variable Display")),
-                MaxLines = 1,
-            },
+            Child = stack,
         };
-        SetColumn(result, 2);
-        row.Children.Add(result);
+        var column = new Grid();
+        column.Children.Add(result);
+        column.SizeChanged += (_, args) =>
+        {
+            foreach (var text in stack.Children.OfType<TextBlock>())
+            {
+                text.MaxWidth = Math.Max(1, args.NewSize.Width * 2);
+            }
+        };
+        SetColumn(column, 2);
+        row.Children.Add(column);
         return row;
     }
+
+    private static TextBlock ResultText(string text) => new()
+    {
+        Text = text,
+        FontSize = Theme.FontSize("Kitty.FontSize.Result"),
+        FontWeight = FontWeights.SemiBold,
+        FontFamily = new FontFamily(WindowsVersions.FontFor("Segoe UI Variable Display")),
+        MaxLines = 1,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+    };
 }

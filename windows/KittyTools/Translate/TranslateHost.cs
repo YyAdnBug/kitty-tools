@@ -248,18 +248,26 @@ internal static class TranslateHost
         catch (ScreenshotTranslator.Failure failure)
         {
             finished = true;
-            if (failure.Message == T("没有识别到文字"))
+            switch (failure.Kind)
             {
-                NoticeHost.Show(T("没有识别到文字"), T("可以把选区框大一些再试"), NoticeTone.Warning);
-            }
-            else if (failure.Message == T("合成失败"))
-            {
-                NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
-            }
-            else
-            {
-                // 没装识字组件、没有启用的翻译服务：原因原样说
-                NoticeHost.Show(T("翻译失败"), failure.Message, NoticeTone.Error);
+                case ScreenshotTranslator.FailureKind.NoText:
+                    NoticeHost.Show(T("没有识别到文字"), T("可以把选区框大一些再试"), NoticeTone.Warning);
+                    break;
+                case ScreenshotTranslator.FailureKind.Compose:
+                    NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
+                    break;
+                // 没装识字组件：和截图翻译入口同一种说法、同一颗打开系统设置的按钮（ScreenshotSession.TranslateSelectionAsync）
+                case ScreenshotTranslator.FailureKind.NoEngine:
+                    NoticeHost.Show(
+                        T("没装中文识字组件"),
+                        T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"),
+                        NoticeTone.Warning,
+                        NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+                    break;
+                // 没有启用的翻译服务：原因原样说
+                default:
+                    NoticeHost.Show(T("翻译失败"), failure.Message, NoticeTone.Error);
+                    break;
             }
         }
         catch (TranslateError error)
@@ -279,7 +287,8 @@ internal static class TranslateHost
             await Task.Delay(300);
             if (!finished)
             {
-                NoticeHost.Show(T("正在盖回原图…"), string.Empty, NoticeTone.Normal);
+                // 进行中：一直挂着、带一条走动的进度条，直到结果那条换上（mac island.showIfSlow 是进度态，不是几秒就收的普通提示）
+                NoticeHost.ShowProgress(T("正在盖回原图…"), string.Empty, double.NaN);
             }
         }
     }
