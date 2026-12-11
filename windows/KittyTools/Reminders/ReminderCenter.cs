@@ -72,7 +72,8 @@ internal static partial class ReminderCenter
         if (SettingsService.Current.Reminders is not null)
         {
             // 自己选过的提示音文件，没有提醒在用的清掉（PLAN-v16 E2）
-            ReminderSound.Purge(_list.Select(reminder => reminder.Chime));
+            // 其他 App 发来的提示选的那一声也留着（PLAN-v45，同 mac）
+            ReminderSound.Purge(_list.Select(reminder => reminder.Chime).Append(SettingsService.Current.ExternalSound ?? string.Empty));
         }
 
         RestartIntervals(DateTime.UtcNow);

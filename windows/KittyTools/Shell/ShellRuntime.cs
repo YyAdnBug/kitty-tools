@@ -193,6 +193,8 @@ internal sealed class ShellRuntime
         SmoothScrollHost.Apply();
         // 资源管理器右键（插件，PLAN-v33）：添加了写菜单（先问一次系统 tar），没添加删掉上次留下的
         ExplorerMenuHost.Apply();
+        // 其他 App 发来的提示（PLAN-v45）：开着时登记 kittytools:// 网址，关着删掉上次留下的
+        PublicLinks.Apply();
 
         // App 快捷键（插件，PLAN-v32）：添加了才听键盘；起停跟着 ApplyFeatures
         if (Features.IsOn(Feature.AppShortcuts))
@@ -226,6 +228,8 @@ internal sealed class ShellRuntime
             dispatcher?.TryEnqueue(HomePanel.ShowAtCursor));
         // 这次是资源管理器右键起的：管道开了（别的几样会转进来）再交那一样，攒成一批
         ExplorerMenuHost.ReceivePending();
+        // 这次是公开网址起的：同上
+        PublicLinks.ReceivePending();
 
         Log.Info("shell.ready");
         Theme.VerifyThemeResources();

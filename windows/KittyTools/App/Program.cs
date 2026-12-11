@@ -54,12 +54,24 @@ public static partial class Program
         // 资源管理器右键（PLAN-v33）：KittyTools.exe --explorer 动作 "路径"。有一个在跑就把这一样转给它（选了几样时每样一个进程，
         // 在跑的那个攒成一批）；没在跑就照常起来、外壳起好后自己做（ExplorerMenuHost.Pending）
         var explorer = KittyTools.Core.ExplorerRequest.Parse(args);
-        if (!SingleInstance.TryStart(updated ? 8000 : 0, explorer?.Encode()))
+        // 公开网址（PLAN-v45 R241）：KittyTools.exe --link "kittytools://notify?…"。发送方是起这个进程的那个，趁它还在、单实例之前认
+        // （PublicLinks.Identify）；有一个在跑就连同来源转给它，没在跑就照常起来、外壳起好后自己做
+        var link = PublicLinks.ParseArgs(args);
+        var sender = link is null ? null : PublicLinks.Identify();
+        if (link is not null && sender is null)
+        {
+            // 认不出是谁打开的网址（受保护的进程、系统的中转进程）：不理，也不起来
+            return 0;
+        }
+
+        var message = link is not null ? PublicLinks.Encode(link, sender!) : explorer?.Encode();
+        if (!SingleInstance.TryStart(updated ? 8000 : 0, message))
         {
             return 0;
         }
 
         ExplorerMenuHost.Pending = explorer;
+        PublicLinks.Pending = link is null ? null : (link, sender!);
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(parameters =>

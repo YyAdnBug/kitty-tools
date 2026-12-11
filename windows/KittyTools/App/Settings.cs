@@ -663,6 +663,18 @@ internal sealed class Settings
     /// <summary>上次进入的状态（选状态的面板默认选中它）。这台电脑自己的状态，不导出。</summary>
     public string? StatusScreenLastPreset { get; set; }
 
+    // 其他 App 发来的提示（PLAN-v45 R241，mac Prefs.externalNotices / externalSources / externalSound）：这台电脑自己的，不导出、不同步
+    // （同 mac 不注册默认值：别人给的文件不该能打开它、改名单）。
+
+    /// <summary>接收其他 App 发来的提示（默认关）。开着时才登记 kittytools:// 网址（PublicLinks.Apply）。</summary>
+    public bool ExternalNotices { get; set; }
+
+    /// <summary>问过的来源（允许 / 不允许、上次发来；Core PublicLinkRules 管增删，最多 50 个）。</summary>
+    public List<KittyTools.Core.ExternalSource>? ExternalSources { get; set; }
+
+    /// <summary>网址里带 sound=1 时响哪一声（提醒的声音编号；null = 玻璃，空串 = 不响）。</summary>
+    public string? ExternalSound { get; set; }
+
     // 提醒（PLAN-v12 N6，mac Prefs.reminders / remindersState / remindersSnoozeMinutes）。
 
     /// <summary>提醒列表（Core 的 Reminder）；null = 没存过（三条示例，都关着）。</summary>

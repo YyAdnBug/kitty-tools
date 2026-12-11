@@ -1189,6 +1189,9 @@ internal sealed partial class SettingsWindow : Window
             case "home":
                 BuildGeneralHome();
                 return;
+            case "external":
+                BuildExternalNotices();
+                return;
         }
 
         _content.Children.Add(PageHeader("general"));
@@ -1361,6 +1364,9 @@ internal sealed partial class SettingsWindow : Window
             settings.NoticeHidesFromCapture = isOn;
             SettingsService.Save();
         }, T("开着时别的程序截图、录屏、共享屏幕也拍不到提示。Kitty Tools 自己截图、录屏时一直不拍进去。")));
+        // 其他 App 发来的提示（PLAN-v45 R241，mac 通用「提示」最下面那一行）：推进去一页
+        AddSubpageRow(T("其他 App 发来的提示"), T("脚本、AI 工具推来的提示"), () => OpenSubpage("general", "external"),
+            new SettingsSummary.RowValue(ExternalSummary(), false));
 
         // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）：只在提示显示在屏幕顶部时挂。改了 SettingsService.Changed 自己跟上
         _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), T("提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片")));
@@ -5187,8 +5193,9 @@ internal sealed partial class SettingsWindow : Window
 
         StartMenuShortcut.Remove();
         Autostart.Set(false);
-        // 资源管理器右键（PLAN-v33）：菜单一起删
+        // 资源管理器右键（PLAN-v33）：菜单一起删；公开网址的登记也删（PLAN-v45）
         ExplorerMenuHost.Remove();
+        PublicLinks.Remove();
         var deleted = Credentials.DeleteAll();
         var removeData = result == ContentDialogResult.Secondary;
         Log.Info($"uninstall shortcut credentials={deleted} data={removeData}");

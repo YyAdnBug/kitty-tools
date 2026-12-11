@@ -68,6 +68,8 @@ public static class SettingsIndex
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
         // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
         new SettingsSubpage("general", "home", "主界面"),
+        // PLAN-v45（mac ExternalNoticesPage：通用「提示」最下面推进去）
+        new SettingsSubpage("general", "external", "其他 App 发来的提示"),
         // PLAN-v33（mac CompressSkipPage：从「压缩和解压」推进去）
         new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
     };
@@ -268,6 +270,10 @@ public static class SettingsIndex
         Row("general.noticeLength", null, "提示停多久", "提示,轻提示,停留,多久", "NoticeLength");
         Row("general.hidesInFullScreen", null, "全屏时藏起来", "全屏,提示,游戏,视频", "NoticeHidesInFullScreen");
         Row("general.hidesFromCapture", null, "截图、录屏时藏起来", "截图,录屏,提示,共享屏幕", "NoticeHidesFromCapture");
+        // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
+        Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme");
+        Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
+        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start");
         // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
         Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时", "CapsuleRecording");
         Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数", "CapsuleReminder");

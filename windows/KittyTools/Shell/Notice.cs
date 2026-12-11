@@ -671,6 +671,24 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
+    /// 同 Show，停多久由调用方定（秒；外来的提示带的 duration、问「允许 / 不允许」那条的 30 秒，PLAN-v45 R241，mac Content.dwell）。
+    /// 鼠标在上面时排着的那条不记它（排着的只留最新一条，出来时按语气算），ponytail。
+    /// </summary>
+    public static void ShowFor(double seconds, string title, string detail, NoticeTone tone, params NoticeAction[] actions)
+    {
+        ApplyPosition();
+        _current ??= new NoticeHost();
+        _current.ShowCore(title, detail, tone, null, actions, seconds);
+    }
+
+    /// <summary>
+    /// 正露着一条不该被外来的换掉的（mac Island.holdsOutside）：进行中的、带按钮的、挂着的提醒，或者鼠标正在上面。
+    /// 外来的提示（PublicLinks）、「上次意外退出了」（CrashLog）这时排着，空了再出。
+    /// </summary>
+    public static bool HoldsOutside => _current is { _visible: true } host &&
+                                       (host._progress || host._showingPin || host._hovered || host._actions.Count > 0);
+
+    /// <summary>
     /// 进行中、报得出百分比（<paramref name="fraction"/> 0–1）：标题后面一条 56 宽的系统进度条，详情照旧写百分比。
     /// 同一个标题再调就原地改（只动进度条和宽度），不重新出场、不播报；一直挂着，60 s 兜底。只在 UI 线程调。
     /// </summary>
@@ -682,7 +700,7 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。</summary>
-    private bool ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions)
+    private bool ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, double? seconds = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
         // H13：鼠标在上面时来的新提示先排着（只留最新一条）；进行中那条的进度和结果原地换。
@@ -719,7 +737,7 @@ internal sealed unsafe partial class NoticeHost
         }
 
         ApplyTone(tone);
-        var dwell = NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
+        var dwell = seconds ?? NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
         ApplySkin();

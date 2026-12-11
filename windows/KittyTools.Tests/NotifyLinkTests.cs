@@ -1,0 +1,173 @@
+// 外部推送提示（PLAN-v45 R241，mac issue #78）：kittytools://notify 的网址怎么拆、字怎么收拾、点了能打开什么、限频，
+// 认发送方用的几样（PE 头的子系统、浏览器、中转进程）和名单。期望值照 mac NotifyLinkTests（Windows 不认 bundleId、路径换成 exe）。
+// 登记网址协议、单实例管道、真的出提示不测（HANDTEST 3240 起）。
+using System.Text;
+using KittyTools.Core;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace KittyTools.Tests;
+
+[TestClass]
+public sealed class NotifyLinkTests
+{
+    private static NotifyLink? Link(string text) => NotifyLink.Parse(text, "kittytools");
+
+    [TestMethod]
+    public void IssueExampleParses()
+    {
+        var notice = Link("kittytools://notify?title=%E6%9E%84%E5%BB%BA%E5%AE%8C%E6%88%90&body=frontend+%E7%BC%96%E8%AF%91%E8%80%97%E6%97%B6+12s" +
+                          "&level=info&duration=4&openUrl=https%3A%2F%2Fgithub.com%2Fa%3Fb%3D1&bundleId=com.example.app");
+        Assert.IsNotNull(notice);
+        Assert.AreEqual("构建完成", notice.Title);
+        Assert.AreEqual("frontend 编译耗时 12s", notice.Body);
+        Assert.AreEqual(NotifyLink.Kind.Info, notice.Level);
+        Assert.AreEqual(4.0, notice.Duration);
+        Assert.AreEqual(new Uri("https://github.com/a?b=1"), notice.OpenUrl);
+    }
+
+    [TestMethod]
+    public void RejectsWhatIsNotANotice()
+    {
+        Assert.IsNull(Link("kittytools://run/clipboard"));
+        Assert.IsNull(Link("kittytools://notify?body=x"));
+        Assert.IsNull(Link("kittytools://notify?title=%20%0A%E2%80%8B"), "只有空白和零宽字符");
+        Assert.IsNull(Link("kittytools://notify?title=" + new string('a', NotifyLink.MaxLength)));
+        Assert.IsNull(Link("https://notify?title=ok"), "别的方案");
+        Assert.AreEqual("ok", Link("kittytools://NOTIFY?title=ok")?.Title);
+        Assert.AreEqual("ok", Link("kittytools://notify/?title=ok&title=second")?.Title, "同名取第一个");
+        Assert.AreEqual("ok", NotifyLink.Parse("kittytools-dev://notify?title=ok", "kittytools-dev")?.Title);
+        Assert.IsNull(NotifyLink.Parse("kittytools://notify?title=ok", "kittytools-dev"), "Dev 版不认正式版的方案");
+    }
+
+    [TestMethod]
+    public void LevelAndDurationAreClamped()
+    {
+        Assert.AreEqual(NotifyLink.Kind.Error, Link("kittytools://notify?title=a&level=ERROR")?.Level);
+        Assert.AreEqual(NotifyLink.Kind.Info, Link("kittytools://notify?title=a&level=critical")?.Level);
+        Assert.AreEqual(2.0, Link("kittytools://notify?title=a&duration=0.5")?.Duration);
+        Assert.AreEqual(30.0, Link("kittytools://notify?title=a&duration=3600")?.Duration);
+        Assert.IsNull(Link("kittytools://notify?title=a&duration=Infinity")?.Duration);
+        Assert.IsNull(Link("kittytools://notify?title=a&duration=NaN")?.Duration);
+        Assert.IsNull(Link("kittytools://notify?title=a&duration=soon")?.Duration);
+        Assert.IsNull(Link("kittytools://notify?title=a&body=%20")?.Body);
+    }
+
+    [TestMethod]
+    public void TextIsCleaned()
+    {
+        Assert.AreEqual("moc.elppa", NotifyLink.Clean("moc.\u202Eelppa\u200B\u0007", 80, keepsLines: false));
+        Assert.AreEqual("👨\u200D👩\u200D👧", NotifyLink.Clean("👨\u200D👩\u200D👧", 80, keepsLines: false), "连 emoji 的 U+200D 留着");
+        Assert.AreEqual("a b c d", NotifyLink.Clean("a\r\nb\tc\u2028d", 80, keepsLines: false));
+        Assert.AreEqual("a\nb\nc", NotifyLink.Clean(" a\r\nb\u2029c ", 80, keepsLines: true));
+        Assert.AreEqual("一二三…", NotifyLink.Clean("一二三四五六", 4, keepsLines: false));
+        Assert.AreEqual("一二三四", NotifyLink.Clean("一二三四", 4, keepsLines: false));
+        var body = NotifyLink.Clean(new string('长', 1000), NotifyLink.BodyLimit, keepsLines: true);
+        Assert.AreEqual(NotifyLink.BodyLimit, new System.Globalization.StringInfo(body).LengthInTextElements);
+    }
+
+    [TestMethod]
+    public void OnlySafeLinksOpen()
+    {
+        var own = new HashSet<string>(StringComparer.Ordinal) { "kittytools", "kittytools-dev" };
+        const string Kettu = @"C:\Program Files\Kettu\Kettu.exe";
+        const string Explorer = @"C:\Windows\explorer.exe";
+        bool Opens(string text, string? handler = null, string? sender = Kettu) => NotifyLink.Opens(new Uri(text), handler, sender, own);
+
+        Assert.IsTrue(Opens("https://github.com/x"));
+        Assert.IsTrue(Opens("HTTP://example.com"));
+        Assert.IsFalse(Opens(@"file:///C:/Users/me/x.bat", Explorer, Explorer));
+        Assert.IsFalse(Opens("kittytools://notify?title=again", Kettu));
+        Assert.IsFalse(Opens("KittyTools-Dev://run/clipboard", Kettu));
+        Assert.IsTrue(Opens("kettu://session/1", @"c:\program files\kettu\KETTU.exe"), "发送方自己的链接（路径不分大小写）");
+        Assert.IsFalse(Opens("ms-settings:privacy", Explorer), "交给别的程序的不行");
+        Assert.IsFalse(Opens("ssh://host"));
+        Assert.IsFalse(Opens("kettu://session/1", Kettu, sender: null), "命令行发来的没有自己的链接");
+    }
+
+    [TestMethod]
+    public void ThrottleLimitsBursts()
+    {
+        var throttle = new NotifyLink.Throttle();
+        const long Start = 1_000_000_000;
+        for (var index = 0; index < 5; index++)
+        {
+            Assert.AreEqual(NotifyLink.Throttle.Verdict.Show, throttle.Admit("cli", index.ToString(), Start + index * 1000));
+        }
+
+        Assert.AreEqual(NotifyLink.Throttle.Verdict.Mute, throttle.Admit("cli", "5", Start + 5_000));
+        Assert.AreEqual(NotifyLink.Throttle.Verdict.Drop, throttle.Admit("cli", "6", Start + 30_000));
+        Assert.AreEqual(NotifyLink.Throttle.Verdict.Show, throttle.Admit("app", "6", Start + 30_000), "来源之间互不影响");
+        Assert.AreEqual(NotifyLink.Throttle.Verdict.Show, throttle.Admit("cli", "7", Start + 66_000));
+        Assert.AreEqual(NotifyLink.Throttle.Verdict.Drop, throttle.Admit("cli", "7", Start + 67_000), "同样的字 3 秒内只出一次");
+        Assert.AreEqual(NotifyLink.Throttle.Verdict.Show, throttle.Admit("cli", "7", Start + 70_000));
+        var slow = new NotifyLink.Throttle();
+        for (var index = 0; index < 20; index++)
+        {
+            Assert.AreEqual(NotifyLink.Throttle.Verdict.Show, slow.Admit("cli", index.ToString(), Start + index * 3000L), "慢慢发的不算刷屏");
+        }
+    }
+
+    [TestMethod]
+    public void SoundField()
+    {
+        NotifyLink.Chime? Sound(string value) => Link("kittytools://notify?title=a&sound=" + value)!.Sound;
+        Assert.IsNull(Link("kittytools://notify?title=a")!.Sound);
+        Assert.AreEqual(NotifyLink.Chime.Preferred, Sound("1"));
+        Assert.AreEqual(NotifyLink.Chime.Preferred, Sound("TRUE"));
+        Assert.AreEqual(NotifyLink.Chime.Preferred, Sound("default"));
+        Assert.IsNull(Sound("0"));
+        Assert.IsNull(Sound("none"));
+        Assert.AreEqual(new NotifyLink.Chime("Glass"), Sound("Glass"));
+        Assert.AreEqual(new NotifyLink.Chime("My Bell"), Sound("My+Bell"));
+        Assert.IsNull(Sound("..%2Fx"));
+        Assert.IsNull(Sound("a%2Fb"));
+        Assert.IsNull(Sound("file:bell.mp3"));
+    }
+
+    [TestMethod]
+    public void PlusStaysInOpenUrl()
+    {
+        var notice = Link("kittytools://notify?title=a+b&openUrl=https%3A%2F%2Fx.com%2F%3Fq%3Dc+d");
+        Assert.AreEqual("a b", notice?.Title);
+        Assert.AreEqual("https://x.com/?q=c+d", notice?.OpenUrl?.OriginalString);
+    }
+
+    [TestMethod]
+    public void SendersAndSources()
+    {
+        // PE 头：子系统在可选头第 68 字节（PE32 / PE32+ 一样）
+        var head = new byte[0x200];
+        head[0] = (byte)'M';
+        head[1] = (byte)'Z';
+        BitConverter.GetBytes(0x80).CopyTo(head, 0x3C);
+        Encoding.ASCII.GetBytes("PE\0\0").CopyTo(head, 0x80);
+        BitConverter.GetBytes((ushort)3).CopyTo(head, 0x80 + 24 + 68);
+        Assert.AreEqual(PublicLinkRules.ConsoleSubsystem, PublicLinkRules.Subsystem(head));
+        BitConverter.GetBytes((ushort)2).CopyTo(head, 0x80 + 24 + 68);
+        Assert.AreEqual(2, PublicLinkRules.Subsystem(head));
+        Assert.IsNull(PublicLinkRules.Subsystem(new byte[] { (byte)'M', (byte)'Z' }));
+        Assert.IsNull(PublicLinkRules.Subsystem(new byte[0x200]), "不是 MZ 开头");
+
+        Assert.IsTrue(PublicLinkRules.IsBrowser(@"C:\Program Files\Google\Chrome\Application\chrome.exe", Array.Empty<string>()));
+        Assert.IsTrue(PublicLinkRules.IsBrowser(@"D:\Tools\MyBrowser\fox.exe", new[] { "\"D:\\Tools\\MyBrowser\\FOX.exe\"" }), "登记了的浏览器");
+        Assert.IsFalse(PublicLinkRules.IsBrowser(@"C:\Users\me\AppData\Local\Programs\Microsoft VS Code\Code.exe", Array.Empty<string>()));
+        Assert.IsTrue(PublicLinkRules.IsBroker(@"C:\Windows\System32\svchost.exe"));
+        Assert.IsFalse(PublicLinkRules.IsBroker(@"C:\Windows\explorer.exe"));
+        Assert.AreEqual(@"app:c:\tools\a.exe", PublicLinkRules.AppKey(@"C:\Tools\A.exe"));
+
+        // 名单：问过记下、新发来的在前、最多 50 个；一分钟内没变不重写
+        var list = PublicLinkRules.Record(null, "cli", null, null, allowed: true, 1000);
+        list = PublicLinkRules.Record(list, "app:x", "X", @"C:\x.exe", allowed: false, 2000);
+        CollectionAssert.AreEqual(new[] { "app:x", "cli" }, list.Select(source => source.Key).ToArray());
+        list = PublicLinkRules.Record(list, "cli", null, null, allowed: false, 3000);
+        Assert.AreEqual(2, list.Count);
+        Assert.IsFalse(list.First(source => source.Key == "cli").Allowed);
+        Assert.IsNull(PublicLinkRules.Touch(list, "cli", null, null, 30_000), "一分钟内名字位置都没变");
+        Assert.AreEqual(70_000, PublicLinkRules.Touch(list, "cli", null, null, 70_000)![0].LastSeen);
+        Assert.IsNull(PublicLinkRules.Touch(list, "app:y", "Y", null, 70_000), "名单里没有的不加");
+        var many = Enumerable.Range(0, 60).Aggregate(new List<ExternalSource>(),
+            (sources, index) => PublicLinkRules.Record(sources, "app:" + index, null, null, true, index));
+        Assert.AreEqual(PublicLinkRules.MaxSources, many.Count);
+        Assert.AreEqual("app:59", many[0].Key);
+    }
+}
