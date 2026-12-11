@@ -182,6 +182,7 @@ internal sealed partial class NoteEditor
         }
 
         ApplyChange(change, start);
+        AnnounceTask(Selection.Location);
         return true;
     }
 
@@ -508,8 +509,9 @@ internal sealed partial class NoteEditor
             ApplyChange(new NoteTasks.Change(
                 new[] { new NoteTasks.Replacement(new NoteRange(box, 1), flipped.ToString()) },
                 new NoteRange(selection.Location - start, selection.Length)), start);
-            // 方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）
+            // 方框弹一下、完成的对勾画出来（mac 0.11.0 手感 G3，NoteEditor.TaskPop.cs）；读屏念新的状态
             PopTaskBox(start + box, flipped);
+            AnnounceTask(start + box);
             e.Handled = true;
             return;
         }

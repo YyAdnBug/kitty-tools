@@ -115,6 +115,43 @@ internal static class NoteMotion
     }
 
     /// <summary>
+    /// 绕 center 摆到 degrees，走 swing 那根真弹簧（MotionCurves.SwingProgress：冲过头、再摆一两下，约 0.94 s 停稳）：便签墙拖着的那张
+    /// 松手 / 停手后摆正（mac 手感 F4）。从现在的角度接着走；系统关了动画效果时直接设。
+    /// </summary>
+    public static void SwingBack(UIElement element, float degrees, Vector2 center)
+    {
+        if (VisualOf(element, translation: false) is not { } visual)
+        {
+            return;
+        }
+
+        visual.CenterPoint = new Vector3(center, 0);
+        if (MotionCurves.Effective(MotionCurve.Swing, Motion.Reduced) is null)
+        {
+            visual.StopAnimation("RotationAngleInDegrees");
+            visual.RotationAngleInDegrees = degrees;
+            return;
+        }
+
+        // 一个周期约 0.56 s，40 帧（每帧约 23 ms）看不出折线
+        const int steps = 40;
+        var seconds = MotionCurves.SwingSeconds;
+        var compositor = visual.Compositor;
+        var animation = compositor.CreateScalarKeyFrameAnimation();
+        animation.SetScalarParameter("target", degrees);
+        animation.Duration = TimeSpan.FromSeconds(seconds);
+        var linear = compositor.CreateLinearEasingFunction();
+        for (var step = 1; step <= steps; step++)
+        {
+            var t = step / (double)steps;
+            var progress = (step == steps ? 1 : MotionCurves.SwingProgress(t * seconds)).ToString("0.####", CultureInfo.InvariantCulture);
+            animation.InsertExpressionKeyFrame((float)t, $"this.StartingValue + (target - this.StartingValue) * {progress}", linear);
+        }
+
+        visual.StartAnimation("RotationAngleInDegrees", animation);
+    }
+
+    /// <summary>
     /// 从 from 倍沿 curve 弹回原大（绕 center，元素自己的坐标）：纸条落进药丸时那一道色条（0.3 倍）、点任务方框时新的方框（0.85 倍），
     /// mac 0.11.0 手感 F3 / G3。不动画时直接原大。
     /// </summary>

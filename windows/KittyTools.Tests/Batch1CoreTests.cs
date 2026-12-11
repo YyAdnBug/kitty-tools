@@ -415,6 +415,26 @@ public sealed class MotionCurveTests
         Assert.IsNull(MotionCurves.Effective(MotionCurve.Swing, reduced: true));
         Assert.IsFalse(MotionCurves.RunsWhenReduced(MotionCurve.Swing));
     }
+
+    /// <summary>
+    /// swing 松手后摆正的那根真弹簧（mac 没有这一条单测；期望值按 SwiftUI Spring(duration: 0.5, bounce: 0.55) 的公式算：
+    /// 固有频率 2π / 0.5、阻尼比 0.45）：从 0 起步，0.28 s 冲到最高约 1.205，再摆回去一点，0.94 s 左右停稳，在 mac 规矩的 1.5 s 以内。
+    /// </summary>
+    [TestMethod]
+    public void SwingSettlesWithAnOvershoot()
+    {
+        Assert.AreEqual(0, MotionCurves.SwingProgress(0));
+        var natural = 2 * Math.PI / 0.5;
+        var damped = natural * Math.Sqrt(1 - 0.45 * 0.45);
+        var peak = Math.PI / damped;
+        Assert.AreEqual(0.28, peak, 0.005);
+        Assert.AreEqual(1 + Math.Exp(-Math.PI * 0.45 / Math.Sqrt(1 - 0.45 * 0.45)), MotionCurves.SwingProgress(peak), 1e-9);
+        Assert.AreEqual(1.205, MotionCurves.SwingProgress(peak), 0.001);
+        // 第一次退回去：在 1 下面
+        Assert.IsTrue(MotionCurves.SwingProgress(2 * peak) < 1);
+        Assert.IsTrue(MotionCurves.SwingSeconds is > 0.9 and < 1.5, MotionCurves.SwingSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.AreEqual(1, MotionCurves.SwingProgress(MotionCurves.SwingSeconds), 0.01);
+    }
 }
 
 [TestClass]

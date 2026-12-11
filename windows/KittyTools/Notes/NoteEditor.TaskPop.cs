@@ -4,7 +4,7 @@
 // 一层不接鼠标的画布，盖一小块纸色挡住 RichEdit 里那个真方框（mac 是让布局管理器这期间不画它），上面摆同字体、同字号、同颜色的同一个字，
 // 按 RichEdit 给的基线对齐；「完成」先摆一个空方框 ☐，再把 ☑ 叠在上面从左往右露出来（两个字的方框是同一个，露出来的只有那个勾）。
 // 播完拆掉；正文一改动（打字：OnTextChanging；我们自己改字：ApplyChange；换了一条、撤销、同步或外面换了正文：Replace）当场拆掉。
-// 只在鼠标点方框时有（Ctrl+T、右键「任务状态」不弹）；系统关了动画效果时不弹不画。
+// 只在鼠标点方框时有（Ctrl+T、右键「任务状态」不弹）；系统关了动画效果时不弹不画。点方框、Ctrl+T 之后读屏念这一行现在的状态（AnnounceTask）。
 // ponytail: 播的那 0.36 s 里滚动正文，盖的那一块留在原处（拆掉就好了）；要跟着滚就挂正文 ScrollViewer 的 ViewChanged 当场拆。
 using System.Numerics;
 using KittyTools.Core;
@@ -109,6 +109,18 @@ internal sealed partial class NoteEditor
             Log.Warn($"notes.task-pop-failed {ex.GetType().Name}");
             EndTaskPop();
         }
+    }
+
+    /// <summary>
+    /// 读屏说一句这一行现在是什么（mac NoteTextView.announceTask）：点方框、Ctrl+T 之后，读屏开着时念「完成」「待办」……，
+    /// 不是任务了念「不是任务了」（连按只念停下来的那一下，ScreenReader.AnnounceSettled）。
+    /// </summary>
+    private void AnnounceTask(int position)
+    {
+        var at = Math.Clamp(position, 0, _text.Length);
+        var (start, _, contentsEnd) = NoteText.Line(_text, at);
+        var state = InCodeBlock(start) ? null : NoteTasks.StateOfLine(_text[start..contentsEnd]);
+        ScreenReader.AnnounceSettled(_box, () => state is { } current ? NoteTasks.Title(current) : T("不是任务了"));
     }
 
     /// <summary>拆掉正在弹的那一下（播完、正文改动时），底下的真方框露出来。</summary>

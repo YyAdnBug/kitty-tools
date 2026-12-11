@@ -66,4 +66,34 @@ public static class MotionCurves
     /// <summary>要用的弹簧；减弱动态效果时一律返回 null（调用方只做淡入淡出 / 直接设值）。</summary>
     public static SpringSpec? Effective(MotionCurve curve, bool reduced)
         => reduced || curve == MotionCurve.Instant ? null : Of(curve);
+
+    /// <summary>
+    /// swing 那根弹簧真实的样子（SwiftUI Spring(duration: 0.5, bounce: 0.55)：固有周期 0.5 s、阻尼比 0.45），从静止出发 seconds 秒时
+    /// 走到哪：冲过头约 20%（0.28 s）、退回去约 4%、再冲过不到 1%，约 0.94 s 停稳。便签墙拖着的那张松手 / 停手后摆正用（mac 手感 F4：
+    /// 「冲过竖直一点再摆两下停正」）。拖着追手速时照旧用 SpringEase 的近似（它起步就有速度，跟得上一下下换目标；真弹簧从静止起步要慢一拍）。
+    /// </summary>
+    public static double SwingProgress(double seconds)
+    {
+        if (seconds <= 0)
+        {
+            return 0;
+        }
+
+        var spec = Of(MotionCurve.Swing)!.Value;
+        var natural = 2 * Math.PI / spec.Duration;
+        var zeta = spec.DampingRatio;
+        var damped = natural * Math.Sqrt(1 - zeta * zeta);
+        var decay = Math.Exp(-zeta * natural * seconds);
+        return 1 - decay * (Math.Cos(damped * seconds) + zeta * natural / damped * Math.Sin(damped * seconds));
+    }
+
+    /// <summary>swing 摆到看不出还在动（离终点的包络不到 0.5%）要多久：约 0.94 s（mac 规矩「1.5 s 内停」）。</summary>
+    public static double SwingSeconds
+    {
+        get
+        {
+            var spec = Of(MotionCurve.Swing)!.Value;
+            return Math.Log(200) / (spec.DampingRatio * 2 * Math.PI / spec.Duration);
+        }
+    }
 }

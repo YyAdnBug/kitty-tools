@@ -1525,9 +1525,10 @@ internal sealed class NotesWindow : Window
         var shown = based;
         if (_wallDrag is { } drag)
         {
-            if (drag.From >= based.Ids.Count || based.Ids[drag.From] != drag.Id)
+            if (drag.From >= based.Ids.Count || based.Ids[drag.From] != drag.Id || !CanReorderWall)
             {
-                // 拖着的时候墙变了（它被删了、别处改了顺序）：当没拖
+                // 拖着的时候墙变了（它被删了、别处改了顺序）、或者拖不了了（打了搜索词、换了视图、换成按最近修改排，同 mac
+                // onChange(of: canReorder)）：当没拖
                 _wallDrag = null;
                 SettleSwing();
             }
@@ -2028,7 +2029,16 @@ internal sealed class NotesWindow : Window
         }
 
         _swingAngle = angle;
-        NoteMotion.RotateTo(holder, (float)angle, _swingCenter, MotionCurve.Swing, animated: true);
+        if (angle == 0)
+        {
+            // 停手、松手后摆正：真弹簧，冲过竖直一点再摆一两下停（mac「冲过一点再摆正」）
+            NoteMotion.SwingBack(holder, 0, _swingCenter);
+        }
+        else
+        {
+            // 拖着追手速：SpringEase 的近似，起步就有速度、跟得上一下下换目标
+            NoteMotion.RotateTo(holder, (float)angle, _swingCenter, MotionCurve.Swing, animated: true);
+        }
     }
 
     private void OnCardCaptureLost(string id)
