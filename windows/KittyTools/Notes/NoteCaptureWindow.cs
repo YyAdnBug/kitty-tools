@@ -104,15 +104,32 @@ internal sealed class NoteCaptureWindow : Window
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var header = new Grid { ColumnSpacing = 8 };
+        // 顶上一行「记到哪」（mac：排法用搜索线——线头是 17 的符号 tertiary、不是色块，左右 18，后面的东西从 50 起，13 号字），
+        // 下面一条通栏的发丝线
+        var header = new Grid
+        {
+            ColumnSpacing = 6,
+            Margin = new Thickness(-18, 0, -18, 0),
+            Padding = new Thickness(18, 0, 18, 0),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Windows.UI.Color.FromArgb(20, 0, 0, 0)),
+        };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var icon = KindTile.Create("notes", FeatureIcons.NotesCapture, 20);
-        icon.VerticalAlignment = VerticalAlignment.Center;
+        var icon = new FontIcon
+        {
+            Glyph = Glyphs.Edit,
+            FontSize = 17,
+            Width = 22,
+            Margin = new Thickness(0, 0, 4, 0),
+            Foreground = Theme.TertiaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         header.Children.Add(icon);
-        var label = new TextBlock { Text = T("记到"), Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock { Text = T("记到"), FontSize = 13, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(label, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         Grid.SetColumn(label, 1);
         header.Children.Add(label);
@@ -120,19 +137,25 @@ internal sealed class NoteCaptureWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_title, T("新便签的标题"));
         SearchLine.MakePlain(_title);
         SearchLine.HideClearButton(_title);
+        // 输入框自己不留内边距：标题框的字和「记到已有的」那行标题同一条左边线
+        _title.Padding = new Thickness(0);
+        _title.BorderThickness = new Thickness(0);
+        _title.MinHeight = 0;
         _title.TextChanged += (_, _) => DraftChanged();
         _title.KeyDown += OnTitleKeyDown;
         Grid.SetColumn(_title, 2);
         header.Children.Add(_title);
         _targetTitle = new TextBlock
         {
+            FontSize = 13,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Visibility = Visibility.Collapsed,
         };
         Grid.SetColumn(_targetTitle, 2);
         header.Children.Add(_targetTitle);
-        _dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        // 目的地一排：每个 18 的圆点外面留 4 给选中圈、间隔 8；整排往右让 4，最后一个圆点自己的右边对着底栏「记下」的右边线（mac）
+        _dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, -4, 0) };
         Grid.SetColumn(_dots, 3);
         header.Children.Add(_dots);
         _root.Children.Add(header);
@@ -147,6 +170,10 @@ internal sealed class NoteCaptureWindow : Window
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_body, T("便签内容"));
         SearchLine.MakePlain(_body);
+        // 文字左缘 18（同上下两行的边线）、上下框外各 4 + 框内 6（mac textPadding / textInset）
+        _body.Padding = new Thickness(0, 6, 0, 6);
+        _body.Margin = new Thickness(0, 4, 0, 4);
+        _body.BorderThickness = new Thickness(0);
         ScrollViewer.SetVerticalScrollBarVisibility(_body, ScrollBarVisibility.Auto);
         _body.TextChanged += (_, _) =>
         {
@@ -167,7 +194,8 @@ internal sealed class NoteCaptureWindow : Window
         Grid.SetRow(middle, 1);
         _root.Children.Add(middle);
 
-        _footer = new PanelFooter { Margin = new Thickness(-18, 0, -18, 0) };
+        // 底栏自己左右 16：往外撑 16，字落在 18（mac 底栏左右 18），顶上的发丝线差不多通栏
+        _footer = new PanelFooter { Margin = new Thickness(-16, 0, -16, 0) };
         Grid.SetRow(_footer, 2);
         _root.Children.Add(_footer);
         _root.KeyDown += OnRootKeyDown;
@@ -334,39 +362,72 @@ internal sealed class NoteCaptureWindow : Window
         }
     }
 
+    /// <summary>
+    /// 一个目的地（mac NoteCaptureView.destination）：新便签是 18 的圆（控件底 + 发丝线）里一个加号，已有的是它 18 的纸色圆点
+    /// （纸色的底 + 2 的色条色圈）；外面留 4，选中的外面隔 2 一圈 2 的强调色（生效的范围）。停着不垫底。
+    /// </summary>
     private FrameworkElement Dot(Note? note, int index, bool selected)
     {
         var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         FrameworkElement face;
         if (note is null)
         {
-            face = new FontIcon { Glyph = Glyphs.Add, FontSize = 10 };
+            face = new Grid
+            {
+                Width = 18,
+                Height = 18,
+                Children =
+                {
+                    new Ellipse
+                    {
+                        Fill = Theme.Brush("Kitty.Fill.Control", Windows.UI.Color.FromArgb(15, 0, 0, 0)),
+                        Stroke = Theme.Brush("Kitty.Hairline", Windows.UI.Color.FromArgb(20, 0, 0, 0)),
+                        StrokeThickness = 1,
+                    },
+                    new FontIcon
+                    {
+                        Glyph = Glyphs.Add,
+                        FontSize = 10,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Foreground = Theme.SecondaryText(),
+                    },
+                },
+            };
         }
         else
         {
             var tone = NotePaper.Of(note).Tone(dark);
             face = new Ellipse
             {
-                Width = 12,
-                Height = 12,
+                Width = 18,
+                Height = 18,
                 Fill = new SolidColorBrush(Theme.ToColor((uint)tone.Paper)),
                 Stroke = new SolidColorBrush(Theme.ToColor((uint)tone.Strip)),
-                StrokeThickness = 1.5,
+                StrokeThickness = 2,
             };
         }
 
+        var ring = selected ? new SolidColorBrush(Theme.AccentColor) : new SolidColorBrush(Colors.Transparent);
+        var clear = new SolidColorBrush(Colors.Transparent);
         var button = new Button
         {
             Content = face,
-            Width = 22,
-            Height = 22,
+            Width = 26,
+            Height = 26,
+            MinWidth = 0,
+            MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(11),
-            BorderThickness = new Thickness(selected ? 2 : 0),
-            BorderBrush = new SolidColorBrush(Theme.AccentColor),
-            Background = new SolidColorBrush(Colors.Transparent),
+            CornerRadius = new CornerRadius(13),
+            BorderThickness = new Thickness(2),
+            BorderBrush = ring,
+            Background = clear,
             IsTabStop = false,
         };
+        // 停着、按着时系统按钮会垫灰底、换边框色：都不要（圈只表示选中）
+        button.Resources["ButtonBackgroundPointerOver"] = clear;
+        button.Resources["ButtonBackgroundPressed"] = clear;
+        button.Resources["ButtonBorderBrushPointerOver"] = ring;
+        button.Resources["ButtonBorderBrushPressed"] = ring;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, note is null ? T("新便签") : T("记到「{0}」", note.DisplayTitle));
         ToolTipService.SetToolTip(button, note is null ? T("新便签（Ctrl+1）") : T("{0}（Ctrl+{1}）", note.DisplayTitle, index + 1));
         button.Click += (_, _) => Select(index);
@@ -746,10 +807,11 @@ internal sealed class NoteCaptureWindow : Window
     private void RefreshFooter()
     {
         _footer.ClearActions();
-        var hints = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        // 键位提示之间 12、字和键帽之间 6（mac 底栏）
+        var hints = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         void Hint(string text, string key)
         {
-            var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             item.Children.Add(new TextBlock { Text = text, FontSize = 12, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
             item.Children.Add(KeyCap.Create(key));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, T("{0}：{1}", text, key));

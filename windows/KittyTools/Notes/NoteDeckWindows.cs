@@ -51,6 +51,31 @@ internal static partial class NoteDeckUi
 
     public static Grid Root() => new() { Background = new SolidColorBrush(Colors.Transparent), RequestedTheme = Theme.ElementTheme };
 
+    /// <summary>
+    /// 「+N」「+」这类工具钮的 HUD 皮肤（mac hudSkin：永远深色，不染纸色——它们是工具不是便签）：深底白字，停着 / 按着深一档。
+    /// 增强对比度时照旧用系统的按钮（HUD 的固定颜色在高对比度主题下不可读）。
+    /// </summary>
+    public static void HudSkin(Button button)
+    {
+        if (Theme.IsHighContrast)
+        {
+            return;
+        }
+
+        var fill = new SolidColorBrush(Theme.Shot.HudBackground);
+        var text = new SolidColorBrush(Theme.Shot.HudText);
+        button.Background = fill;
+        button.Foreground = text;
+        button.BorderThickness = new Thickness(1);
+        button.BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke);
+        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Theme.Shot.HudHover);
+        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Theme.Shot.HudPressed);
+        button.Resources["ButtonForegroundPointerOver"] = text;
+        button.Resources["ButtonForegroundPressed"] = text;
+        button.Resources["ButtonBorderBrushPointerOver"] = button.BorderBrush;
+        button.Resources["ButtonBorderBrushPressed"] = button.BorderBrush;
+    }
+
     /// <summary>一段字占多长（正着放的一格按这个字的宽算——中日韩文字是方的；转着放的是这段横排的宽）。</summary>
     public static double Advance(NoteDeckLabel.Run run, double fontSize) => Measure(run.Text, fontSize).Width;
 
@@ -261,6 +286,12 @@ internal sealed class NoteDeckPillWindow : Window
         };
         _dashes = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _root = NoteDeckUi.Root();
+        // 药丸是 HUD 皮肤、永远深色（mac Style.HUD）：亚克力跟着内容的深浅走，这里定成深的；增强对比度时跟系统
+        if (!Theme.IsHighContrast)
+        {
+            _root.RequestedTheme = ElementTheme.Dark;
+        }
+
         _root.Children.Add(_dashes);
         AutomationProperties.SetName(_root, T("便签：鼠标靠过来展开，按住 Alt 拖动换位置"));
         _root.PointerEntered += (_, _) =>
@@ -301,12 +332,11 @@ internal sealed class NoteDeckPillWindow : Window
 
         var metrics = new NoteDeckMetrics(_bay.Options.Size.Scale());
         _dashes.Spacing = metrics.DashGap;
-        var dark = Theme.EffectiveTheme == ElementTheme.Dark;
         var shown = Math.Min(colors.Count, NoteDeckLayout.MaxDashes);
         for (var index = 0; index < shown + (colors.Count > NoteDeckLayout.MaxDashes ? 1 : 0); index++)
         {
-            // 超过的那些合成一道：用灰的（mac 也是一道中性色）
-            var fill = index < shown ? NotePaper.Of(colors[index]).Tone(dark).Strip : (dark ? 0x8A8A8A : 0x9A9A9A);
+            // 深底上用这条便签深色那套的色条（mac NotePaper.brightStrip）；超过的那些合成一道灰的（mac HUD.tertiaryText）
+            var fill = index < shown ? NotePaper.Of(colors[index]).BrightStrip : 0x8A8A8A;
             _dashes.Children.Add(new Border
             {
                 Width = metrics.DashWidth,
@@ -844,16 +874,23 @@ internal sealed class NoteDeckColumnWindow : Window
         var edgeSide = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         if (layout.Hidden > 0)
         {
+            // 「+N」：HUD 皮肤、朝里的两个角是 control 圆角，11 半粗的数字（mac）
+            var control = Theme.Corner("Kitty.Corner.Control").TopLeft;
             var more = new Button
             {
                 Content = $"+{layout.Hidden}",
                 Width = layout.TabWidth,
                 Height = metrics.MoreHeight,
+                MinWidth = 0,
+                MinHeight = 0,
                 Padding = new Thickness(0),
-                FontSize = metrics.FontSize,
+                FontSize = Math.Max(10, metrics.FontSize - 1),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                CornerRadius = right ? new CornerRadius(control, 0, 0, control) : new CornerRadius(0, control, control, 0),
                 HorizontalAlignment = edgeSide,
                 Margin = new Thickness(0, metrics.MoreGap, 0, 0),
             };
+            NoteDeckUi.HudSkin(more);
             AutomationProperties.SetName(more, T("还有 {0} 条，全部展开", layout.Hidden));
             more.Click += (_, _) =>
             {
@@ -866,16 +903,20 @@ internal sealed class NoteDeckColumnWindow : Window
 
         // 「+」在标签那一截里居中（不算朝里多出来的 ColumnRoom）
         var inset = (layout.TabWidth - metrics.PlusSize) / 2;
+        // 「+」：26 的圆、HUD 皮肤、12 半粗的加号（mac）
         var plus = new Button
         {
-            Content = new FontIcon { Glyph = Glyphs.Add, FontSize = metrics.FontSize },
+            Content = new FontIcon { Glyph = Glyphs.Add, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
             Width = metrics.PlusSize,
             Height = metrics.PlusSize,
+            MinWidth = 0,
+            MinHeight = 0,
             Padding = new Thickness(0),
             CornerRadius = new CornerRadius(metrics.PlusSize / 2),
             HorizontalAlignment = edgeSide,
             Margin = new Thickness(right ? 0 : inset, metrics.PlusGap, right ? inset : 0, 0),
         };
+        NoteDeckUi.HudSkin(plus);
         AutomationProperties.SetName(plus, NotesWindowRules.NewTitle);
         ToolTipService.SetToolTip(plus, NotesWindowRules.NewTitle);
         plus.Click += (_, _) => _bay.Create();
@@ -910,7 +951,9 @@ internal sealed class NoteDeckColumnWindow : Window
         var tone = NoteDeckUi.Tone(note);
         var right = OnRight;
         var title = NoteStore.Instance?.Book.SummaryOf(note).Title ?? note.DisplayTitle;
-        var inward = right ? new CornerRadius(6, 0, 0, 6) : new CornerRadius(0, 6, 6, 0);
+        // 朝屏幕里面的两个角圆、贴边的方：带标题的是卡片圆角（mac card），只有色块的是 control 圆角（mac）
+        var radius = Theme.Corner(layout.Style == NoteDeckTabStyle.Chips ? "Kitty.Corner.Control" : "Kitty.Corner.Card").TopLeft;
+        var inward = right ? new CornerRadius(radius, 0, 0, radius) : new CornerRadius(0, radius, radius, 0);
         var face = new Grid();
         // 标题、固定的小点排在不算多画那一截的标签宽里
         var area = new Grid
@@ -1182,6 +1225,7 @@ internal sealed class NoteDeckPreviewWindow : Window
     private readonly StackPanel _content;
     private readonly TextBlock _title;
     private readonly TextBlock _body;
+    private readonly StackPanel _meta;
     private string? _id;
     private bool _shown;
 
@@ -1191,16 +1235,26 @@ internal sealed class NoteDeckPreviewWindow : Window
         Title = T("{0} 便签", Paths.ProductName);
         HudFrame.Apply(this);
         NoteDeckUi.NoOutline(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        // mac 预览卡：左右 10 上下 8；标题 12 半粗墨色（右边有任务的写进度、固定的带 10 的实心图钉，次要的墨），下面摘要 11、
+        // 次要的墨、最多 4 行；纸的描边墨 14%
         _title = new TextBlock
         {
-            FontSize = 13,
+            FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.Wrap,
             MaxLines = 1,
         };
-        _body = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 5 };
-        _content = new StackPanel { Spacing = 4, Children = { _title, _body } };
-        _paper = new Border { Padding = new Thickness(12, 10, 12, 10), Child = _content };
+        _meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6, 1, 0, 0) };
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.Children.Add(_title);
+        Grid.SetColumn(_meta, 1);
+        head.Children.Add(_meta);
+        _body = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 4 };
+        _content = new StackPanel { Spacing = 4, Children = { head, _body } };
+        _paper = new Border { Padding = new Thickness(10, 8, 10, 8), BorderThickness = new Thickness(1), Child = _content };
         var root = NoteDeckUi.Root();
         root.Children.Add(_paper);
         root.PointerEntered += (_, _) => _bay.HoverPreview(true);
@@ -1235,15 +1289,33 @@ internal sealed class NoteDeckPreviewWindow : Window
         }
 
         _id = note.Id;
-        var tone = NoteDeckUi.Tone(note);
+        var dark = Theme.EffectiveTheme == ElementTheme.Dark;
+        var paper = NotePaper.Of(note);
+        var tone = paper.Tone(dark);
         _paper.Background = NoteDeckUi.Brush(tone.Paper);
+        _paper.BorderBrush = NoteDeckUi.Brush(NotePaper.Mix(tone.Ink, tone.Paper, paper.Rule(dark, Theme.IsHighContrast).Opacity));
         var ink = NoteDeckUi.Brush(tone.Ink);
+        var secondary = NoteDeckUi.Brush(NotePaper.Mix(tone.Ink, tone.Paper, NotePaper.SecondaryOpacity));
         var summary = NoteStore.Instance?.Book.SummaryOf(note);
+        var preview = summary?.Preview ?? note.Preview;
         _title.Text = summary?.Title ?? note.DisplayTitle;
         _title.Foreground = ink;
-        _body.Text = summary?.Preview ?? note.Preview;
-        _body.Foreground = ink;
-        _body.Opacity = NotePaper.SecondaryOpacity;
+        // 只有一行字的便签（没自己起标题、第一行之后没有别的）：只写标题、让它折到三行；自己起了标题、没有正文的写「没有更多内容」（墨 35%）
+        var titleOnly = preview.Length == 0 && note.Title.Length == 0;
+        _title.MaxLines = titleOnly ? 3 : 1;
+        _body.Visibility = titleOnly ? Visibility.Collapsed : Visibility.Visible;
+        _body.Text = preview.Length > 0 ? preview : T("没有更多内容");
+        _body.Foreground = preview.Length > 0 ? secondary : NoteDeckUi.Brush(NotePaper.Mix(tone.Ink, tone.Paper, 0.35));
+        _meta.Children.Clear();
+        if (summary?.Progress is { } progress)
+        {
+            _meta.Children.Add(NotesWindow.Progress(progress, secondary));
+        }
+
+        if (note.IsPinned)
+        {
+            _meta.Children.Add(new FontIcon { Glyph = "\uE841", FontSize = 10, Foreground = secondary, VerticalAlignment = VerticalAlignment.Center });
+        }
         AutomationProperties.SetName(_paper, _title.Text);
         AppWindow.MoveAndResize(frame);
         if (!_shown)

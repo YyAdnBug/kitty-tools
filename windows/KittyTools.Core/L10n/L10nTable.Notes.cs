@@ -47,7 +47,8 @@ public static partial class L10nTable
         ("可以到全部便签的「最近删除」里放回", "You can put it back from Recently Deleted in All Notes"),
 
         // ---- 便签：全部便签窗口 ----
-        ("搜索标题和正文", "Search titles and text"),
+        ("便签墙（Ctrl+1）", "Note Wall (Ctrl+1)"),
+        ("列表（Ctrl+2）", "List (Ctrl+2)"),
         ("便签墙：方向键挑一张，Enter 打开", "Note Wall: use the arrow keys to choose a note, then press Enter to open it"),
         ("{0}（Ctrl+N）", "{0} (Ctrl+N)"),
         ("在全部便签里打开", "Open in All Notes"),
@@ -55,10 +56,6 @@ public static partial class L10nTable
         ("排序：手动", "Sort: Manual"),
         ("排序：最近修改", "Sort: Recently Modified"),
         ("手动（能拖动排序）", "Manual (Drag to Reorder)"),
-        ("换成列表", "Show as List"),
-        ("换成便签墙", "Show as Note Wall"),
-        ("在这里新建一条 · Ctrl+N", "Create one here · Ctrl+N"),
-        ("在任何地方快速记一条 · {0}", "Quick Note from anywhere · {0}"),
         ("放回这 {0} 条", "{0|Put Back {0} Note|Put Back {0} Notes}"),
         ("永久删除这 {0} 条…", "{0|Delete {0} Note Permanently…|Delete {0} Notes Permanently…}"),
         ("归档这 {0} 条", "{0|Archive {0} Note|Archive {0} Notes}"),

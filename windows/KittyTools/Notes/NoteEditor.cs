@@ -219,6 +219,9 @@ internal sealed partial class NoteEditor
 
     public void Focus() => _box.Focus(FocusState.Programmatic);
 
+    /// <summary>正文的字离左右多远（和标题、底下小字同一条边线：那叠 / 浮动便签 14，全部便签窗口 20，同 mac）；滚动条照旧贴右边。</summary>
+    public void SetMargin(double margin) => _box.Padding = new Thickness(margin, 8, margin, 16);
+
     /// <summary>现在的正文（存的形式）。</summary>
     public string Body => Stored(_text, _images);
 
