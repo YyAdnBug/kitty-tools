@@ -22,7 +22,8 @@
 // - 提示正露着一条进行中的、带按钮的、挂着的提醒（NoticeHost.HoldsOutside）：外来的排着（最多 5 条、60 秒），空了再出，过期的丢掉
 //   （Windows 没有「最近的提示」）。外来的不挡外来的（NoticeHost.ShowOutside）。没写 duration 的按语气、有没有说明 / 「打开」按钮停
 //   （来源那一行、「不再接收」不算，同 mac）。转过来时不让出前台（SingleInstance）。
-// - openUrl 只开 https / http 和发送方自己的链接（NotifyLink.Opens）；按钮写域名。说明的第一行「来自「X」」，按钮「不再接收」（收着时不露、不当主按钮）。
+// - openUrl 只开 https / http 和发送方自己的链接（NotifyLink.Opens）；按钮写域名。问的那条两个按钮一直露着、没有 ×（NoticeHost.ShowAsk）；
+//   提示前面画发送方的图标、语气挂在右下角，展开的卡片最下面一行「来自「X」」+「不再接收」（NoticeHost.ShowOutside，同 mac originRow）。
 // - 提示音：网址里带 sound 的才响，响设置里选的（ExternalSound，没存过 = 玻璃、空串 = 不响）或网址里写的那个声音名；提示真的出来那一刻才响，
 //   录屏录音时不响，全局 5 秒最多一声，一声最多放 5 秒。
 // - 全屏程序、全屏 D3D、演示模式时（SHQueryUserNotificationState）不问、不弹（同 mac 专注模式开着时）；openUrl 的发送方在 Windows 目录里的只开 https / http。
@@ -474,8 +475,9 @@ internal static partial class PublicLinks
             }
 
             _prompt = (sender, _prompt.Value.Notice, Now, true);
-            // 不带说明：两个按钮占了地方，标题要放得下（同 mac）
-            NoticeHost.ShowFor(PublicLinkRules.AskSeconds, title, string.Empty, NoticeTone.Normal,
+            // 不带说明：两个按钮占了地方，标题要放得下（同 mac）。前导是发送方的图标；两个按钮一开始就并排露着（「允许」是主按钮、在最右），
+            // 没有 ×，照常到点收（mac isPinned + dwell；PLAN-v45 复查 A3：原来收着只露「允许」，一点就是允许）
+            NoticeHost.ShowAsk(PublicLinkRules.AskSeconds, title, new NoticeSource(sender.Name, sender.Path),
                 new NoticeAction(T("允许"), () => Answer(sender, allowed: true)),
                 new NoticeAction(T("不允许"), () => Answer(sender, allowed: false)));
             Log.Info($"links.ask {sender.Key}");
@@ -517,10 +519,9 @@ internal static partial class PublicLinks
             NotifyLink.Kind.Error => NoticeTone.Error,
             _ => NoticeTone.Normal,
         };
-        // 最后一行写来源（mac 展开后最下面那一行「来自「X」」）
-        var origin = sender.Name is { } from ? T("来自「{0}」", from) : T("来自命令行");
-        // 来源写在说明的第一行（PLAN-v45 §2 第 4 条）：说明最多露 4 行，写在最后会被长说明挤出去，发送方还能在第 4 行自己写一句「来自「…」」冒充
-        var detail = notice.Body is { } body ? origin + "\n" + body : origin;
+        // 来源不写进说明（PLAN-v45 复查 C §7.2 #98）：NoticeHost 在展开的卡片最下面另起一行「来自「X」」+「不再接收」、前面画发送方的图标
+        // （mac originRow / Leading.source）。那一行是 Kitty 自己写的、不受说明 4 行的限制，说明里写什么都冒充不了它
+        var source = new NoticeSource(sender.Name, sender.Path);
         var actions = Actions(notice, sender);
         // 停多久：网址里写了照它；没写按语气、有没有说明、有没有「打开」按钮算（同 mac：来源那一行和「不再接收」不算说明、不算按钮，
         // 不然每条外来的都按「带按钮」停 6 秒）
@@ -529,14 +530,19 @@ internal static partial class PublicLinks
         Log.Info($"links.show {sender.Key} {notice.Level}");
         WhenFree(() =>
         {
-            // 外来的不挡外来的（mac holdsOutside 不算 origin 不空的）：下一条外来的直接换上，自家的进行中 / 带按钮 / 挂着的照旧挡
-            NoticeHost.ShowOutside(seconds, notice.Title, detail, tone, actions);
-            Chime(notice.Sound);
+            // 外来的不挡外来的（mac holdsOutside 不算 origin 不空的）：下一条外来的直接换上，自家的进行中 / 带按钮 / 挂着的照旧挡。
+            // 「全屏时藏起来」藏掉了就不响（mac 只在真出来那一刻响，PLAN-v45 复查 A7）
+            if (NoticeHost.ShowOutside(seconds, notice.Title, notice.Body ?? string.Empty, tone, source,
+                    () => SetAllowed(sender.Key, allowed: false), actions))
+            {
+                Chime(notice.Sound);
+            }
         });
     }
 
     /// <summary>
-    /// 提示上的按钮：openUrl 能开的（NotifyLink.Opens）是「打开 &lt;域名&gt;」或「打开「X」」（发送方自己的链接）；最后「不再接收」。
+    /// 提示上的按钮：openUrl 能开的（NotifyLink.Opens）是「打开 &lt;域名&gt;」或「打开「X」」（发送方自己的链接）。
+    /// 「不再接收」在卡片最下面的来源那一行（NoticeHost.ShowOutside 的 mute），不是按钮。
     /// </summary>
     private static NoticeAction[] Actions(NotifyLink notice, LinkSender sender)
     {
@@ -557,8 +563,6 @@ internal static partial class PublicLinks
             }
         }
 
-        // 「不再接收」收着时不露、展开时不当强调色的主按钮（mac 是卡片最下面暗的小字）
-        actions.Add(new NoticeAction(T("不再接收"), () => SetAllowed(sender.Key, allowed: false), Tucked: true));
         return actions.ToArray();
     }
 
