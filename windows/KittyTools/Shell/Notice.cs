@@ -63,8 +63,9 @@ internal enum NoticeTone
 /// <summary>
 /// 提示上的一个按钮（PLAN-v8 H11）。第一个是最主要的（收着时只露它）。
 /// Opens：「打开」类的（在资源管理器中显示、打开设置……）——点浮层本身也执行第一个这种；撤销、取消、重试不算。
+/// Tucked：收着时不露、展开时不当强调色的主按钮（外来提示的「不再接收」，mac 是卡片最下面暗的小字，PLAN-v45 R241）。
 /// </summary>
-internal sealed record NoticeAction(string Title, Action Run, bool Opens = false);
+internal sealed record NoticeAction(string Title, Action Run, bool Opens = false, bool Tucked = false);
 
 /// <summary>几种常用的按钮（PLAN-v8 H14）。按钮名跟着界面语言（PLAN-v37）；调用方给的 title 自己先 T 好。</summary>
 internal static class NoticeActions
@@ -272,6 +273,9 @@ internal sealed unsafe partial class NoticeHost
     private bool _progress;
     private int _generation;
     private IReadOnlyList<NoticeAction> _actions = Array.Empty<NoticeAction>();
+
+    /// <summary>露着的是外来的提示（ShowOutside）：它带的按钮不算 HoldsOutside，下一条外来的直接换上。</summary>
+    private bool _outside;
     private bool _hovered;
     private long _contentChangedAt;
     private long _hideDeadline;
@@ -754,11 +758,22 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>
+    /// 外来的提示（PublicLinks，PLAN-v45 R241）：同 ShowFor，只是露着时不算 HoldsOutside——下一条外来的直接换上（mac Island.holdsOutside
+    /// 不算 origin 不空的）；自家的进行中 / 带按钮 / 挂着的照旧挡外来的。ponytail: 悬停时排着的那条出来时不记这个（同 seconds）。
+    /// </summary>
+    public static void ShowOutside(double seconds, string title, string detail, NoticeTone tone, params NoticeAction[] actions)
+    {
+        ApplyPosition();
+        _current ??= new NoticeHost();
+        _current.ShowCore(title, detail, tone, null, actions, seconds, outside: true);
+    }
+
+    /// <summary>
     /// 正露着一条不该被外来的换掉的（mac Island.holdsOutside）：进行中的、带按钮的、挂着的提醒，或者鼠标正在上面。
     /// 外来的提示（PublicLinks）、「上次意外退出了」（CrashLog）这时排着，空了再出。
     /// </summary>
     public static bool HoldsOutside => _current is { _visible: true } host &&
-                                       (host._progress || host._showingPin || host._hovered || host._actions.Count > 0);
+                                       (host._progress || host._showingPin || host._hovered || (host._actions.Count > 0 && !host._outside));
 
     /// <summary>
     /// 进行中、报得出百分比（<paramref name="fraction"/> 0–1）：标题后面一条 56 宽的系统进度条，详情照旧写百分比。
@@ -772,7 +787,8 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。</summary>
-    private bool ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, double? seconds = null)
+    private bool ShowCore(
+        string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, double? seconds = null, bool outside = false)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
         // H13：鼠标在上面时来的新提示先排着（只留最新一条）；进行中那条的进度和结果原地换。
@@ -793,11 +809,13 @@ internal sealed unsafe partial class NoticeHost
         _pending = null;
         _progress = fraction is not null;
         _actions = actions;
+        _outside = outside;
         _showingPin = _pin is { } pin && pin.Title == title && pin.Detail == detail;
         BuildButtons();
         _stage.RequestedTheme = _top ? ElementTheme.Dark : Theme.EffectiveTheme;
         _title.Text = title;
-        _detail.Text = detail;
+        // 收着那一行不折行：说明里的换行换成空格（外来的提示说明带几行，PLAN-v45 R241）；展开的 _detailFull 照旧分行
+        _detail.Text = detail.ReplaceLineEndings(" ");
         _detailFull.Text = detail;
         var secondary = DetailBrush;
         _detail.Foreground = secondary;
@@ -1008,7 +1026,7 @@ internal sealed unsafe partial class NoticeHost
         else
         {
             // 收着时字给按钮让地方：以前详情长了，右边的按钮被裁掉一半。
-            var narrow = (!expanded || pinned) && _actions.Count > 0;
+            var narrow = (!expanded || pinned) && _actions.Any(action => !action.Tucked);
             _title.MaxWidth = narrow ? 230 : 400;
             _detail.MaxWidth = narrow ? 230 : 400;
         }
@@ -1029,7 +1047,7 @@ internal sealed unsafe partial class NoticeHost
     {
         var body = Theme.FontSize("Kitty.FontSize.Body");
         var label = Theme.FontSize("Kitty.FontSize.Label");
-        var buttons = (_showingPin || card ? _actions : _actions.Take(1)).Select(action => TextWidth(action.Title, label, semibold: true)).ToList();
+        var buttons = (_showingPin || card ? _actions : _actions.Where(action => !action.Tucked).Take(1)).Select(action => TextWidth(action.Title, label, semibold: true)).ToList();
         if (card)
         {
             buttons.Add(0);
@@ -1067,13 +1085,22 @@ internal sealed unsafe partial class NoticeHost
             return;
         }
 
-        _buttons.Children.Add(MakeButton(_actions[0], primary: false));
-        for (var index = 1; index < _actions.Count; index++)
+        // 第 0 个是收着时露的、最后一个是展开时强调色的那个：都是第一个不 Tucked 的；全是 Tucked 时收着不露、展开没有强调色（占一个空位，
+        // 保持「第 0 个是收着时露的」）
+        var main = _actions.FirstOrDefault(action => !action.Tucked);
+        _buttons.Children.Add(main is null ? new Border() : MakeButton(main, primary: false));
+        foreach (var action in _actions)
         {
-            _buttons.Children.Add(MakeButton(_actions[index], primary: false));
+            if (!ReferenceEquals(action, main))
+            {
+                _buttons.Children.Add(MakeButton(action, primary: false));
+            }
         }
 
-        _buttons.Children.Add(MakeButton(_actions[0], primary: true));
+        if (main is not null)
+        {
+            _buttons.Children.Add(MakeButton(main, primary: true));
+        }
     }
 
     /// <summary>系统按钮：主按钮是 AccentButtonStyle（强调色填满），其余是默认按钮。</summary>

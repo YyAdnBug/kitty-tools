@@ -58,9 +58,10 @@ public static partial class Program
         // （PublicLinks.Identify）；有一个在跑就连同来源转给它，没在跑就照常起来、外壳起好后自己做
         var link = PublicLinks.ParseArgs(args);
         var sender = link is null ? null : PublicLinks.Identify();
-        if (link is not null && sender is null)
+        if (sender is null && args.Contains(PublicLinks.CommandFlag, StringComparer.OrdinalIgnoreCase))
         {
-            // 认不出是谁打开的网址（受保护的进程、系统的中转进程）：不理，也不起来
+            // 认不出的网址（太长、带换行，网页能造出来）、认不出是谁打开的（受保护的进程、系统的中转进程）：不理，也不起来——
+            // 不然往下走成普通启动，在跑的那个会收到「打开设置」（同 mac「认不出的网址，没理」）
             return 0;
         }
 

@@ -55,7 +55,9 @@ public sealed record NotifyLink(string Title, string? Body, NotifyLink.Kind Leve
 
         var rest = url[prefix.Length..];
         var query = rest.IndexOf('?');
-        var host = (query < 0 ? rest : rest[..query]).TrimEnd('/');
+        // 主机名后面的路径不管（同 mac 只看 host()：notify/?title=、notify/x?title= 都认）
+        var end = rest.IndexOfAny(new[] { '/', '?' });
+        var host = end < 0 ? rest : rest[..end];
         if (!string.Equals(host, Host, StringComparison.OrdinalIgnoreCase))
         {
             return null;

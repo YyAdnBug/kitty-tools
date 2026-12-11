@@ -205,6 +205,12 @@ internal static partial class AppShortcutsHost
         try
         {
             await Task.Delay(ReadAfterMs, cts.Token);
+            // 被作废的那一次醒来：别再 Cancel，_pending 可能已经是新的一次按住（PLAN-v45 R247，mac 52c83d2e）
+            if (_pending != cts)
+            {
+                return;
+            }
+
             if (!Holding(hold))
             {
                 Cancel();
@@ -218,6 +224,11 @@ internal static partial class AppShortcutsHost
                 await Task.Delay((int)left, cts.Token);
             }
 
+            if (_pending != cts)
+            {
+                return;
+            }
+
             if (!Holding(hold))
             {
                 Cancel();
@@ -225,7 +236,13 @@ internal static partial class AppShortcutsHost
             }
 
             var result = await reading;
-            if (result is null || cts.IsCancellationRequested || _pending != cts || !Holding(hold))
+            if (cts.IsCancellationRequested || _pending != cts)
+            {
+                // 这一次已经被作废了（作废的那一方收拾过）；别再 Cancel：_pending 可能已经是新的一次按住（mac 52c83d2e）
+                return;
+            }
+
+            if (result is null || !Holding(hold))
             {
                 Cancel();
                 return;
@@ -312,12 +329,15 @@ internal static partial class AppShortcutsHost
         _window ??= new AppShortcutsWindow(Perform, Unwatch);
         _shownWindow = window;
         _shownApp = result.AppName;
-        _window.ShowPanel(result, window, HoldKeys.Name(CurrentHoldKey), staying, openedByKey: staying);
         if (!staying)
         {
-            // 没拿键盘时点外面收起、点面板留住（面板自己的 PointerPressed 也认，这里是点在外面那一半）
-            MouseWatch.Start(0, 0, double.MaxValue, inside: _window.Contains, onBreak: () => _window?.HidePanel(restoreForeground: false));
+            // 没拿键盘时点外面收起、点面板留住（面板自己的 PointerPressed 也认，这里是点在外面那一半）。弹出前先挂上（mac 52c83d2e）：
+            // 排面板那一下点在外面的也算；Contains 是点的那一刻才问
+            var panel = _window;
+            MouseWatch.Start(0, 0, double.MaxValue, inside: panel.Contains, onBreak: () => _window?.HidePanel(restoreForeground: false));
         }
+
+        _window.ShowPanel(result, window, HoldKeys.Name(CurrentHoldKey), staying, openedByKey: staying);
     }
 
     /// <summary>面板收起了、留住了（拿到键盘，点外面由失去激活收起）：摘掉看外面点击的钩子。</summary>

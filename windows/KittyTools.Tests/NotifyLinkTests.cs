@@ -35,6 +35,8 @@ public sealed class NotifyLinkTests
         Assert.IsNull(Link("https://notify?title=ok"), "别的方案");
         Assert.AreEqual("ok", Link("kittytools://NOTIFY?title=ok")?.Title);
         Assert.AreEqual("ok", Link("kittytools://notify/?title=ok&title=second")?.Title, "同名取第一个");
+        Assert.AreEqual("ok", Link("kittytools://notify/x?title=ok")?.Title, "主机名后面的路径不管（同 mac）");
+        Assert.IsNull(Link("kittytools://notifyx?title=ok"));
         Assert.AreEqual("ok", NotifyLink.Parse("kittytools-dev://notify?title=ok", "kittytools-dev")?.Title);
         Assert.IsNull(NotifyLink.Parse("kittytools://notify?title=ok", "kittytools-dev"), "Dev 版不认正式版的方案");
     }

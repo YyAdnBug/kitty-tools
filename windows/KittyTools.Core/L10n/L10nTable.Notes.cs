@@ -167,6 +167,17 @@ public static partial class L10nTable
         ("Kitty Tools：保持唤醒", "Kitty Tools: Keep Awake"),
         ("插件移除了，电脑会照常睡", "Plugin removed; your PC will sleep as usual"),
         ("电脑会照常睡", "Your PC will sleep as usual"),
+        // PLAN-v45 R242 这些 App 开着时（英文照 mac，Mac → PC）
+        ("这些 App 开着时", "While These Apps Are Open"),
+        ("列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台电脑，不同步。",
+            "Keep Awake stays on while any app in the list is open; when they all quit, your PC sleeps as usual. Whether the display stays on follows “Display stays on” above. The list belongs to this PC and doesn’t sync."),
+        ("还没有添加 App", "No apps added"),
+        ("keepAwake.appOpen", "“{0}” is open"),
+        ("「{0}」开着，接着保持唤醒", "“{0}” is open, Keep Awake stays on"),
+        ("「{0}」退出了，不再保持唤醒", "“{0}” quit; Keep Awake is off"),
+        ("退出它之后电脑照常睡", "Your PC sleeps as usual after it quits"),
+        ("开着时让系统别睡；设了 App 时每 5 秒看一眼正在运行的程序，没开时别的什么都不跑",
+            "Prevents sleep while on; with apps set, checks running apps every 5 seconds; otherwise runs nothing while off"),
 
         // ---- 睡眠关蓝牙 ----
         ("电脑睡下去时关掉蓝牙：放进包里不会被蓝牙鼠标、键盘弄醒，睡着的电脑也不会抢走手机连着的耳机。接着外接显示器时不关；关机不管。开着盖子先睡着、之后才合上的那一次不关。醒来后蓝牙键盘鼠标、耳机要几秒到几十秒才重新连上。",

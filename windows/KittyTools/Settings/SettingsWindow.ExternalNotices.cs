@@ -57,8 +57,8 @@ internal sealed partial class SettingsWindow
             var key = source.Key;
             var title = source.Name ?? T("命令行");
             var seen = T("上次：{0}", SettingsSummary.Ago(DateTimeOffset.FromUnixTimeMilliseconds(source.LastSeen).ToLocalTime(), now));
-            // 按 exe 路径认的：把位置也列出来（mac isUnsigned 时列位置）
-            var detail = source.Path is { } path ? path + "\n" + seen : seen;
+            // 按 exe 路径认的：「上次」下面把位置也列出来（mac isUnsigned 时列位置）
+            var detail = source.Path is { } path ? seen + "\n" + path : seen;
             var remove = new Button { Content = T("移除") };
             AutomationProperties.SetName(remove, T("移除「{0}」", title));
             remove.Click += (_, _) =>
@@ -67,10 +67,33 @@ internal sealed partial class SettingsWindow
                 BuildPage("general");
             };
             var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            controls.Children.Add(SettingsUi.Toggle(source.Allowed, isOn => PublicLinks.SetAllowed(key, isOn), title));
+            controls.Children.Add(SettingsUi.Toggle(source.Allowed, isOn =>
+            {
+                PublicLinks.SetAllowed(key, isOn);
+                // 页头「允许了 N 个」跟上
+                BuildPage("general");
+            }, title));
             controls.Children.Add(remove);
-            _content.Children.Add(SettingsUi.Card(title, detail, controls,
-                leading: source.Path is null ? KindTile.Create("general", Glyphs.CommandPrompt, 24) : null));
+            // 前面是程序的图标（mac 来源的图标），命令行是命令提示符
+            FrameworkElement leading;
+            if (source.Path is { } exe)
+            {
+                var icon = new Border
+                {
+                    Width = 24,
+                    Height = 24,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new FontIcon { Glyph = Glyphs.App, FontSize = 16, Foreground = Theme.SecondaryText() },
+                };
+                _ = LoadAppIconAsync(icon, exe);
+                leading = icon;
+            }
+            else
+            {
+                leading = KindTile.Create("general", Glyphs.CommandPrompt, 24);
+            }
+
+            _content.Children.Add(SettingsUi.Card(title, detail, controls, leading: leading));
         }
 
         if (sources.Count > 0)

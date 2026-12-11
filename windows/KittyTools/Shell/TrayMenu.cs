@@ -464,10 +464,12 @@ internal static partial class TrayMenu
             }
         }
 
-        if (KeepAwakeHost.InSchedule && !KeepAwakeHost.HasSession)
+        // 定时、或者名单里的程序开着（PLAN-v45 R242，mac StatusMenu inSchedule || byApp）
+        if ((KeepAwakeHost.InSchedule || KeepAwakeHost.ByApp is not null) && !KeepAwakeHost.HasSession)
         {
             children.Add(new Item(null, null, static () => { }));
-            children.Add(new Item(T("按定时保持唤醒中 · {0}", KeepAwakeHost.Status()), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
+            children.Add(new Item(KeepAwakeHost.InSchedule ? T("按定时保持唤醒中 · {0}", KeepAwakeHost.Status()) : T("保持唤醒中 · {0}", KeepAwakeHost.Status()),
+                null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
         }
 
         children.Add(new Item(null, null, static () => { }));

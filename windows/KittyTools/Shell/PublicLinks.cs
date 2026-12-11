@@ -6,7 +6,8 @@
 //   关着时这个网址系统根本不认（比 mac 多挡一层：开关关着时什么都起不来）。exe 换了地方（便携版挪了文件夹）重写。
 // - 系统打开网址时，起「KittyTools.exe --link 网址」的就是调用 ShellExecute 的那个进程——它就是发送方（Program.Main 里、单实例之前认：Identify）：
 //   · 父进程已经退出（或者进程号被别人用了：它比我们起得晚）：同 mac「发完就退出的」，算「命令行」；
-//   · 读不了它的位置（受保护的进程、权限不够）：认不出，不理；
+//   · 读不了它的位置：退出途中 / 退出了还没被收走的（mac 的僵尸）等最多 0.5 s、退出了算「命令行」；一直活着却读不了的（受保护的进程）认不出，不理；
+//   · 带了 --link 却拆不出网址的（太长、带换行）、认不出发送方的：不起来、不转给在跑的那个（Program.Main）；
 //   · 系统替别人打开网址的中转进程（svchost、RuntimeBroker…，商店应用、系统界面打开网址时）：分不出是谁，不理；
 //   · 浏览器（exe 名在表里，或者注册表 StartMenuInternet、https 默认打开方式登记的）一律不认：分不出是哪个网站；
 //   · 控制台程序（PE 头的子系统是 3：cmd、PowerShell、python、node、各种命令行工具）都算「命令行」一个来源（mac：不在 .app 里的）；
@@ -17,8 +18,9 @@
 // - 总开关 ExternalNotices（默认关）、每个来源第一次问允许 / 不允许（30 秒，没点 = 这次不允许、下次再问；一次只问一个来源）、
 //   限频去重（NotifyLink.Throttle）、外来的字收拾过（NotifyLink.Clean）、提示的字不进日志（只记来源编号和语气）。
 // - 提示正露着一条进行中的、带按钮的、挂着的提醒（NoticeHost.HoldsOutside）：外来的排着（最多 5 条、60 秒），空了再出，过期的丢掉
-//   （Windows 没有「最近的提示」）。
-// - openUrl 只开 https / http 和发送方自己的链接（NotifyLink.Opens）；按钮写域名。提示的最后一行「来自「X」」，按钮「不再接收」。
+//   （Windows 没有「最近的提示」）。外来的不挡外来的（NoticeHost.ShowOutside）。没写 duration 的按语气、有没有说明 / 「打开」按钮停
+//   （来源那一行、「不再接收」不算，同 mac）。转过来时不让出前台（SingleInstance）。
+// - openUrl 只开 https / http 和发送方自己的链接（NotifyLink.Opens）；按钮写域名。说明的第一行「来自「X」」，按钮「不再接收」（收着时不露、不当主按钮）。
 // - 提示音：网址里带 sound 的才响，响设置里选的（ExternalSound，没存过 = 玻璃、空串 = 不响）或网址里写的那个声音名；提示真的出来那一刻才响，
 //   录屏录音时不响，全局 5 秒最多一声。
 // 和 mac 不一样的（PLAN-v45 §2）：认不出专注模式（PLAN-v30 §2），开着专注时照样弹；提示前面不画来源的图标；bundleId 不认（Windows 没有）；
@@ -47,7 +49,8 @@ internal static partial class PublicLinks
     /// <summary>单实例管道里第一行（SingleInstance 认它）。</summary>
     public const string PipeCommand = "link";
 
-    private const string CommandFlag = "--link";
+    /// <summary>登记的命令里的那个参数（Program.Main 认：带了它却拆不出网址的不起来）。</summary>
+    public const string CommandFlag = "--link";
 
     /// <summary>这一次启动就是网址起的（第一个进程自己那一条）：外壳起好以后交给 Receive。</summary>
     public static (string Url, LinkSender Sender)? Pending { get; set; }
@@ -57,8 +60,8 @@ internal static partial class PublicLinks
     private static readonly Dictionary<string, LinkSender> Seen = new(StringComparer.Ordinal);
     private static DispatcherQueueTimer? _pump;
 
-    /// <summary>正在问的那一个来源：等着的那条（问着时又来的换掉它）、什么时候问的（Unix 毫秒）。</summary>
-    private static (LinkSender Sender, NotifyLink Notice, long At)? _prompt;
+    /// <summary>正在问的那一个来源：等着的那条（问着时又来的换掉它）、什么时候问的（Unix 毫秒）、问的那条出来过没有（还排着是 false）。</summary>
+    private static (LinkSender Sender, NotifyLink Notice, long At, bool Shown)? _prompt;
 
     private static long _lastSound;
     private static bool _hooked;
@@ -103,7 +106,21 @@ internal static partial class PublicLinks
                 return new LinkSender(PublicLinkRules.CliKey, null, null);
             }
 
-            if (ClipboardFormats.ProcessImage(self.Parent) is not { Length: > 0 } path || PublicLinkRules.IsBroker(path))
+            // 读不了位置：父进程正在退出、或者退出了只剩还没被收走的进程对象时也读不了（mac 4d5b5bd5：终端连发时一半是这样的僵尸）。
+            // 每 20 ms 再看一次、最多 0.5 s：退出了按命令行算，读出来了照常认；一直活着却读不了的（受保护的进程）认不出
+            var path = ClipboardFormats.ProcessImage(self.Parent);
+            for (var attempt = 0; path is not { Length: > 0 } && attempt < 25; attempt++)
+            {
+                if (HasExited(self.Parent))
+                {
+                    return new LinkSender(PublicLinkRules.CliKey, null, null);
+                }
+
+                Thread.Sleep(20);
+                path = ClipboardFormats.ProcessImage(self.Parent);
+            }
+
+            if (path is not { Length: > 0 } || PublicLinkRules.IsBroker(path))
             {
                 return null;
             }
@@ -141,6 +158,24 @@ internal static partial class PublicLinks
         catch (Exception)
         {
             return true;
+        }
+    }
+
+    /// <summary>父进程已经退出（快照里还在、只剩没被收走的进程对象也算）；问不到（权限不够）当没退出。</summary>
+    private static bool HasExited(uint pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            return process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
@@ -397,12 +432,17 @@ internal static partial class PublicLinks
                 return;
             }
 
-            // 同一个来源又来一条：只换掉等着的那条
-            _prompt = (sender, notice, open.At);
-            return;
+            // 同一个来源又来一条：换掉等着的那条。问的那条还排着、还露着就不再问；被别的提示换走了、点了 × 就再问一次（同 mac）。
+            // 露着的问题带按钮、一定算 HoldsOutside，所以不算 = 它不在了。ponytail: 被自家另一条带按钮的提示换走时认不出、不重问，
+            // 要准就让 NoticeHost 说出正露着的是哪一条
+            _prompt = (sender, notice, open.At, open.Shown);
+            if (!open.Shown || NoticeHost.HoldsOutside)
+            {
+                return;
+            }
         }
 
-        _prompt = (sender, notice, now);
+        _prompt = (sender, notice, now, false);
         var title = sender.Name is { } name ? T("「{0}」想显示提示", name) : T("命令行程序想显示提示");
         WhenFree(() =>
         {
@@ -411,7 +451,7 @@ internal static partial class PublicLinks
                 return;
             }
 
-            _prompt = (sender, _prompt.Value.Notice, Now);
+            _prompt = (sender, _prompt.Value.Notice, Now, true);
             // 不带说明：两个按钮占了地方，标题要放得下（同 mac）
             NoticeHost.ShowFor(PublicLinkRules.AskSeconds, title, string.Empty, NoticeTone.Normal,
                 new NoticeAction(T("允许"), () => Answer(sender, allowed: true)),
@@ -456,21 +496,19 @@ internal static partial class PublicLinks
             _ => NoticeTone.Normal,
         };
         // 最后一行写来源（mac 展开后最下面那一行「来自「X」」）
-        var origin = sender.Name is { } from ? T("来自「{0}」", from) : T("来自命令行程序");
-        var detail = notice.Body is { } body ? body + "\n" + origin : origin;
+        var origin = sender.Name is { } from ? T("来自「{0}」", from) : T("来自命令行");
+        // 来源写在说明的第一行（PLAN-v45 §2 第 4 条）：说明最多露 4 行，写在最后会被长说明挤出去，发送方还能在第 4 行自己写一句「来自「…」」冒充
+        var detail = notice.Body is { } body ? origin + "\n" + body : origin;
         var actions = Actions(notice, sender);
+        // 停多久：网址里写了照它；没写按语气、有没有说明、有没有「打开」按钮算（同 mac：来源那一行和「不再接收」不算说明、不算按钮，
+        // 不然每条外来的都按「带按钮」停 6 秒）
+        var seconds = notice.Duration ?? NoticeRules.Seconds(false, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
+            hasDetail: notice.Body is not null, hasActions: actions.Any(action => action.Opens), length: SettingsService.Current.NoticeLength);
         Log.Info($"links.show {sender.Key} {notice.Level}");
         WhenFree(() =>
         {
-            if (notice.Duration is { } seconds)
-            {
-                NoticeHost.ShowFor(seconds, notice.Title, detail, tone, actions);
-            }
-            else
-            {
-                NoticeHost.Show(notice.Title, detail, tone, actions);
-            }
-
+            // 外来的不挡外来的（mac holdsOutside 不算 origin 不空的）：下一条外来的直接换上，自家的进行中 / 带按钮 / 挂着的照旧挡
+            NoticeHost.ShowOutside(seconds, notice.Title, detail, tone, actions);
             Chime(notice.Sound);
         });
     }
@@ -497,7 +535,8 @@ internal static partial class PublicLinks
             }
         }
 
-        actions.Add(new NoticeAction(T("不再接收"), () => SetAllowed(sender.Key, allowed: false)));
+        // 「不再接收」收着时不露、展开时不当强调色的主按钮（mac 是卡片最下面暗的小字）
+        actions.Add(new NoticeAction(T("不再接收"), () => SetAllowed(sender.Key, allowed: false), Tucked: true));
         return actions.ToArray();
     }
 

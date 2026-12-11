@@ -83,8 +83,10 @@ internal static partial class KeepAwakeHost
         return InSchedule ? T("定时 · {0}", ScheduleUntil(now)) : T("没开");
     }
 
-    /// <summary>「「Visual Studio」开着」（mac appOpen）。</summary>
-    private static string AppOpen(string name) => T("「{0}」开着", name);
+    /// <summary>
+    /// 「「Visual Studio」开着」（mac appOpen）。显式 id：同一个中文在提醒页是「这条提醒开着」（英文 “X” on），这里是程序开着（“X” is open）。
+    /// </summary>
+    private static string AppOpen(string name) => Core.L10n.Id("keepAwake.appOpen", "「{0}」开着", name);
 
     /// <summary>手动那段停了、到点了之后的说明：定时还在 / 某个程序开着、接着保持唤醒 / 电脑会照常睡。</summary>
     private static string AfterSession(DateTime now)
@@ -186,14 +188,17 @@ internal static partial class KeepAwakeHost
     /// <summary>
     /// 看手动那段到点了没、在不在时段里，让电源请求跟上；排下一次要变的时刻。announcing：这次进出时段要不要说——定时被改了引起的不说
     /// （人正看着设置页），开始时那一下不说；手动那段到点总要说（不是人点的）。醒来、改时间、设置变了都调它。
+    /// quiet：每 5 秒看一眼程序的那一下——什么都没变就不发 Changed（mac「变了才写」：不然托盘、主界面每 5 秒重排一遍，
+    /// 设置页「开始」那个下拉每 5 秒重建、开着的菜单被关掉）。
     /// </summary>
-    public static void Evaluate(bool announcing = true)
+    public static void Evaluate(bool announcing = true, bool quiet = false)
     {
         if (!IsRunning)
         {
             return;
         }
 
+        var before = (_sessionEnd, InSchedule, ByApp);
         var now = DateTime.UtcNow;
         var plan = Schedule;
         var edited = _lastSchedule is null || !_lastSchedule.Equals(plan);
@@ -238,7 +243,7 @@ internal static partial class KeepAwakeHost
             {
                 _appsTimer = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
                 _appsTimer.Interval = TimeSpan.FromSeconds(5);
-                _appsTimer.Tick += (_, _) => Evaluate();
+                _appsTimer.Tick += (_, _) => Evaluate(quiet: true);
             }
 
             if (!_appsTimer.IsRunning)
@@ -267,7 +272,10 @@ internal static partial class KeepAwakeHost
             _wake.Start();
         }
 
-        Changed?.Invoke();
+        if (!quiet || before != (_sessionEnd, InSchedule, ByApp))
+        {
+            Changed?.Invoke();
+        }
     }
 
     /// <summary>

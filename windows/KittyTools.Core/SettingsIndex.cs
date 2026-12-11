@@ -271,7 +271,7 @@ public static class SettingsIndex
         Row("general.hidesInFullScreen", null, "全屏时藏起来", "全屏,提示,游戏,视频", "NoticeHidesInFullScreen");
         Row("general.hidesFromCapture", null, "截图、录屏时藏起来", "截图,录屏,提示,共享屏幕", "NoticeHidesFromCapture");
         // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
-        Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme");
+        Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
         Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
         Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start");
         // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
@@ -428,13 +428,13 @@ public static class SettingsIndex
         Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
         Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
         // PLAN-v45 R247（mac 5e563b04 U10 statusEmojiDownloads）：状态屏页「动画」那一行；提醒页同一个设置不挂锚
-        Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图", "EmojiPackDownloads");
+        Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图,network,thumbnail", "EmojiPackDownloads");
         Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,Esc", "StatusScreenExitHint");
         Row("keepAwake.now", null, "保持唤醒", "awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");
         Row("keepAwake.schedule", null, "按时段自动保持唤醒", "定时,时段,工作日,全天");
         // PLAN-v45（mac keepAwake.apps）：用户自己攒的名单，不登记键（「恢复默认」不该清掉它）
-        Row("keepAwake.apps", null, "这些 App 开着时", "App,应用,程序,自动,开着");
+        Row("keepAwake.apps", null, "这些 App 开着时", "App,应用,程序,自动,开着,application,open,running");
         // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");

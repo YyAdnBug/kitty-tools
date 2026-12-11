@@ -100,8 +100,12 @@ internal static partial class SingleInstance
 
     private static void NotifyFirstInstance(string message)
     {
-        // 这个进程是用户点了才起的（右键、开始菜单）：把「能到最前」让给在跑的那个（它要弹选文件夹框、主界面）
-        _ = AllowSetForegroundWindow(-1 /* ASFW_ANY */);
+        // 这个进程是用户点了才起的（右键、开始菜单）：把「能到最前」让给在跑的那个（它要弹选文件夹框、主界面）。
+        // 公开网址转来的不让（PLAN-v45，mac 收到网址时把前台还回去）：提示不激活，别的程序发一条不该换掉前台
+        if (!message.StartsWith(PublicLinks.PipeCommand + "\n", StringComparison.Ordinal))
+        {
+            _ = AllowSetForegroundWindow(-1 /* ASFW_ANY */);
+        }
         for (var attempt = 0; attempt < 10; attempt++)
         {
             try

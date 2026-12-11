@@ -2587,7 +2587,12 @@ internal sealed partial class SettingsWindow : Window
         var runningMenu = new MenuFlyoutSubItem { Text = T("正在运行的程序") };
         foreach (var (path, name) in running.Take(40))
         {
-            var item = new MenuFlyoutItem { Text = name };
+            // 已经在名单里的灰着（mac「正在运行的 App」同样，PLAN-v45 §7）
+            var item = new MenuFlyoutItem
+            {
+                Text = name,
+                IsEnabled = !apps.Any(value => string.Equals(value, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)),
+            };
             item.Click += (_, _) => Add(path);
             runningMenu.Items.Add(item);
         }
@@ -4792,11 +4797,12 @@ internal sealed partial class SettingsWindow : Window
             }
 
             // 这一版改了什么（PLAN-v45 R243，mac 关于页那一句）：清单里有摘要时在下面一行，最多两行
-            if (UpdateService.AvailableNotes is { } notes)
+            // 跳过了的不写（同 mac AboutTab）；两行放不下时悬停看全句
+            if (!skipped && UpdateService.AvailableNotes is { } notes)
             {
                 var stack = new StackPanel { Spacing = 4 };
                 stack.Children.Add(row);
-                stack.Children.Add(new TextBlock
+                var summary = new TextBlock
                 {
                     Text = notes,
                     TextWrapping = TextWrapping.Wrap,
@@ -4805,7 +4811,9 @@ internal sealed partial class SettingsWindow : Window
                     MaxWidth = 520,
                     Foreground = Theme.SecondaryText(),
                     FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-                });
+                };
+                ToolTipService.SetToolTip(summary, notes);
+                stack.Children.Add(summary);
                 return stack;
             }
         }

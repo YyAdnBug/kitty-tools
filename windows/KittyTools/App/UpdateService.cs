@@ -305,9 +305,10 @@ internal static class UpdateService
         }
         else if (userInitiated)
         {
+            // 自己点「检查更新」、这一版已经提示过：同样先写摘要（mac 菜单里检查更新也走 availableDetail）；跳过了的不写摘要（同 mac）
             NotifyUser(
                 newer ? T("有新版本") : T("已是最新版本"),
-                newer ? $"Kitty Tools {bestVersion}" : current,
+                newer ? UpdateNotes.Detail(skipped ? null : AvailableNotes, $"Kitty Tools {bestVersion}") : current,
                 NoticeTone.Normal);
         }
 
