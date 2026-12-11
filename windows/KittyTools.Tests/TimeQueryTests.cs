@@ -3,6 +3,7 @@
 // 普通搜索抢）。现在、本机时区、语言都是注入的。时区用 Windows 的 id（China Standard Time = mac 的 Asia/Shanghai）。
 // mac 的 refreshesWhenUsed（↩ / ⌘C 时按那一刻再算）靠 LauncherModel，Windows 的在 WinUI 工程里不搬：它就是 Calculator.ResultFor 再算一遍，
 // 「换了现在就换了结果」由 TimeThere 里不同的 now 覆盖。
+using System.Globalization;
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -16,8 +17,18 @@ public sealed class TimeQueryTests
 
     private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("China Standard Time");
 
+    private CultureInfo? _culture;
+
     [TestCleanup]
-    public void BackToChinese() => L10n.Start(L10n.Chinese, Array.Empty<string>());
+    public void BackToChinese()
+    {
+        if (_culture is not null)
+        {
+            CultureInfo.CurrentCulture = _culture;
+        }
+
+        L10n.Start(L10n.Chinese, Array.Empty<string>());
+    }
 
     private static Calculator.Result? Result(string query, bool english = false) => TimeQuery.Result(query, Now, Zone, english);
 
@@ -50,7 +61,10 @@ public sealed class TimeQueryTests
         // 换了现在就换了结果（Enter / 复制时按那一刻再算，LauncherModel.Refreshed）
         Assert.AreEqual("明天 01:30", TimeQuery.Result("东京时间", Now.AddHours(1), Zone, english: false)?.Display);
 
-        // 英文界面：城市写英文，钟点、日期跟着语言（en-US：12:30 AM）
+        // 英文界面：城市写英文，钟点、日期跟着语言（en-US：12:30 AM）。L10n.Start 在系统区域本身是英文时用它（en-GB 的 {0:t} 是 00:30），
+        // 这里先钉成 en-US，测完还原
+        _culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
         L10n.Start(L10n.English, Array.Empty<string>());
         var english = Result("Tokyo time", english: true);
         StringAssert.Contains(english?.Display, "12:30");

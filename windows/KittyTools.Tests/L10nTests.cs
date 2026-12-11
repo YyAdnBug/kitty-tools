@@ -460,6 +460,7 @@ public sealed class L10nTests
                 "远程", "立即开始", "控制条", "点按", "分辨率", "画质", "文件大小", "倒数", "清洁", "擦屏幕", "拦住", "表情",
                 "常亮", "笔记", "备忘", "药丸", "浮动", "休息", "催促", "全屏", "边框", "间隔", "热键", "冲突",
                 "截图时", "连按", "屏蔽", "不响应", "版本", "日志", "发布", "自动检查", "欢迎", "引导",
+                "动图",
                 "Kitty Tools 自动备份", "Kitty Tools 导入前", "下课铃.mp3",
             }, false,
             "侧栏「搜索设置」每一页的搜索词（PageKeywords）：只进搜索，表里有英文的另外认英文；备份的文件名永远不翻；提醒编辑框截图自检的假提示音文件"),
@@ -497,6 +498,7 @@ public sealed class L10nTests
     private static readonly (string File, string Why)[] WholeFiles =
     [
         ("KittyTools.Core/Schema.cs", "数据库迁移每一步的说明，只在代码里看"),
+        ("KittyTools.Core/TimeQuery.cs", "城市名、问法里的词和正则：只用来解析输入，不显示（同 mac TimeQuery；显示的字都走 T，表里有英文）"),
         ("KittyTools/App/CopyFileProbe.cs", "--copy-file-probe"),
         ("KittyTools/App/ElementProbe.cs", "--element-probe"),
         ("KittyTools/App/HeightAnimationProbe.cs", "高度动画逐帧自检"),
