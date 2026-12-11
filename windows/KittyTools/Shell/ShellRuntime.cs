@@ -1364,7 +1364,7 @@ internal sealed class ShellRuntime
 
     /// <summary>
     /// 到点恢复。mac 用连续时钟（睡着的时间也算：合上盖子一小时，醒来就该恢复了）；Windows 的计时器睡眠时不走，所以按墙上的时间、
-    /// 每分钟最多看一次——醒来一分钟之内恢复。
+    /// 每分钟最多看一次，醒来时（WM_POWERBROADCAST）另外当场看一次（ResumeClipboardIfDue）。
     /// </summary>
     private async Task ResumeClipboardAtAsync(DateTime at, CancellationToken token)
     {
@@ -1388,6 +1388,16 @@ internal sealed class ShellRuntime
 
         SetClipboardPaused(false);
         NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+    }
+
+    /// <summary>醒来时当场看一眼定时暂停到点没有（PLAN-v40 C6）：睡着的时间也算，到了就恢复，不等每分钟那一下。</summary>
+    private void ResumeClipboardIfDue()
+    {
+        if (_clipboardResumeAt is { } at && DateTime.UtcNow >= at && Clipboard?.Paused == true)
+        {
+            SetClipboardPaused(false);
+            NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+        }
     }
 
     /// <summary>「忽略下一次复制」（托盘「暂停记录剪贴板 ▸」第一项、启动器，PLAN-v40 R202，mac toggleSkipNextCopy）：要复制一条密码时用，复制完自己恢复；再点一次取消。</summary>
@@ -1844,6 +1854,7 @@ internal sealed class ShellRuntime
             ScheduleBackup();
             ReminderCenter.Resumed();
             KeepAwakeHost.Evaluate();
+            ResumeClipboardIfDue();
             _ = Syncer.Instance?.RoundAsync();
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)

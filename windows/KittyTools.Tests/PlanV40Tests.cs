@@ -42,6 +42,16 @@ public sealed class PlanV40Tests
         Assert.AreEqual("HELLO, KITTY", TextTransform.Apply(TextTransformKind.Uppercase, "Hello, Kitty"));
         Assert.AreEqual("hello, kitty", TextTransform.Apply(TextTransformKind.Lowercase, "Hello, Kitty"));
         Assert.AreEqual("Hello Kitty Tools", TextTransform.Apply(TextTransformKind.Capitalized, "hello kitty tools"));
+        // 前一个字不是有大小写的字母就大写，撇号不算断开（mac String.capitalized，复查员 2026-12-11 在 mac 上实测）
+        Assert.AreEqual("Hello-World", TextTransform.Apply(TextTransformKind.Capitalized, "hello-world"));
+        Assert.AreEqual("中文Abc Def", TextTransform.Apply(TextTransformKind.Capitalized, "中文abc def"));
+        Assert.AreEqual("1St Place", TextTransform.Apply(TextTransformKind.Capitalized, "1st place"));
+        Assert.AreEqual("Hello_World Foo/Bar", TextTransform.Apply(TextTransformKind.Capitalized, "hello_world foo/bar"));
+        Assert.AreEqual("O'neil", TextTransform.Apply(TextTransformKind.Capitalized, "o'neil"));
+        Assert.AreEqual("Abc", TextTransform.Apply(TextTransformKind.Capitalized, "ABC"));
+        // 大写的一变多（mac uppercased()）
+        Assert.AreEqual("STRASSE", TextTransform.Apply(TextTransformKind.Uppercase, "straße"));
+        Assert.AreEqual("FINE", TextTransform.Apply(TextTransformKind.Uppercase, "ﬁne"));
         // 已经是那样的不给
         Assert.IsNull(TextTransform.Apply(TextTransformKind.Uppercase, "ABC 123"));
         Assert.IsNull(TextTransform.Apply(TextTransformKind.Lowercase, "abc"));
@@ -141,6 +151,9 @@ public sealed class PlanV40Tests
                 "}"),
             TextTransform.Apply(TextTransformKind.PrettyJson, tricky));
         Assert.AreEqual("[1,2.50,{\"x\":null}]", TextTransform.Apply(TextTransformKind.CompactJson, "[ 1 ,\n 2.50 , {\"x\" : null} ]"));
+        // 比 .NET 默认 64 层深的合法 JSON 照样排（放到 1000 层）
+        var deep = new string('[', 100) + new string(']', 100);
+        Assert.IsNotNull(TextTransform.Apply(TextTransformKind.PrettyJson, deep));
         // 不是 JSON、顶层不是对象或数组的不给
         foreach (var text in new[] { "{not json}", "123", "\"text\"", "[1, 2" })
         {
@@ -229,30 +242,102 @@ public sealed class PlanV40Tests
         Assert.AreEqual("第一条…", PasteQueue.Excerpt("第一条\n第二行"));
         Assert.AreEqual("二", PasteQueue.Excerpt("  二 "));
         Assert.AreEqual(new string('a', 24) + "…", PasteQueue.Excerpt(new string('a', 30)));
+        // 按字素截：emoji 不切开（mac 按 Character 数）
+        var faces = string.Concat(Enumerable.Repeat("😀", 30));
+        Assert.AreEqual(string.Concat(Enumerable.Repeat("😀", 24)) + "…", PasteQueue.Excerpt(faces));
     }
 
-    /// <summary>只认真键盘的粘贴按下：Ctrl+V（带 Shift 也算，带 Alt / Win 不算）、Shift+Insert；按住不放的连发、别的键都不算。</summary>
+    /// <summary>
+    /// 只认真键盘的粘贴按下：Ctrl+V（带 Shift 也算，带 Alt / Win 不算）、Shift+Insert；按住不放的连发、别的键都不算；修饰键照这一路自己记；
+    /// 和「粘贴下一条」绑的组合一样的不算。
+    /// </summary>
     [TestMethod]
     public void RecognizesPasteKeys()
     {
         const uint v = 0x56;
         const uint insert = 0x2D;
+        const uint control = 0x11;
+        const uint shift = 0x10;
+        const uint alt = 0x12;
         var keys = new PasteKeys();
-        Assert.IsTrue(keys.Press(v, false, control: true, shift: false, alt: false, win: false));
-        Assert.IsFalse(keys.Press(v, false, control: true, shift: false, alt: false, win: false), "按住不放的连发");
-        Assert.IsFalse(keys.Press(v, true, control: true, shift: false, alt: false, win: false));
-        Assert.IsTrue(keys.Press(v, false, control: true, shift: true, alt: false, win: false), "Ctrl+Shift+V 粘贴为纯文本也算");
-        keys.Press(v, true, false, false, false, false);
-        Assert.IsFalse(keys.Press(v, false, control: false, shift: false, alt: false, win: false), "只按 V");
-        keys.Press(v, true, false, false, false, false);
-        Assert.IsFalse(keys.Press(v, false, control: true, shift: false, alt: true, win: false), "Ctrl+Alt 是 AltGr");
-        keys.Press(v, true, false, false, false, false);
-        Assert.IsFalse(keys.Press(v, false, control: true, shift: false, alt: false, win: true));
-        keys.Press(v, true, false, false, false, false);
-        Assert.IsTrue(keys.Press(insert, false, control: false, shift: true, alt: false, win: false), "Shift+Insert");
-        keys.Press(insert, true, false, false, false, false);
-        Assert.IsFalse(keys.Press(insert, false, control: true, shift: false, alt: false, win: false), "Ctrl+Insert 是复制");
-        Assert.IsFalse(keys.Press(0x43, false, control: true, shift: false, alt: false, win: false), "Ctrl+C");
+        Assert.IsFalse(keys.Key(v, false), "只按 V");
+        keys.Key(v, true);
+        keys.Key(control, false);
+        Assert.IsTrue(keys.Key(v, false));
+        Assert.IsFalse(keys.Key(v, false), "按住不放的连发");
+        keys.Key(v, true);
+        keys.Key(control, false);
+        Assert.IsTrue(keys.Key(v, false), "Ctrl 的连发不算一次新的按下，照样当按着");
+        keys.Key(v, true);
+        keys.Key(shift, false);
+        Assert.IsTrue(keys.Key(v, false), "Ctrl+Shift+V 粘贴为纯文本也算");
+        keys.Key(v, true);
+        keys.Key(alt, false);
+        Assert.IsFalse(keys.Key(v, false), "Ctrl+Alt 是 AltGr");
+        keys.Key(v, true);
+        keys.Key(alt, true);
+        keys.Key(control, true);
+        Assert.IsTrue(keys.Key(insert, false), "Shift+Insert");
+        keys.Key(insert, true);
+        keys.Key(control, false);
+        Assert.IsFalse(keys.Key(insert, false), "Ctrl+Shift+Insert 不算");
+        keys.Key(insert, true);
+        keys.Key(shift, true);
+        Assert.IsFalse(keys.Key(insert, false), "Ctrl+Insert 是复制");
+        keys.Key(insert, true);
+        Assert.IsFalse(keys.Key(0x43, false), "Ctrl+C");
+        keys.Key(0x43, true);
+        // 「粘贴下一条」绑在 Ctrl+Shift+V：那一下由热键发 Ctrl+V，这里不算
+        keys.Ignored = (v, HotKeyModifiers.Control | HotKeyModifiers.Shift);
+        keys.Key(shift, false);
+        Assert.IsFalse(keys.Key(v, false));
+        keys.Key(v, true);
+        keys.Key(shift, true);
+        Assert.IsTrue(keys.Key(v, false), "只按 Ctrl+V 照样算");
+    }
+
+    // ---- 托盘图标的角标、菜单项的符号（IconRaster）
+
+    [TestMethod]
+    public void RastersPathsAndDiscs()
+    {
+        // 一个 12×12 的正方形（24 格里的 6–18）铺在 8 像素上：中间全满、角上全空
+        var square = PathData.Parse("F1 M6 6L18 6L18 18L6 18Z");
+        var coverage = IconRaster.Path(square, 8);
+        Assert.AreEqual(255, coverage[4 * 8 + 4]);
+        Assert.AreEqual(0, coverage[0]);
+        Assert.AreEqual(0, coverage[7 * 8 + 7]);
+        // 没写 Z 的也当闭合
+        Assert.AreEqual(255, IconRaster.Path(PathData.Parse("F1 M6 6L18 6L18 18L6 18"), 8)[4 * 8 + 4]);
+        // 奇偶填充：套在里面的同向小方块是空的
+        var ring = PathData.Parse("F0 M0 0L24 0L24 24L0 24Z M8 8L16 8L16 16L8 16Z");
+        Assert.AreEqual(0, IconRaster.Path(ring, 24)[12 * 24 + 12]);
+        Assert.AreEqual(255, IconRaster.Path(ring, 24)[2 * 24 + 2]);
+        // 圆点：圆心满、边穿过的像素半满左右、外面空（半径 3.5，左边沿在 x = 1.5，正好劈开第 1 列）
+        var disc = IconRaster.Disc(10, 5, 5, 3.5);
+        Assert.AreEqual(255, disc[5 * 10 + 5]);
+        Assert.AreEqual(0, disc[0]);
+        Assert.IsTrue(disc[5 * 10 + 1] is > 0 and < 255, "边上抗锯齿");
+    }
+
+    [TestMethod]
+    public void ComposesColors()
+    {
+        // 透明底上盖一半覆盖度的红：直通 alpha 是纯红、alpha 一半；预乘的颜色也乘了一半
+        var straight = new byte[4];
+        IconRaster.Over(straight, new byte[] { 128 }, 255, 0, 0, premultiplied: false);
+        CollectionAssert.AreEqual(new byte[] { 0, 0, 255, 128 }, straight);
+        var premultiplied = new byte[4];
+        IconRaster.Over(premultiplied, new byte[] { 128 }, 255, 0, 0, premultiplied: true);
+        CollectionAssert.AreEqual(new byte[] { 0, 0, 128, 128 }, premultiplied);
+        // 不透明的蓝上整个盖白：白
+        var blue = new byte[] { 255, 0, 0, 255 };
+        IconRaster.Over(blue, new byte[] { 255 }, 255, 255, 255, premultiplied: false);
+        CollectionAssert.AreEqual(new byte[] { 255, 255, 255, 255 }, blue);
+        // 覆盖度 0 的不动
+        var untouched = new byte[] { 1, 2, 3, 4 };
+        IconRaster.Over(untouched, new byte[] { 0 }, 9, 9, 9, premultiplied: false);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3, 4 }, untouched);
     }
 
     // ---- 托盘（mac StatusMenuLayoutTests.statusMenuWhileQueued）

@@ -254,13 +254,14 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
+        // 前面一个橙色三角（mac BarNotice warning，PLAN-v40 C4）
         if (sensitive > 0)
         {
-            Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false);
+            Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false, warning: true);
         }
         else
         {
-            Footer.ShowNotice(text, success: false);
+            Footer.ShowNotice(text, success: false, warning: true);
         }
     }
 
@@ -355,6 +356,7 @@ public sealed partial class ClipboardPanel : UserControl
         _pendingChip = false;
         _prettyJson = true;
         _prettyCache.Clear();
+        _transformCache = null;
         _list.SetItems(_visible, Array.Empty<long>(), false, RowContext(), null, -1, null, 0);
         if (Store is { } store)
         {
@@ -2296,14 +2298,10 @@ public sealed partial class ClipboardPanel : UserControl
             items.Add(new PaletteItem(T("排成队列"), Glyphs.Queue, 0, () => _ = QueueAsync(targets, null)));
         }
 
-        // 转换 ›（PLAN-v40 R200，mac a57ba750 N1）：只对一条文字，子列表是用得上的那几项
+        // 转换 ›（PLAN-v40 R200，mac a57ba750 N1）：只对一条文字；这一行出不出现不用真转（Offers），子列表进去了才算（C8，mac lazySubmenu）
         if (single is not null && OffersTransforms(single))
         {
-            var transforms = TextTransform.Results(single.Text, ChineseScript.Convert)
-                .Select(result => new PaletteItem(TextTransform.Title(result.Kind), TransformGlyph(result.Kind), TextTransform.Section(result.Kind),
-                    () => PasteTransformed(result.Text)))
-                .ToList();
-            items.Add(new PaletteItem(T("转换"), Glyphs.Swap, 0, null, Submenu: transforms));
+            items.Add(new PaletteItem(T("转换"), Glyphs.Swap, 0, null, LoadSubmenu: () => TransformItems(single)));
         }
 
         if (single is { Kind: ClipKind.Image } image && !string.IsNullOrWhiteSpace(image.OcrText))
@@ -2414,6 +2412,25 @@ public sealed partial class ClipboardPanel : UserControl
            (!entry.Snippet ||
             SnippetRules.Expand(entry.Text!, DateTimeOffset.Now, () => string.Empty, () => null, _ => null).Text == entry.Text);
 
+    /// <summary>「转换 ›」算过的（条目、正文、结果）：按条目缓存、连正文一起记，收起面板清空（mac transformCache）。</summary>
+    private (long Id, string Text, List<(TextTransformKind Kind, string Text)> Results)? _transformCache;
+
+    /// <summary>「转换 ›」的子列表：真进去（Ctrl+K 里进去、右键菜单画子菜单）时才算，选了粘贴换出来的字。</summary>
+    private List<PaletteItem> TransformItems(ClipEntry entry)
+    {
+        var text = entry.Text ?? string.Empty;
+        if (_transformCache is not { } cached || cached.Id != entry.Id || !string.Equals(cached.Text, text, StringComparison.Ordinal))
+        {
+            cached = (entry.Id, text, TextTransform.Results(text, ChineseScript.Convert));
+            _transformCache = cached;
+        }
+
+        return cached.Results
+            .Select(result => new PaletteItem(TextTransform.Title(result.Kind), TransformGlyph(result.Kind), TextTransform.Section(result.Kind),
+                () => PasteTransformed(result.Text)))
+            .ToList();
+    }
+
     /// <summary>子列表每一项的符号（mac 是 SF 符号，这里取意思相近的 Segoe 字形）。</summary>
     private static string TransformGlyph(TextTransformKind kind) => kind switch
     {
@@ -2453,7 +2470,8 @@ public sealed partial class ClipboardPanel : UserControl
     /// Ctrl+K「排成队列」（PLAN-v40 R201，mac ClipboardPanelModel.queue）：按复制先后（同依次粘贴）一条一条备好写进剪贴板的样子——和粘贴同一种写法：
     /// 片段展开、{clipboard} 是排队这一刻的剪贴板、带不带格式看「默认粘贴为纯文本」，条与条之间不补换行——收起面板交给 PasteQueueHost。
     /// 带 {input} 的先问（填完回来接着排）；有用不了的条目（图片文件丢了、文件都被移走）整个不排，同粘贴。
-    /// ponytail: 图片排队那一刻整张 DIB 读进内存、排着期间一直占着（十张大截图几十 MB），粘完 / 停就放掉（同 mac）；要省再改成写剪贴板那一刻才读。
+    /// ponytail: 图片排队那一刻整张 PNG 读进内存、DIB 也转好，排着期间一直占着（十张大截图几十 MB），粘完 / 停就放掉（同 mac）；之后图被删、过期
+    /// 照样粘得出来。要省再改成写剪贴板那一刻才读（读不到的跳过并说一声）。
     /// </summary>
     private async Task QueueAsync(List<ClipEntry> entries, IReadOnlyDictionary<string, string>? inputs)
     {
@@ -2462,9 +2480,10 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
-        if (entries.Any(entry => !EntryUsable(entry)))
+        // 用不了的条目按种类说原因（mac unavailable）
+        if (entries.FirstOrDefault(entry => !EntryUsable(entry)) is { } gone)
         {
-            NoticeHost.Show(T("没能排成队列"), T("有文件已经不在原处"), NoticeTone.Warning);
+            NoticeHost.Show(T("没能排成队列"), gone.Kind == ClipKind.Image ? T("这张图片的文件已丢失") : T("文件已被移走或删除"), NoticeTone.Error);
             return;
         }
 
@@ -2481,14 +2500,30 @@ public sealed partial class ClipboardPanel : UserControl
             var queued = new List<PasteQueueHost.Entry>();
             foreach (var entry in entries)
             {
+                if (entry.Kind == ClipKind.Image)
+                {
+                    // 图片：PNG 字节和 DIB 这一刻就备好（mac 排队那一刻整份读进内存）
+                    if (await ClipboardWriter.PrepareImageAsync(entry) is not { } image)
+                    {
+                        NoticeHost.Show(T("没能排成队列"), T("这张图片的文件已丢失"), NoticeTone.Error);
+                        return;
+                    }
+
+                    queued.Add(new PasteQueueHost.Entry(ClipRowView.TitleText(entry), () => ClipboardWriter.WriteImagePng(image.Png, image.Dib)));
+                    continue;
+                }
+
                 var expansion = Expander.Of(entry, Store, inputs ?? new Dictionary<string, string>());
-                var dib = entry.Kind == ClipKind.Image ? await PrepareDibAsync(entry) : null;
                 var rich = RichOf(entry);
+                var files = entry.Files;
                 queued.Add(new PasteQueueHost.Entry(
-                    ClipRowView.TitleText(entry),
+                    entry.Kind == ClipKind.Text ? entry.Text ?? string.Empty : ClipRowView.TitleText(entry),
                     expansion is { } expanded
                         ? () => ClipboardWriter.WriteText(expanded.Text)
-                        : () => ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plain, dib)));
+                        : () => ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plain),
+                    entry.Kind == ClipKind.Files
+                        ? () => files.Any(file => File.Exists(file) || Directory.Exists(file)) ? null : T("文件已被移走或删除")
+                        : null));
             }
 
             // 剪贴板里马上是队列的第一条：面板里「仅复制」过的那条收起时不再挪
@@ -2599,10 +2634,10 @@ public sealed partial class ClipboardPanel : UserControl
                 }
 
                 section = item.Section;
-                if (item.Submenu is { } submenu)
+                if (item.HasSubmenu)
                 {
                     var sub = new MenuFlyoutSubItem { Text = item.Title, Icon = new FontIcon { Glyph = item.Glyph } };
-                    Fill(sub.Items, submenu);
+                    Fill(sub.Items, item.SubmenuItems());
                     into.Add(sub);
                     continue;
                 }

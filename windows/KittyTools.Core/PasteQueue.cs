@@ -5,6 +5,8 @@
 //   最后一条粘完就结束，剪贴板留着最后一条（不清空）
 // - 剪贴板被别人换了（序号对不上 Written：用户自己复制了别的）就停，不拿下一条把用户刚复制的冲掉；Kitty 自己借了剪贴板又原样放回的
 //   （划词取字、片段展开：ClipboardFormats.Restored）不算，认放回后的那个序号（Adopt）
+using System.Globalization;
+
 namespace KittyTools.Core;
 
 public enum PasteQueueStep
@@ -80,15 +82,18 @@ public sealed class PasteQueue
         return PasteQueueStep.Next;
     }
 
-    /// <summary>提示第二行写的这一条的摘要（mac Island.excerpt）：去掉两头空白，第一行的前 24 个字，后面还有就加「…」。</summary>
+    /// <summary>
+    /// 提示第二行写的这一条的摘要（mac Island.excerpt）：去掉两头空白，第一行的前 24 个字（按字素数，emoji、组合字符不切开），后面还有就加「…」。
+    /// </summary>
     public static string Excerpt(string text)
     {
         var trimmed = text.Trim();
         var end = trimmed.IndexOfAny(new[] { '\n', '\r', '\u2028', '\u2029', '\u0085' });
         var head = end < 0 ? trimmed : trimmed[..end];
-        if (head.Length > 24)
+        var info = new StringInfo(head);
+        if (info.LengthInTextElements > 24)
         {
-            head = head[..24];
+            head = info.SubstringByTextElements(0, 24);
         }
 
         return head.Length < trimmed.Length ? head + "…" : head;
@@ -106,7 +111,10 @@ public sealed class PasteQueue
 
 /// <summary>
 /// 这一下是不是要算进粘贴队列的粘贴（mac KeywordTap.isPaste）：真键盘（Raw Input，程序自己发的键早滤掉了）的 Ctrl+V——带 Shift 的
-/// 「粘贴为纯文本」也算，带 Alt（AltGr）、Win 的不算——和 Shift+Insert；按住不放的连发不算。收键的是不是我们自己的窗口由 App 看。
+/// 「粘贴为纯文本」也算，带 Alt（AltGr）、Win 的不算——和 Shift+Insert；按住不放的连发不算；和「粘贴下一条」绑的组合一样的不算
+/// （它是全局热键、到不了目标程序，热键那边自己发 Ctrl+V）。收键的是不是我们自己的窗口由 App 看。
+/// 修饰键按没按着照这一路按下 / 松开自己记（mac 用事件自带的修饰键；事后再问系统，界面线程忙、Ctrl 松得快时会读成没按）。
+/// ponytail: 松开那一下要是没收到（切到安全桌面、锁屏时按着），那个修饰键会一直当成按着，直到再按一次；队列每次开始都换一个新的。
 /// </summary>
 public sealed class PasteKeys
 {
@@ -115,28 +123,51 @@ public sealed class PasteKeys
 
     private readonly HashSet<uint> _down = new();
 
-    /// <summary>喂一下真键盘的按下 / 松开（修饰键此刻按没按着由调用方读）；是一次粘贴就 true。</summary>
-    public bool Press(uint key, bool up, bool control, bool shift, bool alt, bool win)
-    {
-        if (key is not (V or Insert))
-        {
-            return false;
-        }
+    /// <summary>「粘贴下一条」绑的组合（键、修饰键）；null = 没设。</summary>
+    public (uint Key, HotKeyModifiers Modifiers)? Ignored { get; set; }
 
+    /// <summary>喂一下真键盘的按下 / 松开；是一次粘贴就 true。</summary>
+    public bool Key(uint key, bool up)
+    {
         if (up)
         {
             _down.Remove(key);
             return false;
         }
 
-        // 按住不放：Raw Input 每一下连发都是一次按下
-        if (!_down.Add(key))
+        // 按住不放：Raw Input 每一下连发都是一次按下（修饰键的连发也在这里滤掉）
+        if (!_down.Add(key) || key is not (V or Insert))
+        {
+            return false;
+        }
+
+        var modifiers = Held();
+        if (Ignored is { } ignored && ignored.Key == key && ignored.Modifiers == modifiers)
         {
             return false;
         }
 
         return key == V
-            ? control && !alt && !win
-            : shift && !control && !alt && !win;
+            ? modifiers.HasFlag(HotKeyModifiers.Control) && !modifiers.HasFlag(HotKeyModifiers.Alt) && !modifiers.HasFlag(HotKeyModifiers.Win)
+            : modifiers == HotKeyModifiers.Shift;
+    }
+
+    /// <summary>此刻按着的修饰键（左右各自的码也认）。</summary>
+    private HotKeyModifiers Held()
+    {
+        var held = HotKeyModifiers.None;
+        foreach (var key in _down)
+        {
+            held |= key switch
+            {
+                0x11 or 0xA2 or 0xA3 => HotKeyModifiers.Control,
+                0x10 or 0xA0 or 0xA1 => HotKeyModifiers.Shift,
+                0x12 or 0xA4 or 0xA5 => HotKeyModifiers.Alt,
+                0x5B or 0x5C => HotKeyModifiers.Win,
+                _ => HotKeyModifiers.None,
+            };
+        }
+
+        return held;
     }
 }

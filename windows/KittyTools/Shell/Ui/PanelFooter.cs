@@ -107,10 +107,10 @@ public sealed partial class PanelFooter : Grid
     /// 底栏左边的就地提示（「✓ 已复制」「已删除 3 条 · 撤销 Ctrl+Z」）：换掉状态字，5 s 后淡出换回。
     /// 新提示直接顶掉旧的；同时发 UIA 通知。
     /// </summary>
-    public void ShowNotice(string text, string? actionText = null, Action? action = null, bool success = true)
+    public void ShowNotice(string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false)
     {
         RemoveNotice();
-        var notice = BarNotice.Create(text, actionText, action, success);
+        var notice = BarNotice.Create(text, actionText, action, success, warning);
         _notice = notice;
         _noticeLeaving = false;
         _status.Visibility = Visibility.Collapsed;

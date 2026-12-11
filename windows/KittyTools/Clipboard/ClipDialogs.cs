@@ -302,6 +302,10 @@ internal sealed partial class ClipDialogHost : Grid
         var box = Input(placeholder, current ?? string.Empty);
         // 打不进超过上限的字（mac maxLength: SnippetKeyword.maxLength，PLAN-v40 R205；原来 64、多出来的报「太长」）
         box.MaxLength = SnippetKeyword.MaxLength;
+        // 只收英文类输入（mac romanOnly，PLAN-v40 C1）：输入范围设成半角字母数字，输入法在这个框里默认英文（同启动器「呼出时切到英文输入法」）
+        var scope = new InputScope();
+        scope.Names.Add(new InputScopeName(InputScopeNameValue.AlphanumericHalfWidth));
+        box.InputScope = scope;
         AutomationProperties.SetName(box, T("关键词"));
         var problem = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A)) };
         var warnings = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Caution() };

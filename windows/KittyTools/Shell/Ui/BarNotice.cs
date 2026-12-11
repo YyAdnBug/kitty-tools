@@ -1,4 +1,5 @@
 // 底栏左边的就地提示（PLAN-v7 §2.2）：成功是绿色圆底白勾 + secondary 字；「撤销」用 AccentText。
+// warning（PLAN-v40 C4，mac BarNotice 的 warning）：前面一个只染橙色的三角，字照旧 secondary（「上次以来 N 条没记录」）。
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -10,7 +11,7 @@ namespace KittyTools.Ui;
 
 internal static class BarNotice
 {
-    public static StackPanel Create(string text, string? actionText = null, Action? action = null, bool success = true)
+    public static StackPanel Create(string text, string? actionText = null, Action? action = null, bool success = true, bool warning = false)
     {
         var row = new StackPanel
         {
@@ -18,7 +19,17 @@ internal static class BarNotice
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (success)
+        if (warning)
+        {
+            row.Children.Add(new FontIcon
+            {
+                Glyph = Glyphs.Warning,
+                FontSize = 12,
+                Foreground = Theme.Caution(),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+        else if (success)
         {
             var badge = new Border
             {

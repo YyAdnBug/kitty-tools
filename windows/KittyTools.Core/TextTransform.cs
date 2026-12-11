@@ -2,6 +2,7 @@
 // 大小写、空白、繁简、URL、Base64、JSON。纯函数，配单测 PlanV40Tests（期望值照 mac TextTransformTests）；面板只列给出来的那几项，选了把结果当新文字粘贴。
 // 只给这一条用得上的：解不出来的（不是合法 Base64、解出来不是文字、不是 JSON、URL 解码没变化）、换完和原文一样的都不给。不做自定义转换、正则（mac 拍板）。
 // 繁简换法 Core 里没有（要 Windows 的 LCMapStringEx）：App 传进来（ChineseScript），单测传假的。
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -27,14 +28,14 @@ public enum TextTransformKind
 public static class TextTransform
 {
     /// <summary>
-    /// ponytail: 超过 64 KB 的文字不给转换（同 mac）。Windows 开 Ctrl+K、右键时就把每一项真转一遍（mac 是进子列表才算）：
-    /// 繁简是系统查表、别的都是一遍扫，64 KB 以内几毫秒；要放开上限就改成进子列表才算（PaletteItem 加一个现取的子列表）。
+    /// ponytail: 超过 64 KB 的文字不给转换（同 mac）：进子列表时要把每一项都真转一遍（界面线程，结果按条目缓存，PaletteItem.LoadSubmenu）。
+    /// 要放开就改成只判断便宜的几项、选了再转。
     /// </summary>
     public const int MaxBytes = 64 * 1024;
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    private static readonly char[] Newlines = { '\n', '\r', '\v', '\f', '\u0085', ' ', ' ' };
+    private static readonly char[] Newlines = { '\n', '\r', '\v', '\f', '\u0085', '\u2028', '\u2029' };
 
     /// <summary>「转换 ›」那一行给不给：不是空的、不太长就给（至少有「Base64 编码」）。</summary>
     public static bool Offers(string? text) => !string.IsNullOrEmpty(text) && Encoding.UTF8.GetByteCount(text) <= MaxBytes;
@@ -95,7 +96,7 @@ public static class TextTransform
         {
             result = kind switch
             {
-                TextTransformKind.Uppercase => text.ToUpperInvariant(),
+                TextTransformKind.Uppercase => Uppercased(text),
                 TextTransformKind.Lowercase => text.ToLowerInvariant(),
                 TextTransformKind.Capitalized => Capitalized(text),
                 TextTransformKind.Tidy => Tidied(text),
@@ -121,15 +122,44 @@ public static class TextTransform
         return result is null || string.Equals(result, text, StringComparison.Ordinal) ? null : result;
     }
 
-    /// <summary>每个词第一个字大写、其余小写；词 = 空格、制表、换行隔开的一段（同 mac String.capitalized）。</summary>
+    /// <summary>
+    /// 大写（mac uppercased()）：.NET 的 ToUpperInvariant 只做一对一的映射，ß、ﬁ 这类一个字变两三个字的不换，这里补上常见的那几个。
+    /// ponytail: 只补了德文 ß 和拉丁连字（ﬀ ﬁ ﬂ ﬃ ﬄ ﬅ ﬆ）；亚美尼亚连字、带下标 iota 的希腊字母这类没补，要全就照 Unicode SpecialCasing.txt 生成一张表。
+    /// </summary>
+    public static string Uppercased(string text)
+    {
+        var upper = text.ToUpperInvariant();
+        if (upper.AsSpan().IndexOfAny("ßﬀﬁﬂﬃﬄﬅﬆ") < 0)
+        {
+            return upper;
+        }
+
+        return upper.Replace("ß", "SS").Replace("ﬀ", "FF").Replace("ﬁ", "FI").Replace("ﬂ", "FL").Replace("ﬃ", "FFI")
+            .Replace("ﬄ", "FFL").Replace("ﬅ", "ST").Replace("ﬆ", "ST");
+    }
+
+    /// <summary>
+    /// 首字母大写（mac String.capitalized，2026-12-11 在 mac 上实测）：前一个字不是有大小写的字母就大写，是的话小写；撇号不算断开——
+    /// hello-world → Hello-World，中文abc def → 中文Abc Def，1st place → 1St Place，hello_world foo/bar → Hello_World Foo/Bar，o'neil → O'neil。
+    /// </summary>
     public static string Capitalized(string text)
     {
         var builder = new StringBuilder(text.Length);
-        var start = true;
+        var afterCased = false;
         foreach (var character in text)
         {
-            builder.Append(start ? char.ToUpperInvariant(character) : char.ToLowerInvariant(character));
-            start = character is ' ' or '\t' || Array.IndexOf(Newlines, character) >= 0;
+            var cased = char.IsUpper(character) || char.IsLower(character) ||
+                        CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.TitlecaseLetter;
+            if (cased)
+            {
+                builder.Append(afterCased ? char.ToLowerInvariant(character) : char.ToUpperInvariant(character));
+                afterCased = true;
+            }
+            else
+            {
+                builder.Append(character);
+                afterCased = afterCased && character is '\'' or '’';
+            }
         }
 
         return builder.ToString();
@@ -289,7 +319,8 @@ public static class TextTransform
 
         try
         {
-            using var document = JsonDocument.Parse(text);
+            // mac 的 JSONSerialization 不限这么浅：放到 1000 层（.NET 默认 64，更深的合法 JSON 会不给排版；重排本身不递归）
+            using var document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 1000 });
         }
         catch (JsonException)
         {

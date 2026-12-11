@@ -2,7 +2,7 @@
 // 剪贴板面板里多选几条、Ctrl+K「排成队列」，之后在别的程序里每按一次 Ctrl+V 粘下一条。这里管开始、听到 Ctrl+V 后换下一条、「粘贴下一条」、停，
 // 跟着更新顶部提示和托盘的悬停提示。
 // - 听 Ctrl+V 不新建钩子：排着时订连按修饰键那一份键盘 Raw Input（ModifierTapListener.RawKey：只听不拦，程序自己 SendInput 的键早滤掉了，
-//   所以「粘贴下一条」、面板粘贴发的 Ctrl+V 不会被算两次），按下那一刻读修饰键（GetAsyncKeyState）喂给 Core 的 PasteKeys
+//   所以「粘贴下一条」、面板粘贴发的 Ctrl+V 不会被算两次），按下 / 松开都喂给 Core 的 PasteKeys（修饰键它自己照这一路记，不事后问系统）
 // - 写剪贴板后 MarkOwnWrite（不记新历史，同面板里的粘贴：从历史取出的已有条目，mac-native §5）
 // - 停：粘完最后一条（剪贴板留着它）、剪贴板换成了不是队列写的那一份（ClipboardService 收到 WM_CLIPBOARDUPDATE 就问 ClipboardChanged，暂停记录时也问；
 //   用户自己复制了别的、从面板粘了别的。Kitty 自己借了又原样放回的不算：ClipboardFormats.Restored / Borrowing）、提示 / 托盘 / 启动器「停止粘贴队列」、
@@ -20,8 +20,11 @@ namespace KittyTools;
 
 internal static class PasteQueueHost
 {
-    /// <summary>一条：提示里摘要用的字（文字条目是正文）+ 写进剪贴板的那一下（排队那一刻备好，之后不再读历史：排着时删了那一条照样粘得出来）。</summary>
-    internal sealed record Entry(string Title, Func<bool> Write);
+    /// <summary>
+    /// 一条：提示里摘要用的字（文字条目是正文）+ 写进剪贴板的那一下（排队那一刻备好、图片的字节也读好，之后不再读历史和图片目录：排着时删了那一条照样粘得出来）。
+    /// Gone：写不进去时是不是因为东西没了（文件条目的文件都被移走了）；null = 只可能是剪贴板被占着。
+    /// </summary>
+    internal sealed record Entry(string Title, Func<bool> Write, Func<string?>? Gone = null);
 
     /// <summary>为什么停。LastReady：听不到 Ctrl+V 时换到了最后一条（再没有可换的，剪贴板里是它）。</summary>
     private enum End
@@ -44,6 +47,12 @@ internal static class PasteQueueHost
     /// <summary>「2 / 5」；没在排队是 null。</summary>
     public static string? Position => _queue?.Position;
 
+    /// <summary>还剩几条（含剪贴板里这一条）：托盘图标角标上的数字；没在排队是 0。</summary>
+    public static int Remaining => _queue?.Remaining ?? 0;
+
+    /// <summary>开始了 / 停了（主界面「停止粘贴队列」那一格跟着出现 / 收起）。在界面线程上发。</summary>
+    public static event Action? Changed;
+
     /// <summary>Ctrl+K「排成队列」备好的条目：第一条写进剪贴板，开始听 Ctrl+V，顶部说一声、托盘悬停提示跟上。已经排着的那个换掉。</summary>
     public static void Start(IReadOnlyList<Entry> entries)
     {
@@ -65,6 +74,7 @@ internal static class PasteQueueHost
         _queue = queue;
         Subscribe(true);
         Show(starting: true);
+        Changed?.Invoke();
         Log.Info($"paste-queue.start count={entries.Count} listening={ModifierTapListener.IsListening}");
     }
 
@@ -163,7 +173,19 @@ internal static class PasteQueueHost
     /// <summary>真键盘的一下：是发给别的程序的粘贴就等目标程序读完剪贴板再换下一条。</summary>
     private static void OnRawKey(uint key, bool up)
     {
-        if (_queue is null || !_keys.Press(key, up, Down(0x11), Down(0x10), Down(0x12), Down(0x5B) || Down(0x5C)))
+        if (_queue is null)
+        {
+            return;
+        }
+
+        if (!up && key is 0x56 or 0x2D)
+        {
+            // 「粘贴下一条」可能就绑在 Ctrl+Shift+V 这种组合上：那一下由热键那边发 Ctrl+V，这里不能先算一次（不然热键那下等着、300 ms 后跳过这一条）
+            var binding = SettingsDefaults.BindingFor(SettingsService.Current, HotKeyActions.PasteNext);
+            _keys.Ignored = binding.VirtualKey == 0 ? null : (binding.VirtualKey, binding.Modifiers);
+        }
+
+        if (!_keys.Key(key, up))
         {
             return;
         }
@@ -176,8 +198,6 @@ internal static class PasteQueueHost
 
         Pasted();
     }
-
-    private static bool Down(int key) => (PInvoke.GetAsyncKeyState(key) & 0x8000) != 0;
 
     /// <summary>粘出去了一次（认出的 Ctrl+V，或「粘贴下一条」刚发了 Ctrl+V）：等目标程序读完剪贴板再换下一条。</summary>
     private static void Pasted()
@@ -215,8 +235,10 @@ internal static class PasteQueueHost
                 }
                 else
                 {
+                    // 写不进去：文件条目的文件都没了说没了，别的是剪贴板被占着
+                    var reason = _entries[queue.Index].Gone?.Invoke() ?? T("剪贴板被别的程序占着，稍后再试");
                     Stop(End.Quiet);
-                    NoticeHost.Show(T("粘贴队列已停止"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+                    NoticeHost.Show(T("粘贴队列已停止"), reason, NoticeTone.Error);
                 }
 
                 break;
@@ -274,6 +296,7 @@ internal static class PasteQueueHost
         _entries = Array.Empty<Entry>();
         Subscribe(false);
         Tray.Refresh();
+        Changed?.Invoke();
         Log.Info($"paste-queue.stop reason={end}");
         switch (end)
         {

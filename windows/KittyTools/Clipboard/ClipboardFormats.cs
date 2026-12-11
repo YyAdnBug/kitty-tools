@@ -213,9 +213,11 @@ internal static unsafe partial class ClipboardFormats
     {
         if (!OpenClipboard())
         {
+            _borrowedAt = null;
             return false;
         }
 
+        var restored = false;
         try
         {
             if (!PInvoke.EmptyClipboard())
@@ -259,12 +261,18 @@ internal static unsafe partial class ClipboardFormats
                 SetBytes(CanIncludeInHistoryFormat, marker);
             }
 
+            restored = true;
             return true;
         }
         finally
         {
             PInvoke.CloseClipboard();
-            Restored = (_borrowFrom, PInvoke.GetClipboardSequenceNumber());
+            // 真的写回去了才记（mac Paster.restore 写完才记）：没还原成时剪贴板里是借的那一下留下的东西，不能认成队列那一条
+            if (restored)
+            {
+                Restored = (_borrowFrom, PInvoke.GetClipboardSequenceNumber());
+            }
+
             _borrowedAt = null;
         }
     }

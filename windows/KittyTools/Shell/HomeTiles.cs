@@ -49,8 +49,7 @@ internal static class HomeTiles
                 tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Close, "capture"));
             }
 
-            // 排着粘贴队列：「停止粘贴队列」接在剪贴板那一节末尾（主界面不摆「粘贴下一条」，HomeLayout.Unlisted）。
-            // ponytail: 面板开着时队列停了这一格不跟着收（主界面一般是点一下就收起的），下次打开就没了
+            // 排着粘贴队列：「停止粘贴队列」接在剪贴板那一节末尾（主界面不摆「粘贴下一条」，HomeLayout.Unlisted）；开始 / 停了面板跟着重排（PasteQueueHost.Changed）
             if (live && section.Actions.Contains(HotKeyActions.Clipboard) && PasteQueueHost.IsActive)
             {
                 tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.Stop, "clipboard"));

@@ -14,7 +14,11 @@ using Windows.UI;
 
 namespace KittyTools;
 
-/// <summary>菜单里的一项。Submenu 不为空时是「进去」；Run 为空的是不能点的说明行。</summary>
+/// <summary>
+/// 菜单里的一项。Submenu / LoadSubmenu 有一个时是「进去」；Run 为空的是不能点的说明行。
+/// LoadSubmenu：真进去了（或右键菜单画这个子菜单）才算的子列表（PLAN-v40 C8，mac ActionMenu.Item 的 lazySubmenu：剪贴板「转换 ›」要把每一项真转一遍）；
+/// 有没有子列表一律问 HasSubmenu，别为了判断去取它。
+/// </summary>
 internal sealed record PaletteItem(
     string Title,
     string Glyph,
@@ -24,7 +28,14 @@ internal sealed record PaletteItem(
     bool Checked = false,
     bool Danger = false,
     IReadOnlyList<PaletteItem>? Submenu = null,
-    string? Detail = null);
+    string? Detail = null,
+    Func<IReadOnlyList<PaletteItem>>? LoadSubmenu = null)
+{
+    public bool HasSubmenu => Submenu is not null || LoadSubmenu is not null;
+
+    /// <summary>子列表的项（现取：LoadSubmenu 每次都调，缓存由给的那一方管）。</summary>
+    public IReadOnlyList<PaletteItem> SubmenuItems() => Submenu ?? LoadSubmenu?.Invoke() ?? Array.Empty<PaletteItem>();
+}
 
 internal sealed partial class ClipPalette : Grid
 {
@@ -37,6 +48,9 @@ internal sealed partial class ClipPalette : Grid
     private readonly ScrollViewer _scroll;
     private IReadOnlyList<PaletteItem> _root = Array.Empty<PaletteItem>();
     private PaletteItem? _parent;
+
+    /// <summary>进去的那个子列表的项（进去那一刻取一次）。</summary>
+    private IReadOnlyList<PaletteItem> _parentItems = Array.Empty<PaletteItem>();
     private List<PaletteItem> _shown = new();
     /// <summary>当前这一级每一项的行（下标同 _shown）：悬停 / ↑↓ 只换底色，不重建，免得按下和松开落在两个不同的元素上。</summary>
     private readonly List<Grid> _rowViews = new();
@@ -105,7 +119,8 @@ internal sealed partial class ClipPalette : Grid
     {
         Kind = kind;
         _root = items;
-        _parent = enterSubmenuTitle is null ? null : items.FirstOrDefault(item => item.Title == enterSubmenuTitle && item.Submenu is not null);
+        _parent = enterSubmenuTitle is null ? null : items.FirstOrDefault(item => item.Title == enterSubmenuTitle && item.HasSubmenu);
+        _parentItems = _parent?.SubmenuItems() ?? Array.Empty<PaletteItem>();
         _filter = string.Empty;
         _selected = 0;
         Visibility = Visibility.Visible;
@@ -119,7 +134,8 @@ internal sealed partial class ClipPalette : Grid
     {
         var parentTitle = _parent?.Title;
         _root = items;
-        _parent = parentTitle is null ? null : items.FirstOrDefault(item => item.Title == parentTitle && item.Submenu is not null);
+        _parent = parentTitle is null ? null : items.FirstOrDefault(item => item.Title == parentTitle && item.HasSubmenu);
+        _parentItems = _parent?.SubmenuItems() ?? Array.Empty<PaletteItem>();
         Render();
     }
 
@@ -159,7 +175,7 @@ internal sealed partial class ClipPalette : Grid
         for (var step = 0; step < count; step++)
         {
             next = (next + delta + count) % count;
-            if (_shown[next].Run is not null || _shown[next].Submenu is not null)
+            if (_shown[next].Run is not null || _shown[next].HasSubmenu)
             {
                 break;
             }
@@ -170,7 +186,7 @@ internal sealed partial class ClipPalette : Grid
         // 焦点一直在搜索框：读屏开着时说出这一行（标题，说明；带子列表的加「子菜单」、勾着的加「已选中」；PLAN-v30 §3，mac ActionMenu.announce）
         var item = _shown[next];
         ScreenReader.AnnounceSettled(this, () => item.Title,
-            () => SelectionAnnouncement.MenuDetail(item.Detail, item.Submenu is not null, item.Checked));
+            () => SelectionAnnouncement.MenuDetail(item.Detail, item.HasSubmenu, item.Checked));
     }
 
     /// <summary>Enter：执行选中的（子列表行是进去）。返回有没有执行一个动作（执行了菜单自己关掉）。</summary>
@@ -182,7 +198,7 @@ internal sealed partial class ClipPalette : Grid
         }
 
         var item = _shown[_selected];
-        if (item.Submenu is not null)
+        if (item.HasSubmenu)
         {
             Enter(item);
             return false;
@@ -201,7 +217,7 @@ internal sealed partial class ClipPalette : Grid
     /// <summary>→：选中行有子列表就进去。</summary>
     public bool EnterSelected()
     {
-        if (_selected >= 0 && _selected < _shown.Count && _shown[_selected].Submenu is not null)
+        if (_selected >= 0 && _selected < _shown.Count && _shown[_selected].HasSubmenu)
         {
             Enter(_shown[_selected]);
             return true;
@@ -233,6 +249,7 @@ internal sealed partial class ClipPalette : Grid
     private void Enter(PaletteItem item)
     {
         _parent = item;
+        _parentItems = item.SubmenuItems();
         _filter = string.Empty;
         _selected = 0;
         FilterReset?.Invoke();
@@ -241,16 +258,16 @@ internal sealed partial class ClipPalette : Grid
 
     private void Render()
     {
-        var level = _parent?.Submenu ?? _root;
+        var level = _parent is null ? _root : _parentItems;
         _shown = level.Where(item => Search.MatchesTitle(item.Title, _filter)).ToList();
         if (_selected >= _shown.Count)
         {
             _selected = Math.Max(0, _shown.Count - 1);
         }
 
-        if (_shown.Count > 0 && _shown[_selected].Run is null && _shown[_selected].Submenu is null)
+        if (_shown.Count > 0 && _shown[_selected].Run is null && !_shown[_selected].HasSubmenu)
         {
-            _selected = Math.Max(0, _shown.FindIndex(item => item.Run is not null || item.Submenu is not null));
+            _selected = Math.Max(0, _shown.FindIndex(item => item.Run is not null || item.HasSubmenu));
         }
 
         _rows.Children.Clear();
@@ -333,7 +350,7 @@ internal sealed partial class ClipPalette : Grid
 
     private static Grid Row(PaletteItem item, bool selected, bool header)
     {
-        var enabled = item.Run is not null || item.Submenu is not null || header;
+        var enabled = item.Run is not null || item.HasSubmenu || header;
         var grid = new Grid
         {
             Height = RowHeight,
@@ -370,7 +387,7 @@ internal sealed partial class ClipPalette : Grid
         Grid.SetColumn(title, 1);
         grid.Children.Add(title);
         // 右边：子列表的 ›、键位，或一行小字（启动器计算结果「复制十六进制」要复制的值，mac ActionMenu 的 detail）。
-        FrameworkElement? trailing = item.Submenu is not null
+        FrameworkElement? trailing = item.HasSubmenu
             ? new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 10, Foreground = Theme.SecondaryText() }
             : item.Shortcut is { } shortcut
                 ? KeyCap.Create(shortcut)
@@ -393,7 +410,7 @@ internal sealed partial class ClipPalette : Grid
 
         AutomationProperties.SetName(grid, item.Shortcut is null ? item.Title : $"{item.Title}，{item.Shortcut}");
         // 带子列表的行（移到收藏夹 ›、转换 ›）：读屏多念一句怎么用（mac accessibilityHint，PLAN-v40 R200）
-        if (item.Submenu is not null && !header)
+        if (item.HasSubmenu && !header)
         {
             AutomationProperties.SetHelpText(grid, T("打开子列表"));
         }
