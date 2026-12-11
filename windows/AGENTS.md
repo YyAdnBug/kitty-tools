@@ -169,6 +169,13 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 
 用户定的方向：**界面尽量和 mac 一致**（`PLAN-v7.md`，U1–U6 已拍板）。方案没写到、拿不准的界面问题，按下面两张单子判断。
 
+**2026-12-11 用户收紧了**：「注意整个样式和布局都要对齐 macOS。如果实在有不能对齐的就标注出来。现在 Windows 设置界面就和 macOS 不一样」。从 PLAN-v38 起：
+
+- **样式和布局一律照 mac**，包括设置窗：**推翻 PLAN-v7 U6**，设置窗不再是 Windows 11 设置的样子（NavigationView + 设置卡），改成 mac 的侧栏 + 分组表单（侧栏、页头、分组、行高、说明文字的位置、推进行、子页的返回钮、「高级」都照 mac，PLAN-v44）。
+- 「和 Windows 用户已经习惯的做法冲突」**不再是样式、布局不一样的理由**；键盘习惯（Alt + ←、Delete 删、Ctrl 的写法）可以**另外加上**，但不能拿它换掉 mac 的样子。
+- 留下的不一样只能是**做不到**：系统画的（标题栏的三个钮、DWM 的圆角和阴影、右键菜单、文件对话框、通知）、mac 的字体和 SF 符号在 Windows 上不能用、要放弃系统材质 / 阴影 / 无障碍才做得到的。每一条都写进 `MAC-DIFF.md`「长期例外」并写明**为什么做不到**；MAC-DIFF 里原来那些「照 Windows 习惯」的长期例外，逐条改成照 mac，或者补上做不到的原因。
+- 下面「跟 Windows 走」那张单子照这个读：「设置窗的外壳」一条作废；其余几条只因为是系统画的或者做不到才留着。
+
 **跟 mac 走**（规格是 Whisker：`.claude/skills/mac-whisker/`；尺寸、字号、颜色怎么换算看 PLAN-v7 §2）：
 
 - **品牌**：App 图标、角色、品牌粉、家族色、翻译服务的标识色和 logo。
@@ -182,7 +189,7 @@ Kitty Tools 的 **Windows 原生版**（C# + WinUI 3，2026-10-23 立项）。�
 **跟 Windows 走**（系统画的东西，或者 Windows 用户靠手感记住的东西）：
 
 - **窗口外壳**：DWM 画的 8 圆角、系统阴影、亚克力 / Mica；窗口退场不淡出（PLAN-v7 §1）。
-- **设置窗的外壳**：Windows 11 设置的样子，NavigationView + 设置卡（U6）；里面的内容对齐 mac。
+- ~~**设置窗的外壳**：Windows 11 设置的样子，NavigationView + 设置卡（U6）；里面的内容对齐 mac。~~ 2026-12-11 作废，改成 mac 的侧栏 + 分组表单（见上）。
 - **字体**：Segoe UI Variable、Cascadia Mono。
 - **图标字体**：Segoe Fluent Icons。每个符号照 mac 的图标表一一对应，意思和 mac 一样，字形用 Windows 的。**例外（2026-10-30）**：色块里的功能图标（设置侧栏和页头、功能开关、快捷键页、速查表组头、主界面、启动器里对得上全局快捷动作的那几项）用和 mac 共用的那一套 `Shell/FeatureIcons.cs`（生成的，别手改；源在仓库根 `icons/feature/`，在 Mac 上跑 `swift icons/build-icons.swift windows`），`Ui/KindTile.cs` 认出 `"F1 "` 开头的路径数据就画成路径；按钮、菜单里的通用操作照旧 Segoe（PLAN-v10 §6）。
 - **常驻入口**：托盘，不是菜单栏。mac 的刘海岛在 Windows 上就是屏幕上方的胶囊，跟刘海有关的交互不移植。
