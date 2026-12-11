@@ -1009,12 +1009,13 @@ internal sealed partial class SelectionOverlayWindow : Window
             tools.Children.Add(button);
         }
 
+        // 当前工具的底块（mac 32 × 32、圆角 12、截图强调色，PLAN-v42）
         _toolChip = new Border
         {
             Width = 32,
             Height = 32,
-            CornerRadius = new CornerRadius(4),
-            Background = new SolidColorBrush(Theme.AccentColor),
+            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(Accent),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false,
@@ -1075,17 +1076,22 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             actions.Children.Add(Separator());
-            var save = ShotButton(Glyphs.Save, T("存储"), T("存储"), "save");
+            // 存储 30 宽、▾ 14 宽 9 号次要色、两颗贴着（mac EditorToolbar，PLAN-v42）
+            var save = ShotButton(Glyphs.Save, T("存储"), T("存储"), "save", width: 30);
             save.Click += (_, _) => _ = _session.SaveSelectionAsync(saveAs: false);
-            actions.Children.Add(save);
-            var saveMenu = ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs", width: 18);
+            var saveMenu = ShotButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), "saveAs", width: 14);
             if (saveMenu.Content is FontIcon chevron)
             {
-                chevron.FontSize = 10;
+                chevron.FontSize = 9;
+                chevron.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
             }
 
             saveMenu.Click += (_, _) => ShowSaveMenu(saveMenu);
-            actions.Children.Add(saveMenu);
+            var savePair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+            savePair.Children.Add(save);
+            savePair.Children.Add(saveMenu);
+            actions.Children.Add(savePair);
             actions.Children.Add(Separator());
         }
 
@@ -1104,7 +1110,12 @@ internal sealed partial class SelectionOverlayWindow : Window
         if (_session.Mode != ScreenshotMode.Record)
         {
             var done = AccentCircleButton(
-                new FontIcon { Glyph = Glyphs.Check, FontSize = 14, Foreground = new SolidColorBrush(Colors.White) },
+                // ✓ 13 号粗、onAccent（黄、橙、绿强调色上是黑的，mac）
+                new FontIcon
+                {
+                    Glyph = Glyphs.Check, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(OnShotAccent),
+                },
                 T("拷贝（Enter · 双击选区）"), T("拷贝"));
             done.Click += (_, _) => _ = _session.CopySelectionAsync();
             AttachRebind(done, "copy", T("拷贝（Enter · 双击选区）"));
@@ -1190,33 +1201,36 @@ internal sealed partial class SelectionOverlayWindow : Window
         menu.ShowAt(anchor);
     }
 
+    /// <summary>
+    /// 工具栏的一段（mac HUDBar，PLAN-v42 样式对齐）：高 40、圆角 16（panel）、平的 HUD 底 #D11C1C1C（mac 是毛玻璃，MAC-DIFF）、
+    /// 内 0.5 white 0.14 + 外 0.5 black 0.5 两圈描边。
+    /// </summary>
     private static Border Capsule(UIElement child) => new()
     {
         Height = 40,
-        CornerRadius = new CornerRadius(8),
-        Padding = new Thickness(4),
-        Background = new LinearGradientBrush
-        {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(0, 1),
-            GradientStops =
-            {
-                new GradientStop { Color = Theme.Argb(242, 38, 38, 38), Offset = 0 },
-                new GradientStop { Color = Theme.Shot.HudBackgroundStrong, Offset = 1 },
-            },
-        },
-        BorderBrush = new SolidColorBrush(Theme.Argb(36, 255, 255, 255)),
+        CornerRadius = new CornerRadius(16.5),
+        BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
         BorderThickness = new Thickness(0.5),
-        Child = child,
+        Child = new Border
+        {
+            // 外圈多了 0.5：内边距收 0.5，栏照旧 40 高（摆放按 40 算）
+            CornerRadius = new CornerRadius(16),
+            Padding = new Thickness(3.5),
+            Background = new SolidColorBrush(Theme.Shot.HudFill),
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+            BorderThickness = new Thickness(0.5),
+            Child = child,
+        },
     };
 
+    /// <summary>分隔线（mac 1 × 18、white 0.14、两边各 4）。</summary>
     private static Border Separator() => new()
     {
         Width = 1,
         Height = 18,
-        Background = new SolidColorBrush(Theme.Shot.ToolbarSeparator),
+        Background = new SolidColorBrush(Theme.Shot.HudSeparator),
         VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(2, 0, 2, 0),
+        Margin = new Thickness(4, 0, 4, 0),
     };
 
     /// <summary>
@@ -1375,8 +1389,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             Height = diameter,
             CornerRadius = new CornerRadius(diameter / 2),
             Background = new SolidColorBrush(fill),
-            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
-            BorderThickness = new Thickness(outlined ? 1 : 0),
+            // 色点描边 0.5 white 0.35（mac swatchStroke，PLAN-v42）
+            BorderBrush = new SolidColorBrush(Theme.Argb(89, 255, 255, 255)),
+            BorderThickness = new Thickness(outlined ? 0.5 : 0),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
@@ -1502,8 +1517,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             y = above ? toolbarTop + barHeight + 6 : toolbarTop - size.Height - 6;
         }
 
-        // 栏在选区旁边：托盘夹在那一侧、不伸进选区（SelectionChrome.TrayLane）；否则夹在屏内 4
-        var (laneMin, laneMax) = (4.0, _screen.Width / _scale - 4);
+        // 栏在选区旁边：托盘夹在那一侧、不伸进选区（SelectionChrome.TrayLane）；否则夹在屏内 10（mac 10，PLAN-v42）
+        var (laneMin, laneMax) = (10.0, _screen.Width / _scale - 10);
         var selectionDip = ToDip(VisiblePart(_session.Selection));
         if (_session.SelectionScreen == _screen &&
             SelectionChrome.TrayLane(new RectD(toolbarLeft, toolbarTop, _toolbar.DesiredSize.Width, barHeight),
@@ -1548,7 +1563,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 {
                     Glyph = label,
                     FontSize = 16,
-                    Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
+                    Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
                 }
                 : label.Length == 0
                     ? new FontIcon { Glyph = "\uE790", FontSize = 14 }
@@ -1556,14 +1571,16 @@ internal sealed partial class SelectionOverlayWindow : Window
                     {
                         Text = label,
                         FontSize = 12,
-                        Foreground = new SolidColorBrush(Theme.Shot.HudTextMuted),
+                        Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
                     },
             Width = width,
             Height = 32,
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(4),
+            // mac 的栏按钮：悬停圆角 12 的 white 0.10 底（和栏同心）、按下不换色、禁用整颗 0.35；HUD 一律深色（PLAN-v42）
+            CornerRadius = new CornerRadius(12),
+            RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
@@ -1581,9 +1598,26 @@ internal sealed partial class SelectionOverlayWindow : Window
             number.Margin = new Thickness(0, 0, 0, 4);
         }
 
+        var hover = new SolidColorBrush(Theme.Argb(26, 255, 255, 255));
+        button.Resources["ButtonBackgroundPointerOver"] = hover;
+        button.Resources["ButtonBackgroundPressed"] = hover;
+        button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Colors.Transparent);
+        button.IsEnabledChanged += (_, _) => button.Opacity = button.IsEnabled ? 1 : 0.35;
         ToolTipService.SetToolTip(button, tooltip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, automationName);
         return button;
+    }
+
+    /// <summary>截图强调色上的符号色（mac Shot.onAccent）。</summary>
+    internal static Color OnShotAccent
+    {
+        get
+        {
+            var accent = Accent;
+            return Theme.ToColor(AccentPalette.OnAccent(((uint)accent.R << 16) | ((uint)accent.G << 8) | accent.B));
+        }
     }
 
     private Button? _undoButton;
@@ -1775,7 +1809,8 @@ internal sealed partial class SelectionOverlayWindow : Window
         }
         else
         {
-            ds.FillRectangle(0, 0, width, height, Shade);
+            // 没有洞（还没框、没停在窗口上）时只压 0.18（mac SelectionView：有洞 0.45、没洞 0.18，PLAN-v42 样式对齐）
+            ds.FillRectangle(0, 0, width, height, _keepsColors ? Microsoft.UI.Colors.Transparent : Theme.Argb(46, 0, 0, 0));
         }
 
         if (selection is { } own && owns)

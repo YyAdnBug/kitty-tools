@@ -215,12 +215,15 @@ internal sealed class LongAnnotateWindow
         ocr.Click += (_, _) => _ = RecognizeAsync();
         bar.Children.Add(ocr);
         bar.Children.Add(Separator());
-        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, ShotKeys.Tip(T("存储"), "save", SettingsService.Current.ScreenshotKeys), T("存储"));
+        // 存储 30、▾ 14 宽 9 号次要色、两颗贴着（mac EditorToolbar 长图模式，PLAN-v42 样式对齐）
+        var save = SelectionOverlayWindow.ToolbarButton(Glyphs.Save, ShotKeys.Tip(T("存储"), "save", SettingsService.Current.ScreenshotKeys), T("存储"), width: 30);
         save.Click += (_, _) => Save(saveAs: false);
-        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), width: 18);
+        var saveMenu = SelectionOverlayWindow.ToolbarButton(Glyphs.ChevronDown, T("更多存储选项"), T("更多存储选项"), width: 14);
         if (saveMenu.Content is FontIcon chevron)
         {
-            chevron.FontSize = 10;
+            chevron.FontSize = 9;
+            chevron.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            chevron.Foreground = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
         }
 
         saveMenu.Click += (_, _) => ShowSaveMenu(saveMenu);
@@ -234,20 +237,20 @@ internal sealed class LongAnnotateWindow
             finish.Click += (_, _) => FinishToHistory();
         }
 
-        var copy = new Button
-        {
-            Content = T("拷贝"),
-            Height = 32,
-            Padding = new Thickness(14, 0, 14, 0),
-            CornerRadius = new CornerRadius(16),
-            Background = new SolidColorBrush(Theme.BrandPink),
-            Foreground = new SolidColorBrush(Colors.White),
-            AllowFocusOnInteraction = false,
-        };
-        ToolTipService.SetToolTip(copy, T("拷贝（Enter）"));
+        // 拷贝：同截图工具栏的 28 强调色实心圆 + 13 号粗 ✓（mac，PLAN-v42；原来是「拷贝」两个字的粉色胶囊）
+        var copy = SelectionOverlayWindow.AccentCircleButton(
+            new FontIcon
+            {
+                Glyph = Glyphs.Check, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = new SolidColorBrush(SelectionOverlayWindow.OnShotAccent),
+            },
+            T("拷贝（Enter）"), T("拷贝"));
+        copy.Margin = new Thickness(2, 0, 0, 0);
         copy.Click += (_, _) => Copy();
-        bar.Children.Add(save);
-        bar.Children.Add(saveMenu);
+        var savePair = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 0 };
+        savePair.Children.Add(save);
+        savePair.Children.Add(saveMenu);
+        bar.Children.Add(savePair);
         bar.Children.Add(Separator());
         if (finish is not null)
         {

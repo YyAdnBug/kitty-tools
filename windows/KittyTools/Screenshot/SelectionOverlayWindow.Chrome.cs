@@ -518,7 +518,7 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>粉色实心圆钮（拷贝、开始录制，mac 28 pt Shot.accent）：32 的按钮里一个 28 的圆。</summary>
-    private static Button AccentCircleButton(UIElement mark, string tooltip, string name)
+    internal static Button AccentCircleButton(UIElement mark, string tooltip, string name)
     {
         var circle = new Border
         {
@@ -674,8 +674,9 @@ internal sealed partial class SelectionOverlayWindow
     {
         var x = (float)Math.Floor(_cursor.X / _scale);
         var y = (float)Math.Floor(_cursor.Y / _scale);
-        var light = Theme.Argb(217, 255, 255, 255);
-        var dark = Theme.Argb(115, 0, 0, 0);
+        // mac 白 0.6 + 黑 0.25（PLAN-v42）
+        var light = Theme.Argb(153, 255, 255, 255);
+        var dark = Theme.Argb(64, 0, 0, 0);
         ds.DrawLine(x + 1.5f, 0, x + 1.5f, height, dark, 1);
         ds.DrawLine(0, y + 1.5f, width, y + 1.5f, dark, 1);
         ds.DrawLine(x + 0.5f, 0, x + 0.5f, height, light, 1);

@@ -122,7 +122,8 @@ internal sealed partial class ShotHistoryWindow : Window
         Grid.SetColumn(_search, 1);
         top.Children.Add(_search);
 
-        _groups = new StackPanel { Spacing = 4, Padding = new Thickness(16, 4, 16, 24) };
+        // 组和组之间 18、四边 16（mac ShotHistoryView，PLAN-v42 样式对齐）
+        _groups = new StackPanel { Spacing = 18, Padding = new Thickness(16, 16, 16, 24) };
         var scroll = new ScrollViewer
         {
             Content = _groups,
@@ -232,6 +233,13 @@ internal sealed partial class ShotHistoryWindow : Window
         var hwnd = (Windows.Win32.Foundation.HWND)WinRT.Interop.WindowNative.GetWindowHandle(this);
         var scale = PInvoke.GetDpiForWindow(hwnd) / 96.0;
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Math.Round(960 * scale), (int)Math.Round(620 * scale)));
+        // 最小 720 × 420（mac ShotHistoryWindow contentMinSize，PLAN-v42）
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter overlapped)
+        {
+            overlapped.PreferredMinimumWidth = (int)Math.Round(720 * scale);
+            overlapped.PreferredMinimumHeight = (int)Math.Round(420 * scale);
+        }
+
         // 标题栏左上角的图标（2026-10-29 用户反馈：以前传 exe 路径，SetIcon 不认，显示的是系统默认图标）。
         AppWindow.SetIcon(Paths.AppIconFile);
         Theme.ApplyTitleBar(AppWindow);
@@ -406,8 +414,16 @@ internal sealed partial class ShotHistoryWindow : Window
         if (items.Count == 0)
         {
             _groups.Children.Add(_history.Items.Count == 0
-                ? EmptyState.Create(Glyphs.History, T("还没有截图"), T("截图、长截图、钉过的图和录制都会记在这里，留 30 天"))
-                : EmptyState.Create(Glyphs.Search, T("没有符合的"), T("换个关键词，或者切回「全部」")));
+                ? EmptyState.Create(Glyphs.History, T("还没有截图"), SettingsService.Current.ShotHistoryDays > 0
+                    ? T("截图、长截图和录屏录音都会留在这里，保留 {0} 天", SettingsService.Current.ShotHistoryDays)
+                    : T("截图、长截图和录屏录音都会留在这里，一直留着"))
+                : EmptyState.Create(Glyphs.Search, T("没有匹配的截图"), T("换个词试试")));
+            // 空状态离网格顶 80（mac）
+            if (_groups.Children[^1] is FrameworkElement empty)
+            {
+                empty.Margin = new Thickness(0, 80, 0, 0);
+            }
+
             Apply(Array.Empty<string>(), null, null);
             return;
         }
@@ -418,10 +434,10 @@ internal sealed partial class ShotHistoryWindow : Window
             _groups.Children.Add(new TextBlock
             {
                 Text = ShotHistoryRules.DayTitle(group.Key, today),
-                FontSize = Theme.FontSize("Kitty.FontSize.GroupHeader"),
+                FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Theme.TertiaryText(),
-                Margin = new Thickness(0, 12, 0, 4),
+                Margin = new Thickness(10, 0, 0, 0),
             });
             // 系统的选中关掉（跨不了组），点卡走 ItemClick，选中自己画。
             var grid = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
@@ -819,10 +835,14 @@ internal sealed partial class ShotHistoryWindow : Window
             // 录屏的转 GIF / 压缩（第四轮体检 U1）：以前只在角落卡上（卡滑走就找不到）和托盘里「最近录的那一段」。
             if (item.Kind == ShotKind.Video)
             {
-                recording.Add((Glyphs.Image, T("转成 GIF（10 fps，长边 800）"), null, () => ConvertRecording(item, gif: true),
+                recording.Add((Glyphs.Gif, T("转成 GIF"), null, () => ConvertRecording(item, gif: true),
                     !GifService.IsRunning, false));
-                recording.Add((Glyphs.Down, T("压缩（不超过 60%）"), null, () => ConvertRecording(item, gif: false),
-                    !CompressionService.IsRunning, false));
+                // 压缩出来的那段不再压（同 mac VideoJob.available）
+                if (!CompressionRules.IsCompressed(item.FilePath))
+                {
+                    recording.Add((Glyphs.Compress, T("压缩"), null, () => ConvertRecording(item, gif: false),
+                        !CompressionService.IsRunning, false));
+                }
             }
 
             recording.Add((Glyphs.Delete, T("从历史里删掉…"), "Delete", () => _ = ForgetAsync(item), true, true));
