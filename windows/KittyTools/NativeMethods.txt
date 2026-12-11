@@ -41,6 +41,7 @@ DwmSetWindowAttribute
 DwmGetWindowAttribute
 DwmFlush
 GetClipboardSequenceNumber
+CountClipboardFormats
 GetClipboardOwner
 OpenClipboard
 CloseClipboard

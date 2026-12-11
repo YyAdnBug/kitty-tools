@@ -19,6 +19,12 @@ public enum SyntaxKind : byte
 
 public static partial class ClipPreviewRules
 {
+    /// <summary>
+    /// 只按名字猜是不是文件夹：没有扩展名的多半是（PLAN-v40 R203，mac 8dc4b540 E8 FileThumbnail.typeIcon）。界面线程上画图标时用它，
+    /// 不去碰路径本身——文件在网络盘上、网络断了而盘还挂着时，看一眼在不在要等到超时（几十秒）。真的图标 / 缩略图在后台取。
+    /// </summary>
+    public static bool LooksLikeFolder(string path) => !Path.HasExtension(path.TrimEnd('\\', '/'));
+
     /// <summary>JSON 美化（缩进 2，中文不转义）；不是合法 JSON 时 null。</summary>
     public static string? PrettyJson(string? text)
     {

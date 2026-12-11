@@ -375,7 +375,7 @@ internal static class ShortcutsSheet
     {
         // Clipboard/ClipboardPanel.xaml.cs 的 OnKeyDown / OnKeyUp。
         // 片段（PLAN-v29 C1）用同一块面板：全局多一行「片段」（Windows 的速查表不跟功能开关换组名、藏行，MAC-DIFF）
-        new("clipboard", "剪贴板", "clipboard", FeatureIcons.Clipboard, new[] { HotKeyActions.Clipboard, HotKeyActions.Snippets }, new ShortcutEntry[]
+        new("clipboard", "剪贴板", "clipboard", FeatureIcons.Clipboard, new[] { HotKeyActions.Clipboard, HotKeyActions.PasteNext, HotKeyActions.Snippets }, new ShortcutEntry[]
         {
             new("Enter", "粘贴选中的条目（多选时合并 / 一起 / 依次粘贴）"),
             new("Shift+Enter", "粘贴为纯文本"),

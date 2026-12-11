@@ -2,9 +2,12 @@
 // 照微软 NotificationIcon 示例：NOTIFYICON_VERSION_4 回调的 wParam 给这次的位置（鼠标处；键盘选中时是图标处），
 // SetForegroundWindow(托盘的隐藏窗口) → TrackPopupMenuEx（按 SM_MENUDROPALIGNMENT 左 / 右对齐）→ PostMessage(WM_NULL)。
 // 位置、翻转、多屏、DPI、键盘、读屏、Windows 11 的圆角都由系统管；快捷键用「\t」右对齐。
-// 排法照 mac 0.10.5 改短了的右键菜单（PLAN-v29 M4，Core 的 TrayMenuLayout）：正在进行的（停止录屏 / 录音、暂停、钉图两项）｜四个常用 ｜
-// 每一族一行（多于一项的是子菜单，提醒、状态屏、保持唤醒照旧自己的子菜单）｜暂停记录剪贴板、在「X」中停用快捷键 ｜设置…、关于、检查更新、退出。
-// 菜单项前面不带图标（系统菜单是纯文字）。字跟着界面语言（PLAN-v37 A）。
+// 排法照 mac 0.10.5 改短了的右键菜单（PLAN-v29 M4，Core 的 TrayMenuLayout）：有新版本时最上面「更新到 x…」｜正在进行的（停止录屏 / 录音、暂停、
+// 钉图两项、粘贴队列两项）｜四个常用 ｜每一族一行（多于一项的是子菜单，提醒、状态屏、保持唤醒照旧自己的子菜单）｜暂停记录剪贴板 ▸、在「X」中停用快捷键 ｜
+// 设置…、关于、检查更新…、退出（PLAN-v40 R204 又对了一遍 mac 0.11.0 的 StatusMenuLayout / buildStatusMenu）。
+// 和 mac 不一样、做不到的（PLAN-v40 §6）：菜单项前面没有家族色的图标（系统的 Win32 菜单只认位图，要自己按 DPI、深浅色把 Segoe 字形画成位图，这一版没做）；
+// 「设置…」「退出」右边不写 Ctrl+, / Ctrl+Q（mac 的 ⌘, ⌘Q 是菜单开着时按得动的键，Win32 菜单里 \t 后面只是字、按了不灵）；「新」是写在名字后面的字
+// （系统菜单画不了 mac 那种徽标）。字跟着界面语言（PLAN-v37 A）。
 // 深色：Win32 菜单没有公开的深色接口，用 uxtheme 没写进文档的 SetPreferredAppMode（序号 135）+ FlushMenuThemes（136），
 // 资源管理器、记事本的深色菜单也是这一套；拿不到就是浅色菜单，功能不受影响。
 // 以前（PLAN-v2 D2）是 WinUI 的菜单弹在一块自己摆位置的透明窗口里，位置是自己按鼠标算的，会偏。
@@ -187,7 +190,20 @@ internal static partial class TrayMenu
             // 录屏录着、或者录音真的在录（控制条待录时不算）：列「暂停 / 继续」
             Pauses = RecordingHost.IsRecording || (AudioHost.IsRecording && !AudioHost.IsArmed),
             Pins = PinHost.Count > 0,
+            PasteQueue = PasteQueueHost.IsActive,
         };
+        // 有新版本时最上面一项就是更新（mac buildStatusMenu：现在该操作的东西）；下载中是「正在下载 37% · 取消」
+        if (AutoUpdater.ProgressMenuText is { } progress)
+        {
+            menu.Add(new Item(T("{0} · 取消", progress), null, AutoUpdater.Cancel));
+            menu.Add(new Item(null, null, static () => { }));
+        }
+        else if (UpdateService.OfferedVersion is { } available)
+        {
+            menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync()));
+            menu.Add(new Item(null, null, static () => { }));
+        }
+
         foreach (var entry in Core.TrayMenuLayout.Entries(state))
         {
             switch (entry.Kind)
@@ -250,6 +266,14 @@ internal static partial class TrayMenu
             HotKeyActions.RecordPause when RecordingHost.IsRecording =>
                 Make(RecordingHost.IsPaused ? T("继续录屏") : T("暂停录屏"), action, RecordingHost.TogglePause),
             HotKeyActions.RecordPause => Make(AudioHost.IsPaused ? T("继续录音") : T("暂停录音"), action, RecordingHost.TogglePauseAny),
+            // 划词翻译、划词翻译并替换（PLAN-v40 R204，mac 托盘里列着）：点托盘时前台是任务栏，先把前台还给最上面那扇程序窗口、等它接住再取字
+            // （同「记下选中的字」）
+            HotKeyActions.SelectionTranslate or HotKeyActions.TranslateReplace => Make(T(SettingsDefaults.Find(action)?.DisplayName ?? action), action, async () =>
+            {
+                Foreground.Restore((Windows.Win32.Foundation.HWND)RunningProcesses.TopAppWindow());
+                await Task.Delay(180);
+                runtime?.RunAction(action);
+            }),
             // 片段（PLAN-v29 C1）：剪贴板关着照样在；剪贴板库打不开时灰着
             HotKeyActions.Snippets => Make(Core.L10n.Id("settings.page.snippets", "片段"), action, () => OverlayHost.ShowSnippets(null), enabled: runtime?.Clipboard is not null),
             // 记下选中的字（PLAN-v29 N1）：点托盘时前台是任务栏，先把前台还给最上面那扇应用窗口、等它接住再取字（同主界面 HomePanel 的做法）
@@ -274,7 +298,7 @@ internal static partial class TrayMenu
             run();
         }, enabled, Capture: capture, IsNew: IsNew(action));
 
-    /// <summary>一行不是全局动作的：钉图两项、复制即译（在「翻译 ›」里打勾）、暂停记录剪贴板（打勾）、设置那一组。</summary>
+    /// <summary>一行不是全局动作的：钉图两项、停止粘贴队列、复制即译（在「翻译 ›」里打勾）、暂停记录剪贴板（暂停着打勾、没暂停是子菜单）、设置那一组。</summary>
     private static Item ExtraItem(string id)
     {
         var runtime = ShellRuntime.Instance;
@@ -282,11 +306,10 @@ internal static partial class TrayMenu
         {
             Core.TrayMenuLayout.PinsToggle => new Item(PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), null, PinHost.ToggleHidden),
             Core.TrayMenuLayout.PinsClose => new Item(T("关闭全部钉图"), null, PinHost.CloseAll),
+            Core.TrayMenuLayout.StopPasteQueue => new Item(T("停止粘贴队列"), null, PasteQueueHost.StopByUser),
             Core.TrayMenuLayout.CopyTranslate => new Item(
                 T("复制即译"), null, () => runtime?.ToggleCopyTranslate(), runtime is not null, SettingsService.Current.CopyTranslate),
-            Core.TrayMenuLayout.PauseClipboard => new Item(
-                T("暂停记录剪贴板"), null, () => runtime?.TogglePauseClipboard(), runtime?.Clipboard is not null,
-                runtime?.Clipboard?.Paused == true),
+            Core.TrayMenuLayout.PauseClipboard => PauseClipboardItem(runtime),
             Core.TrayMenuLayout.Settings => new Item(T("设置…"), null, () => runtime?.ShowSettings(welcome: false),
                 IsNew: Core.WhatsNew.InSettingsOnly(_fresh)),
             Core.TrayMenuLayout.About => new Item(T("关于 Kitty Tools"), null, () => runtime?.ShowSettings(welcome: false, "about")),
@@ -295,33 +318,38 @@ internal static partial class TrayMenu
         };
     }
 
-    /// <summary>检查更新：有新版本时是「更新到 x」；下载中这一项是「正在下载 37% · 取消」，点了就取消（第四轮体检 E23）。</summary>
-    private static Item UpdateItem()
+    /// <summary>
+    /// 暂停记录剪贴板（PLAN-v40 R202，mac 8dc4b540 U6）：暂停着时打勾、点它就是恢复；没暂停时是子菜单——忽略下一次复制（等着时打勾）｜
+    /// 15 分钟、1 小时、直到我恢复。剪贴板库打不开时灰着。
+    /// </summary>
+    private static Item PauseClipboardItem(ShellRuntime? runtime)
     {
-        var updateText = AutoUpdater.ProgressMenuText is { } progress
-            ? T("{0} · 取消", progress)
-            : UpdateService.OfferedVersion is { } available
-                ? T("更新到 {0}", available)
-                : T("检查更新");
-        return new Item(
-            updateText,
-            null,
-            () =>
-            {
-                if (AutoUpdater.IsBusy)
-                {
-                    AutoUpdater.Cancel();
-                }
-                else if (UpdateService.OfferedVersion is not null)
-                {
-                    _ = AutoUpdater.StartAsync();
-                }
-                else
-                {
-                    _ = UpdateService.CheckAsync(userInitiated: true);
-                }
-            });
+        var clipboard = runtime?.Clipboard;
+        if (clipboard is null || clipboard.Paused)
+        {
+            return new Item(T("暂停记录剪贴板"), null, () => runtime?.TogglePauseClipboard(), clipboard is not null, clipboard?.Paused == true);
+        }
+
+        var children = new List<Item>
+        {
+            new(T("忽略下一次复制"), null, () => runtime?.ToggleSkipNextCopy(), Checked: clipboard.SkipsNextCopy),
+            new(null, null, static () => { }),
+            new(T("15 分钟"), null, () => runtime?.PauseClipboard(TimeSpan.FromMinutes(15))),
+            new(T("1 小时"), null, () => runtime?.PauseClipboard(TimeSpan.FromHours(1))),
+            new(T("直到我恢复"), null, () => runtime?.PauseClipboard(null)),
+        };
+        return new Item(T("暂停记录剪贴板"), null, static () => { }, Children: children);
     }
+
+    /// <summary>检查更新…（mac MenuExtra.updates）：有新版本、下载中的那一行在菜单最上面（Build）；这里一直是再查一次。</summary>
+    private static Item UpdateItem()
+        => new(T("检查更新…"), null, () =>
+        {
+            if (!AutoUpdater.IsBusy)
+            {
+                _ = UpdateService.CheckAsync(userInitiated: true);
+            }
+        });
 
     /// <summary>
     /// 提醒（PLAN-v12 N6，mac addReminderMenu；便签 → 提醒 → 状态屏，REVIEW R90）：一项「提醒」带子菜单——新建提醒…（快捷键）、下一个、
@@ -376,7 +404,11 @@ internal static partial class TrayMenu
         children.Add(new Item(null, null, static () => { }));
         if (ReminderCenter.PausedUntil is { } until)
         {
-            children.Add(new Item(T("恢复提醒（暂停到 {0:H:mm}）", until.ToLocalTime()), null, () =>
+            // 到明天的带上「明天」（PLAN-v40 R204，同 mac：今天之内只写钟点）
+            var resumeTitle = until.ToLocalTime().Date == DateTime.Today
+                ? T("恢复提醒（暂停到 {0:H:mm}）", until.ToLocalTime())
+                : T("恢复提醒（暂停到明天 {0:H:mm}）", until.ToLocalTime());
+            children.Add(new Item(resumeTitle, null, () =>
             {
                 ReminderCenter.Pause(null);
                 NoticeHost.Show(T("提醒恢复了"), string.Empty, NoticeTone.Normal);
@@ -456,6 +488,13 @@ internal static partial class TrayMenu
         }
         else
         {
+            // 定时的时段里：最上面一行灰字写到几点（只是说明，点不了；PLAN-v40 R204 同 mac addKeepAwakeMenu，原来在下面、点了去设置）
+            if (KeepAwakeHost.InSchedule)
+            {
+                children.Add(new Item(T("按定时保持唤醒中 · {0}", KeepAwakeHost.Status()), null, static () => { }, Enabled: false));
+                children.Add(new Item(null, null, static () => { }));
+            }
+
             foreach (var (title, minutes) in Core.KeepAwakePlan.Presets)
             {
                 // 几档的名字在 Core KeepAwakePlan.Presets（中文，也是开始时提示里的字）：显示时 T
@@ -464,15 +503,10 @@ internal static partial class TrayMenu
             }
         }
 
-        if (KeepAwakeHost.InSchedule && !KeepAwakeHost.HasSession)
-        {
-            children.Add(new Item(null, null, static () => { }));
-            children.Add(new Item(T("按定时保持唤醒中 · {0}", KeepAwakeHost.Status()), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
-        }
-
         children.Add(new Item(null, null, static () => { }));
         children.Add(new Item(T("保持唤醒设置…"), null, () => runtime?.ShowSettings(welcome: false, "keepAwake")));
-        var name = KeepAwakeHost.IsActive ? T("保持唤醒（{0}）", KeepAwakeHost.Status()) : T("保持唤醒");
+        // 开着时项名后面写还剩多久（mac「保持唤醒 · 还剩 1 小时」）
+        var name = KeepAwakeHost.IsActive ? T("保持唤醒 · {0}", KeepAwakeHost.Status()) : T("保持唤醒");
         return new Item(name, null, static () => { }, Children: children);
     }
 

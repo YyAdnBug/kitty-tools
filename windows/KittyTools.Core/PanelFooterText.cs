@@ -21,16 +21,30 @@ public static class PanelFooterText
     public static string ClipSelected(int count) => T("已选 {0} 条", count);
 
     /// <summary>
-    /// 呼出剪贴板面板时说一次上次以来没记下来的复制（PLAN-v29 C3，mac ClipboardPanelModel.skippedText，003b3778）：
-    /// 只说条数和原因，两种原因合成一句；都没有是 null。
+    /// 呼出剪贴板面板时说一次上次以来没记下来的复制（PLAN-v29 C3，mac ClipboardPanelModel.skippedText）：几种原因合成一句；都没有是 null。
+    /// 攒到下次打开面板才说，可能是几天前的事，所以写「上次以来」、不写「刚才」；太大、读不出的图片也算（PLAN-v40 R203，mac 8dc4b540 U7）。
+    /// 底栏一行、后面还跟着「设置…」，原因用短说法。
     /// </summary>
-    public static string? ClipSkipped(int sensitive, int tooLarge) => (sensitive > 0, tooLarge > 0) switch
+    public static string? ClipSkipped(int sensitive, int tooLarge, int images = 0)
     {
-        (true, true) => T("刚才有 {0} 条没有记录：疑似密钥或卡号、超过 5 MB", sensitive + tooLarge),
-        (true, false) => T("刚才有 {0} 条疑似密钥或卡号没有记录", sensitive),
-        (false, true) => T("刚才有 {0} 条超过 5 MB 的文字没有记录", tooLarge),
-        _ => null,
-    };
+        var reasons = new List<string>();
+        if (sensitive > 0)
+        {
+            reasons.Add(T("疑似密钥"));
+        }
+
+        if (tooLarge > 0)
+        {
+            reasons.Add(T("超长文字"));
+        }
+
+        if (images > 0)
+        {
+            reasons.Add(T("太大的图片"));
+        }
+
+        return reasons.Count == 0 ? null : T("上次以来 {0} 条没记录：{1}", sensitive + tooLarge + images, L10n.List(reasons));
+    }
 
     /// <summary>启动器的种类名：行尾和底栏左边是同一个字（照 mac kindTitle）。文件按扩展名（文件夹写「文件夹」）。</summary>
     public static string LauncherKindName(LauncherKind kind, string target) => kind switch

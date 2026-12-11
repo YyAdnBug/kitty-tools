@@ -32,6 +32,15 @@ internal sealed class ClipboardService
     /// <summary>用户在托盘菜单暂停记录：不存盘，重启后恢复记录。</summary>
     public bool Paused { get; set; }
 
+    /// <summary>
+    /// 「忽略下一次复制」（PLAN-v40 R202，mac 8dc4b540 U6：要复制一条密码时不用暂停了再记得恢复）：下一次别的程序写剪贴板不记、不翻，之后照常。
+    /// 不存盘，同暂停；暂停记录、关掉剪贴板时清掉（ShellRuntime）。
+    /// </summary>
+    public bool SkipsNextCopy { get; set; }
+
+    /// <summary>忽略掉了那一次（ShellRuntime 在顶部说一声）。</summary>
+    public event Action? SkippedNext;
+
     /// <summary>功能开关关掉剪贴板时挂起（第三版 §2.3）：不记录、托盘和热键都不出现。</summary>
     public bool Suspended { get; set; }
 
@@ -47,12 +56,16 @@ internal sealed class ClipboardService
     private int _skippedSensitive;
     private int _skippedTooLarge;
 
+    /// <summary>超过大小上限、解不开、存不下的图片（PLAN-v40 R203，mac 8dc4b540 U7：原来什么都不说，以为在历史里，要用时找不到）。</summary>
+    private int _skippedImages;
+
     /// <summary>取走攒下的没记下来的条数（剪贴板面板呼出时）。</summary>
-    public (int Sensitive, int TooLarge) TakeSkipped()
+    public (int Sensitive, int TooLarge, int Images) TakeSkipped()
     {
-        (int Sensitive, int TooLarge) skipped = (_skippedSensitive, _skippedTooLarge);
+        (int Sensitive, int TooLarge, int Images) skipped = (_skippedSensitive, _skippedTooLarge, _skippedImages);
         _skippedSensitive = 0;
         _skippedTooLarge = 0;
+        _skippedImages = 0;
         return skipped;
     }
 
@@ -101,6 +114,8 @@ internal sealed class ClipboardService
     /// </summary>
     public void OnClipboardUpdate()
     {
+        // 粘贴队列（PLAN-v40 R201）：剪贴板换成了不是队列写的那一份就停；暂停记录、剪贴板关着时照样要看，放在最前面
+        PasteQueueHost.ClipboardChanged();
         if (!Wanted() || PInvoke.GetClipboardSequenceNumber() == _ownSequence)
         {
             return;
@@ -180,6 +195,16 @@ internal sealed class ClipboardService
 
         var records = !Suspended;
 
+        // 「忽略下一次复制」（PLAN-v40 R202，mac 8dc4b540 U6）：在排除的应用、隐私标记之前看——点了它再去密码管理器里复制密码（正是要用它的时候），
+        // 这一次算用掉；别的程序清空剪贴板（一个格式都没有）不算一次复制
+        if (SkipsNextCopy && records && PInvoke.CountClipboardFormats() > 0)
+        {
+            SkipsNextCopy = false;
+            Log.Info("clipboard.skip-next");
+            SkippedNext?.Invoke();
+            return;
+        }
+
         // 来源和排除的应用排在打开剪贴板之前：排除的应用复制的东西一个格式都不读，不让它现画图（issue #68）。
         var (exe, name, pid) = ClipboardFormats.Source(_foregroundAtCopy);
         if (IsExcluded(exe))
@@ -208,6 +233,11 @@ internal sealed class ClipboardService
             {
                 _skippedTooLarge++;
                 Log.Info("clipboard.skip-too-large");
+            }
+            else if (capture.ImageTooLarge && records)
+            {
+                _skippedImages++;
+                Log.Info("clipboard.skip-image-too-large");
             }
 
             return;
@@ -310,11 +340,17 @@ internal sealed class ClipboardService
             png ? await ImageCodec.ReadPngAsync(data) : await ImageCodec.DibToPngAsync(data));
         if (decoded is not { } image)
         {
+            _skippedImages++;
             Log.Warn("clipboard.image-decode-failed");
             return;
         }
 
-        await Store.RecordImageAsync(image.Png, image.Width, image.Height, exe, name);
+        if (!await Store.RecordImageAsync(image.Png, image.Width, image.Height, exe, name))
+        {
+            _skippedImages++;
+            return;
+        }
+
         OcrQueue.Kick();
         Log.Info($"clipboard.record kind=image count={Store.Count}");
     }

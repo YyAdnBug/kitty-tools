@@ -14,7 +14,8 @@ public static class ActionSections
     /// <summary>全部的节（快捷键页、托盘、主界面同名同序）。</summary>
     public static readonly IReadOnlyList<ActionSection> All = new ActionSection[]
     {
-        new("剪贴板与启动器", new[] { "clipboard", "snippets", "launcher" }),
+        // 粘贴下一条（PLAN-v40 R201，mac b6e5cc9a）紧跟剪贴板：托盘、启动器里只在排着粘贴队列时列
+        new("剪贴板与启动器", new[] { "clipboard", "pasteNext", "snippets", "launcher" }),
         new("翻译", new[] { "selectionTranslate", "inputTranslate", "translateReplace", "screenshotTranslate" }),
         new("截图与录制", new[]
         {

@@ -484,7 +484,8 @@ internal sealed partial class ClipRowView : Grid
     public static (string Family, string Glyph) KindOf(ClipEntry entry, ContentForm? form) => entry.Kind switch
     {
         ClipKind.Image => ("capture", Glyphs.Image),
-        ClipKind.Files => ("shortcut", entry.Files.Length == 1 && !System.IO.Directory.Exists(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
+        // 不在界面线程上看路径（PLAN-v40 R203，mac E8）：一个文件按名字猜，没有扩展名的当文件夹
+        ClipKind.Files => ("shortcut", entry.Files.Length == 1 && !ClipPreviewRules.LooksLikeFolder(entry.Files[0]) ? Glyphs.File : Glyphs.Folder),
         _ => form switch
         {
             ContentForm.Color => ("general", Glyphs.Palette),

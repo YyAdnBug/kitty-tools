@@ -39,6 +39,7 @@ internal static unsafe partial class Tray
     }
 
     private static TrayState _state;
+    private static string _tip = string.Empty;
 
     /// <summary>
     /// 录屏 / 录音中 → 红点；在状态屏里 → 应用图标、提示写怎么退出；暂停记录剪贴板（剪贴板功能开着时）→ 暂停角标；都不是 → 应用图标。
@@ -62,12 +63,20 @@ internal static unsafe partial class Tray
     };
 
     /// <summary>
-    /// 状态变了就换图标和悬停提示（录制开始 / 停止、暂停 / 恢复记录、关掉剪贴板功能时调；没变什么都不做）。
+    /// 悬停提示：状态那一句；排着粘贴队列时再加一行「粘贴队列 2 / 5」（PLAN-v40 R201。mac 在菜单栏图标右下角挂剩几条的数字角标，
+    /// 托盘图标是现成的 .ico，画不了会变的数字，只写在提示里，MAC-DIFF）。
+    /// </summary>
+    private static string Tip(TrayState state)
+        => PasteQueueHost.Position is { } position ? TipFor(state) + "\n" + T("粘贴队列 {0}", position) : TipFor(state);
+
+    /// <summary>
+    /// 状态变了就换图标和悬停提示（录制开始 / 停止、暂停 / 恢复记录、关掉剪贴板功能、粘贴队列换了一条时调；没变什么都不做）。
     /// </summary>
     public static void Refresh()
     {
         var state = CurrentState();
-        if (!_added || state == _state)
+        var tip = Tip(state);
+        if (!_added || (state == _state && tip == _tip))
         {
             return;
         }
@@ -81,7 +90,7 @@ internal static unsafe partial class Tray
             uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_ICON | NOTIFY_ICON_DATA_FLAGS.NIF_TIP | NOTIFY_ICON_DATA_FLAGS.NIF_SHOWTIP,
             hIcon = icon,
         };
-        SetText(ref data.szTip, TipFor(state));
+        SetText(ref data.szTip, tip);
         if (!PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_MODIFY, in data))
         {
             Log.Warn($"tray.modify-failed {Marshal.GetLastWin32Error()}");
@@ -100,6 +109,7 @@ internal static unsafe partial class Tray
 
         _icon = icon;
         _state = state;
+        _tip = tip;
         Log.Info($"tray.state {state}");
     }
 
@@ -135,7 +145,8 @@ internal static unsafe partial class Tray
             uCallbackMessage = CallbackMessage,
             hIcon = _icon,
         };
-        SetText(ref data.szTip, TipFor(_state));
+        _tip = Tip(_state);
+        SetText(ref data.szTip, _tip);
 
         if (!PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_ADD, in data))
         {

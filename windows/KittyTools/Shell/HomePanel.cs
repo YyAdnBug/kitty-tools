@@ -519,7 +519,7 @@ internal sealed partial class HomePanel : Window
         // 右键（PLAN-v29 M1，mac 拍板 A1 A2 A8）：只放藏这一格和去设置排，不放「关掉这个功能」——藏 = 少一个入口，关 = 快捷键也停。
         // 钉图那两项（有钉图时才出现）不让藏；放上来的命令「从主界面隐藏」= 拿掉
         var menu = new MenuFlyout();
-        if (tile.Id is not (HomeTiles.PinsToggle or HomeTiles.PinsClose))
+        if (tile.Id is not (HomeTiles.PinsToggle or HomeTiles.PinsClose or HomeTiles.StopPasteQueue))
         {
             var hide = new MenuFlyoutItem { Text = T("从主界面隐藏") };
             hide.Click += (_, _) => HideTile(tile.Id);
@@ -931,6 +931,9 @@ internal sealed partial class HomePanel : Window
                 break;
             case HomeTiles.PinsClose:
                 PinHost.CloseAll();
+                break;
+            case HomeTiles.StopPasteQueue:
+                PasteQueueHost.StopByUser();
                 break;
             default:
                 runtime?.RunAction(tile.Id);

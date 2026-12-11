@@ -4065,7 +4065,8 @@ internal sealed partial class SettingsWindow : Window
         var sections = new List<(string Title, List<string> Actions)>
         {
             // 片段（PLAN-v29 C1）跟剪贴板挨着；三个都开着时节名照旧
-            (T("剪贴板与启动器"), new List<string> { HotKeyActions.Clipboard, HotKeyActions.Snippets, HotKeyActions.Launcher }),
+            // 粘贴下一条（PLAN-v40 R201）紧跟剪贴板
+            (T("剪贴板与启动器"), new List<string> { HotKeyActions.Clipboard, HotKeyActions.PasteNext, HotKeyActions.Snippets, HotKeyActions.Launcher }),
             (T("翻译"), new List<string>
             {
                 HotKeyActions.SelectionTranslate, HotKeyActions.InputTranslate, HotKeyActions.TranslateReplace,
@@ -4174,8 +4175,10 @@ internal sealed partial class SettingsWindow : Window
 
         // 连按两下 Alt / Shift 的副作用、Ctrl+空格 占了输入法的切换，写在那一行下面（PLAN-v18 D6、issue #66）
         var hint = HotKeyRules.Hint(binding.VirtualKey, binding.Modifiers);
+        // 要多说一句的（mac HotKeyAction.rowNote）：「粘贴下一条」什么时候用得着（PLAN-v40 R201）
+        var note = action == HotKeyActions.PasteNext ? T("剪贴板 Ctrl+K「排成队列」后按它粘下一条；平时直接按 Ctrl+V 就会自动换下一条") : null;
         var card = SettingsUi.Card(
-            SettingsDefaults.RowTitleShown(action), failure ?? hint ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
+            SettingsDefaults.RowTitleShown(action), failure ?? hint ?? note ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
         _hotKeyCards[action] = card;
         return card;
     }
@@ -5313,6 +5316,8 @@ internal sealed partial class SettingsWindow : Window
             HotKeyActions.AppShortcuts => FeatureIcons.AppShortcuts,
             HotKeyActions.Snippets => FeatureIcons.Snippets,
             HotKeyActions.NoteFromSelection => Glyphs.NoteFromSelection,
+            // 共用的那套功能图标里没有队列（mac 同，用 SF 的 list.number）
+            HotKeyActions.PasteNext => Glyphs.Queue,
             _ => FeatureIcons.Screenshot,
         };
 
