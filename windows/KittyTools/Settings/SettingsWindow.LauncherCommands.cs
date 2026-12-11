@@ -93,8 +93,8 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 启动器 Ctrl+K「改别名…」（PLAN-v20 L2，mac bda29731）：打开 命令和别名、清掉筛选，滚到那一行、描两秒强调色，光标放进它的别名框。
-    /// 那条关着、「只看开着的」勾着时先把勾去掉。
+    /// 启动器 Ctrl+K「改别名…」（PLAN-v20 L2，mac LauncherCommandsSection.focus）：打开 命令和别名、只列那一条（上面一行「显示全部」），
+    /// 光标放进它的别名框；动一下搜索框或筛选就回到全部（复查启动器 10，原来是整张表、滚到那一行描两秒）。
     /// </summary>
     public void FocusCommand(string id)
     {
@@ -104,63 +104,32 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        _commandOnlyOn = false;
-        OpenLauncherSubpage("commands");
+        OpenLauncherSubpage("commands", id);
         _scroll.UpdateLayout();
-        if (FindTagged(_content, "command:" + id) is not Border row)
-        {
-            return;
-        }
-
-        var brush = row.BorderBrush;
-        var thickness = row.BorderThickness;
-        row.BorderBrush = new SolidColorBrush(Theme.AccentColor);
-        row.BorderThickness = new Thickness(2);
-        row.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = false });
         if (_aliasBoxes.TryGetValue(id, out var box))
         {
             box.Focus(FocusState.Programmatic);
             box.SelectAll();
         }
-
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(2);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
-        {
-            row.BorderBrush = brush;
-            row.BorderThickness = thickness;
-        };
-        timer.Start();
-
-        static FrameworkElement? FindTagged(DependencyObject node, string tag)
-        {
-            if (node is FrameworkElement element && element.Tag as string == tag)
-            {
-                return element;
-            }
-
-            var count = VisualTreeHelper.GetChildrenCount(node);
-            for (var index = 0; index < count; index++)
-            {
-                if (FindTagged(VisualTreeHelper.GetChild(node, index), tag) is { } found)
-                {
-                    return found;
-                }
-            }
-
-            return null;
-        }
     }
 
-    private void OpenLauncherSubpage(string? subpage)
+    /// <summary>「改别名…」要的那一条：只列它（mac only）；null = 照筛选列全部。</summary>
+    private string? _commandOnly;
+
+    private void OpenLauncherSubpage(string? subpage, string? onlyCommand = null)
     {
         _launcherSubpage = subpage;
         _commandFilter = string.Empty;
+        _commandOnly = onlyCommand;
         BuildPage("launcher");
         _scroll.ChangeView(null, 0, null, disableAnimation: true);
     }
 
+    /// <summary>
+    /// 命令和别名（mac LauncherCommandsSection）：整张表一个框——搜索框一行，筛选（分段 + 「只看开着的」）一行，「改别名…」进来时
+    /// 「只列出了「x」 显示全部」一行，一行列头「名称 / 别名 / 快捷键 / 启用」，各组名（12 半粗、三级字色）和各行，行间细线；
+    /// 页脚平时一句，有别名撞了时换成说先后的那句（复查启动器 12、L964–L967）。
+    /// </summary>
     private void BuildLauncherCommands()
     {
         SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
@@ -168,39 +137,59 @@ internal sealed partial class SettingsWindow
 
         var search = new TextBox { PlaceholderText = T("按名字或别名找"), Text = _commandFilter };
         AutomationProperties.SetName(search, T("搜索命令"));
-        var onlyOn = new CheckBox { Content = T("只看开着的"), IsChecked = _commandOnlyOn, Margin = new Thickness(12, 0, 0, 0) };
-        // 一排筛选（同 mac 的分段控件）；Fill 在下面定义，先占个位
+        var onlyOn = new CheckBox { Content = T("只看开着的"), IsChecked = _commandOnlyOn, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+        // 一排筛选（同 mac 的分段控件，英文用 mac 的短说法：Mine / Bundled / Built-in，复查启动器 9）；Fill 在下面定义，先占个位
         Action fill = () => { };
-        var group = SettingsUi.Segmented(new[] { T("全部"), T("我的脚本"), T("自带的命令"), T("内置") }, _commandGroup, index =>
-        {
-            _commandGroup = index;
-            fill();
-        }, T("只看哪一种命令"));
-        group.Margin = new Thickness(12, 0, 0, 0);
-        var top = new Grid();
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.Children.Add(search);
-        Grid.SetColumn(group, 1);
-        top.Children.Add(group);
+        var group = SettingsUi.Segmented(
+            new[] { T("全部"), L10n.Id("launcher.commands.mine", "我的脚本"), L10n.Id("launcher.commands.bundled", "自带的命令"), L10n.Id("launcher.commands.builtIn", "内置") },
+            _commandGroup, index =>
+            {
+                _commandGroup = index;
+                _commandOnly = null;
+                fill();
+            }, T("只看哪一种命令"));
+        group.VerticalAlignment = VerticalAlignment.Center;
+        var filters = new Grid();
+        filters.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        filters.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        filters.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        filters.Children.Add(group);
         Grid.SetColumn(onlyOn, 2);
-        top.Children.Add(onlyOn);
-        _content.Children.Add(top);
+        filters.Children.Add(onlyOn);
 
-        var table = new StackPanel { Spacing = 4 };
-        _content.Children.Add(table);
+        var table = new StackPanel();
+        var column = new StackPanel { Children = { CommandLine(search, line: false), CommandLine(filters), table } };
+        _content.Children.Add(new Border
+        {
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            Background = SettingsUi.BoxBackground(),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
+            Child = column,
+        });
+        var footnote = (TextBlock)SettingsUi.Footnote(string.Empty);
+        _commandFootnote = footnote;
+        _content.Children.Add(footnote);
         void Fill()
         {
             table.Children.Clear();
             _aliasBoxes.Clear();
             var settings = LauncherCommandKeys.Settings;
+            var scripts = new Dictionary<string, ScriptCommand>(StringComparer.Ordinal);
+            foreach (var script in ScriptLibrary.Scripts)
+            {
+                scripts.TryAdd(LauncherCommandKeys.ScriptId(script), script);
+            }
+
             var filter = LauncherMatch.Fold(_commandFilter);
             bool Shown(LauncherBuiltIn row)
-                => (!_commandOnlyOn || settings.IsOn(row.Id)) &&
-                   (filter.Length == 0 || LauncherMatch.Fold(CommandSearchText(row)).Contains(filter, StringComparison.Ordinal) ||
-                    (settings.Alias(row.Id, row.Keyword) ?? string.Empty).Contains(filter, StringComparison.Ordinal) ||
-                    row.Keyword.Contains(filter, StringComparison.Ordinal));
+                => _commandOnly is { } only ? row.Id == only
+                    : (!_commandOnlyOn || settings.IsOn(row.Id)) &&
+                      (filter.Length == 0 || LauncherMatch.Fold(CommandSearchText(row)).Contains(filter, StringComparison.Ordinal) ||
+                       (settings.Alias(row.Id, row.Keyword) ?? string.Empty).Contains(filter, StringComparison.Ordinal) ||
+                       row.Keyword.Contains(filter, StringComparison.Ordinal) ||
+                       (scripts.TryGetValue(row.Id, out var script) && !script.IsBundled &&
+                        LauncherMatch.Fold(script.FileName).Contains(filter, StringComparison.Ordinal)));
             var groups = new[]
             {
                 (T("我的脚本"), LauncherCommandKeys.ScriptRows, 1),
@@ -208,23 +197,53 @@ internal sealed partial class SettingsWindow
                 (T("关键词命令"), LauncherCommandTable.BuiltIns.AsEnumerable(), 3),
                 (T("系统命令"), SystemCommands.Rows(), 3),
             };
+            var all = groups.SelectMany(entry => entry.Item2).ToList();
+            if (_commandOnly is { } wanted && all.FirstOrDefault(row => row.Id == wanted) is { } focused)
+            {
+                // 「改别名…」进来的：只列这一条，上面一行「显示全部」（mac）
+                var showAll = new Button { Content = T("显示全部") };
+                showAll.Click += (_, _) =>
+                {
+                    _commandOnly = null;
+                    Fill();
+                };
+                var onlyRow = new Grid();
+                onlyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                onlyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                onlyRow.Children.Add(new TextBlock { Text = T("只列出了「{0}」", CommandTitle(focused)), Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                Grid.SetColumn(showAll, 1);
+                onlyRow.Children.Add(showAll);
+                table.Children.Add(CommandLine(onlyRow));
+            }
+            else
+            {
+                _commandOnly = null;
+            }
+
+            table.Children.Add(CommandLine(CommandHeader()));
             var any = false;
             foreach (var (title, rows, kind) in groups)
             {
-                if (_commandGroup != 0 && _commandGroup != kind)
+                if (_commandOnly is null && _commandGroup != 0 && _commandGroup != kind)
                 {
                     continue;
                 }
 
                 var shown = rows.Where(Shown).OrderBy(CommandTitle, StringComparer.CurrentCulture).ToList();
                 // 「我的脚本」是空的时候照样列这一组、一行「还没有自己的脚本 · 用例子新建」（mac LauncherCommandsSection，REVIEW R93）
-                if (kind == 1 && shown.Count == 0 && !rows.Any() && filter.Length == 0 && !_commandOnlyOn && SettingsService.Current.LauncherScripts)
+                if (kind == 1 && shown.Count == 0 && !rows.Any() && _commandOnly is null && filter.Length == 0 && !_commandOnlyOn && SettingsService.Current.LauncherScripts)
                 {
                     any = true;
-                    table.Children.Add(SettingsUi.Section(title));
-                    var example = new HyperlinkButton { Content = T("用例子新建") };
+                    table.Children.Add(CommandLine(GroupTitle(title)));
+                    var example = new Button { Content = T("用例子新建") };
                     example.Click += (_, _) => NewScriptExample();
-                    table.Children.Add(SettingsUi.Card(T("还没有自己的脚本"), T("把脚本放进脚本文件夹就是一条命令"), example));
+                    var emptyMine = new Grid();
+                    emptyMine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    emptyMine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    emptyMine.Children.Add(new TextBlock { Text = T("还没有自己的脚本"), Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+                    Grid.SetColumn(example, 1);
+                    emptyMine.Children.Add(example);
+                    table.Children.Add(CommandLine(emptyMine));
                     continue;
                 }
 
@@ -234,11 +253,10 @@ internal sealed partial class SettingsWindow
                 }
 
                 any = true;
-                table.Children.Add(SettingsUi.Section(title));
-                table.Children.Add(CommandHeader());
+                table.Children.Add(CommandLine(GroupTitle(title)));
                 foreach (var row in shown)
                 {
-                    table.Children.Add(CommandRow(row, settings));
+                    table.Children.Add(CommandRow(row, settings, scripts.GetValueOrDefault(row.Id)));
                 }
             }
 
@@ -246,7 +264,7 @@ internal sealed partial class SettingsWindow
             {
                 // mac：没打字时「这里还没有」，打了字「没有找到「x」」
                 var empty = string.IsNullOrWhiteSpace(_commandFilter) ? T("这里还没有") : T("没有找到「{0}」", _commandFilter.Trim());
-                table.Children.Add(new TextBlock { Text = empty, Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
+                table.Children.Add(CommandLine(new TextBlock { Text = empty, Foreground = Theme.SecondaryText() }));
             }
 
             MarkAliasConflicts();
@@ -254,30 +272,61 @@ internal sealed partial class SettingsWindow
 
         search.TextChanged += (_, _) =>
         {
+            if (search.Text == _commandFilter)
+            {
+                return;
+            }
+
             _commandFilter = search.Text;
+            _commandOnly = null;
             Fill();
         };
         onlyOn.Click += (_, _) =>
         {
             _commandOnlyOn = onlyOn.IsChecked == true;
+            _commandOnly = null;
             Fill();
         };
         fill = Fill;
         Fill();
-        _content.Children.Add(SettingsUi.Footnote(
-            T("别名就是在启动器里要打的那个词：改了以后旧词不再认，清空就只能按名字搜；和别的命令、网页搜索的关键词撞了那一格描橙框。关掉 = 不出现在搜索、常用、收藏里，关键词也不认。快捷键按了直接跑；要参数、要确认的打开启动器做那一步。")));
+
+        static TextBlock GroupTitle(string title)
+        {
+            // 组名（mac 11 半粗三级字色 → Windows 12），读屏当小标题
+            var text = new TextBlock { Text = title, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.TertiaryText() };
+            AutomationProperties.SetHeadingLevel(text, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+            return text;
+        }
     }
+
+    /// <summary>「命令和别名」的页脚：有别名撞了时换成说先后的那句（MarkAliasConflicts 换）。</summary>
+    private TextBlock? _commandFootnote;
+
+    /// <summary>表里的一行（mac 分组表单的一行）：左右缩 12，上面一条发丝线（第一行不画）。</summary>
+    private static Border CommandLine(UIElement child, bool line = true) => new()
+    {
+        Child = child,
+        Margin = new Thickness(12, 0, 12, 0),
+        Padding = new Thickness(0, 6, 0, 6),
+        BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+        BorderThickness = new Thickness(0, line ? 1 : 0, 0, 0),
+    };
 
     private const double AliasWidth = 120;
     private const double CommandKeyWidth = 150;
 
+    /// <summary>整张表一行列头（mac：名称 / 别名 / 快捷键 / 启用，11 半粗次要字色 → Windows 12）。</summary>
     private static Grid CommandHeader()
     {
         var header = CommandGrid();
-        header.Margin = new Thickness(46, 0, 12, 0);
         foreach (var (text, column) in new[] { (T("名称"), 0), (T("别名"), 1), (T("快捷键"), 2), (T("启用"), 3) })
         {
-            var label = new TextBlock { Text = text, FontSize = 11, Foreground = Theme.SecondaryText() };
+            var label = new TextBlock { Text = text, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+            if (column == 3)
+            {
+                label.HorizontalAlignment = HorizontalAlignment.Right;
+            }
+
             Grid.SetColumn(label, column);
             header.Children.Add(label);
         }
@@ -296,13 +345,41 @@ internal sealed partial class SettingsWindow
         return grid;
     }
 
-    private Border CommandRow(LauncherBuiltIn row, LauncherCommandSettings settings)
+    /// <summary>
+    /// 表里的一行（mac CommandRow）：20 的图标 + 名字（自己的脚本另有文件名小字；图标读不出来时下面一行橙字），别名框（撞了描橙框），
+    /// 快捷键录制框，开关；关着的整行变淡、别名和快捷键照样能改（复查启动器 4）。录错、注册不上的原因写在下面。
+    /// 右键：在主界面显示、（自己的脚本）在资源管理器中显示、编辑脚本、移到回收站。点自己的脚本的名字在资源管理器中显示。
+    /// </summary>
+    private Border CommandRow(LauncherBuiltIn row, LauncherCommandSettings settings, ScriptCommand? script)
     {
         var on = settings.IsOn(row.Id);
+        var own = script is { IsBundled: false } ? script : null;
         var grid = CommandGrid();
-        var names = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        names.Children.Add(KindTile.Create("launcher", row.Glyph, 24));
-        names.Children.Add(new TextBlock { Text = CommandTitle(row), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        grid.Opacity = on ? 1 : 0.55;
+        var iconProblem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed };
+        var title = new TextBlock { Text = CommandTitle(row), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var titleLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { title } };
+        if (own is not null)
+        {
+            titleLine.Children.Add(new TextBlock { Text = own.FileName, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        }
+
+        var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { titleLine, iconProblem } };
+        var names = new Grid { ColumnSpacing = 10 };
+        names.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        names.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var icon = CommandIcon(row, script, iconProblem);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        names.Children.Add(icon);
+        Grid.SetColumn(texts, 1);
+        names.Children.Add(texts);
+        if (own is not null)
+        {
+            // 点脚本的名字在资源管理器中显示（mac 拍板 C3，悬停有提示）
+            ToolTipService.SetToolTip(texts, T("在资源管理器中显示"));
+            texts.Tapped += (_, _) => LauncherOpeners.Reveal(own.Path);
+        }
+
         grid.Children.Add(names);
 
         settings.Aliases.TryGetValue(row.Id, out var raw);
@@ -311,7 +388,7 @@ internal sealed partial class SettingsWindow
             Text = raw ?? row.Keyword,
             PlaceholderText = T("无"),
             VerticalAlignment = VerticalAlignment.Center,
-            IsEnabled = on,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
         };
         AutomationProperties.SetName(alias, T("「{0}」的别名", CommandTitle(row)));
         alias.TextChanged += (_, _) =>
@@ -332,7 +409,6 @@ internal sealed partial class SettingsWindow
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
-            IsEnabled = on,
         };
         _hotKeyBoxes[action] = key;
         ShowBinding(key, action);
@@ -359,25 +435,19 @@ internal sealed partial class SettingsWindow
         var toggle = SettingsUi.Toggle(on, isOn =>
         {
             StoreCommands(LauncherCommandKeys.Settings.WithOn(row.Id, isOn));
-            alias.IsEnabled = isOn;
-            key.IsEnabled = isOn;
+            grid.Opacity = isOn ? 1 : 0.55;
         }, T("启用「{0}」", CommandTitle(row)));
         toggle.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(toggle, 3);
         grid.Children.Add(toggle);
 
-        var problem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-        var body = new StackPanel { Spacing = 2 };
+        var problem = new TextBlock { FontSize = 11, Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
+        var body = new StackPanel { Spacing = 4 };
         body.Children.Add(grid);
         body.Children.Add(problem);
-        var card = new Border
-        {
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 6, 12, 6),
-            Background = Theme.CardBackground(),
-            Child = body,
-            Tag = "command:" + row.Id,
-        };
+        var card = CommandLine(body);
+        card.Tag = "command:" + row.Id;
+        card.ContextFlyout = CommandMenu(row, own);
         _hotKeyCards[action] = card;
         _commandProblems[action] = problem;
         if (ShellRuntime.Instance?.HotKeys.FailureFor(action) is { } failure)
@@ -387,6 +457,151 @@ internal sealed partial class SettingsWindow
         }
 
         return card;
+    }
+
+    /// <summary>
+    /// 一行的右键菜单（mac CommandRow.contextMenu）：在主界面显示（勾），自己的脚本另有 在资源管理器中显示、编辑脚本、移到回收站（危险色，
+    /// 底部提示带「撤销」放回原处）。mac 自带脚本的「复制一份到我的脚本」Windows 没有：自带的命令是 C# 写的，没有脚本文件可复制。
+    /// </summary>
+    private MenuFlyout CommandMenu(LauncherBuiltIn row, ScriptCommand? own)
+    {
+        var menu = new MenuFlyout();
+        var pinned = new ToggleMenuFlyoutItem
+        {
+            Text = T("在主界面显示"),
+            IsChecked = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands).Contains(row.Id),
+        };
+        pinned.Click += (_, _) =>
+        {
+            SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, row.Id, pinned.IsChecked);
+            SettingsService.Save();
+        };
+        menu.Items.Add(pinned);
+        if (own is null)
+        {
+            return menu;
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var reveal = new MenuFlyoutItem { Text = T("在资源管理器中显示") };
+        reveal.Click += (_, _) => LauncherOpeners.Reveal(own.Path);
+        menu.Items.Add(reveal);
+        var edit = new MenuFlyoutItem { Text = T("编辑脚本") };
+        edit.Click += (_, _) => ScriptLibrary.Edit(own.Path);
+        menu.Items.Add(edit);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var recycle = new MenuFlyoutItem { Text = T("移到回收站"), Foreground = Theme.Critical() };
+        recycle.Click += (_, _) =>
+        {
+            if (LauncherOpeners.Recycle(own.Path, out var recycled) is { } error)
+            {
+                NoticeHost.Show(T("没能移到回收站"), error, NoticeTone.Error);
+                return;
+            }
+
+            ScriptLibrary.Refresh();
+            // 底部提示带「撤销」挪回原处（mac 第五轮体检 U5①，同启动器的「移到回收站」）；找不到回收站里那一项时只说能在回收站里还原
+            var undo = Array.Empty<NoticeAction>();
+            if (recycled is { } item)
+            {
+                undo =
+                [
+                    new NoticeAction(T("撤销"), () =>
+                    {
+                        if (LauncherOpeners.PutBack(item) is { } problem)
+                        {
+                            NoticeHost.Show(T("没能放回「{0}」", own.Title), problem, NoticeTone.Warning);
+                        }
+
+                        ScriptLibrary.Refresh();
+                    }),
+                ];
+            }
+
+            NoticeHost.Show(T("已移到回收站「{0}」", own.Title), undo.Length == 0 ? T("在回收站里能还原") : string.Empty, NoticeTone.Normal, undo);
+        };
+        menu.Items.Add(recycle);
+        return menu;
+    }
+
+    /// <summary>
+    /// 一行的图标（mac CommandRow.icon / ScriptIconView）：脚本头部 icon 写的图片（线程池里读）或表情，别的是 20 的色块；
+    /// 图片读不出来时名字下面一行橙字原因（mac iconProblem，B2）。Windows 不下载网址图标（MAC-DIFF 脚本命令），没有「下不下来」那一种。
+    /// </summary>
+    private static FrameworkElement CommandIcon(LauncherBuiltIn row, ScriptCommand? script, TextBlock problem)
+    {
+        var slot = new Grid { Width = 20, Height = 20 };
+        slot.Children.Add(KindTile.Create("launcher", row.Glyph, 20));
+        if (script is null)
+        {
+            return slot;
+        }
+
+        var icon = ScriptLibrary.IconFor(script);
+        if (icon is ScriptIcon.Emoji emoji)
+        {
+            slot.Children.Clear();
+            slot.Children.Add(new TextBlock { Text = emoji.Text, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        }
+
+        var images = new[] { script.Icon, script.IconDark }.OfType<ScriptIcon.Image>().Select(image => image.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (images.Count == 0)
+        {
+            return slot;
+        }
+
+        var shown = (icon as ScriptIcon.Image)?.Path;
+        _ = LoadAsync();
+        return slot;
+
+        async Task LoadAsync()
+        {
+            // 脚本文件夹可能在网络盘上：读文件在线程池里（同 ScriptLibrary）
+            var (bytes, failure) = await Task.Run(() => ReadScriptImages(shown, images));
+            if (bytes is { Length: > 0 })
+            {
+                slot.Children.Clear();
+                slot.Children.Add(new Image { Width = 20, Height = 20, Stretch = Stretch.Uniform, Source = IconSource(bytes) });
+            }
+
+            if (failure is not null)
+            {
+                problem.Text = failure;
+                problem.Visibility = Visibility.Visible;
+            }
+        }
+    }
+
+    /// <summary>脚本头部写的几张图（亮 / 暗）：读出要画的那张；有不在的、太大的给一句原因（同启动器 ScriptLibrary.ImageBytes 的 1 MB）。</summary>
+    private static (byte[]? Bytes, string? Failure) ReadScriptImages(string? shown, IReadOnlyList<string> paths)
+    {
+        byte[]? bytes = null;
+        string? failure = null;
+        foreach (var path in paths)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists)
+                {
+                    failure ??= T("图标找不到：{0}", info.Name);
+                }
+                else if (info.Length > 1024 * 1024)
+                {
+                    failure ??= T("图标太大（最多 1 MB）");
+                }
+                else if (string.Equals(path, shown, StringComparison.OrdinalIgnoreCase))
+                {
+                    bytes = File.ReadAllBytes(path);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failure ??= T("图标找不到：{0}", Path.GetFileName(path));
+            }
+        }
+
+        return (bytes, failure);
     }
 
     /// <summary>每条命令那一行下面的橙字（录错、注册不上的原因）。</summary>
@@ -435,6 +650,14 @@ internal sealed partial class SettingsWindow
                 box.ClearValue(Control.BorderBrushProperty);
                 ToolTipService.SetToolTip(box, null);
             }
+        }
+
+        // 页脚照 mac：列着的行里有撞了的就换成说先后的那句（复查 L967）
+        if (_commandFootnote is { } footnote)
+        {
+            footnote.Text = _aliasBoxes.Keys.Any(conflicts.Contains)
+                ? T("描了橙框的别名重复了（也算网页搜索的关键词和应用别名）：只打这个词时脚本排第一；后面接了空格和文字时，内置命令先认，其次脚本，网页搜索最后。改一个吧。")
+                : T("别名就是在启动器里要打的那个词，改了以后原来的词不再认；清空就只能按名字搜。关掉的不出现在搜索里。");
         }
     }
 
