@@ -46838,22 +46838,6 @@
         }
       }
     },
-    "版本 %@（%@）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %1$@ (%2$@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "版本 %1$@（%2$@）"
-          }
-        }
-      }
-    },
     "版本,更新,日志,发布,欢迎,引导" : {
       "localizations" : {
         "en" : {
