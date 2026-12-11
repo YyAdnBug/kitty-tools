@@ -29,7 +29,8 @@ internal sealed partial class SettingsWindow
         AddHeader(PageHeader("keepAwake"));
         var settings = SettingsService.Current;
 
-        _content.Children.Add(SettingsUi.Section(T("现在")));
+        _content.Children.Add(SettingsUi.Section(T("现在"), null,
+            T("也能在托盘、主界面里开，或者在启动器里输入「awake 2小时」「保持唤醒 到18点」。重启电脑、退出 Kitty Tools 后不再保持。")));
         _awakeAction = new ContentControl();
         _awakeStatus = SettingsUi.Card(T("保持唤醒"), T("没开"), _awakeAction);
         _content.Children.Add(Anchor("keepAwake.now", _awakeStatus));
@@ -46,14 +47,17 @@ internal sealed partial class SettingsWindow
             });
         }
 
-        Anchor("keepAwake.display", AddToggle(T("屏幕也不熄"), string.Empty, settings.KeepAwakeDisplay, isOn =>
+        // 「屏幕」自己一组（mac KeepAwakeTab）
+        _content.Children.Add(SettingsUi.Section(T("屏幕")));
+        Anchor("keepAwake.display", AddToggle(T("屏幕也不熄"), T("关掉就只防系统睡眠，屏幕照常熄灭（后台下载、跑任务时省电）"), settings.KeepAwakeDisplay, isOn =>
         {
             settings.KeepAwakeDisplay = isOn;
             SettingsService.Save();
-        }, T("关掉后只不让系统睡，屏幕照常按电源设置熄灭。")));
+        }));
 
         // 定时（跟着这台电脑，不同步）
-        _content.Children.Add(SettingsUi.Section(T("定时"), T("在这些时候自动保持唤醒；手动开的一段优先。跟着设置导出，不同步")));
+        _content.Children.Add(SettingsUi.Section(T("定时"), null,
+            T("结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台电脑：跟着设置导出，不同步。")));
         var schedule = KeepAwakeHost.Schedule;
         void Store(KeepAwakeSchedule next)
         {
@@ -63,7 +67,7 @@ internal sealed partial class SettingsWindow
 
         var summary = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 4, 0, 0) };
         void Show(KeepAwakeSchedule current) => summary.Text = current.IsOn ? T("现在的定时：{0}", current.Summary) : T("定时关着");
-        Anchor("keepAwake.schedule", AddToggle(T("按时段自动保持唤醒"), T("到了时段就开、出了时段就停"), schedule.IsOn, isOn =>
+        Anchor("keepAwake.schedule", AddToggle(T("按时段自动保持唤醒"), T("在时段里自动开始、出了时段自动停；手动开的那一段优先"), schedule.IsOn, isOn =>
         {
             schedule = schedule with { IsOn = isOn };
             Store(schedule);

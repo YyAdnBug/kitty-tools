@@ -845,5 +845,18 @@ public static partial class L10nTable
         ("Ctrl+R 重新翻译；划词来的翻译可以「替换原文」。", "Ctrl+R translates again; translations of selected text can “Replace Original”."),
         ("{0}和{1}都关着，先不同步；到 设置 › 通用 › 功能 里打开就接着同步", "{0} and {1} are off, so they don’t sync; turn them on in Settings › General › Features to resume"),
         ("想先看内容用 ↑↓；Ctrl 单击、Shift 单击照常多选。", "Use ↑↓ to look first; Ctrl-click and Shift-click still select several."),
+        // 设置焕新第三轮核对（PLAN-v44 §7）
+        ("也能在托盘、主界面里开，或者在启动器里输入「awake 2小时」「保持唤醒 到18点」。重启电脑、退出 Kitty Tools 后不再保持。", "You can also turn on Keep Awake from the tray or Home, or type “awake 2h” or “awake until 18:00” in the Launcher. It stops when you restart your PC or quit Kitty Tools."),
+        ("从托盘、启动器或自己设的快捷键开始", "Start it from the tray, the Launcher, or your shortcut"),
+        ("屏幕边上也不冒眼睛；标题照样晃一下。系统设置里关了「动画效果」时，这些动画都不做，标题也不晃。", "No eyes peek from the edges either; the title still wiggles. With Animation effects off in Windows Settings, none of these animations play and the title doesn’t wiggle."),
+        ("拖出来的框和截图用它，整扇窗口按自己的", "Used for dragged areas; whole windows keep their own"),
+        ("拖动框选，数字键换标注工具，Enter 拷贝", "Drag to select, number keys switch annotation tools, Enter copies"),
+        ("拖动调整顺序，点一行编辑，右键能上移、下移和删除。按全局快捷键选状态时，卡片也按这个顺序排。至少留一个；删掉的自带状态可以从「＋」里恢复。", "Drag to reorder, click a row to edit, or right-click to move up, move down, or delete. When you choose a status with the global shortcut, the cards follow this order. Keep at least one; deleted built-in statuses can be restored from +."),
+        ("拖动调整顺序，点一行编辑，右键能上移、下移和删除。排在最前面的状态就是全局快捷键进入的那个。至少留一个；删掉的自带状态可以从「＋」里恢复。", "Drag to reorder, click a row to edit, or right-click to move up, move down, or delete. The first status is the one the global shortcut enters. Keep at least one; deleted built-in statuses can be restored from +."),
+        ("按 Ctrl+S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时存到系统的「屏幕截图」文件夹。", "Press Ctrl+S or click “Save” in the toolbar to save here as “Screenshot date time.png”; a number is added if the name is taken. If you haven’t chosen one, the system Screenshots folder is used."),
+        ("数完再进框选，工具提示、菜单这类一按键就消失的也截得到；快捷键在快捷键页设。", "Selection starts when the countdown ends, so tooltips and menus that vanish on a keypress can be captured. Set its shortcut on the Shortcuts page."),
+        ("点一行编辑，右边的开关暂停或打开那一条；拖动调整顺序，右键能上移、下移和删除。一次性的提醒点了「知道了」就从列表里拿掉。", "Click a row to edit it, and use its switch to pause or resume it; drag to reorder, or right-click to move up, move down, or delete. One-time reminders are removed once you click Got It."),
+        ("结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台电脑：跟着设置导出，不同步。", "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this PC: it’s included in settings exports but isn’t synced."),
+        ("选「直角」就没有圆角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。", "Choose Square for no rounding. Screenshots get transparent corners (PNG); apps that don’t support transparency may show them black or white. A whole window you click keeps its own corners while “Add a shadow to window screenshots” is on; screen recordings and Scrolling Capture stay square."),
     ];
 }

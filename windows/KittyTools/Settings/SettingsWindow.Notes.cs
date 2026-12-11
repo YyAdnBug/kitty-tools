@@ -50,9 +50,11 @@ internal sealed partial class SettingsWindow
             settings.NotesMarkdown, isOn => Save(() => settings.NotesMarkdown = isOn),
             T("# 标题、**粗体**、*斜体*、`代码`、[链接](地址)、三个反引号围起来的代码块，这些写法直接显示成样式，标记只在光标所在的那一行露出来。")));
 
-        // 打开全部便签…、屏幕边缘 ›（同 mac：全部便签在屏幕边缘上面）
+        // 「全部便签」是「便签」组最后一行（mac：标题 + 副标题，右边按钮「打开全部便签…」）；屏幕边缘 › 自己一组
+        var openAll = new Button { Content = T("打开全部便签…") };
+        openAll.Click += (_, _) => NotesWindow.ShowWindow();
+        _content.Children.Add(Anchor("notes.openAll", SettingsUi.Card(T("全部便签"), T("看、改、搜索、归档便签，找回删掉的"), openAll)));
         _content.Children.Add(new Border { Height = 8 });
-        _content.Children.Add(Anchor("notes.openAll", SettingsUi.Card(T("打开全部便签…"), T("看、改、搜索、归档，找回删掉的"), null, NotesWindow.ShowWindow)));
         AddSubpageRow(T("屏幕边缘"), string.Empty, () => OpenSubpage("notes", "deck"), SettingsSummary.Deck(settings.NotesDeckEnabled, settings.NotesDeckEdge));
 
         // 数据（导出 / 导入不套开关）
@@ -66,8 +68,7 @@ internal sealed partial class SettingsWindow
         var import = new DropDownButton { Content = T("导入…"), IsEnabled = NoteStore.Instance is not null, Flyout = NotesTransfer.ImportMenu(this) };
         _content.Children.Add(Ungated(Anchor("notes.import", SettingsUi.Card(T("从 Markdown 导入"), T("导回导出过的不会重复"), import,
             info: T("别处的 .md 文件每个变成一条新便签。")))));
-
-        _content.Children.Add(new Border { Height = 8 });
+        // 按键那一行在「数据」组里（mac NotesTab 同一组）
         Anchor("notes.keys", AddShortcutsRow("notes", T("便签的按键"), T("快速记一条和便签窗口里的按键")));
     }
 
@@ -79,9 +80,8 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var value = SettingsSummary.Deck(settings.NotesDeckEnabled, settings.NotesDeckEdge);
-        // 按设置认、不按显示的字比（PLAN-v37：字跟着语言变）；中文和以前一样是「开着，在屏幕左边 / 右边」
-        AddSubpageHeader("notes", "deck", !settings.NotesDeckEnabled ? T("关着：屏幕边上不显示便签")
-            : settings.NotesDeckEdge == "left" ? T("开着，在屏幕左边") : T("开着，在屏幕右边"));
+        // 页头状态和外面那一行同一句（mac SubpageForm status）
+        AddSubpageHeader("notes", "deck", value.Text);
         // 那叠的实时预览（设置焕新 A2，mac 钉在 便签 › 屏幕边缘 子页：选项都在这里）
         AddPreview(SettingsPreview.Scene.Deck, Feature.Notes);
 
@@ -93,14 +93,14 @@ internal sealed partial class SettingsWindow
             RefreshPreview();
         }
 
-        _content.Children.Add(SettingsUi.Section(T("屏幕边缘"), null,
-            T("鼠标靠到屏幕边上的药丸就展开一列标签，点一张，便签在边上打开。按住 Alt 拖药丸可以换边、换高度。右键一张标签可以直接固定、换颜色、浮到屏幕上、归档、删除；右键「+」或标签之间的空处有新建便签、全部便签和设置。不挡任务栏。打开的便签点别处就收起，固定（Ctrl+P）之后不收。按住打开的便签顶上的空白处往外拖，它就浮在屏幕上、可以拉大小。浮着的便签一直在别的窗口上面；固定之后，重启还回到原处。")));
+        // 照 mac：第一组没有组标题，长说明并进总开关的 ⓘ
+        var deckInfo = T("关掉后便签照样能从快捷键、启动器和全部便签窗口打开。") + (L10n.IsEnglish ? " " : string.Empty) + T("鼠标靠到屏幕边上的药丸就展开一列标签，点一张，便签在边上打开。按住 Alt 拖药丸可以换边、换高度。右键一张标签可以直接固定、换颜色、浮到屏幕上、归档、删除；右键「+」或标签之间的空处有新建便签、全部便签和设置。不挡任务栏。打开的便签点别处就收起，固定（Ctrl+P）之后不收。按住打开的便签顶上的空白处往外拖，它就浮在屏幕上、可以拉大小。浮着的便签一直在别的窗口上面；固定之后，重启还回到原处。");
         Anchor("notes.deckEnabled", AddToggle(T("在屏幕边缘显示便签"), T("有了第一条便签才出现"),
             settings.NotesDeckEnabled, isOn =>
             {
                 Save(() => settings.NotesDeckEnabled = isOn);
                 BuildPage("notes");
-            }, T("关掉后便签照样能从快捷键、启动器和全部便签窗口打开。")));
+            }, deckInfo));
         var deckCards = new List<UIElement>();
         void Deck(Action add)
         {
@@ -180,7 +180,7 @@ internal sealed partial class SettingsWindow
             isOn => Save(() => settings.NotesDeckHidesPill = isOn))));
         Deck(() => preview = Anchor("notes.deckPreview", AddToggle(T("悬停预览"), T("停在标签上时显示开头几行"), settings.NotesDeckPreview,
             isOn => Save(() => settings.NotesDeckPreview = isOn))));
-        Deck(() => Anchor("notes.deckOpensOnHover", AddToggle(T("悬停即打开"), T("在标签上停一下就打开，不用点"), settings.NotesDeckOpensOnHover,
+        Deck(() => Anchor("notes.deckOpensOnHover", AddToggle(T("悬停即打开"), T("鼠标在标签上停一下就打开，不用点"), settings.NotesDeckOpensOnHover,
             isOn =>
             {
                 Save(() => settings.NotesDeckOpensOnHover = isOn);

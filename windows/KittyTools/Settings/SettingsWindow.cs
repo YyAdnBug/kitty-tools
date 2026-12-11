@@ -3368,8 +3368,10 @@ internal sealed partial class SettingsWindow : Window
             !string.IsNullOrWhiteSpace(SettingsService.Current.ScreenshotSaveFolder),
             folder => SettingsService.Current.ScreenshotSaveFolder = folder,
             T("Ctrl+S 存到这里"),
-            T("按 Ctrl+S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号；Ctrl+Shift+S 每次另存为。没选过时存到系统的「屏幕截图」文件夹。截图不会上传到任何服务。"))));
+            T("按 Ctrl+S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时存到系统的「屏幕截图」文件夹。"))));
         _content.Children.Add(saveFolder);
+        // 照 mac 分三组：保存到 ｜ 拷贝为 + 圆角 ｜ 快门声
+        _content.Children.Add(Ungated(new Border { Height = 8 }));
 
         // 截图拷贝为（PLAN-v15，同 mac 2026-11-06）：图像（默认）/ PNG 文件。截图里的每一种「拷贝」都看它。
         // 拷成的文件跟「存成 JPG」（PLAN-v29 S5，mac 10921d2b）
@@ -3386,13 +3388,16 @@ internal sealed partial class SettingsWindow : Window
             }, T("选 {0} 文件时，剪贴板里是一个图片文件，和复制一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。", fileKind)));
         // 截图圆角（PLAN-v26 S4，D5 = A：框选默认直角，单击整扇窗口跟窗口自己的圆角）
         var radii = new[] { 0, 4, 8, 12, 16, 20, 24 };
-        Anchor("screenshot.corners", AddCombo(T("截图圆角"), T("框选的框和截出来的图同一个圆角"), radii.Select(radius => radius == 0 ? T("直角") : $"{radius}").ToArray(),
+        // 副标题跟着「窗口截图带阴影」换（mac cornerSubtitle：开着时单击整扇窗口截的是窗口原形）
+        Anchor("screenshot.corners", AddCombo(T("截图圆角"),
+            SettingsService.Current.ScreenshotWindowShadow ? T("拖出来的框和截图用它，整扇窗口按自己的") : T("框选的框和截出来的图都是这个圆角"), radii.Select(radius => radius == 0 ? T("直角") : $"{radius}").ToArray(),
             Math.Max(0, Array.IndexOf(radii, (int)Math.Round(SettingsService.Current.ScreenshotCornerRadius))),
             index =>
             {
                 SettingsService.Current.ScreenshotCornerRadius = radii[index];
                 SettingsService.Save();
-            }, T("四角透明；单击截整扇窗口时跟着窗口自己的圆角。")));
+            }, T("选「直角」就没有圆角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。")));
+        _content.Children.Add(new Border { Height = 8 });
         // 快门声（PLAN-v9 S6）：右边先是「试听」，再是开关。
         var shutter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         var listen = new Button { Content = new FontIcon { Glyph = "\uE767", FontSize = 14 }, Padding = new Thickness(8, 4, 8, 4) };
@@ -3419,7 +3424,7 @@ internal sealed partial class SettingsWindow : Window
 
         _content.Children.Add(new Border { Height = 8 });
         Anchor("screenshot.keys", AddShortcutsRow("screenshot", T("框选、标注、长截图和录屏的按键"),
-            T("拖动框选，数字键换工具，Enter 拷贝")));
+            T("拖动框选，数字键换标注工具，Enter 拷贝")));
         // 截图时的快捷键在快捷键页改（同 mac ScreenshotTab 那一行，REVIEW R97）
         var shotKeys = new HyperlinkButton { Content = T("截图里的快捷键…") };
         shotKeys.Click += (_, _) => BuildPage("hotkeys");
@@ -3433,12 +3438,13 @@ internal sealed partial class SettingsWindow : Window
         var settings = SettingsService.Current;
         var value = SettingsSummary.ShotHistory(settings.ShotHistory, settings.ShotHistoryDays, settings.ShotHistoryMegabytes);
         // 按设置认、不按显示的字比（PLAN-v37：字跟着语言变）
-        AddSubpageHeader("screenshot", "history", !settings.ShotHistory ? T("关着：新截的不进历史，已有的留着") : T("保留 {0}", value.Text));
+        AddSubpageHeader("screenshot", "history", value.Text);
 
         // 照 mac：关掉「保留」时下面两行不显示（PLAN-v23 L4）
         Border? daysCard = null;
         Border? sizeCard = null;
-        Anchor("screenshot.history", AddToggle(T("保留截图历史"), T("能回头改标注、再钉一次"),
+        // 管数据的，截图功能关着照常能拨（mac 子页不套 gated）
+        Ungated(Anchor("screenshot.history", AddToggle(T("保留截图历史"), T("能回头改标注、再钉一次"),
             settings.ShotHistory,
             value =>
             {
@@ -3450,7 +3456,7 @@ internal sealed partial class SettingsWindow : Window
                     // 开关带出的子行淡入（设置焕新 A7，mac $x.revealsRows）
                     Reveal(daysCard, sizeCard);
                 }
-            }, T("截图、长截图、钉过的图和录屏录音都留在这里；打码会直接打进存下的图。历史只在这台电脑上，不跟着同步。")));
+            }, T("截图、长截图、钉过的图和录屏录音都留在这里；打码会直接打进存下的图。历史只在这台电脑上，不跟着同步。"))));
         // 两个上限：换到会删掉历史的那一档先问，取消回原值（第四轮体检 E24，同剪贴板 E4）。管数据的：功能关着也能改（PLAN-v28：不进恢复默认）
         var days = new[] { 7, 30, 90, 0 };
         var dayTitles = new[] { T("7 天"), T("30 天"), T("90 天"), T("一直留着") };
@@ -3466,7 +3472,6 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
                 ShotHistory.Instance?.Prune();
             }));
-        SettingsUi.MarkChild(daysCard);
         _content.Children.Add(Ungated(Anchor("screenshot.historyDays", daysCard)));
         var sizes = new[] { 1024, 2048, 5120, 0 };
         var sizeTitles = new[] { "1 GB", "2 GB", "5 GB", T("不限") };
@@ -3482,10 +3487,10 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
                 ShotHistory.Instance?.Prune();
             }));
-        SettingsUi.MarkChild(sizeCard);
         daysCard.Visibility = sizeCard.Visibility = settings.ShotHistory ? Visibility.Visible : Visibility.Collapsed;
         _content.Children.Add(Ungated(Anchor("screenshot.historySize", sizeCard)));
-        var historyButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // 照 mac：同一个框里没有标题的一行，左「打开截图历史…」、右危险色「现在清空…」
+        var historyButtons = new Grid();
         var openHistory = new Button { Content = T("打开截图历史…") };
         openHistory.Click += (_, _) => ShotHistoryWindow.ShowWindow();
         historyButtons.Children.Add(openHistory);
@@ -3495,6 +3500,7 @@ internal sealed partial class SettingsWindow : Window
             Content = T("现在清空…"),
             Foreground = Theme.Critical(),
             IsEnabled = ShotHistory.Instance?.Items.Count > 0,
+            HorizontalAlignment = HorizontalAlignment.Right,
         };
         clearHistory.Click += async (_, _) =>
         {
@@ -3523,7 +3529,7 @@ internal sealed partial class SettingsWindow : Window
             BuildPage("screenshot");
         };
         historyButtons.Children.Add(clearHistory);
-        _content.Children.Add(Ungated(Anchor("screenshot.historyOpen", SettingsUi.Card(T("截图历史"), T("看、拷贝、再钉出来，或者删掉"), historyButtons))));
+        _content.Children.Add(Ungated(Anchor("screenshot.historyOpen", SettingsUi.Row(historyButtons))));
         // 会删数据：页脚留一句（PLAN-v28 X6）
         _content.Children.Add(Ungated(SettingsUi.Footnote(T("超过保留期或占用时先删最旧的；存到文件夹里的不动。"))));
     }
@@ -3546,6 +3552,8 @@ internal sealed partial class SettingsWindow : Window
                 settings.ScreenshotSavesOneX = value;
                 SettingsService.Save();
             }, T("比如 150% 的屏，长宽各缩到三分之二。存储、拖出去、拷贝、共享的都按这个大小；截图历史里留的原图不变。")));
+        // 照 mac 分组：存的文件 ｜ 指针 + 桌面图标 ｜ 阴影 + 延时 ｜ 框选 ｜ 钉图 ｜ 识字（组和组之间空一格，不写组标题）
+        _content.Children.Add(new Border { Height = 8 });
         Anchor("screenshot.cursor", AddToggle(T("截图带上鼠标指针"), string.Empty,
             settings.ScreenshotCursor,
             value =>
@@ -3554,6 +3562,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             }, T("带上的是按快捷键那一刻的指针；识字、截图翻译不带。")));
         AddHideDesktopIconsToggle("screenshot.hideDesktop");
+        _content.Children.Add(new Border { Height = 8 });
         Anchor("screenshot.windowShadow", AddToggle(T("窗口截图带阴影"), string.Empty,
             settings.ScreenshotWindowShadow, value =>
             {
@@ -3561,16 +3570,16 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             }, T("单独抓那一扇窗口（被挡住的部分也截得到）；关掉照旧按矩形裁。")));
         var delays = new[] { 5, 10 };
-        Anchor("screenshot.delay", AddSegmented(T("延时截图等几秒"), T("倒数完再进框选"), new[] { T("5 秒"), T("10 秒") },
+        Anchor("screenshot.delay", AddCombo(T("延时截图倒数"), T("从托盘、启动器或自己设的快捷键开始"), new[] { T("5 秒"), T("10 秒") },
             settings.ScreenshotDelay == 10 ? 1 : 0,
             index =>
             {
                 settings.ScreenshotDelay = delays[index];
                 SettingsService.Save();
-            }, T("用来截悬停才出来的提示、展开的菜单。")));
+            }, T("数完再进框选，工具提示、菜单这类一按键就消失的也截得到；快捷键在快捷键页设。")));
 
         // 框选（PLAN-v26 S1，mac 0.10.0 f638e46f；工具栏位置 PLAN-v12 N4；保持原色 PLAN-v16 S2）
-        _content.Children.Add(SettingsUi.Section(T("框选")));
+        _content.Children.Add(new Border { Height = 8 });
         Anchor("screenshot.hint", AddToggle(T("框选时显示操作提示"), string.Empty,
             settings.ScreenshotShowsHint, value =>
             {
@@ -3626,14 +3635,15 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             }, T("单击截下；滚轮换一层大小，Tab 只认整扇窗口。截图翻译、识字不认。选「连网页里的也认」时，浏览器、用网页做界面的程序要被问一次才交出网页里的元素，第一次停到这种窗口上时多问一两次，那个程序会一直开着辅助功能的那一档到它退出。")));
 
-        // 钉图和识字
-        _content.Children.Add(SettingsUi.Section(T("钉图和识字")));
+        // 钉图 ｜ 识字
+        _content.Children.Add(new Border { Height = 8 });
         Anchor("screenshot.pinText", AddToggle(T("钉图上的字可以直接选"), string.Empty,
             settings.PinSelectsText, value =>
             {
                 settings.PinSelectsText = value;
                 SettingsService.Save();
             }, T("Ctrl+C 拷贝、Ctrl+A 全选，右键翻译、搜索、查词；空白处照旧拖着挪，按住 Alt 在哪都能挪。")));
+        _content.Children.Add(new Border { Height = 8 });
         Anchor("screenshot.joinLines", AddToggle(T("识字后把同一段里的换行接起来"), string.Empty,
             settings.OcrJoinLines,
             value =>
@@ -3764,7 +3774,7 @@ internal sealed partial class SettingsWindow : Window
 
         _content.Children.Add(new Border { Height = 8 });
         Anchor("record.keys", AddShortcutsRow("record", T("录屏和录音的按键"),
-            T("Enter 开始，再按一次快捷键停止")));
+            T("Enter 开始，再按一次快捷键停止"), T("框选和截图一样，双击选区也开始，Esc 取消。")));
         AddAdvancedRow("record");
     }
 
@@ -4499,22 +4509,19 @@ internal sealed partial class SettingsWindow : Window
                 IsTextSelectionEnabled = true,
             },
         });
-        _updateRow = new Border { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 32, Child = UpdateRow() };
+        _updateRow = new Border { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 24, Child = UpdateRow() };  // mac AboutTab 定高 24
         hero.Children.Add(_updateRow);
         var autoCheck = new CheckBox
         {
             Content = T("自动检查更新"),
             IsChecked = SettingsService.Current.AutoCheckUpdates,
-            HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = Theme.SecondaryText(),
         };
-        // PLAN-v11 F7（mac X11）：有新版本时在后台下好，点「退出」时装上；自动检查关着时没有意义，跟着变灰。
+        // PLAN-v11 F7（mac X11）：有新版本时在后台下好，点「退出」时装上；照 mac 不跟着「自动检查」变灰（手动查到的也照它下）
         var installOnQuit = new CheckBox
         {
             Content = T("在后台下载新版本，退出时安装"),
             IsChecked = SettingsService.Current.UpdateInstallOnQuit,
-            IsEnabled = SettingsService.Current.AutoCheckUpdates,
-            HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = Theme.SecondaryText(),
         };
         installOnQuit.Click += (_, _) =>
@@ -4530,10 +4537,12 @@ internal sealed partial class SettingsWindow : Window
         {
             SettingsService.Current.AutoCheckUpdates = autoCheck.IsChecked == true;
             SettingsService.Save();
-            installOnQuit.IsEnabled = autoCheck.IsChecked == true;
         };
-        hero.Children.Add(Anchor("about.autoCheck", autoCheck));
-        hero.Children.Add(Anchor("about.installOnQuit", installOnQuit));
+        // 三个勾选框一列左对齐、整列居中（mac AboutTab）
+        var checksColumn = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        hero.Children.Add(checksColumn);
+        checksColumn.Children.Add(Anchor("about.autoCheck", autoCheck));
+        checksColumn.Children.Add(Anchor("about.installOnQuit", installOnQuit));
         // 抢先体验（PLAN-v35 D5，mac e772f475 产品体检 P1）：也认预发布。拨了之后的收起、重查在 UpdateService.EarlyAccessChanged
         // （ShellRuntime 存设置后看到它变了才调，同步、导入改的也走那里）。副标题同 mac：标题下面一行小一档、淡一档的字
         var earlyLabel = new StackPanel();
@@ -4548,7 +4557,6 @@ internal sealed partial class SettingsWindow : Window
         {
             Content = earlyLabel,
             IsChecked = SettingsService.Current.UpdateEarlyAccess,
-            HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = Theme.SecondaryText(),
         };
         AutomationProperties.SetName(earlyAccess, T("抢先体验：先收到还没正式发布的版本"));
@@ -4557,7 +4565,7 @@ internal sealed partial class SettingsWindow : Window
             SettingsService.Current.UpdateEarlyAccess = earlyAccess.IsChecked == true;
             SettingsService.Save();
         };
-        hero.Children.Add(Anchor("about.earlyAccess", earlyAccess));
+        checksColumn.Children.Add(Anchor("about.earlyAccess", earlyAccess));
         var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, HorizontalAlignment = HorizontalAlignment.Center };
         var releases = new HyperlinkButton { Content = T("打开发布页") };
         releases.Click += (_, _) => LauncherOpeners.Start(ReleasesPage);
@@ -4609,7 +4617,7 @@ internal sealed partial class SettingsWindow : Window
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var license = new HyperlinkButton { Content = T("许可"), Padding = new Thickness(4, 0, 4, 0) };
+        var license = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
         license.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "StatusEmoji", "LICENSE.txt"));
         credit.Children.Add(license);
         _content.Children.Add(credit);
@@ -4623,7 +4631,7 @@ internal sealed partial class SettingsWindow : Window
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var noteLicense = new HyperlinkButton { Content = T("许可"), Padding = new Thickness(4, 0, 4, 0) };
+        var noteLicense = new HyperlinkButton { Content = T("许可全文"), Padding = new Thickness(4, 0, 4, 0) };
         AutomationProperties.SetName(noteLicense, T("便签参考的 Noty 的许可全文"));
         noteLicense.Click += (_, _) => LauncherOpeners.Start(Path.Combine(AppContext.BaseDirectory, "Resources", "notes-LICENSE.txt"));
         noteCredit.Children.Add(noteLicense);
@@ -5166,15 +5174,15 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>通用 › 功能一行的家族色块（mac FeatureToggle）：和侧栏那一页同一个；录屏是「录制」页的截图粉 + 录制符号。</summary>
-    private static Border FeatureTile(Feature feature)
+    private static Border FeatureTile(Feature feature, double size = 20)
     {
         if (feature == Feature.Recording)
         {
-            return KindTile.Create("capture", FeatureIcons.Record, 20);
+            return KindTile.Create("capture", FeatureIcons.Record, size);
         }
 
         var tag = Features.Key(feature);
-        return KindTile.Create(FamilyForPage(tag), Pages.First(page => page.Tag == tag).Glyph, 20);
+        return KindTile.Create(FamilyForPage(tag), Pages.First(page => page.Tag == tag).Glyph, size);
     }
 
     /// <summary>快捷键页一行的家族色块（mac HotKeyAction.symbol / color）：剪贴板蓝、启动器紫、翻译绿、截图和录屏粉。</summary>

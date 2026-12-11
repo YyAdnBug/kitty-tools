@@ -366,7 +366,7 @@ public static class SettingsIndex
         Row("screenshot.cursor", A, "截图带上鼠标指针", "指针,鼠标指针,光标", "ScreenshotCursor");
         Row("screenshot.hideDesktop", A, "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
         Row("screenshot.windowShadow", A, "窗口截图带阴影", "阴影,窗口", "ScreenshotWindowShadow");
-        Row("screenshot.delay", A, "延时截图等几秒", "延时,倒数", "ScreenshotDelay");
+        Row("screenshot.delay", A, "延时截图倒数", "延时,倒数,等几秒", "ScreenshotDelay");
         Row("screenshot.hint", A, "框选时显示操作提示", "提示", "ScreenshotShowsHint");
         Row("screenshot.loupe", A, "框选时的放大镜", "放大镜,取色,色值", "ScreenshotLoupe");
         Row("screenshot.toolbar", A, "工具栏位置", "工具栏,靠右,居中,录制条", "ScreenshotToolbarAlign");

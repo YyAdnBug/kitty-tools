@@ -26,8 +26,8 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        _content.Children.Add(Anchor("hotkeys.shotTools", (FrameworkElement)SettingsUi.Section(T("截图时：标注工具"))));
-        _content.Children.Add(SettingsUi.Footnote(T("只在截图框选和标注里有效，单个键也行")));
+        // 那句是组标题的第二行（mac HotkeysTab 组标题下的副标题），不是页脚
+        _content.Children.Add(Anchor("hotkeys.shotTools", (FrameworkElement)SettingsUi.Section(T("截图时：标注工具"), T("只在截图框选和标注里有效，单个键也行"))));
         foreach (var entry in ShotKeys.Tools)
         {
             _content.Children.Add(ShotKeyRow(entry));

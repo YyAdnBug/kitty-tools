@@ -79,7 +79,7 @@ internal sealed partial class SettingsWindow
         };
         var checks = new Dictionary<string, FontIcon>();
         var screen = 0;
-        var body = new Border { Width = 540, MinHeight = 400, Child = OnboardingWelcome() };
+        var body = new Border { Width = 580, MinHeight = 520, Child = OnboardingWelcome() };  // mac OnboardingView 580 × 至少 520
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
@@ -88,7 +88,8 @@ internal sealed partial class SettingsWindow
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = _shell.XamlRoot,
         };
-        dialog.Resources["ContentDialogMaxWidth"] = 620.0;
+        dialog.Resources["ContentDialogMaxWidth"] = 660.0;
+        dialog.Resources["ContentDialogMaxHeight"] = 760.0;
         // 照 mac（PLAN-v44）：奶油底（mac Style.brandCream）、品牌粉的主按钮；换屏从右边滑进来（mac settle 滑动）
         dialog.Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark
             ? Windows.UI.Color.FromArgb(255, 42, 29, 34)
@@ -230,14 +231,13 @@ internal sealed partial class SettingsWindow
             }
 
             var feature = features[index];
+            // 色块和名字是勾选框的内容：点它们也算勾（mac OnboardingView 整块是 Toggle 的 label）
             var item = new Grid { ColumnSpacing = 10 };
             item.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            item.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             item.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var tile = FeatureTile(feature);
+            var tile = FeatureTile(feature, 24);
             tile.VerticalAlignment = VerticalAlignment.Top;
-            tile.Opacity = Features.IsOn(feature) ? 1 : 0.45;
-            Grid.SetColumn(tile, 1);
+            tile.Opacity = Features.IsOn(feature) ? 1 : SettingsUi.DisabledOpacity;
             item.Children.Add(tile);
             var text = new StackPanel { Spacing = 1 };
             text.Children.Add(new TextBlock { Text = Features.Title(feature), FontWeight = Microsoft.UI.Text.FontWeights.Medium });
@@ -248,23 +248,30 @@ internal sealed partial class SettingsWindow
                 Foreground = Theme.SecondaryText(),
                 TextWrapping = TextWrapping.Wrap,
             });
-            Grid.SetColumn(text, 2);
+            Grid.SetColumn(text, 1);
             item.Children.Add(text);
             // 勾选框就是功能开关（立即生效，热键、托盘跟着换）
-            var choice = new CheckBox { IsChecked = Features.IsOn(feature), MinWidth = 0, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top };
+            var choice = new CheckBox
+            {
+                IsChecked = Features.IsOn(feature),
+                MinWidth = 0,
+                Padding = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = item,
+            };
             AutomationProperties.SetName(choice, T("{0}：{1}", Features.Title(feature), Features.Blurb(feature)));
             void Changed(bool on)
             {
                 Features.Set(feature, on);
-                tile.Opacity = on ? 1 : 0.45;
+                tile.Opacity = on ? 1 : SettingsUi.DisabledOpacity;
             }
 
             choice.Checked += (_, _) => Changed(true);
             choice.Unchecked += (_, _) => Changed(false);
-            item.Children.Add(choice);
-            Grid.SetRow(item, index / 2);
-            Grid.SetColumn(item, index % 2);
-            grid.Children.Add(item);
+            Grid.SetRow(choice, index / 2);
+            Grid.SetColumn(choice, index % 2);
+            grid.Children.Add(choice);
         }
 
         panel.Children.Add(OnboardingCard(grid));
@@ -294,7 +301,8 @@ internal sealed partial class SettingsWindow
         var heading = OnboardingHeading(T("按一下试试"), T("在任何程序里按下这些键，对应的功能就会出来"));
         panel.Children.Add(heading);
 
-        var rows = new StackPanel { Spacing = 10 };
+        // 照 mac：24 色块、名字中粗、✓ 在键帽左边、键帽贴右、行间发丝线（GroupCards 同一套分隔）
+        var rows = new StackPanel { Spacing = 0 };
         checks.Clear();
         foreach (var action in OnboardingHotKeys)
         {
@@ -305,30 +313,36 @@ internal sealed partial class SettingsWindow
                 continue;
             }
 
-            var row = new Grid { ColumnSpacing = 10 };
+            var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 7, 0, 7) };
+            if (rows.Children.Count > 0)
+            {
+                row.BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
+                row.BorderThickness = new Thickness(0, 1, 0, 0);
+            }
+
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-            row.Children.Add(HotKeyTile(action));
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(KindTile.Create(HotKeyFamily(action), HotKeyGlyph(action), 24));
             // 动作名是快捷键表里的中文、显示时 T；同字不同义的「截图」用 mac 的显式键（同托盘菜单）
             var title = action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图") : T(definition.DisplayName);
-            var name = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontWeight = Microsoft.UI.Text.FontWeights.Medium };
             Grid.SetColumn(name, 1);
             row.Children.Add(name);
             var keys = SettingsUi.KeyCaps(HotKeyManager.FormatFor(action));
-            Grid.SetColumn((FrameworkElement)keys, 2);
+            Grid.SetColumn((FrameworkElement)keys, 3);
             row.Children.Add(keys);
             var check = new FontIcon
             {
                 Glyph = Glyphs.Check,
-                FontSize = 14,
-                Foreground = Theme.Success(),
+                FontSize = 16,
+                Foreground = new SolidColorBrush(Theme.AccentColor),
                 Visibility = Visibility.Collapsed,
                 VerticalAlignment = VerticalAlignment.Center,
             };
             AutomationProperties.SetName(check, T("按过了「{0}」", title));
-            Grid.SetColumn(check, 3);
+            Grid.SetColumn(check, 2);
             row.Children.Add(check);
             checks[action] = check;
             rows.Children.Add(row);

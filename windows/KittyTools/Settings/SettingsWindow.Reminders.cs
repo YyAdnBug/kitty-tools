@@ -67,7 +67,7 @@ internal sealed partial class SettingsWindow
         }
 
         _content.Children.Add(Anchor("reminders.list", (FrameworkElement)SettingsUi.Section(T("提醒"), null,
-            T("点一行编辑，拖动调整顺序，右键能上移、下移和删除；一次性的提醒点了「知道了」就删掉。示例默认关着，打开才响。"))));
+            T("点一行编辑，右边的开关暂停或打开那一条；拖动调整顺序，右键能上移、下移和删除。一次性的提醒点了「知道了」就从列表里拿掉。"))));
         if (reminders.Count == 0)
         {
             // 整个列表空着：探头猫 + 正中的按钮，「＋」藏起来（设置焕新 A6，mac RemindersTab 的 EmptyIllustration）
@@ -125,14 +125,14 @@ internal sealed partial class SettingsWindow
         // 到点之后（mac RemindersTab「到点之后」，REVIEW R102）
         _content.Children.Add(SettingsUi.Section(T("到点之后"), null,
             T("电脑睡着、锁着屏、在状态屏里，或者没打开 Kitty 时到点的提醒，晚 5 分钟以内的照常提醒，更晚的回来后合成一条告诉你。每隔一阵的提醒碰上锁屏、睡眠，或者 5 分钟没碰键盘鼠标，算休息过了，回来重新数。正在录屏录音时边框和全屏都降成提示、也不出声。")));
-        Anchor("reminders.snooze", AddCombo(T("「稍后」推多久"), T("过这么久再提醒一次"),
+        Anchor("reminders.snooze", AddCombo(T("「稍后」推多久"), T("提醒到点后点「稍后」，过这么久再提醒一次"),
             Reminders.SnoozeChoices.Select(minutes => T("{0} 分钟", minutes)).ToArray(),
             Math.Max(0, Array.IndexOf(Reminders.SnoozeChoices, settings.RemindersSnoozeMinutes)),
             index =>
             {
                 settings.RemindersSnoozeMinutes = Reminders.SnoozeChoices[index];
                 SettingsService.Save();
-            }, T("提醒到点后点「稍后」，过这么久再提醒一次；全屏提醒上另有 15 分钟、1 小时。")));
+            }));
     }
 
     /// <summary>一行提醒：表情（没选的是家族色块）+ 标题 + 摘要 + 开关；点一下编辑，右键 编辑… / 上移 / 下移 / 删除。</summary>
