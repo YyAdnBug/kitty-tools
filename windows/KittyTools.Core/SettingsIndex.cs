@@ -71,6 +71,8 @@ public static class SettingsIndex
         new SettingsSubpage("notes", "deck", "屏幕边缘"),
         // PLAN-v29 M1（mac 在 通用 › 菜单栏，Windows 没有菜单栏那一组，§5 第 2 条）
         new SettingsSubpage("general", "home", "主界面"),
+        // PLAN-v45（mac ExternalNoticesPage：通用「提示」最下面推进去）
+        new SettingsSubpage("general", "external", "其他 App 发来的提示"),
         // PLAN-v33（mac CompressSkipPage：从「压缩和解压」推进去）
         new SettingsSubpage("finderMenu", "skip", "压缩时跳过"),
     };
@@ -372,11 +374,17 @@ public static class SettingsIndex
         Row("general.noticeLength", null, "提示停多久", "提示,轻提示,停留,多久", "NoticeLength");
         Row("general.hidesInFullScreen", null, "全屏时藏起来", "全屏,提示,游戏,视频", "NoticeHidesInFullScreen");
         Row("general.hidesFromCapture", null, "截图、录屏时藏起来", "截图,录屏,提示,共享屏幕", "NoticeHidesFromCapture");
+        // 其他 App 发来的提示（PLAN-v45，id 和搜索词同 mac；设置是这台电脑自己的，不登记设置键）
+        Row("general.externalNotices", "external", "接收其他 App 发来的提示", "外部推送,推送,通知,脚本,AI,命令行,kittytools,网址,url scheme,钩子,hooks");
+        Row("general.externalSound", "external", "提示音", "声音,铃声,sound,外部推送");
+        Row("general.externalFormat", "external", "怎么发", "网址,格式,例子,notify,url scheme,start");
         // 「顶部胶囊」一组（PLAN-v34；mac 是 island.nowPlaying / island.mediaColor，这里的页按 id 前缀认，归通用页）
         Row("general.capsuleRecording", null, "录屏、录音的计时", "顶部胶囊,灵动岛,刘海,活动,录屏,录音,计时,关闭刘海,关掉刘海", "CapsuleRecording");
         Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数,关闭刘海,关掉刘海", "CapsuleReminder");
         Row("general.capsuleNowPlaying", null, "正在播放", "顶部胶囊,灵动岛,刘海,活动,音乐,歌,媒体,播放,关闭刘海,关掉刘海", "CapsuleNowPlaying");
         Row("general.capsuleMediaColor", null, "跳动条和进度条的颜色", "顶部胶囊,正在播放,封面,颜色", "CapsuleMediaColor");
+        Row("general.capsuleHoverExpands", null, "停在胶囊上自动展开", "顶部胶囊,灵动岛,刘海,悬停,停上去,自动展开", "IslandHoverExpands");
+        Row("general.capsuleHoverDelay", null, "停多久展开", "顶部胶囊,悬停,自动展开,多久", "IslandHoverDelay");
         Row("general.microphone", null, "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
         Row("general.syncSettings", "sync", "设置与快捷键", "同步设置,同步快捷键");
@@ -388,10 +396,10 @@ public static class SettingsIndex
         Row("general.uninstall", null, "从这台电脑移除 Kitty Tools…", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
-        // 主界面（PLAN-v29 M1 M2，mac general.homeIcons / homeGrouped / homeTiles）
-        Row("general.homeIcons", "home", "主界面的图标", "主界面,彩色,单色,颜色", "HomeIconStyle");
+        // 主界面（PLAN-v29 M1 M2，mac general.homeGrouped / homeTiles；「主界面的图标」单色 / 彩色 mac d59f21eb 删了，图标一律家族色的色块）
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
-        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden", "HomeCommands");
+        // 放进主界面的命令是用户自己攒的：不登记 HomeCommands（「恢复默认」不该清掉它，PLAN-v45 R247，mac 5e563b04 U2）
+        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden");
 
         // 剪贴板
         Row("clipboard.retention", null, "保留普通历史", "历史,天数,保留,永久", "ClipboardRetentionDays");
@@ -525,13 +533,20 @@ public static class SettingsIndex
         // 不重排的页（PLAN-v28 §1.8）：行不挪，登记进搜索
         Row("reminders.list", null, "提醒", "定时,闹钟,喝水,休息,每天,每周,工作日,间隔");
         Row("reminders.snooze", null, "「稍后」推多久", "稍后,推迟", "RemindersSnoozeMinutes");
+        // PLAN-v45 块 7 复查（mac reminders.focus + reminders.calls 合成一行，Windows 没有专注模式；搜索词同 mac search.reminders.calls）
+        Row("reminders.calls", null, "开会、通话时，到点的提醒", "开会,通话,会议,麦克风,勿扰,专注,meeting,call,microphone,do not disturb",
+            "RemindersDuringFocus", "RemindersDuringCalls");
         Row("statusScreen.list", null, "状态", "告示,清洁,擦屏幕,请勿触碰,马上回来");
         Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
         Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
+        // PLAN-v45 R247（mac 5e563b04 U10 statusEmojiDownloads）：状态屏页「动画」那一行；提醒页同一个设置不挂锚
+        Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图,network,thumbnail", "EmojiPackDownloads");
         Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,Esc", "StatusScreenExitHint");
         Row("keepAwake.now", null, "保持唤醒", "awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");
         Row("keepAwake.schedule", null, "按时段自动保持唤醒", "定时,时段,工作日,全天");
+        // PLAN-v45（mac keepAwake.apps）：用户自己攒的名单，不登记键（「恢复默认」不该清掉它）
+        Row("keepAwake.apps", null, "这些 App 开着时", "App,应用,程序,自动,开着,application,open,running");
         // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
         Row("bluetoothSnooze.lidOnly", null, "只在合上盖子时关", "合盖,盖子", "BluetoothSnoozeLidOnly");
         Row("bluetoothSnooze.reopen", null, "醒来时重新打开蓝牙", "唤醒", "BluetoothSnoozeReopen");
@@ -545,13 +560,18 @@ public static class SettingsIndex
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
-        // PLAN-v33 插件（id 同 mac SettingsIndex：finderMenu.*，一组一项；Windows 没有 hidden、folders、openWith 那三组）
-        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,tar");
-        Row("finderMenu.newFile", null, "新建文件", "新建,文本文件", "FinderMenuNewFile");
-        Row("finderMenu.copy", null, "拷贝", "拷贝路径,复制路径,名称,图中文字,识字", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText");
-        Row("finderMenu.organize", null, "整理文件", "移动,复制,移动到,复制到", "FinderMenuTransfer");
-        Row("finderMenu.archive", null, "压缩和解压", "压缩,解压,zip,7z,tar", "FinderMenuCompress", "FinderMenuExtract", "FinderTrashAfterExtract");
-        Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git", "FinderCompressSkip");
+        // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
+        // trashAfterExtract；压缩时跳过是推进去的子页，id 照旧 finderMenu.skip；Windows 没有 folders、openWith、newFile 模板、keys）
+        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,tar");
+        Row("finderMenu.items", null, "右键菜单",
+            "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单",
+            "FinderMenuNewFile", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText", "FinderMenuTranslateText", "FinderMenuPin",
+            "FinderMenuTransfer", "FinderMenuCopyTo", "FinderMenuCompress", "FinderMenuExtract",
+            "FinderMenuTopNewFile", "FinderMenuTopCopyPath", "FinderMenuTopCopyName", "FinderMenuTopCopyText", "FinderMenuTopTranslateText",
+            "FinderMenuTopPin", "FinderMenuTopTransfer", "FinderMenuTopCopyTo", "FinderMenuTopCompress", "FinderMenuTopExtract");
+        Row("finderMenu.icons", null, "菜单里显示图标", "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐", "FinderMenuIcons");
+        Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git,忽略", "FinderCompressSkip");
+        Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");

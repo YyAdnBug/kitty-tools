@@ -14,10 +14,12 @@ namespace KittyTools.Core;
 
 /// <summary>查到的那一版：清单那份（FromManifest，带 sha256、不是预发布）或者发布列表里挑出来的（预发布只会从这里来）。</summary>
 public sealed record UpdateFound(
-    string Version, string? Page, string? ZipUrl, string? HashUrl, string? AssetName, string? Sha256, bool Prerelease, bool FromManifest)
+    string Version, string? Page, string? ZipUrl, string? HashUrl, string? AssetName, string? Sha256, bool Prerelease, bool FromManifest,
+    string? Notes = null)
 {
+    /// <summary>清单那份带着摘要（PLAN-v45 R243）；发布列表那份没有。</summary>
     public static UpdateFound From(UpdateOffer offer)
-        => new(offer.Version, offer.Page, offer.ZipUrl, offer.HashUrl, offer.AssetName, offer.Sha256, false, true);
+        => new(offer.Version, offer.Page, offer.ZipUrl, offer.HashUrl, offer.AssetName, offer.Sha256, false, true, offer.Notes);
 }
 
 public static partial class UpdateReleases

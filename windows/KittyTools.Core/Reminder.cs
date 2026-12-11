@@ -163,8 +163,8 @@ public sealed class Reminder
     public int NagMinutes { get; set; }
 
     /// <summary>
-    /// 专注模式时也照常提醒（mac 0.10.0，默认关）。Windows 不认专注模式（PLAN-v26 E4 先不跟），只原样存着、同步、导出，
-    /// 不然 mac 那边设的会被这边编回去时冲掉。
+    /// 专注模式时也照常提醒（mac 0.10.0，默认关）。Windows 不认专注模式（PLAN-v26 E4），但认开会、通话（PLAN-v45 块 7 复查，
+    /// mac 6e454d02 N6：开会时照专注模式那一档出）：开着的这一条开会时照常提醒（详情页「开会、通话时也照常提醒」）。同步、导出照旧。
     /// </summary>
     public bool DuringFocus { get; set; }
 

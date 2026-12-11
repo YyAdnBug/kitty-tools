@@ -158,8 +158,11 @@ internal static partial class ReminderSound
         }
     }
 
-    /// <summary>放一声（换掉正在放的）：自己选的文件放它（最多 30 秒），系统的放 %WINDIR%\Media 里那个，都没有放系统的通知声。</summary>
-    public static void Play(string id, bool preview = false)
+    /// <summary>
+    /// 放一声（换掉正在放的）：自己选的文件放它（最多 30 秒；limitSeconds 给了就按它，外来提示是 5 秒），系统的放 %WINDIR%\Media 里那个，
+    /// 都没有放系统的通知声。
+    /// </summary>
+    public static void Play(string id, bool preview = false, double? limitSeconds = null)
     {
         Stop();
         if (Reminders.ChimeFileName(id) is { } name && File.Exists(Path.Combine(Folder, name)))
@@ -174,7 +177,7 @@ internal static partial class ReminderSound
                 if (queue is not null)
                 {
                     _cutoff ??= queue.CreateTimer();
-                    _cutoff.Interval = TimeSpan.FromSeconds(Reminders.MaxChimeSeconds);
+                    _cutoff.Interval = TimeSpan.FromSeconds(limitSeconds ?? Reminders.MaxChimeSeconds);
                     _cutoff.IsRepeating = false;
                     _cutoff.Tick -= OnCutoff;
                     _cutoff.Tick += OnCutoff;

@@ -1,8 +1,9 @@
 // 动效：mac 的七条弹簧在 Windows 上的做法（参数和规则的纯数据在 Core 的 MotionCurves）。
 // 位移走 CurveTo：把 Core 的 SpringEase 曲线采样成 Composition 关键帧（合成器里跑，不占主线程）。
-// 读 UISettings.AnimationsEnabled，系统关了动画效果时只留淡入淡出。
+// 读 UISettings.AnimationsEnabled，系统关了动画效果时只留淡入淡出（snap / glide 的入场直接出现，同 mac）。
 // 不做「从小放到大」的缩放（0.1.0 用户定：Windows 版全 App 不要这种效果，截图卡片、钉图、轻提示原来都有）；例外是状态屏（R107，
-// 2026-11-17 用户要求对齐 mac）：选中的卡片放大到 1.04、卡片长成整屏、标题每个字从放大一点收回来。
+// 2026-11-17 用户要求对齐 mac）：选中的卡片放大到 1.04、卡片长成整屏、标题每个字从放大一点收回来；便签（PLAN-v45 复查用户定，照 mac）：
+// 屏幕边缘那叠打开的便签从 0.97 放回原大、便签墙上停着 / 拖着的卡片放大到 1.02（都在 Notes/ 里，不经过这里）。
 // 各界面只用下面三个现成的用法，不要自己拼 Composition：
 //   Entrance  入场：透明度 0→1 + 下落 6 px
 //   Appear    小东西出现：只淡入
@@ -57,8 +58,10 @@ internal static class Motion
     }
 
     /// <summary>
-    /// 入场：透明度 0→1（0.12 s）+ 内容下落 6 px（glide 弹簧）。系统关了动画就只淡入。rise 是起点的竖直偏移：默认 −6 往下落，
+    /// 入场：透明度 0→1（0.12 s）+ 内容下落 6 px（glide 弹簧）。rise 是起点的竖直偏移：默认 −6 往下落，
     /// 截图工具栏在选区上方时传 6 往上升（从靠选区那条边长出来）。slide 是起点的水平偏移（主界面贴着左 / 右边的任务栏时从那边滑进来）。
+    /// 系统关了动画效果（PLAN-v45 复查 C 1.5，同 mac Motion.animation(reduced:)）：snap / glide（默认）/ instant 直接出现——透明度、位移当场设到终点
+    /// （调用方事先藏成透明的也一起放出来，Notice 露面前就是先淡到 0 的）；pop / settle / island 这些只留 0.2 s 的淡入。
     /// </summary>
     /// <param name="spring">不用七条里现成的那条时自己给（剪贴板、启动器入场是 settle 带 0.12 的回弹，同 mac OverlayPanel.animateIn）；
     /// 系统关了动画照旧只淡入。</param>
@@ -67,6 +70,23 @@ internal static class Motion
         => WhenReady(element, visual =>
         {
             var compositor = visual.Compositor;
+            if (Reduced)
+            {
+                visual.StopAnimation("Opacity");
+                visual.Opacity = 1f;
+                // 上一次没减弱时留下的位移（收起时走了一截）放回 0；同一个元素没减弱时本来也要打开它
+                EnableTranslation(element);
+                visual.StopAnimation("Translation");
+                visual.Properties.InsertVector3("Translation", Vector3.Zero);
+                if (MotionCurves.RunsWhenReduced(curve))
+                {
+                    visual.Opacity = 0f;
+                    StartFade(visual, 1f, MotionCurves.ReducedFadeSeconds);
+                }
+
+                return;
+            }
+
             visual.Opacity = 0f;
             StartFade(visual, 1f, MotionCurves.FadeInSeconds);
 
@@ -334,6 +354,32 @@ internal static class Motion
 
             animation.Duration = TimeSpan.FromMilliseconds(400);
             visual.StartAnimation("Translation", animation);
+        });
+    }
+
+    /// <summary>
+    /// 闹钟晃两下（PLAN-v45 R244，mac 7ec614cc：挂着的提醒那个符号的 wiggle 重复 2 次，只播一次不循环）：绕中心左右摆两个来回，0.6 s。
+    /// 系统关了动画效果时不晃。
+    /// </summary>
+    public static void Wiggle(FrameworkElement element)
+    {
+        if (Reduced)
+        {
+            return;
+        }
+
+        WhenReady(element, visual =>
+        {
+            visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
+            var rotation = visual.Compositor.CreateScalarKeyFrameAnimation();
+            float[] steps = { 0, -14, 12, -12, 10, 0 };
+            for (var index = 0; index < steps.Length; index++)
+            {
+                rotation.InsertKeyFrame(index / (float)(steps.Length - 1), steps[index]);
+            }
+
+            rotation.Duration = TimeSpan.FromMilliseconds(600);
+            visual.StartAnimation("RotationAngleInDegrees", rotation);
         });
     }
 

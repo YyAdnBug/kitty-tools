@@ -799,5 +799,22 @@ public static partial class L10nTable
 
         // PLAN-v42 R223（mac 1c391e59）
         ("拖出来的框和截图用它，整扇窗口按自己的", "Used for dragged areas; whole windows keep their own"),
+
+        // 设置 › 提醒「开会、通话时」（PLAN-v45 块 7 复查，mac 6e454d02 N6 的「专注模式」一节；Core ReminderCalls 的「现在：…」）
+        ("开会、通话时", "Meetings and Calls"),
+        ("别的程序正在用麦克风时算在开会（看的是 设置 › 隐私和安全性 › 麦克风 里记的使用情况，不听声音），挂断后约 25 秒才算开完；Kitty Tools 自己录屏、录音不算。挂在顶部胶囊上的提醒，开完后一起弹一次。提示不在屏幕顶部、或者关了顶部胶囊的「一小时内的提醒倒数」时挂不上，照常弹出、不出声。要紧的提醒在它的详情里打开「开会、通话时也照常提醒」。",
+            "Another app using the microphone counts as a meeting (based on the usage that Settings › Privacy & security › Microphone keeps; nothing is listened to), and the meeting ends about 25 seconds after you hang up. Kitty Tools’ own screen and audio recordings don’t count. Reminders held on the top capsule pop up together when the meeting ends. If notices aren’t at the top of the screen, or “Countdown to reminders within an hour” is off for the top capsule, they can’t be held there and pop up as usual without sound. For important reminders, turn on “Also remind during calls” in their details."),
+        ("开会、通话时，到点的提醒", "During meetings and calls, due reminders"),
+        ("只挂在顶部胶囊上", "Only show on the top capsule"),
+        ("先不提醒，开完再响", "Hold until the call ends"),
+        ("开会、通话时也照常提醒", "Also remind during calls"),
+        ("别的程序正在用麦克风时，这一条照样按上面的方式提醒", "While another app is using the microphone, this reminder still alerts as set above"),
+        ("现在：正在开会，到点的提醒不出声", "Now: on a call, due reminders are silent"),
+        ("现在：正在开会，到点的提醒只挂在顶部胶囊上", "Now: on a call, due reminders only show on the top capsule"),
+        ("现在：正在开会，到点的提醒等开完再响", "Now: on a call, due reminders wait until it ends"),
+        // 停在胶囊上自动展开（PLAN-v45 复查 C §7.5，英文照 mac「停在刘海上自动展开」那两句，notch 换 capsule）
+        ("停在胶囊上自动展开", "Expand when hovering over the capsule"),
+        ("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。",
+            "When off, hovering only bulges it slightly and you click to expand; when on, if something is showing in the top capsule, a brief hover expands it into a card."),
     ];
 }

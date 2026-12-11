@@ -219,6 +219,14 @@ public sealed class PlanV29GeneralTests
         var decoded = Uri.UnescapeDataString(url);
         StringAssert.Contains(decoded, "闪退：System.NullReferenceException，版本 0.6.0");
         Assert.IsFalse(decoded.Contains("someone") || decoded.Contains("Object reference"), "路径、message 不进反馈页");
+
+        // 更新走 GitCode 时「拷贝崩溃信息」拷的那一段（mac crashText，5e563b04 U5）：标题、空一行、同一份正文，帧不砍
+        var text = FeedbackLink.CrashText("0.6.1", "版本：Kitty Tools 0.6.1", crash);
+        Assert.IsTrue(text.StartsWith("[Windows 0.6.1] System.NullReferenceException\n\n版本：Kitty Tools 0.6.1\n\n", StringComparison.Ordinal), text);
+        Assert.IsTrue(crash.Frames.All(frame => text.Contains(frame, StringComparison.Ordinal)), "帧一条不少");
+        StringAssert.Contains(text, "闪退：System.NullReferenceException，版本 0.6.0");
+        Assert.IsFalse(text.Contains("someone") || text.Contains("Object reference"), "路径、message 不拷");
+        StringAssert.StartsWith(FeedbackLink.CrashText("0.6.1", "环境", null), "[Windows 0.6.1] \n\n环境\n\n");
     }
 
     [TestMethod]

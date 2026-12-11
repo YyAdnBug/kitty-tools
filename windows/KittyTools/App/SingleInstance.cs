@@ -2,6 +2,7 @@
 // 第二个实例把「打开设置」转给第一个，然后自己退出。
 // 管道还认 explorer（PLAN-v33）：资源管理器右键起的 KittyTools.exe --explorer 动作 "路径" 把这一样转过来（第一行 explorer、第二行动作、
 // 每行一个路径，Core ExplorerRequest），在 UI 线程上交给 ExplorerMenuHost.Receive；转之前先 AllowSetForegroundWindow，在跑的那个弹的选文件夹框才到得了最前。
+// 管道还认 link（PLAN-v45）：公开网址起的 KittyTools.exe --link 网址 认好发送方后转过来（PublicLinks.Encode），只认管道那头是本 exe 的。
 // 管道还认 quit：KittyTools.exe --quit 发来（Inno 安装 / 卸载时调，PLAN-setup-inno I8），走和托盘「退出」一样的 ShellRuntime.Exit（只是不装后台下好的更新：安装程序马上要覆盖或删掉这些文件）。
 using System.IO.Pipes;
 using System.Text;
@@ -72,7 +73,8 @@ internal static partial class SingleInstance
         var dispatcher = DispatcherQueue.GetForCurrentThread();
         Action quit = () => dispatcher?.TryEnqueue(() => ShellRuntime.Instance?.Exit());
         Action<KittyTools.Core.ExplorerRequest> explorer = request => dispatcher?.TryEnqueue(() => ExplorerMenuHost.Receive(request));
-        var thread = new Thread(() => ServerLoop(showSettings, quit, explorer))
+        Action<string, LinkSender> link = (url, sender) => dispatcher?.TryEnqueue(() => PublicLinks.Receive(url, sender));
+        var thread = new Thread(() => ServerLoop(showSettings, quit, explorer, link))
         {
             IsBackground = true,
             Name = "KittyTools.InstanceServer",
@@ -98,8 +100,12 @@ internal static partial class SingleInstance
 
     private static void NotifyFirstInstance(string message)
     {
-        // 这个进程是用户点了才起的（右键、开始菜单）：把「能到最前」让给在跑的那个（它要弹选文件夹框、主界面）
-        _ = AllowSetForegroundWindow(-1 /* ASFW_ANY */);
+        // 这个进程是用户点了才起的（右键、开始菜单）：把「能到最前」让给在跑的那个（它要弹选文件夹框、主界面）。
+        // 公开网址转来的不让（PLAN-v45，mac 收到网址时把前台还回去）：提示不激活，别的程序发一条不该换掉前台
+        if (!message.StartsWith(PublicLinks.PipeCommand + "\n", StringComparison.Ordinal))
+        {
+            _ = AllowSetForegroundWindow(-1 /* ASFW_ANY */);
+        }
         for (var attempt = 0; attempt < 10; attempt++)
         {
             try
@@ -122,7 +128,7 @@ internal static partial class SingleInstance
         }
     }
 
-    private static void ServerLoop(Action showSettings, Action quit, Action<KittyTools.Core.ExplorerRequest> explorer)
+    private static void ServerLoop(Action showSettings, Action quit, Action<KittyTools.Core.ExplorerRequest> explorer, Action<string, LinkSender> link)
     {
         while (!_stopping)
         {
@@ -134,6 +140,8 @@ internal static partial class SingleInstance
                     1,
                     PipeTransmissionMode.Byte);
                 pipe.WaitForConnection();
+                // 公开网址转来的（PLAN-v45）：管道那头得是本 exe（连着的时候就认，读完它就退了）
+                var ours = PublicLinks.FromOurselves(pipe.SafePipeHandle);
                 using var reader = new StreamReader(pipe, Encoding.UTF8);
                 var command = reader.ReadLine();
                 if (command == ShowSettingsCommand)
@@ -157,6 +165,20 @@ internal static partial class SingleInstance
                     if (KittyTools.Core.ExplorerRequest.Decode(lines) is { } request)
                     {
                         explorer(request);
+                    }
+                }
+                else if (command == PublicLinks.PipeCommand && ours)
+                {
+                    // 余下几行：网址、来源编号、名字、位置、是不是浏览器（PublicLinks.Encode）
+                    var lines = new List<string>();
+                    while (lines.Count < 5 && reader.ReadLine() is { } line)
+                    {
+                        lines.Add(line);
+                    }
+
+                    if (PublicLinks.Decode(lines) is { } received)
+                    {
+                        link(received.Url, received.Sender);
                     }
                 }
             }

@@ -126,7 +126,7 @@ internal sealed partial class AudioHud
         };
 
         // ---- 录着：[● 0:42][没听到声音][电平] ｜ [⏸] ｜ [✕][■]
-        _timer = new TickerText(13, new SolidColorBrush(Theme.Shot.HudText), animated: !Motion.Reduced, direction: 1, semibold: true)
+        _timer = new TickerText(13, new SolidColorBrush(Theme.Shot.HudText), animated: !Motion.Reduced, direction: 1, fontWeight: Microsoft.UI.Text.FontWeights.SemiBold)
         {
             HorizontalAlignment = HorizontalAlignment.Left,
             Text = "0:00",

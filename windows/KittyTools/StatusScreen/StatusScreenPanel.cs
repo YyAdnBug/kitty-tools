@@ -153,8 +153,10 @@ internal sealed unsafe partial class StatusScreenPanel
         var window = BareWindow(frame: true);
         _clearWindow = window;
         var hwnd = Handle(window);
-        // 收着只有 40 宽：放开系统给顶层窗口定的最小宽（约 136），不然被撑宽；边框和圆角留着
-        NoteDeckTiny.Allow(hwnd, frameless: false);
+        // 收着只有 40 宽：放开系统给顶层窗口定的最小宽（约 136），不然被撑宽。PLAN-v45 块 7 复查：只放开最小宽时真机量到收着是 56 × 41
+        // （MAC-DIFF PLAN-v29 第 1 批），改成连系统边框一起去掉（窗口 = 客户区，同便签的药丸），DWM 的圆角和阴影照留；HudFrame.WithFrame
+        // 量到的边框跟着变成 0。要上机核：收着是不是 40 × 40、圆角阴影还在、展开 / 密码框的宽对不对
+        NoteDeckTiny.Allow(hwnd, frameless: true);
         window.Content = parts.Root;
         PlaceClear();
         // 挂上之后量得准，再摆一次（会话可能在挂上之前就让它展开了）
@@ -260,7 +262,8 @@ internal sealed unsafe partial class StatusScreenPanel
             ? new Action<IntPtr>(hwnd => growth = new Growth(hwnd, null, card, Bounds, Scale, () => _closed))
             : null);
         growth?.Start();
-        var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8, _animates, footer);
+        // 底板连内边距不超过屏宽 80%（mac sign：左右各留屏宽 10% 的 padding 套在底板外面），那一列再减掉左右内边距
+        var column = StatusScreenView.BuildColumn(_preset, _title, _width * 0.8 - _title * 1.4, _animates, footer);
         _column = column;
         // Windows 核验：窗口按量出来的大小摆好后，那一列在窗口里排得比量的窄，右边露出一条没画的白边（--status-screen-probe 的图）：
         // 底板铺满整扇窗、那一列在里面居中，宽窄差一点也都是 HUD 的底色
@@ -307,7 +310,7 @@ internal sealed unsafe partial class StatusScreenPanel
             return;
         }
 
-        _plateContent.Measure(new Windows.Foundation.Size(_width * 0.8 + _title * 1.4, double.PositiveInfinity));
+        _plateContent.Measure(new Windows.Foundation.Size(_width * 0.8, double.PositiveInfinity));
         var size = _plateContent.DesiredSize;
         var width = MonitorLayout.Pixels(size.Width, Scale);
         var height = MonitorLayout.Pixels(size.Height, Scale);

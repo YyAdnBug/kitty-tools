@@ -298,36 +298,43 @@ internal static partial class PlatformProbe
         }
 
         await Task.Delay(300);
+        // PLAN-v45：第一层一项一个「name_a… / name_b…」，收进去的在「name_z」；三处各数我们的子键（ExplorerMenuRules.IsOurs）
         var dump = new StringBuilder();
         var found = 0;
         foreach (var context in Enum.GetValues<ExplorerMenuRules.Context>())
         {
-            var path = @"Software\Classes\" + ExplorerMenuRules.ShellKey(context) + @"\" + name;
-            using var key = Registry.CurrentUser.OpenSubKey(path);
-            if (key is null)
+            var shellPath = @"Software\Classes\" + ExplorerMenuRules.ShellKey(context);
+            using var shell = Registry.CurrentUser.OpenSubKey(shellPath);
+            var ours = shell?.GetSubKeyNames().Where(sub => ExplorerMenuRules.IsOurs(sub, name)).ToList() ?? new List<string>();
+            if (ours.Count == 0)
             {
                 continue;
             }
 
             found++;
-            Dump(key, @"HKCU\" + path, dump);
+            foreach (var sub in ours)
+            {
+                using var key = shell!.OpenSubKey(sub);
+                if (key is not null)
+                {
+                    Dump(key, @"HKCU\" + shellPath + @"\" + sub, dump);
+                }
+            }
         }
 
         check(found == Enum.GetValues<ExplorerMenuRules.Context>().Length, $"三处都写了（{found}）");
         report(dump);
         Features.Set(Feature.FinderMenu, false);
         await Task.Delay(300);
-        var left = Enum.GetValues<ExplorerMenuRules.Context>()
-            .Count(context => Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ExplorerMenuRules.ShellKey(context) + @"\" + name) is { } key && Dispose(key));
+        var left = Enum.GetValues<ExplorerMenuRules.Context>().Count(context =>
+        {
+            using var shell = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + ExplorerMenuRules.ShellKey(context));
+            return shell?.GetSubKeyNames().Any(sub => ExplorerMenuRules.IsOurs(sub, name)) == true;
+        });
         check(left == 0, "移除插件后三处都没了");
 
         void report(StringBuilder text) => note("写进去的样子：\n\n```\n" + text + "```");
 
-        static bool Dispose(RegistryKey key)
-        {
-            key.Dispose();
-            return true;
-        }
 
         static void Dump(RegistryKey key, string path, StringBuilder text)
         {

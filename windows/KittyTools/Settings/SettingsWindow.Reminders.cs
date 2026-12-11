@@ -4,6 +4,9 @@
 // 下一次什么时候响写在每行的摘要里不写（mac 也只写规则）；启动器「提醒 …」、托盘「提醒」子菜单另有入口（第 6 批）。
 // 还没存的一条（PLAN-v29 E1，启动器「提醒 每天9点 吃药」认出的重复提醒，mac ReminderDetail 的 fresh）：照它推进详情页，页头下面「添加」「取消」，
 // 点「添加」才进列表，「取消」、返回、换页什么都不留。状态屏关着时「进入状态屏」那一档灰着、旁边「打开」（PLAN-v29 E4，mac P6）。
+// 「开会、通话时」一节（PLAN-v45 块 7 复查，mac RemindersTab 的 FocusSection，mac 6e454d02 N6）：Windows 认不出专注模式，mac 的
+// 「专注模式开着时，到点的提醒」+「开会、通话时也算专注模式」合成一个选单「开会、通话时，到点的提醒」（只挂在顶部胶囊上 / 先不提醒、开完再响 /
+// 照常提醒），下面一句「现在：…」；详情页「提醒方式」最后一行「开会、通话时也照常提醒」（mac「专注模式时也照常提醒」，同一个字段）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -120,6 +123,36 @@ internal sealed partial class SettingsWindow
                 settings.RemindersSnoozeMinutes = Reminders.SnoozeChoices[index];
                 SettingsService.Save();
             }, T("提醒到点后点「稍后」，过这么久再提醒一次；全屏提醒上另有 15 分钟、1 小时。")));
+
+        // 开会、通话时（mac FocusSection；两个键合成一个选单，Core ReminderCalls.Setting / Choose）
+        _content.Children.Add(SettingsUi.Section(T("开会、通话时"), null,
+            T("别的程序正在用麦克风时算在开会（看的是 设置 › 隐私和安全性 › 麦克风 里记的使用情况，不听声音），挂断后约 25 秒才算开完；Kitty Tools 自己录屏、录音不算。挂在顶部胶囊上的提醒，开完后一起弹一次。提示不在屏幕顶部、或者关了顶部胶囊的「一小时内的提醒倒数」时挂不上，照常弹出、不出声。要紧的提醒在它的详情里打开「开会、通话时也照常提醒」。")));
+        var callChoice = ReminderCalls.Setting(settings.RemindersDuringCalls, settings.RemindersDuringFocus);
+        var callCard = AddCombo(T("开会、通话时，到点的提醒"), ReminderCenter.CallStatus(),
+            new[] { T("只挂在顶部胶囊上"), T("先不提醒，开完再响"), T("照常提醒") },
+            Math.Max(0, Array.IndexOf(ReminderCalls.Styles, callChoice)),
+            index =>
+            {
+                var (duringCalls, style) = ReminderCalls.Choose(ReminderCalls.Styles[index], settings.RemindersDuringFocus);
+                settings.RemindersDuringCalls = duringCalls;
+                settings.RemindersDuringFocus = style ?? ReminderCalls.Light;
+                SettingsService.Save();
+            });
+        Anchor("reminders.calls", callCard);
+        // 「现在：…」跟着开会开完变（mac 的设置页是观察着的）：这一页开着时每 5 秒现读一次，换页就停
+        var callTicks = DispatcherQueue.CreateTimer();
+        callTicks.Interval = TimeSpan.FromSeconds(5);
+        callTicks.Tick += (_, _) =>
+        {
+            if (_currentPage != "reminders" || _detail is not null || !callCard.IsLoaded)
+            {
+                callTicks.Stop();
+                return;
+            }
+
+            SettingsUi.SetDescription(callCard, ReminderCenter.CallStatus());
+        };
+        callTicks.Start();
     }
 
     /// <summary>一行提醒：表情（没选的是家族色块）+ 标题 + 摘要 + 开关；点一下编辑，右键 编辑… / 上移 / 下移 / 删除。</summary>
@@ -394,6 +427,26 @@ internal sealed partial class SettingsWindow
             statusOff.Visibility = Visibility.Visible;
         }
         var alertNote = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText(), TextWrapping = TextWrapping.Wrap };
+        // 要紧的穿过开会（mac「专注模式时也照常提醒」，同一个字段 DuringFocus；同「显示时间」那种带说明的开关）
+        var duringCalls = new ToggleSwitch
+        {
+            Header = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = T("开会、通话时也照常提醒") },
+                    new TextBlock
+                    {
+                        Text = T("别的程序正在用麦克风时，这一条照样按上面的方式提醒"),
+                        FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                        Foreground = Theme.SecondaryText(),
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                },
+            },
+            IsOn = draft.DuringFocus,
+        };
+        AutomationProperties.SetName(duringCalls, T("开会、通话时也照常提醒"));
         var fullSeconds = new ComboBox
         {
             Header = T("多久自己收起"),
@@ -520,7 +573,7 @@ internal sealed partial class SettingsWindow
         AddDetailSection(null, title, detail, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", Reminders.MaxTitle, Reminders.MaxDetail)));
         AddDetailSection(T("图标"), iconRow);
         AddDetailSection(T("时间"), kind, date, monthDay, every, daysRow, allDay, time, until, timeNote);
-        AddDetailSection(T("提醒方式"), alert.View, statusOff, fullSeconds, status, alertNote);
+        AddDetailSection(T("提醒方式"), alert.View, statusOff, fullSeconds, status, alertNote, duringCalls);
         AddDetailSection(T("声音和催促"), sound.View, chime, chimeNote, nag, nagCustom,
             SettingsUi.Footnote(T("没点「知道了」或「稍后」就再响一次，第 3 次换成全屏，之后不再催。声音只响一遍，自己选的文件最多放 30 秒。")));
         // 还没存的没有可删的（「取消」就不留，mac 同）
@@ -633,6 +686,7 @@ internal sealed partial class SettingsWindow
             draft.FullSeconds = Reminders.FullChoices[Math.Max(0, fullSeconds.SelectedIndex)];
             draft.StatusID = presets.Count > 0 ? presets[Math.Max(0, status.SelectedIndex)].Id : string.Empty;
             draft.Sound = Reminders.Sounds[Math.Max(0, sound.SelectedIndex)];
+            draft.DuringFocus = duringCalls.IsOn;
             if (chime.SelectedIndex >= 0 && chime.SelectedIndex < chimeIds.Count)
             {
                 draft.Chime = chimeIds[chime.SelectedIndex];
@@ -723,6 +777,7 @@ internal sealed partial class SettingsWindow
 
         alert.SelectionChanged += (_, _) => Refresh();
         sound.SelectionChanged += (_, _) => Refresh();
+        duringCalls.Toggled += (_, _) => Refresh();
 
         date.DateChanged += (_, _) => Refresh();
         nagCustom.ValueChanged += (_, _) => Refresh();

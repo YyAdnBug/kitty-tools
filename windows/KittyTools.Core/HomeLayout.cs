@@ -1,8 +1,11 @@
 // 主界面（托盘左键，PLAN-v10 §5，照 mac Shell/HomePanel.swift 的 enum Home）的纯函数，配单测：
 // 分节（只有一格的节不画标题、连着的并成一行）、每行哪几格、面板多高、选中怎么移动、贴着任务栏摆在哪。
-// 尺寸是 DIP：mac 的数按 PLAN-v7 §2 1:1 换算，字号最小 12（mac 11），所以格子比 mac 宽一点（104，mac 92），放得下「钉住剪贴板里的图」。
-// 自己挑、自己排（PLAN-v29 M1 M2，mac ab0614f7 442973a1 1a197929，issue #60）：藏掉的格子、挪过的先后、按不按功能分组、单色图标、
-// 放上来的启动器命令（HomeArrangement、Arranged、Ordered、Merged、PinnedCommands）。编号就是 HomeTile.Id；存的是一行一个编号
+// 尺寸是 DIP：mac 的数按 PLAN-v7 §2 1:1 换算（格子 92 × 76、面板 488，PLAN-v45 对齐 mac；原来 104 × 78）。字号照刻度最小 12（mac 11）：
+// 名字放不下时同 mac 先缩（最多缩到 0.85，mac minimumScaleFactor），缩到底还放不下（英文）整块面板的格子高一行、名字折两行（FitsOneLine）；
+// 一行里一格快捷键都没有时这一行不留快捷键那行小字的高（RowHeight，mac 产品体检 V4）。
+// 自己挑、自己排（PLAN-v29 M1 M2，mac ab0614f7 442973a1 1a197929，issue #60）：藏掉的格子、挪过的先后、按不按功能分组、
+// 放上来的启动器命令（HomeArrangement、Arranged、Ordered、Merged、PinnedCommands；单色图标 mac d59f21eb 删了，图标一律家族色的色块）。
+// 编号就是 HomeTile.Id；存的是一行一个编号
 // （Settings.HomeOrder / HomeHidden / HomeCommands，同 mac 的存法），读的时候不信它（Ids）：这一版不认识的编号留着、不画，写回去时接在后面。
 namespace KittyTools.Core;
 
@@ -16,16 +19,16 @@ public sealed record HomeTile(string Id, string Title, string Glyph, string Fami
 public sealed record HomeSection(string? Title, IReadOnlyList<HomeTile> Tiles, bool Plugin = false, bool Commands = false);
 
 /// <summary>
-/// 主界面怎么排（PLAN-v29 M1，mac Home.Layout）：挪过的先后、藏掉的格子（都是 HomeTile.Id）、按不按功能分组、单色图标。
+/// 主界面怎么排（PLAN-v29 M1，mac Home.Layout）：挪过的先后、藏掉的格子（都是 HomeTile.Id）、按不按功能分组。
 /// 不做「统一用强调色」：强调色只标现在该操作的东西（同 mac）。
 /// </summary>
-public sealed record HomeArrangement(IReadOnlyList<string> Order, IReadOnlySet<string> Hidden, bool Grouped = true, bool Mono = false)
+public sealed record HomeArrangement(IReadOnlyList<string> Order, IReadOnlySet<string> Hidden, bool Grouped = true)
 {
     public static readonly HomeArrangement Default = new(Array.Empty<string>(), new HashSet<string>(StringComparer.Ordinal));
 
-    /// <summary>设置里存的样子（一行一个编号；认不出的图标样式当彩色）。从导入、同步来的，不信它（HomeLayout.Ids）。</summary>
-    public static HomeArrangement Parse(string? order, string? hidden, bool grouped, string? iconStyle)
-        => new(HomeLayout.Ids(order), HomeLayout.Ids(hidden).ToHashSet(StringComparer.Ordinal), grouped, iconStyle == HomeLayout.MonoStyle);
+    /// <summary>设置里存的样子（一行一个编号）。从导入、同步来的，不信它（HomeLayout.Ids）。</summary>
+    public static HomeArrangement Parse(string? order, string? hidden, bool grouped)
+        => new(HomeLayout.Ids(order), HomeLayout.Ids(hidden).ToHashSet(StringComparer.Ordinal), grouped);
 }
 
 public enum HomeMove
@@ -48,15 +51,35 @@ public enum TaskbarEdge
 public static class HomeLayout
 {
     public const int Columns = 5;
-    public const double TileWidth = 104;
-    public const double TileHeight = 78;
+
+    /// <summary>一格（mac Home.tile 92 × 76）：图标顶 9 + 色块 30 + 6 + 名字一行 16 + 1 + 快捷键 13，留 1。</summary>
+    public const double TileWidth = 92;
+    public const double TileHeight = 76;
+
+    /// <summary>名字的第二行（mac Home.secondLine 13 是 11 号字的一行；这里 12 号字一行 16）。</summary>
+    public const double SecondLine = 16;
+
+    /// <summary>快捷键那一行小字占的高（字 13 + 上面 1，mac Home.keyLine）：一行里一格都没有快捷键时这一行不留它。</summary>
+    public const double KeyLine = 14;
+
+    /// <summary>名字放不下时最多缩到几成（mac minimumScaleFactor 0.85），再放不下就折行（整块面板）/ 截断。</summary>
+    public const double MinTitleScale = 0.85;
+
+    /// <summary>「新」的小圆点 6 + 和名字的间距 3（mac fitsOneLine 让出的 9）。</summary>
+    public const double NewDotRoom = 9;
+
     public const double Gap = 2;
     public const double Inset = 10;
     public const double Top = 4;
     public const double Bottom = 6;
     public const double TitleHeight = 24;
+
+    /// <summary>节标题离格子那一块左边多少（再加 Inset = 16，和底栏、别的面板的分组标题一条线，mac 产品体检 V4，原来 20）。</summary>
+    public const double TitleIndent = 6;
     public const double UntitledGap = 6;
-    public const double NoteHeight = 28;
+
+    /// <summary>「N 个功能关着 · 管理…」那一行（mac Home.noteHeight 26）。</summary>
+    public const double NoteHeight = 26;
     public const double BarHeight = 36;
 
     /// <summary>离任务栏 12（同系统的音量 / 网络面板）。</summary>
@@ -73,23 +96,21 @@ public static class HomeLayout
     /// <summary>格子全藏光了时中间那一块（只有一颗「编辑主界面…」，mac Home.emptyHeight）。</summary>
     public const double EmptyHeight = 64;
 
-    /// <summary>图标的两种样子（Settings.HomeIconStyle，同 mac 的值）：彩色 = 家族色的色块（默认），单色 = 中性灰底、符号用正文色。</summary>
-    public const string ColorStyle = "color";
-
-    public const string MonoStyle = "mono";
-
     /// <summary>一份设置最多认这么多个编号（主界面全开不到 40 格；文件、同步来的再多也不读，mac maxIDs）。</summary>
     public const int MaxIds = 400;
 
     /// <summary>
     /// 主界面里不放的动作（mac Home.unlisted）：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉）；「记下选中的字」（第 8 批，mac 同）。
-    /// Windows 的主界面原来就没有「暂停 / 继续录制」「屏幕边缘的便签」两格（mac 有），这里照旧不放。
+    /// 「暂停 / 继续录制」「屏幕边缘的便签」原来也不放，PLAN-v45 照 mac 放回来（暂停 / 继续只在录着时列，Lists）。
     /// 「粘贴下一条」（PLAN-v40 R201，mac b6e5cc9a）只在排着粘贴队列时有用：这时托盘菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格。
     /// </summary>
     public static readonly IReadOnlySet<string> Unlisted = new HashSet<string>(StringComparer.Ordinal)
     {
-        "home", "pinClipboard", "noteFromSelection", "recordPause", "noteDeck", "pasteNext",
+        "home", "pinClipboard", "noteFromSelection", "pasteNext",
     };
+
+    /// <summary>这一刻列不列这一格（mac LauncherItem.ActionState.lists）：「暂停 / 继续录制」只在录屏、录音录着时列，别的一直列。</summary>
+    public static bool Lists(string action, bool recording) => action != "recordPause" || recording;
 
     /// <summary>
     /// 分节：空的节去掉；两格以上的节照原样带标题；只有一格的节不画标题，和前面同样不画标题的并成一行（同 mac Home.sections）。
@@ -330,41 +351,78 @@ public static class HomeLayout
         return rows;
     }
 
+    /// <summary>格子里名字能用多宽：格子宽减左右各 3；带「新」的小圆点再让出 NewDotRoom（mac Home.fitsOneLine）。</summary>
+    public static double TitleRoom(bool isNew) => TileWidth - 6 - (isNew ? NewDotRoom : 0);
+
     /// <summary>
-    /// 第 index 格的左上角，相对格子那一块（含 Inset / Top 的内边距）：选中高亮滑到这里（PLAN-v11 C2，mac 的高亮是滑过去的）。
-    /// 排法同 Height 和 HomePanel.Render：有标题的节先让出标题高，没标题的（第一节除外）先让出 UntitledGap，一行 Columns 格。
+    /// 名字一行放得下（mac Home.fitsOneLine）：textWidth 是 12 号字量出来的宽。mac 按原大小比；Windows 的字大一号，
+    /// 中文七八个字（「划词翻译并替换」、带「新」的圆点时）原大小差一点点，按缩到 MinTitleScale 还放不下才算放不下——
+    /// 不然中文面板会因为一格整块变高；缩一点点照 mac minimumScaleFactor 画。
     /// </summary>
-    public static (double X, double Y) TileOrigin(IReadOnlyList<HomeSection> sections, int index)
+    public static bool FitsOneLine(double textWidth, bool isNew) => textWidth * MinTitleScale <= TitleRoom(isNew);
+
+    /// <summary>格子的高（mac Home.tileHeight）：有一格的名字一行放不下（英文），整块面板的格子都高一行，排得齐。</summary>
+    public static double TileHeightFor(bool wraps) => TileHeight + (wraps ? SecondLine : 0);
+
+    /// <summary>一行的高（mac Home.rowHeight）：整块面板的格子一样高；一行里一格快捷键都没有时不留快捷键那行小字（产品体检 V4）。</summary>
+    public static double RowHeight(IEnumerable<HomeTile> row, double tileHeight)
+        => row.Any(tile => tile.Key is not null) ? tileHeight : tileHeight - KeyLine;
+
+    /// <summary>一节分成的几行（每行最多 Columns 格，mac Home.chunks）。</summary>
+    public static List<List<HomeTile>> Chunks(IReadOnlyList<HomeTile> tiles)
+    {
+        var rows = new List<List<HomeTile>>();
+        for (var start = 0; start < tiles.Count; start += Columns)
+        {
+            rows.Add(tiles.Skip(start).Take(Columns).ToList());
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// 第 index 格的左上角和这一行的高，相对格子那一块（含 Inset / Top 的内边距）：选中高亮滑到这里、跟着这一行变高变矮（PLAN-v11 C2，
+    /// mac 的高亮是滑过去的）。排法同 Height 和 HomePanel.Render：有标题的节先让出标题高，没标题的（第一节除外）先让出 UntitledGap，
+    /// 一行 Columns 格、每行按 RowHeight。
+    /// </summary>
+    public static (double X, double Y, double Height) TileOrigin(IReadOnlyList<HomeSection> sections, int index, double tileHeight = TileHeight)
     {
         var y = Top;
         var start = 0;
         for (var section = 0; section < sections.Count; section++)
         {
             y += sections[section].Title is not null ? TitleHeight : section == 0 ? 0 : UntitledGap;
-            var count = sections[section].Tiles.Count;
-            if (index < start + count)
+            var rows = Chunks(sections[section].Tiles);
+            for (var row = 0; row < rows.Count; row++)
             {
-                var local = index - start;
-                return (Inset + local % Columns * (TileWidth + Gap), y + local / Columns * (TileHeight + Gap));
+                var height = RowHeight(rows[row], tileHeight);
+                if (index < start + rows[row].Count)
+                {
+                    return (Inset + (index - start) * (TileWidth + Gap), y, height);
+                }
+
+                y += height + Gap;
+                start += rows[row].Count;
             }
 
-            var rows = (count + Columns - 1) / Columns;
-            y += rows * TileHeight + (rows - 1) * Gap;
-            start += count;
+            y -= rows.Count > 0 ? Gap : 0;
         }
 
-        return (Inset, Top);
+        return (Inset, Top, tileHeight);
     }
 
-    /// <summary>面板的高：格子那一块（全藏光了是「编辑主界面…」那一块，emptied）+「N 个功能关着」那一行（有才有）+ 底栏。</summary>
-    public static double Height(IReadOnlyList<HomeSection> sections, int offCount, bool emptied = false)
+    /// <summary>
+    /// 面板的高（mac Home.height）：格子那一块（全藏光了是「编辑主界面…」那一块，emptied）+「N 个功能关着」那一行（有才有）+ 底栏。
+    /// tileHeight：名字折两行时是 TileHeightFor(true)。
+    /// </summary>
+    public static double Height(IReadOnlyList<HomeSection> sections, int offCount, bool emptied = false, double tileHeight = TileHeight)
     {
         var height = Top + Bottom;
         for (var index = 0; index < sections.Count; index++)
         {
             height += sections[index].Title is not null ? TitleHeight : index == 0 ? 0 : UntitledGap;
-            var rows = (sections[index].Tiles.Count + Columns - 1) / Columns;
-            height += rows * TileHeight + (rows - 1) * Gap;
+            var rows = Chunks(sections[index].Tiles);
+            height += rows.Sum(row => RowHeight(row, tileHeight)) + (rows.Count - 1) * Gap;
         }
 
         if (sections.Count == 0 && emptied)

@@ -5,7 +5,7 @@
 //   （NoteImages.InsertionPlan）；一步撤销。
 // - 第 7 批：右键选区里的图——宽度五档（小 / 中 / 大 / 铺满 / 原始大小，令牌里的宽度，一步撤销）、裁切…（一个对话框里拖出要留下的那块，
 //   另存一张新图换上去，令牌的宽度按裁下来的比例换算；原图没人用 30 天后清掉）、拷贝图片（转成 PNG 写剪贴板）。
-//   mac 还能拖图片右下角的把手改宽、在原地盖一层裁：RichEdit 里的图拿不到把手，Windows 用菜单和对话框（MAC-DIFF）。
+//   拖图片右下角的把手改宽（叠在正文框上面画的，NoteEditor.Decor.cs）；mac 在原地盖一层裁，Windows 的裁切是对话框（MAC-DIFF）。
 using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
@@ -166,6 +166,9 @@ internal sealed partial class NoteEditor
         {
             _applying = false;
         }
+
+        // 图换上来、改了宽：下面的行挪了，叠着画的那几样跟着挪
+        QueueDecor();
     }
 
     private partial async Task<bool> PasteImagesAsync(DataPackageView content)

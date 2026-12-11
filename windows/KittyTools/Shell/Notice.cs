@@ -17,15 +17,33 @@
 // 全屏时藏起来（按提示要出的那块屏认，挂着的提醒照常）、截图录屏时藏起来（开着时 WDA_EXCLUDEFROMCAPTURE、谁截都不进；关着时别的程序截得到，
 // Kitty Tools 自己录屏、长截图时照样不进，截图冻结那一下先收起，见 ExcludedFromCapture / HideForCapture）。
 // 灵动岛样式（PLAN-v27 I1–I5，设置 › 通用「提示显示在」屏幕顶部；默认还是底部）：同一扇窗口换位置和皮——
-// 工作区顶部居中、离上沿 8，悬停往下长；黑底白字（深浅色都黑，同 mac 的岛），胶囊两头半圆（同一块舞台，卡片换黑底、圆角）。
+// 工作区顶部居中、离上沿 10，悬停往下长；黑底白字（深浅色都黑，同 mac 的岛），胶囊两头半圆（同一块舞台，卡片换黑底、圆角）。
+// PLAN-v45 照 mac 没刘海的屏上那颗岛（IslandView 的 capsule 那一支）对齐：black 0.92 + white 0.12 发丝线，一行 36 高、最窄 120、左右 18，
+// 前导 22 的语气色圆底 + 白符号，标题和详情排在同一行（详情 white 0.55、标题详情放不下时按 NoticeRules.RowRoom 截短），
+// 按钮是岛上的胶囊按钮（主按钮白底黑字、在最右，其余 white 0.16 底），× 是 20 的圆钮；展开成卡片圆角 18，按钮和 × 靠右上角；
+// 出现从 0.6 放大、收起缩回 0.6 并淡掉（顶边正中不动）。底部样式照旧（46 高、标题下面一行小字详情、系统按钮），要不要也换见 PLAN-v45 报告。
+// 挂着的提醒（Pin，mac pinnedCard，两种样式一样）：按钮一弹出来就全露着（「稍后」和最右边的主按钮「知道了」），没有 ×；
+// 停上去只往下长出完整说明，第一行一点不挪、卡片不变宽。
 // Capsule 改成 false：顶部样式也画 8 圆角的黑卡片。
 // 只换我们自己的提示，不碰系统通知（I5）；全屏不另做（I4）。设置改了 ApplyPosition 关掉重建。
-// 挂着（Pin，PLAN-v12 N6 提醒的轻提醒，mac Island.pin）：不自己收，等点按钮或 ×（× = dismiss，「知道了」）；别处来的提示照常出，
+// 挂着（Pin，PLAN-v12 N6 提醒的轻提醒，mac Island.pin）：不自己收，等点按钮（PLAN-v45 起没有 ×，主按钮「知道了」就是 dismiss，同 mac pinnedCard）；别处来的提示照常出，
 // 它收起之后挂着的那条再露出来；Nudge = 再出一次、左右晃一下（催促）；Unpin 撤下。
 // 挂着的那条跟着指针换屏（PLAN-v29 E3，mac Island.followPointer，issue #51）：边框亮在每块屏上，能关它的提示却只在到点那一刻指针所在的屏上；
 // 露着时每秒看一眼指针在哪块屏，换了（或原来那块屏拔掉了）就挪过去，鼠标在提示上时不挪。全屏时本来就不藏（I4：置顶的小窗照常出）。
 // 顶部样式上还挂「活动」（PLAN-v34：录制计时、一小时内的提醒倒数、正在播放）：没有提示时同一扇窗口收成一颗矮胶囊，提示来了原地让位，
 // 点它展开成卡片。都在 NoticeActivities.cs（这里只在 ShowCore / Hide / Place / 点按 / 悬停各问它一句）。
+// PLAN-v45 复查（块 7 顶部胶囊）照 mac 又补的：
+// - 形体的弹簧照 mac 12-09 拆开：一行、胶囊长开 grow（0.42 / 0.12），展开成卡片 bloom（0.38 / 0.39）；收起缩回 0.6 走 retract 弹簧；
+//   出现从 0.6 放大走 grow（mac Presence + IslandView.curve）。
+// - 顶部胶囊开着（提示那一行、卡片）时有阴影（mac islandShadow：black 0.45 / 模糊 14 / 往下 6），形体放进一层 LayerVisual 画 DropShadow，
+//   舞台两边、下面各多留 24 给它；活动收着的那颗胶囊没有（mac 耳朵不算开着）。
+// - 外来的提示（PublicLinks）前面是发送方程序的图标（命令行是命令提示符），成功以外的语气挂在右下角（mac IslandLeading .source）；
+//   展开的卡片最下面另起一行「来自「X」」+「不再接收」，上面一条发丝线（mac originRow / IslandRule）。来源这一行是 Kitty 自己写的，
+//   说明里写什么都冒充不了它（说明最多 4 行，来源不在说明里）。问「允许 / 不允许」那条两个按钮一开始就并排露着、没有 ×（mac isPinned）。
+// - 收着那一行的详情放不下时中间截断（mac truncationMode(.middle)）；岛上的按钮按下缩到 0.96、淡到 0.8，点胶囊展开时整座缩一下（mac Press）。
+// - 触控板两指往上滑（滚轮报的不是 120 的整数倍、或者指明是触控板）= 推回去：同 ×，挂着的提醒算「知道了」（mac 两指上滑 swipeAway）。
+// - 内容进出没有 mac 那层模糊（blur 8 → 0）：WinUI 给一块 XAML 加模糊要先把它抓成表面（CompositionVisualSurface）再套 Win2D 的高斯模糊画刷、
+//   原件藏起来，每次换内容都要重抓；同状态屏标题那条（MAC-DIFF），这里只淡入淡出。
 using System.Numerics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -59,6 +77,12 @@ internal enum NoticeTone
 /// Opens：「打开」类的（在资源管理器中显示、打开设置……）——点浮层本身也执行第一个这种；撤销、取消、重试不算。
 /// </summary>
 internal sealed record NoticeAction(string Title, Action Run, bool Opens = false);
+
+/// <summary>
+/// 外来提示的发送方（PublicLinks 认出来的，不是网址里写的）：名字和 exe 路径，命令行两个都是 null。前导画它的图标，
+/// 卡片最下面写「来自「名字」」（mac Island.Origin + Leading.source）。
+/// </summary>
+internal sealed record NoticeSource(string? Name, string? Path);
 
 /// <summary>几种常用的按钮（PLAN-v8 H14）。按钮名跟着界面语言（PLAN-v37）；调用方给的 title 自己先 T 好。</summary>
 internal static class NoticeActions
@@ -128,11 +152,30 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>卡片底边离工作区底边（任务栏上沿）的距离，Win11 音量浮层也是这么高。</summary>
     private const double BottomGap = 12;
 
-    /// <summary>灵动岛样式：胶囊顶边离工作区顶边（PLAN-v27 I1）。</summary>
-    private const double TopGap = 8;
+    /// <summary>灵动岛样式：胶囊顶边离工作区顶边（PLAN-v27 I1；mac 窗口在菜单栏下 8、胶囊在窗口里再往下 2，共 10）。</summary>
+    private const double TopGap = 10;
 
-    /// <summary>灵动岛样式展开成卡片时的圆角（收着时是高的一半）。</summary>
-    private const double IslandCardRadius = 20;
+    /// <summary>灵动岛样式展开成卡片时的圆角（收着时是高的一半；mac 无刘海屏的卡片 18）。</summary>
+    private const double IslandCardRadius = 18;
+
+    /// <summary>灵动岛样式一行多高（mac Island.chin 36）、最窄多宽（mac 胶囊 120）。</summary>
+    private const double IslandRowHeight = 36;
+
+    private const double IslandMinWidth = 120;
+
+    /// <summary>灵动岛样式前导那个圆底的直径（mac 22 的框里约 18.5 的圆）、圆底上普通符号的字号（mac 12 × 12 的框）。</summary>
+    private const double PlateSize = 20;
+
+    private const double PlateGlyphSize = 11;
+
+    /// <summary>灵动岛样式的底和字（mac：black 0.92 + white 0.12 发丝线；标题 white 0.95、详情 white 0.55）。</summary>
+    private static readonly Windows.UI.Color IslandFill = Windows.UI.Color.FromArgb(235, 0, 0, 0);
+
+    private static readonly Windows.UI.Color IslandStroke = Windows.UI.Color.FromArgb(31, 255, 255, 255);
+
+    private static readonly Windows.UI.Color IslandTitle = Windows.UI.Color.FromArgb(242, 255, 255, 255);
+
+    private static readonly Windows.UI.Color IslandDetail = Windows.UI.Color.FromArgb(140, 255, 255, 255);
 
     /// <summary>底部样式卡片的圆角（同 DWM 给窗口的 8 圆角）。</summary>
     private const double CardRadius = 8;
@@ -140,11 +183,38 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>出现 / 收起时卡片走多远（DIP，底部样式往上升、顶部往下落）；舞台在卡片走的那一边多留这么多（不超过 BottomGap、TopGap）。</summary>
     private const double TravelDip = 8;
 
-    /// <summary>舞台两边多留的（DIP）：晃一下（Nudge）左右各走 7。</summary>
-    private const double SideRoomDip = 8;
+    /// <summary>舞台两边多留的（DIP）：晃一下（Nudge）左右各走 7；顶部胶囊开着时的阴影（模糊 14）也要画在这里面，不然被窗口切成直边。</summary>
+    private const double SideRoomDip = 24;
 
-    /// <summary>收起：淡出 + 往回走 TravelDip 的时长。</summary>
+    /// <summary>舞台下面多留的（DIP）：最高的卡片底下还画得下阴影（模糊 14 + 往下 6）。</summary>
+    private const double ShadowRoomDip = 24;
+
+    /// <summary>收起：淡出 + 往回走 TravelDip 的时长（底部样式；顶部胶囊走 retract 弹簧）。</summary>
     private const double ExitSeconds = 0.14;
+
+    /// <summary>
+    /// 形体的两根弹簧（mac Style.Curve，2026-12-09 设置焕新 B3 拆开的）：一行、胶囊长开 islandGrow（0.42 / 0.12：悬停、快捷键叫出来的
+    /// 没有手势的动量，回弹大了显得晃），展开成卡片 islandBloom（0.38 / 0.39：冲过头约 7% 再落回，只给大面）。
+    /// Core 的 island 那条（0.42 / 0.22）照旧给飞行卡片落地这些别处用。
+    /// </summary>
+    private static readonly SpringSpec IslandGrow = new(0.42, 0.12);
+
+    private static readonly SpringSpec IslandBloom = new(0.38, 0.39);
+
+    /// <summary>阴影（mac islandShadow：black 0.45 / 模糊 14 / 往下 6）。</summary>
+    private const float ShadowOpacity = 0.45f;
+
+    /// <summary>外来提示前导右下角的语气角标：圆的直径（mac 10 号符号 + 1.5 的黑圈）。</summary>
+    private const double BadgeSize = 13;
+
+    /// <summary>卡片最下面来源那一行的字号（mac 11 → 刻度 12，PLAN-v7 §2.1）。</summary>
+    private const double OriginFontSize = 12;
+
+    /// <summary>触控板两指往上滑攒够这么多滚轮单位算推回去（一格滚轮；mac 没刘海的屏推够 24 点当场收）。</summary>
+    private const int SwipeThreshold = ScrollSmoothing.Notch;
+
+    /// <summary>两下滚轮之间隔得比这久就从头攒（另一次手势）。</summary>
+    private const long SwipeGapMs = 250;
 
     /// <summary>
     /// 灵动岛样式画真胶囊（两头半圆）；false 时顶部样式画 8 圆角的黑卡片。
@@ -205,6 +275,31 @@ internal sealed unsafe partial class NoticeHost
     private readonly DispatcherQueueTimer _exitTimer;
     private readonly Border _content;
     private readonly FontIcon _icon;
+
+    /// <summary>前导：顶部胶囊是语气色 / 活动色的圆底（mac IslandLeading），底部样式是透明的、只放上了色的符号。</summary>
+    private readonly Border _plate;
+
+    /// <summary>外来提示的前导（和 _plate 同一格，二选一）：发送方的图标（_sourceImage）+ 右下角的语气角标（_badge）。</summary>
+    private readonly Grid _sourceBox;
+    private readonly Border _sourceImage;
+    private readonly Border _badge;
+    private readonly FontIcon _badgeIcon;
+
+    /// <summary>展开的卡片最下面来源那一行（外来提示才有）：发丝线 + 「来自「X」」+「不再接收」。</summary>
+    private readonly StackPanel _originRow;
+    private readonly Border _originRule;
+    private readonly TextBlock _originLabel;
+    private readonly Button _originMute;
+
+    /// <summary>顶部胶囊开着时的阴影（底部样式没有：null）。</summary>
+    private readonly DropShadow? _shadow;
+    private bool _shadowOn;
+
+    /// <summary>发送方的图标（exe 路径 → 图），同一个程序只取一次（mac icons，最多 64 个）。</summary>
+    private static readonly Dictionary<string, ImageSource> SourceIcons = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>量标题、详情、按钮的字多宽（NoticeRules.RowRoom）。</summary>
+    private readonly TextBlock _measureText = new();
     private readonly TextBlock _title;
     private readonly TextBlock _detail;
     private readonly TextBlock _detailFull;
@@ -214,7 +309,8 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>标题那一排、整行（活动层往里加读数和「下一个」：没进可视树之前 Parent 是 null，直接留着）。</summary>
     private readonly StackPanel _titleRow;
-    private readonly StackPanel _row;
+    /// <summary>第一行：前导 | 标题和详情（占剩下的宽）| 按钮 | 「下一个」| ×。卡片比这一行宽时按钮和 × 靠右上角（mac Spacer）。</summary>
+    private readonly Grid _row;
     private readonly HWND _hwnd;
     private readonly DispatcherQueueTimer _hideTimer;
 
@@ -238,40 +334,112 @@ internal sealed unsafe partial class NoticeHost
     private int _framesUntilUncloak;
     private DispatcherQueueTimer? _cloakFallback;
     private bool _progress;
+
+    /// <summary>
+    /// 出错的那条要整座抖一下、窗口还隐身着等出场（mac 出错时 shakes += 1）：出场动画和抖是同一个 Translation，一起放会互相顶掉，
+    /// 等出场了再抖（Uncloak）；_shakeLater 是底部样式等出场动画走完的那一拍。
+    /// </summary>
+    private bool _shakeOnReveal;
+    private DispatcherQueueTimer? _shakeLater;
     private int _generation;
     private IReadOnlyList<NoticeAction> _actions = Array.Empty<NoticeAction>();
+
+    /// <summary>露着的是外来的提示（ShowOutside）：它带的按钮不算 HoldsOutside，下一条外来的直接换上。</summary>
+    private bool _outside;
+
+    /// <summary>露着的这一条前导画谁的图标（外来的提示、问「允许 / 不允许」那条）；null = 语气圆底。</summary>
+    private NoticeSource? _source;
+
+    /// <summary>卡片最下面来源那一行写谁（只有外来的提示有）、「不再接收」做什么。</summary>
+    private NoticeSource? _origin;
+    private Action? _mute;
+
+    /// <summary>
+    /// 按钮一开始就全露着、主按钮在最右、没有 ×，展开只往下长出说明、宽度只按第一行定（mac Content.isPinned）：挂着的提醒，
+    /// 和问「允许 / 不允许」那条（它照常到点收）。
+    /// </summary>
+    private bool _buttonsOut;
+
+    /// <summary>收着那一行的详情原文（换行换成了空格）：放不下时从它中间截。</summary>
+    private string _detailLine = string.Empty;
+
+    /// <summary>触控板两指往上滑攒了多少、上一下是什么时候（SwipedUp）。</summary>
+    private int _swipeSum;
+    private long _swipeAt;
     private bool _hovered;
     private long _contentChangedAt;
     private long _hideDeadline;
     private long _remainingMs;
-    private (string Title, string Detail, NoticeTone Tone, double? Fraction, NoticeAction[] Actions, ImageSource? Image)? _pending;
+
+    /// <summary>鼠标在上面时来的那一条（H13，只留最新一条）：离开时原样再出一次（停多久、外来的、来源、按钮的排法、前导的小图都带着）。</summary>
+    private Func<bool>? _pending;
 
     /// <summary>
     /// 底部样式再往上让多少（DIP，PLAN-v43）：录音控制条照 mac 离底 24 时，提示出在它上面、不盖住它；控制条收起时归 0。
     /// </summary>
     public static double BottomRaise { get; set; }
 
-    /// <summary>标题前面那张小图（PLAN-v43：修剪、转 GIF 的结果带封面，mac 结果岛的前导小图）；有图时不画语气图标。</summary>
-    private readonly Border _leading;
-
     private NoticeHost()
     {
         _top = SettingsService.Current.NoticePosition == "top";
         _capsule = _top && Capsule;
+        // 顶部胶囊照 mac 那颗岛（IslandView.row）：间距 10、按钮之间 8；底部样式照旧（间距 12、按钮之间 6）。
+        // 第一行是 Grid（按钮、× 要能靠右）：列之间的空用各自的外边距给，收起来的那一列连空一起没了（Grid 的 ColumnSpacing 不管列空没空）
+        var gap = _top ? 10.0 : 12.0;
         _icon = new FontIcon
         {
-            FontSize = 16,
+            FontSize = _top ? PlateGlyphSize : 16,
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _leading = new Border
+        _plate = new Border
         {
-            Width = 32,
-            Height = 32,
-            CornerRadius = new CornerRadius(4),
+            Child = _icon,
             VerticalAlignment = VerticalAlignment.Center,
-            Visibility = Visibility.Collapsed,
-            Child = new Image { Stretch = Stretch.UniformToFill },
+            Margin = new Thickness(0, 0, gap, 0),
         };
+        if (_top)
+        {
+            // 22 的框里一个 20 的圆
+            _plate.Width = PlateSize;
+            _plate.Height = PlateSize;
+            _plate.CornerRadius = new CornerRadius(PlateSize / 2);
+            _plate.Margin = new Thickness(1, 0, 1 + gap, 0);
+        }
+
+        // 外来提示的前导（mac IslandLeading .source）：22 的格子里是发送方程序的图标（命令行是圆角块上的命令提示符），
+        // 成功 / 警告 / 出错在右下角挂一个语气色的小圆（往外挪 3、一圈卡片底色隔开；信息不挂）。读屏不念（mac accessibilityHidden）
+        _sourceImage = new Border { Width = 22, Height = 22 };
+        _badgeIcon = new FontIcon
+        {
+            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _badge = new Border
+        {
+            Width = BadgeSize,
+            Height = BadgeSize,
+            CornerRadius = new CornerRadius(BadgeSize / 2),
+            BorderThickness = new Thickness(1.5),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            RenderTransform = new TranslateTransform { X = 3, Y = 3 },
+            Child = _badgeIcon,
+            Visibility = Visibility.Collapsed,
+        };
+        _sourceBox = new Grid
+        {
+            Width = 22,
+            Height = 22,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, gap, 0),
+            Visibility = Visibility.Collapsed,
+        };
+        _sourceBox.Children.Add(_sourceImage);
+        _sourceBox.Children.Add(_badge);
+        AutomationProperties.SetAccessibilityView(_sourceBox, AccessibilityView.Raw);
+
         _title = new TextBlock
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Body"),
@@ -279,6 +447,11 @@ internal sealed unsafe partial class NoticeHost
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        if (_top)
+        {
+            _title.Foreground = new SolidColorBrush(IslandTitle);
+        }
+
         _progressBar = new ProgressBar
         {
             Width = ProgressWidth,
@@ -287,55 +460,121 @@ internal sealed unsafe partial class NoticeHost
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
+        // 顶部胶囊：详情和标题同一行、同字号（mac 13）；底部样式：标题下面一行小字
         _detail = new TextBlock
         {
-            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            FontSize = Theme.FontSize(_top ? "Kitty.FontSize.Body" : "Kitty.FontSize.Label"),
             TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = 400,
         };
-        var titleRow = _titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var titleRow = _titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = _top ? gap : 8 };
         titleRow.Children.Add(_title);
         titleRow.Children.Add(_progressBar);
-        var texts = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+        var texts = new StackPanel
+        {
+            Orientation = _top ? Orientation.Horizontal : Orientation.Vertical,
+            Spacing = _top ? gap : 0,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         texts.Children.Add(titleRow);
         texts.Children.Add(_detail);
         _buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = _top ? 8 : 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(6, 0, 0, 0),
+            Margin = new Thickness(_top ? gap : gap + 6, 0, 0, 0),
         };
         _close = MakeCloseButton();
-        var row = _row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Height = RowHeight };
-        // 小图只是封面，读屏只念标题和详情
-        AutomationProperties.SetAccessibilityView(_leading, AccessibilityView.Raw);
-        row.Children.Add(_leading);
-        row.Children.Add(_icon);
+        _close.Margin = new Thickness(_top ? 8 : gap, 0, 0, 0);
+        var row = _row = new Grid { Height = _top ? IslandRowHeight : RowHeight };
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        }
+
+        Grid.SetColumn(texts, 1);
+        Grid.SetColumn(_buttons, 2);
+        Grid.SetColumn(_close, 4);
+        row.Children.Add(_plate);
+        row.Children.Add(_sourceBox);
         row.Children.Add(texts);
         row.Children.Add(_buttons);
         row.Children.Add(_close);
 
-        // 展开后的完整详情：和标题左对齐（图标 16 + 间距 12），最多 4 行。
+        // 展开后的完整详情：和标题左对齐（底部：图标 16 + 间距 12；顶部胶囊：圆底 22 + 间距 10，下面留 12，mac foldedDetail），最多 4 行。
         _detailFull = new TextBlock
         {
-            FontSize = 13,
+            FontSize = _top ? Theme.FontSize("Kitty.FontSize.Body") : 13,
             TextWrapping = TextWrapping.Wrap,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 4,
-            MaxWidth = MaxCardWidth - 32 - 28,
-            Margin = new Thickness(28, 0, 0, 10),
+            MaxWidth = _top ? MaxCardWidth - 36 - 32 : MaxCardWidth - 32 - 28,
+            Margin = _top ? new Thickness(32, 0, 0, 12) : new Thickness(28, 0, 0, 10),
             HorizontalAlignment = HorizontalAlignment.Left,
             Visibility = Visibility.Collapsed,
         };
+        // 外来提示展开的卡片最下面（mac originRow）：一条左右撑满的发丝线（白 0.14），下面左边「来自「X」」（white 0.45）、
+        // 右边「不再接收」（medium、white 0.75，键盘够不着），线和字之间 10、底下留 12。字色在 FillOrigin 里按样式给
+        _originRule = new Border { Height = 1 };
+        _originLabel = new TextBlock
+        {
+            FontSize = OriginFontSize,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _originMute = new Button
+        {
+            Content = T("不再接收"),
+            FontSize = OriginFontSize,
+            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+            Padding = new Thickness(0),
+            MinWidth = 0,
+            MinHeight = 0,
+            BorderThickness = new Thickness(0),
+            Margin = new Thickness(12, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsTabStop = false,
+        };
+        AutomationProperties.SetName(_originMute, T("不再接收"));
+        IslandPress(_originMute);
+        _originMute.Click += (_, _) =>
+        {
+            if (_mute is { } mute)
+            {
+                Run(new NoticeAction(T("不再接收"), mute));
+            }
+        };
+        var originLabels = new Grid();
+        originLabels.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        originLabels.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_originMute, 1);
+        originLabels.Children.Add(_originLabel);
+        originLabels.Children.Add(_originMute);
+        _originRow = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, 0, 12), Visibility = Visibility.Collapsed };
+        _originRow.Children.Add(_originRule);
+        _originRow.Children.Add(originLabels);
+        // 透明底：悬停、按下也不换底（mac 是一行小字，按下缩一点、淡一点）
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
+        {
+            _originMute.Resources["ButtonBackground" + state] = clear;
+            _originMute.Resources["ButtonBorderBrush" + state] = clear;
+        }
+
+        _originMute.Background = clear;
+
         var layout = new StackPanel();
         layout.Children.Add(row);
         layout.Children.Add(_detailFull);
+        layout.Children.Add(_originRow);
 
         // 位置（Margin）和大小由 Place 定；底是透明画刷：卡片上空着的地方也接得住指针（悬停、点卡片），舞台别处接不到
         _content = new Border
         {
-            Padding = new Thickness(16, 0, _top ? 12 : 10, 0),
+            Padding = _top ? new Thickness(18, 0, 18, 0) : new Thickness(16, 0, 10, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
@@ -366,7 +605,26 @@ internal sealed unsafe partial class NoticeHost
         var shapes = compositor.CreateShapeVisual();
         shapes.RelativeSizeAdjustment = Vector2.One;
         shapes.Shapes.Add(_cardShape);
-        ElementCompositionPreview.SetElementChildVisual(backdrop, shapes);
+        if (_capsule)
+        {
+            // 顶部胶囊开着时的阴影（mac islandShadow，挂在形体上、不挂在内容上）：形体放进一层 LayerVisual，DropShadow 照这一层的轮廓画，
+            // 形体怎么变阴影跟着变。平时透明，SetShadow 淡进淡出
+            var layer = compositor.CreateLayerVisual();
+            layer.RelativeSizeAdjustment = Vector2.One;
+            layer.Children.InsertAtTop(shapes);
+            _shadow = compositor.CreateDropShadow();
+            _shadow.Color = Microsoft.UI.Colors.Black;
+            _shadow.BlurRadius = 14;
+            _shadow.Offset = new Vector3(0, 6, 0);
+            _shadow.Opacity = 0;
+            layer.Shadow = _shadow;
+            ElementCompositionPreview.SetElementChildVisual(backdrop, layer);
+        }
+        else
+        {
+            ElementCompositionPreview.SetElementChildVisual(backdrop, shapes);
+        }
+
         ElementCompositionPreview.GetElementVisual(_cardHost).Clip = compositor.CreateGeometricClip(_clipGeometry);
         ApplySkin();
         _hoverWatch = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
@@ -517,14 +775,14 @@ internal sealed unsafe partial class NoticeHost
 
     /// <summary>
     /// 卡片的底按样式、深浅色上色：底部样式浅色 #F9F9F9 / 深色 #2C2C2C、一圈约 40% 的灰发丝线（量的是以前系统给的样子），
-    /// 高对比度用系统的窗口色和文字色；灵动岛纯黑、很淡的白描边（胶囊才有）。
+    /// 高对比度用系统的窗口色和文字色；灵动岛 black 0.92、white 0.12 的发丝线（胶囊才有，同 mac 没刘海的屏）。
     /// </summary>
     private void ApplySkin()
     {
         Windows.UI.Color fill, stroke;
         if (_top)
         {
-            (fill, stroke) = (Theme.Shot.IslandBackground, _capsule ? Theme.Shot.HudStroke : Microsoft.UI.Colors.Transparent);
+            (fill, stroke) = (_capsule ? IslandFill : Theme.Shot.IslandBackground, _capsule ? IslandStroke : Microsoft.UI.Colors.Transparent);
         }
         else if (Theme.IsHighContrast)
         {
@@ -690,13 +948,55 @@ internal sealed unsafe partial class NoticeHost
         _current.ShowCore(title, detail, tone, null, actions);
     }
 
-    /// <summary>同 Show，标题前面多一张小图（修剪、转 GIF 的结果带封面，PLAN-v43）。</summary>
+    /// <summary>
+    /// 同 Show，前导换成一张小图（修剪、转 GIF 的结果带封面，PLAN-v43，mac IslandLeading .thumbnail）：和外来提示的来源图标同一格，
+    /// 见 SetThumbnailLeading。image 是 null 时同 Show。
+    /// </summary>
     public static void ShowWithImage(string title, string detail, NoticeTone tone, ImageSource? image, params NoticeAction[] actions)
     {
         ApplyPosition();
         _current ??= new NoticeHost();
-        _current.ShowCore(title, detail, tone, null, actions, image);
+        _current.ShowCore(title, detail, tone, null, actions, image: image);
     }
+
+    /// <summary>
+    /// 外来的提示（PublicLinks，PLAN-v45 R241）：同 ShowFor，只是露着时不算 HoldsOutside——下一条外来的直接换上（mac Island.holdsOutside
+    /// 不算 origin 不空的）；自家的进行中 / 带按钮 / 挂着的照旧挡外来的。前导是 source 的图标（成功以外的语气挂角标），
+    /// 展开的卡片最下面是来源那一行，「不再接收」做 mute（PLAN-v45 复查，mac originRow）；actions 里只放「打开」类的。
+    /// 返回出没出来：false = 「全屏时藏起来」藏掉了（悬停着排队的算出了），调用方这时别响提示音（mac 只在真出来那一刻响）。
+    /// </summary>
+    public static bool ShowOutside(
+        double seconds, string title, string detail, NoticeTone tone, NoticeSource source, Action mute, params NoticeAction[] actions)
+    {
+        ApplyPosition();
+        _current ??= new NoticeHost();
+        return _current.ShowCore(title, detail, tone, null, actions, seconds, outside: true, source: source, mute: mute);
+    }
+
+    /// <summary>
+    /// 问「「X」想显示提示」（PublicLinks.Ask，mac PublicLinks.ask）：前导是 source 的图标，按钮一开始就并排露着（第一个是主按钮、在最右），
+    /// 没有 ×，停 seconds 照常到点收（mac isPinned + dwell）。它不是外来的提示：露着时照旧算 HoldsOutside（别的外来的排着）。
+    /// </summary>
+    public static void ShowAsk(double seconds, string title, NoticeSource source, params NoticeAction[] actions)
+    {
+        ApplyPosition();
+        _current ??= new NoticeHost();
+        _current.ShowCore(title, string.Empty, NoticeTone.Normal, null, actions, seconds, source: source, buttonsOut: true);
+    }
+
+    /// <summary>
+    /// 正露着一条不该被外来的换掉的（mac Island.holdsOutside）：进行中的、带按钮的、挂着的提醒，或者鼠标正在上面。
+    /// 外来的提示（PublicLinks）这时排着，空了再出。外来的提示自己不算（外来的不挡外来的）。
+    /// </summary>
+    public static bool HoldsOutside => _current is { _visible: true } host &&
+                                       (host._progress || host._showingPin || host._hovered || (host._actions.Count > 0 && !host._outside));
+
+    /// <summary>
+    /// 同 HoldsOutside，外来的提示带按钮（「打开 …」）时也算（mac 5e563b04 U5「只要带按钮就等」）：「上次意外退出了」（CrashLog）这种自家的
+    /// 用它等，免得把别人推来、正等着点的那条换掉。来源那一行的「不再接收」不算按钮。
+    /// </summary>
+    public static bool HoldsAny => _current is { _visible: true } host &&
+                                   (host._progress || host._showingPin || host._hovered || host._actions.Count > 0);
 
     /// <summary>
     /// 进行中、报得出百分比（<paramref name="fraction"/> 0–1）：标题后面一条 56 宽的系统进度条，详情照旧写百分比。
@@ -710,14 +1010,19 @@ internal sealed unsafe partial class NoticeHost
         _current.ShowCore(title, detail, NoticeTone.Normal, fraction, actions);
     }
 
-    /// <summary>换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。</summary>
-    private bool ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, ImageSource? image = null)
+    /// <summary>
+    /// 换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。source：前导画它的图标；outside 的另在卡片最下面写来源、mute 是「不再接收」；
+    /// buttonsOut：按钮一开始就全露着（问「允许 / 不允许」那条；挂着的提醒自己就是）；image：前导换成这张小图（修剪、转 GIF 的结果带封面，PLAN-v43）。
+    /// </summary>
+    private bool ShowCore(
+        string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, double? seconds = null, bool outside = false,
+        NoticeSource? source = null, Action? mute = null, bool buttonsOut = false, ImageSource? image = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
-        // H13：鼠标在上面时来的新提示先排着（只留最新一条）；进行中那条的进度和结果原地换。
+        // H13：鼠标在上面时来的新提示先排着（只留最新一条），离开时原样再出一次；进行中那条的进度和结果原地换。
         if (_hovered && !_progress)
         {
-            _pending = (title, detail, tone, fraction, actions, image);
+            _pending = () => ShowCore(title, detail, tone, fraction, actions, seconds, outside, source, mute, buttonsOut, image);
             return true;
         }
 
@@ -732,13 +1037,24 @@ internal sealed unsafe partial class NoticeHost
         _pending = null;
         _progress = fraction is not null;
         _actions = actions;
+        _outside = outside;
+        _source = source;
+        _origin = outside ? source : null;
+        _mute = outside ? mute : null;
+        // 挂着的那条原样再出一次（同标题同说明、正露着）不晃闹钟；弹出来、换了内容才晃（mac 那张卡按标题 + 说明认，换了才是新的一张）
+        var samePin = _showingPin && _visible && _title.Text == title && _detailFull.Text == detail;
         _showingPin = _pin is { } pin && pin.Title == title && pin.Detail == detail;
+        _buttonsOut = _showingPin || buttonsOut;
         BuildButtons();
         _stage.RequestedTheme = _top ? ElementTheme.Dark : Theme.EffectiveTheme;
         _title.Text = title;
-        _detail.Text = detail;
+        // 收着那一行不折行：说明里的换行换成空格（外来的提示说明带几行，PLAN-v45 R241）；展开的 _detailFull 照旧分行。
+        // 放不下时 ApplyLayout 从 _detailLine 中间截
+        _detailLine = detail.ReplaceLineEndings(" ");
+        _detail.Text = _detailLine;
         _detailFull.Text = detail;
-        var secondary = _top ? new SolidColorBrush(Theme.Shot.HudTextSecondary) : Theme.SecondaryText();
+        FillOrigin();
+        var secondary = DetailBrush;
         _detail.Foreground = secondary;
         _detailFull.Foreground = secondary;
         _progressBar.Visibility = _progress ? Visibility.Visible : Visibility.Collapsed;
@@ -758,14 +1074,23 @@ internal sealed unsafe partial class NoticeHost
         }
 
         ApplyTone(tone);
-        if (_leading.Child is Image leading)
+        if (source is not null)
         {
-            leading.Source = image;
+            SetSourceLeading(source, tone);
+        }
+        else if (image is not null)
+        {
+            SetThumbnailLeading(image);
         }
 
-        _leading.Visibility = image is null ? Visibility.Collapsed : Visibility.Visible;
-        _icon.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
-        var dwell = NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
+        if (_showingPin)
+        {
+            // 挂着的提醒：闹钟（mac alarm.fill），弹出来、换了内容、每次催促时晃两下（PLAN-v45 R244，mac 7ec614cc 手感 G4；
+            // 只晃符号、圆底不动，关了动画效果时不晃）。晃在 Place 之后：符号刚换了字号，排过版中心才对
+            SetLeading(AlarmGlyph, Theme.AccentColor, Theme.OnAccentColor, PlateGlyphSize);
+        }
+
+        var dwell = seconds ?? NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
         ApplySkin();
@@ -778,6 +1103,16 @@ internal sealed unsafe partial class NoticeHost
         }
 
         Place(_hovered);
+        if (_showingPin && !samePin)
+        {
+            Motion.Wiggle(_icon);
+        }
+
+        // 出错的那条整座左右抖一下（mac Island.show：error 且不是进度原地换）
+        if (tone == NoticeTone.Error && !quiet)
+        {
+            ShakeStage();
+        }
 
         // 进不进截图和录屏每条按当时的设置和状态设（ExcludedFromCapture）：以前一律不进——开录那条「正在录屏」会录进每段视频的开头。
         SetWindowDisplayAffinity((IntPtr)_hwnd.Value, ExcludedFromCapture ? 0x11u /* WDA_EXCLUDEFROMCAPTURE */ : 0u /* WDA_NONE */);
@@ -832,16 +1167,20 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>舞台的宽（DIP）：最宽的卡片两边各留 SideRoomDip。</summary>
     private const double StageWidth = MaxCardWidth + 2 * SideRoomDip;
 
-    /// <summary>舞台的高（DIP）：最高的卡片（正在播放的卡片 MediaCardHeight，比提示展开的 MaxCardHeight 高）+ 出现时走的那一截。</summary>
-    private const double StageHeight = MediaCardHeight + TravelDip;
+    /// <summary>
+    /// 舞台的高（DIP）：最高的卡片（正在播放的卡片、带来源行的外来提示 MediaCardHeight，比提示展开的 MaxCardHeight 高）+ 出现时走的那一截
+    /// + 底下画阴影的那一截（底部样式这一截在卡片上面，空着）。
+    /// </summary>
+    private const double StageHeight = MediaCardHeight + TravelDip + ShadowRoomDip;
 
     /// <summary>
     /// 排好收着 / 展开的样子，定卡片的大小和在舞台里的位置：舞台在鼠标所在屏的工作区底部居中，卡片底边离任务栏 12，
     /// 展开时底边不动往上长（H10）。灵动岛样式：舞台在工作区顶部，卡片顶边离上沿 8、展开时往下长；真胶囊收着时圆角是高的一半，
     /// 展开成卡片是 20。收着的活动胶囊矮一点（CollapsedHeight 32），正在播放的卡片高一点（ExpandedMaxHeight），PLAN-v34。
     /// 卡片露着时从原来的大小过渡过去（curve；系统关了动画效果时直接到位），内容跟着卡片的左上角滑；舞台只在没露着或换了屏时挪。
+    /// curve 不给 = 照 mac IslandView.curve：展开成卡片 bloom、一行 / 胶囊 grow（PLAN-v45 复查 A6）；缩回 retract、鼓开 pop 由调用方点名。
     /// </summary>
-    private void Place(bool expanded, bool atCursor = false, MotionCurve curve = MotionCurve.Island)
+    private void Place(bool expanded, bool atCursor = false, MotionCurve? curve = null)
     {
         // 量自然大小：先去掉上一次定的大小和位置（DesiredSize 里带着 Margin）
         _content.Width = double.NaN;
@@ -851,15 +1190,24 @@ internal sealed unsafe partial class NoticeHost
         ApplyLayout(expanded: false);
         _content.UpdateLayout();
         _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
-        var width = Math.Clamp(_content.DesiredSize.Width, CollapsedHeight, MaxCardWidth);
+        // 最窄：活动的矮胶囊是它的高；顶部提示 120（mac 胶囊 max(120, 内容)）
+        var width = Math.Clamp(_content.DesiredSize.Width, _top && !_wings ? IslandMinWidth : CollapsedHeight, MaxCardWidth);
         var height = CollapsedHeight;
+        if (!expanded && _wings && _peeking)
+        {
+            // 指针停在胶囊上：两边鼓开一圈、往下长一点（PLAN-v45 R246，mac wingPeekGrow）
+            width = Math.Min(width + 2 * PeekGrowWidth, MaxCardWidth);
+            height += PeekGrowHeight;
+        }
+
         if (expanded)
         {
             ApplyLayout(expanded: true);
             _content.UpdateLayout();
-            _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
-            width = Math.Clamp(Math.Max(width, _content.DesiredSize.Width), RowHeight, MaxCardWidth);
-            height = Math.Clamp(_content.DesiredSize.Height, RowHeight, ExpandedMaxHeight);
+            // 挂着的提醒、问「允许 / 不允许」那条：只按第一行定宽（mac CardLayout firstRowOnly），完整说明在这个宽里折行——展开前后按钮一点不挪
+            _content.Measure(new Windows.Foundation.Size(_buttonsOut ? width : MaxCardWidth, double.PositiveInfinity));
+            width = _buttonsOut ? width : Math.Clamp(Math.Max(width, _content.DesiredSize.Width), Row, MaxCardWidth);
+            height = Math.Clamp(_content.DesiredSize.Height, Row, ExpandedMaxHeight);
         }
 
         var display = (_visible || _wings) && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
@@ -880,19 +1228,57 @@ internal sealed unsafe partial class NoticeHost
         _content.Margin = new Thickness(_cardRect.X, _cardRect.Y, 0, 0);
         _content.Width = width;
         _content.Height = height;
-        var radius = _capsule ? (expanded ? IslandCardRadius : CollapsedHeight / 2) : CardRadius;
-        var spring = _onScreen && !moved && old.Width > 0 ? MotionCurves.Effective(curve, Motion.Reduced) : null;
+        // 收着是两头半圆（高的一半；停在活动胶囊上鼓开时高了 5，照样两头半圆）
+        var radius = _capsule ? (expanded ? IslandCardRadius : height / 2) : CardRadius;
+        // 形体的弹簧（mac 12-09 拆开）：大面 bloom、一行 grow；关了动画效果、没露着、换了屏直接到位
+        SpringSpec? wanted = curve is { } named
+            ? MotionCurves.Effective(named, Motion.Reduced)
+            : Motion.Reduced ? null : expanded ? IslandBloom : IslandGrow;
+        var spring = _onScreen && !moved && old.Width > 0 ? wanted : null;
         Morph(_cardRect, radius, spring);
+        SlideContent(old.X - _cardRect.X, old.Y - _cardRect.Y, spring);
         if (spring is { } motion)
         {
-            Motion.SlideFrom(_content, old.X - _cardRect.X, old.Y - _cardRect.Y, curve);
             Settle(motion.Duration);
         }
         else
         {
-            Motion.SlideFrom(_content, 0, 0, MotionCurve.Instant);
             SetHitArea(whole: false);
         }
+
+        // 阴影：顶部胶囊开着（提示那一行、卡片）时有，活动收着的那颗胶囊没有（mac 只在岛开着时有，耳朵不算）
+        SetShadow(!_wings);
+    }
+
+    /// <summary>内容从旧的左上角滑到新的（同 Motion.SlideFrom，弹簧是现成的一根，不按曲线名取）；spring 是 null 时直接到位。</summary>
+    private void SlideContent(double dx, double dy, SpringSpec? spring)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(_content, true);
+        var visual = ElementCompositionPreview.GetElementVisual(_content);
+        visual.StopAnimation("Translation");
+        if (spring is not { } motion || (Math.Abs(dx) < 0.5 && Math.Abs(dy) < 0.5))
+        {
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
+            return;
+        }
+
+        visual.Properties.InsertVector3("Translation", new Vector3((float)dx, (float)dy, 0));
+        visual.StartAnimation("Translation", Motion.CurveTo(visual.Compositor, Vector3.Zero, motion));
+    }
+
+    /// <summary>顶部胶囊的阴影淡进 / 淡出（露着时 0.2 s，没露着直接到位）；底部样式没有阴影。</summary>
+    private void SetShadow(bool on)
+    {
+        if (_shadow is null || _shadowOn == on)
+        {
+            return;
+        }
+
+        _shadowOn = on;
+        var fade = _shadow.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(1f, on ? ShadowOpacity : 0f);
+        fade.Duration = TimeSpan.FromSeconds(_onScreen ? 0.2 : 0.001);
+        _shadow.StartAnimation("Opacity", fade);
     }
 
     /// <summary>卡片的底和裁内容的形状变到 rect（舞台 DIP）、圆角 radius；spring 是 null 时直接到位，否则沿曲线从现在的样子过去（打断了接着走）。</summary>
@@ -920,22 +1306,107 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
+    /// <summary>提示那一行多高：顶部胶囊 36（mac chin），底部样式 46。</summary>
+    private double Row => _top ? IslandRowHeight : RowHeight;
+
+    /// <summary>详情的字色：顶部胶囊 white 0.55（mac），底部样式次要色。</summary>
+    private Brush DetailBrush => _top ? new SolidColorBrush(IslandDetail) : Theme.SecondaryText();
+
     private void ApplyLayout(bool expanded)
     {
-        var hasDetail = !string.IsNullOrEmpty(_detail.Text);
-        _detail.Visibility = hasDetail && !expanded ? Visibility.Visible : Visibility.Collapsed;
+        var hasDetail = !string.IsNullOrEmpty(_detailLine);
+        // 挂着的提醒、问「允许 / 不允许」那条（mac pinnedCard / isPinned）：收着、展开是同一行——按钮一开始就全露着（主按钮在最右）、
+        // 没有 ×；展开只往下长出完整说明，行里的详情原地淡掉、位置空着，第一行一点不挪
+        var pinned = _buttonsOut;
+        _detail.Visibility = hasDetail && (!expanded || pinned) ? Visibility.Visible : Visibility.Collapsed;
+        _detail.Opacity = pinned && expanded ? 0 : 1;
         _detailFull.Visibility = hasDetail && expanded ? Visibility.Visible : Visibility.Collapsed;
-        _close.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        // 收着时字给按钮让地方：以前详情长了，右边的按钮被裁掉一半。
-        var narrow = !expanded && _actions.Count > 0;
-        _title.MaxWidth = narrow ? 230 : 400;
-        _detail.MaxWidth = narrow ? 230 : 400;
-        // 收着时只露第一个（最主要的）；展开后露其余的和最右边强调色的那个（H11，顺序是 BuildButtons 排好的）。
+        _close.Visibility = expanded && !pinned ? Visibility.Visible : Visibility.Collapsed;
+        // 外来的提示：展开的卡片最下面来源那一行（mac originRow 只在卡片里）
+        _originRow.Visibility = expanded && _origin is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (_top)
+        {
+            // 标题、详情、露着的按钮整行不超过 460，放不下先压详情、再截标题（mac Island.rowRoom）。标题在横排的 StackPanel 里，
+            // 外面的 Grid 截不到它，展开的卡片也要给它一个最宽。详情放不下从中间截（mac inlineDetail .middle）
+            var (title, detail) = RowRoom(expanded && !pinned);
+            _title.MaxWidth = title ?? double.PositiveInfinity;
+            _detail.MaxWidth = detail;
+            _detail.Text = FitMiddle(_detailLine, detail, Theme.FontSize("Kitty.FontSize.Body"), semibold: false);
+        }
+        else
+        {
+            // 收着时字给按钮让地方：以前详情长了，右边的按钮被裁掉一半。
+            var narrow = (!expanded || pinned) && _actions.Count > 0;
+            _title.MaxWidth = narrow ? 230 : 400;
+            _detail.MaxWidth = narrow ? 230 : 400;
+        }
+
+        // 收着时只露第一个（最主要的）；展开后露其余的和最右边强调色的那个（H11，顺序是 BuildButtons 排好的）。挂着的一直是展开的那一排。
         for (var index = 0; index < _buttons.Children.Count; index++)
         {
-            var shown = expanded ? index > 0 : index == 0;
+            var shown = expanded || pinned ? index > 0 : index == 0;
             _buttons.Children[index].Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         }
+    }
+
+    /// <summary>
+    /// 顶部胶囊第一行的标题、详情最宽多少（NoticeRules.RowRoom）：量这一条的字和露着的按钮——收着时第一个，按钮全露着的那条、展开的卡片是全部；
+    /// 展开的卡片详情折在下面（不在这一行），× 当成一个没字的按钮（20 宽、前面空 8），活动的「下一个」同理（28 宽）。
+    /// </summary>
+    private (double? Title, double Detail) RowRoom(bool card)
+    {
+        var body = Theme.FontSize("Kitty.FontSize.Body");
+        var label = Theme.FontSize("Kitty.FontSize.Label");
+        var buttons = (_buttonsOut || card ? _actions : _actions.Take(1)).Select(action => TextWidth(action.Title, label, semibold: true)).ToList();
+        if (card)
+        {
+            buttons.Add(0);
+            if (_nextActivity.Visibility == Visibility.Visible)
+            {
+                buttons.Add(8);
+            }
+        }
+
+        double? detail = card || string.IsNullOrEmpty(_detailLine) ? null : TextWidth(_detailLine, body, semibold: false);
+        return NoticeRules.RowRoom(TextWidth(_title.Text, body, semibold: true), detail, buttons, _progress);
+    }
+
+    /// <summary>一段字一行多宽；量不出（还没排过版）是 0，当放得下（同 AppShortcutsWindow.Measure 的退路）。</summary>
+    private double TextWidth(string text, double size, bool semibold)
+    {
+        _measureText.Text = text;
+        _measureText.FontSize = size;
+        _measureText.FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        _measureText.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return _measureText.DesiredSize.Width;
+    }
+
+    /// <summary>
+    /// 一行放不下 width 时从中间截（mac truncationMode(.middle)：开头和结尾都还在）：按字数二分（LauncherText.MiddleEllipsis），
+    /// 每一档量一次宽，最多量十来次。放得下、量不出（0）原样给；TextBlock 自己的尾部省略号兜底。
+    /// </summary>
+    private string FitMiddle(string text, double width, double size, bool semibold)
+    {
+        if (text.Length < 6 || double.IsInfinity(width) || TextWidth(text, size, semibold) <= width)
+        {
+            return text;
+        }
+
+        var (low, high) = (5, text.Length - 1);
+        while (low < high)
+        {
+            var mid = (low + high + 1) / 2;
+            if (TextWidth(LauncherText.MiddleEllipsis(text, mid), size, semibold) <= width)
+            {
+                low = mid;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+
+        return LauncherText.MiddleEllipsis(text, low);
     }
 
     /// <summary>
@@ -945,18 +1416,23 @@ internal sealed unsafe partial class NoticeHost
     private void BuildButtons()
     {
         _buttons.Children.Clear();
+        // 顶部胶囊没有按钮时这一列连左边的空一起收掉（mac 那一行里没有这一块）；底部样式照旧留着
+        _buttons.Visibility = _top && _actions.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (_actions.Count == 0)
         {
             return;
         }
 
-        _buttons.Children.Add(MakeButton(_actions[0], primary: false));
+        // 第 0 个是收着时露的、最后一个是展开时强调色的那个：都是第一个（以前「不再接收」收着时不露，没有「打开」时塞一个空的占位、
+        // 胶囊平白宽出 10——它挪到了卡片最下面的来源那一行，PLAN-v45 复查 B3）
+        var main = _actions[0];
+        _buttons.Children.Add(MakeButton(main, primary: false));
         for (var index = 1; index < _actions.Count; index++)
         {
             _buttons.Children.Add(MakeButton(_actions[index], primary: false));
         }
 
-        _buttons.Children.Add(MakeButton(_actions[0], primary: true));
+        _buttons.Children.Add(MakeButton(main, primary: true));
     }
 
     /// <summary>系统按钮：主按钮是 AccentButtonStyle（强调色填满），其余是默认按钮。</summary>
@@ -970,7 +1446,11 @@ internal sealed unsafe partial class NoticeHost
             MinHeight = 0,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        if (primary && Theme.Style("AccentButtonStyle") is { } accent)
+        if (_top)
+        {
+            IslandButton(button, primary);
+        }
+        else if (primary && Theme.Style("AccentButtonStyle") is { } accent)
         {
             button.Style = accent;
         }
@@ -978,6 +1458,72 @@ internal sealed unsafe partial class NoticeHost
         AutomationProperties.SetName(button, action.Title);
         button.Click += (_, _) => Run(action);
         return button;
+    }
+
+    /// <summary>
+    /// 岛上的胶囊按钮（mac IslandButton）：12 semibold、左右 10 上下 4、两头半圆；主按钮白 0.92 底黑字，其余 white 0.16 底白字；
+    /// 悬停不换底（mac 不当 key 的窗口里不做悬停底），按下缩到 0.96、淡到 0.8（mac IslandButtonStyle）。
+    /// </summary>
+    private static void IslandButton(Button button, bool primary)
+    {
+        var fill = new SolidColorBrush(primary ? Windows.UI.Color.FromArgb(235, 255, 255, 255) : Windows.UI.Color.FromArgb(41, 255, 255, 255));
+        var ink = new SolidColorBrush(primary ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.White);
+        var none = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
+        {
+            button.Resources["ButtonBackground" + state] = fill;
+            button.Resources["ButtonForeground" + state] = ink;
+            button.Resources["ButtonBorderBrush" + state] = none;
+        }
+
+        button.Background = fill;
+        button.Foreground = ink;
+        button.BorderThickness = new Thickness(0);
+        button.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        button.Padding = new Thickness(10, 4, 10, 4);
+        button.CornerRadius = new CornerRadius(12);
+        IslandPress(button);
+    }
+
+    /// <summary>
+    /// 岛上的按钮按下（mac IslandButtonStyle）：缩到 0.96、淡到 0.8，松开 / 移开回原样。按钮自己吃掉按下，所以连已处理的也听（同 HomePanel.PressScale）。
+    /// 淡用 XAML 的 Opacity（和合成层上出现时的淡入相乘，互不顶掉）。
+    /// </summary>
+    private static void IslandPress(Button button)
+    {
+        void Press(bool down)
+        {
+            Motion.Zoom(button, down ? 0.96f : 1f, MotionCurve.Instant);
+            button.Opacity = down ? 0.8 : 1;
+        }
+
+        void Release(object sender, PointerRoutedEventArgs args) => Press(false);
+        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Press(true)), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(Release), true);
+        button.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(Release), true);
+        button.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(Release), true);
+    }
+
+    /// <summary>
+    /// 点胶囊展开（mac Press：点到岛本身时整座缩到 0.96 再弹回，顶边不动）：0.08 s 缩下去、0.26 s 弹回来。关了动画效果不缩。
+    /// </summary>
+    private void PressStage()
+    {
+        if (Motion.Reduced)
+        {
+            return;
+        }
+
+        var visual = ElementCompositionPreview.GetElementVisual(_stage);
+        var compositor = visual.Compositor;
+        var top = CardTop();
+        visual.CenterPoint = new Vector3(top.X, top.Y, 0);
+        var press = compositor.CreateVector3KeyFrameAnimation();
+        press.InsertKeyFrame(0.08f / 0.34f, new Vector3(0.96f, 0.96f, 1f),
+            compositor.CreateCubicBezierEasingFunction(new Vector2(0.33f, 0f), new Vector2(0.67f, 1f)));
+        press.InsertKeyFrame(1f, Vector3.One, compositor.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.9f), new Vector2(0.3f, 1f)));
+        press.Duration = TimeSpan.FromSeconds(0.34);
+        visual.StartAnimation("Scale", press);
     }
 
     private Button MakeCloseButton()
@@ -995,19 +1541,69 @@ internal sealed unsafe partial class NoticeHost
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
-        AutomationProperties.SetName(button, T("关闭提示"));
-        button.Click += (_, _) =>
+        if (_top)
         {
-            // 挂着的那条点 ×：算「知道了」（dismiss 自己会 Unpin）。
-            if (_showingPin && _pin is { } pin)
+            // mac 卡片右上角的 ×：20 的圆钮，white 0.16 底、9 号符号 white 0.8，按下缩到 0.96
+            var fill = new SolidColorBrush(Windows.UI.Color.FromArgb(41, 255, 255, 255));
+            var ink = new SolidColorBrush(Windows.UI.Color.FromArgb(204, 255, 255, 255));
+            foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
             {
-                Run(new NoticeAction(T("知道了"), pin.Dismiss));
-                return;
+                button.Resources["ButtonBackground" + state] = fill;
+                button.Resources["ButtonForeground" + state] = ink;
             }
 
-            Hide();
-        };
+            button.Background = fill;
+            button.Foreground = ink;
+            button.Width = button.Height = 20;
+            button.CornerRadius = new CornerRadius(10);
+            ((FontIcon)button.Content).FontSize = 9;
+            IslandPress(button);
+        }
+
+        AutomationProperties.SetName(button, T("关闭提示"));
+        button.Click += (_, _) => Dismiss();
         return button;
+    }
+
+    /// <summary>
+    /// 点 ×、两指往上推（mac close / swipeAway）：收起这一条；挂着的提醒算「知道了」（dismiss 自己会 Unpin）；活动的卡片合回胶囊（Hide 里换回）。
+    /// </summary>
+    private void Dismiss()
+    {
+        if (_showingPin && _pin is { } pin)
+        {
+            Run(new NoticeAction(T("知道了"), pin.Dismiss));
+            return;
+        }
+
+        Hide();
+    }
+
+    /// <summary>
+    /// 一下触控板滚轮（往上为正）：往上攒够一格算推了一下（true，攒的清掉）；往下、隔得太久从头攒。
+    /// </summary>
+    private bool SwipedUp(int delta)
+    {
+        var now = Environment.TickCount64;
+        if (delta <= 0 || now - _swipeAt > SwipeGapMs)
+        {
+            _swipeSum = 0;
+        }
+
+        _swipeAt = now;
+        if (delta <= 0)
+        {
+            return false;
+        }
+
+        _swipeSum += delta;
+        if (_swipeSum < SwipeThreshold)
+        {
+            return false;
+        }
+
+        _swipeSum = 0;
+        return true;
     }
 
     /// <summary>点了按钮：执行，然后收起（按钮自己又弹了新提示的话不收，比如「撤销」之后的「已撤销」）。</summary>
@@ -1085,8 +1681,19 @@ internal sealed unsafe partial class NoticeHost
         // 往上长的卡片可能伸到录音 / 录屏控制条底下（控制条离底 70，提示离底 12）：提到最前面，悬停着的这张整张看得见
         PInvoke.SetWindowPos(_hwnd, (HWND)new IntPtr(-1) /* HWND_TOPMOST */, 0, 0, 0, 0,
             SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-        // 展开才露出来的：完整详情、其余按钮、×，跟着淡入。
+        // 展开才露出来的：完整详情、来源那一行、其余按钮、×，跟着淡入。
         Motion.Appear(_detailFull);
+        if (_origin is not null)
+        {
+            Motion.Appear(_originRow);
+        }
+
+        if (_buttonsOut)
+        {
+            // 挂着的那张、问「允许 / 不允许」那条按钮本来就全露着、没有 ×：只长出完整说明
+            return;
+        }
+
         Motion.Appear(_close);
         for (var index = 1; index < _buttons.Children.Count; index++)
         {
@@ -1100,11 +1707,11 @@ internal sealed unsafe partial class NoticeHost
     private void HoverEnd()
     {
         _hovered = false;
-        // 鼠标在上面时排着的那条：现在换上（「全屏时藏起来」没换上的，手上这条照常合上、接着走时间）
+        // 鼠标在上面时排着的那条：现在原样换上（「全屏时藏起来」没换上的，手上这条照常合上、接着走时间）
         if (_pending is { } pending)
         {
             _pending = null;
-            if (ShowCore(pending.Title, pending.Detail, pending.Tone, pending.Fraction, pending.Actions, pending.Image))
+            if (pending())
             {
                 return;
             }
@@ -1125,17 +1732,214 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>语气图标：信息 / 进行中用强调色，警告橙、错误红（Windows 的 InfoBar 也是这几种颜色）。</summary>
+    /// <summary>
+    /// 语气图标：信息 / 进行中用强调色，警告橙、错误红（Windows 的 InfoBar 也是这几种颜色）。顶部胶囊照 mac 画成语气色的圆底 + 符号：
+    /// 警告、出错的符号是白的，信息的底是强调色、符号用强调色上的那个颜色（亮的强调色上是深色，mac IslandLeading）。
+    /// </summary>
     private void ApplyTone(NoticeTone tone)
     {
-        var (glyph, color) = tone switch
+        var (glyph, color) = (ToneGlyph(tone), ToneColor(tone));
+        if (!_top)
         {
-            NoticeTone.Warning => (Glyphs.Warning, Theme.Argb(255, 255, 159, 10)),
-            NoticeTone.Error => (Glyphs.Error, Theme.Argb(255, 232, 17, 35)),
-            _ => (Glyphs.Info, Theme.AccentColor),
-        };
+            SetLeading(glyph, color, color, 16);
+            return;
+        }
+
+        // mac：警告 exclamationmark.triangle.fill、出错 exclamationmark.circle.fill、信息 info.circle.fill——这里都是圆底，警告和出错同一个「!」、靠颜色分
+        var (symbol, size) = tone == NoticeTone.Normal
+            ? PlateSymbol("InfoBarInformationalIconGlyph", glyph)
+            : PlateSymbol("InfoBarWarningIconGlyph", glyph);
+        SetLeading(symbol, color, tone == NoticeTone.Normal ? Theme.OnAccentColor : Microsoft.UI.Colors.White, size);
+    }
+
+    private static string ToneGlyph(NoticeTone tone) => tone switch
+    {
+        NoticeTone.Warning => Glyphs.Warning,
+        NoticeTone.Error => Glyphs.Error,
+        _ => Glyphs.Info,
+    };
+
+    private static Windows.UI.Color ToneColor(NoticeTone tone) => tone switch
+    {
+        NoticeTone.Warning => Theme.Argb(255, 255, 159, 10),
+        NoticeTone.Error => Theme.Argb(255, 232, 17, 35),
+        _ => Theme.AccentColor,
+    };
+
+    /// <summary>
+    /// 外来提示的前导（mac IslandLeading .source）：发送方程序的图标（取到之前是一个通用程序字形；命令行是 white 0.16 圆角块上的
+    /// 命令提示符），警告 / 出错在右下角挂语气色的小圆「!」（形状 + 颜色，信息不挂；Windows 没有「成功」这一种语气）。
+    /// </summary>
+    private void SetSourceLeading(NoticeSource source, NoticeTone tone)
+    {
+        _plate.Visibility = Visibility.Collapsed;
+        _sourceBox.Visibility = Visibility.Visible;
+        // 上一条是带小图的（SetThumbnailLeading 改过这一格的大小和描边）：换回 22 的方格
+        _sourceBox.Width = 22;
+        _sourceImage.Width = 22;
+        _sourceImage.Height = 22;
+        _sourceImage.BorderThickness = new Thickness(0);
+        var ink = _top ? new SolidColorBrush(Windows.UI.Color.FromArgb(230, 255, 255, 255)) : Theme.SecondaryText();
+        if (source.Path is { } path)
+        {
+            _sourceImage.CornerRadius = new CornerRadius(0);
+            if (SourceIcons.TryGetValue(path, out var icon))
+            {
+                _sourceImage.Child = null;
+                _sourceImage.Background = new ImageBrush { ImageSource = icon, Stretch = Stretch.Uniform };
+            }
+            else
+            {
+                _sourceImage.Background = null;
+                _sourceImage.Child = new FontIcon { Glyph = Glyphs.App, FontSize = 16, Foreground = ink };
+                _ = LoadSourceIconAsync(path, _generation);
+            }
+        }
+        else
+        {
+            // 命令行（mac apple.terminal.fill 画在 white 0.16 的圆角块上）
+            _sourceImage.CornerRadius = new CornerRadius(5);
+            _sourceImage.Background = new SolidColorBrush(_top ? Windows.UI.Color.FromArgb(41, 255, 255, 255) : Windows.UI.Color.FromArgb(41, 128, 128, 128));
+            _sourceImage.Child = new FontIcon
+            {
+                Glyph = Glyphs.CommandPrompt,
+                FontSize = 11,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = ink,
+            };
+        }
+
+        _badge.Visibility = tone == NoticeTone.Normal ? Visibility.Collapsed : Visibility.Visible;
+        if (tone != NoticeTone.Normal)
+        {
+            // 小圆的底是语气色、一圈卡片的底色把它和图标隔开（mac 黑圈）；上面白「!」，取得到 InfoBar 那组圆底符号就用它（和圆一样大）
+            var (symbol, size) = PlateSymbol("InfoBarWarningIconGlyph", ToneGlyph(tone));
+            _badge.Background = new SolidColorBrush(ToneColor(tone));
+            _badge.BorderBrush = new SolidColorBrush(_top ? Microsoft.UI.Colors.Black
+                : Theme.EffectiveTheme == ElementTheme.Dark ? Theme.Argb(255, 44, 44, 44) : Theme.Argb(255, 249, 249, 249));
+            _badgeIcon.Glyph = symbol;
+            _badgeIcon.FontSize = size == PlateSize ? BadgeSize - 3 : 7;
+        }
+    }
+
+    /// <summary>
+    /// 结果带封面的前导（修剪、转 GIF，PLAN-v43；mac IslandLeading .thumbnail：26 × 18、圆角 4、填满裁掉、一圈发丝线）：用外来提示来源图标的
+    /// 那一格（并 PLAN-v38 时合成一套：前导只有一个图片位，外来的放来源图标 + 角标，结果放缩略图），不挂语气角标。读屏不念（那一格本来就藏着）。
+    /// </summary>
+    private void SetThumbnailLeading(ImageSource image)
+    {
+        _plate.Visibility = Visibility.Collapsed;
+        _sourceBox.Visibility = Visibility.Visible;
+        _sourceBox.Width = 26;
+        _sourceImage.Width = 26;
+        _sourceImage.Height = 18;
+        _sourceImage.CornerRadius = new CornerRadius(4);
+        _sourceImage.BorderThickness = new Thickness(0.5);
+        _sourceImage.BorderBrush = _top ? new SolidColorBrush(Windows.UI.Color.FromArgb(64, 255, 255, 255)) : Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
+        _sourceImage.Child = null;
+        _sourceImage.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
+        _badge.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>后台取发送方 exe 的图标（同设置 › 外部推送那一页的 LoadAppIconAsync），取到了记下来；这一条还露着就换上。</summary>
+    private async Task LoadSourceIconAsync(string path, int generation)
+    {
+        try
+        {
+            var scale = _root.XamlRoot?.RasterizationScale ?? Displays.AtWindow(_hwnd).Scale;
+            var png = await Task.Run(() => ShellIcons.LoadPng(path, scale, 22));
+            if (png is null)
+            {
+                return;
+            }
+
+            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            using (var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream())
+            {
+                using (var writer = new Windows.Storage.Streams.DataWriter(stream))
+                {
+                    writer.WriteBytes(png);
+                    await writer.StoreAsync();
+                    await writer.FlushAsync();
+                    writer.DetachStream();
+                }
+
+                stream.Seek(0);
+                await image.SetSourceAsync(stream);
+            }
+
+            if (SourceIcons.Count >= 64)
+            {
+                SourceIcons.Clear();
+            }
+
+            SourceIcons[path] = image;
+            if (generation == _generation && _source?.Path == path)
+            {
+                _sourceImage.Child = null;
+                _sourceImage.Background = new ImageBrush { ImageSource = image, Stretch = Stretch.Uniform };
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"notice.source-icon-failed {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// 卡片最下面来源那一行（外来的提示）：「来自「X」」/「来自命令行」放不下从中间截（mac .middle），字色按样式给；不是外来的收起来。
+    /// </summary>
+    private void FillOrigin()
+    {
+        if (_origin is not { } origin)
+        {
+            _originRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var label = origin.Name is { } name ? T("来自「{0}」", name) : T("来自命令行");
+        var room = MaxCardWidth - 36 - 12 - TextWidth(T("不再接收"), OriginFontSize, semibold: true);
+        _originLabel.Text = FitMiddle(label, room, OriginFontSize, semibold: false);
+        AutomationProperties.SetName(_originLabel, label);
+        _originRule.Background = _top ? new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255)) : Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
+        _originLabel.Foreground = _top ? new SolidColorBrush(Windows.UI.Color.FromArgb(115, 255, 255, 255)) : Theme.TertiaryText();
+        var ink = _top ? new SolidColorBrush(Windows.UI.Color.FromArgb(191, 255, 255, 255)) : Theme.SecondaryText();
+        foreach (var state in new[] { string.Empty, "PointerOver", "Pressed" })
+        {
+            _originMute.Resources["ButtonForeground" + state] = ink;
+        }
+
+        _originMute.Foreground = ink;
+    }
+
+    /// <summary>
+    /// 圆底上的语气符号：WinUI 的 InfoBar 那一组（StatusCircle…，本来就是画在实心圆上、和圆一样的字号）；取不到退回普通符号、小一号。
+    /// </summary>
+    private static (string Glyph, double Size) PlateSymbol(string key, string fallback)
+        => Application.Current?.Resources.TryGetValue(key, out var value) == true && value is string glyph && glyph.Length > 0
+            ? (glyph, PlateSize)
+            : (fallback, PlateGlyphSize);
+
+    /// <summary>
+    /// 前导：顶部胶囊是 plate 色的圆底、上面 ink 色的符号（字号 size）；底部样式没有圆底，符号是 plate 色、16 号。
+    /// </summary>
+    private void SetLeading(string glyph, Windows.UI.Color plate, Windows.UI.Color ink, double size)
+    {
+        // 换回语气圆底（上一条是外来的、前导是来源图标的话收掉）
+        _plate.Visibility = Visibility.Visible;
+        _sourceBox.Visibility = Visibility.Collapsed;
         _icon.Glyph = glyph;
-        _icon.Foreground = new SolidColorBrush(color);
+        if (_top)
+        {
+            _plate.Background = new SolidColorBrush(plate);
+            _icon.Foreground = new SolidColorBrush(ink);
+            _icon.FontSize = size;
+        }
+        else
+        {
+            _icon.Foreground = new SolidColorBrush(plate);
+            _icon.FontSize = 16;
+        }
     }
 
     /// <summary>
@@ -1196,9 +2000,79 @@ internal sealed unsafe partial class NoticeHost
 
         SetCloaked(false);
         _onScreen = true;
+        if (_top)
+        {
+            // 上一次收起缩到了 0.6：先放回原大（关了动画效果时下面只淡入，不再缩放）
+            var visual = ElementCompositionPreview.GetElementVisual(_stage);
+            visual.StopAnimation("Scale");
+            visual.Scale = Vector3.One;
+        }
+
+        if (_top && !Motion.Reduced)
+        {
+            // 顶部胶囊照 mac 没刘海的屏（IslandView Presence + curve）：从 0.6 放大、淡入，顶边正中不动；放大走 grow 弹簧
+            // （0.42 / 0.12，一行长开那根，带一点点过冲），淡入用前一半
+            var visual = ElementCompositionPreview.GetElementVisual(_stage);
+            var top = CardTop();
+            ElementCompositionPreview.SetIsTranslationEnabled(_stage, true);
+            visual.StopAnimation("Translation");
+            visual.Properties.InsertVector3("Translation", Vector3.Zero);
+            visual.CenterPoint = new Vector3(top.X, top.Y, 0);
+            visual.Scale = new Vector3(0.6f, 0.6f, 1f);
+            visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, Vector3.One, IslandGrow));
+            Motion.FadeIn(_stage, IslandGrow.Duration / 2);
+            Settle(IslandGrow.Duration);
+            // 出错的抖和放大一起（mac 同一拍：放大不动位移，抖接过去不打架）
+            if (_shakeOnReveal)
+            {
+                _shakeOnReveal = false;
+                ShakeStage();
+            }
+
+            return;
+        }
+
+        var glide = MotionCurves.Of(MotionCurve.Glide)?.Duration ?? MotionCurves.FadeInSeconds;
         Motion.Entrance(_stage, MotionCurve.Glide, rise: (float)(_top ? -TravelDip : TravelDip));
-        Settle(MotionCurves.Of(MotionCurve.Glide)?.Duration ?? MotionCurves.FadeInSeconds);
+        Settle(glide);
+        if (_shakeOnReveal)
+        {
+            // 底部样式升上来用的就是 Translation：落定了再抖
+            _shakeOnReveal = false;
+            if (_shakeLater is null)
+            {
+                _shakeLater = _window.DispatcherQueue.CreateTimer();
+                _shakeLater.IsRepeating = false;
+                _shakeLater.Tick += (_, _) =>
+                {
+                    if (_onScreen)
+                    {
+                        ShakeStage();
+                    }
+                };
+            }
+
+            _shakeLater.Interval = TimeSpan.FromSeconds(glide);
+            _shakeLater.Start();
+        }
     }
+
+    /// <summary>整座左右抖一下（mac Shake：−7 / 6 / −4 / 2 / 0，0.4 s；出错的那条、催促）：露着就当场抖，还隐身着等出场了再抖。关了动画效果不抖。</summary>
+    private void ShakeStage()
+    {
+        if (_onScreen && !_cloaked)
+        {
+            Motion.Shake(_stage);
+            Settle(0.4);
+        }
+        else
+        {
+            _shakeOnReveal = true;
+        }
+    }
+
+    /// <summary>卡片顶边的正中（舞台坐标）：顶部胶囊出现、收起时缩放的支点。</summary>
+    private Vector2 CardTop() => new((float)(_cardRect.X + _cardRect.Width / 2), (float)_cardRect.Y);
 
     private void SetCloaked(bool cloaked)
     {
@@ -1242,7 +2116,20 @@ internal sealed unsafe partial class NoticeHost
         var exit = animated && _onScreen && !_cloaked;
         _onScreen = false;
         _exitTimer.Stop();
-        if (exit)
+        if (exit && _top && !Motion.Reduced)
+        {
+            // 顶部胶囊照 mac（Presence + curve）：缩回 0.6、淡掉，顶边正中不动；走 retract 弹簧（0.34 s、不过冲），不是缓入
+            var retract = MotionCurves.Of(MotionCurve.Retract)!.Value;
+            var visual = ElementCompositionPreview.GetElementVisual(_stage);
+            var top = CardTop();
+            visual.CenterPoint = new Vector3(top.X, top.Y, 0);
+            visual.StartAnimation("Scale", Motion.CurveTo(visual.Compositor, new Vector3(0.6f, 0.6f, 1f), retract));
+            Motion.Fade(_stage, 0f, retract.Duration);
+            Settle(retract.Duration);
+            _exitTimer.Interval = TimeSpan.FromSeconds(retract.Duration);
+            _exitTimer.Start();
+        }
+        else if (exit)
         {
             Motion.Exit(_stage, (float)(_top ? -TravelDip : TravelDip), ExitSeconds);
             Settle(ExitSeconds);
@@ -1258,8 +2145,14 @@ internal sealed unsafe partial class NoticeHost
         _progress = false;
         _hovered = false;
         _pending = null;
+        _shakeOnReveal = false;
+        _shakeLater?.Stop();
         _actions = Array.Empty<NoticeAction>();
         _buttons.Children.Clear();
+        _buttonsOut = false;
+        _source = null;
+        _origin = null;
+        _mute = null;
         // 别处来的提示收起了、还有挂着的：再露出来（挂着的那条自己被收起是 Unpin / 按钮处理过了，_pin 已经是 null）。
         var reshow = _pin is not null && !_showingPin;
         _showingPin = false;
@@ -1311,18 +2204,27 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>催一下：挂着的那条再出一次（播报），卡片左右晃。</summary>
     public static void Nudge()
     {
-        if (_current is not { _pin: not null } host)
+        if (_current is not { _pin: { } pin } host)
         {
             return;
         }
 
-        host.ShowPin();
-        // 露着的是别处来的提示时 ShowPin 不换上来：那就不晃（不然晃的是别人那条）。
         if (host._showingPin && host._visible)
         {
-            Motion.Shake(host._stage);
-            host.Settle(0.4);
+            // 正露着：再播报一遍；指针不在上面时整座抖一下、闹钟晃两下（mac Island.nudge：指针在岛上时不抖、闹钟也不晃——
+            // 人已经在看了，抖起来按钮会从指针底下跑开，2026-11-18 用户点错过）。悬停着也照样播报（以前这时排进队里，移开才念）
+            host.Announce(pin.Title, pin.Detail);
+            if (!host._hovered)
+            {
+                host.ShakeStage();
+                Motion.Wiggle(host._icon);
+            }
+
+            return;
         }
+
+        // 没露着：再出一次（会晃闹钟）；露着的是别处来的提示时 ShowPin 不换上来，等它收起（不晃别人那条）
+        host.ShowPin();
     }
 
     private void ShowPin()

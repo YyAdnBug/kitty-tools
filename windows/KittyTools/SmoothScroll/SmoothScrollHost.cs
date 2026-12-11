@@ -190,6 +190,12 @@ internal static unsafe partial class SmoothScrollHost
 
     private static void EdgeScrolled(ScreenEdge edge, int step)
     {
+        // 钩子线程上认的那一下之后才进的状态屏：这里再挡一次（R247）
+        if (StatusScreenHost.Active)
+        {
+            return;
+        }
+
         switch (Effect(edge))
         {
             case EdgeEffect.Volume:

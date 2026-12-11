@@ -137,7 +137,7 @@ internal sealed partial class RecordingHud
         };
 
         // ---- 录制态：[● 0:12][声音图标 / GIF] ｜ [⏸] ｜ [✕][■]
-        _timer = new TickerText(13, new SolidColorBrush(Theme.Shot.HudText), animated: !Motion.Reduced, direction: 1, semibold: true)
+        _timer = new TickerText(13, new SolidColorBrush(Theme.Shot.HudText), animated: !Motion.Reduced, direction: 1, fontWeight: Microsoft.UI.Text.FontWeights.SemiBold)
         {
             VerticalAlignment = VerticalAlignment.Center,
             Text = "0:00",

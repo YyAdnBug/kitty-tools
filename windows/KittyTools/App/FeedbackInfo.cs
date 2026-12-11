@@ -1,5 +1,5 @@
 // 反馈用的环境信息（PLAN-v29 G6 G7，照 mac Settings/AboutTab.swift 的 environment / feedbackURL，0.10.5 e772f475 产品体检 P2 P3）：
-// 关于页「拷贝环境信息」拷的、「反馈问题」和闪退后的「反馈」预填的是同一份（拼法在 Core FeedbackLink.Environment）——版本、架构、
+// 关于页「拷贝环境信息」拷的、「反馈问题」和闪退后的「反馈」预填的（更新走 GitCode 时闪退后「拷贝崩溃信息」拷的）是同一份（拼法在 Core FeedbackLink.Environment）——版本、架构、
 // Release / Dev、系统、语言、开着的功能和添加了的插件（写 id，同 mac Feature 的 rawValue）。不带路径、用户名、密钥、服务地址。
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -32,6 +32,9 @@ internal static class FeedbackInfo
 
     /// <summary>新建问题的网址（GitHub），预填环境信息；闪退后的「反馈」另带异常和前几帧。</summary>
     public static string IssueUrl(FeedbackLink.Crash? crash = null) => FeedbackLink.IssueUrl(Version, Environment(), crash);
+
+    /// <summary>闪退后「拷贝崩溃信息」拷的那一段：同反馈页预填的标题和正文，帧不砍（mac AboutTab.crashText）。</summary>
+    public static string CrashText(FeedbackLink.Crash? crash) => FeedbackLink.CrashText(Version, Environment(), crash);
 
     /// <summary>功能写 mac 的 rawValue：Windows 只有录制的键不一样（recording → record），别的同名。</summary>
     private static string MacId(Feature feature) => feature == Feature.Recording ? "record" : Features.Key(feature);

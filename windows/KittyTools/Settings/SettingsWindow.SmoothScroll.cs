@@ -2,7 +2,8 @@
 // 四组：「滚动」——平滑程度（轻 ↔ 重）、滚动距离（近 ↔ 远，旁边写百分比）、两条滑块的「恢复默认」；
 // 「方向」——鼠标上下 / 左右反向（只反鼠标，触控板不变）；
 // 「屏幕边上的滚轮」——四条边各一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
-// 「在这些程序里停用」——同剪贴板「不记录这些应用里的复制」那张名单（exe 名）。
+// 「在这些程序里停用」——同剪贴板「不记录这些应用里的复制」那张名单（exe 名）；停用 = 不平滑、反向照旧（PLAN-v45 R245，mac issue #89），
+//   两处 ⓘ 都这么写。
 // mac 的「权限」一组（辅助功能）Windows 没有：低级鼠标钩子不要授权；钩子装不上、别的改滚轮的工具开着时页头下面一行橙字。
 // 行为在 SmoothScroll/。
 using KittyTools.Core;
@@ -83,7 +84,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(reset);
 
         // 方向
-        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；停用的程序里也不反向。")));
+        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。")));
         Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
             settings.SmoothScrollReverseVertical, isOn =>
             {
@@ -130,7 +131,7 @@ internal sealed partial class SettingsWindow
 
         // 在这些程序里停用
         _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section(T("在这些程序里停用"), null,
-            T("列表里的程序在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动照原样，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时也照系统原样：系统不让普通程序碰它们的输入。"))));
+            T("列表里的程序在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"))));
         BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
 
         AddPluginRemove(Feature.SmoothScroll);

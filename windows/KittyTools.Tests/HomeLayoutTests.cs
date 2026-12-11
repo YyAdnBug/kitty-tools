@@ -7,7 +7,8 @@ namespace KittyTools.Tests;
 [TestClass]
 public sealed class HomeLayoutTests
 {
-    private static HomeTile Tile(string id) => new(id, id, string.Empty, "general");
+    /// <summary>一格（带快捷键：这些测排法的用整行高；不带快捷键的行矮一截另有一条测）。</summary>
+    private static HomeTile Tile(string id) => new(id, id, string.Empty, "general", "Ctrl+1");
 
     private static HomeSection Section(string? title, params string[] ids) => new(title, ids.Select(Tile).ToList());
 
@@ -23,11 +24,45 @@ public sealed class HomeLayoutTests
         var step = HomeLayout.TileWidth + HomeLayout.Gap;
         var row = HomeLayout.TileHeight + HomeLayout.Gap;
         var top = HomeLayout.Top + HomeLayout.TitleHeight;
-        Assert.AreEqual((HomeLayout.Inset, top), HomeLayout.TileOrigin(sections, 0));
-        Assert.AreEqual((HomeLayout.Inset + 4 * step, top), HomeLayout.TileOrigin(sections, 4));
-        Assert.AreEqual((HomeLayout.Inset, top + row), HomeLayout.TileOrigin(sections, 5), "第 6 格折到第二行");
+        var height = HomeLayout.TileHeight;
+        Assert.AreEqual((HomeLayout.Inset, top, height), HomeLayout.TileOrigin(sections, 0));
+        Assert.AreEqual((HomeLayout.Inset + 4 * step, top, height), HomeLayout.TileOrigin(sections, 4));
+        Assert.AreEqual((HomeLayout.Inset, top + row, height), HomeLayout.TileOrigin(sections, 5), "第 6 格折到第二行");
         var second = top + 2 * HomeLayout.TileHeight + HomeLayout.Gap + HomeLayout.UntitledGap;
-        Assert.AreEqual((HomeLayout.Inset + step, second), HomeLayout.TileOrigin(sections, 7));
+        Assert.AreEqual((HomeLayout.Inset + step, second, height), HomeLayout.TileOrigin(sections, 7));
+    }
+
+    [TestMethod]
+    public void RowsWithoutKeysAreShorter()
+    {
+        // mac HomeTests.rowsWithoutKeysAreShorter（产品体检 V4）：一行里有一格带快捷键就留那行小字，一格都没有就矮 KeyLine；
+        // 选中高亮跟着这一行的高（TileOrigin 的第三项）
+        var bare = new HomeTile("c", "c", string.Empty, "general");
+        var sections = new[]
+        {
+            new HomeSection("截图", new[] { Tile("a"), Tile("b"), Tile("x"), Tile("y"), Tile("z"), bare }),
+        };
+        var rows = HomeLayout.Chunks(sections[0].Tiles);
+        Assert.AreEqual(HomeLayout.TileHeight, HomeLayout.RowHeight(rows[0], HomeLayout.TileHeight), 1e-9);
+        Assert.AreEqual(HomeLayout.TileHeight - HomeLayout.KeyLine, HomeLayout.RowHeight(rows[1], HomeLayout.TileHeight), 1e-9);
+        var expected = HomeLayout.Top + HomeLayout.Bottom + HomeLayout.TitleHeight + HomeLayout.TileHeight + HomeLayout.Gap +
+                       HomeLayout.TileHeight - HomeLayout.KeyLine + HomeLayout.BarHeight;
+        Assert.AreEqual(expected, HomeLayout.Height(sections, 0), 1e-9);
+        Assert.AreEqual(HomeLayout.TileHeight - HomeLayout.KeyLine, HomeLayout.TileOrigin(sections, 5).Height, 1e-9);
+    }
+
+    [TestMethod]
+    public void LongNamesWrapTheWholePanel()
+    {
+        // mac HomeTests.longNamesWrapToTwoLines：一格的名字一行放不下，整块面板的格子都高一行；中文七个字缩一点就放得下、不折
+        Assert.IsTrue(HomeLayout.FitsOneLine(7 * 12, isNew: false), "「划词翻译并替换」12 号字 84 宽");
+        Assert.IsTrue(HomeLayout.FitsOneLine(7 * 12, isNew: true), "带「新」的圆点时缩到 0.85 放得下");
+        Assert.IsFalse(HomeLayout.FitsOneLine(180, isNew: false), "Translate and Replace Selection");
+        Assert.AreEqual(HomeLayout.TileHeight + HomeLayout.SecondLine, HomeLayout.TileHeightFor(true), 1e-9);
+        var sections = new[] { Section(null, "a") };
+        var wide = HomeLayout.TileHeightFor(true);
+        Assert.AreEqual(HomeLayout.Top + HomeLayout.Bottom + wide + HomeLayout.BarHeight, HomeLayout.Height(sections, 0, tileHeight: wide), 1e-9);
+        Assert.AreEqual(488, HomeLayout.Width, 1e-9, "面板宽同 mac（10 × 2 + 5 × 92 + 4 × 2）");
     }
 
     [TestMethod]

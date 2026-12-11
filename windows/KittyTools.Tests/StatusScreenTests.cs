@@ -568,4 +568,111 @@ public sealed class StatusScreenTests
         Assert.AreEqual(0.9 / 29, new StatusEntrance(30).Step, 1e-12);
         Assert.AreEqual(0.0, new StatusEntrance(1).Step);
     }
+
+    /// <summary>
+    /// 选状态的面板排版（PLAN-v38 块 7，期望值照 mac StatusScreenTests.pickerLayout）：一格 208 × 157；一行最多 4 张、多了折行；
+    /// 面板宽至少两格；高超过屏幕给的上限就在面板里滚，上限再小也露出一整行。
+    /// </summary>
+    [TestMethod]
+    public void PickerLayout_MatchesMac()
+    {
+        Assert.AreEqual((208.0, 157.0), StatusScreenRules.PickerCell);
+        var oneRow = 16 * 2 + 157 + 36.0;
+        Assert.AreEqual((1, 1, 456.0, 225.0, false), StatusScreenRules.PickerLayout(1, 2000));
+        Assert.AreEqual((2, 1, 456.0, oneRow, false), StatusScreenRules.PickerLayout(2, 2000));
+        Assert.AreEqual(672.0, StatusScreenRules.PickerLayout(3, 2000).Width);
+        Assert.AreEqual(888.0, StatusScreenRules.PickerLayout(4, 2000).Width);
+        var five = StatusScreenRules.PickerLayout(5, 2000);
+        Assert.AreEqual((4, 2, 888.0), (five.Columns, five.Rows, five.Width));
+        Assert.AreEqual(16 * 2 + 157 * 2 + 12 + 36.0, StatusScreenRules.PickerLayout(7, 2000).Height);
+        Assert.AreEqual(3, StatusScreenRules.PickerLayout(9, 2000).Rows);
+        var all = StatusScreenRules.PickerLayout(StatusPresets.MaxCount, 2000);
+        Assert.AreEqual((5, 901.0, false), (all.Rows, all.Height, all.Scrolls), "上下内缩 32 + 5 行各 157 + 4 道行间 12 + 底栏 36");
+        var shortScreen = StatusScreenRules.PickerLayout(20, 700);
+        Assert.AreEqual((888.0, 700.0, true), (shortScreen.Width, shortScreen.Height, shortScreen.Scrolls));
+        Assert.AreEqual((oneRow, true), (StatusScreenRules.PickerLayout(20, 100).Height, StatusScreenRules.PickerLayout(20, 100).Scrolls));
+        Assert.IsFalse(StatusScreenRules.PickerLayout(4, oneRow).Scrolls);
+        Assert.IsTrue(StatusScreenRules.PickerLayout(5, oneRow).Scrolls);
+        Assert.AreEqual(StatusScreenRules.PickerLayout(1, 2000), StatusScreenRules.PickerLayout(0, 2000));
+    }
+
+    /// <summary>选中怎么移动（期望值照 mac StatusScreenTests.pickerMoves）：←→ 回绕；↑↓ 换行、到头不动；正下方没有卡片落在最后一张。</summary>
+    [TestMethod]
+    public void PickerMoves_MatchMac()
+    {
+        static int Moved(int selection, int dx, int dy, int count) => StatusScreenRules.PickerMoved(selection, dx, dy, count);
+
+        // 7 张：第一行 0–3，第二行 4–6
+        Assert.AreEqual(1, Moved(0, 1, 0, 7));
+        Assert.AreEqual(4, Moved(3, 1, 0, 7));
+        Assert.AreEqual(0, Moved(6, 1, 0, 7));
+        Assert.AreEqual(6, Moved(0, -1, 0, 7));
+        Assert.AreEqual(3, Moved(4, -1, 0, 7));
+        Assert.AreEqual(4, Moved(0, 0, 1, 7));
+        Assert.AreEqual(6, Moved(2, 0, 1, 7));
+        Assert.AreEqual(6, Moved(3, 0, 1, 7), "正下方没有卡片：落在最后一张");
+        Assert.AreEqual(5, Moved(5, 0, 1, 7), "已经在最后一行");
+        Assert.AreEqual(1, Moved(1, 0, -1, 7), "已经在第一行");
+        Assert.AreEqual(0, Moved(4, 0, -1, 7));
+        Assert.AreEqual(2, Moved(6, 0, -1, 7));
+        for (var index = 0; index < 3; index++)
+        {
+            Assert.AreEqual(index, Moved(index, 0, -1, 3));
+            Assert.AreEqual(index, Moved(index, 0, 1, 3));
+        }
+
+        Assert.AreEqual(0, Moved(2, 1, 0, 3));
+        Assert.AreEqual(2, Moved(0, -1, 0, 3));
+        Assert.AreEqual(0, Moved(0, 1, 0, 1));
+        Assert.AreEqual(0, Moved(0, 0, 1, 1));
+
+        // 底栏「直接进入」后面的键帽写到有几张为止
+        Assert.AreEqual("1", StatusScreenRules.PickerDigitsCap(1));
+        Assert.AreEqual("1–3", StatusScreenRules.PickerDigitsCap(3));
+        Assert.AreEqual("1–9", StatusScreenRules.PickerDigitsCap(9));
+        Assert.AreEqual("1–9", StatusScreenRules.PickerDigitsCap(20));
+    }
+
+    /// <summary>
+    /// 多到要滚时选中跟着露出来（PLAN-v45 块 7 复查，期望值照 mac StatusScreenTests 的 span / initialScroll 和 ListReveal.target）：
+    /// 看得见的不滚；在下面的滚到它底下留一格内缩；往上回到顶的不到两倍内缩直接回 0；不滚的面板永远是 0。
+    /// </summary>
+    [TestMethod]
+    public void PickerScroll_MatchesMac()
+    {
+        const double inset = 16;
+        var cell = StatusScreenRules.PickerCell.Height;
+        Assert.AreEqual((inset, inset + cell), StatusScreenRules.PickerSpan(0));
+        Assert.AreEqual(StatusScreenRules.PickerSpan(0), StatusScreenRules.PickerSpan(3));
+        Assert.AreEqual(inset + cell + 12, StatusScreenRules.PickerSpan(4).Top);
+
+        var shortScreen = StatusScreenRules.PickerLayout(20, 700);
+        Assert.AreEqual(0.0, StatusScreenRules.PickerInitialScroll(0, shortScreen.Height));
+        Assert.AreEqual(0.0, StatusScreenRules.PickerInitialScroll(7, shortScreen.Height));
+        var viewport = shortScreen.Height - StatusScreenRules.PickerBarHeight;
+        var scrolled = StatusScreenRules.PickerSpan(19).Bottom + inset - viewport;
+        Assert.AreEqual(scrolled, StatusScreenRules.PickerInitialScroll(19, shortScreen.Height));
+        var all = StatusScreenRules.PickerLayout(StatusPresets.MaxCount, 2000);
+        Assert.AreEqual(0.0, StatusScreenRules.PickerInitialScroll(19, all.Height));
+
+        // 键盘换选中：看得见不滚；往下露出底；往上露出顶（顶上让出内缩），离顶不到两倍内缩回 0
+        Assert.IsNull(StatusScreenRules.PickerReveal(4, 0, viewport));
+        Assert.AreEqual<double?>(scrolled, StatusScreenRules.PickerReveal(19, 0, viewport));
+        Assert.IsNull(StatusScreenRules.PickerReveal(8, scrolled, viewport), "第三行在滚过之后的可见区里");
+        var second = StatusScreenRules.PickerSpan(4).Top;
+        Assert.AreEqual<double?>(second - inset, StatusScreenRules.PickerReveal(4, scrolled, viewport));
+        Assert.AreEqual<double?>(0.0, StatusScreenRules.PickerReveal(0, scrolled, viewport));
+        Assert.IsNull(StatusScreenRules.PickerReveal(19, 0, 0), "可见区还没量到");
+    }
+
+    /// <summary>标题放不下两行时往小里缩（mac minimumScaleFactor(0.5)）：放得下不动；缩到放得下的最大字号；缩到一半还放不下就停在一半。</summary>
+    [TestMethod]
+    public void FitFontSize_ShrinksDownToHalf()
+    {
+        Assert.AreEqual(72.0, StatusScreenRules.FitFontSize(72, 0.5, _ => true));
+        Assert.AreEqual(36.0, StatusScreenRules.FitFontSize(72, 0.5, _ => false));
+        var fitted = StatusScreenRules.FitFontSize(72, 0.5, size => size <= 50);
+        Assert.IsTrue(fitted is <= 50 and > 49.4, $"放得下的最大一档：{fitted}");
+        Assert.AreEqual(0.0, StatusScreenRules.FitFontSize(0, 0.5, _ => false));
+    }
 }

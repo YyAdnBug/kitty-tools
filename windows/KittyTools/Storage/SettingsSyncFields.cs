@@ -101,12 +101,12 @@ internal static class SettingsSyncFields
         Flag("PanelSqueezeEntrance", s => s.PanelSqueezeEntrance, (s, v) => s.PanelSqueezeEntrance = v);
         Flag("UpdateInstallOnQuit", s => s.UpdateInstallOnQuit, (s, v) => s.UpdateInstallOnQuit = v);
         Flag("UpdateEarlyAccess", s => s.UpdateEarlyAccess, (s, v) => s.UpdateEarlyAccess = v);
-        Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "top" ? "top" : "bottom");
+        // 没有这一条 = 默认（顶部，PLAN-v45 复查起；原来默认底部）
+        Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "bottom" ? "bottom" : "top");
         // 主界面（PLAN-v29 M1 M2）：一行一个编号的字照存，读的时候 HomeLayout.Ids 再过一遍
         Text("HomeOrder", s => s.HomeOrder, (s, v) => s.HomeOrder = v ?? string.Empty);
         Text("HomeHidden", s => s.HomeHidden, (s, v) => s.HomeHidden = v ?? string.Empty);
         Flag("HomeGrouped", s => s.HomeGrouped, (s, v) => s.HomeGrouped = v);
-        Text("HomeIconStyle", s => s.HomeIconStyle, (s, v) => s.HomeIconStyle = v is "mono" ? "mono" : "color");
         Text("HomeCommands", s => s.HomeCommands, (s, v) => s.HomeCommands = v ?? string.Empty);
         // 提示（PLAN-v29 G1，键照 mac）：停多久认不出的按标准
         Text("NoticeLength", s => s.NoticeLength, (s, v) => s.NoticeLength = v is "short" or "long" ? v : "standard");
@@ -117,6 +117,10 @@ internal static class SettingsSyncFields
         Flag("CapsuleReminder", s => s.CapsuleReminder, (s, v) => s.CapsuleReminder = v);
         Flag("CapsuleNowPlaying", s => s.CapsuleNowPlaying, (s, v) => s.CapsuleNowPlaying = v);
         Text("CapsuleMediaColor", s => s.CapsuleMediaColor, (s, v) => s.CapsuleMediaColor = v is "accent" or "white" ? v : "artwork");
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac islandHoverExpands / islandHoverDelay）：读进来的夹进 0.1–3 秒，同 mac
+        Flag("IslandHoverExpands", s => s.IslandHoverExpands, (s, v) => s.IslandHoverExpands = v);
+        fields["IslandHoverDelay"] = new(s => SettingValue.Of(s.IslandHoverDelay),
+            (s, v) => s.IslandHoverDelay = Math.Clamp(v?.Real ?? Defaults.IslandHoverDelay, 0.1, 3));
 
         // 剪贴板
         Number("ClipboardRetentionDays", s => s.ClipboardRetentionDays, (s, v) => s.ClipboardRetentionDays = v);
@@ -215,6 +219,9 @@ internal static class SettingsSyncFields
         Flag("StatusScreenHotKeyEntersFirst", s => s.StatusScreenHotKeyEntersFirst, (s, v) => s.StatusScreenHotKeyEntersFirst = v);
         Flag("StatusScreenAnimations", s => s.StatusScreenAnimations, (s, v) => s.StatusScreenAnimations = v);
         Number("RemindersSnoozeMinutes", s => s.RemindersSnoozeMinutes, (s, v) => s.RemindersSnoozeMinutes = v);
+        // PLAN-v45 块 7 复查：开会、通话时那一档（mac remindersDuringFocus / remindersDuringCalls）
+        Text("RemindersDuringFocus", s => s.RemindersDuringFocus, (s, v) => s.RemindersDuringFocus = v ?? ReminderCalls.Light);
+        Flag("RemindersDuringCalls", s => s.RemindersDuringCalls, (s, v) => s.RemindersDuringCalls = v);
         Flag("EmojiPackDownloads", s => s.EmojiPackDownloads, (s, v) => s.EmojiPackDownloads = v);
         Flag("KeepAwakeDisplay", s => s.KeepAwakeDisplay, (s, v) => s.KeepAwakeDisplay = v);
         // App 快捷键（插件，PLAN-v32）
@@ -237,6 +244,17 @@ internal static class SettingsSyncFields
         Flag("FinderMenuTransfer", s => s.FinderMenuTransfer, (s, v) => s.FinderMenuTransfer = v);
         Flag("FinderMenuCompress", s => s.FinderMenuCompress, (s, v) => s.FinderMenuCompress = v);
         Flag("FinderMenuExtract", s => s.FinderMenuExtract, (s, v) => s.FinderMenuExtract = v);
+        // PLAN-v45：后加的三项、每一项放不放第一层、菜单图标
+        Flag("FinderMenuCopyTo", s => s.FinderMenuCopyTo, (s, v) => s.FinderMenuCopyTo = v);
+        Flag("FinderMenuTranslateText", s => s.FinderMenuTranslateText, (s, v) => s.FinderMenuTranslateText = v);
+        Flag("FinderMenuPin", s => s.FinderMenuPin, (s, v) => s.FinderMenuPin = v);
+        foreach (var item in Enum.GetValues<ExplorerItem>())
+        {
+            var each = item;
+            Flag("FinderMenuTop" + ExplorerMenuRules.Key(each), s => ExplorerMenuHost.IsTop(s, each), (s, v) => ExplorerMenuHost.PutTop(s, each, v));
+        }
+
+        Flag("FinderMenuIcons", s => s.FinderMenuIcons, (s, v) => s.FinderMenuIcons = v);
         Text("FinderCompressSkip", s => s.FinderCompressSkip, (s, v) => s.FinderCompressSkip = v ?? string.Empty);
         Flag("FinderTrashAfterExtract", s => s.FinderTrashAfterExtract, (s, v) => s.FinderTrashAfterExtract = v);
 

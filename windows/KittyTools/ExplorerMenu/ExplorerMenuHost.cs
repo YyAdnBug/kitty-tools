@@ -3,6 +3,11 @@
 //   设置改了（哪几项出现）、exe 换了地方（便携版挪了文件夹）就重写，没变不碰注册表。写完 SHChangeNotify 让资源管理器重读。
 //   菜单项的名字跟界面语言（ExplorerMenuRules.Layout 里 T，PLAN-v37 E，同 mac 访达右键跟语言）：换了语言要重新打开，重新打开后第一次 Apply
 //   _written 是 null，照样整个重写一遍，注册表里就是新语言的字。
+// - 每一项三选一（PLAN-v45，mac 2026-12-09「访达右键下一版」）：Placement 读两个开关（显示不显示、放不放第一层），翻译关着时「翻译图中文字」、
+//   截图关着时「钉到屏幕」、没有 tar 时压缩解压一律当「不显示」（Listed）；菜单图标跟着 FinderMenuIcons。设置页的预览读同一个 Placement。
+// - 块 7 复查（PLAN-v45 §7.1）：每一项的图标是 ExplorerIcons 画好的彩色方块 .ico（IconValue）；「移动到 ▸」「复制到 ▸」列桌面、文档、下载、
+//   最近选过的（FinderRecentFolders）、插着的 U 盘和外接盘（ListDrives：启动时问一次，之后隐藏窗口收到 WM_DEVICECHANGE 的插上 / 拔掉再问，
+//   变了就重写菜单；同 mac 挂上、推出时跟着换），点了先核对送到的那个还在列着（Targets）。问 tar、列盘、画图标都在第一次写菜单之前（ProbeAsync）。
 // - Receive：右键起的「KittyTools.exe --explorer 动作 "%1"」一样一个进程，都经单实例管道转到这里（第一个起来的那个自己的那份在 Pending），
 //   攒 0.3 秒（ExplorerMenuRules.BatchMilliseconds：上一个转来之后这么久没有新的）合成一批再做。插件没添加时交过来的不做、说一声。
 // - 拷贝路径 / 名称、新建文本文件、拷贝图中文字在这里；移动复制在 ExplorerFiles，压缩解压在 ExplorerArchives，排队和进度在 ExplorerQueue，
@@ -13,6 +18,8 @@ using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
@@ -43,7 +50,14 @@ internal static partial class ExplorerMenuHost
     /// <summary>注册表里现在是哪一版（Layout 拼成的一串；空 = 删干净了；null = 这次启动还没碰过）。</summary>
     private static string? _written;
 
-    private static readonly Dictionary<string, List<string>> Batch = new(StringComparer.Ordinal);
+    /// <summary>插着的 U 盘、外接盘（「移动到 ▸」「复制到 ▸」里列的；ListDrives 问出来的，换上在 UI 线程）。</summary>
+    private static IReadOnlyList<TransferTarget> _drives = Array.Empty<TransferTarget>();
+
+    /// <summary>桌面、文档、下载在哪（这次运行里问一次：挪了位置的按挪过去的）。</summary>
+    private static IReadOnlyList<TransferTarget>? _favorites;
+
+    /// <summary>攒着的几批：动作 + 送到哪（移动到 / 复制到点的那个文件夹；别的是 null）→ 路径。</summary>
+    private static readonly Dictionary<(string Action, string? To), List<string>> Batch = new();
     private static DispatcherQueueTimer? _timer;
 
     /// <summary>启动时、功能开关改了、设置改了：添加着就写（没变不写），移除了删掉。只在 UI 线程调。</summary>
@@ -53,6 +67,8 @@ internal static partial class ExplorerMenuHost
         {
             _hooked = true;
             SettingsService.Changed += Apply;
+            // 插上 / 拔掉 U 盘（隐藏窗口是顶层窗口，收得到 WM_DEVICECHANGE 的广播）
+            HiddenWindow.Message += OnHiddenMessage;
         }
 
         if (!Features.IsOn(Feature.FinderMenu))
@@ -81,9 +97,11 @@ internal static partial class ExplorerMenuHost
         Write();
     }
 
-    /// <summary>问一次 tar --version（另起进程、在线程池里，几十毫秒），问完写菜单。</summary>
+    /// <summary>问一次 tar --version（另起进程、在线程池里，几十毫秒），列一遍外接盘、缺的图标画好，再写菜单。</summary>
     private static async Task ProbeAsync()
     {
+        _drives = DriveTargets(await Task.Run(() => ListDrives()));
+        await ExplorerIcons.EnsureAsync();
         var (missing, text) = await Task.Run<(bool Missing, string? Text)>(() =>
         {
             if (!File.Exists(TarPath))
@@ -149,8 +167,62 @@ internal static partial class ExplorerMenuHost
         ExplorerItem.CopyText => settings.FinderMenuCopyText,
         ExplorerItem.Transfer => settings.FinderMenuTransfer,
         ExplorerItem.Compress => settings.FinderMenuCompress,
+        ExplorerItem.CopyTo => settings.FinderMenuCopyTo,
+        ExplorerItem.TranslateText => settings.FinderMenuTranslateText,
+        ExplorerItem.Pin => settings.FinderMenuPin,
         _ => settings.FinderMenuExtract,
     };
+
+    /// <summary>显示时放不放第一层（mac finderMenuTop&lt;名字&gt;；没存过按 ExplorerMenuRules.DefaultTop）。</summary>
+    public static bool IsTop(Settings settings, ExplorerItem item)
+        => settings.FinderMenuTop?.TryGetValue(ExplorerMenuRules.Key(item), out var top) == true ? top : ExplorerMenuRules.DefaultTop(item);
+
+    /// <summary>改某一份设置的「放不放第一层」（不存）。</summary>
+    public static void PutTop(Settings settings, ExplorerItem item, bool top)
+    {
+        settings.FinderMenuTop ??= new Dictionary<string, bool>(StringComparer.Ordinal);
+        settings.FinderMenuTop[ExplorerMenuRules.Key(item)] = top;
+    }
+
+    /// <summary>
+    /// 这一项此刻能不能有（右键菜单、设置页的预览和那一行都看它，同 mac「扩展、设置页、App 三处都看功能开关」）：归别的功能的——
+    /// 翻译图中文字归「翻译」、钉到屏幕归「截图」（mac featureOn）——那个功能关着时没有；没有 tar 时没有压缩、解压。
+    /// </summary>
+    public static bool Listed(ExplorerItem item) => item switch
+    {
+        ExplorerItem.TranslateText => Features.IsOn(Feature.Translate),
+        ExplorerItem.Pin => Features.IsOn(Feature.Screenshot),
+        ExplorerItem.Compress or ExplorerItem.Extract => !TarMissing,
+        _ => true,
+    };
+
+    /// <summary>现在放哪（右键菜单和设置页的预览都读它）：设置里的三选一，这台电脑上此刻不能有的（Listed）当「不显示」。</summary>
+    public static ExplorerPlacement Placement(ExplorerItem item) => Listed(item) ? SettingPlacement(item) : ExplorerPlacement.Off;
+
+    /// <summary>设置里存的三选一（设置页的选单显示它）。</summary>
+    public static ExplorerPlacement SettingPlacement(ExplorerItem item)
+        => ExplorerMenuRules.Placement(IsOn(SettingsService.Current, item), IsTop(SettingsService.Current, item));
+
+    /// <summary>
+    /// 设置页改了一项放哪（同 mac ItemToggle.placement 的 set）：只写变了的那个键（同步不会把没变的当成刚改的）；
+    /// 关掉时不动放哪，再打开回到原来那一层。
+    /// </summary>
+    public static void SetPlacement(ExplorerItem item, ExplorerPlacement placement)
+    {
+        var settings = SettingsService.Current;
+        var on = placement != ExplorerPlacement.Off;
+        if (IsOn(settings, item) != on)
+        {
+            Put(settings, item, on);
+        }
+
+        if (on && IsTop(settings, item) != (placement == ExplorerPlacement.Top))
+        {
+            PutTop(settings, item, placement == ExplorerPlacement.Top);
+        }
+
+        SettingsService.Save();
+    }
 
     /// <summary>改某一份设置（不存）。</summary>
     public static void Put(Settings settings, ExplorerItem item, bool on)
@@ -175,6 +247,15 @@ internal static partial class ExplorerMenuHost
             case ExplorerItem.Compress:
                 settings.FinderMenuCompress = on;
                 break;
+            case ExplorerItem.CopyTo:
+                settings.FinderMenuCopyTo = on;
+                break;
+            case ExplorerItem.TranslateText:
+                settings.FinderMenuTranslateText = on;
+                break;
+            case ExplorerItem.Pin:
+                settings.FinderMenuPin = on;
+                break;
             default:
                 settings.FinderMenuExtract = on;
                 break;
@@ -183,15 +264,9 @@ internal static partial class ExplorerMenuHost
 
     private static void Write()
     {
-        var on = Enum.GetValues<ExplorerItem>().Where(IsOn).ToHashSet();
-        if (TarMissing)
-        {
-            on.Remove(ExplorerItem.Compress);
-            on.Remove(ExplorerItem.Extract);
-        }
-
-        var keys = ExplorerMenuRules.Layout(Paths.RunValueName, Paths.ProductName, Paths.ExecutablePath, on,
-            TarArchives.Writable(Caps).Contains(ArchiveFormat.SevenZip), TarArchives.ExtractExtensions(Caps));
+        var keys = ExplorerMenuRules.Layout(Paths.RunValueName, Paths.ProductName, Paths.ExecutablePath, Placement,
+            TarArchives.Writable(Caps).Contains(ArchiveFormat.SevenZip), TarArchives.ExtractExtensions(Caps), Targets(),
+            SettingsService.Current.FinderMenuIcons ? IconValue : null);
         var signature = string.Join('\n', keys.SelectMany(key => key.Values.Select(pair => key.Path + "|" + pair.Key + "=" + pair.Value)));
         if (signature == _written)
         {
@@ -240,9 +315,19 @@ internal static partial class ExplorerMenuHost
                 return true;
             }
 
+            // 三处 shell 下我们写的：第一层的一项一个动词、「Kitty Tools ▸」，还有 0.6.0 之前全收在一个「verb」下面的那种（ExplorerMenuRules.IsOurs）
             foreach (var context in Enum.GetValues<ExplorerMenuRules.Context>())
             {
-                classes.DeleteSubKeyTree(ExplorerMenuRules.ShellKey(context) + @"\" + Paths.RunValueName, throwOnMissingSubKey: false);
+                using var shell = classes.OpenSubKey(ExplorerMenuRules.ShellKey(context), writable: true);
+                if (shell is null)
+                {
+                    continue;
+                }
+
+                foreach (var name in shell.GetSubKeyNames().Where(name => ExplorerMenuRules.IsOurs(name, Paths.RunValueName)))
+                {
+                    shell.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
+                }
             }
 
             return true;
@@ -256,6 +341,194 @@ internal static partial class ExplorerMenuHost
 
     /// <summary>告诉资源管理器关联变了（SHCNE_ASSOCCHANGED）：开着的窗口里右键也跟上。</summary>
     private static void Notify() => SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0 /* SHCNF_IDLIST */, IntPtr.Zero, IntPtr.Zero);
+
+    // MARK: 图标、移动到 / 复制到列的文件夹和盘
+
+    /// <summary>
+    /// 图标的键 → 注册表里的 Icon 值：每一项、「自定菜单…」「选择文件夹…」是 ExplorerIcons 画好的 .ico（没画成的用 App 图标），「Kitty Tools ▸」是 App 图标；
+    /// 桌面、文档、下载用系统自己那个文件夹的图标（它们 desktop.ini 里写的 imageres.dll 那几个），最近选过的是文件夹图标，盘是系统的盘图标（同 mac 用访达的图标）。
+    /// </summary>
+    private static string? IconValue(string key) => key switch
+    {
+        ExplorerMenuRules.GroupIcon => Paths.ExecutablePath + ",0",
+        "Desktop" => SystemIcon("imageres.dll", -183),
+        "Documents" => SystemIcon("imageres.dll", -112),
+        "Downloads" => SystemIcon("imageres.dll", -184),
+        ExplorerMenuRules.FolderIcon => StockIcon(3 /* SIID_FOLDER */),
+        "DriveRemovable" => StockIcon(7 /* SIID_DRIVEREMOVE */),
+        "DriveFixed" => StockIcon(8 /* SIID_DRIVEFIXED */),
+        _ => File.Exists(ExplorerIcons.PathOf(key)) ? ExplorerIcons.PathOf(key) : Paths.ExecutablePath + ",0",
+    };
+
+    private static string SystemIcon(string file, int id) => Path.Combine(Environment.SystemDirectory, file) + "," + id;
+
+    private static readonly Dictionary<uint, string?> StockIcons = new();
+
+    /// <summary>系统某一种图标在哪个文件的第几个（SHGetStockIconInfo 的 SHGSI_ICONLOCATION，不取图标本身）；问不到不带图标。</summary>
+    private static unsafe string? StockIcon(uint id)
+    {
+        if (!StockIcons.TryGetValue(id, out var value))
+        {
+            var info = new StockIconInfo { Size = (uint)sizeof(StockIconInfo) };
+            value = SHGetStockIconInfo(id, 0 /* SHGSI_ICONLOCATION */, &info) == 0
+                ? new string(info.Path) + "," + info.Icon
+                : null;
+            StockIcons[id] = value;
+        }
+
+        return value;
+    }
+
+    /// <summary>「移动到 ▸」「复制到 ▸」现在列哪几个（写菜单、点了核对都用它；同 mac FileMoves.folders + 外接盘）。</summary>
+    private static IReadOnlyList<TransferTarget> Targets()
+        => ExplorerMenuRules.TransferTargets(_favorites ??= Favorites(), SettingsService.Current.FinderRecentFolders, _drives);
+
+    /// <summary>桌面、文档、下载（同 mac finderTransferDefault；mac 能在设置里改这一组，Windows 没有那一组设置，固定这三个）。</summary>
+    private static List<TransferTarget> Favorites()
+    {
+        var list = new List<TransferTarget>();
+        foreach (var (id, title, icon) in new[]
+                 {
+                     (new Guid("B4BFCC3A-DB2C-424C-B029-7FE99A87C641"), T("桌面"), "Desktop"),
+                     (new Guid("FDD39AD0-238F-46AF-ADB4-6C85480369C7"), T("文档"), "Documents"),
+                     (new Guid("374DE290-123F-4565-9164-39C4925E467B"), T("下载"), "Downloads"),
+                 })
+        {
+            var copy = id;
+            if (SHGetKnownFolderPath(ref copy, 0, IntPtr.Zero, out var pointer) != 0 || pointer == IntPtr.Zero)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (Marshal.PtrToStringUni(pointer) is { Length: > 0 } path)
+                {
+                    list.Add(new TransferTarget(title, path, icon));
+                }
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(pointer);
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// 用「选择文件夹…」选了一个（ExplorerFiles）：记进最近选过的（这台电脑自己的，不导出、不同步，同 mac finderRecentFolders 不注册默认值），
+    /// 存了设置菜单就跟着重写。
+    /// </summary>
+    public static void RememberFolder(string folder)
+    {
+        var settings = SettingsService.Current;
+        var list = ExplorerMenuRules.RecentFolders(settings.FinderRecentFolders, folder);
+        if (settings.FinderRecentFolders is { } old && old.SequenceEqual(list, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        settings.FinderRecentFolders = list;
+        SettingsService.Save();
+    }
+
+    /// <summary>
+    /// 插上 / 拔掉东西（WM_DEVICECHANGE 的 DBT_DEVICEARRIVAL / DBT_DEVICEREMOVECOMPLETE）：再列一遍盘（插件移除着也列，几毫秒；再添加时不用重问，
+    /// 变了 Apply 也只在添加着时写）。
+    /// </summary>
+    private static void OnHiddenMessage(uint message, WPARAM wParam, LPARAM lParam)
+    {
+        if (message == 0x0219 && (uint)wParam.Value is 0x8000 or 0x8004 && Probed)
+        {
+            _ = RefreshDrivesAsync();
+        }
+    }
+
+    private static async Task RefreshDrivesAsync()
+    {
+        var drives = DriveTargets(await Task.Run(() => ListDrives()));
+        if (drives.SequenceEqual(_drives))
+        {
+            return;
+        }
+
+        _drives = drives;
+        Log.Info($"explorer.drives count={drives.Count}");
+        Apply();
+    }
+
+    /// <summary>
+    /// 插着的 U 盘和外接盘（线程池里调；同 mac isExternalVolume）：不是系统盘、写得了、准备好了（读卡器里没卡的不算），
+    /// 可移动的盘（U 盘、存储卡）都算，固定盘只算接在 USB、1394、SD 上的（移动硬盘；内置盘、挂上的 VHD 不算——同 mac 不列磁盘映像）。
+    /// 网络盘、光驱不碰（不去问卡住的网络盘）。只给盘符、卷标、是不是可移动的，菜单里的名字在 UI 线程上拼（DriveTargets）。
+    /// </summary>
+    private static List<(string Root, string Label, bool Removable)> ListDrives()
+    {
+        var system = Path.GetPathRoot(Environment.SystemDirectory) ?? string.Empty;
+        var list = new List<(string, string, bool)>();
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                // DriveType 只问 GetDriveType，不碰盘本身
+                var root = drive.Name;
+                var removable = drive.DriveType == DriveType.Removable;
+                if (string.Equals(root, system, StringComparison.OrdinalIgnoreCase) || root.Length < 2 ||
+                    !(removable || (drive.DriveType == DriveType.Fixed && IsExternalBus(root))))
+                {
+                    continue;
+                }
+
+                // IsReady 先看（读卡器里没卡时不弹「驱动器中没有磁盘」，.NET 替它关了严重错误框），再看是不是只读的卷
+                if (!drive.IsReady ||
+                    !GetVolumeInformation(root, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, out var flags, IntPtr.Zero, 0) ||
+                    (flags & 0x00080000 /* FILE_READ_ONLY_VOLUME */) != 0)
+                {
+                    continue;
+                }
+
+                list.Add((root, drive.VolumeLabel, removable));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 问的这一刻被拔掉了
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>盘在菜单里的名字：同资源管理器「卷标 (E:)」，没有卷标时「U 盘 (E:)」「本地磁盘 (E:)」。</summary>
+    private static IReadOnlyList<TransferTarget> DriveTargets(List<(string Root, string Label, bool Removable)> drives)
+        => drives.Select(drive => new TransferTarget(
+            $"{(drive.Label.Length > 0 ? drive.Label : drive.Removable ? T("U 盘") : T("本地磁盘"))} ({drive.Root[..2]})",
+            drive.Root, drive.Removable ? "DriveRemovable" : "DriveFixed")).ToList();
+
+    /// <summary>
+    /// 固定盘是不是接在外面的总线上（IOCTL_STORAGE_QUERY_PROPERTY 的 StorageDeviceProperty，STORAGE_DEVICE_DESCRIPTOR 偏移 28 的 BusType）：
+    /// USB 7、1394 4、SD 0xC、MMC 0xD。打开卷不要读写权限、不要管理员。
+    /// ponytail: 雷电接的 NVMe 盒子报 NVMe（同内置盘），认不出来、不列；要列得再看 RemovableMedia / 热插拔策略。
+    /// </summary>
+    private static bool IsExternalBus(string root)
+    {
+        using var volume = CreateFile(@"\\.\" + root[..2], 0, 3 /* FILE_SHARE_READ | FILE_SHARE_WRITE */, IntPtr.Zero, 3 /* OPEN_EXISTING */, 0, IntPtr.Zero);
+        if (volume.IsInvalid)
+        {
+            return false;
+        }
+
+        // STORAGE_PROPERTY_QUERY：PropertyId 0 = StorageDeviceProperty，QueryType 0 = PropertyStandardQuery
+        var query = new byte[12];
+        var output = new byte[1024];
+        if (!DeviceIoControl(volume, 0x002D1400 /* IOCTL_STORAGE_QUERY_PROPERTY */, query, query.Length, output, output.Length, out var returned, IntPtr.Zero) ||
+            returned < 32)
+        {
+            return false;
+        }
+
+        return System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(output.AsSpan(28)) is 4 or 7 or 0xC or 0xD;
+    }
 
     // MARK: 收请求
 
@@ -272,9 +545,9 @@ internal static partial class ExplorerMenuHost
     /// <summary>管道转来的一份（UI 线程）：并进同一个动作的那一批，0.3 秒没有新的就做。</summary>
     public static void Receive(ExplorerRequest request)
     {
-        if (!Batch.TryGetValue(request.Action, out var paths))
+        if (!Batch.TryGetValue((request.Action, request.To), out var paths))
         {
-            Batch[request.Action] = paths = new List<string>();
+            Batch[(request.Action, request.To)] = paths = new List<string>();
         }
 
         foreach (var path in request.Paths)
@@ -301,13 +574,13 @@ internal static partial class ExplorerMenuHost
     {
         var batch = Batch.ToList();
         Batch.Clear();
-        foreach (var (action, paths) in batch)
+        foreach (var ((action, to), paths) in batch)
         {
-            Run(action, paths);
+            Run(action, to, paths);
         }
     }
 
-    private static void Run(string action, List<string> paths)
+    private static void Run(string action, string? to, List<string> paths)
     {
         Log.Info($"explorer.run {action} count={paths.Count}");
         if (!Features.IsOn(Feature.FinderMenu))
@@ -320,6 +593,13 @@ internal static partial class ExplorerMenuHost
         if (paths.Count > ExplorerMenuRules.MaxItems)
         {
             NoticeHost.Show(T("一次最多 {0} 项", ExplorerMenuRules.MaxItems), T("少选一些再右键"), NoticeTone.Warning);
+            return;
+        }
+
+        if (action == ExplorerMenuRules.Customize)
+        {
+            // 「自定菜单…」：落到 设置 › 资源管理器右键「右键菜单」那一组、描一圈（同 mac FinderLink.customize → SettingsItem.finderItems）
+            ShellRuntime.Instance?.ShowSettingsItem("finderMenu.items");
             return;
         }
 
@@ -346,7 +626,19 @@ internal static partial class ExplorerMenuHost
             case ExplorerMenuRules.CopyText:
                 _ = CopyImageTextAsync(paths);
                 break;
+            case ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo when to is { } folder:
+                // 子菜单里列的那一个：只认现在还列着的（同 mac parse 只认常用文件夹和插着的外接盘；拔掉了的盘、别人拼的命令行不认）
+                if (!Targets().Any(target => ExplorerMenuRules.SameFolder(target.Path, folder)))
+                {
+                    NoticeHost.Show(T("这一项没做成"), T("设置刚改过的话，再右键一次"), NoticeTone.Warning);
+                    Apply();
+                    break;
+                }
+
+                _ = ExplorerFiles.TransferToAsync(paths, action == ExplorerMenuRules.MoveTo, folder);
+                break;
             case ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo:
+                // 「选择文件夹…」
                 _ = ExplorerFiles.ChooseAndTransferAsync(paths, move: action == ExplorerMenuRules.MoveTo);
                 break;
             case ExplorerMenuRules.Zip:
@@ -367,6 +659,13 @@ internal static partial class ExplorerMenuHost
             case ExplorerMenuRules.ExtractTo:
                 _ = ExplorerArchives.ChooseAndExtractAsync(paths);
                 break;
+            case ExplorerMenuRules.TranslateText:
+                // 只选一张图时才出（MultiSelectModel = Single）；级联里那个不管用时交过来几张也只翻第一张（同 mac）
+                _ = TranslateImageTextAsync(paths[0]);
+                break;
+            case ExplorerMenuRules.Pin:
+                _ = PinImagesAsync(paths);
+                break;
         }
     }
 
@@ -376,7 +675,10 @@ internal static partial class ExplorerMenuHost
         ExplorerMenuRules.CopyName => ExplorerItem.CopyName,
         ExplorerMenuRules.CopyText => ExplorerItem.CopyText,
         ExplorerMenuRules.NewText => ExplorerItem.NewFile,
-        ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo => ExplorerItem.Transfer,
+        ExplorerMenuRules.MoveTo => ExplorerItem.Transfer,
+        ExplorerMenuRules.CopyTo => ExplorerItem.CopyTo,
+        ExplorerMenuRules.TranslateText => ExplorerItem.TranslateText,
+        ExplorerMenuRules.Pin => ExplorerItem.Pin,
         ExplorerMenuRules.ExtractHere or ExplorerMenuRules.ExtractTo => ExplorerItem.Extract,
         ExplorerMenuRules.Zip or ExplorerMenuRules.TarGz or ExplorerMenuRules.SevenZip or ExplorerMenuRules.CompressMore => ExplorerItem.Compress,
         _ => null,
@@ -465,6 +767,8 @@ internal static partial class ExplorerMenuHost
     /// <summary>
     /// 「拷贝图中文字」（mac FinderLink copyImageText，2026-11-17 拍板 C1）：走现有的识字（OcrService）。一张图先认码（有二维码就拷它的内容，
     /// 同截图识字 R105）；几张图的字按顺序接起来、空一行隔开。不是图片的跳过（级联子菜单里的 AppliesTo 不管用时会交过来）。
+    /// 读图同翻译、钉图（ReadImageAsync）：按照片记的方向转正，还没从云盘下载的、太大的跳过。
+    /// ponytail: 转正走 ImageCodec.AnyToPngAsync，JPEG 照片多编一遍 PNG 再解（一张几百毫秒）；几十张一起认嫌慢时给 PngToBgraAsync 也加转正、直接出像素。
     /// </summary>
     private static async Task CopyImageTextAsync(List<string> paths)
     {
@@ -479,23 +783,7 @@ internal static partial class ExplorerMenuHost
         var texts = new List<string>();
         foreach (var path in images.Take(20))
         {
-            byte[] bytes;
-            try
-            {
-                // 太大的图不读（解成像素要好几百 MB）
-                if (new FileInfo(path).Length > 64L * 1024 * 1024)
-                {
-                    continue;
-                }
-
-                bytes = await File.ReadAllBytesAsync(path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            if (await ImageCodec.PngToBgraAsync(bytes) is not { } image)
+            if (await ReadImageAsync(path) is not { } png || await ImageCodec.PngToBgraAsync(png.Png) is not { } image)
             {
                 continue;
             }
@@ -546,6 +834,141 @@ internal static partial class ExplorerMenuHost
         NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
     }
 
+    /// <summary>右键交过来的这一样是不是识得了字的图片（扩展名，同「拷贝图中文字」）。</summary>
+    private static bool IsImage(string path)
+        => File.Exists(path) && ExplorerMenuRules.ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 读一张图片文件解成 PNG，按照片里记的方向转正（复查 A5，同 mac OCR.image(at:)：手机竖着拍的照片原始像素是横的，不转的话钉上去是横的、
+    /// 竖排的字也认不出）；太大的不读（解成像素要好几百 MB）；还没从云盘下载的不读（OneDrive 这类按需下载的占位文件一读就整个下载，
+    /// 同 mac 跳过 iCloud 里没下载的，复查 §7.1 #62）。读不了给 null。
+    /// </summary>
+    private static async Task<DecodedImage?> ReadImageAsync(string path)
+    {
+        try
+        {
+            // FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS（云文件的占位）、FILE_ATTRIBUTE_OFFLINE；看属性、看大小都不会让它下载
+            if (((int)File.GetAttributes(path) & (0x00400000 | 0x00001000)) != 0 || new FileInfo(path).Length > 64L * 1024 * 1024)
+            {
+                return null;
+            }
+
+            return await ImageCodec.AnyToPngAsync(await File.ReadAllBytesAsync(path), upright: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 「翻译图中文字」（PLAN-v45，mac AppDelegate.translateText(inImage:) 2026-12-09 E1）：同钉图上的「翻译」——认出图里的字、
+    /// 在翻译浮窗里出译文（原文按设置记进剪贴板历史，TranslateHost.ShowRecognized）。翻译关着时不做（菜单弹出来之后才关的）。
+    /// </summary>
+    private static async Task TranslateImageTextAsync(string path)
+    {
+        if (!Features.IsOn(Feature.Translate))
+        {
+            NoticeHost.Show(T("这一项没做成"), T("「翻译」在 Kitty Tools 里关着"), NoticeTone.Warning);
+            return;
+        }
+
+        if (!IsImage(path))
+        {
+            NoticeHost.Show(T("选中的不是图片"), T("右键 PNG、JPG 这类图片再试"), NoticeTone.Warning);
+            return;
+        }
+
+        if (!OcrService.HasEngine)
+        {
+            NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
+                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            return;
+        }
+
+        if (await ReadImageAsync(path) is not { } image || await ImageCodec.PngToBgraAsync(image.Png) is not { } pixels)
+        {
+            NoticeHost.Show(T("没能读这张图"), T("读不了、文件太大，或者还没从云盘下载"), NoticeTone.Warning);
+            return;
+        }
+
+        try
+        {
+            var (text, _) = await OcrService.RecognizeAsync(pixels.Bgra, pixels.Width, pixels.Height, joined: SettingsService.Current.OcrJoinLines);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
+                return;
+            }
+
+            TranslateHost.ShowRecognized(text.Trim());
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"explorer.translate-failed {ex.GetType().Name}");
+            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+        }
+    }
+
+    /// <summary>
+    /// 「钉到屏幕」（PLAN-v45，mac AppDelegate.pinImages(inFiles:) 2026-12-09 E2）：先挑出图片再数，一次最多 MaxPins 张，
+    /// 钉在鼠标所在屏的正中、让开已有的钉图依次往右下错开（PinCentered，同 mac）；读不了的跳过、照实说。
+    /// 钉图归「截图」：截图关着时不做（菜单弹出来之后才关的，同 mac FinderLink.perform）。
+    /// </summary>
+    private static async Task PinImagesAsync(List<string> paths)
+    {
+        if (!Features.IsOn(Feature.Screenshot))
+        {
+            NoticeHost.Show(T("这一项没做成"), T("「截图」在 Kitty Tools 里关着"), NoticeTone.Warning);
+            return;
+        }
+
+        var images = paths.Where(IsImage).ToList();
+        var picked = images.Take(ExplorerMenuRules.MaxPins).ToList();
+        var capped = images.Count > picked.Count;
+        var missed = 0;
+        foreach (var path in picked)
+        {
+            if (await ReadImageAsync(path) is not { } image)
+            {
+                missed++;
+                continue;
+            }
+
+            PinCentered(image);
+        }
+
+        var limit = ExplorerMenuRules.MaxPins;
+        if (picked.Count == 0 || missed == picked.Count)
+        {
+            NoticeHost.Show(T("没能钉到屏幕"), images.Count == 0 ? T("选中的不是图片") : T("读不了、文件太大，或者还没从云盘下载"), NoticeTone.Warning);
+        }
+        else if (missed > 0)
+        {
+            NoticeHost.Show(T("有 {0} 张没钉上", missed),
+                capped ? T("读不了、文件太大或者还没从云盘下载；一次最多钉 {0} 张，后面的也没钉", limit) : T("读不了、文件太大，或者还没从云盘下载"),
+                NoticeTone.Warning);
+        }
+        else if (capped)
+        {
+            NoticeHost.Show(T("一次最多钉 {0} 张", limit), T("后面的没钉"), NoticeTone.Normal);
+        }
+
+        Log.Info($"explorer.pin count={picked.Count - missed}");
+    }
+
+    /// <summary>
+    /// 钉在鼠标所在屏工作区的正中（复查 A17，同 mac PinBoard.clipboardFrame）：那一格已经有钉图（这次之前钉的、这一批前面几张）就往右下
+    /// 错开 24 点——按这块屏的缩放换成像素，200% 屏上是 48 像素（ExplorerMenuRules.PinFrame）。已有的钉图在哪问 PinHost.Centers。
+    /// 只管资源管理器这一条路；剪贴板的钉图照旧 PinHost.ShowNearCursor（归块 4）。
+    /// </summary>
+    private static void PinCentered(DecodedImage image)
+    {
+        var display = Displays.AtCursor();
+        var frame = ExplorerMenuRules.PinFrame(image.Width, image.Height, display.Work, display.Scale, PinHost.Centers);
+        PinHost.Show(image.Png, new PixelBounds(frame.Left, frame.Top, frame.Right, frame.Bottom));
+    }
+
     [LibraryImport("shell32.dll")]
     private static partial void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
@@ -557,4 +980,34 @@ internal static partial class ExplorerMenuHost
 
     [LibraryImport("shell32.dll")]
     private static partial int SHOpenFolderAndSelectItems(IntPtr folder, uint count, [In] IntPtr[] items, uint flags);
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHGetKnownFolderPath")]
+    private static partial int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
+
+    /// <summary>SHSTOCKICONINFO（x64 上 cbSize 后面补 4 个字节再到 hIcon，顺序排的结构体自己对齐）。</summary>
+    private unsafe struct StockIconInfo
+    {
+        public uint Size;
+        public IntPtr Handle;
+        public int SystemImageIndex;
+        public int Icon;
+        public fixed char Path[260];
+    }
+
+    [LibraryImport("shell32.dll")]
+    private static unsafe partial int SHGetStockIconInfo(uint id, uint flags, StockIconInfo* info);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeviceIoControl(
+        SafeFileHandle device, uint code, byte[] input, int inputSize, [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
+
+    /// <summary>只问卷的标志（名字、序号、文件系统都不要，传空）。</summary>
+    [LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetVolumeInformation(
+        string root, IntPtr name, int nameSize, IntPtr serial, IntPtr maxComponent, out uint flags, IntPtr fileSystem, int fileSystemSize);
 }

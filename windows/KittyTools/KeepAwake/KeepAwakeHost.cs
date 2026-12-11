@@ -6,6 +6,12 @@
 // - 没开、没在时段里时什么都不跑：只有一个等到「下一次要变」的计时器（手动那段到点、时段的下一个边界），醒来（PBT_APMRESUMESUSPEND）、
 //   改系统时间 / 时区（WM_TIMECHANGE）、设置变了（定时、屏幕熄不熄）重新算一遍（ShellRuntime 调 Evaluate）。
 // - 插件移除 = Stop()：停掉、不再听；手动开着一段时说一声。开始 / 结束 / 到点 / 进出时段在底部轻提示说一声（mac 在刘海岛）。
+// - 「这些 App 开着时」（PLAN-v45 R242，mac 第七轮体检 N7）：设置里一张 exe 名单（KeepAwakeApps，跟着这台电脑），任何一个开着就保持唤醒，
+//   都退出了照常；和手动、定时三样任何一个要开就开。状态那句手动 > 定时 > App（「「Visual Studio」开着」）；开始 / 结束说一声（手动开着、
+//   在时段里时不说；改名单引起的不说）。Windows 没有「程序开了」的通知（WMI 的进程事件要管理员或轮询），名单不空时每 5 秒拍一次
+//   进程快照（Toolhelp，一次一两毫秒）；名单空着时不拍。ponytail: 要更省再换成 RegisterShellHookWindow 的窗口建 / 毁消息触发。
+//   快照是全机的：只认跑在本会话里的（ProcessIdToSessionId，复查 A19：别的已登录用户开着的不算）。认出来的那个进程另盯着它退出
+//   （Process.Exited = 系统线程池上的 RegisterWaitForSingleObject，回 UI 线程再算），退出当场知道、不等下一个 5 秒；打不开它（权限）就照旧等 5 秒。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -38,8 +44,23 @@ internal static partial class KeepAwakeHost
     /// <summary>手动开着一段（托盘、主界面、快捷键的「停止」看这个）。</summary>
     public static bool HasSession => _sessionEnd is not null;
 
-    /// <summary>正在保持唤醒（手动的或定时的）。</summary>
-    public static bool IsActive => _sessionEnd is not null || InSchedule;
+    /// <summary>名单里正开着的那个程序的名字（按名单的顺序取第一个，PLAN-v45）；没有是 null。</summary>
+    public static string? ByApp { get; private set; }
+
+    /// <summary>ByApp 是哪个 exe（名字只在换了程序时重新取）。</summary>
+    private static string? _byAppExe;
+
+    /// <summary>上次算的时候名单是什么样（名单被改了引起的开始 / 结束不说：人正看着设置页）。</summary>
+    private static string? _lastApps;
+
+    /// <summary>名单不空时每 5 秒看一眼正在运行的程序。</summary>
+    private static DispatcherQueueTimer? _appsTimer;
+
+    /// <summary>ByApp 那个进程：盯着它退出（只在 UI 线程上换）。</summary>
+    private static System.Diagnostics.Process? _watched;
+
+    /// <summary>正在保持唤醒（手动的、定时的或因为某个程序开着）。</summary>
+    public static bool IsActive => _sessionEnd is not null || InSchedule || ByApp is not null;
 
     public static bool IsIndefinite => _sessionEnd == DateTime.MaxValue;
 
@@ -59,8 +80,24 @@ internal static partial class KeepAwakeHost
             return KeepAwakePlan.Remaining(IsIndefinite ? null : end, now);
         }
 
+        if (!InSchedule && ByApp is { } app)
+        {
+            return AppOpen(app);
+        }
+
         return InSchedule ? T("定时 · {0}", ScheduleUntil(now)) : T("没开");
     }
+
+    /// <summary>
+    /// 「「Visual Studio」开着」（mac appOpen）。显式 id：同一个中文在提醒页是「这条提醒开着」（英文 “X” on），这里是程序开着（“X” is open）。
+    /// </summary>
+    private static string AppOpen(string name) => Core.L10n.Id("keepAwake.appOpen", "「{0}」开着", name);
+
+    /// <summary>手动那段停了、到点了之后的说明：定时还在 / 某个程序开着、接着保持唤醒 / 电脑会照常睡。</summary>
+    private static string AfterSession(DateTime now)
+        => InSchedule ? T("定时还在，{0}", ScheduleUntil(now))
+            : ByApp is { } app ? T("「{0}」开着，接着保持唤醒", app)
+            : T("电脑会照常睡");
 
     /// <summary>定时那一段管到哪：「到 18:00」；一直在时段里（每天全天）的是「一直开着」。</summary>
     private static string ScheduleUntil(DateTime now)
@@ -95,9 +132,14 @@ internal static partial class KeepAwakeHost
 
         IsRunning = false;
         _lastSchedule = null;
+        _lastApps = null;
         _sessionEnd = null;
         InSchedule = false;
+        ByApp = null;
+        _byAppExe = null;
         _wake?.Stop();
+        _appsTimer?.Stop();
+        Unwatch();
         Apply(false);
         Changed?.Invoke();
         Log.Info("keep-awake.stop");
@@ -130,7 +172,7 @@ internal static partial class KeepAwakeHost
 
         _sessionEnd = null;
         Evaluate(announcing: false);
-        NoticeHost.Show(T("已停止保持唤醒"), InSchedule ? T("定时还在，{0}", ScheduleUntil(DateTime.UtcNow)) : T("电脑会照常睡"), NoticeTone.Normal);
+        NoticeHost.Show(T("已停止保持唤醒"), AfterSession(DateTime.UtcNow), NoticeTone.Normal);
         Log.Info("keep-awake.end");
     }
 
@@ -152,14 +194,17 @@ internal static partial class KeepAwakeHost
     /// <summary>
     /// 看手动那段到点了没、在不在时段里，让电源请求跟上；排下一次要变的时刻。announcing：这次进出时段要不要说——定时被改了引起的不说
     /// （人正看着设置页），开始时那一下不说；手动那段到点总要说（不是人点的）。醒来、改时间、设置变了都调它。
+    /// quiet：每 5 秒看一眼程序的那一下——什么都没变就不发 Changed（mac「变了才写」：不然托盘、主界面每 5 秒重排一遍，
+    /// 设置页「开始」那个下拉每 5 秒重建、开着的菜单被关掉）。
     /// </summary>
-    public static void Evaluate(bool announcing = true)
+    public static void Evaluate(bool announcing = true, bool quiet = false)
     {
         if (!IsRunning)
         {
             return;
         }
 
+        var before = (_sessionEnd, InSchedule, ByApp);
         var now = DateTime.UtcNow;
         var plan = Schedule;
         var edited = _lastSchedule is null || !_lastSchedule.Equals(plan);
@@ -167,6 +212,14 @@ internal static partial class KeepAwakeHost
         var inside = plan.Contains(now, Zone);
         var enteredOrLeft = inside != InSchedule;
         InSchedule = inside;
+        var list = SettingsService.Current.KeepAwakeApps;
+        var appsSignature = string.Join("\n", list);
+        var appsEdited = _lastApps is null || _lastApps != appsSignature;
+        _lastApps = appsSignature;
+        var app = RunningApp(list);
+        var appCameOrWent = (app is not null) != (ByApp is not null);
+        var previousApp = ByApp;
+        ByApp = app;
         var expired = false;
         if (_sessionEnd is { } end && end <= now)
         {
@@ -176,11 +229,37 @@ internal static partial class KeepAwakeHost
 
         if (expired)
         {
-            NoticeHost.Show(T("保持唤醒到点了"), inside ? T("定时还在，{0}", ScheduleUntil(now)) : T("电脑会照常睡"), NoticeTone.Normal);
+            NoticeHost.Show(T("保持唤醒到点了"), AfterSession(now), NoticeTone.Normal);
         }
-        else if (announcing && enteredOrLeft && !edited && _sessionEnd is null)
+        else if (announcing && enteredOrLeft && !edited && _sessionEnd is null && app is null)
         {
             NoticeHost.Show(inside ? T("按时段保持唤醒") : T("时段结束，不再保持唤醒"), inside ? plan.Summary : T("电脑会照常睡"), NoticeTone.Normal);
+        }
+        else if (announcing && appCameOrWent && !appsEdited && _sessionEnd is null && !inside && (app ?? previousApp) is { } name)
+        {
+            // 因为某个程序开着才保持唤醒的开始 / 结束（mac N7）；手动开着、在时段里时本来就醒着，不说
+            NoticeHost.Show(app is not null ? T("保持唤醒 · {0}", AppOpen(name)) : T("「{0}」退出了，不再保持唤醒", name),
+                app is not null ? T("退出它之后电脑照常睡") : T("电脑会照常睡"), NoticeTone.Normal);
+        }
+
+        // 名单不空才盯着正在运行的程序
+        if (list.Count > 0)
+        {
+            if (_appsTimer is null)
+            {
+                _appsTimer = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+                _appsTimer.Interval = TimeSpan.FromSeconds(5);
+                _appsTimer.Tick += (_, _) => Evaluate(quiet: true);
+            }
+
+            if (!_appsTimer.IsRunning)
+            {
+                _appsTimer.Start();
+            }
+        }
+        else
+        {
+            _appsTimer?.Stop();
         }
 
         Apply(IsActive);
@@ -199,7 +278,97 @@ internal static partial class KeepAwakeHost
             _wake.Start();
         }
 
-        Changed?.Invoke();
+        if (!quiet || before != (_sessionEnd, InSchedule, ByApp))
+        {
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// 名单里正开着的第一个程序的名字（名单空着时不拍快照）：进程快照里按 exe 名对（KeepAwakePlan.Trigger），只认本会话里的，
+    /// 名字取文件说明（同一个程序一直开着时不重新取）。本 App 自己不算。认出来的那个进程盯着它退出（Watch）。
+    /// </summary>
+    private static string? RunningApp(List<string> list)
+    {
+        if (list.Count == 0)
+        {
+            _byAppExe = null;
+            Unwatch();
+            return null;
+        }
+
+        // 先按名单筛（一般一个都不剩），剩下的才问会话：Toolhelp 列的是全机的进程，别的已登录用户开着的不算（A19）
+        var mine = ClipboardFormats.SnapshotProcesses()
+            .Where(pair => list.Contains(pair.Value.Name, StringComparer.OrdinalIgnoreCase) && InThisSession(pair.Key))
+            .ToList();
+        var running = mine.Select(pair => (pair.Value.Name, pair.Value.Name)).ToList();
+        if (KeepAwakePlan.Trigger(list, running, Path.GetFileName(Environment.ProcessPath)) is not { } hit)
+        {
+            _byAppExe = null;
+            Unwatch();
+            return null;
+        }
+
+        var pid = mine.First(pair => string.Equals(pair.Value.Name, hit.Exe, StringComparison.OrdinalIgnoreCase)).Key;
+        Watch(pid);
+        if (string.Equals(hit.Exe, _byAppExe, StringComparison.OrdinalIgnoreCase) && ByApp is { } known)
+        {
+            return known;
+        }
+
+        _byAppExe = hit.Exe;
+        return ClipboardFormats.ProcessImage(pid) is { } path ? ClipboardFormats.DisplayName(path) : Path.GetFileNameWithoutExtension(hit.Exe);
+    }
+
+    /// <summary>这个进程跑在本会话里（读不到会话的——受保护的、别的用户的——不算）。</summary>
+    private static bool InThisSession(uint pid)
+        => ProcessIdToSessionId((uint)Environment.ProcessId, out var own) && ProcessIdToSessionId(pid, out var session) && session == own;
+
+    /// <summary>
+    /// 盯着 ByApp 那个进程退出（C §7.3 1.1）：Exited 在系统线程池上来，回 UI 线程先放掉句柄（拿着句柄，它可能还留在快照里）再重算。
+    /// 已经盯着同一个进程就不动；打不开（已经退出了、管理员的进程不给）就不盯，照旧靠每 5 秒那一下。
+    /// </summary>
+    private static void Watch(uint pid)
+    {
+        if (_watched is { } current && current.Id == (int)pid)
+        {
+            return;
+        }
+
+        Unwatch();
+        var queue = DispatcherQueue.GetForCurrentThread();
+        System.Diagnostics.Process? process = null;
+        try
+        {
+            process = System.Diagnostics.Process.GetProcessById((int)pid);
+            var watched = process;
+            watched.Exited += (_, _) => queue?.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(_watched, watched))
+                {
+                    Unwatch();
+                    Evaluate(quiet: true);
+                }
+            });
+            watched.EnableRaisingEvents = true;
+            _watched = watched;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            process?.Dispose();
+            Log.Info($"keep-awake.watch-skipped {ex.GetType().Name}");
+        }
+    }
+
+    private static void Unwatch()
+    {
+        if (_watched is not { } watched)
+        {
+            return;
+        }
+
+        _watched = null;
+        watched.Dispose();
     }
 
     private static DispatcherQueueTimer CreateTimer()
@@ -295,4 +464,8 @@ internal static partial class KeepAwakeHost
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CloseHandle(IntPtr handle);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ProcessIdToSessionId(uint processId, out uint sessionId);
 }

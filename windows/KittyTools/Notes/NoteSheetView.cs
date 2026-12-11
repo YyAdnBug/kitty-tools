@@ -8,6 +8,10 @@
 // **它自己带着的那张标签**（R108，mac NoteSheet.tab；只在屏幕边缘那叠里打开的、浮动便签上，SetTab）：朝屏幕里面的那一侧一条和标签等宽的竖条，
 // 底 = 纸上叠 16% 的色条色（NotePaper.TabFill），竖排的标题（同标签列的排法），和纸之间一道墨 14% 的竖线；点它 = 关掉（那叠里回到那一列，
 // 浮着的收回边缘），按着拖 = 把手（Host.TabPressed：那叠里拖出来浮到屏幕上，浮着时挪窗口）。有这张标签时顶上的色条不画（同 mac：颜色靠标签读）。
+// 两种长相（2026-12-11 样式对齐 mac）：那叠里打开的、浮动便签带头部（mac NoteSheet：高 36、左 14 右 6，12 的纸色圆点、14 半粗的标题、
+// 四个 24 × 24 的墨色图标钮，停着垫墨 10% 的底；正文和底下小字左右 14，小字那行高 26）；全部便签窗口的右栏和编辑卡没有头部
+// （Host.Chrome = false，mac NotesWindowView 的 NoteEditor：顶上 3 的色条、20 半粗的标题框左右 20 上 14、正文左右 20、小字那行高 28；
+// 操作在窗口的工具栏上）。
 using KittyTools.Core;
 using KittyTools.Core.Notes;
 using KittyTools.Infrastructure;
@@ -42,6 +46,14 @@ internal sealed class NoteSheetView
     private readonly Button _more;
     private readonly Button _close;
     private readonly TextBlock _footnote;
+
+    /// <summary>头部图标钮停着 / 按着时垫的底（墨 10% / 16%）、上面的字色：每扇便签一份，换纸色时改颜色（模板里认的是这几个画刷本身）。</summary>
+    private readonly SolidColorBrush _hoverFill = new(Colors.Transparent);
+
+    /// <summary>实心的图钉（Segoe Fluent PinFill，mac pin.fill）：头部的固定钮固定着时用。</summary>
+    private const string PinFilled = "\uE841";
+    private readonly SolidColorBrush _pressFill = new(Colors.Transparent);
+    private readonly SolidColorBrush _inkBrush = new(Colors.Black);
     private bool _settingTitle;
     private string? _id;
 
@@ -56,6 +68,10 @@ internal sealed class NoteSheetView
         public Func<bool> IsFloating { get; init; } = () => false;
 
         public bool ShowsClose { get; init; } = true;
+
+        /// <summary>带不带头部那一排（圆点、任务、固定、⋯、关闭）：那叠里打开的、浮动便签带；全部便签窗口的右栏和编辑卡不带
+        /// （mac 那里是 NoteEditor：只有色条、标题、正文、小字，操作在窗口的工具栏上）。</summary>
+        public bool Chrome { get; init; } = true;
 
         /// <summary>按住头部空白处拖（浮动便签挪窗口、那叠里拖出来）。</summary>
         public Action<PointerRoutedEventArgs>? GripPressed { get; init; }
@@ -86,12 +102,16 @@ internal sealed class NoteSheetView
         Editor.Overflowed += () => NoticeHost.Show(NotesWindowRules.OverLimitText, string.Empty, NoticeTone.Warning);
         Editor.UnsavedChanged += ShowFootnote;
 
-        _strip = new Border { Height = 4, CornerRadius = new CornerRadius(8, 8, 0, 0) };
+        // 标题、正文、底下小字共用的左右边线：那叠 / 浮动便签 14，全部便签窗口 20（同 mac）
+        var margin = host.Chrome ? 14 : 20;
+        _strip = new Border { Height = 3, CornerRadius = new CornerRadius(8, 8, 0, 0) };
         _dot = HeaderButton(string.Empty, NotesWindowRules.ColorTitle, ShowColors);
+        // 圆点那一格就是 12 宽（mac NoteDot 12 × 24）：它的左边和正文的字同一条线
+        _dot.Width = 12;
         _title = new TextBox
         {
             PlaceholderText = T("标题"),
-            FontSize = 15,
+            FontSize = host.Chrome ? 14 : 20,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             MinWidth = 40,
             VerticalAlignment = VerticalAlignment.Center,
@@ -120,7 +140,23 @@ internal sealed class NoteSheetView
         _close = HeaderButton(Glyphs.Close, T("关闭（Esc）"), () => _host.Close(false));
         _close.Visibility = host.ShowsClose ? Visibility.Visible : Visibility.Collapsed;
 
-        var header = new Grid { Padding = new Thickness(10, 6, 6, 0), ColumnSpacing = 2 };
+        // 头部：高 36、左 14 右 6，钮之间 2；标题的字离圆点 8（mac NoteSheet.header）。不带头部时只剩标题框：左右 20、上 14、下 4
+        var header = host.Chrome
+            ? new Grid { Height = 36, Padding = new Thickness(margin, 0, 6, 0), ColumnSpacing = 2 }
+            : new Grid { Padding = new Thickness(margin, 14, margin, 4) };
+        _title.Margin = host.Chrome ? new Thickness(6, 0, 4, 0) : new Thickness(0);
+        // 输入框自己不留内边距：标题的字和正文、小字同一条左边线
+        _title.Padding = new Thickness(0);
+        _title.BorderThickness = new Thickness(0);
+        _title.MinHeight = 0;
+        if (!host.Chrome)
+        {
+            foreach (var button in new[] { _dot, _task, _pin, _more, _close })
+            {
+                button.Visibility = Visibility.Collapsed;
+            }
+        }
+
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         for (var index = 0; index < 4; index++)
@@ -151,9 +187,12 @@ internal sealed class NoteSheetView
         _footnote = new TextBlock
         {
             FontSize = 11,
-            Margin = new Thickness(16, 0, 16, 8),
+            VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        // 底下那行小字：那叠 / 浮动便签高 26，全部便签窗口高 28，和正文同一条左边线
+        var footnoteBar = new Border { Height = host.Chrome ? 26 : 28, Padding = new Thickness(margin, 0, margin, 0), Child = _footnote };
+        Editor.SetMargin(margin);
         _layout = new Grid();
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -164,8 +203,8 @@ internal sealed class NoteSheetView
         _layout.Children.Add(header);
         Grid.SetRow(Editor.View, 2);
         _layout.Children.Add(Editor.View);
-        Grid.SetRow(_footnote, 3);
-        _layout.Children.Add(_footnote);
+        Grid.SetRow(footnoteBar, 3);
+        _layout.Children.Add(footnoteBar);
         // 读屏把它当一颗按钮，「调用」= 关掉 / 收回（同 mac 的 .isButton + 关掉的动作；R108 审查）
         _tab = new NoteSheetTab { Visibility = Visibility.Collapsed, Invoked = () => _host.Close(false) };
         _tab.PointerPressed += (_, e) =>
@@ -187,6 +226,17 @@ internal sealed class NoteSheetView
     }
 
     public FrameworkElement View => _paper;
+
+    /// <summary>全部便签窗口列表的右栏（mac 那里是分栏的右边一整块）：不圆角、不描边，铺满。</summary>
+    public void MakeFlush()
+    {
+        _flush = true;
+        _paper.CornerRadius = new CornerRadius(0);
+        _strip.CornerRadius = new CornerRadius(0);
+        _paper.BorderThickness = new Thickness(0);
+    }
+
+    private bool _flush;
 
     /// <summary>纸里面的那一层（它带着的标签、头部、正文、小字）：那叠里打开的便签出场时动的是它（纸本身不动，见 NoteDeckWindows 文件头）。</summary>
     public FrameworkElement MotionTarget => _frame;
@@ -347,6 +397,9 @@ internal sealed class NoteSheetView
         var paper = NotePaper.Of(note);
         var tone = paper.Tone(dark);
         _paper.Background = new SolidColorBrush(Rgb(tone.Paper));
+        // 纸的描边：墨 14%（增强对比度 45%）、1（mac paper.rule）；列表的右栏铺满、不描
+        _paper.BorderBrush = new SolidColorBrush(Shade(paper.Rule(dark, contrast), tone.Paper));
+        _paper.BorderThickness = new Thickness(_flush ? 0 : 1);
         _strip.Background = new SolidColorBrush(Rgb(tone.Strip));
         DrawTab();
         var ink = new SolidColorBrush(Rgb(tone.Ink));
@@ -361,16 +414,32 @@ internal sealed class NoteSheetView
             button.Foreground = ink;
         }
 
+        // 图标钮停着垫墨 10% 的底（mac NoteIconButton），按着 16%；字一直是墨色
+        _inkBrush.Color = Rgb(tone.Ink);
+        _hoverFill.Color = Color.FromArgb(26, (byte)(tone.Ink >> 16), (byte)(tone.Ink >> 8), (byte)tone.Ink);
+        _pressFill.Color = Color.FromArgb(41, (byte)(tone.Ink >> 16), (byte)(tone.Ink >> 8), (byte)tone.Ink);
+
         _dot.Content = new Ellipse
         {
             Width = 12,
             Height = 12,
             Fill = new SolidColorBrush(Rgb(tone.Paper)),
             Stroke = new SolidColorBrush(Rgb(tone.Strip)),
-            StrokeThickness = 2,
+            // 纸色圆点（mac NoteDot）：12 的是 1.5 的圈，18 起 2
+            StrokeThickness = 1.5,
         };
-        ((FontIcon)_pin.Content).Glyph = note.IsPinned ? Glyphs.Unpin : Glyphs.Pin;
-        ToolTipService.SetToolTip(_pin, T("{0}（Ctrl+P）", NotesWindowRules.PinTitle(note)));
+        // 固定着是实心的图钉（mac pin.fill），不是划掉的图钉
+        ((FontIcon)_pin.Content).Glyph = note.IsPinned ? PinFilled : Glyphs.Pin;
+        // 读屏名是「固定（Ctrl+P）」；浮着的便签悬停提示多半句：固定了重启后还浮在这里（mac NoteSheet pinHelp）
+        var pinName = T("{0}（Ctrl+P）", NotesWindowRules.PinTitle(note));
+        var floating = _host.Chrome && _host.IsFloating();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_pin, pinName);
+        ToolTipService.SetToolTip(_pin, !floating ? pinName
+            : note.IsPinned ? T("取消固定（Ctrl+P）：重启后不再浮在这里") : T("固定（Ctrl+P）：重启后还浮在这里"));
+        // 关闭钮：浮着时叫「收回边缘（Esc）」/「取消浮动（Esc）」（同它带着的那张标签，mac model.tuckTitle），那叠里「关闭（Esc）」
+        var closeName = T("{0}（Esc）", floating ? _host.TabName() : T("关闭"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_close, closeName);
+        ToolTipService.SetToolTip(_close, closeName);
         var readOnly = note.DeletedAt is not null;
         _task.IsEnabled = !readOnly;
         _title.IsReadOnly = readOnly;
@@ -406,18 +475,28 @@ internal sealed class NoteSheetView
 
     private static Color Shade(NoteShade shade, int paper) => Rgb(NotePaper.Mix(shade.Rgb, paper, shade.Opacity));
 
-    private static Button HeaderButton(string glyph, string name, Action action)
+    /// <summary>头部的图标钮（mac NoteIconButton）：24 × 24、13 的墨色符号，停着垫墨 10% 的底、control 圆角。</summary>
+    private Button HeaderButton(string glyph, string name, Action action)
     {
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 14 },
-            Width = 30,
-            Height = 30,
+            Content = new FontIcon { Glyph = glyph, FontSize = 13 },
+            Width = 24,
+            Height = 24,
+            MinWidth = 0,
+            MinHeight = 0,
             Padding = new Thickness(0),
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
+            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            VerticalAlignment = VerticalAlignment.Center,
             IsTabStop = false,
         };
+        // 系统按钮停着 / 按着时换成灰底、主题色的字：换成墨色这一套（同一个画刷，换纸色时改它的颜色）
+        button.Resources["ButtonBackgroundPointerOver"] = _hoverFill;
+        button.Resources["ButtonBackgroundPressed"] = _pressFill;
+        button.Resources["ButtonForegroundPointerOver"] = _inkBrush;
+        button.Resources["ButtonForegroundPressed"] = _inkBrush;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
         button.Click += (_, _) => action();
@@ -445,7 +524,8 @@ internal sealed class NoteSheetView
         var shift = Down(VirtualKey.Shift);
         e.Handled = (e.Key, shift) switch
         {
-            (VirtualKey.K, false) => Run(ShowActions),
+            // 全部便签窗口里没有「⋯」（mac 的窗口里也没有 ⌘K）：操作在工具栏上
+            (VirtualKey.K, false) => _host.Chrome && Run(ShowActions),
             (VirtualKey.P, false) => Run(TogglePin),
             (VirtualKey.A, true) => Run(ToggleArchive),
             (VirtualKey.Delete, true) => Run(Delete),

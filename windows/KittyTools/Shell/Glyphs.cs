@@ -88,6 +88,12 @@ internal static class Glyphs
 
     /// <summary>压缩（mac arrow.down.right.and.arrow.up.left，两个往里的箭头 = BackToWindow；PLAN-v42 待核字形）。</summary>
     public const string Compress = "\uE73F";
+
+    /// <summary>移动到 / 打开的文件夹 / 压缩文件夹（资源管理器右键的几项，PLAN-v45）。</summary>
+    public const string MoveToFolder = "\uE8DE";
+    public const string OpenFolder = "\uE838";
+    public const string ZipFolder = "\uF012";
+
     /// <summary>同步连着 WebDAV 服务器（mac server.rack；MapDrive：映射的网络驱动器，PLAN-v19）。</summary>
     public const string Server = "\uE8CE";
 

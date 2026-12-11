@@ -6,6 +6,7 @@
 // 倒数（还剩）从上面下来。位置都没动、变的都是数字换数字才滚（TickerLayout.Rolling），否则整行重排、不做动画。
 // 每个字两块位图轮着用（一块在显示、一块刚滑出去），不每秒建新的：这一行一挂几小时。
 // 不做动画（预览、卡片、动画关着、减弱动态效果、还没挂上窗口）：整行一个 TextBlock 直接换（放不下截掉）。读屏读整行（各块不进读屏树）。
+// 字重可选（默认常规；全屏提醒那行小字是 medium，mac ReminderScreenView，PLAN-v45 块 7 复查）：TextBlock 和 Win2D 排版用同一个。
 // ponytail: 逐字那种放不下不截断（最多三十来个字，屏宽放得下）；换了显示器倍率整行按新倍率重画。显卡重置（设备丢失）后位图是空的，
 // 下一次整行重排才画回来——要处理就接 CanvasImageSource 的 SurfaceContentsLost。
 using System.Globalization;
@@ -30,7 +31,7 @@ internal sealed partial class TickerText : Grid
     private static readonly string FontFamilyName = WindowsVersions.FontFor("Segoe UI Variable Text");
 
     private readonly double _fontSize;
-    private readonly bool _semibold;
+    private readonly Windows.UI.Text.FontWeight _fontWeight;
     private readonly Brush _foreground;
     private readonly bool _animated;
     private readonly TextBlock _plain;
@@ -43,18 +44,18 @@ internal sealed partial class TickerText : Grid
 
     /// <param name="animated">做不做逐字滚动（进入后的整屏告示、全屏提醒）。</param>
     /// <param name="direction">1 = 数在变大（新的从下面上来），-1 = 倒数（新的从上面下来）。</param>
-    /// <param name="semibold">半粗（录制 HUD 的计时，PLAN-v43；mac 13 号 semibold）。</param>
-    public TickerText(double fontSize, Brush foreground, bool animated, int direction, bool semibold = false)
+    /// <param name="fontWeight">字重，不给是常规（录制 HUD 的计时传 SemiBold，PLAN-v43，mac 13 号 semibold；全屏提醒那行小字 Medium，PLAN-v45）。</param>
+    public TickerText(double fontSize, Brush foreground, bool animated, int direction, Windows.UI.Text.FontWeight? fontWeight = null)
     {
         _fontSize = fontSize;
-        _semibold = semibold;
+        _fontWeight = fontWeight ?? Microsoft.UI.Text.FontWeights.Normal;
         _foreground = foreground;
         _animated = animated;
         Direction = direction;
         _plain = new TextBlock
         {
             FontSize = fontSize,
-            FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            FontWeight = _fontWeight,
             Foreground = foreground,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -282,7 +283,7 @@ internal sealed partial class TickerText : Grid
         {
             FontFamily = FontFamilyName,
             FontSize = (float)_fontSize,
-            FontWeight = _semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            FontWeight = _fontWeight,
             WordWrapping = CanvasWordWrapping.NoWrap,
         };
         var layout = new CanvasTextLayout(device, text, format, 100_000, 1_000);

@@ -84,7 +84,7 @@ internal static class Features
         Feature.AppShortcuts => (T("不要"), T("看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉")),
         // PLAN-v33：同 mac pluginBackground 的前半句；Windows 不要授权（只写这个用户自己的注册表）
         Feature.FinderMenu => (T("不要"), T("只在你右键时动：资源管理器起一个 Kitty Tools 把要做的转过来")),
-        _ => (T("不要"), T("开着时让系统别睡；没开时什么都不跑")),
+        _ => (T("不要"), T("开着时让系统别睡；设了 App 时每 5 秒看一眼正在运行的程序，没开时别的什么都不跑")),
     };
 
     /// <summary>启动器里打这些词（或名字）时，没添加的插件出「添加…插件」那一行（mac pluginWords）。</summary>

@@ -1204,6 +1204,9 @@ internal sealed partial class SettingsWindow : Window
             case "home":
                 BuildGeneralHome();
                 return;
+            case "external":
+                BuildExternalNotices();
+                return;
         }
 
         _content.Children.Add(PageHeader("general"));
@@ -1376,6 +1379,9 @@ internal sealed partial class SettingsWindow : Window
             settings.NoticeHidesFromCapture = isOn;
             SettingsService.Save();
         }, T("开着时别的程序截图、录屏、共享屏幕也拍不到提示。Kitty Tools 自己截图、录屏时一直不拍进去。")));
+        // 其他 App 发来的提示（PLAN-v45 R241，mac 通用「提示」最下面那一行）：推进去一页
+        AddSubpageRow(T("其他 App 发来的提示"), T("脚本、AI 工具推来的提示"), () => OpenSubpage("general", "external"),
+            new SettingsSummary.RowValue(ExternalSummary(), false));
 
         // 「顶部胶囊」一组（PLAN-v34，mac 刘海岛的活动；Shell/NoticeActivities.cs）：只在提示显示在屏幕顶部时挂。改了 SettingsService.Changed 自己跟上
         _content.Children.Add(SettingsUi.Section(T("顶部胶囊"), T("提示显示在屏幕顶部时，没有提示的空当里挂在顶上，点开是卡片")));
@@ -1402,6 +1408,27 @@ internal sealed partial class SettingsWindow : Window
                 settings.CapsuleMediaColor = MediaRules.Colors[index];
                 SettingsService.Save();
             }, T("封面的颜色跟着每首歌变，封面太灰时用强调色。")));
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛「停在刘海上自动展开」+「停多久展开」0.3 / 0.6 / 1 秒，关着时下一行停用）
+        var delays = new[] { 0.3, 0.6, 1.0 };
+        Border? delayCard = null;
+        Anchor("general.capsuleHoverExpands", AddToggle(T("停在胶囊上自动展开"), string.Empty, settings.IslandHoverExpands, isOn =>
+        {
+            settings.IslandHoverExpands = isOn;
+            SettingsService.Save();
+            if (delayCard is not null)
+            {
+                SetCardEnabled(delayCard, isOn);
+            }
+        }, T("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。")));
+        // 同步、导入来的别的数（0.1–3 秒）显示成最近的那一档
+        var nearest = Array.IndexOf(delays, delays.MinBy(delay => Math.Abs(delay - settings.IslandHoverDelay)));
+        delayCard = Anchor("general.capsuleHoverDelay", AddSegmented(T("停多久展开"), string.Empty,
+            new[] { T("0.3 秒"), T("0.6 秒"), T("1 秒") }, nearest, index =>
+            {
+                settings.IslandHoverDelay = delays[index];
+                SettingsService.Save();
+            }));
+        SetCardEnabled(delayCard, settings.IslandHoverExpands);
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>
@@ -2619,7 +2646,12 @@ internal sealed partial class SettingsWindow : Window
         var runningMenu = new MenuFlyoutSubItem { Text = T("正在运行的程序") };
         foreach (var (path, name) in running.Take(40))
         {
-            var item = new MenuFlyoutItem { Text = name };
+            // 已经在名单里的灰着（mac「正在运行的 App」同样，PLAN-v45 §7）
+            var item = new MenuFlyoutItem
+            {
+                Text = name,
+                IsEnabled = !apps.Any(value => string.Equals(value, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)),
+            };
             item.Click += (_, _) => Add(path);
             runningMenu.Items.Add(item);
         }
@@ -4830,6 +4862,36 @@ internal sealed partial class SettingsWindow : Window
                     RefreshUpdateRow();
                 }));
             }
+            else
+            {
+                // 别处都不提跳过的这一版了，这里能取消跳过（mac AboutTab；「检查更新」的提示指到这里）
+                row.Children.Add(Link(T("取消跳过"), () =>
+                {
+                    UpdateService.Unskip();
+                    RefreshUpdateRow();
+                }));
+            }
+
+            // 这一版改了什么（PLAN-v45 R243，mac 关于页那一句）：清单里有摘要时在下面一行，最多两行
+            // 跳过了的不写（同 mac AboutTab）；两行放不下时悬停看全句
+            if (!skipped && UpdateService.AvailableNotes is { } notes)
+            {
+                var stack = new StackPanel { Spacing = 4 };
+                stack.Children.Add(row);
+                var summary = new TextBlock
+                {
+                    Text = notes,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxLines = 2,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 520,
+                    Foreground = Theme.SecondaryText(),
+                    FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                };
+                ToolTipService.SetToolTip(summary, notes);
+                stack.Children.Add(summary);
+                return stack;
+            }
         }
         else
         {
@@ -5233,8 +5295,9 @@ internal sealed partial class SettingsWindow : Window
 
         StartMenuShortcut.Remove();
         Autostart.Set(false);
-        // 资源管理器右键（PLAN-v33）：菜单一起删
+        // 资源管理器右键（PLAN-v33）：菜单一起删；公开网址的登记也删（PLAN-v45）
         ExplorerMenuHost.Remove();
+        PublicLinks.Remove();
         var deleted = Credentials.DeleteAll();
         var removeData = result == ContentDialogResult.Secondary;
         Log.Info($"uninstall shortcut credentials={deleted} data={removeData}");

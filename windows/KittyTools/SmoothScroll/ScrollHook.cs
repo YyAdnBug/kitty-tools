@@ -10,9 +10,10 @@
 // - 投给谁（mac issue #50）：每格记下光标下的顶层窗口；光标还在那扇窗口上时帧走 SendInput（系统照常送到光标下，触控板风格的程序、
 //   WinUI 也认）；滑着时光标挪到了别的窗口，剩下那段改成 PostMessage(WM_MOUSEWHEEL) 投回拨那一格时光标下的那个窗口，不跟着光标走
 //   （老式 Win32、浏览器认投来的滚轮；不认的程序剩下那截就停了，也不会滚到别的窗口里去）。
-// - 屏幕边上的滚轮（mac issue #71）：顶在设了动作的那条外沿上时这一格整格吞掉，投回 UI 线程调亮度 / 音量（SmoothScrollHost）。
-// - 停用：前台程序在名单里、自带的虚拟机远程桌面、全屏游戏 / 放映（SHQueryUserNotificationState，注入线程最多一秒查一次）、
-//   我们自己的截图框选和长截图（它们按一格一格的滚轮换层、自己认真滚轮）时一概原样放过。
+// - 屏幕边上的滚轮（mac issue #71）：顶在设了动作的那条外沿上时这一格整格吞掉，投回 UI 线程调亮度 / 音量（SmoothScrollHost）；
+//   状态屏开着时不认边、那一格照常走（mac 5e563b04 U11）。
+// - 停用：前台程序在名单里、自带的虚拟机远程桌面、全屏游戏 / 放映（SHQueryUserNotificationState，注入线程最多一秒查一次）时
+//   不平滑、反向照旧（PLAN-v45 R245，mac issue #89）；我们自己的截图框选和长截图（它们按一格一格的滚轮换层、按物理方向算）时一概原样放过。
 // 以管理员身份运行的程序在前台时，系统不把它的输入交给普通程序的低级钩子（UIPI）：那里照系统原样，设置页写明。
 // ponytail: 帧率固定 120 帧 / 秒，不跟屏幕刷新对齐；高刷屏上看出顿挫再按 DwmGetCompositionTimingInfo 取刷新率。
 using System.Collections.Concurrent;
@@ -242,8 +243,10 @@ internal static unsafe partial class ScrollHook
         var wheel = new WheelInput(
             (short)(info->MouseData >> 16), horizontal,
             Alt: Down(0x12 /* VK_MENU */), Shift: Down(0x10 /* VK_SHIFT */), Control: Down(0x11 /* VK_CONTROL */));
-        // 截图框选、长截图在跑：它们一格一格地换层、自己认真滚轮（读的是 UI 线程上的状态，差一两毫秒无妨）
-        var excluded = state.Excluded || _game || ScreenshotSession.IsActive || ScrollingCapture.Active;
+        // 截图框选、长截图在跑：它们一格一格地换层、自己认真滚轮，按物理方向算（读的是 UI 线程上的状态，差一两毫秒无妨）——整个放过、不反向；
+        // 停用的程序（名单、自带的、全屏游戏）只是不平滑，反向照旧（PLAN-v45 R245，mac issue #89）
+        var ours = ScreenshotSession.IsActive || ScrollingCapture.Active;
+        var excluded = state.Excluded || _game || ours;
         if (_game && Environment.TickCount64 - Interlocked.Read(ref _lastGameCheck) > 1000)
         {
             // 全屏游戏退出了全屏、前台没换：注入线程再查一次
@@ -251,14 +254,15 @@ internal static unsafe partial class ScrollHook
             Post(new Command(CommandKind.GameCheck));
         }
 
-        if (state.Edges.Count > 0 && ScrollSmoothing.EdgeStep(wheel, excluded) is { } step &&
+        // 状态屏开着时屏幕边的滚轮不调档（PLAN-v45 R247，mac 5e563b04 U11：音量键会被状态屏的拦截吞掉、还算碰了一下）
+        if (state.Edges.Count > 0 && !StatusScreenHost.Active && ScrollSmoothing.EdgeStep(wheel, excluded) is { } step &&
             ScrollSmoothing.EdgeAt(info->X, info->Y, state.Displays, state.Edges) is { } edge)
         {
             _queue?.TryEnqueue(() => _edgeScrolled?.Invoke(edge, step));
             return true;
         }
 
-        var decision = ScrollSmoothing.Decide(wheel, state.Settings, excluded);
+        var decision = ours ? WheelDecision.Pass : ScrollSmoothing.Decide(wheel, state.Settings, excluded);
         if (_sliding && ScrollSmoothing.Halts(wheel, decision))
         {
             Post(new Command(CommandKind.Halt));

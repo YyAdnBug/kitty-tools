@@ -4,6 +4,7 @@
 //
 // 格式（**发布后只加新键**：已装的版本会读它；要改已有键的意思就换一个文件名，旧名字的照发）：
 //   { "version": "0.2.0", "page": "https://github.com/.../releases/tag/windows-v0.2.0",
+//     "summary": "这一版的摘要", "summaryEn": "…"（PLAN-v45 R243 加的两个键，可选：没有、类型不对都只是没有摘要，不连累这一版认不认），
 //     "x64":   { "url": "https://github.com/.../releases/download/windows-v0.2.0/KittyTools-0.2.0-windows-x64.zip", "sha256": "…", "size": 123 },
 //     "arm64": { … } }
 // 解析（Parse）：缺字段、版本号不是数字和点、地址不是 https、这个架构的 zip 名字对不上、sha256 不是 64 位十六进制、过不了白名单，
@@ -20,8 +21,12 @@ using System.Text.RegularExpressions;
 
 namespace KittyTools.Core;
 
-/// <summary>清单里这台电脑那个架构的那一版。HashUrl 是 zip 旁边的 .sha256（下载照旧核它）。</summary>
-public sealed record UpdateOffer(string Version, string Page, string ZipUrl, string HashUrl, string AssetName, string Sha256, long Size);
+/// <summary>
+/// 清单里这台电脑那个架构的那一版。HashUrl 是 zip 旁边的 .sha256（下载照旧核它）。Notes：这一版的摘要（按界面语言挑的、收拾好的一句，
+/// UpdateNotes.Notes；PLAN-v45 R243），老清单、类型不对是 null。
+/// </summary>
+public sealed record UpdateOffer(
+    string Version, string Page, string ZipUrl, string HashUrl, string AssetName, string Sha256, long Size, string? Notes = null);
 
 public static partial class UpdateManifest
 {
@@ -92,7 +97,7 @@ public static partial class UpdateManifest
     /// 清单 → 这个架构（x64 / arm64）的那一版；不认的一律 null。allowed：下载地址白名单（正常 Release 是 UpdateTrust.IsAllowedDownloadUrl，
     /// 测试源下放行）。不比版本新旧：清单读到了就以它为准（同 mac），新不新调用方比。
     /// </summary>
-    public static UpdateOffer? Parse(string json, string architecture, Func<string, bool> allowed)
+    public static UpdateOffer? Parse(string json, string architecture, Func<string, bool> allowed, bool english = false)
     {
         try
         {
@@ -115,7 +120,9 @@ public static partial class UpdateManifest
                 return null;
             }
 
-            return new UpdateOffer(version, page, url, url + ".sha256", name, sha256, size);
+            // 摘要（R243）：英文界面只用 summaryEn，没有就不显示（不退回中文，同 mac）
+            return new UpdateOffer(version, page, url, url + ".sha256", name, sha256, size,
+                UpdateNotes.Notes(Text(root, english ? "summaryEn" : "summary")));
         }
         catch (JsonException)
         {

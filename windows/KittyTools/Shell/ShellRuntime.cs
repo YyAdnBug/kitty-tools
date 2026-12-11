@@ -197,6 +197,8 @@ internal sealed class ShellRuntime
         SmoothScrollHost.Apply();
         // 资源管理器右键（插件，PLAN-v33）：添加了写菜单（先问一次系统 tar），没添加删掉上次留下的
         ExplorerMenuHost.Apply();
+        // 其他 App 发来的提示（PLAN-v45）：开着时登记 kittytools:// 网址，关着删掉上次留下的
+        PublicLinks.Apply();
 
         // App 快捷键（插件，PLAN-v32）：添加了才听键盘；起停跟着 ApplyFeatures
         if (Features.IsOn(Feature.AppShortcuts))
@@ -230,6 +232,8 @@ internal sealed class ShellRuntime
             dispatcher?.TryEnqueue(HomePanel.ShowAtCursor));
         // 这次是资源管理器右键起的：管道开了（别的几样会转进来）再交那一样，攒成一批
         ExplorerMenuHost.ReceivePending();
+        // 这次是公开网址起的：同上
+        PublicLinks.ReceivePending();
 
         Log.Info("shell.ready");
         Theme.VerifyThemeResources();
@@ -1837,11 +1841,14 @@ internal sealed class ShellRuntime
             ReminderGlow.DisplaysChanged();
             NoteDeck.Refresh();
             ScreenshotSession.DisplaysChanged();
+            // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
+            NoticeHost.DisplaysChanged();
         }
         else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x002F /* SPI_SETWORKAREA */)
         {
-            // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆。
+            // 任务栏挪了、自动隐藏开关了：工作区变了，那叠贴着它的边重摆；提示、顶部胶囊同样重摆（PLAN-v45 R246）
             NoteDeck.Refresh();
+            NoticeHost.DisplaysChanged();
         }
         else if (msg == WmTimeChange)
         {
@@ -2040,7 +2047,8 @@ internal sealed class ShellRuntime
         }
 
         // 保持唤醒的定时、屏幕熄不熄改了：当场重算（定时被改了引起的进出不说，KeepAwakeHost 自己认）
-        var awake = SettingsService.Current.KeepAwakeSchedule + "|" + SettingsService.Current.KeepAwakeDisplay;
+        var awake = SettingsService.Current.KeepAwakeSchedule + "|" + SettingsService.Current.KeepAwakeDisplay + "|" +
+                    string.Join(",", SettingsService.Current.KeepAwakeApps);
         if (awake != _awakeSignature)
         {
             _awakeSignature = awake;

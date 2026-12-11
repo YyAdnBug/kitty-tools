@@ -383,6 +383,9 @@ public sealed class MotionCurveTests
         Assert.AreEqual(new SpringSpec(0.32, 0.25), MotionCurves.Of(MotionCurve.Pop));
         Assert.AreEqual(new SpringSpec(0.42, 0.22), MotionCurves.Of(MotionCurve.Island));
         Assert.AreEqual(new SpringSpec(0.34, 0), MotionCurves.Of(MotionCurve.Retract));
+        // 第八条（mac 0.11.0 手感 R0）：周期 0.5 s、阻尼比 0.45
+        Assert.AreEqual(new SpringSpec(0.5, 0.55), MotionCurves.Of(MotionCurve.Swing));
+        Assert.AreEqual(0.45, MotionCurves.Of(MotionCurve.Swing)!.Value.DampingRatio, 1e-9);
     }
 
     [TestMethod]
@@ -408,6 +411,56 @@ public sealed class MotionCurveTests
         Assert.IsNotNull(MotionCurves.Effective(MotionCurve.Snap, reduced: false));
         Assert.IsFalse(MotionCurves.RunsWhenReduced(MotionCurve.Glide));
         Assert.IsTrue(MotionCurves.RunsWhenReduced(MotionCurve.Island));
+        // swing 同 snap / glide：减弱动态效果时不摆（mac animation(reduced:) 给 nil）
+        Assert.IsNull(MotionCurves.Effective(MotionCurve.Swing, reduced: true));
+        Assert.IsFalse(MotionCurves.RunsWhenReduced(MotionCurve.Swing));
+    }
+
+    /// <summary>
+    /// swing 松手后摆正的那根真弹簧（mac 没有这一条单测；期望值按 SwiftUI Spring(duration: 0.5, bounce: 0.55) 的公式算：
+    /// 固有频率 2π / 0.5、阻尼比 0.45）：从 0 起步，0.28 s 冲到最高约 1.205，再摆回去一点，0.94 s 左右停稳，在 mac 规矩的 1.5 s 以内。
+    /// </summary>
+    [TestMethod]
+    public void SwingSettlesWithAnOvershoot()
+    {
+        Assert.AreEqual(0, MotionCurves.SwingProgress(0));
+        var natural = 2 * Math.PI / 0.5;
+        var damped = natural * Math.Sqrt(1 - 0.45 * 0.45);
+        var peak = Math.PI / damped;
+        Assert.AreEqual(0.28, peak, 0.005);
+        Assert.AreEqual(1 + Math.Exp(-Math.PI * 0.45 / Math.Sqrt(1 - 0.45 * 0.45)), MotionCurves.SwingProgress(peak), 1e-9);
+        Assert.AreEqual(1.205, MotionCurves.SwingProgress(peak), 0.001);
+        // 第一次退回去：在 1 下面
+        Assert.IsTrue(MotionCurves.SwingProgress(2 * peak) < 1);
+        Assert.IsTrue(MotionCurves.SwingSeconds is > 0.9 and < 1.5, MotionCurves.SwingSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.AreEqual(1, MotionCurves.SwingProgress(MotionCurves.SwingSeconds), 0.01);
+    }
+
+    /// <summary>
+    /// 真弹簧的解析解（PLAN-v45 复查 C §7.4：换目标时带着速度、纸条 x / y 的 bounce 0.10）：给的速度就是位置的导数（数值差分对得上），
+    /// 0 秒时原样返回起点和速度；临界阻尼（bounce 0）一样；纸条那根（0.42 s、bounce 0.10）0.42 s 时差不多到位、冲过头不到 0.5%。
+    /// </summary>
+    [TestMethod]
+    public void SpringStateCarriesVelocity()
+    {
+        foreach (var spec in new[] { new SpringSpec(0.5, 0.55), new SpringSpec(0.24, 0), new SpringSpec(0.42, 0.10) })
+        {
+            Assert.AreEqual((3.0, 7.0), MotionCurves.SpringState(spec, 3, -2, 7, 0));
+            foreach (var seconds in new[] { 0.05, 0.2, 0.4 })
+            {
+                const double h = 1e-6;
+                var slope = (MotionCurves.SpringState(spec, 3, -2, 7, seconds + h).Value
+                             - MotionCurves.SpringState(spec, 3, -2, 7, seconds - h).Value) / (2 * h);
+                Assert.AreEqual(slope, MotionCurves.SpringState(spec, 3, -2, 7, seconds).Velocity, 1e-4);
+            }
+
+            Assert.AreEqual(-2, MotionCurves.SpringState(spec, 3, -2, 7, 5).Value, 1e-6);
+        }
+
+        var fly = new SpringSpec(0.42, 0.10);
+        Assert.AreEqual(1, MotionCurves.SpringProgress(fly, 0.42), 0.01);
+        Assert.IsTrue(Enumerable.Range(1, 100).Max(step => MotionCurves.SpringProgress(fly, step / 100.0)) < 1.005);
+        Assert.AreEqual(MotionCurves.SwingProgress(0.3), MotionCurves.SpringProgress(new SpringSpec(0.5, 0.55), 0.3), 1e-12);
     }
 }
 

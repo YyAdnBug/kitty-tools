@@ -13,6 +13,13 @@ public static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // 公开网址（PLAN-v45 R241）：带 --link 的这一条放在最前面，只认「--link 网址」正好两个参数，别的开关一律不看（复查 A1：
+        // 网址里没转义的引号会进命令行，「a" --uninstall-cleanup --remove-data "」能在认发送方之前删掉密钥和数据）
+        if (KittyTools.Core.PublicLinkRules.IsLinkLaunch(args))
+        {
+            return Link(args);
+        }
+
         // 自动更新失败路径的端到端自检（PLAN-v6 第 7 批）：不需要窗口、单实例或 COM，
         // 在真正启动 WinUI 之前跑完就退出，报告写在 --update-e2e 目录里。
         if (UpdateE2E.IsRequested(args))
@@ -54,13 +61,43 @@ public static partial class Program
         // 资源管理器右键（PLAN-v33）：KittyTools.exe --explorer 动作 "路径"。有一个在跑就把这一样转给它（选了几样时每样一个进程，
         // 在跑的那个攒成一批）；没在跑就照常起来、外壳起好后自己做（ExplorerMenuHost.Pending）
         var explorer = KittyTools.Core.ExplorerRequest.Parse(args);
-        if (!SingleInstance.TryStart(updated ? 8000 : 0, explorer?.Encode()))
+        var message = explorer?.Encode();
+        if (!SingleInstance.TryStart(updated ? 8000 : 0, message))
         {
             return 0;
         }
 
         ExplorerMenuHost.Pending = explorer;
+        Run();
+        return 0;
+    }
 
+    /// <summary>
+    /// 网址起的这一次（KittyTools.exe --link "kittytools://notify?…"）：参数不是正好那两个、认不出发送方（受保护的进程、系统的中转进程）、
+    /// 浏览器发来的（分不出是哪个网站，一律不认；复查 A8：不为记一句日志把退出了的 Kitty 拉起来）：不理，也不起来——不然往下走成普通启动，
+    /// 在跑的那个会收到「打开设置」（同 mac「认不出的网址，没理」）。发送方是起这个进程的那个，趁它还在、单实例之前认（PublicLinks.Identify）；
+    /// 有一个在跑就连同来源转给它，没在跑就照常起来、外壳起好后自己做。资源管理器右键、更新、卸载清理这些开关这里一个都不看。
+    /// </summary>
+    private static int Link(string[] args)
+    {
+        if (PublicLinks.ParseArgs(args) is not { } url || PublicLinks.Identify() is not { Browser: false } sender ||
+            !KittyTools.Core.WindowsVersions.IsSupported(Environment.OSVersion.Version))
+        {
+            return 0;
+        }
+
+        if (!SingleInstance.TryStart(0, PublicLinks.Encode(url, sender)))
+        {
+            return 0;
+        }
+
+        PublicLinks.Pending = (url, sender);
+        Run();
+        return 0;
+    }
+
+    private static void Run()
+    {
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(parameters =>
         {
@@ -68,6 +105,5 @@ public static partial class Program
             SynchronizationContext.SetSynchronizationContext(context);
             _ = new App();
         });
-        return 0;
     }
 }

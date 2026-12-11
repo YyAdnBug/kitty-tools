@@ -376,6 +376,12 @@ internal static unsafe partial class TrayMenu
         else if (UpdateService.OfferedVersion is { } available)
         {
             menu.Add(new Item(T("更新到 {0}…", available), null, () => _ = AutoUpdater.StartAsync(), Glyph: Glyphs.Update, Tint: Theme.AccentColor));
+            // 下面一行灰字：这一版改了什么（PLAN-v45 复查，mac 这一项的 subtitle）
+            if (UpdateNotesItem() is { } notes)
+            {
+                menu.Add(notes);
+            }
+
             menu.Add(new Item(null, null, static () => { }));
         }
 
@@ -533,6 +539,16 @@ internal static unsafe partial class TrayMenu
         }), Glyphs.Update, "general");
 
     /// <summary>
+    /// 「更新到 x」下面那行灰字（PLAN-v45 复查，mac StatusMenu 的 subtitle，75fdf28e N4）：这一版摘要截到 40 个半角宽（mac menuColumns，
+    /// 菜单不被撑宽）；正在下载、没有摘要时不画。ponytail: Win32 菜单项画不了小一号的副标题、也没有逐项的悬停提示——灰着的一项
+    /// 同字号，全句在 设置 › 关于；要做得换成自绘菜单（丢掉系统的深色、读屏、键盘）。
+    /// </summary>
+    private static Item? UpdateNotesItem()
+        => AutoUpdater.ProgressMenuText is null && UpdateService.OfferedVersion is not null && UpdateService.AvailableNotes is { } notes
+            ? new Item(Core.UpdateNotes.Brief(notes, 40), null, static () => { }, Enabled: false)
+            : null;
+
+    /// <summary>
     /// 提醒（PLAN-v12 N6，mac addReminderMenu；便签 → 提醒 → 状态屏，REVIEW R90）：一项「提醒」带子菜单——新建提醒…（快捷键）、下一个、
     /// 几分钟后提醒我、暂停全部 / 恢复、管理提醒…。
     /// </summary>
@@ -680,10 +696,12 @@ internal static unsafe partial class TrayMenu
         }
         else
         {
-            // 定时的时段里：最上面一行灰字写到几点（只是说明，点不了；PLAN-v40 R204 同 mac addKeepAwakeMenu，原来在下面、点了去设置）
-            if (KeepAwakeHost.InSchedule)
+            // 定时的时段里、或者名单里的程序开着（PLAN-v45 R242，mac inSchedule || byApp）：最上面一行灰字写到几点 /「X」开着
+            // （只是说明，点不了；PLAN-v40 R204 同 mac addKeepAwakeMenu，原来在下面、点了去设置；符号定时是时钟、程序开着是程序）
+            if (KeepAwakeHost.InSchedule || KeepAwakeHost.ByApp is not null)
             {
-                children.Add(Sym(new Item(KeepAwakeHost.Status(), null, static () => { }, Enabled: false), Glyphs.Clock, "keepAwake"));
+                children.Add(Sym(new Item(KeepAwakeHost.Status(), null, static () => { }, Enabled: false),
+                    KeepAwakeHost.InSchedule ? Glyphs.Clock : Glyphs.App, "keepAwake"));
                 children.Add(new Item(null, null, static () => { }));
             }
 

@@ -29,8 +29,11 @@ public sealed class SmoothScrollTests
             Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(delta), reverse, excluded: false), $"delta {delta}");
         }
 
-        // 停用的程序、注入的（别的程序发的、我们自己的帧）、没有距离的：放过
-        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120), reverse, excluded: true));
+        // 停用的程序：不平滑、照样反向（mac issue #89 excludedAppsStillReverse，期望值照 mac）；没开反向就原样放过
+        Assert.AreEqual(Flip(120), ScrollSmoothing.Decide(new WheelInput(-120), reverse, excluded: true));
+        Assert.AreEqual(Flip(-120), ScrollSmoothing.Decide(new WheelInput(120, Horizontal: true), reverse, excluded: true));
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120), Defaults, excluded: true));
+        // 注入的（别的程序发的、我们自己的帧）、没有距离的：放过
         Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Injected: true), reverse, excluded: false));
         Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(0), reverse, excluded: false));
     }
@@ -64,8 +67,34 @@ public sealed class SmoothScrollTests
         var horizontal = Defaults with { ReverseHorizontal = true };
         Assert.AreEqual(Smooth(-120), ScrollSmoothing.Decide(new WheelInput(120, Horizontal: true), horizontal, excluded: false));
         Assert.AreEqual(Smooth(-120), ScrollSmoothing.Decide(new WheelInput(-120), horizontal, excluded: false));
-        // 停用的程序里也不反
-        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Alt: true), vertical, excluded: true));
+        // 停用的程序里照样反（PLAN-v45 R245，mac issue #89 改了同一条断言）
+        Assert.AreEqual(Flip(120), ScrollSmoothing.Decide(new WheelInput(-120, Alt: true), vertical, excluded: true));
+    }
+
+    /// <summary>
+    /// mac issue #89 excludedAppsStillReverse（期望值照 mac，bundle id 换成 exe 名）：远程桌面（自带停用）里「鼠标上下反向」原来不起作用——
+    /// 停用连反向一起不管。停用的程序在前台时只是不平滑：一格还是一格，反向照开关来，正在滑的那一段停下；没开反向的原样放过。
+    /// </summary>
+    [TestMethod]
+    public void ExcludedAppsStillReverse()
+    {
+        var remote = ScrollSmoothing.IsExcluded("mstsc.exe", Array.Empty<string>(), fullScreenGame: false);
+        Assert.IsTrue(remote);
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120), Defaults, excluded: remote));
+        var reverse = Defaults with { ReverseVertical = true };
+        var down = ScrollSmoothing.Decide(new WheelInput(-120), reverse, excluded: remote);
+        Assert.AreEqual(Flip(120), down);
+        Assert.IsTrue(ScrollSmoothing.Halts(new WheelInput(-120), down), "正在滑的那一段停下");
+        // 用户名单里的、全屏游戏同样；左右反向管横着的滚轮。Shift 拨的还是上下那个滚轮（Windows 由程序自己换成左右），跟着上下反向
+        var both = reverse with { ReverseHorizontal = true };
+        Assert.AreEqual(Flip(-120), ScrollSmoothing.Decide(new WheelInput(120, Horizontal: true), both, excluded: true));
+        Assert.AreEqual(Flip(-120), ScrollSmoothing.Decide(new WheelInput(120, Shift: true), reverse, excluded: true));
+        Assert.AreEqual(Flip(-240), ScrollSmoothing.Decide(new WheelInput(240), reverse with { Strength = 0 }, excluded: true), "两格并成一个的照样一次反");
+        // 触控板（不是 120 的整数倍）、注入的照旧放过
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-8), reverse, excluded: true));
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Injected: true), reverse, excluded: true));
+        // 屏幕边上的滚轮在停用的程序里照旧不调档
+        Assert.IsNull(ScrollSmoothing.EdgeStep(new WheelInput(120), excluded: true));
     }
 
     [TestMethod]
