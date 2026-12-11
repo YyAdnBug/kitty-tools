@@ -64,7 +64,6 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case launcherKeys = "launcher.keys"
   case launcherAppAliases = "launcher.appAliases"
   case launcherFileSearch = "launcher.fileSearch"
-  case launcherFileSearchKey = "launcher.fileSearchKey"
   case launcherBrowsers = "launcher.browsers"
   case launcherWebSearch = "launcher.webSearch"
   case launcherScripts = "launcher.scripts"
@@ -599,12 +598,8 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launcher, "桌面、文稿、下载、iCloud 云盘",
         LocalizedStringResource(
-          "search.launcher.fileSearch", defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权"))
-    case .launcherFileSearchKey:
-      Self.row(
-        .launcher, "搜索文件",
-        LocalizedStringResource(
-          "search.launcher.fileSearchKey", defaultValue: "默认搜文件,直接搜文件,空格,快捷键,文件模式"))
+          "search.launcher.fileSearch",
+          defaultValue: "文件,文件搜索,搜文件,找文件,open,find,文件夹授权,默认搜文件,直接搜文件,空格开头"))
     case .launcherBrowsers:
       Self.row(
         .launcher, "浏览器书签与历史",

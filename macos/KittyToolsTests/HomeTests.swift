@@ -172,9 +172,7 @@ struct HomeTests {
     let launchpad = HotKeyAction.visibleSections(enabled: [.launchpad]).first
     #expect(launchpad?.key == HotKeyAction.launchpad.titleResource.key)
     let launcher = HotKeyAction.visibleSections(enabled: [.launcher]).first
-    // 搜索文件（issue #86）也在这一节，但菜单栏、主界面不列它：列出来的仍只有启动器一项
-    #expect(launcher?.actions == [.launcher, .fileSearch])
-    #expect(launcher?.actions.filter(LauncherItem.ActionState().lists) == [.launcher])
+    #expect(launcher?.actions == [.launcher])
     #expect(launcher?.key == HotKeyAction.launcher.titleResource.key)
     // 动作「截图」和页名「截图」是两个 key（英文不同）
     #expect(HotKeyAction.screenshot.titleResource.key != SettingsPage.screenshot.titleResource.key)
