@@ -1230,6 +1230,8 @@ PR #1（sspu-wyl）收了一部分：macOS 26 判断系统的应用程序捏合�
 - [ ] 28. 照关法切回 Chrome、在网页空白处点一下 → 3 秒左右小锁消失（光切回去不点不会消失）；再在 Chrome 的密码框里点一下（光标在框里）、按 ⌥ → 小锁悬停写「「Google Chrome」开着…」（不带「多半是」），岛上不出。
 - [ ] 29. 小锁悬停、右键菜单最上面那行的小字：「这时加按 ⌃」只说一遍，下面一行直接是 ⌃⌥D ⌃⌥T … 这几个键；主界面那行橙字的悬停照旧写「这时加按 ⌃：…」。
 - [ ] 30. 英文界面重看 26、27：「“Google Chrome” probably has Secure Input on…」，关法「Switch back to “Google Chrome” and click a blank spot on the page…」。
+- [ ] 31. 接 26（小锁写「多半是…」时），右键菜单栏图标 → 菜单最上面那行小字列着 ⌃⌥ 的键；在终端里 `defaults write com.yy.kitty-tools.native.dev hotkeysSecureInputFallback -bool false`（正式版换成 com.yy.kitty-tools.native）→ 一秒内按 ⌃⌥C 不再弹剪贴板，小锁悬停回到「⌥ 快捷键暂时不响应」；改回 true → 马上又能按 ⌃⌥C。
+- [ ] 32. 接 26，切回 Chrome 在网页空白处点一下、不再碰键盘 → 小锁最多 15 秒消失（后台被留着时 15 秒才再看一次；按一下 ⌥ 当场消失）。
 
 ## 启动器打拼音少第一个字母、接着闪退（下一版；2026-11-17 用户转来的反馈）
 用系统自带的拼音输入法，搜狗、微信输入法有的话各再试一次。
