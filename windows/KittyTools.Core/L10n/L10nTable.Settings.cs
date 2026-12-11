@@ -427,8 +427,8 @@ public static partial class L10nTable
         ("关着：新的翻译不记，已有的留着", "Off: new translations aren’t recorded; existing ones stay"),
         ("记着，不限条数", "On, with no limit"),
         ("记着，{0}", "On, {0}"),
-        ("1000 条", "1,000"),
-        ("5000 条", "5,000"),
+        ("1000 条", "1,000 items"),
+        ("5000 条", "5,000 items"),
         ("CSV、Anki 或生词本", "CSV, Anki, or Word List"),
         ("拖左右两边改宽度，拖下边改最高多高。", "Drag the left or right edge to change the width, and the bottom edge to change the maximum height."),
         ("翻译前把同一段里的换行接起来", "Join line breaks within a paragraph before translating"),
@@ -436,7 +436,7 @@ public static partial class L10nTable
         ("截图翻译和截图工具栏里的「翻译」都留在截图页里，可以接着标注、复制、保存；关着时在翻译浮窗里看，能对比几个服务、复制译文。",
             "Translate Screenshot and Translate on the screenshot toolbar both stay on the screenshot, so you can keep annotating, copying, and saving; when off, results appear in the translation panel, where you can compare services and copy translations."),
         ("识别出来就放进剪贴板；译文出来后，剪贴板换成译文（开着「自动复制译文」）。",
-            "Recognized text goes to the clipboard right away; once the translation arrives, the clipboard switches to it (with Auto-copy translation on)."),
+            "Recognized text goes to the clipboard right away; once the translation arrives, the clipboard switches to it (Copy translations automatically is on)."),
         ("识别出来就放进剪贴板，Ctrl+V 能直接粘贴；关着时只记进剪贴板历史。", "Recognized text goes to the clipboard right away, ready for Ctrl+V; when off, it’s only added to clipboard history."),
         ("会同时删除它保存在凭据管理器里的密钥。", "Its key saved in Credential Manager is deleted too."),
         ("＋ 添加服务", "+ Add Service"),
@@ -860,5 +860,11 @@ public static partial class L10nTable
         ("程序名单", "App List"),
         ("移除所选的程序", "Remove Selected App"),
         ("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。", "Shortcuts marked Global work in any app and can be changed in Settings › Shortcuts; the rest are keys in panels and the Settings window."),
+
+        // PLAN-v44 复查（translate）
+        ("原文都要联网发给所选的服务。拖动调整顺序，结果按这个顺序显示；排在最前、翻译成功的那个服务的结果写入历史、用于自动复制和收藏。点一行进入设置。删掉的内置服务可以从「+」加回来，密钥还在。",
+            "The source text is sent over the internet to the selected services. Drag to reorder; results appear in this order. The first service that translates successfully is used for history, auto-copy, and favorites. Click a row to open its settings. Removed built-in services can be added back with “+”, and their keys are kept."),
+        ("取不到时用系统声音。句子用系统声音，可以在 Windows 设置 › 时间和语言 › 语音 里添加音质更好的声音。",
+            "If it isn’t available, the system voice is used. Sentences use the system voice; you can add better voices in Windows Settings › Time & language › Speech."),
     ];
 }

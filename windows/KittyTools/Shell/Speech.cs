@@ -4,6 +4,7 @@
 // - 英文单词（ToggleWord）：开着「英文单词用真人发音」（默认开）时放有道词典的真人录音（美 / 英，一个普通的 GET，3 秒超时、
 //   要 200 + audio/*、≤ 1 MB），按「词 + 口音」在内存里记最近 32 个；关着、取不到时用系统的美式 / 英式声音念，不报错。
 //   中文版 Windows 常常没装英式声音：en-GB 没有就用 en-US，再没有用系统默认（替用户定的，都不提示）。
+// - 朗读速度（PLAN-v26 T4）：合成的声音合成时就按它的快慢；真人录音放的时候按它的倍数（PLAN-v44 复查，同 mac AVAudioPlayer.rate）。
 // 日志只记 speech.recording-failed reason=…，不记词、不记地址。
 using System.Net.Http.Headers;
 using KittyTools.Core;
@@ -21,6 +22,9 @@ internal static class Speech
     private static MediaPlayer? _player;
     private static Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
     private static CancellationTokenSource? _download;
+
+    /// <summary>下一段打开时的播放倍数（MediaOpened 里设：换了 Source 系统会改回 1）。真人录音 = 朗读速度；合成的声音已经按速度合成好，是 1。</summary>
+    private static double _rate = 1;
 
     /// <summary>真人录音单独一个 3 秒超时的客户端（翻译请求的是 30 秒）。</summary>
     private static readonly HttpClient Recordings = CreateClient();
@@ -137,6 +141,7 @@ internal static class Speech
                 return;
             }
 
+            _rate = SpeechSpeed.Nearest(SettingsService.Current.TranslateSpeechSpeed);
             Player().Source = MediaSource.CreateFromStream(stream, "audio/mpeg");
             Player().Play();
         }
@@ -221,6 +226,7 @@ internal static class Speech
                 return;
             }
 
+            _rate = 1;
             Player().Source = MediaSource.CreateFromStream(stream, stream.ContentType);
             Player().Play();
         }
@@ -239,6 +245,7 @@ internal static class Speech
         if (_player is null)
         {
             _player = new MediaPlayer();
+            _player.MediaOpened += (player, _) => player.PlaybackSession.PlaybackRate = _rate;
             _player.MediaEnded += (_, _) => Finished();
             _player.MediaFailed += (_, _) => Finished();
         }

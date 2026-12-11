@@ -332,20 +332,20 @@ public static class SettingsIndex
         // 翻译
         Row("translate.first", null, "第一语言", "语言", "TranslateFirstLanguage");
         Row("translate.second", null, "第二语言", "语言", "TranslateSecondLanguage");
-        Row("translate.services", null, "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,AI,模型");
+        Row("translate.services", null, "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,哔哩哔哩,Index,AI,模型");
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");
         Row("translate.keys", null, "翻译浮窗里的按键", "按键,速查");
-        Row("translate.wordMode", "lookup", "查单个词时大模型按词典回答", "查词,词典,单词,音标,例句", "TranslateWordLookup");
-        Row("translate.pronunciation", "lookup", "英文单词发音", "发音,真人发音,美音,英音,有道", "TranslateWordRecording", "TranslateWordAccent");
-        Row("translate.speechSpeed", "lookup", "朗读速度", "朗读,速度,喇叭", "TranslateSpeechSpeed");
+        Row("translate.wordMode", "lookup", "查单个词时大模型按词典回答（读音、词性、例句）", "查词,词典,单词,音标,例句", "TranslateWordLookup");
+        Row("translate.pronunciation", "lookup", "英文单词发音", "发音,真人,真人发音,美音,英音,有道,系统声音", "TranslateWordRecording", "TranslateWordAccent");
+        Row("translate.speechSpeed", "lookup", "朗读速度", "朗读,语速,慢速,速度,喇叭", "TranslateSpeechSpeed");
         Row("translate.history", "history", "记录翻译历史", "历史", "TranslateHistoryEnabled");
         Row("translate.historyLimit", "history", "历史最多保留", "历史,条数", "TranslateHistoryLimit");
-        Row("translate.historyExport", "history", "导出和清空", "导出,CSV,Anki,清空,生词本");
+        Row("translate.historyExport", "history", "导出和清空", "导出,CSV,Anki,清空,生词本,历史,清空历史");
         Row("translate.fontScale", A, "译文字号", "字号,大小", "TranslateFontScale");
-        Row("translate.panelSize", A, "面板大小", "宽度,恢复默认大小");
-        Row("translate.removeNewlines", A, "翻译前把同一段里的换行接起来", "换行,PDF", "TranslateJoinLines");
+        Row("translate.panelSize", A, "面板大小", "宽度,高度,恢复默认大小");
+        Row("translate.removeNewlines", A, "翻译前把同一段里的换行接起来（适合 PDF 复制的文字）", "换行,PDF", "TranslateJoinLines");
         Row("translate.overlay", A, "截图翻译时把译文直接盖回截图上", "截图翻译,盖回,原位", "TranslateScreenshotOverlay");
         Row("translate.copyRecognized", A, "截图翻译时复制识别出的原文", "截图翻译,原文", "TranslateCopyRecognized");
 
