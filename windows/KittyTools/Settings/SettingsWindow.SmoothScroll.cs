@@ -3,7 +3,7 @@
 // 「方向」——鼠标上下 / 左右反向（只反鼠标，触控板不变）；
 // 「屏幕边上的滚轮」——四条边各一个下拉（关 / 亮度 / 音量；这台电脑一块能调亮度的屏都没有时没有「亮度」）；
 // 「在这些程序里停用」——同剪贴板「不记录这些应用里的复制」那张名单（exe 名）。
-// mac 的「权限」一组（辅助功能）Windows 没有：低级鼠标钩子不要授权；钩子装不上、别的改滚轮的工具开着时页头下面一行橙字。
+// mac 的「权限」一组（辅助功能）Windows 没有：低级鼠标钩子不要授权；钩子装不上、别的改滚轮的工具开着时页底一行橙字（mac 在「权限」组的页脚）。
 // 行为在 SmoothScroll/。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -33,60 +33,84 @@ internal sealed partial class SettingsWindow
             Brightness.Probed += RebuildSmoothScrollIfShowing;
         }
 
-        if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools()) is { } warning)
-        {
-            _content.Children.Add(new TextBlock
-            {
-                Text = warning,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = Theme.Caution(),
-                Margin = new Thickness(2, 0, 2, 4),
-            });
-        }
-
         // 滚动
         _content.Children.Add(SettingsUi.Section(T("滚动"), null,
             T("平滑只管一格一格的鼠标滚轮；精确式触控板、带高分辨率滚轮的鼠标本来就滑着滚，这两项不管它们。按住 Alt 滚动时不平滑；按住 Shift 照样平滑，左右滚由程序自己做（浏览器、Office、资源管理器都认）；按着 Ctrl 时交给程序（缩放这类）。滑着的时候点一下鼠标就停下。")));
+        // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：「滚动」组下面右边「恢复默认」只管这两条（mac ResetDefaultsButton、
+        // SmoothScrollTab.resetKeys）：一个都没改过时灰着、拖了当场亮；点了不先问，底部提示「已恢复默认」带「撤销」
+        var defaults = new ScrollSettings();
+        var reset = new Button { Content = L10n.Id("settings.restoreDefaults", "恢复默认"), HorizontalAlignment = HorizontalAlignment.Right };
+        AutomationProperties.SetName(reset, T("恢复默认（平滑程度、滚动距离）"));
+        void Recheck() => reset.IsEnabled = settings.SmoothScrollStrength != defaults.Strength || settings.SmoothScrollSpeed != defaults.Speed;
         Border? strengthCard = null;
-        strengthCard = SettingsUi.Card(T("平滑程度"), StrengthHint(settings.SmoothScrollStrength),
-            SmoothSlider(T("平滑程度"), 0, 100, 1, Math.Clamp(settings.SmoothScrollStrength, 0, 100), T("轻"), T("重"), null, value =>
+        var strengthRow = SmoothSlider(T("平滑程度"), 0, 100, 1, Math.Clamp(settings.SmoothScrollStrength, 0, 100), T("轻"), T("重"), null, value =>
+        {
+            settings.SmoothScrollStrength = value;
+            SettingsService.Save();
+            demo.Changed("scroll");
+            Recheck();
+            if (strengthCard is not null)
             {
-                settings.SmoothScrollStrength = value;
-                SettingsService.Save();
-                demo.Changed("scroll");
-                if (strengthCard is not null)
-                {
-                    SettingsUi.SetDescription(strengthCard, StrengthHint(value));
-                }
-            }));
+                SettingsUi.SetDescription(strengthCard, StrengthHint(value));
+            }
+        });
+        strengthCard = SettingsUi.Card(T("平滑程度"), StrengthHint(settings.SmoothScrollStrength), strengthRow);
         _content.Children.Add(Anchor("smoothScroll.strength", strengthCard));
         DemoHover(strengthCard, demo, "scroll");
-        var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"),
-            SmoothSlider(T("滚动距离"), ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
-                Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), T("近"), T("远"), value => value + "%", value =>
-                {
-                    settings.SmoothScrollSpeed = value;
-                    SettingsService.Save();
-                    demo.Changed("scroll");
-                }));
+        var speedRow = SmoothSlider(T("滚动距离"), ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
+            Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), T("近"), T("远"), value => value + "%", value =>
+            {
+                settings.SmoothScrollSpeed = value;
+                SettingsService.Save();
+                demo.Changed("scroll");
+                Recheck();
+            });
+        var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"), speedRow);
         _content.Children.Add(Anchor("smoothScroll.distance", speedCard));
         DemoHover(speedCard, demo, "scroll");
-        // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：右下角「恢复默认」只管这两条
-        var defaults = new ScrollSettings();
-        var reset = new Button
+        var strengthSlider = strengthRow.Children.OfType<Slider>().First();
+        var speedSlider = speedRow.Children.OfType<Slider>().First();
+
+        // 写进设置；这一页还开着时滑块跟上（滑块自己的 ValueChanged 照常存、改说明、演一遍「滚动」那段——不整页重建再从头演）
+        void Put(int strength, int speed)
         {
-            Content = T("恢复默认"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            IsEnabled = settings.SmoothScrollStrength != defaults.Strength || settings.SmoothScrollSpeed != defaults.Speed,
-        };
-        AutomationProperties.SetName(reset, T("恢复默认（平滑程度、滚动距离）"));
+            settings.SmoothScrollStrength = strength;
+            settings.SmoothScrollSpeed = speed;
+            SettingsService.Save();
+            if (strengthSlider.IsLoaded)
+            {
+                strengthSlider.Value = strength;
+                speedSlider.Value = speed;
+                Recheck();
+            }
+            else
+            {
+                // 撤销时这一页已经重建过（钩子起停）：新的那页照设置重画
+                RebuildSmoothScrollIfShowing();
+            }
+        }
+
         reset.Click += (_, _) =>
         {
-            settings.SmoothScrollStrength = defaults.Strength;
-            settings.SmoothScrollSpeed = defaults.Speed;
-            SettingsService.Save();
-            BuildPage("smoothScroll");
+            var (strength, speed) = (settings.SmoothScrollStrength, settings.SmoothScrollSpeed);
+            var count = (strength != defaults.Strength ? 1 : 0) + (speed != defaults.Speed ? 1 : 0);
+            if (count == 0)
+            {
+                return;
+            }
+
+            Put(defaults.Strength, defaults.Speed);
+            Log.Info($"settings.reset smoothScroll keys={count}");
+            NoticeHost.Show(T("已恢复默认"), T("{0}改回了 {1} 项", $"{SettingsIndex.PageTitle("smoothScroll")} › {T("滚动")}", count), NoticeTone.Normal,
+                new NoticeAction(T("撤销"), () =>
+                {
+                    // 只放回现在还是默认的那几项（恢复之后又拖过的、同步落下的不盖，同 mac SettingsReset.restore）
+                    Put(settings.SmoothScrollStrength == defaults.Strength ? strength : settings.SmoothScrollStrength,
+                        settings.SmoothScrollSpeed == defaults.Speed ? speed : settings.SmoothScrollSpeed);
+                    Log.Info($"settings.reset-undo smoothScroll keys={count}");
+                }));
         };
+        Recheck();
         _content.Children.Add(reset);
 
         // 方向
@@ -157,6 +181,14 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section(T("在这些程序里停用"), null,
             T("列表里的程序在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动照原样，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时也照系统原样：系统不让普通程序碰它们的输入。"))));
         BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
+        // 接不住滚轮、别的改滚轮的工具开着：橙字放在页底（mac 是「权限」组的页脚，Windows 没有那一组：低级鼠标钩子不要授权）
+        if (ScrollSmoothing.Warning(SmoothScrollHost.Status == SmoothScrollHost.HookStatus.Failed, SmoothScrollHost.RunningOtherTools()) is { } warning)
+        {
+            var note = (TextBlock)SettingsUi.Footnote(warning);
+            note.Foreground = Theme.Caution();
+            note.Margin = new Thickness(12, 8, 12, 4);
+            _content.Children.Add(note);
+        }
 
         AddPluginRemove(Feature.SmoothScroll);
     }
@@ -176,7 +208,7 @@ internal sealed partial class SettingsWindow
     /// 卡片右边的滑块：两头的小字（轻 / 重、近 / 远），format 不为 null 时右边再写当前值。拖的时候按 step 取整、写设置
     /// （不用 Slider 的刻度：那样会画一排刻度，同 mac）。
     /// </summary>
-    private static FrameworkElement SmoothSlider(string name, int minimum, int maximum, int step, int value, string low, string high,
+    private static StackPanel SmoothSlider(string name, int minimum, int maximum, int step, int value, string low, string high,
         Func<int, string>? format, Action<int> changed)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };

@@ -62,9 +62,13 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(Anchor("finderMenu.archive", (FrameworkElement)SettingsUi.Section(T("压缩和解压"), null,
             T("交给 Windows 自带的 tar 做，能做哪些格式看上面「系统自带的 tar」那一行。压缩包放在旁边，重名的自动加「 (2)」；zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件（.DS_Store、._*、__MACOSX）。解压时只有一样东西就直接放在包旁边，几样就放进和包同名的文件夹；「解压到…」自己选放在哪。网上下载来的包，解出来的文件照样带着「来自网络」的标记。压缩包不能设密码（系统自带的 tar 做不到）。"))));
         AddExplorerItem(ExplorerItem.Compress);
-        var skip = TarArchives.SkipEntries(settings.FinderCompressSkip);
-        AddSubpageRow(T("压缩时跳过"), T("文件夹里叫这些名字的文件和文件夹，都不压进去"), () => OpenSubpage("finderMenu", "skip"),
-            new SettingsSummary.RowValue(skip.Count == 0 ? T("没有") : T("{0} 个", skip.Count), false));
+        // 压缩时跳过（mac FinderMenuTab：跟在「压缩为」下面、缩进到名字那一列）：小字写跳哪几个、几条写错了，开关和列表在推进去的那一页
+        var skipRow = Anchor("finderMenu.compressSkip", AddSubpageRow(T("压缩时跳过"), TarArchives.SkipSummary(settings.FinderCompressSkip),
+            () => OpenSubpage("finderMenu", "skip")));
+        if (skipRow.Content is Border skipCard)
+        {
+            SettingsUi.MarkChild(skipCard);
+        }
         AddExplorerItem(ExplorerItem.Extract);
         AddToggle(T("解压后把压缩包移到回收站"), T("解压成功了才移；在回收站里能还原，底部提示上也能放回"),
             settings.FinderTrashAfterExtract, isOn =>
@@ -103,8 +107,8 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 设置 › 资源管理器右键 › 压缩时跳过（同 mac CompressSkipPage）：常见的两组一项一个开关；「另外跳过的」一行一个，写错的那条下面橙字说为什么不算；
-    /// 下面一个输入框加名字（逗号隔开能一次加几个，结尾的「\」「/」去掉）。存法不变：还是那一行逗号隔开的字（导出、同步照认）。
+    /// 设置 › 资源管理器右键 › 压缩时跳过（同 mac CompressSkipPage）：常见的两组一项一个开关；「另外跳过的」一个框的列表，写错的那条右边橙字说为什么不算，
+    /// 下面「+ −」：「+」弹小框加名字（逗号隔开能一次加几个，结尾的「\」「/」去掉；检查在 Core TarArchives.SkipAdditions）。存法不变：还是那一行逗号隔开的字（导出、同步照认）。
     /// ponytail: 列表里的一条不能就地改名，删了再加；同 mac。
     /// </summary>
     private void BuildCompressSkip()
@@ -144,55 +148,93 @@ internal sealed partial class SettingsWindow
 
         _content.Children.Add(SettingsUi.Footnote(T("Mac 自己的隐藏文件（.DS_Store、._*、__MACOSX）总会跳过，不用加。")));
 
-        _content.Children.Add(Anchor("finderMenu.skip", (FrameworkElement)SettingsUi.Section(T("另外跳过的"), null,
-            T("* 代表任意几个字、? 代表一个字，比如 *.tmp 跳过所有 .tmp 文件；只认名字、不认路径，不分大小写。右键选中的那几样自己照压，只跳它们里面的。"))));
-        var custom = entries.Where(entry => !presetNames.Contains(entry)).ToList();
-        if (custom.Count == 0)
-        {
-            _content.Children.Add(SettingsUi.Card(T("还没有"), T("在下面输入名字，按「添加」")));
-        }
-
-        foreach (var entry in custom)
+        // 另外跳过的（mac CompressSkipPage）：一个框的列表，写错的那一条右边橙字说为什么不算；下面「+ −」，「+」弹一个小框加名字。
+        // 名单没有先后，不能拖（mac 的 List 不能排序）；点一行再按「−」或 Delete 移除
+        _content.Children.Add(SettingsUi.Section(T("另外跳过的")));
+        var applied = TarArchives.SkipNames(settings.FinderCompressSkip).ToHashSet(StringComparer.Ordinal);
+        var listName = T("另外跳过的");
+        var rows = new List<Border>();
+        foreach (var entry in entries.Where(value => !presetNames.Contains(value)))
         {
             var name = entry;
-            var remove = new Button { Content = T("移除") };
-            AutomationProperties.SetName(remove, T("移除「{0}」", name));
-            remove.Click += (_, _) =>
+            var problem = TarArchives.SkipProblem(name) is { } wrong ? T("{0}，这条不算", wrong)
+                : applied.Contains(name) ? null
+                : T("超过 50 个了，这条不算");
+            var line = new Grid { ColumnSpacing = 8 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(new TextBlock { Text = name, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            if (problem is not null)
+            {
+                var reason = new TextBlock
+                {
+                    Text = problem,
+                    FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                    Foreground = Theme.Caution(),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(reason, 1);
+                line.Children.Add(reason);
+            }
+
+            var row = SettingsUi.Row(line);
+            AutomationProperties.SetName(row, problem is null ? name : T("{0}，{1}", name, problem));
+            ToolTipService.SetToolTip(row, name);
+            // 「−」和 Delete 走这一项（ListEditBar / ListKey 认「删除」）
+            SettingsUi.RememberAction(row, T("删除"), true, () =>
             {
                 var list = TarArchives.SkipEntries(settings.FinderCompressSkip);
                 list.Remove(name);
                 Store(list);
-            };
-            var problem = TarArchives.SkipProblem(name);
-            _content.Children.Add(SettingsUi.Card(name, problem is null ? string.Empty : T("{0}，这一条不算", problem), remove, problem: problem is not null));
+            });
+            rows.Add(row);
         }
 
-        var box = new TextBox { PlaceholderText = T("名字，比如 dist 或 *.tmp"), MinWidth = 260 };
-        AutomationProperties.SetName(box, T("要跳过的名字"));
-        var hint = new TextBlock { Foreground = Theme.Caution(), TextWrapping = TextWrapping.Wrap };
-        var add = new Button { Content = T("添加"), IsEnabled = false };
-        List<string> Typed() => TarArchives.SkipEntries(box.Text).Select(name => name.TrimEnd('\\', '/')).Where(name => name.Length > 0).ToList();
+        if (rows.Count == 0)
+        {
+            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = T("还没有：点下面的「+」加一个名字"), Foreground = Theme.SecondaryText() }));
+        }
+        else
+        {
+            var list = ReorderableList(rows, listName, _ => { });
+            list.CanDragItems = false;
+            list.CanReorderItems = false;
+            list.AllowDrop = false;
+            _content.Children.Add(list);
+        }
+
+        // 「+」：一个小框（mac SkipNameForm 的 popover）——打字时就说哪里不对，Enter 或「添加」加进去、收起
+        var box = new TextBox { PlaceholderText = T("比如 build、*.tmp") };
+        AutomationProperties.SetName(box, T("名字"));
+        var hint = T("* 代表任意几个字；几个名字用逗号隔开，一次加进去");
+        var note = new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap, FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText() };
+        var confirm = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Right };
+        var form = new StackPanel { Spacing = 8, Width = 280 };
+        form.Children.Add(new TextBlock { Text = T("跳过叫这个名字的文件和文件夹"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        form.Children.Add(box);
+        form.Children.Add(note);
+        form.Children.Add(confirm);
+        var flyout = new Flyout { Content = form, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Bottom };
         box.TextChanged += (_, _) =>
         {
-            var typed = Typed();
-            var wrong = typed.Select(TarArchives.SkipProblem).FirstOrDefault(problem => problem is not null);
-            hint.Text = wrong ?? string.Empty;
-            add.IsEnabled = typed.Count > 0 && wrong is null;
+            var (names, problem) = TarArchives.SkipAdditions(box.Text, settings.FinderCompressSkip);
+            note.Text = problem ?? hint;
+            note.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
+            confirm.IsEnabled = names.Count > 0;
         };
         void Add()
         {
-            var typed = Typed();
-            if (typed.Count == 0 || typed.Any(name => TarArchives.SkipProblem(name) is not null))
+            var names = TarArchives.SkipAdditions(box.Text, settings.FinderCompressSkip).Names;
+            if (names.Count == 0)
             {
                 return;
             }
 
-            var list = TarArchives.SkipEntries(settings.FinderCompressSkip);
-            list.AddRange(typed.Where(name => !list.Contains(name)));
-            Store(list);
+            flyout.Hide();
+            Store(TarArchives.SkipEntries(settings.FinderCompressSkip).Concat(names).ToList());
         }
 
-        add.Click += (_, _) => Add();
+        confirm.Click += (_, _) => Add();
         box.KeyDown += (_, args) =>
         {
             if (args.Key == Windows.System.VirtualKey.Enter)
@@ -201,10 +243,12 @@ internal sealed partial class SettingsWindow
                 Add();
             }
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 0) };
-        row.Children.Add(box);
-        row.Children.Add(add);
-        _content.Children.Add(row);
-        _content.Children.Add(hint);
+        flyout.Opened += (_, _) => box.Focus(FocusState.Programmatic);
+        var add = new Button { Flyout = flyout };
+        AutomationProperties.SetName(add, T("添加名字"));
+        ToolTipService.SetToolTip(add, T("添加名字"));
+        _content.Children.Add(ListEditBar(listName, add, T("移除所选的名字")));
+        _content.Children.Add(SettingsUi.Footnote(
+            T("* 代表任意几个字、? 代表一个字，比如 *.tmp 跳过所有 .tmp 文件；只认名字、不认路径，不分大小写。右键选中的那几样自己照压，只跳它们里面的。")));
     }
 }

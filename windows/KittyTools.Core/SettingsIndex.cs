@@ -420,7 +420,8 @@ public static class SettingsIndex
         Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
         Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
         Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,Esc", "StatusScreenExitHint");
-        Row("keepAwake.now", null, "保持唤醒", "awake,防息屏,防止睡眠,不睡眠,咖啡因");
+        // 行名同 mac（挂在「现在」组标题上，那一行的名字随状态换）；搜索词 mac 的两个之外留着 Windows 原来的几个说法
+        Row("keepAwake.now", null, "现在", "时长,停止,awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");
         Row("keepAwake.schedule", null, "按时段自动保持唤醒", "定时,时段,工作日,全天");
         // PLAN-v31 插件（id 同 mac SettingsIndex：bluetoothSnooze.*、smoothScroll.*）；反向、边上的滚轮、停用名单不进恢复默认（同 mac resetKeys 只管两条滑块）
@@ -430,7 +431,7 @@ public static class SettingsIndex
         Row("smoothScroll.distance", null, "滚动距离", "速度,距离", "SmoothScrollSpeed");
         Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向");
         Row("smoothScroll.reverseHorizontal", null, "鼠标左右反向", "反向,横向");
-        Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面");
+        Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面,缩放,放大缩小");
         Row("smoothScroll.edges", null, "屏幕边上的滚轮", "边缘,左边,右边,上边,下边,亮度,音量,滚轮");
         // App 快捷键（插件，PLAN-v32，id 同 mac SettingsIndex appShortcuts.*）
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
@@ -442,7 +443,8 @@ public static class SettingsIndex
         Row("finderMenu.copy", null, "拷贝", "拷贝路径,复制路径,名称,图中文字,识字", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText");
         Row("finderMenu.organize", null, "整理文件", "移动,复制,移动到,复制到", "FinderMenuTransfer");
         Row("finderMenu.archive", null, "压缩和解压", "压缩,解压,zip,7z,tar", "FinderMenuCompress", "FinderMenuExtract", "FinderTrashAfterExtract");
-        Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git", "FinderCompressSkip");
+        // 同 mac finderMenu.compressSkip：登记在页上「压缩时跳过 ›」那一行（子页里不登记）
+        Row("finderMenu.compressSkip", null, "压缩时跳过", "node_modules,.git,忽略,跳过,排除", "FinderCompressSkip");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         Row("hotkeys.panels", null, "面板里的按键", "速查");

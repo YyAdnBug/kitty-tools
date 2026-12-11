@@ -120,6 +120,27 @@ public sealed class ExplorerMenuTests
         Assert.AreEqual("a/\\[b\\]\\*\\?\\^x\\$", TarArchives.Escaped("a/[b]*?^x$"));
     }
 
+    /// <summary>「压缩时跳过」子页的「+」小框和页上那一行的小字（PLAN-v44 复查，mac CompressSkipPage.additions / summary）。</summary>
+    [TestMethod]
+    public void SkipAdditionsAndSummaryLikeTheMac()
+    {
+        CollectionAssert.AreEqual(new[] { "node_modules", "dist" }, TarArchives.SkipAdditions(" node_modules/ ，dist\\,node_modules", ".git").Names);
+        Assert.IsNull(TarArchives.SkipAdditions("build", "").Problem);
+        Assert.AreEqual("只写「*」会把文件夹里的东西全跳过", TarArchives.SkipAdditions("**", "").Problem);
+        Assert.AreEqual("「a/b」只认名字、不认路径", TarArchives.SkipAdditions("ok, a/b", "").Problem);
+        Assert.AreEqual(0, TarArchives.SkipAdditions("ok, a/b", "").Names.Count, "有一个写错就都不加");
+        Assert.AreEqual("已经在里面了", TarArchives.SkipAdditions(".git", "node_modules,.git").Problem);
+        Assert.AreEqual("这几个都已经在里面了", TarArchives.SkipAdditions(".git, node_modules", "node_modules,.git").Problem);
+        Assert.AreEqual("最多 50 个，先移除几个不用的",
+            TarArchives.SkipAdditions("more", string.Join(",", Enumerable.Range(0, 50).Select(index => "n" + index))).Problem);
+        Assert.AreEqual(0, TarArchives.SkipAdditions(" , ", "").Names.Count);
+
+        Assert.AreEqual("只跳过 Mac 自己的隐藏文件", TarArchives.SkipSummary(""));
+        Assert.AreEqual("node_modules、.git", TarArchives.SkipSummary("node_modules,.git"));
+        Assert.AreEqual("a、b、c、d 等 5 个", TarArchives.SkipSummary("a,b,c,d,e"));
+        Assert.AreEqual("a；1 条写错了、不算", TarArchives.SkipSummary("a,x/y"));
+    }
+
     [TestMethod]
     public void TarArguments()
     {

@@ -866,5 +866,11 @@ public static partial class L10nTable
             "The source text is sent over the internet to the selected services. Drag to reorder; results appear in this order. The first service that translates successfully is used for history, auto-copy, and favorites. Click a row to open its settings. Removed built-in services can be added back with “+”, and their keys are kept."),
         ("取不到时用系统声音。句子用系统声音，可以在 Windows 设置 › 时间和语言 › 语音 里添加音质更好的声音。",
             "If it isn’t available, the system voice is used. Sentences use the system voice; you can add better voices in Windows Settings › Time & language › Speech."),
+        // PLAN-v44 复查（pluginpages）
+        ("结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台电脑：跟着设置导出，不同步。合上笔记本的盖子照样会睡（看 设置 › 系统 › 电源 里「合上盖子时」）。",
+            "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this PC: it’s included in settings exports but isn’t synced. Closing a laptop’s lid still makes it sleep (see “When I close the lid” in Settings › System › Power)."),
+        ("电脑照常睡、屏幕照常熄", "Your PC and display sleep as usual"),
+        ("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。",
+            "Shows every shortcut in the front app’s menus, grouped by menu. Pressing another key while holding passes it to the app as usual and closes the panel; releasing closes it. Only shortcuts in the app’s menus are listed (classic menu bars and most WinForms and Qt apps can be read); ones defined inside web pages or editors don’t show."),
     ];
 }

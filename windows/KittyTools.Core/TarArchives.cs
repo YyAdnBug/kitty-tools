@@ -297,6 +297,63 @@ public static class TarArchives
     /// <summary>改完拼回去存的那一行（逗号隔开，同 mac）。</summary>
     public static string JoinSkip(IEnumerable<string> entries) => string.Join(",", entries);
 
+    /// <summary>「压缩和解压」里「压缩时跳过 ›」那一行的小字（mac CompressSkipPage.summary）：跳哪几个（多了只列前 4 个）、几条写错了。</summary>
+    public static string SkipSummary(string? text)
+    {
+        var applied = SkipNames(text);
+        var wrong = SkipEntries(text).Count - applied.Count;
+        var names = L10n.List(applied.Take(4));
+        var line = applied.Count == 0 ? T("只跳过 Mac 自己的隐藏文件")
+            : applied.Count > 4 ? T("{0} 等 {1} 个", names, applied.Count)
+            : names;
+        return wrong > 0 ? L10n.Clauses(new[] { line, T("{0} 条写错了、不算", wrong) }) : line;
+    }
+
+    /// <summary>
+    /// 「+」小框里打的字 → 要加的名字，或者为什么加不了（mac CompressSkipPage.additions）：全角半角逗号隔开能一次加几个；去两头空白、
+    /// 结尾的「/」「\」（从忽略文件里抄来的「node_modules/」）；只写「*」、写错的、都已经有了的、加完超过 50 个的不加。
+    /// </summary>
+    public static (List<string> Names, string? Problem) SkipAdditions(string input, string? text)
+    {
+        var names = new List<string>();
+        foreach (var part in input.Split(new[] { ',', '，' }))
+        {
+            var name = part.Trim();
+            while (name.Length > 1 && (name.EndsWith('/') || name.EndsWith('\\')))
+            {
+                name = name[..^1];
+            }
+
+            if (name.Length > 0 && !names.Contains(name))
+            {
+                names.Add(name);
+            }
+        }
+
+        foreach (var name in names)
+        {
+            var problem = name.All(letter => letter == '*') ? T("只写「*」会把文件夹里的东西全跳过") : SkipProblem(name);
+            if (problem is not null)
+            {
+                return (new List<string>(), names.Count > 1 ? T("「{0}」{1}", name, problem) : problem);
+            }
+        }
+
+        var existing = SkipEntries(text);
+        var fresh = names.Where(name => !existing.Contains(name)).ToList();
+        if (names.Count > 0 && fresh.Count == 0)
+        {
+            return (new List<string>(), names.Count > 1 ? T("这几个都已经在里面了") : T("已经在里面了"));
+        }
+
+        if (SkipNames(text).Count + fresh.Count > 50)
+        {
+            return (new List<string>(), T("最多 50 个，先移除几个不用的"));
+        }
+
+        return (fresh, null);
+    }
+
     /// <summary>名字对不对得上一条（只有 * 和 ? 是通配，不分大小写：NTFS 不分）。</summary>
     public static bool SkipMatches(string name, string pattern)
     {
