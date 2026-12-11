@@ -310,9 +310,7 @@ internal sealed partial class ClipListView : Grid
 
             case ClipListEntryKind.Header:
             {
-                var first = FirstItemOf(entry.Section);
-                return ClipHeaderView.Create(
-                    ClipRowView.DateLabel(_items[first].CopiedAt), _layout.SectionCounts[entry.Section], sticky: false);
+                return ClipHeaderView.Create(SectionTitle(entry.Section), _layout.SectionCounts[entry.Section], sticky: false);
             }
 
             default:
@@ -394,12 +392,20 @@ internal sealed partial class ClipListView : Grid
         if (section != _stickySection)
         {
             _stickySection = section;
-            _stickyHost.Child = ClipHeaderView.Create(
-                ClipRowView.DateLabel(_items[FirstItemOf(section)].CopiedAt), _layout.SectionCounts[section], sticky: true);
+            _stickyHost.Child = ClipHeaderView.Create(SectionTitle(section), _layout.SectionCounts[section], sticky: true);
         }
 
         _stickyHost.Visibility = Visibility.Visible;
         _stickyHost.Margin = new Thickness(Inset, Inset + y - offset, Inset, 0);
+    }
+
+    /// <summary>分组标题：那一天（今天 / 昨天 / 10 月 26 日），置顶的那一组是「置顶」（PLAN-v39，mac clipboard.section.topped）。</summary>
+    private string SectionTitle(int section)
+    {
+        var first = FirstItemOf(section);
+        return _days[first] == ClipOrder.ToppedDay
+            ? L10n.Id("clipboard.section.topped", "置顶")
+            : ClipRowView.DateLabel(_items[first].CopiedAt);
     }
 
     private static VirtualKeyModifiers Modifiers()

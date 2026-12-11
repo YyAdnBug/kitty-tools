@@ -30,6 +30,8 @@ internal sealed class Database : IDisposable
 
         _connection = new SqliteConnection(path);
         Schema.Migrate(new MigrationExecutor(_connection));
+        // 置顶的一定是收藏（PLAN-v39）：旧版本取消过收藏的那几行不留半截置顶
+        _connection.Execute(Schema.DropHalfTops);
     }
 
     public static Database OpenDefault() => new(Paths.DatabaseFile);
@@ -51,7 +53,7 @@ internal sealed class Database : IDisposable
             """
             SELECT id, kind, text, file_paths, image_hash, width, height, image_bytes,
                    source_exe, source_name, copied_at, favorite,
-                   uid, snippet, note, group_id, ocr_text, (html IS NOT NULL OR rtf IS NOT NULL), keyword
+                   uid, snippet, note, group_id, ocr_text, (html IS NOT NULL OR rtf IS NOT NULL), keyword, top_at
             FROM clips ORDER BY copied_at DESC, id DESC
             """);
         while (statement.Step())
@@ -83,6 +85,8 @@ internal sealed class Database : IDisposable
                 OcrText = statement.GetText(16),
                 Rich = statement.GetInt64(17) != 0,
                 Keyword = statement.GetText(18),
+                // 置顶的一定是收藏（PLAN-v39，同 mac decode）
+                ToppedAt = statement.GetInt64(11) != 0 ? statement.GetNullableInt64(19) : null,
             });
         }
 
@@ -95,8 +99,8 @@ internal sealed class Database : IDisposable
             """
             INSERT INTO clips(kind, text, file_paths, html, rtf, image_hash, width, height, image_bytes,
                               source_exe, source_name, copied_at, favorite,
-                              uid, snippet, note, group_id, keyword)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+                              uid, snippet, note, group_id, keyword, top_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
             """);
         statement.BindText(1, KindText(entry.Kind))
             .BindText(2, entry.Text)
@@ -116,6 +120,15 @@ internal sealed class Database : IDisposable
             .BindText(16, entry.Note)
             .BindText(17, entry.GroupId)
             .BindText(18, entry.Keyword);
+        if (entry.Favorite && entry.ToppedAt is { } topped)
+        {
+            statement.BindInt64(19, topped);
+        }
+        else
+        {
+            statement.BindNull(19);
+        }
+
         statement.Step();
         return _connection.LastInsertRowId;
     }
@@ -152,11 +165,28 @@ internal sealed class Database : IDisposable
         statement.Step();
         if (!favorite)
         {
-            // 不变式：有收藏夹的条目一定是收藏；取消收藏就解除归属。
-            using var clear = _connection.Prepare("UPDATE clips SET group_id = NULL WHERE id = ?1");
+            // 不变式：有收藏夹的条目一定是收藏、置顶的一定是收藏（PLAN-v39）；取消收藏就解除归属、取消置顶。
+            using var clear = _connection.Prepare("UPDATE clips SET group_id = NULL, top_at = NULL WHERE id = ?1");
             clear.BindInt64(1, id);
             clear.Step();
         }
+    }
+
+    /// <summary>置顶 / 取消置顶（PLAN-v39）：null = 取消。调用方守着「置顶的一定是收藏」（置顶时先 SetFavorite）。</summary>
+    public void SetTop(long id, long? toppedAt)
+    {
+        using var statement = _connection.Prepare("UPDATE clips SET top_at = ?2 WHERE id = ?1");
+        statement.BindInt64(1, id);
+        if (toppedAt is { } value)
+        {
+            statement.BindInt64(2, value);
+        }
+        else
+        {
+            statement.BindNull(2);
+        }
+
+        statement.Step();
     }
 
     public void SetSnippet(long id, bool snippet)
@@ -206,6 +236,7 @@ internal sealed class Database : IDisposable
             """
             UPDATE clips SET uid = COALESCE(?2, uid), text = ?3, favorite = ?4, snippet = ?5, note = ?6, group_id = ?7,
                              copied_at = ?8, keyword = ?10,
+                             top_at = CASE WHEN ?4 = 0 THEN NULL ELSE top_at END,
                              html = CASE WHEN ?9 = 1 THEN NULL ELSE html END,
                              rtf = CASE WHEN ?9 = 1 THEN NULL ELSE rtf END
             WHERE id = ?1

@@ -408,11 +408,13 @@ public sealed partial class ClipboardPanel : UserControl
         var previous = keepSelection ?? SelectedEntry?.Id;
         _visible.Clear();
         var query = _palette.IsOpen ? _savedQuery ?? string.Empty : SearchBox.Text;
-        _visible.AddRange(store.Filter(query.Trim(), _scope, _groupFilterId).Where(entry =>
+        var found = store.Filter(query.Trim(), _scope, _groupFilterId).Where(entry =>
             _mode.Shows(entry.Snippet, entry.Favorite) &&
             (_kindFilter is not { } kind || entry.Kind == kind) &&
             (_formFilter is not { } form || entry.Form == form) &&
-            (_sourceFilter is null || string.Equals(entry.SourceExe, _sourceFilter, StringComparison.OrdinalIgnoreCase))));
+            (_sourceFilter is null || string.Equals(entry.SourceExe, _sourceFilter, StringComparison.OrdinalIgnoreCase))).ToList();
+        // 置顶的排在最前（PLAN-v39，mac visibleItems）：先置顶的在上；搜索、收藏、收藏夹筛选里一样。置顶是收藏的一种排法，只剩片段时不排
+        _visible.AddRange(_mode.ShowsHistory ? ClipOrder.ToppedFirst(found, entry => entry.ToppedAt, entry => entry.CopiedAt) : found);
         // 某来源的条目都没了自动清掉这个筛选（mac）。
         if (_sourceFilter is { } source && !store.Items.Any(entry => string.Equals(entry.SourceExe, source, StringComparison.OrdinalIgnoreCase)))
         {
@@ -431,9 +433,11 @@ public sealed partial class ClipboardPanel : UserControl
         var index = previous is { } id ? _visible.FindIndex(entry => entry.Id == id) : 0;
         _selected = _visible.Count == 0 ? -1 : Math.Max(0, index);
         var (lens, lensHeight) = BuildLens();
+        // 开头连着的置顶条目单独一组「置顶 · N」（mac daySections(topped:)）
+        var topped = ToppedCount;
         _list.SetItems(
-            _visible, _visible.Select(entry => ClipRowView.DayKey(entry.CopiedAt)).ToList(), ShowsNewSnippetRow, RowContext(),
-            CheckedOrNull(), _selected, lens, lensHeight);
+            _visible, _visible.Select((entry, index) => index < topped ? ClipOrder.ToppedDay : ClipRowView.DayKey(entry.CopiedAt)).ToList(),
+            ShowsNewSnippetRow, RowContext(), CheckedOrNull(), _selected, lens, lensHeight);
         if (_selected >= 0)
         {
             _list.Reveal(_selected);
@@ -973,6 +977,9 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     private ClipEntry? SelectedEntry => _selected >= 0 && _selected < _visible.Count ? _visible[_selected] : null;
+
+    /// <summary>列表开头有几条置顶的（只剩片段时不排、不算，PLAN-v39）。</summary>
+    private int ToppedCount => _mode.ShowsHistory ? ClipOrder.ToppedCount(_visible, entry => entry.ToppedAt) : 0;
 
     private void OnStoreChanged()
     {
@@ -1975,6 +1982,31 @@ public sealed partial class ClipboardPanel : UserControl
     }
 
     /// <summary>
+    /// Ctrl+K / 右键「置顶」「取消置顶」（PLAN-v39，mac toggleTop）：置顶的在最上面一组、置顶时顺手收藏；取消置顶回到按时间的位置、仍是收藏。
+    /// 条目不会从当前列表消失（只换位置），选中跟着它走、滚到看得见；放大卡开着时提示走顶部（底栏被挡着）。
+    /// </summary>
+    private void ToggleTop(List<ClipEntry> targets)
+    {
+        if (targets.Count == 0 || Store is not { } store || !_mode.ShowsHistory)
+        {
+            return;
+        }
+
+        var keep = SelectedEntry?.Id;
+        var top = store.ToggleTop(targets.Select(entry => entry.Id).ToList());
+        Refresh(keep, animated: false);
+        var text = top ? T("已置顶") : T("已取消置顶");
+        if (_quickLook?.IsOpen == true)
+        {
+            NoticeHost.Show(text, string.Empty, NoticeTone.Normal);
+        }
+        else
+        {
+            Footer.ShowNotice(text);
+        }
+    }
+
+    /// <summary>
     /// 取消收藏 / 移出片段后已经超过保留天数的：底栏「超过 N 天，收起面板后会被清理 · 撤销 Ctrl+Z」（mac changeRetention）。
     /// </summary>
     private bool ShowExpiredNotice(int expired)
@@ -2326,6 +2358,9 @@ public sealed partial class ClipboardPanel : UserControl
         {
             var favorite = targets.All(entry => entry.Favorite);
             items.Add(new PaletteItem(favorite ? T("取消收藏") : T("收藏"), favorite ? Glyphs.FavoriteFilled : Glyphs.Star, 2, FavoriteSelected, "Ctrl+D"));
+            // 置顶（PLAN-v39，mac issue #88）：收藏的一种排法，不设快捷键（Ctrl+P 是固定面板）
+            var topped = targets.All(entry => entry.IsTopped);
+            items.Add(new PaletteItem(topped ? T("取消置顶") : T("置顶"), topped ? Glyphs.Down : Glyphs.Up, 2, () => ToggleTop(targets)));
             if (Store?.Groups.Count is null or 0)
             {
                 items.Add(new PaletteItem(T("放进新收藏夹…"), Glyphs.Folder, 2, () => ShowNewGroupFor(targets)));

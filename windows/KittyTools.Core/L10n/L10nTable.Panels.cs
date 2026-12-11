@@ -381,5 +381,12 @@ public static partial class L10nTable
         ("Windows 版只认 .ps1、.cmd、.bat、.py 脚本", "Only .ps1, .cmd, .bat, and .py scripts are supported"),
         ("要装 Python（带 py 启动器）才跑得了 .py", "Running .py scripts requires Python (with the py launcher)"),
         ("再按 Enter 运行「{0}」", "Press Enter again to run “{0}”"),
+
+        // ---- 剪贴板置顶和卡片样式（PLAN-v39，mac 0.11.0 issue #88；英文照 mac Localizable.xcstrings）
+        ("置顶", "Pin to Top"),
+        ("取消置顶", "Unpin from Top"),
+        ("已置顶", "Pinned to top"),
+        ("已取消置顶", "Unpinned from top"),
+        ("clipboard.section.topped", "Pinned"),
     ];
 }
