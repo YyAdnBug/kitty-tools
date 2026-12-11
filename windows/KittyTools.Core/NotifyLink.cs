@@ -300,6 +300,34 @@ public static class PublicLinkRules
 {
     public const string CliKey = "cli";
 
+    /// <summary>登记的命令「"exe" --link "%1"」里的那个参数。</summary>
+    public const string CommandFlag = "--link";
+
+    /// <summary>
+    /// 这次启动是不是网址起的（参数里有 --link，不管在第几个）。是的话 Program.Main 只认 LinkArgument，别的开关一律不看——
+    /// 网址里没转义的引号会进命令行（微软文档写明），「a" --uninstall-cleanup --remove-data "」这样能多塞参数（复查 A1）。
+    /// </summary>
+    public static bool IsLinkLaunch(IReadOnlyList<string> args)
+        => args.Any(arg => string.Equals(arg, CommandFlag, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// 网址起的那次启动里的网址：参数必须正好是「--link 网址」两个，网址是本 App 的方案开头、不超过 maxLength、不带换行和 NUL；
+    /// 多了一个参数（引号塞进来的）、少了、别的方案，一律 null（不理，也不起来）。
+    /// </summary>
+    public static string? LinkArgument(IReadOnlyList<string> args, string scheme, int maxLength)
+    {
+        if (args.Count != 2 || !string.Equals(args[0], CommandFlag, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var url = args[1];
+        return url.StartsWith(scheme + ":", StringComparison.OrdinalIgnoreCase) && url.Length <= maxLength &&
+               url.IndexOfAny(new[] { '\n', '\r', '\0' }) < 0
+            ? url
+            : null;
+    }
+
     /// <summary>名单最多记多少个（按上次发来的先后，旧的挤掉）。</summary>
     public const int MaxSources = 50;
 

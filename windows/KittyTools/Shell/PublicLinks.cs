@@ -7,7 +7,8 @@
 // - 系统打开网址时，起「KittyTools.exe --link 网址」的就是调用 ShellExecute 的那个进程——它就是发送方（Program.Main 里、单实例之前认：Identify）：
 //   · 父进程已经退出（或者进程号被别人用了：它比我们起得晚）：同 mac「发完就退出的」，算「命令行」；
 //   · 读不了它的位置：退出途中 / 退出了还没被收走的（mac 的僵尸）等最多 0.5 s、退出了算「命令行」；一直活着却读不了的（受保护的进程）认不出，不理；
-//   · 带了 --link 却拆不出网址的（太长、带换行）、认不出发送方的：不起来、不转给在跑的那个（Program.Main）；
+//   · 带了 --link 的只认「--link 网址」正好两个参数，别的开关一律不看（复查 A1：网址里没转义的引号会进命令行，能多塞 --uninstall-cleanup 这类参数；
+//     Program.Main 第一步就认它）；拆不出网址的（多了参数、太长、带换行）、认不出发送方的、浏览器发来的：不起来、不转给在跑的那个；
 //   · 系统替别人打开网址的中转进程（svchost、RuntimeBroker…，商店应用、系统界面打开网址时）：分不出是谁，不理；
 //   · 浏览器（exe 名在表里，或者注册表 StartMenuInternet、https 默认打开方式登记的）一律不认：分不出是哪个网站；
 //   · 控制台程序（PE 头的子系统是 3：cmd、PowerShell、python、node、各种命令行工具）都算「命令行」一个来源（mac：不在 .app 里的）；
@@ -50,7 +51,7 @@ internal static partial class PublicLinks
     public const string PipeCommand = "link";
 
     /// <summary>登记的命令里的那个参数（Program.Main 认：带了它却拆不出网址的不起来）。</summary>
-    public const string CommandFlag = "--link";
+    public const string CommandFlag = PublicLinkRules.CommandFlag;
 
     /// <summary>这一次启动就是网址起的（第一个进程自己那一条）：外壳起好以后交给 Receive。</summary>
     public static (string Url, LinkSender Sender)? Pending { get; set; }
@@ -73,23 +74,8 @@ internal static partial class PublicLinks
 
     // MARK: 命令行（Program.Main，WinUI 起来之前）
 
-    /// <summary>KittyTools.exe --link 网址：网址（只认本 App 的方案开头的，别的 null）。</summary>
-    public static string? ParseArgs(IReadOnlyList<string> args)
-    {
-        for (var index = 0; index + 1 < args.Count; index++)
-        {
-            if (string.Equals(args[index], CommandFlag, StringComparison.OrdinalIgnoreCase))
-            {
-                var url = args[index + 1];
-                return url.StartsWith(Scheme + ":", StringComparison.OrdinalIgnoreCase) && url.Length <= NotifyLink.MaxLength &&
-                       url.IndexOfAny(new[] { '\n', '\r', '\0' }) < 0
-                    ? url
-                    : null;
-            }
-        }
-
-        return null;
-    }
+    /// <summary>KittyTools.exe --link 网址：网址（参数正好是这两个、本 App 的方案开头的，别的 null；规则在 Core PublicLinkRules.LinkArgument）。</summary>
+    public static string? ParseArgs(IReadOnlyList<string> args) => PublicLinkRules.LinkArgument(args, Scheme, NotifyLink.MaxLength);
 
     /// <summary>
     /// 认发送方（这个进程刚被起来时、在单实例之前调）：父进程是谁，规则见文件头。null = 认不出（不理）。

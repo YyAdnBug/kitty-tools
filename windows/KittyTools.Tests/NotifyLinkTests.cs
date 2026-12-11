@@ -172,4 +172,27 @@ public sealed class NotifyLinkTests
         Assert.AreEqual(PublicLinkRules.MaxSources, many.Count);
         Assert.AreEqual("app:59", many[0].Key);
     }
+
+    [TestMethod]
+    public void LinkLaunchTakesExactlyTwoArguments()
+    {
+        // 复查 A1：登记的命令是「"exe" --link "%1"」，网址里没转义的引号会进命令行。
+        // kittytools://notify?title=a" --uninstall-cleanup --remove-data " 拆出来是下面这样：认出是网址起的，但一个参数都不认
+        var injected = new[] { "--link", "kittytools://notify?title=a", "--uninstall-cleanup", "--remove-data", "" };
+        Assert.IsTrue(PublicLinkRules.IsLinkLaunch(injected));
+        Assert.IsNull(PublicLinkRules.LinkArgument(injected, "kittytools", NotifyLink.MaxLength));
+        var quit = new[] { "--link", "kittytools://notify?title=a", "--quit" };
+        Assert.IsTrue(PublicLinkRules.IsLinkLaunch(quit));
+        Assert.IsNull(PublicLinkRules.LinkArgument(quit, "kittytools", NotifyLink.MaxLength));
+        Assert.IsTrue(PublicLinkRules.IsLinkLaunch(new[] { "--explorer", "pin", "--LINK" }), "不管在第几个、不分大小写");
+
+        Assert.AreEqual("kittytools://notify?title=a",
+            PublicLinkRules.LinkArgument(new[] { "--link", "kittytools://notify?title=a" }, "kittytools", NotifyLink.MaxLength));
+        Assert.IsNull(PublicLinkRules.LinkArgument(new[] { "kittytools://notify?title=a", "--link" }, "kittytools", NotifyLink.MaxLength));
+        Assert.IsNull(PublicLinkRules.LinkArgument(new[] { "--link", "https://example.com" }, "kittytools", NotifyLink.MaxLength));
+        Assert.IsNull(PublicLinkRules.LinkArgument(new[] { "--link", "kittytools://notify?title=a\nb" }, "kittytools", NotifyLink.MaxLength));
+        Assert.IsNull(PublicLinkRules.LinkArgument(new[] { "--link", "kittytools:" + new string('a', NotifyLink.MaxLength) }, "kittytools",
+            NotifyLink.MaxLength));
+        Assert.IsFalse(PublicLinkRules.IsLinkLaunch(new[] { "--explorer", "pin", @"C:\a\--link" }));
+    }
 }
