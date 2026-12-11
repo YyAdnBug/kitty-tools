@@ -16,6 +16,9 @@ namespace KittyTools;
 
 internal static class SettingsUi
 {
+    /// <summary>变灰的行、关着的功能、预览退淡的透明度（mac Style.disabledOpacity 0.35；PLAN-v44 照 mac，原来 0.55 / 0.45）。</summary>
+    public const double DisabledOpacity = 0.35;
+
     /// <summary>
     /// 设置卡：（身份图标）+ 标题 + 说明 + 右边控件（control 为 null 时整张卡可点，右侧显示箭头）。
     /// problem：说明写的是配置问题（没找到书签文件、未填密钥），用橙字（配置问题的语义色）。
@@ -51,7 +54,8 @@ internal static class SettingsUi
         {
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             titleRow.Children.Add(heading);
-            titleRow.Children.Add(Tag(tag));
+            // 新功能的「新」是描边的小胶囊（mac NewTag），别的标签（翻译服务的「免费」）照旧实底
+            titleRow.Children.Add(tag == Core.WhatsNew.Label ? NewTag() : Tag(tag));
             text.Children.Add(titleRow);
             title = T("{0}（{1}）", title, tag);
         }
@@ -118,7 +122,7 @@ internal static class SettingsUi
             Style = Theme.Style("Kitty.CardStyle"),
             Child = row,
             IsHitTestVisible = enabled,
-            Opacity = enabled ? 1 : 0.55,
+            Opacity = enabled ? 1 : DisabledOpacity,
             Padding = new Thickness(12, 8, 12, 8),
             MinHeight = 38,
             Background = BoxBackground(),
@@ -446,6 +450,12 @@ internal static class SettingsUi
         label.Visibility = Visibility.Visible;
     }
 
+    /// <summary>一张 <see cref="Card"/> 说明那一行的 TextBlock（还没有说明时是 null）：要单独给它做淡变时用。</summary>
+    public static TextBlock? DescriptionLabel(Border card)
+        => card.Child is Grid row &&
+           row.Children.OfType<StackPanel>().FirstOrDefault(panel => panel.Name == CardTextName) is { } text &&
+           text.Children.Count > 1 ? text.Children[1] as TextBlock : null;
+
     /// <summary>一张 <see cref="Card"/> 此刻的说明（收起了是空串）。</summary>
     public static string DescriptionOf(Border card)
         => card.Child is Grid row &&
@@ -454,11 +464,11 @@ internal static class SettingsUi
             ? label.Text
             : string.Empty;
 
-    /// <summary>原地改一张 <see cref="Card"/> 能不能点（和 Card 的 enabled 参数同一套：0.55 透明、不接点击）。</summary>
+    /// <summary>原地改一张 <see cref="Card"/> 能不能点（和 Card 的 enabled 参数同一套：DisabledOpacity、不接点击）。</summary>
     public static void SetEnabled(Border card, bool enabled)
     {
         card.IsHitTestVisible = enabled;
-        card.Opacity = enabled ? 1 : 0.55;
+        card.Opacity = enabled ? 1 : DisabledOpacity;
     }
 
     /// <summary>标题后面的小标签（翻译服务行的「免费」）：和翻译浮窗目标语言上的「自动」同一个样子（强调色 0.16 底、强调色字、10 号半粗）。</summary>
@@ -480,6 +490,23 @@ internal static class SettingsUi
             },
         };
     }
+
+    /// <summary>新功能的「新」（mac NewTag）：强调色细描边的小胶囊、强调色的字（10 号半粗），不铺底。读屏跟着标题读。</summary>
+    public static Border NewTag() => new()
+    {
+        Padding = new Thickness(4, 0, 4, 1),
+        CornerRadius = new CornerRadius(7),
+        BorderBrush = new SolidColorBrush(Theme.AccentColor),
+        BorderThickness = new Thickness(1),
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock
+        {
+            Text = Core.WhatsNew.Label,
+            FontSize = 10,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(Theme.AccentTextColor),
+        },
+    };
 
     /// <summary>左右并排的小开关（用于卡片右侧）。</summary>
     public static ToggleSwitch Toggle(bool value, Action<bool> changed, string automationName)
@@ -710,7 +737,7 @@ internal static class SettingsUi
         }
         else
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             line.Children.Add(heading);
             line.Children.Add(InfoButton(title, info));
             panel.Children.Add(line);
@@ -770,7 +797,8 @@ internal static class SettingsUi
     public static Button PushRow(string title, string detail, string? value, bool problem, Action open, string? tag = null, UIElement? keys = null,
         FrameworkElement? leading = null)
     {
-        var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // 行尾各项之间 6（mac SettingsPushRow）
+        var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         if (keys is not null)
         {
             trailing.Children.Add(keys);
@@ -790,6 +818,12 @@ internal static class SettingsUi
 
         trailing.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center });
         var card = Card(title, detail, trailing, tag: tag, leading: leading);
+        // 色块和字之间 10（mac HStack(spacing: 10)；别的行没有色块，照旧 14）
+        if (card.Child is Grid grid)
+        {
+            grid.ColumnSpacing = 10;
+        }
+
         var button = new Button
         {
             Content = card,
@@ -841,7 +875,8 @@ internal static class SettingsUi
             Content = text,
             FontSize = 13,
             Padding = new Thickness(14, 4, 14, 5),
-            MinHeight = 28,
+            MinHeight = 26,
+            FontWeight = FontWeights.Medium,
             CornerRadius = new CornerRadius(6),
             BorderThickness = new Thickness(0),
             Background = new SolidColorBrush(Theme.Argb(36, accent.R, accent.G, accent.B)),
@@ -920,7 +955,8 @@ internal static class SettingsUi
     public static UIElement Footnote(string text) => new TextBlock
     {
         Text = text,
-        FontSize = 12,
+        // 比行的副标题（12）小一号（mac 页脚 10、副标题 11）
+        FontSize = 11,
         Foreground = Theme.SecondaryText(),
         TextWrapping = TextWrapping.Wrap,
         Margin = new Thickness(12, 0, 12, 4),
@@ -948,12 +984,14 @@ internal static class SettingsUi
         texts.Children.Add(heading);
         if (!string.IsNullOrEmpty(subtitle))
         {
+            // 一句、放不下截掉（mac PageHeader / DetailHeader 的那一句单行）
             texts.Children.Add(new TextBlock
             {
                 Text = subtitle,
                 FontSize = 13,
                 Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
-                TextWrapping = TextWrapping.Wrap,
+                MaxLines = 1,
+                TextTrimming = TextTrimming.CharacterEllipsis,
             });
         }
 

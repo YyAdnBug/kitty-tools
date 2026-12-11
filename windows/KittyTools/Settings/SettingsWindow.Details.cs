@@ -95,6 +95,7 @@ internal sealed partial class SettingsWindow
         Grid.SetColumn(texts, 1);
         row.Children.Add(texts);
         AddHeader(row);
+        _titleOverride = title;
         _detailStatusForProbe = status;
         return (titleText, status);
     }

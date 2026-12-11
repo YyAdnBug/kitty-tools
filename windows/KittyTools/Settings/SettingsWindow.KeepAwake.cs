@@ -211,7 +211,8 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void BuildPluginsPage()
     {
-        AddHeader(PageHeader("plugins"));
+        // 页头那一句：添加了几个（mac PluginsPage）
+        AddHeader(PageHeader("plugins", T("添加了 {0} 个，共 {1} 个", Features.Plugins.Count(Features.IsOn), Features.Plugins.Count())));
         _content.Children.Add(SettingsUi.Section(T("全部插件"), null,
             T("新装时插件都没添加；从旧版升级上来的，原来开着的照旧添加着。添加了才出现在托盘、主界面、快捷键和启动器里；移除就是关掉，设置和数据留着，再添加就回来。")));
         foreach (var plugin in Features.Plugins.OrderBy(plugin => Features.IsOn(plugin) ? 0 : 1))
@@ -239,6 +240,13 @@ internal sealed partial class SettingsWindow
             card.Tag = "plugin:" + page;
             _content.Children.Add(card);
         }
+
+        // 页底两行（mac PluginsPage）：功能的开关在哪、自己写小命令的脚本命令
+        _content.Children.Add(new Border { Height = 8 });
+        _content.Children.Add(SettingsUi.PushRow(T("功能"), T("剪贴板、启动器、翻译、截图、录制、便签这些的开关"), null, false, () => OpenFeaturesPage(true),
+            leading: PushTile("general", "\uE80A")));
+        _content.Children.Add(SettingsUi.PushRow(T("脚本命令"), T("想自己写个小命令，在启动器里跑"), null, false, () => OpenLauncherSubpage("scripts"),
+            leading: PushTile("launcher", Glyphs.CommandPrompt)));
     }
 
     /// <summary>从启动器「添加…插件」来（mac SettingsNavigation.focusedPlugin）：打开全部插件，滚到那张卡，描两秒强调色。</summary>

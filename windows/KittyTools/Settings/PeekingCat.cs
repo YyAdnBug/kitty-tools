@@ -112,12 +112,20 @@ internal sealed class PeekingCat
         _blink = _queue.CreateTimer();
         _blink.IsRepeating = false;
         _blink.Tick += (_, _) => Safely(BlinkTick);
-        // ponytail: 只在卸载时停眨眼；窗口最小化、被挡住、锁屏时计时照跑（每 3–5 秒一段合成动画）。要停就接窗口的显隐。
+        // 卸载时停眨眼的计时；窗口在后台、藏着、锁屏时计时照排、到点不眨（Animates）。
         root.Loaded += (_, _) => Safely(OnLoaded);
         root.Unloaded += (_, _) => _blink.Stop();
         root.ActualThemeChanged += (_, _) => ApplyRim();
         root.Tapped += (_, _) => Safely(Poke);
     }
+
+    /// <summary>
+    /// 现在能不能动（mac animates = !reduceMotion && appearsActive，眨眼另看窗口看不看得见、屏幕醒没醒）：设置窗把自己的
+    /// 「在前台、显示着、没锁屏」交进来；不能动时探头、眨眼、跟指针、点一下、点头都不做，摆成趴好的样子。
+    /// </summary>
+    public static Func<bool>? Active { get; set; }
+
+    private static bool Animates => !Motion.Reduced && (Active?.Invoke() ?? true);
 
     /// <summary>width × HeightFor(width) 的一块</summary>
     public FrameworkElement View { get; }
@@ -130,7 +138,7 @@ internal sealed class PeekingCat
     /// <summary>点一下头（引导里打上一个勾）：往下点、回弹一点、停稳，耳朵跟着晃</summary>
     public void Nod() => Safely(() =>
     {
-        if (Motion.Reduced || !_ready)
+        if (!Animates || !_ready)
         {
             return;
         }
@@ -143,7 +151,7 @@ internal sealed class PeekingCat
     /// <summary>指针相对猫眼睛的位置（−1…1）；null = 不在框里，回正。眼睛跟手、头慢半拍（眼睛先到、头后到，看着像在看）</summary>
     public void LookAt(Point? gaze) => Safely(() =>
     {
-        if (Motion.Reduced || !_ready)
+        if (!Animates || !_ready)
         {
             return;
         }
@@ -200,7 +208,7 @@ internal sealed class PeekingCat
     /// <summary>探头：头晚 0.12 s 从框沿下面冒上来（catRise，带回弹），爪子再晚 0.17 s 搭上（catGrip：从低 18、压扁到 0.85 弹回），耳朵再晚 0.12 s 晃</summary>
     private void PeekIn()
     {
-        if (Motion.Reduced)
+        if (!Animates)
         {
             return;
         }
@@ -226,7 +234,7 @@ internal sealed class PeekingCat
     /// <summary>点一下：头往下一缩（预备，snap）、0.11 s 后弹回来（catRise），耳朵抖一下，再过 0.14 s 眨一下眼</summary>
     private void Poke()
     {
-        if (Motion.Reduced || !_ready)
+        if (!Animates || !_ready)
         {
             return;
         }
@@ -283,7 +291,8 @@ internal sealed class PeekingCat
 
     private void BlinkTick()
     {
-        if (!Motion.Reduced)
+        // 看不见、设置窗在后台、锁着屏时这一下不眨（mac WindowVisibility + ScreenWake + appearsActive），计时照排
+        if (Animates)
         {
             if (_happy)
             {

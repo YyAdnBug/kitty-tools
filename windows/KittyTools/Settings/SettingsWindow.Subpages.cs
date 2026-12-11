@@ -67,6 +67,7 @@ internal sealed partial class SettingsWindow
             var title = SettingsIndex.SubpageTitle(page, sub);
             var (family, glyph) = SubpageLook(page, sub);
             AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
+            _titleOverride = title;
         }
 
         if (Features.ForPage(page) is { } feature)
@@ -101,6 +102,17 @@ internal sealed partial class SettingsWindow
         ("finderMenu", "skip") => ("finderMenu", "\uF012"),
         _ => (FamilyForPage(page), Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General),
     };
+
+    /// <summary>
+    /// 原来就有的推进页（功能、应用、网页搜索、脚本命令、怎么写脚本、命令和别名）的页头：色块用子页自己的（SubpageLook，和推进行同一个），
+    /// 工具栏和窗口标题换成子页名（mac 推进后 navigationTitle 是子页的）。
+    /// </summary>
+    private void AddSubpageTitle(string title, string status, string page, string sub, bool problem = false)
+    {
+        var (family, glyph) = SubpageLook(page, sub);
+        AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
+        _titleOverride = title;
+    }
 
     /// <summary>推进行行首的 24 色块。</summary>
     private static Border PushTile(string family, string glyph) => KindTile.Create(family, glyph, 24);

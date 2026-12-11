@@ -164,7 +164,7 @@ internal sealed partial class SettingsWindow
     private void BuildLauncherCommands()
     {
         SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
-        AddHeader(Header(T("命令和别名"), T("启动器里要打的词、开关和快捷键")));
+        AddSubpageTitle(T("命令和别名"), T("改在启动器里要打的词，关掉用不上的"), "launcher", "commands");
 
         var search = new TextBox { PlaceholderText = T("按名字或别名找"), Text = _commandFilter };
         AutomationProperties.SetName(search, T("搜索命令"));

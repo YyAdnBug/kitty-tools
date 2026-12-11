@@ -42,6 +42,9 @@ internal sealed partial class SettingsWindow
 
     private TextBlock _toolbarTitle = null!;
 
+    /// <summary>推进去的子页、详情页的名字：工具栏和窗口标题写它（mac 推进后 navigationTitle 是子页的）；null = 页名。</summary>
+    private string? _titleOverride;
+
     /// <summary>‹ 点了做什么（这一页 SetBack 给的；null = 灰着）。</summary>
     private Action? _backAction;
 
@@ -139,15 +142,19 @@ internal sealed partial class SettingsWindow
         };
         Grid.SetRow(sidebarScroll, 2);
         sidebar.Children.Add(sidebarScroll);
+        // 「没有匹配的设置」在侧栏列表那一块的正中（mac List 的 overlay）
         _noMatch = new TextBlock
         {
             Text = T("没有匹配的设置"),
             FontSize = 13,
             Foreground = Theme.SecondaryText(),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 24, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
+        Grid.SetRow(_noMatch, 2);
+        sidebar.Children.Add(_noMatch);
 
         // ---- 「高级…」那一层
         _sheetLayer = new Grid
@@ -258,8 +265,16 @@ internal sealed partial class SettingsWindow
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         };
-        var dot = NewMark.Dot();
-        dot.Visibility = Visibility.Collapsed;
+        // 行尾的「新」（mac 侧栏行的 badge：强调色的字，选中那一行上换成强调色上的字）
+        var dot = new TextBlock
+        {
+            Text = WhatsNew.Label,
+            FontSize = 12,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(Theme.AccentTextColor),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+        };
         var line = new Grid { ColumnSpacing = 8 };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -304,6 +319,10 @@ internal sealed partial class SettingsWindow
                 ? Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0))
                 : hovered ? Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         row.Label.Foreground = emphasized ? new SolidColorBrush(Theme.OnAccentColor) : Theme.PrimaryText();
+        if (row.Dot is TextBlock badge)
+        {
+            badge.Foreground = new SolidColorBrush(emphasized ? Theme.OnAccentColor : Theme.AccentTextColor);
+        }
         AutomationProperties.SetItemStatus(row.Button, selected ? T("已选中") : string.Empty);
     }
 
@@ -383,7 +402,7 @@ internal sealed partial class SettingsWindow
                 foreach (var page in group.Pages)
                 {
                     var row = _pageItems[page];
-                    row.Tile.Opacity = group.IsOff ? 0.45 : 1;
+                    row.Tile.Opacity = group.IsOff ? SettingsUi.DisabledOpacity : 1;
                     row.Dot.Visibility = marked.Contains(page) ? Visibility.Visible : Visibility.Collapsed;
                     var spoken = group.IsOff ? T("{0}，已关闭", row.Title) : row.Title;
                     AutomationProperties.SetName(row.Button, marked.Contains(page) ? T("{0}，{1}", spoken, WhatsNew.Spoken) : spoken);
@@ -392,7 +411,6 @@ internal sealed partial class SettingsWindow
             }
 
             _noMatch.Visibility = matches.Count == 0 && results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            _sidebarRows.Children.Add(_noMatch);
         }
 
         UpdateNavSelection();
@@ -431,6 +449,8 @@ internal sealed partial class SettingsWindow
         };
         Grid.SetColumn(chevron, 2);
         grid.Children.Add(chevron);
+        // 箭头只在指针停上去时出现（mac 系统侧栏 Section 的展开箭头）；键盘焦点落上去时也出现
+        chevron.Opacity = 0;
         var button = new Button
         {
             Content = grid,
@@ -442,6 +462,10 @@ internal sealed partial class SettingsWindow
             CornerRadius = new CornerRadius(5),
         };
         SettingsUi.Plain(button, Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)));
+        button.PointerEntered += (_, _) => chevron.Opacity = 1;
+        button.PointerExited += (_, _) => chevron.Opacity = 0;
+        button.GotFocus += (_, _) => chevron.Opacity = 1;
+        button.LostFocus += (_, _) => chevron.Opacity = 0;
         AutomationProperties.SetName(button, T("{0}，{1}", shown, expanded ? T("已展开") : T("已折叠")));
         var name = group.IsOff ? "off" : group.Title ?? string.Empty;
         button.Click += (_, _) =>
@@ -474,7 +498,7 @@ internal sealed partial class SettingsWindow
             PaintRow(row);
         }
 
-        var title = PageTitle(_currentPage);
+        var title = _titleOverride ?? PageTitle(_currentPage);
         _toolbarTitle.Text = title;
         Title = title;
     }
@@ -595,7 +619,9 @@ internal sealed partial class SettingsWindow
         AutomationProperties.SetName(card, title);
         card.KeyDown += (_, args) =>
         {
-            if (args.Key == VirtualKey.Escape)
+            // Esc 关；↩ 是「完成」（mac .defaultAction）——焦点在输入框里、下拉开着时 Enter 留给它们
+            var typing = args.OriginalSource is TextBox or PasswordBox or ComboBox { IsDropDownOpen: true };
+            if (args.Key == VirtualKey.Escape || args.Key == VirtualKey.Enter && !typing)
             {
                 args.Handled = true;
                 OpenSubpage(page, null);

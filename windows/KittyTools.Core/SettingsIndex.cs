@@ -335,7 +335,7 @@ public static class SettingsIndex
         Row("translate.services", null, "翻译服务", "服务,密钥,智谱,OpenAI,Anthropic,DeepL,Google,百度,有道,微软,火山,腾讯,AI,模型");
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
-        Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,屏幕上方", "TranslateWindowPosition");
+        Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,跟随鼠标,屏幕上方", "TranslateWindowPosition");
         Row("translate.keys", null, "翻译浮窗里的按键", "按键,速查");
         Row("translate.wordMode", "lookup", "查单个词时大模型按词典回答", "查词,词典,单词,音标,例句", "TranslateWordLookup");
         Row("translate.pronunciation", "lookup", "英文单词发音", "发音,真人发音,美音,英音,有道", "TranslateWordRecording", "TranslateWordAccent");

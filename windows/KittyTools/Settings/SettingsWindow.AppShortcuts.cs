@@ -80,7 +80,7 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private static void DimForDemo(Border card, bool enabled)
     {
-        card.Opacity = enabled ? 1 : 0.55;
+        card.Opacity = enabled ? 1 : SettingsUi.DisabledOpacity;
         SetControlsEnabled(card, enabled);
     }
 

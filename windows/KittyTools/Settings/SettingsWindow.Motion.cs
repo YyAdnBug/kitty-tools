@@ -24,10 +24,12 @@ internal sealed partial class SettingsWindow
     /// <summary>这一页开着的、要在换页时停下的东西（预览舞台、演示舞台的计时）。</summary>
     private readonly List<Action> _pageStops = new();
 
-    /// <summary>页建好之后：侧栏换了一行就淡入，同一行里推进深了一层就从右边滑进来。</summary>
+    /// <summary>
+    /// 页建好之后：换了一页就淡入（从「插件」进某个插件的设置页也算换页，同 mac：navigation.page 变了），同一页里推进深了一层就从右边滑进来。
+    /// </summary>
     private void Arrive()
     {
-        var page = SelectedSidebarPage;
+        var page = _currentPage;
         var depth = RouteDepth();
         if (_active && AppWindow.IsVisible && _arrivedPage is not null)
         {
@@ -47,12 +49,11 @@ internal sealed partial class SettingsWindow
         _arrivedDepth = depth;
     }
 
-    /// <summary>推进了几层：子页（怎么写脚本是两层）、详情、翻译服务详情、从「插件」推进去的插件页各算一层；「高级…」是表单，不算。</summary>
+    /// <summary>推进了几层：子页（怎么写脚本是两层）、详情、翻译服务详情各算一层；「高级…」是表单，不算；插件的页是换页。</summary>
     private int RouteDepth()
         => (_subpage is { } sub && sub != SettingsIndex.Advanced ? (sub == "script-guide" ? 2 : 1) : 0)
            + (_detail is not null ? 1 : 0)
-           + (_serviceDetail is not null ? 1 : 0)
-           + (_currentPage != "plugins" && SettingsSidebar.PluginPages.Contains(_currentPage) ? 1 : 0);
+           + (_serviceDetail is not null ? 1 : 0);
 
     /// <summary>这一页钉在页头下面的实时预览（设置焕新 A2）；改了相关的设置调 RefreshPreview。</summary>
     private SettingsPreview? _preview;
@@ -148,7 +149,8 @@ internal sealed partial class SettingsWindow
             var compositor = ElementCompositionPreview.GetElementVisual(card).Compositor;
             var accent = Theme.AccentColor;
             var sprite = compositor.CreateSpriteVisual();
-            sprite.Brush = compositor.CreateColorBrush(Windows.UI.Color.FromArgb(56, accent.R, accent.G, accent.B));
+            // 强调色 16%（mac rowFlash），字照样看得清
+            sprite.Brush = compositor.CreateColorBrush(Windows.UI.Color.FromArgb(41, accent.R, accent.G, accent.B));
             sprite.Size = new Vector2((float)card.ActualWidth, (float)card.ActualHeight);
             var radius = (float)Math.Max(card.CornerRadius.TopLeft, card.CornerRadius.BottomLeft);
             if (radius > 0)
@@ -162,7 +164,8 @@ internal sealed partial class SettingsWindow
             ElementCompositionPreview.SetElementChildVisual(card, sprite);
             var fade = compositor.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 1f);
-            fade.InsertKeyFrame(1f, 0f, compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0f), new Vector2(0.7f, 1f)));
+            // easeOut 1.2 s（mac Style.Curve.rowFlash）
+            fade.InsertKeyFrame(1f, 0f, compositor.CreateCubicBezierEasingFunction(new Vector2(0f, 0f), new Vector2(0.58f, 1f)));
             fade.Duration = TimeSpan.FromSeconds(1.2);
             var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
             sprite.StartAnimation("Opacity", fade);

@@ -344,7 +344,8 @@ internal sealed partial class SettingsWindow
             cat.View.HorizontalAlignment = HorizontalAlignment.Right;
             cat.View.VerticalAlignment = VerticalAlignment.Top;
             cat.View.Margin = new Thickness(0, 0, 18, 0);
-            var stage = new Grid();
+            // 猫不占位置（mac overlay + offset −edge）：整块往上挪回猫冒出来的那一截，卡片离标题还是 18（StackPanel 间距 14 + 4），猫叠进标题右边的空处
+            var stage = new Grid { Margin = new Thickness(0, 4 - PeekingCat.EdgeFor(catWidth), 0, 0) };
             stage.Children.Add(card);
             stage.Children.Add(cat.View);
             panel.Children.Add(stage);
@@ -352,9 +353,6 @@ internal sealed partial class SettingsWindow
         else
         {
             _onboardingCat = null;
-        }
-        else
-        {
             // 一行都列不出（一个功能都没勾，或勾的功能没有默认键）：换成「都准备好了」（同 mac TryScreen，REVIEW R94）
             panel.Children[panel.Children.IndexOf(heading)] = OnboardingHeading(T("都准备好了"), Features.Listed.Any(Features.IsOn)
                 ? T("点托盘图标就能用；快捷键到 设置 › 快捷键 里设")

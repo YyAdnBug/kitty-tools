@@ -114,10 +114,17 @@ internal sealed partial class SettingsWindow
 
         // 照屏幕上的方位左边在前（mac 9acd4306）；默认仍是右边，存的值不变。
         // 位置、样式、大小换成缩略图（设置焕新 A5，mac NoteDeckThumbnail），左边那句随选项换
+        // 三行的缩略图互相照着画（换了边，「样式」「大小」那两行也画到那一边去）：改了就重建这个子页（mac 三行都读同一组设置）
+        void SaveDeck(Action change)
+        {
+            Save(change);
+            DispatcherQueue.TryEnqueue(() => RebuildIfShowing("notes", "deck"));
+        }
+
         Deck(() => Anchor("notes.deckEdge", AddCard(Thumbnails.Row(T("位置"), index => index == 0 ? T("贴在屏幕左边") : T("贴在屏幕右边"), null,
             new[] { T("左边"), T("右边") },
             index => Thumbnails.Deck(index == 0 ? "left" : "right", settings.NotesDeckStyle, settings.NotesDeckSize),
-            settings.NotesDeckEdge == "left" ? 0 : 1, index => Save(() => settings.NotesDeckEdge = index == 0 ? "left" : "right")))));
+            settings.NotesDeckEdge == "left" ? 0 : 1, index => SaveDeck(() => settings.NotesDeckEdge = index == 0 ? "left" : "right")))));
         var displays = Displays.All().Select(display => display.Name).ToList();
         if (displays.Count > 1)
         {
@@ -144,15 +151,16 @@ internal sealed partial class SettingsWindow
             }))));
         }
 
-        Deck(() => Anchor("notes.deckStyle", AddCard(Thumbnails.Row(T("样式"), index => index == 1 ? T("一列小色块，省地方") : T("标签上露出标题"), null,
+        Deck(() => Anchor("notes.deckStyle", AddCard(Thumbnails.Row(T("样式"), index => index == 1 ? T("只有一排纸色，更省地方") : T("每张标签上写着标题"), null,
             new[] { T("带标题的标签"), T("只有色块") },
             index => Thumbnails.Deck(settings.NotesDeckEdge, index == 1 ? "chips" : "tabs", settings.NotesDeckSize),
-            settings.NotesDeckStyle == "chips" ? 1 : 0, index => Save(() => settings.NotesDeckStyle = index == 1 ? "chips" : "tabs")))));
+            settings.NotesDeckStyle == "chips" ? 1 : 0, index => SaveDeck(() => settings.NotesDeckStyle = index == 1 ? "chips" : "tabs")))));
         var sizes = new[] { "small", "standard", "large" };
-        Deck(() => Anchor("notes.deckSize", AddCard(Thumbnails.Row(T("大小"), index => T("标签和打开的便签一起变"), null,
+        var sizeNotes = new[] { T("标签窄一点，少挡东西"), T("标签标准大小"), T("标签宽一点，字大一点") };
+        Deck(() => Anchor("notes.deckSize", AddCard(Thumbnails.Row(T("大小"), index => sizeNotes[index], null,
             new[] { T("小"), T("标准"), T("大") },
             index => Thumbnails.Deck(settings.NotesDeckEdge, settings.NotesDeckStyle, sizes[index]),
-            Math.Max(Array.IndexOf(sizes, settings.NotesDeckSize), 1), index => Save(() => settings.NotesDeckSize = sizes[index])))));
+            Math.Max(Array.IndexOf(sizes, settings.NotesDeckSize), 1), index => SaveDeck(() => settings.NotesDeckSize = sizes[index])))));
         Deck(() => Anchor("notes.deckSense", AddRadios(T("感应范围"), T("鼠标离屏幕边缘多近就展开"), new[] { T("窄"), T("标准"), T("宽"), T("很宽") },
             Math.Max(Array.IndexOf(NoteDeckOptions.SenseChoices, settings.NotesDeckSense), 1),
             index => Save(() => settings.NotesDeckSense = NoteDeckOptions.SenseChoices[index]))));

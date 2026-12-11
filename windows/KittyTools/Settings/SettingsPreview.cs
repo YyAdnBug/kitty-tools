@@ -54,6 +54,9 @@ internal sealed class SettingsPreview
     private FrameworkElement? _shot;
     private string _drawnKey = string.Empty;
 
+    /// <summary>晾衣绳这会儿挂着没有（换走时往上收）。</summary>
+    private bool _ropeShown;
+
     public FrameworkElement View { get; }
 
     public SettingsPreview(Scene scene, Feature? gate)
@@ -77,7 +80,8 @@ internal sealed class SettingsPreview
         var view = new Border
         {
             Height = StageHeight,
-            CornerRadius = new CornerRadius(8),
+            // 圆角同卡片（mac Style.Radius.card 10）
+            CornerRadius = new CornerRadius(10),
             BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
             BorderThickness = new Thickness(1),
             Child = _canvas,
@@ -118,7 +122,13 @@ internal sealed class SettingsPreview
         }
 
         animate &= _drawnKey.Length > 0;
-        View.Opacity = _gate is { } feature && !Features.IsOn(feature) ? 0.45 : 1;
+        // 减弱动态效果时不挪不落，整块换成新的样子、淡入（mac 按设置换 id + .transition(.opacity)）
+        if (animate && Motion.Reduced)
+        {
+            Motion.FadeIn(_canvas, MotionCurves.ReducedFadeSeconds);
+        }
+
+        View.Opacity = _gate is { } feature && !Features.IsOn(feature) ? SettingsUi.DisabledOpacity : 1;
         var settings = SettingsService.Current;
         switch (_scene)
         {
@@ -205,21 +215,22 @@ internal sealed class SettingsPreview
             Center(_ghost!, ghostAt);
         }
 
-        Show(_ghost!, ghost is not null, animate);
+        // 刚新建的虚线框、指针还在画布左上角：直接摆成该有的透明度，不淡（不然在 (0,0) 闪一下）
+        Show(_ghost!, ghost is not null, animate && !contentChanged);
         if (cursor is { } cursorAt)
         {
             Canvas.SetLeft(_cursor!, cursorAt.X);
             Canvas.SetTop(_cursor!, cursorAt.Y);
         }
 
-        Show(_cursor!, cursor is not null, animate);
+        Show(_cursor!, cursor is not null, animate && !contentChanged);
     }
 
     /// <summary>剪贴板面板（mac ClipboardPanelSketch 缩到一半）：搜索条 + 几行，选中那一行照「选中时原地展开预览」展开；图片行、链接预览照设置画。</summary>
     private static FrameworkElement ClipboardPanel(bool lens, bool imageRows, bool linkPreview)
     {
         var rows = new StackPanel { Spacing = 3 };
-        rows.Children.Add(SearchBar());
+        rows.Children.Add(SearchBar(tag: true));
         rows.Children.Add(Row(Theme.Family.Clipboard, 0.55, selected: true));
         if (lens)
         {
@@ -259,7 +270,18 @@ internal sealed class SettingsPreview
         }
 
         rows.Children.Add(Row(Theme.Family.Clipboard, 0.4));
-        return Panel(rows, 120, lens || imageRows ? 79 : 66);
+        if (!lens)
+        {
+            // 关着透镜一屏多露出一行（mac ClipboardPanelSketch）
+            rows.Children.Add(Row(Theme.Family.Clipboard, 0.48));
+        }
+
+        rows.Children.Add(Footer());
+        // 高按内容算（搜索条 10 + 两行 24 + 底栏 9 + 间距、内边距和描边），不再写死：默认三项都开着时原来最后一行被裁掉
+        var height = 14 + 10 + 3 + 12 + 3 + 12 + 3 + 10
+            + (lens ? 3 + (linkPreview ? 13 : 9) : 3 + 12)
+            + (imageRows ? 3 + 12 : 0);
+        return Panel(rows, 120, height, radius: 6);
     }
 
     /// <summary>启动器面板（mac MiniPanel launcher）：搜索条 + 三行，行首是色块，第一行选中。</summary>
@@ -289,16 +311,17 @@ internal sealed class SettingsPreview
             cards.Children.Add(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6), Background = new SolidColorBrush(tint), Child = stack });
         }
 
-        return Panel(cards, 132, 30 + 24 * scale);
+        // 两张卡：内边距 6 × 2 + 两行字（3 × scale）+ 行距；100% 时 62（mac MiniPanel translate）
+        return Panel(cards, 132, 50 + 12 * scale);
     }
 
-    /// <summary>一块缩小的浮层：面板的底（卡片色）+ 发丝线 + 圆角 8，内容从顶上排。</summary>
-    private static Border Panel(UIElement content, double width, double height)
+    /// <summary>一块缩小的浮层：面板的底（卡片色）+ 发丝线 + 圆角，内容从顶上排。</summary>
+    private static Border Panel(UIElement content, double width, double height, double radius = 8)
         => new()
         {
             Width = width,
             Height = height,
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(radius),
             Padding = new Thickness(6),
             Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark ? Color.FromArgb(242, 44, 44, 46) : Color.FromArgb(245, 250, 250, 250)),
             BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
@@ -306,12 +329,35 @@ internal sealed class SettingsPreview
             Child = content,
         };
 
-    private static FrameworkElement SearchBar()
+    /// <summary>搜索条：放大镜 + 一道灰条；tag 时中间一枚强调色的筛选标签（剪贴板面板的「文字」那种胶囊）。</summary>
+    private static FrameworkElement SearchBar(bool tag = false)
     {
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Height = 10 };
         bar.Children.Add(new FontIcon { Glyph = Glyphs.Search, FontSize = 6, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center });
-        bar.Children.Add(Bar(50, 3, 0.14));
+        if (tag)
+        {
+            var accent = Theme.AccentColor;
+            bar.Children.Add(new Border { Width = 14, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(Theme.Argb(64, accent.R, accent.G, accent.B)) });
+        }
+
+        bar.Children.Add(Bar(tag ? 36 : 50, 3, 0.14));
         return bar;
+    }
+
+    /// <summary>剪贴板面板的底栏：左边条数、右边「粘贴」+ 强调色键帽、「⋯」（灰条示意，mac ClipboardPanelSketch 的底栏）。</summary>
+    private static FrameworkElement Footer()
+    {
+        var accent = Theme.AccentColor;
+        var footer = new Grid { Height = 9, Margin = new Thickness(0, 1, 0, 0) };
+        footer.Children.Add(new Border { Width = 18, Height = 2, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left,
+            Background = Theme.PrimaryText(), Opacity = 0.18 });
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        right.Children.Add(Bar(12, 2, 0.22));
+        right.Children.Add(new Border { Width = 7, Height = 6, CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(accent) });
+        right.Children.Add(Bar(8, 2, 0.18));
+        footer.Children.Add(right);
+        return footer;
     }
 
     private static FrameworkElement Row(Color tile, double width, bool selected = false)
@@ -388,6 +434,13 @@ internal sealed class SettingsPreview
             // 绳子从屏幕顶上落下来（同真的晾衣绳出来，island）
             Motion.SlideFrom(_rope!, 0, -40, MotionCurve.Island);
         }
+        else if (animate && _ropeShown)
+        {
+            // 换走时绳子往上收回去（mac .move(edge: .top)）
+            Motion.SlideTo(_rope!, 0, -40, MotionCurve.Retract);
+        }
+
+        _ropeShown = hanging;
     }
 
     /// <summary>截下来的那一张：一块粉到橙的渐变当截图，圆角 3、发丝线（66 × 40，按去处缩放）。</summary>

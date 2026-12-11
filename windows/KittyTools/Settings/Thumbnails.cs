@@ -25,7 +25,7 @@ internal static class Thumbnails
     /// changed(i) 选了第 i 项（调用方存设置）。返回那一行（Card，GroupCards 照样连进框里）。
     /// </summary>
     public static Border Row(string title, Func<int, string> caption, string? info, string[] names, Func<int, FrameworkElement> draw,
-        int selected, Action<int> changed)
+        int selected, Action<int> changed, double width = Width, double height = Height)
     {
         var current = Math.Clamp(selected, 0, names.Length - 1);
         var picker = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
@@ -39,19 +39,21 @@ internal static class Thumbnails
             for (var i = 0; i < rings.Count; i++)
             {
                 var on = i == index;
-                rings[i].BorderBrush = on ? new SolidColorBrush(Theme.AccentColor) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                 labels[i].FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
                 labels[i].Foreground = on ? Theme.PrimaryText() : Theme.SecondaryText();
                 AutomationProperties.SetItemStatus(buttons[i], on ? T("已选中") : string.Empty);
-                if (on && animate)
-                {
-                    Motion.FadeIn(rings[i], Core.MotionCurves.FadeInSeconds);
-                }
+                // 选中圈只淡入 / 淡出（mac fadeIn），不做别的动画
+                Motion.Fade(rings[i], on ? 1f : 0f, animate ? Core.MotionCurves.FadeInSeconds : 0.001);
             }
 
             if (card is not null)
             {
                 SettingsUi.SetDescription(card, caption(index));
+                // 左边那句跟着换，淡进来（mac .contentTransition(.opacity)）
+                if (animate && SettingsUi.DescriptionLabel(card) is { } label)
+                {
+                    Motion.FadeIn(label, Core.MotionCurves.FadeInSeconds);
+                }
             }
         }
 
@@ -71,12 +73,12 @@ internal static class Thumbnails
         {
             var at = index;
             var thumbnail = draw(index);
-            thumbnail.Width = Width;
-            thumbnail.Height = Height;
+            thumbnail.Width = width;
+            thumbnail.Height = height;
             var frame = new Border
             {
-                Width = Width,
-                Height = Height,
+                Width = width,
+                Height = height,
                 CornerRadius = new CornerRadius(6),
                 BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
                 BorderThickness = new Thickness(0.5),
@@ -84,12 +86,19 @@ internal static class Thumbnails
                 Margin = new Thickness(4),
             };
             // 选中圈：外圆角 10（= 6 + 缝 1.5 + 圈 2.5，同心）
-            var ring = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(2.5), IsHitTestVisible = false };
+            var ring = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                BorderThickness = new Thickness(2.5),
+                BorderBrush = new SolidColorBrush(Theme.AccentColor),
+                IsHitTestVisible = false,
+            };
             var slot = new Grid();
             slot.Children.Add(frame);
             slot.Children.Add(ring);
             var label = new TextBlock { Text = names[index], FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, MaxLines = 1 };
-            var stack = new StackPanel { Spacing = 2 };
+            // 缩略图和名字之间 8（mac 选中圈的 4 + 间距 4）
+            var stack = new StackPanel { Spacing = 4 };
             stack.Children.Add(slot);
             stack.Children.Add(label);
             var button = new Button
@@ -100,8 +109,14 @@ internal static class Thumbnails
                 CornerRadius = new CornerRadius(10),
             };
             SettingsUi.Plain(button);
-            AutomationProperties.SetName(button, names[index]);
+            // 读屏念「行名，选项」（mac 一排是一组、组名是行名：「截完图放哪，角落的缩略图，已选中」）
+            AutomationProperties.SetName(button, T("{0}，{1}", title, names[index]));
             button.Click += (_, _) => Pick(at);
+            // 按下去整张淡一点（mac ThumbnailButtonStyle 0.75），不缩放
+            button.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => stack.Opacity = 0.75), handledEventsToo: true);
+            button.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => stack.Opacity = 1), handledEventsToo: true);
+            button.PointerCaptureLost += (_, _) => stack.Opacity = 1;
+            button.PointerExited += (_, _) => stack.Opacity = 1;
             button.KeyDown += (_, args) =>
             {
                 var step = args.Key switch

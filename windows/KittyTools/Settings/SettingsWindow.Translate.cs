@@ -144,8 +144,10 @@ internal sealed partial class SettingsWindow
             SettingsSummary.TranslateHistory(settings.TranslateHistoryEnabled, settings.TranslateHistoryLimit)));
 
         _content.Children.Add(new Border { Height = 8 });
-        Ungated(Anchor("translate.keys", AddShortcutsRow("translate", T("翻译浮窗里的按键"),
-            T("Enter 翻译，Ctrl+1–9 复制结果，Ctrl+H 看历史"))));
+        // 跟着功能变灰（同 mac：翻译关着时快捷键页也没有这一节）
+        Anchor("translate.keys", AddShortcutsRow("translate", T("翻译浮窗里的按键"),
+            T("Enter 翻译，Ctrl+1–9 复制结果，Ctrl+H 看历史"),
+            T("Ctrl+R 重新翻译；划词来的翻译可以「替换原文」。")));
         AddAdvancedRow("translate");
         Log.Info($"settings.translate.build-done services={store.Services.Count}");
     }
@@ -622,6 +624,7 @@ internal sealed partial class SettingsWindow
         header.Children.Add(ServiceTile.Create(service, 40));
         header.Children.Add(titles);
         AddHeader(header);
+        _titleOverride = TranslateKinds.DisplayName(service.Name);
         RefreshStatus();
 
         void Save()
