@@ -87,7 +87,8 @@ internal static class TranslateKinds
         (DeepL, _) => "Auth Key",
         (Microsoft, _) => "Key",
         (Baidu, "appId") => "App ID",
-        (Baidu, _) => T("密钥"),
+        // 「密钥」单独一个显式键（同 mac）：英文是 Secret Key，不和「密钥」组名（Keys）撞
+        (Baidu, _) => L10n.Id("translate.baidu.secret", "密钥"),
         (Youdao, "appKey") => T("应用 ID"),
         (Youdao, _) => T("应用密钥"),
         (Volcengine, "accessKey") => "Access Key",
