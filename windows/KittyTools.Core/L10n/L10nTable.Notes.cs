@@ -355,6 +355,7 @@ public static partial class L10nTable
         ("finderMenu.preview.lead", "Right-click"),
         ("finderMenu.preview.trail", ":"),
         ("「翻译」在 Kitty Tools 里关着", "Translate is turned off in Kitty Tools"),
+        ("「截图」在 Kitty Tools 里关着", "Screenshot is turned off in Kitty Tools"),
         ("读不了，或者文件太大", "Couldn’t read it, or the file is too large"),
         ("有 {0} 张没钉上", "{0|{0} image wasn’t pinned|{0} images weren’t pinned}"),
         ("读不了或者文件太大；一次最多钉 {0} 张，后面的也没钉", "{0|Couldn’t read some, or they’re too large; you can pin up to {0} image at a time, so the rest weren’t pinned either|Couldn’t read some, or they’re too large; you can pin up to {0} images at a time, so the rest weren’t pinned either}"),

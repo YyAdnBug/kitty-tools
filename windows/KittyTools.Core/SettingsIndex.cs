@@ -457,7 +457,7 @@ public static class SettingsIndex
             "FinderMenuTransfer", "FinderMenuCopyTo", "FinderMenuCompress", "FinderMenuExtract",
             "FinderMenuTopNewFile", "FinderMenuTopCopyPath", "FinderMenuTopCopyName", "FinderMenuTopCopyText", "FinderMenuTopTranslateText",
             "FinderMenuTopPin", "FinderMenuTopTransfer", "FinderMenuTopCopyTo", "FinderMenuTopCompress", "FinderMenuTopExtract");
-        Row("finderMenu.icons", null, "菜单里显示图标", "图标,关闭图标,样式,统一,对齐", "FinderMenuIcons");
+        Row("finderMenu.icons", null, "菜单里显示图标", "图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐", "FinderMenuIcons");
         Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git,忽略", "FinderCompressSkip");
         Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");

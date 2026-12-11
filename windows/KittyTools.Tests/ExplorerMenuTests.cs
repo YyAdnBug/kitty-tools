@@ -304,9 +304,30 @@ public sealed class ExplorerMenuTests
         Assert.AreEqual("图片才有", ExplorerMenuRules.Absence(ExplorerItem.Pin, ExplorerTarget.Archive));
         Assert.AreEqual("压缩包才有", ExplorerMenuRules.Absence(ExplorerItem.Extract, ExplorerTarget.Image));
         Assert.AreEqual("选中东西时才有", ExplorerMenuRules.Absence(ExplorerItem.CopyTo, ExplorerTarget.Blank));
-        // 预览和写进注册表的一致：每一种右键里预览出的项，Layout 在对应的那一处都写了
         Assert.AreEqual(ExplorerPlacement.Off, ExplorerMenuRules.Placement(false, true));
         Assert.AreEqual(ExplorerPlacement.Group, ExplorerMenuRules.Placement(true, false));
+        // 预览和写进注册表的一致（同 mac 锁 appears 和扩展 build 一致）：每一种右键里预览出的每一行，Layout 在对应的那一处（第一层 / 级联里）
+        // 都写了同名的一项；图片、压缩包是文件那一处，空白处是 Directory\Background
+        foreach (var placed in new[] { ExplorerPlacement.Top, ExplorerPlacement.Group })
+        {
+            var written = ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", @"C:\k.exe", _ => placed, true, new[] { ".zip" });
+            foreach (var target in Enum.GetValues<ExplorerTarget>())
+            {
+                var context = target == ExplorerTarget.Blank ? ExplorerMenuRules.Context.Background : ExplorerMenuRules.Context.Files;
+                var parent = placed == ExplorerPlacement.Top ? ExplorerMenuRules.ShellKey(context) : ExplorerMenuRules.GroupKey(context, "KittyTools") + @"\shell";
+                var labels = written
+                    .Where(key => key.Path.StartsWith(parent + @"\", StringComparison.Ordinal) && !key.Path[(parent.Length + 1)..].Contains('\\'))
+                    .Select(key => key.Values.TryGetValue("MUIVerb", out var text) ? text : null).ToHashSet();
+                var (shownTop, shownGroup) = ExplorerMenuRules.Preview(target, _ => placed);
+                foreach (var label in shownTop.Concat(shownGroup).SelectMany(item => ExplorerMenuRules.MenuLabels(item)))
+                {
+                    Assert.IsTrue(labels.Contains(label), $"{placed} {target}：{label}");
+                }
+            }
+        }
+
+        // 用户的说法搜得到「菜单里显示图标」（mac SettingsIndexTests：#85「关闭图标」）
+        Assert.IsTrue(SettingsIndex.Matching("关闭图标", new[] { "finderMenu" }).Any(item => item.Id == "finderMenu.icons"));
         // 动作认得：新加的三个
         Assert.IsNotNull(ExplorerRequest.Parse(new[] { "--explorer", "translate-text", @"C:\a.png" }));
         Assert.IsNotNull(ExplorerRequest.Parse(new[] { "--explorer", "pin", @"C:\a.png" }));

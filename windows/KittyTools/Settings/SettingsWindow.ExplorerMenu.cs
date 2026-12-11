@@ -3,7 +3,7 @@
 // 「资源管理器右键」——在哪右键（经典右键菜单；Windows 11 在「显示更多选项」里）、这台电脑自带的 tar 能做什么（mac 这一组是扩展开没开、控制访达的授权）；
 // 「右键菜单」——上面一块菜单预览（一句「右键 [文件 | 图片 | 压缩包 | 空白处] 时：」切换右键的是什么，画出第一层和「Kitty Tools ▸」展开的那一层，
 //   排法 ExplorerMenuRules.Preview，和写进注册表的 Layout 一个排法），接着「菜单里显示图标」，下面每一项一行：色块和名字、ⓘ（做法、规则）、
-//   三选一（第一层 / 收进「Kitty Tools」/ 不显示）；预览切到的那种右键里没有的那一项色块变淡、名字下面写它什么时候才有。改了预览当场跟着变。
+//   三选一（第一层 / 收进「Kitty Tools」/ 不显示）；预览切到的那种右键里没有的那一项色块变淡、名字变浅、下面写它什么时候才有。改了预览当场跟着变。
 //   「压缩为」下面跟一行「压缩时跳过 ›」（推进去一页，同 mac CompressSkipPage）。
 // 页底「高级」：解压后把压缩包移到回收站（mac 12-09 B2 挪进「高级…」）。行为在 ExplorerMenu/。
 // mac 的「常用文件夹」「在 App 中打开」两组和模板文件夹、⌘X ⌘V Windows 没有（PLAN-v33 §2、PLAN-v45 §2）。
@@ -25,7 +25,7 @@ internal sealed partial class SettingsWindow
     private ExplorerTarget _explorerTarget = ExplorerTarget.File;
 
     /// <summary>每一项那一行（预览切换时原地变淡 / 写什么时候才有）。</summary>
-    private readonly List<(ExplorerItem Item, Border Card, FrameworkElement Tile)> _explorerRows = new();
+    private readonly List<(ExplorerItem Item, Border Card, FrameworkElement Tile, TextBlock? Heading)> _explorerRows = new();
 
     private Border? _explorerPreview;
 
@@ -88,9 +88,8 @@ internal sealed partial class SettingsWindow
         _explorerRows.Clear();
         foreach (var item in ExplorerMenuRules.Rows)
         {
-            // 归别的功能的：翻译图中文字跟着「翻译」（同 mac featureOn）；没有 tar 时压缩解压不列
-            if ((item == ExplorerItem.TranslateText && !Features.IsOn(Feature.Translate)) ||
-                (ExplorerMenuHost.TarMissing && item is ExplorerItem.Compress or ExplorerItem.Extract))
+            // 归别的功能的：翻译图中文字跟着「翻译」、钉到屏幕跟着「截图」（同 mac featureOn）；没有 tar 时压缩解压不列
+            if (!ExplorerMenuHost.Listed(item))
             {
                 continue;
             }
@@ -128,7 +127,7 @@ internal sealed partial class SettingsWindow
 
     /// <summary>
     /// 每一项一行（mac ItemToggle）：左边色块和名字（同菜单里的叫法），右边 ⓘ（做法、规则）和三选一；预览切到的那种右键里没有这一项时色块变淡、
-    /// 名字下面写它什么时候才有（选单照样能改）。改了只写变了的那个键（ExplorerMenuHost.SetPlacement），菜单当场重写（ExplorerMenuHost 听着设置）。
+    /// 名字变浅、下面写它什么时候才有（选单照样能改）。改了只写变了的那个键（ExplorerMenuHost.SetPlacement），菜单当场重写（ExplorerMenuHost 听着设置）。
     /// </summary>
     private void AddExplorerItem(ExplorerItem item)
     {
@@ -145,7 +144,9 @@ internal sealed partial class SettingsWindow
         var tile = KindTile.Create("finderMenu", ExplorerGlyph(item), 24);
         var card = SettingsUi.Card(title, string.Empty, combo, leading: tile, info: ExplorerMenuRules.Info(item));
         _content.Children.Add(card);
-        _explorerRows.Add((item, card, tile));
+        // 名字（卡里文字那一列的第一行；色块是 Border、ⓘ 和选单那一列排在它后面）：这种右键里没有这一项时变浅
+        var heading = (card.Child as Grid)?.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() as TextBlock;
+        _explorerRows.Add((item, card, tile, heading));
     }
 
     /// <summary>每一项色块里的符号（mac FinderMenuItem.Entry.symbol 的意思，字形用 Segoe）。</summary>
@@ -166,11 +167,23 @@ internal sealed partial class SettingsWindow
     /// <summary>预览切换、改了一项放哪、拨了图标：重画预览，每一行按这种右键里有没有它变淡 / 写什么时候才有。</summary>
     private void RefreshExplorerPreview()
     {
-        foreach (var (item, card, tile) in _explorerRows)
+        foreach (var (item, card, tile, heading) in _explorerRows)
         {
+            // 同 mac：色块淡到 0.4、名字变浅，写它什么时候才有（Windows 写在名字下面那一行）；读屏连那一句一起读
             var absence = ExplorerMenuRules.Absence(item, _explorerTarget);
             tile.Opacity = absence is null ? 1 : 0.4;
             SettingsUi.SetDescription(card, absence ?? string.Empty);
+            if (absence is null)
+            {
+                heading?.ClearValue(TextBlock.ForegroundProperty);
+            }
+            else if (heading is not null)
+            {
+                heading.Foreground = Theme.SecondaryText();
+            }
+
+            var title = ExplorerMenuRules.Title(item);
+            AutomationProperties.SetName(card, absence is null ? title : T("{0}，{1}", title, absence));
         }
 
         if (_explorerPreview is null)
@@ -218,7 +231,7 @@ internal sealed partial class SettingsWindow
                 }
             }
 
-            second.Children.Add(new Border { Height = 1, Margin = new Thickness(8, 4, 8, 4), Background = Theme.Brush("DividerStrokeColorDefaultBrush", Theme.Value(0xE5E5E5, 0x3A3A3A)) });
+            // 「自定菜单…」紧接着，不画分隔线：写进注册表的级联里也没有（同 mac 不加分隔线）
             second.Children.Add(ExplorerMenuRow(T("自定菜单…"), icons: false, submenu: false, highlighted: false));
             var frame = ExplorerMenuFrame(second);
             frame.Margin = new Thickness(0, first.Children.Count > 1 ? (first.Children.Count - 1) * ExplorerRowHeight : 0, 0, 0);

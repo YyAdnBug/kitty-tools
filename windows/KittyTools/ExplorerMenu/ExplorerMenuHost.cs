@@ -4,7 +4,7 @@
 //   菜单项的名字跟界面语言（ExplorerMenuRules.Layout 里 T，PLAN-v37 E，同 mac 访达右键跟语言）：换了语言要重新打开，重新打开后第一次 Apply
 //   _written 是 null，照样整个重写一遍，注册表里就是新语言的字。
 // - 每一项三选一（PLAN-v45，mac 2026-12-09「访达右键下一版」）：Placement 读两个开关（显示不显示、放不放第一层），翻译关着时「翻译图中文字」、
-//   没有 tar 时压缩解压一律当「不显示」；菜单图标跟着 FinderMenuIcons。设置页的预览读同一个 Placement。
+//   截图关着时「钉到屏幕」、没有 tar 时压缩解压一律当「不显示」（Listed）；菜单图标跟着 FinderMenuIcons。设置页的预览读同一个 Placement。
 // - Receive：右键起的「KittyTools.exe --explorer 动作 "%1"」一样一个进程，都经单实例管道转到这里（第一个起来的那个自己的那份在 Pending），
 //   攒 0.3 秒（ExplorerMenuRules.BatchMilliseconds：上一个转来之后这么久没有新的）合成一批再做。插件没添加时交过来的不做、说一声。
 // - 拷贝路径 / 名称、新建文本文件、拷贝图中文字在这里；移动复制在 ExplorerFiles，压缩解压在 ExplorerArchives，排队和进度在 ExplorerQueue，
@@ -169,19 +169,19 @@ internal static partial class ExplorerMenuHost
     }
 
     /// <summary>
-    /// 现在放哪（右键菜单和设置页的预览都读它）：设置里的三选一，再加上这台电脑的限制——翻译关着时没有「翻译图中文字」
-    /// （同 mac：归翻译的那一项跟着功能开关），没有 tar 时没有压缩、解压。
+    /// 这一项此刻能不能有（右键菜单、设置页的预览和那一行都看它，同 mac「扩展、设置页、App 三处都看功能开关」）：归别的功能的——
+    /// 翻译图中文字归「翻译」、钉到屏幕归「截图」（mac featureOn）——那个功能关着时没有；没有 tar 时没有压缩、解压。
     /// </summary>
-    public static ExplorerPlacement Placement(ExplorerItem item)
+    public static bool Listed(ExplorerItem item) => item switch
     {
-        if ((item == ExplorerItem.TranslateText && !Features.IsOn(Feature.Translate)) ||
-            (TarMissing && item is ExplorerItem.Compress or ExplorerItem.Extract))
-        {
-            return ExplorerPlacement.Off;
-        }
+        ExplorerItem.TranslateText => Features.IsOn(Feature.Translate),
+        ExplorerItem.Pin => Features.IsOn(Feature.Screenshot),
+        ExplorerItem.Compress or ExplorerItem.Extract => !TarMissing,
+        _ => true,
+    };
 
-        return SettingPlacement(item);
-    }
+    /// <summary>现在放哪（右键菜单和设置页的预览都读它）：设置里的三选一，这台电脑上此刻不能有的（Listed）当「不显示」。</summary>
+    public static ExplorerPlacement Placement(ExplorerItem item) => Listed(item) ? SettingPlacement(item) : ExplorerPlacement.Off;
 
     /// <summary>设置里存的三选一（设置页的选单显示它）。</summary>
     public static ExplorerPlacement SettingPlacement(ExplorerItem item)
@@ -393,8 +393,8 @@ internal static partial class ExplorerMenuHost
 
         if (action == ExplorerMenuRules.Customize)
         {
-            // 「自定菜单…」：打开 设置 › 资源管理器右键（同 mac FinderLink.customize）
-            ShellRuntime.Instance?.ShowSettings(welcome: false, "finderMenu");
+            // 「自定菜单…」：落到 设置 › 资源管理器右键「右键菜单」那一组、描一圈（同 mac FinderLink.customize → SettingsItem.finderItems）
+            ShellRuntime.Instance?.ShowSettingsItem("finderMenu.items");
             return;
         }
 
@@ -704,11 +704,17 @@ internal static partial class ExplorerMenuHost
 
     /// <summary>
     /// 「钉到屏幕」（PLAN-v45，mac AppDelegate.pinImages(inFiles:) 2026-12-09 E2）：先挑出图片再数，一次最多 MaxPins 张，钉在鼠标所在屏、
-    /// 依次错开（同「钉住剪贴板内容」PinHost.ShowNearCursor：最大占可见区八成，那里已经有一张就再错开）；读不了的跳过、照实说。
-    /// 截图在 Windows 上不能关，不看功能开关。
+    /// 钉在鼠标所在屏的正中、依次往右下错开（PinCentered，同 mac）；读不了的跳过、照实说。
+    /// 钉图归「截图」：截图关着时不做（菜单弹出来之后才关的，同 mac FinderLink.perform）。
     /// </summary>
     private static async Task PinImagesAsync(List<string> paths)
     {
+        if (!Features.IsOn(Feature.Screenshot))
+        {
+            NoticeHost.Show(T("这一项没做成"), T("「截图」在 Kitty Tools 里关着"), NoticeTone.Warning);
+            return;
+        }
+
         var images = paths.Where(IsImage).ToList();
         var picked = images.Take(ExplorerMenuRules.MaxPins).ToList();
         var capped = images.Count > picked.Count;
@@ -721,7 +727,7 @@ internal static partial class ExplorerMenuHost
                 continue;
             }
 
-            PinHost.ShowNearCursor(image.Png, image.Width, image.Height, offset: (index - missed) * 24);
+            PinCentered(image, (index - missed) * 24);
         }
 
         var limit = ExplorerMenuRules.MaxPins;
@@ -740,6 +746,24 @@ internal static partial class ExplorerMenuHost
         }
 
         Log.Info($"explorer.pin count={picked.Count - missed}");
+    }
+
+    /// <summary>
+    /// 钉在鼠标所在屏工作区的正中、第几张往右下错开 offset（mac pinImages 的 PinBoard 摆法：visible.midX / midY），最大占可见区八成；
+    /// ponytail: 不让开这次之前已经钉着的图（mac 让开已有的钉图；PinHost 的钉图列表是私有的，要让开时在 PinHost 里加一个按位置让开的
+    /// Show 重载）。不改 PinHost.ShowNearCursor 的摆法（剪贴板的钉图归块 4）。
+    /// </summary>
+    private static void PinCentered(DecodedImage image, int offset)
+    {
+        global::Windows.Win32.PInvoke.GetCursorPos(out var cursor);
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromPoint(
+            new global::Windows.Graphics.PointInt32(cursor.X, cursor.Y), Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+        var scale = Math.Min(1, Math.Min(area.Width * 0.8 / image.Width, area.Height * 0.8 / image.Height));
+        var width = Math.Max(1, (int)(image.Width * scale));
+        var height = Math.Max(1, (int)(image.Height * scale));
+        var left = Math.Clamp(area.X + (area.Width - width) / 2 + offset, area.X, area.X + area.Width - width);
+        var top = Math.Clamp(area.Y + (area.Height - height) / 2 + offset, area.Y, area.Y + area.Height - height);
+        PinHost.Show(image.Png, new PixelBounds(left, top, left + width, top + height));
     }
 
     [LibraryImport("shell32.dll")]
