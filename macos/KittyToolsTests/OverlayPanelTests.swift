@@ -171,7 +171,7 @@ struct OverlayPanelTests {
     // 内容比窗口高（长高的那一拍）：贴着底边，底下的红条照样在
     func host(in view: NSView?) -> NSView? {
       guard let view else { return nil }
-      if String(describing: type(of: view)).hasPrefix("NSHostingView") { return view }
+      if String(describing: type(of: view)).hasPrefix("PanelHost") { return view }
       return view.subviews.firstNonNil { host(in: $0) }
     }
     let content = try #require(host(in: panel.contentView))
