@@ -602,6 +602,9 @@ import SwiftUI
     // 换到了另一边的直接摆过去（不横穿整块屏）
     if side == 1, sides[id] == 0 { motion.snap(id) }
     publish()
+    // 它要从指针下面挪走了：钮跟着它走一路不对，停下来再按指针认（减弱动态效果时没有表、当场认）
+    if model.hovered == id { model.hovered = nil }
+    if link == nil { syncHover() }
   }
 
   /// 空格：看大图（同剪贴板、启动器的 ⌘Y 大卡：从这张卡长出来，不抢键盘，点外面、再按空格、Esc 收起）。
@@ -1087,7 +1090,17 @@ import SwiftUI
     motion.advance(by: elapsed)
     setLift(CGFloat(motion.lifted))
     publish()
-    if motion.isAtRest { stopTicking() }
+    guard motion.isAtRest else { return }
+    stopTicking()
+    syncHover()
+  }
+
+  /// 卡片停下来以后按指针实际在哪张上重认一遍悬停：卡片在静止的光标下滑走 / 滑过来时追踪区不报进出——
+  /// 固定的那张挪到最前之后 ✕ 和图钉还挂在它身上、指针下面补位过来的那张不出（2026-12-11 用户）
+  private func syncHover() {
+    guard shown != nil else { return }
+    let under = cardUnderPointer()
+    if model.hovered != under { model.hovered = under }
   }
 
   /// 面板：贴在菜单栏下沿、铺满这块屏的宽度

@@ -172,10 +172,11 @@ private struct ClotheslineCard: View {
   private func mouse(_ image: NSImage?) -> some View {
     CardMouse(
       image: image, file: { [model] in model.dragFile(for: item) },
-      // 从一张直接挪到相邻那张：后到的「离开」别把新停的那张清掉（停着的那张接着键盘，A3）
+      // 从一张直接挪到相邻那张：后到的「离开」别把新停的那张清掉（停着的那张接着键盘，A3）。
+      // 一样的就不写：每动一下鼠标都报，写了会让每张卡重画
       onHover: { inside in
         if inside {
-          model.hovered = item.id
+          if model.hovered != item.id { model.hovered = item.id }
         } else if model.hovered == item.id {
           model.hovered = nil
         }
@@ -183,7 +184,8 @@ private struct ClotheslineCard: View {
       onClick: { model.onCommand(.copy, item) },
       // 录制的双击是用默认 App 打开（同截图历史窗口；原来一律进标注遮罩）
       onDoubleClick: { model.onCommand(item.filePath == nil ? .edit : .open, item) },
-      onKeep: { [isKept] in model.onCommand(isKept ? .unkeep : .keep, item) },
+      // 点的那一刻再看固没固定（不用画的时候记下的）
+      onKeep: { model.onCommand(model.isKept(item.id) ? .unkeep : .keep, item) },
       onClose: { model.onCommand(.unpeg, item) },
       onTrash: { model.onCommand(.unpeg, item) },
       // 拖进文件夹（访达在同一块盘上放下来是移动）：存在那儿了，卡片取下（还在历史里，第 3 批）
@@ -503,7 +505,6 @@ private struct CardMouse: NSViewRepresentable {
     var onMoved: () -> Void = {}
     /// 按下的位置（拖过 4 点才开始拖）
     private var pressedAt: NSPoint?
-    private var isInside = false
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -527,24 +528,21 @@ private struct CardMouse: NSViewRepresentable {
           owner: self))
     }
 
-    /// 卡片出现在静止的光标下时没有 mouseEntered：动一下鼠标也算进来（同常驻缩略图）
-    override func mouseEntered(with event: NSEvent) { setInside(true) }
-    override func mouseExited(with event: NSEvent) { setInside(false) }
-    override func mouseMoved(with event: NSEvent) { if !isInside { setInside(true) } }
+    /// 进出每次都照报、不自己记「在不在里面」（一样的模型那边不写）：卡片在静止的光标下滑过来、滑走时系统不发进出，
+    /// 自己记的话会一直以为还在里面，再移回来的那次「进来」被当成重复吞掉、不出钮（2026-12-11 用户：固定挪到最前之后
+    /// 停上去没有图钉和 ✕）。滑过来的那张动一下鼠标也算进来（同常驻缩略图）；按下去当然也在里面
+    override func mouseEntered(with event: NSEvent) { onHover(true) }
+    override func mouseExited(with event: NSEvent) { onHover(false) }
+    override func mouseMoved(with event: NSEvent) { onHover(true) }
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       guard window == nil else { return }
-      setInside(false)
-    }
-
-    private func setInside(_ inside: Bool) {
-      guard inside != isInside else { return }
-      isInside = inside
-      onHover(inside)
+      onHover(false)
     }
 
     override func mouseDown(with event: NSEvent) {
+      onHover(true)
       pressedAt = convert(event.locationInWindow, from: nil)
     }
 
