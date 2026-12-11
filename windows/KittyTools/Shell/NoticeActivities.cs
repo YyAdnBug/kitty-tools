@@ -53,6 +53,12 @@ internal sealed record CapsuleActivity(string Id, CapsuleActivityKind Kind, stri
 
     public CapsuleMedia? Media { get; init; }
 
+    /// <summary>
+    /// 胶囊左边画这个表情、不画 Glyph（提醒自己的图标，状态屏表情的 id，mac Island.Activity.emoji，拍板 C5）；卡片前导照旧用 Glyph。
+    /// 空 = 画 Glyph。
+    /// </summary>
+    public string? Emoji { get; init; }
+
     /// <summary>上不上胶囊：正在播放暂停 30 秒后 false，卡片照样轮得到。</summary>
     public bool OnWings { get; init; } = true;
 
@@ -72,8 +78,8 @@ internal sealed unsafe partial class NoticeHost
 
     private const double PeekGrowHeight = 5;
 
-    /// <summary>正在播放的卡片多宽、最高多少。</summary>
-    private const double MediaCardWidth = 320;
+    /// <summary>正在播放的卡片多宽（mac IslandMediaCard 360）、最高多少。</summary>
+    private const double MediaCardWidth = 360;
 
     private const double MediaCardHeight = 190;
 
@@ -101,6 +107,10 @@ internal sealed unsafe partial class NoticeHost
     private FontIcon _wingGlyph = null!;
     private Border _wingCover = null!;
     private Grid _wingRight = null!;
+
+    /// <summary>胶囊左边的表情（Emoji）和现在画的是哪个（换了才重建）。</summary>
+    private Border _wingEmoji = null!;
+    private string? _wingEmojiSymbol;
     private TextBlock _wingText = null!;
     private StackPanel _wingBars = null!;
     private FontIcon _wingPlay = null!;
@@ -313,9 +323,19 @@ internal sealed unsafe partial class NoticeHost
             Visibility = Visibility.Collapsed,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // 表情 15（mac 左耳 StatusPresetIcon 15）
+        _wingEmoji = new Border
+        {
+            Width = 15,
+            Height = 15,
+            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         var left = new Grid { Width = 24, Height = WingsHeight };
         left.Children.Add(_wingGlyph);
         left.Children.Add(_wingCover);
+        left.Children.Add(_wingEmoji);
         _wingText = new TextBlock
         {
             FontSize = 12,
@@ -378,7 +398,10 @@ internal sealed unsafe partial class NoticeHost
         _titleRow.Children.Add(_cardReading);
         _nextActivity = MakeIconButton(Glyphs.ChevronDown, T("下一个活动"), () => TurnActivity(1));
         _nextActivity.Visibility = Visibility.Collapsed;
-        _row.Children.Insert(_row.Children.IndexOf(_close), _nextActivity);
+        _nextActivity.Margin = new Thickness(8, 0, 0, 0);
+        // 第一行的第 4 列（按钮之后、× 之前）
+        Grid.SetColumn(_nextActivity, 3);
+        _row.Children.Add(_nextActivity);
 
         BuildMediaCard();
 
@@ -399,13 +422,15 @@ internal sealed unsafe partial class NoticeHost
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Body"),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(IslandTitle),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         };
         _mediaByline = new TextBlock
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-            Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary),
+            // mac 艺人 · App 那一行 white 0.55
+            Foreground = new SolidColorBrush(IslandDetail),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
         };
@@ -469,7 +494,8 @@ internal sealed unsafe partial class NoticeHost
         transport.Children.Add(_mediaToggle);
         transport.Children.Add(_mediaNext);
 
-        _mediaPanel = new StackPanel { Width = MediaCardWidth, Spacing = 8 };
+        // 宽是卡片里面那一块（mac .frame(width: 360) 在内边距外面：减掉左右 20）；三段之间 12（mac VStack spacing 12）
+        _mediaPanel = new StackPanel { Width = MediaCardWidth - 40, Spacing = 12 };
         _mediaPanel.Children.Add(top);
         _mediaPanel.Children.Add(progress);
         _mediaPanel.Children.Add(transport);
@@ -505,8 +531,8 @@ internal sealed unsafe partial class NoticeHost
         return button;
     }
 
-    /// <summary>收着的胶囊高 32，提示那一行 46（Place 用）。</summary>
-    private double CollapsedHeight => _wings ? WingsHeight : RowHeight;
+    /// <summary>收着的胶囊高 32，提示那一行（顶部 36，Row）（Place 用）。</summary>
+    private double CollapsedHeight => _wings ? WingsHeight : Row;
 
     /// <summary>展开时最高多少（正在播放的卡片比提示高）。</summary>
     private double ExpandedMaxHeight => ReferenceEquals(_content.Child, _mediaPanel) ? MediaCardHeight : MaxCardHeight;
@@ -575,6 +601,7 @@ internal sealed unsafe partial class NoticeHost
     private void FillWings(CapsuleActivity activity, DateTime now)
     {
         var tint = activity.Media?.Tint ?? activity.Tint ?? Theme.AccentColor;
+        _wingEmoji.Visibility = Visibility.Collapsed;
         if (activity.Media is { } media)
         {
             _wingGlyph.Visibility = media.Cover is null ? Visibility.Visible : Visibility.Collapsed;
@@ -596,7 +623,16 @@ internal sealed unsafe partial class NoticeHost
         }
         else
         {
-            _wingGlyph.Visibility = Visibility.Visible;
+            // 设了图标的提醒：左边画它的表情（静止的那一帧，mac 拍板 C5）；没设是 Glyph（闹钟）
+            var emoji = activity.Emoji is { Length: > 0 } symbol ? symbol : null;
+            if (emoji is not null && emoji != _wingEmojiSymbol)
+            {
+                _wingEmoji.Child = StatusEmoji.Still(emoji, 15, dark: true);
+            }
+
+            _wingEmojiSymbol = emoji;
+            _wingEmoji.Visibility = emoji is null ? Visibility.Collapsed : Visibility.Visible;
+            _wingGlyph.Visibility = emoji is null ? Visibility.Visible : Visibility.Collapsed;
             _wingGlyph.Glyph = activity.Glyph;
             _wingGlyph.Foreground = new SolidColorBrush(tint);
             _wingCover.Visibility = Visibility.Collapsed;
@@ -770,7 +806,8 @@ internal sealed unsafe partial class NoticeHost
             if (!ReferenceEquals(_content.Child, _mediaPanel))
             {
                 _content.Child = _mediaPanel;
-                _content.Padding = new Thickness(14, 12, 14, 10);
+                // mac：左右 20、上 12、下 14
+                _content.Padding = new Thickness(20, 12, 20, 14);
             }
 
             _actions = Array.Empty<NoticeAction>();
@@ -792,10 +829,14 @@ internal sealed unsafe partial class NoticeHost
         _title.Text = activity.Title;
         _detail.Text = activity.Detail;
         _detailFull.Text = activity.Detail;
-        _detailFull.Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary);
+        _detailFull.Foreground = DetailBrush;
         _progressBar.Visibility = Visibility.Collapsed;
-        _icon.Glyph = activity.Glyph;
-        _icon.Foreground = new SolidColorBrush(activity.Tint ?? Theme.AccentColor);
+        // 卡片前导：活动自己颜色的圆底 + 符号（mac Content.tint：亮的底上用深色，别的白）
+        var plate = activity.Tint ?? Theme.AccentColor;
+        var ink = AccentPalette.OnAccent(((uint)plate.R << 16) | ((uint)plate.G << 8) | plate.B) == 0xFFFFFFu
+            ? Microsoft.UI.Colors.White
+            : Color.FromArgb(217, 0, 0, 0);
+        SetLeading(activity.Glyph, plate, ink, PlateGlyphSize);
         var reading = CapsuleActivities.Reading(activity.Reading, DateTime.UtcNow);
         _cardReading.Text = reading ?? string.Empty;
         _cardReading.Visibility = reading is null ? Visibility.Collapsed : Visibility.Visible;

@@ -43,7 +43,9 @@ public sealed class PlanV29HomeTests
     {
         var groups = Visible(on).Select(section =>
         {
-            var tiles = section.Actions.Where(action => !HomeLayout.Unlisted.Contains(action)).Select(Tile).ToList();
+            // 没在录：暂停 / 继续录制不列（同 App HomeTiles 的 HomeLayout.Lists）
+            var tiles = section.Actions.Where(action => !HomeLayout.Unlisted.Contains(action) && HomeLayout.Lists(action, recording: false))
+                .Select(Tile).ToList();
             if (pins && section.Actions.Contains("screenshot"))
             {
                 tiles.Add(Tile("extra:pins-toggle"));
@@ -97,12 +99,16 @@ public sealed class PlanV29HomeTests
         CollectionAssert.AreEqual(new[] { "剪贴板与启动器", "翻译", "截图与录制", "便签", null, "插件" },
             sections.Select(section => section.Title).ToArray());
         CollectionAssert.AreEqual(new[] { "clipboard", "snippets", "launcher" }, Ids(sections[0]));
-        // 不放的：打开主界面、钉住剪贴板内容、记下选中的字，Windows 原来就没有的暂停 / 继续录制、屏幕边缘的便签
+        // 不放的：打开主界面、钉住剪贴板内容、记下选中的字（mac Home.unlisted）；暂停 / 继续录制没在录时不列；屏幕边缘的便签照 mac 放（PLAN-v45）
         var ids = sections.SelectMany(section => section.Tiles).Select(tile => tile.Id).ToHashSet();
-        foreach (var unlisted in new[] { "home", "pinClipboard", "noteFromSelection", "recordPause", "noteDeck" })
+        foreach (var unlisted in new[] { "home", "pinClipboard", "noteFromSelection", "recordPause" })
         {
             Assert.IsFalse(ids.Contains(unlisted), unlisted);
         }
+
+        Assert.IsTrue(ids.Contains("noteDeck"));
+        Assert.IsTrue(HomeLayout.Lists("recordPause", recording: true), "录着时列暂停 / 继续");
+        Assert.IsTrue(HomeLayout.Lists("record", recording: false));
 
         CollectionAssert.AreEqual(new[] { "reminderNew", "statusScreen" }, Ids(sections[4]), "提醒、状态屏各一格，并成一行");
         CollectionAssert.AreEqual(new[] { "keepAwake" }, Ids(sections[5]));
@@ -178,8 +184,9 @@ public sealed class PlanV29HomeTests
         Assert.AreEqual(0, HomeLayout.Arranged(Groups(All), Layout(hidden: flat)).Count);
         var none = HomeLayout.Height(Array.Empty<HomeSection>(), 0);
         Assert.AreEqual(none + HomeLayout.EmptyHeight, HomeLayout.Height(Array.Empty<HomeSection>(), 0, emptied: true), 1e-9);
+        // 这一格没有快捷键：这一行矮一行小字（mac 产品体检 V4）
         Assert.AreEqual(none, HomeLayout.Height(new[] { new HomeSection(null, new[] { Tile("a") }) }, 0, emptied: true) -
-                              HomeLayout.TileHeight, 1e-9, "有格子时 emptied 不算");
+                              (HomeLayout.TileHeight - HomeLayout.KeyLine), 1e-9, "有格子时 emptied 不算");
     }
 
     [TestMethod]

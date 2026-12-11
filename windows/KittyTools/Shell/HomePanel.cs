@@ -1,15 +1,17 @@
 // 主界面（托盘左键，PLAN-v10 §5，照 mac Shell/HomePanel.swift）：一眼看到全部功能、点一下就用的那块面板。
 // 内容和托盘菜单 / mac 菜单栏同一份、同名同序：剪贴板与启动器（PLAN-v29 C1 加了片段）｜翻译｜截图与录制，关着的功能不出现，每节末尾接那一节的开关和钉图项；
 // 两个功能合一节的只剩一个时节名换成它的名字；只有一格的节不画标题、连着的并成一行（分节、排版、选中怎么移动在 Core 的 HomeLayout）。
-// 一格 = 30 的家族色块 + 名字 + 快捷键，一行 5 格；开关是圆的，关着中性底、开着填强调色，名字下面写「已暂停」「已开启」。
-// 有关着的功能时最下面一行「N 个功能关着 · 管理…」；底栏左边有新版本时「更新到 x」，右边「设置」「退出」。
+// 一格 = 30 的家族色块 + 名字 + 快捷键，一行 5 格，92 × 76、面板 488（PLAN-v45 照 mac 改，原来 104 × 78）：名字放不下先缩（最多 0.85），
+// 还放不下（英文）整块面板的格子高一行、名字折两行；一行里一格快捷键都没有时不留快捷键那行小字（mac 产品体检 V4）。格子的高亮是 8 圆角
+// （mac card 10 换成刻度的 8），按下缩到 0.97（mac PressStyle）。
+// 有关着的功能时最下面一行「N 个功能关着 · 管理…」；底栏左边有新版本时「更新到 x」，右边「设置 Ctrl+,」「退出 Ctrl+Q」（同 mac ⌘, ⌘Q）。
 // 点功能：先收起、把前台还给打开之前的那扇窗口（划词翻译要从它取字；从托盘打开时前台是任务栏，就用 z 序最上面那扇应用窗口），
 // 截图 / 识字 / 截图翻译 / 录屏再等 300 ms（同托盘菜单）；点开关原地切、不收、不弹轻提示。
 // 外壳同剪贴板面板：亚克力、DWM 圆角阴影、置顶、不进任务栏和 Alt+Tab，失去激活就收起，退场不淡出。
 // 入口：托盘左键 / 在图标上按 Enter、空格（贴着任务栏、靠通知区那一侧，离任务栏 12，从任务栏那边滑进来）；全局动作「打开主界面」和
 // 第二次启动（鼠标所在屏的上方正中，同剪贴板面板），开着时再按 = 收起。开着时再点托盘 = 收起：点托盘时面板先失去激活收起，紧接着来的
 // NIN_SELECT 不能再把它打开，收起后 300 ms 内的不开（mac 同一个坑：StatusItem.ownsClick）。
-// 键盘：打开时没有选中，方向键 / Tab 才出一块中性高亮（焦点真的落在那一格上，读屏跟着念）；Enter / 空格执行，Esc 收起，Ctrl+, 设置。
+// 键盘：打开时没有选中，方向键 / Tab 才出一块中性高亮（焦点真的落在那一格上，读屏跟着念）；Enter / 空格执行，Esc 收起，Ctrl+, 设置，Ctrl+Q 退出。
 // 直接打字（可打印字符）就收起、打开启动器并填进这个字（PLAN-v11 F8，mac X12）。
 // 从托盘用键盘打开时停在第一格。
 // 选中高亮是格子底下单独一块，在格子间滑过去（Snap，同剪贴板 / 启动器；位置算法在 Core 的 HomeLayout.TileOrigin）；
@@ -72,6 +74,16 @@ internal sealed partial class HomePanel : Window
 
     /// <summary>格子全藏光了（不是功能全关着）：中间放一颗「编辑主界面…」。</summary>
     private bool _emptied;
+
+    /// <summary>有一格的名字一行放不下（英文）：整块面板的格子高一行、名字折两行（mac Home.tileHeight）；_tileHeight 是这时格子的高。</summary>
+    private bool _wraps;
+    private double _tileHeight = HomeLayout.TileHeight;
+
+    /// <summary>量名字一行多宽（12 号字）。</summary>
+    private readonly TextBlock _measure = new();
+
+    /// <summary>名字一行的行高（12 号字；行高定死，格子里每一段的高才是算得出来的）。</summary>
+    private const double TitleLine = 16;
 
     /// <summary>这次从哪打开（托盘回调给的位置；null = 鼠标所在屏的上方）、摆好的客户区（物理像素）：改高度时照同样的贴法重摆。</summary>
     private (int X, int Y)? _tray;
@@ -272,7 +284,7 @@ internal sealed partial class HomePanel : Window
 
     /// <summary>此刻该多高（DIP）：展开着是那一页的高，不然是格子那一块的。</summary>
     private double PanelHeight()
-        => _detail is { } kind ? HomeDetail.Height(kind, DetailRowCount) : HomeLayout.Height(_sections, _offCount, _emptied);
+        => _detail is { } kind ? HomeDetail.Height(kind, DetailRowCount) : HomeLayout.Height(_sections, _offCount, _emptied, _tileHeight);
 
     /// <summary>
     /// 开着时格子多了少了、展开 / 收回：照同样的贴法改高。从托盘打开的重新贴一遍（贴着任务栏的那条边不动、夹进工作区）；
@@ -348,6 +360,8 @@ internal sealed partial class HomePanel : Window
         _sections = HomeLayout.Arranged(groups, _arrangement);
         _emptied = _sections.Count == 0 && groups.Any(group => group.Tiles.Count > 0);
         _tiles = _sections.SelectMany(section => section.Tiles).ToList();
+        _wraps = _tiles.Any(tile => !HomeLayout.FitsOneLine(TitleWidth(tile.Title), Core.WhatsNew.MarksAction(tile.Id, _fresh)));
+        _tileHeight = HomeLayout.TileHeightFor(_wraps);
         _offCount = Features.Listed.Count(feature => !Features.IsOn(feature));
         if (appearing)
         {
@@ -359,6 +373,15 @@ internal sealed partial class HomePanel : Window
         }
 
         Render();
+    }
+
+    /// <summary>名字 12 号字一行多宽；量不出（还没排过版）是 0，当放得下（同 AppShortcutsWindow.Measure 的退路）。</summary>
+    private double TitleWidth(string text)
+    {
+        _measure.Text = text;
+        _measure.FontSize = Theme.FontSize("Kitty.FontSize.Meta");
+        _measure.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return _measure.DesiredSize.Width;
     }
 
     private void Render()
@@ -390,7 +413,8 @@ internal sealed partial class HomePanel : Window
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                     Foreground = Theme.TertiaryText(),
                     VerticalAlignment = VerticalAlignment.Bottom,
-                    Margin = new Thickness(10, 0, 0, 2),
+                    // 6 + 面板内缩 10 = 16，和底栏、别的面板的分组标题一条线（mac 产品体检 V4，原来 20）
+                    Margin = new Thickness(HomeLayout.TitleIndent, 0, 0, 2),
                 };
                 AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
                 grid.Children.Add(new Border { Height = HomeLayout.TitleHeight, Child = heading });
@@ -401,12 +425,15 @@ internal sealed partial class HomePanel : Window
             }
 
             var rows = new StackPanel { Spacing = HomeLayout.Gap };
-            for (var start = 0; start < section.Tiles.Count; start += HomeLayout.Columns)
+            var offset = index;
+            foreach (var chunk in HomeLayout.Chunks(section.Tiles))
             {
+                // 这一行一格快捷键都没有：矮一行小字（mac 产品体检 V4）
+                var rowHeight = HomeLayout.RowHeight(chunk, _tileHeight);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = HomeLayout.Gap };
-                for (var offset = start; offset < Math.Min(start + HomeLayout.Columns, section.Tiles.Count); offset++)
+                foreach (var tile in chunk)
                 {
-                    row.Children.Add(TileView(section.Tiles[offset], index + offset));
+                    row.Children.Add(TileView(tile, offset++, rowHeight));
                 }
 
                 rows.Children.Add(row);
@@ -420,8 +447,9 @@ internal sealed partial class HomePanel : Window
         _highlight = new Border
         {
             Width = HomeLayout.TileWidth,
-            Height = HomeLayout.TileHeight,
-            CornerRadius = new CornerRadius(4),
+            Height = _tileHeight,
+            // mac 格子的高亮是 card 圆角（10，和面板 16 同心）；刻度里 card 是 8（窗口 8 圆角、内缩 10）
+            CornerRadius = new CornerRadius(8),
             Background = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 128, 128, 128)),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
@@ -446,57 +474,98 @@ internal sealed partial class HomePanel : Window
         ShowSelection();
     }
 
-    /// <summary>一格：色块 + 名字 + 快捷键。</summary>
-    private ButtonBase TileView(HomeTile tile, int index)
+    /// <summary>
+    /// 一格：色块 + 名字 + 快捷键（mac HomeTile）。rowHeight 是这一行的高（HomeLayout.RowHeight）：比整块面板的格子高矮的那一行
+    /// 一格快捷键都没有，不留快捷键那行小字。
+    /// </summary>
+    private ButtonBase TileView(HomeTile tile, int index, double rowHeight)
     {
-        var detail = tile.Key ?? string.Empty;
+        var showsKey = rowHeight >= _tileHeight;
         var icon = KindTile.Create(tile.Family, tile.Glyph, 30, _arrangement.Mono);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.Margin = new Thickness(0, 9, 0, 0);
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
         stack.Children.Add(icon);
+        // 新功能（PLAN-v16 G3）：名字前一个 6 px 强调色小圆点（iOS 主屏新装 App 那种），读屏念「新功能」
+        var isNew = Core.WhatsNew.MarksAction(tile.Id, _fresh);
+        var room = HomeLayout.TitleRoom(isNew);
         var title = new TextBlock
         {
             Text = tile.Title,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            TextWrapping = TextWrapping.NoWrap,
+            LineHeight = TitleLine,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = HomeLayout.TileWidth - 6,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
         };
-        // 新功能（PLAN-v16 G3）：名字前一个 6 px 强调色小圆点（iOS 主屏新装 App 那种），读屏念「新功能」
-        var isNew = Core.WhatsNew.MarksAction(tile.Id, _fresh);
+        FrameworkElement name;
+        if (_wraps)
+        {
+            // 英文的名字长：整块面板的格子高一行，名字折成两行、居中；每格的名字都占两行高、顶对齐，一行的和两行的格子里
+            // 快捷键在同一高度（mac 第五轮体检 U3②）
+            title.TextWrapping = TextWrapping.Wrap;
+            title.MaxLines = 2;
+            title.TextAlignment = TextAlignment.Center;
+            title.MaxWidth = room;
+            title.Height = 2 * TitleLine;
+            name = title;
+        }
+        else
+        {
+            // 一行：放不下先缩，最多缩到 0.85（mac minimumScaleFactor），再放不下截断（截在 room / 0.85 处、整段缩进 room）
+            title.TextWrapping = TextWrapping.NoWrap;
+            title.MaxWidth = room / HomeLayout.MinTitleScale;
+            name = new Viewbox
+            {
+                Child = title,
+                StretchDirection = StretchDirection.DownOnly,
+                MaxWidth = room,
+                Height = TitleLine,
+            };
+        }
+
         if (isNew)
         {
-            title.MaxWidth = HomeLayout.TileWidth - 16;
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(3, 6, 3, 0) };
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(3, 6, 3, 0) };
             line.Children.Add(Ui.NewMark.Dot());
-            line.Children.Add(title);
+            line.Children.Add(name);
             stack.Children.Add(line);
         }
         else
         {
-            title.HorizontalAlignment = HorizontalAlignment.Center;
-            title.Margin = new Thickness(3, 6, 3, 0);
-            stack.Children.Add(title);
+            name.HorizontalAlignment = HorizontalAlignment.Center;
+            name.Margin = new Thickness(3, 6, 3, 0);
+            stack.Children.Add(name);
         }
-        stack.Children.Add(new TextBlock
+
+        if (showsKey)
         {
-            Text = detail,
-            FontSize = Theme.FontSize("Kitty.FontSize.KeyCap"),
-            Foreground = Theme.TertiaryText(),
-            Height = 15,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 1, 0, 0),
-        });
+            // 快捷键那行小字（mac 10 号圆体、tertiary；这里键帽的 11 号）：一行 13 高 + 上面 1 = KeyLine
+            stack.Children.Add(new TextBlock
+            {
+                Text = tile.Key ?? string.Empty,
+                FontSize = Theme.FontSize("Kitty.FontSize.KeyCap"),
+                Foreground = Theme.TertiaryText(),
+                LineHeight = HomeLayout.KeyLine - 1,
+                LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                Height = HomeLayout.KeyLine - 1,
+                MaxWidth = HomeLayout.TileWidth - 6,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 1, 0, 0),
+            });
+        }
 
         ButtonBase button = new Button();
         Flatten(button);
+        // 按下不换底色（悬停底留着），整格缩到 0.97（mac PressStyle）
+        button.Resources["ButtonBackgroundPressed"] = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 128, 128, 128));
+        PressScale(button, 0.97f);
         button.Content = stack;
         button.Width = HomeLayout.TileWidth;
-        button.Height = HomeLayout.TileHeight;
+        button.Height = rowHeight;
         button.Padding = new Thickness(0);
-        button.CornerRadius = new CornerRadius(4);
+        button.CornerRadius = new CornerRadius(8);
         button.BorderThickness = new Thickness(0);
         button.HorizontalContentAlignment = HorizontalAlignment.Center;
         button.VerticalContentAlignment = VerticalAlignment.Top;
@@ -605,6 +674,19 @@ internal sealed partial class HomePanel : Window
         button.Background = clear;
     }
 
+    /// <summary>
+    /// 按下时缩一点、松开 / 移开回原样（同 ReminderScreen.PressScale；按钮自己吃掉按下，所以连已处理的也听）。顶部胶囊的按钮也用它。
+    /// ponytail: 和 ReminderScreen 那份是同一段，该挪进 Motion（不归这一块的文件），挪的时候两处一起换。
+    /// </summary>
+    internal static void PressScale(ButtonBase button, float scale)
+    {
+        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Motion.Zoom(button, scale, MotionCurve.Instant)), true);
+        void Release(object sender, PointerRoutedEventArgs args) => Motion.Zoom(button, 1f, MotionCurve.Instant);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(Release), true);
+        button.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(Release), true);
+        button.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(Release), true);
+    }
+
     /// <summary>「2 个功能关着 · 管理…」：点「管理…」到 设置 › 通用（「功能」那一节在里面）。</summary>
     private StackPanel OffNote()
     {
@@ -641,13 +723,16 @@ internal sealed partial class HomePanel : Window
         return row;
     }
 
-    /// <summary>底栏（同剪贴板面板的底栏：高 36、左右 16、组间距 12）：左边有新版本时「更新到 x」，右边「设置 Ctrl+,」「退出」。</summary>
+    /// <summary>
+    /// 底栏（mac 同启动器的底栏：高 36、左右 16、两个动作间距 12）：左边有新版本时「更新到 x」，右边「设置 Ctrl+,」「退出 Ctrl+Q」（mac ⌘, ⌘Q）。
+    /// 动作按钮自带左右 4 的内边距（同 PanelFooter.AddVerb）：按钮之间排 4、右边留 12，看上去字和字隔 12、键帽离右边 16，同 mac。
+    /// </summary>
     private Grid Bar()
     {
         var bar = new Grid
         {
             Height = HomeLayout.BarHeight,
-            Padding = new Thickness(16, 0, 16, 0),
+            Padding = new Thickness(16, 0, 12, 0),
             BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128)),
             BorderThickness = new Thickness(0, 1, 0, 0),
         };
@@ -671,7 +756,7 @@ internal sealed partial class HomePanel : Window
             bar.Children.Add(update);
         }
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         // 同步停了、该让人知道了（PLAN-v26 I4，同 mac 0.10.1 U1）：「设置」挂一个小橙点，好了自己收
         var attention = Syncer.Instance?.Status.NeedsAttention == true;
         actions.Children.Add(BarButton(T("设置"), "Ctrl+,", attention ? T("设置（同步停了）") : T("设置"),
@@ -687,7 +772,7 @@ internal sealed partial class HomePanel : Window
                     ShellRuntime.Instance?.ShowSettings(welcome: false);
                 }
             }, attention));
-        actions.Children.Add(BarButton(T("退出"), null, T("退出 Kitty Tools"), () => ShellRuntime.Instance?.Exit(installUpdate: true)));
+        actions.Children.Add(BarButton(T("退出"), "Ctrl+Q", T("退出 Kitty Tools"), Quit));
         Grid.SetColumn(actions, 1);
         bar.Children.Add(actions);
         return bar;
@@ -722,7 +807,7 @@ internal sealed partial class HomePanel : Window
 
         var button = new Button
         {
-            Padding = new Thickness(6, 2, 6, 2),
+            Padding = new Thickness(4, 2, 4, 2),
             MinHeight = 0,
             CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(0),
@@ -785,7 +870,9 @@ internal sealed partial class HomePanel : Window
             return;
         }
 
-        var (x, y) = HomeLayout.TileOrigin(_sections, index);
+        var (x, y, height) = HomeLayout.TileOrigin(_sections, index, _tileHeight);
+        // 没有快捷键的那一行矮一截：高亮跟着这一行的高（mac 的高亮就是那一格的底）
+        highlight.Height = height;
         var appearing = highlight.Visibility != Visibility.Visible;
         highlight.Visibility = Visibility.Visible;
         Motion.SlideTo(highlight, x, y, appearing ? MotionCurve.Instant : MotionCurve.Snap);
@@ -812,6 +899,15 @@ internal sealed partial class HomePanel : Window
             e.Handled = true;
             HideSelf(restoreForeground: false);
             ShellRuntime.Instance?.ShowSettings(welcome: false);
+            return;
+        }
+
+        // Ctrl+Q 退出（mac 面板里 ⌘Q，同底栏「退出」的键帽）：只认单按 Ctrl
+        if (control && e.Key == VirtualKey.Q && !IsDown(VirtualKey.Shift) && !IsDown(VirtualKey.Menu))
+        {
+            e.Handled = true;
+            HideSelf(restoreForeground: false);
+            Quit();
             return;
         }
 
@@ -937,6 +1033,9 @@ internal sealed partial class HomePanel : Window
                 break;
         }
     }
+
+    /// <summary>退出（底栏「退出」、Ctrl+Q）：有下好的更新就装上再退。</summary>
+    private static void Quit() => ShellRuntime.Instance?.Exit(installUpdate: true);
 
     /// <summary>开关切完重排了一遍：键盘选着的那格接着有焦点，不然焦点回到收按键的那层。</summary>
     private void RefocusSelection()

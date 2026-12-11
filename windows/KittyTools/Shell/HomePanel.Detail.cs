@@ -407,8 +407,9 @@ internal sealed partial class HomePanel
         var back = new Button
         {
             Content = new FontIcon { Glyph = Glyphs.ChevronLeft, FontSize = 12, Foreground = Theme.SecondaryText() },
-            Width = 26,
-            Height = 26,
+            // mac 22 × 22 的「‹」
+            Width = 22,
+            Height = 22,
             Padding = new Thickness(0),
             MinWidth = 0,
             MinHeight = 0,
@@ -461,7 +462,8 @@ internal sealed partial class HomePanel
         {
             Height = HomeDetail.PortRowHeight,
             Padding = new Thickness(6, 0, 6, 0),
-            CornerRadius = new CornerRadius(4),
+            // 选中的底同格子的高亮：card 圆角（mac 10，刻度 8）
+            CornerRadius = new CornerRadius(8),
             ColumnSpacing = 10,
             Background = RowBackground(_detailSelection == index),
         };
@@ -601,7 +603,8 @@ internal sealed partial class HomePanel
         {
             Height = HomeDetail.AddressRowHeight,
             Padding = new Thickness(6, 0, 6, 0),
-            CornerRadius = new CornerRadius(4),
+            // 选中的底同格子的高亮：card 圆角（mac 10，刻度 8）
+            CornerRadius = new CornerRadius(8),
             ColumnSpacing = 10,
             Background = RowBackground(_detailSelection == index),
         };

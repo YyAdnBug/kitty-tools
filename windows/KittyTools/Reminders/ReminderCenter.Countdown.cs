@@ -40,6 +40,8 @@ internal static partial class ReminderCenter
         NoticeHost.SetActivity(new CapsuleActivity(CountdownActivity, CapsuleActivityKind.Reminder, Reminders.DisplayTitle(reminder), NoticeHost.AlarmGlyph)
         {
             Detail = Core.L10n.Id("reminders.countdownAt", "{0} 提醒", Core.L10n.Id("time.hourMinute", "{0:H:mm}", due.ToLocalTime())),
+            // 胶囊左边画这条提醒的表情（mac 耳朵上是它的图标；没选表情时照旧闹钟，PLAN-v45 §8）
+            Emoji = reminder.Symbol.Length > 0 ? reminder.Symbol : null,
             Reading = CapsuleReading.Until(due),
             Actions = new[]
             {

@@ -31,8 +31,8 @@ public static class HomeDetail
     /// <summary>端口那一页一行：名字 · PID · 内存，下面一排端口胶囊（mac 还有一行项目目录，Windows 读不到别的进程的工作目录，少一行）。</summary>
     public const double PortRowHeight = 52;
 
-    /// <summary>IP 那一页一行：地址、哪块网卡 / 外网。</summary>
-    public const double AddressRowHeight = 44;
+    /// <summary>IP 那一页一行：地址、哪块网卡 / 外网（mac addressRowHeight 42）。</summary>
+    public const double AddressRowHeight = 42;
 
     /// <summary>超过这么多行就在里面滚。</summary>
     public const int MaxRows = 7;

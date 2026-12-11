@@ -7,8 +7,10 @@
 //   点别处（多半是搜索框）= 留住：去掉不激活、拿到前台和键盘，焦点进搜索框。按住别的修饰键时只亮带它们的行（SetHeldModifiers）。
 // - 留住时：打字就搜（标题、子菜单、菜单名，中文也认拼音全拼和首字母），搜到的字黄底；↑↓ 换选中、Enter 执行、Esc 先清空再收起；
 //   按列表里有的 Ctrl / Alt 组合 = 执行那一项，编辑搜索框的照常给搜索框（Ctrl+W 收起），别的只收起；失去激活就收起。面板大小不跟着搜索变。
-// - 整块一起淡入，各栏不依次浮现（PLAN-v45 R247，mac 52c83d2e：2026-12-09 用户拍板去掉 F1 的逐栏浮现——上百行时挤着淡入、机器忙时面板停在
-//   半透明；同类和系统菜单也都是整块出现。以后也别给这块面板加逐栏 / 逐行的入场动画）。
+// - 整块一起出来（同 mac OverlayPanel：整块淡入 + 内容下落 6，顶上那一行也跟着），各栏不依次浮现（PLAN-v45 R247，mac 52c83d2e：
+//   2026-12-09 用户拍板去掉 F1 的逐栏浮现——上百行时挤着淡入、机器忙时面板停在半透明；同类和系统菜单也都是整块出现。
+//   以后也别给这块面板加逐栏 / 逐行的入场动画）。
+// - 尺寸照 mac AppShortcutsLayout（行 22、顶上 46、主键格 18、空的 380 × 210、最窄 440，PLAN-v45 对齐）；栏最宽 320（mac 300）见 Core 那一行。
 // - 读不到、一条都没有、没读完、搜不到各有一句话（mac E1）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -252,7 +254,9 @@ internal sealed partial class AppShortcutsWindow : Window
         var scale = display.Scale <= 0 ? 1 : display.Scale;
         var baseWidth = AppShortcutsLayout.BaseWidth(result.Reading.Shortcuts, Measure);
         _layout = _opened = AppShortcutsLayout.Make(AppShortcutsLayout.Lines(_groups), baseWidth, display.Work.Width / scale, display.Work.Height / scale);
-        Render(entering: true);
+        Render();
+        // 整块淡入、内容下落 6（mac OverlayPanel 的入场；搜索、换内容时的重排不动画）
+        Motion.Entrance(_root);
 
         var width = MonitorLayout.Pixels(_layout.Width, scale);
         var height = MonitorLayout.Pixels(_layout.Height, scale);
@@ -363,7 +367,7 @@ internal sealed partial class AppShortcutsWindow : Window
     private List<MenuShortcut> Flat
         => _layout.Columns.SelectMany(column => column).Where(line => line.IsItem).Select(ItemAt).OfType<MenuShortcut>().ToList();
 
-    private void Render(bool entering)
+    private void Render()
     {
         _columns.Children.Clear();
         _rows.Clear();
@@ -414,12 +418,6 @@ internal sealed partial class AppShortcutsWindow : Window
             _columns.Children.Add(column);
         }
 
-        if (entering)
-        {
-            // 排好了整块一起淡入（mac 52c83d2e，不再逐栏浮现）
-            Motion.FadeIn(_columns, 0.18);
-        }
-
         HighlightSelection(scroll: false);
     }
 
@@ -441,7 +439,7 @@ internal sealed partial class AppShortcutsWindow : Window
                     Foreground = Theme.TertiaryText(),
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Height = AppShortcutsLayout.RowHeight,
-                    Padding = new Thickness(0, 5, 0, 0),
+                    Padding = new Thickness(0, 4, 0, 0),
                     Margin = new Thickness(0, top ? 0 : AppShortcutsLayout.GroupGap, 0, 0),
                 };
                 AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
@@ -611,7 +609,7 @@ internal sealed partial class AppShortcutsWindow : Window
             ? _opened
             : AppShortcutsLayout.Fitting(AppShortcutsLayout.Lines(_found), _opened.Columns.Count, _opened.Base, _opened.Width, _opened.Height);
         _selection = _query.Length == 0 ? null : _found.FirstOrDefault()?.Items.FirstOrDefault()?.Id;
-        Render(entering: false);
+        Render();
     }
 
     private void Move(int step)

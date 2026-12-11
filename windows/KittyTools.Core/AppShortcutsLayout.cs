@@ -80,17 +80,20 @@ public sealed record MenuSearchKey(IReadOnlyList<string> Names, IReadOnlyList<st
 
 public static class AppShortcutsLayout
 {
-    /// <summary>栏宽按这个程序最长的一行量，夹在这两个数之间（mac 210…300；Segoe UI 比苹方宽一点）。</summary>
-    public const double MinColumnWidth = 220;
+    /// <summary>
+    /// 栏宽按这个程序最长的一行量，夹在这两个数之间（mac 210…300）。最宽多 20：快捷键写成「Ctrl+Shift+」（Windows 的键上印的是字，
+    /// 没有 ⌃⇧ 这种符号），比 mac 一串符号宽得多，夹到 300 时长一点的标题全被截。
+    /// </summary>
+    public const double MinColumnWidth = 210;
     public const double MaxColumnWidth = 320;
 
     /// <summary>栏间距（中间一根发丝线）。</summary>
     public const double Gap = 28;
     public const double Padding = 16;
 
-    /// <summary>顶上那一行（高 32）连同它下面的间距。</summary>
-    public const double Header = 48;
-    public const double RowHeight = 24;
+    /// <summary>顶上那一行（高 32）连同它下面的间距（mac 46）；一行的高（mac 22）。</summary>
+    public const double Header = 46;
+    public const double RowHeight = 22;
 
     /// <summary>组名上面空的（栏顶那个不空）。</summary>
     public const double GroupGap = 8;
@@ -98,19 +101,19 @@ public static class AppShortcutsLayout
     /// <summary>子菜单里的项缩进。</summary>
     public const double Indent = 12;
 
-    /// <summary>主键那一格最窄多宽：主键在这一格里靠左，一栏里的主键对成一列。</summary>
-    public const double KeySlot = 20;
+    /// <summary>主键那一格最窄多宽（mac 18）：主键在这一格里靠左，一栏里的主键对成一列。</summary>
+    public const double KeySlot = 18;
 
     /// <summary>标题和快捷键之间至少空多少；两段式的两段之间。</summary>
     public const double TitleGap = 12;
     public const double PartGap = 6;
 
-    /// <summary>一条都没有 / 读不到时的大小。</summary>
-    public const double EmptyWidth = 400;
-    public const double EmptyHeight = 220;
+    /// <summary>一条都没有 / 读不到时的大小（mac 380 × 210）。</summary>
+    public const double EmptyWidth = 380;
+    public const double EmptyHeight = 210;
 
-    /// <summary>面板最窄多宽：顶上那一行（图标、名字、条数、搜索框）放得下。</summary>
-    public const double MinWidth = 460;
+    /// <summary>面板最窄多宽（mac 440）：顶上那一行（图标、名字、条数、搜索框）放得下。</summary>
+    public const double MinWidth = 440;
 
     /// <summary>按顶层菜单分组，保持菜单里的先后（同一个菜单的连着放；两路读到的同号菜单分开）。</summary>
     public static List<MenuGroup> Groups(IEnumerable<MenuShortcut> shortcuts)
