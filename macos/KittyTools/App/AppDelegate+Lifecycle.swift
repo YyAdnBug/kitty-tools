@@ -261,6 +261,11 @@ extension AppDelegate {
       if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
       clipboardModel.fillSnippet(item)
     }
+    // 粘贴队列（第七轮体检 N9）：⌘K「排成队列」交过来、片段展开那条拦截听到的 ⌘V、剪贴板换成了不是队列写的那一份
+    clipboardModel.startQueue = { [unowned self] in startPasteQueue($0) }
+    snippetExpander.onPaste = { [unowned self] in pasteQueuePasted() }
+    snippetExpander.onPasteLost = { [unowned self] in showPasteQueue(starting: true) }
+    watcher.onChange = { [unowned self] in pasteQueueClipboardChanged($0) }
     snippetExpander.apply()
     showWelcomeIfNeeded()
     offerCrashFeedback()
@@ -303,6 +308,7 @@ extension AppDelegate {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.applyFeatures()
+        self.applyClipboardStyle()
         // 抢先体验拨了（设置页、同步、导入）：手上的预发布按新口径收起、再查一次（产品体检 P1 评审）
         self.updater.defaultsChanged()
         self.applyIdleOCRPreference()
@@ -436,6 +442,8 @@ extension AppDelegate {
       watcher.stop()
     }
     if turnedOn.contains(.clipboard) { clipboardStore.recognizePendingImages() }
+    // 粘贴队列是剪贴板的：关掉剪贴板就停（不说，功能都关了）
+    if turnedOff.contains(.clipboard) { stopPasteQueue(.quiet) }
     // 截图历史里还没识过字的（旧的、上次没识完的）：闲下来时一条一条补（第七轮体检 N2）
     if turnedOn.contains(.screenshot) { shotTextReader.schedule() }
     // 启动器：约 65ms，放在启动时，第一次呼出就不用等；运行中打开的，第一次呼出时 prepareForShow 自己扫
@@ -485,6 +493,18 @@ extension AppDelegate {
     }
 
     if turnedOn.contains(.keyRemapping) { keyRemapping.start() }
+    // 菜单栏收纳：收起不要授权；运行中添加、还没有辅助功能授权时同 App 快捷键当场带去授权（列不出谁有图标）
+    // 菜单栏收纳的系统开关方式（D2）：上次收着时崩了 / 移除时没打开成、这次插件没添加着——Kitty 关掉的那几个 App 打开回来
+    // （账上没有就什么都不读）。要在下面「启动时到此为止」之前
+    if launching, !now.contains(.menuBarTidy), let left = MenuBarSystemSwitch.restore() {
+      MenuBarTidy.announceStillOff(left, island: island)
+    }
+    if turnedOn.contains(.menuBarTidy) {
+      menuBarTidy.start()
+      if !launching, !settingsNavigation.showsOnboarding, !Permissions.isAccessibilityTrusted {
+        Permissions.requestAccessibility()
+      }
+    }
 
     // 睡眠关蓝牙：运行中添加、还没问过蓝牙授权时当场问（同程序坞预览：启动时、欢迎引导里勾上的不当场弹）
     if turnedOn.contains(.bluetoothSnooze) {
@@ -586,6 +606,7 @@ extension AppDelegate {
     if turnedOff.contains(.bluetoothSnooze) { bluetoothSnooze.stop() }
     if turnedOff.contains(.appShortcuts) { appShortcuts.stop() }
     if turnedOff.contains(.keyRemapping) { keyRemapping.stop() }
+    if turnedOff.contains(.menuBarTidy) { menuBarTidy.stop() }  // 白名单撤掉、收起的图标全部回来
     if turnedOff.contains(.reminders) { reminders.stop() }
     idleReclaim.schedule()  // 关掉的功能占着的缓存跟着还
   }
@@ -774,6 +795,7 @@ extension AppDelegate {
     ocrMarkerWatcher?.stop()
     ocrMarkerWatcher = nil
     if Feature.keyRemapping.isOn { keyRemapping.stop() }
+    if Feature.menuBarTidy.isOn { menuBarTidy.stop() }  // 进程退出系统也会撤（1.5 s 内），这里先撤不等它
     FileMoves.forgetCut()  // 访达右键剪切的清单只在内存里：退出后扩展别再列「粘贴」
     statusScreen.exit(.quit)  // 在状态屏里被要求退出（远程、脚本）：拦截当场撤掉
     SystemFocus.shared.terminate()  // 读专注模式的 log stream 当场停掉，不留给 launchd（评审）

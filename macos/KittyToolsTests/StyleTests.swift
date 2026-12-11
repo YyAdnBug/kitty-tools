@@ -92,7 +92,7 @@ struct StyleTests {
     }
     // SwiftUI 内容（铺满）+ 左右两条拖边（毛玻璃自己也有子视图，按类型数）
     let names = background.subviews.map { String(describing: type(of: $0)) }
-    #expect(names.filter { $0.hasPrefix("NSHostingView") }.count == 1, "\(names)")
+    #expect(names.filter { $0.hasPrefix("PanelHost") }.count == 1, "\(names)")
     #expect(names.filter { $0 == "ResizeEdge" }.count == 2, "\(names)")
   }
 
@@ -512,6 +512,56 @@ struct IslandExcerptTests {
       Island.zone(drawn.geometry, on: external.frame)
         == CGRect(x: 1190, y: 1416, width: 180, height: 24))
     #expect(Island.zone(.capsule(menuBar: 24), on: external.frame) == nil)
+  }
+
+  /// issue #84 报告人的两块屏：外接屏是主显示器、在上面，内建刘海屏在正下方。家是内建屏，窗口贴着它的顶边正中——
+  /// 报告人量的正常位置是窗口服务器坐标 X 684、Y 1080、600 × 544（左上原点 = 屏幕坐标 y −544）
+  @Test func islandSitsOnTheNotchBelowAnExternalMain() {
+    let notch = Island.Geometry.notch(width: 186, height: 32)
+    let external = Island.ScreenSpec(
+      frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), geometry: .capsule(menuBar: 25))
+    let builtIn = Island.ScreenSpec(
+      frame: CGRect(x: 228, y: -982, width: 1512, height: 982), geometry: notch)
+    #expect(
+      Island.home(display: .notched, screens: [external, builtIn], fullScreens: [])
+        == Island.Spot(index: 1, geometry: notch, drawn: false))
+    #expect(
+      Island.frame(
+        notch, on: builtIn.frame, visible: CGRect(x: 228, y: -982, width: 1512, height: 950))
+        == CGRect(x: 684, y: -544, width: 600, height: 544))
+    // 拔掉外接屏时内建屏是唯一一块、原点回到 (0, 0)：照新坐标摆
+    #expect(
+      Island.frame(
+        notch, on: CGRect(x: 0, y: 0, width: 1512, height: 982),
+        visible: CGRect(x: 0, y: 0, width: 1512, height: 950))
+        == CGRect(x: 456, y: 438, width: 600, height: 544))
+    // 提示弹在外接屏上：胶囊在菜单栏下方 8 pt
+    #expect(
+      Island.frame(
+        .capsule(menuBar: 25), on: external.frame,
+        visible: CGRect(x: 0, y: 0, width: 1920, height: 1055)
+      ).maxY == 1047)
+  }
+
+  /// issue #84：窗口服务器摆的位置和 AppKit 的 frame 对不上才重摆。报告人那边岛该在内建屏刘海上（CG 684, 1080），
+  /// 却留在外接屏顶上、菜单栏下面；本机探针拔掉外接屏的那一拍 AppKit 记着 (435, 412)、窗口服务器在 (319, −1080)
+  @Test func islandWindowServerDisplacement() {
+    let home = CGRect(x: 684, y: -544, width: 600, height: 544)
+    #expect(
+      !IslandFullScreen.displaced(
+        frame: home, server: CGRect(x: 684, y: 1080, width: 600, height: 544), mainTop: 1080))
+    #expect(
+      IslandFullScreen.displaced(
+        frame: home, server: CGRect(x: 660, y: 25, width: 600, height: 544), mainTop: 1080))
+    #expect(
+      IslandFullScreen.displaced(
+        frame: CGRect(x: 435, y: 412, width: 600, height: 544),
+        server: CGRect(x: 319, y: -1080, width: 600, height: 544), mainTop: 956))
+    // AppKit 改了高（刘海高度变了）、窗口服务器还没跟上的那一拍：左上角对得上就不算
+    #expect(
+      !IslandFullScreen.displaced(
+        frame: CGRect(x: 555, y: 562, width: 600, height: 550),
+        server: CGRect(x: 555, y: 0, width: 600, height: 544), mainTop: 1112))
   }
 
   /// 画出来的刘海后面没有硬件挡着：收起缩成顶边上的一条线（高 0），真刘海照旧缩进刘海里面

@@ -71,12 +71,13 @@ import Observation
     var id: String { String(describing: self) }
   }
 
-  /// 填完空要接着做的那次粘贴 / 复制：条目（按当时的顺序）、要问的空、是不是复制、粘贴方式
+  /// 填完空要接着做的那次粘贴 / 复制：条目（按当时的顺序）、要问的空、是不是复制、粘贴方式；queues：是排成队列（第七轮体检 N9）
   struct Fill {
     var items: [UUID]
     var labels: [String]
     var copies: Bool
     var plainText: Bool?
+    var queues = false
   }
 
   /// 一次粘贴 / 复制写进剪贴板的东西：writes 每项是一次写入（逐条粘贴时有多项）
@@ -98,6 +99,10 @@ import Observation
   @ObservationIgnored var hidePanel: () -> Void = {}
   /// 面板高度变了（条数、筛选、透镜开关）：窗口顶边不动地伸缩
   @ObservationIgnored var resize: (CGFloat) -> Void = { _ in }
+  /// 卡片样式那一块的高度（开对话框往上长，#88 K2）：两种样式的视图都在时各报各的，不混用 resize
+  @ObservationIgnored var resizeShelf: (CGFloat) -> Void = { _ in }
+  /// 卡片那一块最多能长多高（所在屏可见区减上下各 8）：对话框比上面那块高时往下压到卡上，不让顶被截掉
+  @ObservationIgnored var shelfHeightLimit: CGFloat = .infinity
   @ObservationIgnored var openTranslate: (String) -> Void = { _ in }
   @ObservationIgnored var openSettings: () -> Void = {}
   /// 打开设置、落到那一行（底栏「没记下来」那句的「设置…」，D8）
@@ -112,6 +117,8 @@ import Observation
   /// 第 8 批：呼出面板前焦点在自家哪个能编辑的文本视图里（便签正文、标题框的字段编辑器）。有就直接粘进去，
   /// 不发合成按键、不要辅助功能授权；nil = 照旧 Paster.pasteToFrontmost
   @ObservationIgnored var pasteTargetView: () -> NSTextView? = { nil }
+  /// ⌘K「排成队列」备好的条目交出去（AppDelegate 接 startPasteQueue；单测里接住看排了什么）。面板已经收起
+  @ObservationIgnored var startQueue: ([PasteQueue.Entry]) -> Void = { _ in }
   /// 剪贴板的 changeCount（单测换掉它，真剪贴板随时会被别的 App 改）
   @ObservationIgnored var clipboardChangeCount: () -> Int = { NSPasteboard.general.changeCount }
   /// 刘海岛（AppDelegate 给，单测里是 nil）：面板收起、底栏被放大预览挡住、出错时的提示走它
@@ -142,6 +149,10 @@ import Observation
   /// 打字只是把它变短。新条目进来、删除、筛选照常动画
   var isTyping: Bool { Self.isTyping(queriedAt, now: ProcessInfo.processInfo.systemUptime) }
 
+  /// 改面板高度走不走弹簧：打字带来的直接到位（上面那条）；菜单（⌘K、筛选）开着时也一下子长到位——⌘K 锚在底栏上方，
+  /// 面板边长边插进来的话菜单越过搜索栏被裁，得先长好再从右下角放大（同启动器，2026-12-10）
+  var resizeAnimates: Bool { !isTyping && palette == nil }
+
   /// isTyping 的纯函数（单测）
   static func isTyping(_ queriedAt: TimeInterval, now: TimeInterval) -> Bool {
     now - queriedAt < LauncherModel.typingGap
@@ -151,6 +162,9 @@ import Observation
   /// 截图自检、单测直接设。剪贴板关着时面板里只剩片段（范围锁在片段，收藏、收藏夹、普通历史都不出现）；片段关着时面板里
   /// 看不到片段（片段范围、⌘N、存为 / 移出片段、关键词都没有，只是片段、不是收藏的条目不列）
   var showsHistory = true { didSet { normalizeScope() } }
+  /// 现在是卡片样式（issue #88，设置 › 剪贴板「面板样式」）：←→ 换卡、⌘←→ / ⇧Tab 换顶栏的范围和收藏夹标签、↑↓ 不动，
+  /// 范围和收藏夹不出筛选标签（顶栏摆着）、Tab 筛选里也不列；列表的键位一个不变。AppDelegate 每次呼出前按设置设
+  var cardsLayout = false
   var showsSnippets = true { didSet { normalizeScope() } }
 
   /// 范围的起点：复位、删掉范围标签、再选一次已选的范围都回到它。剪贴板关着时是片段
@@ -280,6 +294,23 @@ import Observation
   // MARK: 列表
 
   var visibleItems: [ClipItem] {
+    let found = filteredItems
+    // 置顶的排在最前（issue #88）：先置顶的在上，同一刻置顶的照复制时间新→旧。置顶是收藏的一种排法，只剩片段时不排
+    guard showsHistory, store.mayHaveTopped else { return found }
+    return Self.toppedFirst(found)
+  }
+
+  /// 置顶的挪到最前（稳定：别的条目照原来的顺序），没有置顶的原样返回
+  static func toppedFirst(_ items: [ClipItem]) -> [ClipItem] {
+    var topped = items.filter(\.isTopped)
+    guard !topped.isEmpty else { return items }
+    topped.sort {
+      $0.toppedAt != $1.toppedAt ? $0.toppedAt! < $1.toppedAt! : $0.copiedAt > $1.copiedAt
+    }
+    return topped + items.filter { !$0.isTopped }
+  }
+
+  private var filteredItems: [ClipItem] {
     let found = store.search(query)
     // 范围是「全部」、没有筛选时就是搜索结果，不再逐条判断（每次按键要取好几次，800 条一次约 1 ms）
     guard
@@ -378,7 +409,7 @@ import Observation
   /// 生效的范围 / 筛选，按 范围 → 类型或形态 → 来源 → 收藏夹 排
   var tokens: [Token] {
     var tokens: [Token] = []
-    if scope != homeScope { tokens.append(Token(kind: .scope, title: scope.title)) }
+    if scope != homeScope, !cardsLayout { tokens.append(Token(kind: .scope, title: scope.title)) }
     if let form {
       tokens.append(Token(kind: .type, title: form.title))
     } else if let kind {
@@ -388,7 +419,7 @@ import Observation
       let name = store.items.first { $0.sourceBundleID == sourceBundleID }?.sourceTitle
       tokens.append(Token(kind: .source, title: name ?? sourceBundleID))
     }
-    if case .group(let id) = groupFilter {
+    if case .group(let id) = groupFilter, !cardsLayout {
       tokens.append(
         Token(
           kind: .group, title: store.groups.first { $0.id == id }?.name ?? String(localized: "收藏夹"))
@@ -411,10 +442,66 @@ import Observation
 
   /// ⇧Tab：范围在 全部 → 收藏 → 片段 之间循环（片段关着时只有前两个；剪贴板关着时只有片段，不动）
   func cycleScope() {
+    if cardsLayout { return cycleTab(by: 1) }
     let all = scopes
     guard all.count > 1 else { return }
     palette = nil
     scope = all[((all.firstIndex(of: scope) ?? 0) + 1) % all.count]
+  }
+
+  // MARK: 卡片样式顶栏的标签（issue #88 S1）
+
+  /// 顶栏的一个标签：范围（全部、收藏、片段）或一个收藏夹
+  enum ShelfTab: Hashable {
+    case scope(Scope)
+    case group(UUID)
+  }
+
+  /// 卡片样式顶栏摆的标签：全部 · 收藏 · 各个收藏夹（按拖动顺序）· 片段（片段关着时没有）；剪贴板关着、只剩片段时一个都不摆
+  var shelfTabs: [ShelfTab] {
+    guard showsHistory else { return [] }
+    return [.scope(.all), .scope(.favorites)] + store.groups.map { .group($0.id) }
+      + (showsSnippets ? [.scope(.snippets)] : [])
+  }
+
+  /// 现在停在哪个标签：按了收藏夹的就是那个收藏夹，否则是范围
+  var shelfTab: ShelfTab {
+    if case .group(let id) = groupFilter, store.groups.contains(where: { $0.id == id }) {
+      return .group(id)
+    }
+    return .scope(scope)
+  }
+
+  /// 点一个标签：范围换范围（收藏夹筛选清掉），收藏夹 = 范围「全部」里按这个收藏夹筛
+  func selectTab(_ tab: ShelfTab) {
+    palette = nil
+    switch tab {
+    case .scope(let scope):
+      groupFilter = .all
+      self.scope = scope
+    case .group(let id):
+      scope = .all
+      groupFilter = .group(id)
+    }
+  }
+
+  /// ⇧Tab、⌘← / ⌘→：在标签里前后换（到头绕回去）
+  func cycleTab(by offset: Int) {
+    let tabs = shelfTabs
+    guard tabs.count > 1 else { return }
+    let current = tabs.firstIndex(of: shelfTab) ?? 0
+    let next = tabs[(current + offset + tabs.count) % tabs.count]
+    selectTab(next)
+    // 卡片样式里没有筛选标签可读：说出换到了哪个（焦点一直在搜索框）
+    Island.post(title(of: next))
+  }
+
+  /// 标签上写的字
+  func title(of tab: ShelfTab) -> String {
+    switch tab {
+    case .scope(let scope): scope.title
+    case .group(let id): store.groups.first { $0.id == id }?.name ?? String(localized: "收藏夹")
+    }
   }
 
   /// ⌫（搜索为空）：第一下选中最后一个标签，第二下删掉
@@ -494,6 +581,29 @@ import Observation
       pasteSelection(plainText: !pastesPlainByDefault)
     case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)) where palette != nil: break
     case _ where palette != nil: return false
+    // 卡片样式（issue #88，11-24 D1 D2 + S1）：←→ 换卡（搜索词里挪光标用 ⌥←→ 或鼠标）、⇧←→ 扩展多选、↑↓ 不动、
+    // ⌘↑ ⌘↓ 第一张 / 最后一张、⌘← ⌘→ 换顶栏的标签。输入法组字时这些键归输入法（系统不回调）
+    case #selector(NSResponder.moveLeft(_:)) where cardsLayout: move(by: -1, wraps: false)
+    case #selector(NSResponder.moveRight(_:)) where cardsLayout: move(by: 1, wraps: false)
+    case #selector(NSResponder.moveLeftAndModifySelection(_:)) where cardsLayout:
+      move(by: -1, extending: true)
+    case #selector(NSResponder.moveRightAndModifySelection(_:)) where cardsLayout:
+      move(by: 1, extending: true)
+    case #selector(NSResponder.moveUp(_:)) where cardsLayout,
+      #selector(NSResponder.moveDown(_:)) where cardsLayout,
+      #selector(NSResponder.moveUpAndModifySelection(_:)) where cardsLayout,
+      #selector(NSResponder.moveDownAndModifySelection(_:)) where cardsLayout:
+      break
+    case #selector(NSResponder.moveToBeginningOfDocument(_:)) where cardsLayout:
+      moveToEnd(last: false)
+    case #selector(NSResponder.moveToEndOfDocument(_:)) where cardsLayout:
+      moveToEnd(last: true)
+    case #selector(NSResponder.moveToBeginningOfLine(_:)) where cardsLayout,
+      #selector(NSResponder.moveToLeftEndOfLine(_:)) where cardsLayout:
+      cycleTab(by: -1)
+    case #selector(NSResponder.moveToEndOfLine(_:)) where cardsLayout,
+      #selector(NSResponder.moveToRightEndOfLine(_:)) where cardsLayout:
+      cycleTab(by: 1)
     case #selector(NSResponder.moveRight(_:)) where caretAtEnd && selectedItem != nil:
       palette = .actions
     case #selector(NSResponder.deleteBackward(_:)) where query.isEmpty:
@@ -622,17 +732,20 @@ import Observation
     return true
   }
 
-  /// extending：⇧↑ / ⇧↓，从锚点到新位置整段选中（和系统列表一致）
-  private func move(by offset: Int, extending: Bool = false) {
+  /// extending：⇧↑ / ⇧↓，从锚点到新位置整段选中（和系统列表一致）。wraps：到头绕回另一头（列表）；
+  /// 卡片样式不绕（一排几千张，← 一下跳到最后一张不对）
+  private func move(by offset: Int, extending: Bool = false, wraps: Bool = true) {
     let items = visibleItems
     guard !items.isEmpty else { return }
     // 选中项先取出来：写进 firstIndex 的闭包里的话每比一条都重新搜索、过滤整个列表（选中第 700 条时按一下 300 ms）
     let selectedID = selectedItem(in: items)?.id
     let current = items.firstIndex { $0.id == selectedID } ?? 0
     let next =
-      extending
+      extending || !wraps
       ? min(max(current + offset, 0), items.count - 1)
       : (current + offset + items.count) % items.count
+    // 卡片样式在第一张按 ←、最后一张按 →：不动，多选也别清
+    if next == current, !extending, !wraps { return }
     isBrowsing = true
     selectionMotion = Style.isKeyRepeat ? .instant : .snap
     if extending {
@@ -645,6 +758,18 @@ import Observation
     select(items[next])
     // 焦点一直在搜索框：说出选中了什么（A1；图片的摘要本来就是「图片 宽×高」，不再说一遍种类）
     let item = items[next]
+    Island.announceSettled(item.title, item.kind == .image ? nil : item.kind.title)
+  }
+
+  /// 卡片样式 ⌘↑ / ⌘↓：第一张 / 最后一张（多选取消）
+  private func moveToEnd(last: Bool) {
+    let items = visibleItems
+    guard let item = last ? items.last : items.first else { return }
+    isBrowsing = true
+    // 一下跳几千张：不带动画（滚过去的每一帧都要画一批新卡）
+    selectionMotion = .instant
+    multiSelection = []
+    select(item)
     Island.announceSettled(item.title, item.kind == .image ? nil : item.kind.title)
   }
 
@@ -750,7 +875,10 @@ import Observation
   /// 列表已经算好时用它，省一次搜索
   func targets(in items: [ClipItem]) -> [ClipItem] {
     guard !multiSelection.isEmpty else { return selectedItem(in: items).map { [$0] } ?? [] }
-    return items.filter { multiSelection.contains($0.id) }.reversed()
+    let picked = items.filter { multiSelection.contains($0.id) }
+    // 列表按复制时间新→旧，反过来就是旧→新；置顶的被挪到了最前（issue #88），这时按复制时间重排
+    guard picked.contains(where: \.isTopped) else { return picked.reversed() }
+    return picked.sorted { $0.copiedAt < $1.copiedAt }
   }
 
   var targetIDs: Set<UUID> { Set(targets.map(\.id)) }
@@ -818,6 +946,27 @@ import Observation
   func paste(transformed text: String) {
     send(Payload(writes: [[plainItem(text)]]))
     Paster.recordText?(text)
+  }
+
+  /// ⌘K「排成队列」（第七轮体检 N9）：按复制先后（同依次粘贴）一条一条备好要写进剪贴板的样子（和粘贴同一个 payload：片段展开、
+  /// {clipboard} 是排队这一刻的剪贴板、带不带格式看「默认粘贴为纯文本」；条与条之间不补换行），收起面板交给 AppDelegate。
+  /// 带 {input} 的先问（填完回来接着排）；有用不了的条目（图片文件丢了、文件都被移走）整个不排，同粘贴
+  func queue(_ items: [ClipItem], inputs: [String: String]? = nil) {
+    guard items.count > 1 else { return }
+    if let gone = unavailable(items) {
+      island?.show("没能排成队列", detail: gone, tone: .error)
+      return
+    }
+    if inputs == nil, asksInputs(items, copies: false, queues: true, plainText: nil) { return }
+    let plain = pastesPlainByDefault
+    let entries = items.map { item in
+      PasteQueue.Entry(
+        items: payload(for: [item], plainText: plain, inputs: inputs ?? [:]).writes[0],
+        title: item.title)
+    }
+    pendingCopy = nil  // 剪贴板里马上是队列的第一条
+    hidePanel()
+    startQueue(entries)
   }
 
   /// 写剪贴板、收起面板、粘回原 App（粘贴和「转换」共用）
@@ -1116,13 +1265,17 @@ import Observation
   }
 
   /// 片段里有 {input} 要填（X20）：开填空对话框、这次先不粘，填完由 finishFill 接着做；没有要填的返回 false
-  private func asksInputs(_ items: [ClipItem], copies: Bool, plainText: Bool?) -> Bool {
+  private func asksInputs(
+    _ items: [ClipItem], copies: Bool, queues: Bool = false, plainText: Bool?
+  ) -> Bool {
     var seen = Set<String>()
     let labels = items.filter(\.isSnippet).flatMap { Snippet.inputs(in: $0.text ?? "") }
       .filter { seen.insert($0).inserted }
     guard !labels.isEmpty else { return false }
     dialog = .fill(
-      Fill(items: items.map(\.id), labels: labels, copies: copies, plainText: plainText))
+      Fill(
+        items: items.map(\.id), labels: labels, copies: copies, plainText: plainText,
+        queues: queues))
     noteActivity()
     return true
   }
@@ -1135,7 +1288,9 @@ import Observation
       island?.show(fill.copies ? "没能复制" : "没能粘贴", detail: "这几条已经删掉了", tone: .error)
       return
     }
-    if fill.copies {
+    if fill.queues {
+      queue(items, inputs: values)
+    } else if fill.copies {
       copy(items, plainText: fill.plainText ?? false, inputs: values)
     } else {
       paste(items, plainText: fill.plainText, inputs: values)
@@ -1268,6 +1423,19 @@ import Observation
     var expiring = 0
     changingList { expiring = store.toggleFavorite(ids) }
     warnExpiring(expiring)
+  }
+
+  /// ⌘K / 右键「置顶」「取消置顶」（issue #88）：置顶的在列表最上面一组，置顶时顺手收藏；取消置顶回到按时间的位置、仍是收藏。
+  /// 条目不会从当前列表消失（置顶只换位置），选中跟着它走
+  func toggleTop(_ ids: Set<UUID>) {
+    guard showsHistory else { return }
+    noteActivity()
+    listMotion = .settle
+    // 刚打开时选中的是「第一条」（selectedID 空着）：置顶 / 取消置顶会换掉第一条，先把选中定在现在这一条
+    if selectedID == nil { selectedID = selectedItem?.id }
+    let text: LocalizedStringResource = store.toggleTop(ids) ? "已置顶" : "已取消置顶"
+    guard isQuickLooking, let island else { return showToast(.message(text)) }
+    island.show(text, tone: .info, symbol: "arrow.up.to.line.circle.fill")
   }
 
   /// 移出片段（体检 C1）：收藏、收藏夹、备注都不动
@@ -1452,6 +1620,10 @@ import Observation
         copy(targets, plainText: true)
       }
     }
+    // 排成队列（第七轮体检 N9）：多选时才有，之后每按一次 ⌘V 粘下一条。队列是剪贴板这个功能的（只剩片段时没有）
+    if showsHistory, targets.count > 1 {
+      add("排成队列", PasteQueue.symbol, section: 0) { [unowned self] in queue(targets) }
+    }
     // 转换 ›（第七轮体检 N1）：只对一条文字；这一行出不出现不用真转（TextTransform.offers），子列表进去了才算
     if let single, single.kind == .text, offersTransforms(single) {
       actions.append(
@@ -1500,6 +1672,11 @@ import Observation
       let favorite = targets.allSatisfy(\.favorite)
       add(favorite ? "取消收藏" : "收藏", favorite ? "star.slash" : "star", "⌘D", section: 2) {
         [unowned self] in toggleFavorite(ids)
+      }
+      // 置顶（issue #88）：收藏的一种排法，不设快捷键（⌘P 是固定面板）
+      let topped = targets.allSatisfy(\.isTopped)
+      add(topped ? "取消置顶" : "置顶", topped ? "arrow.down.to.line" : "arrow.up.to.line", section: 2) {
+        [unowned self] in toggleTop(ids)
       }
       // 收藏夹：有收藏夹时是一级子列表（当前的 ✓、移出、新建，体检 C3），一个都没有就直接新建
       if store.groups.isEmpty {
@@ -1645,10 +1822,12 @@ import Observation
       ) { [unowned self] in self.scope = self.scope == scope ? homeScope : scope }
     }
     // 收藏、收藏夹、管理收藏夹是剪贴板的；范围「片段」两个都开着才有（只剩片段时范围就是它）；类型只剩片段时没有（片段都是文字）
-    var items = showsHistory ? [scopeItem(.favorites)] : []
+    // 卡片样式（issue #88）：范围、收藏夹摆在顶栏的标签里，这里不列
+    let listsScopes = !cardsLayout
+    var items = showsHistory && listsScopes ? [scopeItem(.favorites)] : []
     var groupCounts: [UUID: Int] = [:]
     for item in store.items { if let id = item.groupID { groupCounts[id, default: 0] += 1 } }
-    for group in store.groups where showsHistory {
+    for group in store.groups where showsHistory && listsScopes {
       let isOn = groupFilter == .group(group.id)
       items.append(
         ActionMenu.Item(
@@ -1656,7 +1835,7 @@ import Observation
           isChecked: isOn, id: "group.\(group.id)"
         ) { [unowned self] in groupFilter = isOn ? .all : .group(group.id) })
     }
-    if showsHistory, showsSnippets { items.append(scopeItem(.snippets)) }
+    if showsHistory, showsSnippets, listsScopes { items.append(scopeItem(.snippets)) }
     for kind in [ClipItem.Kind.text, .image, .file] where showsHistory {
       let isOn = self.kind == kind && form == nil
       items.append(

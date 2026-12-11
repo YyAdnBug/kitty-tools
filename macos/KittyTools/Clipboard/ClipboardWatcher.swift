@@ -128,6 +128,9 @@ final class ClipboardWatcher {
   var onSkippedNext: (() -> Void)?
   /// 记不记进历史（剪贴板这个功能开着没有）
   var records = true
+  /// 剪贴板换了（参数是新的 changeCount；本 App 自己写的、暂停记录、排除的 App、带隐私标记的照样算，划词取词那一下不算）：
+  /// 粘贴队列看它停下（第七轮体检 N9：不是队列自己写的那一份，就是用户复制了别的、或者从面板粘了别的，下一次 ⌘V 不能冲掉）
+  var onChange: ((Int) -> Void)?
   private let store: ClipboardStore
   private var timer: Timer?
   private var lastChangeCount = NSPasteboard.general.changeCount
@@ -198,6 +201,7 @@ final class ClipboardWatcher {
     guard !isPaused, changeCount != lastChangeCount else { return }
     let changes = changeCount - lastChangeCount
     lastChangeCount = changeCount
+    onChange?(changeCount)
     guard !isUserPaused, changeCount != Paster.ownChangeCount, let types = pasteboard.types
     else { return }
     // 「忽略下一次复制」在隐私标记之前看：点了它再去密码管理器里复制密码（正是要用它的时候），这一次算用掉；

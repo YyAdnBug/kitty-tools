@@ -2,7 +2,8 @@
 // 第一层的，和最后一项「Kitty Tools ▸」展开的子菜单（末尾「自定菜单…」）；上面一句「右键 [文件 | 图片 | 压缩包 | 空白处] 时：」
 // 切换右键的是什么，设置页每一项那一行跟着变（这种右键里没有的变灰、写明什么时候才有，FinderMenuItem.absence）。
 // 排法是 FinderMenuItem.layout（同扩展的 build）。图标照扩展画的样子：彩色方块里一个白色符号（颜色、符号抄的扩展的 Tint 和
-// build，那边改了这里跟着改）；「在“X”中打开」用那个 App 的图标。只是示意：访达自己的项不画，底色、高亮用系统菜单的样子。
+// build，那边改了这里跟着改）；「在“X”中打开」用那个 App 的图标；关掉「菜单里显示图标」（issue #85）时一个图标都不画，同扩展。
+// 只是示意：访达自己的项不画，底色、高亮用系统菜单的样子。
 
 import AppKit
 import SwiftUI
@@ -13,6 +14,8 @@ struct FinderMenuPreview: View {
   let group: [FinderMenuItem.Entry]
   /// 「在 App 中打开」列的 App（bundle id），和 Entry.index 对应
   let apps: [String]
+  /// 菜单里带不带图标（Prefs.finderMenuIcons）
+  var icons = true
 
   private static let rowHeight: CGFloat = 22
   private static let inset: CGFloat = 5
@@ -38,7 +41,7 @@ struct FinderMenuPreview: View {
         menu {
           ForEach(top) { row($0) }
           if !group.isEmpty {
-            MenuRow(title: "Kitty Tools", highlighted: true, submenu: true) {
+            MenuRow(title: "Kitty Tools", highlighted: true, submenu: true, showsIcon: icons) {
               FinderMenuTile(symbol: "pawprint.fill", color: FinderMenuItem.brandTint)
             }
           }
@@ -50,7 +53,7 @@ struct FinderMenuPreview: View {
         if !group.isEmpty {
           menu {
             ForEach(group) { row($0) }
-            MenuRow(title: "自定菜单…") {
+            MenuRow(title: "自定菜单…", showsIcon: icons) {
               FinderMenuTile(symbol: "slider.horizontal.3", color: FinderMenuItem.greyTint)
             }
           }
@@ -80,14 +83,14 @@ struct FinderMenuPreview: View {
   @ViewBuilder private func row(_ entry: FinderMenuItem.Entry) -> some View {
     if entry.item == .openWith, apps.indices.contains(entry.index) {
       let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: apps[entry.index])
-      MenuRow(title: "在“\(Self.name(of: app) ?? apps[entry.index])”中打开") {
+      MenuRow(title: "在“\(Self.name(of: app) ?? apps[entry.index])”中打开", showsIcon: icons) {
         if let app {
           Image(nsImage: NSWorkspace.shared.icon(forFile: app.path(percentEncoded: false)))
             .resizable().frame(width: 16, height: 16)
         }
       }
     } else {
-      MenuRow(title: entry.title, submenu: entry.item.hasSubmenu) {
+      MenuRow(title: entry.title, submenu: entry.item.hasSubmenu, showsIcon: icons) {
         FinderMenuTile(symbol: entry.symbol, color: entry.item.tint)
       }
     }
@@ -109,11 +112,12 @@ private struct MenuRow<Icon: View>: View {
   let title: LocalizedStringResource
   var highlighted = false
   var submenu = false
+  var showsIcon = true
   @ViewBuilder let icon: Icon
 
   var body: some View {
     HStack(spacing: 6) {
-      icon.frame(width: 16, height: 16)
+      if showsIcon { icon.frame(width: 16, height: 16) }
       Text(plain: title)
         .font(.system(size: 13))
         .lineLimit(1)

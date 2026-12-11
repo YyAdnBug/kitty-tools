@@ -89,35 +89,23 @@ struct AppShortcutsDemo: View {
   private var keys: some View {
     HStack(spacing: 6) {
       ForEach([ModifierTaps.Key.shift, .control, .option, .command], id: \.self) { each in
-        let held = each == key && frame.pressed
-        Text(verbatim: each.symbol)
-          .font(.system(size: 15))
-          .frame(width: 30, height: 28)
-          .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-              .fill(
-                Color(nsColor: held ? .unemphasizedSelectedContentBackgroundColor : .controlColor)
-              )
-              .shadow(color: .black.opacity(held ? 0 : 0.25), radius: 0, y: 1.5)
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-              .strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: 0.5)
-          )
-          .offset(y: held ? 1.5 : 0)
-          .animation(Style.Motion.snap.curve, value: held)
-          .overlay {
-            if each == key {
-              RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .trim(from: 0, to: frame.ring)
-                .stroke(Style.brand, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .padding(-4)
-                .animation(
-                  frame.ring > 0
-                    ? Style.Curve.keyHold(seconds: Double(milliseconds) / 1000) : nil,
-                  value: frame.ring)
-            }
+        DemoKey(held: each == key && frame.pressed) {
+          Text(verbatim: each.symbol)
+            .font(.system(size: 15))
+            .frame(width: 30, height: 28)
+        }
+        .overlay {
+          if each == key {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+              .trim(from: 0, to: frame.ring)
+              .stroke(Style.brand, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+              .padding(-4)
+              .animation(
+                frame.ring > 0
+                  ? Style.Curve.keyHold(seconds: Double(milliseconds) / 1000) : nil,
+                value: frame.ring)
           }
+        }
       }
     }
   }

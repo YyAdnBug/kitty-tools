@@ -291,6 +291,10 @@ import UniformTypeIdentifiers
   }
   /// 菜单项的 ↩（启动器已收起）：切回那个 App、按位置找回去按它（AppDelegate 接 AppShortcuts.press）
   @ObservationIgnored var pressMenu: (MenuSearch.Entry) -> Void = { _ in }
+  /// 菜单栏图标和它们菜单里记下来的项里对上 query 的（菜单栏收纳 D9，AppDelegate 接 MenuBarTidy.searchRows；插件没添加时不调）
+  @ObservationIgnored var menuBarMatches: (String) -> [LauncherItem] = { _ in [] }
+  /// 那一行的 ↩（启动器已收起）：打开那个图标的菜单、要按的项按下去（MenuBarTidy.open(target:)）
+  @ObservationIgnored var openMenuBar: (String) -> Void = { _ in }
   /// 这次呼出时的前台 App（prepareForShow 记下，收起时清掉）
   @ObservationIgnored var menuTarget: NSRunningApplication?
   /// 读到的菜单（哪个 App、什么时候读的、建好的行；收起后留着，staleAfter 以内再呼出同一个 App 不重读）和正在读的那一次

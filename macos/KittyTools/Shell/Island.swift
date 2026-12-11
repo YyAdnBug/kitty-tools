@@ -125,13 +125,19 @@ import SwiftUI
   }
   /// 形体展开着
   var isOpen = false
-  /// 双指往上推着时岛缩回去了几成（0…1，2026-12-09 手感第二轮 G2，Island+Pull.swift）：开着时形体往刘海里缩、内容糊掉
+  /// 双指往上推着时岛缩回去了几成（0…1，2026-12-09 手感第二轮 G2，Island+Pull.swift）：开着时形体往刘海里缩、内容糊掉。
+  /// 往下推着开（2026-12-10）也是它：1 = 还是开之前的样子（pullRest），0 = 开好
   var pull: CGFloat = 0
+  /// 往下推着开时从哪个样子长出来（开之前的鼓起 / 耳朵）；nil = 往上推、朝缩进刘海的样子缩。下一次打开前清（resetPull）
+  var pullRest: IslandGeometry?
   /// 正跟着手指推（形体、内容不带动画，1:1 跟）
   var isPulling = false
-  /// 松手没推够、正弹回来（形体走 pop，带一点弹）
+  /// 正落到开着的样子（形体、内容走 pop，带一点弹）：往上推没推够弹回来、往下推够了松手、点刘海 / 往下滑开（settleOpen）
   var isPullSettling = false
-  /// 这一次推的全程（开着的形体高 − 缩进刘海的高）、推过「松手就收」没有、弹回的收尾
+  /// 形体这一刻的目标、没推时开着的形体有多高（IslandView 报）：往下推着开时从前者长出来、按后者算全程
+  @ObservationIgnored var shapeTarget: IslandGeometry?
+  @ObservationIgnored var openHeight: CGFloat = 0
+  /// 这一次推的全程（往上推：开着的形体高 − 缩进刘海的高）、推过「松手就收 / 就开」没有、弹回的收尾
   @ObservationIgnored var pullTravel: CGFloat = 1
   @ObservationIgnored var pullArmed = false
   @ObservationIgnored var pullSettle: Task<Void, Never>?
@@ -153,6 +159,19 @@ import SwiftUI
   private(set) var history: [Record] = []
   /// 那一张上的快捷动作：打开时从 boardActions 取一次
   var quickActions: [Action] = []
+  /// 那一张上一排收起的菜单栏图标（菜单栏收纳插件，2026-12-10 第 3 批 D8）：打开时从 menuBarIconsProvider 取一次；
+  /// 插件没添加、设置 › 刘海岛 关了「列出收起的菜单栏图标」时空的
+  var menuBarIcons: [MenuBarIcon] = []
+  @ObservationIgnored var menuBarIconsProvider: (() -> [MenuBarIcon])?
+
+  /// 那一排里的一个：真图标（截到过的）或 App 图标，点了打开它真的菜单
+  struct MenuBarIcon: Identifiable {
+    let id: String
+    let name: String
+    let bundleID: String
+    let image: CGImage?
+    let open: () -> Void
+  }
   /// 那一张上列不列最近的提示（设置 › 刘海岛，Prefs.islandShowsHistory）：打开时读一次。不列也照样记着
   var showsHistory = true
   /// 那一张上的月历（设置 › 刘海岛「日程」，Prefs.islandCalendar；IslandCalendar.swift）：打开时读一次——哪一天
@@ -302,6 +321,8 @@ import SwiftUI
   @ObservationIgnored var spaceCheck: Task<Void, Never>?
   /// 上一次因为掉出了所有桌面换窗口的时刻（rebuildWindow：隔一会儿才换第二次）
   @ObservationIgnored var rebuiltAt: ContinuousClock.Instant?
+  /// 屏幕变了、稳下来以后再对一遍位置（settleAfterScreenChange，issue #84）
+  @ObservationIgnored var screenSettle: Task<Void, Never>?
   @ObservationIgnored var geometry = Geometry.capsule(menuBar: 24)
   @ObservationIgnored var window: IslandPanel?
   @ObservationIgnored var host: IslandHost?
@@ -963,6 +984,13 @@ import SwiftUI
   /// 下滑开同一张面）：有活动 = 最要紧那个活动的卡片；没有 = 快捷动作那一张。点刘海、双指往下滑走这里；悬停只在有活动时
   /// 展开（armHoverExpand），快捷键「打开刘海岛」照旧直接是那一张（键盘只管得了快捷动作）
   func openTop() {
+    openFirst()
+    // 同往下推够了松手（Island+Pull）：形体、内容一起走 pop 长开，不先缩一下（2026-12-10 用户：点开、下滑要和推上去一致）
+    if case .notch = geometry, content != nil || isBoardOpen { settleOpen() }
+  }
+
+  /// 打开最要紧的那个活动的卡片、没有活动就开那一张（openTop、往下推着开的 beginOpen 共用；怎么长开由它们定）
+  func openFirst() {
     guard let activity else {
       toggleBoard()
       return settleOnBoard()
@@ -1449,16 +1477,18 @@ import SwiftUI
       drawnNotch = false
       placedAtHome = false
     }
-    let size = geometry.windowSize
-    let menuBar = screen.frame.maxY - screen.visibleFrame.maxY
-    let top =
-      if case .notch = geometry { screen.frame.maxY } else { screen.frame.maxY - menuBar - 8 }
     window.setFrame(
-      CGRect(
-        x: screen.frame.midX - size.width / 2, y: top - size.height, width: size.width,
-        height: size.height),
-      display: false)
+      Self.frame(geometry, on: screen.frame, visible: screen.visibleFrame), display: false)
     host?.rootView = IslandView(island: self)
+  }
+
+  /// 岛的窗口摆在哪（纯函数）：屏幕顶边正中，刘海（画出来的也算）贴着顶边，胶囊在菜单栏下方 8 pt
+  static func frame(_ geometry: Geometry, on screen: CGRect, visible: CGRect) -> CGRect {
+    let size = geometry.windowSize
+    let top = if case .notch = geometry { screen.maxY } else { visible.maxY - 8 }
+    return CGRect(
+      x: screen.midX - size.width / 2, y: top - size.height, width: size.width,
+      height: size.height)
   }
 
   static func geometry(of screen: NSScreen) -> Geometry {
@@ -1656,9 +1686,10 @@ final class IslandHost: NSHostingView<IslandView> {
   private var swipe: CGFloat = 0
   private var slide: CGFloat = 0
   private var swiped = false
-  /// 正跟着手指往上推（手感 G2，Island+Pull）：这一次手势交给 island.pull，松手再定收不收；最近 0.1 s 的（时刻, 推了多远）
-  /// 估松手的手速
+  /// 正跟着手指推（手感 G2，Island+Pull）：这一次手势交给 island.pull，松手再定收不收；最近 0.1 s 的（时刻, 推了多远）
+  /// 估松手的手速。往上推收是 1，往下推开是 −1（推了多远都按「往那个方向走了多少」算）
   private var pullSamples: [(time: CFTimeInterval, distance: CGFloat)] = []
+  private var pullSign: CGFloat = 1
   /// 跟手期间的事件监听：岛一缩，指针下面就不是它了，后面的滚动事件（包括松手那一下）会发给下面的窗口、别的 App，
   /// 岛就卡在半路（同角落缩略图的横扫，ShotShelf）。开始跟就装 local（自家窗口的吞掉）+ global（别的 App 的旁听）接到松手
   private var pullMonitors: [Any] = []
@@ -1689,16 +1720,23 @@ final class IslandHost: NSHostingView<IslandView> {
       // 只在手指还在动时开始（.ended 那一下才满足的话，监听装上时手势已经完了，岛会停在「推着」）
       // 刘海屏、岛开着：跟着手指缩，松手再定（手感 G2）
       swiped = true
-      startPull()
+      startPull(sign: 1)
+    } else if event.phase == .began || event.phase == .changed,
+      Island.startsPull(slide: slide, swipe: -swipe), island?.beginOpen() == true
+    {
+      // 刘海屏、上面没开着东西：往下推着开，跟着手指长开（2026-12-10）；开着卡片 / 那一张时照旧推够了轮到下一个
+      swiped = true
+      startPull(sign: -1)
     } else if let up = Island.upDown(slide: slide, swipe: swipe) {
       swiped = true
       if up { island?.swipeAway() } else { island?.swipeDown() }
     }
   }
 
-  private func startPull() {
-    pullSamples = [(CACurrentMediaTime(), swipe)]
-    island?.pull(to: swipe)
+  private func startPull(sign: CGFloat) {
+    pullSign = sign
+    pullSamples = [(CACurrentMediaTime(), swipe * sign)]
+    island?.pull(to: swipe * sign)
     let local = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
       let ours = MainActor.assumeIsolated { self?.followPull(event) ?? false }
       return ours ? nil : event
@@ -1720,13 +1758,13 @@ final class IslandHost: NSHostingView<IslandView> {
     swipe += Island.fingersUp(
       deltaY: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice)
     let now = CACurrentMediaTime()
-    pullSamples.append((now, swipe))
+    pullSamples.append((now, swipe * pullSign))
     pullSamples.removeAll { now - $0.time > 0.1 }
     if event.phase == .ended || event.phase == .cancelled {
       finishPull(
         speed: event.phase == .cancelled ? 0 : Island.pullSpeed(of: pullSamples, at: now))
     } else {
-      island?.pull(to: swipe)
+      island?.pull(to: swipe * pullSign)
     }
     return true
   }

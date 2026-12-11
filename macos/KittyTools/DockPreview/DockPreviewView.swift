@@ -2,7 +2,8 @@
 // 截到 / 截不到画 App 图标）+ 标题，最小化 / 隐藏 / 在别的桌面的在图的左下角一个角标；悬停的那张底色变浅灰、往外抬 2 点，图的
 // 左上角出 ✕（拿得到关闭钮的才有；Mac 上关闭都在左上角，2026-10-29 从右上角挪过来），在当前桌面上的旁边一颗 −（最小化，第四轮体检 X15）。
 // 点卡片切过去，点 ✕ 或用中键点卡片关掉那扇（X15）。卡片的尺寸按 DockPreviewLayout 排好的方案；整块铺满宿主、
-// 顶上对齐，面板的大小只由窗口定（换图标时窗口在滑，内容不另走一条曲线）。换 App 时新旧两排叠在同一处交叉淡变。
+// 顶上对齐（装不下时也是：程序坞在左右两边时再贴着程序坞那一侧），面板的大小只由窗口定（换图标时窗口在滑，内容不另走
+// 一条曲线）。换 App 时新旧两排叠在同一处交叉淡变。
 // 角标和 ✕ 用卡片上小标记同一个底（hudMark：HUD 深底 + 内描边，永远深色）。没有屏幕录制授权时只有图标位和标题，
 // 最底下多一行说明（拍板 A2），点它去授权（第四轮体检 U12③）。本 App 不激活，悬停靠 HoverTracker（activeAlways 追踪区）。
 
@@ -65,7 +66,12 @@ struct DockPreviewView: View {
       }
     }
     .padding(DockPreviewLayout.padding)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    // minWidth / minHeight 0：装不下面板时（换图标，内容当场换、面板还在往新尺寸滑）贴着这边、多出的裁掉。没写的话这层
+    // 撑到内容那么大，宿主把它上下左右居中：内容先跳一截、再跟着窗口走（2026-12-10，同启动器首字抖动）
+    .frame(
+      minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity,
+      alignment: model.edge.contentAlignment
+    )
     .overlay(PanelRim())
   }
 
@@ -115,6 +121,17 @@ struct DockPreviewView: View {
       closable: model.closable.contains(window.id), hovered: model.hovered == window.id,
       open: { model.onOpen(window) }, close: { model.onClose(window) },
       minimize: { model.onMinimize(window) })
+  }
+}
+
+extension DockPreviewLayout.Edge {
+  /// 内容装不下面板时贴哪边：顶上；程序坞在左右两边时再贴着程序坞那一侧（面板从那边往屏幕里长，在下面时对着图标居中）
+  var contentAlignment: Alignment {
+    switch self {
+    case .bottom: .top
+    case .left: .topLeading
+    case .right: .topTrailing
+    }
   }
 }
 

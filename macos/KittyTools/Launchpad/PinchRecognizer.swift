@@ -273,6 +273,10 @@ nonisolated struct PinchRecognizer: Sendable {
 /// 其他版本读四指 / 五指捏合两个键：`com.apple.AppleMultitouchTrackpad` 是内置触控板，蓝牙妙控板在
 /// `com.apple.driver.AppleBluetoothMultitouch.trackpad`。实测（27.0.1）两个键都是 2 = 开，0 = 关；这里按
 /// 「两个键都没存过 = 这个域没信息、显式 0 = 关」认，几个域合起来见 `combined`（F13 / G5）。
+/// 27 的系统设置里「App」（捏拢）和「显示桌面」（张开）**共用这两个键**（系统设置扩展里同一个 `multiFingerPinch`，
+/// 2026-12-10 用户反馈只关「App」提示不消失）：只开着显示桌面时键仍是 2，这时照样让给系统（不然张开收启动台会连带显示桌面、
+/// 显示桌面时捏合还原窗口会连带捏出启动台），提示要叫用户两行都关。「App」那一行的 `showSpotlightGestureEnabled`
+/// 27 的程序坞里找不到读它的地方（只在系统设置扩展里），不拿它判断。
 /// **只读，不写、不重启 Dock**。
 nonisolated enum TrackpadSystemGesture {
   static let dockDomain = "com.apple.dock"

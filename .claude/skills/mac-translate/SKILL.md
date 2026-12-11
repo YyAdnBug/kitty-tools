@@ -10,7 +10,7 @@ description: 原生分支翻译规范（语言规则、服务分发与钥匙串�
 红线速查：
 - 语言只在 `Lang.resolve` 解析；发给服务的目标语言必须是具体语言。
 - 分发只有 `TranslateService.translate` 一个 switch；密钥只进钥匙串，账户名 `<服务 id>.<字段>`。
-- 智谱 max_tokens ≤ 1024、必须关思考；关思考参数只在 400/422 时降档。
+- 智谱 max_tokens ≤ 1024、必须关思考；关思考参数在 400/422、或服务端说明提到 reasoning / thinking 时降档，说明提到 max_tokens 时去掉它重发（只在 `AIService.retry`）。
 - 流被取消是正常结束：`for try await` 之后先判断 `Task.isCancelled`；流里的空串 = 在思考；finish_reason = length / stop_reason = max_tokens 是截断（`.truncated`，不写历史、不自动复制）。
 - 错误分 `TranslateError.kind`：配置类橙卡只给「打开设置」（直达服务详情页），网络 / 服务类红卡给「重试」。
 - 划词：取词完成前绝不显示浮窗；复制即译先过 `worthTranslating`、用 `present(makingKey: false)`，复制即译带来的原文不自动复制；自家浮层里的 ⌘C 不触发。

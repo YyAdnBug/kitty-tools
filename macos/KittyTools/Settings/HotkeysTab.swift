@@ -228,6 +228,13 @@ struct HotKeyRow: View {
       }
       VStack(alignment: .leading, spacing: 2) {
         if let label { Text(plain: label) } else { Text(title) }
+        // 要多说一句的（粘贴下一条：什么时候用得着）
+        if label == nil, case .global(let action) = target, let note = action.rowNote {
+          Text(plain: note)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         // 录制时的提示和注册不上的原因都写（录上连按两下时两样可能同时有：提醒 + 缺授权）
         ForEach(problems, id: \.self) { problem in
           Text(problem)

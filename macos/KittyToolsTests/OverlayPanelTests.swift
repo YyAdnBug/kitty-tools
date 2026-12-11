@@ -2,6 +2,8 @@
 // 焦点所在输入框里打的字回去、再回来——多行的（SourceTextView：翻译原文框、剪贴板的编辑对话框）和单行的
 // （CommandTextField：字段编辑器自己的栈）。面板只建不显示、不当 key；事件对象直接交给面板，不往系统里发。
 // 另有 macOS 27 的「排版里改高度，contentView 和窗口差一截」（2026-10-17）。
+// 另有「内容比窗口高 / 矮时都贴顶」（2026-12-10：改高度时内容先换、窗口后跟上，宿主原来上下居中——启动器首字抖一下、
+// 主界面变矮时先掉一截）。
 // 另有输入法组字的回报（issue #16）：组着的字确认前不进绑定，两种输入框都要报「在组字」，外面自己画的占位据此藏起来；
 // 报了之后那次重画不能拿绑定盖掉组到一半的拼音（issue #30：打 zhe 只剩 he）。
 
@@ -24,6 +26,30 @@ struct OverlayPanelTests {
     var body: some View {
       Color.clear.frame(height: model.height)
         .onChange(of: model.height, initial: true) { model.resize(model.height) }
+    }
+  }
+
+  /// 变矮时的内容：自然高度（没有 Spacer），顶上那条在窗口里的位置每拍记下来
+  @Observable fileprivate final class Shrinking {
+    var tall = true
+    @ObservationIgnored var tops: [CGFloat] = []
+    @ObservationIgnored var resize: (CGFloat) -> Void = { _ in }
+  }
+
+  private struct ShrinkingView: View {
+    let model: Shrinking
+    var body: some View {
+      VStack(spacing: 0) {
+        Color.red.frame(height: 56)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minY
+          } action: {
+            model.tops.append($0)
+          }
+        if model.tall { Color.green.frame(height: 200) }
+        Color.blue.frame(height: 36)
+      }
+      .onChange(of: model.tall, initial: true) { model.resize(model.tall ? 292 : 92) }
     }
   }
 
@@ -125,6 +151,221 @@ struct OverlayPanelTests {
     #expect(panel.frame.maxY == moved && panel.frame.height == 120, "\(panel.frame)")
     panel.orderOut(nil)
     #expect(!panel.isVisible && !panel.isKeyWindow)
+  }
+
+  /// 卡片样式（bottomSpanning，#88 K2）：改高度时底边不动、往上长；内容贴底（长出来的那块在上面、卡不动）
+  @Test func bottomSpanningGrowsUpward() throws {
+    let panel = OverlayPanel(
+      size: NSSize(width: 200, height: 56), bottomSpanning: true, autoHide: .clickOutside,
+      isPinned: { false },
+      content: VStack(spacing: 0) {
+        Color(red: 0, green: 0, blue: 1).frame(height: 36)
+        Color(red: 1, green: 0, blue: 0).frame(height: 56)
+      })
+    // 摆在所有屏外面：没有所在屏，只看底边
+    panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 200, height: 56), display: false)
+    panel.setContentHeight(92)
+    #expect(panel.frame.minY == -20_000 && panel.frame.height == 92)
+    panel.setContentHeight(56)
+    #expect(panel.frame.minY == -20_000 && panel.frame.height == 56)
+    // 内容比窗口高（长高的那一拍）：贴着底边，底下的红条照样在
+    func host(in view: NSView?) -> NSView? {
+      guard let view else { return nil }
+      if String(describing: type(of: view)).hasPrefix("PanelHost") { return view }
+      return view.subviews.firstNonNil { host(in: $0) }
+    }
+    let content = try #require(host(in: panel.contentView))
+    panel.contentView?.layoutSubtreeIfNeeded()
+    let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+    content.cacheDisplay(in: content.bounds, to: bitmap)
+    let scale = CGFloat(bitmap.pixelsHigh) / content.bounds.height
+    for y: CGFloat in [2, 28, 52] {
+      let color = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(y * scale))?.usingColorSpace(
+        .sRGB)
+      #expect(
+        (color?.redComponent ?? 0) > 0.8 && (color?.blueComponent ?? 1) < 0.2,
+        "顶边往下 \(y) pt：\(String(describing: color))")
+    }
+  }
+
+  /// 改高度的弹簧没走完就收起、马上又呼出（启动器停一下删光字、面板往回缩时 ⌥Space 两下）：呼出时顶掉弹簧要落到内容要的
+  /// 高度，不停在半路——内容要的高度没再变，没人把它对回来，只剩搜索框、下面却多出一大块空白（2026-12-10 用户报）。
+  /// 屏外摆出来；呼出那一步（placeForShow）会把面板摆到屏幕上，这里直接调它开头那一下
+  @Test func showingAgainLandsAnUnfinishedResize() {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let content = Resizing()
+    content.height = 400
+    let panel = OverlayPanel(
+      size: NSSize(width: 320, height: 400), autoHide: .clickOutside, isPinned: { false },
+      content: ResizingView(model: content))
+    content.resize = { [unowned panel] in panel.setContentHeight($0, animated: true) }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    RunLoop.main.run(until: .now + 0.1)
+    let top = panel.frame.maxY
+    #expect(panel.frame.height == 400)
+    // 往矮里走弹簧：内容一换就要，宿主排版时发的 onChange 排到下一轮（deferredUntilLaidOut），这一轮起步、还没走完
+    content.height = 56
+    panel.contentView?.layoutSubtreeIfNeeded()
+    #expect(panel.frame.height == 400, "宿主排版时不改帧")
+    RunLoop.main.run(mode: .default, before: .now)
+    #expect(panel.frame.height > 56, "弹簧还没走完：\(panel.frame)")
+    panel.orderOut(nil)
+    panel.stopFrameAnimation()
+    #expect(panel.frame.height == 56 && panel.frame.maxY == top, "落到内容要的高度：\(panel.frame)")
+    RunLoop.main.run(until: .now + 1.2)
+    #expect(panel.frame.height == 56, "顶掉的弹簧不再往窗口上写：\(panel.frame)")
+  }
+
+  /// 弹簧刚往高里起步（第一拍还没到，帧还是原来的高）就又要回原来的高度：照样回去，不跟着弹簧停在高的那头——2026-12-11
+  /// 用户录屏：启动器打 z 马上删掉，只剩搜索框、下面一大块空白。⌘Y 大卡在两条之间来回换（move）同一个道理。屏外、真跑弹簧
+  @Test func goingBackBeforeTheFirstTickLands() {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let panel = OverlayPanel(
+      size: NSSize(width: 320, height: 56), autoHide: .clickOutside, isPinned: { false },
+      content: Color.clear)
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    RunLoop.main.run(until: .now + 0.1)
+    let start = panel.frame
+    panel.setContentHeight(400, animated: true)
+    #expect(panel.frame.height == 56, "弹簧刚起步")
+    panel.setContentHeight(56)  // 连着打字：不动画
+    // 看 0.6 s 时：弹簧早停了，又还没到「该停稳了查一次」的 1.2 s（那道保险会把它对回来，这里要的是当场就对）
+    RunLoop.main.run(until: .now + 0.6)
+    #expect(panel.frame == start, "回到搜索框那么高：\(panel.frame)")
+    RunLoop.main.run(until: .now + 0.7)
+    var wider = start
+    wider.size.width = 500
+    panel.move(to: wider, animated: true)
+    #expect(panel.frame == start, "弹簧刚起步")
+    panel.move(to: start, animated: false)
+    RunLoop.main.run(until: .now + 0.6)
+    #expect(panel.frame == start, "回到原来那条：\(panel.frame)")
+  }
+
+  /// 快速改查询词时面板的帧（随机测试）：内容要的高度一会儿高一会儿矮，有的带弹簧、有的不带，有一半是窗口改了大小、宿主排版
+  /// 时 SwiftUI 顺手出内容才发的 onChange——正式版就是这样把启动器顶出屏幕、盖住菜单栏的（2026-12-11 用户录屏；这时改帧，
+  /// 宿主重入排版、SwiftUI 跳过这一趟，窗口底边不动、顶边往上冲，屏外照样复现）。每一次改帧都不在宿主排版的半路、顶边一直
+  /// 不动，最后停在内容要的高度；停稳后被别人改了照样对回去（自己的弹簧都数回了 0）。屏外、真跑弹簧，种子固定
+  @Test(arguments: [1, 2, 3, 4, 5, 6]) func rapidHeightChangesKeepTheTop(seed: Int) {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    final class Frames {
+      weak var panel: OverlayPanel?
+      var wrong: [String] = []
+    }
+    var random = SeededRandom(seed: seed)
+    let content = Resizing()
+    content.height = 56
+    let panel = OverlayPanel(
+      size: NSSize(width: 320, height: 56), autoHide: .clickOutside, isPinned: { false },
+      content: ResizingView(model: content))
+    var animated = false
+    content.resize = { [unowned panel] in panel.setContentHeight($0, animated: animated) }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    RunLoop.main.run(until: .now + 0.1)
+    let top = panel.frame.maxY
+    let frames = Frames()
+    frames.panel = panel
+    let observers = [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map { name in
+      NotificationCenter.default.addObserver(forName: name, object: panel, queue: nil) { _ in
+        MainActor.assumeIsolated {
+          guard let panel = frames.panel else { return }
+          if panel.hostLayoutDepth > 0 || abs(panel.frame.maxY - top) > 0.5 {
+            frames.wrong.append("宿主排版 \(panel.hostLayoutDepth) 层：\(panel.frame)")
+          }
+        }
+      }
+    }
+    defer {
+      observers.forEach(NotificationCenter.default.removeObserver)
+      panel.orderOut(nil)
+    }
+    for _ in 0..<40 {
+      animated = Bool.random(using: &random)
+      let height = ([56, 160, 382, 397] as [CGFloat]).randomElement(using: &random)!
+      let resized = height != content.height && Bool.random(using: &random)
+      content.height = height
+      if resized {
+        // 窗口改了大小（弹簧的一拍：顶边不动、高 1 pt），宿主排版时 SwiftUI 才出这次的内容、发 onChange
+        var frame = panel.frame
+        frame.origin.y -= 1
+        frame.size.height += 1
+        panel.setFrame(frame, display: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
+      }
+      RunLoop.main.run(until: .now + [0, 0.003, 0.016, 0.05].randomElement(using: &random)!)
+    }
+    RunLoop.main.run(until: .now + 1.3)  // 比面板弹簧最长的停稳时间（1.2 s）多一点
+    #expect(frames.wrong.isEmpty, "种子 \(seed)：\(frames.wrong.prefix(5))")
+    #expect(
+      panel.frame.maxY == top && panel.frame.height == content.height,
+      "种子 \(seed)：要 \(content.height)，停在 \(panel.frame)")
+    var displaced = panel.frame
+    displaced.size.height += 100
+    panel.setFrame(displaced, display: false)
+    for _ in 0..<3 { RunLoop.main.run(mode: .default, before: .now) }
+    #expect(panel.frame.maxY == top && panel.frame.height == content.height, "对回去：\(panel.frame)")
+  }
+
+  /// 内容比窗口高（变高时内容先换、窗口后长那两三帧）：贴着顶边、多出的往下裁，不上下居中——宿主原来居中，启动器打第一个
+  /// 字时搜索框先往上窜 18 pt、底栏露出半截（2026-12-10 用户录屏）。屏外、不显示
+  @Test func overflowingContentStaysAtTheTop() throws {
+    let panel = OverlayPanel(
+      size: NSSize(width: 200, height: 56), autoHide: .clickOutside, isPinned: { false },
+      content: VStack(spacing: 0) {
+        Color(red: 1, green: 0, blue: 0).frame(height: 56)
+        Spacer(minLength: 0)
+        Color(red: 0, green: 0, blue: 1).frame(height: 36)
+      })
+    func host(in view: NSView?) -> NSView? {
+      guard let view else { return nil }
+      if String(describing: type(of: view)).hasPrefix("PanelHost") { return view }
+      return view.subviews.firstNonNil { host(in: $0) }
+    }
+    let content = try #require(host(in: panel.contentView))
+    panel.contentView?.layoutSubtreeIfNeeded()
+    #expect(content.bounds.height == 56)
+    let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+    content.cacheDisplay(in: content.bounds, to: bitmap)
+    let scale = CGFloat(bitmap.pixelsHigh) / content.bounds.height
+    for y: CGFloat in [2, 28, 52] {  // 从顶边往下数，都该是红的（居中时 38 往下是蓝的）
+      let color = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(y * scale))?.usingColorSpace(
+        .sRGB)
+      #expect(
+        (color?.redComponent ?? 0) > 0.8 && (color?.blueComponent ?? 1) < 0.2,
+        "顶边往下 \(y) pt：\(String(describing: color))")
+    }
+  }
+
+  /// 内容比窗口矮（变矮时内容先换、窗口后缩那一段：主界面从「端口 / IP」退回格子、提示行收起）：照样贴着顶边，不上下居中——
+  /// 居中的话自然高度的内容（没有 Spacer 撑满）先往下掉一截、再跟着窗口升回来（2026-12-10）。屏外摆出来、真跑弹簧，逐拍记
+  @Test func shrinkingContentStaysAtTheTop() throws {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let model = Shrinking()
+    let panel = OverlayPanel(
+      size: NSSize(width: 200, height: 292), autoHide: .clickOutside, isPinned: { false },
+      content: ShrinkingView(model: model))
+    model.resize = { [unowned panel] in panel.setContentHeight($0, animated: true) }
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    RunLoop.main.run(until: .now + 0.1)
+    #expect(model.tops.last == 0, "排好时贴着顶边：\(model.tops)")
+    var heights: Set<CGFloat> = []
+    model.tops = []
+    model.tall = false
+    let end = Date().addingTimeInterval(0.6)
+    while Date() < end {
+      heights.insert(panel.frame.height)
+      RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
+    }
+    #expect(heights.count > 2, "窗口高度没有中间值：弹簧没跑")
+    #expect(panel.frame.height == 92)
+    // 只在位置变了时报：一路贴着顶边就一次都不报
+    #expect(model.tops.allSatisfy { $0 == 0 }, "顶上那条一路贴着顶边：\(model.tops)")
   }
 
   @Test func undoAndRedoKeysReachTheFocusedInput() throws {

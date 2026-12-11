@@ -1,5 +1,6 @@
 // 设置 › 截图（2026-11-18 设置改版 S4）：外面是常用的——⌘S 快速保存的位置（访达里的名字，选过的能恢复默认，体检 A28；录屏、
-// 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪、
+// 录音也存这里，「录制」页的「保存到」是同一行 SaveDirectoryRow）、截图拷贝为图像还是 PNG 文件（2026-11-06）、截完图放哪（第一组、
+// 页头预览底下，2026-12-10）、
 // 快门声（可试听）；「截图历史 ›」推进子页（开关、保留多久、最多占用、打开历史、现在清空；改短保留期 / 改小占用会删掉东西时
 // 先问，第四轮体检 E24，改了当场清一次）；按键两行（N11：速查表、「截图里的快捷键…」跳快捷键页）。
 // 「高级…」：存成 JPG、Retina 屏按 1 倍大小存（产品体检 C6，存出去的文件）、带上鼠标指针、隐藏桌面图标（第四轮体检 X8 X9）、窗口截图带阴影、延时截图倒数几秒（第五轮体检 N1 N2）、
@@ -63,6 +64,8 @@ struct ScreenshotTab: View {
         PreviewStage(still: .placement).pinned().gatedPreview(by: .screenshot)
         form
       }
+      // 舞台和表单都要拿到它：只挂在表单上时钉在外面的舞台不知道停在哪一行，从来不演（2026-12-09 手测反馈）
+      .environment(previewFocus)
       .navigationTitle(SettingsPage.screenshot.title)
       .navigationDestination(for: String.self) { route in
         Group {
@@ -95,61 +98,15 @@ struct ScreenshotTab: View {
     }
   }
 
-  /// 外面：快速保存到、截图拷贝为、截完图放哪、快门声、截图历史 ›、按键两行、高级…
+  /// 外面：截完图放哪（和快捷键一组）、快速保存到、截图拷贝为、快门声、截图历史 ›、按键两行、高级…
   private var form: some View {
     // 关着时（Feature）变灰；存到哪个文件夹录制也在用，照常能改
     Form {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .screenshot).gated(by: .screenshot)
-      }
-      Section {
-        SaveDirectoryRow(
-          title: "快速保存到", subtitle: "录屏、录音也存这里",
-          info: "按 ⌘S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时跟随系统截屏的存储位置。"
-        )
-        .settingsAnchor(.screenshotSaveFolder)
-      }
-      Group {
-        Section {
-          SettingRow(
-            title: "截图拷贝为", subtitle: copyAsSubtitle,
-            info: "选 PNG 文件时，剪贴板里是一个图片文件，和拷贝一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。",
-            isNew: WhatsNew.marks(section: "截图拷贝为", of: .screenshot, in: navigation.fresh)
-          ) {
-            Picker("截图拷贝为", selection: $copyAs) {
-              Text("图像").tag("image")
-              // 拷成的文件跟「存成 JPG」（产品体检 C6）
-              (savesJPEG ? Text("JPG 文件") : Text("PNG 文件")).tag("file")
-            }
-            .pickerStyle(.segmented)
-          }
-          // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
-          .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
-          .settingsAnchor(.screenshotCopyAs)
-          SettingRow(
-            title: "截图圆角", subtitle: "框选的框和截出来的图都是这个圆角",
-            info:
-              "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。",
-            isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
-          ) {
-            HStack(spacing: 8) {
-              Slider(value: $cornerRadius, in: Prefs.screenshotCornerRadii, step: 2) {
-                Text("截图圆角")
-              }
-              .tint(Style.brand)  // 根视图的 .accentColor 管不到滑块（同译文字号）
-              .frame(width: 140)
-              Text(cornerRadius > 0 ? "\(Int(cornerRadius)) 点" : "直角")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 40, alignment: .trailing)
-            }
-          }
-          // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
-          .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
-          .settingsAnchor(.screenshotCorners)
-        }
-        Section {
+        // 页头预览画的就是截完放哪：放在它底下，换的时候看得见（2026-12-10 手测反馈：原来在第四组，默认大小的窗口里要滚下去）
+        Group {
           ThumbnailRow(
             title: "截完图放哪", caption: Self.placementSubtitle(placement),
             info: "角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到菜单栏那一条上它就滑下来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。",
@@ -176,6 +133,56 @@ struct ScreenshotTab: View {
                 .font(.system(size: 11))
             }
           }
+        }
+        .gated(by: .screenshot)
+      }
+      Section {
+        SaveDirectoryRow(
+          title: "快速保存到", subtitle: "录屏、录音也存这里",
+          info: "按 ⌘S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时跟随系统截屏的存储位置。"
+        )
+        .settingsAnchor(.screenshotSaveFolder)
+      }
+      Group {
+        Section {
+          SettingRow(
+            title: "截图拷贝为", subtitle: copyAsSubtitle,
+            info: "选 PNG 文件时，剪贴板里是一个图片文件，和拷贝一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。",
+            isNew: WhatsNew.marks(section: "截图拷贝为", of: .screenshot, in: navigation.fresh)
+          ) {
+            Picker("截图拷贝为", selection: $copyAs) {
+              Text("图像").tag("image")
+              // 拷成的文件跟「存成 JPG」（产品体检 C6）
+              (savesJPEG ? Text("JPG 文件") : Text("PNG 文件")).tag("file")
+            }
+            .pickerStyle(.segmented)
+          }
+          // 拨过这一行，「新」就算看过了（光点进这一页不算；WhatsNew）
+          .onChange(of: copyAs) { WhatsNew.touch(section: "截图拷贝为", of: .screenshot) }
+          .settingsAnchor(.screenshotCopyAs)
+          SettingRow(
+            title: "截图圆角", subtitle: Self.cornerSubtitle(windowShadow: windowShadow),
+            info:
+              "拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。",
+            isNew: WhatsNew.marks(section: "截图圆角", of: .screenshot, in: navigation.fresh)
+          ) {
+            HStack(spacing: 8) {
+              Slider(value: $cornerRadius, in: Prefs.screenshotCornerRadii, step: 2) {
+                Text("截图圆角")
+              }
+              .tint(Style.brand)  // 根视图的 .accentColor 管不到滑块（同译文字号）
+              .frame(width: 140)
+              Text(cornerRadius > 0 ? "\(Int(cornerRadius)) 点" : "直角")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                // 英文「Square」40 宽放不下、折成两行（2026-12-10）；48 放得下「Square」「24 pt」「24 点」
+                .frame(width: 48, alignment: .trailing)
+            }
+          }
+          // 拖过这一行，「新」就算看过了（0.10.2，WhatsNew）
+          .onChange(of: cornerRadius) { WhatsNew.touch(section: "截图圆角", of: .screenshot) }
+          .settingsAnchor(.screenshotCorners)
         }
         Section {
           SettingRow(
@@ -233,7 +240,13 @@ struct ScreenshotTab: View {
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .environment(previewFocus)
+  }
+
+  /// 「截图圆角」的副标题：开着「窗口截图带阴影」时单击整扇窗口截的是窗口原形、框也照它画，点明这一点（2026-12-10 用户
+  /// 以为设置不生效：悬停窗口的框一直是窗口自己的圆角）。同 placementSubtitle 别写成三元式
+  static func cornerSubtitle(windowShadow: Bool) -> LocalizedStringResource {
+    if windowShadow { return "拖出来的框和截图用它，整扇窗口按自己的" }
+    return "框选的框和截出来的图都是这个圆角"
   }
 
   /// 「截完图放哪」的副标题：跟着选的那一项（别写成三元式：抽字会漏）

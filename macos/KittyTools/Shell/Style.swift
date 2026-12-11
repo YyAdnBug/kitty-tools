@@ -99,8 +99,9 @@ enum Style {
       // interactiveSpring 的默认值（response 0.15、阻尼 0.86 ≈ bounce 0.14）
       case .track: (0.15, 0.14)
       case .snap: (0.16, 0.15)
-      // 2026-12-09 设置焕新 B2：原来 bounce 0.10，算出来超调只有 0.15%（300 pt 差 0.45 pt），看不出来，改 0
-      case .glide: (0.26, 0)
+      // 2026-12-09 设置焕新 B2 改成 0、12-10 改回 0.10（用户：截图框选从一扇窗口挪到另一扇没 0.10.6 丝滑）：超调只有 0.15% 看不出来，
+      // 差在收尾——0 是临界阻尼，200 ms 时还差 4.6%、拖着一条长尾巴；0.10 同一刻只差 1.6%，250 ms 就到了
+      case .glide: (0.26, 0.10)
       case .settle: (0.24, 0)
       case .pop: (0.32, 0.25)
       case .island: (0.42, 0.22)
@@ -579,6 +580,11 @@ enum Style {
     static let smoothScroll = Style.dynamic(
       light: NSColor(srgbRed: 0.42, green: 0.58, blue: 0.16, alpha: 1),
       dark: NSColor(srgbRed: 0.60, green: 0.78, blue: 0.32, alpha: 1))
+
+    /// 菜单栏收纳（插件，2026-12-09）：自定义的梅子紫（比启动器的系统紫偏红、偏暗；系统色早用完了，红是危险色）
+    static let menuBarTidy = Style.dynamic(
+      light: NSColor(srgbRed: 0.58, green: 0.30, blue: 0.60, alpha: 1),
+      dark: NSColor(srgbRed: 0.78, green: 0.52, blue: 0.82, alpha: 1))
 
     /// 种类色块上的符号色：白；便签的黄上白色只有约 1.5:1，换成 black 0.85（同强调色选黄时 onBrand 的做法）
     static func onTile(_ color: Color) -> Color { color == notes ? .black.opacity(0.85) : .white }

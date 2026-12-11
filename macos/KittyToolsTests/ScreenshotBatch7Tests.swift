@@ -480,6 +480,36 @@ struct ScreenshotBatch7Tests {
     #expect(try row().0.doubleValue == 35)
   }
 
+  /// 钉图捏合是连续的缩放（2026-12-10 用户：0.11.0 的「经过 100% 卡一下」让刚钉上往里捏不动，去掉）：大小带小数的钉图
+  /// （窗口取整后比例略大于 1）慢慢往里捏每一下都变小，再往外捏经过 100% 每一下都变大
+  @Test func pinPinchZoomsContinuously() throws {
+    let board = PinBoard()
+    board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: 687.62, height: 149))
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    settle()
+    let view = try #require(panel.contentView)
+    // 合成的捏合：手势事件（29）、子类型缩放（字段 110 = 8）、倍数在字段 113，NSEvent 认成 .magnify
+    func pinch(_ magnification: Double) throws {
+      let cg = try #require(CGEvent(source: nil))
+      cg.type = try #require(CGEventType(rawValue: 29))
+      cg.setIntegerValueField(try #require(CGEventField(rawValue: 110)), value: 8)
+      cg.setDoubleValueField(try #require(CGEventField(rawValue: 113)), value: magnification)
+      let event = try #require(NSEvent(cgEvent: cg))
+      try #require(event.type == .magnify)
+      view.magnify(with: event)
+    }
+    for (step, count) in [(-0.004, 30), (0.004, 50)] {
+      for _ in 0..<count {
+        let width = panel.frame.width
+        try pinch(step)
+        #expect(step < 0 ? panel.frame.width < width : panel.frame.width > width)
+      }
+    }
+    #expect(panel.frame.width > 687.62 * 1.05)
+  }
+
   // MARK: D18 截完图放哪（2026-10-26 晾衣绳拍板 B1 起是三选一）
 
   @Test func shotPlacementDefaultsToTheCorner() {

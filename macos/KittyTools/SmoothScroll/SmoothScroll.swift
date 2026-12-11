@@ -9,7 +9,8 @@
 // - 屏幕边上的滚轮（issue #71）：哪几条边设了动作、各块屏在哪（换屏、改分辨率时跟上）写给滚动线程；它认出来一格就投回
 //   edgeScrolled，照这条边的动作发一下系统的亮度 / 音量键。偏好四个键 smoothScrollEdgeLeft…（wheelEffectKey），默认关，
 //   跟着这台 Mac 的屏幕和鼠标、不同步（SettingsSync.localKeys）
-// - Kitty 自己要一格一格滚轮的面板当 key 时（启动台：一格一页；截图框选：一格换一层）当成停用（pausesSmoothing）：
+// - Kitty 自己要一格一格滚轮的面板当 key 时（启动台：一格一页；截图框选：一格换一层）当成停用（pausesSmoothing；停用 = 不平滑、
+//   反向照旧：框选换层按物理方向算、不跟着反，见 ScrollTap 的字段 137；启动台翻页跟着反）：
 //   这两块面板不激活本 App，前台还是别的 App。15 及以前的系统启动台（程序坞画的）不在这里认：滚动线程按每格的目标进程认
 //   （ScrollTap，issue #72）
 

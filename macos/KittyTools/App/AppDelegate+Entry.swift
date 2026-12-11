@@ -15,6 +15,8 @@ extension AppDelegate {
     guard !features.isDisjoint(with: [.clipboard, .snippets]) else { return }
     clipboardModel.showsHistory = features.contains(.clipboard)
     clipboardModel.showsSnippets = features.contains(.snippets)
+    // 卡片样式（issue #88）的键位、标签只在卡片面板开着时算数
+    clipboardModel.cardsLayout = Self.cardsStyle
     // 已开着但不是 key 时 toggle 是「聚焦」而不是收起：同样要收起另一个
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) {
       builtLauncherPanel?.hide()
@@ -23,11 +25,19 @@ extension AppDelegate {
     }
     let appearing = !clipboardPanel.isVisible
     if appearing { clipboardStore.enforceLimits() }
-    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）
-    let place = OverlayPanel.placement(
-      UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
-      hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
-    clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）；
+    // 卡片样式（issue #88）不看它，每次都摆在鼠标所在屏的底部
+    if Self.cardsStyle {
+      clipboardPanel.toggle()
+      if let visible = clipboardPanel.screen?.visibleFrame {
+        clipboardModel.shelfHeightLimit = visible.height - 16
+      }
+    } else {
+      let place = OverlayPanel.placement(
+        UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
+        hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
+      clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    }
     // 上次以来没记下来的复制（太大、像密钥），底栏说一次（产品体检 D8）
     if appearing { clipboardModel.showSkipped(watcher.takeSkipped()) }
   }
@@ -139,13 +149,13 @@ extension AppDelegate {
       return toggleClipboard()
     }
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
   }
 
   /// 启动器「sn 关键词」：呼出面板、停在片段、带上搜索词
   func searchSnippets(_ keyword: String) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     clipboardModel.query = keyword
   }
 
@@ -154,7 +164,7 @@ extension AppDelegate {
   func editSnippet(_ id: UUID?) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
     // 换范围会把选中清回第一条：先换范围再选中
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     if let id, let item = clipboardStore.items.first(where: { $0.id == id }) {
       clipboardModel.select(item)
       clipboardModel.dialog = .edit(id)
@@ -210,6 +220,7 @@ extension AppDelegate {
     case .pauseClipboard: togglePauseRecording()
     case .skipNextCopy: toggleSkipNextCopy()
     case .copyToTranslate: toggleCopyToTranslate()
+    case .stopPasteQueue: stopPasteQueue(.stopped)
     case .pinsToggle: pins.toggleHidden()
     case .pinsClose: closeAllPins()
     case .settings: showSettings()
@@ -237,9 +248,11 @@ extension AppDelegate {
         ? .screenRecord : audioRecorder?.isStarted == true ? .audioRecord : nil,
       recordPaused: recorder?.isPaused ?? audioRecorder?.isPaused ?? false,
       awake: Feature.keepAwake.isOn && keepAwake.sessionEnd != nil,
+      menuBarExpanded: Feature.menuBarTidy.isOn && menuBarTidy.state != .collapsed,
       statusPresets: StatusPreset.load(),
       statusEntersFirst: UserDefaults.standard.bool(forKey: Prefs.statusScreenHotKeyEntersFirst),
       statusExitTitle: statusScreen.exitableTitle,
+      pasteQueue: pasteQueue?.position,
       features: Feature.enabled)
   }
 
@@ -287,6 +300,12 @@ extension AppDelegate {
     case .keepAwake: keepAwake.toggle()
     case .appShortcuts: appShortcuts.toggle()
     case .transcribe: transcribeCenter.chooseFiles()
+    case .menuBarTidy: menuBarTidy.toggle()
+    case .menuBarTidyAll: menuBarTidy.expand(all: true)
+    case .menuBarTidyPanel: menuBarTidy.togglePanel()
+    case .menuBarTidyProfile: menuBarTidy.cycleProfile()
+    case .menuBarTidyPresent: menuBarTidy.togglePresenting()
+    case .pasteNext: pasteNextInQueue()
     }
   }
 

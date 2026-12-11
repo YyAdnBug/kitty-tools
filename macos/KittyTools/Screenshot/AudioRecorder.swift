@@ -387,7 +387,8 @@ final class AudioRecorder: NSObject {
     microphoneID = device.uniqueID
     // 开始写（didStartRecording）平常几十毫秒；5 s 还没来当没开起来：收掉、不留文件
     startDeadline = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(5))
+      // 按醒着的时间算（.suspending）：开的那一下合了盖，醒来不该马上当成「没能开始」
+      try? await Task.sleep(for: .seconds(5), clock: .suspending)
       guard !Task.isCancelled, let self, !self.began, self.stopping == nil else { return }
       Log.record.error("录音：开了会话 5 s 还没开始写")
       self.stopping = .failed(String(localized: "没能开始录音"))

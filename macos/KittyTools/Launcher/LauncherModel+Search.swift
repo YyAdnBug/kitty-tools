@@ -401,6 +401,8 @@ extension LauncherModel {
     let history = longEnough ? visited(query, excluding: bookmarks + used) : []
     // 前台 App 的菜单项（N3）：同书签至少 2 个字才搜，排在本地结果后面、浏览历史前面
     let menus = longEnough ? menuMatches(query) : []
+    // 菜单栏图标和它们菜单里记下来的项（菜单栏收纳 D9）：同上，排在前台 App 的菜单项后面
+    let menuBar = longEnough && features.contains(.menuBarTidy) ? menuBarMatches(query) : []
     // 兜底默认只在没有本地结果时出现（和 Alfred 一样；以前带空格的查询把兜底排到匹配的 App 前面），
     // 设置里可改成总是附在最后。已经有网址 / 路径直达项、或明写了 http(s):// 的就不再兜底（体检 B35：
     // 以前只看开头是不是 http，「http 缓存」「https 证书」没有本地结果时什么都不剩）
@@ -428,7 +430,9 @@ extension LauncherModel {
       ? [FileSearch.searchItem(for: query)].compactMap { $0 } : []
     let tail = tx + history + partialPrompts + offers + fallback + files + settingRows
     var rows =
-      (head.isEmpty ? tail + menus : head + menus + tail).filter { seen.insert($0.id).inserted }
+      (head.isEmpty ? tail + menus + menuBar : head + menus + menuBar + tail).filter {
+        seen.insert($0.id).inserted
+      }
     // 书签开着 Safari、没给完全磁盘访问权限：插在第 2 行提示一次去授权（产品体检 C2；↩ 按不到它、又一定看得见）。
     // 别的结果一行都没有时不加：不然它被默认选中，↩ 直接打开系统设置
     if longEnough, !rows.isEmpty, showsSafariHint || safariWantsHint() {
@@ -1351,7 +1355,7 @@ extension LauncherModel {
         ? nil : Self.item(kind: .path, target: target, title: title)
     // 不记使用，不会出现
     case .search, .calculation, .clip, .prompt, .translate, .process, .ip, .reminder,
-      .scriptResult, .menuItem:
+      .scriptResult, .menuItem, .menuBarItem:
       return nil
     }
   }
