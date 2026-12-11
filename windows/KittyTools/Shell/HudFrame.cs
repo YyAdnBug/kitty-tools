@@ -100,10 +100,14 @@ internal static partial class HudFrame
         appWindow.MoveAndResize(WithFrame(window, new RectInt32(x, top, width, client.Height)));
     }
 
-    /// <summary>按住 <paramref name="surface"/> 上按钮以外的地方拖着窗口走（按钮自己吃掉按下，点按钮不会拖）。</summary>
-    public static void EnableDrag(Window window, UIElement surface)
+    /// <summary>
+    /// 按住 <paramref name="surface"/> 上按钮以外的地方拖着窗口走（按钮自己吃掉按下，点按钮不会拖）。
+    /// <paramref name="dropped"/>：真拖动过、松手时交回客户区的右边线和底边（物理像素），录制条、录音条按屏记下来（PLAN-v43，mac 拖过的位置这次运行有效）。
+    /// </summary>
+    public static void EnableDrag(Window window, UIElement surface, Action<PointInt32>? dropped = null)
     {
         var dragging = false;
+        var moved = false;
         var offset = default(PointInt32);
         surface.PointerPressed += (_, e) =>
         {
@@ -113,6 +117,7 @@ internal static partial class HudFrame
             }
 
             dragging = true;
+            moved = false;
             PInvoke.GetCursorPos(out var cursor);
             offset = new PointInt32(cursor.X - window.AppWindow.Position.X, cursor.Y - window.AppWindow.Position.Y);
             surface.CapturePointer(e.Pointer);
@@ -126,10 +131,27 @@ internal static partial class HudFrame
 
             PInvoke.GetCursorPos(out var cursor);
             window.AppWindow.Move(new PointInt32(cursor.X - offset.X, cursor.Y - offset.Y));
+            moved = true;
         };
-        surface.PointerReleased += (_, _) => dragging = false;
+        surface.PointerReleased += (_, _) =>
+        {
+            if (dragging && moved && dropped is not null)
+            {
+                var appWindow = window.AppWindow;
+                var client = appWindow.ClientSize;
+                var left = appWindow.Position.X + Math.Max(0, appWindow.Size.Width - client.Width) / 2;
+                var top = appWindow.Position.Y + Math.Max(0, appWindow.Size.Height - client.Height) / 2;
+                dropped(new PointInt32(left + client.Width, top + client.Height));
+            }
+
+            dragging = false;
+        };
         surface.PointerCaptureLost += (_, _) => dragging = false;
     }
+
+    /// <summary>这扇窗口在哪块屏上。</summary>
+    public static Displays.Display DisplayOf(Window window)
+        => Displays.AtWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(window));
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static partial int GetWindowLong(IntPtr hwnd, int index);

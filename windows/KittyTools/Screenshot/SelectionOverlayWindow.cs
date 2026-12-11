@@ -2869,7 +2869,10 @@ internal sealed partial class SelectionOverlayWindow : Window
         };
         var settings = SettingsService.Current;
         var applies = new List<Action>();
-        Button Toggle(string name, Func<bool> read, Action<bool> write, Func<bool, UIElement> mark, Func<string> detail, bool needsSound = false)
+        // 麦克风开着时提示写这一次会用的那个（mac N8 RecordBar.currentInput：设置 › 录制 选的，没选、不在了是系统默认的输入）；列设备要几十毫秒，后补
+        string? microphoneName = null;
+        Button Toggle(string name, Func<bool> read, Action<bool> write, Func<bool, UIElement> mark, Func<string> detail, bool needsSound = false,
+            Func<string?>? onState = null)
         {
             var button = new Button
             {
@@ -2884,7 +2887,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                 AllowFocusOnInteraction = false,
             };
             bool Muted() => needsSound && settings.RecordGif;
-            string State() => Muted() ? T("GIF 没有声音") : read() ? T("{0}：开", name) : T("{0}：关", name);
+            string State() => Muted() ? T("GIF 没有声音") : read() ? onState?.Invoke() ?? T("{0}：开", name) : T("{0}：关", name);
             void Apply()
             {
                 button.Content = mark(read());
@@ -2933,14 +2936,25 @@ internal sealed partial class SelectionOverlayWindow : Window
             on => Icon(on, Glyphs.Volume, Glyphs.VolumeOff), () => T("把系统声音录进 MP4"), needsSound: true));
         bar.Children.Add(Toggle(
             T("麦克风"), () => settings.RecordMicrophone, value => settings.RecordMicrophone = value,
-            on => Icon(on, Glyphs.Microphone, Glyphs.MicrophoneOff), () => T("把麦克风声音混进 MP4"), needsSound: true));
+            on => Icon(on, Glyphs.Microphone, Glyphs.MicrophoneOff), () => T("把麦克风声音混进 MP4"), needsSound: true,
+            onState: () => microphoneName is null ? null : T("麦克风：开（{0}）", microphoneName)));
         bar.Children.Add(Toggle(
             T("显示点按"), () => settings.RecordClicks, value => settings.RecordClicks = value,
             on => Icon(on, Glyphs.TouchPointer, Glyphs.Mouse), () => T("在录出的画面里显示点按圈")));
         bar.Children.Add(Toggle(
             T("显示按键"), () => settings.RecordKeys, value => settings.RecordKeys = value,
             on => Icon(on, Glyphs.Keyboard, Glyphs.KeyboardOutline), () => T("只显示快捷键，打字不进画面")));
+        _ = FillMicrophoneAsync();
         return bar;
+
+        async Task FillMicrophoneAsync()
+        {
+            microphoneName = await AudioDevices.NameInUseAsync(settings.RecordMicrophoneDevice);
+            foreach (var apply in applies)
+            {
+                apply();
+            }
+        }
     }
 
     /// <summary>

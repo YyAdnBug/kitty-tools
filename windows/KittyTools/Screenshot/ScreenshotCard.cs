@@ -840,7 +840,7 @@ internal sealed partial class ScreenshotCard : Window
             if (_kind == ShotKind.Video)
             {
                 // 修剪首尾（PLAN-v43 R225，mac 第七轮体检 N5）
-                Add(T("修剪…"), !TrimService.IsRunning, () => _ = VideoTrimWindow.ShowAsync(file));
+                Add(T("修剪…"), !TrimService.IsRunning, () => _ = VideoTrimWindow.ShowAsync(file, showCard: true));
             }
 
             Add(T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(file));

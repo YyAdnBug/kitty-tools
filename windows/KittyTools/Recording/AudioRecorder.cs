@@ -41,6 +41,12 @@ internal sealed class AudioRecorder : IDisposable
     /// <summary>选的麦克风没连着、这次用的是系统默认的（开录前就定了）。</summary>
     public bool FellBack { get; private set; }
 
+    /// <summary>录音线程还在跑（没人叫停却停了 = 录音意外停止，AudioHost 每秒看一次）。</summary>
+    public bool Running => _thread?.IsAlive == true;
+
+    /// <summary>还在采的几路（设备中途没了那一路就关掉）；还没开起来时当 1。</summary>
+    public int SourcesLeft => _audio?.Live ?? 1;
+
     public long ElapsedMs { get; private set; }
 
     public float Level { get; private set; }

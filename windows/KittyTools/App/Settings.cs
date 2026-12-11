@@ -425,6 +425,9 @@ internal sealed class Settings
 
     public string? RecordingTempPath { get; set; }
 
+    /// <summary>修剪写到一半的隐藏临时文件（PLAN-v43，mac Prefs.compressingFiles）：中途退出的下次启动删掉。这台电脑自己的，不导出不同步。</summary>
+    public string? TrimTempPath { get; set; }
+
     /// <summary>录音中的临时分段 MP4（闪退恢复用，R28）。</summary>
     public string? AudioTempPath { get; set; }
 

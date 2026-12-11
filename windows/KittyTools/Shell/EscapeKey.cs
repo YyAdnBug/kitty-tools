@@ -51,15 +51,22 @@ internal static class EscapeKey
         }
     }
 
-    /// <summary>WM_HOTKEY：是临时 Esc 就交给最上面那个，返回 true。</summary>
+    /// <summary>
+    /// WM_HOTKEY：是临时 Esc 就交给最上面那个，返回 true。长截图开着时 Esc 归它（mac：长截图那组键里的 Esc 在摞的最上面）：
+    /// 长截图的 Esc 走只听不吞的钩子（EscapeKeyWatch），这里什么都不做，免得同一下把录音条也关了。
+    /// </summary>
     public static bool Handle(int id)
     {
-        if (id != HotKeyId || Stack.Top is not { } top)
+        if (id != HotKeyId)
         {
             return false;
         }
 
-        top();
+        if (!ScrollingCapture.Active && Stack.Top is { } top)
+        {
+            top();
+        }
+
         return true;
     }
 }

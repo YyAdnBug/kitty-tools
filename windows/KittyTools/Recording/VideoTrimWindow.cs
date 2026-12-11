@@ -1,5 +1,5 @@
 // 录屏的修剪窗口（PLAN-v43 R225，mac 第七轮体检 N5 fcbd7975 Screenshot/VideoTrimWindow.swift）：视频卡、晾衣绳、截图历史里录屏的「修剪…」打开。
-// 普通窗口（同截图历史窗口），标题「修剪「文件名」」；上面是画面（按比例缩进 800 × 500、不放大、不小于 520 × 260，多出来的是黑边，TrimRules.PreviewSize），
+// 普通窗口（同截图历史窗口），标题「修剪「文件名」」（不带扩展名）；上面是画面（按比例缩进 800 × 500、不放大、不小于 520 × 260，多出来的是黑边，TrimRules.PreviewSize），
 // 下面两条滑块「开头」「结尾」（拖哪条画面就跳到哪一帧）、留下多长，右下「取消」「修剪」；Enter 修剪、Esc 取消。
 // 两头都没动、剩下的不到一帧时「修剪」是灰的（TrimRules.Kept，不导出一份一样的）。修剪交给 TrimService（原文件旁边另存「… 修剪版」）。
 // 同一个文件再点只把开着的那扇拿到前面。开之前先读：文件不在了、打不开、没有画面、时长是 0 → 提示「这段录屏打不开」、不开窗口。
@@ -27,6 +27,7 @@ internal sealed class VideoTrimWindow : Window
     private static readonly Dictionary<string, VideoTrimWindow> Opened = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly string _source;
+    private readonly bool _showCard;
     private readonly MediaComposition _composition;
     private readonly double _duration;
     private readonly int _frameWidth;
@@ -41,12 +42,14 @@ internal sealed class VideoTrimWindow : Window
     private bool _previewing;
     private double? _wanted;
 
-    private VideoTrimWindow(string source, MediaComposition composition, double duration, int width, int height)
+    private VideoTrimWindow(string source, bool showCard, MediaComposition composition, double duration, int width, int height)
     {
         _source = source;
+        _showCard = showCard;
         _composition = composition;
         _duration = duration;
-        Title = T("修剪「{0}」", Path.GetFileName(source));
+        // 标题写不带扩展名的文件名（同 mac deletingPathExtension）
+        Title = T("修剪「{0}」", Path.GetFileNameWithoutExtension(source));
         SystemBackdrop = null;
 
         var (previewWidth, previewHeight) = TrimRules.PreviewSize(width, height);
@@ -134,8 +137,11 @@ internal sealed class VideoTrimWindow : Window
         Preview(0);
     }
 
-    /// <summary>打开一段录屏的修剪窗口（已经开着就拿到前面）；读不出来的不开、说一声。</summary>
-    public static async Task ShowAsync(string source)
+    /// <summary>
+    /// 打开一段录屏的修剪窗口（已经开着就拿到前面）；读不出来的不开、说一声；正在压缩 / 转 GIF 的那一段说「这一段还没做完」、不开（同 mac）。
+    /// showCard：从角落的视频卡打开的（修剪好了在角落叠一张修剪版的卡）。
+    /// </summary>
+    public static async Task ShowAsync(string source, bool showCard = false)
     {
         if (Opened.TryGetValue(source, out var open))
         {
@@ -143,13 +149,21 @@ internal sealed class VideoTrimWindow : Window
             return;
         }
 
+        if (string.Equals(CompressionService.Source, source, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(GifService.Source, source, StringComparison.OrdinalIgnoreCase))
+        {
+            NoticeHost.Show(T("这一段还没做完"), Path.GetFileName(source), NoticeTone.Normal);
+            return;
+        }
+
+        if (!File.Exists(source))
+        {
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(source), NoticeTone.Warning);
+            return;
+        }
+
         try
         {
-            if (!File.Exists(source))
-            {
-                throw new FileNotFoundException();
-            }
-
             var file = await StorageFile.GetFileFromPathAsync(source);
             var clip = await MediaClip.CreateFromFileAsync(file);
             var properties = clip.GetVideoEncodingProperties();
@@ -161,7 +175,7 @@ internal sealed class VideoTrimWindow : Window
 
             var composition = new MediaComposition();
             composition.Clips.Add(clip);
-            var window = new VideoTrimWindow(source, composition, seconds, (int)properties.Width, (int)properties.Height);
+            var window = new VideoTrimWindow(source, showCard, composition, seconds, (int)properties.Width, (int)properties.Height);
             Opened[source] = window;
             window.Activate();
             Log.Info("video.trim-window");
@@ -283,6 +297,6 @@ internal sealed class VideoTrimWindow : Window
         }
 
         Close();
-        _ = TrimService.TrimAsync(_source, range.Start, range.End);
+        _ = TrimService.TrimAsync(_source, range.Start, range.End, _showCard);
     }
 }

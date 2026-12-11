@@ -225,6 +225,12 @@ internal static class RecordingHost
 
         _desktopIcons = icons;
 
+        // 待录的录音控制条（还没开始录）：真正开录屏的那一刻收掉（同 mac：待录不算在录、不挡录屏）
+        if (AudioHost.IsArmed)
+        {
+            AudioHost.Stop();
+        }
+
         var microphoneDenied = recorder is WgcRecorder { MicrophoneDenied: true } ||
                                recorder is GdiMp4Recorder { MicrophoneDenied: true };
         WithSystemAudio = systemSound;
@@ -273,8 +279,8 @@ internal static class RecordingHost
         }
 
         WatchForInterruptions(recorder);
+        // 开录不另出提示（同 mac：录制条上已经在走，读屏念「开始录屏」）；有问题的声音照上面出警告
         Log.Info($"record.begin gif={gif}");
-        NoticeHost.Show(T("正在录屏"), gif ? T("录成 GIF：不带声音，最长 1 分钟") : T("Alt+R 或托盘「停止录屏」结束"), NoticeTone.Normal);
         Changed?.Invoke();
     }
 
@@ -371,6 +377,9 @@ internal static class RecordingHost
             return;
         }
 
+        // 时长、麦克风中途断没断，停之前读（mac 结果岛：文件名 · 时长；断过补「后半段没有麦克风声音」）
+        _clock = Elapsed;
+        _lostMicrophone = WithMicrophone && recorder.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
         _recorder = null;
         StopWatching();
         RecordingHud.Hide();
@@ -428,18 +437,26 @@ internal static class RecordingHost
         Saved(video, busy ? T("正在转另一段 GIF，这段存成了录屏") : T("没有转成 GIF，存成了录屏"), partial: false);
     }
 
-    /// <summary>存成录屏之后：记进截图历史、出角落卡、提示（带原因时是警告；partial = 中途出事，只存了已录的部分）。</summary>
+    /// <summary>刚停的那一段多长、麦克风中途断过没有（StopCore 停之前记，Saved 用）。</summary>
+    private static string _clock = "0:00";
+    private static bool _lostMicrophone;
+
+    /// <summary>
+    /// 存成录屏之后：记进截图历史、出角落卡、提示（同 mac：正常停「已保存录屏 · 文件名 · 时长」；中途出事「已保存已录的部分 · 原因 · 时长」（警告）；
+    /// partial = false 是录成 GIF 没转成那种「已保存录屏 · 原因 · 文件名」）。
+    /// </summary>
     private static void Saved(string path, string? reason, bool partial = true)
     {
         Log.Info($"record.saved {Path.GetFileName(path)}");
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Video);
         ScreenshotCard.ShowFile(path, Core.ShotKind.Video);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-        NoticeHost.Show(T("录屏已保存"),
-            reason is null ? Path.GetFileName(path)
-                : partial ? T("{0}，已录的部分存在 {1}", reason, Path.GetFileName(path))
-                : T("{0} · {1}", reason, Path.GetFileName(path)),
-            reason is null ? NoticeTone.Normal : NoticeTone.Warning,
+        var name = Path.GetFileName(path);
+        var interrupted = reason is not null && partial;
+        var detail = reason is null ? $"{name} · {_clock}" : partial ? $"{reason} · {_clock}" : $"{reason} · {name}";
+        NoticeHost.Show(interrupted ? T("已保存已录的部分") : T("已保存录屏"),
+            _lostMicrophone ? $"{detail} · {T("后半段没有麦克风声音")}" : detail,
+            reason is null && !_lostMicrophone ? NoticeTone.Normal : NoticeTone.Warning,
             NoticeActions.Reveal(path), NoticeActions.Open(path));
         OpenMicrophoneSettingsIfPending();
     }
@@ -480,7 +497,7 @@ internal static class RecordingHost
         }
 
         Log.Info("record.abandoned");
-        NoticeHost.Show(T("已放弃这段录屏"), string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已放弃录屏"), T("没有保存"), NoticeTone.Normal);
         OpenMicrophoneSettingsIfPending();
     }
 
@@ -542,7 +559,7 @@ internal static class RecordingHost
             }
 
             Log.Info($"record.recovered size={(File.Exists(path) ? new FileInfo(path).Length : 0)}");
-            NoticeHost.Show(T("上次的录屏已保存"), Path.GetFileName(path), NoticeTone.Normal, NoticeActions.Reveal(path));
+            NoticeHost.Show(T("上次录屏没有正常结束，已保存"), Path.GetFileName(path), NoticeTone.Normal, NoticeActions.Reveal(path));
         }
         catch (Exception ex)
         {

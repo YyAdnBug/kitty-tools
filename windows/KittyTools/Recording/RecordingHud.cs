@@ -30,10 +30,13 @@ internal sealed partial class RecordingHud
     [DllImport("user32.dll")]
     private static extern uint GetDoubleClickTime();
 
-    /// <summary>■ 那一格（钮 32 + 间距 2）：倒数的栏比录制态短这么多。</summary>
-    private const double StopSlot = 34;
+    /// <summary>■ 那一格（钮 32 + 间距 2 + 和 ✕ 多隔的 2）：倒数的栏比录制态短这么多。</summary>
+    private const double StopSlot = 36;
 
     private static RecordingHud? _instance;
+
+    /// <summary>拖过的位置（mac：按屏记在内存里、这次运行有效，和录音条分开记）：按那块屏的工作区认，记录制态的右边线和底边（物理像素）。</summary>
+    private static readonly Dictionary<string, PointInt32> Dragged = new();
 
     /// <summary>R33 截图自检（WindowShot）用：当前这扇窗口的 HWND，没开就是 0。</summary>
     internal static IntPtr HandleForProbe =>
@@ -155,6 +158,8 @@ internal sealed partial class RecordingHud
         var stopKey = HotKeyManager.FormatFor(HotKeyActions.Record);
         var stop = HudParts.Stop(
             stopKey == "未设置" ? T("停止并保存") : T("停止并保存（{0}）", stopKey), T("停止录屏"));
+        // ✕ 和 ■ 隔 4（栏的间距 2 + 2，同 mac setCustomSpacing(4, after: closeButton)）
+        stop.Margin = new Thickness(2, 0, 0, 0);
         stop.Click += (_, _) =>
         {
             if (Environment.TickCount64 >= _ignoreStopUntil)
@@ -182,10 +187,17 @@ internal sealed partial class RecordingHud
         _root = new Border
         {
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
-            Padding = new Thickness(8, 4, 4, 4),
+            // 左 8、右 6（mac 栏的 edgeInsets：右端是圆钮，多留一点）
+            Padding = new Thickness(8, 4, 6, 4),
             Child = content,
         };
-        HudFrame.EnableDrag(_window, _root);
+        HudFrame.EnableDrag(_window, _root, at =>
+        {
+            // 倒数的栏比右边线短一个 ■：记的是录制态的右边线
+            var display = HudFrame.DisplayOf(_window);
+            var extra = _counting ? (int)Math.Round(StopSlot * display.Scale) : 0;
+            Dragged[display.Work.ToString()] = new PointInt32(at.X + extra, at.Y);
+        });
         _window.Content = _root;
     }
 
@@ -211,8 +223,17 @@ internal sealed partial class RecordingHud
             display.Work.Left, display.Work.Top, display.Work.Right, display.Work.Bottom,
             display.Scale, width + reserve, alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
         var reservePixels = (int)Math.Round(reserve * display.Scale);
-        _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(
-            placement.X, placement.Y, Math.Max(1, placement.Width - reservePixels), placement.Height)));
+        var x = placement.X;
+        var y = placement.Y;
+        var pixels = Math.Max(1, placement.Width - reservePixels);
+        if (Dragged.TryGetValue(display.Work.ToString(), out var at))
+        {
+            // 这块屏上拖过：放回拖到的地方（右边线、底边），夹在工作区里
+            x = HudPlacement.RightAnchoredX(at.X - reservePixels, pixels, display.Work.Left, display.Work.Right);
+            y = Math.Clamp(at.Y - placement.Height, display.Work.Top, Math.Max(display.Work.Top, display.Work.Bottom - placement.Height));
+        }
+
+        _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, pixels, placement.Height)));
         var hwnd = (IntPtr)WinRT.Interop.WindowNative.GetWindowHandle(_window);
         _window.AppWindow.Show(false);
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
@@ -270,6 +291,7 @@ internal sealed partial class RecordingHud
             _counting = true;
             _countdownPanel.Visibility = Visibility.Visible;
             _recordingPanel.Visibility = Visibility.Collapsed;
+            HudParts.Announce(_root, T("{0} 秒后开始录屏，按 Esc 取消", remaining));
         }
 
         HudParts.Pop(_countdownNumber);
@@ -377,6 +399,15 @@ internal sealed partial class RecordingHud
         icon.Foreground = new SolidColorBrush(lost ? HudParts.Caution : on ? Theme.Shot.Accent : HudParts.Faint);
         AutomationProperties.SetName(icon, lost ? T("{0}：断了", name) : on ? T("{0}：在录", name) : T("{0}：不录", name));
         ToolTipService.SetToolTip(icon, lost && problem is not null ? problem : T("录制中不能开关声音"));
+    }
+
+    /// <summary>读屏念一句（收起之前：倒数取消的「已取消」）。</summary>
+    public static void Say(string text)
+    {
+        if (_instance is { } hud)
+        {
+            HudParts.Announce(hud._root, text);
+        }
     }
 
     public static void Hide()

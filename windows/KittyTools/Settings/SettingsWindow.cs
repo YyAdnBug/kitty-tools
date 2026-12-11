@@ -180,6 +180,8 @@ internal sealed partial class SettingsWindow : Window
         {
             "录屏", "录音", "视频", "保存", "文件夹", "系统声音", "麦克风", "来源", "立即开始", "控制条", "帧率", "点按", "按键", "速查",
             "清晰度", "分辨率", "画质", "文件大小", "倒数", "光标", "只显示快捷键",
+            // PLAN-v43：录成 GIF 在录制条上、不是设置的一行，同 mac 补在这一页的搜索词里；修剪在视频卡上
+            "GIF", "动图", "修剪", "剪辑",
         },
         ["statusScreen"] = new[]
         {
@@ -3341,11 +3343,11 @@ internal sealed partial class SettingsWindow : Window
     {
         var saved = SettingsService.Current.RecordMicrophoneDevice;
         var ids = new List<string?> { null };
-        var names = new List<string> { L10n.Id("settings.microphone.system", "跟随系统") };
+        var names = new List<string> { T("跟随系统输入") };
         if (!string.IsNullOrEmpty(saved))
         {
             ids.Add(saved);
-            names.Add(T("选过的麦克风（没连着）"));
+            names.Add(T("选过的麦克风（没接着）"));
         }
 
         var combo = SettingsUi.Combo(names.ToArray(), ids.Count - 1, _ => { }, T("录屏和录音用的麦克风"));
@@ -3361,7 +3363,7 @@ internal sealed partial class SettingsWindow : Window
             SettingsService.Save();
         };
         _content.Children.Add(Anchor("record.microphoneDevice", SettingsUi.Card(T("录哪个麦克风"), T("录屏和录音共用"), combo,
-            info: T("选的那个没连着时，这次用系统默认的输入，开录时会提示一句。录音时控制条上写着用的是哪一个。"))));
+            info: T("选的那个没接着时，这次用系统默认的输入，开录时会提示一句。录音时控制条上写着用的是哪一个。"))));
         _ = FillAsync();
 
         // 插拔麦克风时列表马上跟上（PLAN-v26 V3，同 mac 0.10.3）：这一行在的时候看着录音设备，离开这一页（行被卸下）就退订。
@@ -3398,7 +3400,7 @@ internal sealed partial class SettingsWindow : Window
             if (!string.IsNullOrEmpty(saved) && !AudioEndpoints.IsPresent(saved, devices.Select(device => device.Id)))
             {
                 ids.Add(saved);
-                names.Add(T("选过的麦克风（没连着）"));
+                names.Add(T("选过的麦克风（没接着）"));
             }
 
             combo.Items.Clear();

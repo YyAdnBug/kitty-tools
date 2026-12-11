@@ -235,6 +235,7 @@ internal sealed class ShellRuntime
         DesktopIcons.RecoverAfterCrash();
         _ = RecordingHost.RecoverOnStartupAsync();
         _ = AudioHost.RecoverOnStartupAsync();
+        TrimService.CleanUpOnStartup();
 
         // REVIEW R11：截图卡片拖出去的临时 PNG 启动时清空（用时生成，不在每次拖出后删）。
         try

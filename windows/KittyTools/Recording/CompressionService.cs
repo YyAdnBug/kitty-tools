@@ -17,6 +17,9 @@ internal static class CompressionService
 
     public static bool IsRunning => _running is not null;
 
+    /// <summary>正在压的那一段（修剪窗口认「这一段还没做完」，PLAN-v43）；没在压是 null。</summary>
+    public static string? Source { get; private set; }
+
     public static async Task<string?> CompressLastAsync()
     {
         var path = RecordingHost.LastPath;
@@ -42,6 +45,7 @@ internal static class CompressionService
         var temporary = Path.Combine(
             Path.GetDirectoryName(final) ?? ".", $".kitty-compress-{Guid.NewGuid():N}.tmp.mp4");
         Progress = 0;
+        Source = source;
         try
         {
             // 报得出百分比：轻提示带细进度条（PLAN-v7 §3.4）。进度回调在后台线程，切回 UI 线程再改；
@@ -139,6 +143,7 @@ internal static class CompressionService
         {
             _running = null;
             Progress = 0;
+            Source = null;
             TryDelete(temporary);
         }
     }

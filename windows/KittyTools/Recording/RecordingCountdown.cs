@@ -90,9 +90,10 @@ internal static class RecordingCountdown
         }
 
         Finish();
+        // 同 mac：取消不出提示，只念一句「已取消」
+        RecordingHud.Say(T("已取消"));
         RecordingFrame.Hide();
         RecordingHud.Hide();
-        NoticeHost.Show(T("已取消录屏"), string.Empty, NoticeTone.Normal);
     }
 
     private static void Finish()

@@ -30,6 +30,9 @@ internal sealed partial class AudioHud
 
     private static AudioHud? _instance;
 
+    /// <summary>拖过的位置（mac：按屏记在内存里、这次运行有效，和录屏条分开记）：按那块屏的工作区认，记右边线和底边（物理像素）。</summary>
+    private static readonly Dictionary<string, PointInt32> Dragged = new();
+
     /// <summary>R33 截图自检（WindowShot）用：当前这扇窗口的 HWND，没开就是 0。</summary>
     internal static IntPtr HandleForProbe =>
         _instance is null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_instance._window);
@@ -55,6 +58,8 @@ internal sealed partial class AudioHud
 
     private readonly DispatcherQueueTimer _tick;
     private bool _pending;
+    /// <summary>这一次会用的麦克风叫什么（待录时麦克风开关的提示，mac N8；每次打开控制条现查）。</summary>
+    private string? _inputName;
     /// <summary>开录时的提示（哪一路没录上）：听到声音后收起。</summary>
     private string? _startNote;
     /// <summary>开录以来听到过声音没有（「没听到声音」）。</summary>
@@ -93,6 +98,8 @@ internal sealed partial class AudioHud
         var startKey = HotKeyManager.FormatFor(HotKeyActions.Audio);
         var start = HudParts.Start(
             startKey == "未设置" ? T("开始录音") : T("开始录音（{0}）", startKey), T("开始录音"));
+        // ✕ 和 ● 隔 4（同录屏条）
+        start.Margin = new Thickness(2, 0, 0, 0);
         start.Click += (_, _) =>
         {
             if (!_pending)
@@ -181,11 +188,13 @@ internal sealed partial class AudioHud
             }
 
             UpdatePause();
+            HudParts.Announce(_root, AudioHost.IsPaused ? T("已暂停") : T("已继续"));
         };
         _discard = HudParts.Icon(Glyphs.Close, T("放弃录音"), T("放弃这段录音（点两下）"));
         _discard.Click += (_, _) => Discard();
         var stopKey = HotKeyManager.FormatFor(HotKeyActions.Audio);
         var stop = HudParts.Stop(stopKey == "未设置" ? T("停止并保存") : T("停止并保存（{0}）", stopKey), T("停止录音"));
+        stop.Margin = new Thickness(2, 0, 0, 0);
         stop.Click += (_, _) =>
         {
             // 从待录开始的头一小段不认 ■（双击 ● 的第二下落在这里）；快捷键、托盘照常停
@@ -215,10 +224,11 @@ internal sealed partial class AudioHud
         _root = new Border
         {
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
-            Padding = new Thickness(8, 4, 4, 4),
+            // 左 8、右 6（mac 栏的 edgeInsets：右端是圆钮，多留一点）
+            Padding = new Thickness(8, 4, 6, 4),
             Child = content,
         };
-        HudFrame.EnableDrag(_window, _root);
+        HudFrame.EnableDrag(_window, _root, at => Dragged[HudFrame.DisplayOf(_window).Work.ToString()] = at);
         _window.Content = _root;
 
         // 按钮、来源开关先摆成开场那一态再量宽：底部居中，之后宽度变了右边线不动（FitWidth）
@@ -229,6 +239,12 @@ internal sealed partial class AudioHud
         var gap = SettingsService.Current.NoticePosition == "top" ? 24 : 70;
         var x = display.Work.Left + (display.Work.Width - width) / 2;
         var y = display.Work.Bottom - height - (int)Math.Round(gap * display.Scale);
+        if (Dragged.TryGetValue(display.Work.ToString(), out var at))
+        {
+            // 这块屏上拖过：放回拖到的地方，夹在工作区里
+            x = HudPlacement.RightAnchoredX(at.X, width, display.Work.Left, display.Work.Right);
+            y = Math.Clamp(at.Y - height, display.Work.Top, Math.Max(display.Work.Top, display.Work.Bottom - height));
+        }
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, width, height)));
         _window.AppWindow.Show(false);
 
@@ -239,6 +255,7 @@ internal sealed partial class AudioHud
         _tick.Start();
         if (pending)
         {
+            _ = FillInputNameAsync();
             var key = startKey == "未设置" ? null : startKey;
             HudParts.Announce(_root, key is null
                 ? T("录音控制条已打开，点「开始录音」开始")
@@ -276,7 +293,14 @@ internal sealed partial class AudioHud
     }
 
     /// <summary>快捷键暂停 / 继续了（PLAN-v26 V2）：控制条上的按钮跟上。</summary>
-    public static void RefreshPause() => _instance?.UpdatePause();
+    public static void RefreshPause()
+    {
+        if (_instance is { } hud)
+        {
+            hud.UpdatePause();
+            HudParts.Announce(hud._root, AudioHost.IsPaused ? T("已暂停") : T("已继续"));
+        }
+    }
 
     /// <summary>从待录切成录着（点了 ●、再按一次快捷键）：同一条原地换内容，右边线不动、往左长出计时和电平。</summary>
     public static void MarkStarted()
@@ -426,7 +450,8 @@ internal sealed partial class AudioHud
         _recording.Visibility = _pending ? Visibility.Collapsed : Visibility.Visible;
         var (system, microphone) = RecorderRules.AudioSource(SettingsService.Current.AudioSource);
         ShowSource(_systemSource, system, Glyphs.Volume, Glyphs.VolumeOff, T("系统声音"));
-        ShowSource(_microphoneSource, microphone, Glyphs.Microphone, Glyphs.MicrophoneOff, T("麦克风"));
+        ShowSource(_microphoneSource, microphone, Glyphs.Microphone, Glyphs.MicrophoneOff, T("麦克风"),
+            microphone && _inputName is not null ? T("麦克风：开（{0}）", _inputName) : null);
         var paused = AudioHost.IsPaused;
         var title = paused ? T("继续录音") : T("暂停录音");
         HudParts.SetIcon(_pause, paused ? Glyphs.Play : Glyphs.Pause, Theme.Shot.HudText);
@@ -438,13 +463,23 @@ internal sealed partial class AudioHud
             _armed ? T("再点一次放弃，不会保存") : T("放弃这段录音（点两下）"));
     }
 
+    /// <summary>待录时麦克风开关的提示里写这一次会用的麦克风（设置 › 录制 选的，没选、不在了是系统默认的输入）。</summary>
+    private async Task FillInputNameAsync()
+    {
+        _inputName = await AudioDevices.NameInUseAsync(SettingsService.Current.RecordMicrophoneDevice);
+        if (_instance == this)
+        {
+            UpdateButtons();
+        }
+    }
+
     /// <summary>来源开关：32 × 32 的图标钮，同录制条（开 = 强调色，关 = 白色带斜杠；不只靠颜色）。</summary>
     private static Button SourceButton() => HudParts.Icon(Glyphs.Volume, string.Empty, string.Empty);
 
-    private static void ShowSource(Button button, bool on, string glyph, string offGlyph, string name)
+    private static void ShowSource(Button button, bool on, string glyph, string offGlyph, string name, string? onState = null)
     {
         HudParts.SetIcon(button, on ? glyph : offGlyph, on ? Theme.Shot.Accent : Theme.Shot.HudText);
-        var state = on ? T("{0}：开", name) : T("{0}：关", name);
+        var state = on ? onState ?? T("{0}：开", name) : T("{0}：关", name);
         HudParts.Describe(button, state, state);
     }
 

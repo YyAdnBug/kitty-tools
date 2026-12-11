@@ -5,7 +5,7 @@
 // 麦克风用不了（隐私设置里关着、没插麦克风）时退回系统声音，来源改成「系统声音」，提示带「打开设置」（同 mac）。
 // 麦克风用 设置 › 录制「麦克风」选的那个（PLAN-v43 R226，mac 第七轮体检 N8），没连着开录时说一声；控制条计时下面写这一次用的是哪个。
 // 待录时挂一个临时 Esc = 关掉控制条（PLAN-v43 R229，mac 第五轮体检 A3：控制条不拿键盘，只用键盘的人原来关不掉它）；
-// 前台换了（去别处干活了）就放开，免得别的程序一直收不到 Esc。
+// 前台换了（去别处干活了、开了截图遮罩）就放开，免得别的程序一直收不到 Esc；回到打开它时的那个前台再挂上（截完图 Esc 照样关它，mac 第七轮体检 28）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -96,25 +96,26 @@ internal static class AudioHost
         }
     }
 
-    /// <summary>待录时挂临时 Esc（= ✕ 关闭），记下这一刻的前台；前台一换就放开。</summary>
+    /// <summary>待录时挂临时 Esc（= ✕ 关闭），记下这一刻的前台；前台一换就放开、换回来再挂上。</summary>
     private static void HoldEscape()
     {
         DropEscape();
-        _escape = EscapeKey.Push(Stop);
-        if (_escape is null)
-        {
-            return;
-        }
-
         _escapeFront = Windows.Win32.PInvoke.GetForegroundWindow();
         HotKeyBlocker.ForegroundChanged += OnForegroundChanged;
+        _escape = EscapeKey.Push(Stop);
     }
 
     private static void OnForegroundChanged(IntPtr hwnd)
     {
-        if (new Windows.Win32.Foundation.HWND(hwnd) != _escapeFront)
+        var home = new Windows.Win32.Foundation.HWND(hwnd) == _escapeFront;
+        if (home && _escape is null)
         {
-            DropEscape();
+            _escape = EscapeKey.Push(Stop);
+        }
+        else if (!home && _escape is not null)
+        {
+            EscapeKey.Pop(_escape);
+            _escape = null;
         }
     }
 
@@ -198,13 +199,9 @@ internal static class AudioHost
         {
             NoticeHost.Show(T("选的麦克风不在"), AudioCaptureSet.MicrophoneFallbackText, NoticeTone.Warning);
         }
-        else if (string.IsNullOrEmpty(note))
+        else if (!string.IsNullOrEmpty(note))
         {
-            NoticeHost.Show(T("正在录音"), T("托盘「停止录音」结束"), NoticeTone.Normal);
-        }
-        else
-        {
-            NoticeHost.Show(T("正在录音"), note, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
+            NoticeHost.Show(T("这段录音不带麦克风"), note, NoticeTone.Warning, NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
         }
 
         Changed?.Invoke();
@@ -257,12 +254,35 @@ internal static class AudioHost
             return;
         }
 
+        // 每秒看一次：只录麦克风、麦克风没了（拔了、关了）就停止并保存（PLAN-v43，mac N8：设备不在了按「麦克风断开了」收尾；
+        // 「两者」时系统声音照录、控制条上橙字）；磁盘每 10 秒看一次
         _diskTimer = queue.CreateTimer();
-        _diskTimer.Interval = TimeSpan.FromSeconds(10);
+        _diskTimer.Interval = TimeSpan.FromSeconds(1);
         _diskTimer.IsRepeating = true;
+        var ticks = 0;
         _diskTimer.Tick += (_, _) =>
         {
-            if (ReferenceEquals(_recorder, recorder) && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
+            if (!ReferenceEquals(_recorder, recorder))
+            {
+                return;
+            }
+
+            // 没人叫停、录音线程却停了（写文件出错之类）：照存已录的部分（mac「录音意外停止」）
+            if (!recorder.Running)
+            {
+                Log.Info("audio.interrupted thread");
+                StopCore(T("录音意外停止"));
+                return;
+            }
+
+            if (recorder.RecordsMicrophone && !recorder.RecordsSystemAudio && recorder.SourcesLeft == 0)
+            {
+                Log.Info("audio.interrupted microphone");
+                StopCore(T("麦克风断开了"));
+                return;
+            }
+
+            if (++ticks % 10 == 0 && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
             {
                 Log.Info("audio.interrupted disk");
                 StopCore(T("磁盘剩余不到 1 GB"));
@@ -307,7 +327,7 @@ internal static class AudioHost
         }
 
         Log.Info("audio.abandoned");
-        NoticeHost.Show(T("已放弃这段录音"), string.Empty, NoticeTone.Normal);
+        NoticeHost.Show(T("已放弃录音"), T("没有保存"), NoticeTone.Normal);
     }
 
     private static void StopCore(string? reason)
@@ -326,6 +346,10 @@ internal static class AudioHost
             return;
         }
 
+        // 时长、「两者」时麦克风中途断没断，停之前读（mac 结果岛：文件名 · 时长；断过补「后半段没有麦克风声音」）
+        var clock = Elapsed;
+        var lostMicrophone = recorder.RecordsMicrophone && recorder.RecordsSystemAudio &&
+                             recorder.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
         _recorder = null;
         _diskTimer?.Stop();
         _diskTimer = null;
@@ -349,9 +373,11 @@ internal static class AudioHost
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Audio);
         ScreenshotCard.ShowFile(path, Core.ShotKind.Audio);
         // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-        NoticeHost.Show(T("录音已保存"),
-            reason is null ? Path.GetFileName(path) : T("{0}，已录的部分存在 {1}", reason, Path.GetFileName(path)),
-            reason is null ? NoticeTone.Normal : NoticeTone.Warning,
+        // 同 mac：正常停「已保存录音 · 文件名 · 时长」，中途出事「已保存已录的部分 · 原因 · 时长」（警告）
+        var detail = reason is null ? $"{Path.GetFileName(path)} · {clock}" : $"{reason} · {clock}";
+        NoticeHost.Show(reason is null ? T("已保存录音") : T("已保存已录的部分"),
+            lostMicrophone ? $"{detail} · {T("后半段没有麦克风声音")}" : detail,
+            reason is null && !lostMicrophone ? NoticeTone.Normal : NoticeTone.Warning,
             NoticeActions.Reveal(path), NoticeActions.Open(path));
     }
 
@@ -389,7 +415,7 @@ internal static class AudioHost
             }
 
             Log.Info($"audio.recovered size={(File.Exists(final) ? new FileInfo(final).Length : 0)}");
-            NoticeHost.Show(T("上次的录音已保存"), Path.GetFileName(final), NoticeTone.Normal, NoticeActions.Reveal(final));
+            NoticeHost.Show(T("上次录音没有正常结束，已保存"), Path.GetFileName(final), NoticeTone.Normal, NoticeActions.Reveal(final));
         }
         catch (Exception ex)
         {
