@@ -36,8 +36,10 @@ internal static class ScreenshotTranslator
     /// 选区（BGRA，宽 × 高）→ 贴了译文的同尺寸 BGRA 和放不下的段。pixelsPerPoint：冻结帧每 DIP 几个像素（字号下限 10 pt 按它换成像素）。
     /// progress(翻完几批, 共几批) 在调用线程上回调，只在批数多过同时请求数（要翻好几轮）时调。
     /// </summary>
+    /// <param name="records">原文记不记进剪贴板历史（翻译浮窗上的「盖回原图」传 false：浮窗那一次记过了，PLAN-v41 R210 / mac 6931460b）。</param>
     public static async Task<Outcome> TranslateAsync(
-        byte[] bgra, int width, int height, double pixelsPerPoint, Action<int, int> progress, CancellationToken cancellationToken)
+        byte[] bgra, int width, int height, double pixelsPerPoint, Action<int, int> progress, CancellationToken cancellationToken,
+        bool records = true)
     {
         if (!OcrService.HasEngine)
         {
@@ -51,13 +53,16 @@ internal static class ScreenshotTranslator
             throw new Failure(T("没有识别到文字"));
         }
 
-        // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次
-        if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
+        // 原文记进剪贴板历史；开着「截图翻译时复制识别出的原文」就当复制一次（同一块图第二次识不再记、不再写）
+        if (records)
         {
-            ClipboardService.Instance?.MarkOwnWrite();
-        }
+            if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
+            {
+                ClipboardService.Instance?.MarkOwnWrite();
+            }
 
-        ClipboardService.Instance?.Store.RecordOwnText(text);
+            ClipboardService.Instance?.Store.RecordOwnText(text);
+        }
         // 先按闭合容器和字色分段（标签、按钮不并进正文），每段顺手量好；只读选区的像素，扫一遍图放后台
         var segments = await Task.Run(() => ScreenshotOverlay.Prepare(lines, new OverlayPixels(bgra, width, height, width * 4)), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

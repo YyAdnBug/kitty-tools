@@ -27,8 +27,40 @@ public enum AiVendor
     OpenAi,
 }
 
+/// <summary>一次大模型请求怎么带参数（PLAN-v41 R213，mac AIService.Attempt）：关思考的第几档（Tiers 的下标），去没去掉 max_tokens。</summary>
+public readonly record struct AiAttempt(int Tier = 0, bool DropsMaxTokens = false);
+
 public static class AiEndpoint
 {
+    /// <summary>
+    /// 服务不认我们多带的参数时换一种带法再发（PLAN-v41 R213，mac e2f6c06b AIService.retry；纯函数，单测喂服务端的原话）；null = 照常报错。
+    /// - 说明里提到 max_tokens（OpenAI 的推理模型只认 max_completion_tokens，旧的模型网关不替它换）→ 去掉它再发（同 OpenAI 官方地址不传）；
+    /// - 关思考的参数被拒 → 降一档（最后一档什么都不带）：400 / 422，或说明里提到 reasoning / thinking——不看状态码：
+    ///   旧版 LiteLLM 不认的思考档位抛成 500「Invalid reasoning effort: none」（mac 2026-12-10 用户反馈）。
+    /// 关键词只看服务端的原话（serverMessage）；模型名自带关键词的（kimi-k2-thinking）先把模型名去掉再认。密钥、地址、额度、超时、
+    /// 网关过载（401 / 403 / 404 / 408 / 429 / 502 / 503 / 504）不重发。一次翻译最多 tiers + 1 次请求。
+    /// </summary>
+    /// <param name="canDropMaxTokens">请求里带着 max_tokens、又不是必填的（Anthropic 协议必填，传 false）。</param>
+    public static AiAttempt? Retry(int? status, string? serverMessage, AiAttempt attempt, string model, int tiers, bool canDropMaxTokens)
+    {
+        if (status is 401 or 403 or 404 or 408 or 429 or 502 or 503 or 504)
+        {
+            return null;
+        }
+
+        var said = serverMessage?.ToLowerInvariant() ?? string.Empty;
+        if (canDropMaxTokens && !attempt.DropsMaxTokens && said.Contains("max_tokens", StringComparison.Ordinal))
+        {
+            return attempt with { DropsMaxTokens = true };
+        }
+
+        string[] keywords = { "reasoning", "thinking" };
+        var name = model.ToLowerInvariant();
+        var text = keywords.Any(name.Contains) && name.Length > 0 ? said.Replace(name, string.Empty, StringComparison.Ordinal) : said;
+        var rejected = status is 400 or 422 || keywords.Any(text.Contains);
+        return rejected && attempt.Tier < tiers - 1 ? attempt with { Tier = attempt.Tier + 1 } : null;
+    }
+
     /// <summary>设置里存的协议字（openai / azure / anthropic，不分大小写）；别的都当 OpenAI 兼容。</summary>
     public static AiProtocol ParseProtocol(string? value) => value?.ToLowerInvariant() switch
     {

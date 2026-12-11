@@ -4,6 +4,9 @@
 //   剪贴板面板、翻译浮窗这些地方的「设置…」也经它直达那一行。
 // - 子页和「高级」最后一行的「恢复默认」只管登记在那里的设置（ResetKeys）；会当场删数据的上限和功能开关不管。
 // - 视图上每一行调 Anchor("<id>", …)；单测读 App 的源码，查每一项都挂了、只挂了一次（SettingsIndexTests）。
+// - 启动器里也搜得到（PLAN-v41 R209，mac 036e71c2 可发现性 S3）：两个字起、最多 3 行，排在全部结果最后（LauncherRows），Enter 落到那一行。
+// - 搜索在原来三档后面多两档（PLAN-v41 R209，mac f0c40a27 S2）：照启动器的匹配（几个词、拼音、首字母、中文界面里打英文），
+//   和不打空格的中文按顺序出现在标题里（「菜单图标」→「在菜单栏显示图标」）。
 // 新加一行设置：这里加一项、那一行挂上锚。
 namespace KittyTools.Core;
 
@@ -151,7 +154,8 @@ public static class SettingsIndex
     }
 
     /// <summary>
-    /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；null 没对上。
+    /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；后两档是 mac 可发现性 S2 放宽的、排在最后：
+    /// 3 照启动器的匹配（空格隔开的几个词各自对上、拼音、首字母、中文界面里打英文），4 不打空格的中文按顺序出现在标题里；null 没对上。
     /// 子页的名字算在这个子页第一行的搜索词里（搜「截图历史」落进那个子页）。
     /// 搜索中英都认（PLAN-v37 C，mac SettingsItem.titles）：标题、搜索词都拿当前语言、中文原文、英文三种说法去对。
     /// </summary>
@@ -174,9 +178,108 @@ public static class SettingsIndex
             return 1;
         }
 
-        return Words(item).SelectMany(word => L10n.SearchForms(word))
-            .Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)) ? 2 : null;
+        if (Words(item).SelectMany(word => L10n.SearchForms(word))
+            .Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            return 2;
+        }
+
+        if (Loosely(item, text))
+        {
+            return 3;
+        }
+
+        return AppearsInOrder(text, titles) ? 4 : null;
     }
+
+    /// <summary>
+    /// 第 3 档：启动器的打分。只是某个名字中间夹着它（40 分）的，要带汉字或者至少 4 个字母才算——拼音是连写的全拼，「ai」「an」「ji」
+    /// 这种两三个字母夹在几十行的拼音中间，侧栏会列出几乎所有页（mac 评审实测「an」多 163 行）；拼音开头、词的开头、首字母（≥ 50 分）照算。
+    /// </summary>
+    private static bool Loosely(SettingsItem item, string query)
+    {
+        if (!LauncherMatch.IsLongEnough(query))
+        {
+            return false;
+        }
+
+        var score = LauncherMatch.Score(query, Probe(item));
+        return score >= 50 || (score > 0 && (query.Any(Pinyin.IsHan) || query.Count(character => !char.IsWhiteSpace(character)) >= 4));
+    }
+
+    /// <summary>
+    /// 中文的字按顺序出现在某个标题里，中间能隔着别的字（「菜单图标」→「在菜单栏显示图标」）：用户照自己的说法打、不打空格。
+    /// 3 个字起，一两个字按顺序认会搜出一大片；不带汉字的不认（英文交给拼音和首字母那一档）；夹着英文的不分大小写。
+    /// </summary>
+    public static bool AppearsInOrder(string query, IEnumerable<string> titles)
+    {
+        var wanted = LauncherMatch.Fold(query).Where(character => !char.IsWhiteSpace(character)).ToArray();
+        if (wanted.Length < 3 || !query.Any(Pinyin.IsHan))
+        {
+            return false;
+        }
+
+        foreach (var title in titles)
+        {
+            var next = 0;
+            foreach (var character in LauncherMatch.Fold(title))
+            {
+                if (character == wanted[next] && ++next == wanted.Length)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 第 3 档拿来比的（同启动器 LauncherMatch.SearchTerms）：标题的当前语言、中文、英文、全拼，搜索词（两种语言）和首字母。
+    /// 界面语言要重新打开才换，每项按语言各算一次（单测里会切英文）；启动器在后台线程也会搜，用并发字典。
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(bool English, string Id), LauncherItem> Probes = new();
+
+    private static LauncherItem Probe(SettingsItem item)
+        => Probes.GetOrAdd((L10n.IsEnglish, item.Id), _ =>
+        {
+            var (names, initials) = LauncherMatch.SearchTerms(
+                T(item.Title), item.Title, L10n.Has(item.Title) ? L10n.InEnglish(item.Title) : null,
+                Words(item).SelectMany(word => L10n.SearchForms(word)).Distinct().ToList());
+            return new LauncherItem { Names = names, Initials = initials };
+        });
+
+    /// <summary>启动器里设置项那一行的目标前缀（接登记表的 id，mac settingPrefix）。</summary>
+    public const string LauncherPrefix = "setting-";
+
+    /// <summary>
+    /// 启动器里对得上的设置项（PLAN-v41 R209，mac LauncherModel.settingRows）：和侧栏搜索同一个 Matching，两个字起（一个字对上的设置一大片）、
+    /// 最多 3 行；pages 是侧栏此刻有的页（没添加的插件的页不在里面：它们有「添加…插件」那一行）。副标题写在哪（设置 › 翻译 · 高级），
+    /// 行尾「设置」；没写「开着 / 关着」（截图翻译那两项选单存的也是开关，写「关着」会读成截图翻译关着，同 mac）。
+    /// </summary>
+    public static List<LauncherItem> LauncherRows(string typed, IReadOnlyList<string> pages, Func<SettingsItem, bool>? shown = null)
+    {
+        var text = typed.Trim();
+        if (text.Length < 2)
+        {
+            return new List<LauncherItem>();
+        }
+
+        return Matching(text, pages, shown, limit: 3)
+            .Select(item => new LauncherItem
+            {
+                Kind = LauncherKind.Prompt,
+                Target = LauncherPrefix + item.Id,
+                Title = T(item.Title),
+                Subtitle = T("设置 › {0}", Location(item)),
+                Note = L10n.Id("launcher.kind.settings", "设置"),
+            })
+            .ToList();
+    }
+
+    /// <summary>启动器那一行落到登记表的哪一项；不是设置项那一行是 null。</summary>
+    public static SettingsItem? FromLauncher(string target)
+        => target.StartsWith(LauncherPrefix, StringComparison.Ordinal) ? Find(target[LauncherPrefix.Length..]) : null;
 
     /// <summary>这一行认的搜索词（登记的 + 它是子页第一行时子页的名字、「高级」第一行时「高级」）。</summary>
     public static IReadOnlyList<string> Words(SettingsItem item)
@@ -298,8 +401,8 @@ public static class SettingsIndex
         Row("clipboard.pasteOnClick", null, "单击条目直接粘贴", "单击,双击,点击,粘贴", "ClipboardPasteOnClick");
         Row("clipboard.pastePlain", null, "默认粘贴为纯文本", "纯文本,格式", "ClipboardPastePlain");
         Row("clipboard.blockSensitive", null, "不记录疑似密钥和银行卡号", "密钥,银行卡,密码,敏感,隐私", "ClipboardBlockSensitive");
-        Row("clipboard.autoClear", null, "自动清空普通历史", "清空,退出,锁屏", "ClipboardClearOnQuit", "ClipboardClearOnLock");
-        Row("clipboard.clearNow", null, "立即清空普通历史…", "清空");
+        Row("clipboard.autoClear", null, "自动清空普通历史", "清空,退出,锁屏,定时清空,自动删除,清空历史", "ClipboardClearOnQuit", "ClipboardClearOnLock");
+        Row("clipboard.clearNow", null, "立即清空普通历史…", "清空,清空历史,一键清空,全部删除");
         Row("clipboard.excludedApps", null, "不记录这些应用里的复制", "排除,不记录,应用,程序");
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，「透镜」留在搜索词里
         Row("clipboard.lens", A, "选中时原地展开预览", "透镜,预览", "ClipboardShowLens");
@@ -317,11 +420,11 @@ public static class SettingsIndex
         // 启动器
         Row("launcher.frequent", null, "空搜索框里列出常用", "常用,最近,使用记录,收藏", "LauncherShowsFrequent");
         Row("launcher.browsers", null, "浏览器书签与历史", "书签,浏览历史,浏览器,Edge,Chrome,Firefox,Brave");
-        Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,open,find,索引,Windows 搜索");
+        Row("launcher.fileSearch", null, "建了索引的位置", "文件,文件搜索,搜文件,找文件,open,find,索引,Windows 搜索,默认搜文件,直接搜文件,空格开头");
         Row("launcher.everything", null, "装了 Everything 并且它在运行时用它搜", "Everything,文件搜索", "LauncherUseEverything");
         Row("launcher.apps", null, "应用", "别名,应用别名,便携,隐藏的应用,应用文件夹");
         Row("launcher.webSearch", null, "网页搜索与快捷链接", "搜索,引擎,快捷链接,关键词,兜底");
-        Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入");
+        Row("launcher.scripts", null, "脚本命令", "脚本,AI,新建脚本,导入,工作流,workflow,自动化,Automation");
         Row("launcher.scriptsEnabled", "scripts", "启用脚本命令", "脚本", "LauncherScripts");
         Row("launcher.commands", null, "命令和别名", "命令,别名,系统命令");
         Row("launcher.keys", null, "启动器里的按键", "按键,速查");
@@ -337,18 +440,20 @@ public static class SettingsIndex
         Row("translate.copyToTranslate", null, "复制即译", "复制,连按两下,Ctrl+C,两次复制", "CopyTranslate", "TranslateCopyTwice");
         Row("translate.autoCopy", null, "自动复制译文", "自动复制", "TranslateAutoCopy");
         Row("translate.panelPosition", null, "浮窗位置", "位置,鼠标,屏幕上方", "TranslateWindowPosition");
+        // PLAN-v41 R209（mac f0c40a27 可发现性 L1）：从「高级」挪到外面「行为」，盖回那一行改成两项的选单「截图翻译」；搜索词补 issue #74 的说法
+        Row("translate.overlay", null, "截图翻译",
+            "截图翻译,盖回,盖回原图,原图,原图翻译,覆盖,原位,原处,贴回,就地,浮窗,在浮窗里看,Overlay,On the Image,In Place", "TranslateScreenshotOverlay");
+        Row("translate.copyRecognized", null, "截图翻译时复制识别出的原文", "截图翻译,原文,复制原文,识别", "TranslateCopyRecognized");
         Row("translate.keys", null, "翻译浮窗里的按键", "按键,速查");
         Row("translate.wordMode", "lookup", "查单个词时大模型按词典回答", "查词,词典,单词,音标,例句", "TranslateWordLookup");
         Row("translate.pronunciation", "lookup", "英文单词发音", "发音,真人发音,美音,英音,有道", "TranslateWordRecording", "TranslateWordAccent");
         Row("translate.speechSpeed", "lookup", "朗读速度", "朗读,速度,喇叭", "TranslateSpeechSpeed");
         Row("translate.history", "history", "记录翻译历史", "历史", "TranslateHistoryEnabled");
         Row("translate.historyLimit", "history", "历史最多保留", "历史,条数", "TranslateHistoryLimit");
-        Row("translate.historyExport", "history", "导出和清空", "导出,CSV,Anki,清空,生词本");
+        Row("translate.historyExport", "history", "导出和清空", "导出,CSV,Anki,清空,生词本,历史,清空历史");
         Row("translate.fontScale", A, "译文字号", "字号,大小", "TranslateFontScale");
         Row("translate.panelSize", A, "面板大小", "宽度,恢复默认大小");
         Row("translate.removeNewlines", A, "翻译前把同一段里的换行接起来", "换行,PDF", "TranslateJoinLines");
-        Row("translate.overlay", A, "截图翻译时把译文直接盖回截图上", "截图翻译,盖回,原位", "TranslateScreenshotOverlay");
-        Row("translate.copyRecognized", A, "截图翻译时复制识别出的原文", "截图翻译,原文", "TranslateCopyRecognized");
 
         // 截图
         Row("screenshot.saveFolder", null, "快速保存到", "保存,存储,目录,文件夹");
@@ -359,7 +464,7 @@ public static class SettingsIndex
         Row("screenshot.history", "history", "保留截图历史", "历史", "ShotHistory");
         Row("screenshot.historyDays", "history", "保留", "天数,保留多久", "ShotHistoryDays");
         Row("screenshot.historySize", "history", "最多占用", "占用,空间", "ShotHistoryMegabytes");
-        Row("screenshot.historyOpen", "history", "打开或清空截图历史", "打开,清空,现在清空");
+        Row("screenshot.historyOpen", "history", "打开或清空截图历史", "打开,清空,现在清空,清空历史,一键清空");
         Row("screenshot.keys", null, "框选、标注、长截图和录屏的按键", "按键,速查");
         Row("screenshot.editKeys", null, "改按键", "快捷键,改键");
         Row("screenshot.jpeg", A, "存成 JPG", "JPG,JPEG,格式,文件大小,压缩", "ScreenshotSavesJpeg");
@@ -431,7 +536,7 @@ public static class SettingsIndex
         Row("smoothScroll.distance", null, "滚动距离", "速度,距离", "SmoothScrollSpeed");
         Row("smoothScroll.reverseVertical", null, "鼠标上下反向", "反向,滚动方向");
         Row("smoothScroll.reverseHorizontal", null, "鼠标左右反向", "反向,横向");
-        Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面");
+        Row("smoothScroll.excluded", null, "在这些程序里停用", "停用,游戏,虚拟机,远程桌面,缩放,放大缩小");
         Row("smoothScroll.edges", null, "屏幕边上的滚轮", "边缘,左边,右边,上边,下边,亮度,音量,滚轮");
         // App 快捷键（插件，PLAN-v32，id 同 mac SettingsIndex appShortcuts.*）
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
@@ -446,7 +551,7 @@ public static class SettingsIndex
         Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git", "FinderCompressSkip");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
-        Row("hotkeys.panels", null, "面板里的按键", "速查");
+        Row("hotkeys.panels", null, "面板里的按键", "速查,恢复默认,全部恢复默认,还原快捷键");
         Row("hotkeys.blocked", null, "在这些应用里停用", "停用,屏蔽,不响应,游戏,全屏");
         Row("about.autoCheck", null, "自动检查更新", "更新", "AutoCheckUpdates");
         Row("about.installOnQuit", null, "在后台下载新版本，退出时安装", "更新,下载", "UpdateInstallOnQuit");

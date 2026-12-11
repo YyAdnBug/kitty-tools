@@ -583,6 +583,8 @@ internal sealed partial class LauncherModel
             // 没添加的插件打到名字或关键词：「添加…插件」一行，本地结果后面、兜底前面（PLAN-v20 K2）
             .Concat(PluginOffers.For(trimmed, Features.PluginInfos, Features.Plugins.Where(Features.IsOn).Select(Features.Key).ToHashSet()))
             .Concat(fallback)
+            // 对得上的设置项（PLAN-v41 R209，mac 036e71c2 S3）：排在最后——没有本地结果时 Enter 照旧是兜底那一行
+            .Concat(SettingsIndex.LauncherRows(trimmed, SettingsWindow.SearchablePages(), SettingsWindow.Shown))
             .ToList();
         // 前台程序的菜单项（PLAN-v32，mac N3）：同书签至少 2 个字才搜；排在本地结果后面、浏览历史前面，本地结果一条都没有时排到兜底后面
         var menus = longEnough ? MenuMatches(trimmed) : new List<LauncherItem>();
@@ -716,6 +718,16 @@ internal sealed partial class LauncherModel
             ? ExchangeRates.Placeholder(query, _ratesFailed)
             : null;
     }
+
+    /// <summary>
+    /// 计算那一行要粘贴 / 复制时按这一刻再算一遍（PLAN-v41 R208，mac refreshed）：时区和日期跟着钟走，启动器开着放一会儿，
+    /// 「东京时间」不粘出列出来那一刻的钟点；算不出来（汇率还没表）就用列出来的那份。
+    /// </summary>
+    private LauncherItem Refreshed(LauncherItem item)
+        => item.Kind == LauncherKind.Calculation && item.Payload is not null &&
+           Calculator.ResultFor(item.Target, Rates, HomeCurrency) is { } result
+            ? item with { Payload = result.Payload }
+            : item;
 
     /// <summary>
     /// 是汇率换算、又没有表或表过期了：停 0.3 s 再取（还在打字就撤掉），取到存起来、换掉计算那一行；过期的表取到之前照旧用。
@@ -1560,8 +1572,8 @@ internal sealed partial class LauncherModel
         switch (item.Kind)
         {
             case LauncherKind.Calculation:
-                // 「正在取汇率…」「没取到汇率」那一行没有结果：只响一声。
-                if (item.Payload is { } value)
+                // 「正在取汇率…」「没取到汇率」那一行没有结果：只响一声。时区和日期按这一刻再算（PLAN-v41 R208）。
+                if (Refreshed(item).Payload is { } value)
                 {
                     RememberCurrencies(item.Target);
                     Paste(value);
@@ -1634,6 +1646,12 @@ internal sealed partial class LauncherModel
                     // 「添加…插件」：不直接添加，去设置里那张卡（先看清要什么授权，同 mac）
                     Close();
                     ShellRuntime.Instance?.FocusPlugin(item.Target[PluginOffers.Prefix.Length..]);
+                }
+                else if (SettingsIndex.FromLauncher(item.Target) is { } setting)
+                {
+                    // 设置项那一行（PLAN-v41 R209）：打开设置、落到那一行描一圈
+                    Close();
+                    ShellRuntime.Instance?.ShowSettingsItem(setting.Id);
                 }
 
                 break;
@@ -2125,6 +2143,7 @@ internal sealed partial class LauncherModel
 
         if (item.Kind == LauncherKind.Calculation)
         {
+            item = Refreshed(item); // 时区和日期按这一刻再算
             RememberCurrencies(item.Target);
         }
 

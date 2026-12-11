@@ -185,6 +185,8 @@ internal sealed unsafe class OverlayWindow : Window
             _previousForeground = default;
         }
 
+        // 收起前改高度的弹簧可能还没走完（变高 0.18 s）：停掉它，不然露出来以后被拖回上一次要的高度（PLAN-v41 R214，mac b8668fe0 / 3bc57bae）
+        _heightTimer.Stop();
         _host.Children.Clear();
         if (kind == OverlayKind.Clipboard && ClipboardService.Instance is not null)
         {
@@ -326,8 +328,8 @@ internal sealed unsafe class OverlayWindow : Window
     }
 
     /// <summary>
-    /// 内容高度变了：顶边不动，只改高度（PLAN-v2 §3.5）。按内容变化（换选中、换范围、开面板）
-    /// 用 settle 弹簧；每按一个键结果就变的那种不带动画，直接跳。
+    /// 内容高度变了：顶边不动，只改高度（PLAN-v2 §3.5）。按内容变化（换选中、换范围、开面板、后到的结果）走不回弹的弹簧
+    /// （变高 0.18 s、变矮 0.14 s，同 mac Style.Motion.panelTaller / panelShorter，PLAN-v41）；连着打字、Ctrl+K 菜单开着时不带动画，直接跳。
     /// </summary>
     private void RequestHeight(double dip, bool animated)
     {
@@ -338,7 +340,9 @@ internal sealed unsafe class OverlayWindow : Window
             return;
         }
 
-        if (!_visible || Math.Abs(dip - _heightDip) < 1)
+        // 弹簧还在走：眼下的高度是半路上的，和这次要的一样也照改——往高里刚起步又要回原来的高度时，按眼下的高度比就跳过了，
+        // 弹簧接着走完、停在高的那头，下面留一大块空白（PLAN-v41 R214，mac 17c8252b：启动器打 z 马上删掉）
+        if (!_visible || (Math.Abs(dip - _heightDip) < 1 && !_heightTimer.IsRunning))
         {
             return;
         }
@@ -359,8 +363,8 @@ internal sealed unsafe class OverlayWindow : Window
 
     private void StepHeight()
     {
-        var spec = MotionCurves.Of(MotionCurve.Settle);
-        var duration = spec?.Duration ?? 0.24;
+        // 变高 0.18 s、变矮 0.14 s，不回弹（mac panelTaller / panelShorter）
+        var duration = _heightTo >= _heightFrom ? 0.18 : 0.14;
         var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / duration;
         if (t >= 1)
         {
@@ -370,7 +374,7 @@ internal sealed unsafe class OverlayWindow : Window
             return;
         }
 
-        var height = SpringEase.Lerp(_heightFrom, _heightTo, t, spec?.Bounce ?? 0);
+        var height = SpringEase.Lerp(_heightFrom, _heightTo, t, 0);
         _heightDip = height;
         ApplyHeight(height);
     }

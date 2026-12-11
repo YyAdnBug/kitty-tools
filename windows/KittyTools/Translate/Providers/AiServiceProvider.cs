@@ -1,5 +1,5 @@
 // 大模型翻译（用户自建 AI 实例：OpenAI 兼容 / Azure OpenAI / Anthropic），SSE 流式输出。
-// 地址补全、max_tokens、关思考分档都是 Core 的纯函数（AiEndpoint）。
+// 地址补全、max_tokens、关思考分档、参数被拒时怎么重发都是 Core 的纯函数（AiEndpoint）。
 using System.Text.Json.Nodes;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -74,9 +74,10 @@ internal static class AiServiceProvider
                     ["x-api-key"] = key,
                     ["anthropic-version"] = "2023-06-01",
                 };
+                // max_tokens 是 Anthropic 协议必填的：被拒也不去掉（PLAN-v41 R213）
                 await foreach (var piece in AiStreamRunner.RunAsync(
                                    url, headers, body, AiEndpoint.Tiers(url, protocol, model), model,
-                                   AiStreamRunner.AnthropicDelta, cancellationToken))
+                                   AiStreamRunner.AnthropicDelta, cancellationToken, keepsMaxTokens: true))
                 {
                     yield return piece;
                 }

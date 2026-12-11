@@ -5316,7 +5316,10 @@ internal sealed partial class SettingsWindow : Window
             _ => FeatureIcons.Screenshot,
         };
 
-    private static string FamilyForPage(string tag) => tag switch
+    /// <summary>侧栏那一页的图标（启动器的设置项那一行也用，PLAN-v41 R209）。</summary>
+    internal static string PageGlyph(string tag) => Pages.FirstOrDefault(page => page.Tag == tag).Glyph ?? FeatureIcons.General;
+
+    internal static string FamilyForPage(string tag) => tag switch
     {
         "hotkeys" or "shortcuts" => "shortcut",
         // 片段是剪贴板库里的东西：用剪贴板的家族色（同 mac）

@@ -76,10 +76,24 @@ internal static class TranslateHost
     /// <summary>设置里换了第一 / 第二语言：浮窗收着的话，下次输入翻译照新语言重译（mac languageChanged）。</summary>
     public static void MarkLanguagesChanged() => _window?.MarkLanguagesChanged();
 
-    public static void ToggleInput()
+    /// <param name="press">全局快捷键按出来的那一下（慢了记日志，PLAN-v41 R212）；托盘、启动器打开的是 null，不记。</param>
+    public static void ToggleInput(HotKeyPress? press = null)
     {
         _window ??= new TranslateWindow();
         _window.ToggleInput();
+        if (_window.IsVisible)
+        {
+            LogLatency("input", press, null);
+        }
+    }
+
+    /// <summary>快捷键按下到浮窗露出慢了（超过 150 ms）记一条（mac logLatency，issue #81：看慢在交过来之前、取词还是建浮窗）。</summary>
+    private static void LogLatency(string entry, HotKeyPress? press, long? readingMs)
+    {
+        if (press is { } pressed && HotKeyLatency.Note(pressed, readingMs, Environment.TickCount64) is { } note)
+        {
+            Log.Info($"hotkey.translate-slow entry={entry} {note}");
+        }
     }
 
     public static void ShowInput(bool missedSelection = false)
@@ -89,7 +103,8 @@ internal static class TranslateHost
         _window.ShowInput(missedSelection);
     }
 
-    public static async void ShowSelection()
+    /// <param name="press">全局快捷键按出来的那一下（慢了记日志，PLAN-v41 R212）；别的入口是 null。</param>
+    public static async void ShowSelection(HotKeyPress? press = null)
     {
         // 连按两次 Alt+E 时两次「备份剪贴板 → Ctrl+C → 还原」会交错，第二次备份到的是第一次
         // Ctrl+C 的结果，用户原来的剪贴板就丢了。忙时直接忽略（同 mac：忙时忽略重复热键）。
@@ -109,7 +124,16 @@ internal static class TranslateHost
             var source = Foreground.Get();
             var note = NoteEditing.Focused() is { } editor && editor.SelectedText.Length > 0 ? NoteSelection(editor) : null;
             var target = Foreground.IsOurs(source) && note is null ? null : new ReplaceTarget(string.Empty, source, Foreground.PidOf(source));
-            var text = note ?? await SelectionReader.ReadAsync(CancellationToken.None);
+            // 读别的程序的选区花了多久（慢了记日志，PLAN-v41 R212）
+            long? reading = null;
+            string? text = note;
+            if (text is null)
+            {
+                var started = Environment.TickCount64;
+                text = await SelectionReader.ReadAsync(CancellationToken.None);
+                reading = Environment.TickCount64 - started;
+            }
+
             _window ??= new TranslateWindow();
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -119,6 +143,8 @@ internal static class TranslateHost
             {
                 _window.ShowSelection(text, target is null ? null : target with { Text = text });
             }
+
+            LogLatency("selection", press, reading);
         }
         catch (Exception ex)
         {
@@ -147,7 +173,8 @@ internal static class TranslateHost
     /// <summary>
     /// 截图翻译：原文按设置记进剪贴板历史、或当成复制一次（F6）；浮窗照「浮窗位置」放（跟随鼠标 / 上次位置，D2 照 mac）。
     /// </summary>
-    public static void ShowRecognized(string text)
+    /// <param name="shot">截图翻译、截图工具栏的「翻译」交过来的那块图（浮窗上给「盖回原图」，PLAN-v41 R210）；钉图上的翻译没有。</param>
+    public static void ShowRecognized(string text, TranslateOverlayShot? shot = null)
     {
         if (SettingsService.Current.TranslateCopyRecognized && ClipboardWriter.WriteText(text))
         {
@@ -158,6 +185,90 @@ internal static class TranslateHost
         ClipboardService.Instance?.Store.RecordOwnText(text);
         _window ??= new TranslateWindow();
         _window.ShowText(text, fromCopy: false);
+        // 钉图归截图这个功能：截图关着时不给（mac translateInPanel）
+        if (shot is not null && Features.IsOn(Feature.Screenshot))
+        {
+            _window.SetOverlayShot(shot);
+        }
+    }
+
+    /// <summary>
+    /// 翻译浮窗上的「盖回原图」（PLAN-v41 R210，mac bbf72a35 / 6931460b overlayInPlace）：用截图翻译交过来的那张图走截图页里就地翻的同一套
+    /// （ScreenshotTranslator），钉在框选的原处。原文在浮窗那一次已经记过历史，这次不再记、不再写剪贴板。慢了（0.6 s）提示上说「正在盖回原图…」；
+    /// 提示上的「以后都这样」才打开设置里的选单，不替人改设置（设置里已经是盖回时不给）。
+    /// </summary>
+    public static async void OverlayInPlace(TranslateOverlayShot shot)
+    {
+        // 浮窗开着时关掉了截图（钉图归它）：钉不上，别白翻一遍
+        if (!Features.IsOn(Feature.Screenshot))
+        {
+            SystemSound.Beep();
+            return;
+        }
+
+        _window?.Hide(restoreForeground: true);
+        var finished = false;
+        _ = SlowNoticeAsync();
+        try
+        {
+            var outcome = await ScreenshotTranslator.TranslateAsync(
+                shot.Bgra, shot.Width, shot.Height, shot.Scale, (_, _) => { }, CancellationToken.None, records: false);
+            finished = true;
+            // 合成要几秒：这期间又开始了截图，等框选收了再钉（同 mac untilCaptureEnds）
+            while (ScreenshotSession.IsActive)
+            {
+                await Task.Delay(100);
+            }
+
+            if (outcome.Image is not { } image)
+            {
+                NoticeHost.Show(T("没盖回去"), T("{0} 段都放不下", outcome.Leftovers.Count), NoticeTone.Warning);
+                return;
+            }
+
+            if (await ImageCodec.BgraToPngAsync(shot.Width, shot.Height, image) is not { } png)
+            {
+                NoticeHost.Show(T("没盖回去"), T("合成失败"), NoticeTone.Error);
+                return;
+            }
+
+            PinHost.Show(png, shot.Bounds);
+            // 放不下的段没盖上：截图页里列在译文卡片上，钉图没有那张卡，只说一声
+            var detail = outcome.Leftovers.Count == 0 ? T("钉在框选的原处") : T("有 {0} 段放不下，没盖上", outcome.Leftovers.Count);
+            var settings = SettingsService.Current;
+            var always = new NoticeAction(T("以后都这样"), () =>
+            {
+                settings.TranslateScreenshotOverlay = true;
+                SettingsService.Save();
+            });
+            NoticeHost.Show(T("已盖回原图"), detail, NoticeTone.Normal,
+                settings.TranslateScreenshotOverlay ? Array.Empty<NoticeAction>() : new[] { always });
+        }
+        catch (ScreenshotTranslator.Failure failure)
+        {
+            finished = true;
+            NoticeHost.Show(T("没盖回去"), failure.Message, NoticeTone.Warning);
+        }
+        catch (TranslateError error)
+        {
+            finished = true;
+            NoticeHost.Show(T("没盖回去"), error.Message, NoticeTone.Warning);
+        }
+        catch (Exception ex)
+        {
+            finished = true;
+            Log.Error("translate.overlay-in-place-failed", ex);
+            NoticeHost.Show(T("没盖回去"), T("合成失败"), NoticeTone.Error);
+        }
+
+        async Task SlowNoticeAsync()
+        {
+            await Task.Delay(600);
+            if (!finished)
+            {
+                NoticeHost.Show(T("正在盖回原图…"), string.Empty, NoticeTone.Normal);
+            }
+        }
     }
 
     public static void Hide(bool restoreForeground = false) => _window?.Hide(restoreForeground);

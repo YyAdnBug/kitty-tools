@@ -59,6 +59,8 @@ public static class PanelFooterText
         LauncherKind.Prompt when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => L10n.Id("launcher.kind.currency", "货币"),
         LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => L10n.Id("launcher.kind.keepAwake", "保持唤醒"),
         LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => L10n.Id("launcher.kind.plugin", "插件"),
+        // Kitty 自己的设置项（PLAN-v41 R209）和 Windows 设置的页同一个词
+        LauncherKind.Prompt when target.StartsWith(SettingsIndex.LauncherPrefix, StringComparison.Ordinal) => L10n.Id("launcher.kind.settings", "设置"),
         // 文件搜索的说明行、普通搜索兜底里的「在文件里找」（PLAN-v25 F9、F15）
         LauncherKind.Prompt when target == FileSearchHints.FallbackTarget || FileSearchHints.IsHint(target) => L10n.Id("launcher.kind.file", "文件"),
         LauncherKind.Prompt => L10n.Id("launcher.kind.search", "搜索"),
@@ -86,6 +88,8 @@ public static class PanelFooterText
             LauncherKind.Prompt when target == KeepAwakeLauncher.Prefix + "hint" => T("改一下"),
             LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => T("开始"),
             LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => T("去设置里添加"),
+            // 设置项那一行（PLAN-v41 R209，mac 「打开设置」）
+            LauncherKind.Prompt when target.StartsWith(SettingsIndex.LauncherPrefix, StringComparison.Ordinal) => T("打开设置"),
             // 汇率的用法提示「填进示例」、货币候选「补全货币」（mac primaryAction，REVIEW R92）
             LauncherKind.Prompt when target == ExchangeRates.PromptTarget => T("填进示例"),
             LauncherKind.Prompt when target.StartsWith(ExchangeRates.SuggestionPrefix, StringComparison.Ordinal) => T("补全货币"),

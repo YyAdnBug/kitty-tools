@@ -381,5 +381,37 @@ public static partial class L10nTable
         ("Windows 版只认 .ps1、.cmd、.bat、.py 脚本", "Only .ps1, .cmd, .bat, and .py scripts are supported"),
         ("要装 Python（带 py 启动器）才跑得了 .py", "Running .py scripts requires Python (with the py launcher)"),
         ("再按 Enter 运行「{0}」", "Press Enter again to run “{0}”"),
+
+        // PLAN-v41（跟上 mac 0.11.0 的启动器与翻译）：英文照 mac Localizable.xcstrings 0.11.0
+        // R208 启动器算时区和日期（Core TimeQuery）
+        ("日期", "Date"),
+        ("{0:dddd}", "{0:dddd}"),
+        ("还有 {0} 天", "{0|{0} day left|{0} days left}"),
+        ("已过去 {0} 天", "{0|{0} day ago|{0} days ago}"),
+        ("{0:yyyy年M月d日 dddd}", "{0:dddd, MMM d, yyyy}"),
+        ("{0:M月d日 dddd}", "{0:dddd, MMM d}"),
+        ("{0:HH:mm}", "{0:t}"),
+        ("launcher.time.tomorrow", "Tomorrow {0}"),
+        ("launcher.time.yesterday", "Yesterday {0}"),
+        ("计算结果 · Enter 粘贴", "Result · Enter to paste"),
+        ("时区和日期：直接输「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，Enter 粘贴结果",
+            "Time zones and dates: type “Tokyo time”, “3pm London in Beijing”, “today + 30 days”, or “what day is Dec 25”; Enter pastes the result"),
+        // R209 启动器里的设置项
+        ("设置 › {0}", "Settings › {0}"),
+        // R209 设置 › 翻译「截图翻译」两项的选单；R210 浮窗上的「盖回原图」
+        ("在浮窗里看", "In the Panel"),
+        ("盖回原图", "On the Image"),
+        ("盖回原图：截图翻译和截图工具栏里的「翻译」都留在截图页里，译文按原来的位置盖回图上，可以接着标注、复制、保存。在浮窗里看：能对比几个服务、复制译文。",
+            "On the image: Translate Screenshot and Translate on the screenshot toolbar stay in the screenshot editor and put the translation where the text was, so you can keep annotating, copy or save. In the panel: compare several services and copy translations."),
+        ("translate.overlayButton", "Show on Image"),
+        ("截图翻译盖回原图", "Translate Screenshots on the Image"),
+        ("把译文按原来的位置盖回刚才截的图上，钉在框选的原处", "Put the translation back on the screenshot where the text was and pin it in place"),
+        ("正在盖回原图…", "Putting the translation on the image…"),
+        ("已盖回原图", "Translation put on the image"),
+        ("钉在框选的原处", "Pinned where you selected"),
+        ("有 {0} 段放不下，没盖上", "{0|{0} segment didn’t fit and was left off|{0} segments didn’t fit and were left off}"),
+        ("没盖回去", "Couldn’t put it on the image"),
+        ("{0} 段都放不下", "{0|{0} segment didn’t fit|None of the {0} segments fit}"),
+        ("以后都这样", "Always Do This"),
     ];
 }

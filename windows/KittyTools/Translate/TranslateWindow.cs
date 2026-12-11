@@ -72,6 +72,7 @@ internal sealed partial class TranslateWindow : Window
     private readonly Button _star;
     private readonly FontIcon _starIcon;
     private readonly Button _replace;
+    private readonly Button _overlay;
     private readonly Button _translateCapsule;
     private readonly ScrollViewer _cardsScroll;
     private readonly StackPanel _cardsPanel;
@@ -250,36 +251,38 @@ internal sealed partial class TranslateWindow : Window
         _starIcon = new FontIcon { Glyph = Glyphs.Star, FontSize = 13 };
         _star = IconButton(_starIcon, T("收藏这次翻译（Ctrl+D），在历史里可以只看收藏"));
         _star.Click += (_, _) => _coordinator.ToggleFavorite();
-        var replaceContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        replaceContent.Children.Add(new FontIcon { Glyph = Glyphs.ReplaceBack, FontSize = 12 });
-        replaceContent.Children.Add(new TextBlock { Text = T("替换原文"), FontSize = 12 });
-        _replace = new Button
-        {
-            Content = replaceContent,
-            Height = 24,
-            MinHeight = 0,
-            Padding = new Thickness(6, 0, 6, 0),
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            Foreground = Theme.SecondaryText(),
-            Visibility = Visibility.Collapsed,
-        };
+        _replace = TextActionButton(Glyphs.ReplaceBack, T("替换原文"));
         _replace.Click += (_, _) => ReplaceOriginal();
         ToolTipService.SetToolTip(_replace, T("用第一个翻译成功的服务的译文替换原文"));
         AutomationProperties.SetName(_replace, T("替换原文"));
+        // 截图翻译来的：「盖回原图」（PLAN-v41 R210，mac bbf72a35；显式键：设置里的选单项也叫「盖回原图」，英文那边是选项，这里是动作）
+        _overlay = TextActionButton(Glyphs.Image, L10n.Id("translate.overlayButton", "盖回原图"));
+        _overlay.Click += (_, _) =>
+        {
+            if (_coordinator.OverlayShot is { } shot)
+            {
+                TranslateHost.OverlayInPlace(shot);
+            }
+        };
+        ToolTipService.SetToolTip(_overlay, T("把译文按原来的位置盖回刚才截的图上，钉在框选的原处"));
         _translateCapsule = TranslateCapsule();
         _translateCapsule.Click += (_, _) => _coordinator.Start();
 
-        var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        // 原文那一排（PLAN-v41 样式对齐，mac 一排 spacing 12、左 10 右 12、无边框图标）：Windows 的图标钮是 24 宽、字形 13 居中，
+        // 所以图标之间 4（字形之间约 12），左边 6（朗读的字形左缘落在 12，和原文同一条线），右边 6（星标的字形右缘落在 12）
+        var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         leftActions.Children.Add(_speakSource);
         leftActions.Children.Add(_copySource);
         leftActions.Children.Add(_noteSource);
         leftActions.Children.Add(_clearSource);
-        var rightActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var rightActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         rightActions.Children.Add(_star);
         rightActions.Children.Add(_replace);
+        rightActions.Children.Add(_overlay);
         rightActions.Children.Add(_translateCapsule);
-        var actionRow = new Grid { Height = 24, Margin = new Thickness(10, 0, 8, 0) };
+        // 实心胶囊按形状对角：离原文框右边 8（比图标那条线往外 4，mac padding(.trailing, -4)）
+        _translateCapsule.Margin = new Thickness(0, 0, -4, 0);
+        var actionRow = new Grid { Height = 24, Margin = new Thickness(6, 0, 6, 0) };
         actionRow.Children.Add(leftActions);
         actionRow.Children.Add(rightActions);
 
@@ -541,6 +544,8 @@ internal sealed partial class TranslateWindow : Window
 
             SaveGeometry();
             _coordinator.Cancel();
+            // 截图翻译交过来的那块图不留着（点了「盖回原图」的那一次自己拿着它，PLAN-v41 R210）
+            _coordinator.OverlayShot = null;
             AppWindow.Hide();
             IdleReclaimer.Schedule();
             Log.Info($"translate.hide restore={restoreForeground}");
@@ -850,16 +855,26 @@ internal sealed partial class TranslateWindow : Window
         var counts = new MenuFlyoutItem { Text = T("共 {0} 条 · 收藏 {1}", total, favorites), IsEnabled = false };
         var copyTranslate = new ToggleMenuFlyoutItem { Text = T("复制即译"), IsChecked = SettingsService.Current.CopyTranslate };
         copyTranslate.Click += (_, _) => SetCopyTranslate(copyTranslate.IsChecked);
+        // 和 设置 › 翻译「截图翻译：在浮窗里看 / 盖回原图」是同一个设置（PLAN-v41 R210，mac 可发现性 H1）
+        var overlay = new ToggleMenuFlyoutItem { Text = T("截图翻译盖回原图"), IsChecked = SettingsService.Current.TranslateScreenshotOverlay };
+        overlay.Click += (_, _) =>
+        {
+            SettingsService.Current.TranslateScreenshotOverlay = overlay.IsChecked;
+            SettingsService.Save();
+        };
         var settings = new MenuFlyoutItem { Text = T("设置…"), KeyboardAcceleratorTextOverride = "Ctrl+," };
         settings.Click += (_, _) => TranslateHost.OpenSettings();
+        // 顺序同 mac MoreMenu：「清空历史…」单独一组放在最后（危险命令放最后，找导出时不擦到它）
         menu.Items.Add(history);
-        menu.Items.Add(clear);
         menu.Items.Add(export);
         menu.Items.Add(counts);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(copyTranslate);
+        menu.Items.Add(overlay);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(settings);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(clear);
     }
 
     private async Task ExportAsync(bool favoritesOnly, bool anki)
@@ -1029,6 +1044,8 @@ internal sealed partial class TranslateWindow : Window
         // 查单个词时结果是一段释义，不能拿去替换。
         _replace.Visibility = _coordinator.Replace is not null && !_coordinator.IsWordLookup ? Visibility.Visible : Visibility.Collapsed;
         _replace.IsEnabled = _coordinator.CanReplace;
+        // 钉图归截图这个功能：截图关着时不给（mac 同）
+        _overlay.Visibility = _coordinator.OverlayShot is not null && Features.IsOn(Feature.Screenshot) ? Visibility.Visible : Visibility.Collapsed;
         var needs = _coordinator.NeedsTranslate;
         if (needs != (_translateCapsule.Visibility == Visibility.Visible))
         {
@@ -1740,6 +1757,38 @@ internal sealed partial class TranslateWindow : Window
         ToolTipService.SetToolTip(button, name);
         AutomationProperties.SetName(button, name);
         return button;
+    }
+
+    /// <summary>
+    /// 原文那一排右边带字的动作（「替换原文」「盖回原图」，mac .labelStyle(.titleAndIcon)、13 medium、无边框）：图标 + 字，次要色，
+    /// 平时收着，RefreshSourceArea 按这次的来源露出来。
+    /// </summary>
+    private static Button TextActionButton(string glyph, string title)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
+        var button = new Button
+        {
+            Content = content,
+            Height = 24,
+            MinHeight = 0,
+            MinWidth = 0,
+            Padding = new Thickness(0),
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Foreground = Theme.SecondaryText(),
+            Visibility = Visibility.Collapsed,
+        };
+        AutomationProperties.SetName(button, title);
+        return button;
+    }
+
+    /// <summary>截图翻译交过来的那块图（TranslateHost.ShowRecognized，PLAN-v41 R210）：原文那一排露出「盖回原图」。</summary>
+    public void SetOverlayShot(TranslateOverlayShot? shot)
+    {
+        _coordinator.OverlayShot = shot;
+        RefreshSourceArea();
     }
 
     /// <summary>原文框右下角的「翻译 ↩」：强调色实心胶囊（24 高、左右 12、12 semibold），只在原文改过、还没重译时出现。</summary>

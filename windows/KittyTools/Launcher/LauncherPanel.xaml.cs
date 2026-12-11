@@ -447,9 +447,20 @@ public sealed partial class LauncherPanel : UserControl
 
         model.UserMovedSelection = false;
         ClearMarks();
+        _typedAt = (Environment.TickCount64, _typedAt.Last);
         model.Search(SearchBox.Text);
         Render(null, resetScroll: true);
     }
+
+    /// <summary>最近两次改搜索框的时刻（TickCount64 的毫秒）。</summary>
+    private (long Last, long Previous) _typedAt;
+
+    /// <summary>
+    /// 面板改高度带不带动画（PLAN-v41，mac model.resize：!showsActions && !isTyping）：连着打字（这一下离上一下、离现在都不到 0.2 s）
+    /// 和 Ctrl+K 菜单开着时直接到位；停下来之后的改动（后到的文件、菜单项、外网地址、汇率）和停了一会儿再打的第一个字照常动画。
+    /// </summary>
+    private bool AnimatesHeight
+        => !_palette.IsOpen && !(_typedAt.Last - _typedAt.Previous < 200 && Environment.TickCount64 - _typedAt.Last < 200);
 
     /// <summary>改搜索框里的字但不触发搜索（呼出、开关菜单时）。</summary>
     private void SetSearchQuietly(string text)
@@ -507,7 +518,7 @@ public sealed partial class LauncherPanel : UserControl
         _footerKey = string.Empty;
         UpdateFooter();
         ApplyBar();
-        HeightRequested?.Invoke(ContentHeightDip, false);
+        HeightRequested?.Invoke(ContentHeightDip, AnimatesHeight);
         LoadSiteIcons();
         LoadPathIcons();
     }
@@ -1328,7 +1339,8 @@ public sealed partial class LauncherPanel : UserControl
         SearchLineControl.SetSymbol(Glyphs.Search);
         if (_active)
         {
-            HeightRequested?.Invoke(ContentHeightDip, false);
+            // 菜单关了：回到结果的高度照常动画（mac 菜单开着时才直接到位）
+            HeightRequested?.Invoke(ContentHeightDip, AnimatesHeight);
             FocusSearch();
         }
     }
