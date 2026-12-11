@@ -245,6 +245,23 @@ struct OverlayPanelTests {
     #expect(panel.frame == start, "回到原来那条：\(panel.frame)")
   }
 
+  /// 往矮里收的弹簧最后不到 1 pt 不拖到弹簧完全停稳才补：窗口的边按整点往外取，原来停在多 1 pt 的地方约 0.3 s，收完又往上
+  /// 缩一点（2026-12-11 用户录屏，启动器删光字；142 → 56 屏外实测 174 ms 到 57、491 ms 才到 56）。屏外、真跑弹簧
+  @Test func shrinkingLandsWithoutALateStep() {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let panel = OverlayPanel(
+      size: NSSize(width: 320, height: 142), autoHide: .clickOutside, isPinned: { false },
+      content: Color.clear)
+    panel.setFrameOrigin(NSPoint(x: -30000, y: -30000))
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    RunLoop.main.run(until: .now + 0.1)
+    let top = panel.frame.maxY
+    panel.setContentHeight(56, animated: true)
+    RunLoop.main.run(until: .now + 0.4)
+    #expect(panel.frame.height == 56 && panel.frame.maxY == top, "收完就在 56：\(panel.frame)")
+  }
+
   /// 快速改查询词时面板的帧（随机测试）：内容要的高度一会儿高一会儿矮，有的带弹簧、有的不带，有一半是窗口改了大小、宿主排版
   /// 时 SwiftUI 顺手出内容才发的 onChange——正式版就是这样把启动器顶出屏幕、盖住菜单栏的（2026-12-11 用户录屏；这时改帧，
   /// 宿主重入排版、SwiftUI 跳过这一趟，窗口底边不动、顶边往上冲，屏外照样复现）。每一次改帧都不在宿主排版的半路、顶边一直

@@ -1449,6 +1449,23 @@ struct ScreenshotSnapshotTests {
     context.scaleBy(x: 2, y: 2)
     try #require(pin.layer).render(in: context)
     try write(try #require(bitmap.cgImage), to: "\(out)/shot-pin-zoom.png")
+
+    // 悬停后右上角的圆钮（2026-12-11 加了缩小、放大）：0.3 s 后淡入
+    let entered = try #require(
+      NSEvent.enterExitEvent(
+        with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+    pin.mouseEntered(with: entered)
+    for _ in 0..<8 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let hovered = try #require(pin.bitmapImageRepForCachingDisplay(in: pin.bounds))
+    pin.cacheDisplay(in: pin.bounds, to: hovered)
+    try write(try #require(hovered.cgImage), to: "\(out)/shot-pin-controls.png")
+    // 移开：悬停后 0.3 s 的那个任务要是还没跑，看到已经移开就不再碰钉图板（测试结束时它就放掉了）
+    let exited = try #require(
+      NSEvent.enterExitEvent(
+        with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+    pin.mouseExited(with: exited)
   }
 
   // issue #4：剪贴板里的文字钉成卡片——一行、带缩进的几行代码、超过上限截掉的长段（浅 / 深色，2x）

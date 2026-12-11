@@ -59,10 +59,8 @@ struct AboutTab: View {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
   private static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
 
-  /// 版本胶囊上的字（有构建号时带上）
-  private static var versionLine: LocalizedStringResource {
-    if let build { "版本 \(version)（\(build)）" } else { "版本 \(version)" }
-  }
+  /// 版本胶囊上的字：只写版本号。构建号一直是 1、对用户没有意义（2026-12-11 用户要求去掉），环境信息里照旧带
+  private static var versionLine: LocalizedStringResource { "版本 \(version)" }
 
   static let releases: [Release] = load()
   /// 更新日志一开始展开的那一版

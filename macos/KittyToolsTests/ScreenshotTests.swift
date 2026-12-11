@@ -244,7 +244,7 @@ struct ScreenshotTests {
       ScreenCapture.OwnWindow(
         id: id, className: className, level: level.rawValue, isVisible: visible, alpha: alpha)
     }
-    let kept = ScreenCapture.keptOwnWindows([
+    let windows = [
       window(1, "OverlayPanel"),  // 剪贴板面板 / 翻译浮窗 / 启动器 / ⌘Y 放大预览
       window(2, "NSWindow", level: .normal),  // 设置窗、引导
       window(3, "PinPanel", alpha: 0.6),  // 调过透明度的钉图
@@ -262,8 +262,16 @@ struct ScreenshotTests {
       window(15, "NSMenuWindowManagerWindow", level: .popUpMenu),  // 正在淡出的菜单
       window(16, "NSToolTipPanel", level: .normal),
       window(18, "NSPanel", level: .screenSaver),
-    ])
-    #expect(kept == [1, 2, 3, 4, 5, 6])
+    ]
+    #expect(ScreenCapture.keptOwnWindows(windows) == [1, 2, 3, 4, 5, 6])
+    // 本 App 的菜单正开着（热键在菜单开着时按的，2026-12-11）：菜单的窗口留下，看不见的、别的层级的照旧不留
+    let menus =
+      windows + [
+        window(19, "NSPopupMenuWindow", level: .popUpMenu),  // 子菜单
+        window(20, "NSPopupMenuWindow", level: .popUpMenu, visible: false),
+        window(21, "NSMenuWindowManagerWindow", level: .normal),
+      ]
+    #expect(ScreenCapture.keptOwnWindows(menus, menus: true) == [1, 2, 3, 4, 5, 6, 15, 19])
   }
 
   /// macOS 27 上菜单栏图标窗口的 windowNumber 是 2³²：转窗口号不能崩（0.4.0 截图、录屏一开始就闪退）
@@ -277,7 +285,8 @@ struct ScreenshotTests {
 
   /// 录屏时本 App 录进去的窗口（R4-a 白名单）：剪贴板 / 启动器 / 翻译 / ⌘Y（OverlayPanel）、钉图、设置窗和它的 sheet、
   /// 选文件夹 / 另存为，挂在它们上面的确认框、弹出框（一层套一层也跟着）；收起着的、全透明的也列（开录后露出来照样录）；
-  /// 装饰窗口、状态栏层级的、没在白名单里的类（和挂在它们上面的）、菜单、工具提示一律不列
+  /// 本 App 的菜单（弹出菜单层级，2026-12-11）同别的 App 的菜单一样录；装饰窗口、状态栏层级的、没在白名单里的类（和挂在它们
+  /// 上面的）、工具提示一律不列
   @Test func recordedOwnWindowsAreWhitelistedPanels() {
     func window(
       _ id: CGWindowID, _ className: String, level: NSWindow.Level = .floating,
@@ -317,7 +326,7 @@ struct ScreenshotTests {
       window(32, "NSToolTipPanel", level: .normal, parent: 5),
       window(33, "NSMenuWindowManagerWindow", level: .normal, parent: 5),
     ])
-    #expect(recorded == [1, 2, 3, 4, 5, 6, 20, 21, 22, 23, 24, 25, 26])
+    #expect(recorded == [1, 2, 3, 4, 5, 6, 14, 20, 21, 22, 23, 24, 25, 26])
   }
 
   /// 长截图照拍的自家窗口（2026-11-20：以前整个本 App 都滤掉，长截图拍不到设置窗）：设置窗、全部便签、截图历史这类普通窗口、

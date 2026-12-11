@@ -1,7 +1,8 @@
 // 设置项登记表（设置改版 S7 S8，Settings/SettingsIndex.swift）的单测：每一项都挂在页面上、只挂一次（读源码），
 // 偏好键都是注册了默认值的，每页都有登记，搜索的排序和条数上限，选了一项之后导航落到哪。
 
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import KittyTools
@@ -256,9 +257,56 @@ struct SettingsPlacesTests {
     #expect(defaults.bool(forKey: Prefs.screenshotCursor))
     #expect(defaults.string(forKey: Prefs.screenshotToolbarAlign) == "center")
     #expect(SettingsReset.changed(keys, in: defaults, domain: suite).count == 2)
-    // 存着、但和默认值一样：按钮不亮
+    // 存着、但和默认值一样：按钮不亮，恢复默认不删、不数它
     defaults.set(Prefs.defaults[Prefs.screenshotLoupe], forKey: Prefs.screenshotLoupe)
     #expect(!SettingsReset.differs([Prefs.screenshotLoupe], in: defaults))
+    let again = SettingsReset.reset(keys, in: defaults, domain: suite)
+    #expect(Set(again.keys) == [Prefs.screenshotCursor, Prefs.screenshotToolbarAlign])
+    #expect(defaults.persistentDomain(forName: suite)?[Prefs.screenshotLoupe] != nil)
+    // 恢复默认之后又改了一项再点「撤销」：又改的那项不被盖回去，别的照样回来
+    defaults.set("left", forKey: Prefs.screenshotToolbarAlign)
+    SettingsReset.restore(again, in: defaults)
+    #expect(defaults.string(forKey: Prefs.screenshotToolbarAlign) == "left")
+    #expect(defaults.bool(forKey: Prefs.screenshotCursor))
+  }
+
+  /// 每一处「恢复默认」（有键的子页、有键的高级…表单）：把它管的键全改成别的值，点一下全回到默认、一项不剩，撤销全回来。
+  /// 管的键一个都没有的地方不放按钮（SubpageForm、高级…表单都看 keys 空不空）
+  @Test func everyResetPlaceRestoresItsKeys() throws {
+    var places = SettingsSubpage.allCases.map { ($0.location, $0.resetKeys) }
+    places += SettingsPage.allCases.map { ($0.advancedTitle, $0.advancedResetKeys) }
+    for (place, keys) in places where !keys.isEmpty {
+      let suite = "kitty-test-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      for key in keys { defaults.set(try #require(Self.changedValue(for: key)), forKey: key) }
+      #expect(SettingsReset.differs(keys, in: defaults), "\(place)")
+      let before = SettingsReset.reset(keys, in: defaults, domain: suite)
+      #expect(Set(before.keys) == Set(keys), "\(place)")
+      #expect(!SettingsReset.differs(keys, in: defaults), "\(place)")
+      #expect((defaults.persistentDomain(forName: suite) ?? [:]).isEmpty, "\(place)")
+      SettingsReset.restore(before, in: defaults)
+      #expect(Set((defaults.persistentDomain(forName: suite) ?? [:]).keys) == Set(keys), "\(place)")
+    }
+    // 菜单栏收纳的高级…只有图标间距（不是偏好键）：不放按钮
+    #expect(SettingsPage.menuBarTidy.advancedResetKeys.isEmpty)
+    #expect(!SettingsSubpage.generalMenuBar.resetKeys.isEmpty)
+  }
+
+  /// 和注册的默认值不一样、类型一样的一个值
+  private static func changedValue(for key: String) -> Any? {
+    switch Prefs.defaults[key] {
+    case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID():
+      return !number.boolValue
+    case let number as NSNumber where CFNumberIsFloatType(number):
+      return number.doubleValue + 0.5
+    case let number as NSNumber: return number.intValue + 1
+    case let text as String: return text + "x"
+    case let list as [Any]: return list + ["x"]
+    case is Data: return Data([1])
+    case let dictionary as [String: Any]: return dictionary.merging(["x": 1]) { $1 }
+    default: return nil
+    }
   }
 
   /// 「自动清空普通历史」：两个键的四种组合读得回来，换一项只写变了的键
@@ -373,5 +421,58 @@ struct SettingsPagesTests {
     #expect(text(IslandNoticesPage.value([false, false])) == "关")
     #expect(IslandLevelsPage.value(on: true, catches: false).isProblem)
     #expect(text(IslandLevelsPage.value(on: false, catches: false).text) == "关")
+  }
+}
+
+/// 刘海岛、热键中心在设置窗的根上注入，各页 NavigationStack 推进去的子页里也读得到（2026-12-11：原来注入在各页上，
+/// 推进去的子页里是 nil，子页的「恢复默认」点了没反应）。真的设置窗、摆在屏幕外、frameName 传 nil（不写偏好）
+@MainActor struct SettingsWindowEnvironmentTests {
+  @Test func pushedPagesSeeTheIsland() {
+    let island = Island(showing: nil)
+    let seen = PushSeen()
+    let settings = SettingsWindow(
+      navigation: SettingsNavigation(defaults: nil),
+      page: { _ in AnyView(PushingPage(seen: seen)) }, island: island,
+      onboarding: { AnyView(EmptyView()) }, frameName: nil)
+    settings.window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    settings.window.orderFront(nil)
+    defer { settings.window.orderOut(nil) }
+    for _ in 0..<60 where seen.pushed == nil {
+      RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+    }
+    #expect(seen.root == true)
+    #expect(seen.pushed == true)
+  }
+}
+
+@MainActor private final class PushSeen {
+  var root: Bool?
+  var pushed: Bool?
+}
+
+/// 一页：自己的 NavigationStack，出来以后推进一个子页（同 GeneralTab 推进 设置 › 通用 › 菜单栏）
+private struct PushingPage: View {
+  let seen: PushSeen
+  @State private var path: [String] = []
+  @Environment(Island.self) private var island: Island?
+
+  var body: some View {
+    NavigationStack(path: $path) {
+      Text(verbatim: "root")
+        .onAppear {
+          seen.root = island != nil
+          path = ["sub"]
+        }
+        .navigationDestination(for: String.self) { _ in PushedPage(seen: seen) }
+    }
+  }
+}
+
+private struct PushedPage: View {
+  let seen: PushSeen
+  @Environment(Island.self) private var island: Island?
+
+  var body: some View {
+    Text(verbatim: "sub").onAppear { seen.pushed = island != nil }
   }
 }

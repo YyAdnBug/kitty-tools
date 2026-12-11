@@ -116,6 +116,14 @@ enum SettingsSubpage: String, CaseIterable, Identifiable {
   }
 }
 
+extension SettingsPage {
+  /// 这一页「高级…」表单底栏的「恢复默认」管的键（空的就不放那个按钮）
+  var advancedResetKeys: [String] {
+    SettingsReset.keys(
+      of: SettingsItem.allCases.filter { $0.page == self && $0.place == .advanced })
+  }
+}
+
 /// 一个子页的骨架：页头、分组表单（滚到搜到的那一行）、工具栏的「‹ 返回」、最后一组页脚右边的「恢复默认」
 struct SubpageForm<Content: View>: View {
   let subpage: SettingsSubpage

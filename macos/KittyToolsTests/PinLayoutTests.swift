@@ -87,6 +87,13 @@ struct PinLayoutTests {
         with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     let actual = try #require(view.menu(for: event)?.items.first { $0.title == "原始大小" })
+    // 用鼠标点的菜单：当前事件不是按键。「原始大小」看当前事件定走不走弹簧（keyAnimates），别的测试会把按键留成当前事件
+    // （同组的 ⌘=、启动器的 ⌃O），全量跑时谁先跑就决定这里挂不挂
+    let click = try #require(
+      NSEvent.otherEvent(
+        with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: 0, context: nil, subtype: 0, data1: 0x5049, data2: 0))
+    try makeCurrent(click) { $0.type == .applicationDefined && $0.data1 == 0x5049 }
     NSApp.sendAction(try #require(actual.action), to: actual.target, from: actual)
     #expect(window.frame.size == target.size, "回到原始大小")
     expectPlaced("原始大小", hudShown: true)
@@ -135,5 +142,40 @@ struct PinLayoutTests {
     try press("actualSize")
     #expect(abs(panel.frame.width - start.width) <= 0.5, "回到原始大小")
     expectOnWindow("⌘0")
+  }
+
+  /// 悬停圆钮（2026-12-11 加了缩小、放大）：放得下四颗时缩小、放大、透明度、关闭，太窄时只留透明度、关闭；圆钮栏跟着变窄、
+  /// 照旧贴右上角。点「放大」以右上角为锚点变大一档
+  @Test func pinZoomButtonsFoldWhenNarrow() throws {
+    func stack(in view: NSView) -> NSStackView? {
+      view as? NSStackView ?? view.subviews.firstNonNil { stack(in: $0) }
+    }
+    func button(in view: NSView) -> NSButton? {
+      view as? NSButton ?? view.subviews.firstNonNil { button(in: $0) }
+    }
+    for (width, expected) in [(400.0, ["缩小", "放大", "透明度", "关闭"]), (100.0, ["透明度", "关闭"])] {
+      let board = PinBoard()
+      board.pin(Self.image, frame: CGRect(x: -20000, y: -20000, width: width, height: 100))
+      defer { board.closeAll() }
+      let panel = try #require(board.panels.first)
+      panel.finishPopIn()
+      let view = try #require(panel.contentView)
+      let controls = try #require(view.subviews.first { !($0 is HUDBar) && $0.subviews.count > 0 })
+      let buttons = try #require(stack(in: controls)).arrangedSubviews.filter { !$0.isHidden }
+      let names = buttons.compactMap { button(in: $0)?.accessibilityLabel() }
+      #expect(names == expected, "宽 \(width)：\(names)")
+      #expect(abs(view.bounds.maxX - controls.frame.maxX - 6) <= 0.5, "宽 \(width)：贴右边")
+      guard width == 400, let zoomIn = button(in: buttons[1])
+      else { continue }
+      let before = panel.frame
+      NSApp.sendAction(try #require(zoomIn.action), to: zoomIn.target, from: zoomIn)
+      // 走 settle 动画：屏外的窗口动画也会走完，等它落定
+      for _ in 0..<20 where panel.frame.size == before.size {
+        RunLoop.main.run(until: .now + 0.05)
+      }
+      RunLoop.main.run(until: .now + 0.6)
+      #expect(abs(panel.frame.width - before.width * AnnotateOverlay.zoomStep) <= 1, "放大一档")
+      #expect(abs(panel.frame.maxX - before.maxX) <= 1 && abs(panel.frame.maxY - before.maxY) <= 1)
+    }
   }
 }

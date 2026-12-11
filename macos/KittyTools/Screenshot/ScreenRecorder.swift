@@ -6,8 +6,8 @@
 // 开录前先倒数（录屏第 2 批，拍板 R9-a，设置里可选 0 / 3 / 5 秒）：数完才开流、倒数不进文件；倒数期间边框走蚂蚁线、
 // 录制 HUD（RecordingHUD）数秒，Esc 走临时热键（HUD 不当 key），✕ / Esc / 再按录屏快捷键取消，点数字马上开始。
 // 本 App 的窗口（R4-a）：过滤器排除整个本 App，只把几类面板（剪贴板、启动器、翻译、⌘Y、钉图、设置窗）列进例外
-// （ScreenCapture.recordedOwnWindows），外加点按圈的窗口（InputOverlay，见下）；录制中每秒比一次它们的窗口号，变了
-// （第一次呼出的面板、新钉图）就换过滤器。
+// （ScreenCapture.recordedOwnWindows；2026-12-11 起还有本 App 的菜单），外加点按圈的窗口（InputOverlay，见下）；录制中每秒
+// 比一次它们的窗口号（本 App 的菜单开着时每 0.1 s，watchMenus），变了（第一次呼出的面板、新钉图、菜单）就换过滤器。
 // 录制中：选区外一圈静止的强调色边框（整屏不画）+ 录制 HUD（红点、计时、放弃、停止）+ 刘海岛耳朵上的录制记号，
 // 耳朵不露时菜单栏另起一个「■」停止项（左键即停；计时只在 HUD 上，2026-12-08）；期间不让系统闲置睡眠。放弃（HUD 的 ✕ 点两下）= 停流、删文件、不挪。
 // 锁屏、睡眠、显示器睡眠、被录的屏变了、磁盘剩余不到 1 GB、系统停止流：和用户停止走同一条收尾（停流 → 等文件写完 →
@@ -462,6 +462,8 @@ final class ScreenRecorder: NSObject {
   private(set) var inputOverlay: InputOverlay?
   private var stopItem: NSStatusItem?
   private var timer: Timer?
+  /// 本 App 的菜单开着时每 0.1 s 比一次例外（watchMenus）
+  private var menuTimer: Timer?
   private var ticks = 0
   private var activity: NSObjectProtocol?
   private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -592,6 +594,7 @@ final class ScreenRecorder: NSObject {
   private func record() async -> Reason {
     // 倒数前就听：倒数中锁屏、睡眠、屏幕变了直接取消（不在锁屏界面上开流、不带着旧的屏幕参数开录）
     observeInterruptions()
+    watchMenus()
     // 麦克风授权：遮罩已经收起（系统框不会被压住），倒数之前问、等它返回；这期间要停（再按快捷键、锁屏、睡眠、退出）
     // 当取消，同倒数中取消
     let wantsMicrophone = options.microphone
@@ -1168,6 +1171,8 @@ final class ScreenRecorder: NSObject {
     stopItem = nil
     timer?.invalidate()
     timer = nil
+    menuTimer?.invalidate()
+    menuTimer = nil
   }
 
   @objc private func stopClicked() { stop() }
@@ -1258,6 +1263,34 @@ final class ScreenRecorder: NSObject {
       MainActor.assumeIsolated { self?.checkScreen() }
     }
     observers.append((NotificationCenter.default, token))
+  }
+
+  /// 本 App 的菜单录进画面（recordedOwnWindows 列着它们，2026-12-11）：菜单一闪而过、子菜单也是新窗口，跟着每秒的计时换
+  /// 过滤器常常整个漏掉，所以菜单开着时每 0.1 s 比一次例外（不变就什么都不做）。只录声音没有例外，不用听
+  private func watchMenus() {
+    guard medium == .screen else { return }
+    let center = NotificationCenter.default
+    for (name, open) in [
+      (NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false),
+    ] {
+      let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.followMenu(open: open) }
+      }
+      observers.append((center, token))
+    }
+  }
+
+  private func followMenu(open: Bool) {
+    menuTimer?.invalidate()
+    menuTimer = nil
+    refreshFilterIfNeeded()
+    guard open else { return }
+    // 菜单跟踪时（.eventTracking）也要走
+    let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refreshFilterIfNeeded() }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    menuTimer = timer
   }
 
   private func observe(_ center: NotificationCenter, _ name: Notification.Name, _ reason: Reason) {

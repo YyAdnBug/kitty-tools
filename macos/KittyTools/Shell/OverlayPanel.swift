@@ -99,6 +99,8 @@ final class OverlayPanel: NSPanel {
   private var isAnimatingFrame: Bool { CACurrentMediaTime() < frameAnimationEnd }
   /// 面板的弹簧最长多久停稳：最慢的 islandGrow（0.42 s）实测约 1.1 s
   private static let frameSettleTime: CFTimeInterval = 1.2
+  /// 自己的弹簧要落到哪（animateOwnFrame 记下）：最后不到 1 pt 那截由 landFrame 直接落
+  private var frameTarget: NSRect?
   /// 被改了的帧已经排着对回去 / 这次要的高度已经对回去过一次（系统再改回来就不拉锯，内容要新的高度时重置）
   private var repairScheduled = false
   private var hasRepaired = false
@@ -217,6 +219,7 @@ final class OverlayPanel: NSPanel {
   /// 可能正在排版或 SwiftUI 出内容的半路）。弹簧该停稳的那一刻也查一次（animateOwnFrame 排的）：停在半路、之后帧不再变的，
   /// 原来没人发现
   @objc private func frameDidChange() {
+    if frameTarget != nil { scheduleLanding() }
     guard !repairScheduled, !hasRepaired, isDisplaced else { return }
     repairScheduled = true
     RunLoop.main.perform {
@@ -725,11 +728,32 @@ final class OverlayPanel: NSPanel {
     Self.cancelPreviousPerformRequests(
       withTarget: self, selector: #selector(frameDidChange), object: nil)
     frameAnimationEnd = 0
+    frameTarget = nil
     if curve != nil {
       frameAnimationEnd = CACurrentMediaTime() + Self.frameSettleTime
+      frameTarget = target
       perform(#selector(frameDidChange), with: nil, afterDelay: Self.frameSettleTime)
+      scheduleLanding()  // 整段不到 1 pt 的弹簧一拍都不出，也要落
     }
     animateFrame(target, with: curve) { self.invalidateShadow() }
+  }
+
+  /// 弹簧最后不到 1 pt 那截：窗口的边按整点往外取，往矮里收时停在多 1 pt 的地方，要等弹簧完全停稳（0.14 s 的约 0.5 s）
+  /// 才补上——收完停一下、又往上缩一点（2026-12-11 用户录屏，启动器删光字；屏外实测 142 → 56：174 ms 到 57，491 ms 才到 56）。
+  /// 帧停住 50 ms、离终点每条边都不到 1 pt，就当场落（零时长的顶掉弹簧）；往高里长取整正好先到，不受影响
+  private func scheduleLanding() {
+    Self.cancelPreviousPerformRequests(
+      withTarget: self, selector: #selector(landFrame), object: nil)
+    perform(#selector(landFrame), with: nil, afterDelay: 0.05)
+  }
+
+  @objc private func landFrame() {
+    guard isAnimatingFrame, let target = frameTarget else { return }
+    let gap = max(
+      abs(frame.minX - target.minX), abs(frame.maxX - target.maxX), abs(frame.minY - target.minY),
+      abs(frame.maxY - target.maxY))
+    guard gap > 0, gap <= 1 else { return }
+    animateOwnFrame(target, with: nil)
   }
 
   /// anchor、atTop 同 present（剪贴板面板、启动器的「面板位置」，placement 算）

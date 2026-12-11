@@ -465,8 +465,13 @@ private final class PinView: NSView {
     UserDefaults.standard.double(forKey: Prefs.screenshotCornerRadius))
   private unowned let board: PinBoard
 
-  /// 悬停后右上角的两个圆钮（透明度、关闭）：15 就是按钮栈，macOS 26 是包着它的玻璃容器（两块相邻的玻璃共用取样）
+  /// 悬停后右上角的圆钮（缩小、放大、透明度、关闭）：15 就是按钮栈，macOS 26 是包着它的玻璃容器（两块相邻的玻璃共用取样）
   private let controls: NSView
+  private let buttonStack = NSStackView()
+  /// 缩小、放大两颗（2026-12-11 用户要的）：钉图窄到放不下四颗时藏起来，只留透明度、关闭（placeControls）
+  private var zoomButtons: [NSView] = []
+  /// 四颗圆钮放得下的最窄宽度：4 × 22 + 3 × 6 的按钮栏，两边各让 6
+  private static let zoomButtonsWidth: CGFloat = 4 * 22 + 3 * 6 + 12
   /// 缩放时中央的百分比
   private let zoomHUD = HUDBar(radius: Style.Radius.control, height: 26)
   private let zoomLabel = NSTextField(labelWithString: "")
@@ -483,7 +488,7 @@ private final class PinView: NSView {
     shaped = window
     originalSize = size
     self.board = board
-    let buttons = NSStackView()
+    let buttons = buttonStack
     if #available(macOS 26, *) {
       let container = NSGlassEffectContainerView()  // spacing 0：不融合
       container.contentView = buttons
@@ -507,8 +512,19 @@ private final class PinView: NSView {
         NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "关闭"))!,
         tip: String(localized: "关闭"),
         action: #selector(close), size: CGSize(width: side, height: side)))
+    let zoomOut = circle(
+      barButton(
+        NSImage(systemSymbolName: "minus", accessibilityDescription: String(localized: "缩小"))!,
+        tip: String(localized: "缩小"), action: #selector(zoomOutFromButton),
+        size: CGSize(width: side, height: side)))
+    let zoomIn = circle(
+      barButton(
+        NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "放大"))!,
+        tip: String(localized: "放大"), action: #selector(zoomInFromButton),
+        size: CGSize(width: side, height: side)))
+    zoomButtons = [zoomOut, zoomIn]
     buttons.spacing = 6
-    buttons.setViews([opacity, close], in: .trailing)
+    buttons.setViews([zoomOut, zoomIn, opacity, close], in: .trailing)
     // 圆钮贴右上角、各让 6，百分比在 showZoom 里居中；之后窗口改尺寸（回弹、缩放、原始大小）都靠掩码跟着走。
     // 别挪进 layout() 里摆（issue #6）：布局阶段改带 autoresizing 约束的子视图 frame 会让约束失效（layout() 的文档不许）；
     // super.layout() 又把它们吸到像素格上，居中落在半点时 1x 屏上吸到整点、再摆回半点，来回到 AppKit 抛异常闪退
@@ -550,6 +566,7 @@ private final class PinView: NSView {
       try? await Task.sleep(for: .seconds(0.3))
       guard let self, self.hovering else { return }
       self.startText()
+      self.takeKeyWhileHovering()
       // 钉图太小时不放按钮（会盖住图）
       guard self.bounds.width >= 64, self.bounds.height >= 34 else { return }
       self.controls.isHidden = false
@@ -559,12 +576,62 @@ private final class PinView: NSView {
 
   override func mouseExited(with event: NSEvent) {
     hovering = false
+    releaseHoverKey()
     fade(controls, in: false)
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(Style.fadeOut))
       guard let self, !self.hovering else { return }
       self.controls.isHidden = true
     }
+  }
+
+  /// 指针停上来时自己拿的 key：移开、按了钉图不认的键就还；点过、选过字的不还（那是人要用它）
+  private var hoverKey = false
+  private var keyWaiting: Task<Void, Never>?
+
+  /// 停在钉图上就临时当 key（2026-12-11 用户：触控板捏合时好时坏。探针实测：捏合只送给 key 窗口，滚轮送给指针下面的
+  /// 窗口；钉图原来只有点过一下才是 key，晾衣绳停上卡片时把 key 拿走后就再也捏不动了）。条件同常驻缩略图和晾衣绳
+  /// （HoverKeyPanel.takesKeyboard：指针下面就是这张、最近 1 s 没按过键、键盘不在本 App 别的窗口里），正在打字时隔一会儿再看
+  private func takeKeyWhileHovering() {
+    keyWaiting?.cancel()
+    if tryTakeKey() { return }
+    keyWaiting = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: HoverKeyPanel.dwell)
+        // 睡的时候不拽着视图（钉图关了、视图放了就停）
+        guard !Task.isCancelled, let self, self.hovering, !self.tryTakeKey() else { return }
+      }
+    }
+  }
+
+  /// 拿到了、或者已经是 key 了（不用再等）返回 true
+  private func tryTakeKey() -> Bool {
+    guard let panel, !panel.isKeyWindow else { return true }
+    guard mayTakeKey(panel) else { return false }
+    panel.makeKey()
+    hoverKey = true
+    return true
+  }
+
+  private func mayTakeKey(_ panel: PinPanel) -> Bool {
+    HoverKeyPanel.takesKeyboard(
+      allowed: panel.isVisible && !panel.isSuspended,
+      underPointer: NSWindow.windowNumber(
+        at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == panel.windowNumber,
+      secondsSinceKey: CGEventSource.secondsSinceLastEventType(
+        .combinedSessionState, eventType: .keyDown),
+      keyboardInOwnWindow: NSApp.keyWindow.map { !($0 is HoverKeyPanel) && !($0 is PinPanel) }
+        ?? false)
+  }
+
+  /// 停上来拿的 key 还回去。本 App 不在前台时 deactivate 一次：不激活的面板不当 key 之后 AppKit 会把 key 交给本进程别的面板、
+  /// 一直不放（同 HoverKeyPanel.releaseKeyboard）
+  private func releaseHoverKey() {
+    keyWaiting?.cancel()
+    keyWaiting = nil
+    guard hoverKey else { return }
+    hoverKey = false
+    if window?.isKeyWindow == true, !NSApp.isActive { NSApp.deactivate() }
   }
 
   private func fade(_ view: NSView, in show: Bool) {
@@ -599,6 +666,7 @@ private final class PinView: NSView {
   override func mouseDown(with event: NSEvent) {
     if event.clickCount == 2 { return close() }
     panel?.finishPopIn()
+    hoverKey = false  // 点过就是人要用它：移开也不还
     window?.makeKey()  // 点过之后 Esc、⌘C 才归它
     window?.performDrag(with: event)
   }
@@ -689,6 +757,12 @@ private final class PinView: NSView {
   /// 跟着走、离右上角的距离不变。建的时候和每次缩放完调（别挪进 layout()，见 init 里 issue #6 那段）
   private func placeControls(zoom: CGFloat? = nil) {
     let zoom = zoom ?? (originalSize.width > 0 ? bounds.width / originalSize.width : 1)
+    // 放不下四颗时只留透明度、关闭（按这次要到的宽度看；藏起来的不占位置：NSStackView 默认把藏起来的摘出排版）
+    let roomy = originalSize.width * zoom >= Self.zoomButtonsWidth
+    if zoomButtons.contains(where: { $0.isHidden == roomy }) {
+      for button in zoomButtons { button.isHidden = !roomy }
+      controls.frame.size = buttonStack.fittingSize
+    }
     let inset = shaped ? WindowShot.margins : NSEdgeInsets()
     controls.frame.origin = CGPoint(
       x: bounds.maxX - inset.right * zoom - controls.frame.width - 6,
@@ -724,7 +798,10 @@ private final class PinView: NSView {
       if let textLayer, textLayer.hasActiveTextSelection { return textLayer.resetSelection() }
       return close()
     }
-    if !perform(event) { super.keyDown(with: event) }
+    guard !perform(event) else { return }
+    // 停上来自己拿的 key：不认的键吞掉、键盘还回去（人多半是在别处打字，同 HoverKeyPanel）
+    if hoverKey { return releaseHoverKey() }
+    super.keyDown(with: event)
   }
 
   /// 钉图是 key 时 ⌘ 组合键先到这里（体检 C9：⌘S 快速保存、⇧⌘S 另存为，同截图出图）
@@ -899,6 +976,7 @@ private final class PinView: NSView {
   /// 系统词典的小窗，挂在右键按下的地方（读屏的自定义动作没有位置：钉图正中）
   @objc private func lookUpSelectedText(_ sender: Any?) {
     guard let text = selectedText, PinBoard.looksUp(text) else { return }
+    hoverKey = false
     window?.makeKey()
     let point =
       ((sender as? NSMenuItem)?.representedObject as? NSValue)?.pointValue
@@ -965,6 +1043,15 @@ private final class PinView: NSView {
     return !event.isARepeat
   }
 
+  /// 圆钮上的放大 / 缩小：以钉图右上角为锚点（圆钮一直停在指针下面，能连着点），同 ⌘+ / ⌘- 走 settle
+  @objc private func zoomInFromButton() { zoomAroundCorner(by: AnnotateOverlay.zoomStep) }
+  @objc private func zoomOutFromButton() { zoomAroundCorner(by: 1 / AnnotateOverlay.zoomStep) }
+
+  private func zoomAroundCorner(by factor: CGFloat) {
+    guard let frame = window?.frame else { return }
+    zoom(by: factor, at: CGPoint(x: frame.maxX, y: frame.maxY), animated: true)
+  }
+
   private func zoomAroundCenter(by factor: CGFloat) {
     guard let frame = window?.frame else { return }
     zoom(by: factor, at: CGPoint(x: frame.midX, y: frame.midY), animated: keyAnimates)
@@ -985,6 +1072,7 @@ private final class PinView: NSView {
   }
 
   @objc private func close() {
+    releaseHoverKey()  // 还当着 key 就收起的话，AppKit 会把 key 交给本进程别的面板
     if let panel { board.close(panel) }
   }
 }
@@ -1065,6 +1153,7 @@ extension PinView: ImageAnalysisOverlayViewDelegate {
       return false
     }
     panel?.finishPopIn()
+    hoverKey = false
     window?.makeKey()  // 选完 ⌘C、Esc 才归它
     return true
   }

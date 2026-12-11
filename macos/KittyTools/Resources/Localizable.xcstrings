@@ -17981,6 +17981,26 @@
         }
       }
     },
+    "切回「%@」，在网页空白处点一下；还不行就退出它再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch back to “%@” and click a blank spot on the page; if that doesn’t help, quit and reopen it"
+          }
+        }
+      }
+    },
+    "切回浏览器，在网页空白处点一下；还不行就退出浏览器再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch back to the browser and click a blank spot on the page; if that doesn’t help, quit and reopen the browser"
+          }
+        }
+      }
+    },
     "切换 App" : {
       "localizations" : {
         "en" : {
@@ -25239,6 +25259,36 @@
         }
       }
     },
+    "多半是「%@」开着安全输入，⌥ 快捷键暂时不响应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” probably has Secure Input on, so ⌥ shortcuts won’t respond for now"
+          }
+        }
+      }
+    },
+    "多半是「%@」开着安全输入，⌥ 快捷键这时加按 ⌃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” probably has Secure Input on, so add ⌃ to ⌥ shortcuts for now"
+          }
+        }
+      }
+    },
+    "多半是「%@」开着安全输入，这会儿哪里都不展开：%@。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” probably has Secure Input on, so nothing expands right now: %2$@."
+          }
+        }
+      }
+    },
     "多半是锁屏或登录时留下的：锁定屏幕再解锁，还不行就注销重新登录" : {
       "localizations" : {
         "en" : {
@@ -29478,6 +29528,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Files already saved there aren’t deleted"
+          }
+        }
+      }
+    },
+    "已经是默认排列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in the default arrangement"
           }
         }
       }
@@ -44498,6 +44558,16 @@
         }
       }
     },
+    "没有要换的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to change"
+          }
+        }
+      }
+    },
     "没有要退出的 App" : {
       "localizations" : {
         "en" : {
@@ -46318,16 +46388,6 @@
         }
       }
     },
-    "点一下网页上别的输入框或切个标签页；还不行就退出浏览器再打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click another text field on the page or switch tabs; if that doesn’t help, quit and reopen the browser"
-          }
-        }
-      }
-    },
     "点一个打开它的菜单" : {
       "localizations" : {
         "en" : {
@@ -46794,22 +46854,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version %@"
-          }
-        }
-      }
-    },
-    "版本 %@（%@）" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %1$@ (%2$@)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "版本 %1$@（%2$@）"
           }
         }
       }
