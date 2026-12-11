@@ -71,6 +71,26 @@ internal sealed partial class SettingsWindow
         _pageStops.Add(preview.Stop);
     }
 
+    /// <summary>插件页页头下面钉一块演示舞台（0.11.0「插件设置页的演示舞台」，DemoStage.cs）：打开这一页先演一遍；换页时停。</summary>
+    private SettingsDemo AddDemo(SettingsDemo demo)
+    {
+        if (!_buildingSheet)
+        {
+            _pinned.Children.Add(demo.View);
+            _pageStops.Add(demo.Stop);
+            demo.PlayTour();
+        }
+
+        return demo;
+    }
+
+    /// <summary>这一行有演示：指针停上去时舞台一直演这一段，离开 0.3 s 回到静止帧（mac demoHover）。</summary>
+    private static void DemoHover(FrameworkElement row, SettingsDemo demo, string scene)
+    {
+        row.PointerEntered += (_, _) => demo.Hover(scene);
+        row.PointerExited += (_, _) => demo.Leave(scene);
+    }
+
     /// <summary>预览画的那一项改了：预览从原来的样子过渡过去。</summary>
     private void RefreshPreview() => _preview?.Refresh();
 

@@ -14,6 +14,8 @@ internal sealed partial class SettingsWindow
     {
         SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
         AddHeader(PageHeader("appShortcuts"));
+        // 演示舞台（mac 0.11.0 AppShortcutsDemo）：设的那个键按下去、外圈走满「按住多久」、浮出快捷键面板；停在下面三行上一直演，改了演一遍
+        var demo = AddDemo(SettingsDemo.AppShortcuts());
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.Section(T("App 快捷键"), null,
             T("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。不想长按的话在快捷键页给「显示 App 快捷键」设一个组合；启动器里打字也搜得到当前程序的菜单项，没有快捷键的也算。")));
@@ -25,6 +27,7 @@ internal sealed partial class SettingsWindow
             {
                 settings.AppShortcutsHold = isOn;
                 SettingsService.Save();
+                demo.Changed("hold");
                 foreach (var card in new[] { keyCard, delayCard })
                 {
                     if (card is not null)
@@ -42,6 +45,7 @@ internal sealed partial class SettingsWindow
             {
                 settings.AppShortcutsHoldKey = HoldKeys.Key(keys[index]);
                 SettingsService.Save();
+                demo.Changed("hold");
                 if (keyCard is not null)
                 {
                     SettingsUi.SetDescription(keyCard, KeyNote(keys[index]));
@@ -55,7 +59,13 @@ internal sealed partial class SettingsWindow
             {
                 settings.AppShortcutsDelay = delays[index];
                 SettingsService.Save();
+                demo.Changed("hold");
             }));
+        foreach (var row in _anchors.Where(pair => pair.Key.StartsWith("appShortcuts.", StringComparison.Ordinal)).Select(pair => pair.Value).ToList())
+        {
+            DemoHover(row, demo, "hold");
+        }
+
         SetCardEnabled(keyCard, settings.AppShortcutsHold);
         SetCardEnabled(delayCard, settings.AppShortcutsHold);
 

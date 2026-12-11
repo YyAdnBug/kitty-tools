@@ -811,5 +811,20 @@ public static partial class L10nTable
         ("定个时间，到点在屏幕上提醒你", "Pick a time and get a reminder on screen"),
         ("还没有网页搜索", "No Web Searches Yet"),
         ("加一个网址，在启动器里输关键词就能直接搜", "Add a URL, then type its keyword in the Launcher to search"),
+        // 插件页的演示舞台（PLAN-v44 R239，DemoStage.cs；英文同 mac 的 xcstrings）
+        ("往下拨三格", "Scroll Down 3 Notches"),
+        ("平滑之后", "Smoothed"),
+        ("系统原来", "System Default"),
+        ("左边拨滚轮", "Scroll at Left Edge"),
+        ("右边拨滚轮", "Scroll at Right Edge"),
+        ("上边拨滚轮", "Scroll at Top Edge"),
+        ("下边拨滚轮", "Scroll at Bottom Edge"),
+        ("{0} · 关着", "{0} · Off"),
+        ("按住 {0} {1}", "Hold {0} for {1}"),
+        ("这个程序的快捷键", "This App’s Shortcuts"),
+        ("打 {0}", "Type {0}"),
+        ("换成片段", "Expands to Snippet"),
+        ("寄到：", "Ship to: "),
+        ("北京市朝阳区建国路 1 号", "221B Baker Street, London"),
     ];
 }

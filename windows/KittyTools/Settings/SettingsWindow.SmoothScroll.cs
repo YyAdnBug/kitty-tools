@@ -21,6 +21,9 @@ internal sealed partial class SettingsWindow
     {
         SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
         AddHeader(PageHeader("smoothScroll"));
+        // 演示舞台（mac 0.11.0 SmoothScrollDemo）：钉在页头下面，打开先演一遍（滚动，再演设了的几条边），
+        // 停在相关的行上一直演那一段，改了演一遍
+        var demo = AddDemo(SettingsDemo.SmoothScroll());
         var settings = SettingsService.Current;
         if (!_smoothScrollHooked)
         {
@@ -50,20 +53,24 @@ internal sealed partial class SettingsWindow
             {
                 settings.SmoothScrollStrength = value;
                 SettingsService.Save();
+                demo.Changed("scroll");
                 if (strengthCard is not null)
                 {
                     SettingsUi.SetDescription(strengthCard, StrengthHint(value));
                 }
             }));
         _content.Children.Add(Anchor("smoothScroll.strength", strengthCard));
+        DemoHover(strengthCard, demo, "scroll");
         var speedCard = SettingsUi.Card(T("滚动距离"), T("拨一格滚多远；跟着 设置 › 蓝牙和其他设备 › 鼠标 里「一次滚动多少行」一起变"),
             SmoothSlider(T("滚动距离"), ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed, 10,
                 Math.Clamp(settings.SmoothScrollSpeed, ScrollSettings.MinSpeed, ScrollSettings.MaxSpeed), T("近"), T("远"), value => value + "%", value =>
                 {
                     settings.SmoothScrollSpeed = value;
                     SettingsService.Save();
+                    demo.Changed("scroll");
                 }));
         _content.Children.Add(Anchor("smoothScroll.distance", speedCard));
+        DemoHover(speedCard, demo, "scroll");
         // 两条滑块拖过就拖不回原来那一格（mac 2f28573d）：右下角「恢复默认」只管这两条
         var defaults = new ScrollSettings();
         var reset = new Button
@@ -84,12 +91,13 @@ internal sealed partial class SettingsWindow
 
         // 方向
         _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；停用的程序里也不反向。")));
-        Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
+        DemoHover(Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
             settings.SmoothScrollReverseVertical, isOn =>
             {
                 settings.SmoothScrollReverseVertical = isOn;
                 SettingsService.Save();
-            }));
+                demo.Changed("scroll");
+            })), demo, "scroll");
         Anchor("smoothScroll.reverseHorizontal", AddToggle(T("鼠标左右反向"), T("横向的滚轮（左右拨）；按住 Shift 拨的还是上下那个滚轮，跟着上面那一项"),
             settings.SmoothScrollReverseHorizontal, isOn =>
             {
@@ -117,11 +125,19 @@ internal sealed partial class SettingsWindow
         {
             var current = SmoothScrollHost.Effect(edge);
             var side = edge;
-            AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
+            var scene = "edge:" + side switch
+            {
+                ScreenEdge.Left => "left",
+                ScreenEdge.Right => "right",
+                ScreenEdge.Top => "top",
+                _ => "bottom",
+            };
+            DemoHover(AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
             {
                 SmoothScrollHost.SetEdge(settings, side, effects[Math.Clamp(index, 0, effects.Count - 1)]);
                 SettingsService.Save();
-            });
+                demo.Changed(scene);
+            }), demo, scene);
         }
 
         _content.Children.Add(SettingsUi.Footnote(Brightness.Supported == false
