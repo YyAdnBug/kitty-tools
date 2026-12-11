@@ -1240,12 +1240,12 @@ struct StatusScreenTests {
     // 前面是「提醒」（2026-11-04），后面是「启动台」和不归功能的「刘海岛」（2026-10-26）、「主界面」（2026-10-29）两节
     // （功能管理拍板 M3：便签、提醒、状态屏、启动台，和设置侧栏同序；插件「保持唤醒」2026-11-12 排在功能后面）
     let sections = HotKeyAction.visibleSections(enabled: Set(Feature.allCases))
-    // 2026-11-17 保持唤醒后面加了「App 快捷键」一节
+    // 2026-11-17 保持唤醒后面加了「App 快捷键」一节，2026-12-09 转文字后面加了「菜单栏收纳」
     #expect(
-      sections.suffix(8).map(\.title) == [
-        "提醒", "状态屏", "启动台", "保持唤醒", "App 快捷键", "转文字", "刘海岛", "主界面",
+      sections.suffix(9).map(\.title) == [
+        "提醒", "状态屏", "启动台", "保持唤醒", "App 快捷键", "转文字", "菜单栏收纳", "刘海岛", "主界面",
       ])
-    #expect(sections.dropLast(6).last?.actions == [.statusScreen])
+    #expect(sections.dropLast(7).last?.actions == [.statusScreen])
     #expect(LauncherItem.actions().allSatisfy { !$0.isStatusPreset })
     var presets = StatusPreset.builtIn
     presets[2].symbol = ""

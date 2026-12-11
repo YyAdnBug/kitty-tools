@@ -404,7 +404,8 @@ enum HotKeyAction: String, CaseIterable {
     screenshotLastRegion, recognizeText, translateReplace, screenRecord, audioRecord, pinClipboard,
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
-    noteFromSelection, snippets, transcribe, fileSearch
+    noteFromSelection, snippets, transcribe, fileSearch, menuBarTidy, menuBarTidyAll,
+    menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent
 
   var title: String { String(localized: titleResource) }
 
@@ -447,6 +448,11 @@ enum HotKeyAction: String, CaseIterable {
     case .keepAwake: "保持唤醒"
     case .transcribe: "转文字…"
     case .appShortcuts: "显示 App 快捷键"
+    case .menuBarTidy: "显示收起的图标"
+    case .menuBarTidyAll: "显示全部菜单栏图标"
+    case .menuBarTidyPanel: "打开收起的图标"
+    case .menuBarTidyProfile: "切换菜单栏配置档"
+    case .menuBarTidyPresent: "菜单栏演示模式"
     }
   }
 
@@ -462,6 +468,7 @@ enum HotKeyAction: String, CaseIterable {
     case .screenRecord: "停止录屏"
     case .audioRecord: "停止录音"
     case .keepAwake: "停止保持唤醒"
+    case .menuBarTidy: "收起菜单栏图标"
     default: titleResource
     }
   }
@@ -544,6 +551,10 @@ enum HotKeyAction: String, CaseIterable {
     case .delayedScreenshot: nil
     // 搜索文件（issue #86）不设默认键：⌥Space 后打一个空格同样，常搜文件的人自己设
     case .fileSearch: nil
+    // 菜单栏收纳（2026-12-09）：主入口是菜单栏上的小箭头，键给想用键盘的人自己设
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+      .menuBarTidyPresent:
+      nil
     }
   }
 
@@ -694,6 +705,8 @@ enum HotKeyAction: String, CaseIterable {
     case .keepAwake: .keepAwake
     case .transcribe: .transcribe
     case .appShortcuts: .appShortcuts
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent:
+      .menuBarTidy
     // 「打开刘海岛」2026-11-13 起归刘海岛插件（原来 nil、一直在）；岛上的提示不归它
     case .island: .island
     case .home: nil
@@ -742,6 +755,11 @@ enum HotKeyAction: String, CaseIterable {
     ("App 快捷键", [.appShortcuts]),
     // 转文字（插件，2026-12-03）：排在刘海岛前面（同设置侧栏）
     ("转文字", [.transcribe]),
+    // 菜单栏收纳（插件，2026-12-09）：排在刘海岛前面（同设置侧栏）
+    (
+      "菜单栏收纳",
+      [.menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent]
+    ),
     // 刘海岛（2026-10-26）：2026-11-13 起归刘海岛插件，没添加时不列
     ("刘海岛", [.island]),
     // 主界面（2026-10-29）：不属于哪个功能、一直在；菜单栏菜单里不列（菜单就是图标的另一半），主界面里也不列它自己
@@ -816,6 +834,13 @@ enum HotKeyAction: String, CaseIterable {
     case .keepAwake: SettingsPage.keepAwake.symbol
     case .transcribe: TranscribeCenter.symbol
     case .appShortcuts: SettingsPage.appShortcuts.symbol
+    case .menuBarTidy: SettingsPage.menuBarTidy.symbol
+    // 往下展开的那一块：连始终隐藏的一起露出来
+    case .menuBarTidyAll: "menubar.arrow.down.rectangle"
+    // 菜单栏下面掉下来的那一块
+    case .menuBarTidyPanel: "rectangle.grid.3x2"
+    case .menuBarTidyProfile: "square.stack.3d.up"
+    case .menuBarTidyPresent: MenuBarTidy.presentSymbol
     }
   }
 
@@ -836,6 +861,9 @@ enum HotKeyAction: String, CaseIterable {
     case .keepAwake: Style.Family.keepAwake
     case .transcribe: Style.Family.screenshot
     case .appShortcuts: Style.Family.keyboard
+    case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+      .menuBarTidyPresent:
+      Style.Family.menuBarTidy
     case .island, .home: Style.Family.general
     }
   }

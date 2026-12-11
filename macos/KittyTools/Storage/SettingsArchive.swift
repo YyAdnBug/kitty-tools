@@ -320,10 +320,11 @@ struct SettingsArchive: Codable, Equatable {
     kinds[Prefs.trackpadGestureBindings] = .text
     // 同一类：主界面放的命令和它的顺序、隐藏（格子编号是脚本的路径）、转文字的词表（几千字）、启动台隐藏的 App（一百多个
     // 就超）。按 string 收时超长的整项丢掉：导入 / 从备份恢复清空本机的；同步的那几项本机不发、账本当成删了，把别的 Mac
-    // 上的也清空（第七轮体检 E2；启动台隐藏的 App 本来就不同步）
+    // 上的也清空（第七轮体检 E2；启动台隐藏的 App 本来就不同步）。菜单栏收纳的名单同理（配置档里每套带完整名单，2026-12-10 评审）
     for key in [
       Prefs.homeCommands, Prefs.homeOrder, Prefs.homeHidden, Prefs.transcribeGlossary,
-      Prefs.launchpadHiddenApps,
+      Prefs.launchpadHiddenApps, Prefs.menuBarTidySections, Prefs.menuBarTidyGroups,
+      Prefs.menuBarTidyConditions, Prefs.menuBarTidyProfiles,
     ] {
       kinds[key] = .text
     }

@@ -190,7 +190,8 @@ import Network
   }
 
   /// 内建电池（没有电池的 Mac 是 nil）：接没接电源、电量百分比
-  private static func readPower() -> (plugged: Bool, percent: Int)? {
+  /// 菜单栏收纳的「电量低于 / 在充电时」也读它（第 5 批）
+  static func readPower() -> (plugged: Bool, percent: Int)? {
     guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
       let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef]
     else { return nil }

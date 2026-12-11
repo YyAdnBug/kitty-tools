@@ -775,6 +775,20 @@ struct ShortcutsSheet: View {
           Entry("⌘F", text: "在文字稿里查找"),
           Entry("⌘W", text: "关掉文字稿窗口"),
         ]),
+      // 菜单栏收纳（插件，2026-12-09，MenuBarTidy/）：小箭头的点法在 MenuBarTidy.chevronClicked；两个全局键默认不设
+      Group(
+        title: "菜单栏收纳", symbol: HotKeyAction.menuBarTidy.symbol, color: Style.Family.menuBarTidy,
+        globals: [
+          .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+          .menuBarTidyPresent,
+        ],
+        entries: [
+          Entry(text: "点菜单栏上的小箭头：露出收起的图标，再点一下收起；过一会儿自己收回"),
+          Entry(String(localized: "⌥ 点"), text: "连始终隐藏的一起露出来"),
+          Entry(String(localized: "右键"), text: "小箭头的菜单：收起、全部显示、设置"),
+          Entry("←→", "↑↓", text: "面板里：挪选中；↩ 或空格打开它真的菜单"),
+          Entry(text: "面板里：按图标右上角的字母直达；右键一个是它的右键菜单"),
+        ]),
       // 刘海岛（mac-whisker S2，2026-10-26）：一直列；2026-11-13 起点刘海那一行和全局键归刘海岛插件，没添加时只剩提示那一行
       Group(
         title: "刘海岛", symbol: HotKeyAction.island.symbol, color: Style.Family.general,

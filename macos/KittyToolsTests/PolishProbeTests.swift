@@ -1215,6 +1215,7 @@ struct PolishProbeTests {
       case .appShortcuts: AnyView(AppShortcutsTab(trusted: false))
       case .keyRemapping: AnyView(EmptyView())
       case .transcribe: AnyView(EmptyView())
+      case .menuBarTidy: AnyView(EmptyView())
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
         AnyView(TranslateTab(services: services, history: history, speaker: speaker))

@@ -30,8 +30,9 @@ nonisolated enum Feature: String, CaseIterable {
   case launchpad, dockPreview, finderMenu
   // 2026-11-13 起便签之后这几个都是插件（isPlugin），保持唤醒、睡眠关蓝牙、平滑滚动（2026-11-17）、触控板手势（2026-11-28）新加在
   // 刘海岛前面（刘海岛那一节一直排在菜单栏、快捷键页最后）
+  // 菜单栏收纳（2026-12-09）同样排在刘海岛前面
   case keepAwake, bluetoothSnooze, smoothScroll, appShortcuts, keyRemapping, trackpadGestures,
-    transcribe, island
+    transcribe, menuBarTidy, island
 
   /// 同名的设置页（名字、符号、家族色从它取）
   @MainActor var page: SettingsPage { SettingsPage(rawValue: rawValue) ?? .general }
@@ -64,6 +65,7 @@ nonisolated enum Feature: String, CaseIterable {
     case .keyRemapping: "为指定键盘设置系统级键位映射，支持 🌐 Globe / Fn"
     case .transcribe: "录音、录屏和音视频文件转成文字，能导出字幕"
     case .trackpadGestures: "三到五根手指轻点、双击、长按，单指点四个角，打开 Kitty 的功能和启动器命令"
+    case .menuBarTidy: "把不常用的菜单栏图标收起来，点小箭头或按快捷键再露出来"
     case .island: "点刘海叫出快捷动作，录屏计时、提醒倒数、正在播放挂在刘海两边、点开是卡片"
     }
   }
@@ -72,7 +74,7 @@ nonisolated enum Feature: String, CaseIterable {
   static let plugins: Set<Feature> = [
     .notes, .reminders, .statusScreen, .launchpad, .dockPreview, .finderMenu, .keepAwake,
     .bluetoothSnooze, .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures, .transcribe,
-    .island,
+    .menuBarTidy, .island,
   ]
   var isPlugin: Bool { Self.plugins.contains(self) }
 
@@ -114,6 +116,11 @@ nonisolated enum Feature: String, CaseIterable {
         "转文字", "转写", "字幕", "语音转文字", "录音转文字", "视频转文字", "transcribe", "transcript",
         "subtitles", "captions", "speech to text",
       ]
+    case .menuBarTidy:
+      [
+        "菜单栏收纳", "菜单栏", "收纳", "隐藏图标", "菜单栏图标", "menu bar", "menubar", "menu bar tidy",
+        "hide icons", "hidden icons", "status bar",
+      ]
     case .island: ["刘海岛", "刘海", "灵动岛", "island", "notch", "dynamic island"]
     default: []
     }
@@ -129,7 +136,7 @@ nonisolated enum Feature: String, CaseIterable {
   var defaultOn: Bool {
     ![
       .dockPreview, .finderMenu, .keepAwake, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-      .keyRemapping, .trackpadGestures, .transcribe,
+      .keyRemapping, .trackpadGestures, .transcribe, .menuBarTidy,
     ]
     .contains(self)
   }
@@ -162,6 +169,7 @@ nonisolated enum Feature: String, CaseIterable {
     case .launchpad: Launchpad.isAvailable
     case .bluetoothSnooze: BluetoothSnooze.isSupported
     case .transcribe: Transcriber.isAvailable
+    case .menuBarTidy: MenuBarTidy.isAvailable
     default: true
     }
   }

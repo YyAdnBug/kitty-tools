@@ -31,7 +31,7 @@ struct HomeTests {
         .action(.noteCapture), .action(.noteNew), .action(.noteAll), .action(.noteDeck),
         .action(.reminderNew),
         .action(.statusScreen), .action(.launchpad), .action(.keepAwake), .action(.appShortcuts),
-        .action(.island),
+        .action(.menuBarTidy), .action(.island),
       ])
     #expect(tiles.first { $0.target == .action(.screenshot) }?.key == "⌥A")
     #expect(tiles.first { $0.target == .action(.clipboard) }?.key == nil)
@@ -130,12 +130,12 @@ struct HomeTests {
     var state = LauncherItem.ActionState()
     state.features = all
     let sections = Home.sections(state: state, keys: [:])
-    // 3 / 4 / 8 / 9（2026-12-05 剪贴板那一节加了片段；截图与录制 8 格折成 5 + 3，第五轮体检 N2 加了延时截图；插件 9 格折成
-    // 5 + 4：便签三格、新建提醒、状态屏、启动台、保持唤醒、显示 App 快捷键、刘海岛）
-    #expect(Home.rows(sections).map(\.count) == [3, 4, 5, 3, 5, 5])
-    #expect(Home.rows(sections).flatMap { $0 } == Array(0..<25))
+    // 3 / 4 / 8 / 11（2026-12-05 剪贴板那一节加了片段；截图与录制 8 格折成 5 + 3，第五轮体检 N2 加了延时截图；插件 11 格折成
+    // 5 + 5 + 1：便签四格、新建提醒、状态屏、启动台、保持唤醒、显示 App 快捷键、显示收起的图标（2026-12-09）、刘海岛）
+    #expect(Home.rows(sections).map(\.count) == [3, 4, 5, 3, 5, 5, 1])
+    #expect(Home.rows(sections).flatMap { $0 } == Array(0..<26))
     // 没传快捷键：每一行都不留快捷键那行小字（产品体检 V4）
-    let rows: CGFloat = 6
+    let rows: CGFloat = 7
     let expected =
       Home.top + Home.bottom + 4 * Home.titleHeight + rows * (Home.tile.height - Home.keyLine)
       + (rows - 4) * Home.gap + Home.barHeight
