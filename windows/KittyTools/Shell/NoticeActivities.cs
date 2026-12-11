@@ -64,6 +64,14 @@ internal sealed unsafe partial class NoticeHost
     /// <summary>收着的胶囊多高（DIP；mac 刘海高，提示那一行是 46）。</summary>
     private const double WingsHeight = 32;
 
+    /// <summary>
+    /// 指针停在胶囊上时每侧宽出、往下长出多少（PLAN-v45 R246，mac 45675a40 Island.wingPeekGrow 12 / peekGrow 往下 5）：
+    /// 停上去鼓开一圈，不展开（点了才展开）。
+    /// </summary>
+    private const double PeekGrowWidth = 12;
+
+    private const double PeekGrowHeight = 5;
+
     /// <summary>正在播放的卡片多宽、最高多少。</summary>
     private const double MediaCardWidth = 320;
 
@@ -661,6 +669,62 @@ internal sealed unsafe partial class NoticeHost
         {
             FillWings(activity, DateTime.UtcNow);
         }
+
+        // 停上去两边鼓开一圈、离开缩回（mac 45675a40）：同一块卡片的形状在合成器里过渡（Place）
+        if (_wings)
+        {
+            Place(expanded: false);
+        }
+    }
+
+    /// <summary>
+    /// 接拔显示器、改分辨率之后（PLAN-v45 R246，mac c3572e3d issue #84）：系统挪这扇工具窗不一定挪对（摆在别的屏顶上、半截在屏外），
+    /// 1 秒、3 秒后各按它现在所在的屏重摆一次；那块屏没了挪到指针那块屏。
+    /// </summary>
+    private void Rehome()
+    {
+        if (!_visible && !_wings)
+        {
+            return;
+        }
+
+        var position = _window.AppWindow.Position;
+        var size = _window.AppWindow.Size;
+        var lost = !Displays.IsOnScreen(position.X + size.Width / 2, position.Y + size.Height / 2);
+        Place(expanded: _cardId is not null || (_hovered && !_wings), atCursor: lost);
+        Log.Info($"notice.rehome lost={lost}");
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _rehome;
+    private int _rehomeLeft;
+
+    /// <summary>WM_DISPLAYCHANGE（ShellRuntime 转来）：1 秒、3 秒各对一遍（同 mac settleAfterScreenChange）。</summary>
+    public static void DisplaysChanged()
+    {
+        if (_current is not { } host)
+        {
+            return;
+        }
+
+        if (host._rehome is null)
+        {
+            host._rehome = host._window.DispatcherQueue.CreateTimer();
+            host._rehome.IsRepeating = false;
+            host._rehome.Tick += (timer, _) =>
+            {
+                host.Rehome();
+                if (--host._rehomeLeft > 0)
+                {
+                    timer.Interval = TimeSpan.FromSeconds(2);
+                    timer.Start();
+                }
+            };
+        }
+
+        host._rehomeLeft = 2;
+        host._rehome.Stop();
+        host._rehome.Interval = TimeSpan.FromSeconds(1);
+        host._rehome.Start();
     }
 
     /// <summary>

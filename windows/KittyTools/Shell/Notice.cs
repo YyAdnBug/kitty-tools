@@ -737,6 +737,14 @@ internal sealed unsafe partial class NoticeHost
         }
 
         ApplyTone(tone);
+        if (_showingPin)
+        {
+            // 挂着的提醒：闹钟（mac alarm.fill），弹出来、换了内容、每次催促时晃两下（PLAN-v45 R244，mac 7ec614cc 手感 G4；
+            // 只晃符号，关了动画效果时不晃）
+            _icon.Glyph = AlarmGlyph;
+            Motion.Wiggle(_icon);
+        }
+
         var dwell = seconds ?? NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
@@ -825,6 +833,13 @@ internal sealed unsafe partial class NoticeHost
         _content.Measure(new Windows.Foundation.Size(MaxCardWidth, double.PositiveInfinity));
         var width = Math.Clamp(_content.DesiredSize.Width, CollapsedHeight, MaxCardWidth);
         var height = CollapsedHeight;
+        if (!expanded && _wings && _peeking)
+        {
+            // 指针停在胶囊上：两边鼓开一圈、往下长一点（PLAN-v45 R246，mac wingPeekGrow）
+            width = Math.Min(width + 2 * PeekGrowWidth, MaxCardWidth);
+            height += PeekGrowHeight;
+        }
+
         if (expanded)
         {
             ApplyLayout(expanded: true);

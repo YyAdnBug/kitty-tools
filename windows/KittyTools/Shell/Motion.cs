@@ -336,6 +336,32 @@ internal static class Motion
     }
 
     /// <summary>
+    /// 闹钟晃两下（PLAN-v45 R244，mac 7ec614cc：挂着的提醒那个符号的 wiggle 重复 2 次，只播一次不循环）：绕中心左右摆两个来回，0.6 s。
+    /// 系统关了动画效果时不晃。
+    /// </summary>
+    public static void Wiggle(FrameworkElement element)
+    {
+        if (Reduced)
+        {
+            return;
+        }
+
+        WhenReady(element, visual =>
+        {
+            visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
+            var rotation = visual.Compositor.CreateScalarKeyFrameAnimation();
+            float[] steps = { 0, -14, 12, -12, 10, 0 };
+            for (var index = 0; index < steps.Length; index++)
+            {
+                rotation.InsertKeyFrame(index / (float)(steps.Length - 1), steps[index]);
+            }
+
+            rotation.Duration = TimeSpan.FromMilliseconds(600);
+            visual.StartAnimation("RotationAngleInDegrees", rotation);
+        });
+    }
+
+    /// <summary>
     /// 状态屏的表情被碰时绕底边甩一下（mac：−12° / 10° / −6° / 0，放大到 1.12 再回来，0.5 s）。系统关了动画效果时不甩。
     /// </summary>
     public static void Swing(FrameworkElement element)

@@ -1695,6 +1695,8 @@ internal sealed class ShellRuntime
             ReminderGlow.DisplaysChanged();
             NoteDeck.Refresh();
             ScreenshotSession.DisplaysChanged();
+            // 提示、顶部胶囊：系统挪这扇工具窗不一定挪对，1 秒、3 秒后各按现在的屏重摆（PLAN-v45 R246，mac issue #84）
+            NoticeHost.DisplaysChanged();
         }
         else if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam.Value == 0x002F /* SPI_SETWORKAREA */)
         {
