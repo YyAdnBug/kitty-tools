@@ -1776,6 +1776,8 @@ public sealed partial class ClipboardPanel : UserControl
         if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
         {
             _dialogs.ShowInputs(names, T("粘贴"), filled => _ = PasteAsync(plain, filled));
+            // 填空卡和别的对话框一样要地方（卡片样式往上长、压暗那排卡，PLAN-v39）
+            OnDialogOpened();
             return;
         }
 
@@ -2039,6 +2041,8 @@ public sealed partial class ClipboardPanel : UserControl
         if (inputs is null && Expander.InputsOf(entry) is { Count: > 0 } names)
         {
             _dialogs.ShowInputs(names, T("复制"), filled => Copy(entry, filled));
+            // 填空卡和别的对话框一样要地方（卡片样式往上长、压暗那排卡，PLAN-v39）
+            OnDialogOpened();
             return;
         }
 
@@ -3006,12 +3010,15 @@ public sealed partial class ClipboardPanel : UserControl
         _palette.Close();
         _quickLook?.Hide();
         SetShelfScrim(true);
+        // 对话框开着时底栏（卡片样式是顶栏）的动作点不动：点「粘贴」会收起面板、丢掉对话框里没保存的字（mac 同）
+        Footer.SetActionsEnabled(false);
         HeightRequested?.Invoke(ContentHeightDip, false);
     }
 
     private void OnDialogClosed()
     {
         SetShelfScrim(false);
+        Footer.SetActionsEnabled(true);
         if (_active)
         {
             HeightRequested?.Invoke(ContentHeightDip, false);

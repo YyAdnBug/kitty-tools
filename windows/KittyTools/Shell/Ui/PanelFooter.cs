@@ -148,6 +148,24 @@ public sealed partial class PanelFooter : Grid
     /// <summary>左边那一排动词（剪贴板多选、按住修饰键的替代动作，PLAN-v39 照 mac ClipBarStatus）：有就地提示时先藏着。</summary>
     private readonly List<UIElement> _leftActions = new();
 
+    /// <summary>
+    /// 对话框开着时（mac ClipBarControls / ClipBarStatus .disabled(dialog != nil)，PLAN-v39）：右边和左边那排动词点不动、变淡（0.35）；
+    /// 就地提示（「撤销」）照常能点。
+    /// </summary>
+    public void SetActionsEnabled(bool enabled)
+    {
+        _actionsEnabled = enabled;
+        Right.IsHitTestVisible = enabled;
+        Right.Opacity = enabled ? 1 : 0.35;
+        foreach (var action in _leftActions)
+        {
+            action.IsHitTestVisible = enabled;
+            action.Opacity = enabled ? 1 : 0.35;
+        }
+    }
+
+    private bool _actionsEnabled = true;
+
     public void ClearActions()
     {
         Right.Children.Clear();
@@ -209,6 +227,8 @@ public sealed partial class PanelFooter : Grid
             // 左边 6 的间距 + 按钮自己的 4：看上去和 mac 的 12 差不多
             button.Margin = new Thickness(2, 0, 0, 0);
             button.Visibility = HasNotice ? Visibility.Collapsed : Visibility.Visible;
+            button.IsHitTestVisible = _actionsEnabled;
+            button.Opacity = _actionsEnabled ? 1 : 0.35;
             _leftActions.Add(button);
             Left.Children.Add(button);
         }
