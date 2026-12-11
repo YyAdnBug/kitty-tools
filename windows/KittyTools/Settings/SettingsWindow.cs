@@ -180,6 +180,8 @@ internal sealed partial class SettingsWindow : Window
         {
             "录屏", "录音", "视频", "保存", "文件夹", "系统声音", "麦克风", "来源", "立即开始", "控制条", "帧率", "点按", "按键", "速查",
             "清晰度", "分辨率", "画质", "文件大小", "倒数", "光标", "只显示快捷键",
+            // 用户的说法（PLAN-v41，mac f0c40a27 S1：搜「GIF」停在录制页）
+            "GIF", "动图",
         },
         ["statusScreen"] = new[]
         {
@@ -740,7 +742,7 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private void RememberPage()
     {
-        if (_sidebarQuery.Length > 0 && !SettingsSearch.Matching(SearchPages(), _sidebarQuery, AbsentPlugins()).Contains(_currentPage))
+        if (_sidebarQuery.Length > 0 && !ListedPages(_sidebarQuery).Contains(_currentPage))
         {
             _sidebarQuery = string.Empty;
             _search.Text = string.Empty;
@@ -795,6 +797,17 @@ internal sealed partial class SettingsWindow : Window
                 .Select(SettingsDefaults.RowTitle)) // 中文原文（B：RowTitle 交中文，显示用 RowTitleShown）：SearchForms 再配上当前语言和英文
             : PageKeywords[page.Tag]).Concat(SettingsIndex.PageWords(page.Tag))))
         .ToList();
+
+    /// <summary>
+    /// 侧栏搜索时列的页（PLAN-v41 复查 A1，同 mac SettingsPage.listed）：页的词对上的，加上搜到的那些行所在的页（全部的，不止「设置项」里列的那几条）——
+    /// 搜「jtfy」「这些停用」这种只有放宽的两档认得出的，侧栏也留着那一页、点了结果搜索词不被清掉。打字时停到哪一页照旧只看页的词（PageFor）。
+    /// </summary>
+    private static List<string> ListedPages(string query)
+    {
+        var pages = SettingsSearch.Matching(SearchPages(), query, AbsentPlugins());
+        var rowPages = SettingsIndex.Matching(query, SearchablePages(), Shown, int.MaxValue).Select(item => item.Page).ToHashSet();
+        return rowPages.Count == 0 ? pages : Pages.Select(page => page.Tag).Where(tag => pages.Contains(tag) || rowPages.Contains(tag)).ToList();
+    }
 
     /// <summary>没添加的插件的页：侧栏、搜索里都没有它（同 mac SettingsPage.absentPlugins）。</summary>
     private static HashSet<string> AbsentPlugins()
@@ -865,12 +878,14 @@ internal sealed partial class SettingsWindow : Window
     {
         var settings = SettingsService.Current;
         var query = _sidebarQuery;
-        var matches = SettingsSearch.Matching(SearchPages(), query, AbsentPlugins());
+        var matches = ListedPages(query);
         var off = Pages.Select(page => page.Tag).Where(tag => Features.ForPage(tag) is { } feature && !Features.IsOn(feature)).ToHashSet();
         var collapsed = (settings.SettingsCollapsedGroups ?? new List<string>()).ToHashSet();
         // PLAN-v28 D2：插件在侧栏只有「插件」一行；搜到哪个插件（添加没添加都算）也让这一行出来
+        // 搜到的行在插件的页上（ListedPages 并进来的）同样算
         if (query.Length > 0 && !matches.Contains("plugins") &&
-            SearchPages().Any(page => SettingsSidebar.PluginPages.Contains(page.Tag) && SettingsSearch.Matches(page, query)))
+            (matches.Any(tag => SettingsSidebar.PluginPages.Contains(tag)) ||
+             SearchPages().Any(page => SettingsSidebar.PluginPages.Contains(page.Tag) && SettingsSearch.Matches(page, query))))
         {
             matches.Add("plugins");
         }
@@ -5344,7 +5359,10 @@ internal sealed partial class SettingsWindow : Window
             _ => FeatureIcons.Screenshot,
         };
 
-    private static string FamilyForPage(string tag) => tag switch
+    /// <summary>侧栏那一页的图标（启动器的设置项那一行也用，PLAN-v41 R209）。</summary>
+    internal static string PageGlyph(string tag) => Pages.FirstOrDefault(page => page.Tag == tag).Glyph ?? FeatureIcons.General;
+
+    internal static string FamilyForPage(string tag) => tag switch
     {
         "hotkeys" or "shortcuts" => "shortcut",
         // 片段是剪贴板库里的东西：用剪贴板的家族色（同 mac）

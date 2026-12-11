@@ -3,6 +3,7 @@ WNDCLASSEXW
 WNDPROC
 DefWindowProc
 GetMessage
+GetMessageTime
 TranslateMessage
 DispatchMessage
 PostMessage

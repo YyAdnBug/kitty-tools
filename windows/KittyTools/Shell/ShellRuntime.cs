@@ -1902,10 +1902,10 @@ internal sealed class ShellRuntime
                 OverlayHost.Toggle(OverlayKind.Launcher);
                 break;
             case HotKeyActions.SelectionTranslate:
-                TranslateHost.ShowSelection();
+                TranslateHost.ShowSelection(HotKeys.CurrentPress);
                 break;
             case HotKeyActions.InputTranslate:
-                TranslateHost.ToggleInput();
+                TranslateHost.ToggleInput(HotKeys.CurrentPress);
                 break;
             case HotKeyActions.ScreenshotTranslate:
                 ScreenshotSession.Start(ScreenshotMode.Translate);

@@ -76,10 +76,11 @@ internal static class LauncherCommandKeys
         var alias = settings.Alias(id, row.Keyword);
         // 脚本的编号里是路径，日志里不写（AGENTS 红线）
         Log.Info($"launcher.command-hotkey {(id.StartsWith("script:", StringComparison.Ordinal) ? "script" : id)}");
-        // 脚本：不要参数、不用确认、看过全文的直接跑；别的打开启动器填好「别名 」（参数、确认、看全文在那里做）
+        // 脚本：不要参数、不用确认、看过全文的直接跑；别的打开启动器填好「别名 」（参数、确认、看全文在那里做）。
+        // 全部输出的也打开启动器：输出那一页在启动器里（PLAN-v41 复查 MD:74，ScriptHost 不再管这一种）
         if (id.StartsWith("script:", StringComparison.Ordinal) && ScriptLibrary.Scripts.FirstOrDefault(script => ScriptId(script) == id) is { } script)
         {
-            if (!script.TakesInput && script.Confirmation is null && !script.IsDownloaded)
+            if (!script.TakesInput && script.Confirmation is null && !script.IsDownloaded && script.Mode != ScriptMode.Full)
             {
                 ScriptHost.Run(script, Array.Empty<string>(), Windows.Win32.PInvoke.GetForegroundWindow());
                 return;

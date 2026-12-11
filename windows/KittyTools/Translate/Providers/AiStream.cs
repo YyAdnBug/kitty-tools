@@ -1,5 +1,6 @@
-// 大模型流式请求的公共部分：按「关闭思考」分档发请求，只有 400 / 422 才降一档；
-// 成功的档位按「地址 + 模型」记在内存里，下次直接从它开始。
+// 大模型流式请求的公共部分：按「关闭思考」分档发请求；服务不认我们多带的参数时换一种带法重发（PLAN-v41 R213，mac e2f6c06b：
+// 思考参数被拒降一档、max_tokens 被拒去掉它，判断在 Core AiEndpoint.Retry；正文已经露出来以后不重发）。
+// 成功的带法按「地址 + 模型」记在内存里，下次直接从它开始。
 // 输出到上限（finish_reason = length / stop_reason = max_tokens）时先给半截、再抛 Truncated。
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,9 +10,10 @@ namespace KittyTools;
 
 internal static class AiStreamRunner
 {
-    private static readonly Dictionary<string, int> WorkingTier = new();
+    private static readonly Dictionary<string, AiAttempt> WorkingAttempt = new();
     private static readonly object Gate = new();
 
+    /// <param name="keepsMaxTokens">max_tokens 是必填的（Anthropic 协议），被拒也不去掉。</param>
     public static async IAsyncEnumerable<string> RunAsync(
         Uri url,
         IReadOnlyDictionary<string, string> headers,
@@ -19,24 +21,33 @@ internal static class AiStreamRunner
         IReadOnlyList<IReadOnlyDictionary<string, object?>> tiers,
         string model,
         Func<JsonElement, StreamDelta> delta,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
+        bool keepsMaxTokens = false)
     {
         var cacheKey = url + "\n" + model;
-        int tier;
+        var canDrop = !keepsMaxTokens && body.ContainsKey("max_tokens");
+        AiAttempt attempt;
         lock (Gate)
         {
-            tier = WorkingTier.GetValueOrDefault(cacheKey);
+            attempt = WorkingAttempt.GetValueOrDefault(cacheKey);
         }
 
+        // 同一个地址 + 模型换过协议时档数会变（Azure 4 档、OpenAI 兼容 2 档）：记下的档位别越界
+        attempt = attempt with { Tier = Math.Min(attempt.Tier, tiers.Count - 1) };
         while (true)
         {
             var request = (JsonObject)body.DeepClone();
-            TranslateHttp.Apply(request, tiers[tier]);
+            TranslateHttp.Apply(request, tiers[attempt.Tier]);
+            if (attempt.DropsMaxTokens && canDrop)
+            {
+                request.Remove("max_tokens");
+            }
+
             var text = new StreamingText();
             var truncated = false;
             var changed = false;
             string? shown = null;
-            var failedTier = false;
+            AiAttempt? retry = null;
 
             var events = TranslateHttp.StreamAsync(url, headers, request, cancellationToken)
                 .GetAsyncEnumerator(cancellationToken);
@@ -49,9 +60,10 @@ internal static class AiStreamRunner
                     {
                         moved = await events.MoveNextAsync();
                     }
-                    catch (TranslateError error) when (error.Status is 400 or 422 && tier < tiers.Count - 1)
+                    catch (TranslateError error) when (string.IsNullOrEmpty(shown) &&
+                                                       AiEndpoint.Retry(error.Status, error.ServerMessage, attempt, model, tiers.Count, canDrop) is { } next)
                     {
-                        failedTier = true;
+                        retry = next;
                         break;
                     }
 
@@ -76,7 +88,15 @@ internal static class AiStreamRunner
                         var serverMessage = TranslateHttp.ServerMessage(root);
                         if (serverMessage is not null)
                         {
-                            throw new TranslateError(serverMessage);
+                            // 流里报的错（状态码是 200）：正文还没露出来、说的是不认的参数时同样换一种带法重发
+                            if (string.IsNullOrEmpty(shown) &&
+                                AiEndpoint.Retry(null, serverMessage, attempt, model, tiers.Count, canDrop) is { } next)
+                            {
+                                retry = next;
+                                break;
+                            }
+
+                            throw new TranslateError(serverMessage, serverMessage: serverMessage);
                         }
 
                         var piece = delta(root);
@@ -101,15 +121,15 @@ internal static class AiStreamRunner
                 await events.DisposeAsync();
             }
 
-            if (failedTier)
+            if (retry is { } again)
             {
-                tier++;
+                attempt = again;
                 continue;
             }
 
             lock (Gate)
             {
-                WorkingTier[cacheKey] = tier;
+                WorkingAttempt[cacheKey] = attempt;
             }
 
             var final = text.Final;

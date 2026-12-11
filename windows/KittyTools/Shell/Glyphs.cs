@@ -17,7 +17,7 @@ internal static class Glyphs
     public const string Settings = "\uE713";
     public const string Search = "\uE721";
     public const string Close = "\uE711";
-    /// <summary>\u773C\u775B\uFF08\u622A\u56FE\u7FFB\u8BD1\u5361\u7247\u7684\u300C\u770B\u539F\u6587\u300D\uFF0CPLAN-v18 S9\uFF09\u3002</summary>
+    /// <summary>眼睛（截图翻译卡片的「看原文」，PLAN-v18 S9）。</summary>
     public const string View = "\uE890";
     public const string Add = "\uE710";
     public const string ChevronDown = "\uE70D";
@@ -163,6 +163,17 @@ internal static class Glyphs
     /// <summary>主界面（PLAN-v10 §5）。</summary>
     public const string Home = "\uE80F";
 
+    /// <summary>四个方块（Segoe GridView；mac square.grid.2x2）：启动器 Ctrl+K「放到主界面」（PLAN-v41，MAC-DIFF 那条去掉）。</summary>
+    public const string Grid = "\uF0E2";
+
+    /// <summary>启动器多选的勾选圆（PLAN-v41 复查 L18，mac checkmark.circle.fill / circle）：CompletedSolid、CircleRing。</summary>
+    public const string CheckCircle = "\uEC61";
+
+    public const string Circle = "\uEA3A";
+
+    /// <summary>启动器看脚本全文那一页底栏的色块（PLAN-v41 复查 MD:74，mac exclamationmark.shield.fill）：Shield。</summary>
+    public const string Shield = "\uEA18";
+
     /// <summary>笑脸（状态和提醒图标格子最后一格「系统表情」，PLAN-v16 E1；R107 前叫「其他表情」）。</summary>
     public const string Emoji = "\uE76E";
 
@@ -190,4 +201,12 @@ internal static class Glyphs
 
     /// <summary>粘贴队列（PLAN-v40 R201；mac 是 SF 的 list.number）：Segoe 的 BulletedList。Ctrl+K「排成队列」、提示、全局动作「粘贴下一条」。</summary>
     public const string Queue = "\uE8FD";
+
+    /// <summary>朗读中喇叭的三档波纹（PLAN-v41 复查 T26，mac speaker.wave 的 variableColor）：Segoe 的 Volume1 / Volume2 / Volume3 轮换。</summary>
+    public const string VolumeWave1 = "\uE993";
+    public const string VolumeWave2 = "\uE994";
+    public const string VolumeWave3 = "\uE995";
+
+    /// <summary>书（mac character.book.closed：翻译浮窗「启用的服务只能查单词」）：Segoe 的 Dictionary。</summary>
+    public const string Dictionary = "\uE82D";
 }

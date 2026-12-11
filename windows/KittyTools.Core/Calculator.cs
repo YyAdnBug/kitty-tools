@@ -8,6 +8,7 @@
 // 系数照 Foundation 的 UnitLength 等，下面一张表）；进制「255 in hex / bin / oct」「0xff in dec」。结果大字按千分位分组，
 // Enter 粘贴、Tab 写回的仍是不分组的原值，Copies 里另有「复制原始数字」、输入带 0x / 0b 时「复制十六进制 / 二进制」。
 // 汇率换算（PLAN-v12 N1，要联网）在 ExchangeRates：排在单位换算和进制后面、算式前面，汇率表由调用方给。
+// 时区和日期（PLAN-v41 R208，mac 第七轮体检 N3）在 TimeQuery：排在算式后面（「today + 30 days」先过一遍算式、算不出来才问它），同这一行出。
 // 数字照 Foundation（ICU）的排法：取最短往返的十进制数字、四舍六入五成双，一律 en_US 样式，不受系统区域影响。
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -24,8 +25,9 @@ public static partial class Calculator
     /// <summary>
     /// 一条结果：卡片上的大字（千分位分组、带单位）、Enter 粘贴 / Tab 写回的（不分组）、动作列表里多出来的复制项；
     /// Note 是行右侧的小字（汇率换算写「人民币 · 11-03 汇率」），null 时照常写「计算」。
+    /// WritesBack：Tab 写回搜索框接着算；时区和日期的不写回（写回去「明天 00:30」这一行就没了，同 mac）。
     /// </summary>
-    public sealed record Result(string Display, string Payload, IReadOnlyList<CalcCopy> Copies, string? Note = null);
+    public sealed record Result(string Display, string Payload, IReadOnlyList<CalcCopy> Copies, string? Note = null, bool WritesBack = true);
 
     /// <summary>2^53：再大的整数 double 不一定精确，按科学计数排，也不出进制。</summary>
     private const double MaxExactInteger = 9_007_199_254_740_992;
@@ -36,22 +38,26 @@ public static partial class Calculator
 
     /// <param name="rates">汇率表（没有时汇率换算出不来，调用方另出「正在取汇率…」那一行）。</param>
     /// <param name="home">本机地区的货币（只写一种货币时换成它）。</param>
-    public static LauncherItem? ItemFor(string query, ExchangeRates.Table? rates = null, string home = "CNY") =>
-        ResultFor(query, rates, home) is { } result
+    /// <param name="nowUtc">时区和日期用的现在（null = 此刻；单测固定）。</param>
+    /// <param name="zone">本机时区（null = TimeZoneInfo.Local）。</param>
+    public static LauncherItem? ItemFor(
+        string query, ExchangeRates.Table? rates = null, string home = "CNY", DateTime? nowUtc = null, TimeZoneInfo? zone = null) =>
+        ResultFor(query, rates, home, nowUtc, zone) is { } result
             ? new LauncherItem
             {
                 Kind = LauncherKind.Calculation,
                 Target = query,
                 Title = result.Display,
-                Subtitle = T("计算结果 · Enter 粘贴 · Tab 接着算"),
+                Subtitle = result.WritesBack ? T("计算结果 · Enter 粘贴 · Tab 接着算") : T("计算结果 · Enter 粘贴"),
                 Payload = result.Payload,
-                Completion = result.Payload,
+                Completion = result.WritesBack ? result.Payload : null,
                 Note = result.Note,
             }
             : null;
 
-    /// <summary>单位换算 → 进制 → 汇率（没有汇率表时 null）→ 算式，都不是就 null。</summary>
-    public static Result? ResultFor(string query, ExchangeRates.Table? rates = null, string home = "CNY")
+    /// <summary>单位换算 → 进制 → 汇率（没有汇率表时 null）→ 算式 → 时区和日期，都不是就 null。</summary>
+    public static Result? ResultFor(
+        string query, ExchangeRates.Table? rates = null, string home = "CNY", DateTime? nowUtc = null, TimeZoneInfo? zone = null)
     {
         if ((Convert(query) ?? ConvertRadix(query)) is { } converted)
         {
@@ -65,7 +71,7 @@ public static partial class Calculator
 
         if (!LooksLikeMath(query) || Evaluate(query) is not { } value)
         {
-            return null;
+            return TimeQuery.Result(query, nowUtc ?? DateTime.UtcNow, zone ?? TimeZoneInfo.Local);
         }
 
         var result = Number(value);

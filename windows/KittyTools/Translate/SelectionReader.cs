@@ -1,5 +1,6 @@
 // 划词取词：先用 UI Automation 读焦点元素的选中文字（MTA 线程，500 ms 超时）；
 // 读不到再「备份剪贴板 → 发 Ctrl+C → 等剪贴板序号变化（最多 500 ms）→ 读文本 → 还原」。
+// UIA 明确说「焦点在系统的输入框里、选中的是空的」时就是没选中，不发 Ctrl+C 白等（PLAN-v41 R211，mac 11c0fc8a，issue #81；判断在 Core SelectionRead）。
 // 调用方保证：取到词之前不显示翻译浮窗（先显示会抢走原窗口的焦点，选区就没了）。
 // ponytail: UIA 的超时只是不再等结果，卡住的 COM 调用要等它自己返回；第一版接受。
 using KittyTools.Core;
@@ -16,11 +17,16 @@ internal static class SelectionReader
     public static async Task<string?> ReadAsync(CancellationToken cancellationToken)
     {
         // 原样返回（不去首尾空白）：替换原文时照它补回原选区首尾的空白和换行（PLAN-v9-translate B7），判空交给调用方。
-        var text = await ReadViaUiaAsync(cancellationToken);
-        if (!string.IsNullOrWhiteSpace(text))
+        var read = await ReadViaUiaAsync(cancellationToken);
+        switch (SelectionRead.Outcome(read.ControlType, read.Framework, read.Text))
         {
-            Log.Info($"selection.uia chars={text.Trim().Length}");
-            return text;
+            case SelectionReadKind.Text:
+                Log.Info($"selection.uia chars={read.Text!.Trim().Length}");
+                return read.Text;
+            case SelectionReadKind.Empty:
+                // 只记框架名（Win32 / XAML 这种），不记字
+                Log.Info($"selection.empty-input framework={read.Framework}");
+                return null;
         }
 
         var copied = await ReadViaClipboardAsync(cancellationToken);
@@ -28,7 +34,10 @@ internal static class SelectionReader
         return copied;
     }
 
-    private static async Task<string?> ReadViaUiaAsync(CancellationToken cancellationToken)
+    /// <summary>UIA 读到的：选中的字（读失败 null；有文字模式、没选中是 ""）、焦点元素的控件类型和框架（读不到 null）。</summary>
+    private readonly record struct UiaRead(string? Text, int? ControlType, string? Framework);
+
+    private static async Task<UiaRead> ReadViaUiaAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -36,22 +45,22 @@ internal static class SelectionReader
             var finished = await Task.WhenAny(task, Task.Delay(500, cancellationToken));
             if (finished != task)
             {
-                return null;
+                return default;
             }
 
             return await task;
         }
         catch (OperationCanceledException)
         {
-            return null;
+            return default;
         }
         catch
         {
-            return null;
+            return default;
         }
     }
 
-    private static unsafe string? ReadViaUia()
+    private static unsafe UiaRead ReadViaUia()
     {
         var initialized = false;
         try
@@ -60,7 +69,7 @@ internal static class SelectionReader
             initialized = result.Succeeded;
             if (CUIAutomation.CreateInstance<IUIAutomation>(out var automation).Failed || automation is null)
             {
-                return null;
+                return default;
             }
 
             try
@@ -68,22 +77,44 @@ internal static class SelectionReader
                 var focused = automation->GetFocusedElement();
                 if (focused is null)
                 {
-                    return null;
+                    return default;
                 }
 
                 try
                 {
+                    // 焦点元素是什么（报空信不信得过，Core SelectionRead）：读不到就当不知道
+                    int? type = null;
+                    string? framework = null;
+                    try
+                    {
+                        type = (int)focused->CurrentControlType;
+                        var id = focused->CurrentFrameworkId;
+                        try
+                        {
+                            framework = id.ToString();
+                        }
+                        finally
+                        {
+                            PInvoke.SysFreeString(id);
+                        }
+                    }
+                    catch
+                    {
+                        // 没这两个属性的元素：照旧走 Ctrl+C 兜底
+                    }
+
+                    UiaRead Read(string? text) => new(text, type, framework);
                     var unknown = focused->GetCurrentPattern(UIA_PATTERN_ID.UIA_TextPatternId);
                     if (unknown is null)
                     {
-                        return null;
+                        return Read(null);
                     }
 
                     try
                     {
                         if (unknown->QueryInterface(out IUIAutomationTextPattern* pattern).Failed || pattern is null)
                         {
-                            return null;
+                            return Read(null);
                         }
 
                         try
@@ -91,20 +122,21 @@ internal static class SelectionReader
                             var ranges = pattern->GetSelection();
                             if (ranges is null)
                             {
-                                return null;
+                                return Read(null);
                             }
 
                             try
                             {
+                                // 读成功了、一段选区都没有 = 没选中（输入框里光标停着时多半是一段空的选区，同样是 ""）
                                 if (ranges->Length <= 0)
                                 {
-                                    return null;
+                                    return Read(string.Empty);
                                 }
 
                                 var range = ranges->GetElement(0);
                                 if (range is null)
                                 {
-                                    return null;
+                                    return Read(null);
                                 }
 
                                 try
@@ -114,7 +146,7 @@ internal static class SelectionReader
                                     var text = range->GetText(-1);
                                     try
                                     {
-                                        return text.ToString();
+                                        return Read(text.ToString() ?? string.Empty);
                                     }
                                     finally
                                     {
@@ -153,7 +185,7 @@ internal static class SelectionReader
         }
         catch
         {
-            return null;
+            return default;
         }
         finally
         {

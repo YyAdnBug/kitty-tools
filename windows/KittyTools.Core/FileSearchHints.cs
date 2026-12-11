@@ -164,8 +164,8 @@ public static class FileSearchHints
     {
         Kind = LauncherKind.Prompt,
         Target = FallbackTarget,
-        Title = T("在文件里找「{0}」", query),
-        Subtitle = T("空格开头也能直接搜文件"),
+        // 字照 mac FileSearch.searchItem（PLAN-v41 MAC-DIFF 对齐）：「在文件里搜「x」」，没有副标题
+        Title = T("在文件里搜「{0}」", query),
         Completion = " " + query,
     };
 

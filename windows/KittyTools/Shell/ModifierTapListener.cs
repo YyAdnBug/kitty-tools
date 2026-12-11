@@ -9,6 +9,7 @@
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Windows.Win32;
 using Windows.Win32.Foundation;
 
 namespace KittyTools;
@@ -24,7 +25,10 @@ internal static unsafe partial class ModifierTapListener
     private static readonly ModifierTaps Taps = new();
     private static readonly HashSet<TapKey> Held = new();
     private static IReadOnlyDictionary<TapKey, string> _actions = new Dictionary<TapKey, string>();
-    private static Action<string>? _pressed;
+    private static Action<string, long>? _pressed;
+
+    /// <summary>最近一次真键盘按下的消息时间（GetMessageTime，和 Environment.TickCount 同一个钟）：连按两下算成的那一刻按第二下按下记（PLAN-v41 复查 C6）。</summary>
+    private static int _downAt;
     private static bool _win;
     private static bool _listening;
     private static Action<uint, bool>? _rawKey;
@@ -50,8 +54,11 @@ internal static unsafe partial class ModifierTapListener
     /// <summary>键盘的 Raw Input 此刻登记着（粘贴队列看它：没登记上就听不到 Ctrl+V，只能按「粘贴下一条」换，PLAN-v40 R201）。</summary>
     public static bool IsListening => _listening;
 
-    /// <summary>设成连按两下的动作（键 → 动作 id）；空的就停掉 Raw Input。pressed 在界面线程上回调。</summary>
-    public static void Set(IReadOnlyDictionary<TapKey, string> actions, Action<string> pressed)
+    /// <summary>
+    /// 设成连按两下的动作（键 → 动作 id）；空的就停掉 Raw Input。pressed 在界面线程上回调：动作 id、第二下按下到现在隔了多少毫秒
+    /// （翻译浮窗慢了记日志用，PLAN-v41 R212；隔得离谱当 0）。
+    /// </summary>
+    public static void Set(IReadOnlyDictionary<TapKey, string> actions, Action<string, long> pressed)
     {
         _actions = new Dictionary<TapKey, string>(actions);
         _pressed = pressed;
@@ -124,6 +131,11 @@ internal static unsafe partial class ModifierTapListener
         _rawKey?.Invoke(key, up);
         if (_actions.Count > 0)
         {
+            if (!up)
+            {
+                _downAt = PInvoke.GetMessageTime();
+            }
+
             Feed(key, up, Environment.TickCount64);
         }
     }
@@ -159,7 +171,8 @@ internal static unsafe partial class ModifierTapListener
 
         if (Taps.Handle(Held, _win, now) is { } done && _actions.TryGetValue(done.Key, out var action))
         {
-            _pressed?.Invoke(action);
+            var lag = unchecked((uint)(Environment.TickCount - _downAt));
+            _pressed?.Invoke(action, lag <= 10_000 ? lag : 0);
         }
     }
 

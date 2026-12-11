@@ -114,7 +114,9 @@ public sealed class FileSearchHintsTests
         var row = FileSearchHints.FallbackItem("季度报告");
         Assert.AreEqual(LauncherKind.Prompt, row.Kind);
         Assert.AreEqual(FileSearchHints.FallbackTarget, row.Target);
-        Assert.AreEqual("在文件里找「季度报告」", row.Title);
+        // 字照 mac（PLAN-v41）：「在文件里搜」、没有副标题
+        Assert.AreEqual("在文件里搜「季度报告」", row.Title);
+        Assert.AreEqual(string.Empty, row.Subtitle);
         Assert.AreEqual(" 季度报告", row.Completion);
         // 空格开头就是文件搜索（LauncherCommands.Classify）
         Assert.AreEqual(LauncherMode.FileSearch, LauncherCommands.Classify(row.Completion!).Mode);
@@ -125,9 +127,10 @@ public sealed class FileSearchHintsTests
     [TestMethod]
     public void FooterNamesTheNewRows()
     {
-        Assert.AreEqual("文件", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.FallbackTarget));
+        // 兜底那一行照 mac：种类「搜索」、主动作「搜索文件」（PLAN-v41 复查 A4）
+        Assert.AreEqual("搜索", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.FallbackTarget));
         Assert.AreEqual("文件", PanelFooterText.LauncherKindName(LauncherKind.Prompt, FileSearchHints.SettingsTarget));
-        Assert.AreEqual("搜文件", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.FallbackTarget, armed: false).Text);
+        Assert.AreEqual("搜索文件", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.FallbackTarget, armed: false).Text);
         Assert.AreEqual("启用", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.ServiceTarget, armed: false).Text);
         Assert.AreEqual("打开设置", PanelFooterText.LauncherVerb(LauncherKind.Prompt, FileSearchHints.SettingsTarget, armed: false).Text);
     }

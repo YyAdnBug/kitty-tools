@@ -33,7 +33,8 @@ namespace KittyTools;
 
 internal sealed partial class TranslateWindow : Window
 {
-    private const int MinWidthDip = 420;
+    /// <summary>最窄 360（默认 420，TranslateSession.DefaultWidth；PLAN-v41 样式对齐，mac minSize 360）。</summary>
+    private const int MinWidthDip = 360;
     private const double EmptyHeight = 200;
 
     /// <summary>窗口边框（量出来的内容高再加它才是外框）。</summary>
@@ -59,9 +60,13 @@ internal sealed partial class TranslateWindow : Window
     private readonly Button _swap;
     private readonly FontIcon _swapIcon;
     private readonly Button _copyBadge;
+    private readonly StackPanel _tools;
     private readonly Button _pin;
     private readonly FontIcon _pinIcon;
     private readonly Border _sourceBox;
+    private readonly Border _sourceRestRing;
+    private readonly Border _sourceFocusRing;
+    private readonly Grid _sourceGlow;
     private readonly TextBox _source;
     private readonly TextBlock _note;
     private readonly Button _speakSource;
@@ -72,6 +77,7 @@ internal sealed partial class TranslateWindow : Window
     private readonly Button _star;
     private readonly FontIcon _starIcon;
     private readonly Button _replace;
+    private readonly Button _overlay;
     private readonly Button _translateCapsule;
     private readonly ScrollViewer _cardsScroll;
     private readonly StackPanel _cardsPanel;
@@ -80,6 +86,8 @@ internal sealed partial class TranslateWindow : Window
 
     private HWND _hwnd;
     private HWND _previousForeground;
+    /// <summary>这一次拿键盘的呼出（输入翻译、划词）：呼出前点开的慢程序启动完抢走前台时拿回来（PLAN-v41 复查 C3，mac LaunchSteal）；收起就放掉。</summary>
+    private LaunchSteal? _launchSteal;
     private bool _visible;
     private bool _hiding;
     private bool _noActivate;
@@ -91,7 +99,9 @@ internal sealed partial class TranslateWindow : Window
     private int _holdOpen;
     private int _swaps;
     private string _emptyKey = string.Empty;
-    private int _widthDip = MinWidthDip;
+    private string _autoTagsKey = string.Empty;
+    private bool _autoTagsFit = true;
+    private int _widthDip = (int)TranslateSession.DefaultWidth;
     private (int X, int Y)? _dragStartCursor;
     private (int X, int Y)? _dragStartWindow;
 
@@ -121,6 +131,9 @@ internal sealed partial class TranslateWindow : Window
             Background = Theme.Brush("Kitty.Fill.Control", Theme.Argb(15, 0, 0, 0)),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        Plain(_swap, Theme.PrimaryText());
+        // 按下缩到 0.97（PLAN-v41 复查 T1，mac PressScale：互换钮、复制即译胶囊、「翻译 ↩」、空状态的主按钮）
+        Motion.PressScale(_swap);
         _swap.Click += (_, _) => SwapLanguages();
         ToolTipService.SetToolTip(_swap, T("交换语言"));
         AutomationProperties.SetName(_swap, T("交换语言"));
@@ -142,6 +155,7 @@ internal sealed partial class TranslateWindow : Window
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        Motion.PressScale(_copyBadge);
         _copyBadge.Click += (_, _) => SetCopyTranslate(false);
         ToolTipService.SetToolTip(_copyBadge, T("复制即译已开启：复制文字后自动翻译。点一下关闭"));
         AutomationProperties.SetName(_copyBadge, T("复制即译已开启，点一下关闭"));
@@ -149,23 +163,28 @@ internal sealed partial class TranslateWindow : Window
         _pinIcon = new FontIcon { Glyph = Glyphs.Pin, FontSize = 13 };
         _pin = IconButton(_pinIcon, T("固定浮窗"));
         _pin.Click += (_, _) => TogglePin();
-        var more = IconButton(new FontIcon { Glyph = Glyphs.More, FontSize = 13 }, T("更多：翻译历史、导出、复制即译、设置"));
+        // 「⋯」的字形贴着点击框的右边（PLAN-v41 复查 T29，mac MoreMenu：frame(alignment: .trailing) + padding(.trailing, -1.5)）：顶栏最右的东西
+        // 贴外缘（离窗口 12），和左边贴着外缘的语言胶囊对称；-1.5 让掉字形右边的留白
+        var more = IconButton(
+            new FontIcon { Glyph = Glyphs.More, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, -1.5, 0) },
+            T("更多：翻译历史、导出、复制即译、设置"));
+        more.HorizontalContentAlignment = HorizontalAlignment.Right;
         var moreMenu = new MenuFlyout();
         moreMenu.Opening += (_, _) => BuildMoreMenu(moreMenu);
         more.Flyout = moreMenu;
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        tools.Children.Add(_pin);
-        tools.Children.Add(more);
+        _tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        _tools.Children.Add(_pin);
+        _tools.Children.Add(more);
 
         _topBar = new Grid { ColumnSpacing = 8, Height = 28, Background = new SolidColorBrush(Colors.Transparent) };
         _topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _topBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_copyBadge, 1);
-        Grid.SetColumn(tools, 2);
+        Grid.SetColumn(_tools, 2);
         _topBar.Children.Add(_languages);
         _topBar.Children.Add(_copyBadge);
-        _topBar.Children.Add(tools);
+        _topBar.Children.Add(_tools);
         _topBar.PointerPressed += OnTopBarPointerPressed;
         _topBar.PointerMoved += OnTopBarPointerMoved;
         _topBar.PointerReleased += (_, _) => EndDrag();
@@ -178,12 +197,18 @@ internal sealed partial class TranslateWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.Wrap,
             Height = 76,
-            Padding = new Thickness(12, 0, 12, 0),
+            // 第一行字离框顶 8 + 6（PLAN-v41 样式对齐，mac 原文框 padding(.top, 6)）
+            Padding = new Thickness(12, 6, 12, 0),
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             VerticalContentAlignment = VerticalAlignment.Top,
         };
         SearchLine.MakePlain(_source);
+        // 占位字是 tertiary（mac；WinUI 默认是 secondary）
+        foreach (var key in new[] { "TextControlPlaceholderForeground", "TextControlPlaceholderForegroundPointerOver", "TextControlPlaceholderForegroundFocused" })
+        {
+            _source.Resources[key] = Theme.TertiaryText();
+        }
         ScrollViewer.SetVerticalScrollBarVisibility(_source, ScrollBarVisibility.Auto);
         AutomationProperties.SetName(_source, T("原文"));
         _source.TextChanged += (_, _) =>
@@ -250,36 +275,39 @@ internal sealed partial class TranslateWindow : Window
         _starIcon = new FontIcon { Glyph = Glyphs.Star, FontSize = 13 };
         _star = IconButton(_starIcon, T("收藏这次翻译（Ctrl+D），在历史里可以只看收藏"));
         _star.Click += (_, _) => _coordinator.ToggleFavorite();
-        var replaceContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        replaceContent.Children.Add(new FontIcon { Glyph = Glyphs.ReplaceBack, FontSize = 12 });
-        replaceContent.Children.Add(new TextBlock { Text = T("替换原文"), FontSize = 12 });
-        _replace = new Button
-        {
-            Content = replaceContent,
-            Height = 24,
-            MinHeight = 0,
-            Padding = new Thickness(6, 0, 6, 0),
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-            Foreground = Theme.SecondaryText(),
-            Visibility = Visibility.Collapsed,
-        };
+        _replace = TextActionButton(Glyphs.ReplaceBack, T("替换原文"));
         _replace.Click += (_, _) => ReplaceOriginal();
         ToolTipService.SetToolTip(_replace, T("用第一个翻译成功的服务的译文替换原文"));
         AutomationProperties.SetName(_replace, T("替换原文"));
+        // 截图翻译来的：「盖回原图」（PLAN-v41 R210，mac bbf72a35；显式键：设置里的选单项也叫「盖回原图」，英文那边是选项，这里是动作）
+        _overlay = TextActionButton(Glyphs.Image, L10n.Id("translate.overlayButton", "盖回原图"));
+        _overlay.Click += (_, _) =>
+        {
+            if (_coordinator.OverlayShot is { } shot)
+            {
+                TranslateHost.OverlayInPlace(shot);
+            }
+        };
+        ToolTipService.SetToolTip(_overlay, T("把译文按原来的位置盖回刚才截的图上，钉在框选的原处"));
         _translateCapsule = TranslateCapsule();
+        Motion.PressScale(_translateCapsule);
         _translateCapsule.Click += (_, _) => _coordinator.Start();
 
-        var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        // 原文那一排（PLAN-v41 样式对齐，mac 一排 spacing 12、左 10 右 12、无边框图标）：Windows 的图标钮是 24 宽、字形 13 居中，
+        // 所以图标之间 4（字形之间约 12），左边 6（朗读的字形左缘落在 12，和原文同一条线），右边 6（星标的字形右缘落在 12）
+        var leftActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         leftActions.Children.Add(_speakSource);
         leftActions.Children.Add(_copySource);
         leftActions.Children.Add(_noteSource);
         leftActions.Children.Add(_clearSource);
-        var rightActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var rightActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
         rightActions.Children.Add(_star);
         rightActions.Children.Add(_replace);
+        rightActions.Children.Add(_overlay);
         rightActions.Children.Add(_translateCapsule);
-        var actionRow = new Grid { Height = 24, Margin = new Thickness(10, 0, 8, 0) };
+        // 实心胶囊按形状对角：离原文框右边 8（比图标那条线往外 4，mac padding(.trailing, -4)）
+        _translateCapsule.Margin = new Thickness(0, 0, -4, 0);
+        var actionRow = new Grid { Height = 24, Margin = new Thickness(6, 0, 6, 0) };
         actionRow.Children.Add(leftActions);
         actionRow.Children.Add(rightActions);
 
@@ -287,23 +315,42 @@ internal sealed partial class TranslateWindow : Window
         sourceStack.Children.Add(_source);
         sourceStack.Children.Add(_note);
         sourceStack.Children.Add(actionRow);
+        var corner = Theme.Corner("Kitty.Corner.Card").TopLeft;
         _sourceBox = new Border
         {
             Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0)),
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            CornerRadius = new CornerRadius(corner),
             BorderThickness = new Thickness(1),
-            BorderBrush = SourceRest(),
+            BorderBrush = new SolidColorBrush(Colors.Transparent),
             Padding = new Thickness(0, 8, 0, 8),
             Child = sourceStack,
         };
+        // 平时那圈中性的线、焦点环、外面一圈光各是一层，换的时候 0.12 s 淡变（PLAN-v41 复查 T2，mac InputBox：1 pt 强调色 0.55 描边 +
+        // 强调色 0.18 外发光，easeOut 0.12）。光画在框底下（框底是半透明的，里面那一半也透出来），线叠在框上
+        _sourceRestRing = SourceRingLayer(corner, 0, SourceRest(), 1);
+        _sourceFocusRing = SourceRingLayer(corner, 0, null, 0);
+        _sourceGlow = new Grid { IsHitTestVisible = false, Opacity = 0 };
+        foreach (var (inset, _) in GlowRings)
+        {
+            _sourceGlow.Children.Add(SourceRingLayer(corner, inset, null, 1));
+        }
+
+        _sourceGlow.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
+        var sourceFrame = new Grid();
+        sourceFrame.Children.Add(_sourceGlow);
+        sourceFrame.Children.Add(_sourceBox);
+        sourceFrame.Children.Add(_sourceRestRing);
+        sourceFrame.Children.Add(_sourceFocusRing);
 
         _chrome = new StackPanel { Spacing = 10, Padding = new Thickness(12, 12, 12, 0) };
         _chrome.Children.Add(_topBar);
-        _chrome.Children.Add(_sourceBox);
+        _chrome.Children.Add(sourceFrame);
         _root.Children.Add(_chrome);
 
         // ---- 结果区：卡片 / 空状态 / 历史
         _cardsPanel = new StackPanel { Spacing = 10, Padding = new Thickness(12, 0, 12, 10) };
+        // 卡片收起的动画走完才收布局（TranslateCardView.ApplyCollapse）：卡片堆变矮时浮窗跟着改高度
+        _cardsPanel.SizeChanged += (_, _) => ResizeToContent();
         _cardsScroll = new ScrollViewer
         {
             Content = _cardsPanel,
@@ -532,6 +579,8 @@ internal sealed partial class TranslateWindow : Window
         try
         {
             _visible = false;
+            _launchSteal?.End();
+            _launchSteal = null;
             OutsideClickHook.Uninstall();
             Speech.Stop();
             if (_historyVisible)
@@ -539,8 +588,16 @@ internal sealed partial class TranslateWindow : Window
                 ShowHistory(false);
             }
 
+            _heightTimer?.Stop();
             SaveGeometry();
             _coordinator.Cancel();
+            // 截图翻译交过来的那块图不留着（点了「盖回原图」的那一次自己拿着它，PLAN-v41 R210）
+            _coordinator.OverlayShot = null;
+            // 收起前整块先透明（PLAN-v41 复查 C2，mac a9426e4b）：上面 Cancel 把卡片标成「已中断」，不透明的话 DWM 留着的最后一帧就是红字，
+            // 再打开时先露出它；ShowCore 里的入场从 0 淡回来
+            var root = ElementCompositionPreview.GetElementVisual(_root);
+            root.StopAnimation("Opacity");
+            root.Opacity = 0;
             AppWindow.Hide();
             IdleReclaimer.Schedule();
             Log.Info($"translate.hide restore={restoreForeground}");
@@ -591,9 +648,25 @@ internal sealed partial class TranslateWindow : Window
     private void ShowCore(bool activate, Placement placement)
     {
         IdleReclaimer.Cancel();
+        // 收起前改高度的弹簧没走完：停掉，不然露出来以后被拖回上一次的位置和高度（同 mac 3bc57bae）
+        _heightTimer?.Stop();
         _root.RequestedTheme = Theme.ElementTheme;
         var before = Foreground.Get();
         _previousForeground = before != default && !Foreground.IsOurs(before) ? before : default;
+        // 拿键盘的呼出才记（复制即译不激活）；开着时再按快捷键也算一次呼出
+        if (activate)
+        {
+            if (_visible && _launchSteal is not null)
+            {
+                _launchSteal.Summoned();
+            }
+            else
+            {
+                _launchSteal?.End();
+                _launchSteal = new LaunchSteal();
+            }
+        }
+
         ApplyFontScale();
         // 收着时可能在设置里「恢复默认大小」过：宽照设置里的
         if (!_visible)
@@ -617,7 +690,9 @@ internal sealed partial class TranslateWindow : Window
             }
         }
 
-        // 入场：透明度 0→1 + 下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。
+        // 入场：透明度 0→1 + 下落 6 px（减弱动画时只淡入）；开了「呼出面板时挤压弹开」时挤压弹开。收起时整块置了透明（Hide），
+        // 入场自己从 0 淡回 1；这里先放回 1 兜底（入场出错时不至于一直看不见）——和入场在同一拍里，露出来的第一帧还是收起时的透明
+        ElementCompositionPreview.GetElementVisual(_root).Opacity = 1;
         if (SettingsService.Current.PanelSqueezeEntrance)
         {
             Motion.SqueezeIn(_root);
@@ -627,6 +702,26 @@ internal sealed partial class TranslateWindow : Window
             Motion.Entrance(_root);
         }
         Log.Info($"translate.show activate={activate}");
+    }
+
+    /// <summary>
+    /// 慢程序启动时抢走前台的那一下（PLAN-v41 复查 C3，同 OverlayWindow.Reclaim）：前台先还给呼出前的程序（慢程序开在它后面，
+    /// 替换原文照旧落回它），再把浮窗拿回来、焦点回原文框。这一会儿鼠标键按下了（点了别处）、浮窗收了就不拿。
+    /// </summary>
+    private bool Reclaim()
+    {
+        if (_previousForeground != default && PInvoke.IsWindow(_previousForeground))
+        {
+            Foreground.Restore(_previousForeground);
+        }
+
+        if (!_visible || _hiding || LaunchSteal.MouseButtonDown())
+        {
+            return false;
+        }
+
+        ActivateWindow();
+        return PInvoke.GetForegroundWindow() == _hwnd;
     }
 
     private void ActivateWindow()
@@ -655,7 +750,24 @@ internal sealed partial class TranslateWindow : Window
         if (args.WindowActivationState == WindowActivationState.Deactivated && _visible && !_hiding &&
             !SettingsService.Current.TranslatePinned && !_noActivate && _holdOpen <= 0)
         {
-            Hide(restoreForeground: false);
+            // 呼出前点开的慢程序启动完抢走前台的那一下（PLAN-v41 复查 C3）不收、拿回来；鼠标键按没按着要在这一刻读。
+            // 等这一轮激活换完再看前台是谁（同 OverlayWindow），所以别的失焦晚一拍收
+            var click = LaunchSteal.MouseButtonDown();
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_visible || _hiding)
+                {
+                    return;
+                }
+
+                var foreground = PInvoke.GetForegroundWindow();
+                if (foreground == _hwnd || (_launchSteal?.Steals(foreground, click) == true && Reclaim()))
+                {
+                    return;
+                }
+
+                Hide(restoreForeground: false);
+            });
             return;
         }
 
@@ -675,7 +787,14 @@ internal sealed partial class TranslateWindow : Window
 
         var scale = Displays.AtWindow(_hwnd).Scale;
         var width = (int)Math.Round(sender.Size.Width / scale);
+        var changed = Math.Max(MinWidthDip, width) != _widthDip;
         _widthDip = Math.Max(MinWidthDip, width);
+        if (changed)
+        {
+            // 拖宽拖窄：「自动」小字放不放得下要重新量（C5）
+            UpdateHeader();
+        }
+
         if (width < MinWidthDip)
         {
             DispatcherQueue.TryEnqueue(ResizeToContent);
@@ -819,6 +938,8 @@ internal sealed partial class TranslateWindow : Window
         SettingsService.Save();
         TranslateHost.ApplyCopyTranslate();
         UpdateCopyBadge();
+        // 复制即译胶囊占了顶栏：「自动」小字放不放得下重新量（C5）
+        UpdateHeader();
     }
 
     private void UpdateCopyBadge()
@@ -850,16 +971,26 @@ internal sealed partial class TranslateWindow : Window
         var counts = new MenuFlyoutItem { Text = T("共 {0} 条 · 收藏 {1}", total, favorites), IsEnabled = false };
         var copyTranslate = new ToggleMenuFlyoutItem { Text = T("复制即译"), IsChecked = SettingsService.Current.CopyTranslate };
         copyTranslate.Click += (_, _) => SetCopyTranslate(copyTranslate.IsChecked);
+        // 和 设置 › 翻译「截图翻译：在浮窗里看 / 盖回原图」是同一个设置（PLAN-v41 R210，mac 可发现性 H1）
+        var overlay = new ToggleMenuFlyoutItem { Text = T("截图翻译盖回原图"), IsChecked = SettingsService.Current.TranslateScreenshotOverlay };
+        overlay.Click += (_, _) =>
+        {
+            SettingsService.Current.TranslateScreenshotOverlay = overlay.IsChecked;
+            SettingsService.Save();
+        };
         var settings = new MenuFlyoutItem { Text = T("设置…"), KeyboardAcceleratorTextOverride = "Ctrl+," };
         settings.Click += (_, _) => TranslateHost.OpenSettings();
+        // 顺序同 mac MoreMenu：「清空历史…」单独一组放在最后（危险命令放最后，找导出时不擦到它）
         menu.Items.Add(history);
-        menu.Items.Add(clear);
         menu.Items.Add(export);
         menu.Items.Add(counts);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(copyTranslate);
+        menu.Items.Add(overlay);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(settings);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(clear);
     }
 
     private async Task ExportAsync(bool favoritesOnly, bool anki)
@@ -887,11 +1018,46 @@ internal sealed partial class TranslateWindow : Window
         // 按语言认「自动」（PLAN-v37 C：以前拿显示的字比）
         var shownSource = source ?? _coordinator.FixedSource ?? _coordinator.Detected;
         var shownTarget = target ?? _coordinator.Target;
-        SetPill(_sourcePill, shownSource?.DisplayTitle() ?? T("自动检测"), source is null && shownSource is not null);
-        SetPill(_targetPill, shownTarget?.DisplayTitle() ?? T("自动"), target is null && shownTarget is not null);
+        // 窄的时候两个胶囊一起收掉「自动」小字（PLAN-v41 复查 C5，mac ViewThatFits：先摆带「自动」的那一排、量一下放不放得下，
+        // 放不下才换不带的；只收一个会让它看着像固定语言）。原来是按宽度估（不到 400 就不带）
+        var sourceTitle = shownSource?.DisplayTitle() ?? T("自动检测");
+        var targetTitle = shownTarget?.DisplayTitle() ?? T("自动");
+        var sourceAuto = source is null && shownSource is not null;
+        var targetAuto = target is null && shownTarget is not null;
+        // 流式时每来一段字都走到这里：语言、宽、复制即译胶囊都没变就用上次量的结果，不来回重建胶囊
+        var fitKey = $"{sourceTitle}|{targetTitle}|{sourceAuto}|{targetAuto}|{_widthDip}|{_copyBadge.Visibility}";
+        if (fitKey != _autoTagsKey)
+        {
+            _autoTagsKey = fitKey;
+            SetPill(_sourcePill, sourceTitle, sourceAuto);
+            SetPill(_targetPill, targetTitle, targetAuto);
+            _autoTagsFit = !(sourceAuto || targetAuto) || LanguagesFit();
+        }
+
+        SetPill(_sourcePill, sourceTitle, sourceAuto && _autoTagsFit);
+        SetPill(_targetPill, targetTitle, targetAuto && _autoTagsFit);
         var bothAuto = source is null && target is null;
         _swap.IsEnabled = !bothAuto;
         _swap.Opacity = bothAuto ? 0.35 : 1;
+    }
+
+    /// <summary>
+    /// 顶栏左边那一格放不放得下语言那一排（按眼下的胶囊量）：顶栏宽 = 浮窗宽 − 左右 12，减掉复制即译胶囊（露着时）、图钉和「⋯」、两道列间距。
+    /// </summary>
+    private bool LanguagesFit()
+    {
+        var unbounded = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+        _languages.Measure(unbounded);
+        _tools.Measure(unbounded);
+        var badge = 0.0;
+        if (_copyBadge.Visibility == Visibility.Visible)
+        {
+            _copyBadge.Measure(unbounded);
+            badge = _copyBadge.DesiredSize.Width;
+        }
+
+        var room = _widthDip - 24 - badge - _tools.DesiredSize.Width - 2 * _topBar.ColumnSpacing;
+        return _languages.DesiredSize.Width <= room;
     }
 
     private void ShowLanguageMenu(Button anchor, bool target)
@@ -953,10 +1119,8 @@ internal sealed partial class TranslateWindow : Window
         {
             var icon = ElementCompositionPreview.GetElementVisual(_swapIcon);
             icon.CenterPoint = new System.Numerics.Vector3((float)_swapIcon.ActualWidth / 2, (float)_swapIcon.ActualHeight / 2, 0);
-            var turn = icon.Compositor.CreateScalarKeyFrameAnimation();
-            turn.InsertKeyFrame(1f, _swaps * 180f);
-            turn.Duration = TimeSpan.FromSeconds(0.3);
-            icon.StartAnimation("RotationAngleInDegrees", turn);
+            // 转半圈走 glide 弹簧（PLAN-v41 样式对齐，mac 互换钮 Style.Motion.glide），连按几下接着转
+            icon.StartAnimation("RotationAngleInDegrees", Motion.CurveTo(icon.Compositor, _swaps * 180f, new SpringSpec(0.26, 0.10)));
 
             // 新的源胶囊是原来右边那个、新的目标胶囊是原来左边那个：各从原来的位置滑过来。
             _languages.UpdateLayout();
@@ -985,13 +1149,63 @@ internal sealed partial class TranslateWindow : Window
     /// <summary>原文框平时那条线（中性）。</summary>
     private static Brush SourceRest() => Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128));
 
-    /// <summary>原文框的焦点环：on = 强调色，否则中性的细线。</summary>
+    /// <summary>
+    /// 原文框外面那圈光：mac 是强调色 0.18、4 pt 宽、跨在边上的线再模糊 2。WinUI 没有现成的模糊，按那条线模糊后的样子拆成 1 DIP 一圈的
+    /// 几层（往外 1–4、往里 1–2，越远越淡）：inset 负数是往外。
+    /// ponytail: 透明度是按高斯模糊算出来的近似，没和 mac 逐像素比；要更像就换成合成层的 DropShadow（遮罩用一圈形状）。
+    /// </summary>
+    private static readonly (double Inset, byte Alpha)[] GlowRings =
+    {
+        (-4, 8), (-3, 17), (-2, 28), (-1, 38), (1, 31), (2, 18),
+    };
+
+    /// <summary>原文框上的一层 1 DIP 的圈：inset 往里缩（负数往外放），圆角跟着；brush 是 null 时由 SourceRing 上色。</summary>
+    private static Border SourceRingLayer(double corner, double inset, Brush? brush, double opacity)
+    {
+        var ring = new Border
+        {
+            Margin = new Thickness(inset),
+            CornerRadius = new CornerRadius(Math.Max(0, corner - inset)),
+            BorderThickness = new Thickness(1),
+            BorderBrush = brush ?? new SolidColorBrush(Colors.Transparent),
+            IsHitTestVisible = false,
+            Opacity = opacity,
+        };
+        if (inset == 0)
+        {
+            ring.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) };
+        }
+
+        return ring;
+    }
+
+    /// <summary>
+    /// 原文框的焦点环：on = 强调色 0.55 的线 + 外面一圈强调色的光（PLAN-v7 写好的、PLAN-v41 照 mac InputBox 改：原来是不透明的强调色、没有光），
+    /// 否则中性的细线；换的时候 0.12 s 淡变（关了动画效果也淡变：只是透明度）。强调色每次亮的时候现取（设置里换过强调色）。
+    /// </summary>
     private void SourceRing(bool on)
     {
-        if (_sourceBox is not null)
+        if (_sourceFocusRing is null || _sourceGlow is null || _sourceRestRing is null)
         {
-            _sourceBox.BorderBrush = on ? new SolidColorBrush(Theme.AccentColor) : SourceRest();
+            return;
         }
+
+        if (on)
+        {
+            var accent = Theme.AccentColor;
+            _sourceFocusRing.BorderBrush = new SolidColorBrush(Theme.Argb(140, accent.R, accent.G, accent.B));
+            for (var index = 0; index < GlowRings.Length && index < _sourceGlow.Children.Count; index++)
+            {
+                if (_sourceGlow.Children[index] is Border ring)
+                {
+                    ring.BorderBrush = new SolidColorBrush(Theme.Argb(GlowRings[index].Alpha, accent.R, accent.G, accent.B));
+                }
+            }
+        }
+
+        _sourceFocusRing.Opacity = on ? 1 : 0;
+        _sourceGlow.Opacity = on ? 1 : 0;
+        _sourceRestRing.Opacity = on ? 0 : 1;
     }
 
     private void SetSourceQuietly(string text)
@@ -1019,8 +1233,8 @@ internal sealed partial class TranslateWindow : Window
             ? SpeechText.Key(sourceWord, Speech.PreferredAccent)
             : _coordinator.SourceText;
         var speaking = hasSource && Speech.Speaking == sourceKey;
-        _speakIcon.Glyph = speaking ? Glyphs.VolumeOn : Glyphs.Volume;
-        _speakIcon.Foreground = speaking ? new SolidColorBrush(Theme.AccentColor) : Theme.SecondaryText();
+        // 朗读中喇叭波纹轮换、颜色不变（PLAN-v41 复查 T26，mac 原文那一排的朗读：secondary + variableColor；原来换成强调色）
+        SpeakerWave.Set(_speakIcon, speaking);
         var favorite = _coordinator.IsFavorite;
         _star.IsEnabled = _coordinator.Primary is not null;
         _starIcon.Glyph = favorite ? Glyphs.StarFilled : Glyphs.Star;
@@ -1029,6 +1243,8 @@ internal sealed partial class TranslateWindow : Window
         // 查单个词时结果是一段释义，不能拿去替换。
         _replace.Visibility = _coordinator.Replace is not null && !_coordinator.IsWordLookup ? Visibility.Visible : Visibility.Collapsed;
         _replace.IsEnabled = _coordinator.CanReplace;
+        // 钉图归截图这个功能：截图关着时不给（mac 同）
+        _overlay.Visibility = _coordinator.OverlayShot is not null && Features.IsOn(Feature.Screenshot) ? Visibility.Visible : Visibility.Collapsed;
         var needs = _coordinator.NeedsTranslate;
         if (needs != (_translateCapsule.Visibility == Visibility.Visible))
         {
@@ -1146,17 +1362,32 @@ internal sealed partial class TranslateWindow : Window
             ? "notice:" + notice
             : TranslateServiceStore.Instance?.Enabled.Any() != true
                 ? "none"
-                : _coordinator.Cards.Count == 0 ? "empty" : "cards";
+                : _coordinator.Cards.Count == 0
+                    ? _coordinator.OnlyDictionaries ? "dictionaries" : "empty"
+                    : "cards";
         var showsCards = mode == "cards";
-        _cardsScroll.Visibility = showsCards && !_historyVisible ? Visibility.Visible : Visibility.Collapsed;
-        _emptyHost.Visibility = !showsCards && !_historyVisible ? Visibility.Visible : Visibility.Collapsed;
+        var pane = _historyVisible ? ResultsPane.History : showsCards ? ResultsPane.Cards : ResultsPane.Empty;
+        // 换一种时 settle 交叉淡变（PLAN-v41 复查 T10，mac TranslatePanelView：resultsPhase、showsHistory 两处 .animation(settle)）：
+        // 新的淡入、旧的淡出完才收起；收着时直接换（mac a9426e4b：收着时的变化不带动画）
+        var animate = _visible;
         if (!showsCards && mode != _emptyKey)
         {
             _emptyKey = mode;
-            _emptyHost.Children.Clear();
-            _emptyHost.Children.Add(EmptyContent(mode));
+            var old = _emptyHost.Children.OfType<FrameworkElement>().ToList();
+            var content = EmptyContent(mode);
+            _emptyHost.Children.Add(content);
+            // 空白 ↔ 提示 ↔ 没有服务 ↔ 只能查词之间：新旧两块叠在一起淡变
+            var crossfade = animate && pane == ResultsPane.Empty && _pane == ResultsPane.Empty && old.Count > 0;
+            foreach (var element in old)
+            {
+                element.IsHitTestVisible = false;
+                Motion.Crossfade(element, show: false, fromZero: false, animate: crossfade, () => _emptyHost.Children.Remove(element));
+            }
+
+            Motion.Crossfade(content, show: true, fromZero: true, animate: crossfade);
         }
 
+        ShowPane(pane, animate);
         if (showsCards)
         {
             _emptyKey = string.Empty;
@@ -1164,28 +1395,106 @@ internal sealed partial class TranslateWindow : Window
         }
     }
 
+    /// <summary>结果区眼下露着哪一块（卡片 / 空状态 / 历史）；None = 还没摆过。</summary>
+    private enum ResultsPane
+    {
+        None,
+        Cards,
+        Empty,
+        History,
+    }
+
+    private ResultsPane _pane = ResultsPane.None;
+
+    /// <summary>
+    /// 换露着的那一块：新的显出来淡入（原来就露着、正在淡出的从眼下的透明度接着淡回来），旧的淡出、完了才收起（这期间点不到它）。
+    /// animate 是 false 或第一次摆时直接到位。
+    /// </summary>
+    private void ShowPane(ResultsPane pane, bool animate)
+    {
+        if (pane == _pane)
+        {
+            return;
+        }
+
+        var previous = _pane;
+        _pane = pane;
+        foreach (var (name, element) in new (ResultsPane, FrameworkElement)[]
+                 {
+                     (ResultsPane.Cards, _cardsScroll), (ResultsPane.Empty, _emptyHost), (ResultsPane.History, _history),
+                 })
+        {
+            if (name == pane)
+            {
+                var hidden = element.Visibility == Visibility.Collapsed;
+                element.Visibility = Visibility.Visible;
+                element.IsHitTestVisible = true;
+                Motion.Crossfade(element, show: true, fromZero: hidden, animate: animate && previous != ResultsPane.None);
+            }
+            else if (element.Visibility == Visibility.Visible)
+            {
+                element.IsHitTestVisible = false;
+                Motion.Crossfade(element, show: false, fromZero: false, animate: animate && name == previous, () =>
+                {
+                    if (_pane != name)
+                    {
+                        element.Visibility = Visibility.Collapsed;
+                    }
+                });
+            }
+        }
+    }
+
     private FrameworkElement EmptyContent(string mode)
     {
         if (mode.StartsWith("notice:", StringComparison.Ordinal))
         {
-            return EmptyState.Create(Glyphs.Info, mode["notice:".Length..], string.Empty);
+            var notice = EmptyState.Create(Glyphs.Info, mode["notice:".Length..], string.Empty);
+            notice.Padding = new Thickness(0);
+            return notice;
         }
 
-        if (mode == "none")
+        if (mode is "none" or "dictionaries")
         {
-            var panel = EmptyState.Create(Glyphs.Translate, T("没有启用的翻译服务"), string.Empty);
+            // 「只能查单词」（PLAN-v41，mac 第五轮体检 U8）：原文不是单词、启用的服务都只能查词，下面一句说明再给同一颗按钮
+            // 「只能查单词」是一本书（PLAN-v41 复查 A5，mac character.book.closed → Segoe Dictionary）
+            var panel = mode == "none"
+                ? EmptyState.Create(Glyphs.Translate, T("没有启用的翻译服务"), string.Empty)
+                : EmptyState.Create(Glyphs.Dictionary, T("启用的服务只能查单词"), T("翻译句子要再启用一个翻译服务"));
+            // 结果区四周已经留了 20（mac EmptyState 自己不留边）
+            panel.Padding = new Thickness(0);
+            // 主按钮是强调色胶囊（PLAN-v41 样式对齐，mac BrandButtonStyle），不是系统的方角强调色按钮
             var open = new Button
             {
                 Content = T("打开翻译设置"),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Style = Theme.Style("AccentButtonStyle"),
+                Height = 28,
+                MinHeight = 0,
+                Padding = new Thickness(14, 0, 14, 0),
+                CornerRadius = new CornerRadius(14),
+                BorderThickness = new Thickness(0),
+                FontWeight = FontWeights.SemiBold,
+                Background = new SolidColorBrush(Theme.AccentColor),
+                Foreground = new SolidColorBrush(Theme.OnAccentColor),
             };
+            Plain(open, new SolidColorBrush(Theme.OnAccentColor));
+            Motion.PressScale(open);
+            // 说明和按钮之间 12（mac VStack(spacing: 12)；空状态自己的间距是 8）
+            if (mode == "dictionaries")
+            {
+                open.Margin = new Thickness(0, 4, 0, 0);
+            }
+
             open.Click += (_, _) => TranslateHost.OpenSettings();
             panel.Children.Add(open);
             return panel;
         }
 
         var empty = EmptyState.Create(Glyphs.Translate, T("划词、截图或输入后开始翻译"), string.Empty);
+        empty.Padding = new Thickness(0);
+        // 三行快捷键之间 6（mac TranslatePanelView 空状态）
+        var rows = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        empty.Children.Add(rows);
         foreach (var action in new[] { HotKeyActions.SelectionTranslate, HotKeyActions.ScreenshotTranslate, HotKeyActions.InputTranslate })
         {
             var row = new Grid { Width = 200 };
@@ -1202,7 +1511,7 @@ internal sealed partial class TranslateWindow : Window
                 : (FrameworkElement)KeyCap.Combo(shortcut.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
             keys.HorizontalAlignment = HorizontalAlignment.Right;
             row.Children.Add(keys);
-            empty.Children.Add(row);
+            rows.Children.Add(row);
         }
 
         return empty;
@@ -1317,6 +1626,8 @@ internal sealed partial class TranslateWindow : Window
 
     private void OnSpeechChanged()
     {
+        // 喇叭波纹的表清掉，下面各处按眼下在读哪一段重新登记（重建掉的读音小喇叭不留在表里）
+        SpeakerWave.Reset();
         RefreshSourceArea();
         foreach (var view in _cardViews.Values)
         {
@@ -1335,11 +1646,10 @@ internal sealed partial class TranslateWindow : Window
 
         _historyVisible = show;
         _history.Reset();
-        _history.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        // 露出 / 收起和结果区一起 settle 交叉淡变（RefreshResults → ShowPane，PLAN-v41 复查 T10）
         RefreshResults();
         if (show)
         {
-            Motion.FadeIn(_history, MotionCurves.FadeInSeconds);
             _history.FocusSearch();
         }
         else
@@ -1497,7 +1807,7 @@ internal sealed partial class TranslateWindow : Window
         {
             body = TranslateHistoryView.PanelHeight;
         }
-        else if (_cardsScroll.Visibility == Visibility.Visible)
+        else if (_pane == ResultsPane.Cards)
         {
             _cardsPanel.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
             body = _cardsPanel.DesiredSize.Height;
@@ -1516,10 +1826,52 @@ internal sealed partial class TranslateWindow : Window
         return (desired, mustFit);
     }
 
+    /// <summary>浮窗改高度的那段弹簧（PLAN-v41 样式对齐，mac 浮窗高度：变高 0.18 s、变矮 0.14 s，不回弹）：起点、终点、开始的时刻。</summary>
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _heightTimer;
+    private RectInt32 _heightFrom;
+    private RectInt32 _heightTo;
+    private WorkArea _heightWork;
+    private long _heightStarted;
+
+    /// <summary>出字时（有卡片在生成中、而且已经有字）浮窗跟着字一行行长，不带动画（mac：出字时和变化不到 8 pt 时直接到位）。</summary>
+    private bool Streaming => _coordinator.Cards.Any(card => card.State == CardState.Running && card.Text.Length > 0);
+
+    private void StepHeight()
+    {
+        var duration = _heightTo.Height >= _heightFrom.Height ? 0.18 : 0.14;
+        var t = (Environment.TickCount64 - _heightStarted) / 1000.0 / duration;
+        var p = t >= 1 ? 1 : SpringEase.Progress(t, 0);
+        if (t >= 1)
+        {
+            _heightTimer?.Stop();
+        }
+
+        // 只插高度；位置每帧读眼下的（PLAN-v41 复查 B2，同 OverlayWindow.ApplyHeight）：弹簧走着时拖顶栏挪了窗口不被拽回开始那一刻的位置，
+        // 长出工作区底边就整块往上挪
+        var height = (int)Math.Round(_heightFrom.Height + (_heightTo.Height - _heightFrom.Height) * p);
+        _resizing = true;
+        try
+        {
+            var position = AppWindow.Position;
+            var rect = MonitorLayout.Clamp(new PixelRect(position.X, position.Y, _heightTo.Width, height), _heightWork);
+            AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+        }
+        catch (Exception ex)
+        {
+            _heightTimer?.Stop();
+            Log.Warn($"translate.resize-step-failed {ex.GetType().Name}");
+        }
+        finally
+        {
+            _resizing = false;
+        }
+    }
+
     private void ResizeToContent()
     {
         if (!_visible || _resize.IsSizing)
         {
+            _heightTimer?.Stop();
             return;
         }
 
@@ -1530,16 +1882,42 @@ internal sealed partial class TranslateWindow : Window
             var heightDip = TranslateSession.PanelHeight(desired, mustFit, display.Work.Height / display.Scale, SettingsService.Current.TranslateWindowMaxHeight);
             var widthPx = MonitorLayout.Pixels(_widthDip, display.Scale);
             var heightPx = MonitorLayout.Pixels(heightDip, display.Scale);
-            if (Math.Abs(AppWindow.Size.Height - heightPx) < 2 && Math.Abs(AppWindow.Size.Width - widthPx) < 2)
+            // 弹簧还在走时按它的终点比（眼下的帧是半路上的；按眼下的比，往高里刚起步又要回原来的高度会被跳过，停在高的那头，同 mac 17c8252b）
+            var current = _heightTimer?.IsRunning == true ? (_heightTo.Width, _heightTo.Height) : (AppWindow.Size.Width, AppWindow.Size.Height);
+            if (Math.Abs(current.Item2 - heightPx) < 2 && Math.Abs(current.Item1 - widthPx) < 2)
             {
                 return;
             }
 
-            _resizing = true;
             // 往下长出了工作区就整块往上挪（屏幕上方出现的浮窗翻长文时最容易碰到；同 mac setContentHeight）。
             var position = AppWindow.Position;
             var rect = MonitorLayout.Clamp(new PixelRect(position.X, position.Y, widthPx, heightPx), display.Work);
-            AppWindow.MoveAndResize(new RectInt32(rect.X, rect.Y, rect.Width, rect.Height));
+            var target = new RectInt32(rect.X, rect.Y, rect.Width, rect.Height);
+            var from = new RectInt32(position.X, position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+            // 高度变了 8 以上、宽没变、没在出字、没关动画：走弹簧（PLAN-v41，mac 0.18 / 0.14）；别的直接到位
+            if (!Motion.Reduced && !Streaming && Math.Abs(from.Width - target.Width) < 2 &&
+                Math.Abs(from.Height - target.Height) >= MonitorLayout.Pixels(8, display.Scale))
+            {
+                // 正在走的那段：从眼下的帧接着走到新的终点
+                _heightFrom = from;
+                _heightTo = target;
+                _heightWork = display.Work;
+                _heightStarted = Environment.TickCount64;
+                if (_heightTimer is null)
+                {
+                    _heightTimer = DispatcherQueue.CreateTimer();
+                    _heightTimer.Interval = TimeSpan.FromMilliseconds(16);
+                    _heightTimer.IsRepeating = true;
+                    _heightTimer.Tick += (_, _) => StepHeight();
+                }
+
+                _heightTimer.Start();
+                return;
+            }
+
+            _heightTimer?.Stop();
+            _resizing = true;
+            AppWindow.MoveAndResize(target);
         }
         catch (Exception ex)
         {
@@ -1667,9 +2045,26 @@ internal sealed partial class TranslateWindow : Window
             Background = Theme.Brush("Kitty.Fill.Control", Theme.Argb(15, 0, 0, 0)),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        Plain(button, Theme.PrimaryText());
         ToolTipService.SetToolTip(button, name);
         AutomationProperties.SetName(button, name);
         return button;
+    }
+
+    /// <summary>
+    /// 翻译浮窗上的按钮照 mac 的无边框 / plain 按钮：悬停、按下时不冒 WinUI 默认的灰底、不换字色（PLAN-v41 样式对齐；
+    /// 轻量样式要在按钮进树之前设，同 ScreenshotCard.ApplyHudSkin）。底色、字色就是平时那一份；禁用时照旧用系统的禁用色。
+    /// </summary>
+    private static void Plain(Button button, Brush foreground)
+    {
+        var fill = button.Background ?? new SolidColorBrush(Colors.Transparent);
+        var clear = new SolidColorBrush(Colors.Transparent);
+        button.Resources["ButtonBackgroundPointerOver"] = fill;
+        button.Resources["ButtonBackgroundPressed"] = fill;
+        button.Resources["ButtonBorderBrushPointerOver"] = clear;
+        button.Resources["ButtonBorderBrushPressed"] = clear;
+        button.Resources["ButtonForegroundPointerOver"] = foreground;
+        button.Resources["ButtonForegroundPressed"] = foreground;
     }
 
     private static void SetPill(Button pill, string title, bool autoTag)
@@ -1696,10 +2091,8 @@ internal sealed partial class TranslateWindow : Window
             var accent = Theme.AccentColor;
             row.Children.Add(new Border
             {
-                Padding = new Thickness(4, 1, 4, 1),
-                CornerRadius = new CornerRadius(7),
-                // 「自动」灰字（PLAN-v26 T5，同 mac 0.10.3）：顶上不再同时亮三四处强调色
-                Background = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 128, 128, 128)),
+                // 「自动」灰字、没有底（PLAN-v26 T5；PLAN-v41 样式对齐：mac 是次要灰字、左右留 4，不垫底色）
+                Padding = new Thickness(4, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
@@ -1737,9 +2130,43 @@ internal sealed partial class TranslateWindow : Window
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        Plain(button, Theme.SecondaryText());
         ToolTipService.SetToolTip(button, name);
         AutomationProperties.SetName(button, name);
         return button;
+    }
+
+    /// <summary>
+    /// 原文那一排右边带字的动作（「替换原文」「盖回原图」，mac .labelStyle(.titleAndIcon)、13 medium、无边框）：图标 + 字，次要色，
+    /// 平时收着，RefreshSourceArea 按这次的来源露出来。
+    /// </summary>
+    private static Button TextActionButton(string glyph, string title)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
+        var button = new Button
+        {
+            Content = content,
+            Height = 24,
+            MinHeight = 0,
+            MinWidth = 0,
+            Padding = new Thickness(0),
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Foreground = Theme.SecondaryText(),
+            Visibility = Visibility.Collapsed,
+        };
+        Plain(button, Theme.SecondaryText());
+        AutomationProperties.SetName(button, title);
+        return button;
+    }
+
+    /// <summary>截图翻译交过来的那块图（TranslateHost.ShowRecognized，PLAN-v41 R210）：原文那一排露出「盖回原图」。</summary>
+    public void SetOverlayShot(TranslateOverlayShot? shot)
+    {
+        _coordinator.OverlayShot = shot;
+        RefreshSourceArea();
     }
 
     /// <summary>原文框右下角的「翻译 ↩」：强调色实心胶囊（24 高、左右 12、12 semibold），只在原文改过、还没重译时出现。</summary>
@@ -1761,6 +2188,8 @@ internal sealed partial class TranslateWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
+        // 悬停时照旧是强调色实心、白字（WinUI 默认会换成灰底黑字）
+        Plain(button, new SolidColorBrush(Theme.OnAccentColor));
         ToolTipService.SetToolTip(button, T("翻译改过的原文（Enter）"));
         AutomationProperties.SetName(button, T("翻译"));
         return button;

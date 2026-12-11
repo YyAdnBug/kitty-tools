@@ -1,4 +1,4 @@
-// 列表的滑动高亮（PLAN-v7 §2.2）：一块会移动的 Kitty.Fill.Selected，圆角 4。
+// 列表的滑动高亮（PLAN-v7 §2.2）：一块会移动的 Kitty.Fill.Selected，圆角 10（PLAN-v41 复查 C7，mac Style.Radius.card）。
 // 位置和高度由调用方按前缀和 / 行高算好传进来；键盘移动用 Snap，鼠标点选 / 透镜展开用弹簧。
 using KittyTools.Core;
 using Microsoft.UI.Xaml;
@@ -20,7 +20,7 @@ internal sealed partial class ListHighlight : Grid
         VerticalAlignment = VerticalAlignment.Top;
         _fill = new Border
         {
-            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            CornerRadius = new CornerRadius(LauncherListLayout.HighlightRadius),
             Background = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(0x12, 0, 0, 0)),
         };
         Children.Add(_fill);

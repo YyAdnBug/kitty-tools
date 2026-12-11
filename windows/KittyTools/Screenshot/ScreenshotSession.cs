@@ -1313,9 +1313,11 @@ internal sealed class ScreenshotSession
                 return;
             }
 
+            // 浮窗上的「盖回原图」要的那块图和它在屏幕上的位置（PLAN-v41 R210，mac bbf72a35）：先算好，Finish 会放掉冻结帧
+            var shot = new TranslateOverlayShot(image.Bgra, image.Width, image.Height, GlobalRect(screen, selection), screen.Scale);
             Finish();
             // 原文记进剪贴板历史（开了「复制识别出的原文」就当复制一次），浮窗照「浮窗位置」放（PLAN-v9-translate F6、D2）。
-            TranslateHost.ShowRecognized(text);
+            TranslateHost.ShowRecognized(text, shot);
         }
         catch (Exception ex)
         {

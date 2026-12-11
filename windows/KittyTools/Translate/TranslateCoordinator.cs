@@ -17,6 +17,11 @@ using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
+/// <summary>
+/// 截图翻译交给浮窗的那块图（PLAN-v41 R210）：选区连标注合成的 BGRA（和冻结帧 1:1）、它在屏幕上的位置（物理像素）、那块屏每 DIP 几个像素。
+/// </summary>
+internal sealed record TranslateOverlayShot(byte[] Bgra, int Width, int Height, PixelBounds Bounds, double Scale);
+
 internal sealed class TranslateCard
 {
     public required TranslateServiceConfig Service { get; init; }
@@ -124,6 +129,18 @@ internal sealed class TranslateCoordinator
 
     public ReplaceTarget? Replace { get; private set; }
 
+    /// <summary>
+    /// 这次原文来自截图翻译、知道选区在哪（截图翻译、截图工具栏的「翻译」；PLAN-v41 R210，mac bbf72a35 可发现性 H1）：原文那一排多一颗
+    /// 「盖回原图」，点了把译文盖回这张图、钉在框选的原处。别的来源开始翻译、清空、浮窗收起时清掉（整块选区的像素，不一直留着）。
+    /// </summary>
+    public TranslateOverlayShot? OverlayShot { get; set; }
+
+    /// <summary>
+    /// 这次的原文不是单词、启用的服务却都只能查词（有道词典）：一张卡都没开，结果区说「启用的服务只能查单词」、带「打开翻译设置」，
+    /// 不当成还没开始翻译（PLAN-v41，mac TranslateCoordinator.onlyDictionaries，第五轮体检 U8）。
+    /// </summary>
+    public bool OnlyDictionaries { get; private set; }
+
     /// <summary>刚被复制的卡（Ctrl+1–9、卡上的复制、自动复制），卡上短暂显示对勾。</summary>
     public string? CopiedCard { get; private set; }
 
@@ -188,6 +205,8 @@ internal sealed class TranslateCoordinator
         MissedSelection = missedSelection;
         TranslatedSource = null;
         Replace = null;
+        OverlayShot = null;
+        OnlyDictionaries = false;
         _copiedSource = null;
         _request = null;
         _cards.Clear();
@@ -255,6 +274,8 @@ internal sealed class TranslateCoordinator
     {
         SourceText = text;
         Replace = replace;
+        // 截图翻译在这之后另设（TranslateHost.ShowRecognized）
+        OverlayShot = null;
         _copiedSource = fromCopy ? text.Trim() : null;
         Start();
     }
@@ -291,6 +312,7 @@ internal sealed class TranslateCoordinator
         IsWordLookup = plan.Request.IsWord;
         _recordedPrimary = null;
         _cards.Clear();
+        OnlyDictionaries = false;
         if (TranslateServiceStore.Instance is { } store)
         {
             // 系统翻译、不认识的种类不开卡（V2、V3）；词典类服务只查单词和短语（V4）；折叠着的不自动翻译，点开再翻（PLAN-v22）
@@ -303,6 +325,8 @@ internal sealed class TranslateCoordinator
                     Service = service,
                     State = TranslateSession.StartState(collapsed.Contains(service.Id)),
                 }));
+            OnlyDictionaries = _cards.Count == 0 &&
+                               store.Enabled.Any(service => TranslateKinds.IsRunnable(service.Kind) && TranslateKinds.IsDictionary(service.Kind));
         }
 
         Changed?.Invoke();

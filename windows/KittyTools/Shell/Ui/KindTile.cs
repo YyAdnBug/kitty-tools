@@ -163,10 +163,11 @@ internal static class KindTile
             Offset = 0,
             Color = Color.FromArgb(242, color.R, color.G, color.B),
         });
+        // 下面一档不透明、和黑色按 18% 混（PLAN-v41 样式对齐，mac Style.swift 色块：0.95 → 不透明 × 0.82）
         gradient.GradientStops.Add(new GradientStop
         {
             Offset = 1,
-            Color = Color.FromArgb(191, color.R, color.G, color.B),
+            Color = Color.FromArgb(255, (byte)(color.R * 0.82), (byte)(color.G * 0.82), (byte)(color.B * 0.82)),
         });
         return new Border
         {
@@ -238,6 +239,8 @@ internal static class KindTile
         LauncherKind.Prompt when target.StartsWith(ExchangeRates.PromptTarget, StringComparison.Ordinal) => "calculator",
         // 「添加…插件」：那个插件的家族色（插件的键就是家族名，PLAN-v31）；「awake …」那几行：保持唤醒的靛紫（PLAN-v20 K1 K2）
         LauncherKind.Prompt when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..],
+        // 设置项那一行（PLAN-v41 R209）：那一页的家族色（同设置窗侧栏的搜索结果）
+        LauncherKind.Prompt when SettingsIndex.FromLauncher(target) is { } setting => SettingsWindow.FamilyForPage(setting.Page),
         LauncherKind.Prompt when KeepAwakeLauncher.IsKeepAwake(target) => "keepAwake",
         _ => FamilyOf(kind),
     };
@@ -253,6 +256,8 @@ internal static class KindTile
         LauncherKind.Prompt => target switch
         {
             "file-open" or "file-find" => Glyphs.Search,
+            // 「在文件里搜「x」」（PLAN-v41 复查 A4，mac doc.text.magnifyingglass；Segoe 没有带放大镜的文档，用文档）
+            FileSearchHints.FallbackTarget => Glyphs.File,
             "system-quit" => Glyphs.Close,
             "system-hide" => Glyphs.Minimize,
             "system-forcequit" => Glyphs.Error,
@@ -264,6 +269,8 @@ internal static class KindTile
             _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
             // 「添加…插件」：那个插件自己的图标（同 LauncherActions 那一张，PLAN-v31 / v32）
             _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => LauncherActions.GlyphOf(target),
+            // 设置项那一行：那一页的图标
+            _ when SettingsIndex.FromLauncher(target) is { } setting => SettingsWindow.PageGlyph(setting.Page),
             _ => Glyphs.Search,
         },
         _ => GlyphOf(kind),

@@ -22,6 +22,9 @@ namespace KittyTools;
 public sealed partial class LauncherPanel : UserControl
 {
     private readonly LauncherListView _list = new();
+
+    /// <summary>脚本的一整页（看全文 / 全部输出）：开着时原地换掉列表（PLAN-v41 复查 MD:74）。</summary>
+    private readonly ScriptPageView _page = new() { Visibility = Visibility.Collapsed };
     private readonly ClipPalette _palette = new();
     private readonly Dictionary<string, BitmapImage> _icons = new();
     private readonly Dictionary<string, byte[]?> _pathIcons = new(StringComparer.OrdinalIgnoreCase);
@@ -49,6 +52,8 @@ public sealed partial class LauncherPanel : UserControl
     {
         InitializeComponent();
         SearchLineControl.ExtendHairline();
+        // 底栏左边：色块（自己包在 24 宽的格子里）和种类名间距 10（PLAN-v41 复查 B1，mac resultBar 只在启动器这么摆）
+        Footer.Left.Spacing = 10;
         SearchBox.PlaceholderText = Placeholder;
         AutomationProperties.SetName(SearchBox, Placeholder);
         SearchBox.TextChanged += OnSearchTextChanged;
@@ -71,6 +76,7 @@ public sealed partial class LauncherPanel : UserControl
         _shiftTimer.Tick += (_, _) => SetAlternate(LauncherAlternate.Shift);
 
         ListHost.Children.Insert(0, _list);
+        ListHost.Children.Insert(1, _page);
         // 菜单下面垫一层：点到菜单外面只关菜单，不落到后面的结果上（剪贴板那边用户报过点击穿透）。
         ListHost.Children.Add(_palette.Scrim);
         ListHost.Children.Add(_palette);
@@ -87,7 +93,7 @@ public sealed partial class LauncherPanel : UserControl
             // 多选（L3）：Ctrl 点勾上 / 去掉一行，Shift 点从起点勾到这一行；平常的点清掉勾选
             if (IsDown(VirtualKey.Control) && CanMark(index))
             {
-                var marks = _marked.Count == 0 && CanMark(_selected) ? new HashSet<string> { Model!.Results[_selected].Id } : new HashSet<string>(_marked);
+                var marks = _marked.Count == 0 && CanMark(_selected) && _selected != index ? new HashSet<string> { Model!.Results[_selected].Id } : new HashSet<string>(_marked);
                 var id = Model!.Results[index].Id;
                 if (!marks.Remove(id))
                 {
@@ -169,11 +175,18 @@ public sealed partial class LauncherPanel : UserControl
                 return LauncherListLayout.SearchHeight;
             }
 
+            // 脚本那一页：搜索线 + 320 + 底栏（mac height(for:) 的 review / output）
+            if (model.Page is not null)
+            {
+                return LauncherListLayout.SearchHeight + LauncherListLayout.PageHeight + LauncherListLayout.BarHeight;
+            }
+
             var heights = model.Results.Select(item => LauncherListLayout.HeightOf(item.Kind)).ToList();
-            // 拖下边定的最多几行（PLAN-v14 V10，null = 默认 8.5）
+            // 拖下边定的最多几行（PLAN-v14 V10，null = 默认 8.5）；打不开那一行另加 28（mac height(for:)）
             return LauncherListLayout.PanelHeight(
                 heights, model.Groups.Count, model.ShowsEmptyText, _palette.IsOpen ? _paletteHeight : 0,
-                PanelMetrics.StoredRows(SettingsService.Current.LauncherPanelRows) ?? LauncherListLayout.VisibleRows);
+                PanelMetrics.StoredRows(SettingsService.Current.LauncherPanelRows) ?? LauncherListLayout.VisibleRows) +
+                (model.Error is null ? 0 : LauncherListLayout.ErrorHeight);
         }
     }
 
@@ -185,7 +198,33 @@ public sealed partial class LauncherPanel : UserControl
     /// 连搜索线底下的发丝线一起（面板只剩搜索线）。有就地提示、「更新到 x」时照常露出来。
     /// </summary>
     private bool ShowsBar => Model is not { } model || model.Results.Count > 0 || model.ShowsEmptyText || _palette.IsOpen ||
-                             Footer.HasNotice || UpdateService.OfferedVersion is not null;
+                             Footer.HasNotice || UpdateService.OfferedVersion is not null || model.Error is not null ||
+                             model.Page is not null;
+
+    /// <summary>
+    /// 打不开那一行（PLAN-v41 复查 L23，mac model.error）：出现时 settle 淡入，清掉时直接收（打字是热路径）。
+    /// </summary>
+    private void ApplyError()
+    {
+        var error = Model?.Error;
+        var shown = ErrorRow.Visibility == Visibility.Visible;
+        if (error is null)
+        {
+            ErrorRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var danger = Theme.Brush("Kitty.Danger", Windows.UI.Color.FromArgb(255, 196, 43, 28));
+        ErrorIcon.Foreground = danger;
+        ErrorText.Foreground = danger;
+        ErrorText.Text = error;
+        ErrorRow.Visibility = Visibility.Visible;
+        if (!shown)
+        {
+            Motion.FadeIn(ErrorRow, MotionCurves.Of(MotionCurve.Settle)!.Value.Duration);
+            Announce(error);
+        }
+    }
 
     private void ApplyBar()
     {
@@ -220,6 +259,7 @@ public sealed partial class LauncherPanel : UserControl
             HeightRequested?.Invoke(ContentHeightDip, false);
         };
         model.Announce = Announce;
+        model.PageChanged = OnPageChanged;
         model.ResultsChanged = keep =>
         {
             if (_active)
@@ -269,7 +309,128 @@ public sealed partial class LauncherPanel : UserControl
         _keyHintTimer.Stop();
         _shiftTimer.Stop();
         _showKeyHints = false;
+        _page.Hide();
+        _page.Visibility = Visibility.Collapsed;
         Footer.HideNotice();
+    }
+
+    /// <summary>
+    /// 脚本那一页出来 / 长了 / 收掉（mac pagePhase）：列表和那一页交叉淡变（settle）；输出一行行冒出来时只换字、不动画。
+    /// </summary>
+    private void OnPageChanged()
+    {
+        if (!_active || Model is not { } model)
+        {
+            return;
+        }
+
+        var settle = MotionCurves.Of(MotionCurve.Settle)!.Value.Duration;
+        var was = _page.Visibility == Visibility.Visible;
+        if (model.Page is not { } page)
+        {
+            if (was)
+            {
+                _page.Hide();
+                _page.Visibility = Visibility.Collapsed;
+                Render(_selectedId, resetScroll: false);
+                Motion.FadeIn(_list, settle);
+                FocusSearch();
+            }
+
+            return;
+        }
+
+        CloseMenu();
+        _page.Show(page);
+        _page.Visibility = Visibility.Visible;
+        _list.Visibility = Visibility.Collapsed;
+        EmptyText.Visibility = Visibility.Collapsed;
+        if (!was)
+        {
+            Motion.FadeIn(_page, settle);
+        }
+
+        _footerKey = string.Empty;
+        UpdateFooter();
+        ApplyBar();
+        if (!was)
+        {
+            HeightRequested?.Invoke(ContentHeightDip, AnimatesHeight);
+        }
+
+        if (page.IsReview && !page.IsRunnable)
+        {
+            // 看全文刚出来那 1 秒「运行」是灰的：到点再画一次底栏（mac isSettled）
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(LauncherModel.ReviewDwellMs + 50);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                if (Model?.Page == page)
+                {
+                    _footerKey = string.Empty;
+                    UpdateFooter();
+                }
+            };
+            timer.Start();
+        }
+    }
+
+    /// <summary>脚本那一页的按键（mac handleCommand 在 review / output 时）：返回 true = 已经处理。</summary>
+    private bool HandlePageKey(KeyRoutedEventArgs e, LauncherModel model, bool control)
+    {
+        if (model.Page is not { } page)
+        {
+            return false;
+        }
+
+        switch (e.Key)
+        {
+            case VirtualKey.Escape:
+                e.Handled = true;
+                if (page.IsReview)
+                {
+                    model.CancelReview();
+                }
+                else
+                {
+                    model.CloseOutput();
+                }
+
+                return true;
+            case VirtualKey.Enter:
+                e.Handled = true;
+                if (page.IsReview)
+                {
+                    model.ApproveReview();
+                }
+                else
+                {
+                    model.PasteOutput();
+                }
+
+                AfterAction();
+                return true;
+            case VirtualKey.C when control && !page.IsReview && SearchBox.SelectionLength == 0:
+                e.Handled = true;
+                model.CopyOutput();
+                return true;
+            case VirtualKey.R when control && !page.IsReview:
+                e.Handled = true;
+                model.RerunOutput();
+                return true;
+            case VirtualKey.Up or VirtualKey.Down:
+                e.Handled = true;
+                _page.Scroll(e.Key == VirtualKey.Down ? 1 : -1);
+                return true;
+            case VirtualKey.PageUp or VirtualKey.PageDown:
+                e.Handled = true;
+                _page.Scroll(e.Key == VirtualKey.PageDown ? 2 : -2);
+                return true;
+            default:
+                return false;
+        }
     }
 
     public void FocusSearch()
@@ -445,11 +606,24 @@ public sealed partial class LauncherPanel : UserControl
             Footer.HideNotice();
         }
 
+        // 看全文那一页开着时打了字：回到结果（不跑）
+        model.CancelReview();
         model.UserMovedSelection = false;
         ClearMarks();
+        _typedAt = (Environment.TickCount64, _typedAt.Last);
         model.Search(SearchBox.Text);
         Render(null, resetScroll: true);
     }
+
+    /// <summary>最近两次改搜索框的时刻（TickCount64 的毫秒）。</summary>
+    private (long Last, long Previous) _typedAt;
+
+    /// <summary>
+    /// 面板改高度带不带动画（PLAN-v41，mac model.resize：!showsActions && !isTyping）：连着打字（这一下离上一下、离现在都不到 0.2 s）
+    /// 和 Ctrl+K 菜单开着时直接到位；停下来之后的改动（后到的文件、菜单项、外网地址、汇率）和停了一会儿再打的第一个字照常动画。
+    /// </summary>
+    private bool AnimatesHeight
+        => !_palette.IsOpen && !(_typedAt.Last - _typedAt.Previous < 200 && Environment.TickCount64 - _typedAt.Last < 200);
 
     /// <summary>改搜索框里的字但不触发搜索（呼出、开关菜单时）。</summary>
     private void SetSearchQuietly(string text)
@@ -491,9 +665,16 @@ public sealed partial class LauncherPanel : UserControl
         }
 
         _list.SetItems(layout, titles, _selected, BuildRow);
-        _list.Visibility = results.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (model.Page is null && _page.Visibility == Visibility.Visible)
+        {
+            // 那一页已经不在了（收起、粘贴、复制时模型直接清掉的）
+            _page.Hide();
+            _page.Visibility = Visibility.Collapsed;
+        }
+
+        _list.Visibility = results.Count > 0 && model.Page is null ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = model.EmptyText;
-        EmptyText.Visibility = model.ShowsEmptyText ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Visibility = model.ShowsEmptyText && model.Page is null ? Visibility.Visible : Visibility.Collapsed;
         if (resetScroll)
         {
             _list.ScrollToTop();
@@ -506,8 +687,9 @@ public sealed partial class LauncherPanel : UserControl
 
         _footerKey = string.Empty;
         UpdateFooter();
+        ApplyError();
         ApplyBar();
-        HeightRequested?.Invoke(ContentHeightDip, false);
+        HeightRequested?.Invoke(ContentHeightDip, AnimatesHeight);
         LoadSiteIcons();
         LoadPathIcons();
     }
@@ -551,8 +733,17 @@ public sealed partial class LauncherPanel : UserControl
             armed,
             KindName(item),
             hotKey,
-            IconFor(item));
+            IconFor(item),
+            CheckOf(index));
     }
+
+    /// <summary>多选时这一行行首那一格（mac LauncherRow.check）：不在多选是 null，不能勾的留空位。</summary>
+    private LauncherCheck? CheckOf(int index)
+        => _marked.Count == 0 || Model is not { } model || index < 0 || index >= model.Results.Count
+            ? null
+            : !CanMark(index)
+                ? LauncherCheck.Blank
+                : _marked.Contains(model.Results[index].Id) ? LauncherCheck.Checked : LauncherCheck.Unchecked;
 
     private static string KindName(LauncherItem item)
         => item.Note ?? (item.Kind == LauncherKind.Path
@@ -591,7 +782,7 @@ public sealed partial class LauncherPanel : UserControl
         _selected = index;
         _selectedId = model.Results[index].Id;
         _list.SetSelection(index, curve);
-        _list.Reveal(index);
+        _list.Reveal(index, curve);
         RefreshRow(old);
         RefreshRow(index);
         if (disarmed || old != index)
@@ -634,7 +825,7 @@ public sealed partial class LauncherPanel : UserControl
                 _selected = index;
                 _selectedId = armed;
                 _list.SetSelection(index, MotionCurve.Snap);
-                _list.Reveal(index);
+                _list.Reveal(index, MotionCurve.Snap);
                 RefreshRow(old);
             }
         }
@@ -642,6 +833,13 @@ public sealed partial class LauncherPanel : UserControl
         RefreshRow(_selected);
         _footerKey = string.Empty;
         UpdateFooter();
+        if ((Model?.Error is not null) != (ErrorRow.Visibility == Visibility.Visible))
+        {
+            // 打不开那一行出来 / 收掉：面板跟着长高（mac 出现时 settle 展开）
+            ApplyError();
+            ApplyBar();
+            HeightRequested?.Invoke(ContentHeightDip, true);
+        }
     }
 
     // ---- 图标
@@ -838,16 +1036,66 @@ public sealed partial class LauncherPanel : UserControl
 
     /// <summary>
     /// 底栏（mac bar）：左边是选中项的种类（16 色块 + 种类名），右边「主动作 ↩」（上膛 / 强制的字和键帽是危险色）·「操作 Ctrl+K」；
-    /// 有新版本时右边最前面多一枚「更新到 x」（mac 在左边种类后面；Windows 底栏左边要让给就地提示）。没有选中项时只剩它。
+    /// 有新版本时左边种类名后面多一枚「更新到 x」（下载图标 + 强调色字，没有键帽；PLAN-v41 照 mac 挪过来，就地提示出来时让开）。
     /// </summary>
+    /// <summary>底栏的「更新到 x」（mac BarNotice 的更新那一枚：arrow.down.circle.fill + brandInk 字，plain 按钮）。</summary>
+    private Button UpdateLink(string version)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        content.Children.Add(new FontIcon { Glyph = "\uE896", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock
+        {
+            Text = T("更新到 {0}", version),
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var accent = new SolidColorBrush(Theme.AccentTextColor);
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(0),
+            MinHeight = 0,
+            MinWidth = 0,
+            Background = clear,
+            BorderThickness = new Thickness(0),
+            Foreground = accent,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        // 悬停、按下不冒灰底、不换字色（mac plain 按钮）
+        button.Resources["ButtonBackgroundPointerOver"] = clear;
+        button.Resources["ButtonBackgroundPressed"] = clear;
+        button.Resources["ButtonForegroundPointerOver"] = accent;
+        button.Resources["ButtonForegroundPressed"] = accent;
+        button.Click += (_, _) =>
+        {
+            CloseRequested?.Invoke();
+            if (!AutoUpdater.IsBusy)
+            {
+                _ = AutoUpdater.StartAsync();
+            }
+        };
+        AutomationProperties.SetName(button, T("更新到 {0}", version));
+        return button;
+    }
+
     private void UpdateFooter()
     {
         var item = SelectedItem;
         var update = UpdateService.OfferedVersion;
         var primary = item is null || Model is not { } model ? default : model.PrimaryAction(item);
-        var key = item is null
-            ? "|" + update
-            : $"{item.Kind}|{item.Target}|{item.IsFolder}|{primary.Title}|{primary.Danger}|{update}";
+        if (Model?.Page is { } page)
+        {
+            UpdatePageFooter(page, update);
+            return;
+        }
+
+        var checkedCount = MarkedItems.Count;
+        var key = checkedCount > 0
+            ? $"checked|{checkedCount}|{update}"
+            : item is null
+                ? "|" + update
+                : $"{item.Kind}|{item.Target}|{item.IsFolder}|{primary.Title}|{primary.Danger}|{update}";
         if (key == _footerKey)
         {
             return;
@@ -855,17 +1103,29 @@ public sealed partial class LauncherPanel : UserControl
 
         _footerKey = key;
         Footer.ClearActions();
-        if (update is not null)
+
+        if (checkedCount > 0)
         {
-            Footer.AddVerb(T("更新到 {0}", update), null, primary: false, () =>
+            // 多选（PLAN-v41 复查 L18，mac resultBar）：左边「已选 N 个」「取消 Esc」，右边「打开 N 个 ↩」「操作 Ctrl+K」；没有色块
+            Footer.SetLeading(null);
+            Footer.Status = T("已选 {0} 个", checkedCount);
+            var cancel = PanelFooter.Verb(T("取消"), "Esc", primary: false, () =>
             {
-                CloseRequested?.Invoke();
-                if (!AutoUpdater.IsBusy)
-                {
-                    _ = AutoUpdater.StartAsync();
-                }
+                ClearMarks();
+                FocusSearch();
             });
+            AutomationProperties.SetName(cancel, T("取消多选"));
+            Footer.SetExtra(Extra(cancel, update));
+            Footer.AddVerb(T("打开 {0} 个", checkedCount), "↩", primary: true, () =>
+            {
+                Model?.OpenAll(MarkedItems);
+                AfterAction();
+            });
+            Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, ToggleActions);
+            return;
         }
+
+        Footer.SetExtra(Extra(null, update));
 
         if (item is null)
         {
@@ -874,10 +1134,102 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
-        Footer.SetLeading(KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), FooterGlyph(item), 16));
+        // 16 的色块放进和行图标一样宽（24）的格子：中心对上结果行的图标那一列（mac `.frame(width: 24)`）
+        Footer.SetLeading(new Border
+        {
+            Width = 24,
+            Child = KindTile.Create(KindTile.FamilyOf(item.Kind, item.Target), FooterGlyph(item), 16),
+        });
         Footer.Status = KindName(item);
         Footer.AddVerb(primary.Title, "↩", primary: true, ExecuteSelected, primary.Danger);
         Footer.AddVerb(T("操作"), "Ctrl+K", primary: false, ToggleActions);
+    }
+
+    /// <summary>
+    /// 脚本那一页的底栏（mac reviewBar / outputBar）：看全文是橙色盾牌「从网上下载的脚本」+「运行 ↩」（没看够 1 秒、看不全时灰着）「返回 Esc」；
+    /// 输出是脚本色块「脚本输出」+ 跑着时「停止 Esc」，跑完「粘贴 ↩」「复制 Ctrl+C」「重跑 Ctrl+R」「返回 Esc」。
+    /// </summary>
+    private void UpdatePageFooter(ScriptPage page, string? update)
+    {
+        var model = Model!;
+        var key = $"page|{page.IsReview}|{page.IsRunning}|{page.IsRunnable}|{page.Raw.Length > 0}|{model.CanRerunOutput}|{update}";
+        if (key == _footerKey)
+        {
+            return;
+        }
+
+        _footerKey = key;
+        Footer.ClearActions();
+        Footer.SetExtra(Extra(null, update));
+        Footer.SetLeading(new Border
+        {
+            Width = 24,
+            Child = page.IsReview ? KindTile.Create("shortcut", Glyphs.Shield, 16) : KindTile.Create("command", Glyphs.CommandPrompt, 16),
+        });
+        Footer.Status = page.IsReview ? T("从网上下载的脚本") : T("脚本输出");
+        if (page.IsReview)
+        {
+            var runnable = page.IsRunnable;
+            var run = Footer.AddVerb(T("运行"), "↩", primary: runnable, () =>
+            {
+                model.ApproveReview();
+                AfterAction();
+            });
+            run.IsEnabled = runnable;
+            run.Opacity = runnable ? 1 : 0.35;
+            Footer.AddVerb(T("返回"), "Esc", primary: false, model.CancelReview);
+            return;
+        }
+
+        if (page.IsRunning)
+        {
+            Footer.AddVerb(T("停止"), "Esc", primary: false, model.CloseOutput);
+            return;
+        }
+
+        if (page.Raw.Length > 0)
+        {
+            Footer.AddVerb(T("粘贴"), "↩", primary: true, model.PasteOutput);
+            Footer.AddVerb(T("复制"), "Ctrl+C", primary: false, model.CopyOutput);
+        }
+
+        if (model.CanRerunOutput)
+        {
+            Footer.AddVerb(T("重跑"), "Ctrl+R", primary: false, model.RerunOutput);
+        }
+
+        Footer.AddVerb(T("返回"), "Esc", primary: false, model.CloseOutput);
+    }
+
+    /// <summary>
+    /// 状态字后面那一格：多选时的「取消 Esc」、有新版本时的「更新到 x」；和状态字隔 12（mac 底栏 HStack(spacing: 12)，
+    /// 左边一排的间距是 10，再补 2）。两样都没有是 null。
+    /// </summary>
+    private FrameworkElement? Extra(Button? cancel, string? update)
+    {
+        if (cancel is null && update is null)
+        {
+            return null;
+        }
+
+        // 「取消」按钮自带左右 4 的内边距（同右边的动词）：外边距 −2、间距 8，看上去都是 12
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(cancel is null ? 2 : -2, 0, 0, 0),
+        };
+        if (cancel is not null)
+        {
+            panel.Children.Add(cancel);
+        }
+
+        if (update is not null)
+        {
+            panel.Children.Add(UpdateLink(update));
+        }
+
+        return panel;
     }
 
     /// <summary>底栏左边 16 色块的符号：只看种类（mac familySymbol）。</summary>
@@ -943,6 +1295,11 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
+        if (HandlePageKey(e, model, control))
+        {
+            return;
+        }
+
         var item = SelectedItem;
         switch (e.Key)
         {
@@ -1000,7 +1357,7 @@ public sealed partial class LauncherPanel : UserControl
                 }
 
                 model.KeyRepeat = repeat;
-                if (_marked.Count > 1 && !alt && !shift)
+                if (_marked.Count > 0 && !alt && !shift)
                 {
                     // 多选（L3）：Enter 一起打开，Ctrl+Enter 一起在资源管理器里显示
                     if (control)
@@ -1079,7 +1436,7 @@ public sealed partial class LauncherPanel : UserControl
                 break;
             case VirtualKey.C when control && SearchBox.SelectionLength == 0 && item is not null:
                 // 文件、文件夹（L2、L3）：Ctrl+Shift+C 拷贝文件、Ctrl+Alt+C 复制终端写法的路径；多选时 Ctrl+C 一行一个路径
-                var files = _marked.Count > 1 ? MarkedItems : new List<LauncherItem> { item };
+                var files = _marked.Count > 0 ? MarkedItems : new List<LauncherItem> { item };
                 if (alt && !shift && LauncherModel.IsFileRow(item))
                 {
                     e.Handled = true;
@@ -1098,7 +1455,7 @@ public sealed partial class LauncherPanel : UserControl
                         model.Copy(item, LauncherModel.CopyFormat.Markdown);
                     }
                 }
-                else if (_marked.Count > 1)
+                else if (_marked.Count > 0)
                 {
                     e.Handled = true;
                     model.CopyPaths(files);
@@ -1218,12 +1575,19 @@ public sealed partial class LauncherPanel : UserControl
 
         for (var index = 0; index < model.Results.Count; index++)
         {
-            _list.RowAt(index)?.SetMarked(_marked.Contains(model.Results[index].Id));
+            if (_list.RowAt(index) is { } row)
+            {
+                row.SetMarked(_marked.Contains(model.Results[index].Id));
+                row.SetCheck(CheckOf(index));
+            }
         }
 
         if (_marked.Count > 1)
         {
-            model.Announce(T("勾选了 {0} 项", _marked.Count));
+            // 念「已选 N 个，标题」（PLAN-v41，mac LauncherModel+MultiSelect announceSettled；MAC-DIFF 原来那条去掉）
+            var count = _marked.Count;
+            var selected = _selected >= 0 && _selected < model.Results.Count ? model.Results[_selected].Title : null;
+            ScreenReader.AnnounceSettled(this, () => T("已选 {0} 个", count), () => selected);
         }
 
         _footerKey = string.Empty;
@@ -1279,13 +1643,14 @@ public sealed partial class LauncherPanel : UserControl
             return;
         }
 
-        if (Model is not { } model || SelectedItem is not { } item)
+        // 脚本那一页开着时没有操作菜单（底栏就是那一页的几样，mac reviewBar / outputBar）
+        if (Model is not { } model || SelectedItem is not { } item || model.Page is not null)
         {
             return;
         }
 
         // 点菜单项（不经过 Enter）执行的也要刷新上膛的副标题和底栏。多选时是对勾上的那几项的动作（L3）。
-        var actions = (_marked.Count > 1 ? model.ActionsForMany(MarkedItems) : model.ActionsFor(item))
+        var actions = (_marked.Count > 0 ? model.ActionsForMany(MarkedItems) : model.ActionsFor(item))
             .Select(action => action.Run is { } run
                 ? action with
                 {
@@ -1328,7 +1693,8 @@ public sealed partial class LauncherPanel : UserControl
         SearchLineControl.SetSymbol(Glyphs.Search);
         if (_active)
         {
-            HeightRequested?.Invoke(ContentHeightDip, false);
+            // 菜单关了：回到结果的高度照常动画（mac 菜单开着时才直接到位）
+            HeightRequested?.Invoke(ContentHeightDip, AnimatesHeight);
             FocusSearch();
         }
     }

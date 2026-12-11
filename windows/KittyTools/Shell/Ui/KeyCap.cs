@@ -22,17 +22,18 @@ internal static class KeyCap
             border.Background = Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28));
         }
 
-        // 危险色实心键帽上的符号用 OnDanger（浅深都是白，高对比度换成窗口底色）。
+        // 危险色实心键帽上的符号用 OnDanger（浅深都是白，高对比度换成窗口底色）。普通键帽的字是次要色、medium，
+        // 实心的（强调色、危险色）semibold（PLAN-v41 样式对齐，mac Style.swift KeyCap：10.5 medium secondary / semibold）。
         var foreground = primary
             ? new SolidColorBrush(Theme.OnAccentColor)
             : danger
                 ? Theme.Brush("Kitty.OnDanger", Color.FromArgb(255, 255, 255, 255))
-                : Theme.PrimaryText();
+                : Theme.SecondaryText();
         border.Child = new TextBlock
         {
             Text = text,
             FontSize = Theme.FontSize("Kitty.FontSize.KeyCap"),
-            FontWeight = FontWeights.SemiBold,
+            FontWeight = primary || danger ? FontWeights.SemiBold : FontWeights.Medium,
             Foreground = foreground,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
