@@ -872,5 +872,13 @@ public static partial class L10nTable
         ("电脑照常睡、屏幕照常熄", "Your PC and display sleep as usual"),
         ("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。",
             "Shows every shortcut in the front app’s menus, grouped by menu. Pressing another key while holding passes it to the app as usual and closes the panel; releasing closes it. Only shortcuts in the app’s menus are listed (classic menu bars and most WinForms and Qt apps can be read); ones defined inside web pages or editors don’t show."),
+        // PLAN-v44 复查（notes）
+        ("这台电脑上没有这个声音，到点响「{0}」", "This sound isn’t on this PC, so “{0}” plays instead"),
+        ("自己选的文件只存在这台电脑上，最多响 {0} 秒",
+            "{0|Your own files stay on this PC and play for up to {0} second|Your own files stay on this PC and play for up to {0} seconds}"),
+        ("状态屏会拦住键盘鼠标，按住 Esc 或者到了状态的自动结束时间才退出。进不去时改成全屏提醒；正在录屏、录音时改成底部的提示、也不出声。",
+            "Status Screen blocks keyboard and mouse until you hold Esc or the status ends on its own. If it can’t start, a full-screen reminder shows instead; while recording the screen or audio, a silent notice at the bottom shows instead."),
+        ("正在录屏、录音时，边框和全屏改成底部的提示、也不出声，免得录进去。",
+            "While recording the screen or audio, Glow and Full Screen reminders become a silent notice at the bottom so they aren’t recorded."),
     ];
 }
