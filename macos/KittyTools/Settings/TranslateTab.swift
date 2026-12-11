@@ -1,7 +1,8 @@
-// 设置 › 翻译（2026-11-18 设置改版 S4）：外面是语言（第一 / 第二语言；源、目标只在浮窗顶部切换）、翻译服务列表（N12：
+// 设置 › 翻译（2026-11-18 设置改版 S4）：第一组是快捷键和浮窗位置（页头预览画的就是浮窗在哪，2026-12-10 从「行为」挪上来），
+// 外面是语言（第一 / 第二语言；源、目标只在浮窗顶部切换）、翻译服务列表（N12：
 // 行 = 图标 / 名称 / 状态 / 开关，拖动排序；「+」菜单加回没加的内置服务或新建 AI 服务（厂商预设，D15），「−」/ ⌫ 删：
 // 内置的直接删、密钥留着，AI 服务先确认、连密钥一起删（体检 B21）；单击一行推进到 TranslateServiceDetail）、
-// 行为（复制即译三档：关 / 每次复制 / 连按两下 ⌘C（产品体检 N1）、自动复制译文、浮窗位置、截图翻译「在浮窗里看 / 盖回原图」、
+// 行为（复制即译三档：关 / 每次复制 / 连按两下 ⌘C（产品体检 N1）、自动复制译文、截图翻译「在浮窗里看 / 盖回原图」、
 // 截图翻译复制原文（这两行 2026-12-08 可发现性 L1 从「高级…」挪出来）），「查词与朗读 ›」「翻译历史 ›」两个子页，按键行。
 // 「查词与朗读」：系统词典、大模型按词典回答、打开「词典」、英文单词发音（真人 / 系统声音 × 美音 / 英音合成一个选单，S6）、
 // 朗读速度。「翻译历史」：记不记、保留条数、导出、清空（关着翻译也能导出、清空）。
@@ -99,6 +100,16 @@ struct TranslateTab: View {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .translate).gated(by: .translate)
+        // 页头预览画的就是浮窗在哪、多大的字：放在它底下，换的时候看得见浮窗挪过去（2026-12-10 手测反馈：原来在「行为」里，
+        // 要滚到底下才看得到预览动）
+        PanelPositionRow(
+          title: "浮窗位置",
+          info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。",
+          position: $panelPosition
+        )
+        .previews(.translatePopup)
+        .gated(by: .translate)
+        .settingsAnchor(.translatePanelPosition)
       }
       Group {
         Section {
@@ -150,13 +161,6 @@ struct TranslateTab: View {
               .toggleStyle(.switch)
           }
           .settingsAnchor(.translateAutoCopy)
-          PanelPositionRow(
-            title: "浮窗位置",
-            info: "划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。",
-            position: $panelPosition
-          )
-          .previews(.translatePopup)
-          .settingsAnchor(.translatePanelPosition)
           screenshotRows
         }
         Section {

@@ -678,10 +678,11 @@ struct NotesWindowTests {
   /// 只有「快速记一条」有默认键 ⌥N；「便签」一节在「截图与录制」之后、「提醒」之前（功能管理拍板 M3），三项按这个顺序
   @Test func hotKeyActions() throws {
     #expect(
-      Array(HotKeyAction.allCases.suffix(18)) == [
+      Array(HotKeyAction.allCases.suffix(23)) == [
         .noteCapture, .noteNew, .noteAll, .launchpad, .shotHistory, .island, .clothesline, .home,
         .reminderNew, .keepAwake, .appShortcuts, .noteDeck, .delayedScreenshot, .recordPause,
-        .noteFromSelection, .snippets, .transcribe, .fileSearch,
+        .noteFromSelection, .snippets, .transcribe, .menuBarTidy, .menuBarTidyAll,
+        .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext,
       ])
     #expect(
       HotKeyAction.noteCapture.defaultHotKey == HotKey(keyCode: kVK_ANSI_N, modifiers: optionKey))
@@ -716,8 +717,11 @@ struct NotesWindowTests {
         && targets[start + 4] == "noteFromSelection" && targets[start + 5] == "reminderNew"
         && targets[start + 6] == "launchpad" && targets[start + 7] == "keepAwake"
         && targets[start + 8] == "appShortcuts" && targets[start + 9] == "transcribe"
-        && targets[start + 10] == "island" && targets[start + 11] == "home"
-        && targets[start + 12] == "settings")
+        && targets[start + 10] == "menuBarTidy" && targets[start + 11] == "menuBarTidyAll"
+        && targets[start + 12] == "menuBarTidyPanel" && targets[start + 13] == "menuBarTidyProfile"
+        && targets[start + 14] == "menuBarTidyPresent"
+        && targets[start + 15] == "island" && targets[start + 16] == "home"
+        && targets[start + 17] == "settings")
     #expect(launcher[start..<start + 3].map(\.title) == ["快速记一条", "新建便签", "全部便签"])
     for item in launcher[start..<start + 3] {
       #expect(item.symbol == item.hotKeyAction?.symbol, "\(item.title)")

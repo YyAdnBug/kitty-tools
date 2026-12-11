@@ -1,4 +1,4 @@
-// 触发角（SPEC §5.7，R8）：设置里选一个屏幕角（默认关），鼠标推到那个角停约 0.3 秒就打开启动台。
+// 触发角（SPEC §5.7，R8）：设置里选一个屏幕角（默认关），鼠标推到那个角停约 0.15 秒就打开启动台。
 // 照便签边缘药丸（Notes/NoteDeckPill.swift）的路数：每块屏在那个角放一个几个点大的**普通 NSPanel 实例**
 // （不子类化，不是浮层）：层级 .statusBar（和菜单栏同层，顶上两个角不会被菜单栏盖住，F15）、所有桌面和全屏里都能出、
 // `sharingType = .none` 不进截图录屏、用追踪区感应进入——**不挂全局鼠标监听、不轮询**。
@@ -44,8 +44,9 @@ nonisolated enum LaunchpadCornerOption: String, CaseIterable, Identifiable {
 final class LaunchpadCorner {
   /// 鼠标在角里停够了
   var onTrigger: (() -> Void)?
-  /// 停多久算（约 0.3 秒）
-  static let dwell: Duration = .milliseconds(300)
+  /// 停多久算。2026-12-10 用户嫌 0.3 s「不够灵敏」改成 0.15 s：系统的触发角碰到就开、没有停留，照它的习惯碰一下就走
+  /// 0.3 s 等不到；留 0.15 s 是防误触——甩指针去点右上角的控制中心 / 时钟、左上角的苹果菜单时会擦过角（KDE 默认也是 150 ms）
+  static let dwell: Duration = .milliseconds(150)
   /// 那个角上系统的触发角动作（Dock 的 wvous-*-corner；0 和 1 都是没设——在系统设置里选「—」写的是 1，G7）
   nonisolated static let systemCornerKeys: [LaunchpadCornerOption: String] = [
     .topLeft: "wvous-tl-corner", .topRight: "wvous-tr-corner",

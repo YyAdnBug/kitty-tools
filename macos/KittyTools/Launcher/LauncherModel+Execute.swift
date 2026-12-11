@@ -130,6 +130,10 @@ extension LauncherModel {
       guard let entry = item.menuItem else { return NSSound.beep() }
       close()
       pressMenu(entry)
+    case .menuBarItem:
+      // 菜单栏图标 / 它菜单里记下来的一项（菜单栏收纳 D9）：收起启动器再打开（不记使用：图标和菜单会变）
+      close()
+      openMenuBar(item.target)
     case .script:
       guard let script = activeScripts.first(where: { $0.path == item.target }) else {
         return NSSound.beep()
@@ -626,7 +630,7 @@ extension LauncherModel {
     case .path: return (item.target as NSString).abbreviatingWithTildeInPath
     case .script: return item.arguments == nil ? item.title : nil
     case .search, .calculation, .clip, .prompt, .translate, .process, .ip, .reminder,
-      .scriptResult, .menuItem:
+      .scriptResult, .menuItem, .menuBarItem:
       return nil
     }
   }
@@ -731,6 +735,12 @@ extension LauncherModel {
         LocalizedStringResource(
           "launcher.menuItem.press", defaultValue: "执行", comment: "动作：执行前台 App 的一个菜单项"),
         "filemenu.and.selection")
+    case .menuBarItem where item.target.contains("\n"):
+      Self.act(
+        LocalizedStringResource(
+          "launcher.menuItem.press", defaultValue: "执行", comment: "动作：执行前台 App 的一个菜单项"),
+        "filemenu.and.selection")
+    case .menuBarItem: Self.act("打开菜单", "menubar.arrow.down.rectangle")
     }
   }
 
@@ -792,7 +802,9 @@ extension LauncherModel {
     case .scriptResult where item.copyText == nil && item.opens != nil:
       if case .url = item.opens { "复制网址" } else { "复制路径" }
     case .scriptResult: "复制结果"
-    case .action, .system, .prompt, .clip, .translate, .process, .reminder, .menuItem: nil
+    case .action, .system, .prompt, .clip, .translate, .process, .reminder, .menuItem,
+      .menuBarItem:
+      nil
     }
   }
 

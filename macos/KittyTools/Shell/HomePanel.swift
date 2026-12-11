@@ -87,9 +87,12 @@ enum Home {
   /// 主界面里不列的动作：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉，这里不再摆一格）；
   /// 「记下选中的字」（产品体检 C7）先不摆：插件那一节会多出只有一格的一行，等主界面自定义（#60）并进来再定
   /// 「转文字…」（2026-12-03）是选文件，主入口在录音卡、视频卡和访达右键；摆进来插件那一节也会多出只有一格的一行
-  /// 「搜索文件」（issue #86）是启动器的一种开法，格子里已经有启动器
+  /// 「显示全部菜单栏图标」（2026-12-09）：菜单栏收纳摆一格
+  /// 「显示收起的图标」就够了，全部的那一下在小箭头上 ⌥ 点、菜单和快捷键里
+  /// 「粘贴下一条」（第七轮体检 N9）只在排着粘贴队列时有用：这时右键菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格
   static let unlisted: Set<HotKeyAction> = [
-    .home, .pinClipboard, .noteFromSelection, .transcribe, .fileSearch,
+    .home, .pinClipboard, .noteFromSelection, .transcribe, .menuBarTidyAll,
+    .menuBarTidyPanel, .menuBarTidyProfile, .menuBarTidyPresent, .pasteNext,
   ]
 
   /// 插件那一节的标题（同设置侧栏那一组的名字）

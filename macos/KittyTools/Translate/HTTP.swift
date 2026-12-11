@@ -19,6 +19,8 @@ nonisolated struct TranslateError: LocalizedError, Sendable, Equatable {
   /// HTTP 状态码（400 / 422 时调用方会降级重试）
   var status: Int?
   var kind = Kind.service
+  /// 服务端说明的原文（不截断、不带我们的前缀）：大模型请求看它决定要不要换一种参数重发（`AIService.retry`）
+  var serverMessage: String?
 
   var errorDescription: String? { message }
 
@@ -105,7 +107,7 @@ nonisolated enum HTTP {
     guard (200..<300).contains(status), serverMessage == nil else {
       throw TranslateError(
         message: describe(status: status, serverMessage: serverMessage), status: status,
-        kind: [401, 403, 404].contains(status) ? .config : .service)
+        kind: [401, 403, 404].contains(status) ? .config : .service, serverMessage: serverMessage)
     }
   }
 

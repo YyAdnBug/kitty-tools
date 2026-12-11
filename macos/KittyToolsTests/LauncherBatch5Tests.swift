@@ -285,18 +285,18 @@ struct LauncherBatch5Tests {
         "screenRecord", "audioRecord", "pinClipboard", "shotHistory", "clothesline", "noteCapture",
         "noteNew",
         "noteAll", "noteDeck", "noteFromSelection", "reminderNew", "launchpad", "keepAwake",
-        "appShortcuts", "transcribe", "island",
+        "appShortcuts", "transcribe", "menuBarTidy", "menuBarTidyAll",
+        "menuBarTidyPanel", "menuBarTidyProfile", "menuBarTidyPresent", "island",
         "home",
         "settings",
         "shortcuts",
         "about",
         "quit",
       ])
-    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面）；
-    // 搜索文件（issue #86）一直不列：就是启动器里打一个空格
-    #expect(!plain.contains { $0.hotKeyAction == .fileSearch })
+    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面），粘贴下一条只在排着粘贴队列时列
+    // （PasteQueueTests.pasteNextAction）
     for action in HotKeyAction.allCases
-    where ![.launcher, .statusScreen, .recordPause, .fileSearch].contains(action) {
+    where ![.launcher, .statusScreen, .recordPause, .pasteNext].contains(action) {
       let item = plain.first { $0.hotKeyAction == action }
       #expect(item?.title == action.title && item?.symbol == action.symbol, "\(action)")
     }

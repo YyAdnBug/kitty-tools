@@ -59,18 +59,18 @@ struct FeatureTests {
     #expect(HotKeyAction.visibleSections(enabled: []).map(\.title) == ["主界面"])
     #expect(HotKeyAction.visibleSections(enabled: [.island]).map(\.title) == ["刘海岛", "主界面"])
 
-    // 搜索文件（issue #86）跟在启动器后面：快捷键页、速查表里有，菜单栏、主界面、启动器不列（ActionState.lists）
-    #expect(full.first?.actions == [.clipboard, .snippets, .launcher, .fileSearch])
+    // 粘贴下一条（第七轮体检 N9）紧跟剪贴板历史
+    #expect(full.first?.actions == [.clipboard, .pasteNext, .snippets, .launcher])
     // 剪贴板、片段、启动器一节（2026-12-05）：关掉一个时剩下两个的名字连起来，只剩一个时是它的名字
     let noClipboard = HotKeyAction.visibleSections(enabled: all.subtracting([.clipboard]))
     #expect(noClipboard.first?.title == "片段与启动器")
-    #expect(noClipboard.first?.actions == [.snippets, .launcher, .fileSearch])
+    #expect(noClipboard.first?.actions == [.snippets, .launcher])
     let noLauncher = HotKeyAction.visibleSections(enabled: all.subtracting([.launcher]))
     #expect(noLauncher.first?.title == "剪贴板与片段")
     let onlyLauncher = HotKeyAction.visibleSections(
       enabled: all.subtracting([.clipboard, .snippets]))
     #expect(onlyLauncher.first?.title == "启动器")
-    #expect(onlyLauncher.first?.actions == [.launcher, .fileSearch])
+    #expect(onlyLauncher.first?.actions == [.launcher])
     #expect(
       HotKeyAction.visibleSections(enabled: all.subtracting([.clipboard, .launcher])).first?.title
         == "片段")
@@ -186,7 +186,7 @@ struct FeatureTests {
     // 片段（2026-12-05）：剪贴板那一组两个都开着时带「片段」的全局键和 ⌘N；只剩片段时组名换成「片段」、收藏和范围那几行不列；
     // 片段关着时没有 ⌘N、启动器没有 sn
     let clipboardGroup = full.first { $0.title.key == "剪贴板" }
-    #expect(clipboardGroup?.globals == [.clipboard, .snippets])
+    #expect(clipboardGroup?.globals == [.clipboard, .pasteNext, .snippets])
     #expect(clipboardGroup?.entries.contains { $0.keys == ["⌘N"] } == true)
     let onlySnippets = ShortcutsSheet.groups(enabled: all.subtracting([.clipboard]))
     #expect(!onlySnippets.contains { $0.title.key == "剪贴板" })
@@ -198,7 +198,7 @@ struct FeatureTests {
       snippetsGroup?.entries.first { $0.keys == ["Tab"] }?.text.key == "打开 / 关闭筛选面板（形态、来源）")
     #expect(snippetsGroup?.entries.first { $0.keys == ["⌘,"] }?.text.key == "打开 设置 › 片段")
     let noSnippets = ShortcutsSheet.groups(enabled: all.subtracting([.snippets]))
-    #expect(noSnippets.first { $0.title.key == "剪贴板" }?.globals == [.clipboard])
+    #expect(noSnippets.first { $0.title.key == "剪贴板" }?.globals == [.clipboard, .pasteNext])
     #expect(
       noSnippets.first { $0.title.key == "剪贴板" }?.entries.contains { $0.keys == ["⌘N"] } == false)
     #expect(
@@ -270,7 +270,7 @@ struct FeatureTests {
     #expect(
       Feature.allCases.filter { !$0.defaultOn } == [
         .dockPreview, .finderMenu, .keepAwake, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-        .keyRemapping, .trackpadGestures, .transcribe,
+        .keyRemapping, .trackpadGestures, .transcribe, .menuBarTidy,
       ])
     #expect(
       [Feature.notes, .reminders, .statusScreen, .launchpad, .island].allSatisfy {

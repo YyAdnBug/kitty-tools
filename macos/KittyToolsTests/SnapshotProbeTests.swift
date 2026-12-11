@@ -650,6 +650,8 @@ struct SnapshotProbeTests {
       // 没 start()：不列键盘、不碰系统的键位
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: KeyRemapping(rulesKey: "unused")))
       case .transcribe: AnyView(EmptyView())
+      // 没 start()：不放小箭头、不开白名单、不读菜单栏
+      case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))
       // 系统的三指手势、触控板在不在按固定的画（图不跟着机器变）
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
@@ -777,8 +779,7 @@ struct SnapshotProbeTests {
         to: "\(out)/settings-record-advanced\(suffix).png")
       try snapshot(
         ClipboardTab(store: store, drawsAdvanced: true).defaultAppStorage(shotPrefs),
-        // 面板示意钉在表单顶上，表单高出 160（AdvancedSheet.pinnedExtra）
-        size: NSSize(width: advanced.width, height: advanced.height + 160),
+        size: advanced,
         dark: dark, to: "\(out)/settings-clipboard-advanced\(suffix).png")
     }
     // 录制页的默认样子：没选过文件夹、30 fps、倒数 3 秒，录音来源麦克风、「按快捷键后立即开始录音」关。空的临时偏好域
@@ -1030,9 +1031,8 @@ struct SnapshotProbeTests {
         TranslateServiceDetail(store: TranslateServiceStore(services: [index]), id: index.id),
         size: NSSize(width: 590, height: 620), dark: dark,
         to: "\(out)/settings-translate-detail-index\(suffix).png")
-      // 带快捷键中心：「文件搜索」一组里「搜索文件」的录制框（issue #86）画得出来
       try snapshot(
-        LauncherTab().defaultAppStorage(engines).environment(navigation).environment(hotKeys),
+        LauncherTab().defaultAppStorage(engines).environment(navigation),
         size: NSSize(width: 590, height: 1500),
         dark: dark, to: "\(out)/settings-launcher-list\(suffix).png")
       // 设置改版：脚本命令子页（没有脚本库：读不成的那几行不出）、「高级…」表单
@@ -6339,6 +6339,150 @@ struct SnapshotProbeTests {
       size: NSSize(width: 640, height: 640), dark: false, to: "\(out)/bt-settings-any.png")
   }
 
+  /// 设置 › 菜单栏收纳（插件，2026-12-09）：摆好的几个 App（一个有三个图标、一个装在「应用程序」外面、输入法）、两个没在运行的，
+  /// 浅 / 深；收不起来时页顶的橙字（不在「应用程序」里、另一个收纳工具在跑）。几秒，图以 menubar-tidy- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/menuBarTidySettings()'。偏好读临时偏好域，名单和读到的 App 直接摆（不 start：
+  /// 不放小箭头、不开白名单、不读菜单栏），授权按固定的「给了」画
+  @Test(.enabled(if: directory != nil)) func menuBarTidySettings() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-menubar-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.menuBarTidy.prefsKey)
+    prefs.set(MenuBarSections.NewApps.ask.rawValue, forKey: Prefs.menuBarTidyNewApps)
+    let tidy = MenuBarTidy(defaults: prefs)
+    // 第 5 批：Clash 在前台、断网时也露；微信演示时藏
+    tidy.setCondition(.frontmost, on: true, for: "io.clash.verge")
+    tidy.setCondition(.offline, on: true, for: "io.clash.verge")
+    tidy.setSensitive(true, for: "com.tencent.xinWeChat")
+    tidy.addProfile("外接屏")
+    tidy.setTrigger(.externalDisplay, for: "外接屏")
+    tidy.apps = [
+      .init(
+        bundleID: "io.clash.verge", name: "Clash Verge", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "com.apple.TextInputMenuAgent", name: "TextInputMenuAgent", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "dev.local.agent", name: "local-agent", pid: -1, count: 1,
+        outsideApplications: true),
+      .init(
+        bundleID: "eu.exelban.Stats", name: "Stats", pid: -1, count: 3, outsideApplications: false),
+      .init(
+        bundleID: "com.netease.uuremote", name: "UU 远程", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "com.tencent.xinWeChat", name: "微信", pid: -1, count: 1, outsideApplications: false
+      ),
+    ]
+    tidy.sections = [
+      "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden,
+      "com.netease.uuremote": .alwaysHidden,
+      "eu.exelban.Stats": .shown, "com.apple.TextInputMenuAgent": .shown,
+      "dev.local.agent": .hidden,
+      "example.backup.helper": .alwaysHidden, "example.cloud.drive": .hidden,
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1900), dark: dark,
+        to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
+    }
+    // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）
+    tidy.apps[0].frames = [CGRect(x: 800, y: 7, width: 30, height: 24)]
+    tidy.apps[5].frames = [CGRect(x: 840, y: 7, width: 24, height: 24)]
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(
+          tidy: tidy, trusted: true, legacy: true,
+          notches: [CGRect(x: 756, y: 0, width: 200, height: 37)]
+        )
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 860), dark: dark,
+        to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
+    }
+    // 收起图标的面板（第 3 批）：两组自己起的分组 + 收起 + 始终隐藏，选中第二格；空的
+    let model = MenuBarPanelModel()
+    func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)
+      -> MenuBarPanelModel.Item
+    {
+      .init(id: "\(bundle)#\(index)", bundleID: bundle, index: index, name: name, hint: hint)
+    }
+    model.groups = [
+      .init(
+        id: "dev", title: "开发",
+        items: [item("x.docker", "Docker", "D"), item("x.local", "本地服务", "B")]),
+      .init(
+        id: "hidden", title: String(localized: MenuBarTidyTab.hiddenTitle),
+        items: [
+          item("io.clash.verge", "Clash Verge", "C"), item("com.tencent.xinWeChat", "微信", "W"),
+          item("eu.exelban.Stats", "Stats", "S"), item("eu.exelban.Stats", "Stats", "T", index: 1),
+          item("eu.exelban.Stats", "Stats", "A", index: 2),
+          item("com.netease.uuremote", "UU 远程", "U"),
+        ]),
+      .init(id: "always", title: String(localized: "始终隐藏"), items: [item("x.backup", "更新助手", "G")]),
+    ]
+    model.selection = "com.tencent.xinWeChat#0"
+    let panelHeight = MenuBarPanelLayout.height(itemsPerGroup: model.groups.map(\.items.count))
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: model),
+        size: NSSize(width: MenuBarPanelLayout.width, height: panelHeight),
+        dark: dark, to: "\(out)/menubar-tidy-panel\(dark ? "-dark" : "").png")
+    }
+    try snapshot(
+      MenuBarPanelView(model: MenuBarPanelModel()),
+      size: NSSize(
+        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
+      dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
+    // 面板里的搜索（第 4 批）：一个图标、两项记下来的菜单项，选中第一行
+    let searching = MenuBarPanelModel()
+    searching.query = "qj"
+    searching.results = [
+      LauncherItem(
+        kind: .menuBarItem, target: "io.clash.verge#0\n代理模式\u{1F}全局", title: "全局",
+        subtitle: "Clash Verge › 代理模式"),
+      LauncherItem(
+        kind: .menuBarItem, target: "io.clash.verge#0\n切换到全局", title: "切换到全局",
+        subtitle: "Clash Verge"),
+      LauncherItem(
+        kind: .menuBarItem, target: "x.qj#0", title: "QJ Tools",
+        subtitle: String(localized: "菜单栏图标")),
+    ]
+    searching.resultSelection = searching.results[0].id
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: searching),
+        size: NSSize(
+          width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 3)),
+        dark: dark, to: "\(out)/menubar-tidy-search\(dark ? "-dark" : "").png")
+    }
+    let blank = MenuBarPanelModel()
+    blank.query = ""
+    try snapshot(
+      MenuBarPanelView(model: blank),
+      size: NSSize(
+        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 0)),
+      dark: false, to: "\(out)/menubar-tidy-search-empty.png")
+    // 「高级…」（第 6 批）：图标间距、名单跟着同步
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/menubar-tidy-advanced\(dark ? "-dark" : "").png")
+    }
+    for block in [MenuBarTidy.Block.outsideApplications, .rival] {
+      tidy.block = block
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: false).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 560), dark: false,
+        to: "\(out)/menubar-tidy-blocked-\(block == .rival ? "rival" : "outside").png")
+    }
+  }
+
   /// 设置 › 平滑滚动整页：没授权、默认值（浅 / 深），授权了、调过两条滑块、上下反向、屏幕边上的滚轮左边亮度 / 右边音量（issue #71）、
   /// 停用了两个 App、系统关着「自然滚动」、有别的改滚轮的工具开着（橙字）。几秒，图以 smooth- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/smoothScrollSettings()'。
   /// 偏好读临时偏好域；授权、别的工具、系统方向、停用名单都传固定的
@@ -7353,6 +7497,14 @@ struct SnapshotProbeTests {
         stages, size: NSSize(width: 520, height: 720), dark: dark,
         to: "\(out)/settings-stages\(dark ? "-dark" : "").png")
     }
+    // 剪贴板选了卡片样式（issue #88）：底部一排卡
+    prefs.set("cards", forKey: Prefs.clipboardStyle)
+    for dark in [false, true] {
+      try snapshot(
+        PreviewStage(still: .clipboardPanel).padding(20).defaultAppStorage(prefs),
+        size: NSSize(width: 520, height: 160), dark: dark,
+        to: "\(out)/settings-stage-clipboard-cards\(dark ? "-dark" : "").png")
+    }
     // 第 3 批：整个列表空着时的探头猫（提醒、网页搜索）
     prefs.set(SearchEngineDetail.encode([]), forKey: Prefs.launcherWebSearchEngines)
     let navigation = SettingsNavigation(defaults: nil)
@@ -8252,6 +8404,182 @@ struct SnapshotProbeTests {
     }
   }
 
+  /// 剪贴板置顶（issue #88）。单独一个测试函数，几秒，图都以 clip-topped- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardTopped()'
+  /// 出：两条几天前的置顶在最上面一组「置顶 · 2」（第一条选中、透镜展开），下面是今天的；在置顶那条上开 ⌘K（「取消置顶」）；
+  /// 搜一个两边都有的词（置顶的命中仍在最上面一组）；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardTopped() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let address = "北京市海淀区中关村大街 1 号 3 层"
+    let invoice = "发票抬头：某某科技有限公司，税号 91110108MA00000000"
+    for (text, ago, name, bundle) in [
+      (address, 4 * 86_400.0, "备忘录", "com.apple.Notes"),
+      (invoice, 6 * 86_400, "邮件", "com.apple.mail"),
+      ("会议纪要第三条：周五前交初稿", 120, "备忘录", "com.apple.Notes"),
+      ("https://example.com/report", 600, "Safari", "com.apple.Safari"),
+      ("北京的那家店周日不开门", 3_600, "信息", "com.apple.MobileSMS"),
+    ] {
+      var item = ClipItem(
+        kind: .text, sourceName: name, sourceBundleID: bundle,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = text
+      store.record(item)
+    }
+    let id = { (text: String) in store.items.first { $0.text == text }!.id }
+    store.toggleTop([id(address)], now: Date.now.addingTimeInterval(-60))
+    store.toggleTop([id(invoice)])
+    let model = ClipboardPanelModel(store: store)
+    let states: [(String, (ClipboardPanelModel) -> Void)] = [
+      ("list", { _ in }),
+      (
+        "actions",
+        { m in
+          m.select(m.visibleItems[0])
+          m.showsActions = true
+        }
+      ),
+      ("search", { m in m.query = "北京" }),
+    ]
+    for dark in [false, true] {
+      for (name, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        configure(model)
+        try snapshot(
+          ClipboardPanelView(model: model),
+          size: NSSize(
+            width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+          dark: dark, to: "\(out)/clip-topped-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
+  /// 剪贴板的卡片样式（issue #88）。单独一个测试函数，十几秒，图都以 clip-shelf- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardShelf()'
+  /// 出：13 英寸（可见区 1470 宽，面板左右各留 8）一排各类型的卡（文字、代码、JSON、颜色、链接、图片、文件，第一张选中，
+  /// 置顶的那张和后面隔一道竖线）；选中第三张；搜索；只看收藏；多选三张；搜不到（空态）；1280 宽；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardShelf() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    func text(_ body: String, ago: Double, _ source: (String, String)) {
+      var item = ClipItem(
+        kind: .text, sourceName: source.0, sourceBundleID: source.1,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = body
+      store.record(item)
+    }
+    let picture = try Self.windowShot(1600, 1000, lines: ["Lens Bar", "透镜指令条"])
+    let png = try #require(
+      NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]))
+    var image = ClipItem(
+      kind: .image, sourceName: "微信", sourceBundleID: "com.tencent.xinWeChat",
+      copiedAt: Date.now.addingTimeInterval(-240))
+    try png.write(to: store.images.url(for: image.id))
+    image.image = .init(
+      width: picture.width, height: picture.height, byteCount: png.count,
+      sha256: image.id.uuidString)
+    var file = ClipItem(
+      kind: .file, sourceName: "访达", sourceBundleID: "com.apple.finder",
+      copiedAt: Date.now.addingTimeInterval(-900))
+    file.filePaths = ["/System/Applications/Notes.app", "/System/Applications/Calculator.app"]
+    store.record(file)
+    text("北京市海淀区中关村大街 1 号 3 层", ago: 6 * 86_400, ("备忘录", "com.apple.Notes"))
+    text(
+      "https://developer.apple.com/documentation/appkit", ago: 600, ("Safari", "com.apple.Safari"))
+    store.record(image)
+    text(
+      "{\n  \"name\" : \"kitty\",\n  \"nested\" : {\n    \"ok\" : true\n  },\n  \"tags\" : [1, 2]\n}",
+      ago: 180, ("Xcode", "com.apple.dt.Xcode"))
+    text("#3478F6", ago: 120, ("Safari", "com.apple.Safari"))
+    text(
+      "func greet(_ name: String) -> String {\n  \"Hello, \\(name)!\"\n}", ago: 90,
+      ("Xcode", "com.apple.dt.Xcode"))
+    text(
+      "会议纪要第三条：周五前交初稿，周一评审。初稿要包括这次改版的范围、要用户拍板的几项，以及每一批大概多久。",
+      ago: 30, ("备忘录", "com.apple.Notes"))
+    store.toggleTop([store.items.first { $0.text?.hasPrefix("北京") == true }!.id])
+    // 收藏夹（#88 S1：顶栏的标签，1280 宽时放不下的收进「更多」）
+    let groups = ["工作", "生活", "购物清单", "旅行计划"].compactMap { store.createGroup(named: $0) }
+    store.assign([store.items.first { $0.text?.hasPrefix("{") == true }!.id], to: groups[0].id)
+    _ = await ThumbnailView.load(image.id, images: store.images, maxPixel: ThumbnailView.lensPixel)
+    let model = ClipboardPanelModel(store: store)
+    model.cardsLayout = true
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.set(false, forKey: Prefs.clipboardLinkPreview)  // 不联网
+    let states: [(String, CGFloat, (ClipboardPanelModel) -> Void)] = [
+      ("", 1470, { _ in }),
+      ("-selected", 1470, { m in m.select(m.visibleItems[2]) }),
+      ("-search", 1470, { m in m.query = "kitty" }),
+      ("-favorites", 1470, { m in m.scope = .favorites }),
+      ("-multi", 1470, { m in m.multiSelection = Set(m.visibleItems.prefix(3).map(\.id)) }),
+      ("-empty", 1470, { m in m.query = "没有这样的字" }),
+      ("-1280", 1280, { _ in }),
+      ("-group", 1470, { m in m.selectTab(.group(groups[0].id)) }),
+      ("-1280-more", 1280, { m in m.selectTab(.group(groups[3].id)) }),
+      ("-1280-multi", 1280, { m in m.multiSelection = Set(m.visibleItems.prefix(2).map(\.id)) }),
+      // 第 4 批：菜单从顶栏往下落在卡上；对话框往上长（截图按 480 高的对话框区画，实际按卡的高度长）
+      ("-actions", 1470, { m in m.palette = .actions }),
+      ("-filters", 1470, { m in m.palette = .filters }),
+      (
+        "-groups", 1470,
+        { m in
+          m.multiSelection = Set(m.visibleItems.prefix(2).map(\.id))
+          m.palette = .groups
+        }
+      ),
+      ("-dialog-note", 1470, { m in m.dialog = .note(m.visibleItems[1].id) }),
+      (
+        "-dialog-new-snippet", 1470,
+        { m in
+          m.keywordsOn = { true }
+          m.dialog = .newSnippet
+        }
+      ),
+      ("-dialog-clear", 1280, { m in m.dialog = .clearHistory }),
+      // 矮屏（1280 × 800 带程序坞）：长到顶也放不下，对话框往下压到卡上
+      (
+        "-dialog-short-screen", 1280,
+        { m in
+          m.shelfHeightLimit = 650
+          m.dialog = .edit(m.visibleItems[1].id)
+        }
+      ),
+    ]
+    for dark in [false, true] {
+      for (name, width, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        model.cardsLayout = true
+        model.shelfHeightLimit = .infinity
+        configure(model)
+        try snapshot(
+          ClipShelfView(model: model).defaultAppStorage(prefs),
+          size: NSSize(
+            width: width - 16,
+            height: min(
+              ClipShelfView.height + (model.dialog == nil ? 0 : 480), model.shelfHeightLimit)),
+          dark: dark, to: "\(out)/clip-shelf\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
   /// 启动器算时区和日期（第七轮体检 N3）。单独一个测试函数，几秒，图都以 launcher-time- 开头：
   ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/launcherTime()'
   /// 现在固定成 2026-12-07 23:30（北京时间），东京已经是第二天。英文截图（-testLanguage en）输英文说法；浅深
@@ -8838,5 +9166,147 @@ private struct IslandMenuBarStage<Content: View>: View {
       .background(dark ? Color.black.opacity(0.35) : Color.white.opacity(0.7))
       content
     }
+  }
+}
+
+// MARK: - 剪贴板的粘贴队列（第七轮体检 N9）
+
+extension SnapshotProbeTests {
+  /// 粘贴队列，图以 paste-queue- 开头，十几秒：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/pasteQueue()'
+  /// 出：剪贴板多选三条时的 ⌘K（第一节里「排成队列」）、刘海岛上那一条（开始时的说明、「粘贴队列 2 / 5」收着和展开，都带「停止」）、
+  /// 菜单栏图标右下角的角标（放大 4 倍：剩 4 条、剩 12 条、同时有新版本的圆点、和暂停 / 小锁比着看谁露）、设置 › 快捷键最上面那一节
+  /// （「粘贴下一条」那一行和下面的灰字）；浅深
+  @Test(.enabled(if: directory != nil)) func pasteQueue() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let chinese = Locale.current.language.languageCode == .chinese
+    let texts =
+      chinese
+      ? ["张三", "zhangsan@example.com", "上海市徐汇区漕溪北路 88 号", "13800138000", "收件人信息"]
+      : [
+        "Jane Doe", "jane@example.com", "1 Infinite Loop, Cupertino", "(408) 555-0100",
+        "Shipping info",
+      ]
+    for (index, text) in texts.enumerated() {
+      var item = ClipItem(
+        kind: .text, sourceName: "Safari", sourceBundleID: "com.apple.Safari",
+        copiedAt: Date.now.addingTimeInterval(-Double(60 * (index + 1))))
+      item.text = text
+      store.record(item)
+    }
+    // ⌘K：勾了最上面三条
+    let model = ClipboardPanelModel(store: store)
+    for dark in [false, true] {
+      model.reset()
+      model.showsHistory = true
+      model.showsSnippets = true
+      model.multiSelection = Set(model.visibleItems.prefix(3).map(\.id))
+      model.showsActions = true
+      try snapshot(
+        ClipboardPanelView(model: model),
+        size: NSSize(
+          width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+        dark: dark, to: "\(out)/paste-queue-actions\(dark ? "-dark" : "").png")
+    }
+    // 刘海岛：开始时那一条（说明怎么用）、排到第 2 条（收着、展开）
+    let entries = texts.map { text in
+      let item = NSPasteboardItem()
+      item.setString(text, forType: .string)
+      return PasteQueue.Entry(items: [item], title: text)
+    }
+    var queue = PasteQueue(entries, written: 0)
+    let start = queue.notice(hint: "每按一次 ⌘V 粘一条，粘完自动换下一条")
+    _ = queue.paste()
+    _ = queue.settle(changeCount: 0)
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    for dark in [false, true] {
+      for (name, content, expanded) in [
+        ("start", start, false), ("second", queue.notice(), false),
+        ("second-expanded", queue.notice(), true),
+      ] {
+        let island = Island(
+          showing: content, geometry: notch, actions: [Island.Action("停止") {}],
+          expanded: expanded)
+        try snapshot(
+          IslandView(island: island), size: notch.windowSize, dark: dark,
+          to: "\(out)/paste-queue-island-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+    // 菜单栏图标的角标
+    for dark in [false, true] {
+      let path = "\(out)/paste-queue-badge\(dark ? "-dark" : "").png"
+      try renderMenuBarBadges(dark: dark, to: path)
+    }
+    // 设置 › 快捷键最上面那一节
+    let hotKeys = HotKeyCenter()
+    for dark in [false, true] {
+      try snapshot(
+        HotkeysTab(center: hotKeys), size: NSSize(width: 590, height: 400), dark: dark,
+        to: "\(out)/paste-queue-hotkeys\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 菜单栏图标右下角的几种角标并排（真的 BadgeDot，位置用 StatusItem 的 pauseFrame / badgeFrame），整张放大 4 倍画
+  private func renderMenuBarBadges(dark: Bool, to path: String) throws {
+    let cell = NSSize(width: 32, height: 24)
+    let zoom: CGFloat = 4
+    let states: [(corner: BadgeDot.Kind?, text: String, update: Bool)] = [
+      (.queue, "4", false), (.queue, "12", false), (.queue, "3", true), (.paused, "", false),
+      (.lock, "", false),
+    ]
+    let small = NSRect(
+      x: 0, y: 0, width: cell.width * CGFloat(states.count), height: cell.height)
+    let canvas = NSView(
+      frame: NSRect(x: 0, y: 0, width: small.width * zoom, height: small.height * zoom))
+    canvas.bounds = small
+    let bar = NSBox(frame: small)
+    bar.boxType = .custom
+    bar.borderWidth = 0
+    bar.fillColor =
+      dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)
+    canvas.addSubview(bar)
+    let icon = StatusItem.colorIcon.size
+    for (index, state) in states.enumerated() {
+      let bounds = NSRect(
+        x: cell.width * CGFloat(index), y: 0, width: cell.width, height: cell.height)
+      let image = NSImageView(
+        frame: NSRect(
+          x: bounds.midX - icon.width / 2, y: bounds.midY - icon.height / 2, width: icon.width,
+          height: icon.height))
+      image.image = StatusItem.colorIcon
+      canvas.addSubview(image)
+      let local = NSRect(origin: .zero, size: cell)
+      if let corner = state.corner {
+        let dot = BadgeDot(corner)
+        dot.text = state.text
+        dot.frame = StatusItem.pauseFrame(icon: icon, in: local, flipped: false)
+          .offsetBy(dx: bounds.minX, dy: 0)
+        canvas.addSubview(dot)
+      }
+      if state.update {
+        let dot = BadgeDot(.update)
+        dot.frame = StatusItem.badgeFrame(icon: icon, in: local, flipped: false)
+          .offsetBy(dx: bounds.minX, dy: 0)
+        canvas.addSubview(dot)
+      }
+    }
+    let window = NSWindow(
+      contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: canvas.frame.size),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.contentView = canvas
+    window.orderFront(nil)
+    for _ in 0..<3 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let bitmap = try #require(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+    canvas.cacheDisplay(in: canvas.bounds, to: bitmap)
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: path))
+    window.orderOut(nil)
   }
 }

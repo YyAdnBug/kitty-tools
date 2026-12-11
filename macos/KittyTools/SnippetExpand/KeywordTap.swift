@@ -10,6 +10,9 @@
 // - 在**单独的线程**上（同 MediaKeys / FinderKeys：主线程卡住时全系统打字不跟着卡），回调里不碰 AppKit
 // - 被系统停掉就重新打开；回到前台、醒来时整条重建（SnippetExpander.refresh）；一条片段都没设关键词时不建
 // - 安全输入开着时（密码框）系统一个键都不给，什么都不用做（2026-11-22 探针实测）
+// - 剪贴板的粘贴队列排着时（第七轮体检 N9，PasteQueue）它也起着（片段展开关着、没有关键词也起），只多认一种键：发给别的 App 的
+//   ⌘V 按下（isPaste：不是连发、不是本 App 自己发的、收键的不是本 App），认出来只投回一声（不带键、不带字），主线程等目标 App
+//   读完剪贴板再换下一条。照旧不吞、不改；不为它另建一处拦截
 
 import AppKit
 import Carbon.HIToolbox
@@ -29,13 +32,21 @@ nonisolated enum KeywordTap {
     var sequence: Int
   }
 
-  /// 拦截线程和主线程共用的：关键词（主线程写、拦截线程读）、打到第几个键、认出来时投回主线程的回调
+  /// 拦截线程和主线程共用的：关键词（主线程写、拦截线程读）、打到第几个键、认出来时投回主线程的回调；
+  /// 粘贴队列排着没有（主线程写、拦截线程读）和认出 ⌘V 时投回主线程的回调（第七轮体检 N9）
   final class Shared: NSObject, Sendable {
     let keywords = Mutex<Set<String>>([])
     let sequence = Atomic<Int>(0)
+    let watchesPaste = Atomic<Bool>(false)
     let matched: @Sendable (Match) -> Void
+    let pasted: @Sendable () -> Void
 
-    init(matched: @escaping @Sendable (Match) -> Void) { self.matched = matched }
+    init(
+      matched: @escaping @Sendable (Match) -> Void, pasted: @escaping @Sendable () -> Void = {}
+    ) {
+      self.matched = matched
+      self.pasted = pasted
+    }
 
     /// 在拦截线程上跑（stop 排过去的）：把这一轮 run loop 转停，线程已经 cancel、随后退出
     @objc func wake() { CFRunLoopStop(CFRunLoopGetCurrent()) }
@@ -142,20 +153,42 @@ nonisolated enum KeywordTap {
       return
     }
     let pid = Int32(truncatingIfNeeded: event.getIntegerValueField(.eventTargetUnixProcessID))
+    let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
+    if box.shared.watchesPaste.load(ordering: .relaxed),
+      isPaste(
+        code: code, flags: event.flags,
+        repeats: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+        source: event.getIntegerValueField(.eventSourceUnixProcessID), target: pid,
+        own: getpid())
+    {
+      box.shared.pasted()
+    }
     if pid != box.pid {
       box.buffer.reset()
       box.pid = pid
     }
+    let keywords = box.shared.keywords.withLock { $0 }
+    // 只为粘贴队列起着（一条关键词都没有）：打的字不读、不攒
+    guard !keywords.isEmpty else { return box.buffer.reset() }
     var length = 0
     var units = [UniChar](repeating: 0, count: 8)
     event.keyboardGetUnicodeString(
       maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
     let key = KeyBuffer.classify(
-      code: Int(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags,
+      code: code, flags: event.flags,
       characters: String(utf16CodeUnits: units, count: min(length, units.count)))
-    let keywords = box.shared.keywords.withLock { $0 }
     box.buffer.capacity = (keywords.map(\.count).max() ?? SnippetKeyword.maxLength) + 1
     guard let keyword = box.buffer.press(key, keywords: keywords) else { return }
     box.shared.matched(Match(keyword: keyword, pid: pid, sequence: sequence))
+  }
+
+  /// 这一下是不是要算进粘贴队列的 ⌘V（纯函数，单测）：V 键（同 Paster 按物理键位认，Dvorak 这类布局同样的 ponytail）、按着 ⌘、
+  /// 没按 ⌃（⇧⌘V、⌥⇧⌘V 这类「粘贴并匹配样式」也是粘贴）；不是按住不放的连发；不是本 App 自己发的（「粘贴下一条」、面板粘贴的
+  /// ⌘V：事件源的进程号是自己）；收键的不是本 App 自己的窗口（启动器、剪贴板面板的搜索框里粘的是在搜）
+  static func isPaste(
+    code: Int, flags: CGEventFlags, repeats: Bool, source: Int64, target: Int32, own: Int32
+  ) -> Bool {
+    code == kVK_ANSI_V && flags.contains(.maskCommand) && !flags.contains(.maskControl)
+      && !repeats && source != Int64(own) && target != own
   }
 }

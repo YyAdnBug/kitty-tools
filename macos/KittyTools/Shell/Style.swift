@@ -581,6 +581,11 @@ enum Style {
       light: NSColor(srgbRed: 0.42, green: 0.58, blue: 0.16, alpha: 1),
       dark: NSColor(srgbRed: 0.60, green: 0.78, blue: 0.32, alpha: 1))
 
+    /// 菜单栏收纳（插件，2026-12-09）：自定义的梅子紫（比启动器的系统紫偏红、偏暗；系统色早用完了，红是危险色）
+    static let menuBarTidy = Style.dynamic(
+      light: NSColor(srgbRed: 0.58, green: 0.30, blue: 0.60, alpha: 1),
+      dark: NSColor(srgbRed: 0.78, green: 0.52, blue: 0.82, alpha: 1))
+
     /// 种类色块上的符号色：白；便签的黄上白色只有约 1.5:1，换成 black 0.85（同强调色选黄时 onBrand 的做法）
     static func onTile(_ color: Color) -> Color { color == notes ? .black.opacity(0.85) : .white }
   }

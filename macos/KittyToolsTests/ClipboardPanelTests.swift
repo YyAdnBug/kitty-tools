@@ -250,10 +250,10 @@ struct ClipboardPanelTests {
     #expect(model.actions.map(\.title) == menu.map(\.title))
     #expect(
       menu.map(\.title) == [
-        "粘贴", "仅复制", "转换", "打开链接", "钉到屏幕", "翻译", "放大预览", "收藏", "放进新收藏夹…", "存为片段", "备注…",
-        "编辑内容…", "删除", "清空普通历史…",
+        "粘贴", "仅复制", "转换", "打开链接", "钉到屏幕", "翻译", "放大预览", "收藏", "置顶", "放进新收藏夹…", "存为片段",
+        "备注…", "编辑内容…", "删除", "清空普通历史…",
       ])
-    #expect(menu.map(\.section) == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 4])
+    #expect(menu.map(\.section) == [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4])
     #expect(menu.first { $0.title == "转换" }?.submenu?.isEmpty == false)
     #expect(menu.first { $0.title == "打开链接" }?.shortcut == "⌘O")
     #expect(menu.first { $0.title == "翻译" }?.shortcut == "⌘T")

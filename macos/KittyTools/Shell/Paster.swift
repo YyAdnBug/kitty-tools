@@ -29,6 +29,11 @@ enum Paster {
   static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
   /// 自家最近一次写入后的 changeCount
   private(set) static var ownChangeCount = -1
+  /// 自家最近一次写入带不带 transient（片段展开借剪贴板、snapshot 之后的 restore）：粘贴队列不把它当成「用户换了」（第七轮体检 N9）
+  private(set) static var ownTransient = false
+  /// 最近一次 restore 是把 snapshot 那一刻的 changeCount（from）放回成了哪一个（to）：借了又原样放回的，粘贴队列认放回后的那个
+  private(set) static var restored: (from: Int, to: Int)?
+  private static var snapshotChangeCount = -1
   /// 用户在自家浮层里 ⌘C / ⌘X 之后的 changeCount（走 NSText.copy，不经 write）：照常记进历史，但没有来源、
   /// 不触发复制即译（体检 B20）。在复制那一刻记，不在轮询时看 key 窗口猜（轮询前浮层可能已收起、或别处已打开浮层）
   static var panelCopyChangeCount = -1
@@ -41,6 +46,7 @@ enum Paster {
     pasteboard.clearContents()
     pasteboard.writeObjects(items)
     ownChangeCount = pasteboard.changeCount
+    ownTransient = transient
   }
 
   /// 单个 item 的多种表示
@@ -69,7 +75,8 @@ enum Paster {
   /// 剪贴板此刻的全部内容（每个 item 的每种表示拷一份）：片段展开借用剪贴板之前存下，粘完再 restore。
   /// ponytail: 别的 App 承诺了、还没给的数据（文件承诺这类）这一下会去要；读得慢的 App 会让展开慢一点，真碰到再只存常见的几种
   static func snapshot() -> [NSPasteboardItem] {
-    (NSPasteboard.general.pasteboardItems ?? []).map { item in
+    snapshotChangeCount = NSPasteboard.general.changeCount
+    return (NSPasteboard.general.pasteboardItems ?? []).map { item in
       let copy = NSPasteboardItem()
       for type in item.types {
         if let data = item.data(forType: type) { copy.setData(data, forType: type) }
@@ -80,12 +87,14 @@ enum Paster {
 
   /// 把 snapshot 存下的放回去（带 transient：别的剪贴板工具不把还原记成新的一条）；存下时是空的就清空
   static func restore(_ items: [NSPasteboardItem]) {
-    guard !items.isEmpty else {
+    if items.isEmpty {
       NSPasteboard.general.clearContents()
       ownChangeCount = NSPasteboard.general.changeCount
-      return
+      ownTransient = true
+    } else {
+      write(items, transient: true)
     }
-    write(items, transient: true)
+    restored = (snapshotChangeCount, ownChangeCount)
   }
 
   /// 文件写进剪贴板的样子（剪贴板历史里的文件条目还原时也用它）

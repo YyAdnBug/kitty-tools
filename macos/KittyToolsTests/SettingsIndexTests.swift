@@ -92,9 +92,11 @@ struct SettingsIndexTests {
     #expect(hits("定时清空").first == .clipboardAutoClear)
     #expect(hits("清空历史").contains(.clipboardClearNow))
     #expect(hits("清空历史").contains(.screenshotHistoryClear))
+    // #88：「面板样式」「卡片」「横排」落到剪贴板的面板样式
+    #expect(hits("面板样式").first == .clipboardStyle)
+    #expect(hits("卡片").contains(.clipboardStyle) && hits("横排").contains(.clipboardStyle))
     #expect(hits("搜文件").first == .launcherFileSearch)
-    // #86：按下直接搜文件的快捷键
-    #expect(hits("默认搜文件").first == .launcherFileSearchKey)
+    #expect(hits("默认搜文件").first == .launcherFileSearch)  // issue #86
     #expect(hits("工作流").first == .launcherScripts)
     #expect(hits("workflow").first == .launcherScripts)
     #expect(hits("恢复默认").contains(.hotkeysPanels))
@@ -107,6 +109,12 @@ struct SettingsIndexTests {
     // 放宽的两档排在原来三档后面：标题里就有「截图翻译」的排在只是拼音对上的前面
     let shot = hits("截图翻译")
     #expect(Array(shot.prefix(2)) == [.translateOverlay, .translateCopyRecognized])
+    // 2026-12-10 macOS 26.6.2 上「关闭设置窗口，dock 的图标不消失」：只在 26 上列进结果，这里直接看它对不对得上；
+    // 被问到过就不放「高级…」（mac-native §1 ④）
+    for words in ["图标不消失", "dock图标", "关闭设置", "程序坞图标"] {
+      #expect(SettingsItem.generalDockIcon.rank(words) != nil, "\(words)")
+    }
+    #expect(SettingsItem.generalDockIcon.place == .page)
     // 不是设置的一行，落到页上：录成 GIF 在录制页、关掉刘海岛在刘海岛页（没添加时在插件页）
     #expect(SettingsPage.matching("GIF", hidden: []).contains(.record))
     #expect(SettingsPage.matching("关闭刘海", hidden: []).contains(.island))
@@ -142,6 +150,8 @@ struct SettingsIndexTests {
       .statusEmojiDownloads,
       // 推进行的标题是子页名（SettingsSubpage.title）
       .launcherScripts,
+      // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
+      .menuBarTidyEngine,
     ]
     for item in SettingsItem.allCases where !skipped.contains(item) {
       let title = "\"" + item.info.title.key + "\""
@@ -201,7 +211,7 @@ struct SettingsPlacesTests {
     #expect(navigation.page == .screenshot)
     #expect(navigation.path == [SettingsSubpage.screenshotHistory.route])
     #expect(navigation.advanced == nil)
-    navigation.open(.clipboardLens)
+    navigation.open(.clipboardPanelSize)
     #expect(navigation.page == .clipboard)
     #expect(navigation.path.isEmpty)
     #expect(navigation.advanced == .clipboard)

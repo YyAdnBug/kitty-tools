@@ -12,12 +12,18 @@ import SwiftUI
 /// 盖在列表区上：一直在视图树里，有对话框时才画压暗层和卡片（两者各自转场）
 struct DialogOverlay: View {
   @Bindable var model: ClipboardPanelModel
+  /// 卡多宽（卡片样式横跨整块屏：同列表面板的宽、居中）；nil = 铺满
+  var cardWidth: CGFloat?
+  /// 卡片样式（#88 K2）：卡摆在底下这么高的那一段（顶栏 + 一排卡）上面、贴着它往上长，按自然高度排、报给
+  /// onCardHeight（面板照它往上长）；nil = 列表，从搜索栏下沿往下落
+  var above: CGFloat?
+  var onCardHeight: (CGFloat) -> Void = { _ in }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     let drop: AnyTransition =
-      reduceMotion ? .opacity : .offset(y: -8).combined(with: .opacity)
-    ZStack(alignment: .top) {
+      reduceMotion ? .opacity : .offset(y: above == nil ? -8 : 8).combined(with: .opacity)
+    ZStack(alignment: above == nil ? .top : .bottom) {
       if model.dialog != nil {
         Button(action: close) { Color.black.opacity(0.2) }
           .buttonStyle(.plain)
@@ -35,6 +41,14 @@ struct DialogOverlay: View {
               .overlay(shape.hairlineBorder())
           }
           .padding(6)
+          .frame(width: cardWidth)
+          .fixedSize(horizontal: false, vertical: above != nil)
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            onCardHeight($0)
+          }
+          .padding(.bottom, above ?? 0)
           .id(dialog.id)
           .transition(
             .asymmetric(

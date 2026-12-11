@@ -30,6 +30,25 @@ struct IslandBoard: View {
         .padding(.bottom, island.showsHistory || island.calendarDay != nil ? 12 : 8)
         if island.showsHistory || island.calendarDay != nil { divider }
       }
+      // 收起的菜单栏图标（菜单栏收纳插件，D8）：一排，点了先收起那一张、再打开它真的菜单
+      if !island.menuBarIcons.isEmpty {
+        HStack(spacing: 8) {
+          // 9 个正好放得下（34 × 9 + 8 × 8 < 392）
+          ForEach(island.menuBarIcons.prefix(9)) { icon in
+            Button {
+              island.perform(Island.Action("\(icon.name)", run: icon.open))
+            } label: {
+              MenuBarIconChip(icon: icon)
+            }
+            .buttonStyle(IslandButtonStyle())
+            .help(Text(verbatim: icon.name))
+            .accessibilityLabel(Text(verbatim: icon.name))
+          }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        if island.showsHistory || island.calendarDay != nil { divider }
+      }
       // 月历（设置里打开时）：点了打开「日历」
       if let day = island.calendarDay {
         Button {
@@ -45,7 +64,7 @@ struct IslandBoard: View {
         if island.showsHistory { divider }
       }
       if !island.showsHistory {
-        if island.quickActions.isEmpty, island.calendarDay == nil {
+        if island.quickActions.isEmpty, island.calendarDay == nil, island.menuBarIcons.isEmpty {
           placeholder("快捷动作和最近的提示都关着")
         }
       } else if island.history.isEmpty {
@@ -53,7 +72,12 @@ struct IslandBoard: View {
       } else {
         VStack(spacing: 0) {
           // 窗口一次定高（Island.boardHeight）：月历占了一块，列表就少列几条
-          ForEach(island.history.prefix(island.calendarDay == nil ? Island.historyLimit : 5)) {
+          // 一排菜单栏图标占掉两行的高
+          ForEach(
+            island.history.prefix(
+              (island.calendarDay == nil ? Island.historyLimit : 5)
+                - (island.menuBarIcons.isEmpty ? 0 : 2))
+          ) {
             record in
             Row(record: record) { island.perform($0) }
           }
@@ -76,6 +100,33 @@ struct IslandBoard: View {
       .foregroundStyle(.white.opacity(0.45))
       .frame(maxWidth: .infinity)
       .padding(.vertical, 16)
+  }
+}
+
+/// 那一排里的一个菜单栏图标：截到的那一小块（带着菜单栏的底色，摆在圆角块里）或 App 图标
+private struct MenuBarIconChip: View {
+  let icon: Island.MenuBarIcon
+
+  var body: some View {
+    Group {
+      if let image = icon.image {
+        Image(decorative: image, scale: 2)
+          .resizable()
+          .interpolation(.high)
+          .scaledToFit()
+          .frame(maxWidth: 30, maxHeight: 22)
+          .clipped()
+      } else if let app = NSRunningApplication.runningApplications(
+        withBundleIdentifier: icon.bundleID
+      ).first?
+      .icon {
+        Image(nsImage: app).resizable().frame(width: 22, height: 22)
+      } else {
+        Image(systemName: "app.dashed").foregroundStyle(.white.opacity(0.6))
+      }
+    }
+    .frame(width: 34, height: 28)
+    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.12)))
   }
 }
 

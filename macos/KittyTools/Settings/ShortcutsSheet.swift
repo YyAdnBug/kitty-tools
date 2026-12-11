@@ -330,7 +330,7 @@ struct ShortcutsSheet: View {
       // 剪贴板、片段哪个开着都列；只剩片段时组名换成「片段」、收藏和范围那几行不列（groups(enabled:)）
       Group(
         title: "剪贴板", symbol: HotKeyAction.clipboard.symbol, color: Style.Family.clipboard,
-        features: [.clipboard, .snippets], globals: [.clipboard, .snippets],
+        features: [.clipboard, .snippets], globals: [.clipboard, .pasteNext, .snippets],
         entries: [
           Entry("↩", text: "粘贴选中的条目（双击同样，设置里可改成点一下就粘贴；多选时全是文本合并、全是文件一起粘贴，其余依次粘贴）"),
           Entry("⌥↩", text: "粘贴为纯文本（打开「默认粘贴为纯文本」后是保留格式粘贴）"),
@@ -364,7 +364,7 @@ struct ShortcutsSheet: View {
       // mac-whisker §6 启动器（N8–N10，体检第 5 批）；代码在 LauncherModel.handleCommand / handleKeyEquivalent
       Group(
         title: "启动器", symbol: HotKeyAction.launcher.symbol, color: Style.Family.command,
-        globals: [.launcher, .fileSearch],
+        globals: [.launcher],
         entries: [
           Entry("↩", text: "打开选中项（计算结果是粘贴；双击同样）"),
           Entry("⌘↩", text: "在访达中显示（find 搜到的是打开，计算结果只复制，网址用第二个浏览器打开）"),
@@ -774,6 +774,20 @@ struct ShortcutsSheet: View {
           Entry("␣", text: "文字稿窗口里播放 / 暂停（不在查找框里时）"),
           Entry("⌘F", text: "在文字稿里查找"),
           Entry("⌘W", text: "关掉文字稿窗口"),
+        ]),
+      // 菜单栏收纳（插件，2026-12-09，MenuBarTidy/）：小箭头的点法在 MenuBarTidy.chevronClicked；两个全局键默认不设
+      Group(
+        title: "菜单栏收纳", symbol: HotKeyAction.menuBarTidy.symbol, color: Style.Family.menuBarTidy,
+        globals: [
+          .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
+          .menuBarTidyPresent,
+        ],
+        entries: [
+          Entry(text: "点菜单栏上的小箭头：露出收起的图标，再点一下收起；过一会儿自己收回"),
+          Entry(String(localized: "⌥ 点"), text: "连始终隐藏的一起露出来"),
+          Entry(String(localized: "右键"), text: "小箭头的菜单：收起、全部显示、设置"),
+          Entry("←→", "↑↓", text: "面板里：挪选中；↩ 或空格打开它真的菜单"),
+          Entry(text: "面板里：按图标右上角的字母直达；右键一个是它的右键菜单"),
         ]),
       // 刘海岛（mac-whisker S2，2026-10-26）：一直列；2026-11-13 起点刘海那一行和全局键归刘海岛插件，没添加时只剩提示那一行
       Group(

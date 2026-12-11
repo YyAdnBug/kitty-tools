@@ -159,6 +159,19 @@ import SwiftUI
   private(set) var history: [Record] = []
   /// 那一张上的快捷动作：打开时从 boardActions 取一次
   var quickActions: [Action] = []
+  /// 那一张上一排收起的菜单栏图标（菜单栏收纳插件，2026-12-10 第 3 批 D8）：打开时从 menuBarIconsProvider 取一次；
+  /// 插件没添加、设置 › 刘海岛 关了「列出收起的菜单栏图标」时空的
+  var menuBarIcons: [MenuBarIcon] = []
+  @ObservationIgnored var menuBarIconsProvider: (() -> [MenuBarIcon])?
+
+  /// 那一排里的一个：真图标（截到过的）或 App 图标，点了打开它真的菜单
+  struct MenuBarIcon: Identifiable {
+    let id: String
+    let name: String
+    let bundleID: String
+    let image: CGImage?
+    let open: () -> Void
+  }
   /// 那一张上列不列最近的提示（设置 › 刘海岛，Prefs.islandShowsHistory）：打开时读一次。不列也照样记着
   var showsHistory = true
   /// 那一张上的月历（设置 › 刘海岛「日程」，Prefs.islandCalendar；IslandCalendar.swift）：打开时读一次——哪一天

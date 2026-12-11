@@ -49,7 +49,7 @@ import Synchronization
 nonisolated final class ScrollShared: NSObject, Sendable {
   struct State: Sendable {
     var settings = ScrollSmoothing.Settings()
-    /// 前台 App 停用了平滑滚动（ScrollSmoothing.isExcluded，主线程在前台 App 换了、设置变了时算好）
+    /// 前台 App 停用了平滑（反向照旧；ScrollSmoothing.isExcluded，主线程在前台 App 换了、设置变了时算好）
     var excluded = false
     /// 一帧多久（秒）：最快那块屏的一帧
     var frameInterval = 1.0 / 60

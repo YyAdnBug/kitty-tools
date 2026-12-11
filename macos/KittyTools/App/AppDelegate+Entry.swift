@@ -15,6 +15,8 @@ extension AppDelegate {
     guard !features.isDisjoint(with: [.clipboard, .snippets]) else { return }
     clipboardModel.showsHistory = features.contains(.clipboard)
     clipboardModel.showsSnippets = features.contains(.snippets)
+    // 卡片样式（issue #88）的键位、标签只在卡片面板开着时算数
+    clipboardModel.cardsLayout = Self.cardsStyle
     // 已开着但不是 key 时 toggle 是「聚焦」而不是收起：同样要收起另一个
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) {
       builtLauncherPanel?.hide()
@@ -23,11 +25,19 @@ extension AppDelegate {
     }
     let appearing = !clipboardPanel.isVisible
     if appearing { clipboardStore.enforceLimits() }
-    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）
-    let place = OverlayPanel.placement(
-      UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
-      hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
-    clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    // 设置 › 剪贴板「面板位置」：屏幕上方（默认）/ 跟随鼠标 / 上次位置（2026-11-04，同翻译浮窗）；
+    // 卡片样式（issue #88）不看它，每次都摆在鼠标所在屏的底部
+    if Self.cardsStyle {
+      clipboardPanel.toggle()
+      if let visible = clipboardPanel.screen?.visibleFrame {
+        clipboardModel.shelfHeightLimit = visible.height - 16
+      }
+    } else {
+      let place = OverlayPanel.placement(
+        UserDefaults.standard.string(forKey: Prefs.clipboardPanelPosition),
+        hasUserFrame: clipboardPanel.hasUserFrame, mouse: NSEvent.mouseLocation)
+      clipboardPanel.toggle(anchor: place.anchor, atTop: place.atTop)
+    }
     // 上次以来没记下来的复制（太大、像密钥），底栏说一次（产品体检 D8）
     if appearing { clipboardModel.showSkipped(watcher.takeSkipped()) }
   }
@@ -51,30 +61,6 @@ extension AppDelegate {
     // 接着上次的查询（没执行就收起、或执行的是文件结果，90 秒内，体检 A27、拍板 1A）：字全选，直接打字就替换，↩ 照样执行上次选中的
     if appearing, launcherModel.resumesQuery {
       (launcherPanel.firstResponder as? NSTextView)?.selectAll(nil)
-    }
-  }
-
-  /// 全局快捷键「搜索文件」（issue #86，默认不设键）：呼出启动器、直接是搜文件——输入框前面放一个空格，同手动打的空格（列最近的
-  /// 文件，接着打字就搜，⌫ 删掉空格回到搜 App）。开着时按：已经在搜文件 = 收起（同 ⌥Space），打着别的字 = 把它们换成搜文件。
-  /// 刚收起的查询（90 秒内，LauncherModel.keptAt）不接着用：接着用是全选着的，一打字就把空格替换掉了。
-  /// 「命令」表里关掉了 open（空格开头不再是搜文件）时就是普通的启动器开关，不然放了空格也不是搜文件、再按也收不起来（评审）
-  func toggleFileSearch() {
-    guard launcherModel.commandSettings().isOn("builtin:open") else { return toggleLauncher() }
-    let active = launcherPanel.isVisible && launcherPanel.isKeyWindow
-    if active, launcherModel.fileRequest != nil { return toggleLauncher() }
-    if !active {
-      if !launcherPanel.isVisible { launcherModel.keptAt = nil }
-      toggleLauncher()
-    }
-    guard launcherModel.fileRequest == nil else {
-      // 面板露着、键盘在别处时已经在搜文件：拿回键盘时输入框把字全选了，插入点挪到末尾（不然一打字就把开头的空格替换掉）
-      if let editor = launcherPanel.firstResponder as? NSTextView {
-        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-      }
-      return
-    }
-    if launcherModel.query.first?.isWhitespace != true {
-      launcherModel.query = " " + launcherModel.query
     }
   }
 
@@ -163,13 +149,13 @@ extension AppDelegate {
       return toggleClipboard()
     }
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
   }
 
   /// 启动器「sn 关键词」：呼出面板、停在片段、带上搜索词
   func searchSnippets(_ keyword: String) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     clipboardModel.query = keyword
   }
 
@@ -178,7 +164,7 @@ extension AppDelegate {
   func editSnippet(_ id: UUID?) {
     if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
     // 换范围会把选中清回第一条：先换范围再选中
-    clipboardModel.scope = .snippets
+    clipboardModel.selectTab(.scope(.snippets))
     if let id, let item = clipboardStore.items.first(where: { $0.id == id }) {
       clipboardModel.select(item)
       clipboardModel.dialog = .edit(id)
@@ -234,6 +220,7 @@ extension AppDelegate {
     case .pauseClipboard: togglePauseRecording()
     case .skipNextCopy: toggleSkipNextCopy()
     case .copyToTranslate: toggleCopyToTranslate()
+    case .stopPasteQueue: stopPasteQueue(.stopped)
     case .pinsToggle: pins.toggleHidden()
     case .pinsClose: closeAllPins()
     case .settings: showSettings()
@@ -261,9 +248,11 @@ extension AppDelegate {
         ? .screenRecord : audioRecorder?.isStarted == true ? .audioRecord : nil,
       recordPaused: recorder?.isPaused ?? audioRecorder?.isPaused ?? false,
       awake: Feature.keepAwake.isOn && keepAwake.sessionEnd != nil,
+      menuBarExpanded: Feature.menuBarTidy.isOn && menuBarTidy.state != .collapsed,
       statusPresets: StatusPreset.load(),
       statusEntersFirst: UserDefaults.standard.bool(forKey: Prefs.statusScreenHotKeyEntersFirst),
       statusExitTitle: statusScreen.exitableTitle,
+      pasteQueue: pasteQueue?.position,
       features: Feature.enabled)
   }
 
@@ -281,7 +270,6 @@ extension AppDelegate {
     case .clipboard: toggleClipboard()
     case .snippets: toggleSnippets()
     case .launcher: toggleLauncher()
-    case .fileSearch: toggleFileSearch()
     case .selectionTranslate: selectionTranslate(hotKey: byKey ? hotKeys.lastPress : nil)
     case .inputTranslate: showInputTranslate(hotKey: byKey ? hotKeys.lastPress : nil)
     case .translateReplace: translateAndReplace()
@@ -312,6 +300,12 @@ extension AppDelegate {
     case .keepAwake: keepAwake.toggle()
     case .appShortcuts: appShortcuts.toggle()
     case .transcribe: transcribeCenter.chooseFiles()
+    case .menuBarTidy: menuBarTidy.toggle()
+    case .menuBarTidyAll: menuBarTidy.expand(all: true)
+    case .menuBarTidyPanel: menuBarTidy.togglePanel()
+    case .menuBarTidyProfile: menuBarTidy.cycleProfile()
+    case .menuBarTidyPresent: menuBarTidy.togglePresenting()
+    case .pasteNext: pasteNextInQueue()
     }
   }
 
