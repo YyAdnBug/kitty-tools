@@ -148,7 +148,7 @@ public sealed partial class SearchLine : Grid
         CornerRadius = capsule ? new CornerRadius(16) : new CornerRadius(0);
         Background = capsule ? Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)) : null;
         _icon.FontSize = capsule ? 14 : 17;
-        _icon.Margin = new Thickness(0, 0, capsule ? 6 : 12, 0);
+        _icon.Margin = new Thickness(0, 0, capsule ? 8 : 12, 0);
         _icon.Width = capsule ? 16 : 20;
         Box.FontSize = capsule ? 15 : Theme.FontSize("Kitty.FontSize.Search");
         _hairline.Visibility = capsule ? Visibility.Collapsed : Visibility.Visible;
