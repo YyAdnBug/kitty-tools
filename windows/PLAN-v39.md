@@ -44,7 +44,7 @@ REVIEW 号 R192–R199，手测 2800–2869。
 6. **链接卡**：取过预览的才有头图和标题；没取过的在选中时取（同列表透镜的 0.25 s、同一套拦截规则），取到后那张卡重建。mac 是每张链接卡都自己去取——一排十几张同时联网，Windows 先不这样。
 7. **滚轮**：竖拨一格横走 120 × 0.8 = 96（mac 把系统的这一格原样挪到横轴）。ScrollViewer 在竖向关着时自己会不会把竖拨转成横走没上机看过：`OnWheel` 只在事件没被处理时才动，免得滚两遍（R194 要核）。
 8. **置顶的库列是 INTEGER 毫秒**（Windows 的 `copied_at` 就是毫秒；mac 是 REAL 参考日期秒，两边的库本来就不互通）。
-9. **设置页的「面板样式」**放在剪贴板页最上面（功能开关下面）、分段按钮；mac 是缩略图选项、和面板位置等几行在第一组——缩略图选项和「预览画的那几项挪到第一组」是块 6（PLAN-v44）的事，块 6 改剪贴板页时一起挪。
+9. **设置页的「面板样式」**在本分支是剪贴板页最上面（功能开关下面）的分段按钮；块 6 已经把面板位置等几行挪到第一组、留好了缩略图画法，**并的时候换成缩略图选项、放进块 6 的 `AddClipboardLookRows` 最前面**（R193「并的时候」那段代码）。
 
 ## 3. 交接（REVIEW「PLAN-v39」，审查方在 Mac 上写的，没编译）
 
@@ -58,6 +58,30 @@ REVIEW 号 R192–R199，手测 2800–2869。
 ### R193（P2）卡片样式：窗口、摆法、设置
 - 改了什么：`Clipboard/ClipboardPanel.xaml`（根 Grid 起名 `Root`，空状态换成 `EmptyHost`）、新文件 `ClipboardPanel.Cards.cs`、`Shell/OverlayWindow.cs`（`Cards`、`PositionShelf`、`ApplyHeight` 底边不动、入场、不能拖）、`Shell/PanelResize.cs`（`Enabled`）、`Ui/SearchLine.cs`（`SetCapsule`）、`Ui/PanelFooter.cs`（`SetTopBar`）、`ClipDialogs.cs`（`SetCards`、`CardHeight`）；设置：`App/Settings.cs` `ClipboardStyle`、`Core/Sync/SettingsSyncMap.cs`（**Shared +1**：`clipboardStyle`，C 组 +0）、`Storage/SettingsSyncFields.cs`、`Storage/ArchiveService.cs`（导出导入）、`Core/SettingsIndex.cs`（`clipboard.style`，在剪贴板页外面那一层）、`Settings/SettingsWindow.cs`（「面板样式」一行、高级里四行变灰）。
 - 先核对：XAML 生成的 `Root` / `EmptyHost` 字段名不和别的撞；`Root.Children` 里换来换去的顺序（`Footer` 和正中那组在同一行、正中那组在上面）；切回列表后搜索线、底栏、对话框回到原位（再切一次卡片没有重复的子元素）；`SettingsSyncTests`（117 / 27）、`SettingsIndexTests.EveryItemIsAnchoredOnce`、导出导入的 `ArchiveInteropTests`。
+- **并的时候（主会话）**：`Settings/SettingsWindow.cs` 和块 6（`claude/win-v38-settings`，设置窗整个换成 mac 的侧栏 + 分组表单）必撞。**取块 6 的那份**，再照下面接上「面板样式」（块 6 已经在 `Thumbnails.cs` 留了 `PanelStyle(string)`、在剪贴板预览里读 `ClipboardStyle`）——丢掉本分支 `BuildClipboard` 里那行分段按钮和 `BuildClipboardAdvanced` 里的 `listOnly` 那一段：
+
+  ```csharp
+  // AddClipboardLookRows() 最前面（mac PanelStyleRow，在页头预览底下、面板位置上面）
+  var settings = SettingsService.Current;
+  var listOnly = settings.ClipboardStyle != "cards";
+  var styles = new[] { "list", "cards" };
+  var captions = new[] { T("屏幕上方的列表"), T("屏幕底部一排卡片") };
+  Anchor("clipboard.style", AddCard(Thumbnails.Row(T("面板样式"), index => captions[index],
+      T("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。"),
+      new[] { T("列表"), T("卡片") }, index => Thumbnails.PanelStyle(styles[index]),
+      Array.IndexOf(styles, settings.ClipboardStyle) is var at and >= 0 ? at : 0,
+      index =>
+      {
+          settings.ClipboardStyle = styles[index];
+          SettingsService.Save();
+          OverlayHost.HideKind(OverlayKind.Clipboard);   // 换样式时开着的面板收起（同 mac）
+          BuildPage("clipboard");                         // 下面三行跟着变灰 / 变回来，预览跟着换
+      })));
+  // 接着块 6 原来的三行，各自 var 接住，最后：
+  foreach (var card in new[] { position, lens, imageRows }) { SettingsUi.SetEnabled(card, listOnly); }
+  // 「链接显示网页标题和图片」卡片样式里也管用，不变灰。BuildClipboardAdvanced 的「面板大小」同样 SetEnabled(card, listOnly)。
+  ```
+  `SettingsIndex` 里 `clipboard.style` 本分支登记在剪贴板页外面那一层（`null` 子页），和块 6 的第一组一致，不用改。
 - 要你们做：两块缩放不同的屏上各开一次（窗口按鼠标所在屏、宽是工作区宽 − 16）；任务栏在左 / 上 / 自动隐藏时底边对不对；手测 2810–2822；截图 `clip-shelf-*`（浅 / 深 / 高对比度，1920 和 1366 宽）。
 
 ### R194（P2）卡片和那一排
@@ -203,5 +227,5 @@ REVIEW 号 R192–R199，手测 2800–2869。
 - 「放大卡」（PLAN-v29 C4）那条的「点了页脚「收藏」那颗字不变成「取消收藏」」。
 
 **加上**（新的长期例外，都写了为什么）：
-- **剪贴板卡片样式**（PLAN-v39）：键位 mac ⌘↑↓ → Home / End、⌘←→ → Ctrl+←→（Windows 没有 ⌘，Ctrl+←→ 是最接近的「整行」级移动）；文件卡是系统图标不是 Quick Look 缩略图（取缩略图要另走外壳接口，见 §2 第 5 条）；链接卡只在选中时取预览（一排十几张同时联网，见 §2 第 6 条）；放大卡不从卡长出来、只淡入落下（同列表，PLAN-v9-clipboard D3：WinUI 的窗口不能边缩放边保持亚克力）；设置里「面板样式」是分段按钮、不是缩略图（块 6 换）；从底边升起是内容升起、窗口不动（窗口逐帧挪会和 DWM 的阴影打架，同 PLAN-v7 §1「退场不淡出」的理由）。
+- **剪贴板卡片样式**（PLAN-v39）：键位 mac ⌘↑↓ → Home / End、⌘←→ → Ctrl+←→（Windows 没有 ⌘，Ctrl+←→ 是最接近的「整行」级移动）；文件卡是系统图标不是 Quick Look 缩略图（取缩略图要另走外壳接口，见 §2 第 5 条）；链接卡只在选中时取预览（一排十几张同时联网，见 §2 第 6 条）；放大卡不从卡长出来、只淡入落下（同列表，PLAN-v9-clipboard D3：WinUI 的窗口不能边缩放边保持亚克力）；从底边升起是内容升起、窗口不动（窗口逐帧挪会和 DWM 的阴影打架，同 PLAN-v7 §1「退场不淡出」的理由）。
 - **剪贴板面板整体**（PLAN-v38 §0 逐项对过）：字号照 PLAN-v7 §2.1 的换算（mac 13 → 14、11 → 12：Segoe UI 同样的号看着比 SF 小一圈，是字体不同，不是习惯）；卡片和高亮的圆角 8 / 4（mac 10 / 6：DWM 的窗口圆角只有 8，里面按同心规则缩，PLAN-v7 §1）；窗口外壳、阴影、亚克力、退场不淡出（DWM 画的）。
