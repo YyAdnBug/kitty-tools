@@ -55,6 +55,8 @@ public static class SettingsIndex
     public static readonly IReadOnlyList<SettingsSubpage> Subpages = new[]
     {
         new SettingsSubpage("general", "features", "功能"),
+        // PLAN-v44 复查（mac SettingsSubpage.generalPermissions）：Windows 只有麦克风一行
+        new SettingsSubpage("general", "permissions", "权限"),
         new SettingsSubpage("general", "sync", "同步"),
         new SettingsSubpage("general", "backup", "备份与导出导入"),
         new SettingsSubpage("screenshot", "history", "截图历史"),
@@ -88,6 +90,26 @@ public static class SettingsIndex
         "ClipboardRetentionDays", "ClipboardImageBudgetMB", "ShotHistoryDays", "ShotHistoryMegabytes", "TranslateHistoryLimit",
     };
 
+    /// <summary>
+    /// 标题用显式键的行（同一个中文、英文不一样，mac 的显式键）：设置项 id → 字串 id。「语言」这一行是 Language，翻译页那一组「语言」是 Languages。
+    /// </summary>
+    private static readonly Dictionary<string, string> TitleIds = new(StringComparer.Ordinal)
+    {
+        ["general.language"] = "general.language",
+    };
+
+    /// <summary>
+    /// 英文搜索词的字串 id（mac 的 search.&lt;id&gt;，导进 L10nTable.Mac 的那一份）和 Windows 的设置项 id 不一样的几行：
+    /// 片段那两行 mac 还用剪贴板时的键、「应用」是 mac 的应用别名、屏幕边缘那个总开关。别的都是 search. + id（Windows 独有的几行写在 L10nTable.Settings）。
+    /// </summary>
+    private static readonly Dictionary<string, string> SearchIds = new(StringComparer.Ordinal)
+    {
+        ["snippets.expand"] = "search.clipboard.snippetExpand",
+        ["snippets.excluded"] = "search.clipboard.snippetExcluded",
+        ["launcher.apps"] = "search.launcher.appAliases",
+        ["notes.deckEnabled"] = "search.notes.deck",
+    };
+
     /// <summary>登记的全部行（顺序 = 页面上的先后；搜索同一档里按它排）。</summary>
     public static readonly IReadOnlyList<SettingsItem> Items = Build();
 
@@ -96,11 +118,18 @@ public static class SettingsIndex
     /// <summary>每项认的词算一次就够（每打一个字都要扫一遍全部）。</summary>
     private static readonly Dictionary<string, List<string>> WordsById = Items.ToDictionary(item => item.Id, item => ComputeWords(item).ToList(), StringComparer.Ordinal);
 
+    /// <summary>每项的英文搜索词（mac search.&lt;id&gt; 那一串，逗号隔开）：不经 SearchForms 再查一遍表。</summary>
+    private static readonly Dictionary<string, List<string>> EnglishById = Items.ToDictionary(item => item.Id, item => ComputeEnglish(item).ToList(), StringComparer.Ordinal);
+
     private static readonly Dictionary<string, List<string>> PageWordsById = Items
         .GroupBy(item => item.Page)
-        .ToDictionary(group => group.Key, group => group.SelectMany(item => WordsById[item.Id].Prepend(item.Title)).Distinct().ToList(), StringComparer.Ordinal);
+        .ToDictionary(group => group.Key, group => group.SelectMany(item => WordsById[item.Id].Prepend(item.Title).Concat(EnglishById[item.Id])).Distinct().ToList(), StringComparer.Ordinal);
 
     public static SettingsItem? Find(string id) => ById.GetValueOrDefault(id);
+
+    /// <summary>一行的标题（显示用，跟着界面语言）：登记表里存的是中文原文，用显式键的那几行按键取（TitleIds）。</summary>
+    public static string DisplayTitle(SettingsItem item)
+        => TitleIds.TryGetValue(item.Id, out var key) ? L10n.Id(key, item.Title) : T(item.Title);
 
     /// <summary>侧栏结果第二行写的位置：外面的只写页名；子页「截图 › 截图历史」；高级「剪贴板 · 高级」。</summary>
     public static string Location(SettingsItem item) => Location(item.Page, item.Sub);
@@ -156,7 +185,8 @@ public static class SettingsIndex
     /// <summary>
     /// 对上了哪一档（越小越靠前）：0 标题以它开头、1 标题里有、2 只有搜索词里有；null 没对上。
     /// 子页的名字算在这个子页第一行的搜索词里（搜「截图历史」落进那个子页）。
-    /// 搜索中英都认（PLAN-v37 C，mac SettingsItem.titles）：标题、搜索词都拿当前语言、中文原文、英文三种说法去对。
+    /// 搜索中英都认（PLAN-v37 C，mac SettingsItem.titles）：标题、搜索词都拿当前语言、中文原文、英文三种说法去对；
+    /// 搜索词另加 mac 那一串英文（EnglishWords，PLAN-v44 复查：中文词逐个查表几乎都查不到，Theme、Startup、lock 这些原来搜不到）。
     /// </summary>
     public static int? Rank(SettingsItem item, string query)
     {
@@ -166,7 +196,7 @@ public static class SettingsIndex
             return null;
         }
 
-        var titles = L10n.SearchForms(item.Title);
+        var titles = L10n.SearchForms(item.Title, TitleIds.GetValueOrDefault(item.Id));
         if (titles.Any(title => title.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)))
         {
             return 0;
@@ -177,8 +207,20 @@ public static class SettingsIndex
             return 1;
         }
 
-        return Words(item).SelectMany(word => L10n.SearchForms(word))
+        return Words(item).SelectMany(word => L10n.SearchForms(word)).Concat(EnglishWords(item))
             .Any(word => word.Contains(text, StringComparison.CurrentCultureIgnoreCase)) ? 2 : null;
+    }
+
+    /// <summary>这一行的英文搜索词（mac 的 search.&lt;id&gt;，英文界面、中文界面都认，同 mac 英文界面里两份词都在）。</summary>
+    public static IReadOnlyList<string> EnglishWords(SettingsItem item)
+        => EnglishById.TryGetValue(item.Id, out var words) ? words : ComputeEnglish(item).ToList();
+
+    private static IEnumerable<string> ComputeEnglish(SettingsItem item)
+    {
+        var key = SearchIds.GetValueOrDefault(item.Id) ?? "search." + item.Id;
+        return L10n.Has(key)
+            ? L10n.InEnglish(key).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : Enumerable.Empty<string>();
     }
 
     /// <summary>这一行认的搜索词（登记的 + 它是子页第一行时子页的名字、「高级」第一行时「高级」）。</summary>
@@ -276,7 +318,8 @@ public static class SettingsIndex
         Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数", "CapsuleReminder");
         Row("general.capsuleNowPlaying", null, "正在播放", "顶部胶囊,灵动岛,刘海,活动,音乐,歌,媒体,播放", "CapsuleNowPlaying");
         Row("general.capsuleMediaColor", null, "跳动条和进度条的颜色", "顶部胶囊,正在播放,封面,颜色", "CapsuleMediaColor");
-        Row("general.microphone", null, "麦克风", "权限,授权,隐私");
+        // 权限（PLAN-v44 复查，mac GeneralPermissionsPage）：推进去的子页，Windows 只有麦克风这一行
+        Row("general.microphone", "permissions", "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
         Row("general.syncSettings", "sync", "设置与快捷键", "同步设置,同步快捷键");
         Row("general.syncPeers", "sync", "其他电脑", "同步,另一台,电脑");
@@ -284,12 +327,13 @@ public static class SettingsIndex
         Row("general.backup", "backup", "每天自动备份", "备份");
         Row("general.restore", "backup", "已有的备份", "从备份恢复,恢复");
         Row("general.mirror", "backup", "另存一份到", "备份,文件夹,OneDrive");
-        Row("general.uninstall", null, "从这台电脑移除 Kitty Tools…", "卸载,移除,删除");
+        Row("general.uninstall", null, "从这台电脑移除 Kitty Tools", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
         // 主界面（PLAN-v29 M1 M2，mac homeGrouped / homeTiles；「主界面的图标」2026-12-11 同 mac d59f21eb 删了）
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
-        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden", "HomeCommands");
+        // 放上来的启动器命令（HomeCommands）是用户攒的：恢复默认只管顺序和隐藏、不拿掉它们（同 mac 第七轮体检 U2）
+        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden");
 
         // 剪贴板（先后 = 页面上的先后：第一组、历史、粘贴、隐私、不记录的程序；搜索同一档里按它排）
         // issue #66，Windows 独有，在第一组「快捷键 ›」下面；这台电脑自己的设置，不登记键（不跟着恢复默认，外面的行本来也没有恢复默认）

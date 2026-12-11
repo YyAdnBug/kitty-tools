@@ -176,6 +176,27 @@ public sealed class SyncDisk(string root)
         return builder.ToString();
     }
 
+    /// <summary>
+    /// 一台电脑的子文件夹里最后一次有文件变的时刻（UTC 毫秒；mac NoteSyncDisk 的 Peer.seen）：只读属性，云盘的占位文件不会因此开始下载。
+    /// 读不到、一个文件都没有是 0。
+    /// </summary>
+    public long LastChange(string device)
+    {
+        try
+        {
+            var folder = Path.Combine(Root, SyncFolderRules.DevicesFolder, device);
+            var latest = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Select(path => File.GetLastWriteTimeUtc(path))
+                .DefaultIfEmpty(DateTime.MinValue)
+                .Max();
+            return latest == DateTime.MinValue ? 0 : new DateTimeOffset(latest.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
     public static string DevicePath(string device)
         => Path.Combine(SyncFolderRules.DevicesFolder, device, SyncFolderRules.DeviceFile);
 

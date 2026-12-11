@@ -42,6 +42,9 @@ internal sealed class SyncStatus
 
     public List<string> Devices { get; set; } = new();
 
+    /// <summary>别的电脑和它最后一次有改动的时刻（同 Devices 的先后，设置 › 通用 › 同步「其他电脑」用）。</summary>
+    public List<Core.Sync.SyncPeer> Peers { get; set; } = new();
+
     /// <summary>服务器拒了这组用户名密码（401 / 403）、凭据管理器里没有密码：同步那一行给「更新密码…」。</summary>
     public bool NeedsPassword { get; set; }
 
@@ -536,6 +539,7 @@ internal sealed partial class Syncer
         Status.State = result.State;
         Status.Message = result.Message;
         Status.Devices = result.Devices;
+        Status.Peers = result.Peers;
         Status.PendingDeletions = result.Waiting.Values.Sum();
         if (result.State != "stopped")
         {

@@ -7,6 +7,7 @@ using KittyTools.Core.Notes;
 using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace KittyTools;
@@ -102,6 +103,13 @@ internal sealed partial class SettingsWindow
             Grid.SetColumn(note, 1);
             line.Children.Add(note);
             var form = new StackPanel { Spacing = 10, Width = 400 };
+            // 表单页头下面那一句（mac SyncServerForm 的 detail）
+            form.Children.Add(new TextBlock
+            {
+                Text = T("几台电脑连同一个服务器上的同一个文件夹，不在一个网络里也能同步。"),
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Theme.SecondaryText(),
+            });
             form.Children.Add(address);
             form.Children.Add(folder);
             form.Children.Add(user);
@@ -368,7 +376,17 @@ internal sealed partial class SettingsWindow
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = _shell.XamlRoot,
         };
+        // 「停止同步」是危险操作：危险色（mac role: .destructive）
+        dialog.PrimaryButtonStyle = DangerButtonStyle();
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    /// <summary>确认框里危险的那颗按钮：字用危险色（mac confirmationDialog 的 role: .destructive），别的照系统按钮。</summary>
+    private static Style DangerButtonStyle()
+    {
+        var style = new Style(typeof(Button)) { BasedOn = Theme.Style("DefaultButtonStyle") };
+        style.Setters.Add(new Setter(Control.ForegroundProperty, Theme.Critical()));
+        return style;
     }
 
     /// <summary>
@@ -384,23 +402,57 @@ internal sealed partial class SettingsWindow
 
         try
         {
-            var password = new PasswordBox { Header = T("新密码"), MaxLength = 256, Width = 360 };
+            // 照 mac SyncPasswordForm：一句说明，下面服务器、用户名（只看）、密码三行，按钮「更新」
+            var settings = SettingsService.Current;
+            var password = new PasswordBox { MaxLength = 256 };
+            AutomationProperties.SetName(password, T("密码"));
             var note = new TextBlock
             {
-                Text = T("用户名 {0}。有的服务要在网页上另外生成给第三方应用用的密码。", SettingsService.Current.SyncServerUser),
-                FontSize = 12,
+                Text = T("只换这台电脑凭据管理器里存的密码；同步的数据都留着，换好马上接着同步。"),
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Theme.SecondaryText(),
             };
-            var form = new StackPanel { Spacing = 10, Width = 360 };
-            form.Children.Add(password);
+            var rows = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            void AddRow(int row, string label, FrameworkElement value)
+            {
+                rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var name = new TextBlock { Text = label, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetRow(name, row);
+                rows.Children.Add(name);
+                value.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetRow(value, row);
+                Grid.SetColumn(value, 1);
+                rows.Children.Add(value);
+            }
+
+            // 网址给人看的样子（中文的文件夹名不显示成 %E5…）
+            var server = settings.SyncServer ?? string.Empty;
+            AddRow(0, T("服务器"), new TextBlock
+            {
+                Text = Uri.UnescapeDataString(server),
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
+            });
+            AddRow(1, T("用户名"), new TextBlock
+            {
+                Text = settings.SyncServerUser ?? string.Empty,
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 1,
+            });
+            AddRow(2, T("密码"), password);
+            var form = new StackPanel { Spacing = 12, Width = 380 };
             form.Children.Add(note);
+            form.Children.Add(rows);
             var dialog = new ContentDialog
             {
                 RequestedTheme = _shell.ActualTheme,
-                Title = T("更新服务器的密码"),
+                Title = T("更新密码"),
                 Content = form,
-                PrimaryButtonText = T("更新并同步"),
+                PrimaryButtonText = T("更新"),
                 CloseButtonText = T("取消"),
                 DefaultButton = ContentDialogButton.Primary,
                 IsPrimaryButtonEnabled = false,

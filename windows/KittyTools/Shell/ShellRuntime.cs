@@ -1438,10 +1438,15 @@ internal sealed class ShellRuntime
             {
                 archive = ArchiveService.Build(Enum.GetValues<ArchiveSection>(), password: null);
             }
+            else if (daily)
+            {
+                ArchiveService.DailyProblem = null; // 今天那份已经有了
+            }
         }
         catch (Exception ex)
         {
             Log.Warn($"backup.snapshot-failed {ex.GetType().Name}");
+            ArchiveService.DailyProblem = T("没能备份：内容编不出来");
         }
 
         _ = Task.Run(() =>
@@ -1453,7 +1458,10 @@ internal sealed class ShellRuntime
                 NotesHost.BackupIfDue(directory, DateTime.Now);
                 if (dailyPath is not null && archive is not null)
                 {
-                    ArchiveService.WriteDaily(dailyPath, archive);
+                    // 没写成的原因给设置页（mac backUpLocal 记进 settingsBackupProblem）
+                    ArchiveService.DailyProblem = ArchiveService.WriteDaily(dailyPath, archive) is null
+                        ? T("没能备份：写不进数据目录（盘满了，或者文件被占着）")
+                        : null;
                 }
 
                 if (!string.IsNullOrEmpty(copyFolder))

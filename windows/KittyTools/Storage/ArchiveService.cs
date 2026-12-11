@@ -51,6 +51,12 @@ internal static class ArchiveService
     public static volatile string? CopyProblem;
 
     /// <summary>
+    /// 这台电脑上今天那份没写成的原因（设置页「已有的备份」下面的橙字，mac Prefs.settingsBackupProblem）；写成了、今天已经有了就清掉。
+    /// 同 CopyProblem 只记在这次运行里（mac 记在偏好里，重开还在：ponytail，要跨重启再记进设置）。
+    /// </summary>
+    public static volatile string? DailyProblem;
+
+    /// <summary>
     /// 这台电脑的编号（另存的文件名末尾那 4 位）：机器名的 FNV-1a，每次启动都一样（string.GetHashCode 每个进程不一样，不能用）。
     /// </summary>
     public static string DeviceTag
@@ -1024,6 +1030,10 @@ internal static class ArchiveService
         settings.LauncherSearchEngines = current;
         SettingsService.Save();
     }
+
+    /// <summary>这份里的翻译服务在凭据管理器里存过密钥没有（导出表单「包含翻译服务的密钥」能不能勾，mac secrets.isEmpty）。</summary>
+    public static bool HasSecrets(SettingsArchive archive)
+        => archive.TranslateServices is { } services && SecretsOf(services).Count > 0;
 
     private static Dictionary<string, string> SecretsOf(List<SettingsArchive.ArchiveService> services)
     {

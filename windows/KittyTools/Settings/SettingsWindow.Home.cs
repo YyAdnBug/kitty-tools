@@ -4,7 +4,8 @@
 // 按功能分组（「主界面的图标」单色 / 彩色 2026-12-11 删了，同 mac d59f21eb「设置里的单色图标删除」：主界面一律家族色色块）；主界面里的格子：一节一个有序列表（PLAN-v23 L1：拖动、Alt + ↑↓、右键上移 / 下移），
 // 一格一个开关 = 显示不显示；功能关着、插件没添加的那几格灰着、行尾「打开…」/「添加…」（和藏分开，mac A8）。分组时挪一节只换这一节在整片
 // 先后里的位置（HomeLayout.Reordered），不冲掉不分组时排好的跨节先后。放上来的启动器命令单独一节「命令」（开关关掉 = 拿掉），
-// 最下面「添加命令…」按命令表的四组列出还没放的。最后一行「恢复默认」是子页通用的那个（Subpages.cs，登记的五个键，底部提示带「撤销」）。
+// 最下面单独一组「添加命令…」（mac MenuBarPage：一个菜单，按命令表的四组分节平铺）列出还没放的。最后一行「恢复默认」是子页通用的那个
+// （Subpages.cs，登记的三个键：放上来的命令不归它管，同 mac；底部提示带「撤销」）。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;
@@ -32,7 +33,9 @@ internal sealed partial class SettingsWindow
         var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped, settings.HomeIconStyle);
         AddSubpageHeader("general", "home", HomeLayout.Summary(settings.HomeHidden, CatalogIds(catalog)));
 
-        Anchor("general.homeGrouped", AddToggle(T("按功能分组"), T("关掉后整片一起排、没有节标题"), settings.HomeGrouped, isOn =>
+        // 组标题「主界面」+ 一行开关（mac MenuBarPage Section("主界面")；没有副标题）
+        _content.Children.Add(SettingsUi.Section(T("主界面")));
+        Anchor("general.homeGrouped", AddToggle(T("按功能分组"), string.Empty, settings.HomeGrouped, isOn =>
         {
             settings.HomeGrouped = isOn;
             SettingsService.Save();
@@ -67,7 +70,9 @@ internal sealed partial class SettingsWindow
             _content.Children.Add(ReorderableList(rows, T("主界面里的格子：{0}", title), Moved));
         }
 
-        _content.Children.Add(AddCommandButton(pinned));
+        // 「添加命令…」单独一组里的一行（mac Section { addCommandMenu }）
+        _content.Children.Add(new Border { Height = 8 });
+        _content.Children.Add(SettingsUi.Row(AddCommandButton(pinned)));
     }
 
     /// <summary>存挪完的先后（mac MenuBarPage.save）：分组时只把这一节填回不分组时的位置；原来存着、这一版不认识的接在后面。</summary>
@@ -170,7 +175,10 @@ internal sealed partial class SettingsWindow
         return card;
     }
 
-    /// <summary>「添加命令…」（mac addCommandMenu）：命令表的四组（我的脚本、自带的命令、关键词命令、系统命令），已经放了的不列；选了接在「命令」那一节最后。</summary>
+    /// <summary>
+    /// 「添加命令…」（mac addCommandMenu）：命令表的四组（我的脚本、自带脚本、关键词命令、系统命令）在一个菜单里分节平铺（mac Menu 里的 Section；
+    /// WinUI 的 MenuFlyout 没有分节标题，用一行不能点的小字代替，同翻译服务的「+」菜单），已经放了的不列；选了接在「命令」那一节最后。
+    /// </summary>
     private FrameworkElement AddCommandButton(IReadOnlySet<string> pinned)
     {
         var add = new DropDownButton { Content = T("添加命令…") };
@@ -178,7 +186,7 @@ internal sealed partial class SettingsWindow
         var groups = new (string Title, IEnumerable<LauncherBuiltIn> Rows)[]
         {
             (T("我的脚本"), LauncherCommandKeys.ScriptRows),
-            (T("自带的命令"), LauncherCommandKeys.BundledRows),
+            (T("自带脚本"), LauncherCommandKeys.BundledRows),
             (T("关键词命令"), LauncherCommandTable.BuiltIns),
             (T("系统命令"), SystemCommands.Rows()),
         };
@@ -190,7 +198,12 @@ internal sealed partial class SettingsWindow
                 continue;
             }
 
-            var sub = new MenuFlyoutSubItem { Text = title };
+            if (flyout.Items.Count > 0)
+            {
+                flyout.Items.Add(new MenuFlyoutSeparator());
+            }
+
+            flyout.Items.Add(new MenuFlyoutItem { Text = title, IsEnabled = false, FontSize = 12 });
             foreach (var row in members)
             {
                 var item = new MenuFlyoutItem { Text = CommandTitle(row) }; // 关键词 / 系统命令显示时翻，脚本原样（PLAN-v37）
@@ -201,16 +214,15 @@ internal sealed partial class SettingsWindow
                     SettingsService.Save();
                     RebuildIfShowing("general", "home");
                 };
-                sub.Items.Add(item);
+                flyout.Items.Add(item);
             }
-
-            flyout.Items.Add(sub);
         }
 
         add.Flyout = flyout;
         add.IsEnabled = flyout.Items.Count > 0;
         AutomationProperties.SetHelpText(add, T("启动器里的命令放到主界面，点格子就在启动器里执行它；「查看端口占用」「IP 地址」在主界面里原地展开"));
-        return new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), Children = { add } };
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        return add;
     }
 
     /// <summary>开关拨完不整页重建：最后一行「恢复默认」（Subpages.cs 建的）原地跟上改没改过。</summary>

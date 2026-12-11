@@ -67,8 +67,8 @@ internal sealed partial class SettingsWindow
         foreach (var item in results)
         {
             var location = SettingsIndex.Location(item);
-            // 登记表里存的是中文标题（搜索三种说法都认），显示时跟界面语言（PLAN-v37 收尾）
-            var title = T(item.Title);
+            // 登记表里存的是中文标题（搜索三种说法都认），显示时跟界面语言（PLAN-v37 收尾）；「语言」这种用显式键的按键取（不然英文成了翻译页那组的 Languages）
+            var title = SettingsIndex.DisplayTitle(item);
             var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(8, 3, 8, 3) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
