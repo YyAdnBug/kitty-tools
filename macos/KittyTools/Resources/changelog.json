@@ -38,6 +38,7 @@
       { "type": "fix", "scope": "刘海岛", "text": "专注模式关了以后刘海上还一直挂着、重开 App 也还在", "textEn": "The Focus indicator stayed on the Notch after Focus ended, even after reopening the app" },
       { "type": "fix", "scope": "全局", "text": "刚点开的 App 启动完时不再抢走剪贴板、启动器、输入翻译、启动台输入框的键盘", "textEn": "An app that finishes launching no longer takes the keyboard away from the Clipboard, Launcher, Translate input or Launchpad search field" },
       { "type": "fix", "scope": "插件", "text": "App 快捷键：面板不再半透明地卡在屏上", "textEn": "App Shortcuts: the panel no longer gets stuck half-transparent on screen" },
+      { "type": "fix", "scope": "翻译", "text": "自己加的 AI 服务连到较旧的模型网关时，不认关掉思考的参数或输出上限的参数就整个报错；现在被拒时去掉那个参数重发", "textEn": "Custom AI services behind older model gateways no longer fail outright when the gateway rejects the parameter that turns off reasoning or the one that limits output length; the request is sent again without it" },
       { "type": "fix", "scope": "翻译", "text": "再打开翻译浮窗时卡片不再先闪一下「已中断」", "textEn": "Reopening the Translate panel no longer flashes “Interrupted” on the cards first" },
       { "type": "fix", "scope": "快捷键", "text": "别的 App 开着安全输入时，不再误写成是前台 App 开的", "textEn": "When another app turns on Secure Input, it’s no longer misreported as the frontmost app" },
       { "type": "fix", "scope": "插件", "text": "平滑滚动开着时，系统启动台拨一格滚轮又是翻一页；转文字边录边出字有时一个字都不出", "textEn": "With Smooth Scrolling on, one wheel notch turns a page in the system Launchpad again; Transcribe’s live text while recording sometimes showed nothing at all" },
