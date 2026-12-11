@@ -1234,7 +1234,10 @@ public sealed partial class LauncherPanel : UserControl
 
         if (_marked.Count > 1)
         {
-            model.Announce(T("勾选了 {0} 项", _marked.Count));
+            // 念「已选 N 个，标题」（PLAN-v41，mac LauncherModel+MultiSelect announceSettled；MAC-DIFF 原来那条去掉）
+            var count = _marked.Count;
+            var selected = _selected >= 0 && _selected < model.Results.Count ? model.Results[_selected].Title : null;
+            ScreenReader.AnnounceSettled(this, () => T("已选 {0} 个", count), () => selected);
         }
 
         _footerKey = string.Empty;

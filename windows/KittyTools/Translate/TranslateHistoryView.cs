@@ -86,8 +86,11 @@ internal sealed partial class TranslateHistoryView : Grid
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
             ColumnSpacing = 6,
-            CornerRadius = Theme.Corner("Kitty.Corner.Control"),
+            // 同原文框那种输入框（PLAN-v41 样式对齐，mac InputBox）：卡片圆角、发丝线描边
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
             Background = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0)),
+            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderThickness = new Thickness(1),
         };
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         field.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -449,7 +452,8 @@ internal sealed partial class TranslateHistoryView : Grid
         };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
+        // 原文、译文两行间距 2；右边时间在上、星标在下，贴着原文那一行（PLAN-v41 样式对齐，mac HistoryRow）
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
         texts.Children.Add(new TextBlock
         {
             Text = OneLine(entry.Source),
@@ -463,20 +467,28 @@ internal sealed partial class TranslateHistoryView : Grid
             Foreground = Theme.SecondaryText(),
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        var meta = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         var copied = entry.Id == _copiedId;
-        meta.Children.Add(new TextBlock
+        var time = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, HorizontalAlignment = HorizontalAlignment.Right };
+        if (copied)
         {
-            Text = copied ? T("✓ 已复制") : HistoryListLayout.RowTime(DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime),
+            time.Children.Add(new FontIcon { Glyph = Glyphs.Check, FontSize = 10, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center });
+        }
+
+        time.Children.Add(new TextBlock
+        {
+            Text = copied ? T("已复制") : HistoryListLayout.RowTime(DateTimeOffset.FromUnixTimeMilliseconds(entry.CreatedAt).LocalDateTime),
             FontSize = 11,
-            Foreground = copied ? new SolidColorBrush(Theme.AccentTextColor) : Theme.TertiaryText(),
+            Foreground = Theme.TertiaryText(),
         });
+        meta.Children.Add(time);
         if (entry.Favorite)
         {
             meta.Children.Add(new FontIcon
             {
                 Glyph = Glyphs.StarFilled,
-                FontSize = 11,
+                FontSize = 10,
+                HorizontalAlignment = HorizontalAlignment.Right,
                 Foreground = Theme.Brush("Kitty.Favorite", Theme.Argb(255, 0xFF, 0xCC, 0x00)),
             });
         }

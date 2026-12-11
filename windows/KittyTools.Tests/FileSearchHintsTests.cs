@@ -114,7 +114,9 @@ public sealed class FileSearchHintsTests
         var row = FileSearchHints.FallbackItem("季度报告");
         Assert.AreEqual(LauncherKind.Prompt, row.Kind);
         Assert.AreEqual(FileSearchHints.FallbackTarget, row.Target);
-        Assert.AreEqual("在文件里找「季度报告」", row.Title);
+        // 字照 mac（PLAN-v41）：「在文件里搜」、没有副标题
+        Assert.AreEqual("在文件里搜「季度报告」", row.Title);
+        Assert.AreEqual(string.Empty, row.Subtitle);
         Assert.AreEqual(" 季度报告", row.Completion);
         // 空格开头就是文件搜索（LauncherCommands.Classify）
         Assert.AreEqual(LauncherMode.FileSearch, LauncherCommands.Classify(row.Completion!).Mode);

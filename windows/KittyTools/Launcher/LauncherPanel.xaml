@@ -22,7 +22,7 @@
             <TextBlock
                 x:Name="EmptyText"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                FontSize="{StaticResource Kitty.FontSize.Body}"
+                FontSize="{StaticResource Kitty.FontSize.Subtitle}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 TextAlignment="Center"

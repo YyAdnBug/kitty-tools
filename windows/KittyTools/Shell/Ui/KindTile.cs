@@ -163,10 +163,11 @@ internal static class KindTile
             Offset = 0,
             Color = Color.FromArgb(242, color.R, color.G, color.B),
         });
+        // 下面一档不透明、和黑色按 18% 混（PLAN-v41 样式对齐，mac Style.swift 色块：0.95 → 不透明 × 0.82）
         gradient.GradientStops.Add(new GradientStop
         {
             Offset = 1,
-            Color = Color.FromArgb(191, color.R, color.G, color.B),
+            Color = Color.FromArgb(255, (byte)(color.R * 0.82), (byte)(color.G * 0.82), (byte)(color.B * 0.82)),
         });
         return new Border
         {

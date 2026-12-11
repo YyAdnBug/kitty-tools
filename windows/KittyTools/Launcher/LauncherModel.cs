@@ -546,10 +546,11 @@ internal sealed partial class LauncherModel
         var fallback = keywordItem is null && wantsFallback && !isExplicit
             ? WebSearch.FallbackItems(trimmed, engines)
             : new List<LauncherItem>();
-        // 兜底那一组的第一行「在文件里找「词」」（PLAN-v25 F15）：Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出
+        // 兜底那一组最后一行「在文件里搜「词」」（PLAN-v25 F15；PLAN-v41 照 mac 挪到网页兜底后面：没有本地结果时 Enter 照旧是网页搜索）：
+        // Enter 换成「空格 + 词」进文件搜索；open 命令关掉了就不出
         if (keywordItem is null && wantsFallback && !isExplicit && CommandOn("builtin:open") && !LauncherCommands.IsTooShort(trimmed))
         {
-            fallback.Insert(0, FileSearchHints.FallbackItem(trimmed));
+            fallback.Add(FileSearchHints.FallbackItem(trimmed));
         }
 
         // 直达项和书签 / 用过的网址可能是同一项：按 id 去重，留靠前的。
@@ -2558,7 +2559,7 @@ internal sealed partial class LauncherModel
         if (CommandIdFor(item) is { } homeId && LauncherCommandKeys.Rows.Any(row => row.Id == homeId))
         {
             var pinned = HomeLayout.PinnedCommands(SettingsService.Current.HomeCommands).Contains(homeId);
-            actions.Add(new PaletteItem(pinned ? T("从主界面拿掉") : T("放到主界面"), Glyphs.Home, 4, () =>
+            actions.Add(new PaletteItem(pinned ? T("从主界面拿掉") : T("放到主界面"), Glyphs.Grid, 4, () =>
             {
                 SettingsService.Current.HomeCommands = HomeLayout.SetPinned(SettingsService.Current.HomeCommands, homeId, !pinned);
                 SettingsService.Save();

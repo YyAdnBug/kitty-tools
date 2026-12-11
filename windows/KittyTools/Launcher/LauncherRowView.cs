@@ -36,7 +36,7 @@ internal sealed partial class LauncherRowView : Grid
     private bool _marked;
     private readonly StackPanel _trailing;
     private TextBlock? _subtitle;
-    private Border? _hotKey;
+    private FrameworkElement? _hotKey;
     private bool _hovered;
     private bool _selected;
 
@@ -84,10 +84,11 @@ internal sealed partial class LauncherRowView : Grid
         var kindHost = _kindHost = new Grid { VerticalAlignment = VerticalAlignment.Center };
         kindHost.Children.Add(_kind);
         kindHost.Children.Add(_shortcut);
+        // 一行里所有元素间距 10（PLAN-v41 样式对齐，mac LauncherRow HStack(spacing: 10)）
         _trailing = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            Spacing = 10,
             VerticalAlignment = VerticalAlignment.Center,
         };
         _trailing.Children.Add(kindHost);
@@ -199,8 +200,10 @@ internal sealed partial class LauncherRowView : Grid
             return;
         }
 
-        _hotKey = KeyCap.Create(hotKey);
-        _hotKey.VerticalAlignment = VerticalAlignment.Center;
+        // 一个键一个键帽、间距 3（PLAN-v41 样式对齐，mac KeyCombo）；「Ctrl++」这种结尾是加号的整串放一个
+        _hotKey = KeyCap.Combo(hotKey.Length > 1 && hotKey.Contains('+') && !hotKey.EndsWith("++", StringComparison.Ordinal)
+            ? hotKey.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            : new[] { hotKey });
         AutomationProperties.SetName(_hotKey, T("快捷键 {0}", hotKey));
         _trailing.Children.Insert(0, _hotKey);
     }
@@ -276,7 +279,7 @@ internal sealed partial class LauncherRowView : Grid
     /// <summary>普通行：标题（放得下就全放，太长才截）+ 副标题（同一行、截掉的是中间，Core 已截好）。</summary>
     private FrameworkElement Line(LauncherItem item, LauncherRowContext context)
     {
-        var line = new Grid { VerticalAlignment = VerticalAlignment.Center, ColumnSpacing = 8 };
+        var line = new Grid { VerticalAlignment = VerticalAlignment.Center, ColumnSpacing = 10 };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var title = new TextBlock
@@ -290,6 +293,9 @@ internal sealed partial class LauncherRowView : Grid
             MaxWidth = 440,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // 标题优先、副标题至少留 44（mac layoutPriority(1) + 副标题 minWidth 44）：面板拖宽了标题跟着能放更长；440 只是第一帧的初值
+        line.SizeChanged += (_, args) => title.MaxWidth = Math.Max(
+            0, args.NewSize.Width - (_subtitle?.Visibility == Visibility.Visible ? 44 + line.ColumnSpacing : 0));
         if ((item.Kind == LauncherKind.Process && item.Title.StartsWith(':')) ||
             (item.Kind == LauncherKind.Ip && item.Title.Length > 0 && char.IsAsciiDigit(item.Title[0])))
         {
@@ -301,7 +307,8 @@ internal sealed partial class LauncherRowView : Grid
         _subtitle = new TextBlock
         {
             Text = context.Subtitle,
-            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+            // mac 副标题 13（PLAN-v41）
+            FontSize = Theme.FontSize("Kitty.FontSize.Subtitle"),
             Foreground = SubtitleBrush(context.SubtitleIsAlternate, context.Armed),
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
@@ -321,7 +328,8 @@ internal sealed partial class LauncherRowView : Grid
         _subtitle = new TextBlock
         {
             Text = context.SubtitleIsAlternate || context.Armed ? context.Subtitle : item.Target.Trim(),
-            FontSize = Theme.FontSize("Kitty.FontSize.Body"),
+            // mac 算式 13 secondary（PLAN-v41）
+            FontSize = Theme.FontSize("Kitty.FontSize.Subtitle"),
             FontFamily = context.SubtitleIsAlternate ? FontFamily.XamlAutoFontFamily : new FontFamily("Cascadia Mono, Consolas"),
             Foreground = SubtitleBrush(context.SubtitleIsAlternate, context.Armed),
             TextTrimming = TextTrimming.CharacterEllipsis,

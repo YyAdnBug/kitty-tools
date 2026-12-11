@@ -163,6 +163,9 @@ internal static class Glyphs
     /// <summary>主界面（PLAN-v10 §5）。</summary>
     public const string Home = "\uE80F";
 
+    /// <summary>四个方块（Segoe GridView；mac square.grid.2x2）：启动器 Ctrl+K「放到主界面」（PLAN-v41，MAC-DIFF 那条去掉）。</summary>
+    public const string Grid = "\uF0E2";
+
     /// <summary>笑脸（状态和提醒图标格子最后一格「系统表情」，PLAN-v16 E1；R107 前叫「其他表情」）。</summary>
     public const string Emoji = "\uE76E";
 

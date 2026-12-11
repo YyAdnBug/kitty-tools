@@ -391,7 +391,8 @@ internal static class LauncherActions
                 NoticeHost.Show(T("已复制脚本写法说明"), T("贴给你常用的 AI，在最后一段写上想做什么"), NoticeTone.Normal);
                 break;
             case Settings:
-                runtime?.ShowSettings(welcome: false);
+                // 同 Ctrl+,：设置 › 启动器，停在「空搜索框里列出常用」（PLAN-v41，mac 内置「设置」，MAC-DIFF 那条去掉）
+                runtime?.ShowSettingsItem("launcher.frequent");
                 break;
             case Shortcuts:
                 runtime?.ShowShortcutsSheet();

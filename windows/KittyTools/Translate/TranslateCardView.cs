@@ -436,22 +436,22 @@ internal sealed partial class TranslateCardView
             var label = accent == Accent.Uk ? L10n.Id("translate.phonetic.uk", "英") : L10n.Id("translate.phonetic.us", "美");
             var speaking = Speech.Speaking == SpeechText.Key(word, accent);
             var group = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            // 读音用正文主色，小喇叭 11 号、18 × 16 的格子、平时 0.7，读着时换成实心喇叭、颜色不变（PLAN-v41 样式对齐，mac DictionaryCardView）
             group.Children.Add(new TextBlock
             {
                 Text = $"{label} /{phonetic.Text}/",
                 FontSize = FontSize,
-                Foreground = Theme.SecondaryText(),
+                Foreground = Theme.PrimaryText(),
                 IsTextSelectionEnabled = true,
                 VerticalAlignment = VerticalAlignment.Center,
             });
             var button = IconAction(speaking ? Glyphs.VolumeOn : Glyphs.Volume,
                 accent == Accent.Uk ? T("英音朗读 {0}", word) : T("美音朗读 {0}", word), () => Speech.ToggleWord(word, accent));
-            ((FontIcon)button.Content).FontSize = 12;
+            ((FontIcon)button.Content).FontSize = 11;
+            button.Width = 18;
+            button.Height = 16;
+            button.Opacity = speaking ? 1 : 0.7;
             button.VerticalAlignment = VerticalAlignment.Center;
-            if (speaking)
-            {
-                button.Foreground = new SolidColorBrush(Theme.AccentColor);
-            }
 
             group.Children.Add(button);
             _phonetics.Children.Add(group);
@@ -606,7 +606,8 @@ internal sealed partial class TranslateCardView
             message.Foreground = Theme.Critical();
         }
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
+        // 按钮之间 8（PLAN-v41 样式对齐，mac ProviderCardView 错误卡）
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Top };
         if (!config)
         {
             buttons.Children.Add(LinkButton(T("重试"), _retry));
@@ -687,7 +688,8 @@ internal sealed partial class TranslateCardView
             if (!rect.IsEmpty)
             {
                 _cursor.Height = Math.Max(10, LineHeight * 0.82);
-                _cursor.Margin = new Thickness(rect.X + 1, rect.Y + (rect.Height - _cursor.Height) / 2, 0, 0);
+                // 离最后一个字 1.5（mac 生成中的光标）
+                _cursor.Margin = new Thickness(rect.X + 1.5, rect.Y + (rect.Height - _cursor.Height) / 2, 0, 0);
             }
         }
         catch
@@ -707,6 +709,8 @@ internal sealed partial class TranslateCardView
             CornerRadius = new CornerRadius(4),
             Background = Theme.Brush("Kitty.Fill.Control", Theme.Argb(18, 0, 0, 0)),
         });
+        // 高光带和条一样宽、正中叠到 primary 0.14（PLAN-v41 样式对齐，mac ProviderCardView 骨架：浅色下是变深一点，不是发白）
+        var ink = Theme.EffectiveTheme == ElementTheme.Dark ? (byte)255 : (byte)0;
         var band = new Border
         {
             Width = 80,
@@ -717,9 +721,9 @@ internal sealed partial class TranslateCardView
                 EndPoint = new Windows.Foundation.Point(1, 0.5),
                 GradientStops =
                 {
-                    new GradientStop { Color = Theme.Argb(0, 255, 255, 255), Offset = 0 },
-                    new GradientStop { Color = Theme.Argb(90, 255, 255, 255), Offset = 0.5 },
-                    new GradientStop { Color = Theme.Argb(0, 255, 255, 255), Offset = 1 },
+                    new GradientStop { Color = Theme.Argb(0, ink, ink, ink), Offset = 0 },
+                    new GradientStop { Color = Theme.Argb(18, ink, ink, ink), Offset = 0.5 },
+                    new GradientStop { Color = Theme.Argb(0, ink, ink, ink), Offset = 1 },
                 },
             },
         };
@@ -729,6 +733,7 @@ internal sealed partial class TranslateCardView
         {
             var width = Math.Max(0, args.NewSize.Width - 2 * SideInset) * share;
             bar.Width = width;
+            band.Width = Math.Max(1, width);
             bar.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, 8) };
             if (_shimmering)
             {

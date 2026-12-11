@@ -31,8 +31,9 @@ public sealed partial class SearchLine : Grid
             FontSize = 17,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 10, 0),
-            Width = 22,
+            // 同 mac SearchLine：符号定宽 20、右边 6 + 间距 6，输入框的字从左边 18 + 20 + 12 = 50 起（PLAN-v41 样式对齐）
+            Margin = new Thickness(0, 0, 12, 0),
+            Width = 20,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         SetColumn(_icon, 0);
@@ -43,8 +44,9 @@ public sealed partial class SearchLine : Grid
             Orientation = Orientation.Horizontal,
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 0),
         };
+        // 有标签时标签和字之间空 6（mac 同一排 spacing 6）；没有标签时不留，字照旧从 50 起
+        Chips.SizeChanged += (_, args) => Chips.Margin = new Thickness(0, 0, args.NewSize.Width > 0 ? 6 : 0, 0);
         SetColumn(Chips, 1);
         Children.Add(Chips);
 

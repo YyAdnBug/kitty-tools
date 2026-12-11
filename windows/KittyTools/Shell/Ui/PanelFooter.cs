@@ -35,13 +35,14 @@ public sealed partial class PanelFooter : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+        // 左边：16 的色块放进宽 24 的格子（中心对齐行图标那一列），和种类名间距 10（PLAN-v41 样式对齐，mac PanelFooter）
         Left = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = 10,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _leading = new Border { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        _leading = new Border { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center, Width = 24 };
         _status = new TextBlock
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
@@ -145,16 +146,12 @@ public sealed partial class PanelFooter : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // 动词 12 regular、主色字（主动作只靠强调色键帽认），危险的用危险色（PLAN-v41 样式对齐，mac PanelFooter 的动词按钮）
         content.Children.Add(new TextBlock
         {
             Text = verb,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            FontWeight = FontWeights.SemiBold,
-            Foreground = danger
-                ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28))
-                : primary
-                    ? new SolidColorBrush(Theme.AccentTextColor)
-                    : Theme.PrimaryText(),
+            Foreground = danger ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)) : Theme.PrimaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         });
         if (!string.IsNullOrEmpty(key))

@@ -12,7 +12,6 @@ public static partial class L10nTable
     [
         // ---- 启动器：搜索框、底栏、行
         ("搜索应用、算式；空格开头搜文件", "Search apps and math; start with a space to search files"),
-        ("勾选了 {0} 项", "{0|{0} item selected|{0} items selected}"),
         ("launcher.windowsSettings", "Windows Settings"),
         ("launcher.enable", "Enable"),
         ("搜文件", "Search Files"),
@@ -195,8 +194,7 @@ public static partial class L10nTable
         ("正在建索引", "Indexing"),
         ("索引暂停了{0}", "Indexing paused{0}"),
         ("{0}不在索引里，里面的文件搜不到", "{0} aren’t in the index, so files there won’t be found"),
-        ("在文件里找「{0}」", "Search Files for “{0}”"),
-        ("空格开头也能直接搜文件", "You can also start with a space to search files"),
+        ("在文件里搜「{0}」", "Search Files for “{0}”"),
         ("（电脑正忙）", " (the PC is busy)"),
         ("（在用电池）", " (on battery)"),
         ("（内存不够）", " (low memory)"),

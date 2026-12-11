@@ -240,7 +240,8 @@ internal sealed unsafe class OverlayWindow : Window
         }
         else
         {
-            Motion.Entrance(panel);
+            // 内容从上方 6 落下：settle 带 0.12 的回弹（PLAN-v41 样式对齐，mac OverlayPanel.animateIn）
+            Motion.Entrance(panel, MotionCurve.Settle, spring: new SpringSpec(0.24, 0.12));
         }
         Log.Info($"overlay.show kind={kind} height={_heightDip:F0}");
     }
