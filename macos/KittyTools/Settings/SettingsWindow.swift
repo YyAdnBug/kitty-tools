@@ -479,15 +479,19 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
   ///   - page: 每页的表单
   ///   - onboarding: 欢迎引导（sheet 里，关掉用 dismiss）
   ///   - frameName: 记住窗口位置和大小用的名字（单测传 nil：不写偏好）
+  ///   - island / hotKeys: 整个设置窗都要的（见 SettingsRoot.island）
   init(
     navigation: SettingsNavigation, page: @escaping (SettingsPage) -> AnyView,
-    onboarding: @escaping () -> AnyView, frameName: String? = "Settings"
+    island: Island? = nil, hotKeys: HotKeyCenter? = nil, onboarding: @escaping () -> AnyView,
+    frameName: String? = "Settings"
   ) {
     self.navigation = navigation
     // 内容包在普通容器里：宿主视图当窗口的 contentView 会闪退（见 windowContent）
     window = NSWindow(
       contentViewController: .windowContent(
-        SettingsRoot(navigation: navigation, page: page, onboarding: onboarding)))
+        SettingsRoot(
+          navigation: navigation, page: page, island: island, hotKeys: hotKeys,
+          onboarding: onboarding)))
     // 标题桥接要等 SwiftUI 那边第一次变化才写进窗口，刚建出来是「未命名」（实测，换一次页才对）：先按当前页填上
     window.title = navigation.page.title
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -609,15 +613,22 @@ struct SettingsRoot: View {
   @Bindable var navigation: SettingsNavigation
   let page: (SettingsPage) -> AnyView
   let onboarding: () -> AnyView
+  /// 刘海岛、热键中心：在这里（分栏视图外面）注入，不在各页上注入——注入在右栏里的只到得了各页 NavigationStack 的根，
+  /// 推进去的子页、详情页和从它们弹出的表单里读到的是 nil（macOS 27 实测）：子页的「恢复默认」点了没反应、
+  /// 备份与导出导入的提示不出、触控板手势和命令的快捷键录不了
+  let island: Island?
+  let hotKeys: HotKeyCenter?
   @State private var query: String
 
   /// query：截图自检摆一个搜索词（侧栏最上面「设置项」那一组）；平时空着
   init(
     navigation: SettingsNavigation, page: @escaping (SettingsPage) -> AnyView, query: String = "",
-    onboarding: @escaping () -> AnyView
+    island: Island? = nil, hotKeys: HotKeyCenter? = nil, onboarding: @escaping () -> AnyView
   ) {
     _navigation = Bindable(wrappedValue: navigation)
     self.page = page
+    self.island = island
+    self.hotKeys = hotKeys
     self.onboarding = onboarding
     _query = State(initialValue: query)
   }
@@ -758,6 +769,8 @@ struct SettingsRoot: View {
     }
     .toolbar(removing: .sidebarToggle)
     .environment(navigation)
+    .environment(island)
+    .environment(hotKeys)
     .onChange(of: query) {
       let page = SettingsPage.page(for: query, current: navigation.page, hidden: absent)
       if page != navigation.page { navigation.page = page }

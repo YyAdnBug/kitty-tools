@@ -1,7 +1,8 @@
 // 设置项登记表（设置改版 S7 S8，Settings/SettingsIndex.swift）的单测：每一项都挂在页面上、只挂一次（读源码），
 // 偏好键都是注册了默认值的，每页都有登记，搜索的排序和条数上限，选了一项之后导航落到哪。
 
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
 
 @testable import KittyTools
@@ -420,5 +421,58 @@ struct SettingsPagesTests {
     #expect(text(IslandNoticesPage.value([false, false])) == "关")
     #expect(IslandLevelsPage.value(on: true, catches: false).isProblem)
     #expect(text(IslandLevelsPage.value(on: false, catches: false).text) == "关")
+  }
+}
+
+/// 刘海岛、热键中心在设置窗的根上注入，各页 NavigationStack 推进去的子页里也读得到（2026-12-11：原来注入在各页上，
+/// 推进去的子页里是 nil，子页的「恢复默认」点了没反应）。真的设置窗、摆在屏幕外、frameName 传 nil（不写偏好）
+@MainActor struct SettingsWindowEnvironmentTests {
+  @Test func pushedPagesSeeTheIsland() {
+    let island = Island(showing: nil)
+    let seen = PushSeen()
+    let settings = SettingsWindow(
+      navigation: SettingsNavigation(defaults: nil),
+      page: { _ in AnyView(PushingPage(seen: seen)) }, island: island,
+      onboarding: { AnyView(EmptyView()) }, frameName: nil)
+    settings.window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    settings.window.orderFront(nil)
+    defer { settings.window.orderOut(nil) }
+    for _ in 0..<60 where seen.pushed == nil {
+      RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+    }
+    #expect(seen.root == true)
+    #expect(seen.pushed == true)
+  }
+}
+
+@MainActor private final class PushSeen {
+  var root: Bool?
+  var pushed: Bool?
+}
+
+/// 一页：自己的 NavigationStack，出来以后推进一个子页（同 GeneralTab 推进 设置 › 通用 › 菜单栏）
+private struct PushingPage: View {
+  let seen: PushSeen
+  @State private var path: [String] = []
+  @Environment(Island.self) private var island: Island?
+
+  var body: some View {
+    NavigationStack(path: $path) {
+      Text(verbatim: "root")
+        .onAppear {
+          seen.root = island != nil
+          path = ["sub"]
+        }
+        .navigationDestination(for: String.self) { _ in PushedPage(seen: seen) }
+    }
+  }
+}
+
+private struct PushedPage: View {
+  let seen: PushSeen
+  @Environment(Island.self) private var island: Island?
+
+  var body: some View {
+    Text(verbatim: "sub").onAppear { seen.pushed = island != nil }
   }
 }

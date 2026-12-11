@@ -1132,7 +1132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let shown = WhatsNew.shown(visiting: page, fresh: fresh, showing: settingsNavigation.fresh)
       if shown != settingsNavigation.fresh { settingsNavigation.fresh = shown }
     }
-    // 每一页都给刘海岛（子页、「高级…」里的「恢复默认」要在岛上给「撤销」）
+    // 刘海岛、热键中心在 SettingsRoot 上注入（分栏视图外面）：各页自己再注入的只到得了页的根，推进去的子页里读不到
     let pages: (SettingsPage) -> AnyView = { [unowned self] page in
       switch page {
       case .general:
@@ -1236,9 +1236,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           })
       }
     }
-    let window = SettingsWindow(navigation: settingsNavigation) { [unowned self] in
-      AnyView(pages($0).environment(island))
-    } onboarding: { [unowned self] in
+    let window = SettingsWindow(
+      navigation: settingsNavigation, page: pages, island: island, hotKeys: hotKeys
+    ) { [unowned self] in
       AnyView(
         OnboardingView(
           center: hotKeys, firstRun: firstInstall, screen: onboardingStart,
