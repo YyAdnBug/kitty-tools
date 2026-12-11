@@ -930,20 +930,18 @@ struct LauncherLanguageTests {
     #expect(Calculator.result(for: "1 mu to m2")?.payload == "666.6667 m²")
   }
 
-  /// 连着打字时面板高度直接到位（P4）：这一下离上一下、离现在都不到 typingGap 才算连着打；停了一会儿再打的第一个字、
-  /// 停下来以后后到的结果照常动画
-  @Test func typingBurstSkipsHeightAnimation() throws {
+  /// 刚打过字时面板高度直接到位（P4；2026-12-11 起第一个字、慢慢打的每个字也一样，同剪贴板面板）：离上一个字不到
+  /// typingGap 才算，停下来以后后到的结果照常动画
+  @Test func typingSkipsHeightAnimation() throws {
     let gap = LauncherModel.typingGap
-    #expect(!LauncherModel.isTyping((last: 100, previous: 0), now: 100))
-    #expect(LauncherModel.isTyping((last: 100, previous: 100 - gap / 2), now: 100.01))
-    #expect(!LauncherModel.isTyping((last: 100, previous: 100 - gap / 2), now: 100 + gap))
-    #expect(!LauncherModel.isTyping((last: 100, previous: 100 - gap * 2), now: 100.01))
+    #expect(LauncherModel.isTyping(100, now: 100))
+    #expect(LauncherModel.isTyping(100, now: 100 + gap / 2))
+    #expect(!LauncherModel.isTyping(100, now: 100 + gap))
+    #expect(!LauncherModel.isTyping(0, now: 100))
     let model = LauncherModel(usage: try LauncherUsage(db: Database(path: ":memory:")), apps: [])
     #expect(!model.isTyping)
     model.query = "s"
-    #expect(!model.isTyping)  // 第一个字
-    model.query = "sa"
-    #expect(model.isTyping)
+    #expect(model.isTyping)  // 第一个字
   }
 
   /// 单位换算、进制先看有没有数字 / 进制的字，没有就不跑正则（P4）：全角的、大写的照样认，没写的照旧不算
@@ -1009,12 +1007,12 @@ struct LauncherLanguageTests {
   }
 }
 
-/// 启动器打第一个字（用户 2026-12-10 录屏：搜索框先往上窜 18 pt、底栏露出半截再落回）：拿真的启动器面板屏外摆出来、真跑
-/// 弹簧（同 AppDelegate 的接法：停一下再打的第一个字照常动画），逐拍量搜索框离窗口顶边多远——一路不动
+/// 启动器打第一个字（用户 2026-12-10 录屏：搜索框先往上窜 18 pt、底栏露出半截再落回）：拿真的启动器面板屏外摆出来（同
+/// AppDelegate 的接法），逐拍量搜索框离窗口顶边多远——一路不动。2026-12-11 起打字带来的高度变化连第一个字也直接到位
+/// （用户说 0.11.0 打字卡），面板一下子长到新高度、中间没有弹簧的半路帧
 @MainActor
 struct LauncherFirstKeyTests {
   @Test func searchFieldStaysPutWhileThePanelGrows() throws {
-    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
     let suite = "kitty-test-launcher-grow-\(UUID().uuidString)"
     let prefs = try #require(UserDefaults(suiteName: suite))
     defer { prefs.removePersistentDomain(forName: suite) }
@@ -1054,7 +1052,8 @@ struct LauncherFirstKeyTests {
       heights.insert(panel.frame.height)
       RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
     }
-    #expect(heights.count > 2 && panel.frame.height > short + 80, "面板走弹簧长高了：\(heights.sorted())")
+    #expect(panel.frame.height > short + 80, "面板长高了：\(heights.sorted())")
+    #expect(heights.count <= 2, "打字时直接到位、没有半路帧：\(heights.sorted())")
     #expect(tops.allSatisfy { abs($0 - before) <= 0.5 }, "搜索框一路离顶边 \(before)：\(tops)")
   }
 }

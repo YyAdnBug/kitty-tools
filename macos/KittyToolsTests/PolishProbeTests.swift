@@ -169,6 +169,9 @@ struct PolishProbeTests {
   }
 }
 
+/// 数通知来了几次（通知的闭包要 Sendable，捕获不了局部变量）
+@MainActor private final class Tally { var count = 0 }
+
 /// 跑环每一轮忙了多久（醒来 → 要睡）
 @MainActor private final class LoopMeter {
   private var observer: CFRunLoopObserver?
@@ -609,6 +612,29 @@ struct PolishProbeTests {
           + "之后 0.12 s 合计忙 \(Self.stats(busy))；改高度 \(resizes.all) 次（带动画 \(resizes.animated) 次）"
       )
     }
+    // 慢打（2026-12-11 用户说 0.11.0 启动器打字卡）：上面每个字只隔 0.12 s，算连着打字、改高度不带动画；慢一点打、用输入法
+    // 上字时每个字都起一段改高度的动画，动画的每一帧窗口变一次、SwiftUI 重排一遍。逐字打「safari」再逐字删光，每个字隔 0.35 s，
+    // 记这 0.35 s 里主线程合计忙多久、最长一下、窗口帧变了几次
+    settle(panel, after: 0.4) { model.query = "" }
+    let frames = Tally()
+    let counter = NotificationCenter.default.addObserver(
+      forName: NSWindow.didResizeNotification, object: panel, queue: nil
+    ) { _ in MainActor.assumeIsolated { frames.count += 1 } }
+    var slow = (busy: [Double](), longest: [Double](), frames: [Double]())
+    resizes = (0, 0)
+    for typed in [
+      "s", "sa", "saf", "safa", "safar", "safari", "safar", "safa", "saf", "sa", "s", "",
+    ] {
+      frames.count = 0
+      let value = settle(panel, after: 0.35) { model.query = typed }
+      slow.busy.append(value.busy)
+      slow.longest.append(value.longest)
+      slow.frames.append(Double(frames.count))
+    }
+    NotificationCenter.default.removeObserver(counter)
+    Self.log(
+      "慢打（「safari」逐字打再删光，每字隔 0.35 s）：之后 0.35 s 合计忙 \(Self.stats(slow.busy))；最长一下 \(Self.stats(slow.longest))；"
+        + "每个字窗口帧变 \(Self.list(slow.frames)) 次；改高度 \(resizes.all) 次（带动画 \(resizes.animated) 次）")
     // ↓ 连按
     settle(panel, after: 0.2) { model.query = "s" }
     var moves: [Double] = []

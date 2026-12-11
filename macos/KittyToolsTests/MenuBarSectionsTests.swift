@@ -178,6 +178,15 @@ struct MenuBarSectionsTests {
     #expect(plan == .init(holds: true, allowed: ["a.b", own].sorted()))
   }
 
+  /// 搜索里打字、删字时结果条数变了，面板高度直接到位（isTyping，同启动器；2026-12-11）；按 / 进搜索不算打字，照常动画
+  @MainActor @Test func panelSearchTypingSnapsHeight() {
+    let model = MenuBarPanelModel()
+    model.startSearch()
+    #expect(!model.isTyping)
+    model.type("w")
+    #expect(model.isTyping)
+  }
+
   /// 面板里的方向键：每组从新的一行开始，↓ 走到下一组的同一列（没那么多就最后一个），← → 跨组接着走
   @MainActor @Test func panelArrowsFollowRows() {
     let model = MenuBarPanelModel()

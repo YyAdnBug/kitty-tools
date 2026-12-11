@@ -904,7 +904,7 @@ import os
       open(target: target)
     }
     panelModel.onResize = { [unowned self] in
-      panel.panel?.setContentHeight(panelHeight(), animated: true)
+      panel.panel?.setContentHeight(panelHeight(), animated: !panelModel.isTyping)
     }
     let made = OverlayPanel(
       size: NSSize(width: MenuBarPanelLayout.width, height: panelHeight()), firstMouse: true,
