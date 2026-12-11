@@ -858,5 +858,7 @@ public static partial class L10nTable
         ("点一行编辑，右边的开关暂停或打开那一条；拖动调整顺序，右键能上移、下移和删除。一次性的提醒点了「知道了」就从列表里拿掉。", "Click a row to edit it, and use its switch to pause or resume it; drag to reorder, or right-click to move up, move down, or delete. One-time reminders are removed once you click Got It."),
         ("结束早于开始就是跨过半夜（22:00 到 2:00 管到第二天凌晨）。定时跟着这台电脑：跟着设置导出，不同步。", "An end earlier than the start runs past midnight (22:00 to 2:00 lasts until early the next morning). The schedule stays on this PC: it’s included in settings exports but isn’t synced."),
         ("选「直角」就没有圆角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。", "Choose Square for no rounding. Screenshots get transparent corners (PNG); apps that don’t support transparency may show them black or white. A whole window you click keeps its own corners while “Add a shadow to window screenshots” is on; screen recordings and Scrolling Capture stay square."),
+        ("程序名单", "App List"),
+        ("移除所选的程序", "Remove Selected App"),
     ];
 }

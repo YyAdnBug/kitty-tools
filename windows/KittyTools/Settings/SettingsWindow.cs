@@ -2360,57 +2360,63 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 排除的应用：一行一个（图标 + 显示名 + 灰色的 exe 名 + 移除）；「选择应用…」从正在运行的程序里选，或浏览一个 exe。
+    /// 排除的应用：连成一个框的列表，一行一个（图标 + 显示名 + 灰色的 exe 名），下面一条「+ −」（mac 的名单都是 List + ListEditBar，PLAN-v44 §7）：
+    /// 「+」从正在运行的程序里选、或浏览一个 exe；点一行再按「−」（或 Delete）移除。
     /// 存的还是 exe 名（同步、导出的格式不动）；图标和显示名从正在运行的同名程序里取，没在运行的只写 exe 名。
     /// apps 是设置里那张名单本身（剪贴板「不记录」、片段「不展开」PLAN-v30 §1、平滑滚动的停用名单 PLAN-v31），改完重建 page 那一页。
     /// </summary>
     private void BuildExcludedApps(List<string> apps, string page, string empty)
     {
         var running = RunningApps();
-        var list = new StackPanel { Spacing = 2 };
-        if (apps.Count == 0)
-        {
-            list.Children.Add(new TextBlock { Text = empty, Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
-        }
-
+        var listName = T("程序名单");
+        var rows = new List<Border>();
         foreach (var app in apps.ToList())
         {
             var path = running.FirstOrDefault(item => string.Equals(Path.GetFileName(item.Path), app, StringComparison.OrdinalIgnoreCase)).Path;
-            var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 4, 4, 4) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var line = new Grid { ColumnSpacing = 10 };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var icon = new Border { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, Child = new FontIcon { Glyph = "\uE7C3", FontSize = 14, Foreground = Theme.SecondaryText() } };
             if (path is not null)
             {
                 _ = LoadAppIconAsync(icon, path);
             }
 
-            row.Children.Add(icon);
+            line.Children.Add(icon);
+            var title = path is null ? Path.GetFileNameWithoutExtension(app) : AppDisplayName(path);
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            names.Children.Add(new TextBlock { Text = path is null ? Path.GetFileNameWithoutExtension(app) : AppDisplayName(path) });
+            names.Children.Add(new TextBlock { Text = title });
             names.Children.Add(new TextBlock { Text = app, FontSize = 11, Foreground = Theme.SecondaryText() });
             Grid.SetColumn(names, 1);
-            row.Children.Add(names);
-            var remove = new Button { Content = T("移除"), Padding = new Thickness(10, 2, 10, 2), VerticalAlignment = VerticalAlignment.Center };
-            remove.Click += (_, _) =>
+            line.Children.Add(names);
+            var row = SettingsUi.Row(line);
+            AutomationProperties.SetName(row, T("{0}，{1}", title, app));
+            // 「−」和 Delete 走这一项（ListEditBar / ListKey 认「删除」）
+            SettingsUi.RememberAction(row, T("删除"), true, () =>
             {
                 apps.RemoveAll(value => string.Equals(value, app, StringComparison.OrdinalIgnoreCase));
                 SettingsService.Save();
                 BuildPage(page);
-            };
-            Grid.SetColumn(remove, 2);
-            row.Children.Add(remove);
-            list.Children.Add(row);
+            });
+            rows.Add(row);
         }
 
-        _content.Children.Add(new Border
+        if (rows.Count == 0)
         {
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(6),
-            Background = Theme.CardBackground(),
-            Child = list,
-        });
+            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = empty, Foreground = Theme.SecondaryText() }));
+        }
+        else
+        {
+            // 名单没有先后，拖动只是换个位置看（照存）
+            _content.Children.Add(ReorderableList(rows, listName, order =>
+            {
+                var current = apps.ToList();
+                apps.Clear();
+                apps.AddRange(order.Select(index => current[index]));
+                SettingsService.Save();
+                BuildPage(page);
+            }));
+        }
 
         void Add(string exe)
         {
@@ -2425,7 +2431,9 @@ internal sealed partial class SettingsWindow : Window
             BuildPage(page);
         }
 
-        var choose = new DropDownButton { Content = T("选择应用…") };
+        var choose = new Button();
+        AutomationProperties.SetName(choose, T("选择应用…"));
+        ToolTipService.SetToolTip(choose, T("选择应用…"));
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var runningMenu = new MenuFlyoutSubItem { Text = T("正在运行的程序") };
         foreach (var (path, name) in running.Take(40))
@@ -2454,7 +2462,7 @@ internal sealed partial class SettingsWindow : Window
         };
         menu.Items.Add(browse);
         choose.Flyout = menu;
-        _content.Children.Add(choose);
+        _content.Children.Add(ListEditBar(listName, choose, T("移除所选的程序")));
     }
 
     /// <summary>正在运行、有窗口的程序（去重，按显示名排）：给「选择应用…」用。</summary>
