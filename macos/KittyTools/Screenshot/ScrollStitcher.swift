@@ -241,6 +241,12 @@ struct ScrollStitcher {
       // 位置没变：原地变回了画布上更早的样子（.moved 的位移不会是 0，自动滚动拿它当除数）
       if found?.dy == 0 { return .unchanged }
     }
+    if found == nil {
+      // 旧管线（逐行哈希、竖条、画布找回、容差投票）都报对不上时，再用行签名 + 逐像素误差兜底。
+      // 只把「对不上」变成「接上」，不动上面已经接对的帧；候选分不清就照旧报对不上（宁可对不上，不误接）。
+      found = signatureMatch(from: reference, to: frame, attempts: &attempts)
+      if found?.dy == 0 { return .unchanged }
+    }
     guard let match = found else { return .lost }
     let dy = match.dy
     let position = referenceTop + dy
@@ -744,6 +750,20 @@ struct ScrollStitcher {
       : aboveStripes[(anchor - 1 - row) * stripes + stripe]
   }
 
+  /// 兜底匹配：行签名粗筛候选 + 逐像素误差核对（只在旧管线都对不上时用）。候选分不清就返回 nil，
+  /// 不靠预测、也不按 |dy| 挑——宁可报对不上，也不误接（见 mac-overlay-panel §10）。
+  private func signatureMatch(from a: Frame, to b: Frame, attempts: inout [Attempt]) -> Match? {
+    guard
+      let m = ScrollOverlap.matchDisplacement(
+        anchorPixels: a.pixels, currPixels: b.pixels,
+        anchor: a.sigs, curr: b.sigs,
+        width: width, compared: compared, height: height)
+    else { return nil }
+    attempts.append(Attempt(step: "sig", dy: m.dy, votes: 0, second: 0, voters: 0))
+    guard m.dy != 0 else { return nil }
+    return Match(dy: m.dy, overlap: m.overlap, first: m.first, last: m.last)
+  }
+
   // MARK: 画布
 
   /// 画布末尾（atBottom）或开头和 frame 同一头逐字节相同的行数（只看比较的列）
@@ -873,6 +893,8 @@ struct ScrollStitcher {
     let bins: Int
     let profile: [Int32]
     let ink: [Bool]
+    /// 逐行签名（16 分区亮度 / 色度 / 边缘能量），旧管线都对不上时的兜底匹配用
+    let sigs: RowSignatures.Sigs
     /// 分段投票用：每行 stripes 段（每段 stripe 像素宽，最右一段连着余下的）的哈希、是不是纯色，按行连着存；
     /// 每一条段一张「哈希 → 行号」表（规矩同 lookup / common）
     let stripes: Int
@@ -954,6 +976,8 @@ struct ScrollStitcher {
       self.bins = bins
       self.profile = profile
       self.ink = ink
+      self.sigs = RowSignatures.build(
+        pixels: pixels, width: width, height: height, compared: compared)
       var segments = [[Int: [Int]]](repeating: [:], count: stripes)
       for key in 0..<(stripes * height) where !stripeSolid[key] {
         segments[key % stripes][stripeHashes[key], default: []].append(key / stripes)
