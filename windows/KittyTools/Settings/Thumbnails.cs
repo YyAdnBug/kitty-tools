@@ -1,13 +1,18 @@
 // 设置里「选项本身是图」的一行（PLAN-v44，设置焕新 A5，照 mac Settings/ThumbnailRow.swift）：左边名字 + 一句随选项换的小字，
 // 右边一排 72 × 46 的缩略图（和别的控件一样放在行的右边）。选中的样子同通用 › 外观：外面一圈 2.5 的强调色、隔 1.5 的缝、圆角同心，
-// 名字加粗；换选中只让那一圈淡入。←→ 换选项。缩略图里不写字：一小块桌面（壁纸渐变 + 底边一条任务栏，Windows 的桌面）+ 白色圆角块。
+// 名字加粗；换选中只让那一圈淡入。←→ 换选项。缩略图里不写字：一小块桌面（壁纸渐变 + 底边一条任务栏，Windows 的桌面）+ 白色圆角块
+// （带一片淡影子，mac ThumbnailBlock）；桌面按缩略图的圆角裁掉。
+// 一行放不下（英文名字长、窗口窄）时整排缩略图换到名字下面一行、仍靠右（mac ViewThatFits，PLAN-v44 复查外壳 12）。
 // 各个设置的缩略图在后半（Placement、PanelPosition、AudioSource、ToolbarAlign、Loupe、Deck、PanelStyle）。
-// ponytail: mac 一行放不下（英文名字长）时整排换到下一行；这里没换行（缩略图一排最多三张、约 260 宽，设置窗最窄时也放得下）。
+using System.Numerics;
+using KittyTools.Infrastructure;
 using Microsoft.UI;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
@@ -33,6 +38,8 @@ internal static class Thumbnails
         var labels = new List<TextBlock>();
         var buttons = new List<Button>();
         Border? card = null;
+        // 放不放得下一行（建好行之后才有）
+        Action<double>? fit = null;
 
         void Show(int index, bool animate)
         {
@@ -54,6 +61,9 @@ internal static class Thumbnails
                 {
                     Motion.FadeIn(label, Core.MotionCurves.FadeInSeconds);
                 }
+
+                // 那句长短变了，放不放得下一行也可能跟着变
+                fit?.Invoke(card.ActualWidth);
             }
         }
 
@@ -75,6 +85,8 @@ internal static class Thumbnails
             var thumbnail = draw(index);
             thumbnail.Width = width;
             thumbnail.Height = height;
+            // 桌面按缩略图的圆角裁（Canvas 不裁子元素，直角会露出圆角外沿，PLAN-v44 复查 B1）：外框圆角 6 减描边 0.5
+            ClipRounded(thumbnail, 5.5f);
             var frame = new Border
             {
                 Width = width,
@@ -90,7 +102,8 @@ internal static class Thumbnails
             {
                 CornerRadius = new CornerRadius(10),
                 BorderThickness = new Thickness(2.5),
-                BorderBrush = new SolidColorBrush(Theme.AccentColor),
+                // 高对比度时是系统的高亮色（PLAN-v44 复查 B4）
+                BorderBrush = SettingsWindow.AccentFill(),
                 IsHitTestVisible = false,
             };
             var slot = new Grid();
@@ -143,7 +156,126 @@ internal static class Thumbnails
         AutomationProperties.SetName(picker, title);
         card = SettingsUi.Card(title, caption(current), picker, info: info, top: true);
         Show(current, animate: false);
+        var wrap = WrapWhenNarrow(card, picker);
+        fit = wrap;
+        card.SizeChanged += (_, args) => wrap(args.NewSize.Width);
         return card;
+    }
+
+    /// <summary>
+    /// 一行放不下时（名字和那句不折行的宽 + 缩略图那一排 > 行宽）把缩略图那一排（连同 ⓘ）挪到名字下面一行、仍靠右，放得下再挪回来
+    /// （mac ViewThatFits：先试一行，不行换成上下两行）。返回「按这个宽重新看一遍」。
+    /// </summary>
+    private static Action<double> WrapWhenNarrow(Border card, FrameworkElement picker)
+    {
+        if (card.Child is not Grid grid)
+        {
+            return _ => { };
+        }
+
+        // 行里放控件的那一格：缩略图那一排，或者带 ⓘ 时包着 ⓘ 和它的那一排
+        var control = picker.Parent is StackPanel trailing && ReferenceEquals(trailing.Parent, grid) ? (FrameworkElement)trailing : picker;
+        var column = Grid.GetColumn(control);
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var wrapped = false;
+        return width =>
+        {
+            if (width <= 0)
+            {
+                return;
+            }
+
+            control.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var label = SettingsUi.TextOf(card) is { } text
+                ? Math.Max(TextWidth(text.Title, Theme.FontSize("Kitty.FontSize.Body")), TextWidth(text.Detail, Theme.FontSize("Kitty.FontSize.Label")))
+                : 0;
+            var wrap = label + grid.ColumnSpacing + control.DesiredSize.Width + card.Padding.Left + card.Padding.Right + card.BorderThickness.Left
+                + card.BorderThickness.Right > width;
+            if (wrap == wrapped)
+            {
+                return;
+            }
+
+            wrapped = wrap;
+            Grid.SetRow(control, wrap ? 1 : 0);
+            Grid.SetColumn(control, wrap ? 0 : column);
+            Grid.SetColumnSpan(control, wrap ? column + 1 : 1);
+            control.HorizontalAlignment = HorizontalAlignment.Right;
+            grid.RowSpacing = wrap ? 6 : 0;
+        };
+
+        static double TextWidth(string value, double size)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return 0;
+            }
+
+            var probe = new TextBlock { Text = value, FontSize = size, TextWrapping = TextWrapping.NoWrap };
+            probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return probe.DesiredSize.Width;
+        }
+    }
+
+    /// <summary>按圆角裁掉一块（Canvas / Grid 不裁子元素：合成层按大小挂一个圆角裁剪，同 DemoStage 的小屏幕）。大小变了跟着重挂。</summary>
+    public static void ClipRounded(FrameworkElement element, float radius)
+    {
+        element.SizeChanged += (_, args) =>
+        {
+            try
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(element);
+                var shape = visual.Compositor.CreateRoundedRectangleGeometry();
+                shape.Size = new Vector2((float)args.NewSize.Width, (float)args.NewSize.Height);
+                shape.CornerRadius = new Vector2(radius, radius);
+                visual.Clip = visual.Compositor.CreateGeometricClip(shape);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"settings.clip {ex.GetType().Name}");
+            }
+        };
+    }
+
+    /// <summary>
+    /// 一块东西底下垫一片淡影子（mac .shadow(color: .black.opacity(opacity), radius: blur, y: y)；PLAN-v44 复查 L290 / L330 / L334）。
+    /// 返回一个同样大的 Grid：最底下一块同色同圆角的 Rectangle，它上面挂一个只画影子的 SpriteVisual（DropShadow 的形状取这块 Rectangle 的 alpha），
+    /// 再上面是 content——挪它、转它、它在动画里时影子跟着。mac 的 radius 是模糊的半径，合成器的 BlurRadius 约是它的两倍。
+    /// </summary>
+    public static Grid Shadowed(FrameworkElement content, double radius, Color fill, double opacity, double blur, double y)
+    {
+        var host = new Rectangle { RadiusX = radius, RadiusY = radius, Fill = new SolidColorBrush(fill), IsHitTestVisible = false };
+        AutomationProperties.SetAccessibilityView(host, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        var grid = new Grid { Width = content.Width, Height = content.Height };
+        grid.Children.Add(host);
+        grid.Children.Add(content);
+        host.SizeChanged += (_, args) =>
+        {
+            try
+            {
+                if (ElementCompositionPreview.GetElementChildVisual(host) is not SpriteVisual sprite)
+                {
+                    var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
+                    var shadow = compositor.CreateDropShadow();
+                    shadow.Color = Colors.Black;
+                    shadow.Opacity = (float)opacity;
+                    shadow.BlurRadius = (float)(blur * 2);
+                    shadow.Offset = new Vector3(0, (float)y, 0);
+                    shadow.Mask = host.GetAlphaMask();
+                    sprite = compositor.CreateSpriteVisual();
+                    sprite.Shadow = shadow;
+                    ElementCompositionPreview.SetElementChildVisual(host, sprite);
+                }
+
+                sprite.Size = new Vector2((float)args.NewSize.Width, (float)args.NewSize.Height);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"settings.shadow {ex.GetType().Name}");
+            }
+        };
+        return grid;
     }
 
     // ---- 画法（坐标按 72 × 46）
@@ -182,20 +314,24 @@ internal static class Thumbnails
         return desk;
     }
 
-    /// <summary>缩略图里的一块（一扇窗、一张卡片）：白色圆角；深色外观里略灰一点。</summary>
+    /// <summary>缩略图里的一块（一扇窗、一张卡片）：白色圆角；深色外观里略灰一点。0.5 的细边（演示舞台里那几块用；缩略图、预览用带影子的 ShadowBlock）。</summary>
     public static Border Block(double width, double height, double radius = 2)
-    {
-        var dark = Theme.EffectiveTheme == ElementTheme.Dark;
-        return new Border
+        => new()
         {
             Width = width,
             Height = height,
             CornerRadius = new CornerRadius(radius),
-            Background = new SolidColorBrush(dark ? Color.FromArgb(255, 219, 219, 219) : Colors.White),
+            Background = new SolidColorBrush(BlockColor()),
             BorderBrush = new SolidColorBrush(Color.FromArgb(46, 0, 0, 0)),
             BorderThickness = new Thickness(0.5),
         };
-    }
+
+    /// <summary>缩略图里的一块，照 mac ThumbnailBlock：白色圆角、不描边，底下一片淡影子（黑 0.18、模糊 1、往下 0.5）。</summary>
+    public static Grid ShadowBlock(double width, double height, double radius = 2)
+        => Shadowed(new Border { Width = width, Height = height, CornerRadius = new CornerRadius(radius), Background = new SolidColorBrush(BlockColor()) },
+            radius, BlockColor(), 0.18, 1, 0.5);
+
+    private static Color BlockColor() => Theme.EffectiveTheme == ElementTheme.Dark ? Color.FromArgb(255, 219, 219, 219) : Colors.White;
 
     /// <summary>一圈虚线框：原来在哪、闪一下就没的那一张。</summary>
     public static Rectangle Ghost(double width, double height, double thickness = 0.8)
@@ -245,7 +381,7 @@ internal static class Thumbnails
     public static FrameworkElement Placement(string placement)
     {
         var desk = Desk();
-        Place(desk, Block(32, 21), 8, 10);
+        Place(desk, ShadowBlock(32, 21), 8, 10);
         switch (placement)
         {
             case "clothesline":
@@ -259,16 +395,16 @@ internal static class Thumbnails
                     Stroke = new SolidColorBrush(Color.FromArgb(242, 255, 255, 255)),
                     StrokeThickness = 0.8,
                 });
-                var left = Place(desk, Block(11, 8, 1), 42, 7);
+                var left = Place(desk, ShadowBlock(11, 8, 1), 42, 7);
                 left.RenderTransform = new RotateTransform { Angle = -4, CenterX = 5.5, CenterY = 0 };
-                var right = Place(desk, Block(11, 8, 1), 56, 7);
+                var right = Place(desk, ShadowBlock(11, 8, 1), 56, 7);
                 right.RenderTransform = new RotateTransform { Angle = 3, CenterX = 5.5, CenterY = 0 };
                 break;
             case "none":
                 Place(desk, Ghost(17, 11), 49, 27);
                 break;
             default:
-                Place(desk, Block(17, 11, 1.5), 49, 27);
+                Place(desk, ShadowBlock(17, 11, 1.5), 49, 27);
                 break;
         }
 
@@ -282,15 +418,15 @@ internal static class Thumbnails
         switch (position)
         {
             case "mouse":
-                Place(desk, Block(26, 17), 38, 19);
+                Place(desk, ShadowBlock(26, 17), 38, 19);
                 Place(desk, Cursor(), 33, 13);
                 break;
             case "last":
                 Place(desk, Ghost(26, 17), 23, 6);
-                Place(desk, Block(26, 17), 8, 21);
+                Place(desk, ShadowBlock(26, 17), 8, 21);
                 break;
             default:
-                Place(desk, Block(26, 17), 23, 6);
+                Place(desk, ShadowBlock(26, 17), 23, 6);
                 break;
         }
 
@@ -303,7 +439,7 @@ internal static class Thumbnails
         var desk = Desk();
         if (style == "cards")
         {
-            Place(desk, Block(64, 15, 2.5), 4, 24);
+            Place(desk, ShadowBlock(64, 15, 2.5), 4, 24);
             var bands = new[] { Theme.Family.Clipboard, Theme.Family.Translate, Theme.Family.Shortcut, Theme.Family.Launcher };
             for (var index = 0; index < bands.Length; index++)
             {
@@ -319,7 +455,7 @@ internal static class Thumbnails
         }
         else
         {
-            Place(desk, Block(30, 22), 21, 6);
+            Place(desk, ShadowBlock(30, 22), 21, 6);
             for (var index = 0; index < 4; index++)
             {
                 Place(desk, new Rectangle { Width = index == 0 ? 20 : 16, Height = 1.5, RadiusX = 0.75, RadiusY = 0.75, Fill = new SolidColorBrush(Color.FromArgb(255, 191, 191, 191)) },
@@ -383,7 +519,7 @@ internal static class Thumbnails
     public static FrameworkElement Loupe(string loupe)
     {
         var desk = Desk();
-        Place(desk, Block(30, 20), 8, 10);
+        Place(desk, ShadowBlock(30, 20), 8, 10);
         var ink = new SolidColorBrush(Color.FromArgb(255, 51, 51, 51));
         Place(desk, new Rectangle { Width = 8, Height = 0.8, Fill = ink }, 30, 22);
         Place(desk, new Rectangle { Width = 0.8, Height = 8, Fill = ink }, 34, 18);

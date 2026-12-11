@@ -860,5 +860,7 @@ public static partial class L10nTable
         ("程序名单", "App List"),
         ("移除所选的程序", "Remove Selected App"),
         ("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。", "Shortcuts marked Global work in any app and can be changed in Settings › Shortcuts; the rest are keys in panels and the Settings window."),
+        // PLAN-v44 复查（shell）
+        ("没能取消开机启动", "Couldn’t turn off start at login"),
     ];
 }

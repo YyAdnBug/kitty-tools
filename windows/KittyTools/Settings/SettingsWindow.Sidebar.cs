@@ -4,6 +4,8 @@
 //   不在前台时退成中性的浅灰（同 mac，在后台不喊人）；换页瞬时，不滑。↑↓ 在页之间走（同 mac List 的选中）。
 // - 右边一栏：顶上 48 的工具栏（‹ 回上一层 + 页名，mac 窗口工具栏的样子；系统的三个钮在右上角），下面页头（钉住），再下面分组表单（滚）。
 // - 「高级…」是盖在窗口上的表单（mac 的 sheet：宽 480、高 480，窗口矮时跟着矮；页头 + 表单 + 底栏左「恢复默认」右「完成」，Esc 关）。
+//   表单（还有欢迎引导）挂在工具栏下沿、从工具栏底下滑出来 / 收回去（合成器裁在工具栏以下），背后不变暗、只挡住点击和焦点（PLAN-v44 复查）。
+// - 侧栏右沿 4 宽的拖条能拖宽窄（mac 170–240，字大一号 +10：180–250）。
 // 窗口的三个系统钮、DWM 的圆角和阴影是系统画的，留着（MAC-DIFF）。
 using System.Numerics;
 using KittyTools.Core;
@@ -21,8 +23,12 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    /// <summary>侧栏宽（mac navigationSplitViewColumnWidth ideal 190，Windows 的字大一号多给 10）。</summary>
+    /// <summary>侧栏宽（mac navigationSplitViewColumnWidth ideal 190，Windows 的字大一号多给 10）；能拖的范围同样 +10（mac 170–240）。</summary>
     private const double SidebarWidth = 200;
+
+    private const double SidebarMinWidth = 180;
+
+    private const double SidebarMaxWidth = 250;
 
     /// <summary>顶上那一条（拖动窗口 + 工具栏）：同 Windows 的高标题栏，系统的三个钮也是这么高。</summary>
     private const double ToolbarHeight = 48;
@@ -48,8 +54,22 @@ internal sealed partial class SettingsWindow
     /// <summary>‹ 点了做什么（这一页 SetBack 给的；null = 灰着）。</summary>
     private Action? _backAction;
 
-    /// <summary>「高级…」表单那一层（盖在整扇窗口上）。</summary>
+    /// <summary>表单那一层（盖在整扇窗口上，挡住点击；不变暗）。</summary>
     private Grid _sheetLayer = null!;
+
+    /// <summary>表单挂的地方：工具栏下面那一块，裁掉上沿（表单从工具栏底下滑出来）。「高级…」和欢迎引导都放这里，后放的在上面。</summary>
+    private Grid _sheetHost = null!;
+
+    /// <summary>正在收回去的表单（不再挡点击、不算开着）。</summary>
+    private readonly HashSet<Border> _closingSheets = new();
+
+    /// <summary>开着的「高级…」表单：哪一页、卡、里面那一栏的滚动（同一页重建时接着用，B2）。</summary>
+    private sealed record AdvancedSheet(string Page, Border Card, ScrollViewer Scroll);
+
+    private AdvancedSheet? _advanced;
+
+    /// <summary>侧栏那一列（拖条改它的宽）。</summary>
+    private ColumnDefinition _sidebarColumn = null!;
 
     /// <summary>右边一栏（表单底色跟着深浅色换）。</summary>
     private Grid _form = null!;
@@ -119,6 +139,19 @@ internal sealed partial class SettingsWindow
         _search.Padding = new Thickness(30, 5, 8, 6);
         _search.CornerRadius = new CornerRadius(6);
         _search.MinHeight = 30;
+        // 指上去、拿焦点时底色不变、不描边（mac 侧栏的搜索框是一块浅灰的圆角）：Kitty.InputStyle 之外再把模板里这几种状态的底和线换掉
+        var inputFill = Theme.Brush("Kitty.Input", Theme.Argb(11, 0, 0, 0));
+        var noLine = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused" })
+        {
+            _search.Resources[key] = inputFill;
+        }
+
+        foreach (var key in new[] { "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused", "TextControlElevationBorderFocusedBrush" })
+        {
+            _search.Resources[key] = noLine;
+        }
+
         searchBox.Children.Add(_search);
         searchBox.Children.Add(new FontIcon
         {
@@ -134,6 +167,8 @@ internal sealed partial class SettingsWindow
         sidebar.Children.Add(searchBox);
         _sidebarRows = new StackPanel { Spacing = 1, Padding = new Thickness(0, 0, 0, 12) };
         _sidebarRows.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnSidebarKeyDown), handledEventsToo: false);
+        // 侧栏只占一个 Tab 停点（同 mac 的 List）：拿到焦点的那一行是停点，换行靠 ↑↓（PLAN-v44 复查 B3）
+        _sidebarRows.GotFocus += (_, args) => UpdateSidebarTabStops(args.OriginalSource as Button);
         var sidebarScroll = new ScrollViewer
         {
             Content = _sidebarRows,
@@ -156,12 +191,30 @@ internal sealed partial class SettingsWindow
         Grid.SetRow(_noMatch, 2);
         sidebar.Children.Add(_noMatch);
 
-        // ---- 「高级…」那一层
-        _sheetLayer = new Grid
+        // ---- 表单那一层（mac 的 sheet 背后不变暗：透明的底只挡点击，开着表单时才有底，PLAN-v44 复查外壳 3）
+        _sheetHost = new Grid { Margin = new Thickness(0, ToolbarHeight, 0, 0) };
+        _sheetHost.SizeChanged += (_, args) =>
         {
-            Visibility = Visibility.Collapsed,
-            Background = new SolidColorBrush(Theme.Argb(26, 0, 0, 0)),
+            // 表单从工具栏底下滑出来：工具栏那一截裁掉（Grid 不裁子元素，合成层按大小裁，同 DemoStage）
+            try
+            {
+                var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(_sheetHost);
+                var area = visual.Compositor.CreateRectangleGeometry();
+                area.Size = new Vector2((float)args.NewSize.Width, (float)args.NewSize.Height);
+                visual.Clip = visual.Compositor.CreateGeometricClip(area);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"settings.sheet-clip {ex.GetType().Name}");
+            }
+
+            // 「高级…」的高跟着页面高（mac max(300, min(480, 页面高 − 60))，PLAN-v44 复查外壳 10）
+            if (_advanced is { } open)
+            {
+                open.Card.Height = AdvancedSheetHeight();
+            }
         };
+        _sheetLayer = new Grid { Visibility = Visibility.Collapsed, Children = { _sheetHost } };
         Grid.SetColumnSpan(_sheetLayer, 2);
 
         // ---- 拖动条：顶上 48 整条（工具栏的 ‹ 另外挖出来，UpdateTitleBarPassthrough）
@@ -169,15 +222,105 @@ internal sealed partial class SettingsWindow
         Grid.SetColumnSpan(drag, 2);
 
         var shell = new Grid { RequestedTheme = Theme.ElementTheme, Background = PageBackground() };
-        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SidebarWidth) });
+        // 开关、下拉框、输入框照 mac 的小号控件（.controlSize(.small)）：合并 WinUI 自带的紧凑密度（PLAN-v44 复查外壳 4）。
+        // 开关的大小是模板写死的 40 × 20、紧凑密度不改它，留着（MAC-DIFF：再缩点按目标就不到 Windows 的下限）
+        try
+        {
+            shell.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Microsoft.UI.Xaml/DensityStyles/Compact.xaml") });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"settings.compact-density {ex.GetType().Name}");
+        }
+
+        _sidebarColumn = new ColumnDefinition { Width = new GridLength(SidebarWidth) };
+        shell.ColumnDefinitions.Add(_sidebarColumn);
         shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         shell.Children.Add(drag);
         shell.Children.Add(sidebar);
         Grid.SetColumn(_form, 1);
         shell.Children.Add(_form);
+        var splitter = SidebarSplitter();
+        shell.Children.Add(splitter);
         shell.Children.Add(_sheetLayer);
         _dragStrip = drag;
+        // 表单开着时焦点出不了表单（真模态，PLAN-v44 复查 B7）：Tab、F6、读屏跳过去的焦点都拦回来；表单里弹出的菜单、浮层不在这棵树里，不受影响
+        shell.GettingFocus += (_, args) =>
+        {
+            if (TopSheet() is { } top && args.NewFocusedElement is { } target && !IsInside(target, top))
+            {
+                args.TryCancel();
+            }
+        };
         return shell;
+    }
+
+    /// <summary>
+    /// 侧栏右沿的拖条（mac 侧栏能拖宽窄，PLAN-v44 复查外壳 9）：4 宽、指上去是左右箭头，拖的时候改侧栏那一列的宽（180–250）。
+    /// ponytail: 宽度不记（重开回 200）；要记就加一个这台电脑自己的偏好键（不同步）。
+    /// </summary>
+    private FrameworkElement SidebarSplitter()
+    {
+        var splitter = new ResizeStrip
+        {
+            Width = 4,
+            Margin = new Thickness(0, ToolbarHeight, -2, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        AutomationProperties.SetAccessibilityView(splitter, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        var start = 0.0;
+        var startWidth = SidebarWidth;
+        var dragging = false;
+        splitter.PointerPressed += (_, args) =>
+        {
+            if (!args.GetCurrentPoint(splitter).Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+
+            dragging = splitter.CapturePointer(args.Pointer);
+            start = args.GetCurrentPoint(_shell).Position.X;
+            startWidth = _sidebarColumn.ActualWidth;
+            args.Handled = true;
+        };
+        splitter.PointerMoved += (_, args) =>
+        {
+            if (!dragging)
+            {
+                return;
+            }
+
+            var width = Math.Clamp(startWidth + args.GetCurrentPoint(_shell).Position.X - start, SidebarMinWidth, SidebarMaxWidth);
+            _sidebarColumn.Width = new GridLength(Math.Round(width));
+            args.Handled = true;
+        };
+        void Release()
+        {
+            if (!dragging)
+            {
+                return;
+            }
+
+            dragging = false;
+            // ‹ 跟着右边一栏挪了：工具栏上能点的那一块重算
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateTitleBarPassthrough);
+        }
+
+        splitter.PointerReleased += (_, args) =>
+        {
+            splitter.ReleasePointerCapture(args.Pointer);
+            Release();
+        };
+        splitter.PointerCaptureLost += (_, _) => Release();
+        Grid.SetColumn(splitter, 0);
+        return splitter;
+    }
+
+    /// <summary>侧栏拖条：指上去是左右箭头（ProtectedCursor 只有子类设得了）。</summary>
+    private sealed partial class ResizeStrip : Grid
+    {
+        public ResizeStrip() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
     }
 
     private Border _dragStrip = null!;
@@ -218,6 +361,16 @@ internal sealed partial class SettingsWindow
 
         SetTitleBar(_dragStrip);
         _shell.SizeChanged += (_, _) => UpdateTitleBarPassthrough();
+        // 拖到缩放不同的屏上、逻辑尺寸没变时 SizeChanged 不来：按物理像素算的那一块要跟着重算（PLAN-v44 复查 B5）
+        var watchingRoot = false;
+        _shell.Loaded += (_, _) =>
+        {
+            if (!watchingRoot && _shell.XamlRoot is { } root)
+            {
+                watchingRoot = true;
+                root.Changed += (_, _) => UpdateTitleBarPassthrough();
+            }
+        };
     }
 
     private void UpdateTitleBarPassthrough()
@@ -300,31 +453,40 @@ internal sealed partial class SettingsWindow
         SettingsUi.Plain(button);
         var row = new SidebarRow(button, highlight, tile, label, dot, title);
         button.Click += (_, _) => SelectPage(tag);
-        button.PointerEntered += (_, _) => PaintRow(row, hovered: true);
-        button.PointerExited += (_, _) => PaintRow(row, hovered: false);
         return row;
     }
 
     /// <summary>侧栏里此刻选中的那一页（插件的页从「插件」推进去：选中停在「插件」上）。</summary>
     private string SelectedSidebarPage => SettingsSidebar.PluginPages.Contains(_currentPage) ? "plugins" : _currentPage;
 
-    /// <summary>一行的底和字：选中 + 窗口在前台 = 强调色填充 + 强调色上的字；选中 + 在后台 = 中性浅灰；指着 = 更淡的一层。</summary>
-    private void PaintRow(SidebarRow row, bool hovered = false)
+    /// <summary>
+    /// 一行的底和字：选中 + 窗口在前台 = 强调色填充 + 强调色上的字；选中 + 在后台 = 中性浅灰；指上去不铺底（同 mac 侧栏，PLAN-v44 复查外壳 2）。
+    /// 高对比度时强调色用系统的高亮色 / 高亮字色（B4）。
+    /// </summary>
+    private void PaintRow(SidebarRow row)
     {
         var selected = string.Equals(row.Button.Tag as string, SelectedSidebarPage, StringComparison.Ordinal);
         var emphasized = selected && _active;
         row.Highlight.Background = emphasized
-            ? new SolidColorBrush(Theme.AccentColor)
+            ? AccentFill()
             : selected
                 ? Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0))
-                : hovered ? Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        row.Label.Foreground = emphasized ? new SolidColorBrush(Theme.OnAccentColor) : Theme.PrimaryText();
+                : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        row.Label.Foreground = emphasized ? OnAccentInk() : Theme.PrimaryText();
         if (row.Dot is TextBlock badge)
         {
-            badge.Foreground = new SolidColorBrush(emphasized ? Theme.OnAccentColor : Theme.AccentTextColor);
+            badge.Foreground = emphasized ? OnAccentInk() : new SolidColorBrush(Theme.AccentTextColor);
         }
         AutomationProperties.SetItemStatus(row.Button, selected ? T("已选中") : string.Empty);
     }
+
+    /// <summary>强调色的填充：平时是设置里选的强调色，高对比度时是系统的高亮色（Kitty.Accent 在高对比度字典里就是它）。</summary>
+    internal static Brush AccentFill()
+        => Theme.IsHighContrast ? Theme.Brush("Kitty.Accent", Theme.AccentColor) : new SolidColorBrush(Theme.AccentColor);
+
+    /// <summary>强调色上的字：高对比度时是系统的高亮字色。</summary>
+    internal static Brush OnAccentInk()
+        => Theme.IsHighContrast ? Theme.Brush("Kitty.OnAccent", Theme.OnAccentColor) : new SolidColorBrush(Theme.OnAccentColor);
 
     /// <summary>点了侧栏的一页（同 mac 侧栏的选中）：从子页、详情回到那一页的列表。</summary>
     private void SelectPage(string tag)
@@ -461,7 +623,8 @@ internal sealed partial class SettingsWindow
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(5),
         };
-        SettingsUi.Plain(button, Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)));
+        // 指上去不铺底（mac 侧栏的组标题只露出箭头，PLAN-v44 复查外壳 2）
+        SettingsUi.Plain(button);
         button.PointerEntered += (_, _) => chevron.Opacity = 1;
         button.PointerExited += (_, _) => chevron.Opacity = 0;
         button.GotFocus += (_, _) => chevron.Opacity = 1;
@@ -501,9 +664,34 @@ internal sealed partial class SettingsWindow
         var title = _titleOverride ?? PageTitle(_currentPage);
         _toolbarTitle.Text = title;
         Title = title;
+        UpdateSidebarTabStops(null);
     }
 
-    /// <summary>侧栏里 ↑↓ 在页之间走（同 mac 侧栏 List 的选中：换了就是那一页），焦点跟到那一行上。</summary>
+    /// <summary>
+    /// 侧栏只留一个 Tab 停点（PLAN-v44 复查 B3，同 mac 的 List：Tab 进来落在选中的那一行，行间用 ↑↓）：焦点在侧栏里的那一项，
+    /// 不在就是选中的那一页，它不在侧栏里（筛掉了、组收着）就是第一项。
+    /// </summary>
+    private void UpdateSidebarTabStops(Button? focused)
+    {
+        var items = _sidebarRows.Children.OfType<Button>().ToList();
+        if (focused is null && _sidebarRows.XamlRoot is { } root)
+        {
+            focused = FocusManager.GetFocusedElement(root) as Button;
+        }
+
+        var home = focused is not null && items.Contains(focused)
+            ? focused
+            : items.FirstOrDefault(item => string.Equals(item.Tag as string, SelectedSidebarPage, StringComparison.Ordinal)) ?? items.FirstOrDefault();
+        foreach (var item in items)
+        {
+            item.IsTabStop = ReferenceEquals(item, home);
+        }
+    }
+
+    /// <summary>
+    /// 侧栏里 ↑↓ 从焦点所在的那一项往上 / 往下走（PLAN-v44 复查 B6：「设置项」结果、组标题也在里面）；落到一页上就是选中那一页
+    /// （同 mac 侧栏 List 的选中：换了就是那一页），焦点跟过去。
+    /// </summary>
     private void OnSidebarKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key is not (VirtualKey.Up or VirtualKey.Down))
@@ -511,17 +699,30 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        var rows = _sidebarRows.Children.OfType<Button>().Where(button => button.Tag is string).ToList();
-        var index = rows.FindIndex(button => string.Equals(button.Tag as string, SelectedSidebarPage, StringComparison.Ordinal));
+        var items = _sidebarRows.Children.OfType<Button>().ToList();
+        var focused = _sidebarRows.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as Button : null;
+        var index = focused is null ? -1 : items.IndexOf(focused);
+        if (index < 0)
+        {
+            index = items.FindIndex(button => string.Equals(button.Tag as string, SelectedSidebarPage, StringComparison.Ordinal));
+        }
+
         var next = index < 0 ? 0 : index + (e.Key == VirtualKey.Down ? 1 : -1);
-        if (next < 0 || next >= rows.Count)
+        if (next < 0 || next >= items.Count)
         {
             return;
         }
 
         e.Handled = true;
-        SelectPage((string)rows[next].Tag);
-        rows[next].Focus(FocusState.Keyboard);
+        var target = items[next];
+        if (target.Tag is string page)
+        {
+            SelectPage(page);
+        }
+
+        // 停点先挪过去再给焦点（IsTabStop = false 的拿不到焦点）
+        UpdateSidebarTabStops(target);
+        target.Focus(FocusState.Keyboard);
     }
 
     // ---- 「高级…」表单（mac AdvancedSheet）
@@ -548,8 +749,9 @@ internal sealed partial class SettingsWindow
     /// <summary>
     /// 把这一页的「高级」建进表单、盖上去（BuildPage 里页面本身建好之后调）：建行时 _content 暂时换成表单里那一栏，
     /// 各页的 Build…Advanced 照旧往 _content 里加；变灰、连成一块也在那一栏里做。
+    /// previous：同一页重建前开着的那份（拨开关、恢复默认）——不重演入场、滚到原来的位置、焦点放回原来那一项（PLAN-v44 复查 B2）。
     /// </summary>
-    private void ShowAdvancedSheet(string page, Action build)
+    private void ShowAdvancedSheet(string page, Action build, AdvancedSheet? previous)
     {
         var body = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 8, 0) };
         var pageContent = _content;
@@ -602,23 +804,10 @@ internal sealed partial class SettingsWindow
         layout.Children.Add(scroll);
         Grid.SetRow(bar, 2);
         layout.Children.Add(bar);
-        // mac sheet：宽 480、高 480，窗口矮时跟着矮（页面高 − 60）；从工具栏底下垂下来，圆角 10、投一片影子
-        var card = new Border
-        {
-            Width = 480,
-            Height = Math.Max(300, Math.Min(480, _shell.ActualHeight - ToolbarHeight - 12)),
-            Margin = new Thickness(0, ToolbarHeight, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top,
-            CornerRadius = new CornerRadius(10),
-            Background = SettingsUi.FormBackground(),
-            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
-            BorderThickness = new Thickness(1),
-            Child = layout,
-            Shadow = new ThemeShadow(),
-            Translation = new Vector3(0, 0, 32),
-            TabFocusNavigation = KeyboardNavigationMode.Cycle,
-        };
+        // mac sheet：宽 480、高 480，窗口矮时跟着矮（页面高 − 60）；挂在工具栏下沿，圆角 10、投一片影子
+        var card = SheetCard(layout);
+        card.Width = 480;
+        card.Height = AdvancedSheetHeight();
         AutomationProperties.SetName(card, title);
         card.KeyDown += (_, args) =>
         {
@@ -630,26 +819,199 @@ internal sealed partial class SettingsWindow
                 OpenSubpage(page, null);
             }
         };
-        _sheetLayer.Children.Clear();
-        _sheetLayer.Children.Add(card);
-        _sheetLayer.Visibility = Visibility.Visible;
-        Motion.Entrance(card, MotionCurve.Settle, rise: -12);
+        _advanced = new AdvancedSheet(page, card, scroll);
+        // 欢迎引导开着时「高级…」垫在它下面
+        // 设置窗在后台（截图自检）时不滑，同换页
+        PresentSheet(card, animate: previous is null && _active && AppWindow.IsVisible, below: _onboardingCard);
+        if (previous is null)
+        {
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (card.XamlRoot is not null && TopSheet() == card && !FocusFirst(body))
+                {
+                    done.Focus(FocusState.Programmatic);
+                }
+            });
+            return;
+        }
+
+        // 同一页重建：滚动和焦点接着原来的（焦点按「第几个控件」找回来，重建出来的结构一样）
+        var offset = previous.Scroll.VerticalOffset;
+        var focusAt = -1;
+        if (previous.Card.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is Control focused)
+        {
+            var before = new List<Control>();
+            CollectControls(previous.Card, before);
+            focusAt = before.IndexOf(focused);
+        }
+
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (card.XamlRoot is not null && !FocusFirst(body))
+            if (card.XamlRoot is null)
+            {
+                return;
+            }
+
+            scroll.ChangeView(null, offset, null, disableAnimation: true);
+            var after = new List<Control>();
+            CollectControls(card, after);
+            if (focusAt >= 0 && focusAt < after.Count && after[focusAt].Focus(FocusState.Programmatic))
+            {
+                return;
+            }
+
+            if (TopSheet() == card && !FocusFirst(body))
             {
                 done.Focus(FocusState.Programmatic);
             }
         });
     }
 
+    /// <summary>「高级…」多高：mac max(300, min(480, 页面高 − 60))，页面高 = 工具栏下面那一块。</summary>
+    private double AdvancedSheetHeight() => Math.Max(300, Math.Min(480, (_sheetHost.ActualHeight > 0 ? _sheetHost.ActualHeight : 552) - 60));
+
+    /// <summary>表单的外框（mac sheet：表单底色、圆角 10、发丝线描边、一片影子；Tab 在里面转圈）。</summary>
+    private static Border SheetCard(UIElement child) => new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Top,
+        CornerRadius = new CornerRadius(10),
+        Background = SettingsUi.FormBackground(),
+        BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+        BorderThickness = new Thickness(1),
+        Child = child,
+        Shadow = new ThemeShadow(),
+        Translation = new Vector3(0, 0, 32),
+        TabFocusNavigation = KeyboardNavigationMode.Cycle,
+    };
+
+    /// <summary>
+    /// 盖上一张表单（mac sheet，PLAN-v44 复查外壳 11 / 15）：挂在工具栏下沿，从工具栏底下滑下来（settle；减弱动态效果时只淡入）。
+    /// 表单那一层开始挡点击；below：垫在这一张下面（欢迎引导开着时再开「高级…」）。读屏把它当对话框（B7）。
+    /// </summary>
+    private void PresentSheet(Border card, bool animate, Border? below = null)
+    {
+        AutomationProperties.SetIsDialog(card, true);
+        var under = below is not null ? _sheetHost.Children.IndexOf(below) : -1;
+        if (under >= 0)
+        {
+            _sheetHost.Children.Insert(under, card);
+        }
+        else
+        {
+            _sheetHost.Children.Add(card);
+        }
+
+        UpdateSheetLayer();
+        if (!animate)
+        {
+            return;
+        }
+
+        if (Motion.Reduced)
+        {
+            Motion.Appear(card);
+            return;
+        }
+
+        Motion.SlideFrom(card, 0, -SheetTravel(card), MotionCurve.Settle);
+    }
+
+    /// <summary>收起一张表单：滑回工具栏底下再撤（减弱动态效果、不要动画时直接撤）；收的时候已经不挡点击、不算开着。</summary>
+    private void DismissSheet(Border card, bool animate)
+    {
+        if (!_sheetHost.Children.Contains(card) || !_closingSheets.Add(card))
+        {
+            return;
+        }
+
+        card.IsHitTestVisible = false;
+        UpdateSheetLayer();
+        var spring = animate && card.XamlRoot is not null && _active && AppWindow.IsVisible ? MotionCurves.Effective(MotionCurve.Settle, Motion.Reduced) : null;
+        if (spring is not { } curve)
+        {
+            Remove();
+            return;
+        }
+
+        Motion.SlideTo(card, 0, -SheetTravel(card), MotionCurve.Settle);
+        var timer = DispatcherQueue.CreateTimer();
+        timer.IsRepeating = false;
+        timer.Interval = curve.Period;
+        timer.Tick += (_, _) => Remove();
+        timer.Start();
+
+        void Remove()
+        {
+            _closingSheets.Remove(card);
+            _sheetHost.Children.Remove(card);
+            UpdateSheetLayer();
+        }
+    }
+
+    /// <summary>滑多远：整张藏到工具栏上面（再多一截，影子也藏住）。</summary>
+    private double SheetTravel(Border card)
+        => (double.IsNaN(card.Height) ? Math.Max(card.ActualHeight, _sheetHost.ActualHeight) : card.Height) + 24;
+
+    /// <summary>开着的表单里最上面那一张（收回去的不算）；没有是 null。</summary>
+    private Border? TopSheet()
+        => _sheetHost.Children.OfType<Border>().LastOrDefault(card => !_closingSheets.Contains(card));
+
+    /// <summary>有开着的表单时那一层挡住点击（透明的底，mac sheet 不变暗）；全收了就不挡、藏起来。</summary>
+    private void UpdateSheetLayer()
+    {
+        _sheetLayer.Background = TopSheet() is not null ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : null;
+        _sheetLayer.Visibility = _sheetHost.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>target 在不在 root 里（往上找父级）。</summary>
+    private static bool IsInside(DependencyObject target, DependencyObject root)
+    {
+        for (var node = target; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (ReferenceEquals(node, root))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>一块里的控件按建的先后排（同一份代码建两遍排出来一样：重建后按序号把焦点找回来）。</summary>
+    private static void CollectControls(DependencyObject? node, List<Control> into)
+    {
+        switch (node)
+        {
+            case Control control:
+                into.Add(control);
+                if (control is ContentControl { Content: DependencyObject content })
+                {
+                    CollectControls(content, into);
+                }
+                else if (control is ItemsControl items)
+                {
+                    foreach (var item in items.Items.OfType<DependencyObject>())
+                    {
+                        CollectControls(item, into);
+                    }
+                }
+
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children)
+                {
+                    CollectControls(child, into);
+                }
+
+                break;
+            case Border border:
+                CollectControls(border.Child, into);
+                break;
+        }
+    }
+
     /// <summary>表单里第一个能拿焦点的控件拿焦点（找不到返回 false）。</summary>
     private static bool FocusFirst(DependencyObject root)
         => FocusManager.FindFirstFocusableElement(root) is Control control && control.Focus(FocusState.Programmatic);
-
-    private void HideAdvancedSheet()
-    {
-        _sheetLayer.Children.Clear();
-        _sheetLayer.Visibility = Visibility.Collapsed;
-    }
 }

@@ -221,7 +221,8 @@ internal sealed partial class SettingsWindow : Window
         _pinned = new StackPanel { Spacing = 10, Padding = new Thickness(20, 14, 20, 4) };
 
         // 侧栏顶上「搜索设置」（mac .searchable(placement: .sidebar)）：按页名和每页的关键词筛侧栏，最上面列对上的设置项。
-        _search = new TextBox { PlaceholderText = T("搜索设置") };
+        // 套无边框输入框的样子（PLAN-v7：不要 Fluent 的描边和聚焦时底部那道强调线；PLAN-v44 复查外壳 7）
+        _search = new TextBox { PlaceholderText = T("搜索设置"), Style = Theme.Style("Kitty.InputStyle") };
         AutomationProperties.SetName(_search, T("搜索设置"));
         _search.TextChanged += (_, _) =>
         {
@@ -318,6 +319,8 @@ internal sealed partial class SettingsWindow : Window
             _active = args.WindowActivationState != WindowActivationState.Deactivated;
             // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
             UpdateNavSelection();
+            // 演示舞台只在设置窗在前台时演（mac appearsActive）：退到后面摆静止帧，回来接着演
+            _demo?.ActiveChanged();
             // 设置窗失去前台就不录了（PLAN-v23 H2，mac didResignKey）：XAML 的焦点不因窗口失活而丢，不停的话热键一直停着
             if (!_active && _recordingAction is { } recording)
             {
@@ -338,7 +341,7 @@ internal sealed partial class SettingsWindow : Window
             _content.Children.Clear();
             _pinned.Children.Clear();
             _sidebarRows.Children.Clear();
-            _sheetLayer.Children.Clear();
+            _sheetHost.Children.Clear();
             Log.Info("settings.closed");
             GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
         };
@@ -559,7 +562,9 @@ internal sealed partial class SettingsWindow : Window
         _currentPage = page;
         _content.Children.Clear();
         _pinned.Children.Clear();
-        HideAdvancedSheet();
+        // 开着的「高级…」表单先留着：同一页重建（拨开关、恢复默认）时换上新建的那份、不重演入场、滚动和焦点照旧（PLAN-v44 复查 B2）
+        var openSheet = _advanced;
+        _advanced = null;
         StopPageMotion();
         _backAction = null;
         _titleOverride = null;
@@ -580,13 +585,21 @@ internal sealed partial class SettingsWindow : Window
         }
 
         BuildBody(page);
+        // 这一页没建演示舞台（插件没添加、换到了别的页）：记下的那一段别留给下一页
+        _demoReplay = null;
         AddResetRow();
         ApplyGate();
         SettingsUi.GroupCards(_content, _content.Spacing);
         if (sheet)
         {
             _subpage = SettingsIndex.Advanced;
-            ShowAdvancedSheet(_currentPage, () => BuildBody(_currentPage));
+            ShowAdvancedSheet(_currentPage, () => BuildBody(_currentPage), openSheet?.Page == _currentPage ? openSheet : null);
+        }
+
+        if (openSheet is not null)
+        {
+            // 「完成」、Esc、返回：收回到工具栏下面（mac sheet）；换上了新的那份、换到别的页时直接撤
+            DismissSheet(openSheet.Card, animate: !sheet && openSheet.Page == _currentPage);
         }
 
         // 页头那一栏空着（关于页是品牌页，没有页头）就收起来，表单从工具栏底下开始
@@ -939,7 +952,8 @@ internal sealed partial class SettingsWindow : Window
             var child = _content.Children[index];
             if (!_ungated.Contains(child))
             {
-                child.Opacity = SettingsUi.DisabledOpacity;
+                // 只淡行里的内容，分组框不淡（mac FeatureGate，PLAN-v44 复查外壳 1）
+                SettingsUi.Dim(child, true);
                 child.IsHitTestVisible = false;
                 DisableControls(child);
             }
@@ -2819,6 +2833,18 @@ internal sealed partial class SettingsWindow : Window
         };
         ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        // 行是自己画的卡（框、行间线）：ListViewItem 指上去、按下去、选中时系统那层底色清掉（轻量样式的键，PLAN-v44 复查 B8，Windows 上核对）；
+        // 键盘焦点框照旧是系统的
+        var clear = new SolidColorBrush(Colors.Transparent);
+        foreach (var key in new[]
+                 {
+                     "ListViewItemBackgroundPointerOver", "ListViewItemBackgroundPressed", "ListViewItemBackgroundSelected",
+                     "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed",
+                 })
+        {
+            list.Resources[key] = clear;
+        }
+
         AutomationProperties.SetName(list, name);
         var focus = _listFocus is { } wanted && wanted.Name == name ? Math.Clamp(wanted.Index, 0, Math.Max(0, rows.Count - 1)) : -1;
         if (focus >= 0)
@@ -2837,6 +2863,7 @@ internal sealed partial class SettingsWindow : Window
                 Tag = index,
                 Padding = new Thickness(0),
                 MinHeight = 0,
+                CornerRadius = new CornerRadius(0),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
             };
             // 「+ −」条的「−」删的是最后选到的那一行（键盘焦点落在它上面、或者右键点过它）
@@ -2899,8 +2926,7 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private FrameworkElement ListEditBar(string list, Button add, string removeTitle)
     {
-        var hover = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0));
-        var pressed = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0));
+        // 不铺底（mac .borderless：指上去没有底，按下去只是符号变淡，PLAN-v44 复查外壳 2）
         add.Content = new FontIcon { Glyph = Glyphs.Add, FontSize = 12 };
         add.Width = 24;
         add.Height = 20;
@@ -2909,7 +2935,7 @@ internal sealed partial class SettingsWindow : Window
         add.Padding = new Thickness(0);
         add.BorderThickness = new Thickness(0);
         add.CornerRadius = new CornerRadius(4);
-        SettingsUi.Plain(add, hover, pressed);
+        SettingsUi.Plain(add);
         var minus = new Button
         {
             Content = new FontIcon { Glyph = Glyphs.Remove, FontSize = 12 },
@@ -2922,7 +2948,7 @@ internal sealed partial class SettingsWindow : Window
             CornerRadius = new CornerRadius(4),
             IsEnabled = false,
         };
-        SettingsUi.Plain(minus, hover, pressed);
+        SettingsUi.Plain(minus);
         AutomationProperties.SetName(minus, removeTitle);
         ToolTipService.SetToolTip(minus, removeTitle);
         minus.Click += (_, _) =>

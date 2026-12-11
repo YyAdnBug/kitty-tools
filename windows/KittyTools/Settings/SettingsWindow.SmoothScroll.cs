@@ -82,9 +82,12 @@ internal sealed partial class SettingsWindow
         AutomationProperties.SetName(reset, T("恢复默认（平滑程度、滚动距离）"));
         reset.Click += (_, _) =>
         {
+            // 恢复前后比一下：两个键变了只演滚动那一段，不演打开时那一整轮（mac SmoothScrollTab，PLAN-v44 复查 L618）
+            var changed = settings.SmoothScrollStrength != defaults.Strength || settings.SmoothScrollSpeed != defaults.Speed;
             settings.SmoothScrollStrength = defaults.Strength;
             settings.SmoothScrollSpeed = defaults.Speed;
             SettingsService.Save();
+            _demoReplay = changed ? "scroll" : null;
             BuildPage("smoothScroll");
         };
         _content.Children.Add(reset);

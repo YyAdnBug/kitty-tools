@@ -1,16 +1,18 @@
 // 设置窗里的动效（PLAN-v44，设置焕新 A7，照 mac Settings/SettingsMotion.swift）：都很短，只有这几样——
 // - 换页（侧栏换了一行）：新的一页淡入 0.12 s，不位移；侧栏选中照旧瞬时
 // - 推进子页、详情页、插件的页：从右边 12 滑进来、同时淡入（settle 0.24 s）；返回照旧瞬时
-// - 开关带出的子行：淡入（mac 是展开 0.24 s；WinUI 的行是一张张卡，量不出展开前的高，ponytail：只淡入）
-// - 快捷键页按下哪个全局快捷键，那一行亮一块强调色、1.2 s 淡掉（mac rowFlash）
+// - 开关带出的子行：从 0 展开到量出来的高（settle 0.24 s）、同时淡入（mac revealsRows，PLAN-v44 复查外壳 5）
+// - 快捷键页按下哪个全局快捷键，那一行底下亮一块强调色（比行四周大 3、圆角 6）、1.2 s 淡掉（mac rowFlash）
 // 设置窗不在前台时（截图自检也是）不淡不滑：屏外拍到的就是停稳的样子。系统关了动画效果时只留淡入（Motion 自己管）。
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
@@ -58,7 +60,10 @@ internal sealed partial class SettingsWindow
     /// <summary>这一页钉在页头下面的实时预览（设置焕新 A2）；改了相关的设置调 RefreshPreview。</summary>
     private SettingsPreview? _preview;
 
-    /// <summary>页头下面钉一块实时预览（功能关着时退淡）。建「高级…」表单时不画（表单盖着页面，预览在底下）。</summary>
+    /// <summary>上一次画的预览是哪一个场景、那时功能开没开：拨了页头的总开关整页重画时，新的预览从原来的样子退灰 / 回来（L266）。</summary>
+    private (SettingsPreview.Scene Scene, bool On)? _previewGate;
+
+    /// <summary>页头下面钉一块实时预览（功能关着时退淡、去色）。建「高级…」表单时不画（表单盖着页面，预览在底下）。</summary>
     private void AddPreview(SettingsPreview.Scene scene, Feature? gate)
     {
         if (_buildingSheet)
@@ -66,11 +71,24 @@ internal sealed partial class SettingsWindow
             return;
         }
 
-        var preview = new SettingsPreview(scene, gate);
+        var on = gate is not { } feature || Features.IsOn(feature);
+        // 同一个场景、开关拨过了：先摆原来的透明度，再 settle 过去（mac PreviewGate .animation(settle, value: isOn)）
+        var was = _previewGate is { } last && last.Scene == scene && last.On != on ? last.On : (bool?)null;
+        _previewGate = (scene, on);
+        var preview = new SettingsPreview(scene, gate, was);
         _preview = preview;
         _pinned.Children.Add(preview.View);
         _pageStops.Add(preview.Stop);
     }
+
+    /// <summary>这一页钉着的演示舞台（设置窗进出前台时告诉它，DemoStage 只在前台演）。</summary>
+    private SettingsDemo? _demo;
+
+    /// <summary>
+    /// 下一次建这一页的演示舞台时只演这一段（不演打开时那一整轮）：恢复默认这类改了设置又要整页重建的，建之前记下变了的那段（L618，
+    /// mac 恢复默认后只演变了的那段）。AddDemo 用掉就清。
+    /// </summary>
+    private string? _demoReplay;
 
     /// <summary>插件页页头下面钉一块演示舞台（0.11.0「插件设置页的演示舞台」，DemoStage.cs）：打开这一页先演一遍；换页时停。</summary>
     private SettingsDemo AddDemo(SettingsDemo demo)
@@ -79,9 +97,18 @@ internal sealed partial class SettingsWindow
         {
             _pinned.Children.Add(demo.View);
             _pageStops.Add(demo.Stop);
-            demo.PlayTour();
+            _demo = demo;
+            if (_demoReplay is { } scene)
+            {
+                demo.Changed(scene);
+            }
+            else
+            {
+                demo.PlayTour();
+            }
         }
 
+        _demoReplay = null;
         return demo;
     }
 
@@ -99,6 +126,13 @@ internal sealed partial class SettingsWindow
     private void StopPageMotion()
     {
         _preview = null;
+        _demo = null;
+        // 换到别的页：回来时预览照当时的开关直接画，不从离开时的样子过渡
+        if (_currentPage != _arrivedPage)
+        {
+            _previewGate = null;
+        }
+
         foreach (var stop in _pageStops)
         {
             stop();
@@ -107,15 +141,38 @@ internal sealed partial class SettingsWindow
         _pageStops.Clear();
     }
 
-    /// <summary>开关带出的子行露出来时淡入（mac $x.revealsRows）；收起时直接收。</summary>
-    private static void Reveal(params UIElement[] rows)
+    /// <summary>
+    /// 开关带出的子行露出来时从 0 展开到自己的高、同时淡入（mac $x.revealsRows：高度 settle 0.24 s，PLAN-v44 复查外壳 5）；收起时直接收。
+    /// 调用方先把 Visibility 设好再调（各页带出子行的开关都用它，不整页重建）。窗口在后台、还没排过版时只淡入。
+    /// </summary>
+    private void Reveal(params UIElement[] rows)
     {
+        var animate = _active && AppWindow.IsVisible;
         foreach (var row in rows)
         {
-            if (row is FrameworkElement element && element.Visibility == Visibility.Visible)
+            if (row is not FrameworkElement element || element.Visibility != Visibility.Visible)
             {
-                Motion.Appear(element);
+                continue;
             }
+
+            if (!animate)
+            {
+                continue;
+            }
+
+            var width = (VisualTreeHelper.GetParent(element) as FrameworkElement)?.ActualWidth ?? 0;
+            if (width > 0 && double.IsNaN(element.Height))
+            {
+                // 量出展开后的高（不算外边距：连进框里的行上边距是负的）
+                element.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
+                var height = element.DesiredSize.Height - element.Margin.Top - element.Margin.Bottom;
+                if (height > 0.5)
+                {
+                    Motion.HeightFrom(element, 0, height, MotionCurve.Settle);
+                }
+            }
+
+            Motion.Appear(element);
         }
     }
 
@@ -134,54 +191,53 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 一行上铺一块强调色、1.2 s 淡掉（mac 快捷键页 rowFlash）：合成层里一块子画面，盖在这一行上（22% 的强调色，字照样看得清），
-    /// 圆角跟着这一行，淡完撤掉。
+    /// 一行底下铺一块强调色、1.2 s 淡掉（mac 快捷键页 rowFlash：强调色 16%、画在行底下、比行四周大 3、圆角 6，easeOut，L532）：
+    /// 插在行里那张 Grid 的最底下（字照样在上面），淡完撤掉。连着按两下：换上新的一块。
     /// </summary>
     private static void FlashRow(Border card)
     {
-        if (card.XamlRoot is null || card.ActualWidth <= 0 || card.ActualHeight <= 0)
+        if (card.XamlRoot is null || card.Child is not Grid row)
         {
             return;
         }
 
+        foreach (var old in row.Children.OfType<Border>().Where(child => child.Name == SettingsUi.FlashName).ToList())
+        {
+            row.Children.Remove(old);
+        }
+
+        var accent = Theme.AccentColor;
+        var flash = new Border
+        {
+            Name = SettingsUi.FlashName,
+            // 从行的外沿再往外 3（抵掉内边距）
+            Margin = new Thickness(-card.Padding.Left - 3, -card.Padding.Top - 3, -card.Padding.Right - 3, -card.Padding.Bottom - 3),
+            CornerRadius = new CornerRadius(6),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(41, accent.R, accent.G, accent.B)),
+            IsHitTestVisible = false,
+        };
+        AutomationProperties.SetAccessibilityView(flash, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        Grid.SetColumnSpan(flash, Math.Max(1, row.ColumnDefinitions.Count));
+        Grid.SetRowSpan(flash, Math.Max(1, row.RowDefinitions.Count));
+        row.Children.Insert(0, flash);
         try
         {
-            var compositor = ElementCompositionPreview.GetElementVisual(card).Compositor;
-            var accent = Theme.AccentColor;
-            var sprite = compositor.CreateSpriteVisual();
-            // 强调色 16%（mac rowFlash），字照样看得清
-            sprite.Brush = compositor.CreateColorBrush(Windows.UI.Color.FromArgb(41, accent.R, accent.G, accent.B));
-            sprite.Size = new Vector2((float)card.ActualWidth, (float)card.ActualHeight);
-            var radius = (float)Math.Max(card.CornerRadius.TopLeft, card.CornerRadius.BottomLeft);
-            if (radius > 0)
-            {
-                var shape = compositor.CreateRoundedRectangleGeometry();
-                shape.Size = sprite.Size;
-                shape.CornerRadius = new Vector2(radius);
-                sprite.Clip = compositor.CreateGeometricClip(shape);
-            }
-
-            ElementCompositionPreview.SetElementChildVisual(card, sprite);
+            var visual = ElementCompositionPreview.GetElementVisual(flash);
+            var compositor = visual.Compositor;
             var fade = compositor.CreateScalarKeyFrameAnimation();
             fade.InsertKeyFrame(0f, 1f);
             // easeOut 1.2 s（mac Style.Curve.rowFlash）
             fade.InsertKeyFrame(1f, 0f, compositor.CreateCubicBezierEasingFunction(new Vector2(0f, 0f), new Vector2(0.58f, 1f)));
             fade.Duration = TimeSpan.FromSeconds(1.2);
             var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-            sprite.StartAnimation("Opacity", fade);
+            visual.StartAnimation("Opacity", fade);
             batch.End();
-            batch.Completed += (_, _) =>
-            {
-                // 这一下淡完时还是它（没又按一次换成新的那块）才撤
-                if (ReferenceEquals(ElementCompositionPreview.GetElementChildVisual(card), sprite))
-                {
-                    ElementCompositionPreview.SetElementChildVisual(card, null);
-                }
-            };
+            batch.Completed += (_, _) => row.Children.Remove(flash);
         }
         catch (Exception ex)
         {
             Log.Warn($"settings.row-flash {ex.GetType().Name}");
+            row.Children.Remove(flash);
         }
     }
 }
