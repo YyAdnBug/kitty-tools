@@ -1178,7 +1178,9 @@ internal sealed partial class TranslateWindow : Window
             ? "notice:" + notice
             : TranslateServiceStore.Instance?.Enabled.Any() != true
                 ? "none"
-                : _coordinator.Cards.Count == 0 ? "empty" : "cards";
+                : _coordinator.Cards.Count == 0
+                    ? _coordinator.OnlyDictionaries ? "dictionaries" : "empty"
+                    : "cards";
         var showsCards = mode == "cards";
         _cardsScroll.Visibility = showsCards && !_historyVisible ? Visibility.Visible : Visibility.Collapsed;
         _emptyHost.Visibility = !showsCards && !_historyVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -1205,9 +1207,12 @@ internal sealed partial class TranslateWindow : Window
             return notice;
         }
 
-        if (mode == "none")
+        if (mode is "none" or "dictionaries")
         {
-            var panel = EmptyState.Create(Glyphs.Translate, T("没有启用的翻译服务"), string.Empty);
+            // 「只能查单词」（PLAN-v41，mac 第五轮体检 U8）：原文不是单词、启用的服务都只能查词，下面一句说明再给同一颗按钮
+            var panel = mode == "none"
+                ? EmptyState.Create(Glyphs.Translate, T("没有启用的翻译服务"), string.Empty)
+                : EmptyState.Create(Glyphs.Translate, T("启用的服务只能查单词"), T("翻译句子要再启用一个翻译服务"));
             // 结果区四周已经留了 20（mac EmptyState 自己不留边）
             panel.Padding = new Thickness(0);
             // 主按钮是强调色胶囊（PLAN-v41 样式对齐，mac BrandButtonStyle），不是系统的方角强调色按钮

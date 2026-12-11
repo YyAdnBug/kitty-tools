@@ -135,6 +135,12 @@ internal sealed class TranslateCoordinator
     /// </summary>
     public TranslateOverlayShot? OverlayShot { get; set; }
 
+    /// <summary>
+    /// 这次的原文不是单词、启用的服务却都只能查词（有道词典）：一张卡都没开，结果区说「启用的服务只能查单词」、带「打开翻译设置」，
+    /// 不当成还没开始翻译（PLAN-v41，mac TranslateCoordinator.onlyDictionaries，第五轮体检 U8）。
+    /// </summary>
+    public bool OnlyDictionaries { get; private set; }
+
     /// <summary>刚被复制的卡（Ctrl+1–9、卡上的复制、自动复制），卡上短暂显示对勾。</summary>
     public string? CopiedCard { get; private set; }
 
@@ -200,6 +206,7 @@ internal sealed class TranslateCoordinator
         TranslatedSource = null;
         Replace = null;
         OverlayShot = null;
+        OnlyDictionaries = false;
         _copiedSource = null;
         _request = null;
         _cards.Clear();
@@ -305,6 +312,7 @@ internal sealed class TranslateCoordinator
         IsWordLookup = plan.Request.IsWord;
         _recordedPrimary = null;
         _cards.Clear();
+        OnlyDictionaries = false;
         if (TranslateServiceStore.Instance is { } store)
         {
             // 系统翻译、不认识的种类不开卡（V2、V3）；词典类服务只查单词和短语（V4）；折叠着的不自动翻译，点开再翻（PLAN-v22）
@@ -317,6 +325,8 @@ internal sealed class TranslateCoordinator
                     Service = service,
                     State = TranslateSession.StartState(collapsed.Contains(service.Id)),
                 }));
+            OnlyDictionaries = _cards.Count == 0 &&
+                               store.Enabled.Any(service => TranslateKinds.IsRunnable(service.Kind) && TranslateKinds.IsDictionary(service.Kind));
         }
 
         Changed?.Invoke();
