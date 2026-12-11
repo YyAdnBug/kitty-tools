@@ -1276,9 +1276,8 @@ internal sealed partial class SettingsWindow : Window
     private void BuildGeneralSync()
     {
         var value = SyncValue();
-        var status = Syncer.Instance?.Status;
-        var enabled = SettingsService.Current.SyncEnabled && !string.IsNullOrEmpty(SettingsService.Current.SyncFolder);
-        AddSubpageHeader("general", "sync", enabled ? SyncStatusLine(status) : T("没开：选一个文件夹或连一个服务器"), value.Problem);
+        // 页头一句同推进行行尾（mac SubpageForm status：关 / x 分钟前 / 停了 …），细的状态在下面那一行
+        AddSubpageHeader("general", "sync", value.Text, value.Problem);
         BuildSyncSection();
     }
 
@@ -1286,8 +1285,8 @@ internal sealed partial class SettingsWindow : Window
     private void BuildGeneralBackup()
     {
         var value = BackupValue();
-        // 按设置认、不按显示的字比（PLAN-v37：字跟着语言变）
-        AddSubpageHeader("general", "backup", !SettingsService.Current.DailyBackup ? T("每天自动备份关着") : T("最近一份每日备份：{0}", value.Text), value.Problem);
+        // 页头一句同推进行行尾（mac：自动备份关着 / 没备成 / 还没有备份 / 今天 09:12）
+        AddSubpageHeader("general", "backup", value.Text, value.Problem);
         _content.Children.Add(SettingsUi.Section(T("导出与导入")));
         var transfer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var export = new Button { Content = T("导出…") };
@@ -1319,6 +1318,8 @@ internal sealed partial class SettingsWindow : Window
         var reveal = new Button { Content = T("在资源管理器中显示") };
         AutomationProperties.SetName(reveal, T("在资源管理器中显示数据目录"));
         reveal.Click += (_, _) => OpenDataDirectory();
+        // 数据目录自己一组（mac GeneralTab 高级：动效 ｜ 数据目录）
+        _content.Children.Add(new Border { Height = 8 });
         _content.Children.Add(Anchor("general.dataFolder", SettingsUi.Card(
             T("数据目录"), T("数据库、图片、日志和每日备份都在这里"), reveal)));
     }
@@ -1661,7 +1662,7 @@ internal sealed partial class SettingsWindow : Window
                 }
 
                 BuildPage("general");
-            }, T("存的就是导出的那个文件。导入前也会先存一份，设置和快捷键导错了能换回去。不含密钥。")));
+            }, T("导入前也会先存一份，设置和快捷键导错了能换回去。不含密钥。")));
 
         var copies = ArchiveService.BackupFiles("Kitty Tools 自动备份 *.json")
             .Concat(ArchiveService.BackupFiles("Kitty Tools 导入前 *.json"))
@@ -2699,7 +2700,7 @@ internal sealed partial class SettingsWindow : Window
         Anchor("launcher.panelPosition", AddPanelPositionRow(T("面板位置"), settings.LauncherPanelPosition, value => settings.LauncherPanelPosition = value));
 
         // 空搜索框里列出常用（PLAN-v16 L1，mac adc47977）：挪到启用下面
-        _content.Children.Add(new Border { Height = 8 });
+        _content.Children.Add(SettingsUi.Section(T("搜索")));  // mac LauncherTab 这一组有组标题
         Anchor("launcher.frequent", AddToggle(T("空搜索框里列出常用"), string.Empty,
             settings.LauncherShowsFrequent, isOn =>
             {

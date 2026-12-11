@@ -111,6 +111,7 @@ public static partial class L10nTable
         ("{0} 小时前", "{0|{0} hour ago|{0} hours ago}"),
         ("{0:M月d日}", "{0:MMM d}"),
         ("今天 {0:HH:mm}", "Today {0:t}"),
+        ("昨天 {0:HH:mm}", "Yesterday {0:t}"),
 
         // 界面语言
         ("跟随系统：Windows 的首选语言里英语排在中文前面就用英文，别的都用简体中文。",

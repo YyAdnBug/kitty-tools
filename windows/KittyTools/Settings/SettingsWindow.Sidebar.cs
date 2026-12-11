@@ -532,7 +532,10 @@ internal sealed partial class SettingsWindow
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
         if (PlaceIsNew(page, SettingsIndex.Advanced))
         {
-            row.Children.Add(NewMark.Dot());
+            // 强调色描边的「新」小胶囊（mac AdvancedButton 用 NewTag，不是圆点）
+            var tag = SettingsUi.NewTag();
+            tag.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(tag);
         }
 
         var button = new Button { Content = T("高级…") };

@@ -755,7 +755,6 @@ public static partial class L10nTable
         ("这台电脑上的同步副本写不进去（磁盘满了，或者被别的程序占着）", "Couldn’t write the sync copy on this PC (the disk is full, or another app is using it)"),
         ("服务器的证书不受信任（不支持自签的证书）", "The server’s certificate isn’t trusted (self-signed certificates aren’t supported)"),
         ("服务器回的东西太大", "The server’s response is too large"),
-        ("还没有脚本", "No scripts yet"),
         ("退出 Kitty Tools 时", "When Kitty Tools Quits"),
         ("剪贴板的普通历史会改成只留 {0} 天，更早的会清掉", "Clipboard history will be kept for only {0|{0} day|{0} days}, and older items will be cleared"),
         ("会关掉「不记录疑似密钥和银行卡号」", "“Don’t record likely keys and card numbers” will be turned off"),

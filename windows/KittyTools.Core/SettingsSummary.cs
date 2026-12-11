@@ -44,7 +44,7 @@ public static class SettingsSummary
             "stopped" => new RowValue(T("停了"), true),
             "confirm" => new RowValue(T("等你确认"), true),
             "syncing" => new RowValue(T("正在同步…")),
-            _ when lastSync <= 0 => new RowValue(T("还没同步过")),
+            _ when lastSync <= 0 => new RowValue(T("开着")),  // mac SyncSection：开着、还没同步过一轮
             _ => new RowValue(Ago(DateTimeOffset.FromUnixTimeMilliseconds(lastSync), now)),
         };
     }
@@ -74,7 +74,7 @@ public static class SettingsSummary
     }
 
     /// <summary>
-    /// 通用 › 备份与导出导入：自动备份开着写最近一份的时刻（今天 09:12 / 昨天 / 11月3日），没备成橙「没备成」；关着「自动备份关着」。
+    /// 通用 › 备份与导出导入：自动备份开着写最近一份的时刻（今天 09:12 / 昨天 22:40 / 11月3日），没备成橙「没备成」；关着「自动备份关着」。
     /// latest：最近一份每日备份的时刻（没有是 null）；failed：另存的那份没写成（ArchiveService.CopyProblem）。
     /// </summary>
     public static RowValue Backup(bool daily, DateTime? latest, bool failed, DateTime now)
@@ -95,7 +95,7 @@ public static class SettingsSummary
         }
 
         return at.Date == now.Date ? new RowValue(T("今天 {0:HH:mm}", at))
-            : at.Date == now.Date.AddDays(-1) ? new RowValue(T("昨天"))
+            : at.Date == now.Date.AddDays(-1) ? new RowValue(T("昨天 {0:HH:mm}", at))  // mac SettingsBackup.when 带时刻
             : new RowValue(T("{0:M月d日}", at));
     }
 
@@ -127,7 +127,7 @@ public static class SettingsSummary
     public static RowValue Scripts(bool enabled, int count, int broken)
         => !enabled ? new RowValue(T("关"))
             : broken > 0 ? new RowValue(T("{0} 个有问题", broken), true)
-            : new RowValue(count == 0 ? T("还没有脚本") : T("{0} 个脚本", count));
+            : new RowValue(T("{0} 个脚本", count));  // mac 0 个也写「0 个脚本」
 
     /// <summary>便签 › 屏幕边缘：「开着 · 右边」/「开着 · 左边」/「关」。</summary>
     public static RowValue Deck(bool enabled, string? edge)

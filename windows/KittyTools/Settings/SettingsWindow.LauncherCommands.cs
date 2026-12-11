@@ -244,7 +244,9 @@ internal sealed partial class SettingsWindow
 
             if (!any)
             {
-                table.Children.Add(new TextBlock { Text = T("没有匹配的命令"), Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
+                // mac：没打字时「这里还没有」，打了字「没有找到「x」」
+                var empty = string.IsNullOrWhiteSpace(_commandFilter) ? T("这里还没有") : T("没有找到「{0}」", _commandFilter.Trim());
+                table.Children.Add(new TextBlock { Text = empty, Foreground = Theme.SecondaryText(), Margin = new Thickness(4) });
             }
 
             MarkAliasConflicts();

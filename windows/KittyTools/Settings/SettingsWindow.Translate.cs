@@ -159,9 +159,8 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var voice = WordVoiceChoice.Index(settings.TranslateWordRecording, settings.TranslateWordAccent);
-        AddSubpageHeader("translate", "lookup", settings.TranslateWordLookup
-            ? T("查单个词时按词典回答；英文单词：{0}", WordVoiceChoice.Titles[voice])
-            : T("英文单词：{0}", WordVoiceChoice.Titles[voice]));
+        // 页头一句同推进行行尾（mac lookupValue）
+        AddSubpageHeader("translate", "lookup", SettingsSummary.Lookup(settings.TranslateWordLookup, voice).Text);
         // 两组「查词」「朗读」（mac TranslateTab 查词与朗读子页）
         _content.Children.Add(SettingsUi.Section(T("查词")));
         Anchor("translate.wordMode", AddToggle(T("查单个词时大模型按词典回答"), T("读音、词性、例句"), settings.TranslateWordLookup, isOn =>
@@ -200,10 +199,8 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var value = SettingsSummary.TranslateHistory(settings.TranslateHistoryEnabled, settings.TranslateHistoryLimit);
-        // 按设置认、不按显示的字比（PLAN-v37：字跟着语言变）
-        AddSubpageHeader("translate", "history", !settings.TranslateHistoryEnabled ? T("关着：新的翻译不记，已有的留着")
-            : settings.TranslateHistoryLimit <= 0 ? T("记着，不限条数")
-            : T("记着，{0}", value.Text));
+        // 页头一句同推进行行尾（mac：关 / 不限 / 最多 5000 条）
+        AddSubpageHeader("translate", "history", value.Text);
         Border? limitCard = null;
         Anchor("translate.history", AddToggle(T("记录翻译历史"), string.Empty, settings.TranslateHistoryEnabled, isOn =>
         {
@@ -300,7 +297,7 @@ internal sealed partial class SettingsWindow
             {
                 settings.TranslateWindowWidth = TranslateSession.DefaultWidth;
                 settings.TranslateWindowMaxHeight = null;
-            }, T("拖浮窗的边改大小"), T("拖左右两边改宽度，拖下边改最高多高。")));
+            }, T("拖浮窗的边改大小"), T("拖左右两边改宽度，拖下边改最高多高（内容少时照样变矮）。")));
         Anchor("translate.removeNewlines", AddToggle(T("翻译前把同一段里的换行接起来"), T("适合 PDF 复制的文字"), settings.TranslateJoinLines, isOn =>
         {
             settings.TranslateJoinLines = isOn;
