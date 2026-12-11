@@ -112,6 +112,12 @@ internal sealed partial class SettingsWindow
         var (family, glyph) = SubpageLook(page, sub);
         AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
         _titleOverride = title;
+        // 功能关着时整页变灰（mac 启动器的几个子页 .gated(by: .launcher)），同 AddSubpageHeader
+        if (Features.ForPage(page) is { } feature)
+        {
+            _gateFeature = feature;
+            _gateFrom = _content.Children.Count;
+        }
     }
 
     /// <summary>推进行行首的 24 色块。</summary>
