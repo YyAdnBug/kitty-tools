@@ -5,6 +5,9 @@
 // 缩放（PLAN-v29 S6，mac 8ce1d977，换成 Windows 的手势）：滚轮、触控板捏合（到这里是 Ctrl + 滚轮）以钉图中心缩放，触控板两指滑不缩放；
 // Alt + 滚轮调透明度（一格 10%，Core PinWheel）；Ctrl+= / Ctrl+-（含小键盘）放大 / 缩小一档 1.25，右键菜单里也有。
 // 右键「共享…」（S4）给一张图（按设置存成 PNG / JPG）；存储、另存为、拷贝、共享按 100% 存时用钉图所在那块屏的缩放（S5）。
+// 样子对齐 mac（PLAN-v42）：窗口圆角（DWM 的 8）、右上两颗分开的 22 圆钮（HUD 底、间距 6、离角 6，钉图小于 64 × 34 不出）、
+// 缩放 / 调透明度时正中一枚「N%」「透明度 N%」的 HUD（0.7 s 后淡出）；滚轮一格 ×1.083、Alt + 滚轮一格 5%，滚轮缩放以鼠标为中心，
+// 宽高都不小于 24 DIP；选着字时右键是「拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字 ｜ 拷贝图像 …」。
 using KitTools = KittyTools;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -40,7 +43,7 @@ internal sealed partial class PinWindow : Window
     private int? _focus;
     private bool _selecting;
     private bool _onText;
-    private readonly Border _hover;
+    private readonly StackPanel _hover;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer _hoverTimer = null!;
     /// <summary>图的不透明度 0.1–1（PLAN-v9 S10：滑块 10–100%，同 mac PinPanel；以前四档循环）。</summary>
     private double _opacity = 1;
@@ -123,11 +126,12 @@ internal sealed partial class PinWindow : Window
         _root.Focus(FocusState.Programmatic);
         unsafe
         {
-            var pref = 1;
+            // DWMWCP_ROUND（PLAN-v42 对齐 mac 的圆角；原来设成 1 = 不要圆角）。mac 是 10 + 发丝线，DWM 只给 8（MAC-DIFF）。
+            var pref = 2;
             DwmSetWindowAttribute(_hwnd, 33, &pref, sizeof(int));
         }
 
-        // 钉上时从 1.04 倍弹回原大小、淡入（pop，PLAN-v2 §3.8）。
+        // 钉上时淡入（mac 从 1.04 弹回原大小：逐帧改窗口大小 DWM 跟不上，只淡入，MAC-DIFF）。
         Motion.Appear(_root);
     }
 
@@ -143,30 +147,50 @@ internal sealed partial class PinWindow : Window
         }
     }
 
-    /// <summary>PLAN-v7 §3.6：钉图右上角悬停出现复制 / 保存 / 关闭三个圆钮。</summary>
-    private Border BuildHoverBar()
+    /// <summary>
+    /// 钉图右上角悬停出现的两颗圆钮（照 mac PinPanel，PLAN-v42）：透明度、关闭；各自 22 × 22 的 HUD 圆钮（底 #D11C1C1C、0.5 内描边），
+    /// 间距 6、离右上各 6，符号 10 号白 0.95；进 0.12 淡入、出 0.10。
+    /// </summary>
+    private StackPanel BuildHoverBar()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(6),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Opacity = 0,
+            IsHitTestVisible = false,
+            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
+        };
         Button Action(string glyph, string name, Action click)
         {
+            var fill = new SolidColorBrush(Theme.Shot.HudFill);
+            var label = new SolidColorBrush(Theme.Shot.HudLabel);
             var button = new Button
             {
-                Content = new FontIcon
-                {
-                    Glyph = glyph,
-                    FontSize = 12,
-                    Foreground = new SolidColorBrush(Colors.White),
-                },
-                Width = 28,
-                Height = 28,
+                Content = new FontIcon { Glyph = glyph, FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold },
+                Width = 22,
+                Height = 22,
                 MinWidth = 0,
                 MinHeight = 0,
                 Padding = new Thickness(0),
-                Background = new SolidColorBrush(Colors.Transparent),
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(14),
+                Background = fill,
+                Foreground = label,
+                BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+                BorderThickness = new Thickness(0.5),
+                CornerRadius = new CornerRadius(11),
             };
+            // mac 的栏按钮：悬停圆里叠一层 white 0.10，按下 0.90（缩放省了，颜色照 mac）
+            button.Resources["ButtonBackground"] = fill;
+            button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Theme.Argb(229, 48, 48, 48));
+            button.Resources["ButtonBackgroundPressed"] = fill;
+            button.Resources["ButtonForeground"] = label;
+            button.Resources["ButtonForegroundPointerOver"] = label;
+            button.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            ToolTipService.SetToolTip(button, name);
             button.Click += (_, _) => click();
             row.Children.Add(button);
             return button;
@@ -174,24 +198,19 @@ internal sealed partial class PinWindow : Window
 
         Button? opacityButton = null;
         opacityButton = Action("\uE7B3", T("透明度"), () => ShowOpacityFlyout(opacityButton!));
-        Action(Glyphs.Close, T("关闭钉图"), Close);
-        var bar = new Border
-        {
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(8),
-            Padding = new Thickness(2),
-            CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Theme.Argb(210, 0, 0, 0)),
-            Child = row,
-            Opacity = 0,
-            IsHitTestVisible = false,
-        };
+        Action(Glyphs.Close, T("关闭"), Close);
+        var bar = row;
         _hoverTimer = _root.DispatcherQueue.CreateTimer();
         _hoverTimer.Interval = TimeSpan.FromMilliseconds(300);
         _hoverTimer.IsRepeating = false;
         _hoverTimer.Tick += (_, _) =>
         {
+            // 钉图太小（小于 64 × 34）不出圆钮（mac 同）
+            if (_root.ActualWidth < 64 || _root.ActualHeight < 34)
+            {
+                return;
+            }
+
             bar.Opacity = 1;
             bar.IsHitTestVisible = true;
         };
@@ -423,10 +442,12 @@ internal sealed partial class PinWindow : Window
         switch (use)
         {
             case PinWheelUse.Zoom:
-                Zoom(value);
+                // 滚轮、捏合以鼠标为中心（mac；Ctrl+= / Ctrl+- / Ctrl+0 和菜单照旧以钉图中心）
+                Zoom(value, atPointer: true);
                 break;
             case PinWheelUse.Opacity:
                 SetOpacity(PinWheel.Opacity(_opacity, value));
+                ShowBadge(T("透明度 {0}%", Math.Round(_opacity * 100)));
                 break;
         }
 
@@ -458,16 +479,80 @@ internal sealed partial class PinWindow : Window
     /// <summary>Ctrl+= / Ctrl+- 一档（同长图标注、mac zoomStep）。</summary>
     private const double ZoomStep = 1.25;
 
-    private void Zoom(double factor)
+    /// <summary>
+    /// 缩放，保持宽高比（照 mac PinView.zoom）：最小到原大的 10%、且宽高都不小于 24 DIP（原图本来更小就是原大），最大 5 倍；
+    /// atPointer：以鼠标为中心（滚轮、捏合），不然以钉图中心。正中出「N%」。
+    /// </summary>
+    private void Zoom(double factor, bool atPointer = false)
     {
-        _scale = Math.Clamp(_scale * factor, 0.1, 5);
-        var width = Math.Max(1, (int)Math.Round(_origin.Width * _scale));
-        var height = Math.Max(1, (int)Math.Round(_origin.Height * _scale));
-        var centerX = AppWindow.Position.X + AppWindow.Size.Width / 2;
-        var centerY = AppWindow.Position.Y + AppWindow.Size.Height / 2;
-        width += _inset.Width;
-        height += _inset.Height;
-        AppWindow.MoveAndResize(new RectInt32(centerX - width / 2, centerY - height / 2, width, height));
+        var dip = Displays.AtWindow(_hwnd).Scale;
+        dip = dip <= 0 ? 1 : dip;
+        var minimum = Math.Max(
+            Math.Min(1, Math.Max(0.1, 24 * dip / Math.Max(1, _origin.Width))),
+            Math.Min(1, 24 * dip / Math.Max(1, _origin.Height)));
+        _scale = Math.Clamp(_scale * factor, minimum, 5);
+        var width = Math.Max(1, (int)Math.Round(_origin.Width * _scale)) + _inset.Width;
+        var height = Math.Max(1, (int)Math.Round(_origin.Height * _scale)) + _inset.Height;
+        var position = AppWindow.Position;
+        var size = AppWindow.Size;
+        double anchorX = position.X + size.Width / 2.0;
+        double anchorY = position.Y + size.Height / 2.0;
+        if (atPointer)
+        {
+            PInvoke.GetCursorPos(out var cursor);
+            anchorX = cursor.X;
+            anchorY = cursor.Y;
+        }
+
+        var left = anchorX - (anchorX - position.X) * width / Math.Max(1, size.Width);
+        var top = anchorY - (anchorY - position.Y) * height / Math.Max(1, size.Height);
+        AppWindow.MoveAndResize(new RectInt32((int)Math.Round(left), (int)Math.Round(top), width, height));
+        ShowBadge($"{Math.Round(_scale * 100)}%");
+    }
+
+    private Border? _badge;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _badgeTimer;
+
+    /// <summary>
+    /// 正中的小 HUD（mac PinView.showBadge）：缩放时「N%」、Alt + 滚轮时「透明度 N%」；高 26、圆角 6、左右 12、等宽 12 号半粗、HUD 底；
+    /// 最后一次变化后 0.7 s 淡出。
+    /// </summary>
+    private void ShowBadge(string text)
+    {
+        if (_badge is null)
+        {
+            _badge = new Border
+            {
+                Height = 26,
+                Padding = new Thickness(12, 0, 12, 0),
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(Theme.Shot.HudFill),
+                BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
+                BorderThickness = new Thickness(0.5),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false,
+                OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.1) },
+                Child = new TextBlock
+                {
+                    FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                    FontSize = 12,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            _root.Children.Add(_badge);
+            _badgeTimer = _root.DispatcherQueue.CreateTimer();
+            _badgeTimer.Interval = TimeSpan.FromSeconds(0.7);
+            _badgeTimer.IsRepeating = false;
+            _badgeTimer.Tick += (_, _) => _badge.Opacity = 0;
+        }
+
+        ((TextBlock)_badge.Child).Text = text;
+        _badge.Opacity = 1;
+        _badgeTimer!.Stop();
+        _badgeTimer.Start();
     }
 
     private async void OnKeyDown(object sender, KeyRoutedEventArgs e)
@@ -552,29 +637,33 @@ internal sealed partial class PinWindow : Window
         var menu = new MenuFlyout();
         if (HasSelection && SelectedText is { Length: > 0 } selected)
         {
-            // 选着字：先是对这段字的几样（S8，同 mac 19180341）
-            Add(menu, T("拷贝选中的文字"), CopySelected, "Ctrl+C");
+            // 选着字：先是对这段字的几样（S8，同 mac 19180341；PLAN-v42 照 mac 的叫法和先后：拷贝 / 翻译「…」/ 用 X 搜索 / 查询「…」/ 全选文字）
+            var excerpt = selected.Replace('\n', ' ');
+            excerpt = excerpt.Length > 12 ? excerpt[..12] + "…" : excerpt;
+            Add(menu, T("拷贝"), CopySelected, "Ctrl+C");
             if (Features.IsOn(Feature.Translate))
             {
-                Add(menu, T("翻译选中的文字"), () => TranslateHost.ShowRecognized(selected));
-                if (WordLookup.IsWord(selected))
-                {
-                    Add(menu, T("查词"), () => TranslateHost.ShowText(selected));
-                }
+                Add(menu, T("翻译「{0}」", excerpt), () => TranslateHost.ShowRecognized(selected));
             }
 
             if (Features.IsOn(Feature.Launcher) &&
                 WebSearch.Primary(SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults()) is { } engine)
             {
-                var title = selected.Length > 12 ? selected[..12] + "…" : selected;
-                Add(menu, T("用{0}搜索「{1}」", WebSearch.Title(engine), title.Replace('\n', ' ')),
+                Add(menu, T("用 {0} 搜索", WebSearch.Title(engine)),
                     () => LauncherOpeners.Start(WebSearch.OpenUrl(WebSearch.Url(engine, selected))));
             }
 
+            // 查询：Windows 查的是翻译浮窗的查词（mac 是系统词典）
+            if (Features.IsOn(Feature.Translate) && WordLookup.IsWord(selected))
+            {
+                Add(menu, T("查询「{0}」", excerpt), () => TranslateHost.ShowText(selected));
+            }
+
+            Add(menu, T("全选文字"), SelectAll, "Ctrl+A");
             menu.Items.Add(new MenuFlyoutSeparator());
         }
 
-        Add(menu, T("拷贝"), () => _ = CopyAsync(), HasSelection ? null : "Ctrl+C");
+        Add(menu, HasSelection ? T("拷贝图像") : T("拷贝"), () => _ = CopyAsync(), HasSelection ? null : "Ctrl+C");
         Add(menu, T("识字并拷贝"), () => _ = RecognizeAsync(), "O");
         if (Features.IsOn(Feature.Translate))
         {
@@ -596,23 +685,44 @@ internal sealed partial class PinWindow : Window
         e.Handled = true;
     }
 
-    /// <summary>透明度滑块（S10，10–100%，一格 10%）：拖的时候图跟着变；MenuFlyout 放不了滑块，另开一个小浮层。</summary>
+    /// <summary>
+    /// 透明度滑块（S10，照 mac PinPanel 那一行 224 × 30，PLAN-v42）：左 14 起滑块、10–100 按 1% 走，右边 36 宽的「N%」（13 号次要色）；
+    /// 从圆钮正下方左对齐弹出。MenuFlyout 放不了滑块，另开一个小浮层（MAC-DIFF）。
+    /// </summary>
     private void ShowOpacityFlyout(FrameworkElement anchor)
     {
+        var percent = new TextBlock
+        {
+            Text = $"{Math.Round(_opacity * 100)}%",
+            Width = 36,
+            FontSize = 13,
+            Foreground = Theme.SecondaryText(),
+            TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         var slider = new Slider
         {
-            Header = T("透明度"),
             Minimum = 10,
             Maximum = 100,
-            StepFrequency = 10,
-            SmallChange = 10,
+            StepFrequency = 1,
+            SmallChange = 1,
             LargeChange = 10,
             Value = Math.Round(_opacity * 100),
-            Width = 200,
+            VerticalAlignment = VerticalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, T("钉图透明度"));
-        slider.ValueChanged += (_, args) => SetOpacity(args.NewValue / 100);
-        new Flyout { Content = slider }.ShowAt(anchor);
+        slider.ValueChanged += (_, args) =>
+        {
+            SetOpacity(args.NewValue / 100);
+            percent.Text = $"{Math.Round(args.NewValue)}%";
+        };
+        var row = new Grid { Width = 224, Height = 30, ColumnSpacing = 8, Padding = new Thickness(14, 0, 14, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(slider);
+        Grid.SetColumn(percent, 1);
+        row.Children.Add(percent);
+        new Flyout { Content = row, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft }.ShowAt(anchor);
     }
 
     private static void Add(MenuFlyout menu, string text, Action action, string? key = null)

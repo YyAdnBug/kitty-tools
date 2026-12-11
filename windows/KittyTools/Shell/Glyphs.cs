@@ -82,6 +82,12 @@ internal static class Glyphs
     public const string Microphone = "\uE720";
     public const string Volume = "\uE767";
     public const string Folder = "\uE8B7";
+
+    /// <summary>转成 GIF（mac photo.stack，一叠照片；PLAN-v42 待核字形）。</summary>
+    public const string Gif = "\uE8B9";
+
+    /// <summary>压缩（mac arrow.down.right.and.arrow.up.left，两个往里的箭头 = BackToWindow；PLAN-v42 待核字形）。</summary>
+    public const string Compress = "\uE73F";
     /// <summary>同步连着 WebDAV 服务器（mac server.rack；MapDrive：映射的网络驱动器，PLAN-v19）。</summary>
     public const string Server = "\uE8CE";
 
