@@ -106,14 +106,14 @@ internal sealed partial class SettingsWindow
     /// <summary>
     /// 原来就有的推进页（功能、应用、网页搜索、脚本命令、怎么写脚本、命令和别名）的页头：色块用子页自己的（SubpageLook，和推进行同一个），
     /// 工具栏和窗口标题换成子页名（mac 推进后 navigationTitle 是子页的）。
+    /// gated：功能关着时整页变灰——mac 只有网页搜索、脚本命令两页 .gated(by: .launcher)；应用别名、命令和别名、怎么写脚本不灰（复查启动器 16）。
     /// </summary>
-    private void AddSubpageTitle(string title, string status, string page, string sub, bool problem = false)
+    private void AddSubpageTitle(string title, string status, string page, string sub, bool problem = false, bool gated = false)
     {
         var (family, glyph) = SubpageLook(page, sub);
         AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
         _titleOverride = title;
-        // 功能关着时整页变灰（mac 启动器的几个子页 .gated(by: .launcher)），同 AddSubpageHeader
-        if (Features.ForPage(page) is { } feature)
+        if (gated && Features.ForPage(page) is { } feature)
         {
             _gateFeature = feature;
             _gateFrom = _content.Children.Count;

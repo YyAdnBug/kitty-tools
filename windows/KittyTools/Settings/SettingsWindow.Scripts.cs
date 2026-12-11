@@ -85,7 +85,7 @@ internal sealed partial class SettingsWindow
         SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
         // 页头一句是现在的状态（PLAN-v28 X2，和推进行行尾同一个函数）
         var status = SettingsSummary.Scripts(on, ScriptLibrary.Scripts.Count(script => !script.IsBundled), on ? ScriptLibrary.Problems.Count : 0);
-        AddSubpageTitle(T("脚本命令"), status.Text, "launcher", "scripts", status.Problem);
+        AddSubpageTitle(T("脚本命令"), status.Text, "launcher", "scripts", status.Problem, gated: true);
         Anchor("launcher.scriptsEnabled", AddToggle(T("启用脚本命令"), T("每个脚本是启动器里的一条命令"),
             on, isOn =>
             {

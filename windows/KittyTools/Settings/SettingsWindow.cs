@@ -2562,7 +2562,7 @@ internal sealed partial class SettingsWindow : Window
         SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
         // 页头那一句是现状（mac WebSearchPage：摘要，空着时「还没有」）
         var shownEngines = SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults();
-        AddSubpageTitle(T("网页搜索与快捷链接"), shownEngines.Count == 0 ? T("还没有") : WebSearch.Summary(shownEngines), "launcher", "web");
+        AddSubpageTitle(T("网页搜索与快捷链接"), shownEngines.Count == 0 ? T("还没有") : WebSearch.Summary(shownEngines), "launcher", "web", gated: true);
         var settings = SettingsService.Current;
         var engines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Select(Copy).ToList();
         _shownEngines = settings.LauncherSearchEngines;
