@@ -106,10 +106,11 @@ internal static class SettingsUi
         }
         else if (onClick is not null)
         {
+            // › 和正文一样大（mac chevron.forward 跟着正文字号；PLAN-v44 复查：原来 12 比正文小）
             var chevron = new FontIcon
             {
                 Glyph = Glyphs.ChevronRight,
-                FontSize = 12,
+                FontSize = Theme.FontSize("Kitty.FontSize.Body"),
                 Foreground = Theme.SecondaryText(),
             };
             Grid.SetColumn(chevron, column);
@@ -122,7 +123,6 @@ internal static class SettingsUi
             Style = Theme.Style("Kitty.CardStyle"),
             Child = row,
             IsHitTestVisible = enabled,
-            Opacity = enabled ? 1 : DisabledOpacity,
             Padding = new Thickness(12, 8, 12, 8),
             MinHeight = 38,
             Background = BoxBackground(),
@@ -150,8 +150,52 @@ internal static class SettingsUi
 
         AutomationProperties.SetName(card, description.Length > 0 ? T("{0}，{1}", title, description) : title);
         Groupable.AddOrUpdate(card, new CardLayout(card.Margin, card.Padding));
+        if (!enabled)
+        {
+            Dim(card, true);
+        }
+
         return card;
     }
+
+    /// <summary>
+    /// 变灰（mac FeatureGate / .disabled 的样子，PLAN-v44 复查外壳 1）：行只淡里面的内容，分组框的底、外沿和行间线不淡（mac 的框是表单画的）；
+    /// 推进行同；有序列表一行一行淡；不是行的（组标题、脚注、空列表那块）整块淡。只管透明度，接不接点击、控件停不停用由调用方管。
+    /// </summary>
+    public static void Dim(UIElement element, bool dimmed)
+    {
+        var opacity = dimmed ? DisabledOpacity : 1;
+        if (element is ListView list)
+        {
+            foreach (var item in list.Items.OfType<ListViewItem>())
+            {
+                if (item.Content is Border row)
+                {
+                    Dim(row, dimmed);
+                }
+            }
+
+            return;
+        }
+
+        if (RowCard(element) is { Child: Grid grid })
+        {
+            foreach (var child in grid.Children)
+            {
+                if (child is not Border { Name: SeparatorName or FlashName })
+                {
+                    child.Opacity = opacity;
+                }
+            }
+
+            return;
+        }
+
+        element.Opacity = opacity;
+    }
+
+    /// <summary>快捷键页行闪的那一块（SettingsWindow.FlashRow 插在行里 Grid 的最底下）：变灰时不跟着淡。</summary>
+    public const string FlashName = "KittyRowFlash";
 
     private const string CardTextName = "KittyCardText";
 
@@ -353,6 +397,9 @@ internal static class SettingsUi
             row.Children.Add(line);
         }
 
+        // 缩略图那一行放不下时换成两行（Thumbnails.Row）：线要跨到最后一行底下
+        Grid.SetRowSpan(line, Math.Max(1, row.RowDefinitions.Count));
+
         line.Margin = new Thickness(0, 0, 0, -card.Padding.Bottom);
         line.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -474,7 +521,7 @@ internal static class SettingsUi
     public static void SetEnabled(Border card, bool enabled)
     {
         card.IsHitTestVisible = enabled;
-        card.Opacity = enabled ? 1 : DisabledOpacity;
+        Dim(card, !enabled);
     }
 
     /// <summary>标题后面的小标签（翻译服务行的「免费」）：和翻译浮窗目标语言上的「自动」同一个样子（强调色 0.16 底、强调色字、10 号半粗）。</summary>
@@ -523,6 +570,9 @@ internal static class SettingsUi
             OnContent = string.Empty,
             OffContent = string.Empty,
             MinWidth = 0,
+            // 模板在开关右边给 On / OffContent 留了一列（ToggleSwitchPreContentMargin 12），MinWidth = 0 去不掉：
+            // 往右抵掉它，开关的右沿和下拉框、按钮的右沿对齐（PLAN-v44 复查 B9，Windows 上核对）
+            Margin = new Thickness(0, 0, -12, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
         toggle.Toggled += (_, _) => changed(toggle.IsOn);
@@ -803,13 +853,8 @@ internal static class SettingsUi
     public static Button PushRow(string title, string detail, string? value, bool problem, Action open, string? tag = null, UIElement? keys = null,
         FrameworkElement? leading = null)
     {
-        // 行尾各项之间 6（mac SettingsPushRow）
+        // 行尾各项之间 6、先后是「状态 → 键帽 → ›」（mac SettingsPushRow）
         var trailing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        if (keys is not null)
-        {
-            trailing.Children.Add(keys);
-        }
-
         if (!string.IsNullOrEmpty(value))
         {
             trailing.Children.Add(new TextBlock
@@ -822,7 +867,14 @@ internal static class SettingsUi
             });
         }
 
-        trailing.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center });
+        if (keys is not null)
+        {
+            trailing.Children.Add(keys);
+        }
+
+        // › 和正文一样大（mac chevron.forward 跟着正文字号）
+        trailing.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = Theme.FontSize("Kitty.FontSize.Body"), Foreground = Theme.TertiaryText(),
+            VerticalAlignment = VerticalAlignment.Center });
         var card = Card(title, detail, trailing, tag: tag, leading: leading);
         // 色块和字之间 10（mac HStack(spacing: 10)；别的行没有色块，照旧 14）
         if (card.Child is Grid grid)
@@ -993,7 +1045,7 @@ internal static class SettingsUi
     };
 
     /// <summary>
-    /// 页头（mac PageHeader / DetailHeader，PLAN-v44）：40 的家族色块 + 标题（mac title2 → 20 半粗）+ 一句说明（callout → 13 次要字色）、
+    /// 页头（mac PageHeader / DetailHeader，PLAN-v44）：40 的家族色块 + 标题（mac title2 17 → 18 半粗，PLAN-v7 §2 的换算）+ 一句说明（callout → 13 次要字色，放不下折行）、
     /// 竖向居中；trailing 放在最右边（功能页的总开关，设置焕新 A3）。glyph 是这一页自己的符号（和侧栏同一个）。
     /// </summary>
     /// <remarks>family：色块的家族色（子页用它那一页的，不按标题认）；problem：那句说明是问题（子页页头的状态，橙字）。</remarks>
@@ -1005,7 +1057,7 @@ internal static class SettingsUi
         var heading = new TextBlock
         {
             Text = title,
-            FontSize = 20,
+            FontSize = 18,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -1014,14 +1066,13 @@ internal static class SettingsUi
         texts.Children.Add(heading);
         if (!string.IsNullOrEmpty(subtitle))
         {
-            // 一句、放不下截掉（mac PageHeader / DetailHeader 的那一句单行）
+            // 一句、放不下折行（mac PageHeader 那一句不限行）
             texts.Children.Add(new TextBlock
             {
                 Text = subtitle,
                 FontSize = 13,
                 Foreground = problem ? Theme.Caution() : Theme.SecondaryText(),
-                MaxLines = 1,
-                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.Wrap,
             });
         }
 

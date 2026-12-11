@@ -997,5 +997,7 @@ public static partial class L10nTable
         ("search.notes.deckOpensOnHover", "Hover"),
         ("search.notes.deckNoteSize", "Size"),
         ("search.finderMenu.skip", "Skip,Exclude,node_modules,.git"),
+        // PLAN-v44 复查（shell）
+        ("没能取消开机启动", "Couldn’t turn off start at login"),
     ];
 }

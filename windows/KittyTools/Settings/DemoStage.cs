@@ -8,14 +8,13 @@
 // - App 快捷键：一排 Ctrl / Alt / Shift / Win，设的那个按下去、外圈走满「按住多久」，屏幕上浮出快捷键面板，停一会儿松手收起。
 // - 片段：小键盘打 ;addr，文档里一个字一个字打出来，打完最后一个字整段换成一行地址、淡淡闪一下（例子是摆出来的，不读存的片段）。
 // 演哪一段（mac DemoFocus）：指针停着的行一直轮着演，离开 0.3 s 回静止帧（期间进了别的行不回）；打开这一页演一遍；改了一项演一遍
-// （正停在那一段上就照新设置从头演）；离开这一页、视图卸下时停。节奏是 UI 线程上的 async 循环 + Task.Delay，换一轮就取消上一轮，
+// （正停在那一段上就照新设置从头演）；离开这一页、视图卸下时停；设置窗退到后面、藏起来、锁屏时摆静止帧，回到前台接着演（mac appearsActive，
+// 读 PeekingCat.Active，设置窗 Activated 时调 ActiveChanged）。节奏是 UI 线程上的 async 循环 + Task.Delay，换一轮就取消上一轮，
 // 不起每帧的定时器；位移、淡变、条的涨落、外圈都在合成器里动。系统关了动画效果时只摆静止帧。读屏整块藏起来（行上另有说明）；
 // 舞台里的一切是摆出来的——不读鼠标键盘、不发键、不写设置。
 // 和 mac 不一样的：不做「从小放到大」（Motion.cs：全 App 不要），快捷键面板和亮度条只淡入淡出；屏幕底边是任务栏；
 // 键帽写 Ctrl / Alt / Shift / Win，面板里的组合写成 Ctrl+T。小桌面、窗口块、指针用 Thumbnails 的（同设置里的缩略图、页头预览）。
-// ponytail: mac 只在设置窗在前面时演（appearsActive）；这里设置窗退到后面也照演（离开这一页、视图卸下才停），要省就再听窗口的 Activated。
-// 另两处和 mac 不一样（细节核对 PLAN-v44 §7）：下面那行字放不下时截末尾（mac 截中间，WinUI 的 TextTrimming 只能截末尾）；
-// 片段小键盘上正打的那个键直接换色（mac 0.1 s 缓动，亮 130 ms，看不出）。
+// 下面那行字放不下时截中间（mac；WinUI 的 TextTrimming 只截末尾，自己量着拼「前半…后半」）；片段小键盘上正打的那个键换色走 0.1 s 过渡（mac hover）。
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -40,6 +39,12 @@ internal sealed class SettingsDemo
     private string[]? _request;
     private CancellationTokenSource? _run;
     private CancellationTokenSource? _leaving;
+
+    /// <summary>上一次看的时候设置窗在不在前台（mac appearsActive）。</summary>
+    private bool _live = Live;
+
+    /// <summary>设置窗在前台、显示着、没锁屏（同探头猫：PeekingCat.Active）。</summary>
+    private static bool Live => PeekingCat.Active?.Invoke() ?? true;
 
     private SettingsDemo(Stage stage)
     {
@@ -115,6 +120,17 @@ internal sealed class SettingsDemo
         Play([scene]);
     }
 
+    /// <summary>设置窗进出前台：退到后面摆静止帧（停在哪一段就摆哪一段的），回来接着演停着的那一行 / 没演完的那一轮。</summary>
+    public void ActiveChanged()
+    {
+        if (Live == _live)
+        {
+            return;
+        }
+
+        Restart();
+    }
+
     /// <summary>离开这一页：停下所有计时、回静止帧。</summary>
     public void Stop()
     {
@@ -135,6 +151,7 @@ internal sealed class SettingsDemo
 
     private void Restart()
     {
+        _live = Live;
         _run?.Cancel();
         var run = new CancellationTokenSource();
         _run = run;
@@ -146,7 +163,8 @@ internal sealed class SettingsDemo
     {
         var scenes = _hovered is { } hovered ? new[] { hovered } : _request ?? Array.Empty<string>();
         var loops = _hovered is not null;
-        if (scenes.Length == 0 || Motion.Reduced)
+        // 设置窗在后台：先摆静止帧，要演的那一轮留着（_request 不清），回到前台 ActiveChanged 再演
+        if (scenes.Length == 0 || Motion.Reduced || !_live)
         {
             _stage.Still(scenes.Length > 0 ? scenes[0] : _stage.Rest);
             return;
@@ -181,16 +199,22 @@ internal sealed class SettingsDemo
     /// </summary>
     private abstract class Stage
     {
+        /// <summary>下面那行字最宽多少（mac 可用宽 220）。</summary>
+        private const double CaptionWidth = 220;
+
         protected readonly TextBlock Caption = Hide(new TextBlock
         {
             FontSize = Theme.FontSize("Kitty.FontSize.Label"),
             MaxLines = 1,
             TextWrapping = TextWrapping.NoWrap,
-            // ponytail: mac 是截中间；WinUI 的 TextTrimming 只能截末尾。字都短，放不下再说
+            // 放不下时 Say 自己截中间；这里截末尾只是兜底（量出来的宽和排版差一点点时）
             TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 220,
+            MaxWidth = CaptionWidth,
             HorizontalAlignment = HorizontalAlignment.Center,
         });
+
+        /// <summary>量字宽用的（和 Caption 一样的字号，不进可视树）。</summary>
+        private readonly TextBlock _measure = new() { FontSize = Theme.FontSize("Kitty.FontSize.Label"), TextWrapping = TextWrapping.NoWrap };
 
         protected Stage()
         {
@@ -276,8 +300,47 @@ internal sealed class SettingsDemo
         /// <summary>「手势 → 做什么」；关着的写成灰字「手势 · 关着」。</summary>
         protected void Say(string title, string? result)
         {
-            Caption.Text = result is null ? T("{0} · 关着", title) : $"{title} → {result}";
+            Caption.Text = TrimMiddle(result is null ? T("{0} · 关着", title) : $"{title} → {result}");
             Caption.Foreground = result is null ? Theme.SecondaryText() : Theme.PrimaryText();
+        }
+
+        /// <summary>放不下 220 时截中间（mac .truncationMode(.middle)，L584）：二分出最多能留几个字，前半 + 「…」+ 后半。</summary>
+        private string TrimMiddle(string text)
+        {
+            if (Fits(text))
+            {
+                return text;
+            }
+
+            var low = 0;
+            var high = text.Length - 1;
+            while (low < high)
+            {
+                var keep = (low + high + 1) / 2;
+                if (Fits(Join(keep)))
+                {
+                    low = keep;
+                }
+                else
+                {
+                    high = keep - 1;
+                }
+            }
+
+            return Join(low);
+
+            string Join(int keep)
+            {
+                var head = (keep + 1) / 2;
+                return string.Concat(text.AsSpan(0, head), "…", text.AsSpan(text.Length - (keep - head)));
+            }
+
+            bool Fits(string candidate)
+            {
+                _measure.Text = candidate;
+                _measure.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                return _measure.DesiredSize.Width <= CaptionWidth;
+            }
         }
     }
 
@@ -1082,8 +1145,7 @@ internal sealed class SettingsDemo
 
         public ExpandStage()
         {
-            // 两排小键帽，正打的那个变强调色
-            // ponytail: mac 换色有 0.1 s 的缓动，这里直接换（亮 130 ms，看不出差别）
+            // 两排小键帽，正打的那个变强调色（换色走 0.1 s，mac hover 曲线，L687）
             var keyboard = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             _caps = new (char, Border, TextBlock)[Keys.Length];
             for (var row = 0; row < 2; row++)
@@ -1108,6 +1170,8 @@ internal sealed class SettingsDemo
                         CornerRadius = new CornerRadius(4),
                         BorderBrush = Theme.TertiaryText(),
                         BorderThickness = new Thickness(0.5),
+                        Background = _face,
+                        BackgroundTransition = new BrushTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeOutSeconds) },
                         Child = label,
                     };
                     keyRow.Children.Add(cap);

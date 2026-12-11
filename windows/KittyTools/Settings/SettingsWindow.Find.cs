@@ -98,7 +98,8 @@ internal sealed partial class SettingsWindow
                 BorderThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(5),
             };
-            SettingsUi.Plain(entry, Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)), Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0)));
+            // 指上去不铺底（mac SearchResultRow，PLAN-v44 复查外壳 2）
+            SettingsUi.Plain(entry);
             var id = item.Id;
             entry.Click += (_, _) => OpenItem(id);
             AutomationProperties.SetName(entry, T("{0}，{1}", title, location));

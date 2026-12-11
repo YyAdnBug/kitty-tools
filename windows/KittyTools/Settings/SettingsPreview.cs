@@ -1,6 +1,8 @@
 // 功能页钉在页头下面的实时预览（PLAN-v44，设置焕新 A2，照 mac Settings/SettingsPreview.swift、PagePreviews.swift）：一块 120 高的小桌面
 // （壁纸渐变 + 底边一条任务栏），照现在的设置画截完的图 / 面板 / 浮窗 / 录制 / 便签那叠在哪、什么样；改一项当场从原来的样子过渡过去
-// （面板换位置 glide、截完的图换去处 island、别的 settle），减弱动态效果时只淡入淡出（Motion 自己管）。功能关着时退淡（mac gatedPreview）。
+// （面板换位置 glide、截完的图换去处 island、面板换了内容高度 settle、便签标签 settle 变宽变窄），减弱动态效果时只淡入淡出（Motion 自己管）。
+// 功能关着时退淡、去色（mac PreviewGate：opacity + saturation(0)；拨了总开关整页重画时从原来的透明度 settle 过去）。
+// 小面板、浮窗、便签、缩略图里的块底下一片淡影子（数照 mac）；整块按圆角裁掉，动画画不到预览外面（PLAN-v44 复查）。
 // 都是线框：中性色块 + 一点强调色，不画真内容；读屏整块不读（装饰，行的说明已经说了效果）。
 // 和 2026-12-06 拍板 D7 不做的「效果演示」（mac 0.10.1 S10：停在一行上演一段的小桌面）的区别见 PLAN-v44 §2：这里只画「现在设的是什么样」、
 // 改了才过渡一次，停在行上不演。
@@ -57,9 +59,19 @@ internal sealed class SettingsPreview
     /// <summary>晾衣绳这会儿挂着没有（换走时往上收）。</summary>
     private bool _ropeShown;
 
+    /// <summary>便签那叠上一次画的几张标签（换样式 / 大小时从原来的宽高 settle 过去）。</summary>
+    private readonly List<FrameworkElement> _deckTabs = new();
+
+    /// <summary>拨了总开关、整页重画：还没过渡到新的透明度之前先摆着的那个（null = 不用过渡）。</summary>
+    private double? _fromOpacity;
+
     public FrameworkElement View { get; }
 
-    public SettingsPreview(Scene scene, Feature? gate)
+    /// <summary>功能关着（预览退淡、去色）。</summary>
+    private bool Gated => _gate is { } feature && !Features.IsOn(feature);
+
+    /// <param name="wasOn">拨了页头的总开关、整页重画时，原来那块预览的功能开没开（新的这块先摆原来的样子再过渡）；null = 不过渡。</param>
+    public SettingsPreview(Scene scene, Feature? gate, bool? wasOn = null)
     {
         _scene = scene;
         _gate = gate;
@@ -89,6 +101,32 @@ internal sealed class SettingsPreview
         };
         AutomationProperties.SetAccessibilityView(view, AccessibilityView.Raw);
         View = view;
+        // Border 不裁子元素：画布按圆角裁（外框圆角 10 减描边 1），换位置、飞上晾衣绳的那几下画不到预览外面（B1）
+        Thumbnails.ClipRounded(_canvas, 9f);
+        if (wasOn is { } was && was == Gated)
+        {
+            wasOn = null;
+        }
+
+        if (wasOn is { } before)
+        {
+            // 退灰 / 回来带 settle 过渡（mac .animation(settle, value: isOn)，L266）：先摆原来的透明度，进了可视树再换成新的
+            _fromOpacity = before ? 1 : SettingsUi.DisabledOpacity;
+            view.Opacity = _fromOpacity.Value;
+            void Arrived(object sender, RoutedEventArgs args)
+            {
+                view.Loaded -= Arrived;
+                view.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    view.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.24) };
+                    _fromOpacity = null;
+                    view.Opacity = Gated ? SettingsUi.DisabledOpacity : 1;
+                });
+            }
+
+            view.Loaded += Arrived;
+        }
+
         _timer = view.DispatcherQueue.CreateTimer();
         _timer.IsRepeating = false;
         // 宽跟着窗口变：量好了照现在的设置重新摆（不动画）
@@ -128,7 +166,11 @@ internal sealed class SettingsPreview
             Motion.FadeIn(_canvas, MotionCurves.ReducedFadeSeconds);
         }
 
-        View.Opacity = _gate is { } feature && !Features.IsOn(feature) ? SettingsUi.DisabledOpacity : 1;
+        if (_fromOpacity is null)
+        {
+            View.Opacity = Gated ? SettingsUi.DisabledOpacity : 1;
+        }
+
         var settings = SettingsService.Current;
         switch (_scene)
         {
@@ -152,6 +194,72 @@ internal sealed class SettingsPreview
                 DrawDeck(settings.NotesDeckEdge, settings.NotesDeckStyle, settings.NotesDeckSize, animate);
                 break;
         }
+
+        if (Gated)
+        {
+            Desaturate(_canvas);
+        }
+    }
+
+    /// <summary>
+    /// 功能关着：预览去色（mac PreviewGate saturation(0)，PLAN-v44 复查外壳 13）。都是自己画的线框：画好之后把画布上每一样的
+    /// 纯色 / 渐变换成同亮度的灰（换新画刷，不动共用的主题画刷）；再画一遍也还是灰的。
+    /// </summary>
+    private static void Desaturate(DependencyObject? node)
+    {
+        switch (node)
+        {
+            case Shape shape:
+                shape.Fill = Gray(shape.Fill);
+                shape.Stroke = Gray(shape.Stroke);
+                break;
+            case Border border:
+                border.Background = Gray(border.Background);
+                border.BorderBrush = Gray(border.BorderBrush);
+                Desaturate(border.Child);
+                break;
+            // 写全名：这个类里有个叫 Panel 的方法
+            case Microsoft.UI.Xaml.Controls.Panel panel:
+                panel.Background = Gray(panel.Background);
+                foreach (var child in panel.Children)
+                {
+                    Desaturate(child);
+                }
+
+                break;
+            case TextBlock text:
+                text.Foreground = Gray(text.Foreground);
+                break;
+            case IconElement icon:
+                icon.Foreground = Gray(icon.Foreground);
+                break;
+        }
+    }
+
+    private static Brush? Gray(Brush? brush)
+    {
+        switch (brush)
+        {
+            case SolidColorBrush solid:
+                return new SolidColorBrush(Gray(solid.Color)) { Opacity = solid.Opacity };
+            case LinearGradientBrush gradient:
+                var gray = new LinearGradientBrush { StartPoint = gradient.StartPoint, EndPoint = gradient.EndPoint, Opacity = gradient.Opacity };
+                foreach (var stop in gradient.GradientStops)
+                {
+                    gray.GradientStops.Add(new GradientStop { Color = Gray(stop.Color), Offset = stop.Offset });
+                }
+
+                return gray;
+            default:
+                return brush;
+        }
+    }
+
+    /// <summary>同亮度的灰（Rec. 709 的亮度权重），透明度不变。</summary>
+    private static Color Gray(Color color)
+    {
+        var luma = (byte)Math.Clamp(Math.Round(0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B), 0, 255);
+        return Color.FromArgb(color.A, luma, luma, luma);
     }
 
     // ---- 面板 / 浮窗出现在哪（mac PanelSpot：屏幕上方正中、指针旁边、上次拖到的地方，虚线是原来的位置）
@@ -175,38 +283,56 @@ internal sealed class SettingsPreview
     }
 
     /// <summary>
-    /// 面板那一块：内容变了（透镜、字号）整块换一份、淡入；位置变了从原来的位置滑过去（glide，同真的面板换位置）。
-    /// 指针、虚线框跟着位置出没（淡入淡出）。
+    /// 面板那一块：位置变了从原来的位置滑过去（glide，同真的面板换位置）；内容变了（透镜、图片行、链接预览、字号）原地换内容、
+    /// 高度 settle 走过去（mac 面板高度 .animation(settle)，L332），不整块换。指针、虚线框跟着位置出没（淡入淡出）。
     /// </summary>
     private void DrawPanel(string position, FrameworkElement panel, string key, bool animate)
     {
         var size = new Size(panel.Width, panel.Height);
         var (center, cursor, ghost) = Spot(position, size);
-        var oldCenter = _panelCenter;
+        // 原来左上角在哪（换内容时高度变了，按左上角比才不会把高度的变化当成挪了位置）
+        var oldOrigin = _panel is null ? (Point?)null : new Point(_panelCenter.X - _panel.Width / 2, _panelCenter.Y - _panel.Height / 2);
         var contentChanged = key != _drawnKey;
-        if (_panel is null || contentChanged)
+        var fresh = false;
+        if (_panel is Grid shown && panel is Grid next && contentChanged && animate &&
+            shown.Children.Count > 1 && shown.Children[1] is Border box && next.Children.Count > 1 && next.Children[1] is Border nextBox)
+        {
+            // 原地换：新的内容挪进原来那块面板，淡进来；面板的高从原来的 settle 到新的
+            var content = nextBox.Child;
+            nextBox.Child = null;
+            box.Child = content;
+            if (content is FrameworkElement arriving)
+            {
+                Motion.Appear(arriving);
+            }
+
+            var oldHeight = shown.Height;
+            shown.Width = size.Width;
+            shown.Height = size.Height;
+            Motion.HeightFrom(shown, oldHeight, size.Height, MotionCurve.Settle, keep: true);
+            _ghost!.Width = size.Width;
+            _ghost!.Height = size.Height;
+        }
+        else if (_panel is null || contentChanged)
         {
             _canvas.Children.Clear();
             DrawTaskbar();
             _ghost = Thumbnails.Ghost(size.Width, size.Height, 1);
             _canvas.Children.Add(_ghost);
-            if (_panel is not null && animate)
-            {
-                Motion.Appear(panel);
-            }
-
             _panel = panel;
             _canvas.Children.Add(panel);
             _cursor = Thumbnails.Cursor(1.6);
             _canvas.Children.Add(_cursor);
-            oldCenter = center;
+            fresh = true;
         }
 
         _drawnKey = key;
-        Center(_panel, center);
-        if (animate && (Math.Abs(oldCenter.X - center.X) > 0.5 || Math.Abs(oldCenter.Y - center.Y) > 0.5))
+        var target = _panel!;
+        Center(target, center);
+        var origin = new Point(center.X - size.Width / 2, center.Y - size.Height / 2);
+        if (animate && !fresh && oldOrigin is { } from && (Math.Abs(from.X - origin.X) > 0.5 || Math.Abs(from.Y - origin.Y) > 0.5))
         {
-            Motion.SlideFrom(_panel, oldCenter.X - center.X, oldCenter.Y - center.Y, MotionCurve.Glide);
+            Motion.SlideFrom(target, from.X - origin.X, from.Y - origin.Y, MotionCurve.Glide);
         }
 
         _panelCenter = center;
@@ -216,14 +342,14 @@ internal sealed class SettingsPreview
         }
 
         // 刚新建的虚线框、指针还在画布左上角：直接摆成该有的透明度，不淡（不然在 (0,0) 闪一下）
-        Show(_ghost!, ghost is not null, animate && !contentChanged);
+        Show(_ghost!, ghost is not null, animate && !fresh);
         if (cursor is { } cursorAt)
         {
             Canvas.SetLeft(_cursor!, cursorAt.X);
             Canvas.SetTop(_cursor!, cursorAt.Y);
         }
 
-        Show(_cursor!, cursor is not null, animate && !contentChanged);
+        Show(_cursor!, cursor is not null, animate && !fresh);
     }
 
     /// <summary>剪贴板面板（mac ClipboardPanelSketch 缩到一半）：搜索条 + 几行，选中那一行照「选中时原地展开预览」展开；图片行、链接预览照设置画。</summary>
@@ -281,7 +407,8 @@ internal sealed class SettingsPreview
         var height = 14 + 10 + 3 + 12 + 3 + 12 + 3 + 10
             + (lens ? 3 + (linkPreview ? 13 : 9) : 3 + 12)
             + (imageRows ? 3 + 12 : 0);
-        return Panel(rows, 120, height, radius: 6);
+        // 影子照 mac ClipboardPanelSketch（黑 0.08、模糊 6、往下 2）缩一半
+        return Panel(rows, 120, height, radius: 6, shadow: 0.08, blur: 3, drop: 1);
     }
 
     /// <summary>启动器面板（mac MiniPanel launcher）：搜索条 + 三行，行首是色块，第一行选中。</summary>
@@ -315,19 +442,27 @@ internal sealed class SettingsPreview
         return Panel(cards, 132, 50 + 12 * scale);
     }
 
-    /// <summary>一块缩小的浮层：面板的底（卡片色）+ 发丝线 + 圆角，内容从顶上排。</summary>
-    private static Border Panel(UIElement content, double width, double height, double radius = 8)
-        => new()
+    /// <summary>
+    /// 一块缩小的浮层：面板的底（卡片色）+ 发丝线 + 圆角，内容从顶上排；底下一片淡影子（mac MiniPanel：黑 0.22、模糊 6、往下 3，L330 / L334）。
+    /// 返回的 Grid 第 0 个是影子、第 1 个是面板（DrawPanel 原地换内容时找它）。
+    /// </summary>
+    private static Grid Panel(UIElement content, double width, double height, double radius = 8, double shadow = 0.22, double blur = 6, double drop = 3)
+    {
+        var fill = Theme.EffectiveTheme == ElementTheme.Dark ? Color.FromArgb(242, 44, 44, 46) : Color.FromArgb(245, 250, 250, 250);
+        var box = new Border
         {
-            Width = width,
-            Height = height,
             CornerRadius = new CornerRadius(radius),
             Padding = new Thickness(6),
-            Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark ? Color.FromArgb(242, 44, 44, 46) : Color.FromArgb(245, 250, 250, 250)),
+            Background = new SolidColorBrush(fill),
             BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
             BorderThickness = new Thickness(1),
             Child = content,
         };
+        var panel = Thumbnails.Shadowed(box, radius, Color.FromArgb(255, fill.R, fill.G, fill.B), shadow, blur, drop);
+        panel.Width = width;
+        panel.Height = height;
+        return panel;
+    }
 
     /// <summary>搜索条：放大镜 + 一道灰条；tag 时中间一枚强调色的筛选标签（剪贴板面板的「文字」那种胶囊）。</summary>
     private static FrameworkElement SearchBar(bool tag = false)
@@ -509,7 +644,7 @@ internal sealed class SettingsPreview
         _canvas.Children.Clear();
         DrawTaskbar();
         var region = new Rect(W / 2 - 90, 14, 180, 70);
-        Thumbnails.Place(_canvas, Thumbnails.Block(120, 40, 4), region.X + 30, region.Y + 7);
+        Thumbnails.Place(_canvas, Thumbnails.ShadowBlock(120, 40, 4), region.X + 30, region.Y + 7);
         Thumbnails.Place(_canvas, new Rectangle
         {
             Width = region.Width,
@@ -605,6 +740,8 @@ internal sealed class SettingsPreview
         }
 
         var oldEdge = _drawnKey.StartsWith("deck|left", StringComparison.Ordinal) ? "left" : "right";
+        var oldTabs = _deckTabs.Select(tab => new Size(tab.Width, tab.Height)).ToList();
+        _deckTabs.Clear();
         _canvas.Children.Clear();
         DrawTaskbar();
         var scale = size switch
@@ -614,15 +751,15 @@ internal sealed class SettingsPreview
             _ => 1.0,
         };
         var left = edge == "left";
+        var side = left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         var papers = new[] { Color.FromArgb(255, 255, 219, 107), Color.FromArgb(255, 255, 184, 199), Color.FromArgb(255, 168, 212, 255), Color.FromArgb(255, 184, 230, 168) };
-        var group = new Canvas { Width = W, Height = StageHeight };
         var tabWidth = (style == "chips" ? 14 : 40) * scale;
         var tabHeight = 13 * scale;
-        var total = papers.Length * tabHeight + (papers.Length - 1) * 4 * scale;
-        var top = (StageHeight - Taskbar - total) / 2;
+        // 一列标签贴着屏幕边、竖着居中；打开的那张挨着这一列（隔 6）。排成两层 StackPanel：标签变宽变窄时那张便签跟着让
+        var column = new StackPanel { Spacing = 4 * scale, VerticalAlignment = VerticalAlignment.Center };
         for (var index = 0; index < papers.Length; index++)
         {
-            var tab = new Grid { Width = tabWidth, Height = tabHeight, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(papers[index]) };
+            var tab = new Grid { CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(papers[index]) };
             if (style != "chips")
             {
                 tab.Children.Add(new Rectangle
@@ -637,21 +774,49 @@ internal sealed class SettingsPreview
                 });
             }
 
-            Thumbnails.Place(group, tab, left ? 4 : W - 4 - tabWidth, top + index * (tabHeight + 4 * scale));
+            // 标签的影子（mac 黑 0.18、模糊 1.5、往下 1）
+            var shadowed = Thumbnails.Shadowed(tab, 3, papers[index], 0.18, 1.5, 1);
+            shadowed.Width = tabWidth;
+            shadowed.Height = tabHeight;
+            shadowed.HorizontalAlignment = side;
+            column.Children.Add(shadowed);
+            _deckTabs.Add(shadowed);
         }
 
-        // 打开的那张便签：纸色、几行字，挨着那一列
+        // 打开的那张便签：纸色、几行字（影子 mac 黑 0.22、模糊 5、往下 2）
         var note = new StackPanel { Spacing = 5, Padding = new Thickness(8) };
         note.Children.Add(new Border { Width = 50, Height = 3, CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Color.FromArgb(102, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Left });
         note.Children.Add(new Border { Width = 70, Height = 3, CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Color.FromArgb(56, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Left });
         note.Children.Add(new Border { Width = 58, Height = 3, CornerRadius = new CornerRadius(1.5), Background = new SolidColorBrush(Color.FromArgb(56, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Left });
-        var paper = new Border { Width = 96, Height = 70, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(papers[0]), Child = note };
-        Thumbnails.Place(group, paper, left ? 10 + tabWidth : W - 10 - tabWidth - 96, (StageHeight - Taskbar - 70) / 2);
+        var paper = Thumbnails.Shadowed(new Border { CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(papers[0]), Child = note }, 5, papers[0], 0.22, 5, 2);
+        paper.Width = 96;
+        paper.Height = 70;
+        paper.VerticalAlignment = VerticalAlignment.Center;
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = side,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = left ? new Thickness(4, 0, 0, 0) : new Thickness(0, 0, 4, 0),
+        };
+        row.Children.Add(left ? column : paper);
+        row.Children.Add(left ? paper : column);
+        var group = new Grid { Width = W, Height = StageHeight - Taskbar, Children = { row } };
         _canvas.Children.Add(group);
         if (animate && oldEdge != edge)
         {
             // 换边：整叠从原来那边滑过去（mac 换边 glide）
             Motion.SlideFrom(group, left ? W / 2 : -W / 2, 0, MotionCurve.Glide);
+        }
+        else if (animate && oldTabs.Count == _deckTabs.Count)
+        {
+            // 换样式 / 大小：每张标签从原来的宽高 settle 过去（mac NoteDeckSketch .animation(settle)，L349），便签跟着让
+            for (var index = 0; index < _deckTabs.Count; index++)
+            {
+                Motion.WidthFrom(_deckTabs[index], oldTabs[index].Width, tabWidth, MotionCurve.Settle, keep: true);
+                Motion.HeightFrom(_deckTabs[index], oldTabs[index].Height, tabHeight, MotionCurve.Settle, keep: true);
+            }
         }
         else if (animate)
         {

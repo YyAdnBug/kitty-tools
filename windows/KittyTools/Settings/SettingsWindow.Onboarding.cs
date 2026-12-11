@@ -1,14 +1,16 @@
-// 首次打开的欢迎引导（MAC-DIFF「三屏欢迎引导」，照 mac Settings/OnboardingView.swift，N14）：盖在设置窗上的对话框，三屏，
+// 首次打开的欢迎引导（MAC-DIFF「三屏欢迎引导」，照 mac Settings/OnboardingView.swift，N14）：盖在设置窗上的表单（mac 的 sheet，
+// 和「高级…」同一层：挂在工具栏下沿、从工具栏底下滑出来，背后不变暗，PLAN-v44 复查外壳 15），三屏，
 // 只有一个主按钮（继续 / 开始使用），Esc 关。
 // 第一屏：App 图标 + 大标题 + 全部功能两列（家族色块 + 名字 + 说明，就是 设置 › 通用 › 功能 那一份，加了功能这里自己跟上）；
 //   PLAN-v16 G2（mac d80c09b5）：每个功能一个勾选框，就是功能开关、立即生效（新装只勾着剪贴板、片段、启动器、翻译、截图、录制）；
 //   PLAN-v44 复查（mac WelcomeScreen）：下面一组插件，默认不勾，勾了就是添加（便签、提醒、状态屏改成插件后只列功能的话新装的人看不到它们）；
 // 第二屏：它住在托盘里（mac 这一屏是两项授权；Windows 上截图、粘贴回原程序都不用授权，换成托盘在哪）；
 // 第三屏「按一下试试」：主要的全局快捷键一行一个（关着的功能、没设键的不列），真按下的那一行打勾（热键照常执行，面板照样弹出）；
-// 底下「登录时自动打开」：首次默认勾，安装程序装的照安装时选的（R37），重看时跟着现在的状态；点「开始使用」时勾着才去开，
-// 没勾不去关（用户可能早就在通用页开了，同 mac）。关于页「重看欢迎引导」再打开它。
+// 底下「登录时自动打开」：首次默认勾，安装程序装的照安装时选的（R37），重看时跟着现在的状态；点「开始使用」时用户动过这个勾
+// 才照它改（勾上去开、勾掉已开着的去关），没动过只有首次勾着、还没开的去开（mac OnboardingView.loginChange，PLAN-v44 复查 L1390）。
+// 注册失败的快捷键那一行下面橙字写原因（按了也不会响，mac TryScreen）。关于页「重看欢迎引导」再打开它。
 // PLAN-v29 G2（mac 0.10.5 a200851e 产品体检 A1）：每屏标题下只留一句；第三屏底下的两行小字去掉。
-// PLAN-v44 照 mac：奶油底、品牌粉主按钮、换屏从右边滑进来、第三屏卡片右上角趴着一只眯眼的猫（打勾时点头）。对话框的外框、标题栏位置是系统 ContentDialog 的（MAC-DIFF）。
+// PLAN-v44 照 mac：奶油底、品牌粉主按钮、换屏从右边滑进来、第三屏卡片右上角趴着一只眯眼的猫（打勾时点头）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -30,13 +32,17 @@ internal sealed partial class SettingsWindow
 
     private bool _onboardingOpen;
 
-    private ContentDialog? _onboardingDialog;
+    /// <summary>开着的欢迎引导那张表单（「高级…」开着时垫在它下面）。</summary>
+    private Border? _onboardingCard;
+
+    /// <summary>关掉引导（参数 = 是不是点了「开始使用」）。</summary>
+    private Action<bool>? _closeOnboarding;
 
     /// <summary>首次的欢迎引导真的弹出来过（R69：--smoke 在新档上查它）。</summary>
     public static bool FirstRunOnboardingShown { get; private set; }
 
     /// <summary>--smoke 查完就关掉引导，接着走设置七页。</summary>
-    public void CloseOnboardingForSmoke() => _onboardingDialog?.Hide();
+    public void CloseOnboardingForSmoke() => _closeOnboarding?.Invoke(false);
 
     /// <summary>设置窗排好版（有 XamlRoot）之后再弹：首次安装时 BuildPage 跑在窗口显示出来之前。</summary>
     private void ShowOnboardingWhenReady(bool firstRun)
@@ -78,40 +84,86 @@ internal sealed partial class SettingsWindow
             Content = T("登录时自动打开，开机后快捷键就能用"),
             IsChecked = SetupRecord.IsInstalled ? Autostart.IsEnabled() : firstRun || Autostart.IsEnabled(),
         };
+        // 用户动过这个勾没有：没动就不改登录项（mac loginTouched）
+        var loginTouched = false;
+        autostart.Checked += (_, _) => loginTouched = true;
+        autostart.Unchecked += (_, _) => loginTouched = true;
         var checks = new Dictionary<string, FontIcon>();
         var screen = 0;
-        var body = new Border { Width = 580, MinHeight = 520, Child = OnboardingWelcome() };  // mac OnboardingView 580 × 至少 520
-        var dialog = new ContentDialog
+        var body = new Border { Child = OnboardingWelcome() };
+        // 只有一个品牌粉的主按钮（mac BrandButtonStyle，最宽 160 起）；↩ 就是它
+        var next = new Button
         {
-            RequestedTheme = Theme.ElementTheme,
-            Content = body,
-            PrimaryButtonText = T("继续"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = _shell.XamlRoot,
+            Content = T("继续"),
+            Style = Theme.Style("AccentButtonStyle"),
+            MinWidth = 160,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 12, 0, 24),
         };
-        dialog.Resources["ContentDialogMaxWidth"] = 660.0;
-        dialog.Resources["ContentDialogMaxHeight"] = 760.0;
-        // 照 mac（PLAN-v44）：奶油底（mac Style.brandCream）、品牌粉的主按钮；换屏从右边滑进来（mac settle 滑动）
-        dialog.Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark
+        var layout = new Grid { Padding = new Thickness(24, 20, 24, 0) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.Children.Add(new ScrollViewer
+        {
+            Content = body,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+        Grid.SetRow(next, 1);
+        layout.Children.Add(next);
+        // mac OnboardingView：宽 580、至少 520 高（窗口矮时跟着矮、里面滚），奶油底（Style.brandCream）
+        var available = _sheetHost.ActualHeight > 0 ? _sheetHost.ActualHeight - 12 : 520;
+        var card = SheetCard(layout);
+        card.Width = 580;
+        card.MinHeight = Math.Min(520, available);
+        card.MaxHeight = Math.Max(card.MinHeight, available);
+        card.Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark
             ? Windows.UI.Color.FromArgb(255, 42, 29, 34)
             : Windows.UI.Color.FromArgb(255, 255, 245, 240));
-        dialog.PrimaryButtonStyle = Theme.Style("AccentButtonStyle");
-        dialog.PrimaryButtonClick += (_, args) =>
+        AutomationProperties.SetName(card, T("欢迎使用 Kitty Tools"));
+
+        var done = new TaskCompletionSource<bool>();
+        void Close(bool begin)
+        {
+            if (done.TrySetResult(begin))
+            {
+                DismissSheet(card, animate: true);
+            }
+        }
+
+        void Advance()
         {
             if (screen >= 2)
             {
+                Close(begin: true);
                 return;
             }
 
-            // 前两屏的主按钮是翻到下一屏，不关对话框。
-            args.Cancel = true;
+            // 前两屏的主按钮是翻到下一屏（换屏从右边滑进来，mac settle 滑动）
             screen++;
             body.Child = screen == 1 ? OnboardingTray() : OnboardingTry(checks, autostart);
-            if (body.Child is FrameworkElement next)
+            if (body.Child is FrameworkElement shown)
             {
-                Motion.Entrance(next, MotionCurve.Settle, rise: 0, slide: 24);
+                Motion.Entrance(shown, MotionCurve.Settle, rise: 0, slide: 24);
             }
-            dialog.PrimaryButtonText = screen == 2 ? T("开始使用") : T("继续");
+
+            next.Content = screen == 2 ? T("开始使用") : T("继续");
+        }
+
+        next.Click += (_, _) => Advance();
+        card.KeyDown += (_, args) =>
+        {
+            // Esc 关（mac 藏着一个 cancelAction）；↩ 是主按钮（勾选框上的 ↩ 也算，同 mac .defaultAction）
+            if (args.Key == Windows.System.VirtualKey.Escape)
+            {
+                args.Handled = true;
+                Close(begin: false);
+            }
+            else if (args.Key == Windows.System.VirtualKey.Enter)
+            {
+                args.Handled = true;
+                Advance();
+            }
         };
 
         void OnPressed(string action)
@@ -130,21 +182,25 @@ internal sealed partial class SettingsWindow
             hotKeys.Pressed += OnPressed;
         }
 
-        var result = ContentDialogResult.None;
+        var started = false;
         try
         {
-            _onboardingDialog = dialog;
+            _onboardingCard = card;
+            _closeOnboarding = Close;
             if (firstRun)
             {
                 FirstRunOnboardingShown = true;
             }
 
-            result = await dialog.ShowAsync();
-        }
-        catch (Exception ex)
-        {
-            // 同一扇窗口同时只能开一个对话框（导入确认之类开着时）：这次不弹。
-            Log.Warn($"settings.onboarding-failed {ex.GetType().Name}");
+            PresentSheet(card, animate: _active && AppWindow.IsVisible);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                if (card.XamlRoot is not null && TopSheet() == card)
+                {
+                    next.Focus(FocusState.Programmatic);
+                }
+            });
+            started = await done.Task;
         }
         finally
         {
@@ -154,26 +210,55 @@ internal sealed partial class SettingsWindow
             }
 
             _onboardingOpen = false;
-            _onboardingDialog = null;
+            _onboardingCard = null;
+            _closeOnboarding = null;
         }
 
-        if (result == ContentDialogResult.Primary && autostart.IsChecked == true && !Autostart.IsEnabled())
+        if (started)
         {
-            if (Autostart.Set(true))
-            {
-                SettingsService.Current.StartWithWindows = true;
-                SettingsService.Save();
-            }
-            else
-            {
-                NoticeHost.Show(T("没能写入开机启动"), T("注册表 Run 项写入失败"), NoticeTone.Warning);
-            }
+            ApplyOnboardingLogin(loginTouched, autostart.IsChecked == true, firstRun);
         }
 
         SettingsService.MarkStarted();
         if (_currentPage == "general")
         {
             BuildPage("general");
+        }
+    }
+
+    /// <summary>
+    /// 「开始使用」时改不改开机启动（mac OnboardingView.loginChange）：动过勾就照它（勾上且没开的去开、勾掉且开着的去关）；
+    /// 没动过只有首次勾着、还没开的去开。写不成照通用页那一行的提示。
+    /// </summary>
+    private static void ApplyOnboardingLogin(bool touched, bool checkedNow, bool firstRun)
+    {
+        var enabled = Autostart.IsEnabled();
+        bool? wants = null;
+        if (touched)
+        {
+            if (checkedNow != enabled)
+            {
+                wants = checkedNow;
+            }
+        }
+        else if (firstRun && checkedNow && !enabled)
+        {
+            wants = true;
+        }
+
+        if (wants is not { } on)
+        {
+            return;
+        }
+
+        if (Autostart.Set(on))
+        {
+            SettingsService.Current.StartWithWindows = on;
+            SettingsService.Save();
+        }
+        else
+        {
+            NoticeHost.Show(on ? T("没能写入开机启动") : T("没能取消开机启动"), T("注册表 Run 项写入失败"), NoticeTone.Warning);
         }
     }
 
@@ -353,7 +438,20 @@ internal sealed partial class SettingsWindow
             row.Children.Add(KindTile.Create(HotKeyFamily(action), HotKeyGlyph(action), 24));
             // 动作名是快捷键表里的中文、显示时 T；同字不同义的「截图」用 mac 的显式键（同托盘菜单）
             var title = action == HotKeyActions.Screenshot ? Core.L10n.Id("action.screenshot", "截图") : T(definition.DisplayName);
-            var name = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, FontWeight = Microsoft.UI.Text.FontWeights.Medium };
+            var name = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+            name.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.Medium });
+            // 注册失败的（被别的程序占了、组合无效）：名字下面橙字写原因，按了也不会响（mac TryScreen，PLAN-v44 复查 L1385）
+            if (ShellRuntime.Instance?.HotKeys is { } manager && !manager.IsRegistered(action) && manager.FailureFor(action) is { } problem)
+            {
+                name.Children.Add(new TextBlock
+                {
+                    Text = problem,
+                    FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                    Foreground = Theme.Caution(),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+            }
+
             Grid.SetColumn(name, 1);
             row.Children.Add(name);
             var keys = SettingsUi.KeyCaps(HotKeyManager.FormatFor(action));

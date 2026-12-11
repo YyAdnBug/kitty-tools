@@ -238,16 +238,50 @@ internal static class Motion
         });
 
     /// <summary>
-    /// 宽度从 from 变到 to（截图样式托盘换工具时宽度 settle，C4）：XAML 的依赖动画，走完把 Width 放回自动。
-    /// 减弱动画、差不到半个 DIP 时直接放回自动。
+    /// 宽度从 from 变到 to（截图样式托盘换工具时宽度 settle，C4）：XAML 的依赖动画，走完把 Width 放回自动；keep 时停在 to
+    /// （摆在画布上、没有「自动」可回的，PLAN-v44 预览里便签那叠的标签）。减弱动画、差不到半个 DIP 时直接放回自动 / 设成 to。
     /// </summary>
-    public static void WidthFrom(FrameworkElement element, double from, double to, MotionCurve curve)
+    public static void WidthFrom(FrameworkElement element, double from, double to, MotionCurve curve, bool keep = false)
+        => SizeFrom(element, "Width", from, to, curve, keep);
+
+    /// <summary>
+    /// 高度从 from 变到 to（同 WidthFrom）：设置里开关带出的子行展开（mac revealsRows，0 → 量出来的高）、预览里面板换了内容时高度 settle。
+    /// 走的时候 MinHeight 先放到 0（不然卡片的最矮 38 挡着展不开），走完放回去。
+    /// </summary>
+    public static void HeightFrom(FrameworkElement element, double from, double to, MotionCurve curve, bool keep = false)
+        => SizeFrom(element, "Height", from, to, curve, keep);
+
+    /// <summary>HeightFrom 走着的时候元素原来的 MinHeight。</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, System.Runtime.CompilerServices.StrongBox<double>> Minimums = new();
+
+    private static void SizeFrom(FrameworkElement element, string property, double from, double to, MotionCurve curve, bool keep)
     {
+        var height = property == "Height";
+        var rest = keep ? to : double.NaN;
         var spring = MotionCurves.Effective(curve, Reduced);
-        if (spring is null || double.IsNaN(from) || from <= 0 || Math.Abs(from - to) < 0.5)
+        if (spring is null || double.IsNaN(from) || from < 0 || (from <= 0 && !height) || Math.Abs(from - to) < 0.5)
         {
-            element.Width = double.NaN;
+            if (height)
+            {
+                element.Height = rest;
+            }
+            else
+            {
+                element.Width = rest;
+            }
+
             return;
+        }
+
+        if (height)
+        {
+            // 原来的最矮记一次（前一段还没走完又来一段时不把 0 当成原来的）
+            if (!Minimums.TryGetValue(element, out _))
+            {
+                Minimums.Add(element, new System.Runtime.CompilerServices.StrongBox<double>(element.MinHeight));
+            }
+
+            element.MinHeight = 0;
         }
 
         var animation = new DoubleAnimation
@@ -259,13 +293,25 @@ internal static class Motion
             EasingFunction = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5 },
         };
         Storyboard.SetTarget(animation, element);
-        Storyboard.SetTargetProperty(animation, "Width");
+        Storyboard.SetTargetProperty(animation, property);
         var storyboard = new Storyboard();
         storyboard.Children.Add(animation);
         storyboard.Completed += (_, _) =>
         {
             storyboard.Stop();
-            element.Width = double.NaN;
+            if (height)
+            {
+                element.Height = rest;
+                if (Minimums.TryGetValue(element, out var minimum))
+                {
+                    Minimums.Remove(element);
+                    element.MinHeight = minimum.Value;
+                }
+            }
+            else
+            {
+                element.Width = rest;
+            }
         };
         storyboard.Begin();
     }
