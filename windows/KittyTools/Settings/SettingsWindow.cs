@@ -563,6 +563,7 @@ internal sealed partial class SettingsWindow : Window
         StopPageMotion();
         _backAction = null;
         _titleOverride = null;
+        _headerSwitch = null;
         _back.IsEnabled = false;
         AutomationProperties.SetName(_back, T("返回"));
         _anchors.Clear();
@@ -859,12 +860,30 @@ internal sealed partial class SettingsWindow : Window
     private ToggleSwitch FeatureSwitch(Feature feature)
     {
         var title = T("启用{0}", Features.Title(feature));
-        return SettingsUi.Toggle(Features.IsOn(feature), isOn =>
+        var toggle = SettingsUi.Toggle(Features.IsOn(feature), isOn =>
         {
             Features.Set(feature, isOn);
             BuildPage(_currentPage);
+            // 整页重画了：键盘焦点放回新的那个总开关上（mac 拨完焦点还在开关上，A3）
+            if (_headerSwitch is { } fresh)
+            {
+                fresh.Loaded += Refocus;
+            }
         }, title);
+        _headerSwitch = toggle;
+        return toggle;
+
+        static void Refocus(object sender, RoutedEventArgs e)
+        {
+            var toggle = (ToggleSwitch)sender;
+            toggle.Loaded -= Refocus;
+            // Programmatic：焦点框照上一次的输入方式（鼠标拨的不出框，键盘拨的出）
+            toggle.Focus(FocusState.Programmatic);
+        }
     }
+
+    /// <summary>这一页页头上的总开关（拨了整页重画后把焦点放回去）。</summary>
+    private ToggleSwitch? _headerSwitch;
 
     /// <summary>这一族的主快捷键（mac HotKeyAction.primary(of:)：快捷键页里这个功能排最前的那一项）；没有「快捷键 ›」那一行的功能是 null。</summary>
     private static string? PrimaryHotKey(Feature feature) => feature switch
