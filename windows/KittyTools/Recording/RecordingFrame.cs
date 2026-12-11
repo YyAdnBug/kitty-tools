@@ -276,7 +276,7 @@ internal static unsafe partial class RecordingFrame
                 _grayBrush = CreateSolidBrush(142 | (142 << 8) | (147 << 16));
             }
 
-            FillRect((IntPtr)(nint)wParam.Value, in client, _grayBrush);
+            FillRect((IntPtr)(nint)wParam.Value, in paused, _grayBrush);
             return new LRESULT(1);
         }
 

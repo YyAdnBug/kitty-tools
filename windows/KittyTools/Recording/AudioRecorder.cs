@@ -41,6 +41,17 @@ internal sealed class AudioRecorder : IDisposable
     /// <summary>选的麦克风没连着、这次用的是系统默认的（开录前就定了）。</summary>
     public bool FellBack { get; private set; }
 
+    /// <summary>上次取走以来最响的那一块（dB，HUD 每 50 ms 取一次，mac 每格取最大）；采集线程写、界面线程取，最坏差一块。</summary>
+    private volatile float _meterPeak = -120;
+
+    /// <summary>取走上次以来最响的那一块，重新开始攒。</summary>
+    public float TakePeak()
+    {
+        var peak = _meterPeak;
+        _meterPeak = -120;
+        return peak;
+    }
+
     /// <summary>录音线程还在跑（没人叫停却停了 = 录音意外停止，AudioHost 每秒看一次）。</summary>
     public bool Running => _thread?.IsAlive == true;
 
@@ -186,6 +197,10 @@ internal sealed class AudioRecorder : IDisposable
                         _writer.Write(pcm, frames);
                         _writtenFrames += frames;
                         Level = Rms(pcm, frames);
+                        if (Level > _meterPeak)
+                        {
+                            _meterPeak = Level;
+                        }
                         if (frames < AudioRules.ChunkFrames)
                         {
                             break;

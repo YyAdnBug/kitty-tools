@@ -244,7 +244,15 @@ internal sealed unsafe partial class NoticeHost
     private long _contentChangedAt;
     private long _hideDeadline;
     private long _remainingMs;
-    private (string Title, string Detail, NoticeTone Tone, double? Fraction, NoticeAction[] Actions)? _pending;
+    private (string Title, string Detail, NoticeTone Tone, double? Fraction, NoticeAction[] Actions, ImageSource? Image)? _pending;
+
+    /// <summary>
+    /// 底部样式再往上让多少（DIP，PLAN-v43）：录音控制条照 mac 离底 24 时，提示出在它上面、不盖住它；控制条收起时归 0。
+    /// </summary>
+    public static double BottomRaise { get; set; }
+
+    /// <summary>标题前面那张小图（PLAN-v43：修剪、转 GIF 的结果带封面，mac 结果岛的前导小图）；有图时不画语气图标。</summary>
+    private readonly Border _leading;
 
     private NoticeHost()
     {
@@ -254,6 +262,15 @@ internal sealed unsafe partial class NoticeHost
         {
             FontSize = 16,
             VerticalAlignment = VerticalAlignment.Center,
+        };
+        _leading = new Border
+        {
+            Width = 32,
+            Height = 32,
+            CornerRadius = new CornerRadius(4),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+            Child = new Image { Stretch = Stretch.UniformToFill },
         };
         _title = new TextBlock
         {
@@ -291,6 +308,9 @@ internal sealed unsafe partial class NoticeHost
         };
         _close = MakeCloseButton();
         var row = _row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Height = RowHeight };
+        // 小图只是封面，读屏只念标题和详情
+        AutomationProperties.SetAccessibilityView(_leading, AccessibilityView.Raw);
+        row.Children.Add(_leading);
         row.Children.Add(_icon);
         row.Children.Add(texts);
         row.Children.Add(_buttons);
@@ -670,6 +690,14 @@ internal sealed unsafe partial class NoticeHost
         _current.ShowCore(title, detail, tone, null, actions);
     }
 
+    /// <summary>同 Show，标题前面多一张小图（修剪、转 GIF 的结果带封面，PLAN-v43）。</summary>
+    public static void ShowWithImage(string title, string detail, NoticeTone tone, ImageSource? image, params NoticeAction[] actions)
+    {
+        ApplyPosition();
+        _current ??= new NoticeHost();
+        _current.ShowCore(title, detail, tone, null, actions, image);
+    }
+
     /// <summary>
     /// 进行中、报得出百分比（<paramref name="fraction"/> 0–1）：标题后面一条 56 宽的系统进度条，详情照旧写百分比。
     /// 同一个标题再调就原地改（只动进度条和宽度），不重新出场、不播报；一直挂着，60 s 兜底。只在 UI 线程调。
@@ -682,13 +710,13 @@ internal sealed unsafe partial class NoticeHost
     }
 
     /// <summary>换上这一条；false = 「全屏时藏起来」没出（悬停着排队的算出了）。</summary>
-    private bool ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions)
+    private bool ShowCore(string title, string detail, NoticeTone tone, double? fraction, NoticeAction[] actions, ImageSource? image = null)
     {
         var quiet = fraction is not null && _progress && _visible && _title.Text == title;
         // H13：鼠标在上面时来的新提示先排着（只留最新一条）；进行中那条的进度和结果原地换。
         if (_hovered && !_progress)
         {
-            _pending = (title, detail, tone, fraction, actions);
+            _pending = (title, detail, tone, fraction, actions, image);
             return true;
         }
 
@@ -719,6 +747,13 @@ internal sealed unsafe partial class NoticeHost
         }
 
         ApplyTone(tone);
+        if (_leading.Child is Image leading)
+        {
+            leading.Source = image;
+        }
+
+        _leading.Visibility = image is null ? Visibility.Collapsed : Visibility.Visible;
+        _icon.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
         var dwell = NoticeRules.Seconds(_progress, error: tone == NoticeTone.Error, warning: tone == NoticeTone.Warning,
             hasDetail: !string.IsNullOrEmpty(detail), hasActions: actions.Length > 0, length: SettingsService.Current.NoticeLength);
         _contentChangedAt = Environment.TickCount64;
@@ -819,7 +854,7 @@ internal sealed unsafe partial class NoticeHost
         var display = (_visible || _wings) && !atCursor ? Displays.AtWindow(_hwnd) : Displays.AtCursor();
         var stage = _top
             ? MonitorLayout.NoticeTop(display.Work, display.Scale, StageWidth, StageHeight, TopGap - TravelDip)
-            : MonitorLayout.Notice(display.Work, display.Scale, StageWidth, StageHeight, BottomGap - TravelDip);
+            : MonitorLayout.Notice(display.Work, display.Scale, StageWidth, StageHeight, BottomGap + BottomRaise - TravelDip);
         var position = _window.AppWindow.Position;
         var size = _window.AppWindow.Size;
         var moved = position.X != stage.X || position.Y != stage.Y || size.Width != stage.Width || size.Height != stage.Height;
@@ -1058,7 +1093,7 @@ internal sealed unsafe partial class NoticeHost
         if (_pending is { } pending)
         {
             _pending = null;
-            if (ShowCore(pending.Title, pending.Detail, pending.Tone, pending.Fraction, pending.Actions))
+            if (ShowCore(pending.Title, pending.Detail, pending.Tone, pending.Fraction, pending.Actions, pending.Image))
             {
                 return;
             }

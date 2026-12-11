@@ -1,5 +1,7 @@
 // 录屏压缩（PLAN-v6 第 3 批）：MediaTranscoder 把 MP4 重编一遍，码率降到原来的 45%（目标 < 60%）；
 // 分辨率 / 帧率 / 音轨不变，输出「原名 压缩版.mp4」。进度写在 CompressionService.Progress，托盘那一项显示「压缩中 43%」。
+// 提示的话照 mac VideoJob.compress（PLAN-v43）：「正在压缩…」+ 百分比，好了「已压缩 · 121.8 MB → 29.3 MB」，取消了进度收起、不另说；
+// 同一段正在转 GIF / 修剪时说「这一段还没做完」（VideoJobs）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Foundation;
@@ -17,9 +19,6 @@ internal static class CompressionService
 
     public static bool IsRunning => _running is not null;
 
-    /// <summary>正在压的那一段（修剪窗口认「这一段还没做完」，PLAN-v43）；没在压是 null。</summary>
-    public static string? Source { get; private set; }
-
     public static async Task<string?> CompressLastAsync()
     {
         var path = RecordingHost.LastPath;
@@ -36,16 +35,21 @@ internal static class CompressionService
     {
         if (IsRunning)
         {
-            NoticeHost.Show(T("正在压缩"), T("等这一轮做完"), NoticeTone.Warning);
+            NoticeHost.Show(T("正在压缩…"), T("等这一轮做完"), NoticeTone.Warning);
             return null;
         }
 
         var original = new FileInfo(source).Length;
         var final = CompressionRules.OutputPath(source);
-        var temporary = Path.Combine(
-            Path.GetDirectoryName(final) ?? ".", $".kitty-compress-{Guid.NewGuid():N}.tmp.mp4");
+        // 写到一半的在 %TEMP%\kitty-video\（录屏文件夹里看不见，中途退出的下次启动清掉，VideoJobs）
+        var temporary = VideoJobs.Temporary("compress", ".mp4");
+        // 同一段正在转 GIF / 修剪：「这一段还没做完」（登记在最后一个可能抛的地方之后，finally 里一定 End）
+        if (!VideoJobs.TryBegin(source))
+        {
+            return null;
+        }
+
         Progress = 0;
-        Source = source;
         try
         {
             // 报得出百分比：轻提示带细进度条（PLAN-v7 §3.4）。进度回调在后台线程，切回 UI 线程再改；
@@ -53,7 +57,7 @@ internal static class CompressionService
             var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             var shownPercent = 0;
             var cancel = new NoticeAction(T("取消"), Cancel);
-            NoticeHost.ShowProgress(T("正在压缩录屏"), T("目标不超过原文件的 60% · {0}%", 0), 0, cancel);
+            NoticeHost.ShowProgress(T("正在压缩…"), "0%", 0, cancel);
             var file = await StorageFile.GetFileFromPathAsync(source);
             var profile = await MediaEncodingProfile.CreateFromFileAsync(file);
             var video = await file.Properties.GetVideoPropertiesAsync();
@@ -101,8 +105,7 @@ internal static class CompressionService
                     {
                         if (_running is not null)
                         {
-                            NoticeHost.ShowProgress(
-                                T("正在压缩录屏"), T("目标不超过原文件的 60% · {0}%", percent), percent / 100.0, cancel);
+                            NoticeHost.ShowProgress(T("正在压缩…"), $"{percent}%", percent / 100.0, cancel);
                         }
                     });
                 }
@@ -127,11 +130,17 @@ internal static class CompressionService
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Video);
             ScreenshotCard.ShowFile(final, ShotKind.Video);
             NoticeHost.Show(
-                T("压缩完成"),
-                T("{0:F1} MB（原来的 {1}%）· {2}", size / 1024.0 / 1024.0, percent, Path.GetFileName(final)),
+                T("已压缩"),
+                $"{Sizes.Text(original)} → {Sizes.Text(size)}",
                 CompressionRules.IsSmallEnough(original, size) ? NoticeTone.Normal : NoticeTone.Warning,
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException)
+        {
+            // 取消了：进度提示收起，不另说（同 mac）
+            NoticeHost.HideNow();
+            return null;
         }
         catch (Exception ex)
         {
@@ -143,7 +152,7 @@ internal static class CompressionService
         {
             _running = null;
             Progress = 0;
-            Source = null;
+            VideoJobs.End(source);
             TryDelete(temporary);
         }
     }

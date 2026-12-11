@@ -42,6 +42,12 @@ internal static partial class HudFrame
     /// </summary>
     public static void Close(Window window)
     {
+        if (Resizing.TryGetValue(window, out var running))
+        {
+            running.Timer.Stop();
+            Resizing.Remove(window);
+        }
+
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var disabled = 1;
         DwmSetWindowAttribute(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref disabled, sizeof(int));
@@ -97,8 +103,58 @@ internal static partial class HudFrame
         var left = appWindow.Position.X + frameX / 2;
         var top = appWindow.Position.Y + frameY / 2;
         var x = HudPlacement.RightAnchoredX(left + client.Width + shift, width, display.Work.Left, display.Work.Right);
-        appWindow.MoveAndResize(WithFrame(window, new RectInt32(x, top, width, client.Height)));
+        var target = WithFrame(window, new RectInt32(x, top, width, client.Height));
+        if (Resizing.TryGetValue(window, out var running))
+        {
+            if (running.Target.Equals(target))
+            {
+                return;
+            }
+
+            running.Timer.Stop();
+            Resizing.Remove(window);
+        }
+
+        // 宽度变了走 settle（mac：窗口帧走弹簧、右边线不动；这里 0.25 s 缓出）；减弱动态效果时当场换
+        if (Motion.Reduced)
+        {
+            appWindow.MoveAndResize(target);
+            return;
+        }
+
+        var from = new RectInt32(appWindow.Position.X, appWindow.Position.Y, appWindow.Size.Width, appWindow.Size.Height);
+        var started = Environment.TickCount64;
+        var timer = window.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(15);
+        timer.IsRepeating = true;
+        Resizing.AddOrUpdate(window, new Resize(timer, target));
+        timer.Tick += (_, _) =>
+        {
+            var t = Math.Min(1, (Environment.TickCount64 - started) / 250.0);
+            var eased = 1 - Math.Pow(1 - t, 3);
+            int Lerp(int a, int b) => a + (int)Math.Round((b - a) * eased);
+            try
+            {
+                appWindow.MoveAndResize(new RectInt32(Lerp(from.X, target.X), target.Y, Lerp(from.Width, target.Width), target.Height));
+            }
+            catch
+            {
+                t = 1;
+            }
+
+            if (t >= 1)
+            {
+                timer.Stop();
+                Resizing.Remove(window);
+            }
+        };
+        timer.Start();
     }
+
+    /// <summary>正在缓动的宽度（同一个目标不重开）。</summary>
+    private sealed record Resize(Microsoft.UI.Dispatching.DispatcherQueueTimer Timer, RectInt32 Target);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, Resize> Resizing = new();
 
     /// <summary>
     /// 按住 <paramref name="surface"/> 上按钮以外的地方拖着窗口走（按钮自己吃掉按下，点按钮不会拖）。

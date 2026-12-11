@@ -15,6 +15,9 @@ internal static class RecordingCountdown
     private static int _remaining;
     private static int? _escape;
 
+    /// <summary>临时 Esc 挂上了（倒数条的 ✕ 提示写不写「（Esc）」、开始时念不念「按 Esc 取消」，同 mac）。</summary>
+    public static bool HoldsEscape => _escape is not null;
+
     public static bool Active { get; private set; }
 
     public static void Start(PixelBounds region, IntPtr window = default)

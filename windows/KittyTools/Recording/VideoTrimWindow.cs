@@ -1,20 +1,26 @@
-// 录屏的修剪窗口（PLAN-v43 R225，mac 第七轮体检 N5 fcbd7975 Screenshot/VideoTrimWindow.swift）：视频卡、晾衣绳、截图历史里录屏的「修剪…」打开。
-// 普通窗口（同截图历史窗口），标题「修剪「文件名」」（不带扩展名）；上面是画面（按比例缩进 800 × 500、不放大、不小于 520 × 260，多出来的是黑边，TrimRules.PreviewSize），
-// 下面两条滑块「开头」「结尾」（拖哪条画面就跳到哪一帧）、留下多长，右下「取消」「修剪」；Enter 修剪、Esc 取消。
-// 两头都没动、剩下的不到一帧时「修剪」是灰的（TrimRules.Kept，不导出一份一样的）。修剪交给 TrimService（原文件旁边另存「… 修剪版」）。
-// 同一个文件再点只把开着的那扇拿到前面。开之前先读：文件不在了、打不开、没有画面、时长是 0 → 提示「这段录屏打不开」、不开窗口。
-// 和 mac 不一样（PLAN-v43 §6）：mac 用系统播放器自带的修剪条（AVPlayerView.beginTrimming：胶片条、黄色的两头、边放边剪）；Windows 没有系统的修剪控件，
-// 换成两条滑块 + 一帧画面，不能边放边看。
-// ponytail: 画面一次只取一帧（拖的时候取最后要的那一帧，前一帧没取完就排着）；要边放边剪就换成 MediaPlayerElement + 自己画的两头。
+// 录屏的修剪窗口（PLAN-v43 R225，mac 第七轮体检 N5 fcbd7975 Screenshot/VideoTrimWindow.swift + AVPlayerView 自带的修剪条）：视频卡、晾衣绳、截图历史里录屏的
+// 「修剪…」打开。普通窗口（同截图历史窗口，任务栏有按钮），标题「修剪「文件名」」（不带扩展名）；深色，上面是播放器（MediaPlayerElement，按画面比例
+// 缩进 800 × 500、不放大，能拉大，画面最小 520 × 260，TrimRules.PreviewSize），下面是修剪条：[▶] [胶片条：两头黄色的把手、中间是留下的一段、
+// 外面压暗，白色的播放头] [开头 – 结尾] [取消] [修剪]。拖两头选首尾（画面跟着跳到那一帧），在条上点 / 拖是挪播放头；▶ 只在留下的那一段里放，
+// 放到结尾停回开头；空格放 / 停，Enter 修剪，Esc 取消。两头都没动、剩下的不到一帧时「修剪」是灰的（TrimRules.Kept，不导出一份一样的）。
+// 修剪交给 TrimService（原文件旁边另存「… 修剪版」）。同一个文件再点只把开着的那扇拿到前面；开之前先读：文件不在了「文件已经不在了」，
+// 打不开、没画面、时长 0「这段录屏打不开」，正在转 GIF / 压缩 / 修剪的那一段「这一段还没做完」，都不开窗口。
+// 和 mac 不一样：修剪条是自己画的（Windows 没有系统的修剪控件），颜色照 mac 系统修剪条的黄；mac 修剪条的键盘细节（方向键挪把手）没做。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Media.Core;
 using Windows.Media.Editing;
+using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.System;
 using Windows.UI;
@@ -26,119 +32,191 @@ internal sealed class VideoTrimWindow : Window
     /// <summary>开着的修剪窗口，按文件认（同一个文件再点只拿到前面）。</summary>
     private static readonly Dictionary<string, VideoTrimWindow> Opened = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>修剪条那一排多高、胶片条多高、两头的把手多宽（DIP）。</summary>
+    private const double BarHeight = 64;
+    private const double StripHeight = 44;
+    private const double HandleWidth = 12;
+
+    /// <summary>胶片条上几张缩略图。</summary>
+    private const int Frames = 10;
+
+    /// <summary>修剪条两头和边框的黄（mac 系统修剪条）。</summary>
+    private static readonly Color HandleColor = Color.FromArgb(255, 255, 204, 0);
+
     private readonly string _source;
     private readonly bool _showCard;
     private readonly MediaComposition _composition;
     private readonly double _duration;
-    private readonly int _frameWidth;
-    private readonly int _frameHeight;
-    private readonly Image _preview;
-    private readonly Slider _start;
-    private readonly Slider _end;
-    private readonly TextBlock _startTime;
-    private readonly TextBlock _endTime;
-    private readonly TextBlock _kept;
+    private readonly int _videoWidth;
+    private readonly int _videoHeight;
+    private readonly MediaPlayer _player = new() { AutoPlay = false, IsLoopingEnabled = false };
+    private readonly Grid _frames = new() { IsHitTestVisible = false };
+    private readonly Canvas _marks = new() { Background = new SolidColorBrush(Colors.Transparent) };
+    private readonly Rectangle _shadeLeft = Shade();
+    private readonly Rectangle _shadeRight = Shade();
+    private readonly Border _frame;
+    private readonly Border _handleLeft;
+    private readonly Border _handleRight;
+    private readonly Rectangle _playhead = new() { Width = 2, Height = StripHeight + 6, Fill = new SolidColorBrush(Colors.White), IsHitTestVisible = false };
+    private readonly TextBlock _times = new() { VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Theme.Shot.HudTextSecondary) };
+    private readonly Button _play;
     private readonly Button _trim;
-    private bool _previewing;
-    private double? _wanted;
+    private readonly DispatcherQueueTimer _tick;
+    private double _start;
+    private double _end;
+    private Drag _drag;
 
-    private VideoTrimWindow(string source, bool showCard, MediaComposition composition, double duration, int width, int height)
+    private enum Drag
+    {
+        None,
+        Start,
+        End,
+        Playhead,
+    }
+
+    private VideoTrimWindow(StorageFile file, string source, bool showCard, MediaComposition composition, double duration, int width, int height)
     {
         _source = source;
         _showCard = showCard;
         _composition = composition;
         _duration = duration;
+        _videoWidth = width;
+        _videoHeight = height;
+        _end = duration;
         // 标题写不带扩展名的文件名（同 mac deletingPathExtension）
         Title = T("修剪「{0}」", Path.GetFileNameWithoutExtension(source));
         SystemBackdrop = null;
 
-        var (previewWidth, previewHeight) = TrimRules.PreviewSize(width, height);
-        var scale = Displays.SystemScale;
-        _frameWidth = Math.Max(1, (int)Math.Round(previewWidth * scale));
-        _frameHeight = Math.Max(1, (int)Math.Round(previewHeight * scale));
-        _preview = new Image { Stretch = Stretch.Uniform };
-        AutomationProperties.SetName(_preview, T("画面"));
-        var stage = new Border
+        // ---- 播放器
+        _player.Source = MediaSource.CreateFromStorageFile(file);
+        var view = new MediaPlayerElement
         {
-            Width = previewWidth,
-            Height = previewHeight,
-            Background = new SolidColorBrush(Colors.Black),
-            Child = _preview,
+            AreTransportControlsEnabled = false,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
         };
+        view.SetMediaPlayer(_player);
+        AutomationProperties.SetName(view, T("画面"));
 
-        _start = TimeSlider(duration, 0, T("开头"));
-        _end = TimeSlider(duration, duration, T("结尾"));
-        _startTime = TimeLabel();
-        _endTime = TimeLabel();
-        var sliders = new Grid { ColumnSpacing = 12, RowSpacing = 4, Margin = new Thickness(16, 12, 16, 0) };
-        sliders.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        sliders.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        sliders.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
-        sliders.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        sliders.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        AddRow(sliders, 0, T("开头"), _start, _startTime);
-        AddRow(sliders, 1, T("结尾"), _end, _endTime);
-
-        _kept = new TextBlock
+        // ---- 修剪条：[▶] [胶片条] [时间] [取消] [修剪]
+        _play = new Button
         {
-            Foreground = Theme.SecondaryText(),
-            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Content = new FontIcon { Glyph = Glyphs.Play, FontSize = 14 },
+            Width = 32,
+            Height = 32,
+            Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        var cancel = new Button { Content = T("取消"), MinWidth = 88 };
-        cancel.Click += (_, _) => Close();
-        _trim = new Button { Content = T("修剪"), MinWidth = 88, Style = Theme.Style("AccentButtonStyle") };
-        _trim.Click += (_, _) => Trim();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, _trim } };
-        var bottom = new Grid { ColumnSpacing = 12, Margin = new Thickness(16, 8, 16, 16) };
-        bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bottom.Children.Add(_kept);
-        Grid.SetColumn(buttons, 1);
-        bottom.Children.Add(buttons);
+        HudParts.Describe(_play, T("播放"), T("播放"));
+        _play.Click += (_, _) => TogglePlay();
 
-        var root = new StackPanel
+        _frame = new Border
         {
-            RequestedTheme = Theme.ElementTheme,
-            Background = Theme.Brush("Kitty.PageBackground", Color.FromArgb(255, 243, 243, 243)),
-            Children = { stage, sliders, bottom },
+            BorderBrush = new SolidColorBrush(HandleColor),
+            BorderThickness = new Thickness(0, 3, 0, 3),
+            Height = StripHeight,
+            IsHitTestVisible = false,
         };
-        root.KeyDown += (_, e) =>
+        _handleLeft = HandleBar(left: true);
+        _handleRight = HandleBar(left: false);
+        _marks.Children.Add(_shadeLeft);
+        _marks.Children.Add(_shadeRight);
+        _marks.Children.Add(_frame);
+        _marks.Children.Add(_handleLeft);
+        _marks.Children.Add(_handleRight);
+        _marks.Children.Add(_playhead);
+        _frames.Margin = new Thickness(HandleWidth, 3, HandleWidth, 3);
+        for (var index = 0; index < Frames; index++)
         {
-            if (e.Key == VirtualKey.Escape)
-            {
-                e.Handled = true;
-                Close();
-            }
-            else if (e.Key == VirtualKey.Enter)
-            {
-                e.Handled = true;
-                Trim();
-            }
+            _frames.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+
+        var strip = new Grid
+        {
+            Height = StripHeight,
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Color.FromArgb(255, 40, 40, 40)),
+            CornerRadius = new CornerRadius(6),
+            Children = { _frames, _marks },
         };
+        AutomationProperties.SetName(strip, T("修剪条：拖两头选留下的一段"));
+        _marks.SizeChanged += (_, _) => Arrange();
+        _marks.PointerPressed += OnPressed;
+        _marks.PointerMoved += OnMoved;
+        _marks.PointerReleased += (_, _) => _drag = Drag.None;
+        _marks.PointerCaptureLost += (_, _) => _drag = Drag.None;
+
+        var cancel = new Button { Content = T("取消"), MinWidth = 72, VerticalAlignment = VerticalAlignment.Center };
+        cancel.Click += (_, _) => Close();
+        _trim = new Button
+        {
+            Content = T("修剪"),
+            MinWidth = 72,
+            Style = Theme.Style("AccentButtonStyle"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _trim.Click += (_, _) => Trim();
+        var bar = new Grid { Height = BarHeight, Padding = new Thickness(12, 0, 12, 0), ColumnSpacing = 10 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Place(bar, _play, 0);
+        Place(bar, strip, 1);
+        Place(bar, _times, 2);
+        Place(bar, cancel, 3);
+        Place(bar, _trim, 4);
+
+        var root = new Grid
+        {
+            // 播放器的窗口一律深色（同 mac 的 AVPlayerView）
+            RequestedTheme = ElementTheme.Dark,
+            Background = new SolidColorBrush(Colors.Black),
+        };
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.Children.Add(view);
+        var barBack = new Border { Background = new SolidColorBrush(Color.FromArgb(255, 30, 30, 30)), Child = bar };
+        Grid.SetRow(barBack, 1);
+        root.Children.Add(barBack);
+        root.KeyDown += OnKeyDown;
         Content = root;
 
-        // 窗口 = 画面那么宽，高 = 画面 + 两条滑块 + 底下一行（约 140）
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(
-            (int)Math.Round(previewWidth * scale), (int)Math.Round((previewHeight + 140) * scale)));
+        // 窗口内容 = 画面（按比例缩进 800 × 500、不放大、不小于 520 × 260）+ 修剪条；能拉大，最小同 mac
+        var (previewWidth, previewHeight) = TrimRules.PreviewSize(width, height);
+        var scale = Displays.SystemScale;
+        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(
+            (int)Math.Round(previewWidth * scale), (int)Math.Round((previewHeight + BarHeight) * scale)));
+        if (AppWindow.Presenter is OverlappedPresenter overlapped)
+        {
+            overlapped.PreferredMinimumWidth = (int)Math.Round(TrimRules.MinWidth * scale);
+            overlapped.PreferredMinimumHeight = (int)Math.Round((TrimRules.MinHeight + BarHeight + 32) * scale);
+        }
+
         AppWindow.SetIcon(Paths.AppIconFile);
         Theme.ApplyTitleBar(AppWindow);
+
+        _tick = DispatcherQueue.CreateTimer();
+        _tick.Interval = TimeSpan.FromMilliseconds(50);
+        _tick.IsRepeating = true;
+        _tick.Tick += (_, _) => Follow();
+        _tick.Start();
         Closed += (_, _) =>
         {
+            _tick.Stop();
             Opened.Remove(_source);
-            _preview.Source = null;
+            _player.Dispose();
+            _frames.Children.Clear();
             IdleReclaimer.Schedule();
         };
-
-        _start.ValueChanged += (_, _) => Moved(_start);
-        _end.ValueChanged += (_, _) => Moved(_end);
         Update();
-        Preview(0);
+        _ = FillFramesAsync();
     }
 
     /// <summary>
-    /// 打开一段录屏的修剪窗口（已经开着就拿到前面）；读不出来的不开、说一声；正在压缩 / 转 GIF 的那一段说「这一段还没做完」、不开（同 mac）。
+    /// 打开一段录屏的修剪窗口（已经开着就拿到前面）；读不出来的不开、说一声；正在转 GIF / 压缩 / 修剪的那一段说「这一段还没做完」、不开（同 mac）。
     /// showCard：从角落的视频卡打开的（修剪好了在角落叠一张修剪版的卡）。
     /// </summary>
     public static async Task ShowAsync(string source, bool showCard = false)
@@ -149,16 +227,15 @@ internal sealed class VideoTrimWindow : Window
             return;
         }
 
-        if (string.Equals(CompressionService.Source, source, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(GifService.Source, source, StringComparison.OrdinalIgnoreCase))
-        {
-            NoticeHost.Show(T("这一段还没做完"), Path.GetFileName(source), NoticeTone.Normal);
-            return;
-        }
-
         if (!File.Exists(source))
         {
             NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(source), NoticeTone.Warning);
+            return;
+        }
+
+        if (VideoJobs.IsBusy(source))
+        {
+            NoticeHost.Show(T("这一段还没做完"), Path.GetFileName(source), NoticeTone.Warning);
             return;
         }
 
@@ -173,9 +250,16 @@ internal sealed class VideoTrimWindow : Window
                 throw new InvalidDataException();
             }
 
+            // 读的这一会儿又点了一次：已经开出来的那扇拿到前面，不另开（同 mac VideoTrimWindow.open 读完再查一次）
+            if (Opened.TryGetValue(source, out open))
+            {
+                open.Activate();
+                return;
+            }
+
             var composition = new MediaComposition();
             composition.Clips.Add(clip);
-            var window = new VideoTrimWindow(source, showCard, composition, seconds, (int)properties.Width, (int)properties.Height);
+            var window = new VideoTrimWindow(file, source, showCard, composition, seconds, (int)properties.Width, (int)properties.Height);
             Opened[source] = window;
             window.Activate();
             Log.Info("video.trim-window");
@@ -187,111 +271,228 @@ internal sealed class VideoTrimWindow : Window
         }
     }
 
-    /// <summary>一条时间滑块（秒）：先设上限再设值（反过来值会被默认的上限 100 夹掉）。</summary>
-    private static Slider TimeSlider(double maximum, double value, string name)
+    private static Rectangle Shade() => new()
     {
-        var slider = new Slider
-        {
-            Minimum = 0,
-            Maximum = maximum,
-            Value = value,
-            StepFrequency = 0.1,
-            IsThumbToolTipEnabled = false,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        AutomationProperties.SetName(slider, name);
-        return slider;
-    }
-
-    private static TextBlock TimeLabel() => new()
-    {
-        FontSize = Theme.FontSize("Kitty.FontSize.Body"),
-        VerticalAlignment = VerticalAlignment.Center,
-        HorizontalAlignment = HorizontalAlignment.Right,
+        Height = StripHeight,
+        Fill = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
+        IsHitTestVisible = false,
     };
 
-    private static void AddRow(Grid grid, int row, string title, Slider slider, TextBlock time)
+    /// <summary>一头的把手：黄色、外侧圆角，中间一道深色的竖线当抓手。</summary>
+    private static Border HandleBar(bool left) => new()
     {
-        var label = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetRow(label, row);
-        Grid.SetRow(slider, row);
-        Grid.SetColumn(slider, 1);
-        Grid.SetRow(time, row);
-        Grid.SetColumn(time, 2);
-        grid.Children.Add(label);
-        grid.Children.Add(slider);
-        grid.Children.Add(time);
-    }
-
-    /// <summary>拖了一条：开头不越过结尾（反过来也一样），画面跳到拖的那一条的位置。</summary>
-    private void Moved(Slider which)
-    {
-        if (_start.Value > _end.Value)
+        Width = HandleWidth,
+        Height = StripHeight,
+        Background = new SolidColorBrush(HandleColor),
+        CornerRadius = left ? new CornerRadius(6, 0, 0, 6) : new CornerRadius(0, 6, 6, 0),
+        IsHitTestVisible = false,
+        Child = new Rectangle
         {
-            if (ReferenceEquals(which, _start))
-            {
-                _end.Value = _start.Value;
-            }
-            else
-            {
-                _start.Value = _end.Value;
-            }
-        }
+            Width = 2,
+            Height = 14,
+            RadiusX = 1,
+            RadiusY = 1,
+            Fill = new SolidColorBrush(Color.FromArgb(200, 60, 45, 0)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        },
+    };
 
-        Update();
-        Preview(which.Value);
+    private static void Place(Grid grid, FrameworkElement element, int column)
+    {
+        Grid.SetColumn(element, column);
+        grid.Children.Add(element);
     }
 
-    /// <summary>两边的时间、留下多长、「修剪」能不能点。</summary>
-    private void Update()
+    /// <summary>时刻 → 胶片条上的横坐标（两头留出把手的宽）。</summary>
+    private double X(double seconds)
     {
-        _startTime.Text = CapsuleActivities.Clock((long)Math.Floor(_start.Value));
-        _endTime.Text = CapsuleActivities.Clock((long)Math.Ceiling(_end.Value));
-        var kept = TrimRules.Kept(_start.Value, _end.Value, _duration);
-        _trim.IsEnabled = kept is not null;
-        _kept.Text = kept is { } range
-            ? T("留下 {0}，存成「{1}」", CapsuleActivities.Clock((long)Math.Round(range.End - range.Start)), Path.GetFileName(TrimRules.OutputPath(_source)))
-            : T("拖「开头」「结尾」选要留下的一段");
+        var inner = Math.Max(1, _marks.ActualWidth - 2 * HandleWidth);
+        return HandleWidth + inner * Math.Clamp(seconds / _duration, 0, 1);
     }
 
-    /// <summary>画面跳到 seconds 那一帧：上一帧还没取完就记下最后要的，取完再取它。</summary>
-    private async void Preview(double seconds)
+    /// <summary>横坐标 → 时刻（夹进整段）。</summary>
+    private double Seconds(double x)
     {
-        if (_previewing)
+        var inner = Math.Max(1, _marks.ActualWidth - 2 * HandleWidth);
+        return Math.Clamp((x - HandleWidth) / inner * _duration, 0, _duration);
+    }
+
+    /// <summary>按现在的首尾和播放头摆两头、边框、压暗、播放头。</summary>
+    private void Arrange()
+    {
+        var width = _marks.ActualWidth;
+        if (width <= 0)
         {
-            _wanted = seconds;
             return;
         }
 
-        _previewing = true;
-        try
+        var left = X(_start);
+        var right = X(_end);
+        Canvas.SetLeft(_handleLeft, left - HandleWidth);
+        Canvas.SetLeft(_handleRight, right);
+        Canvas.SetLeft(_frame, left);
+        _frame.Width = Math.Max(0, right - left);
+        Canvas.SetLeft(_shadeLeft, 0);
+        _shadeLeft.Width = Math.Max(0, left - HandleWidth);
+        Canvas.SetLeft(_shadeRight, right + HandleWidth);
+        _shadeRight.Width = Math.Max(0, width - right - HandleWidth);
+        Canvas.SetLeft(_playhead, X(_player.PlaybackSession.Position.TotalSeconds) - 1);
+        Canvas.SetTop(_playhead, -3);
+    }
+
+    private void OnPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var x = e.GetCurrentPoint(_marks).Position.X;
+        var left = X(_start) - HandleWidth / 2;
+        var right = X(_end) + HandleWidth / 2;
+        // 离哪头近抓哪头（两头挨在一起时按在左半边抓开头）；都不近就是挪播放头
+        _drag = Math.Abs(x - left) <= HandleWidth && Math.Abs(x - left) <= Math.Abs(x - right) ? Drag.Start
+            : Math.Abs(x - right) <= HandleWidth ? Drag.End
+            : Drag.Playhead;
+        _marks.CapturePointer(e.Pointer);
+        Move(x);
+        e.Handled = true;
+    }
+
+    private void OnMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_drag != Drag.None)
         {
-            var at = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, Math.Max(0, _duration - 0.05)));
-            using var stream = await _composition.GetThumbnailAsync(
-                at, _frameWidth, _frameHeight, VideoFramePrecision.NearestFrame);
-            var image = new BitmapImage();
-            await image.SetSourceAsync(stream);
-            _preview.Source = image;
+            Move(e.GetCurrentPoint(_marks).Position.X);
         }
-        catch (Exception ex)
+    }
+
+    /// <summary>拖着：开头不越过结尾（反过来也一样），画面跳到拖到的那一帧；挪播放头只在留下的那一段里。</summary>
+    private void Move(double x)
+    {
+        var at = Seconds(x);
+        switch (_drag)
         {
-            Log.Warn($"video.trim-preview {ex.GetType().Name}");
-        }
-        finally
-        {
-            _previewing = false;
+            case Drag.Start:
+                _player.Pause();
+                _start = Math.Min(at, _end);
+                Seek(_start);
+                break;
+            case Drag.End:
+                _player.Pause();
+                _end = Math.Max(at, _start);
+                Seek(_end);
+                break;
+            case Drag.Playhead:
+                Seek(Math.Clamp(at, _start, _end));
+                break;
         }
 
-        if (_wanted is { } next)
+        Update();
+    }
+
+    private void Seek(double seconds) => _player.PlaybackSession.Position = TimeSpan.FromSeconds(seconds);
+
+    /// <summary>▶ / ⏸：只在留下的那一段里放；在结尾（或段外）按 ▶ 从开头放。</summary>
+    private void TogglePlay()
+    {
+        var session = _player.PlaybackSession;
+        if (session.PlaybackState == MediaPlaybackState.Playing)
         {
-            _wanted = null;
-            Preview(next);
+            _player.Pause();
+            return;
+        }
+
+        var at = session.Position.TotalSeconds;
+        if (at < _start || at >= _end - 0.05)
+        {
+            Seek(_start);
+        }
+
+        _player.Play();
+    }
+
+    /// <summary>每 50 ms：播放头跟上；放到结尾停回开头；▶ / ⏸ 的样子。</summary>
+    private void Follow()
+    {
+        var session = _player.PlaybackSession;
+        var playing = session.PlaybackState == MediaPlaybackState.Playing;
+        if (playing && session.Position.TotalSeconds >= _end)
+        {
+            _player.Pause();
+            Seek(_start);
+            playing = false;
+        }
+
+        if (_play.Content is FontIcon icon)
+        {
+            var glyph = playing ? Glyphs.Pause : Glyphs.Play;
+            if (icon.Glyph != glyph)
+            {
+                icon.Glyph = glyph;
+                HudParts.Describe(_play, playing ? T("暂停") : T("播放"), playing ? T("暂停") : T("播放"));
+            }
+        }
+
+        Arrange();
+    }
+
+    /// <summary>两边的时间、「修剪」能不能点。</summary>
+    private void Update()
+    {
+        var kept = TrimRules.Kept(_start, _end, _duration);
+        _trim.IsEnabled = kept is not null;
+        _times.Text = $"{CapsuleActivities.Clock((long)Math.Floor(_start))} – {CapsuleActivities.Clock((long)Math.Ceiling(_end))}";
+        AutomationProperties.SetName(_times, kept is { } range
+            ? T("留下 {0}，存成「{1}」", CapsuleActivities.Clock((long)Math.Round(range.End - range.Start)), Path.GetFileName(TrimRules.OutputPath(_source)))
+            : T("拖黄色的两头选要留下的一段"));
+        Arrange();
+    }
+
+    private void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case VirtualKey.Escape:
+                e.Handled = true;
+                Close();
+                break;
+            case VirtualKey.Enter:
+                e.Handled = true;
+                Trim();
+                break;
+            case VirtualKey.Space:
+                e.Handled = true;
+                TogglePlay();
+                break;
+        }
+    }
+
+    /// <summary>胶片条：整段均匀取几张缩略图，按画面的比例取（不拉变形），一格里 UniformToFill。</summary>
+    private async Task FillFramesAsync()
+    {
+        var scale = Displays.SystemScale;
+        var height = Math.Max(1, (int)Math.Round((StripHeight - 6) * scale));
+        var width = Math.Max(1, (int)Math.Round(height * (double)_videoWidth / _videoHeight));
+        for (var index = 0; index < Frames; index++)
+        {
+            try
+            {
+                var at = TimeSpan.FromSeconds(_duration * (index + 0.5) / Frames);
+                using var stream = await _composition.GetThumbnailAsync(at, width, height, VideoFramePrecision.NearestKeyFrame);
+                var bitmap = new BitmapImage();
+                await bitmap.SetSourceAsync(stream);
+                var image = new Image { Source = bitmap, Stretch = Stretch.UniformToFill };
+                Grid.SetColumn(image, index);
+                _frames.Children.Add(image);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"video.trim-frame {ex.GetType().Name}");
+                return;
+            }
         }
     }
 
     private void Trim()
     {
-        if (TrimRules.Kept(_start.Value, _end.Value, _duration) is not { } range)
+        if (TrimRules.Kept(_start, _end, _duration) is not { } range)
         {
             return;
         }

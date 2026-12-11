@@ -1,10 +1,11 @@
-// 录屏转 GIF（PLAN-v6 第 3 批）：MediaComposition 从 MP4 按 10 fps 抽帧（长边 800），
-// 每帧八叉树量化成 ≤ 256 色 + 局部调色板，交给 GifWriter 流式写出循环 GIF。
-// 进度写在 GifService.Progress；托盘那一项显示「转 GIF 43%」；能取消。
-// 录制条开着「GIF」时停下后也走这里（PLAN-v43 R224，mac 0.11.0 issue #73）：note 是先说的一句（录满 1 分钟自动停了），
-// fromRecording 时转不成 / 取消不自己出提示、交回 null，由 RecordingHost 把录像照常存成录屏并说一声。
-// 提示的话照 mac VideoJob.gif（PLAN-v43 §7）：进度「正在转成 GIF…」+ 百分比（超过 60 秒的先说「只转前 60 秒」），好了「已存成 GIF」+ 大小，
-// 转不成「没能转成 GIF」，取消了进度提示收起、不另说。
+// 录屏转 GIF（PLAN-v6 第 3 批；PLAN-v43 R224 照 mac VideoExport）：MediaComposition 从 MP4 每 1/15 s 抽一帧（宽不超过 960、高取偶数，
+// 最多前 60 秒，GifRules），每帧八叉树量化成 ≤ 256 色 + 局部调色板，交给 GifWriter 流式写出循环 GIF。
+// 一段同时只做一件、不同的段各转各的（VideoJobs，同 mac）；写到 %TEMP%\kitty-video\ 里，转好挪成「<原名>.gif」（重名加序号，不覆盖）。
+// 进度写在 GifService.Progress（最近报的那一段）；托盘那一项显示「转 GIF 43%」；进度提示上能取消（只取消这一段）。
+// 录制条开着「GIF」时停下后也走这里（mac 0.11.0 issue #73）：note 是先说的一句（录满 1 分钟自动停了）；转不成 / 取消交回 null，
+// RecordingHost 把录像照常存成录屏。
+// 提示的话照 mac VideoJob.gif：进度「正在转成 GIF…」+ 百分比（超过 60 秒的先说「只转前 60 秒」），好了「已存成 GIF」+ 大小，
+// 转不成「没能转成 GIF」+ 原因，取消了进度提示收起、不另说。
 using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -17,14 +18,12 @@ namespace KittyTools;
 
 internal static class GifService
 {
-    private static CancellationTokenSource? _cancel;
+    /// <summary>正在转的几段，各自的取消。</summary>
+    private static readonly Dictionary<string, CancellationTokenSource> Jobs = new(StringComparer.OrdinalIgnoreCase);
 
     public static double Progress { get; private set; }
 
-    public static bool IsRunning => _cancel is not null;
-
-    /// <summary>正在转的那一段（修剪窗口认「这一段还没做完」）；没在转是 null。</summary>
-    public static string? Source { get; private set; }
+    public static bool IsRunning => Jobs.Count > 0;
 
     public static async Task<string?> ConvertLastAsync()
     {
@@ -38,54 +37,55 @@ internal static class GifService
         return await ConvertAsync(path);
     }
 
-    public static async Task<string?> ConvertAsync(string source, string? note = null, bool fromRecording = false)
+    /// <summary>把 source 转成同名 .gif；交回存成的文件，转不成 / 取消 / 这一段正忙是 null（提示已经出了）。</summary>
+    public static async Task<string?> ConvertAsync(string source, string? note = null)
     {
-        if (IsRunning)
+        if (!VideoJobs.TryBegin(source))
         {
-            if (!fromRecording)
-            {
-                NoticeHost.Show(T("正在转成 GIF…"),
-                    string.Equals(Source, source, StringComparison.OrdinalIgnoreCase) ? T("这一段还没做完") : T("等这一轮做完"),
-                    NoticeTone.Warning);
-            }
-
             return null;
         }
 
+        var cancel = new CancellationTokenSource();
+        Jobs[source] = cancel;
+        Progress = 0;
         // 进度那一行（mac ShelfCard.progressDetail）：先说的那一句（录满 1 分钟、只转前 60 秒）+ 百分比
         var longNote = note;
         string Detail(int percent) => longNote is null ? $"{percent}%" : $"{longNote} · {percent}%";
-
-        _cancel = new CancellationTokenSource();
-        Source = source;
-        Progress = 0;
-        var final = Path.ChangeExtension(source, ".gif");
-        var temporary = final + ".tmp";
+        var temporary = VideoJobs.Temporary("gif", ".gif");
         try
         {
             // 报得出百分比：轻提示带细进度条（PLAN-v7 §3.4），这个循环在 UI 线程上，直接调。
-            var cancel = new NoticeAction(T("取消"), Cancel);
-            NoticeHost.ShowProgress(T("正在转成 GIF…"), Detail(0), 0, cancel);
+            var action = new NoticeAction(T("取消"), cancel.Cancel);
+            NoticeHost.ShowProgress(T("正在转成 GIF…"), Detail(0), 0, action);
             var shownPercent = 0;
             var file = await StorageFile.GetFileFromPathAsync(source);
             var clip = await MediaClip.CreateFromFileAsync(file);
             var composition = new MediaComposition();
             composition.Clips.Add(clip);
             var properties = clip.GetVideoEncodingProperties();
+            if (properties.Width == 0 || properties.Height == 0)
+            {
+                throw new InvalidDataException(T("视频里没有画面"));
+            }
+
             if (longNote is null && clip.OriginalDuration.TotalSeconds > GifRules.MaxSeconds)
             {
                 longNote = T("只转前 60 秒");
             }
 
             var target = GifRules.TargetSize((int)properties.Width, (int)properties.Height);
-            var seconds = Math.Min(GifRules.MaxSeconds, clip.OriginalDuration.TotalSeconds);
-            var frames = Math.Max(1, (int)(seconds * GifRules.TargetFps));
-            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.Read))
-            using (var writer = new GifWriter(stream, target.Width, target.Height, 100 / GifRules.TargetFps))
+            var frames = GifRules.FrameCount(clip.OriginalDuration.TotalSeconds);
+            if (frames == 0)
             {
-                for (var index = 0; index <= frames; index++)
+                throw new InvalidDataException(T("视频里没有画面"));
+            }
+
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.Read))
+            using (var writer = new GifWriter(stream, target.Width, target.Height, GifRules.FrameDelay))
+            {
+                for (var index = 0; index < frames; index++)
                 {
-                    _cancel.Token.ThrowIfCancellationRequested();
+                    cancel.Token.ThrowIfCancellationRequested();
                     var secondsAt = index / (double)GifRules.TargetFps;
                     using var image = await composition.GetThumbnailAsync(
                         TimeSpan.FromSeconds(secondsAt), target.Width, target.Height,
@@ -98,38 +98,37 @@ internal static class GifService
 
                     var (indices, palette) = OctreeQuantizer.Quantize(bgra, target.Width, target.Height);
                     writer.AddFrameWithPalette(indices, palette);
-                    Progress = (double)index / frames;
+                    Progress = (double)(index + 1) / frames;
                     var percent = (int)(Progress * 100);
-                    if (percent != shownPercent)
+                    if (percent != shownPercent && !cancel.IsCancellationRequested)
                     {
                         shownPercent = percent;
-                        NoticeHost.ShowProgress(T("正在转成 GIF…"), Detail(percent), Progress, cancel);
+                        NoticeHost.ShowProgress(T("正在转成 GIF…"), Detail(percent), Progress, action);
                     }
-                    if (writer.Frames >= GifRules.MaxFrames(GifRules.TargetFps))
-                    {
-                        break;
-                    }
+                }
+
+                cancel.Token.ThrowIfCancellationRequested();
+                if (writer.Frames == 0)
+                {
+                    throw new InvalidDataException(T("没能写入 GIF 文件"));
                 }
 
                 writer.Finish();
             }
 
-            if (File.Exists(final))
-            {
-                File.Delete(final);
-            }
-
-            File.Move(temporary, final, overwrite: true);
+            // 存成「<原名>.gif」，重名加序号（同 mac savedURL），不覆盖别人的文件
+            var final = GifRules.OutputPath(source);
+            File.Move(temporary, final);
             var size = new FileInfo(final).Length;
-            Log.Info($"video.gif {Path.GetFileName(final)} size={size}");
+            Log.Info($"video.gif size={size}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Gif);
             ScreenshotCard.ShowFile(final, ShotKind.Gif);
-            var bytes = size < 1024 * 1024 ? $"{Math.Max(1, size / 1024)} KB" : $"{size / 1024.0 / 1024.0:F1} MB";
-            NoticeHost.Show(T("已存成 GIF"), longNote is null ? bytes : $"{longNote} · {bytes}", NoticeTone.Normal,
-                NoticeActions.Reveal(final), NoticeActions.Open(final));
+            // 结果带第一帧的小图（mac 结果岛的前导小图）
+            NoticeHost.ShowWithImage(T("已存成 GIF"), longNote is null ? Sizes.Text(size) : $"{longNote} · {Sizes.Text(size)}", NoticeTone.Normal,
+                await VideoJobs.PosterAsync(final, gif: true), NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }
-        catch (OperationCanceledException)
+        catch (Exception) when (cancel.IsCancellationRequested)
         {
             // 取消了：进度提示收起，不另说（同 mac）
             NoticeHost.HideNow();
@@ -138,32 +137,36 @@ internal static class GifService
         catch (Exception ex)
         {
             Log.Error("video.gif-failed", ex);
-            if (!fromRecording)
-            {
-                NoticeHost.Show(T("没能转成 GIF"), T("解码 / 编码失败，详情看日志"), NoticeTone.Error);
-            }
-
+            NoticeHost.Show(T("没能转成 GIF"), ex is InvalidDataException ? ex.Message : T("解码 / 编码失败，详情看日志"), NoticeTone.Error);
             return null;
         }
         finally
         {
-            _cancel?.Dispose();
-            _cancel = null;
-            Source = null;
-            Progress = 0;
+            Jobs.Remove(source);
+            // cancel 不 Dispose：进度提示上的「取消」晚点一下也不会碰到释放掉的对象（它不占系统资源）
+            VideoJobs.End(source);
+            if (Jobs.Count == 0)
+            {
+                Progress = 0;
+            }
+
             TryDelete(temporary);
         }
     }
 
+    /// <summary>取消正在转的全部（托盘那一项）。</summary>
     public static void Cancel()
     {
-        try
+        foreach (var job in Jobs.Values.ToList())
         {
-            _cancel?.Cancel();
-        }
-        catch
-        {
-            // 已经结束了。
+            try
+            {
+                job.Cancel();
+            }
+            catch
+            {
+                // 已经结束了。
+            }
         }
     }
 

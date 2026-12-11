@@ -724,12 +724,11 @@ internal sealed partial class ShotHistoryWindow : Window
             // 录屏的转 GIF / 压缩（第四轮体检 U1）：以前只在角落卡上（卡滑走就找不到）和托盘里「最近录的那一段」。
             if (item.Kind == ShotKind.Video)
             {
-                recording.Add((Glyphs.Image, T("转成 GIF（10 fps，长边 800）"), null, () => ConvertRecording(item, gif: true),
-                    !GifService.IsRunning, false));
-                recording.Add((Glyphs.Down, T("压缩（不超过 60%）"), null, () => ConvertRecording(item, gif: false),
-                    !CompressionService.IsRunning, false));
+                // 名字同 mac「转成 GIF」「压缩」，不置灰（同一段正忙时点了说「这一段还没做完」，PLAN-v43）
+                recording.Add((Glyphs.Image, T("转成 GIF"), null, () => ConvertRecording(item, gif: true), true, false));
+                recording.Add((Glyphs.Down, T("压缩"), null, () => ConvertRecording(item, gif: false), true, false));
                 // 修剪首尾（PLAN-v43 R225，mac 第七轮体检 N5，符号同 mac 的剪刀）
-                recording.Add((Glyphs.Cut, T("修剪…"), null, () => TrimRecording(item), !TrimService.IsRunning, false));
+                recording.Add((Glyphs.Cut, T("修剪…"), null, () => TrimRecording(item), true, false));
             }
 
             recording.Add((Glyphs.Delete, T("从历史里删掉…"), "Delete", () => _ = ForgetAsync(item), true, true));

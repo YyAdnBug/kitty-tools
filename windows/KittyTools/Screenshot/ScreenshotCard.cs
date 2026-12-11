@@ -151,7 +151,7 @@ internal sealed partial class ScreenshotCard : Window
         _root.Children.Add(_image);
         if (file is not null)
         {
-            _marks = BuildRecordingMarks(kind);
+            _marks = BuildRecordingMarks(kind, cardHeight);
             _root.Children.Add(_marks);
         }
 
@@ -260,7 +260,8 @@ internal sealed partial class ScreenshotCard : Window
     /// 录完的卡（R1）：录屏 / GIF / 录音存好以后调。录屏取封面（和截图历史同一个取法）、GIF 用它自己、录音没有图。
     /// 「截完图放哪」选了「都不要」时不出。
     /// </summary>
-    public static async void ShowFile(string path, ShotKind kind)
+    /// <param name="poster">录音卡的波形图（PNG，PLAN-v43 R231：录完画的，mac 录音卡的 poster）；别的种类照旧自己读。</param>
+    public static async void ShowFile(string path, ShotKind kind, byte[]? poster = null)
     {
         if (SettingsService.Current.ShotPlacement == "none" || !File.Exists(path))
         {
@@ -276,7 +277,7 @@ internal sealed partial class ScreenshotCard : Window
 
         try
         {
-            byte[]? poster = kind switch
+            poster ??= kind switch
             {
                 ShotKind.Video => await ShotHistory.VideoPosterAsync(path),
                 ShotKind.Gif => await File.ReadAllBytesAsync(path),
@@ -449,24 +450,67 @@ internal sealed partial class ScreenshotCard : Window
     /// 录制卡常显的（mac 视频卡 / 录音卡 / GIF 卡）：左下一枚胶囊（11 号半粗、深色底、高 18、离角 6）写时长，GIF 卡写「GIF」；
     /// 录屏有封面时中间一个播放记号（点它不会播：双击才打开）。不接点击，悬停时淡掉。
     /// </summary>
-    private Grid BuildRecordingMarks(ShotKind kind)
+    private Grid BuildRecordingMarks(ShotKind kind, double cardHeight)
     {
         var marks = new Grid
         {
             IsHitTestVisible = false,
             OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
         };
+        // 尺寸同 mac FlyCard：播放圆 28（矮卡 22）、图标 12（矮卡 9），HUD 底 + 一圈 white 0.14 的内描边
+        var compact = cardHeight < 84;
+        var hairline = new SolidColorBrush(Theme.Shot.HudStroke);
         if (kind == ShotKind.Video && _png is not null)
         {
+            var side = compact ? 22 : 28;
             marks.Children.Add(new Border
             {
-                Width = 36,
-                Height = 36,
-                CornerRadius = new CornerRadius(18),
-                Background = new SolidColorBrush(Theme.Shot.CardScrim),
+                Width = side,
+                Height = side,
+                CornerRadius = new CornerRadius(side / 2.0),
+                Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
+                BorderBrush = hairline,
+                BorderThickness = new Thickness(0.5),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new FontIcon { Glyph = Glyphs.Play, FontSize = 16, Foreground = new SolidColorBrush(Theme.Shot.HudText) },
+                Child = new FontIcon { Glyph = Glyphs.Play, FontSize = compact ? 9 : 12, Foreground = new SolidColorBrush(Theme.Shot.HudText) },
+            });
+        }
+
+        // 录音卡左上 18 的波形记号（mac waveform 标记，HUD 底圆；三根竖条画的，Segoe 没有这个符号）
+        if (kind == ShotKind.Audio)
+        {
+            var wave = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 1.5,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            foreach (var height in new[] { 4.0, 8.0, 5.0 })
+            {
+                wave.Children.Add(new Border
+                {
+                    Width = 1.5,
+                    Height = height,
+                    CornerRadius = new CornerRadius(0.75),
+                    Background = new SolidColorBrush(Theme.Shot.HudText),
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
+
+            marks.Children.Add(new Border
+            {
+                Width = 18,
+                Height = 18,
+                Margin = new Thickness(6),
+                CornerRadius = new CornerRadius(9),
+                Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
+                BorderBrush = hairline,
+                BorderThickness = new Thickness(0.5),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = wave,
             });
         }
 
@@ -478,6 +522,8 @@ internal sealed partial class ScreenshotCard : Window
             Foreground = new SolidColorBrush(Theme.Shot.HudText),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        // 时长的数字等宽（mac monospacedDigit）
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(label, Microsoft.UI.Xaml.FontNumeralAlignment.Tabular);
         var chip = new Border
         {
             Height = 18,
@@ -485,6 +531,8 @@ internal sealed partial class ScreenshotCard : Window
             Margin = new Thickness(6),
             CornerRadius = new CornerRadius(9),
             Background = new SolidColorBrush(Theme.Shot.HudBackgroundStrong),
+            BorderBrush = hairline,
+            BorderThickness = new Thickness(0.5),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Bottom,
             Child = label,
@@ -832,15 +880,16 @@ internal sealed partial class ScreenshotCard : Window
             Add(T("共享…"), true, () => _ = ShareAsync());
             if (_kind == ShotKind.Video)
             {
-                Add(T("转成 GIF（10 fps，长边 800）"), !GifService.IsRunning, () => _ = GifService.ConvertAsync(file));
-                Add(T("压缩（不超过 60%）"), !CompressionService.IsRunning, () => _ = CompressionService.CompressAsync(file));
+                // 名字同 mac「转成 GIF」「压缩」；不置灰（同一段正忙时点了说「这一段还没做完」，VideoJobs）
+                Add(T("转成 GIF"), true, () => _ = GifService.ConvertAsync(file));
+                Add(T("压缩"), true, () => _ = CompressionService.CompressAsync(file));
             }
 
             Add(T("打开"), true, () => _ = OpenAsync());
             if (_kind == ShotKind.Video)
             {
                 // 修剪首尾（PLAN-v43 R225，mac 第七轮体检 N5）
-                Add(T("修剪…"), !TrimService.IsRunning, () => _ = VideoTrimWindow.ShowAsync(file, showCard: true));
+                Add(T("修剪…"), true, () => _ = VideoTrimWindow.ShowAsync(file, showCard: true));
             }
 
             Add(T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(file));

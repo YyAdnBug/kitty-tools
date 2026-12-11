@@ -235,7 +235,7 @@ internal sealed class ShellRuntime
         DesktopIcons.RecoverAfterCrash();
         _ = RecordingHost.RecoverOnStartupAsync();
         _ = AudioHost.RecoverOnStartupAsync();
-        TrimService.CleanUpOnStartup();
+        VideoJobs.CleanUpOnStartup();
 
         // REVIEW R11：截图卡片拖出去的临时 PNG 启动时清空（用时生成，不在每次拖出后删）。
         try
@@ -1718,16 +1718,18 @@ internal sealed class ShellRuntime
     /// </summary>
     private static void StopRecordingForSession(bool locking)
     {
+        // 原因同 mac（「锁屏时已自动停止」「睡眠前已自动停止」），提示是「已保存已录的部分」
+        var reason = locking ? T("锁屏时已自动停止") : T("睡眠前已自动停止");
         if (RecordingHost.IsRecording)
         {
             Log.Info("record.session-stop");
-            RecordingHost.Stop();
+            RecordingHost.StopFor(reason);
         }
 
         if (AudioHost.IsRecording && (!locking || AudioHost.RecordsSystemAudio))
         {
             Log.Info("audio.session-stop");
-            AudioHost.Stop();
+            AudioHost.StopFor(reason);
         }
     }
 

@@ -91,23 +91,53 @@ internal static class AudioHost
         else
         {
             IsArmed = true;
-            AudioHud.ShowPending();
+            // 先挂 Esc 再出控制条：✕ 的提示要知道有没有挂上
             HoldEscape();
+            AudioHud.ShowPending();
         }
     }
 
-    /// <summary>待录时挂临时 Esc（= ✕ 关闭），记下这一刻的前台；前台一换就放开、换回来再挂上。</summary>
+    /// <summary>临时 Esc 挂着（待录条 ✕ 的提示写不写「（Esc）」，同 mac）。</summary>
+    public static bool HoldsEscape => _escape is not null;
+
+    /// <summary>
+    /// 待录时挂临时 Esc（= ✕ 关闭），记下这一刻的前台；前台一换就放开、换回来再挂上。
+    /// 前台是 Kitty 自己的窗口（主界面、设置窗、截图遮罩……）时不挂：Esc 归那扇窗口（mac 把 Esc 转给本 App 的窗口）；
+    /// 从自家窗口打开的，等前台第一次换到别的程序再认它是「打开时的前台」。
+    /// </summary>
     private static void HoldEscape()
     {
         DropEscape();
-        _escapeFront = Windows.Win32.PInvoke.GetForegroundWindow();
+        var front = Foreground.Get();
+        _escapeFront = Foreground.IsOurs(front) ? default : front;
         HotKeyBlocker.ForegroundChanged += OnForegroundChanged;
-        _escape = EscapeKey.Push(Stop);
+        if (_escapeFront != default)
+        {
+            _escape = EscapeKey.Push(Stop);
+        }
     }
 
     private static void OnForegroundChanged(IntPtr hwnd)
     {
-        var home = new Windows.Win32.Foundation.HWND(hwnd) == _escapeFront;
+        var window = new Windows.Win32.Foundation.HWND(hwnd);
+        if (Foreground.IsOurs(window))
+        {
+            // 自家窗口在前：Esc 给它
+            if (_escape is not null)
+            {
+                EscapeKey.Pop(_escape);
+                _escape = null;
+            }
+
+            return;
+        }
+
+        if (_escapeFront == default)
+        {
+            _escapeFront = window;
+        }
+
+        var home = window == _escapeFront;
         if (home && _escape is null)
         {
             _escape = EscapeKey.Push(Stop);
@@ -179,6 +209,7 @@ internal static class AudioHost
         var missing = note is null && recorder.FellBack;
 
         _recorder = recorder;
+        Levels = new AudioLevels();
         SettingsService.Current.AudioTempPath = recorder.TemporaryPath;
         SettingsService.Save();
         IsArmed = false;
@@ -217,6 +248,18 @@ internal static class AudioHost
         }
     }
 
+    /// <summary>这一段的电平历史：HUD 的 24 根竖条、停下后录音卡的波形图（mac AudioRecorder.levels）。</summary>
+    public static AudioLevels Levels { get; private set; } = new();
+
+    /// <summary>HUD 每 50 ms 调一次：录着、没暂停时把这段时间最响的那一块记进去（mac 20 Hz 电平）。</summary>
+    public static void SampleMeter()
+    {
+        if (_recorder is { IsPaused: false } recorder)
+        {
+            Levels.Add(recorder.TakePeak());
+        }
+    }
+
     public static void Pause()
     {
         if (_recorder is null || _recorder.IsPaused)
@@ -245,6 +288,9 @@ internal static class AudioHost
     }
 
     public static void Stop() => StopCore(null);
+
+    /// <summary>中途出事（锁屏、睡眠……）：停止并保存已录的部分，原因写进提示（同录屏 StopFor）。</summary>
+    public static void StopFor(string reason) => StopCore(reason);
 
     /// <summary>每 10 s 看一次保存目录的盘，剩不到 1 GB 就停下保存（同录屏 R8、mac AudioRecorder）。</summary>
     private static void WatchDisk(AudioRecorder recorder)
@@ -278,14 +324,14 @@ internal static class AudioHost
             if (recorder.RecordsMicrophone && !recorder.RecordsSystemAudio && recorder.SourcesLeft == 0)
             {
                 Log.Info("audio.interrupted microphone");
-                StopCore(T("麦克风断开了"));
+                StopCore(T("麦克风断开了，已自动停止"));
                 return;
             }
 
             if (++ticks % 10 == 0 && !RecordingHost.HasRoomFor(recorder.TemporaryPath))
             {
                 Log.Info("audio.interrupted disk");
-                StopCore(T("磁盘剩余不到 1 GB"));
+                StopCore(T("磁盘剩余不到 1 GB，已自动停止"));
             }
         };
         _diskTimer.Start();
@@ -348,6 +394,7 @@ internal static class AudioHost
 
         // 时长、「两者」时麦克风中途断没断，停之前读（mac 结果岛：文件名 · 时长；断过补「后半段没有麦克风声音」）
         var clock = Elapsed;
+        var envelope = Levels.Envelope.ToArray();
         var lostMicrophone = recorder.RecordsMicrophone && recorder.RecordsSystemAudio &&
                              recorder.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
         _recorder = null;
@@ -371,14 +418,19 @@ internal static class AudioHost
 
         Log.Info($"audio.saved {Path.GetFileName(path)} size={new FileInfo(path).Length}");
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Audio);
-        ScreenshotCard.ShowFile(path, Core.ShotKind.Audio);
+        _ = ShowCardAsync(path, envelope);
         // 不再自己弹资源管理器（PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-        // 同 mac：正常停「已保存录音 · 文件名 · 时长」，中途出事「已保存已录的部分 · 原因 · 时长」（警告）
-        var detail = reason is null ? $"{Path.GetFileName(path)} · {clock}" : $"{reason} · {clock}";
-        NoticeHost.Show(reason is null ? T("已保存录音") : T("已保存已录的部分"),
-            lostMicrophone ? $"{detail} · {T("后半段没有麦克风声音")}" : detail,
-            reason is null && !lostMicrophone ? NoticeTone.Normal : NoticeTone.Warning,
+        // 同 mac（RecorderRules.ResultText）：正常停「已保存录音 · 文件名 · 时长」，中途出事「已保存已录的部分 · 原因 · 时长」（警告）
+        var (title, detail, warning) = RecorderRules.ResultText(false, Path.GetFileName(path), reason, lostMicrophone, clock);
+        NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
             NoticeActions.Reveal(path), NoticeActions.Open(path));
+    }
+
+    /// <summary>录音卡：图是这一段的波形（mac 录音卡的 poster，Waveform）；画不出来就照旧是麦克风图标 + 文件名。</summary>
+    private static async Task ShowCardAsync(string path, float[] envelope)
+    {
+        var poster = await Waveform.PosterAsync(envelope);
+        ScreenshotCard.ShowFile(path, Core.ShotKind.Audio, poster);
     }
 
     /// <summary>上次录音闪退：把临时分段 MP4 重封装成 .m4a 并提示（R28，照 R23）。</summary>

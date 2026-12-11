@@ -43,6 +43,10 @@ internal sealed partial class AudioHud
     // 待录
     private readonly StackPanel _ready;
     private readonly Button _systemSource;
+    private readonly Button _close;
+
+    /// <summary>栏里的内容：贴右边（宽度缓动时 ✕ ■ 留在原地、不被窗口边裁掉）。</summary>
+    private readonly Grid _content = new() { HorizontalAlignment = HorizontalAlignment.Right };
     private readonly Button _microphoneSource;
 
     // 录着
@@ -52,14 +56,13 @@ internal sealed partial class AudioHud
     private readonly TextBlock _microphoneName;
     private readonly TextBlock _hint;
     private readonly Border[] _bars = new Border[MeterBars];
-    private readonly float[] _levels = new float[MeterBars];
     private readonly Button _pause;
     private readonly Button _discard;
 
     private readonly DispatcherQueueTimer _tick;
     private bool _pending;
-    /// <summary>这一次会用的麦克风叫什么（待录时麦克风开关的提示，mac N8；每次打开控制条现查）。</summary>
-    private string? _inputName;
+    /// <summary>这一次会用的麦克风叫什么、是不是蓝牙的（待录时麦克风开关的提示，mac N8；每次打开控制条现查）。</summary>
+    private (string Name, bool Bluetooth)? _input;
     /// <summary>开录时的提示（哪一路没录上）：听到声音后收起。</summary>
     private string? _startNote;
     /// <summary>开录以来听到过声音没有（「没听到声音」）。</summary>
@@ -93,8 +96,13 @@ internal sealed partial class AudioHud
         _systemSource.Click += (_, _) => ToggleSource(system: true);
         _microphoneSource = SourceButton();
         _microphoneSource.Click += (_, _) => ToggleSource(system: false);
-        var close = HudParts.Icon(Glyphs.Close, T("关闭"), T("关闭录音控制条"));
-        close.Click += (_, _) => AudioHost.Stop();
+        // 待录的 ✕：提示「关闭（Esc）」（Esc 挂着时）/「关闭」，点了念「已取消」（同 mac，没有东西可放弃、不上膛）
+        var close = _close = HudParts.Icon(Glyphs.Close, T("关闭"), T("关闭"));
+        close.Click += (_, _) =>
+        {
+            HudParts.Announce(_root, T("已取消"));
+            AudioHost.Stop();
+        };
         var startKey = HotKeyManager.FormatFor(HotKeyActions.Audio);
         var start = HudParts.Start(
             startKey == "未设置" ? T("开始录音") : T("开始录音（{0}）", startKey), T("开始录音"));
@@ -161,7 +169,6 @@ internal sealed partial class AudioHud
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(4, 0, 4, 0),
         };
-        Array.Fill(_levels, -120f);
         for (var index = 0; index < MeterBars; index++)
         {
             _bars[index] = new Border
@@ -190,10 +197,10 @@ internal sealed partial class AudioHud
             UpdatePause();
             HudParts.Announce(_root, AudioHost.IsPaused ? T("已暂停") : T("已继续"));
         };
-        _discard = HudParts.Icon(Glyphs.Close, T("放弃录音"), T("放弃这段录音（点两下）"));
+        _discard = HudParts.Icon(Glyphs.Close, T("放弃录音（不保存）"), T("放弃录音"));
         _discard.Click += (_, _) => Discard();
         var stopKey = HotKeyManager.FormatFor(HotKeyActions.Audio);
-        var stop = HudParts.Stop(stopKey == "未设置" ? T("停止并保存") : T("停止并保存（{0}）", stopKey), T("停止录音"));
+        var stop = HudParts.Stop(stopKey == "未设置" ? T("停止并保存") : T("停止并保存（{0}）", stopKey), T("停止并保存"));
         stop.Margin = new Thickness(2, 0, 0, 0);
         stop.Click += (_, _) =>
         {
@@ -216,18 +223,20 @@ internal sealed partial class AudioHud
             },
         };
 
-        var content = new Grid();
-        content.Children.Add(_ready);
-        content.Children.Add(_recording);
+        _content.Children.Add(_ready);
+        _content.Children.Add(_recording);
 
-        // 铺满整扇窗口：圆角、阴影、发丝线由 DWM 画（HudFrame）。
+        // 铺满整扇窗口：圆角、阴影、发丝线由 DWM 画（HudFrame）。HUD 永远深色（同 mac）
         _root = new Border
         {
+            RequestedTheme = ElementTheme.Dark,
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
             // 左 8、右 6（mac 栏的 edgeInsets：右端是圆钮，多留一点）
             Padding = new Thickness(8, 4, 6, 4),
-            Child = content,
+            Child = _content,
         };
+        // 读屏：整条是「录音控制」，读数「已录 0:42」（mac）
+        AutomationProperties.SetName(_root, T("录音控制"));
         HudFrame.EnableDrag(_window, _root, at => Dragged[HudFrame.DisplayOf(_window).Work.ToString()] = at);
         _window.Content = _root;
 
@@ -236,7 +245,9 @@ internal sealed partial class AudioHud
         var display = Displays.AtCursor();
         var width = (int)Math.Ceiling(HudFrame.ContentWidth(_root) * display.Scale);
         var height = (int)Math.Round(40 * display.Scale);
-        var gap = SettingsService.Current.NoticePosition == "top" ? 24 : 70;
+        // 离可见区底 24（同 mac）；底部提示让到它上面（NoticeHost.BottomRaise，收起时归 0）
+        var gap = 24;
+        NoticeHost.BottomRaise = gap + 40 + 8;
         var x = display.Work.Left + (display.Work.Width - width) / 2;
         var y = display.Work.Bottom - height - (int)Math.Round(gap * display.Scale);
         if (Dragged.TryGetValue(display.Work.ToString(), out var at))
@@ -247,9 +258,12 @@ internal sealed partial class AudioHud
         }
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(x, y, width, height)));
         _window.AppWindow.Show(false);
+        // 从底边长出来：往上走 8、内容淡入（mac pop rise −8）
+        HudParts.Appear(_window, _content, rise: 8);
 
         _tick = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
-        _tick.Interval = TimeSpan.FromMilliseconds(125);
+        // 20 Hz（mac meterRate）：每 50 ms 取一次这段时间最响的那一块，2.5 个样本一根（AudioLevels）
+        _tick.Interval = TimeSpan.FromMilliseconds(1000 / AudioLevels.MeterRate);
         _tick.IsRepeating = true;
         _tick.Tick += (_, _) => Refresh();
         _tick.Start();
@@ -343,6 +357,7 @@ internal sealed partial class AudioHud
 
         _instance = null;
         hud._tick.Stop();
+        NoticeHost.BottomRaise = 0;
         try
         {
             HudFrame.Close(hud._window);
@@ -358,8 +373,14 @@ internal sealed partial class AudioHud
     private void EnterRecording()
     {
         _dot.Show(paused: false);
-        HudParts.Pop(_dot.View);
-        HudParts.Announce(_root, T("开始录音"));
+        // 红点从 0.3 弹到 1；从待录换过来的整排淡入（mac 换形态淡变）
+        HudParts.Pop(_dot.View, 0.3f);
+        if (_startedFromReady != 0)
+        {
+            Motion.FadeIn(_recording, MotionCurves.FadeInSeconds);
+        }
+
+        HudParts.Announce(_root, L10n.Id("record.audioStarted", "开始录音"));
         UpdatePause();
     }
 
@@ -374,9 +395,7 @@ internal sealed partial class AudioHud
         _timer.Text = AudioHost.Elapsed;
         if (!paused)
         {
-            // 每 125 ms 推一根：最新的在右边（ponytail: 取的是这一刻最近那一块的电平，mac 取这 125 ms 里最大的；要更准就让 AudioRecorder 攒峰值）
-            Array.Copy(_levels, 1, _levels, 0, MeterBars - 1);
-            _levels[^1] = AudioHost.Level;
+            AudioHost.SampleMeter();
         }
 
         PaintMeter(paused);
@@ -418,9 +437,12 @@ internal sealed partial class AudioHud
     /// <summary>电平竖条：高按 dB（RecorderRules.MeterHeight），最新一根白、往左渐淡到「不在用」的灰，过了 −1 dB 橙色；暂停时冻住、全是淡的。</summary>
     private void PaintMeter(bool paused)
     {
+        // 最新的在右边；还不够 24 根时左边空着（最矮）
+        var recent = AudioHost.Levels.Recent;
         for (var index = 0; index < MeterBars; index++)
         {
-            var level = _levels[index];
+            var at = recent.Count - MeterBars + index;
+            var level = at >= 0 ? recent[at] : -120f;
             _bars[index].Height = RecorderRules.MeterHeight(level);
             var color = paused ? HudParts.Faint
                 : level > -1 ? HudParts.Caution
@@ -451,7 +473,11 @@ internal sealed partial class AudioHud
         var (system, microphone) = RecorderRules.AudioSource(SettingsService.Current.AudioSource);
         ShowSource(_systemSource, system, Glyphs.Volume, Glyphs.VolumeOff, T("系统声音"));
         ShowSource(_microphoneSource, microphone, Glyphs.Microphone, Glyphs.MicrophoneOff, T("麦克风"),
-            microphone && _inputName is not null ? T("麦克风：开（{0}）", _inputName) : null);
+            microphone && _input is { } input
+                ? input.Bluetooth
+                    ? T("麦克风：开（{0}）", input.Name) + "\n" + T("蓝牙耳机麦克风会变成通话音质")
+                    : T("麦克风：开（{0}）", input.Name)
+                : null);
         var paused = AudioHost.IsPaused;
         var title = paused ? T("继续录音") : T("暂停录音");
         HudParts.SetIcon(_pause, paused ? Glyphs.Play : Glyphs.Pause, Theme.Shot.HudText);
@@ -459,14 +485,21 @@ internal sealed partial class AudioHud
         _dot.Show(paused);
         _timer.Opacity = paused ? 0.7 : 1;
         HudParts.SetIcon(_discard, Glyphs.Close, _armed ? Theme.Shot.Danger : Theme.Shot.HudText);
-        HudParts.Describe(_discard, _armed ? T("再点一次放弃，不会保存") : T("放弃录音"),
-            _armed ? T("再点一次放弃，不会保存") : T("放弃这段录音（点两下）"));
+        HudParts.Describe(_discard, _armed ? T("再点一次放弃，不会保存") : T("放弃录音（不保存）"),
+            _armed ? T("再点一次放弃") : T("放弃录音"));
+        HudParts.Describe(_close, AudioHost.HoldsEscape ? T("关闭（Esc）") : T("关闭"), T("关闭"));
+        if (!_pending)
+        {
+            AutomationProperties.SetHelpText(_root, paused
+                ? T("已暂停，已录 {0}", AudioHost.Elapsed)
+                : T("已录 {0}", AudioHost.Elapsed));
+        }
     }
 
     /// <summary>待录时麦克风开关的提示里写这一次会用的麦克风（设置 › 录制 选的，没选、不在了是系统默认的输入）。</summary>
     private async Task FillInputNameAsync()
     {
-        _inputName = await AudioDevices.NameInUseAsync(SettingsService.Current.RecordMicrophoneDevice);
+        _input = await AudioDevices.InUseAsync(SettingsService.Current.RecordMicrophoneDevice);
         if (_instance == this)
         {
             UpdateButtons();

@@ -30,13 +30,35 @@ internal static class AudioDevices
         return result;
     }
 
+    /// <summary>设备的枚举器名（PKEY_Device_EnumeratorName）：蓝牙的是 BTHENUM / BTHHFENUM。</summary>
+    private const string EnumeratorKey = "{a45c254e-df1c-4efd-8020-67d146a850e0} 24";
+
     /// <summary>
-    /// 这一次会用的麦克风叫什么（AudioEndpoints.InUse：选的连着就是它，不然是系统默认的输入）；列不出来、没有输入时 null。
-    /// 系统默认的输入按 WASAPI 打开时那个角色认（eConsole = AudioDeviceRole.Default）。
+    /// 这一次会用的麦克风叫什么、是不是蓝牙的（AudioEndpoints.InUse：选的连着就是它，不然是系统默认的输入）；列不出来、没有输入时 null。
+    /// 系统默认的输入按 WASAPI 打开时那个角色认（eConsole = AudioDeviceRole.Default）。蓝牙按枚举器名认，读不到时看名字里有没有
+    /// 「Hands-Free」「Bluetooth」「蓝牙」「免提」（PLAN-v43 C8，mac 提示「蓝牙耳机麦克风会变成通话音质」）。
+    /// ponytail: 名字那条是兜底的猜法，读得到枚举器名就不用它。
     /// </summary>
-    public static async Task<string?> NameInUseAsync(string? chosen)
+    public static async Task<(string Name, bool Bluetooth)?> InUseAsync(string? chosen)
     {
-        var devices = await MicrophonesAsync();
+        var devices = new List<(string Id, string Name, bool Bluetooth)>();
+        try
+        {
+            foreach (var device in await DeviceInformation.FindAllAsync(
+                         DeviceInformation.GetAqsFilterFromDeviceClass(DeviceClass.AudioCapture), new[] { EnumeratorKey }))
+            {
+                if (device.IsEnabled && AudioEndpoints.EndpointId(device.Id) is { } id)
+                {
+                    var enumerator = device.Properties.TryGetValue(EnumeratorKey, out var value) ? value as string : null;
+                    devices.Add((id, device.Name, IsBluetooth(enumerator, device.Name)));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"audio.devices-failed 0x{ex.HResult:X8}");
+        }
+
         string? system = null;
         try
         {
@@ -48,11 +70,27 @@ internal static class AudioDevices
             Log.Warn($"audio.default-input-failed 0x{ex.HResult:X8}");
         }
 
-        var (id, _) = AudioEndpoints.InUse(chosen, devices.Select(device => device.Id), system);
-        return id is null
-            ? null
-            : devices.FirstOrDefault(device => string.Equals(device.Id, id, StringComparison.OrdinalIgnoreCase)).Name;
+        var (inUse, _) = AudioEndpoints.InUse(chosen, devices.Select(device => device.Id), system);
+        foreach (var device in devices)
+        {
+            if (string.Equals(device.Id, inUse, StringComparison.OrdinalIgnoreCase))
+            {
+                return (device.Name, device.Bluetooth);
+            }
+        }
+
+        return null;
     }
+
+    private static bool IsBluetooth(string? enumerator, string name)
+        => enumerator?.StartsWith("BTH", StringComparison.OrdinalIgnoreCase) == true ||
+           name.Contains("Hands-Free", StringComparison.OrdinalIgnoreCase) ||
+           name.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
+           name.Contains("蓝牙", StringComparison.Ordinal) || name.Contains("免提", StringComparison.Ordinal);
+
+    /// <summary>这一次会用的麦克风叫什么（InUseAsync 的名字）。</summary>
+    public static async Task<string?> NameInUseAsync(string? chosen)
+        => (await InUseAsync(chosen))?.Name;
 
     /// <summary>
     /// 看着录音设备的插拔（PLAN-v26 V3）：列完一遍之后有加、删、启用 / 停用就调 changed（在后台线程）。看不了返回 null（列表就不自动变）。

@@ -83,6 +83,107 @@ public sealed class RecordingV43Tests
     }
 
     [TestMethod]
+    public void GifSitsBesideTheVideoAndNeverOverwrites()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kitty-gif-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var video = Path.Combine(folder, "录屏 2026-09-30 14.03.21.mp4");
+            Assert.AreEqual("录屏 2026-09-30 14.03.21.gif", Path.GetFileName(GifRules.OutputPath(video)));
+            File.WriteAllBytes(Path.Combine(folder, "录屏 2026-09-30 14.03.21.gif"), new byte[] { 0 });
+            Assert.AreEqual("录屏 2026-09-30 14.03.21 2.gif", Path.GetFileName(GifRules.OutputPath(video)));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void SizesReadLikeTheMac()
+    {
+        // mac 结果岛「121.8 MB → 29.3 MB」那种写法（按 1000 进位）
+        Assert.AreEqual("29.3 MB", Sizes.Text(29_300_000));
+        Assert.AreEqual("121.8 MB", Sizes.Text(121_800_000));
+        Assert.AreEqual("512 KB", Sizes.Text(512_000));
+        Assert.AreEqual("1 KB", Sizes.Text(10));
+        Assert.AreEqual("1.5 GB", Sizes.Text(1_500_000_000));
+    }
+
+    [TestMethod]
+    public void ResultNoticeReadsLikeTheMac()
+    {
+        Assert.AreEqual(("已保存录屏", "录屏 a.mp4 · 0:12", false), RecorderRules.ResultText(true, "录屏 a.mp4", null, false, "0:12"));
+        Assert.AreEqual(("已保存录音", "后半段没有麦克风声音 · 0:12", true), RecorderRules.ResultText(false, "录音 a.m4a", null, true, "0:12"));
+        Assert.AreEqual(("已保存已录的部分", "锁屏时已自动停止 · 0:12", true),
+            RecorderRules.ResultText(true, "录屏 a.mp4", "锁屏时已自动停止", false, "0:12"));
+        Assert.AreEqual(("已保存已录的部分", "磁盘剩余不到 1 GB，已自动停止 · 后半段没有麦克风声音 · 1:02:03", true),
+            RecorderRules.ResultText(true, "录屏 a.mp4", "磁盘剩余不到 1 GB，已自动停止", true, "1:02:03"));
+    }
+
+    [TestMethod]
+    public void RecentLevelsGroupAndCap()
+    {
+        // 期望值照 mac AudioRecorderTests.recentLevelsGroupAndCap
+        var levels = new AudioLevels();
+        foreach (var value in new float[] { -60, -40, -50, -30, -35 })
+        {
+            levels.Add(value);
+        }
+
+        CollectionAssert.AreEqual(new float[] { -40, -30 }, levels.Recent.ToArray());
+        for (var index = 0; index < 200; index++)
+        {
+            levels.Add(-20);
+        }
+
+        Assert.AreEqual(AudioLevels.Bars, levels.Recent.Count);
+        Assert.IsTrue(levels.Recent.All(value => value == -20));
+        var three = new AudioLevels();
+        for (var index = 0; index < 60; index++)
+        {
+            three.Add(-index);
+        }
+
+        Assert.AreEqual(24, three.Recent.Count);
+        Assert.AreEqual(0f, three.Recent[0]);
+        Assert.AreEqual(-58f, three.Recent[^1]);
+    }
+
+    [TestMethod]
+    public void EnvelopeStaysBounded()
+    {
+        // 期望值照 mac AudioRecorderTests.envelopeStaysBounded
+        var levels = new AudioLevels();
+        for (var index = 0; index < AudioLevels.EnvelopeLimit; index++)
+        {
+            levels.Add(index == 7 ? -3 : -40);
+        }
+
+        Assert.AreEqual(AudioLevels.EnvelopeLimit, levels.Envelope.Count);
+        levels.Add(-40);
+        Assert.AreEqual(AudioLevels.EnvelopeLimit / 2 + 1, levels.Envelope.Count);
+        Assert.AreEqual(-3f, levels.Envelope[3]);
+        for (var index = 0; index < 20 * 60 * 60; index++)
+        {
+            levels.Add(-45);
+        }
+
+        Assert.IsTrue(levels.Envelope.Count <= AudioLevels.EnvelopeLimit);
+        Assert.AreEqual(-3f, levels.Envelope.Max());
+    }
+
+    [TestMethod]
+    public void ResampleKeepsPeaks()
+    {
+        CollectionAssert.AreEqual(new float[] { -10, -30 }, AudioLevels.Resample(new float[] { -10, -20, -30, -40 }, 2));
+        CollectionAssert.AreEqual(new float[] { -10, -3, -50 }, AudioLevels.Resample(new float[] { -10, -20, -3, -40, -50, -60 }, 3));
+        CollectionAssert.AreEqual(new float[] { -10, -10, -20, -20 }, AudioLevels.Resample(new float[] { -10, -20 }, 4));
+        Assert.AreEqual(0, AudioLevels.Resample(Array.Empty<float>(), 4).Length);
+    }
+
+    [TestMethod]
     public void MeterHeightMapsDecibels()
     {
         // 期望值照 mac AudioRecorderTests.meterHeightMapsDecibels

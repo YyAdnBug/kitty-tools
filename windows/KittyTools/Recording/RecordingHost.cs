@@ -306,7 +306,7 @@ internal static class RecordingHost
             {
                 if (ReferenceEquals(_recorder, wgc))
                 {
-                    StopFor(wgc.RecordsWindow ? T("录的窗口关了") : T("录的屏幕断开了"));
+                    StopFor(wgc.RecordsWindow ? T("录的窗口关了，已自动停止") : T("屏幕有变化，已自动停止"));
                 }
             });
         }
@@ -323,7 +323,7 @@ internal static class RecordingHost
         {
             if (ReferenceEquals(_recorder, recorder) && !HasRoomFor(recorder.TemporaryPath))
             {
-                StopFor(T("磁盘剩余不到 1 GB"));
+                StopFor(T("磁盘剩余不到 1 GB，已自动停止"));
             }
         };
         _diskTimer.Start();
@@ -378,8 +378,8 @@ internal static class RecordingHost
         }
 
         // 时长、麦克风中途断没断，停之前读（mac 结果岛：文件名 · 时长；断过补「后半段没有麦克风声音」）
-        _clock = Elapsed;
-        _lostMicrophone = WithMicrophone && recorder.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
+        var clock = Elapsed;
+        var lostMicrophone = WithMicrophone && recorder.LiveNote?.Contains(T("麦克风断开了"), StringComparison.Ordinal) == true;
         _recorder = null;
         StopWatching();
         RecordingHud.Hide();
@@ -390,7 +390,9 @@ internal static class RecordingHost
         recorder.Dispose();
         _desktopIcons?.Dispose();
         _desktopIcons = null;
-        SettingsService.Current.RecordingTempPath = null;
+        // 录成 GIF 要转的那段：「进行中」一直记着这个 MP4，转完 / 存完才划掉——转到一半退出的，下次启动按「上次录屏没有正常结束」找回（同 mac）
+        var converting = path is not null && AsGif && (reason is null || gifLimit);
+        SettingsService.Current.RecordingTempPath = converting ? path : null;
         SettingsService.Save();
         SetThreadExecutionState(EsContinuous);
         IdleReclaimer.Schedule();
@@ -403,27 +405,31 @@ internal static class RecordingHost
         }
 
         // 录成 GIF：正常停或录满了才转（中断的照常存成录屏，角落卡上还能「转成 GIF」，同 mac holdsForGIF）
-        if (AsGif && (reason is null || gifLimit))
+        if (converting)
         {
-            _ = FinishAsGifAsync(path, gifLimit);
+            _ = FinishAsGifAsync(path, gifLimit, clock);
             return;
         }
 
-        Saved(path, reason);
+        Saved(path, reason, lostMicrophone, clock);
     }
 
-    /// <summary>录成的 GIF：转好了删掉 MP4（GifService 已经记历史、出卡片、出提示）；转不成 / 取消 / 正在转别的就把 MP4 当录屏存下，说一声。</summary>
-    private static async Task FinishAsGifAsync(string video, bool limitReached)
+    /// <summary>
+    /// 录成的 GIF（mac convertRecording）：转好了删掉 MP4（GifService 已经记历史、出卡片、出提示）；转不成（GifService 先出「没能转成 GIF」）
+    /// 或取消了，把 MP4 照常当录屏存下、出视频卡、「已保存录屏 · 文件名 · 时长」。都做完才把「进行中」划掉。
+    /// </summary>
+    private static async Task FinishAsGifAsync(string video, bool limitReached, string clock)
     {
-        var busy = GifService.IsRunning;
-        var gif = busy ? null : await GifService.ConvertAsync(
-            video, limitReached ? T("GIF 最长 1 分钟，已自动停止") : null, fromRecording: true);
+        var gif = await GifService.ConvertAsync(video, limitReached ? T("GIF 最长 1 分钟，已自动停止") : null);
         if (gif is not null)
         {
             try
             {
                 File.Delete(video);
-                LastPath = null;
+                if (LastPath == video)
+                {
+                    LastPath = null;
+                }
             }
             catch (Exception ex)
             {
@@ -431,32 +437,28 @@ internal static class RecordingHost
             }
 
             Log.Info("record.saved-as-gif");
-            return;
+        }
+        else
+        {
+            Saved(video, null, false, clock);
         }
 
-        Saved(video, busy ? T("正在转另一段 GIF，这段存成了录屏") : T("没有转成 GIF，存成了录屏"), partial: false);
+        if (SettingsService.Current.RecordingTempPath == video)
+        {
+            SettingsService.Current.RecordingTempPath = null;
+            SettingsService.Save();
+        }
     }
 
-    /// <summary>刚停的那一段多长、麦克风中途断过没有（StopCore 停之前记，Saved 用）。</summary>
-    private static string _clock = "0:00";
-    private static bool _lostMicrophone;
-
-    /// <summary>
-    /// 存成录屏之后：记进截图历史、出角落卡、提示（同 mac：正常停「已保存录屏 · 文件名 · 时长」；中途出事「已保存已录的部分 · 原因 · 时长」（警告）；
-    /// partial = false 是录成 GIF 没转成那种「已保存录屏 · 原因 · 文件名」）。
-    /// </summary>
-    private static void Saved(string path, string? reason, bool partial = true)
+    /// <summary>存成录屏之后：记进截图历史、出角落卡、提示（RecorderRules.ResultText，同 mac）。</summary>
+    private static void Saved(string path, string? reason, bool microphoneLost, string clock)
     {
         Log.Info($"record.saved {Path.GetFileName(path)}");
         _ = ShotHistory.RecordFileAsync(path, Core.ShotKind.Video);
         ScreenshotCard.ShowFile(path, Core.ShotKind.Video);
         // 不再自己弹资源管理器（mac 也不弹，PLAN-v8 H14）：提示上给「在资源管理器中显示」「打开」。
-        var name = Path.GetFileName(path);
-        var interrupted = reason is not null && partial;
-        var detail = reason is null ? $"{name} · {_clock}" : partial ? $"{reason} · {_clock}" : $"{reason} · {name}";
-        NoticeHost.Show(interrupted ? T("已保存已录的部分") : T("已保存录屏"),
-            _lostMicrophone ? $"{detail} · {T("后半段没有麦克风声音")}" : detail,
-            reason is null && !_lostMicrophone ? NoticeTone.Normal : NoticeTone.Warning,
+        var (title, detail, warning) = RecorderRules.ResultText(true, Path.GetFileName(path), reason, microphoneLost, clock);
+        NoticeHost.Show(title, detail, warning ? NoticeTone.Warning : NoticeTone.Normal,
             NoticeActions.Reveal(path), NoticeActions.Open(path));
         OpenMicrophoneSettingsIfPending();
     }

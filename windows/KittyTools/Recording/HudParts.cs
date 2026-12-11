@@ -48,15 +48,51 @@ internal static class HudParts
             AllowFocusOnInteraction = false,
         };
         Describe(button, tooltip, name);
+        Skin(button);
         return button;
     }
 
-    /// <summary>换图标钮的图形和颜色（⏸ ↔ ▶、✕ 上膛变危险色）。</summary>
+    /// <summary>
+    /// HUD 钮的皮（PLAN-v43，mac HUD 皮肤：浅色主题下也是深色的悬停底）：平时透明，悬停 white 0.14、按下 white 0.08，字白色；
+    /// 按下缩到 0.90（mac 按下 0.90）。圆钮（● ■）也套这一层。
+    /// </summary>
+    public static void Skin(Button button)
+    {
+        var clear = new SolidColorBrush(Colors.Transparent);
+        var hover = new SolidColorBrush(Theme.Shot.HudStroke);
+        var pressed = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255));
+        var text = new SolidColorBrush(Theme.Shot.HudText);
+        button.Resources["ButtonBackground"] = clear;
+        button.Resources["ButtonBackgroundPointerOver"] = hover;
+        button.Resources["ButtonBackgroundPressed"] = pressed;
+        button.Resources["ButtonBackgroundDisabled"] = clear;
+        button.Resources["ButtonForeground"] = text;
+        button.Resources["ButtonForegroundPointerOver"] = text;
+        button.Resources["ButtonForegroundPressed"] = text;
+        button.Resources["ButtonBorderBrush"] = clear;
+        button.Resources["ButtonBorderBrushPointerOver"] = clear;
+        button.Resources["ButtonBorderBrushPressed"] = clear;
+        var scale = new ScaleTransform { ScaleX = 1, ScaleY = 1 };
+        button.RenderTransform = scale;
+        button.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
+        // 按钮自己吃掉按下：要连已经处理过的一起听
+        button.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => scale.ScaleX = scale.ScaleY = 0.9), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => scale.ScaleX = scale.ScaleY = 1), true);
+        button.AddHandler(UIElement.PointerCaptureLostEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => scale.ScaleX = scale.ScaleY = 1), true);
+        button.PointerExited += (_, _) => scale.ScaleX = scale.ScaleY = 1;
+    }
+
+    /// <summary>换图标钮的图形和颜色（⏸ ↔ ▶、✕ 上膛变危险色）；图形换了的淡入（mac .replace 过渡）。</summary>
     public static void SetIcon(Button button, string glyph, Color color)
     {
         if (button.Content is FontIcon icon)
         {
-            icon.Glyph = glyph;
+            if (icon.Glyph != glyph)
+            {
+                icon.Glyph = glyph;
+                Motion.FadeIn(icon, MotionCurves.FadeInSeconds);
+            }
+
             icon.Foreground = new SolidColorBrush(color);
         }
     }
@@ -69,7 +105,7 @@ internal static class HudParts
 
     /// <summary>■ 停止：28 的强调色实心圆 + 白色圆角方块（mac stop.fill）。</summary>
     public static Button Stop(string tooltip, string name)
-        => SelectionOverlayWindow.AccentCircleButton(
+        => Skinned(SelectionOverlayWindow.AccentCircleButton(
             new Border
             {
                 Width = 10,
@@ -79,11 +115,11 @@ internal static class HudParts
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
-            tooltip, name);
+            tooltip, name));
 
     /// <summary>● 开始：同录制条的开始钮。</summary>
     public static Button Start(string tooltip, string name)
-        => SelectionOverlayWindow.AccentCircleButton(
+        => Skinned(SelectionOverlayWindow.AccentCircleButton(
             new Ellipse
             {
                 Width = 10,
@@ -92,7 +128,13 @@ internal static class HudParts
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },
-            tooltip, name);
+            tooltip, name));
+
+    private static Button Skinned(Button button)
+    {
+        Skin(button);
+        return button;
+    }
 
     public static Border Separator() => new()
     {
@@ -133,11 +175,26 @@ internal static class HudParts
 
         public Grid View { get; }
 
-        /// <summary>录着（红点呼吸）还是暂停着（暂停记号、不动）。</summary>
+        /// <summary>上一次摆成的样子（null = 还没摆过）：状态没变不重开呼吸（录音条每 125 ms 刷一次）。</summary>
+        private bool? _shownPaused;
+
+        /// <summary>录着（红点呼吸）还是暂停着（暂停记号、不动）；换的时候换上来的那个淡入（mac 换符号淡变）。</summary>
         public void Show(bool paused)
         {
+            if (_shownPaused == paused)
+            {
+                return;
+            }
+
+            var first = _shownPaused is null;
+            _shownPaused = paused;
             _dot.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
             _paused.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+            if (!first)
+            {
+                Motion.FadeIn(paused ? _paused : _dot, MotionCurves.FadeInSeconds);
+            }
+
             Breathe(_dot, !paused);
         }
     }
@@ -165,11 +222,12 @@ internal static class HudParts
             visual.StartAnimation("Opacity", breathe);
         });
 
-    /// <summary>跳一下（mac pop：0.85 → 1，倒数的数字每跳一个数、录制态的红点出现）；减弱动态效果时只淡入。</summary>
-    public static void Pop(FrameworkElement element)
+    /// <summary>
+    /// 跳一下（mac pop：从 from 弹到 1，只缩放、不淡；倒数的数字每跳一个数 0.85、录制态的红点出现 0.3）；减弱动态效果时不动。
+    /// </summary>
+    public static void Pop(FrameworkElement element, float from = 0.85f)
         => WhenLoaded(element, () =>
         {
-            Motion.Appear(element);
             if (Motion.Reduced)
             {
                 return;
@@ -177,9 +235,53 @@ internal static class HudParts
 
             var visual = ElementCompositionPreview.GetElementVisual(element);
             visual.CenterPoint = new Vector3((float)(element.ActualWidth / 2), (float)(element.ActualHeight / 2), 0);
-            visual.Scale = new Vector3(0.85f, 0.85f, 1);
+            visual.Scale = new Vector3(from, from, 1);
             Motion.Zoom(element, 1, MotionCurve.Pop);
         });
+
+    /// <summary>
+    /// 窗口出现：从下面 <paramref name="rise"/> DIP 处升上来、内容淡入（mac 录音条「从底边长出来」rise −8；录制条接在录制条的位置只淡入，rise 0）。
+    /// 不透明的 DWM 窗口整窗淡不了（透明窗口在用户机器上是白的），淡的是里面的内容；减弱动态效果时只淡入。
+    /// </summary>
+    public static void Appear(Window window, FrameworkElement content, double rise)
+    {
+        Motion.FadeIn(content, 0.18);
+        if (rise <= 0 || Motion.Reduced)
+        {
+            return;
+        }
+
+        var appWindow = window.AppWindow;
+        var scale = HudFrame.DisplayOf(window).Scale;
+        var target = appWindow.Position;
+        var offset = (int)Math.Round(rise * scale);
+        appWindow.Move(new Windows.Graphics.PointInt32(target.X, target.Y + offset));
+        var started = Environment.TickCount64;
+        var timer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()!.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(15);
+        timer.IsRepeating = true;
+        timer.Tick += (_, _) =>
+        {
+            // ease-out（同 pop 的前半段，0.25 s 落定）；中途被拖、被收起就停
+            var t = Math.Min(1, (Environment.TickCount64 - started) / 250.0);
+            var eased = 1 - Math.Pow(1 - t, 3);
+            try
+            {
+                appWindow.Move(new Windows.Graphics.PointInt32(target.X, target.Y + (int)Math.Round(offset * (1 - eased))));
+            }
+            catch
+            {
+                timer.Stop();
+                return;
+            }
+
+            if (t >= 1)
+            {
+                timer.Stop();
+            }
+        };
+        timer.Start();
+    }
 
     /// <summary>读屏念一句（开始、暂停、断了一路声音……；读屏没开时系统不念）。</summary>
     public static void Announce(UIElement source, string text)
