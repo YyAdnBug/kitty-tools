@@ -1,0 +1,294 @@
+// 设置 › 插件（PLAN-v28 D2；PLAN-v44 复查照 mac Settings/PluginsPage.swift、PluginIntroPage.swift、PluginSections.swift 重画）：
+// - 插件页：「已添加」一节在最上面，没添加的按用途分组（Core PluginCatalog.Sections，空节不画）。一行 = 28 色块 + 名字（+「新」、缺授权时橙字
+//   「要授权」）+ 一句（一行截断）+ 没添加的品牌粉「添加」+ ›；点没添加的推进介绍页、点添加了的换到它的设置页（侧栏亮「插件」，‹ 回这一页）。
+//   行上不再有「移除」（在各插件页底「关于这个插件」里）。页底两行推进行「功能」「脚本命令」，最后一句页脚。
+// - 介绍页（详情页 _detail = ("plugins", 键)，‹ / Alt + ← 回插件页）：添加那一行、能做什么、怎么用 + 归它的全局动作和现在的键、要的授权、关于（后台、同步）。
+//   启动器「添加…插件」带到这里（mac showPlugin：不直接添加，先看清能做什么）。mac 状态屏、刘海岛介绍页顶上的小预览 Windows 没有。
+// - 各插件页底「关于这个插件」（AddPluginAbout）：后台、同步、「X插件」+「移除」。移除了回插件页、描出那一行两秒。
+using KittyTools.Core;
+using KittyTools.Infrastructure;
+using KittyTools.Ui;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Devices.Radios;
+
+namespace KittyTools;
+
+internal sealed partial class SettingsWindow
+{
+    /// <summary>插件的页左上角的 ‹ 回插件页（mac 工具栏的「‹」，读屏名同 mac「插件」）。</summary>
+    private void SetPluginBack() => SetBack(T("插件"), T("插件"), () => BuildPage("plugins"));
+
+    /// <summary>插件页（全部插件）；_detail 是 ("plugins", 键) 时是那个插件的介绍页。</summary>
+    private void BuildPluginsPage()
+    {
+        if (_detail is { Page: "plugins" } open)
+        {
+            if (Features.ForPage(open.Id) is { } shown && Features.IsPlugin(shown) && Features.IsAvailable(shown))
+            {
+                BuildPluginIntro(shown);
+                return;
+            }
+
+            _detail = null;
+        }
+
+        var plugins = Features.Plugins.Select(Features.Key).ToList();
+        var added = Features.Plugins.Where(Features.IsOn).Select(Features.Key).ToHashSet();
+        // 页头那一句：添加了几个（mac PluginsPage）
+        AddHeader(PageHeader("plugins", T("添加了 {0} 个，共 {1} 个", added.Count, plugins.Count)));
+        foreach (var section in PluginCatalog.Sections(plugins, added))
+        {
+            _content.Children.Add(SettingsUi.Section(T(section.Title)));
+            foreach (var key in section.Plugins)
+            {
+                if (Features.ForPage(key) is { } plugin)
+                {
+                    _content.Children.Add(PluginRow(plugin, added.Contains(key)));
+                }
+            }
+        }
+
+        // 页底两行（mac PluginsPage）：功能的开关在哪、自己写小命令的脚本命令（换到启动器页，mac D2）；页脚在它们下面
+        _content.Children.Add(new Border { Height = 8 });
+        _content.Children.Add(SettingsUi.PushRow(T("功能"), T("剪贴板、启动器、翻译、截图、录制的开关"), null, false, () => OpenFeaturesPage(true),
+            leading: PushTile("general", "")));
+        _content.Children.Add(SettingsUi.PushRow(T("脚本命令"), T("想自己写个小命令，在启动器里跑"), null, false, () => OpenLauncherSubpage(null),
+            leading: PushTile("launcher", Glyphs.CommandPrompt)));
+        _content.Children.Add(SettingsUi.Footnote(
+            T("新装时插件都没添加。添加了才出现在托盘、主界面、快捷键和启动器里，设置在这一页点进去；移除了设置和数据都留着，再添加就回来。")));
+    }
+
+    /// <summary>
+    /// 插件页的一行（mac PluginRow）：色块、名字（新 / 要授权）、一句话是一颗按钮（键盘、读屏都能用）；没添加时旁边一颗品牌粉「添加」（兄弟控件，
+    /// 不并进那颗按钮）；最后一个 ›（点它同点这一行）。行在分组框里（SettingsUi.Row），Tag 是 plugin:键（移除后描它）。
+    /// </summary>
+    private Border PluginRow(Feature plugin, bool added)
+    {
+        var key = Features.Key(plugin);
+        var title = Features.Title(plugin);
+
+        void Open()
+        {
+            if (added)
+            {
+                BuildPage(key);
+            }
+            else
+            {
+                OpenDetail("plugins", key);
+            }
+        }
+
+        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        name.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
+        if (WhatsNew.Marks(key, _whatsNewShown))
+        {
+            var tag = SettingsUi.NewTag();
+            tag.VerticalAlignment = VerticalAlignment.Center;
+            name.Children.Add(tag);
+        }
+
+        var lacks = added && LacksAccess(plugin);
+        if (lacks)
+        {
+            name.Children.Add(new TextBlock
+            {
+                Text = T("要授权"),
+                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                Foreground = Theme.Caution(),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+
+        var texts = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(name);
+        texts.Children.Add(new TextBlock
+        {
+            Text = Features.Blurb(plugin),
+            FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+            Foreground = Theme.SecondaryText(),
+            MaxLines = 1,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        var tile = KindTile.Create(FamilyForPage(key), Pages.First(entry => entry.Tag == key).Glyph, 28);
+        tile.VerticalAlignment = VerticalAlignment.Center;
+        var line = new Grid { ColumnSpacing = 10 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.Children.Add(tile);
+        Grid.SetColumn(texts, 1);
+        line.Children.Add(texts);
+        var open = new Button
+        {
+            Content = line,
+            Padding = new Thickness(0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            BorderThickness = new Thickness(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        // 同推进行：指上去不铺底，按下去字淡一下（按钮自己的）
+        SettingsUi.Plain(open);
+        AutomationProperties.SetName(open, lacks ? T("{0}，{1}", title, T("要授权")) : title);
+        AutomationProperties.SetHelpText(open, added ? T("打开它的设置") : T("看看它能做什么、要什么授权"));
+        open.Click += (_, _) => Open();
+
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(open);
+        if (!added)
+        {
+            var add = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle"), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(add, T("添加「{0}」", title));
+            add.Click += (_, _) => AddPlugin(plugin);
+            Grid.SetColumn(add, 1);
+            row.Children.Add(add);
+        }
+
+        var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center };
+        chevron.Tapped += (_, _) => Open();
+        Grid.SetColumn(chevron, 2);
+        row.Children.Add(chevron);
+        var card = SettingsUi.Row(row);
+        card.Tag = "plugin:" + key;
+        return card;
+    }
+
+    /// <summary>添加着、缺授权（mac missingPermissions）：Windows 上只有睡眠关蓝牙要授权（无线电）；查过、没允许时算缺（没蓝牙另说）。</summary>
+    private static bool LacksAccess(Feature plugin)
+        => plugin == Feature.BluetoothSnooze && BluetoothSnoozeHost.HasBluetooth != false &&
+           BluetoothSnoozeHost.Access is { } access && access != RadioAccessStatus.Allowed;
+
+    /// <summary>添加（mac PluginsPage.add）：打开开关（ShellRuntime 看着设置起后台），换到它自己的设置页（产品体检 A4：添加了就有下一步）。</summary>
+    private void AddPlugin(Feature plugin)
+    {
+        Features.Set(plugin, true);
+        BuildPage(Features.Key(plugin));
+    }
+
+    /// <summary>
+    /// 一个插件的介绍页（mac PluginIntroPage）：页头是色块、名字、一句话；下面添加那一行、能做什么、怎么用（一句 + 归它的全局动作和现在的键）、
+    /// 要的授权（只有睡眠关蓝牙）、关于（后台、同步）。添加了以后这一页留着，那一行换成「已添加」+「打开设置」。
+    /// </summary>
+    private void BuildPluginIntro(Feature plugin)
+    {
+        var key = Features.Key(plugin);
+        var icon = KindTile.Create(FamilyForPage(key), Pages.First(entry => entry.Tag == key).Glyph, 40);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        var (_, status) = AddDetailHeader(PageTitle("plugins"), Features.Title(plugin), icon);
+        status.Text = Features.Blurb(plugin);
+
+        var added = Features.IsOn(plugin);
+        Button action;
+        if (added)
+        {
+            action = new Button { Content = T("打开设置") };
+            action.Click += (_, _) => BuildPage(key);
+        }
+        else
+        {
+            action = new Button { Content = T("添加"), Style = Theme.Style("AccentButtonStyle") };
+            AutomationProperties.SetName(action, T("添加「{0}」", Features.Title(plugin)));
+            action.Click += (_, _) => AddPlugin(plugin);
+        }
+
+        _content.Children.Add(SettingsUi.Card(
+            added ? T("已添加") : T("这个插件还没添加"),
+            added ? T("移除在它自己那一页的最下面；移除了设置和数据都留着") : T("添加了才出现在托盘、主界面、快捷键和启动器里"),
+            action));
+
+        _content.Children.Add(SettingsUi.Section(T("能做什么")));
+        foreach (var point in PluginCatalog.Points(key))
+        {
+            _content.Children.Add(SettingsUi.Card(point, string.Empty));
+        }
+
+        _content.Children.Add(SettingsUi.Section(T("怎么用")));
+        _content.Children.Add(SettingsUi.Card(PluginCatalog.HowTo(key), string.Empty));
+        // 归它的全局动作和现在的键（快捷键页里这个插件那几行；没设的写「未设置」）
+        foreach (var hotKey in SettingsDefaults.DefaultHotKeys.Where(entry => entry.Action != HotKeyActions.Home && Features.ForHotKey(entry.Action) == plugin))
+        {
+            var keys = SettingsUi.KeyCaps(HotKeyManager.FormatFor(hotKey.Action));
+            _content.Children.Add(SettingsUi.Card(SettingsDefaults.RowTitleShown(hotKey.Action), string.Empty, (FrameworkElement)keys));
+        }
+
+        if (Features.PluginPermission(plugin) is { } permission)
+        {
+            _content.Children.Add(SettingsUi.Section(T("要的授权")));
+            _content.Children.Add(SettingsUi.Card(permission.Title, permission.Reason));
+        }
+
+        _content.Children.Add(SettingsUi.Section(T("关于")));
+        AddPluginFacts(key);
+    }
+
+    /// <summary>「后台」「同步」两行（介绍页「关于」、插件页底「关于这个插件」共用；长句写成那一行的副标题，同 mac）。</summary>
+    private void AddPluginFacts(string key)
+    {
+        _content.Children.Add(SettingsUi.Card(T("后台"), PluginCatalog.Background(key)));
+        _content.Children.Add(SettingsUi.Card(T("同步"), PluginCatalog.SyncText(key)));
+    }
+
+    /// <summary>
+    /// 插件页最后一组「关于这个插件」（mac PluginAboutSection）：后台、同步，最后一行「X插件」+「移除」。移除 = 关掉，设置和数据留着；
+    /// 移除了回插件页、描出它那一行两秒（mac：正看着的插件页被移除了回「插件」、focusedPlugin）。
+    /// </summary>
+    private void AddPluginAbout(Feature plugin)
+    {
+        var key = Features.Key(plugin);
+        var title = Features.Title(plugin);
+        _content.Children.Add(SettingsUi.Section(T("关于这个插件")));
+        AddPluginFacts(key);
+        var remove = new Button { Content = T("移除") };
+        AutomationProperties.SetName(remove, T("移除「{0}」插件", title));
+        remove.Click += (_, _) =>
+        {
+            Features.Set(plugin, false);
+            BuildPage("plugins");
+            RingPlugin(key);
+        };
+        _content.Children.Add(SettingsUi.Card(T("{0}插件", title), PluginCatalog.RemoveDetail(key), remove));
+    }
+
+    /// <summary>插件页上那个插件的一行描两秒强调色（同搜索落行的 Ring；晚一拍，页面刚建好时还没排好）。</summary>
+    private void RingPlugin(string key)
+    {
+        if (_content.Children.OfType<FrameworkElement>().FirstOrDefault(row => row.Tag as string == "plugin:" + key) is not { } target)
+        {
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (target.XamlRoot is not null)
+            {
+                Ring(target);
+            }
+        });
+    }
+
+    /// <summary>
+    /// 从启动器「添加…插件」来（mac AppDelegate.showPlugin，插件页改版 G1）：推进那个插件的介绍页——不直接添加，先看清能做什么；
+    /// 已经添加了就是它的设置页。开着对话框时不换页（PLAN-v29 E5，同 OpenReminder）。
+    /// </summary>
+    public void FocusPlugin(string key)
+    {
+        if (HasOpenPopups())
+        {
+            return;
+        }
+
+        if (Features.ForPage(key) is { } plugin && Features.IsOn(plugin))
+        {
+            BuildPage(key);
+            return;
+        }
+
+        OpenDetail("plugins", key);
+    }
+}

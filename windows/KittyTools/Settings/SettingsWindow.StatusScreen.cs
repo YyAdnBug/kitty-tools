@@ -1,6 +1,7 @@
-// 设置 › 状态屏（PLAN-v12 N5，照 mac Settings/StatusScreenTab.swift + StatusPresetDetail.swift）：启用状态屏 ｜ 状态列表
+// 设置 › 状态屏（PLAN-v12 N5，照 mac Settings/StatusScreenTab.swift + StatusPresetDetail.swift）：状态列表
 // （每行 = 表情的静止画面 + 标题 + 一行摘要；点一行编辑，右键 编辑… / 上移 / 下移 / 删除，下面「＋」新状态 / 恢复自带的状态）｜
-// 进入（按快捷键直接进入排在最前面的状态）｜ 动画（告示上的动画、自动下载动画表情）｜ 退出（怎么退出 + 速查表、退出提示的开关、退出密码）。
+// 进入（按快捷键直接进入排在最前面的状态）｜ 动画（告示上的动画、自动下载动画表情）｜ 退出（怎么退出 + 速查表、退出提示的开关、退出密码）｜ 关于这个插件
+// （PLAN-v44 复查起状态屏是插件，照 mac：从 设置 › 插件 推进来、页头没有总开关）。
 // 编辑是详情页：标题、说明、图标格子（无 + 28 个表情 + 动画表情 + 系统表情）、样式 + 缩小的预览、电源、自动结束。
 // 页里不放「进入」「试一下」这类会真的进入状态屏的按钮（mac 同样）。
 using KittyTools.Core;
@@ -19,8 +20,8 @@ internal sealed partial class SettingsWindow
 {
     private void BuildStatusScreen()
     {
+        SetPluginBack();
         AddHeader(PageHeader("statusScreen", T("拦住键盘鼠标的全屏告示")));
-        AddFeatureToggle(Feature.StatusScreen);
         var settings = SettingsService.Current;
         var presets = StatusScreenHost.Presets;
         _shownStatuses = settings.StatusScreenPresets;
@@ -125,6 +126,7 @@ internal sealed partial class SettingsWindow
             }));
         _content.Children.Add(PasscodeRow());
         _content.Children.Add(SettingsUi.Footnote(T("状态屏是告示加防误触，不是安全措施。")));
+        AddPluginAbout(Feature.StatusScreen);
     }
 
     /// <summary>一行状态（mac StatusPresetRow）：表情的静止画面（没选的是家族色块）+ 标题 + 摘要；点一下编辑，右键 编辑… / 上移 / 下移 / 删除。</summary>

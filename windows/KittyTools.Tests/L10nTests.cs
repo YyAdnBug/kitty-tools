@@ -471,7 +471,7 @@ public sealed class L10nTests
             new[]
             {
                 "合盖", "休眠", "平滑", "鼠标滚轮", "鼠标反向", "滚动方向", "快捷键列表", "app 快捷键", "菜单项", "右键菜单", "防息屏", "防止睡眠",
-                "唤醒", "咖啡因",
+                "唤醒", "咖啡因", "笔记", "记一条",
             }, false,
             "启动器里认插件的词（PluginWords，中英都认，同 mac pluginWords）"),
         ("KittyTools/Shell/HotKeyBlocker.cs",

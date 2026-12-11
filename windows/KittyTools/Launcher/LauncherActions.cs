@@ -279,6 +279,10 @@ internal static class LauncherActions
         _ when KeepAwakeLauncher.IsKeepAwake(target) => FeatureIcons.KeepAwake,
         _ when target.StartsWith(PluginOffers.Prefix, StringComparison.Ordinal) => target[PluginOffers.Prefix.Length..] switch
         {
+            // 便签、提醒、状态屏（PLAN-v44 复查起是插件）
+            "notes" => FeatureIcons.Notes,
+            "reminders" => FeatureIcons.Reminders,
+            "statusScreen" => FeatureIcons.StatusScreen,
             "bluetoothSnooze" => FeatureIcons.BluetoothSnooze,
             "smoothScroll" => FeatureIcons.SmoothScroll,
             "appShortcuts" => FeatureIcons.AppShortcuts,

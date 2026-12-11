@@ -1,10 +1,10 @@
-// 设置 › 提醒（PLAN-v12 N6，照 mac Settings/RemindersTab.swift + ReminderDetail.swift）：启用提醒 ｜ 提醒列表（每行 = 表情的静止画面 + 标题 +
+// 设置 › 提醒（PLAN-v12 N6，照 mac Settings/RemindersTab.swift + ReminderDetail.swift）：提醒列表（每行 = 表情的静止画面 + 标题 +
 // 一行摘要「工作日 9:00–18:00 每 60 分钟 · 轻提醒」+ 开关；点一行编辑，右键 编辑… / 上移 / 下移 / 删除，下面「＋」新提醒 / 恢复示例提醒）｜
-// 「稍后」推多久。编辑是一张对话框：标题、说明、图标、什么时候（一次 / 每周 / 每月 / 间隔）、怎么提醒（+ 全屏多久自己收 / 进哪个状态）、声音、催促。
+// 「稍后」推多久 ｜ 关于这个插件（PLAN-v44 复查起提醒是插件，照 mac：从 设置 › 插件 推进来、页头没有总开关）。编辑是一张对话框：标题、说明、图标、什么时候（一次 / 每周 / 每月 / 间隔）、怎么提醒（+ 全屏多久自己收 / 进哪个状态）、声音、催促。
 // 下一次什么时候响写在每行的摘要里不写（mac 也只写规则）；启动器「提醒 …」、托盘「提醒」子菜单另有入口（第 6 批）。
 // 还没存的一条（mac ReminderDetail 的 fresh：「+」›「新提醒」、空列表的「新建提醒」、启动器「提醒 每天9点 吃药」认出的重复提醒）：
 // 照它推进详情页，页头行尾一颗「添加」；第一次改动、或点「添加」才进列表（mac Reminder.saving），没改就离开的不留（PLAN-v44 复查提醒 1、2）。
-// 状态屏关着时「进入状态屏」那一档灰着、旁边「打开」（PLAN-v29 E4，mac P6）。
+// 状态屏插件没添加时「进入状态屏」那一档灰着、旁边品牌粉「添加状态屏」（PLAN-v29 E4，mac P6）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -25,8 +25,8 @@ internal sealed partial class SettingsWindow
 
     private void BuildReminders()
     {
+        SetPluginBack();
         AddHeader(PageHeader("reminders"));
-        AddFeatureToggle(Feature.Reminders);
         var settings = SettingsService.Current;
         var reminders = Reminders.Load(settings.Reminders);
         _shownReminders = settings.Reminders;
@@ -134,6 +134,7 @@ internal sealed partial class SettingsWindow
                 settings.RemindersSnoozeMinutes = Reminders.SnoozeChoices[index];
                 SettingsService.Save();
             }));
+        AddPluginAbout(Feature.Reminders);
     }
 
     /// <summary>一行提醒：表情（没选的是家族色块）+ 标题 + 摘要 + 开关 + ›（mac ReminderListRow：› 只是提示能推进）；点一下编辑，右键 编辑… / 上移 / 下移 / 删除。</summary>
@@ -386,12 +387,11 @@ internal sealed partial class SettingsWindow
         var alert = DetailChoice(T("提醒方式"), Reminders.AlertExplanation(draft.Alert), alerts.Select(Reminders.AlertTitle).ToArray(),
             Math.Max(0, Array.IndexOf(alerts, draft.Alert)));
         var alertRow = (Border)alert.View;
-        // 状态屏关着（PLAN-v29 E4，mac P6 插件没添加时灰着 +「添加」）：分段里没有「进入状态屏」，下面一行灰字 +「打开」，打开后留在这一页
+        // 状态屏插件没添加（PLAN-v29 E4，mac P6）：分段里没有「进入状态屏」，下面一行灰字 + 品牌粉「添加状态屏」，添加后留在这一页
         Border? statusOff = null;
         if (!Features.IsOn(Feature.StatusScreen))
         {
-            var turnOn = new Button { Content = T("打开") };
-            AutomationProperties.SetName(turnOn, T("打开状态屏"));
+            var turnOn = new Button { Content = T("添加状态屏"), Style = Theme.Style("AccentButtonStyle") };
             turnOn.Click += (_, _) =>
             {
                 Features.Set(Feature.StatusScreen, true);

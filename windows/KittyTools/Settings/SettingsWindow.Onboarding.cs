@@ -2,6 +2,7 @@
 // 只有一个主按钮（继续 / 开始使用），Esc 关。
 // 第一屏：App 图标 + 大标题 + 全部功能两列（家族色块 + 名字 + 说明，就是 设置 › 通用 › 功能 那一份，加了功能这里自己跟上）；
 //   PLAN-v16 G2（mac d80c09b5）：每个功能一个勾选框，就是功能开关、立即生效（新装只勾着剪贴板、片段、启动器、翻译、截图、录制）；
+//   PLAN-v44 复查（mac WelcomeScreen）：下面一组插件，默认不勾，勾了就是添加（便签、提醒、状态屏改成插件后只列功能的话新装的人看不到它们）；
 // 第二屏：它住在托盘里（mac 这一屏是两项授权；Windows 上截图、粘贴回原程序都不用授权，换成托盘在哪）；
 // 第三屏「按一下试试」：主要的全局快捷键一行一个（关着的功能、没设键的不列），真按下的那一行打勾（热键照常执行，面板照样弹出）；
 // 底下「登录时自动打开」：首次默认勾，安装程序装的照安装时选的（R37），重看时跟着现在的状态；点「开始使用」时勾着才去开，
@@ -207,7 +208,10 @@ internal sealed partial class SettingsWindow
         Child = child,
     };
 
-    /// <summary>第一屏：图标、标题、全部功能两列。</summary>
+    /// <summary>
+    /// 第一屏：图标、标题、全部功能两列；下面一组插件（mac WelcomeScreen：便签、提醒这些成了插件，只列功能的话新装的人看不到它们），
+    /// 同样两列带一句话、默认不勾、勾了就是添加，放不下的那一块自己滚（最高约两行半，看得出下面还有）。
+    /// </summary>
     private UIElement OnboardingWelcome()
     {
         var panel = new StackPanel { Spacing = 16, Padding = new Thickness(0, 8, 0, 0) };
@@ -218,11 +222,34 @@ internal sealed partial class SettingsWindow
             T("欢迎使用 Kitty Tools"),
             T("这些小工具都住在托盘里，用快捷键随叫随到")));
 
+        var body = new StackPanel { Spacing = 10 };
+        body.Children.Add(OnboardingChoices(Features.Listed.ToArray()));
+        body.Children.Add(new Border { Height = 1, Background = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)) });
+        body.Children.Add(new TextBlock
+        {
+            Text = T("插件 · 用得上再勾，以后也能在 设置 › 插件 里添加"),
+            FontSize = 12,
+            Foreground = Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        // mac pluginHeight 132（一行带一句话约 44）；Windows 的字大一号，多给一点
+        body.Children.Add(new ScrollViewer
+        {
+            Content = OnboardingChoices(Features.Plugins.ToArray()),
+            MaxHeight = 150,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
+        panel.Children.Add(OnboardingCard(body));
+        return panel;
+    }
+
+    /// <summary>引导第一屏的两列勾选框（功能那一组、插件那一组各一份）：勾选框就是开关，勾了立即生效（插件就是添加）。</summary>
+    private static Grid OnboardingChoices(Feature[] features)
+    {
         var grid = new Grid { ColumnSpacing = 16, RowSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        // 插件不进引导（PLAN-v20 K2：在 通用 › 功能 下面添加）
-        var features = Features.Listed.ToArray();
         for (var index = 0; index < features.Length; index++)
         {
             if (index % 2 == 0)
@@ -274,8 +301,7 @@ internal sealed partial class SettingsWindow
             grid.Children.Add(choice);
         }
 
-        panel.Children.Add(OnboardingCard(grid));
-        return panel;
+        return grid;
     }
 
     /// <summary>第二屏：它住在托盘里（mac 这一屏是授权）。</summary>

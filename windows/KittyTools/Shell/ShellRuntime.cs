@@ -1189,10 +1189,10 @@ internal sealed class ShellRuntime
         _settingsWindow?.FocusCommand(id);
     }
 
-    /// <summary>启动器「添加…插件」那一行（PLAN-v20 K2）：打开 通用 › 功能，滚到那张插件卡、描两秒强调色。</summary>
+    /// <summary>启动器「添加…插件」那一行（PLAN-v20 K2；PLAN-v44 复查照 mac showPlugin）：打开 设置 › 插件 里那个插件的介绍页。</summary>
     public void FocusPlugin(string key)
     {
-        ShowSettings(welcome: false, "general");
+        ShowSettings(welcome: false, "plugins");
         _settingsWindow?.FocusPlugin(key);
     }
 

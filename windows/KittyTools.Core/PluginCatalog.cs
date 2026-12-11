@@ -1,0 +1,135 @@
+// 插件的声明（PLAN-v44 复查，照 mac Shell/Plugin.swift，纯数据配单测 PluginCatalogTests）：每个插件归插件页的哪一组、介绍页的「能做什么」
+// 「怎么用」、「后台」那一句、添加状态跟不跟同步、「关于这个插件」里移除那一行的一句。插件页（SettingsWindow.Plugins.cs）、介绍页、
+// 各插件页底「关于这个插件」都读这里；新加插件在这里补齐，单测查每个插件都写了。
+// 键同 App 的 Features.Key；Keys 的顺序 = App Feature 的先后（便签、提醒、状态屏 2026-12-11 起也是插件，照 mac）。
+// 字照 mac 换成 Windows 的说法（菜单栏 → 托盘、App → 程序、访达 → 资源管理器、⌘ → Ctrl）；Windows 没有的（刘海岛、访达扩展、⌘X / ⌘V）不写。
+namespace KittyTools.Core;
+
+/// <summary>插件页里的一节：标题（中文原文，显示时 T）、这一节的插件（键）。</summary>
+public sealed record PluginSection(string Title, IReadOnlyList<string> Plugins);
+
+public static class PluginCatalog
+{
+    /// <summary>全部插件（App 里这台电脑用得了的另外筛，Features.IsAvailable）。</summary>
+    public static readonly IReadOnlyList<string> Keys = new[]
+    {
+        "notes", "reminders", "statusScreen", "finderMenu", "keepAwake", "bluetoothSnooze", "smoothScroll", "appShortcuts",
+    };
+
+    /// <summary>插件页没添加的那几组（mac Feature.PluginGroup：按用途，这个先后；组内按 Keys 的先后，空的组不画）。</summary>
+    public static readonly IReadOnlyList<string> Groups = new[] { "记录与提醒", "桌面", "键盘与鼠标", "睡眠与屏幕" };
+
+    /// <summary>插件页最上面那一节（添加了的）。</summary>
+    public const string AddedTitle = "已添加";
+
+    /// <summary>归哪一组（mac pluginGroup）；不认识的键是空串（单测查每个插件都有）。</summary>
+    public static string Group(string key) => key switch
+    {
+        "notes" or "reminders" => "记录与提醒",
+        "finderMenu" => "桌面",
+        "smoothScroll" or "appShortcuts" => "键盘与鼠标",
+        "statusScreen" or "keepAwake" or "bluetoothSnooze" => "睡眠与屏幕",
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// 插件页怎么分节（mac PluginsPage.groups，L3）：添加了的一节「已添加」在最上面，按 plugins 的先后；没添加的按用途分组。空的节不画。
+    /// plugins：这台电脑上有的插件（按先后）。
+    /// </summary>
+    public static List<PluginSection> Sections(IReadOnlyList<string> plugins, IReadOnlySet<string> added)
+        => Groups.Select(title => new PluginSection(title, plugins.Where(key => !added.Contains(key) && Group(key) == title).ToList()))
+            .Prepend(new PluginSection(AddedTitle, plugins.Where(added.Contains).ToList()))
+            .Where(section => section.Plugins.Count > 0)
+            .ToList();
+
+    /// <summary>介绍页「能做什么」：两三条（mac pluginPoints）。</summary>
+    public static IReadOnlyList<string> Points(string key) => key switch
+    {
+        "notes" => new[]
+        {
+            T("快速记一条，记完就收起来"), T("屏幕边缘的那一叠：鼠标靠过去就扇开，点开就能改"),
+            T("Markdown 样式、任务清单、行内图片；能导出导入、几台电脑同步"),
+        },
+        "reminders" => new[]
+        {
+            T("一次、每天、每周、每月，或每隔一阵提醒一次"), T("到点用提示、屏幕边框或全屏提醒你，能稍后再响"), T("启动器里打一句话就能建一条"),
+        },
+        // mac 的「盖住所有屏幕，显示告示」交给介绍页顶上的小预览；Windows 没有那块预览，页头那一句（Blurb）就是它
+        "statusScreen" => new[] { T("拦住键盘鼠标，擦屏幕、孩子乱按都不怕；按住 Esc 退出"), T("有哪些状态、各是什么样子都能自己改") },
+        "finderMenu" => new[]
+        {
+            T("在资源管理器里右键：新建文本文件、拷贝路径和名称"), T("移动、复制到选的文件夹，压缩和解压"), T("右键图片能拷贝图里的文字"),
+        },
+        "keepAwake" => new[]
+        {
+            T("手动开一段：无限期、几小时，或到某一刻"), T("按时段自动开，比如工作日 9:00–18:00"), T("可以只防系统睡眠、让屏幕照常熄"),
+        },
+        "bluetoothSnooze" => new[]
+        {
+            T("合上盖子睡下去时关掉蓝牙，放进包里不会被蓝牙鼠标、键盘弄醒"), T("醒来时只打开睡前自己关掉的蓝牙；接着外接显示器时不关"),
+        },
+        "smoothScroll" => new[]
+        {
+            T("普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调"),
+            T("鼠标单独反向，触控板不变；指针顶在屏幕边上拨滚轮能调亮度、音量"),
+            T("在游戏、虚拟机、远程桌面这类自己管滚轮的程序里自动停用，也能自己加"),
+        },
+        "appShortcuts" => new[]
+        {
+            T("在任何程序里单独按住 Ctrl 一会儿，弹出它菜单里的全部快捷键，按菜单分组；按哪个键能换成 Alt、Shift、Win"),
+            T("按着那个键再按别的键，这一下照常给程序；点一行直接执行"),
+            T("点一下搜索框能留住，打字搜菜单里的名字；启动器里打字也搜得到当前程序的菜单项，没有快捷键的也算"),
+        },
+        _ => Array.Empty<string>(),
+    };
+
+    /// <summary>介绍页「怎么用」那一句（mac pluginHowTo；快捷键另外按动作列）。</summary>
+    public static string HowTo(string key) => key switch
+    {
+        "notes" => T("屏幕边缘的那一叠一直在；托盘、主界面和启动器里也有"),
+        "reminders" => T("启动器里打一句话，或在托盘、主界面里新建"),
+        "statusScreen" => T("从托盘、主界面或启动器进入"),
+        "finderMenu" => T("添加后在资源管理器里右键；Windows 11 上在「显示更多选项」里"),
+        "keepAwake" => T("托盘、主界面，或在启动器里打「awake 2小时」"),
+        "bluetoothSnooze" => T("添加后自己工作，没有快捷键和菜单"),
+        "smoothScroll" => T("添加后拨鼠标滚轮就是；按住 Alt 滚动临时不平滑，按住 Shift 左右滚"),
+        "appShortcuts" => T("单独按住 Ctrl 约 1 秒（按哪个键、多久都能改）；不想长按的话在快捷键页另设一个组合"),
+        _ => string.Empty,
+    };
+
+    /// <summary>「后台」那一行：添加着时在后台做什么（mac pluginBackground）。</summary>
+    public static string Background(string key) => key switch
+    {
+        "notes" => T("屏幕边缘一条细药丸；开着同步时跟着合"),
+        "reminders" => T("等着下一条提醒；一条都没有时什么都不跑"),
+        "statusScreen" => T("没进入时什么都不跑"),
+        // PLAN-v33：同 mac pluginBackground 的前半句
+        "finderMenu" => T("只在你右键时动：资源管理器起一个 Kitty Tools 把要做的转过来"),
+        "keepAwake" => T("开着时让系统别睡；没开时什么都不跑"),
+        "bluetoothSnooze" => T("等着电脑睡下去；醒来时只打开睡前自己关掉的蓝牙"),
+        "smoothScroll" => T("接住鼠标滚轮，在单独一条线程上滑出去；不碰触控板，没在滚时什么都不做"),
+        "appShortcuts" => T("看着设的那个键有没有单独按住；按够了、或者在启动器里打字时才读一次前台程序的菜单，启动器收起半分钟后丢掉"),
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// 添加状态跟不跟同步（mac syncsAddition；看 Sync/SettingsSyncMap 里有没有 feature.&lt;键&gt;）：便签、提醒、状态屏和 mac 互通，
+    /// 保持唤醒、App 快捷键只在 Windows 之间；资源管理器右键、睡眠关蓝牙、平滑滚动跟着这台电脑（注册表、盖子、鼠标）。
+    /// </summary>
+    public static bool SyncsAddition(string key) => key is not ("finderMenu" or "bluetoothSnooze" or "smoothScroll");
+
+    /// <summary>「同步」那一行。</summary>
+    public static string SyncText(string key)
+        => SyncsAddition(key) ? T("在一台电脑上添加，同步的几台都添加") : T("只在这台电脑上添加，不跟着同步");
+
+    /// <summary>「关于这个插件」最后一行「X插件 / 移除」的说明（mac PluginAboutSection.detail）。</summary>
+    public static string RemoveDetail(string key) => key switch
+    {
+        "bluetoothSnooze" => T("移除后睡眠时不再关蓝牙（关着的先打开）；设置留着，再添加就回来"),
+        "smoothScroll" => T("移除后鼠标滚轮回到系统原样（也不反向）；设置留着，再添加就回来"),
+        "appShortcuts" => T("移除后按住那个键不再弹出，快捷键页里也没有它；设置留着，再添加就回来"),
+        // Windows 自己的：右键菜单写在注册表里，移除就删干净（mac 访达右键用默认那句）
+        "finderMenu" => T("移除后资源管理器右键里的「Kitty Tools」整项删掉；设置留着，再添加就回来"),
+        _ => T("移除后托盘、主界面、启动器、快捷键里都没有它，设置和数据留着，再添加就回来"),
+    };
+}
