@@ -53,7 +53,7 @@ mac 对照用的是本地 `refs/heads/macos`（0.11.0）；mac 路径省略 `mac
 | L24 / MD:86 | 路径模式 | 第一行就是这个文件夹（标题文件夹名、副标题「上一级 · 这个文件夹」），没有分组标题，副标题写所在位置，最多 50 行 +「还有 N 项」，没读到时先留着上一次的、0.15 s 后才写「正在读取…」 | 「打开「X」」+ 整条路径、分组标题、500 行、马上清空 | **没做**（下一批；`C:\`、`%变量%`、`\\服务器` 这些写法照旧是平台差异） |
 | MD:74 | 脚本看全文 / 全部输出 | 面板里原地换成高 320 的一页 | 单独一扇窗口 | **没做** |
 | MD:76 | 脚本行的网址图标 | 下载到了就换上 | 统一脚本图标 | **没做** |
-| L19–L22 / MD:403 MD:107 | Ctrl+K 菜单（宽 260、圆角 10、材质 + 阴影、快捷键纯文字、说明和快捷键都显示、过滤认两种语言）、面板下面两个角能拖 | — | — | **交给块 1**：`Clipboard/ClipPalette.cs`、`PanelResize` 是剪贴板那一片的（对照写在共享笔记 `block3-launch-shared-components.md`，也发给了块 1 的会话） |
+| L19–L22 / MD:403 MD:107 | Ctrl+K 菜单（宽 260、圆角 10、材质 + 阴影、快捷键纯文字、说明和快捷键都显示、过滤认两种语言）、面板下面两个角能拖 | — | — | **块 1 做了**（`Clipboard/ClipPalette.cs` 照 ActionMenu 改：宽 260、内缩 5、应用内亚克力、图标 12 主色、键位 11 号纯字、说明和键位都显示、0.35、空结果按菜单说、滚动条 Auto；`PanelResize` 下面两个角当下边。块 1 没做：阴影、从小放大、消失淡出、过滤认中文原文，写在 PLAN-v39 §6） |
 | L25 | 发丝线 | 0.5 pt = 1 个物理像素 | 1 DIP（150–200% 是 1.5–2 像素） | **待定**（§2 第 6 条，全 App 的事） |
 | — | 面板圆角 16、外圈 rim、退场淡出、挤压入场整扇窗口变形、高亮圆角 10→4（同心规则从 DWM 的 8 算出来）、SF Rounded、文字层级色用系统的 TextFillColor* | — | — | **做不到**（§6） |
 
@@ -152,7 +152,7 @@ mac 对照用的是本地 `refs/heads/macos`（0.11.0）；mac 路径省略 `mac
 ## 4. 手测（2940–3009，写法照 `HANDTEST.md`，进 `HANDTEST.md` 时放在「PLAN-v41」一节）
 
 **启动器算时区和日期（R208）**
-- [ ] 2940. Alt+Space 打「东京时间」→ 计算那一行：大字是东京现在几点（和本机不是同一天时前面写「明天」「昨天」），右边小字「东京 · 12月8日 星期二」这种；Enter 粘贴的就是大字那串。
+- [ ] 2940. Alt+Space 打「东京时间」→ 计算那一行：大字是东京现在几点（和本机不是同一天时前面写「明天」「昨天」），右边小字「东京 · 12月8日 星期二」这种；Enter 粘贴的就是大字那串，Alt+C 剪贴板历史里多一条（算式 `12*3` 的 Enter 粘贴也记一条，原来不记）。「日本时间」右边写「日本」、「Tokyo time」写「Tokyo」。
 - [ ] 2941. 「伦敦 3pm 是北京几点」「3pm London to Tokyo」「伦敦 下午3点」（没写目标城市 → 换成本机时间）→ 各出一行，钟点对。
 - [ ] 2942. 「今天 + 30 天」「30 天后」「in 2 weeks」「3个月后」→ 那一天（带星期）；「今天 + 999999 年」→ 不出这一行。
 - [ ] 2943. 「2027-01-01 还有几天」「距离 12月1日」「days since 2026-12-01」→ 「还有 N 天」/「已过去 N 天」，右边小字是那一天；不写年份、今年已经过了的取明年。
@@ -165,11 +165,11 @@ mac 对照用的是本地 `refs/heads/macos`（0.11.0）；mac 路径省略 `mac
 - [ ] 2948. 设置窗左上角搜「原图」→ 设置项第一行「截图翻译」、写在「翻译」；点它 → 翻译页「行为」那一行描一圈。
 - [ ] 2949. 搜「截图 翻译」「jietufanyi」「jtfy」「覆盖」→ 都有「截图翻译」。
 - [ ] 2950. 搜「这些停用」（字按顺序、中间隔着字）→ 有「快捷键 › 在这些应用里停用」；搜「an」「ai」→ 不会列出一大片。
-- [ ] 2951. 搜「定时清空」→ 第一行「自动清空普通历史」；「清空历史」→ 剪贴板「立即清空普通历史…」、截图「打开或清空截图历史」都在；「默认搜文件」「搜文件」→ 第一行「建了索引的位置」；「工作流」「workflow」→「脚本命令」。
+- [ ] 2951. 搜「GIF」→ 侧栏留着「录制」页。搜「定时清空」→ 第一行「自动清空普通历史」；「清空历史」→ 剪贴板「立即清空普通历史…」、截图「打开或清空截图历史」都在；「默认搜文件」「搜文件」→ 第一行「建了索引的位置」；「工作流」「workflow」→「脚本命令」。
 - [ ] 2952. 设置 › 翻译「行为」一组最下面两行：「截图翻译」两段「在浮窗里看 | 盖回原图」（新装在浮窗里看），下面「截图翻译时复制识别出的原文」开关；「高级…」里只剩译文字号、面板大小、换行接起来。原来开着「把译文直接盖回截图上」的升级上来停在「盖回原图」。
 - [ ] 2953. 选「盖回原图」→ 截图翻译留在截图页里盖回；改回「在浮窗里看」→ 弹翻译浮窗。
 - [ ] 2954. 启动器打「盖回」→ 结果最下面一行「截图翻译」、副标题「设置 › 翻译」、左边翻译的色块、行尾「设置」、底栏动词「打开设置」；Enter → 启动器收起、设置窗开到翻译页那一行描一圈。
-- [ ] 2955. 启动器打「显示」→ 设置项最多 3 行、排在应用、动作、网页搜索、「在文件里搜」后面；只打一个字 → 不出设置行；打「记事本」这类本来就有结果的 → 第一行还是应用。
+- [ ] 2955. 设置项那一行按 Ctrl+K → 第一项「打开设置」是齿轮图标。启动器打「显示」→ 设置项最多 3 行、排在应用、动作、网页搜索、「在文件里搜」后面；只打一个字 → 不出设置行；打「记事本」这类本来就有结果的 → 第一行还是应用。
 - [ ] 2956. 没添加保持唤醒插件时打「屏幕也不熄」→ 没有设置行（有「添加…插件」那一行）；添加了再打 → 出保持唤醒的那一行，Enter 推进到它的页。
 - [ ] 2957. 打「译文字号」→ 副标题「设置 › 翻译 · 高级」，Enter 打开翻译的「高级」那一页、那一行描一圈。
 - [ ] 2958. 英文界面打「overlay」「workflow」→ 出英文标题的设置行，副标题「Settings › Translate」。
@@ -181,7 +181,7 @@ mac 对照用的是本地 `refs/heads/macos`（0.11.0）；mac 路径省略 `mac
 - [ ] 2962. 点「以后都这样」→ 设置里「截图翻译」变成「盖回原图」；不点 → 不变。设置已经是盖回时（比如在 ⋯ 里勾上了）提示上没有这颗。
 - [ ] 2963. 截图（Ctrl+Shift+A 那种），框好后画个箭头，点工具栏「翻译」→ 浮窗上同样有「盖回原图」，钉上去的图带着箭头。
 - [ ] 2964. 开着「截图翻译时复制识别出的原文」和「自动复制译文」：浮窗里出了译文、剪贴板是译文；再点「盖回原图」→ 剪贴板还是译文（没被原文顶掉），剪贴板历史里原文只有一条。
-- [ ] 2965. 框一块只有图标没有字的 → 点「盖回原图」→ 提示「没盖回去 · 没有识别到文字」，不钉图。
+- [ ] 2965. 框一块只有图标没有字的 → 点「盖回原图」→ 提示「没有识别到文字 · 可以把选区框大一些再试」，不钉图。框一段字后把翻译服务全关掉再点「盖回原图」→ 只有一条「翻译失败 · <原因>」，不钉图。
 - [ ] 2966. 浮窗开着时去 设置 › 通用 › 功能 关掉截图 → 「盖回原图」不在了（或者点了只响一声）。
 - [ ] 2967. 浮窗右上角「⋯」→ 顺序：翻译历史、导出 ›、共 N 条 · 收藏 M ─ 复制即译、截图翻译盖回原图 ─ 设置… ─ 清空历史…；「截图翻译盖回原图」的勾和设置一致，在这里勾上设置页的选单跟着变。
 - [ ] 2968. 截图翻译浮窗出来后，在原文框里改几个字 Enter 重译 → 「盖回原图」还在（用的还是那张图）；清空、划词一段新的 → 没了。
@@ -271,3 +271,180 @@ mac 对照用的是本地 `refs/heads/macos`（0.11.0）；mac 路径省略 `mac
 - **还没对齐、下一批做的**（写进「还没对齐」）：启动器跟着选中滚动和高亮高度的动画、计算结果换字淡变、多选的勾选圆和底栏、打不开时面板里的错误行、路径模式第一行和读取中的样子、脚本输出在面板里原地显示、脚本网址图标；
   翻译「思考中」的扫光和正文上下渐隐、卡片收起展开和结果区交叉淡变、历史列表动效、原文框外圈的光、按下缩到 0.97、模型名和服务名按基线对齐、翻译服务按官网取图标（mac ServiceIcons）。
 - **待用户定**：全 App 正文 13（现在 14）、卡片圆角 10（现在 8）、发丝线 1 物理像素、「从小放大」的入场（0.1.0 定的不做）。
+
+## 7. 细节核对表
+
+2026-12-11 主会话要求「多注意每一个功能的细节」：每个 mac 提交从头读 diff 和 mac `HANDTEST.md` 里对应的那几条，把用户碰得到的细节一条条对到 Windows。行号按 `claude/win-v38-launch` 写这一节时的样子。
+状态：**有**（Windows 原来就有）、**补了**（这一块写的，含这次核对补上的）、**不跟**（写原因）、**不适用**。这次核对补了 5 处（7 行标「补了（核对）」）：Enter 粘贴的计算结果记进剪贴板历史、设置项那一行 Ctrl+K 第一项的齿轮、搜「GIF」落到录制页、「正在盖回原图…」0.3 s、盖回失败时的三种说法。
+
+### a57ba750 启动器算时区和日期（mac `Launcher/TimeQuery.swift`、`Calculator.swift`、`LauncherModel+*.swift`、`ShortcutsSheet.swift`，HANDTEST 第七轮 67–71）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 和计算器同一行出、排在算式后面（「today + 30 days」先过一遍算式） | `Calculator.result` 末尾 | `Core/Calculator.cs:74` | 补了 |
+| 汇率换算关着时照样算时区日期 | `calculationItem(currency:false)` 也传 now / zone | `Calculator.ItemFor` 不看汇率开关（`LauncherModel.cs` CalculationRow） | 补了 |
+| 没数字、也没「时间 / 几点 / time」直接不算（每打一个字都问，不卡） | `result(for:)` guard | `Core/TimeQuery.cs:147` | 补了 |
+| 全角转半角、不分大小写；结尾的「?？。.」去掉 | `folding` + while | `TimeQuery.cs:163`、`:140` | 补了 |
+| 「东京时间 / 几点 / 现在几点」「time in Tokyo」「Tokyo time」「what time is it in Tokyo」 | zoneResult 无钟点分支 | `TimeQuery.cs:367` | 补了 |
+| 右边小字写用户打的那个名字（「日本」「Tokyo」「上海」），不换成标准名 | `names` 的 shown | `TimeQuery.cs` Names / `:474` | 补了 |
+| 和本机不是同一天时大字前面写「明天」「昨天」，按参照那边的日子算 | `show` dayNumber | `TimeQuery.cs:412` | 补了 |
+| 右边小字「城市 · 12月8日 星期二」（英文「Tokyo · Tuesday, Dec 8」） | `month().day().weekday(.wide)` | `T("{0:M月d日 dddd}")` / en `{0:dddd, MMM d}` | 补了 |
+| 钟点「HH:mm」；英文按当地 12 / 24 小时（「12:30 AM」） | `hour().minute()` | `T("{0:HH:mm}")` / en `{0:t}` | 补了 |
+| 换算「伦敦 3pm 是北京几点」「3pm London in Beijing」「to Tokyo」：那边今天的那个钟点 | zoneResult 钟点分支 | `TimeQuery.cs:340` 起 | 补了 |
+| 没写目标城市 → 换成本机时间，本机时区在表里写表里的名字（按界面语言），不在写系统的时区名 | `local` | `TimeQuery.cs:392`（Windows 一个时区几座城时写第一座，§2 第 1 条） | 补了 |
+| 「晚上12点」是半夜、「中午12点」是中午、「凌晨12点」0 点、「3点钟」「3点半」「8点15分」「9 a.m.」 | `clock(...)` | `TimeQuery.cs:426`、`:458` | 补了 |
+| 只打一个数（「15 伦敦」）、25:00 不算钟点 | clock guard | `TimeQuery.cs:426` | 补了 |
+| 城市名是别的词的一截不算（「罗马尼亚」「chrome」「东京塔」「东京时间表」） | onlyFillers | `TimeQuery.cs:494` | 补了 |
+| 城市从左往右最多两个，同一处取最长的名字 | firstPlace | `TimeQuery.cs:474` | 补了 |
+| 夏令时跳过去那一小时的钟点 | Calendar.date(from:) 往后挪 | `TimeQuery.cs:380` | 补了 |
+| 「今天 + 30 天」「30 天后 / 以后」「in 30 days」「30 days later / ago / from now」；周、个月、年 | offset | `TimeQuery.cs:239` | 补了 |
+| 加出来超过 1–9999 年不出一行 | isSane | `TimeQuery.cs:201` | 补了 |
+| 日期那一行右边小字「日期」 | `note: "日期"` | `TimeQuery.cs:208` | 补了 |
+| 「还有 N 天」「已过去 N 天」「今天」（英文单复数「1 day left」） | dateResult | `TimeQuery.cs:231`、表 `{0\|…}` | 补了 |
+| 星期几：大字星期、右边小字带年份 | asksWeekday | `TimeQuery.cs:226` | 补了 |
+| 不写年份取今天或以后最近的；「2月29日」找下一个闰年；不存在的日子不出 | resolve | `TimeQuery.cs:315` | 补了 |
+| 日期写法：2027-01-01 / 2027/1/1 / 2027年1月1日 / 12月25日（号）/ Dec 25 / 25 December 2026；「12/25」不认 | findDate | `TimeQuery.cs` FindDate | 补了 |
+| Enter 粘贴、Ctrl+Enter / Ctrl+C 复制时按那一刻再算 | `refreshed` | `LauncherModel.cs:727`、`:1577`、`:2151` | 补了 |
+| Enter 粘贴的结果记进剪贴板历史 | `Paster.write(record: true)` | `LauncherModel.cs:1970`（原来 Windows 的计算 / ip 粘贴都不记，只有复制记） | 补了（核对） |
+| 不给 Tab 写回（算式照旧写回） | `writesBack` | `Calculator.cs:30`、`:53` | 补了 |
+| 副标题（Windows 选中按修饰键时那一格） | — | 「计算结果 · Enter 粘贴」（不写 Tab 接着算） | 补了 |
+| 读屏念「大字，右边那一格」 | announceSettled | `LauncherPanel.xaml.cs` 原有的 `AnnounceSettled(title, KindName)`（KindName 先取 Note） | 有 |
+| 速查表 启动器那一组多一行例子（例子要真能认出来） | ShortcutsSheet + LocalizationTests.examplesParse | `ShortcutsSheet.cs:447`；例子四句都在 `TimeQueryTests` 里 | 补了 |
+| 英文界面城市写英文（本机时区那一格） | `english` | `TimeQuery.Result(english:)` | 补了 |
+
+### 036e71c2 启动器搜得到设置项（mac `LauncherModel+Search/Execute.swift`、`LauncherPanelView.swift`，HANDTEST 可发现性 15–18）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 和设置侧栏搜索同一套匹配 | `SettingsItem.matching` | `SettingsIndex.Matching`（`SettingsIndex.cs:260`） | 补了 |
+| 两个字起、最多 3 行 | `settingRows` | `SettingsIndex.cs:260` | 补了 |
+| 排在全部结果最后（兜底网页搜索、「在文件里搜」之后） | `tail + settingRows` | `LauncherModel.cs:588` | 补了 |
+| 没添加的插件的设置不列 | `hidden` | `SettingsWindow.Find.cs:26` SearchablePages（同侧栏） | 补了 |
+| 关着的功能的设置照列（同侧栏不藏） | Feature 只滤插件 | 同上 | 补了 |
+| 只在多块屏时有的行不列 | — | `SettingsWindow.Shown` 一起传 | 补了（Windows 多出来的） |
+| 标题跟界面语言；副标题「设置 › 翻译」「设置 › 翻译 · 高级」「设置 › 截图 › 截图历史」 | `item.location` | `SettingsIndex.Location` + `T("设置 › {0}")` | 补了 |
+| 行尾种类「设置」（和系统设置页同一个词） | `launcher.kind.settings` | `PanelFooterText.cs:63` | 补了 |
+| 色块、图标是那一页的 | `settingPage?.color / symbol` | `KindTile.cs:243`、`:271` | 补了 |
+| 底栏动词「打开设置」、Ctrl+K 第一项齿轮图标 | `act("打开设置", "gearshape")` | `PanelFooterText.cs:92`、`LauncherModel.cs:2325` | 补了（核对：图标原来会是那一页的） |
+| Enter：收起启动器、打开设置落到那一行描一圈（子页推进去、「高级」打开） | `openSetting` → showSettings | `LauncherModel.cs:1651` → `ShowSettingsItem` | 补了 |
+| 不记使用、不进常用、不能收藏 | `.prompt` | Prompt 不在 IsRecorded | 有 |
+| Tab 不补全 | completion nil | `LauncherText.Completion` Prompt → null | 有 |
+| 行尾不写开着 / 关着 | 拍板 | 不写 | 补了 |
+| 英文界面打英文也搜得到 | titles 两种 | `L10n.SearchForms` | 补了 |
+
+### f0c40a27 + cdd7b64a 设置搜索认用户的说法；截图翻译挪出「高级」（mac `SettingsIndex.swift`、`SettingsWindow.swift`、`TranslateTab.swift`，HANDTEST 可发现性 1–8）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 搜索第 3 档：几个词、全拼、首字母、中文界面打英文；夹在中间的要带汉字或 ≥ 4 个字母 | `loosely` | `SettingsIndex.cs:199` | 补了 |
+| 第 4 档：中文按顺序出现在标题里，3 个字起、要带汉字，不分大小写 | `appearsInOrder` | `SettingsIndex.cs:214` | 补了 |
+| 放宽的两档排在原来三档后面 | rank 3 / 4 | `SettingsIndex.cs:187` | 补了 |
+| 「原图 / 覆盖 / 盖回原图 / 原位 / 原处 / 贴回 / 就地 / 浮窗 / 在浮窗里看」→ 截图翻译 | search.translate.overlay | `SettingsIndex.cs:444`（另加英文 Overlay / On the Image / In Place） | 补了 |
+| 「复制原文 / 识别」→ 复制识别出的原文 | search.translate.copyRecognized | `SettingsIndex.cs:446` | 补了 |
+| 「定时清空 / 自动删除 / 清空历史」→ 自动清空普通历史 | search.clipboard.autoClear | `SettingsIndex.cs:404` | 补了 |
+| 「清空历史 / 一键清空 / 全部删除」→ 立即清空普通历史 | clearNow | `SettingsIndex.cs:405` | 补了 |
+| 「搜文件 / 找文件 / 默认搜文件 / 直接搜文件 / 空格开头」→ 文件搜索那一行（issue #86） | fileSearch | `SettingsIndex.cs:423`（Windows 那一行是「建了索引的位置」） | 补了 |
+| 「工作流 / workflow / 自动化」→ 脚本命令 | scripts | `SettingsIndex.cs:427` | 补了 |
+| 「清空历史」→ 翻译历史导出和清空、截图历史现在清空 | historyExport / historyClear | `SettingsIndex.cs:453`、`:467` | 补了 |
+| 「缩放 / 放大缩小」→ 平滑滚动在这些程序里停用 | smoothScroll.excluded | `SettingsIndex.cs:539` | 补了 |
+| 「恢复默认 / 全部恢复默认 / 还原快捷键」→ 面板里的按键 | hotkeys.panels | `SettingsIndex.cs:554` | 补了 |
+| 「GIF / 动图」→ 录制页 | SettingsPage.record keywords | `SettingsWindow.cs:184` | 补了（核对） |
+| 「菜单栏图标 / 藏起图标」「关闭刘海」 | menuBarIcon / island | Windows 没有菜单栏图标那一行、没有刘海岛页 | 不适用 |
+| 截图翻译两行挪到外面「行为」最后 | `screenshotRows` | `SettingsWindow.Translate.cs:142`、`:148`；登记表 `Sub = null` | 补了 |
+| 「截图翻译」两段「在浮窗里看 / 盖回原图」，新装在浮窗里看，键照旧 | Picker segmented | `SettingsWindow.Translate.cs:142`（`TranslateScreenshotOverlay` 默认 false） | 补了 |
+| 「截图翻译」ⓘ 原文 | info | 同上 | 补了 |
+| 复制识别出的原文 ⓘ 跟着「自动复制译文」两种说法 | copyRecognizedInfo | `SettingsWindow.Translate.cs:148` | 有（原来就跟着） |
+| 「高级…」只剩译文字号、面板大小、换行接起来 | advanced | `SettingsWindow.Translate.cs:258` | 补了 |
+| 拨过那一行「新」标记算看过 | WhatsNew.touch | Windows 没有这一节的新功能条目 | 不适用 |
+| 页的「恢复默认」管到这两项（挪到外面以后） | ResetKeys | `SettingsIndex.ResetKeys(page, null)` 按登记自动 | 补了 |
+| 英文「Translate Screenshot」「In the Panel / On the Image」、ⓘ 英文 | xcstrings | `L10nTable.Mac.cs`（标题）、`Panels.cs`（两段、ⓘ） | 补了 |
+
+### bbf72a35 + 6931460b 翻译浮窗上的「盖回原图」（mac `AppDelegate+ShotText.swift`、`TranslatePanelView.swift`、`TranslateCoordinator.swift`，HANDTEST 可发现性 9–14）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 只有截图翻译、截图工具栏「翻译」交来的才给；划词 / 输入 / 复制即译 / 钉图上的翻译不给 | `translateInPanel(frame:)` | `ScreenshotSession.cs:1317`；钉图 `PinWindow.cs` 照旧 `ShowRecognized(text)` 不带图 | 补了 |
+| 截图功能关着时交的时候不带、显示时也不给 | `Feature.screenshot.isOn` | `TranslateHost.cs:177` 起、`TranslateWindow.cs:1063` | 补了 |
+| 交的那块图另存一份、不拖住整屏冻结帧 | Annotation.render 拷贝 | PNG 解出来的新数组（本来就和冻结帧无关） | 有 |
+| 钉上去的图带着刚画的标注 | capture.image | `ExportPngAsync` 带标注 | 补了 |
+| 换来源开始翻译、清空、浮窗收起时清掉 | overlayShot = nil ×3 | `TranslateCoordinator.cs:277`、`:208`、`TranslateWindow.cs:557` | 补了 |
+| 位置：原文那一排右边，和「替换原文」同一处；图标 + 字 | Button titleAndIcon | `TranslateWindow.cs:267` | 补了 |
+| 按钮名是显式键，英文「Show on Image」（设置里的选项是 On the Image） | translate.overlayButton | `L10n.Id("translate.overlayButton")` | 补了 |
+| 悬停说明 | `.help` | `ToolTipService` 同句 | 补了 |
+| 点了浮窗收起 | translatePanel.dismiss | `TranslateHost.cs:200` Hide | 补了 |
+| 慢的时候先说「正在盖回原图…」（0.3 s 后） | showIfSlow 300 ms | `TranslateHost.cs:279` | 补了（核对：原写 0.6 s） |
+| 这次不再记原文、不再写剪贴板 | `records: false` | `ScreenshotTranslator.cs:57` | 补了 |
+| 合成要几秒，这期间又开始截图：等框选收了再钉 | untilCaptureEnds | `TranslateHost.cs:218` | 补了 |
+| 钉在框选的原处 | pins.pin(frame:) | `TranslateHost.cs:235` | 补了 |
+| 成了「已盖回原图 · 钉在框选的原处」；有放不下的「有 N 段放不下，没盖上」 | island.show | `TranslateHost.cs` 同句 | 补了 |
+| 「以后都这样」才打开设置，不替人改；设置已经是盖回时不给这颗 | `asks` | `TranslateHost.cs:239` | 补了 |
+| 一段都放不下：「没盖回去 · N 段都放不下」 | leftovers | `TranslateHost.cs:225` | 补了 |
+| 没识别到字：「没有识别到文字 · 可以把选区框大一些再试」（警告） | overlayTranslate | `TranslateHost.cs:253` | 补了（核对：原写「没盖回去 · 原因」） |
+| 合成失败：「合成失败」（出错） | 同上 | 同上 | 补了（核对） |
+| 翻译失败（服务全关、请求出错）：「翻译失败 · 原因」，只说一次 | 同上 | 同上 | 补了（核对） |
+| 浮窗开着时关掉了截图：点了只响一声、不翻 | NSSound.beep | `TranslateHost.cs:205` | 补了 |
+| 「⋯」菜单顺序：翻译历史 / 导出 › / 共 N 条 ─ 复制即译 / 截图翻译盖回原图 ─ 设置… ─ 清空历史… | MoreMenu | `TranslateWindow.cs:870`–`:888` | 补了 |
+| 「⋯」里的勾和设置同一个值、勾了设置页跟着变 | @AppStorage | 同一个 `TranslateScreenshotOverlay`（设置窗下次露出时重建，R44） | 补了 |
+| 英文：菜单「Translate Screenshots on the Image」，提示几句 | xcstrings | `L10nTable.Panels.cs` | 补了 |
+
+### 77aecf62 / 11c0fc8a / 19c17aa2 快捷键叫出翻译浮窗（issue #81，mac HANDTEST「快捷键叫出翻译浮窗」1–9）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 开机闲下来预排翻译浮窗（翻译开着才做） | prewarmPanels | `ShellRuntime.cs:281` → `TranslateHost.cs:292`（开机 3 秒预建） | 有 |
+| 系统输入框里不选字划词：不发 Ctrl+C、马上出「没取到选中的文字…」，剪贴板没被动 | `outcome(.empty)` | `SelectionReader.cs:21`、`Core/SelectionRead.cs:28` | 补了 |
+| 「信得过的空」只认系统的文本框 / 文本区 / 组合框；网页区域、自绘的照旧 Ctrl+C | trustedEmptyRoles | 编辑框 / 组合框 × 系统框架（§2 第 2 条） | 补了 |
+| 读不到（Chromium / Electron）照旧 Ctrl+C | `.unknown` | `SelectionReader.cs`（Read(null)） | 有 |
+| 划词翻译并替换、记下选中的字同一个判断（不选字马上「没有选中文字」） | SelectionReader.read 共用 | `TranslateHost.cs`（替换）、`NotesHost.cs`（记下）都走 `ReadAsync` | 补了 |
+| 不选字时拷整行的编辑器以后是「没取到」 | 副作用 | Windows 只影响系统框架的编辑框（VS Code 是 Chrome 框架、不受影响） | 补了 |
+| 慢于 150 ms 记一条，只有毫秒数，分三段 | latencyNote | `Core/HotKeyLatency.cs:15` | 补了 |
+| 按下的时刻用按键事件自己的时刻 | GetEventTime | `HotKeys.cs:293`（WM_HOTKEY 的消息时间） | 补了 |
+| 连按两下（修饰键）是第二下的时刻 | tap pressedAt | Raw Input 来的当 0（处理到它的那一刻） | 补了 |
+| 只记快捷键按出来的；托盘、启动器打开的不记 | byKey | `HotKeys.cs:302` CurrentPress 只在回调里有 | 补了 |
+| 划词 / 输入翻译两处记，输入翻译收起时不记 | logLatency ×2 | `TranslateHost.cs:147`、`:86` | 补了 |
+
+### a9426e4b 再打开翻译浮窗不先闪「已中断」（mac HANDTEST「快捷键叫出翻译浮窗」10–11）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 收着时的变化不带动画、露出前先排一遍 | `.transaction`、layoutSubtreeIfNeeded | 卡片换状态是先换内容、`TranslateCardView.cs:376` 从 0 淡入新内容；`ShowCore` 之前同步刷新 | 有（推断，手测 3005） |
+
+### e2f6c06b AI 参数被旧网关拒绝时去掉重发（mac `AIService.swift`、`HTTP.swift`）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 原话提到 max_tokens → 去掉它重发 | retry | `Core/AiEndpoint.cs:44` | 补了 |
+| 原话提到 reasoning / thinking → 不看状态码降一档 | 同上 | 同上 | 补了 |
+| 400 / 422 照旧降一档 | 同上 | 同上 | 补了 |
+| 模型名自带关键词的先去掉再认 | 同上 | 同上 | 补了 |
+| 401 / 403 / 404 / 408 / 429 / 502–504 不重发 | 同上 | 同上 | 补了 |
+| Anthropic 协议 max_tokens 必填不去 | keepsMaxTokens | `AiServiceProvider.cs:80` | 补了 |
+| 正文露出来以后不重发；流里报的错同样认 | shown 判断 | `AiStream.cs:63`、`:93` | 补了 |
+| 成功的带法按地址 + 模型记在内存，下次从它开始；换协议时档位夹住 | workingAttempt | `AiStream.cs:132`、`:36` | 补了 |
+| 服务端原话只用来判断，不进日志、不显示 | serverMessage | `TranslateHttp.cs:53` | 补了 |
+| 今天能用的服务请求不变；不加设置、不动偏好 / 同步 | — | 同 | 补了 |
+
+### f5e21770 刚启动的 App 不抢面板输入框的键盘
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 呼出前就在启动的程序，启动时跳到前台那一下不算数 | LaunchSteal | 系统的前台锁本来就挡（用户在别的窗口里输入时，后起来的程序只在任务栏闪） | 不跟（手测 3004；真抢了再照做） |
+| 自己点别处、切窗口、固定着的面板照常不抢 | D2 | 原来就这样 | 有 |
+
+### 17c8252b / b8668fe0 / 3bc57bae / c9d57ed6 / e09fd569 / b7b55c65 / 4c228821 浮层改高度（mac HANDTEST「启动器顶到屏幕最上面」1–14）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 弹簧在走时同样的高度也照改（打 z 马上删不留空白） | 17c8252b | `OverlayWindow.cs:346`；翻译浮窗 `TranslateWindow` ResizeToContent 按终点比 | 补了 |
+| 收起后 1 秒内再呼出不被没走完的弹簧拖回去 | 3bc57bae / b8668fe0 | `OverlayWindow.cs:189`；翻译浮窗 ShowCore 先停 | 补了 |
+| 变高 0.18 / 变矮 0.14 不回弹 | panelTaller / panelShorter | `OverlayWindow.cs:368` | 补了 |
+| 连着打字、Ctrl+K 菜单开着时直接到位，停下来后的变化带动画 | isTyping | `LauncherPanel.xaml.cs:462` | 补了 |
+| 「屏幕上方」每次重新摆、拖过的位置、上次位置、拖宽照旧 | — | 没动摆放 | 有 |
+| 变高 / 变矮时内容贴顶不跳 | c9d57ed6 / e09fd569 | XAML 按窗口排、多出的往下裁 | 不适用 |
+| 帧被外力改了对回去、收完多 1 pt | b7b55c65 / 4c228821 | AppKit 的事（菜单栏压回、边按整点取） | 不适用 |
+
+### c22c66ab 数字换字（启动器算式那一半）
+
+| 细节 | mac | Windows | 状态 |
+|---|---|---|---|
+| 结果换字淡入淡出（不用 numericText，内存不涨） | `.contentTransition(.opacity)` | 行整个重建、直接换字；没有逐帧变形也就没有字形缓存只涨不落 | 不适用（淡变没做，§1.2 L16） |

@@ -1958,12 +1958,16 @@ internal sealed partial class LauncherModel
         }
     }
 
-    /// <summary>计算结果：收起后粘贴回原来的程序（Paster 自己收起浮层、还前台）。</summary>
+    /// <summary>
+    /// 计算结果、ip、脚本的一行：收起后粘贴回原来的程序（Paster 自己收起浮层、还前台）。本 App 给出的新文字同时记进剪贴板历史
+    /// （PLAN-v41 细节核对：mac Paster.write(record: true)，mac-native §5；原来只有 Ctrl+Enter 复制时记，Enter 粘贴不记）。
+    /// </summary>
     private void Paste(string text)
     {
         var target = OverlayHost.PasteTarget;
         Executed = true;
         Paster.PasteText(target, text);
+        ClipboardService.Instance?.Store.RecordOwnText(text);
         HidePanel();
     }
 
@@ -2315,6 +2319,12 @@ internal sealed partial class LauncherModel
         if (item.Kind == LauncherKind.Prompt && item.Target == ReminderLauncher.HintTarget)
         {
             return (T("改一下再建"), Glyphs.Edit, false);
+        }
+
+        // 设置项那一行（PLAN-v41 R209）：「打开设置」、齿轮（mac act("打开设置", "gearshape")）
+        if (item.Kind == LauncherKind.Prompt && SettingsIndex.FromLauncher(item.Target) is not null)
+        {
+            return (T("打开设置"), Glyphs.Settings, false);
         }
 
         // 「提醒 每天9点 吃药」（PLAN-v29 E1，mac 4322f41d）

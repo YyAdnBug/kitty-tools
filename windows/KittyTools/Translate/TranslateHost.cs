@@ -194,7 +194,7 @@ internal static class TranslateHost
 
     /// <summary>
     /// 翻译浮窗上的「盖回原图」（PLAN-v41 R210，mac bbf72a35 / 6931460b overlayInPlace）：用截图翻译交过来的那张图走截图页里就地翻的同一套
-    /// （ScreenshotTranslator），钉在框选的原处。原文在浮窗那一次已经记过历史，这次不再记、不再写剪贴板。慢了（0.6 s）提示上说「正在盖回原图…」；
+    /// （ScreenshotTranslator），钉在框选的原处。原文在浮窗那一次已经记过历史，这次不再记、不再写剪贴板。慢了（0.3 s，mac showIfSlow）提示上说「正在盖回原图…」；
     /// 提示上的「以后都这样」才打开设置里的选单，不替人改设置（设置里已经是盖回时不给）。
     /// </summary>
     public static async void OverlayInPlace(TranslateOverlayShot shot)
@@ -228,7 +228,7 @@ internal static class TranslateHost
 
             if (await ImageCodec.BgraToPngAsync(shot.Width, shot.Height, image) is not { } png)
             {
-                NoticeHost.Show(T("没盖回去"), T("合成失败"), NoticeTone.Error);
+                NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
                 return;
             }
 
@@ -244,26 +244,39 @@ internal static class TranslateHost
             NoticeHost.Show(T("已盖回原图"), detail, NoticeTone.Normal,
                 settings.TranslateScreenshotOverlay ? Array.Empty<NoticeAction>() : new[] { always });
         }
+        // 没成的原因照 mac overlayTranslate 的说法（每种只说一次）：没识别到字（警告 + 怎么办）、合成失败、翻译失败（带原因）
         catch (ScreenshotTranslator.Failure failure)
         {
             finished = true;
-            NoticeHost.Show(T("没盖回去"), failure.Message, NoticeTone.Warning);
+            if (failure.Message == T("没有识别到文字"))
+            {
+                NoticeHost.Show(T("没有识别到文字"), T("可以把选区框大一些再试"), NoticeTone.Warning);
+            }
+            else if (failure.Message == T("合成失败"))
+            {
+                NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
+            }
+            else
+            {
+                // 没装识字组件、没有启用的翻译服务：原因原样说
+                NoticeHost.Show(T("翻译失败"), failure.Message, NoticeTone.Error);
+            }
         }
         catch (TranslateError error)
         {
             finished = true;
-            NoticeHost.Show(T("没盖回去"), error.Message, NoticeTone.Warning);
+            NoticeHost.Show(T("翻译失败"), error.Message, NoticeTone.Error);
         }
         catch (Exception ex)
         {
             finished = true;
             Log.Error("translate.overlay-in-place-failed", ex);
-            NoticeHost.Show(T("没盖回去"), T("合成失败"), NoticeTone.Error);
+            NoticeHost.Show(T("合成失败"), string.Empty, NoticeTone.Error);
         }
 
         async Task SlowNoticeAsync()
         {
-            await Task.Delay(600);
+            await Task.Delay(300);
             if (!finished)
             {
                 NoticeHost.Show(T("正在盖回原图…"), string.Empty, NoticeTone.Normal);
