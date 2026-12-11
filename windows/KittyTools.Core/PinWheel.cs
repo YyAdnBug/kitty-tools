@@ -2,7 +2,7 @@
 // 按住 Alt 是调透明度（一格 120 = 10%，夹 10%–100%）——Ctrl + 滚轮在 Windows 上就是缩放、触控板捏合到程序这里也是它；
 // 认得出是触控板（PointerDeviceType.Touchpad）、又没按 Ctrl 的两指滑不缩放（系统里它是滚动，缩放交给捏合）；
 // 别的（鼠标滚轮、捏合）缩放 e 的 0.08 × delta/120 次方（PLAN-v42 对齐 mac：一格滚轮 = 一行 8 点 → ×1.083，原来 1.1；捏合的小增量按比例）。
-// Alt 一格 5%（mac 一行 5%，原来 10%）。纯函数，配单测。
+// Alt 一格 5%（mac 一行 5%，原来 10%），小增量照加、不取整（复查 B6）。纯函数，配单测。
 namespace KittyTools.Core;
 
 public enum PinWheelUse
@@ -44,7 +44,10 @@ public static class PinWheel
             : (PinWheelUse.Zoom, Math.Exp(ZoomPerNotch * delta / Notch));
     }
 
-    /// <summary>调过的透明度：夹在 10%–100%，取整到 1%（滑块和右键菜单里写的数对得上）。</summary>
+    /// <summary>
+    /// 调过的透明度：夹在 10%–100%，不取整（复查 B6，照 mac changeOpacity：触控板的小增量一下不到 1%，取整就整个吞掉了）；
+    /// HUD、滑块、右键菜单里显示时再取整。
+    /// </summary>
     public static double Opacity(double current, double change)
-        => Math.Round(Math.Clamp(current + change, 0.1, 1), 2);
+        => Math.Clamp(current + change, 0.1, 1);
 }

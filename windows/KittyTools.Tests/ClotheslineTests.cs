@@ -3,7 +3,8 @@
 // 固定中间段和屏幕最上沿）；菜单多了 Windows 的「全部存储」，少了 mac 的修剪、转文字。
 // PLAN-v42 R217 R218（mac 晾衣绳重做 b489ebd7 c4fc7d0a 5c6a4d5a）：取下不换边、固定的排最前、按编号错落、大图的框、挪位置的弹簧
 // （期望值照 mac sidesStayPutWhenACardLeaves / clipsScatterAndCardsHangUnderThem / dragAndPreviewGeometry / ropeBumpsStayOnTheirSegment /
-// fallingLineLandsWithAJolt / cardsSlideToNewPlaces / motionFollowsTime；绕夹子的摆 Windows 没有，那几条不搬）。
+// fallingLineLandsWithAJolt / cardsSlideToNewPlaces / motionFollowsTime）。块 4 复查 C1 C2：绳子的弧线（ropeSagsInTheMiddle）、
+// 绕夹子的摆（caughtCardSwingsThenRests，Windows 静止角是 0、不飞过来所以横向速度是 0）也照 mac 搬。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -33,8 +34,26 @@ public sealed class ClotheslineTests
         var holeRight = holeLeft + ClotheslineLayout.Gap;
         Assert.IsTrue(plan.Cards.All(card => card.Right <= holeLeft || card.X >= holeRight));
         CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, plan.Indices.ToArray());
-        // 一条直线：都顶着这一排的上沿、一样高
-        Assert.IsTrue(plan.Cards.All(card => card.Y == 0 && card.Height == ClotheslineLayout.CardHeight));
+        Assert.IsTrue(plan.Cards.All(card => card.Height == ClotheslineLayout.CardHeight));
+        // 卡片跟着绳子垂下来：靠中间那张比靠边那张低
+        Assert.IsTrue(plan.Cards[2].Y > plan.Cards[0].Y);
+    }
+
+    /// <summary>绳子两端固定、中间垂 RestSag（mac ropeSagsInTheMiddle）。</summary>
+    [TestMethod]
+    public void RopeSagsInTheMiddle()
+    {
+        Assert.AreEqual(0, ClotheslineLayout.Drop(0, 0, 600));
+        Assert.AreEqual(0, ClotheslineLayout.Drop(600, 0, 600));
+        Assert.AreEqual(ClotheslineLayout.RestSag(600), ClotheslineLayout.Drop(300, 0, 600), 1e-9);
+        // mac 量出来的那条线：跨度 400 / 646 / 900 / 1292 垂 50.4 / 66.3 / 86.5 / 116.5
+        Assert.AreEqual(50.4, ClotheslineLayout.RestSag(400), 0.05);
+        Assert.AreEqual(66.3, ClotheslineLayout.RestSag(646), 0.05);
+        Assert.AreEqual(86.5, ClotheslineLayout.RestSag(900), 0.05);
+        Assert.AreEqual(116.5, ClotheslineLayout.RestSag(1292), 0.05);
+        Assert.IsTrue(ClotheslineLayout.RestSag(1200) > ClotheslineLayout.RestSag(600));
+        Assert.IsTrue(ClotheslineLayout.PanelHeight(1512) >
+                      ClotheslineLayout.RestSag((1512 - ClotheslineLayout.Gap) / 2) + ClotheslineLayout.CardHeight);
     }
 
     [TestMethod]
@@ -212,15 +231,19 @@ public sealed class ClotheslineTests
         Assert.IsTrue(clips.Any(clip => clip > 0.1) && clips.Any(clip => clip < -0.1));
         Assert.IsTrue(clips.Select(clip => Math.Round(clip * 100)).Distinct().Count() > 10, "散得太少");
         var hangs = ids.Select(ClotheslineLayout.Hang).ToList();
-        Assert.IsTrue(hangs.All(hang => hang >= 0 && hang <= ClotheslineLayout.HangSpread));
+        Assert.IsTrue(hangs.All(hang => hang >= ClotheslineLayout.HangDrop + ClotheslineLayout.HangLow &&
+                                        hang <= ClotheslineLayout.HangDrop + ClotheslineLayout.HangHigh));
         Assert.IsTrue(hangs.Max() - hangs.Min() > 6, "高低差得太少");
         // 大小写不同的同一个编号散得一样（按 GUID 的字节算）
         Assert.AreEqual(ClotheslineLayout.Scatter(ids[0]), ClotheslineLayout.Scatter(ids[0].ToLowerInvariant()));
-        // 错落只挪上下，不挪左右
+        // 夹子挪了，卡片的位置不挪；卡片挂在夹子那一点的绳子下面、按它自己的高低（mac clipsScatterAndCardsHangUnderThem）
         var plain = ClotheslineLayout.Plan(Photos(1), 1512);
-        var hung = ClotheslineLayout.Plan(Photos(1), 1512, hangs: new[] { 9.0 });
-        Assert.AreEqual(plain.Cards[0].X, hung.Cards[0].X);
-        Assert.AreEqual(9.0, hung.Cards[0].Y);
+        var hung = ClotheslineLayout.Plan(Photos(1), 1512, clips: new[] { 0.2 }, hangs: new[] { 11.0 });
+        var card = plain.Cards[0];
+        Assert.AreEqual(card.X, hung.Cards[0].X);
+        var (from, to) = ClotheslineLayout.Segment(0, 1512);
+        var under = ClotheslineLayout.RopeTop + ClotheslineLayout.Drop(card.X + card.Width / 2 + 0.2 * card.Width, from, to) + 11;
+        Assert.AreEqual(under, hung.Cards[0].Y, 0.001);
     }
 
     [TestMethod]
@@ -301,6 +324,61 @@ public sealed class ClotheslineTests
         Assert.IsTrue(deepest > 5 && deepest <= ClotheslineMotion.Sink, $"整排一沉 {deepest}");
     }
 
+    /// <summary>
+    /// 挂上来：卡片从正着开始摆、摆两三下一秒多就停、停在 0（Windows 静止不歪），至少摆 8°（mac caughtCardSwingsThenRests：
+    /// 不是飞过来的照样摆一下、不小于 8°）；拷贝时轻晃一下，也会停。
+    /// </summary>
+    [TestMethod]
+    public void CaughtCardSwingsThenRests()
+    {
+        var motion = new ClotheslineMotion();
+        motion.Catch("a", 160, 200, 0);
+        Assert.AreEqual(0, motion.Angle("a"));
+        Assert.IsTrue(motion.Swinging("a"));
+        motion.Advance(0.05);
+        Assert.IsTrue(motion.Angle("a") < 0, "横向速度 0 的往右摆（逆时针，同 mac velocity .zero）");
+        var swing = 0.0;
+        var seconds = Run(motion, () => swing = Math.Max(swing, Math.Abs(motion.Angle("a")))) / 60.0;
+        Assert.IsTrue(motion.IsAtRest && !motion.Swinging("a"));
+        Assert.IsTrue(seconds > 1 && seconds < 3, $"摆了 {seconds} 秒");
+        Assert.IsTrue(swing >= 8 * Math.PI / 180 && swing <= ClotheslineMotion.SwingMax + 0.002, $"最大摆幅 {swing * 180 / Math.PI}°");
+        Assert.AreEqual(0, motion.Angle("a"), 0.001);
+
+        motion.Nudge("a", ClotheslineMotion.CopyNudge);
+        Assert.IsTrue(motion.Swinging("a"));
+        var nudge = 0.0;
+        Run(motion, () => nudge = Math.Max(nudge, Math.Abs(motion.Angle("a"))));
+        Assert.IsTrue(nudge > 1 * Math.PI / 180 && nudge < 4 * Math.PI / 180, $"拷贝晃了 {nudge * 180 / Math.PI}°");
+        Assert.IsTrue(motion.IsAtRest);
+    }
+
+    /// <summary>出来到位那一下挂着的卡左右交替晃（mac fallingLineLandsWithAJolt 的 swings）；沿绳子滑过去被带着晃一点（cardsSlideToNewPlaces）。</summary>
+    [TestMethod]
+    public void LandingAndSlidingSwingTheCards()
+    {
+        var motion = new ClotheslineMotion();
+        motion.Place("left", 100);
+        motion.Place("right", 300);
+        motion.StartFalling(220);
+        var swings = new[] { 0.0, 0.0 };
+        Run(motion, () =>
+        {
+            if (swings[0] == 0 && Math.Abs(motion.Angle("left")) > 0.001)
+            {
+                swings = new[] { motion.Angle("left"), motion.Angle("right") };
+            }
+        });
+        Assert.IsTrue(swings[0] * swings[1] < 0, "两张往两边晃");
+
+        var sliding = new ClotheslineMotion();
+        sliding.Place("a", 300);
+        sliding.Place("a", 150);
+        var swing = 0.0;
+        Run(sliding, () => swing = Math.Max(swing, Math.Abs(sliding.Angle("a"))));
+        Assert.IsTrue(swing > 0.005 && swing <= ClotheslineMotion.SwingLimit, $"滑过去被带着晃 {swing}");
+        Assert.AreEqual(ClotheslineMotion.FirstPeak, 0.65, 0.02);
+    }
+
     [TestMethod]
     public void CardsSlideToNewPlacesAndFollowTime()
     {
@@ -343,5 +421,17 @@ public sealed class ClotheslineTests
         // 跑到静止
         stuck.Settle();
         Assert.IsTrue(stuck.IsAtRest);
+    }
+
+    /// <summary>停在卡片 / 钉图上临时接键盘的条件（mac HoverKeyPanel.takesKeyboard，块 4 复查 A17 C12 A4 三处共用）。</summary>
+    [TestMethod]
+    public void HoverKeysTakeOnlyWhenQuietAndUnderPointer()
+    {
+        // mac HoverKeyPanel.takesKeyboard
+        Assert.IsTrue(HoverKeys.Takes(allowed: true, underPointer: true, msSinceKey: 1000, keyboardInOwnWindow: false));
+        Assert.IsFalse(HoverKeys.Takes(allowed: true, underPointer: true, msSinceKey: 999, keyboardInOwnWindow: false));
+        Assert.IsFalse(HoverKeys.Takes(allowed: true, underPointer: false, msSinceKey: 5000, keyboardInOwnWindow: false));
+        Assert.IsFalse(HoverKeys.Takes(allowed: true, underPointer: true, msSinceKey: 5000, keyboardInOwnWindow: true));
+        Assert.IsFalse(HoverKeys.Takes(allowed: false, underPointer: true, msSinceKey: 5000, keyboardInOwnWindow: false));
     }
 }

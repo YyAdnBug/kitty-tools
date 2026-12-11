@@ -224,7 +224,7 @@ internal static class ScreenshotTranslator
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.Info($"screenshot.overlay-batch-failed error={(ex as TranslateError)?.Kind.ToString() ?? ex.GetType().Name}");
-                if (!failures.Any(failure => ReferenceEquals(failure, TranslateError.Truncated)))
+                if (!OverlayRetry.RetriesSegments(failures, failure => ReferenceEquals(failure, TranslateError.Truncated)))
                 {
                     throw;
                 }

@@ -9,16 +9,18 @@ public sealed record AccentDefinition(string Key, string Name, uint Light, uint 
 
 public static class AccentPalette
 {
+    // 浅 / 深两档照 mac Shell/Accent.swift 的 fixed（macOS 15.7 系统设置里各强调色实测的 controlAccentColor，不是同名的
+    // systemXxx；块 4 复查 A1）：品牌粉深浅同值 #FF4D7E（深色若提亮，白字只剩 2.7:1），截图家族的 HUD 取深色那一档。
     public static IReadOnlyList<AccentDefinition> All { get; } = new[]
     {
-        new AccentDefinition("blue", "蓝", 0x007AFF, 0x0A84FF, false),
-        new AccentDefinition("purple", "紫", 0xAF52DE, 0xBF5AF2, false),
-        new AccentDefinition("pink", "品牌粉", 0xFF4D7E, 0xFF375F, false),
-        new AccentDefinition("red", "红", 0xFF3B30, 0xFF453A, false),
-        new AccentDefinition("orange", "橙", 0xFF9500, 0xFF9F0A, true),
-        new AccentDefinition("yellow", "黄", 0xFFCC00, 0xFFD60A, true),
-        new AccentDefinition("green", "绿", 0x34C759, 0x30D158, true),
-        new AccentDefinition("graphite", "石墨", 0x8E8E93, 0x98989D, true),
+        new AccentDefinition("blue", "蓝", 0x007AFF, 0x007AFF, false),
+        new AccentDefinition("purple", "紫", 0x953D96, 0xA550A7, false),
+        new AccentDefinition("pink", "品牌粉", 0xFF4D7E, 0xFF4D7E, false),
+        new AccentDefinition("red", "红", 0xE0383E, 0xFF5257, false),
+        new AccentDefinition("orange", "橙", 0xF7821B, 0xF7821B, true),
+        new AccentDefinition("yellow", "黄", 0xFFC726, 0xFFC600, true),
+        new AccentDefinition("green", "绿", 0x62BA46, 0x62BA46, true),
+        new AccentDefinition("graphite", "石墨", 0x989898, 0x8C8C8C, true),
     };
 
     public static AccentDefinition Default => All.First(item => item.Key == "pink");
@@ -70,13 +72,16 @@ public static class AccentPalette
     public static uint OnAccent(uint background)
         => Contrast(background, 0x1A1A1Au) >= Contrast(background, 0xFFFFFFu) ? 0x1A1A1Au : 0xFFFFFFu;
 
-    /// <summary>浅色背景上的强调文字：取比填充深一档的同色，保证 ≥ 4.5:1。</summary>
+    /// <summary>
+    /// 强调文字，保证 ≥ 4.5:1：浅色背景上往黑里压（比填充深一档），深色背景上往白里提（mac ink.dark 是混 37% 白；
+    /// 原来深色也往黑里压，紫色换成 mac 的 #A550A7 后对比度不够也压不上去）。
+    /// </summary>
     public static uint AccentText(uint background, bool dark)
     {
         var target = dark ? 0x101010u : 0xFFFFFFu;
         for (var amount = 0.0; amount <= 0.8; amount += 0.05)
         {
-            var candidate = Scale(background, 1 - amount);
+            var candidate = dark ? Mix(background, 0xFFFFFF, amount) : Scale(background, 1 - amount);
             if (Contrast(candidate, target) >= 4.5)
             {
                 return candidate;
@@ -84,6 +89,21 @@ public static class AccentPalette
         }
 
         return background;
+    }
+
+    /// <summary>
+    /// 截图家族强调色填充上的符号色（mac AccentPalette.onColor）：白字够非文本 3:1 就用白（品牌粉 3.2、蓝 4.0），
+    /// 不够（橙、绿、浅色的石墨、黄）用 black 0.85。返回 ARGB。
+    /// </summary>
+    public static uint OnFill(uint fill) => Contrast(0xFFFFFF, fill) >= 3 ? 0xFFFFFFFFu : 0xD9000000u;
+
+    /// <summary>按比例混到另一种颜色（0 = 不变，1 = 全是 other）。</summary>
+    public static uint Mix(uint rgb, uint other, double amount)
+    {
+        static uint Channel(uint a, uint b, int shift, double t)
+            => (uint)Math.Clamp(Math.Round(((a >> shift) & 0xFF) * (1 - t) + ((b >> shift) & 0xFF) * t), 0, 255) << shift;
+
+        return Channel(rgb, other, 16, amount) | Channel(rgb, other, 8, amount) | Channel(rgb, other, 0, amount);
     }
 
     /// <summary>按比例混合到黑 / 白（0 = 不变，1 = 纯黑）。</summary>

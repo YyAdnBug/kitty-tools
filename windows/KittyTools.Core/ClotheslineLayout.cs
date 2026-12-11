@@ -3,9 +3,12 @@
 // 排法同 mac：第 1 张最左、第 2 张最右、第 3 张挨着第 1 张……从两边往中间挂，正中间留一段谁都不占（mac 给刘海岛，
 // Windows 给顶部的提示胶囊——「提示显示在：屏幕顶部」时它就在那儿）；最多 8 张，屏幕窄时按宽度减。
 // 每张挂哪一边第一次定下、取下一张别的不换边（PLAN-v42 R217，mac 重做第 1 批评审 sides）；固定的排最前、挂最左（第 3 批 keep）。
-// 错落（PLAN-v42 R217，mac c4fc7d0a）：按编号散开——夹子夹在上沿离正中 ±22% 宽的地方，卡片挂得高低不一（0–12 DIP）；同一张每次一样。
-// 和 mac 不一样（MAC-DIFF）：没有绳子、卡片不歪（每张卡是一扇不透明的小窗，转不了；透明的大窗在用户的机器上是白的），
-// 卡片沿一条看不见的线排、上下错落；什么时候出来按 Windows 的「屏幕最上沿」那两个像素（没有菜单栏），离开满 0.4 秒收起，同 mac。
+// 错落（PLAN-v42 R217，mac c4fc7d0a）：按编号散开——夹子夹在上沿离正中 ±22% 宽的地方，绳子穿过夹子的高低不一（hang 3–15 DIP）；同一张每次一样。
+// 绳子（块 4 复查 C1，mac 的几何照搬）：两端钉在这一排上沿以上 6（藏在屏幕顶边 / 任务栏后面），中间自然下垂（一条静止的二次曲线，
+// 垂多少按跨度 restSag），正中断开一段；卡片挂在夹子那一点的绳子下面（靠中间的比靠边的低）。绳子和夹子露在卡片上面那半截画在
+// 卡片后面一层点穿的分层窗口里（ClotheslineLayer），卡片本身还是一扇扇不透明的小窗。
+// 和 mac 不一样（MAC-DIFF）：静止时卡片不歪（不透明的小窗转不了，只在摆的那一两秒画进分层窗口里转）；什么时候出来按 Windows 的
+// 「屏幕最上沿」那两个像素（没有菜单栏），离开满 0.4 秒收起，同 mac。
 // 单位：排法是 DIP（调用方按那块屏的缩放换成像素），鼠标和屏幕是物理像素。
 namespace KittyTools.Core;
 
@@ -32,7 +35,7 @@ public enum ShelfCommand
 }
 
 /// <summary>
-/// 排好的样子：每张卡的框（DIP，原点 = 这一排的左上，也就是屏幕左边、工作区顶上往下 TopMargin；Y 是这张卡错落下去多少）、
+/// 排好的样子：每张卡静止时的框（DIP，原点 = 这一排的左上，也就是屏幕左边、工作区顶上；Y = 夹子那一点的绳子 + 挂多远）、
 /// 它是 sizes 里的第几张、挂在哪一边（0 左、1 右：调用方记下来，下次排时照它）。
 /// </summary>
 public sealed record ClotheslinePlan(IReadOnlyList<RectD> Cards, IReadOnlyList<int> Indices, IReadOnlyList<int> Sides);
@@ -54,15 +57,61 @@ public static class ClotheslineLayout
     /// <summary>中间留出来的那一段（mac minimumGap；Windows 没有刘海，按它给顶部的提示胶囊让位）。</summary>
     public const double Gap = 220;
 
-    /// <summary>卡片离工作区顶边多远（mac 的卡片挂在菜单栏下面的绳子上，Windows 贴着工作区顶上）。</summary>
-    public const double TopMargin = 8;
+    /// <summary>
+    /// 绳子两端钉在哪（这一排上沿以上 6，mac ropeTop）：两头和中间断口那四个端点藏在屏幕顶边 / 任务栏后面，看着是从顶上伸出来的一条。
+    /// </summary>
+    public const double RopeTop = -6;
+
+    /// <summary>绳子动起来时最多再往下走多少（落上来砸下去 10、出来到位一沉 10，mac motionRoom）：分层窗口按这个多留地方。</summary>
+    public const double MotionRoom = 24;
+
+    /// <summary>挂点到卡片顶边（mac hangDrop）：夹子按这个距离咬住卡片；每张卡实际挂多远另加 HangLow…HangHigh（Hang(id)）。</summary>
+    public const double HangDrop = 6;
+
+    /// <summary>每张卡在绳子上卡得高低不一（mac hangSpread −3…9）：负的 = 挂得更高。夹子咬卡片的深浅不变，所以卡片跟着一高一低。</summary>
+    public const double HangLow = -3;
+
+    public const double HangHigh = 9;
+
+    /// <summary>卡片四周给阴影留的余量（mac shadowMargin）。</summary>
+    public const double ShadowMargin = 18;
+
+    /// <summary>
+    /// 绳子（mac ropeWidth / ropeInk / ropeShadow* / ropeHighlight*）：1.5 宽、墨色（浅色外观黑、深色白）0.55、圆头；底下一道线宽 +1、
+    /// 往下偏 2.5、black 0.16 的影（看得出悬空）；上沿一道 0.5 宽、往上偏 0.4、white 0.35 的高光（看着是圆的）。一段取 34 个点。
+    /// </summary>
+    public const double RopeWidth = 1.5;
+
+    public const double RopeInk = 0.55;
+
+    public const double RopeShadowOffset = 2.5;
+
+    public const double RopeShadowInk = 0.16;
+
+    public const double RopeHighlight = 0.35;
+
+    public const double RopeHighlightWidth = 0.5;
+
+    public const double RopeHighlightOffset = -0.4;
+
+    public const int RopePoints = 34;
+
+    /// <summary>
+    /// 弹簧夹的范围（mac PegArt.bounds 里夹腿 y −18…12；原点是卡片顶边上面 HangDrop、夹子那一点）：咬进卡片 PegBottom − HangDrop = 6，
+    /// 露在卡片上面的那截画在分层窗口里，咬进卡片的那截画在卡片里。
+    /// </summary>
+    public const double PegTop = -18;
+
+    public const double PegBottom = 12;
 
     public const int MaxCards = 8;
 
-    /// <summary>悬停时右上角的 ✕（同角落缩略图的圆钮）和它离卡片边的距离（mac closeSide / closeInset）。</summary>
+    /// <summary>悬停时右上角的 ✕（同角落缩略图的圆钮）和它离卡片边的距离（mac closeSide / closeInset）；✕ 左边隔 ButtonGap 是「固定」那颗（mac buttonGap）。</summary>
     public const double CloseSide = 22;
 
     public const double CloseInset = 6;
+
+    public const double ButtonGap = 4;
 
     /// <summary>鼠标停在屏幕最上沿多少个物理像素里算「要看它」。</summary>
     public const int StripPixels = 2;
@@ -77,18 +126,46 @@ public static class ClotheslineLayout
     /// <summary>夹子夹在上沿的哪儿（相对卡片宽度、从正中算）：按编号在 ±ClipRange 里散开（mac clipRange）。</summary>
     public const double ClipRange = 0.22;
 
-    /// <summary>卡片挂得高低不一（mac hangSpread −3…9，一共 12 点）：Windows 没有绳子，就是卡片上沿往下错落 0…HangSpread。</summary>
-    public const double HangSpread = 12;
-
     /// <summary>取下的卡片往下坠多少、多久（mac leaveDrop / leaveDuration）。</summary>
     public const double LeaveDrop = 60;
 
     public const double LeaveSeconds = 0.22;
 
-    /// <summary>出来往下掉之前在多高（卡片在屏幕顶边上面藏着，mac 从菜单栏后面掉下来）、收起时往上滑多久（mac 0.2 s 缓入）。</summary>
-    public const double FallHeight = CardHeight + TopMargin + HangSpread + 8;
-
+    /// <summary>收起时往上滑多久（mac 0.2 s 缓入）。</summary>
     public const double HideSeconds = 0.2;
+
+    /// <summary>出来往下掉之前在多高（整块在屏幕顶边上面藏着，mac startFalling(from: 面板高 + 12)）。</summary>
+    public static double FallHeight(double width) => PanelHeight(width) + 12;
+
+    /// <summary>
+    /// 绳子中间垂多少（mac restSag）：跨度 400 / 646 / 900 / 1292 垂 50.4 / 66.3 / 86.5 / 116.5（跨度很小时按比例封顶）。
+    /// </summary>
+    public static double RestSag(double span) => span <= 0 ? 0 : Math.Min(span * 0.074 + 21, span * 0.25);
+
+    /// <summary>绳子在 x 处垂下来多少（mac drop）：两端固定、控制点在中点，y = 4 × 垂度 × t(1 − t)。</summary>
+    public static double Drop(double x, double from, double to)
+    {
+        if (to <= from)
+        {
+            return 0;
+        }
+
+        var t = Math.Clamp((x - from) / (to - from), 0, 1);
+        return 4 * RestSag(to - from) * t * (1 - t);
+    }
+
+    /// <summary>
+    /// 这一排多高（mac panelHeight）：绳子 + 垂下去 + 动起来的余量 + 挂点到卡片顶边 + 卡片 + 阴影余量；分层窗口按它开，
+    /// 「指针还在这儿」也按它算。
+    /// </summary>
+    public static double PanelHeight(double width)
+    {
+        var span = Math.Max((width - Gap) / 2, 1);
+        return RopeTop + RestSag(span) + MotionRoom + HangDrop + HangHigh + CardHeight + ShadowMargin;
+    }
+
+    /// <summary>一张卡的夹子在这一排里的 x（rest 是它静止时的框）。</summary>
+    public static double PinX(string id, RectD rest) => rest.X + rest.Width / 2 + Clip(id) * rest.Width;
 
     /// <summary>固定住的那几张的夹子：深灰（mac keptPeg，一眼看得出哪几张不会被挤掉）。</summary>
     public static readonly (byte R, byte G, byte B) KeptPeg = (0x54, 0x57, 0x5E);
@@ -116,10 +193,12 @@ public static class ClotheslineLayout
     /// 排法（mac plan）：sizes 是挂着的那几张原图的像素尺寸，排在前面的先挂（固定的在最前，见 Hangable）。width 是这块屏的宽（DIP）。
     /// sides：已经定了挂哪一边的照它（取下一张别的不换边、不横穿整块屏）；没定的（新挂上的）挂到这时候张数少的那一边，一样多挂左边——
     /// 都没取下过时就是一左一右。该它的那一边放不下就挂另一边，两边都放不下的不挂（屏幕窄时挂得少，调用方据此把最旧的取下来）。
-    /// hangs：每张往下错落多少（Hang(id)；没给是 0，排成一条直线）。
+    /// clips：每张的夹子在哪（Clip(id)；没给是正中）；hangs：每张挂在绳子下面多远（Hang(id)；没给是 HangDrop）。
+    /// 卡片挂在夹子那一点的绳子下面，所以静止的高度按夹子那一点算（mac plan）。
     /// </summary>
     public static ClotheslinePlan Plan(
-        IReadOnlyList<(int Width, int Height)> sizes, double width, IReadOnlyList<int?>? sides = null, IReadOnlyList<double>? hangs = null)
+        IReadOnlyList<(int Width, int Height)> sizes, double width, IReadOnlyList<int?>? sides = null,
+        IReadOnlyList<double>? clips = null, IReadOnlyList<double>? hangs = null)
     {
         var cards = new List<RectD>();
         var indices = new List<int>();
@@ -166,8 +245,10 @@ public static class ClotheslineLayout
                 right -= box + Spacing;
             }
 
-            var hang = hangs is not null && index < hangs.Count ? hangs[index] : 0;
-            cards.Add(new RectD(x, hang, box, CardHeight));
+            var hang = hangs is not null && index < hangs.Count ? hangs[index] : HangDrop;
+            var clip = clips is not null && index < clips.Count ? clips[index] : 0;
+            var (from, to) = Segment(side, width);
+            cards.Add(new RectD(x, RopeTop + Drop(x + box / 2 + clip * box, from, to) + hang, box, CardHeight));
             indices.Add(index);
             chosen.Add(side);
             counts[side]++;
@@ -180,7 +261,7 @@ public static class ClotheslineLayout
     public static int Fits(IReadOnlyList<(int Width, int Height)> sizes, double width, IReadOnlyList<int?>? sides = null)
         => Plan(sizes, width, sides).Cards.Count;
 
-    /// <summary>这一排正中那一段两边的两截（DIP）：左边 0…half、右边 width−half…width（ClotheslineMotion 的起伏按段算，两端钉死）。</summary>
+    /// <summary>绳子的两段（DIP）：左边 0…half、右边 width−half…width（垂度、ClotheslineMotion 的起伏都按段算，两端钉死）。</summary>
     public static (double From, double To) Segment(int side, double width)
     {
         var half = Math.Round((width - Gap) / 2, MidpointRounding.AwayFromZero);
@@ -218,8 +299,9 @@ public static class ClotheslineLayout
     /// <summary>这张卡的夹子在哪（相对宽度，−ClipRange…ClipRange；0 = 正中）。</summary>
     public static double Clip(string id) => ((double)(Scatter(id) / 1000 % 1000) / 1000 - 0.5) * 2 * ClipRange;
 
-    /// <summary>这张卡往下错落多少（DIP，0…HangSpread）。</summary>
-    public static double Hang(string id) => (double)(Scatter(id) / 1_000_000 % 1000) / 1000 * HangSpread;
+    /// <summary>这张卡挂在绳子下面多远（卡片上沿到夹子那一点的绳子，DIP）：HangDrop + 按编号在 HangLow…HangHigh 里取一个（mac hang(for:)）。</summary>
+    public static double Hang(string id)
+        => HangDrop + HangLow + (double)(Scatter(id) / 1_000_000 % 1000) / 1000 * (HangHigh - HangLow);
 
     /// <summary>
     /// 空格看大图的框（mac previewFrame）：按原图的 DIP 尺寸，放不下等比缩到可见区的 PreviewShare，最小 PreviewMin*，摆在可见区正中。

@@ -148,7 +148,7 @@ public sealed class PlanV29ScreenshotTests
         Assert.AreEqual(PinWheelUse.Opacity, PinWheel.Use(-30, alt: true, control: false, touchpad: true).Use);
         Assert.AreEqual(PinWheelUse.None, PinWheel.Use(0, alt: true, control: false, touchpad: false).Use);
 
-        // 夹在 10%–100%、取整到 1%
+        // 夹在 10%–100%、不取整（复查 B6，照 mac：触控板一下不到 1% 的也照加）
         var opacity = 1.0;
         for (var step = 0; step < 30; step++)
         {
@@ -158,6 +158,14 @@ public sealed class PlanV29ScreenshotTests
         Assert.AreEqual(0.1, opacity, 1e-9);
         Assert.AreEqual(1.0, PinWheel.Opacity(0.95, 0.1), 1e-9);
         Assert.AreEqual(0.4, PinWheel.Opacity(0.5, -0.1), 1e-9);
-        Assert.AreEqual(0.53, PinWheel.Opacity(0.5, 0.029), 1e-9);
+        Assert.AreEqual(0.529, PinWheel.Opacity(0.5, 0.029), 1e-9);
+        // Alt + 触控板一下 12（0.5%）：十下攒成 5%，不被取整吞掉
+        var small = 0.5;
+        for (var step = 0; step < 10; step++)
+        {
+            small = PinWheel.Opacity(small, PinWheel.Use(12, alt: true, control: false, touchpad: true).Value);
+        }
+
+        Assert.AreEqual(0.55, small, 1e-9);
     }
 }

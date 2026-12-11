@@ -9,7 +9,9 @@
 // 资源管理器、记事本的深色菜单也是这一套；拿不到就是浅色菜单，功能不受影响。
 // 以前（PLAN-v2 D2）是 WinUI 的菜单弹在一块自己摆位置的透明窗口里，位置是自己按鼠标算的，会偏。
 // 菜单开着时按了截图、识字、截图翻译、录屏的快捷键（PLAN-v42 R221，mac 2b023154）：热键在菜单的模态循环里照常派发，冻结帧先拍进菜单，
-// 再由 CloseThen 收起菜单、等 TrackPopupMenuEx 退出（菜单让出鼠标）才出遮罩，收起后不把焦点还给通知区域（遮罩要拿前台）。
+// 再由 CloseThen 收起菜单、等 TrackPopupMenuEx 退出（菜单让出鼠标）才出遮罩，收起后不把焦点还给通知区域（遮罩要拿前台）；
+// 接着做的没拿走前台（遮罩没出）时照样还（块 4 复查 B10）。别的快捷键（启动器、剪贴板……）先收菜单、等它退出再做
+// （块 4 复查 A10，mac 对截图家族以外的键先 cancelTracking 再派发），ShellRuntime.OnHotKey 里分。
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -117,10 +119,21 @@ internal static partial class TrayMenu
         if (_afterClose is { } after)
         {
             _afterClose = null;
-            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-            if (dispatcher?.TryEnqueue(() => after()) != true)
+            void RunAfter()
             {
                 after();
+                // 接着做的没把前台拿走（会话被换掉、遮罩没出；别的快捷键做的是不出窗口的事）：前台还是托盘的隐藏窗口，
+                // 照样把焦点还给通知区域，不然 R67「下一次点图标没反应」又回来（块 4 复查 B10）
+                if (PInvoke.GetForegroundWindow() == HiddenWindow.Hwnd)
+                {
+                    Tray.ReturnFocus();
+                }
+            }
+
+            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            if (dispatcher?.TryEnqueue(RunAfter) != true)
+            {
+                RunAfter();
             }
 
             return;

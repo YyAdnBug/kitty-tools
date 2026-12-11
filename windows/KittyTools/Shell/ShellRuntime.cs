@@ -1754,6 +1754,16 @@ internal sealed class ShellRuntime
             return;
         }
 
+        // 托盘菜单开着时按的（块 4 复查 A10，mac 2b023154 HotKeyAction.freezesScreen）：截图、截取上次区域、截图翻译、识字、录屏照常派发
+        // （冻结帧拍进菜单，ScreenshotSession 冻完再收菜单）；别的先收起菜单、等它的模态循环退出再做——不然启动器、剪贴板在菜单
+        // 拿着键鼠时弹出，延时截图数完时菜单还开着会被拍进去
+        if (TrayMenu.IsOpen && action is not (HotKeyActions.Screenshot or HotKeyActions.ScreenshotLast or
+                HotKeyActions.ScreenshotTranslate or HotKeyActions.Ocr or HotKeyActions.Record) &&
+            TrayMenu.CloseThen(() => OnHotKey(action)))
+        {
+            return;
+        }
+
         WhatsNewHost.Touch(action);
         switch (action)
         {

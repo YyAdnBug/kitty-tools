@@ -1,5 +1,5 @@
 // PLAN-v8 第 1 批：截图历史的清理规则、标注 JSON 往返、缩略图尺寸、按天分组的标题；PLAN-v15：临时文件夹清哪些；
-// PLAN-v42 R216：搜图里的字、卡片底下的摘录（期望值照 mac ShotHistoryTests.searchesTextInImages）。
+// PLAN-v42 R216：搜图里的字、卡片底下的摘录（期望值照 mac ShotHistoryTests.searchesTextInImages）；复查 A23：按字素切。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -177,5 +177,15 @@ public sealed class ShotHistoryTests
         Assert.AreEqual("ab", ShotHistoryRules.StoredText(" a\0b \n"));
         Assert.AreEqual(string.Empty, ShotHistoryRules.StoredText(null));
         Assert.AreEqual(ShotHistoryRules.MaxTextCharacters, ShotHistoryRules.StoredText(new string('x', 5000)).Length);
+    }
+
+    // PLAN-v42 复查 A23：上限和摘录的起止按字素算（同 mac 的 Character），emoji 不切成半个
+    [TestMethod]
+    public void TextCutsWholeCharacters()
+    {
+        var head = new string('a', ShotHistoryRules.MaxTextCharacters - 1);
+        Assert.AreEqual(head + "😀", ShotHistoryRules.StoredText(head + "😀b"));
+        Assert.AreEqual("…😀😀😀😀😀😀发票", ShotHistoryRules.TextExcerpt("a😀😀😀😀😀😀😀发票", "发票"));
+        Assert.AreEqual("😀发票", ShotHistoryRules.TextExcerpt("😀发票", "发票"));
     }
 }

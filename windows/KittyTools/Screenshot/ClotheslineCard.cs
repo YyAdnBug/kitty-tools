@@ -1,15 +1,19 @@
 // 晾衣绳上挂着的一张（PLAN-v35 D4，照 mac Screenshot/ClotheslineView.swift 的 ClotheslineCard / CardMouse；PLAN-v42 R217 照 mac 重做第 2、3 批）：
 // 一扇不透明的小窗，系统画的 DWM 圆角和阴影（同角落缩略图 ScreenshotCard；透明的大窗在用户的机器上是白的，MAC-DIFF）。
-// 图是截图历史里那条的缩略图（<id>-t.png，和历史窗口同一份）；不是截图的左下角一枚 HUD 胶囊角标（长截图 / 录屏 / 录音 / GIF），
-// 上沿一只弹簧夹（mac 的弹簧夹露在卡片上面、绳子从后面穿过，这里只画得了咬进卡片的那一截夹腿：强调色左亮右暗、一道竖高光，
-// 固定着的是深灰），夹在离正中 ±22% 宽的地方（按编号散开，ClotheslineLayout.Clip）。
-// 悬停：右上角的 ✕ 从 0.6 弹到 1（系统关了动画效果时只出现），图不压暗（mac 第 2 批）；mac 的「放大 3%、阴影变深」做不到（窗口不能逐帧改大小）。
-// 单击当场拷贝（不等双击间隔，mac 4e49d698；双击的第一下也拷了）、双击改标注（录制的是打开）、拖出去是一个文件、右键一整套菜单（ClotheslineLayout.Menu）。
-// 拖进文件夹就取下（mac 第 3 批）：截图拖的是每次自己的一份拷贝（拖出目录里的），许移动——资源管理器在同一块盘上放下来是移动，卡片跟着取下；
-// 拖到回收站也是移动、同样取下（扔掉的只是那份拷贝）。录制、存过的拖的是用户自己的文件，只许拷贝，卡片留着。
+// 图是截图历史里那条的缩略图（<id>-t.png，和历史窗口同一份）；不是截图的左下角一枚 HUD 胶囊角标（长截图 / 录屏 / 录音 / GIF）。
+// 弹簧夹、绳子画在盖在卡片上面的那层分层窗口里（ClotheslineLayer，块 4 复查 C1）；卡片在摆的时候，那层画它的快照转着摆
+// （CaptureFaceAsync），这扇小窗按转过的形状裁小（Clip）、被快照整个盖住，点它照样点在这里。
+// 悬停：右上角的图钉（固定 / 取消固定，mac cf6fd34f d1f37877）和 ✕ 从 0.6 弹到 1（系统关了动画效果时只出现），图不压暗（mac 第 2 批）；
+// mac 的「放大 3%、阴影变深」做不到（窗口不能逐帧改大小）。
+// 单击当场拷贝（不等双击间隔，mac 4e49d698；双击的第一下也拷了）、双击改标注（录制的是打开）、拖出去是一个文件、右键一整套菜单（ClotheslineLayout.Menu），
+// 键盘 / 讲述人的上下文菜单键也弹这一套（mac 是读屏的自定义动作，WinUI 没有，块 4 复查 A11）。
+// 拖进文件夹就取下（mac 第 3 批）：拖的都是拖出目录里另做的一份——截图是拷贝，录制在同一块盘上是硬链接（常数时间，mac 克隆，块 4 复查 C3），
+// 许移动：放下后那一份不在了（被挪走、进了回收站）就取下（不只认报回来的「移动」：资源管理器同盘优化移动时可能报「没有」，块 4 复查 B2）。
+// 录制在另一块盘上、做不了硬链接的拖原文件，只许拷贝，卡片留着。
 // 键盘（Ctrl+C / Ctrl+S / Esc / 空格 / Backspace / Ctrl+Z）由 Clothesline 在指针停够时临时挂上。
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Windowing;
@@ -27,26 +31,27 @@ namespace KittyTools;
 
 internal sealed partial class ClotheslineCard : Window
 {
-    /// <summary>
-    /// 夹腿咬进卡片多深、多宽（mac PegArt 的夹腿 7.2 宽、下头圆，咬进卡片约 6 点；Windows 夹子只画得了卡片里面这一截，画长一点看得出是夹子）。
-    /// </summary>
-    private const double PegHeight = 12;
-
-    private const double PegWidth = 7.2;
-
+    private readonly ContentControl _host;
     private readonly Grid _root;
     private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
     private readonly Border? _badge;
+    private readonly StackPanel _buttons;
+    private readonly Button _keep;
     private readonly Button _close;
-    private readonly Border _peg;
     private readonly double _widthDip;
+    private readonly TaskCompletionSource _imageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _kept;
-    private Border? _result;
+    private Grid? _result;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _resultTimer;
+    private ShotItem _item;
+    private string? _dragCopy;
+    private bool _clipped;
+    private bool _resultHeld;
+    private SizeInt32 _clientSize;
 
     public ClotheslineCard(ShotItem item, bool kept)
     {
-        Item = item;
+        _item = item;
         _kept = kept;
         _widthDip = ClotheslineLayout.CardWidth(item.PixelWidth, item.PixelHeight);
         _root = new Grid
@@ -66,6 +71,9 @@ internal sealed partial class ClotheslineCard : Window
             IsHitTestVisible = false,
         });
         _root.Children.Add(_image);
+        // 快照等图解出来再拍（CaptureFaceAsync），不然摆起来的是一张没图的底
+        _image.ImageOpened += (_, _) => _imageReady.TrySetResult();
+        _image.ImageFailed += (_, _) => _imageReady.TrySetResult();
         LoadThumbnail();
 
         if (item.Kind != ShotKind.Shot)
@@ -91,10 +99,27 @@ internal sealed partial class ClotheslineCard : Window
             _root.Children.Add(_badge);
         }
 
-        _close = BuildClose();
-        _root.Children.Add(_close);
-        _peg = BuildPeg();
-        _root.Children.Add(_peg);
+        // 右上角：图钉（左）和 ✕，隔 ButtonGap（mac buttonGap）
+        _keep = RoundButton(kept ? Glyphs.Pinned : Glyphs.Pin);
+        _keep.Click += (_, _) => Clothesline.Perform(_kept ? ShelfCommand.Unkeep : ShelfCommand.Keep, Item, this);
+        _close = RoundButton(Glyphs.Close);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_close, T("取下"));
+        ToolTipService.SetToolTip(_close, T("取下（还在截图历史里）"));
+        _close.Click += (_, _) => Clothesline.Perform(ShelfCommand.Unpeg, Item, this);
+        UpdateKeepButton();
+        _buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = ClotheslineLayout.ButtonGap,
+            Margin = new Thickness(ClotheslineLayout.CloseInset),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Opacity = 0,
+            IsHitTestVisible = false,
+            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
+            Children = { Outlined(_keep), Outlined(_close) },
+        };
+        _root.Children.Add(_buttons);
 
         _root.PointerEntered += (_, _) =>
         {
@@ -106,12 +131,14 @@ internal sealed partial class ClotheslineCard : Window
             SetHover(false);
             Clothesline.Hovered(this, false);
         };
+        // 点了一张卡：系统把这扇小窗提到最上面，绳子、夹子那一层再提回它上面
+        _root.PointerPressed += (_, _) => ClotheslineLayer.Raise();
         // 单击当场拷贝（mac 4e49d698：等双击间隔的话提示晚半秒）；双击的第一下也拷了，剪贴板里多这张图不碍事
         _root.Tapped += (_, e) =>
         {
             // 点了卡片：开着的大图先收（mac 点外面就收）
             ClotheslinePreview.Close();
-            if (e.OriginalSource is DependencyObject source && IsInside(source, _close))
+            if (e.OriginalSource is DependencyObject source && IsInside(source, _buttons))
             {
                 return;
             }
@@ -120,14 +147,29 @@ internal sealed partial class ClotheslineCard : Window
         };
         _root.DoubleTapped += (_, _) =>
             Clothesline.Perform(ShotHistoryRules.IsRecording(Item.Kind) ? ShelfCommand.Open : ShelfCommand.Edit, Item, this);
-        _root.RightTapped += OnRightTapped;
+        _root.RightTapped += (_, e) =>
+        {
+            ShowMenu(e.GetPosition(_root));
+            e.Handled = true;
+        };
         _root.DragStarting += OnDragStarting;
         _root.DropCompleted += OnDropCompleted;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
-            _root, ShotHistoryRules.IsRecording(item.Kind)
-                ? T("{0}，在晾衣绳上；单击拷贝，双击打开", ShotHistoryRules.Title(item.Kind))
-                : T("{0}，在晾衣绳上；单击拷贝，双击改标注", ShotHistoryRules.Title(item.Kind)));
-        Content = _root;
+        // 读屏：整张一个元素、读「种类，时间 · 尺寸 · 来源」（mac kind.title + caption）；上下文菜单键弹右键那一套（mac 的自定义动作）
+        _host = new ContentControl
+        {
+            Content = _root,
+            IsTabStop = true,
+            UseSystemFocusVisuals = false,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+        };
+        _host.ContextRequested += (_, e) =>
+        {
+            ShowMenu(null);
+            e.Handled = true;
+        };
+        UpdateName();
+        Content = _host;
 
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;
@@ -146,7 +188,15 @@ internal sealed partial class ClotheslineCard : Window
     }
 
     /// <summary>挂的是历史里的哪一条（改了标注、存过之后 Clothesline 换成历史里最新的那份）。</summary>
-    public ShotItem Item { get; set; }
+    public ShotItem Item
+    {
+        get => _item;
+        set
+        {
+            _item = value;
+            UpdateName();
+        }
+    }
 
     public int FrameX { get; }
 
@@ -160,6 +210,7 @@ internal sealed partial class ClotheslineCard : Window
     /// <summary>客户区多大（物理像素）。</summary>
     public void Resize(int width, int height)
     {
+        _clientSize = new SizeInt32(width, height);
         var size = new SizeInt32(width + FrameX, height + FrameY);
         if (AppWindow.Size.Width != size.Width || AppWindow.Size.Height != size.Height)
         {
@@ -180,26 +231,105 @@ internal sealed partial class ClotheslineCard : Window
     /// <summary>露出来但不抢前台。</summary>
     public void Show() => AppWindow.Show(activateWindow: false);
 
+    /// <summary>
+    /// 新露出来的那张到了它那块屏上再按要的大小摆一次（块 4 复查 B9，同 StatusScreenPanel.PlaceAgain）：建在另一块缩放不同的屏上时，
+    /// 第一次挪过来会碰上 WM_DPICHANGED，大小被按两块屏的缩放比改掉；这时已经在这块屏上了，再摆不再变。
+    /// </summary>
+    public void PlaceAgain()
+    {
+        if (_clientSize.Width > 0)
+        {
+            AppWindow.Resize(new SizeInt32(_clientSize.Width + FrameX, _clientSize.Height + FrameY));
+        }
+    }
+
+    /// <summary>
+    /// 裁这扇小窗（物理像素，相对窗口左上）：polygon 是转过的卡片往里收一点的那一圈（摆的时候被分层窗口里的快照整个盖住，
+    /// 裁掉的角不露出来、点不到）；top 是这一行以上不要（出来 / 收起时露在工作区上面的那一截，块 4 复查 C11）。都没有就不裁。
+    /// </summary>
+    public unsafe void Clip(Point32[]? polygon, int? top)
+    {
+        if (polygon is null && top is null)
+        {
+            if (_clipped)
+            {
+                SetWindowRgn(Hwnd, IntPtr.Zero, true);
+                _clipped = false;
+            }
+
+            return;
+        }
+
+        var size = AppWindow.Size;
+        IntPtr region;
+        if (polygon is null)
+        {
+            region = CreateRectRgn(0, 0, size.Width, size.Height);
+        }
+        else
+        {
+            fixed (Point32* points = polygon)
+            {
+                region = CreatePolygonRgn(points, polygon.Length, 2 /* WINDING */);
+            }
+        }
+
+        if (region == IntPtr.Zero)
+        {
+            return;
+        }
+
+        if (top is { } cut)
+        {
+            var keep = CreateRectRgn(0, Math.Max(0, cut), size.Width, size.Height);
+            CombineRgn(region, region, keep, 1 /* RGN_AND */);
+            DeleteObject(keep);
+        }
+
+        // 交给系统之后归它管；没交成自己删
+        if (SetWindowRgn(Hwnd, region, true) == 0)
+        {
+            DeleteObject(region);
+        }
+
+        _clipped = true;
+    }
+
+    /// <summary>
+    /// 这张卡此刻的样子（BGRA 预乘、物理像素）：分层窗口拿它转着画（摆、取下往下坠）。等缩略图解出来（最多 0.4 秒）再拍；
+    /// 拍不成交回 null（那次就不转，照旧是这扇小窗）。
+    /// </summary>
+    public async Task<(byte[] Pixels, int Width, int Height)?> CaptureFaceAsync()
+    {
+        try
+        {
+            await Task.WhenAny(_imageReady.Task, Task.Delay(400));
+            var bitmap = new RenderTargetBitmap();
+            await bitmap.RenderAsync(_root);
+            var pixels = await bitmap.GetPixelsAsync();
+            return bitmap.PixelWidth > 0 && bitmap.PixelHeight > 0 ? (pixels.ToArray(), bitmap.PixelWidth, bitmap.PixelHeight) : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"clothesline.face-capture-failed {ex.GetType().Name}");
+            return null;
+        }
+    }
+
     /// <summary>屏幕上这一点（物理像素）在不在这张卡上。</summary>
     public bool Contains(int x, int y)
         => x >= AppWindow.Position.X && x < AppWindow.Position.X + AppWindow.Size.Width &&
            y >= AppWindow.Position.Y && y < AppWindow.Position.Y + AppWindow.Size.Height;
 
-    /// <summary>刚挂上来的那一张：淡入（Motion.Appear；那儿往下砸的那一下是 Clothesline 的弹簧）。系统关了动画效果时直接出现（mac 同）。</summary>
-    public void Arrive()
-    {
-        if (!Motion.Reduced)
-        {
-            Motion.Appear(_root);
-        }
-    }
-
     /// <summary>
     /// 挂上去那一下右上角弹出的结果角标（mac ClotheslineView 的 badge，b489ebd7）：拷贝的是 22 的强调色圆 + ✓，存过的是高 22 的胶囊
-    /// 文件夹 + 文件夹名（同角落缩略图）；从 0.4 弹到 1（pop）、淡入，停 1.3 s 淡掉。离右上各 6（mac 伸出卡片，不透明窗口画不出去）。
-    /// 悬停出 ✕ 时先藏起来（两个都在右上）。系统关了动画效果时只淡入淡出。
+    /// 文件夹 + 文件夹名（资源管理器里的名字：「桌面」不是「Desktop」，块 4 复查 A20）；投影 black 0.25、半径 3、往下 1（mac FlyCard）；
+    /// 从 0.4 弹到 1（pop）、淡入，停 1.3 s 淡掉。离右上各 6（mac 伸出卡片，不透明窗口画不出去）。
+    /// 悬停出图钉和 ✕ 时先藏起来（都在右上）。系统关了动画效果时只淡入淡出。
+    /// hold：挂上来那一下要摆（Clothesline）——角标直接出来（不弹、不淡入），好一起拍进摆的快照里、跟着卡片一起摆；摆完
+    /// （ReleaseResult）再算 1.3 秒，最多等 4 秒。
     /// </summary>
-    public void ShowResult(string? savedPath)
+    public void ShowResult(string? savedPath, bool hold = false)
     {
         if (_result is not null)
         {
@@ -207,8 +337,7 @@ internal sealed partial class ClotheslineCard : Window
         }
 
         var accent = Theme.Shot.Accent;
-        var rgb = ((uint)accent.R << 16) | ((uint)accent.G << 8) | accent.B;
-        var on = new SolidColorBrush(Theme.ToColor(AccentPalette.OnAccent(rgb)));
+        var on = new SolidColorBrush(Theme.Shot.OnAccent);
         UIElement content = new FontIcon
         {
             Glyph = Glyphs.Check, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on,
@@ -222,7 +351,7 @@ internal sealed partial class ClotheslineCard : Window
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             };
             row.Children.Add(new FontIcon { Glyph = Glyphs.Folder, FontSize = 11, Foreground = on });
-            var folder = Path.GetFileName(Path.GetDirectoryName(savedPath) ?? string.Empty);
+            var folder = Path.GetDirectoryName(savedPath) is { Length: > 0 } directory ? ShellIcons.DisplayName(directory) : string.Empty;
             if (folder.Length > 0)
             {
                 row.Children.Add(new TextBlock
@@ -236,36 +365,64 @@ internal sealed partial class ClotheslineCard : Window
             content = row;
         }
 
-        _result = new Border
+        var badge = new Border
         {
             Height = 22,
             MinWidth = 22,
             Padding = savedPath is { Length: > 0 } ? new Thickness(8, 0, 8, 0) : new Thickness(0),
-            Margin = new Thickness(6),
             CornerRadius = new CornerRadius(11),
             Background = new SolidColorBrush(accent),
+            Child = content,
+        };
+        // 垫一块同样大小的黑圆角矩形给投影当形状（同角落缩略图的角标）
+        var shape = new Microsoft.UI.Xaml.Shapes.Rectangle { RadiusX = 11, RadiusY = 11, Fill = new SolidColorBrush(Microsoft.UI.Colors.Black) };
+        var holder = new Grid
+        {
+            Margin = new Thickness(6),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
             IsHitTestVisible = false,
             OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.12) },
-            Child = content,
+            Children = { shape, badge },
         };
-        _root.Children.Add(_result);
-        if (!Motion.Reduced)
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(holder, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        ScreenshotCard.AddShadow(shape);
+        _result = holder;
+        _root.Children.Add(holder);
+        _resultHeld = hold;
+        if (!hold)
         {
-            var badge = _result;
-            badge.Loaded += (_, _) =>
+            if (!Motion.Reduced)
             {
-                var visual = ElementCompositionPreview.GetElementVisual(badge);
-                visual.CenterPoint = new Vector3((float)(badge.ActualWidth / 2), (float)(badge.ActualHeight / 2), 0);
-                visual.Scale = new Vector3(0.4f, 0.4f, 1);
-                Motion.Zoom(badge, 1f, MotionCurve.Pop);
-            };
+                holder.Loaded += (_, _) =>
+                {
+                    var visual = ElementCompositionPreview.GetElementVisual(holder);
+                    visual.CenterPoint = new Vector3((float)(holder.ActualWidth / 2), (float)(holder.ActualHeight / 2), 0);
+                    visual.Scale = new Vector3(0.4f, 0.4f, 1);
+                    Motion.Zoom(holder, 1f, MotionCurve.Pop);
+                };
+            }
+
+            Motion.Appear(holder);
         }
 
-        Motion.Appear(_result);
         _resultTimer ??= CreateResultTimer();
         _resultTimer.Stop();
+        _resultTimer.Interval = TimeSpan.FromMilliseconds(hold ? 4000 : 1300);
+        _resultTimer.Start();
+    }
+
+    /// <summary>挂上来那一下摆完了：拍进快照里的结果角标从这时起再停 1.3 秒淡掉。</summary>
+    public void ReleaseResult()
+    {
+        if (!_resultHeld || _resultTimer is null)
+        {
+            return;
+        }
+
+        _resultHeld = false;
+        _resultTimer.Stop();
+        _resultTimer.Interval = TimeSpan.FromMilliseconds(1300);
         _resultTimer.Start();
     }
 
@@ -284,9 +441,6 @@ internal sealed partial class ClotheslineCard : Window
         return timer;
     }
 
-    /// <summary>夹子按现在的强调色重画（换了强调色，Clothesline 每次出来对一遍）。</summary>
-    public void RefreshPeg() => _peg.Background = PegBrush(_kept);
-
     /// <summary>改完标注、缩略图重做好了：重读（BitmapImage 按地址缓存，换一个实例、不用缓存）。</summary>
     public void LoadThumbnail()
     {
@@ -302,21 +456,24 @@ internal sealed partial class ClotheslineCard : Window
             : null;
     }
 
-    /// <summary>固定 / 取消固定：夹子换色（固定的深灰）。</summary>
+    /// <summary>固定着的（夹子深灰由 Clothesline 画；这里换图钉的样子）。</summary>
+    public bool Kept => _kept;
+
+    /// <summary>固定 / 取消固定：图钉换成实心 / 空心（mac pin.fill / pin）。</summary>
     public void SetKept(bool kept)
     {
         _kept = kept;
-        _peg.Background = PegBrush(kept);
+        UpdateKeepButton();
     }
 
     /// <summary>
-    /// 悬停：✕ 从 0.6 弹到 1、淡入，移开缩回 0.6、淡出（glide，mac 第 2 批）；种类角标、结果角标让出来；图不压暗。
-    /// 系统关了动画效果时 ✕ 只淡入淡出。
+    /// 悬停：图钉和 ✕ 从 0.6 弹到 1、淡入，移开缩回 0.6、淡出（mac .transition(.scale(0.6).combined(with: .opacity))）；
+    /// 种类角标、结果角标让出来；图不压暗。系统关了动画效果时只淡入淡出。
     /// </summary>
     public void SetHover(bool on)
     {
-        _close.IsHitTestVisible = on;
-        _close.Opacity = on ? 1 : 0;
+        _buttons.IsHitTestVisible = on;
+        _buttons.Opacity = on ? 1 : 0;
         if (_badge is not null)
         {
             _badge.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
@@ -327,16 +484,16 @@ internal sealed partial class ClotheslineCard : Window
             _result.Opacity = 0;
         }
 
-        if (!Motion.Reduced && _close.ActualWidth > 0)
+        if (!Motion.Reduced && _buttons.ActualWidth > 0)
         {
-            var visual = ElementCompositionPreview.GetElementVisual(_close);
-            visual.CenterPoint = new Vector3((float)(_close.ActualWidth / 2), (float)(_close.ActualHeight / 2), 0);
+            var visual = ElementCompositionPreview.GetElementVisual(_buttons);
+            visual.CenterPoint = new Vector3((float)_buttons.ActualWidth, 0, 0);
             if (on)
             {
                 visual.Scale = new Vector3(0.6f, 0.6f, 1);
             }
 
-            Motion.Zoom(_close, on ? 1f : 0.6f, MotionCurve.Glide);
+            Motion.Zoom(_buttons, on ? 1f : 0.6f, MotionCurve.Glide);
         }
     }
 
@@ -367,93 +524,70 @@ internal sealed partial class ClotheslineCard : Window
         return false;
     }
 
-    /// <summary>右上角的 ✕（同角落缩略图的 22 圆钮，离边 6；HUD 底、外圈描边）：平时透明、不接点击。</summary>
-    private Button BuildClose()
+    /// <summary>右上角的一颗圆钮（同角落缩略图的 22 圆钮：HUD 底、内圈 HudStroke，外圈 0.5 黑另套一层 Outlined）：悬停、按下的底照旧是 HUD 底。</summary>
+    private static Button RoundButton(string glyph)
     {
-        var close = new Button
+        var size = ClotheslineLayout.CloseSide - 1;
+        var button = new Button
         {
-            Content = new FontIcon { Glyph = Glyphs.Close, FontSize = 10 },
-            Width = ClotheslineLayout.CloseSide,
-            Height = ClotheslineLayout.CloseSide,
+            Content = new FontIcon { Glyph = glyph, FontSize = 10 },
+            Width = size,
+            Height = size,
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            Margin = new Thickness(ClotheslineLayout.CloseInset),
-            CornerRadius = new CornerRadius(ClotheslineLayout.CloseSide / 2),
-            BorderThickness = new Thickness(0.5),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
+            CornerRadius = new CornerRadius(size / 2),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             Background = new SolidColorBrush(Theme.Shot.HudFill),
             Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
-            BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
-            Opacity = 0,
-            IsHitTestVisible = false,
-            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(MotionCurves.FadeInSeconds) },
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudStroke),
         };
-        // mac 的圆钮悬停不变色、按下缩一点：悬停、按下的底照旧是 HUD 底
-        close.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Theme.Shot.HudFill);
-        close.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Theme.Shot.HudFill);
-        close.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Theme.Shot.HudLabel);
-        close.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, T("取下"));
-        ToolTipService.SetToolTip(close, T("取下（还在截图历史里）"));
-        close.Click += (_, _) => Clothesline.Perform(ShelfCommand.Unpeg, Item, this);
-        return close;
+        // mac 的圆钮悬停不变色
+        button.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Theme.Shot.HudFill);
+        button.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Theme.Shot.HudFill);
+        button.Resources["ButtonForegroundPointerOver"] = new SolidColorBrush(Theme.Shot.HudLabel);
+        button.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
+        button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Theme.Shot.HudStroke);
+        button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Theme.Shot.HudStroke);
+        return button;
     }
 
-    /// <summary>
-    /// 夹腿（mac PegArt 里咬进卡片的那一截）：强调色从左到右由亮到暗、中间一道竖的高光、下端圆角 2；夹在离正中 Clip(id) 宽的地方。
-    /// 固定着的是深灰（mac keptPeg）。
-    /// </summary>
-    private Border BuildPeg()
+    /// <summary>外圈 0.5 黑（mac HUD.outerStroke）套在圆钮外面。</summary>
+    private static Border Outlined(Button button) => new()
     {
-        var offset = ClotheslineLayout.Clip(Item.Id) * _widthDip;
-        // mac PegArt 的夹腿：7.2 宽、下头圆（半径 3.6）、0.18 黑细边、离左 1.1 一道 white 0.55 的竖高光
-        var peg = new Border
+        Width = ClotheslineLayout.CloseSide,
+        Height = ClotheslineLayout.CloseSide,
+        CornerRadius = new CornerRadius(ClotheslineLayout.CloseSide / 2),
+        BorderThickness = new Thickness(0.5),
+        BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
+        Child = button,
+    };
+
+    /// <summary>图钉跟着固没固定换（实心 = 固定着）；名字、提示说点了会怎样。</summary>
+    private void UpdateKeepButton()
+    {
+        if (_keep.Content is FontIcon icon)
         {
-            Width = PegWidth,
-            Height = PegHeight,
-            CornerRadius = new CornerRadius(0, 0, PegWidth / 2, PegWidth / 2),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(2 * offset, 0, 0, 0),
-            Background = PegBrush(_kept),
-            BorderBrush = new SolidColorBrush(Theme.Argb(46, 0, 0, 0)),
-            BorderThickness = new Thickness(0.5, 0, 0.5, 0.5),
-            IsHitTestVisible = false,
-            Child = new Border
-            {
-                Width = 1,
-                Margin = new Thickness(0, 1, 0, 3),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Background = new SolidColorBrush(Theme.Argb(140, 255, 255, 255)),
-                RenderTransform = new TranslateTransform { X = 1.1 },
-            },
-        };
-        return peg;
+            icon.Glyph = _kept ? Glyphs.Pinned : Glyphs.Pin;
+        }
+
+        var title = ClotheslineLayout.Title(_kept ? ShelfCommand.Unkeep : ShelfCommand.Keep);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_keep, title);
+        ToolTipService.SetToolTip(_keep, title);
     }
 
-    /// <summary>
-    /// 夹腿的渐变（mac PegArt：左亮右暗四段——0 混 45% 白、0.35 强调色本身、0.75 混 15% 黑、1 混 40% 黑）；颜色是截图强调色
-    /// （深色那一档，mac Shot.accent），固定着的深灰。
-    /// </summary>
-    private static Brush PegBrush(bool kept)
+    /// <summary>读屏的名字（mac item.kind.title + 逗号 + ShotHistoryModel.caption）：种类，时间 · 尺寸 · 来源。</summary>
+    private void UpdateName()
     {
-        var color = kept ? Theme.Shot.KeptPeg : Theme.Shot.Accent;
-        static Windows.UI.Color Mix(Windows.UI.Color color, byte with, double share) => Theme.Argb(
-            255,
-            (byte)Math.Round(color.R + (with - color.R) * share),
-            (byte)Math.Round(color.G + (with - color.G) * share),
-            (byte)Math.Round(color.B + (with - color.B) * share));
-        var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0.5), EndPoint = new Windows.Foundation.Point(1, 0.5) };
-        brush.GradientStops.Add(new GradientStop { Offset = 0, Color = Mix(color, 255, 0.45) });
-        brush.GradientStops.Add(new GradientStop { Offset = 0.35, Color = color });
-        brush.GradientStops.Add(new GradientStop { Offset = 0.75, Color = Mix(color, 0, 0.15) });
-        brush.GradientStops.Add(new GradientStop { Offset = 1, Color = Mix(color, 0, 0.40) });
-        return brush;
+        if (_host is not null)
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+                _host, T("{0}，{1}", ShotHistoryRules.Title(_item.Kind), ShotHistoryWindow.Caption(_item)));
+        }
     }
 
-    private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
+    /// <summary>右键 / 上下文菜单键：at 是右键点的地方（键盘弹的没有，挂在卡片上）。</summary>
+    private void ShowMenu(Windows.Foundation.Point? at)
     {
         ClotheslinePreview.Close();
         var shots = Clothesline.PeggedShots().Count;
@@ -493,17 +627,25 @@ internal sealed partial class ClotheslineCard : Window
 
         menu.Opened += (_, _) => MenuOpen = true;
         menu.Closed += (_, _) => MenuOpen = false;
-        menu.ShowAt(_root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(_root) });
-        e.Handled = true;
+        if (at is { } point)
+        {
+            menu.ShowAt(_root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+        }
+        else
+        {
+            menu.ShowAt(_root);
+        }
     }
 
     /// <summary>
     /// 拖出去：拖出去的那一份（截图按设置的格式现做、存过的给存的那个；录制的就是那个文件），同截图历史（REVIEW R11：deferral + await）。
-    /// 现做的那份每次另拷一份（拖出目录里），许移动：拖进文件夹 / 回收站时挪走的只是这一次的，卡片跟着取下（OnDropCompleted）。
+    /// 每次另做一份放在拖出目录里、许移动：截图拷一份；录制做硬链接（同一块盘上常数时间，几百 MB 也不用拷；挪走、删掉的只是这个链接，
+    /// 原来的录像还在）。录制在另一块盘上做不了硬链接的，拖原文件、只许拷贝。
     /// </summary>
     private async void OnDragStarting(UIElement sender, DragStartingEventArgs args)
     {
         ClotheslinePreview.Close();
+        _dragCopy = null;
         var deferral = args.GetDeferral();
         try
         {
@@ -513,16 +655,24 @@ internal sealed partial class ClotheslineCard : Window
                 return;
             }
 
-            // 截图（存没存过都一样，mac 拖的是拖出目录里现合成的那份）另拷一份、许移动；录制拖的是那个文件本身，只许拷贝
-            // （mac 克隆一份，NTFS 没有克隆、几百 MB 的录像拷一份不划算，MAC-DIFF）
-            var movable = !ShotHistoryRules.IsRecording(Item.Kind);
+            var folder = Path.Combine(ScreenshotOutput.TempFolder, "clothesline", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var copy = Path.Combine(folder, Path.GetFileName(path));
+            var movable = true;
+            if (!ShotHistoryRules.IsRecording(Item.Kind))
+            {
+                File.Copy(path, copy);
+            }
+            else if (!CreateHardLink(copy, path, IntPtr.Zero))
+            {
+                // ponytail: 不同的盘做不了硬链接，拖原文件只许拷贝（mac 克隆不了时同样）；要也许移动就得整份拷一遍
+                movable = false;
+            }
+
             if (movable)
             {
-                var folder = Path.Combine(ScreenshotOutput.TempFolder, "clothesline", Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(folder);
-                var copy = Path.Combine(folder, Path.GetFileName(path));
-                File.Copy(path, copy);
                 path = copy;
+                _dragCopy = copy;
             }
 
             var file = await StorageFile.GetFileFromPathAsync(path);
@@ -543,10 +693,15 @@ internal sealed partial class ClotheslineCard : Window
         }
     }
 
-    /// <summary>放下了：被挪走了（拖进同一块盘上的文件夹、回收站）就取下（还在历史里，能 Ctrl+Z 挂回，mac 第 3 批）。</summary>
+    /// <summary>
+    /// 放下了：拖出去的那一份被挪走了（拖进文件夹、回收站）就取下（还在历史里，能 Ctrl+Z 挂回，mac 第 3 批）。报回来的是「移动」算，
+    /// 报的不是、但那一份已经不在了也算（资源管理器同盘优化移动时 DoDragDrop 可能报「没有」，真结果只在它自己的 Performed DropEffect 里）。
+    /// </summary>
     private void OnDropCompleted(UIElement sender, DropCompletedEventArgs args)
     {
-        if (args.DropResult == DataPackageOperation.Move)
+        var copy = _dragCopy;
+        _dragCopy = null;
+        if (args.DropResult == DataPackageOperation.Move || (copy is not null && !File.Exists(copy)))
         {
             Log.Info("clothesline.dragged-away");
             Clothesline.Unpeg(Item.Id, undoable: true);
@@ -570,4 +725,38 @@ internal sealed partial class ClotheslineCard : Window
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateHardLinkW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool CreateHardLink(string link, string existing, IntPtr security);
+
+    [LibraryImport("user32.dll")]
+    private static partial int SetWindowRgn(IntPtr hwnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+
+    [LibraryImport("gdi32.dll")]
+    private static unsafe partial IntPtr CreatePolygonRgn(Point32* points, int count, int mode);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial int CombineRgn(IntPtr destination, IntPtr first, IntPtr second, int mode);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteObject(IntPtr obj);
+}
+
+/// <summary>一个点（物理像素，Win32 POINT）。</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct Point32
+{
+    public int X;
+    public int Y;
+
+    public Point32(int x, int y)
+    {
+        X = x;
+        Y = y;
+    }
 }

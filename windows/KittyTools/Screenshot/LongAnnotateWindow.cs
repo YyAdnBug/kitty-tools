@@ -48,10 +48,19 @@ internal sealed class LongAnnotateWindow
 
     private static LongAnnotateWindow? _instance;
 
+    /// <summary>长图标注窗口开着（晾衣绳这时不出来，mac isCovered 算上标注遮罩；块 4 复查 A18）。</summary>
+    internal static bool IsOpen => _instance is not null;
+
     private readonly Window _window;
     private byte[] _bgra;
     private int _width;
     private int _height;
+
+    /// <summary>底下那一帧屏幕（打开前冻的，画在暗底里；第一次画成位图后放掉字节）。</summary>
+    private CanvasControl? _backdrop;
+    private byte[]? _backdropBgra;
+    private (int Width, int Height) _backdropSize;
+    private CanvasBitmap? _backdropBitmap;
 
     /// <summary>截图时那块屏的缩放：标注的粗细、字号按它从 DIP 换成长图的像素（同截图遮罩）。</summary>
     private readonly double _scale;
@@ -281,9 +290,10 @@ internal sealed class LongAnnotateWindow
         };
         var root = new Grid
         {
-            // 永远深色：长图后面是暗底（同 mac 的标注遮罩；不用透明窗口，透明那层在用户机器上是白的）。
+            // 永远深色：长图后面是暗底（同 mac 的标注遮罩）。暗底是打开前冻下来的那一帧屏幕压 0.68 黑（块 4 复查 C15，mac 整屏
+            // 盖 HUD.scrim）：不用透明窗口，透明那层在用户机器上是白的；冻不下来时退回 #181818（shell 的底）。
             RequestedTheme = ElementTheme.Dark,
-            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 24, 24, 24)),
+            Background = new SolidColorBrush(Colors.Transparent),
             Padding = new Thickness(24, 24, 24, 16),
         };
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -311,12 +321,29 @@ internal sealed class LongAnnotateWindow
                 _spaceDown = false;
             }
         };
-        _window.Content = root;
-        _window.Closed += (_, _) => Release();
-
+        var shell = new Grid
+        {
+            RequestedTheme = ElementTheme.Dark,
+            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 24, 24, 24)),
+        };
         PInvoke.GetCursorPos(out var cursor);
         var display = Displays.AtPoint(cursor.X, cursor.Y);
         var work = display.Work;
+        // 窗口还没露出来：冻下来的是它底下的桌面
+        if (ScreenCapture.CaptureRegion(new PixelBounds(work.Left, work.Top, work.Right, work.Bottom)) is { } frozen)
+        {
+            _backdropBgra = frozen;
+            _backdropSize = (work.Right - work.Left, work.Bottom - work.Top);
+            _backdrop = new CanvasControl { IsHitTestVisible = false };
+            _backdrop.Draw += OnBackdropDraw;
+            AutomationProperties.SetAccessibilityView(_backdrop, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            shell.Children.Add(_backdrop);
+        }
+
+        shell.Children.Add(root);
+        _window.Content = shell;
+        _window.Closed += (_, _) => Release();
+
         _origin = new PixelBounds(work.Left, work.Top, work.Left + Math.Min(width, work.Right - work.Left), work.Top + Math.Min(height, work.Bottom - work.Top));
         _window.AppWindow.MoveAndResize(new RectInt32(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top));
         UpdateToolbar();
@@ -2030,11 +2057,39 @@ internal sealed class LongAnnotateWindow
         SelectTool(null);
     }
 
+    /// <summary>暗底：冻下来的那一帧铺满，压 0.68 黑（增强对比度 0.82，mac HUD.scrim）。</summary>
+    private void OnBackdropDraw(CanvasControl sender, CanvasDrawEventArgs args)
+    {
+        if (_backdropBitmap is null && _backdropBgra is { } bgra)
+        {
+            _backdropBitmap = CanvasBitmap.CreateFromBytes(
+                sender, bgra, _backdropSize.Width, _backdropSize.Height, DirectXPixelFormat.B8G8R8A8UIntNormalized);
+            _backdropBgra = null;
+        }
+
+        var size = new Windows.Foundation.Rect(0, 0, sender.ActualWidth, sender.ActualHeight);
+        if (_backdropBitmap is { } bitmap)
+        {
+            args.DrawingSession.DrawImage(bitmap, size);
+        }
+
+        args.DrawingSession.FillRectangle(size, Theme.Argb(Theme.IncreaseContrast ? (byte)209 : (byte)173, 0, 0, 0));
+    }
+
     private void Release()
     {
         if (ReferenceEquals(_instance, this))
         {
             _instance = null;
+        }
+
+        _backdropBitmap?.Dispose();
+        _backdropBitmap = null;
+        _backdropBgra = null;
+        if (_backdrop is { } backdrop)
+        {
+            backdrop.Draw -= OnBackdropDraw;
+            backdrop.RemoveFromVisualTree();
         }
 
         foreach (var band in _bands.Values)

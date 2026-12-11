@@ -2,10 +2,14 @@
 // 复制或快速保存之后，卡片直接在屏幕右下角淡入（0.1.0 用户定：不从选区飞过去）。
 // 卡片就是截图本身（缩进 200 × 140 以内，圆角和阴影是系统的）；悬停时盖一层 black 0.35 的蒙层，
 // 中间「复制」「保存」两个 HUD 胶囊，左上关闭、右上钉图两个圆钮（PLAN-v7 §3.6）。
-// 最多叠三张（S9）：最新的贴右下角，旧的往上叠，第四张来时最旧那张收掉；每张停 6 秒、悬停时不消失、移开后再等 2.5 秒（同 mac ShotShelf，REVIEW R97）。
+// 每块屏各叠各的、最多三张（S9；块 4 复查 A15，mac maxPerScreen）：最新的贴那块屏右下角，旧的往上叠，第四张来时那块屏上最旧那张收掉；
+// 每张停 6 秒、悬停时不消失、移开后再等 2.5 秒（同 mac ShotShelf，REVIEW R97）；转 GIF / 压缩的时候、读屏开着时不自己走（复查 A11 A13）。
 // 「截完图放哪」选了晾衣绳（PLAN-v35 D4）时不出这张卡，挂到 Clothesline 上。
-// 双击打开（存过的打开那个文件，没存的用临时文件打开）；右键：复制、存储、钉在屏幕上、在资源管理器中显示（存过以后）、
-// 在历史里看、关闭。可以拖到别的程序（拖出去的是 PNG 文件，设置里选了存成 JPG 时是 JPG）。
+// 双击打开（存过的打开那个文件，没存的先快速保存、角标换成文件夹再打开——临时文件在看图程序里改了会丢，复查 A14）；
+// 右键：复制、存储、钉在屏幕上、在资源管理器中显示（存过以后）、在历史里看、关闭。可以拖到别的程序（拖出去的是 PNG 文件，设置里选了存成 JPG 时是 JPG）。
+// 读屏（复查 A11，mac accessibilityName / accessibilityActions）：整张一个元素「截图缩略图」「录屏，1 分 5 秒」，下面是和右键同一份的动作按钮
+// （UIA 没有自定义动作，用看不见的按钮代替；悬停层的按钮对读屏藏着，免得念两遍）。
+// 不抢前台（复查 B1）：露出不激活；窗口被关掉（Alt+F4 之类）时逐帧那条路跟着停。
 // 录屏、录音、GIF 录完也出一张（R1，同一叠）：录屏是封面、GIF 是它自己、录音是麦克风图标 + 文件名；悬停「拷贝」「打开」，
 // 右键还有在资源管理器中显示、转成 GIF、压缩（录屏）、移到回收站；拖出去的是那个文件。「截完图放哪」选了「都不要」时都不出。
 // 设 WDA_EXCLUDEFROMCAPTURE（R12）：录屏时不录进去（截图自检用 KITTY_HUD_CAPTURE=1 放开，同录制条）。
@@ -13,12 +17,17 @@
 // 存成 JPG / 按 100% 存（S5）：存储、拷贝成文件、拖出去、双击打开的那一份按 ScreenshotOutput.Format，缩放用卡所在那块屏的。
 // 手感（PLAN-v42 R219，mac 31d0ceca / 1d07ba73 手感 F2）：触控板往右扫卡片跟手（往左有阻力），松手时扫得够远或够快就接着手速滑走，
 // 否则带着手速弹回；新卡落下时上面的从下往上一张接一张被撞上去（晚 40 ms），收走一张时一张接一张落回；关闭、到点、被挤走往右滑出屏
-// （0.28 s 缓入）。都是逐帧挪窗口（只挪不改大小，同一块屏最多 3 扇、不到半秒），纯函数和参数在 Core 的 ShelfSwipe；系统关了动画效果时直接到位。
-// 样子对齐 mac（PLAN-v42）：HUD 底 #D11C1C1C、字 0.95、外圈 0.5 黑描边、悬停不变色；录屏卡中间是「拷贝 + 转成 GIF」、录音和 GIF 只有「拷贝」；
-// 四角：左上关闭、右下钉图（截图）/ 压缩（录屏）、左下在资源管理器中显示（存过的截图、录制卡）、右上是强调色的结果角标（拷贝 ✓ / 存过的文件夹名）。
+// （0.28 s easeIn）。都是逐帧挪窗口（只挪不改大小，同一块屏最多 3 扇、不到半秒），纯函数和参数在 Core 的 ShelfSwipe / ShelfCardRules；
+// 系统关了动画效果时直接到位，收起时内容 0.2 s 淡掉再关窗口。横扫只认触控板（复查 B12）、方向跟系统的触控板滚动方向；
+// 一开始横扫就挂一个 WH_MOUSE_LL 接住后面的横向滚动（卡片挪开、指针底下不是它了也接得住，mac swipeMonitors，复查 A12），松手就摘。
+// 样子对齐 mac（PLAN-v42）：HUD 底 #D11C1C1C、字 0.95、内描边 + 外圈 0.5 黑描边（外面套一层 Border）、悬停不变色、按下缩到 0.97（mac PressScale）；
+// 录屏卡中间是「拷贝 + 转成 GIF」、录音和 GIF 只有「拷贝」；
+// 四角：左上关闭、右下钉图（截图）/ 压缩（录屏）、左下在资源管理器中显示（存过的截图、录制卡）、右上是强调色的结果角标（拷贝 ✓ / 存过的文件夹名，
+// 资源管理器里显示的名字），出现时 0.4 → 1 弹出、带 black 0.25 半径 3 的投影（mac FlyCardBadge）。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -62,21 +71,35 @@ internal sealed partial class ScreenshotCard : Window
     private readonly double _scale;
     private readonly SizeInt32 _size;
     private string? _savedPath;
-    private Border? _resultBadge;
+    private FrameworkElement? _resultBadge;
     private Grid? _hoverGrid;
     private bool _cornersShown;
-    private Button? _folderButton;
+    private FrameworkElement? _folderButton;
     private bool _hovering;
+
+    /// <summary>这张卡开始的转 GIF / 压缩（mac export）：做的时候不自己滑走，卡片被关掉就取消。</summary>
+    private Task? _export;
+    private Action? _cancelExport;
+
+    /// <summary>窗口已经关了（Closed）：逐帧、计时器、键都不再碰它。</summary>
+    private bool _closed;
+
+    /// <summary>双击打开时正在快速保存（连点两下别存两份）。</summary>
+    private bool _busy;
+
+    /// <summary>读屏用的动作按钮（和右键同一份，看不见；复查 A11）。</summary>
+    private StackPanel? _actions;
 
     /// <summary>点了「共享…」之后的这一刻往后 60 秒：指针移开不按 2.5 秒收走（系统面板开着时卡片没了，面板也跟着没）。</summary>
     private long _sharedUntil;
 
     /// <param name="png">截图（图片卡）；录制的卡是封面，可以没有。</param>
     /// <param name="file">录制的那个文件（录制卡）；截图卡是 null。</param>
+    /// <param name="seconds">录屏 / 录音的时长（读屏念「录屏，1 分 5 秒」；取不到是 null）。</param>
     /// <summary>图本身的像素宽高（长截图比选区长）；录完的卡没有图时是选区的。</summary>
     private readonly (int Width, int Height) _pixelSize;
 
-    private ScreenshotCard(byte[]? png, string? file, ShotKind kind, PixelBounds origin, string? savedPath)
+    private ScreenshotCard(byte[]? png, string? file, ShotKind kind, PixelBounds origin, string? savedPath, int? seconds = null)
     {
         _png = png;
         _file = file;
@@ -91,7 +114,8 @@ internal sealed partial class ScreenshotCard : Window
         _hideTimer.IsRepeating = false;
         _hideTimer.Tick += (_, _) =>
         {
-            if (!_hovering)
+            // 转 GIF / 压缩的时候不走（做完再等 2.5 s）；读屏开着时不自己走（mac A3，WCAG 2.2.1：读屏用户跟不上 6 秒），留到被挤走或自己关
+            if (!_hovering && _export is null && !ScreenReader.IsOn)
             {
                 CloseCard();
             }
@@ -109,6 +133,7 @@ internal sealed partial class ScreenshotCard : Window
         };
         _image.CanDrag = true;
         _image.DragStarting += OnDragStarting;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_image, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
 
         _hoverLayer = BuildHoverLayer(cardWidth, cardHeight);
 
@@ -119,6 +144,9 @@ internal sealed partial class ScreenshotCard : Window
             Background = new SolidColorBrush(Theme.Shot.HudBackground),
             CanDrag = file is not null,
         };
+        // 读屏：整张一个元素（mac accessibilityElement(children: .contain) + accessibilityLabel）
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_root, ShelfCardRules.AccessibilityName(kind, seconds));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_root, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Content);
         if (file is not null)
         {
             // 录制卡整张都能拖（录音没有图，拖的是空白处）。
@@ -149,11 +177,18 @@ internal sealed partial class ScreenshotCard : Window
                 MaxWidth = cardWidth - 16,
                 HorizontalAlignment = HorizontalAlignment.Center,
             });
+            foreach (var child in placeholder.Children)
+            {
+                // 读屏念的是整张卡的名字（「录音，8 秒」），图标和文件名不再单念一遍
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(child, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            }
+
             _root.Children.Add(placeholder);
         }
 
         _root.Children.Add(_image);
         _root.Children.Add(_hoverLayer);
+        RebuildActions();
         // 右上角的结果角标（mac 落地交接的 ✓ / 存过的文件夹名）：截图卡一出来就有，录制卡没有
         if (file is null)
         {
@@ -183,6 +218,7 @@ internal sealed partial class ScreenshotCard : Window
         _root.DoubleTapped += (_, _) => _ = OpenAsync();
         _root.RightTapped += OnRightTapped;
         Content = _root;
+        Closed += (_, _) => OnClosed();
 
         var presenter = OverlappedPresenter.Create();
         presenter.IsAlwaysOnTop = true;
@@ -287,7 +323,7 @@ internal sealed partial class ScreenshotCard : Window
             var size = poster is not null && await ImageCodec.ReadPngAsync(poster) is { } decoded
                 ? new PixelBounds(0, 0, decoded.Width, decoded.Height)
                 : new PixelBounds(0, 0, 200, 112);
-            Add(new ScreenshotCard(poster, path, kind, size, null));
+            Add(new ScreenshotCard(poster, path, kind, size, null, await SecondsAsync(path, kind)));
             Log.Info($"screenshot.file-card {kind}");
         }
         catch (Exception ex)
@@ -296,57 +332,94 @@ internal sealed partial class ScreenshotCard : Window
         }
     }
 
-    /// <summary>放进那一叠：满了先收最旧的，再按新的顺序排好位置，然后露出来、开始计时。</summary>
+    /// <summary>录屏 / 录音的时长（读屏念「录屏，1 分 5 秒」）：读文件属性，取不到是 null。</summary>
+    private static async Task<int?> SecondsAsync(string path, ShotKind kind)
+    {
+        if (kind is not (ShotKind.Video or ShotKind.Audio))
+        {
+            return null;
+        }
+
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            var duration = kind == ShotKind.Video
+                ? (await file.Properties.GetVideoPropertiesAsync()).Duration
+                : (await file.Properties.GetMusicPropertiesAsync()).Duration;
+            return duration > TimeSpan.Zero ? (int)Math.Round(duration.TotalSeconds) : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"screenshot.card-duration-failed {ex.GetType().Name}");
+            return null;
+        }
+    }
+
+    private static bool _releaseHooked;
+
+    /// <summary>
+    /// 放进那一叠：那块屏上满了先收它最旧的（每块屏各叠各的、最多 3 张，复查 A15，mac insert），再排好位置，然后露出来（不激活，复查 B1）、开始计时。
+    /// </summary>
     private static void Add(ScreenshotCard card)
     {
-        while (Stack.Count >= MaxCards)
+        while (Stack.Where(other => !other._leaving && other._display == card._display).ToList() is { Count: >= MaxCards } same)
         {
-            Stack[0].Dismiss();
+            same[0].Dismiss();
+        }
+
+        if (!_releaseHooked)
+        {
+            // 划词取词发合成 Ctrl+C 之前：临时挂着的键先撤（复查 B8，mac HoverKeyPanel.releaseAll）
+            _releaseHooked = true;
+            KeyActivity.Released += () => _keyed?.ReleaseKeys();
         }
 
         Stack.Add(card);
         Layout();
-        // 0.1.0 用户反馈：不飞了，直接在右下角淡入。先摆好位置再露出来。
-        card.AppWindow.Show();
+        // 0.1.0 用户反馈：不飞了，直接在右下角淡入。先摆好位置再露出来；不抢前台（复查 B1：默认的 Show() 会激活）。
+        card.AppWindow.Show(activateWindow: false);
         card.ExcludeFromCapture();
+        KeyActivity.Watch(card, true);
         Motion.Appear(card._image);
         card._hideTimer.Start();
     }
 
     /// <summary>
-    /// 最新的贴右下角，旧的一张张往上叠（同 mac ShotShelf）；都排在最新那张所在的屏上。新来的那张直接摆好，别的按弹簧挪过去：
-    /// 从下往上一张接一张、晚 40 ms（离新卡最近的先动，PLAN-v42 R219）；换了屏、换了大小的直接摆。
+    /// 每块屏各叠各的（复查 A15，mac 按 screen 分）：那块屏上最新的贴右下角，旧的一张张往上叠。新来的那张直接摆好，别的按弹簧挪过去：
+    /// 从下往上一张接一张、晚 40 ms（离新卡最近的先动，PLAN-v42 R219）；换了大小的直接摆。
     /// </summary>
     private static void Layout()
     {
-        if (Stack.Count == 0)
+        foreach (var display in Stack.Select(card => card._display).Distinct().ToList())
         {
-            return;
-        }
-
-        var display = Stack[^1]._display;
-        var scale = Stack[^1]._scale;
-        var margin = MonitorLayout.Pixels(MarginDip, scale);
-        var gap = MonitorLayout.Pixels(GapDip, scale);
-        var bottom = display.Work.Bottom - margin;
-        var order = 0;
-        for (var index = Stack.Count - 1; index >= 0; index--)
-        {
-            var card = Stack[index];
-            var top = Math.Max(display.Work.Top, bottom - card._size.Height);
-            var left = display.Work.Right - card._size.Width - margin;
-            if (!card._placed || card._baseX != left || card.AppWindow.Size.Width != card._size.Width)
+            var scale = display.Scale <= 0 ? 1 : display.Scale;
+            var margin = MonitorLayout.Pixels(MarginDip, scale);
+            var gap = MonitorLayout.Pixels(GapDip, scale);
+            var bottom = display.Work.Bottom - margin;
+            var order = 0;
+            for (var index = Stack.Count - 1; index >= 0; index--)
             {
-                card.AppWindow.MoveAndResize(new RectInt32(left, top, card._size.Width, card._size.Height));
-                card.PlaceAt(left, top);
-            }
-            else if (Math.Abs(card._yTarget - top) > 0.5)
-            {
-                card.MoveY(top, order * ShelfSwipe.Stagger);
-                order++;
-            }
+                var card = Stack[index];
+                if (card._display != display || card._closed)
+                {
+                    continue;
+                }
 
-            bottom = top - gap;
+                var top = Math.Max(display.Work.Top, bottom - card._size.Height);
+                var left = display.Work.Right - card._size.Width - margin;
+                if (!card._placed || card._baseX != left || card.AppWindow.Size.Width != card._size.Width)
+                {
+                    card.AppWindow.MoveAndResize(new RectInt32(left, top, card._size.Width, card._size.Height));
+                    card.PlaceAt(left, top);
+                }
+                else if (Math.Abs(card._yTarget - top) > 0.5)
+                {
+                    card.MoveY(top, order * ShelfSwipe.Stagger);
+                    order++;
+                }
+
+                bottom = top - gap;
+            }
         }
     }
 
@@ -390,9 +463,8 @@ internal sealed partial class ScreenshotCard : Window
             IsHitTestVisible = false,
         });
 
-        // 两个带字的胶囊约 140 宽，再加「改标注」的圆钮约 176（实测）；卡片窄了、矮了（mac：高 < 90）就只留图标的圆。
-        // ponytail: mac 的宽门槛是 150，Segoe 的字宽一些，留实测的 196 / 168（MAC-DIFF）
-        var withText = height >= 90 && width >= (_file is null && ShotHistory.IsOn ? 196 : 168);
+        // 卡片窄了、矮了（mac compact：高 < 90 或宽 < 150）就只留图标的圆（复查 A24：原来按 Segoe 的字宽留了 196 / 168）。
+        var withText = height >= 90 && width >= 150;
         var center = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -404,8 +476,9 @@ internal sealed partial class ScreenshotCard : Window
         {
             center.Children.Add(HudButton(Glyphs.Copy, T("拷贝"), withText, () => _ = CopyAsync()));
             center.Children.Add(HudButton(Glyphs.Save, T("存储"), withText, () => _ = SaveAsync()));
-            // 截完马上想补个箭头（PLAN-v11 F4，mac X7）：以前得打开截图历史找到它再双击。历史关着时没这个钮。
-            if (ShotHistory.IsOn)
+            // 截完马上想补个箭头（PLAN-v11 F4，mac X7）：历史里有这一条就接着改它，没有（历史关着、还没记成）就对着这张图开（复查 C7）。
+            // 截图这个功能关掉之后还留在角落的没有这个钮（mac Feature.screenshot）
+            if (Features.IsOn(Feature.Screenshot))
             {
                 center.Children.Add(HudButton(Glyphs.Edit, T("改标注"), false, EditAnnotations));
             }
@@ -415,13 +488,7 @@ internal sealed partial class ScreenshotCard : Window
             center.Children.Add(HudButton(Glyphs.Copy, T("拷贝"), withText, CopyFile));
             if (_kind == ShotKind.Video && _file is { } video)
             {
-                center.Children.Add(HudButton(Glyphs.Gif, T("转成 GIF"), withText, () =>
-                {
-                    if (!GifService.IsRunning)
-                    {
-                        _ = GifService.ConvertAsync(video);
-                    }
-                }));
+                center.Children.Add(HudButton(Glyphs.Gif, T("转成 GIF"), withText, () => ConvertToGif(video)));
             }
         }
 
@@ -437,21 +504,14 @@ internal sealed partial class ScreenshotCard : Window
             close.VerticalAlignment = VerticalAlignment.Top;
             layer.Children.Add(close);
 
-            Button? corner = null;
-            if (_file is null)
+            FrameworkElement? corner = null;
+            if (_file is null && Features.IsOn(Feature.Screenshot))
             {
                 corner = RoundButton(Glyphs.Pin, L10n.Id("shot.command.pin", "钉图"), Pin);
             }
-            else if (_kind == ShotKind.Video && !CompressionRules.IsCompressed(_file))
+            else if (_kind == ShotKind.Video && _file is { } video && !CompressionRules.IsCompressed(video))
             {
-                var video = _file;
-                corner = RoundButton(Glyphs.Compress, T("压缩"), () =>
-                {
-                    if (!CompressionService.IsRunning)
-                    {
-                        _ = CompressionService.CompressAsync(video);
-                    }
-                });
+                corner = RoundButton(Glyphs.Compress, T("压缩"), () => Compress(video));
             }
 
             if (corner is not null)
@@ -486,12 +546,17 @@ internal sealed partial class ScreenshotCard : Window
 
     private void SetHover(bool on)
     {
+        // 淡入 0.12、淡出 0.10（mac Style.fadeIn / fadeOut，复查 A24）
+        _hoverLayer.OpacityTransition = new ScalarTransition
+        {
+            Duration = TimeSpan.FromSeconds(on ? MotionCurves.FadeInSeconds : MotionCurves.FadeOutSeconds),
+        };
         _hoverLayer.IsHitTestVisible = on;
         _hoverLayer.Opacity = on ? 1 : 0;
     }
 
-    /// <summary>HUD 胶囊：深色底 + white 0.14 内描边，高 26、12 号字、图标和字间距 6。</summary>
-    private static Button HudButton(string glyph, string label, bool withText, Action action)
+    /// <summary>HUD 胶囊：深色底 + white 0.14 内描边，外面套一圈 0.5 黑描边（复查 C10），高 26、12 号字、图标和字间距 6。</summary>
+    private static Border HudButton(string glyph, string label, bool withText, Action action)
     {
         var icon = new FontIcon { Glyph = glyph, FontSize = 12 };
         object content = icon;
@@ -518,19 +583,15 @@ internal sealed partial class ScreenshotCard : Window
             Width = withText ? double.NaN : CapsuleHeightDip,
             Padding = withText ? new Thickness(10, 0, 10, 0) : new Thickness(0),
             CornerRadius = new CornerRadius(CapsuleHeightDip / 2),
-            BorderThickness = new Thickness(0.5),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
-        ApplyHudSkin(button);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
-        ToolTipService.SetToolTip(button, label);
-        button.Click += (_, _) => action();
-        return button;
+        return Finish(button, label, action, CapsuleHeightDip / 2);
     }
 
-    /// <summary>角上的 22 圆钮（离两边各 6）。</summary>
-    private static Button RoundButton(string glyph, string label, Action action)
+    /// <summary>角上的 22 圆钮（离两边各 6），外面同样套一圈 0.5 黑描边。</summary>
+    private static Border RoundButton(string glyph, string label, Action action)
     {
         var button = new Button
         {
@@ -540,35 +601,58 @@ internal sealed partial class ScreenshotCard : Window
             MinWidth = 0,
             MinHeight = 0,
             Padding = new Thickness(0),
-            Margin = new Thickness(6),
             CornerRadius = new CornerRadius(RoundButtonDip / 2),
-            BorderThickness = new Thickness(0.5),
+            BorderThickness = new Thickness(Theme.Shot.HudStrokeWidth),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
         };
+        var outlined = Finish(button, label, action, RoundButtonDip / 2);
+        outlined.Margin = new Thickness(6);
+        return outlined;
+    }
+
+    /// <summary>
+    /// 胶囊和圆钮的共同收尾：HUD 皮肤、名字和提示、外圈 0.5 黑描边（mac HUD 的外描边，外面套一层 Border，复查 C10）、
+    /// 按下整个缩到 0.97（mac PressScale，合成层 Scale 绕中心，不再变灰）。悬停层的按钮对读屏藏着：读屏走整张卡下面那一排动作（复查 A11）。
+    /// </summary>
+    private static Border Finish(Button button, string label, Action action, double radius)
+    {
         ApplyHudSkin(button);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(button, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         ToolTipService.SetToolTip(button, label);
         button.Click += (_, _) => action();
-        return button;
+        var outlined = new Border
+        {
+            Child = button,
+            BorderThickness = new Thickness(0.5),
+            BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
+            CornerRadius = new CornerRadius(radius + 0.5),
+        };
+        void Press(bool down) => Motion.Zoom(outlined, down ? 0.97f : 1f, MotionCurve.Snap);
+        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Press(true)), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Press(false)), true);
+        button.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => Press(false)), true);
+        button.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler((_, _) => Press(false)), true);
+        button.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler((_, _) => Press(false)), true);
+        return outlined;
     }
 
     /// <summary>
     /// 按钮的几种状态都换成 HUD 的颜色（轻量样式）：只设 Background 的话，悬停时模板换回主题的浅灰底。
-    /// mac 的胶囊和圆钮悬停不变色（PLAN-v42：底 #D11C1C1C、字 0.95、内描边 white 0.14）；外圈那 0.5 的黑描边 Button 只有一圈边，省了。
+    /// mac 的胶囊和圆钮悬停不变色、按下也不变色（只缩一点，复查 C10：原来按下字变 0.60 灰）。
     /// </summary>
     private static void ApplyHudSkin(Button button)
     {
         var fill = new SolidColorBrush(Theme.Shot.HudFill);
         var text = new SolidColorBrush(Theme.Shot.HudLabel);
-        var pressedText = new SolidColorBrush(Theme.Shot.HudSecondaryLabel);
         var stroke = new SolidColorBrush(Theme.Shot.HudStroke);
         button.Resources["ButtonBackground"] = fill;
         button.Resources["ButtonBackgroundPointerOver"] = fill;
         button.Resources["ButtonBackgroundPressed"] = fill;
         button.Resources["ButtonForeground"] = text;
         button.Resources["ButtonForegroundPointerOver"] = text;
-        button.Resources["ButtonForegroundPressed"] = pressedText;
+        button.Resources["ButtonForegroundPressed"] = text;
         button.Resources["ButtonBorderBrush"] = stroke;
         button.Resources["ButtonBorderBrushPointerOver"] = stroke;
         button.Resources["ButtonBorderBrushPressed"] = stroke;
@@ -578,8 +662,10 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     /// <summary>
-    /// 右上角的结果角标（mac FlyCard 的角标，PLAN-v42）：强调色（深色那一档）底、onAccent 字；拷贝的是 22 的圆 + ✓，
-    /// 存过的是高 22 的胶囊：文件夹 + 存到的文件夹名。离右上各 6（mac 伸出卡片 10，不透明窗口画不出去）。
+    /// 右上角的结果角标（mac FlyCardBadge）：强调色（深色那一档）底、Shot.OnAccent 的符号；拷贝的是 22 的圆 + ✓，
+    /// 存过的是高 22 的胶囊：文件夹 + 存到的文件夹在资源管理器里的名字（中文系统「桌面」不是「Desktop」，复查 A20）。离右上各 6（mac 伸出卡片 10，不透明窗口画不出去）。
+    /// 出现时从 0.4 弹到 1（mac pop；系统关了动画效果时只淡入）；投影 black 0.25、半径 3、往下 1（mac .shadow）：DropShadowPanel 的做法，
+    /// 角标后面垫一块同形状的黑色圆角矩形，拿它的 alpha 当投影的形状（角标是实心的，垫着的那块看不见）。
     /// </summary>
     private void ShowResultBadge()
     {
@@ -588,15 +674,15 @@ internal sealed partial class ScreenshotCard : Window
             _root.Children.Remove(_resultBadge);
         }
 
-        var accent = Theme.Shot.Accent;
-        var rgb = ((uint)accent.R << 16) | ((uint)accent.G << 8) | accent.B;
-        var on = new SolidColorBrush(Theme.ToColor(AccentPalette.OnAccent(rgb)));
+        var on = new SolidColorBrush(Theme.Shot.OnAccent);
         UIElement content;
         if (_savedPath is { } saved)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             row.Children.Add(new FontIcon { Glyph = Glyphs.Folder, FontSize = 11, Foreground = on });
-            var folder = Path.GetFileName(Path.GetDirectoryName(saved) ?? string.Empty);
+            var directory = Path.GetDirectoryName(saved);
+            // ponytail: SHGetFileInfo 在界面线程上同步调，存到的是本机的快速保存文件夹；放到卡住的网络盘上时这一下会等，要挪就挪到 SaveAsync 里先取好
+            var folder = string.IsNullOrEmpty(directory) ? string.Empty : ShellIcons.DisplayName(directory);
             if (folder.Length > 0)
             {
                 row.Children.Add(new TextBlock
@@ -618,27 +704,78 @@ internal sealed partial class ScreenshotCard : Window
             content = new FontIcon { Glyph = Glyphs.Check, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on };
         }
 
-        _resultBadge = new Border
-        {
-            Height = 22,
-            MinWidth = 22,
-            Padding = _savedPath is null ? new Thickness(0) : new Thickness(8, 0, 8, 0),
-            Margin = new Thickness(6),
-            CornerRadius = new CornerRadius(11),
-            Background = new SolidColorBrush(accent),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            IsHitTestVisible = false,
-            Child = content,
-        };
         if (content is FrameworkElement element)
         {
             element.HorizontalAlignment = HorizontalAlignment.Center;
             element.VerticalAlignment = VerticalAlignment.Center;
         }
 
-        _root.Children.Add(_resultBadge);
-        Motion.Appear(_resultBadge);
+        var badge = new Border
+        {
+            Height = 22,
+            MinWidth = 22,
+            Padding = _savedPath is null ? new Thickness(0) : new Thickness(8, 0, 8, 0),
+            CornerRadius = new CornerRadius(11),
+            Background = new SolidColorBrush(Theme.Shot.Accent),
+            Child = content,
+        };
+        var shape = new Microsoft.UI.Xaml.Shapes.Rectangle
+        {
+            RadiusX = 11,
+            RadiusY = 11,
+            Fill = new SolidColorBrush(Colors.Black),
+        };
+        var holder = new Grid
+        {
+            Margin = new Thickness(6),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(holder, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        holder.Children.Add(shape);
+        holder.Children.Add(badge);
+        AddShadow(shape);
+        _resultBadge = holder;
+        _root.Children.Add(holder);
+        if (Motion.Reduced)
+        {
+            Motion.Appear(holder);
+            return;
+        }
+
+        holder.Loaded += (_, _) =>
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(holder);
+            visual.CenterPoint = new System.Numerics.Vector3((float)(holder.ActualWidth / 2), (float)(holder.ActualHeight / 2), 0);
+            visual.Scale = new System.Numerics.Vector3(0.4f, 0.4f, 1);
+            Motion.Zoom(holder, 1f, MotionCurve.Pop);
+            Motion.Appear(holder);
+        };
+    }
+
+    /// <summary>角标的投影（mac black 0.25、半径 3、往下 1）：形状取垫着的那块圆角矩形的 alpha，跟着它的大小走。</summary>
+    internal static void AddShadow(Microsoft.UI.Xaml.Shapes.Rectangle shape)
+    {
+        try
+        {
+            var compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(shape).Compositor;
+            var shadow = compositor.CreateDropShadow();
+            shadow.BlurRadius = 3;
+            shadow.Color = Colors.Black;
+            shadow.Opacity = 0.25f;
+            shadow.Offset = new System.Numerics.Vector3(0, 1, 0);
+            shadow.Mask = shape.GetAlphaMask();
+            var sprite = compositor.CreateSpriteVisual();
+            sprite.Shadow = shadow;
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(shape, sprite);
+            shape.SizeChanged += (_, e) => sprite.Size = new System.Numerics.Vector2((float)e.NewSize.Width, (float)e.NewSize.Height);
+        }
+        catch (Exception ex)
+        {
+            // 画不出投影就不要投影，角标照样出
+            Log.Warn($"screenshot.card-badge-shadow-failed {ex.GetType().Name}");
+        }
     }
 
     private async Task LoadImageAsync()
@@ -696,9 +833,7 @@ internal sealed partial class ScreenshotCard : Window
             var path = await ScreenshotOutput.QuickSavePngAsync(_png, scale: _scale);
             if (path is not null)
             {
-                _savedPath = path;
-                ShowResultBadge();
-                AddFolderButton();
+                Saved(path);
             }
         }
         catch (Exception ex)
@@ -707,31 +842,49 @@ internal sealed partial class ScreenshotCard : Window
         }
     }
 
-    /// <summary>
-    /// 改标注（PLAN-v11 F4）：找到这张在截图历史里的那一条，照历史里双击的那条路打开（截图遮罩 / 长图标注窗口），
-    /// 改完存回同一条。卡片先收起，免得盖在遮罩上、被拍进冻结画面。
-    /// </summary>
-    private void EditAnnotations()
+    /// <summary>存好了（存储、双击打开前的快速保存）：角标换成文件夹、左下多「在资源管理器中显示」，读屏的动作跟着换。</summary>
+    private void Saved(string path)
     {
-        if (_png is null)
+        if (_closed)
         {
             return;
         }
 
-        if (ShotHistory.IdFor(_png) is not { } id || ShotHistory.Instance?.Find(id) is not { } item)
+        _savedPath = path;
+        ShowResultBadge();
+        AddFolderButton();
+        RebuildActions();
+    }
+
+    /// <summary>
+    /// 改标注（PLAN-v11 F4，mac X7）：截图历史里有这一条就照历史里双击的那条路打开（截图遮罩 / 长图标注窗口），改完存回同一条；
+    /// 没有（历史关着、还没记成）就对着这张图开长图标注窗口、不回写（复查 C7，原来只说「还没记进截图历史」）。
+    /// 开成了卡片收起（免得盖在遮罩上、被拍进冻结画面）；正在改的那张改过了不开、卡片留着（mac E11，被拒时它负责提示并提到前面）。
+    /// </summary>
+    private async void EditAnnotations()
+    {
+        if (_png is not { } png || ScreenshotSession.RefusesEdit())
         {
-            NoticeHost.Show(T("还没记进截图历史"), T("稍等一下再点，或者到截图历史里找它"), NoticeTone.Warning);
             return;
         }
 
-        // 正在改的那张改过了：不开、卡片留着（mac E11，被拒时它负责提示并提到前面）
-        if (ScreenshotSession.RefusesEdit())
+        if (ShotHistory.IdFor(png) is { } id && ShotHistory.Instance?.Find(id) is { } item)
+        {
+            CloseNow();
+            ScreenshotSession.StartEditing(item);
+            return;
+        }
+
+        // ponytail: 没记进历史的用长图标注窗口开（它收 historyId: null、存的是新的一份）；要像 mac 那样在截图遮罩上开，得 ScreenshotSession 给一个收 PNG 的入口
+        if (await ImageCodec.PngToBgraAsync(png) is not { } image || _closed)
         {
             return;
         }
 
-        CloseNow();
-        ScreenshotSession.StartEditing(item);
+        if (LongAnnotateWindow.Open(image.Bgra, image.Width, image.Height, _scale, Array.Empty<Annotation>(), null, png) == true)
+        {
+            CloseNow();
+        }
     }
 
     private void Pin()
@@ -756,16 +909,24 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     /// <summary>
-    /// 双击打开：录制卡打开那个文件；截图存过的打开存的那个，没存的先写一份临时 PNG 再打开（用系统默认的看图程序）。
+    /// 双击打开：录制卡打开那个文件；截图存过的打开存的那个，没存的先快速保存、角标换成文件夹再打开（复查 A14，mac open：
+    /// 临时文件下次启动会清掉，在看图程序里改了也会丢）。
     /// </summary>
     private async Task OpenAsync()
     {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
         try
         {
             var path = _file ?? _savedPath;
-            if (path is null && _png is not null)
+            if (path is null && _png is not null && await ScreenshotOutput.QuickSavePngAsync(_png, quiet: true, scale: _scale) is { } saved)
             {
-                path = await TemporaryPngAsync();
+                Saved(saved);
+                path = saved;
             }
 
             if (path is not null && LauncherOpeners.Start(path) is { } error)
@@ -777,6 +938,84 @@ internal sealed partial class ScreenshotCard : Window
         {
             Log.Warn($"screenshot.card-open-failed {ex.GetType().Name}");
         }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    /// <summary>
+    /// 转成 GIF / 压缩（mac convertToGIF / compress → run）：这张卡开始的那一件做的时候卡片不自己滑走、卡片被关掉就取消（复查 A13）；
+    /// 别处已经在做的（服务一次只做一件）照旧由服务说「等这一轮做完」，这张卡手上不记它。
+    /// </summary>
+    private void ConvertToGif(string video)
+    {
+        if (!GifService.IsRunning)
+        {
+            RunExport(GifService.ConvertAsync(video), GifService.Cancel);
+        }
+        else
+        {
+            _ = GifService.ConvertAsync(video);
+        }
+    }
+
+    private void Compress(string video)
+    {
+        if (!CompressionService.IsRunning)
+        {
+            RunExport(CompressionService.CompressAsync(video), CompressionService.Cancel);
+        }
+        else
+        {
+            _ = CompressionService.CompressAsync(video);
+        }
+    }
+
+    private async void RunExport(Task task, Action cancel)
+    {
+        if (task.IsCompleted || _closed)
+        {
+            return;
+        }
+
+        _export = task;
+        _cancelExport = cancel;
+        _hideTimer.Stop();
+        try
+        {
+            await task;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"screenshot.card-export-failed {ex.GetType().Name}");
+        }
+
+        if (_export != task)
+        {
+            return;
+        }
+
+        _export = null;
+        _cancelExport = null;
+        // 做完了：指针不在上面就再等 2.5 s 走（mac finishExport）
+        if (!_hovering && !_leaving)
+        {
+            _hideTimer.Interval = TimeSpan.FromSeconds(2.5);
+            _hideTimer.Start();
+        }
+    }
+
+    /// <summary>卡片走了（关闭、横扫、被挤走、窗口被关掉）：它开始的那一件不做了（mac slideOut 里 export?.cancel()）。</summary>
+    private void CancelExport()
+    {
+        if (_export is { IsCompleted: false })
+        {
+            _cancelExport?.Invoke();
+        }
+
+        _export = null;
+        _cancelExport = null;
     }
 
     /// <summary>录制卡的「拷贝」：把文件本身放进剪贴板（在资源管理器、聊天软件里能直接粘贴）。</summary>
@@ -799,80 +1038,136 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     /// <summary>
-    /// 右键菜单（S9 R1，照 mac ShotShelf 的菜单，PLAN-v42 对过顺序和名字）：截图「拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过才有）在资源管理器中显示 /
-    /// 在历史里看 ｜ 关闭」；录制「拷贝 / 共享… /（录屏）转成 GIF、压缩（压过的不再压）/ 打开 / 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」。
+    /// 右键菜单和读屏动作的同一份（S9 R1，照 mac ShelfCard.menu，PLAN-v42 对过顺序和名字）：一节一组，节间分隔线。
+    /// 截图「拷贝 / 存储 / 共享… / 改标注 / 钉图 /（存过才有）在资源管理器中显示 / 在历史里看 ｜ 关闭」（截图功能关着时没有改标注、钉图）；
+    /// 录制「拷贝 / 共享… /（录屏）转成 GIF、压缩（压过的不再压）/ 打开 / 在资源管理器中显示 / 在历史里看 ｜ 移到回收站 ｜ 关闭」。
     /// </summary>
-    private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
+    private List<List<(string Title, bool Enabled, Action Run, bool Danger)>> Commands()
     {
-        var menu = new MenuFlyout();
-        MenuFlyoutItem Add(string text, bool enabled, Action action)
-        {
-            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
-            item.Click += (_, _) => action();
-            menu.Items.Add(item);
-            return item;
-        }
-
+        var sections = new List<List<(string Title, bool Enabled, Action Run, bool Danger)>>();
+        var main = new List<(string Title, bool Enabled, Action Run, bool Danger)>();
+        sections.Add(main);
         if (_file is not { } file)
         {
-            Add(T("拷贝"), true, () => _ = CopyAsync());
-            Add(T("存储"), true, () => _ = SaveAsync());
-            Add(T("共享…"), true, () => _ = ShareAsync());
-            Add(T("改标注"), ShotHistory.IsOn, EditAnnotations);
-            Add(L10n.Id("shot.command.pin", "钉图"), true, Pin);
+            main.Add((T("拷贝"), true, () => _ = CopyAsync(), false));
+            main.Add((T("存储"), true, () => _ = SaveAsync(), false));
+            main.Add((T("共享…"), true, () => _ = ShareAsync(), false));
+            if (Features.IsOn(Feature.Screenshot))
+            {
+                main.Add((T("改标注"), true, EditAnnotations, false));
+                main.Add((L10n.Id("shot.command.pin", "钉图"), true, Pin, false));
+            }
+
             if (_savedPath is { } saved)
             {
-                Add(T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(saved));
+                main.Add((T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(saved), false));
             }
 
             if (ShotHistory.IsOn)
             {
-                Add(T("在历史里看"), true, ShotHistoryWindow.ShowWindow);
+                main.Add((T("在历史里看"), true, ShotHistoryWindow.ShowWindow, false));
             }
         }
         else
         {
-            Add(T("拷贝"), true, CopyFile);
-            Add(T("共享…"), true, () => _ = ShareAsync());
+            main.Add((T("拷贝"), true, CopyFile, false));
+            main.Add((T("共享…"), true, () => _ = ShareAsync(), false));
             if (_kind == ShotKind.Video)
             {
-                Add(T("转成 GIF"), !GifService.IsRunning, () => _ = GifService.ConvertAsync(file));
+                main.Add((T("转成 GIF"), !GifService.IsRunning, () => ConvertToGif(file), false));
                 if (!CompressionRules.IsCompressed(file))
                 {
-                    Add(T("压缩"), !CompressionService.IsRunning, () => _ = CompressionService.CompressAsync(file));
+                    main.Add((T("压缩"), !CompressionService.IsRunning, () => Compress(file), false));
                 }
             }
 
-            Add(T("打开"), true, () => _ = OpenAsync());
-            Add(T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(file));
+            main.Add((T("打开"), true, () => _ = OpenAsync(), false));
+            main.Add((T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(file), false));
             if (ShotHistory.IsOn)
             {
-                Add(T("在历史里看"), true, ShotHistoryWindow.ShowWindow);
+                main.Add((T("在历史里看"), true, ShotHistoryWindow.ShowWindow, false));
             }
 
-            menu.Items.Add(new MenuFlyoutSeparator());
-            var recycle = Add(T("移到回收站"), true, () =>
-            {
-                if (LauncherOpeners.Recycle(file) is { } problem)
-                {
-                    NoticeHost.Show(T("没能移到回收站"), problem, NoticeTone.Error);
-                    return;
-                }
-
-                Dismiss();
-                NoticeHost.Show(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Normal);
-            });
-            recycle.Foreground = Theme.Brush("Kitty.Danger", Windows.UI.Color.FromArgb(255, 196, 43, 28));
+            sections.Add(new() { (T("移到回收站"), true, () => Recycle(file), true) });
         }
 
-        menu.Items.Add(new MenuFlyoutSeparator());
-        Add(T("关闭"), true, () => Dismiss());
+        sections.Add(new() { (T("关闭"), true, () => Dismiss(), false) });
+        return sections;
+    }
+
+    private void Recycle(string file)
+    {
+        if (LauncherOpeners.Recycle(file) is { } problem)
+        {
+            NoticeHost.Show(T("没能移到回收站"), problem, NoticeTone.Error);
+            return;
+        }
+
+        Dismiss();
+        NoticeHost.Show(T("已移到回收站"), Path.GetFileName(file), NoticeTone.Normal);
+    }
+
+    private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        var menu = new MenuFlyout();
+        foreach (var section in Commands())
+        {
+            if (menu.Items.Count > 0)
+            {
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+
+            foreach (var command in section)
+            {
+                var item = new MenuFlyoutItem { Text = command.Title, IsEnabled = command.Enabled };
+                var run = command.Run;
+                item.Click += (_, _) => run();
+                if (command.Danger)
+                {
+                    item.Foreground = Theme.Brush("Kitty.Danger", Windows.UI.Color.FromArgb(255, 196, 43, 28));
+                }
+
+                menu.Items.Add(item);
+            }
+        }
+
         menu.ShowAt(_root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = e.GetPosition(_root) });
         e.Handled = true;
     }
 
     /// <summary>
-    /// 没存过的截图：在临时文件夹写一份（双击打开、拖出去、共享用；PLAN-v29 S5 起按 Format 存成 PNG / JPG，放进 kitty-shots\copy\&lt;编号&gt;\，
+    /// 读屏用的动作（复查 A11，mac accessibilityActions = 右键那一份）：UIA 没有自定义动作，整张卡下面挂一排看不见、点不到的按钮，
+    /// 讲述人在卡片里能一个个走到、按下。状态变了（存过）重排。
+    /// </summary>
+    private void RebuildActions()
+    {
+        if (_actions is not null)
+        {
+            _root.Children.Remove(_actions);
+        }
+
+        _actions = new StackPanel
+        {
+            Opacity = 0,
+            IsHitTestVisible = false,
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        foreach (var command in Commands().SelectMany(section => section))
+        {
+            var button = new Button { Content = command.Title, IsEnabled = command.Enabled, IsTabStop = false };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, command.Title);
+            var run = command.Run;
+            button.Click += (_, _) => run();
+            _actions.Children.Add(button);
+        }
+
+        // 放在最底下一层：不挡图、不挡悬停层
+        _root.Children.Insert(0, _actions);
+    }
+
+    /// <summary>
+    /// 没存过的截图：在临时文件夹写一份（拖出去、共享用；双击打开改成先快速保存，复查 A14；PLAN-v29 S5 起按 Format 存成 PNG / JPG，放进 kitty-shots\copy\&lt;编号&gt;\，
     /// 以前放在 kitty-shots 根上、只清 *.png）。
     /// </summary>
     private Task<string?> TemporaryPngAsync()
@@ -933,7 +1228,8 @@ internal sealed partial class ScreenshotCard : Window
 
     // ---- 指针停在卡上时的键盘（PLAN-v26 S5，照 mac 0.10.1 A3 HoverKeyPanel）：停 0.4 秒后临时挂 Ctrl+C 拷贝、Ctrl+S 存储、Esc 关，
     // 移开 / 关掉就撤。卡片不抢前台（不当 key），所以是临时的全局热键（同录屏倒数的 Esc）。
-    // ponytail: mac 还看「最近 1 秒没打字」才接键盘；这里没看，指针停在卡上时在别处按 Ctrl+C 会被卡片接走。
+    // 拿之前看（复查 C12，mac mayTake，Core HoverKeys）：指针下面真是这张卡、最近 1 秒没在别处按过键（只看真键盘，鼠标移动不算）、
+    // 键盘不在本程序别的窗口里；不行就隔 0.4 s 再看，指针离开为止。划词发合成 Ctrl+C 之前撤（KeyActivity.Released，复查 B8）。
 
     public const int CopyKeyId = 932;
     public const int SaveKeyId = 933;
@@ -950,7 +1246,7 @@ internal sealed partial class ScreenshotCard : Window
             if (_keysTimerField is null)
             {
                 _keysTimerField = DispatcherQueue.CreateTimer();
-                _keysTimerField.Interval = TimeSpan.FromMilliseconds(400);
+                _keysTimerField.Interval = TimeSpan.FromMilliseconds(HoverKeys.DwellMs);
                 _keysTimerField.IsRepeating = false;
                 _keysTimerField.Tick += (_, _) => TakeKeys();
             }
@@ -961,8 +1257,14 @@ internal sealed partial class ScreenshotCard : Window
 
     private void TakeKeys()
     {
-        if (!_hovering)
+        if (!_hovering || _closed || _keyed == this)
         {
+            return;
+        }
+
+        if (!KeyActivity.MayTake(WinRT.Interop.WindowNative.GetWindowHandle(this), allowed: !_leaving, own: IsCardWindow))
+        {
+            _keysTimer.Start();
             return;
         }
 
@@ -973,6 +1275,10 @@ internal sealed partial class ScreenshotCard : Window
         Windows.Win32.PInvoke.RegisterHotKey(hwnd, SaveKeyId, Windows.Win32.UI.Input.KeyboardAndMouse.HOT_KEY_MODIFIERS.MOD_CONTROL, 0x53);
         Windows.Win32.PInvoke.RegisterHotKey(hwnd, CloseKeyId, 0, 0x1B);
     }
+
+    /// <summary>前台这扇是不是另一张角落卡（不算「键盘在本程序别的窗口里」）。</summary>
+    private static bool IsCardWindow(IntPtr hwnd)
+        => Stack.Any(card => !card._closed && WinRT.Interop.WindowNative.GetWindowHandle(card) == hwnd);
 
     private void ReleaseKeys()
     {
@@ -1027,15 +1333,33 @@ internal sealed partial class ScreenshotCard : Window
         _keysTimerField?.Stop();
         _swipeEnd?.Stop();
         ReleaseKeys();
+        if (_hooked == this)
+        {
+            UnhookSwipe();
+        }
+
+        CancelExport();
         // 收掉一张，剩下的往下落（S9）
         if (Stack.Remove(this))
         {
             Layout();
         }
 
-        if (Motion.Reduced || !_placed)
+        if (_closed || !_placed)
         {
             CloseNow();
+            return;
+        }
+
+        if (Motion.Reduced)
+        {
+            // 系统关了动画效果：不滑，内容 0.2 s 淡掉再关窗口（mac 原地淡出；窗口自己淡不了，系统的细边框和阴影到关的那一刻才走，复查 C10）
+            Motion.Fade(_root, 0, 0.2);
+            var later = DispatcherQueue.CreateTimer();
+            later.Interval = TimeSpan.FromSeconds(0.2);
+            later.IsRepeating = false;
+            later.Tick += (_, _) => CloseNow();
+            later.Start();
             return;
         }
 
@@ -1070,15 +1394,15 @@ internal sealed partial class ScreenshotCard : Window
         Run();
     }
 
-    /// <summary>当场关掉（改标注要开遮罩、截图自检）。</summary>
+    /// <summary>当场关掉（改标注要开遮罩、截图自检、滑出屏之后）。</summary>
     private void CloseNow()
     {
-        _leaving = true;
-        _hideTimer.Stop();
-        _keysTimerField?.Stop();
-        _swipeEnd?.Stop();
-        ReleaseKeys();
-        Moving.Remove(this);
+        if (_closed)
+        {
+            return;
+        }
+
+        Forget();
         try
         {
             AppWindow.Hide();
@@ -1088,7 +1412,33 @@ internal sealed partial class ScreenshotCard : Window
         {
             // 已经关掉的跳过。
         }
+    }
 
+    /// <summary>窗口被关掉（自己关、Alt+F4 之类，复查 B1）：逐帧、计时器、热键、钩子都停，不再碰这扇窗口。</summary>
+    private void OnClosed()
+    {
+        if (!_closed)
+        {
+            Forget();
+        }
+    }
+
+    private void Forget()
+    {
+        _closed = true;
+        _leaving = true;
+        _hideTimer.Stop();
+        _keysTimerField?.Stop();
+        _swipeEnd?.Stop();
+        ReleaseKeys();
+        if (_hooked == this)
+        {
+            UnhookSwipe();
+        }
+
+        CancelExport();
+        KeyActivity.Watch(this, false);
+        Moving.Remove(this);
         if (Stack.Remove(this))
         {
             Layout();
@@ -1110,7 +1460,10 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>横扫一格（WHEEL_DELTA 120）算多少 DIP。ponytail: 精确式触控板的横向滚动一下几到几十，按 120 ≈ 100 DIP 换算；方向待真机核（HANDTEST）。</summary>
     private const double WheelDip = 100.0 / 120;
 
-    /// <summary>关闭、到点、被挤走往右滑出多久（mac 0.28 s 缓入）。</summary>
+    /// <summary>这一次横扫的方向号（开始时读一次系统的触控板滚动方向，WheelSign）。</summary>
+    private double _wheelSign = 1;
+
+    /// <summary>关闭、到点、被挤走往右滑出多久（mac 0.28 s easeIn）。</summary>
     private const double SlideSeconds = 0.28;
 
     private static readonly List<ScreenshotCard> Moving = new();
@@ -1167,7 +1520,12 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     private void ApplyPosition()
-        => AppWindow.Move(new PointInt32(_baseX + (int)Math.Round(_offset * _scale), (int)Math.Round(_y)));
+    {
+        if (!_closed)
+        {
+            AppWindow.Move(new PointInt32(_baseX + (int)Math.Round(_offset * _scale), (int)Math.Round(_y)));
+        }
+    }
 
     private void Run()
     {
@@ -1207,6 +1565,11 @@ internal sealed partial class ScreenshotCard : Window
     /// <summary>走一帧；还在动交回 true。now 是秒。</summary>
     private bool Step(double now, double dt)
     {
+        if (_closed)
+        {
+            return false;
+        }
+
         var moving = false;
         switch (_horizontal)
         {
@@ -1243,7 +1606,8 @@ internal sealed partial class ScreenshotCard : Window
                     return false;
                 }
 
-                _offset = _slideFrom + (_exit - _slideFrom) * t * t;
+                // mac 0.28 s easeIn（复查 A24：原来是 t²）
+                _offset = _slideFrom + (_exit - _slideFrom) * ShelfCardRules.EaseIn(t);
                 moving = true;
                 break;
         }
@@ -1281,16 +1645,43 @@ internal sealed partial class ScreenshotCard : Window
     }
 
     // ---- 触控板横扫（mac swiped）：跟手往右 1:1、往左越拉越沉；Windows 的横向滚动没有「松手」那一下，停 120 ms 没有新的就算松手
+    // ponytail: 「停 120 ms 算松手」和最后一下的手速是估的；换成 DirectManipulation（InteractionTracker 接触控板）能拿到真正的松手和手速，
+    // 要在真机上试（复查 C13，PLAN-v42 交接）
 
     private void OnWheel(object sender, PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(_root);
-        if (!point.Properties.IsHorizontalMouseWheel || _leaving)
+        // 只认触控板的横向滚动（复查 B12）：鼠标的倾斜滚轮、拇指滚轮不算横扫
+        if (!point.Properties.IsHorizontalMouseWheel || _leaving ||
+            e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touchpad)
         {
             return;
         }
 
         e.Handled = true;
+        // 钩子已经接着这一次横扫了（指针还在卡上时两边都收得到同一下）：交给钩子那边，这里不再算一遍
+        if (_hooked == this && _hookSeen)
+        {
+            return;
+        }
+
+        if (_samples.Count == 0)
+        {
+            _wheelSign = WheelSign();
+        }
+
+        Swiped(point.Properties.MouseWheelDelta);
+        HookSwipe();
+    }
+
+    /// <summary>横扫的一下（WM_MOUSEHWHEEL 的 delta，往右为正）：跟手、记手速、重新等「停了算松手」。</summary>
+    private void Swiped(int delta)
+    {
+        if (_leaving)
+        {
+            return;
+        }
+
         var now = Now;
         // 一次新的横扫：卡片可能还在弹回的半路上，从它现在的位置接着跟
         if (_samples.Count == 0)
@@ -1298,7 +1689,7 @@ internal sealed partial class ScreenshotCard : Window
             _swipe = ShelfSwipe.Unfollowed(_offset);
         }
 
-        _swipe += point.Properties.MouseWheelDelta * WheelDip;
+        _swipe += delta * WheelDip * _wheelSign;
         _samples.Add((now, _swipe));
         _samples.RemoveAll(sample => now - sample.Time > 0.1);
         _horizontal = Horizontal.Following;
@@ -1317,9 +1708,115 @@ internal sealed partial class ScreenshotCard : Window
         _swipeEnd.Start();
     }
 
+    /// <summary>
+    /// 系统设置 › 触控板 › 滚动方向（HKCU\…\PrecisionTouchPad 的 ScrollDirection，复查 B12）：默认「向下滑动内容往上」（0）照现在的号，
+    /// 改成另一种时反过来（应用收到的横向滚动跟着反了，卡片要跟手指）。ponytail: 值的含义按系统设置页推的、没在真机上核过（HANDTEST），读不到按默认。
+    /// </summary>
+    private static double WheelSign()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad");
+            return key?.GetValue("ScrollDirection") is int value && value != 0 ? -1 : 1;
+        }
+        catch
+        {
+            return 1;
+        }
+    }
+
+    // ---- 横扫一半指针离开卡片也接得住（复查 A12，mac swipeMonitors）：卡片跟着手指一挪开，指针底下就不是它了，后面的横向滚动
+    // （包括「停了算松手」前的最后几下）会发给底下别的窗口，卡片卡在半路。所以横扫一开始就挂一个 WH_MOUSE_LL 只旁听横向滚动
+    // （不吞，底下的窗口照样收到），喂给这张卡，松手 / 卡片走了就摘。钩子回调在装它的界面线程上跑，只记一下、丢回队列，不在里面挪窗口。
+    // 钩子看到过一下之后 XAML 那边的同一下不再算（_hookSeen）；钩子要是看不到触控板的滚动（只认 XAML 那一路），照旧跟 XAML 走。
+
+    private const int WhMouseLowLevel = 14;
+    private const int WmMouseHWheel = 0x020E;
+
+    private static ScreenshotCard? _hooked;
+    private static IntPtr _wheelHook;
+    private static bool _hookSeen;
+    private static Microsoft.UI.Dispatching.DispatcherQueue? _hookQueue;
+
+    private unsafe void HookSwipe()
+    {
+        if (_hooked != this)
+        {
+            UnhookSwipe();
+            _hooked = this;
+            _hookSeen = false;
+        }
+
+        if (_wheelHook != IntPtr.Zero)
+        {
+            return;
+        }
+
+        _hookQueue = DispatcherQueue;
+        _wheelHook = SetWindowsHookExW(WhMouseLowLevel, &WheelProc, IntPtr.Zero, 0);
+        if (_wheelHook == IntPtr.Zero)
+        {
+            Log.Warn($"screenshot.card-swipe-hook-failed {Marshal.GetLastWin32Error()}");
+        }
+    }
+
+    private static void UnhookSwipe()
+    {
+        if (_wheelHook != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_wheelHook);
+            _wheelHook = IntPtr.Zero;
+        }
+
+        _hooked = null;
+        _hookSeen = false;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })]
+    private static unsafe IntPtr WheelProc(int code, IntPtr wParam, IntPtr lParam)
+    {
+        try
+        {
+            if (code >= 0 && wParam == WmMouseHWheel && _hooked is { } card)
+            {
+                // MSLLHOOKSTRUCT：pt（8 字节）之后是 mouseData，高 16 位是滚动量
+                var delta = (short)(*(uint*)((byte*)lParam + 8) >> 16);
+                _hookSeen = true;
+                _hookQueue?.TryEnqueue(() =>
+                {
+                    if (_hooked == card)
+                    {
+                        card.Swiped(delta);
+                    }
+                });
+            }
+        }
+        catch
+        {
+            // 钩子回调里不能抛。
+        }
+
+        return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static unsafe partial IntPtr SetWindowsHookExW(int hook, delegate* unmanaged[Stdcall]<int, IntPtr, IntPtr, IntPtr> callback, IntPtr module, uint threadId);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool UnhookWindowsHookEx(IntPtr hook);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+
     /// <summary>松手：拖过 50、或过 16 且手速到 500/秒就接着这个手速滑走，否则带着手速弹回（手速按最后一下往前 80 ms 算）。</summary>
     private void EndSwipe()
     {
+        if (_hooked == this)
+        {
+            UnhookSwipe();
+        }
+
         if (_samples.Count == 0 || _leaving)
         {
             return;

@@ -82,6 +82,8 @@ internal static unsafe partial class ScreenCapture
 {
     public static List<FrozenScreen> CaptureAll(bool withCursor = false)
     {
+        // 晾衣绳的绳子那一层不进截图（卡片小窗本来就不进，绳子是分层窗口、设不了「不进截图」）：拍之前藏起来
+        ClotheslineLayer.HideForCapture();
         var cursor = withCursor ? CurrentCursor() : null;
         var monitors = new List<IntPtr>();
         _collected = monitors;
@@ -252,7 +254,11 @@ internal static unsafe partial class ScreenCapture
     }
 
     /// <summary>截屏幕上一块（物理像素）；给高度动画探针逐帧看窗口边缘用。</summary>
-    internal static byte[]? CaptureRegion(PixelBounds bounds) => Capture(bounds);
+    internal static byte[]? CaptureRegion(PixelBounds bounds)
+    {
+        ClotheslineLayer.HideForCapture();
+        return Capture(bounds);
+    }
 
     /// <summary>此刻的指针：句柄、热点对准的屏幕位置（物理像素）和热点偏移；指针藏着（打字时、触屏）返回 null。</summary>
     private static CursorShot? CurrentCursor()

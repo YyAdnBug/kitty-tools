@@ -19,7 +19,7 @@ internal enum ScreenshotMode
     Record,
 }
 
-internal sealed class ScreenshotSession
+internal sealed partial class ScreenshotSession
 {
     private static ScreenshotSession? _current;
 
@@ -120,8 +120,19 @@ internal sealed class ScreenshotSession
         // 便签屏幕边缘那叠（PLAN-v13 第 6 批）：扇着的收起；打开着的便签框选 / 录屏时留着（它是内容），识字、截图翻译时没固定的收。
         NoteDeck.Suspend(mode is ScreenshotMode.Ocr or ScreenshotMode.Translate ? NoteDeck.Suspension.UnlessPinned : NoteDeck.Suspension.KeepsOpen);
         ShellRuntime.Instance?.HotKeys.UnregisterAll();
-        OverlayHost.Hide(restoreForeground: false);
-        TranslateHost.Hide(restoreForeground: false);
+        // 本程序开着的面板（剪贴板、启动器、翻译浮窗）：截图、录屏时留在冻结帧里（块 4 复查 C5，mac hidingPanels: false——面板是内容，
+        // 能悬停、单击选中）；识字、截图翻译收没固定的（mac hideUnpinnedPanels），同上一行的便签那叠。
+        // 遮罩一拿前台，没固定的面板照旧自己收起（失去激活就收），冻结帧里还是有它。
+        if (mode is ScreenshotMode.Ocr or ScreenshotMode.Translate)
+        {
+            // ponytail: OverlayHost 读不到剪贴板面板固定没固定，固定着的也收；要分就给 OverlayHost 加 IsPinned
+            OverlayHost.Hide(restoreForeground: false);
+            if (!SettingsService.Current.TranslatePinned)
+            {
+                TranslateHost.Hide(restoreForeground: false);
+            }
+        }
+
         List<FrozenScreen> screens;
         var began = Environment.TickCount64;
         try
@@ -1031,7 +1042,7 @@ internal sealed class ScreenshotSession
                 else if (await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale) is { } saved)
                 {
                     NoticeHost.Show(T("先完成或放弃正在标的那张"), T("这张图已存为「{0}」", Path.GetFileName(saved)), NoticeTone.Warning,
-                        NoticeActions.Reveal(saved));
+                        NoticeActions.Open(saved), NoticeActions.Reveal(saved));
                 }
             }
 
@@ -1144,12 +1155,21 @@ internal sealed class ScreenshotSession
         }
     }
 
-    /// <summary>进遮罩那一刻前台窗口所属的程序名（截图历史的「来源」，PLAN-v9 S13）；是我们自己、拿不到时 null。</summary>
+    /// <summary>
+    /// 进遮罩那一刻前台窗口所属的程序名（截图历史的「来源」，PLAN-v9 S13）；是我们自己、拿不到时 null。
+    /// 托盘菜单开着（菜单开着时按的截图热键）、前台是任务栏（点托盘图标、选了菜单项之后）时前台不是用户在用的程序：
+    /// 用最后一个外部程序（HotKeyBlocker 记的；mac 菜单开着时前台 App 不变，块 4 复查 A27）。
+    /// </summary>
     private static string? ForegroundAppName()
     {
         try
         {
             var hwnd = Foreground.Get();
+            if ((TrayMenu.IsOpen || IsTaskbar(hwnd)) && HotKeyBlocker.LastAppWindow is var last && last != IntPtr.Zero)
+            {
+                hwnd = new Windows.Win32.Foundation.HWND(last);
+            }
+
             if (hwnd == default)
             {
                 return null;
@@ -1166,6 +1186,22 @@ internal sealed class ScreenshotSession
             return null;
         }
     }
+
+    /// <summary>是不是任务栏（主屏的、副屏的）。</summary>
+    private static unsafe bool IsTaskbar(Windows.Win32.Foundation.HWND hwnd)
+    {
+        if (hwnd == default)
+        {
+            return false;
+        }
+
+        var name = stackalloc char[32];
+        var length = GetClassName((IntPtr)hwnd, name, 32);
+        return new ReadOnlySpan<char>(name, Math.Max(0, length)) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "GetClassNameW")]
+    private static unsafe partial int GetClassName(IntPtr hwnd, char* name, int max);
 
     /// <summary>记住这次截图的区域（物理像素，进 settings 但不进导出文件）。</summary>
     private static void SaveLast(PixelBounds origin)

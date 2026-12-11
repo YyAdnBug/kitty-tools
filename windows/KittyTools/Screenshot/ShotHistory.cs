@@ -7,7 +7,8 @@
 // 「保留截图历史」关掉或截图功能关掉时不记、已记的留着。
 // 图不进每日备份、历史不进同步。写图在线程池，库只在 UI 线程上碰（和别的几个 store 共用主库连接）。
 // 图里的字（PLAN-v42 R216，mac 75fdf28e N2）：截图、长截图记下来以后，闲下来 5 秒（没在框选、长截图、录制，没开省电模式）一条一条在
-// 后台识（Windows.Media.Ocr，和识字同一个引擎），旧的也补；录屏、录音、GIF 不识。存在 shots 表的 ocr_text（null = 还没识，
+// 后台识（OcrService.RecognizeAsync，和「识字」同一条路：小字放大重认、词拼回一行；长截图按段解码，复查 C9），旧的也补；录屏、录音、GIF 不识。
+// 没装识字组件时这一轮停下、不记成识不成（复查 B11，同 OcrQueue），新截一张、重启、打开截图功能时再试。存在 shots 表的 ocr_text（null = 还没识，
 // "" = 识过、图里没字），历史窗口按它搜、命中时卡片底下露一行摘录。原图换过（马赛克打进原图、裁过）就清掉重识：打码底下的字不能留在库里。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -370,7 +371,23 @@ internal sealed class ShotHistory
             {
                 var temp = ImagePath(id) + ".masking";
                 await File.WriteAllBytesAsync(temp, maskedOriginalPng);
-                File.Move(temp, ImagePath(id), overwrite: true);
+                // 别处正读着原图（拷贝、历史窗口的大预览）时换不过去：隔 100 ms 再试两次（复查 B3；自家的读都带 FILE_SHARE_DELETE）
+                for (var attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        File.Move(temp, ImagePath(id), overwrite: true);
+                        break;
+                    }
+                    catch (IOException) when (attempt < 2)
+                    {
+                        await Task.Delay(100);
+                    }
+                    catch (UnauthorizedAccessException) when (attempt < 2)
+                    {
+                        await Task.Delay(100);
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -440,11 +457,23 @@ internal sealed class ShotHistory
     /// <summary>拷贝 / 存储 / 钉图用的成品：画了标注的是「编号-c.png」，没画的就是原图。</summary>
     public static byte[]? ReadOutput(string id) => ReadFile(ComposedPath(id)) ?? ReadFile(ImagePath(id));
 
+    /// <summary>
+    /// 读一个文件的全部字节；读的时候带 FILE_SHARE_DELETE、读完就放手（复查 B3：后台识字、拷贝正读着原图时，打码回写原图的
+    /// File.Move(overwrite) 照样换得过去，不留 .masking）。
+    /// </summary>
     private static byte[]? ReadFile(string path)
     {
         try
         {
-            return File.Exists(path) ? File.ReadAllBytes(path) : null;
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            return bytes;
         }
         catch (IOException)
         {
@@ -595,12 +624,15 @@ internal sealed class ShotHistory
     }
 
     /// <summary>
-    /// 闲着：没在框选、长截图、录屏、录音，剪贴板的后台识字没在跑，没开省电模式（同 mac 的低电量模式）。不闲就再等一轮。
-    /// ponytail: 没看「面板都收着」（mac isIdle 看主面板）；识一张中等截图几十毫秒、在后台线程，碰上了也就那一下。
+    /// 闲着（mac shotTextReader 的 isIdle + recorder == nil）：没在框选、长截图、录屏（连倒数）、录音（连待录），转 GIF / 压缩没在跑，
+    /// 剪贴板的后台识字没在跑，启动器 / 剪贴板、翻译浮窗、主界面都收着（复查 C14），没开省电模式（同 mac 的低电量模式）。不闲就再等一轮。
+    /// 录屏的收尾（停下、写完文件）在 RecordingHost.StopCore 里是同步做完的，没有单独的「收尾中」（复查 A23）。
     /// </summary>
     private static bool Idle
-        => !ScreenshotSession.IsActive && !ScrollingCapture.Active && !RecordingHost.IsRecording && !AudioHost.IsRecording &&
-           !OcrQueue.Running && !SavingEnergy();
+        => !ScreenshotSession.IsActive && !ScrollingCapture.Active &&
+           !RecordingHost.IsRecording && !RecordingCountdown.Active && !AudioHost.IsRecording && !AudioHost.IsArmed &&
+           !GifService.IsRunning && !CompressionService.IsRunning && !OcrQueue.Running &&
+           !OverlayHost.IsVisible && !TranslateHost.IsVisible && !HomePanel.IsVisible && !SavingEnergy();
 
     private static bool SavingEnergy()
     {
@@ -634,6 +666,13 @@ internal sealed class ShotHistory
             return;
         }
 
+        if (!OcrService.HasEngine)
+        {
+            // 没装识字组件：停下，不把整个历史记成识不成（复查 B11，同 OcrQueue）；下次新截一张 / 重启 / 打开截图功能时再看
+            Log.Warn("shots.text-no-engine");
+            return;
+        }
+
         var id = next.Id;
         var version = VersionOf(id);
         _readingText = id;
@@ -650,6 +689,13 @@ internal sealed class ShotHistory
         OnUi(() =>
         {
             _readingText = null;
+            if (text is null && !OcrService.HasEngine)
+            {
+                // 识的这一会儿识字组件没了（卸掉、换了语言）：同上，停下、这一条不记成识不成
+                Log.Warn("shots.text-no-engine");
+                return;
+            }
+
             if (VersionOf(id) == version && Find(id) is { } item)
             {
                 if (text is not null)
@@ -686,44 +732,108 @@ internal sealed class ShotHistory
         ScheduleText();
     }
 
+    /// <summary>每次解码、识字的那一段有多少行（复查 C9）：4K 宽的长截图一段约 30 MB，原来整张 / 一万行一解要上百 MB。</summary>
+    private const int TextBandRows = 2000;
+
     /// <summary>
-    /// 识一张原图（线程池上）：识不了（文件没了、解不开、没装识字组件）返回 null，没字返回 ""。中日韩文字之间的空格去掉（同 OcrService），
-    /// 搜「合计」才找得到。比识字引擎上限（MaxImageDimension）宽的等比缩小；只是高的（长截图）只认最上面那一段——库里本来也只留前
-    /// MaxTextCharacters 个字（ponytail：要认全就照 OcrService.RecognizeTallAsync 分段认，长截图整张解码要上百 MB）。
+    /// 识一张原图（线程池上）：识不了（文件没了、解不开）返回 null，没字返回 ""；没装识字组件时 OcrService 抛 InvalidOperationException
+    /// （ReadNextText 认出来停下）。和「识字」同一条路（OcrService.RecognizeAsync：小字放大重认、词拼回一行、中日韩之间的空格去掉，复查 A7）。
+    /// 先整个读进内存（带 FILE_SHARE_DELETE，读完就放手：打码回写原图的 File.Move 不撞，复查 B3）。宽过识字上限的按比例缩到上限；
+    /// 长截图按段解码（复查 C9，BitmapTransform.Bounds 一次只解 TextBandRows 行），段尾往上 400 行里找一行空白切（同
+    /// OcrService.RecognizeTallAsync / OcrScale.Bands 的口径，找不到硬切），攒够 MaxTextCharacters 个字就停（库里也只留这么多）。
     /// </summary>
     private static async Task<string?> RecognizeFileAsync(string path)
     {
-        if (!File.Exists(path) || OcrService.PickEngine() is not { } engine)
+        if (ReadFile(path) is not { } bytes)
         {
             return null;
         }
 
-        var file = await StorageFile.GetFileFromPathAsync(path);
-        using var stream = await file.OpenAsync(FileAccessMode.Read);
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        using (var writer = new Windows.Storage.Streams.DataWriter(stream))
+        {
+            writer.WriteBytes(bytes);
+            await writer.StoreAsync();
+            writer.DetachStream();
+        }
+
+        stream.Seek(0);
         var decoder = await BitmapDecoder.CreateAsync(stream);
         var max = OcrEngine.MaxImageDimension;
         var width = decoder.PixelWidth;
         var height = decoder.PixelHeight;
-        var transform = new BitmapTransform();
         if (width > max)
         {
-            var ratio = (double)max / Math.Max(width, height);
-            transform.ScaledWidth = (uint)Math.Max(1, Math.Round(width * ratio));
-            transform.ScaledHeight = (uint)Math.Max(1, Math.Round(height * ratio));
-            transform.InterpolationMode = BitmapInterpolationMode.Fant;
-        }
-        else if (height > max)
-        {
-            transform.Bounds = new BitmapBounds { X = 0, Y = 0, Width = width, Height = max };
+            height = (uint)Math.Max(1, Math.Round(height * (double)max / width));
+            width = max;
         }
 
-        using var bitmap = await decoder.GetSoftwareBitmapAsync(
-            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
-            ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
-        var result = await engine.RecognizeAsync(bitmap);
-        return string.Join('\n', result.Lines
-            .Select(line => OcrText.RemoveCjkSpaces(line.Text.Trim()))
-            .Where(line => line.Length > 0));
+        var parts = new List<string>();
+        var characters = 0;
+        var stride = (int)width * 4;
+        for (uint top = 0; top < height && characters < ShotHistoryRules.MaxTextCharacters;)
+        {
+            var rows = Math.Min((uint)TextBandRows, height - top);
+            using var bitmap = await decoder.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+                new BitmapTransform
+                {
+                    ScaledWidth = width,
+                    ScaledHeight = height,
+                    InterpolationMode = BitmapInterpolationMode.Fant,
+                    Bounds = new BitmapBounds { X = 0, Y = top, Width = width, Height = rows },
+                },
+                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+            var pixels = new byte[stride * (int)rows];
+            var buffer = new Windows.Storage.Streams.Buffer((uint)pixels.Length);
+            bitmap.CopyToBuffer(buffer);
+            using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer))
+            {
+                reader.ReadBytes(pixels);
+            }
+
+            // 不是最后一段：从段尾往上 400 行里找一行空白，在那儿切（别把一行字切成两半），下一段从切口接着解
+            var cut = (int)rows;
+            if (top + rows < height)
+            {
+                for (var row = cut - 1; row > Math.Max(0, cut - 400); row--)
+                {
+                    if (IsBlankRow(pixels, stride, row))
+                    {
+                        cut = row + 1;
+                        break;
+                    }
+                }
+            }
+
+            var slice = cut == rows ? pixels : pixels[..(cut * stride)];
+            var (text, _) = await OcrService.RecognizeAsync(slice, (int)width, cut, joined: false);
+            if (text.Trim() is { Length: > 0 } found)
+            {
+                parts.Add(found);
+                characters += found.Length;
+            }
+
+            top += (uint)cut;
+        }
+
+        return string.Join('\n', parts);
+    }
+
+    /// <summary>这一行是不是一种颜色（同 OcrService.RecognizeTallAsync 的 IsBlank）。</summary>
+    private static bool IsBlankRow(byte[] bgra, int stride, int row)
+    {
+        var start = row * stride;
+        for (var offset = 4; offset < stride; offset += 4)
+        {
+            if (bgra[start + offset] != bgra[start] || bgra[start + offset + 1] != bgra[start + 1] ||
+                bgra[start + offset + 2] != bgra[start + 2])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static PixelBounds? ParseFrame(string? text)

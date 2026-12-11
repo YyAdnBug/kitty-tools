@@ -554,11 +554,32 @@ public static class ShotHistoryRules
     /// <summary>识不识图里的字：截图、长截图识；录屏、录音、GIF 不识（封面里的字搜到了也对不上那段录像）。</summary>
     public static bool ReadsText(ShotKind kind) => kind is ShotKind.Shot or ShotKind.Scroll;
 
-    /// <summary>识出来的字收拾一下再存：去掉 NUL（库里按 C 字符串存）、首尾空白，截到 MaxTextCharacters。</summary>
+    /// <summary>
+    /// 识出来的字收拾一下再存：去掉 NUL（库里按 C 字符串存）、首尾空白，截到 MaxTextCharacters 个字——按字素数（同 mac String.prefix，
+    /// PLAN-v42 复查 A23：按 UTF-16 码元切会把 emoji 这类代理对切成半个）。
+    /// </summary>
     public static string StoredText(string? text)
     {
         var clean = (text ?? string.Empty).Replace("\0", string.Empty).Trim();
-        return clean.Length <= MaxTextCharacters ? clean : clean[..MaxTextCharacters];
+        if (clean.Length <= MaxTextCharacters)
+        {
+            return clean;
+        }
+
+        var starts = ElementStarts(clean);
+        return starts.Count <= MaxTextCharacters ? clean : clean[..starts[MaxTextCharacters]];
+    }
+
+    /// <summary>每个字素（用户眼里的一个字：emoji、带变音符号的字母都算一个）在字符串里的起点。</summary>
+    private static List<int> ElementStarts(string text)
+    {
+        var starts = new List<int>(text.Length);
+        for (var index = 0; index < text.Length; index += Math.Max(1, StringInfo.GetNextTextElementLength(text, index)))
+        {
+            starts.Add(index);
+        }
+
+        return starts;
     }
 
     /// <summary>
@@ -588,6 +609,7 @@ public static class ShotHistoryRules
     /// 卡片底下那一行（照 mac ShotHistoryModel.textExcerpt）：搜的词命中了图里的字时，从第一个命中的词前面 lead 个字开始的一段
     /// （换行并成空格，前面截掉的补「…」，后面交给单行截断，最多带到命中后 60 个字）；拉丁文字的起点挪到词首（不从「…mmary Invoice」
     /// 这样的半个词开始：往回退到词首，词太长退不到就往后挪到下一个词）。没在搜、图里没有哪个词是 null（只命中来源、文件名的不露）。
+    /// 「几个字」按字素数（同 mac 的 Character，PLAN-v42 复查 A23）：起止不会落在 emoji 的半中间。
     /// </summary>
     public static string? TextExcerpt(string? text, string query, int lead = 6)
     {
@@ -603,11 +625,26 @@ public static class ShotHistoryRules
             return null;
         }
 
-        var (hit, length) = hits[0];
+        // 下面都按第几个字素算（At：第 e 个字素在字符串里的起点，过了末尾是字符串长度）
+        var starts = ElementStarts(flat);
+        int At(int element) => element < starts.Count ? starts[element] : flat.Length;
+        int ElementOf(int offset)
+        {
+            var found = starts.BinarySearch(offset);
+            return found >= 0 ? found : Math.Max(0, ~found - 1);
+        }
+
+        var (hitOffset, length) = hits[0];
+        var hit = ElementOf(hitOffset);
+        var hitEnd = ElementOf(Math.Max(hitOffset, hitOffset + length - 1)) + 1;
         var start = Math.Max(0, hit - lead);
 
         // 拉丁字母、数字（中日文一个字就是一个词，不挪）
-        bool Latin(int index) => char.IsLetterOrDigit(flat[index]) && flat[index] < 0x0250;
+        bool Latin(int element)
+        {
+            var character = flat[At(element)];
+            return At(element + 1) - At(element) == 1 && char.IsLetterOrDigit(character) && character < 0x0250;
+        }
 
         if (start > 0 && Latin(start) && Latin(start - 1))
         {
@@ -630,14 +667,14 @@ public static class ShotHistoryRules
                     start++;
                 }
 
-                while (start < hit && flat[start] == ' ')
+                while (start < hit && flat[At(start)] == ' ')
                 {
                     start++;
                 }
             }
         }
 
-        var end = Math.Min(flat.Length, hit + length + 60);
-        return (start > 0 ? "…" : string.Empty) + flat[start..end];
+        var end = Math.Min(starts.Count, hitEnd + 60);
+        return (start > 0 ? "…" : string.Empty) + flat[At(start)..At(end)];
     }
 }
