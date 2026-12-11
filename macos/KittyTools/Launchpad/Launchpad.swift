@@ -842,6 +842,11 @@ final class Launchpad {
     let old = LaunchpadLayout.load(from: .standard)
     let layout = LaunchpadLayout.defaultLayout(
       Self.defaultApps(layoutApps), capacity: Self.capacity)
+    // 已经是默认排法：什么都不换，撤销点也不动（不然连按两次，撤销点就成了默认排法，原来的排法换不回来了）
+    if let old, old.isArranged(like: layout) {
+      island?.show("已经是默认排列", detail: "没有要换的", tone: .info, symbol: "square.grid.3x3")
+      return
+    }
     setUndoLayout(old)
     save(layout)
     replaceOpenLayout(layout)

@@ -29532,6 +29532,16 @@
         }
       }
     },
+    "已经是默认排列" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already in the default arrangement"
+          }
+        }
+      }
+    },
     "已经最长了，按 ↩ 拷贝" : {
       "localizations" : {
         "en" : {
@@ -44544,6 +44554,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ not computed"
+          }
+        }
+      }
+    },
+    "没有要换的" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to change"
           }
         }
       }

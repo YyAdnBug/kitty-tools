@@ -256,9 +256,56 @@ struct SettingsPlacesTests {
     #expect(defaults.bool(forKey: Prefs.screenshotCursor))
     #expect(defaults.string(forKey: Prefs.screenshotToolbarAlign) == "center")
     #expect(SettingsReset.changed(keys, in: defaults, domain: suite).count == 2)
-    // 存着、但和默认值一样：按钮不亮
+    // 存着、但和默认值一样：按钮不亮，恢复默认不删、不数它
     defaults.set(Prefs.defaults[Prefs.screenshotLoupe], forKey: Prefs.screenshotLoupe)
     #expect(!SettingsReset.differs([Prefs.screenshotLoupe], in: defaults))
+    let again = SettingsReset.reset(keys, in: defaults, domain: suite)
+    #expect(Set(again.keys) == [Prefs.screenshotCursor, Prefs.screenshotToolbarAlign])
+    #expect(defaults.persistentDomain(forName: suite)?[Prefs.screenshotLoupe] != nil)
+    // 恢复默认之后又改了一项再点「撤销」：又改的那项不被盖回去，别的照样回来
+    defaults.set("left", forKey: Prefs.screenshotToolbarAlign)
+    SettingsReset.restore(again, in: defaults)
+    #expect(defaults.string(forKey: Prefs.screenshotToolbarAlign) == "left")
+    #expect(defaults.bool(forKey: Prefs.screenshotCursor))
+  }
+
+  /// 每一处「恢复默认」（有键的子页、有键的高级…表单）：把它管的键全改成别的值，点一下全回到默认、一项不剩，撤销全回来。
+  /// 管的键一个都没有的地方不放按钮（SubpageForm、高级…表单都看 keys 空不空）
+  @Test func everyResetPlaceRestoresItsKeys() throws {
+    var places = SettingsSubpage.allCases.map { ($0.location, $0.resetKeys) }
+    places += SettingsPage.allCases.map { ($0.advancedTitle, $0.advancedResetKeys) }
+    for (place, keys) in places where !keys.isEmpty {
+      let suite = "kitty-test-\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: suite))
+      defer { defaults.removePersistentDomain(forName: suite) }
+      for key in keys { defaults.set(try #require(Self.changedValue(for: key)), forKey: key) }
+      #expect(SettingsReset.differs(keys, in: defaults), "\(place)")
+      let before = SettingsReset.reset(keys, in: defaults, domain: suite)
+      #expect(Set(before.keys) == Set(keys), "\(place)")
+      #expect(!SettingsReset.differs(keys, in: defaults), "\(place)")
+      #expect((defaults.persistentDomain(forName: suite) ?? [:]).isEmpty, "\(place)")
+      SettingsReset.restore(before, in: defaults)
+      #expect(Set((defaults.persistentDomain(forName: suite) ?? [:]).keys) == Set(keys), "\(place)")
+    }
+    // 菜单栏收纳的高级…只有图标间距（不是偏好键）：不放按钮
+    #expect(SettingsPage.menuBarTidy.advancedResetKeys.isEmpty)
+    #expect(!SettingsSubpage.generalMenuBar.resetKeys.isEmpty)
+  }
+
+  /// 和注册的默认值不一样、类型一样的一个值
+  private static func changedValue(for key: String) -> Any? {
+    switch Prefs.defaults[key] {
+    case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID():
+      return !number.boolValue
+    case let number as NSNumber where CFNumberIsFloatType(number):
+      return number.doubleValue + 0.5
+    case let number as NSNumber: return number.intValue + 1
+    case let text as String: return text + "x"
+    case let list as [Any]: return list + ["x"]
+    case is Data: return Data([1])
+    case let dictionary as [String: Any]: return dictionary.merging(["x": 1]) { $1 }
+    default: return nil
+    }
   }
 
   /// 「自动清空普通历史」：两个键的四种组合读得回来，换一项只写变了的键
