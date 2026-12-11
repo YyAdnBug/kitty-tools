@@ -285,6 +285,17 @@ public static partial class L10nTable
         ("固定面板（Ctrl+P）", "Pin Panel (Ctrl+P)"),
         ("已固定 · Esc 仍然可以收起", "Pinned · Esc still closes it"),
         ("Kitty Tools 图片 {0:yyyy-MM-dd HH.mm.ss}-{1}.png", "Kitty Tools Image {0:yyyy-MM-dd HH.mm.ss}-{1}.png"),
+        // ---- 剪贴板置顶和卡片样式（PLAN-v39，mac 0.11.0 issue #88；英文照 mac Localizable.xcstrings）
+        ("置顶", "Pin to Top"),
+        ("取消置顶", "Unpin from Top"),
+        ("已置顶", "Pinned to top"),
+        ("已取消置顶", "Unpinned from top"),
+        ("clipboard.section.topped", "Pinned"),
+        ("⏸ 已暂停记录 · {0} / {1} 条", "⏸ Recording paused · {0} of {1}"),
+        ("剪贴板设置（Ctrl+,）", "Clipboard settings (Ctrl+,)"),
+        ("片段设置（Ctrl+,）", "Snippets settings (Ctrl+,)"),
+        ("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来", "Press Ctrl+K on another item and choose “Move to Collection” to add it here."),
+        ("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响", "Select an item and press Ctrl+D to favorite it; favorites aren’t affected by how long history is kept"),
         ("没有匹配的条目 ·", "No matching items ·"),
         ("还没有剪贴板历史，复制点什么就会出现", "No clipboard history yet. Copy something and it shows up here"),
         ("再按一次删除键移除这个标签", "Press Delete again to remove this tag"),
@@ -381,17 +392,5 @@ public static partial class L10nTable
         ("Windows 版只认 .ps1、.cmd、.bat、.py 脚本", "Only .ps1, .cmd, .bat, and .py scripts are supported"),
         ("要装 Python（带 py 启动器）才跑得了 .py", "Running .py scripts requires Python (with the py launcher)"),
         ("再按 Enter 运行「{0}」", "Press Enter again to run “{0}”"),
-
-        // ---- 剪贴板置顶和卡片样式（PLAN-v39，mac 0.11.0 issue #88；英文照 mac Localizable.xcstrings）
-        ("置顶", "Pin to Top"),
-        ("取消置顶", "Unpin from Top"),
-        ("已置顶", "Pinned to top"),
-        ("已取消置顶", "Unpinned from top"),
-        ("clipboard.section.topped", "Pinned"),
-        ("⏸ 已暂停记录 · {0} / {1} 条", "⏸ Recording paused · {0} of {1}"),
-        ("剪贴板设置（Ctrl+,）", "Clipboard settings (Ctrl+,)"),
-        ("片段设置（Ctrl+,）", "Snippets settings (Ctrl+,)"),
-        ("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来", "Press Ctrl+K on another item and choose “Move to Collection” to add it here."),
-        ("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响", "Select an item and press Ctrl+D to favorite it; favorites aren’t affected by how long history is kept"),
     ];
 }

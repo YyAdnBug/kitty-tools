@@ -190,24 +190,25 @@ public sealed partial class PanelFooter : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var label = new TextBlock
+        // 动词 12 regular、主色字（主动作只靠强调色键帽认），危险的用危险色（PLAN-v41 样式对齐，mac PanelFooter 的动词按钮）
+        content.Children.Add(new TextBlock
         {
             Text = verb,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
             Foreground = danger ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)) : Theme.PrimaryText(),
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
             VerticalAlignment = VerticalAlignment.Center,
-        };
-        if (!string.IsNullOrEmpty(key) && leadingKey)
-        {
-            content.Children.Add(KeyCap.Create(key));
-        }
-
-        content.Children.Add(label);
-        if (!string.IsNullOrEmpty(key) && !leadingKey)
+        });
+        if (!string.IsNullOrEmpty(key))
         {
             content.Children.Add(KeyCap.Create(key, primary && !danger, primary && danger));
+        }
+
+        // 键帽在前（按住修饰键的替代动作「[Shift+Enter] 粘贴为纯文本」，mac ClipBar.hint leadingKey；调用方不会同时给 primary）
+        if (leadingKey && content.Children.Count == 2)
+        {
+            var cap = content.Children[1];
+            content.Children.RemoveAt(1);
+            content.Children.Insert(0, cap);
         }
 
         var button = new Button
@@ -224,8 +225,8 @@ public sealed partial class PanelFooter : Grid
         button.Click += (_, _) => action();
         if (left)
         {
-            // 左边 6 的间距 + 按钮自己的 4：看上去和 mac 的 12 差不多
-            button.Margin = new Thickness(2, 0, 0, 0);
+            // 按块 3 并进来以后 Left.Spacing = 10 算：10 − 6 + 两边按钮各 4 = 动词之间 12（mac HStack spacing 12）
+            button.Margin = new Thickness(-6, 0, 0, 0);
             button.Visibility = HasNotice ? Visibility.Collapsed : Visibility.Visible;
             button.IsHitTestVisible = _actionsEnabled;
             button.Opacity = _actionsEnabled ? 1 : 0.35;
