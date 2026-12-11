@@ -114,16 +114,28 @@ internal sealed partial class SettingsWindow
 
         // 照屏幕上的方位左边在前（mac 9acd4306）；默认仍是右边，存的值不变。
         // 位置、样式、大小换成缩略图（设置焕新 A5，mac NoteDeckThumbnail），左边那句随选项换
-        // 三行的缩略图互相照着画（换了边，「样式」「大小」那两行也画到那一边去）：改了就重建这个子页（mac 三行都读同一组设置）
+        // 三行的缩略图互相照着画（换了边，「样式」「大小」那两行也画到那一边去）：改了就把三行的缩略图原地重画一遍（mac 三行读同一组设置、
+        // 原地重画；原来整个子页重建，选中圈的淡入被盖掉、焦点也丢了，PLAN-v44 复查提醒便签 10）
+        var deckThumbs = new List<(Border Host, Func<FrameworkElement> Draw)>();
+        FrameworkElement DeckThumb(Func<FrameworkElement> draw)
+        {
+            var host = new Border { Child = draw() };
+            deckThumbs.Add((host, draw));
+            return host;
+        }
+
         void SaveDeck(Action change)
         {
             Save(change);
-            DispatcherQueue.TryEnqueue(() => RebuildIfShowing("notes", "deck"));
+            foreach (var (host, draw) in deckThumbs)
+            {
+                host.Child = draw();
+            }
         }
 
         Deck(() => Anchor("notes.deckEdge", AddCard(Thumbnails.Row(T("位置"), index => index == 0 ? T("贴在屏幕左边") : T("贴在屏幕右边"), null,
             new[] { T("左边"), T("右边") },
-            index => Thumbnails.Deck(index == 0 ? "left" : "right", settings.NotesDeckStyle, settings.NotesDeckSize),
+            index => DeckThumb(() => Thumbnails.Deck(index == 0 ? "left" : "right", settings.NotesDeckStyle, settings.NotesDeckSize)),
             settings.NotesDeckEdge == "left" ? 0 : 1, index => SaveDeck(() => settings.NotesDeckEdge = index == 0 ? "left" : "right")))));
         var displays = Displays.All().Select(display => display.Name).ToList();
         if (displays.Count > 1)
@@ -153,13 +165,13 @@ internal sealed partial class SettingsWindow
 
         Deck(() => Anchor("notes.deckStyle", AddCard(Thumbnails.Row(T("样式"), index => index == 1 ? T("只有一排纸色，更省地方") : T("每张标签上写着标题"), null,
             new[] { T("带标题的标签"), T("只有色块") },
-            index => Thumbnails.Deck(settings.NotesDeckEdge, index == 1 ? "chips" : "tabs", settings.NotesDeckSize),
+            index => DeckThumb(() => Thumbnails.Deck(settings.NotesDeckEdge, index == 1 ? "chips" : "tabs", settings.NotesDeckSize)),
             settings.NotesDeckStyle == "chips" ? 1 : 0, index => SaveDeck(() => settings.NotesDeckStyle = index == 1 ? "chips" : "tabs")))));
         var sizes = new[] { "small", "standard", "large" };
         var sizeNotes = new[] { T("标签窄一点，少挡东西"), T("标签标准大小"), T("标签宽一点，字大一点") };
         Deck(() => Anchor("notes.deckSize", AddCard(Thumbnails.Row(T("大小"), index => sizeNotes[index], null,
             new[] { T("小"), T("标准"), T("大") },
-            index => Thumbnails.Deck(settings.NotesDeckEdge, settings.NotesDeckStyle, sizes[index]),
+            index => DeckThumb(() => Thumbnails.Deck(settings.NotesDeckEdge, settings.NotesDeckStyle, sizes[index])),
             Math.Max(Array.IndexOf(sizes, settings.NotesDeckSize), 1), index => SaveDeck(() => settings.NotesDeckSize = sizes[index])))));
         Deck(() => Anchor("notes.deckSense", AddRadios(T("感应范围"), T("鼠标离屏幕边缘多近就展开"), new[] { T("窄"), T("标准"), T("宽"), T("很宽") },
             Math.Max(Array.IndexOf(NoteDeckOptions.SenseChoices, settings.NotesDeckSense), 1),
@@ -220,59 +232,12 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>UI 截图自检（mac 9acd4306）：滚到「屏幕边缘」、展开「位置」下拉框看选项的先后；CloseDeckEdgeForProbe 收起。</summary>
-    internal void OpenDeckEdgeForProbe()
-    {
-        ScrollToSectionForProbe(T("屏幕边缘"));
-        if (DeckEdgeCombo(_content) is { } combo)
-        {
-            // 平时下拉列表是单独的弹出窗口，只抓设置窗拍不到：自检里关在窗口里画（同 OpenAddServiceMenuForProbe）。
-            if (Descendant<Microsoft.UI.Xaml.Controls.Primitives.Popup>(combo) is { } popup)
-            {
-                popup.ShouldConstrainToRootBounds = true;
-            }
+    /// <summary>
+    /// UI 截图自检（mac 9acd4306，看「屏幕边缘 › 位置」左边在前）：「位置」原来是下拉框、要展开；换成缩略图（设置焕新 A5）以后两张图并排摆着，
+    /// 滚到那一行就拍得到（PLAN-v44 复查 B8：原来还找叫「位置」的下拉框，找不到就什么都没拍）。自检先推进 便签 › 屏幕边缘 再调这里。
+    /// </summary>
+    internal void OpenDeckEdgeForProbe() => ScrollToSectionForProbe(T("位置"));
 
-            combo.IsDropDownOpen = true;
-        }
-    }
-
-    private static T? Descendant<T>(DependencyObject node) where T : DependencyObject
-    {
-        for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node); index++)
-        {
-            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, index);
-            if ((child as T ?? Descendant<T>(child)) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
-    internal void CloseDeckEdgeForProbe()
-    {
-        if (DeckEdgeCombo(_content) is { } combo)
-        {
-            combo.IsDropDownOpen = false;
-        }
-    }
-
-    private static ComboBox? DeckEdgeCombo(DependencyObject node)
-    {
-        if (node is ComboBox combo && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(combo) == T("位置"))
-        {
-            return combo;
-        }
-
-        for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(node); index++)
-        {
-            if (DeckEdgeCombo(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(node, index)) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
+    /// <summary>拍完回到顶上（原来是收起展开的下拉框；缩略图没有要收的）。</summary>
+    internal void CloseDeckEdgeForProbe() => _scroll.ChangeView(null, 0, null, disableAnimation: true);
 }

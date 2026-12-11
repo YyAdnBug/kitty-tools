@@ -396,12 +396,14 @@ public static class SettingsIndex
         Row("notes.fontSize", null, "正文字号", "字号,字体大小", "NotesFontSize");
         Row("notes.lineSpacing", null, "行距", "行高,间距", "NotesLineSpacing");
         Row("notes.markdown", null, "Markdown 样式", "Markdown,粗体,斜体,链接,代码块", "NotesMarkdown");
-        Row("notes.openAll", null, "打开全部便签…", "全部便签,归档,最近删除");
+        // 行名同页上那一行「全部便签」（mac HotKeyAction.noteAll.title；按钮才是「打开全部便签…」，PLAN-v44 复查提醒便签 13）
+        Row("notes.openAll", null, "全部便签", "打开全部便签,归档,最近删除");
         Row("notes.deckEnabled", "deck", "在屏幕边缘显示便签", "屏幕边缘,边缘,药丸,标签", "NotesDeckEnabled");
-        Row("notes.deckEdge", "deck", "位置", "左边,右边,换边", "NotesDeckEdge");
-        Row("notes.deckDisplay", "deck", "显示器", "屏幕,主显示器,所有显示器");
+        Row("notes.deckEdge", "deck", "位置", "屏幕边缘,左边,右边,换边", "NotesDeckEdge");
+        // 键同 mac（notesDeckDisplay）；这台电脑自己的、不同步，恢复默认读写不到它（SettingsSyncFields 没接）就不管
+        Row("notes.deckDisplay", "deck", "显示器", "屏幕边缘,屏幕,主显示器,所有显示器", "NotesDeckDisplay");
         Row("notes.deckStyle", "deck", "样式", "标签,色块", "NotesDeckStyle");
-        Row("notes.deckSize", "deck", "大小", "药丸", "NotesDeckSize");
+        Row("notes.deckSize", "deck", "大小", "屏幕边缘,标签,药丸", "NotesDeckSize");
         Row("notes.deckSense", "deck", "感应范围", "感应,鼠标", "NotesDeckSense");
         Row("notes.deckAlwaysFanned", "deck", "一直展开", "展开", "NotesDeckAlwaysFanned");
         Row("notes.deckHidesPill", "deck", "不显示药丸", "药丸", "NotesDeckHidesPill");
@@ -414,11 +416,14 @@ public static class SettingsIndex
         Row("notes.keys", null, "便签的按键", "按键,速查");
 
         // 不重排的页（PLAN-v28 §1.8）：行不挪，登记进搜索
-        Row("reminders.list", null, "提醒", "定时,闹钟,喝水,休息,每天,每周,工作日,间隔");
+        Row("reminders.list", null, "提醒", "定时,闹钟,倒计时,喝水,休息,每天,每周,工作日,间隔");
         Row("reminders.snooze", null, "「稍后」推多久", "稍后,推迟", "RemindersSnoozeMinutes");
         Row("statusScreen.list", null, "状态", "告示,清洁,擦屏幕,请勿触碰,马上回来");
         Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
         Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
+        // 提醒「图标」那一组也有这一行（同一个设置）：登记在状态屏这一处，搜到了落到这里（同 mac statusEmojiDownloads）
+        Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图", "EmojiPackDownloads");
+        Row("statusScreen.exit", null, "怎么退出", "退出,Esc");
         Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,Esc", "StatusScreenExitHint");
         Row("keepAwake.now", null, "保持唤醒", "awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");

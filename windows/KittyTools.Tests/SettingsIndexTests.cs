@@ -14,6 +14,8 @@ public sealed class SettingsIndexTests
     private static readonly HashSet<string> LocalKeys = new(StringComparer.Ordinal)
     {
         "RecordKeys", "RecordMicrophone", "AudioSource", "LauncherUseEverything", "ScreenshotCornerRadius",
+        // 便签那叠放在哪块屏（mac localKeys 里的「便签放在哪块屏」）：不同步，登记它是照 mac 的 notes.deckDisplay（PLAN-v44 复查 B9）
+        "NotesDeckDisplay",
     };
 
     private static readonly string[] SidebarPages =
