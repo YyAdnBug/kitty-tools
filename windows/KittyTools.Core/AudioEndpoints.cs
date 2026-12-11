@@ -32,4 +32,14 @@ public static class AudioEndpoints
     /// <summary>设置里存的设备在不在这次列出来的里面（不在 = 拔了 / 关了，下拉框里写「没连着」，录的时候用系统默认）。</summary>
     public static bool IsPresent(string? saved, IEnumerable<string> present)
         => saved is { Length: > 0 } && present.Contains(saved, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 这一次用哪个麦克风（PLAN-v43 R226，mac 第七轮体检 N8 ScreenRecorder.microphone(chosen:connected:systemDefault:)，录屏录音共用）：
+    /// 选的那个连着就用它，没选、选的不在了是系统默认的输入（一个输入都没有时 null）；Missing = 选了却不在（开录时提示一句）。
+    /// </summary>
+    public static (string? Id, bool Missing) InUse(string? chosen, IEnumerable<string> connected, string? systemDefault)
+    {
+        var picked = IsPresent(chosen, connected) ? chosen : null;
+        return (picked ?? systemDefault, !string.IsNullOrEmpty(chosen) && picked is null);
+    }
 }

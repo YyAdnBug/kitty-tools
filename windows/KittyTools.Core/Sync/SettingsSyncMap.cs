@@ -223,6 +223,8 @@ public static class SettingsSyncMap
         Choice("screenRecordSharpness", "RecordSharpness", "original", "standard");
         Flag("screenRecordKeysShortcutsOnly", "RecordKeysShortcutsOnly");
         Flag("screenRecordSystemAudio", "RecordSystemSound");
+        // PLAN-v43 R224（mac 0.11.0 834b2e99，issue #73）：录制条上的「GIF」开关，mac 注册了默认值、跟着同步
+        Flag("screenRecordGIF", "RecordGif");
         Flag("screenRecordShowsClicks", "RecordClicks");
         Flag("audioRecordStartsImmediately", "RecordInstantStart");
 

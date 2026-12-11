@@ -2,6 +2,7 @@
 // PCM 直接交给 Media Foundation SinkWriter 编 AAC，写分段 MP4；停止时无损重封装成 .m4a。
 // 支持系统声音 / 麦克风 / 两者、暂停 / 继续、电平（RMS dBFS）。采集在专用线程上轮询；
 // 暂停期间不写样本，时间轴自然扣掉暂停时长。
+// 麦克风用 设置 › 录制「麦克风」选的那个（PLAN-v43 R226，mac 第七轮体检 N8：原来只管录屏，录音一直是系统默认的），不在了用系统默认的（FellBack）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -14,6 +15,7 @@ internal sealed class AudioRecorder : IDisposable
     private AacAudioWriter? _writer;
     private readonly bool _systemAudio;
     private readonly bool _microphone;
+    private readonly string? _microphoneDevice;
     private readonly ManualResetEventSlim _stop = new(false);
     private readonly ManualResetEventSlim _ready = new(false);
     private Thread? _thread;
@@ -27,13 +29,34 @@ internal sealed class AudioRecorder : IDisposable
     private volatile bool _paused;
     private long _writtenFrames;
 
-    private AudioRecorder(string temporary, string final, bool systemAudio, bool microphone)
+    private AudioRecorder(string temporary, string final, bool systemAudio, bool microphone, string? microphoneDevice)
     {
         _temporary = temporary;
         _final = final;
         _systemAudio = systemAudio;
         _microphone = microphone;
+        _microphoneDevice = microphoneDevice;
     }
+
+    /// <summary>选的麦克风没连着、这次用的是系统默认的（开录前就定了）。</summary>
+    public bool FellBack { get; private set; }
+
+    /// <summary>上次取走以来最响的那一块（dB，HUD 每 50 ms 取一次，mac 每格取最大）；采集线程写、界面线程取，最坏差一块。</summary>
+    private volatile float _meterPeak = -120;
+
+    /// <summary>取走上次以来最响的那一块，重新开始攒。</summary>
+    public float TakePeak()
+    {
+        var peak = _meterPeak;
+        _meterPeak = -120;
+        return peak;
+    }
+
+    /// <summary>录音线程还在跑（没人叫停却停了 = 录音意外停止，AudioHost 每秒看一次）。</summary>
+    public bool Running => _thread?.IsAlive == true;
+
+    /// <summary>还在采的几路（设备中途没了那一路就关掉）；还没开起来时当 1。</summary>
+    public int SourcesLeft => _audio?.Live ?? 1;
 
     public long ElapsedMs { get; private set; }
 
@@ -59,8 +82,9 @@ internal sealed class AudioRecorder : IDisposable
 
     public string TemporaryPath => _temporary;
 
+    /// <param name="microphoneDevice">选的麦克风（WASAPI 端点 Id，设置 › 录制「麦克风」）；null = 系统默认。</param>
     public static AudioRecorder? Start(
-        string folder, bool systemAudio, bool microphone, out string? error, out string? note)
+        string folder, bool systemAudio, bool microphone, string? microphoneDevice, out string? error, out string? note)
     {
         error = null;
         note = null;
@@ -76,7 +100,7 @@ internal sealed class AudioRecorder : IDisposable
 
         var final = Path.Combine(folder, RecorderRules.FileName(DateTime.Now, audio: true));
         var temporary = Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp.mp4");
-        var recorder = new AudioRecorder(temporary, final, systemAudio, microphone);
+        var recorder = new AudioRecorder(temporary, final, systemAudio, microphone, microphoneDevice);
         recorder._thread = new Thread(recorder.Run) { IsBackground = true, Name = "kitty-audio-recorder" };
         recorder._thread.Start();
         if (!recorder._ready.Wait(TimeSpan.FromSeconds(8)) || recorder._startupError is not null)
@@ -114,7 +138,8 @@ internal sealed class AudioRecorder : IDisposable
     {
         try
         {
-            _audio = AudioCaptureSet.Open(_systemAudio, _microphone);
+            _audio = AudioCaptureSet.Open(_systemAudio, _microphone, _microphoneDevice);
+            FellBack = _audio.FallbackNote is not null;
             _note = _audio.Note;
             _microphoneDenied = _audio.MicrophoneDenied;
             if (!_audio.HasSource)
@@ -172,6 +197,10 @@ internal sealed class AudioRecorder : IDisposable
                         _writer.Write(pcm, frames);
                         _writtenFrames += frames;
                         Level = Rms(pcm, frames);
+                        if (Level > _meterPeak)
+                        {
+                            _meterPeak = Level;
+                        }
                         if (frames < AudioRules.ChunkFrames)
                         {
                             break;

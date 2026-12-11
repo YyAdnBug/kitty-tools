@@ -239,6 +239,7 @@ internal sealed class ShellRuntime
         DesktopIcons.RecoverAfterCrash();
         _ = RecordingHost.RecoverOnStartupAsync();
         _ = AudioHost.RecoverOnStartupAsync();
+        VideoJobs.CleanUpOnStartup();
 
         // REVIEW R11：截图卡片拖出去的临时 PNG 启动时清空（用时生成，不在每次拖出后删）。
         try
@@ -1758,10 +1759,9 @@ internal sealed class ShellRuntime
         const uint WmTimeChange = 0x001E;
         if (msg == PInvoke.WM_HOTKEY)
         {
-            // 录屏倒数期间 Esc 取消（第四版）。
-            if (RecordingCountdown.Active && (int)wParam.Value == RecordingCountdown.EscapeId)
+            // 临时 Esc（录屏倒数、延时截图倒数、录音待录条，叠成一摞交给最后挂的那个，PLAN-v43 R229）
+            if (EscapeKey.Handle((int)wParam.Value))
             {
-                RecordingCountdown.Cancel();
                 return;
             }
 
@@ -1774,13 +1774,6 @@ internal sealed class ShellRuntime
             // 指针停在晾衣绳的一张卡上时临时挂的 Ctrl+C / Ctrl+S / Esc（PLAN-v35 D4）
             if (Clothesline.HandleKey((int)wParam.Value))
             {
-                return;
-            }
-
-            // 延时截图倒数期间 Esc 取消（PLAN-v26 S2）。
-            if (DelayedShot.Active && (int)wParam.Value == DelayedShot.EscapeId)
-            {
-                DelayedShot.Cancel();
                 return;
             }
 
@@ -1879,16 +1872,18 @@ internal sealed class ShellRuntime
     /// </summary>
     private static void StopRecordingForSession(bool locking)
     {
+        // 原因同 mac（「锁屏时已自动停止」「睡眠前已自动停止」），提示是「已保存已录的部分」
+        var reason = locking ? T("锁屏时已自动停止") : T("睡眠前已自动停止");
         if (RecordingHost.IsRecording)
         {
             Log.Info("record.session-stop");
-            RecordingHost.Stop();
+            RecordingHost.StopFor(reason);
         }
 
         if (AudioHost.IsRecording && (!locking || AudioHost.RecordsSystemAudio))
         {
             Log.Info("audio.session-stop");
-            AudioHost.Stop();
+            AudioHost.StopFor(reason);
         }
     }
 

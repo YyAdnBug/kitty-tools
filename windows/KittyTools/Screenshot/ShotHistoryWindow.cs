@@ -952,7 +952,7 @@ internal sealed partial class ShotHistoryWindow : Window
 
     /// <summary>
     /// 一条能做的操作（右边那一列和右键菜单是同一份），后面写着它的键。顺序、叫法照 mac（复查 A8 H16 / H17）：录制的是打开、拷贝、共享…、
-    /// 转成 GIF、压缩、在资源管理器中显示、删除；没存成文件的「在资源管理器中显示」灰着（mac hasFile）；删除就叫「删除」（确认框里再说清楚）。
+    /// 转成 GIF、压缩（压缩出来的那段没有）、修剪…、在资源管理器中显示、删除；没存成文件的「在资源管理器中显示」灰着（mac hasFile）；删除就叫「删除」（确认框里再说清楚）。
     /// </summary>
     private List<(string Glyph, string Title, string? Key, Action Run, bool Enabled, bool Danger)> Actions(ShotItem item)
     {
@@ -969,14 +969,16 @@ internal sealed partial class ShotHistoryWindow : Window
             // 录屏的转 GIF / 压缩（第四轮体检 U1）：以前只在角落卡上（卡滑走就找不到）和托盘里「最近录的那一段」。
             if (item.Kind == ShotKind.Video)
             {
-                recording.Add((Glyphs.Gif, T("转成 GIF"), null, () => ConvertRecording(item, gif: true),
-                    !GifService.IsRunning, false));
-                // 压缩出来的那段不再压（同 mac VideoJob.available）
+                // 名字同 mac「转成 GIF」「压缩」，不置灰（同一段正忙时点了说「这一段还没做完」，PLAN-v43）
+                recording.Add((Glyphs.Gif, T("转成 GIF"), null, () => ConvertRecording(item, gif: true), true, false));
+                // 压缩出来的那段不再压（同 mac VideoJob.available，PLAN-v42）
                 if (!CompressionRules.IsCompressed(item.FilePath))
                 {
-                    recording.Add((Glyphs.Compress, T("压缩"), null, () => ConvertRecording(item, gif: false),
-                        !CompressionService.IsRunning, false));
+                    recording.Add((Glyphs.Compress, T("压缩"), null, () => ConvertRecording(item, gif: false), true, false));
                 }
+
+                // 修剪首尾（PLAN-v43 R225，mac 第七轮体检 N5，符号同 mac 的剪刀）
+                recording.Add((Glyphs.Cut, T("修剪…"), null, () => TrimRecording(item), true, false));
             }
 
             recording.Add(reveal);
@@ -1068,6 +1070,18 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         _ = gif ? GifService.ConvertAsync(file) : CompressionService.CompressAsync(file);
+    }
+
+    /// <summary>历史里的录屏「修剪…」（同角落卡、晾衣绳）：开修剪窗口，选好了另存「… 修剪版」。</summary>
+    internal static void TrimRecording(ShotItem item)
+    {
+        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
+        {
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            return;
+        }
+
+        _ = VideoTrimWindow.ShowAsync(file);
     }
 
     internal static void Open(ShotItem item)

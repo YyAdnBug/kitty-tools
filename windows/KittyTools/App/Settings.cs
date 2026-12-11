@@ -467,8 +467,14 @@ internal sealed class Settings
     public bool RecordMicrophone { get; set; }
 
     /// <summary>
-    /// 录屏用哪个麦克风（PLAN-v11 F12，mac X18）：WASAPI 的端点 Id，null = 跟随系统（默认）。只管录屏，录音照旧用系统默认的。
-    /// 选的设备录的时候不在（拔了、关了）就用系统默认的，录制条上提示。
+    /// 录制条最前面的「GIF」开关（PLAN-v43 R224，mac 0.11.0 issue #73 screenRecordGIF；默认关、记住上次、设置页不重复）：开着时这次不录声音
+    /// （系统声音、麦克风两个开关自己记的值不动、在录制条上变灰），录满 1 分钟自动停，停下后自动转成 GIF、只留 GIF；转不成 / 取消就存成录屏。
+    /// </summary>
+    public bool RecordGif { get; set; }
+
+    /// <summary>
+    /// 用哪个麦克风（PLAN-v11 F12，mac X18）：WASAPI 的端点 Id，null = 跟随系统（默认）。PLAN-v43 R226 起录屏、录音共用（mac 第七轮体检 N8，原来只管录屏）。
+    /// 选的设备录的时候不在（拔了、关了）就用系统默认的，开录时提示一句。不导出、不同步（跟着这台电脑的设备）。
     /// </summary>
     public string? RecordMicrophoneDevice { get; set; }
 

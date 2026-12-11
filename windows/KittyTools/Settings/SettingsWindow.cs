@@ -180,8 +180,8 @@ internal sealed partial class SettingsWindow : Window
         {
             "录屏", "录音", "视频", "保存", "文件夹", "系统声音", "麦克风", "来源", "立即开始", "控制条", "帧率", "点按", "按键", "速查",
             "清晰度", "分辨率", "画质", "文件大小", "倒数", "光标", "只显示快捷键",
-            // 用户的说法（PLAN-v41，mac f0c40a27 S1：搜「GIF」停在录制页）
-            "GIF", "动图",
+            // 用户的说法（PLAN-v41，mac f0c40a27 S1：搜「GIF」停在录制页）；PLAN-v43：录成 GIF 在录制条上、不是设置的一行，修剪在视频卡上
+            "GIF", "动图", "修剪", "剪辑",
         },
         ["statusScreen"] = new[]
         {
@@ -3372,21 +3372,21 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 录屏用哪个麦克风（PLAN-v11 F12，mac X18）：先只有「跟随系统」（和选过、现在没连着的那个），设备列出来再补上；
-    /// 选了存 WASAPI 的端点 Id。录音不看它。
+    /// 用哪个麦克风（PLAN-v11 F12，mac X18；PLAN-v43 R226 起录屏、录音共用，mac 第七轮体检 N8 挪到「保存到」下面、两节之上）：
+    /// 先只有「跟随系统」（和选过、现在没连着的那个），设备列出来再补上；选了存 WASAPI 的端点 Id。
     /// </summary>
     private void AddMicrophoneDeviceRow()
     {
         var saved = SettingsService.Current.RecordMicrophoneDevice;
         var ids = new List<string?> { null };
-        var names = new List<string> { L10n.Id("settings.microphone.system", "跟随系统") };
+        var names = new List<string> { T("跟随系统输入") };
         if (!string.IsNullOrEmpty(saved))
         {
             ids.Add(saved);
-            names.Add(T("选过的麦克风（没连着）"));
+            names.Add(T("选过的麦克风（没接着）"));
         }
 
-        var combo = SettingsUi.Combo(names.ToArray(), ids.Count - 1, _ => { }, T("录屏用的麦克风"));
+        var combo = SettingsUi.Combo(names.ToArray(), ids.Count - 1, _ => { }, T("录屏和录音用的麦克风"));
         var filling = true;
         combo.SelectionChanged += (_, _) =>
         {
@@ -3398,8 +3398,8 @@ internal sealed partial class SettingsWindow : Window
             SettingsService.Current.RecordMicrophoneDevice = ids[combo.SelectedIndex];
             SettingsService.Save();
         };
-        _content.Children.Add(Anchor("record.microphoneDevice", SettingsUi.Card(T("录哪个麦克风"), T("录屏开着麦克风时用哪个"), combo,
-            info: T("选的那个录的时候没连着，这次用系统默认的，录制条上会提示；录音照旧用系统默认的输入。"))));
+        _content.Children.Add(Anchor("record.microphoneDevice", SettingsUi.Card(T("录哪个麦克风"), T("录屏和录音共用"), combo,
+            info: T("选的那个没接着时，这次用系统默认的输入，开录时会提示一句。录音时控制条上写着用的是哪一个。"))));
         _ = FillAsync();
 
         // 插拔麦克风时列表马上跟上（PLAN-v26 V3，同 mac 0.10.3）：这一行在的时候看着录音设备，离开这一页（行被卸下）就退订。
@@ -3436,7 +3436,7 @@ internal sealed partial class SettingsWindow : Window
             if (!string.IsNullOrEmpty(saved) && !AudioEndpoints.IsPresent(saved, devices.Select(device => device.Id)))
             {
                 ids.Add(saved);
-                names.Add(T("选过的麦克风（没连着）"));
+                names.Add(T("选过的麦克风（没接着）"));
             }
 
             combo.Items.Clear();
@@ -3807,7 +3807,7 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 设置 › 录制（PLAN-v28 §1.4，照 mac RecordTab）：启用 ｜ 保存到 ｜ 录屏（清晰度、倒数、光标、系统声音、麦克风、录哪个麦克风）｜
+    /// 设置 › 录制（PLAN-v28 §1.4，照 mac RecordTab）：启用 ｜ 保存到、录哪个麦克风（PLAN-v43）｜ 录屏（清晰度、倒数、光标、系统声音、麦克风）｜
     /// 录音（来源）｜ 按键 ｜ 高级 ›（帧率、显示点按和按键、隐藏桌面图标、立即开始录音）。
     /// 保存位置和截图分开（录屏默认在「视频」里，同系统的截图工具，MAC-DIFF.md）。
     /// </summary>
@@ -3830,6 +3830,8 @@ internal sealed partial class SettingsWindow : Window
             folder => SettingsService.Current.RecordDirectory = folder,
             T("和截图的「快速保存到」分开"),
             T("文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。没选过时存到「视频」里的「Screen Recordings」。")))));
+        // 录屏、录音共用一个麦克风（PLAN-v43 R226，mac N8）：放在两节上面，和「保存到」一样两边都管
+        AddMicrophoneDeviceRow();
 
         // 录屏（Win10 关不掉系统画的黄框，PLAN-v27 W3：说一句在组标题的 ⓘ 里，免得以为被监控）
         var win10 = WindowsVersions.ShowsCaptureBorder(Environment.OSVersion.Version);
@@ -3872,7 +3874,6 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.RecordMicrophone = value;
                 SettingsService.Save();
             }, T("第一次录麦克风时，要在 设置 › 隐私和安全性 › 麦克风 里允许桌面应用。")));
-        AddMicrophoneDeviceRow();
 
         _content.Children.Add(SettingsUi.Section(T("录音")));
         var sources = new[] { "microphone", "system", "both" };

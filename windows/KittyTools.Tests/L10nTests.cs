@@ -372,6 +372,7 @@ public sealed class L10nTests
             "单测和 --settings-probe 用的检查结果（mac 读不读得了），不显示"),
         ("KittyTools.Core/Calculator.cs", Array.Empty<string>(), true, "单位、进制的中文名：解析输入用，中英都认（同 mac）"),
         ("KittyTools.Core/CompressionRules.cs", new[] { " 压缩版" }, false, "录屏压缩版的文件名后缀：按它认压缩版，永远不翻（PLAN-v37 D 替用户定的 1）"),
+        ("KittyTools.Core/TrimRules.cs", new[] { " 修剪版" }, false, "录屏修剪版的文件名后缀：按它认修剪版、再剪不叠后缀，永远不翻（PLAN-v43，同 mac trimmedSuffix）"),
         ("KittyTools.Core/ExchangeRates.cs", Array.Empty<string>(), true, "货币的中文叫法、问法里去掉的字：解析输入用（同 mac）"),
         ("KittyTools.Core/FileSearchHints.cs", new[] { " 万项" }, false, "只在中文界面走的分支（英文没有「万」，写 {0} items）"),
         ("KittyTools.Core/ImportReview.cs", new[] { "Kitty Tools 自动备份", "Kitty Tools 导入前" }, false, "备份的文件名：列备份、轮换、恢复都按它认，永远不翻"),

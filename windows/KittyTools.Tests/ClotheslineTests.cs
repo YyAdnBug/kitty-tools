@@ -1,6 +1,6 @@
 // PLAN-v35 D4 晾衣绳：排法（从两边往中间、中间留一段、屏幕窄时挂得少、最多 8 张）、卡片宽、该不该出来 / 收起、右键菜单。
 // 期望值照搬 mac KittyToolsTests/ClotheslineTests.swift 里不涉及绳子物理的那几条（mac 的刘海留空、菜单栏那一条换成 Windows 的
-// 固定中间段和屏幕最上沿）；菜单多了 Windows 的「全部存储」，少了 mac 的修剪、转文字。
+// 固定中间段和屏幕最上沿）；菜单多了 Windows 的「全部存储」，少了 mac 的转文字（修剪 PLAN-v43 起有）。
 // PLAN-v42 R217 R218（mac 晾衣绳重做 b489ebd7 c4fc7d0a 5c6a4d5a）：取下不换边、固定的排最前、按编号错落、大图的框、挪位置的弹簧
 // （期望值照 mac sidesStayPutWhenACardLeaves / clipsScatterAndCardsHangUnderThem / dragAndPreviewGeometry / ropeBumpsStayOnTheirSegment /
 // fallingLineLandsWithAJolt / cardsSlideToNewPlaces / motionFollowsTime）。块 4 复查 C1 C2：绳子的弧线（ropeSagsInTheMiddle）、
@@ -165,13 +165,13 @@ public sealed class ClotheslineTests
             new[] { ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Pin, ShelfCommand.History },
             new[] { ShelfCommand.SaveAll }, line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Scroll, shots: 3));
-        // 录屏：拷贝 共享 转 GIF 压缩 打开 在资源管理器中显示 在历史里看（mac 的修剪、转文字 Windows 没有）
+        // 录屏：拷贝 共享 转 GIF 压缩 打开 修剪… 在资源管理器中显示 在历史里看（同 mac；mac 的转文字 Windows 没有）
         Same(new[]
         {
             new[]
             {
-                ShelfCommand.Copy, ShelfCommand.Share, ShelfCommand.Gif, ShelfCommand.Compress, ShelfCommand.Open, ShelfCommand.Reveal,
-                ShelfCommand.History,
+                ShelfCommand.Copy, ShelfCommand.Share, ShelfCommand.Gif, ShelfCommand.Compress, ShelfCommand.Open, ShelfCommand.Trim,
+                ShelfCommand.Reveal, ShelfCommand.History,
             },
             line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Video, shots: 3));

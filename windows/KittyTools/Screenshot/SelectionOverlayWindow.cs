@@ -1143,6 +1143,7 @@ internal sealed partial class SelectionOverlayWindow : Window
                     : T("开始录制（Enter · 双击选区）"),
                 T("开始录制"));
             start.Click += (_, _) => _session.BeginRecordingSelection();
+            // ✕ 和 ● 隔 4（间距 2 + 2，同 mac 录制条；录制 HUD 的 ✕ ■ 照这个对齐，PLAN-v43）
             start.Margin = new Thickness(2, 0, 0, 0);
             actions.Children.Add(start);
         }
@@ -1153,8 +1154,9 @@ internal sealed partial class SelectionOverlayWindow : Window
             // 录屏时不需要标注工具，只留录制条。
             toolLayer.Visibility = Visibility.Collapsed;
             extras.Visibility = Visibility.Collapsed;
-            // mac RecordBar：一段胶囊 [四个开关] ｜ [取消][● 开始]
-            var record = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            // mac RecordBar：一段胶囊 [GIF] ｜ [四个开关] ｜ [取消][● 开始]
+            // 右边 6（胶囊的 4 + 2，同 mac 录制条：右端是圆钮，多留一点）
+            var record = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(0, 0, 2, 0) };
             record.Children.Add(BuildRecordBar());
             record.Children.Add(Separator());
             record.Children.Add(actions);
@@ -2963,9 +2965,11 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
 
     /// <summary>
-    /// 录制条的四个开关（mac RecordBar，顺序同 mac）：系统声音、麦克风、显示点按、显示按键。图标钮 32 × 32：开 = 品牌粉，
-    /// 关 = 白色且换成关着的图形（声音 / 麦克风带斜杠、点按是普通鼠标、按键是线框键盘），不只靠颜色分开；悬停提示和读屏
+    /// 录制条的开关（mac RecordBar，顺序同 mac）：[GIF] ｜ 系统声音、麦克风、显示点按、显示按键。图标钮 32 × 32：开 = 品牌粉，
+    /// 关 = 白色且换成关着的图形（声音 / 麦克风带斜杠、点按是普通鼠标、按键是线框键盘、GIF 是空心框），不只靠颜色分开；悬停提示和读屏
     /// 名字带当前状态，点了播报新状态。记在设置里，开录那一刻才读。
+    /// GIF（PLAN-v43 R224，mac 0.11.0 issue #73）开着时系统声音、麦克风禁用、变淡（0.35），提示只说「GIF 没有声音」（挂在外面一层上），
+    /// 它们自己记的值不动。
     /// </summary>
     private StackPanel BuildRecordBar()
     {
@@ -2976,12 +2980,15 @@ internal sealed partial class SelectionOverlayWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         var settings = SettingsService.Current;
-        Button Toggle(string name, Func<bool> read, Action<bool> write, string onGlyph, string offGlyph, string detail)
+        var applies = new List<Action>();
+        // 麦克风开着时提示写这一次会用的那个（mac N8 RecordBar.currentInput：设置 › 录制 选的，没选、不在了是系统默认的输入），
+        // 蓝牙的再加一句「蓝牙耳机麦克风会变成通话音质」；列设备要几十毫秒，后补
+        (string Name, bool Bluetooth)? input = null;
+        FrameworkElement Toggle(string name, Func<bool> read, Action<bool> write, Func<bool, UIElement> mark, Func<string> detail, bool needsSound = false,
+            Func<string?>? onState = null)
         {
-            var icon = new FontIcon { FontSize = 16 };
             var button = new Button
             {
-                Content = icon,
                 Width = 32,
                 Height = 32,
                 MinWidth = 0,
@@ -2992,13 +2999,29 @@ internal sealed partial class SelectionOverlayWindow : Window
                 BorderThickness = new Thickness(0),
                 AllowFocusOnInteraction = false,
             };
-            string State() => read() ? T("{0}：开", name) : T("{0}：关", name);
+            // 禁用时别换成系统那块灰底
+            button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+            button.Resources["ButtonBorderBrushDisabled"] = new SolidColorBrush(Colors.Transparent);
+            // GIF 开着时声音那两颗真的禁用（同 mac），提示挂在外面这一层上：禁用的钮自己不出悬停提示（PLAN-v43 C9）
+            var host = new Border { Background = new SolidColorBrush(Colors.Transparent), Child = button };
+            bool Muted() => needsSound && settings.RecordGif;
+            string State() => Muted() ? T("GIF 没有声音") : read() ? onState?.Invoke() ?? T("{0}：开", name) : T("{0}：关", name);
             void Apply()
             {
-                var on = read();
-                icon.Glyph = on ? onGlyph : offGlyph;
-                icon.Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudTextMuted);
-                ToolTipService.SetToolTip(button, State() + "\n" + detail);
+                button.Content = mark(read());
+                button.IsEnabled = !Muted();
+                button.Opacity = Muted() ? 0.35 : 1;
+                var more = Muted() || !read() ? string.Empty : detail();
+                var tip = more.Length == 0 ? State() : State() + "\n" + more;
+                ToolTipService.SetToolTip(button, tip);
+                if (Muted())
+                {
+                    ToolTipService.SetToolTip(host, tip);
+                }
+                else
+                {
+                    host.ClearValue(ToolTipService.ToolTipProperty);
+                }
                 AutomationProperties.SetName(button, State());
             }
 
@@ -3006,27 +3029,101 @@ internal sealed partial class SelectionOverlayWindow : Window
             {
                 write(!read());
                 SettingsService.Save();
-                Apply();
+                // GIF 换了：声音那两颗跟着禁用 / 恢复
+                foreach (var apply in applies)
+                {
+                    apply();
+                }
+
                 Announce(State());
             };
+            applies.Add(Apply);
             Apply();
-            return button;
+            return host;
         }
 
+        UIElement Icon(bool on, string onGlyph, string offGlyph) => new FontIcon
+        {
+            Glyph = on ? onGlyph : offGlyph,
+            FontSize = 16,
+            Foreground = new SolidColorBrush(on ? Accent : Theme.Shot.HudTextMuted),
+        };
+
+        // 提示的话照 mac RecordBar.describe：开 / 关一行；只有 GIF、麦克风（蓝牙）、显示按键开着时有第二行
+        bar.Children.Add(Toggle(
+            T("录成 GIF"), () => settings.RecordGif, value => settings.RecordGif = value,
+            GifBadge, () => T("不带声音，最长 1 分钟")));
+        bar.Children.Add(Separator());
         bar.Children.Add(Toggle(
             T("系统声音"), () => settings.RecordSystemSound, value => settings.RecordSystemSound = value,
-            Glyphs.Volume, Glyphs.VolumeOff, T("把系统声音录进 MP4")));
+            on => Icon(on, Glyphs.Volume, Glyphs.VolumeOff), () => string.Empty, needsSound: true));
         bar.Children.Add(Toggle(
             T("麦克风"), () => settings.RecordMicrophone, value => settings.RecordMicrophone = value,
-            Glyphs.Microphone, Glyphs.MicrophoneOff, T("把麦克风声音混进 MP4")));
+            on => Icon(on, Glyphs.Microphone, Glyphs.MicrophoneOff),
+            () => input is { Bluetooth: true } ? T("蓝牙耳机麦克风会变成通话音质") : string.Empty, needsSound: true,
+            onState: () => input is { } device ? T("麦克风：开（{0}）", device.Name) : null));
         bar.Children.Add(Toggle(
             T("显示点按"), () => settings.RecordClicks, value => settings.RecordClicks = value,
-            Glyphs.TouchPointer, Glyphs.Mouse, T("在录出的画面里显示点按圈")));
+            on => Icon(on, Glyphs.TouchPointer, Glyphs.Mouse), () => string.Empty));
         bar.Children.Add(Toggle(
             T("显示按键"), () => settings.RecordKeys, value => settings.RecordKeys = value,
-            Glyphs.Keyboard, Glyphs.KeyboardOutline, T("只显示快捷键，打字不进画面")));
+            on => Icon(on, Glyphs.Keyboard, Glyphs.KeyboardOutline),
+            () => settings.RecordKeysShortcutsOnly ? T("只显示快捷键，打字不进画面") : T("按下的键会录进画面，要输密码先关掉")));
+        _ = FillMicrophoneAsync();
         return bar;
+
+        async Task FillMicrophoneAsync()
+        {
+            input = await AudioDevices.InUseAsync(settings.RecordMicrophoneDevice);
+            foreach (var apply in applies)
+            {
+                apply();
+            }
+        }
     }
+
+    /// <summary>
+    /// 录制条现在在屏幕上的哪（物理像素）：录制 HUD 接在它原来的位置、右边线对齐（PLAN-v43，mac RecordingHUD 用录制条的摆法）；
+    /// 不是录屏、录制条没露着是 null。
+    /// </summary>
+    internal PixelBounds? RecordBarBounds()
+    {
+        if (_session.Mode != ScreenshotMode.Record || _toolbar.Visibility != Visibility.Visible || _toolbar.ActualWidth <= 0)
+        {
+            return null;
+        }
+
+        var left = _screen.Bounds.Left + (int)Math.Round(Canvas.GetLeft(_toolbar) * _scale);
+        var top = _screen.Bounds.Top + (int)Math.Round(Canvas.GetTop(_toolbar) * _scale);
+        return new PixelBounds(left, top,
+            left + (int)Math.Round(_toolbar.ActualWidth * _scale), top + (int)Math.Round(_toolbar.ActualHeight * _scale));
+    }
+
+    /// <summary>
+    /// 「GIF」的小标（mac RecordBar.gifBadge）：24 × 16、圆角 4 的框里 9 号粗体「GIF」；关 = 1.5 的空心框、开 = 品牌粉实心块、字是
+    /// 栏的底色（镂出来）——两态换形状，不只换颜色。录制条的开关和录制 HUD 的只读小标共用。
+    /// </summary>
+    internal static UIElement GifBadge(bool on) => new Border
+    {
+        Width = 24,
+        Height = 16,
+        CornerRadius = new CornerRadius(4),
+        BorderThickness = new Thickness(on ? 0 : 1.5),
+        BorderBrush = new SolidColorBrush(Theme.Shot.HudTextMuted),
+        Background = new SolidColorBrush(on ? Accent : Colors.Transparent),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock
+        {
+            Text = "GIF",
+            FontSize = 9,
+            FontWeight = Microsoft.UI.Text.FontWeights.Black,
+            Foreground = new SolidColorBrush(on ? Theme.Shot.HudBackground : Theme.Shot.HudTextMuted),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextLineBounds = TextLineBounds.Tight,
+        },
+    };
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
