@@ -465,8 +465,13 @@ private final class PinView: NSView {
     UserDefaults.standard.double(forKey: Prefs.screenshotCornerRadius))
   private unowned let board: PinBoard
 
-  /// 悬停后右上角的两个圆钮（透明度、关闭）：15 就是按钮栈，macOS 26 是包着它的玻璃容器（两块相邻的玻璃共用取样）
+  /// 悬停后右上角的圆钮（缩小、放大、透明度、关闭）：15 就是按钮栈，macOS 26 是包着它的玻璃容器（两块相邻的玻璃共用取样）
   private let controls: NSView
+  private let buttonStack = NSStackView()
+  /// 缩小、放大两颗（2026-12-11 用户要的）：钉图窄到放不下四颗时藏起来，只留透明度、关闭（placeControls）
+  private var zoomButtons: [NSView] = []
+  /// 四颗圆钮放得下的最窄宽度：4 × 22 + 3 × 6 的按钮栏，两边各让 6
+  private static let zoomButtonsWidth: CGFloat = 4 * 22 + 3 * 6 + 12
   /// 缩放时中央的百分比
   private let zoomHUD = HUDBar(radius: Style.Radius.control, height: 26)
   private let zoomLabel = NSTextField(labelWithString: "")
@@ -483,7 +488,7 @@ private final class PinView: NSView {
     shaped = window
     originalSize = size
     self.board = board
-    let buttons = NSStackView()
+    let buttons = buttonStack
     if #available(macOS 26, *) {
       let container = NSGlassEffectContainerView()  // spacing 0：不融合
       container.contentView = buttons
@@ -507,8 +512,19 @@ private final class PinView: NSView {
         NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "关闭"))!,
         tip: String(localized: "关闭"),
         action: #selector(close), size: CGSize(width: side, height: side)))
+    let zoomOut = circle(
+      barButton(
+        NSImage(systemSymbolName: "minus", accessibilityDescription: String(localized: "缩小"))!,
+        tip: String(localized: "缩小"), action: #selector(zoomOutFromButton),
+        size: CGSize(width: side, height: side)))
+    let zoomIn = circle(
+      barButton(
+        NSImage(systemSymbolName: "plus", accessibilityDescription: String(localized: "放大"))!,
+        tip: String(localized: "放大"), action: #selector(zoomInFromButton),
+        size: CGSize(width: side, height: side)))
+    zoomButtons = [zoomOut, zoomIn]
     buttons.spacing = 6
-    buttons.setViews([opacity, close], in: .trailing)
+    buttons.setViews([zoomOut, zoomIn, opacity, close], in: .trailing)
     // 圆钮贴右上角、各让 6，百分比在 showZoom 里居中；之后窗口改尺寸（回弹、缩放、原始大小）都靠掩码跟着走。
     // 别挪进 layout() 里摆（issue #6）：布局阶段改带 autoresizing 约束的子视图 frame 会让约束失效（layout() 的文档不许）；
     // super.layout() 又把它们吸到像素格上，居中落在半点时 1x 屏上吸到整点、再摆回半点，来回到 AppKit 抛异常闪退
@@ -689,6 +705,12 @@ private final class PinView: NSView {
   /// 跟着走、离右上角的距离不变。建的时候和每次缩放完调（别挪进 layout()，见 init 里 issue #6 那段）
   private func placeControls(zoom: CGFloat? = nil) {
     let zoom = zoom ?? (originalSize.width > 0 ? bounds.width / originalSize.width : 1)
+    // 放不下四颗时只留透明度、关闭（按这次要到的宽度看；藏起来的不占位置：NSStackView 默认把藏起来的摘出排版）
+    let roomy = originalSize.width * zoom >= Self.zoomButtonsWidth
+    if zoomButtons.contains(where: { $0.isHidden == roomy }) {
+      for button in zoomButtons { button.isHidden = !roomy }
+      controls.frame.size = buttonStack.fittingSize
+    }
     let inset = shaped ? WindowShot.margins : NSEdgeInsets()
     controls.frame.origin = CGPoint(
       x: bounds.maxX - inset.right * zoom - controls.frame.width - 6,
@@ -963,6 +985,15 @@ private final class PinView: NSView {
   private var keyAnimates: Bool {
     guard let event = NSApp.currentEvent, event.type == .keyDown else { return false }
     return !event.isARepeat
+  }
+
+  /// 圆钮上的放大 / 缩小：以钉图右上角为锚点（圆钮一直停在指针下面，能连着点），同 ⌘+ / ⌘- 走 settle
+  @objc private func zoomInFromButton() { zoomAroundCorner(by: AnnotateOverlay.zoomStep) }
+  @objc private func zoomOutFromButton() { zoomAroundCorner(by: 1 / AnnotateOverlay.zoomStep) }
+
+  private func zoomAroundCorner(by factor: CGFloat) {
+    guard let frame = window?.frame else { return }
+    zoom(by: factor, at: CGPoint(x: frame.maxX, y: frame.maxY), animated: true)
   }
 
   private func zoomAroundCenter(by factor: CGFloat) {
