@@ -627,6 +627,7 @@ public sealed partial class ClipboardPanel : UserControl
             Footer.Status = PanelFooterText.ClipSelected(selected.Count);
             SetFooterActions($"multi:{mode}:{allFavorite}:{_pinned}", () =>
             {
+                Footer.SetExtra(null);
                 Footer.AddVerb(MultiPaste.ShortVerb(mode), "↩", primary: true, PasteDefault, left: true);
                 // 收藏、收藏夹是剪贴板的：只剩片段时没有（PLAN-v29 C1）
                 if (_mode.ShowsHistory)
@@ -660,23 +661,9 @@ public sealed partial class ClipboardPanel : UserControl
         var update = held.Length == 0 ? UpdateService.OfferedVersion : null;
         SetFooterActions($"single:{hasItems}:{_pinned}:{held}:{DefaultPlain}:{update}", () =>
         {
-            if (update is not null)
-            {
-                // 有新版本：条数后面常驻一枚强调色的「⬇ 更新到 x」（mac UpdateBarHint，只在左边是条数时露）；点了先收起面板再装
-                var offer = Footer.AddVerb(T("更新到 {0}", update), null, primary: false, () =>
-                {
-                    CloseRequested?.Invoke();
-                    if (!AutoUpdater.IsBusy)
-                    {
-                        _ = AutoUpdater.StartAsync();
-                    }
-                }, left: true);
-                if (offer.Content is StackPanel content && content.Children.Count > 0 && content.Children[0] is TextBlock label)
-                {
-                    label.Foreground = new SolidColorBrush(Theme.AccentTextColor);
-                    content.Children.Insert(0, new FontIcon { Glyph = Glyphs.SaveToHistory /* 同一个 Download 符号（mac arrow.down.circle.fill） */, FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor) });
-                }
-            }
+            // 有新版本：条数后面常驻一枚强调色的「⬇ 更新到 x」（mac UpdateBarHint，只在左边是条数时露；就地提示出来时让开）。
+            // 点了先收起面板再装。放在块 3 的 Footer.SetExtra 里（启动器同一个位置）
+            Footer.SetExtra(update is null ? null : UpdateHint(update));
 
             if (held == "shift")
             {
@@ -705,6 +692,37 @@ public sealed partial class ClipboardPanel : UserControl
             AddFooterIcons();
         });
         LayoutShelfBar();
+    }
+
+    private Button UpdateHint(string version)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        content.Children.Add(new FontIcon { Glyph = Glyphs.SaveToHistory /* Download，mac arrow.down.circle.fill */, FontSize = 12, Foreground = new SolidColorBrush(Theme.AccentTextColor) });
+        content.Children.Add(new TextBlock
+        {
+            Text = T("更新到 {0}", version),
+            FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+            Foreground = new SolidColorBrush(Theme.AccentTextColor),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var button = new Button
+        {
+            Content = content,
+            Padding = new Thickness(4, 2, 4, 2),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("更新到 {0}", version));
+        button.Click += (_, _) =>
+        {
+            CloseRequested?.Invoke();
+            if (!AutoUpdater.IsBusy)
+            {
+                _ = AutoUpdater.StartAsync();
+            }
+        };
+        return button;
     }
 
     /// <summary>底栏左边只提示、不能点的字（mac：secondary）；跟着 ClearActions 一起清掉。</summary>

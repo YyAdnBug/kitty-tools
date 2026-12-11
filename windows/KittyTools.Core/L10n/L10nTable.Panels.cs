@@ -296,7 +296,6 @@ public static partial class L10nTable
         ("片段设置（Ctrl+,）", "Snippets settings (Ctrl+,)"),
         ("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来", "Press Ctrl+K on another item and choose “Move to Collection” to add it here."),
         ("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响", "Select an item and press Ctrl+D to favorite it; favorites aren’t affected by how long history is kept"),
-        ("没有匹配的转换", "No matching transforms"),
         ("粘贴到当前应用（Enter）", "Paste into the current app (Enter)"),
         ("全部操作（Ctrl+K 或 →）", "All actions (Ctrl+K or →)"),
         ("全部操作（Ctrl+K）", "All actions (Ctrl+K)"),
