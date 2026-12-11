@@ -216,6 +216,12 @@ extension AppDelegate {
       item.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(hierarchicalColor: .systemOrange))
       menu.addItem(item)
+      // 有能试的（后台被留着的浏览器、开着的 1Password 8 / Bitwarden）：下面一项替你关（SecureInputRelease）
+      if SecureInputRelease.available(block) {
+        menu.addAction("帮我关掉安全输入", symbol: "lock.open", color: .systemOrange) {
+          [unowned self] in releaseSecureInput(block)
+        }
+      }
       menu.addItem(.separator())
     }
     // 有新版本时最上面一项就是更新（强调色：现在该操作的东西）；跳过了的版本不挂（X11）

@@ -242,6 +242,37 @@ struct ShortcutsTests {
     observation.invalidate()
   }
 
+  /// 「帮我关掉」试哪几个：后台被留着的浏览器在前，开着的 1Password 8 / Bitwarden 在后（它们在后台锁定时系统常记成别的
+  /// App）；人在浏览器里（不是被留着）、终端开着「安全键盘输入」时不试浏览器 / 什么都不试
+  @Test func secureInputReleaseCandidates() {
+    typealias Block = HotKeyCenter.SecureInputBlock
+    let none: [(pid: pid_t, bundleID: String?)] = []
+    let managers: [(pid: pid_t, bundleID: String?)] = [
+      (7, "com.bitwarden.desktop"), (8, "com.1password.1password"),
+      (9, "com.agilebits.onepassword7"),
+      (42, "com.google.Chrome"),
+    ]
+    let chrome = Block(
+      holder: "Google Chrome", bundleID: "com.google.Chrome", likely: true, pid: 42)
+    #expect(SecureInputRelease.candidates(chrome, running: none) == [42])
+    #expect(SecureInputRelease.candidates(chrome, running: managers) == [42, 7, 8])
+    var front = chrome
+    front.likely = false
+    #expect(SecureInputRelease.candidates(front, running: none).isEmpty)
+    #expect(SecureInputRelease.candidates(front, running: managers) == [7, 8])
+    var unknown = chrome
+    unknown.pid = nil
+    #expect(SecureInputRelease.candidates(unknown, running: none).isEmpty)
+    let login = Block(
+      holder: "loginwindow", bundleID: "com.apple.loginwindow", likely: true, pid: 99)
+    #expect(SecureInputRelease.candidates(login, running: managers) == [7, 8])
+    let bitwarden = Block(
+      holder: "Bitwarden", bundleID: "com.bitwarden.desktop", likely: true, pid: 7)
+    #expect(SecureInputRelease.candidates(bitwarden, running: managers) == [7, 8])
+    let terminal = Block(holder: "终端", bundleID: "com.apple.Terminal", likely: true, pid: 3)
+    #expect(SecureInputRelease.candidates(terminal, running: managers).isEmpty)
+  }
+
   /// 挂着「加 ⌃」时，一句话和悬停说明里写出那时按什么（最多列 4 个）；没挂时照旧
   @Test func secureInputBlockMentionsFallbacks() throws {
     typealias Block = HotKeyCenter.SecureInputBlock

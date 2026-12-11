@@ -207,12 +207,14 @@ extension AppDelegate {
     updater.onAvailableChange = { [weak statusItem] in statusItem?.updateVersion = $0?.version }
     // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键：菜单栏图标右下角出橙色小锁，没了就撤（issue #27）
     hotKeys.onSecureInputChange = { [weak statusItem] in statusItem?.secureInput = $0 }
-    // 被留着没关的安全输入挡着时按下 ⌥：岛上说一次那时按什么、怎么关（2026-12-11）
+    // 被留着没关的安全输入挡着时按下 ⌥：岛上说一次那时按什么、怎么关；有能试的浏览器、密码管理器时带「帮我关掉」（2026-12-11）
     hotKeys.onSecureInputHint = { [unowned self] block in
       island.show(
         "\(block.summary)",
         detail: "\([block.keys, block.advice].compactMap(\.self).joined(separator: " · "))",
-        tone: .warning, symbol: "lock.fill")
+        tone: .warning, symbol: "lock.fill",
+        actions: SecureInputRelease.available(block)
+          ? [Island.Action("帮我关掉") { [unowned self] in releaseSecureInput(block) }] : [])
     }
     updater.start()
     // 刘海岛：点刘海、快捷键「打开刘海岛」叫出那一张。快捷动作每次打开时现取（照 设置 › 刘海岛 的先后和开关，
@@ -347,6 +349,23 @@ extension AppDelegate {
     publicLinks.ready()
     // 闲下来以后在屏外预排启动器和剪贴板面板（P7）
     panelPrewarm.schedule()
+  }
+
+  /// 「帮我关掉」（岛上那条提醒、菜单小锁那一行下面）：替用户把被浏览器、密码管理器留着的安全输入关掉，好了马上撤小锁和「加 ⌃」，
+  /// 岛上说结果；没关掉照旧说怎么关
+  func releaseSecureInput(_ block: HotKeyCenter.SecureInputBlock) {
+    Task {
+      guard let result = await SecureInputRelease.run(block) else { return }
+      hotKeys.checkSecureInput()
+      if result.released {
+        island.show(
+          "安全输入关掉了",
+          detail: result.app.map { "是「\($0)」留着的，⌥ 快捷键又能用了" } ?? "⌥ 快捷键又能用了",
+          tone: .success, symbol: "lock.open.fill")
+      } else {
+        island.show("没能关掉安全输入", detail: "\(block.advice)", tone: .warning, symbol: "lock.fill")
+      }
+    }
   }
 
   /// 设置 › 刘海岛的「停在刘海上自动展开」「触感反馈」这些、设置 › 通用「提示」的三项跟上（启动时、偏好变了时）
