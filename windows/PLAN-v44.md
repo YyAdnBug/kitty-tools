@@ -55,14 +55,11 @@
 
 ## 2. 替用户定的
 
-1. **D7 不做的「效果演示」和这一版做的两样不是一个东西**（用户问过要写清楚）：
-   - D7（2026-12-06，PLAN-v26 D4）不做的是 mac 0.10.1 S10 的**悬停时的小桌面**：指针停在「截完图放哪」这类行上，舞台一轮一轮地**演那个效果**（选区闪一下、卡片飞过去）。
-   - 0.11.0 第 27 条的**实时预览**：钉在页头下面，平时画的是「**现在设的是什么样**」（面板在哪、截完的图去哪），改了一项才从原来的样子过渡一次。
-     这里照做了这一半；**停在行上一轮一轮地演**那一半是 D7 不做的那件事，没做（mac 现在两样都有）。
-   - 第 28 条的**演示舞台**：插件页（平滑滚动、App 快捷键、片段）页头下面一块**自己演的动画**，演「这个手势 / 这个键怎么按、按了出什么」——没见过的人不知道怎么用，所以打开就演、停在行上一直演。
-     这是 0.11.0 新加的、和 D7 无关，照做。
-   要把实时预览也做成「停在行上演」：`SettingsPreview` 加一个 `Hover(scene)`，照演示舞台的 `SettingsDemo.Hover` 那套写，半天的活。
-2. **便签、提醒、状态屏的页头也有总开关**：mac 0.9.0 起它们是插件（插件页不在页头开关）；Windows 照旧是功能（PLAN-v20 P8），所以和别的功能页一样带页头开关。
+1. **D7 已推翻，照 mac 做了**（2026-12-11 用户在问题里选「做，照 mac」；原来 2026-12-06 PLAN-v26 D4 拍板不做）：设置里有三样会动的东西，现在都照 mac——
+   - **实时预览**（0.11.0 第 27 条）：钉在页头下面，平时画「现在设的是什么样」，改了一项从原来的样子过渡一次；
+   - **停在行上一轮一轮地演**（mac 0.10.1 S10 的悬停小桌面）：指针停在「截完图放哪」「面板位置」「开始前倒数」「便签那叠的位置 / 样式 / 大小」「挤压弹开」这类行上，预览一轮一轮地演那个效果（选区闪一下、卡片飞过去、面板淡入…），离开后滑回静止帧；hover `5215ba4f`，规格和例外见 §6、§8.11；
+   - **演示舞台**（0.11.0 第 28 条）：插件页（平滑滚动、App 快捷键、片段）页头下面自己演的动画，打开就演、停在行上一直演。
+2. **便签、提醒、状态屏是插件**（原来这里写「照旧是功能、带页头开关」，PLAN-v20 P8）：两份复查之后主会话替用户定了照 mac 改成插件，见 §8.1。
 3. **工具栏的高度 48**：mac 是 52；Windows 高标题栏的系统三个钮是 48，跟它对齐。侧栏宽 200（mac 190：Windows 的字大一号）。
 4. **「高级…」表单的底**：mac 的 sheet 背后不变暗；这里铺一层 10% 的黑挡住后面的点击（WinUI 没有窗口级的模态 sheet），表单本身照 mac 480 × 480。
 5. **推进行指上去不铺底**（同 mac），按下去时字淡一下是按钮自己的；侧栏的行指上去铺一层浅灰（Windows 列表的手感，mac 侧栏没有，属于「另外加上」的那种）。
@@ -209,8 +206,8 @@
 
 - ui · 设置：整个设置窗换成和 Mac 版一样的样子：左边一整条侧栏，右边分组的表单，页头带开关，「高级…」是一张表单
   / The Settings window now looks like the Mac version: a full-height sidebar, grouped forms on the right, a switch in each page header, and Advanced… as a sheet
-- ui · 设置：功能页页头下面一块实时预览，改设置当场看得到效果；面板位置、截完图放哪、录音来源、便签那叠这些选项换成小图
-  / Feature pages show a live preview under the header, and options like panel position, after-capture, recording source, and the notes stack are now thumbnails
+- ui · 设置：功能页页头下面一块实时预览，改设置当场看得到效果，指针停在一项上就一遍遍演给你看；面板位置、截完图放哪、录音来源、便签那叠这些选项换成小图
+  / Feature pages show a live preview under the header that updates as you change settings and plays the effect while you hover over an option; options like panel position, after-capture, recording source, and the notes stack are now thumbnails
 - ui · 设置：点得进去的行带彩色图标；列表空着时有一只趴在框沿上的猫；换页、点进子页有动画；在快捷键页按下快捷键，对应那一行亮一下
   / Rows that open a page have color icons; empty lists show a cat peeking over the edge; pages fade and slide in; pressing a shortcut highlights its row on the Shortcuts page
 - ui · 设置：平滑滚动、App 快捷键、片段的设置页上有一块演示，打开就演给你看怎么用
@@ -239,9 +236,10 @@
 - **欢迎引导**：还是 ContentDialog（外框、按钮条的位置是系统的），底色、按钮、换屏照 mac。
 - **字体和符号**：Segoe UI Variable / Segoe Fluent Icons（SF 字体和 SF 符号不能用）；推进行色块里的符号是 Segoe 里意思对得上的那个，功能图标照旧是共用的那一套。
 - **缩略图里的桌面**：底边一条任务栏（Windows 的桌面），mac 是顶上的菜单栏。
-- **实时预览**：只画「现在设的是什么样」、改了过渡一次；停在行上一轮轮地演（mac 0.10.1 S10 的悬停演示）**用户拍板不做（D7，2026-12-06）**，不是做不到（见 §2 第 1 条）；
-  同一类的还有便签屏幕边缘三行缩略图、启动器 / 剪贴板 / 翻译「面板位置」、通用「挤压弹开」组顶上那块悬停舞台。要不要推翻 D7 主会话在问用户。
-- **演示舞台**：三块（平滑滚动、App 快捷键、片段）；触控板手势、启动台捏合和屏幕角、键位映射 Windows 没有这些功能。设置窗退到后面也照演（mac 只在前台演）。
+- **实时预览**：照 mac 做了（停在行上一轮轮地演也做了，D7 已推翻，见 §2 第 1 条、§8.11）。长期例外：预览里面板 / 浮窗出现只淡入，不从 0.94 放大到 1，倒数的数淡掉时也不放大到 1.3（Windows 全 App 不做「从小放到大」，`Motion.cs`）；
+  「挤压弹开」那块舞台在挤压关着时演的是 Windows 真面板的出场（淡入 0.12 s + 落下 6 走 glide，mac 是 easeOut 0.2 s）；只认指针、键盘焦点落在行上不演（同 mac 的 ponytail）；
+  通用 › 顶部胶囊「正在播放」那一行不演（mac 演的是刘海岛页舞台里摆的一座真岛；Windows 通用页没有舞台、顶部胶囊是独立窗口，要做得另加一块舞台、另画胶囊场景）。
+- **演示舞台**：三块（平滑滚动、App 快捷键、片段）；触控板手势、启动台捏合和屏幕角、键位映射 Windows 没有这些功能。设置窗在后台时只摆静止帧（同 mac，shell 补的）。
 - **有序列表**：提醒、状态、翻译服务、网页搜索四张表已照 mac 连成一个框、下面一条「+ −」（`31bf8ee0`）；Windows 另外留着拖动 + 右键 + 键盘（Enter / Delete / Alt + ↑↓）。
   剪贴板「不记录的应用」、片段「不展开的程序」、平滑滚动的停用名单（三处共用 `BuildExcludedApps`）也换成了列表 +「+ −」（「+」是原来「选择应用…」那个菜单）。
   **还没换的**：快捷键的停用名单（`HotKeyBlock.cs`）、压缩时跳过的扩展名（`ExplorerMenu.cs`）、启动器另加的文件夹（`LauncherApps.cs`）、脚本文件夹（`Scripts.cs`）还是每行一个「移除」+ 下面添加；
@@ -413,15 +411,15 @@ mac 行号按 44d44fe1 时的文件（`git show 44d44fe1:macos/KittyTools/Settin
 | 录制：强调色虚线区域（4/3）、中间一块、录制条（红点 0:07 停止） | PagePreviews.swift:178-230 | W/SettingsPreview.cs:446-514 | 已对 |
 | 录制：显示光标开关 → 指针出没 | PagePreviews.swift:194-196 | W/SettingsPreview.cs:468-475 | 已对 |
 | 录制：按键胶囊，只显示快捷键时只剩组合键 | PagePreviews.swift:208（⌘ C） | W/SettingsPreview.cs:477-500（Ctrl C；Windows 另看「显示按键」开关） | 已对（平台） |
-| 录制：倒数数字 | PagePreviews.swift:199-206（停在倒数行上演第 0 步） | W/SettingsPreview.cs:516-537（改了倒数出来 0.9 s 淡掉） | 不跟：D7（替代做法） |
+| 录制：倒数数字 | PagePreviews.swift:199-206（停在倒数行上演第 0 步） | W/SettingsPreview.cs（hover `5215ba4f`） | 已补（D7 推翻，hover `5215ba4f`：停在倒数行上演第 0 步；原来改了倒数出来 0.9 s 的替代做法删了） |
 | 便签那叠：一列四张标签（样式 / 大小照设置）+ 打开的一张 | PagePreviews.swift:108-175 | W/SettingsPreview.cs:546-609 | 已对 |
 | 便签那叠换边：glide 滑过去 | SettingsPreview.swift:212 | W/SettingsPreview.cs:598-602 | 已对 |
 | 便签那叠样式 / 大小改了：标签 settle 变宽变窄 | SettingsPreview.swift:171 | W/SettingsPreview.cs:603-606 整块淡入 | 不一样：细微，整块淡入，标签不 settle 变宽变窄 |
 | 减弱动态效果：整块淡入淡出换成新样子（不挪不落） | b0283b16 SettingsPreview.swift:167-171 | W/SettingsPreview.cs:125-129 减弱动态效果时 `Motion.FadeIn(_canvas, ReducedFadeSeconds)` | 已补 |
-| 停在有演示的行上一轮轮地演（PreviewFocus、`.previews`） | SettingsPreview.swift:31-63 | 无 | 不跟：D7 |
-| 演着时改了设置先等 0.7 s 看过渡再从头演；离开那一行 settle 滑回静止帧 | b0283b16 SettingsPreview.swift:372-390 | 无 | 不跟：D7 |
-| 截图页 `.environment(previewFocus)` 挪到舞台和表单外层 | b0283b16 ScreenshotTab.swift:66 | — | 不跟：D7（悬停演示） |
-| 设置窗不在前台时不演 | SettingsPreview.swift:115、135 | — | 不跟：D7 |
+| 停在有演示的行上一轮轮地演（PreviewFocus、`.previews`） | SettingsPreview.swift:31-63 | W/SettingsPreview.cs、SettingsWindow.Motion.cs `PreviewHover` | 已补（hover `5215ba4f`，`PreviewHover` + `SettingsPreview.Hover` / `Leave`） |
+| 演着时改了设置先等 0.7 s 看过渡再从头演；离开那一行 settle 滑回静止帧 | b0283b16 SettingsPreview.swift:372-390 | W/SettingsPreview.cs `Run` | 已补（hover `5215ba4f`） |
+| 截图页 `.environment(previewFocus)` 挪到舞台和表单外层 | b0283b16 ScreenshotTab.swift:66 | — | 已补（hover `5215ba4f`：Windows 一页一块预览，行直接拿这一页的 `_preview`） |
+| 设置窗不在前台时不演 | SettingsPreview.swift:115、135 | W/SettingsPreview.cs `ActiveChanged` | 已补（hover `5215ba4f`：`ActiveChanged`，接 `PeekingCat.Active`） |
 | 刘海岛场景（舞台上摆出来的岛） | SettingsPreview.swift `islandStage` | — | 不适用 |
 | **面板位置（db6320c8 / 777a276e / 44d44fe1）** | | | |
 | 三处共用一行 PanelPositionRow：屏幕上方 / 跟随鼠标 / 上次位置（Top of Screen / Near Pointer / Last Position） | ThumbnailRow.swift:217-245 | W/SettingsWindow.cs:5507-5523 | 已对 |
@@ -873,7 +871,7 @@ Windows 的字比 mac 大一号（PLAN-v44 §2.3）、⌘→Ctrl、App→应用 
 | 同步 › 行尾：其他状态 | 关 / 正在同步… / 停了 / 等你确认 / 相对时间（GeneralTab.swift:417-431） | Core/SettingsSummary.cs:35-50 | 已对 |
 | 备份 › 行尾：昨天 | 「昨天 22:40」带时刻（SettingsBackup.when） | Core/SettingsSummary.cs:98「昨天 {0:HH:mm}」（`13812078`） | 已补 |
 | 从这台电脑移除 Kitty Tools… | — | SettingsWindow.cs:1147-1153 | 不跟：Windows 独有（MAC-DIFF） |
-| 高级：挤压弹开 | 开关 + ⓘ，组顶上一块悬停舞台（GeneralTab.swift:326-336） | 开关 + ⓘ，没有舞台（SettingsWindow.cs:1275-1281） | 不跟：舞台是悬停演示（PLAN-v44 §2.1 / D7） |
+| 高级：挤压弹开 | 开关 + ⓘ，组顶上一块悬停舞台（GeneralTab.swift:326-336） | SettingsWindow.cs BuildGeneralAdvanced | 已补（hover `5215ba4f`：组里第一行一块舞台 `Scene.Squeeze` + 行上悬停演） |
 | 高级：触控板触感 | GeneralTab.swift:337-344 | — | 不适用 |
 | 高级：数据目录单独一组 | 动效一组、数据目录另一组（GeneralTab.swift:325-358） | SettingsWindow.cs 数据目录前空一格（`13812078`） | 已补 |
 | 高级：数据目录副标题 | 「数据库、图片和每日备份都在这里」（GeneralTab.swift:354） | 「数据库、图片、日志和每日备份都在这里」（SettingsWindow.cs:1286） | 已对（Windows 日志确在数据目录） |
@@ -1465,7 +1463,7 @@ Windows 的字比 mac 大一号（PLAN-v44 §2.3）、⌘→Ctrl、App→应用 
 
 第一份（各页逐页对照）111 条：页面差别 102、运行会错 9；第二份（外壳共用件 + §7 那 90 行逐条判断 + B 类）116 条。两份重复的算一条（第二份「二」的行号 L… 指 §7 在 `55e5e26b` 时的行，对到第一份哪条写在括号里）。
 分给八个代理各在自己的分支上改（`claude/win-v44-<代号>`，都从 `55e5e26b` 切），我逐个并回本分支：translate `cf522ca7`、pluginpages `3773d6ea`、notes `3e96ecc9` `941a7696`、capture `ad573671`、
-launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、shell（见 8.10）。**全都没编译、没跑单测。** 下面「已改」都指那个分支的提交；「不改」写原因；「待定」等用户。
+launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、shell `3097e64b`；D7 推翻后另一个 hover `5215ba4f`（8.11）。**全都没编译、没跑单测。** 下面「已改」都指那个分支的提交；「不改」写原因；「待定」等用户。
 
 ### 8.1 主会话替用户定的（2026-12-11，最后报告里说明）
 
@@ -1475,8 +1473,8 @@ launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、she
 | 截图 / 录制的保存位置合成一个「保存到」 | capture `ad573671`：同一行、同一个键 `ScreenshotSaveFolder`。`RecordingHost.Folder` 依次看——①以前在录制页单独选过的 `RecordDirectory` 照旧生效，录制页「保存到」下面多一行看得见的「录屏、录音另存在 X」+「改存到上面」（点了清掉它），截图页副标题写「录屏、录音另存在「X」，在录制页能改」；②再看 `ScreenshotSaveFolder`；③都没选过时录屏录音存「视频 › Screen Recordings」、截图存「屏幕截图」（各自的系统默认，同系统截图工具）。副标题按选没选过换说法，选过时用 mac 原句。偏好键一个没改名 |
 | 「权限」做成子页、缺授权时整组挪到最上面 | general `33ef4ab5`：子页 `general/permissions`（只有麦克风一行），页头「都已允许 / 缺 N 项」；缺时「权限 › 同步 › 备份」这组挪到通用页最上面 |
 | 「从这台电脑移除…」做成行尾一颗危险色按钮 | general `33ef4ab5` |
-| 开关 / 下拉 / 输入框用 WinUI 的 Compact 密度 | shell（见 8.10） |
-| 「停在行上演」（外壳 17）= D7 用户拍板不做 | §6 写成「用户拍板不做（D7）」；第一份里同一类的三条（启动器 11「面板位置」悬停演、提醒便签 12 便签缩略图悬停演、通用 9「挤压弹开」那块舞台）**待定：D7，等用户**，没动 |
+| 开关 / 下拉 / 输入框用 WinUI 的 Compact 密度 | shell `3097e64b`（见 8.10） |
+| 「停在行上演」（外壳 17，D7） | **用户推翻 D7（2026-12-11，「做，照 mac」）**：照 mac 做了，hover `5215ba4f`（§8.11）；第一份里等它的三条（启动器 11、提醒便签 12、通用 9）一起做了 |
 
 ### 8.2 B 类（运行会错）
 
@@ -1506,7 +1504,7 @@ launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、she
 | 通用 6 主界面子页 | 已改 general |
 | 通用 7 强调色 | 已改 general（七块扇形拼的彩虹、名字在色点正下方、不描边、英文 System） |
 | 通用 8 顶部胶囊「颜色」 | 已改 general（下拉 + 副标题，挂在「正在播放」下当子行） |
-| 通用 9「挤压弹开」示意 | 待定：D7 |
+| 通用 9「挤压弹开」示意 | 已改 hover `5215ba4f`（组里一块舞台 + 行上悬停演） |
 | 通用 10 麦克风状态 | 已改 general |
 | 通用 11 英文「Languages」 | 已改 general（认显式键 `general.language`） |
 | 通用 12 WebDAV 对话框 | 已改 general（停止同步确认钮危险色） |
@@ -1551,7 +1549,7 @@ launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、she
 | 启动器 8（= L917）高级「使用记录」 | 已改 launcher |
 | 启动器 9 筛选分段英文 | 已改 launcher `a1924025` |
 | 启动器 10 从 Ctrl+K「改别名…」进来 | 已改 launcher `a1924025`（只列那一条 +「显示全部」） |
-| 启动器 11「面板位置」悬停演 | 待定：D7 |
+| 启动器 11「面板位置」悬停演 | 已改 hover `5215ba4f`（`AddPanelPositionRow` 挂悬停演，剪贴板、启动器、翻译三页一起） |
 | 启动器 12（= L964、L966、L967）命令表排法 | 已改 launcher `a1924025` |
 | 启动器 13 怎么写脚本 | 已改 launcher `2d8d8fd0` |
 | 启动器 14 新建脚本对话框 | 已改 launcher `2d8d8fd0` |
@@ -1592,7 +1590,7 @@ launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、she
 | 9「提醒方式」显式键 | 已改 notes |
 | 10 屏幕边缘缩略图原地重画 | 已改 notes `941a7696` |
 | 11 便签总开关关着 Tab 还能进 | 随插件化消失（插件页没有总开关） |
-| 12 屏幕边缘缩略图悬停演 | 待定：D7 |
+| 12 屏幕边缘缩略图悬停演 | 已改 hover `5215ba4f` |
 | 13 登记 | 已改 notes `941a7696` |
 
 ### 8.9 插件页和各插件页
@@ -1634,7 +1632,7 @@ launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、she
 | 外壳 14 舞台在后台照演 | 已改（`SettingsDemo.ActiveChanged`） |
 | 外壳 15 欢迎引导是 ContentDialog | 已改（和「高级…」同一层的 sheet，580 × 至少 520） |
 | 外壳 16 读屏名 | 已改 plugins（见 8.9） |
-| 外壳 17 D7 | 见 8.1 |
+| 外壳 17 D7 | 见 8.1、8.11（D7 已推翻，照 mac 做了） |
 | L266 预览退灰过渡 | 已改（`OpacityTransition` 0.24 s） |
 | L290、L330、L334 淡影子 | 已改（`Thumbnails.Shadowed`：块底下垫 Rectangle 的 `GetAlphaMask` 做 DropShadow，数照 mac） |
 | L332、L349 面板高度、便签标签宽度 settle | 已改 |
@@ -1656,3 +1654,25 @@ launcher `f1f3757b`…`b5ee64ee`、plugins `4f107f77`、general `33ef4ab5`、she
 | B 类 9 开关右沿对不齐 | 已改，上机核（`Margin(0, 0, -12, 0)`） |
 
 合并时我补的一处：launcher 新写的 `Disclosure`（怎么写脚本的展开行）是 static、里面调 `Reveal`，shell 把 `Reveal` 改成了实例方法，合在一起编不过——去掉 static（`75f3e9cb`）。
+
+### 8.11 停在行上演（D7 推翻后，hover `5215ba4f`）
+
+用户 2026-12-11 在问题里选「做，照 mac」，推翻 2026-12-06 的 D7。照 mac `SettingsPreview.swift`（PreviewFocus）做：新共用挂法 `PreviewHover`（PointerEntered / PointerExited），`SettingsPreview` 加 `Hover` / `Leave` / `ActiveChanged` / `Run` / `Pose`。
+节奏同 mac：一轮是第 0 步 → 0.4 s → 每步 1.6 s → 0.6 s；离开 0.3 s 后 settle 滑回静止帧（这 0.3 s 里进了同一块预览的别的行不回）；演着时改了一项先看过渡、0.7 s 后从头演；设置窗不在前台、系统关了动画效果时不演；换页、卸下时停。只认指针（mac 也是，ponytail 写着键盘焦点以后再加）。
+
+| mac 挂 `.previews` 的行 | Windows | 处理 |
+|---|---|---|
+| ClipboardTab:58 面板样式 | — | 不适用（Windows 没有「面板样式」；块 1 的卡片样式并进来时照挂） |
+| ClipboardTab:94 面板位置、原地展开预览、列表里的图片、链接预览 | `AddPanelPositionRow`、`AddClipboardLookRows` 三行 | 已改 |
+| LauncherTab:90 面板位置 | `launcher.panelPosition`（`AddPanelPositionRow`） | 已改 |
+| TranslateTab:110 浮窗位置 | `translate.panelPosition`（同上） | 已改 |
+| ScreenshotTab:120 截完图放哪 | `screenshot.placement` | 已改 |
+| RecordTab:68、71、81 倒数、显示光标、显示按键时 | `record.countdown`、`record.cursor`、`record.keysShown`；Windows 独有的 `record.showKeys` 也挂了 | 已改 |
+| NotesTab:308、328、335 位置、样式、大小 | `notes.deckEdge` / `deckStyle` / `deckSize` | 已改 |
+| GeneralTab:327、335 挤压弹开的舞台和行 | 「挤压弹开」组里第一行一块舞台（`Scene.Squeeze`）+ `general.squeeze` | 已改 |
+| IslandTab / IslandPages 点刘海、停在刘海上展开、日程、音量与亮度 | — | 不适用（Windows 没有刘海岛和这些提示） |
+| IslandTab:176 / IslandPages:152 正在播放 | 通用 › 顶部胶囊「正在播放」 | 不改：mac 演的是刘海岛页舞台里摆的一座真岛；Windows 通用页没有舞台、顶部胶囊是独立窗口，要做得另加舞台、另画胶囊场景（记 MAC-DIFF，要做再开一批） |
+
+先核对：指针停在缩略图按钮上、下拉框弹开时行的 PointerEntered / PointerExited 照常来；`Motion.SqueezeIn` 在预览面板上的中心点（取 ActualWidth，面板在 Canvas 上写死宽）；缩回后关掉挤压下一轮回原大；选区和原大卡片的位置、便签那叠在左边时打开的便签压在标签上；
+功能关着或「显示按键」关着时那几行 `IsHitTestVisible = false`，停上去不演（mac `.disabled` 时 onHover 还触不触发要在 mac 上核）。
+手测（编号超出原定的 3150–3219，主会话编号时顺延）：停在上面那些行上预览一轮轮地演、在同一页几行之间滑过不闪回静止帧；离开后滑回静止帧；设置窗切到后台就停、回来接着演；系统关了动画效果时不演；通用 › 高级「挤压弹开」组里一块舞台，挤压开着和关着时出场不一样。
