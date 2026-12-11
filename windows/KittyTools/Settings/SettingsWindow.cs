@@ -2597,7 +2597,7 @@ internal sealed partial class SettingsWindow : Window
         else
         {
             add.Flyout = addMenu;
-            _content.Children.Add(add);
+            _content.Children.Add(ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add, T("删除所选的一条")));
         }
 
         AddToggle(T("有本地结果时也显示兜底搜索"), string.Empty,
@@ -2777,15 +2777,18 @@ internal sealed partial class SettingsWindow : Window
         {
             var row = rows[index];
             var position = index;
+            // 行连成一个框（PLAN-v44，mac 分组表单里的 List）：行和行之间不空，JoinRows 画框和行间细线
             var item = new ListViewItem
             {
                 Content = row,
                 Tag = index,
                 Padding = new Thickness(0),
                 MinHeight = 0,
-                Margin = new Thickness(0, 0, 0, 8),
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
             };
+            // 「+ −」条的「−」删的是最后选到的那一行（键盘焦点落在它上面、或者右键点过它）
+            item.GotFocus += (_, _) => PickListRow(name, row);
+            item.RightTapped += (_, _) => PickListRow(name, row);
             // 读屏落在这一项上时读卡的名字（卡自己的名字 + 说明）
             AutomationProperties.SetName(item, AutomationProperties.GetName(row));
             item.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
@@ -2811,6 +2814,7 @@ internal sealed partial class SettingsWindow : Window
         }
 
 
+        SettingsUi.JoinRows(rows);
         list.DragItemsCompleted += (_, _) =>
         {
             var order = list.Items.OfType<ListViewItem>().Select(item => item.Tag is int index ? index : -1).ToList();
@@ -2820,6 +2824,69 @@ internal sealed partial class SettingsWindow : Window
             }
         };
         return list;
+    }
+
+    /// <summary>每张有序列表最后选到的那一行（「−」删它）和它的「−」按钮。</summary>
+    private readonly Dictionary<string, Border> _listPicked = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, Button> _listRemove = new(StringComparer.Ordinal);
+
+    private void PickListRow(string name, Border row)
+    {
+        _listPicked[name] = row;
+        if (_listRemove.TryGetValue(name, out var minus))
+        {
+            minus.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
+    /// 有序列表下面的「+ −」条（mac ListEditBar：每格 24 × 20、中间一道竖线；「+」是这张列表原来的添加按钮 / 菜单，「−」删最后选到的那一行，
+    /// 没选过时灰着；自己加的先确认，同右键「删除」）。list 是 ReorderableList 的名字。
+    /// </summary>
+    private FrameworkElement ListEditBar(string list, Button add, string removeTitle)
+    {
+        var hover = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0));
+        var pressed = Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0));
+        add.Content = new FontIcon { Glyph = Glyphs.Add, FontSize = 12 };
+        add.Width = 24;
+        add.Height = 20;
+        add.MinWidth = 0;
+        add.MinHeight = 0;
+        add.Padding = new Thickness(0);
+        add.BorderThickness = new Thickness(0);
+        add.CornerRadius = new CornerRadius(4);
+        SettingsUi.Plain(add, hover, pressed);
+        var minus = new Button
+        {
+            Content = new FontIcon { Glyph = Glyphs.Remove, FontSize = 12 },
+            Width = 24,
+            Height = 20,
+            MinWidth = 0,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(4),
+            IsEnabled = false,
+        };
+        SettingsUi.Plain(minus, hover, pressed);
+        AutomationProperties.SetName(minus, removeTitle);
+        ToolTipService.SetToolTip(minus, removeTitle);
+        minus.Click += (_, _) =>
+        {
+            if (_listPicked.TryGetValue(list, out var row))
+            {
+                SettingsUi.RunAction(row, T("删除"));
+            }
+        };
+        _listRemove[list] = minus;
+        _listPicked.Remove(list);
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 2, 0, 0) };
+        bar.Children.Add(add);
+        bar.Children.Add(new Border { Width = 1, Height = 14, Margin = new Thickness(2, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center,
+            Background = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)) });
+        bar.Children.Add(minus);
+        return bar;
     }
 
     /// <summary>键盘挪 / 删了一行：重建出来的同名列表把焦点放到这个位置（PLAN-v23 L1）。</summary>

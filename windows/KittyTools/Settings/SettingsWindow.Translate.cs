@@ -116,7 +116,8 @@ internal sealed partial class SettingsWindow
         }));
 
         _addServiceButton = AddServiceButton(store);
-        _content.Children.Add(_addServiceButton);
+        // 列表下面的「+ −」条（mac ListEditBar）：「+」是「添加服务」菜单
+        _content.Children.Add(ListEditBar(T("翻译服务（拖动排序）"), _addServiceButton, T("删除所选的服务")));
         // ---- 行为
         _content.Children.Add(SettingsUi.Section(T("行为")));
         // 复制即译三档（PLAN-v29 T3，同 mac）：两个设置合成一个下拉——CopyTranslate 开着就是每次复制（托盘、浮窗上的开关也是它），

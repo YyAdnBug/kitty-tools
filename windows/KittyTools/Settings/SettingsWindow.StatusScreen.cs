@@ -62,7 +62,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(ReorderableList(presetRows, T("状态（拖动排序）"), order => Persist(order.Select(index => presets[index]).ToList())));
 
         var isFull = presets.Count >= StatusPresets.MaxCount;
-        var add = new DropDownButton { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, IsEnabled = !isFull };
+        var add = new Button { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, IsEnabled = !isFull };
         AutomationProperties.SetName(add, T("添加状态"));
         ToolTipService.SetToolTip(add, T("新状态 / 恢复自带的状态"));
         var addMenu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
@@ -79,7 +79,8 @@ internal sealed partial class SettingsWindow
         addMenu.Items.Add(newItem);
         addMenu.Items.Add(restore);
         add.Flyout = addMenu;
-        _content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Children = { add } });
+        // 列表下面的「+ −」条（mac ListEditBar）
+        _content.Children.Add(ListEditBar(T("状态（拖动排序）"), add, T("删除所选的状态")));
         // 页脚只留状态那句（PLAN-v28 X6：满了）
         if (isFull)
         {

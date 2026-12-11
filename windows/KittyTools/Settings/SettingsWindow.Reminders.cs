@@ -91,7 +91,7 @@ internal sealed partial class SettingsWindow
         }
 
         var isFull = reminders.Count >= Reminders.MaxCount;
-        var add = new DropDownButton { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, IsEnabled = !isFull };
+        var add = new Button { Content = new FontIcon { Glyph = "\uE710", FontSize = 14 }, IsEnabled = !isFull };
         AutomationProperties.SetName(add, T("添加提醒"));
         ToolTipService.SetToolTip(add, T("新提醒 / 恢复示例提醒"));
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
@@ -110,7 +110,7 @@ internal sealed partial class SettingsWindow
         add.Flyout = menu;
         if (reminders.Count > 0)
         {
-            _content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Children = { add } });
+            _content.Children.Add(ListEditBar(T("提醒（拖动排序）"), add, T("删除所选的提醒")));
         }
         // 页脚只留状态那句（PLAN-v28 X6：满了）
         if (isFull)

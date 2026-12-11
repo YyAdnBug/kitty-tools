@@ -248,6 +248,25 @@ internal static class SettingsUi
         }
     }
 
+    /// <summary>
+    /// 有序列表（ListView 里的一张张卡）连成一个框（PLAN-v44，mac 分组表单里的 List：一个圆角框、行间细线从文字列画起）：
+    /// 第一行上边圆角、最后一行下边圆角、行间不空。拖动排序后整页重建，所以建的时候摆一次就够。
+    /// </summary>
+    public static void JoinRows(IReadOnlyList<Border> rows)
+    {
+        var radius = Theme.Corner("Kitty.Corner.Card").TopLeft;
+        for (var index = 0; index < rows.Count; index++)
+        {
+            var first = index == 0;
+            var last = index == rows.Count - 1;
+            var row = rows[index];
+            row.CornerRadius = new CornerRadius(first ? radius : 0, first ? radius : 0, last ? radius : 0, last ? radius : 0);
+            row.BorderThickness = new Thickness(1, first ? 1 : 0, 1, last ? 1 : 0);
+            row.Margin = new Thickness(0);
+            SetSeparator(row, !last);
+        }
+    }
+
     /// <summary>这一块是不是一行：Card() 建的卡本身，或推进行外面那个按钮（里面是一张卡）。</summary>
     private static Border? RowCard(UIElement element) => element switch
     {
