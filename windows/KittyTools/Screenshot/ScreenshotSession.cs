@@ -163,8 +163,19 @@ internal sealed class ScreenshotSession
         Log.Info($"screenshot.begin mode={mode} screens={screens.Count} capture={captured - began}ms " +
                  $"windows={Environment.TickCount64 - captured}ms " +
                  string.Join(' ', screens.Select(screen => $"{screen.Width}x{screen.Height}@{screen.Scale:0.##}")));
-        session.ShowOverlays();
-        Log.Info($"screenshot.overlays-built ms={Environment.TickCount64 - began}");
+        // 托盘菜单开着时按的（PLAN-v42 R221，mac 2b023154）：冻结帧已经拍进了菜单，收起菜单、等它的模态循环退出再出遮罩
+        if (!TrayMenu.CloseThen(() =>
+            {
+                if (ReferenceEquals(_current, session))
+                {
+                    session.ShowOverlays();
+                    Log.Info($"screenshot.overlays-built ms={Environment.TickCount64 - began} after=tray-menu");
+                }
+            }))
+        {
+            session.ShowOverlays();
+            Log.Info($"screenshot.overlays-built ms={Environment.TickCount64 - began}");
+        }
     }
 
     /// <summary>按下快捷键的那一刻（TickCount64；遮罩露出来时记日志用）。</summary>
@@ -196,6 +207,20 @@ internal sealed class ScreenshotSession
     /// </summary>
     internal static async void StartEditing(ShotItem item)
     {
+        // 已经在改另一张（PLAN-v42 R220，mac 45c3232b E11）：改过的不被顶掉，提到前面、说一声；一笔没改的照旧换掉。
+        // 原来不管改没改都一声不响地不开（多屏时另一块屏上双击历史里的另一张，像是点了没反应）。
+        if (_current is { IsEditingHistory: true } open && !TranslateHost.IsSelectionBusy)
+        {
+            if (open._overlays.Any(overlay => overlay.IsChanged))
+            {
+                NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
+                open._overlays.FirstOrDefault()?.Activate();
+                return;
+            }
+
+            open.Finish();
+        }
+
         if (_current is not null || TranslateHost.IsSelectionBusy)
         {
             return;
@@ -210,7 +235,7 @@ internal sealed class ScreenshotSession
         if (ScreenCapture.CanvasAtCursor(image.Bgra, image.Width, image.Height, out var placed) is not { } screen)
         {
             var scale = Math.Max(1, item.Scale);
-            LongAnnotateWindow.Open(
+            _ = LongAnnotateWindow.Open(
                 image.Bgra, image.Width, image.Height, item.Scale,
                 item.Annotations.Select(data => ShotAnnotations.FromData(data, 0, 0, scale)).OfType<Annotation>().ToList(),
                 item.Id, png, fromHistory: true);
@@ -790,6 +815,9 @@ internal sealed class ScreenshotSession
             return;
         }
 
+        // 托盘菜单开着时按的：冻结帧拍进了菜单，这就收起它（这条路不出遮罩，PLAN-v42 R221）
+        TrayMenu.Close();
+
         var screen = screens.FirstOrDefault(item =>
             global.Left >= item.Bounds.Left && global.Top >= item.Bounds.Top &&
             global.Right <= item.Bounds.Right && global.Bottom <= item.Bounds.Bottom);
@@ -967,7 +995,21 @@ internal sealed class ScreenshotSession
             var id = ShotHistory.IsOn
                 ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, source: _sourceName)
                 : null;
-            LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png);
+            if (!LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png))
+            {
+                // 开着的那扇改过、没开成（PLAN-v42 R220，mac E11 keepRefusedAnnotate）：别让刚拼好的长图就这么丢了——
+                // 在截图历史里就说去那里标，不在（历史关着、没记成）就存进截图文件夹、给文件
+                if (id is not null)
+                {
+                    NoticeHost.Show(T("先完成或放弃正在标的那张"), T("这张图在截图历史里，可以在那里改标注"), NoticeTone.Warning);
+                }
+                else if (await ScreenshotOutput.QuickSavePngAsync(png, quiet: true, scale: scale) is { } saved)
+                {
+                    NoticeHost.Show(T("先完成或放弃正在标的那张"), T("这张图已存为「{0}」", Path.GetFileName(saved)), NoticeTone.Warning,
+                        NoticeActions.Reveal(saved));
+                }
+            }
+
             return;
         }
 

@@ -12,6 +12,8 @@
 // PLAN-v29：网格底下一行「共 N 条 · 保留 N 天」+「清空历史…」（S3，mac a42b9b3e，整个历史、不看搜索筛选，存到文件夹的文件不动）；
 // 单条多一项「共享…」（S4，截图在「另存为…」后、录制在「拷贝」后，给的是拖出去那一份）；存储、另存为、拖出去、拷贝成文件按
 // 设置 › 截图 › 高级存成 JPG / 按 100% 存（S5，缩放用条目记的）。
+// 搜图里的字（PLAN-v42 R216，mac 75fdf28e N2）：搜索按空白切词、每个词都要命中、可以落在不同的地方（来源、种类、日期、文件名、图里的字）；
+// 命中了图里的字的卡片底下露一行摘录，命中的词标黄底（同剪贴板透镜）。
 using System.Globalization;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -23,6 +25,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -45,6 +48,9 @@ internal sealed partial class ShotHistoryWindow : Window
     private const double CardWidth = 168;
 
     private const double CardHeight = 112;
+
+    /// <summary>卡片的圆角（mac Style.Radius.card 10；Styles.xaml 的 Kitty.Corner.Card 还是 8，块 6 统一刻度时再收）。</summary>
+    private const double CardRadius = 10;
 
     private static ShotHistoryWindow? _current;
 
@@ -79,6 +85,11 @@ internal sealed partial class ShotHistoryWindow : Window
     /// <summary>方向键从哪张出发（最后点的、挪到的那张）。</summary>
     private string? _cursor;
 
+    /// <summary>
+    /// 图里的字折叠后的字节（同剪贴板搜索：每打一个字都在全部历史里找，现折几百条长截图的字会卡）。按编号记，字变了（刚识出来、原图换过）重折。
+    /// </summary>
+    private readonly Dictionary<string, (string Text, byte[] Key)> _textKeys = new();
+
     private ShotHistoryWindow(ShotHistory history)
     {
         _history = history;
@@ -97,7 +108,8 @@ internal sealed partial class ShotHistoryWindow : Window
         _filter.SelectionChanged += (_, _) => Rebuild(resetPaging: true);
         _search = new TextBox
         {
-            PlaceholderText = T("搜索"),
+            // PLAN-v42 R216 起也搜图里的字（mac 同一句）
+            PlaceholderText = T("搜来源、种类、文件名、图里的字"),
             Width = 240,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -228,10 +240,12 @@ internal sealed partial class ShotHistoryWindow : Window
         _root.PreviewKeyDown += OnPreviewKeyDown;
         _history.Changed += OnHistoryChanged;
         _history.ThumbnailChanged += OnThumbnailChanged;
+        _history.TextRead += OnTextRead;
         Closed += (_, _) =>
         {
             _history.Changed -= OnHistoryChanged;
             _history.ThumbnailChanged -= OnThumbnailChanged;
+            _history.TextRead -= OnTextRead;
             _groups.Children.Clear();
             _grids.Clear();
             _cards.Clear();
@@ -300,6 +314,33 @@ internal sealed partial class ShotHistoryWindow : Window
 
     private void OnHistoryChanged() => Rebuild(resetPaging: false);
 
+    /// <summary>刚识出一条的字：正在搜的话重排（不在搜时卡片上没有它，不用动）。</summary>
+    private void OnTextRead(string id)
+    {
+        if (_search.Text.Trim().Length > 0)
+        {
+            Rebuild(resetPaging: false);
+        }
+    }
+
+    /// <summary>这一条图里的字折叠后的字节；没识过、没字是 null。</summary>
+    private byte[]? TextKey(ShotItem item)
+    {
+        if (string.IsNullOrEmpty(item.Text))
+        {
+            return null;
+        }
+
+        if (_textKeys.TryGetValue(item.Id, out var known) && string.Equals(known.Text, item.Text, StringComparison.Ordinal))
+        {
+            return known.Key;
+        }
+
+        var key = Search.FoldBytes(item.Text);
+        _textKeys[item.Id] = (item.Text, key);
+        return key;
+    }
+
     private void OnThumbnailChanged(string id)
     {
         Rebuild(resetPaging: false);
@@ -326,15 +367,17 @@ internal sealed partial class ShotHistoryWindow : Window
 
             if (query.Length > 0)
             {
+                // 英文界面里打中文也找得到（种类的中文原名也拼进去，同 mac titleResource.chinese）
                 var created = LocalTime(item.CreatedAt);
-                var haystack = string.Join(
+                var fields = string.Join(
                     ' ',
                     ShotHistoryRules.Title(item.Kind),
+                    ShotHistoryRules.ChineseTitle(item.Kind),
                     ShotHistoryRules.DayTitle(created, today),
-                    created.ToString("yyyy-MM-dd HH:mm"),
+                    created.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
                     item.Source,
                     Path.GetFileName(item.SavedPath ?? item.FilePath ?? string.Empty));
-                if (!haystack.Contains(query, StringComparison.OrdinalIgnoreCase))
+                if (!ShotHistoryRules.Matches(fields, TextKey(item), query))
                 {
                     continue;
                 }
@@ -428,27 +471,39 @@ internal sealed partial class ShotHistoryWindow : Window
         }
     }
 
+    /// <summary>
+    /// 一张卡（照 mac ShotHistoryView.ShotCard，PLAN-v42 样式对齐）：168 × 112 的圆角 10 底（quaternary 0.4 ≈ Kitty.Fill.Control），
+    /// 缩略图按比例放进去、四边让 2、圆角 8；不是截图的左下角一枚黑 0.55 底白字 10 号半粗的胶囊角标；选中是 2 宽的强调色描边（不加底）。
+    /// 卡片下面 6 一行时间（11 号次要色）；搜的词命中了图里的字时再一行摘录，命中的词标黄底（PLAN-v42 R216）。
+    /// 正在搜时每张都留出摘录那一行（GridView 一行里的格子一样高，mac 是顶对齐、只有命中的那张高一点）。
+    /// </summary>
     private FrameworkElement Card(ShotItem item)
     {
         var card = new Grid
         {
             Width = CardWidth,
             Height = CardHeight,
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            CornerRadius = new CornerRadius(CardRadius),
             Background = Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)),
-            Tag = item,
         };
         if (File.Exists(ShotHistory.ThumbnailPath(item.Id)))
         {
-            card.Children.Add(new Image
+            card.Children.Add(new Border
             {
-                Stretch = Stretch.UniformToFill,
-                Source = new BitmapImage
+                Margin = new Thickness(2),
+                CornerRadius = new CornerRadius(CardRadius - 2),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new Image
                 {
-                    DecodePixelType = DecodePixelType.Logical,
-                    DecodePixelWidth = (int)CardWidth,
-                    CreateOptions = BitmapCreateOptions.IgnoreImageCache,
-                    UriSource = new Uri(ShotHistory.ThumbnailPath(item.Id)),
+                    Stretch = Stretch.Uniform,
+                    Source = new BitmapImage
+                    {
+                        DecodePixelType = DecodePixelType.Logical,
+                        DecodePixelWidth = (int)CardWidth,
+                        CreateOptions = BitmapCreateOptions.IgnoreImageCache,
+                        UriSource = new Uri(ShotHistory.ThumbnailPath(item.Id)),
+                    },
                 },
             });
         }
@@ -457,52 +512,92 @@ internal sealed partial class ShotHistoryWindow : Window
             card.Children.Add(new FontIcon
             {
                 Glyph = KindGlyph(item.Kind),
-                FontSize = 28,
-                Foreground = Theme.TertiaryText(),
+                FontSize = 22,
+                Foreground = Theme.SecondaryText(),
             });
         }
 
         if (item.Kind != ShotKind.Shot)
         {
-            // 不是截图的左下角一枚黑底白字的小角标（长截图 / 录屏 / 录音 / GIF）。
+            // 不是截图的左下角一枚胶囊角标（长截图 / 录屏 / 录音 / GIF），mac 黑 0.55、10 号半粗
             card.Children.Add(new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(166, 0, 0, 0)),
-                CornerRadius = Theme.Corner("Kitty.Corner.Control"),
-                Padding = new Thickness(6, 1, 6, 2),
+                Background = new SolidColorBrush(Color.FromArgb(140, 0, 0, 0)),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(6, 2, 6, 2),
                 Margin = new Thickness(6),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Child = new TextBlock
                 {
                     Text = ShotHistoryRules.Title(item.Kind),
-                    FontSize = 11,
+                    FontSize = 10,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 },
             });
         }
 
-        // 选中：强调色描边 + 一层选中底（画在最上面，不挡点击）。
+        // 选中：强调色 2 宽描边（画在最上面，不挡点击；mac 不加底）
         var mark = new Border
         {
-            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            CornerRadius = new CornerRadius(CardRadius),
             BorderThickness = new Thickness(2),
             BorderBrush = new SolidColorBrush(Theme.AccentColor),
-            Background = Theme.Brush("Kitty.Fill.Selected", Color.FromArgb(18, 0, 0, 0)),
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
         card.Children.Add(mark);
         _marks[item.Id] = mark;
 
+        var cell = new StackPanel { Spacing = 6, Width = CardWidth, Tag = item };
+        cell.Children.Add(card);
+        cell.Children.Add(new TextBlock
+        {
+            Text = LocalTime(item.CreatedAt).ToString("t", L10n.Culture),
+            FontSize = 11,
+            Foreground = Theme.SecondaryText(),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+
+        var query = _search.Text.Trim();
+        var excerpt = ShotHistoryRules.TextExcerpt(item.Text, query);
+        if (query.Length > 0)
+        {
+            var line = new TextBlock
+            {
+                Text = excerpt ?? string.Empty,
+                FontSize = 11,
+                Height = 15,
+                Margin = new Thickness(0, -3, 0, 0),
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            if (excerpt is not null)
+            {
+                var highlighter = new TextHighlighter { Background = new SolidColorBrush(Color.FromArgb(89, 255, 204, 0)) };
+                foreach (var (start, length) in Search.HitRanges(excerpt, query))
+                {
+                    highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = length });
+                }
+
+                line.TextHighlighters.Add(highlighter);
+            }
+
+            cell.Children.Add(line);
+        }
+
         AutomationProperties.SetName(
-            card, T("{0}，{1:M 月 d 日 HH:mm}", ShotHistoryRules.Title(item.Kind), LocalTime(item.CreatedAt)));
-        card.DoubleTapped += (_, _) => Open(item);
-        card.ContextFlyout = Menu(item);
-        card.CanDrag = true;
-        card.DragStarting += (_, args) => OnDragStarting(item, args);
-        return card;
+            cell, excerpt is null
+                ? T("{0}，{1:M 月 d 日 HH:mm}", ShotHistoryRules.Title(item.Kind), LocalTime(item.CreatedAt))
+                : T("{0}，{1:M 月 d 日 HH:mm}，{2}", ShotHistoryRules.Title(item.Kind), LocalTime(item.CreatedAt), excerpt));
+        cell.DoubleTapped += (_, _) => Open(item);
+        cell.ContextFlyout = Menu(item);
+        cell.CanDrag = true;
+        cell.DragStarting += (_, args) => OnDragStarting(item, args);
+        return cell;
     }
 
     private static bool IsDown(Windows.System.VirtualKey key)

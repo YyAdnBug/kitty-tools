@@ -8,6 +8,8 @@
 // 深色：Win32 菜单没有公开的深色接口，用 uxtheme 没写进文档的 SetPreferredAppMode（序号 135）+ FlushMenuThemes（136），
 // 资源管理器、记事本的深色菜单也是这一套；拿不到就是浅色菜单，功能不受影响。
 // 以前（PLAN-v2 D2）是 WinUI 的菜单弹在一块自己摆位置的透明窗口里，位置是自己按鼠标算的，会偏。
+// 菜单开着时按了截图、识字、截图翻译、录屏的快捷键（PLAN-v42 R221，mac 2b023154）：热键在菜单的模态循环里照常派发，冻结帧先拍进菜单，
+// 再由 CloseThen 收起菜单、等 TrackPopupMenuEx 退出（菜单让出鼠标）才出遮罩，收起后不把焦点还给通知区域（遮罩要拿前台）。
 using System.Runtime.InteropServices;
 using KittyTools.Infrastructure;
 using Windows.Win32;
@@ -29,6 +31,25 @@ internal static partial class TrayMenu
     private static IntPtr _menu;
 
     public static bool IsOpen => _menu != IntPtr.Zero;
+
+    /// <summary>菜单收起之后接着做的（截图家族冻结完要出遮罩）。</summary>
+    private static Action? _afterClose;
+
+    /// <summary>
+    /// 菜单开着就收起它，等 TrackPopupMenuEx 退出再做 next（在 UI 线程上排队），交回 true；没开着交回 false、不做 next（调用方当场做）。
+    /// 遮罩要接鼠标：菜单的模态循环没退出时鼠标还归菜单，所以不能在循环里直接出遮罩。
+    /// </summary>
+    public static bool CloseThen(Action next)
+    {
+        if (_menu == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        _afterClose = next;
+        EndMenu();
+        return true;
+    }
 
     /// <summary>没有托盘回调给的位置时（别处调）：弹在鼠标处。</summary>
     public static void Show()
@@ -71,7 +92,12 @@ internal static partial class TrayMenu
             var command = TrackPopupMenuEx(_menu, TpmRightButton | TpmReturnCmd | align, x, y, hwnd, IntPtr.Zero);
             PostMessage(hwnd, 0, 0, 0);
             // REVIEW R67：收起后（选了、Esc、点外面都一样）把焦点还给通知区域，不然下一次点图标可能没反应。
-            Tray.ReturnFocus();
+            // 截图家族收起的（CloseThen）不还：遮罩接着要拿前台。
+            if (_afterClose is null)
+            {
+                Tray.ReturnFocus();
+            }
+
             if (command > 0 && command <= flat.Count)
             {
                 chosen = flat[command - 1].Run;
@@ -86,6 +112,18 @@ internal static partial class TrayMenu
         {
             DestroyMenu(_menu);
             _menu = IntPtr.Zero;
+        }
+
+        if (_afterClose is { } after)
+        {
+            _afterClose = null;
+            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            if (dispatcher?.TryEnqueue(() => after()) != true)
+            {
+                after();
+            }
+
+            return;
         }
 
         if (chosen is null)

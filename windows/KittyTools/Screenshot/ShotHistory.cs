@@ -6,9 +6,15 @@
 // 默认留 30 天、总共 2 GB，超了先删最旧的（ShotHistoryRules.Stale）；天数和占用在 设置 › 截图 里改（PLAN-v9 S8）。
 // 「保留截图历史」关掉或截图功能关掉时不记、已记的留着。
 // 图不进每日备份、历史不进同步。写图在线程池，库只在 UI 线程上碰（和别的几个 store 共用主库连接）。
+// 图里的字（PLAN-v42 R216，mac 75fdf28e N2）：截图、长截图记下来以后，闲下来 5 秒（没在框选、长截图、录制，没开省电模式）一条一条在
+// 后台识（Windows.Media.Ocr，和识字同一个引擎），旧的也补；录屏、录音、GIF 不识。存在 shots 表的 ocr_text（null = 还没识，
+// "" = 识过、图里没字），历史窗口按它搜、命中时卡片底下露一行摘录。原图换过（马赛克打进原图、裁过）就清掉重识：打码底下的字不能留在库里。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+using Windows.Storage;
 
 namespace KittyTools;
 
@@ -49,6 +55,9 @@ internal sealed class ShotItem
 
     /// <summary>原图 + 缩略图占多少字节（算总量上限用）。</summary>
     public long Bytes { get; init; }
+
+    /// <summary>图里认出来的字（PLAN-v42 R216）：null = 还没识（录制的那几条一直是 null），"" = 识过、图里没字。</summary>
+    public string? Text { get; set; }
 }
 
 /// <summary>标注和存盘的样子互转（规则在 Core 的 ShotHistoryRules.ToData / FromData，配单测）。</summary>
@@ -70,7 +79,7 @@ internal sealed class ShotHistory
 {
     private const string Columns =
         "id, kind, created_at, pixel_width, pixel_height, scale_percent, source_name, saved_path, file_path, " +
-        "annotations, pinned_at, bytes, frame";
+        "annotations, pinned_at, bytes, frame, ocr_text";
 
     private readonly Database _database;
     private readonly DispatcherQueue _queue;
@@ -83,6 +92,8 @@ internal sealed class ShotHistory
         Directory.CreateDirectory(Folder);
         Reload();
         Prune();
+        // 还没识过字的（旧的、上次没识完的）：闲下来时一条一条补
+        ScheduleText();
     }
 
     public static ShotHistory? Instance { get; private set; }
@@ -100,6 +111,20 @@ internal sealed class ShotHistory
 
     /// <summary>某一条的缩略图重做好了（改了标注之后）：历史窗口清掉它的缓存。</summary>
     public event Action<string>? ThumbnailChanged;
+
+    /// <summary>某一条的图里的字识出来了（PLAN-v42 R216）：历史窗口正在搜的话重排一遍。</summary>
+    public event Action<string>? TextRead;
+
+    /// <summary>每条原图换过几次（打码、裁剪写了新原图）：识字途中换了的，这次的结果不要。</summary>
+    private readonly Dictionary<string, int> _versions = new();
+
+    /// <summary>这次运行里识不成的（文件不在了、解不开、没装识字组件），不再试（下次启动再试一回，同 mac textFailed）。</summary>
+    private readonly HashSet<string> _textFailed = new();
+
+    /// <summary>正在识的那一条（同时只识一条）。</summary>
+    private string? _readingText;
+
+    private DispatcherQueueTimer? _textTimer;
 
     public static void Start(Database database, DispatcherQueue queue)
     {
@@ -353,7 +378,12 @@ internal sealed class ShotHistory
                 return;
             }
 
-            OnUi(Apply);
+            // 盘上的原图刚换成新的（打了码、裁过）：认出来的字作废、排着照新图重识（mac originalRewritten）
+            OnUi(() =>
+            {
+                ForgetText(id);
+                Apply();
+            });
         });
 
         void Apply()
@@ -446,6 +476,8 @@ internal sealed class ShotHistory
             TryDelete(ImagePath(id));
             TryDelete(ThumbnailPath(id));
             TryDelete(ComposedPath(id));
+            _versions.Remove(id);
+            _textFailed.Remove(id);
         }
 
         Log.Info($"shots.removed count={doomed.Count}");
@@ -475,7 +507,7 @@ internal sealed class ShotHistory
     {
         _items.Insert(0, item);
         using (var statement = _database.Connection.Prepare(
-            $"INSERT INTO shots({Columns}) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);"))
+            $"INSERT INTO shots({Columns}) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);"))
         {
             statement.BindText(1, item.Id);
             statement.BindText(2, ShotHistoryRules.StorageName(item.Kind));
@@ -500,12 +532,17 @@ internal sealed class ShotHistory
             statement.BindText(13, item.Frame is { } frame
                 ? $"{frame.Left},{frame.Top},{frame.Right},{frame.Bottom}"
                 : null);
+            statement.BindText(14, item.Text);
             statement.Step();
         }
 
         Log.Info($"shots.recorded kind={ShotHistoryRules.StorageName(item.Kind)} bytes={item.Bytes}");
         Prune();
         Changed?.Invoke();
+        if (ShotHistoryRules.ReadsText(item.Kind))
+        {
+            ScheduleText();
+        }
     }
 
     private void Reload()
@@ -535,8 +572,156 @@ internal sealed class ShotHistory
                 PinnedAt = statement.IsNull(10) ? null : statement.GetInt64(10),
                 Bytes = statement.GetInt64(11),
                 Frame = ParseFrame(statement.GetText(12)),
+                Text = statement.IsNull(13) ? null : statement.GetText(13) ?? string.Empty,
             });
         }
+    }
+
+    // ---- 图里的字（PLAN-v42 R216，mac ShotHistory.readNextText）
+
+    /// <summary>排一轮：闲下来 5 秒才识一条，识完还有就再排一轮（旧的几百条也不一口气识完）。新记了一条截图、原图换过、启动时调。</summary>
+    public void ScheduleText()
+    {
+        if (_textTimer is null)
+        {
+            _textTimer = _queue.CreateTimer();
+            _textTimer.Interval = TimeSpan.FromSeconds(5);
+            _textTimer.IsRepeating = false;
+            _textTimer.Tick += (_, _) => ReadNextText();
+        }
+
+        _textTimer.Stop();
+        _textTimer.Start();
+    }
+
+    /// <summary>
+    /// 闲着：没在框选、长截图、录制，没开省电模式（同 mac 的低电量模式）。不闲就再等一轮。
+    /// ponytail: 没看「面板都收着」（mac isIdle 看主面板）；识一张中等截图几十毫秒、在后台线程，碰上了也就那一下。
+    /// </summary>
+    private static bool Idle => !ScreenshotSession.IsActive && !ScrollingCapture.Active && !RecordingHost.IsRecording && !SavingEnergy();
+
+    private static bool SavingEnergy()
+    {
+        try
+        {
+            return Windows.System.Power.PowerManager.EnergySaverStatus == Windows.System.Power.EnergySaverStatus.On;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>下一条该识的（新的在前：刚截的先能搜）。</summary>
+    private ShotItem? NextUnread()
+        => _items.FirstOrDefault(item => ShotHistoryRules.ReadsText(item.Kind) && item.Text is null && !_textFailed.Contains(item.Id));
+
+    private int VersionOf(string id) => _versions.TryGetValue(id, out var version) ? version : 0;
+
+    /// <summary>识下一条还没识的，一次只识一条；历史关着时不识、不补。识的这一会儿原图换过或者整条删了，这次的结果不要。</summary>
+    private async void ReadNextText()
+    {
+        if (_readingText is not null || !IsOn || NextUnread() is not { } next)
+        {
+            return;
+        }
+
+        if (!Idle)
+        {
+            ScheduleText();
+            return;
+        }
+
+        var id = next.Id;
+        var version = VersionOf(id);
+        _readingText = id;
+        string? text = null;
+        try
+        {
+            text = await Task.Run(() => RecognizeFileAsync(ImagePath(id)));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"shots.text-failed {ex.GetType().Name}");
+        }
+
+        OnUi(() =>
+        {
+            _readingText = null;
+            if (VersionOf(id) == version && Find(id) is { } item)
+            {
+                if (text is not null)
+                {
+                    item.Text = ShotHistoryRules.StoredText(text);
+                    Execute("UPDATE shots SET ocr_text = $t WHERE id = $id;", item.Text, id);
+                    Log.Info($"shots.text-read chars={item.Text.Length}");
+                    TextRead?.Invoke(id);
+                }
+                else
+                {
+                    _textFailed.Add(id);
+                }
+            }
+
+            if (IsOn && NextUnread() is not null)
+            {
+                ScheduleText();
+            }
+        });
+    }
+
+    /// <summary>原图换过了（马赛克打进去、裁过）：认出来的字作废，排着重识；正在识的那次也不要了。</summary>
+    private void ForgetText(string id)
+    {
+        _versions[id] = VersionOf(id) + 1;
+        _textFailed.Remove(id);
+        if (Find(id) is { Text: not null } item)
+        {
+            item.Text = null;
+            Execute("UPDATE shots SET ocr_text = NULL WHERE id = $id;", id);
+        }
+
+        ScheduleText();
+    }
+
+    /// <summary>
+    /// 识一张原图（线程池上）：识不了（文件没了、解不开、没装识字组件）返回 null，没字返回 ""。中日韩文字之间的空格去掉（同 OcrService），
+    /// 搜「合计」才找得到。比识字引擎上限（MaxImageDimension）宽的等比缩小；只是高的（长截图）只认最上面那一段——库里本来也只留前
+    /// MaxTextCharacters 个字（ponytail：要认全就照 OcrService.RecognizeTallAsync 分段认，长截图整张解码要上百 MB）。
+    /// </summary>
+    private static async Task<string?> RecognizeFileAsync(string path)
+    {
+        if (!File.Exists(path) || OcrService.PickEngine() is not { } engine)
+        {
+            return null;
+        }
+
+        var file = await StorageFile.GetFileFromPathAsync(path);
+        using var stream = await file.OpenAsync(FileAccessMode.Read);
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var max = OcrEngine.MaxImageDimension;
+        var width = decoder.PixelWidth;
+        var height = decoder.PixelHeight;
+        var transform = new BitmapTransform();
+        if (width > max)
+        {
+            var ratio = (double)max / Math.Max(width, height);
+            transform.ScaledWidth = (uint)Math.Max(1, Math.Round(width * ratio));
+            transform.ScaledHeight = (uint)Math.Max(1, Math.Round(height * ratio));
+            transform.InterpolationMode = BitmapInterpolationMode.Fant;
+        }
+        else if (height > max)
+        {
+            transform.Bounds = new BitmapBounds { X = 0, Y = 0, Width = width, Height = max };
+        }
+
+        using var bitmap = await decoder.GetSoftwareBitmapAsync(
+            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform,
+            ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+        var result = await engine.RecognizeAsync(bitmap);
+        return string.Join('\n', result.Lines
+            .Select(line => OcrText.RemoveCjkSpaces(line.Text.Trim()))
+            .Where(line => line.Length > 0));
     }
 
     private static PixelBounds? ParseFrame(string? text)

@@ -167,6 +167,12 @@ public static class Schema
             """
             ALTER TABLE clips ADD COLUMN keyword TEXT;
             """),
+        new SchemaStep(
+            12,
+            "shots.ocr_text：截图历史里图里的字（PLAN-v42 R216，mac 75fdf28e N2；NULL = 还没识，空串 = 识过、没字；旧版本读写都写明列名、碰不到它）",
+            """
+            ALTER TABLE shots ADD COLUMN ocr_text TEXT;
+            """),
     };
 
     /// <summary>从 currentVersion 开始还要跑的步骤（升序）。比代码新的库（用户装过更新的版本）一步都不跑。</summary>

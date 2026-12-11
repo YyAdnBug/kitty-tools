@@ -89,6 +89,8 @@ internal sealed class ShellRuntime
                 LauncherFavorites.Start(database);
                 // 截图历史（PLAN-v8）：同一个库的 shots 表，图在 <数据目录>\shots\。
                 ShotHistory.Start(database, DispatcherQueue.GetForCurrentThread()!);
+                // 晾衣绳上次挂着的挂回去（PLAN-v42 R217，mac 4e49d698 跨重启）：不出来、不摇
+                Clothesline.Restore();
                 // 同步（第五版）：本机编号、账本和执行层。
                 var syncDevice = SyncDevice.Start(database);
                 var syncLedger = SyncLedger.Start(database);

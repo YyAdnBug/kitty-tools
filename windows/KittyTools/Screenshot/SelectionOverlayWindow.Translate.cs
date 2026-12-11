@@ -5,6 +5,8 @@
 // 译文只属于翻的那个选区（PLAN-v18 S6，mac 758c4d44）：选区一变就把原图贴回冻结帧、提示「选区变了，已换回原文」；
 // 同一个选区再翻从原图翻；翻到一半选区换了，这份译文不贴（Core InPlaceOriginal）。
 // 翻完总挂译文卡片（PLAN-v18 S7 S9，.TranslationCard.cs）：到 10 pt 也放不下的段图上留原文、译文进卡片；一段都没画时图回到原图。
+// 还没翻完就动了选区（拖边、挪、重新框）：停掉这次（PLAN-v42 R220，mac 45c3232b E6）——原来翻的时候新选区不翻（截图翻译框完也不自动翻），
+// 翻完回来的结果选区对不上又被扔掉，两头落空。停了以后截图翻译重新框的那一下照常自动翻；误拖一下、太小又退回原来那个选区的接着翻。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.Graphics.Canvas;
@@ -23,6 +25,12 @@ internal sealed partial class SelectionOverlayWindow
     private CancellationTokenSource? _translateCts;
     private bool _translating;
     private long _translateStarted;
+
+    /// <summary>正在翻的是哪个选区（选区一动就停掉这次，E6）。</summary>
+    private RectD _translatingSelection;
+
+    /// <summary>这一下鼠标操作打断的就地翻译翻的是哪个选区（E6 评审）：误拖、太小又退回它时，截图翻译接着翻。每次按下鼠标清掉。</summary>
+    private RectD? _interruptedTranslation;
 
     /// <summary>就地翻译中（选区上扫光）。</summary>
     public bool IsTranslating => _translating;
@@ -47,6 +55,7 @@ internal sealed partial class SelectionOverlayWindow
         var crop = _untranslated.OriginalFor(selection) ?? _screen.Crop(rect);
         var cts = new CancellationTokenSource();
         _translateCts = cts;
+        _translatingSelection = selection;
         _translating = true;
         _translateStarted = Environment.TickCount64;
         if (!Motion.Reduced)
@@ -132,6 +141,19 @@ internal sealed partial class SelectionOverlayWindow
         Flash(message, 2000);
     }
 
+    /// <summary>按下鼠标：上一下打断的那次不再认（E6）。</summary>
+    private void ForgetInterruptedTranslation() => _interruptedTranslation = null;
+
+    /// <summary>误拖、太小又退回了原来那个选区：截图翻译时它正是刚才被打断的那次，接着翻（E6 评审）。</summary>
+    private void ResumeInterruptedTranslation(RectD restored)
+    {
+        if (_session.AutoTranslate && _session.Mode == ScreenshotMode.Capture && _interruptedTranslation == restored)
+        {
+            _interruptedTranslation = null;
+            TranslateInPlace();
+        }
+    }
+
     /// <summary>停掉就地翻译：Esc 收起截图、右键重新框、这块屏被清掉时都要调。</summary>
     public void CancelTranslation()
     {
@@ -172,6 +194,13 @@ internal sealed partial class SelectionOverlayWindow
     {
         UpdateSpanChrome();
         RectD? current = _session.HasSelection && _session.SelectionScreen == _screen ? _session.Selection : null;
+        // 还在翻就动了选区：停掉这次，记下翻的是哪个（E6）
+        if (_translating && current != _translatingSelection)
+        {
+            _interruptedTranslation = _translatingSelection;
+            CancelTranslation();
+        }
+
         // 卡片只属于翻的那个选区：和换回原文同时收（图马上整块换回原图，不用先换回译文）
         if (_card is not null && current != _cardSelection)
         {

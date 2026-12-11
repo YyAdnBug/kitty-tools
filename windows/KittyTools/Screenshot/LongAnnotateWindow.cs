@@ -323,15 +323,24 @@ internal sealed class LongAnnotateWindow
     /// 开一扇长图标注。bgra / 宽高是没画标注的原图，annotations 是当初画的（长图像素坐标），historyId 是截图历史里那一条
     /// （出图时回写；没记历史时 null），png 是原图编好的（没画标注时直接用）。fromHistory：从截图历史打开改标注的（多一颗「完成」，
     /// PLAN-v29 S8；长截图拼完按「标注」的没有）。
+    /// 已经开着一扇（PLAN-v42 R220，mac 45c3232b E11）：改过的（画过标注、裁过）不被顶掉，提到前面、说一声，交回 false；
+    /// 没改过的照旧换掉。原来一律只把开着的那扇提到前面、新的一声不响地不开。
     /// </summary>
-    public static void Open(
+    public static bool Open(
         byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
         bool fromHistory = false)
     {
         if (_instance is { } open)
         {
-            open._window.Activate();
-            return;
+            if (open._document.CanUndo || open._cropped)
+            {
+                open._window.Activate();
+                NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
+                return false;
+            }
+
+            open._window.Close();
+            _instance = null;
         }
 
         try
@@ -346,7 +355,10 @@ internal sealed class LongAnnotateWindow
             Log.Error("screenshot.long-annotate-failed", ex);
             _instance = null;
             NoticeHost.Show(T("长图标注打不开"), T("可以先拷贝或钉出来看"), NoticeTone.Warning);
+            return false;
         }
+
+        return true;
     }
 
     private static Border Separator() => new()

@@ -74,6 +74,16 @@ public static class ShotHistoryRules
         _ => T("截图"),
     };
 
+    /// <summary>种类的中文原名（搜索时拼进去：英文界面里打中文也找得到，同 mac titleResource.chinese）。不显示。</summary>
+    public static string ChineseTitle(ShotKind kind) => kind switch
+    {
+        ShotKind.Scroll => "长截图",
+        ShotKind.Video => "录屏",
+        ShotKind.Audio => "录音",
+        ShotKind.Gif => "GIF",
+        _ => "截图",
+    };
+
     /// <summary>录制的那几种只记文件和封面，没有原图、不能标注。</summary>
     public static bool IsRecording(ShotKind kind) => kind is ShotKind.Video or ShotKind.Audio or ShotKind.Gif;
 
@@ -531,5 +541,103 @@ public static class ShotHistoryRules
         return date.Year == today.Year
             ? T("{0:M 月 d 日}", date)
             : T("{0:yyyy 年 M 月 d 日}", date);
+    }
+
+    // ---- 图里的字（PLAN-v42 R216，mac 75fdf28e N2）
+
+    /// <summary>
+    /// 存进库的字最多这么多（同 mac OCR.maxCharacters）。ponytail: 长截图后面的字搜不到；要搜全就给历史另设一个大的上限，
+    /// 或者按屏分段识、分段存。
+    /// </summary>
+    public const int MaxTextCharacters = 4096;
+
+    /// <summary>识不识图里的字：截图、长截图识；录屏、录音、GIF 不识（封面里的字搜到了也对不上那段录像）。</summary>
+    public static bool ReadsText(ShotKind kind) => kind is ShotKind.Shot or ShotKind.Scroll;
+
+    /// <summary>识出来的字收拾一下再存：去掉 NUL（库里按 C 字符串存）、首尾空白，截到 MaxTextCharacters。</summary>
+    public static string StoredText(string? text)
+    {
+        var clean = (text ?? string.Empty).Replace("\0", string.Empty).Trim();
+        return clean.Length <= MaxTextCharacters ? clean : clean[..MaxTextCharacters];
+    }
+
+    /// <summary>
+    /// 搜索（照 mac ShotHistoryModel.filtered）：按空白切词，**每个词都要命中**、各词可以落在不同的地方。fields 是来源、种类、日期、
+    /// 文件名这些拼起来的（不分大小写比）；foldedText 是图里的字折叠后的字节（Search.FoldBytes，没识过 / 没字是 null），比较口径同剪贴板搜索
+    /// （不分大小写、全半角、变音符号），所以识出来的字跨了行的两个词也找得到。没有词就全算命中。
+    /// </summary>
+    public static bool Matches(string fields, byte[]? foldedText, string query)
+    {
+        foreach (var token in Search.Tokens(query))
+        {
+            if (fields.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (foldedText is null || !Search.Contains(foldedText, Search.FoldBytes(token)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 卡片底下那一行（照 mac ShotHistoryModel.textExcerpt）：搜的词命中了图里的字时，从第一个命中的词前面 lead 个字开始的一段
+    /// （换行并成空格，前面截掉的补「…」，后面交给单行截断，最多带到命中后 60 个字）；拉丁文字的起点挪到词首（不从「…mmary Invoice」
+    /// 这样的半个词开始：往回退到词首，词太长退不到就往后挪到下一个词）。没在搜、图里没有哪个词是 null（只命中来源、文件名的不露）。
+    /// </summary>
+    public static string? TextExcerpt(string? text, string query, int lead = 6)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var flat = string.Join(' ', text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries));
+        var hits = Search.HitRanges(flat, query);
+        if (hits.Count == 0)
+        {
+            return null;
+        }
+
+        var (hit, length) = hits[0];
+        var start = Math.Max(0, hit - lead);
+
+        // 拉丁字母、数字（中日文一个字就是一个词，不挪）
+        bool Latin(int index) => char.IsLetterOrDigit(flat[index]) && flat[index] < 0x0250;
+
+        if (start > 0 && Latin(start) && Latin(start - 1))
+        {
+            var back = start;
+            var steps = 0;
+            while (back > 0 && Latin(back - 1) && steps < 12)
+            {
+                back--;
+                steps++;
+            }
+
+            if (back == 0 || !Latin(back - 1))
+            {
+                start = back;
+            }
+            else
+            {
+                while (start < hit && Latin(start))
+                {
+                    start++;
+                }
+
+                while (start < hit && flat[start] == ' ')
+                {
+                    start++;
+                }
+            }
+        }
+
+        var end = Math.Min(flat.Length, hit + length + 60);
+        return (start > 0 ? "…" : string.Empty) + flat[start..end];
     }
 }

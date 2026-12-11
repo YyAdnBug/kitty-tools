@@ -26,7 +26,7 @@ namespace KittyTools;
 
 internal sealed partial class SelectionOverlayWindow : Window
 {
-    private static readonly Color Accent = Theme.Shot.Accent;
+    private static Color Accent => Theme.Shot.Accent;
     private static readonly Color Dim = Theme.Shot.Dim;
 
     /// <summary>
@@ -375,7 +375,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     private IReadOnlyList<Annotation> _opened = Array.Empty<Annotation>();
 
     /// <summary>改过没有：标注和打开时不一样、或正打着字（mac isChanged）。新截的就是 HasAnnotations。</summary>
-    private bool IsChanged
+    internal bool IsChanged
         => !string.IsNullOrWhiteSpace(_textEditor?.Text) || !_document.Items.SequenceEqual(_opened);
 
     public FrozenScreen Screen => _screen;
@@ -2175,6 +2175,7 @@ internal sealed partial class SelectionOverlayWindow : Window
     }
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        ForgetInterruptedTranslation();
         // 打着字点了输入框外面：这一下只把字收下，不做别的（mac mouseDown；以前会接着开一个新输入框或开始画）
         if (_textEditor is not null)
         {
@@ -2829,6 +2830,8 @@ internal sealed partial class SelectionOverlayWindow : Window
             if (restore is { } previous)
             {
                 _session.SetSelection(_screen, previous);
+                // 误拖打断了正在翻的那次、又退回翻的那个选区：截图翻译时接着翻（PLAN-v42 R220，mac E6 评审）
+                ResumeInterruptedTranslation(previous);
             }
             else
             {

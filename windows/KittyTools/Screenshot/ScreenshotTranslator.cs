@@ -44,7 +44,19 @@ internal static class ScreenshotTranslator
             throw new Failure(T("没装可用的识字组件"));
         }
 
-        var (text, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: true, separator: "\n\n");
+        // 识字出错和没认出字分开说（PLAN-v42 R220，mac 45c3232b U9）：出错「识别失败」，没字「没有识别到文字」，取消不说
+        string text;
+        IReadOnlyList<OcrLine> lines;
+        try
+        {
+            (text, lines) = await OcrService.RecognizeAsync(bgra, width, height, joined: true, separator: "\n\n");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            Log.Warn($"screenshot.overlay-ocr-failed {ex.GetType().Name}");
+            throw new Failure(T("识别失败"));
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         if (lines.Count == 0 || string.IsNullOrWhiteSpace(text))
         {
@@ -184,7 +196,9 @@ internal static class ScreenshotTranslator
     }
 
     /// <summary>
-    /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段、整批失败）就在这一批里逐段翻，不另开并发。
+    /// 一批：几段按行拼成一个请求，交回的行数对得上就按行分回去；对不上（或这批只有一段）就在这一批里逐段翻，不另开并发。
+    /// 合批请求出错（PLAN-v42 R220，mac 45c3232b E18）：试过的服务里有一家被截断（批太长，逐段更短、补得回来；截断的不一定是最后一家）
+    /// 才逐段补，别的错（断网、密钥不对、服务报错、没有译文）逐段再来一遍也一样错，直接报，不白等两倍时间。
     /// 取消照样往外抛；逐段时一段所有服务都失败就抛。
     /// </summary>
     private static async Task<(IReadOnlyList<string> Texts, TranslateServiceConfig Service)> TranslateBatchAsync(
@@ -193,9 +207,10 @@ internal static class ScreenshotTranslator
         if (requests.Count > 1)
         {
             var joined = string.Join("\n", requests.Select(request => request.Text.ReplaceLineEndings(" ")));
+            var failures = new List<Exception>();
             try
             {
-                var batch = await TranslateOneAsync(new TranslateRequest(joined, requests[0].From, requests[0].To), services, token);
+                var batch = await TranslateOneAsync(new TranslateRequest(joined, requests[0].From, requests[0].To), services, token, failures);
                 if (OverlayRequests.SplitBatch(batch.Text, requests.Count) is { } lines)
                 {
                     return (lines, batch.Service);
@@ -206,6 +221,10 @@ internal static class ScreenshotTranslator
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.Info($"screenshot.overlay-batch-failed error={(ex as TranslateError)?.Kind.ToString() ?? ex.GetType().Name}");
+                if (!failures.Any(failure => ReferenceEquals(failure, TranslateError.Truncated)))
+                {
+                    throw;
+                }
             }
         }
 
@@ -221,9 +240,13 @@ internal static class ScreenshotTranslator
         return (texts, used ?? services[0]);
     }
 
-    /// <summary>一个请求按顺序试启用的服务，交回第一个翻成的（空结果算失败）；都失败就抛最后一个错。</summary>
+    /// <summary>
+    /// 一个请求按顺序试启用的服务，交回第一个翻成的（空结果算失败）；都失败就抛最后一个错。failures：每个服务失败时各记一个
+    /// （合批那条路要知道有没有哪家截断过，E18）。
+    /// </summary>
     private static async Task<(string Text, TranslateServiceConfig Service)> TranslateOneAsync(
-        TranslateRequest request, IReadOnlyList<TranslateServiceConfig> services, CancellationToken token)
+        TranslateRequest request, IReadOnlyList<TranslateServiceConfig> services, CancellationToken token,
+        List<Exception>? failures = null)
     {
         Exception failure = new TranslateError(T("翻译失败"));
         foreach (var service in services)
@@ -247,6 +270,7 @@ internal static class ScreenshotTranslator
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Log.Info($"screenshot.overlay-next kind={service.Kind} error={(ex as TranslateError)?.Kind.ToString() ?? ex.GetType().Name}");
+                failures?.Add(ex);
                 failure = ex;
             }
         }

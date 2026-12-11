@@ -25,7 +25,11 @@ internal static class Theme
     /// </summary>
     public static class Shot
     {
-        public static readonly Color Accent = BrandPink;
+        /// <summary>
+        /// 截图家族的强调色（PLAN-v42 样式对齐，mac Shot.accent）：跟着设置里的强调色走、取深色外观那一档（HUD 一律深色）；
+        /// 原来写死品牌粉，和当前工具底块用的 Theme.AccentColor 两种粉混着用。
+        /// </summary>
+        public static Color Accent => AccentInDark;
         public static readonly Color Dim = Color.FromArgb(115, 0, 0, 0);
         public static readonly Color HandleFill = Color.FromArgb(255, 255, 255, 255);
         public static readonly Color HudBackground = Color.FromArgb(255, 32, 32, 32);
@@ -53,6 +57,22 @@ internal static class Theme
         /// <summary>样式托盘选项分段的轨道（mac HUD.chipFill，white 0.08）和选中的那段（HUD.selectedFill，white 0.18）。</summary>
         public static readonly Color ChipFill = Color.FromArgb(20, 255, 255, 255);
         public static readonly Color SelectedFill = Color.FromArgb(46, 255, 255, 255);
+
+        /// <summary>
+        /// mac 的 HUD 刻度（PLAN-v42 样式对齐，mac Style.swift HUD）：小件的底 #D11C1C1C（胶囊、圆钮、角标、尺寸胶囊、提示、放大镜信息卡），
+        /// 外圈 0.5 宽 black 0.5 的描边；字三档 white 0.95 / 0.60 / 0.40；分隔线 white 0.14；分段选中 white 0.16。
+        /// 旧常量还有别处在用，先并排放着，各窗口对齐时换过来。
+        /// </summary>
+        public static readonly Color HudFill = Color.FromArgb(209, 28, 28, 28);
+        public static readonly Color HudOutline = Color.FromArgb(128, 0, 0, 0);
+        public static readonly Color HudLabel = Color.FromArgb(242, 255, 255, 255);
+        public static readonly Color HudSecondaryLabel = Color.FromArgb(153, 255, 255, 255);
+        public static readonly Color HudTertiaryLabel = Color.FromArgb(102, 255, 255, 255);
+        public static readonly Color HudSeparator = Color.FromArgb(36, 255, 255, 255);
+        public static readonly Color HudSelectedFill = Color.FromArgb(41, 255, 255, 255);
+
+        /// <summary>晾衣绳上固定着的那几张的夹子（mac ClotheslineLayout.keptPeg）。</summary>
+        public static readonly Color KeptPeg = Color.FromArgb(255, ClotheslineLayout.KeptPeg.R, ClotheslineLayout.KeptPeg.G, ClotheslineLayout.KeptPeg.B);
 
         // 标注的 8 色是内容色，在 Core 的 AnnotationPalette（照 mac，PLAN-v9-annotate D4）。
     }
@@ -184,6 +204,21 @@ internal static class Theme
 
             var palette = AccentPalette.FromSetting(SettingsService.Current.Accent, EffectiveTheme == ElementTheme.Dark);
             return ToColor(AccentPalette.Value(palette, EffectiveTheme == ElementTheme.Dark));
+        }
+    }
+
+    /// <summary>当前强调色在深色外观下的那一档（截图的 HUD 一律深色，mac Shot.accent）。</summary>
+    public static Color AccentInDark
+    {
+        get
+        {
+            if (SettingsService.Current.Accent == "system")
+            {
+                return AccentColor;
+            }
+
+            var palette = AccentPalette.FromSetting(SettingsService.Current.Accent, true);
+            return ToColor(AccentPalette.Value(palette, true));
         }
     }
 

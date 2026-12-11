@@ -1,6 +1,9 @@
 // PLAN-v35 D4 晾衣绳：排法（从两边往中间、中间留一段、屏幕窄时挂得少、最多 8 张）、卡片宽、该不该出来 / 收起、右键菜单。
 // 期望值照搬 mac KittyToolsTests/ClotheslineTests.swift 里不涉及绳子物理的那几条（mac 的刘海留空、菜单栏那一条换成 Windows 的
 // 固定中间段和屏幕最上沿）；菜单多了 Windows 的「全部存储」，少了 mac 的修剪、转文字。
+// PLAN-v42 R217 R218（mac 晾衣绳重做 b489ebd7 c4fc7d0a 5c6a4d5a）：取下不换边、固定的排最前、按编号错落、大图的框、挪位置的弹簧
+// （期望值照 mac sidesStayPutWhenACardLeaves / clipsScatterAndCardsHangUnderThem / dragAndPreviewGeometry / ropeBumpsStayOnTheirSegment /
+// fallingLineLandsWithAJolt / cardsSlideToNewPlaces / motionFollowsTime；绕夹子的摆 Windows 没有，那几条不搬）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -106,8 +109,8 @@ public sealed class ClotheslineTests
     [TestMethod]
     public void CardMenu()
     {
-        static ShelfCommand[][] Menu(ShotKind kind, bool saved = false, bool on = true, int shots = 1)
-            => ClotheslineLayout.Menu(kind, saved, on, shots).Select(group => group.ToArray()).ToArray();
+        static ShelfCommand[][] Menu(ShotKind kind, bool saved = false, bool on = true, int shots = 1, bool kept = false, bool compressed = false)
+            => ClotheslineLayout.Menu(kind, saved, on, shots, kept, compressed).Select(group => group.ToArray()).ToArray();
 
         static void Same(ShelfCommand[][] expected, ShelfCommand[][] actual)
         {
@@ -118,12 +121,15 @@ public sealed class ClotheslineTests
             }
         }
 
-        // 截图：同 mac [改标注 拷贝 存储 共享 钉图 在历史里看] [取下] [从历史里删掉]
+        var line = new[] { ShelfCommand.Keep, ShelfCommand.Unpeg };
+        // 截图：同 mac [改标注 拷贝 存储 共享 钉图 在历史里看] [固定 取下] [从历史里删掉]
         Same(new[]
         {
             new[] { ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Pin, ShelfCommand.History },
-            new[] { ShelfCommand.Unpeg }, new[] { ShelfCommand.Forget },
+            line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Shot));
+        // 固定着的那张是「取消固定」
+        CollectionAssert.AreEqual(new[] { ShelfCommand.Unkeep, ShelfCommand.Unpeg }, Menu(ShotKind.Shot, kept: true)[1]);
         // 存过的多「在资源管理器中显示」
         Same(new[]
         {
@@ -132,13 +138,13 @@ public sealed class ClotheslineTests
                 ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Pin, ShelfCommand.Reveal,
                 ShelfCommand.History,
             },
-            new[] { ShelfCommand.Unpeg }, new[] { ShelfCommand.Forget },
+            line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Shot, saved: true));
         // 挂着两张以上截图：多一节「全部存储」（Windows 先做了的）
         Same(new[]
         {
             new[] { ShelfCommand.Edit, ShelfCommand.Copy, ShelfCommand.Save, ShelfCommand.Share, ShelfCommand.Pin, ShelfCommand.History },
-            new[] { ShelfCommand.SaveAll }, new[] { ShelfCommand.Unpeg }, new[] { ShelfCommand.Forget },
+            new[] { ShelfCommand.SaveAll }, line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Scroll, shots: 3));
         // 录屏：拷贝 共享 转 GIF 压缩 打开 在资源管理器中显示 在历史里看（mac 的修剪、转文字 Windows 没有）
         Same(new[]
@@ -148,17 +154,192 @@ public sealed class ClotheslineTests
                 ShelfCommand.Copy, ShelfCommand.Share, ShelfCommand.Gif, ShelfCommand.Compress, ShelfCommand.Open, ShelfCommand.Reveal,
                 ShelfCommand.History,
             },
-            new[] { ShelfCommand.Unpeg }, new[] { ShelfCommand.Forget },
+            line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Video, shots: 3));
+        // 压缩出来的那段不再压（同 mac VideoJob.available）
+        CollectionAssert.DoesNotContain(Menu(ShotKind.Video, compressed: true)[0], ShelfCommand.Compress);
+        Assert.IsTrue(CompressionRules.IsCompressed(@"C:\Videos\录屏 2026-12-11 压缩版.mp4"));
+        Assert.IsTrue(CompressionRules.IsCompressed(@"C:\Videos\录屏 压缩版 (2).mp4"));
+        Assert.IsFalse(CompressionRules.IsCompressed(@"C:\Videos\录屏.mp4"));
         // 录音、GIF 没有转换那两样；录制的不算进「全部存储」
         Same(new[]
         {
             new[] { ShelfCommand.Copy, ShelfCommand.Share, ShelfCommand.Open, ShelfCommand.Reveal, ShelfCommand.History },
-            new[] { ShelfCommand.Unpeg }, new[] { ShelfCommand.Forget },
+            line, new[] { ShelfCommand.Forget },
         }, Menu(ShotKind.Audio));
         Assert.AreEqual(3, Menu(ShotKind.Gif, shots: 2).Length);
         // 截图功能关着（绳子本来就没了）不给钉图
         Assert.IsFalse(Menu(ShotKind.Shot, on: false)[0].Contains(ShelfCommand.Pin));
         Assert.AreEqual("全部存储（3 张）", ClotheslineLayout.Title(ShelfCommand.SaveAll, 3));
+        // 名字：同一个动作全 App 一个叫法（同 mac）
+        CollectionAssert.AreEqual(
+            new[] { "改标注", "拷贝", "存储", "共享…", "钉图", "在历史里看", "固定", "取下", "从历史里删掉" },
+            Menu(ShotKind.Shot).SelectMany(group => group).Select(command => ClotheslineLayout.Title(command)).ToArray());
+    }
+
+    [TestMethod]
+    public void SidesStayPutWhenACardLeaves()
+    {
+        var first = ClotheslineLayout.Plan(Photos(3), 1512);
+        CollectionAssert.AreEqual(new[] { 0, 1, 0 }, first.Sides.ToArray());
+        // 第一张取下：剩下的照原来那一边排（右边那张还在右边、左边那张往外挪到最左）
+        var after = ClotheslineLayout.Plan(Photos(2), 1512, new int?[] { 1, 0 });
+        CollectionAssert.AreEqual(new[] { 1, 0 }, after.Sides.ToArray());
+        Assert.AreEqual(1512 - ClotheslineLayout.SideInset, after.Cards[0].Right);
+        Assert.AreEqual(ClotheslineLayout.SideInset, after.Cards[1].X);
+        // 再挂一张新的（没定边）：挂到张数少的那一边，一样多挂左边
+        var next = ClotheslineLayout.Plan(Photos(3), 1512, new int?[] { 1, 0, null });
+        CollectionAssert.AreEqual(new[] { 1, 0, 0 }, next.Sides.ToArray());
+    }
+
+    [TestMethod]
+    public void KeptCardsComeFirst()
+    {
+        var pegged = new[] { "a", "b", "c", "d" };
+        CollectionAssert.AreEqual(new[] { "a", "b", "c", "d" }, ClotheslineLayout.Hangable(pegged, Array.Empty<string>()));
+        CollectionAssert.AreEqual(new[] { "c", "a", "b", "d" }, ClotheslineLayout.Hangable(pegged, new[] { "c" }));
+        // 固定的先后照固定的顺序；固定了但已经不挂着的不算
+        CollectionAssert.AreEqual(new[] { "d", "b", "a", "c" }, ClotheslineLayout.Hangable(pegged, new[] { "d", "x", "b" }));
+    }
+
+    [TestMethod]
+    public void ClipsScatterAndCardsHangStaggered()
+    {
+        var ids = Enumerable.Range(0, 40).Select(_ => Guid.NewGuid().ToString("D").ToUpperInvariant()).ToList();
+        var clips = ids.Select(ClotheslineLayout.Clip).ToList();
+        CollectionAssert.AreEqual(clips, ids.Select(ClotheslineLayout.Clip).ToList(), "同一张每次一样");
+        Assert.IsTrue(clips.All(clip => Math.Abs(clip) <= ClotheslineLayout.ClipRange));
+        Assert.IsTrue(clips.Any(clip => clip > 0.1) && clips.Any(clip => clip < -0.1));
+        Assert.IsTrue(clips.Select(clip => Math.Round(clip * 100)).Distinct().Count() > 10, "散得太少");
+        var hangs = ids.Select(ClotheslineLayout.Hang).ToList();
+        Assert.IsTrue(hangs.All(hang => hang >= 0 && hang <= ClotheslineLayout.HangSpread));
+        Assert.IsTrue(hangs.Max() - hangs.Min() > 6, "高低差得太少");
+        // 大小写不同的同一个编号散得一样（按 GUID 的字节算）
+        Assert.AreEqual(ClotheslineLayout.Scatter(ids[0]), ClotheslineLayout.Scatter(ids[0].ToLowerInvariant()));
+        // 错落只挪上下，不挪左右
+        var plain = ClotheslineLayout.Plan(Photos(1), 1512);
+        var hung = ClotheslineLayout.Plan(Photos(1), 1512, hangs: new[] { 9.0 });
+        Assert.AreEqual(plain.Cards[0].X, hung.Cards[0].X);
+        Assert.AreEqual(9.0, hung.Cards[0].Y);
+    }
+
+    [TestMethod]
+    public void PreviewFrame()
+    {
+        var visible = new RectD(0, 0, 1512, 900);
+        var big = ClotheslineLayout.PreviewFrame(6000, 3000, 2, visible);
+        Assert.AreEqual(1512 * 0.8, big.Width, 0.5);
+        Assert.AreEqual(big.Width / 2, big.Height, 0.5);
+        Assert.AreEqual(visible.X + visible.Width / 2, big.X + big.Width / 2, 0.5);
+        Assert.AreEqual(visible.Y + visible.Height / 2, big.Y + big.Height / 2, 0.5);
+        var small = ClotheslineLayout.PreviewFrame(200, 100, 2, visible);
+        Assert.AreEqual(ClotheslineLayout.PreviewMinWidth, small.Width);
+        Assert.AreEqual(ClotheslineLayout.PreviewMinHeight, small.Height);
+    }
+
+    // ---- 挪位置的弹簧（ClotheslineMotion）
+
+    private static int Run(ClotheslineMotion motion, Action? each = null)
+    {
+        var frames = 0;
+        while (!motion.IsAtRest && frames < 600)
+        {
+            motion.Advance(1.0 / 60);
+            each?.Invoke();
+            frames++;
+        }
+
+        return frames;
+    }
+
+    [TestMethod]
+    public void BumpsStayOnTheirSegmentAndSettle()
+    {
+        var motion = new ClotheslineMotion();
+        motion.Release(300, 0);
+        motion.Advance(0.05);
+        Assert.IsTrue(motion.Offset(300, 0, 0, 646) < 0, "取下那儿先往上弹");
+        Assert.AreEqual(0, motion.Offset(0, 0, 0, 646), 1e-9, "两端不动");
+        Assert.AreEqual(0, motion.Offset(300, 1, 866, 1512), 1e-9, "另一段不动");
+        Run(motion);
+        Assert.IsTrue(motion.IsAtRest && motion.BumpCount == 0);
+
+        // 挂上来那儿往下砸，再弹回、停
+        var deepest = 0.0;
+        var caught = new ClotheslineMotion();
+        caught.Catch("a", 200, 0);
+        Assert.AreEqual(0, caught.Offset(200, 0, 0, 646), 1e-9);
+        var frames = Run(caught, () => deepest = Math.Max(deepest, caught.Offset(200, 0, 0, 646)));
+        Assert.IsTrue(deepest > 2 && deepest <= ClotheslineMotion.Dip, $"最深压下去 {deepest}");
+        Assert.IsTrue(frames < 180, $"{frames} 帧才停");
+    }
+
+    [TestMethod]
+    public void FallingRowLandsWithAJolt()
+    {
+        var motion = new ClotheslineMotion();
+        motion.Place("left", 100);
+        motion.Place("right", 300);
+        Assert.IsTrue(motion.IsAtRest);
+        motion.StartFalling(220);
+        Assert.AreEqual(220, motion.Lifted);
+        Assert.IsFalse(motion.IsAtRest);
+        motion.Advance(0.1);
+        var early = 220 - motion.Lifted;
+        motion.Advance(0.1);
+        Assert.IsTrue(220 - motion.Lifted - early > early, "越掉越快");
+        var landed = false;
+        var deepest = 0.0;
+        Run(motion, () =>
+        {
+            landed |= motion.Lifted == 0;
+            deepest = Math.Max(deepest, motion.Offset(323, 0, 0, 646));
+        });
+        Assert.IsTrue(landed && motion.IsAtRest);
+        Assert.IsTrue(deepest > 5 && deepest <= ClotheslineMotion.Sink, $"整排一沉 {deepest}");
+    }
+
+    [TestMethod]
+    public void CardsSlideToNewPlacesAndFollowTime()
+    {
+        var motion = new ClotheslineMotion();
+        motion.Place("a", 300);
+        motion.Place("a", 150);
+        Assert.AreEqual(300, motion.X("a"));
+        Run(motion);
+        Assert.AreEqual(150, motion.X("a")!.Value, 0.1);
+        // 换了一边的直接摆过去
+        motion.Place("a", 1200);
+        motion.Snap("a");
+        Assert.AreEqual(1200, motion.X("a"));
+        // 只留这几张
+        motion.Keep(Array.Empty<string>());
+        Assert.AreEqual(0, motion.Count);
+
+        // 按真过去的时间走：一帧 1/30 秒和两帧 1/60 秒走到差不多同一个地方；卡了很久一帧最多补 MaxFrame
+        var slow = new ClotheslineMotion();
+        slow.Place("b", 0);
+        slow.Place("b", 400);
+        var fast = new ClotheslineMotion();
+        fast.Place("b", 0);
+        fast.Place("b", 400);
+        for (var index = 0; index < 15; index++)
+        {
+            slow.Advance(1.0 / 30);
+        }
+
+        for (var index = 0; index < 30; index++)
+        {
+            fast.Advance(1.0 / 60);
+        }
+
+        Assert.AreEqual(slow.X("b")!.Value, fast.X("b")!.Value, 1e-6);
+        var stuck = new ClotheslineMotion();
+        stuck.StartFalling(1000);
+        stuck.Advance(5);
+        Assert.IsTrue(stuck.Lifted > 1000 - ClotheslineMotion.Gravity * ClotheslineMotion.MaxFrame);
+        // 跑到静止
+        stuck.Settle();
+        Assert.IsTrue(stuck.IsAtRest);
     }
 }
