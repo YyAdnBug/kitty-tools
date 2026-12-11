@@ -12,7 +12,8 @@
 //   · 系统替别人打开网址的中转进程（svchost、RuntimeBroker…，商店应用、系统界面打开网址时）：分不出是谁，不理；
 //   · 浏览器（exe 名在表里，或者注册表 StartMenuInternet、https 默认打开方式登记的）一律不认：分不出是哪个网站；
 //   · 控制台程序（PE 头的子系统是 3：cmd、PowerShell、python、node、各种命令行工具）都算「命令行」一个来源（mac：不在 .app 里的）；
-//   · 别的按 exe 的完整路径认（Core PublicLinkRules.AppKey），名字取文件说明。
+//   · 签名有效的按发行商 + exe 名认（WinVerifyTrust 验过的那张签名，PublicLinks.Signer.cs，同 mac 按团队），别的按 exe 的完整路径认
+//     （Core PublicLinkRules.PublisherKey / AppKey），名字取文件说明；explorer、rundll32 也是替别人转手的，同中转进程不认（复查 A2）。
 //   挡不住、也不打算挡的：本机已经在跑的程序（它本来也能在屏幕上画任何东西，同 mac）。这一层挡的是网页。
 // - 已经有一个在跑：认好发送方后经单实例管道转过去（第一行 link、网址、来源编号、名字、位置）；收的那边核对管道那头的进程就是本 exe
 //   （GetNamedPipeClientProcessId，别的程序直接往管道里写、冒充来源的不认）。没在跑就照常起来、外壳起好后自己做（Pending）。
@@ -23,9 +24,9 @@
 //   （来源那一行、「不再接收」不算，同 mac）。转过来时不让出前台（SingleInstance）。
 // - openUrl 只开 https / http 和发送方自己的链接（NotifyLink.Opens）；按钮写域名。说明的第一行「来自「X」」，按钮「不再接收」（收着时不露、不当主按钮）。
 // - 提示音：网址里带 sound 的才响，响设置里选的（ExternalSound，没存过 = 玻璃、空串 = 不响）或网址里写的那个声音名；提示真的出来那一刻才响，
-//   录屏录音时不响，全局 5 秒最多一声。
-// 和 mac 不一样的（PLAN-v45 §2）：认不出专注模式（PLAN-v30 §2），开着专注时照样弹；提示前面不画来源的图标；bundleId 不认（Windows 没有）；
-// 名单按 exe 路径、不按签名的发行商认。
+//   录屏录音时不响，全局 5 秒最多一声，一声最多放 5 秒。
+// - 全屏程序、全屏 D3D、演示模式时（SHQueryUserNotificationState）不问、不弹（同 mac 专注模式开着时）；openUrl 的发送方在 Windows 目录里的只开 https / http。
+// 和 mac 不一样的（PLAN-v45 §2）：认不出专注模式本身（PLAN-v30 §2），只认上面那几种；bundleId 不认（Windows 没有）。
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -121,7 +122,9 @@ internal static partial class PublicLinks
                 return new LinkSender(PublicLinkRules.CliKey, null, null);
             }
 
-            return new LinkSender(PublicLinkRules.AppKey(path), NotifyLink.Clean(ClipboardFormats.DisplayName(path), 40, keepsLines: false), path);
+            // 签名有效的按发行商 + exe 名认（复查 C §7.2 #54，同 mac 有团队的按团队 + bundle id），别的按路径
+            var key = Publisher(path) is { } publisher ? PublicLinkRules.PublisherKey(publisher, path) : PublicLinkRules.AppKey(path);
+            return new LinkSender(key, NotifyLink.Clean(ClipboardFormats.DisplayName(path), 40, keepsLines: false), path);
         }
         catch (Exception)
         {
@@ -181,7 +184,10 @@ internal static partial class PublicLinks
         }
     }
 
-    /// <summary>登记了的浏览器的 exe：StartMenuInternet（这个用户的、本机的）和 https 的默认打开方式。</summary>
+    /// <summary>
+    /// 登记了的浏览器的 exe：StartMenuInternet（这个用户的、本机的）、https 的默认打开方式，和 RegisteredApplications 里登记了能开 http / https 的
+    /// 全部程序（复查 A9，同 mac「系统登记成能开 https 的 App 一律不认」：改了名的便携 Chromium 只要登记过也算）。
+    /// </summary>
     private static List<string> RegisteredBrowsers()
     {
         var list = new List<string>();
@@ -194,6 +200,29 @@ internal static partial class PublicLinks
                 if (ExeOf(command?.GetValue(null) as string) is { } exe)
                 {
                     list.Add(exe);
+                }
+            }
+
+            // RegisteredApplications：值是 Capabilities 键的位置，它下面 URLAssociations 里 http / https 写的是 ProgID，ProgID 的打开命令就是那个程序
+            using var registered = hive.OpenSubKey(@"SOFTWARE\RegisteredApplications");
+            foreach (var value in registered?.GetValueNames() ?? Array.Empty<string>())
+            {
+                if (registered!.GetValue(value) is not string capabilities || capabilities.Length is 0 or > 512)
+                {
+                    continue;
+                }
+
+                using var associations = hive.OpenSubKey(capabilities.TrimEnd('\\') + @"\URLAssociations");
+                foreach (var scheme in new[] { "http", "https" })
+                {
+                    if (associations?.GetValue(scheme) is string progId && progId.Length is > 0 and <= 256)
+                    {
+                        using var command = Registry.ClassesRoot.OpenSubKey(progId + @"\shell\open\command");
+                        if (ExeOf(command?.GetValue(null) as string) is { } exe)
+                        {
+                            list.Add(exe);
+                        }
+                    }
                 }
             }
         }
@@ -255,7 +284,7 @@ internal static partial class PublicLinks
         }
 
         var cli = lines[1] == PublicLinkRules.CliKey;
-        if (!cli && !lines[1].StartsWith("app:", StringComparison.Ordinal))
+        if (!cli && !lines[1].StartsWith("app:", StringComparison.Ordinal) && !lines[1].StartsWith("pub:", StringComparison.Ordinal))
         {
             return null;
         }
@@ -390,6 +419,13 @@ internal static partial class PublicLinks
         }
 
         Seen[sender.Key] = sender;
+        // 全屏程序、全屏 D3D、演示模式（复查 C §7.2 #81，同 mac 专注模式开着时）：不问、不弹，只记一句
+        if (SHQueryUserNotificationState(out var state) == 0 && PublicLinkRules.IsQuiet(state))
+        {
+            Log.Info($"links.quiet {sender.Key} {state}");
+            return;
+        }
+
         switch (SettingsService.Current.ExternalSources?.FirstOrDefault(source => source.Key == sender.Key)?.Allowed)
         {
             case false:
@@ -507,7 +543,7 @@ internal static partial class PublicLinks
         var actions = new List<NoticeAction>();
         if (notice.OpenUrl is { } url)
         {
-            if (NotifyLink.Opens(url, Handler(url.Scheme), sender.Path, OwnSchemes))
+            if (NotifyLink.Opens(url, Handler(url.Scheme), sender.Path, OwnSchemes, Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
             {
                 var title = url.Scheme is "https" or "http"
                     // 域名照网址里的写法（国际化域名是 xn-- 那种，认得出是不是长得像的假域名），再收拾一遍
@@ -584,7 +620,7 @@ internal static partial class PublicLinks
 
     /// <summary>
     /// 响一声（提示出来的那一刻）：网址里没要、设置里选了「不响」、正在录屏录音、离上一声不到 5 秒时不响。网址里写的名字这台电脑上没有，
-    /// 响设置里那一声。ponytail: 自己选的长文件按提醒的上限放（30 秒，ReminderSound），mac 是 5 秒。
+    /// 响设置里那一声。自己选的长文件放 5 秒就停（PublicLinkRules.SoundSeconds，同 mac soundLimit）。
     /// </summary>
     private static void Chime(NotifyLink.Chime? request)
     {
@@ -600,7 +636,8 @@ internal static partial class PublicLinks
         }
 
         _lastSound = Now;
-        ReminderSound.Play(request.Named is { } named && ReminderSound.Exists(named) ? named : ReminderSound.Exists(chosen) ? chosen : Reminders.DefaultChime);
+        ReminderSound.Play(request.Named is { } named && ReminderSound.Exists(named) ? named : ReminderSound.Exists(chosen) ? chosen : Reminders.DefaultChime,
+            limitSeconds: PublicLinkRules.SoundSeconds);
     }
 
     // MARK: 名单
@@ -655,4 +692,7 @@ internal static partial class PublicLinks
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetNamedPipeClientProcessId(IntPtr pipe, out uint clientProcessId);
+
+    [LibraryImport("shell32.dll")]
+    private static partial int SHQueryUserNotificationState(out int state);
 }

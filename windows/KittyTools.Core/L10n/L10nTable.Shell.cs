@@ -192,6 +192,7 @@ public static partial class L10nTable
             "title is required; optional: body, level (info / success / warning / error), duration (2–30 seconds), sound (1 plays the sound chosen above, or give a sound name), openUrl (a web page to open on click). In PowerShell, use Start-Process with the same link."),
         ("不响", "None"),
         ("没能用这个文件", "Couldn’t use this file"),
-        ("网址里带 sound=1 的提示才响", "Only for notices sent with sound=1"),
+        ("网址里带 sound=1 的提示才响；自己选的音频（20 MB 以内）提示出来时最多放 {0} 秒",
+            "Only for notices sent with sound=1. A file you choose (up to 20 MB) plays for at most {0} seconds when a notice appears."),
     ];
 }

@@ -84,6 +84,16 @@ public sealed class NotifyLinkTests
         Assert.IsFalse(Opens("ms-settings:privacy", Explorer), "交给别的程序的不行");
         Assert.IsFalse(Opens("ssh://host"));
         Assert.IsFalse(Opens("kettu://session/1", Kettu, sender: null), "命令行发来的没有自己的链接");
+
+        // 复查 A2：Windows 目录下的发送方只开 https / http（search-ms 的默认打开方式就是 explorer，「自己的链接」会成立）
+        const string Windows = @"C:\Windows";
+        Assert.IsFalse(NotifyLink.Opens(new Uri("search-ms:query=x"), Explorer, Explorer, own, Windows));
+        Assert.IsFalse(NotifyLink.Opens(new Uri("ms-settings:privacy"), @"C:\Windows\ImmersiveControlPanel\SystemSettings.exe",
+            @"C:\Windows\ImmersiveControlPanel\SystemSettings.exe", own, Windows));
+        Assert.IsTrue(NotifyLink.Opens(new Uri("https://example.com"), null, Explorer, own, Windows));
+        Assert.IsTrue(NotifyLink.Opens(new Uri("kettu://session/1"), Kettu, Kettu, own, Windows), "不在 Windows 目录里的照旧");
+        Assert.IsTrue(NotifyLink.Opens(new Uri("kettu://session/1"), @"C:\WindowsApps\Kettu.exe", @"C:\WindowsApps\Kettu.exe", own, Windows),
+            "名字以 Windows 开头的别的文件夹不算");
     }
 
     [TestMethod]
@@ -154,8 +164,21 @@ public sealed class NotifyLinkTests
         Assert.IsTrue(PublicLinkRules.IsBrowser(@"D:\Tools\MyBrowser\fox.exe", new[] { "\"D:\\Tools\\MyBrowser\\FOX.exe\"" }), "登记了的浏览器");
         Assert.IsFalse(PublicLinkRules.IsBrowser(@"C:\Users\me\AppData\Local\Programs\Microsoft VS Code\Code.exe", Array.Empty<string>()));
         Assert.IsTrue(PublicLinkRules.IsBroker(@"C:\Windows\System32\svchost.exe"));
-        Assert.IsFalse(PublicLinkRules.IsBroker(@"C:\Windows\explorer.exe"));
+        Assert.IsTrue(PublicLinkRules.IsBroker(@"C:\Windows\explorer.exe"), "替 Win+R、.url、快捷方式转手（复查 A2）");
+        Assert.IsTrue(PublicLinkRules.IsBroker(@"C:\Windows\System32\rundll32.exe"));
+        Assert.IsFalse(PublicLinkRules.IsBroker(@"C:\Program Files\Kettu\Kettu.exe"));
         Assert.AreEqual(@"app:c:\tools\a.exe", PublicLinkRules.AppKey(@"C:\Tools\A.exe"));
+
+        // 签名有效的按发行商 + exe 名认（复查 C §7.2 #54）：Squirrel 这类每次更新换文件夹的还是同一个来源
+        Assert.AreEqual(PublicLinkRules.PublisherKey("Discord Inc.", @"C:\Users\me\AppData\Local\Discord\app-1.0.9012\Discord.exe"),
+            PublicLinkRules.PublisherKey("Discord Inc.", @"C:\Users\me\AppData\Local\Discord\app-1.0.9013\Discord.exe"));
+        Assert.AreEqual("pub:discord inc.:discord.exe", PublicLinkRules.PublisherKey("Discord Inc.", @"C:\x\Discord.exe"));
+        Assert.AreNotEqual(PublicLinkRules.PublisherKey("Microsoft Corporation", @"C:\a\Teams.exe"),
+            PublicLinkRules.PublisherKey("Microsoft Corporation", @"C:\a\Code.exe"), "同一个发行商的不同程序分开认");
+        Assert.IsFalse(PublicLinkRules.PublisherKey("Evil\nCo", @"C:\x\a.exe").Contains('\n'), "管道一行一项，名字里不能有换行");
+
+        // 全屏程序、全屏 D3D、演示模式时不问不弹（复查 C §7.2 #81）
+        CollectionAssert.AreEqual(new[] { 2, 3, 4 }, Enumerable.Range(0, 8).Where(PublicLinkRules.IsQuiet).ToArray());
 
         // 名单：问过记下、新发来的在前、最多 50 个；一分钟内没变不重写
         var list = PublicLinkRules.Record(null, "cli", null, null, allowed: true, 1000);

@@ -194,7 +194,11 @@ public sealed record NotifyLink(string Title, string? Body, NotifyLink.Kind Leve
     /// openUrl 能不能打开（同 mac opens）：https / http（有主机）能；file:、本 App 自己的网址（绕一圈）一律不行；别的方案只在它的默认打开方式
     /// （handler：注册表里登记的那个 exe）就是发提示的那个程序（sender）时能——那是它自己的链接；交给别的程序的（ms-settings、ssh…）不行。
     /// </summary>
-    public static bool Opens(Uri url, string? handler, string? sender, IReadOnlySet<string> ownSchemes)
+    /// <remarks>
+    /// windowsDirectory：发送方在 Windows 目录里（系统自带的程序：替别人转手的 explorer、rundll32 已经不认，这里兜别的）只开 https / http——
+    /// search-ms:、ms-settings: 这类的默认打开方式就是它们自己，「发送方自己的链接」会成立（复查 A2：search-ms 能开远程 WebDAV 搜索，已知的钓鱼手法）。
+    /// </remarks>
+    public static bool Opens(Uri url, string? handler, string? sender, IReadOnlySet<string> ownSchemes, string? windowsDirectory = null)
     {
         var scheme = url.Scheme.ToLowerInvariant();
         if (ownSchemes.Contains(scheme) || scheme == "file")
@@ -207,25 +211,26 @@ public sealed record NotifyLink(string Title, string? Body, NotifyLink.Kind Leve
             return url.Host.Length > 0;
         }
 
-        return handler is not null && sender is not null && SamePath(handler, sender);
+        return handler is not null && sender is not null && SamePath(handler, sender) &&
+               !(windowsDirectory is { Length: > 0 } && Inside(sender, windowsDirectory));
     }
 
-    private static bool SamePath(string a, string b)
+    private static string Plain(string path)
     {
-        static string Plain(string path)
+        try
         {
-            try
-            {
-                return Path.GetFullPath(path.Trim('"')).TrimEnd('\\');
-            }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                return path;
-            }
+            return Path.GetFullPath(path.Trim('"')).TrimEnd('\\');
         }
-
-        return string.Equals(Plain(a), Plain(b), StringComparison.OrdinalIgnoreCase);
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path;
+        }
     }
+
+    private static bool Inside(string path, string folder)
+        => Plain(path).StartsWith(Plain(folder) + "\\", StringComparison.OrdinalIgnoreCase);
+
+    private static bool SamePath(string a, string b) => string.Equals(Plain(a), Plain(b), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 限频（同 mac Throttle，拍板第 9 项）：每个来源 Window 毫秒内最多 Burst 条，超了停 Pause 毫秒（这一下回 Mute，说一次）；
@@ -280,7 +285,7 @@ public sealed record NotifyLink(string Title, string? Body, NotifyLink.Kind Leve
 /// <summary>名单里的一个来源（设置页列它；存在这台电脑的设置里，不导出、不同步，同 mac 不注册默认值）。</summary>
 public sealed class ExternalSource
 {
-    /// <summary>认来源用的：程序「app:&lt;exe 完整路径，小写&gt;」、命令行「cli」。</summary>
+    /// <summary>认来源用的：签名有效的程序「pub:&lt;发行商&gt;:&lt;exe 名&gt;」、别的程序「app:&lt;exe 完整路径&gt;」（都是小写）、命令行「cli」。</summary>
     public string Key { get; set; } = string.Empty;
 
     /// <summary>程序的名字（收拾过）；null = 命令行。</summary>
@@ -342,9 +347,24 @@ public static class PublicLinkRules
     /// <summary>提示音：两声之间至少隔几毫秒。</summary>
     public const long SoundGap = 5_000;
 
-    /// <summary>程序的来源编号：按 exe 的完整路径（不分大小写）。ponytail: 不验 Authenticode 签名、不按发行商认（mac 按团队认）——
-    /// 程序换了安装位置（带版本号的文件夹）会当成新的来源再问一次；要跨版本认同一个程序时再按签名的发行商记。</summary>
+    /// <summary>提示音一声最多放几秒（同 mac soundLimit；自己选的长文件到点停）。</summary>
+    public const double SoundSeconds = 5;
+
+    /// <summary>没签名（或签名验不过）的程序的来源编号：按 exe 的完整路径（不分大小写，同 mac 没团队的按 bundle id + 位置）。</summary>
     public static string AppKey(string exePath) => "app:" + exePath.ToLowerInvariant();
+
+    /// <summary>
+    /// 签名有效的程序的来源编号：按签名的发行商 + exe 名（同 mac 有团队的按「团队 + bundle id」）——Squirrel 这类每次更新换一个带版本号的文件夹的、
+    /// 挪了安装位置的，还认得是同一个来源，不重问。发行商只取 WinVerifyTrust 验过的那张签名的名字（PublicLinks.Publisher）。
+    /// </summary>
+    public static string PublisherKey(string publisher, string exePath)
+        => "pub:" + NotifyLink.Clean(publisher, 100, keepsLines: false).ToLowerInvariant() + ":" + System.IO.Path.GetFileName(exePath).ToLowerInvariant();
+
+    /// <summary>
+    /// SHQueryUserNotificationState 的结果里哪几种算「这会儿别打扰」（同 mac 专注模式开着时：外来的不问、不弹）：
+    /// 2 全屏程序 / 演示设置（QUNS_BUSY）、3 全屏 D3D（QUNS_RUNNING_D3D_FULL_SCREEN）、4 演示模式（QUNS_PRESENTATION_MODE）。
+    /// </summary>
+    public static bool IsQuiet(int state) => state is 2 or 3 or 4;
 
     /// <summary>
     /// PE 头里的子系统（IMAGE_OPTIONAL_HEADER.Subsystem）：2 = 图形界面程序，3 = 控制台程序；读不出给 null。
@@ -390,7 +410,8 @@ public static class PublicLinkRules
     /// </summary>
     private static readonly string[] BrokerNames =
     {
-        "svchost.exe", "sihost.exe", "runtimebroker.exe", "dllhost.exe", "applicationframehost.exe", "wwahost.exe", "browser_broker.exe",
+        // explorer（Win+R、.url、快捷方式、「explorer.exe 网址」都是它转手）、rundll32（url.dll 的 FileProtocolHandler）：允许它一次 = 全放行（复查 A2）
+        "explorer.exe", "rundll32.exe", "svchost.exe", "sihost.exe", "runtimebroker.exe", "dllhost.exe", "applicationframehost.exe", "wwahost.exe", "browser_broker.exe",
         "services.exe", "smss.exe", "wininit.exe", "winlogon.exe", "csrss.exe",
     };
 
