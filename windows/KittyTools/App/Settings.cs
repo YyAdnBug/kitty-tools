@@ -936,6 +936,8 @@ internal static class SettingsService
 
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。
                 _current.RecordFps = Core.RecorderRules.NormalizeFps(_current.RecordFps);
+                // 保留普通历史不在档位上的规整到最近一档（同 mac Prefs 迁移；设置页、清理按同一个值）
+                _current.ClipboardRetentionDays = Core.RetentionChoice.Normalize(_current.ClipboardRetentionDays);
             }
             catch (Exception ex)
             {

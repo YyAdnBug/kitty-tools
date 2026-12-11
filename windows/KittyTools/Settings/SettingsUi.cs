@@ -248,6 +248,12 @@ internal static class SettingsUi
                 card.Padding = layout.Padding;
                 ((FrameworkElement)child).Margin = OuterMargins.TryGetValue((FrameworkElement)child, out var outerMargin) ? outerMargin.Value : layout.Margin;
                 SetSeparator(card, false);
+                // 建的时候就藏着的行（开关带出来的子行）也盯着：露出来时重连进框（原来只盯建的时候露着的，露出来的那行自成一张卡）
+                if (!layout.Watched)
+                {
+                    layout.Watched = true;
+                    child.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => GroupCards(content, spacing));
+                }
             }
         }
     }

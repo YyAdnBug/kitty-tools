@@ -907,14 +907,15 @@ internal sealed partial class SettingsWindow : Window
 
         BuildPage("hotkeys");
         _scroll.ChangeView(null, 0, null, disableAnimation: true);
-        if (_hotKeyCards.TryGetValue(action, out var card))
+        // 滚到这一族所在的那一节、描节标题（mac HotkeysTab focusedHotKeys：滚到节、节标题描一圈）；找不到节时描那一行
+        if ((_hotKeySections.TryGetValue(action, out var header) ? header : _hotKeyCards.GetValueOrDefault(action)) is { } target)
         {
             // 晚一拍再滚：页面刚建好时还没排好（同 OpenItem）
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                if (card.XamlRoot is not null)
+                if (target.XamlRoot is not null)
                 {
-                    Ring(card);
+                    Ring(target);
                 }
             });
         }
@@ -2152,6 +2153,15 @@ internal sealed partial class SettingsWindow : Window
         AddHeader(PageHeader("clipboard"));
         AddPreview(SettingsPreview.Scene.Clipboard, Feature.Clipboard);
         AddFeatureToggle(Feature.Clipboard);
+        // 用 Win+V 打开剪贴板（issue #66，Windows 独有，默认关）：怎么呼出面板，同 mac 这一类放在第一组「快捷键 ›」下面（原来在「粘贴」组第一行）。
+        // 这台电脑自己的设置；存了以后 ShellRuntime 按热键签名重注册，钩子跟着起停。
+        Anchor("clipboard.winV", AddToggle(T("用 Win+V 打开剪贴板"), T("按 Win+V 打开这里的剪贴板，不再弹系统自带的"),
+            SettingsService.Current.ClipboardWinV,
+            isOn =>
+            {
+                SettingsService.Current.ClipboardWinV = isOn;
+                SettingsService.Save();
+            }, T("以管理员身份运行的窗口里按 Win+V，打开的还是系统的。系统自带的剪贴板历史照样在后台记，用不着可以在 Windows 设置 › 系统 › 剪贴板 里关掉。")));
         AddClipboardLookRows();
         var service = ClipboardService.Instance;
         if (service is null)
@@ -2175,7 +2185,9 @@ internal sealed partial class SettingsWindow : Window
         var dayTitles = new[] { T("1 天"), T("1 周"), T("1 个月"), T("3 个月"), T("1 年"), T("永久") };
         _content.Children.Add(Ungated(Anchor("clipboard.retention", SettingsUi.Card(T("保留普通历史"), string.Empty, LimitCombo(
             dayTitles,
-            Math.Max(0, Array.IndexOf(days, settings.ClipboardRetentionDays) is var dayIndex and >= 0 ? dayIndex : 5),
+            // 不在档位上的（导进来的、旧版本存的 14 天这种）显示成规整后的那一档（同 mac Prefs 迁移：往上取最近的一档，超过一年算永久）；
+            // 启动时已经规整过（SettingsService.Load），这里兜一下
+            Array.IndexOf(days, RetentionChoice.Normalize(settings.ClipboardRetentionDays)),
             T("保留普通历史"),
             index => ClipboardPrune(service,
                 new RetentionLimits(days[index], (long)settings.ClipboardImageBudgetMB * 1_048_576),
@@ -2208,23 +2220,17 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
                 ReportCleanup(service.EnforceLimits());
             }), info: T("只算普通历史里的图片，收藏的不算。")))));
+        // 「普通 X · 留下的 Y」（mac imageUsage，体检 B2）：只有普通的算进「图片最多占用」，收藏和片段里的图分开写
+        var retainedImages = service.Store.Items.Where(ClipboardStore.IsRetained).Sum(item => (long)item.ImageBytes);
         _content.Children.Add(Ungated(Anchor("clipboard.imageUsage", SettingsUi.Card(T("图片当前占用"), string.Empty, new TextBlock
         {
-            Text = T("普通图片约 {0:F0} MB · 共 {1} 条", service.Store.OrdinaryImageBytes / 1_048_576.0, service.Store.Count),
+            Text = T("普通 {0} · 留下的 {1}", ByteText(service.Store.OrdinaryImageBytes), ByteText(retainedImages)),
             Foreground = Theme.SecondaryText(),
             VerticalAlignment = VerticalAlignment.Center,
         }))));
 
         // 粘贴
         _content.Children.Add(SettingsUi.Section(T("粘贴")));
-        // 用 Win+V 打开剪贴板（issue #66，Windows 独有，默认关）：这台电脑自己的设置；存了以后 ShellRuntime 按热键签名重注册，钩子跟着起停。
-        Anchor("clipboard.winV", AddToggle(T("用 Win+V 打开剪贴板"), T("按 Win+V 打开这里的剪贴板，不再弹系统自带的"),
-            settings.ClipboardWinV,
-            isOn =>
-            {
-                settings.ClipboardWinV = isOn;
-                SettingsService.Save();
-            }, T("以管理员身份运行的窗口里按 Win+V，打开的还是系统的。系统自带的剪贴板历史照样在后台记，用不着可以在 Windows 设置 › 系统 › 剪贴板 里关掉。")));
         Anchor("clipboard.pasteOnClick", AddToggle(T("单击条目直接粘贴"), string.Empty,
             settings.ClipboardPasteOnClick,
             isOn =>
@@ -2267,10 +2273,12 @@ internal sealed partial class SettingsWindow : Window
 
                 SettingsService.Save();
             })));
+        // 隐私框里的一行，右边一颗危险色按钮（mac DangerButton 在「隐私」那一节里）
         var clear = new Button
         {
             Content = T("立即清空普通历史…"),
             Foreground = Theme.Critical(),
+            HorizontalAlignment = HorizontalAlignment.Right,
         };
         clear.Click += async (_, _) =>
         {
@@ -2302,7 +2310,7 @@ internal sealed partial class SettingsWindow : Window
 
             BuildPage("clipboard");
         };
-        _content.Children.Add(Ungated(Anchor("clipboard.clearNow", clear)));
+        _content.Children.Add(Ungated(Anchor("clipboard.clearNow", SettingsUi.Row(clear))));
 
         // 不记录这些应用里的复制
         _content.Children.Add(Anchor("clipboard.excludedApps", (FrameworkElement)SettingsUi.Section(T("不记录这些应用里的复制"), null,
@@ -2351,6 +2359,14 @@ internal sealed partial class SettingsWindow : Window
             }, T("本机、内网和带登录令牌的网址不读。")));
     }
 
+    /// <summary>占用多少（「图片当前占用」那一行，mac .byteCount(style: .file)）：KB / MB / GB，按资源管理器的 1024 进位。</summary>
+    private static string ByteText(long bytes) => bytes switch
+    {
+        < 1_048_576 => $"{Math.Ceiling(bytes / 1024.0):F0} KB",
+        < 1_073_741_824 => $"{bytes / 1_048_576.0:F1} MB",
+        _ => $"{bytes / 1_073_741_824.0:F2} GB",
+    };
+
     /// <summary>设置 › 剪贴板 › 高级：面板大小、识字（面板位置、透镜、图片行、链接预览 PLAN-v44 挪到页上第一组，示意图也去掉了：预览就是页头那一块）。</summary>
     private void BuildClipboardAdvanced()
     {
@@ -2380,10 +2396,11 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 排除的应用：连成一个框的列表，一行一个（图标 + 显示名 + 灰色的 exe 名），下面一条「+ −」（mac 的名单都是 List + ListEditBar，PLAN-v44 §7）：
-    /// 「+」从正在运行的程序里选、或浏览一个 exe；点一行再按「−」（或 Delete）移除。
-    /// 存的还是 exe 名（同步、导出的格式不动）；图标和显示名从正在运行的同名程序里取，没在运行的只写 exe 名。
-    /// apps 是设置里那张名单本身（剪贴板「不记录」、片段「不展开」PLAN-v30 §1、平滑滚动的停用名单 PLAN-v31），改完重建 page 那一页。
+    /// 排除的应用（剪贴板「不记录」、片段「不展开」PLAN-v30 §1、平滑滚动的停用名单 PLAN-v31，三处共用）：照 mac 的名单（List(selection:)）——
+    /// 连成一个框的列表，一行图标 + 名字，没有先后、不能拖；点一行（或键盘落上去）那一行铺上选中底，「−」或 Delete 移除；
+    /// 下面一条「+ −」，「+」从正在运行的程序里选、或浏览一个 exe。
+    /// 存的还是 exe 名（同步、导出的格式不动）；图标和显示名从正在运行的同名程序里取，没在运行的写 exe 名（悬停看 exe 名）。
+    /// apps 是设置里那张名单本身，改完重建 page 那一页。
     /// </summary>
     private void BuildExcludedApps(List<string> apps, string page, string empty)
     {
@@ -2392,25 +2409,7 @@ internal sealed partial class SettingsWindow : Window
         var rows = new List<Border>();
         foreach (var app in apps.ToList())
         {
-            var path = running.FirstOrDefault(item => string.Equals(Path.GetFileName(item.Path), app, StringComparison.OrdinalIgnoreCase)).Path;
-            var line = new Grid { ColumnSpacing = 10 };
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var icon = new Border { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, Child = new FontIcon { Glyph = "\uE7C3", FontSize = 14, Foreground = Theme.SecondaryText() } };
-            if (path is not null)
-            {
-                _ = LoadAppIconAsync(icon, path);
-            }
-
-            line.Children.Add(icon);
-            var title = path is null ? Path.GetFileNameWithoutExtension(app) : AppDisplayName(path);
-            var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            names.Children.Add(new TextBlock { Text = title });
-            names.Children.Add(new TextBlock { Text = app, FontSize = 11, Foreground = Theme.SecondaryText() });
-            Grid.SetColumn(names, 1);
-            line.Children.Add(names);
-            var row = SettingsUi.Row(line);
-            AutomationProperties.SetName(row, T("{0}，{1}", title, app));
+            var (row, _) = AppListRow(app, running);
             // 「−」和 Delete 走这一项（ListEditBar / ListKey 认「删除」）
             SettingsUi.RememberAction(row, T("删除"), true, () =>
             {
@@ -2421,22 +2420,10 @@ internal sealed partial class SettingsWindow : Window
             rows.Add(row);
         }
 
-        if (rows.Count == 0)
-        {
-            _content.Children.Add(SettingsUi.Row(new TextBlock { Text = empty, Foreground = Theme.SecondaryText() }));
-        }
-        else
-        {
-            // 名单没有先后，拖动只是换个位置看（照存）
-            _content.Children.Add(ReorderableList(rows, listName, order =>
-            {
-                var current = apps.ToList();
-                apps.Clear();
-                apps.AddRange(order.Select(index => current[index]));
-                SettingsService.Save();
-                BuildPage(page);
-            }));
-        }
+        // 空着时框里一行次要字（mac 列表里的那一行）
+        _content.Children.Add(rows.Count == 0
+            ? (UIElement)SettingsUi.Row(new TextBlock { Text = empty, Foreground = Theme.SecondaryText() })
+            : ReorderableList(rows, listName, null));
 
         void Add(string exe)
         {
@@ -2451,15 +2438,71 @@ internal sealed partial class SettingsWindow : Window
             BuildPage(page);
         }
 
-        var choose = new Button();
-        AutomationProperties.SetName(choose, T("选择应用…"));
-        ToolTipService.SetToolTip(choose, T("选择应用…"));
+        var has = apps.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _content.Children.Add(ListEditBar(listName, AddAppButton(running, has, Add), T("移除所选的程序")));
+    }
+
+    /// <summary>
+    /// 名单里一个程序的一行（mac AppListRow）：20 的图标 + 名字（trailing 放在右边：停用快捷键那一行的「停哪些」）；悬停看 exe 名。
+    /// 行里垫一块藏着的选中底（四边各缩 4、圆角 5，mac List 选中的样子），PickListRow 点到哪一行就露哪一行的。
+    /// </summary>
+    private (Border Row, string Title) AppListRow(string exe, List<(string Path, string Name)> running, FrameworkElement? trailing = null)
+    {
+        var path = running.FirstOrDefault(item => string.Equals(Path.GetFileName(item.Path), exe, StringComparison.OrdinalIgnoreCase)).Path;
+        var line = new Grid { ColumnSpacing = 10 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var icon = new Border { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center, Child = new FontIcon { Glyph = "\uE7C3", FontSize = 14, Foreground = Theme.SecondaryText() } };
+        if (path is not null)
+        {
+            _ = LoadAppIconAsync(icon, path);
+        }
+
+        line.Children.Add(icon);
+        var title = path is null ? Path.GetFileNameWithoutExtension(exe) : AppDisplayName(path);
+        var name = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
+        Grid.SetColumn(name, 1);
+        line.Children.Add(name);
+        if (trailing is not null)
+        {
+            trailing.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(trailing, 2);
+            line.Children.Add(trailing);
+        }
+
+        var row = SettingsUi.Row(line);
+        if (row.Child is Grid grid)
+        {
+            grid.Children.Insert(0, new Border
+            {
+                Name = PickedMarkName,
+                Margin = new Thickness(-8, -6, -8, -6),
+                CornerRadius = new CornerRadius(5),
+                Background = Theme.Brush("Kitty.Accent", Theme.AccentColor),
+                Opacity = 0.2,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed,
+            });
+        }
+
+        ToolTipService.SetToolTip(row, exe);
+        AutomationProperties.SetName(row, T("{0}，{1}", title, exe));
+        return (row, title);
+    }
+
+    /// <summary>名单下面「+」的菜单：正在运行的程序（已经在名单里的灰着，同 mac）+「浏览 exe…」。</summary>
+    private Button AddAppButton(List<(string Path, string Name)> running, IReadOnlySet<string> has, Action<string> add)
+    {
+        var button = new Button();
+        AutomationProperties.SetName(button, T("选择应用…"));
+        ToolTipService.SetToolTip(button, T("选择应用…"));
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var runningMenu = new MenuFlyoutSubItem { Text = T("正在运行的程序") };
         foreach (var (path, name) in running.Take(40))
         {
-            var item = new MenuFlyoutItem { Text = name };
-            item.Click += (_, _) => Add(path);
+            var item = new MenuFlyoutItem { Text = name, IsEnabled = !has.Contains(Path.GetFileName(path)) };
+            item.Click += (_, _) => add(path);
             runningMenu.Items.Add(item);
         }
 
@@ -2477,12 +2520,12 @@ internal sealed partial class SettingsWindow : Window
             var file = await picker.PickSingleFileAsync();
             if (file is not null && !string.IsNullOrEmpty(file.Path))
             {
-                Add(file.Path);
+                add(file.Path);
             }
         };
         menu.Items.Add(browse);
-        choose.Flyout = menu;
-        _content.Children.Add(ListEditBar(listName, choose, T("移除所选的程序")));
+        button.Flyout = menu;
+        return button;
     }
 
     /// <summary>正在运行、有窗口的程序（去重，按显示名排）：给「选择应用…」用。</summary>
@@ -2806,15 +2849,16 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>
     /// 有序列表（翻译服务、网页搜索、状态、提醒；mac orderedList）：拖动排序；键盘（PLAN-v23 L1）Enter 打开、Delete 删（自己加的先确认，
     /// 同右键菜单）、Alt + ↑ / ↓ 上移下移，挪完 / 删完焦点留在列表里那个位置上。
+    /// moved 是 null：没有先后的名单（mac 不记录 / 不展开 / 停用快捷键的程序：List(selection:) 不排序），不能拖。
     /// </summary>
-    private ListView ReorderableList(IReadOnlyList<Border> rows, string name, Action<IReadOnlyList<int>> moved)
+    private ListView ReorderableList(IReadOnlyList<Border> rows, string name, Action<IReadOnlyList<int>>? moved)
     {
         var list = new ListView
         {
             SelectionMode = ListViewSelectionMode.None,
-            CanDragItems = true,
-            CanReorderItems = true,
-            AllowDrop = true,
+            CanDragItems = moved is not null,
+            CanReorderItems = moved is not null,
+            AllowDrop = moved is not null,
             Padding = new Thickness(0),
         };
         ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
@@ -2871,7 +2915,7 @@ internal sealed partial class SettingsWindow : Window
         list.DragItemsCompleted += (_, _) =>
         {
             var order = list.Items.OfType<ListViewItem>().Select(item => item.Tag is int index ? index : -1).ToList();
-            if (order.All(index => index >= 0) && !order.SequenceEqual(Enumerable.Range(0, order.Count)))
+            if (moved is not null && order.All(index => index >= 0) && !order.SequenceEqual(Enumerable.Range(0, order.Count)))
             {
                 moved(order);
             }
@@ -2886,10 +2930,27 @@ internal sealed partial class SettingsWindow : Window
 
     private void PickListRow(string name, Border row)
     {
+        // 程序名单的行带一块选中底（AppListRow）：点了 / 键盘落上去的那一行铺上，原来那一行撤掉（mac List 的选中）；别的列表没有这块，不变
+        if (_listPicked.TryGetValue(name, out var old))
+        {
+            ShowPicked(old, false);
+        }
+
         _listPicked[name] = row;
+        ShowPicked(row, true);
         if (_listRemove.TryGetValue(name, out var minus))
         {
             minus.IsEnabled = true;
+        }
+    }
+
+    private const string PickedMarkName = "KittyListPicked";
+
+    private static void ShowPicked(Border row, bool picked)
+    {
+        if (row.Child is Grid grid && grid.Children.OfType<Border>().FirstOrDefault(child => child.Name == PickedMarkName) is { } mark)
+        {
+            mark.Visibility = picked ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -3344,23 +3405,24 @@ internal sealed partial class SettingsWindow : Window
         // 截完图放哪（PLAN-v9 S7；PLAN-v35 D4 加了晾衣绳，同 mac 三选一、同序）：PLAN-v44 同 mac 44d44fe1 挪到第一组、页头预览底下，
         // 换成三张缩略图（设置焕新 A5），左边那句随选项换
         var placements = new[] { "card", "clothesline", "none" };
-        // 晾衣绳挂的是截图历史里的条目：历史关着时说一声，旁边一个链接推进去打开（mac 同一句；设置改版起历史在子页里）
-        var historyOff = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Margin = new Thickness(12, 2, 12, 6),
-        };
-        historyOff.Children.Add(new TextBlock
+        // 晾衣绳挂的是截图历史里的条目：历史关着时说一声，右边一个链接推进去打开（mac 同一句；设置改版起历史在子页里）。
+        // 是「截完图放哪」那一组里的一行（mac 组里一行：橙字 + 右边「去打开」），不是框外的字
+        var historyOffLine = new Grid { ColumnSpacing = 8 };
+        historyOffLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        historyOffLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        historyOffLine.Children.Add(new TextBlock
         {
             Text = T("晾衣绳挂的是截图历史，先打开截图历史"),
             FontSize = 12,
             Foreground = Theme.Caution(),
+            TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
-        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = 12 };
+        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         openHistory.Click += (_, _) => OpenSubpage("screenshot", "history");
-        historyOff.Children.Add(openHistory);
+        Grid.SetColumn(openHistory, 1);
+        historyOffLine.Children.Add(openHistory);
+        var historyOff = SettingsUi.Row(historyOffLine);
         void ShowHistoryOff(string placement)
             => historyOff.Visibility = placement == "clothesline" && !SettingsService.Current.ShotHistory ? Visibility.Visible : Visibility.Collapsed;
         Anchor("screenshot.placement", AddCard(Thumbnails.Row(T("截完图放哪"), index => PlacementNote(placements[index]),
@@ -3380,23 +3442,19 @@ internal sealed partial class SettingsWindow : Window
 
         static string PlacementNote(string placement) => placement switch
         {
-            "none" => T("截完不出缩略图，照样进历史"),
+            "none" => T("只在右下角闪一下，照样进历史"),
             "clothesline" => T("挂到屏幕顶上的绳子上，最多 8 张"),
             _ => T("角落留一张缩略图"),
         };
 
 
-        // 快速保存到：功能关着也能改（mac 这一行在变灰的那块外面）
+        // 快速保存到：功能关着也能改（mac 这一行在变灰的那块外面）。截图和录制同一个文件夹（mac 同一个偏好、同一行），见 SaveFolderNote
         _content.Children.Add(Ungated(new Border { Height = 8 }));
         var saveFolder = Ungated(Anchor("screenshot.saveFolder", SaveFolderRow(
             T("快速保存到"),
-            string.IsNullOrWhiteSpace(SettingsService.Current.ScreenshotSaveFolder)
-                ? ScreenshotOutput.DefaultFolder()
-                : SettingsService.Current.ScreenshotSaveFolder!,
-            !string.IsNullOrWhiteSpace(SettingsService.Current.ScreenshotSaveFolder),
-            folder => SettingsService.Current.ScreenshotSaveFolder = folder,
-            T("Ctrl+S 存到这里"),
-            T("按 Ctrl+S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号。没选过时存到系统的「屏幕截图」文件夹。"))));
+            ScreenshotOutput.SaveFolder,
+            SaveFolderNote(recording: false),
+            T("按 Ctrl+S 或工具栏的「存储」存到这里，文件名是「截图 日期 时间.png」，重名自动加序号；录屏、录音也存这里。没选过时截图存到系统的「屏幕截图」文件夹，录屏、录音存到「视频」里的「Screen Recordings」（同系统的截图工具）。"))));
         _content.Children.Add(saveFolder);
         // 照 mac 分三组：保存到 ｜ 拷贝为 + 圆角 ｜ 快门声
         _content.Children.Add(Ungated(new Border { Height = 8 }));
@@ -3414,23 +3472,68 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.ScreenshotCopyAs = copyKinds[index];
                 SettingsService.Save();
             }, T("选 {0} 文件时，剪贴板里是一个图片文件，和复制一个文件一样：只认文件的跨电脑剪贴板工具也传得过去；只收图像的程序粘不进去。", fileKind)));
-        // 截图圆角（PLAN-v26 S4，D5 = A：框选默认直角，单击整扇窗口跟窗口自己的圆角）
-        var radii = new[] { 0, 4, 8, 12, 16, 20, 24 };
-        // 副标题跟着「窗口截图带阴影」换（mac cornerSubtitle：开着时单击整扇窗口截的是窗口原形）
-        Anchor("screenshot.corners", AddCombo(T("截图圆角"),
-            SettingsService.Current.ScreenshotWindowShadow ? T("拖出来的框和截图用它，整扇窗口按自己的") : T("框选的框和截出来的图都是这个圆角"), radii.Select(radius => radius == 0 ? T("直角") : $"{radius}").ToArray(),
-            Math.Max(0, Array.IndexOf(radii, (int)Math.Round(SettingsService.Current.ScreenshotCornerRadius))),
-            index =>
+        // 截图圆角（PLAN-v26 S4，D5 = A：框选默认直角，单击整扇窗口跟窗口自己的圆角）：照 mac 一条滑块 0–24、一格 2，右边读数「N 点」，拖到最左写「直角」
+        // （原来是 0 / 4 / … / 24 的下拉：mac 同步来的 6、10 这种不在档上的值显示成「直角」）
+        static string CornerText(int radius) => radius > 0 ? T("{0} 点", radius) : T("直角");
+        var cornerRadius = (int)Math.Clamp(Math.Round(SettingsService.Current.ScreenshotCornerRadius), 0, 24);
+        var cornerReadout = new TextBlock
+        {
+            Text = CornerText(cornerRadius),
+            Width = 48,
+            TextAlignment = TextAlignment.Right,
+            MaxLines = 1,
+            Foreground = Theme.SecondaryText(),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var cornerSlider = new Slider
+        {
+            Minimum = 0,
+            Maximum = 24,
+            StepFrequency = 2,
+            SmallChange = 2,
+            LargeChange = 4,
+            Value = cornerRadius,
+            Width = 140,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(cornerSlider, T("截图圆角"));
+        var lastCorner = cornerRadius;
+        cornerSlider.ValueChanged += (_, args) =>
+        {
+            var next = (int)Math.Round(args.NewValue / 2) * 2;
+            if (next == lastCorner)
             {
-                SettingsService.Current.ScreenshotCornerRadius = radii[index];
-                SettingsService.Save();
-            }, T("选「直角」就没有圆角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。")));
+                return;
+            }
+
+            lastCorner = next;
+            cornerReadout.Text = CornerText(next);
+            SettingsService.Current.ScreenshotCornerRadius = next;
+            SettingsService.Save();
+        };
+        var corners = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        corners.Children.Add(cornerSlider);
+        corners.Children.Add(cornerReadout);
+        // 副标题跟着「窗口截图带阴影」换（mac cornerSubtitle：开着时单击整扇窗口截的是窗口原形）
+        Anchor("screenshot.corners", AddCard(SettingsUi.Card(T("截图圆角"),
+            SettingsService.Current.ScreenshotWindowShadow ? T("拖出来的框和截图用它，整扇窗口按自己的") : T("框选的框和截出来的图都是这个圆角"),
+            corners,
+            info: T("拖到最左是直角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。"))));
         _content.Children.Add(new Border { Height = 8 });
         // 快门声（PLAN-v9 S6）：右边先是「试听」，再是开关。
         var shutter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        var listen = new Button { Content = new FontIcon { Glyph = "\uE767", FontSize = 14 }, Padding = new Thickness(8, 4, 8, 4) };
+        // 「试听」：无边框的图标钮（mac .borderless + labelStyle(.iconOnly)），悬停提示「试听快门声」
+        var listen = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE767", FontSize = 14 },
+            Padding = new Thickness(6, 4, 6, 4),
+            MinWidth = 0,
+            MinHeight = 0,
+            BorderThickness = new Thickness(0),
+        };
+        SettingsUi.Plain(listen, Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)), Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0)));
         AutomationProperties.SetName(listen, T("试听快门声"));
-        ToolTipService.SetToolTip(listen, T("试听"));
+        ToolTipService.SetToolTip(listen, T("试听快门声"));
         listen.Click += (_, _) => ShotFeedback.PlayShutter(force: true);
         // 快门声关着时「试听」是灰的（PLAN-v23 L3，mac .disabled(!shutterSound)）
         listen.IsEnabled = SettingsService.Current.ScreenshotShutterSound;
@@ -3484,7 +3587,7 @@ internal sealed partial class SettingsWindow : Window
                     // 开关带出的子行淡入（设置焕新 A7，mac $x.revealsRows）
                     Reveal(daysCard, sizeCard);
                 }
-            }, T("截图、长截图、钉过的图和录屏录音都留在这里；打码会直接打进存下的图。历史只在这台电脑上，不跟着同步。"))));
+            }, T("截图、长截图、录屏录音都留在这里；打码会直接打进存下的图。历史只在这台电脑上，不跟着同步。"))));
         // 两个上限：换到会删掉历史的那一档先问，取消回原值（第四轮体检 E24，同剪贴板 E4）。管数据的：功能关着也能改（PLAN-v28：不进恢复默认）
         var days = new[] { 7, 30, 90, 0 };
         var dayTitles = new[] { T("7 天"), T("30 天"), T("90 天"), T("一直留着") };
@@ -3557,7 +3660,8 @@ internal sealed partial class SettingsWindow : Window
             BuildPage("screenshot");
         };
         historyButtons.Children.Add(clearHistory);
-        _content.Children.Add(Ungated(Anchor("screenshot.historyOpen", SettingsUi.Row(historyButtons))));
+        // 打开、清空分两项登记（同 mac），落到的都是这一行
+        _content.Children.Add(Ungated(Anchor("screenshot.historyOpen", Anchor("screenshot.historyClear", SettingsUi.Row(historyButtons)))));
         // 会删数据：页脚留一句（PLAN-v28 X6）
         _content.Children.Add(Ungated(SettingsUi.Footnote(T("超过保留期或占用时先删最旧的；存到文件夹里的不动。"))));
     }
@@ -3604,7 +3708,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 settings.ScreenshotDelay = delays[index];
                 SettingsService.Save();
-            }, T("数完再进框选，工具提示、菜单这类一按键就消失的也截得到；快捷键在快捷键页设。")));
+            }, T("数完再冻结屏幕、开始框选，工具提示、菜单这类一按键就消失的也截得到。倒数时按 Esc 或点「取消」取消，点「现在截」马上截；快捷键在快捷键页设。")));
 
         // 框选（PLAN-v26 S1，mac 0.10.0 f638e46f；工具栏位置 PLAN-v12 N4；保持原色 PLAN-v16 S2）
         _content.Children.Add(new Border { Height = 8 });
@@ -3672,14 +3776,49 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             }, T("Ctrl+C 拷贝、Ctrl+A 全选，右键翻译、搜索、查词；空白处照旧拖着挪，按住 Alt 在哪都能挪。")));
         _content.Children.Add(new Border { Height = 8 });
+        // 接换行下面的实时对照（mac JoinLinesPreview）：两段四行的识别结果（一段中文、一段英文，看两种接法），开关打开时照 OcrText.Text 分段接好；
+        // 拨了换一份、淡入。同一组里的一行（mac 在那一节里）
+        var joinSample = new TextBlock
+        {
+            Text = OcrText.Text(JoinLinesSample, settings.OcrJoinLines),
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 12,
+            Foreground = Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var joinPreview = new Border
+        {
+            Child = joinSample,
+            Padding = new Thickness(8),
+            CornerRadius = new CornerRadius(6),
+            Background = Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)),
+        };
+        AutomationProperties.SetName(joinPreview, T("效果示例"));
+        AutomationProperties.SetHelpText(joinPreview, joinSample.Text);
         Anchor("screenshot.joinLines", AddToggle(T("识字后把同一段里的换行接起来"), string.Empty,
             settings.OcrJoinLines,
             value =>
             {
                 settings.OcrJoinLines = value;
                 SettingsService.Save();
+                joinSample.Text = OcrText.Text(JoinLinesSample, value);
+                AutomationProperties.SetHelpText(joinPreview, joinSample.Text);
+                Motion.Appear(joinSample);
             }, T("段和段之间保留换行：中文、日文的行直接接上，其它文字之间加空格。识字和截图翻译都看这个；只在本机用 Windows 的识字组件。框选里有二维码或条码时复制它的内容。")));
+        _content.Children.Add(SettingsUi.Row(joinPreview));
     }
+
+    /// <summary>
+    /// 「接换行」对照的四行（mac JoinLinesPreview.sample 换成左上原点的像素）：行高 100、行距 30，两段之间空 150（大于 1.2 倍行高，算两段）。
+    /// 示例故意一段中文、一段英文，不翻。
+    /// </summary>
+    private static readonly OcrLine[] JoinLinesSample =
+    {
+        new("敏捷的棕色狐狸", new RectD(100, 100, 700, 100)),
+        new("跳过了懒狗。", new RectD(100, 230, 600, 100)),
+        new("The quick brown", new RectD(100, 480, 750, 100)),
+        new("fox jumps over it.", new RectD(100, 610, 700, 100)),
+    };
 
     /// <summary>
     /// 设置 › 录制（PLAN-v28 §1.4，照 mac RecordTab）：启用 ｜ 保存到 ｜ 录屏（清晰度、倒数、光标、系统声音、麦克风、录哪个麦克风）｜
@@ -3737,7 +3876,8 @@ internal sealed partial class SettingsWindow : Window
             }));
         // 显示按键、显示按键时（PLAN-v44，同 mac 44d44fe1：预览底下那颗按键胶囊画的就是它，从「高级」挪到显示光标下面）
         Border? keysMode = null;
-        Anchor("record.keysShown", AddToggle(T("显示按键"), T("按下的键在画面底部显示成胶囊"),
+        // 登记 id 同 mac：mac 的 record.keysShown 是「显示按键时」那一行；Windows 独有的开关叫 record.showKeys
+        Anchor("record.showKeys", AddToggle(T("显示按键"), T("按下的键在画面底部显示成胶囊"),
             SettingsService.Current.RecordKeys,
             value =>
             {
@@ -3750,7 +3890,7 @@ internal sealed partial class SettingsWindow : Window
 
                 RefreshPreview();
             }));
-        keysMode = Anchor("record.keysMode", AddSegmented(T("显示按键时"), string.Empty, new[] { T("全部按键"), T("只显示快捷键") },
+        keysMode = Anchor("record.keysShown", AddSegmented(T("显示按键时"), string.Empty, new[] { T("全部按键"), T("只显示快捷键") },
             SettingsService.Current.RecordKeysShortcutsOnly ? 1 : 0,
             index =>
             {
@@ -3788,15 +3928,30 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Save();
             })));
 
-        // 保存到、录哪个麦克风（PLAN-v44，同 mac 44d44fe1：挪到录屏、录音两节下面）
+        // 保存到、录哪个麦克风（PLAN-v44，同 mac 44d44fe1：挪到录屏、录音两节下面）。和截图的「快速保存到」是同一个文件夹（mac 同一个偏好、同一行）
         _content.Children.Add(Ungated(new Border { Height = 8 }));
         _content.Children.Add(Ungated(Anchor("record.saveFolder", SaveFolderRow(
             T("保存到"),
-            RecordingHost.Folder,
-            !string.IsNullOrWhiteSpace(SettingsService.Current.RecordDirectory),
-            folder => SettingsService.Current.RecordDirectory = folder,
-            T("和截图的「快速保存到」分开"),
-            T("文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。没选过时存到「视频」里的「Screen Recordings」。")))));
+            string.IsNullOrWhiteSpace(SettingsService.Current.ScreenshotSaveFolder) ? RecordingHost.DefaultFolder : ScreenshotOutput.SaveFolder,
+            SaveFolderNote(recording: true),
+            T("文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。和截图的「快速保存到」是同一个；没选过时录屏、录音存到「视频」里的「Screen Recordings」，截图存到系统的「屏幕截图」文件夹。")))));
+        // 升级上来的：以前在这一页单独选过录屏文件夹的，录屏、录音照旧存那里，这一行看得见、点一下改成跟上面同一个（不悄悄丢掉那个文件夹）
+        if (!string.IsNullOrWhiteSpace(SettingsService.Current.RecordDirectory))
+        {
+            var separate = SettingsService.Current.RecordDirectory!;
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+            controls.Children.Add(FolderLabel(T("录屏、录音另存在"), separate));
+            var merge = new Button { Content = T("改存到上面") };
+            AutomationProperties.SetName(merge, T("录屏、录音也存到「保存到」那个文件夹"));
+            merge.Click += (_, _) =>
+            {
+                SettingsService.Current.RecordDirectory = null;
+                SettingsService.Save();
+                BuildPage(_currentPage);
+            };
+            controls.Children.Add(merge);
+            _content.Children.Add(Ungated(Anchor("record.separateFolder", SettingsUi.Card(T("录屏、录音另存在"), T("以前单独选的文件夹，录屏、录音现在还存这里"), controls))));
+        }
 
         AddMicrophoneDeviceRow();
 
@@ -3839,30 +3994,19 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 「快速保存到」「保存到」那一行（mac SaveDirectoryRow）：文件夹图标 + 资源管理器里的名字（悬停看完整路径）+
-    /// 选过时「恢复默认」+「更改…」。set(null) = 恢复默认。
+    /// 「快速保存到」「保存到」那一行（mac SaveDirectoryRow：截图页、录制页是同一个设置 ScreenshotSaveFolder、同一行）：文件夹图标 + 资源管理器里的名字
+    /// （悬停看完整路径）+ 选过时「恢复默认」+「更改…」。folder 是这一页此刻显示的位置（没选过时截图、录制各有各的系统默认位置）。
     /// </summary>
-    private Border SaveFolderRow(string title, string folder, bool customized, Action<string?> set, string detail = "", string? info = null)
+    private Border SaveFolderRow(string title, string folder, string detail, string info)
     {
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        name.Children.Add(new FontIcon { Glyph = "\uE8B7", FontSize = 14, Foreground = Theme.SecondaryText() });
-        name.Children.Add(new TextBlock
-        {
-            Text = ShellIcons.DisplayName(folder),
-            MaxWidth = 200,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = Theme.SecondaryText(),
-        });
-        ToolTipService.SetToolTip(name, folder);
-        AutomationProperties.SetName(name, T("{0}：{1}", title, folder));
-        controls.Children.Add(name);
-        if (customized)
+        controls.Children.Add(FolderLabel(title, folder));
+        if (!string.IsNullOrWhiteSpace(SettingsService.Current.ScreenshotSaveFolder))
         {
             var reset = new HyperlinkButton { Content = T("恢复默认") };
             reset.Click += (_, _) =>
             {
-                set(null);
+                SettingsService.Current.ScreenshotSaveFolder = null;
                 SettingsService.Save();
                 BuildPage(_currentPage);
             };
@@ -3879,7 +4023,7 @@ internal sealed partial class SettingsWindow : Window
                 var result = await picker.PickSingleFolderAsync();
                 if (result is not null && !string.IsNullOrEmpty(result.Path))
                 {
-                    set(result.Path);
+                    SettingsService.Current.ScreenshotSaveFolder = result.Path;
                     SettingsService.Save();
                     BuildPage(_currentPage);
                 }
@@ -3892,6 +4036,46 @@ internal sealed partial class SettingsWindow : Window
         };
         controls.Children.Add(change);
         return SettingsUi.Card(title, detail, controls, info: info);
+    }
+
+    /// <summary>文件夹图标 + 资源管理器里的名字（最宽 200，悬停看完整路径）。</summary>
+    private static FrameworkElement FolderLabel(string title, string folder)
+    {
+        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        name.Children.Add(new FontIcon { Glyph = "\uE8B7", FontSize = 14, Foreground = Theme.SecondaryText() });
+        name.Children.Add(new TextBlock
+        {
+            Text = ShellIcons.DisplayName(folder),
+            MaxWidth = 200,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = Theme.SecondaryText(),
+        });
+        ToolTipService.SetToolTip(name, folder);
+        AutomationProperties.SetName(name, T("{0}：{1}", title, folder));
+        return name;
+    }
+
+    /// <summary>
+    /// 截图「快速保存到」、录制「保存到」的副标题（同一个文件夹，mac「录屏、录音也存这里」「和截图的「快速保存到」是同一个」）。
+    /// 没选过时两边的系统默认位置不一样（截图在「屏幕截图」，录屏、录音在「视频 › Screen Recordings」，同系统的截图工具），说成「选了以后…」；
+    /// 以前在录制页单独选过录屏文件夹的（RecordDirectory），截图页写出录屏、录音存在哪，录制页下面另有一行能改过来。
+    /// </summary>
+    private static string SaveFolderNote(bool recording)
+    {
+        var settings = SettingsService.Current;
+        if (!recording && !string.IsNullOrWhiteSpace(settings.RecordDirectory))
+        {
+            return T("录屏、录音另存在「{0}」，在录制页能改", ShellIcons.DisplayName(settings.RecordDirectory!));
+        }
+
+        var chosen = !string.IsNullOrWhiteSpace(settings.ScreenshotSaveFolder);
+        return (recording, chosen) switch
+        {
+            (false, true) => T("录屏、录音也存这里"),
+            (false, false) => T("选了以后录屏、录音也存这里"),
+            (true, true) => T("和截图的「快速保存到」是同一个"),
+            _ => T("选了以后截图也存这里"),
+        };
     }
 
     /// <summary>
@@ -3980,11 +4164,25 @@ internal sealed partial class SettingsWindow : Window
     {
         AddHeader(PageHeader("hotkeys"));
         _hotKeyBoxes.Clear();
+        _hotKeySections.Clear();
         foreach (var (title, actions) in VisibleHotKeySections())
         {
-            _content.Children.Add(SettingsUi.Section(title));
+            // 节标题外面包一圈（平时透明）：从功能页「快捷键 ›」过来时描它（mac settingsHighlight 描的是节标题），见 OpenHotKey
+            // （字的位置不变：原来节标题左、上各空 12，现在 = 框外 0 / 8 + 描边 2 + 框里 10 / 2）
+            var section = (FrameworkElement)SettingsUi.Section(title);
+            section.Margin = new Thickness(10, 2, 10, 0);
+            var header = new Border
+            {
+                Child = section,
+                BorderThickness = new Thickness(2),
+                BorderBrush = new SolidColorBrush(Colors.Transparent),
+                CornerRadius = new CornerRadius(6),
+                Margin = new Thickness(0, 8, 0, 0),
+            };
+            _content.Children.Add(header);
             foreach (var action in actions)
             {
+                _hotKeySections[action] = header;
                 if (SettingsDefaults.Find(action) is { } definition)
                 {
                     _content.Children.Add(HotKeyRow(definition));
@@ -3992,16 +4190,27 @@ internal sealed partial class SettingsWindow : Window
             }
         }
 
-        // 先后同 mac HotkeysTab：全局 → 截图时（PLAN-v18 S3，.ShotKeys.cs）→ 面板里的按键 → 按应用停用（PLAN-v17 H5 H7，.HotKeyBlock.cs）（REVIEW R90）
+        // 先后同 mac HotkeysTab：全局 → 截图时（PLAN-v18 S3，.ShotKeys.cs）→ 全屏游戏时停用（mac「输密码时加按 ⌃」那个位置）→ 面板里的按键
+        // → 按应用停用（PLAN-v17 H5 H7，.HotKeyBlock.cs）（REVIEW R90）
         BuildShotKeys();
+        // 全屏游戏时停用快捷键（Windows 独有，默认开）：单独一组、没有组标题，同 mac「输密码时加按 ⌃」（HotkeysTab.swift:82-93）
+        _content.Children.Add(new Border { Height = 8 });
+        Anchor("hotkeys.fullscreen", AddToggle(T("全屏游戏时停用快捷键"), T("独占全屏的游戏和演示模式里不响应"),
+            SettingsService.Current.HotKeyBlockFullscreen,
+            isOn =>
+            {
+                SettingsService.Current.HotKeyBlockFullscreen = isOn;
+                SettingsService.Save();
+            }, T("全屏看视频、F11 的网页不算。无边框全屏的游戏认不出来，要的话加进下面「在这些应用里停用」的名单。")));
         _content.Children.Add(new Border { Height = 8 });
         Anchor("hotkeys.panels", AddShortcutsRow(null, T("面板里的按键"), T("剪贴板、启动器、翻译浮窗和截图里按什么键，都在速查表里")));
-        _content.Children.Add(SettingsUi.Footnote(
-            T("点录制框后按下新组合；Esc 取消，Backspace 或 Delete 清除，右键可恢复默认。至少带 Ctrl 或 Alt，或者单独一个 F1–F24；也可以连按两下 Ctrl、Alt 或 Shift。")));
-        // 「全部恢复默认」管整页（PLAN-v29 G9，.ShotKeys.cs）：在这一组下面（同 mac「面板里的按键」那组页脚），截图关着也在
-        AddResetAllHotKeys();
+        // 页脚左边是说明，右边「全部恢复默认」（管整页，PLAN-v29 G9，.ShotKeys.cs；mac 页脚那行右边的强调色链接，一直能点），截图关着也在
+        AddResetAllHotKeys(T("点录制框后按下新组合；Esc 取消，Backspace 或 Delete 清除，右键可恢复默认。至少带 Ctrl 或 Alt，或者单独一个 F1–F24；也可以连按两下 Ctrl、Alt 或 Shift。"));
         BuildHotKeyBlocks();
     }
+
+    /// <summary>快捷键页每个动作所在的那一节的节标题（OpenHotKey 描它）。</summary>
+    private readonly Dictionary<string, Border> _hotKeySections = new();
 
     /// <summary>
     /// 快捷键的分组（同 mac HotKeyAction.sections，和托盘菜单、速查表同名同序）：关着的功能的动作去掉、空了的节去掉；
@@ -4124,6 +4333,24 @@ internal sealed partial class SettingsWindow : Window
         var card = SettingsUi.Card(
             SettingsDefaults.RowTitleShown(action), failure ?? hint ?? string.Empty, recorder, leading: HotKeyTile(action), problem: failure is not null);
         _hotKeyCards[action] = card;
+        // 右键「在主界面显示」（mac HotKeyRow contextMenu，issue #60）：主界面里列的动作才有；读写同 设置 › 通用 › 主界面 那张表（HomeHidden）。
+        // 点在录制框上出录制框自己的菜单（恢复默认、清除）
+        if (!HomeLayout.Unlisted.Contains(action))
+        {
+            var home = new ToggleMenuFlyoutItem { Text = T("在主界面显示") };
+            home.Click += (_, _) =>
+            {
+                var settings = SettingsService.Current;
+                var hidden = HomeLayout.Ids(settings.HomeHidden).ToHashSet(StringComparer.Ordinal);
+                settings.HomeHidden = HomeLayout.HiddenText(HomeLayout.Hiding(hidden, action, !home.IsChecked));
+                SettingsService.Save();
+            };
+            var menu = new MenuFlyout { Items = { home } };
+            // 打开时现读（主界面那一页、主界面自己的右键都能改它）
+            menu.Opening += (_, _) => home.IsChecked = !HomeLayout.Ids(SettingsService.Current.HomeHidden).Contains(action);
+            card.ContextFlyout = menu;
+        }
+
         return card;
     }
 

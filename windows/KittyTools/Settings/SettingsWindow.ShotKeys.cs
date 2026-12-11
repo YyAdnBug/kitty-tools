@@ -2,7 +2,7 @@
 // 标注里有效、单个键也行。录制框和全局那几行共用一套（_recordingAction 带 shot: 前缀）。
 // 截图功能关着时不列，录屏那一行跟着录制功能、截图翻译那一行跟着翻译功能。键的存法、能录什么在 Core ShotKeys。
 // 「全部恢复默认」管整页（PLAN-v29 G9，mac 3a78f6dd issue #67）：原来在第二组底下、只管截图时的键，删掉的全局键点了不回来；
-// 现在在「面板里的按键」那一组下面（截图关着也在），全局快捷键和截图时的键一起回到默认、当场重新注册，底部提示带「撤销」。
+// 现在是「面板里的按键」那一组页脚右边的链接（截图关着也在，一直能点），全局快捷键和截图时的键一起回到默认、当场重新注册，底部提示带「撤销」。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -104,23 +104,30 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 快捷键页的「全部恢复默认」（PLAN-v29 G9）：全局快捷键（关着的功能、没添加的插件的也算：留着的话可能占着别的动作的默认键）和截图时的键
-    /// 全部回到默认、当场重新注册；底部提示「已恢复默认 · N 个快捷键」带「撤销」——只放回现在还是默认的（恢复之后又录的、同步落下的不盖，同 mac）。
-    /// 一个都没改过时灰着。启动器命令的快捷键不归它（在 启动器 › 命令和别名 里，同 mac）。
+    /// 快捷键页「面板里的按键」那一组的页脚（PLAN-v29 G9；mac HotkeysTab 页脚那一行）：左边是说明，右边强调色的「全部恢复默认」，一直能点。
+    /// 点了全局快捷键（关着的功能、没添加的插件的也算：留着的话可能占着别的动作的默认键）和截图时的键全部回到默认、当场重新注册；
+    /// 底部提示「已恢复默认 · N 个快捷键」带「撤销」——只放回现在还是默认的（恢复之后又录的、同步落下的不盖，同 mac）。
+    /// 本来就都是默认的什么都不做、不出提示（同 mac）。启动器命令的快捷键不归它（在 启动器 › 命令和别名 里，同 mac）。
     /// </summary>
-    private void AddResetAllHotKeys()
+    private void AddResetAllHotKeys(string footnote)
     {
-        var settings = SettingsService.Current;
-        var button = new Button
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(SettingsUi.Footnote(footnote));
+        var button = new HyperlinkButton
         {
             Content = T("全部恢复默认"),
-            IsEnabled = ChangedHotKeys(settings).Count > 0 || settings.ScreenshotKeys is { Count: > 0 },
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(0, 8, 0, 0),
+            FontSize = 12,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 0, 12, 4),
+            VerticalAlignment = VerticalAlignment.Top,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, T("快捷键全部恢复默认"));
         button.Click += (_, _) => ResetAllHotKeys();
-        _content.Children.Add(button);
+        Grid.SetColumn(button, 1);
+        row.Children.Add(button);
+        _content.Children.Add(row);
     }
 
     /// <summary>和默认不一样的全局快捷键（动作 → 现在的键，清除了的是 0）。</summary>

@@ -221,6 +221,22 @@ public sealed class SettingsIndexTests
         }
     }
 
+    /// <summary>PLAN-v44 复查 B6：剪贴板保留天数不在档位上的规整到往上最近的一档，超过一年算永久（同 mac Prefs 迁移）。</summary>
+    [TestMethod]
+    public void RetentionSnapsToNextChoice()
+    {
+        foreach (var days in RetentionChoice.Days)
+        {
+            Assert.AreEqual(days, RetentionChoice.Normalize(days), "档位上的不动");
+        }
+
+        Assert.AreEqual(7, RetentionChoice.Normalize(3));
+        Assert.AreEqual(30, RetentionChoice.Normalize(14));
+        Assert.AreEqual(365, RetentionChoice.Normalize(200));
+        Assert.AreEqual(0, RetentionChoice.Normalize(400), "超过一年算永久");
+        Assert.AreEqual(1, RetentionChoice.Normalize(-5));
+    }
+
     [TestMethod]
     public void ElementChoiceLeavesWebKeyWhenOff()
     {
