@@ -14,6 +14,8 @@
 // 和 mac 不一样的：不做「从小放到大」（Motion.cs：全 App 不要），快捷键面板和亮度条只淡入淡出；屏幕底边是任务栏；
 // 键帽写 Ctrl / Alt / Shift / Win，面板里的组合写成 Ctrl+T。小桌面、窗口块、指针用 Thumbnails 的（同设置里的缩略图、页头预览）。
 // ponytail: mac 只在设置窗在前面时演（appearsActive）；这里设置窗退到后面也照演（离开这一页、视图卸下才停），要省就再听窗口的 Activated。
+// 另两处和 mac 不一样（细节核对 PLAN-v44 §7）：下面那行字放不下时截末尾（mac 截中间，WinUI 的 TextTrimming 只能截末尾）；
+// 片段小键盘上正打的那个键直接换色（mac 0.1 s 缓动，亮 130 ms，看不出）。
 using System.Numerics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -186,7 +188,7 @@ internal sealed class SettingsDemo
             TextWrapping = TextWrapping.NoWrap,
             // ponytail: mac 是截中间；WinUI 的 TextTrimming 只能截末尾。字都短，放不下再说
             TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxWidth = 208,
+            MaxWidth = 220,
             HorizontalAlignment = HorizontalAlignment.Center,
         });
 
@@ -211,7 +213,7 @@ internal sealed class SettingsDemo
             Window = Thumbnails.Block(150, 58, 4);
             Window.HorizontalAlignment = HorizontalAlignment.Left;
             Window.VerticalAlignment = VerticalAlignment.Top;
-            Window.Margin = new Thickness(16, 12, 0, 0);
+            Window.Margin = new Thickness(16, 18, 0, 0);
             Desk.Children.Add(Window);
             // Border / Grid 不裁子元素：合成层按圆角裁（同 ServiceTile）
             Desk.SizeChanged += (_, args) =>
@@ -574,7 +576,7 @@ internal sealed class SettingsDemo
 
         /// <summary>滚动，再演设了的几条边。</summary>
         public override string[] Tour()
-            => [Rest, .. Edges.Where(each => SmoothScrollHost.Effect(each.Edge) != EdgeEffect.Off).Select(each => each.Scene)];
+            => [Rest, .. Edges.Where(each => EffectOf(each.Edge) != EdgeEffect.Off).Select(each => each.Scene)];
 
         /// <summary>滚动拨完三格（平滑之后）；指针顶在边上、条涨上去。</summary>
         public override void Still(string scene)
@@ -657,7 +659,7 @@ internal sealed class SettingsDemo
             Window.Visibility = edge is null ? Visibility.Collapsed : Visibility.Visible;
             // 拨的方向：滚动往下拨，屏幕边往前拨
             _chevron.Glyph = edge is null ? Glyphs.ChevronDown : Glyphs.ChevronUp;
-            _chevron.Margin = new Thickness(0, edge is null ? 28 : -10, 0, 0);
+            _chevron.Margin = new Thickness(0, edge is null ? 28 : -12, 0, 0);
             if (edge is not { } side)
             {
                 _glow.Visibility = Visibility.Collapsed;
@@ -682,7 +684,7 @@ internal sealed class SettingsDemo
                 ScreenEdge.Bottom => VerticalAlignment.Bottom,
                 _ => VerticalAlignment.Stretch,
             };
-            var effect = SmoothScrollHost.Effect(side);
+            var effect = EffectOf(side);
             _level.Visibility = effect == EdgeEffect.Off ? Visibility.Collapsed : Visibility.Visible;
             _levelIcon.Glyph = effect == EdgeEffect.Brightness ? Glyphs.Brightness : Glyphs.Volume;
         }
@@ -699,7 +701,7 @@ internal sealed class SettingsDemo
             // 「往下拨三格 → 平滑之后」「右边拨滚轮 → 音量」；关着的灰字
             if (edge is { } side)
             {
-                Say(EdgeTitle(side), SmoothScrollHost.Effect(side) switch
+                Say(EdgeTitle(side), EffectOf(side) switch
                 {
                     EdgeEffect.Brightness => T("亮度"),
                     EdgeEffect.Volume => T("音量"),
@@ -770,8 +772,18 @@ internal sealed class SettingsDemo
         private void PlacePointer(Vector2 at, Ease? ease)
         {
             _pointerAt = at;
-            var to = at * new Vector2((float)Desk.ActualWidth, (float)Desk.ActualHeight);
+            // 指针的中心摆到落点上（mac .position；指针 9 × 13.5）：落点 Target 是照中心定的
+            var to = at * new Vector2((float)Desk.ActualWidth, (float)Desk.ActualHeight) - new Vector2(4.5f, 6.75f);
             Shift(_pointer, to, ease: Desk.ActualWidth > 0 ? ease : null);
+        }
+
+        /// <summary>
+        /// 那条边设的什么（同设置页的下拉：这台电脑一块能调亮度的屏都没有时，存着的「亮度」算关，钩子也不认它）。
+        /// </summary>
+        private static EdgeEffect EffectOf(ScreenEdge edge)
+        {
+            var effect = SmoothScrollHost.Effect(edge);
+            return effect == EdgeEffect.Brightness && Brightness.Supported == false ? EdgeEffect.Off : effect;
         }
 
         /// <summary>指针顶到那条边上的位置（归一化；箭头的尖在左上，往里让一点）。</summary>
@@ -905,8 +917,9 @@ internal sealed class SettingsDemo
             ElementCompositionPreview.SetElementChildVisual(row, _ring);
 
             // 快捷键面板：按菜单分两组，每行一个灰条（名字）+ 照写的键；往上让一点，别压着任务栏
-            var lines = new StackPanel { Spacing = 3 };
-            double[] widths = [62, 48, 56, 44];
+            var lines = new StackPanel { Spacing = 4 };
+            // 名字条的宽同 mac：[62, 48, 56][组合字数 % 3]，四行算出来是 56、62 / 56、56
+            double[] widths = [56, 62, 56, 56];
             var line = 0;
             foreach (var group in new[] { new[] { "Ctrl+T", "Ctrl+Shift+W" }, new[] { "Ctrl+F", "Ctrl+G" } })
             {
@@ -947,7 +960,7 @@ internal sealed class SettingsDemo
             }
 
             _panel = Thumbnails.Block(150, double.NaN, 7);
-            _panel.Padding = new Thickness(7);
+            _panel.Padding = new Thickness(8);
             _panel.HorizontalAlignment = HorizontalAlignment.Center;
             _panel.VerticalAlignment = VerticalAlignment.Center;
             _panel.Margin = new Thickness(20, 0, 0, 6);
@@ -993,7 +1006,8 @@ internal sealed class SettingsDemo
                 if (!animate || held != wasHeld)
                 {
                     Shift(_keys[index].Face, new Vector2(0, held ? 1.5f : 0), spring: animate ? Snap : null);
-                    Fade(_keys[index].Dim, held, animate ? FadeOut : null);
+                    // 变暗和沉下去同一拍（mac 底色、影子、下沉都走 snap 0.16 s）
+                    Fade(_keys[index].Dim, held, animate ? Ease.Out(0.16) : null);
                 }
             }
 

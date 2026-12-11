@@ -826,5 +826,11 @@ public static partial class L10nTable
         ("换成片段", "Expands to Snippet"),
         ("寄到：", "Ship to: "),
         ("北京市朝阳区建国路 1 号", "221B Baker Street, London"),
+        // 演示舞台那几行的读屏提示（mac 1c5fb453 502df540 accessibilityHint，英文同 mac）
+        ("把鼠标指针推到屏幕左边上，往前拨滚轮调高、往后拨调低", "Push the mouse pointer against the left edge of the screen, then scroll forward to raise and back to lower"),
+        ("把鼠标指针推到屏幕右边上，往前拨滚轮调高、往后拨调低", "Push the mouse pointer against the right edge of the screen, then scroll forward to raise and back to lower"),
+        ("把鼠标指针推到屏幕上边上，往前拨滚轮调高、往后拨调低", "Push the mouse pointer against the top edge of the screen, then scroll forward to raise and back to lower"),
+        ("把鼠标指针推到屏幕下边上，往前拨滚轮调高、往后拨调低", "Push the mouse pointer against the bottom edge of the screen, then scroll forward to raise and back to lower"),
+        ("按住选的那个键不放，等一会儿弹出前台程序的全部快捷键，松手收起", "Hold down the chosen key; after a moment all shortcuts of the frontmost app appear, and they go away when you let go"),
     ];
 }

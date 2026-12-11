@@ -267,6 +267,38 @@ internal static class SettingsUi
         }
     }
 
+    /// <summary>
+    /// 行上的读屏提示（mac accessibilityHint：这个手势 / 这个键怎么做）：挂在这一行里第一个控件上（读屏落在控件上），没有控件就挂在行上。
+    /// </summary>
+    public static void Hint(Border card, string text)
+    {
+        static Control? First(UIElement element) => element switch
+        {
+            Control control => control,
+            Panel panel => panel.Children.Select(First).FirstOrDefault(found => found is not null),
+            Border { Child: { } child } => First(child),
+            _ => null,
+        };
+
+        AutomationProperties.SetHelpText((UIElement?)First(card) ?? card, text);
+    }
+
+    /// <summary>
+    /// 一块东西当分组框里的一行（片段的演示舞台是「关键词」那一组的第一行，mac 放在 Section 里）：同 Card 的边距和底，GroupCards 照样连进框、画行间线。
+    /// </summary>
+    public static Border Row(UIElement content)
+    {
+        var card = new Border
+        {
+            Style = Theme.Style("Kitty.CardStyle"),
+            Padding = new Thickness(12, 10, 12, 10),
+            Background = BoxBackground(),
+            Child = new Grid { Children = { content } },
+        };
+        Groupable.AddOrUpdate(card, new CardLayout(card.Margin, card.Padding));
+        return card;
+    }
+
     /// <summary>这一块是不是一行：Card() 建的卡本身，或推进行外面那个按钮（里面是一张卡）。</summary>
     private static Border? RowCard(UIElement element) => element switch
     {

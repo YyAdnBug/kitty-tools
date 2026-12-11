@@ -22,7 +22,7 @@ internal sealed partial class SettingsWindow
 
         Border? keyCard = null;
         Border? delayCard = null;
-        Anchor("appShortcuts.hold", AddToggle(T("按住一个键叫出来"), T("只按着这一个键、不按别的键；按着时按了别的键、点了鼠标就不弹"),
+        var holdCard = Anchor("appShortcuts.hold", AddToggle(T("按住一个键叫出来"), T("只按着这一个键、不按别的键；按着时按了别的键、点了鼠标就不弹"),
             settings.AppShortcutsHold, isOn =>
             {
                 settings.AppShortcutsHold = isOn;
@@ -32,10 +32,12 @@ internal sealed partial class SettingsWindow
                 {
                     if (card is not null)
                     {
-                        SetCardEnabled(card, isOn);
+                        DimForDemo(card, isOn);
                     }
                 }
             }));
+        // 读屏提示：怎么叫出来（mac 502df540 accessibilityHint）
+        SettingsUi.Hint(holdCard, T("按住选的那个键不放，等一会儿弹出前台程序的全部快捷键，松手收起"));
 
         var keys = HoldKeys.All.ToArray();
         var current = HoldKeys.Parse(settings.AppShortcutsHoldKey);
@@ -66,10 +68,20 @@ internal sealed partial class SettingsWindow
             DemoHover(row, demo, "hold");
         }
 
-        SetCardEnabled(keyCard, settings.AppShortcutsHold);
-        SetCardEnabled(delayCard, settings.AppShortcutsHold);
+        DimForDemo(keyCard, settings.AppShortcutsHold);
+        DimForDemo(delayCard, settings.AppShortcutsHold);
 
         AddPluginRemove(Feature.AppShortcuts);
+    }
+
+    /// <summary>
+    /// 开关关着时「按哪个键」「按住多久」变淡、里面的控件停用，但行本身照样接指针（mac 的 demoHover 套在 .disabled 外面：
+    /// 停在灰着的行上舞台照样演，字是灰的「· 关着」）。SetCardEnabled 会连命中一起关掉，这里不用它。
+    /// </summary>
+    private static void DimForDemo(Border card, bool enabled)
+    {
+        card.Opacity = enabled ? 1 : 0.55;
+        SetControlsEnabled(card, enabled);
     }
 
     /// <summary>「按哪个键」那一行的说明：Alt、Win、Shift 按得不够久松开时照常是单按了一下（mac 只给 ⇧ 写了一句）。</summary>

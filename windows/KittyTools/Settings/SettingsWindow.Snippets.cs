@@ -14,6 +14,9 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
+    /// <summary>拨了「打关键词展开片段」、整页重建：新的舞台一建好就接着演（指针还停在开关上）。</summary>
+    private bool _hoverSnippetExpand;
+
     private void BuildSnippets()
     {
         if (_subpage == SettingsIndex.Advanced)
@@ -38,11 +41,29 @@ internal sealed partial class SettingsWindow
         var settings = SettingsService.Current;
         var expands = settings.ClipboardSnippetExpand;
         _content.Children.Add(SettingsUi.Section(T("关键词")));
-        // 演示舞台（mac 0.11.0 SnippetExpandDemo）：只占这一组，放在组的最上面（不钉在页头）；打开先演一遍，停在开关上一直演，拨了演一遍
+        // 演示舞台（mac 0.11.0 SnippetExpandDemo）：「关键词」这一组的第一行（和开关在同一个框里，中间一道细线，不钉在页头）；
+        // 滚到看得见时演一遍（滚出去再滚回来再演），停在开关上一直演，拨了演一遍
         var demo = SettingsDemo.SnippetExpand();
-        _content.Children.Add(demo.View);
+        _content.Children.Add(SettingsUi.Row(demo.View));
         _pageStops.Add(demo.Stop);
-        demo.PlayTour();
+        var inView = false;
+        demo.View.EffectiveViewportChanged += (_, args) =>
+        {
+            var viewport = args.EffectiveViewport;
+            var visible = !viewport.IsEmpty && viewport.Width > 0 && viewport.Height > 0 && viewport.Y < demo.View.ActualHeight && viewport.Y + viewport.Height > 0;
+            if (visible && !inView)
+            {
+                demo.PlayTour();
+            }
+
+            inView = visible;
+        };
+        // 拨开关时整页重建：指针还停在开关上，新的舞台接着一直演（mac 拨的时候照新设置从头演、停着就一直演）
+        if (_hoverSnippetExpand)
+        {
+            _hoverSnippetExpand = false;
+            demo.Hover("expand");
+        }
         DemoHover(Anchor("snippets.expand", AddToggle(T("打关键词展开片段"), T("在任何程序里打出片段的关键词，换成片段的内容"),
             expands,
             isOn =>
@@ -50,6 +71,7 @@ internal sealed partial class SettingsWindow
                 settings.ClipboardSnippetExpand = isOn;
                 SettingsService.Save();
                 // 设了关键词的那几行跟着开关出没
+                _hoverSnippetExpand = true;
                 BuildPage("snippets");
             },
             T("关键词在面板里设：新建片段时填上，已有的片段在 Ctrl+K 里选「关键词…」。打完关键词的最后一个字就展开；密码框里、输入法正在打拼音时、「高级」里列的程序里不展开。只在内存里留最近打的几个字用来比对，不存盘、不写进日志；没有片段设关键词时完全不听键盘。"))), demo, "expand");

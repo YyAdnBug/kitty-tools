@@ -132,12 +132,21 @@ internal sealed partial class SettingsWindow
                 ScreenEdge.Top => "top",
                 _ => "bottom",
             };
-            DemoHover(AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
+            var edgeCard = AddCombo(title, string.Empty, names, Math.Max(0, effects.IndexOf(current)), index =>
             {
                 SmoothScrollHost.SetEdge(settings, side, effects[Math.Clamp(index, 0, effects.Count - 1)]);
                 SettingsService.Save();
                 demo.Changed(scene);
-            }), demo, scene);
+            });
+            DemoHover(edgeCard, demo, scene);
+            // 读屏提示：这条边怎么用（mac 1c5fb453 edgeHint）
+            SettingsUi.Hint(edgeCard, side switch
+            {
+                ScreenEdge.Left => T("把鼠标指针推到屏幕左边上，往前拨滚轮调高、往后拨调低"),
+                ScreenEdge.Right => T("把鼠标指针推到屏幕右边上，往前拨滚轮调高、往后拨调低"),
+                ScreenEdge.Top => T("把鼠标指针推到屏幕上边上，往前拨滚轮调高、往后拨调低"),
+                _ => T("把鼠标指针推到屏幕下边上，往前拨滚轮调高、往后拨调低"),
+            });
         }
 
         _content.Children.Add(SettingsUi.Footnote(Brightness.Supported == false
