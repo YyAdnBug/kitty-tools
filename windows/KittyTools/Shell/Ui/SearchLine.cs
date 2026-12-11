@@ -31,8 +31,9 @@ public sealed partial class SearchLine : Grid
             FontSize = 17,
             Foreground = Theme.TertiaryText(),
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 10, 0),
-            Width = 22,
+            // mac：定宽 20 + 右边 6 + 间距 6，符号中心在 28、对上行首 24 图标那一列（产品体检 V7；PLAN-v39 对齐，原来 22 + 10、中心 29）
+            Margin = new Thickness(0, 0, 12, 0),
+            Width = 20,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
         SetColumn(_icon, 0);
@@ -146,8 +147,8 @@ public sealed partial class SearchLine : Grid
         CornerRadius = capsule ? new CornerRadius(16) : new CornerRadius(0);
         Background = capsule ? Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)) : null;
         _icon.FontSize = capsule ? 14 : 17;
-        _icon.Margin = new Thickness(0, 0, capsule ? 6 : 10, 0);
-        _icon.Width = capsule ? 16 : 22;
+        _icon.Margin = new Thickness(0, 0, capsule ? 6 : 12, 0);
+        _icon.Width = capsule ? 16 : 20;
         Box.FontSize = capsule ? 15 : Theme.FontSize("Kitty.FontSize.Search");
         _hairline.Visibility = capsule ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -165,11 +166,12 @@ public sealed partial class SearchLine : Grid
         {
             Height = 22,
             CornerRadius = new CornerRadius(11),
-            Padding = new Thickness(8, 0, 6, 0),
+            // mac：左 10、带 × 时右 8、字到 × 6（× 的钮 16 宽、符号 9 居中，两边各空 3.5；PLAN-v39 对齐，原来 8 / 6 / 3）
+            Padding = new Thickness(10, 0, onRemove is null ? 10 : 4.5, 0),
             Background = new SolidColorBrush(Color.FromArgb(31, accent.R, accent.G, accent.B)),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2.5, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(new TextBlock
         {
             Text = text,

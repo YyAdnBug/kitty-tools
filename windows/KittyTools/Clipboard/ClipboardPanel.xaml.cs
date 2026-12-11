@@ -257,11 +257,11 @@ public sealed partial class ClipboardPanel : UserControl
 
         if (sensitive > 0)
         {
-            Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false);
+            Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false, warning: true);
         }
         else
         {
-            Footer.ShowNotice(text, success: false);
+            Footer.ShowNotice(text, success: false, warning: true);
         }
     }
 
@@ -2602,7 +2602,8 @@ public sealed partial class ClipboardPanel : UserControl
             Footer.HideNotice();
             var removed = store.ClearOrdinary();
             Refresh(animated: false);
-            Footer.ShowNotice(removed > 0 ? T("已清空普通历史 {0} 条，收藏和片段留着", removed) : T("没有可清空的普通历史"));
+            // 提示走顶部的提示（mac 走刘海岛，PLAN-v39 对齐：Windows 的岛就是这个）
+            NoticeHost.Show(removed > 0 ? T("已清空普通历史 {0} 条，收藏和片段留着", removed) : T("没有可清空的普通历史"), string.Empty, NoticeTone.Normal);
         });
         OnDialogOpened();
         // 卡里没有输入框：焦点留在搜索框，Enter / Esc 才到得了面板（从右键菜单点进来时焦点可能不在这里）
@@ -2909,7 +2910,7 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         Copy(targets[0]);
-        Footer.ShowNotice(T("只复制了第 1 条，图片和别的一起没法放进剪贴板"), success: false);
+        Footer.ShowNotice(T("只复制了第 1 条，图片和别的一起没法放进剪贴板"), success: false, warning: true);
     }
 
     /// <summary>复制为纯文本：去掉格式写进剪贴板，收起面板时记一条。</summary>
@@ -2967,7 +2968,12 @@ public sealed partial class ClipboardPanel : UserControl
                 _prettyJson = !_prettyJson;
                 Select(_selected, MotionCurve.Instant);
             }, _prettyJson ? T("原文") : T("美化"), Glyphs.Code),
-            _ => (_ => FavoriteSelected(), entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
+            // 点了以后大卡重建一次：「收藏」跟着变成「取消收藏」（mac 跟着变，PLAN-v39 对齐）
+            _ => (_ =>
+            {
+                FavoriteSelected();
+                ShowQuickLook();
+            }, entry.Favorite ? T("取消收藏") : T("收藏"), entry.Favorite ? Glyphs.FavoriteFilled : Glyphs.Star),
         };
         if (!_mode.ShowsHistory && entry.Kind == ClipKind.Text && entry.Form is not (ContentForm.Link or ContentForm.Json))
         {

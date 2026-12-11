@@ -3,7 +3,7 @@
 // - WM_SIZING：按拖的那条边把宽、高夹进范围（DIP 换成这块屏的像素），往下长不出工作区。
 // - WM_ENTERSIZEMOVE / WM_EXITSIZEMOVE：包住「用户正在拖」，这期间内容变化不改高度（同 mac isDraggingHeight），
 //   松手交给调用方记下来、再按新上限改一次高度。
-// 替用户定的：下面两个角也能拖（Windows 用户习惯拖角，一次改宽和行数），mac 没有角。
+// 下面两个角当下边（PLAN-v39 照 mac：只有左右边和下边能拖；原来 Windows 的两个角一次改宽和行数）。
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using KittyTools.Core;
@@ -80,8 +80,9 @@ internal sealed unsafe partial class PanelResize
             case WmNcHitTest:
             {
                 var hit = DefSubclassProc(_hwnd, message, wParam, lParam);
-                // HTTOP 12 / HTTOPLEFT 13 / HTTOPRIGHT 14 → HTCLIENT 1；关着时四边四角（10–17）都是
-                return hit is 12 or 13 or 14 || (!Enabled && hit is >= 10 and <= 17) ? 1 : hit;
+                // HTTOP 12 / HTTOPLEFT 13 / HTTOPRIGHT 14 → HTCLIENT 1；关着时四边四角（10–17）都是；
+                // HTBOTTOMLEFT 16 / HTBOTTOMRIGHT 17 → HTBOTTOM 15（同 mac 没有角）
+                return hit is 12 or 13 or 14 || (!Enabled && hit is >= 10 and <= 17) ? 1 : hit is 16 or 17 ? 15 : hit;
             }
 
             case WmEnterSizeMove:
