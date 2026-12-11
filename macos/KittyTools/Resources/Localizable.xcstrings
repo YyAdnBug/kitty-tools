@@ -11856,6 +11856,16 @@
         }
       }
     },
+    "⌥ 快捷键又能用了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌥ shortcuts work again"
+          }
+        }
+      }
+    },
     "⌥ 点" : {
       "localizations" : {
         "en" : {
@@ -25810,6 +25820,16 @@
         }
       }
     },
+    "安全输入关掉了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secure Input is off"
+          }
+        }
+      }
+    },
     "完全磁盘访问权限" : {
       "localizations" : {
         "en" : {
@@ -30114,6 +30134,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frame rate"
+          }
+        }
+      }
+    },
+    "帮我关掉" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn It Off"
+          }
+        }
+      }
+    },
+    "帮我关掉安全输入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Off Secure Input for Me"
           }
         }
       }
@@ -39247,6 +39287,16 @@
         }
       }
     },
+    "是「%@」留着的，⌥ 快捷键又能用了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” had left it on; ⌥ shortcuts work again"
+          }
+        }
+      }
+    },
     "是同步文件夹里的文件" : {
       "localizations" : {
         "en" : {
@@ -44826,6 +44876,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t put everything back"
+          }
+        }
+      }
+    },
+    "没能关掉安全输入" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t turn off Secure Input"
           }
         }
       }
