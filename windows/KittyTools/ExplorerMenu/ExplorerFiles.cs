@@ -1,5 +1,6 @@
-// 资源管理器右键「移动到…」「复制到…」（PLAN-v33，照 mac FinderMenu/FileMoves.swift：2026-11-08 右键扩充第 1 批，撤销 2026-11-17 拍板 B4）。
-// mac 的子菜单列常用文件夹；Windows 的静态菜单点了先弹系统的选文件夹框（ExplorerDialogs.PickFolderAsync），常用文件夹的子菜单没做（PLAN-v33 §2）。
+// 资源管理器右键「移动到 ▸」「复制到 ▸」（PLAN-v33，照 mac FinderMenu/FileMoves.swift：2026-11-08 右键扩充第 1 批，撤销 2026-11-17 拍板 B4）。
+// 子菜单列桌面、文档、下载、最近选过的、插着的盘（PLAN-v45 复查 §7.1 #13，同 mac；列法在 ExplorerMenuRules.TransferTargets），点了直接搬（TransferToAsync）；
+// 最后「选择文件夹…」弹系统的选文件夹框（ExplorerDialogs.PickFolderAsync），选的记进最近选过的。
 // 守住「不丢用户的东西」（同 mac）：
 // - 不覆盖：名字在真正动手时才算，重名加「 (2)」（Windows 的写法，ExplorerMenuRules.FreeName；不分大小写）；落到正式名字那一步用「目标已存在就失败」的
 //   File.Move / Directory.Move，算完到落下之间别人占了就再让一个名字。
@@ -30,7 +31,7 @@ internal static class ExplorerFiles
 
     private sealed record Outcome(List<(string From, string To)> Done, int Skipped, int Failed, int Links, int Kept, bool Stopped);
 
-    /// <summary>「移动到…」「复制到…」：先选文件夹，再搬。</summary>
+    /// <summary>「移动到 ▸」「复制到 ▸」最后的「选择文件夹…」：先选文件夹（选的记进最近选过的，下次子菜单里直接有它，同 mac FileMoves.remember），再搬。</summary>
     public static async Task ChooseAndTransferAsync(List<string> paths, bool move)
     {
         var existing = paths.Where(ExplorerMenuHost.Exists).ToList();
@@ -42,6 +43,26 @@ internal static class ExplorerFiles
 
         if (await ExplorerDialogs.PickFolderAsync() is not { } folder)
         {
+            return;
+        }
+
+        ExplorerMenuHost.RememberFolder(folder);
+        await TransferAsync(existing.Select(path => new Move(path, folder, null)).ToList(), move, undo: false);
+    }
+
+    /// <summary>子菜单里列的那一个文件夹 / 盘（ExplorerMenuHost 已经核对过它还列着）：不在了照实说，在就搬。</summary>
+    public static async Task TransferToAsync(List<string> paths, bool move, string folder)
+    {
+        var existing = paths.Where(ExplorerMenuHost.Exists).ToList();
+        if (existing.Count == 0)
+        {
+            NoticeHost.Show(move ? T("没有移动") : T("没有复制"), T("选中的东西不在了"), NoticeTone.Warning);
+            return;
+        }
+
+        if (!Directory.Exists(folder))
+        {
+            NoticeHost.Show(move ? T("没有移动") : T("没有复制"), T("文件夹不在了"), NoticeTone.Warning);
             return;
         }
 

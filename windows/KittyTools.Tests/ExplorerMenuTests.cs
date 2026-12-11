@@ -1,5 +1,6 @@
 // 插件「资源管理器右键」（PLAN-v33）的纯函数：tar 版本行、格式和扩展名、包名和重名、压缩时跳过、tar 的参数、出错的说法、
-// 右键交过来的请求、注册表里的菜单。期望值能照搬的照 mac ArchivesTests / FinderLinkTests / FileMovesTests。
+// 右键交过来的请求、注册表里的菜单；块 7 复查（PLAN-v45 §7.1）加的：「Kitty Tools ▸」的 AppliesTo、压缩包上不出「压缩为」、
+// 移动到 / 复制到的子项、钉图摆在哪、图标文件。期望值能照搬的照 mac ArchivesTests / FinderLinkTests / FileMovesTests。
 // 写注册表、单实例收请求、真的压缩解压不测（HANDTEST 2510 起）。
 using KittyTools.Core;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -209,7 +210,8 @@ public sealed class ExplorerMenuTests
     {
         const string Exe = @"C:\Program Files\Kitty Tools\KittyTools.exe";
         ExplorerPlacement Defaults(ExplorerItem item) => ExplorerMenuRules.Placement(true, ExplorerMenuRules.DefaultTop(item));
-        var keys = ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, Defaults, sevenZip: true, new[] { ".zip", ".gz" });
+        static string? Icon(string key) => @"D:\icons\" + key + ".ico";
+        var keys = ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, Defaults, sevenZip: true, new[] { ".zip", ".gz" }, icon: Icon);
         var byPath = keys.ToDictionary(key => key.Path, key => key.Values);
         // 默认（同 mac defaultTop）：按类型才出的在第一层最前（a），新建、拷贝路径、移动到、压缩为在第一层（b），其余收进「Kitty Tools」（z）
         Assert.AreEqual($"\"{Exe}\" --explorer copy-path \"%1\"", byPath[@"*\shell\KittyTools_b02copyPath\command"][string.Empty]);
@@ -217,7 +219,11 @@ public sealed class ExplorerMenuTests
         Assert.AreEqual($"\"{Exe}\" --explorer 7z \"%1\"", byPath[@"*\shell\KittyTools_b09compress\shell\03sevenzip\command"][string.Empty]);
         StringAssert.Contains(byPath[@"*\shell\KittyTools_a04copyText"]["AppliesTo"], "System.FileExtension:=\".png\" OR ");
         Assert.AreEqual("System.FileExtension:=\".zip\" OR System.FileExtension:=\".gz\"", byPath[@"*\shell\KittyTools_a10extractHere"]["AppliesTo"]);
-        Assert.AreEqual(Exe + ",0", byPath[@"*\shell\KittyTools_b02copyPath"]["Icon"], "第一层的带图标");
+        // 每一项带自己那一类颜色的图标（复查 §7.1 #9 #26）：第一层、「Kitty Tools ▸」、它里面、「自定菜单…」各是各的
+        Assert.AreEqual(@"D:\icons\CopyPath.ico", byPath[@"*\shell\KittyTools_b02copyPath"]["Icon"], "第一层的带图标");
+        Assert.AreEqual(@"D:\icons\Kitty.ico", byPath[@"*\shell\KittyTools_z"]["Icon"]);
+        Assert.AreEqual(@"D:\icons\Customize.ico", byPath[@"*\shell\KittyTools_z\shell\99settings"]["Icon"]);
+        Assert.AreEqual(@"D:\icons\Extract.ico", byPath[@"*\shell\KittyTools_a10extractHere"]["Icon"]);
         // 收进去的：拷贝名称、翻译图中文字、钉到屏幕、复制到；最后一项「自定菜单…」
         foreach (var root in new[] { @"*\shell\KittyTools_z", @"Directory\shell\KittyTools_z" })
         {
@@ -231,7 +237,9 @@ public sealed class ExplorerMenuTests
         Assert.AreEqual("Single", byPath[@"*\shell\KittyTools_z\shell\05translateText"]["MultiSelectModel"], "只选一张图时才出");
         Assert.IsTrue(byPath.ContainsKey(@"*\shell\KittyTools_z\shell\06pin"));
         Assert.IsTrue(byPath.ContainsKey(@"Directory\shell\KittyTools_z\shell\08copyTo"));
-        Assert.IsFalse(byPath[@"*\shell\KittyTools_z\shell\03copyName"].ContainsKey("Icon"), "子菜单里的不带图标");
+        Assert.AreEqual(@"D:\icons\CopyName.ico", byPath[@"*\shell\KittyTools_z\shell\03copyName"]["Icon"], "子菜单里的也带");
+        Assert.AreEqual(@"D:\icons\Pin.ico", byPath[@"*\shell\KittyTools_z\shell\06pin"]["Icon"]);
+        Assert.IsFalse(byPath[@"*\shell\KittyTools_b09compress\shell\01zip"].ContainsKey("Icon"), "格式那一层不带");
         // 空白处两项都在第一层：没有「Kitty Tools」
         Assert.IsFalse(byPath.ContainsKey(@"Directory\Background\shell\KittyTools_z"));
         // 文件夹上没有识字、翻译、钉图、解压
@@ -251,8 +259,9 @@ public sealed class ExplorerMenuTests
         Assert.AreEqual("KittyTools_z", fileVerbs[^1]);
         Assert.IsTrue(fileVerbs.IndexOf("KittyTools_a04copyText") < fileVerbs.IndexOf("KittyTools_b02copyPath"));
 
-        // 关掉图标：一个 Icon 都没有
-        Assert.IsFalse(ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, Defaults, true, new[] { ".zip" }, icons: false)
+        // 关掉图标（icon 给 null）：一个 Icon 都没有，「移动到 ▸」里的文件夹也不带
+        Assert.IsFalse(ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, Defaults, true, new[] { ".zip" },
+                new[] { new TransferTarget("桌面", @"C:\Users\me\Desktop", "Desktop") })
             .Any(key => key.Values.ContainsKey("Icon")));
         // 全收进去：第一层只有「Kitty Tools」
         var grouped = ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, _ => ExplorerPlacement.Group, true, new[] { ".zip" });
@@ -332,6 +341,150 @@ public sealed class ExplorerMenuTests
         Assert.IsNotNull(ExplorerRequest.Parse(new[] { "--explorer", "translate-text", @"C:\a.png" }));
         Assert.IsNotNull(ExplorerRequest.Parse(new[] { "--explorer", "pin", @"C:\a.png" }));
         Assert.IsNotNull(ExplorerRequest.Parse(new[] { "--explorer", "settings", @"C:\a" }));
+    }
+
+    [TestMethod]
+    public void MenuOnlyWhereItsItemsAre()
+    {
+        const string Exe = @"C:\k.exe";
+        var extractable = new[] { ".zip", ".gz" };
+        var images = ExplorerMenuRules.AppliesTo(ExplorerMenuRules.ImageExtensions);
+        var archives = ExplorerMenuRules.AppliesTo(extractable);
+        Dictionary<string, IReadOnlyDictionary<string, string>> Written(Func<ExplorerItem, ExplorerPlacement> placement, IReadOnlyList<string>? extract = null)
+            => ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, placement, true, extract ?? extractable).ToDictionary(key => key.Path, key => key.Values);
+        const string Root = @"*\shell\KittyTools_z";
+
+        // 复查 A4：只收进了图片那两项 → 「Kitty Tools ▸」也只在图片上出（一样的条件只写一次）；文件夹上一项都没收进去，不写这一项
+        var imageItems = Written(item => item is ExplorerItem.TranslateText or ExplorerItem.Pin ? ExplorerPlacement.Group : ExplorerPlacement.Off);
+        Assert.AreEqual(images, imageItems[Root]["AppliesTo"]);
+        Assert.AreEqual("Player", imageItems[Root]["MultiSelectModel"]);
+        Assert.IsFalse(imageItems.Keys.Any(path => path.StartsWith(@"Directory\shell\KittyTools_z", StringComparison.Ordinal)));
+        // 只收进了翻译图中文字（只选一张图才出）：选了几张时整个「Kitty Tools ▸」也不出
+        Assert.AreEqual("Single", Written(item => item == ExplorerItem.TranslateText ? ExplorerPlacement.Group : ExplorerPlacement.Off)[Root]["MultiSelectModel"]);
+        // 图片的和解压的：两个条件各套括号 OR 起来
+        var mixed = Written(item => item is ExplorerItem.Pin or ExplorerItem.Extract ? ExplorerPlacement.Group : ExplorerPlacement.Off);
+        Assert.AreEqual($"({images}) OR ({archives})", mixed[Root]["AppliesTo"]);
+        // 有一项哪儿都出（拷贝名称）：「Kitty Tools ▸」不写 AppliesTo
+        Assert.IsFalse(Written(item => item is ExplorerItem.Pin or ExplorerItem.CopyName ? ExplorerPlacement.Group : ExplorerPlacement.Off)[Root]
+            .ContainsKey("AppliesTo"));
+        Assert.AreEqual("a", ExplorerMenuRules.AnyOf(new[] { "a", "a" }));
+        Assert.AreEqual("(a) OR (b)", ExplorerMenuRules.AnyOf(new[] { "a", "b", "a" }));
+
+        // 复查 §7.1 #11：文件上的「压缩为」写「除了能解的压缩包」（NOT），文件夹上不写；这台电脑一种都解不了时也不写
+        ExplorerPlacement AllTop(ExplorerItem item) => ExplorerPlacement.Top;
+        var top = Written(AllTop);
+        Assert.AreEqual($"NOT ({archives})", top[@"*\shell\KittyTools_b09compress"]["AppliesTo"]);
+        Assert.IsFalse(top[@"Directory\shell\KittyTools_b09compress"].ContainsKey("AppliesTo"));
+        Assert.IsFalse(Written(AllTop, Array.Empty<string>())[@"*\shell\KittyTools_b09compress"].ContainsKey("AppliesTo"));
+        // 收进去的有「压缩为」：「Kitty Tools ▸」的条件里也带上它的 NOT
+        Assert.AreEqual($"({images}) OR (NOT ({archives}))",
+            Written(item => item is ExplorerItem.Compress or ExplorerItem.Pin ? ExplorerPlacement.Group : ExplorerPlacement.Off)[Root]["AppliesTo"]);
+        // 预览、设置页那一行同 mac：压缩包上没有「压缩为」，写「压缩包不出」
+        Assert.IsFalse(ExplorerMenuRules.Appears(ExplorerItem.Compress, ExplorerTarget.Archive));
+        Assert.IsTrue(ExplorerMenuRules.Appears(ExplorerItem.Compress, ExplorerTarget.Image));
+        Assert.AreEqual("压缩包不出", ExplorerMenuRules.Absence(ExplorerItem.Compress, ExplorerTarget.Archive));
+        Assert.AreEqual("选中东西时才有", ExplorerMenuRules.Absence(ExplorerItem.Compress, ExplorerTarget.Blank));
+        Assert.IsFalse(ExplorerMenuRules.Preview(ExplorerTarget.Archive, AllTop).Top.Contains(ExplorerItem.Compress));
+
+        // 图标的颜色（同 mac Tint）：拷贝蓝、新建绿、移动复制橙、压缩解压棕、钉到屏幕靛
+        Assert.AreEqual(((byte)0, (byte)122, (byte)255), ExplorerMenuRules.Tint(ExplorerItem.TranslateText));
+        Assert.AreEqual(((byte)52, (byte)199, (byte)89), ExplorerMenuRules.Tint(ExplorerItem.NewFile));
+        Assert.AreEqual(((byte)255, (byte)149, (byte)0), ExplorerMenuRules.Tint(ExplorerItem.CopyTo));
+        Assert.AreEqual(((byte)162, (byte)132, (byte)94), ExplorerMenuRules.Tint(ExplorerItem.Extract));
+        Assert.AreEqual(((byte)88, (byte)86, (byte)214), ExplorerMenuRules.Tint(ExplorerItem.Pin));
+        CollectionAssert.AreEqual(new[] { ExplorerItem.Transfer, ExplorerItem.CopyTo, ExplorerItem.Compress },
+            ExplorerMenuRules.Rows.Where(ExplorerMenuRules.HasSubmenu).ToArray());
+    }
+
+    [TestMethod]
+    public void TransferSubmenuLikeTheMac()
+    {
+        const string Exe = @"C:\k.exe";
+        var favorites = new[]
+        {
+            new TransferTarget("桌面", @"C:\Users\me\Desktop", "Desktop"),
+            new TransferTarget("文档", @"C:\Users\me\Documents", "Documents"),
+            new TransferTarget("下载", @"C:\Users\me\Downloads", "Downloads"),
+        };
+        // 最近选过的：常用里有的不重复（不分大小写、结尾的 \ 不算），有 % 的不列（命令行里会被换掉），列满 3 个就停
+        var recent = new[] { @"D:\Work", @"c:\users\me\desktop\", @"E:\100%", @"G:\", @"D:\B", @"D:\C" };
+        // 盘：前面已经有这块盘的根就不再列
+        var drives = new[] { new TransferTarget("U 盘 (G:)", @"G:\", "DriveRemovable"), new TransferTarget("A&B (H:)", @"H:\", "DriveFixed") };
+        var targets = ExplorerMenuRules.TransferTargets(favorites, recent, drives);
+        CollectionAssert.AreEqual(
+            new[] { @"C:\Users\me\Desktop", @"C:\Users\me\Documents", @"C:\Users\me\Downloads", @"D:\Work", @"G:\", @"D:\B", @"H:\" },
+            targets.Select(target => target.Path).ToArray());
+        CollectionAssert.AreEqual(new[] { "Work", @"G:\", "B" }, targets.Skip(3).Take(3).Select(target => target.Title).ToArray());
+        Assert.AreEqual(ExplorerMenuRules.FolderIcon, targets[3].Icon);
+
+        // 写进注册表：「移动到 ▸」「复制到 ▸」是级联，一项一个子键，命令里带送到的文件夹（盘根的 \ 写两个），最后「选择文件夹…」不带
+        var keys = ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, item => ExplorerPlacement.Top, true, new[] { ".zip" }, targets,
+            key => "icon:" + key).ToDictionary(key => key.Path, key => key.Values);
+        const string Move = @"*\shell\KittyTools_b07moveTo";
+        Assert.AreEqual(string.Empty, keys[Move]["SubCommands"]);
+        Assert.AreEqual("移动到", keys[Move]["MUIVerb"]);
+        Assert.AreEqual("桌面", keys[Move + @"\shell\01to"]["MUIVerb"]);
+        Assert.AreEqual("icon:Desktop", keys[Move + @"\shell\01to"]["Icon"]);
+        Assert.AreEqual($"\"{Exe}\" --explorer move-to \"%1\" \"C:\\Users\\me\\Desktop\"", keys[Move + @"\shell\01to\command"][string.Empty]);
+        Assert.AreEqual($"\"{Exe}\" --explorer move-to \"%1\" \"G:\\\\\"", keys[Move + @"\shell\05to\command"][string.Empty]);
+        Assert.AreEqual("A&&B (H:)", keys[Move + @"\shell\07to"]["MUIVerb"], "& 写两个，不然成了快捷键下划线");
+        Assert.AreEqual("选择文件夹…", keys[Move + @"\shell\99choose"]["MUIVerb"]);
+        Assert.AreEqual("icon:" + ExplorerMenuRules.ChooseIcon, keys[Move + @"\shell\99choose"]["Icon"]);
+        Assert.AreEqual($"\"{Exe}\" --explorer move-to \"%1\"", keys[Move + @"\shell\99choose\command"][string.Empty]);
+        Assert.AreEqual($"\"{Exe}\" --explorer copy-to \"%1\" \"D:\\Work\"", keys[@"Directory\shell\KittyTools_b08copyTo\shell\04to\command"][string.Empty]);
+        // 没有列的：只有「选择文件夹…」
+        var bare = ExplorerMenuRules.Layout("KittyTools", "Kitty Tools", Exe, item => ExplorerPlacement.Top, true, new[] { ".zip" })
+            .Select(key => key.Path).Where(path => path.StartsWith(Move + @"\shell\", StringComparison.Ordinal) && !path.EndsWith(@"\command", StringComparison.Ordinal));
+        CollectionAssert.AreEqual(new[] { Move + @"\shell\99choose" }, bare.ToArray());
+
+        // 命令行和管道里带着送到哪（解出来是 E:\；有的解法给 E:"，同 %V 换回来）
+        Assert.AreEqual(@"E:\", ExplorerRequest.Parse(new[] { "--explorer", "move-to", @"C:\a.txt", @"E:\" })?.To);
+        Assert.AreEqual(@"E:\", ExplorerRequest.Parse(new[] { "--explorer", "copy-to", @"C:\a.txt", "E:\"" })?.To);
+        Assert.IsNull(ExplorerRequest.Parse(new[] { "--explorer", "move-to", @"C:\a.txt" })?.To, "「选择文件夹…」");
+        Assert.IsNull(ExplorerRequest.Parse(new[] { "--explorer", "move-to", @"C:\a.txt", "relative" }), "写了送到哪却认不出来");
+        Assert.IsNull(ExplorerRequest.Parse(new[] { "--explorer", "zip", @"C:\a.txt", @"D:\x" })?.To, "别的动作不带");
+        var request = new ExplorerRequest("move-to", new[] { @"C:\a", @"C:\b" }, @"D:\Work");
+        var back = ExplorerRequest.Decode(request.Encode().Split('\n').Skip(1).ToList());
+        Assert.AreEqual(@"D:\Work", back?.To);
+        CollectionAssert.AreEqual(request.Paths.ToArray(), back!.Paths.ToArray());
+        Assert.IsNull(ExplorerRequest.Decode(new[] { "move-to", ">relative", @"C:\a" }));
+        Assert.IsNull(ExplorerRequest.Decode(new[] { "copy-path", @">D:\x", @"C:\a" })?.To);
+
+        // 选了一个：放最前，原来有的挪上来，存 5 个
+        CollectionAssert.AreEqual(new[] { @"d:\C", @"D:\a", @"D:\b", @"D:\d", @"D:\e" },
+            ExplorerMenuRules.RecentFolders(new[] { @"D:\a", @"D:\b", @"D:\c\", @"D:\d", @"D:\e", @"D:\f" }, @"d:\C"));
+        CollectionAssert.AreEqual(new[] { @"D:\x" }, ExplorerMenuRules.RecentFolders(null, @"D:\x"));
+    }
+
+    [TestMethod]
+    public void PinsGoInTheMiddleAndStepAside()
+    {
+        var work = new WorkArea(0, 0, 1920, 1040);
+        // 一个像素一个物理像素，放在工作区正中（同 mac pinFrame）
+        Assert.AreEqual(new WorkArea(560, 220, 1360, 820), ExplorerMenuRules.PinFrame(800, 600, work, 1, Array.Empty<(int, int)>()));
+        // 超过工作区八成等比缩小
+        Assert.AreEqual(new WorkArea(192, 104, 1728, 936), ExplorerMenuRules.PinFrame(3840, 2080, work, 1, Array.Empty<(int, int)>()));
+        // 正中已经有一张（中心差 1 以内）：往右下错开 24 点；200% 屏上是 48 像素（复查 A17）
+        Assert.AreEqual(new WorkArea(584, 244, 1384, 844), ExplorerMenuRules.PinFrame(800, 600, work, 1, new[] { (961, 519) }));
+        Assert.AreEqual(new WorkArea(608, 268, 1408, 868), ExplorerMenuRules.PinFrame(800, 600, work, 2, new[] { (960, 520) }));
+        Assert.AreEqual(new WorkArea(608, 268, 1408, 868), ExplorerMenuRules.PinFrame(800, 600, work, 1, new[] { (960, 520), (984, 544) }));
+        // 别处的钉图不占格
+        Assert.AreEqual(new WorkArea(560, 220, 1360, 820), ExplorerMenuRules.PinFrame(800, 600, work, 1, new[] { (964, 520), (100, 100) }));
+        // 副屏（工作区不从 0 开始）
+        Assert.AreEqual(new WorkArea(2480, 220, 3280, 820), ExplorerMenuRules.PinFrame(800, 600, new WorkArea(1920, 0, 3840, 1040), 1, Array.Empty<(int, int)>()));
+    }
+
+    [TestMethod]
+    public void IconFileHoldsThePngs()
+    {
+        var icon = ExplorerMenuRules.IconFile(new[] { (16, new byte[] { 1, 2, 3 }), (256, new byte[] { 4, 5 }) });
+        CollectionAssert.AreEqual(new byte[]
+        {
+            0, 0, 1, 0, 2, 0,
+            16, 16, 0, 0, 1, 0, 32, 0, 3, 0, 0, 0, 38, 0, 0, 0,
+            0, 0, 0, 0, 1, 0, 32, 0, 2, 0, 0, 0, 41, 0, 0, 0,
+            1, 2, 3, 4, 5,
+        }, icon);
     }
 
     [TestMethod]

@@ -53,6 +53,17 @@ internal sealed partial class PinWindow : Window
     private int _windowY;
     private (int Left, int Top, int Width, int Height) _inset;
 
+    /// <summary>图（客户区）现在的中心，物理像素：窗口的位置去掉系统细边框（_inset）。PinHost.Centers 用（PLAN-v45 复查 A17），只读。</summary>
+    public (int X, int Y) ImageCenter
+    {
+        get
+        {
+            var position = AppWindow.Position;
+            var size = AppWindow.Size;
+            return (position.X + _inset.Left + (size.Width - _inset.Width) / 2, position.Y + _inset.Top + (size.Height - _inset.Height) / 2);
+        }
+    }
+
     public PinWindow(byte[] png, PixelBounds origin)
     {
         _png = png;
@@ -764,6 +775,30 @@ internal static class PinHost
 
     /// <summary>屏幕上有几张钉图（托盘、启动器里「隐藏 / 关闭全部钉图」只在有钉图时列出来）。</summary>
     public static int Count => Windows.Count;
+
+    /// <summary>
+    /// 每张钉图的中心（物理像素、全局坐标）：资源管理器右键「钉到屏幕」让开已有的钉图用（PLAN-v45 复查 A17，同 mac PinBoard.clipboardFrame 的 pinned）。只读。
+    /// </summary>
+    public static IReadOnlyList<(int X, int Y)> Centers
+    {
+        get
+        {
+            var centers = new List<(int X, int Y)>();
+            foreach (var window in Windows)
+            {
+                try
+                {
+                    centers.Add(window.ImageCenter);
+                }
+                catch
+                {
+                    // 已经关掉的跳过。
+                }
+            }
+
+            return centers;
+        }
+    }
 
     /// <summary>钉了一张、关了一张、全部藏起 / 显示回来（主界面开着时那两格跟着换，PLAN-v20 M1）。在界面线程上发。</summary>
     public static event Action? Changed;

@@ -5,6 +5,9 @@
 //   _written 是 null，照样整个重写一遍，注册表里就是新语言的字。
 // - 每一项三选一（PLAN-v45，mac 2026-12-09「访达右键下一版」）：Placement 读两个开关（显示不显示、放不放第一层），翻译关着时「翻译图中文字」、
 //   截图关着时「钉到屏幕」、没有 tar 时压缩解压一律当「不显示」（Listed）；菜单图标跟着 FinderMenuIcons。设置页的预览读同一个 Placement。
+// - 块 7 复查（PLAN-v45 §7.1）：每一项的图标是 ExplorerIcons 画好的彩色方块 .ico（IconValue）；「移动到 ▸」「复制到 ▸」列桌面、文档、下载、
+//   最近选过的（FinderRecentFolders）、插着的 U 盘和外接盘（ListDrives：启动时问一次，之后隐藏窗口收到 WM_DEVICECHANGE 的插上 / 拔掉再问，
+//   变了就重写菜单；同 mac 挂上、推出时跟着换），点了先核对送到的那个还在列着（Targets）。问 tar、列盘、画图标都在第一次写菜单之前（ProbeAsync）。
 // - Receive：右键起的「KittyTools.exe --explorer 动作 "%1"」一样一个进程，都经单实例管道转到这里（第一个起来的那个自己的那份在 Pending），
 //   攒 0.3 秒（ExplorerMenuRules.BatchMilliseconds：上一个转来之后这么久没有新的）合成一批再做。插件没添加时交过来的不做、说一声。
 // - 拷贝路径 / 名称、新建文本文件、拷贝图中文字在这里；移动复制在 ExplorerFiles，压缩解压在 ExplorerArchives，排队和进度在 ExplorerQueue，
@@ -15,6 +18,8 @@ using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
+using Windows.Win32.Foundation;
 
 namespace KittyTools;
 
@@ -45,7 +50,14 @@ internal static partial class ExplorerMenuHost
     /// <summary>注册表里现在是哪一版（Layout 拼成的一串；空 = 删干净了；null = 这次启动还没碰过）。</summary>
     private static string? _written;
 
-    private static readonly Dictionary<string, List<string>> Batch = new(StringComparer.Ordinal);
+    /// <summary>插着的 U 盘、外接盘（「移动到 ▸」「复制到 ▸」里列的；ListDrives 问出来的，换上在 UI 线程）。</summary>
+    private static IReadOnlyList<TransferTarget> _drives = Array.Empty<TransferTarget>();
+
+    /// <summary>桌面、文档、下载在哪（这次运行里问一次：挪了位置的按挪过去的）。</summary>
+    private static IReadOnlyList<TransferTarget>? _favorites;
+
+    /// <summary>攒着的几批：动作 + 送到哪（移动到 / 复制到点的那个文件夹；别的是 null）→ 路径。</summary>
+    private static readonly Dictionary<(string Action, string? To), List<string>> Batch = new();
     private static DispatcherQueueTimer? _timer;
 
     /// <summary>启动时、功能开关改了、设置改了：添加着就写（没变不写），移除了删掉。只在 UI 线程调。</summary>
@@ -55,6 +67,8 @@ internal static partial class ExplorerMenuHost
         {
             _hooked = true;
             SettingsService.Changed += Apply;
+            // 插上 / 拔掉 U 盘（隐藏窗口是顶层窗口，收得到 WM_DEVICECHANGE 的广播）
+            HiddenWindow.Message += OnHiddenMessage;
         }
 
         if (!Features.IsOn(Feature.FinderMenu))
@@ -83,9 +97,11 @@ internal static partial class ExplorerMenuHost
         Write();
     }
 
-    /// <summary>问一次 tar --version（另起进程、在线程池里，几十毫秒），问完写菜单。</summary>
+    /// <summary>问一次 tar --version（另起进程、在线程池里，几十毫秒），列一遍外接盘、缺的图标画好，再写菜单。</summary>
     private static async Task ProbeAsync()
     {
+        _drives = DriveTargets(await Task.Run(() => ListDrives()));
+        await ExplorerIcons.EnsureAsync();
         var (missing, text) = await Task.Run<(bool Missing, string? Text)>(() =>
         {
             if (!File.Exists(TarPath))
@@ -249,7 +265,8 @@ internal static partial class ExplorerMenuHost
     private static void Write()
     {
         var keys = ExplorerMenuRules.Layout(Paths.RunValueName, Paths.ProductName, Paths.ExecutablePath, Placement,
-            TarArchives.Writable(Caps).Contains(ArchiveFormat.SevenZip), TarArchives.ExtractExtensions(Caps), SettingsService.Current.FinderMenuIcons);
+            TarArchives.Writable(Caps).Contains(ArchiveFormat.SevenZip), TarArchives.ExtractExtensions(Caps), Targets(),
+            SettingsService.Current.FinderMenuIcons ? IconValue : null);
         var signature = string.Join('\n', keys.SelectMany(key => key.Values.Select(pair => key.Path + "|" + pair.Key + "=" + pair.Value)));
         if (signature == _written)
         {
@@ -325,6 +342,194 @@ internal static partial class ExplorerMenuHost
     /// <summary>告诉资源管理器关联变了（SHCNE_ASSOCCHANGED）：开着的窗口里右键也跟上。</summary>
     private static void Notify() => SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0 /* SHCNF_IDLIST */, IntPtr.Zero, IntPtr.Zero);
 
+    // MARK: 图标、移动到 / 复制到列的文件夹和盘
+
+    /// <summary>
+    /// 图标的键 → 注册表里的 Icon 值：每一项、「自定菜单…」「选择文件夹…」是 ExplorerIcons 画好的 .ico（没画成的用 App 图标），「Kitty Tools ▸」是 App 图标；
+    /// 桌面、文档、下载用系统自己那个文件夹的图标（它们 desktop.ini 里写的 imageres.dll 那几个），最近选过的是文件夹图标，盘是系统的盘图标（同 mac 用访达的图标）。
+    /// </summary>
+    private static string? IconValue(string key) => key switch
+    {
+        ExplorerMenuRules.GroupIcon => Paths.ExecutablePath + ",0",
+        "Desktop" => SystemIcon("imageres.dll", -183),
+        "Documents" => SystemIcon("imageres.dll", -112),
+        "Downloads" => SystemIcon("imageres.dll", -184),
+        ExplorerMenuRules.FolderIcon => StockIcon(3 /* SIID_FOLDER */),
+        "DriveRemovable" => StockIcon(7 /* SIID_DRIVEREMOVE */),
+        "DriveFixed" => StockIcon(8 /* SIID_DRIVEFIXED */),
+        _ => File.Exists(ExplorerIcons.PathOf(key)) ? ExplorerIcons.PathOf(key) : Paths.ExecutablePath + ",0",
+    };
+
+    private static string SystemIcon(string file, int id) => Path.Combine(Environment.SystemDirectory, file) + "," + id;
+
+    private static readonly Dictionary<uint, string?> StockIcons = new();
+
+    /// <summary>系统某一种图标在哪个文件的第几个（SHGetStockIconInfo 的 SHGSI_ICONLOCATION，不取图标本身）；问不到不带图标。</summary>
+    private static unsafe string? StockIcon(uint id)
+    {
+        if (!StockIcons.TryGetValue(id, out var value))
+        {
+            var info = new StockIconInfo { Size = (uint)sizeof(StockIconInfo) };
+            value = SHGetStockIconInfo(id, 0 /* SHGSI_ICONLOCATION */, &info) == 0
+                ? new string(info.Path) + "," + info.Icon
+                : null;
+            StockIcons[id] = value;
+        }
+
+        return value;
+    }
+
+    /// <summary>「移动到 ▸」「复制到 ▸」现在列哪几个（写菜单、点了核对都用它；同 mac FileMoves.folders + 外接盘）。</summary>
+    private static IReadOnlyList<TransferTarget> Targets()
+        => ExplorerMenuRules.TransferTargets(_favorites ??= Favorites(), SettingsService.Current.FinderRecentFolders, _drives);
+
+    /// <summary>桌面、文档、下载（同 mac finderTransferDefault；mac 能在设置里改这一组，Windows 没有那一组设置，固定这三个）。</summary>
+    private static List<TransferTarget> Favorites()
+    {
+        var list = new List<TransferTarget>();
+        foreach (var (id, title, icon) in new[]
+                 {
+                     (new Guid("B4BFCC3A-DB2C-424C-B029-7FE99A87C641"), T("桌面"), "Desktop"),
+                     (new Guid("FDD39AD0-238F-46AF-ADB4-6C85480369C7"), T("文档"), "Documents"),
+                     (new Guid("374DE290-123F-4565-9164-39C4925E467B"), T("下载"), "Downloads"),
+                 })
+        {
+            var copy = id;
+            if (SHGetKnownFolderPath(ref copy, 0, IntPtr.Zero, out var pointer) != 0 || pointer == IntPtr.Zero)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (Marshal.PtrToStringUni(pointer) is { Length: > 0 } path)
+                {
+                    list.Add(new TransferTarget(title, path, icon));
+                }
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem(pointer);
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>
+    /// 用「选择文件夹…」选了一个（ExplorerFiles）：记进最近选过的（这台电脑自己的，不导出、不同步，同 mac finderRecentFolders 不注册默认值），
+    /// 存了设置菜单就跟着重写。
+    /// </summary>
+    public static void RememberFolder(string folder)
+    {
+        var settings = SettingsService.Current;
+        var list = ExplorerMenuRules.RecentFolders(settings.FinderRecentFolders, folder);
+        if (settings.FinderRecentFolders is { } old && old.SequenceEqual(list, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        settings.FinderRecentFolders = list;
+        SettingsService.Save();
+    }
+
+    /// <summary>
+    /// 插上 / 拔掉东西（WM_DEVICECHANGE 的 DBT_DEVICEARRIVAL / DBT_DEVICEREMOVECOMPLETE）：再列一遍盘（插件移除着也列，几毫秒；再添加时不用重问，
+    /// 变了 Apply 也只在添加着时写）。
+    /// </summary>
+    private static void OnHiddenMessage(uint message, WPARAM wParam, LPARAM lParam)
+    {
+        if (message == 0x0219 && (uint)wParam.Value is 0x8000 or 0x8004 && Probed)
+        {
+            _ = RefreshDrivesAsync();
+        }
+    }
+
+    private static async Task RefreshDrivesAsync()
+    {
+        var drives = DriveTargets(await Task.Run(() => ListDrives()));
+        if (drives.SequenceEqual(_drives))
+        {
+            return;
+        }
+
+        _drives = drives;
+        Log.Info($"explorer.drives count={drives.Count}");
+        Apply();
+    }
+
+    /// <summary>
+    /// 插着的 U 盘和外接盘（线程池里调；同 mac isExternalVolume）：不是系统盘、写得了、准备好了（读卡器里没卡的不算），
+    /// 可移动的盘（U 盘、存储卡）都算，固定盘只算接在 USB、1394、SD 上的（移动硬盘；内置盘、挂上的 VHD 不算——同 mac 不列磁盘映像）。
+    /// 网络盘、光驱不碰（不去问卡住的网络盘）。只给盘符、卷标、是不是可移动的，菜单里的名字在 UI 线程上拼（DriveTargets）。
+    /// </summary>
+    private static List<(string Root, string Label, bool Removable)> ListDrives()
+    {
+        var system = Path.GetPathRoot(Environment.SystemDirectory) ?? string.Empty;
+        var list = new List<(string, string, bool)>();
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                // DriveType 只问 GetDriveType，不碰盘本身
+                var root = drive.Name;
+                var removable = drive.DriveType == DriveType.Removable;
+                if (string.Equals(root, system, StringComparison.OrdinalIgnoreCase) || root.Length < 2 ||
+                    !(removable || (drive.DriveType == DriveType.Fixed && IsExternalBus(root))))
+                {
+                    continue;
+                }
+
+                // IsReady 先看（读卡器里没卡时不弹「驱动器中没有磁盘」，.NET 替它关了严重错误框），再看是不是只读的卷
+                if (!drive.IsReady ||
+                    !GetVolumeInformation(root, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, out var flags, IntPtr.Zero, 0) ||
+                    (flags & 0x00080000 /* FILE_READ_ONLY_VOLUME */) != 0)
+                {
+                    continue;
+                }
+
+                list.Add((root, drive.VolumeLabel, removable));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 问的这一刻被拔掉了
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>盘在菜单里的名字：同资源管理器「卷标 (E:)」，没有卷标时「U 盘 (E:)」「本地磁盘 (E:)」。</summary>
+    private static IReadOnlyList<TransferTarget> DriveTargets(List<(string Root, string Label, bool Removable)> drives)
+        => drives.Select(drive => new TransferTarget(
+            $"{(drive.Label.Length > 0 ? drive.Label : drive.Removable ? T("U 盘") : T("本地磁盘"))} ({drive.Root[..2]})",
+            drive.Root, drive.Removable ? "DriveRemovable" : "DriveFixed")).ToList();
+
+    /// <summary>
+    /// 固定盘是不是接在外面的总线上（IOCTL_STORAGE_QUERY_PROPERTY 的 StorageDeviceProperty，STORAGE_DEVICE_DESCRIPTOR 偏移 28 的 BusType）：
+    /// USB 7、1394 4、SD 0xC、MMC 0xD。打开卷不要读写权限、不要管理员。
+    /// ponytail: 雷电接的 NVMe 盒子报 NVMe（同内置盘），认不出来、不列；要列得再看 RemovableMedia / 热插拔策略。
+    /// </summary>
+    private static bool IsExternalBus(string root)
+    {
+        using var volume = CreateFile(@"\\.\" + root[..2], 0, 3 /* FILE_SHARE_READ | FILE_SHARE_WRITE */, IntPtr.Zero, 3 /* OPEN_EXISTING */, 0, IntPtr.Zero);
+        if (volume.IsInvalid)
+        {
+            return false;
+        }
+
+        // STORAGE_PROPERTY_QUERY：PropertyId 0 = StorageDeviceProperty，QueryType 0 = PropertyStandardQuery
+        var query = new byte[12];
+        var output = new byte[1024];
+        if (!DeviceIoControl(volume, 0x002D1400 /* IOCTL_STORAGE_QUERY_PROPERTY */, query, query.Length, output, output.Length, out var returned, IntPtr.Zero) ||
+            returned < 32)
+        {
+            return false;
+        }
+
+        return System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(output.AsSpan(28)) is 4 or 7 or 0xC or 0xD;
+    }
+
     // MARK: 收请求
 
     /// <summary>外壳起好、管道开了：这次启动自己带来的那一样也交进来。</summary>
@@ -340,9 +545,9 @@ internal static partial class ExplorerMenuHost
     /// <summary>管道转来的一份（UI 线程）：并进同一个动作的那一批，0.3 秒没有新的就做。</summary>
     public static void Receive(ExplorerRequest request)
     {
-        if (!Batch.TryGetValue(request.Action, out var paths))
+        if (!Batch.TryGetValue((request.Action, request.To), out var paths))
         {
-            Batch[request.Action] = paths = new List<string>();
+            Batch[(request.Action, request.To)] = paths = new List<string>();
         }
 
         foreach (var path in request.Paths)
@@ -369,13 +574,13 @@ internal static partial class ExplorerMenuHost
     {
         var batch = Batch.ToList();
         Batch.Clear();
-        foreach (var (action, paths) in batch)
+        foreach (var ((action, to), paths) in batch)
         {
-            Run(action, paths);
+            Run(action, to, paths);
         }
     }
 
-    private static void Run(string action, List<string> paths)
+    private static void Run(string action, string? to, List<string> paths)
     {
         Log.Info($"explorer.run {action} count={paths.Count}");
         if (!Features.IsOn(Feature.FinderMenu))
@@ -421,7 +626,19 @@ internal static partial class ExplorerMenuHost
             case ExplorerMenuRules.CopyText:
                 _ = CopyImageTextAsync(paths);
                 break;
+            case ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo when to is { } folder:
+                // 子菜单里列的那一个：只认现在还列着的（同 mac parse 只认常用文件夹和插着的外接盘；拔掉了的盘、别人拼的命令行不认）
+                if (!Targets().Any(target => ExplorerMenuRules.SameFolder(target.Path, folder)))
+                {
+                    NoticeHost.Show(T("这一项没做成"), T("设置刚改过的话，再右键一次"), NoticeTone.Warning);
+                    Apply();
+                    break;
+                }
+
+                _ = ExplorerFiles.TransferToAsync(paths, action == ExplorerMenuRules.MoveTo, folder);
+                break;
             case ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo:
+                // 「选择文件夹…」
                 _ = ExplorerFiles.ChooseAndTransferAsync(paths, move: action == ExplorerMenuRules.MoveTo);
                 break;
             case ExplorerMenuRules.Zip:
@@ -550,6 +767,8 @@ internal static partial class ExplorerMenuHost
     /// <summary>
     /// 「拷贝图中文字」（mac FinderLink copyImageText，2026-11-17 拍板 C1）：走现有的识字（OcrService）。一张图先认码（有二维码就拷它的内容，
     /// 同截图识字 R105）；几张图的字按顺序接起来、空一行隔开。不是图片的跳过（级联子菜单里的 AppliesTo 不管用时会交过来）。
+    /// 读图同翻译、钉图（ReadImageAsync）：按照片记的方向转正，还没从云盘下载的、太大的跳过。
+    /// ponytail: 转正走 ImageCodec.AnyToPngAsync，JPEG 照片多编一遍 PNG 再解（一张几百毫秒）；几十张一起认嫌慢时给 PngToBgraAsync 也加转正、直接出像素。
     /// </summary>
     private static async Task CopyImageTextAsync(List<string> paths)
     {
@@ -564,23 +783,7 @@ internal static partial class ExplorerMenuHost
         var texts = new List<string>();
         foreach (var path in images.Take(20))
         {
-            byte[] bytes;
-            try
-            {
-                // 太大的图不读（解成像素要好几百 MB）
-                if (new FileInfo(path).Length > 64L * 1024 * 1024)
-                {
-                    continue;
-                }
-
-                bytes = await File.ReadAllBytesAsync(path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            if (await ImageCodec.PngToBgraAsync(bytes) is not { } image)
+            if (await ReadImageAsync(path) is not { } png || await ImageCodec.PngToBgraAsync(png.Png) is not { } image)
             {
                 continue;
             }
@@ -635,17 +838,22 @@ internal static partial class ExplorerMenuHost
     private static bool IsImage(string path)
         => File.Exists(path) && ExplorerMenuRules.ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>读一张图片文件解成 PNG（太大的不读：解成像素要好几百 MB）；读不了给 null。</summary>
+    /// <summary>
+    /// 读一张图片文件解成 PNG，按照片里记的方向转正（复查 A5，同 mac OCR.image(at:)：手机竖着拍的照片原始像素是横的，不转的话钉上去是横的、
+    /// 竖排的字也认不出）；太大的不读（解成像素要好几百 MB）；还没从云盘下载的不读（OneDrive 这类按需下载的占位文件一读就整个下载，
+    /// 同 mac 跳过 iCloud 里没下载的，复查 §7.1 #62）。读不了给 null。
+    /// </summary>
     private static async Task<DecodedImage?> ReadImageAsync(string path)
     {
         try
         {
-            if (new FileInfo(path).Length > 64L * 1024 * 1024)
+            // FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS（云文件的占位）、FILE_ATTRIBUTE_OFFLINE；看属性、看大小都不会让它下载
+            if (((int)File.GetAttributes(path) & (0x00400000 | 0x00001000)) != 0 || new FileInfo(path).Length > 64L * 1024 * 1024)
             {
                 return null;
             }
 
-            return await ImageCodec.AnyToPngAsync(await File.ReadAllBytesAsync(path));
+            return await ImageCodec.AnyToPngAsync(await File.ReadAllBytesAsync(path), upright: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -680,7 +888,7 @@ internal static partial class ExplorerMenuHost
 
         if (await ReadImageAsync(path) is not { } image || await ImageCodec.PngToBgraAsync(image.Png) is not { } pixels)
         {
-            NoticeHost.Show(T("没能读这张图"), T("读不了，或者文件太大"), NoticeTone.Warning);
+            NoticeHost.Show(T("没能读这张图"), T("读不了、文件太大，或者还没从云盘下载"), NoticeTone.Warning);
             return;
         }
 
@@ -703,8 +911,8 @@ internal static partial class ExplorerMenuHost
     }
 
     /// <summary>
-    /// 「钉到屏幕」（PLAN-v45，mac AppDelegate.pinImages(inFiles:) 2026-12-09 E2）：先挑出图片再数，一次最多 MaxPins 张，钉在鼠标所在屏、
-    /// 钉在鼠标所在屏的正中、依次往右下错开（PinCentered，同 mac）；读不了的跳过、照实说。
+    /// 「钉到屏幕」（PLAN-v45，mac AppDelegate.pinImages(inFiles:) 2026-12-09 E2）：先挑出图片再数，一次最多 MaxPins 张，
+    /// 钉在鼠标所在屏的正中、让开已有的钉图依次往右下错开（PinCentered，同 mac）；读不了的跳过、照实说。
     /// 钉图归「截图」：截图关着时不做（菜单弹出来之后才关的，同 mac FinderLink.perform）。
     /// </summary>
     private static async Task PinImagesAsync(List<string> paths)
@@ -719,26 +927,27 @@ internal static partial class ExplorerMenuHost
         var picked = images.Take(ExplorerMenuRules.MaxPins).ToList();
         var capped = images.Count > picked.Count;
         var missed = 0;
-        for (var index = 0; index < picked.Count; index++)
+        foreach (var path in picked)
         {
-            if (await ReadImageAsync(picked[index]) is not { } image)
+            if (await ReadImageAsync(path) is not { } image)
             {
                 missed++;
                 continue;
             }
 
-            PinCentered(image, (index - missed) * 24);
+            PinCentered(image);
         }
 
         var limit = ExplorerMenuRules.MaxPins;
         if (picked.Count == 0 || missed == picked.Count)
         {
-            NoticeHost.Show(T("没能钉到屏幕"), images.Count == 0 ? T("选中的不是图片") : T("读不了，或者文件太大"), NoticeTone.Warning);
+            NoticeHost.Show(T("没能钉到屏幕"), images.Count == 0 ? T("选中的不是图片") : T("读不了、文件太大，或者还没从云盘下载"), NoticeTone.Warning);
         }
         else if (missed > 0)
         {
             NoticeHost.Show(T("有 {0} 张没钉上", missed),
-                capped ? T("读不了或者文件太大；一次最多钉 {0} 张，后面的也没钉", limit) : T("读不了，或者文件太大"), NoticeTone.Warning);
+                capped ? T("读不了、文件太大或者还没从云盘下载；一次最多钉 {0} 张，后面的也没钉", limit) : T("读不了、文件太大，或者还没从云盘下载"),
+                NoticeTone.Warning);
         }
         else if (capped)
         {
@@ -749,21 +958,15 @@ internal static partial class ExplorerMenuHost
     }
 
     /// <summary>
-    /// 钉在鼠标所在屏工作区的正中、第几张往右下错开 offset（mac pinImages 的 PinBoard 摆法：visible.midX / midY），最大占可见区八成；
-    /// ponytail: 不让开这次之前已经钉着的图（mac 让开已有的钉图；PinHost 的钉图列表是私有的，要让开时在 PinHost 里加一个按位置让开的
-    /// Show 重载）。不改 PinHost.ShowNearCursor 的摆法（剪贴板的钉图归块 4）。
+    /// 钉在鼠标所在屏工作区的正中（复查 A17，同 mac PinBoard.clipboardFrame）：那一格已经有钉图（这次之前钉的、这一批前面几张）就往右下
+    /// 错开 24 点——按这块屏的缩放换成像素，200% 屏上是 48 像素（ExplorerMenuRules.PinFrame）。已有的钉图在哪问 PinHost.Centers。
+    /// 只管资源管理器这一条路；剪贴板的钉图照旧 PinHost.ShowNearCursor（归块 4）。
     /// </summary>
-    private static void PinCentered(DecodedImage image, int offset)
+    private static void PinCentered(DecodedImage image)
     {
-        global::Windows.Win32.PInvoke.GetCursorPos(out var cursor);
-        var area = Microsoft.UI.Windowing.DisplayArea.GetFromPoint(
-            new global::Windows.Graphics.PointInt32(cursor.X, cursor.Y), Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
-        var scale = Math.Min(1, Math.Min(area.Width * 0.8 / image.Width, area.Height * 0.8 / image.Height));
-        var width = Math.Max(1, (int)(image.Width * scale));
-        var height = Math.Max(1, (int)(image.Height * scale));
-        var left = Math.Clamp(area.X + (area.Width - width) / 2 + offset, area.X, area.X + area.Width - width);
-        var top = Math.Clamp(area.Y + (area.Height - height) / 2 + offset, area.Y, area.Y + area.Height - height);
-        PinHost.Show(image.Png, new PixelBounds(left, top, left + width, top + height));
+        var display = Displays.AtCursor();
+        var frame = ExplorerMenuRules.PinFrame(image.Width, image.Height, display.Work, display.Scale, PinHost.Centers);
+        PinHost.Show(image.Png, new PixelBounds(frame.Left, frame.Top, frame.Right, frame.Bottom));
     }
 
     [LibraryImport("shell32.dll")]
@@ -777,4 +980,34 @@ internal static partial class ExplorerMenuHost
 
     [LibraryImport("shell32.dll")]
     private static partial int SHOpenFolderAndSelectItems(IntPtr folder, uint count, [In] IntPtr[] items, uint flags);
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHGetKnownFolderPath")]
+    private static partial int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
+
+    /// <summary>SHSTOCKICONINFO（x64 上 cbSize 后面补 4 个字节再到 hIcon，顺序排的结构体自己对齐）。</summary>
+    private unsafe struct StockIconInfo
+    {
+        public uint Size;
+        public IntPtr Handle;
+        public int SystemImageIndex;
+        public int Icon;
+        public fixed char Path[260];
+    }
+
+    [LibraryImport("shell32.dll")]
+    private static unsafe partial int SHGetStockIconInfo(uint id, uint flags, StockIconInfo* info);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeviceIoControl(
+        SafeFileHandle device, uint code, byte[] input, int inputSize, [Out] byte[] output, int outputSize, out int returned, IntPtr overlapped);
+
+    /// <summary>只问卷的标志（名字、序号、文件系统都不要，传空）。</summary>
+    [LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetVolumeInformation(
+        string root, IntPtr name, int nameSize, IntPtr serial, IntPtr maxComponent, out uint flags, IntPtr fileSystem, int fileSystemSize);
 }

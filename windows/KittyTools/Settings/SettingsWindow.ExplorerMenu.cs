@@ -5,13 +5,16 @@
 //   排法 ExplorerMenuRules.Preview，和写进注册表的 Layout 一个排法），接着「菜单里显示图标」，下面每一项一行：色块和名字、ⓘ（做法、规则）、
 //   三选一（第一层 / 收进「Kitty Tools」/ 不显示）；预览切到的那种右键里没有的那一项色块变淡、名字变浅、下面写它什么时候才有。改了预览当场跟着变。
 //   「压缩为」下面跟一行「压缩时跳过 ›」（推进去一页，同 mac CompressSkipPage）。
-// 页底「高级」：解压后把压缩包移到回收站（mac 12-09 B2 挪进「高级…」）。行为在 ExplorerMenu/。
+//   色块就是右键菜单里那一项的图标：按类别上色（ExplorerMenuRules.Tint）、同一个符号（ExplorerIcons.Glyph），预览里也画它（PLAN-v45 复查 §7.1 #26 #29）；
+//   预览整块读屏读成「右键菜单预览」，里面一行行不单独读（同 mac children: .combine，复查 #27）。
+// 页底「高级」：「压缩和解压」一组里的解压后把压缩包移到回收站（mac 12-09 B2 挪进「高级…」，复查 #41 照 mac 套组标题）。行为在 ExplorerMenu/。
 // mac 的「常用文件夹」「在 App 中打开」两组和模板文件夹、⌘X ⌘V Windows 没有（PLAN-v33 §2、PLAN-v45 §2）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -27,7 +30,7 @@ internal sealed partial class SettingsWindow
     /// <summary>每一项那一行（预览切换时原地变淡 / 写什么时候才有）。</summary>
     private readonly List<(ExplorerItem Item, Border Card, FrameworkElement Tile, TextBlock? Heading)> _explorerRows = new();
 
-    private Border? _explorerPreview;
+    private ExplorerPreviewBox? _explorerPreview;
 
     private void BuildExplorerMenu()
     {
@@ -40,6 +43,7 @@ internal sealed partial class SettingsWindow
         if (_subpage == SettingsIndex.Advanced)
         {
             AddAdvancedHeader("finderMenu");
+            _content.Children.Add(SettingsUi.Section(T("压缩和解压")));
             Anchor("finderMenu.trashAfterExtract", AddToggle(T("解压后把压缩包移到回收站"), T("解压成功了才移；在回收站里能还原，底部提示上也能放回"),
                 SettingsService.Current.FinderTrashAfterExtract, isOn =>
                 {
@@ -73,7 +77,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(Anchor("finderMenu.items", (FrameworkElement)SettingsUi.Section(T("右键菜单"), null,
             T("上面是在资源管理器里右键时我们这几项的样子。每一项可以放在第一层、收进最后一项「Kitty Tools」，或者不显示；收进去的那一组最后是「自定菜单…」，点了回到这里。"))));
         _content.Children.Add(ExplorerPreviewLead());
-        _explorerPreview = new Border { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 8) };
+        _explorerPreview = new ExplorerPreviewBox { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 8) };
         AutomationProperties.SetName(_explorerPreview, T("右键菜单预览"));
         _content.Children.Add(_explorerPreview);
 
@@ -83,7 +87,7 @@ internal sealed partial class SettingsWindow
             settings.FinderMenuIcons = isOn;
             SettingsService.Save();
             RefreshExplorerPreview();
-        }, T("关掉后第一层的几项和「Kitty Tools」都不带图标，和资源管理器自己那些没有图标的项排齐。")));
+        }, T("关掉后整个菜单都不带图标，和资源管理器自己那些没有图标的项排齐。")));
 
         _explorerRows.Clear();
         foreach (var item in ExplorerMenuRules.Rows)
@@ -141,7 +145,8 @@ internal sealed partial class SettingsWindow
             }, title);
         // 定宽：几行的选单对齐（「收进「Kitty Tools」」最宽，同 mac 200 定宽）
         combo.Width = 200;
-        var tile = KindTile.Create("finderMenu", ExplorerGlyph(item), 24);
+        // 行首就是菜单里那一项的图标：按类别上色的方块（同 mac FinderMenuTile，复查 §7.1 #29）
+        var tile = ExplorerTile(ExplorerMenuRules.Tint(item), ExplorerIcons.Glyph(item), 24);
         var card = SettingsUi.Card(title, string.Empty, combo, leading: tile, info: ExplorerMenuRules.Info(item));
         _content.Children.Add(card);
         // 名字（卡里文字那一列的第一行；色块是 Border、ⓘ 和选单那一列排在它后面）：这种右键里没有这一项时变浅
@@ -149,20 +154,23 @@ internal sealed partial class SettingsWindow
         _explorerRows.Add((item, card, tile, heading));
     }
 
-    /// <summary>每一项色块里的符号（mac FinderMenuItem.Entry.symbol 的意思，字形用 Segoe）。</summary>
-    private static string ExplorerGlyph(ExplorerItem item) => item switch
+    /// <summary>
+    /// 一项的色块：颜色、符号同右键菜单里那个 .ico（ExplorerIcons 画的），样子是设置页的色块（KindTile 的渐变和描边）。设置页那一行 24、预览里 16。
+    /// </summary>
+    private static Border ExplorerTile((byte R, byte G, byte B) tint, string glyph, double size)
     {
-        ExplorerItem.NewFile => Glyphs.File,
-        ExplorerItem.CopyPath => Glyphs.Link,
-        ExplorerItem.CopyName => Glyphs.Copy,
-        ExplorerItem.CopyText => Glyphs.Ocr,
-        ExplorerItem.TranslateText => Glyphs.Translate,
-        ExplorerItem.Pin => Glyphs.Pin,
-        ExplorerItem.Transfer => Glyphs.MoveToFolder,
-        ExplorerItem.CopyTo => Glyphs.Folder,
-        ExplorerItem.Compress => Glyphs.ZipFolder,
-        _ => Glyphs.OpenFolder,
-    };
+        var tile = KindTile.Create(Windows.UI.Color.FromArgb(255, tint.R, tint.G, tint.B), size);
+        // 装饰：设置页那一行读卡片的名字，预览整块读「右键菜单预览」
+        tile.Child = Raw(new FontIcon
+        {
+            Glyph = glyph,
+            FontSize = size * 0.5,
+            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255)),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        return tile;
+    }
 
     /// <summary>预览切换、改了一项放哪、拨了图标：重画预览，每一行按这种右键里有没有它变淡 / 写什么时候才有。</summary>
     private void RefreshExplorerPreview()
@@ -192,6 +200,8 @@ internal sealed partial class SettingsWindow
         }
 
         var icons = SettingsService.Current.FinderMenuIcons;
+        // 每一行的图标（关掉「菜单里显示图标」时一个都不画，同 Layout 一个 Icon 都不写）：每一项是它那一类颜色的方块，「Kitty Tools」是 App 图标
+        FrameworkElement? Icon(ExplorerItem item) => icons ? ExplorerTile(ExplorerMenuRules.Tint(item), ExplorerIcons.Glyph(item), 16) : null;
         var (top, group) = ExplorerMenuRules.Preview(_explorerTarget, ExplorerMenuHost.Placement);
         var columns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         var first = ExplorerMenuBox();
@@ -199,46 +209,55 @@ internal sealed partial class SettingsWindow
         {
             foreach (var label in ExplorerMenuRules.MenuLabels(item))
             {
-                first.Children.Add(ExplorerMenuRow(label, icons, submenu: item == ExplorerItem.Compress, highlighted: false));
+                first.Children.Add(ExplorerMenuRow(label, Icon(item), ExplorerMenuRules.HasSubmenu(item), highlighted: false));
             }
         }
 
         if (group.Count > 0)
         {
-            first.Children.Add(ExplorerMenuRow(Paths.ProductName, icons, submenu: true, highlighted: true));
+            first.Children.Add(ExplorerMenuRow(Paths.ProductName, icons ? AppIconImage(16) : null, submenu: true, highlighted: true));
         }
 
         if (top.Count == 0 && group.Count == 0)
         {
-            first.Children.Add(new TextBlock
+            first.Children.Add(Raw(new TextBlock
             {
                 Text = T("右键里没有我们的项"),
                 Foreground = Theme.SecondaryText(),
                 Margin = new Thickness(8, 3, 8, 3),
-            });
+            }));
         }
 
         columns.Children.Add(ExplorerMenuFrame(first));
         if (group.Count > 0)
         {
-            // 子菜单从「Kitty Tools」那一行展开（同系统菜单：子菜单的第一行和那一行对齐）；子菜单里的项不带图标（同 Layout）
+            // 子菜单从「Kitty Tools」那一行展开（同系统菜单：子菜单的第一行和那一行对齐）；子菜单里的项同样带图标（同 Layout）
             var second = ExplorerMenuBox();
             foreach (var item in group)
             {
                 foreach (var label in ExplorerMenuRules.MenuLabels(item))
                 {
-                    second.Children.Add(ExplorerMenuRow(label, icons: false, submenu: item == ExplorerItem.Compress, highlighted: false));
+                    second.Children.Add(ExplorerMenuRow(label, Icon(item), ExplorerMenuRules.HasSubmenu(item), highlighted: false));
                 }
             }
 
-            // 「自定菜单…」紧接着，不画分隔线：写进注册表的级联里也没有（同 mac 不加分隔线）
-            second.Children.Add(ExplorerMenuRow(T("自定菜单…"), icons: false, submenu: false, highlighted: false));
+            // 「自定菜单…」紧接着，不画分隔线：写进注册表的级联里也没有（同 mac 不加分隔线）；灰方块
+            second.Children.Add(ExplorerMenuRow(T("自定菜单…"),
+                icons ? ExplorerTile(ExplorerMenuRules.GreyTint, Glyphs.Settings, 16) : null, submenu: false, highlighted: false));
             var frame = ExplorerMenuFrame(second);
             frame.Margin = new Thickness(0, first.Children.Count > 1 ? (first.Children.Count - 1) * ExplorerRowHeight : 0, 0, 0);
             columns.Children.Add(frame);
         }
 
-        _explorerPreview.Child = columns;
+        // 预览整块是一个读屏对象「右键菜单预览」（复查 §7.1 #27，同 mac children: .combine）：里面的字、图标、› 都是 Raw（ExplorerMenuRow、ExplorerTile 里设）
+        _explorerPreview.Children.Clear();
+        _explorerPreview.Children.Add(columns);
+    }
+
+    private static TElement Raw<TElement>(TElement element) where TElement : UIElement
+    {
+        AutomationProperties.SetAccessibilityView(element, AccessibilityView.Raw);
+        return element;
     }
 
     private const double ExplorerRowHeight = 30;
@@ -257,26 +276,25 @@ internal sealed partial class SettingsWindow
         VerticalAlignment = VerticalAlignment.Top,
     };
 
-    /// <summary>预览菜单里的一行：（App 图标）、名字、有下一层的行尾 ›；展开着的那一行是菜单的悬停底色。</summary>
-    private FrameworkElement ExplorerMenuRow(string text, bool icons, bool submenu, bool highlighted)
+    /// <summary>预览菜单里的一行：图标（没有就空着那一格，同菜单里字对齐）、名字、有下一层的行尾 ›；展开着的那一行是菜单的悬停底色。</summary>
+    private static FrameworkElement ExplorerMenuRow(string text, FrameworkElement? icon, bool submenu, bool highlighted)
     {
         var grid = new Grid { Height = ExplorerRowHeight, ColumnSpacing = 10, Padding = new Thickness(8, 0, 8, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (icons)
+        if (icon is not null)
         {
-            var icon = AppIconImage(16);
             icon.VerticalAlignment = VerticalAlignment.Center;
-            grid.Children.Add(icon);
+            grid.Children.Add(Raw(icon));
         }
 
-        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
+        var label = Raw(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
         if (submenu)
         {
-            var chevron = new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 10, Foreground = Theme.SecondaryText() };
+            var chevron = Raw(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 10, Foreground = Theme.SecondaryText() });
             Grid.SetColumn(chevron, 2);
             grid.Children.Add(chevron);
         }
@@ -416,4 +434,13 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(row);
         _content.Children.Add(hint);
     }
+}
+
+/// <summary>
+/// 设置 › 资源管理器右键 的菜单预览外面那一层（复查 §7.1 #27）：Grid 本身不进读屏树，换成有自己读屏对象的，名字「右键菜单预览」挂在它上面，
+/// 里面的字、图标都设成 Raw（同 mac 预览 .accessibilityElement(children: .combine) + accessibilityLabel）。
+/// </summary>
+internal sealed partial class ExplorerPreviewBox : Grid
+{
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
 }
