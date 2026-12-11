@@ -133,6 +133,10 @@ public static partial class L10nTable
         ("有新版本", "Update available"),
         ("Kitty Tools {0} 已发布", "Kitty Tools {0} is available"),
         ("Kitty Tools {0} 已发布（抢先体验）", "Kitty Tools {0} is available (Early Access)"),
+        // 闪退后、更新走 GitCode 时（mac 5e563b04 U5）
+        ("拷贝崩溃信息", "Copy Crash Info"),
+        ("已拷贝崩溃信息", "Crash info copied"),
+        ("完整的崩溃记录在资源管理器里选中了", "The full crash log is selected in File Explorer"),
         ("更新没下载完", "The update didn’t finish downloading"),
         ("网络断了或者太慢，旧版本还能正常用；点「重试」再下一次", "The network dropped or was too slow. The current version still works; click “Retry” to download again."),
         ("磁盘空间不够，没能更新", "Not enough disk space to update"),

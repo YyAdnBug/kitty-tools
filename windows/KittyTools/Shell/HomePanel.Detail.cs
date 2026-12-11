@@ -1,13 +1,14 @@
 // 主界面里原地展开的端口、IP 两页（PLAN-v29 M3，照 mac Shell/HomeDetail.swift 8504141f 30a6a31c 72567538；纯函数和「结束」的状态在
 // Core 的 HomeDetail / PortEnding）。放到主界面的「查看端口占用」「IP 地址」两格点了不跳启动器：面板原地换成一页列表，顶上「‹ 端口」，
 // ‹ / Esc / ← 回到格子；面板收起就回到格子、停掉刷新。不做悬停展开（主界面是网格，划过去会一个个弹开，同 mac）。
-// 端口那一页：一个进程一行（名字、PID · 内存，下面一排端口胶囊，点胶囊拷贝「localhost:端口」）；行尾「结束」点一下上膛成危险色底的
-// 「再点一次结束」，3 秒不点退回去；结束过、1.5 秒后刷新时还在的换成「强制结束」。有应用窗口的叫「退出」：先发 WM_CLOSE（有没存的它自己会问），
+// 端口那一页：一个进程一行（名字、PID · 内存，项目目录（命令行起的才有，PLAN-v45 复查 §8.3），下面一排端口胶囊，点胶囊拷贝
+// 「localhost:端口」）；行尾「结束」点一下上膛成危险色底的「再点一次结束」，3 秒不点退回去；结束过、1.5 秒后刷新时还在的换成「强制结束」。有应用窗口的叫「退出」：先发 WM_CLOSE（有没存的它自己会问），
 // 强制是结束进程；别的直接结束进程（Windows 没有 SIGTERM 那一档）。系统服务（服务进程、PID 4 的 System、会话 0 的）只列、写「系统服务」。
 // 只在这一页开着时每 2 秒在线程池里读一遍（RunningProcesses.PortListeners：端口表 + 进程快照，同启动器 port 那一份），不卡面板。
 // IP 那一页：本机的几个 + 外网（同启动器 ip，外网打开时问一次），点一行拷贝。拷贝的同时记进剪贴板历史（同启动器）。
 // 键盘：↑↓ 选行、Enter 拷贝、Delete 结束（上膛同点按钮，按住不连发）、Esc / ← 回去。
-// ponytail: 每次读回来、选中一变整页重画（行不多，最多几十行）；闪了再改成按 PID 原地更新。
+// 选中的高亮是整列底下单独一块（mac 5b C1：行和高亮拆开），换选中时从上一次的位置滑过去（Snap），第一次选中淡入。
+// ponytail: 每次读回来、选中一变整页重画（行不多，最多几十行），高亮靠记着上一次在哪一行接着滑；闪了再改成按 PID 原地更新。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
@@ -47,6 +48,9 @@ internal sealed partial class HomePanel
 
     /// <summary>列表滚到哪了（整页重画后滚回去）。</summary>
     private double _detailOffset;
+
+    /// <summary>上一次画的高亮在哪一行（整页重画时高亮从那里滑到新选中的那一行）；没选中是 null。</summary>
+    private int? _highlightedRow;
 
     /// <summary>底栏左边的就地提示（「已复制」）。</summary>
     private string? _detailNotice;
@@ -108,6 +112,7 @@ internal sealed partial class HomePanel
         _armTimer?.Stop();
         _noticeTimer?.Stop();
         _detail = null;
+        _highlightedRow = null;
         _detailNotice = null;
         _listeners = new List<PortListener>();
         _addresses = new List<LauncherItem>();
@@ -376,9 +381,16 @@ internal sealed partial class HomePanel
                 rows.Children.Add(kind == HomeDetailKind.Ports ? PortRow(_listeners[index], index) : AddressRow(_addresses[index], index));
             }
 
+            var list = new Grid();
+            if (Highlight(kind, count) is { } highlight)
+            {
+                list.Children.Add(highlight);
+            }
+
+            list.Children.Add(rows);
             var scroll = new ScrollViewer
             {
-                Content = rows,
+                Content = list,
                 Height = height,
                 VerticalScrollBarVisibility = count > HomeDetail.MaxRows ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled,
                 VerticalScrollMode = count > HomeDetail.MaxRows ? ScrollMode.Enabled : ScrollMode.Disabled,
@@ -390,8 +402,48 @@ internal sealed partial class HomePanel
             body.Child = scroll;
         }
 
+        if (count == 0)
+        {
+            _highlightedRow = null;
+        }
+
         _content.Children.Add(body);
         _content.Children.Add(DetailBar(kind));
+    }
+
+    /// <summary>
+    /// 选中的高亮（mac 5b C1：整列底下一块，card 圆角——mac 10，刻度 8）：摆在选中那一行；上一次画在别的行就从那里滑过来（Snap，
+    /// 关了动画效果直接到），刚选中就淡入。没选中给 null。
+    /// </summary>
+    private Border? Highlight(HomeDetailKind kind, int count)
+    {
+        var previous = _highlightedRow;
+        _highlightedRow = _detailSelection is { } index && index < count ? index : null;
+        if (_highlightedRow is not { } selected)
+        {
+            return null;
+        }
+
+        var rowHeight = HomeDetail.RowHeight(kind);
+        var highlight = new Border
+        {
+            Height = rowHeight,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, selected * rowHeight, 0, 0),
+            CornerRadius = new CornerRadius(8),
+            Background = RowBackground(true),
+            IsHitTestVisible = false,
+        };
+        if (previous is null)
+        {
+            Motion.Appear(highlight);
+        }
+        else if (previous != selected)
+        {
+            Motion.SlideFrom(highlight, 0, (previous.Value - selected) * rowHeight, MotionCurve.Snap);
+        }
+
+        return highlight;
     }
 
     private Grid DetailHeader(HomeDetailKind kind)
@@ -436,7 +488,7 @@ internal sealed partial class HomePanel
         return header;
     }
 
-    /// <summary>选中的那一行的底（同格子的选中底）。</summary>
+    /// <summary>选中的高亮的底（同格子的选中底）；行自己是透明底（点得到）。</summary>
     private static Brush RowBackground(bool selected)
         => selected ? Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 128, 128, 128)) : new SolidColorBrush(Colors.Transparent);
 
@@ -462,14 +514,13 @@ internal sealed partial class HomePanel
         {
             Height = HomeDetail.PortRowHeight,
             Padding = new Thickness(6, 0, 6, 0),
-            // 选中的底同格子的高亮：card 圆角（mac 10，刻度 8）
-            CornerRadius = new CornerRadius(8),
             ColumnSpacing = 10,
-            Background = RowBackground(_detailSelection == index),
+            // 选中的底是整列底下那一块（Highlight），行自己透明（点得到）
+            Background = RowBackground(false),
         };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        var text = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         name.Children.Add(new TextBlock
         {
@@ -487,6 +538,20 @@ internal sealed partial class HomePanel
             VerticalAlignment = VerticalAlignment.Center,
         });
         text.Children.Add(name);
+        if (owner.Directory is { } directory)
+        {
+            // 项目目录（mac 10 号 secondary、中间截断；TextBlock 只能截尾巴，先按字数从中间截一刀）
+            var folder = new TextBlock
+            {
+                Text = LauncherText.MiddleEllipsis(directory, 56),
+                FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
+                Foreground = Theme.SecondaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            ToolTipService.SetToolTip(folder, directory);
+            text.Children.Add(folder);
+        }
+
         var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         // ponytail: 一行放 8 个胶囊（一个进程听十几个端口的少见），多的在悬停提示里
         foreach (var port in listener.Ports.Take(8))
@@ -603,10 +668,9 @@ internal sealed partial class HomePanel
         {
             Height = HomeDetail.AddressRowHeight,
             Padding = new Thickness(6, 0, 6, 0),
-            // 选中的底同格子的高亮：card 圆角（mac 10，刻度 8）
-            CornerRadius = new CornerRadius(8),
             ColumnSpacing = 10,
-            Background = RowBackground(_detailSelection == index),
+            // 选中的底是整列底下那一块（Highlight），行自己透明（点得到）
+            Background = RowBackground(false),
         };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

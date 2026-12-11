@@ -18,7 +18,7 @@
 // 开着的时候录屏 / 录音开始、停止，格子跟着换（「录屏」⇄「停止录屏」）（PLAN-v11 C2）。
 // 开着时钉图那两格跟着钉图增减、藏起 / 显示变（PinHost.Changed，PLAN-v20 M1，同 mac）；保持唤醒那一格跟着开 / 停换名字（KeepAwakeHost.Changed）。
 // 自己挑、自己排（PLAN-v29 M1 M2，mac ab0614f7 442973a1）：格子从哪来在 HomeTiles（分节同 Core ActionSections），照 设置 › 通用 › 主界面
-// 藏、排、分不分组、单色（Core HomeLayout.Arranged）；格子右键「从主界面隐藏」「编辑主界面…」（钉图那两项只有后者）；全藏光了中间一颗
+// 藏、排、分不分组（Core HomeLayout.Arranged；图标一律家族色的色块，单色 mac d59f21eb 删了）；格子右键「从主界面隐藏」「编辑主界面…」（钉图那两项只有后者）；全藏光了中间一颗
 // 「编辑主界面…」。放上来的启动器命令一节「命令」：点了同按它的快捷键（LauncherCommandKeys.Run），「查看端口占用」「IP 地址」两格
 // 原地展开（PLAN-v29 M3，HomePanel.Detail.cs）。格子多了少了、展开收回时面板跟着改高（Resize，贴着任务栏的那条边不动）。
 using KittyTools.Core;
@@ -355,7 +355,7 @@ internal sealed partial class HomePanel : Window
     {
         _fresh = WhatsNewHost.Current();
         var settings = SettingsService.Current;
-        _arrangement = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped, settings.HomeIconStyle);
+        _arrangement = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped);
         var groups = HomeTiles.Groups();
         _sections = HomeLayout.Arranged(groups, _arrangement);
         _emptied = _sections.Count == 0 && groups.Any(group => group.Tiles.Count > 0);
@@ -481,7 +481,7 @@ internal sealed partial class HomePanel : Window
     private ButtonBase TileView(HomeTile tile, int index, double rowHeight)
     {
         var showsKey = rowHeight >= _tileHeight;
-        var icon = KindTile.Create(tile.Family, tile.Glyph, 30, _arrangement.Mono);
+        var icon = KindTile.Create(tile.Family, tile.Glyph, 30);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.Margin = new Thickness(0, 9, 0, 0);
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };

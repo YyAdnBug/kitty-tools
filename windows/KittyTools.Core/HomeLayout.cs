@@ -3,8 +3,9 @@
 // 尺寸是 DIP：mac 的数按 PLAN-v7 §2 1:1 换算（格子 92 × 76、面板 488，PLAN-v45 对齐 mac；原来 104 × 78）。字号照刻度最小 12（mac 11）：
 // 名字放不下时同 mac 先缩（最多缩到 0.85，mac minimumScaleFactor），缩到底还放不下（英文）整块面板的格子高一行、名字折两行（FitsOneLine）；
 // 一行里一格快捷键都没有时这一行不留快捷键那行小字的高（RowHeight，mac 产品体检 V4）。
-// 自己挑、自己排（PLAN-v29 M1 M2，mac ab0614f7 442973a1 1a197929，issue #60）：藏掉的格子、挪过的先后、按不按功能分组、单色图标、
-// 放上来的启动器命令（HomeArrangement、Arranged、Ordered、Merged、PinnedCommands）。编号就是 HomeTile.Id；存的是一行一个编号
+// 自己挑、自己排（PLAN-v29 M1 M2，mac ab0614f7 442973a1 1a197929，issue #60）：藏掉的格子、挪过的先后、按不按功能分组、
+// 放上来的启动器命令（HomeArrangement、Arranged、Ordered、Merged、PinnedCommands；单色图标 mac d59f21eb 删了，图标一律家族色的色块）。
+// 编号就是 HomeTile.Id；存的是一行一个编号
 // （Settings.HomeOrder / HomeHidden / HomeCommands，同 mac 的存法），读的时候不信它（Ids）：这一版不认识的编号留着、不画，写回去时接在后面。
 namespace KittyTools.Core;
 
@@ -18,16 +19,16 @@ public sealed record HomeTile(string Id, string Title, string Glyph, string Fami
 public sealed record HomeSection(string? Title, IReadOnlyList<HomeTile> Tiles, bool Plugin = false, bool Commands = false);
 
 /// <summary>
-/// 主界面怎么排（PLAN-v29 M1，mac Home.Layout）：挪过的先后、藏掉的格子（都是 HomeTile.Id）、按不按功能分组、单色图标。
+/// 主界面怎么排（PLAN-v29 M1，mac Home.Layout）：挪过的先后、藏掉的格子（都是 HomeTile.Id）、按不按功能分组。
 /// 不做「统一用强调色」：强调色只标现在该操作的东西（同 mac）。
 /// </summary>
-public sealed record HomeArrangement(IReadOnlyList<string> Order, IReadOnlySet<string> Hidden, bool Grouped = true, bool Mono = false)
+public sealed record HomeArrangement(IReadOnlyList<string> Order, IReadOnlySet<string> Hidden, bool Grouped = true)
 {
     public static readonly HomeArrangement Default = new(Array.Empty<string>(), new HashSet<string>(StringComparer.Ordinal));
 
-    /// <summary>设置里存的样子（一行一个编号；认不出的图标样式当彩色）。从导入、同步来的，不信它（HomeLayout.Ids）。</summary>
-    public static HomeArrangement Parse(string? order, string? hidden, bool grouped, string? iconStyle)
-        => new(HomeLayout.Ids(order), HomeLayout.Ids(hidden).ToHashSet(StringComparer.Ordinal), grouped, iconStyle == HomeLayout.MonoStyle);
+    /// <summary>设置里存的样子（一行一个编号）。从导入、同步来的，不信它（HomeLayout.Ids）。</summary>
+    public static HomeArrangement Parse(string? order, string? hidden, bool grouped)
+        => new(HomeLayout.Ids(order), HomeLayout.Ids(hidden).ToHashSet(StringComparer.Ordinal), grouped);
 }
 
 public enum HomeMove
@@ -94,11 +95,6 @@ public static class HomeLayout
 
     /// <summary>格子全藏光了时中间那一块（只有一颗「编辑主界面…」，mac Home.emptyHeight）。</summary>
     public const double EmptyHeight = 64;
-
-    /// <summary>图标的两种样子（Settings.HomeIconStyle，同 mac 的值）：彩色 = 家族色的色块（默认），单色 = 中性灰底、符号用正文色。</summary>
-    public const string ColorStyle = "color";
-
-    public const string MonoStyle = "mono";
 
     /// <summary>一份设置最多认这么多个编号（主界面全开不到 40 格；文件、同步来的再多也不读，mac maxIDs）。</summary>
     public const int MaxIds = 400;

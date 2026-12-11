@@ -3,6 +3,9 @@
 // 下次启动发现有新的崩溃记录，问一次「上次意外退出了」+「反馈」（PLAN-v29 G6，mac 0.10.5 e772f475 产品体检 P2）：点了在资源管理器里
 // 选中那份记录（附不附用户定），再打开新建问题的页面，预填环境信息、异常和调用栈前 10 帧（Core CrashLogText 读回来、FeedbackLink.IssueUrl 拼）。
 // 不自动上传。message 写在最后、不进反馈页（可能带路径、用户的字）。
+// mac 5e563b04 U5：提示正露着带按钮的（自家的、外来的都算，NoticeHost.HoldsAny）时等它走了再出，每秒看一次、最多等 30 秒；
+// 上一次更新清单是 GitCode 先回来的（UpdateService.FromGitCode，多半打不开 GitHub）按钮换成「拷贝崩溃信息」：同一段标题和正文
+// （帧不砍，FeedbackInfo.CrashText）写进剪贴板、记进剪贴板历史，照样在资源管理器里选中那份记录。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Microsoft.UI.Dispatching;
@@ -87,9 +90,9 @@ internal static class CrashLog
             var waited = 0;
             _offerTimer.Tick += (timer, _) =>
             {
-                // 手上正有带按钮的、进行中的、挂着的提示（同步问的、「撤销」……）：每秒再看一次，最多等 30 秒，不顶掉它
-                // （PLAN-v45 R247，mac 5e563b04 U5）
-                if (NoticeHost.HoldsOutside && waited++ < 30)
+                // 手上正有带按钮的、进行中的、挂着的提示（同步问的、「撤销」、别的程序推来的带按钮的……）：每秒再看一次，最多等 30 秒，
+                // 不顶掉它（PLAN-v45 R247，mac 5e563b04 U5 只要带按钮就等；HoldsOutside 不算外来的，复查 A10）
+                if (NoticeHost.HoldsAny && waited++ < 30)
                 {
                     timer.Interval = TimeSpan.FromSeconds(1);
                     timer.Start();
@@ -107,15 +110,35 @@ internal static class CrashLog
         }
     }
 
-    /// <summary>「上次意外退出了」+「反馈」：先在资源管理器里选中那份记录，再打开预填好的新建问题页面（浏览器在最前）。</summary>
+    /// <summary>
+    /// 「上次意外退出了」+「反馈」：先在资源管理器里选中那份记录，再打开预填好的新建问题页面（浏览器在最前）。
+    /// 更新走 GitCode 的换成「拷贝崩溃信息」（mac 5e563b04 U5）：拷进剪贴板、选中那份记录，说一声。
+    /// </summary>
     private static void Offer(string path, FeedbackLink.Crash? crash)
     {
-        NoticeHost.Show(T("上次意外退出了"), string.Empty, NoticeTone.Warning,
-            new NoticeAction(T("反馈"), () =>
+        var action = UpdateService.FromGitCode
+            ? new NoticeAction(T("拷贝崩溃信息"), () =>
+            {
+                NoticeActions.RevealInExplorer(path);
+                var text = FeedbackInfo.CrashText(crash);
+                if (!ClipboardWriter.WriteText(text))
+                {
+                    NoticeHost.Show(T("没能拷贝"), T("剪贴板被别的程序占着，稍后再试"), NoticeTone.Error);
+                    return;
+                }
+
+                // 本 App 给出的新文字：同时记进剪贴板历史（mac Paster.write(record: true)）
+                ClipboardService.Instance?.MarkOwnWrite();
+                ClipboardService.Instance?.Store.RecordOwnText(text);
+                NoticeHost.Show(T("已拷贝崩溃信息"), T("完整的崩溃记录在资源管理器里选中了"), NoticeTone.Normal);
+                Log.Info($"crash.copied frames={crash?.Frames.Count ?? 0}");
+            })
+            : new NoticeAction(T("反馈"), () =>
             {
                 NoticeActions.RevealInExplorer(path);
                 LauncherOpeners.Start(FeedbackInfo.IssueUrl(crash));
                 Log.Info($"crash.feedback frames={crash?.Frames.Count ?? 0}");
-            }, Opens: true));
+            }, Opens: true);
+        NoticeHost.Show(T("上次意外退出了"), string.Empty, NoticeTone.Warning, action);
     }
 }

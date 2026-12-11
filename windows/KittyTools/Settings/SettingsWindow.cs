@@ -4795,6 +4795,15 @@ internal sealed partial class SettingsWindow : Window
                     RefreshUpdateRow();
                 }));
             }
+            else
+            {
+                // 别处都不提跳过的这一版了，这里能取消跳过（mac AboutTab；「检查更新」的提示指到这里）
+                row.Children.Add(Link(T("取消跳过"), () =>
+                {
+                    UpdateService.Unskip();
+                    RefreshUpdateRow();
+                }));
+            }
 
             // 这一版改了什么（PLAN-v45 R243，mac 关于页那一句）：清单里有摘要时在下面一行，最多两行
             // 跳过了的不写（同 mac AboutTab）；两行放不下时悬停看全句

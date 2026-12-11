@@ -13,9 +13,10 @@ public enum HomeDetailKind
 
 /// <summary>
 /// 一个在听 TCP 端口的进程（读一次端口表拍的）：Parent 父进程；HasWindow 有应用窗口（按钮叫「退出」，先发 WM_CLOSE）；
-/// Service 系统服务（只列不结束，HomeDetail.IsService）。
+/// Service 系统服务（只列不结束，HomeDetail.IsService）；Directory 项目目录（它的工作目录，HomeDetail.ProjectDirectory 收拾过；没有是 null）。
 /// </summary>
-public sealed record PortOwner(int Pid, int Parent, string Label, long MemoryBytes, IReadOnlyList<int> Ports, bool HasWindow, bool Service);
+public sealed record PortOwner(
+    int Pid, int Parent, string Label, long MemoryBytes, IReadOnlyList<int> Ports, bool HasWindow, bool Service, string? Directory = null);
 
 /// <summary>端口那一页的一行（mac Processes.Listener）：一个进程和它在听的几个端口（排好序，父进程也在听的不算）。</summary>
 public sealed record PortListener(PortOwner Owner, IReadOnlyList<int> Ports)
@@ -28,8 +29,8 @@ public static class HomeDetail
     /// <summary>顶上「‹ 端口」那一行。</summary>
     public const double HeaderHeight = 36;
 
-    /// <summary>端口那一页一行：名字 · PID · 内存，下面一排端口胶囊（mac 还有一行项目目录，Windows 读不到别的进程的工作目录，少一行）。</summary>
-    public const double PortRowHeight = 52;
+    /// <summary>端口那一页一行：名字 · PID · 内存、项目目录、一排端口胶囊（mac portRowHeight 62；没有目录的行也这么高，同 mac）。</summary>
+    public const double PortRowHeight = 62;
 
     /// <summary>IP 那一页一行：地址、哪块网卡 / 外网（mac addressRowHeight 42）。</summary>
     public const double AddressRowHeight = 42;
@@ -78,6 +79,31 @@ public static class HomeDetail
     /// </summary>
     public static bool IsService(int pid, int session, string exeName)
         => pid <= 4 || session <= 0 || exeName.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 行里写的项目目录（mac Processes.listeners 的 directory）：工作目录去掉结尾的「\」，家目录缩成「~」；系统目录（C:\Windows 和它下面的，
+    /// 服务、系统进程都在那，mac 不写根目录「/」）、空的不写（null）。有窗口的应用不读（调用方管，mac 程序坞里的 App 不写）。
+    /// </summary>
+    public static string? ProjectDirectory(string? raw, string home, string windows)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var path = raw.Length > 3 ? raw.TrimEnd('\\') : raw;
+        if (windows.Length > 0 && Under(path, windows.TrimEnd('\\')))
+        {
+            return null;
+        }
+
+        var root = home.TrimEnd('\\');
+        return root.Length > 0 && Under(path, root) ? "~" + path[root.Length..] : path;
+    }
+
+    /// <summary>path 就是 folder，或在它下面（不分大小写，按「\」分段：C:\Users\yy 不算在 C:\Users\y 下面）。</summary>
+    private static bool Under(string path, string folder)
+        => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && (path.Length == folder.Length || path[folder.Length] == '\\');
 
     /// <summary>
     /// 按进程分组（mac Processes.listeners）：不列本 App 和它起的子进程；父进程也在听同一个端口的那个端口不算（结束子进程，父进程会再拉一个）；

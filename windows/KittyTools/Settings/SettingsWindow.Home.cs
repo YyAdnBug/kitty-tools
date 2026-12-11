@@ -1,10 +1,10 @@
 // 设置 › 通用 › 主界面（PLAN-v29 M1 M2，照 mac Settings/MenuBarPage.swift ab0614f7 442973a1 1a197929）：mac 在 通用 › 菜单栏，
 // Windows 没有菜单栏那一组，放成通用页「主界面 ›」一个子页（PLAN-v29 §5 第 2 条，PLAN-v28 的子页写法）；mac 那一页上面的「菜单栏图标」
 // 两行 Windows 没有（托盘图标由系统管）。
-// 主界面的图标（单色 | 彩色，同 mac 的先后）、按功能分组；主界面里的格子：一节一个有序列表（PLAN-v23 L1：拖动、Alt + ↑↓、右键上移 / 下移），
+// 按功能分组（「主界面的图标」单色 | 彩色那一行 mac d59f21eb 删了，图标一律家族色的色块）；主界面里的格子：一节一个有序列表（PLAN-v23 L1：拖动、Alt + ↑↓、右键上移 / 下移），
 // 一格一个开关 = 显示不显示；功能关着、插件没添加的那几格灰着、行尾「打开…」/「添加…」（和藏分开，mac A8）。分组时挪一节只换这一节在整片
 // 先后里的位置（HomeLayout.Reordered），不冲掉不分组时排好的跨节先后。放上来的启动器命令单独一节「命令」（开关关掉 = 拿掉），
-// 最下面「添加命令…」按命令表的四组列出还没放的。最后一行「恢复默认」是子页通用的那个（Subpages.cs，登记的五个键，底部提示带「撤销」）。
+// 最下面「添加命令…」按命令表的四组列出还没放的。最后一行「恢复默认」是子页通用的那个（Subpages.cs，登记的三个键，底部提示带「撤销」）。
 using KittyTools.Core;
 using KittyTools.Core.Sync;
 using KittyTools.Infrastructure;
@@ -29,16 +29,9 @@ internal sealed partial class SettingsWindow
     {
         var settings = SettingsService.Current;
         var catalog = HomeTiles.Catalog();
-        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped, settings.HomeIconStyle);
+        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped);
         AddSubpageHeader("general", "home", HomeLayout.Summary(settings.HomeHidden, CatalogIds(catalog)));
 
-        // 先单色后彩色（mac 1a197929：同一页上面菜单栏图标的样式也是这个顺序；Windows 这页没有那一行，先后照旧跟 mac）
-        Anchor("general.homeIcons", AddSegmented(T("主界面的图标"), string.Empty, new[] { T("单色"), T("彩色") }, layout.Mono ? 0 : 1, index =>
-        {
-            settings.HomeIconStyle = index == 0 ? HomeLayout.MonoStyle : HomeLayout.ColorStyle;
-            SettingsService.Save();
-            RefreshHomeReset();
-        }));
         Anchor("general.homeGrouped", AddToggle(T("按功能分组"), T("关掉后整片一起排、没有节标题"), settings.HomeGrouped, isOn =>
         {
             settings.HomeGrouped = isOn;
@@ -81,7 +74,7 @@ internal sealed partial class SettingsWindow
     private void SaveHomeOrder(IReadOnlyList<HomeSection> catalog, IReadOnlyList<string> changed)
     {
         var settings = SettingsService.Current;
-        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped, settings.HomeIconStyle);
+        var layout = HomeArrangement.Parse(settings.HomeOrder, settings.HomeHidden, settings.HomeGrouped);
         settings.HomeOrder = HomeLayout.Reordered(catalog, layout, changed);
         SettingsService.Save();
         BuildPage("general");

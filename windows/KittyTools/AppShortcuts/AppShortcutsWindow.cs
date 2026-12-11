@@ -74,6 +74,7 @@ internal sealed partial class AppShortcutsWindow : Window
     private bool _openedByKey;
     private bool _quietSearch;
     private bool _rowPressed;
+    private bool _prepared;
 
     public AppShortcutsWindow(Action<MenuShortcut> perform, Action unwatch)
     {
@@ -219,6 +220,20 @@ internal sealed partial class AppShortcutsWindow : Window
     /// <summary>换上新读的、出现在鼠标所在屏中央。staying：直接留住（快捷键打开的）；按着修饰键弹的不拿键盘。</summary>
     public void ShowPanel(MenuReader.Result result, IntPtr target, string holdName, bool staying, bool openedByKey)
     {
+        Prepare(result, target, holdName, openedByKey);
+        Present(staying);
+    }
+
+    /// <summary>排好了、还没露面（Prepare 之后、Present / Discard 之前）。</summary>
+    public bool IsPrepared => _prepared && !_shown;
+
+    /// <summary>
+    /// 换上新读的、在没露面的窗口里排好版（mac AppShortcuts.prepare：按住时到点前在屏外排好，到点只显示——大菜单几百行排版要几百毫秒，
+    /// 不挤在弹出来那一下）。窗口先挪到鼠标所在屏中央、改好大小（藏着挪不显示），再同步排一遍版（同 HudFrame.ContentWidth：
+    /// 没露过面的窗口 UpdateLayout 照样排，按钮的模板也套上）。
+    /// </summary>
+    public void Prepare(MenuReader.Result result, IntPtr target, string holdName, bool openedByKey)
+    {
         IdleReclaimer.Cancel();
         _target = target;
         _reading = result.Reading;
@@ -255,14 +270,23 @@ internal sealed partial class AppShortcutsWindow : Window
         var baseWidth = AppShortcutsLayout.BaseWidth(result.Reading.Shortcuts, Measure);
         _layout = _opened = AppShortcutsLayout.Make(AppShortcutsLayout.Lines(_groups), baseWidth, display.Work.Width / scale, display.Work.Height / scale);
         Render();
-        // 整块淡入、内容下落 6（mac OverlayPanel 的入场；搜索、换内容时的重排不动画）
-        Motion.Entrance(_root);
 
         var width = MonitorLayout.Pixels(_layout.Width, scale);
         var height = MonitorLayout.Pixels(_layout.Height, scale);
         // 排出来的宽高是客户区：系统的细边框和看不见的拉伸边另外加上（HudFrame.WithFrame），不然右栏的键、最后一行被边框吃掉
         AppWindow.MoveAndResize(HudFrame.WithFrame(this, new RectInt32(
             display.Work.Left + (display.Work.Width - width) / 2, display.Work.Top + (display.Work.Height - height) / 2, width, height)));
+        _root.UpdateLayout();
+        _prepared = true;
+    }
+
+    /// <summary>把排好的露出来（按住到点时只做这一步）：整块淡入、内容下落 6，读屏说一声。</summary>
+    public void Present(bool staying)
+    {
+        _prepared = false;
+        var count = _groups.Sum(group => group.Items.Count);
+        // 整块淡入、内容下落 6（mac OverlayPanel 的入场；搜索、换内容时的重排不动画）
+        Motion.Entrance(_root);
         _staying = false;
         _shown = true;
         if (staying)
@@ -302,6 +326,21 @@ internal sealed partial class AppShortcutsWindow : Window
         DispatcherQueue.TryEnqueue(() => _search.Focus(FocusState.Programmatic));
     }
 
+    /// <summary>排好了没弹（到点前松开、按了别的键，mac releaseSoon）：放掉排好的那些行，排一轮空闲回收。</summary>
+    public void Discard()
+    {
+        if (!IsPrepared)
+        {
+            return;
+        }
+
+        _prepared = false;
+        _columns.Children.Clear();
+        _rows.Clear();
+        _icon.Source = null;
+        IdleReclaimer.Schedule();
+    }
+
     /// <summary>收起。restoreForeground：留住时拿过前台的，把前台还给那个程序（执行之前、Esc 时）。</summary>
     public void HidePanel(bool restoreForeground)
     {
@@ -338,13 +377,21 @@ internal sealed partial class AppShortcutsWindow : Window
     public bool Contains(int x, int y)
         => PInvoke.GetWindowRect(_hwnd, out var rect) && x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 
-    /// <summary>按着那个键时又按住的修饰键（「Shift」「Alt」）：只亮带着它们的行（mac F2）；空的都亮。</summary>
+    /// <summary>
+    /// 按着那个键时又按住的修饰键（「Shift」「Alt」）：只亮带着它们的行（mac F2）；空的都亮。亮暗之间 0.12 s 淡过去（mac Style.Curve.fadeIn）。
+    /// 行的透明度只放在合成层上（Motion.Fade），XAML 的 Opacity 一直是 1：两份是相乘的，混着用会暗成 0.35 × 0.35。
+    /// </summary>
     public void SetHeldModifiers(IReadOnlySet<string> held)
     {
+        if (_held.SetEquals(held))
+        {
+            return;
+        }
+
         _held = held;
         foreach (var (row, item) in _rows.Values)
         {
-            row.Opacity = AppShortcutsLayout.Lit(item, _holdName, _held) ? 1 : 0.35;
+            Motion.Fade(row, AppShortcutsLayout.Lit(item, _holdName, _held) ? 1f : 0.35f, MotionCurves.FadeInSeconds);
         }
     }
 
@@ -525,8 +572,13 @@ internal sealed partial class AppShortcutsWindow : Window
             Margin = new Thickness(-6, 0, -6, 0),
             CornerRadius = Theme.Corner("Kitty.Corner.Control"),
             Background = new SolidColorBrush(Color.FromArgb(0, 0, 0, 0)),
-            Opacity = AppShortcutsLayout.Lit(item, _holdName, _held) ? 1 : 0.35,
         };
+        if (!AppShortcutsLayout.Lit(item, _holdName, _held))
+        {
+            // 透明度放合成层（见 SetHeldModifiers）；排版时一般都是亮的（刚弹出来、留住后没有按着的修饰键）
+            Motion.Fade(row, 0.35f, 0.001);
+        }
+
         AutomationProperties.SetName(row, T("{0}，{1}", item.DisplayTitle, item.Keys));
         row.PointerEntered += (_, _) =>
         {

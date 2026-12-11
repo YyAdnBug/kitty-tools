@@ -8,8 +8,10 @@
 // - 插件移除 = Stop()：停掉、不再听；手动开着一段时说一声。开始 / 结束 / 到点 / 进出时段在底部轻提示说一声（mac 在刘海岛）。
 // - 「这些 App 开着时」（PLAN-v45 R242，mac 第七轮体检 N7）：设置里一张 exe 名单（KeepAwakeApps，跟着这台电脑），任何一个开着就保持唤醒，
 //   都退出了照常；和手动、定时三样任何一个要开就开。状态那句手动 > 定时 > App（「「Visual Studio」开着」）；开始 / 结束说一声（手动开着、
-//   在时段里时不说；改名单引起的不说）。Windows 没有「程序开了 / 退出了」的通知（WMI 的进程事件要管理员或轮询），名单不空时每 5 秒拍一次
+//   在时段里时不说；改名单引起的不说）。Windows 没有「程序开了」的通知（WMI 的进程事件要管理员或轮询），名单不空时每 5 秒拍一次
 //   进程快照（Toolhelp，一次一两毫秒）；名单空着时不拍。ponytail: 要更省再换成 RegisterShellHookWindow 的窗口建 / 毁消息触发。
+//   快照是全机的：只认跑在本会话里的（ProcessIdToSessionId，复查 A19：别的已登录用户开着的不算）。认出来的那个进程另盯着它退出
+//   （Process.Exited = 系统线程池上的 RegisterWaitForSingleObject，回 UI 线程再算），退出当场知道、不等下一个 5 秒；打不开它（权限）就照旧等 5 秒。
 using System.Runtime.InteropServices;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -53,6 +55,9 @@ internal static partial class KeepAwakeHost
 
     /// <summary>名单不空时每 5 秒看一眼正在运行的程序。</summary>
     private static DispatcherQueueTimer? _appsTimer;
+
+    /// <summary>ByApp 那个进程：盯着它退出（只在 UI 线程上换）。</summary>
+    private static System.Diagnostics.Process? _watched;
 
     /// <summary>正在保持唤醒（手动的、定时的或因为某个程序开着）。</summary>
     public static bool IsActive => _sessionEnd is not null || InSchedule || ByApp is not null;
@@ -134,6 +139,7 @@ internal static partial class KeepAwakeHost
         _byAppExe = null;
         _wake?.Stop();
         _appsTimer?.Stop();
+        Unwatch();
         Apply(false);
         Changed?.Invoke();
         Log.Info("keep-awake.stop");
@@ -279,33 +285,90 @@ internal static partial class KeepAwakeHost
     }
 
     /// <summary>
-    /// 名单里正开着的第一个程序的名字（名单空着时不拍快照）：进程快照里按 exe 名对（KeepAwakePlan.Trigger），名字取文件说明
-    /// （同一个程序一直开着时不重新取）。本 App 自己不算。
+    /// 名单里正开着的第一个程序的名字（名单空着时不拍快照）：进程快照里按 exe 名对（KeepAwakePlan.Trigger），只认本会话里的，
+    /// 名字取文件说明（同一个程序一直开着时不重新取）。本 App 自己不算。认出来的那个进程盯着它退出（Watch）。
     /// </summary>
     private static string? RunningApp(List<string> list)
     {
         if (list.Count == 0)
         {
             _byAppExe = null;
+            Unwatch();
             return null;
         }
 
-        var processes = ClipboardFormats.SnapshotProcesses();
-        var running = processes.Values.Select(entry => (entry.Name, entry.Name)).ToList();
+        // 先按名单筛（一般一个都不剩），剩下的才问会话：Toolhelp 列的是全机的进程，别的已登录用户开着的不算（A19）
+        var mine = ClipboardFormats.SnapshotProcesses()
+            .Where(pair => list.Contains(pair.Value.Name, StringComparer.OrdinalIgnoreCase) && InThisSession(pair.Key))
+            .ToList();
+        var running = mine.Select(pair => (pair.Value.Name, pair.Value.Name)).ToList();
         if (KeepAwakePlan.Trigger(list, running, Path.GetFileName(Environment.ProcessPath)) is not { } hit)
         {
             _byAppExe = null;
+            Unwatch();
             return null;
         }
 
+        var pid = mine.First(pair => string.Equals(pair.Value.Name, hit.Exe, StringComparison.OrdinalIgnoreCase)).Key;
+        Watch(pid);
         if (string.Equals(hit.Exe, _byAppExe, StringComparison.OrdinalIgnoreCase) && ByApp is { } known)
         {
             return known;
         }
 
         _byAppExe = hit.Exe;
-        var pid = processes.First(pair => string.Equals(pair.Value.Name, hit.Exe, StringComparison.OrdinalIgnoreCase)).Key;
         return ClipboardFormats.ProcessImage(pid) is { } path ? ClipboardFormats.DisplayName(path) : Path.GetFileNameWithoutExtension(hit.Exe);
+    }
+
+    /// <summary>这个进程跑在本会话里（读不到会话的——受保护的、别的用户的——不算）。</summary>
+    private static bool InThisSession(uint pid)
+        => ProcessIdToSessionId((uint)Environment.ProcessId, out var own) && ProcessIdToSessionId(pid, out var session) && session == own;
+
+    /// <summary>
+    /// 盯着 ByApp 那个进程退出（C §7.3 1.1）：Exited 在系统线程池上来，回 UI 线程先放掉句柄（拿着句柄，它可能还留在快照里）再重算。
+    /// 已经盯着同一个进程就不动；打不开（已经退出了、管理员的进程不给）就不盯，照旧靠每 5 秒那一下。
+    /// </summary>
+    private static void Watch(uint pid)
+    {
+        if (_watched is { } current && current.Id == (int)pid)
+        {
+            return;
+        }
+
+        Unwatch();
+        var queue = DispatcherQueue.GetForCurrentThread();
+        System.Diagnostics.Process? process = null;
+        try
+        {
+            process = System.Diagnostics.Process.GetProcessById((int)pid);
+            var watched = process;
+            watched.Exited += (_, _) => queue?.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(_watched, watched))
+                {
+                    Unwatch();
+                    Evaluate(quiet: true);
+                }
+            });
+            watched.EnableRaisingEvents = true;
+            _watched = watched;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            process?.Dispose();
+            Log.Info($"keep-awake.watch-skipped {ex.GetType().Name}");
+        }
+    }
+
+    private static void Unwatch()
+    {
+        if (_watched is not { } watched)
+        {
+            return;
+        }
+
+        _watched = null;
+        watched.Dispose();
     }
 
     private static DispatcherQueueTimer CreateTimer()
@@ -401,4 +464,8 @@ internal static partial class KeepAwakeHost
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CloseHandle(IntPtr handle);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ProcessIdToSessionId(uint processId, out uint sessionId);
 }

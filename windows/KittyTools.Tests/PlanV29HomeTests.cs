@@ -119,12 +119,10 @@ public sealed class PlanV29HomeTests
     [TestMethod]
     public void LayoutParsesStoredText()
     {
-        var layout = HomeArrangement.Parse(" screenshot\n\nclipboard\nscreenshot\nfuture.action\n", "b\na\n\na", grouped: false, "rainbow");
+        var layout = HomeArrangement.Parse(" screenshot\n\nclipboard\nscreenshot\nfuture.action\n", "b\na\n\na", grouped: false);
         CollectionAssert.AreEqual(new[] { "screenshot", "clipboard", "future.action" }, layout.Order.ToArray());
         Assert.IsTrue(layout.Hidden.SetEquals(new[] { "a", "b" }));
         Assert.IsFalse(layout.Grouped);
-        Assert.IsFalse(layout.Mono, "认不出的图标样式当彩色");
-        Assert.IsTrue(HomeArrangement.Parse(null, null, grouped: true, "mono").Mono);
         Assert.AreEqual("a\nb", HomeLayout.HiddenText(new[] { "b", "a" }));
         Assert.AreEqual("clipboard\nscreenshot\nfuture.action", HomeLayout.OrderText(new[] { "clipboard", "screenshot" }, layout.Order));
         Assert.IsTrue(HomeLayout.Hiding(layout.Hidden, "c", true).SetEquals(new[] { "a", "b", "c" }));
@@ -133,10 +131,10 @@ public sealed class PlanV29HomeTests
         Assert.AreEqual(HomeLayout.MaxIds, HomeLayout.Ids(flood).Count);
         Assert.AreEqual(0, HomeLayout.Ids(new string('a', 513)).Count, "一个编号长过 512 的不要");
         CollectionAssert.AreEqual(new[] { "a", "b" }, HomeLayout.Ids("a\r\nb\r\n").ToArray(), "Windows 的换行也认");
-        var empty = HomeArrangement.Parse(string.Empty, string.Empty, grouped: true, HomeLayout.ColorStyle);
+        var empty = HomeArrangement.Parse(string.Empty, string.Empty, grouped: true);
         Assert.AreEqual(0, empty.Order.Count);
         Assert.AreEqual(0, empty.Hidden.Count);
-        Assert.IsTrue(empty.Grouped && !empty.Mono);
+        Assert.IsTrue(empty.Grouped);
     }
 
     [TestMethod]
@@ -261,18 +259,17 @@ public sealed class PlanV29HomeTests
     [TestMethod]
     public void HomeKeysSyncOnlyBetweenWindows()
     {
-        foreach (var field in new[] { "HomeOrder", "HomeHidden", "HomeGrouped", "HomeIconStyle", "HomeCommands" })
+        foreach (var field in new[] { "HomeOrder", "HomeHidden", "HomeGrouped", "HomeCommands" })
         {
             Assert.IsNotNull(SettingsSyncMap.FindWindows(SettingsSyncMap.PrefPrefix + field), field);
         }
 
         Assert.IsNull(SettingsSyncMap.FindShared("pref:homeOrder"), "mac 的 homeOrder 原样透传（格子编号两边不一样）");
-        var style = SettingsSyncMap.FindWindows("pref:HomeIconStyle")!;
-        Assert.AreEqual(SettingValue.Of("mono"), style.Incoming("\"mono\""));
-        Assert.IsNull(style.Incoming("\"rainbow\""));
+        // 单色图标同 mac d59f21eb 删了（块 7 复查 A21）：旧版本发来的这一项不认、原样透传
+        Assert.IsNull(SettingsSyncMap.FindWindows("pref:HomeIconStyle"));
         Assert.AreEqual("\"clipboard\\nlauncher\"", SettingsSyncMap.FindWindows("pref:HomeOrder")!.Outgoing(SettingValue.Of("clipboard\nlauncher")));
-        // 设置 › 通用 › 主界面 最后一行「恢复默认」管这四个键：放进去的命令是用户攒的，不管（PLAN-v45 R247，mac 5e563b04 U2）
-        CollectionAssert.AreEquivalent(new[] { "HomeIconStyle", "HomeGrouped", "HomeOrder", "HomeHidden" },
+        // 设置 › 通用 › 主界面 最后一行「恢复默认」管这三个键：放进去的命令是用户攒的，不管（PLAN-v45 R247，mac 5e563b04 U2）
+        CollectionAssert.AreEquivalent(new[] { "HomeGrouped", "HomeOrder", "HomeHidden" },
             SettingsIndex.ResetKeys("general", "home"));
     }
 
@@ -388,6 +385,23 @@ public sealed class PlanV29HomeTests
         CollectionAssert.AreEqual(new[] { 100, 400, 200 }, rows.Select(row => row.Pid).ToArray(), "父进程也在听的端口不算；本 App 和它的子进程不列");
         CollectionAssert.AreEqual(new[] { 3000, 8080 }, rows[0].Ports.ToArray());
         Assert.IsTrue(rows[1].Owner.HasWindow);
+    }
+
+    /// <summary>端口行的项目目录（PLAN-v45 复查 §8.3，mac Processes.listeners 的 directory）：家目录缩成 ~、系统目录和空的不写、去掉结尾的「\」。</summary>
+    [TestMethod]
+    public void PortRowsShowProjectDirectory()
+    {
+        const string home = @"C:\Users\yy";
+        const string windows = @"C:\WINDOWS";
+        Assert.AreEqual(@"~\code\site", HomeDetail.ProjectDirectory(@"C:\Users\yy\code\site\", home, windows));
+        Assert.AreEqual("~", HomeDetail.ProjectDirectory(@"c:\users\yy\", home, windows), "家目录本身");
+        Assert.AreEqual(@"C:\Users\yyy\app", HomeDetail.ProjectDirectory(@"C:\Users\yyy\app\", home, windows), "只认整段，yyy 不在 yy 下面");
+        Assert.AreEqual(@"D:\work\api", HomeDetail.ProjectDirectory(@"D:\work\api\", home, windows));
+        Assert.AreEqual(@"D:\", HomeDetail.ProjectDirectory(@"D:\", home, windows), "盘的根目录留着「\」");
+        Assert.IsNull(HomeDetail.ProjectDirectory(@"C:\Windows\system32\", home, windows), "服务、系统进程的工作目录不写（mac 不写 /）");
+        Assert.IsNull(HomeDetail.ProjectDirectory(null, home, windows));
+        Assert.IsNull(HomeDetail.ProjectDirectory("  ", home, windows));
+        Assert.AreEqual(62.0, HomeDetail.PortRowHeight, "同 mac portRowHeight（没有目录的行也这么高）");
     }
 
     [TestMethod]
