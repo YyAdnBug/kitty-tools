@@ -207,6 +207,13 @@ extension AppDelegate {
     updater.onAvailableChange = { [weak statusItem] in statusItem?.updateVersion = $0?.version }
     // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键：菜单栏图标右下角出橙色小锁，没了就撤（issue #27）
     hotKeys.onSecureInputChange = { [weak statusItem] in statusItem?.secureInput = $0 }
+    // 被留着没关的安全输入挡着时按下 ⌥：岛上说一次那时按什么、怎么关（2026-12-11）
+    hotKeys.onSecureInputHint = { [unowned self] block in
+      island.show(
+        "\(block.summary)",
+        detail: "\([block.keys, block.advice].compactMap(\.self).joined(separator: " · "))",
+        tone: .warning, symbol: "lock.fill")
+    }
     updater.start()
     // 刘海岛：点刘海、快捷键「打开刘海岛」叫出那一张。快捷动作每次打开时现取（照 设置 › 刘海岛 的先后和开关，
     // 关着的功能不出，录着时写「停止录屏」）

@@ -164,8 +164,11 @@ struct SnippetExpandSection: View {
     }
     if let secure {
       lines.append(
-        secure.holder.map { String(localized: "「\($0)」开着安全输入，这会儿哪里都不展开：\(secure.advice)。") }
-          ?? String(localized: "有 App 开着安全输入，这会儿哪里都不展开：\(secure.advice)。"))
+        secure.holder.map {
+          secure.likely
+            ? String(localized: "多半是「\($0)」开着安全输入，这会儿哪里都不展开：\(secure.advice)。")
+            : String(localized: "「\($0)」开着安全输入，这会儿哪里都不展开：\(secure.advice)。")
+        } ?? String(localized: "有 App 开着安全输入，这会儿哪里都不展开：\(secure.advice)。"))
     }
     return lines.isEmpty ? nil : lines.joined(separator: "\n")
   }

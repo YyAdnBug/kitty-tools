@@ -25239,6 +25239,36 @@
         }
       }
     },
+    "多半是「%@」开着安全输入，⌥ 快捷键暂时不响应" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” probably has Secure Input on, so ⌥ shortcuts won’t respond for now"
+          }
+        }
+      }
+    },
+    "多半是「%@」开着安全输入，⌥ 快捷键这时加按 ⌃" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” probably has Secure Input on, so add ⌃ to ⌥ shortcuts for now"
+          }
+        }
+      }
+    },
+    "多半是「%@」开着安全输入，这会儿哪里都不展开：%@。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” probably has Secure Input on, so nothing expands right now: %2$@."
+          }
+        }
+      }
+    },
     "多半是锁屏或登录时留下的：锁定屏幕再解锁，还不行就注销重新登录" : {
       "localizations" : {
         "en" : {
@@ -33779,6 +33809,16 @@
         }
       }
     },
+    "把「%@」切到后台再切回前台；还不行就退出它再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch away from “%@” and back; if that doesn’t help, quit and reopen it"
+          }
+        }
+      }
+    },
     "把不常用的拖到竖线左边收起来，给它们腾出地方" : {
       "localizations" : {
         "en" : {
@@ -33855,6 +33895,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Push the pointer into the chosen screen corner and pause to open Launchpad"
+          }
+        }
+      }
+    },
+    "把浏览器切到后台再切回前台；还不行就退出浏览器再打开" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch away from the browser and back; if that doesn’t help, quit and reopen the browser"
           }
         }
       }
@@ -46314,16 +46364,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click the search field: keeps it open so you can type to search menu items (Chinese also matches pinyin and initials)"
-          }
-        }
-      }
-    },
-    "点一下网页上别的输入框或切个标签页；还不行就退出浏览器再打开" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click another text field on the page or switch tabs; if that doesn’t help, quit and reopen the browser"
           }
         }
       }

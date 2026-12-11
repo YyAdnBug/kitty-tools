@@ -128,7 +128,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     guard let button = item.button else { return }
     let tips = [
       secureInput.map {
-        [$0.summary, $0.instead, $0.advice].compactMap(\.self).joined(separator: "\n")
+        [$0.summary, $0.keys, $0.advice].compactMap(\.self).joined(separator: "\n")
       },
       updateVersion.map { String(localized: "有新版本 \($0)") },
       pasteQueue.map { String(localized: "粘贴队列 \($0.position)") },
