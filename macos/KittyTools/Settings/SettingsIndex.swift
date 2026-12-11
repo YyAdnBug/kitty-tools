@@ -46,6 +46,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case clipboardImageRows = "clipboard.imageRows"
   case clipboardLinkPreview = "clipboard.linkPreview"
   case clipboardPasteOnClick = "clipboard.pasteOnClick"
+  case clipboardStyle = "clipboard.style"
   case clipboardPanelPosition = "clipboard.panelPosition"
   case clipboardPanelSize = "clipboard.panelSize"
   case clipboardPastePlain = "clipboard.pastePlain"
@@ -520,6 +521,12 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .clipboard, "单击条目直接粘贴",
         LocalizedStringResource("search.clipboard.pasteOnClick", defaultValue: "单击,双击,点击"),
         keys: [Prefs.clipboardPasteOnClick])
+    case .clipboardStyle:
+      Self.row(
+        .clipboard, "面板样式",
+        LocalizedStringResource(
+          "search.clipboard.style", defaultValue: "样式,卡片,横排,底部,列表,面板样式,一屏显示更多"),
+        keys: [Prefs.clipboardStyle])
     case .clipboardPanelPosition:
       Self.row(
         .clipboard, "面板位置",

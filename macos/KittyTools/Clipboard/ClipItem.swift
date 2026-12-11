@@ -32,6 +32,11 @@ struct ClipItem: Identifiable, Hashable, Sendable {
   /// 片段的关键词（片段展开插件，2026-11-22）：在任何 App 里打出它就换成这条片段（SnippetKeyword 管规矩）。只有片段的才算数；
   /// 移出片段时留着不清（同备注），再存成片段就回来
   var keyword: String?
+  /// 置顶的时刻（issue #88，2026-12-10）：nil = 没置顶。置顶的排在面板列表最前、按这个时刻先后（先置顶的在上）。
+  /// 不变式：置顶的一定是收藏（同收藏夹那条），ClipboardStore 写库的那几处守着——取消收藏就清掉它。只在这台 Mac：不同步、不导出
+  var toppedAt: Date?
+
+  var isTopped: Bool { toppedAt != nil }
 
   struct ImageInfo: Hashable, Sendable {
     var width: Int

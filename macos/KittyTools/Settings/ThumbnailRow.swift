@@ -243,6 +243,59 @@ struct PanelPositionRow: View {
   }
 }
 
+/// 剪贴板面板的样子（issue #88，偏好值 list / cards）：贴在屏幕上方的列表 / 屏幕底部一排卡片
+struct PanelStyleRow: View {
+  let title: LocalizedStringResource
+  @Binding var style: String
+
+  var body: some View {
+    ThumbnailRow(
+      title: title, caption: style == "cards" ? "屏幕底部一排卡片" : "屏幕上方的列表",
+      info: "卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。",
+      options: ["list", "cards"], name: Self.name, selection: $style
+    ) { PanelStyleThumbnail(style: $0) }
+  }
+
+  static func name(_ style: String) -> String {
+    style == "cards" ? String(localized: "卡片") : String(localized: "列表")
+  }
+}
+
+/// 列表：屏幕上方一块，里面几道横线 / 卡片：贴着底边一排小卡，各带一条色带
+struct PanelStyleThumbnail: View {
+  let style: String
+
+  var body: some View {
+    ThumbnailDesk {
+      if style == "cards" {
+        ThumbnailBlock(radius: 2.5).frame(width: 64, height: 17).offset(x: 4, y: 26)
+        HStack(spacing: 2) {
+          ForEach(Array(Self.bands.enumerated()), id: \.offset) { _, band in
+            VStack(spacing: 0) {
+              band.frame(height: 3)
+              Color(white: 0.92)
+            }
+            .frame(width: 13, height: 11)
+            .clipShape(RoundedRectangle(cornerRadius: 1, style: .continuous))
+          }
+        }
+        .offset(x: 7, y: 29)
+      } else {
+        ThumbnailBlock().frame(width: 30, height: 22).offset(x: 21, y: 8)
+        VStack(alignment: .leading, spacing: 3) {
+          ForEach(0..<4, id: \.self) { index in
+            Capsule().fill(Color(white: 0.75)).frame(width: index == 0 ? 20 : 16, height: 1.5)
+          }
+        }
+        .offset(x: 25, y: 12)
+      }
+    }
+  }
+
+  /// 几张卡的色带（来源 App 的颜色，示意）
+  private static let bands: [Color] = [.blue, .green, .orange, .purple]
+}
+
 /// 面板位置：屏幕上方正中 / 指针旁边 / 拖过去的地方（虚线是原来的位置）
 struct PanelPositionThumbnail: View {
   let position: String

@@ -4,7 +4,7 @@
 可操作的方案页（动效演示用的是下面同一套弹簧参数）：https://claude.ai/artifact/1iPQSF1Vr6XswMp4mDkZyN
 对标：Alcove、Wins、Paste 6、Raycast、macOS 26 Spotlight、CleanShot X、Shottr、Bob、Apple Writing Tools。截图部分 2026-09-26 重做（交互对标 macOS ⌘⇧5 / CleanShot / Shottr / iShot / Snipaste，控件改品牌粉），方案页 https://claude.ai/artifact/WQFQonH4urad3hmnceBiko 。
 2026-09-26：功能强调色改为品牌粉（推翻方案页 D5）。2026-09-27：强调色可换（设置 › 通用，默认跟随系统，系统「多色」时就是品牌粉）；截图出图不再闪白、抬起。
-2026-09-26：剪贴板、翻译、启动器、设置、引导、菜单栏按 N1–N17 重做（方案页 https://claude.ai/artifact/DAksYJdU4Xm5HpwXwWzvzv ，全部按推荐）：剪贴板改成「透镜指令条 Lens Bar」，取代原方案页剪贴板「760×480、搜索 + 列表 + 检查器」那几条（D13 只留「不做横向货架」）。
+2026-09-26：剪贴板、翻译、启动器、设置、引导、菜单栏按 N1–N17 重做（方案页 https://claude.ai/artifact/DAksYJdU4Xm5HpwXwWzvzv ，全部按推荐）：剪贴板改成「透镜指令条 Lens Bar」，取代原方案页剪贴板「760×480、搜索 + 列表 + 检查器」那几条（D13 只留「不做横向货架」；2026-12-10 issue #88 起屏幕底部一排卡片是「面板样式」里可选的第二种，默认仍是列表，见 clipboard.md「卡片样式」）。
 
 优先级：用户的话 > `mac-native.md` 红线（依赖、并发、签名等）> `mac-overlay-panel`（窗口行为：不激活前台、key、粘贴时序）> 本规则（长什么样、怎么动）。三者冲突时先改规则再动代码。
 

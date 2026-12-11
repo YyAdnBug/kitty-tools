@@ -576,6 +576,105 @@ struct ClipboardStoreTests {
     }
   }
 
+  // MARK: 置顶（issue #88）
+
+  /// 置顶 = 收藏的一种排法：置顶时顺手收藏，置顶的在列表最前一组（先置顶的在上），⌘1–9 照看到的顺序编号；
+  /// 新复制的排在置顶那一组后面；取消置顶回到按时间的位置、仍是收藏
+  @Test func toppedItemsLeadTheList() throws {
+    let (store, _) = try makeStore()
+    for (index, name) in ["a", "b", "c"].enumerated() {
+      store.record(text(name, ago: Double(30 - index * 10)))
+    }
+    let model = ClipboardPanelModel(store: store)
+    let id = { (name: String) in store.items.first { $0.text == name }!.id }
+    let (a, b) = (id("a"), id("b"))
+    #expect(
+      model.actions(for: store.items[0], targets: [store.items[0]]).contains { $0.title == "置顶" })
+    store.toggleTop([a], now: Date(timeIntervalSinceReferenceDate: 100))
+    #expect(store.items.first { $0.id == a }?.favorite == true)
+    #expect(model.visibleItems.compactMap(\.text) == ["a", "c", "b"])
+    store.toggleTop([b], now: Date(timeIntervalSinceReferenceDate: 200))
+    store.record(text("d"))
+    #expect(model.visibleItems.compactMap(\.text) == ["a", "b", "d", "c"])
+    let sections = ClipboardPanelView.daySections(model.visibleItems, topped: true)
+    #expect(sections.first?.day == ClipboardPanelView.toppedDay && sections.first?.title == "置顶")
+    // 行号是整个列表里的序号（⌘数字）：置顶的先占号
+    #expect(sections.flatMap { $0.rows.map(\.offset) } == [0, 1, 2, 3])
+    #expect(sections[0].rows.map(\.element.text) == ["a", "b"])
+    // 只剩片段时（置顶是收藏的一种排法）不另起一组
+    #expect(!ClipboardPanelView.daySections(model.visibleItems).contains { $0.title == "置顶" })
+    let topped = try #require(store.items.first { $0.id == a })
+    #expect(model.actions(for: topped, targets: [topped]).contains { $0.title == "取消置顶" })
+    // 几条里有没置顶的：全部置顶（已置顶的不换时刻、不挪位置）
+    store.toggleTop([a, id("c")], now: Date(timeIntervalSinceReferenceDate: 300))
+    #expect(model.visibleItems.compactMap(\.text) == ["a", "b", "c", "d"])
+    store.toggleTop([a, b, id("c")])
+    #expect(model.visibleItems.compactMap(\.text) == ["d", "c", "b", "a"])
+    #expect(store.items.allSatisfy { $0.favorite == ($0.text != "d") })
+    // 多选的操作对象照旧按复制先后（旧→新）：置顶的挪到了最前，不能因此排到最后（评审第 1 条）
+    store.toggleTop([b])
+    model.multiSelection = [a, b, id("d")]
+    #expect(model.targets.compactMap(\.text) == ["a", "b", "d"])
+    // 刚打开（选中的是「第一条」）时取消置顶：选中留在原来那一条，不换成新的第一条（评审第 2 条）
+    model.reset()
+    #expect(model.selectedItem?.id == b)
+    model.toggleTop([b])
+    #expect(model.selectedItem?.id == b && model.visibleItems.first?.text == "d")
+  }
+
+  /// 不变式：置顶的一定是收藏。⌘D 取消收藏 = 同时取消置顶，再收藏也不回来；落库、重开都一样
+  @Test func unfavoritingDropsTheTop() throws {
+    let (store, db) = try makeStore()
+    store.record(text("a"))
+    let id = store.items[0].id
+    store.toggleTop([id])
+    #expect(try makeStore(db).0.items[0].isTopped)
+    store.toggleFavorite([id])
+    #expect(!store.items[0].isTopped && !store.items[0].favorite)
+    #expect(try !makeStore(db).0.items[0].isTopped)
+    store.toggleFavorite([id])
+    #expect(store.items[0].favorite && !store.items[0].isTopped)
+  }
+
+  /// 旧库补 top_at 列（不升 user_version）；退回旧版本时那边取消了收藏的（旧版本的 UPDATE 不碰 top_at），回来不留半截置顶
+  @Test func migrationAddsTopAndDropsHalfTops() throws {
+    let db = try Database(path: ":memory:")
+    try db.execute(
+      """
+      CREATE TABLE clips(
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT, file_paths TEXT,
+        image_width INTEGER, image_height INTEGER, image_bytes INTEGER, image_sha256 TEXT,
+        ocr_text TEXT, rich_type TEXT, rich_data BLOB, source_name TEXT, source_bundle_id TEXT,
+        copied_at REAL NOT NULL, favorite INTEGER NOT NULL DEFAULT 0,
+        snippet INTEGER NOT NULL DEFAULT 0, note TEXT, group_id TEXT, keyword TEXT)
+      """)
+    let (kept, dropped) = (UUID(), UUID())
+    try db.execute(
+      "INSERT INTO clips(id, kind, text, copied_at) VALUES (?, 'text', 'a', 1), (?, 'text', 'b', 2)",
+      [kept.uuidString, dropped.uuidString])
+    var (store, _) = try makeStore(db)
+    #expect(try db.query("PRAGMA table_info(clips)") { $0.text(1) }.contains("top_at"))
+    store.toggleTop([kept, dropped])
+    try db.execute("UPDATE clips SET favorite = 0 WHERE id = ?", [dropped.uuidString])
+    (store, _) = try makeStore(db)
+    #expect(store.items.first { $0.id == kept }?.isTopped == true)
+    #expect(store.items.first { $0.id == dropped }?.isTopped == false)
+    #expect(
+      try db.query("SELECT COUNT(*) FROM clips WHERE top_at IS NOT NULL") { $0.int(0) } == [1])
+  }
+
+  /// 置顶只在这台 Mac：不进同步的那份；别处不再留着这条（取消收藏）时这里跟着取消置顶
+  @Test func syncDroppingAFavoriteDropsTheTop() throws {
+    let (store, db) = try makeStore()
+    store.record(text("常用地址"))
+    let id = store.items[0].id
+    store.toggleTop([id])
+    #expect(try #require(store.syncValues()[id.uuidString]).contains("top") == false)
+    #expect(store.applySync([id.uuidString: nil], ledger: .init(), library: "lib") == .saved)
+    #expect(!store.items[0].favorite && !store.items[0].isTopped)
+    #expect(try !makeStore(db).0.items[0].isTopped)
+  }
+
   // MARK: 面板（Lens Bar）
 
   @Test func panelHeightReservesLensAndCaps() throws {

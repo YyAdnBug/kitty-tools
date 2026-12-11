@@ -329,11 +329,13 @@ struct ColorCard: View {
 
 /// 链接：头图 + 标题 + 网站图标和名字 + 完整网址。设置里开着链接预览时，选中停留 0.25 s 后联网取（LinkPreview）：
 /// 取的时候头图区扫光，标题、头图到了就淡入；网页没给头图时是取网站图标颜色的渐变 + 大图标。
-/// compact：透镜里的横排版（左 160×90 头图，右标题 ≤ 2 行 + 网站 + 网址，不可选中）；否则 ⌘Y 大卡的竖排版（头图 300）
+/// compact：透镜里的横排版（左 160×90 头图，右标题 ≤ 2 行 + 网站 + 网址，不可选中）；shelf：卡片样式的一张卡（issue #88，
+/// 竖排：头图 96 铺满卡宽，下面标题、网站、网址，不可选中）；都不是：⌘Y 大卡的竖排版（头图 300）
 struct LinkCard: View {
   let url: URL
   let text: String
   var compact = false
+  var shelf = false
   @AppStorage(Prefs.clipboardLinkPreview) private var fetches = true
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -341,7 +343,8 @@ struct LinkCard: View {
     // 开关关着时连取过的也不显示（设置说的是「显示」）
     let entry = fetches ? LinkPreview.shared.entry(for: url) : nil
     let heroShape = RoundedRectangle(
-      cornerRadius: compact ? Style.Radius.control : Style.Radius.card, style: .continuous)
+      cornerRadius: compact ? Style.Radius.control : shelf ? 0 : Style.Radius.card,
+      style: .continuous)
     let hero = LinkHero(url: url, entry: entry)
       .accessibilityHidden(true)  // 标题、网站名已经在旁边说清楚了
       .clipShape(heroShape)
@@ -351,6 +354,11 @@ struct LinkCard: View {
         HStack(alignment: .top, spacing: 12) {
           hero.frame(width: 160, height: 90)
           details(entry, selectableURL: false).padding(.top, 2)
+        }
+      } else if shelf {
+        VStack(alignment: .leading, spacing: 8) {
+          hero.frame(height: 96)
+          details(entry, selectableURL: false).padding(.horizontal, 12)
         }
       } else {
         VStack(alignment: .leading, spacing: 8) {
@@ -375,12 +383,12 @@ struct LinkCard: View {
   /// 标题 + 网站 + 网址；大卡的网址可选中、两行，透镜里一行
   private func details(_ entry: LinkPreview.Entry?, selectableURL selectable: Bool) -> some View {
     let host = url.host() ?? url.absoluteString
-    return VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+    return VStack(alignment: .leading, spacing: compact || shelf ? 6 : 8) {
       Text(entry?.metadata.title ?? host)
-        .font(.system(size: 15, weight: .semibold))
+        .font(.system(size: shelf ? 13 : 15, weight: .semibold))
         .lineLimit(2)
         .contentTransition(.opacity)
-        .padding(.top, compact ? 0 : 2)
+        .padding(.top, compact || shelf ? 0 : 2)
       HStack(spacing: 6) {
         if let icon = entry?.icon {
           Image(nsImage: icon).resizable().interpolation(.high)

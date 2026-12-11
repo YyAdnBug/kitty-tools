@@ -7497,6 +7497,14 @@ struct SnapshotProbeTests {
         stages, size: NSSize(width: 520, height: 720), dark: dark,
         to: "\(out)/settings-stages\(dark ? "-dark" : "").png")
     }
+    // 剪贴板选了卡片样式（issue #88）：底部一排卡
+    prefs.set("cards", forKey: Prefs.clipboardStyle)
+    for dark in [false, true] {
+      try snapshot(
+        PreviewStage(still: .clipboardPanel).padding(20).defaultAppStorage(prefs),
+        size: NSSize(width: 520, height: 160), dark: dark,
+        to: "\(out)/settings-stage-clipboard-cards\(dark ? "-dark" : "").png")
+    }
     // 第 3 批：整个列表空着时的探头猫（提醒、网页搜索）
     prefs.set(SearchEngineDetail.encode([]), forKey: Prefs.launcherWebSearchEngines)
     let navigation = SettingsNavigation(defaults: nil)
@@ -8392,6 +8400,182 @@ struct SnapshotProbeTests {
           model.actionSelection = model.filteredActions.count - 1
           RunLoop.main.run(until: .now.addingTimeInterval(0.3))
         }
+      }
+    }
+  }
+
+  /// 剪贴板置顶（issue #88）。单独一个测试函数，几秒，图都以 clip-topped- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardTopped()'
+  /// 出：两条几天前的置顶在最上面一组「置顶 · 2」（第一条选中、透镜展开），下面是今天的；在置顶那条上开 ⌘K（「取消置顶」）；
+  /// 搜一个两边都有的词（置顶的命中仍在最上面一组）；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardTopped() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let address = "北京市海淀区中关村大街 1 号 3 层"
+    let invoice = "发票抬头：某某科技有限公司，税号 91110108MA00000000"
+    for (text, ago, name, bundle) in [
+      (address, 4 * 86_400.0, "备忘录", "com.apple.Notes"),
+      (invoice, 6 * 86_400, "邮件", "com.apple.mail"),
+      ("会议纪要第三条：周五前交初稿", 120, "备忘录", "com.apple.Notes"),
+      ("https://example.com/report", 600, "Safari", "com.apple.Safari"),
+      ("北京的那家店周日不开门", 3_600, "信息", "com.apple.MobileSMS"),
+    ] {
+      var item = ClipItem(
+        kind: .text, sourceName: name, sourceBundleID: bundle,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = text
+      store.record(item)
+    }
+    let id = { (text: String) in store.items.first { $0.text == text }!.id }
+    store.toggleTop([id(address)], now: Date.now.addingTimeInterval(-60))
+    store.toggleTop([id(invoice)])
+    let model = ClipboardPanelModel(store: store)
+    let states: [(String, (ClipboardPanelModel) -> Void)] = [
+      ("list", { _ in }),
+      (
+        "actions",
+        { m in
+          m.select(m.visibleItems[0])
+          m.showsActions = true
+        }
+      ),
+      ("search", { m in m.query = "北京" }),
+    ]
+    for dark in [false, true] {
+      for (name, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        configure(model)
+        try snapshot(
+          ClipboardPanelView(model: model),
+          size: NSSize(
+            width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+          dark: dark, to: "\(out)/clip-topped-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+  }
+
+  /// 剪贴板的卡片样式（issue #88）。单独一个测试函数，十几秒，图都以 clip-shelf- 开头：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/clipboardShelf()'
+  /// 出：13 英寸（可见区 1470 宽，面板左右各留 8）一排各类型的卡（文字、代码、JSON、颜色、链接、图片、文件，第一张选中，
+  /// 置顶的那张和后面隔一道竖线）；选中第三张；搜索；只看收藏；多选三张；搜不到（空态）；1280 宽；浅深
+  @Test(.enabled(if: directory != nil)) func clipboardShelf() async throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    func text(_ body: String, ago: Double, _ source: (String, String)) {
+      var item = ClipItem(
+        kind: .text, sourceName: source.0, sourceBundleID: source.1,
+        copiedAt: Date.now.addingTimeInterval(-ago))
+      item.text = body
+      store.record(item)
+    }
+    let picture = try Self.windowShot(1600, 1000, lines: ["Lens Bar", "透镜指令条"])
+    let png = try #require(
+      NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]))
+    var image = ClipItem(
+      kind: .image, sourceName: "微信", sourceBundleID: "com.tencent.xinWeChat",
+      copiedAt: Date.now.addingTimeInterval(-240))
+    try png.write(to: store.images.url(for: image.id))
+    image.image = .init(
+      width: picture.width, height: picture.height, byteCount: png.count,
+      sha256: image.id.uuidString)
+    var file = ClipItem(
+      kind: .file, sourceName: "访达", sourceBundleID: "com.apple.finder",
+      copiedAt: Date.now.addingTimeInterval(-900))
+    file.filePaths = ["/System/Applications/Notes.app", "/System/Applications/Calculator.app"]
+    store.record(file)
+    text("北京市海淀区中关村大街 1 号 3 层", ago: 6 * 86_400, ("备忘录", "com.apple.Notes"))
+    text(
+      "https://developer.apple.com/documentation/appkit", ago: 600, ("Safari", "com.apple.Safari"))
+    store.record(image)
+    text(
+      "{\n  \"name\" : \"kitty\",\n  \"nested\" : {\n    \"ok\" : true\n  },\n  \"tags\" : [1, 2]\n}",
+      ago: 180, ("Xcode", "com.apple.dt.Xcode"))
+    text("#3478F6", ago: 120, ("Safari", "com.apple.Safari"))
+    text(
+      "func greet(_ name: String) -> String {\n  \"Hello, \\(name)!\"\n}", ago: 90,
+      ("Xcode", "com.apple.dt.Xcode"))
+    text(
+      "会议纪要第三条：周五前交初稿，周一评审。初稿要包括这次改版的范围、要用户拍板的几项，以及每一批大概多久。",
+      ago: 30, ("备忘录", "com.apple.Notes"))
+    store.toggleTop([store.items.first { $0.text?.hasPrefix("北京") == true }!.id])
+    // 收藏夹（#88 S1：顶栏的标签，1280 宽时放不下的收进「更多」）
+    let groups = ["工作", "生活", "购物清单", "旅行计划"].compactMap { store.createGroup(named: $0) }
+    store.assign([store.items.first { $0.text?.hasPrefix("{") == true }!.id], to: groups[0].id)
+    _ = await ThumbnailView.load(image.id, images: store.images, maxPixel: ThumbnailView.lensPixel)
+    let model = ClipboardPanelModel(store: store)
+    model.cardsLayout = true
+    let suite = "kitty-snapshot-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    prefs.set(false, forKey: Prefs.clipboardLinkPreview)  // 不联网
+    let states: [(String, CGFloat, (ClipboardPanelModel) -> Void)] = [
+      ("", 1470, { _ in }),
+      ("-selected", 1470, { m in m.select(m.visibleItems[2]) }),
+      ("-search", 1470, { m in m.query = "kitty" }),
+      ("-favorites", 1470, { m in m.scope = .favorites }),
+      ("-multi", 1470, { m in m.multiSelection = Set(m.visibleItems.prefix(3).map(\.id)) }),
+      ("-empty", 1470, { m in m.query = "没有这样的字" }),
+      ("-1280", 1280, { _ in }),
+      ("-group", 1470, { m in m.selectTab(.group(groups[0].id)) }),
+      ("-1280-more", 1280, { m in m.selectTab(.group(groups[3].id)) }),
+      ("-1280-multi", 1280, { m in m.multiSelection = Set(m.visibleItems.prefix(2).map(\.id)) }),
+      // 第 4 批：菜单从顶栏往下落在卡上；对话框往上长（截图按 480 高的对话框区画，实际按卡的高度长）
+      ("-actions", 1470, { m in m.palette = .actions }),
+      ("-filters", 1470, { m in m.palette = .filters }),
+      (
+        "-groups", 1470,
+        { m in
+          m.multiSelection = Set(m.visibleItems.prefix(2).map(\.id))
+          m.palette = .groups
+        }
+      ),
+      ("-dialog-note", 1470, { m in m.dialog = .note(m.visibleItems[1].id) }),
+      (
+        "-dialog-new-snippet", 1470,
+        { m in
+          m.keywordsOn = { true }
+          m.dialog = .newSnippet
+        }
+      ),
+      ("-dialog-clear", 1280, { m in m.dialog = .clearHistory }),
+      // 矮屏（1280 × 800 带程序坞）：长到顶也放不下，对话框往下压到卡上
+      (
+        "-dialog-short-screen", 1280,
+        { m in
+          m.shelfHeightLimit = 650
+          m.dialog = .edit(m.visibleItems[1].id)
+        }
+      ),
+    ]
+    for dark in [false, true] {
+      for (name, width, configure) in states {
+        model.reset()
+        model.showsHistory = true
+        model.showsSnippets = true
+        model.cardsLayout = true
+        model.shelfHeightLimit = .infinity
+        configure(model)
+        try snapshot(
+          ClipShelfView(model: model).defaultAppStorage(prefs),
+          size: NSSize(
+            width: width - 16,
+            height: min(
+              ClipShelfView.height + (model.dialog == nil ? 0 : 480), model.shelfHeightLimit)),
+          dark: dark, to: "\(out)/clip-shelf\(name)\(dark ? "-dark" : "").png")
       }
     }
   }

@@ -308,6 +308,7 @@ extension AppDelegate {
       MainActor.assumeIsolated {
         guard let self else { return }
         self.applyFeatures()
+        self.applyClipboardStyle()
         // 抢先体验拨了（设置页、同步、导入）：手上的预发布按新口径收起、再查一次（产品体检 P1 评审）
         self.updater.defaultsChanged()
         self.applyIdleOCRPreference()

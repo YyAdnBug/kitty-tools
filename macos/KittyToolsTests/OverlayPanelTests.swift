@@ -153,6 +153,41 @@ struct OverlayPanelTests {
     #expect(!panel.isVisible && !panel.isKeyWindow)
   }
 
+  /// 卡片样式（bottomSpanning，#88 K2）：改高度时底边不动、往上长；内容贴底（长出来的那块在上面、卡不动）
+  @Test func bottomSpanningGrowsUpward() throws {
+    let panel = OverlayPanel(
+      size: NSSize(width: 200, height: 56), bottomSpanning: true, autoHide: .clickOutside,
+      isPinned: { false },
+      content: VStack(spacing: 0) {
+        Color(red: 0, green: 0, blue: 1).frame(height: 36)
+        Color(red: 1, green: 0, blue: 0).frame(height: 56)
+      })
+    // 摆在所有屏外面：没有所在屏，只看底边
+    panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 200, height: 56), display: false)
+    panel.setContentHeight(92)
+    #expect(panel.frame.minY == -20_000 && panel.frame.height == 92)
+    panel.setContentHeight(56)
+    #expect(panel.frame.minY == -20_000 && panel.frame.height == 56)
+    // 内容比窗口高（长高的那一拍）：贴着底边，底下的红条照样在
+    func host(in view: NSView?) -> NSView? {
+      guard let view else { return nil }
+      if String(describing: type(of: view)).hasPrefix("NSHostingView") { return view }
+      return view.subviews.firstNonNil { host(in: $0) }
+    }
+    let content = try #require(host(in: panel.contentView))
+    panel.contentView?.layoutSubtreeIfNeeded()
+    let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+    content.cacheDisplay(in: content.bounds, to: bitmap)
+    let scale = CGFloat(bitmap.pixelsHigh) / content.bounds.height
+    for y: CGFloat in [2, 28, 52] {
+      let color = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(y * scale))?.usingColorSpace(
+        .sRGB)
+      #expect(
+        (color?.redComponent ?? 0) > 0.8 && (color?.blueComponent ?? 1) < 0.2,
+        "顶边往下 \(y) pt：\(String(describing: color))")
+    }
+  }
+
   /// 改高度的弹簧没走完就收起、马上又呼出（启动器停一下删光字、面板往回缩时 ⌥Space 两下）：呼出时顶掉弹簧要落到内容要的
   /// 高度，不停在半路——内容要的高度没再变，没人把它对回来，只剩搜索框、下面却多出一大块空白（2026-12-10 用户报）。
   /// 屏外摆出来；呼出那一步（placeForShow）会把面板摆到屏幕上，这里直接调它开头那一下

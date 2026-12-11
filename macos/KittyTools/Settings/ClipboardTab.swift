@@ -20,6 +20,7 @@ struct ClipboardTab: View {
   @AppStorage(Prefs.clipboardLinkPreview) private var linkPreview = true
   @AppStorage(Prefs.clipboardPasteOnClick) private var pasteOnClick = false
   @AppStorage(Prefs.clipboardPanelPosition) private var panelPosition = "top"
+  @AppStorage(Prefs.clipboardStyle) private var panelStyle = "list"
   @AppStorage(Prefs.clipboardPastePlain) private var pastePlain = false
   @AppStorage(Prefs.clipboardImageOCR) private var imageOCR = true
   @AppStorage(Prefs.clipboardBlockSensitive) private var blockSensitive = true
@@ -52,12 +53,18 @@ struct ClipboardTab: View {
       Section {
         // 改这一族的快捷键：跳到快捷键页那一节（产品体检 B5）；关着时快捷键页没有这一节
         HotKeysLink(feature: .clipboard).gated(by: .clipboard)
+        // 面板样式（issue #88）：列表 / 屏幕底部一排卡片；选卡片时只管列表的几行（位置、原地展开、列表里的图片）变灰
+        PanelStyleRow(title: "面板样式", style: $panelStyle)
+          .previews(.clipboardPanel)
+          .gated(by: .clipboard)
+          .settingsAnchor(.clipboardStyle)
         // 页头预览画的就是这四样：放在它底下，换的时候看得见面板挪过去、变样子，停在哪一行上都演面板弹出来
         Group {
           PanelPositionRow(
             title: "面板位置", info: "屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。",
             position: $panelPosition
           )
+          .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardPanelPosition)
           SettingRow(
             title: "选中时原地展开预览", info: "关掉就是纯列表，一屏多露出几行。"
@@ -65,6 +72,7 @@ struct ClipboardTab: View {
             Toggle("选中时原地展开预览", isOn: $showPreview)
               .toggleStyle(.switch)
           }
+          .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardLens)
           SettingRow(
             title: "列表里直接显示图片", subtitle: "图片条目显示成一张小图，选中时原地放大",
@@ -73,6 +81,7 @@ struct ClipboardTab: View {
             Toggle("列表里直接显示图片", isOn: $imageRows)
               .toggleStyle(.switch)
           }
+          .disabled(panelStyle == "cards")
           .settingsAnchor(.clipboardImageRows)
           SettingRow(
             title: "链接显示网页标题和图片", subtitle: "选中链接时联网读取", info: "本机、内网和带登录令牌的网址不读。"
@@ -213,6 +222,8 @@ struct ClipboardTab: View {
         widthKey: Prefs.clipboardPanelWidth,
         heightKey: Prefs.clipboardPanelRows, defaultWidth: Style.listPanelWidth
       )
+      // 卡片样式横跨屏幕、高度固定，不看这里（issue #88）
+      .disabled(panelStyle == "cards")
       .settingsAnchor(.clipboardPanelSize)
     }
     .gated(by: .clipboard)
@@ -458,6 +469,52 @@ struct AppListRow: View {
     guard panel.runModal() == .OK else { return [] }
     return panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
   }
+}
+
+/// 卡片样式的示意（设置页钉着的预览，issue #88）：顶栏（搜索框 + 粉色的「全部」）+ 一排带色带的小卡，第一张选中
+struct ClipShelfSketch: View {
+  static let height: CGFloat = 40
+
+  var body: some View {
+    let panel = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    VStack(spacing: 3) {
+      HStack(spacing: 3) {
+        Capsule().fill(.primary.opacity(0.12)).frame(width: 34, height: 5)
+        Capsule().fill(Style.brand.opacity(0.35)).frame(width: 10, height: 5)
+        Capsule().fill(.primary.opacity(0.08)).frame(width: 10, height: 5)
+      }
+      .frame(maxWidth: .infinity)
+      GeometryReader { proxy in
+        HStack(spacing: 3) {
+          ForEach(0..<Int(proxy.size.width / 21), id: \.self) { index in
+            VStack(spacing: 0) {
+              Self.bands[index % Self.bands.count].opacity(0.7).frame(height: 5)
+              // 纸同真的卡（文本底色）：深色里是深的
+              Color(nsColor: .textBackgroundColor)
+            }
+            .frame(width: 18)
+            .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 2, style: .continuous).hairlineBorder())
+            .overlay {
+              if index == 0 {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                  .strokeBorder(Style.brand, lineWidth: 1).padding(-1.5)
+              }
+            }
+          }
+        }
+      }
+    }
+    .padding(.horizontal, 5)
+    .padding(.vertical, 4)
+    .background(.background, in: panel)
+    .overlay(panel.hairlineBorder())
+    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+    .accessibilityHidden(true)
+  }
+
+  /// 几张卡的色带（来源 App 的颜色，示意；同「面板样式」的缩略图）
+  private static let bands: [Color] = [.blue, .green, .orange, .purple, .teal, .pink]
 }
 
 /// 剪贴板面板的示意图（实时预览，Sleeve 式）：单列 + 一块透镜 + 底栏，跟着「选中时原地展开预览」「链接显示网页标题和图片」变——
