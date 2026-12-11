@@ -2653,7 +2653,7 @@ internal sealed partial class SettingsWindow : Window
                 Persist();
             });
             add.Flyout = addMenu;
-            _content.Children.Add(ListBox(list, engineRows, ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add, T("删除所选的一条")), fallbackRow));
+            _content.Children.Add(ListInBox(list, engineRows, ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add, T("删除所选的一条")), fallbackRow));
         }
 
         // 右键能上移、下移、删除那句在每一行的读屏提示里（EngineRow），页脚照 mac 原句（复查 L942）
@@ -2665,7 +2665,7 @@ internal sealed partial class SettingsWindow : Window
     /// 有序列表、下面的「+ −」条、再往下几行放进同一个分组框（mac 分组表单里一个 Section：List、ListEditBar、Toggle 各是一行，行间细线）：
     /// 列表的行去掉自己的外框（框由这里画），部件之间隔一条发丝线。只用在网页搜索（别的有序列表的「+ −」条还在框外）。
     /// </summary>
-    private static Border ListBox(ListView list, IReadOnlyList<Border> rows, FrameworkElement bar, params Border[] after)
+    private static Border ListInBox(ListView list, IReadOnlyList<Border> rows, FrameworkElement bar, params Border[] after)
     {
         foreach (var row in rows)
         {
