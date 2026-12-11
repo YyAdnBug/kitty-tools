@@ -302,7 +302,8 @@ public static class ClotheslineLayout
         ShelfCommand.Copy => T("拷贝"),
         ShelfCommand.Save => T("存储"),
         ShelfCommand.Share => T("共享…"),
-        ShelfCommand.Pin => T("钉图"),
+        // 显式键：英文是「Pin」（同 mac shot.command.pin；「钉图」这个字在 mac 表里是页名 Pinned Screenshots）
+        ShelfCommand.Pin => L10n.Id("shot.command.pin", "钉图"),
         ShelfCommand.Reveal => T("在资源管理器中显示"),
         ShelfCommand.History => T("在历史里看"),
         ShelfCommand.Gif => T("转成 GIF"),

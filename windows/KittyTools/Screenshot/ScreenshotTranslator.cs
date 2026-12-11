@@ -54,12 +54,15 @@ internal static class ScreenshotTranslator
         catch (Exception ex) when (ex is not OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
             Log.Warn($"screenshot.overlay-ocr-failed {ex.GetType().Name}");
+            // 遮罩顶上说一句，提示里也说（mac 遮罩上和岛上各一遍，recognizeForTranslation）
+            NoticeHost.Show(T("文字识别失败"), T("请重试"), NoticeTone.Error);
             throw new Failure(T("识别失败"));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         if (lines.Count == 0 || string.IsNullOrWhiteSpace(text))
         {
+            NoticeHost.Show(T("没有识别到文字"), T("可以把选区框大一些再试"), NoticeTone.Warning);
             throw new Failure(T("没有识别到文字"));
         }
 

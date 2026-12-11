@@ -27,10 +27,12 @@ namespace KittyTools;
 
 internal sealed partial class ClotheslineCard : Window
 {
-    /// <summary>夹腿咬进卡片多深、多宽（mac 的夹子下端咬进卡片 6 点；Windows 夹子只画得了卡片里面这一截，画长一点看得出是夹子）。</summary>
+    /// <summary>
+    /// 夹腿咬进卡片多深、多宽（mac PegArt 的夹腿 7.2 宽、下头圆，咬进卡片约 6 点；Windows 夹子只画得了卡片里面这一截，画长一点看得出是夹子）。
+    /// </summary>
     private const double PegHeight = 12;
 
-    private const double PegWidth = 10;
+    private const double PegWidth = 7.2;
 
     private readonly Grid _root;
     private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
@@ -39,6 +41,8 @@ internal sealed partial class ClotheslineCard : Window
     private readonly Border _peg;
     private readonly double _widthDip;
     private bool _kept;
+    private Border? _result;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _resultTimer;
 
     public ClotheslineCard(ShotItem item, bool kept)
     {
@@ -66,12 +70,10 @@ internal sealed partial class ClotheslineCard : Window
 
         if (item.Kind != ShotKind.Shot)
         {
-            // 种类角标：HUD 胶囊（mac KindBadge：HUD 底、10 号半粗、上下 2）
+            // 种类角标：HUD 胶囊（mac KindBadge：HUD 底、10 号半粗白字、左右 6 上下 2、没有外圈描边）
             _badge = new Border
             {
                 Background = new SolidColorBrush(Theme.Shot.HudFill),
-                BorderBrush = new SolidColorBrush(Theme.Shot.HudOutline),
-                BorderThickness = new Thickness(0.5),
                 CornerRadius = new CornerRadius(9),
                 Padding = new Thickness(6, 2, 6, 2),
                 Margin = new Thickness(6),
@@ -83,7 +85,7 @@ internal sealed partial class ClotheslineCard : Window
                     Text = ShotHistoryRules.Title(item.Kind),
                     FontSize = 10,
                     FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(Theme.Shot.HudLabel),
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
                 },
             };
             _root.Children.Add(_badge);
@@ -107,6 +109,8 @@ internal sealed partial class ClotheslineCard : Window
         // 单击当场拷贝（mac 4e49d698：等双击间隔的话提示晚半秒）；双击的第一下也拷了，剪贴板里多这张图不碍事
         _root.Tapped += (_, e) =>
         {
+            // 点了卡片：开着的大图先收（mac 点外面就收）
+            ClotheslinePreview.Close();
             if (e.OriginalSource is DependencyObject source && IsInside(source, _close))
             {
                 return;
@@ -181,8 +185,107 @@ internal sealed partial class ClotheslineCard : Window
         => x >= AppWindow.Position.X && x < AppWindow.Position.X + AppWindow.Size.Width &&
            y >= AppWindow.Position.Y && y < AppWindow.Position.Y + AppWindow.Size.Height;
 
-    /// <summary>刚挂上来的那一张：淡入（Motion.Appear；那儿往下砸的那一下是 Clothesline 的弹簧）。</summary>
-    public void Arrive() => Motion.Appear(_root);
+    /// <summary>刚挂上来的那一张：淡入（Motion.Appear；那儿往下砸的那一下是 Clothesline 的弹簧）。系统关了动画效果时直接出现（mac 同）。</summary>
+    public void Arrive()
+    {
+        if (!Motion.Reduced)
+        {
+            Motion.Appear(_root);
+        }
+    }
+
+    /// <summary>
+    /// 挂上去那一下右上角弹出的结果角标（mac ClotheslineView 的 badge，b489ebd7）：拷贝的是 22 的强调色圆 + ✓，存过的是高 22 的胶囊
+    /// 文件夹 + 文件夹名（同角落缩略图）；从 0.4 弹到 1（pop）、淡入，停 1.3 s 淡掉。离右上各 6（mac 伸出卡片，不透明窗口画不出去）。
+    /// 悬停出 ✕ 时先藏起来（两个都在右上）。系统关了动画效果时只淡入淡出。
+    /// </summary>
+    public void ShowResult(string? savedPath)
+    {
+        if (_result is not null)
+        {
+            _root.Children.Remove(_result);
+        }
+
+        var accent = Theme.Shot.Accent;
+        var rgb = ((uint)accent.R << 16) | ((uint)accent.G << 8) | accent.B;
+        var on = new SolidColorBrush(Theme.ToColor(AccentPalette.OnAccent(rgb)));
+        UIElement content = new FontIcon
+        {
+            Glyph = Glyphs.Check, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = on,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        if (savedPath is { Length: > 0 })
+        {
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 4,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
+            row.Children.Add(new FontIcon { Glyph = Glyphs.Folder, FontSize = 11, Foreground = on });
+            var folder = Path.GetFileName(Path.GetDirectoryName(savedPath) ?? string.Empty);
+            if (folder.Length > 0)
+            {
+                row.Children.Add(new TextBlock
+                {
+                    Text = folder, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = on,
+                    MaxWidth = Math.Max(40, _widthDip - 40), TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
+
+            content = row;
+        }
+
+        _result = new Border
+        {
+            Height = 22,
+            MinWidth = 22,
+            Padding = savedPath is { Length: > 0 } ? new Thickness(8, 0, 8, 0) : new Thickness(0),
+            Margin = new Thickness(6),
+            CornerRadius = new CornerRadius(11),
+            Background = new SolidColorBrush(accent),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false,
+            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromSeconds(0.12) },
+            Child = content,
+        };
+        _root.Children.Add(_result);
+        if (!Motion.Reduced)
+        {
+            var badge = _result;
+            badge.Loaded += (_, _) =>
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(badge);
+                visual.CenterPoint = new Vector3((float)(badge.ActualWidth / 2), (float)(badge.ActualHeight / 2), 0);
+                visual.Scale = new Vector3(0.4f, 0.4f, 1);
+                Motion.Zoom(badge, 1f, MotionCurve.Pop);
+            };
+        }
+
+        Motion.Appear(_result);
+        _resultTimer ??= CreateResultTimer();
+        _resultTimer.Stop();
+        _resultTimer.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateResultTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(1300);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (_result is not null)
+            {
+                _result.Opacity = 0;
+            }
+        };
+        return timer;
+    }
+
+    /// <summary>夹子按现在的强调色重画（换了强调色，Clothesline 每次出来对一遍）。</summary>
+    public void RefreshPeg() => _peg.Background = PegBrush(_kept);
 
     /// <summary>改完标注、缩略图重做好了：重读（BitmapImage 按地址缓存，换一个实例、不用缓存）。</summary>
     public void LoadThumbnail()
@@ -206,7 +309,10 @@ internal sealed partial class ClotheslineCard : Window
         _peg.Background = PegBrush(kept);
     }
 
-    /// <summary>悬停：✕ 从 0.6 弹到 1（glide，mac 第 2 批），角标让出来；图不压暗。系统关了动画效果时 ✕ 直接出现。</summary>
+    /// <summary>
+    /// 悬停：✕ 从 0.6 弹到 1、淡入，移开缩回 0.6、淡出（glide，mac 第 2 批）；种类角标、结果角标让出来；图不压暗。
+    /// 系统关了动画效果时 ✕ 只淡入淡出。
+    /// </summary>
     public void SetHover(bool on)
     {
         _close.IsHitTestVisible = on;
@@ -216,17 +322,27 @@ internal sealed partial class ClotheslineCard : Window
             _badge.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        if (on && !Motion.Reduced && _close.ActualWidth > 0)
+        if (on && _result is not null)
+        {
+            _result.Opacity = 0;
+        }
+
+        if (!Motion.Reduced && _close.ActualWidth > 0)
         {
             var visual = ElementCompositionPreview.GetElementVisual(_close);
             visual.CenterPoint = new Vector3((float)(_close.ActualWidth / 2), (float)(_close.ActualHeight / 2), 0);
-            visual.Scale = new Vector3(0.6f, 0.6f, 1);
-            Motion.Zoom(_close, 1f, MotionCurve.Glide);
+            if (on)
+            {
+                visual.Scale = new Vector3(0.6f, 0.6f, 1);
+            }
+
+            Motion.Zoom(_close, on ? 1f : 0.6f, MotionCurve.Glide);
         }
     }
 
     public void CloseCard()
     {
+        _resultTimer?.Stop();
         try
         {
             AppWindow.Hide();
@@ -292,43 +408,54 @@ internal sealed partial class ClotheslineCard : Window
     private Border BuildPeg()
     {
         var offset = ClotheslineLayout.Clip(Item.Id) * _widthDip;
+        // mac PegArt 的夹腿：7.2 宽、下头圆（半径 3.6）、0.18 黑细边、离左 1.1 一道 white 0.55 的竖高光
         var peg = new Border
         {
             Width = PegWidth,
             Height = PegHeight,
-            CornerRadius = new CornerRadius(0, 0, 2, 2),
+            CornerRadius = new CornerRadius(0, 0, PegWidth / 2, PegWidth / 2),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(2 * offset, 0, 0, 0),
             Background = PegBrush(_kept),
-            BorderBrush = new SolidColorBrush(Theme.Argb(64, 0, 0, 0)),
+            BorderBrush = new SolidColorBrush(Theme.Argb(46, 0, 0, 0)),
             BorderThickness = new Thickness(0.5, 0, 0.5, 0.5),
             IsHitTestVisible = false,
             Child = new Border
             {
                 Width = 1,
-                Margin = new Thickness(0, 1, 0, 2),
+                Margin = new Thickness(0, 1, 0, 3),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Background = new SolidColorBrush(Theme.Argb(110, 255, 255, 255)),
-                RenderTransform = new TranslateTransform { X = 2.5 },
+                Background = new SolidColorBrush(Theme.Argb(140, 255, 255, 255)),
+                RenderTransform = new TranslateTransform { X = 1.1 },
             },
         };
         return peg;
     }
 
+    /// <summary>
+    /// 夹腿的渐变（mac PegArt：左亮右暗四段——0 混 45% 白、0.35 强调色本身、0.75 混 15% 黑、1 混 40% 黑）；颜色是截图强调色
+    /// （深色那一档，mac Shot.accent），固定着的深灰。
+    /// </summary>
     private static Brush PegBrush(bool kept)
     {
-        var color = kept ? Theme.Shot.KeptPeg : Theme.AccentColor;
-        static Windows.UI.Color Shade(Windows.UI.Color color, double factor) => Theme.Argb(
-            255, (byte)Math.Clamp(color.R * factor, 0, 255), (byte)Math.Clamp(color.G * factor, 0, 255), (byte)Math.Clamp(color.B * factor, 0, 255));
+        var color = kept ? Theme.Shot.KeptPeg : Theme.Shot.Accent;
+        static Windows.UI.Color Mix(Windows.UI.Color color, byte with, double share) => Theme.Argb(
+            255,
+            (byte)Math.Round(color.R + (with - color.R) * share),
+            (byte)Math.Round(color.G + (with - color.G) * share),
+            (byte)Math.Round(color.B + (with - color.B) * share));
         var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0.5), EndPoint = new Windows.Foundation.Point(1, 0.5) };
-        brush.GradientStops.Add(new GradientStop { Offset = 0, Color = Shade(color, 1.12) });
-        brush.GradientStops.Add(new GradientStop { Offset = 1, Color = Shade(color, 0.78) });
+        brush.GradientStops.Add(new GradientStop { Offset = 0, Color = Mix(color, 255, 0.45) });
+        brush.GradientStops.Add(new GradientStop { Offset = 0.35, Color = color });
+        brush.GradientStops.Add(new GradientStop { Offset = 0.75, Color = Mix(color, 0, 0.15) });
+        brush.GradientStops.Add(new GradientStop { Offset = 1, Color = Mix(color, 0, 0.40) });
         return brush;
     }
 
     private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
+        ClotheslinePreview.Close();
         var shots = Clothesline.PeggedShots().Count;
         var menu = new MenuFlyout();
         var groups = ClotheslineLayout.Menu(
@@ -376,6 +503,7 @@ internal sealed partial class ClotheslineCard : Window
     /// </summary>
     private async void OnDragStarting(UIElement sender, DragStartingEventArgs args)
     {
+        ClotheslinePreview.Close();
         var deferral = args.GetDeferral();
         try
         {
@@ -385,7 +513,9 @@ internal sealed partial class ClotheslineCard : Window
                 return;
             }
 
-            var movable = path.StartsWith(ScreenshotOutput.TempFolder, StringComparison.OrdinalIgnoreCase);
+            // 截图（存没存过都一样，mac 拖的是拖出目录里现合成的那份）另拷一份、许移动；录制拖的是那个文件本身，只许拷贝
+            // （mac 克隆一份，NTFS 没有克隆、几百 MB 的录像拷一份不划算，MAC-DIFF）
+            var movable = !ShotHistoryRules.IsRecording(Item.Kind);
             if (movable)
             {
                 var folder = Path.Combine(ScreenshotOutput.TempFolder, "clothesline", Guid.NewGuid().ToString("N"));
@@ -398,7 +528,8 @@ internal sealed partial class ClotheslineCard : Window
             var file = await StorageFile.GetFileFromPathAsync(path);
             args.Data.SetStorageItems(new[] { file });
             args.AllowedOperations = movable ? DataPackageOperation.Copy | DataPackageOperation.Move : DataPackageOperation.Copy;
-            args.Data.RequestedOperation = movable ? DataPackageOperation.Move : DataPackageOperation.Copy;
+            // 不指定想要哪种：资源管理器在同一块盘上默认移动；聊天程序照它自己的（指定 Move 的话有的会照着报移动，卡片被误取下）
+            args.Data.RequestedOperation = movable ? DataPackageOperation.None : DataPackageOperation.Copy;
             args.Data.Properties.Title = Path.GetFileName(path);
         }
         catch (Exception ex)

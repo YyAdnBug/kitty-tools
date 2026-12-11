@@ -1325,6 +1325,12 @@ internal sealed class ShellRuntime
                 ' ',
                 Enum.GetValues<Feature>().Select(feature => $"{Features.Key(feature)}={Features.IsOn(feature)}")));
 
+        // 截图功能开着：截图历史里还没识过字的闲下来接着补（PLAN-v42 R216，mac applyFeatures 打开截图时排一轮）
+        if (Features.IsOn(Feature.Screenshot))
+        {
+            ShotHistory.Instance?.ScheduleText();
+        }
+
         // 剪贴板、片段有一个拨了就收起剪贴板面板（PLAN-v29 C1，同 mac：面板的样子是呼出时按两个开关定的）；
         // 拨别的功能不收（只剩片段的面板要能开着）
         var clipMode = new ClipPanelMode(Features.IsOn(Feature.Clipboard), Features.IsOn(Feature.Snippets));

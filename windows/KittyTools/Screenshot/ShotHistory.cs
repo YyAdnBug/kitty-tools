@@ -595,10 +595,12 @@ internal sealed class ShotHistory
     }
 
     /// <summary>
-    /// 闲着：没在框选、长截图、录制，没开省电模式（同 mac 的低电量模式）。不闲就再等一轮。
+    /// 闲着：没在框选、长截图、录屏、录音，剪贴板的后台识字没在跑，没开省电模式（同 mac 的低电量模式）。不闲就再等一轮。
     /// ponytail: 没看「面板都收着」（mac isIdle 看主面板）；识一张中等截图几十毫秒、在后台线程，碰上了也就那一下。
     /// </summary>
-    private static bool Idle => !ScreenshotSession.IsActive && !ScrollingCapture.Active && !RecordingHost.IsRecording && !SavingEnergy();
+    private static bool Idle
+        => !ScreenshotSession.IsActive && !ScrollingCapture.Active && !RecordingHost.IsRecording && !AudioHost.IsRecording &&
+           !OcrQueue.Running && !SavingEnergy();
 
     private static bool SavingEnergy()
     {

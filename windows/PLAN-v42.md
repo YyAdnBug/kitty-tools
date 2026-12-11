@@ -18,7 +18,7 @@
 | # | mac | Windows 原来 | 这一版怎么做 | 规模 | R |
 |---|---|---|---|---|---|
 | 1 | `75fdf28e` N2 截图历史搜图里的字：shots 加 `ocr_text`；截图、长截图闲下来时一条一条识（子进程），旧的也补；打码 / 裁剪换了原图就作废重识；搜索按词切、跨字段；命中图里的字的卡片下露一行摘录、命中词标黄；只存前 4096 字 | 没有；搜索是整串子串、只搜种类 / 日期 / 来源 / 文件名 | **换成 Windows 的做法**：Schema 第 12 步加列；`ShotHistory.ScheduleText` 闲下来 5 秒（没在框选、长截图、录制，没开省电模式）识一条（Windows.Media.Ocr，**进程内**——Windows 没有 mac 那个识字子进程；比引擎上限宽的等比缩、只是高的认最上面那一段，见 §2）；`ForgetText` 在原图换过时作废；Core `ShotHistoryRules.Matches` / `TextExcerpt` / `StoredText`（单测照 mac `searchesTextInImages`）；卡片照 mac 改成「卡 + 下面一行时间 +（在搜时）一行摘录」 | 中 | R216 |
-| 2 | `b489ebd7` 晾衣绳重做第 1 批：弹簧动作（绕夹子摆、鼓包、受重力掉下来、补位滑过去）、飞过来接住、占位 | 一扇扇不透明小窗排一条直线，出现淡入、收起直接藏、补位一下到位 | **换成 Windows 的做法**：Core `ClotheslineMotion` 搬了 mac 里**挪位置**的弹簧（补位沿那一排滑、挂上 / 取下那儿鼓包、出来从屏幕顶上受重力掉下来到位一沉、收起往上滑 0.2 s）；**绕夹子的摆做不到**（窗口转不了，§6）；截完图不飞过来（Windows 0.1.0 起截图不飞，§7 Q1）；每帧 `CompositionTarget.Rendering` 挪窗口，全静下来摘掉 | 中 | R218 |
+| 2 | `b489ebd7` 晾衣绳重做第 1 批：弹簧动作（绕夹子摆、鼓包、受重力掉下来、补位滑过去）、飞过来接住、占位 | 一扇扇不透明小窗排一条直线，出现淡入、收起直接藏、补位一下到位 | **换成 Windows 的做法**：Core `ClotheslineMotion` 搬了 mac 里**挪位置**的弹簧（补位沿那一排滑、挂上 / 取下那儿鼓包、出来从屏幕顶上受重力掉下来到位一沉、收起往上滑 0.2 s）；**绕夹子的摆做不到**（窗口转不了，§6）；截完图不飞过来（Windows 0.1.0 起截图不飞，§8 Q1）；每帧 `CompositionTarget.Rendering` 挪窗口，全静下来摘掉 | 中 | R218 |
 | 3 | `c5d7a93b` 第 2 批：弹簧夹、悬停抬起 3% + 加深影、✕ 0.6→1、绳子高光、不压暗 | 两根粉条夹子、悬停压 black 0.35 | 夹腿画在卡片里那一截（强调色左亮右暗 + 竖高光，固定的深灰）；✕ 0.6→1（glide）；去掉压暗；**抬起 / 加深影做不到**（窗口不能逐帧改大小、阴影是 DWM 的） | 小 | R217 |
 | 4 | `5c6a4d5a` 第 3 批：固定 / 取消固定、拖进文件夹取下、空格看大图、⌫ / ⌦ 取下、⌘Z 挂回 | 没有 | 照做：右键「固定 / 取消固定」（英文显式键 `clothesline.keep` / `unkeep`），固定的排最前挂最左、挤不掉、挂满了固定的新截图不挂；拖出去的截图每次另拷一份、许移动，`DropCompleted` 报移动就取下（回收站也是移动）；指针停 0.4 秒临时挂 空格 / Backspace / Delete / Ctrl+Z（`MOD_NOREPEAT`，取下、开着大图时键留到指针离开这一排）；空格的大图是 `ClotheslinePreview`（不抢前台，§2） | 中 | R217 |
 | 5 | `c4fc7d0a` 夹子左右、高低按编号散开，卡片错落 | 一条直线、夹子居中 | 照做：Core `Scatter`（FNV-1a，GUID 按 RFC 字节序，和 mac 同一张散得一样）/ `Clip` ±22% / `Hang` 0–12 DIP；`Plan` 带 `sides`（取下不换边）、`hangs` | 小 | R217 |
@@ -73,8 +73,10 @@
 3. **晾衣绳只搬了挪位置的弹簧**：补位、鼓包、掉下来一沉、收起往上滑；卡片不摆、不歪（窗口转不了）。掉下来 / 滑回去时那块屏上面还接着别的屏的，直接出现 / 消失（不然那一截露在上面那块屏上）。
 4. **空格看大图**：一扇不抢前台的大图窗口（`WS_EX_NOACTIVATE`），摆在卡片下面那一块工作区的正中（mac 是可见区正中、在绳子面板下面）；录屏给封面不能播（mac 是 Quick Look 能播），
    GIF 会动，录音没有能看的、空格不接。
-5. **拖进文件夹取下**：Windows 拖出去的截图每次在 `kitty-shots\clothesline\<编号>\` 另拷一份、`RequestedOperation = Move`；放下后 `DropResult == Move`（同一块盘上的文件夹、回收站）就取下、能 Ctrl+Z 挂回。
-   录制、存过的拖的是用户自己的文件，只许拷贝、卡片留着（同 mac「克隆不了只给 .copy」）。所以原来 MAC-DIFF 的「拖到回收站不取下」**改成照 mac**（扔掉的只是那份拷贝）。
+5. **拖进文件夹取下**：Windows 拖出去的截图（存没存过都一样）每次在 `kitty-shots\clothesline\<编号>\` 另拷一份、许拷贝和移动、不指定首选
+   （指定移动的话有的聊天程序会照着报移动、把卡片误取下）；放下后 `DropResult == Move`（同一块盘上的文件夹、回收站）就取下、能 Ctrl+Z 挂回。
+   **录制拖的是那个文件本身、只许拷贝**，卡片留着：mac 是克隆一份（APFS 常数时间）、拖进文件夹也取下，NTFS 没有克隆、几百 MB 的录像拷一份不划算（MAC-DIFF）。
+   原来 MAC-DIFF 的「拖到回收站不取下」**改成照 mac**（扔掉的只是那份拷贝）。
 6. **角落缩略图横扫**：Windows 触控板横向两指滑到程序这里是横向滚轮（`IsHorizontalMouseWheel`），没有「松手」那一下：停 120 ms 没新的就算松手，手速按最后一下往前 80 ms 算；
    一格 120 ≈ 100 DIP、**方向待真机核**（反了就把 `WheelDip` 改成负的）。
 7. **托盘菜单开着时按截图键**：冻结帧拍进菜单，再收菜单、出遮罩（同 mac）；截取上次区域不出遮罩，冻结完直接收菜单。
@@ -84,6 +86,11 @@
 10. **钉图圆钮的悬停**：mac 是栏按钮——悬停圆里叠 white 0.10；Windows 把悬停底设成 #E5303030（底 + 0.10 叠出来的近似色），按下只换字色（缩到 0.90 省了）。
 11. **角落卡的外圈黑描边**（mac 0.5 black 0.5）：Button 只有一圈边，没加；工具栏段落、钉图 HUD 加了。
 12. 新加的两个 Fluent 字形 `Glyphs.Gif`（E8B9，一叠照片）、`Glyphs.Compress`（E73F，两个往里的箭头）**待核**样子对不对。
+13. **钉图 Ctrl+= / Ctrl+- / Ctrl+0 一下子到**（mac 走弹簧）：逐帧改窗口大小 DWM 跟不上，原来就这样。
+14. **晾衣绳大图「点外面就收」**：Windows 没有「点了别处」的通知，每 100 ms 看一眼鼠标键的「按过」位（快点一下可能漏，ponytail）；点卡片、右键、拖时先收。
+15. **晾衣绳拿键盘前看「最近没在别处打字」**（mac HoverKeyPanel.quiet）：用 `GetLastInputInfo`，停到卡上之后 1 秒内有输入就 400 ms 后再看；它也算鼠标移动，指针在卡上一直动就一直不拿，停稳 1 秒照样拿到（ponytail）。
+16. **截图翻译盖回出错 / 没字**：遮罩顶上说一句，屏幕的提示里也说一遍（mac 遮罩上和岛上各一遍）。
+17. **晾衣绳挂满了固定的、Ctrl+Z 挂回的那张没地方**：取下它、响一声（MessageBeep，mac NSSound.beep）；空格时文件不在了（录音除外）同样响一声。
 
 ## 3. 交接（R216–R223，都没编译）
 
@@ -138,6 +145,17 @@ FallingRowLandsWithAJolt、CardsSlideToNewPlacesAndFollowTime）、`ShelfSwipeTe
 - 改了：`Settings/SettingsWindow.cs` 那一行；英文进 `L10nTable.Settings.cs`。
 - 要你们做：手测 3071。
 
+### 细节核对后补的（§7「已补」那 46 行，分散在上面几个 R 里）
+- R216：`Shell/ShellRuntime.ApplyFeatures` 打开截图功能时排一轮补字；`ShotHistory.Idle` 多看录音、剪贴板后台识字（`Clipboard/OcrQueue.Running`）。
+- R217 / R218：`ClotheslineCard.ShowResult`（挂上时右上的 ✓ / 文件夹名，1.3 s）、`RefreshPeg`、夹腿照 mac（7.2 宽圆头、四段渐变、高光、细边、截图强调色深色档）、✕ 移开缩回、
+  种类角标去描边、关了动画效果不淡入；`ClotheslineMotion.Catch` 包砸在夹子那一点、取下按此刻的夹子；Stopwatch 逐帧；换屏不再掉；顶上任务栏 / 上面接着屏的判断；
+  固定只在换边时直接摆过去、固定后挤掉挂不下的；Ctrl+Z 挂回的那张没地方时取下它响一声；取下（✕、右键、拖走）后键先拿着、第二下 Ctrl+Z 吞掉；停到别的卡「先拿着」作废；
+  拿键盘前看最近 1 秒有没有输入；大图点外面收、按屏幕倍率、四边 6、文件不在响一声；截图不论存没存过拖出去都许移动、不指定首选；「钉图」英文用显式键 Pin。
+- R219：`ScreenshotCard` 逐帧用 Stopwatch；甩走 / 滑出算到卡片左边到屏幕右边、1.5 s 计时器兜底；「钉图」显式键。
+- R220：`ScreenshotSession.RefusesEdit`（裁过、长图标注改过也算，角落卡「改标注」被拒时卡片留着）、`LongAnnotateWindow.Open` 交回 `bool?`（出错不再盖成「先完成…」）、
+  `IsChanged` 算正打着的字（Esc 两下同口径）；截图翻译盖回出错 / 没字另弹提示。
+- R221：截屏失败、没抓到屏时也收起托盘菜单。
+
 ## 4. 手测（3010–3079）
 
 先在 设置 › 截图「截完图放哪」选「挂到晾衣绳上」、「保留截图历史」开着（晾衣绳那几条）。
@@ -159,7 +177,8 @@ FallingRowLandsWithAJolt、CardsSlideToNewPlacesAndFollowTime）、`ShelfSwipeTe
 3021. 按住一张拖到桌面（或资源管理器的一个文件夹）→ 桌面上多一张图，晾衣绳上那张往下坠没了；截图历史里那条还在；鼠标停到卡上按 Ctrl+Z → 挂回来。拖进聊天程序 → 发过去一份，卡片留着。拖到回收站 → 取下。
 3022. 录一段屏挂上去，拖到桌面 → 桌面上是那个视频的拷贝，卡片留着（录制只许拷贝）。
 3023. 指针停在一张截图卡上（等半秒）按空格 → 卡片下面那块屏中间出一张大图（不抢前台：前台程序的输入框光标还在）；再按空格 / Esc → 收起；大图开着时把指针从卡片挪到大图上 → 晾衣绳不收。GIF 卡 → 大图会动；录屏卡 → 是封面；录音卡按空格没反应。
-3024. 指针停在卡上按 Backspace → 取下；指针不动马上按 Ctrl+Z → 挂回原来的位置（前台程序里什么都没撤销）；再按 Ctrl+Z 没反应（归前台程序）。取下固定的那张再 Ctrl+Z → 还是固定的、回到固定的里原来那个位置。
+3024. 指针停在卡上按 Backspace → 取下；指针不动马上按 Ctrl+Z → 挂回原来的位置（前台程序里什么都没撤销）；再按 Ctrl+Z → 什么都不发生（指针还在这一排时被吞掉，前台程序里也没撤销）；
+      指针移出这一排再按 Ctrl+Z → 归前台程序。取下固定的那张再 Ctrl+Z → 还是固定的、回到固定的里原来那个位置。点 ✕、右键「取下」之后马上 Ctrl+Z → 同样挂回。
 3025. 前台开着资源管理器选着一个文件，指针停在卡上按住 Delete 一两秒 → 只取下一张，文件没被删；指针不动再按一下 → 取下补位滑过来的那张。
 3026. 指针不在卡上时按空格、Ctrl+Z → 都归前台程序。
 3027. 挂 4 张以上看一排 → 夹子不都在正中，有偏左有偏右；卡片一高一低错落着；同一张取下再 Ctrl+Z → 还是原来那个位置、那个高低。
@@ -220,7 +239,13 @@ FallingRowLandsWithAJolt、CardsSlideToNewPlacesAndFollowTime）、`ShelfSwipeTe
 ### 圆角副标题（R223）
 3071. 设置 › 截图「截图圆角」：截图 › 高级 里「窗口截图带阴影」开着时副标题是「拖出来的框和截图用它，整扇窗口按自己的」，关掉后换回「框选的框和截出来的图都是这个圆角」；英文一行放得下。
 
-3072–3079 留给核验时补。
+3072. **大图不卡**：4K / 5K 整屏框满按 Enter 连着来五六次，再来一张画了标注的、一张长截图 → 新卡出现、别的卡补位滑过去、那儿砸下去都不顿；挂上马上拖到桌面 → 拖得出来。
+3073. 截一张（拷贝）挂上去 → 这张卡右上弹出强调色的 ✓，1 秒多后淡掉；按「存储」的截一张 → 弹的是文件夹 + 文件夹名；鼠标停到卡上 → 角标让开、出 ✕。录屏挂上去没有角标。
+3074. 空格开着大图，点大图外面（桌面、别的窗口、另一张卡）→ 大图收起。
+3075. 指针停在一张卡上、手在键盘上一直打字（另一个程序有焦点）→ 打的空格、退格照常进那个程序，卡片不被取下；停手一秒以后按空格 → 出大图。
+3076. 换屏：两块屏左右排，晾衣绳在左屏出着，鼠标顶到右屏最上沿 → 晾衣绳直接出现在右屏（不再掉一次）。任务栏挪到屏幕顶上 → 出来 / 收起时卡片不盖在任务栏上露出来。
+
+3077–3079 留给核验时补。
 
 ## 5. 更新日志建议（type 只用 feat / fix / perf / ui，中英两份）
 
@@ -254,15 +279,439 @@ summary 里可以加一句：「截图历史能搜图里的字，晾衣绳重做
 
 **要加的**（每条写明为什么做不到）：
 1. **晾衣绳**：卡片不摆、不歪、悬停不抬起不加深影——每张卡是一扇不透明的 DWM 小窗，窗口转不了、不能逐帧改大小，阴影是 DWM 画的；透明大窗在用户机器上是白的。
-   挪位置的弹簧（补位、鼓包、掉下来一沉、收起往上滑）照 mac 做了。截完图不从选区飞过来（Windows 截图 0.1.0 起不飞，§7 Q1）。
+   挪位置的弹簧（补位、鼓包、掉下来一沉、收起往上滑）照 mac 做了。截完图不从选区飞过来（Windows 截图 0.1.0 起不飞，§8 Q1）。
 2. **晾衣绳的大图**：mac 是 Quick Look（录屏能播）；Windows 没有 Quick Look，录屏只给封面、录音空格不接。
 3. **截图历史识字**：进程内识（没有 mac 的识字子进程）；长截图只认最上面那段（§2 第 1 条）；摘录行在搜的时候每张都留出来（GridView 格子一样高）。
 4. **角落缩略图横扫**：没有「松手」那一下，停 120 ms 算松手（§2 第 6 条）；角落卡的外圈黑描边没加（Button 只有一圈边）。
 5. **钉图**：圆角是 DWM 的 8（mac 10 + 发丝线）；钉上不从 1.04 弹回、Ctrl+= / Ctrl+- 不走弹簧（逐帧改窗口大小 DWM 跟不上）；圆钮按下不缩到 0.90（省了）。
 6. **截图工具栏**：平的 #D11C1C1C（mac 是毛玻璃；in-app AcrylicBrush 能不能模糊到下面 Win2D 的冻结帧待试，见清单 B1）。
-7. **托盘菜单开着时截图**：Windows 的托盘菜单是系统的 Win32 菜单；WinUI 的弹出菜单本来就进冻结帧。剪贴板面板里的右键菜单截不到（开遮罩之前面板就收了，菜单跟着收；mac 的面板不收）。
+7. **托盘菜单开着时截图**：Windows 的托盘菜单是系统的 Win32 菜单；WinUI 的弹出菜单本来就进冻结帧。剪贴板面板、主界面里的右键菜单截不到（开遮罩之前面板就收了，菜单跟着收；不收的话面板会进冻结帧；mac 的面板不进截屏）。
+8. **晾衣绳卡片不沿弧线挂**（mac 每段中间比两头低，1512 宽约 67 点）：没有绳子，沿弧线挂看着像漂着；一条线上按编号上下错落 0–12。
+9. **晾衣绳 / 角落缩略图不淡出**：取下只往下坠、关了动画效果时直接出现 / 消失、角落卡关了动画效果时直接关（mac 都淡入淡出 0.12–0.22 s）——窗口整体淡不了（DWM 阴影还在）。
+10. **晾衣绳大图不从卡片长出来 / 缩回**（mac zoom / unzoom）：要逐帧改窗口大小；只淡入 + 落 8。
+11. **晾衣绳拖录制只许拷贝**：mac 克隆一份、拖进文件夹也取下；NTFS 没有克隆。截图另拷一份、许移动（同 mac）。
+12. **晾衣绳 Esc**：mac 指针下没卡时不认 Esc；Windows 的 Esc 是临时全局热键，挂上了就吞，指针在两张卡之间按也收起。
+13. **夹子没有投影**（mac 往右下 0.7 / 1.3、模糊 2）：投影伸出卡片，卡片里画不出去。
 
-## 7. 要用户定的（没回之前照推荐）
+## 7. 细节核对表（2026-12-11 用户「多注意每一个功能的细节」）
+
+三个只读核对代理把这一块负责的每个 mac 提交从头到尾读了一遍 diff（不光看更新日志），用户碰得到的每个细节一行，对到 Windows 代码；审查方按表补了一轮。
+一共 **332 行**：有 189、这一轮补上 46（「已补（本提交）」）、不适用 47、不跟 25、待核 18（要真机或量了才知道）、留着 3、缺 3（都是低优先的截图自检和单测，交核验时补）、没改 1（归 §1.2 遮罩样式那批）。
+「不跟」的都写了原因，要进 MAC-DIFF 的已经收进 §6。
+
+- 行号：mac 按 `refs/heads/macos`；**Windows 按 `fa440980`（这一轮补之前），补过的行以状态那一栏写的为准**。缩写：A 组 mac 路径相对 `macos/KittyTools/`；B 组 C = `Clothesline.swift`、CV = `ClotheslineView.swift`、
+  CL = `ClotheslineLayout.swift`、CM = `ClotheslineMotion.swift`、FC = `FlyCard.swift`，W-C = `KittyTools/Screenshot/Clothesline.cs`、W-Card = `ClotheslineCard.cs`、W-M / W-L = Core 的
+  `ClotheslineMotion.cs` / `ClotheslineLayout.cs`、SF = `Screenshot/ShotFeedback.cs`；HT n = mac `HANDTEST.md`「晾衣绳重做」第 n 条，§14 = mac-overlay-panel §14。
+
+#### A 组：截图历史搜字、体检第 3 批截图那半、菜单拍进截图、圆角副标题、钉图两条
+
+#### 1. `75fdf28e` 截图历史搜图里的字（N2，只看截图历史那一半）
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 库里存字：shots 加 `ocr_text`，NULL = 还没识，"" = 识过、没字；旧库补列，不升版本 | Screenshot/ShotHistory.swift:132, 142-143 | KittyTools.Core/Schema.cs:170-175（第 12 步，升 user_version） | 有（Windows 走迁移步骤，等价） |
+| 2 | 读库带上 ocr_text | ShotHistory.swift reload（`text: row.text(14)`） | KittyTools/Screenshot/ShotHistory.cs:575 | 有 |
+| 3 | 识哪些：截图、长截图；录屏 / 录音 / GIF 不识（封面里的字搜不到） | ShotHistory.swift:646 | KittyTools.Core/ShotHistoryRules.cs:555 | 有 |
+| 4 | 存的字封顶 4096（长截图后面的搜不到，ponytail） | Clipboard/OCR.swift:18, 25 | ShotHistoryRules.cs:552-562 | 有（Windows 按 UTF-16 计、另去 NUL 和首尾空白；无感） |
+| 5 | 新记一条截图 / 长截图 → 排一轮补字 | ShotHistory.swift:783 | ShotHistory.cs:542-545 | 有 |
+| 6 | 启动时排一轮（旧的、上次没识完的也补） | App/AppDelegate+Lifecycle.swift:455 | ShotHistory.cs:96（构造时） | 有 |
+| 7 | 运行中把截图功能打开时排一轮 | AppDelegate+Lifecycle.swift:455（`turnedOn.contains(.screenshot)`） | 没有（Shell/ShellRuntime.cs:1313 `ApplyFeatures` 不调；ReadNextText 在功能关着时 return、不再排） | 已补（本提交）：ShellRuntime.ApplyFeatures 打开截图时 ScheduleText |
+| 8 | 闲下来 5 秒才识一条，不闲就再等 5 秒 | App/AppDelegate.swift:1312-1321（`Memory.IdleTimer`） | ShotHistory.cs:583-595, 629-633 | 有 |
+| 9 | 闲的条件：没在框选 | AppDelegate.swift:1315（`isCapturing`） | ShotHistory.cs:601（`ScreenshotSession.IsActive`） | 有 |
+| 10 | 闲的条件：没在长截图 | 同上 | ShotHistory.cs:601（`ScrollingCapture.Active`） | 有 |
+| 11 | 闲的条件：没在录屏 | AppDelegate.swift:1316（`recorder == nil`） | ShotHistory.cs:601（`RecordingHost.IsRecording`） | 有 |
+| 12 | 闲的条件：没在录音（开录以后；待录不算） | AppDelegate.swift:1317（`audioRecorder?.isStarted != true`） | 没有（Idle 不看 `AudioHost.IsRecording`，Recording/AudioHost.cs:19） | 已补（本提交）：Idle 加 AudioHost.IsRecording |
+| 13 | 闲的条件：低电量模式开着不识，关了过几秒接着补 | AppDelegate.swift:1317 | ShotHistory.cs:603-614（EnergySaverStatus.On） | 有 |
+| 14 | 闲的条件：剪贴板后台识字正在跑时先让一轮（两边不同时识） | AppDelegate.swift:1318（`!clipboardStore.isRecognizing`） | 没有（Clipboard/OcrQueue.cs:18 `_running` 是私有的，Idle 不看） | 已补（本提交）：Idle 加 OcrQueue.Running |
+| 15 | 闲的条件：主面板（启动器 / 剪贴板 / 翻译浮窗 / 全部便签）都收着 | AppDelegate.swift:622-629 | 没看 | 不跟（§2.1） |
+| 16 | 一次只识一条、新的在前（刚截的先能搜） | ShotHistory.swift:658-668 | ShotHistory.cs:617, 624 | 有 |
+| 17 | 识完还有没识的就再排一轮 | ShotHistory.swift:687 | ShotHistory.cs:666-669 | 有 |
+| 18 | 识字方式：本 App 子进程、.utility、子进程不成不退回主进程 | Clipboard/OCR.swift:798-823（`fallback: false`） | 进程内 Windows.Media.Ocr、线程池（ShotHistory.cs:641, 692-725） | 不跟（§2.1） |
+| 19 | 长截图识整张 | 子进程识整张 | 只认最上面 `OcrEngine.MaxImageDimension` 一段；比上限宽的整张等比缩（ShotHistory.cs:706-716） | 不跟（§2.1）；待核：`BitmapTransform.Bounds` 是不是只解那一段（HANDTEST 73「主进程内存不跳几百 MB」） |
+| 20 | 识不成的这次运行不再试，下次启动再试 | ShotHistory.swift:653, 685 | ShotHistory.cs:122, 662 | 有 |
+| 21 | 「保留截图历史」关着 / 截图功能关着：不识不补；打开历史后从下一次截图起接着补 | ShotHistory.swift:667（`isOn`）；HANDTEST 74 | ShotHistory.cs:103（IsOn = 设置 && 功能）, 624 | 有 |
+| 22 | 原图换过（马赛克打进原图、裁过）→ 字作废、排着重识；写完原图那一刻就作废（中途又改一回也照样作废） | ShotHistory.swift:255, 299, 346-349, 692-699 | ShotHistory.cs:376-386（写完原图后 OnUi → ForgetText）, 674-685 | 有 |
+| 23 | 识的这一会儿原图换了 / 整条删了 → 这次结果不要 | ShotHistory.swift:670-673 | ShotHistory.cs:637, 653 | 有 |
+| 24 | 删一条 / 清空历史 → 字跟着没、搜不到；失败记录清掉 | ShotHistory.swift:715 | ShotHistory.cs:464-481 | 有 |
+| 25 | 和剪贴板里同一张图各识各的 | HANDTEST 75 | Clipboard/OcrQueue.cs 各自 | 有 |
+| 26 | 搜索框提示：「搜来源、种类、文件名、图里的字」/「Search source, type, file name or text in image」 | Screenshot/ShotHistoryView.swift:55；xcstrings | Screenshot/ShotHistoryWindow.cs:112；Core/L10n/L10nTable.Capture.cs:340 | 有 |
+| 27 | 搜索按空白切词，每个词都要命中，各词可落在不同字段（「Safari 发票」） | Screenshot/ShotHistoryWindow.swift:126-146 | ShotHistoryRules.cs:569-586；ShotHistoryWindow.cs:358-393 | 有 |
+| 28 | 图里的字比较口径：不分大小写、全半角、变音符号 | Clipboard/Search.swift:19-25 | Core/Search.cs:17-32 | 有 |
+| 29 | 其它字段口径：只不分大小写（全角「ＩＮＶＯＩＣＥ」不认来源） | ShotHistoryWindow.swift:136-141 | ShotHistoryRules.cs:573（OrdinalIgnoreCase） | 有 |
+| 30 | 搜的字段：来源、种类（界面语言 + 中文原名）、存下的文件名、图里的字 | ShotHistoryWindow.swift:136-142 | ShotHistoryWindow.cs:377-386：另外多搜日期（今天 / 昨天 / M 月 d 日、yyyy-MM-dd HH:mm）和录制的文件名（`SavedPath ?? FilePath`） | 留着：Windows 原来就多搜日期和录制的文件名，无害 |
+| 31 | 识出来的字跨行的两个词也找得到（「订单摘要 发票号」） | ShotHistoryWindow.swift:142（折叠整段） | 同（FoldBytes 整段） | 有 |
+| 32 | 图里的字折叠字节按编号缓存，字变了重折（打字不卡） | ShotHistoryWindow.swift:94-104 | ShotHistoryWindow.cs:89-91, 335-350 | 有 |
+| 33 | 摘录只在命中图里的字时出；只命中来源 / 文件名的不出；没在搜不出 | ShotHistoryWindow.swift:150-155 | ShotHistoryRules.cs:592-605；ShotHistoryWindow.cs:579-581 | 有 |
+| 34 | 摘录起点：第一个命中词前 6 个字；换行并成空格；前面截掉补「…」；拉丁文字挪到词首（最多退 12 步，退不到挪到下一个词）；后面带到命中后 60 个字，交单行截断 | ShotHistoryWindow.swift:150-178 | ShotHistoryRules.cs:592-642 | 有（Windows 按 UTF-16 下标退 6 个，碰上 emoji 等代理对可能切半个；可忽略） |
+| 35 | 摘录这一行：时间下面、11 号、次要色、一行、尾部「…」、宽 = 卡宽、上移 3 | ShotHistoryView.swift:498-506 | ShotHistoryWindow.cs:582-591 | 有 |
+| 36 | 命中词黄底：每个词的每一处，systemYellow 0.35 | ShotHistoryView.swift:526-530；Clipboard/LensView.swift:64, 105-112 | ShotHistoryWindow.cs:594-602（#59FFCC00） | 有（深色下 mac 是 systemYellow 深色档 255,214,10，差一点） |
+| 37 | 网格顶对齐，只有命中的那张多一行 | ShotHistoryView.swift:154 | 在搜时每张都留出这一行（ShotHistoryWindow.cs:582） | 不跟（§2.2） |
+| 38 | 读屏：卡的名字后面接摘录 | ShotHistoryView.swift:519-522 | ShotHistoryWindow.cs:608-611；L10nTable.Capture.cs:341 | 有（前半段 mac 是「种类，时间 · 尺寸 · 来源」，Windows 是「种类，M 月 d 日 HH:mm」，原来就不一样） |
+| 39 | 正在搜时新识出一条 → 结果跟着刷新 | ShotHistory.swift:98-103（revision） | ShotHistoryWindow.cs:326-332 | 有 |
+| 40 | 屏外截图自检 shot-history-text-*（命中 / 只命中来源，中英浅深） | KittyToolsTests/SnapshotProbeTests.swift（N2 那一段） | 没有（App/UiSnapshotProbe.cs 没这一张） | 缺（低，交核验时补）：UiSnapshotProbe 加截图历史在搜「发票 / invoice」和「Safari」的两张，中英浅深 |
+| 41 | 单测：搜索和摘录 | KittyToolsTests/ShotHistoryTests.swift `searchesTextInImages` | KittyTools.Tests/ShotHistoryTests.cs:136-167 | 有（期望值逐条一样） |
+| 42 | 单测：一次一条 / 失败与关着 / 原图换了作废 / 改写后又改一回 / 旧库补列 | ShotHistoryTests.swift 五个 | 没有 | 不适用（Windows 单测只测 Core） |
+| 43 | `--ocr` 子进程允许 `shots/` | Clipboard/OCR.swift:729-740 | — | 不适用（没有子进程） |
+
+#### 2. `45c3232b` 第七轮体检第 3 批截图那半（E6、E7、E11、E18、U9）
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| E6-1 | 就地翻译还在扫光时动了选区（拖边、挪、重新框、方向键）→ 当场停掉这次、扫光停 | Screenshot/SelectionView.swift:96-99；SelectionView+Output.swift:266-272 | Screenshot/SelectionOverlayWindow.Translate.cs:193-201, 157-178 | 有 |
+| E6-2 | 停掉后顶上「翻译中… i/n」不留、不报错 | SelectionView+Output.swift:88（cancelled 直接 return） | Translate.cs:89, 120-123, 177（`_flash = null`） | 有 |
+| E6-3 | 翻完那一刻已被停掉 → 不白合成 | App/AppDelegate+ShotText.swift:90（`checkCancellation`） | Screenshot/ScreenshotTranslator.cs:82 | 有 |
+| E6-4 | ⌥S（截图翻译）停掉后重新框的那一下照常自动翻 | SelectionView+Mouse.swift（框完 autoTranslates） | SelectionOverlayWindow.cs:2884-2888 | 有 |
+| E6-5 | 选区外误拖、太小又退回翻的那个选区 → ⌥S 时接着翻 | SelectionView+Mouse.swift:360-365 | SelectionOverlayWindow.cs:2865-2870；Translate.cs:148-155 | 有 |
+| E6-6 | 每次按下鼠标清掉「被打断的那次」 | SelectionView+Mouse.swift:42 | SelectionOverlayWindow.cs:2213 | 有 |
+| E6-7 | 停掉后点工具栏「翻译」→ 翻新的选区（工具栏翻译时不禁用） | SelectionView+Output.swift:67 | Translate.cs:40（只看 `_translating`） | 有 |
+| E6-8 | 兜底：结果回来选区对不上不贴 | SelectionView+Output.swift:100-101 | Translate.cs:79-83 | 有（注释还写着「框选和工具栏这时本来不动」，过时） |
+| E7 | 实况文本交回空、Vision 已准备好 → Vision 再认；没准备好照旧算没字 | AppDelegate+ShotText.swift:490-510 | — | 不适用（§1 #13：只有一个识字引擎） |
+| E11-1 | 「改过」的口径：标注和打开时不一样、正在打字、裁过 | Screenshot/AnnotateOverlay.swift:425 | 截图遮罩 SelectionOverlayWindow.cs:378-379（标注、打字，**没算裁剪**：编辑历史时选区缩进原图就是裁）；长图标注 LongAnnotateWindow.cs:338（CanUndo ‖ 裁过，**没算正在打字**） | 已补（本提交）：RefusesEdit 把裁过（选区 ≠ 打开时那块）算改过；长图标注 IsChanged 算正打着的字 |
+| E11-2 | 改过的不被第二个顶掉，提到前面、拿回键盘，正在输入的字接着打 | AnnotateOverlay.swift:217-220；AppDelegate+Screenshot.swift:430-435 | ScreenshotSession.cs:212-218（`Activate()`）；LongAnnotateWindow.cs:336-342 | 有（待核：Activate 后键盘焦点是不是回到正在打字的框） |
+| E11-3 | 岛上「先完成或放弃正在标的那张」/「Finish or discard the image you’re annotating first」，警告色、没有副标题 | AppDelegate+Screenshot.swift:433；xcstrings | ScreenshotSession.cs:216；LongAnnotateWindow.cs:341；L10nTable.Capture.cs:345 | 有 |
+| E11-4 | 一笔没改的 → 照旧换掉 | AppDelegate+Screenshot.swift:373-374 | ScreenshotSession.cs:221；LongAnnotateWindow.cs:345-346 | 有 |
+| E11-5 | 历史窗口双击另一张走同一条 | App/AppDelegate.swift:1431-1438 | ShotHistoryWindow.cs:928-934 → StartEditing | 有 |
+| E11-6 | 常驻缩略图「改标注」没开成 → 卡片留着 | Screenshot/ShotShelf.swift:640-644；AppDelegate+Lifecycle.swift:149 | Screenshot/ScreenshotCard.cs:727-728 先 `CloseNow()` 再 `StartEditing`，卡片已经没了 | 已补（本提交）：ScreenshotCard.EditAnnotations 先问 ScreenshotSession.RefusesEdit，被拒卡片留着 |
+| E11-7 | 缩略图那条、历史关着（没记成）时没开成 → 存进快速保存目录、说一声 | AppDelegate+Lifecycle.swift:162-164 | Windows 的卡片不在历史里本来就不能改标注（ScreenshotCard.cs:721-724「还没记进截图历史」） | 不适用 |
+| E11-8 | 长截图拼完按 A 没开成、在历史里 → 「先完成或放弃正在标的那张」+「这张图在截图历史里，可以在那里改标注」 | AppDelegate+Screenshot.swift:260-263, 440-441 | ScreenshotSession.cs:998-1004；L10nTable.Capture.cs:346 | 有 |
+| E11-9 | 同上、不在历史 → 存进快速保存目录，「这张图已存为「X」」，提示带那张图的缩略图和文件 | AppDelegate+Screenshot.swift:442-446 | ScreenshotSession.cs:1006-1010（按钮「在资源管理器中显示」；**没有缩略图**，Shell/Notice.cs:666 的 Show 不收图） | 不跟：NoticeHost 的提示放不了图；带「在资源管理器中显示」 |
+| E11-10 | 长图标注真打不开（异常）时的提示 | — | LongAnnotateWindow.cs:354-360 说「长图标注打不开」后也交 false，ScreenshotSession.cs:998 接着说「先完成或放弃…」盖掉它 | 已补（本提交）：LongAnnotateWindow.Open 交回 bool?，出错是 null、不再盖成「先完成…」 |
+| E11-11 | 只有一扇编辑器：长图标注改过时再双击普通截图也不开 | mac 历史里改标注一律走 AnnotateOverlay | Windows 两套：StartEditing（ScreenshotSession.cs:212）只看截图遮罩，长图标注改过时照样开遮罩（长图那扇留着、不丢） | 已补（本提交）：RefusesEdit 也看长图标注那扇改没改过（两套编辑器一起算） |
+| E11-12 | HANDTEST 25 的英文 / 中文 3 句 | xcstrings | L10nTable.Capture.cs:345-347 | 有 |
+| E18-1 | 合批请求出错：试过的服务里有一家截断才逐段补；断网 / 密钥 / 服务报错 / 没译文直接报 | AppDelegate+ShotText.swift:211-246, 303-305 | ScreenshotTranslator.cs:204-227 | 有 |
+| E18-2 | 截断不一定是最后一家：每家的错各记一个 | AppDelegate+ShotText.swift（`failed:` 回调） | ScreenshotTranslator.cs:240-273（`failures`） | 有 |
+| E18-3 | 单测 `batchErrorsRetrySegmentsOnlyWhenTruncated` | KittyToolsTests/ScreenshotOverlayTests.swift | 没有（判断写在 App 里，`TranslateError` 在 KittyTools/Translate/TranslateHttp.cs:23、不在 Core） | 不适用 |
+| U9-1 | 遮罩顶上：识字出错「识别失败」/「Recognition failed」 | AppDelegate+ShotText.swift:78 | ScreenshotTranslator.cs:52-58；L10nTable.Mac.cs:4240 | 有 |
+| U9-2 | 遮罩顶上：没认出字「没有识别到文字」/「No text recognized」（分段后为空也是这句） | AppDelegate+ShotText.swift:79, 83-86 | ScreenshotTranslator.cs:61-64, 76-79；L10nTable.Mac.cs:3445 | 有 |
+| U9-3 | 取消了不说 | AppDelegate+ShotText.swift:80；SelectionView+Output.swift:88 | ScreenshotTranslator.cs:53, 60；Translate.cs:120-123 | 有 |
+| U9-4 | 岛上另说一遍：出错「文字识别失败 / 请重试」（错误色），没字「没有识别到文字 / 可以把选区框大一些再试」（警告色）；HANDTEST 32「遮罩顶上和岛上都写」 | AppDelegate+ShotText.swift:84, 133, 139 | 没有：Translate.cs:128 定的「人还在截图页，只在遮罩顶上说一句」 | 已补（本提交）：ScreenshotTranslator 出错 / 没字两处另弹 NoticeHost（中英照 mac） |
+| U9-5 | 没装识字组件 | — | ScreenshotTranslator.cs:42-45「没装可用的识字组件」 | 不适用（Windows 特有） |
+
+#### 3. `2b023154` 截图、录屏拍得到本 App 开着的菜单
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 哪些键算「先冻结」：截图、截取上次区域、截图翻译、识字、录屏 | Shell/HotKeyCenter.swift:732-735 | ScreenshotSession.Start 各模式（Capture / Ocr / Translate / Record）+ StartLast | 有 |
+| 2 | 本 App 菜单开着时这几个键当场触发、菜单留着 | HotKeyCenter.swift:1746-1773 | 托盘菜单：WM_HOTKEY 在 `TrackPopupMenuEx` 的模态循环里派不派——没核；WinUI 弹出菜单不是模态循环 | 待核（真机，手测 3054） |
+| 3 | 冻结帧里有菜单（含展开的子菜单） | Screenshot/ScreenCapture.swift:60-65, 236-247 | ScreenshotSession.cs:127-133（拍屏时菜单还开着） | 有 |
+| 4 | 菜单能悬停出粉框、单击选中整个菜单、出图带圆角阴影 | ScreenCapture.swift:52-55（`isMenu` 进 Shot.windows） | Screenshot/WindowList.cs:24-60 会列到 #32768 菜单窗口，能悬停；但遮罩出来前菜单已收、句柄已销毁，开着「窗口截图带阴影」时 SelectionOverlayWindow.cs:403-408 按句柄单独抓它会失败，退回按矩形裁 | 待核（真机，手测 3054） |
+| 5 | 冻结完再收菜单、等跟踪循环退出才出遮罩（遮罩要当 key、接鼠标） | HotKeyCenter.swift:1784-1788；AppDelegate+Screenshot.swift:534 | Shell/TrayMenu.cs:42-52, 109-119；ScreenshotSession.cs:167-180 | 有 |
+| 6 | 托盘菜单收起后不把焦点还给通知区域（遮罩要拿前台） | — | TrayMenu.cs:94-99 | 有（Windows 自己的） |
+| 7 | 截取上次区域（不出遮罩）：冻结完直接收菜单 | 同一条 capture 路 | ScreenshotSession.cs:818-819 | 有 |
+| 8 | 冻结失败 / 超时 / 出错（mac 还有没授权）也收菜单 | AppDelegate+Screenshot.swift:522-525, 534-541 | ScreenshotSession.cs:137-148（抓屏异常、一块屏都没抓到）、:812-816（StartLast 异常）直接 return，托盘菜单留着 | 已补（本提交）：Start 两处失败、StartLast 失败的 return 前 TrayMenu.Close() |
+| 9 | 没开成截图（已经在截图、响一声）时菜单留着，再按别的键照常 | HotKeyCenter.swift:1769-1771 | ScreenshotSession.cs:112-117 直接 return，菜单留着 | 有 |
+| 10 | 从菜单里点「截图」（不是按键）→ 冻结帧里没有菜单淡出的残影 | ScreenCapture.swift:236-240（没开着时菜单不留） | TrayMenu.cs（Item.Capture 等菜单淡完再开始） | 有（原来就有） |
+| 11 | 遮罩里 Esc → 原来的窗口回到前台，菜单不会自己再弹出来 | HANDTEST 2 | 托盘菜单已销毁不会再弹；前台回到谁 | 待核（真机，手测 3055） |
+| 12 | 延时截图数的时候点开菜单 → 数完冻结帧里有菜单，Esc 后不残留 | AppDelegate+Screenshot.swift:529 | Screenshot/DelayedShot.cs:85 → Start → CloseThen | 有 |
+| 13 | 主界面格子上右键、剪贴板面板里右键一行的菜单也截得到（HANDTEST 3） | ScreenCapture.swift keptOwnWindows（面板留在冻结帧里） | ScreenshotSession.cs:120-122 拍屏前先 `OverlayHost.Hide` / `TranslateHost.Hide`，面板和它的右键菜单都不进冻结帧 | 不跟：开遮罩前剪贴板面板、主界面先收起（不然面板进冻结帧），它们的右键菜单跟着收；写进 MAC-DIFF |
+| 14 | 设置窗里的弹出菜单 / 右键菜单拍得进 | — | WinUI 弹出菜单，PLAN §1 #11「本来就进冻结帧」 | 有（待核：能不能悬停单选它） |
+| 15 | 录屏时本 App 的菜单（含子菜单）录得进，出来那一下最多晚一两帧（开着时每 0.1 s 换过滤） | ScreenCapture.swift:257-264；Screenshot/ScreenRecorder.swift:1270-1296 | 录屏只排除设了 WDA 的几扇，菜单本来就录得进 | 有 |
+| 16 | 开着「显示点按」时点菜单项的圈也在菜单上 | HANDTEST 5 | 块 5 的事 | 不适用（不归本块） |
+| 17 | 录制边框、HUD、岛的耳朵、停止项照旧不进视频 | ScreenCapture.swift:250-256 | WDA 排除 | 有（原来就有） |
+| 18 | 别的 App 的菜单冻结帧、录屏都有（回归） | HANDTEST 6 | 系统窗口，照拍 | 有 |
+| 19 | 单测 `keptOwnWindows(menus:)`、`recordedOwnWindows` 带菜单；按需自检 `menusInEveryPath` | KittyToolsTests/ScreenshotTests.swift；SelfCaptureLiveTests.swift | 没有 | 不适用（没有对应的纯函数） |
+
+#### 4. `1c391e59` 截图圆角的副标题
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 「窗口截图带阴影」开着：「拖出来的框和截图用它，整扇窗口按自己的」/「Used for dragged areas; whole windows keep their own」 | Settings/ScreenshotTab.swift:164, 247-250；xcstrings | Settings/SettingsWindow.cs:3473-3475；Core/L10n/L10nTable.Settings.cs:791 | 有 |
+| 2 | 关着：「框选的框和截出来的图都是这个圆角」/「Used by the selection frame and the screenshot itself」 | ScreenshotTab.swift:249 | SettingsWindow.cs:3475；L10nTable.Mac.cs:3204 | 有 |
+| 3 | 拨了阴影开关副标题马上换 | SwiftUI 实时 | 页面建的时候读一次；阴影开关在「高级」子页，返回时 `OpenSubpage` → `BuildPage` 重建（Settings/SettingsWindow.Subpages.cs:38, 58） | 有（同步 / 导入改了它、页面开着时不换，小） |
+| 4 | 数值标签 48 宽 + 一行（「Square」「24 pt」「24 点」不折行） | ScreenshotTab.swift:177-180 | Windows 是下拉框「直角 / 4 / 8 … 24」（SettingsWindow.cs:3472, 3476），不带「点 / pt」 | 不适用（控件不同，PLAN-v26 S4 定的） |
+| 5 | 英文两句都一行放得下 | HANDTEST 3 | 卡片副标题 | 待核（英文截图） |
+| 6 | 拖一个框：框是设置的圆角，截出来四角透明 | SelectionView+Drawing（cornerRadius） | SelectionOverlayWindow.cs:2026-2038, 418-424 | 有 |
+| 7 | 悬停 / 单击整扇窗口、阴影开着：**框**照窗口自己的圆角画；阴影关着照设置的 | SelectionView+Drawing（selectionRadius） | SelectionOverlayWindow.cs:2031-2034 框一律按设置的圆角；出图（WindowShadowShot）才按窗口的 | 没改：框照窗口自己的圆角画归 §1.2 第 1 条遮罩样式（A8）那批 |
+| 8 | 默认圆角 | mac 默认和系统窗口一样 | 默认直角（App/Settings.cs:416） | 不跟（PLAN-v26 D5 = A） |
+
+#### 5. `0961da64` 钉图捏合、滚动经过 100% 不再卡住
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 捏合缩放连续，经过 100% 不停、不响 | Screenshot/PinPanel.swift:711, 734-748 | Screenshot/PinWindow.cs:432-447, 486-506；Core/PinWheel.cs | 有（从没加过卡位；`_scale` 单独记、不从取整后的窗口宽反算，没有 1.00055 的问题） |
+| 2 | 滚轮缩放同样连续 | PinPanel.swift:625 | PinWheel.cs（×e^(0.08·delta/120)） | 有 |
+| 3 | 小幅度慢慢捏也一下下跟着变 | HANDTEST「截图三处回归」1 | 精确式触控板捏合到 WinUI 是不是 Ctrl + 小 delta 的滚轮 | 待核（HANDTEST 2306） |
+| 4 | 正中百分比每一下都更新、0.7 s 后淡出 | PinPanel.swift:772-776 | PinWindow.cs:505, 515-548 | 有 |
+| 5 | 范围：最小原大 10% 且宽高都不小于 24，最大 5 倍 | PinPanel.swift:739-741 | PinWindow.cs:490-493 | 有 |
+| 6 | 滚轮 / 捏合以鼠标为中心，按键 / 菜单以钉图中心 | PinPanel.swift:743 | PinWindow.cs:446, 497-503 | 有 |
+| 7 | ⌘+ / ⌘- / ⌘0 平滑缩放（settle；按住连发一下子到） | PinPanel.swift（5b C12） | PinWindow.cs:613-625 一下子到 | 不跟：Windows 按键缩放一下子到（逐帧改窗口大小 DWM 跟不上），§2 第 13 条 |
+| 8 | 「触控板触感」开关不再管钉图 | HANDTEST 7 | Windows 没有触感 | 不适用 |
+
+#### 6. `6831e581` 带阴影的钉图按键缩放后圆钮落回窗口本体
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 按键缩放后圆钮按这次要到的倍数算阴影留边，弹簧停下后贴在窗口本体右上角 | PinPanel.swift:758-776 | 按键缩放一下子到；圆钮是 XAML、贴整个客户区右上角（PinWindow.cs:154-161） | 不适用（PLAN §1 #10） |
+| 2 | 前提：单击整扇窗口（带阴影）按 T 钉上，钉图按窗口本体 + 四周透明阴影摆、圆钮落在窗口本体上 | PinPanel.swift:300-320（第五轮 N1） | SelectionOverlayWindow.cs:403-408 出的是带 32 DIP 阴影边的图，:3127-3135 却按选区（不含阴影）的大小钉；PinWindow.cs:66 `Stretch.Fill` 把整张压进小一圈的窗口、透明处是黑底（PinWindow.cs:64），圆钮落在黑底阴影上。历史里再钉（ShotHistoryWindow.cs:1070-1075，`item.Frame` + 带阴影的图）同样 | 待核（原来就有，不是这条提交带来的）：带阴影的窗口截图钉上去被压小一圈、透明处黑底；交核验时看，钉图按图本身的大小开窗口 |
+| 3 | 单测 `shadowedPinKeepsItsControlsOnTheWindowAfterKeyZoom` | KittyToolsTests/PinLayoutTests.swift | 没有 | 不适用 |
+
+#### B 组：晾衣绳重做的动作和样子
+
+#### b489ebd7 晾衣绳重做第 1 批：弹簧动作、弹道交接、受重力掉下来
+
+| 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|
+| 绳子是一条静止的弧线（二次贝塞尔，垂度 `restSag = min(0.074·span+21, 0.25·span)`，弧度同旧版） | CL:123、§14 | 没有 | 不适用（没有绳子，PLAN-v42 §6 要加的第 1 条） |
+| 卡片静止高度沿弧线走：一段的中间比两头低 restSag（1512 宽约低 67 点） | CL:180 plan 里 `ropeTop + sagging` | 没有：W-L:169 卡片上沿 = 错落 0…12，一条直线 | 不跟：没有绳子，沿弧线挂看着像漂着；写进 MAC-DIFF |
+| 每张卡是绕夹子的阻尼摆：周期 0.8 s、阻尼比 0.33（提交里 0.3） | CM:22–23 | 没有 | 不适用（窗口转不了，§2 第 3 条 / §6 第 1 条） |
+| 接住时起摆：横向速度 ≥200 点/s 给满 12°，再慢给八成（提交里六成），初速按阻尼补 `firstPeak`；往左飞来往左摆 | CM:19–28、132–141 | 没有 | 不适用（不摆 + 不飞，§6 第 1 条、§8 Q1） |
+| 摆幅上限：离静止角最多 0.3 rad，顶到就清速度 | CM:30、235–241 | 没有 | 不适用 |
+| 静止小歪：±2°（c4fc7d0a 改成 ±1° + lean），不跟绳子坡度歪（原来两头歪 9°） | CL:86、116 | 没有 | 不适用（不歪） |
+| 落卡时绳子那儿鼓一个包：高斯 σ 95 × sin(πt) 包络、两端钉死、只动自己那一段 | CM:40、176–188 | W-M:16、152–175 | 有 |
+| 包的弹簧：周期 0.5、阻尼 0.3，砸下去最多 10 | CM:39–42 | W-M:14–20 | 有 |
+| 砸下去的力度 `blow = clamp(vy/300, 0.5, 1)`（飞过来的按速度；不飞的给 0.5） | CM:143 | W-M:127 固定 0.5 | 有（不飞 = mac 不飞那条路的 0.5） |
+| 落卡那个包的位置 = 这张卡的夹子那一点（第 1 批是卡片中线，c4fc7d0a 起是夹子 x） | C:~728 `catchCard(id, at: x)`、C:521 `at: pin` | W-C:479 `Springs.Catch(id, rect.X, side)` → W-M:125–127 包在 **rect.X（卡片左边沿）** | 已补（本提交）：ClotheslineMotion.Catch(id, x, pin, segment)，包砸在夹子那一点 |
+| 取下时那儿往上弹：砸下去的 0.6 倍 | CM:44、149–156 | W-M:23、131–135 | 有 |
+| 取下那个包的位置 = 这张卡此刻的夹子 x（`motion.x(of:)`，活的） | C:541–543 | W-C:370 `place.Rest.X + place.Rest.Width / 2`（静止框的中线） | 已补（本提交）：Remove 里按卡片此刻的 x + 夹子那一截 |
+| 收着时取下不弹（下次出来不重放） | C:540 `if shown != nil` | W-C:255、271 `falls: _shown`、368 | 有 |
+| 挂满了挤掉最旧的：HT 3 要求「往下坠、淡掉，那儿往上一弹，别的滑过去」 | C:804 trimmed（代码里挤掉那张**没调 release**、也没包 withAnimation，待核 mac） | W-C:246–257 Trim → Remove(falls) → Release + 坠下 | 有（Windows 照 HT 3 做了；mac 代码和 HT 3 对不上，待核 mac 那边） |
+| 绳子出来受重力掉：3600 点/s² | CM:46、225–233 | W-M:26、200–213 | 有 |
+| 掉的起点：面板高 + 12（1512 宽约 215 点，落地约 0.35 s） | C:905 | W-L:89 `FallHeight = 92 + 8 + 12 + 8 = 120`（约 0.26 s） | 有（几何不同的换算：从工作区顶上藏着的地方掉） |
+| 到位整根一沉：最多 10、周期 0.42、阻尼 0.28；`clamp(落地速度/1000, 0.5, 1)` | CM:47–49、252–255 | W-M:28–32、228–232 | 有 |
+| 一沉的形状 `sinking·4t(1−t)`（段中间沉得多、两头不动） | CM:179 | W-M:161 | 有 |
+| 到位时挂着的卡左右交替晃 2–3.5°（按编号取，实际约 1.3–2.3°） | CM:34、256–261 | 没有 | 不适用（不摆） |
+| 换了位置沿绳子滑：周期 0.35、阻尼 0.9（glide 那么快、几乎不冲过头） | CM:51–52、230–232 | W-M:35–37、221–224 | 有 |
+| 滑的时候横向加速度带着卡片晃（摆长 52、系数 0.04） | CM:36–37、233–234 | 没有 | 不适用（不摆） |
+| 拷贝时那张轻晃 3°（实际约 2°），每次换一边 | CM:32、158；C:361 | 没有 | 不适用（不摆，§2 第 3 条） |
+| 积分：1/240 s 一小步、一帧最多补 1/20 s；按真过去的时间走 | CM:54–56、207–214 | W-M:40–42、185–196 | 有 |
+| 帧的时刻：显示链接的 `targetTimestamp`（跟屏幕刷新，120 Hz 也逐帧） | C:1084 `advance` | W-C:605、622 `Environment.TickCount64`（GetTickCount64，粒度约 15.6 ms） | 已补（本提交）：逐帧、坠下、收起都改用 Stopwatch（角落缩略图同） |
+| 全都静下来停表：阈值 sink 0.02/0.2、x 0.05/0.5、包 0.02/0.2 | CM:190–197、214 | W-M:178–180、195；W-C:663–666 | 有 |
+| 收起一定停表、settle（摆到一半收起的不接着摆） | C:924、931 | W-C:576–584 HideWindows 才 Settle；滑走的 0.2 s 里包和滑还在算 | 有（滑走时还在算 0.2 s，看不出来） |
+| 出来之前先都静在排好的位置上（收着时取下 / 换位置的不重放） | C:889–890 | W-C:486–489 comingOut 时每张 Snap；HideWindows 已 Settle | 有 |
+| 收起：整块往上滑回，0.2 s 缓入（easeIn），滑完才藏，不淡 | C:939–957、CL:288 | W-C:563–566、644–655 `FallHeight·t²`、W-L:91 | 有（t² 近似 easeIn） |
+| 还在往下掉时收起：从此刻的高度滑回去，不先跳到底 | C:928–929 | W-C:686 `y = … − Springs.Lifted − lift`（lift 从 0 起，连续） | 有 |
+| 换屏跟过去：直接挪，**不再掉一次** | C:878、884–885 | W-C:785–789 `Hide(animated:false)` 后 `Present` → `_shown=false` → comingOut → W-C:512–515 又 `StartFalling` | 已补（本提交）：Present(falls: false) |
+| 减弱动态效果：出来只淡入（0.12 s easeOut），收起直接藏 | C:891–899、934–937 | W-C:512、517–520、563 直接出现 / 消失 | 不跟：窗口整体淡不了（DWM 阴影还在）；写进 MAC-DIFF |
+| 减弱动态效果：不掉不滑不砸、卡片在静止位置 | C:891、§14 | W-C:517–520 Settle、384 不坠 | 有 |
+| 取下的卡往下坠 60、0.22 s、easeIn，**同时淡出** | CV:44–48、C:545、CL:82–83 | W-C:628–641 坠 60·t²、0.22 s，不淡 | 不跟：只坠不淡（窗口整体淡不了）；写进 MAC-DIFF |
+| 减弱动态效果时取下 | CV:48（mac 照样坠 + 淡，没看 reduce） | W-C:384 直接关 | 有（Windows 更贴「减弱时不动」） |
+| 新挂上的卡怎么出现：飞过来的落到就在（插入 `.identity`，不淡）；不飞的（GIF、减弱、没封面的录制）在静止位置上摆一下出现 | CV:47、C:515–521 | W-Card:185 `Arrive` → `Motion.Appear` 淡入 0.12 s（不看 Reduced，Motion.cs:193） | 已补（本提交）：Arrive 看 Motion.Reduced |
+| 新挂上那张那儿往下砸（绳子正出着时） | C:515–521（不飞的 `catchCard(velocity: .zero)`） | W-C:477–479 | 有（位置见上面「落卡那个包的位置」那行的 bug） |
+| 绳子收着时挂上一张：mac 不飞那条路是先掉下来、同时这张也砸一下 | C:514–521（present 后 `shown != nil` 就 catchCard） | W-C:477 `!comingOut` 才 Catch，出来时只有掉 + 一沉 | 已补（本提交）：去掉 && !comingOut，掉下来的同时这张也砸一下 |
+| 截图飞过来：弹道 0.55 s、冲过挂点 18 点、横向指数减速（k=4），落到那一帧 = 卡片静止位置、位置差 0，最后 35% 跟绳子起伏 | FC Toss / TossCardView、§14 | 没有 | 不跟（Windows 截图不飞，PLAN-v42 §8 Q1、§6 第 1 条） |
+| 飞行卡片头 0.18 s 长出圆角 / 阴影、0.45 s 缩到落地尺寸（cubic） | FC TossCardView | 没有 | 不跟（同上） |
+| 绳子先下来等着飞来的那张（`prepare`），等不来按 pegHold 收 | C prepare、§14 | 没有 | 不适用（不飞；Windows 挂上那一刻才出来） |
+| ✓ 角标交给绳子上这张卡弹：拷贝 = 22 圆 + ✓ 11 粗、存储 = 高 22 胶囊（文件夹 + 文件夹名 11 半粗，左右 8）；强调色底、onAccent 字、black 0.25 r3 y1 影；scale 0.4→1 + 淡入（pop 0.32/0.25），**停 1.3 s** 后 easeOut 0.12 s 淡掉 | CV:265–288、FC:553–598、C:200、CL:283 | 没有（SF:27 `Clothesline.Peg(png, origin)` 连 savedPath 都没传；角落缩略图有同款角标 ScreenshotCard.cs:581–642） | 已补（本提交）：ClotheslineCard.ShowResult（拷贝 ✓ / 存过文件夹名，0.4→1 pop，停 1.3 s 淡出，悬停让开） |
+| 角标没弹完绳子不收（最多等 8 s） | C:714、1199–1215、CL:284 | 没有 | 有：挂上亮 2.5 s（≥ 角标的 1.3 s） |
+| 角标弹出时菜单栏图标弹一下 | C:200–203 `onShow` | 没有 | 不适用（托盘图标没有这种动画） |
+| 历史编号在截图那一刻定好；落到时历史没记好先挂占位（飞过来那张图，没有鼠标和菜单） | C:184、693–711、CV:241–262 | W-C:152–162、196–225 等 `ShotHistory.IdFor(png)` 记好了才挂 | 不跟（不飞就没有「落到那一刻」；换做法：记好再挂） |
+| 15 秒还记不上（写盘失败、复制没成）就取下 | CL:286、C:705–710 | W-C:220–222 15 s 不再等、什么都不挂 | 有（换做法；结果同 mac 最后的样子。小差别：这 15 s 里 mac 有张占位卡，Windows 什么都没有） |
+| 编码 / 存储失败放弃这张（`abandon`） | C:683–690 | 没有单独的路：存不成就没有 PNG、没进历史，WhenRecorded 15 s 后放弃 | 有（换做法） |
+| 飞着的卡占位置（两张同时飞不落到一处） | C incoming / nextSlot | 没有 | 不适用（不飞） |
+| 每张卡挂哪一边第一次定下、取下不换边（原来按单双定、取下后全换边横穿） | CL:180 `sides`、C sides | W-L:121–177、W-C:45、468；W-T `SidesStayPutWhenACardLeaves` | 有 |
+| 新卡挂到张数少的那一边，一样多挂左边 | CL:194 | W-L:142 | 有 |
+| 挂上后先亮 2.5 s | CL:281 | W-L:75、W-C:239 | 有 |
+| 面板高 = 垂度 + 动起来的余量 24 + … | CL:25、130 | W-C:505–506 `_cardsBottom` = 8 + 92 + 12（不含弹簧起伏） | 不适用（没有面板；KeepsOpen 的下沿不含 ±10 的起伏，砸下去那 0.3 s 指针在卡片最下沿时可能判成离开，影响很小） |
+| 收起 / 掉下来的那一截不露到别的屏上 | mac 面板窗口裁掉 | W-C:512、563、587–588 `ScreenAbove` 只看这块屏顶边**正中**上面有没有屏 | 已补（本提交）：ScreenAbove 看左、中、右三处 |
+| 任务栏在顶上时 | — | W-C:675、W-L:89：卡片从 `Work.Top + 8 − 120` 起掉，收起滑到 Work.Top 上面 120 | 已补（本提交）：掉 / 收起的高度加上屏幕顶上任务栏那一截（_liftHeight） |
+| 静下来 CPU 回到 0（不能有常驻循环） | §14、HT 11 | W-C:663–666；看指针的定时器 100/150 ms 只在挂着东西时跑（W-C:16 ponytail） | 有 |
+| 读屏：占位卡读种类名 | CV:258–259 | 没有占位卡 | 不适用 |
+| 种类角标抽成 KindBadge（左下，10 半粗，左右 6 上下 2，HUD.fill 胶囊、白字，离边 6；悬停时让出来） | CV:226–238、131 | W-Card:67–90、214–217 | 已补（本提交）：去掉外圈描边、字纯白 |
+| 规格里「摆」是写明的例外（bounce 超 0.25） | mac-whisker rule | — | 不适用 |
+| 单测：弹簧、弹道、交接、占位、换边、占位置、放弃 | ClotheslineTests | W-T:181、256、278、303 有换边 / 包 / 掉 / 滑；弹道、占位、交接没有 | 有（能搬的都搬了；不飞的那几样不适用） |
+| 每帧开销探针（挂 8 张中位 0.5 ms） | ClotheslineProbeTests | 没有 | 待核（R218：8 扇小窗每帧 AppWindow.Move 跟不跟手） |
+
+#### c5d7a93b 第 2 批：弹簧夹、悬停抬起、✕、绳子高光
+
+| 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|
+| 夹子换成弹簧夹：一片夹腿 + 一圈金属弹簧 + 弹簧臂 + 投影，绳子从后面穿过，整只露在卡片上面 | CV:293–、PegArt | W-Card:292–317 只画咬进卡片的那一截 | 不跟（不透明小窗画不出卡片外面，PLAN-v42 §1 第 3 条、§6 第 1 条「只画得了咬进卡片的那一截夹腿」） |
+| 夹腿咬进卡片的那一截的形状：宽约 6.3（夹腿 7.2 往下收窄）、深 6、下头收成圆头 | CV PegArt `leg`（y 6…12 那段）、capture | W-Card:31–33、297–299：10 × 12 的方块、下两角圆角 2 | 已补（本提交）：宽 7.2、下头圆（半径 3.6）；长度留 12（只画得了卡片里那截，画长一点看得出是夹子） |
+| 夹腿颜色：强调色的**深色档** `Shot.accent`（不随浅深色变） | CV:~296 `Style.Shot.accent`、Style.swift:607 | W-Card:321 `Theme.AccentColor`（跟 app 浅 / 深变） | 已补（本提交）：Theme.Shot.Accent（深色那档） |
+| 夹腿渐变：左亮右暗四段——0：强调色混 45% 白、0.35：强调色、0.75：混 15% 黑、1：混 40% 黑 | CV:384–386 | W-Card:324–327 两段：×1.12 → ×0.78（乘法，饱和的通道顶到 255） | 已补（本提交）：四段 0 / 0.35 / 0.75 / 1 |
+| 一道竖高光：离左边 1.1（夹腿宽 7.2）、白 0.55、粗 0.55 | CV:403–404 | W-Card:307–314：1 宽、白 110/255≈0.43、离左 2.5（夹腿宽 10） | 已补（本提交）：白 0.55、离左 1.1 |
+| 细边：black 0.18、0.35 pt | CV:399–401 | W-Card:304–305：black 64/255≈0.25、0.5 | 已补（本提交）：black 0.18（宽留 0.5：100% 缩放画不出 0.35） |
+| 夹子往右下投影（0.7, 1.3）、模糊 2、black 0.35 | CV:376–378 | 没有 | 不跟（小）：投影要伸出夹腿、伸出卡片，卡片里画不出去 |
+| 固定的那张夹子深灰 0.33/0.34/0.37（#54575E） | CL:46、capture | W-L:94、Theme:75、W-Card:321 | 有 |
+| 强调色换了重画（PegArt 按颜色缓存） | CV PegArt.image、HT 14 | W-Card:303 只在建卡和 SetKept 时取色；`Theme.ApplyAccent`（Theme:533）不通知晾衣绳 | 已补（本提交）：ClotheslineCard.RefreshPeg，每次出来对一遍 |
+| 深浅色外观各看一眼：夹子不随外观变、卡片 HUD 一律深色 | HT 13 | W-Card:51 RequestedTheme Dark；夹子见上「深色档」那行 | 已补（本提交）：同夹腿颜色 |
+| 绳子：1.5 pt 墨色 0.55 圆头 + 线宽 +1、下偏 2.5 的 black 0.16 影 + 上沿 0.5 pt、上偏 0.4 的白 0.35 高光 | CL:36–42、CV:56–75 | 没有 | 不适用（没有绳子，§6） |
+| 悬停：以夹子那一点的顶边为轴放大 3% | CL:44、CV:140–143 | 没有 | 不跟（窗口不能逐帧改大小，PLAN-v42 §1 第 3 条、§6 第 1 条） |
+| 悬停：多垫一层 black 0.14（cardShadow 0.28 × 0.5）/ r22 / y9 的影 | CV:139 | 没有 | 不跟（阴影是 DWM 的，同上） |
+| 悬停不再压 black 0.35 蒙层 | CV:133–136 | W-Card:209 不压 | 有 |
+| ✕：22 pt 圆钮、离角 6、HUD 底（填充皮肤、不换玻璃）、xmark 10 粗 | CL:79–80、CV:199–207 | W-Card:255–286（22、Margin 6、HudFill + 0.5 HudOutline、Glyphs.Close 10） | 有 |
+| ✕ 出现：scale 0.6→1 + 淡入，glide(0.26, 0.10) | CV:135、148–150 | W-Card:219–225 scale 0.6→1 glide；透明度走 ScalarTransition 0.12 s（W-Card:275） | 有（透明度时长是 fadeIn 0.12，mac 跟着 glide，看不出） |
+| ✕ 收起：缩回 0.6 + 淡出（同一个过渡反着走） | CV:135 transition 的 removal | W-Card:213 只淡、不缩 | 已补（本提交）：SetHover(false) 缩回 0.6 + 淡出 |
+| 减弱动态效果：不放大、✕ 只淡入 | CV:113 `lifted`、capture | W-Card:219 Reduced 时只设透明度 | 有 |
+| 左下种类角标悬停时让出来（跟着 glide 淡） | CV:131、HT 16 | W-Card:214–217 Collapsed（一下没） | 有（mac 是淡掉，Windows 直接收；差别小） |
+| ✕ 的提示条 | mac 没有（✕ 旁白隐藏，动作在 accessibilityActions） | W-Card:282–283 名字「取下」+ ToolTip「取下（还在截图历史里）」，英文 L10nTable.Capture.cs:217 有 | 留着：Windows 的圆钮都有悬停提示 |
+| 占位卡同一只夹子 | CV:256 | 没有占位卡 | 不适用 |
+
+#### c4fc7d0a 夹子左右、高低按编号散开，卡片错落着挂
+
+| 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|
+| 编号打散 FNV-1a（种子 0x9E3779B97F4A7C15、乘子 0x100000001B3，按 uuid 的 RFC 字节序），同一张每次一样 | CL:96–103 | W-L:203–216（GUID 按 bigEndian 写字节；认不出按 UTF-8） | 有 |
+| 夹子左右：离正中 ±22% 宽，`(scatter/1000 % 1000 / 1000 − 0.5)·2·0.22` | CL:88、105–107 | W-L:78、219 | 有 |
+| 夹子偏一边，另一头往下垂（lean 0.16，最多约 2°）；小歪改成 ±1°；最多 ±3° | CL:86–93、116–118 | 没有 | 不适用（不歪） |
+| 高低：绳子穿过夹子的高度散开，卡片挂得高 3 到低 9（hangDrop 6 + −3…+9，共 12 点），`scatter/1e6 % 1000` | CL:28–32、110–113 | W-L:81、222：上沿往下错落 0…12（同一段取数） | 有（同样 12 点的差；没有绳子所以从 0 起算） |
+| 静止高度按夹子那一点的弧线算 | CL:203–208 | 没有弧线 | 不适用（见第 1 批「卡片静止高度沿弧线走」那行） |
+| 弹簧管的是夹子那一点的 x；卡片挂在那一点的绳子下面 | C:1036–1044、1050–1052 | W-C:683–686：弹簧管卡片左边沿 x，起伏在 `clipX` 处取 | 有（左边沿和夹子点只差一个常数，滑动一样；起伏取在夹子点，对） |
+| 接住时起摆从夹子那一点算（飞行卡片给上沿中点，+clip·宽） | C:~720–728 | 没有 | 不适用（不飞） |
+| 不飞的挂上那一下也从夹子那一点砸 | C:515–521 `Self.pin` | W-C:479 砸在左边沿 | 已补（本提交）：同落卡的包 |
+| 落点带编号（`slot(for:id:on:)`），飞行卡片落到的就是这张自己的位置和高低 | C:775–790、AppDelegate shotLanding | 没有 | 不适用（不飞） |
+| 转的锚点在夹子那儿（`0.5 + clip`, `−hang/高`） | CV:36–42 | 没有 | 不适用（不转） |
+| 悬停放大的锚点在夹子那儿 | CV:140–143 | 没有 | 不适用（不放大） |
+| 夹子的图横着挪 `clip·卡片宽` | CV ClothesPin offset x | W-Card:294–302（居中 + 左 Margin 2·offset，等于挪 offset） | 有 |
+| 面板按最低的多留 9 点 | CL:130–133 | W-C:505–506 `_cardsBottom` 加 HangSpread 12 | 有 |
+| 同一张取下再挂回，夹子位置和高低不变 | HT 25 | Clip / Hang 只看编号；UndoTakeDown 原样挂回（W-C:292–319） | 有 |
+| 截图飞上去落到那一下不跳 | HT 25 | — | 不适用（不飞） |
+| 屏上实录只录本 App 的窗口（排除别的 App 会把同 bundle id 的 Dev 版也排除） | ClotheslineLiveTests、§14 | 没有屏上实录 | 不适用（测试设施） |
+| 单测：夹子散开、高低、垂的方向、按夹子那一点挂 | ClotheslineTests `clipsScatterAndCardsHangUnderThem` | W-T:206 `ClipsScatterAndCardsHangStaggered`（散开、高低、大小写、只挪上下） | 有（垂的方向不适用；没有和 mac 对同一个 GUID 的固定值断言——两边不共用编号，可不加） |
+| 更新日志「弹簧夹，每张夹的位置和高低都不一样，一排错落；悬停微微抬起、出 ✕」 | PLAN.md | PLAN-v42 §5 第 2 条只写「卡片错落着挂」，没写弹簧夹 / ✕ | 有（Windows 没有抬起，措辞不写抬起是对的） |
+
+#### a4dc66a2 大图飞上去不卡
+
+| 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|
+| 落地尺寸的卡片图在主线程外缩（`cardImageInBackground`，@concurrent），接住 / 落地时没好就等 | FC:~123–143、199–214、279–290 | W-Card:188–200 BitmapImage 按卡宽异步解码缩略图文件 | 有（PLAN-v42 §1 第 6 条「已有」；Windows 不飞，没有起飞那一帧） |
+| 角落缩略图那一路落地时等后台那张（`image = await shown.value`） | FC:~461 | — | 不适用（不飞） |
+| 拖出去那份（有标注要合成整张）等表停了再备；摆停之前就拖的当场做 | C:757–765、1078–1080 | W-Card:377–413 拖的那一下才 `DragFileAsync` | 有（已有：动画中不做重活） |
+| 图不在屏幕色彩空间时飞行卡片第一帧主线程逐像素换色（ponytail） | FC:~199–203 | 没有飞行卡片 | 不适用 |
+| 挂上去时同步建卡片窗口 | — | W-C:470–474 `new ClotheslineCard`（WinUI Window）在 UI 线程上、别的卡正在滑 / 砸时 | 待核（真机量：建一扇 WinUI 窗口卡不卡正在补位的卡） |
+| 「截图拷贝为 PNG 文件」时被读剪贴板主线程当场编 PNG（没改，记在 PLAN） | PLAN §10「晾衣绳」 | — | 不适用（Windows 不在这几个提交的范围；是否有同样的承诺写法另查） |
+| 手测：整屏 / 5K / 带标注 / 长截图连截五六次，起飞、飞行、接住后摆都不顿；挂上马上拖到桌面拖得出来 | HT 26 | PLAN-v42 §4 没有对应条（3039 只看 CPU） | 已补（本提交）：§4 加 3072 |
+| 探针 ClotheslineHitchProbeTests（每拍主线程间隔） | 新文件 | 没有 | 待核（同 R218） |
+
+#### C 组：晾衣绳的功能、角落缩略图甩走
+
+#### 1. `5c6a4d5a` 晾衣绳第 3 批：固定、拖进文件夹取下、空格 / ⌫ ⌦ / ⌘Z，以及评审修正（66 行）
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 右键菜单（截图）：[改标注 拷贝 存储 共享… 钉图 (存过)在访达中显示 在历史里看] ｜ [固定 / 取消固定、取下] ｜ [从历史里删掉] | Clothesline.swift:76-100 | Core/ClotheslineLayout.cs:255-296 | 有。Windows 多一节「全部存储（N 张）」（挂两张以上截图时，Windows 先做的，MAC-DIFF 已有） |
+| 2 | 录制的菜单同样多 [固定、取下] 那一节，在「从历史里删掉」前 | Clothesline.swift:84-94 | ClotheslineLayout.cs:258-273 | 有（mac 的修剪、转文字 Windows 没有，早就是） |
+| 3 | 固定着的那张那一项变「取消固定」 | Clothesline.swift:82 | ClotheslineLayout.cs:258 | 有 |
+| 4 | 中文名「固定」「取消固定」，在「取下」左边 | ShotShelf.swift:246-250 | ClotheslineLayout.cs:312-313 | 有 |
+| 5 | 英文显式 key `clothesline.keep` / `clothesline.unkeep` = Keep on Line / Stop Keeping | ShotShelf.swift:246-250；xcstrings | ClotheslineLayout.cs:312-313；L10nTable.Capture.cs:342-343 | 有 |
+| 6 | 同一张菜单里「钉图」英文是 Pin（显式 key `shot.command.pin`），和 Keep on Line、固定面板分得开（显式 key 就是为这个） | ShotShelf.swift:242 | ClotheslineLayout.cs:305 用 `T("钉图")` → L10nTable.Mac.cs:4642「Pinned Screenshots」（`shot.command.pin`=Pin 在 L10nTable.Mac.cs:439 没用上）；ScreenshotCard.cs:443、816 同 | 已补（本提交）：L10n.Id("shot.command.pin", "钉图")，英文 Pin（三处） |
+| 7 | 读屏：卡片的读屏动作就是这张菜单（带固定 / 取消固定）；读屏名字 = 种类 + 「，」+ 说明 | ClotheslineView.swift:142-150 | ClotheslineCard.cs:122-125 只有名字「{0}，在晾衣绳上；单击拷贝，双击改标注」，没有自定义动作，右键菜单只能鼠标开 | 待核：读屏用户够不着固定 / 取下（WinUI 卡片没有自定义读屏动作；右键菜单读屏能开） |
+| 8 | 固定的排在最前（按固定的先后），挂左边那一段最外头 | Clothesline.swift:110-117；`keep` 里 `sides[id] = 0` :552 | ClotheslineLayout.cs:194-195 `Hangable`；Clothesline.cs:343 `Sides[id] = 0` | 有 |
+| 9 | 只在**原来挂右边**、这次固定时直接摆过去（`motion.snap`），原来就在左边的、取消固定的照弹簧滑 | Clothesline.swift:565-566 `if side == 1, sides[id] == 0 { motion.snap(id) }` | Clothesline.cs:356-358 固定、取消固定都 `snap: id` | 已补（本提交）：只在固定、原来挂右边时直接摆过去，别的照弹簧滑 |
+| 10 | 固定的夹子深灰 (0.33, 0.34, 0.37) | ClotheslineLayout.swift:41；ClotheslineView.swift:136 | Core/ClotheslineLayout.cs:94 (0x54,0x57,0x5E)；ClotheslineCard.cs:319-327 | 有（换算一致） |
+| 11 | 取消固定 → 夹子回强调色 | ClotheslineView.swift:287 | ClotheslineCard.cs:203-207、321 | 已补（本提交）：RefreshPeg |
+| 12 | 取消固定 → 照挂上的先后排回去 | Clothesline.swift:110-117 | ClotheslineLayout.cs:194 | 有 |
+| 13 | 挂满了挤最旧的时跳过固定的 | Clothesline.swift:753-775 | Clothesline.cs:246-257 | 有 |
+| 14 | 只剩固定的还挂不下新截图：新截图不挂，当「都不要」 | Clothesline.swift:739-742 | Clothesline.cs:152-158、183-193（Peg 交 false，右下角闪一下） | 有（换做法；新的一张按 16:9 算，ponytail 写了） |
+| 15 | 固定时先看「固定了以后还给新截图留得出一个位置」，留不出就不固定 | Clothesline.swift:553-558 | Clothesline.cs:333-339 | 有（mac 拿这一张的尺寸当新截图，Windows 按 16:9；mac 只在绳子出来时查，Windows 收着也查，更稳） |
+| 16 | 那句提示原话「绳子挂满了固定的，先取消固定一张」/ The line is full of kept shots. Stop keeping one first. | Clothesline.swift:557；xcstrings | Clothesline.cs:337；L10nTable.Capture.cs:344 | 有（mac 出岛，Windows NoticeHost Warning） |
+| 17 | 固定后左边多了一张、别的挂不下时，挤掉最旧的没固定的（同挂上一张新的） | Clothesline.swift:559-561 `trimmed(..., keeping: id)` | Clothesline.cs:325-360 没调 Trim | 已补（本提交）：固定后 Trim(display) |
+| 18 | 固定、挂着都不跨重启 | Clothesline.swift:41-42 注释 | — | 不适用（4e49d698 推翻，见第 2 节） |
+| 19 | 拖出目录里那份许 拷贝 / 移动 / 删除；用户自己的文件只许拷贝 | ClotheslineLayout.swift:49-51；ClotheslineView.swift:548-551 | ClotheslineCard.cs:388-401 | 有（截图） |
+| 20 | 截图每次拖交一份自己的克隆（先拖进聊天再拖进文件夹，那边引用的不丢） | Clothesline.swift:134-142 | ClotheslineCard.cs:388-396（每次拷进 `kitty-shots\clothesline\<guid>\`） | 有 |
+| 21 | 访达报移动 → 取下（还在历史里，能 ⌘Z） | ClotheslineView.swift:171、560 | ClotheslineCard.cs:416-423 | 有 |
+| 22 | 拖到废纸篓（.delete）→ 取下 | ClotheslineView.swift:558-559 | 回收站报 Move 时走同一条（ClotheslineCard.cs:418） | 待核（手测 3021：拖到回收站报的是不是 Move） |
+| 23 | 拖进别的 App 报拷贝 → 卡片留着；mac 只**许**移动，不**首选**移动 | ClotheslineLayout.swift:49-51 | ClotheslineCard.cs:401 `RequestedOperation = Move` | 已补（本提交）：只许移动、不指定首选（RequestedOperation = None） |
+| 24 | 录制拖出去：mac 每次克隆一份（APFS 常数时间），也许移动，拖进文件夹同样取下；克隆不了才给原文件只许拷贝 | ShotHistory.swift dragFileNow（`clone(...) ?? file`） | ShotHistoryWindow.cs:1354-1357 给原文件；ClotheslineCard.cs:388 只许拷贝 | 不跟（NTFS 没有克隆，录屏每拖一次拷一份不划算；§2-5）。但 §2-5 写的「同 mac『克隆不了只给 .copy』」不准：mac 上录制是会被拖进文件夹取下的，MAC-DIFF 要照实写 |
+| 25 | **存过的截图**拖出去：mac 拖的是拖出目录里现合成的那份（名字借存过的），许移动，拖进文件夹取下 | ShotHistory.swift dragFile / dragName | ShotHistoryWindow.cs:1359-1362 给存的那个文件 → ClotheslineCard.cs:388 `movable` 为假、只许拷贝 | 已补（本提交）：截图不论存没存过都另拷一份、许移动；录制只许拷贝＝不跟（NTFS 没有克隆，几百 MB 的录像拷不起），写进 MAC-DIFF |
+| 26 | 拖到另一块盘：访达报拷贝、卡片留着（mac ponytail） | ClotheslineView.swift:449-452 注释 | ClotheslineCard.cs:400-401 | 待核（手测：拖到另一块盘，资源管理器报拷贝还是移动） |
+| 27 | 空格（不带修饰键）看大图 | HoverKeyPanel.swift:161-172；Clothesline.swift:300-302 | Clothesline.cs:974、1046-1053 | 有 |
+| 28 | 大图内容：Quick Look——截图给拖出去那份成品，录制给文件本身（录屏能播、录音能放） | Clothesline.swift:570-597；ClotheslineView.swift:203-213 | ClotheslinePreview.cs:27-43（截图成品、录屏封面、GIF 会动、录音空格不接） | 不跟（§2-4、§6-2） |
+| 29 | 大图从这张卡长出来（zoom），收起缩回这张卡（unzoom） | Clothesline.swift:591、607 | ClotheslinePreview.cs:63 只淡入 + 上移 8，收起直接藏 | 不跟：大图从卡片长出来 / 缩回要逐帧改窗口大小（DWM 跟不上），只淡入 + 落 8；写进 MAC-DIFF |
+| 30 | 大图不抢键盘、不激活 | Clothesline.swift:265 | ClotheslinePreview.cs:129-130 WS_EX_NOACTIVATE | 有 |
+| 31 | 大图大小：原图点尺寸，放不下等比缩到可见区 0.8，最小 360 × 240，正中 | ClotheslineLayout.swift:43-66 | Core/ClotheslineLayout.cs:96-101、228-236 | 有 |
+| 32 | 换算用的倍率是**大图所在那块屏的** backingScaleFactor，所有种类一样 | Clothesline.swift:583-584 | ClotheslinePreview.cs:48 截图 / 长截图用 item.Scale、录屏 / GIF 用 1 | 已补（本提交）：一律按大图所在那块屏的倍率 |
+| 33 | 大图摆在绳子面板下面那块可见区（卡片层级高，会压住上沿） | Clothesline.swift:580-582 | ClotheslinePreview.cs:45-47（cardsBottom + 8 以下） | 有 |
+| 34 | 大图在 HUD 面板里、四边留 6 | ClotheslineView.swift:208 `.padding(6)` | ClotheslinePreview.cs:112-118 图贴边 | 已补（本提交）：Image 四边 6 |
+| 35 | 再按空格收大图（指针在大图上、不在卡上也认） | Clothesline.swift:294-297 | Clothesline.cs:1047 | 有 |
+| 36 | Esc 先收大图 | Clothesline.swift:294-297 | Clothesline.cs:1039-1043 | 有 |
+| 37 | 点大图外面收（`autoHide: .clickOutside`，比如点了另一张卡） | Clothesline.swift:262 | 没有 | 已补（本提交）：Tick 看鼠标键的「按过」位、点在大图外面就收；点卡片 / 右键 / 拖先收 |
+| 38 | 大图开着时指针在大图上（外扩 4 点）也算还在绳子上，不收 | Clothesline.swift:1132-1141 | Clothesline.cs:793、ClotheslinePreview.cs:98-108 | 有（没外扩 4，可忽略） |
+| 39 | 大图开着时键盘先拿着，指针离开绳子和大图才还 | Clothesline.swift:589、1143-1144 | Clothesline.cs:1050、996、795-798 | 有 |
+| 40 | 绳子收起时大图跟着收 | Clothesline.swift:862 | Clothesline.cs:551 | 有 |
+| 41 | 正在看的那张被取下 / 被挤下去（挂新的、⌘Z 挂回别的）时大图跟着收 | Clothesline.swift:497、942 | Clothesline.cs:383 `CloseIfShowing` | 有 |
+| 42 | 文件还在备（长截图现合成）时再按 / 收起作废那次，不响 | Clothesline.swift:571-576、598-600 | 同步出图 | 不适用 |
+| 43 | 拿不到文件时响一声 | Clothesline.swift:578 `NSSound.beep()` | ClotheslinePreview.CanShow 假时什么都不做 | 已补（本提交）：文件不在（录音除外）MessageBeep |
+| 44 | ⌫ / ⌦（不带修饰键）取下，能撤销 | HoverKeyPanel.swift:165-168；Clothesline.swift:303-305 | Clothesline.cs:975-976（0x08、0x2E）、1054-1058 | 有 |
+| 45 | ⌘Z 挂回；⇧⌘Z、⌘ 空格等带别的修饰键的不认 | HoverKeyPanel.swift:170-171 | Clothesline.cs:989 MOD_CONTROL + Z | 有 |
+| 46 | ⌘Z 不要求指针停在卡上（取下后指针下常是空的） | Clothesline.swift:289-290 | Clothesline.cs:1059-1062（注册着就认） | 有 |
+| 47 | 没有能撤销的：mac 返回 false，但面板拿着键盘时这一下照样被吞、只是把键盘还回去——「再按 ⌘Z 没反应」 | Clothesline.swift:515-519；HoverKeyPanel.swift:131-133 | Clothesline.cs:983-991 没有能撤的就不注册 → 第二下 Ctrl+Z 直接进前台程序 | 已补（本提交）：取下 / 挂回后键还拿着时 Ctrl+Z 留着，第二下吞掉不做事 |
+| 48 | 按住不放的自动重复：空格、⌫ 只认第一下，也不漏进前台 | Clothesline.swift:291-292 | Clothesline.cs:970-976 MOD_NOREPEAT | 待核（手测 3025：MOD_NOREPEAT 下重复的那几下漏不漏进前台） |
+| 49 | 空格 / ⌫ 认指针停着的那张，没有就认指针下面那张（补位滑过来的收不到进入） | Clothesline.swift:298、610-614 | Clothesline.cs:1011-1020 `Target()` | 有 |
+| 50 | ⌘C / ⌘S 同样认 hovered ?? 指针下那张 | Clothesline.swift:298 | Clothesline.cs:1032-1037 | 有 |
+| 51 | Esc：没开大图时要指针下有卡才认（否则不认、还键盘） | Clothesline.swift:298-299、312 | Clothesline.cs:1038-1045 不看指针下有没有卡就收起 | 不跟（小）：Esc 是临时全局热键，挂上了就吞；指针下没卡时也收绳子 |
+| 52 | 拿键盘的条件：停够 0.4 s、指针下真是这扇窗、**最近 1 s 没按过键**、键盘不在本 App 别的窗口 | HoverKeyPanel.swift:25-27、47-61 | Clothesline.cs:932-980（400 ms 就挂，ponytail 注释 930 说没看最近打字） | 已补（本提交）：TakeKeys 用 GetLastInputInfo，停到卡上之后 1 秒内有输入就 400 ms 后再看（ponytail：鼠标移动也算） |
+| 53 | 用户取下一张（✕、⌫、右键「取下」、拖进文件夹 / 废纸篓）后键盘先拿着（`hold`），紧跟的 ⌘Z 不落进前台 | Clothesline.swift:497-498 | 只有 Backspace / Delete 那条路设 `_keysHeld` + `UpdateUndoKey()`（Clothesline.cs:1055-1057）；✕（ClotheslineCard.cs:284）、右键「取下」（Clothesline.cs:891）走 `Unpeg` 不注册 Ctrl+Z | 已补（本提交）：Unpeg(undoable) 里拿着键、挂上 Ctrl+Z |
+| 54 | 停到另一张卡上时「先拿着」清掉，离开那张就还 | HoverKeyPanel.swift:36-37 | `_keysHeld` 一直留到指针离开整排（Clothesline.cs:795） | 已补（本提交）：停到另一张卡上「先拿着」作废 |
+| 55 | ⌘Z：挂回原来排第几、原来那一边，固定的回到固定的里原来那个位置 | Clothesline.swift:515-523 | Clothesline.cs:292-318 | 有 |
+| 56 | ⌘Z 挂回后挂不下：挤别的最旧的没固定的（**不挤刚挂回的那张**）；只剩固定的就不挂、响一声 | Clothesline.swift:524-530、753-775（`keeping:`） | Clothesline.cs:314 `Trim(display)`，Trim（:250）取 `Pegged` 里第一张没固定的——刚挂回的那张原来是最旧的话马上又被挤掉；只剩固定的时它留在 Pegged 里不画、不响 | 已补（本提交）：Trim(display, keep)，没得挤时取下它、MessageBeep |
+| 57 | 不能撤销的取下（历史里删掉）不清掉记着的那一张；挂回失败也不清 | Clothesline.swift:494、516-519 | Clothesline.cs:268-270 非 undoable 时设 null；:294-298 失败也清 | 已补（本提交）：不能撤销的取下不清掉记着的那张 |
+| 58 | 挂回来的那张那儿砸一下、减弱动态效果不动 | Clothesline.swift:531-536 | Clothesline.cs:317 → Present arriving（:477-479 Catch、:531-534 Arrive 淡入） | 有 |
+| 59 | ⌘Z 挂回后先备拖出文件（被挪走的那份） | Clothesline.swift:538-539 | 拖的那一下现做 | 不适用 |
+| 60 | 能撤销的取下：✕、⌫、右键、拖到废纸篓 / 文件夹；挤掉的、历史删掉的不能 | Clothesline.swift:491-493 | ClotheslineCard.cs:284、421；Clothesline.cs:891、1056；Trim / OnHistoryChanged 不能 | 有 |
+| 61 | 常驻缩略图不认这三个键 | HoverKeyPanel.swift:155-157；ClotheslineTests lineKeys | ScreenshotCard 只挂 Ctrl+C / Ctrl+S / Esc | 有 |
+| 62 | 常驻缩略图的命令表里 keep / unkeep 不做事 | ShotShelf.swift:431 | ShelfCommand 只晾衣绳用 | 不适用 |
+| 63 | 晾衣绳收起时还键盘、收大图 | Clothesline.swift:861-865 | Clothesline.cs:549-552 | 有 |
+| 64 | 单测：lineKeys、dragAndPreviewGeometry、keptCardsStayAndTakeDownUndoes、fullOfKeptLeavesNoSlot | ClotheslineTests.swift:766-879 | ClotheslineTests.cs CardMenu、KeptCardsComeFirst、PreviewFrame 有；取下撤销、留位置（HasRoom）、键没有（都在 UI 层的静态类里） | 缺（低，交核验时补）：HasRoom / Trim(keep) / 挂回的插位置挪进 Core 配单测 |
+| 65 | 截图自检 clothesline-kept（固定那张在最左、深灰夹子） | SnapshotProbeTests.swift:7129-7137 | `--ui-snapshots` 里没有晾衣绳 | 缺（低，交核验时补）：截图自检加晾衣绳固定那张（clothesline-kept） |
+| 66 | 夹子图按颜色缓存两份 | ClotheslineView.swift:303-312 | 每张卡自己的 LinearGradientBrush | 不适用 |
+
+#### 2. `4e49d698` 挂着的跨重启；单击当场拷贝、原图 PNG 原样进剪贴板（19 行）
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 挂着的、固定的编号（字符串）记在这台电脑：两个键，不注册默认值 = 不导出、不同步 | Prefs.swift:202-206 | App/Settings.cs:356-362（不在导出白名单、同步表） | 有 |
+| 2 | 每次挂着 / 固定那两串一变就写 | Clothesline.swift:67-68、409-412 | Clothesline.cs:139-146 `Remember`（Hang / Unpeg / Undo / SetKept / Stop） | 待核：每挂一张 SettingsService.Save 触发 Changed 的监听，量一下 |
+| 3 | 第一次起时挂回历史里还在的那几张，先后照旧 | Clothesline.swift:386、393-407 | Clothesline.cs:108-137；Shell/ShellRuntime.cs:93（截图历史起来之后） | 有 |
+| 4 | 固定照旧（先两串都读出来，再一张张固定） | Clothesline.swift:401-405 | Clothesline.cs:130-131 | 有 |
+| 5 | 挂回时不出来、不摇，鼠标停到顶上才下来 | Clothesline.swift:390-391 | Clothesline.cs:133-136 只 Watch | 有 |
+| 6 | 挂回后鼠标监听装上 | ClotheslineTests pegsSurviveRestarts | Clothesline.cs:135 | 有 |
+| 7 | 挂回时拖出去那份先备上（「挂回来的马上拖到桌面拖得出来」） | Clothesline.swift:406 | 拖的那一下用 deferral 现做（ClotheslineCard.cs:377-413） | 不适用 |
+| 8 | 历史里已经没有的不挂（关着期间按天数 / 总量清掉的） | Clothesline.swift:396-398 | Clothesline.cs:130 | 有 |
+| 9 | 关掉截图、「截完图放哪」换成别的（stop）才清；退出、App 内更新、重装不清 | Clothesline.swift:414-431；AppDelegate+Lifecycle.swift:562 | Clothesline.cs:737-741 → Stop 415-430（Remember 写空） | 有 |
+| 10 | 换回晾衣绳是空的 | ClotheslineTests pegsSurviveRestarts | 同上 | 有（Tick 150 ms 一次，来回切得比这快时记着的不清，可忽略） |
+| 11 | 启动时截图关着：mac 不 start、也不 stop（只有「关掉」那一下才 stop），记着的留着、以后打开再挂回；「保留截图历史」关着时 restore 读不到历史也不清 | AppDelegate+Lifecycle.swift:464、559-562；Clothesline.swift:394 | Clothesline.cs:117-127 `!CanHang`（截图关、落点不是晾衣绳、历史关）一律清 | 留着：启动时截图关着、历史关着就清（同 Stop）；mac 可能留到以后打开再挂回 |
+| 12 | 单击当场拷贝，不等双击间隔 | ClotheslineView.swift:550-556 | ClotheslineCard.cs:107-116 `Tapped` | 有 |
+| 13 | 双击的第一下也拷了，第二下改标注（录制是打开） | ClotheslineView.swift:553-555 | ClotheslineCard.cs:117-118 | 有 |
+| 14 | 点 ✕ 不拷 | ClotheslineView.swift:551 | ClotheslineCard.cs:110-113 | 有 |
+| 15 | 取下 / 收起时不再有「等着的那一下单击」要作废 | ClotheslineView.swift:521-524（删掉的） | 没有延时单击 | 有 |
+| 16 | 没画标注的：原图 PNG 原样进剪贴板，不解码再编；读盘在主线程外（5K 0.46 s → 2 ms） | AppDelegate.swift:1263-1274；ShotHistory.swift:551-553、857-859 | ShotHistoryWindow.cs:967-978 `ReadOutput`（原样读，但在 UI 线程同步读）→ ScreenshotOutput.cs:54-56 还要 `ExportAsync` + `PrepareImageAsync` 转 DIB | 待核（Windows 剪贴板要 DIB，转不掉）：量 5K、长截图单击到「已复制截图」多久；慢的话先出提示再写 |
+| 17 | 画过标注的单击拷带标注的成品 | AppDelegate.swift:1275-1276 | ShotHistory.cs:441 `ComposedPath` 优先 | 有 |
+| 18 | 提示「已复制截图」/ Copied screenshot，左边是历史的缩略图 | AppDelegate.swift:1270-1272 | ScreenshotOutput.cs:39（标题对，提示里有没有小图待核） | 有 |
+| 19 | 「截图拷贝为 PNG 文件」时同样快，文件名借存过的；截图历史窗口的「拷贝」走同一条路 | AppDelegate.swift:1264-1268 | ShotHistoryWindow.cs:975（existingFile = DragFileAsync，存过的给存的文件）；晾衣绳和历史窗口共用 CopyAsync | 有 |
+
+#### 3. `31d0ceca` 角落缩略图甩走接手速、弹回带劲、被一张张撞上去（26 行）
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 触控板横扫往右 1:1 跟手 | ShotShelf.swift:789-799、829-832 | Core/ShelfSwipe.cs:32-33；ScreenshotCard.cs:1262-1296 | 有 |
+| 2 | 往左有阻力：橡皮筋，最多 50，系数 0.55（拉 100 走 20 多） | ShotShelf.swift:821、829-832 | ShelfSwipe.cs:9、32-33 | 有 |
+| 3 | 弹回半路再扫：从当时的位置接着跟（unfollowed 反算） | ShotShelf.swift:793、835-839 | ShelfSwipe.cs:36-45；ScreenshotCard.cs:1273-1276 | 有 |
+| 4 | 样本只留最近 0.1 s；手速按最近 80 ms：走了多远 ÷ 用了多久（分母至少 8 ms） | ShotShelf.swift:795-796、842-846 | ShelfSwipe.cs:48-57；ScreenshotCard.cs:1279-1280 | 有 |
+| 5 | 「松手」：mac 有手势结束那一下（ended） | ShotShelf.swift:799 | 横向滚轮停 120 ms 没新的就算（ShelfSwipe.cs:29；ScreenshotCard.cs:1284-1295） | 不跟（§2-6） |
+| 6 | 手速在松手那一刻算（停住再抬手 = 0，只能靠 > 50 甩走） | ShotShelf.swift:800 `velocity(of:at: now)` | ScreenshotCard.cs:1305 按最后一下的时刻算：停住 120 ms 就当松手、手速是停之前的 → 16–50 之间停住不动再抬手，mac 弹回、Windows 可能甩走 | 不跟（§2-6 的连带后果；MAC-DIFF 那条补一句「停住再抬手」） |
+| 7 | 惯性阶段（phase 为空）不跟 | mac-overlay-panel §8（本提交改的那段） | 横向滚轮分不出惯性 | 待核（手测 3040：惯性滚动会不会把轻轻一碰推成甩走） |
+| 8 | 甩走阈值：拖过 50，或拖过 16 且手速 ≥ 500 | ShotShelf.swift:849-851 | ShelfSwipe.cs:60 | 有 |
+| 9 | 甩走接着手速走，不低于 900、一路加速 2000/s² | ShotShelf.swift:818-819、896-900 | ShelfSwipe.cs:12-14；ScreenshotCard.cs:1038-1042、1204-1214 | 有 |
+| 10 | 没甩够：带着手速弹回，弹簧 0.35 s / 阻尼比 0.75，略冲过一点 | ShotShelf.swift:805、815、889-896 | ShelfSwipe.cs:17-19；ScreenshotCard.cs:1189-1203、1316-1324 | 有 |
+| 11 | 弹回停的判据：偏移 < 0.3、速度 < 5 | ShotShelf.swift:948 | ScreenshotCard.cs:1194 | 有 |
+| 12 | 减弱动态效果：跟手照旧，抬手直接回原位 | ShotShelf.swift:805、884-888 | ScreenshotCard.cs:1316-1321 | 有 |
+| 13 | 减弱动态效果：甩走的、关闭 / 到点 / 被挤走的 **0.2 s 原地淡出** | ShotShelf.swift:478、485-490（1d07ba73 版行号） | ScreenshotCard.cs:1030-1034 直接 CloseNow（一下没了） | 不跟：窗口整体淡不了（DWM 阴影还在），关了动画效果时直接关；写进 MAC-DIFF |
+| 14 | 新卡落下：上面的**从下往上**一张接一张被推上去，离新卡最近的先动 | ShotShelf.swift:134-137 | ScreenshotCard.cs:323-352（从最新那张往上数 order） | 有 |
+| 15 | 一张接一张晚 40 ms | ShotShelf.swift:57 | ShelfSwipe.cs:26；ScreenshotCard.cs:345 | 有 |
+| 16 | 让位弹簧 0.35 s / 0.8，略冲过一点落定 | ShotShelf.swift:816、938-942 | ShelfSwipe.cs:21-23；ScreenshotCard.cs:1228-1243 | 有 |
+| 17 | 收走一张：上面的同样一张接一张落回来（离它最近的先动） | ShotShelf.swift:150-155 | ScreenshotCard.cs:1021-1025 → Layout | 有 |
+| 18 | 满 3 张时最旧的滑走 | ShotShelf.swift:138 | ScreenshotCard.cs:302-305 | 有 |
+| 19 | 关闭、到点（6 s / 移开 2.5 s）、被挤走、Esc：0.28 s easeIn 往右滑出 | ShotShelf.swift:484-494 | ScreenshotCard.cs:1043-1048、1094、1215-1224（t²） | 有（缓入用 t² 近似） |
+| 20 | 减弱动态效果：叠放直接到位 | ShotShelf.swift:465 | ScreenshotCard.cs:1153-1160 | 有 |
+| 21 | 横扫着（不抬手）时再截一张：叠放照常让位，手上这张照样跟手 | ShelfMover 横、竖各一根 | ScreenshotCard.cs:1177-1246（横、竖分开） | 有 |
+| 22 | 窗口位置只由逐帧弹簧挪，别再对它用别的动画（两边抢位置） | mac-overlay-panel §8 | ScreenshotCard.cs:1162-1163 ApplyPosition；Layout 只在换屏 / 换大小时 MoveAndResize（:338-342） | 有 |
+| 23 | 全停了拆 display link | ShotShelf.swift:953 | ScreenshotCard.cs:1178-1182 摘 Rendering | 有 |
+| 24 | 鼠标：悬停、点拷贝 / 存储、拖出去、6 秒后自己滑走都照旧 | HANDTEST F2 18 | 只认 `IsHorizontalMouseWheel`（ScreenshotCard.cs:1265） | 有 |
+| 25 | 横扫一格多少、正负 | 手势的像素 delta | ScreenshotCard.cs:1091 `WheelDip = 100/120` | 待核（手测 3040，§2 第 6 条） |
+| 26 | 单测 shelfSwipe（跟手、反算、手速、阈值） | ScreenshotTests.swift:540-566 | KittyTools.Tests/ShelfSwipeTests.cs | 有（ShelfSwipe.cs:1 文件头写的单测名 `ScreenshotCardSwipeTests` 不对，小） |
+
+#### 4. `1d07ba73`（只看截图 / 缩略图那一半）甩走卡死的评审修正（5 行）
+
+| # | 细节 | mac（文件:行） | Windows（文件:行） | 状态 |
+|---|---|---|---|---|
+| 1 | 甩走的终点：卡片左边过了屏幕右边就关（不再「再往外 10 + margin」——整扇窗出屏后 display link 不回调，永远到不了） | ShotShelf.swift:477-482 | ScreenshotCard.cs:1036-1037 `_exit = (right − baseX)/scale + 10`，逐帧靠 CompositionTarget.Rendering | 有（另加了 1.5 s 计时器兜底，帧不来也关） |
+| 2 | 1.5 s 兜底：甩走的一定交回去，卡片不会卡在屏外不关 | ShotShelf.swift:903-918 | 没有 | 已补（本提交）：Dismiss 起 1.5 s 计时器，还在动就 CloseNow |
+| 3 | 连甩十来次，之后截图、缩略图照常（没有卡在屏外的） | HANDTEST F2 9 | 手测 3040 没写「连甩十来次」 | 待核（手测 3043 补「连甩十来次」） |
+| 4 | 单测 flungCardAlwaysFinishes（窗口不在屏上也在 2.5 s 内交回） | ScreenshotTests.swift:540-554 | 没有 | 不适用（靠 UI 线程的帧，单测宿主里起不来；兜底做了再说） |
+| 5 | F1 吸附触感的「上一刻位置」每下拖动都记、按下时清（截图框选） | SelectionView+Mouse.swift:36、159-163 | Windows 没有触控板触感 | 不适用 |
+
+## 8. 要用户定的（没回之前照推荐）
 
 - **Q1 截完图飞过去**（角落缩略图、晾衣绳）：mac 截完从选区飞过去、落地交接；Windows `ScreenshotCard.cs` 文件头写着「0.1.0 用户定：不从选区飞过去」。照新规矩要么做（只能是固定大小的卡片窗口沿弧线挪过去的近似：从选区大小缩到卡片大小要逐帧改窗口大小，DWM 跟不上），
   要么写进 MAC-DIFF。**推荐**：先不飞（用户当时明确说过），写进 MAC-DIFF；要飞再做近似。

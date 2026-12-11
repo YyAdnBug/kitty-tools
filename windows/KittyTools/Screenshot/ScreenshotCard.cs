@@ -440,7 +440,7 @@ internal sealed partial class ScreenshotCard : Window
             Button? corner = null;
             if (_file is null)
             {
-                corner = RoundButton(Glyphs.Pin, T("钉图"), Pin);
+                corner = RoundButton(Glyphs.Pin, L10n.Id("shot.command.pin", "钉图"), Pin);
             }
             else if (_kind == ShotKind.Video && !CompressionRules.IsCompressed(_file))
             {
@@ -724,6 +724,12 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
+        // 正在改的那张改过了：不开、卡片留着（mac E11，被拒时它负责提示并提到前面）
+        if (ScreenshotSession.RefusesEdit())
+        {
+            return;
+        }
+
         CloseNow();
         ScreenshotSession.StartEditing(item);
     }
@@ -813,7 +819,7 @@ internal sealed partial class ScreenshotCard : Window
             Add(T("存储"), true, () => _ = SaveAsync());
             Add(T("共享…"), true, () => _ = ShareAsync());
             Add(T("改标注"), ShotHistory.IsOn, EditAnnotations);
-            Add(T("钉图"), true, Pin);
+            Add(L10n.Id("shot.command.pin", "钉图"), true, Pin);
             if (_savedPath is { } saved)
             {
                 Add(T("在资源管理器中显示"), true, () => NoticeActions.RevealInExplorer(saved));
@@ -1033,17 +1039,31 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
+        // 卡片左边到了屏幕右边就算走了（mac 1d07ba73：整扇窗口出了屏，逐帧可能就不来了，停在那儿到不了终点）
         var right = Displays.MonitorBoundsAt(_baseX, (int)Math.Round(_y)).Right;
-        _exit = (right - _baseX) / _scale + 10;
+        _exit = (right - _baseX) / _scale;
+        // 兜底：1.5 s 还没走完（帧不来了、屏幕睡了）照样关掉，卡片不会卡在屏外不关（mac 同）
+        var fallback = DispatcherQueue.CreateTimer();
+        fallback.Interval = TimeSpan.FromSeconds(1.5);
+        fallback.IsRepeating = false;
+        fallback.Tick += (_, _) =>
+        {
+            if (Moving.Contains(this))
+            {
+                CloseNow();
+            }
+        };
+        fallback.Start();
         if (velocity is { } speed)
         {
             _offsetVelocity = Math.Max(speed, ShelfSwipe.MinFling);
             _horizontal = Horizontal.Flinging;
+            _slideStart = Now;
         }
         else
         {
             _slideFrom = _offset;
-            _slideStart = Environment.TickCount64;
+            _slideStart = Now;
             _horizontal = Horizontal.Sliding;
         }
 
@@ -1095,7 +1115,10 @@ internal sealed partial class ScreenshotCard : Window
 
     private static readonly List<ScreenshotCard> Moving = new();
     private static bool _ticking;
-    private static long _lastFrame;
+    private static double _lastFrame;
+
+    /// <summary>逐帧用的时刻（秒，Stopwatch；TickCount64 粒度约 15.6 ms，弹簧会一顿一顿）。</summary>
+    private static double Now => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
     private bool _placed;
     private bool _leaving;
@@ -1105,11 +1128,11 @@ internal sealed partial class ScreenshotCard : Window
     private Horizontal _horizontal;
     private double _exit;
     private double _slideFrom;
-    private long _slideStart;
+    private double _slideStart;
     private double _y;
     private double _yVelocity;
     private double _yTarget;
-    private long _yFrom;
+    private double _yFrom;
     private double _swipe;
     private readonly List<(double Time, double Distance)> _samples = new();
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _swipeEnd;
@@ -1139,7 +1162,7 @@ internal sealed partial class ScreenshotCard : Window
             return;
         }
 
-        _yFrom = Environment.TickCount64 + (long)(delay * 1000);
+        _yFrom = Now + delay;
         Run();
     }
 
@@ -1156,15 +1179,15 @@ internal sealed partial class ScreenshotCard : Window
         if (!_ticking)
         {
             _ticking = true;
-            _lastFrame = Environment.TickCount64;
+            _lastFrame = Now;
             CompositionTarget.Rendering += OnFrame;
         }
     }
 
     private static void OnFrame(object? sender, object args)
     {
-        var now = Environment.TickCount64;
-        var dt = Math.Clamp((now - _lastFrame) / 1000.0, 0, 1.0 / 30);
+        var now = Now;
+        var dt = Math.Clamp(now - _lastFrame, 0, 1.0 / 30);
         _lastFrame = now;
         foreach (var card in Moving.ToList())
         {
@@ -1181,8 +1204,8 @@ internal sealed partial class ScreenshotCard : Window
         }
     }
 
-    /// <summary>走一帧；还在动交回 true。</summary>
-    private bool Step(long now, double dt)
+    /// <summary>走一帧；还在动交回 true。now 是秒。</summary>
+    private bool Step(double now, double dt)
     {
         var moving = false;
         switch (_horizontal)
@@ -1213,7 +1236,7 @@ internal sealed partial class ScreenshotCard : Window
                 moving = true;
                 break;
             case Horizontal.Sliding:
-                var t = (now - _slideStart) / 1000.0 / SlideSeconds;
+                var t = (now - _slideStart) / SlideSeconds;
                 if (t >= 1)
                 {
                     CloseNow();
@@ -1268,7 +1291,7 @@ internal sealed partial class ScreenshotCard : Window
         }
 
         e.Handled = true;
-        var now = Environment.TickCount64 / 1000.0;
+        var now = Now;
         // 一次新的横扫：卡片可能还在弹回的半路上，从它现在的位置接着跟
         if (_samples.Count == 0)
         {

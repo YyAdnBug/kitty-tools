@@ -45,7 +45,8 @@ internal static partial class ClotheslinePreview
         var top = Math.Min(cardsBottom + (int)Math.Round(8 * scale), display.Work.Bottom - 1);
         var visible = new RectD(
             display.Work.Left / scale, top / scale, display.Work.Width / scale, (display.Work.Bottom - top) / scale);
-        var frame = ClotheslineLayout.PreviewFrame(item.PixelWidth, item.PixelHeight, item.Kind == ShotKind.Shot || item.Kind == ShotKind.Scroll ? item.Scale : 1, visible);
+        // 一律按大图所在那块屏的倍率（mac 同；原图在 150% 屏上截的，在这块屏上也按这块屏的倍率换成 DIP）
+        var frame = ClotheslineLayout.PreviewFrame(item.PixelWidth, item.PixelHeight, scale, visible);
         var window = _window ?? Create();
         _image!.Source = new BitmapImage
         {
@@ -109,7 +110,8 @@ internal static partial class ClotheslinePreview
 
     private static Window Create()
     {
-        var image = new Image { Stretch = Stretch.Uniform };
+        // 四边留 6（mac 的大卡）
+        var image = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(6) };
         var root = new Grid
         {
             RequestedTheme = ElementTheme.Dark,

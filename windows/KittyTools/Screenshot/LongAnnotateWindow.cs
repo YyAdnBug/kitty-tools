@@ -326,16 +326,16 @@ internal sealed class LongAnnotateWindow
     /// 开一扇长图标注。bgra / 宽高是没画标注的原图，annotations 是当初画的（长图像素坐标），historyId 是截图历史里那一条
     /// （出图时回写；没记历史时 null），png 是原图编好的（没画标注时直接用）。fromHistory：从截图历史打开改标注的（多一颗「完成」，
     /// PLAN-v29 S8；长截图拼完按「标注」的没有）。
-    /// 已经开着一扇（PLAN-v42 R220，mac 45c3232b E11）：改过的（画过标注、裁过）不被顶掉，提到前面、说一声，交回 false；
-    /// 没改过的照旧换掉。原来一律只把开着的那扇提到前面、新的一声不响地不开。
+    /// 已经开着一扇（PLAN-v42 R220，mac 45c3232b E11）：改过的（画过标注、裁过、正打着字）不被顶掉，提到前面、说一声，交回 false；
+    /// 没改过的照旧换掉。原来一律只把开着的那扇提到前面、新的一声不响地不开。打开时出错（已经说过「长图标注打不开」）交回 null。
     /// </summary>
-    public static bool Open(
+    public static bool? Open(
         byte[] bgra, int width, int height, double scale, IEnumerable<Annotation> annotations, string? historyId, byte[]? png,
         bool fromHistory = false)
     {
         if (_instance is { } open)
         {
-            if (open._document.CanUndo || open._cropped)
+            if (open.IsChanged)
             {
                 open._window.Activate();
                 NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
@@ -358,9 +358,24 @@ internal sealed class LongAnnotateWindow
             Log.Error("screenshot.long-annotate-failed", ex);
             _instance = null;
             NoticeHost.Show(T("长图标注打不开"), T("可以先拷贝或钉出来看"), NoticeTone.Warning);
+            return null;
+        }
+
+        return true;
+    }
+
+    /// <summary>改过没有：画过标注、裁过、正打着还没收下的字（E11；Esc 按两下才放弃也是这个口径）。</summary>
+    private bool IsChanged => _document.CanUndo || _cropped || !string.IsNullOrWhiteSpace(_editor?.Text);
+
+    /// <summary>开着一扇、而且改过：提到前面，交回 true（截图历史开别的那张之前问它，ScreenshotSession.RefusesEdit）。</summary>
+    internal static bool FrontIfChanged()
+    {
+        if (_instance is not { IsChanged: true } open)
+        {
             return false;
         }
 
+        open._window.Activate();
         return true;
     }
 
@@ -1541,7 +1556,7 @@ internal sealed class LongAnnotateWindow
         }
 
         var now = Environment.TickCount64;
-        if ((_document.CanUndo || _cropped) && now - _escapeArmedAt > 2000)
+        if (IsChanged && now - _escapeArmedAt > 2000)
         {
             _escapeArmedAt = now;
             ShowHint(T("再按一次 Esc 放弃这次的标注"));

@@ -24,7 +24,7 @@ internal static partial class ShotFeedback
     {
         PlayShutter();
         var placement = SettingsService.Current.ShotPlacement;
-        if (placement == "clothesline" && Clothesline.Peg(png, origin))
+        if (placement == "clothesline" && Clothesline.Peg(png, origin, savedPath))
         {
             return;
         }

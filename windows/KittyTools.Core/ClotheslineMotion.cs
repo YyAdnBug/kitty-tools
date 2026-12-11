@@ -118,13 +118,14 @@ public sealed class ClotheslineMotion
     }
 
     /// <summary>
-    /// 挂上一张（mac catchCard，Windows 不飞过来：横向速度是 0、往下的速度按最小的一半给）：卡片落在 x，那儿往下砸一下。
+    /// 挂上一张（mac catchCard，Windows 不飞过来：横向速度是 0、往下的速度按最小的一半给）：卡片落在 x（左边），
+    /// 那一排在夹子那一点 pin 往下砸一下（mac 砸的是夹子落的那一点，不是卡片左边）。
     /// </summary>
-    public void Catch(string id, double x, int segment)
+    public void Catch(string id, double x, double pin, int segment)
     {
         _cards[id] = new Card { X = new Spring(x), Target = x };
         var rope = 2 * Math.PI / RopePeriod;
-        _bumps.Add(new Bump { X = x, Segment = segment, Depth = new Spring(0, Dip * rope * 0.5) });
+        _bumps.Add(new Bump { X = pin, Segment = segment, Depth = new Spring(0, Dip * rope * 0.5) });
     }
 
     /// <summary>取下：那儿往上一弹（卡片自己的离场是窗口往下坠，不在这里）。</summary>

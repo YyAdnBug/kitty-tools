@@ -267,9 +267,11 @@ public sealed class ClotheslineTests
         // 挂上来那儿往下砸，再弹回、停
         var deepest = 0.0;
         var caught = new ClotheslineMotion();
-        caught.Catch("a", 200, 0);
+        caught.Catch("a", 160, 200, 0);
         Assert.AreEqual(0, caught.Offset(200, 0, 0, 646), 1e-9);
         var frames = Run(caught, () => deepest = Math.Max(deepest, caught.Offset(200, 0, 0, 646)));
+        // 砸的是夹子那一点（200），不是卡片左边（160）
+        Assert.AreEqual(160, caught.X("a"));
         Assert.IsTrue(deepest > 2 && deepest <= ClotheslineMotion.Dip, $"最深压下去 {deepest}");
         Assert.IsTrue(frames < 180, $"{frames} 帧才停");
     }

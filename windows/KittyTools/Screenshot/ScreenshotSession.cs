@@ -138,12 +138,15 @@ internal sealed class ScreenshotSession
         {
             Log.Error("screenshot.capture-failed", ex);
             ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
+            TrayMenu.Close();
             return;
         }
         if (screens.Count == 0)
         {
             NoticeHost.Show(T("没能截图"), T("抓不到屏幕内容"), NoticeTone.Error);
             ShellRuntime.Instance?.HotKeys.RegisterAll(SettingsService.Current);
+            // 没截成也收起开着的托盘菜单（mac 失败时同样收）
+            TrayMenu.Close();
             return;
         }
 
@@ -178,6 +181,29 @@ internal sealed class ScreenshotSession
         }
     }
 
+    /// <summary>
+    /// 开一张去改标注会不会被拒（E11）：截图遮罩里正在改的那张改过了（标注变了、裁了、正打着字），或者长图标注那扇改过了（mac 只有一个标注遮罩，
+    /// Windows 两套编辑器一起算），就提到前面、说「先完成或放弃正在标的那张」，交回 true。角落缩略图「改标注」先问它，被拒就不收卡片（mac 卡片留着）。
+    /// </summary>
+    internal static bool RefusesEdit()
+    {
+        if (_current is { IsEditingHistory: true } open &&
+            (open._overlays.Any(overlay => overlay.IsChanged) || (open.HasSelection && open.Selection != open._editingRect)))
+        {
+            NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
+            open._overlays.FirstOrDefault()?.Activate();
+            return true;
+        }
+
+        if (LongAnnotateWindow.FrontIfChanged())
+        {
+            NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>按下快捷键的那一刻（TickCount64；遮罩露出来时记日志用）。</summary>
     public long BeganAt { get; private init; } = Environment.TickCount64;
 
@@ -209,15 +235,13 @@ internal sealed class ScreenshotSession
     {
         // 已经在改另一张（PLAN-v42 R220，mac 45c3232b E11）：改过的不被顶掉，提到前面、说一声；一笔没改的照旧换掉。
         // 原来不管改没改都一声不响地不开（多屏时另一块屏上双击历史里的另一张，像是点了没反应）。
+        if (RefusesEdit())
+        {
+            return;
+        }
+
         if (_current is { IsEditingHistory: true } open && !TranslateHost.IsSelectionBusy)
         {
-            if (open._overlays.Any(overlay => overlay.IsChanged))
-            {
-                NoticeHost.Show(T("先完成或放弃正在标的那张"), string.Empty, NoticeTone.Warning);
-                open._overlays.FirstOrDefault()?.Activate();
-                return;
-            }
-
             open.Finish();
         }
 
@@ -812,6 +836,7 @@ internal sealed class ScreenshotSession
         catch (Exception ex)
         {
             Log.Error("screenshot.last-failed", ex);
+            TrayMenu.Close();
             return;
         }
 
@@ -995,7 +1020,7 @@ internal sealed class ScreenshotSession
             var id = ShotHistory.IsOn
                 ? await ShotHistory.RecordAsync(png, frame.Width, frame.Height, scale, ShotKind.Scroll, source: _sourceName)
                 : null;
-            if (!LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png))
+            if (LongAnnotateWindow.Open(bgra, frame.Width, frame.Height, scale, Array.Empty<Annotation>(), id, png) == false)
             {
                 // 开着的那扇改过、没开成（PLAN-v42 R220，mac E11 keepRefusedAnnotate）：别让刚拼好的长图就这么丢了——
                 // 在截图历史里就说去那里标，不在（历史关着、没记成）就存进截图文件夹、给文件
