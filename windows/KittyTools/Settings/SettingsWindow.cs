@@ -2605,7 +2605,7 @@ internal sealed partial class SettingsWindow : Window
         SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
         // 页头那一句是现状（mac WebSearchPage：摘要，空着时「还没有」）
         var shownEngines = SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults();
-        AddSubpageTitle(T("网页搜索与快捷链接"), shownEngines.Count == 0 ? T("还没有") : WebSearch.Summary(shownEngines), "launcher", "web");
+        AddSubpageTitle(T("网页搜索与快捷链接"), shownEngines.Count == 0 ? T("还没有") : WebSearch.Summary(shownEngines), "launcher", "web", gated: true);
         var settings = SettingsService.Current;
         var engines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Select(Copy).ToList();
         _shownEngines = settings.LauncherSearchEngines;
@@ -2632,20 +2632,9 @@ internal sealed partial class SettingsWindow : Window
             BuildPage("launcher");
         }
 
-        if (engines.Count > 0)
-        {
-            var engineRows = engines.Select((_, index) => EngineRow(engines, index, Persist, Save)).ToList();
-            _content.Children.Add(ReorderableList(engineRows, T("网页搜索与快捷链接（拖动排序）"), order =>
-            {
-                var reordered = order.Select(index => engines[index]).ToList();
-                engines.Clear();
-                engines.AddRange(reordered);
-                Persist();
-            }));
-        }
-
-        var add = new Button { Content = T("＋ 添加搜索或快捷链接") };
+        var add = new Button();
         AutomationProperties.SetName(add, T("添加搜索或快捷链接"));
+        ToolTipService.SetToolTip(add, T("添加搜索或快捷链接"));
         var addMenu = new MenuFlyout();
         foreach (var preset in WebSearch.Presets.Where(preset => engines.All(engine => engine.Id != preset.Id)))
         {
@@ -2680,6 +2669,13 @@ internal sealed partial class SettingsWindow : Window
             Persist();
         };
         addMenu.Items.Add(custom);
+
+        // 「有本地结果时也显示兜底搜索」和列表在同一个框里（mac WebSearchPage 同一个 Section；复查启动器 7、L506）
+        var fallbackRow = SettingsUi.Card(T("有本地结果时也显示兜底搜索"), string.Empty, SettingsUi.Toggle(settings.LauncherFallbackAlways, isOn =>
+        {
+            settings.LauncherFallbackAlways = isOn;
+            SettingsService.Save();
+        }, T("有本地结果时也显示兜底搜索")));
         if (engines.Count == 0)
         {
             // 整个列表空着：探头猫 + 正中一颗「添加…」，下面那颗「＋ 添加」不放（设置焕新 A6，mac WebSearchPage 的 EmptyIllustration）
@@ -2687,23 +2683,64 @@ internal sealed partial class SettingsWindow : Window
             first.Flyout = addMenu;
             // 这一页上面没有组标题：给猫冒出框沿的那一截让出地方
             _content.Children.Add(new Border { Height = 28 });
-            _content.Children.Add(SettingsUi.EmptyList(T("还没有网页搜索"), T("加一个网址，在启动器里输关键词就能直接搜"), first));
+            _content.Children.Add(SettingsUi.EmptyList(T("还没有网页搜索"), T("加一个网址，在启动器里输关键词就能直接搜"), fallbackRow, [first]));
         }
         else
         {
+            var engineRows = engines.Select((_, index) => EngineRow(engines, index, Persist, Save)).ToList();
+            var list = ReorderableList(engineRows, T("网页搜索与快捷链接（拖动排序）"), order =>
+            {
+                var reordered = order.Select(index => engines[index]).ToList();
+                engines.Clear();
+                engines.AddRange(reordered);
+                Persist();
+            });
             add.Flyout = addMenu;
-            _content.Children.Add(ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add, T("删除所选的一条")));
+            _content.Children.Add(ListInBox(list, engineRows, ListEditBar(T("网页搜索与快捷链接（拖动排序）"), add, T("删除所选的一条")), fallbackRow));
         }
 
-        AddToggle(T("有本地结果时也显示兜底搜索"), string.Empty,
-            settings.LauncherFallbackAlways,
-            isOn =>
-            {
-                settings.LauncherFallbackAlways = isOn;
-                SettingsService.Save();
-            });
+        // 右键能上移、下移、删除那句在每一行的读屏提示里（EngineRow），页脚照 mac 原句（复查 L942）
         _content.Children.Add(SettingsUi.Footnote(
-            T("网址里有 {query} 的是搜索（「关键词 空格 内容」直达，开关 = 没有本地结果时兜底），没有的是快捷链接。搜索的关键词重复时用靠前的，拖动一行改顺序；点一行改名称、关键词和网址，右键可以上移、下移和删除。")));
+            T("网址里有 {query} 的是搜索（「关键词 空格 内容」直达，开关 = 没有本地结果时兜底），没有的是快捷链接。拖动调整顺序，搜索的关键词重复时用靠前的；点一行编辑。")));
+    }
+
+    /// <summary>
+    /// 有序列表、下面的「+ −」条、再往下几行放进同一个分组框（mac 分组表单里一个 Section：List、ListEditBar、Toggle 各是一行，行间细线）：
+    /// 列表的行去掉自己的外框（框由这里画），部件之间隔一条发丝线。只用在网页搜索（别的有序列表的「+ −」条还在框外）。
+    /// </summary>
+    private static Border ListInBox(ListView list, IReadOnlyList<Border> rows, FrameworkElement bar, params Border[] after)
+    {
+        foreach (var row in rows)
+        {
+            // 框线由外面画；第一行的上圆角留着（底色别盖住框的圆角），下面不圆
+            row.BorderThickness = new Thickness(0);
+            row.CornerRadius = new CornerRadius(row.CornerRadius.TopLeft, row.CornerRadius.TopRight, 0, 0);
+        }
+
+        var hairline = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
+        var column = new StackPanel();
+        column.Children.Add(list);
+        column.Children.Add(new Border { Height = 1, Margin = new Thickness(12, 0, 12, 0), Background = hairline });
+        // 「+」的墨迹对上面那一列图标的左边线（mac ListEditBar 往左让出格子里的留白）
+        bar.Margin = new Thickness(6, 4, 12, 4);
+        column.Children.Add(bar);
+        foreach (var row in after)
+        {
+            row.BorderThickness = new Thickness(0);
+            row.CornerRadius = new CornerRadius(0);
+            row.Background = null;
+            column.Children.Add(new Border { Height = 1, Margin = new Thickness(12, 0, 12, 0), Background = hairline });
+            column.Children.Add(row);
+        }
+
+        return new Border
+        {
+            Background = SettingsUi.BoxBackground(),
+            BorderBrush = hairline,
+            BorderThickness = new Thickness(1),
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            Child = column,
+        };
     }
 
     /// <summary>
@@ -2785,8 +2822,8 @@ internal sealed partial class SettingsWindow : Window
 
         // 应用、网页搜索与快捷链接、脚本命令、命令和别名：四行推进连在一组（PLAN-v28 §1.6）
         _content.Children.Add(new Border { Height = 8 });
-        Anchor("launcher.apps", AddSubpageRow(T("应用"), AppsSummary(settings), () => OpenLauncherSubpage("apps"),
-            SettingsSummary.Apps(settings.LauncherAppAliases?.Count ?? 0)));
+        // 别名数写在小字里、行尾不再重复（复查启动器 5）
+        Anchor("launcher.apps", AddSubpageRow(SettingsIndex.SubpageTitle("launcher", "apps"), AppsSummary(settings), () => OpenLauncherSubpage("apps")));
         Anchor("launcher.webSearch", AddSubpageRow(T("网页搜索与快捷链接"), WebSearch.Summary(settings.LauncherSearchEngines ?? WebSearch.Defaults()),
             () => OpenLauncherSubpage("web")));
         AddScriptsRow();
@@ -2838,7 +2875,10 @@ internal sealed partial class SettingsWindow : Window
             LauncherUsageStore.Instance?.Clear();
             NoticeHost.Show(T("已清空"), T("「常用」从头开始学"), NoticeTone.Normal);
         };
-        _content.Children.Add(Ungated(Anchor("launcher.clearUsage", SettingsUi.Card(T("使用记录"), T("「常用」和排序从头开始学"), clear))));
+        // 「使用记录」单独一组：一整行危险色的「清空使用记录…」+ 页脚（mac LauncherTab advanced，复查启动器 8、L917）；管数据，功能关着也能清
+        _content.Children.Add(Ungated(SettingsUi.Section(T("使用记录"))));
+        _content.Children.Add(Ungated(Anchor("launcher.clearUsage", SettingsUi.Row(clear))));
+        _content.Children.Add(Ungated(SettingsUi.Footnote(T("「常用」和按使用习惯的排序会从头开始学，收藏不动。"))));
     }
 
     /// <summary>
@@ -3043,10 +3083,15 @@ internal sealed partial class SettingsWindow : Window
     private void AddBrowserRows(Settings settings, BrowserInfo browser)
     {
         // 开关一变只原地改这两行（说明文字、历史那一行露不露），不重建整页（2026-10-29 用户反馈：别的开关跟着闪）。
+        // 行首 16 的浏览器图标（mac browserRows，复查启动器 6、L908）：图标 16 + 间距 12 = 下面「也搜浏览历史」缩进的 28
+        var browserIcon = new Image { Width = 16, Height = 16, Stretch = Stretch.Uniform };
+        AutomationProperties.SetAccessibilityView(browserIcon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        _ = LoadBrowserIconAsync(browserIcon, browser);
         var bookmarkCard = SettingsUi.Card(
             browser.Name,
             string.Empty,
-            SettingsUi.Toggle(Browsers.BookmarkIds(settings).Contains(browser.Id), isOn =>
+            leading: browserIcon,
+            control: SettingsUi.Toggle(Browsers.BookmarkIds(settings).Contains(browser.Id), isOn =>
             {
                 var ids = Browsers.BookmarkIds(settings).Where(id => id != browser.Id).ToList();
                 if (isOn)
@@ -3059,6 +3104,11 @@ internal sealed partial class SettingsWindow : Window
                 RefreshAllBrowserRows();
                 _ = RefreshBrowsersAsync(settings);
             }, T("读 {0} 的书签", browser.Name)));
+        if (bookmarkCard.Child is Grid bookmarkGrid)
+        {
+            bookmarkGrid.ColumnSpacing = 12;
+        }
+
         var historyCard = SettingsUi.Card(
             T("也搜浏览历史"),
             string.Empty,
@@ -3097,6 +3147,54 @@ internal sealed partial class SettingsWindow : Window
 
         _browserRefreshers.Add(Refresh);
         Refresh();
+    }
+
+    /// <summary>
+    /// 浏览器的图标（mac NSWorkspace.icon(forFile:)）：exe 照系统 App Paths 里登记的找（Edge msedge.exe、Chrome chrome.exe……），
+    /// 在线程池里读注册表、取图标。ponytail：只认 App Paths，没登记的（绿色版）不画图标，要更全再查 StartMenuInternet。
+    /// </summary>
+    private static async Task LoadBrowserIconAsync(Image image, BrowserInfo browser)
+    {
+        var exe = browser.Id switch
+        {
+            "edge" => "msedge.exe",
+            "chrome" => "chrome.exe",
+            "firefox" => "firefox.exe",
+            "brave" => "brave.exe",
+            "vivaldi" => "vivaldi.exe",
+            "opera" => "opera.exe",
+            _ => null,
+        };
+        if (exe is null)
+        {
+            return;
+        }
+
+        var pixels = MonitorLayout.Pixels(16, Math.Max(1.0, PInvoke.GetDpiForSystem() / 96.0));
+        var png = await Task.Run(() =>
+        {
+            try
+            {
+                foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+                {
+                    using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe);
+                    if (key?.GetValue(null) is string path && path.Trim('"') is var file && File.Exists(file))
+                    {
+                        return ShellIcons.LoadPngFromIconFile(file, 0, pixels);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"settings.browser-icon {ex.GetType().Name}");
+            }
+
+            return null;
+        });
+        if (png is { Length: > 0 })
+        {
+            image.Source = IconSource(png);
+        }
     }
 
     private void RefreshAllBrowserRows()
@@ -3144,14 +3242,23 @@ internal sealed partial class SettingsWindow : Window
             controls.Children.Add(keyCap);
         }
 
-        if (!engine.IsQuicklink)
+        // 快捷链接不参与兜底：开关藏起来但留位置，键帽和别的行上下对齐（mac EngineListRow）
+        var fallback = SettingsUi.Toggle(engine.Fallback, isOn =>
         {
-            controls.Children.Add(SettingsUi.Toggle(engine.Fallback, isOn =>
-            {
-                engine.Fallback = isOn;
-                save();
-            }, T("「{0}」没有本地结果时兜底", WebSearch.Title(engine))));
+            engine.Fallback = isOn;
+            save();
+        }, T("「{0}」没有本地结果时兜底", WebSearch.Title(engine)));
+        ToolTipService.SetToolTip(fallback, T("没有本地结果时用它搜索"));
+        if (engine.IsQuicklink)
+        {
+            fallback.Opacity = 0;
+            fallback.IsEnabled = false;
+            fallback.IsHitTestVisible = false;
+            AutomationProperties.SetAccessibilityView(fallback, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         }
+
+        controls.Children.Add(fallback);
+        controls.Children.Add(new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 11, Foreground = Theme.TertiaryText(), VerticalAlignment = VerticalAlignment.Center });
 
         void EditAsync() => OpenDetail("launcher-web", engine.Id);
 
@@ -3180,12 +3287,24 @@ internal sealed partial class SettingsWindow : Window
             persist();
         }
 
+        // 行首 24 的网站图标或种类色块（mac EngineListRow，复查 L939）
         var card = SettingsUi.Card(
             WebSearch.Title(engine),
             problem ?? WebSearch.KindTitle(engine),
             controls,
             EditAsync,
+            leading: EngineTile(engine, 24),
             problem: problem is not null);
+        if (card.Child is Grid cells)
+        {
+            cells.ColumnSpacing = 10;
+            // 没填名称时「未命名」用次要字色（mac EngineListRow）
+            if (engine.Name.Trim().Length == 0 && cells.Children.OfType<StackPanel>().FirstOrDefault()?.Children.FirstOrDefault() is TextBlock heading)
+            {
+                heading.Foreground = Theme.SecondaryText();
+            }
+        }
+
         AutomationProperties.SetHelpText(card, T("点一下或按 Enter 编辑；拖动或 Alt + 上下箭头排序；Delete 删除；右键有上移、下移和删除"));
 
         var menu = new MenuFlyout();
@@ -3217,7 +3336,40 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 一条网页搜索 / 快捷链接的详情页（PLAN-v23 E1，mac SearchEngineDetail）：名称、关键词、网址 ｜ 删除；页头写现在有什么问题（橙字，不拦着）。
+    /// 一条搜索 / 快捷链接的图标（mac SearchEngineDetail.tile）：网址的网站图标（本机浏览器的图标库、剪贴板链接预览取到的，不联网，同启动器的 SiteIcons），
+    /// 没有就是种类色块——搜索是网页搜索色的放大镜，文件夹路径是通用灰的文件夹，网址快捷链接是网址青的链接。
+    /// </summary>
+    private static FrameworkElement EngineTile(KittyTools.Core.SearchEngine engine, double size)
+    {
+        var target = engine.UrlTemplate.Trim();
+        var fallback = !engine.IsQuicklink ? KindTile.Create("search", Glyphs.Search, size)
+            : WebSearch.IsPathLink(target) ? KindTile.Create("general", Glyphs.Folder, size)
+            : KindTile.Create("url", Glyphs.Link, size);
+        if (LauncherText.Host(target.Replace("{query}", "q", StringComparison.Ordinal)) is not { } host)
+        {
+            return fallback;
+        }
+
+        var slot = new Grid { Width = size, Height = size };
+        slot.Children.Add(fallback);
+        void Show()
+        {
+            if (SiteIcons.Peek(host, out _) is { Length: > 0 } bytes)
+            {
+                slot.Children.Clear();
+                slot.Children.Add(new Image { Width = size, Height = size, Stretch = Stretch.Uniform, Source = IconSource(bytes) });
+            }
+        }
+
+        Show();
+        // 还没查过本机浏览器的图标库：后台查，查到了换上
+        SiteIcons.Load([host], Show);
+        return slot;
+    }
+
+    /// <summary>
+    /// 一条网页搜索 / 快捷链接的详情页（PLAN-v23 E1，mac SearchEngineDetail）：页头 40 网站图标 / 种类色块 + 名称（空着写「未命名」）+ 状态
+    /// （有问题橙字，没问题是种类）；一组 名称、关键词、网址、「没有本地结果时用它兜底」（只有搜索有），页脚按种类换 ｜ 删除（自定义的先确认）。
     /// 改了就存；名称空着时存的留原来的。
     /// </summary>
     private void BuildEngineDetail(KittyTools.Core.SearchEngine engine)
@@ -3225,18 +3377,31 @@ internal sealed partial class SettingsWindow : Window
         var draft = Copy(engine);
         var ready = false;
         var lastName = engine.Name;
-        var (headerTitle, hint) = AddDetailHeader(T("网页搜索与快捷链接"), engine.Name.Trim().Length == 0 ? T("新建搜索或快捷链接") : WebSearch.Title(engine));
-        var name = new TextBox { Header = T("名称"), Text = draft.Name, PlaceholderText = T("比如：GitHub") };
-        var keyword = new TextBox { Header = T("关键词（可空）"), Text = draft.Keyword, PlaceholderText = T("比如：gh") };
-        var url = new TextBox
+        var shownName = WebSearch.DisplayName(engine);
+        var icon = new ContentControl { Content = EngineTile(engine, 40), IsTabStop = false };
+        var iconKey = EngineTileKey(engine);
+        var (headerTitle, hint) = AddDetailHeader(T("网页搜索与快捷链接"), WebSearch.Title(engine), icon);
+        // 名称框：没改过名字的预设显示翻好的（D6：存的是中文，只翻显示），不动它就照存的留着（mac name(of:)）
+        var name = new TextBox { Text = shownName, PlaceholderText = T("如 GitHub"), Width = 280 };
+        var keyword = new TextBox { Text = draft.Keyword, PlaceholderText = T("可不填"), Width = 280 };
+        var url = new TextBox { Text = draft.UrlTemplate, PlaceholderText = "https://example.com/search?q={query}", Width = 280 };
+        AutomationProperties.SetName(name, T("名称"));
+        AutomationProperties.SetName(keyword, T("关键词"));
+        AutomationProperties.SetName(url, T("网址"));
+        _content.Children.Add(SettingsUi.Card(T("名称"), string.Empty, name));
+        _content.Children.Add(SettingsUi.Card(T("关键词"), string.Empty, keyword));
+        _content.Children.Add(SettingsUi.Card(T("网址"), string.Empty, url));
+        var fallback = SettingsUi.Toggle(draft.Fallback, _ => { }, T("没有本地结果时用它兜底"));
+        var fallbackRow = SettingsUi.Card(T("没有本地结果时用它兜底"), string.Empty, fallback);
+        _content.Children.Add(fallbackRow);
+        var footnote = (TextBlock)SettingsUi.Footnote(string.Empty);
+        _content.Children.Add(footnote);
+        fallback.Toggled += (_, _) =>
         {
-            Header = T("网址"),
-            Text = draft.UrlTemplate,
-            PlaceholderText = "https://github.com/search?q={query}",
+            draft.Fallback = fallback.IsOn;
+            Validate();
         };
-        AddDetailSection(null, name, keyword, url,
-            SettingsUi.Footnote(T("网址里放 {query} 就是搜索（「关键词 空格 内容」直达），不放就是快捷链接；也可以填 C:\\ 这类文件夹路径。")));
-        AddDetailDelete(T("删除"), !WebSearch.IsPreset(engine.Id), T("删除「{0}」？", WebSearch.Title(engine)), T("自定义的搜索删掉就找不回来了。"), () =>
+        AddDetailDelete(T("删除"), !WebSearch.IsPreset(engine.Id), T("删除「{0}」？", WebSearch.Title(engine)), T("自定义的名称、关键词和网址删掉就找不回来了。"), () =>
         {
             var settings = SettingsService.Current;
             settings.LauncherSearchEngines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Where(item => item.Id != engine.Id).Select(Copy).ToList();
@@ -3247,7 +3412,7 @@ internal sealed partial class SettingsWindow : Window
 
         void Validate()
         {
-            draft.Name = name.Text;
+            draft.Name = name.Text == shownName ? engine.Name : name.Text;
             draft.Keyword = keyword.Text.Trim();
             draft.UrlTemplate = url.Text.Trim();
             // 改了就存（E1）：名称空着时存的留原来的；别的问题照存、页头橙字（mac 同样不拦）
@@ -3261,9 +3426,20 @@ internal sealed partial class SettingsWindow : Window
             var list = SettingsService.Current.LauncherSearchEngines ?? WebSearch.Defaults();
             var others = list.Select(item => item.Id == engine.Id ? draft : item).ToList();
             var problem = WebSearch.Problem(draft, others);
-            headerTitle.Text = saving.Name.Length > 0 ? WebSearch.Title(saving) : T("新建搜索或快捷链接");
-            hint.Text = problem ?? (saving.IsQuicklink ? T("快捷链接：打关键词直接打开") : T("搜索：「关键词 空格 内容」直达"));
+            headerTitle.Text = WebSearch.Title(draft);
+            hint.Text = problem ?? WebSearch.KindTitle(draft);
             hint.Foreground = problem is null ? Theme.SecondaryText() : Theme.Caution();
+            // 只有搜索有兜底；页脚按种类换（mac SearchEngineDetail）
+            fallbackRow.Visibility = draft.IsQuicklink ? Visibility.Collapsed : Visibility.Visible;
+            footnote.Text = draft.IsQuicklink
+                ? T("网址里没有 {query}：快捷链接，搜名字或关键词直接打开这个网址（也可以填 C:\\ 这类文件夹路径）。")
+                : T("网址里有 {query}：搜索，输入「关键词 空格 内容」时内容替换进 {query}。");
+            if (EngineTileKey(draft) != iconKey)
+            {
+                iconKey = EngineTileKey(draft);
+                icon.Content = EngineTile(draft, 40);
+            }
+
             if (!ready)
             {
                 return;
@@ -3279,7 +3455,6 @@ internal sealed partial class SettingsWindow : Window
                     return;
                 }
 
-                saving.Fallback = current[index].Fallback;
                 current[index] = saving;
                 settings.LauncherSearchEngines = current;
                 _shownEngines = current;
@@ -3292,6 +3467,14 @@ internal sealed partial class SettingsWindow : Window
         url.TextChanged += (_, _) => Validate();
         Validate();
         ready = true;
+    }
+
+    /// <summary>详情页页头的图标画的是什么（网站的主机 / 种类）：变了才换一个（打字时不每个字重建）。</summary>
+    private static string EngineTileKey(KittyTools.Core.SearchEngine engine)
+    {
+        var target = engine.UrlTemplate.Trim();
+        return LauncherText.Host(target.Replace("{query}", "q", StringComparison.Ordinal)) is { } host ? "site:" + host
+            : !engine.IsQuicklink ? "search" : WebSearch.IsPathLink(target) ? "path" : "link";
     }
 
     /// <summary>

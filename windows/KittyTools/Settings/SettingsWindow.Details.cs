@@ -28,8 +28,24 @@ internal sealed partial class SettingsWindow
     private void OpenDetail(string page, string id)
     {
         _detail = (page, id);
-        BuildPage(page);
+        BuildDetailPage(page);
         _scroll.ChangeView(null, 0, null, disableAnimation: true);
+    }
+
+    /// <summary>
+    /// 建详情所在的那一页：网页搜索的详情在 启动器 › 网页搜索与快捷链接 这个子页里（mac WebSearchPage 推进 SearchEngineDetail），
+    /// 没有叫 launcher-web 的页——直接 BuildPage("launcher-web") 会落到默认的通用页（复查 B1）。
+    /// </summary>
+    private void BuildDetailPage(string page)
+    {
+        if (page == "launcher-web")
+        {
+            _launcherSubpage = "web";
+            BuildPage("launcher");
+            return;
+        }
+
+        BuildPage(page);
     }
 
     /// <summary>回列表（「‹」、Alt + ←、删除之后）。</summary>
@@ -42,7 +58,7 @@ internal sealed partial class SettingsWindow
 
         FlushDetail();
         _detail = null;
-        BuildPage(detail.Page);
+        BuildDetailPage(detail.Page);
     }
 
     /// <summary>改了：停手 300 ms 再存（打字时不每个字写一次设置）。</summary>

@@ -899,7 +899,13 @@ internal static class SettingsUi
     /// 整个列表空着（mac EmptyIllustration + catOnBox，设置焕新 A6）：一块分组框，里面一句标题 + 一句小字 + 正中几颗淡粉按钮；
     /// 探头猫趴在框的上沿往下看（头在框后面、爪子搭在框沿上），指针在框里时眼睛跟着看。放在组标题下面。
     /// </summary>
-    public static FrameworkElement EmptyList(string title, string detail, params Button[] actions)
+    public static FrameworkElement EmptyList(string title, string detail, params Button[] actions) => EmptyList(title, detail, null, actions);
+
+    /// <summary>
+    /// 同上，footer：同一组里跟在列表后面的那一行（网页搜索的「有本地结果时也显示兜底搜索」，mac 和空列表在同一个 Section 里），
+    /// 放进同一个框、上面隔一条发丝线；它自己的框线、圆角、底色去掉（框由这里画）。
+    /// </summary>
+    public static FrameworkElement EmptyList(string title, string detail, Border? footer, Button[] actions)
     {
         const double catWidth = 84;
         var cat = new PeekingCat(catWidth);
@@ -923,13 +929,31 @@ internal static class SettingsUi
         }
 
         body.Children.Add(row);
+        var hairline = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
+        UIElement inside = body;
+        if (footer is not null)
+        {
+            footer.BorderThickness = new Thickness(0);
+            footer.CornerRadius = new CornerRadius(0);
+            footer.Background = null;
+            inside = new StackPanel
+            {
+                Children =
+                {
+                    body,
+                    new Border { Height = 1, Margin = new Thickness(12, 0, 12, 0), Background = hairline },
+                    footer,
+                },
+            };
+        }
+
         var box = new Border
         {
             Background = BoxBackground(),
-            BorderBrush = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0)),
+            BorderBrush = hairline,
             BorderThickness = new Thickness(1),
             CornerRadius = Theme.Corner("Kitty.Corner.Card"),
-            Child = body,
+            Child = inside,
             Margin = new Thickness(0, edge, 0, 0),
         };
         AutomationProperties.SetName(box, title);
