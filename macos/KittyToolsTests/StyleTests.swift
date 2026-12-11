@@ -92,7 +92,7 @@ struct StyleTests {
     }
     // SwiftUI 内容（铺满）+ 左右两条拖边（毛玻璃自己也有子视图，按类型数）
     let names = background.subviews.map { String(describing: type(of: $0)) }
-    #expect(names.filter { $0.hasPrefix("NSHostingView") }.count == 1, "\(names)")
+    #expect(names.filter { $0.hasPrefix("PanelHost") }.count == 1, "\(names)")
     #expect(names.filter { $0 == "ResizeEdge" }.count == 2, "\(names)")
   }
 
