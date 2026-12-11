@@ -1,6 +1,7 @@
 // 大模型翻译（用户自建 AI 实例：OpenAI 兼容 / Azure OpenAI / Anthropic），SSE 流式输出。
-// 也提供智谱内置复用的流式请求：按服务地址分档关闭「思考」，只有 400 / 422 才降一档重试，
-// 成功的档位按「地址 + 模型」记在内存里，下次直接从它开始。按地址认厂商的表（AIVendor）也在这里，服务 logo 共用。
+// 也提供智谱内置复用的流式请求：按服务地址分档关闭「思考」，服务不认我们多带的参数时换一种带法重发（`retry`：
+// 思考参数被拒降一档、max_tokens 被拒去掉它），成功的带法按「地址 + 模型」记在内存里，下次直接从它开始。
+// 按地址认厂商的表（AIVendor）也在这里，服务 logo 共用。
 // 流里的约定：每次给出到目前为止的整段译文；空串 = 模型在思考、还没有正文（reasoning 字段或开头的 <think> 段，
 // 卡片显示「思考中」）；输出到上限（finish_reason = length / stop_reason = max_tokens）时先给出半截、再抛 TranslateError.truncated。
 
@@ -74,7 +75,8 @@ nonisolated enum AIService {
       ]
       return chatStream(
         url: url, headers: ["x-api-key": key, "anthropic-version": "2023-06-01"], body: body,
-        tiers: tiers(url, aiProtocol, model), model: model, delta: anthropicDelta)
+        tiers: tiers(url, aiProtocol, model), model: model, keepsMaxTokens: true,
+        delta: anthropicDelta)
     }
   }
 
@@ -141,34 +143,54 @@ nonisolated enum AIService {
 
   // MARK: 共用的流式请求
 
-  private static let workingTier = Mutex<[String: Int]>([:])
+  private static let workingAttempt = Mutex<[String: Attempt]>([:])
 
+  /// 一次请求怎么带参数：关思考的第几档（`tiers` 的下标），去没去掉 max_tokens
+  nonisolated struct Attempt: Equatable, Sendable {
+    var tier = 0
+    var dropsMaxTokens = false
+  }
+
+  /// keepsMaxTokens：max_tokens 是必填的（Anthropic 协议），被拒也不去掉
   static func chatStream(
     url: URL, headers: [String: String], body: [String: Any], tiers: [[String: Any]], model: String,
-    delta: @escaping @Sendable ([String: Any]) -> StreamDelta
+    keepsMaxTokens: Bool = false, delta: @escaping @Sendable ([String: Any]) -> StreamDelta
   ) -> AsyncThrowingStream<String, Error> {
     let cacheKey = "\(url.absoluteString)\n\(model)"
     let headers = headers.merging(openCodeHeaders(url)) { $1 }
-    let requests = tiers.map { tier in
-      HTTP.request(url, headers: headers, json: body.merging(tier) { $1 })
+    let canDrop = !keepsMaxTokens && body["max_tokens"] != nil
+    let tierCount = tiers.count  // tiers 不是 Sendable，任务里只用档数
+    // 请求体不是 Sendable：每种带法先编好（[带着 max_tokens, 去掉了]，不能去的两份一样）
+    let requests = [false, true].map { drops in
+      tiers.map { tier in
+        HTTP.request(
+          url, headers: headers,
+          json: requestBody(body, tier: tier, dropsMaxTokens: drops && canDrop))
+      }
     }
     return AsyncThrowingStream { continuation in
       let task = Task {
         do {
-          var tier = workingTier.withLock { $0[cacheKey] } ?? 0
+          var attempt = workingAttempt.withLock { $0[cacheKey] } ?? Attempt()
+          // 同一个地址 + 模型换过协议时档数会变（Azure 4 档、OpenAI 兼容 2 档）：记下的档位别越界
+          attempt.tier = min(attempt.tier, tierCount - 1)
           while true {
+            // 这一次已经露出来的字：露了正文就不重发（卡片的字不能退回去重来）
+            var shown: String?
             do {
-              let events = try await HTTP.events(requests[tier])
-              workingTier.withLock { $0[cacheKey] = tier }
+              let events = try await HTTP.events(
+                requests[attempt.dropsMaxTokens ? 1 : 0][attempt.tier])
+              workingAttempt.withLock { $0[cacheKey] = attempt }
               var text = StreamingText()
               var truncated = false
-              var shown: String?
               for try await payload in events {
                 guard
                   let object = (try? JSONSerialization.jsonObject(with: Data(payload.utf8)))
                     as? [String: Any]
                 else { continue }
-                if let message = HTTP.message(in: object) { throw TranslateError(message: message) }
+                if let message = HTTP.message(in: object) {
+                  throw TranslateError(message: message, serverMessage: message)
+                }
                 let piece = delta(object)
                 if let content = piece.text { text.append(content) }
                 truncated = truncated || piece.isTruncated
@@ -183,10 +205,13 @@ nonisolated enum AIService {
               continuation.yield(text.final)
               continuation.finish(throwing: truncated ? TranslateError.truncated : nil)
               return
-            } catch let error as TranslateError
-              where [400, 422].contains(error.status) && tier < requests.count - 1
-            {
-              tier += 1
+            } catch let error as TranslateError {
+              guard (shown ?? "").isEmpty,
+                let next = retry(
+                  after: error, attempt, model: model, tiers: tierCount, canDropMaxTokens: canDrop
+                )
+              else { throw error }
+              attempt = next
             }
           }
         } catch {
@@ -195,6 +220,44 @@ nonisolated enum AIService {
       }
       continuation.onTermination = { _ in task.cancel() }
     }
+  }
+
+  /// 服务不认我们多带的参数时换一种带法再发（纯函数，单测喂服务端的原话）；nil = 照常报错。
+  /// - 说明里提到 max_tokens（OpenAI 的推理模型只认 max_completion_tokens，旧的模型网关不替它换）→ 去掉它再发：
+  ///   同 OpenAI 官方地址不传，上限由模型自己定（长文照旧按 `outputTokens` 切段）；
+  /// - 关思考的参数被拒 → 降一档（最后一档什么都不带）：400 / 422，或说明里提到 reasoning / thinking——不看状态码：
+  ///   旧版 LiteLLM 不认的思考档位抛成 500 的 APIConnectionError「Invalid reasoning effort: none」（2026-12-10 用户反馈）。
+  /// 关键词只看服务端的原话（`serverMessage`）；模型名自带关键词的（kimi-k2-thinking、grok-4-fast-reasoning，网关的
+  /// 「过载」「超时」里常带着它）先把模型名去掉再认。自己的「没有返回译文（…思考…）」不算。密钥、地址、额度、超时、
+  /// 网关过载（502 / 503 / 504）不重发。一次翻译最多 tiers + 1 次请求
+  static func retry(
+    after error: TranslateError, _ attempt: Attempt, model: String, tiers: Int,
+    canDropMaxTokens: Bool
+  ) -> Attempt? {
+    if [401, 403, 404, 408, 429, 502, 503, 504].contains(error.status) { return nil }
+    let said = error.serverMessage?.lowercased() ?? ""
+    var next = attempt
+    if canDropMaxTokens, !attempt.dropsMaxTokens, said.contains("max_tokens") {
+      next.dropsMaxTokens = true
+      return next
+    }
+    let keywords = ["reasoning", "thinking"]
+    let name = model.lowercased()
+    let text =
+      keywords.contains(where: name.contains) ? said.replacingOccurrences(of: name, with: "") : said
+    let rejected = [400, 422].contains(error.status) || keywords.contains(where: text.contains)
+    guard rejected, attempt.tier < tiers - 1 else { return nil }
+    next.tier += 1
+    return next
+  }
+
+  /// 这一档的请求体：关思考的参数并进去，去掉 max_tokens 的那种拿掉它
+  static func requestBody(_ body: [String: Any], tier: [String: Any], dropsMaxTokens: Bool)
+    -> [String: Any]
+  {
+    var json = body.merging(tier) { $1 }
+    if dropsMaxTokens { json["max_tokens"] = nil }
+    return json
   }
 
   // MARK: 地址、参数、增量解析
