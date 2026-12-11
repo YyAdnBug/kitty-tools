@@ -237,6 +237,7 @@ extension AppDelegate {
         ? .screenRecord : audioRecorder?.isStarted == true ? .audioRecord : nil,
       recordPaused: recorder?.isPaused ?? audioRecorder?.isPaused ?? false,
       awake: Feature.keepAwake.isOn && keepAwake.sessionEnd != nil,
+      menuBarExpanded: Feature.menuBarTidy.isOn && menuBarTidy.state != .collapsed,
       statusPresets: StatusPreset.load(),
       statusEntersFirst: UserDefaults.standard.bool(forKey: Prefs.statusScreenHotKeyEntersFirst),
       statusExitTitle: statusScreen.exitableTitle,
@@ -287,6 +288,11 @@ extension AppDelegate {
     case .keepAwake: keepAwake.toggle()
     case .appShortcuts: appShortcuts.toggle()
     case .transcribe: transcribeCenter.chooseFiles()
+    case .menuBarTidy: menuBarTidy.toggle()
+    case .menuBarTidyAll: menuBarTidy.expand(all: true)
+    case .menuBarTidyPanel: menuBarTidy.togglePanel()
+    case .menuBarTidyProfile: menuBarTidy.cycleProfile()
+    case .menuBarTidyPresent: menuBarTidy.togglePresenting()
     }
   }
 

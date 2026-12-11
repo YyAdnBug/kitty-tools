@@ -1,10 +1,11 @@
 // 程序坞预览（第九族）的纯函数：两张窗口表怎么并、编号怎么配、坐标换算、缩略图尺寸、全透明判断、缩略图缓存（新鲜的不再截）、
 // 「当 key」事件的字节；关掉功能时面板放掉（只建不显示）；停多久再弹出（2026-11-06）的档位和设置页的写法；
 // 点图标收起前台 App（issue #75）哪一下收、哪一下还原、哪一下照系统原样；
-// 程序坞右边最小化的那一格配哪扇窗口、认不认同一格（2026-12-09）。
+// 程序坞右边最小化的那一格配哪扇窗口、认不认同一格（2026-12-09）；面板装不下内容时贴哪边（2026-12-10，屏外画一张）。
 
 import AppKit
 import ApplicationServices
+import SwiftUI
 import Testing
 
 @testable import KittyTools
@@ -737,4 +738,51 @@ struct DockPreviewTests {
     #expect(DockWindows.nextFront([], excluding: me) == nil)
   }
 
+  /// 换图标时内容当场换、面板还在往新尺寸滑：装不下面板时贴着顶上（程序坞在左右两边时再贴着程序坞那一侧），不被宿主
+  /// 居中——原来内容先跳一截、再跟着窗口走（2026-12-10，同启动器首字抖动）。屏外画一张，两张缩略图一红一蓝，看几个点
+  @Test func overflowingPreviewHugsTheTopAndTheDock() throws {
+    func solid(red: CGFloat, blue: CGFloat) throws -> CGImage {
+      let context = try #require(
+        CGContext(
+          data: nil, width: 280, height: 210, bitsPerComponent: 8, bytesPerRow: 0,
+          space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue))
+      context.setFillColor(CGColor(red: red, green: 0, blue: blue, alpha: 1))
+      context.fill(CGRect(x: 0, y: 0, width: 280, height: 210))
+      return try #require(context.makeImage())
+    }
+    let model = DockPreviewModel()
+    model.appName = "文稿"
+    model.windows = [1, 2].map {
+      DockWindow(id: $0, title: "文稿", state: .shown, size: CGSize(width: 800, height: 600))
+    }
+    model.images = [1: try solid(red: 1, blue: 0), 2: try solid(red: 0, blue: 1)]
+    let thumb = CGSize(width: 280, height: 210)
+    /// 宿主 size 那么大时 point（原点左上）是红（true）、蓝（false）还是都不是（nil）
+    func red(_ edge: DockPreviewLayout.Edge, in size: CGSize, at point: CGPoint) throws -> Bool? {
+      model.edge = edge
+      model.plan = DockPreviewLayout.Plan(
+        thumbs: [thumb, thumb], lines: edge.isHorizontal ? [0..<1] : [0..<1, 1..<2],
+        content: .zero, panel: size)
+      let host = NSHostingView(rootView: DockPreviewView(model: model))
+      host.frame = CGRect(origin: .zero, size: size)
+      host.layoutSubtreeIfNeeded()
+      let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      let scale = CGFloat(bitmap.pixelsWide) / size.width
+      let color = try #require(
+        bitmap.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB))
+      if color.redComponent > 0.8, color.blueComponent < 0.2 { return true }
+      if color.blueComponent > 0.8, color.redComponent < 0.2 { return false }
+      return nil
+    }
+    // 在下面：内容高约 287、面板才 120——贴顶的话最上面 8 点是留白、80 点处是缩略图；居中的话最上面已经是图了
+    let short = CGSize(width: 400, height: 120)
+    #expect(try red(.bottom, in: short, at: CGPoint(x: 200, y: 8)) == nil)
+    #expect(try red(.bottom, in: short, at: CGPoint(x: 200, y: 80)) == true)
+    // 在左右两边：两列共宽约 608、面板才 300——贴着程序坞那一侧露出挨着它的那一列；居中的话两边各裁一半
+    let narrow = CGSize(width: 300, height: 400)
+    #expect(try red(.left, in: narrow, at: CGPoint(x: 200, y: 80)) == true)
+    #expect(try red(.right, in: narrow, at: CGPoint(x: 100, y: 80)) == false)
+  }
 }

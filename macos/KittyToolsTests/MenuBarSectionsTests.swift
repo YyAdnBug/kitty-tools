@@ -1,0 +1,507 @@
+// 菜单栏收纳（插件，2026-12-09）的纯函数：三段名单的存取（导入的文件是不可信输入）、新出现的 App 归哪段、这一刻放行哪些、
+// 小箭头点一下到哪一步、别的收纳工具和「应用程序」文件夹的判断。执行层（白名单、小箭头、辅助功能）不测：会真的改菜单栏。
+
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import KittyTools
+
+struct MenuBarSectionsTests {
+  private let own = "com.yy.kitty-tools.native"
+
+  @Test func roundTripsAndDropsJunk() {
+    let map: [String: MenuBarSections.Section] = [
+      "com.tencent.xinWeChat": .hidden, "io.clash": .alwaysHidden,
+      "com.apple.TextInputMenuAgent": .shown,
+    ]
+    let text = MenuBarSections.encode(map)
+    #expect(MenuBarSections.decode(text) == map)
+    // 同一份名单编出来字节一样（键排好序）
+    #expect(text == MenuBarSections.encode(Dictionary(uniqueKeysWithValues: map.reversed())))
+    // 认不得的段、不像 bundle id 的键、不是 JSON 的都丢掉
+    #expect(
+      MenuBarSections.decode(
+        #"{"a.b": "hidden", "c.d": "sideways", "bad key!": "hidden", "": "shown"}"#)
+        == ["a.b": .hidden])
+    #expect(MenuBarSections.decode("not json") == [:])
+    #expect(MenuBarSections.decode(#"["a.b"]"#) == [:])
+    #expect(!MenuBarSections.isBundleID(String(repeating: "a", count: 256)))
+  }
+
+  @Test func placement() {
+    // 第一次读到的一律常显：不替用户藏
+    for rule in MenuBarSections.NewApps.allCases {
+      #expect(MenuBarSections.placement(rule: rule, firstScan: true) == .shown)
+    }
+    #expect(MenuBarSections.placement(rule: .shown, firstScan: false) == .shown)
+    #expect(MenuBarSections.placement(rule: .hidden, firstScan: false) == .hidden)
+    #expect(MenuBarSections.placement(rule: .ask, firstScan: false) == nil)
+    // 没写进名单的算常显
+    #expect(MenuBarSections.section(of: "x.y", in: [:]) == .shown)
+  }
+
+  @Test func planHidesBySectionAndState() {
+    let running = ["a.shown", "b.hidden", "c.always", "d.unknown", own]
+    let map: [String: MenuBarSections.Section] = [
+      "a.shown": .shown, "b.hidden": .hidden, "c.always": .alwaysHidden, "e.notRunning": .hidden,
+    ]
+    let collapsed = MenuBarSections.plan(
+      running: running, sections: map, state: .collapsed, own: own)
+    #expect(collapsed == .init(holds: true, allowed: ["a.shown", own, "d.unknown"].sorted()))
+    let expanded = MenuBarSections.plan(running: running, sections: map, state: .expanded, own: own)
+    #expect(
+      expanded == .init(holds: true, allowed: ["a.shown", "b.hidden", own, "d.unknown"].sorted()))
+    // 全部展开 = 不开白名单（开着会连带藏掉正在播放、麦克风提示）
+    #expect(
+      MenuBarSections.plan(running: running, sections: map, state: .expandedAll, own: own) == .none)
+  }
+
+  @Test func planHoldsNothingWhenNothingToHide() {
+    // 收着、但要藏的都没在跑：不开白名单
+    let map: [String: MenuBarSections.Section] = ["gone.app": .hidden]
+    #expect(
+      MenuBarSections.plan(running: ["a.b", own], sections: map, state: .collapsed, own: own)
+        == .none)
+    // 展开时只剩「收起」的：不开
+    #expect(
+      MenuBarSections.plan(running: ["a.b"], sections: ["a.b": .hidden], state: .expanded, own: own)
+        == .none)
+    // Kitty 自己被写成收起也照样放行（小箭头得一直在）
+    let plan = MenuBarSections.plan(
+      running: ["a.b", own], sections: ["a.b": .hidden, own: .hidden], state: .collapsed, own: own)
+    #expect(plan == .init(holds: true, allowed: [own]))
+  }
+
+  @Test func toggling() {
+    #expect(MenuBarSections.toggled(.collapsed, all: false) == .expanded)
+    #expect(MenuBarSections.toggled(.collapsed, all: true) == .expandedAll)
+    #expect(MenuBarSections.toggled(.expanded, all: false) == .collapsed)
+    #expect(MenuBarSections.toggled(.expanded, all: true) == .expandedAll)
+    #expect(MenuBarSections.toggled(.expandedAll, all: false) == .collapsed)
+    #expect(MenuBarSections.toggled(.expandedAll, all: true) == .collapsed)
+  }
+
+  @Test func rivalsAndApplicationsFolder() {
+    #expect(MenuBarSections.isRival("com.surteesstudios.Bartender-setapp"))
+    #expect(MenuBarSections.isRival("com.stonerl.Thaw.beta"))
+    #expect(MenuBarSections.isRival("com.jordanbaird.Ice"))
+    #expect(!MenuBarSections.isRival("com.tencent.xinWeChat"))
+    #expect(MenuBarSections.isInApplications("/Applications/Kitty Tools.app"))
+    #expect(MenuBarSections.isInApplications("/System/Library/CoreServices/TextInputMenuAgent.app"))
+    #expect(
+      !MenuBarSections.isInApplications(
+        "/Users/me/Library/Developer/Xcode/DerivedData/x/Kitty Tools Dev.app"))
+    #expect(!MenuBarSections.isInApplications("/Users/me/Downloads/Kitty Tools.app"))
+  }
+
+  /// 15–26 的两条分隔线：收着时收起那条撑开，展开时始终隐藏那条撑开，全部展开都不撑；宽度是屏宽两倍、500–10,000 点
+  @Test func dividerLengths() {
+    #expect(MenuBarSections.dividerLengths(.collapsed, widestScreen: 1512) == (3024, nil))
+    #expect(MenuBarSections.dividerLengths(.expanded, widestScreen: 1512) == (nil, 3024))
+    #expect(MenuBarSections.dividerLengths(.expandedAll, widestScreen: 1512) == (nil, nil))
+    #expect(MenuBarSections.dividerLengths(.collapsed, widestScreen: 6016).hidden == 10_000)
+    #expect(MenuBarSections.dividerLengths(.collapsed, widestScreen: 100).hidden == 500)
+  }
+
+  /// 被刘海挡住：图标和刘海那一块横着、竖着都有重叠；推出屏幕的、没大小的、别的屏上的不算
+  @Test func coveredByNotch() {
+    let notch = CGRect(x: 756, y: 0, width: 200, height: 37)
+    #expect(
+      MenuBarSections.coveredByNotch(
+        [CGRect(x: 900, y: 7, width: 24, height: 24)], notches: [notch]))
+    #expect(
+      MenuBarSections.coveredByNotch(
+        [CGRect(x: 740, y: 7, width: 24, height: 24)], notches: [notch]))
+    // 刘海右边、看得见的
+    #expect(
+      !MenuBarSections.coveredByNotch(
+        [CGRect(x: 1000, y: 7, width: 24, height: 24)], notches: [notch]))
+    // 被分隔线推出屏幕的、读不到位置的
+    #expect(
+      !MenuBarSections.coveredByNotch(
+        [CGRect(x: -9000, y: 7, width: 24, height: 24)], notches: [notch]))
+    #expect(
+      !MenuBarSections.coveredByNotch([CGRect(x: 800, y: 7, width: 0, height: 0)], notches: [notch])
+    )
+    // 另一块屏（竖着对不上）
+    #expect(
+      !MenuBarSections.coveredByNotch(
+        [CGRect(x: 800, y: -1080, width: 24, height: 24)], notches: [notch]))
+    #expect(
+      !MenuBarSections.coveredByNotch([CGRect(x: 800, y: 7, width: 24, height: 24)], notches: []))
+  }
+
+  /// 字母直达：先给每个名字的第一个字母（中文转拼音），撞了取名字里下一个，再按 A–Z 补；后面的名字的首字母不被前面的抢
+  @Test func hints() {
+    #expect(
+      MenuBarSections.hints(for: ["Clash", "Chrome", "微信", "Docker"]) == ["C", "H", "W", "D"])
+    // 「Clash」已经占了 C，Chrome 取名字里下一个 H；第二个 Clash 没有空着的字母，按 A–Z 补
+    #expect(MenuBarSections.hints(for: ["Clash", "Clash"]) == ["C", "L"])
+    #expect(MenuBarSections.hints(for: ["123", ""]) == ["A", "B"])
+    let many = (0..<30).map { "App \($0)" }
+    #expect(MenuBarSections.hints(for: many).compactMap(\.self).count == 26)
+    #expect(MenuBarSections.hints(for: many).last == .some(nil))
+  }
+
+  /// 面板分组：自己起的在前（按名字），然后收起、始终隐藏；空的组不出
+  @Test func panelGroups() {
+    let items: [(id: String, bundle: String, section: MenuBarSections.Section)] = [
+      ("a#0", "a", .hidden), ("b#0", "b", .alwaysHidden), ("c#0", "c", .hidden),
+      ("c#1", "c", .hidden),
+      ("d#0", "d", .alwaysHidden),
+    ]
+    let groups = MenuBarSections.panelGroups(items, groups: ["c": "Work", "d": "Dev"])
+    // 自己起的按名字排（跟着界面语言：中文界面里汉字排在字母前，这里只拿字母比）
+    #expect(groups.map(\.name) == ["Dev", "Work", nil, nil])
+    #expect(groups.map(\.items) == [["d#0"], ["c#0", "c#1"], ["a#0"], ["b#0"]])
+    #expect(groups.map(\.section) == [.hidden, .hidden, .hidden, .alwaysHidden])
+    #expect(MenuBarSections.panelGroups([], groups: [:]).isEmpty)
+    #expect(
+      MenuBarSections.panelGroups([("a#0", "a", .hidden)], groups: [:]).map(\.section) == [.hidden])
+  }
+
+  @Test func groupsRoundTrip() {
+    let map = ["a.b": "工作", "c.d": "  Dev  \n"]
+    let text = MenuBarSections.encodeGroups(map)
+    #expect(MenuBarSections.decodeGroups(text) == ["a.b": "工作", "c.d": "Dev"])
+    #expect(MenuBarSections.decodeGroups(#"{"a.b": "   ", "bad key": "x"}"#) == [:])
+    #expect(MenuBarSections.groupName(String(repeating: "长", count: 60))?.count == 40)
+  }
+
+  /// 从面板里点开的那个 App：收着时也放行
+  @Test func planRevealsOne() {
+    let plan = MenuBarSections.plan(
+      running: ["a.b", "c.d", own], sections: ["a.b": .hidden, "c.d": .hidden], state: .collapsed,
+      own: own,
+      revealing: ["a.b"])
+    #expect(plan == .init(holds: true, allowed: ["a.b", own].sorted()))
+  }
+
+  /// 面板里的方向键：每组从新的一行开始，↓ 走到下一组的同一列（没那么多就最后一个），← → 跨组接着走
+  @MainActor @Test func panelArrowsFollowRows() {
+    let model = MenuBarPanelModel()
+    func items(_ prefix: String, _ count: Int) -> [MenuBarPanelModel.Item] {
+      (0..<count).map {
+        .init(id: "\(prefix)\($0)", bundleID: prefix, index: $0, name: prefix, hint: nil)
+      }
+    }
+    model.groups = [
+      .init(id: "a", title: "A", items: items("a", 2)),
+      .init(id: "b", title: "B", items: items("b", 7)),
+    ]
+    model.move(.down)
+    #expect(model.selection == "a0")
+    model.selection = "a1"
+    model.move(.down)
+    #expect(model.selection == "b1")
+    model.move(.down)
+    #expect(model.selection == "b6")
+    model.move(.up)
+    #expect(model.selection == "b1")
+    model.selection = "a1"
+    model.move(.right)
+    #expect(model.selection == "b0")
+  }
+
+  /// 记下来的图标菜单（D9）：标题收拾过；空的、太长的、太深的、重复的不要；最多 150 条
+  @Test func cleanMenu() {
+    let read = [
+      ["  代理模式 ", "全局"], ["设置…"], ["设置..."], [""], [String(repeating: "长", count: 61)],
+      ["a", "b", "c", "d"], ["代理模式", "全局"], ["退出"],
+    ]
+    #expect(MenuBarSections.cleanMenu(read) == [["代理模式", "全局"], ["设置"], ["退出"]])
+    let many = (0..<200).map { ["项 \($0)"] }
+    #expect(MenuBarSections.cleanMenu(many).count == MenuBarSections.menuLimit)
+    #expect(MenuBarSections.menuTitle("导出 PDF…") == "导出 PDF")
+  }
+
+  @Test func menusRoundTrip() {
+    let menus = ["io.clash.verge#0": [["代理模式", "全局"], ["退出"]]]
+    #expect(MenuBarSections.decodeMenus(MenuBarSections.encodeMenus(menus)) == menus)
+    // 键不对、空的、收拾完什么都不剩的丢掉
+    #expect(
+      MenuBarSections.decodeMenus(#"{"bad key": [["a"]], "a.b#x": [["a"]], "a.b#1": [[""]]}"#)
+        .isEmpty)
+    #expect(MenuBarSections.iconKey("com.a.b#2")! == ("com.a.b", 2))
+    #expect(MenuBarSections.iconKey("com.a.b") == nil)
+  }
+
+  /// 条件（D10）：存成的字认得回来、认不出的丢掉；满足任意一条就露；电量只在没充电时算
+  @Test func conditions() {
+    let all: [MenuBarSections.Condition] = [
+      .frontmost, .batteryBelow(20), .charging, .offline, .focus(nil), .focus("work"), .meeting,
+      .externalDisplay,
+    ]
+    for condition in all { #expect(MenuBarSections.Condition(code: condition.code) == condition) }
+    #expect(MenuBarSections.Condition(code: "battery<0") == nil)
+    #expect(MenuBarSections.Condition(code: "nonsense") == nil)
+    let map: [String: [MenuBarSections.Condition]] = [
+      "a.b": [.frontmost], "c.d": [.batteryBelow(20)], "e.f": [.offline, .externalDisplay],
+    ]
+    #expect(MenuBarSections.decodeConditions(MenuBarSections.encodeConditions(map)) == map)
+    #expect(
+      MenuBarSections.decodeConditions(#"{"a.b": ["x", "frontmost", "frontmost"]}"#) == [
+        "a.b": [.frontmost]
+      ])
+    var signals = MenuBarSections.Signals(frontmost: "a.b", battery: 15, charging: false)
+    #expect(MenuBarSections.conditionsMet(map, signals: signals) == ["a.b", "c.d"])
+    signals.charging = true
+    signals.online = false
+    #expect(MenuBarSections.conditionsMet(map, signals: signals) == ["a.b", "e.f"])
+  }
+
+  /// 演示模式（D11）：要藏的 App 什么状态都藏，从面板放出来、条件满足也不放
+  @Test func planHidesSensitive() {
+    let plan = MenuBarSections.plan(
+      running: ["a.b", "c.d", own], sections: ["a.b": .shown, "c.d": .hidden], state: .expandedAll,
+      own: own, revealing: ["c.d"], hiding: ["a.b"])
+    #expect(plan == .init(holds: true, allowed: ["c.d", own].sorted()))
+  }
+
+  /// 配置档：存得回来；默认那套在第一个；自动换到第一套条件满足的，都不满足回默认
+  @Test func profiles() {
+    let profiles: [MenuBarSections.Profile] = [
+      .init(name: "外接屏", sections: ["a.b": .hidden], trigger: .externalDisplay),
+      .init(name: "", sections: ["a.b": .shown], trigger: nil),
+      .init(name: "会议", sections: [:], trigger: .meeting),
+    ]
+    let decoded = MenuBarSections.decodeProfiles(MenuBarSections.encodeProfiles(profiles))
+    #expect(decoded.map(\.name) == ["", "外接屏", "会议"])
+    #expect(decoded[1].sections == ["a.b": .hidden] && decoded[1].trigger == .externalDisplay)
+    #expect(MenuBarSections.autoProfile(decoded, signals: .init()) == "")
+    #expect(MenuBarSections.autoProfile(decoded, signals: .init(meeting: true)) == "会议")
+    #expect(
+      MenuBarSections.autoProfile(decoded, signals: .init(meeting: true, externalDisplay: true))
+        == "外接屏")
+    // 按 App 的条件（在前台）不能当配置档的条件；默认那套不带条件
+    let odd = MenuBarSections.decodeProfiles(
+      #"[{"name": "x", "sections": {}, "trigger": "frontmost"}, {"name": "", "sections": {}, "trigger": "external"}]"#
+    )
+    #expect(odd.allSatisfy { $0.trigger == nil })
+  }
+
+  /// 开会：此刻在进行的、不是全天的、没拒绝的
+  @Test func ongoingMeeting() {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    func entry(
+      _ start: TimeInterval, _ end: TimeInterval, allDay: Bool = false, declined: Bool = false
+    )
+      -> NextEvent.Entry
+    {
+      NextEvent.Entry(
+        id: "x", title: "", start: now.addingTimeInterval(start), end: now.addingTimeInterval(end),
+        isAllDay: allDay, declined: declined)
+    }
+    #expect(NextEvent.isOngoing([entry(-60, 60)], now: now))
+    #expect(!NextEvent.isOngoing([entry(60, 120), entry(-120, -60)], now: now))
+    #expect(
+      !NextEvent.isOngoing(
+        [entry(-60, 60, allDay: true), entry(-60, 60, declined: true)], now: now))
+  }
+
+  /// 图标间距（D14）：标准不写；读到的两个数认得回是哪一档，认不出的是 nil
+  @Test func spacingLevels() {
+    for level in MenuBarSpacing.Level.allCases {
+      #expect(
+        MenuBarSpacing.Level(spacing: level.values?.spacing, padding: level.values?.padding)
+          == level)
+    }
+    #expect(MenuBarSpacing.Level(spacing: 13, padding: 16) == nil)
+    #expect(MenuBarSpacing.Level.standard.values == nil)
+  }
+
+  /// 系统开关方式（D2）：照本机探针读到的格式造一份（键值交替：键 {bundle: {_0: id}}，值 {isAllowed, location, menuItemLocations}）
+  private func tracked(_ apps: [(String, Bool)]) throws -> Data {
+    let items: [Any] = apps.flatMap { bundle, allowed -> [Any] in
+      let key: [String: Any] = ["bundle": ["_0": bundle]]
+      return [
+        key, ["isAllowed": allowed, "location": key, "menuItemLocations": [key]] as [String: Any],
+      ]
+    }
+    return try PropertyListSerialization.data(fromPropertyList: items, format: .binary, options: 0)
+  }
+
+  @Test func systemSwitchData() throws {
+    let data = try tracked([("a.b", true), ("c.d", false), ("e.f", true)])
+    #expect(MenuBarSystemSwitch.allowed(in: data) == ["a.b": true, "c.d": false, "e.f": true])
+    let changed = try #require(MenuBarSystemSwitch.setting(["a.b": false, "x.y": false], in: data))
+    #expect(MenuBarSystemSwitch.allowed(in: changed) == ["a.b": false, "c.d": false, "e.f": true])
+    // 只动 isAllowed：别的字段原样
+    let items = try #require(
+      try PropertyListSerialization.propertyList(from: changed, format: nil) as? [[String: Any]])
+    #expect(items.count == 6 && (items[1]["menuItemLocations"] as? [Any])?.count == 1)
+    // 一个都没变：nil（不写）
+    #expect(MenuBarSystemSwitch.setting(["a.b": true], in: data) == nil)
+    #expect(MenuBarSystemSwitch.allowed(in: Data("x".utf8)) == nil)
+  }
+
+  /// 只关开着的、只开账上的：用户自己关掉的不记账、不打开
+  @Test func systemSwitchPlan() {
+    let allowed = ["a.b": true, "c.d": false, "e.f": false, "g.h": true]
+    // 收起 a.b 和 c.d（c.d 是用户自己关的）；e.f 是上次 Kitty 关的、这次不藏了
+    let plan = MenuBarSystemSwitch.plan(
+      hide: ["a.b", "c.d"], switchedOff: ["e.f"], allowed: allowed)
+    #expect(plan.changes == ["a.b": false, "e.f": true])
+    #expect(plan.switchedOff == ["a.b"])
+    // 全部露出来：账上的打开、清账；用户关的照旧关着
+    let open = MenuBarSystemSwitch.plan(
+      hide: [], switchedOff: ["a.b"], allowed: ["a.b": false, "c.d": false])
+    #expect(open.changes == ["a.b": true] && open.switchedOff.isEmpty)
+    // 系统没记过的 App 拨不了
+    #expect(
+      MenuBarSystemSwitch.plan(hide: ["z.z"], switchedOff: [], allowed: allowed).changes.isEmpty)
+  }
+
+  /// 名单几段 JSON 按长字走导出（4096 字的上限装不下几套配置档）
+  @Test func listsExportAsText() {
+    for key in [
+      Prefs.menuBarTidySections, Prefs.menuBarTidyGroups, Prefs.menuBarTidyConditions,
+      Prefs.menuBarTidyProfiles,
+    ] {
+      #expect(SettingsArchive.kinds[key] == .text)
+    }
+  }
+
+  /// 记菜单只新记两次都一样的项；读空的不动；读完的拿掉菜单里没了的，没读完的一条不丢
+  @Test func rememberedMenu() {
+    let first = [["代理", "全局"], ["复制: 密码123"], ["退出"]]
+    let second = [["代理", "全局"], ["复制: 别的"], ["退出"]]
+    // 第一次：没有上一次可比，什么都不记
+    #expect(
+      MenuBarSections.rememberedMenu(existing: nil, previous: nil, read: first, finished: true)
+        == nil)
+    // 第二次：两次一样的记下，变了的（剪贴板内容）不记
+    let kept = MenuBarSections.rememberedMenu(
+      existing: nil, previous: first, read: second, finished: true)
+    #expect(kept == [["代理", "全局"], ["退出"]])
+    // 读空的：不动
+    #expect(
+      MenuBarSections.rememberedMenu(existing: kept, previous: second, read: [], finished: true)
+        == kept)
+    // 读完、菜单里没了「全局」：拿掉；没读完：一条不丢
+    #expect(
+      MenuBarSections.rememberedMenu(
+        existing: kept, previous: second, read: [["退出"]], finished: true)
+        == [["退出"]])
+    #expect(
+      MenuBarSections.rememberedMenu(
+        existing: kept, previous: second, read: [["退出"]], finished: false)
+        == kept)
+    #expect(!MenuBarSections.remembersMenu(of: "org.p0deje.Maccy", excluded: []))
+    #expect(!MenuBarSections.remembersMenu(of: "io.clash.verge", excluded: ["io.clash.verge"]))
+    #expect(MenuBarSections.remembersMenu(of: "io.clash.verge", excluded: []))
+  }
+
+  /// 前台 App 的菜单标题照着平移到每块屏的菜单栏上
+  @Test func replicatedMenus() {
+    let strips = [
+      CGRect(x: 0, y: 0, width: 1512, height: 37), CGRect(x: 1512, y: 0, width: 1920, height: 25),
+    ]
+    let menus = [CGRect(x: 40, y: 0, width: 50, height: 37)]
+    #expect(
+      MenuBarSections.replicated(menus, across: strips)
+        == [
+          CGRect(x: 40, y: 0, width: 50, height: 37), CGRect(x: 1552, y: 0, width: 50, height: 37),
+        ])
+    #expect(MenuBarSections.replicated(menus, across: []) == menus)
+  }
+
+  /// 空白处：在菜单栏那一条上、不在任何占着的东西上（四周留 4 点）
+  @Test func emptySpace() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let occupied = [
+      CGRect(x: 0, y: 0, width: 300, height: 37), CGRect(x: 1100, y: 0, width: 400, height: 37),
+    ]
+    #expect(MenuBarSections.isEmpty(CGPoint(x: 700, y: 10), strip: strip, occupied: occupied))
+    #expect(!MenuBarSections.isEmpty(CGPoint(x: 302, y: 10), strip: strip, occupied: occupied))
+    #expect(!MenuBarSections.isEmpty(CGPoint(x: 700, y: 40), strip: strip, occupied: occupied))
+  }
+
+  /// 系统图标那一段：最左边那个系统图标到菜单栏右端；别的屏上的不算
+  @Test func systemZone() {
+    let strip = CGRect(x: 0, y: 0, width: 1512, height: 37)
+    let zone = MenuBarSections.systemZone(
+      [
+        CGRect(x: 1400, y: 0, width: 30, height: 37), CGRect(x: 1300, y: 0, width: 30, height: 37),
+        CGRect(x: 2000, y: 0, width: 30, height: 24),
+      ], strip: strip)
+    #expect(zone == CGRect(x: 1296, y: 0, width: 216, height: 37))
+    #expect(MenuBarSections.systemZone([], strip: strip) == nil)
+  }
+
+  /// 滚动：手指往下拉够 8 点展开、往上推收起；自然滚动开关两种方向；一次手势只算一下，停 0.3 s 算下一次
+  @Test func scrollGesture() {
+    var state = MenuBarSections.Scroll()
+    #expect(MenuBarSections.scroll(&state, deltaY: 5, natural: true, at: 0) == nil)
+    #expect(MenuBarSections.scroll(&state, deltaY: 5, natural: true, at: 0.05) == .expand)
+    #expect(MenuBarSections.scroll(&state, deltaY: 20, natural: true, at: 0.1) == nil)
+    #expect(MenuBarSections.scroll(&state, deltaY: 10, natural: true, at: 0.5) == .expand)
+    var other = MenuBarSections.Scroll()
+    #expect(MenuBarSections.scroll(&other, deltaY: 10, natural: false, at: 0) == .collapse)
+    var up = MenuBarSections.Scroll()
+    #expect(MenuBarSections.scroll(&up, deltaY: -10, natural: true, at: 0) == .collapse)
+  }
+
+  /// 搜索（D9）：图标按 App 名字配（拼音也认）；菜单项至少一个词对上标题、别的词对上 App 或上级菜单；只打 App 名字不列菜单项
+  @MainActor @Test func searchMatches() {
+    let rows =
+      MenuBarSearch.iconRows(
+        [("io.clash.verge#0", "Clash Verge"), ("com.tencent.xinWeChat#0", "微信")], paths: [:])
+      + MenuBarSearch.menuRows(
+        ["io.clash.verge#0": [["代理模式", "全局"], ["退出"]]], names: ["io.clash.verge#0": "Clash Verge"],
+        paths: [:])
+    #expect(MenuBarSearch.matched(rows, query: "clash").map(\.title) == ["Clash Verge"])
+    #expect(MenuBarSearch.matched(rows, query: "weixin").map(\.title) == ["微信"])
+    #expect(MenuBarSearch.matched(rows, query: "全局").map(\.title) == ["全局"])
+    #expect(MenuBarSearch.matched(rows, query: "clash 全局").map(\.title) == ["全局"])
+    #expect(MenuBarSearch.matched(rows, query: "dailimoshi 全局").map(\.title) == ["全局"])
+    #expect(MenuBarSearch.matched(rows, query: "微信 全局").isEmpty)
+    let global = MenuBarSearch.matched(rows, query: "全局")[0]
+    #expect(global.subtitle == "Clash Verge › 代理模式")
+    #expect(MenuBarSearch.target(global.target)! == ("io.clash.verge#0", ["代理模式", "全局"]))
+    #expect(MenuBarSearch.target("io.clash.verge#0")! == ("io.clash.verge#0", nil))
+    #expect(MenuBarSearch.target("garbage") == nil)
+  }
+
+  /// 面板里的搜索：/ 进来、打字出结果、Esc 先清空再退出
+  @MainActor @Test func panelSearch() {
+    let model = MenuBarPanelModel()
+    var resized = 0
+    model.onResize = { resized += 1 }
+    model.search = { query in
+      query == "c"
+        ? [LauncherItem(kind: .menuBarItem, target: "a.b#0", title: "Clash", subtitle: "")] : []
+    }
+    model.startSearch()
+    #expect(model.query == "" && resized == 1)
+    model.type("c")
+    #expect(
+      model.results.count == 1 && model.resultSelection == model.results[0].id && resized == 2)
+    var ran: String?
+    model.onRun = { ran = $0 }
+    model.runResult()
+    #expect(ran == "a.b#0")
+    model.cancelSearch()
+    #expect(model.query == "" && model.results.isEmpty)
+    model.cancelSearch()
+    #expect(model.query == nil)
+  }
+
+  /// 面板的高：每组一个标题 + 几行格子 + 底下一行；没有图标时一块空状态
+  @Test func panelHeight() {
+    let one = MenuBarPanelLayout.height(itemsPerGroup: [3])
+    let six = MenuBarPanelLayout.height(itemsPerGroup: [6])
+    #expect(six - one == MenuBarPanelLayout.tile.height + MenuBarPanelLayout.gap)
+    let two = MenuBarPanelLayout.height(itemsPerGroup: [3, 1])
+    #expect(two - one == MenuBarPanelLayout.title + MenuBarPanelLayout.tile.height + 8)
+    #expect(
+      MenuBarPanelLayout.height(itemsPerGroup: []) == MenuBarPanelLayout.height(itemsPerGroup: [0]))
+  }
+
+  /// 「展开后自动收回」的档：0 是不自动，默认的 10 秒在里面
+  @Test func rehideChoices() {
+    #expect(MenuBarSections.rehideChoices.contains(0))
+    #expect(MenuBarSections.rehideChoices.contains(10))
+  }
+}

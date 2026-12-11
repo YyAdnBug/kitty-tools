@@ -794,9 +794,8 @@ final class OverlayPanel: NSPanel {
 
   private func placeForShow() {
     // 收起时还没走完的弹簧（setContentHeight / move 的 animateFrame，尾巴约 1 秒）会接着往窗口上写帧：1 秒内换个地方
-    // 再呼出，会被它拖回旧位置、旧高度（2026-12-09 合包后实测，「跟随鼠标」、主界面）。零时长的 animator 顶掉它，
-    // 被顶掉的那条当场回调（heightAnimations 照样减回去）
-    animateFrame(frame, with: nil)
+    // 再呼出，会被它拖回旧位置、旧高度（2026-12-09 合包后实测，「跟随鼠标」、主界面）
+    stopFrameAnimation()
     // 记着的宽度（W1）先摆上：下面几种摆法都按当前的宽度算
     if let widthKey, case let width = UserDefaults.standard.double(forKey: widthKey), width > 0 {
       let minWidth = max(minSize.width, contentMinSize.width)
@@ -838,6 +837,19 @@ final class OverlayPanel: NSPanel {
       return setFrameOrigin(Self.frame(atTopOf: visible, size: frame.size).origin)
     }
     setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2))
+  }
+
+  /// 顶掉还在走的帧动画（零时长的 animator，被顶掉的那条当场回调，heightAnimations 照样减回去）。改高度的弹簧落到内容
+  /// 要的高度（顶边不动），不停在半路：内容要的高度没再变，onChange 不会再来，「被别人改了就对回去」也只认露着的时候，
+  /// 停在半路就一直错下去——启动器停一下删光字、面板往回缩的时候收起又马上呼出，只剩搜索框、下面却多出一大块空白；
+  /// 打第一个字长到一半时收起再呼出，结果被截掉下半截（2026-12-10 用户报）。别的（move / zoom）停在原地，摆的人会重摆
+  func stopFrameAnimation() {
+    var settled = frame
+    if heightAnimations > 0, let requestedHeight {
+      settled.origin.y = settled.maxY - requestedHeight
+      settled.size.height = requestedHeight
+    }
+    animateFrame(settled, with: nil)
   }
 
   /// 用户拖过这块浮层（有记下的位置）：翻译浮窗「屏幕上方」时，输入翻译没拖过就放到上方、拖过就回到拖到的地方
@@ -1014,8 +1026,14 @@ private struct PanelRoot<Content: View>: View {
   let content: Content
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+  /// 纵向铺满窗口、内容贴顶：比窗口高时多出的往下裁，比窗口矮时空在下面。改高度都是顶边不动、往下伸缩，内容当场换、
+  /// 窗口后跟上（弹簧零初速起步），宿主原来把内容上下居中：启动器打第一个字，搜索框先往上窜 18 pt、底栏露出半截再落回
+  /// （2026-12-10 用户录屏，屏上实录对上）；主界面从「端口 / IP」退回格子这种变矮，自然高度的内容先往下掉一截再升回来
+  /// （同日屏外实测 100 pt）。别的浮层的内容本来就铺满（Spacer / maxHeight .infinity），停稳时不变
   var body: some View {
-    content.ignoresSafeArea().overlay(PanelRim()).symbolEffectsRemoved(reduceMotion).appAccent()
+    content.ignoresSafeArea().frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+      .overlay(PanelRim())
+      .symbolEffectsRemoved(reduceMotion).appAccent()
   }
 }
 

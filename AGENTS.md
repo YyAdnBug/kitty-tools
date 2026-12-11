@@ -140,6 +140,11 @@ TEST_RUNNER_KITTY_LIVE_CLOTHESLINE=/tmp/kitty-clothesline-live xcodebuild -proje
 # 晾衣绳每帧主线程开销的探针（按需，屏外，几秒；grep「clothesline-probe」）
 TEST_RUNNER_KITTY_CLOTHESLINE_PROBE=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/ClotheslineProbeTests/measure()'
+# 大图飞上晾衣绳时主线程卡多久（按需，grep「clothesline-hitch」）：值 costs 只跑屏外那一半（几秒，单项耗时、飞行卡片第一帧）；
+# 值 1 是屏上那一半——**主屏菜单栏下面出来一根真的晾衣绳约 25 秒、几张大图从屏幕中间飞上去，跑之前先问用户**，有「屏幕录制」授权时
+# 另在内存里截一张主屏飞一遍（不存盘）。前后对比各用一个 -derivedDataPath（改前那份要用改前的源码编）
+TEST_RUNNER_KITTY_LIVE_CLOTHESLINE_HITCH=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/ClotheslineHitchProbeTests/measure()'
 
 # 卡顿实录（按需，2026-12-09 设置焕新 B5；苹果的口径：每秒卡住的毫秒数，< 5 好、5–10 要查、> 10 立即修）：用 xctrace 的
 # Animation Hitches 模板挂到测试宿主录，**屏幕右下角会依次出现启动器、翻译浮窗、放大预览、钉图、设置窗，有刘海时长出岛，约 40 秒**，
@@ -234,6 +239,11 @@ TEST_RUNNER_KITTY_LIVE_SNIPPET_TAP=1 xcodebuild -project macos/KittyTools.xcodep
 # grep「island-shape」。改了岛的动画后前后各跑一遍
 TEST_RUNNER_KITTY_ISLAND_FRAMES=1 xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
   test -only-testing:'KittyToolsTests/IslandFrameProbeTests/measure()'
+
+# 接拔显示器时刘海岛窗口的探针（按需，默认 90 秒，issue #84；**要用户在场插拔外接屏，跑之前先问**，指针别碰岛）：真的岛挂着耳朵，
+# 只看不动，记每次屏幕参数通知、岛窗口每次挪动（AppKit 的 frame 和窗口服务器那边的位置）、最后在不在家；grep「island-screens」
+TEST_RUNNER_KITTY_LIVE_ISLAND_SCREENS=/tmp/kitty-island-screens xcodebuild -project macos/KittyTools.xcodeproj -scheme KittyTools \
+  test -only-testing:'KittyToolsTests/IslandScreensLiveTests/recordReconnect()'
 
 # 边框提醒和刘海上那张卡的屏上探针（按需，约 50 秒，issue #51；**跑之前先问用户**、手离开键鼠）：真的岛 + 真的边框，
 # 岛上几种状态 × 进出全屏空间（一扇测试窗口全屏六次）的动画中途到点 / 收起，报岛窗口在不在屏上、卡画没画出来（要「屏幕录制」授权）、

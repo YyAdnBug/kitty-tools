@@ -15,7 +15,7 @@
 // - ColorIcon16 / ColorIcon20（@1x / @2x）：平面图标的主体（裁掉留白、按超椭圆去掉底角的烘焙阴影），菜单栏彩色图标（16 pt）
 //   和设置侧栏「关于」那一行（20 pt）用——固定的样子，不跟系统的图标风格变；
 // - 菜单栏模板图 StatusIcon（22 × 16 pt，@1x / @2x）；
-// - 设置里的三张插图 KittyEmpty / KittyStretch / KittyPeek（矢量 PDF，2026-12-09 设置焕新 A6）。
+// - 设置里趴在框沿上的猫，分层的矢量 PDF：KittyPeek{RimHead,RimPaws,EarLeft,EarRight,Head,Eyes,Pupils,Happy,Paws}（2026-12-09 设置焕新 A6）。
 // 另写 Config/dmg-background.tiff（DMG 窗口背景：设计区 600 × 400 pt 在左上角，奶油底、字标 Kitty Tools、虚点弧线箭头、
 // 「仍要打开」路径，说明中英各一行；整张画布 2560 × 1600 pt，窗口拉大也不露白；@1x + @2x，Deflate；改产品名或文案也改这里）。
 // 只用 AppKit / CoreGraphics / CoreText / ImageIO，几何都在这一个文件里：改角色就改这里再跑一遍。给了预览目录时另存放大的
@@ -416,52 +416,26 @@ func dmgCanvasImage(scale: Int) -> CGImage {
   return ctx.makeImage()!
 }
 
-// MARK: 设置里的插图（三个姿势，矢量 PDF）
-// 2026-12-09 设置焕新 A6：整页空着时「空空的」、引导最后一屏「伸懒腰」、关于页「探头」。和图标是同一只（上面这些函数、同一份坐标），
-// 只换姿势。垫一块图标同款的粉色渐变圆底（用户 12-09 先说「不要圆底好看一点」，在设置里看到后改口「还是带背景好看」）：
-// 卡片照图标画整张、下沿被圆底裁掉，闪光是奶油色。取景同拍板页的示意：正方形 x 68…956、y 128…1016。
+// MARK: 设置里的插图（趴在框沿上的猫，分层矢量 PDF）
+// 2026-12-09 设置焕新 A6，用户在对比页（cat-v3）选了「趴在框沿上」：只画头和爪子，趴在设置那块分组框的上沿往下看，框就是它的
+// 卡片（之前的带圆底、不带底两版都像贴上去的一张图，作废）。和图标是同一只（上面这些函数、同一份坐标）。拆成几层分别导出，
+// 让 App 里能各动各的（PeekingCat：探头、眨眼、眼睛跟指针、点一下抖耳朵、点头）：每一层都是同一块画布，叠起来正好对齐。
+// 画布 x 180…844、y 170…668（664 × 498）；框沿在 y = 630：头只画到这条线（下面藏在框后面），爪子跨在线上。
+// 深色外观里墨色的猫看不出轮廓：头和爪子各另出一层亮边（KittyPeekRimHead / RimPaws，只在深色里叠在那一组最底下）
 
-let illustrationBox = CGRect(x: 68, y: 128, width: 888, height: 888)
-/// 圆底：中心、半径（和拍板页示意同一份）
-let illustrationBase = (center: point(512, 572), radius: CGFloat(440))
+let peekBox = CGRect(x: 180, y: 170, width: 664, height: 498)
+/// 框沿：头画到这里
+let peekEdge: CGFloat = 630
 
-enum Pose: String, CaseIterable {
-  case empty = "KittyEmpty"
-  case stretch = "KittyStretch"
-  case peek = "KittyPeek"
+/// 只画框沿以上
+func aboveEdge(_ ctx: CGContext, _ draw: () -> Void) {
+  ctx.saveGState()
+  ctx.clip(to: CGRect(x: 0, y: 0, width: 1024, height: peekEdge))
+  draw()
+  ctx.restoreGState()
 }
 
-/// 粉色渐变圆底（同图标的底：上 #FF86A9、过半 #FF4D7E、下 #E93A6D），之后画的都裁在圆里
-func illustrationBackdrop(_ ctx: CGContext) {
-  let (center, radius) = illustrationBase
-  let circle = CGPath(
-    ellipseIn: CGRect(
-      x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2),
-    transform: nil)
-  ctx.addPath(circle)
-  ctx.clip()
-  let gradient = CGGradient(
-    colorsSpace: sRGB, colors: [hex(0xFF86A9), hex(0xFF4D7E), hex(0xE93A6D)] as CFArray,
-    locations: [0, 0.55, 1])!
-  ctx.drawLinearGradient(
-    gradient, start: point(center.x, center.y - radius), end: point(center.x, center.y + radius),
-    options: [])
-}
-
-/// 空空的：卡片上一圈虚线框
-func emptyFrame(_ ctx: CGContext) {
-  ctx.setStrokeColor(cardLine)
-  ctx.setLineWidth(10)
-  ctx.setLineDash(phase: 0, lengths: [34, 26])
-  ctx.addPath(
-    CGPath(
-      roundedRect: CGRect(x: 252, y: 736, width: 520, height: 184), cornerWidth: 28,
-      cornerHeight: 28, transform: nil))
-  ctx.strokePath()
-  ctx.setLineDash(phase: 0, lengths: [])
-}
-
-/// 伸懒腰：眯成两道弯的眼睛
+/// 伸懒腰的眼睛：眯成两道弯
 func happyEyes(_ ctx: CGContext) {
   ctx.setStrokeColor(cream)
   ctx.setLineWidth(18)
@@ -473,56 +447,84 @@ func happyEyes(_ ctx: CGContext) {
   ctx.strokePath()
 }
 
-/// 四角闪光（中心、放大倍数）
-func sparkle(_ ctx: CGContext, _ x: CGFloat, _ y: CGFloat, _ scale: CGFloat) {
-  ctx.saveGState()
-  ctx.translateBy(x: x, y: y)
-  ctx.scaleBy(x: scale, y: scale)
-  let star = CGMutablePath()
-  star.move(to: point(0, -40))
-  star.addCurve(to: point(40, 0), control1: point(4, -12), control2: point(12, -4))
-  star.addCurve(to: point(0, 40), control1: point(12, 4), control2: point(4, 12))
-  star.addCurve(to: point(-40, 0), control1: point(-4, 12), control2: point(-12, 4))
-  star.addCurve(to: point(0, -40), control1: point(-12, -4), control2: point(-4, -12))
-  ctx.setFillColor(cream)
-  ctx.addPath(star)
-  ctx.fillPath()
-  ctx.restoreGState()
+/// 一只耳朵（外黑 + 粉色内耳）；right：右边那只（镜像）
+func peekEar(_ ctx: CGContext, right: Bool) {
+  let outer = [point(352, 392), point(296, 204), point(478, 330)]
+  let inner = [point(366, 354), point(338, 260), point(426, 320)]
+  triangle(ctx, right ? mirrored(outer, unit: 1024) : outer, ink, round: 32)
+  triangle(ctx, right ? mirrored(inner, unit: 1024) : inner, hex(0xFF7FA0), round: 12)
 }
 
-/// 叠放顺序同 kitten()：圆底 → 耳朵和头 → 腮红 → 眼睛 → 鼻子嘴 → 卡片 → 爪子
-func illustration(_ pose: Pose, _ ctx: CGContext) {
-  illustrationBackdrop(ctx)
-  earsAndHead(ctx, inner: true)
-  blush(ctx)
-  if pose == .stretch {
-    happyEyes(ctx)
-  } else {
-    eyes(ctx)
-    glints(ctx)
+/// 深色里的一圈亮边：耳朵和头（框沿以上）、爪子外面各描一圈半透明白，各自叠在那一组的最下面（头和爪子分开动）
+func peekRim(_ ctx: CGContext, paws: Bool) {
+  ctx.setStrokeColor(hex(0xFFFFFF, 0.2))
+  ctx.setLineJoin(.round)
+  if paws {
+    ctx.setLineWidth(14)
+    for cx in pawX { ctx.strokeEllipse(in: CGRect(x: cx - 76, y: 616 - 46, width: 152, height: 92)) }
+    return
   }
-  noseAndMouth(ctx)
-  clipCard(ctx)
-  if pose == .empty { emptyFrame(ctx) } else { cardLines(ctx) }
-  pawShadows(ctx)
-  paws(ctx)
-  pawBeans(ctx)
-  if pose == .stretch {
-    sparkle(ctx, 206, 300, 1.1)
-    sparkle(ctx, 790, 300, 0.8)
+  aboveEdge(ctx) {
+    for ear in [
+      [point(352, 392), point(296, 204), point(478, 330)],
+      mirrored([point(352, 392), point(296, 204), point(478, 330)], unit: 1024),
+    ] {
+      let path = CGMutablePath()
+      path.addLines(between: ear)
+      path.closeSubpath()
+      ctx.setLineWidth(44)
+      ctx.addPath(path)
+      ctx.strokePath()
+    }
+    ctx.setLineWidth(16)
+    ctx.strokeEllipse(in: CGRect(x: 512 - 256, y: 522 - 208, width: 512, height: 416))
   }
 }
 
-/// 一页 PDF：媒体框 = 取景框（888 × 888 pt），翻成 y 向下、原点挪到取景框左上
-func illustrationPDF(_ pose: Pose) -> Data {
+/// 一层一个文件（名字就是资源名）
+let peekLayers: [(name: String, draw: (CGContext) -> Void)] = [
+  ("KittyPeekRimHead", { ctx in peekRim(ctx, paws: false) }),
+  ("KittyPeekRimPaws", { ctx in peekRim(ctx, paws: true) }),
+  ("KittyPeekEarLeft", { ctx in peekEar(ctx, right: false) }),
+  ("KittyPeekEarRight", { ctx in peekEar(ctx, right: true) }),
+  (
+    "KittyPeekHead",
+    { ctx in
+      aboveEdge(ctx) {
+        ellipse(ctx, 512, 522, 256, 208, ink)
+        blush(ctx)
+        noseAndMouth(ctx)
+      }
+    }
+  ),
+  ("KittyPeekEyes", { ctx in for cx in eyeX { ellipse(ctx, cx, 500, 56, 60, cream) } }),
+  (
+    "KittyPeekPupils",
+    { ctx in
+      for cx in eyeX { ellipse(ctx, cx + 6, 524, 34, 35, ink) }
+      glints(ctx)
+    }
+  ),
+  ("KittyPeekHappy", happyEyes),
+  (
+    "KittyPeekPaws",
+    { ctx in
+      paws(ctx)
+      pawBeans(ctx)
+    }
+  ),
+]
+
+/// 一页 PDF：媒体框 = 画布（664 × 498 pt），翻成 y 向下、原点挪到画布左上
+func peekPDF(_ draw: (CGContext) -> Void) -> Data {
   let data = NSMutableData()
-  var box = CGRect(origin: .zero, size: illustrationBox.size)
+  var box = CGRect(origin: .zero, size: peekBox.size)
   let ctx = CGContext(consumer: CGDataConsumer(data: data as CFMutableData)!, mediaBox: &box, nil)!
   ctx.beginPDFPage(nil)
   ctx.translateBy(x: 0, y: box.height)
   ctx.scaleBy(x: 1, y: -1)
-  ctx.translateBy(x: -illustrationBox.minX, y: -illustrationBox.minY)
-  illustration(pose, ctx)
+  ctx.translateBy(x: -peekBox.minX, y: -peekBox.minY)
+  draw(ctx)
   ctx.endPDFPage()
   ctx.closePDF()
   return data as Data
@@ -745,12 +747,16 @@ for points in [16, 20] {
   writeImageSet("ColorIcon\(points)") { colorIcon(from: flatIcon, pixels: points * $0) }
 }
 // 设置里的插图：矢量 PDF，保留矢量（随便放多大都清楚）
-for pose in Pose.allCases {
-  let set = assets.appending(path: "\(pose.rawValue).imageset")
+// 之前三张整幅的插图（带圆底那版）不用了
+for old in ["KittyEmpty", "KittyStretch", "KittyPeek", "KittyPeekRim"] {
+  try? FileManager.default.removeItem(at: assets.appending(path: "\(old).imageset"))
+}
+for layer in peekLayers {
+  let set = assets.appending(path: "\(layer.name).imageset")
   try! FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
   // PDF 里带生成时刻和随机的文件编号（/ID）：除了这两样都一样就不重写（重跑时文件不变，不出无谓的改动）
-  let file = set.appending(path: "\(pose.rawValue).pdf")
-  let pdf = illustrationPDF(pose)
+  let file = set.appending(path: "\(layer.name).pdf")
+  let pdf = peekPDF(layer.draw)
   func undated(_ data: Data) -> String {
     String(data: data, encoding: .isoLatin1)!.replacing(#/D:[0-9]{14}[^)]*/#, with: "")
       .replacing(#//ID \[[^\]]*\]/#, with: "")
@@ -760,7 +766,7 @@ for pose in Pose.allCases {
   try! """
   {
     "images" : [
-      { "filename" : "\(pose.rawValue).pdf", "idiom" : "universal" }
+      { "filename" : "\(layer.name).pdf", "idiom" : "universal" }
     ],
     "info" : { "author" : "xcode", "version" : 1 },
     "properties" : { "preserves-vector-representation" : true }
@@ -790,7 +796,7 @@ for scale in [1, 2] {
     ] as CFDictionary)
 }
 precondition(CGImageDestinationFinalize(dmg))
-print("已写入 AppIcon.icon（\(layers.count) 层）、AppIcon 10 张、ColorIcon16 / 20、StatusIcon、三张设置插图、DMG 背景")
+print("已写入 AppIcon.icon（\(layers.count) 层）、AppIcon 10 张、ColorIcon16 / 20、StatusIcon、设置插图的 \(peekLayers.count) 层、DMG 背景")
 
 // 预览：大图原样，小图按像素放大 8 倍（不插值），菜单栏放在浅 / 深两条栏上
 if CommandLine.arguments.count > 1 {

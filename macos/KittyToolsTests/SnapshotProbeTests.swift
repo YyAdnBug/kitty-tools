@@ -650,6 +650,8 @@ struct SnapshotProbeTests {
       // 没 start()：不列键盘、不碰系统的键位
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: KeyRemapping(rulesKey: "unused")))
       case .transcribe: AnyView(EmptyView())
+      // 没 start()：不放小箭头、不开白名单、不读菜单栏
+      case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: MenuBarTidy(), trusted: false))
       // 系统的三指手势、触控板在不在按固定的画（图不跟着机器变）
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
@@ -1402,6 +1404,24 @@ struct SnapshotProbeTests {
       try snapshot(
         IslandView(island: island), size: geometry.windowSize, dark: false,
         to: "\(out)/\(name).png")
+    }
+    // 两指往下推着开（2026-12-10）：推到一半——形体从鼓起的样子长开到一半、内容刚开始亮（推够 55% 之前还看不见）
+    if case .notch(let width, let height) = notch {
+      for (name, amount) in [("island-pull-open-50", 0.5), ("island-pull-open-25", 0.25)] {
+        let island = Island(showing: nil, geometry: notch, board: records, quickActions: quick)
+        let peek = CGSize(
+          width: width + Island.peekGrow.width * 2, height: height + Island.peekGrow.height)
+        island.pullRest = IslandGeometry(
+          frame: CGRect(
+            x: (Island.canvasWidth - peek.width) / 2, y: 0, width: peek.width, height: peek.height),
+          ear: 10, bottom: 13,
+          floor: IslandGeometry.tucked(notchWidth: width, notchHeight: height),
+          contentTop: height, capsule: false)
+        island.pull = amount
+        try snapshot(
+          IslandView(island: island), size: notch.windowSize, dark: false,
+          to: "\(out)/\(name).png")
+      }
     }
     // 设置 › 刘海岛 里不列最近的提示（PR #17）：只有快捷动作；快捷动作也都关了就一句话
     for (name, actions) in [("island-board-no-history", quick), ("island-board-nothing", [])] {
@@ -6319,6 +6339,150 @@ struct SnapshotProbeTests {
       size: NSSize(width: 640, height: 640), dark: false, to: "\(out)/bt-settings-any.png")
   }
 
+  /// 设置 › 菜单栏收纳（插件，2026-12-09）：摆好的几个 App（一个有三个图标、一个装在「应用程序」外面、输入法）、两个没在运行的，
+  /// 浅 / 深；收不起来时页顶的橙字（不在「应用程序」里、另一个收纳工具在跑）。几秒，图以 menubar-tidy- 开头：
+  /// -only-testing:'KittyToolsTests/SnapshotProbeTests/menuBarTidySettings()'。偏好读临时偏好域，名单和读到的 App 直接摆（不 start：
+  /// 不放小箭头、不开白名单、不读菜单栏），授权按固定的「给了」画
+  @Test(.enabled(if: directory != nil)) func menuBarTidySettings() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let name = "kitty-snapshot-menubar-\(UUID().uuidString)"
+    let prefs = try #require(UserDefaults(suiteName: name))
+    defer { prefs.removePersistentDomain(forName: name) }
+    prefs.set(true, forKey: Feature.menuBarTidy.prefsKey)
+    prefs.set(MenuBarSections.NewApps.ask.rawValue, forKey: Prefs.menuBarTidyNewApps)
+    let tidy = MenuBarTidy(defaults: prefs)
+    // 第 5 批：Clash 在前台、断网时也露；微信演示时藏
+    tidy.setCondition(.frontmost, on: true, for: "io.clash.verge")
+    tidy.setCondition(.offline, on: true, for: "io.clash.verge")
+    tidy.setSensitive(true, for: "com.tencent.xinWeChat")
+    tidy.addProfile("外接屏")
+    tidy.setTrigger(.externalDisplay, for: "外接屏")
+    tidy.apps = [
+      .init(
+        bundleID: "io.clash.verge", name: "Clash Verge", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "com.apple.TextInputMenuAgent", name: "TextInputMenuAgent", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "dev.local.agent", name: "local-agent", pid: -1, count: 1,
+        outsideApplications: true),
+      .init(
+        bundleID: "eu.exelban.Stats", name: "Stats", pid: -1, count: 3, outsideApplications: false),
+      .init(
+        bundleID: "com.netease.uuremote", name: "UU 远程", pid: -1, count: 1,
+        outsideApplications: false),
+      .init(
+        bundleID: "com.tencent.xinWeChat", name: "微信", pid: -1, count: 1, outsideApplications: false
+      ),
+    ]
+    tidy.sections = [
+      "io.clash.verge": .hidden, "com.tencent.xinWeChat": .hidden,
+      "com.netease.uuremote": .alwaysHidden,
+      "eu.exelban.Stats": .shown, "com.apple.TextInputMenuAgent": .shown,
+      "dev.local.agent": .hidden,
+      "example.backup.helper": .alwaysHidden, "example.cloud.drive": .hidden,
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 1900), dark: dark,
+        to: "\(out)/menubar-tidy-settings\(dark ? "-dark" : "").png")
+    }
+    // 15–26（两条分隔线）：没有名单，一句怎么拖；微信、Clash 落在刘海后面（摆的刘海）
+    tidy.apps[0].frames = [CGRect(x: 800, y: 7, width: 30, height: 24)]
+    tidy.apps[5].frames = [CGRect(x: 840, y: 7, width: 24, height: 24)]
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(
+          tidy: tidy, trusted: true, legacy: true,
+          notches: [CGRect(x: 756, y: 0, width: 200, height: 37)]
+        )
+        .defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 860), dark: dark,
+        to: "\(out)/menubar-tidy-legacy\(dark ? "-dark" : "").png")
+    }
+    // 收起图标的面板（第 3 批）：两组自己起的分组 + 收起 + 始终隐藏，选中第二格；空的
+    let model = MenuBarPanelModel()
+    func item(_ bundle: String, _ name: String, _ hint: Character, index: Int = 0)
+      -> MenuBarPanelModel.Item
+    {
+      .init(id: "\(bundle)#\(index)", bundleID: bundle, index: index, name: name, hint: hint)
+    }
+    model.groups = [
+      .init(
+        id: "dev", title: "开发",
+        items: [item("x.docker", "Docker", "D"), item("x.local", "本地服务", "B")]),
+      .init(
+        id: "hidden", title: String(localized: MenuBarTidyTab.hiddenTitle),
+        items: [
+          item("io.clash.verge", "Clash Verge", "C"), item("com.tencent.xinWeChat", "微信", "W"),
+          item("eu.exelban.Stats", "Stats", "S"), item("eu.exelban.Stats", "Stats", "T", index: 1),
+          item("eu.exelban.Stats", "Stats", "A", index: 2),
+          item("com.netease.uuremote", "UU 远程", "U"),
+        ]),
+      .init(id: "always", title: String(localized: "始终隐藏"), items: [item("x.backup", "更新助手", "G")]),
+    ]
+    model.selection = "com.tencent.xinWeChat#0"
+    let panelHeight = MenuBarPanelLayout.height(itemsPerGroup: model.groups.map(\.items.count))
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: model),
+        size: NSSize(width: MenuBarPanelLayout.width, height: panelHeight),
+        dark: dark, to: "\(out)/menubar-tidy-panel\(dark ? "-dark" : "").png")
+    }
+    try snapshot(
+      MenuBarPanelView(model: MenuBarPanelModel()),
+      size: NSSize(
+        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.height(itemsPerGroup: [])),
+      dark: false, to: "\(out)/menubar-tidy-panel-empty.png")
+    // 面板里的搜索（第 4 批）：一个图标、两项记下来的菜单项，选中第一行
+    let searching = MenuBarPanelModel()
+    searching.query = "qj"
+    searching.results = [
+      LauncherItem(
+        kind: .menuBarItem, target: "io.clash.verge#0\n代理模式\u{1F}全局", title: "全局",
+        subtitle: "Clash Verge › 代理模式"),
+      LauncherItem(
+        kind: .menuBarItem, target: "io.clash.verge#0\n切换到全局", title: "切换到全局",
+        subtitle: "Clash Verge"),
+      LauncherItem(
+        kind: .menuBarItem, target: "x.qj#0", title: "QJ Tools",
+        subtitle: String(localized: "菜单栏图标")),
+    ]
+    searching.resultSelection = searching.results[0].id
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarPanelView(model: searching),
+        size: NSSize(
+          width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 3)),
+        dark: dark, to: "\(out)/menubar-tidy-search\(dark ? "-dark" : "").png")
+    }
+    let blank = MenuBarPanelModel()
+    blank.query = ""
+    try snapshot(
+      MenuBarPanelView(model: blank),
+      size: NSSize(
+        width: MenuBarPanelLayout.width, height: MenuBarPanelLayout.searchHeight(rows: 0)),
+      dark: false, to: "\(out)/menubar-tidy-search-empty.png")
+    // 「高级…」（第 6 批）：图标间距、名单跟着同步
+    for dark in [false, true] {
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: true, drawsAdvanced: true).defaultAppStorage(prefs),
+        size: NSSize(width: 480, height: 480), dark: dark,
+        to: "\(out)/menubar-tidy-advanced\(dark ? "-dark" : "").png")
+    }
+    for block in [MenuBarTidy.Block.outsideApplications, .rival] {
+      tidy.block = block
+      try snapshot(
+        MenuBarTidyTab(tidy: tidy, trusted: false).defaultAppStorage(prefs),
+        size: NSSize(width: 640, height: 560), dark: false,
+        to: "\(out)/menubar-tidy-blocked-\(block == .rival ? "rival" : "outside").png")
+    }
+  }
+
   /// 设置 › 平滑滚动整页：没授权、默认值（浅 / 深），授权了、调过两条滑块、上下反向、屏幕边上的滚轮左边亮度 / 右边音量（issue #71）、
   /// 停用了两个 App、系统关着「自然滚动」、有别的改滚轮的工具开着（橙字）。几秒，图以 smooth- 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/smoothScrollSettings()'。
   /// 偏好读临时偏好域；授权、别的工具、系统方向、停用名单都传固定的
@@ -6613,6 +6777,40 @@ struct SnapshotProbeTests {
         .padding(20),
         size: NSSize(width: 640, height: CGFloat(rows.count) * 130 + 30),
         dark: dark, to: "\(out)/gesture-demos\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 设置 › 插件 › 键位映射页头下面的演示（2026-12-09）：摆成一列，浅 / 深。没有规则时的例子 Caps Lock → Esc（静止帧、灰字
+  /// 「· 还没设」）、例子按下去还没亮那一下、存着的 F24 → 🌐（静止帧）、F1 → 亮度 +（亮度条涨了一格）、F2 → 音量 −、
+  /// 长名字 Esc → Forward Delete ⌦ 和 Right Command → Esc（键帽缩字）。规则直接传进去，不碰偏好、不碰系统的键位映射。
+  /// 两边都是长名字（Right Command → Forward Delete ⌦）时浅色那张屏外截图里下面那行字整行画不出来，深色和 ImageRenderer
+  /// 都画得出来（2026-12-10 查过，是 cacheDisplay 的毛病、不是舞台的），所以不摆那一行。
+  /// 几秒，图以 key-remapping-demo 开头：-only-testing:'KittyToolsTests/SnapshotProbeTests/keyRemappingDemo()'
+  @Test(.enabled(if: directory != nil)) func keyRemappingDemo() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    let globe = RemapRule(source: 0x7_0000_0073, target: HIDKey.globe.id)
+    let brightness = RemapRule(source: 0x7_0000_003A, target: 0xC_0000_006F)
+    let volume = RemapRule(source: 0x7_0000_003B, target: 0xC_0000_00EA)
+    let longTarget = RemapRule(source: 0x7_0000_0029, target: 0x7_0000_004C)
+    let longSource = RemapRule(source: 0x7_0000_00E7, target: 0x7_0000_0029)
+    let rows: [AnyView] = [
+      AnyView(KeyRemappingDemo(rules: [], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [], staged: .init(pressed: true))),
+      AnyView(KeyRemappingDemo(rules: [globe], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [brightness, globe], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [volume], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [longTarget], staged: .still)),
+      AnyView(KeyRemappingDemo(rules: [longSource], staged: .still)),
+    ]
+    for dark in [false, true] {
+      try snapshot(
+        VStack(spacing: 10) {
+          ForEach(rows.indices, id: \.self) { rows[$0] }
+        }
+        .padding(20),
+        size: NSSize(width: 640, height: CGFloat(rows.count) * 130 + 30),
+        dark: dark, to: "\(out)/key-remapping-demo\(dark ? "-dark" : "").png")
     }
   }
 

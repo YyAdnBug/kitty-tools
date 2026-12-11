@@ -115,8 +115,8 @@
 | `Storage/` | `Database.swift`、`Backup.swift`（数据库的每日备份 `Backup` + 打不开时的恢复 `Recovery`，第二轮体检 S2）、`Keychain.swift`、`Prefs.swift`、`SettingsArchive.swift`（设置与数据的导出与导入：文件格式、读文件时的校验、整类替换 / 按 id 合并、密钥的加解密，片段 / 文字收藏 / 生词本的导出，2026-10-07；2026-10-12 加第七类「便签」`NoteEntry`、格式 2：逐条宽松解码、按编号并进便签库）、`SettingsBackup.swift`（设置与数据的每日自动备份：导出文件每天存一份、导入前存一份，起名、列出、写、轮换，2026-10-08）、`SyncRecords.swift`（全局同步里一条一条的数据的合并规则和文件写法：账本比出本机改动、版本钟、墓碑、后改的赢，纯函数；2026-10-23）、`SyncLedger.swift`（`SyncSource` 协议：仓库交出该同步的那份、落合并结果；账本存法，2026-10-24）、`SettingsSync.swift`（设置、全局快捷键、功能开关接进全局同步：一项一条、留在本机的键、透传，2026-10-24）、`WebDAV.swift`（WebDAV 客户端：PROPFIND / GET / PUT / DELETE / MKCOL / MOVE、multistatus 解析、出错分类，issue #18，2026-11-13）（~~`LegacyImport.swift`~~ 2026-09-26 随旧版导入删掉） |
 | `Clipboard/` | `ClipboardWatcher.swift`、`ClipboardStore.swift`、`ClipItem.swift`、`ClipboardFilter.swift`、`ContentForm.swift`、`TextTransform.swift`（⌘K「转换 ›」：大小写、空白、繁简、URL、Base64、JSON 的纯函数，第七轮体检 N1）、`Search.swift`、`ImageStore.swift`、`OCR.swift`、`OCRPreparationMarkerWatcher.swift`（识字标记和缓存目录被清掉时在后台重新准备，PR #42）、`ClipboardPanelModel.swift`（面板状态与操作：筛选标签、选中 / 多选、键盘命令、粘贴 / 复制 / 删除撤销栈、⌘K）、`ClipboardPanelView.swift`、`ClipRowView.swift`、`LensView.swift`（透镜：选中行原地展开的预览）、`PreviewView.swift`、`Dialogs.swift`、`Snippet.swift`（片段占位符展开）、`LinkPreview.swift`（链接富预览：按块读网页 og 标签、isFetchable、内存缓存；头图的缩略图空闲时丢掉、照留着的字节重解）、`QuickLookView.swift`（⌘Y 放大预览）、`ClipDrag.swift`（行拖到别的 App：AppKit 拖放会话 + 行首图标块和标题的预览，体检 D3） |
 | `Translate/` | `TranslateCoordinator.swift`、`TranslateService.swift`（服务列表与配置：内置 8 家可删可加回、自建 AI 实例、厂商预设）、`Language.swift`（应用内语言（30 种，第四轮体检 X1）、语种检测、源 / 目标解析）、`LongText.swift`（长文分段翻译：大模型原文太长时按段切开、依次翻，X2）、`SelectionReader.swift`、`SourceTextView.swift`（多行输入框：翻译原文、剪贴板编辑正文 / 新建片段、便签的快速记一条；便签的正文不用它，用 `Notes/NoteTextView.swift`）、`HTTP.swift`（JSON POST、SSE 读取、中文错误信息）、`SSE.swift`、`Providers/`（`FreeProviders.swift`（不用 key 的系统翻译、有道词典，2026-11-05；公开免费的哔哩哔哩 Index，2026-11-27）、`Zhipu.swift`、`AIService.swift`（OpenAI 兼容 / Azure / Anthropic，也给智谱复用流式请求；按地址认厂商的表 `AIVendor`，第 13 批）、`RESTProviders.swift`（百度、有道、Google、DeepL / DeepLX、微软）、`CloudProviders.swift`（火山、腾讯，请求签名）、`Signing.swift`（摘要工具、非流式请求包装））、`TranslatePanelView.swift`、`ProviderCardView.swift`（含服务身份 `ServiceTile`：官方 logo、官网图标或品牌色块，彗星边框、骨架扫光）、`ServiceIcons.swift`（自建 AI 服务的官网图标：推官网、经 `LinkPreview.siteIcon` 取、磁盘缓存，第 13 批）、`ResultText.swift`（结果卡片的正文：普通 Text + 生成中的光标；原 RevealText 的显影第二轮体检第 1c 批拿掉）、`HistoryStore.swift`、`HistoryView.swift`（含历史 ⌘K 的动作和 `HistoryMenu`：导出、清空，浮窗「⋯」菜单 / 历史 ⌘K / 设置 › 翻译共用）、`Speaker.swift`（朗读：收起即停、挑高音质声线；英文单词放有道真人发音、卡片读哪段字、单词卡的读音行，2026-11-05）、`WordLookup.swift`（查词：是不是一个词、系统词典查询与解析（英英、汉语、牛津英汉汉英三种格式）、单词模式示例，D4）、`SentenceExplain.swift`（句子讲解：这句讲不讲、给模型照着写的示例，issue #35）、`DictionaryCardView.swift`（系统词典卡）、`TranslateServiceSync.swift`（翻译服务列表接进全局同步，密钥不同步；2026-10-24）、`ScreenshotRegions.swift`（闭合气泡、按钮、标签的范围探测）、`ScreenshotOverlay.swift`（截图翻译「把译文直接盖回截图上」：按段抹底色、排译文、贴回冻结帧，2026-11-05 PR #5） |
-| `Settings/` | `AppShortcutsTab.swift`（设置 › App 快捷键：按住 ⌘、按多久、授权，2026-11-17）、`TrackpadGesturesTab.swift`（设置 › 触控板手势：三指 / 四指 / 五指三组 + 角落一组、每行一个弹出菜单，系统的三指手势占着时橙字，2026-11-28；边缘滑动一组四个选单 + 「高级…」，2026-11-30）、`SmoothScrollTab.swift`（设置 › 平滑滚动：两条滑块、鼠标单独反向、停用的 App、辅助功能，2026-11-17）、`PluginSections.swift`（插件页统一的「权限」组和页底「关于这个插件」，2026-11-17）、`PluginsPage.swift`（设置 › 插件：侧栏里插件只有这一行，「已添加」一节在最上、没添加的按用途分组，一行一个，各插件的设置页从这里换过去；2026-11-17 §10「插件页改版」，2026-11-23「插件侧栏改版」）、`PluginIntroPage.swift`（没添加的插件的介绍页）、`PluginPermissionRow.swift`（插件要的一项授权一行，每种授权的名字和色块）、`KeepAwakeTab.swift`（设置 › 保持唤醒：现在、屏幕、定时、移除插件，2026-11-12）、`BluetoothSnoozeTab.swift`（设置 › 睡眠关蓝牙：什么时候关、上次关 / 开的时刻、蓝牙授权，2026-11-17）、`HotKeyBlockSection.swift`（设置 › 快捷键 最下面「在这些 App 里停用」，2026-11-10）、`IslandTab.swift`（设置 › 刘海岛外面：点刘海一组、活动五个推进行、「高级…」，2026-11-12 PR #17；2026-11-18 设置改版拆出子页）、`IslandPages.swift`（刘海岛的六个子页：快捷动作、正在播放、日程与月历、音量与亮度、专注模式、系统提示，2026-11-18）、`FinderMenuTab.swift`（设置 › 访达右键：扩展开没开、右键菜单每项放哪、常用文件夹、「用 App 打开」的列表，2026-11-08；2026-12-09 改版）、`FinderMenuPreview.swift`（访达右键的菜单预览和菜单里那种彩色方块图标，2026-12-09）、`CompressSkipPage.swift`（访达右键 › 压缩时跳过推进去的那一页：常见的开关、另外跳过的列表和添加的小框，2026-11-15）、`RemindersTab.swift`、`ReminderDetail.swift`（设置 › 提醒的列表和详情，2026-11-04）、`GeneralTab.swift`、`FeaturesPage.swift`（通用 › 功能推进去的那一页，2026-11-07）、`ExternalNoticesPage.swift`（通用 ›「提示」推进去的「其他 App 发来的提示」：开关、来源名单、怎么发，2026-12-09 issue #78）、`WebSearchPage.swift`（启动器 › 网页搜索与快捷链接推进去的那张列表，2026-11-07）、`HotkeysTab.swift`、`ClipboardTab.swift`、`SnippetsTab.swift`（设置 › 片段：启用、「关键词」一组、「高级…」里不展开的 App，2026-12-05 片段成了单独的功能）、`TranslateTab.swift`、`AboutTab.swift`（关于页：更新日志读 `Resources/changelog.json`——随包的 JSON、一条一行，`ChangelogTests` 锁格式；2026-10-18 加的「未来计划」一节 2026-11-13 按用户要求删了）、`LauncherTab.swift`、`AppAliasesPage.swift`（启动器 › 应用别名：按应用名 / 别名筛选、编辑多个别名，2026-11-09）、`ScreenshotTab.swift`（另有截图页、录制页共用的快速保存一行 `SaveDirectoryRow`）、`RecordTab.swift`（录制页：录屏、录音，2026-10-03 从截图页拆出来）、`SettingsTransfer.swift`（通用页最后一组「导出与导入」和两张表单，2026-10-07）、`SyncSection.swift`（通用页「同步」一节：选文件夹 / 连服务器、状态、停止 / 立即同步、其他电脑；2026-10-23 从便签页挪来）、`SyncServerForm.swift`（「连接服务器…」的表单：地址、文件夹、用户名、密码、测试连接，issue #18，2026-11-13；服务器不认密码时「更新密码…」的小表单 `SyncPasswordForm` 也在这里，第五轮体检 E1）、`SettingsWindow.swift`（D 阶段从 Shell 搬来：NavigationSplitView 侧栏 + 搜索 + 页头）、`OnboardingView.swift`（首次安装的欢迎引导：欢迎 + 按一下试试）、`ShortcutsSheet.swift`（快捷键速查表 + `ShortcutsButton`）、`OrderedList.swift`（可拖动排序列表共用的「+ −」按钮条、行高、详情页页头）、`TranslateServiceDetail.swift`（翻译服务详情页）、`SearchEngineDetail.swift`（网页搜索 / 快捷链接详情页）；`StatusScreenTab.swift`（设置 › 状态屏：状态列表的加、删、排序、恢复自带的，退出提示的开关）、`StatusPresetDetail.swift`（改一个状态的详情页：六项 + 图标格子 + 缩小的预览）；`LaunchpadHiddenPage.swift`（设置 › 启动台 › 隐藏的 App，issue #44）、`LaunchpadTab.swift`（设置 › 启动台，2026-10-18：总开关、触控板捏合（开关 / 灵敏度 / 系统手势提示）、触发角（带系统冲突提示）、行列数（显示当前值）、从系统启动台导入 / 恢复默认排列 / 撤销、排列数据说明）、`NotesTab.swift`（设置 › 便签，2026-10-12 第 2 批的骨架：正文字号、打开全部便签、数据怎么存的说明）、`ScriptsSection.swift`（设置 › 启动器「脚本命令」「命令」两节：开关、怎么写脚本、文件夹、新建、拖进来导入先看全文、读不成的原因、「命令和别名」那一行，2026-11-07）、`LauncherCommandsSection.swift`（推进去的「命令和别名」页 `LauncherCommandsPage`：名称 / 别名 / 启用的表）、`ScriptGuide.swift`（推进去的「怎么写脚本」说明页 `ScriptGuidePage`，含命令的查找路径）、`NewScriptSheet.swift`（「新建脚本」的小表单：名字、关键词、结果给谁、用什么写，2026-11-08 第三轮 D2）。`SettingsWindow.swift` 里另有两个普通窗口共用的 `NSApplication.leaveDockIfNoWindows`（关掉一个时别的普通窗口都不开着了才切回 accessory）、`DockPreviewTab.swift`（程序坞预览：启用、两项授权，私有接口缺了时橙字说后果；2026-10-22）。设置改版（2026-11-18，§10「设置改版」）加的：`SettingsIndex.swift`（设置项登记表：每一行的页、标题、中英搜索词、读写的偏好键、放在外面 / 哪个子页 / 高级；侧栏「设置项」那一组的搜索和排序；`.settingsAnchor` 滚到那一行、描边）、`SettingsSubpage.swift`（推进去的子页：路由 `sub:<页>.<名>`、`SubpageForm` 骨架）、`AdvancedSheet.swift`（页底「高级…」按钮和表单）、`SettingsReset.swift`（「恢复默认」：只删改过的、登记的键，岛上给撤销）、`SettingsPreview.swift`（悬停预览：舞台、`.previews(场景)`、三个场景；2026-12-09 设置焕新起钉在页头下面当实时预览，功能关着退灰 `gatedPreview`）。设置焕新（2026-12-09，§10「设置焕新」）加的：`ThumbnailRow.swift`（选项本身是图的一行：左名字 + 随选项换的小字、右一排缩略图，和各个设置的缩略图画法；三处面板位置共用的 `PanelPositionRow`）、`PagePreviews.swift`（功能页钉着的预览里剪贴板 / 启动器 / 翻译 / 便签那叠 / 录制各画什么）、`Illustration.swift`（探头猫三张插图、空列表的 `EmptyIllustration`、淡粉按钮 `TintButtonStyle`）、`SettingsMotion.swift`（换页淡入、推进滑入、开关带出子行） |
-| `Settings/`（手势演示） | （2026-12-09，§10「触控板手势」演示）`DemoStage.swift`（几块手势演示共用的：舞台外框、缩小的触控板、手指圆点、小屏幕、指针、亮度条，`DemoFocus` 管停在哪一行、要演的一轮）、`TrackpadGesturesDemo.swift`（设置 › 触控板手势页头下面和介绍页的舞台：多指、角落、边缘滑动和它们会做什么）、`LaunchpadDemo.swift`（设置 › 启动台页头下面：捏合、屏幕角）、`SmoothScrollDemo.swift`（设置 › 平滑滚动页头下面：一格一跳 vs 平滑、指针顶到屏幕边上拨滚轮）、`AppShortcutsDemo.swift`（设置 › App 快捷键页头下面：按住那个键叫出面板）、`SnippetExpandDemo.swift`（设置 › 片段「关键词」那一组最上面：打关键词展开） |
+| `Settings/` | `AppShortcutsTab.swift`（设置 › App 快捷键：按住 ⌘、按多久、授权，2026-11-17）、`TrackpadGesturesTab.swift`（设置 › 触控板手势：三指 / 四指 / 五指三组 + 角落一组、每行一个弹出菜单，系统的三指手势占着时橙字，2026-11-28；边缘滑动一组四个选单 + 「高级…」，2026-11-30）、`SmoothScrollTab.swift`（设置 › 平滑滚动：两条滑块、鼠标单独反向、停用的 App、辅助功能，2026-11-17）、`PluginSections.swift`（插件页统一的「权限」组和页底「关于这个插件」，2026-11-17）、`PluginsPage.swift`（设置 › 插件：侧栏里插件只有这一行，「已添加」一节在最上、没添加的按用途分组，一行一个，各插件的设置页从这里换过去；2026-11-17 §10「插件页改版」，2026-11-23「插件侧栏改版」）、`PluginIntroPage.swift`（没添加的插件的介绍页）、`PluginPermissionRow.swift`（插件要的一项授权一行，每种授权的名字和色块）、`KeepAwakeTab.swift`（设置 › 保持唤醒：现在、屏幕、定时、移除插件，2026-11-12）、`BluetoothSnoozeTab.swift`（设置 › 睡眠关蓝牙：什么时候关、上次关 / 开的时刻、蓝牙授权，2026-11-17）、`HotKeyBlockSection.swift`（设置 › 快捷键 最下面「在这些 App 里停用」，2026-11-10）、`IslandTab.swift`（设置 › 刘海岛外面：点刘海一组、活动五个推进行、「高级…」，2026-11-12 PR #17；2026-11-18 设置改版拆出子页）、`IslandPages.swift`（刘海岛的六个子页：快捷动作、正在播放、日程与月历、音量与亮度、专注模式、系统提示，2026-11-18）、`FinderMenuTab.swift`（设置 › 访达右键：扩展开没开、右键菜单每项放哪、常用文件夹、「用 App 打开」的列表，2026-11-08；2026-12-09 改版）、`FinderMenuPreview.swift`（访达右键的菜单预览和菜单里那种彩色方块图标，2026-12-09）、`CompressSkipPage.swift`（访达右键 › 压缩时跳过推进去的那一页：常见的开关、另外跳过的列表和添加的小框，2026-11-15）、`RemindersTab.swift`、`ReminderDetail.swift`（设置 › 提醒的列表和详情，2026-11-04）、`GeneralTab.swift`、`FeaturesPage.swift`（通用 › 功能推进去的那一页，2026-11-07）、`ExternalNoticesPage.swift`（通用 ›「提示」推进去的「其他 App 发来的提示」：开关、来源名单、怎么发，2026-12-09 issue #78）、`WebSearchPage.swift`（启动器 › 网页搜索与快捷链接推进去的那张列表，2026-11-07）、`HotkeysTab.swift`、`ClipboardTab.swift`、`SnippetsTab.swift`（设置 › 片段：启用、「关键词」一组、「高级…」里不展开的 App，2026-12-05 片段成了单独的功能）、`TranslateTab.swift`、`AboutTab.swift`（关于页：更新日志读 `Resources/changelog.json`——随包的 JSON、一条一行，`ChangelogTests` 锁格式；2026-10-18 加的「未来计划」一节 2026-11-13 按用户要求删了）、`LauncherTab.swift`、`AppAliasesPage.swift`（启动器 › 应用别名：按应用名 / 别名筛选、编辑多个别名，2026-11-09）、`ScreenshotTab.swift`（另有截图页、录制页共用的快速保存一行 `SaveDirectoryRow`）、`RecordTab.swift`（录制页：录屏、录音，2026-10-03 从截图页拆出来）、`SettingsTransfer.swift`（通用页最后一组「导出与导入」和两张表单，2026-10-07）、`SyncSection.swift`（通用页「同步」一节：选文件夹 / 连服务器、状态、停止 / 立即同步、其他电脑；2026-10-23 从便签页挪来）、`SyncServerForm.swift`（「连接服务器…」的表单：地址、文件夹、用户名、密码、测试连接，issue #18，2026-11-13；服务器不认密码时「更新密码…」的小表单 `SyncPasswordForm` 也在这里，第五轮体检 E1）、`SettingsWindow.swift`（D 阶段从 Shell 搬来：NavigationSplitView 侧栏 + 搜索 + 页头）、`OnboardingView.swift`（首次安装的欢迎引导：欢迎 + 按一下试试）、`ShortcutsSheet.swift`（快捷键速查表 + `ShortcutsButton`）、`OrderedList.swift`（可拖动排序列表共用的「+ −」按钮条、行高、详情页页头）、`TranslateServiceDetail.swift`（翻译服务详情页）、`SearchEngineDetail.swift`（网页搜索 / 快捷链接详情页）；`StatusScreenTab.swift`（设置 › 状态屏：状态列表的加、删、排序、恢复自带的，退出提示的开关）、`StatusPresetDetail.swift`（改一个状态的详情页：六项 + 图标格子 + 缩小的预览）；`LaunchpadHiddenPage.swift`（设置 › 启动台 › 隐藏的 App，issue #44）、`LaunchpadTab.swift`（设置 › 启动台，2026-10-18：总开关、触控板捏合（开关 / 灵敏度 / 系统手势提示）、触发角（带系统冲突提示）、行列数（显示当前值）、从系统启动台导入 / 恢复默认排列 / 撤销、排列数据说明）、`NotesTab.swift`（设置 › 便签，2026-10-12 第 2 批的骨架：正文字号、打开全部便签、数据怎么存的说明）、`ScriptsSection.swift`（设置 › 启动器「脚本命令」「命令」两节：开关、怎么写脚本、文件夹、新建、拖进来导入先看全文、读不成的原因、「命令和别名」那一行，2026-11-07）、`LauncherCommandsSection.swift`（推进去的「命令和别名」页 `LauncherCommandsPage`：名称 / 别名 / 启用的表）、`ScriptGuide.swift`（推进去的「怎么写脚本」说明页 `ScriptGuidePage`，含命令的查找路径）、`NewScriptSheet.swift`（「新建脚本」的小表单：名字、关键词、结果给谁、用什么写，2026-11-08 第三轮 D2）。`SettingsWindow.swift` 里另有两个普通窗口共用的 `NSApplication.leaveDockIfNoWindows`（关掉一个时别的普通窗口都不开着了才切回 accessory）、`DockPreviewTab.swift`（程序坞预览：启用、两项授权，私有接口缺了时橙字说后果；2026-10-22）。设置改版（2026-11-18，§10「设置改版」）加的：`SettingsIndex.swift`（设置项登记表：每一行的页、标题、中英搜索词、读写的偏好键、放在外面 / 哪个子页 / 高级；侧栏「设置项」那一组的搜索和排序；`.settingsAnchor` 滚到那一行、描边）、`SettingsSubpage.swift`（推进去的子页：路由 `sub:<页>.<名>`、`SubpageForm` 骨架）、`AdvancedSheet.swift`（页底「高级…」按钮和表单）、`SettingsReset.swift`（「恢复默认」：只删改过的、登记的键，岛上给撤销）、`SettingsPreview.swift`（悬停预览：舞台、`.previews(场景)`、三个场景；2026-12-09 设置焕新起钉在页头下面当实时预览，功能关着退灰 `gatedPreview`）。设置焕新（2026-12-09，§10「设置焕新」）加的：`ThumbnailRow.swift`（选项本身是图的一行：左名字 + 随选项换的小字、右一排缩略图，和各个设置的缩略图画法；三处面板位置共用的 `PanelPositionRow`）、`PagePreviews.swift`（功能页钉着的预览里剪贴板 / 启动器 / 翻译 / 便签那叠 / 录制各画什么）、`Illustration.swift`（会动的探头猫 `PeekingCat` 和挂法 `catOnBox`、空列表的 `EmptyIllustration`、淡粉按钮 `TintButtonStyle`）、`SettingsMotion.swift`（换页淡入、推进滑入、开关带出子行） |
+| `Settings/`（手势演示） | （2026-12-09，§10「触控板手势」演示）`DemoStage.swift`（几块手势演示共用的：舞台外框、缩小的触控板、手指圆点、键帽 `DemoKey`、小屏幕、指针、亮度条，`DemoFocus` 管停在哪一行、要演的一轮）、`TrackpadGesturesDemo.swift`（设置 › 触控板手势页头下面和介绍页的舞台：多指、角落、边缘滑动和它们会做什么）、`LaunchpadDemo.swift`（设置 › 启动台页头下面：捏合、屏幕角）、`SmoothScrollDemo.swift`（设置 › 平滑滚动页头下面：一格一跳 vs 平滑、指针顶到屏幕边上拨滚轮）、`AppShortcutsDemo.swift`（设置 › App 快捷键页头下面：按住那个键叫出面板）、`SnippetExpandDemo.swift`（设置 › 片段「关键词」那一组最上面：打关键词展开）、`KeyRemappingDemo.swift`（设置 › 键位映射页头下面：按源键、Mac 收到目标键） |
 | `Launcher/` | `LauncherItem.swift`（结果项与内置动作）、`AppCatalog.swift`（App 目录 + 中文名 + 拼音 + bundle id）、`PathBrowser.swift`（路径模式：以 / 或 ~/ 开头时列文件夹里的东西，纯函数 + 主线程外读目录，2026-11-18 §10「启动器浏览文件夹」）、`AppAliases.swift`（应用别名：稳定身份、存储、搜索词扩充，2026-11-09）、`LauncherMatch.swift`（匹配与排序纯函数）、`LauncherUsage.swift`（使用记录表 + 收藏表 launcher_favorites，体检 D13）、`LauncherModel.swift`（状态和存储属性；第五轮体检 H1 拆出同目录的 `LauncherModel+CommandHotKeys.swift`、`+Search.swift`、`+Execute.swift`、`+Scripts.swift`、`+Favorites.swift`、`+QuickLook.swift`、`+Keyboard.swift`、`+ActionMenu.swift`，按原来的 MARK 分；2026-11-24 多一个 `+MultiSelect.swift`：文件行多选、一起打开）、`LauncherPanelView.swift`、`FileSearch.swift`（文件搜索：open / find / 空格开头，NSMetadataQuery 查询、排除、排序、最近的文件、授权提示，M13）、`SystemCommands.swift`（系统命令目录、quit / hide / forcequit / eject / kill / port 解析与只读列举，D2）、`SystemControl.swift`（系统命令的执行：锁屏、pmset、osascript、退出 App、推出、给进程发信号）、`Processes.swift`（kill 列的后台进程：ps / lsof 输出解析与排序，体检 D12；port 的端口行也在这里，2026-10-08）、`IPAddresses.swift`（「ip」：本机网卡地址、两家外网地址查询、拼行，2026-10-28）、`ExchangeRates.swift`（计算器的汇率换算：「100 usd」解析、按表换算、取汇率表和存进偏好，2026-11-04）、`TimeQuery.swift`（计算器的时区和日期：「东京时间」「伦敦 3pm 是北京几点」「今天 + 30 天」「12月25日 星期几」，纯函数，第七轮体检 N3）、`SiteIcons.swift`（网址行的网站图标：读本机 Chromium 系浏览器的 Favicons 库 + 链接预览，按主机缓存，体检 D6）、`BrowserHistory.swift`（各家浏览历史 + Firefox 书签：克隆后 sqlite3 导出、解析、行，体检 D8、第 12 批）、`Bookmarks.swift`（浏览器书签：Chromium 系 JSON、Safari plist，Firefox 取 BrowserHistory 读好的）、`Browsers.swift`（第 12 批：浏览器表、装没装、数据目录与多配置、偏好里开着的、克隆别人的库、读失败分「没授权 / 没有文件」）、`DirectItems.swift`（网址 / 路径直达，纯函数）、`WebSearch.swift`（网页搜索与快捷链接列表）；`AppCatalog.swift` 顺带扫系统设置面板（体检 D9），`Calculator.swift` 含单位换算表和进制（体检 D11）、`WebSearchSync.swift`（网页搜索与快捷链接接进全局同步；2026-10-24）；脚本命令（2026-11-07，§10「脚本命令」）：`ScriptCommand.swift`（一个脚本 = 一条命令：开头注释的两种写法、参数切分、列表输出解析、输出收拾、给脚本的环境，纯函数）、`ScriptLibrary.swift`（从哪读：默认文件夹 / 另加的 / 包里的自带脚本，主线程外读、看下载标记；设置页用的新建 / 导入 / 复制自带的）、`ScriptIcons.swift`（图片 / https 网址图标：主线程外读、下载一次存进缓存，出错原因；启动器和设置的表共用的 `ScriptIconView`，2026-11-07 第二轮 B1 B2）、`ScriptAIGuide.swift`（给 AI 的脚本写法说明，第二轮 A1）、`ScriptRunner.swift`（怎么跑：按 #! 调解释器、登录 shell 的 PATH、超时和停止、去下载标记）、`ScriptTerminal.swift`（全文输出那一页认终端颜色：SGR → AttributedString，纯函数；2026-11-08 第三轮 A2）、`LauncherCommands.swift`（「命令」表：内置关键词命令 / 系统命令 / 脚本的别名和开关、别名换回原关键词）、`SystemShortcuts.swift`（「快捷指令」：系统的 shortcuts 命令在进程外列出、运行，缓存 60 秒，第四轮体检 X10）、`MenuSearch.swift`（搜前台 App 的菜单项：读到的菜单变成行、按标题和路径配，归 App 快捷键插件；第五轮体检 N3，2026-11-19） |
 | `Launchpad/` | （启动台，第八族，0.6.0，2026-10-18 第 1 批起；拍板和做法在 §10「启动台」，规矩在 `mac-launchpad`）`LaunchpadLayout.swift`（模型和全部纯函数：页 / 格子 / 文件夹、合并本机 App、默认排法、挪格子、建 / 加 / 拖出 / 解散文件夹、按行列数重新分页、存偏好；不变式由 `LaunchpadFuzzTests` 锁住）、`LaunchpadCatalog.swift`（App 目录：复用 `AppCatalog.scan()`，只留 .app、不要访达和系统设置面板；bundle id、分类、App Store 收据；`LaunchpadIcons` 后台画、常驻的图标位图）、`LaunchpadWallpaper.swift`（背景：那块屏的壁纸在后台裁好、模糊，缓存一张）、`LaunchpadModel.swift`（一块屏的状态：当前页、搜索、选中、拖动 / 落点 / 停留合成 / 跨页让位、文件夹页、Esc 取消、抖动、滚轮）、`LaunchpadMetrics.swift`（按屏幕大小和行列数算的网格尺寸，界面和拖动判定共用）、`LaunchpadPager.swift`（翻页的纯状态机）、`LaunchpadDrag.swift`（拖动的时长、正在拖的那一格、滑进落点的那一份，落点 / 第几格的纯函数）、`LaunchpadPanel.swift`（全屏面板 `LaunchpadPanel`，第七个自建窗口例外；深色外观、滚轮 / 两指滑、⌘← / ⌘→ / ⌘W、方向键入口、失去 key 的判断、窗口簿记）、`LaunchpadView.swift`（模糊的壁纸、照 macOS 15 比例的 7 × 5 网格、居中占位的搜索框、页点、各层的层次和文件夹开关的时机、按下 / 选中、VoiceOver）、`LaunchpadFolderView.swift`（打开的文件夹：后面糊掉的那层、从方块长出来 / 缩回去的纸、名字 / 图标 / 页点、改名）、`LaunchpadIconView.swift`（图层抖动的 App 图标、文件夹面板里的图标、文件夹方块）、`Launchpad.swift`（总控：开关、后台 App 目录、布局读写 / 读不出来时保护、打开 App、回收、导入 / 恢复 / 撤销、捏合和触发角的起停、收起后放掉）、`LaunchpadRecycle.swift`（抖动模式删 App 的确认，`NSWorkspace.recycle` 可注入）、`LaunchpadImport.swift`（系统旧库只读拷贝 + `mode=ro` 读 WAL）、`PinchRecognizer.swift`（纯状态机：开始 / 每帧进度 / 松手（进度 + 速度）/ 取消，松手走完还是退回）、`TouchpadWatcher.swift`（`Shell/Touchpad` 上捏合的那个订阅者：每个设备一个识别器、每帧的进度，都在 Mutex 里；重新枚举后换识别器、报取消）、`LaunchpadMissionControl.swift`（打开前认调度中心、开着就让它退：只认 macOS 27 的 WindowManager 整屏 19 层窗口）、`LaunchpadZoom.swift`（开 / 收那一个数：窗口透明度 + 上面那层的缩放，跟手时屏幕刷新回调每帧取进度，松手和按键入口走同一条临界阻尼弹簧）、`LaunchpadCorner.swift`（每屏一个状态栏层级的透明 `NSPanel`、重新武装、系统触发角只读） |
 | `DockPreview/` | （程序坞预览，第九族，0.7.0，2026-10-22 第 1 批起；拍板和做法在 §10「程序坞预览」）`WindowServer.swift`（窗口服务器的私有接口：窗口编号、截窗口、在哪个桌面、按编号切过去；运行时取，取不到退回公开做法）、`DockWatcher.swift`、`SwitcherWatcher.swift`（⌘Tab 时读系统切换器的选中，2026-11-06）（听程序坞：图标列表的选中变化 → 停在哪个 App 图标上；辅助功能坐标换算；读属性的小函数）、`DockWindows.swift`（一个 App 的窗口：辅助功能表 + 别的桌面上的，并表的纯函数 `merge` / `resolveIDs`；切过去、关掉；点图标收起要的在屏窗口、全屏、隐藏、最小化 / 还原那几扇）、`DockClick.swift`（点前台 App 的程序坞图标就收起它（隐藏或最小化）、再点回来，issue #75，2026-12-08：全局鼠标监听只听不吞、做什么的纯函数）、`WindowShots.swift`（缩略图：当场截、主线程外缩小、最多留 20 张）、`DockPreview.swift`（控制器：什么时候弹、换、收，点了切过去 / 关掉；面板是普通 NSPanel + `PreviewHost`）、`DockPreviewView.swift`（面板内容和 `DockPreviewModel`）、`DockPreviewLayout.swift`（纯函数：缩略图多大、一排放不下就缩再换行、面板摆哪、选哪块屏、鼠标还算不算在附近 `keepsOpen`、离开后的倒计时 `Linger`） |
@@ -125,7 +125,7 @@
 | `SmoothScroll/` | （平滑滚动插件，2026-11-17，issue #14；拍板和做法在 §10「平滑滚动」，规矩在 mac-overlay-panel §11 第三处）`ScrollSmoothing.swift`（纯函数：哪些滚轮归它管、修饰键和反向、滚多远、指数逼近的 `Motion`、去抖 `Bounce`、停用的 App 和游戏、别的改滚轮的工具）、`ScrollTap.swift`（滚动线程：事件拦截、按屏幕刷新出帧、合成事件的记号；`ScrollShared` 是主线程和它之间唯一的共享）、`SmoothScroll.swift`（主线程：跟着插件和授权起停、设置和前台 App 写给滚动线程、醒来和回到前台时重建） |
 
 | `AppShortcuts/` | （App 快捷键，插件，2026-11-17；拍板和做法在 §10「App 快捷键」）`AppShortcuts.swift`（控制器：看着 ⌘ 单独按住、到点再确认、读菜单、弹 / 收面板）、`CommandHold.swift`（单独按住 ⌘ 的状态机，纯函数）、`MenuShortcuts.swift`（主线程外读前台 App 菜单栏里的快捷键，还原成符号的纯函数 `keys`）、`AppShortcutsView.swift`（面板内容、`AppShortcutsModel`、排版的纯函数 `AppShortcutsLayout`）。设置页是 `Settings/AppShortcutsTab.swift` |
-| `KeyRemapping/` | （键位映射插件，PR #43，2026-11-22；做法在 §10「键位映射」）`HIDKey.swift`（源键 / 目标键的 HID 用法目录：键帽名、🌐、F1–F24、媒体键）、`HIDKeyMapping.swift`（读写一个键盘服务的 `UserKeyMapping`，纯函数 `plan`：只撤自己写的、和规则一模一样的已有条目算自己的）、`KeyRemapping.swift`（插件的起停、每把键盘的规则、键盘连上 / 断开的 IOKit 通知、移除和退出时撤销）；设置页 `Settings/KeyRemappingTab.swift` |
+| `KeyRemapping/` | （键位映射插件，PR #43，2026-11-22；做法在 §10「键位映射」）`HIDKey.swift`（源键 / 目标键的 HID 用法目录：键帽名、🌐、F1–F24、媒体键）、`HIDKeyMapping.swift`（读写一个键盘服务的 `UserKeyMapping`，纯函数 `plan`：只撤自己写的、和规则一模一样的已有条目算自己的）、`KeyRemapping.swift`（插件的起停、每把键盘的规则、键盘连上 / 断开的 IOKit 通知、移除和退出时撤销）；设置页 `Settings/KeyRemappingTab.swift`（页头下面的演示 `Settings/KeyRemappingDemo.swift`） |
 | `TrackpadGestures/` | （触控板手势插件，issue #59，2026-11-28；拍板和做法在 §10「触控板手势」）`FingerGesture.swift`（识别的纯函数：一个设备上三到五指的轻点 / 长按、单指在四个角的轻点 `FingerGesture`、同一种连着两下算双击 `TapSequence`；改写自 Trackpad Edges（MIT），许可全文 `Resources/trackpad-gestures-LICENSE.txt`）、`TrackpadGestureBindings.swift`（十七种手势各绑了什么：全局动作或启动器命令，偏好里一行一种、认不出的行原样留着；系统的三指手势占没占着 `TrackpadSystemConflicts`）、`TrackpadGestures.swift`（`Shell/Touchpad` 的订阅者：框架线程上的识别器 `GestureTracker`、主线程上轻点 / 双击怎么分 `TapDispatch`、角落的一下让给系统的点按 `ClickYield`、边缘滑动发键打触感、跟着插件和绑定订 / 退订）、`EdgeSlides.swift`（边缘滑动每条边做什么、每步距离、触感、细调 `EdgeSlide`，触感节奏 `HapticCadence`，发媒体键 / 方向键 `EdgeEffect.perform`；2026-11-30 E1、E2）、`EdgePointer.swift`（边缘滑动时钉住指针：第六处事件拦截，`PointerPin` 纯状态 + 拦截线程）、`AppSwitcher.swift`（边缘滑动的切换 App：最近用过的先后 `RecentApps`、一轮 `AppSwitch`（纯的）、面板；E2）；设置页 `Settings/TrackpadGesturesTab.swift`（另有「高级…」：每步距离、触感、细调、切换 App 一排几个） |
 | `SnippetExpand/` | （片段展开，2026-11-22；11-24 起不是插件，2026-12-05 起归功能「片段」；拍板和做法在 §10「片段展开」「片段开关」，规矩在 mac-overlay-panel §11 第五处）`SnippetKeyword.swift`（关键词的规矩：能打出来的字、长度、重名 / 撞前缀 / 全是字母的提醒，纯函数）、`KeyBuffer.swift`（拦截线程上攒的那几个字：哪些键清空、词首、取最长，纯状态）、`KeywordTap.swift`（拦截线程：只听的事件拦截、认出关键词投回主线程、删关键词的 ⌫ 带记号）、`SnippetExpander.swift`（主线程：跟着「打关键词展开片段」、片段这个功能、授权和关键词起停；展不展开、输入法组字、删再粘贴并还原剪贴板、便签正文里就地换、带填空的交给剪贴板面板）。设置在 设置 › 片段 `Settings/SnippetsTab.swift` + `Settings/SnippetExpandSection.swift`（「关键词」一组 + 「高级…」里不展开的 App）；关键词存在片段上（`ClipItem.keyword`，clips.keyword 列） |
 | `macos/KittyToolsNowPlaying/` | 正在播放服务 target（XPC，不在 `KittyTools/` 里，2026-11-13 刘海岛扩展第 2 期）：`main.swift`（入口、`NSXPCListener`、合并通知再读、推给 App、替 App 发命令）、`MediaRemote.swift`（全仓库唯一碰私有框架 MediaRemote 的文件：读、通知、封面、支持的命令）、`NowPlayingWire.swift`（和 App 那份逐字一样的约定）；设置在 `Config/NowPlaying.xcconfig`、`NowPlaying-Info.plist` |
@@ -134,6 +134,7 @@
 | `StatusScreen/` | `StatusPreset.swift`（一个状态：标题、说明、图标、样式、电源、自动结束；自带的三个；偏好里的 JSON 和 `sanitized`）、`InputBlock.swift`（事件拦截，全仓库唯一碰 `CGEvent.tapCreate` 的地方；会话是不是锁着 `isSessionAway`）、`ExitHold.swift`（退出判断：按住 esc / 按住退出提示 2 秒，纯状态）、`Passcode.swift`（退出密码：4–8 位数字、钥匙串里的条目、密码框的输入状态，纯状态）、`StatusScreen.swift`（一次会话：进入、触碰、锁屏时让开、退出、退出后拦截的留守）、`StatusScreenView.swift`（每屏一张全屏面板 `StatusScreenPanel` 和画面）、`StatusEmoji.swift`（动画表情：16 个可选 + 眼睛的清单、静止画面、解帧、按帧换图层内容的播放；素材 `Resources/status-emoji-<id>.heics` 由 `macos/status-emoji.swift` 从 Microsoft Fluent Emoji Animated 转来）、`StatusPicker.swift`（按全局快捷键时先出的选状态面板：一排预览卡片、键盘选择、把选中卡片的位置交给会话让画面从它长到整屏）；规矩见 mac-overlay-panel §11、`StatusPresetSync.swift`（状态屏的状态接进全局同步：一个一条 + 顺序一条；2026-10-24） |
 | `StatusScreen/`（2026-11-05 补） | `EmojiPack.swift`（动画表情包：挑的系统表情有 Fluent 动画版时按对照表 `Resources/emoji-pack.json` 从本仓库 release `emoji-pack-<版本>` 下载、缓存在数据目录 `emoji-pack/`（上限 50 MB，删最久没用的），开关 `Prefs.emojiPackDownloads`；表情包由 `macos/emoji-pack.swift` 生成；2026-11-17 起图标格子那 28 个里除了自带默认项用的六个也从这里下，包里只带 `StatusEmoji.bundled` 和眼睛） |
 | `KeepAwake/` | （保持唤醒，第一个插件，2026-11-12；拍板和做法在 §10「插件与保持唤醒」）`KeepAwakePlan.swift`（纯函数：定时的时段、跨午夜、下一次要变的时刻、启动器「awake …」的解析、剩多久的说法）、`KeepAwake.swift`（执行层：手动的一段和定时，`ProcessInfo.beginActivity`、到点 / 醒来 / 改时间重新算、岛上说一声） |
+| `MenuBarTidy/` | （菜单栏收纳，插件，2026-12-09；拍板和做法在 §10「菜单栏收纳」）`MenuBarSections.swift`（纯函数：三段名单的存法、新出现的 App 归哪段、这一刻该放行哪些、什么时候收回）、`MenuBarAllowList.swift`（27 的考试模式白名单：私有框架 MenuBarClientCore，按名字取、取不到就没有这个插件）、`MenuBarDividers.swift`（15–26 的两条分隔线：收着时撑开把左边的图标推出屏幕，公开接口）、`MenuBarItems.swift`（辅助功能读谁在菜单栏上有图标，主线程外；读系统菜单栏画着的图标、按某个图标，主线程）、`MenuBarPanel.swift`（收起图标的面板：模型、格子、键盘）、`MenuBarIcons.swift`（面板里的真图标：展开时截一条菜单栏裁出来）、`CaptureActivity.swift`（麦克风 / 摄像头在不在用：CoreAudio、CoreMediaIO 的监听）、`MenuBarTidy.swift`（执行层：收起 / 展开、小箭头、自动收回、跟着 App 起停和系统进程重启重新上） |
 | `Transcribe/` | （转文字，插件，2026-12-03 立项；拍板和做法在 §10「转文字」）`Transcript.swift`（纯函数：文字稿模型、清理格式、长段拆开、.md 存取（第一行看不见的标记）、SRT / VTT 字幕切法、「听起来是英文」）、`TranscriptFiles.swift`（存哪：录音旁边同名 .md，写不进落到数据目录 transcripts/；读写 `@concurrent`）、`Transcriber.swift`（识别引擎：macOS 26 起 SpeechAnalyzer + SpeechTranscriber，语言模型登记 / 下载、选音轨、进度、取消）、`TranscribeCenter.swift`（调度：各入口交到这里，一次转一个、排队、刘海岛进度、下载语言模型、存盘）、`TranscriptDocument.swift`（一个文件的文字稿：状态、播放、查找、导出、纠错前的原文、大模型那一步的状态）、`TranscriptView.swift` / `TranscriptWindow.swift`（文字稿窗口：「文字稿 / 总结」两页、工具栏、导出）、`TranscriptAI.swift`（大模型那几步：纠错、总结、翻译的提示词和纯函数，加 TranscribeCenter 的扩展发请求、对回去）、`LiveTranscriber.swift`（边录边转：样本换 16 kHz、按采样点对齐的输入、时间换算、两路识别器、回声去重、边录边改）、`LiveCaptions.swift`（一次录制的边录边转：字幕窗、录完存 .md）；设置页 `Settings/TranscribeTab.swift` |
 | `Reminders/` | `ReminderSound.swift`（提示音：系统的、个人「声音」文件夹里的、自己选的文件（拷进数据目录 `reminder-sounds/`），播放最多 30 秒、处理了就停；编号的校验，2026-11-04 用户反馈）、`ReminderPhrase.swift`（启动器一句话建提醒的解析，纯函数）、`ReminderSync.swift`（提醒列表接进全局同步）、`ReminderScreen.swift`（全屏提醒，面板 `ReminderScreenPanel`）、`ReminderGlow.swift`（边框：每屏四条贴边窄窗口）、`Reminder.swift`（一条提醒：标题、说明、表情、开关、时间规则 `Schedule`、提醒方式、全屏多久、声音、催促；三条示例；偏好里的 JSON、逐字段兜底的解码和 `sanitized`；设置页的列表纯函数和摘要）、`ReminderSchedule.swift`（纯函数：一次 / 每周 / 每月的下一次、间隔按锚点和时段、`ReminderCheck.check` 此刻哪几条响 / 算错过 / 下次几点看、`reconciled`；这台电脑的状态 `ReminderState`）、`ReminderCenter.swift`（执行层：一个睡到下一刻的计时任务、锁屏 / 解锁 / 醒来 / 改时钟的监听、间隔提醒的空闲检查、挂在刘海岛上的那一条、知道了 / 稍后；专注模式里先压着的那几条）、`ReminderFocus.swift`（专注模式滤镜 `ReminderFocusFilter` 和它现在说的 `ReminderFocus`，2026-11-17）；2026-11-04，§10「提醒」 |
 | `Notes/` | （便签，§10「便签」；2026-10-12 立项、2026-10-18 八批全部做完）**数据**：`Note.swift`（模型、标题 / 摘要、清洗和上限）、`NoteStore.swift`（单独的库、排序搜索、最近删除 30 天、落盘重试）、`NotesBackup.swift`（每日备份留 7 份、打不开时的恢复，和剪贴板的平行）、`NoteSample.swift`（空库首次放一条示例）。**入口和窗口**：`NoteCapture.swift` + `NoteCaptureView.swift`（⌥N 快速记一条）、`NotesWindow.swift` + `NotesWindowView.swift`（全部便签窗口的列表 / 搜索 / 工具栏 / 右键）、`NoteWall.swift` + `NotesWallView.swift`（便签墙的纯函数和视图）。**屏幕边缘**：`NoteEdge.swift`（开关、叫停、面板生命周期）、`NoteDeck.swift` / `NoteDeckModel.swift` / `NoteDeckState.swift` / `NoteDeckOptions.swift` / `NoteDeckLayout.swift` / `NoteDeckPill.swift` / `NoteDeckPanel.swift` / `NoteDeckView.swift`（药丸、标签列、状态机、几何、设置、面板）。**打开的便签**：`NoteSheet.swift` + `NoteSheetModel.swift` + `NotePanel.swift`（那叠和浮动共用）、`NoteFloat.swift` / `NoteFloatModel.swift` / `NoteFloatState.swift` / `NoteFloatLayout.swift` / `NoteFloatPanel.swift`（拖出来、拉大小、固定后回原位；一张一个）、`NoteFloats.swift`（同时浮几张：上限、最久没碰、几张一起记位置，2026-10-22）、`NoteFields.swift`（标题 / 正文输入框）、`NoteColorPicker.swift`（颜色菜单的「其他颜色…」：系统取色面板、最近用过，2026-10-22）。**正文**：`NoteTextView.swift` + `NoteTextView+Images.swift`（显式搭的 TextKit 1；样式只改属性；组字期间不重排不落盘）、`NoteStyles.swift`（行距、五种任务方框、代码块、文字颜色）、`NoteMarkdown.swift`（不用正则的扫描器、标记藏 / 露）、`NoteTasks.swift`（任务和列表的纯函数）、`NoteTaskBox.swift`（任务方框自己画的圆角方框：几何、五种画法、记号取色；2026-10-18）、`NotePaper.swift`（8 种纸色、6 种文字颜色）、`NoteImages.swift` + `NoteImageStore.swift` + `NoteImageAttachment.swift`（令牌、图片目录、附件字符）、`NoteImageCrop.swift`（图片的裁切层：几何纯函数 + 盖在正文滚动区上的视图，2026-10-22）、`NoteMarkdownFiles.swift`（整个 / 单条的导出导入）、`NoteRichPaste.swift`（往正文里粘网页、文稿：RTF / HTML 转成 Markdown，第四轮体检 X4）、`NoteSync.swift`（同步的合并规则：版本钟、状态后改的赢、墓碑，纯函数；2026-10-22）、`NoteSyncFolder.swift`（同步文件夹的写法、一轮该合什么、刹车、该写出去什么，纯函数；2026-10-22）、`NoteSyncDisk.swift`（读写同步文件夹：协调读写、没下载完的文件、缓存，主线程外；2026-10-23）、`NoteSyncer.swift`（同步的执行层：什么时候合、一轮怎么走、刹车、正在编辑的先不换、认出库被退回去了；2026-10-23）、`NoteSyncServer.swift`（连 WebDAV 服务器时本机镜像和服务器之间搬文件：pull / push、账、每轮请求数，主线程外；issue #18，2026-11-13）。规矩：编辑器、Markdown、任务、颜色、图片、导出导入在 mac-overlay-panel §3 §5，那叠和浮动在 §12，长相在 `mac-whisker/notes.md`，备份在 mac-clipboard §1，划词在 mac-translate §5。 |
@@ -1176,6 +1177,19 @@ https://claude.ai/artifact/NQLWKFVipMqoqDabJ2ZQTf 当时没回，11-18 拍板页
     The Clothesline has new spring clothespins, each clipped at a slightly different spot and height so the row hangs unevenly; hovering a card lifts it slightly and shows ✕.
   - 下一版更新日志（feat，截图）：晾衣绳右键「固定」：固定的挂在最左、新截图挤不掉；拖进文件夹就从绳子上取下；鼠标停在卡片上按空格看大图、⌫ 取下、⌘Z 挂回刚取下的。 /
     Keep on Line in the Clothesline’s right-click menu holds a screenshot at the left so new ones don’t push it off; dragging a card into a folder takes it down; with the pointer on a card, Space shows it large, Delete takes it down and ⌘Z puts back the one you just took down.
+- **大图飞上去卡（2026-12-10 手测反馈）**：用户报「图片过大截图后飞到晾衣绳的过程中会卡，不是次次都卡」。新弹道是主线程显示链逐帧算的，
+  主线程上的活都会掉帧。探针 `ClotheslineHitchProbeTests`（屏外 `costs()`、屏上 `measure()`，照 `output(.copy)` 的先后走一遍、
+  显示链记主线程每一拍）量出三样：① 起飞那一下在主线程上把原图高质量缩成卡片图（整屏 9–14 ms、5K 15–25 ms），连同建视图同步 21–46 ms；
+  ② 历史记好、占位换掉时马上备拖出去那份，有标注的要在主线程上合成整张图——5K 带标注接住后摆着时卡 129–259 ms；
+  ③ 飞行卡片用选区原图，**图不在屏幕的色彩空间时第一帧提交那一下 Core Animation 在主线程上逐像素换色**（P3 的合成图整屏约
+  90 ms、5K 约 165 ms；图在屏幕的色彩空间时 5K 也只要 1 ms）。真截屏和屏幕是同一个色彩空间（实测），③ 碰不上；
+  给窗口设图的色彩空间只在屏外有用、屏上没用，没留。改：① 挪到主线程外（`FlyCard.cardImageInBackground`，接住 / 落地时早做好了，
+  没好就等它）；② 等绳子的表停了再备（`Clothesline.prepareDragFile`，摆停之前就拖的当场做）。屏上前后（Debug，主屏 3420 × 2224、
+  60 Hz、机器空着）：起飞同步 21–41 ms → 4 ms；整屏 / 5K / 5K 带标注 / 真截屏飞行中最长一拍 50 / 50 / 49 / 33 ms → 17 / 17 / 21 / 21 ms，
+  5K 带标注接住后最长 129 ms → 17 ms，掉帧的拍数都到 0；长截图 39 → 33 ms（开头一拍）。
+  **没改的**：「截图拷贝为 PNG 文件」时剪贴板里是文件承诺，后台编完之前有别的程序来读，主线程当场编一遍 PNG（整屏 127–195 ms、
+  5K 246–382 ms、长截图 0.6–1 s，屏外量的）——是 2026-11-06 定的做法（按 ⌘C 那一刻就得写好），碰不碰得上看有没有程序马上来读，
+  像「不是次次都卡」；还卡的话先换成「图像」对比，再决定要不要让被读时等后台那一遍。手测 `HANDTEST.md`「晾衣绳重做」26。
 
 ### 主界面（0.7.0，2026-10-29 立项）
 
@@ -2843,6 +2857,12 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
   App 没跑的时候不生效。
 - 规则 `Prefs.keyRemappingRules` **不注册默认值**：不导出、不导入、不同步（别人给的文件不该能改你的键；键盘也跟着这台 Mac）。插件添加状态不同步（`syncsAddition`）。
 - 授权：映射功能键、🌐 不要授权；macOS 14.2 起改字母、数字这类要「输入监听」，系统不收时页面上说并给按钮（`CGPreflightListenEventAccess`，不弹框）。
+- **演示**（2026-12-09，用户手测 0.11.0「键位映射不是做了动画演示吗」；「更多演示」拍板页 N6 原定「以后再说」，照它的小样补上）：页头下面钉一块
+  同样的舞台（`Settings/KeyRemappingDemo.swift`，共用 `DemoStage` / `DemoFocus` / `DemoKey`）：左边「源键 → 目标键」两个键帽，源键按下去、目标键亮；
+  右边小屏幕上出 Mac 收到的那个键——亮度 ± / 音量 ± 出亮度音量条涨或跌一格，别的键在屏幕下沿出一个按键胶囊。跟着这一页选的键盘：有规则一条条演
+  （「按 X → 当成 Y」），没选键盘、没有规则时演摆出来的例子 Caps Lock → Esc（灰字「· 还没设」），选好还没添加的那一对也照它演、灰字；打开页、换键盘
+  演一遍，停在一条规则上一直演，添加 / 更新了演那一对；只在设置窗在前面时演，减弱动态效果只摆静止帧，读屏跳过舞台、源键 / 目标键选单带提示。
+  舞台只摆样子，不调 `HIDKeyMapping`。手测 HANDTEST「键位映射的演示」。
 - 没做：自家的功能图标（先用 SF 符号 `keyboard`）；真机映射没测（会改评审那台 Mac 的键位），手测 HANDTEST「键位映射」。
 
 ### 触控板手势（插件，issue #59，2026-11-28）
@@ -2988,7 +3008,7 @@ Alfred 的 Related Apps、BetterTouchTool 按 App 停用，调研和测开销的
   又接了平滑滚动页头下面（`SmoothScrollDemo`：一格一跳 vs 平滑，屏幕边拨滚轮也挪到这块上）、App 快捷键页头下面（`AppShortcutsDemo`）、
   片段「关键词」那一组最上面（`SnippetExpandDemo`，例子是摆出来的）。拍板页另列了以后
   也值得演示的：刘海岛两指下滑（等设置焕新合进来再加到刘海岛页那块舞台）、便签拖出来浮着（作为设置焕新那块便签预览的一幕，交给那边）、
-  键位映射（以后再说）——没做。手测「触控板手势的演示」1–16 和
+  键位映射（以后再说；2026-12-09 用户手测时问起，照小样补上了，见 §10「键位映射」演示）。手测「触控板手势的演示」1–16 和
   「启动台和屏幕边滚轮的演示」1–8、「平滑滚动、App 快捷键、片段的演示」1–7。
 
 ### App 快捷键（插件，2026-11-17）
@@ -3313,7 +3333,7 @@ https://claude.ai/artifact/45ELLHvkYFYdjZkdW3a5xx 。12-09 用户「全部按推
 回调时机、卡顿按苹果的口径量（< 5 ms/s）、补缺、常驻动画查停；C1 Windows mac 做完再翻（图标同 mac 一律彩色）；C2 五批进 0.11。
 - 第 1 批（通用件）：页头 `PageHeader` 加功能说明 + `FeatureSwitch`，六页的「启用 X」行去掉；`ThumbnailRow`（截图页「截完图放哪」先换上）；
   截图页的舞台钉到页头下面、功能关着退灰；曲线收拢——`Style.Curve` 给 71 处手写曲线起名字（数值不变，刘海岛 / 飞行卡片 / 启动台照旧），
-  `Motion.curve` 取非可选的那条，glide 的 bounce 改 0，`StyleTests.curvesHaveNames` 扫源码。Windows 的「主界面的图标」记在 windows/MAC-DIFF.md。
+  `Motion.curve` 取非可选的那条，glide 的 bounce 改 0（12-10 改回 0.10：截图悬停洞收尾拖长尾巴，用户觉得不如 0.10.6 丝滑），`StyleTests.curvesHaveNames` 扫源码。Windows 的「主界面的图标」记在 windows/MAC-DIFF.md。
 - 第 2 批（另外五页的预览 + 缩略图）：剪贴板、启动器、翻译、录制钉上舞台（`Settings/PagePreviews.swift` 画；面板 / 浮窗照
   「面板位置」摆在屏幕上方正中、指针旁边或上次的地方（虚线是原来的位置），剪贴板用现成的 `ClipboardPanelSketch`（加了「列表里直接显示图片」那一行），
   翻译卡片跟字号，录制跟倒数、光标、只显示快捷键）；便签那叠的舞台放在 便签 › 屏幕边缘 子页（选项都在那里），跟位置、样式、大小。
@@ -3324,11 +3344,15 @@ https://claude.ai/artifact/45ELLHvkYFYdjZkdW3a5xx 。12-09 用户「全部按推
 - 第 3 批（图标、插图、设置里的动效）：**A4** 推进行（`SettingsPushRow`）一律带 24 pt 彩色色块——推进到子页的用 `SettingsSubpage.symbol` /
   `color`（页内子页用这一页的家族色、各自换符号；通用和刘海岛的子页颜色照系统设置里同类的那一行挑），子页页头也换成它自己的色块；
   别的推进行（功能、插件、应用别名、网页搜索、隐藏的 App、怎么写脚本、命令和别名、压缩时跳过、功能页的「快捷键 ›」）就地给。
-  **A6** 探头猫三张矢量插图由 `brand-icons.swift` 出（`KittyEmpty` / `KittyStretch` / `KittyPeek`，PDF、保留矢量，正方形、垫图标同款的
-  粉色渐变圆底——12-09 先做成不垫底，用户在设置里看到后说「还是带背景好看」，5b 改回来；PDF 里的生成时刻和 /ID
-  每次不同，除此之外一样就不重写），`Settings/Illustration.swift`：提醒、网页搜索的列表整个空着时 `EmptyIllustration`（猫 + 标题 + 一句 +
-  正中淡粉按钮 `TintButtonStyle`，「+ −」藏起来；提醒另有「恢复示例提醒」），引导最后一屏「伸懒腰」（七行键时 56 pt 宽），关于页「探头」
-  （`BrandIcon(art: .peek)`，点一下照旧摇）。脚本命令那一行「还没有自己的脚本」不是整页空着，没换。
+  **A6** 探头猫：先做了三张整幅插图（不垫底、垫粉色圆底两版），用户在设置里看到后两版都不要（「像贴上去的」），12-09 在对比页
+  https://claude.ai/artifact/8yXf7hwsiQza4EtdrkYbPU 选了「趴在框沿上」，并要它会动、「丝滑、主流的做法、看起来真实」。现在：`brand-icons.swift`
+  分层出 9 张 PDF（`KittyPeek{RimHead,RimPaws,EarLeft,EarRight,Head,Eyes,Pupils,Happy,Paws}`，同一块 664 × 498 画布叠起来对齐，框沿在 460；
+  深色的亮边头和爪子分开，各跟各的组动；PDF 里的生成时刻和 /ID 每次不同，除此之外一样就不重写），`Settings/Illustration.swift` 的
+  `PeekingCat` 把它们叠起来动：探头（预备动作 + 弹簧，爪子晚一拍、耳朵跟随）、眨眼（快闭慢睁、随机间隔、偶尔连眨 / 抖耳）、瞳孔跟指针
+  （头慢半拍）、点一下（缩头弹回）、点头（引导打勾）；三条弹簧 `Style.Curve.catRise / catGrip / catLook`。只动图层变换，常驻只有眨眼的
+  计时、看不见 / 锁屏时停，几张小图不到 1 MB。放两处：提醒、网页搜索的列表整个空着（猫挂在组标题上 `catOnBox`，趴在框沿上——
+  分组框会把框里的内容裁在框边以内（截图实测），框里是 `EmptyIllustration`：标题 + 一句 + 正中淡粉按钮 `TintButtonStyle`，「+ −」藏起来；
+  提醒另有「恢复示例提醒」），引导最后一屏（趴在快捷键卡片右上角、眯眼，`tried.count` 变了点头）；关于页换回 App 图标本身。脚本命令那一行「还没有自己的脚本」不是整页空着，没换。
   **A7** `Settings/SettingsMotion.swift`：换页 `fadesIn()`（0.12 s，随页换 id）；推进子页 `pushesIn()`（右边 12 pt 滑进来，settle 0.24 s，
   挂在 11 个 navigationDestination 的内容上，返回瞬时）；开关带出子行写 `$x.revealsRows`（8 处：睡眠关蓝牙、访达右键按键、刘海岛音量亮度 /
   专注模式、截图历史、存成 JPG、片段关键词、每天自动备份）；快捷键页按下哪个全局快捷键，那一行底下亮一块强调色、`Style.Curve.rowFlash`
@@ -3378,10 +3402,20 @@ https://claude.ai/artifact/45ELLHvkYFYdjZkdW3a5xx 。12-09 用户「全部按推
   长截图锁屏时不截不比、自动滚动先停醒了接着（不替用户收掉）、提醒边框锁屏时收起醒了重新出来、全屏提醒的表情锁屏时停在静止画面
   （倒数照走）、录制红点锁屏时不呼吸、状态屏锁屏时停每秒那一下（解锁就退出）、剪贴板链接扫光和启动器脚本计时在面板收起 / 被挡住时停
   （`Shell/WindowVisibility.swift`：窗口的 occlusionState）。ScreenWake 加了 `changed` 通知给 AppKit 那边管图层动画的用。
+- 手测反馈（2026-12-09 / 12-10，分支 `claude/settings-preview-motion-c5226f`）：① 截图页的 `.environment(previewFocus)` 只挂在表单上，
+  钉在外面的舞台从来不演；改一项时舞台没有过渡，演着时改又马上从第 0 步重演把过渡盖掉——舞台按设置值整块过渡（settle，场景自己的曲线盖过它；
+  减弱动态效果时按设置换 id、淡入淡出），演着时改的先等 0.7 s，离开那一行滑回静止帧；截完图放哪三种去处用同一张卡（滑出 / 滑进右下角，
+  晾衣绳从顶上落下、卡飞上第三个夹子，都不要往右滑出淡掉、留虚线）。② 剪贴板 / 启动器的「面板位置」挪出「高级…」，放在第一组、页头预览的底下，
+  挂悬停演示（同翻译「浮窗位置」；用户：「动画效果展示切换放到了高级里面」，预览被表单盖着白演）。③ 一条规矩：**页头预览画的那几项放在
+  第一组、紧挨着预览**（用户：「首屏进来都没有交互动画……要滚动到底下才会有动画」）——剪贴板第一组是快捷键、面板位置、透镜、图片行、链接预览
+  （后三个也从「高级…」挪出来：「剪贴板 · 高级」顶上那张面板示意钉着占了表单一半多、跟着滚又被页头盖住，用户：「高级顶部的预览滚动后也会被遮挡住」
+  「下面操作区域都没什么位置」；示意图删了，预览就是页头那一块），翻译「浮窗位置」从「行为」挪到第一组，截图「截完图放哪」挪到第一组，
+  录制的「录屏」「录音」两节挪到快捷键下面、「保存到 / 麦克风」挪到两节下面，「显示按键时」从「高级…」挪到「显示光标」下面。
+  翻译的译文字号留在「高级…」（那一节自己有一张真卡片跟着变）。
   **更新日志草稿**（发 0.11 时写进 changelog.json，这条分支不改版本号）：
   - ui · 设置：功能页页头加一句说明和总开关，下面钉一块实时预览，改设置当场看得到效果
   - ui · 设置：面板位置、截完图放哪、录音来源、便签那叠的位置 / 样式 / 大小、放大镜、工具栏位置换成小图，选的是什么一眼看得出
-  - ui · 设置：点得进去的行带彩色图标；列表空着时有探头猫；换页、点进子页、开关带出的选项都有动画；在快捷键页按下快捷键，对应那一行亮一下
+  - ui · 设置：点得进去的行带彩色图标；列表空着时有一只趴在框沿上的猫，会眨眼、跟着指针看、点它会缩一下；换页、点进子页、开关带出的选项都有动画；在快捷键页按下快捷键，对应那一行亮一下
   - ui · 设置：菜单栏和主界面的图标只留彩色
   - perf · 动画：面板变高变矮、程序坞预览、截图卡片、放大预览中途换方向不再顿一下；刘海岛长出来更稳
   - perf · 省电：锁屏、熄屏时刘海岛的倒数和跳动条、录音的电平、提醒的边框和表情、长截图的比对不再白转；倒数还长时一分钟才刷一次；收起的面板里的扫光、计时也停
@@ -3903,6 +3937,138 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
 收着的窗口里画成了红字，再打开时换回等待带着 0.18 s 交叉淡变。`a9426e4b`：浮窗收着时的变化不带动画（`TranslatePanelView` 的 `.transaction`），
 `OverlayPanel.present` 露出前先排一遍；单测 `TranslatePanelReopenTests`（修前第一帧 378 个红色像素，修后 0）。
 手测在 `HANDTEST.md`「快捷键叫出翻译浮窗（issue #81）」。更新日志等发版时写。
+
+### 菜单栏收纳（插件，2026-12-09 立项）
+
+把别的 App 的菜单栏图标收起来、要时叫出来（对标 Bartender / Ice / Thaw / Hidden Bar）。2026-11-23 issue #49、11-25 #53 曾答复「暂时不做」（27 起整条菜单栏由系统画、
+只能靠私有接口）；12-09 用户先要 Bartender 那样的、同日又有用户要 Ice 的（「mac 系统版本低，没有 27 的折叠」），再说「要做就做最好的，比市面上都好都丰富」。
+拍板页 https://claude.ai/artifact/3Pc1y2HDTK7XLhWtaCJESP（第 4 版「完整版」，18 项，2026-12-10「全部按推荐」）；四份调研全文、本机探针源码和日志在
+协调会话的共享笔记 `local_52cd15e9…/menubar-manager-2026-12-09/`（`features-matrix.md` 21 个产品 × 约 90 行功能、`user-voice.md` 5 个开源项目 2,285 条 issue
++ V2EX、`feasibility.md` 每项在 27 和 15–26 上怎么做、`oss-report.md`、`notes.md` 探针结果）。工作树 `kitty-tools-menubar-manager`（分支 `menubar-manager-wip`，从 origin/macos 439c64aa）。
+
+- **27 上的系统事实**（27.0.1 本机探针）：菜单栏由系统进程 MenuBarAgent 画成每块屏一扇窗口，第三方图标没有自己的窗口（15–26 上一个图标一扇 25 层窗口）；
+  辅助功能读 MenuBarAgent 的窗口一次拿到全部**看得见的**图标和主人（第一次 236 ms、之后约 5 ms），第三方图标的叶子 `AXButton` 都能 `AXPress`；
+  宽分隔线被踢出菜单栏（600 点宽的根本不出现）。私有框架 MenuBarClientCore 的考试模式白名单（`MBAssessmentModeAssertion` + `MBAssessmentModeConfiguration`
+  `initWithAllowedSystemItems:allowedBundleIdentifiers:`，两个参数都要 NSArray）按 App 藏：Apple Development 签的调用方能开、约 0.05 s 生效，
+  **放行的 App 不在「应用程序」文件夹里照样被藏**，输入法（`com.apple.TextInputMenuAgent`）、`com.apple.systemuiserver` 能按 bundle id 放行，
+  「正在播放」怎么放行都被藏，**调用方退出 1.5 s 内全部恢复**。别家实测：白名单开着时专注模式、隔空投送、实时活动、麦克风 / 摄像头的胶囊也藏，
+  点时钟 / 电池 / Wi‑Fi 没反应、🌐N 不灵；`MBUtilities`（排序、列表）要私有权利，调不了；所有屏同一套、只能按 App。
+- **拍板（全部按推荐）**：D1 完整版，40 项里做 33 项（5 项现有产品都没有）、分 6 批约 3.5 周；D2 27 上默认白名单，设置里能换成拨系统设置
+  「允许在菜单栏中显示」的开关（`trackedApplications` 的 `isAllowed`，要用户选一次控制中心的偏好文件或完全磁盘访问，没有白名单的副作用），两种都做；
+  D3 15–26 两条分隔线（小箭头左边收起、再往左始终隐藏，用户自己 ⌘ 拖）；D4 Kitty 不在「应用程序」里时（白名单方式）不收、说清为什么；
+  D5 白名单收着时指针一进右边系统图标那一段就先放开（只听不拦、不发输入）；D6 麦克风 / 摄像头一开始用就展开一次、岛上说谁在用；
+  D7 面板有屏幕录制就用真图标（每次展开时顺手截、缓存），没有用 App 图标；D8 刘海岛插件添加了时点刘海那一张加一排收起的图标；
+  D9 启动器和面板都能搜，连图标菜单里打开过的项；D10 按条件露出（App 在前台、电量低 / 充电、断网、专注模式、开会、接外接屏）；
+  D11 演示模式（手动 + Kitty 录屏、截全屏、屏幕镜像时自动，敏感 App 点也不出）；D12 不替用户排先后；D13 不做菜单栏底色；
+  D14 图标间距放「高级…」、写清要重开各 App；D15 名单、配置档、条件跟导出走，跨 Mac 同步默认关能开；D16 插件「菜单栏收纳」（Menu Bar Tidy），
+  「桌面」组，默认不添加，辅助功能必要、屏幕录制和系统偏好文件可选，添加状态不跟同步；D17 别的收纳工具在跑时不收、页顶橙字，白名单方式下不碰系统设置；
+  D18 先不做：图标变了就露出、Touch ID、脚本做的自定义图标、刘海小组件。
+- **分批**：1 核心（27 白名单、三段名单、小箭头、快捷键、自动收回、新图标去向、输入法默认常显、不在「应用程序」不收、麦克风摄像头、崩溃 /
+  系统进程重启后恢复、别家检测）→ 2 15–26 分隔线 → 3 收起图标的面板 + 刘海岛一排 → 4 搜索和展开方式 + 时钟 → 5 条件、配置档、演示模式 →
+  6 系统开关方式、间距、导出同步、网址调用。每批：评审、全量单测、lint、一个提交；会动菜单栏的探针先问用户。
+- **第 1 批（核心，27）**：`MenuBarTidy/` 五个文件（§4 表）+ `Settings/MenuBarTidyTab.swift`。插件声明（「桌面」组、辅助功能、添加状态
+  和名单留在本机）、两个全局动作「显示收起的图标」「显示全部菜单栏图标」（加在枚举末尾、不设默认键；菜单栏子菜单、启动器、速查表，
+  主界面只摆第一个）、小箭头（‹ / ›，⌥ 点全部、右键菜单）、自动收回（指针在菜单栏上、101 层的弹出菜单开着时等）、切 App 时收回
+  （同样等）、新出现的图标（常显 / 收起 / 问我，第一次读到的一律常显）、输入法和 SystemUIServer 没写进名单也算常显、麦克风 / 摄像头
+  开始用时全部展开（不管开没开白名单每秒看一次，免得拿着过时的值）、不在「应用程序」里 / 别的收纳工具在跑时不收、系统菜单栏进程
+  换了（每 30 秒看一次）和醒来时重开。评审改的：在跑的 App 改用 KVO 看 `runningApplications`（只住在菜单栏里的 App 系统不发启动 /
+  退出通知）；白名单回话之前不撤、回话了过时的再撤（不然晚到的那份没人拿着）；没开成的下一次不按「名单一样」跳过、每 10 秒重试；
+  白名单只按能有菜单栏图标的 App 算（纯后台进程起落不跟着换名单、系统菜单栏不反复重排）；只在这个插件的偏好变了时动。
+- **第 2 批（15–26）**：`MenuBarTidy/MenuBarDividers.swift`（§4 表补上）。小箭头左边两条分隔线（| 收起、‖ 始终隐藏，autosaveName
+  记位置；小箭头先建、线后建，新建的状态栏项排在最左，第一次添加什么都不藏），收着时 | 撑到屏宽两倍（500–10,000 点，照 Hidden Bar），
+  展开时 ‖ 撑开，全部展开都不撑；公开接口、不要授权、不管 Kitty 装在哪。15–26 上没有名单：设置页第一组换成「怎么收起」一句，
+  「新出现的图标」「麦克风、摄像头」不出（SettingsIndex.isShown 跟着；「全部改回常显」后来并进一键还原），新出现的 App 不记、不问。
+  有刘海时设置页列出被刘海挡住的 App（辅助功能读每个图标的位置，和刘海那一块重叠的算；`MenuBarSections.coveredByNotch`），
+  点开它们的面板在第 3 批。这台是 27，只能靠单测和屏外截图，真机项在 HANDTEST「菜单栏收纳第 2 批」。
+- **第 3 批（面板、分组、刘海岛一排）**：`MenuBarTidy/MenuBarPanel.swift`（面板：模型、格子、键盘）、`MenuBarIcons.swift`（真图标）。
+  点小箭头默认「有刘海时用面板」（小箭头在有刘海的屏上开面板，别的屏照旧在菜单栏上露出来；能改成总是面板 / 总是露出来，⌥ 点一律全部露出来）；
+  新全局动作「打开收起的图标」（加在枚举末尾、不设默认键，面板开在小箭头下面 / 指针旁边 / 屏幕上方，设置能选），小箭头右键菜单加「打开面板」。
+  面板一个图标一格（5 列），按用户起的分组 → 收起 → 始终隐藏排，15–26 另有「被刘海挡住的」一组；每格右上角一个字母（名字的首字母、中文转拼音，
+  撞了取名字里下一个、再按 A–Z 补，`MenuBarSections.hints`），方向键、↩ / 空格、右键 = 它的右键菜单（`AXShowMenu`）。
+  点一个：27 把那个 App 临时放进白名单（`revealing`）、等它真的画出来（最多 1 秒：按没画出来的图标会把系统菜单栏卡住）再按；15–26 先展开、
+  等 0.25 s 再按；等 1 秒还没画出来就不按（岛上说一声）；只有这一下自己放出来的，它的菜单关了、指针离开菜单栏 1 秒后收回（用户本来展开着的
+  不替他收；换了状态就不再单独放）。`AXPress` / `AXShowMenu` 报 `cannotComplete` 算送到（菜单开着时它要等菜单关了才回话），不补按。
+  点小箭头时按下那一下先被当成点了外面收起面板，刚收起 0.4 s 内不再开。真图标（D7）在每次展开 0.4 s 后顺手截一条主屏菜单栏（屏幕录制授权，
+  排除本 App，只在内存；15–26 先重读一遍位置），第一次从面板点开一个还没截到的，按下去之前先截它（按下去是高亮的样子）；按 bundle id +
+  从左到右第几个记，画的时候缩进格子；没截到的画 App 图标。读系统菜单栏画着的图标在主线程外。分组存 `Prefs.menuBarTidyGroups`（{bundle id: 名字} 的 JSON，名字去空白、
+  40 字以内，留在本机同名单）；设置页每个 App 一行多一个分组菜单（15–26 上也列出扫到的 App，只能分组）。刘海岛（D8）：那一张上一排收起的图标
+  （最多 9 个、占掉最近的提示两行），点了先收起那一张再打开；设置 › 刘海岛「列出收起的菜单栏图标」（`Prefs.islandMenuBarIcons`，默认开，
+  菜单栏收纳插件没添加时这一行和那一排都不出）。辅助功能读别的 App / 系统菜单栏进程时每个元素都设 0.25 s 超时（超时只管设过的那个元素）。
+  真机项在 HANDTEST「菜单栏收纳第 3 批」。
+- **第 4 批（搜索、展开方式、点时钟）**：`MenuBarTidy/MenuBarSearch.swift`（行和配法）、`MenuBarReveal.swift`（展开方式的监听）。
+  搜索（D9）：启动器新的行种类 `menuBarItem`（图标一行「菜单栏图标」、记下的菜单项一行「菜单项」，排在前台 App 的菜单项后面，不当默认选中），
+  面板里按 / 或 ⌘F 进搜索（键盘在面板的 KeyView 上，不经输入法，中文按拼音、首字母配）。图标的菜单是点开时才有的：从面板 / 启动器打开过一次，
+  当场读一遍（`MenuBarItems.readMenu`，主线程外 0.5 s 封顶）记进 `Prefs.menuBarTidyMenus`（这台 Mac 自己的，不注册默认值、不导出不同步；
+  标题去「…」，超过 60 字的不记，最多 3 层、150 条）。评审后加的隐私护栏：只新记**这次运行里两次打开都一样**的项（剪贴板条目、网速这类会变的
+  留不下来；上一次读到的只在内存），剪贴板、密码、日程、聊天类 App（`MenuBarSections.privateMenuApps`）和剪贴板「不记录的 App」不记；读空的不动、
+  读完的拿掉菜单里没了的、没读完的一条不丢。只打 App 名字不列它的菜单项（至少一个词要对上标题）。按一条记下的项 = 打开那个图标、按标题一级级找到
+  按下去：找不到就收起菜单、从记录里删掉、岛上说；灰着的、App 不接的只说一声不删。行（含拼音）在图标、记录变了时才重建。设置「记下图标菜单里的项」
+  （默认开，关掉无条件全部忘掉）。
+  展开方式（默认都关）：悬停在菜单栏空白处 0.4 s 展开、点空白处展开 / 收起、在菜单栏上滚动（手指往下拉 8 点展开、往上推收起，一次手势算一下，
+  自然滚动两种方向都按手指算）。只听不拦：全局鼠标监听，不建事件拦截、不发输入；空白处 = 菜单栏那一条减去前台 App 的菜单标题、所有图标
+  （27 读系统菜单栏进程，15–26 读 25 层窗口、本 App 撑开的分隔线不算）、刘海；前台 App 的菜单标题辅助功能只给活动那块屏的，平移到每一条上。
+  只认此刻真画着菜单栏的那几条（窗口服务器 24 层的菜单栏窗口在不在：全屏 App、自动隐藏菜单栏时顶上是 App 的内容）。悬停到点、点下去时现读一遍
+  再判断；没有辅助功能授权时悬停、点空白处都不做。普通鼠标滚轮按行报，乘 16。15–26 收着时空白处是本 App 撑开的分隔线：移动、滚动另用本地监听收
+  （撑开时给那扇窗口开 mouseMoved），点它只在开了「点空白处」时算。点时钟（D5，27 白名单方式）：指针进最左边系统图标（AXIdentifier
+  `com.apple.menuextra.*`）到右端那一段先撤白名单（`suspended`）；离开后先等 0.8 s（边上来回晃不反复开关、点 Wi‑Fi 往下移时面板还没出来），
+  弹出菜单 / 控制中心 / 通知中心开着再等、最多 30 s，再开回（默认开，设置能关）。要藏东西时指针已经停在那一段上（停在时钟上滚动收起）也先放开；
+  放开期间麦克风开始用照样展开一次。🌐 N 打开通知中心帮不上。`MenuBarItems.menuIsOpen` 认通知中心那一扇（notificationcenterui、差不多屏幕高）。
+  触控板手势：手势动作表直接列全局动作，菜单栏收纳的三个已经在里面，不用另接。真机项在 HANDTEST「菜单栏收纳第 4 批」。
+- **第 5 批（条件、配置档、演示模式、刚打开先露）**：`MenuBarTidy/MenuBarSignals.swift`（此刻的情况）。每个 App 一行的按钮换成「⋯」菜单
+  （放进分组 / 收着时也露出来 / 演示时藏起来），行下面一行小字说它挂了什么。按条件露出（D10）：在前台、电量低于 10–50%（没充电时）、在充电、
+  断网、专注模式开着（任何一个；指定某个模式要先列得出这台 Mac 有哪些模式，同 SystemFocus 的 ponytail）、日历里此刻有日程（NextEvent.inMeeting，
+  只在已有授权时读、一分钟最多一次；设置里勾它的那一刻问授权）、接着外接屏；满足任意一条就露。都是 Kitty 已经在用的信号，每秒读一次
+  （MenuBarTidy.evaluate，网络监听只在有人用「断网」时开，专注模式要跑起来由 SystemFocus.wanted 加的 menuBar 管）。27 并进白名单的放行，
+  15–26 整段展开、都不满足了收回（只收自己展开的，用户中间动过就不管）。存 `Prefs.menuBarTidyConditions`（留在本机）。
+  配置档（27）：几套三段名单（`menuBarTidyProfiles`、在用的 `menuBarTidyProfile`，留在本机），`menuBarTidySections` 一直是在用的那一套，
+  换的时候先存回再换上；可设自动切换条件（外接屏、专注模式、开会、充电、断网；第一套满足的，都不满足回默认；只在自动目标变了时换，手动换过的
+  不被每秒拉回去），新全局动作「切换菜单栏配置档」按顺序换、小箭头右键「配置档 ›」。15–26 上图标归哪段看位置，换名单换不动，没有配置档。
+  演示模式（D11）：手动开关（新全局动作「菜单栏演示模式」、小箭头右键、设置；不存偏好，重开就关）+「Kitty 截图、录屏和投屏时自动打开」
+  （默认开：截图 / 录屏框选到出完图、录着、有屏在镜像）。开着时要藏的 App（`menuBarTidySensitive`，每个 App 的「⋯」里勾，留在本机）
+  27 上什么状态都藏（plan 的 `hiding`，面板放出来、条件满足也不放），面板、刘海岛、搜索都不列，点了不打开；15–26 要露的那段里有它就不展开、
+  岛上说。截图前 `AppDelegate.beginCapture` 先等它藏好（27 看系统菜单栏画没画它、最多 0.3 s；15–26 等 0.25 s）再冻结；没挑要藏的 App 时一步都不多等。
+  刚打开的 App 先露 8 秒（默认开，Ice 有）：27 临时放行收着的那个 App，15–26 读到新 App 的图标在收起那段时整段展开 8 秒；插件刚开的半分钟里不做。
+  评审后改的：换配置档三个键一起写（写到一半 prefsChanged 不读回旧的），`lastAutoProfile` 只在配置档的条件改了时清（别的偏好一变就清会把
+  手动换过的拉回去）；先露几秒的到期了照样重开白名单；D5 放开着、演示模式开着时只藏要藏的那几个；截图按次数记（两次会叠着）；15–26 条件只在
+  新满足时展开、在始终隐藏段的全部展开、被演示模式挡住的静静跳过，收起后重读一遍图标位置；勾「开会时」先要到日历授权才勾上；网络变了等 3 秒稳住；
+  自动开着时手动关不掉、岛上说什么时候自己关；面板开着时演示模式开了是重填、不收起。真机项在 HANDTEST「菜单栏收纳第 5 批」。
+- **第 6 批（图标间距、名单跟着同步、内存）**：`MenuBarTidy/MenuBarSpacing.swift`。设置 › 菜单栏收纳 多了「高级…」（`.advancedSheet`）：
+  图标间距（D14）四档 标准 / 紧凑 / 更紧 / 最紧（`NSStatusItemSpacing` / `NSStatusItemSelectionPadding` 16/16、10/12、6/8、2/4，
+  公开的 CFPreferences 写这台机器的全局偏好，标准 = 删掉两个键；别处改成别的数时显示「别处改过的」），系统只在 App 建图标时读：「重新打开它们…」
+  确认后一个个礼貌地退出（10 秒没退的跳过）再在后台打开，不含 Kitty 的两个版本和系统的，系统图标要重新登录；「正在重开」记在 MenuBarTidy 上
+  （换一页回来不会叠着开第二轮），确认框列的那几个就是要重开的（不再重算）。读的时候所有机器那一层（`defaults write -g` 写的）有值也算
+  「别处改过的」，选「标准」两层都删。移除插件不改回来（说明里写了）。导出（D15）：名单本来就跟着导出，评审发现三段名单、分组、条件、
+  配置档这几段 JSON 按 `.string` 的 4096 字上限走，配置档一多就从导出里消失、导入时被删回默认——改登记成 `.text`（65,536）。
+  内存探针加了第 8 节（`TEST_RUNNER_KITTY_MEMORY_PROBE_ONLY=menubar`，2026-12-10 Debug 屏外）：面板 30 格带真图标，热身后每开一次 +2 MB、
+  放掉回落；搜索的行最坏（30 个图标各记满 150 项、4530 行带拼音）+9 MB，挂到空闲回收上丢掉（`dropSearchCache`，下次搜时重建）。
+  **没做的**：名单跨 Mac 同步（D15 的「能勾」）——先做了一版（这台的开关拨开时六个名单键进设置同步），评审推演出会丢数据：整串 JSON
+  按后改的赢，会把另一台没装的 App 的设置抹掉；在用哪套配置档跟着这台的屏幕、Wi‑Fi，同步过去就挂在别人的配置档上；先开开关后加入同步，
+  第一次合会清空本机名单；停一阵再开会把别台这期间改的翻回去。要做得另走一类 SyncSource、一个 App 一条（同状态屏的状态），在用哪套留在本机，
+  这一版撤掉了，名单照旧留在本机（`SettingsSync.localKeys`）。D2 拨系统设置「允许在菜单栏中显示」的收法——开源代码里找不到 `trackedApplications` 每一条的写法（Thaw 3 的在闭源的
+  PlatformRuntimeKit 里，Ice #995 用的是白名单），盲写会弄坏用户的系统设置。2026-12-10 晚用户点头跑了只读探针（打开面板里选文件就能读、
+  不用完全磁盘访问）：顶层 `trackedApplications` 是一段 Data，里面是二进制 plist 的数组、键值交替（Swift 编码非字符串键的字典），键
+  `{bundle: {_0: <bundle id>}}`，值 `{isAllowed, location: {bundle: …}, menuItemLocations: [{bundle: …}]}`。同晚用户点头跑了写入探针：
+  `_CFPreferencesSetValueWithContainer` + `_CFPreferencesSynchronizeWithContainer`（经 cfprefsd，container 是组容器根目录）把一个 App 的
+  `isAllowed` 改成 false，图标当场消失、不用推菜单栏，改回后回来、一字不差（第一轮会话中断把用户的 Clash 关着了，已恢复；之后的探针被打断也会先改回）。
+  第一次要在打开面板里选那份文件，之后读写不用再选；详见共享笔记 notes.md。**做了**（同晚用户「做 D2」，见下面「D2 系统开关」）；网址调用（`kittytools://menubar/…`）等公开网址入口（PublicLinks，issue #78）合进这个分支再接。真机项在 HANDTEST「菜单栏收纳第 6 批」。
+
+- **D2 系统开关（27）**：`MenuBarTidy/MenuBarSystemSwitch.swift`。设置 › 菜单栏收纳「收起方式」：白名单（默认）/ 系统开关（`Prefs.menuBarTidyEngine`，
+  留在本机）。换成系统开关时没选过那份文件的先弹打开面板选一次（`requestAccess`，cfprefsd 才肯读），选了读得到才换。这种方式下不开白名单：
+  `apply` 照同一份 `MenuBarSections.plan`（状态、面板放出来的、条件、刚打开先露、演示模式要藏的都算）得出「此刻该藏哪些」，按
+  `MenuBarSystemSwitch.plan` 拨：只关开着的（用户自己关掉的不记账、不碰）、只开账上的；账本 `Prefs.menuBarTidySwitchedOff`（这台自己的、不注册默认值）
+  **先记账再写**，写成了再把打开的从账上去掉；该藏的没变就不读写 cfprefsd（`switchedTo`），读写不成的每 10 秒重试。停（移除插件、退出）、换回白名单、
+  启动时插件没添加着（上次收着时崩了）都按账打开回来、清账。用不着白名单那些补救：D5 放开、麦克风展开都不做；Kitty 不在「应用程序」里也能收
+  （`outsideApplications` 只拦白名单）。读写走 cfprefsd 的私有 `_CFPreferences{Copy,Set,Synchronize}…WithContainer`（按名字现取，取不到就没有这种方式；
+  选了才用它）。评审后改的：启动时插件没添加着按账打开那一步挪到真会走到的地方；打开不成（读不了）时岛上列出还关着哪几个、给「打开系统设置」，
+  换回白名单后每 10 秒再试；打开的那几个等 2 秒复查读回来确认开着了才离账（写完被系统菜单栏进程整段盖回去的，复查时再打开），`restore` 只清读回来
+  确认了的；读之前先同步、写之前再读一次，别人刚改过就重读重算（.stale），写完只核对改的那几项、同步的结果不再丢；账本先落盘
+  （`synchronize`）再拨；Kitty 的正式版、Dev 版都不碰；「收起方式」不注册默认值（导入、备份换不了它）、不再在白名单框架没了时悄悄换过去；
+  读不了算收不起（`.noAccess`），岛上和设置页给重新选文件；面板点开一个用户自己关掉的，说它在系统设置里关着（不是放不下）。真机项在 HANDTEST「菜单栏收纳 D2」。
+
+- **一键还原**（2026-12-10 用户「做一个一键还原的开关，防止用户误操作」）：设置 › 菜单栏收纳「出了问题」的「一键还原…」（原来的「全部改回常显」并进来）
+  和小箭头右键菜单，先弹确认框说清做什么（`MenuBarTidy.restoreExplanation`）。`restoreEverything`：关掉演示模式、换回默认那套配置档、系统开关方式下按账
+  打开回来、收起方式换回白名单（删掉那个键）、图标间距改回系统默认（两层都删，改过的提醒要各 App 重新打开）、名单全部改回常显、收起（什么都不藏）；
+  15–26 只能全部展开、不自动收回。分组、配置档里存的名单、记下的菜单项不动；打不开回来的照旧岛上列出来。真机项在 HANDTEST「一键还原」。
 
 ## 11½. Whisker 设计语言改造（2026-09-25 起）
 

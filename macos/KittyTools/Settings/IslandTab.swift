@@ -23,6 +23,7 @@ struct IslandTab: View {
   @AppStorage(Prefs.islandActionOrder) private var order = ""
   @AppStorage(Prefs.islandActionsOff) private var offText = ""
   @AppStorage(Prefs.islandShowsHistory) private var showsHistory = false
+  @AppStorage(Prefs.islandMenuBarIcons) private var menuBarIcons = true
   @AppStorage(Prefs.islandNotchClicks) private var notchClicks = true
   @AppStorage(Prefs.islandHoverExpands) private var hoverExpands = false
   @AppStorage(Prefs.islandHoverDelay) private var hoverDelay = 0.3
@@ -158,6 +159,14 @@ struct IslandTab: View {
             .toggleStyle(.switch)
         }
         .settingsAnchor(.islandShowsHistory)
+        // 菜单栏收纳插件添加了才有这一行（那一排就是它收起的图标）
+        if Feature.menuBarTidy.isOn {
+          Toggle(isOn: $menuBarIcons) {
+            Text("列出收起的菜单栏图标")
+            Text("点一个打开它的菜单")
+          }
+          .settingsAnchor(.islandMenuBarIcons)
+        }
         pushRow(.islandActions, value: IslandActionsPage.value(order: order, off: offText))
       } header: {
         Text("点刘海")

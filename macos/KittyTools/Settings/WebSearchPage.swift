@@ -17,6 +17,8 @@ struct WebSearchPage: View {
   @State private var selection: String?
   /// 等确认删除的自定义搜索 / 快捷链接
   @State private var removing: String?
+  /// 列表空着时，指针在那块框里的位置（猫的眼睛跟着看）
+  @State private var catGaze: CGPoint?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -32,7 +34,7 @@ struct WebSearchPage: View {
           if engines.isEmpty {
             // 整个列表空着：探头猫 + 正中的按钮，「+ −」藏起来（设置焕新 A6）
             EmptyIllustration(
-              title: "还没有网页搜索", detail: "加一个网址，在启动器里输关键词就能直接搜"
+              title: "还没有网页搜索", detail: "加一个网址，在启动器里输关键词就能直接搜", gaze: $catGaze
             ) {
               Menu("添加…") { addItems }
                 .menuStyle(.button)
@@ -48,6 +50,9 @@ struct WebSearchPage: View {
             }
           }
           Toggle("有本地结果时也显示兜底搜索", isOn: $fallbackAlways)
+        } header: {
+          // 空着时猫趴在这块框的上沿：组标题本来没有，只为挂它（组里面的内容画不出框外）
+          if engines.isEmpty { Color.clear.frame(height: 1).catOnBox(true, gaze: catGaze) }
         } footer: {
           SectionFootnote(
             "网址里有 {query} 的是搜索（「关键词 空格 内容」直达，开关 = 没有本地结果时兜底），没有的是快捷链接。拖动调整顺序，搜索的关键词重复时用靠前的；点一行编辑。")

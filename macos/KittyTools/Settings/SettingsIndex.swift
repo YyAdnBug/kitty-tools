@@ -219,6 +219,27 @@ enum SettingsItem: String, CaseIterable, Identifiable {
   case appShortcutsHold = "appShortcuts.hold"
   case appShortcutsKey = "appShortcuts.key"
   case appShortcutsDelay = "appShortcuts.delay"
+  case menuBarTidyApps = "menuBarTidy.apps"
+  case menuBarTidyNewApps = "menuBarTidy.newApps"
+  case menuBarTidyRehide = "menuBarTidy.rehide"
+  case menuBarTidyCollapseOnSwitch = "menuBarTidy.collapseOnSwitch"
+  case menuBarTidyChevron = "menuBarTidy.chevron"
+  case menuBarTidyCaptureExpands = "menuBarTidy.captureExpands"
+  case menuBarTidyReset = "menuBarTidy.reset"
+  case menuBarTidyClick = "menuBarTidy.click"
+  case menuBarTidyPanelPlace = "menuBarTidy.panelPlace"
+  case menuBarTidyHover = "menuBarTidy.hover"
+  case menuBarTidyClickEmpty = "menuBarTidy.clickEmpty"
+  case menuBarTidyScroll = "menuBarTidy.scroll"
+  case menuBarTidySystemRelease = "menuBarTidy.systemRelease"
+  case menuBarTidyRemembersMenus = "menuBarTidy.remembersMenus"
+  case menuBarTidyShowNewApps = "menuBarTidy.showNewApps"
+  case menuBarTidyProfiles = "menuBarTidy.profiles"
+  case menuBarTidyPresent = "menuBarTidy.present"
+  case menuBarTidyPresentAuto = "menuBarTidy.presentAuto"
+  case menuBarTidySpacing = "menuBarTidy.spacing"
+  case menuBarTidyEngine = "menuBarTidy.engine"
+  case islandMenuBarIcons = "island.menuBarIcons"
   case keyRemappingKeyboard = "keyRemapping.keyboard"
   // 触控板手势（一组一项：每行是同一个偏好里的一种）
   case trackpadThreeFingers = "trackpadGestures.three"
@@ -481,17 +502,17 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .clipboard, "选中时原地展开预览",
         LocalizedStringResource("search.clipboard.lens", defaultValue: "透镜,预览"),
-        keys: [Prefs.clipboardShowPreview], place: .advanced)
+        keys: [Prefs.clipboardShowPreview])
     case .clipboardImageRows:
       Self.row(
         .clipboard, "列表里直接显示图片",
         LocalizedStringResource("search.clipboard.imageRows", defaultValue: "图片,缩略图,预览,大图"),
-        keys: [Prefs.clipboardImageRows], place: .advanced)
+        keys: [Prefs.clipboardImageRows])
     case .clipboardLinkPreview:
       Self.row(
         .clipboard, "链接显示网页标题和图片",
         LocalizedStringResource("search.clipboard.linkPreview", defaultValue: "链接,网页,标题"),
-        keys: [Prefs.clipboardLinkPreview], place: .advanced)
+        keys: [Prefs.clipboardLinkPreview])
     case .clipboardPasteOnClick:
       Self.row(
         .clipboard, "单击条目直接粘贴",
@@ -502,7 +523,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .clipboard, "面板位置",
         LocalizedStringResource(
           "search.clipboard.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.clipboardPanelPosition], place: .advanced)
+        keys: [Prefs.clipboardPanelPosition])
     case .clipboardPanelSize:
       Self.row(
         .clipboard, "面板大小",
@@ -557,7 +578,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .launcher, "面板位置",
         LocalizedStringResource("search.launcher.panelPosition", defaultValue: "位置,跟随鼠标,上次位置,屏幕上方"),
-        keys: [Prefs.launcherPanelPosition], place: .advanced)
+        keys: [Prefs.launcherPanelPosition])
     case .launcherPanelSize:
       Self.row(
         .launcher, "面板大小",
@@ -899,7 +920,7 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       Self.row(
         .record, "显示按键时",
         LocalizedStringResource("search.record.keysShown", defaultValue: "按键,只显示快捷键"),
-        keys: [Prefs.screenRecordKeysShortcutsOnly], place: .advanced)
+        keys: [Prefs.screenRecordKeysShortcutsOnly])
     case .recordAudioSource:
       Self.row(
         .record, "来源",
@@ -1304,6 +1325,112 @@ enum SettingsItem: String, CaseIterable, Identifiable {
         .appShortcuts, "按住多久",
         LocalizedStringResource("search.appShortcuts.delay", defaultValue: "多久"),
         keys: [Prefs.appShortcutsDelay])
+    case .menuBarTidyApps:
+      Self.row(
+        .menuBarTidy, "菜单栏上的图标",
+        LocalizedStringResource("search.menuBarTidy.apps", defaultValue: "收起,隐藏,常显,始终隐藏,图标,App"),
+        keys: [Prefs.menuBarTidySections, Prefs.menuBarTidyGroups])
+    case .menuBarTidyNewApps:
+      Self.row(
+        .menuBarTidy, "新出现的图标",
+        LocalizedStringResource("search.menuBarTidy.newApps", defaultValue: "新图标,新 App,问我"),
+        keys: [Prefs.menuBarTidyNewApps])
+    case .menuBarTidyRehide:
+      Self.row(
+        .menuBarTidy, "展开后自动收回",
+        LocalizedStringResource("search.menuBarTidy.rehide", defaultValue: "自动收回,自动隐藏,秒"),
+        keys: [Prefs.menuBarTidyRehide])
+    case .menuBarTidyCollapseOnSwitch:
+      Self.row(
+        .menuBarTidy, "切换 App 时收回",
+        LocalizedStringResource("search.menuBarTidy.collapseOnSwitch", defaultValue: "切换,收回"),
+        keys: [Prefs.menuBarTidyCollapseOnSwitch])
+    case .menuBarTidyChevron:
+      Self.row(
+        .menuBarTidy, "在菜单栏上显示小箭头",
+        LocalizedStringResource("search.menuBarTidy.chevron", defaultValue: "小箭头,箭头,分隔"),
+        keys: [Prefs.menuBarTidyChevron])
+    case .menuBarTidyCaptureExpands:
+      Self.row(
+        .menuBarTidy, "麦克风、摄像头开始用时展开",
+        LocalizedStringResource("search.menuBarTidy.capture", defaultValue: "麦克风,摄像头,隐私,提示"),
+        keys: [Prefs.menuBarTidyCaptureExpands])
+    case .menuBarTidyHover:
+      Self.row(
+        .menuBarTidy, "悬停在菜单栏空白处时展开",
+        LocalizedStringResource("search.menuBarTidy.hover", defaultValue: "悬停,鼠标停,空白处,自动展开"),
+        keys: [Prefs.menuBarTidyHover])
+    case .menuBarTidyClickEmpty:
+      Self.row(
+        .menuBarTidy, "点菜单栏空白处展开、收起",
+        LocalizedStringResource("search.menuBarTidy.clickEmpty", defaultValue: "点空白,点击空白处,菜单栏空白"),
+        keys: [Prefs.menuBarTidyClickEmpty])
+    case .menuBarTidyScroll:
+      Self.row(
+        .menuBarTidy, "在菜单栏上滚动",
+        LocalizedStringResource("search.menuBarTidy.scroll", defaultValue: "滚动,滚轮,下拉,手势"),
+        keys: [Prefs.menuBarTidyScroll])
+    case .menuBarTidySystemRelease:
+      Self.row(
+        .menuBarTidy, "指针移到系统图标上时先放开",
+        LocalizedStringResource(
+          "search.menuBarTidy.systemRelease", defaultValue: "时钟,点不动,电池,Wi-Fi,通知中心,控制中心"),
+        keys: [Prefs.menuBarTidySystemRelease])
+    case .menuBarTidyRemembersMenus:
+      Self.row(
+        .menuBarTidy, "记下图标菜单里的项",
+        LocalizedStringResource("search.menuBarTidy.remembersMenus", defaultValue: "搜索,菜单项,记住菜单"),
+        keys: [Prefs.menuBarTidyRemembersMenus])
+    case .menuBarTidyEngine:
+      Self.row(
+        .menuBarTidy, MenuBarTidyTab.engineTitle,
+        LocalizedStringResource(
+          "search.menuBarTidy.engine", defaultValue: "白名单,系统开关,允许在菜单栏中显示,时钟点不动,正在播放"))
+    case .menuBarTidySpacing:
+      Self.row(
+        .menuBarTidy, "图标间距",
+        LocalizedStringResource("search.menuBarTidy.spacing", defaultValue: "间距,图标挤,紧凑,图标太多,刘海"),
+        place: .advanced)
+    case .menuBarTidyShowNewApps:
+      Self.row(
+        .menuBarTidy, "刚打开的 App 先露 8 秒",
+        LocalizedStringResource("search.menuBarTidy.showNewApps", defaultValue: "新打开,启动时露出,刚打开"),
+        keys: [Prefs.menuBarTidyShowNewApps])
+    case .menuBarTidyProfiles:
+      Self.row(
+        .menuBarTidy, "配置档",
+        LocalizedStringResource("search.menuBarTidy.profiles", defaultValue: "配置档,预设,外接屏,切换名单"),
+        keys: [Prefs.menuBarTidyProfiles, Prefs.menuBarTidyProfile])
+    case .menuBarTidyPresent:
+      Self.row(
+        .menuBarTidy, "演示模式",
+        LocalizedStringResource("search.menuBarTidy.present", defaultValue: "演示,隐私,敏感,录屏,投屏,共享屏幕"),
+        keys: [Prefs.menuBarTidySensitive])
+    case .menuBarTidyPresentAuto:
+      Self.row(
+        .menuBarTidy, "Kitty 截图、录屏和投屏时自动打开",
+        LocalizedStringResource("search.menuBarTidy.presentAuto", defaultValue: "演示,截图,录屏,投屏,镜像"),
+        keys: [Prefs.menuBarTidyPresentAuto])
+    case .menuBarTidyClick:
+      Self.row(
+        .menuBarTidy, "点小箭头",
+        LocalizedStringResource("search.menuBarTidy.click", defaultValue: "面板,刘海,点击,第二条栏"),
+        keys: [Prefs.menuBarTidyClick])
+    case .menuBarTidyPanelPlace:
+      Self.row(
+        .menuBarTidy, "快捷键打开的面板",
+        LocalizedStringResource("search.menuBarTidy.panelPlace", defaultValue: "面板,位置,指针,屏幕上方"),
+        keys: [Prefs.menuBarTidyPanelPlace])
+    case .islandMenuBarIcons:
+      Self.row(
+        .island, "列出收起的菜单栏图标",
+        LocalizedStringResource("search.island.menuBarIcons", defaultValue: "菜单栏,收纳,收起的图标"),
+        keys: [Prefs.islandMenuBarIcons])
+    case .menuBarTidyReset:
+      Self.row(
+        .menuBarTidy, "出了问题",
+        LocalizedStringResource(
+          "search.menuBarTidy.reset", defaultValue: "一键还原,还原,恢复,改回,修复,误操作,全部显示,系统设置,永远不显示"))
     case .islandNowPlaying:
       Self.row(
         .island, "在刘海上显示正在播放",
@@ -1554,6 +1681,11 @@ enum SettingsItem: String, CaseIterable, Identifiable {
       if #available(macOS 15.4, *) { true } else { false }
     case .notesDeckDisplay: NSScreen.screens.count > 1
     case .hotkeysShotTools, .hotkeysShotOutput: Feature.screenshot.isOn
+    // 菜单栏收纳：15–26 上图标归哪段看它在哪条线左边，没有「新出现的图标」；分隔线不藏麦克风提示（第 2 批）
+    case .menuBarTidyNewApps, .menuBarTidyCaptureExpands, .menuBarTidySystemRelease,
+      .menuBarTidyProfiles, .menuBarTidyEngine:
+      !MenuBarTidy.usesDividers
+    case .islandMenuBarIcons: Feature.menuBarTidy.isOn
     default: true
     }
   }

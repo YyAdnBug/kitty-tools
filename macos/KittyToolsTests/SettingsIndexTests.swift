@@ -141,6 +141,8 @@ struct SettingsIndexTests {
       .statusEmojiDownloads,
       // 推进行的标题是子页名（SettingsSubpage.title）
       .launcherScripts,
+      // 「收起方式」别处同字不同义，用显式 key（MenuBarTidyTab.engineTitle）
+      .menuBarTidyEngine,
     ]
     for item in SettingsItem.allCases where !skipped.contains(item) {
       let title = "\"" + item.info.title.key + "\""
@@ -200,7 +202,7 @@ struct SettingsPlacesTests {
     #expect(navigation.page == .screenshot)
     #expect(navigation.path == [SettingsSubpage.screenshotHistory.route])
     #expect(navigation.advanced == nil)
-    navigation.open(.clipboardLens)
+    navigation.open(.clipboardPanelSize)
     #expect(navigation.page == .clipboard)
     #expect(navigation.path.isEmpty)
     #expect(navigation.advanced == .clipboard)

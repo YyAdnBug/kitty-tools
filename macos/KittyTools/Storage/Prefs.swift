@@ -541,6 +541,49 @@ enum Prefs {
   /// App 快捷键：按住哪个修饰键（ModifierTaps.Key 的 rawValue：command / option / control / shift，默认 command；2026-11-18
   /// 用户要能换）。读它走 AppShortcuts.holdKey，认不出的按 ⌘。跟着导出、同步
   nonisolated static let appShortcutsHoldKey = "appShortcutsHoldKey"
+  /// 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）：三段名单（{bundle id: shown / hidden / alwaysHidden} 的 JSON，
+  /// MenuBarSections.decode / encode；没写进去的 App 算常显）、新出现的图标归哪段（MenuBarSections.NewApps，默认常显）、
+  /// 展开后几秒收回（MenuBarSections.rehideChoices，0 = 不自动，默认 10）、切换 App 时收回（默认关）、菜单栏上放小箭头（默认开）、
+  /// 麦克风 / 摄像头开始用时展开（默认开）。都跟着导出；名单跟着这台装的 App 和屏幕，先留在本机不同步（SettingsSync.localKeys，
+  /// 拍板 D15：跨 Mac 同步默认关、第 6 批做成能勾）
+  nonisolated static let menuBarTidySections = "menuBarTidySections"
+  nonisolated static let menuBarTidyNewApps = "menuBarTidyNewApps"
+  nonisolated static let menuBarTidyRehide = "menuBarTidyRehide"
+  nonisolated static let menuBarTidyCollapseOnSwitch = "menuBarTidyCollapseOnSwitch"
+  nonisolated static let menuBarTidyChevron = "menuBarTidyChevron"
+  nonisolated static let menuBarTidyCaptureExpands = "menuBarTidyCaptureExpands"
+  /// 菜单栏收纳第 3 批：点小箭头做什么（MenuBarSections.Click，默认 auto = 有刘海的屏上开面板）、快捷键 / 菜单打开的面板开在哪
+  /// （PanelPlace，默认挂在小箭头下面）、面板里的分组（{bundle id: 分组名} 的 JSON，MenuBarSections.decodeGroups）。都跟着导出；
+  /// 分组同名单留在本机（SettingsSync.localKeys）
+  nonisolated static let menuBarTidyClick = "menuBarTidyClick"
+  nonisolated static let menuBarTidyPanelPlace = "menuBarTidyPanelPlace"
+  nonisolated static let menuBarTidyGroups = "menuBarTidyGroups"
+  /// 菜单栏收纳第 4 批：悬停在菜单栏空白处展开、点空白处展开 / 收起、在菜单栏上滚动（往下拉展开、往上推收起），默认都关；
+  /// 27 上指针移到系统图标那一段时白名单先放开（D5，默认开）；记下图标菜单里的项（D9，默认开）。都跟着导出
+  nonisolated static let menuBarTidyHover = "menuBarTidyHover"
+  nonisolated static let menuBarTidyClickEmpty = "menuBarTidyClickEmpty"
+  nonisolated static let menuBarTidyScroll = "menuBarTidyScroll"
+  nonisolated static let menuBarTidySystemRelease = "menuBarTidySystemRelease"
+  nonisolated static let menuBarTidyRemembersMenus = "menuBarTidyRemembersMenus"
+  /// 菜单栏收纳第 5 批：按条件露出（{bundle id: [条件]} 的 JSON，MenuBarSections.decodeConditions）、配置档（MenuBarSections.
+  /// decodeProfiles 的 JSON）和此刻用的那一套（名字，空 = 默认）、演示模式时藏的敏感 App、Kitty 截图 / 录屏 / 投屏时自动开
+  /// 演示模式（默认开）、刚打开的 App 先露 8 秒（默认开）。名单类的（条件、配置档、敏感 App）同三段名单留在本机
+  /// （SettingsSync.localKeys），跟着导出
+  nonisolated static let menuBarTidyConditions = "menuBarTidyConditions"
+  nonisolated static let menuBarTidyProfiles = "menuBarTidyProfiles"
+  nonisolated static let menuBarTidyProfile = "menuBarTidyProfile"
+  nonisolated static let menuBarTidySensitive = "menuBarTidySensitive"
+  nonisolated static let menuBarTidyPresentAuto = "menuBarTidyPresentAuto"
+  nonisolated static let menuBarTidyShowNewApps = "menuBarTidyShowNewApps"
+  /// 菜单栏收纳在 27 上怎么收（D2）："allowList"（白名单，没存过 = 它）/ "systemSwitch"（拨系统设置 › 菜单栏的开关，要用户选一次
+  /// 控制中心的偏好文件）。跟着这台 Mac 有没有那份文件的访问：不注册默认值（不导出、不同步，导入换不了它）
+  nonisolated static let menuBarTidyEngine = "menuBarTidyEngine"
+  /// 系统开关方式下 Kitty 关掉了哪些 App（bundle id 的数组，MenuBarSystemSwitch 的账本）：这台 Mac 自己的，不注册默认值
+  nonisolated static let menuBarTidySwitchedOff = "menuBarTidySwitchedOff"
+  /// 记下来的图标菜单（MenuBarSections.decodeMenus 的 JSON）：这台 Mac 自己的，不注册默认值（不导出、不同步）
+  nonisolated static let menuBarTidyMenus = "menuBarTidyMenus"
+  /// 设置 › 刘海岛「列出收起的菜单栏图标」（菜单栏收纳插件添加了才有那一排，默认开；跟着导出、同步）
+  nonisolated static let islandMenuBarIcons = "islandMenuBarIcons"
   /// 键位映射插件（PR #43）：每把键盘的规则（KeyRemapping.Profile 数组的 JSON，键盘按「厂商:产品:连接方式:序列号」认）。
   /// 跟着这台 Mac 接的键盘走，**不注册默认值**：不跟着导出 / 导入、同步走（别人给的设置文件不该能改你的键）；没存过 = 没有规则
   nonisolated static let keyRemappingRules = "keyRemappingRules"
@@ -830,6 +873,27 @@ enum Prefs {
       appShortcutsHold: true,
       appShortcutsDelay: 1000,
       appShortcutsHoldKey: ModifierTaps.Key.command.rawValue,
+      menuBarTidySections: "",
+      menuBarTidyNewApps: MenuBarSections.NewApps.shown.rawValue,
+      menuBarTidyRehide: 10,
+      menuBarTidyCollapseOnSwitch: false,
+      menuBarTidyChevron: true,
+      menuBarTidyCaptureExpands: true,
+      menuBarTidyClick: MenuBarSections.Click.auto.rawValue,
+      menuBarTidyPanelPlace: MenuBarSections.PanelPlace.chevron.rawValue,
+      menuBarTidyGroups: "",
+      islandMenuBarIcons: true,
+      menuBarTidyHover: false,
+      menuBarTidyClickEmpty: false,
+      menuBarTidyScroll: false,
+      menuBarTidySystemRelease: true,
+      menuBarTidyRemembersMenus: true,
+      menuBarTidyConditions: "",
+      menuBarTidyProfiles: "",
+      menuBarTidyProfile: "",
+      menuBarTidySensitive: [String](),
+      menuBarTidyPresentAuto: true,
+      menuBarTidyShowNewApps: true,
       trackpadGestureBindings: TrackpadGestureBindings.defaultText,
       clipboardSnippetExpand: true,
       clipboardSnippetExcluded: ClipboardFilter.defaultExcluded,
