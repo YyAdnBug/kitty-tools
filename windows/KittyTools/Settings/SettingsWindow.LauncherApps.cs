@@ -17,13 +17,16 @@ internal sealed partial class SettingsWindow
     /// <summary>应用别名那一块的筛选框（截图自检用，FilterAppsForProbe）。</summary>
     private TextBox? _appsFilterForProbe;
 
-    /// <summary>启动器页「应用」那一行的小字。</summary>
+    /// <summary>
+    /// 启动器页「应用」那一行的小字（mac aliasesDetail：没起别名时「用顺手的名字搜索应用」，起了「已为 N 个应用设置别名」）；
+    /// Windows 这一页另有文件夹和隐藏的应用，有就接在后面。行尾不再重复写别名数（复查启动器 5）。
+    /// </summary>
     private static string AppsSummary(Settings settings)
     {
         var parts = new List<string>();
         if (settings.LauncherAppAliases is { Count: > 0 } aliases)
         {
-            parts.Add(T("{0} 个别名", aliases.Count));
+            parts.Add(T("已为 {0} 个应用设置别名", aliases.Count));
         }
 
         if (settings.LauncherAppFolders is { Count: > 0 } folders)
@@ -36,21 +39,21 @@ internal sealed partial class SettingsWindow
             parts.Add(T("隐藏了 {0} 个", hidden.Count));
         }
 
-        return parts.Count == 0 ? T("应用别名、便携软件的文件夹、隐藏的应用") : string.Join(L10n.Id("list.separator", "，"), parts);
+        return parts.Count == 0 ? T("用顺手的名字搜索应用") : string.Join(L10n.Id("list.separator", "，"), parts);
     }
 
     private void BuildLauncherApps()
     {
         var settings = SettingsService.Current;
         SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
-        // 页头的色块用子页自己的（设置焕新 A4，和推进行同一个）
-        AddSubpageTitle(T("应用"), T("应用别名、便携软件的文件夹、隐藏的应用"), "launcher", "apps");
+        // 页头的色块用子页自己的（设置焕新 A4，和推进行同一个）；那一句照 mac AppAliasesPage（这一页最先是别名）
+        AddSubpageTitle(SettingsIndex.SubpageTitle("launcher", "apps"), T("给应用起个顺手的名字，在启动器里输入就能找到"), "launcher", "apps");
         var apps = AppCatalog.Instance?.Apps ?? Array.Empty<LauncherItem>();
 
         // ---- 应用别名（PLAN-v27 B6，照 mac AppAliasesPage）：列出装着的应用，每行一个别名框；上面的框按名字或别名筛。
         // 以前是一个搜索框，打了字才在下拉里出几个、点 + 没反应（「应用别名不列出装的应用」）。
         // 行多（几百个）：先出页面，行在空闲时 40 个一批往下补；筛选只换显隐，不重建。
-        // ponytail: 不画图标、不虚拟化；上千个应用嫌慢再换 ItemsRepeater。
+        // 行首 20 的应用图标用扫描时取好的那张（IconData，没有就不画，同 mac）。ponytail: 不虚拟化；上千个应用嫌慢再换 ItemsRepeater。
         _content.Children.Add(SettingsUi.Section(T("应用别名")));
         var aliases = new Dictionary<string, string>(settings.LauncherAppAliases ?? new Dictionary<string, string>());
         void Store()
@@ -71,11 +74,24 @@ internal sealed partial class SettingsWindow
         var filter = new TextBox { PlaceholderText = T("按应用名或别名找") };
         AutomationProperties.SetName(filter, T("搜索应用"));
         _appsFilterForProbe = filter;
-        _content.Children.Add(filter);
-        _content.Children.Add(SettingsUi.Footnote(T("多个别名用逗号隔开，例如 wx, 聊天。原来的名字照样能搜，清空就是去掉别名。")));
-        var list = new StackPanel { Spacing = 2 };
-        var empty = new TextBlock { Foreground = Theme.SecondaryText(), Margin = new Thickness(4), TextWrapping = TextWrapping.Wrap };
+        // 搜索框在框里一行，页脚照 mac（复查 L926）
+        _content.Children.Add(SettingsUi.Row(filter));
+        _content.Children.Add(SettingsUi.Footnote(T("多个别名用逗号隔开，例如 wx, 聊天。原来的应用名仍可搜索，清空即可移除别名。")));
+        var hairline = Theme.Brush("Kitty.Hairline", Theme.Argb(20, 0, 0, 0));
+        var list = new StackPanel();
+        var empty = new TextBlock { Foreground = Theme.SecondaryText(), Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
         list.Children.Add(empty);
+        // 「应用 / 别名」列头（mac AppAliasesPage，复查 L927）：有行时才出
+        var columns = new Grid { ColumnSpacing = 10, Margin = new Thickness(12, 6, 12, 4) };
+        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
+        var appColumn = new TextBlock { Text = T("应用"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+        var aliasColumn = new TextBlock { Text = T("别名"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Theme.SecondaryText() };
+        Grid.SetColumn(aliasColumn, 1);
+        columns.Children.Add(appColumn);
+        columns.Children.Add(aliasColumn);
+        AutomationProperties.SetAccessibilityView(columns, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        list.Children.Add(columns);
         var rows = new List<(LauncherItem? App, string Key, FrameworkElement Row)>();
 
         bool Shows(LauncherItem? app, string key)
@@ -93,11 +109,12 @@ internal sealed partial class SettingsWindow
                 ? AppCatalog.Instance?.HasScanned == false ? T("正在读取应用…") : T("没有找到装着的应用")
                 : any ? string.Empty : T("没有匹配的应用，试试别的名字或别名");
             empty.Visibility = empty.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            columns.Visibility = empty.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         FrameworkElement Row(LauncherItem? app, string key)
         {
-            var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(8, 4, 4, 4) };
+            var row = new Grid { ColumnSpacing = 10 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -112,7 +129,23 @@ internal sealed partial class SettingsWindow
             var place = key.StartsWith("aumid:", StringComparison.Ordinal) ? T("商店应用") : key[4..].Replace('|', ' ');
             names.Children.Add(new TextBlock { Text = place, FontSize = 11, Foreground = Theme.SecondaryText(), TextTrimming = TextTrimming.CharacterEllipsis });
             ToolTipService.SetToolTip(names, app?.Target ?? key);
-            row.Children.Add(names);
+            FrameworkElement lead = names;
+            if (app?.IconData is { Length: > 0 } icon)
+            {
+                // 行首 20 的应用图标（mac AppAliasesPage，复查 L928）
+                var image = new Image { Width = 20, Height = 20, Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, Source = IconSource(icon), VerticalAlignment = VerticalAlignment.Center };
+                AutomationProperties.SetAccessibilityView(image, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                // Grid 不用横排 StackPanel：横排里字不截断
+                var both = new Grid { ColumnSpacing = 8 };
+                both.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                both.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(names, 1);
+                both.Children.Add(image);
+                both.Children.Add(names);
+                lead = both;
+            }
+
+            row.Children.Add(lead);
             var alias = new TextBox
             {
                 Text = aliases.GetValueOrDefault(key) ?? string.Empty,
@@ -128,8 +161,17 @@ internal sealed partial class SettingsWindow
             };
             Grid.SetColumn(alias, 1);
             row.Children.Add(alias);
-            row.Visibility = Shows(app, key) ? Visibility.Visible : Visibility.Collapsed;
-            return row;
+            // 行间一条发丝线，左右缩到内边距（mac 分组表单的行间线，复查 L930）
+            var cell = new Border
+            {
+                Child = row,
+                Padding = new Thickness(0, 6, 0, 6),
+                Margin = new Thickness(12, 0, 12, 0),
+                BorderBrush = hairline,
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Visibility = Shows(app, key) ? Visibility.Visible : Visibility.Collapsed,
+            };
+            return cell;
         }
 
         var pending = missing.Select(key => ((LauncherItem?)null, key))
@@ -176,8 +218,17 @@ internal sealed partial class SettingsWindow
         };
         UpdateEmpty();
         More();
-        _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(6), Background = Theme.CardBackground(), Child = list });
-        _content.Children.Add(SettingsUi.Footnote(T("输完整的别名时那个应用排第一（「vs」→ Visual Studio Code）。认的是应用本身，更新、挪了快捷方式照样认；跟着设置导出导入。每个应用最多 256 字。")));
+        // 列表框同分组框（BoxBackground、发丝线外框），页脚照 mac（复查 L929、L930）
+        _content.Children.Add(new Border
+        {
+            CornerRadius = Theme.Corner("Kitty.Corner.Card"),
+            Background = SettingsUi.BoxBackground(),
+            BorderBrush = hairline,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(0, 0, 0, 2),
+            Child = list,
+        });
+        _content.Children.Add(SettingsUi.Footnote(T("完整输入别名时优先显示对应应用；多个应用用了同一别名时按使用习惯排序。带参数的命令仍按命令处理。每个应用最多 256 字。")));
 
         // 还没扫过（刚装、第一次开）：扫完重画这一页；扫过的照旧用手上这份，顺手看要不要重扫（下次进来用新的）
         if (AppCatalog.Instance is { } catalog)

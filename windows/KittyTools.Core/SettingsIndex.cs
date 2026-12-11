@@ -128,7 +128,10 @@ public static class SettingsIndex
 
     /// <summary>子页名（显示用）：「高级」和登记过的子页。</summary>
     public static string SubpageTitle(string page, string sub)
-        => sub == Advanced ? T("高级") : T(Subpage(page, sub)?.Title ?? sub);
+        => sub == Advanced ? T("高级")
+            // 启动器 › 应用（别名、文件夹、隐藏的都在这一页）：英文要复数，「应用」单独一个字在 mac 表里是 App（复查启动器 5）
+            : page == "launcher" && sub == "apps" ? L10n.Id("settings.subpage.launcherApps", "应用")
+            : T(Subpage(page, sub)?.Title ?? sub);
 
     /// <summary>某一处（页面上 / 子页 / 高级）登记的行。</summary>
     public static IEnumerable<SettingsItem> In(string page, string? sub)

@@ -2779,8 +2779,8 @@ internal sealed partial class SettingsWindow : Window
 
         // 应用、网页搜索与快捷链接、脚本命令、命令和别名：四行推进连在一组（PLAN-v28 §1.6）
         _content.Children.Add(new Border { Height = 8 });
-        Anchor("launcher.apps", AddSubpageRow(T("应用"), AppsSummary(settings), () => OpenLauncherSubpage("apps"),
-            SettingsSummary.Apps(settings.LauncherAppAliases?.Count ?? 0)));
+        // 别名数写在小字里、行尾不再重复（复查启动器 5）
+        Anchor("launcher.apps", AddSubpageRow(SettingsIndex.SubpageTitle("launcher", "apps"), AppsSummary(settings), () => OpenLauncherSubpage("apps")));
         Anchor("launcher.webSearch", AddSubpageRow(T("网页搜索与快捷链接"), WebSearch.Summary(settings.LauncherSearchEngines ?? WebSearch.Defaults()),
             () => OpenLauncherSubpage("web")));
         AddScriptsRow();
