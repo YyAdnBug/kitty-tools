@@ -859,5 +859,6 @@ public static partial class L10nTable
         ("选「直角」就没有圆角。截出来的图四角透明（PNG），粘进不认透明的程序时四角可能是黑的或白的。单击整扇窗口截下、开着「窗口截图带阴影」时按窗口自己的圆角；录屏、长截图是直角。", "Choose Square for no rounding. Screenshots get transparent corners (PNG); apps that don’t support transparency may show them black or white. A whole window you click keeps its own corners while “Add a shadow to window screenshots” is on; screen recordings and Scrolling Capture stay square."),
         ("程序名单", "App List"),
         ("移除所选的程序", "Remove Selected App"),
+        ("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。", "Shortcuts marked Global work in any app and can be changed in Settings › Shortcuts; the rest are keys in panels and the Settings window."),
     ];
 }

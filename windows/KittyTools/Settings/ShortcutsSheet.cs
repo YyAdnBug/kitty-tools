@@ -60,6 +60,31 @@ internal static class ShortcutsSheet
     };
 
     /// <summary>在设置窗上弹出速查表，停在 <paramref name="page"/> 那一类（不是这几类的停在第一类）。</summary>
+    /// <summary>页头：40 色块 + 标题 + 说明（mac ShortcutsSheet.header）。</summary>
+    private static UIElement Header()
+    {
+        var header = new Grid { ColumnSpacing = 12 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var tile = KindTile.Create("shortcut", FeatureIcons.Hotkeys, 40);
+        tile.VerticalAlignment = VerticalAlignment.Top;
+        header.Children.Add(tile);
+        var text = new StackPanel { Spacing = 2 };
+        text.Children.Add(new TextBlock { Text = T("快捷键速查"), FontSize = 20, FontWeight = FontWeights.SemiBold });
+        text.Children.Add(new TextBlock
+        {
+            Text = T("标着「全局」的在任何程序里都能按，可到 设置 › 快捷键 里改；其余是面板和设置窗里的按键。"),
+            FontSize = 13,
+            Foreground = Theme.SecondaryText(),
+            TextWrapping = TextWrapping.Wrap,
+        });
+        Grid.SetColumn(text, 1);
+        header.Children.Add(text);
+        AutomationProperties.SetName(header, T("快捷键速查"));
+        AutomationProperties.SetHeadingLevel(header, AutomationHeadingLevel.Level1);
+        return header;
+    }
+
     public static async Task ShowAsync(XamlRoot root, string? page)
     {
         var groups = Groups();
@@ -77,7 +102,9 @@ internal static class ShortcutsSheet
 
         var right = new StackPanel { Spacing = 4, Padding = new Thickness(16, 0, 0, 8) };
         var scroll = EdgeScroll.ToRightEdge(new ScrollViewer { Content = right, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        var body = new Grid { Width = 680, Height = 440, ColumnSpacing = 8 };
+        // 高跟着窗口（mac sheetHeight：min(520, max(360, 可用高 − 16))，这里的可用高去掉页头和按钮条约 150）
+        var available = root.Size.Height > 0 ? root.Size.Height - 150 : 440;
+        var body = new Grid { Width = 680, Height = Math.Min(520, Math.Max(360, available - 16)), ColumnSpacing = 8 };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         body.Children.Add(left);
@@ -93,7 +120,14 @@ internal static class ShortcutsSheet
                 : groups.Select(group => Filter(group, query)).OfType<ShortcutGroup>().ToList();
             if (shown.Count == 0)
             {
-                right.Children.Add(EmptyState.Create(Glyphs.Search, T("没有匹配的快捷键"), T("换个关键词试试")));
+                // 正中一句（mac overlay Text）
+                right.Children.Add(new TextBlock
+                {
+                    Text = T("没有匹配的快捷键"),
+                    Foreground = Theme.SecondaryText(),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 120, 0, 0),
+                });
                 return;
             }
 
@@ -146,7 +180,7 @@ internal static class ShortcutsSheet
         var dialog = new ContentDialog
         {
             RequestedTheme = Theme.ElementTheme,
-            Title = T("快捷键速查"),
+            Title = Header(),
             Content = body,
             CloseButtonText = T("完成"),
             DefaultButton = ContentDialogButton.Close,
