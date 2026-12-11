@@ -106,7 +106,7 @@ internal sealed partial class SettingsWindow
                 settings.StatusScreenAnimations = isOn;
                 SettingsService.Save();
             }, T("关掉后表情不动、进入时不做出场、屏幕边上不冒眼睛；标题照样晃一下。")));
-        AddEmojiPackToggle();
+        Anchor("statusScreen.emojiDownloads", AddEmojiPackToggle());
 
         // 退出
         _content.Children.Add(SettingsUi.Section(T("退出")));

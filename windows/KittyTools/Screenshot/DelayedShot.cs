@@ -82,6 +82,13 @@ internal static class DelayedShot
         NoticeHost.HideNow();
         // 等提示退场（它是自己的窗口，冻结帧不该拍到它）
         await Task.Delay(250);
+        // 倒数中进了状态屏（PLAN-v45 R247，mac 5e563b04 E13）：不开框选（状态屏吞了 Esc，框选会关不掉）
+        if (StatusScreenHost.Active)
+        {
+            Log.Info("screenshot.delayed-skipped status-screen");
+            return;
+        }
+
         ScreenshotSession.Start(ScreenshotMode.Capture);
     }
 

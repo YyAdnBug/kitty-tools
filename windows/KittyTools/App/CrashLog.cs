@@ -84,8 +84,18 @@ internal static class CrashLog
             _offerTimer = queue.CreateTimer();
             _offerTimer.Interval = TimeSpan.FromSeconds(8);
             _offerTimer.IsRepeating = false;
-            _offerTimer.Tick += (_, _) =>
+            var waited = 0;
+            _offerTimer.Tick += (timer, _) =>
             {
+                // 手上正有带按钮的、进行中的、挂着的提示（同步问的、「撤销」……）：每秒再看一次，最多等 30 秒，不顶掉它
+                // （PLAN-v45 R247，mac 5e563b04 U5）
+                if (NoticeHost.HoldsOutside && waited++ < 30)
+                {
+                    timer.Interval = TimeSpan.FromSeconds(1);
+                    timer.Start();
+                    return;
+                }
+
                 _offerTimer = null;
                 Offer(latest.FullName, crash);
             };

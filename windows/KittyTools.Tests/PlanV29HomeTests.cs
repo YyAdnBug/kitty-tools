@@ -264,8 +264,8 @@ public sealed class PlanV29HomeTests
         Assert.AreEqual(SettingValue.Of("mono"), style.Incoming("\"mono\""));
         Assert.IsNull(style.Incoming("\"rainbow\""));
         Assert.AreEqual("\"clipboard\\nlauncher\"", SettingsSyncMap.FindWindows("pref:HomeOrder")!.Outgoing(SettingValue.Of("clipboard\nlauncher")));
-        // 设置 › 通用 › 主界面 最后一行「恢复默认」管这五个键
-        CollectionAssert.AreEquivalent(new[] { "HomeIconStyle", "HomeGrouped", "HomeOrder", "HomeHidden", "HomeCommands" },
+        // 设置 › 通用 › 主界面 最后一行「恢复默认」管这四个键：放进去的命令是用户攒的，不管（PLAN-v45 R247，mac 5e563b04 U2）
+        CollectionAssert.AreEquivalent(new[] { "HomeIconStyle", "HomeGrouped", "HomeOrder", "HomeHidden" },
             SettingsIndex.ResetKeys("general", "home"));
     }
 

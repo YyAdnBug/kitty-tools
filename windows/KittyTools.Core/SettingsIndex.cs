@@ -293,7 +293,8 @@ public static class SettingsIndex
         // 主界面（PLAN-v29 M1 M2，mac general.homeIcons / homeGrouped / homeTiles）
         Row("general.homeIcons", "home", "主界面的图标", "主界面,彩色,单色,颜色", "HomeIconStyle");
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
-        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden", "HomeCommands");
+        // 放进主界面的命令是用户自己攒的：不登记 HomeCommands（「恢复默认」不该清掉它，PLAN-v45 R247，mac 5e563b04 U2）
+        Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden");
 
         // 剪贴板
         Row("clipboard.retention", null, "保留普通历史", "历史,天数,保留,永久", "ClipboardRetentionDays");
@@ -426,6 +427,8 @@ public static class SettingsIndex
         Row("statusScreen.list", null, "状态", "告示,清洁,擦屏幕,请勿触碰,马上回来");
         Row("statusScreen.entersFirst", null, "按快捷键直接进入排在最前面的状态", "进入,快捷键", "StatusScreenHotKeyEntersFirst");
         Row("statusScreen.animations", null, "告示上的动画", "动画,表情", "StatusScreenAnimations");
+        // PLAN-v45 R247（mac 5e563b04 U10 statusEmojiDownloads）：状态屏页「动画」那一行；提醒页同一个设置不挂锚
+        Row("statusScreen.emojiDownloads", null, "自动下载动画表情", "表情,下载,联网,动画,缩略图", "EmojiPackDownloads");
         Row("statusScreen.exitHint", null, "有人碰键盘或鼠标时显示怎么退出", "退出,Esc", "StatusScreenExitHint");
         Row("keepAwake.now", null, "保持唤醒", "awake,防息屏,防止睡眠,不睡眠,咖啡因");
         Row("keepAwake.display", null, "屏幕也不熄", "屏幕,熄屏", "KeepAwakeDisplay");

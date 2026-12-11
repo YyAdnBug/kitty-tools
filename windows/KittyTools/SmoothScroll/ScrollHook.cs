@@ -253,7 +253,8 @@ internal static unsafe partial class ScrollHook
             Post(new Command(CommandKind.GameCheck));
         }
 
-        if (state.Edges.Count > 0 && ScrollSmoothing.EdgeStep(wheel, excluded) is { } step &&
+        // 状态屏开着时屏幕边的滚轮不调档（PLAN-v45 R247，mac 5e563b04 U11：音量键会被状态屏的拦截吞掉、还算碰了一下）
+        if (state.Edges.Count > 0 && !StatusScreenHost.Active && ScrollSmoothing.EdgeStep(wheel, excluded) is { } step &&
             ScrollSmoothing.EdgeAt(info->X, info->Y, state.Displays, state.Edges) is { } edge)
         {
             _queue?.TryEnqueue(() => _edgeScrolled?.Invoke(edge, step));
