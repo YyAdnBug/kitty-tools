@@ -8,6 +8,22 @@ import Testing
 
 @testable import KittyTools
 
+/// 把事件变成 `NSApp.currentEvent`：投进队列再取出来。取到的不一定是刚投的那个——系统自己的事件会插队，取事件时
+/// 顺带跑起来的别的测试转 run loop 也可能先把它取走——所以取到自己投的为止（别人的照常派发），被取走了就再投。
+/// 取出来的是另一个 NSEvent 对象，认不认得出是自己的由调用方说。别的测试（PinLayoutTests）也用
+func makeCurrent(_ event: NSEvent, isMine: (NSEvent) -> Bool) throws {
+  for _ in 0..<20 {
+    NSApp.postEvent(event, atStart: true)
+    while let next = NSApp.nextEvent(
+      matching: .any, until: .distantPast, inMode: .default, dequeue: true)
+    {
+      if isMine(next) { return }
+      NSApp.sendEvent(next)
+    }
+  }
+  throw CocoaError(.featureUnsupported, userInfo: [NSDebugDescriptionErrorKey: "投的事件一直没取到"])
+}
+
 struct LauncherTests {
   private func app(_ title: String, chinese: String? = nil) -> LauncherItem {
     let pinyin = chinese.flatMap(AppCatalog.pinyin)
@@ -15,22 +31,6 @@ struct LauncherTests {
       kind: .app, target: "/Applications/\(title).app", title: chinese ?? title, subtitle: "应用程序",
       names: [chinese, title, pinyin?.full].compactMap { $0.map(LauncherMatch.fold) },
       initials: [LauncherMatch.initials(title), pinyin?.initials].compactMap { $0 })
-  }
-
-  /// 把事件变成 `NSApp.currentEvent`：投进队列再取出来。取到的不一定是刚投的那个——系统自己的事件会插队，取事件时
-  /// 顺带跑起来的别的测试转 run loop 也可能先把它取走——所以取到自己投的为止（别人的照常派发），被取走了就再投。
-  /// 取出来的是另一个 NSEvent 对象，认不认得出是自己的由调用方说
-  private func makeCurrent(_ event: NSEvent, isMine: (NSEvent) -> Bool) throws {
-    for _ in 0..<20 {
-      NSApp.postEvent(event, atStart: true)
-      while let next = NSApp.nextEvent(
-        matching: .any, until: .distantPast, inMode: .default, dequeue: true)
-      {
-        if isMine(next) { return }
-        NSApp.sendEvent(next)
-      }
-    }
-    throw CocoaError(.featureUnsupported, userInfo: [NSDebugDescriptionErrorKey: "投的事件一直没取到"])
   }
 
   @Test func pinyinAndInitials() throws {

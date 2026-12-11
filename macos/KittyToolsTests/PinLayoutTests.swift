@@ -87,6 +87,13 @@ struct PinLayoutTests {
         with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     let actual = try #require(view.menu(for: event)?.items.first { $0.title == "原始大小" })
+    // 用鼠标点的菜单：当前事件不是按键。「原始大小」看当前事件定走不走弹簧（keyAnimates），别的测试会把按键留成当前事件
+    // （同组的 ⌘=、启动器的 ⌃O），全量跑时谁先跑就决定这里挂不挂
+    let click = try #require(
+      NSEvent.otherEvent(
+        with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: 0, context: nil, subtype: 0, data1: 0x5049, data2: 0))
+    try makeCurrent(click) { $0.type == .applicationDefined && $0.data1 == 0x5049 }
     NSApp.sendAction(try #require(actual.action), to: actual.target, from: actual)
     #expect(window.frame.size == target.size, "回到原始大小")
     expectPlaced("原始大小", hudShown: true)
