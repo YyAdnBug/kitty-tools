@@ -67,6 +67,8 @@ final class Launchpad {
   private let touchpad = TouchpadWatcher()
   /// 触发角（SPEC §5.7，R8）
   private let corner = LaunchpadCorner()
+  /// 开着时数触控板上的手指：三指拖移翻页、触控板上拖着翻页抬手就松手（2026-12-11）
+  private let fingers = LaunchpadFingers()
   /// 现在这块面板的开 / 收进度（窗口透明度 + 上面那层的缩放）；收起时交给那块面板自己走完
   private var zoom: LaunchpadZoom?
   /// 正在跟手的那一下：捏合 = 正在打开，张开 = 正在收起；nil = 没在跟
@@ -91,6 +93,7 @@ final class Launchpad {
       open()
     }
     corner.isLaunchpadOpen = { [weak self] in self?.isOpen ?? false }
+    fingers.onLift = { [weak self] in self?.model?.fingersLifted() }
     screenObserver = NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in
@@ -180,6 +183,8 @@ final class Launchpad {
     // 打开这一刻按着的键（用带 ⌥ 的快捷键打开的）：松开它们不算按下 ⌥（E24⑥）
     model.modifiers = NSEvent.modifierFlags.intersection(LaunchpadModel.modifierKeys)
     self.model = model
+    model.fingersOnTrackpad = { [fingers] in fingers.count }
+    fingers.start()
     let panel = LaunchpadPanel(frame: screen.frame, model: model)
     let zoom = LaunchpadZoom(host: panel.contentView)
     zoom.apply = { [weak panel, weak model] value in
@@ -353,6 +358,7 @@ final class Launchpad {
     deferredNotice = nil
     // 触发角：开着的时候离开角收不到事件，收起时鼠标不在角里就重新武装（不然要再离开一次才推得开）
     corner.launchpadDidClose()
+    fingers.stop()
     // 走的这一段里点击落到后面去（面板已经在淡掉了）
     panel.ignoresMouseEvents = true
     let zoom = self.zoom

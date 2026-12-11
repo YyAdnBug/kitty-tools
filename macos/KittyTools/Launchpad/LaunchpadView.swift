@@ -78,7 +78,8 @@ struct LaunchpadView: View {
         .modifier(LaunchpadZoomScale(model: model, reduceMotion: reduceMotion))
       }
       // 拖动的「挪 / 松手」另在最外层收一份：格子只负责按下。拖出文件夹时文件夹那块界面会被拆掉，挂在格子上的手势跟着被取消、
-      // 松手收不到（同 G30）；最外层这份一直在。两份都喂进去没关系：模型按同一个指针位置算，松手第二次进来时已经没有拖动了
+      // 松手收不到（同 G30）；最外层这份一直在。两份都喂进去没关系：模型按同一个指针位置算，松手第二次进来时已经没有拖动了。
+      // 三指拖移翻页（`isSwiping`）只在这里收松开、不收挪动：同一个位置喂两遍，第二遍位移是 0，会把手指的速度压下去
       .simultaneousGesture(
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
           .onChanged { value in
@@ -86,7 +87,7 @@ struct LaunchpadView: View {
             model.updateDrag(location: value.location, pageWidth: metrics.size.width)
           }
           .onEnded { _ in
-            guard model.drag != nil else { return }
+            guard model.drag != nil || model.isSwiping else { return }
             model.endDrag()
           }
       )
@@ -170,12 +171,14 @@ struct LaunchpadView: View {
     // 空白处按住左右拖 = 跟手翻页（照 macOS 15）；没挪够 5 pt 就松手 = 点了空白（收起 / 退抖动）
     .gesture(
       DragGesture(minimumDistance: 0)
+        // 时间用挂钟（`Date()`），不用手势值里的时间：三指拖移抬手（`fingersLifted`）、图标上起手的那条路都是挂钟，
+        // 混着用的话松手时算出的停顿不对、速度当成 0（2026-12-11 评审）
         .onChanged { value in
           model.backgroundDragChanged(
-            translation: value.translation, time: value.time.timeIntervalSinceReferenceDate)
+            translation: value.translation, time: Date().timeIntervalSinceReferenceDate)
         }
-        .onEnded { value in
-          model.backgroundDragEnded(time: value.time.timeIntervalSinceReferenceDate)
+        .onEnded { _ in
+          model.backgroundDragEnded(time: Date().timeIntervalSinceReferenceDate)
         }
     )
     .accessibilityLabel("启动台")
