@@ -25,7 +25,8 @@ internal sealed record ClipboardRead(
 /// 一次剪贴板更新的全部信息：隐私标记（是的话不带内容）+ 内容。TextTooLarge：文字超过 5 MB、又没有别的能记的（图片），
 /// 所以这次没记下来（PLAN-v29 C3：下次打开剪贴板面板时底栏说一声）。
 /// </summary>
-internal sealed record ClipboardCapture(bool IsPrivate, ClipboardRead? Content, bool TextTooLarge = false);
+/// ImageTooLarge：有图、但超过大小上限读不出来（PLAN-v40 R203，计进「上次以来 N 条没记录」）。
+internal sealed record ClipboardCapture(bool IsPrivate, ClipboardRead? Content, bool TextTooLarge = false, bool ImageTooLarge = false);
 
 /// <summary>划词取词的 Ctrl+C 兜底：只备份这几样常用格式，还原时再写回去。</summary>
 internal sealed record ClipboardSnapshot(
@@ -105,8 +106,8 @@ internal static unsafe partial class ClipboardFormats
                 return new ClipboardCapture(false, ReadTextOnly());
             }
 
-            var content = ReadCore(out var tooLarge);
-            return new ClipboardCapture(false, content, TextTooLarge: tooLarge && content is null);
+            var content = ReadCore(out var tooLarge, out var imageTooLarge);
+            return new ClipboardCapture(false, content, TextTooLarge: tooLarge && content is null, ImageTooLarge: imageTooLarge && content is null);
         }
         finally
         {
@@ -167,6 +168,18 @@ internal static unsafe partial class ClipboardFormats
     [LibraryImport("user32.dll")]
     private static partial int GetClipboardFormatNameW(uint format, char* name, int size);
 
+    private static uint _borrowFrom;
+    private static long? _borrowedAt;
+
+    /// <summary>
+    /// 最近一次借剪贴板（CaptureSnapshot → RestoreSnapshot：划词取字、片段展开）是把借之前的序号（From）放回成了哪个序号（To）
+    /// （PLAN-v40 R201，mac Paster.restored）：粘贴队列认「借了又原样放回的」还是它写的那一条，不当成用户换了。
+    /// </summary>
+    public static (uint From, uint To)? Restored { get; private set; }
+
+    /// <summary>正借着剪贴板（备份了、还没放回）：这期间剪贴板变了是 Kitty 自己借的。3 秒没放回就不算了（借的那一路出了错没走到放回）。</summary>
+    public static bool Borrowing => _borrowedAt is { } at && Environment.TickCount64 - at < 3000;
+
     /// <summary>备份常用格式（划词时 Ctrl+C 会覆盖剪贴板）。借之前先看 <see cref="SnapshotLoses"/>。</summary>
     public static ClipboardSnapshot? CaptureSnapshot()
     {
@@ -175,6 +188,8 @@ internal static unsafe partial class ClipboardFormats
             return null;
         }
 
+        _borrowFrom = PInvoke.GetClipboardSequenceNumber();
+        _borrowedAt = Environment.TickCount64;
         try
         {
             var text = Has(CF_UNICODETEXT) ? ReadText() : null;
@@ -198,9 +213,11 @@ internal static unsafe partial class ClipboardFormats
     {
         if (!OpenClipboard())
         {
+            _borrowedAt = null;
             return false;
         }
 
+        var restored = false;
         try
         {
             if (!PInvoke.EmptyClipboard())
@@ -244,11 +261,19 @@ internal static unsafe partial class ClipboardFormats
                 SetBytes(CanIncludeInHistoryFormat, marker);
             }
 
+            restored = true;
             return true;
         }
         finally
         {
             PInvoke.CloseClipboard();
+            // 真的写回去了才记（mac Paster.restore 写完才记）：没还原成时剪贴板里是借的那一下留下的东西，不能认成队列那一条
+            if (restored)
+            {
+                Restored = (_borrowFrom, PInvoke.GetClipboardSequenceNumber());
+            }
+
+            _borrowedAt = null;
         }
     }
 
@@ -299,10 +324,11 @@ internal static unsafe partial class ClipboardFormats
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
     private static partial IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
 
-    /// <summary>调用方已经打开着剪贴板。tooLarge：有文字、但超过 5 MB 没读（接着照样看有没有图）。</summary>
-    private static ClipboardRead? ReadCore(out bool tooLarge)
+    /// <summary>调用方已经打开着剪贴板。tooLarge：有文字、但超过 5 MB 没读（接着照样看有没有图）；imageTooLarge：有图、但超过上限没读。</summary>
+    private static ClipboardRead? ReadCore(out bool tooLarge, out bool imageTooLarge)
     {
         tooLarge = false;
+        imageTooLarge = false;
         if (Has(CF_HDROP))
         {
             var paths = ReadFiles();
@@ -343,6 +369,7 @@ internal static unsafe partial class ClipboardFormats
             }
         }
 
+        imageTooLarge = (PngFormat != 0 && Has(PngFormat)) || Has(CF_DIBV5) || Has(CF_DIB);
         return null;
     }
 

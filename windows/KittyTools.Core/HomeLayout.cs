@@ -84,10 +84,11 @@ public static class HomeLayout
     /// <summary>
     /// 主界面里不放的动作（mac Home.unlisted）：「打开主界面」自己；「钉住剪贴板内容」（剪贴板历史面板里就能钉）；「记下选中的字」（第 8 批，mac 同）。
     /// Windows 的主界面原来就没有「暂停 / 继续录制」「屏幕边缘的便签」两格（mac 有），这里照旧不放。
+    /// 「粘贴下一条」（PLAN-v40 R201，mac b6e5cc9a）只在排着粘贴队列时有用：这时托盘菜单最上面就是它，主界面的格子不跟着一会儿多一格一会儿少一格。
     /// </summary>
     public static readonly IReadOnlySet<string> Unlisted = new HashSet<string>(StringComparer.Ordinal)
     {
-        "home", "pinClipboard", "noteFromSelection", "recordPause", "noteDeck",
+        "home", "pinClipboard", "noteFromSelection", "recordPause", "noteDeck", "pasteNext",
     };
 
     /// <summary>

@@ -60,10 +60,12 @@ public sealed class PlanV29SnippetsTests
     [TestMethod]
     public void SkippedCopiesNotice()
     {
+        // PLAN-v40 R203：期望值照 mac 8dc4b540（U7 改成「上次以来」、短说法，图片也算）
         Assert.IsNull(PanelFooterText.ClipSkipped(0, 0));
-        Assert.AreEqual("刚才有 1 条疑似密钥或卡号没有记录", PanelFooterText.ClipSkipped(1, 0));
-        Assert.AreEqual("刚才有 2 条超过 5 MB 的文字没有记录", PanelFooterText.ClipSkipped(0, 2));
-        Assert.AreEqual("刚才有 3 条没有记录：疑似密钥或卡号、超过 5 MB", PanelFooterText.ClipSkipped(1, 2));
+        Assert.AreEqual("上次以来 1 条没记录：疑似密钥", PanelFooterText.ClipSkipped(1, 0));
+        Assert.AreEqual("上次以来 2 条没记录：超长文字", PanelFooterText.ClipSkipped(0, 2));
+        Assert.AreEqual("上次以来 3 条没记录：疑似密钥、超长文字", PanelFooterText.ClipSkipped(1, 2));
+        Assert.AreEqual("上次以来 3 条没记录：疑似密钥、超长文字、太大的图片", PanelFooterText.ClipSkipped(1, 1, 1));
     }
 
     [TestMethod]

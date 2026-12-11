@@ -95,6 +95,8 @@ internal sealed partial class HomePanel : Window
         AudioHost.Changed += OnRecordingChanged;
         PinHost.Changed += OnRecordingChanged;
         KeepAwakeHost.Changed += OnRecordingChanged;
+        // 粘贴队列开始 / 停了：剪贴板那一节末尾「停止粘贴队列」那一格跟着出现 / 收起（PLAN-v40 C7）
+        PasteQueueHost.Changed += OnRecordingChanged;
         AutomationProperties.SetName(_keys, T("主界面"));
         Content = _keys;
         SystemBackdrop = new AcrylicBackdrop();
@@ -519,7 +521,7 @@ internal sealed partial class HomePanel : Window
         // 右键（PLAN-v29 M1，mac 拍板 A1 A2 A8）：只放藏这一格和去设置排，不放「关掉这个功能」——藏 = 少一个入口，关 = 快捷键也停。
         // 钉图那两项（有钉图时才出现）不让藏；放上来的命令「从主界面隐藏」= 拿掉
         var menu = new MenuFlyout();
-        if (tile.Id is not (HomeTiles.PinsToggle or HomeTiles.PinsClose))
+        if (tile.Id is not (HomeTiles.PinsToggle or HomeTiles.PinsClose or HomeTiles.StopPasteQueue))
         {
             var hide = new MenuFlyoutItem { Text = T("从主界面隐藏") };
             hide.Click += (_, _) => HideTile(tile.Id);
@@ -931,6 +933,9 @@ internal sealed partial class HomePanel : Window
                 break;
             case HomeTiles.PinsClose:
                 PinHost.CloseAll();
+                break;
+            case HomeTiles.StopPasteQueue:
+                PasteQueueHost.StopByUser();
                 break;
             default:
                 runtime?.RunAction(tile.Id);

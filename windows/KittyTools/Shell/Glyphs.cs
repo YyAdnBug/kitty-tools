@@ -187,4 +187,7 @@ internal static class Glyphs
     /// 和「片段」的标记同一个字形（剪贴板面板里那几处），各在各的地方不会挨着。
     /// </summary>
     public const string NoteFromSelection = "\uE70B";
+
+    /// <summary>粘贴队列（PLAN-v40 R201；mac 是 SF 的 list.number）：Segoe 的 BulletedList。Ctrl+K「排成队列」、提示、全局动作「粘贴下一条」。</summary>
+    public const string Queue = "\uE8FD";
 }

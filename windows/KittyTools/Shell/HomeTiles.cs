@@ -13,6 +13,9 @@ internal static class HomeTiles
     public const string PinsToggle = "extra:pins-toggle";
     public const string PinsClose = "extra:pins-close";
 
+    /// <summary>停止粘贴队列（PLAN-v40 R201，mac extra.stop-paste-queue）：排着时接在剪贴板那一节末尾，同钉图那两项、不让藏。</summary>
+    public const string StopPasteQueue = "extra:stop-paste-queue";
+
     /// <summary>这一版有这个动作（表里先写上的、还没并进来的批次的动作没有）。</summary>
     public static bool Known(string action) => SettingsDefaults.Find(action) is not null;
 
@@ -44,6 +47,12 @@ internal static class HomeTiles
             {
                 tiles.Add(new HomeTile(PinsToggle, PinHost.AllHidden ? T("显示全部钉图") : T("隐藏全部钉图"), Glyphs.Pin, "capture"));
                 tiles.Add(new HomeTile(PinsClose, T("关闭全部钉图"), Glyphs.Close, "capture"));
+            }
+
+            // 排着粘贴队列：「停止粘贴队列」接在剪贴板那一节末尾（主界面不摆「粘贴下一条」，HomeLayout.Unlisted）；开始 / 停了面板跟着重排（PasteQueueHost.Changed）
+            if (live && section.Actions.Contains(HotKeyActions.Clipboard) && PasteQueueHost.IsActive)
+            {
+                tiles.Add(new HomeTile(StopPasteQueue, T("停止粘贴队列"), Glyphs.Stop, "clipboard"));
             }
 
             // 插件（保持唤醒）收进最后一节「插件」（REVIEW R88）

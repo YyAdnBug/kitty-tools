@@ -426,7 +426,7 @@ public sealed class L10nTests
         ("KittyTools/Clipboard/ClipboardPanel.xaml.cs", new[] { "工作", "灵感" }, false, "截图自检建的两个收藏夹：用户数据"),
         ("KittyTools/ExplorerMenu/ExplorerMenuHost.cs", new[] { "路径" }, false, "CopiedDetail 认的单位（只认「路径」「名称」两种整句，PLAN-v37 E 替用户定的 6）"),
         ("KittyTools/Launcher/LauncherActions.cs",
-            new[] { "贴图", "截完图", "划词", "选中", "防息屏", "防止睡眠", "快捷键列表", "菜单快捷键", "脚本命令", "脚本写法" }, false,
+            new[] { "贴图", "截完图", "划词", "选中", "防息屏", "防止睡眠", "快捷键列表", "菜单快捷键", "脚本命令", "脚本写法", "粘贴队列", "下一条" }, false,
             "动作的英文别名后面另加的中文搜索词：只进搜索名（同 mac LauncherItem）"),
         ("KittyTools/Launcher/LauncherModel.cs", new[] { "保持唤醒 " }, false, "认行标题的中文前缀（界面语言的那个之外再认中文的）"),
         ("KittyTools/Launcher/LauncherPanel.xaml.cs", new[] { "录", "100 美元 转 英" }, false, "截图自检往搜索框里填的"),

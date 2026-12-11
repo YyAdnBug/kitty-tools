@@ -14,7 +14,7 @@ public sealed class PlanV29HomeTests
     /// <summary>动作归哪个功能（同 App Features.ForHotKey + Features.Title）。</summary>
     private static readonly Dictionary<string, string> FeatureOf = new(StringComparer.Ordinal)
     {
-        ["clipboard"] = "剪贴板", ["snippets"] = "片段", ["launcher"] = "启动器",
+        ["clipboard"] = "剪贴板", ["pasteNext"] = "剪贴板", ["snippets"] = "片段", ["launcher"] = "启动器",
         ["selectionTranslate"] = "翻译", ["inputTranslate"] = "翻译", ["translateReplace"] = "翻译", ["screenshotTranslate"] = "翻译",
         ["screenshot"] = "截图", ["screenshotLast"] = "截图", ["delayedScreenshot"] = "截图", ["ocr"] = "截图", ["pinClipboard"] = "截图",
         ["shotHistory"] = "截图", ["record"] = "录制", ["audioRecord"] = "录制", ["recordPause"] = "录制",
@@ -289,7 +289,8 @@ public sealed class PlanV29HomeTests
         var list = Tray(All);
         CollectionAssert.AreEqual(TrayMenuLayout.Top.Select(Act).Append(Separator).ToList(), list.Take(5).ToList());
         var translate = Submenu(list, "翻译")!;
-        CollectionAssert.AreEqual(new[] { "inputTranslate", "screenshotTranslate" }, translate.Actions!.ToArray(), "划词翻译、划词翻译并替换不在托盘里");
+        // PLAN-v40 R204 同 mac：划词翻译是四个常用之一，「翻译 ›」里整节都在（最上面有的也在里面）
+        CollectionAssert.AreEqual(new[] { "selectionTranslate", "inputTranslate", "translateReplace", "screenshotTranslate" }, translate.Actions!.ToArray());
         CollectionAssert.AreEqual(new[] { TrayMenuLayout.CopyTranslate }, translate.Extras!.ToArray());
         var shots = Submenu(list, "截图与录制")!;
         var shotActions = shots.Actions!;
@@ -306,7 +307,8 @@ public sealed class PlanV29HomeTests
         }
 
         Assert.IsFalse(list.Contains(Act("home")));
-        Assert.IsFalse(list.Contains(Act("selectionTranslate")));
+        Assert.IsTrue(list.Contains(Act("selectionTranslate")));
+        Assert.IsFalse(list.Contains(Act("pasteNext")), "粘贴下一条只在排着粘贴队列时列");
         var tail = new[]
         {
             Separator, Ext(TrayMenuLayout.PauseClipboard), new TrayEntry(TrayEntryKind.HotKeyBlock), Separator,
@@ -356,7 +358,7 @@ public sealed class PlanV29HomeTests
         Assert.IsFalse(none.Contains(Ext(TrayMenuLayout.PauseClipboard)));
         // 四个常用里关着的不列
         var some = Tray(new[] { "启动器", "翻译" });
-        CollectionAssert.AreEqual(new[] { Act("launcher"), Act("inputTranslate") }, some.Take(2).ToList());
+        CollectionAssert.AreEqual(new[] { Act("launcher"), Act("selectionTranslate") }, some.Take(2).ToList());
         Assert.IsFalse(some.Contains(Act("clipboard")));
         Assert.IsNotNull(Submenu(some, "翻译"), "复制即译还在「翻译 ›」里");
     }

@@ -125,7 +125,13 @@ public sealed partial class ClipboardPanel : UserControl
             }
         };
         _palette.Closed += OnPaletteClosed;
-        _palette.FilterReset += () => SetSearchQuietly(string.Empty);
+        _palette.FilterReset += () =>
+        {
+            SetSearchQuietly(string.Empty);
+            UpdatePalettePlaceholder();
+        };
+        // 「转换 ›」子列表里过滤后一行不剩时的话（PLAN-v40 R200，mac actionsEmptyText）
+        _palette.EmptyTextFor = submenu => submenu == T("转换") ? T("没有匹配的转换") : null;
         _list.ItemTapped += OnItemTapped;
         _list.ItemDoubleTapped += index =>
         {
@@ -255,17 +261,18 @@ public sealed partial class ClipboardPanel : UserControl
     {
         if (ClipboardService.Instance?.TakeSkipped() is { } skipped && _mode.ShowsHistory)
         {
-            ShowSkipped(skipped.Sensitive, skipped.TooLarge);
+            ShowSkipped(skipped.Sensitive, skipped.TooLarge, skipped.Images);
         }
     }
 
-    private void ShowSkipped(int sensitive, int tooLarge)
+    private void ShowSkipped(int sensitive, int tooLarge, int images = 0)
     {
-        if (PanelFooterText.ClipSkipped(sensitive, tooLarge) is not { } text)
+        if (PanelFooterText.ClipSkipped(sensitive, tooLarge, images) is not { } text)
         {
             return;
         }
 
+        // 前面一个橙色三角（mac BarNotice warning，PLAN-v40 C4）
         if (sensitive > 0)
         {
             Footer.ShowNotice(text + " ·", T("设置…"), () => SettingsRequested?.Invoke("clipboard.blockSensitive"), success: false, warning: true);
@@ -367,6 +374,7 @@ public sealed partial class ClipboardPanel : UserControl
         _pendingChip = false;
         _prettyJson = true;
         _prettyCache.Clear();
+        _transformCache = null;
         _list.SetItems(_visible, Array.Empty<long>(), false, RowContext(), null, -1, null, 0);
         _shelf?.SetItems(_visible, 0, RowContext(), null, -1);
         if (Store is { } store)
@@ -937,7 +945,7 @@ public sealed partial class ClipboardPanel : UserControl
                 break;
             // PLAN-v29 C3：没记下来的复制（两种都有，带「设置…」）
             case "clip-skipped":
-                ShowSkipped(1, 1);
+                ShowSkipped(1, 1, 1);
                 break;
         }
     }
@@ -1202,6 +1210,12 @@ public sealed partial class ClipboardPanel : UserControl
         if (_suppressSearch || _composing)
         {
             return;
+        }
+
+        // 清空的确认卡开着时打字 = 没注意到卡、在找东西：收起卡，免得接着按 Enter 想粘贴却清空了历史（PLAN-v40 R203，mac 8dc4b540 E1）
+        if (_dialogs.IsConfirmingClear)
+        {
+            _dialogs.Close();
         }
 
         if (_palette.IsOpen)
@@ -2426,11 +2440,16 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         _palette.Open(kind, items, submenu);
-        SearchBox.PlaceholderText = kind == "filter" ? T("过滤筛选项") : T("过滤操作");
+        UpdatePalettePlaceholder();
         UpdateFooter();
         HeightRequested?.Invoke(ContentHeightDip, false);
         FocusSearch();
     }
+
+    /// <summary>菜单开着时搜索框的占位：筛选面板「过滤筛选项」、操作面板「过滤操作」，进了「转换 ›」是「搜索转换」（PLAN-v40 R200，mac placeholder）。</summary>
+    private void UpdatePalettePlaceholder()
+        => SearchBox.PlaceholderText = _palette.SubmenuTitle == T("转换") ? T("搜索转换")
+            : _palette.Kind == "filter" ? T("过滤筛选项") : T("过滤操作");
 
     private void OnPaletteClosed()
     {
@@ -2584,6 +2603,18 @@ public sealed partial class ClipboardPanel : UserControl
             items.Add(new PaletteItem(T("复制为纯文本"), Glyphs.Copy, 0, () => CopyPlain(targets)));
         }
 
+        // 排成队列（PLAN-v40 R201，mac b6e5cc9a N9）：多选时才有，之后每按一次 Ctrl+V 粘下一条。队列是剪贴板这个功能的（只剩片段时没有）
+        if (_mode.ShowsHistory && targets.Count > 1)
+        {
+            items.Add(new PaletteItem(T("排成队列"), Glyphs.Queue, 0, () => _ = QueueAsync(targets, null)));
+        }
+
+        // 转换 ›（PLAN-v40 R200，mac a57ba750 N1）：只对一条文字；这一行出不出现不用真转（Offers），子列表进去了才算（C8，mac lazySubmenu）
+        if (single is not null && OffersTransforms(single))
+        {
+            items.Add(new PaletteItem(T("转换"), Glyphs.Swap, 0, null, LoadSubmenu: () => TransformItems(single)));
+        }
+
         if (single is { Kind: ClipKind.Image } image && !string.IsNullOrWhiteSpace(image.OcrText))
         {
             items.Add(new PaletteItem(T("复制图中文字"), Glyphs.Ocr, 0, () => CopyText(image.OcrText!, recordOnHide: true)));
@@ -2665,9 +2696,10 @@ public sealed partial class ClipboardPanel : UserControl
         if (single is not null)
         {
             items.Add(new PaletteItem(T("备注…"), Glyphs.Edit, 2, () => ShowNote(single)));
-            if (single.Snippet && _mode.ShowsSnippets)
+            // 片段的关键词：打关键词展开片段开着才有（关键词只在它那里有用；PLAN-v40 R205 同 mac，名字也同 mac 不带现在的关键词）
+            if (single.Snippet && _mode.ShowsSnippets && KeywordsOn)
             {
-                items.Add(new PaletteItem(single.Keyword is null ? T("关键词…") : T("关键词（{0}）…", single.Keyword), Glyphs.Edit, 2, () => ShowKeyword(single)));
+                items.Add(new PaletteItem(T("关键词…"), Glyphs.Keyboard, 2, () => ShowKeyword(single)));
             }
             if (single.Kind == ClipKind.Text)
             {
@@ -2683,6 +2715,142 @@ public sealed partial class ClipboardPanel : UserControl
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// 「转换 ›」那一行给不给（mac offersTransforms）：一条不太长的文字。片段粘出去的是展开后的字：带占位符的（{clipboard}、{input}、日期、{cursor}、{uuid}）
+    /// 到粘的那一刻才定，不给；不带的照给。ponytail: 要给就照粘贴先展开再转（还得接填空）。
+    /// </summary>
+    private static bool OffersTransforms(ClipEntry entry)
+        => entry.Kind == ClipKind.Text && TextTransform.Offers(entry.Text) &&
+           (!entry.Snippet ||
+            SnippetRules.Expand(entry.Text!, DateTimeOffset.Now, () => string.Empty, () => null, _ => null).Text == entry.Text);
+
+    /// <summary>「转换 ›」算过的（条目、正文、结果）：按条目缓存、连正文一起记，收起面板清空（mac transformCache）。</summary>
+    private (long Id, string Text, List<(TextTransformKind Kind, string Text)> Results)? _transformCache;
+
+    /// <summary>「转换 ›」的子列表：真进去（Ctrl+K 里进去、右键菜单画子菜单）时才算，选了粘贴换出来的字。</summary>
+    private List<PaletteItem> TransformItems(ClipEntry entry)
+    {
+        var text = entry.Text ?? string.Empty;
+        if (_transformCache is not { } cached || cached.Id != entry.Id || !string.Equals(cached.Text, text, StringComparison.Ordinal))
+        {
+            cached = (entry.Id, text, TextTransform.Results(text, ChineseScript.Convert));
+            _transformCache = cached;
+        }
+
+        return cached.Results
+            .Select(result => new PaletteItem(TextTransform.Title(result.Kind), TransformGlyph(result.Kind), TextTransform.Section(result.Kind),
+                () => PasteTransformed(result.Text)))
+            .ToList();
+    }
+
+    /// <summary>子列表每一项的符号（mac 是 SF 符号，这里取意思相近的 Segoe 字形）。</summary>
+    private static string TransformGlyph(TextTransformKind kind) => kind switch
+    {
+        TextTransformKind.Uppercase => "\uE8E8",
+        TextTransformKind.Lowercase => "\uE8E7",
+        TextTransformKind.Capitalized => Glyphs.Text,
+        TextTransformKind.Tidy => "\uE75C",
+        TextTransformKind.OneLine => "\uE8E4",
+        TextTransformKind.Simplified or TextTransformKind.Traditional => Glyphs.Language,
+        TextTransformKind.UrlEncode or TextTransformKind.UrlDecode => Glyphs.Link,
+        _ => Glyphs.Code,
+    };
+
+    /// <summary>
+    /// 「转换 ›」选了一项（mac paste(transformed:)）：换出来的字当新文字粘回原程序，和粘贴同一条路；记进历史（暂停记录、剪贴板关着时不记，
+    /// 疑似密钥的不记——RecordOwnText 自己滤），原来那条不动、不挪到最前。没有可粘的窗口时只复制（同粘贴）。
+    /// </summary>
+    private void PasteTransformed(string text)
+    {
+        var service = ClipboardService.Instance;
+        var records = _mode.ShowsHistory && service is { Paused: false };
+        var target = OverlayHost.PasteTarget;
+        if (target == default)
+        {
+            CopyText(text, recordOnHide: records);
+            return;
+        }
+
+        Paster.Paste(target, () => ClipboardWriter.WriteText(text), service);
+        if (records)
+        {
+            service!.Store.RecordOwnText(text);
+        }
+    }
+
+    /// <summary>
+    /// Ctrl+K「排成队列」（PLAN-v40 R201，mac ClipboardPanelModel.queue）：按复制先后（同依次粘贴）一条一条备好写进剪贴板的样子——和粘贴同一种写法：
+    /// 片段展开、{clipboard} 是排队这一刻的剪贴板、带不带格式看「默认粘贴为纯文本」，条与条之间不补换行——收起面板交给 PasteQueueHost。
+    /// 带 {input} 的先问（填完回来接着排）；有用不了的条目（图片文件丢了、文件都被移走）整个不排，同粘贴。
+    /// ponytail: 图片排队那一刻整张 PNG 读进内存、DIB 也转好，排着期间一直占着（十张大截图几十 MB），粘完 / 停就放掉（同 mac）；之后图被删、过期
+    /// 照样粘得出来。要省再改成写剪贴板那一刻才读（读不到的跳过并说一声）。
+    /// </summary>
+    private async Task QueueAsync(List<ClipEntry> entries, IReadOnlyDictionary<string, string>? inputs)
+    {
+        if (entries.Count < 2)
+        {
+            return;
+        }
+
+        // 用不了的条目按种类说原因（mac unavailable）
+        if (entries.FirstOrDefault(entry => !EntryUsable(entry)) is { } gone)
+        {
+            NoticeHost.Show(T("没能排成队列"), gone.Kind == ClipKind.Image ? T("这张图片的文件已丢失") : T("文件已被移走或删除"), NoticeTone.Error);
+            return;
+        }
+
+        if (inputs is null && entries.SelectMany(entry => Expander.InputsOf(entry)).Distinct().ToList() is { Count: > 0 } names)
+        {
+            // 最后一个空的动词同粘贴（mac 排队时 copies 是 false）
+            _dialogs.ShowInputs(names, T("粘贴"), filled => _ = QueueAsync(entries, filled));
+            return;
+        }
+
+        try
+        {
+            var plain = DefaultPlain;
+            var queued = new List<PasteQueueHost.Entry>();
+            foreach (var entry in entries)
+            {
+                if (entry.Kind == ClipKind.Image)
+                {
+                    // 图片：PNG 字节和 DIB 这一刻就备好（mac 排队那一刻整份读进内存）
+                    if (await ClipboardWriter.PrepareImageAsync(entry) is not { } image)
+                    {
+                        NoticeHost.Show(T("没能排成队列"), T("这张图片的文件已丢失"), NoticeTone.Error);
+                        return;
+                    }
+
+                    queued.Add(new PasteQueueHost.Entry(ClipRowView.TitleText(entry), () => ClipboardWriter.WriteImagePng(image.Png, image.Dib)));
+                    continue;
+                }
+
+                var expansion = Expander.Of(entry, Store, inputs ?? new Dictionary<string, string>());
+                var rich = RichOf(entry);
+                var files = entry.Files;
+                queued.Add(new PasteQueueHost.Entry(
+                    entry.Kind == ClipKind.Text ? entry.Text ?? string.Empty : ClipRowView.TitleText(entry),
+                    expansion is { } expanded
+                        ? () => ClipboardWriter.WriteText(expanded.Text)
+                        : () => ClipboardWriter.WriteEntry(entry, rich.Html, rich.Rtf, plain),
+                    entry.Kind == ClipKind.Files
+                        ? () => files.Any(file => File.Exists(file) || Directory.Exists(file)) ? null : T("文件已被移走或删除")
+                        : null));
+            }
+
+            // 剪贴板里马上是队列的第一条：面板里「仅复制」过的那条收起时不再挪
+            _copiedOnHide = null;
+            _recordOnHide = null;
+            OverlayHost.Hide(restoreForeground: true);
+            PasteQueueHost.Start(queued);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("clipboard.queue-failed", ex);
+            NoticeHost.Show(T("没能排成队列"), ex.GetType().Name, NoticeTone.Error);
+        }
     }
 
     /// <summary>
@@ -2781,10 +2949,10 @@ public sealed partial class ClipboardPanel : UserControl
                 }
 
                 section = item.Section;
-                if (item.Submenu is { } submenu)
+                if (item.HasSubmenu)
                 {
                     var sub = new MenuFlyoutSubItem { Text = item.Title, Icon = new FontIcon { Glyph = item.Glyph } };
-                    Fill(sub.Items, submenu);
+                    Fill(sub.Items, item.SubmenuItems());
                     into.Add(sub);
                     continue;
                 }
@@ -3123,10 +3291,14 @@ public sealed partial class ClipboardPanel : UserControl
         }
     }
 
+    /// <summary>打关键词展开片段开着（mac SnippetExpander.isOn）：新建片段问不问关键词、Ctrl+K 有没有「关键词…」。</summary>
+    private static bool KeywordsOn => SettingsService.Current.ClipboardSnippetExpand && Features.IsOn(Feature.Snippets);
+
     /// <summary>新建片段（Ctrl+N）：名称（可选，存成备注）+ 正文；被当前范围 / 筛选 / 搜索挡住时底栏说「已存为片段」（mac）。</summary>
     private void ShowNewSnippet()
     {
-        _dialogs.ShowNewSnippet(Store?.KeywordOthers(null) ?? Array.Empty<SnippetKeyword.Other>(), T("占位符：{0}", ClipDialogHost.PlaceholderHelp), (name, keyword, body) =>
+        // 关键词只在「打关键词展开片段」开着时问（PLAN-v40 R205，mac keywordsOn）
+        _dialogs.ShowNewSnippet(Store?.KeywordOthers(null) ?? Array.Empty<SnippetKeyword.Other>(), ClipDialogHost.PlaceholderHelp, KeywordsOn, (name, keyword, body) =>
         {
             if (Store?.AddSnippet(body, name, keyword) is not { } entry)
             {
@@ -3150,9 +3322,10 @@ public sealed partial class ClipboardPanel : UserControl
             return;
         }
 
-        var hint = entry.Snippet ? T("占位符：{0}", ClipDialogHost.PlaceholderHelp)
+        var hint = entry.Snippet ? ClipDialogHost.PlaceholderHelp
             : entry.Rich ? T("保存后不再保留原来的格式") : null;
-        _dialogs.ShowText(entry.Snippet ? T("编辑片段") : T("编辑内容"), entry.Text ?? string.Empty, asksName: false, hint, (_, body) =>
+        // 标题片段也叫「编辑内容」（PLAN-v40 R205，同 mac）
+        _dialogs.ShowText(T("编辑内容"), entry.Text ?? string.Empty, asksName: false, hint, (_, body) =>
         {
             store.UpdateText(entry.Id, body);
             Refresh(entry.Id);

@@ -447,7 +447,8 @@ internal sealed partial class ClipQuickLook : Window
         {
             var stack = new StackPanel { Spacing = 10 };
             var thumb = new Grid { Width = 256, Height = 256, HorizontalAlignment = HorizontalAlignment.Left };
-            thumb.Children.Add(new FontIcon { Glyph = Directory.Exists(files[0]) ? Glyphs.Folder : Glyphs.File, FontSize = 96, Foreground = Theme.SecondaryText() });
+            // 先按名字给个图标（PLAN-v40 R203，mac E8：界面线程上不碰路径），真的缩略图在后台取
+            thumb.Children.Add(new FontIcon { Glyph = ClipPreviewRules.LooksLikeFolder(files[0]) ? Glyphs.Folder : Glyphs.File, FontSize = 96, Foreground = Theme.SecondaryText() });
             stack.Children.Add(thumb);
             _ = LoadThumbnailAsync(thumb, files[0], (uint)Math.Round(256 * scale));
             stack.Children.Add(new TextBlock { Text = Path.GetFileName(files[0]), FontSize = 16, FontWeight = FontWeights.SemiBold });
@@ -460,7 +461,7 @@ internal sealed partial class ClipQuickLook : Window
         {
             var cell = new StackPanel { Spacing = 4, Width = 112 };
             var thumb = new Grid { Width = 72, Height = 72, HorizontalAlignment = HorizontalAlignment.Center };
-            thumb.Children.Add(new FontIcon { Glyph = Directory.Exists(file) ? Glyphs.Folder : Glyphs.File, FontSize = 40, Foreground = Theme.SecondaryText() });
+            thumb.Children.Add(new FontIcon { Glyph = ClipPreviewRules.LooksLikeFolder(file) ? Glyphs.Folder : Glyphs.File, FontSize = 40, Foreground = Theme.SecondaryText() });
             cell.Children.Add(thumb);
             cell.Children.Add(new TextBlock
             {
@@ -484,12 +485,18 @@ internal sealed partial class ClipQuickLook : Window
     {
         try
         {
-            if (!File.Exists(path) && !Directory.Exists(path))
+            // 在不在、是不是文件夹放到线程池上查（PLAN-v40 R203，同透镜 R51）：网络盘断了时每个都能卡好几秒
+            var (exists, folder) = await Task.Run(() =>
+            {
+                var isFolder = Directory.Exists(path);
+                return (isFolder || File.Exists(path), isFolder);
+            });
+            if (!exists)
             {
                 return;
             }
 
-            Windows.Storage.FileProperties.StorageItemThumbnail thumbnail = Directory.Exists(path)
+            Windows.Storage.FileProperties.StorageItemThumbnail thumbnail = folder
                 ? await (await StorageFolder.GetFolderFromPathAsync(path)).GetThumbnailAsync(
                     Windows.Storage.FileProperties.ThumbnailMode.SingleItem, size, Windows.Storage.FileProperties.ThumbnailOptions.ResizeThumbnail)
                 : await (await StorageFile.GetFileFromPathAsync(path)).GetThumbnailAsync(

@@ -47,6 +47,9 @@ internal static unsafe partial class ModifierTapListener
         }
     }
 
+    /// <summary>键盘的 Raw Input 此刻登记着（粘贴队列看它：没登记上就听不到 Ctrl+V，只能按「粘贴下一条」换，PLAN-v40 R201）。</summary>
+    public static bool IsListening => _listening;
+
     /// <summary>设成连按两下的动作（键 → 动作 id）；空的就停掉 Raw Input。pressed 在界面线程上回调。</summary>
     public static void Set(IReadOnlyDictionary<TapKey, string> actions, Action<string> pressed)
     {

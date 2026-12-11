@@ -81,6 +81,8 @@ internal sealed class ShellRuntime
             {
                 Clipboard = ClipboardService.Start(database, new ImageStore(Paths.ImagesDirectory));
                 Clipboard.Suspended = !Features.IsOn(Feature.Clipboard);
+                // 「忽略下一次复制」用掉了（PLAN-v40 R202）：顶部说一声
+                Clipboard.SkippedNext += () => NoticeHost.Show(T("这一次复制没有记录"), T("之后照常记录"), NoticeTone.Normal);
                 // 自检用：不记剪贴板（同步冒烟、内存探针这类不该把用户此刻复制的东西录进测试库）。
                 Clipboard.Paused = Paths.IsTestProfile && Environment.GetCommandLineArgs()
                     .Contains("--clipboard-paused", StringComparer.OrdinalIgnoreCase);
@@ -1268,20 +1270,153 @@ internal sealed class ShellRuntime
         }
     }
 
+    /// <summary>暂停记录选了时长（15 分钟 / 1 小时）时到点恢复的计时和那一刻（UTC）；手动恢复、再暂停时取消（PLAN-v40 R202，mac clipboardResume）。</summary>
+    private CancellationTokenSource? _clipboardResume;
+    private DateTime? _clipboardResumeAt;
+
+    /// <summary>
+    /// 暂停 / 恢复记录剪贴板（托盘、启动器）：不存盘，重启后自动恢复记录（免得忘了关）。没暂停时 = 暂停到手动恢复；暂停着时 = 恢复，
+    /// 「撤销」接着暂停到原来那一刻（定时暂停没到点的话，mac togglePauseRecording）。
+    /// </summary>
     public void TogglePauseClipboard(bool quiet = false)
+    {
+        if (Clipboard is not { } clipboard || !Features.IsOn(Feature.Clipboard))
+        {
+            return;
+        }
+
+        if (!clipboard.Paused)
+        {
+            PauseClipboard(null, quiet);
+            return;
+        }
+
+        TimeSpan? remaining = _clipboardResumeAt is { } at && at > DateTime.UtcNow ? at - DateTime.UtcNow : null;
+        SetClipboardPaused(false);
+        if (!quiet)
+        {
+            NoticeHost.Show(T("已恢复记录剪贴板"), string.Empty, NoticeTone.Normal, new NoticeAction(T("撤销"), () => PauseClipboard(remaining)));
+        }
+    }
+
+    /// <summary>
+    /// 暂停一段（托盘「暂停记录剪贴板 ▸ 15 分钟 / 1 小时 / 直到我恢复」，PLAN-v40 R202，mac 8dc4b540 U6 pauseRecording(for:)）：到点自己恢复、顶部说一声。
+    /// duration 是 null = 直到恢复。
+    /// </summary>
+    public void PauseClipboard(TimeSpan? duration, bool quiet = false)
     {
         if (Clipboard is null || !Features.IsOn(Feature.Clipboard))
         {
             return;
         }
 
-        Clipboard.Paused = !Clipboard.Paused;
-        Tray.Refresh();
-        if (!quiet)
+        SetClipboardPaused(true);
+        _clipboardResume?.Cancel();
+        _clipboardResume = null;
+        _clipboardResumeAt = null;
+        if (duration is { } span)
         {
-            NoticeHost.Show(T("剪贴板记录"), Clipboard.Paused ? T("已暂停") : L10n.Id("clipboard.recordingResumed", "已恢复"), NoticeTone.Normal,
-                new NoticeAction(T("撤销"), () => TogglePauseClipboard()));
+            var at = DateTime.UtcNow + span;
+            _clipboardResumeAt = at;
+            _clipboardResume = new CancellationTokenSource();
+            _ = ResumeClipboardAtAsync(at, _clipboardResume.Token);
         }
+
+        if (quiet)
+        {
+            return;
+        }
+
+        var detail = _clipboardResumeAt is { } resumes
+            ? T("复制的内容不进历史，{0:t} 自动恢复", resumes.ToLocalTime())
+            : T("复制的内容不进历史，再点一次恢复");
+        NoticeHost.Show(T("已暂停记录剪贴板"), detail, NoticeTone.Normal, new NoticeAction(T("撤销"), () =>
+        {
+            if (Clipboard?.Paused == true)
+            {
+                SetClipboardPaused(false);
+            }
+        }));
+    }
+
+    /// <summary>暂停记录的几处一起设（采集、托盘图标）：暂停时清掉「忽略下一次复制」，恢复时取消到点恢复的计时（mac setRecordingPaused）。</summary>
+    private void SetClipboardPaused(bool paused)
+    {
+        if (Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        clipboard.Paused = paused;
+        if (paused)
+        {
+            clipboard.SkipsNextCopy = false;
+        }
+        else
+        {
+            _clipboardResume?.Cancel();
+            _clipboardResume = null;
+            _clipboardResumeAt = null;
+        }
+
+        Tray.Refresh();
+    }
+
+    /// <summary>
+    /// 到点恢复。mac 用连续时钟（睡着的时间也算：合上盖子一小时，醒来就该恢复了）；Windows 的计时器睡眠时不走，所以按墙上的时间、
+    /// 每分钟最多看一次，醒来时（WM_POWERBROADCAST）另外当场看一次（ResumeClipboardIfDue）。
+    /// </summary>
+    private async Task ResumeClipboardAtAsync(DateTime at, CancellationToken token)
+    {
+        try
+        {
+            while (DateTime.UtcNow < at)
+            {
+                var wait = Math.Clamp((at - DateTime.UtcNow).TotalMilliseconds, 1, 60_000);
+                await Task.Delay(TimeSpan.FromMilliseconds(wait), token);
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested || Clipboard?.Paused != true)
+        {
+            return;
+        }
+
+        SetClipboardPaused(false);
+        NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+    }
+
+    /// <summary>醒来时当场看一眼定时暂停到点没有（PLAN-v40 C6）：睡着的时间也算，到了就恢复，不等每分钟那一下。</summary>
+    private void ResumeClipboardIfDue()
+    {
+        if (_clipboardResumeAt is { } at && DateTime.UtcNow >= at && Clipboard?.Paused == true)
+        {
+            SetClipboardPaused(false);
+            NoticeHost.Show(T("已恢复记录剪贴板"), T("暂停的时间到了"), NoticeTone.Normal);
+        }
+    }
+
+    /// <summary>「忽略下一次复制」（托盘「暂停记录剪贴板 ▸」第一项、启动器，PLAN-v40 R202，mac toggleSkipNextCopy）：要复制一条密码时用，复制完自己恢复；再点一次取消。</summary>
+    public void ToggleSkipNextCopy()
+    {
+        if (Clipboard is not { } clipboard || !Features.IsOn(Feature.Clipboard) || clipboard.Paused)
+        {
+            return;
+        }
+
+        clipboard.SkipsNextCopy = !clipboard.SkipsNextCopy;
+        if (!clipboard.SkipsNextCopy)
+        {
+            NoticeHost.Show(T("照常记录剪贴板"), string.Empty, NoticeTone.Normal);
+            return;
+        }
+
+        NoticeHost.Show(T("下一次复制不记录"), T("复制一次之后照常记录"), NoticeTone.Normal,
+            new NoticeAction(T("撤销"), () => clipboard.SkipsNextCopy = false));
     }
 
     public void OpenClipboard()
@@ -1313,6 +1448,16 @@ internal sealed class ShellRuntime
         if (Clipboard is { } clipboard)
         {
             clipboard.Suspended = !Features.IsOn(Feature.Clipboard);
+            if (clipboard.Suspended)
+            {
+                clipboard.SkipsNextCopy = false;
+            }
+        }
+
+        // 粘贴队列是剪贴板的：关掉剪贴板就停（不说，功能都关了；PLAN-v40 R201）
+        if (!Features.IsOn(Feature.Clipboard))
+        {
+            PasteQueueHost.StopQuietly();
         }
 
         // 关掉剪贴板功能时暂停角标也撤掉（暂停只对开着的剪贴板有意义）。
@@ -1709,6 +1854,7 @@ internal sealed class ShellRuntime
             ScheduleBackup();
             ReminderCenter.Resumed();
             KeepAwakeHost.Evaluate();
+            ResumeClipboardIfDue();
             _ = Syncer.Instance?.RoundAsync();
         }
         else if (msg == WmPowerBroadcast && wParam.Value == 4)
@@ -1827,6 +1973,10 @@ internal sealed class ShellRuntime
             case HotKeyActions.Snippets:
                 // 片段（PLAN-v29 C1）：呼出面板停在片段，开着且停在片段时收起
                 OverlayHost.ToggleSnippets();
+                break;
+            case HotKeyActions.PasteNext:
+                // 粘贴下一条（PLAN-v40 R201）：排着粘贴队列时粘出这一条再换；没排着时说怎么排
+                PasteQueueHost.PasteNext();
                 break;
             case HotKeyActions.NoteFromSelection:
                 // 记下选中的字（PLAN-v29 N1）：取字同划词翻译，记成一条便签

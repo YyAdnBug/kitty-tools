@@ -1,5 +1,6 @@
 // 启动器里本 App 自己的动作（PLAN-v9-launcher R12 = PLAN-v9 L8，照 mac LauncherItem.actions）：和托盘菜单同名同序——
-// 剪贴板历史、暂停记录剪贴板（副标题写正在记录 / 已暂停）、片段（PLAN-v29 C1）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
+// 剪贴板历史、粘贴下一条（排着粘贴队列时）、片段（PLAN-v29 C1）、暂停记录剪贴板（副标题写正在记录 / 已暂停）、忽略下一次复制（没暂停时）、
+// 停止粘贴队列（排着时；PLAN-v40 起这一节的先后同 mac）｜输入翻译、复制即译（已开启 / 已关闭）｜截图、截图翻译、截取上次区域、
 // 识字、截图历史、钉住剪贴板内容、隐藏 / 显示全部钉图和关闭全部钉图（有钉图时，PLAN-v9 S10）、录屏、录音｜便签（快速记一条、新建便签、全部便签、
 // 屏幕边缘的便签、记下选中的字 PLAN-v29 N1）｜打开主界面（PLAN-v10 §5）、设置、快捷键速查表、
 // 关于 Kitty Tools、检查更新（有新版本时「更新到 x」）、退出 Kitty Tools。
@@ -18,6 +19,14 @@ internal static class LauncherActions
 {
     public const string Clipboard = "action:clipboard";
     public const string PauseClipboard = "action:pause-clipboard";
+
+    /// <summary>忽略下一次复制（PLAN-v40 R202，mac MenuExtra.skipNextCopy）：没暂停记录时列，等着时副标题「等着下一次复制」。</summary>
+    public const string SkipNextCopy = "action:skip-next-copy";
+
+    /// <summary>粘贴下一条、停止粘贴队列（PLAN-v40 R201，mac pasteNext / MenuExtra.stopPasteQueue）：只在排着粘贴队列时列。</summary>
+    public const string PasteNext = "action:paste-next";
+
+    public const string StopPasteQueue = "action:stop-paste-queue";
 
     /// <summary>片段（PLAN-v29 C1，mac 内置动作从全局动作表来）：同全局动作「片段」，呼出面板停在片段。</summary>
     public const string Snippets = "action:snippets";
@@ -83,15 +92,37 @@ internal static class LauncherActions
         if (Features.IsOn(Feature.Clipboard))
         {
             items.Add(Item(new(Clipboard, "剪贴板历史", "Clipboard History", FeatureIcons.Clipboard, "clipboard", HotKeyActions.Clipboard)));
-            items.Add(Item(
-                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard", Glyphs.Pause, "clipboard"),
-                runtime?.Clipboard?.Paused == true ? T("已暂停") : T("正在记录")));
+            // 粘贴下一条（PLAN-v40 R201）：紧跟剪贴板历史，只在排着时列；搜「队列」「下一条」都找得到（mac 的搜索词）
+            if (PasteQueueHost.IsActive)
+            {
+                items.Add(Item(new(PasteNext, "粘贴下一条", "Paste Next Queue Stack", Glyphs.Queue, "clipboard", HotKeyActions.PasteNext,
+                    new[] { "粘贴队列", "下一条" })));
+            }
         }
 
+        // 片段排在剪贴板历史（和粘贴下一条）后面、暂停记录前面（PLAN-v40 R202 起同 mac：一节的动作在前，开关接在后面）
         if (Features.IsOn(Feature.Snippets))
         {
             items.Add(Item(new(Snippets, "片段", "Snippets Text Expansion Templates", FeatureIcons.Snippets, "clipboard", HotKeyActions.Snippets,
                 Id: "settings.page.snippets")));
+        }
+
+        if (Features.IsOn(Feature.Clipboard))
+        {
+            items.Add(Item(
+                new(PauseClipboard, "暂停记录剪贴板", "Pause Clipboard", Glyphs.Pause, "clipboard"),
+                runtime?.Clipboard?.Paused == true ? T("已暂停") : T("正在记录")));
+            // 忽略下一次复制（PLAN-v40 R202）：暂停着时没有意义，不列
+            if (runtime?.Clipboard is { Paused: false } clipboard)
+            {
+                items.Add(Item(new(SkipNextCopy, "忽略下一次复制", "Ignore Next Copy Skip", Glyphs.Hide, "clipboard"),
+                    clipboard.SkipsNextCopy ? T("等着下一次复制") : "Kitty Tools"));
+            }
+
+            if (PasteQueueHost.IsActive)
+            {
+                items.Add(Item(new(StopPasteQueue, "停止粘贴队列", "Stop Paste Queue", Glyphs.Stop, "clipboard")));
+            }
         }
 
         if (Features.IsOn(Feature.Translate))
@@ -229,7 +260,7 @@ internal static class LauncherActions
     /// <summary>行里色块的家族色（mac：跟着菜单里所在那一节）。</summary>
     public static string FamilyOf(string target) => target switch
     {
-        Clipboard or PauseClipboard or Snippets => "clipboard",
+        Clipboard or PauseClipboard or SkipNextCopy or PasteNext or StopPasteQueue or Snippets => "clipboard",
         Translate or CopyTranslate => "translate",
         Screenshot or ScreenshotTranslate or ScreenshotLast or Ocr or ShotHistory or Shelf or PinClipboard or PinsToggle or PinsClose
             or Record or Audio => "capture",
@@ -255,6 +286,9 @@ internal static class LauncherActions
     {
         Clipboard => FeatureIcons.Clipboard,
         PauseClipboard => Glyphs.Pause,
+        SkipNextCopy => Glyphs.Hide,
+        PasteNext => Glyphs.Queue,
+        StopPasteQueue => Glyphs.Stop,
         Snippets => FeatureIcons.Snippets,
         Translate => FeatureIcons.TranslateInput,
         CopyTranslate => Glyphs.Translate,
@@ -304,6 +338,16 @@ internal static class LauncherActions
                 break;
             case PauseClipboard:
                 runtime?.TogglePauseClipboard();
+                break;
+            case SkipNextCopy:
+                runtime?.ToggleSkipNextCopy();
+                break;
+            case PasteNext:
+                // 启动器收起、前台还回去之后再粘（PasteQueueHost 自己看前台是不是我们）
+                PasteQueueHost.PasteNext();
+                break;
+            case StopPasteQueue:
+                PasteQueueHost.StopByUser();
                 break;
             case Snippets:
                 OverlayHost.ShowSnippets(null);
