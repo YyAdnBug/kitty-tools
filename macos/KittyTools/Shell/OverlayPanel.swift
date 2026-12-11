@@ -89,10 +89,16 @@ final class OverlayPanel: NSPanel {
   fileprivate var requestedHeight: CGFloat?
   /// 面板自己定的顶边（摆位置、改高度时记下）：改高度按它、不按窗口眼下的顶边。2026-12-09 用户报启动器偶尔顶到屏幕
   /// 最上面、高度停在旧值：帧被别的东西改了（存下的位置顶边正好是菜单栏下沿、x 没动，像系统把伸出菜单栏的帧压回来的样子；
-  /// 屏外没复现出是谁），原来按眼下的顶边伸缩，就一直错下去。用户在面板上按下鼠标（拖窗口、拖边）就作废，听窗口的
+  /// 2026-12-11 查清是宿主排版时改帧，见 deferredUntilLaidOut），原来按眼下的顶边伸缩，就一直错下去。用户在面板上按下鼠标
+  /// （拖窗口、拖边）就作废，听窗口的
   private var anchoredTop: CGFloat?
-  /// 改高度的帧动画还有几段在放：中间帧不算被别人改了
-  private var heightAnimations = 0
+  /// 面板自己起的弹簧（改高度、move、zoom，animateOwnFrame）最晚什么时候停稳：这之前中间帧不算被别人改了，眼下的帧是半路上的、
+  /// 和新要的一样也不能当「不用改」（见 setContentHeight）。按时间算、不数完成回调：被顶掉的弹簧不一定回调，原来的计数
+  /// （heightAnimations）屏外随机测试里卡在 12–18 段减不回来，「被别人改了就对回去」那道保险就一直不生效
+  private var frameAnimationEnd: CFTimeInterval = 0
+  private var isAnimatingFrame: Bool { CACurrentMediaTime() < frameAnimationEnd }
+  /// 面板的弹簧最长多久停稳：最慢的 islandGrow（0.42 s）实测约 1.1 s
+  private static let frameSettleTime: CFTimeInterval = 1.2
   /// 被改了的帧已经排着对回去 / 这次要的高度已经对回去过一次（系统再改回来就不拉锯，内容要新的高度时重置）
   private var repairScheduled = false
   private var hasRepaired = false
@@ -105,7 +111,10 @@ final class OverlayPanel: NSPanel {
   private var squeezeLink: CADisplayLink?
   /// 窗口自己的排版（layoutIfNeeded）嵌套了几层；排版中要改的帧排完再改（见 layoutIfNeeded）
   private var layoutDepth = 0
+  /// SwiftUI 宿主自己的 layout() 嵌套了几层（PanelHost 记）：SwiftUI 在这里出内容、顺手发 onChange，这时也不能改帧
+  fileprivate(set) var hostLayoutDepth = 0
   private var frameChangeAfterLayout: (() -> Void)?
+  private var frameChangeScheduled = false
 
   /// - Parameters:
   ///   - minSize: 传了就允许拖左右边改宽度（无边框窗口没有系统的拖边，用两条 ResizeEdge）
@@ -123,11 +132,8 @@ final class OverlayPanel: NSPanel {
     self.frameName = frameName
     self.topAnchored = topAnchored
     self.bottomSpanning = bottomSpanning
-    // 要第一下点击的才换成子类（别的面板照旧是系统的宿主，StyleTests 按类型数）
-    let hosting: NSHostingView<PanelRoot<Content>> =
-      firstMouse
-      ? FirstMouseHost(rootView: PanelRoot(content: content, bottom: bottomSpanning))
-      : NSHostingView(rootView: PanelRoot(content: content, bottom: bottomSpanning))
+    let hosting = PanelHost(rootView: PanelRoot(content: content, bottom: bottomSpanning))
+    hosting.firstMouse = firstMouse
     hosting.sizingOptions = []  // 窗口大小由这里定，不让 SwiftUI 的理想尺寸反推窗口
     hosting.wantsLayer = true
     host = hosting
@@ -208,7 +214,8 @@ final class OverlayPanel: NSPanel {
   }
 
   /// 帧变了：用户没动过、不是自己的动画，却和要的顶边 / 高度对不上 = 被别的东西改了，下一轮对回去（不在这一刻改：
-  /// 可能正在排版或 SwiftUI 出内容的半路）
+  /// 可能正在排版或 SwiftUI 出内容的半路）。弹簧该停稳的那一刻也查一次（animateOwnFrame 排的）：停在半路、之后帧不再变的，
+  /// 原来没人发现
   @objc private func frameDidChange() {
     guard !repairScheduled, !hasRepaired, isDisplaced else { return }
     repairScheduled = true
@@ -218,7 +225,7 @@ final class OverlayPanel: NSPanel {
   }
 
   private var isDisplaced: Bool {
-    guard isVisible, squeeze == nil, heightAnimations == 0, !isDraggingHeight,
+    guard isVisible, squeeze == nil, !isAnimatingFrame, !isDraggingHeight,
       let top = anchoredTop, let height = requestedHeight
     else { return false }
     return abs(frame.maxY - top) > 0.5 || abs(frame.height - height) > 0.5
@@ -246,16 +253,36 @@ final class OverlayPanel: NSPanel {
     layoutDepth += 1
     super.layoutIfNeeded()
     layoutDepth -= 1
-    guard layoutDepth == 0, let change = frameChangeAfterLayout else { return }
-    frameChangeAfterLayout = nil
-    change()
+    if layoutDepth == 0, hostLayoutDepth == 0 { changeFrameAfterLayout() }
   }
 
-  /// 正在排版：把这次改帧记下（只留最后一次），返回 true，调用方直接返回
+  /// 正在排版：把这次改帧记下（只留最后一次），返回 true，调用方直接返回。
+  /// 另一条路是 **SwiftUI 宿主自己的 layout()**：窗口改了大小（弹簧的一拍、上一次改高度）、宿主排版时 SwiftUI 顺手出内容，
+  /// 把攒着的 onChange 当场发出来（启动器打字时高度的那个），这时改帧会让宿主重入排版——SwiftUI 报「NSHostingView is
+  /// being laid out reentrantly」、跳过这一趟，窗口被玻璃底的约束改成过时的高度、底边不动，顶边冲出屏幕盖住菜单栏
+  /// （2026-12-11 用户录屏 + 正式版日志里这条 fault 的调用栈对上；屏外复现过，顶边往上冲了 327 pt）。它不经过窗口的
+  /// layoutIfNeeded，排完没有地方接，下一轮再改：这一帧内容先换、窗口晚一帧跟上（内容贴顶，同 PanelRoot）
   private func deferredUntilLaidOut(_ change: @escaping () -> Void) -> Bool {
-    guard layoutDepth > 0 else { return false }
+    guard layoutDepth > 0 || hostLayoutDepth > 0 else { return false }
     frameChangeAfterLayout = change
+    // 下一轮总排一次：窗口排完当场做掉了的话，到时候什么都不剩
+    if !frameChangeScheduled {
+      frameChangeScheduled = true
+      RunLoop.main.perform {
+        MainActor.assumeIsolated { [weak self] in
+          self?.frameChangeScheduled = false
+          self?.changeFrameAfterLayout()
+        }
+      }
+    }
     return true
+  }
+
+  /// 排着的改帧做掉（窗口排完当场、或下一轮；先到的那个做，后到的什么都不剩）
+  private func changeFrameAfterLayout() {
+    guard let change = frameChangeAfterLayout else { return }
+    frameChangeAfterLayout = nil
+    change()
   }
 
   /// 面板开着期间盯着「自家哪个窗口是 key」「别的 App 被激活」：前者改记，后者清掉（点进文本编辑再回来粘贴要粘进
@@ -652,7 +679,7 @@ final class OverlayPanel: NSPanel {
       animator().alphaValue = 1
     }
     // 长出来：岛长开那条弹簧（2026-12-09 设置焕新 B4 起窗口帧也走真弹簧，原来是 0.36 s 贝塞尔近似）
-    animateFrame(target, with: grows ? Style.Curve.islandGrow : nil) { self.invalidateShadow() }
+    animateOwnFrame(target, with: grows ? Style.Curve.islandGrow : nil)
   }
 
   /// 缩回 source 并淡出（⌘Y / Esc 关掉放大预览）；减弱动态效果时原地淡出，没有 source（剪贴板面板已经不在）时系统淡出。
@@ -685,12 +712,24 @@ final class OverlayPanel: NSPanel {
     if deferredUntilLaidOut({ [weak self] in self?.move(to: target, animated: animated) }) {
       return
     }
-    guard target != frame else { return }
+    // 弹簧还在走时眼下的帧是半路上的：和 target 一样也照改（同 setContentHeight；连按方向键在两条之间来回）
+    guard isAnimatingFrame || target != frame else { return }
     anchoredTop = nil  // 位置由这里定，不是被别人改了
     let animates = animated && isVisible && !Style.reduceMotion
-    animateFrame(target, with: animates ? Style.Motion.settle.curve : nil) {
-      self.invalidateShadow()
+    animateOwnFrame(target, with: animates ? Style.Motion.settle.curve : nil)
+  }
+
+  /// 面板自己改帧都走这里：起弹簧时记下最晚什么时候停稳（frameAnimationEnd），到时候查一次帧对不对；零时长的当场到位、
+  /// 顶掉在走的那条，清零
+  private func animateOwnFrame(_ target: NSRect, with curve: Animation?) {
+    Self.cancelPreviousPerformRequests(
+      withTarget: self, selector: #selector(frameDidChange), object: nil)
+    frameAnimationEnd = 0
+    if curve != nil {
+      frameAnimationEnd = CACurrentMediaTime() + Self.frameSettleTime
+      perform(#selector(frameDidChange), with: nil, afterDelay: Self.frameSettleTime)
     }
+    animateFrame(target, with: curve) { self.invalidateShadow() }
   }
 
   /// anchor、atTop 同 present（剪贴板面板、启动器的「面板位置」，placement 算）
@@ -817,7 +856,11 @@ final class OverlayPanel: NSPanel {
       return
     }
     let top = isVisible ? anchoredTop ?? frame.maxY : frame.maxY
-    guard abs(frame.height - height) > 0.5 || abs(frame.maxY - top) > 0.5 else { return }
+    // 弹簧还在走（isAnimatingFrame）：眼下的帧是半路上的，和这次要的一样也照改。刚往高里起步、第一拍还没到（帧还是原来的高）
+    // 时又要回原来的高度，按眼下的帧比就跳过了，弹簧接着走完、停在高的那头：只剩搜索框、下面一大块空白，内容要的高度
+    // 不再变、也没人对回来（2026-12-11 用户录屏：启动器打 z 马上删掉）
+    guard isAnimatingFrame || abs(frame.height - height) > 0.5 || abs(frame.maxY - top) > 0.5
+    else { return }
     var target = frame
     target.origin.y = top - height
     target.size.height = height
@@ -839,12 +882,8 @@ final class OverlayPanel: NSPanel {
       animated && isVisible && alphaValue == 1 && !isUserResizing && !Style.reduceMotion
     // 连着打字时条数一直在变：弹簧中途换目标接着速度，不会每次顿一下（设置焕新 B4）
     let curve = height > frame.height ? Style.Curve.panelTaller : Style.Curve.panelShorter
-    // 弹簧走完（中途换目标的话等停稳）才回调：这期间帧在变，不算被别人改了（启动器顶到屏幕最上面）
-    if animates { heightAnimations += 1 }
-    animateFrame(target, with: animates ? curve : nil) {
-      if animates { self.heightAnimations -= 1 }
-      self.invalidateShadow()
-    }
+    // 弹簧在走的这期间帧在变，不算被别人改了（启动器顶到屏幕最上面）
+    animateOwnFrame(target, with: animates ? curve : nil)
   }
 
   private func placeForShow() {
@@ -897,18 +936,18 @@ final class OverlayPanel: NSPanel {
     setFrameOrigin(NSPoint(x: visible.midX - frame.width / 2, y: visible.midY - frame.height / 2))
   }
 
-  /// 顶掉还在走的帧动画（零时长的 animator，被顶掉的那条当场回调，heightAnimations 照样减回去）。改高度的弹簧落到内容
+  /// 顶掉还在走的帧动画（零时长的 animator）。改高度的弹簧落到内容
   /// 要的高度（顶边不动），不停在半路：内容要的高度没再变，onChange 不会再来，「被别人改了就对回去」也只认露着的时候，
   /// 停在半路就一直错下去——启动器停一下删光字、面板往回缩的时候收起又马上呼出，只剩搜索框、下面却多出一大块空白；
   /// 打第一个字长到一半时收起再呼出，结果被截掉下半截（2026-12-10 用户报）。别的（move / zoom）停在原地，摆的人会重摆
   func stopFrameAnimation() {
     var settled = frame
-    if heightAnimations > 0, let requestedHeight {
+    if isAnimatingFrame, let requestedHeight {
       // 卡片样式（bottomSpanning）底边不动
       if !bottomSpanning { settled.origin.y = settled.maxY - requestedHeight }
       settled.size.height = requestedHeight
     }
-    animateFrame(settled, with: nil)
+    animateOwnFrame(settled, with: nil)
   }
 
   /// 用户拖过这块浮层（有记下的位置）：翻译浮窗「屏幕上方」时，输入翻译没拖过就放到上方、拖过就回到拖到的地方
@@ -1085,9 +1124,21 @@ final class PanelStandIn: NSPanel {
   }
 }
 
-/// 面板不是 key 时第一下点击也交给内容的宿主（同程序坞预览的 PreviewHost）
-private final class FirstMouseHost<Content: View>: NSHostingView<PanelRoot<Content>> {
-  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+/// 浮层的 SwiftUI 宿主：排版时告诉面板（hostLayoutDepth），SwiftUI 在这一趟里发的 onChange 要改帧就等排完
+/// （OverlayPanel.deferredUntilLaidOut）。firstMouse：面板不是 key 时第一下点击也交给内容（同程序坞预览的 PreviewHost）
+private final class PanelHost<Content: View>: NSHostingView<PanelRoot<Content>> {
+  var firstMouse = false
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    firstMouse || super.acceptsFirstMouse(for: event)
+  }
+
+  override func layout() {
+    let panel = window as? OverlayPanel
+    panel?.hostLayoutDepth += 1
+    super.layout()
+    panel?.hostLayoutDepth -= 1
+  }
 }
 
 /// 浮层内容的根：描边 + 减弱动态效果时去掉全部 SF Symbol 动效（mac-whisker §7，一处管三个面板）
