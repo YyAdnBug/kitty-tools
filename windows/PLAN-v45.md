@@ -17,10 +17,10 @@
 |---|---|---|---|---|---|
 | 2 别的程序推提示上岛（issue #78） | `b2d2301d` `a1f0d600` `afc26c64` `4d5b5bd5` | 没有 | **换成 Windows 的做法**：kittytools://（Dev kittytools-dev://）登记在 HKCU，只在开关开着时登记；按父进程认发送方。字段、挡法照 mac，见 §2 第 1–6 条 | R241 | 中 |
 | 3 日程开始时像提醒那样出 | `6e454d02` N6 | 没有「下一个日程」（日历接口要包标识） | **不跟**（PLAN-v38 已定的前提）：MAC-DIFF 照旧 | — | — |
-| 4 开会、通话时提醒按专注那一档 | `6e454d02` N6 | 提醒没有「专注模式开着时」那一档（认不出专注模式，PLAN-v30 §2） | **不跟**：「别的程序在用麦克风」单独认得出（WASAPI 捕获端点的会话状态，公开接口），但 Windows 没有可以降到的那一档；要做得先给提醒加「开会、通话时：照常 / 不出声 / 开完再响」，单独立项（§6） | — | — |
+| 4 开会、通话时提醒按专注那一档 | `6e454d02` N6 | 提醒没有「专注模式开着时」那一档（认不出专注模式，PLAN-v30 §2） | **照做**（复查时主会话定）：别的程序在用麦克风按系统隐私记录认（ConsentStore，`Reminders/MicrophoneUse.cs`，本 App 不算、停下 25 秒内照算）；设置 › 提醒「开会、通话时」一个选单（只挂在顶部胶囊上 / 先不提醒，开完再响 / 照常提醒），详情页「开会、通话时也照常提醒」；Shared +2（`ReminderCenter.Calls.cs`、`SettingsWindow.Reminders.cs:126-155`、Core `ReminderCalls.cs`） | 复查 | 中 |
 | 5 保持唤醒「这些 App 开着时」 | `6e454d02` N7 | 没有 | **照做**：exe 名单，名单不空时每 5 秒拍一次进程快照（Windows 没有进程起停的通知），见 §2 第 8 条 | R242 | 小 |
 | 21 访达右键收短，每项三选一，设置页是菜单预览 | `9aa606bc` `d3be0f7b` `a9990d62` | 全收在一个「Kitty Tools」级联里，设置页每项一个开关 | **照做**：每项第一层 / 收进 / 不显示（finderMenuTop<名字>，默认同 mac），第一层一项一个静态动词；设置页「右键 [文件 \| 图片 \| 压缩包 \| 空白处] 时：」+ 预览 + 每项一行；解压后移到回收站挪进「高级」 | R240 | 中 |
-| 22 移动 / 复制到列外接盘 | `5647cab4` D1 | 点了直接弹选文件夹框（PLAN-v33 §2 第 8 条） | **不跟**：静态菜单列不出动态的盘；选文件夹框里「此电脑」下面就是 U 盘、移动硬盘（ⓘ 里写了） | — | — |
+| 22 移动 / 复制到列外接盘 | `5647cab4` D1 | 点了直接弹选文件夹框（PLAN-v33 §2 第 8 条） | **照做**（复查 C §7.1 #13 #67）：「移动到 ▸」「复制到 ▸」改成级联，列桌面、文档、下载、最近选过的 3 个、插着的 USB 外接盘，最后「选择文件夹…」；插拔时（WM_DEVICECHANGE）重写 | 复查 | 中 |
 | 22 图片右键「翻译图中文字」「钉到屏幕」 | `5647cab4` E1 E2 | 没有 | **照做**：只选一张图时出翻译（MultiSelectModel = Single，翻译关着不出）；钉图一次最多 5 张、依次错开 | R240 | 小 |
 | 23 能关掉菜单图标（issue #85） | `10d837a8` | 只有「Kitty Tools」那一行带 exe 图标 | **照做**：finderMenuIcons（默认开）；开着时第一层每项和「Kitty Tools」带 exe 图标，关掉一个都不带 | R240 | 小 |
 | 25 有新版本时先写一句改了什么 | `75fdf28e` N4 | 只写版本号 | **照做**：清单加 summary / summaryEn，App 按界面语言挑一句（Core UpdateNotes）；「有新版本」提示、关于页露出来 | R243 | 小 |
@@ -67,29 +67,37 @@
 
 1. **认发送方 = 起「KittyTools.exe --link 网址」的父进程**（mac：苹果事件的审计令牌）。系统打开网址时，调用 ShellExecute 的那个进程就是父进程；在 `Program.Main`、单实例之前当场认（它可能马上退出）。
    - 父进程已经退出、或者进程号被别人接着用了（它比我们起得晚）：同 mac「发完就退出的」，算**命令行**；
-   - 读不了它的位置（受保护的进程）、系统替别人打开网址的中转进程（svchost、RuntimeBroker、sihost、dllhost…，商店应用、系统界面打开网址时）：**认不出，不理**（不当成「Windows 服务主进程」去问一遍）；
-   - **浏览器一律不认**：exe 名在表里（Edge、Chrome、Firefox、Brave、Opera、Vivaldi、Arc、WebView2 宿主和国内几家），或者登记在 StartMenuInternet、https 默认打开方式的那个；
+   - 读不了它的位置（受保护的进程）、系统替别人打开网址的中转进程（svchost、RuntimeBroker、sihost、dllhost…，商店应用、系统界面打开网址时；
+     **explorer、rundll32 也算**——Win+R、.url、快捷方式、`explorer.exe <网址>` 都是它们转手，允许一次 = 全放行，复查 A2）：**认不出，不理**；
+   - **浏览器一律不认**：exe 名在表里（Edge、Chrome、Firefox、Brave、Opera、Vivaldi、Arc、WebView2 宿主和国内几家），或者登记在 StartMenuInternet、
+     https 默认打开方式、RegisteredApplications 里能开 http / https 的（复查 A9）；**认出是浏览器在 `Program.Main` 里直接退出**，不把退出了的 Kitty 拉起来（复查 A8）；
    - **控制台程序**（exe 的 PE 头子系统是 3：cmd、PowerShell、python、node、各种命令行工具和 AI 工具的钩子）都算「命令行」一个来源——mac 是「不在 .app 里的」，Windows 没有 .app，按子系统认最接近；
-   - 别的按 exe 的完整路径认（`app:<路径>`），名字取文件说明。**不验 Authenticode、不按发行商认**（mac 按团队认）：程序换了带版本号的安装文件夹会当成新来源再问一次（ponytail）。
+   - **签名有效的按发行商 + exe 名认**（`pub:<发行商>:<exe 名>`，WinVerifyTrust 验过的那张签名的名字，`PublicLinks.Signer.cs`；同 mac 有团队的按团队 + bundle id）：
+     Squirrel 这类每次更新换一个带版本号文件夹的不重问（复查 C §7.2 #54）；没签名、验不过的（含目录签名的系统程序）按 exe 的完整路径认（`app:<路径>`）。名字取文件说明。
+   - **带 `--link` 的启动只认「--link 网址」正好两个参数**，`Program.Main` 第一步就认，别的开关（--quit、--uninstall-cleanup、--explorer、更新自检）一律不看
+     （复查 A1，高危：登记的命令是 `"exe" --link "%1"`，网址里没转义的引号会进命令行）。
 2. **只在开关开着时登记网址协议**（mac 的 Info.plist 一直登记、App 里不理）：关着时 kittytools:// 系统根本不认，网页连「要打开 Kitty Tools 吗」都问不出来，比 mac 多挡一层；卸载、移除时删。
 3. **管道那头要是本 exe**：转给在跑的那个时，收的一边用 GetNamedPipeClientProcessId 核对，别的程序直接往管道里写、冒充来源的不认。挡不住的同 mac：本机已经在跑的程序能伪造父进程（它本来也能在屏幕上画任何东西）。
-4. **来源那一行写在说明的第一行**「来自「X」」（命令行的是「来自命令行」），按钮里加「不再接收」（收着时不露、展开时不当强调色的主按钮，`NoticeAction.Tucked`）：
-   Windows 的提示没有 mac 卡片最下面那一行（和细线），也不画来源的图标（提示前面是语气的符号）。放第一行而不是最后一行：展开的说明最多露 4 行，
-   写在最后会被长说明挤出去，已经被允许的发送方还能在第 4 行自己写一句「来自「…」」冒充（细节核对时查出来的，§7）。外来的提示露着时不挡下一条外来的
-   （`NoticeHost.ShowOutside`，同 mac holdsOutside 不算 origin 不空的）。
-5. **问「允许 / 不允许」那条收着时只露「允许」**：Windows 的提示收着时只露第一个按钮，停上去才露「不允许」和 ×；30 秒没点 = 这次不允许（同 mac）。
-6. **认不出专注模式**（PLAN-v30 §2）：mac 专注模式开着时只记不弹、不问；这里照常弹、照常问。没有「最近的提示」：忙着时排着的过期了就丢掉（mac 记进最近的提示）。
-7. **bundleId 字段不认**（Windows 没有 bundle id；字段名发布后不改，同一段脚本两边都能用）；**sound 里自己选的长文件按提醒的上限放**（30 秒，mac 5 秒，ponytail）；例子写成 cmd 的 `start "" "kittytools://…"`，PowerShell 写在说明里。
+4. **来源那一行照 mac 单独一行**（复查 C §7.2 #98 改回来；原来写在说明第一行）：展开的卡片最下面一条细线，左「来自「X」」（命令行「来自命令行」）、右「不再接收」
+   （暗的小字、键盘够不着），Kitty 自己画、不受说明 4 行的限制，说明里写什么都冒充不了它；提示前面画发送方 exe 的图标，警告 / 出错挂角标（同 mac）。
+   外来的提示露着时不挡下一条外来的（`NoticeHost.ShowOutside`，同 mac holdsOutside 不算 origin 不空的）；全屏时藏掉的不响（复查 A7）。
+5. **问「允许 / 不允许」那条两个按钮一开始都露着、没有 ×**（复查 A3 改回 mac `isPinned`；原来收着只露「允许」，一键就是允许）；30 秒没点 = 这次不允许（同 mac）。
+6. **认不出专注模式本身**（PLAN-v30 §2），认得出的几种照 mac 专注模式开着时那样不问、不弹：全屏程序、全屏 D3D、演示模式（`SHQueryUserNotificationState`，复查 C §7.2 #81）。
+   没有「最近的提示」：忙着时排着的过期了就丢掉（mac 记进最近的提示）。
+7. **bundleId 字段不认**（Windows 没有 bundle id；字段名发布后不改，同一段脚本两边都能用）；**一声最多放 5 秒**（同 mac，`ReminderSound.Play` 的 `limitSeconds`；
+   mac 选文件面板上那句「…最多放 5 秒」写进提示音那一行的说明，FileOpenPicker 没有说明）；发送方在 Windows 目录里的 openUrl 只开 https / http（复查 A2）；
+   例子写成 cmd 的 `start "" "kittytools://…"`，PowerShell 写在说明里。
 
 **保持唤醒（R242）**
 
-8. **按 exe 名认、每 5 秒看一眼**：mac 按 bundle id、KVO 盯正在运行的 App；Windows 没有进程起停的通知（WMI 的进程事件要管理员或轮询），名单不空时每 5 秒拍一次 Toolhelp 快照（一次一两毫秒），空着不拍。
+8. **按 exe 名认；新开的每 5 秒看一眼，退出当场知道**：mac 按 bundle id、KVO 盯正在运行的 App；Windows 没有不要管理员的进程启动通知（WMI 的进程事件要管理员或轮询），
+   名单不空时每 5 秒拍一次 Toolhelp 快照（一次一两毫秒），空着不拍；命中的那个进程 `Process.Exited` 盯着（复查 C §7.3 1.1），只认本会话的（`ProcessIdToSessionId`，复查 A19）。
    名单的样子同平滑滚动的停用名单（正在运行的程序 / 浏览 exe…）。导出写成 `keepAwakeWinApps`（mac 存 bundle id，键名分开，同 `appShortcutsWinHoldKey`）。
 
 **资源管理器右键（R240）**
 
 9. **第一层每项是三处 shell 下自己的一个静态动词**，键名「<verb>_a…」（按类型才出的）「<verb>_b…」，「Kitty Tools ▸」是「<verb>_z」：资源管理器按键名排，所以按类型才出的在最前、「Kitty Tools」在最后（同 mac）；Dev 版是 `KittyTools.Dev_…`，两版互不认。0.6.0 之前全收在「<verb>」下面的那种照样删。
-10. **选中压缩包时「压缩为」照样出**（mac 不出）：静态菜单按扩展名只能写「只在这些上出」，写不出「这些上不出」；预览也照这个画。**图标是 exe 的图标**（mac 每项一个彩色方块）：静态动词只能指一个图标文件，十个彩色方块要另带一组 .ico；开着「菜单里显示图标」时第一层每项都是 Kitty 的图标。**0.6.0 没发过，不做旧写法的迁移**（mac 的 migrateLegacy：旧的「收进一个子菜单」、移动到复制到共用一个开关）；只和 0.10.x 的 mac 同步时复制到可能多开着一项（ponytail）。
+10. **「压缩为」在压缩包上不出、每项一个分类色图标**（复查改回 mac；原来压缩包上照出、第一层都是 exe 图标）：文件上的「压缩为」AppliesTo 写 `NOT (能解的扩展名)`（AQS，要上机核）；图标是 App 第一次用时用 Win2D 在数据目录画的 12 个 .ico（10 项 + 自定菜单… + 选择文件夹…，`ExplorerMenu/ExplorerIcons.cs`），方块里是 Segoe 字形（SF Symbols 只许用在 Apple 平台），「Kitty Tools ▸」是 App 图标（Segoe 没有爪印）。**0.6.0 没发过，不做旧写法的迁移**（mac 的 migrateLegacy：旧的「收进一个子菜单」、移动到复制到共用一个开关）；只和 0.10.x 的 mac 同步时复制到可能多开着一项（ponytail）。
 
 **顶部胶囊（R246）**
 
@@ -97,7 +105,7 @@
 
 **更新摘要（R243）**
 
-12. **托盘菜单、启动器底栏不加摘要那一行**（mac 菜单「更新到 x…」下面一行小字）：托盘菜单项一行放不下两行字。提示、关于页照做。
+12. **托盘菜单「更新到 x」下面一行灰着的摘要**（复查 C §7.3 1.4）：截到 40 个半角宽；Win32 菜单项不能小一号字、没有逐项悬停提示（自绘菜单会丢系统的深色、读屏、键盘），全句在 设置 › 关于。启动器底栏 mac 也没加。
 
 ## 3. 交接（Windows 那边编译后先核对的、要你们做的）
 
@@ -145,11 +153,18 @@
 
 ### 其他 App 发来的提示（3230–3241）
 3230. 设置 › 通用 › 提示 最下面「其他 App 发来的提示 ›」写「关」；推进去打开开关 → 行尾变「开」，`reg query HKCU\Software\Classes\kittytools` 有；关掉 → 删掉。
-3231. 开着：cmd 里 `start "" "kittytools://notify?title=Build%20done&level=success&sound=1"` → 提示「命令行程序想显示提示」，收着露「允许」，停上去露「不允许」；点「允许」→ 补出那条「Build done」、说明第一行「来自命令行」，响一声（设置里选的，默认玻璃）；收着时没有按钮，停上去露「不再接收」（不是强调色）。
+3231. 开着：cmd 里 `start "" "kittytools://notify?title=Build%20done&level=success&sound=1"` → 提示「命令行程序想显示提示」，「不允许」「允许」一出来就并排露着、没有 ×（复查 A3）；点「允许」→ 补出那条「Build done」，响一声（设置里选的，默认玻璃）；收着时没有按钮，停上去展开：最下面一条细线，左「来自命令行」、右「不再接收」（暗的小字）。
 3232. 再发一条不带 sound 的 → 直接出、不响；10 秒内连发 6 条 → 第 6 条变成「命令行程序发得太频繁，先停 1 分钟」，之后一分钟不出。同一句 3 秒内发两次 → 只出一次。
 3233. 设置页「来源」里有「命令行」（开着）；关掉它 → 再发不出；「移除」→ 下次发来时再问。
-3234. 一个图形界面程序（比如自己写的测试程序、或者在记事本里写一个 .url 文件双击）发来 → 问的是「「那个程序的名字」想显示提示」；来源里列着名字和 exe 路径。
-3235. 在 Edge、Chrome 的地址栏里输 kittytools://notify?title=x、在网页里点这样的链接 → 浏览器问要不要打开 Kitty Tools，打开了也什么都不出（日志 `links.browser-ignored`）。
+3234. 一个图形界面程序（自己写的测试程序，用 ShellExecute 打开网址）发来 → 问的是「「那个程序的名字」想显示提示」；来源里列着名字和 exe 路径。
+   一个签了名的程序（比如 VS Code 的终端以外的扩展宿主、Discord）发来、允许，再把它挪到别的文件夹（或者等它自己更新换了 app-x.y.z 文件夹）再发 → 不再问（按发行商 + exe 名认）。
+   记事本里写一个 .url 文件双击、Win+R 里输网址、`explorer.exe "kittytools://notify?title=x"`、`rundll32 url.dll,FileProtocolHandler kittytools://notify?title=x` → 都不问、不出（日志里没有 links.ask；它们是替别人转手的）。
+3235. 在 Edge、Chrome 的地址栏里输 kittytools://notify?title=x、在网页里点这样的链接 → 浏览器问要不要打开 Kitty Tools，打开了也什么都不出；Kitty 没在跑时也不会被拉起来。
+3235a. **引号注入（复查 A1）**：开着开关，cmd 里 `start "" "kittytools://notify?title=a\" --uninstall-cleanup --remove-data \""`（或者网页里一个 href 带没转义引号的链接）→
+   什么都不出，凭据管理器里的密钥还在、数据目录还在；Kitty 没在跑时也没被拉起来。同样塞 `--quit`、`--explorer pin C:\x.png` → 在跑的那个不退、不钉图。
+3235b. 开着一个全屏游戏（或者 PowerPoint 放映、设置里打开演示模式）时从 cmd 发一条 → 不问、不出；退出全屏再发 → 照常。
+3235c. 一个程序发来带 `openUrl=search-ms:query=x` 的提示 → 提示上没有「打开」按钮；发送方是 C:\Windows 下面的程序（比如用 PowerShell 以外的系统自带程序起的）时 `openUrl=ms-settings:` 也没有按钮。
+3235d. 设置里提示音选一个 30 秒的音频，发一条带 sound=1 的 → 放 5 秒就停；设置页提示音那一行写着「…最多放 5 秒」。
 3236. `&openUrl=https%3A%2F%2Fgithub.com` → 提示上按钮「打开 github.com」，点了用默认浏览器打开；`&openUrl=file%3A%2F%2F%2FC%3A%2FWindows%2Fnotepad.exe`、`&openUrl=ms-settings%3Aprivacy` → 没有打开的按钮。
 3237. 标题里带换行、改方向字符（%E2%80%AE）、零宽空格 → 显示出来的是一行、方向正常、没有怪字；超长的标题截到 80 字加「…」。
 3238. 「不再接收」→ 这个来源关掉，设置页里跟着变；之后发来不出。
@@ -173,7 +188,8 @@
 3262. 新建一条 1 分钟后的轻提醒，等它到点 → 挂出的提示前面是闹钟、左右晃两下然后停；不处理等它催促 → 整张卡片抖一下、闹钟再晃两下；关掉系统动画效果 → 不晃。
 
 ### 平滑滚动、顶部胶囊、第 4 批修复、App 快捷键（3263–3273）
-3263. 平滑滚动开着「鼠标上下反向」，把记事本加进「在这些程序里停用」→ 记事本里滚轮不平滑、方向反了；远程桌面（mstsc）在前台 → 同样反向、不平滑。截图框选时滚轮换层的方向和以前一样（不跟着反）。
+3263. 平滑滚动开着「鼠标上下反向」，把记事本加进「在这些程序里停用」→ 记事本里滚轮不平滑、方向反了；远程桌面（mstsc）在前台 → 同样反向、不平滑。截图框选时滚轮换层的方向和以前一样（不跟着反）。把一个带反作弊的全屏游戏加进停用名单、开着反向 → 游戏里滚轮照样能用、方向反了（反向是吞掉原来的滚轮、发一个反过来的；
+   反作弊不认注入的输入时这里会失灵——行为同 mac，复查 B5，记下哪个游戏）。
 3264. 提示显示在屏幕顶部、开始录屏（胶囊挂着计时）→ 指针停到胶囊上两边鼓开一圈、往下长一点，离开缩回；点一下才展开成卡片。
 3265. 胶囊挂着时拔掉 / 接回外接屏、改分辨率 → 1–3 秒内胶囊回到屏幕顶部正中（不留在别的屏顶上、不半截在屏外）；日志有 `notice.rehome`。
 3266. 设置 › 通用 › 主界面 放进一条启动器命令，改个图标样式，点最后一行「恢复默认」→ 图标样式回去了，放进去的命令还在。
@@ -215,22 +231,37 @@ summary 里可以加一句：「资源管理器右键每项能选放哪，别的
 
 ## 6. MAC-DIFF 要加 / 要删
 
+（复查之后重写，2026-12-11 晚；照这一节改 MAC-DIFF，§8 三份报告里「MAC-DIFF 去留」和这里冲突的以这里为准。）
+
 **要加（长期例外，写明为什么做不到 / 不跟）**
-- 外部推送：认发送方按父进程（Windows 没有审计令牌）；控制台程序都算「命令行」；不按发行商认，换了安装文件夹再问一次；只在开关开着时登记网址；认不出专注模式，专注时照常弹；没有「最近的提示」，忙着时排着的过期就丢；提示前面不画来源图标、来源写在说明第一行（不另起一行加细线）；问的那条收着只露「允许」；bundleId 不认。
+- 外部推送：认发送方按父进程（Windows 没有审计令牌）；控制台程序都算「命令行」；签名有效的按发行商 + exe 名认、没签名的按路径（换安装文件夹再问一次）；
+  explorer、rundll32 和系统的中转进程不认（分不出真正是谁）；只在开关开着时登记网址；认不出专注模式本身，只认全屏程序 / 全屏 D3D / 演示模式；
+  没有「最近的提示」，忙着时排着的过期就丢；bundleId 不认；两指上滑只认触控板的零碎滚轮、攒够一格就收（mac 跟手缩回、推过一半松手才收）。
 - 日程开始时像提醒那样出：不跟（没有「下一个日程」）。
-- 开会、通话时提醒降一档：不跟（提醒没有「专注模式开着时」那一档；要做得先给提醒加「开会、通话时」一项，「别的程序在用麦克风」能用 WASAPI 捕获端点的会话状态认）。
-- 保持唤醒「这些 App 开着时」按 exe 名、每 5 秒看一次（mac 按 bundle id、系统通知）。
-- 资源管理器右键：移动到 / 复制到不列外接盘（选文件夹框里「此电脑」下有）；选中压缩包时「压缩为」照样出；图标是 exe 的图标（mac 每项一个彩色方块）。
-- 更新摘要：托盘菜单、启动器底栏不写那一句。
-- 顶部胶囊：展开前那一缩不跟；卡片铺满岛宽、来源行细线是刘海屏的事，不适用。
-- 快速记一条的纸条：不带字和阴影的纯色小窗；药丸窗口不鼓、鼓的是色条；读屏开着时不飞。任务方框：盖一块同字的小视图弹、☑ 从左往右露出来（mac 自己画方框、描对勾）。便签墙的 swing 是 SpringEase 近似。
-- 「上次意外退出了」的按钮不分站（mac 走 GitCode 的人是「拷贝崩溃信息」）。
+- 提醒「开会、通话时」：认的是系统麦克风隐私记录（ConsentStore；商店应用崩了会一直算在开会），mac 的「专注模式开着时」+「开会也算」两行合成一个选单（Windows 没有专注模式）。
+- 保持唤醒「这些 App 开着时」按 exe 名；新开的每 5 秒看一次（没有不要管理员的进程启动通知），退出当场知道。
+- 资源管理器右键：常用文件夹固定桌面 / 文档 / 下载（mac 能在设置里改那一组）；「Kitty Tools ▸」是 App 图标（Segoe 没有爪印）；方块里是 Segoe 字形（SF Symbols 只许用在 Apple 平台）；
+  雷电接的 NVMe 外接盘认不出、不列；PNG 不看 EXIF 方向；子菜单里这次用不上的不变灰（静态菜单做不到，点了说原因）。
+- 托盘「更新到 x」下面的摘要同字号、没有悬停全句（Win32 菜单只有自绘才行，会丢系统的深色、读屏、键盘）。
+- 顶部胶囊：展开前那一缩不跟；内容进出没有模糊（每次换内容要把内容抓成表面再套模糊，做坏了提示全空白，没法在 Mac 上验）；卡片铺满岛宽是刘海屏的事，不适用。
+- 便签：屏幕边缘那叠打开的便签、预览卡整张不淡入淡出（透明窗口没有 DWM 阴影，阴影和淡只能留一样，留了阴影）；墙卡片的立正 / 抬起是 XAML 隐式过渡不是 glide；
+  固定钮没有符号替换动画；有便签 ↔ 空状态只淡入新的不交叉；左栏宽度不跨重启；图片改宽是松手才换（mac 拖着实时变）；纸条、药丸：鼓的是药丸里的色条（药丸是亚克力小窗）。
+- 状态屏：动画表情 160 像素 12 帧（换 256 / 24 包 +50 MB、每屏 +16 MB 显存，等用户定）；选状态面板的滚动是 ScrollViewer 自己的缓动，不是 snap 弹簧。
+- 提示默认在屏幕底部：**用户拍板**（PLAN-v27 I1，2026-11-26「全部按推荐」），设置 › 通用「提示显示在」能换成顶部。
 
 **要删 / 改**
-- 「资源管理器右键」那条开头「经典右键菜单里一个级联「Kitty Tools」」改成「经典右键菜单里，每一项能放第一层、收进级联「Kitty Tools」或不显示（同 mac 0.11.0）」。
-- 「顶部胶囊的活动」那条「点了展开（同 mac，停上去不展开）」后面补「停上去两边鼓开一圈（同 mac 0.11.0）」。
-- 平滑滚动那条不用改（原来就没写「停用的程序里也不反向」）；设置页的说明已经改成「照样反向」。
-- §8 三份对照里改掉的长期例外，照各自的「MAC-DIFF 去留」删 / 改。
+- 「资源管理器右键」那条开头改成「经典右键菜单里，每一项能放第一层、收进级联「Kitty Tools」或不显示（同 mac 0.11.0）」；删「设置行首是家族色块」「读屏逐行读预览」
+  「OneDrive 占位照读」「移动到不列常用文件夹 / 外接盘」「压缩包上照出压缩为」「菜单只有 App 图标」。
+- 外部推送：删「不按发行商认」「专注时照常弹」「提示前面不画来源图标、来源写在说明第一行（不另起一行加细线）」「问的那条收着只露「允许」」。
+- 顶部胶囊的活动：删「右边的数字不滚、不等宽」「展开时没有阴影」「详情在尾巴截断」「收起用 0.14 s 缓入」；「点了展开（同 mac，停上去不展开）」改成
+  「停上去默认不展开（同 mac）；设置开着时停够展开——那两行设置还没接（§9.4）」，后面补「停上去两边鼓开一圈（同 mac 0.11.0）」。
+- 便签：删「工具栏在标题栏下面一行」「分段选中强调色底」「引用没竖线、代码块不是整块圆角底、图片拿不到把手」「方框是字」「纸条不写字没阴影、x / y 不回弹」
+  「读屏开着时不飞」「swing 是 SpringEase 近似、换目标不带速度」「打开的便签不从 0.97 放大、墙上不放大 1.02」「全部便签多选的整批按钮在工具栏上」。
+- 提醒：「不认专注模式」改成上面「开会、通话时」那条；边框那条「只熄屏没锁的照旧亮」删。
+- 状态屏：删「标题逐字浮现没有模糊」「标题放不下直接截」「全屏提醒小字不是 medium」「没选表情画色块」「不遮屏收着 56 × 41」（改成要上机核）。
+- 主界面：删「端口页没有项目目录、行 52」和「单色图标」相关的；App 快捷键「按住别的修饰键直接换透明度」删。
+- 「上次意外退出了」的按钮不分站：删（走 GitCode 的是「拷贝崩溃信息」，同 mac）。
+- 平滑滚动那条不用改；设置页的说明已经是「照样反向」。
 
 ## 7. 细节核对表
 
@@ -241,6 +272,9 @@ summary 里可以加一句：「资源管理器右键每项能选放哪，别的
 共用文件主会话补 18 处），不跟 53 处（每处写了原因），另有 1 处要上机核验（胶囊在缩放不同的两块屏之间重摆时的大小）。
 表里写「要你改」的共用文件，主会话都已经改了（`f99fe2b6` `2d438062` `71dd843d`），状态改成「本次补上（共用文件，主会话改）」。两处主会话另定：
 钉到屏幕钉在鼠标所在屏的正中但只在资源管理器右键这条路上（`PinHost.ShowNearCursor` 归块 4，没动）；外部推送的来源写在说明第一行、不另起一行加细线（§2 第 4 条）。
+
+**独立复查之后（2026-12-11 晚，§9）**：表里被复查判「站不住」的「不跟」都改了，状态写成「**复查补上**」（行里写现在的文件:行）；表过时的几行改成现在的位置。
+外部推送的来源改回 mac 那样单独一行（§2 第 4 条已改）。各小节末尾「不跟 N 行」那几句是复查前的数，复查后的数在 §9.1。
 
 ### 7.1 资源管理器右键（mac 9aa606bc d3be0f7b a9990d62 10d837a8 5647cab4）
 
@@ -268,11 +302,11 @@ Windows 起点 `0ce769d5`。没编译、没跑单测。
 | 6 | 收进去的放进最后一项「Kitty Tools ▸」；一项都没收进去就没有这一项 | 9aa606bc FM `build` | R:313-316、R:345 `GroupKey`（`_z` 排最后） | 已有 |
 | 7 | 「Kitty Tools ▸」末尾「自定菜单…」（英 Customize Menu…） | 9aa606bc FM `build`、`do=settings` | R:337-338（`99settings`，命令 `--explorer settings`） | 已有 |
 | 8 | 点「自定菜单…」：App 到前面，落到 设置 › 访达右键「右键菜单」那一组、描一圈 | d3be0f7b AppDelegate+Lifecycle `showSettings(SettingsItem.finderItems)` | H:397 `ShowSettingsItem("finderMenu.items")`（原来只 `ShowSettings(page)`，打开页面不落到那一组）；到前面靠 `KittyTools/App/SingleInstance.cs:104` `AllowSetForegroundWindow` | **本次补上** |
-| 9 | 「自定菜单…」带灰方块 `slider.horizontal.3` 图标 | 9aa606bc FM | 不跟：级联里的项都不带图标（静态动词一项只能指一个图标文件，PLAN-v45 §2 第 10 条），同一层都不带才对得齐 | 不跟 |
+| 9 | 「自定菜单…」带灰方块 `slider.horizontal.3` 图标 | 9aa606bc FM | I `ExplorerIcons.cs` 画的灰齿轮 .ico（`自定菜单…`），级联里每项也带自己的图标（R:585-593） | **复查补上** |
 | 10 | 不加分隔线（macOS 26 上会画成空行） | 9aa606bc FM `build` 注释 | 注册表里「自定菜单…」前没有分隔（R:337）；预览原来在它前面画了一道分隔线，和真菜单对不上，去掉（S:234） | **本次补上** |
-| 11 | 选中的全是压缩包时不出「压缩为」 | 9aa606bc FM `build` | 不跟：静态菜单按扩展名只能写「只在这些上出」，写不出「这些上不出」（PLAN-v45 §2 第 10 条）；R:220-227 `Appears`、预览都照这个画 | 不跟 |
+| 11 | 选中的全是压缩包时不出「压缩为」 | 9aa606bc FM `build` | R:661-666 文件上的「压缩为」AppliesTo = `NOT (System.FileExtension:=".zip" OR …)`（能解的扩展名，`NoneOf` R:461），文件夹上不写；R:301 `Appears` 压缩包上 false，预览、设置页跟着 | **复查补上**（AQS 的 NOT 要上机核） |
 | 12 | 「复制到」从「移动到」拆成自己一项 | 9aa606bc FMI `copyTo` | R:30、R:425 `08copyTo`；`KittyTools/App/Settings.cs:642` | 已有 |
-| 13 | 叫法「移动到 ▸」「复制到 ▸」（子菜单列常用文件夹） | 9aa606bc FM | R:424-425「移动到…」「复制到…」：点了弹选文件夹框（PLAN-v33 §2 第 8 条），按 Windows 习惯带「…」 | 不跟 |
+| 13 | 叫法「移动到 ▸」「复制到 ▸」（子菜单列常用文件夹） | 9aa606bc FM | R:653-654「移动到 ▸」「复制到 ▸」级联，子项 R:623-628 `TransferChildren`：桌面、文档、下载、最近选过的 3 个（`FinderRecentFolders`，不同步）、插着的 USB 外接盘、最后「选择文件夹…」（照旧弹框） | **复查补上** |
 | 14 | 旧写法迁移（「收进一个子菜单」→ 每项收进；移动到关着 → 复制到也关），设置页改移动到时明写复制到 | 9aa606bc FMI `migrateLegacy`、FMT `ItemToggle` | 不跟：Windows 0.6.0 没发过，没有旧写法（PLAN-v45 §2 第 10 条） | 不跟 |
 | 15 | 选单只写变了的那个键；关掉时不动放哪，再打开回到原来那一层 | 9aa606bc / d3be0f7b FMT `ItemToggle.placement` | H:194-209 `SetPlacement` | 已有 |
 | 16 | 改了设置不用重启访达，下次右键就是新的 | 9aa606bc（扩展每次右键现读偏好） | H:52-57 `SettingsService.Changed → Apply`、H:326 `SHChangeNotify` | 已有 |
@@ -285,10 +319,10 @@ Windows 起点 `0ce769d5`。没编译、没跑单测。
 | 23 | 预览排法就是扩展 build 的排法（单测锁两边一致） | d3be0f7b / a9990d62 FMI `layout` + `appears`，FinderLinkTests | R:242 `Preview` 与 R:294 `Layout` 同顺序；T:309-327 新加断言：每种右键、全第一层 / 全收进时，预览的每一行在注册表那一处都写了同名的一项 | **本次补上**（单测） |
 | 24 | 预览全空时一行「右键里没有我们的项」 | d3be0f7b FMP | S:213-219 | 已有 |
 | 25 | 预览样子：宽 216、行高 22、毛玻璃、圆角 8、高亮用选中色 | d3be0f7b FMP | S:244-290：宽 220、行高 30、Acrylic 底、圆角 8、高亮用 `SubtleFillColorSecondary`（Windows 菜单的样子） | 已有 |
-| 26 | 预览里的图标：每项彩色方块、「在“X”中打开」App 图标 | d3be0f7b FMP | S:265-271：第一层和「Kitty Tools」是 Kitty 的图标、级联里不带，和注册表一样（PLAN-v45 §2 第 10 条） | 不跟 |
-| 27 | 预览读屏合成一块「右键菜单预览」 | d3be0f7b FMP `.accessibilityElement(children: .combine)` | 不跟：S:77 的名字挂在 Border 上，WinUI 的 Border 不进读屏树；读屏逐行读预览里每一项的名字，信息一样 | 不跟 |
+| 26 | 预览里的图标：每项彩色方块、「在“X”中打开」App 图标 | d3be0f7b FMP | S 预览每项画同色同符号的方块（R:256-270 `Tint`），「自定菜单…」灰齿轮；「Kitty Tools ▸」仍是 App 图标（Segoe 没有爪印） | **复查补上**（Kitty Tools 那一项是 App 图标） |
+| 27 | 预览读屏合成一块「右键菜单预览」 | d3be0f7b FMP `.accessibilityElement(children: .combine)` | S:439-446 `ExplorerPreviewBox : Grid` 自己的自动化节点，名字「右键菜单预览」；里面每一行 Raw | **复查补上** |
 | 28 | 每项一行：图标 + 名字、行尾 ⓘ、三选一 | d3be0f7b FMT `ItemToggle` | S:133-149 | 已有 |
-| 29 | 行首图标就是菜单里那个按类别上色的方块（拷贝蓝、整理橙、压缩棕…，翻译图中文字蓝、钉到屏幕靛） | d3be0f7b FMP `tint` / `symbol`；5647cab4 | 不跟：Windows 菜单里每项是 Kitty 图标、没有分类色；行首用插件家族色块 + 各项字形（S:144、S:151-164，同 Windows 别的设置行） | 不跟 |
+| 29 | 行首图标就是菜单里那个按类别上色的方块（拷贝蓝、整理橙、压缩棕…，翻译图中文字蓝、钉到屏幕靛） | d3be0f7b FMP `tint` / `symbol`；5647cab4 | 设置页行首是菜单里那个分类色方块（拷贝蓝、新建绿、移动复制橙、压缩解压棕、钉到屏幕靛；R `Tint`），菜单里每个静态动词指自己的 .ico（I：Win2D 运行时在数据目录画 12 个，6 档尺寸） | **复查补上** |
 | 30 | 三选一定宽 200、靠右，几行的 ⓘ 对齐；选单读屏名是项名 | d3be0f7b FMT | S:136-143 | 已有 |
 | 31 | 选单三项的字「第一层 / 收进「Kitty Tools」/ 不显示」（英 Top Level / In “Kitty Tools” / Don’t Show） | 9aa606bc FMT | S:136；`KittyTools.Core/L10n/L10nTable.Notes.cs` 都有 | 已有 |
 | 32 | ⓘ 里每项的做法、规则（原来每行「在哪右键」的小字去掉） | d3be0f7b / 5647cab4 FMI `info` | R:203-214（换成 Windows 的做法：底部提示、「 (2)」、回收站、tar）；S:145 说明位空着 | 已有 |
@@ -300,10 +334,10 @@ Windows 起点 `0ce769d5`。没编译、没跑单测。
 | 38 | 菜单没跟上设置（刚关掉这一项）：「这一项没做成 · 设置刚改过的话，再右键一次」 | 5647cab4 FL `perform`（`item?.isOn`） | H:401-407 | 已有 |
 | 39 | 页脚只说要授权的、删了找不回的（切换隐藏文件、新建后改名、彻底删除） | d3be0f7b FMT footer | 不适用：这几项 Windows 没有，新建文本文件进改名不要授权 | 不适用 |
 | 40 | 「解压后把压缩包移到废纸篓」挪进页底「高级…」 | d3be0f7b FMT `advanced` | S:40-49（回收站）；`KittyTools.Core/SettingsIndex.cs:462`（A） | 已有 |
-| 41 | 「高级…」里这一行在「压缩和解压」组标题下 | d3be0f7b FMT `Section("压缩和解压")` | 不跟：Windows 的「高级」只剩这一行，同别的页的「高级」不套组标题 | 不跟 |
+| 41 | 「高级…」里这一行在「压缩和解压」组标题下 | d3be0f7b FMT `Section("压缩和解压")` | S:46 先放组标题「压缩和解压」再放那一行 | **复查补上** |
 | 42 | 同步、导入改了放哪，页面上的预览跟上 | d3be0f7b FMT `.task` 听偏好 | `KittyTools/Settings/SettingsWindow.cs:580-589`（同步落下重建当前页）；没在前台时 `MarkStale` 回来重建 | 已有 |
 | 43 | 设置搜索：右键菜单（第一层、子菜单、拷贝路径…）、菜单里显示图标、压缩时跳过（node_modules、.git、忽略）、解压后移到废纸篓（高级） | d3be0f7b / 10d837a8 `SettingsIndex.swift` | `KittyTools.Core/SettingsIndex.cs:453-462`（压缩时跳过是子页 id `finderMenu.skip`） | 已有 |
-| 44 | 「菜单里显示图标」的搜索词还有 彩色、原生、系统菜单 | 10d837a8 `search.finderMenu.icons` | `KittyTools.Core/SettingsIndex.cs:460` 缺这三个（共用文件，§3 第 3 条） | 不跟（§3 给了改法） |
+| 44 | 「菜单里显示图标」的搜索词还有 彩色、原生、系统菜单 | 10d837a8 `search.finderMenu.icons` | `KittyTools.Core/SettingsIndex.cs:462` 已有「图标,关闭图标,彩色,样式,统一,原生,系统菜单,对齐」 | 已有（表过时） |
 | 45 | 搜「关闭图标」落到「菜单里显示图标」 | 10d837a8 SettingsIndexTests | `KittyTools.Core/SettingsIndex.cs:460` 有这个词；T:329-330 新加断言 | **本次补上**（单测） |
 | 46 | 「菜单里显示图标」一行紧跟预览下面：开关 + ⓘ，默认开 | 10d837a8 FMT | S:80-86；`KittyTools/App/Settings.cs:655` | 已有 |
 | 47 | 关掉：整棵菜单一个图标都不带（第一层、「Kitty Tools」、子菜单） | 10d837a8 FM `withoutIcons` | R:325-328、R:380-383（级联里本来就不带） | 已有 |
@@ -315,19 +349,19 @@ Windows 起点 `0ce769d5`。没编译、没跑单测。
 | 53 | ……名字变浅（secondary） | a9990d62 FMT `.foregroundStyle(.secondary)` | S:176-183（原来名字颜色不变） | **本次补上** |
 | 54 | ……写它什么时候才有：「空白处才有」「图片才有」「压缩包才有」「选中东西时才有」（英 Empty space only / Images only / Archives only / Selected items only） | a9990d62 FMI `absence` | R:230-236；S:175（mac 写在名字后面同一行，Windows 写在名字下面的说明位） | 已有 |
 | 55 | 读屏连那一句一起读（「拷贝图中文字，图片才有」） | a9990d62（那句是 label 里的 Text） | S:185-186（原来卡的读屏名一直只有项名，`SetDescription` 不改它） | **本次补上** |
-| 56 | 「压缩包不出」「名字乱码时才有」「音频、视频才有」 | a9990d62 FMI `absence` | 不跟 / 不适用：压缩包上「压缩为」照样出（第 11 行），另两项 Windows 没有 | 不跟 |
+| 56 | 「压缩包不出」「名字乱码时才有」「音频、视频才有」 | a9990d62 FMI `absence` | R:311 `Absence`「压缩包不出」（同 mac）；另两项 Windows 没有 | **复查补上**（另两项不适用） |
 | 57 | 变灰的行选单照样能改 | a9990d62 | S:136 选单不禁用 | 已有 |
 | 58 | 「翻译图中文字」只在选中一张图时出，交过来几张也只翻第一张 | 5647cab4 FM `selected.count == 1`、FL `files[0]` | R:420 `MultiSelectModel = Single` + 图片的 `AppliesTo`；H:447 `paths[0]`（Single 在级联里管不管用待 R240 ② 核） | 已有 |
 | 59 | 翻译图中文字：认字、原文记进剪贴板历史、翻译浮窗出译文 | 5647cab4 AppDelegate+ShotText `translateText(inImage:)` | H:687-696 → `TranslateHost.ShowRecognized`（记历史；开着「复制识别出的原文」时也写剪贴板） | 已有 |
 | 60 | 翻译图中文字不激活 App（前台留在访达） | 5647cab4 FM `hand("translate")` activates = false | 不跟：Windows 的翻译浮窗从截图翻译、钉图的「翻译」打开时都拿焦点（输入框能直接改），这里同它们 | 不跟 |
 | 61 | 读不了：「没能读这张图 · 读不了，或者还没从 iCloud 下载」 | 5647cab4 | H:681-684「读不了，或者文件太大」；没装识字组件另说（H:674-679） | 已有 |
-| 62 | iCloud 里没下载的图不读（一读就整个下载、主线程等着） | 5647cab4 `notDownloaded` | 不跟：OneDrive 占位文件读时系统自己下，读是异步的、不卡界面，同资源管理器双击打开 | 不跟 |
+| 62 | iCloud 里没下载的图不读（一读就整个下载、主线程等着） | 5647cab4 `notDownloaded` | H:851 看 `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`（0x400000）和 `OFFLINE` 就不读（不触发下载），说「读不了、文件太大，或者还没从云盘下载」 | **复查补上** |
 | 63 | 「钉到屏幕」选中的都是图片时出；先挑出图片再数，一次最多 5 张 | 5647cab4 FM、`pinImages`、FMI `maxPins` | R:421 图片的 `AppliesTo`、R:144 `MaxPins`；H:718-720 | 已有 |
-| 64 | 钉在鼠标所在屏的**中央**，几张往右下依次错开 24，让开已有的钉图 | 5647cab4 `PinBoard.clipboardFrame` → `pinFrame`（屏幕可见区正中） | H:730 走 `PinHost.ShowNearCursor`：**以鼠标为中心**（`KittyTools/Screenshot/PinWindow.cs:882-883`），ⓘ（R:210）却写「中央」。共用文件，§3 第 2 条两种改法 | 不跟（§3 给了改法） |
+| 64 | 钉在鼠标所在屏的**中央**，几张往右下依次错开 24，让开已有的钉图 | 5647cab4 `PinBoard.clipboardFrame` → `pinFrame`（屏幕可见区正中） | H:960-970 `PinCentered` → R:504-534 `PinFrame`：鼠标所在屏工作区正中，那一格有钉图就往右下错开 24 × 缩放（复查 A17，用 `PinHost.Centers`） | **复查补上**（只在资源管理器这条路） |
 | 65 | 钉上时不激活，前台还是访达 | 5647cab4 FM `hand("pin")` | 不跟：Windows 钉图钉上就拿焦点（能直接按键缩放、Esc 关），同截图钉图（`KittyTools/Screenshot/PinWindow.cs:119-123`，共用） | 不跟 |
 | 66 | 钉图的提示：全没钉上「没能钉到屏幕」；有没钉上的「有 N 张没钉上」（超了另说一次最多 N 张）；超了「一次最多钉 N 张 · 后面的没钉」 | 5647cab4 `pinImages` | H:733-746（读不了的说法换成「文件太大」；选中的没有图片说「选中的不是图片」） | 已有 |
-| 67 | 「移动到」「复制到」列插着的 U 盘、外接盘（盘图标；磁盘映像不列；常用里有的不重复；推出了就没了） | 5647cab4 D1 FM `externalVolumes` | 不跟：静态菜单列不出动态的盘；选文件夹框里「此电脑」下面就是（PLAN-v45 §1） | 不跟 |
-| 68 | 移动到 / 复制到的 ⓘ 写「插着的 U 盘和外接盘」 | 5647cab4 FMI `info` | R:211「U 盘、移动硬盘在「此电脑」下面」 | 已有 |
+| 67 | 「移动到」「复制到」列插着的 U 盘、外接盘（盘图标；磁盘映像不列；常用里有的不重复；推出了就没了） | 5647cab4 D1 FM `externalVolumes` | 级联里列插着的 U 盘、USB 移动硬盘（按总线类型认，VHD、网络盘不列），隐藏窗口收到 WM_DEVICECHANGE 时重读；点的时候还要在当前名单里 | **复查补上**（WM_DEVICECHANGE 要上机核） |
+| 68 | 移动到 / 复制到的 ⓘ 写「插着的 U 盘和外接盘」 | 5647cab4 FMI `info` | ⓘ「送到桌面、文档、下载、最近选过的文件夹、插着的 U 盘和移动硬盘，或者另选一个。不会覆盖：…」 | 已有；**复查改** |
 | 69 | 网址的 `to` 带「.」「..」不认 | 5647cab4 FL `parse` | 不适用：没有 `to`，目标是选文件夹框给的 | 不适用 |
 | 70 | 冒烟 3：右键文件 → 第一层 拷贝路径 / 移动到 / 压缩为 + 「Kitty Tools」（拷贝名称、复制到、在“终端”中打开、自定菜单…） | 5647cab4 HANDTEST | Windows 手测 3222（没有「在“终端”中打开」） | 已有 |
 | 71 | 冒烟 4：zip 上解压排第一；图片上拷贝图中文字排第一、Kitty Tools 里翻译和钉图；选两张图没有翻译 | 5647cab4 HANDTEST | 手测 3221、3224（zip 上照出「压缩为」，第 11 行） | 已有 |
@@ -437,7 +471,7 @@ worktree `kitty-win-v38-misc`，只动了自己能改的 6 个文件。没编译
 | 31. https / http，有主机才开 | NotifyLink.opens | NL:205-208 | 已有 |
 | 32. file: 一律不开 | NotifyLink.opens | NL:200 | 已有 |
 | 33. 本 App 自己的网址不开（绕一圈） | NotifyLink.opens `ownSchemes`（还有 bundle id 那个） | NL:200、PL:72（kittytools、kittytools-dev；Windows 没有 bundle id 方案） | 已有 |
-| 34. 别的方案只在默认打开方式就是发送方时开（它自己的链接）；命令行没有自己的链接 | NotifyLink.opens | NL:210、PL:243-257（AssocQueryString） | 已有 |
+| 34. 别的方案只在默认打开方式就是发送方时开（它自己的链接）；命令行没有自己的链接 | NotifyLink.opens | NL:210-215、PL:546（AssocQueryString）；发送方在 Windows 目录里的只开 https / http（复查 A2：search-ms、ms-settings 的打开方式就是系统程序自己） | 已有；Windows 目录那条**复查补上** |
 | 35. 交给别的程序的（ms-settings、ssh、smb）不开 | NotifyLink.opens | NL:210 | 已有 |
 | 36. 按钮「打开 <域名>」 | PublicLinks.actions | PL:527 | 已有 |
 | 37. 发送方自己的链接：按钮「打开「X」」（显式 key links.openApp） | PublicLinks.openTitle | PL:528 | 已有 |
@@ -452,24 +486,24 @@ worktree `kitty-win-v38-misc`，只动了自己能改的 6 个文件。没编译
 | 45. 限频在允许之后、出提示之前算（问的那条不算） | PublicLinks.show | PL:478-489 | 已有 |
 | **E. 认发送方** | | | |
 | 46. 从哪认 | b2d2301d 苹果事件审计令牌 | PL:97 起 `KittyTools.exe --link` 的父进程（Identify） | 换成 Windows 的做法（§2.1） |
-| 47. 什么时候认 | 收到网址那一刻 | PG:59-60 单实例之前（父进程可能马上退出） | 换成 Windows 的做法 |
+| 47. 什么时候认 | 收到网址那一刻 | PG:18-21 第一步认出是网址起的 → PG:81-95 `Link`，单实例之前认（父进程可能马上退出）；只认「--link 网址」正好两个参数，别的开关一律不看（复查 A1：网址里没转义的引号会进命令行；NL:322 LinkArgument，单测 LinkLaunchTakesExactlyTwoArguments） | 换成 Windows 的做法；参数那条**复查补上**（高危） |
 | 48. 发完就退出的 → 命令行 | afc26c64 `hasExited` | PL:102-107 | 已有 |
 | 49. 进程号被别人接着用（比我们起得晚）→ 命令行 | —（mac 没有这一层） | PL:147-162 StartedBefore | 换成 Windows 的做法 |
 | 50. 发送方退出途中 / 退出了只剩僵尸：每 20 ms 再认、最多 0.5 s，退出了算命令行 | 4d5b5bd5 `identify` 重试 + sysctl SZOMB | PL:109-121、:164-180（读不了位置时看 HasExited；Windows 已退出的进程 QueryFullProcessImageName 读不出，原来直接当「认不出」丢掉） | **本次补上** |
-| 51. 一直认不出（受保护的进程读不了位置） → 不理 | b2d2301d「认不出是谁打开的网址，没理」 | PL:123-126 → PG:61-66 不起来、不转；这个进程里不写日志（Log 在 Main 里还没开） | 已有（日志不跟） |
+| 51. 一直认不出（受保护的进程读不了位置） → 不理 | b2d2301d「认不出是谁打开的网址，没理」 | PL:123-126 → PG:83-87 不起来、不转；这个进程里不写日志（Log 在 Main 里还没开） | 已有（日志不跟） |
 | 52. 不在 .app 里的（终端、脚本、钩子）都算「命令行」一个来源 | b2d2301d outermostApp | PL:133-136 控制台程序（PE 子系统 3）算命令行；NL:323-342 | 换成 Windows 的做法（§2.1） |
-| 53. 来源编号：团队签名的按「团队 + bundle id」，别的按「bundle id + 位置」 | b2d2301d PublicLinks.key | NL:319 `app:<exe 路径小写>`；不验签名、不按发行商（ponytail） | 换成 Windows 的做法（§2.1） |
-| 54. 团队只认证书链到 Apple、叶子 OU 对得上的；团队号只认大写字母数字 | b2d2301d verifiedTeam / isTeamID | 不跟：不按签名认，没有可伪造的团队这一层 | 不跟 |
+| 53. 来源编号：团队签名的按「团队 + bundle id」，别的按「bundle id + 位置」 | b2d2301d PublicLinks.key | 签名有效的 NL:360 `pub:<发行商>:<exe 名>`（PL:126 → PublicLinks.Signer.cs），别的 `app:<exe 路径小写>` | 换成 Windows 的做法；**复查补上**按发行商认 |
+| 54. 团队只认证书链到 Apple、叶子 OU 对得上的；团队号只认大写字母数字 | b2d2301d verifiedTeam / isTeamID | PublicLinks.Signer.cs：WinVerifyTrust（不弹界面、不查吊销、只用缓存）验过，名字取同一份验证状态里签名者的证书（不另读文件里没验过的签名块）；系统程序是目录签名，这里验不过，按路径认 | **复查补上** |
 | 55. 辅助程序（Helper.app）算最外层那个 App | b2d2301d outermostApp | 不跟：Windows 没有包，父进程就是起网址的那个 exe；浏览器的子进程 exe 名同主程序，浏览器表认得 | 不跟 |
-| 56. 系统替别人打开网址的中转进程（svchost、RuntimeBroker…）→ 不理 | — | NL:363-369、PL:123 | 换成 Windows 的做法（§2.1） |
+| 56. 系统替别人打开网址的中转进程（svchost、RuntimeBroker…）→ 不理 | — | NL:411-416（explorer、rundll32 也算：Win+R、.url、快捷方式都是它们转手，复查 A2）、PL:128 | 换成 Windows 的做法（§2.1）；explorer / rundll32 **复查补上** |
 | 57. 名字：App 的显示名 | b2d2301d AppCatalog.systemName（跟系统语言） | PL:138 文件说明（FileDescription），没有就文件名 | 换成 Windows 的做法 |
-| 58. 浏览器一律不认（分不出是哪个网站） | b2d2301d isBrowser | PL:128-131 → PL:384-388 | 已有 |
-| 59. 怎么认浏览器 | b2d2301d 登记能开 https 的 App，按 bundle id 比（Safari 是替身） | NL:345-358 exe 名表（含 WebView2 宿主、国内几家）+ PL:199-240 StartMenuInternet、https 默认打开方式 | 换成 Windows 的做法（§2.1） |
+| 58. 浏览器一律不认（分不出是哪个网站） | b2d2301d isBrowser | PL:128-131 认出 → PG:83 `Link` 里直接退出，不转给在跑的那个、也不把退出了的 Kitty 拉起来（复查 A8；原来起来只为记一句 browser-ignored） | 已有；**复查改** |
+| 59. 怎么认浏览器 | b2d2301d 登记能开 https 的 App，按 bundle id 比（Safari 是替身） | NL exe 名表（含 WebView2 宿主、国内几家）+ PL:187-236 StartMenuInternet、https 默认打开方式、RegisteredApplications 里登记了 http / https 的全部程序（复查 A9） | 换成 Windows 的做法（§2.1）；RegisteredApplications **复查补上** |
 | 60. 本 App 自己发的不理 | b2d2301d 比 bundle id | PL:390-393 比 exe 路径 | 已有 |
 | 61. 转给在跑的那个：只认管道那头是本 exe | — | SI:144、:170；PL:284-292 | 换成 Windows 的做法（§2.3） |
 | 62. 管道是按行的：网址里不许有换行、NUL | — | PL:85 | 换成 Windows 的做法 |
 | 63. 冷启动：岛和偏好起来后再过一遍 | b2d2301d `ready()` | PG:75、ShellRuntime.cs:232 ReceivePending | 已有 |
-| 64. 认不出的网址（太长、带换行）不当回事 | b2d2301d「认不出的网址，没理」 | PG:61-66：带了 --link 却拆不出网址也直接退（原来往下走成普通启动，在跑的那个收到「打开设置」弹设置窗；网页能造一条 9 KB 的网址） | **本次补上** |
+| 64. 认不出的网址（太长、带换行）不当回事 | b2d2301d「认不出的网址，没理」 | PG:83-87：参数不是正好两个、拆不出网址也直接退（原来往下走成普通启动，在跑的那个收到「打开设置」弹设置窗） | 本次补上 |
 | 65. 资源管理器右键那条网址（--explorer）不受影响 | b2d2301d 访达扩展的网址按 scheme 分开 | PG:56、:68 | 已有 |
 | **F. 开关、问一次、名单** | | | |
 | 66. 总开关默认关 | b2d2301d `Prefs.externalNotices` 没存过 = 关 | App/Settings.cs:676 | 已有 |
@@ -477,8 +511,8 @@ worktree `kitty-win-v38-misc`，只动了自己能改的 6 个文件。没编译
 | 68. 每个来源第一次问「「X」想显示提示」/「命令行程序想显示提示」 | PublicLinks.ask | PL:446 | 已有 |
 | 69. 问的那条不带说明（标题要放得下） | PublicLinks.ask | PL:455-456 | 已有 |
 | 70. 问的那条挂 30 秒 | PublicLinks `askTime` | NL:307、PL:456 | 已有 |
-| 71. 两个按钮一开始都露着 | PublicLinks.ask `isPinned` | 收着只露「允许」，停上去露「不允许」和 × | 换成 Windows 的做法（§2.5） |
-| 72. 问的那条前面是来源的图标、铃铛 | PublicLinks.ask `.source(icon)` | 不跟：提示前面是语气符号（§2.4） | 不跟 |
+| 71. 两个按钮一开始都露着 | PublicLinks.ask `isPinned` | `NoticeHost.ShowAsk`（Notice.cs:966）：「不允许」「允许」一出来就并排露着（「允许」是主按钮、在最右），没有 ×，停上去不变宽（同挂着的提醒那种排法 `_buttonsOut`，复查 A3） | **复查补上**（原来收着只露「允许」，一键就是允许） |
+| 72. 问的那条前面是来源的图标、铃铛 | PublicLinks.ask `.source(icon)` | ShowAsk 前导画发送方 exe 的图标（`ShellIcons.LoadPng`，按路径缓存），命令行是灰底的命令提示符（Notice.cs:1744-1800） | **复查补上** |
 | 73. 没点 = 这次不允许、下次再问 | PublicLinks.ask | PL:427（过了 30 秒同一来源再来就重新问） | 已有 |
 | 74. 允许 → 记名单、补出等着的那条（这时开关还开着才补） | PublicLinks.answer | PL:463-476 | 已有 |
 | 75. 不允许 → 记名单，以后不显示、不再问，设置里能改 | PublicLinks.handle `false?` | PL:409-413 | 已有 |
@@ -487,7 +521,7 @@ worktree `kitty-win-v38-misc`，只动了自己能改的 6 个文件。没编译
 | 78. 问的那条被别的提示换走、点了 × 后同一来源再来：再问一次 | b2d2301d `island?.content == open.shown` | PL:435-442（露着的问题带按钮、一定算 HoldsOutside，不算 = 它不在了；被自家另一条带按钮的换走时认不出，ponytail） | **本次补上** |
 | 79. 问的那条还排着时同一来源再来：不另问 | `open.shown == nil` | PL:439（Shown 标记） | 已有 |
 | 80. 问的那条也排在忙着的提示后面 | PublicLinks.ask → whenFree | PL:447 | 已有 |
-| 81. 专注模式开着时不问、只记不弹；开关开着时一直读专注模式 | b2d2301d SystemFocus.wanted `external` | 不跟：认不出专注模式（§2.6，PLAN-v30 §2） | 不跟 |
+| 81. 专注模式开着时不问、只记不弹；开关开着时一直读专注模式 | b2d2301d SystemFocus.wanted `external` | PL:423-427 全屏程序、全屏 D3D、演示模式（SHQueryUserNotificationState 2 / 3 / 4，NL:367）时不问、不弹，只记一句 links.quiet；专注模式本身认不出（PLAN-v30 §2） | **复查补上**（认得出的那几种） |
 | 82. 被挡下的也刷新「上次发来」，不被新来的挤出名单 | PublicLinks.handle `touch` | PL:411 | 已有 |
 | 83. 「上次发来」一分钟内只写一次，名字位置变了照写 | PublicLinks.touch | NL:383-395 | 已有 |
 | 84. 名单最多 50 个，按上次发来先后、旧的挤掉 | PublicLinks `maxSources` / encode | NL:304、:398 | 已有 |
@@ -503,11 +537,11 @@ worktree `kitty-win-v38-misc`，只动了自己能改的 6 个文件。没编译
 | 93. 鼠标停在提示上时外来的也排 | （mac 不算） | Notice.cs HoldsOutside 含 `_hovered` | 换成 Windows 的做法（提示悬停时新来的本来就排） |
 | **H. 提示长什么样** | | | |
 | 94. 语气：成功绿勾、警告橙三角、出错红圆 | Island.symbol(for:) | PL:492-497 只有普通 / 警告 / 出错，success 当普通 | 换成 Windows 的做法（NoticeTone 没有成功，Kitty 自己的成功提示也一样） |
-| 95. 出错时岛左右抖一下 | Island（error） | 不跟：Windows 提示出错不抖，Kitty 自己的也不抖 | 不跟 |
-| 96. 前面是来源的图标，成功 / 警告 / 出错挂在右下角 | b2d2301d `Leading.source` | 不跟（§2.4） | 不跟 |
-| 97. 「来自「X」」/「来自命令行」 | b2d2301d IslandView.originRow（展开卡片最下面一行） | PL:499-500 说明的最后一行；文案原来是「来自命令行程序」，本次改成同 mac 的「来自命令行」（英文 From the command line，表要你改，§3 第 5 条） | 换成 Windows 的做法（§2.4）；文案**本次补上** |
-| 98. 来源那一行上面一条细线、左右撑开 | 745898d3 IslandRule | 不跟（§2.4 没有那一行） | 不跟 |
-| 99. 「不再接收」：展开卡片最下面一行右边，小字、暗、键盘够不着 | b2d2301d originRow | PL:537 按钮最后一个；**没有 openUrl 时它是唯一的按钮 = 收着时露的那一个、展开时是强调色主按钮**，建议见 §3 第 3 条 | 换成 Windows 的做法（§2.4），有问题待定 |
+| 95. 出错时岛左右抖一下 | Island（error） | 77d0b208 起顶部胶囊出错时左右抖一下（mac IslandView shake）；底部样式不抖 | 有（表过时） |
+| 96. 前面是来源的图标，成功 / 警告 / 出错挂在右下角 | b2d2301d `Leading.source` | 外来提示前导是来源图标，警告 / 出错右下角挂 13 的语气色小圆「!」、一圈卡片底色隔开（Notice.cs:407-438、:1744）；信息、成功不挂 | **复查补上** |
+| 97. 「来自「X」」/「来自命令行」 | b2d2301d IslandView.originRow（展开卡片最下面一行） | 展开卡片最下面一行左边（Notice.cs:516-563、:1839 `FillOrigin`），不在说明里 | 已有；位置**复查改**成 mac 那一行 |
+| 98. 来源那一行上面一条细线、左右撑开 | 745898d3 IslandRule | 来源那一行上面一条 1 DIP 白 0.14 的发丝线、左右撑满（Notice.cs `_originRow`） | **复查补上** |
+| 99. 「不再接收」：展开卡片最下面一行右边，小字、暗、键盘够不着 | b2d2301d originRow | 来源那一行右边：12 号 Medium white 0.75、透明底、`IsTabStop = false`（键盘够不着），按下缩 0.96 淡 0.8，点了收起、这个来源不再接收（`ShowOutside` 的 mute）；不再是按钮，没有 openUrl 的外来提示收着时没有按钮 | **复查补上** |
 | 100. 来源一行冒充不了（Kitty 自己写，不是发送方写的） | b2d2301d originRow 注释 | 最后一行；说明写满 4 行（展开的详情 MaxLines 4）时来源那行被挤出去，发送方能在说明里自己写一行「来自「别的」」，见 §3 第 4 条 | 待定（要 Notice.cs 或改排法） |
 | 101. 收着那一行里的说明 | mac 收着时一行 | 说明带换行（每条有 body 的外来提示都带：body + \n + 来源）时收着那一行排成两三行、顶出行高，见 §3 第 2 条 | 待定（要 Notice.cs 一行） |
 | 102. 展开的卡片在刘海屏上至少铺满岛宽、× 在右上角 | 745898d3 IslandView.card `openExtra` | 不跟：Windows 卡片自己排（顶部胶囊归 Notice.cs 那一块） | 不跟 |
@@ -520,7 +554,7 @@ worktree `kitty-win-v38-misc`，只动了自己能改的 6 个文件。没编译
 | 108. 只在提示真的出来那一刻响（排着、过期不响） | show → whenFree run | PL:507-512 | 已有 |
 | 109. 问的那条不响 | ask 不 chime | PL:447-460 | 已有 |
 | 110. 新的一声换掉正在放的 | `playing?.stop()` | ReminderSound.Play | 已有 |
-| 111. 一声最多放 5 秒 | `soundLimit` | 自己选的长文件按提醒的上限放 30 秒 | 不跟（§2.7，ponytail） |
+| 111. 一声最多放 5 秒 | `soundLimit` | PL:639-640 `ReminderSound.Play(…, limitSeconds: 5)`（NL:351 SoundSeconds）；设置页试听也是 5 秒（EN:165、:213） | **复查补上** |
 | **J. 前台、日志** | | | |
 | 112. 系统因为打开网址把本 App 拉到前台时还回去（0.5 s 内） | b2d2301d giveBackFront | 提示窗口本来不激活；本次转发 link 时不再 AllowSetForegroundWindow(ASFW_ANY)（SI:103-108），别的程序发一条不给任何进程抢前台的机会 | 换成 Windows 的做法；**本次补上**转发那一处 |
 | 113. 提示的字不进日志，只记来源、语气 | Log.links | PL:506、:412、:431、:533 | 已有 |
@@ -541,7 +575,7 @@ worktree `kitty-win-v38-misc`，只动了自己能改的 6 个文件。没编译
 | 127. 「选择文件…」取消了选单回到原来那项 | `pickerReset` | EN:172 | 已有 |
 | 128. 选的文件拷进数据目录（20 MB 以内、放得出来才收） | ReminderSound.importFile | EN:188（ImportAsync） | 已有 |
 | 129. 选文件出错的说法 | mac 橙字写在这一行下面 | EN:191-200 出一条提示 | 换成 Windows 的做法 |
-| 130. 选文件面板上一句「…最多放 5 秒」 | panel.message | 不跟：FileOpenPicker 没有说明 | 不跟 |
+| 130. 选文件面板上一句「…最多放 5 秒」 | panel.message | EN:217 写进提示音那一行的说明「…自己选的音频（20 MB 以内）提示出来时最多放 5 秒」（FileOpenPicker 没有说明一栏） | **复查补上**（写在行说明里） |
 | 131. 离开这一页停试听 | `.onDisappear stopPreview` | SW:618 BuildPage 时 StopPreview | 已有 |
 | 132. 小节「来源」（显式 key external.sources） | Page | EN:47 | 已有 |
 | 133. 空状态「还没有程序发来过提示」 | Page | EN:49-52 | 已有 |
@@ -669,7 +703,7 @@ worktree `kitty-win-v38-misc/windows/`（分支 `claude/win-v38-misc`，含工�
 | 名单里任何一个开着就保持唤醒，都退出了照常；和手动、定时任一要开就开 | `KeepAwake/KeepAwake.swift` isActive / evaluate | `KeepAwake/KeepAwakeHost.cs:58` IsActive、`:194-279` Evaluate | 已有 |
 | 按名单顺序取第一个；同一个程序开几份取第一份；不分大小写；本 App 自己不算 | `KeepAwakePlan.trigger` | `KittyTools.Core/KeepAwakePlan.cs:379-402` Trigger（exe 名），`KeepAwakeHost.cs:285-309` 传 own = 本 exe 名；单测 `KeepAwakeTests.AppTrigger`（期望值照 mac appTrigger） | 已有 |
 | 显示的名字 | `localizedName` | 文件说明（`ClipboardFormats.DisplayName`），同一个程序一直开着不重取（`KeepAwakeHost.cs:301-308`） | 已有 |
-| 怎么盯：KVO 盯正在运行的 App、不轮询 | KeepAwake.observe | 名单不空时每 5 秒拍一次 Toolhelp 快照、空着不拍（`KeepAwakeHost.cs:239-258`） | 不跟：PLAN-v45 §2 第 8 条（Windows 没有进程起停的通知） |
+| 怎么盯：KVO 盯正在运行的 App、不轮询 | KeepAwake.observe | 退出当场知道：命中的那个进程 `Process.Exited`（底层 RegisterWaitForSingleObject，回 UI 线程重算，`KeepAwakeHost.cs:327-373`）；新开的程序名单不空时每 5 秒拍一次 Toolhelp 快照、空着不拍；命中的按 `ProcessIdToSessionId` 只认本会话（复查 A19，`:298-325`） | 退出那一半、别的用户那条**复查补上**；新开的不跟（Windows 没有不要管理员的进程启动通知） |
 | 菜单栏 App（没有程序坞图标的）也认（HANDTEST 97） | 评审 4 | 快照认所有进程（托盘程序、后台进程都在）；托盘程序没有窗口、不在「正在运行的程序」里，从「浏览 exe…」加 | 已有 |
 | 每 5 秒那一下什么都没变时不重画（mac「变了才写」：`if enteredOrLeft {…}`、`if app != byApp {…}`） | KeepAwake.evaluate | **原来每 5 秒 `Changed` 一次**：开着的设置页「开始」下拉每 5 秒重建（打开的菜单被关掉）、开着的主界面每 5 秒 `Rebuild + Resize + RefocusSelection`（`Shell/HomePanel.cs:795-805`）。现在 `KeepAwakeHost.cs:194/201/246/275`：计时器那一下 `quiet`，状态（手动那段、在不在时段、哪个程序）没变就不发 | 本次补上 |
 | 「现在」那一行（状态那句）：手动 > 定时 > 「「X」开着」 | KeepAwake.status | `KeepAwakeHost.cs:70-84` | 已有 |
@@ -694,7 +728,7 @@ worktree `kitty-win-v38-misc/windows/`（分支 `claude/win-v38-misc`，含工�
 | 插件「后台」那句「设了 App 时另看正在运行的 App」 | Plugin.swift pluginBackground | `Shell/Feature.cs:87` 还是「开着时让系统别睡；没开时什么都不跑」 | 要你改（§3 B） |
 | `powercfg /requests` 看得到（mac `pmset -g assertions`） | HANDTEST 91 | 原因串「Kitty Tools：保持唤醒」（`KeepAwakeHost.cs:349`，电源请求 `:320-373`） | 已有 |
 
-##### 1.2 `6e454d02` 日程开始时、开会降级（整组不跟，只列用户碰得到的）
+##### 1.2 `6e454d02` 日程开始时、开会降级（日程那组不跟；开会那几行复查时照 mac 做了）
 
 | 细节 | mac（提交 / 文件） | Windows | 状态 |
 |---|---|---|---|
@@ -703,10 +737,10 @@ worktree `kitty-win-v38-misc/windows/`（分支 `claude/win-v38-misc`，含工�
 | 边框：四边呼吸的光 + 刘海上的卡（「知道了」白底在最右）、× / 双指上滑一起收、跟指针换屏、接拔显示器重摆 | `ReminderGlow.swift`、`Island.swift` pin owner | 同上 | 不跟 |
 | 5 分钟自己收（短日程结束就收）；只认会议主机的链接；已拒绝的不出；同一日程只出一次、每天重复的第二天照出 | NextEvent | 同上 | 不跟 |
 | 专注模式、开会、录屏录音、状态屏、锁屏时降成照常；和提醒同一刻时提醒优先、挂着的卡各收各的；同一刻几个「A 等 2 个」 | NextEvent、Island | 同上 | 不跟 |
-| 设置 › 提醒「开会、通话时也算专注模式」（默认开，副标题「别的 App 正在用麦克风时，到点的提醒照上面这一档出」，搜索词 开会,通话,会议,麦克风,勿扰，跟导出和同步） | `RemindersTab.swift`、`Prefs.remindersDuringCalls` | 不跟：Windows 提醒没有「专注模式开着时」那一档可降（认不出专注模式，PLAN-v30 §2；PLAN-v45 §1 第 4 条，要做得单独立项） | 不跟 |
-| 开会时那一节第一行「现在：正在开会，到点的提醒只挂在刘海上 / 不出声 / 等开完再响」；挂断后连着 25 秒才算开完；本 App 自己录音、嘿 Siri、耳麦只放歌不算开会 | `ReminderFocus.swift`、`OutputVolume.swift` | 同上 | 不跟 |
+| 设置 › 提醒「开会、通话时也算专注模式」（默认开，副标题「别的 App 正在用麦克风时，到点的提醒照上面这一档出」，搜索词 开会,通话,会议,麦克风,勿扰，跟导出和同步） | `RemindersTab.swift`、`Prefs.remindersDuringCalls` | 设置 › 提醒「开会、通话时」一节，一个选单「开会、通话时，到点的提醒：只挂在顶部胶囊上 / 先不提醒，开完再响 / 照常提醒」（`SettingsWindow.Reminders.cs:126-155`；mac 两行合成一个：Windows 没有专注模式可「也算」，选「照常」只关 remindersDuringCalls、不动 remindersDuringFocus）；详情页「开会、通话时也照常提醒」（DuringFocus）；搜索 `reminders.calls`（词同 mac + meeting,call,microphone）；导出、同步（Shared +2） | **复查补上**（合成一个选单） |
+| 开会时那一节第一行「现在：正在开会，到点的提醒只挂在刘海上 / 不出声 / 等开完再响」；挂断后连着 25 秒才算开完；本 App 自己录音、嘿 Siri、耳麦只放歌不算开会 | `ReminderFocus.swift`、`OutputVolume.swift` | 副标题「现在：正在开会，到点的提醒只挂在顶部胶囊上 / 不出声 / 等开完再响」或「现在照常提醒」（`ReminderCenter.CallStatus`，页面开着时每 5 秒现读）；认开会读系统麦克风隐私记录（ConsentStore，`Reminders/MicrophoneUse.cs`，本 exe 不算、桌面程序还要在运行），停下 25 秒内照算（Core `ReminderCalls.InCall`）；档位、压着 / 放出来 / 间隔歇着 / 撤销挂回照 mac（`ReminderCenter.Calls.cs`、`ReminderCenter.cs:478-565`） | **复查补上**（认法换成 ConsentStore） |
 | 整点报时、日程提示音开会时不响（副标题加「开会」） | `Shell/Chime.swift`、IslandPages | Windows 没有这两声 | 不适用 |
-| 提醒、刘海岛插件「后台」那句加「看别的 App 有没有在用麦克风（不听声音）」 | Plugin.swift | 同上，不跟 | 不跟 |
+| 提醒、刘海岛插件「后台」那句加「看别的 App 有没有在用麦克风（不听声音）」 | Plugin.swift | Windows 的提醒是功能、不是插件，没有插件卡片上「后台」那一句 | 不适用 |
 
 ##### 1.3 `594bb9fc` 停用平滑的程序里照样反向（issue #89）
 
@@ -740,12 +774,12 @@ worktree `kitty-win-v38-misc/windows/`（分支 `claude/win-v38-misc`，含工�
 | 「有新版本」提示：摘要截到约两行（100 个半角字宽，中文算两个）、后面接原来那句；有句号接成两句（中文直接接、英文隔空格），截短了的用分号 | Updater.availableDetail / brief | `UpdateNotes.cs:87-124`；`UpdateService.cs:299-304`（后半句是「Kitty Tools x 已发布」：Windows 提示上带「更新」按钮，不写「怎么更新」）；单测 DetailLeadsWithNotes | 已有 |
 | 跳过了的版本不加摘要 | availableDetail | 跳过的版本本来就不定时提示（`UpdateService.cs:293-295`） | 已有 |
 | 换不了原地（E10）的只说原因、不加摘要 | availableDetail obstacle | Windows 提示时不知道换不了（`AutoUpdater` 点了「更新」才发现、打开发布页说原因） | 不适用 |
-| 自己点「检查更新」、这一版已经提示过：同样先写摘要（mac 菜单里检查更新走同一个 availableDetail） | Updater toMenu | **原来只写「Kitty Tools x」**。现在 `UpdateService.cs:306-313` 走 UpdateNotes.Detail，跳过了的不写摘要 | 本次补上 |
+| 自己点「检查更新」、这一版已经提示过：同样先写摘要（mac 菜单里检查更新走同一个 availableDetail） | Updater toMenu | `UpdateService.cs:347-366` 定时和自己点走同一段：带「更新」（没跳过的另带「跳过这个版本」），后半句「Kitty Tools x 已发布」；跳过了的说「已跳过这个版本，到 设置 › 关于 里能取消跳过」（复查 A18；关于页补了「取消跳过」，`UpdateService.Unskip`、`SettingsWindow.cs:4797-4806`） | 本次补上；三处差别**复查补上** |
 | 悬停展开两句都看得全 | 岛展开 | 提示展开后详情最多 4 行（`Shell/Notice.cs` _detailFull） | 已有 |
 | 关于页「有新版本 x」下面一行灰字（最多两行） | `Settings/AboutTab.swift` | `Settings/SettingsWindow.cs:4794-4809` | 已有 |
 | 关于页那一句悬停看全句（`.help(notes)`） | AboutTab | 没有悬停提示 | 要你改（§3 D） |
 | 关于页：跳过了的版本不写摘要（`release.version != updater.skipped`） | AboutTab | Windows「有新版本 x（已跳过）」下面照样写 | 要你改（§3 D） |
-| 菜单栏「更新到 x…」下面一行小字（40 个半角宽）+ 悬停全句 | `AppDelegate+StatusMenu.swift` | 不跟：PLAN-v45 §2 第 12 条（托盘菜单项一行放不下两行字） | 不跟 |
+| 菜单栏「更新到 x…」下面一行小字（40 个半角宽）+ 悬停全句 | `AppDelegate+StatusMenu.swift` | `TrayMenu.cs:200-203`、`:331-339`：「更新到 x」下面一行 MF_GRAYED 的灰字，摘要截到 40 个半角宽（`UpdateNotes.Brief`）；小一号字、悬停全句做不到（Win32 菜单只有自绘才行，会丢系统的深色、读屏、键盘），全句在 设置 › 关于 | **复查补上**（同字号、没悬停记长期例外） |
 | 启动器、主界面底栏 | mac 也没加 | — | 不适用 |
 | GitCode 那份清单原样带两个键 | `publish-gitcode.sh` | 由 mac 的 publish-gitcode.sh 换地址再签名（`UpdateManifest.cs` 文件头） | 已有 |
 
@@ -756,9 +790,9 @@ worktree `kitty-win-v38-misc/windows/`（分支 `claude/win-v38-misc`，含工�
 | 各栏不再依次浮现，整块一起出来 | `AppShortcuts/AppShortcutsView.swift` ColumnView | `AppShortcuts/AppShortcutsWindow.cs:256-259`（工作区里别人刚改的：`Motion.Entrance(_root)`） | 已有 |
 | 整块淡入 + 内容下落 6、顶上那一行也跟着 | OverlayPanel 入场 | 同上（Entrance = 淡入 + 下落 6；77d0b208 原来只淡入各栏那一块，别人已改成整个 _root） | 已有 |
 | 搜索、展开时的重排不动画 | AppShortcutsModel.relayout | `AppShortcutsWindow.cs` Relayout → `Render()` 不带入场 | 已有 |
-| 减弱动态效果 → 直接出现（不淡入、不下落） | HANDTEST「App 快捷键弹出卡住」6 | 只淡入、不下落（`Shell/Motion.cs` 文件头：关了动画效果全 App 只留淡入淡出） | 不跟：Windows 全 App 的约定 |
-| 到点前 0.3 秒在屏外排好、到点只显示（大菜单排版不挤着淡入） | AppShortcuts.prepare / prewarm | 到点才在 ShowPanel 里排（`AppShortcutsWindow.cs:220-283`）；淡入是合成器动画，UI 线程排版时不会停在半路 | 不跟：卡在半透明是 SwiftUI 在主线程逐帧算淡入，Windows 不会；大菜单第一次排版慢时面板晚一点出来 |
-| 排好了没弹（到点前松开）→ 两秒后放掉、排一轮空闲回收 | TransientPanel.releaseSoon | 没有预排 | 不适用 |
+| 减弱动态效果 → 直接出现（不淡入、不下落） | HANDTEST「App 快捷键弹出卡住」6 | `Shell/Motion.cs` `Entrance`：减弱动态效果时 snap / glide 直接出现，pop / settle / island 只留 0.2 s 淡入（29 处调用核过）；App 快捷键面板走 snap，直接出现 | **复查补上** |
+| 到点前 0.3 秒在屏外排好、到点只显示（大菜单排版不挤着淡入） | AppShortcuts.prepare / prewarm | `AppShortcutsHost.cs:225-268` 读回来后在没露面的窗口里排好（`AppShortcutsWindow.Prepare`，`:220-344`），到点只 `Present`；看外面点击的钩子等头一帧画出去才挂（复查 B2，`:337-382`；排版那一下摘掉按住期间的钩子，ponytail：那几十到几百毫秒里的点击看不到） | **复查补上**（窗口藏着排，效果同屏外） |
+| 排好了没弹（到点前松开）→ 两秒后放掉、排一轮空闲回收 | TransientPanel.releaseSoon | `AppShortcutsHost.Cancel` → `AppShortcutsWindow.Discard`：放掉、排空闲回收 | **复查补上** |
 | 被作废的那次按住醒来后不再作废新的一次（mac 原来醒来调 cancelPending，把新的一次也取消了） | AppShortcuts.began | **Windows 有同样的毛病**：`AppShortcutsHost.cs:207-232` 三处 `Cancel()` 不看 `_pending` 还是不是自己；读菜单被取消时 `MenuReader.ReadAsync` 给 null（不抛），旧的那次走到 `:228` 就 `Cancel()` 掉刚开始的新一次——松开后马上又按住时这一下不弹 | 要你改（§3 F） |
 | 弹出前先挂上看按键、点按的监听 | AppShortcuts.show | 键盘 Raw Input 一直听；点外面的钩子 `:235` 摘掉、到 `:319` ShowPanel 之后才重挂，中间同步建面板时点外面会漏掉（松开修饰键照样收） | 要你改（§3 G，可选） |
 | 松开那个键马上收；按别的键（⌘Tab / Alt+Tab）、点外面收，不留在屏上（HANDTEST 1–3） | AppShortcuts | `AppShortcutsHost.cs:119-175`（OnRawKey、ModifiersChanged）、`:319` MouseWatch | 已有 |
@@ -783,7 +817,7 @@ worktree `kitty-win-v38-misc/windows/`（分支 `claude/win-v38-misc`，含工�
 | U3 日程开始后再挂 5 分钟「已开始：…」、提前量 1 / 5 / 10 / 15（英文「Show before start」，导入夹到最近一档）、每天重复的按「编号@开始时刻」记响声（HANDTEST 43–45、60–61） | `Shell/NextEvent.swift`、IslandPages、Prefs、SettingsArchive | Windows 没有日程 | 不适用 |
 | U4 整点报时、日程提示音锁屏 / 会话切走时不响，睡眠那声照响（HANDTEST 46） | `Shell/Chime.swift` | Windows 没有这几声 | 不适用 |
 | U5「上次意外退出了」等手上带按钮的提示走了再出（每秒看一次、最多 30 秒）（HANDTEST 47） | `AppDelegate+Startup.swift`、`Island.showsActions` | `App/CrashLog.cs:86-101`：`NoticeHost.HoldsOutside`（`Shell/Notice.cs:759-760`）时 1 秒后再看、最多 30 次。Windows 多等几种：进行中的、挂着的提醒、鼠标停在上面的（mac 只看带按钮的） | 已有（b40d35ad） |
-| U5 更新走 GitCode 的按钮换成「拷贝崩溃信息」（Copy Crash Info）：剪贴板里标题 + 正文（帧不砍），访达里选中报告，岛上「已拷贝崩溃信息 · 完整的崩溃报告在访达里选中了」（HANDTEST 48） | Startup、`AboutTab.crashText` | 不跟：PLAN-v45 §1.1（启动 8 秒出提示时还不知道这次走哪个站，12 秒才第一次检查；改动面大、用的人少），写进 MAC-DIFF | 不跟 |
+| U5 更新走 GitCode 的按钮换成「拷贝崩溃信息」（Copy Crash Info）：剪贴板里标题 + 正文（帧不砍），访达里选中报告，岛上「已拷贝崩溃信息 · 完整的崩溃报告在访达里选中了」（HANDTEST 48） | Startup、`AboutTab.crashText` | 上次先回来的更新站存在数据目录的 `update-site`（不进设置、不导出不同步，同 mac 不注册默认值；`UpdateService.cs:87-137`）；走 GitCode 时 `CrashLog.cs:111-142` 按钮是「拷贝崩溃信息」：资源管理器里选中那份记录、标题 + 正文（帧不砍，Core `FeedbackLink.CrashText`）写进剪贴板并记进历史，底部「已拷贝崩溃信息 · 完整的崩溃记录在资源管理器里选中了」；等 `NoticeHost.HoldsAny`（外来的带按钮的也等，复查 A10，`:95`） | **复查补上** |
 | U10 只开片段时齿轮写「片段设置（⌘,）」（HANDTEST 49） | `Clipboard/ClipboardPanelView.swift` | `Clipboard/ClipboardPanel.xaml.cs:607`：读屏名分「打开剪贴板设置 / 打开片段设置」，悬停是中性的「设置」 | 已有 |
 | U10 启动台「隐藏的 App」只数还装着的（HANDTEST 50） | `Settings/LaunchpadTab.swift` | Windows 没有启动台 | 不适用 |
 | U10 截图历史搜索框「搜来源、种类、文件名」（HANDTEST 51） | `Screenshot/ShotHistoryView.swift` | `Screenshot/ShotHistoryWindow.cs:100` 占位「搜索」、`:104` 读屏「搜索截图历史」，文件名本来就搜（不误导；「图里的字」归别的块） | 已有 |
@@ -920,7 +954,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 减弱动态效果时 swing 不动（同 snap / glide → instant，不退成淡入淡出） | 309e3854 Style.swift `animation(reduced:)` / rule.md §7 | `MotionCurves.cs:63`（RunsWhenReduced）、`Effective` 给 null；单测 `ReducedMotionKeepsOnlyFades` | 已有 |
 | 只给纸、卡片这类物件；只在用户动它时摆；不循环 | rule.md §4 swing 那一行 | 只有便签墙拖着的那张用（`KittyTools/Notes/NotesWindow.cs:2024` SwingTo），没有别的调用 | 已有 |
 | 1.5 s 内停、「冲过头再回来两三下」 | rule.md §4 | 松手 / 停手摆正改用真弹簧：`MotionCurves.cs:75` SwingProgress、`:91` SwingSeconds（约 0.94 s）、`KittyTools/Notes/NoteMotion.cs:121` SwingBack；单测 `SwingSettlesWithAnOvershoot` | **本次补上**（上一轮用的 SpringEase 近似 0.5 s 里只冲过一次、最后一截直接跳到位） |
-| 换目标时带着速度（SwiftUI 弹簧接着上一段的速度） | 309e3854 NotesWallView `lean` 注释 | 不跟：Composition 的关键帧动画拿不到上一段的速度；拖着追手速时用 SpringEase 的近似（起步就有速度，`NoteMotion.cs:96` RotateTo），每次从现在的角度接着走 | 不跟 |
+| 换目标时带着速度（SwiftUI 弹簧接着上一段的速度） | 309e3854 NotesWallView `lean` 注释 | Core `MotionCurves.cs:75` `SpringState`（SwiftUI Spring 的解析解：位置 + 速度）；`NoteMotion.cs:136` Swing 用 `SpringScalarNaturalMotionAnimation`，`InitialVelocity` 接上一段的速度（单测 `SpringStateCarriesVelocity`） | **复查补上**（Period 要上机核） |
 
 ##### F4 · 便签墙拖着像捏着一张纸（`309e3854`、`1d07ba73`；HANDTEST「手感第一批」28–33、31a）
 
@@ -951,10 +985,10 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 存好面板当场收起（没有退场动画）、键盘当场还回去，可以马上接着打字（HANDTEST 19） | 866e0d26 NoteCapture.swift「面板仍是 hide()」 | `KittyTools/Notes/NoteCaptureWindow.cs:538`（Hide 还前台）；先记下面板的框 `:537` | 已有 |
 | 纸条从面板的正文那一块起飞（去掉顶上「记到哪」和底栏） | 866e0d26 AppDelegate+Notes `flyNote` | `NoteCaptureWindow.cs:565`（去掉顶上 44、底栏 36，至少 40） | 已有 |
 | 走弧线：x 0.42 s、y 0.50 s（两轴时长不同）；尺寸 0.45 s 缩成一道色条那么大 | 866e0d26 NoteFly.swift | `KittyTools.Core/Notes/NoteDeckLayout.cs:573` Flight；单测 `QuickNoteFliesInAnArc` | 已有 |
-| x、y 是 bounce 0.10 的弹簧 | 866e0d26 NoteFly | 不跟：SpringEase 的回弹那一支在 0.10 时冲过 5%，纸条会飞出屏幕边再回来；用不回弹的缓出（mac 的真弹簧冲过头只有千分之一点几，看不出差别）——`NoteDeckLayout.cs` Flight 的 ponytail | 不跟（近似） |
+| x、y 是 bounce 0.10 的弹簧 | 866e0d26 NoteFly | Core `NoteDeckLayout.cs:573` `Flight`：x spring(0.42, 0.10)、y spring(0.50, 0.10)、尺寸 spring(0.45, 0)（同 mac flySlide / flyRise / flyFrame） | **复查补上** |
 | 纸色 0.4 s 缓入换成色条色 | 866e0d26 NoteFly | `NoteDeckLayout.cs:573`（Tint）→ `KittyTools/Notes/NoteFly.cs:81` | 已有 |
-| 圆角从卡片的圆角收到色条的半高 | 866e0d26 NoteFly | `NoteFly.cs:75`、`:85`：DWM 大圆角，缩到 24 DIP 以下换小圆角 | 不跟（部分）：DWM 只有大小两档圆角，不能逐帧改半径 |
-| 纸条上的标题（15 半粗）、一行摘要（13）、顶上 4 的色带、阴影，头 0.2 s 淡掉 | 866e0d26 NoteFlyView | 不跟：纸条是一扇 Win32 纯色小窗（透明的 WinUI 窗在用户机器上是白的、也接鼠标），不写字、没阴影；`NoteFly.cs` 文件头 ponytail | 不跟 |
+| 圆角从卡片的圆角收到色条的半高 | 866e0d26 NoteFly | `NoteFly.cs` 重写成 Notice 那种透明舞台、自己画纸，圆角逐帧收到色条的半高 | **复查补上** |
+| 纸条上的标题（15 半粗）、一行摘要（13）、顶上 4 的色带、阴影，头 0.2 s 淡掉 | 866e0d26 NoteFlyView | `NoteFly.cs`：纸条上标题、一行摘要、顶上色带、阴影，头 0.2 s 淡掉（透明舞台，同 Notice） | **复查补上**（第一次露面闪不闪要上机看） |
 | 0.65 s 落进去（y 那根弹簧这时才停稳） | 1d07ba73 NoteFly.duration | `NoteDeckLayout.cs:553` FlightSeconds、`NoteFly.cs:125` | 已有 |
 | 纸条不接鼠标、不抢焦点、在最上面 | 866e0d26 NoteFly.makePanel | `NoteFly.cs:28`（TOPMOST、NOACTIVATE、LAYERED + TRANSPARENT 点穿、TOOLWINDOW 不进 Alt+Tab） | 已有 |
 | 不出声、没有角标 | 866e0d26 | 没有声音、没有角标 | 已有 |
@@ -965,10 +999,10 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 拿到落点时那一道先藏起来（让出位置），中途重画也藏着 | 866e0d26 NoteDeckPill `awaited` | `KittyTools/Notes/NoteDeckWindows.cs:366`（藏）、`:346`（Update 重画时照藏） | 已有 |
 | 落进去：那一道从 0.3 倍弹出来（pop） | 866e0d26 PillView.arrive | `NoteDeckWindows.cs:408`（PopFrom 0.3 → 1，pop 曲线） | 已有 |
 | 药丸顺着长边鼓到 1.12 → 0.98 → 1（0.3 / 0.65 / 1 处，easeOut / easeInOut / easeInOut，0.4 s） | 866e0d26 PillView.arrive swell | `NoteDeckWindows.cs:409` → `NoteMotion.cs:183` Swell；`NoteDeckLayout.cs:549–550` | 已有（鼓的是那排色条，见下一行） |
-| 鼓的是药丸本身（底和色条一起） | 866e0d26 `body.add(swell)` | 不跟（部分）：药丸是一扇亚克力小窗，窗口本身鼓不了，鼓的是里面那排色条 | 不跟 |
+| 鼓的是药丸本身（底和色条一起） | 866e0d26 `body.add(swell)` | 药丸是一扇亚克力小窗，窗口本身鼓不了，鼓的是里面那排色条 | 不跟（复查认可） |
 | 2 秒还没落进来也弹出；兜底只认自己那一次（连记两条落进同一道时不在后一张半路上弹出） | 866e0d26 / 1d07ba73 `awaits` 计数 | `NoteDeckWindows.cs:371`：一个 2 秒的计时，每次 AwaitArrival 重新起（只认最后那一次）；纸条窗口建不成时当场落（`NoteFly.cs:67`） | 已有 |
 | 飞了就不出「已记下」（HANDTEST 20） | 866e0d26 NoteCapture save | `NoteCaptureWindow.cs:543` | 已有 |
-| 飞了给读屏说「已记下，在屏幕边缘的便签里」（HANDTEST 26） | 866e0d26 `Island.announce` | 不跟（替用户定）：读屏开着时**不飞**、照旧出「已记下 · 标题 · 打开」（提示自己会播报、还带「打开」；从刚收起的面板发的读屏通知不保证念得出来）——`NoteCaptureWindow.cs:558` | 不跟 |
+| 飞了给读屏说「已记下，在屏幕边缘的便签里」（HANDTEST 26） | 866e0d26 `Island.announce` | `NoteCaptureWindow.cs:592` FlyAway 读屏开着照样飞；落进去时药丸念「已记下，在屏幕边缘的便签里」（`NoteDeck.cs:660` → `NoteDeckWindows.cs:415`） | **复查补上**（主会话定） |
 | 一直展开（没有药丸）→ 不飞、照旧出提示（HANDTEST 23） | 866e0d26 awaitArrival 看 pill | AlwaysFanned 时没有药丸窗：`NoteDeck.cs:575`；Landing 拿不到 `_pill` → null | 已有 |
 | 不显示药丸 → 不飞、出提示（HANDTEST 24） | 866e0d26 `hidesPill` | `NoteDeckWindows.cs:357`（`_hides`） | 已有 |
 | 关掉「屏幕边缘」→ 不飞、出提示，「打开」在全部便签窗口里打开（HANDTEST 24） | 866e0d26 | 关着时一叠都不放 → `NoteDeck.cs:183` 找不到；提示照旧（`NoteCaptureWindow.cs:543` 之后那段） | 已有 |
@@ -987,7 +1021,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 |---|---|---|---|
 | 新状态的方框从 0.85 倍弹回原大（pop 曲线） | 9686a467 `Notes/NoteTaskPop.swift` play | `KittyTools/Notes/NoteEditor.TaskPop.cs:90` | 已有 |
 | 换到「完成」时对勾晚 0.05 s、用 0.2 s 从左往右画出来（easeOut） | 9686a467 NoteTaskPop `strokeEnd` | `NoteEditor.TaskPop.cs:93`：把 ☑ 叠在空方框 ☐ 上、用裁切从左往右露出来（`NoteMotion.cs:206` RevealFromLeft，0.05 s 后 0.2 s 缓出） | 已有（做法不同：方框是字，见下一行） |
-| 方框是自己画的圆角方框、对勾是描出来的线 | 9686a467 NoteTaskBox | 不跟：Windows 的方框是 RichEdit 里那个字本身（Segoe UI Symbol），盖的那一块用同一个字（MAC-DIFF 已记）；所以也没有 816fac93 修的「对勾画倒」那种坐标问题 | 不跟 |
+| 方框是自己画的圆角方框、对勾是描出来的线 | 9686a467 NoteTaskBox | `NoteEditor.Decor.cs:397` `TaskBoxView` 照 mac NoteTaskBox 自己画五种状态（Core `NoteStyles` TaskBoxGeometry，单测 `TaskBoxGeometryMatchesTheMac`），弹一下按 RichEdit 给的格子和基线定位（复查 B4 不再读 BaselineOffset） | **复查补上**（主会话定） |
 | 只动方框：删除线、变淡照旧当场换 | 9686a467 | 盖的那一块只有方框那一格；删除线、变淡走正常的排样式（`NoteEditor.cs:1049` 一带） | 已有 |
 | 播的时候底下那个真方框不画 | 9686a467 `poppingBox` | 盖一块纸色挡住（`NoteEditor.TaskPop.cs:80`） | 已有（做法不同） |
 | 颜色按当时的外观（深色下对，HANDTEST 11） | 9686a467 render(appearance:) | `NoteEditor.TaskPop.cs:33` BoxColor（和排样式同一份，`NoteEditor.cs:1049`） | 已有 |
@@ -1070,7 +1104,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 鼓开走 pop（带一点弹），缩回走 retract（不过冲） | `IslandView.curve`：`isPeeking ? pop : retract` | 原来两头都走 island → `NoticeActivities.cs:714` `peeking ? Pop : Retract` | **补** |
 | 鼓开时形状照旧两头半圆 | 刘海屏的耳朵另有底角；胶囊 `min(18, h/2)` | 原来半径一直是收着时的 16、鼓开高 37 时不是半圆 → `Notice.cs:981` 用这一刻的高 / 2 | **补** |
 | 正在播放：停上去右边换成播放 / 暂停，点它直接切、不展开 | 右耳是按钮，`hoverExpands(onMedia:)` 右耳不算 | `NoticeActivities.cs:374`（点右边切换）、`FillWings` 停着时换 `_wingPlay` | 有 |
-| 停在耳朵上自动展开（设置「停在刘海上自动展开」打开时） | `hoverExpands` | Windows 停上去不展开、点了才展开（MAC-DIFF 原有；那个开关在设置页，不归这块） | 不跟（设置页） |
+| 停在耳朵上自动展开（设置「停在刘海上自动展开」打开时） | `hoverExpands` | 机制做了：`NoticeActivities.cs:722` `ArmHoverExpand` / `:746` `HoverExpand`，停够 `IslandHoverDelay`（0.1–3 秒）展开最要紧的活动，停在正在播放右边的播放钮上不展开（mac hoverExpands(onMedia:)）；设置 `Settings.IslandHoverExpands`（默认关）/ `IslandHoverDelay`（0.3）。**同步对照表和设置页那两行没接**：子任务改 SettingsSyncMap / SettingsSyncFields 时被权限挡下，主会话没有替它改，等用户点头（§8 开头） | 机制**复查补上**；开关没接（待用户） |
 | 展开成卡片前先往里缩一下（85 ms，每侧 4、上 3，easeIn） | `Island.anticipation`、`anticipates(from:)`：**没刘海的胶囊不缩**；2026-12-10 起点开 / 往下推开也不缩，只留给停着自动展开 | 顶部提示是 mac 的胶囊那一支（不缩）；活动胶囊是点开（mac 点开也不缩） | 不适用（同 mac 不缩） |
 | 减弱动态效果：没有那一缩、鼓开直接到位 | `curve` 为 nil | `Notice.cs:982` `MotionCurves.Effective(curve, Reduced)` 为空时直接到位 | 有 |
 | 滑动切歌时伸出去那一截的箭头位置跟着鼓起的宽 | `wings()` 的 `stretch` | Windows 胶囊上没有两指滑切歌（滚轮在卡片上是换活动） | 不适用 |
@@ -1088,7 +1122,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 展开着（卡片）时接拔：卡片照样摆对，收起后缩回胶囊 | HANDTEST 5 | `:732` 卡片开着按展开的样子摆 | 有 |
 | 挂着的那条跟着指针换屏（那块屏拔了也找得回） | `followPointer`（issue #51） | `Notice.cs:1529-1543` 每秒看一眼 | 有 |
 | 写日志 | `Log.island`「重摆一次」 | `notice.rehome lost=…` | 有 |
-| 任务栏挪位置、自动隐藏开关（工作区变了，没换屏） | mac 菜单栏变化也走 `didChangeScreenParameters` | `ShellRuntime.cs:1701` 的 SPI_SETWORKAREA 只重摆便签那叠，**没叫 `NoticeHost.DisplaysChanged()`**：胶囊停在旧工作区顶上（任务栏挪到顶上时压在它上面）直到下一条 | 不跟（`ShellRuntime.cs` 不归这块：请主会话在那个分支里加一行 `NoticeHost.DisplaysChanged();`） |
+| 任务栏挪位置、自动隐藏开关（工作区变了，没换屏） | mac 菜单栏变化也走 `didChangeScreenParameters` | `ShellRuntime.cs:1705` SPI_SETWORKAREA 分支已经调 `NoticeHost.DisplaysChanged()`（71dd843d），复查时核过 | 有 |
 | 跨缩放不同的屏重摆 | Retina / 非 Retina 由 AppKit 管 | `Place` 用目标屏的缩放算像素；WinUI 换屏时还会按 WM_DPICHANGED 的建议框改一次大小，两者谁后到要上机看 | 待核验 |
 | 合盖只用外接屏时耳朵进菜单栏那一项；「显示在：主显示器」画出来的刘海 | HANDTEST 6、7 | Windows 没有菜单栏、没有刘海 | 不适用 |
 
@@ -1100,7 +1134,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 卡片至少和收着那一行一样宽 | `CardLayout(minWidth: rowWidth − 36)` | `Notice.cs:955-959` `Math.Max(收着的宽, 展开的宽)` | 有 |
 | 图标、标题靠左，按钮和 × 在右上角 | `Spacer(minLength: 12)` | `Notice.cs:369` 第一行是 Grid、字那一列占剩下的宽（92c7f5e7） | 有 |
 | 收着那一行照旧居中 | — | `_cardRect` 居中 | 有 |
-| 外部推送卡片最下面一行「来自「X」」+「不再接收」，上面一条白 0.14 的发丝线、左右撑满，下留 12；左 11 号 white 0.45、右 11 medium white 0.75 | `originRow` / `IslandRule` | 外部推送那份对照（2d438062，R241）定成了**来源写在说明第一行、「不再接收」是收着时不露的按钮**（`PublicLinks.cs:498-539`、`NoticeAction.Tucked`），卡片里没有单独的那一行，也就没有细线 | 不跟（归外部推送那份：要照 mac 单独一行 + 细线，得 `PublicLinks` 把来源单独交给 `NoticeHost`、Notice 画一行，两个文件一起改；建议主会话拍板） |
+| 外部推送卡片最下面一行「来自「X」」+「不再接收」，上面一条白 0.14 的发丝线、左右撑满，下留 12；左 11 号 white 0.45、右 11 medium white 0.75 | `originRow` / `IslandRule` | `Notice.cs:516-563` `_originRow`：说明下面 1 DIP 发丝线（white 0.14）、间距 10、左「来自「X」」12 号 white 0.45（放不下中间截）、右「不再接收」12 号 Medium white 0.75，底下 12；只在展开的卡片里露。来源不再写进说明（`PublicLinks.Show` 只交 body + `NoticeSource`），说明写满 4 行也冒充不了（复查 C §7.2 #98） | **复查补上** |
 
 ##### 协调方补的两条
 
@@ -1114,7 +1148,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 卡片不变宽、第一行一点不挪，说明在这个宽里折行 | `CardLayout(firstRowOnly: true)` | `Notice.cs:955-959` 只按第一行定宽、按这个宽量高 | 有 |
 | 停上去时其余按钮、× 不再淡入一遍 | 同一个视图 | `Notice.cs:1300-1305` 挂着的只淡入说明 | 有 |
 | 标题、说明放不下时两个按钮都算进去截 | `rowRoom(buttons: 全部)` | `Notice.cs:1065-1081` 挂着的算全部按钮 | 有 |
-| 双指往上滑 = 知道了 | reminders.md | Windows 拿不到不激活窗口上触控板两指滑的阶段（滚轮分不出是触控板还是鼠标、没有「推上去」的跟手过程），误碰就把提醒当处理了 | 不跟 |
+| 双指往上滑 = 知道了 | reminders.md | `NoticeActivities.cs:1045` 顶部样式、竖直往上、是触控板（`PointerDeviceType.Touchpad` 或不是 120 的整数倍，复用 Core `WheelInput.Notched`）攒够 120 就 `Dismiss()`：挂着的提醒 = 知道了、问的那条 = 这次不允许、活动卡片合回胶囊；鼠标滚轮往上照旧换活动；底部样式不认。没有 mac 跟手缩回、推过一半松手才收的过程（长期例外） | **复查补上**（没有跟手那一段） |
 | 倒数：设了图标的左边画它的表情（静止的那一帧，15） | 拍板 C5、`IslandActivity.leading` | `NoticeActivities.cs:625-634` `StatusEmoji.Still(id, 15, dark: true)`；Countdown 那一行协调方已经加了 | 有 |
 | 深色上要垫浅底的那两个表情照垫 | `StatusPresetIcon` | `StatusEmoji.Still(dark: true)` 按 `NeedsPlate` 垫 | 有 |
 | 换了表情才重建，倒数每秒刷新时不重建 | — | `_wingEmojiSymbol`（`:628-632`） | 有 |
@@ -1122,7 +1156,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 点开的卡片前导照旧是闹钟（不是表情） | 「卡片前导照旧用 symbol」 | `NoticeActivities.cs:841` 用 `Glyph` | 有 |
 | 右边：10 分钟以上「42分」（往上取整、每分钟换），10 分钟以内「9:42」，最后 1 分钟强调色、不闪 | reminders.md「耳朵上的倒数」 | Core `CapsuleActivities.WingReading` / `IsClosing`（单测在 `CapsuleActivityTests`），`NoticeActivities.cs:657-659` | 有 |
 | 右边的字白 85% | 同上 | 原来白 90%（`HudTextMuted`）→ `NoticeActivities.cs:659` 217/255 | **补** |
-| 字 11 中粗 / 往下滚 | 同上 | 12 号 SemiBold（刻度最小 12）；不滚（MAC-DIFF 原有：TextBlock 没有等宽数字、滚字没做） | 不跟（原有例外） |
+| 字 11 中粗 / 往下滚 | 同上 | `NoticeActivities.cs:715` `TickerText` 12 号 SemiBold（刻度最小 12，PLAN-v7 §2.1 换算，不算不对齐）、等宽数字、变的那几位滚（计时往上、倒数往下） | **复查补上** |
 | 读屏：胶囊念标题、读数 | `accessibilityLabel` | `NoticeActivities.cs:647` | 有 |
 
 ##### 顺带查出来的
@@ -1171,7 +1205,10 @@ D8. **挂着的按钮**：轻提醒到点 → 一出来就并排「稍后 N 分�
 ## 8. 整体对一遍 mac（PLAN-v38 §0）
 
 三份子任务的报告原样收在这里（提交 `9a3a7943` `eea8ed9f` `92c7f5e7`）。每份：逐处对照、做不到的原因、没做的、MAC-DIFF 去留、编译后先核对的、手测草稿。
-要用户定的三件：① 便签打开时 0.97、便签墙悬停 1.02 的「从小放大」和 0.1.0 定的「全 App 不做从小放大」冲突，这次没动；② 提示默认还在底部（新规矩下「Windows 习惯」不算理由，建议新装默认顶部或底部也换成岛的样子）；③ 主界面字号 12（mac 11）是 PLAN-v7 §2 全 App 的刻度，要改得整张表一起改。
+原来要用户定的三件，复查时主会话按 12-11 的规矩定了：① 便签打开时从 0.97 放大、便签墙悬停 / 拖着 1.02 **照 mac 做了**（`fdf1c56b`）；
+② 提示默认位置：查了 PLAN-v27 I1，用户 2026-11-26「全部按推荐」拍的就是「做成选项、默认屏幕底部」，**照留**，MAC-DIFF 写「用户拍板」（那次是整页按推荐，§9.4 再提一句）；
+③ 主界面 12 号字、胶囊读数 12 号是 PLAN-v7 §2.1 的换算（13→14、11→12、最小 12），**不算不对齐**。
+下面三份报告是复查前原样收的；它们「做不到 / 没做」里复查后改掉的，见 §9.1「另外 14 条」和各行状态，报告正文不动。
 「归 `Shell/Notice.cs` 的」那几条主会话已经做了（挂着的提醒按钮一开始就并排露着、倒数胶囊画提醒的表情，`92c7f5e7`）；新界面字已经加进英文表、不再用的删了。
 
 ### 8.1 便签各窗口
@@ -1631,3 +1668,119 @@ H10. **挂着的提醒**（顶部、底部各走一遍）：建一条 1 分钟�
 H11. **提醒倒数的表情**（要提醒那边加上 `Emoji` 那一行后）：给一条一次性提醒挑一个表情、设在半小时后 → 顶部胶囊左边是那个表情（不动），没挑表情的是闹钟；点开卡片，卡片左边照旧是强调色圆底上的闹钟。
 H12. **正在播放的卡片**：放歌、点胶囊展开 → 卡片比原来宽一点（360）、四周留得多一点，歌名白、第二行灰；录屏计时的卡片左边是红圆白录制记号。
 H13. **App 快捷键面板**：按住 Ctrl 弹出 → 整块（连顶上一行）淡入、往下落一点，行距比原来紧一点（22）；没有能读的菜单的程序 → 中间那句话那块小一点；栏宽照旧按最长一行量。
+
+## 9. 独立复查之后的修补（2026-12-11 晚）
+
+复查给了 A 21 条、B 5 条、C 53 条（「不跟」逐条下结论，站不住 33）、另 14 条；主会话的决定见 §8 开头和下面。**都没编译、没跑单测**（这台 Mac 没有 .NET）。
+子任务的逐条报告（文件:行、编译后先核对、要上机看的、手测草稿全文）在共享笔记夹 `side-session-notes/local_f4b36c6b…/block7-review-{explorer,notes,capsule,misc,reminders}.md`。
+
+提交：`0fcf7df0`（A1）、`ca550875`（外部推送认发送方）、`e8c0d35a`（资源管理器右键）、`5322e120`（顶部胶囊、外部推送的提示）、
+`ba01a991`（更新、崩溃提示、保持唤醒、主界面、快捷键面板）、`5cc30a6c`（提醒「开会、通话时」、状态屏，连同共用件）、`fdf1c56b`（便签），PLAN 这一节随最后一个提交。
+
+### 9.1 逐条结论
+
+**A（21 条，全做了）**
+
+| # | 怎么改的 | 提交 |
+|---|---|---|
+| A1 高危 | `Program.Main` 第一步看参数里有没有 `--link`（不管位置、大小写），有就只走 `Link`：参数必须正好「--link 网址」两个（Core `PublicLinkRules.LinkArgument`），别的开关一律不看；单测 `LinkLaunchTakesExactlyTwoArguments` 锁住引号注入的拆法 | 0fcf7df0 |
+| A2 | explorer.exe、rundll32.exe 进中转名单；发送方在 Windows 目录里的 openUrl 只开 https / http（`NotifyLink.Opens` 的 windowsDirectory） | ca550875 |
+| A3 | `NoticeHost.ShowAsk`：两个按钮一开始并排露着、没有 × | 5322e120 |
+| A4 | 「Kitty Tools ›」根键写收进去的项 OR 起来的 AppliesTo（全是只选一张才出的写 Single） | e8c0d35a |
+| A5 | `ImageCodec.AnyToPngAsync(upright: true)` 按 EXIF 转正；翻译 / 钉图 / 拷贝图中文字都走它（要上机核） | e8c0d35a |
+| A6 | 一行 / 胶囊 islandGrow（0.42 / 0.12）、展开 islandBloom（0.38 / 0.39） | 5322e120 |
+| A7 | `ShowOutside` 返回出没出来，出来了才响 | 5322e120 |
+| A8 | 浏览器发来的在 `Program.Link` 里直接退出 | 0fcf7df0 |
+| A9 | 浏览器另认 RegisteredApplications 里登记了 http / https 的全部程序 | ca550875 |
+| A10 | 崩溃提示等 `NoticeHost.HoldsAny`（外来的带按钮的也等） | ba01a991 |
+| A11–A16 | 勾上的卡片立正；多选时工具栏不变、底部浮整批胶囊；工具栏三组；删除类图标禁用时灰；浮动便签固定钮提示带后半句；快速记一条发丝线通栏 | fdf1c56b |
+| A17 | `ExplorerMenuRules.PinFrame`：让开已有钉图、错开 24 × 缩放 | e8c0d35a |
+| A18 | 自己点检查更新：带「更新」、后半句「已发布」、跳过的说怎么取消；关于页补「取消跳过」 | ba01a991 |
+| A19 | 保持唤醒命中的进程 `ProcessIdToSessionId` 比本会话 | ba01a991 |
+| A20 | 岛上按钮按下缩 0.96 淡 0.8，点胶囊整座缩一下再弹 | 5322e120 |
+| A21 | 照 mac d59f21eb 删主界面单色图标（设置行、属性、搜索、同步 C 组 −1） | ba01a991 |
+
+**B（5 条）**：B1 编辑卡拆三层（阴影和 z 在垫底的纸上，入场只动编辑区的合成层；全仓库 grep 过只有这一处混用）`fdf1c56b`；B2 快捷键面板看外面点击的钩子等头一帧画完再挂、按住时先在藏着的窗口里排好 `ba01a991`；
+B3 没按钮的外来提示不再多宽 10 `5322e120`；B4 方框自己画了、不再读 BaselineOffset，不用核了 `fdf1c56b`；B5 行为同 mac 不改，手测 3263 加了全屏反作弊游戏那一句。
+
+**C（53 条）**：站不住的 33 条改了 32 条，状态在 §7 各行写成「复查补上」；剩下 1 条是 §7.5「停上去自动展开」——机制做了，开关没接（§9.4）。
+站得住的 20 条照旧不跟（§7.1 #14 #60 #65；§7.2 #17 #55 #91 #102 #117；§7.3 1.2 日程 5 条、1.1 新开的程序 5 秒看一次那一半；§7.4 鼓的是色条；以及表里原来就写清的几条）。
+§7.3 1.2「后台那句」改成不适用（Windows 的提醒是功能、不是插件，没有插件卡片那一句）。
+
+**另外 14 条**
+
+| 条 | 结论 |
+|---|---|
+| §2.5 收着只露「允许」 | 改了（A3） |
+| §2.4 来源写在说明第一行 | 改了：单独一行 + 细线，提示前面画来源图标、语气做角标 |
+| §8.1 工具栏在标题栏下一行 | 改了：ExtendsContentIntoTitleBar + SetTitleBar，给系统三个钮让位（要上机核拖动区） |
+| §8.1 分段选中强调色底 | 改了：中性的浅色凸起 |
+| §8.1 打开的便签和预览卡不淡 | **做不到**：要淡窗口就得透明，透明窗口没有 DWM 的阴影、自己画的阴影那圈要么接鼠标要么被裁，分层窗口调透明度在 WinUI 上会闪；留了阴影 |
+| §8.1 引用竖线 / 代码块圆角底 / 图片把手 | 改了：正文上下各叠一层画（`NoteEditor.Decor.cs`），把手能拖改宽、松手才换 |
+| §8.1 0.97 / 1.02 | 改了（主会话定） |
+| §8.2 不遮屏胶囊没有举手符号 | 改了：照 hand.raised.fill 画的路径 |
+| §8.2「没做」7 条 | 做了 6 条；表情素材 256 / 24 没换（量了：自带 29 个 13 → 64 MB、每张图集显存 4–5 → 21 MB，表情包也得重出重发，等用户定） |
+| §8.3 端口页没项目目录 | 改了：读 PEB 的 CurrentDirectory，行高 62；选中高亮在行间滑也做了 |
+| §8.3 详情只在尾巴截断 | 改了：收着那一行中间截断 |
+| §8.3 收起 0.14 s 缓入 | 改了：retract 弹簧 |
+| §8.3 展开时没阴影、内容进出没模糊 | 阴影做了（LayerVisual + DropShadow，舞台放宽 24）；模糊**没做**（每次换内容要把内容抓成表面再套 Win2D 模糊，抓的那帧不同步会闪、做坏了提示全空白，Mac 上验不了） |
+| §8.3 主界面字号、提示默认位置 | 字号是 PLAN-v7 换算，不算不对齐；提示默认位置照留（用户拍板，见 §8 开头） |
+
+主会话另加的几件：开会、通话时那一档照 mac 做了（`5cc30a6c`，§1 第 4 行）；外部推送签名者认发行商、全屏 / D3D / 演示模式不问不弹、一声最多 5 秒（`ca550875`）。
+
+### 9.2 共用件和同步键
+
+- 同步：**Shared +2**（remindersDuringFocus、remindersDuringCalls → 132），**C 组 −1**（HomeIconStyle → 26）。`SettingsSyncTests` 跟着改了。
+- `App/Settings.cs` 新属性：`FinderRecentFolders`（这台电脑自己的，不导出不同步）、`RemindersDuringFocus` / `RemindersDuringCalls`、`IslandHoverExpands` / `IslandHoverDelay`（没进同步表，§9.4）；删 `HomeIconStyle`。
+- 碰了别的块的文件（最小改动）：`Screenshot/PinWindow.cs`（块 4：只读的 `ImageCenter`、`PinHost.Centers`）、`Settings/SettingsWindow.cs`（块 6：关于页「取消跳过」）、
+  `Settings/SettingsWindow.Home.cs`（块 6：删单色那一行）、`Shell/Ui/KindTile.cs`（删单色重载；`Geometry` 改 internal）、`Shell/Ui/TickerText.cs`（加可选字重）、
+  `Reminders/ReminderSound.cs`（`Play` 加可选 `limitSeconds`）、`Shell/Motion.cs`（减弱动态效果时 snap / glide 直接出现）。
+- L10n：五个区之间 grep 过没有重复的 key；删掉的都是没人再用的。
+
+### 9.3 编译后先核对（各报告里最要紧的几条，全文见报告）
+
+1. `Program.Link` 的 `is not { } url || … is not { Browser: false } sender` 写法；`PublicLinks.Signer.cs` 的 WinTrust 结构体、`CRYPT_PROVIDER_SGNR` 第 16 字节读证书链（x64 / ARM64）；
+   单测 `NotifyLinkTests`（参数、Opens、PublisherKey、IsQuiet）。
+2. `NoticeHost.ShowOutside` / `ShowAsk` / `HoldsAny` 新签名，`ShowFor` 删了、`NoticeAction.Tucked` 删了；`LayerVisual` + `DropShadow` 的阴影被不被窗口切成直边。
+3. `ExplorerIcons.cs`（Win2D 线程池里画、SaveAsync）、几个新 LibraryImport（CreateFileW、DeviceIoControl、SHGetStockIconInfo）、`ExplorerPreviewBox : Grid`。
+4. `RunningProcesses.WorkingDirectory` 读 PEB 的偏移；`KeepAwakeHost` 的 `Process.EnableRaisingEvents` 在 AOT 下零警告；`AppShortcutsWindow.Prepare` 藏着的窗口 `UpdateLayout` 真排好了。
+5. `StatusScreenView.BlurGlyphs`（GaussianBlurEffect + 背景画刷）、`ReminderCenter` 的 `RegisterPowerSettingNotification`、`MicrophoneUse` 读 ConsentStore。
+6. 便签：标题栏拖动区和工具栏钮能点；`SpringScalarNaturalMotionAnimation.Period` 的含义（摆的快慢）；正文叠层跟滚动的正负号；`GetRect(AllowOffClient)`；透明舞台第一次露面闪不闪。
+7. 全量单测：新加 `ReminderCallsTests`、`ExplorerMenuTests` 四个、`StatusScreenTests` 两个、`SpringStateCarriesVelocity`、`TaskBoxGeometryMatchesTheMac`、`PortRowsShowProjectDirectory`；`SettingsSyncTests`、`SettingsIndexTests`、`L10nTests`。
+
+### 9.4 等用户定 / 没做
+
+1. **「停在胶囊上自动展开」的开关没接**：机制在 `NoticeActivities.cs:722`，读 `Settings.IslandHoverExpands`（默认关，同 mac）/ `IslandHoverDelay`；
+   子任务往 `SettingsSyncMap.cs` / `SettingsSyncFields.cs` 加这两个同步键（键照 mac，Shared +2）时**被权限挡下**，主会话没有替它改。要接的话：两个同步键 + 设置 › 通用「顶部胶囊」两行 + SettingsIndex 登记（现成的代码在 capsule 那份报告里）。
+2. 状态屏动画表情换 256 像素 / 24 帧：包 +50 MB、每屏 +16 MB 显存，表情包要重出重发 release。
+3. 提示默认位置：PLAN-v27 I1 是那一页「全部按推荐」时一起定的；12-11 的规矩下要不要改成新装默认顶部，用户再看一眼。
+4. 关于页跳过了的版本 mac 只给「取消跳过」「更新内容」，Windows「更新并重新打开」按钮照旧在（没动）。
+5. 启动器 `port` 的行也带项目目录（mac 带）这次没做，`RunningProcesses.WorkingDirectory` 能直接复用。
+6. HANDTEST 2315、2319、2321 写着主界面「单色图标」，要改（2319 整条作废）。
+
+### 9.5 手测（编号主会话排，暂写 V1 起；外部推送的接在 §4 3235a–d）
+
+- V1 资源管理器：右键 txt，「Kitty Tools ›」里每项前面是分类色方块（拷贝蓝、移动复制橙、压缩棕、自定菜单灰齿轮），第一层同样；关掉「菜单里显示图标」整棵菜单没有图标。
+- V2 设置页每一行行首是同色方块，预览也画；把收进去的项只留翻译图中文字和钉到屏幕 → 右键 txt 没有「Kitty Tools ›」，右键 PNG 有。
+- V3 右键 zip 第一层没有「压缩为」；预览切到「压缩包」那一行写「压缩包不出」。选 zip + txt 分别右键各试一次，记下有没有。
+- V4 「移动到 ›」：桌面、文档、下载、最近选过的、插着的 U 盘、最后「选择文件夹…」；插拔 U 盘一两秒内跟上；VHD、网络盘不列。
+- V5 手机竖拍的 JPEG 钉到屏幕是竖的、翻译认得出；OneDrive 仅联机的图说「还没从云盘下载」、没被下载；200% 屏连钉三张错开 48 像素、让开已有的钉图。
+- V6 讲述人 Tab 到预览只读「右键菜单预览」一次；设置 › 资源管理器右键 › 高级 那一行上面有「压缩和解压」。
+- V7 外部推送问的那条：左边是程序图标（命令行是灰底命令提示符），「不允许」「允许」一出来就并排、没有 ×；30 秒不点自己收。
+- V8 外来提示展开：说明下面一条细线，左「来自命令行」、右「不再接收」；body 第四行写「来自「微信」」冒充不了；warning / error 图标右下角挂小圆「!」；没有 openUrl 时不多宽。
+- V9 全屏时藏起来开着、全屏视频时推一条带 sound 的 → 不出不响。
+- V10 顶部胶囊：按钮按下缩一点淡一点；点录音计时胶囊整座缩一下再展开；触控板两指往上滑收提示 / 挂着的提醒算「知道了」；读数等宽、只滚变的那位；展开有阴影；长路径中间截断；收起是弹簧。
+- V11 「上次意外退出了」等着正露着的带按钮的外来提示走了才出；走 GitCode 的机器上按钮是「拷贝崩溃信息」，剪贴板里有全部帧、资源管理器选中记录。
+- V12 有新版本时托盘「检查更新」→ 摘要 +「Kitty Tools x 已发布」，带「更新」「跳过这个版本」；跳过后再点 → 「已跳过这个版本，到 设置 › 关于 里能取消跳过」；关于页「取消跳过」管用；托盘「更新到 x」下面一行灰字摘要。
+- V13 保持唤醒：关掉名单里的程序 1 秒内说退出了；另一个登录用户开着名单里的程序，这边不保持唤醒。
+- V14 主界面设置没有「主界面的图标」；旧导出文件带 HomeIconStyle 导入不报错。
+- V15 App 快捷键：菜单很多的程序里按住 Ctrl 到点，面板出来那一下鼠标不卡；开着时点外面能收；按住 Ctrl 再按 Shift，不带 Shift 的行 0.12 s 淡下去。
+- V16 端口页：`python -m http.server` 那一行名字下面是它的目录（家目录写 ~）；↑↓ 时高亮在行间滑。
+- V17 提醒「开会、通话时」：开着通话软件说话 5 秒内副标题变「现在：正在开会…」；到点只挂在顶部胶囊上、不响，挂断约半分钟后弹出来；选「先不提醒，开完再响」开会时什么都不出；提示在底部时照弹不响；详情「开会、通话时也照常提醒」的那条照常；Kitty 自己录音不算。
+- V18 Mac 同步：Windows 选「照常提醒」→ Mac 的「开会、通话时也算专注模式」关掉、专注那一档不变。
+- V19 状态屏：没选表情的不遮屏胶囊是白色举手；30 字的标题先缩、缩到一半才截；全屏提醒那行小字粗一档；标题每个字从模糊里浮出来；熄屏（没锁）时边框收起；20 个状态时呼出面板选中那一行露着、↑↓ 跟着滚；不遮屏收着是 40 × 40。
+- V20 便签：工具栏在标题栏那一行、能拖窗口；分段选中是浅色凸起；墙上 Ctrl 点两张都立正、底部浮出整批胶囊、工具栏不变；删除钮没选中时灰。
+- V21 便签：点墙上一张，一块纸从卡片长到中央；悬停卡片放大 1.02；甩着停下冲过竖直再摆一两下、换向顺；Ctrl+1 / 2 交叉淡变；左栏能拖宽。
+- V22 便签：Alt+N 记一条，纸条带标题、摘要、色带、阴影沿弧线飞进药丸；讲述人开着照飞、落下念「已记下，在屏幕边缘的便签里」。
+- V23 便签正文：五种任务方框自己画的、点了弹一下；引用左边一条竖线；代码块整块圆角底；点图出把手、拖宽松手生效、Ctrl+Z 回来。
+- V24 系统关了动画效果：提示、主界面、翻译浮窗、快捷键面板直接出现（不淡入）。
