@@ -296,6 +296,7 @@ public static partial class L10nTable
         ("片段设置（Ctrl+,）", "Snippets settings (Ctrl+,)"),
         ("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来", "Press Ctrl+K on another item and choose “Move to Collection” to add it here."),
         ("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响", "Select an item and press Ctrl+D to favorite it; favorites aren’t affected by how long history is kept"),
+        ("没有匹配的转换", "No matching transforms"),
         ("没有匹配的条目 ·", "No matching items ·"),
         ("还没有剪贴板历史，复制点什么就会出现", "No clipboard history yet. Copy something and it shows up here"),
         ("再按一次删除键移除这个标签", "Press Delete again to remove this tag"),

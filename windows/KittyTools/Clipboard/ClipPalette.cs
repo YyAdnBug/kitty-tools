@@ -1,6 +1,7 @@
 // 剪贴板面板里浮起的菜单（照 mac Shell/ActionMenu.swift）：Tab 的筛选面板和 Ctrl+K 的操作面板都是它；启动器的 Ctrl+K 也用它（PLAN-v9-launcher D2）。
-// 画在面板自己里面（不是系统菜单：焦点一直留在搜索框，搜索框这时用来过滤条目）。行 28：图标 16 + 名字 + 右边的键位，
-// 已生效 / 当前所在的打品牌粉 ✓，危险项用危险色，节和节之间一条发丝线；有子列表的行尾一个 ›，进去后顶上一行「‹ 上一级」。
+// 画在面板自己里面（不是系统菜单：焦点一直留在搜索框，搜索框这时用来过滤条目）。宽 260、内缩 5、材质底 + 发丝线（PLAN-v39 照 mac 对齐）；
+// 行 28：[勾选列 12] 图标 12（主文字色）+ 名字 13 ⋯ 说明 11 tertiary + 键位 11 medium secondary 的纯字 / ›；勾着的是品牌粉 ✓，
+// 危险项的图标和名字用危险色，节和节之间一条发丝线；有子列表的行尾一个 ›，进去后顶上一行「‹ 标题」。
 // ↑↓ 选、Enter 执行（子列表行是进去）、→ 进子列表、过滤词为空时 ← 回上一级；鼠标悬停选中、点击执行。
 using KittyTools.Core;
 using KittyTools.Ui;
@@ -45,20 +46,23 @@ internal sealed partial class ClipPalette : Grid
 
     public ClipPalette()
     {
-        Width = 300;
-        Padding = new Thickness(6);
+        // mac 宽 260、上下内缩 5（左右的 5 在滚动区里面，滚动条贴菜单右边）、regularMaterial 底 + 发丝线（PLAN-v39 对齐，原来 300 / 6 / 不透明）
+        Width = 260;
+        Padding = new Thickness(0, 5, 0, 5);
         CornerRadius = Theme.Corner("Kitty.Corner.Card");
-        Background = Theme.Brush("Kitty.CardSolid", Color.FromArgb(255, 251, 251, 251));
+        // 应用内的亚克力（WinUI 3 的 AcrylicBrush 只模糊窗口里垫在下面的内容 = mac 的材质）；高对比度时系统换成实色
+        Background = Theme.Brush("AcrylicInAppFillColorDefaultBrush", Color.FromArgb(255, 251, 251, 251));
         BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0));
         BorderThickness = new Thickness(1);
         Visibility = Visibility.Collapsed;
         // 不用 ThemeShadow + Translation Z：菜单浮在列表上时它可能让点击落到后面的条目上（2026-10-28 用户报点菜单穿透）；
-        // 边上一条发丝线就分得开层次。
+        // 边上一条发丝线就分得开层次（mac 另有浮起阴影 0.25 / 18 / 8，MAC-DIFF 记着）。
+        _rows.Padding = new Thickness(5, 0, 5, 0);
         _scroll = new ScrollViewer
         {
             Content = _rows,
             MaxHeight = MaxListHeight,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             IsTabStop = false,
         };
         Children.Add(_scroll);
@@ -251,14 +255,18 @@ internal sealed partial class ClipPalette : Grid
         _rowViews.Clear();
         if (_parent is { } parent)
         {
-            var back = Row(new PaletteItem(parent.Title, Glyphs.ChevronLeft, -1, null), selected: false, header: true);
+            var back = HeaderRow(parent.Title);
             back.Tapped += (_, args) =>
             {
                 args.Handled = true;
                 Back();
             };
             _rows.Children.Add(back);
+            _rows.Children.Add(Separator());
         }
+
+        // 这一级里有能勾的（筛选面板、收藏夹列表，或者哪一项勾着）：每行前面留 12 的勾选列（mac checkable）
+        var checkable = Kind == "filter" || Kind == "groups" || level.Any(item => item.Checked);
 
         var lastSection = int.MinValue;
         for (var index = 0; index < _shown.Count; index++)
@@ -266,16 +274,11 @@ internal sealed partial class ClipPalette : Grid
             var item = _shown[index];
             if (lastSection != int.MinValue && item.Section != lastSection && _filter.Length == 0)
             {
-                _rows.Children.Add(new Border
-                {
-                    Height = 1,
-                    Margin = new Thickness(8, 4, 8, 4),
-                    Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
-                });
+                _rows.Children.Add(Separator());
             }
 
             lastSection = item.Section;
-            var row = Row(item, index == _selected, header: false);
+            var row = Row(item, index == _selected, checkable);
             var at = index;
             row.PointerEntered += (_, _) =>
             {
@@ -297,14 +300,57 @@ internal sealed partial class ClipPalette : Grid
 
         if (_shown.Count == 0)
         {
+            // 空结果按是什么菜单说（mac ClipBar.actionsEmptyText）：12 号、居中、一行高
             _rows.Children.Add(new TextBlock
             {
-                Text = T("没有匹配的条目"),
-                FontSize = Theme.FontSize("Kitty.FontSize.Label"),
+                Text = EmptyText,
+                FontSize = 12,
                 Foreground = Theme.SecondaryText(),
-                Margin = new Thickness(10, 6, 10, 6),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                Padding = new Thickness(0, 6, 0, 6),
+                MinHeight = RowHeight,
             });
         }
+    }
+
+    private string EmptyText
+        => _parent is { } parent
+            // 子列表只有两种：「移到收藏夹 ›」和块 2 的「转换 ›」（PLAN-v40）
+            ? parent.Title == T("移到收藏夹") ? T("没有匹配的收藏夹") : T("没有匹配的转换")
+            : Kind switch
+            {
+                "filter" => T("没有匹配的筛选"),
+                "groups" => T("没有匹配的收藏夹"),
+                _ => T("没有匹配的操作"),
+            };
+
+    /// <summary>节和节之间一条发丝线（左右 8、上下 4）。</summary>
+    private static Border Separator() => new()
+    {
+        Height = 1,
+        Margin = new Thickness(8, 4, 8, 4),
+        Background = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0)),
+    };
+
+    /// <summary>子列表顶上的「‹ 标题」（mac headerRow）：11 semibold 的 ‹ + 12 semibold 次要色的标题，点一下回上一级（← / Esc 同样）。</summary>
+    private static Grid HeaderRow(string title)
+    {
+        var grid = new Grid { Height = RowHeight, Padding = new Thickness(8, 0, 8, 0), Background = new SolidColorBrush(Colors.Transparent) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(new FontIcon { Glyph = Glyphs.ChevronLeft, FontSize = 11, Foreground = Theme.SecondaryText(), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Theme.SecondaryText(),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        grid.Children.Add(row);
+        AutomationProperties.SetName(grid, T("返回上一级：{0}", title));
+        return grid;
     }
 
     /// <summary>选中的那行换成 Fill.Selected，其余透明（读屏状态跟着换）。</summary>
@@ -325,9 +371,9 @@ internal sealed partial class ClipPalette : Grid
         }
     }
 
-    private static Grid Row(PaletteItem item, bool selected, bool header)
+    private static Grid Row(PaletteItem item, bool selected, bool checkable)
     {
-        var enabled = item.Run is not null || item.Submenu is not null || header;
+        var enabled = item.Run is not null || item.Submenu is not null;
         var grid = new Grid
         {
             Height = RowHeight,
@@ -335,24 +381,48 @@ internal sealed partial class ClipPalette : Grid
             ColumnSpacing = 8,
             CornerRadius = Theme.Corner("Kitty.Corner.Control"),
             Background = selected ? Theme.Brush("Kitty.Fill.Selected", Color.FromArgb(18, 0, 0, 0)) : new SolidColorBrush(Colors.Transparent),
-            Opacity = enabled ? 1 : 0.45,
+            // 不能点的说明行（mac Style.disabledOpacity）
+            Opacity = enabled ? 1 : 0.35,
         };
+        // [勾选 12] [图标 16] 名字 ⋯ [说明] [键位 / ›]
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = checkable ? new GridLength(12) : new GridLength(0) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var danger = item.Danger ? new SolidColorBrush(Theme.Value(0xFF3B30, 0xFF453A)) : null;
-        grid.Children.Add(new FontIcon
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        if (!checkable)
         {
-            Glyph = item.Checked ? Glyphs.Check : item.Glyph,
-            FontSize = 13,
-            Foreground = item.Checked ? new SolidColorBrush(Theme.AccentColor) : danger ?? Theme.SecondaryText(),
+            // 勾选列 0 宽时它后面那份 8 的间距照样算：左内边距让掉 8，图标照旧从 8 起
+            grid.Padding = new Thickness(0, 0, 8, 0);
+        }
+
+        // 危险的行只染图标和名字（mac ink）；说明和键位照旧
+        var danger = item.Danger ? Theme.Brush("Kitty.Danger", Theme.Value(0xFF3B30, 0xFF453A)) : null;
+        if (item.Checked)
+        {
+            var check = new FontIcon
+            {
+                Glyph = Glyphs.Check,
+                FontSize = 11,
+                Foreground = new SolidColorBrush(Theme.AccentTextColor),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            grid.Children.Add(check);
+        }
+
+        var icon = new FontIcon
+        {
+            Glyph = item.Glyph,
+            FontSize = 12,
+            Foreground = danger ?? Theme.PrimaryText(),
             VerticalAlignment = VerticalAlignment.Center,
-        });
+        };
+        Grid.SetColumn(icon, 1);
+        grid.Children.Add(icon);
         var title = new TextBlock
         {
             Text = item.Title,
             FontSize = 13,
-            FontWeight = header ? FontWeights.SemiBold : FontWeights.Normal,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -361,27 +431,34 @@ internal sealed partial class ClipPalette : Grid
             title.Foreground = danger;
         }
 
-        Grid.SetColumn(title, 1);
+        Grid.SetColumn(title, 2);
         grid.Children.Add(title);
-        // 右边：子列表的 ›、键位，或一行小字（启动器计算结果「复制十六进制」要复制的值，mac ActionMenu 的 detail）。
+        // 说明（11 tertiary：启动器计算结果「复制十六进制」要复制的值、「来源 42」）和键位 / › 都显示（mac 两样都画）
+        if (item.Detail is { } detail)
+        {
+            var text = new TextBlock
+            {
+                Text = detail,
+                FontSize = 11,
+                Foreground = Theme.TertiaryText(),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 120,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(text, 3);
+            grid.Children.Add(text);
+        }
+
         FrameworkElement? trailing = item.Submenu is not null
             ? new FontIcon { Glyph = Glyphs.ChevronRight, FontSize = 10, Foreground = Theme.SecondaryText() }
             : item.Shortcut is { } shortcut
-                ? KeyCap.Create(shortcut)
-                : item.Detail is { } detail
-                    ? new TextBlock
-                    {
-                        Text = detail,
-                        FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-                        Foreground = Theme.TertiaryText(),
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        MaxWidth = 120,
-                    }
-                    : null;
+                // 键位是纯字（mac 11 medium rounded secondary），不画键帽
+                ? new TextBlock { Text = shortcut, FontSize = 11, FontWeight = FontWeights.Medium, Foreground = Theme.SecondaryText() }
+                : null;
         if (trailing is not null)
         {
             trailing.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(trailing, 2);
+            Grid.SetColumn(trailing, 4);
             grid.Children.Add(trailing);
         }
 
