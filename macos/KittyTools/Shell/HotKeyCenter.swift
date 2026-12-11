@@ -1134,10 +1134,11 @@ struct HotKeyHolds: Equatable {
       switch Holder(bundleID: bundleID) {
       case .terminal: String(localized: "在「终端」菜单里关掉「安全键盘输入」")
       case .iTerm: String(localized: "在「iTerm2」菜单里关掉「Secure Keyboard Entry」")
-      // 在密码框里直接提交（光标还在框里）后浏览器一直开着，点网页别处不管用，切到后台再切回前台才放掉（2026-12-11 用户实测）
+      // 在密码框里直接提交（光标还在框里）后浏览器一直开着；它在前台时在网页上点一下当场放掉，光切回去不放（2026-12-11
+      // 实测：⌘Tab 切回待 2.5 秒没放，点一下 0.1 秒放；程序切过去、给它发 ⇧ 都放不掉，合成点击会点到链接，不替用户做）
       case .browser:
-        holder.map { String(localized: "把「\($0)」切到后台再切回前台；还不行就退出它再打开") }
-          ?? String(localized: "把浏览器切到后台再切回前台；还不行就退出浏览器再打开")
+        holder.map { String(localized: "切回「\($0)」，在网页空白处点一下；还不行就退出它再打开") }
+          ?? String(localized: "切回浏览器，在网页空白处点一下；还不行就退出浏览器再打开")
       case .onePassword: String(localized: "锁定 1Password 再解锁，或者更新到新版")
       case .loginWindow: String(localized: "多半是锁屏或登录时留下的：锁定屏幕再解锁，还不行就注销重新登录")
       case .other:
