@@ -50,8 +50,7 @@ internal sealed partial class ClipPalette : Grid
         Width = 260;
         Padding = new Thickness(0, 5, 0, 5);
         CornerRadius = Theme.Corner("Kitty.Corner.Card");
-        // 应用内的亚克力（WinUI 3 的 AcrylicBrush 只模糊窗口里垫在下面的内容 = mac 的材质）；高对比度时系统换成实色
-        Background = Theme.Brush("AcrylicInAppFillColorDefaultBrush", Color.FromArgb(255, 251, 251, 251));
+        ApplySurface();
         BorderBrush = Theme.Brush("Kitty.Hairline", Color.FromArgb(20, 0, 0, 0));
         BorderThickness = new Thickness(1);
         Visibility = Visibility.Collapsed;
@@ -82,6 +81,21 @@ internal sealed partial class ClipPalette : Grid
     public bool IsOpen => Visibility == Visibility.Visible;
 
     /// <summary>
+    /// 底：应用内的亚克力（WinUI 3 的 AcrylicBrush 只模糊窗口里垫在下面的内容 = mac 的 regularMaterial；数照 Fluent 的 AcrylicInAppFillColorDefault），
+    /// 高对比度时实色（Kitty.CardSolid 映射到系统色）。每次打开按当时的深浅色重设。
+    /// </summary>
+    private void ApplySurface()
+        => Background = Theme.IsHighContrast
+            ? Theme.Brush("Kitty.CardSolid", Color.FromArgb(255, 251, 251, 251))
+            : new AcrylicBrush
+            {
+                TintColor = Theme.Value(0xFCFCFC, 0x2C2C2C),
+                TintOpacity = Theme.EffectiveTheme == ElementTheme.Dark ? 0.15 : 0,
+                TintLuminosityOpacity = Theme.EffectiveTheme == ElementTheme.Dark ? 0.96 : 0.85,
+                FallbackColor = Theme.Value(0xF9F9F9, 0x2C2C2C),
+            };
+
+    /// <summary>
     /// 菜单开着时垫在菜单和列表之间的透明层（宿主把它放在菜单下面、盖满列表区）：点到菜单外面只关菜单，
     /// 不落到后面的条目上（mac：同系统菜单；2026-10-28 用户报剪贴板的操作菜单点击穿透）。开关由菜单自己管。
     /// </summary>
@@ -106,6 +120,7 @@ internal sealed partial class ClipPalette : Grid
         _parent = enterSubmenuTitle is null ? null : items.FirstOrDefault(item => item.Title == enterSubmenuTitle && item.Submenu is not null);
         _filter = string.Empty;
         _selected = 0;
+        ApplySurface();
         Visibility = Visibility.Visible;
         Scrim.Visibility = Visibility.Visible;
         Render();
