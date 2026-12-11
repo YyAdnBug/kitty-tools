@@ -3826,7 +3826,7 @@ local_da51f8b6…/transcribe-2026-12-03/decisions.html），三轮实测在 `mac
   - 边录边转：同一个会话另挂一个 `AVCaptureAudioDataOutput`（只在要边录边转时；`audioSettings` 要 Float32 交错的 PCM，`LiveAudio.chunk`
     只认它），样本交给 `LiveHooks.listen`（同录屏管线），**少开一路**：`MicrophoneTap`（另开 AVAudioEngine 听系统默认输入——选了别的麦克风
     时听的是另一个）、`LiveHooks.tap`、`LiveAudio.chunk(AVAudioPCMBuffer…)` 删了。暂停时关那条连接（`isEnabled`），暂停的那段不进字幕。
-    它的样本回调 SDK 要一个串行队列、不收 nil：全仓库唯一的这个 `DispatchQueue`（`kitty.record.listen`，mac-native §3 待补这条例外）。
+    它的样本回调 SDK 要一个串行队列、不收 nil：全仓库唯一的这个 `DispatchQueue`（`kitty.record.listen`，mac-native §3 写明的例外）。
     会话拿着开录时那个设备，录着时在系统设置里换输入不影响录音和字幕（E17 的「后半段没有字幕 · 麦克风换了，接不回去」不再有）。
   - 显示：录音 HUD 计时下面一行 11 pt 再次文字色写这一次用的麦克风（`RecordingHUD.setMicrophone`：和计时的字左对齐、最宽 160 尾部截断、
     高度不变、右边线不动；只录系统声音、「两者」没拿到麦克风授权时没有这行）；「两者」写录屏管线开流时定下的那个（`ScreenRecorder.microphoneID`）。
