@@ -614,6 +614,14 @@ internal static class ArchiveService
             // PLAN-v20 K1 保持唤醒：键名和写法同 mac（定时是一段 JSON 文字）
             writer.WriteBoolean("keepAwakeDisplay", settings.KeepAwakeDisplay);
             writer.WriteString("keepAwakeSchedule", settings.KeepAwakeSchedule ?? string.Empty);
+            // PLAN-v45：「这些 App 开着时」的名单是 exe 名，mac 是 bundle id：用 Windows 自己的键名（同 appShortcutsWinHoldKey）
+            writer.WriteStartArray("keepAwakeWinApps");
+            foreach (var app in settings.KeepAwakeApps)
+            {
+                writer.WriteStringValue(app);
+            }
+
+            writer.WriteEndArray();
             // PLAN-v31 平滑滚动、睡眠关蓝牙：键名和取值同 mac（mac 注册了默认值，会导出）；停用名单存 exe 名，键另起（同 hotKeyBlockedExes）
             writer.WriteNumber("smoothScrollStrength", settings.SmoothScrollStrength);
             writer.WriteNumber("smoothScrollSpeed", settings.SmoothScrollSpeed);
@@ -935,6 +943,16 @@ internal static class ArchiveService
                     break;
                 case "finderTrashAfterExtract" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     settings.FinderTrashAfterExtract = value.GetBoolean();
+                    break;
+                case "keepAwakeWinApps" when value.ValueKind == JsonValueKind.Array:
+                    // exe 名：只收一段文件名、最多 100 个（按不可信输入收拾）
+                    settings.KeepAwakeApps = value.EnumerateArray()
+                        .Where(item => item.ValueKind == JsonValueKind.String)
+                        .Select(item => item.GetString() ?? string.Empty)
+                        .Where(name => name.Length is > 0 and <= 260 && name == Path.GetFileName(name) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(100)
+                        .ToList();
                     break;
                 case "keepAwakeSchedule" when value.ValueKind == JsonValueKind.String:
                     // 读一遍再存规范的写法（越界的夹回来）；空的 = 默认

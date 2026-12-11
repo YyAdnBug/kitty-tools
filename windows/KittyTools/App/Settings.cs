@@ -559,6 +559,12 @@ internal sealed class Settings
     /// <summary>保持唤醒时屏幕也不熄（默认开：要的就是防息屏；关了只防系统睡）。</summary>
     public bool KeepAwakeDisplay { get; set; } = true;
 
+    /// <summary>
+    /// 「这些 App 开着时」保持唤醒（PLAN-v45 R242，mac keepAwakeApps）：exe 名（mac 存 bundle id）。跟着这台电脑，不同步（同 mac localKeys）；
+    /// 导出时写成 keepAwakeWinApps（mac 读到不认识的键丢掉）。
+    /// </summary>
+    public List<string> KeepAwakeApps { get; set; } = new();
+
     // 平滑滚动（插件，PLAN-v31，键名同 mac Prefs.smoothScroll*）。程度、距离和 mac 同步；反向、屏幕边上的滚轮跟着这台电脑的鼠标和屏幕，
     // 只跟着导出导入（同 mac localKeys）；停用名单存 exe 名，只在 Windows 之间同步（导出的键另起 smoothScrollExcludedExes）。
 

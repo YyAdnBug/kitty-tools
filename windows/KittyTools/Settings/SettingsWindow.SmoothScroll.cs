@@ -83,7 +83,7 @@ internal sealed partial class SettingsWindow
         _content.Children.Add(reset);
 
         // 方向
-        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；停用的程序里也不反向。")));
+        _content.Children.Add(SettingsUi.Section(T("方向"), null, T("反向只管这台电脑接的鼠标，不跟着同步；下面停用的程序里照样反向。")));
         Anchor("smoothScroll.reverseVertical", AddToggle(T("鼠标上下反向"), T("打开后鼠标往下拨，页面往下翻的方向反过来；触控板不变"),
             settings.SmoothScrollReverseVertical, isOn =>
             {
@@ -130,7 +130,7 @@ internal sealed partial class SettingsWindow
 
         // 在这些程序里停用
         _content.Children.Add(Anchor("smoothScroll.excluded", (FrameworkElement)SettingsUi.Section(T("在这些程序里停用"), null,
-            T("列表里的程序在前台时，滚轮照系统原样（也不反向）。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动照原样，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时也照系统原样：系统不让普通程序碰它们的输入。"))));
+            T("列表里的程序在前台时不平滑，上面的反向照旧。常见的虚拟机、远程桌面、远程控制和全屏的游戏、放映自动不平滑，不用放进来；别的游戏、自己管滚轮的程序放进来。以管理员身份运行的程序在前台时照系统原样（也不反向）：系统不让普通程序碰它们的输入。"))));
         BuildExcludedApps(settings.SmoothScrollExcludedApps, "smoothScroll", T("没有停用平滑滚动的程序"));
 
         AddPluginRemove(Feature.SmoothScroll);

@@ -153,4 +153,18 @@ public sealed class KeepAwakeTests
         Assert.AreEqual(0, Offered("awake", "keepAwake").Count, "添加了就不出");
         Assert.AreEqual(PluginOffers.Prefix + "keepAwake", PluginOffers.For("防息屏", plugins, new HashSet<string>())[0].Target);
     }
+
+    [TestMethod]
+    public void AppTrigger()
+    {
+        // 期望值照 mac appTrigger（bundle id 换成 exe 名）：名单里正开着的按名单的顺序取第一个；exe 名不分大小写；没开着、名单空着是 null
+        var running = new List<(string Exe, string Name)> { ("chrome.exe", "Google Chrome"), ("devenv.exe", "Visual Studio"), ("devenv.exe", "Visual Studio 2") };
+        Assert.AreEqual("Visual Studio", KeepAwakePlan.Trigger(new[] { "devenv.exe" }, running)?.Name);
+        Assert.AreEqual("Google Chrome", KeepAwakePlan.Trigger(new[] { "none.exe", "CHROME.EXE", "devenv.exe" }, running)?.Name);
+        Assert.IsNull(KeepAwakePlan.Trigger(new[] { "none.exe" }, running));
+        Assert.IsNull(KeepAwakePlan.Trigger(Array.Empty<string>(), running));
+        Assert.IsNull(KeepAwakePlan.Trigger(new[] { "chrome.exe" }, new List<(string Exe, string Name)>()));
+        // 本 App 自己（一直开着）不算
+        Assert.IsNull(KeepAwakePlan.Trigger(new[] { "KittyTools.exe" }, new List<(string Exe, string Name)> { ("KittyTools.exe", "Kitty Tools") }, own: "kittytools.exe"));
+    }
 }

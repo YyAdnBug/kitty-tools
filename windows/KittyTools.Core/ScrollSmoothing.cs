@@ -3,7 +3,8 @@
 // - 归不归它管（Decide）：只管一格一格的鼠标滚轮——WM_MOUSEWHEEL / WM_MOUSEHWHEEL 的 delta 是 120 的整数倍。不是整数倍的
 //   （精确式触控板两指滑、带高分辨率滚轮的鼠标）本来就是一小段一小段平滑的，原样放过、也不反向（mac 放过触控板；Windows 认不出
 //   发送设备，按 delta 认，见 ponytail）。别的程序注入的（LLMHF_INJECTED：远程控制、自动化、老的触控板驱动、我们自己发的帧）原样放过。
-//   停用的程序在前台时整个不管（不平滑、不反向）。Alt 按着时不平滑（临时关掉）；Ctrl 按着时不平滑（缩放交给程序）；反向不看修饰键，照样反。
+//   停用的程序在前台时不平滑、照样反向（PLAN-v45 R245，mac issue #89 594bb9fc：原来连反向一起不管，远程桌面、虚拟机里反向不起作用；
+//   反向是这只鼠标的方向，哪个程序里都一样）。我们自己的截图框选、长截图按物理方向换层 / 滚动，那时整个放过（执行层不交给 Decide）。Alt 按着时不平滑（临时关掉）；Ctrl 按着时不平滑（缩放交给程序）；反向不看修饰键，照样反。
 //   Shift 按着时照样平滑、仍是竖着的滚轮：Windows 上「Shift + 滚轮 = 左右滚」是各个程序自己做的（浏览器、Office、资源管理器），
 //   发出去的每一帧 Shift 还按着，程序照它自己的习惯左右滚（mac 是系统把滚轮换成横向，这里换了反而会被有的程序再换回去）。
 //   平滑程度拉到 0 = 不平滑、只反向。
@@ -83,18 +84,18 @@ public static class ScrollSmoothing
     public const int Notch = 120;
 
     /// <summary>
-    /// 这一格怎么办。excluded：前台程序停用了平滑滚动（停用名单、自带的虚拟机远程桌面、全屏游戏、我们自己的截图框选）。
+    /// 这一格怎么办。excluded：前台程序停用了平滑滚动（停用名单、自带的虚拟机远程桌面、全屏游戏）——不平滑、照样反向（同按着 Alt 的一格）。
     /// </summary>
     public static WheelDecision Decide(WheelInput wheel, ScrollSettings settings, bool excluded)
     {
-        if (excluded || wheel.Injected || !wheel.Notched)
+        if (wheel.Injected || !wheel.Notched)
         {
             return WheelDecision.Pass;
         }
 
         var flip = wheel.Horizontal ? settings.ReverseHorizontal : settings.ReverseVertical;
         var delta = flip ? -wheel.Delta : wheel.Delta;
-        if (wheel.Alt || wheel.Control || !settings.Smooths)
+        if (excluded || wheel.Alt || wheel.Control || !settings.Smooths)
         {
             return flip ? new WheelDecision(WheelAction.Flip, delta) : WheelDecision.Pass;
         }
@@ -120,7 +121,7 @@ public static class ScrollSmoothing
         "rustdesk.exe", "ToDesk.exe", "SunloginClient.exe",
     };
 
-    /// <summary>前台程序停没停用：用户的名单（exe 名，不分大小写）、自带的那几个、全屏游戏 / 放映。</summary>
+    /// <summary>前台程序停没停用平滑（反向照旧）：用户的名单（exe 名，不分大小写）、自带的那几个、全屏游戏 / 放映。</summary>
     public static bool IsExcluded(string? exe, IEnumerable<string> list, bool fullScreenGame)
         => fullScreenGame ||
            exe is { Length: > 0 } name && (BuiltInExcluded.Contains(name) || list.Any(item => string.Equals(item, name, StringComparison.OrdinalIgnoreCase)));

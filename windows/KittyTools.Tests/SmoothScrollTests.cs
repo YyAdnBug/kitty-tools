@@ -29,8 +29,11 @@ public sealed class SmoothScrollTests
             Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(delta), reverse, excluded: false), $"delta {delta}");
         }
 
-        // 停用的程序、注入的（别的程序发的、我们自己的帧）、没有距离的：放过
-        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120), reverse, excluded: true));
+        // 停用的程序：不平滑、照样反向（mac issue #89 excludedAppsStillReverse，期望值照 mac）；没开反向就原样放过
+        Assert.AreEqual(Flip(120), ScrollSmoothing.Decide(new WheelInput(-120), reverse, excluded: true));
+        Assert.AreEqual(Flip(-120), ScrollSmoothing.Decide(new WheelInput(120, Horizontal: true), reverse, excluded: true));
+        Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120), Defaults, excluded: true));
+        // 注入的（别的程序发的、我们自己的帧）、没有距离的：放过
         Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(-120, Injected: true), reverse, excluded: false));
         Assert.AreEqual(WheelDecision.Pass, ScrollSmoothing.Decide(new WheelInput(0), reverse, excluded: false));
     }

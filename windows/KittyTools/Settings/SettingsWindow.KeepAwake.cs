@@ -154,6 +154,11 @@ internal sealed partial class SettingsWindow
             T("合上笔记本的盖子照样会睡（看 设置 › 系统 › 电源 里「合上盖子时」）。手动开的那一段不跨重启：Kitty Tools 退出、电脑重启后就停了。")));
         _content.Children.Add(caveat);
 
+        // 这些 App 开着时（PLAN-v45 R242，mac 第七轮体检 N7）：名单的样子同平滑滚动「在这些程序里停用」
+        _content.Children.Add(Anchor("keepAwake.apps", (FrameworkElement)SettingsUi.Section(T("这些 App 开着时"), null,
+            T("列表里的任何一个开着就保持唤醒，都退出了电脑照常睡；屏幕熄不熄照上面的「屏幕也不熄」。名单跟着这台电脑，不同步。"))));
+        BuildExcludedApps(settings.KeepAwakeApps, "keepAwake", T("还没有添加 App"));
+
         AddPluginRemove(Feature.KeepAwake);
     }
 

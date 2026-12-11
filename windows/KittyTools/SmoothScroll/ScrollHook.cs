@@ -242,8 +242,10 @@ internal static unsafe partial class ScrollHook
         var wheel = new WheelInput(
             (short)(info->MouseData >> 16), horizontal,
             Alt: Down(0x12 /* VK_MENU */), Shift: Down(0x10 /* VK_SHIFT */), Control: Down(0x11 /* VK_CONTROL */));
-        // 截图框选、长截图在跑：它们一格一格地换层、自己认真滚轮（读的是 UI 线程上的状态，差一两毫秒无妨）
-        var excluded = state.Excluded || _game || ScreenshotSession.IsActive || ScrollingCapture.Active;
+        // 截图框选、长截图在跑：它们一格一格地换层、自己认真滚轮，按物理方向算（读的是 UI 线程上的状态，差一两毫秒无妨）——整个放过、不反向；
+        // 停用的程序（名单、自带的、全屏游戏）只是不平滑，反向照旧（PLAN-v45 R245，mac issue #89）
+        var ours = ScreenshotSession.IsActive || ScrollingCapture.Active;
+        var excluded = state.Excluded || _game || ours;
         if (_game && Environment.TickCount64 - Interlocked.Read(ref _lastGameCheck) > 1000)
         {
             // 全屏游戏退出了全屏、前台没换：注入线程再查一次
@@ -258,7 +260,7 @@ internal static unsafe partial class ScrollHook
             return true;
         }
 
-        var decision = ScrollSmoothing.Decide(wheel, state.Settings, excluded);
+        var decision = ours ? WheelDecision.Pass : ScrollSmoothing.Decide(wheel, state.Settings, excluded);
         if (_sliding && ScrollSmoothing.Halts(wheel, decision))
         {
             Post(new Command(CommandKind.Halt));
