@@ -114,8 +114,8 @@ internal sealed partial class SettingsWindow
         // 「退出」是退出状态屏（不是退出程序，mac statusScreen.exitSection）；安全那段在组标题的 ⓘ 里，页脚只留后果那句
         _content.Children.Add(SettingsUi.Section(L10n.Id("statusScreen.exitSection", "退出"), null,
             T("没设退出密码时照着提示谁都能退出，设了也拦不住 Ctrl+Alt+Del、电源键和合盖。要防别人动电脑，进入之后再锁定屏幕（Win+L）：电脑照样不睡，回来解锁就结束——忘了退出密码也这样出来。")));
-        AddShortcutsRow("statusScreen", T("怎么退出"),
-            T("按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点托盘图标）。到了自动结束的时间、解锁电脑回来时，也会结束。"));
+        Anchor("statusScreen.exit", AddShortcutsRow("statusScreen", T("怎么退出"),
+            T("按住 Esc 两秒；或者动一下鼠标，再用鼠标按住屏幕底部出现的提示两秒（不遮屏的按住顶上的胶囊，或点托盘图标）。到了自动结束的时间、解锁电脑回来时，也会结束。")));
         Anchor("statusScreen.exitHint", AddToggle(T("有人碰键盘或鼠标时显示怎么退出"), T("关掉后屏幕上不再提示，只能按住 Esc 两秒退出；键盘上没有 Esc 键的别关"),
             settings.StatusScreenExitHint,
             isOn =>
@@ -190,8 +190,8 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 一个状态的详情页（PLAN-v23 E1，mac StatusPresetDetail）：标题、说明 ｜ 图标（左边大预览一直播动画，REVIEW G9）｜
-    /// 样式 + 会动的缩小预览 ｜ 电源、自动结束 ｜ 删除。改了就存；标题空着时页头橙字、存的标题留原来的。
+    /// 一个状态的详情页（PLAN-v23 E1，mac StatusPresetDetail 的分组表单，组都不带名字）：标题、说明、图标（中间大预览一直播动画，REVIEW G9）｜
+    /// 样式 + 会动的缩小预览 ｜ 电源、自动结束 ｜ 删除（只剩一个时灰着、下面「至少留一个状态。」）。改了就存；标题空着时页头橙字、存的标题留原来的。
     /// </summary>
     private void BuildStatusPresetDetail(StatusPreset stored, bool canDelete)
     {
@@ -207,40 +207,24 @@ internal sealed partial class SettingsWindow
         var shownDetail = StatusPresets.DisplayDetail(draft) ?? string.Empty;
         var title = new TextBox { Header = T("标题"), Text = shownTitle, PlaceholderText = T("如 马上回来"), MaxLength = StatusPresets.MaxTitle };
         var detail = new TextBox { Header = T("说明"), Text = shownDetail, PlaceholderText = T("可不填"), MaxLength = StatusPresets.MaxDetail };
-        var previewHost = new Border { HorizontalAlignment = HorizontalAlignment.Left };
-        var styles = SettingsUi.Choice(T("样式"), StatusPresets.Styles.Select(StatusPresets.StyleTitle).ToArray(),
+        var previewHost = new Border { HorizontalAlignment = HorizontalAlignment.Center };
+        // 样式、电源同 mac 的分段，自动结束同 mac 的横排单选；样式那一句是这一行的副标题（mac Picker 的第二行字）
+        var styles = DetailChoice(T("样式"), StatusPresets.StyleExplanation(draft), StatusPresets.Styles.Select(StatusPresets.StyleTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.Styles, draft.Style)));
-        var styleNote = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), Foreground = Theme.SecondaryText() };
-        // PLAN-v29 Z1 Z2（mac StatusPresetDetail）：「鼠标和触控板也拦」只在不遮屏时出现，「显示时间」只在告示、透出时出现（同提醒详情「全天」的写法）
-        var blocksPointer = new ToggleSwitch { Header = T("鼠标和触控板也拦"), IsOn = draft.BlocksPointer };
-        var showsTime = new ToggleSwitch
-        {
-            Header = new StackPanel
-            {
-                Children =
-                {
-                    new TextBlock { Text = T("显示时间") },
-                    new TextBlock
-                    {
-                        Text = T("几点开始、过了多久；定了自动结束的是还剩多久"),
-                        FontSize = Theme.FontSize("Kitty.FontSize.Label"),
-                        Foreground = Theme.SecondaryText(),
-                        TextWrapping = TextWrapping.Wrap,
-                    },
-                },
-            },
-            IsOn = draft.ShowsTime,
-        };
-        AutomationProperties.SetName(showsTime, T("显示时间"));
-        var powers = SettingsUi.Choice(T("电源"), StatusPresets.Powers.Select(StatusPresets.PowerTitle).ToArray(),
+        var stylesRow = (Border)styles.View;
+        // PLAN-v29 Z1 Z2（mac StatusPresetDetail）：「鼠标和触控板也拦」只在不遮屏时出现，「显示时间」只在告示、透出时出现
+        var blocksPointer = new ToggleSwitch { IsOn = draft.BlocksPointer };
+        var blocksRow = DetailRow(T("鼠标和触控板也拦"), blocksPointer);
+        var showsTime = new ToggleSwitch { IsOn = draft.ShowsTime };
+        var showsTimeRow = DetailRow(T("显示时间"), showsTime, T("几点开始、过了多久；定了自动结束的是还剩多久"));
+        var powers = DetailChoice(T("电源"), string.Empty, StatusPresets.Powers.Select(StatusPresets.PowerTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.Powers, draft.Power)));
-        // 样式、电源同 mac 的分段，自动结束同 mac 的横排单选
-        var ends = SettingsUi.Choice(T("自动结束"), StatusPresets.AutoEndChoices.Select(StatusPresets.AutoEndTitle).ToArray(),
+        var ends = DetailChoice(T("自动结束"), string.Empty, StatusPresets.AutoEndChoices.Select(StatusPresets.AutoEndTitle).ToArray(),
             Math.Max(0, Array.IndexOf(StatusPresets.AutoEndChoices, draft.AutoEndMinutes)), radios: true);
 
         // 图标格子：第一格「无」，后面 28 个表情的静止画面，再是「动画表情」「系统表情」，选中的外面一圈强调色；左边大预览一直播动画（G9）。
         var icons = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 7, ItemWidth = 44, ItemHeight = 44 };
-        var (iconRow, showPreview) = IconPicker(icons, "statusScreen", "\uE8E4");
+        var (iconRow, showPreview) = IconPicker(icons);
         var iconButtons = new List<(string Id, Button Button)>();
         // 「动画表情」「系统表情」两格画的是选着的那个：选中一变就重画（R107 审查）
         var cellRefreshers = new List<Action>();
@@ -296,21 +280,19 @@ internal sealed partial class SettingsWindow
         cellRefreshers.Add(otherEmoji.Refresh);
         icons.Children.Add(otherEmoji.Button);
 
-        AddDetailSection(null, title, detail, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", StatusPresets.MaxTitle, StatusPresets.MaxDetail)));
-        AddDetailSection(T("图标"), iconRow);
-        AddDetailSection(T("样式"), styles.View, styleNote, blocksPointer, showsTime, previewHost);
-        AddDetailSection(T("电源与结束"), powers.View, ends.View,
+        // 照 mac 的分组（PLAN-v44 复查截图 9）：都没有组名——标题、说明、图标 ｜ 样式、两个开关、预览 ｜ 电源、自动结束 ｜ 删除
+        AddDetailSection(null, title, detail, iconRow, SettingsUi.Footnote(T("标题最多 {0} 个字，说明最多 {1} 个字。", StatusPresets.MaxTitle, StatusPresets.MaxDetail)));
+        AddDetailSection(null, stylesRow, blocksRow, showsTimeRow, SettingsUi.Row(previewHost));
+        AddDetailSection(null, powers.View, ends.View,
             SettingsUi.Footnote(T("电源只管闲置的时候：屏幕锁定后照常熄灭，合上盖子照样睡眠。屏幕常亮时电脑也不睡眠。")));
-        if (canDelete)
+        // 只剩一个时删除照样画、灰着，下面说为什么（mac .disabled(isOnly) + 页脚）
+        AddDetailDelete(T("删除"), !StatusPresets.IsPristine(stored), T("删除「{0}」？", StatusPresets.DisplayTitle(stored)), T("自己加的、改过的状态删掉就找不回来了。"), () =>
         {
-            AddDetailDelete(T("删除"), !StatusPresets.IsPristine(stored), T("删除「{0}」？", StatusPresets.DisplayTitle(stored)), T("自己加的、改过的状态删掉就找不回来了。"), () =>
-            {
-                var settings = SettingsService.Current;
-                settings.StatusScreenPresets = StatusPresets.Sanitized(StatusPresets.Removing(stored.Id, StatusScreenHost.Presets));
-                SaveOwn();
-                BuildPage("statusScreen");
-            });
-        }
+            var settings = SettingsService.Current;
+            settings.StatusScreenPresets = StatusPresets.Sanitized(StatusPresets.Removing(stored.Id, StatusScreenHost.Presets));
+            SaveOwn();
+            BuildPage("statusScreen");
+        }, enabled: canDelete, footnote: canDelete ? null : T("至少留一个状态。"));
 
         void Refresh()
         {
@@ -330,9 +312,8 @@ internal sealed partial class SettingsWindow
             draft.AutoEndMinutes = StatusPresets.AutoEndChoices[Math.Max(0, ends.SelectedIndex)];
             draft.BlocksPointer = blocksPointer.IsOn;
             draft.ShowsTime = showsTime.IsOn;
-            blocksPointer.Visibility = draft.Style == StatusPresets.Clear ? Visibility.Visible : Visibility.Collapsed;
-            showsTime.Visibility = StatusPresets.HasClock(draft.Style) ? Visibility.Visible : Visibility.Collapsed;
-            styleNote.Text = StatusPresets.StyleExplanation(draft);
+            ShowRows(ready, (blocksRow, draft.Style == StatusPresets.Clear), (showsTimeRow, StatusPresets.HasClock(draft.Style)));
+            SettingsUi.SetDescription(stylesRow, StatusPresets.StyleExplanation(draft));
             // 预览里表情也动（G9；减弱动态效果时静止）
             previewHost.Child = StatusScreenView.Preview(draft, 288, 180, animated: !Motion.Reduced);
 
@@ -405,7 +386,8 @@ internal sealed partial class SettingsWindow
         var second = new PasswordBox { PlaceholderText = T("再输一次"), Width = 120, MaxLength = Passcode.MaxLength, Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(first, T("退出密码"));
         AutomationProperties.SetName(second, T("再输一次退出密码"));
-        var set = new Button { Content = T("设置"), IsEnabled = false, Visibility = Visibility.Collapsed };
+        // 「设置」是动词（设好这个密码），英文 Set，不是页名 Settings（mac 显式键 statusScreen.setPasscode）
+        var set = new Button { Content = L10n.Id("statusScreen.setPasscode", "设置"), IsEnabled = false, Visibility = Visibility.Collapsed };
         var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         controls.Children.Add(first);
         controls.Children.Add(second);

@@ -112,9 +112,19 @@ internal sealed partial class SettingsWindow
     /// <summary>详情页页头那一行状态（有问题时的橙字）。</summary>
     internal string? DetailStatusForProbe => _detailStatusForProbe?.Text;
 
-    /// <summary>详情页里 Header 是 header 的那个输入框。</summary>
+    /// <summary>详情页里名字是 header 的那个输入框（PLAN-v44 复查共用 2：输入框包进了分组表单的一行，名字在行上、读屏名同它）。</summary>
     internal TextBox? DetailTextBoxForProbe(string header)
-        => _content.Children.OfType<TextBox>().FirstOrDefault(box => box.Header as string == header);
+    {
+        static IEnumerable<Microsoft.UI.Xaml.UIElement> Walk(Microsoft.UI.Xaml.UIElement element) => element switch
+        {
+            Panel panel => panel.Children.SelectMany(Walk).Prepend(element),
+            Border { Child: { } child } => Walk(child).Prepend(element),
+            _ => new[] { element },
+        };
+
+        return _content.Children.SelectMany(Walk).OfType<TextBox>()
+            .FirstOrDefault(box => Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(box) == header);
+    }
 
     /// <summary>开一个对话框（同步「合在一起？」那个，点了也不会做什么），返回它，自检自己关。</summary>
     internal ContentDialog OpenDialogForProbe() => ShowSettingsJoinForProbe();
