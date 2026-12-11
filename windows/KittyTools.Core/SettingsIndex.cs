@@ -437,13 +437,18 @@ public static class SettingsIndex
         Row("appShortcuts.hold", null, "按住一个键叫出来", "按住,长按", "AppShortcutsHold");
         Row("appShortcuts.key", null, "按哪个键", "Ctrl,Alt,Shift,Win", "AppShortcutsHoldKey");
         Row("appShortcuts.delay", null, "按住多久", "多久", "AppShortcutsDelay");
-        // PLAN-v33 插件（id 同 mac SettingsIndex：finderMenu.*，一组一项；Windows 没有 hidden、folders、openWith 那三组）
-        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,tar");
-        Row("finderMenu.newFile", null, "新建文件", "新建,文本文件", "FinderMenuNewFile");
-        Row("finderMenu.copy", null, "拷贝", "拷贝路径,复制路径,名称,图中文字,识字", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText");
-        Row("finderMenu.organize", null, "整理文件", "移动,复制,移动到,复制到", "FinderMenuTransfer");
-        Row("finderMenu.archive", null, "压缩和解压", "压缩,解压,zip,7z,tar", "FinderMenuCompress", "FinderMenuExtract", "FinderTrashAfterExtract");
-        Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git", "FinderCompressSkip");
+        // PLAN-v33 插件；PLAN-v45 照 mac 2026-12-09「访达右键下一版」改成这几行（id 同 mac SettingsIndex：finderMenu.menu / items / icons /
+        // trashAfterExtract；压缩时跳过是推进去的子页，id 照旧 finderMenu.skip；Windows 没有 folders、openWith、newFile 模板、keys）
+        Row("finderMenu.menu", null, "资源管理器右键", "右键菜单,经典菜单,显示更多选项,子菜单,tar");
+        Row("finderMenu.items", null, "右键菜单",
+            "第一层,子菜单,收进,不显示,拷贝路径,复制路径,拷贝名称,图中文字,识字,翻译,钉图,钉到屏幕,移动到,复制到,压缩,解压,zip,7z,新建,文本文件,自定菜单",
+            "FinderMenuNewFile", "FinderMenuCopyPath", "FinderMenuCopyName", "FinderMenuCopyText", "FinderMenuTranslateText", "FinderMenuPin",
+            "FinderMenuTransfer", "FinderMenuCopyTo", "FinderMenuCompress", "FinderMenuExtract",
+            "FinderMenuTopNewFile", "FinderMenuTopCopyPath", "FinderMenuTopCopyName", "FinderMenuTopCopyText", "FinderMenuTopTranslateText",
+            "FinderMenuTopPin", "FinderMenuTopTransfer", "FinderMenuTopCopyTo", "FinderMenuTopCompress", "FinderMenuTopExtract");
+        Row("finderMenu.icons", null, "菜单里显示图标", "图标,关闭图标,样式,统一,对齐", "FinderMenuIcons");
+        Row("finderMenu.skip", "skip", "压缩时跳过", "跳过,排除,node_modules,.git,忽略", "FinderCompressSkip");
+        Row("finderMenu.trashAfterExtract", A, "解压后把压缩包移到回收站", "解压,回收站,删除压缩包", "FinderTrashAfterExtract");
         Row("hotkeys.shotTools", null, "截图时：标注工具", "截图,标注");
         Row("hotkeys.shotOutput", null, "截图时：出图和操作", "截图,钉图,长截图,识字");
         Row("hotkeys.panels", null, "面板里的按键", "速查");

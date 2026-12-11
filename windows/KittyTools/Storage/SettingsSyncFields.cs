@@ -235,6 +235,17 @@ internal static class SettingsSyncFields
         Flag("FinderMenuTransfer", s => s.FinderMenuTransfer, (s, v) => s.FinderMenuTransfer = v);
         Flag("FinderMenuCompress", s => s.FinderMenuCompress, (s, v) => s.FinderMenuCompress = v);
         Flag("FinderMenuExtract", s => s.FinderMenuExtract, (s, v) => s.FinderMenuExtract = v);
+        // PLAN-v45：后加的三项、每一项放不放第一层、菜单图标
+        Flag("FinderMenuCopyTo", s => s.FinderMenuCopyTo, (s, v) => s.FinderMenuCopyTo = v);
+        Flag("FinderMenuTranslateText", s => s.FinderMenuTranslateText, (s, v) => s.FinderMenuTranslateText = v);
+        Flag("FinderMenuPin", s => s.FinderMenuPin, (s, v) => s.FinderMenuPin = v);
+        foreach (var item in Enum.GetValues<ExplorerItem>())
+        {
+            var each = item;
+            Flag("FinderMenuTop" + ExplorerMenuRules.Key(each), s => ExplorerMenuHost.IsTop(s, each), (s, v) => ExplorerMenuHost.PutTop(s, each, v));
+        }
+
+        Flag("FinderMenuIcons", s => s.FinderMenuIcons, (s, v) => s.FinderMenuIcons = v);
         Text("FinderCompressSkip", s => s.FinderCompressSkip, (s, v) => s.FinderCompressSkip = v ?? string.Empty);
         Flag("FinderTrashAfterExtract", s => s.FinderTrashAfterExtract, (s, v) => s.FinderTrashAfterExtract = v);
 

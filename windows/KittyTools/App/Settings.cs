@@ -631,6 +631,23 @@ internal sealed class Settings
 
     public bool FinderMenuExtract { get; set; } = true;
 
+    // PLAN-v45（mac 2026-12-09「访达右键下一版」）：复制到从移动到拆出来、图片的两项，都默认显示（同 mac defaultOn）
+
+    public bool FinderMenuCopyTo { get; set; } = true;
+
+    public bool FinderMenuTranslateText { get; set; } = true;
+
+    public bool FinderMenuPin { get; set; } = true;
+
+    /// <summary>
+    /// 每一项显示时放不放第一层（mac finderMenuTop&lt;名字&gt;）：键是 ExplorerMenuRules.Key（NewFile…），没有这一项 = 默认（ExplorerMenuRules.DefaultTop）。
+    /// 同步、导出时一项一个键（和 mac 互认）；这里只是存法。
+    /// </summary>
+    public Dictionary<string, bool>? FinderMenuTop { get; set; }
+
+    /// <summary>右键菜单里显示图标（mac finderMenuIcons，issue #85，默认开）：关掉后第一层的几项和「Kitty Tools」都不带图标。跟着导出、同步。</summary>
+    public bool FinderMenuIcons { get; set; } = true;
+
     /// <summary>压缩时另外跳过的名字（逗号隔开，同 mac；默认空）。</summary>
     public string FinderCompressSkip { get; set; } = string.Empty;
 

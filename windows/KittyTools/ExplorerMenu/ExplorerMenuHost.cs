@@ -3,6 +3,8 @@
 //   设置改了（哪几项出现）、exe 换了地方（便携版挪了文件夹）就重写，没变不碰注册表。写完 SHChangeNotify 让资源管理器重读。
 //   菜单项的名字跟界面语言（ExplorerMenuRules.Layout 里 T，PLAN-v37 E，同 mac 访达右键跟语言）：换了语言要重新打开，重新打开后第一次 Apply
 //   _written 是 null，照样整个重写一遍，注册表里就是新语言的字。
+// - 每一项三选一（PLAN-v45，mac 2026-12-09「访达右键下一版」）：Placement 读两个开关（显示不显示、放不放第一层），翻译关着时「翻译图中文字」、
+//   没有 tar 时压缩解压一律当「不显示」；菜单图标跟着 FinderMenuIcons。设置页的预览读同一个 Placement。
 // - Receive：右键起的「KittyTools.exe --explorer 动作 "%1"」一样一个进程，都经单实例管道转到这里（第一个起来的那个自己的那份在 Pending），
 //   攒 0.3 秒（ExplorerMenuRules.BatchMilliseconds：上一个转来之后这么久没有新的）合成一批再做。插件没添加时交过来的不做、说一声。
 // - 拷贝路径 / 名称、新建文本文件、拷贝图中文字在这里；移动复制在 ExplorerFiles，压缩解压在 ExplorerArchives，排队和进度在 ExplorerQueue，
@@ -149,8 +151,62 @@ internal static partial class ExplorerMenuHost
         ExplorerItem.CopyText => settings.FinderMenuCopyText,
         ExplorerItem.Transfer => settings.FinderMenuTransfer,
         ExplorerItem.Compress => settings.FinderMenuCompress,
+        ExplorerItem.CopyTo => settings.FinderMenuCopyTo,
+        ExplorerItem.TranslateText => settings.FinderMenuTranslateText,
+        ExplorerItem.Pin => settings.FinderMenuPin,
         _ => settings.FinderMenuExtract,
     };
+
+    /// <summary>显示时放不放第一层（mac finderMenuTop&lt;名字&gt;；没存过按 ExplorerMenuRules.DefaultTop）。</summary>
+    public static bool IsTop(Settings settings, ExplorerItem item)
+        => settings.FinderMenuTop?.TryGetValue(ExplorerMenuRules.Key(item), out var top) == true ? top : ExplorerMenuRules.DefaultTop(item);
+
+    /// <summary>改某一份设置的「放不放第一层」（不存）。</summary>
+    public static void PutTop(Settings settings, ExplorerItem item, bool top)
+    {
+        settings.FinderMenuTop ??= new Dictionary<string, bool>(StringComparer.Ordinal);
+        settings.FinderMenuTop[ExplorerMenuRules.Key(item)] = top;
+    }
+
+    /// <summary>
+    /// 现在放哪（右键菜单和设置页的预览都读它）：设置里的三选一，再加上这台电脑的限制——翻译关着时没有「翻译图中文字」
+    /// （同 mac：归翻译的那一项跟着功能开关），没有 tar 时没有压缩、解压。
+    /// </summary>
+    public static ExplorerPlacement Placement(ExplorerItem item)
+    {
+        if ((item == ExplorerItem.TranslateText && !Features.IsOn(Feature.Translate)) ||
+            (TarMissing && item is ExplorerItem.Compress or ExplorerItem.Extract))
+        {
+            return ExplorerPlacement.Off;
+        }
+
+        return SettingPlacement(item);
+    }
+
+    /// <summary>设置里存的三选一（设置页的选单显示它）。</summary>
+    public static ExplorerPlacement SettingPlacement(ExplorerItem item)
+        => ExplorerMenuRules.Placement(IsOn(SettingsService.Current, item), IsTop(SettingsService.Current, item));
+
+    /// <summary>
+    /// 设置页改了一项放哪（同 mac ItemToggle.placement 的 set）：只写变了的那个键（同步不会把没变的当成刚改的）；
+    /// 关掉时不动放哪，再打开回到原来那一层。
+    /// </summary>
+    public static void SetPlacement(ExplorerItem item, ExplorerPlacement placement)
+    {
+        var settings = SettingsService.Current;
+        var on = placement != ExplorerPlacement.Off;
+        if (IsOn(settings, item) != on)
+        {
+            Put(settings, item, on);
+        }
+
+        if (on && IsTop(settings, item) != (placement == ExplorerPlacement.Top))
+        {
+            PutTop(settings, item, placement == ExplorerPlacement.Top);
+        }
+
+        SettingsService.Save();
+    }
 
     /// <summary>改某一份设置（不存）。</summary>
     public static void Put(Settings settings, ExplorerItem item, bool on)
@@ -175,6 +231,15 @@ internal static partial class ExplorerMenuHost
             case ExplorerItem.Compress:
                 settings.FinderMenuCompress = on;
                 break;
+            case ExplorerItem.CopyTo:
+                settings.FinderMenuCopyTo = on;
+                break;
+            case ExplorerItem.TranslateText:
+                settings.FinderMenuTranslateText = on;
+                break;
+            case ExplorerItem.Pin:
+                settings.FinderMenuPin = on;
+                break;
             default:
                 settings.FinderMenuExtract = on;
                 break;
@@ -183,15 +248,8 @@ internal static partial class ExplorerMenuHost
 
     private static void Write()
     {
-        var on = Enum.GetValues<ExplorerItem>().Where(IsOn).ToHashSet();
-        if (TarMissing)
-        {
-            on.Remove(ExplorerItem.Compress);
-            on.Remove(ExplorerItem.Extract);
-        }
-
-        var keys = ExplorerMenuRules.Layout(Paths.RunValueName, Paths.ProductName, Paths.ExecutablePath, on,
-            TarArchives.Writable(Caps).Contains(ArchiveFormat.SevenZip), TarArchives.ExtractExtensions(Caps));
+        var keys = ExplorerMenuRules.Layout(Paths.RunValueName, Paths.ProductName, Paths.ExecutablePath, Placement,
+            TarArchives.Writable(Caps).Contains(ArchiveFormat.SevenZip), TarArchives.ExtractExtensions(Caps), SettingsService.Current.FinderMenuIcons);
         var signature = string.Join('\n', keys.SelectMany(key => key.Values.Select(pair => key.Path + "|" + pair.Key + "=" + pair.Value)));
         if (signature == _written)
         {
@@ -240,9 +298,19 @@ internal static partial class ExplorerMenuHost
                 return true;
             }
 
+            // 三处 shell 下我们写的：第一层的一项一个动词、「Kitty Tools ▸」，还有 0.6.0 之前全收在一个「verb」下面的那种（ExplorerMenuRules.IsOurs）
             foreach (var context in Enum.GetValues<ExplorerMenuRules.Context>())
             {
-                classes.DeleteSubKeyTree(ExplorerMenuRules.ShellKey(context) + @"\" + Paths.RunValueName, throwOnMissingSubKey: false);
+                using var shell = classes.OpenSubKey(ExplorerMenuRules.ShellKey(context), writable: true);
+                if (shell is null)
+                {
+                    continue;
+                }
+
+                foreach (var name in shell.GetSubKeyNames().Where(name => ExplorerMenuRules.IsOurs(name, Paths.RunValueName)))
+                {
+                    shell.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
+                }
             }
 
             return true;
@@ -323,6 +391,13 @@ internal static partial class ExplorerMenuHost
             return;
         }
 
+        if (action == ExplorerMenuRules.Customize)
+        {
+            // 「自定菜单…」：打开 设置 › 资源管理器右键（同 mac FinderLink.customize）
+            ShellRuntime.Instance?.ShowSettings(welcome: false, "finderMenu");
+            return;
+        }
+
         if (ItemFor(action) is { } item && !IsOn(item))
         {
             // 菜单还没跟上设置（刚关掉这一项）：同 mac 那一句
@@ -367,6 +442,13 @@ internal static partial class ExplorerMenuHost
             case ExplorerMenuRules.ExtractTo:
                 _ = ExplorerArchives.ChooseAndExtractAsync(paths);
                 break;
+            case ExplorerMenuRules.TranslateText:
+                // 只选一张图时才出（MultiSelectModel = Single）；级联里那个不管用时交过来几张也只翻第一张（同 mac）
+                _ = TranslateImageTextAsync(paths[0]);
+                break;
+            case ExplorerMenuRules.Pin:
+                _ = PinImagesAsync(paths);
+                break;
         }
     }
 
@@ -376,7 +458,10 @@ internal static partial class ExplorerMenuHost
         ExplorerMenuRules.CopyName => ExplorerItem.CopyName,
         ExplorerMenuRules.CopyText => ExplorerItem.CopyText,
         ExplorerMenuRules.NewText => ExplorerItem.NewFile,
-        ExplorerMenuRules.MoveTo or ExplorerMenuRules.CopyTo => ExplorerItem.Transfer,
+        ExplorerMenuRules.MoveTo => ExplorerItem.Transfer,
+        ExplorerMenuRules.CopyTo => ExplorerItem.CopyTo,
+        ExplorerMenuRules.TranslateText => ExplorerItem.TranslateText,
+        ExplorerMenuRules.Pin => ExplorerItem.Pin,
         ExplorerMenuRules.ExtractHere or ExplorerMenuRules.ExtractTo => ExplorerItem.Extract,
         ExplorerMenuRules.Zip or ExplorerMenuRules.TarGz or ExplorerMenuRules.SevenZip or ExplorerMenuRules.CompressMore => ExplorerItem.Compress,
         _ => null,
@@ -544,6 +629,117 @@ internal static partial class ExplorerMenuHost
         ClipboardService.Instance?.Store.RecordOwnText(joined);
         var preview = joined.Replace('\r', ' ').Replace('\n', ' ').Trim();
         NoticeHost.Show(T("已复制识别的文字"), preview.Length > 30 ? preview[..30] + "…" : preview, NoticeTone.Normal);
+    }
+
+    /// <summary>右键交过来的这一样是不是识得了字的图片（扩展名，同「拷贝图中文字」）。</summary>
+    private static bool IsImage(string path)
+        => File.Exists(path) && ExplorerMenuRules.ImageExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>读一张图片文件解成 PNG（太大的不读：解成像素要好几百 MB）；读不了给 null。</summary>
+    private static async Task<DecodedImage?> ReadImageAsync(string path)
+    {
+        try
+        {
+            if (new FileInfo(path).Length > 64L * 1024 * 1024)
+            {
+                return null;
+            }
+
+            return await ImageCodec.AnyToPngAsync(await File.ReadAllBytesAsync(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 「翻译图中文字」（PLAN-v45，mac AppDelegate.translateText(inImage:) 2026-12-09 E1）：同钉图上的「翻译」——认出图里的字、
+    /// 在翻译浮窗里出译文（原文按设置记进剪贴板历史，TranslateHost.ShowRecognized）。翻译关着时不做（菜单弹出来之后才关的）。
+    /// </summary>
+    private static async Task TranslateImageTextAsync(string path)
+    {
+        if (!Features.IsOn(Feature.Translate))
+        {
+            NoticeHost.Show(T("这一项没做成"), T("「翻译」在 Kitty Tools 里关着"), NoticeTone.Warning);
+            return;
+        }
+
+        if (!IsImage(path))
+        {
+            NoticeHost.Show(T("选中的不是图片"), T("右键 PNG、JPG 这类图片再试"), NoticeTone.Warning);
+            return;
+        }
+
+        if (!OcrService.HasEngine)
+        {
+            NoticeHost.Show(T("没装中文识字组件"), T("设置 › 时间和语言 › 语言和区域 › 中文 › 语言选项 › 光学字符识别"), NoticeTone.Warning,
+                NoticeActions.SystemSettings("ms-settings:regionlanguage"));
+            return;
+        }
+
+        if (await ReadImageAsync(path) is not { } image || await ImageCodec.PngToBgraAsync(image.Png) is not { } pixels)
+        {
+            NoticeHost.Show(T("没能读这张图"), T("读不了，或者文件太大"), NoticeTone.Warning);
+            return;
+        }
+
+        try
+        {
+            var (text, _) = await OcrService.RecognizeAsync(pixels.Bgra, pixels.Width, pixels.Height, joined: SettingsService.Current.OcrJoinLines);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                NoticeHost.Show(T("没有识别到文字"), string.Empty, NoticeTone.Warning);
+                return;
+            }
+
+            TranslateHost.ShowRecognized(text.Trim());
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"explorer.translate-failed {ex.GetType().Name}");
+            NoticeHost.Show(T("识字失败"), ex.GetType().Name, NoticeTone.Error);
+        }
+    }
+
+    /// <summary>
+    /// 「钉到屏幕」（PLAN-v45，mac AppDelegate.pinImages(inFiles:) 2026-12-09 E2）：先挑出图片再数，一次最多 MaxPins 张，钉在鼠标所在屏、
+    /// 依次错开（同「钉住剪贴板内容」PinHost.ShowNearCursor：最大占可见区八成，那里已经有一张就再错开）；读不了的跳过、照实说。
+    /// 截图在 Windows 上不能关，不看功能开关。
+    /// </summary>
+    private static async Task PinImagesAsync(List<string> paths)
+    {
+        var images = paths.Where(IsImage).ToList();
+        var picked = images.Take(ExplorerMenuRules.MaxPins).ToList();
+        var capped = images.Count > picked.Count;
+        var missed = 0;
+        for (var index = 0; index < picked.Count; index++)
+        {
+            if (await ReadImageAsync(picked[index]) is not { } image)
+            {
+                missed++;
+                continue;
+            }
+
+            PinHost.ShowNearCursor(image.Png, image.Width, image.Height, offset: (index - missed) * 24);
+        }
+
+        var limit = ExplorerMenuRules.MaxPins;
+        if (picked.Count == 0 || missed == picked.Count)
+        {
+            NoticeHost.Show(T("没能钉到屏幕"), images.Count == 0 ? T("选中的不是图片") : T("读不了，或者文件太大"), NoticeTone.Warning);
+        }
+        else if (missed > 0)
+        {
+            NoticeHost.Show(T("有 {0} 张没钉上", missed),
+                capped ? T("读不了或者文件太大；一次最多钉 {0} 张，后面的也没钉", limit) : T("读不了，或者文件太大"), NoticeTone.Warning);
+        }
+        else if (capped)
+        {
+            NoticeHost.Show(T("一次最多钉 {0} 张", limit), T("后面的没钉"), NoticeTone.Normal);
+        }
+
+        Log.Info($"explorer.pin count={picked.Count - missed}");
     }
 
     [LibraryImport("shell32.dll")]

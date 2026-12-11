@@ -7,18 +7,46 @@
 //   都转给在跑的那一个、攒 0.3 秒合成一批（App 的 ExplorerMenuHost）；MultiSelectModel = Player：一次最多 100 样（系统给命令行动词的上限），
 //   不写的话超过 15 样菜单就没了。
 // - 哪几项出现跟着设置（键同 mac FinderMenuItem：finderMenu<名字>，默认值同 mac）；压缩格式跟着这台电脑的 tar 能写什么（TarArchives）。
+// - 每一项三选一：放第一层 / 收进「Kitty Tools ▸」/ 不显示（PLAN-v45，mac 2026-12-09「访达右键下一版」9aa606bc）：显示不显示还是 finderMenu<名字>，
+//   放不放第一层另一个键 finderMenuTop<名字>（默认值同 mac defaultTop），两个都和 mac 同步。第一层的每一项是三处 shell 下自己的一个静态动词
+//   （键名「<verb>_a…」「<verb>_b…」，按类型才出的 a 排最前），收进去的照旧在级联「<verb>_z」里、末尾一项「自定菜单…」；资源管理器按键名排。
+//   设置页的菜单预览按 Preview 排（同 Layout 一个排法），每一行在哪种右键里出看 Appears。
 namespace KittyTools.Core;
 
-/// <summary>右键里能单独关掉的每一项（mac FinderMenuItem 里 Windows 有的那几项；键拼进设置名，不能改）。</summary>
+/// <summary>
+/// 右键里的每一项（mac FinderMenuItem 里 Windows 有的那几项；键拼进设置名，不能改）。后三项 2026-12-09 加（PLAN-v45）：
+/// 复制到从「移动到」（Transfer）拆出来，图片的翻译图中文字、钉到屏幕。
+/// </summary>
 public enum ExplorerItem
 {
     NewFile,
     CopyPath,
     CopyName,
     CopyText,
+    /// <summary>移动到（0.6.0 之前的写法也管复制到）。</summary>
     Transfer,
     Compress,
     Extract,
+    CopyTo,
+    TranslateText,
+    Pin,
+}
+
+/// <summary>一项放哪（mac FinderMenuItem.Placement）。</summary>
+public enum ExplorerPlacement
+{
+    Top,
+    Group,
+    Off,
+}
+
+/// <summary>设置页的菜单预览右键的是什么（mac FinderMenuItem.Target）。</summary>
+public enum ExplorerTarget
+{
+    File,
+    Image,
+    Archive,
+    Blank,
 }
 
 /// <summary>一个注册表键：相对 HKCU\Software\Classes 的路径，和要写的值（"" 是默认值）。</summary>
@@ -99,11 +127,27 @@ public static class ExplorerMenuRules
     public const string ExtractHere = "extract-here";
     public const string ExtractTo = "extract-to";
     public const string NewText = "new-text";
+    public const string TranslateText = "translate-text";
+    public const string Pin = "pin";
+
+    /// <summary>「Kitty Tools ▸」末尾的「自定菜单…」：打开 设置 › 资源管理器右键（mac do=settings）。</summary>
+    public const string Customize = "settings";
 
     /// <summary>认得的动作（命令行、管道里的第二段）。</summary>
     public static readonly IReadOnlySet<string> Actions = new HashSet<string>(StringComparer.Ordinal)
     {
         CopyPath, CopyName, CopyText, MoveTo, CopyTo, Zip, TarGz, SevenZip, CompressMore, ExtractHere, ExtractTo, NewText,
+        TranslateText, Pin, Customize,
+    };
+
+    /// <summary>「钉到屏幕」一次最多钉几张（同 mac FinderMenuItem.maxPins）。</summary>
+    public const int MaxPins = 5;
+
+    /// <summary>设置页里一项一行的顺序（同 mac FinderMenuTab.rows 里 Windows 有的那几项），也是菜单里的顺序。</summary>
+    public static readonly IReadOnlyList<ExplorerItem> Rows = new[]
+    {
+        ExplorerItem.NewFile, ExplorerItem.CopyPath, ExplorerItem.CopyName, ExplorerItem.CopyText, ExplorerItem.TranslateText, ExplorerItem.Pin,
+        ExplorerItem.Transfer, ExplorerItem.CopyTo, ExplorerItem.Compress, ExplorerItem.Extract,
     };
 
     /// <summary>一次最多这么多样（同 mac maxFiles；命令行动词本来一次只给 100 样）。</summary>
@@ -118,29 +162,107 @@ public static class ExplorerMenuRules
     /// <summary>mac 偏好键（同步、导出用）。</summary>
     public static string MacKey(ExplorerItem item) => "finderMenu" + Key(item);
 
-    /// <summary>设置里那一行（同 mac FinderMenuItem.title，换成 Windows 上的叫法）。</summary>
+    /// <summary>mac 偏好键「放不放第一层」（finderMenuTop&lt;名字&gt;，同步、导出用）。</summary>
+    public static string TopKey(ExplorerItem item) => "finderMenuTop" + Key(item);
+
+    /// <summary>
+    /// 没存过时放不放第一层（同 mac defaultTop，12-09 A2）：按类型才出的几项和新建文件、拷贝路径、移动到、压缩为在第一层，其余收进去。
+    /// 显示不显示没存过时都是显示（mac defaultOn 里关着的那几项 Windows 没有）。
+    /// </summary>
+    public static bool DefaultTop(ExplorerItem item) => item is ExplorerItem.NewFile or ExplorerItem.CopyPath or ExplorerItem.CopyText
+        or ExplorerItem.Transfer or ExplorerItem.Compress or ExplorerItem.Extract;
+
+    /// <summary>按类型才出、放第一层时排在最前面的（同 mac isTypeSpecific）。</summary>
+    public static bool IsTypeSpecific(ExplorerItem item)
+        => item is ExplorerItem.Extract or ExplorerItem.CopyText or ExplorerItem.TranslateText or ExplorerItem.Pin;
+
+    /// <summary>两个开关拼成三选一（同 mac placement()：关着就是不显示，开着看放不放第一层）。</summary>
+    public static ExplorerPlacement Placement(bool on, bool top) => !on ? ExplorerPlacement.Off : top ? ExplorerPlacement.Top : ExplorerPlacement.Group;
+
+    /// <summary>设置里那一行：就是菜单里的叫法（同 mac FinderMenuItem.title，换成 Windows 上的说法）。</summary>
     public static string Title(ExplorerItem item) => item switch
     {
-        ExplorerItem.NewFile => T("显示「新建文本文件」"),
-        ExplorerItem.CopyPath => T("显示「拷贝路径」"),
-        ExplorerItem.CopyName => T("显示「拷贝名称」"),
-        ExplorerItem.CopyText => T("显示「拷贝图中文字」"),
-        ExplorerItem.Transfer => T("显示「移动到…」「复制到…」"),
-        ExplorerItem.Compress => T("显示「压缩为」"),
-        _ => T("显示「解压到这里」「解压到…」"),
+        ExplorerItem.NewFile => T("新建文本文件"),
+        ExplorerItem.CopyPath => T("拷贝路径"),
+        ExplorerItem.CopyName => T("拷贝名称"),
+        ExplorerItem.CopyText => T("拷贝图中文字"),
+        ExplorerItem.TranslateText => T("翻译图中文字"),
+        ExplorerItem.Pin => T("钉到屏幕"),
+        ExplorerItem.Transfer => T("移动到…"),
+        ExplorerItem.CopyTo => T("复制到…"),
+        ExplorerItem.Compress => T("压缩为"),
+        _ => T("解压到这里、解压到…"),
     };
 
-    /// <summary>设置里那一行的小字：在哪右键（同 mac FinderMenuItem.detail）。</summary>
-    public static string Detail(ExplorerItem item) => item switch
+    /// <summary>菜单里这一项的几行字（解压是两行；压缩为下面还有一层，预览画成带 › 的一行）。</summary>
+    public static IReadOnlyList<string> MenuLabels(ExplorerItem item) => item == ExplorerItem.Extract
+        ? new[] { T("解压到这里"), T("解压到…") }
+        : new[] { Title(item) };
+
+    /// <summary>行尾 ⓘ 里的说明（同 mac FinderMenuItem.info：做法、规则；在哪右键看上面的预览）。</summary>
+    public static string Info(ExplorerItem item) => item switch
     {
-        ExplorerItem.NewFile => T("文件夹窗口的空白处右键：建一个空的文本文件，接着就能改名"),
-        ExplorerItem.CopyPath => T("右键文件、文件夹，或者文件夹窗口的空白处；几样就一行一个，不加引号"),
-        ExplorerItem.CopyName => T("右键文件、文件夹；几样就一行一个，带扩展名"),
-        ExplorerItem.CopyText => T("右键图片：认出图里的字拷进剪贴板，有二维码就拷它的内容；只在选中的是图片时出现"),
-        ExplorerItem.Transfer => T("右键文件、文件夹：选一个文件夹，移过去或复制一份过去"),
-        ExplorerItem.Compress => T("右键文件、文件夹：一键打成 ZIP、TAR.GZ（这台电脑的 tar 认 7Z 时还有 7Z）；「其他格式和选项…」里还有别的格式和压缩级别"),
-        _ => T("右键 zip、tar.gz 这类压缩包（这台电脑的 tar 能解的那些）；带密码的 zip 会问密码"),
+        ExplorerItem.NewFile => T("建一个空的「文本文件.txt」，在资源管理器里选中它、直接改名；重名的自动加「 (2)」。"),
+        ExplorerItem.CopyPath => T("完整路径、不加引号，选了几个就一行一个，空白处是这个文件夹的路径。拷好后底部提示说一声，剪贴板历史里也有。"),
+        ExplorerItem.CopyName => T("带扩展名，几样就一行一个。"),
+        ExplorerItem.CopyText => T("只在选中的是图片时出现；有二维码就拷它的内容。"),
+        ExplorerItem.TranslateText => T("只在选中一张图时出现：认出图里的字，在翻译浮窗里出译文；认出的原文也记进剪贴板历史。"),
+        ExplorerItem.Pin => T("只在选中的是图片时出现：钉在鼠标所在屏幕的中央，几张依次错开，一次最多 {0} 张。", MaxPins),
+        ExplorerItem.Transfer or ExplorerItem.CopyTo => T("先选一个文件夹（U 盘、移动硬盘在「此电脑」下面）。不会覆盖：重名的自动加「 (2)」；搬得久时底部提示显示进度、能停下，做完能撤销：移动的挪回原处，复制的把复制出来的移到回收站。资源管理器的 Ctrl + Z 撤不回这里做的。"),
+        ExplorerItem.Compress => T("交给 Windows 自带的 tar：一键打成 ZIP、TAR.GZ（这台电脑的 tar 认 7Z 时还有 7Z），「其他格式和选项…」里还有别的格式和压缩级别。压缩包放在旁边，重名的自动加「 (2)」；zip 里的中文名到别的系统上解开也不乱码，也不夹带 Mac 的隐藏文件。压缩包不能设密码（系统自带的 tar 做不到）。"),
+        _ => T("只在选中的是这台电脑的 tar 能解的压缩包时出现，带密码的 zip 先问密码。只有一样东西就放在包旁边，几样就放进和包同名的文件夹；「解压到…」自己选放在哪。网上下载来的包，解出来的文件照样带着「来自网络」的标记。"),
     };
+
+    /// <summary>
+    /// 右键 target 时有没有这一项（同 mac appears，和 Layout 写进注册表的一致）。和 mac 不一样的一处：选中压缩包时「压缩为」照样出
+    /// （静态菜单按扩展名只能「只在这些上出」，写不出「这些上不出」；PLAN-v45 §2）。
+    /// </summary>
+    public static bool Appears(ExplorerItem item, ExplorerTarget target) => item switch
+    {
+        ExplorerItem.CopyPath => true,
+        ExplorerItem.NewFile => target == ExplorerTarget.Blank,
+        ExplorerItem.CopyText or ExplorerItem.TranslateText or ExplorerItem.Pin => target == ExplorerTarget.Image,
+        ExplorerItem.Extract => target == ExplorerTarget.Archive,
+        _ => target != ExplorerTarget.Blank,
+    };
+
+    /// <summary>右键 target 时没有这一项的话，它什么时候才有（设置页那一行变灰时写在名字后面，同 mac absence）；有就是 null。</summary>
+    public static string? Absence(ExplorerItem item, ExplorerTarget target) => Appears(item, target) ? null : item switch
+    {
+        ExplorerItem.NewFile => T("空白处才有"),
+        ExplorerItem.CopyText or ExplorerItem.TranslateText or ExplorerItem.Pin => T("图片才有"),
+        ExplorerItem.Extract => T("压缩包才有"),
+        _ => T("选中东西时才有"),
+    };
+
+    /// <summary>
+    /// 设置页的菜单预览：右键 target 时第一层的几项（按类型才出的排最前）和收进「Kitty Tools ▸」的几项（同 mac layout，和 Layout 一个排法）。
+    /// placement 是每一项现在放哪（功能关着的、tar 没有的由调用方给 Off）。
+    /// </summary>
+    public static (IReadOnlyList<ExplorerItem> Top, IReadOnlyList<ExplorerItem> Group) Preview(
+        ExplorerTarget target, Func<ExplorerItem, ExplorerPlacement> placement)
+    {
+        var typed = new List<ExplorerItem>();
+        var top = new List<ExplorerItem>();
+        var group = new List<ExplorerItem>();
+        foreach (var item in Rows.Where(item => Appears(item, target)))
+        {
+            switch (placement(item))
+            {
+                case ExplorerPlacement.Top when IsTypeSpecific(item):
+                    typed.Add(item);
+                    break;
+                case ExplorerPlacement.Top:
+                    top.Add(item);
+                    break;
+                case ExplorerPlacement.Group:
+                    group.Add(item);
+                    break;
+            }
+        }
+
+        return (typed.Concat(top).ToList(), group);
+    }
 
     /// <summary>出现在哪儿：文件、文件夹、文件夹空白处。</summary>
     public enum Context
@@ -162,56 +284,72 @@ public static class ExplorerMenuRules
     public static readonly IReadOnlyList<string> ImageExtensions = new[] { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic" };
 
     /// <summary>
-    /// 整个菜单要写的键（App 先删掉三处的 verb 再按这个写；空了的那一处不写）。verb 是键名（RunValueName：Dev 版另一套），
-    /// title 是「Kitty Tools」那一行，exe 是 KittyTools.exe 的完整路径，sevenZip：这台电脑的 tar 写得了 7z，
-    /// extractable：「解压」出现在哪些扩展名上（最后一段，.tar.gz 算 .gz；TarArchives.ExtractExtensions）。
-    /// 子项的键名带两位序号：资源管理器按键名排。
+    /// 整个菜单要写的键（App 先删掉三处我们的动词再按这个写；一项都没有的那一处不写）。verb 是键名的开头（RunValueName：Dev 版另一套），
+    /// title 是「Kitty Tools」那一行，exe 是 KittyTools.exe 的完整路径，placement 是每一项放哪（功能关着、tar 没有的给 Off），
+    /// sevenZip：这台电脑的 tar 写得了 7z，extractable：「解压」出现在哪些扩展名上（最后一段，.tar.gz 算 .gz；TarArchives.ExtractExtensions），
+    /// icons：第一层的每一项和「Kitty Tools ▸」带不带图标（mac finderMenuIcons，issue #85）。
+    /// 第一层的键名「verb_a…」（按类型才出的）「verb_b…」，级联「verb_z」：资源管理器按键名排，按类型才出的在最前、「Kitty Tools ▸」在最后；
+    /// 级联里的子项键名带两位序号。
     /// </summary>
     public static IReadOnlyList<MenuKey> Layout(
-        string verb, string title, string exe, ISet<ExplorerItem> on, bool sevenZip, IReadOnlyList<string> extractable)
+        string verb, string title, string exe, Func<ExplorerItem, ExplorerPlacement> placement, bool sevenZip, IReadOnlyList<string> extractable,
+        bool icons = true)
     {
         var keys = new List<MenuKey>();
         foreach (var context in Enum.GetValues<Context>())
         {
-            var entries = Entries(context, on, sevenZip, extractable);
-            if (entries.Count == 0)
+            var shell = ShellKey(context);
+            var placeholder = context == Context.Background ? "%V" : "%1";
+            var entries = Entries(context, sevenZip, extractable);
+            // 按类型才出的排最前（同 Preview）；OrderBy 是稳定的，同一档里照 Rows 的顺序
+            var top = entries.Where(entry => placement(entry.Item) == ExplorerPlacement.Top)
+                .OrderBy(entry => IsTypeSpecific(entry.Item) ? 0 : 1).ToList();
+            var group = entries.Where(entry => placement(entry.Item) == ExplorerPlacement.Group).ToList();
+            foreach (var entry in top)
+            {
+                AddEntry(keys, shell + @"\" + verb + "_" + (IsTypeSpecific(entry.Item) ? "a" : "b") + entry.Name, entry, exe, placeholder, icons);
+            }
+
+            if (group.Count == 0)
             {
                 continue;
             }
 
-            var root = ShellKey(context) + @"\" + verb;
-            keys.Add(new MenuKey(root, new Dictionary<string, string>
+            var root = GroupKey(context, verb);
+            var rootValues = new Dictionary<string, string>
             {
                 ["MUIVerb"] = title,
-                ["Icon"] = exe + ",0",
                 ["SubCommands"] = string.Empty,
                 ["MultiSelectModel"] = "Player",
-            }));
-            var placeholder = context == Context.Background ? "%V" : "%1";
-            foreach (var (name, text, action, appliesTo, children) in entries)
+            };
+            if (icons)
             {
-                var key = root + @"\shell\" + name;
-                if (children is null)
-                {
-                    keys.Add(new MenuKey(key, Values(text, appliesTo)));
-                    keys.Add(new MenuKey(key + @"\command", new Dictionary<string, string> { [string.Empty] = Command(exe, action, placeholder) }));
-                    continue;
-                }
-
-                var parent = Values(text, appliesTo);
-                parent["SubCommands"] = string.Empty;
-                keys.Add(new MenuKey(key, parent));
-                foreach (var (childName, childText, childAction) in children)
-                {
-                    keys.Add(new MenuKey(key + @"\shell\" + childName, Values(childText, null)));
-                    keys.Add(new MenuKey(key + @"\shell\" + childName + @"\command",
-                        new Dictionary<string, string> { [string.Empty] = Command(exe, childAction, placeholder) }));
-                }
+                rootValues["Icon"] = exe + ",0";
             }
+
+            keys.Add(new MenuKey(root, rootValues));
+            foreach (var entry in group)
+            {
+                AddEntry(keys, root + @"\shell\" + entry.Name, entry, exe, placeholder, icons: false);
+            }
+
+            // 「自定菜单…」：收进去的那一组最后一项，打开 设置 › 资源管理器右键（同 mac 12-09 A4）
+            AddEntry(keys, root + @"\shell\99settings",
+                new Entry(ExplorerItem.CopyPath, "99settings", T("自定菜单…"), Customize, null, false, null), exe, placeholder, icons: false);
         }
 
         return keys;
     }
+
+    /// <summary>「Kitty Tools ▸」级联的键（相对 HKCU\Software\Classes）。</summary>
+    public static string GroupKey(Context context, string verb) => ShellKey(context) + @"\" + verb + "_z";
+
+    /// <summary>
+    /// 这个 shell 子键是不是我们写的（App 删菜单时逐个看三处 shell 下的子键）：「verb」本身（0.6.0 之前全收在它下面）和「verb_」开头的。
+    /// Dev 版的 verb 是「KittyTools.Dev」，和正式版的「KittyTools_…」互不认。
+    /// </summary>
+    public static bool IsOurs(string subKey, string verb)
+        => string.Equals(subKey, verb, StringComparison.OrdinalIgnoreCase) || subKey.StartsWith(verb + "_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>一项的命令行：exe 套引号，路径套引号（"%1" / "%V"，learn.microsoft.com 写明要引号）。</summary>
     public static string Command(string exe, string action, string placeholder) => $"\"{exe}\" --explorer {action} \"{placeholder}\"";
@@ -223,76 +361,84 @@ public static class ExplorerMenuRules
     public static string AppliesTo(IEnumerable<string> extensions)
         => string.Join(" OR ", extensions.Select(extension => $"System.FileExtension:=\"{extension}\""));
 
-    private static Dictionary<string, string> Values(string text, string? appliesTo)
+    private sealed record Entry(
+        ExplorerItem Item, string Name, string Text, string Action, string? AppliesTo, bool Single, List<(string Name, string Text, string Action)>? Children);
+
+    private static void AddEntry(List<MenuKey> keys, string key, Entry entry, string exe, string placeholder, bool icons)
     {
-        var values = new Dictionary<string, string> { ["MUIVerb"] = text, ["MultiSelectModel"] = "Player" };
-        if (appliesTo is not null)
+        var values = new Dictionary<string, string>
         {
-            values["AppliesTo"] = appliesTo;
+            ["MUIVerb"] = entry.Text,
+            // 只选一张图时才出（翻译图中文字，同 mac「只翻第一张」）；别的一次最多 100 样
+            ["MultiSelectModel"] = entry.Single ? "Single" : "Player",
+        };
+        if (entry.AppliesTo is not null)
+        {
+            values["AppliesTo"] = entry.AppliesTo;
         }
 
-        return values;
+        if (icons)
+        {
+            values["Icon"] = exe + ",0";
+        }
+
+        if (entry.Children is null)
+        {
+            keys.Add(new MenuKey(key, values));
+            keys.Add(new MenuKey(key + @"\command", new Dictionary<string, string> { [string.Empty] = Command(exe, entry.Action, placeholder) }));
+            return;
+        }
+
+        values["SubCommands"] = string.Empty;
+        keys.Add(new MenuKey(key, values));
+        foreach (var (childName, childText, childAction) in entry.Children)
+        {
+            keys.Add(new MenuKey(key + @"\shell\" + childName, new Dictionary<string, string> { ["MUIVerb"] = childText, ["MultiSelectModel"] = "Player" }));
+            keys.Add(new MenuKey(key + @"\shell\" + childName + @"\command",
+                new Dictionary<string, string> { [string.Empty] = Command(exe, childAction, placeholder) }));
+        }
     }
 
-    private static List<(string Name, string Text, string Action, string? AppliesTo, List<(string, string, string)>? Children)> Entries(
-        Context context, ISet<ExplorerItem> on, bool sevenZip, IReadOnlyList<string> extractable)
+    /// <summary>这一处（文件、文件夹、空白处）能有的每一项，按菜单里的顺序（Rows）；放哪由 Layout 分。</summary>
+    private static List<Entry> Entries(Context context, bool sevenZip, IReadOnlyList<string> extractable)
     {
-        var list = new List<(string, string, string, string?, List<(string, string, string)>?)>();
+        var list = new List<Entry>();
         if (context == Context.Background)
         {
-            if (on.Contains(ExplorerItem.NewFile))
-            {
-                list.Add(("01newText", T("新建文本文件"), NewText, null, null));
-            }
-
-            if (on.Contains(ExplorerItem.CopyPath))
-            {
-                list.Add(("02copyPath", T("拷贝路径"), CopyPath, null, null));
-            }
-
+            list.Add(new Entry(ExplorerItem.NewFile, "01newText", T("新建文本文件"), NewText, null, false, null));
+            list.Add(new Entry(ExplorerItem.CopyPath, "02copyPath", T("拷贝路径"), CopyPath, null, false, null));
             return list;
         }
 
         var files = context == Context.Files;
-        if (on.Contains(ExplorerItem.CopyPath))
+        list.Add(new Entry(ExplorerItem.CopyPath, "02copyPath", T("拷贝路径"), CopyPath, null, false, null));
+        list.Add(new Entry(ExplorerItem.CopyName, "03copyName", T("拷贝名称"), CopyName, null, false, null));
+        if (files)
         {
-            list.Add(("02copyPath", T("拷贝路径"), CopyPath, null, null));
+            var images = AppliesTo(ImageExtensions);
+            list.Add(new Entry(ExplorerItem.CopyText, "04copyText", T("拷贝图中文字"), CopyText, images, false, null));
+            list.Add(new Entry(ExplorerItem.TranslateText, "05translateText", T("翻译图中文字"), TranslateText, images, true, null));
+            list.Add(new Entry(ExplorerItem.Pin, "06pin", T("钉到屏幕"), Pin, images, false, null));
         }
 
-        if (on.Contains(ExplorerItem.CopyName))
+        list.Add(new Entry(ExplorerItem.Transfer, "07moveTo", T("移动到…"), MoveTo, null, false, null));
+        list.Add(new Entry(ExplorerItem.CopyTo, "08copyTo", T("复制到…"), CopyTo, null, false, null));
+
+        // 「压缩为」：Windows 自己的「压缩为 ZIP 文件」在同一个菜单里，叫法同 mac（几样一个名字的格式）
+        var formats = new List<(string, string, string)> { ("01zip", "ZIP", Zip), ("02targz", "TAR.GZ", TarGz) };
+        if (sevenZip)
         {
-            list.Add(("03copyName", T("拷贝名称"), CopyName, null, null));
+            formats.Add(("03sevenzip", "7Z", SevenZip));
         }
 
-        if (files && on.Contains(ExplorerItem.CopyText))
-        {
-            list.Add(("04copyText", T("拷贝图中文字"), CopyText, AppliesTo(ImageExtensions), null));
-        }
+        formats.Add(("09more", T("其他格式和选项…"), CompressMore));
+        list.Add(new Entry(ExplorerItem.Compress, "09compress", T("压缩为"), string.Empty, null, false, formats));
 
-        if (on.Contains(ExplorerItem.Transfer))
-        {
-            list.Add(("05moveTo", T("移动到…"), MoveTo, null, null));
-            list.Add(("06copyTo", T("复制到…"), CopyTo, null, null));
-        }
-
-        if (on.Contains(ExplorerItem.Compress))
-        {
-            // 「压缩为」：Windows 自己的「压缩为 ZIP 文件」在同一个菜单里，叫法同 mac（几样一个名字的格式）
-            var formats = new List<(string, string, string)> { ("01zip", "ZIP", Zip), ("02targz", "TAR.GZ", TarGz) };
-            if (sevenZip)
-            {
-                formats.Add(("03sevenzip", "7Z", SevenZip));
-            }
-
-            formats.Add(("09more", T("其他格式和选项…"), CompressMore));
-            list.Add(("07compress", T("压缩为"), string.Empty, null, formats));
-        }
-
-        if (files && on.Contains(ExplorerItem.Extract) && extractable.Count > 0)
+        if (files && extractable.Count > 0)
         {
             var applies = AppliesTo(extractable);
-            list.Add(("08extractHere", T("解压到这里"), ExtractHere, applies, null));
-            list.Add(("09extractTo", T("解压到…"), ExtractTo, applies, null));
+            list.Add(new Entry(ExplorerItem.Extract, "10extractHere", T("解压到这里"), ExtractHere, applies, false, null));
+            list.Add(new Entry(ExplorerItem.Extract, "11extractTo", T("解压到…"), ExtractTo, applies, false, null));
         }
 
         return list;

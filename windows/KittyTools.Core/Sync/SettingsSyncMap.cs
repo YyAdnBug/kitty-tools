@@ -262,7 +262,11 @@ public static class SettingsSyncMap
         foreach (var item in Enum.GetValues<ExplorerItem>())
         {
             Flag(ExplorerMenuRules.MacKey(item), "FinderMenu" + ExplorerMenuRules.Key(item));
+            // PLAN-v45：放不放第一层（mac finderMenuTop<名字>，注册了默认值）
+            Flag(ExplorerMenuRules.TopKey(item), "FinderMenuTop" + ExplorerMenuRules.Key(item));
         }
+
+        Flag("finderMenuIcons", "FinderMenuIcons");
 
         keys.Add(new(PrefPrefix + "finderCompressSkip", "FinderCompressSkip", SettingType.Text, true, Same, ShortText));
         Flag("finderTrashAfterExtract", "FinderTrashAfterExtract");

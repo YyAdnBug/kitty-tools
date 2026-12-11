@@ -641,7 +641,11 @@ internal static class ArchiveService
             foreach (var item in Enum.GetValues<ExplorerItem>())
             {
                 writer.WriteBoolean(ExplorerMenuRules.MacKey(item), ExplorerMenuHost.IsOn(settings, item));
+                // PLAN-v45：放不放第一层（mac finderMenuTop<名字>）
+                writer.WriteBoolean(ExplorerMenuRules.TopKey(item), ExplorerMenuHost.IsTop(settings, item));
             }
+
+            writer.WriteBoolean("finderMenuIcons", settings.FinderMenuIcons);
 
             writer.WriteString("finderCompressSkip", settings.FinderCompressSkip);
             writer.WriteBoolean("finderTrashAfterExtract", settings.FinderTrashAfterExtract);
@@ -913,8 +917,18 @@ internal static class ArchiveService
                     break;
                 // PLAN-v33 资源管理器右键：mac 那几项里 Windows 有的才认（隐藏、哈希、彻底删除、替身、剪切、乱码文件名这些 Windows 没有，忽略）
                 case "finderMenuNewFile" or "finderMenuCopyPath" or "finderMenuCopyName" or "finderMenuCopyText" or "finderMenuTransfer"
-                    or "finderMenuCompress" or "finderMenuExtract" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    or "finderMenuCompress" or "finderMenuExtract" or "finderMenuCopyTo" or "finderMenuTranslateText" or "finderMenuPin"
+                    when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
                     ExplorerMenuHost.Put(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.MacKey(item) == key), value.GetBoolean());
+                    break;
+                // PLAN-v45：放不放第一层（mac 那几项里 Windows 没有的忽略）、菜单图标
+                case { } top when top.StartsWith("finderMenuTop", StringComparison.Ordinal) &&
+                                  value.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+                                  Enum.GetValues<ExplorerItem>().Any(item => ExplorerMenuRules.TopKey(item) == top):
+                    ExplorerMenuHost.PutTop(settings, Enum.GetValues<ExplorerItem>().First(item => ExplorerMenuRules.TopKey(item) == top), value.GetBoolean());
+                    break;
+                case "finderMenuIcons" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    settings.FinderMenuIcons = value.GetBoolean();
                     break;
                 case "finderCompressSkip" when value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= 4096 } skip:
                     settings.FinderCompressSkip = skip;
