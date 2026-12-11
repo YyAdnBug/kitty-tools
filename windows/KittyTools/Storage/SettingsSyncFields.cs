@@ -205,6 +205,7 @@ internal static class SettingsSyncFields
         Text("RecordSharpness", s => s.RecordSharpness, (s, v) => s.RecordSharpness = v ?? "original");
         Flag("RecordKeysShortcutsOnly", s => s.RecordKeysShortcutsOnly, (s, v) => s.RecordKeysShortcutsOnly = v);
         Flag("RecordSystemSound", s => s.RecordSystemSound, (s, v) => s.RecordSystemSound = v);
+        Flag("RecordGif", s => s.RecordGif, (s, v) => s.RecordGif = v);
         Flag("RecordClicks", s => s.RecordClicks, (s, v) => s.RecordClicks = v);
         Flag("RecordInstantStart", s => s.RecordInstantStart, (s, v) => s.RecordInstantStart = v);
 

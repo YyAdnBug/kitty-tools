@@ -79,13 +79,15 @@ internal static partial class HudFrame
     /// 客户区的宽改成内容要的宽：右边线不动、左边伸缩，夹进所在屏的工作区（HudPlacement.RightAnchoredX）；宽度没变不动窗口。
     /// 高、上下位置不动。拖过之后照样按拖到的地方算。
     /// </summary>
-    public static void FitWidth(Window window, FrameworkElement content)
+    /// <param name="growRightDip">右边线这一次往右挪多少（DIP）：录屏倒数 → 录制时往右长出 ■（PLAN-v43，mac 00d6e777）。</param>
+    public static void FitWidth(Window window, FrameworkElement content, double growRightDip = 0)
     {
         var appWindow = window.AppWindow;
         var display = Displays.AtWindow((HWND)WinRT.Interop.WindowNative.GetWindowHandle(window));
         var width = (int)Math.Ceiling(ContentWidth(content) * display.Scale);
         var client = appWindow.ClientSize;
-        if (width <= 0 || width == client.Width)
+        var shift = (int)Math.Round(growRightDip * display.Scale);
+        if (width <= 0 || (width == client.Width && shift == 0))
         {
             return;
         }
@@ -94,7 +96,7 @@ internal static partial class HudFrame
         var frameY = Math.Max(0, appWindow.Size.Height - client.Height);
         var left = appWindow.Position.X + frameX / 2;
         var top = appWindow.Position.Y + frameY / 2;
-        var x = HudPlacement.RightAnchoredX(left + client.Width, width, display.Work.Left, display.Work.Right);
+        var x = HudPlacement.RightAnchoredX(left + client.Width + shift, width, display.Work.Left, display.Work.Right);
         appWindow.MoveAndResize(WithFrame(window, new RectInt32(x, top, width, client.Height)));
     }
 

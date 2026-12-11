@@ -251,18 +251,18 @@ internal sealed unsafe partial class NoticeHost
         }
     }
 
-    /// <summary>录制的活动：左边红色的录制记号、右边计时（不算暂停的时间）；暂停时停在那一刻；按钮「停止」「暂停 / 继续」。</summary>
+    /// <summary>
+    /// 录制的活动：只有左边红色的录制记号（暂停时换成暂停记号），不走秒——计时只在录制条上（PLAN-v43 R228，mac 00d6e777：
+    /// 用户「三处计时太重复」选了只留一个）；按钮「停止」「暂停 / 继续」。
+    /// </summary>
     private static CapsuleActivity RecordActivity(bool screen)
     {
         var paused = screen ? RecordingHost.IsPaused : AudioHost.IsPaused;
-        var elapsed = screen ? RecordingHost.ElapsedMs : AudioHost.ElapsedMs;
         var title = screen ? (paused ? T("录屏已暂停") : T("录屏中")) : (paused ? T("录音已暂停") : T("录音中"));
-        return new CapsuleActivity(screen ? ScreenRecordId : AudioRecordId, CapsuleActivityKind.Record, title, screen ? Glyphs.Record : Glyphs.Microphone)
+        var glyph = paused ? Glyphs.Pause : screen ? Glyphs.Record : Glyphs.Microphone;
+        return new CapsuleActivity(screen ? ScreenRecordId : AudioRecordId, CapsuleActivityKind.Record, title, glyph)
         {
             Tint = RecordRed,
-            Reading = paused
-                ? CapsuleReading.Fixed(CapsuleActivities.Clock(elapsed / 1000))
-                : CapsuleReading.Since(DateTime.UtcNow.AddMilliseconds(-elapsed)),
             Actions = new[]
             {
                 new NoticeAction(T("停止"), screen ? new Action(RecordingHost.Stop) : AudioHost.Stop),

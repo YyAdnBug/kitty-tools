@@ -1,9 +1,12 @@
-// 录屏的控制条（第四版第 2 批；PLAN-v9 R6 R7 照 mac RecordingHUD）：深色 HUD，放在选区下方（整屏就贴屏幕底部），可以拖动。
-// 倒数态（R6）：[3 秒后开始] ｜ [✕ 取消]，数字每秒换一下（淡入），点数字马上开始；倒数 0 秒时直接是录制态。
-// 录制态：红点 + 计时 + 两个只读的声音图标（系统声音、麦克风：录 = 强调色，不录 = 灰的划掉的图标，中途断了变橙，R7）
-// + 橙字备注 +「✕ 放弃」（点两下，2 秒内）+「■ 停止」。
-// 宽度跟着内容走（同 mac）：以前定死 350，倒数那一态两边、录制态右边空一大块（2026-12-08 用户反馈）。第一次按那一态的宽摆位置，
-// 之后换态、备注出来收起时右边线不动（HudFrame.FitWidth）。
+// 录屏的控制条（第四版第 2 批；PLAN-v9 R6 R7；PLAN-v43 R230 照 mac RecordingHUD 整体对齐）：深色 HUD，高 40、按钮 32 × 32、分隔线，
+// 放在选区下方（整屏贴屏幕底部），可以拖动。
+// 倒数态：[3 秒后开始] ｜ [✕]：数字 22 号半粗、每跳一个数 pop，「秒后开始」12 号次要色；点数字马上开始，✕ / Esc 取消。
+//   栏收在 ✕ 后面、右边线比录制态短一个 ■（mac 00d6e777「不留空位」）：数到 0 换成录制态时往右长出 ■，✕ 不动、■ 落在录制条的 ● 上。
+// 录制态：[● 0:12][声音图标 / GIF] ｜ [⏸] ｜ [✕][■]：红点 8 呼吸（暂停时换成暂停记号）；计时 13 号半粗等宽数字，每秒变了的那几位往上滚
+//   （TickerText，暂停时变灰停住）；两个只读的声音图标（录 = 强调色，不录 = 灰的带斜杠，中途断了 = 橙色带斜杠）、录成 GIF 时换成只读的
+//   「GIF」小标（PLAN-v43 R224）；⏸ / ▶ 暂停继续；✕ 放弃点两下（第一下变危险色，2 s 不点恢复）；■ 停止 = 28 的强调色实心圆。
+//   没有文字按钮、没有橙字备注（mac 没有）：断了的那一路图标变橙、读屏念一句；选的麦克风没连着开录时出一条提示。
+// 宽度跟着内容走（同 mac）：第一次按那一态的宽摆位置，之后换态、计时多一位时右边线不动（HudFrame.FitWidth）。
 // 设 WDA_EXCLUDEFROMCAPTURE，尽量不录进画面（GDI 抓屏对它不一定生效，报告里会说明）。
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
@@ -11,10 +14,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
 using Windows.Graphics;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
+using KittyTools.Ui;
 using System.Runtime.InteropServices;
 
 namespace KittyTools;
@@ -23,6 +26,12 @@ internal sealed partial class RecordingHud
 {
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
+    /// <summary>■ 那一格（钮 32 + 间距 2）：倒数的栏比录制态短这么多。</summary>
+    private const double StopSlot = 34;
 
     private static RecordingHud? _instance;
 
@@ -35,146 +44,135 @@ internal sealed partial class RecordingHud
 
     /// <summary>还没露面：第一次进倒数 / 录制态时按那一态的宽摆在这个选区旁边（Fit）。</summary>
     private PixelBounds? _region;
+    private bool _counting;
     private readonly StackPanel _countdownPanel;
     private readonly Button _countdownButton;
-    private readonly TextBlock _countdownText;
+    private readonly TextBlock _countdownNumber;
     private readonly StackPanel _recordingPanel;
-    private readonly TextBlock _timer;
+    private readonly HudParts.Dot _dot = new();
+    private readonly TickerText _timer;
+    private readonly StackPanel _sources;
     private readonly FontIcon _systemIcon;
     private readonly FontIcon _microphoneIcon;
-    private readonly TextBlock _note;
+    private readonly FrameworkElement _gifTag;
     private readonly Button _abandon;
     private readonly Button _pause;
-    private readonly Ellipse _dot;
     private DispatcherQueueTimer? _tick;
     private bool _armed;
     private long _armedAt;
+    private string? _lastNote;
+    /// <summary>不倒数时 HUD 一出来 ■ 就落在刚点过的 ● 上：这一刻之前不认 ■（mac ignoresStop；快捷键、托盘照常停）。</summary>
+    private long _ignoreStopUntil;
 
     private RecordingHud(PixelBounds region)
     {
         _region = region;
         _window = new Window { Title = L10n.Id("record.noun.screen", "录屏") };
         HudFrame.Apply(_window);
-        var white = new SolidColorBrush(Colors.White);
 
-        // ---- 倒数态
-        _countdownText = new TextBlock
+        // ---- 倒数态：[3 秒后开始] ｜ [✕]
+        _countdownNumber = new TextBlock
         {
-            Foreground = white,
-            FontSize = 14,
+            Foreground = new SolidColorBrush(Theme.Shot.HudText),
+            FontSize = 22,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var countdownLabel = new TextBlock
+        {
+            Text = T("秒后开始"),
+            Foreground = new SolidColorBrush(HudParts.Secondary),
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
         };
         _countdownButton = new Button
         {
-            Content = _countdownText,
-            Padding = new Thickness(8, 3, 8, 3),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 4,
+                Children = { _countdownNumber, countdownLabel },
+            },
+            Height = 32,
+            MinHeight = 0,
+            Padding = new Thickness(6, 0, 6, 0),
+            CornerRadius = new CornerRadius(12),
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
+            AllowFocusOnInteraction = false,
         };
         ToolTipService.SetToolTip(_countdownButton, T("马上开始"));
         _countdownButton.Click += (_, _) => RecordingCountdown.StartNow();
-        var cancel = new Button
-        {
-            Content = T("✕ 取消"),
-            FontSize = 12,
-            Padding = new Thickness(8, 3, 8, 3),
-            Background = new SolidColorBrush(Colors.Transparent),
-            Foreground = white,
-            BorderThickness = new Thickness(0),
-        };
-        AutomationProperties.SetName(cancel, T("取消录屏"));
+        var cancel = HudParts.Icon(Glyphs.Close, T("取消录屏（Esc）"), T("取消录屏"));
         cancel.Click += (_, _) => RecordingCountdown.Cancel();
         _countdownPanel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
+            Children = { _countdownButton, HudParts.Separator(), cancel },
         };
-        _countdownPanel.Children.Add(_countdownButton);
-        _countdownPanel.Children.Add(Separator());
-        _countdownPanel.Children.Add(cancel);
 
-        // ---- 录制态
-        var dot = _dot = new Ellipse
+        // ---- 录制态：[● 0:12][声音图标 / GIF] ｜ [⏸] ｜ [✕][■]
+        _timer = new TickerText(13, new SolidColorBrush(Theme.Shot.HudText), animated: !Motion.Reduced, direction: 1, semibold: true)
         {
-            Width = 10,
-            Height = 10,
-            Fill = new SolidColorBrush(Colors.OrangeRed),
             VerticalAlignment = VerticalAlignment.Center,
-        };
-        _timer = new TextBlock
-        {
             Text = "0:00",
-            Foreground = white,
-            FontSize = 14,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        };
+        var clock = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            MinWidth = 40,
+            Margin = new Thickness(0, 0, 4, 0),
+            Children = { _dot.View, _timer },
         };
         _systemIcon = new FontIcon { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
         _microphoneIcon = new FontIcon { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
-        var sources = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        sources.Children.Add(_systemIcon);
-        sources.Children.Add(_microphoneIcon);
-        _note = new TextBlock
+        _sources = new StackPanel
         {
-            Foreground = new SolidColorBrush(Theme.Argb(255, 255, 159, 10)),
-            FontSize = 11,
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = 120,
-            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(2, 0, 4, 0),
+            Children = { _systemIcon, _microphoneIcon },
+        };
+        // 录成 GIF 的只读小标（mac makeGIFTag：28 × 32 + 右边 4，强调色实心）
+        _gifTag = new Grid
+        {
+            Width = 28,
+            Height = 32,
+            Margin = new Thickness(0, 0, 4, 0),
             Visibility = Visibility.Collapsed,
+            Children = { SelectionOverlayWindow.GifBadge(true) },
         };
-        _abandon = new Button
-        {
-            Content = T("✕ 放弃"),
-            FontSize = 12,
-            Padding = new Thickness(8, 3, 8, 3),
-            Background = new SolidColorBrush(Colors.Transparent),
-            Foreground = white,
-            BorderThickness = new Thickness(0),
-        };
-        _abandon.Click += (_, _) => Abandon();
-        // 暂停 / 继续（PLAN-v26 V1，同 mac 录制条）：文字同录音的控制条
-        _pause = new Button
-        {
-            Content = T("暂停"),
-            FontSize = 12,
-            Padding = new Thickness(8, 3, 8, 3),
-            Background = new SolidColorBrush(Colors.Transparent),
-            Foreground = white,
-            BorderThickness = new Thickness(0),
-        };
-        AutomationProperties.SetName(_pause, T("暂停录屏"));
+        HudParts.Describe(_gifTag, T("录成 GIF：不带声音，最长 1 分钟"), T("录成 GIF"));
+        _pause = HudParts.Icon(Glyphs.Pause, T("暂停录屏"), T("暂停录屏"));
         _pause.Click += (_, _) => RecordingHost.TogglePause();
-        var stop = new Button
+        _abandon = HudParts.Icon(Glyphs.Close, T("放弃（点两下）"), T("放弃这段录屏（点两下）"));
+        _abandon.Click += (_, _) => Abandon();
+        var stopKey = HotKeyManager.FormatFor(HotKeyActions.Record);
+        var stop = HudParts.Stop(
+            stopKey == "未设置" ? T("停止并保存") : T("停止并保存（{0}）", stopKey), T("停止录屏"));
+        stop.Click += (_, _) =>
         {
-            Content = T("■ 停止"),
-            FontSize = 12,
-            Padding = new Thickness(8, 3, 8, 3),
-            Background = new SolidColorBrush(Colors.OrangeRed),
-            Foreground = white,
-            BorderThickness = new Thickness(0),
+            if (Environment.TickCount64 >= _ignoreStopUntil)
+            {
+                RecordingHost.Stop();
+            }
         };
-        stop.Click += (_, _) => RecordingHost.Stop();
         _recordingPanel = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 7,
+            Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
+            Children =
+            {
+                clock, _sources, _gifTag, HudParts.Separator(), _pause, HudParts.Separator(), _abandon, stop,
+            },
         };
-        _recordingPanel.Children.Add(dot);
-        _recordingPanel.Children.Add(_timer);
-        _recordingPanel.Children.Add(sources);
-        _recordingPanel.Children.Add(_note);
-        _recordingPanel.Children.Add(Separator());
-        _recordingPanel.Children.Add(_pause);
-        _recordingPanel.Children.Add(_abandon);
-        _recordingPanel.Children.Add(stop);
 
         var content = new Grid();
         content.Children.Add(_countdownPanel);
@@ -183,8 +181,8 @@ internal sealed partial class RecordingHud
         // 铺满整扇窗口：圆角、阴影、发丝线由 DWM 画（HudFrame）。
         _root = new Border
         {
-            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 32, 32, 32)),
-            Padding = new Thickness(12, 6, 10, 6),
+            Background = new SolidColorBrush(Theme.Shot.HudBackground),
+            Padding = new Thickness(8, 4, 4, 4),
             Child = content,
         };
         HudFrame.EnableDrag(_window, _root);
@@ -193,24 +191,28 @@ internal sealed partial class RecordingHud
 
     /// <summary>
     /// 第一次（进了倒数或录制态之后）：按这一态内容的宽放在选区旁边（HudPlacement），露面；之后内容变了只改宽、右边线不动。
+    /// 倒数态按「再加一个 ■」摆、再把 ■ 那一截让出来：右边线对着录制态（= 录制条）的右边线往左一个 ■。
     /// </summary>
-    private void Fit()
+    private void Fit(double growRightDip = 0)
     {
         if (_region is not { } region)
         {
-            HudFrame.FitWidth(_window, _root);
+            HudFrame.FitWidth(_window, _root, growRightDip);
             return;
         }
 
         _region = null;
         var display = Displays.AtPoint(
             region.Left + region.Width / 2, region.Top + region.Height / 2);
+        var reserve = _counting ? StopSlot : 0;
+        var width = Math.Ceiling(HudFrame.ContentWidth(_root));
         var placement = HudPlacement.Compute(
             region.Left, region.Top, region.Right, region.Bottom,
             display.Work.Left, display.Work.Top, display.Work.Right, display.Work.Bottom,
-            display.Scale, Math.Ceiling(HudFrame.ContentWidth(_root)), alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
+            display.Scale, width + reserve, alignRight: SettingsService.Current.ScreenshotToolbarAlign != "center");
+        var reservePixels = (int)Math.Round(reserve * display.Scale);
         _window.AppWindow.MoveAndResize(HudFrame.WithFrame(_window, new RectInt32(
-            placement.X, placement.Y, placement.Width, placement.Height)));
+            placement.X, placement.Y, Math.Max(1, placement.Width - reservePixels), placement.Height)));
         var hwnd = (IntPtr)WinRT.Interop.WindowNative.GetWindowHandle(_window);
         _window.AppWindow.Show(false);
         if (Environment.GetEnvironmentVariable("KITTY_HUD_CAPTURE") != "1")
@@ -221,14 +223,6 @@ internal sealed partial class RecordingHud
 
         Log.Info("record.hud-shown");
     }
-
-    private static Border Separator() => new()
-    {
-        Width = 1,
-        Height = 16,
-        Background = new SolidColorBrush(ColorHelper.FromArgb(40, 255, 255, 255)),
-        VerticalAlignment = VerticalAlignment.Center,
-    };
 
     /// <summary>倒数开始时就出控制条（R6，同 mac：倒数时录制条已经在了）。</summary>
     public static void ShowCountdown(PixelBounds region, int seconds)
@@ -269,18 +263,16 @@ internal sealed partial class RecordingHud
 
     private void EnterCountdown(int remaining)
     {
-        _countdownText.Text = T("{0} 秒后开始", remaining);
+        _countdownNumber.Text = remaining.ToString(System.Globalization.CultureInfo.InvariantCulture);
         AutomationProperties.SetName(_countdownButton, T("{0} 秒后开始录屏，点一下马上开始", remaining));
-        if (_countdownPanel.Visibility != Visibility.Visible)
+        if (!_counting)
         {
+            _counting = true;
             _countdownPanel.Visibility = Visibility.Visible;
             _recordingPanel.Visibility = Visibility.Collapsed;
         }
-        else
-        {
-            Motion.Appear(_countdownText);
-        }
 
+        HudParts.Pop(_countdownNumber);
         Fit();
     }
 
@@ -291,21 +283,39 @@ internal sealed partial class RecordingHud
             return;
         }
 
+        // 倒数过（第一次摆位置已经做了）：往右长出 ■；没倒数：头一小段（系统的双击间隔）不认 ■
+        var grow = _counting && _region is null ? StopSlot : 0;
+        if (!_counting)
+        {
+            _ignoreStopUntil = Environment.TickCount64 + Math.Min(1000, GetDoubleClickTime());
+        }
+
+        _counting = false;
         _countdownPanel.Visibility = Visibility.Collapsed;
         _recordingPanel.Visibility = Visibility.Visible;
-        Refresh();
+        _gifTag.Visibility = RecordingHost.AsGif ? Visibility.Visible : Visibility.Collapsed;
+        _dot.Show(paused: false);
+        HudParts.Pop(_dot.View);
+        _timer.Text = RecordingHost.Elapsed;
+        Refresh(grow);
         _tick = DispatcherQueue.GetForCurrentThread()!.CreateTimer();
         _tick.Interval = TimeSpan.FromSeconds(1);
         _tick.Tick += (_, _) =>
         {
             // 计时跟录屏走（暂停的时间不算，PLAN-v26 V1）
             _timer.Text = RecordingHost.Elapsed;
+            if (_armed && Environment.TickCount64 - _armedAt > 2000)
+            {
+                Disarm();
+            }
+
             Refresh();
         };
         _tick.Start();
+        HudParts.Announce(_root, RecordingHost.AsGif ? T("开始录屏，录成 GIF") : T("开始录屏"));
     }
 
-    /// <summary>暂停 / 继续了：按钮的字、读屏名字、红点（暂停时灰）跟上。</summary>
+    /// <summary>暂停 / 继续了：⏸ ↔ ▶、红点换暂停记号、计时变灰停住（mac：暂停时计时 HUD.secondaryText）。</summary>
     public static void RefreshPause()
     {
         if (_instance is not { } hud)
@@ -314,39 +324,59 @@ internal sealed partial class RecordingHud
         }
 
         var paused = RecordingHost.IsPaused;
-        hud._pause.Content = paused ? T("继续") : T("暂停");
-        AutomationProperties.SetName(hud._pause, paused ? T("继续录屏") : T("暂停录屏"));
-        hud._dot.Fill = new SolidColorBrush(paused ? Colors.Gray : Colors.OrangeRed);
+        var title = paused ? T("继续录屏") : T("暂停录屏");
+        HudParts.SetIcon(hud._pause, paused ? Glyphs.Play : Glyphs.Pause, Theme.Shot.HudText);
+        HudParts.Describe(hud._pause, title, title);
+        hud._dot.Show(paused);
+        hud._timer.Opacity = paused ? 0.7 : 1;
         hud._timer.Text = RecordingHost.Elapsed;
+        HudParts.Announce(hud._root, paused ? T("已暂停") : T("已继续"));
         hud.Fit();
     }
 
-    /// <summary>橙字备注和两个声音图标（R7）：录不录跟着开录时的设置，备注里说哪一路断了就把那个图标染橙。</summary>
-    private void Refresh()
+    /// <summary>两个只读的声音图标（R7）：录不录跟着开录时的设置，备注里说哪一路断了就把那个图标换成橙色带斜杠的。</summary>
+    private void Refresh(double growRightDip = 0)
     {
         var note = RecordingHost.LiveNote;
-        _note.Text = note ?? string.Empty;
-        _note.Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
-        // 选的麦克风不在、用了系统默认的（F12）：照样在录，图标不染橙。
+        if (note != _lastNote)
+        {
+            _lastNote = note;
+            if (note == AudioCaptureSet.MicrophoneFallbackText)
+            {
+                // 选的麦克风没连着、用了系统默认的（F12，mac 开录时岛上「选的麦克风不在」）：照样在录，图标不染橙
+                NoticeHost.Show(T("选的麦克风不在"), note, NoticeTone.Warning);
+            }
+            else if (!string.IsNullOrEmpty(note))
+            {
+                HudParts.Announce(_root, note);
+            }
+        }
+
         var problem = note == AudioCaptureSet.MicrophoneFallbackText ? null : note;
         // 备注是 AudioCaptureSet 按界面语言写的（「系统声音断了」System audio disconnected……），认哪一路照同一种语言的词认、不分大小写。
         // ponytail: 拿显示的字认；备注要是改成别的说法（不带「系统声音」「麦克风」这两个词）就认不出来，到时候给 AudioCaptureSet 加两个标记
         var system = T("系统声音");
         var microphone = T("麦克风");
+        _sources.Visibility = !RecordingHost.AsGif && (RecordingHost.WithSystemAudio || RecordingHost.WithMicrophone)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         ShowSource(_systemIcon, RecordingHost.WithSystemAudio, problem?.Contains(system, StringComparison.OrdinalIgnoreCase) == true,
-            Glyphs.Volume, Glyphs.VolumeOff, system);
+            Glyphs.Volume, Glyphs.VolumeOff, system, problem);
         ShowSource(_microphoneIcon, RecordingHost.WithMicrophone, problem?.Contains(microphone, StringComparison.OrdinalIgnoreCase) == true,
-            Glyphs.Microphone, Glyphs.MicrophoneOff, microphone);
-        Fit();
+            Glyphs.Microphone, Glyphs.MicrophoneOff, microphone, problem);
+        Fit(growRightDip);
     }
 
-    private static void ShowSource(FontIcon icon, bool on, bool lost, string glyph, string offGlyph, string name)
+    /// <summary>
+    /// 一个声音图标（mac 录制 HUD 的只读声音图标）：录 = 强调色；不录 = 灰的带斜杠；中途断了 = 橙色带斜杠（斜杠 + 橙，不只靠颜色）。
+    /// 提示「录制中不能开关声音」，断了的写原因。
+    /// </summary>
+    private static void ShowSource(FontIcon icon, bool on, bool lost, string glyph, string offGlyph, string name, string? problem)
     {
-        icon.Glyph = on ? glyph : offGlyph;
-        icon.Foreground = new SolidColorBrush(
-            lost ? Theme.Argb(255, 255, 159, 10) : on ? Theme.AccentColor : Theme.Argb(110, 255, 255, 255));
+        icon.Glyph = on && !lost ? glyph : offGlyph;
+        icon.Foreground = new SolidColorBrush(lost ? HudParts.Caution : on ? Theme.Shot.Accent : HudParts.Faint);
         AutomationProperties.SetName(icon, lost ? T("{0}：断了", name) : on ? T("{0}：在录", name) : T("{0}：不录", name));
-        ToolTipService.SetToolTip(icon, lost ? T("{0}断了", name) : on ? name : T("{0}（不录）", name));
+        ToolTipService.SetToolTip(icon, lost && problem is not null ? problem : T("录制中不能开关声音"));
     }
 
     public static void Hide()
@@ -370,6 +400,7 @@ internal sealed partial class RecordingHud
         Log.Info("record.hud-hidden");
     }
 
+    /// <summary>✕ 放弃：第一下上膛（图标变危险色、提示「再点一次放弃，不会保存」），2 s 内再点才放弃。</summary>
     private void Abandon()
     {
         var now = Environment.TickCount64;
@@ -381,8 +412,15 @@ internal sealed partial class RecordingHud
 
         _armed = true;
         _armedAt = now;
-        _abandon.Content = T("再点一次放弃");
-        _abandon.Foreground = new SolidColorBrush(Colors.OrangeRed);
-        Fit();
+        HudParts.SetIcon(_abandon, Glyphs.Close, Theme.Shot.Danger);
+        HudParts.Describe(_abandon, T("再点一次放弃，不会保存"), T("再点一次放弃，不会保存"));
+        HudParts.Announce(_root, T("再点一次放弃，不会保存"));
+    }
+
+    private void Disarm()
+    {
+        _armed = false;
+        HudParts.SetIcon(_abandon, Glyphs.Close, Theme.Shot.HudText);
+        HudParts.Describe(_abandon, T("放弃（点两下）"), T("放弃这段录屏（点两下）"));
     }
 }

@@ -484,6 +484,11 @@ internal static class Clothesline
             case ShelfCommand.Compress:
                 ShotHistoryWindow.ConvertRecording(item, gif: command == ShelfCommand.Gif);
                 break;
+            case ShelfCommand.Trim:
+                // 修剪窗口是普通窗口：先收起绳子，免得盖在上面（PLAN-v43 R225）
+                Hide();
+                ShotHistoryWindow.TrimRecording(item);
+                break;
             case ShelfCommand.SaveAll:
                 _ = ShotHistoryWindow.SaveManyAsync(PeggedShots());
                 break;

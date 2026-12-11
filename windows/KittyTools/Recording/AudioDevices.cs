@@ -1,5 +1,6 @@
 // 设置 › 录制「录哪个麦克风」的设备列表（PLAN-v11 F12）：WinRT 的 DeviceInformation 列出启用着的录音设备，
-// Id 换成 WASAPI 的端点 Id（Core/AudioEndpoints），录屏时 WasaCapture 按它打开。列不出来时只有「跟随系统」。
+// Id 换成 WASAPI 的端点 Id（Core/AudioEndpoints），录屏、录音时 WasaCapture 按它打开。列不出来时只有「跟随系统」。
+// NameInUseAsync：这一次用的是哪一个的名字（录音控制条计时下面那一行，PLAN-v43 R226，mac 第七轮体检 N8）。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 using Windows.Devices.Enumeration;
@@ -27,6 +28,30 @@ internal static class AudioDevices
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// 这一次会用的麦克风叫什么（AudioEndpoints.InUse：选的连着就是它，不然是系统默认的输入）；列不出来、没有输入时 null。
+    /// 系统默认的输入按 WASAPI 打开时那个角色认（eConsole = AudioDeviceRole.Default）。
+    /// </summary>
+    public static async Task<string?> NameInUseAsync(string? chosen)
+    {
+        var devices = await MicrophonesAsync();
+        string? system = null;
+        try
+        {
+            system = AudioEndpoints.EndpointId(
+                Windows.Media.Devices.MediaDevice.GetDefaultAudioCaptureId(Windows.Media.Devices.AudioDeviceRole.Default));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"audio.default-input-failed 0x{ex.HResult:X8}");
+        }
+
+        var (id, _) = AudioEndpoints.InUse(chosen, devices.Select(device => device.Id), system);
+        return id is null
+            ? null
+            : devices.FirstOrDefault(device => string.Equals(device.Id, id, StringComparison.OrdinalIgnoreCase)).Name;
     }
 
     /// <summary>

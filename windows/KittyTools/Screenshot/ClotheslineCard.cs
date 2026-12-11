@@ -279,6 +279,7 @@ internal sealed partial class ClotheslineCard : Window
                     {
                         ShelfCommand.Gif => !GifService.IsRunning,
                         ShelfCommand.Compress => !CompressionService.IsRunning,
+                        ShelfCommand.Trim => !TrimService.IsRunning,
                         _ => true,
                     },
                 };

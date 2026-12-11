@@ -2,7 +2,8 @@
 // 倒数一开始就出、停止 / 放弃 / 取消那一刻收；选区外一圈 2 的截图强调色（品牌粉）实线（RecordingFrameRules）。
 // 贴着屏幕边、外面放不下的那一侧：录屏收进选区里面画（线不进录屏，整屏、最大化的窗口也看得出在录哪；mac 是不画，
 // 用户反馈「还是没有边框」后改的），这几条要设「不进截图 / 录屏」，设不上（老系统）就照 mac 不画；长截图一律只画外面。
-// mac 倒数时走蚂蚁线、录制中带呼吸发光；这里只画静止的实线。
+// mac 倒数时走蚂蚁线、录制中带呼吸发光、暂停时灰色虚线；这里只画静止的实线，暂停时换成灰色（PLAN-v43 R230，mac systemGray）。
+// 蚂蚁线、虚线、发光做不到：四条细窗口只能整条填一种颜色，透明的大窗口在用户机器上是白的（MAC-DIFF）。
 // 四条细窗口各占一条边，纯色靠窗口类的背景画刷（不建 XAML、不自己画）；WS_EX_LAYERED | WS_EX_TRANSPARENT 让鼠标点穿，
 // 不激活、不进任务栏和 Alt+Tab。
 // 「不进截图 / 录屏」（WDA_EXCLUDEFROMCAPTURE）只设在收进选区里面的那几条上：用户机器上（2026-10-29 实测，对照条
@@ -45,11 +46,16 @@ internal static unsafe partial class RecordingFrame
     public static void HideScrolling() => Scrolling.Hide();
 
     /// <summary>长截图对不上时边框变橙、接上了换回粉色（REVIEW G2，mac ScrollBorderView）。</summary>
-    public static void SetScrollingLost(bool lost) => Scrolling.SetLost(lost);
+    public static void SetScrollingLost(bool lost) => Scrolling.SetTint(OrangeStrips, lost);
 
-    /// <summary>画橙色的那几条（WM_ERASEBKGND 里查）：窗口类的画刷是粉色，录屏、长截图两套共用，不能改类。</summary>
+    /// <summary>录屏暂停时边框换成灰色、继续时换回粉色（PLAN-v43 R230，mac ScrollBorderView.setPaused）。</summary>
+    public static void SetRecordingPaused(bool paused) => Recording.SetTint(GrayStrips, paused);
+
+    /// <summary>画橙色 / 灰色的那几条（WM_ERASEBKGND 里查）：窗口类的画刷是粉色，录屏、长截图两套共用，不能改类。</summary>
     private static readonly HashSet<nint> OrangeStrips = new();
+    private static readonly HashSet<nint> GrayStrips = new();
     private static IntPtr _orangeBrush;
+    private static IntPtr _grayBrush;
 
     private sealed class Frame
     {
@@ -114,11 +120,11 @@ internal static unsafe partial class RecordingFrame
             Log.Info($"record.frame-shown {_name} created={created}");
         }
 
-        public void SetLost(bool lost)
+        public void SetTint(HashSet<nint> strips, bool on)
         {
             foreach (var hwnd in _strips)
             {
-                if (hwnd == IntPtr.Zero || (lost ? !OrangeStrips.Add(hwnd) : !OrangeStrips.Remove(hwnd)))
+                if (hwnd == IntPtr.Zero || (on ? !strips.Add(hwnd) : !strips.Remove(hwnd)))
                 {
                     continue;
                 }
@@ -134,7 +140,8 @@ internal static unsafe partial class RecordingFrame
                 return;
             }
 
-            SetLost(false);
+            SetTint(OrangeStrips, false);
+            SetTint(GrayStrips, false);
 
             _shown = false;
             _window = IntPtr.Zero;
@@ -258,6 +265,18 @@ internal static unsafe partial class RecordingFrame
             }
 
             FillRect((IntPtr)(nint)wParam.Value, in client, _orangeBrush);
+            return new LRESULT(1);
+        }
+
+        if (msg == 0x0014 /* WM_ERASEBKGND */ && GrayStrips.Contains((nint)hwnd.Value) && GetClientRect((IntPtr)hwnd.Value, out var paused))
+        {
+            if (_grayBrush == IntPtr.Zero)
+            {
+                // systemGray（深色，142, 142, 147）；同上只建一个
+                _grayBrush = CreateSolidBrush(142 | (142 << 8) | (147 << 16));
+            }
+
+            FillRect((IntPtr)(nint)wParam.Value, in client, _grayBrush);
             return new LRESULT(1);
         }
 

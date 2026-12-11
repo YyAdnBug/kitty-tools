@@ -1,6 +1,8 @@
 // 录屏转 GIF（PLAN-v6 第 3 批）：MediaComposition 从 MP4 按 10 fps 抽帧（长边 800），
 // 每帧八叉树量化成 ≤ 256 色 + 局部调色板，交给 GifWriter 流式写出循环 GIF。
 // 进度写在 GifService.Progress；托盘那一项显示「转 GIF 43%」；能取消。
+// 录制条开着「GIF」时停下后也走这里（PLAN-v43 R224，mac 0.11.0 issue #73）：note 是先说的一句（录满 1 分钟自动停了），
+// fromRecording 时转不成 / 取消不自己出提示、交回 null，由 RecordingHost 把录像照常存成录屏并说一声。
 using System.Runtime.InteropServices.WindowsRuntime;
 using KittyTools.Core;
 using KittyTools.Infrastructure;
@@ -31,13 +33,20 @@ internal static class GifService
         return await ConvertAsync(path);
     }
 
-    public static async Task<string?> ConvertAsync(string source)
+    public static async Task<string?> ConvertAsync(string source, string? note = null, bool fromRecording = false)
     {
         if (IsRunning)
         {
-            NoticeHost.Show(T("正在转 GIF"), T("等这一轮做完"), NoticeTone.Warning);
+            if (!fromRecording)
+            {
+                NoticeHost.Show(T("正在转 GIF"), T("等这一轮做完"), NoticeTone.Warning);
+            }
+
             return null;
         }
+
+        // 进度那一行：先说的那一句（有的话）+ 百分比；平常写转成什么样。
+        string Detail(int percent) => note is null ? T("10 fps，长边 800 · {0}%", percent) : T("{0} · {1}%", note, percent);
 
         _cancel = new CancellationTokenSource();
         Progress = 0;
@@ -47,7 +56,7 @@ internal static class GifService
         {
             // 报得出百分比：轻提示带细进度条（PLAN-v7 §3.4），这个循环在 UI 线程上，直接调。
             var cancel = new NoticeAction(T("取消"), Cancel);
-            NoticeHost.ShowProgress(T("正在转 GIF"), T("10 fps，长边 800 · {0}%", 0), 0, cancel);
+            NoticeHost.ShowProgress(T("正在转 GIF"), Detail(0), 0, cancel);
             var shownPercent = 0;
             var file = await StorageFile.GetFileFromPathAsync(source);
             var clip = await MediaClip.CreateFromFileAsync(file);
@@ -80,7 +89,7 @@ internal static class GifService
                     if (percent != shownPercent)
                     {
                         shownPercent = percent;
-                        NoticeHost.ShowProgress(T("正在转 GIF"), T("10 fps，长边 800 · {0}%", percent), Progress, cancel);
+                        NoticeHost.ShowProgress(T("正在转 GIF"), Detail(percent), Progress, cancel);
                     }
                     if (writer.Frames >= GifRules.MaxFrames(GifRules.TargetFps))
                     {
@@ -101,19 +110,28 @@ internal static class GifService
             Log.Info($"video.gif {Path.GetFileName(final)} size={size}");
             _ = ShotHistory.RecordFileAsync(final, ShotKind.Gif);
             ScreenshotCard.ShowFile(final, ShotKind.Gif);
-            NoticeHost.Show(T("GIF 好了"), $"{Path.GetFileName(final)} · {size / 1024} KB", NoticeTone.Normal,
+            var result = $"{Path.GetFileName(final)} · {size / 1024} KB";
+            NoticeHost.Show(T("GIF 好了"), note is null ? result : T("{0} · {1}", note, result), NoticeTone.Normal,
                 NoticeActions.Reveal(final), NoticeActions.Open(final));
             return final;
         }
         catch (OperationCanceledException)
         {
-            NoticeHost.Show(T("已取消转 GIF"), string.Empty, NoticeTone.Normal);
+            if (!fromRecording)
+            {
+                NoticeHost.Show(T("已取消转 GIF"), string.Empty, NoticeTone.Normal);
+            }
+
             return null;
         }
         catch (Exception ex)
         {
             Log.Error("video.gif-failed", ex);
-            NoticeHost.Show(T("没能转 GIF"), T("解码 / 编码失败，详情看日志"), NoticeTone.Error);
+            if (!fromRecording)
+            {
+                NoticeHost.Show(T("没能转 GIF"), T("解码 / 编码失败，详情看日志"), NoticeTone.Error);
+            }
+
             return null;
         }
         finally

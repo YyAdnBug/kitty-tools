@@ -518,7 +518,7 @@ internal sealed partial class SelectionOverlayWindow
     }
 
     /// <summary>粉色实心圆钮（拷贝、开始录制，mac 28 pt Shot.accent）：32 的按钮里一个 28 的圆。</summary>
-    private static Button AccentCircleButton(UIElement mark, string tooltip, string name)
+    internal static Button AccentCircleButton(UIElement mark, string tooltip, string name)
     {
         var circle = new Border
         {

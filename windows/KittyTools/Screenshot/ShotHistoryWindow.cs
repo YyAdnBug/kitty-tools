@@ -728,6 +728,8 @@ internal sealed partial class ShotHistoryWindow : Window
                     !GifService.IsRunning, false));
                 recording.Add((Glyphs.Down, T("压缩（不超过 60%）"), null, () => ConvertRecording(item, gif: false),
                     !CompressionService.IsRunning, false));
+                // 修剪首尾（PLAN-v43 R225，mac 第七轮体检 N5，符号同 mac 的剪刀）
+                recording.Add((Glyphs.Cut, T("修剪…"), null, () => TrimRecording(item), !TrimService.IsRunning, false));
             }
 
             recording.Add((Glyphs.Delete, T("从历史里删掉…"), "Delete", () => _ = ForgetAsync(item), true, true));
@@ -808,6 +810,18 @@ internal sealed partial class ShotHistoryWindow : Window
         }
 
         _ = gif ? GifService.ConvertAsync(file) : CompressionService.CompressAsync(file);
+    }
+
+    /// <summary>历史里的录屏「修剪…」（同角落卡、晾衣绳）：开修剪窗口，选好了另存「… 修剪版」。</summary>
+    internal static void TrimRecording(ShotItem item)
+    {
+        if (!ShotHistory.FileExists(item) || item.FilePath is not { } file)
+        {
+            NoticeHost.Show(T("文件已经不在了"), Path.GetFileName(item.FilePath ?? string.Empty), NoticeTone.Warning);
+            return;
+        }
+
+        _ = VideoTrimWindow.ShowAsync(file);
     }
 
     internal static void Open(ShotItem item)

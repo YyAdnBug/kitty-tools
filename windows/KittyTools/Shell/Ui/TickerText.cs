@@ -30,6 +30,7 @@ internal sealed partial class TickerText : Grid
     private static readonly string FontFamilyName = WindowsVersions.FontFor("Segoe UI Variable Text");
 
     private readonly double _fontSize;
+    private readonly bool _semibold;
     private readonly Brush _foreground;
     private readonly bool _animated;
     private readonly TextBlock _plain;
@@ -42,15 +43,18 @@ internal sealed partial class TickerText : Grid
 
     /// <param name="animated">做不做逐字滚动（进入后的整屏告示、全屏提醒）。</param>
     /// <param name="direction">1 = 数在变大（新的从下面上来），-1 = 倒数（新的从上面下来）。</param>
-    public TickerText(double fontSize, Brush foreground, bool animated, int direction)
+    /// <param name="semibold">半粗（录制 HUD 的计时，PLAN-v43；mac 13 号 semibold）。</param>
+    public TickerText(double fontSize, Brush foreground, bool animated, int direction, bool semibold = false)
     {
         _fontSize = fontSize;
+        _semibold = semibold;
         _foreground = foreground;
         _animated = animated;
         Direction = direction;
         _plain = new TextBlock
         {
             FontSize = fontSize,
+            FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
             Foreground = foreground,
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
@@ -278,6 +282,7 @@ internal sealed partial class TickerText : Grid
         {
             FontFamily = FontFamilyName,
             FontSize = (float)_fontSize,
+            FontWeight = _semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
             WordWrapping = CanvasWordWrapping.NoWrap,
         };
         var layout = new CanvasTextLayout(device, text, format, 100_000, 1_000);

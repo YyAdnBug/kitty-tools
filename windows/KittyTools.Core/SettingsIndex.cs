@@ -383,7 +383,7 @@ public static class SettingsIndex
         Row("record.cursor", null, "显示光标", "光标,指针", "RecordCursor");
         Row("record.systemSound", null, "系统声音", "声音,录屏", "RecordSystemSound");
         Row("record.microphone", null, "麦克风", "录屏,声音", "RecordMicrophone");
-        Row("record.microphoneDevice", null, "录哪个麦克风", "麦克风,输入,设备");
+        Row("record.microphoneDevice", null, "录哪个麦克风", "麦克风,输入,设备,录音,耳机,话筒");
         Row("record.audioSource", null, "来源", "录音,系统声音,麦克风,来源", "AudioSource");
         Row("record.keys", null, "录屏和录音的按键", "按键,速查");
         Row("record.frameRate", A, "帧率", "fps", "RecordFps");

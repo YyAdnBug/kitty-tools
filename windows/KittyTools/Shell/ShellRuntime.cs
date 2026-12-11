@@ -1605,10 +1605,9 @@ internal sealed class ShellRuntime
         const uint WmTimeChange = 0x001E;
         if (msg == PInvoke.WM_HOTKEY)
         {
-            // 录屏倒数期间 Esc 取消（第四版）。
-            if (RecordingCountdown.Active && (int)wParam.Value == RecordingCountdown.EscapeId)
+            // 临时 Esc（录屏倒数、延时截图倒数、录音待录条，叠成一摞交给最后挂的那个，PLAN-v43 R229）
+            if (EscapeKey.Handle((int)wParam.Value))
             {
-                RecordingCountdown.Cancel();
                 return;
             }
 
@@ -1621,13 +1620,6 @@ internal sealed class ShellRuntime
             // 指针停在晾衣绳的一张卡上时临时挂的 Ctrl+C / Ctrl+S / Esc（PLAN-v35 D4）
             if (Clothesline.HandleKey((int)wParam.Value))
             {
-                return;
-            }
-
-            // 延时截图倒数期间 Esc 取消（PLAN-v26 S2）。
-            if (DelayedShot.Active && (int)wParam.Value == DelayedShot.EscapeId)
-            {
-                DelayedShot.Cancel();
                 return;
             }
 

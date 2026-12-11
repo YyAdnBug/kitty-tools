@@ -3,6 +3,9 @@
 // 保存目录的盘剩不到 1 GB 时按停止收尾（同录屏 R8，mac AudioRecorder）；锁屏时只录麦克风的照录（R11，在 ShellRuntime）。
 // 录哪一路看 设置 › 录制「来源」（PLAN-v9 V5：麦克风（默认）/ 系统声音 / 两者，和录屏的两个开关分开）；
 // 麦克风用不了（隐私设置里关着、没插麦克风）时退回系统声音，来源改成「系统声音」，提示带「打开设置」（同 mac）。
+// 麦克风用 设置 › 录制「麦克风」选的那个（PLAN-v43 R226，mac 第七轮体检 N8），没连着开录时说一声；控制条计时下面写这一次用的是哪个。
+// 待录时挂一个临时 Esc = 关掉控制条（PLAN-v43 R229，mac 第五轮体检 A3：控制条不拿键盘，只用键盘的人原来关不掉它）；
+// 前台换了（去别处干活了）就放开，免得别的程序一直收不到 Esc。
 using KittyTools.Core;
 using KittyTools.Infrastructure;
 
@@ -15,6 +18,8 @@ internal static class AudioHost
     private static long _startedAt;
     private static long _pausedAt;
     private static long _pausedTotal;
+    private static int? _escape;
+    private static Windows.Win32.Foundation.HWND _escapeFront;
 
     public static bool IsRecording => _recorder is not null;
 
@@ -41,7 +46,8 @@ internal static class AudioHost
     /// <summary>录这一路有没有系统声音（只录麦克风时锁屏照录，R11）。</summary>
     public static bool RecordsSystemAudio => _recorder?.RecordsSystemAudio == true;
 
-    public static string Elapsed => RecorderRules.Duration(ElapsedMs);
+    /// <summary>计时「0:42」「1:02:03」（同 mac ScreenRecorder.clock、顶部胶囊；以前过了一小时写成「75:03」）。</summary>
+    public static string Elapsed => CapsuleActivities.Clock(ElapsedMs / 1000);
 
     /// <summary>已录的毫秒数，不算暂停的时间。</summary>
     public static long ElapsedMs
@@ -86,13 +92,44 @@ internal static class AudioHost
         {
             IsArmed = true;
             AudioHud.ShowPending();
+            HoldEscape();
         }
+    }
+
+    /// <summary>待录时挂临时 Esc（= ✕ 关闭），记下这一刻的前台；前台一换就放开。</summary>
+    private static void HoldEscape()
+    {
+        DropEscape();
+        _escape = EscapeKey.Push(Stop);
+        if (_escape is null)
+        {
+            return;
+        }
+
+        _escapeFront = Windows.Win32.PInvoke.GetForegroundWindow();
+        HotKeyBlocker.ForegroundChanged += OnForegroundChanged;
+    }
+
+    private static void OnForegroundChanged(IntPtr hwnd)
+    {
+        if (new Windows.Win32.Foundation.HWND(hwnd) != _escapeFront)
+        {
+            DropEscape();
+        }
+    }
+
+    private static void DropEscape()
+    {
+        HotKeyBlocker.ForegroundChanged -= OnForegroundChanged;
+        EscapeKey.Pop(_escape);
+        _escape = null;
     }
 
     /// <summary>控制条上的 ●：从待录开始真正采。</summary>
     public static void BeginFromHud()
     {
         IsArmed = false;
+        DropEscape();
         AudioHud.MarkStarted();
         Start();
     }
@@ -108,19 +145,21 @@ internal static class AudioHost
         ReminderSound.Stop();
         var settings = SettingsService.Current;
         var (systemAudio, microphone) = RecorderRules.AudioSource(settings.AudioSource);
-        var recorder = AudioRecorder.Start(RecordingHost.Folder, systemAudio, microphone, out var error, out var note);
+        var device = microphone ? settings.RecordMicrophoneDevice : null;
+        var recorder = AudioRecorder.Start(RecordingHost.Folder, systemAudio, microphone, device, out var error, out var note);
         // 只选了麦克风、麦克风开不了：退回系统声音再试一次（选了「两者」时系统声音那一路照录，下面一样改来源）。
         var fellBack = false;
         if (recorder is null && microphone && !systemAudio)
         {
             Log.Info("audio.microphone-unavailable fallback=system");
-            recorder = AudioRecorder.Start(RecordingHost.Folder, systemAudio: true, microphone: false, out error, out note);
+            recorder = AudioRecorder.Start(RecordingHost.Folder, systemAudio: true, microphone: false, null, out error, out note);
             fellBack = recorder is not null;
         }
 
         if (recorder is null)
         {
             IsArmed = false;
+            DropEscape();
             AudioHud.Hide();
             NoticeHost.Show(T("没能开始录音"), error ?? T("未知原因"), NoticeTone.Error,
                 NoticeActions.SystemSettings("ms-settings:privacy-microphone"));
@@ -135,10 +174,14 @@ internal static class AudioHost
             note = T("麦克风用不了，改成录系统声音（设置 › 隐私和安全性 › 麦克风）");
         }
 
+        // 选的麦克风没连着、用了系统默认的（mac 开录时岛上「选的麦克风不在」）
+        var missing = note is null && recorder.FellBack;
+
         _recorder = recorder;
         SettingsService.Current.AudioTempPath = recorder.TemporaryPath;
         SettingsService.Save();
         IsArmed = false;
+        DropEscape();
         AudioHud.MarkStarted();
         _startedAt = Environment.TickCount64;
         _pausedAt = 0;
@@ -146,7 +189,16 @@ internal static class AudioHost
         Log.Info("audio.begin");
         WatchDisk(recorder);
         AudioHud.Show(note);
-        if (string.IsNullOrEmpty(note))
+        if (recorder.RecordsMicrophone && !recorder.MicrophoneDenied)
+        {
+            _ = ShowMicrophoneAsync(recorder, recorder.FellBack ? null : device);
+        }
+
+        if (missing)
+        {
+            NoticeHost.Show(T("选的麦克风不在"), AudioCaptureSet.MicrophoneFallbackText, NoticeTone.Warning);
+        }
+        else if (string.IsNullOrEmpty(note))
         {
             NoticeHost.Show(T("正在录音"), T("托盘「停止录音」结束"), NoticeTone.Normal);
         }
@@ -156,6 +208,16 @@ internal static class AudioHost
         }
 
         Changed?.Invoke();
+    }
+
+    /// <summary>控制条计时下面写这一次用的麦克风（查名字要列一遍设备，几十毫秒，不挡开录）。</summary>
+    private static async Task ShowMicrophoneAsync(AudioRecorder recorder, string? chosen)
+    {
+        var name = await AudioDevices.NameInUseAsync(chosen);
+        if (ReferenceEquals(_recorder, recorder))
+        {
+            AudioHud.SetMicrophone(name);
+        }
     }
 
     public static void Pause()
@@ -221,6 +283,7 @@ internal static class AudioHost
         _diskTimer?.Stop();
         _diskTimer = null;
         IsArmed = false;
+        DropEscape();
         AudioHud.Hide();
         var path = recorder.Stop();
         recorder.Dispose();
@@ -255,6 +318,7 @@ internal static class AudioHost
             if (IsArmed)
             {
                 IsArmed = false;
+                DropEscape();
                 AudioHud.Hide();
                 Changed?.Invoke();
             }
@@ -266,6 +330,7 @@ internal static class AudioHost
         _diskTimer?.Stop();
         _diskTimer = null;
         IsArmed = false;
+        DropEscape();
         AudioHud.Hide();
         var path = recorder.Stop();
         recorder.Dispose();

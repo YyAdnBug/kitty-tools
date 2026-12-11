@@ -20,6 +20,8 @@ public enum ShelfCommand
     Gif,
     Compress,
     Open,
+    /// <summary>录屏的「修剪…」（PLAN-v43 R225，mac 第七轮体检 N5）：开修剪窗口。</summary>
+    Trim,
     /// <summary>挂着的截图一起存到截图文件夹（Windows 先做了的：拍板 D4「一起存」，mac 没有）。</summary>
     SaveAll,
     Unpeg,
@@ -151,7 +153,8 @@ public static class ClotheslineLayout
     /// <summary>
     /// 右键菜单（mac ClotheslineModel.menu，一组一节、节间分隔线）：截图「改标注 / 拷贝 / 存储 / 共享… / 钉到屏幕 /（存过的）在资源管理器中显示 /
     /// 在历史里看 ｜（挂着两张以上截图时）全部存储 ｜ 取下 ｜ 从历史里删掉」；录制的没有图，只有「拷贝 / 共享… /（录屏）转成 GIF、压缩 / 打开 /
-    /// 在资源管理器中显示 / 在历史里看」（mac 的修剪、转文字 Windows 没有）。截图这个功能关着时绳子整个没了，这里仍按开关给钉图（同 mac）。
+    /// （录屏）修剪… / 在资源管理器中显示 / 在历史里看」（mac 的转文字 Windows 没有；修剪 PLAN-v43 起有，位置同 mac）。
+    /// 截图这个功能关着时绳子整个没了，这里仍按开关给钉图（同 mac）。
     /// </summary>
     public static List<List<ShelfCommand>> Menu(ShotKind kind, bool saved, bool screenshotOn, int shotsPegged)
     {
@@ -164,7 +167,13 @@ public static class ClotheslineLayout
                 first.Add(ShelfCommand.Compress);
             }
 
-            first.AddRange(new[] { ShelfCommand.Open, ShelfCommand.Reveal, ShelfCommand.History });
+            first.Add(ShelfCommand.Open);
+            if (kind == ShotKind.Video)
+            {
+                first.Add(ShelfCommand.Trim);
+            }
+
+            first.AddRange(new[] { ShelfCommand.Reveal, ShelfCommand.History });
             return new() { first, new() { ShelfCommand.Unpeg }, new() { ShelfCommand.Forget } };
         }
 
@@ -204,6 +213,7 @@ public static class ClotheslineLayout
         ShelfCommand.Gif => T("转成 GIF（10 fps，长边 800）"),
         ShelfCommand.Compress => T("压缩（不超过 60%）"),
         ShelfCommand.Open => T("打开"),
+        ShelfCommand.Trim => T("修剪…"),
         ShelfCommand.SaveAll => T("全部存储（{0} 张）", shotsPegged),
         ShelfCommand.Unpeg => T("取下"),
         ShelfCommand.Forget => T("从历史里删掉…"),

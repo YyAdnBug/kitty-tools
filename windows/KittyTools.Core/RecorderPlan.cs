@@ -49,6 +49,15 @@ public static class RecorderRules
         _ => (false, true),
     };
 
+    /// <summary>
+    /// 录音电平的一根竖条多高（PLAN-v43 R230，mac AudioRecorder.meterHeight）：−50 dB 及以下 2、0 dB 到最高（控制条上 20），中间按 dB 线性。
+    /// </summary>
+    public static double MeterHeight(float decibels, double tallest = 20)
+    {
+        var level = float.IsFinite(decibels) ? Math.Clamp(decibels, -50f, 0f) : -50f;
+        return 2 + (tallest - 2) * ((level + 50) / 50);
+    }
+
     public static string Duration(long milliseconds)
     {
         var span = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));
