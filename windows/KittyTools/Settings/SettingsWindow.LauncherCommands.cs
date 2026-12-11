@@ -85,6 +85,7 @@ internal sealed partial class SettingsWindow
         _serviceDetail = null;
         FlushDetail();
         _detail = null;
+        _commandOnly = null;
         SetSubpage(page, sub);
         ShowPage(welcome: false, page);
         BuildPage(page);
@@ -376,8 +377,9 @@ internal sealed partial class SettingsWindow
         if (own is not null)
         {
             // 点脚本的名字在资源管理器中显示（mac 拍板 C3，悬停有提示）
+            var ownPath = own.Path;
             ToolTipService.SetToolTip(texts, T("在资源管理器中显示"));
-            texts.Tapped += (_, _) => LauncherOpeners.Reveal(own.Path);
+            texts.Tapped += (_, _) => LauncherOpeners.Reveal(ownPath);
         }
 
         grid.Children.Add(names);
@@ -463,7 +465,7 @@ internal sealed partial class SettingsWindow
     /// 一行的右键菜单（mac CommandRow.contextMenu）：在主界面显示（勾），自己的脚本另有 在资源管理器中显示、编辑脚本、移到回收站（危险色，
     /// 底部提示带「撤销」放回原处）。mac 自带脚本的「复制一份到我的脚本」Windows 没有：自带的命令是 C# 写的，没有脚本文件可复制。
     /// </summary>
-    private MenuFlyout CommandMenu(LauncherBuiltIn row, ScriptCommand? own)
+    private MenuFlyout CommandMenu(LauncherBuiltIn row, ScriptCommand? mine)
     {
         var menu = new MenuFlyout();
         var pinned = new ToggleMenuFlyoutItem
@@ -477,7 +479,7 @@ internal sealed partial class SettingsWindow
             SettingsService.Save();
         };
         menu.Items.Add(pinned);
-        if (own is null)
+        if (mine is not { } own)
         {
             return menu;
         }
