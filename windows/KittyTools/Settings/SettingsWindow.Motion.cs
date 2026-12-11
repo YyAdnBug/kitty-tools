@@ -3,6 +3,7 @@
 // - 推进子页、详情页、插件的页：从右边 12 滑进来、同时淡入（settle 0.24 s）；返回照旧瞬时
 // - 开关带出的子行：从 0 展开到量出来的高（settle 0.24 s）、同时淡入（mac revealsRows，PLAN-v44 复查外壳 5）
 // - 快捷键页按下哪个全局快捷键，那一行底下亮一块强调色（比行四周大 3、圆角 6）、1.2 s 淡掉（mac rowFlash）
+// - 指针停在挂了 PreviewHover 的行上，这一页的预览一轮一轮地演那一行的效果（mac .previews；节奏在 SettingsPreview）
 // 设置窗不在前台时（截图自检也是）不淡不滑：屏外拍到的就是停稳的样子。系统关了动画效果时只留淡入（Motion 自己管）。
 using System.Numerics;
 using KittyTools.Core;
@@ -119,7 +120,22 @@ internal sealed partial class SettingsWindow
         row.PointerExited += (_, _) => demo.Leave(scene);
     }
 
-    /// <summary>预览画的那一项改了：预览从原来的样子过渡过去。</summary>
+    /// <summary>
+    /// 这一行有演示（mac .previews）：指针停上去时这一页的预览一轮一轮地演它的效果，离开 0.3 s 后滑回静止帧（SettingsPreview.Hover / Leave）。
+    /// 挂在预览建好之后建的行上（同一页 AddPreview 之后；「高级…」表单里是表单自己那块舞台）；这一页没有预览时什么都不挂。
+    /// </summary>
+    private T PreviewHover<T>(T row) where T : FrameworkElement
+    {
+        if (_preview is { } preview)
+        {
+            row.PointerEntered += (_, _) => preview.Hover();
+            row.PointerExited += (_, _) => preview.Leave();
+        }
+
+        return row;
+    }
+
+    /// <summary>预览画的那一项改了：预览从原来的样子过渡过去（正停在行上演着时看完过渡再从头演）。</summary>
     private void RefreshPreview() => _preview?.Refresh();
 
     /// <summary>换页前：停下这一页开着的计时（预览、演示舞台）。</summary>
