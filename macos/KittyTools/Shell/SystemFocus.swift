@@ -98,13 +98,14 @@ import os
   }
 
   /// 要不要读（纯函数）：刘海上显示专注模式（插件添加着），或者提醒开着、专注模式时不是照常，或者开着整点报时 /
-  /// 日程开始时响一声（专注模式时它们不响，得知道开没开），或者接收其他 App 发来的提示（专注模式时只记不弹，issue #78）
+  /// 日程开始时响一声（专注模式时它们不响，得知道开没开），或者接收其他 App 发来的提示（专注模式时只记不弹，issue #78）；
+  /// menuBar：菜单栏收纳有「专注模式开着时」的条件或配置档（2026-12-10 第 5 批）
   nonisolated static func wanted(
     island: Bool, islandFocus: Bool, reminders: Bool, reminderStyle: String, chimes: Bool = false,
-    external: Bool = false
+    external: Bool = false, menuBar: Bool = false
   ) -> Bool {
     (island && (islandFocus || chimes))
-      || (reminders && reminderStyle != ReminderFocusStyle.normal.rawValue) || external
+      || (reminders && reminderStyle != ReminderFocusStyle.normal.rawValue) || external || menuBar
   }
 
   /// 专注模式开着时不弹电源、电量、耳机、网络的提示（设置 › 刘海岛「专注模式」那一节，默认关；SystemNotices 看它）
@@ -173,7 +174,8 @@ import os
         // 日程开始时出边框 / 全屏卡（第七轮体检 N6）：专注模式开着时要降成照常，同样得知道开没开
         || (defaults.bool(forKey: Prefs.islandNextEvent)
           && NextEvent.StartAlert(defaults) != .normal),
-      external: defaults.bool(forKey: Prefs.externalNotices))
+      external: defaults.bool(forKey: Prefs.externalNotices),
+      menuBar: Feature.menuBarTidy.isOn && MenuBarTidy.usesFocus(defaults))
     if wanted, !isRunning {
       start()
     } else if !wanted, isRunning {

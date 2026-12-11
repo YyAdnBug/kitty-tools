@@ -3,6 +3,7 @@
 // layout() 又摆回半点、约束又失效，显示周期反复「更新约束 → 布局」超过窗口里的视图数，AppKit 抛异常退出。
 // 本机只有 2x 屏：把钉图的内容视图挪进一个 backingScaleFactor 报 1 的窗口（实测吸附跟着它走，修之前这里抛的就是崩溃报告里那个
 // NSGenericException，测试宿主直接退出）。钉图摆在屏外、从不 makeKey，不读写偏好。
+// 另有带阴影的窗口截图按键缩放（走弹簧）之后圆钮还在窗口本体右上角（2026-12-10）。
 
 import AppKit
 import Testing
@@ -89,5 +90,50 @@ struct PinLayoutTests {
     NSApp.sendAction(try #require(actual.action), to: actual.target, from: actual)
     #expect(window.frame.size == target.size, "回到原始大小")
     expectPlaced("原始大小", hudShown: true)
+  }
+
+  /// 带阴影的窗口截图（N1）按 ⌘+ / ⌘0 缩放走 settle（5b C12）：弹簧走完圆钮还在窗口本体的右上角（让出按新倍数缩放的
+  /// 阴影留边、再让 6）。原来按缩放前的倍数算留边：放大后落进阴影里，缩回原大时缩进图里（2026-12-10）。
+  /// 按键才走弹簧（keyAnimates 看 NSApp.currentEvent）：往本 App 自己的队列里放一个 ⌘= 再取出来，不分发给任何窗口
+  @Test func shadowedPinKeepsItsControlsOnTheWindowAfterKeyZoom() throws {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时按键缩放也一下子到
+    let board = PinBoard()
+    board.pin(
+      Self.image, frame: CGRect(x: -20000, y: -20000, width: 400, height: 200), window: true)
+    defer { board.closeAll() }
+    let panel = try #require(board.panels.first)
+    panel.finishPopIn()
+    let view = try #require(panel.contentView)
+    let controls = try #require(view.subviews.first { !($0 is HUDBar) })
+    let start = panel.frame
+    func press(_ action: String) throws {
+      let key = try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+          characters: "=", charactersIgnoringModifiers: "=", isARepeat: false, keyCode: 24))
+      NSApp.postEvent(key, atStart: true)
+      _ = NSApp.nextEvent(matching: .keyDown, until: .now + 1, inMode: .default, dequeue: true)
+      try #require(NSApp.currentEvent?.type == .keyDown)
+      let before = panel.frame
+      view.perform(NSSelectorFromString(action))
+      #expect(panel.frame == before, "\(action)：走弹簧（这一刻窗口还没变）")
+      RunLoop.main.run(until: .now + 0.8)
+    }
+    func expectOnWindow(_ step: String) {
+      let zoom = panel.frame.width / start.width
+      let inset = WindowShot.margins
+      let right = view.bounds.maxX - controls.frame.maxX
+      let top = view.bounds.maxY - controls.frame.maxY
+      #expect(abs(right - (inset.right * zoom + 6)) <= 0.5, "\(step)：离右边 \(right)")
+      #expect(abs(top - (inset.top * zoom + 6)) <= 0.5, "\(step)：离顶边 \(top)")
+    }
+    expectOnWindow("钉上")
+    try press("zoomIn")
+    #expect(panel.frame.width > start.width * 1.2, "放大了")
+    expectOnWindow("⌘+")
+    try press("actualSize")
+    #expect(abs(panel.frame.width - start.width) <= 0.5, "回到原始大小")
+    expectOnWindow("⌘0")
   }
 }

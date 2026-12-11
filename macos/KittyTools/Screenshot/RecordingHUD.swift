@@ -213,6 +213,8 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     panel.allowsToolTipsWhenApplicationIsInactive = true
     let container = NSView()
     frame.origin = CGPoint(x: margin, y: margin)
+    // 贴着窗口右边线（place 摆好右边距）：变宽变窄时窗口帧在走弹簧，HUD 每一拍都跟着右边线
+    autoresizingMask = [.minXMargin]
     container.addSubview(self)
     panel.contentView = container
     panel.delegate = self
@@ -599,6 +601,10 @@ final class RecordingHUD: HUDBar, NSWindowDelegate {
     let target = rect.insetBy(dx: -margin, dy: -margin)
     placedCorner = CGPoint(x: target.maxX, y: target.minY)
     isPlacing = true
+    // 先贴着现在的窗口右边（右边距 = margin），之后窗口帧每一拍都带着它走（autoresizingMask .minXMargin）。refit 是
+    // 右边线不动、往左长 / 缩：栏已经换成新宽度、窗口帧还在走弹簧，钉在左边的话右端的 ✕ / ● 先伸出窗口被裁、再跟着窗口
+    // 左边线滑一整段（2026-12-10）。倒数 → 录制右边线本来就往右挪一个圆钮，这一段 ✕ 跟着滑那一个圆钮（内容同时在淡变）
+    if let superview { frame.origin.x = superview.bounds.width - margin - frame.width }
     let animates = animated && panel.isVisible && !Style.reduceMotion
     panel.animateFrame(target, with: animates ? Style.Motion.settle.curve : nil)
     isPlacing = false

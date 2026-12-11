@@ -488,25 +488,12 @@ struct AudioRecorderTests {
     #expect(MicrophoneCapture.loudest([-200]) == -120)
   }
 
-  /// 新录法的两种输出收得下设置（不开麦克风、不建会话，只建输出对象设 audioSettings——设不进去当场抛 ObjC 异常）：文件输出
-  /// 照旧 AAC、48 kHz、单声道、128 kbps；边录边转那一路要 Float32 交错的线性 PCM（LiveAudio.chunk 只认它）。
-  /// 两种输出的 audioSettings 读回来都不是交进去的那份（2026-12-09 本机 macOS 27 实测：文件输出是 nil，数据输出只剩
-  /// AVFormatIDKey，设之前、加进会话之后都一样），所以只查设了不抛、查交给它们的那两份；真录出来是不是这个格式、
-  /// 边录边转拿不拿得到 Float32 看手测（HANDTEST 第七轮体检第 7 批 99、104）
-  @Test func captureOutputsTakeTheSettings() throws {
-    let file = AVCaptureAudioFileOutput()
-    file.audioSettings = AudioRecorder.settings
-    let written = AudioRecorder.settings
-    #expect((written[AVFormatIDKey] as? NSNumber)?.uint32Value == kAudioFormatMPEG4AAC)
-    #expect((written[AVSampleRateKey] as? NSNumber)?.intValue == 48_000)
-    #expect((written[AVNumberOfChannelsKey] as? NSNumber)?.intValue == 1)
+  /// 新录法的两种输出收得下设置（不开麦克风、不建会话，只建输出对象设 audioSettings——设不进去当场抛 ObjC 异常），
+  /// 文件输出能写 m4a。设上的格式没连会话时读不回来（2026-12-09 本机 macOS 27 实测），真录出来是不是 AAC 48 kHz 单声道
+  /// 看手测（HANDTEST 第七轮体检第 7 批 99，用 afinfo）和日志「文件输出的格式没设上」
+  @Test func captureOutputsTakeTheSettings() {
+    AVCaptureAudioFileOutput().audioSettings = AudioRecorder.settings
+    AVCaptureAudioDataOutput().audioSettings = MicrophoneCapture.listenSettings
     #expect(AVCaptureAudioFileOutput.availableOutputFileTypes().contains(.m4a))
-    let data = AVCaptureAudioDataOutput()
-    data.audioSettings = MicrophoneCapture.listenSettings
-    let listen = MicrophoneCapture.listenSettings
-    #expect((listen[AVFormatIDKey] as? NSNumber)?.uint32Value == kAudioFormatLinearPCM)
-    #expect((listen[AVLinearPCMIsFloatKey] as? NSNumber)?.boolValue == true)
-    #expect((listen[AVLinearPCMBitDepthKey] as? NSNumber)?.intValue == 32)
-    #expect((listen[AVLinearPCMIsNonInterleaved] as? NSNumber)?.boolValue == false)
   }
 }

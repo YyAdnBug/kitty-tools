@@ -53,7 +53,7 @@ extension Feature {
   var pluginGroup: PluginGroup? {
     switch self {
     case .notes, .reminders, .transcribe: .notesAndReminders
-    case .launchpad, .dockPreview, .finderMenu, .island: .desktop
+    case .launchpad, .dockPreview, .finderMenu, .menuBarTidy, .island: .desktop
     case .smoothScroll, .appShortcuts, .keyRemapping, .trackpadGestures: .keyboardAndMouse
     case .statusScreen, .keepAwake, .bluetoothSnooze: .sleepAndScreen
     default: nil
@@ -82,6 +82,8 @@ extension Feature {
       [PluginPermission(kind: .accessibility, reason: "接住鼠标滚轮再滑出去；没有它用不了")]
     case .appShortcuts:
       [PluginPermission(kind: .accessibility, reason: "知道那个键有没有按住、读当前 App 的菜单；没有它用不了")]
+    case .menuBarTidy:
+      [PluginPermission(kind: .accessibility, reason: "看哪些 App 在菜单栏上有图标；没有它列不出来，收起照常")]
     case .island:
       [
         PluginPermission(kind: .calendar, reason: "打开「下一个日程」时读日历", option: Prefs.islandNextEvent),
@@ -116,7 +118,7 @@ extension Feature {
   var syncsAddition: Bool {
     ![
       .launchpad, .dockPreview, .finderMenu, .bluetoothSnooze, .smoothScroll, .appShortcuts,
-      .keyRemapping, .trackpadGestures,
+      .keyRemapping, .trackpadGestures, .menuBarTidy,
     ]
     .contains(self)
   }
@@ -153,7 +155,7 @@ extension Feature {
       Self.points(
         "普通鼠标的滚轮像触控板那样滑着滚；滑多久、一格滚多远都能调",
         "鼠标单独反向（妙控鼠标也行），触控板不变；指针顶在屏幕边上拨滚轮能调亮度、音量",
-        "在游戏、虚拟机这类自己管滚轮的 App 里自动照原样，也能自己加")
+        "在游戏、虚拟机这类自己管滚轮的 App 里自动不平滑（反向照旧），也能自己加")
     case .appShortcuts:
       Self.points(
         "在任何 App 里单独按住 ⌘ 一会儿，弹出它菜单里的全部快捷键，按菜单分组；按哪个键能换成 ⌥ ⌃ ⇧",
@@ -170,6 +172,11 @@ extension Feature {
         "录音、录屏转成文字：在这台 Mac 上识别，不联网，录音不上传",
         "任意音频、视频文件也能转；导出文字、SRT 和 VTT 字幕",
         "文字稿按段带时间，点一下从那里播放；1 小时的录音约 1 分钟转完")
+    case .menuBarTidy:
+      Self.points(
+        "挑出不常用的 App，把它们的菜单栏图标收起来；新出现的图标能自动收起或先问你",
+        "点小箭头或按快捷键露出来，过一会儿自己收回；⌥ 点连始终隐藏的一起",
+        "重启、换显示器后照样记得；麦克风、摄像头开始用时自动露出来")
     case .island:
       // 「点刘海叫出快捷动作和最近的提示」交给介绍页顶上的小预览（产品体检 L4）
       Self.points("录屏计时、提醒倒数、正在播放的歌挂在刘海两边", "能另外打开下一个日程、音量和亮度")
@@ -193,10 +200,19 @@ extension Feature {
     case .keyRemapping: "选中键盘，再添加一条映射规则"
     case .trackpadGestures: "添加后四指轻点触控板打开剪贴板历史；别的手势、四个角和四条边在这个插件的设置里选"
     case .transcribe: "录音卡、视频卡上点「转文字」，或者从菜单栏打开文件、把音频视频拖进转文字窗口"
+    case .menuBarTidy: "在设置里挑要收起的 App；点菜单栏上的小箭头或按快捷键露出来，过一会儿自己收回"
     case .island: "点刘海、指针停在刘海上，或用快捷键打开"
     default: nil
     }
   }
+
+  /// 菜单栏收纳的「后台」：27 是白名单，15–26 是两条分隔线（三元式里只抽得出第一个字面量，各写一个）
+  private static let tidyAllowListBackground: LocalizedStringResource =
+    "收着时让系统只显示没收起的 App 的图标；收着时每秒看一眼麦克风、摄像头有没有开始用。退出、移除时图标全部放回来"
+  private static let tidySwitchBackground: LocalizedStringResource =
+    "收着时在 系统设置 › 菜单栏 里把收起的 App 关掉，露出来时打开；退出、移除时全部打开回来。Kitty 在收着时意外退出的话，要等它再打开才回来"
+  private static let tidyDividersBackground: LocalizedStringResource =
+    "收着时把分隔线撑开，把它左边的图标推出屏幕；别的什么都不做。退出、移除时图标全部放回来"
 
   /// 介绍页「后台」那一行：添加着时在后台做什么
   var pluginBackground: LocalizedStringResource? {
@@ -215,6 +231,11 @@ extension Feature {
     case .trackpadGestures:
       "设了手势才读触控板上的手指，只认没挪动的轻点和长按；设了角落时另看鼠标什么时候按下，碰上系统的点按就不做；设了边缘滑动时另看指针移动，只在滑着时把它留在原处；设了切换 App、快进快退时另记前台换到了哪个 App；有辅助功能授权时另看鼠标键，几根手指一起按下去的那一下算轻点、不再点到东西；一个都没设时什么都不读"
     case .transcribe: "没在转的时候什么都不跑；识别在系统服务里做"
+    case .menuBarTidy:
+      MenuBarTidy.usesDividers
+        ? Self.tidyDividersBackground
+        : UserDefaults.standard.string(forKey: Prefs.menuBarTidyEngine) == "systemSwitch"
+          ? Self.tidySwitchBackground : Self.tidyAllowListBackground
     case .island:
       "看着指针有没有停在刘海上；打开了系统提示才听电源、耳机、网络，打开了正在播放才起一个读播放信息的小进程，打开了下一个日程才读日历，打开了整点报时、日程的提示音或开始时的卡才看别的 App 有没有在用麦克风（不听声音），打开了音量和亮度才接那五个键。不添加时提示照常弹"
     default: nil

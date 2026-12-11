@@ -233,6 +233,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     keepAwake.island = island
     return keepAwake
   }()
+  /// 菜单栏收纳（插件，2026-12-09，PLAN §10「菜单栏收纳」）：收起别的 App 的菜单栏图标。起停跟着插件添没添加（applyFeatures）
+  private(set) lazy var menuBarTidy: MenuBarTidy = {
+    let tidy = MenuBarTidy()
+    tidy.island = island
+    tidy.openSettings = { [unowned self] in showSettings(page: .menuBarTidy) }
+    // 演示模式（第 5 批 D11）：录屏时自动开；条件「开会时」读日历（只在已经有授权时）
+    tidy.isRecordingScreen = { [unowned self] in recorder != nil }
+    tidy.signals.inMeeting = { [unowned self] in nextEvent.inMeeting() }
+    // 刘海岛那一张上的一排收起的图标（D8）：插件添加着才给
+    island.menuBarIconsProvider = { [unowned self] in
+      Feature.menuBarTidy.isOn ? menuBarTidy.islandIcons() : []
+    }
+    return tidy
+  }()
   /// 提醒（PLAN §10「提醒」）：到点挂在刘海岛上。起停跟着功能开关（applyFeatures），列表变了看着偏好跟上
   lazy var reminders: ReminderCenter = {
     let center = ReminderCenter()
@@ -624,6 +638,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Annotation.releaseCaches()  // 打码的缩小图和模糊用的 Core Image 上下文（约 45 MB，2026-11-12）
     releaseClosedNotesWindow()
     releaseClosedSettingsWindow()
+    // 菜单栏收纳搜索的行（带拼音；最多 30 个图标 × 150 项约 9 MB，内存探针第 8 节）：下次搜时重建
+    if Feature.menuBarTidy.isOn { menuBarTidy.dropSearchCache() }
     // 便签正文里解好的图片缩略图（第 7 批：按像素数算 cost，闲下来整块放掉）；浮在屏幕上的那张便签里的图留着
     // （清了它下一次重画先闪一块纸色）
     let floating = (noteEdge?.floats.floatingIDs ?? []).compactMap { noteStore?.note($0) }
@@ -754,6 +770,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       else { return nil }
       return app
     }
+    // 菜单栏图标和它们菜单里记下来的项（菜单栏收纳第 4 批 D9）
+    model.menuBarMatches = { [unowned self] in menuBarTidy.searchRows($0) }
+    model.openMenuBar = { [unowned self] in menuBarTidy.open(target: $0) }
     model.pressMenu = { [unowned self] entry in
       guard Feature.appShortcuts.isOn,
         let app = NSRunningApplication(processIdentifier: entry.pid), !app.isTerminated
@@ -855,9 +874,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     panel.squeezesIn = { Self.squeezesIn() }
     model.hidePanel = { [unowned panel] in panel.hide() }
     model.pasteTargetView = { [unowned panel] in panel.pasteTarget() }
-    // 打字带来的高度变化直接到位（isTyping，美化与提速 P3）
+    // 打字带来的、开菜单带来的高度变化直接到位（resizeAnimates）
     model.resize = { [unowned panel, unowned model] in
-      panel.setContentHeight($0, animated: !model.isTyping)
+      panel.setContentHeight($0, animated: model.resizeAnimates)
     }
     panel.maxSize = NSSize(
       width: Style.listPanelWidths.upperBound, height: .greatestFiniteMagnitude)
@@ -1136,6 +1155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AnyView(BluetoothSnoozeTab { [unowned self] in bluetoothSnooze.requestAccess() })
       case .smoothScroll: AnyView(SmoothScrollTab(smoothScroll: smoothScroll))
       case .appShortcuts: AnyView(AppShortcutsTab())
+      case .menuBarTidy: AnyView(MenuBarTidyTab(tidy: menuBarTidy))
       case .keyRemapping: AnyView(KeyRemappingTab(remapping: keyRemapping))
       case .trackpadGestures:
         AnyView(

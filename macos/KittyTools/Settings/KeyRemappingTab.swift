@@ -1,4 +1,6 @@
 // 设置 › 键位映射。选择键盘后编辑它的系统映射规则。
+// 页头下面钉着一块演示（2026-12-09，KeyRemappingDemo）：跟着选的键盘演它的规则（没选、没有规则时演一个例子），
+// 停在一条规则上一直演它，选好源键和目标键、添加或更新了演那一对。
 
 import SwiftUI
 
@@ -9,8 +11,38 @@ struct KeyRemappingTab: View {
   @State private var target: UInt64?
   @State private var customSource = ""
   @State private var customTarget = ""
+  /// 页头下面那块演示
+  @State private var demo = KeyRemappingDemoFocus()
+
+  private var keyboard: RemapKeyboard? { remapping.keyboards.first { $0.id == keyboardID } }
+  private var saved: [RemapRule] { keyboard.map(remapping.rules(for:)) ?? [] }
+  private var from: UInt64? { source == 0 ? HIDKey.customID(customSource) : source }
+  private var to: UInt64? { target == 0 ? HIDKey.customID(customTarget) : target }
+  /// 选好了的一对（还没添加时舞台也照它演）
+  private var pending: KeyRemappingDemoScene? {
+    guard let from, let to, from != to else { return nil }
+    return KeyRemappingDemoScene(source: from, target: to)
+  }
 
   var body: some View {
+    VStack(spacing: 0) {
+      KeyRemappingDemo(rules: saved)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .gatedPreview(by: .keyRemapping)
+      form
+    }
+    .environment(demo)
+    .onAppear {
+      remapping.refresh(recheck: true)
+      demo.play(KeyRemappingDemoScene.scenes(saved))
+    }
+    .onSettingsBecameKey { remapping.refresh(recheck: true) }
+    .onChange(of: keyboardID) { demo.play(KeyRemappingDemoScene.scenes(saved)) }
+    .onChange(of: pending) { if let pending { demo.play([pending]) } }
+  }
+
+  private var form: some View {
     Form {
       Section {
         Picker("键盘", selection: $keyboardID) {
@@ -38,21 +70,17 @@ struct KeyRemappingTab: View {
           }
         }
       }
-      if let keyboard = remapping.keyboards.first(where: { $0.id == keyboardID }) {
+      if let keyboard {
         rules(for: keyboard)
       }
       PluginAboutSection(plugin: .keyRemapping)
     }
     .formStyle(.grouped)
     .settingsScrollTarget()
-    .onAppear { remapping.refresh(recheck: true) }
-    .onSettingsBecameKey { remapping.refresh(recheck: true) }
   }
 
   private func rules(for keyboard: RemapKeyboard) -> some View {
     let saved = remapping.rules(for: keyboard)
-    let from = source == 0 ? HIDKey.customID(customSource) : source
-    let to = target == 0 ? HIDKey.customID(customTarget) : target
     let updatesExisting = saved.contains { $0.source == from }
     return Section {
       ForEach(saved) { rule in
@@ -66,22 +94,25 @@ struct KeyRemappingTab: View {
         } label: {
           Text(verbatim: "\(HIDKey.title(rule.source)) → \(HIDKey.title(rule.target))")
         }
+        .demoHover(KeyRemappingDemoScene(source: rule.source, target: rule.target))
       }
-      keyPicker("源键", selection: $source, custom: $customSource)
-      keyPicker("目标键", selection: $target, custom: $customTarget)
+      keyPicker("源键", hint: "在选的键盘上按的那个键", selection: $source, custom: $customSource)
+      keyPicker("目标键", hint: "按源键时 Mac 收到的键", selection: $target, custom: $customTarget)
       Button(updatesExisting ? "更新映射" : "添加映射") {
-        if let from, let to, from != to {
-          remapping.save(RemapRule(source: from, target: to), for: keyboard)
+        if let pending {
+          remapping.save(RemapRule(source: pending.source, target: pending.target), for: keyboard)
+          demo.play([pending])
         }
       }
-      .disabled(from == nil || to == nil || from == to)
+      .disabled(pending == nil)
     } header: {
       Text("映射规则")
     }
   }
 
   @ViewBuilder private func keyPicker(
-    _ title: LocalizedStringKey, selection: Binding<UInt64?>, custom: Binding<String>
+    _ title: LocalizedStringKey, hint: LocalizedStringKey, selection: Binding<UInt64?>,
+    custom: Binding<String>
   ) -> some View {
     Picker(title, selection: selection) {
       Text("选择键位").tag(nil as UInt64?)
@@ -93,6 +124,7 @@ struct KeyRemappingTab: View {
       Section("媒体键") { keyOptions(HIDKey.media) }
       Text("自定义 HID 用法").tag(UInt64(0))
     }
+    .accessibilityHint(Text(hint))
     if selection.wrappedValue == 0 {
       TextField("HID 用法编号", text: custom, prompt: Text(verbatim: "0x700000073"))
       if !custom.wrappedValue.isEmpty, HIDKey.customID(custom.wrappedValue) == nil {

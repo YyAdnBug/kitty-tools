@@ -18,7 +18,9 @@
 //   TEST_RUNNER_KITTY_MEMORY_PROBE_DIR=/tmp/kitty-memory xcodebuild -project macos/KittyTools.xcodeproj \
 //     -scheme KittyTools test -only-testing:'KittyToolsTests/MemoryProbeTests/measure()'
 // 报告追加在 <目录>/report.md（每跑一次一段，段头写时间）。只跑其中几项（在干净的进程里量，排除前面几项的影响）：
-// 另加 TEST_RUNNER_KITTY_MEMORY_PROBE_ONLY=thumbnails,icons,ocr,panels,relief,notes,settings 里的几个（逗号分隔）。
+// 另加 TEST_RUNNER_KITTY_MEMORY_PROBE_ONLY=thumbnails,icons,ocr,panels,relief,notes,settings,menubar 里的几个（逗号分隔）。
+// ⑧ 菜单栏收纳（2026-12-10 第 6 批）：收起图标的面板 30 格、都带截到的真图标，建 + 显示 → 收起 → 放掉；搜索的行（30 个图标、
+//   每个记下 150 项菜单，带拼音）建一遍占多少。
 // 量面板的图层另加 TEST_RUNNER_KITTY_MEMORY_PROBE_ONSCREEN=1（屏上模式，见第 4 个坑）。
 //
 // 四个坑（都是先量出对不上的数、再用临时实验查出来的，改探针前先看）：
@@ -147,6 +149,69 @@ private final class Probe {
     if runs("relief") { relief() }
     if runs("notes") { try notes(prefs) }
     if runs("settings") { try settings(prefs) }
+    if runs("menubar") { menuBar(prefs) }
+  }
+
+  // MARK: - 8. 菜单栏收纳
+
+  /// 收起图标的面板（App 里用时建、收起后放掉，TransientPanel）和搜索的行（MenuBarTidy 缓存着）
+  private func menuBar(_ prefs: UserDefaults) {
+    report.heading("8. 菜单栏收纳（面板 30 格带真图标；搜索的行 30 个图标 × 150 项菜单）")
+    // 截到的真图标：一个 2 倍的菜单栏格子约 88 × 48 像素
+    let images = Dictionary(
+      uniqueKeysWithValues: (0..<30).map { ("app.\($0)#0", Self.menuBarTile(index: $0)) })
+    rounds("收起图标的面板（30 格、3 组，都有真图标）") {
+      let model = MenuBarPanelModel()
+      model.groups = (0..<3).map { group in
+        MenuBarPanelModel.Group(
+          id: "g\(group)", title: "分组 \(group)",
+          items: (0..<10).map { index in
+            let n = group * 10 + index
+            return .init(
+              id: "app.\(n)#0", bundleID: "app.\(n)", index: 0, name: "图标 \(n)",
+              hint: Character(UnicodeScalar(65 + n % 26)!))
+          })
+      }
+      model.images = images
+      let panel = OverlayPanel(
+        size: NSSize(
+          width: MenuBarPanelLayout.width,
+          height: MenuBarPanelLayout.height(itemsPerGroup: [10, 10, 10])),
+        firstMouse: true, autoHide: .clickOutside, isPinned: { true },
+        content: MenuBarPanelView(model: model).defaultAppStorage(prefs))
+      return Stage(
+        window: panel, show: { Self.present(panel) }, hide: { [weak panel] in panel?.hide() },
+        models: [model])
+    }
+    spin()
+    let before = report.step("建搜索的行之前")
+    let menus = Dictionary(
+      uniqueKeysWithValues: (0..<30).map { app in
+        ("app.\(app)#0", (0..<150).map { ["代理模式 \($0 / 10)", "菜单项 \(app)-\($0)"] })
+      })
+    let names = Dictionary(uniqueKeysWithValues: (0..<30).map { ("app.\($0)#0", "应用 \($0)") })
+    let rows = autoreleasepool {
+      MenuBarSearch.iconRows(names.map { ($0.key, $0.value) }, paths: [:])
+        + MenuBarSearch.menuRows(menus, names: names, paths: [:])
+    }
+    spin()
+    let after = Reading.now()
+    report.row(
+      "搜索的行建好（\(rows.count) 行，带拼音）", after,
+      note: "涨 \(signed(after.footprint - before.footprint))")
+    withExtendedLifetime(rows) {}
+  }
+
+  /// 一格假的真图标（2 倍像素，菜单栏底色上一个圆点）
+  private static func menuBarTile(index: Int) -> CGImage {
+    let context = CGContext(
+      data: nil, width: 88, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(gray: 0.9, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: 88, height: 48))
+    context.setFillColor(red: CGFloat(index % 5) / 5, green: 0.4, blue: 0.6, alpha: 1)
+    context.fillEllipse(in: CGRect(x: 28, y: 8, width: 32, height: 32))
+    return context.makeImage()!
   }
 
   // MARK: - 1. 缩略图缓存
@@ -853,6 +918,7 @@ private final class Probe {
       case .appShortcuts: AnyView(AppShortcutsTab(trusted: false))
       case .keyRemapping: AnyView(EmptyView())
       case .transcribe: AnyView(EmptyView())
+      case .menuBarTidy: AnyView(EmptyView())
       case .trackpadGestures: AnyView(TrackpadGesturesTab(fixed: .init()))
       case .translate:
         AnyView(TranslateTab(services: services, history: history, speaker: speaker))

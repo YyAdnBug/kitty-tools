@@ -145,6 +145,10 @@ import Observation
   /// 打字只是把它变短。新条目进来、删除、筛选照常动画
   var isTyping: Bool { Self.isTyping(queriedAt, now: ProcessInfo.processInfo.systemUptime) }
 
+  /// 改面板高度走不走弹簧：打字带来的直接到位（上面那条）；菜单（⌘K、筛选）开着时也一下子长到位——⌘K 锚在底栏上方，
+  /// 面板边长边插进来的话菜单越过搜索栏被裁，得先长好再从右下角放大（同启动器，2026-12-10）
+  var resizeAnimates: Bool { !isTyping && palette == nil }
+
   /// isTyping 的纯函数（单测）
   static func isTyping(_ queriedAt: TimeInterval, now: TimeInterval) -> Bool {
     now - queriedAt < LauncherModel.typingGap

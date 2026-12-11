@@ -9,7 +9,7 @@
 // 录音的待录态（手测反馈第 3 批）：[系统声音][麦克风] ｜ [✕][●]——有哪些钮、名字和提示、✕ 点一下就关、● 交回 .start、
 // 来源开关读写临时偏好域（至少留一个、只重画变了的那个、别处改了偏好跟着重画、不经 onClick）、开始中置灰、原地换成
 // 录制态（换完的头一小段不认 ■：它正好落在刚才 ● 的位置）。
-// HUD 的窗口只建不显示（不弹到屏幕上、不抢键盘）。
+// HUD 的窗口只建不显示（不弹到屏幕上、不抢键盘）；只有变宽时右边线不动那一条摆到屏幕外很远处，让窗口帧的弹簧真的跑。
 
 import AppKit
 import Testing
@@ -239,6 +239,33 @@ struct RecordingHUDTests {
     #expect(hud.screenFrame == recording)
     hud.microphoneLost()
     #expect(hud.screenFrame.maxX == ready.maxX && hud.screenFrame.width > recording.width)
+  }
+
+  /// 变宽的那一段窗口帧走弹簧（2026-12-09 设置焕新 5b B1 B3）：每一拍 HUD 的右边线（屏幕坐标）都在原地，✕ 和 ■ 不跟着
+  /// 窗口左边线滑（2026-12-10：HUD 原来钉在窗口左边，栏当场换成新宽度、窗口后跟上，右端先伸出窗口被裁、再往左滑一整段）。
+  /// 只有这一条把窗口摆出来：在屏幕外很远、不当 key
+  @Test func rightEdgeStaysPutWhileTheWindowWidens() throws {
+    guard !Style.reduceMotion else { return }  // 减弱动态效果时不走弹簧
+    let suite = "kitty-test-hud-spring-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let hud = RecordingHUD(state: .ready, stopKey: nil, medium: .audio, defaults: defaults)
+    defer { hud.close() }
+    let far = Self.screen.offsetBy(dx: -30000, dy: -30000)
+    hud.arrange(region: far, screen: far, visible: far, display: 0x7E57_0004, isFullScreen: true)
+    hud.panel.orderFrontRegardless()
+    let right = hud.screenFrame.maxX
+    var edges: Set<CGFloat> = []
+    var widths: Set<CGFloat> = []
+    hud.update(.recording(0))
+    let end = Date().addingTimeInterval(0.6)
+    while Date() < end {
+      edges.insert((hud.panel.convertToScreen(hud.frame).maxX * 10).rounded() / 10)
+      widths.insert(hud.panel.frame.width)
+      RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
+    }
+    #expect(widths.count > 2, "窗口宽度没有中间值：弹簧没跑")
+    #expect(edges == [right], "右边线该一直是 \(right)：\(edges.sorted())")
   }
 
   /// ■ 换到了刚点过的 ● 的位置上：换上来后的一小段（系统的双击间隔，最多 1 s）不认 ■，免得双击 ● 刚开始录就停了。

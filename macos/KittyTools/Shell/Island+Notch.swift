@@ -68,6 +68,54 @@ extension Island {
     } else {
       verifyOnScreen(again: true)
     }
+    settleAfterScreenChange()
+  }
+
+  /// 屏幕变了、稳下来以后再摆一遍（issue #84：外接主屏重连后，挂着耳朵的岛留在外接屏顶上、菜单栏下面，指针碰到刘海才回来）。
+  /// 接上 / 拔掉显示器、换主显示器时系统先自己挪一遍岛的窗口：AppKit 把 frame 改成「在那块屏上的相对位置不变」，窗口服务器
+  /// 那边却可能另摆一处——2026-12-10 本机 27.0.1 探针（IslandScreensLiveTests）：拔掉外接屏的那一拍 AppKit 记着岛在内建屏的
+  /// 刘海上，窗口服务器把它放在外接屏顶上，约 0.5 s 后才自己跟上。推断报告人那边（15.7.4）它没跟上：rehome 算出来的位置和
+  /// AppKit 记着的一样（内建屏前后都是 1512 × 982 的话就是这样；本机两种布局下内建屏分辨率不同，每次都真改了高度，所以复现
+  /// 不出），setFrame 不算改动、没有什么再去告诉窗口服务器，就一直错着；指针经过 AppKit 记着的那块刘海时岛鼓起、窗口重摆一次、
+  /// 排到最前，才回来（「鼠标一移上去就跳回」）。
+  /// 所以最后一次通知之后过 1 秒：再 rehome 一次（中间几次通知时的屏幕参数可能还不是最后的样子），再问窗口服务器岛在哪，
+  /// 对不上就真改一次 frame 逼它跟上（resyncWindowServer）；再过 2 秒再问一次（报告人那边窗口服务器什么时候摆错的不知道）
+  // ponytail: 只在屏幕变了之后对两回；窗口服务器要是更晚才摆错，照旧等指针碰到刘海。真碰到再加别的时机（问一次约 0.7 ms，
+  // 不能每次鼠标移动都问）
+  private func settleAfterScreenChange() {
+    screenSettle?.cancel()
+    screenSettle = Task { [weak self] in
+      for (index, delay) in Self.screenSettleDelays.enumerated() {
+        try? await Task.sleep(for: delay)
+        guard !Task.isCancelled, let self else { return }
+        if index == 0 { self.rehome() }
+        await self.resyncWindowServer()
+      }
+      if !Task.isCancelled { self?.screenSettle = nil }
+    }
+  }
+
+  /// 最后一次屏幕变化之后隔多久对一遍（本机窗口服务器自己跟上用了 0.1–0.5 s）
+  static let screenSettleDelays: [Duration] = [.seconds(1), .seconds(2)]
+
+  /// 窗口服务器摆的位置和 frame 对不上：先挪 1 pt 再挪回来——两次都是真的改动，都会交给窗口服务器（直接设同一个 frame 不算
+  /// 改动）。中间等一拍，免得两次并成一次
+  func resyncWindowServer() async {
+    guard !isStaged, let window, window.isVisible,
+      let server = IslandFullScreen.serverFrame(window.windowNumber),
+      let mainTop = NSScreen.screens.first?.frame.maxY,
+      IslandFullScreen.displaced(frame: window.frame, server: server, mainTop: mainTop)
+    else { return }
+    let frame = window.frame
+    Log.island.notice(
+      "岛的窗口在窗口服务器那边摆错了，重摆一次：frame \(frame.debugDescription, privacy: .public)，窗口服务器 \(server.debugDescription, privacy: .public)"
+    )
+    let nudged = frame.offsetBy(dx: 1, dy: 0)
+    window.setFrame(nudged, display: false)
+    try? await Task.sleep(for: .milliseconds(50))
+    // 这一拍里别处摆过它（换了屏、弹了提示）就听别处的
+    guard self.window === window, window.frame == nudged else { return }
+    window.setFrame(frame, display: false)
   }
 
   /// 岛的窗口真的在当前桌面上吗（issue #55）。设了 .canJoinAllSpaces 的窗口，窗口服务器有时会丢掉它「所有桌面」的归属、

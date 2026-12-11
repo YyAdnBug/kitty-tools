@@ -153,6 +153,10 @@ enum WhatsNew {
     Entry(
       id: "plugin-transcribe", version: "0.10.6", feature: nil, page: .plugins,
       plugin: .transcribe),
+    // 0.11.0：新插件「菜单栏收纳」（2026-12-09 立项、12-10 合进 0.11.0；同转文字在侧栏「插件」那一行标）
+    Entry(
+      id: "plugin-menu-bar-tidy", version: "0.11.0", feature: nil, page: .plugins,
+      plugin: .menuBarTidy),
   ]
 
   /// 一版最多标几个（拍板 B1：标多了到处都是「新」，等于没标）。同一版的几个新插件算一个：都只标在「全部插件」一处

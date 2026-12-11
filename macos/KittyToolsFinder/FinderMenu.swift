@@ -23,7 +23,8 @@
 // <App 的 bundle id>://finder?do=<动作>&key=<凭证>&…&file=/a，App 那边是 FinderLink（网址的写法在那边的文件头）；
 // App 被退出了的话网址会把它打开。凭证、开关、「用 App 打开」的列表从 App 的偏好里读，模板文件夹只为列菜单读一下
 // （Finder.entitlements 的两条只读例外，没有别的）；功能关着（或者 App 还没生成凭证）时一项都不加。
-// 图标：每一项都带（没图标的项文字会和带图标的错开一截）。
+// 图标：每一项都带（没图标的项文字会和带图标的错开一截）。设置里关掉「菜单里显示图标」（App 的 Prefs.finderMenuIcons，issue #85）时
+// 交出去之前整棵菜单的图标都去掉（withoutIcons）：macOS 15 上访达自己的项没有图标，这样字就齐了。
 // 交给访达的图一律先画成 16 pt 的 1x / 2x 小位图、按名字缓存（icon）：
 // NSWorkspace 给的文件 / App 图标带着 32 种尺寸，菜单项跨进程交给访达时整个编过去——一个 App 图标 72 MB、一个文件夹图标 36 MB，
 // 编一次 20–90 ms（2026-11-08 实测，右键菜单出来慢的根源）；小位图约 10 KB。扩展一起来就把菜单搭一遍（warmUp），
@@ -131,6 +132,18 @@ final class FinderMenu: FIFinderSync {
   /// 这里抄的默认值 on，FinderLinkTests 读这个文件比对）
   private static func shows(_ key: String, default on: Bool) -> Bool {
     appDefaults?.object(forKey: key) as? Bool ?? on
+  }
+
+  /// 关掉「菜单里显示图标」时（App 的 Prefs.finderMenuIcons，没存过 = 带）：每一层的图标都去掉——同一个菜单里有的带有的不带，
+  /// 字会错开（见文件头），所以子菜单里的文件夹、App、文件类型的图标也不留。搭菜单照旧带图标（warmUp 备好的缓存不动），
+  /// 交给访达之前才去掉；工具栏按钮自己的图不在菜单里
+  @discardableResult private static func withoutIcons(_ menu: NSMenu) -> NSMenu {
+    guard !shows("finderMenuIcons", default: true) else { return menu }
+    for item in menu.items {
+      item.image = nil
+      if let submenu = item.submenu { withoutIcons(submenu) }
+    }
+    return menu
   }
 
   /// 真的主目录（沙盒里 FileManager / ~ 给的是容器）
@@ -403,7 +416,7 @@ final class FinderMenu: FIFinderSync {
     if menu.items.isEmpty {
       menu.addItem(withTitle: text("访达右键里的项都关着"), action: nil, keyEquivalent: "")
     }
-    return menu
+    return withoutIcons(menu)
   }
 
   // 访达在主线程上要菜单、点菜单项
@@ -435,7 +448,7 @@ final class FinderMenu: FIFinderSync {
     // 手测量耗时：log stream --level debug --predicate 'subsystem == "com.yy.kitty-tools.native"'
     let elapsed = (clock.now - start) / .milliseconds(1)
     log.debug("菜单搭好用了 \(elapsed, format: .fixed(precision: 1)) ms")
-    return menu.items.isEmpty ? nil : menu
+    return menu.items.isEmpty ? nil : Self.withoutIcons(menu)
   }
 
   /// 是文件夹、不是 App 这类包（只看路径的写法和扩展名，不碰文件）
