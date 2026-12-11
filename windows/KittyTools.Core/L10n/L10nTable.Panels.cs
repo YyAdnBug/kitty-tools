@@ -388,5 +388,10 @@ public static partial class L10nTable
         ("已置顶", "Pinned to top"),
         ("已取消置顶", "Unpinned from top"),
         ("clipboard.section.topped", "Pinned"),
+        ("⏸ 已暂停记录 · {0} / {1} 条", "⏸ Recording paused · {0} of {1}"),
+        ("剪贴板设置（Ctrl+,）", "Clipboard settings (Ctrl+,)"),
+        ("片段设置（Ctrl+,）", "Snippets settings (Ctrl+,)"),
+        ("在别的条目上按 Ctrl+K，选「移到收藏夹」放进来", "Press Ctrl+K on another item and choose “Move to Collection” to add it here."),
+        ("选中条目按 Ctrl+D 收藏；收藏不受保留天数影响", "Select an item and press Ctrl+D to favorite it; favorites aren’t affected by how long history is kept"),
     ];
 }

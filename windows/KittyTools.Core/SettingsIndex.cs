@@ -295,6 +295,8 @@ public static class SettingsIndex
         Row("clipboard.imageUsage", null, "图片当前占用", "占用");
         // issue #66，Windows 独有；这台电脑自己的设置，不登记键（不跟着恢复默认，外面的行本来也没有恢复默认）
         Row("clipboard.winV", null, "用 Win+V 打开剪贴板", "Win+V,系统剪贴板,剪贴板历史,快捷键,接管,替代");
+        // PLAN-v39（mac clipboard.style，issue #88）：外面那一页最上面一行
+        Row("clipboard.style", null, "面板样式", "样式,卡片,横排,底部,列表,面板样式,一屏显示更多", "ClipboardStyle");
         Row("clipboard.pasteOnClick", null, "单击条目直接粘贴", "单击,双击,点击,粘贴", "ClipboardPasteOnClick");
         Row("clipboard.pastePlain", null, "默认粘贴为纯文本", "纯文本,格式", "ClipboardPastePlain");
         Row("clipboard.blockSensitive", null, "不记录疑似密钥和银行卡号", "密钥,银行卡,密码,敏感,隐私", "ClipboardBlockSensitive");

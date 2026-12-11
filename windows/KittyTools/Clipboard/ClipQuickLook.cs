@@ -69,13 +69,23 @@ internal sealed partial class ClipQuickLook : Window
     /// <summary>卡里正文被选中的那段（Ctrl+C 只拷选中的纯文本，mac 体检 B11）；没选中时 null。</summary>
     public string? SelectedText => _selectable is { SelectedText.Length: > 0 } block ? block.SelectedText : null;
 
-    /// <summary>打开或换成另一条：按内容算大小，以剪贴板面板为中心摆好。</summary>
-    public void Show(ClipEntry entry, string query, string displayText, QuickLookActions actions, HWND panel)
+    /// <summary>
+    /// 打开或换成另一条：按内容算大小，以剪贴板面板为中心摆好。abovePanel：卡片样式（PLAN-v39，mac bb05dc9b「⌘Y 大卡的上限和位置是面板上面那块」）——
+    /// 面板横跨在屏幕底部，大卡摆在它上面那块里、以那块为中心，不盖住卡。
+    /// </summary>
+    public void Show(ClipEntry entry, string query, string displayText, QuickLookActions actions, HWND panel, bool abovePanel = false)
     {
         _root.RequestedTheme = Theme.ElementTheme;
         var display = Displays.AtWindow(panel);
         var scale = display.Scale <= 0 ? 1 : display.Scale;
         var work = display.Work;
+        if (abovePanel)
+        {
+            PInvoke.GetWindowRect(panel, out var shelf);
+            var gap = (int)Math.Round(8 * scale);
+            work = work with { Bottom = Math.Max(work.Top + 1, shelf.Y - gap) };
+        }
+
         var limitWidth = (work.Right - work.Left) / scale * 0.9;
         var limitHeight = (work.Bottom - work.Top) / scale * 0.9;
         var (width, height) = ClipPreviewRules.QuickLookSize(
@@ -90,7 +100,7 @@ internal sealed partial class ClipQuickLook : Window
         var widthPx = (int)Math.Round(width * scale);
         var heightPx = (int)Math.Round(height * scale);
         var centerX = anchor.X + anchor.Width / 2;
-        var centerY = anchor.Y + anchor.Height / 2;
+        var centerY = abovePanel ? (work.Top + work.Bottom) / 2 : anchor.Y + anchor.Height / 2;
         var left = Math.Clamp(centerX - widthPx / 2, work.Left, Math.Max(work.Left, work.Right - widthPx));
         var top = Math.Clamp(centerY - heightPx / 2, work.Top, Math.Max(work.Top, work.Bottom - heightPx));
         AppWindow.MoveAndResize(new RectInt32(left, top, widthPx, heightPx));
@@ -205,62 +215,82 @@ internal sealed partial class ClipQuickLook : Window
         return header;
     }
 
-    /// <summary>页眉取来源程序图标的平均色（12 × 12 采样，按不透明度加权），按 Core 的 HeaderStyle 定底色和字色；只在这里，主界面保持中性。</summary>
+    /// <summary>页眉取来源程序图标的平均色，按 Core 的 HeaderStyle 定底色和字色；只在这里和卡片样式的色带（PLAN-v39），主界面保持中性。</summary>
     private static async Task TintAsync(Grid header, TextBlock title, TextBlock meta, string exe, double scale)
     {
+        if (await IconColorAsync(exe, scale) is not { } average)
+        {
+            return;
+        }
+
+        var style = ClipPreviewRules.HeaderStyle(average.R, average.G, average.B);
+        var top = Color.FromArgb(255, style.R, style.G, style.B);
+        var bottom = Color.FromArgb(255, (byte)(style.R * 0.92), (byte)(style.G * 0.92), (byte)(style.B * 0.92));
+        header.Background = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(0, 1),
+            GradientStops = { new GradientStop { Color = top, Offset = 0 }, new GradientStop { Color = bottom, Offset = 1 } },
+        };
+        var ink = new SolidColorBrush(style.DarkText ? Color.FromArgb(217, 0, 0, 0) : Colors.White);
+        title.Foreground = ink;
+        meta.Foreground = ink;
+    }
+
+    /// <summary>程序算过的平均色（卡片样式一排里同一个程序的卡很多，只算一次；取不到的记成 null）。</summary>
+    private static readonly Dictionary<string, (byte R, byte G, byte B)?> IconColors = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>来源程序图标的平均色（12 × 12 采样，按不透明度加权）；取不到返回 null。</summary>
+    internal static async Task<(byte R, byte G, byte B)?> IconColorAsync(string exe, double scale)
+    {
+        if (IconColors.TryGetValue(exe, out var known))
+        {
+            return known;
+        }
+
+        (byte R, byte G, byte B)? result = null;
         try
         {
             var png = await Task.Run(() => ShellIcons.LoadPng(exe, scale, 24));
-            if (png is null)
+            if (png is not null)
             {
-                return;
-            }
+                using var stream = new InMemoryRandomAccessStream();
+                using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+                {
+                    writer.WriteBytes(png);
+                    await writer.StoreAsync();
+                }
 
-            using var stream = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
-            {
-                writer.WriteBytes(png);
-                await writer.StoreAsync();
-            }
+                var decoder = await BitmapDecoder.CreateAsync(stream);
+                var data = await decoder.GetPixelDataAsync(
+                    BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
+                    new BitmapTransform { ScaledWidth = 12, ScaledHeight = 12 },
+                    ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+                var pixels = data.DetachPixelData();
+                double r = 0, g = 0, b = 0, weight = 0;
+                for (var index = 0; index + 3 < pixels.Length; index += 4)
+                {
+                    var alpha = pixels[index + 3] / 255.0;
+                    b += pixels[index] * alpha;
+                    g += pixels[index + 1] * alpha;
+                    r += pixels[index + 2] * alpha;
+                    weight += alpha;
+                }
 
-            var decoder = await BitmapDecoder.CreateAsync(stream);
-            var data = await decoder.GetPixelDataAsync(
-                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
-                new BitmapTransform { ScaledWidth = 12, ScaledHeight = 12 },
-                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
-            var pixels = data.DetachPixelData();
-            double r = 0, g = 0, b = 0, weight = 0;
-            for (var index = 0; index + 3 < pixels.Length; index += 4)
-            {
-                var alpha = pixels[index + 3] / 255.0;
-                b += pixels[index] * alpha;
-                g += pixels[index + 1] * alpha;
-                r += pixels[index + 2] * alpha;
-                weight += alpha;
+                if (weight >= 1)
+                {
+                    result = ((byte)(r / weight), (byte)(g / weight), (byte)(b / weight));
+                }
             }
-
-            if (weight < 1)
-            {
-                return;
-            }
-
-            var style = ClipPreviewRules.HeaderStyle((byte)(r / weight), (byte)(g / weight), (byte)(b / weight));
-            var top = Color.FromArgb(255, style.R, style.G, style.B);
-            var bottom = Color.FromArgb(255, (byte)(style.R * 0.92), (byte)(style.G * 0.92), (byte)(style.B * 0.92));
-            header.Background = new LinearGradientBrush
-            {
-                StartPoint = new Windows.Foundation.Point(0, 0),
-                EndPoint = new Windows.Foundation.Point(0, 1),
-                GradientStops = { new GradientStop { Color = top, Offset = 0 }, new GradientStop { Color = bottom, Offset = 1 } },
-            };
-            var ink = new SolidColorBrush(style.DarkText ? Color.FromArgb(217, 0, 0, 0) : Colors.White);
-            title.Foreground = ink;
-            meta.Foreground = ink;
         }
         catch (Exception ex)
         {
-            Log.Warn($"clipboard.quicklook-tint-failed {ex.GetType().Name}");
+            Log.Warn($"clipboard.icon-color-failed {ex.GetType().Name}");
         }
+
+        // ponytail: 只增不减，几十个程序几百字节；真多了再换 LRU
+        IconColors[exe] = result;
+        return result;
     }
 
     private FrameworkElement Body(ClipEntry entry, string query, string displayText, double scale, double width)

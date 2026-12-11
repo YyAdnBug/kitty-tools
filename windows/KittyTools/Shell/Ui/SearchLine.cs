@@ -135,6 +135,23 @@ public sealed partial class SearchLine : Grid
         }
     }
 
+    /// <summary>
+    /// 剪贴板卡片样式顶栏正中的那个搜索框（PLAN-v39，mac ClipShelfView.searchField）：高 32 的胶囊底、左右 12，14 号放大镜、15 号字，
+    /// 没有发丝线；false 换回平时的搜索线（56 高、左右 18、17 / 20 号、底下发丝线）。
+    /// </summary>
+    public void SetCapsule(bool capsule)
+    {
+        Height = capsule ? 32 : 56;
+        Padding = capsule ? new Thickness(12, 0, 12, 0) : new Thickness(18, 0, 18, 0);
+        CornerRadius = capsule ? new CornerRadius(16) : new CornerRadius(0);
+        Background = capsule ? Theme.Brush("Kitty.Fill.Control", Color.FromArgb(15, 0, 0, 0)) : null;
+        _icon.FontSize = capsule ? 14 : 17;
+        _icon.Margin = new Thickness(0, 0, capsule ? 6 : 10, 0);
+        _icon.Width = capsule ? 16 : 22;
+        Box.FontSize = capsule ? 15 : Theme.FontSize("Kitty.FontSize.Search");
+        _hairline.Visibility = capsule ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     /// <summary>下面什么都没有时（启动器的空首页）藏起发丝线，免得贴着面板底边多一条线。</summary>
     public void ShowHairline(bool shows) => _hairline.Visibility = shows ? Visibility.Visible : Visibility.Collapsed;
 

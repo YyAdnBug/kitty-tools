@@ -13,6 +13,10 @@ public sealed class PanelFooterTextTests
         Assert.AreEqual("12 条", PanelFooterText.ClipStatus(12, paused: false));
         Assert.AreEqual("⏸ 已暂停记录 · 12 条", PanelFooterText.ClipStatus(12, paused: true));
         Assert.AreEqual("0 条", PanelFooterText.ClipStatus(0, paused: false));
+        // PLAN-v39（照 mac countText）：筛过的写「n / 总数 条」
+        Assert.AreEqual("3 / 12 条", PanelFooterText.ClipStatus(3, 12, paused: false));
+        Assert.AreEqual("12 条", PanelFooterText.ClipStatus(12, 12, paused: false));
+        Assert.AreEqual("⏸ 已暂停记录 · 3 / 12 条", PanelFooterText.ClipStatus(3, 12, paused: true));
         Assert.AreEqual("已选 3 条", PanelFooterText.ClipSelected(3));
     }
 

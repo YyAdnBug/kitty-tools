@@ -786,5 +786,12 @@ public static partial class L10nTable
         ("打不开数据库", "Can’t open the database"),
         ("数据库没有打开", "The database isn’t open"),
         ("绑定参数失败（{0}）", "Couldn’t bind a parameter ({0})"),
+
+        // ---- 剪贴板面板样式（PLAN-v39，mac 0.11.0 issue #88；英文照 mac）
+        ("面板样式", "Panel style"),
+        ("卡片", "Cards"),
+        ("屏幕上方的列表", "A list near the top of the screen"),
+        ("屏幕底部一排卡片", "A row of cards along the bottom"),
+        ("卡片样式固定在屏幕底部、横跨整块屏幕，「面板位置」「面板大小」只管列表。", "The card style always sits along the bottom of the screen, across its full width. Panel position and panel size only apply to the list."),
     ];
 }

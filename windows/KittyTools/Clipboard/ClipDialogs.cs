@@ -58,6 +58,32 @@ internal sealed partial class ClipDialogHost : Grid
 
     public bool IsOpen => Visibility == Visibility.Visible;
 
+    /// <summary>
+    /// 卡片样式（PLAN-v39，mac DialogOverlay cardWidth / above）：卡同列表面板宽（720）、居中，贴着顶栏上沿（面板往上长出来的那块）；
+    /// 这一层不压暗（压暗的是下面那排卡，面板另画一层），顶栏照常能点。false 换回列表样式（铺满、压暗整个列表区）。
+    /// </summary>
+    public void SetCards(bool cards)
+    {
+        _card.Width = cards ? PanelMetrics.DefaultPanelWidth : double.NaN;
+        _card.HorizontalAlignment = cards ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        Background = cards ? null : new SolidColorBrush(Color.FromArgb(46, 0, 0, 0));
+    }
+
+    /// <summary>开着的卡自然多高（连上面的外边距、下面留 6）：卡片样式的面板往上长这么多。</summary>
+    public double CardHeight
+    {
+        get
+        {
+            if (!IsOpen)
+            {
+                return 0;
+            }
+
+            _card.Measure(new Windows.Foundation.Size(PanelMetrics.DefaultPanelWidth, double.PositiveInfinity));
+            return _card.DesiredSize.Height + 6;
+        }
+    }
+
     public event Action? Closed;
 
     public void Close()

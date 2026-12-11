@@ -84,6 +84,15 @@ public sealed partial class PanelFooter : Grid
 
     public StackPanel Left { get; }
 
+    /// <summary>剪贴板卡片样式（PLAN-v39）：底栏当顶栏用，高 52、左右 20、不要顶上那条发丝线；false 换回 36 / 16 / 有线。</summary>
+    public void SetTopBar(bool top)
+    {
+        Height = top ? 52 : 36;
+        Padding = top ? new Thickness(20, 0, 20, 0) : new Thickness(16, 0, 16, 0);
+        _hairline.Margin = top ? new Thickness(-20, 0, -20, 0) : new Thickness(-16, 0, -16, 0);
+        _hairline.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     public StackPanel Right { get; }
 
     /// <summary>有没有就地提示挂着（挂着时状态字先不显示）。</summary>
@@ -115,6 +124,11 @@ public sealed partial class PanelFooter : Grid
         _noticeLeaving = false;
         _status.Visibility = Visibility.Collapsed;
         _leading.Visibility = Visibility.Collapsed;
+        foreach (var action in _leftActions)
+        {
+            action.Visibility = Visibility.Collapsed;
+        }
+
         Left.Children.Add(notice);
         Motion.FadeIn(notice, MotionCurves.FadeInSeconds);
 
@@ -131,13 +145,26 @@ public sealed partial class PanelFooter : Grid
         RemoveNotice();
     }
 
-    public void ClearActions() => Right.Children.Clear();
+    /// <summary>左边那一排动词（剪贴板多选、按住修饰键的替代动作，PLAN-v39 照 mac ClipBarStatus）：有就地提示时先藏着。</summary>
+    private readonly List<UIElement> _leftActions = new();
+
+    public void ClearActions()
+    {
+        Right.Children.Clear();
+        foreach (var action in _leftActions)
+        {
+            Left.Children.Remove(action);
+        }
+
+        _leftActions.Clear();
+    }
 
     /// <summary>
-    /// 「动词 + 键帽」：primary 的键帽用强调色（粘贴 ↩）；danger 的字用危险色（多选的「删除」），
-    /// primary 又 danger 时键帽也换成危险色实心（启动器上膛的「确认… ↩」）。
+    /// 「动词 + 键帽」（mac ClipBar.hint）：动词是普通的主文字色（mac .primary，不加粗、不上色），primary 的键帽是强调色实心（粘贴 ↩）；
+    /// danger 的字用危险色（多选的「删除」），primary 又 danger 时键帽也换成危险色实心（启动器上膛的「确认… ↩」）。
+    /// left：放在左边状态字后面（mac 多选动词在左半）；leadingKey：键帽在前（按住修饰键时的替代动作「Shift+Enter 粘贴为纯文本」）。
     /// </summary>
-    public Button AddVerb(string verb, string? key, bool primary, Action action, bool danger = false)
+    public Button AddVerb(string verb, string? key, bool primary, Action action, bool danger = false, bool left = false, bool leadingKey = false)
     {
         var content = new StackPanel
         {
@@ -145,19 +172,22 @@ public sealed partial class PanelFooter : Grid
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        content.Children.Add(new TextBlock
+        var label = new TextBlock
         {
             Text = verb,
             FontSize = Theme.FontSize("Kitty.FontSize.Meta"),
-            FontWeight = FontWeights.SemiBold,
-            Foreground = danger
-                ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28))
-                : primary
-                    ? new SolidColorBrush(Theme.AccentTextColor)
-                    : Theme.PrimaryText(),
+            Foreground = danger ? Theme.Brush("Kitty.Danger", Color.FromArgb(255, 196, 43, 28)) : Theme.PrimaryText(),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
             VerticalAlignment = VerticalAlignment.Center,
-        });
-        if (!string.IsNullOrEmpty(key))
+        };
+        if (!string.IsNullOrEmpty(key) && leadingKey)
+        {
+            content.Children.Add(KeyCap.Create(key));
+        }
+
+        content.Children.Add(label);
+        if (!string.IsNullOrEmpty(key) && !leadingKey)
         {
             content.Children.Add(KeyCap.Create(key, primary && !danger, primary && danger));
         }
@@ -174,7 +204,19 @@ public sealed partial class PanelFooter : Grid
         var spoken = key == "↩" ? "Enter" : key;
         AutomationProperties.SetName(button, string.IsNullOrEmpty(spoken) ? verb : $"{verb} {spoken}");
         button.Click += (_, _) => action();
-        Right.Children.Add(button);
+        if (left)
+        {
+            // 左边 6 的间距 + 按钮自己的 4：看上去和 mac 的 12 差不多
+            button.Margin = new Thickness(2, 0, 0, 0);
+            button.Visibility = HasNotice ? Visibility.Collapsed : Visibility.Visible;
+            _leftActions.Add(button);
+            Left.Children.Add(button);
+        }
+        else
+        {
+            Right.Children.Add(button);
+        }
+
         return button;
     }
 
@@ -246,6 +288,11 @@ public sealed partial class PanelFooter : Grid
 
         _noticeLeaving = false;
         _status.Visibility = Visibility.Visible;
+        foreach (var action in _leftActions)
+        {
+            action.Visibility = Visibility.Visible;
+        }
+
         _leading.Visibility = _leading.Child is null ? Visibility.Collapsed : Visibility.Visible;
     }
 

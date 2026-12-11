@@ -1,0 +1,263 @@
+// 剪贴板卡片样式（PLAN-v39，mac issue #88 ClipShelfStrip）下面那一排卡：一个横向 ScrollViewer 里一块 Canvas，卡等宽，第 i 张就在
+// Core ClipShelfLayout.X(i, topped)（置顶的那几张之后隔一道竖线），只建可见区前后各多 2 张；竖着拨鼠标滚轮也横着走（普通鼠标没有左右滚）。
+// 选中的卡出了可见区时跟着滚（RevealTarget）。焦点一直在面板的搜索框：点、双击、右键、拖出去都转成事件交给面板（同 ClipListView）。
+using KittyTools.Core;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.System;
+using Windows.UI.Core;
+
+namespace KittyTools;
+
+internal sealed partial class ClipShelfView : Grid
+{
+    private readonly ScrollViewer _scroll;
+    private readonly Canvas _canvas;
+    private readonly Border _divider;
+    private readonly Dictionary<int, ClipCardView> _realized = new();
+    private IReadOnlyList<ClipEntry> _items = Array.Empty<ClipEntry>();
+    private ClipRowContext _context = new(string.Empty, false, false, false, 1);
+    private IReadOnlySet<long>? _checked;
+    private int _topped;
+    private int _selected = -1;
+    private int _lastTapped = -1;
+
+    public ClipShelfView()
+    {
+        Height = ClipShelfLayout.CardHeight + 2 * ClipShelfLayout.StripPadding;
+        VerticalAlignment = VerticalAlignment.Bottom;
+        _canvas = new Canvas
+        {
+            Height = Height,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            // 透明的底才接得住滚轮（卡之间的缝里拨也要走）
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        _divider = new Border
+        {
+            Width = 1,
+            Height = ClipShelfLayout.CardHeight - 40,
+            Background = Theme.Brush("Kitty.Hairline", Windows.UI.Color.FromArgb(20, 0, 0, 0)),
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+        _canvas.Children.Add(_divider);
+        _scroll = new ScrollViewer
+        {
+            Content = _canvas,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            HorizontalScrollMode = ScrollMode.Enabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollMode = ScrollMode.Disabled,
+            IsTabStop = false,
+        };
+        Children.Add(_scroll);
+        _scroll.ViewChanged += (_, _) => Realize();
+        SizeChanged += (_, _) => Realize(force: true);
+        // 竖着拨滚轮 = 横着走（往下拨往右，mac ShelfScroll）；本来就是横向的（触控板左右划、Shift + 滚轮）交给 ScrollViewer
+        AddHandler(PointerWheelChangedEvent, new PointerEventHandler(OnWheel), handledEventsToo: true);
+    }
+
+    public event Action<int, VirtualKeyModifiers>? ItemTapped;
+
+    public event Action<int>? ItemDoubleTapped;
+
+    public event Action<int, FrameworkElement, Point>? ItemRightTapped;
+
+    public event Action<int, DragStartingEventArgs>? ItemDragStarting;
+
+    public event Action<Windows.ApplicationModel.DataTransfer.DataPackageOperation>? ItemDropCompleted;
+
+    /// <summary>换一批条目（搜索、筛选、换标签、增删）：重建可见区的卡。topped = 开头几张是置顶的。</summary>
+    public void SetItems(IReadOnlyList<ClipEntry> items, int topped, ClipRowContext context, IReadOnlySet<long>? checkedIds, int selected)
+    {
+        _items = items;
+        _topped = topped;
+        _context = context;
+        _checked = checkedIds;
+        _selected = selected;
+        foreach (var card in _realized.Values)
+        {
+            _canvas.Children.Remove(card);
+        }
+
+        _realized.Clear();
+        _canvas.Width = Math.Max(ClipShelfLayout.ContentWidth(items.Count, topped), ViewportWidth);
+        var showsDivider = topped > 0 && topped < items.Count;
+        _divider.Visibility = showsDivider ? Visibility.Visible : Visibility.Collapsed;
+        if (showsDivider)
+        {
+            Canvas.SetLeft(_divider, ClipShelfLayout.X(topped, topped) - ClipShelfLayout.Gap / 2 - ClipShelfLayout.Divider / 2);
+            Canvas.SetTop(_divider, ClipShelfLayout.StripPadding + 20);
+        }
+
+        Realize(force: true);
+    }
+
+    /// <summary>换选中（←→、点选）：只改新旧两张，出了可见区就滚过去。</summary>
+    public void SetSelection(int selected, MotionCurve curve)
+    {
+        if (_realized.TryGetValue(_selected, out var old))
+        {
+            old.SetSelected(false);
+        }
+
+        _selected = selected;
+        if (_realized.TryGetValue(selected, out var current))
+        {
+            current.SetSelected(true);
+        }
+
+        Reveal(selected, curve);
+    }
+
+    public void SetChecked(IReadOnlySet<long>? checkedIds)
+    {
+        _checked = checkedIds;
+        _context = _context with { Multi = checkedIds is not null };
+        foreach (var card in _realized.Values)
+        {
+            card.SetChecked(checkedIds is null ? null : checkedIds.Contains(card.Entry.Id));
+        }
+    }
+
+    public void SetKeyHints(bool show)
+    {
+        _context = _context with { ShowsKeyHints = show };
+        foreach (var card in _realized.Values)
+        {
+            card.SetKeyHint(show);
+        }
+    }
+
+    /// <summary>某一张重建（链接取到预览之后，PLAN-v39）。</summary>
+    public void Rebuild(int index)
+    {
+        if (_realized.Remove(index, out var card))
+        {
+            _canvas.Children.Remove(card);
+            Realize(force: true);
+        }
+    }
+
+    /// <summary>选中的卡挡住了就滚到贴边（mac revealTarget）：键盘 / 点选带动画，连发、换列表、跳到头尾不带。</summary>
+    public void Reveal(int index, MotionCurve curve = MotionCurve.Instant)
+    {
+        if (index < 0 || index >= _items.Count ||
+            ClipShelfLayout.RevealTarget(index, _topped, _scroll.HorizontalOffset, ViewportWidth) is not { } target)
+        {
+            return;
+        }
+
+        _scroll.UpdateLayout();
+        _scroll.ChangeView(target, null, null, disableAnimation: curve == MotionCurve.Instant || Motion.Reduced);
+        Realize(offset: target);
+    }
+
+    public void ScrollToStart()
+    {
+        _scroll.ChangeView(0, null, null, disableAnimation: true);
+        Realize(offset: 0);
+    }
+
+    /// <summary>某一张现在建好的卡（Ctrl+K 锚点、放大预览从哪儿长出来）；不在可见区附近时 null。</summary>
+    public FrameworkElement? CardElement(int index) => _realized.TryGetValue(index, out var card) ? card : null;
+
+    private double ViewportWidth => _scroll.ViewportWidth > 0 ? _scroll.ViewportWidth : ActualWidth > 0 ? ActualWidth : 1454;
+
+    private void Realize(bool force = false, double? offset = null)
+    {
+        var left = offset ?? _scroll.HorizontalOffset;
+        _canvas.Width = Math.Max(ClipShelfLayout.ContentWidth(_items.Count, _topped), ViewportWidth);
+        var (start, end) = ClipShelfLayout.Range(ClipShelfLayout.BandOf(left), ViewportWidth, _items.Count);
+        foreach (var index in _realized.Keys.Where(index => index < start || index >= end).ToList())
+        {
+            _canvas.Children.Remove(_realized[index]);
+            _realized.Remove(index);
+        }
+
+        for (var index = start; index < end; index++)
+        {
+            if (_realized.ContainsKey(index))
+            {
+                if (force)
+                {
+                    _realized[index].SetSelected(index == _selected);
+                }
+
+                continue;
+            }
+
+            var card = Build(index);
+            _realized[index] = card;
+            _canvas.Children.Add(card);
+            Canvas.SetLeft(card, ClipShelfLayout.X(index, _topped));
+            Canvas.SetTop(card, ClipShelfLayout.StripPadding);
+        }
+    }
+
+    private ClipCardView Build(int index)
+    {
+        var entry = _items[index];
+        var card = new ClipCardView(entry, index, _context) { CanDrag = true };
+        card.SetChecked(_checked is null ? null : _checked.Contains(entry.Id));
+        card.SetSelected(index == _selected);
+        card.PointerEntered += (_, _) => card.SetHovered(true);
+        card.PointerExited += (_, _) => card.SetHovered(false);
+        card.PointerCanceled += (_, _) => card.SetHovered(false);
+        card.Tapped += (_, args) =>
+        {
+            args.Handled = true;
+            _lastTapped = index;
+            ItemTapped?.Invoke(index, Modifiers());
+        };
+        card.DoubleTapped += (_, args) =>
+        {
+            args.Handled = true;
+            ItemDoubleTapped?.Invoke(_lastTapped >= 0 ? _lastTapped : index);
+        };
+        card.RightTapped += (_, args) =>
+        {
+            args.Handled = true;
+            ItemRightTapped?.Invoke(index, card, args.GetPosition(card));
+        };
+        card.DragStarting += (_, args) => ItemDragStarting?.Invoke(index, args);
+        card.DropCompleted += (_, args) => ItemDropCompleted?.Invoke(args.DropResult);
+        return card;
+    }
+
+    private void OnWheel(object sender, PointerRoutedEventArgs e)
+    {
+        // ScrollViewer 自己已经横着滚了（它在竖向关着时会不会转，没上机看过）就不再滚一遍
+        var point = e.GetCurrentPoint(this);
+        if (e.Handled || point.Properties.IsHorizontalMouseWheel)
+        {
+            return;
+        }
+
+        // 一格 120：横着走 120 × 0.8（和系统一格滚三行差不多远）；往下拨往右
+        var target = Math.Clamp(_scroll.HorizontalOffset - point.Properties.MouseWheelDelta * 0.8, 0, _scroll.ScrollableWidth);
+        _scroll.ChangeView(target, null, null, disableAnimation: true);
+        e.Handled = true;
+    }
+
+    private static VirtualKeyModifiers Modifiers()
+    {
+        var modifiers = VirtualKeyModifiers.None;
+        if (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down))
+        {
+            modifiers |= VirtualKeyModifiers.Control;
+        }
+
+        if (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down))
+        {
+            modifiers |= VirtualKeyModifiers.Shift;
+        }
+
+        return modifiers;
+    }
+}

@@ -38,6 +38,9 @@ internal sealed unsafe partial class PanelResize
         SetWindowSubclass(_hwnd, &Proc, 1, 0);
     }
 
+    /// <summary>能不能拖边（剪贴板卡片样式横跨屏幕底部、高度固定，不能拖，PLAN-v39）。</summary>
+    public bool Enabled { get; set; } = true;
+
     /// <summary>用户正在拖边（这期间别按内容改窗口大小）。</summary>
     public bool IsSizing { get; private set; }
 
@@ -77,8 +80,8 @@ internal sealed unsafe partial class PanelResize
             case WmNcHitTest:
             {
                 var hit = DefSubclassProc(_hwnd, message, wParam, lParam);
-                // HTTOP 12 / HTTOPLEFT 13 / HTTOPRIGHT 14 → HTCLIENT 1
-                return hit is 12 or 13 or 14 ? 1 : hit;
+                // HTTOP 12 / HTTOPLEFT 13 / HTTOPRIGHT 14 → HTCLIENT 1；关着时四边四角（10–17）都是
+                return hit is 12 or 13 or 14 || (!Enabled && hit is >= 10 and <= 17) ? 1 : hit;
             }
 
             case WmEnterSizeMove:

@@ -58,7 +58,7 @@ public sealed class PlanV39ClipboardTests
     [TestMethod]
     public void PanelSpansTheBottomOfTheWorkArea()
     {
-        Assert.AreEqual(318, ClipShelfLayout.Height);
+        Assert.AreEqual(318.0, ClipShelfLayout.Height);
         var work = new WorkArea(0, 0, 1470, 849);
         Assert.AreEqual(new PixelRect(8, 849 - 8 - 318, 1454, 318), ClipShelfLayout.Frame(work, 1, ClipShelfLayout.Height));
         Assert.AreEqual(-1912, ClipShelfLayout.Frame(new WorkArea(-1920, 0, 0, 1050), 1, 318).X);
@@ -77,7 +77,7 @@ public sealed class PlanV39ClipboardTests
         Assert.AreEqual(ClipShelfLayout.Inset + stride, ClipShelfLayout.X(1, 2));
         Assert.AreEqual(ClipShelfLayout.Inset + 2 * stride + ClipShelfLayout.Divider, ClipShelfLayout.X(2, 2));
         Assert.AreEqual(ClipShelfLayout.Inset * 2 + 2 * stride + ClipShelfLayout.CardWidth, ClipShelfLayout.ContentWidth(3, 0));
-        Assert.AreEqual(0, ClipShelfLayout.ContentWidth(0, 0));
+        Assert.AreEqual(0.0, ClipShelfLayout.ContentWidth(0, 0));
     }
 
     /// <summary>照 mac drawnRange：前后各多建 2 张、不越界；第一次排版前（宽 0）也至少建出开头几张。</summary>
@@ -99,9 +99,9 @@ public sealed class PlanV39ClipboardTests
     public void RevealTarget()
     {
         Assert.IsNull(ClipShelfLayout.RevealTarget(1, 0, 0, 1454));
-        Assert.AreEqual(802, ClipShelfLayout.RevealTarget(8, 0, 0, 1454));
-        Assert.AreEqual(496, ClipShelfLayout.RevealTarget(2, 0, 2000, 1454));
-        Assert.AreEqual(0, ClipShelfLayout.RevealTarget(0, 0, 300, 1454));
+        Assert.AreEqual(802.0, ClipShelfLayout.RevealTarget(8, 0, 0, 1454));
+        Assert.AreEqual(496.0, ClipShelfLayout.RevealTarget(2, 0, 2000, 1454));
+        Assert.AreEqual(0.0, ClipShelfLayout.RevealTarget(0, 0, 300, 1454));
     }
 
     /// <summary>照 mac topBarMiddle。</summary>
@@ -111,21 +111,21 @@ public sealed class PlanV39ClipboardTests
         var widths = new double[] { 70, 70, 90, 90, 70 };
         var groups = new HashSet<int> { 2, 3 };
         var wide = ClipShelfLayout.Middle(1000, widths, groups);
-        Assert.AreEqual(440, wide.Search);
+        Assert.AreEqual(440.0, wide.Search);
         CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4 }, wide.Shown.ToArray());
         Assert.IsFalse(wide.More);
         var narrow = ClipShelfLayout.Middle(600, widths, groups);
         CollectionAssert.AreEqual(new[] { 0, 1, 4 }, narrow.Shown.ToArray());
         Assert.IsTrue(narrow.More);
-        Assert.AreEqual(298, narrow.Search);
+        Assert.AreEqual(298.0, narrow.Search);
         var tiny = ClipShelfLayout.Middle(300, widths, groups);
         Assert.AreEqual(0, tiny.Shown.Count);
         Assert.IsTrue(tiny.More);
-        Assert.AreEqual(214, tiny.Search);
-        Assert.AreEqual(194, ClipShelfLayout.Middle(300, widths, groups, current: 2).Search);
-        Assert.AreEqual(160, ClipShelfLayout.Middle(100, widths, groups).Search);
+        Assert.AreEqual(214.0, tiny.Search);
+        Assert.AreEqual(194.0, ClipShelfLayout.Middle(300, widths, groups, current: 2).Search);
+        Assert.AreEqual(160.0, ClipShelfLayout.Middle(100, widths, groups).Search);
         var none = ClipShelfLayout.Middle(600, Array.Empty<double>(), new HashSet<int>());
-        Assert.AreEqual(440, none.Search);
+        Assert.AreEqual(440.0, none.Search);
         Assert.IsFalse(none.More);
     }
 
@@ -133,10 +133,10 @@ public sealed class PlanV39ClipboardTests
     [TestMethod]
     public void MiddleShift()
     {
-        Assert.AreEqual(0, ClipShelfLayout.MiddleShift(1454, 60, 260, 700));
-        Assert.AreEqual(154, ClipShelfLayout.MiddleShift(1264, 600, 200, 300));
-        Assert.AreEqual(-154, ClipShelfLayout.MiddleShift(1264, 60, 600, 300));
-        Assert.AreEqual(154, ClipShelfLayout.MiddleShift(1264, 600, 600, 300));
+        Assert.AreEqual(0.0, ClipShelfLayout.MiddleShift(1454, 60, 260, 700));
+        Assert.AreEqual(154.0, ClipShelfLayout.MiddleShift(1264, 600, 200, 300));
+        Assert.AreEqual(-154.0, ClipShelfLayout.MiddleShift(1264, 60, 600, 300));
+        Assert.AreEqual(154.0, ClipShelfLayout.MiddleShift(1264, 600, 600, 300));
     }
 
     /// <summary>照 mac dialogLayout。</summary>

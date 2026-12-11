@@ -88,6 +88,12 @@ internal sealed class Settings
     /// </summary>
     public string ClipboardPanelPosition { get; set; } = "top";
 
+    /// <summary>
+    /// 剪贴板面板的样子（PLAN-v39，mac clipboardStyle，issue #88，值同 mac，跟着导出和同步）：list = 屏幕上方的列表（默认）/
+    /// cards = 屏幕底部横跨的一排卡片。卡片固定在屏幕底部，不看「面板位置」「面板大小」。
+    /// </summary>
+    public string ClipboardStyle { get; set; } = "list";
+
     /// <summary>启动器出现在哪（mac launcherPanelPosition）：同 ClipboardPanelPosition。</summary>
     public string LauncherPanelPosition { get; set; } = "top";
 
