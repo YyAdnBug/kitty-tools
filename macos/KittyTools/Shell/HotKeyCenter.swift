@@ -405,7 +405,7 @@ enum HotKeyAction: String, CaseIterable {
     statusScreen, noteCapture, noteNew, noteAll, launchpad, shotHistory, island, clothesline, home,
     reminderNew, keepAwake, appShortcuts, noteDeck, delayedScreenshot, recordPause,
     noteFromSelection, snippets, transcribe, menuBarTidy, menuBarTidyAll,
-    menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent
+    menuBarTidyPanel, menuBarTidyProfile, menuBarTidyPresent, pasteNext
 
   var title: String { String(localized: titleResource) }
 
@@ -451,6 +451,15 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidyPanel: "打开收起的图标"
     case .menuBarTidyProfile: "切换菜单栏配置档"
     case .menuBarTidyPresent: "菜单栏演示模式"
+    case .pasteNext: "粘贴下一条"
+    }
+  }
+
+  /// 快捷键页这一行名字下面的灰字（只有要多说一句的才有）：「粘贴下一条」只在排着粘贴队列时有用，有辅助功能时按 ⌘V 就会自动换
+  var rowNote: LocalizedStringResource? {
+    switch self {
+    case .pasteNext: "剪贴板 ⌘K「排成队列」后按它粘下一条；授权了辅助功能，直接按 ⌘V 就会自动换下一条"
+    default: nil
     }
   }
 
@@ -551,6 +560,8 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidy, .menuBarTidyAll, .menuBarTidyPanel, .menuBarTidyProfile,
       .menuBarTidyPresent:
       nil
+    // 粘贴下一条（第七轮体检 N9）不设默认键：给了辅助功能时 ⌘V 就会自动换下一条，用不着它；没给辅助功能的人自己设
+    case .pasteNext: nil
     }
   }
 
@@ -686,7 +697,7 @@ enum HotKeyAction: String, CaseIterable {
   /// nil = 不属于哪个功能、一直在（打开刘海岛：岛是全 App 的轻提示，关不掉；打开主界面：全部功能的入口）
   var feature: Feature? {
     switch self {
-    case .clipboard: .clipboard
+    case .clipboard, .pasteNext: .clipboard
     case .snippets: .snippets
     case .launcher: .launcher
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate: .translate
@@ -724,7 +735,8 @@ enum HotKeyAction: String, CaseIterable {
 
   private static let allSections: [(title: LocalizedStringResource, actions: [HotKeyAction])] = [
     // 片段（2026-12-05 从剪贴板里分出来的功能）跟剪贴板挨着；三个都开着时节名照旧（片段是剪贴板里的东西）
-    ("剪贴板与启动器", [.clipboard, .snippets, .launcher]),
+    // 粘贴下一条（第七轮体检 N9）紧跟剪贴板：菜单栏、启动器里只在排着粘贴队列时列（ActionState.lists）
+    ("剪贴板与启动器", [.clipboard, .pasteNext, .snippets, .launcher]),
     ("翻译", [.selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate]),
     // 钉住剪贴板里的图排在最后：菜单栏、启动器里有钉图时紧接着是「隐藏 / 关闭全部钉图」（MenuExtra），钉图的几项挨在一起
     (
@@ -835,13 +847,15 @@ enum HotKeyAction: String, CaseIterable {
     case .menuBarTidyPanel: "rectangle.grid.3x2"
     case .menuBarTidyProfile: "square.stack.3d.up"
     case .menuBarTidyPresent: MenuBarTidy.presentSymbol
+    // 自画的那套里没有队列：用 SF 的（同 ⌘K「排成队列」）
+    case .pasteNext: PasteQueue.symbol
     }
   }
 
   /// 功能家族色（截图翻译算翻译，和菜单栏一致）
   var color: Color {
     switch self {
-    case .clipboard, .snippets: Style.Family.clipboard
+    case .clipboard, .snippets, .pasteNext: Style.Family.clipboard
     case .launcher: Style.Family.command
     case .selectionTranslate, .inputTranslate, .translateReplace, .screenshotTranslate:
       Style.Family.translate

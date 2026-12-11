@@ -8984,3 +8984,145 @@ private struct IslandMenuBarStage<Content: View>: View {
     }
   }
 }
+
+// MARK: - 剪贴板的粘贴队列（第七轮体检 N9）
+
+extension SnapshotProbeTests {
+  /// 粘贴队列，图以 paste-queue- 开头，十几秒：
+  ///   -only-testing:'KittyToolsTests/SnapshotProbeTests/pasteQueue()'
+  /// 出：剪贴板多选三条时的 ⌘K（第一节里「排成队列」）、刘海岛上那一条（开始时的说明、「粘贴队列 2 / 5」收着和展开，都带「停止」）、
+  /// 菜单栏图标右下角的角标（放大 4 倍：剩 4 条、剩 12 条、同时有新版本的圆点、和暂停 / 小锁比着看谁露）、设置 › 快捷键最上面那一节
+  /// （「粘贴下一条」那一行和下面的灰字）；浅深
+  @Test(.enabled(if: directory != nil)) func pasteQueue() throws {
+    let out = try #require(Self.directory)
+    try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+    Prefs.registerDefaults()
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), images: ImageStore(directory: dir))
+    let chinese = Locale.current.language.languageCode == .chinese
+    let texts =
+      chinese
+      ? ["张三", "zhangsan@example.com", "上海市徐汇区漕溪北路 88 号", "13800138000", "收件人信息"]
+      : [
+        "Jane Doe", "jane@example.com", "1 Infinite Loop, Cupertino", "(408) 555-0100",
+        "Shipping info",
+      ]
+    for (index, text) in texts.enumerated() {
+      var item = ClipItem(
+        kind: .text, sourceName: "Safari", sourceBundleID: "com.apple.Safari",
+        copiedAt: Date.now.addingTimeInterval(-Double(60 * (index + 1))))
+      item.text = text
+      store.record(item)
+    }
+    // ⌘K：勾了最上面三条
+    let model = ClipboardPanelModel(store: store)
+    for dark in [false, true] {
+      model.reset()
+      model.showsHistory = true
+      model.showsSnippets = true
+      model.multiSelection = Set(model.visibleItems.prefix(3).map(\.id))
+      model.showsActions = true
+      try snapshot(
+        ClipboardPanelView(model: model),
+        size: NSSize(
+          width: ClipboardPanelView.width, height: ClipboardPanelView.height(for: model)),
+        dark: dark, to: "\(out)/paste-queue-actions\(dark ? "-dark" : "").png")
+    }
+    // 刘海岛：开始时那一条（说明怎么用）、排到第 2 条（收着、展开）
+    let entries = texts.map { text in
+      let item = NSPasteboardItem()
+      item.setString(text, forType: .string)
+      return PasteQueue.Entry(items: [item], title: text)
+    }
+    var queue = PasteQueue(entries, written: 0)
+    let start = queue.notice(hint: "每按一次 ⌘V 粘一条，粘完自动换下一条")
+    _ = queue.paste()
+    _ = queue.settle(changeCount: 0)
+    let notch = Island.Geometry.notch(width: 200, height: 32)
+    for dark in [false, true] {
+      for (name, content, expanded) in [
+        ("start", start, false), ("second", queue.notice(), false),
+        ("second-expanded", queue.notice(), true),
+      ] {
+        let island = Island(
+          showing: content, geometry: notch, actions: [Island.Action("停止") {}],
+          expanded: expanded)
+        try snapshot(
+          IslandView(island: island), size: notch.windowSize, dark: dark,
+          to: "\(out)/paste-queue-island-\(name)\(dark ? "-dark" : "").png")
+      }
+    }
+    // 菜单栏图标的角标
+    for dark in [false, true] {
+      let path = "\(out)/paste-queue-badge\(dark ? "-dark" : "").png"
+      try renderMenuBarBadges(dark: dark, to: path)
+    }
+    // 设置 › 快捷键最上面那一节
+    let hotKeys = HotKeyCenter()
+    for dark in [false, true] {
+      try snapshot(
+        HotkeysTab(center: hotKeys), size: NSSize(width: 590, height: 400), dark: dark,
+        to: "\(out)/paste-queue-hotkeys\(dark ? "-dark" : "").png")
+    }
+  }
+
+  /// 菜单栏图标右下角的几种角标并排（真的 BadgeDot，位置用 StatusItem 的 pauseFrame / badgeFrame），整张放大 4 倍画
+  private func renderMenuBarBadges(dark: Bool, to path: String) throws {
+    let cell = NSSize(width: 32, height: 24)
+    let zoom: CGFloat = 4
+    let states: [(corner: BadgeDot.Kind?, text: String, update: Bool)] = [
+      (.queue, "4", false), (.queue, "12", false), (.queue, "3", true), (.paused, "", false),
+      (.lock, "", false),
+    ]
+    let small = NSRect(
+      x: 0, y: 0, width: cell.width * CGFloat(states.count), height: cell.height)
+    let canvas = NSView(
+      frame: NSRect(x: 0, y: 0, width: small.width * zoom, height: small.height * zoom))
+    canvas.bounds = small
+    let bar = NSBox(frame: small)
+    bar.boxType = .custom
+    bar.borderWidth = 0
+    bar.fillColor =
+      dark ? NSColor(white: 0.16, alpha: 1) : NSColor(white: 0.93, alpha: 1)
+    canvas.addSubview(bar)
+    let icon = StatusItem.colorIcon.size
+    for (index, state) in states.enumerated() {
+      let bounds = NSRect(
+        x: cell.width * CGFloat(index), y: 0, width: cell.width, height: cell.height)
+      let image = NSImageView(
+        frame: NSRect(
+          x: bounds.midX - icon.width / 2, y: bounds.midY - icon.height / 2, width: icon.width,
+          height: icon.height))
+      image.image = StatusItem.colorIcon
+      canvas.addSubview(image)
+      let local = NSRect(origin: .zero, size: cell)
+      if let corner = state.corner {
+        let dot = BadgeDot(corner)
+        dot.text = state.text
+        dot.frame = StatusItem.pauseFrame(icon: icon, in: local, flipped: false)
+          .offsetBy(dx: bounds.minX, dy: 0)
+        canvas.addSubview(dot)
+      }
+      if state.update {
+        let dot = BadgeDot(.update)
+        dot.frame = StatusItem.badgeFrame(icon: icon, in: local, flipped: false)
+          .offsetBy(dx: bounds.minX, dy: 0)
+        canvas.addSubview(dot)
+      }
+    }
+    let window = NSWindow(
+      contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: canvas.frame.size),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.contentView = canvas
+    window.orderFront(nil)
+    for _ in 0..<3 { RunLoop.main.run(until: Date.now.addingTimeInterval(0.1)) }
+    let bitmap = try #require(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+    canvas.cacheDisplay(in: canvas.bounds, to: bitmap)
+    try #require(bitmap.representation(using: .png, properties: [:])).write(to: URL(filePath: path))
+    window.orderOut(nil)
+  }
+}

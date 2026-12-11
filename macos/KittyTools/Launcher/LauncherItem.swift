@@ -116,6 +116,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     var statusEntersFirst = false
     /// 不遮屏、鼠标没拦着时正在的那个状态（菜单栏最上面「退出「X」」，issue #60 B6）；别的时候 nil
     var statusExitTitle: String?
+    /// 剪贴板的粘贴队列排着时是「2 / 5」（第七轮体检 N9：「粘贴下一条」「停止粘贴队列」只在这时列）；nil = 没在排队
+    var pasteQueue: String?
     var features = Set(Feature.allCases.filter(\.isAvailable))
 
     /// 这一项正在进行（标题换成「停止…」）：录屏 / 录音在录、保持唤醒手动开着；暂停 / 继续录制是「暂停着」（叫「继续录制」）
@@ -125,9 +127,14 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
         || (action == .menuBarTidy && menuBarExpanded)
     }
 
-    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列（快捷键页、速查表照常列：那里是设键的地方）
+    /// 菜单栏、启动器、主界面列不列这一项：暂停 / 继续录制只在录屏 / 录音录着时列，粘贴下一条只在排着粘贴队列时列
+    /// （快捷键页、速查表照常列：那里是设键的地方）
     func lists(_ action: HotKeyAction) -> Bool {
-      action != .recordPause || recording != nil
+      switch action {
+      case .recordPause: recording != nil
+      case .pasteNext: pasteQueue != nil
+      default: true
+      }
     }
   }
 
@@ -247,6 +254,8 @@ struct LauncherItem: Identifiable, Hashable, Sendable {
     .transcribe: "Transcribe Speech to Text Subtitles Captions 字幕 转写 语音转文字 录音转文字 视频转文字",
     // 主界面（2026-10-29）：搜「全部功能」「功能」也找得到
     .home: "Home Main Window 全部功能",
+    // 粘贴下一条（第七轮体检 N9）：搜「队列」「下一条」都找得到
+    .pasteNext: "Paste Next Queue Stack 粘贴队列 下一条",
     // 保持唤醒（插件）：搜「awake」「防息屏」「不睡眠」都找得到这一项（按一下开无限期，开着时叫「停止保持唤醒」）
     .keepAwake: "Keep Awake Caffeinate Caffeine Prevent Sleep 防息屏 防止睡眠 不睡眠 屏幕常亮",
     // 菜单栏收纳（插件，2026-12-09）：搜「菜单栏」「隐藏图标」「收纳」都找得到

@@ -19,6 +19,9 @@
 // 暂停记录剪贴板时右下角一个灰色的暂停角标（clipboardPaused，第四轮体检 X13）：暂停只在这次运行里有效，很容易忘了。
 // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键时，同一个位置换成橙色小锁（secureInput，issue #27 2026-11-20）：按了没反应时
 // 看一眼就知道为什么，悬停说是谁开着、怎么关；两样同时有时显示锁。
+// 排着剪贴板的粘贴队列时同一个位置是剪贴板蓝底白字的剩几条（pasteQueue，第七轮体检 N9），悬停写「粘贴队列 2 / 5」。
+// 右下角同时只露一个：小锁 > 状态屏 > 粘贴队列 > 暂停（小锁说的是此刻按键为什么不灵——安全输入开着时 ⌘V 也不会自动换下一条；
+// 状态屏里键盘拦着；队列是正在做的事、几分钟就完，暂停是一直挂着的提醒，让给它），悬停提示里几样都写。
 
 import AppKit
 import Carbon.HIToolbox
@@ -41,6 +44,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
   private let pauseBadge = BadgeDot(.paused)
   private let lockBadge = BadgeDot(.lock)
   private let statusBadge = BadgeDot(.statusScreen)
+  private let queueBadge = BadgeDot(.queue)
   /// 有新版本（Updater.available 的版本号，AppDelegate 给）：图标右上角出小圆点、悬停提示写版本号；nil = 没有
   var updateVersion: String? {
     didSet { if updateVersion != oldValue { applyBadge() } }
@@ -59,6 +63,13 @@ final class StatusItem: NSObject, NSMenuDelegate {
     didSet { if statusScreenExit != oldValue { applyBadge() } }
   }
   private var statusScreenOn: Bool { statusScreenExit != nil }
+  /// 排着粘贴队列（AppDelegate+PasteQueue 设）：「2 / 5」写进悬停提示、剩几条（含剪贴板里这一条）画在角标上；nil = 没在排队
+  var pasteQueue: (position: String, remaining: Int)? {
+    didSet {
+      queueBadge.text = pasteQueue.map { String($0.remaining) } ?? ""
+      applyBadge()
+    }
+  }
 
   /// 菜单栏上的图 = 平面 App 图标的主体（不反色，菜单打开时的高亮上也保持原色）（资源里的 ColorIcon16：brand-icons.swift 从 1024 px 那张裁掉四周留白、按主体外形去掉
   /// 底角的烘焙阴影，预先画成 16 pt 的 @1x / @2x；不用 16 / 32 px 手调简化版）。16 pt 高，按钮是 squareLength。不从 NSApp.applicationIconImage 现画（2026-11-24 美化 V6）：26 起它是系统按图标风格
@@ -120,16 +131,21 @@ final class StatusItem: NSObject, NSMenuDelegate {
         [$0.summary, $0.instead, $0.advice].compactMap(\.self).joined(separator: "\n")
       },
       updateVersion.map { String(localized: "有新版本 \($0)") },
+      pasteQueue.map { String(localized: "粘贴队列 \($0.position)") },
       clipboardPaused ? String(localized: "已暂停记录剪贴板") : nil,
       statusScreenExit,
     ].compactMap(\.self)
     button.toolTip = tips.isEmpty ? nil : tips.joined(separator: "\n")
     let icon = button.image?.size
+    let corner = Self.corner(
+      lock: secureInput != nil, statusScreen: statusScreenOn, queue: pasteQueue != nil,
+      paused: clipboardPaused)
     for (view, shown, frame) in [
       (badge, updateVersion != nil, Self.badgeFrame),
-      (pauseBadge, clipboardPaused && secureInput == nil && !statusScreenOn, Self.pauseFrame),
-      (statusBadge, statusScreenOn && secureInput == nil, Self.pauseFrame),
-      (lockBadge, secureInput != nil, Self.pauseFrame),
+      (pauseBadge, corner == .paused, Self.pauseFrame),
+      (queueBadge, corner == .queue, Self.pauseFrame),
+      (statusBadge, corner == .statusScreen, Self.pauseFrame),
+      (lockBadge, corner == .lock, Self.pauseFrame),
     ] {
       guard shown, let icon else {
         view.removeFromSuperview()
@@ -138,6 +154,11 @@ final class StatusItem: NSObject, NSMenuDelegate {
       view.frame = frame(icon, button.bounds, button.isFlipped)
       if view.superview == nil { button.addSubview(view) }
     }
+  }
+
+  /// 右下角露哪一个（纯函数，单测；先后见文件头）：nil = 都不露
+  static func corner(lock: Bool, statusScreen: Bool, queue: Bool, paused: Bool) -> BadgeDot.Kind? {
+    lock ? .lock : statusScreen ? .statusScreen : queue ? .queue : paused ? .paused : nil
   }
 
   /// 圆点的位置（纯函数，单测）：直径 6，圆心压在居中的图标的右上角往里 1 pt，不出按钮
@@ -331,8 +352,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
   }
 #endif
 
-/// 菜单栏图标上的角标，在 draw 里取色，跟着菜单栏的深浅和设置里的强调色走
-private final class BadgeDot: NSView {
+/// 菜单栏图标上的角标，在 draw 里取色，跟着菜单栏的深浅和设置里的强调色走（截图自检直接摆它）
+final class BadgeDot: NSView {
   enum Kind {
     /// 有新版本：强调色实心小圆点（现在该操作的东西）
     case update
@@ -342,9 +363,15 @@ private final class BadgeDot: NSView {
     case lock
     /// 在状态屏里：状态屏家族色（棕）底白色举手
     case statusScreen
+    /// 排着粘贴队列：剪贴板家族色（蓝）底白色数字，剩几条（第七轮体检 N9）
+    case queue
   }
 
   private let kind: Kind
+  /// queue 画的字（剩几条）
+  var text = "" {
+    didSet { if text != oldValue { needsDisplay = true } }
+  }
 
   init(_ kind: Kind) {
     self.kind = kind
@@ -377,7 +404,26 @@ private final class BadgeDot: NSView {
           height: size.height))
     case .paused:
       drawPause()
+    case .queue:
+      drawCount()
     }
+  }
+
+  /// 剩几条：一位数 7 pt 粗体，两位数缩小到放得进 9 pt 的圆；超过 99 写 99（几乎不会排这么多）
+  private func drawCount() {
+    NSColor(Style.Family.clipboard).setFill()
+    NSBezierPath(ovalIn: bounds).fill()
+    let digits = text.count > 2 ? "99" : text
+    let size = bounds.height * (digits.count > 1 ? 0.62 : 0.8)
+    let string = NSAttributedString(
+      string: digits,
+      attributes: [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .bold),
+        .foregroundColor: NSColor.white,
+      ])
+    let measured = string.size()
+    string.draw(
+      at: NSPoint(x: bounds.midX - measured.width / 2, y: bounds.midY - measured.height / 2))
   }
 
   private func drawPause() {
@@ -408,12 +454,14 @@ enum MenuExtra: String, CaseIterable {
   case copyToTranslate
   case pinsToggle = "pins-toggle"
   case pinsClose = "pins-close"
+  /// 第七轮体检 N9：排着粘贴队列时
+  case stopPasteQueue = "stop-paste-queue"
   case settings, shortcuts, about, updates, quit
 
   /// 接在哪一节的末尾（那一节里有这个热键动作）；nil = 最后的设置那一节
   var section: HotKeyAction? {
     switch self {
-    case .pauseClipboard, .skipNextCopy: .clipboard
+    case .pauseClipboard, .skipNextCopy, .stopPasteQueue: .clipboard
     case .copyToTranslate: .selectionTranslate
     case .pinsToggle, .pinsClose: .screenshot
     case .settings, .shortcuts, .about, .updates, .quit: nil
@@ -432,6 +480,7 @@ enum MenuExtra: String, CaseIterable {
     case .copyToTranslate: "复制即译"
     case .pinsToggle: pinsHidden ? "显示全部钉图" : "隐藏全部钉图"
     case .pinsClose: "关闭全部钉图"
+    case .stopPasteQueue: "停止粘贴队列"
     case .settings: "设置…"
     case .shortcuts: "快捷键速查表"
     case .about: "关于 Kitty Tools"
@@ -448,6 +497,7 @@ enum MenuExtra: String, CaseIterable {
     case .copyToTranslate: "Copy to Translate"
     case .pinsToggle: "Show Hide Pins"
     case .pinsClose: "Close Pins"
+    case .stopPasteQueue: "Stop Paste Queue"
     case .settings: "Settings Preferences"
     case .shortcuts: "Keyboard Shortcuts"
     case .about: "About"
@@ -463,6 +513,7 @@ enum MenuExtra: String, CaseIterable {
     case .copyToTranslate: "doc.on.doc"
     case .pinsToggle: "pin"
     case .pinsClose: "pin.slash"
+    case .stopPasteQueue: "stop.circle"
     case .settings: "gearshape"
     case .shortcuts: "keyboard"
     case .about: "info.circle"
@@ -474,10 +525,11 @@ enum MenuExtra: String, CaseIterable {
   /// 家族色跟着所在那一节（暂停记录算剪贴板、复制即译算翻译、钉图算截图），最后一节是通用灰
   var color: Color { section?.color ?? Style.Family.general }
 
-  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版，「忽略下一次复制」在暂停着时没有意义
+  /// 这时候有没有这一项：钉图两项要有钉图，检查更新要正式版，「忽略下一次复制」在暂停着时没有意义，「停止粘贴队列」要排着
   func isAvailable(_ state: LauncherItem.ActionState) -> Bool {
     switch self {
     case .pinsToggle, .pinsClose: state.pinsHidden != nil
+    case .stopPasteQueue: state.pasteQueue != nil
     case .skipNextCopy: !state.recordingPaused
     case .updates: state.checksUpdates
     default: true

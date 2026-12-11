@@ -293,9 +293,10 @@ struct LauncherBatch5Tests {
         "about",
         "quit",
       ])
-    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面）
+    // 状态屏不是一条：每个状态一条（StatusScreenTests.entries）；暂停 / 继续录制只在录着时列（下面），粘贴下一条只在排着粘贴队列时列
+    // （PasteQueueTests.pasteNextAction）
     for action in HotKeyAction.allCases
-    where action != .launcher && action != .statusScreen && action != .recordPause {
+    where ![.launcher, .statusScreen, .recordPause, .pasteNext].contains(action) {
       let item = plain.first { $0.hotKeyAction == action }
       #expect(item?.title == action.title && item?.symbol == action.symbol, "\(action)")
     }

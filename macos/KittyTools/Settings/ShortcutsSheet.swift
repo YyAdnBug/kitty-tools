@@ -330,7 +330,7 @@ struct ShortcutsSheet: View {
       // 剪贴板、片段哪个开着都列；只剩片段时组名换成「片段」、收藏和范围那几行不列（groups(enabled:)）
       Group(
         title: "剪贴板", symbol: HotKeyAction.clipboard.symbol, color: Style.Family.clipboard,
-        features: [.clipboard, .snippets], globals: [.clipboard, .snippets],
+        features: [.clipboard, .snippets], globals: [.clipboard, .pasteNext, .snippets],
         entries: [
           Entry("↩", text: "粘贴选中的条目（双击同样，设置里可改成点一下就粘贴；多选时全是文本合并、全是文件一起粘贴，其余依次粘贴）"),
           Entry("⌥↩", text: "粘贴为纯文本（打开「默认粘贴为纯文本」后是保留格式粘贴）"),

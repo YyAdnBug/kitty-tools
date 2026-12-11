@@ -83,9 +83,8 @@ final class MicrophoneCapture {
   private let output = AVCaptureAudioFileOutput()
   private let events: CaptureEvents
   private let onEvent: (Event) -> Void
-  /// 边录边转那一路（不要时 nil）和它的样本队列
+  /// 边录边转那一路（不要时 nil；它的样本队列由它自己留着）
   private var samples: AVCaptureAudioDataOutput?
-  private var sampleQueue: DispatchQueue?
   private var finishDeadline: Task<Void, Never>?
   private var began = false
   private var finished = false
@@ -104,9 +103,15 @@ final class MicrophoneCapture {
     }
   }
 
-  /// 开会话、开始写 url（不能已经有这个文件）。开不起来（设备被占、没了、格式不支持）false，什么都没留下；开起来之后「开始写了」
-  /// 「收好了」经 onEvent 来
+  /// 开会话、开始写 url（不能已经有这个文件）。开不起来（设备被占、没了、格式不支持）false，什么都没留下（事件流也收掉，
+  /// init 里等它的那个 Task 跟着结束）；开起来之后「开始写了」「收好了」经 onEvent 来
   func start(writingTo url: URL) -> Bool {
+    if open(writingTo: url) { return true }
+    events.feed.finish()
+    return false
+  }
+
+  private func open(writingTo url: URL) -> Bool {
     guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
       Log.record.error("录音：麦克风接不进会话")
       return false
@@ -130,7 +135,6 @@ final class MicrophoneCapture {
         data.setSampleBufferDelegate(events, queue: queue)
         session.addOutput(data)
         samples = data
-        sampleQueue = queue
         isListening = true
       }
     }
@@ -180,7 +184,8 @@ final class MicrophoneCapture {
     output.stopRecording()
     if !began { session.stopRunning() }
     finishDeadline = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(10))
+      // 按醒着的时间算（.suspending）：停的那一下合了盖，醒来不该马上当成「没按时存好」
+      try? await Task.sleep(for: .seconds(10), clock: .suspending)
       // 取消了也会马上醒（try? 吞了取消）：收好了的不再补
       guard !Task.isCancelled, let self, !self.finished else { return }
       Log.record.error("录音：停了 10 s 还没收好")

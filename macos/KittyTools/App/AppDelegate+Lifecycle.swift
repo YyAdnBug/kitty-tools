@@ -261,6 +261,11 @@ extension AppDelegate {
       if !(clipboardPanel.isVisible && clipboardPanel.isKeyWindow) { toggleClipboard() }
       clipboardModel.fillSnippet(item)
     }
+    // 粘贴队列（第七轮体检 N9）：⌘K「排成队列」交过来、片段展开那条拦截听到的 ⌘V、剪贴板换成了不是队列写的那一份
+    clipboardModel.startQueue = { [unowned self] in startPasteQueue($0) }
+    snippetExpander.onPaste = { [unowned self] in pasteQueuePasted() }
+    snippetExpander.onPasteLost = { [unowned self] in showPasteQueue(starting: true) }
+    watcher.onChange = { [unowned self] in pasteQueueClipboardChanged($0) }
     snippetExpander.apply()
     showWelcomeIfNeeded()
     offerCrashFeedback()
@@ -436,6 +441,8 @@ extension AppDelegate {
       watcher.stop()
     }
     if turnedOn.contains(.clipboard) { clipboardStore.recognizePendingImages() }
+    // 粘贴队列是剪贴板的：关掉剪贴板就停（不说，功能都关了）
+    if turnedOff.contains(.clipboard) { stopPasteQueue(.quiet) }
     // 截图历史里还没识过字的（旧的、上次没识完的）：闲下来时一条一条补（第七轮体检 N2）
     if turnedOn.contains(.screenshot) { shotTextReader.schedule() }
     // 启动器：约 65ms，放在启动时，第一次呼出就不用等；运行中打开的，第一次呼出时 prepareForShow 自己扫
