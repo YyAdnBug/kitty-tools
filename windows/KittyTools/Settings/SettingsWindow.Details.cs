@@ -68,22 +68,23 @@ internal sealed partial class SettingsWindow
         save?.Invoke();
     }
 
-    /// <summary>详情页的页头：「‹ 上一页」、标题（跟着改）、一行状态（有问题时橙字）。</summary>
+    /// <summary>详情页的页头：工具栏的 ‹ 回上一页、标题（跟着改）、一行状态（有问题时橙字），钉在表单上面（同页头）。</summary>
     private (TextBlock Title, TextBlock Status) AddDetailHeader(string backTitle, string title, UIElement? icon = null)
     {
-        _content.Children.Add(SettingsUi.BackButton(backTitle, T("返回{0}", backTitle), () => CloseDetail()));
+        SetBack(backTitle, T("返回{0}", backTitle), () => CloseDetail());
         var titleText = new TextBlock
         {
             Text = title,
-            FontSize = 22,
+            FontSize = 20,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         AutomationProperties.SetHeadingLevel(titleText, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
-        var status = new TextBlock { FontSize = Theme.FontSize("Kitty.FontSize.Label"), TextWrapping = TextWrapping.Wrap, Foreground = Theme.SecondaryText() };
+        var status = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Theme.SecondaryText() };
         AutomationProperties.SetLiveSetting(status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { titleText, status } };
-        var row = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 0, 0, 8) };
+        // 同页头的位置和大小（mac DetailHeader 和 PageHeader 共用一套边距：推进时图标和标题原地换，不跳）
+        var row = new Grid { ColumnSpacing = 12, MinHeight = 40 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         if (icon is not null)
@@ -93,7 +94,7 @@ internal sealed partial class SettingsWindow
 
         Grid.SetColumn(texts, 1);
         row.Children.Add(texts);
-        _content.Children.Add(row);
+        AddHeader(row);
         _detailStatusForProbe = status;
         return (titleText, status);
     }

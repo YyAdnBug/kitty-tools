@@ -45,7 +45,8 @@ public sealed class SettingsSidebarTests
         var collapsed = new HashSet<string> { "文字与搜索" };
         Assert.IsFalse(SettingsSidebar.IsExpanded(text, false, collapsed, false, "general"));
         Assert.IsTrue(SettingsSidebar.IsExpanded(text, true, collapsed, false, "general"));
-        Assert.IsTrue(SettingsSidebar.IsExpanded(text, false, collapsed, false, "launcher"));
+        // PLAN-v44（同 mac）：当前页在里面也能收起；换到收起的组里的页时那组自己展开是另一回事（换页时从「收起了」里拿掉）
+        Assert.IsFalse(SettingsSidebar.IsExpanded(text, false, collapsed, false, "launcher"));
         Assert.IsTrue(SettingsSidebar.IsExpanded(text, false, None, false, "general"));
         var closed = new SidebarGroup("已关闭（1）", new[] { "record" }, true);
         Assert.IsFalse(SettingsSidebar.IsExpanded(closed, false, None, false, "general"));

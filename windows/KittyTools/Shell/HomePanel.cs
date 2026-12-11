@@ -450,7 +450,8 @@ internal sealed partial class HomePanel : Window
     private ButtonBase TileView(HomeTile tile, int index)
     {
         var detail = tile.Key ?? string.Empty;
-        var icon = KindTile.Create(tile.Family, tile.Glyph, 30, _arrangement.Mono);
+        // 一律家族色色块（PLAN-v44，同 mac d59f21eb：主界面的单色图标删了）
+        var icon = KindTile.Create(tile.Family, tile.Glyph, 30);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         icon.Margin = new Thickness(0, 9, 0, 0);
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };

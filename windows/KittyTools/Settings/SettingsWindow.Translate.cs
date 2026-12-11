@@ -28,7 +28,7 @@ internal sealed partial class SettingsWindow
     private bool _focusServiceKey;
 
     /// <summary>
-    /// 设置 › 翻译（PLAN-v28 §1.5，照 mac TranslateTab）：启用 ｜ 语言 ｜ 翻译服务（列表）｜ 行为（复制即译、自动复制译文、浮窗位置）｜
+    /// 设置 › 翻译（PLAN-v28 §1.5，照 mac TranslateTab）：页头总开关 + 预览 ｜ 快捷键、浮窗位置 ｜ 语言 ｜ 翻译服务（列表）｜ 行为（复制即译、自动复制译文）｜
     /// 查词与朗读 ›、翻译历史 › ｜ 按键 ｜ 高级 ›（译文字号、面板大小、接换行、截图翻译两项）。
     /// </summary>
     private void BuildTranslate()
@@ -36,7 +36,7 @@ internal sealed partial class SettingsWindow
         var store = TranslateServiceStore.Instance;
         if (store is null)
         {
-            _content.Children.Add(PageHeader("translate"));
+            AddHeader(PageHeader("translate"));
             _content.Children.Add(new TextBlock { Text = T("翻译服务还没准备好。"), Foreground = Theme.SecondaryText() });
             return;
         }
@@ -65,9 +65,13 @@ internal sealed partial class SettingsWindow
 
         Log.Info("settings.translate.build-start");
         var settings = SettingsService.Current;
-        _content.Children.Add(PageHeader("translate"));
-        // 2026-10-29 布局对齐 mac：第一行「启用翻译」；历史的保留、导出清空和按键那几行功能关着也能用。
+        AddHeader(PageHeader("translate"));
+        AddPreview(SettingsPreview.Scene.Translate, Feature.Translate);
+        // 总开关在页头（设置焕新 A3）；历史的保留、导出清空和按键那几行功能关着也能用。
         AddFeatureToggle(Feature.Translate);
+        // 浮窗位置（PLAN-v44，同 mac 44d44fe1：从「行为」挪到第一组、页头预览底下；三张缩略图）
+        Anchor("translate.panelPosition", AddPanelPositionRow(T("浮窗位置"), settings.TranslateWindowPosition, value => settings.TranslateWindowPosition = value,
+            T("划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。")));
 
         // ---- 语言
         _content.Children.Add(SettingsUi.Section(T("语言"), null,
@@ -130,13 +134,6 @@ internal sealed partial class SettingsWindow
             settings.TranslateAutoCopy = isOn;
             SettingsService.Save();
         }, T("复制即译弹出的翻译不会自动复制，免得覆盖你刚复制的原文。")));
-        var positions = new[] { PanelPositions.Top, PanelPositions.Mouse, PanelPositions.Last };
-        Anchor("translate.panelPosition", AddSegmented(T("浮窗位置"), string.Empty,
-            new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") }, Math.Max(0, Array.IndexOf(positions, settings.TranslateWindowPosition)), index =>
-            {
-                settings.TranslateWindowPosition = positions[index];
-                SettingsService.Save();
-            }, T("划词、截图翻译、复制即译时出现的位置：屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边；输入翻译总在上次拖到的位置。")));
 
         // ---- 查词与朗读、翻译历史（推进去的子页；历史管数据，翻译关着也进得去）
         _content.Children.Add(new Border { Height = 8 });
@@ -603,11 +600,11 @@ internal sealed partial class SettingsWindow
 
     private void BuildServiceDetail(TranslateServiceStore store, TranslateServiceConfig service)
     {
-        _content.Children.Add(SettingsUi.BackButton(T("翻译"), T("返回翻译设置"), () => CloseServiceDetail()));
+        SetBack(T("翻译"), T("返回翻译设置"), () => CloseServiceDetail());
 
         // 页头：40 的服务图标 + 名称 + 状态（改了就跟着变）
-        var title = new TextBlock { Text = TranslateKinds.DisplayName(service.Name), FontSize = 24, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var status = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        var title = new TextBlock { Text = TranslateKinds.DisplayName(service.Name), FontSize = 20, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var status = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
         void RefreshStatus()
         {
             var (text, problem) = ServiceStatus(store, service);
@@ -619,10 +616,11 @@ internal sealed partial class SettingsWindow
         var titles = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(title);
         titles.Children.Add(status);
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 0, 0, 8) };
+        // 同页头的位置和大小，钉在表单上面（PLAN-v44，mac DetailHeader）
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, MinHeight = 40 };
         header.Children.Add(ServiceTile.Create(service, 40));
         header.Children.Add(titles);
-        _content.Children.Add(header);
+        AddHeader(header);
         RefreshStatus();
 
         void Save()

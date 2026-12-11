@@ -284,8 +284,7 @@ public static class SettingsIndex
         Row("general.uninstall", null, "从这台电脑移除 Kitty Tools…", "卸载,移除,删除");
         Row("general.squeeze", A, "呼出面板时挤压弹开", "挤压,弹开,动画,动效", "PanelSqueezeEntrance");
         Row("general.dataFolder", A, "数据目录", "数据,资源管理器,文件夹,目录");
-        // 主界面（PLAN-v29 M1 M2，mac general.homeIcons / homeGrouped / homeTiles）
-        Row("general.homeIcons", "home", "主界面的图标", "主界面,彩色,单色,颜色", "HomeIconStyle");
+        // 主界面（PLAN-v29 M1 M2，mac homeGrouped / homeTiles；「主界面的图标」2026-12-11 同 mac d59f21eb 删了）
         Row("general.homeGrouped", "home", "按功能分组", "主界面,分组,分节", "HomeGrouped");
         Row("general.homeTiles", "home", "主界面里的格子", "主界面,隐藏,排序,顺序,左键,托盘,命令,端口,IP", "HomeOrder", "HomeHidden", "HomeCommands");
 
@@ -302,10 +301,10 @@ public static class SettingsIndex
         Row("clipboard.clearNow", null, "立即清空普通历史…", "清空");
         Row("clipboard.excludedApps", null, "不记录这些应用里的复制", "排除,不记录,应用,程序");
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，「透镜」留在搜索词里
-        Row("clipboard.lens", A, "选中时原地展开预览", "透镜,预览", "ClipboardShowLens");
-        Row("clipboard.imageRows", A, "列表里直接显示图片", "图片,缩略图,预览,大图", "ClipboardImageRows");
-        Row("clipboard.linkPreview", A, "链接显示网页标题和图片", "链接,网页,标题", "LinkPreviews");
-        Row("clipboard.panelPosition", A, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "ClipboardPanelPosition");
+        Row("clipboard.lens", null, "选中时原地展开预览", "透镜,预览", "ClipboardShowLens");
+        Row("clipboard.imageRows", null, "列表里直接显示图片", "图片,缩略图,预览,大图", "ClipboardImageRows");
+        Row("clipboard.linkPreview", null, "链接显示网页标题和图片", "链接,网页,标题", "LinkPreviews");
+        Row("clipboard.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "ClipboardPanelPosition");
         Row("clipboard.panelSize", A, "面板大小", "宽度,行数,恢复默认大小");
         Row("clipboard.ocr", A, "识别图片中的文字，用于搜索", "识别,文字,OCR", "ClipboardImageOcr");
 
@@ -326,7 +325,7 @@ public static class SettingsIndex
         Row("launcher.commands", null, "命令和别名", "命令,别名,系统命令");
         Row("launcher.keys", null, "启动器里的按键", "按键,速查");
         Row("launcher.romanInput", A, "呼出时切到英文输入法", "英文,输入法", "LauncherRomanInput");
-        Row("launcher.panelPosition", A, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "LauncherPanelPosition");
+        Row("launcher.panelPosition", null, "面板位置", "位置,跟随鼠标,上次位置,屏幕上方", "LauncherPanelPosition");
         Row("launcher.panelSize", A, "面板大小", "宽度,行数,恢复默认大小");
         Row("launcher.clearUsage", A, "使用记录", "清空使用记录,清空,常用");
 
@@ -388,8 +387,8 @@ public static class SettingsIndex
         Row("record.keys", null, "录屏和录音的按键", "按键,速查");
         Row("record.frameRate", A, "帧率", "fps", "RecordFps");
         Row("record.clicks", A, "显示点按", "点按,鼠标", "RecordClicks");
-        Row("record.keysShown", A, "显示按键", "按键,胶囊", "RecordKeys");
-        Row("record.keysMode", A, "显示按键时", "只显示快捷键", "RecordKeysShortcutsOnly");
+        Row("record.keysShown", null, "显示按键", "按键,胶囊", "RecordKeys");
+        Row("record.keysMode", null, "显示按键时", "只显示快捷键", "RecordKeysShortcutsOnly");
         Row("record.hideDesktop", A, "截图、录屏时隐藏桌面图标", "桌面图标,隐藏", "CaptureHideDesktopIcons");
         Row("record.startsImmediately", A, "按快捷键后立即开始录音", "立即开始,控制条", "RecordInstantStart");
 

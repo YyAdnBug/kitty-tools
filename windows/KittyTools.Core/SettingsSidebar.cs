@@ -66,11 +66,14 @@ public static class SettingsSidebar
         return shown;
     }
 
-    /// <summary>一组展开没有：搜索时都展开；「已关闭」默认收起，点开过、或者当前页就在里面时展开。</summary>
+    /// <summary>
+    /// 一组展开没有：搜索时都展开；「已关闭」默认收起，点开过、或者当前页就在里面时展开。带标题的组照记下的收没收（PLAN-v44 同 mac：
+    /// 当前页在里面也能收起；跳到收起的组里的页时那组自己展开，是换页时把它从「收起了」里拿掉——SettingsWindow.RememberPage）。
+    /// </summary>
     public static bool IsExpanded(SidebarGroup group, bool searching, IReadOnlySet<string> collapsed, bool showsOff, string current)
         => searching || (group.IsOff
             ? showsOff || group.Pages.Contains(current)
-            : group.Title is not { } title || !collapsed.Contains(title) || group.Pages.Contains(current));
+            : group.Title is not { } title || !collapsed.Contains(title));
 
     /// <summary>
     /// 新装默认开着的（mac Feature.core，PLAN-v16 §3 V4）：剪贴板、启动器、翻译、截图，PLAN-v29 C1 加了片段、G4 加了录制（mac 0.10.5 ed4e96ca

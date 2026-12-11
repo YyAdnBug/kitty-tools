@@ -24,7 +24,7 @@ internal sealed partial class SettingsWindow
 
     private void BuildReminders()
     {
-        _content.Children.Add(PageHeader("reminders"));
+        AddHeader(PageHeader("reminders"));
         AddFeatureToggle(Feature.Reminders);
         var settings = SettingsService.Current;
         var reminders = Reminders.Load(settings.Reminders);
@@ -34,14 +34,14 @@ internal sealed partial class SettingsWindow
         {
             if (_pendingReminder is { } pending && pending.Id == open.Id)
             {
-                _content.Children.Clear();
+                ClearPage();
                 BuildReminderDetail(pending, unsaved: true);
                 return;
             }
 
             if (reminders.FirstOrDefault(item => item.Id == open.Id) is { } shown)
             {
-                _content.Children.Clear();
+                ClearPage();
                 BuildReminderDetail(shown);
                 return;
             }
@@ -70,7 +70,17 @@ internal sealed partial class SettingsWindow
             T("点一行编辑，拖动调整顺序，右键能上移、下移和删除；一次性的提醒点了「知道了」就删掉。示例默认关着，打开才响。"))));
         if (reminders.Count == 0)
         {
-            _content.Children.Add(SettingsUi.Footnote(T("还没有提醒，点下面的「＋」加一条")));
+            // 整个列表空着：探头猫 + 正中的按钮，「＋」藏起来（设置焕新 A6，mac RemindersTab 的 EmptyIllustration）
+            var first = SettingsUi.TintButton(T("新建提醒"));
+            first.Click += (_, _) =>
+            {
+                var draft = Reminders.New(DateTime.UtcNow, TimeZoneInfo.Local);
+                _detail = ("reminders", draft.Id);
+                Persist(Reminders.Adding(draft, reminders));
+            };
+            var examples = SettingsUi.TintButton(T("恢复示例提醒"));
+            examples.Click += (_, _) => Persist(Reminders.RestoringExamples(reminders));
+            _content.Children.Add(SettingsUi.EmptyList(T("还没有提醒"), T("定个时间，到点在屏幕上提醒你"), first, examples));
         }
 
         // 拖动排序、键盘 Enter / Delete / Alt + ↑↓（PLAN-v23 L1，mac RemindersTab 的 List .onMove / onDeleteCommand）
@@ -98,7 +108,10 @@ internal sealed partial class SettingsWindow
         menu.Items.Add(create);
         menu.Items.Add(restore);
         add.Flyout = menu;
-        _content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Children = { add } });
+        if (reminders.Count > 0)
+        {
+            _content.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Children = { add } });
+        }
         // 页脚只留状态那句（PLAN-v28 X6：满了）
         if (isFull)
         {

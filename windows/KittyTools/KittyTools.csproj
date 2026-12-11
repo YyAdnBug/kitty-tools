@@ -86,6 +86,9 @@
     <!-- 翻译服务的 logo（ms-appx:///Resources/ServiceLogo/*.png）：WinUI 把它们收成默认 Content，build 时会拷，publish 不拷；
          不标 CopyToOutputDirectory 的话发布包里一张都没有，设置和卡片上全是色块首字（2026-10-28 真机反馈的「logo 缺」）。 -->
     <Content Update="Resources\ServiceLogo\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 设置里的探头猫（PLAN-v38 块 6，Settings/PeekingCat.cs 读 ms-appx:///Resources/PeekCat/*.png）：9 层同一块画布的透明 PNG，
+         在 Mac 上用 tools/peek-cat.swift 从 mac 的分层 PDF 渲出来；同上要标 PreserveNewest 才进发布包。 -->
+    <Content Update="Resources\PeekCat\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- 状态屏的动画表情（PLAN-v12 N5）：帧图集 + 静止画面（ms-appx:///Resources/StatusEmoji/*.png，同上要标 PreserveNewest 才进发布包）、
          帧时长清单（按路径读）和素材的 MIT 许可全文（关于页「许可」打开它）。在 Mac 上用 tools/status-emoji.swift 生成，
          再用 tools/png-squeeze.cs 无损压一遍（PLAN-v16 V4，-22 %）。 -->

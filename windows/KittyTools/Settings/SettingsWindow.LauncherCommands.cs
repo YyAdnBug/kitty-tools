@@ -62,14 +62,19 @@ internal sealed partial class SettingsWindow
     /// <summary>「命令和别名」表上面那排筛选（mac LauncherCommandsSection.Filter）：0 全部、1 我的脚本、2 自带的命令、3 内置。</summary>
     private int _commandGroup;
 
-    /// <summary>一行「标题 ›」：点了推进子页（L4：网页搜索、功能开关、命令和别名都这样收成一行；PLAN-v28 X1 行尾能写状态）。</summary>
-    private Button AddSubpageRow(string title, string detail, Action open, SettingsSummary.RowValue? value = null)
+    /// <summary>
+    /// 一行「标题 ›」：点了推进子页（L4：网页搜索、功能开关、命令和别名都这样收成一行；PLAN-v28 X1 行尾能写状态）。
+    /// 行首 24 的彩色色块（设置焕新 A4）：推进到登记过的子页的用它的（SubpageLook），别的（「插件」）由 look 给。
+    /// </summary>
+    private Button AddSubpageRow(string title, string detail, Action open, SettingsSummary.RowValue? value = null, (string Family, string Glyph)? look = null)
     {
         // 子页里有新功能时推进行挂「新」（PLAN-v28 X10：新功能标记跟着行挪进子页）
         // title 是翻过的子页名（PLAN-v37）：按翻过的比
         var sub = SettingsIndex.Subpages.FirstOrDefault(subpage => subpage.Page == _currentPage && SettingsIndex.SubpageTitle(subpage.Page, subpage.Name) == title);
         var fresh = sub is not null && PlaceIsNew(_currentPage, sub.Name);
-        var button = SettingsUi.PushRow(title, detail, value?.Text, value?.Problem == true, open, fresh ? WhatsNew.Label : null);
+        var (family, glyph) = look ?? (sub is not null ? SubpageLook(sub.Page, sub.Name) : (FamilyForPage(_currentPage), Glyphs.ChevronRight));
+        var button = SettingsUi.PushRow(title, detail, value?.Text, value?.Problem == true, open, fresh ? WhatsNew.Label : null,
+            leading: PushTile(family, glyph));
         _content.Children.Add(button);
         return button;
     }
@@ -158,8 +163,8 @@ internal sealed partial class SettingsWindow
 
     private void BuildLauncherCommands()
     {
-        _content.Children.Add(SettingsUi.BackButton(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null)));
-        _content.Children.Add(Header(T("命令和别名"), T("启动器里要打的词、开关和快捷键")));
+        SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
+        AddHeader(Header(T("命令和别名"), T("启动器里要打的词、开关和快捷键")));
 
         var search = new TextBox { PlaceholderText = T("按名字或别名找"), Text = _commandFilter };
         AutomationProperties.SetName(search, T("搜索命令"));

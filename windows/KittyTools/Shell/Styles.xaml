@@ -18,6 +18,10 @@
             <!-- 没有 Mica 的普通窗口（设置、截图历史）的底：Win11 的 SolidBackgroundFillColorBase。 -->
             <SolidColorBrush x:Key="Kitty.PageBackground" Color="#F3F3F3" />
             <SolidColorBrush x:Key="Kitty.Input" Color="#0B000000" />
+            <!-- 设置窗照 mac 的分组表单（PLAN-v44）：右边一栏的底、分组框的底、分段选中那一段 -->
+            <SolidColorBrush x:Key="Kitty.Settings.Form" Color="#EEEEEE" />
+            <SolidColorBrush x:Key="Kitty.Settings.Box" Color="#FAFAFA" />
+            <SolidColorBrush x:Key="Kitty.Settings.Segment" Color="#FFFFFF" />
             <SolidColorBrush x:Key="Kitty.Accent" Color="#FF4D7E" />
             <SolidColorBrush x:Key="Kitty.AccentText" Color="#D12A5F" />
             <SolidColorBrush x:Key="Kitty.OnAccent" Color="#FFFFFF" />
@@ -53,6 +57,9 @@
             <SolidColorBrush x:Key="Kitty.CardSolid" Color="#2B2B2B" />
             <SolidColorBrush x:Key="Kitty.PageBackground" Color="#202020" />
             <SolidColorBrush x:Key="Kitty.Input" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="Kitty.Settings.Form" Color="#1E1E1E" />
+            <SolidColorBrush x:Key="Kitty.Settings.Box" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="Kitty.Settings.Segment" Color="#2EFFFFFF" />
             <SolidColorBrush x:Key="Kitty.Accent" Color="#FF375F" />
             <SolidColorBrush x:Key="Kitty.AccentText" Color="#FF6B8D" />
             <SolidColorBrush x:Key="Kitty.OnAccent" Color="#FFFFFF" />
@@ -85,6 +92,9 @@
             <SolidColorBrush x:Key="Kitty.CardSolid" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="Kitty.PageBackground" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="Kitty.Input" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="Kitty.Settings.Form" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="Kitty.Settings.Box" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="Kitty.Settings.Segment" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="Kitty.Accent" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="Kitty.AccentText" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="Kitty.OnAccent" Color="{ThemeResource SystemColorHighlightTextColor}" />

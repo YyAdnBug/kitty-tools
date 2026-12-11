@@ -7,12 +7,14 @@
 // 底下「登录时自动打开」：首次默认勾，安装程序装的照安装时选的（R37），重看时跟着现在的状态；点「开始使用」时勾着才去开，
 // 没勾不去关（用户可能早就在通用页开了，同 mac）。关于页「重看欢迎引导」再打开它。
 // PLAN-v29 G2（mac 0.10.5 a200851e 产品体检 A1）：每屏标题下只留一句；第三屏底下的两行小字去掉。
-// 和 mac 不一样（MAC-DIFF.md）：对话框是系统的底色，不是奶油底；换屏不滑动。
+// PLAN-v44 照 mac：奶油底、品牌粉主按钮、换屏从右边滑进来、第三屏卡片右上角趴着一只眯眼的猫（打勾时点头）。对话框的外框、标题栏位置是系统 ContentDialog 的（MAC-DIFF）。
+using KittyTools.Core;
 using KittyTools.Infrastructure;
 using KittyTools.Ui;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace KittyTools;
 
@@ -87,6 +89,11 @@ internal sealed partial class SettingsWindow
             XamlRoot = _shell.XamlRoot,
         };
         dialog.Resources["ContentDialogMaxWidth"] = 620.0;
+        // 照 mac（PLAN-v44）：奶油底（mac Style.brandCream）、品牌粉的主按钮；换屏从右边滑进来（mac settle 滑动）
+        dialog.Background = new SolidColorBrush(Theme.EffectiveTheme == ElementTheme.Dark
+            ? Windows.UI.Color.FromArgb(255, 42, 29, 34)
+            : Windows.UI.Color.FromArgb(255, 255, 245, 240));
+        dialog.PrimaryButtonStyle = Theme.Style("AccentButtonStyle");
         dialog.PrimaryButtonClick += (_, args) =>
         {
             if (screen >= 2)
@@ -98,6 +105,10 @@ internal sealed partial class SettingsWindow
             args.Cancel = true;
             screen++;
             body.Child = screen == 1 ? OnboardingTray() : OnboardingTry(checks, autostart);
+            if (body.Child is FrameworkElement next)
+            {
+                Motion.Entrance(next, MotionCurve.Settle, rise: 0, slide: 24);
+            }
             dialog.PrimaryButtonText = screen == 2 ? T("开始使用") : T("继续");
         };
 
@@ -107,6 +118,7 @@ internal sealed partial class SettingsWindow
             {
                 check.Visibility = Visibility.Visible;
                 Motion.Appear(check);
+                _onboardingCat?.Nod();
             }
         }
 
@@ -273,7 +285,10 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>第三屏：按一下试试 + 登录时自动打开。</summary>
-    private static UIElement OnboardingTry(Dictionary<string, FontIcon> checks, CheckBox autostart)
+    /// <summary>第三屏卡片右上角趴着的那只猫（设置焕新 A6，mac OnboardingView：眯着眼，每打上一个勾点一下头）。</summary>
+    private PeekingCat? _onboardingCat;
+
+    private UIElement OnboardingTry(Dictionary<string, FontIcon> checks, CheckBox autostart)
     {
         var panel = new StackPanel { Spacing = 14, Padding = new Thickness(0, 8, 0, 0) };
         var heading = OnboardingHeading(T("按一下试试"), T("在任何程序里按下这些键，对应的功能就会出来"));
@@ -321,7 +336,22 @@ internal sealed partial class SettingsWindow
 
         if (rows.Children.Count > 0)
         {
-            panel.Children.Add(OnboardingCard(rows));
+            // 猫趴在卡片右上角的上沿往下看（64 宽、眯着眼）：卡片往下让出猫冒出来的那一截
+            const double catWidth = 64;
+            var cat = _onboardingCat = new PeekingCat(catWidth, happy: true);
+            var card = OnboardingCard(rows);
+            card.Margin = new Thickness(0, PeekingCat.EdgeFor(catWidth), 0, 0);
+            cat.View.HorizontalAlignment = HorizontalAlignment.Right;
+            cat.View.VerticalAlignment = VerticalAlignment.Top;
+            cat.View.Margin = new Thickness(0, 0, 18, 0);
+            var stage = new Grid();
+            stage.Children.Add(card);
+            stage.Children.Add(cat.View);
+            panel.Children.Add(stage);
+        }
+        else
+        {
+            _onboardingCat = null;
         }
         else
         {

@@ -14,9 +14,7 @@ namespace KittyTools;
 
 internal sealed partial class SettingsWindow
 {
-    private const string ItemPrefix = "item:";
-
-    /// <summary>描边两秒后撤掉的计时（拿着它：局部的计时器还没到点就可能被回收）。</summary>
+        /// <summary>描边两秒后撤掉的计时（拿着它：局部的计时器还没到点就可能被回收）。</summary>
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _ringTimer;
 
     /// <summary>侧栏「设置项」那一组此刻列的（搜索词对上的行）。</summary>
@@ -48,27 +46,36 @@ internal sealed partial class SettingsWindow
         };
     }
 
-    /// <summary>侧栏最上面「设置项（N）」的组标题和每一行（20 的页色块 + 标题，下面一行灰字写位置）。</summary>
-    private IEnumerable<object> ResultItems(IReadOnlyList<SettingsItem> results)
+    /// <summary>侧栏最上面「设置项（N）」的组标题和每一行（mac SearchResultRow：20 的页色块 + 标题，下面一行小字写位置）；点了落到那一行。</summary>
+    private IEnumerable<UIElement> ResultItems(IReadOnlyList<SettingsItem> results)
     {
         if (results.Count == 0)
         {
             yield break;
         }
 
-        yield return new NavigationViewItemHeader { Content = T("设置项（{0}）", results.Count) };
+        yield return new TextBlock
+        {
+            Text = T("设置项（{0}）", results.Count),
+            FontSize = 12,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = Theme.TertiaryText(),
+            Margin = new Thickness(18, 4, 18, 2),
+        };
         foreach (var item in results)
         {
             var location = SettingsIndex.Location(item);
             // 登记表里存的是中文标题（搜索三种说法都认），显示时跟界面语言（PLAN-v37 收尾）
             var title = T(item.Title);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+            var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(8, 3, 8, 3) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var glyph = Pages.FirstOrDefault(page => page.Tag == item.Page).Glyph ?? FeatureIcons.General;
             var tile = KindTile.Create(FamilyForPage(item.Page), glyph, 20);
             tile.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(tile);
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            texts.Children.Add(new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+            texts.Children.Add(new TextBlock { Text = title, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
             texts.Children.Add(new TextBlock
             {
                 Text = location,
@@ -77,8 +84,21 @@ internal sealed partial class SettingsWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 1,
             });
+            Grid.SetColumn(texts, 1);
             row.Children.Add(texts);
-            var entry = new NavigationViewItem { Content = row, Tag = ItemPrefix + item.Id };
+            var entry = new Button
+            {
+                Content = row,
+                Padding = new Thickness(0),
+                Margin = new Thickness(10, 0, 10, 0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(5),
+            };
+            SettingsUi.Plain(entry, Theme.Brush("Kitty.Fill.Hover", Theme.Argb(10, 0, 0, 0)), Theme.Brush("Kitty.Fill.Selected", Theme.Argb(18, 0, 0, 0)));
+            var id = item.Id;
+            entry.Click += (_, _) => OpenItem(id);
             AutomationProperties.SetName(entry, T("{0}，{1}", title, location));
             ToolTipService.SetToolTip(entry, T("{0}（{1}）", title, location));
             yield return entry;

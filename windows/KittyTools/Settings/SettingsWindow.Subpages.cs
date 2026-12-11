@@ -33,10 +33,15 @@ internal sealed partial class SettingsWindow
     /// <summary>推进 / 退出一个子页（sub = null 回到页本身），滚回顶上。</summary>
     private void OpenSubpage(string page, string? sub)
     {
+        // 「高级…」是盖在页面上的表单：开、关它时底下的页面不滚回顶上
+        var sheet = sub == SettingsIndex.Advanced || _subpage == SettingsIndex.Advanced;
         SetSubpage(page, sub);
         _commandFilter = string.Empty;
         BuildPage(page);
-        _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        if (!sheet)
+        {
+            _scroll.ChangeView(null, 0, null, disableAnimation: true);
+        }
     }
 
     /// <summary>登记一行（SettingsIndex 的 id）：返回原样，好直接包在 Children.Add 里。</summary>
@@ -47,17 +52,23 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
-    /// 子页的页头（mac SubpageForm 的 DetailHeader）：左上角回上一层（Alt + ← 也行）、页的色块 + 子页名 + 一句现在的状态。
-    /// 功能关着时下面变灰，同页面（管数据的那几行各自 Ungated）。
+    /// 子页的页头（mac SubpageForm 的 DetailHeader）：工具栏的 ‹ 回上一层（Alt + ← 也行）、子页自己的色块（设置焕新 A4，SubpageLook）+ 子页名 +
+    /// 一句现在的状态，钉在表单上面。功能关着时下面变灰，同页面（管数据的那几行各自 Ungated）。
+    /// 建「高级…」表单的时候不画（表单自己有页头），只记从哪一行起跟着功能变灰。
     /// </summary>
     private void AddSubpageHeader(string page, string sub, string status, bool problem = false)
     {
-        var parent = SettingsIndex.Parent(page, sub);
-        // 页名、子页名显示时才翻（PLAN-v37，SettingsIndex.PageTitle / SubpageTitle）
-        var back = parent is null ? SettingsIndex.PageTitle(page) : SettingsIndex.SubpageTitle(page, parent);
-        _content.Children.Add(SettingsUi.BackButton(back, T("返回{0}设置", back), () => OpenSubpage(page, parent)));
-        var title = SettingsIndex.SubpageTitle(page, sub);
-        _content.Children.Add(SettingsUi.Header(title, status, Pages.FirstOrDefault(entry => entry.Tag == page).Glyph, FamilyForPage(page), problem));
+        if (!_buildingSheet)
+        {
+            var parent = SettingsIndex.Parent(page, sub);
+            // 页名、子页名显示时才翻（PLAN-v37，SettingsIndex.PageTitle / SubpageTitle）
+            var back = parent is null ? SettingsIndex.PageTitle(page) : SettingsIndex.SubpageTitle(page, parent);
+            SetBack(back, T("返回{0}设置", back), () => OpenSubpage(page, parent));
+            var title = SettingsIndex.SubpageTitle(page, sub);
+            var (family, glyph) = SubpageLook(page, sub);
+            AddHeader(SettingsUi.Header(title, status, glyph, family, problem));
+        }
+
         if (Features.ForPage(page) is { } feature)
         {
             _gateFeature = feature;
@@ -65,13 +76,34 @@ internal sealed partial class SettingsWindow
         }
     }
 
-    /// <summary>「高级」的页头（推进去的那一页）：只有色块 + 「高级」，不再配一句（PLAN-v29 G10，mac 89a2c699 产品体检 L2：里面有什么一眼就看到）。</summary>
+    /// <summary>「高级」：在「高级…」表单里建（ShowAdvancedSheet），这里只记变灰从哪一行起。</summary>
     private void AddAdvancedHeader(string page) => AddSubpageHeader(page, SettingsIndex.Advanced, string.Empty);
 
-    /// <summary>页面最后（按键行之后）一行「高级」：推进这一页的「高级」。功能关着也点得进去（里面变灰，管数据的照常）。</summary>
-    private void AddAdvancedRow(string page)
-        => _content.Children.Add(Ungated(SettingsUi.PushRow(T("高级"), string.Empty, null, false, () => OpenSubpage(page, SettingsIndex.Advanced),
-            PlaceIsNew(page, SettingsIndex.Advanced) ? WhatsNew.Label : null)));
+    /// <summary>
+    /// 推进行、子页页头的色块（设置焕新 A4，mac SettingsSubpage.symbol / color：页内的子页用这一页的家族色、各自换符号；
+    /// 通用的子页颜色照 mac 挑）。符号是 Segoe 里意思对得上的那个（mac 的 SF 符号在 Windows 上不能用）。
+    /// </summary>
+    private static (string Family, string Glyph) SubpageLook(string page, string sub) => (page, sub) switch
+    {
+        ("general", "features") => ("general", "\uE80A"),
+        ("general", "sync") => ("url", Glyphs.Update),
+        ("general", "backup") => ("translate", Glyphs.History),
+        ("general", "home") => ("search", Glyphs.Home),
+        ("screenshot", "history") => ("capture", FeatureIcons.ScreenshotHistory),
+        ("translate", "lookup") => ("translate", "\uE82D"),
+        ("translate", "history") => ("translate", Glyphs.Clock),
+        ("launcher", "apps") => ("launcher", Glyphs.App),
+        ("launcher", "web") => ("search", Glyphs.Search),
+        ("launcher", "scripts") => ("launcher", Glyphs.CommandPrompt),
+        ("launcher", "script-guide") => ("launcher", "\uE736"),
+        ("launcher", "commands") => ("launcher", Glyphs.Keyboard),
+        ("notes", "deck") => ("notes", "\uE90D"),
+        ("finderMenu", "skip") => ("finderMenu", "\uF012"),
+        _ => (FamilyForPage(page), Pages.FirstOrDefault(entry => entry.Tag == page).Glyph ?? FeatureIcons.General),
+    };
+
+    /// <summary>推进行行首的 24 色块。</summary>
+    private static Border PushTile(string family, string glyph) => KindTile.Create(family, glyph, 24);
 
     /// <summary>这个子页 / 「高级」里有没有此刻标「新」的行（WhatsNew 按行的标题认，X10）。</summary>
     private bool PlaceIsNew(string page, string sub)
@@ -82,22 +114,30 @@ internal sealed partial class SettingsWindow
     private static List<string> ResettableKeys(string page, string? sub)
         => SettingsIndex.ResetKeys(page, sub).Where(key => SettingsSyncFields.DefaultField(key) is not null).ToList();
 
-    /// <summary>
-    /// 子页、「高级」最后一行右对齐「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着；点了把改过的写回默认，
-    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（原样写回）。页面本身、列表类的子页没有。
-    /// </summary>
+    /// <summary>子页最后一行右对齐「恢复默认」（mac SubpageForm 最后一组页脚右边）；「高级…」的在表单底栏左边（ShowAdvancedSheet）。</summary>
     private void AddResetRow()
     {
-        if (_subpage is not { } sub || _serviceDetail is not null || _detail is not null)
+        if (_subpage is not { } sub || sub == SettingsIndex.Advanced || _serviceDetail is not null || _detail is not null)
         {
             return;
         }
 
-        var page = _currentPage;
+        if (ResetButton(_currentPage, sub) is { } button)
+        {
+            _content.Children.Add(button);
+        }
+    }
+
+    /// <summary>
+    /// 「恢复默认」（mac ResetDefaultsButton）：一个都没改过时灰着；点了把改过的写回默认，
+    /// 底部提示「已恢复默认 · 截图 · 高级改回了 3 项」带「撤销」（原样写回）。这一处没登记能恢复的设置时是 null（不放：放了永远是灰的）。
+    /// </summary>
+    private Button? ResetButton(string page, string sub)
+    {
         var keys = ResettableKeys(page, sub);
         if (keys.Count == 0)
         {
-            return;
+            return null;
         }
 
         var settings = SettingsService.Current;
@@ -133,7 +173,23 @@ internal sealed partial class SettingsWindow
                     RebuildIfShowing(page, sub);
                 }));
         };
-        _content.Children.Add(button);
+        return button;
+    }
+
+    /// <summary>页头（色块 + 标题 + 一句）钉在表单上面（PLAN-v44：mac 的页头在表单外面，表单在它下面滚）。建「高级…」表单时不画。</summary>
+    private void AddHeader(UIElement header)
+    {
+        if (!_buildingSheet)
+        {
+            _pinned.Children.Add(header);
+        }
+    }
+
+    /// <summary>整页清空重来（提醒、状态的详情页从列表那一页里推进去时）：表单和钉着的页头一起清。</summary>
+    private void ClearPage()
+    {
+        _content.Children.Clear();
+        _pinned.Children.Clear();
     }
 
     /// <summary>开着的还是那一处就重建（控件换成新值）；已经换到别处了不动。</summary>

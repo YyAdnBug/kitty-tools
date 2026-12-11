@@ -12,8 +12,8 @@ internal sealed partial class SettingsWindow
 {
     private void BuildAppShortcuts()
     {
-        _content.Children.Add(SettingsUi.BackButton(T("插件"), T("返回全部插件"), () => BuildPage("plugins")));
-        _content.Children.Add(PageHeader("appShortcuts"));
+        SetBack(T("插件"), T("返回全部插件"), () => BuildPage("plugins"));
+        AddHeader(PageHeader("appShortcuts"));
         var settings = SettingsService.Current;
         _content.Children.Add(SettingsUi.Section(T("App 快捷键"), null,
             T("弹出前台程序菜单里的全部快捷键，按菜单分组。按着那个键再按别的键，这一下照常给程序、面板收起；松开就收起。只列程序菜单里的快捷键（读得到经典菜单栏和大部分 WinForms、Qt 程序的菜单），网页、编辑器里自己定义的看不到。不想长按的话在快捷键页给「显示 App 快捷键」设一个组合；启动器里打字也搜得到当前程序的菜单项，没有快捷键的也算。")));

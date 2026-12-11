@@ -1,5 +1,5 @@
-// 设置窗：左侧 NavigationView（带图标），右边每页一个大标题 + 一组组设置卡，Mica。
-// AOT 下 NavigationView 崩溃的根因（发布目录缺 PRI）第二版第 2 批已经修好，这一批换回 NavigationView（PLAN-v2 §2b / §3.4）。
+// 设置窗：照 mac 的设置窗（PLAN-v44，2026-12-11 推翻 PLAN-v7 U6 的 Windows 11 设置样子）：左边整高的侧栏（搜索、分组、色块的行），
+// 右边工具栏（‹ + 页名）、钉住的页头（色块 + 标题 + 一句 + 总开关）、分组表单。外壳在 SettingsWindow.Sidebar.cs，Mica 透在侧栏下面。
 // 2026-10-29 用户要求各页的布局和 mac 一致：侧栏同序、顶上「搜索设置」、关于用 App 图标、记住上次的页；
 // 每组的说明写在组下面（脚注）；功能页第一行是「启用 X」，功能关着时下面变灰（同 mac gated）；和 mac 不一样的地方见 MAC-DIFF.md。
 using System.Diagnostics;
@@ -27,11 +27,14 @@ namespace KittyTools;
 internal sealed partial class SettingsWindow : Window
 {
     private readonly Grid _shell;
-    private readonly NavigationView _nav;
-    private readonly AutoSuggestBox _search;
-    private readonly NavigationViewItem _noMatch;
+    private readonly TextBox _search;
     private readonly ScrollViewer _scroll;
-    private readonly StackPanel _content;
+
+    /// <summary>表单那一栏（滚的那一块）；建「高级…」表单时暂时换成表单里那一栏（ShowAdvancedSheet）。</summary>
+    private StackPanel _content;
+
+    /// <summary>页头、钉着的预览（PLAN-v44：mac 的页头在表单外面，表单在它下面滚）。</summary>
+    private readonly StackPanel _pinned;
     private readonly Windows.Win32.Foundation.HWND _hwnd;
     private readonly int _width;
     private readonly int _height;
@@ -43,7 +46,6 @@ internal sealed partial class SettingsWindow : Window
     private Feature? _gateFeature;
     private int _gateFrom;
     private readonly HashSet<UIElement> _ungated = new();
-    private bool _suppressNav;
     private string _currentPage = "general";
     private string? _recordingActionValue;
 
@@ -100,9 +102,6 @@ internal sealed partial class SettingsWindow : Window
         ("hotkeys", "快捷键", FeatureIcons.Hotkeys),
         ("about", "关于", FeatureIcons.About),
     };
-
-    /// <summary>侧栏每一页那一行（建一次，侧栏重排时挪来挪去）：色块（关着的功能变淡）、名字、新功能的小圆点。</summary>
-    private readonly Dictionary<string, (NavigationViewItem Item, FrameworkElement Tile, FrameworkElement Dot, string Title)> _pageItems = new();
 
     /// <summary>侧栏「搜索设置」里的字；侧栏上次按什么排的（没变就不重排）。</summary>
     private string _sidebarQuery = string.Empty;
@@ -211,126 +210,42 @@ internal sealed partial class SettingsWindow : Window
             Margin = new Thickness(0, 0, 8, 0),
             Background = new SolidColorBrush(Colors.Transparent),
         };
+        // 表单那一栏：左右 20（mac 分组表单的边距；右边让出滚动条那一截）
         _scroll = new ScrollViewer
         {
             Content = _content,
-            Padding = new Thickness(36, 20, 24, 32),
+            Padding = new Thickness(20, 10, 12, 28),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
+        _pinned = new StackPanel { Spacing = 10, Padding = new Thickness(20, 6, 20, 4) };
 
-        _nav = new NavigationView
+        // 侧栏顶上「搜索设置」（mac .searchable(placement: .sidebar)）：按页名和每页的关键词筛侧栏，最上面列对上的设置项。
+        _search = new TextBox { PlaceholderText = T("搜索设置") };
+        AutomationProperties.SetName(_search, T("搜索设置"));
+        _search.TextChanged += (_, _) =>
         {
-            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
-            IsSettingsVisible = false,
-            IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
-            IsPaneToggleButtonVisible = false,
-            IsTitleBarAutoPaddingEnabled = false,
-            OpenPaneLength = 208,
-            Content = _scroll,
-            RequestedTheme = Theme.ElementTheme,
-        };
-        // 侧栏顶上「搜索设置」（mac .searchable(placement: .sidebar)）：按页名和每页的关键词筛侧栏。
-        var search = _search = new AutoSuggestBox { PlaceholderText = T("搜索设置"), QueryIcon = new SymbolIcon(Symbol.Find) };
-        AutomationProperties.SetName(search, T("搜索设置"));
-        search.TextChanged += (_, args) =>
-        {
-            if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+            if (_search.Text.Trim() != _sidebarQuery)
             {
-                FilterPages(search.Text);
+                FilterPages(_search.Text);
             }
         };
-        search.QuerySubmitted += (_, _) => FilterPages(search.Text);
-        _nav.AutoSuggestBox = search;
+        _search.KeyDown += (_, args) =>
+        {
+            // 搜索框里 Esc 先清空（同 mac 的搜索框）
+            if (args.Key == VirtualKey.Escape && _search.Text.Length > 0)
+            {
+                args.Handled = true;
+                _search.Text = string.Empty;
+            }
+        };
+
+        _shell = BuildShell();
         foreach (var (tag, _, glyph) in Pages)
         {
-            // 页名表里存的是中文（也是页面的身份），显示时才翻（PLAN-v37）
-            var title = PageTitle(tag);
-            var row = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 10,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            // 关于用 App 图标（mac：裁掉四周留白的 App 图标，和别的色块一样大）。
-            var tile = tag == "about" ? AppIconImage(20) : (FrameworkElement)KindTile.Create(FamilyForPage(tag), glyph, 20);
-            row.Children.Add(tile);
-            row.Children.Add(new TextBlock
-            {
-                Text = title,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            var dot = NewMark.Dot();
-            dot.Visibility = Visibility.Collapsed;
-            row.Children.Add(dot);
-            _pageItems[tag] = (new NavigationViewItem { Content = row, Tag = tag }, tile, dot, title);
+            _pageItems[tag] = MakeSidebarRow(tag, glyph);
         }
 
-        _noMatch = new NavigationViewItem
-        {
-            Content = new TextBlock { Text = T("没有匹配的设置"), Foreground = Theme.SecondaryText() },
-            IsEnabled = false,
-            SelectsOnInvoked = false,
-            Visibility = Visibility.Collapsed,
-        };
         RebuildSidebar(force: true);
-        // 组标题（不选中，点了收起 / 展开；PLAN-v16 G2）
-        _nav.ItemInvoked += (_, args) =>
-        {
-            if (args.InvokedItemContainer?.Tag is not string tag || !tag.StartsWith("group:", StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            var settings = SettingsService.Current;
-            var name = tag["group:".Length..];
-            if (name == "off")
-            {
-                settings.SettingsShowsOffFeatures = !settings.SettingsShowsOffFeatures;
-            }
-            else
-            {
-                var collapsed = settings.SettingsCollapsedGroups ??= new List<string>();
-                if (!collapsed.Remove(name))
-                {
-                    collapsed.Add(name);
-                }
-            }
-
-            SettingsService.Save();
-            RebuildSidebar();
-        };
-
-        _nav.SelectionChanged += (_, args) =>
-        {
-            if (_suppressNav)
-            {
-                return;
-            }
-
-            // 侧栏「设置项」里的一行（PLAN-v28 X3）：落到那一行，侧栏选中回到它那一页（结果行只是入口）
-            if (args.SelectedItemContainer?.Tag is string item && item.StartsWith(ItemPrefix, StringComparison.Ordinal))
-            {
-                OpenItem(item[ItemPrefix.Length..]);
-                UpdateNavSelection();
-                return;
-            }
-
-            if (args.SelectedItemContainer?.Tag is string tag)
-            {
-                // 从左栏换页：翻译服务的详情子页、启动器和通用的子页收起来，回来时是列表。
-                _serviceDetail = null;
-                _launcherSubpage = null;
-                _featuresPage = false;
-                FlushDetail();
-                _detail = null;
-                BuildPage(tag);
-            }
-        };
-
-        // 没有 Mica 时（Windows 10）窗口底色跟系统的深浅色走：设置里选了另一种外观，深色的白字就落在白底上
-        // （左栏的页名整个看不见）。铺一层按设置里选的那套取的不透明底，同截图历史窗；有 Mica 时透明，露出 Mica。
-        _shell = new Grid { RequestedTheme = Theme.ElementTheme, Background = PageBackground() };
-        _shell.Children.Add(_nav);
 
         _shell.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnRecordKeyDown), handledEventsToo: true);
         _shell.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler(OnRecordKeyUp), handledEventsToo: true);
@@ -339,6 +254,8 @@ internal sealed partial class SettingsWindow : Window
         _shell.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnBackPointerPressed), handledEventsToo: true);
 
         Content = _shell;
+        // 内容通到标题栏（PLAN-v44：mac 的侧栏通到窗口顶，顶上那一条拖动窗口）
+        ExtendIntoTitleBar();
         // 用 XAML 自带的 MicaBackdrop：深浅色跟着 _shell 的 RequestedTheme（设置里选的外观）走，窗口不在前台时
         // 系统换成纯色，同 Windows 设置。R31 去掉的是以前自己写的 MicaThemeBackdrop：没重写
         // OnDefaultSystemBackdropConfigurationChanged，基类对着不是它自己挂上的目标返回 E_INVALIDARG、进程闪退
@@ -386,10 +303,17 @@ internal sealed partial class SettingsWindow : Window
         // 从轻提示 / 托盘点了「更新」、或者下载结束：开着的关于页那一行跟着换（以前停在「更新并重新打开」，PLAN-v11 825 手测）。
         // 设置窗全进程只建一次（关 = 隐藏），不用退订。
         UpdateService.Changed += RefreshUpdateRow;
+        // 快捷键页：按下哪个全局快捷键，那一行亮一下（设置焕新 A7）。同上，不用退订
+        if (ShellRuntime.Instance?.HotKeys is { } hotKeys)
+        {
+            hotKeys.Pressed += OnHotKeyPressed;
+        }
 
         Activated += (_, args) =>
         {
             _active = args.WindowActivationState != WindowActivationState.Deactivated;
+            // 侧栏选中块：在前台是强调色、在后台退成中性浅灰（mac controlActiveState）
+            UpdateNavSelection();
             // 设置窗失去前台就不录了（PLAN-v23 H2，mac didResignKey）：XAML 的焦点不因窗口失活而丢，不停的话热键一直停着
             if (!_active && _recordingAction is { } recording)
             {
@@ -408,9 +332,9 @@ internal sealed partial class SettingsWindow : Window
             IsClosed = true;
             // R27：设置页的卡片 / 键帽 / 缩略图都是代码建的，关窗后放掉，别等下一次开才回收。
             _content.Children.Clear();
-            _nav.MenuItems.Clear();
-            _nav.FooterMenuItems.Clear();
-            _nav.Content = null;
+            _pinned.Children.Clear();
+            _sidebarRows.Children.Clear();
+            _sheetLayer.Children.Clear();
             Log.Info("settings.closed");
             GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false);
         };
@@ -602,7 +526,7 @@ internal sealed partial class SettingsWindow : Window
     {
         _shell.RequestedTheme = Theme.ElementTheme;
         _shell.Background = PageBackground();
-        _nav.RequestedTheme = Theme.ElementTheme;
+        RepaintShell();
         Theme.ApplyTitleBar(AppWindow);
         if (_recordingAction is null)
         {
@@ -630,12 +554,48 @@ internal sealed partial class SettingsWindow : Window
 
         _currentPage = page;
         _content.Children.Clear();
+        _pinned.Children.Clear();
+        HideAdvancedSheet();
+        StopPageMotion();
+        _backAction = null;
+        _back.IsEnabled = false;
+        AutomationProperties.SetName(_back, T("返回"));
         _anchors.Clear();
         _browserRefreshers.Clear();
         _hotKeyCards.Clear();
         _hotKeyClears.Clear();
         _gateFeature = null;
         _ungated.Clear();
+        // 「高级…」是盖在页面上的表单（PLAN-v44，mac AdvancedSheet）：先照常建页面本身，建完再把「高级」建进表单
+        var sheet = _subpage == SettingsIndex.Advanced;
+        if (sheet)
+        {
+            _subpage = null;
+        }
+
+        BuildBody(page);
+        AddResetRow();
+        ApplyGate();
+        SettingsUi.GroupCards(_content, _content.Spacing);
+        if (sheet)
+        {
+            _subpage = SettingsIndex.Advanced;
+            ShowAdvancedSheet(_currentPage, () => BuildBody(_currentPage));
+        }
+
+        // 页头那一栏空着（关于页是品牌页，没有页头）就收起来，表单从工具栏底下开始
+        _pinned.Visibility = _pinned.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var pageChanged = SelectedSidebarPage != _arrivedPage;
+        Arrive();
+        RememberPage(pageChanged);
+        // 新功能标记：换到这一页时算一遍（看着的这页原来标着的留着，换页才没）
+        _whatsNewShown = WhatsNew.Shown(_currentPage, WhatsNewHost.Current(), _whatsNewShown);
+        RebuildSidebar();
+    }
+
+    /// <summary>建一页的内容（各页的 Build…；子页、「高级」由它们自己看 _subpage）。</summary>
+    private void BuildBody(string page)
+    {
         switch (page)
         {
             case "hotkeys":
@@ -723,22 +683,13 @@ internal sealed partial class SettingsWindow : Window
                 BuildGeneral();
                 break;
         }
-
-        AddResetRow();
-        ApplyGate();
-        SettingsUi.GroupCards(_content, _content.Spacing);
-        RememberPage();
-        // 新功能标记：换到这一页时算一遍（看着的这页原来标着的留着，换页才没）
-        _whatsNewShown = WhatsNew.Shown(_currentPage, WhatsNewHost.Current(), _whatsNewShown);
-        RebuildSidebar();
-        UpdateNavSelection();
     }
 
     /// <summary>
     /// 换到一页之后（PLAN-v23 W1 W7 W8，同 mac SettingsRoot.onChange(of: page)）：记下这一页（跨重启）；从别处跳过来、旧搜索词把它筛掉了
     /// 就清掉搜索词；它在收起的组里就把那组展开并记住。
     /// </summary>
-    private void RememberPage()
+    private void RememberPage(bool pageChanged)
     {
         if (_sidebarQuery.Length > 0 && !SettingsSearch.Matching(SearchPages(), _sidebarQuery, AbsentPlugins()).Contains(_currentPage))
         {
@@ -749,7 +700,8 @@ internal sealed partial class SettingsWindow : Window
         var settings = SettingsService.Current;
         var changed = false;
         var group = SettingsSidebar.GroupTitle(_currentPage) ?? (SettingsSidebar.PluginPages.Contains(_currentPage) ? "插件" : null);
-        if (group is not null && settings.SettingsCollapsedGroups?.Remove(group) == true)
+        // 只在换到这一页的那一下展开它所在的组（同 mac onChange(of: page)）：同一页重建时不动，点组标题收起来的就留着收起
+        if (pageChanged && group is not null && settings.SettingsCollapsedGroups?.Remove(group) == true)
         {
             changed = true;
         }
@@ -857,120 +809,6 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 侧栏按此刻的样子重排（PLAN-v16 G2 / G3，同 mac SettingsRoot）：分组（功能那三组带小标题、点标题收起 / 展开，收起了哪几组记在这台电脑），
-    /// 搜索时全展开、当前页所在的组自己展开；关着的功能挪进最底下默认收起的「已关闭（N）」，色块变淡、读屏「X，已关闭」；
-    /// 新功能那一行行尾一个小圆点，收起的组标题后也一个。没变化就不重排。
-    /// </summary>
-    private void RebuildSidebar(bool force = false)
-    {
-        var settings = SettingsService.Current;
-        var query = _sidebarQuery;
-        var matches = SettingsSearch.Matching(SearchPages(), query, AbsentPlugins());
-        var off = Pages.Select(page => page.Tag).Where(tag => Features.ForPage(tag) is { } feature && !Features.IsOn(feature)).ToHashSet();
-        var collapsed = (settings.SettingsCollapsedGroups ?? new List<string>()).ToHashSet();
-        // PLAN-v28 D2：插件在侧栏只有「插件」一行；搜到哪个插件（添加没添加都算）也让这一行出来
-        if (query.Length > 0 && !matches.Contains("plugins") &&
-            SearchPages().Any(page => SettingsSidebar.PluginPages.Contains(page.Tag) && SettingsSearch.Matches(page, query)))
-        {
-            matches.Add("plugins");
-        }
-
-        var groups = SettingsSidebar.Build(matches, off, Features.Plugins.Any() ? new[] { "plugins" } : Array.Empty<string>());
-        var layout = groups.Select(group =>
-        {
-            var expanded = SettingsSidebar.IsExpanded(group, query.Length > 0, collapsed, settings.SettingsShowsOffFeatures, _currentPage);
-            var marked = group.Pages.Where(page => WhatsNew.Marks(page, _whatsNewShown)).ToList();
-            return (Group: group, Expanded: expanded, Marked: marked);
-        }).ToList();
-        var results = SearchResults(query);
-        var signature = string.Join(",", results.Select(item => item.Id)) + "|" + string.Join("|", layout.Select(item =>
-            $"{item.Group.Title}:{item.Expanded}:{string.Join(",", item.Group.Pages)}:{string.Join(",", item.Marked)}"));
-        if (!force && signature == _sidebarSignature)
-        {
-            return;
-        }
-
-        _sidebarSignature = signature;
-        _suppressNav = true;
-        _nav.MenuItems.Clear();
-        foreach (var result in ResultItems(results))
-        {
-            _nav.MenuItems.Add(result);
-        }
-
-        foreach (var (group, expanded, marked) in layout)
-        {
-            if (group.Title is { } title)
-            {
-                _nav.MenuItems.Add(GroupHeader(group, expanded, marked.Count > 0 && !expanded));
-            }
-
-            if (!expanded)
-            {
-                continue;
-            }
-
-            foreach (var page in group.Pages)
-            {
-                var (item, tile, dot, pageTitle) = _pageItems[page];
-                tile.Opacity = group.IsOff ? 0.45 : 1;
-                dot.Visibility = marked.Contains(page) ? Visibility.Visible : Visibility.Collapsed;
-                var spoken = group.IsOff ? T("{0}，已关闭", pageTitle) : pageTitle;
-                AutomationProperties.SetName(item, marked.Contains(page) ? T("{0}，{1}", spoken, WhatsNew.Spoken) : spoken);
-                _nav.MenuItems.Add(item);
-            }
-        }
-
-        _noMatch.Visibility = matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        _nav.MenuItems.Add(_noMatch);
-        _suppressNav = false;
-    }
-
-    /// <summary>组标题那一行：小字标题（收起着、里面有新功能时后面一个小圆点）+ 展开 / 收起的箭头；点了不选中。</summary>
-    /// <remarks>组标题是 Core 给的中文（也是记「收起了哪几组」的键，Settings.SettingsCollapsedGroups），只在显示时翻（PLAN-v37）。</remarks>
-    private static NavigationViewItem GroupHeader(SidebarGroup group, bool expanded, bool dot)
-    {
-        var shown = group.IsOff ? T("已关闭（{0}）", group.Pages.Count) : T(group.Title ?? string.Empty);
-        var grid = new Grid { ColumnSpacing = 6 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        title.Children.Add(new TextBlock
-        {
-            Text = shown,
-            FontSize = 12,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        if (dot)
-        {
-            title.Children.Add(NewMark.Dot());
-        }
-
-        grid.Children.Add(title);
-        var chevron = new FontIcon
-        {
-            Glyph = expanded ? Glyphs.ChevronDown : Glyphs.ChevronRight,
-            FontSize = 10,
-            Foreground = Theme.SecondaryText(),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Grid.SetColumn(chevron, 2);
-        grid.Children.Add(chevron);
-        var item = new NavigationViewItem
-        {
-            Content = grid,
-            Tag = "group:" + (group.IsOff ? "off" : group.Title),
-            SelectsOnInvoked = false,
-            MinHeight = 28,
-        };
-        AutomationProperties.SetName(item, T("{0}，{1}", shown, expanded ? T("已展开") : T("已折叠")));
-        return item;
-    }
-
-    /// <summary>
     /// 侧栏「搜索设置」：只留页名或关键词对得上的页；页名里有搜的字的优先，否则当前页不在结果里就跳到第一个
     /// （同 mac SettingsPage.page(for:current:)，规则在 Core SettingsSearch）。
     /// </summary>
@@ -989,26 +827,31 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    /// <summary>功能页第一行「启用 X」（mac FeatureToggle inPage）：和 通用 › 功能 那一排绑同一个开关；拨了整页重画成变灰 / 不变灰。</summary>
+    /// <summary>
+    /// 功能页（设置焕新 A3）：总开关在页头右边（PageHeader 画），这里记下从哪一行起跟着它变灰，第一组第一行「快捷键 ›」
+    /// （PLAN-v29 G5，mac HotKeysLink）：行尾这一族主快捷键的键帽（没设不画），点了换到快捷键页、落到那一行描两秒；功能关着时跟着变灰。
+    /// </summary>
     private void AddFeatureToggle(Feature feature)
     {
-        var title = T("启用{0}", Features.Title(feature));
-        _content.Children.Add(SettingsUi.Card(title, Features.Blurb(feature),
-            SettingsUi.Toggle(Features.IsOn(feature), isOn =>
-            {
-                Features.Set(feature, isOn);
-                BuildPage(_currentPage);
-            }, title)));
         _gateFeature = feature;
         _gateFrom = _content.Children.Count;
-        // 第一组多一行「快捷键 ›」（PLAN-v29 G5，mac 003b3778 产品体检 B5）：行尾这一族主快捷键的键帽（没设不画），点了换到快捷键页、
-        // 落到那一行描两秒；功能关着时跟着变灰（快捷键页上也没有那一节）。录制框只在快捷键页
         if (PrimaryHotKey(feature) is { } action)
         {
             var shortcut = HotKeyManager.FormatFor(action);
             _content.Children.Add(SettingsUi.PushRow(PageTitle("hotkeys"), string.Empty, null, false, () => OpenHotKey(action),
-                keys: shortcut == "未设置" ? null : SettingsUi.KeyCaps(shortcut)));
+                keys: shortcut == "未设置" ? null : SettingsUi.KeyCaps(shortcut), leading: PushTile(FamilyForPage("hotkeys"), FeatureIcons.Hotkeys)));
         }
+    }
+
+    /// <summary>页头右边的总开关（mac FeatureSwitch）：和 通用 › 功能 那一排绑同一个开关；拨了整页重画成变灰 / 不变灰。</summary>
+    private ToggleSwitch FeatureSwitch(Feature feature)
+    {
+        var title = T("启用{0}", Features.Title(feature));
+        return SettingsUi.Toggle(Features.IsOn(feature), isOn =>
+        {
+            Features.Set(feature, isOn);
+            BuildPage(_currentPage);
+        }, title);
     }
 
     /// <summary>这一族的主快捷键（mac HotKeyAction.primary(of:)：快捷键页里这个功能排最前的那一项）；没有「快捷键 ›」那一行的功能是 null。</summary>
@@ -1152,20 +995,6 @@ internal sealed partial class SettingsWindow : Window
         }
     }
 
-    private void UpdateNavSelection()
-    {
-        // 插件的页从「插件」那一行推进去：侧栏选中停在「插件」上
-        var selected = SettingsSidebar.PluginPages.Contains(_currentPage) ? "plugins" : _currentPage;
-        var item = _nav.MenuItems.OfType<NavigationViewItem>()
-            .FirstOrDefault(candidate => string.Equals(candidate.Tag as string, selected, StringComparison.Ordinal));
-        if (item is not null && !ReferenceEquals(_nav.SelectedItem, item))
-        {
-            _suppressNav = true;
-            _nav.SelectedItem = item;
-            _suppressNav = false;
-        }
-    }
-
     /// <summary>
     /// 设置 › 通用（PLAN-v28 §1.1，照 mac GeneralTab）：功能 › ｜ 外观、强调色、登录时打开 ｜ 同步 ›、备份与导出导入 ›、麦克风 ｜ 移除 ｜ 高级 ›。
     /// mac 的「菜单栏」一组 Windows 没有，「自动检查更新」在关于页（同 mac），见 MAC-DIFF.md。
@@ -1191,7 +1020,7 @@ internal sealed partial class SettingsWindow : Window
                 return;
         }
 
-        _content.Children.Add(PageHeader("general"));
+        AddHeader(PageHeader("general"));
         if (_firstRun)
         {
             // 首次安装：盖一层三屏的欢迎引导（SettingsWindow.Onboarding.cs，照 mac OnboardingView），只弹一次。
@@ -1205,7 +1034,7 @@ internal sealed partial class SettingsWindow : Window
         // 插件 ›（PLAN-v28 D2）：推进全部插件那一页
         var addedPlugins = Features.Plugins.Where(Features.IsOn).Select(Features.Title).ToList();
         Anchor("general.plugins", AddSubpageRow(T("插件"), string.Empty, () => BuildPage("plugins"),
-            new SettingsSummary.RowValue(addedPlugins.Count == 0 ? T("没添加") : L10n.List(addedPlugins))));
+            new SettingsSummary.RowValue(addedPlugins.Count == 0 ? T("没添加") : L10n.List(addedPlugins)), ("general", "\uEA86")));
         AddHomeRow(); // 主界面 ›（PLAN-v29 M1，SettingsWindow.Home.cs）
         BuildGeneralRest();
     }
@@ -1232,8 +1061,8 @@ internal sealed partial class SettingsWindow : Window
     /// <summary>设置 › 通用 › 功能（PLAN-v18 L4，mac FeaturesPage）：各功能一个开关。</summary>
     private void BuildFeaturesPage()
     {
-        _content.Children.Add(SettingsUi.BackButton(PageTitle("general"), T("返回{0}设置", PageTitle("general")), () => OpenFeaturesPage(false)));
-        _content.Children.Add(Header(T("功能"), T("不用的整个关掉，用的时候再打开")));
+        SetBack(PageTitle("general"), T("返回{0}设置", PageTitle("general")), () => OpenFeaturesPage(false));
+        AddHeader(Header(T("功能"), T("不用的整个关掉，用的时候再打开")));
         foreach (var feature in Features.Listed)
         {
             _content.Children.Add(SettingsUi.Card(
@@ -2282,8 +2111,10 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        _content.Children.Add(PageHeader("clipboard"));
+        AddHeader(PageHeader("clipboard"));
+        AddPreview(SettingsPreview.Scene.Clipboard, Feature.Clipboard);
         AddFeatureToggle(Feature.Clipboard);
+        AddClipboardLookRows();
         var service = ClipboardService.Instance;
         if (service is null)
         {
@@ -2441,24 +2272,14 @@ internal sealed partial class SettingsWindow : Window
         AddAdvancedRow("clipboard");
     }
 
-    /// <summary>设置 › 剪贴板 › 高级：面板示意图（透镜、链接预览跟着变）、选中时原地展开预览、列表里的图、链接预览、面板位置和大小、识字。</summary>
-    private void BuildClipboardAdvanced()
+    /// <summary>
+    /// 剪贴板页第一组里、「快捷键 ›」下面那几行（PLAN-v44，同 mac 44d44fe1：页头预览画的那几项放在第一组、紧挨着预览，换了马上看得见）：
+    /// 面板位置（缩略图）、选中时原地展开预览、列表里直接显示图片、链接显示网页标题和图片。原来在「高级」里。
+    /// </summary>
+    private void AddClipboardLookRows()
     {
-        AddAdvancedHeader("clipboard");
         var settings = SettingsService.Current;
-        var sketch = ClipboardSketch(settings.ClipboardShowLens, settings.LinkPreviews);
-        _content.Children.Add(sketch);
-        // 两个开关只换上面那张示意图，不重建整页（重建时整页的开关都闪一下，2026-10-29 用户反馈）。
-        void RedrawSketch()
-        {
-            var index = _content.Children.IndexOf(sketch);
-            if (index >= 0)
-            {
-                sketch = ClipboardSketch(settings.ClipboardShowLens, settings.LinkPreviews);
-                _content.Children[index] = sketch;
-            }
-        }
-
+        Anchor("clipboard.panelPosition", AddPanelPositionRow(T("面板位置"), settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value));
         // PLAN-v29 C5（mac 89a2c699）：「显示透镜」改名，副标题删了（标题已经说清）
         Anchor("clipboard.lens", AddToggle(T("选中时原地展开预览"), string.Empty,
             settings.ClipboardShowLens,
@@ -2466,7 +2287,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 settings.ClipboardShowLens = isOn;
                 SettingsService.Save();
-                RedrawSketch();
+                RefreshPreview();
             }, T("关掉就是纯列表，一屏多露出几行。")));
         Anchor("clipboard.imageRows", AddToggle(T("列表里直接显示图片"), T("选中时在下面放大"),
             settings.ClipboardImageRows,
@@ -2474,6 +2295,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 settings.ClipboardImageRows = isOn;
                 SettingsService.Save();
+                RefreshPreview();
             }, T("图片条目是一张小图（长截图、手机截图看得到顶上一截）；关掉就是一行文字加小图标。")));
         Anchor("clipboard.linkPreview", AddToggle(T("链接显示网页标题和图片"), T("选中链接时联网读取"),
             settings.LinkPreviews,
@@ -2486,10 +2308,15 @@ internal sealed partial class SettingsWindow : Window
                     LinkPreviewService.Clear();
                 }
 
-                RedrawSketch();
+                RefreshPreview();
             }, T("本机、内网和带登录令牌的网址不读。")));
-        // 面板位置（PLAN-v12 N2，mac b923b882，同翻译「浮窗位置」）：下次打开面板时生效。
-        Anchor("clipboard.panelPosition", AddPanelPositionCombo(settings.ClipboardPanelPosition, value => settings.ClipboardPanelPosition = value));
+    }
+
+    /// <summary>设置 › 剪贴板 › 高级：面板大小、识字（面板位置、透镜、图片行、链接预览 PLAN-v44 挪到页上第一组，示意图也去掉了：预览就是页头那一块）。</summary>
+    private void BuildClipboardAdvanced()
+    {
+        AddAdvancedHeader("clipboard");
+        var settings = SettingsService.Current;
         Anchor("clipboard.panelSize", AddPanelSizeCard(
             () => settings.ClipboardPanelWidth is not null || settings.ClipboardPanelRows is not null,
             () =>
@@ -2664,70 +2491,6 @@ internal sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// 设置里的面板示意图（mac ClipboardPanelSketch）：一条搜索线 + 几行，「选中时原地展开预览」开着时选中那行展开一块透镜；
-    /// 「链接显示网页标题和图片」开着时透镜里画一张小头图。
-    /// </summary>
-    private static Border ClipboardSketch(bool lens, bool linkPreview)
-    {
-        var ink = Theme.SecondaryText();
-        var line = Theme.Brush("Kitty.Hairline", Windows.UI.Color.FromArgb(20, 0, 0, 0));
-        var fill = Theme.Brush("Kitty.Fill.Selected", Windows.UI.Color.FromArgb(18, 0, 0, 0));
-        var stack = new StackPanel { Width = 300, Spacing = 4, Padding = new Thickness(10) };
-        stack.Children.Add(new Border { Height = 14, CornerRadius = new CornerRadius(3), Background = line });
-        for (var row = 0; row < 4; row++)
-        {
-            var selected = row == 1;
-            var block = new StackPanel
-            {
-                Padding = new Thickness(6, 4, 6, 4),
-                Spacing = 4,
-                CornerRadius = new CornerRadius(4),
-                Background = selected ? fill : null,
-            };
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            head.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Theme.Family.Clipboard) });
-            head.Children.Add(new Border { Width = 120 + row * 17 % 60, Height = 6, CornerRadius = new CornerRadius(3), Background = ink, Opacity = 0.5, VerticalAlignment = VerticalAlignment.Center });
-            block.Children.Add(head);
-            if (selected && lens)
-            {
-                var body = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(16, 0, 0, 0) };
-                if (linkPreview)
-                {
-                    body.Children.Add(new Border { Width = 48, Height = 28, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Theme.Family.Url), Opacity = 0.6 });
-                }
-
-                var lines = new StackPanel { Spacing = 4 };
-                for (var index = 0; index < 3; index++)
-                {
-                    lines.Children.Add(new Border { Width = 150 - index * 30, Height = 5, CornerRadius = new CornerRadius(2.5), Background = ink, Opacity = 0.3 });
-                }
-
-                body.Children.Add(lines);
-                block.Children.Add(body);
-            }
-
-            stack.Children.Add(block);
-        }
-
-        var sketch = new Border
-        {
-            CornerRadius = new CornerRadius(8),
-            Background = Theme.CardBackground(),
-            Padding = new Thickness(12),
-            Child = new Border
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                CornerRadius = new CornerRadius(8),
-                BorderBrush = line,
-                BorderThickness = new Thickness(1),
-                Child = stack,
-            },
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sketch, lens ? T("示意图：选中的条目展开预览") : T("示意图：纯列表"));
-        return sketch;
-    }
-
-    /// <summary>
     /// 设置 › 启动器 › 网页搜索与快捷链接（PLAN-v18 L4，mac WebSearchPage 8bbc2f8d）：以前铺在启动器页上，收成一行、点进来编辑。
     /// 每条一个兜底开关、能新建和编辑、拖动排序，有问题的橙字写出来；下面是「有本地结果时也显示兜底搜索」。
     /// </summary>
@@ -2746,8 +2509,8 @@ internal sealed partial class SettingsWindow : Window
             _detail = null;
         }
 
-        _content.Children.Add(SettingsUi.BackButton(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null)));
-        _content.Children.Add(Header(T("网页搜索与快捷链接"), T("「关键词 空格 内容」直达的搜索、没有本地结果时的兜底、一键打开的网址")));
+        SetBack(T("启动器"), T("返回启动器设置"), () => OpenLauncherSubpage(null));
+        AddHeader(Header(T("网页搜索与快捷链接"), T("「关键词 空格 内容」直达的搜索、没有本地结果时的兜底、一键打开的网址")));
         var settings = SettingsService.Current;
         var engines = (settings.LauncherSearchEngines ?? WebSearch.Defaults()).Select(Copy).ToList();
         _shownEngines = settings.LauncherSearchEngines;
@@ -2774,14 +2537,17 @@ internal sealed partial class SettingsWindow : Window
             BuildPage("launcher");
         }
 
-        var engineRows = engines.Select((_, index) => EngineRow(engines, index, Persist, Save)).ToList();
-        _content.Children.Add(ReorderableList(engineRows, T("网页搜索与快捷链接（拖动排序）"), order =>
+        if (engines.Count > 0)
         {
-            var reordered = order.Select(index => engines[index]).ToList();
-            engines.Clear();
-            engines.AddRange(reordered);
-            Persist();
-        }));
+            var engineRows = engines.Select((_, index) => EngineRow(engines, index, Persist, Save)).ToList();
+            _content.Children.Add(ReorderableList(engineRows, T("网页搜索与快捷链接（拖动排序）"), order =>
+            {
+                var reordered = order.Select(index => engines[index]).ToList();
+                engines.Clear();
+                engines.AddRange(reordered);
+                Persist();
+            }));
+        }
 
         var add = new Button { Content = T("＋ 添加搜索或快捷链接") };
         AutomationProperties.SetName(add, T("添加搜索或快捷链接"));
@@ -2819,8 +2585,20 @@ internal sealed partial class SettingsWindow : Window
             Persist();
         };
         addMenu.Items.Add(custom);
-        add.Flyout = addMenu;
-        _content.Children.Add(add);
+        if (engines.Count == 0)
+        {
+            // 整个列表空着：探头猫 + 正中一颗「添加…」，下面那颗「＋ 添加」不放（设置焕新 A6，mac WebSearchPage 的 EmptyIllustration）
+            var first = SettingsUi.TintButton(T("添加…"));
+            first.Flyout = addMenu;
+            // 这一页上面没有组标题：给猫冒出框沿的那一截让出地方
+            _content.Children.Add(new Border { Height = 28 });
+            _content.Children.Add(SettingsUi.EmptyList(T("还没有网页搜索"), T("加一个网址，在启动器里输关键词就能直接搜"), first));
+        }
+        else
+        {
+            add.Flyout = addMenu;
+            _content.Children.Add(add);
+        }
 
         AddToggle(T("有本地结果时也显示兜底搜索"), string.Empty,
             settings.LauncherFallbackAlways,
@@ -2862,9 +2640,12 @@ internal sealed partial class SettingsWindow : Window
                 return;
         }
 
-        _content.Children.Add(PageHeader("launcher"));
+        AddHeader(PageHeader("launcher"));
+        AddPreview(SettingsPreview.Scene.Launcher, Feature.Launcher);
         AddFeatureToggle(Feature.Launcher);
         var settings = SettingsService.Current;
+        // 面板位置（PLAN-v44，同 mac 777a276e：挪出「高级」，放在第一组、页头预览底下，换了看得见预览里的面板滑过去）
+        Anchor("launcher.panelPosition", AddPanelPositionRow(T("面板位置"), settings.LauncherPanelPosition, value => settings.LauncherPanelPosition = value));
 
         // 空搜索框里列出常用（PLAN-v16 L1，mac adc47977）：挪到启用下面
         _content.Children.Add(new Border { Height = 8 });
@@ -2921,7 +2702,7 @@ internal sealed partial class SettingsWindow : Window
         AddAdvancedRow("launcher");
     }
 
-    /// <summary>设置 › 启动器 › 高级：呼出时切到英文输入法、面板位置、面板大小、清空使用记录（管数据，功能关着也能清）。</summary>
+    /// <summary>设置 › 启动器 › 高级：呼出时切到英文输入法、面板大小、清空使用记录（管数据，功能关着也能清）。面板位置 PLAN-v44 挪到页上第一组。</summary>
     private void BuildLauncherAdvanced()
     {
         AddAdvancedHeader("launcher");
@@ -2933,7 +2714,6 @@ internal sealed partial class SettingsWindow : Window
                 settings.LauncherRomanInput = isOn;
                 SettingsService.Save();
             }, T("要搜中文时先关掉。")));
-        Anchor("launcher.panelPosition", AddPanelPositionCombo(settings.LauncherPanelPosition, value => settings.LauncherPanelPosition = value));
         Anchor("launcher.panelSize", AddPanelSizeCard(
             () => settings.LauncherPanelWidth is not null || settings.LauncherPanelRows is not null,
             () =>
@@ -3438,8 +3218,53 @@ internal sealed partial class SettingsWindow : Window
                 return;
         }
 
-        _content.Children.Add(PageHeader("screenshot"));
+        AddHeader(PageHeader("screenshot"));
+        AddPreview(SettingsPreview.Scene.Placement, Feature.Screenshot);
         AddFeatureToggle(Feature.Screenshot);
+        // 截完图放哪（PLAN-v9 S7；PLAN-v35 D4 加了晾衣绳，同 mac 三选一、同序）：PLAN-v44 同 mac 44d44fe1 挪到第一组、页头预览底下，
+        // 换成三张缩略图（设置焕新 A5），左边那句随选项换
+        var placements = new[] { "card", "clothesline", "none" };
+        // 晾衣绳挂的是截图历史里的条目：历史关着时说一声，旁边一个链接推进去打开（mac 同一句；设置改版起历史在子页里）
+        var historyOff = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(12, 2, 12, 6),
+        };
+        historyOff.Children.Add(new TextBlock
+        {
+            Text = T("晾衣绳挂的是截图历史，先打开截图历史"),
+            FontSize = 12,
+            Foreground = Theme.Caution(),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = 12 };
+        openHistory.Click += (_, _) => OpenSubpage("screenshot", "history");
+        historyOff.Children.Add(openHistory);
+        void ShowHistoryOff(string placement)
+            => historyOff.Visibility = placement == "clothesline" && !SettingsService.Current.ShotHistory ? Visibility.Visible : Visibility.Collapsed;
+        Anchor("screenshot.placement", AddCard(Thumbnails.Row(T("截完图放哪"), index => PlacementNote(placements[index]),
+            T("角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到屏幕最上沿它就出来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。"),
+            new[] { T("角落的缩略图"), T("挂到晾衣绳上"), T("都不要") },
+            index => Thumbnails.Placement(placements[index]),
+            Math.Max(0, Array.IndexOf(placements, SettingsService.Current.ShotPlacement)),
+            index =>
+            {
+                SettingsService.Current.ShotPlacement = placements[index];
+                SettingsService.Save();
+                ShowHistoryOff(placements[index]);
+                RefreshPreview();
+            })));
+        ShowHistoryOff(SettingsService.Current.ShotPlacement);
+        _content.Children.Add(historyOff);
+
+        static string PlacementNote(string placement) => placement switch
+        {
+            "none" => T("截完不出缩略图，照样进历史"),
+            "clothesline" => T("挂到屏幕顶上那一排，最多 8 张"),
+            _ => T("角落留一张缩略图"),
+        };
+
 
         // 快速保存到：功能关着也能改（mac 这一行在变灰的那块外面）
         _content.Children.Add(Ungated(new Border { Height = 8 }));
@@ -3476,52 +3301,6 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.ScreenshotCornerRadius = radii[index];
                 SettingsService.Save();
             }, T("四角透明；单击截整扇窗口时跟着窗口自己的圆角。")));
-        // 截完图放哪（PLAN-v9 S7；PLAN-v35 D4 加了晾衣绳，同 mac 三选一、同序）
-        var placements = new[] { "card", "clothesline", "none" };
-        Border? placementCard = null;
-        // 晾衣绳挂的是截图历史里的条目：历史关着时说一声，旁边一个链接推进去打开（mac 同一句；设置改版起历史在子页里）
-        var historyOff = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Margin = new Thickness(16, 2, 16, 6),
-        };
-        historyOff.Children.Add(new TextBlock
-        {
-            Text = T("晾衣绳挂的是截图历史，先打开截图历史"),
-            FontSize = 12,
-            Foreground = Theme.Caution(),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        var openHistory = new HyperlinkButton { Content = T("去打开"), Padding = new Thickness(2, 0, 2, 0), FontSize = 12 };
-        openHistory.Click += (_, _) => OpenSubpage("screenshot", "history");
-        historyOff.Children.Add(openHistory);
-        void ShowHistoryOff(string placement)
-            => historyOff.Visibility = placement == "clothesline" && !SettingsService.Current.ShotHistory ? Visibility.Visible : Visibility.Collapsed;
-        placementCard = Anchor("screenshot.placement", AddCombo(T("截完图放哪"), PlacementNote(SettingsService.Current.ShotPlacement),
-            new[] { T("角落的缩略图"), T("挂到晾衣绳上"), T("都不要") },
-            Math.Max(0, Array.IndexOf(placements, SettingsService.Current.ShotPlacement)),
-            index =>
-            {
-                SettingsService.Current.ShotPlacement = placements[index];
-                SettingsService.Save();
-                if (placementCard is not null)
-                {
-                    SettingsUi.SetDescription(placementCard, PlacementNote(placements[index]));
-                }
-
-                ShowHistoryOff(placements[index]);
-            }, T("角落的缩略图可以拖出、钉图、存储。晾衣绳：鼠标停到屏幕最上沿它就出来，单击拷贝、双击改标注、拖出去发一份，点右上角的叉取下；取下不删历史。")));
-        ShowHistoryOff(SettingsService.Current.ShotPlacement);
-        _content.Children.Add(historyOff);
-
-        static string PlacementNote(string placement) => placement switch
-        {
-            "none" => T("截完不出缩略图，照样进历史"),
-            "clothesline" => T("挂到屏幕顶上那一排，最多 8 张"),
-            _ => T("角落留一张缩略图"),
-        };
-
         // 快门声（PLAN-v9 S6）：右边先是「试听」，再是开关。
         var shutter = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         var listen = new Button { Content = new FontIcon { Glyph = "\uE767", FontSize = 14 }, Padding = new Thickness(8, 4, 8, 4) };
@@ -3576,6 +3355,8 @@ internal sealed partial class SettingsWindow : Window
                 if (daysCard is not null && sizeCard is not null)
                 {
                     daysCard.Visibility = sizeCard.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                    // 开关带出的子行淡入（设置焕新 A7，mac $x.revealsRows）
+                    Reveal(daysCard, sizeCard);
                 }
             }, T("截图、长截图、钉过的图和录屏录音都留在这里；打码会直接打进存下的图。历史只在这台电脑上，不跟着同步。")));
         // 两个上限：换到会删掉历史的那一档先问，取消回原值（第四轮体检 E24，同剪贴板 E4）。管数据的：功能关着也能改（PLAN-v28：不进恢复默认）
@@ -3704,24 +3485,30 @@ internal sealed partial class SettingsWindow : Window
                 settings.ScreenshotShowsHint = value;
                 SettingsService.Save();
             }, T("拖动框选、单击窗口截整窗这些；关掉后操作被挡下时的那句照样出。")));
+        // 放大镜、工具栏位置换成缩略图（设置焕新 A5，mac LoupeThumbnail / ToolbarAlignThumbnail），左边那句随选项换
         var loupes = new[] { "full", "loupe", "off" };
-        Anchor("screenshot.loupe", AddCombo(T("框选时的放大镜"), T("按 C 拷贝放大镜下的色值"), new[] { T("放大镜和色值"), T("只显示放大镜"), T("不显示") },
+        var loupeNotes = new[] { T("按 C 拷贝放大镜下的色值"), T("只看放大的像素，不取色"), T("只剩十字") };
+        Anchor("screenshot.loupe", AddCard(Thumbnails.Row(T("框选时的放大镜"), index => loupeNotes[index],
+            T("不显示色值时 C 不取色、不结束截图；标注里的吸管照常能取。"),
+            new[] { T("放大镜和色值"), T("只显示放大镜"), T("不显示") },
+            index => Thumbnails.Loupe(loupes[index]),
             Math.Max(0, Array.IndexOf(loupes, settings.ScreenshotLoupe)),
             index =>
             {
                 settings.ScreenshotLoupe = loupes[index];
                 SettingsService.Save();
-            }, T("不显示色值时 C 不取色、不结束截图；标注里的吸管照常能取。")));
+            })));
         var aligns = new[] { "right", "center" };
-        Anchor("screenshot.toolbar", AddSegmented(T("工具栏位置"),
-            string.Empty,
+        Anchor("screenshot.toolbar", AddCard(Thumbnails.Row(T("工具栏位置"), index => index == 1 ? T("在选区正下方") : T("贴着选区右边"),
+            T("放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。"),
             new[] { T("靠右"), T("居中") },
+            index => Thumbnails.ToolbarAlign(aligns[index]),
             settings.ScreenshotToolbarAlign == "center" ? 1 : 0,
             index =>
             {
                 settings.ScreenshotToolbarAlign = aligns[index];
                 SettingsService.Save();
-            }, T("放不下时在上方。靠右时从左上往右下拖完，✓ 就在鼠标旁边；录屏的录制条也这样摆。")));
+            })));
         Anchor("screenshot.keepsColors", AddToggle(T("框选时保持屏幕原色"), T("不压暗、不染色，取色时打开"),
             settings.ScreenshotKeepsColors, value =>
             {
@@ -3777,17 +3564,9 @@ internal sealed partial class SettingsWindow : Window
             return;
         }
 
-        _content.Children.Add(PageHeader("record"));
+        AddHeader(PageHeader("record"));
+        AddPreview(SettingsPreview.Scene.Recording, Feature.Recording);
         AddFeatureToggle(Feature.Recording);
-
-        _content.Children.Add(Ungated(new Border { Height = 8 }));
-        _content.Children.Add(Ungated(Anchor("record.saveFolder", SaveFolderRow(
-            T("保存到"),
-            RecordingHost.Folder,
-            !string.IsNullOrWhiteSpace(SettingsService.Current.RecordDirectory),
-            folder => SettingsService.Current.RecordDirectory = folder,
-            T("和截图的「快速保存到」分开"),
-            T("文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。没选过时存到「视频」里的「Screen Recordings」。")))));
 
         // 录屏（Win10 关不掉系统画的黄框，PLAN-v27 W3：说一句在组标题的 ⓘ 里，免得以为被监控）
         var win10 = WindowsVersions.ShowsCaptureBorder(Environment.OSVersion.Version);
@@ -3808,6 +3587,7 @@ internal sealed partial class SettingsWindow : Window
             {
                 SettingsService.Current.RecordCountdown = countdowns[index];
                 SettingsService.Save();
+                RefreshPreview();
             }));
         Anchor("record.cursor", AddToggle(T("显示光标"), string.Empty,
             SettingsService.Current.RecordCursor,
@@ -3815,7 +3595,32 @@ internal sealed partial class SettingsWindow : Window
             {
                 SettingsService.Current.RecordCursor = value;
                 SettingsService.Save();
+                RefreshPreview();
             }));
+        // 显示按键、显示按键时（PLAN-v44，同 mac 44d44fe1：预览底下那颗按键胶囊画的就是它，从「高级」挪到显示光标下面）
+        Border? keysMode = null;
+        Anchor("record.keysShown", AddToggle(T("显示按键"), T("按下的键在画面底部显示成胶囊"),
+            SettingsService.Current.RecordKeys,
+            value =>
+            {
+                SettingsService.Current.RecordKeys = value;
+                SettingsService.Save();
+                if (keysMode is not null)
+                {
+                    SetCardEnabled(keysMode, value);
+                }
+
+                RefreshPreview();
+            }));
+        keysMode = Anchor("record.keysMode", AddSegmented(T("显示按键时"), string.Empty, new[] { T("全部按键"), T("只显示快捷键") },
+            SettingsService.Current.RecordKeysShortcutsOnly ? 1 : 0,
+            index =>
+            {
+                SettingsService.Current.RecordKeysShortcutsOnly = index == 1;
+                SettingsService.Save();
+                RefreshPreview();
+            }, T("全部按键会把打的字也录进去；只显示快捷键：带 Ctrl、Alt、Win 的组合键、Esc 和 F 键才进画面，打字不显示。")));
+        SetCardEnabled(keysMode, SettingsService.Current.RecordKeys);
         Anchor("record.systemSound", AddToggle(T("系统声音"), T("录默认输出设备的声音"),
             SettingsService.Current.RecordSystemSound,
             value =>
@@ -3830,17 +3635,32 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.RecordMicrophone = value;
                 SettingsService.Save();
             }, T("第一次录麦克风时，要在 设置 › 隐私和安全性 › 麦克风 里允许桌面应用。")));
-        AddMicrophoneDeviceRow();
 
         _content.Children.Add(SettingsUi.Section(T("录音")));
         var sources = new[] { "microphone", "system", "both" };
-        Anchor("record.audioSource", AddSegmented(T("来源"), T("和录屏的声音分开设"), new[] { T("麦克风"), T("系统声音"), T("两者") },
+        var sourceNotes = new[] { T("只录麦克风"), T("只录电脑里放出来的声音"), T("麦克风和电脑的声音一起录") };
+        Anchor("record.audioSource", AddCard(Thumbnails.Row(T("来源"), index => sourceNotes[index],
+            T("和录屏的声音分开设。麦克风用不了（设置 › 隐私和安全性 › 麦克风 里关着）时改成录系统声音。只录麦克风时锁屏照录，录了系统声音的锁屏会停。"),
+            new[] { T("麦克风"), T("系统声音"), T("两者") },
+            index => Thumbnails.AudioSource(sources[index]),
             Math.Max(0, Array.IndexOf(sources, SettingsService.Current.AudioSource)),
             index =>
             {
                 SettingsService.Current.AudioSource = sources[index];
                 SettingsService.Save();
-            }, T("麦克风用不了（设置 › 隐私和安全性 › 麦克风 里关着）时改成录系统声音。只录麦克风时锁屏照录，录了系统声音的锁屏会停。")));
+            })));
+
+        // 保存到、录哪个麦克风（PLAN-v44，同 mac 44d44fe1：挪到录屏、录音两节下面）
+        _content.Children.Add(Ungated(new Border { Height = 8 }));
+        _content.Children.Add(Ungated(Anchor("record.saveFolder", SaveFolderRow(
+            T("保存到"),
+            RecordingHost.Folder,
+            !string.IsNullOrWhiteSpace(SettingsService.Current.RecordDirectory),
+            folder => SettingsService.Current.RecordDirectory = folder,
+            T("和截图的「快速保存到」分开"),
+            T("文件名是「录屏 日期 时间.mp4」「录音 日期 时间.m4a」。没选过时存到「视频」里的「Screen Recordings」。")))));
+
+        AddMicrophoneDeviceRow();
 
         _content.Children.Add(new Border { Height = 8 });
         Anchor("record.keys", AddShortcutsRow("record", T("录屏和录音的按键"),
@@ -3848,7 +3668,7 @@ internal sealed partial class SettingsWindow : Window
         AddAdvancedRow("record");
     }
 
-    /// <summary>设置 › 录制 › 高级：帧率、显示点按、显示按键（和只显示快捷键）、隐藏桌面图标、按快捷键后立即开始录音。</summary>
+    /// <summary>设置 › 录制 › 高级：帧率、显示点按、隐藏桌面图标、按快捷键后立即开始录音（显示按键那两行 PLAN-v44 挪到页上「显示光标」下面）。</summary>
     private void BuildRecordAdvanced()
     {
         AddAdvancedHeader("record");
@@ -3867,20 +3687,6 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.RecordClicks = value;
                 SettingsService.Save();
             }, T("左键粉色、右键蓝色。")));
-        Anchor("record.keysShown", AddToggle(T("显示按键"), T("按下的键在画面底部显示成胶囊"),
-            SettingsService.Current.RecordKeys,
-            value =>
-            {
-                SettingsService.Current.RecordKeys = value;
-                SettingsService.Save();
-            }));
-        Anchor("record.keysMode", AddSegmented(T("显示按键时"), string.Empty, new[] { T("全部按键"), T("只显示快捷键") },
-            SettingsService.Current.RecordKeysShortcutsOnly ? 1 : 0,
-            index =>
-            {
-                SettingsService.Current.RecordKeysShortcutsOnly = index == 1;
-                SettingsService.Save();
-            }, T("全部按键会把打的字也录进去；只显示快捷键：带 Ctrl、Alt、Win 的组合键、Esc 和 F 键才进画面，打字不显示。")));
         AddHideDesktopIconsToggle("record.hideDesktop");
         Anchor("record.startsImmediately", AddToggle(T("按快捷键后立即开始录音"), T("关着时先出录音控制条"),
             SettingsService.Current.RecordInstantStart,
@@ -4031,7 +3837,7 @@ internal sealed partial class SettingsWindow : Window
     /// </summary>
     private void BuildHotKeys()
     {
-        _content.Children.Add(PageHeader("hotkeys"));
+        AddHeader(PageHeader("hotkeys"));
         _hotKeyBoxes.Clear();
         foreach (var (title, actions) in VisibleHotKeySections())
         {
@@ -4678,14 +4484,15 @@ internal sealed partial class SettingsWindow : Window
         links.Children.Add(copyEnvironment);
         hero.Children.Add(links);
 
-        // 顶上一层品牌色淡下去的底（mac 是奶油色渐变）。
+        // 顶上一层奶油色淡下去的底（PLAN-v44 照 mac：Style.brandCream 渐到透明；原来是品牌粉淡下去）。
+        var cream = dark ? Color.FromArgb(255, 42, 29, 34) : Color.FromArgb(255, 255, 245, 240);
         var wash = new LinearGradientBrush
         {
             StartPoint = new Windows.Foundation.Point(0, 0),
             EndPoint = new Windows.Foundation.Point(0, 1),
         };
-        wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(24, Theme.BrandPink.R, Theme.BrandPink.G, Theme.BrandPink.B), Offset = 0 });
-        wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, Theme.BrandPink.R, Theme.BrandPink.G, Theme.BrandPink.B), Offset = 1 });
+        wash.GradientStops.Add(new GradientStop { Color = cream, Offset = 0 });
+        wash.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, cream.R, cream.G, cream.B), Offset = 1 });
         _content.Children.Add(new Border { CornerRadius = new CornerRadius(8), Background = wash, Child = hero });
         _content.Children.Add(ChangelogBlock(version, ink));
 
@@ -5344,9 +5151,29 @@ internal sealed partial class SettingsWindow : Window
     private static UIElement Header(string title, string subtitle = "")
         => SettingsUi.Header(title, subtitle, Pages.FirstOrDefault(page => PageTitle(page.Tag) == title).Glyph);
 
-    /// <summary>侧栏那几页的页头（PLAN-v37）：按页的 tag 取翻过的页名、这一页的符号和家族色（以前按中文页名认，英文界面里认不出）。</summary>
-    private static UIElement PageHeader(string tag, string subtitle = "")
-        => SettingsUi.Header(PageTitle(tag), subtitle, Pages.FirstOrDefault(page => page.Tag == tag).Glyph, FamilyForPage(tag));
+    /// <summary>
+    /// 侧栏那几页的页头（PLAN-v37）：按页的 tag 取翻过的页名、这一页的符号和家族色。功能页（不是插件的）右边是总开关、下面一句是功能的说明
+    /// （设置焕新 A3，mac PageHeader：summary ?? page.summary ?? 功能的 blurb）；插件页照旧只在插件页添加 / 移除。
+    /// </summary>
+    private UIElement PageHeader(string tag, string subtitle = "")
+    {
+        var master = Features.ForPage(tag) is { } feature && !Features.IsPlugin(feature) ? feature : (Feature?)null;
+        if (subtitle.Length == 0)
+        {
+            subtitle = PageSummary(tag) ?? (master is { } on ? Features.Blurb(on) : string.Empty);
+        }
+
+        return SettingsUi.Header(PageTitle(tag), subtitle, Pages.FirstOrDefault(page => page.Tag == tag).Glyph, FamilyForPage(tag),
+            trailing: master is { } shown ? FeatureSwitch(shown) : null);
+    }
+
+    /// <summary>页头那一句（mac SettingsPage.summary）：只给光看名字猜不出是什么的那几页。</summary>
+    private static string? PageSummary(string tag) => tag switch
+    {
+        "statusScreen" => T("拦住键盘鼠标的全屏告示"),
+        "appShortcuts" => T("按住一个键，看当前程序的全部快捷键"),
+        _ => null,
+    };
 
     /// <summary>
     /// 页名（显示用，PLAN-v37）：Pages 里存的中文显示时才翻；「片段」这一页用 mac 的显式键（Snippets，种类「片段」是单数 Snippet）。
@@ -5513,7 +5340,7 @@ internal sealed partial class SettingsWindow : Window
                 SettingsService.Current.Theme = key;
                 SettingsService.Save();
                 Theme.ApplyTo(_shell);
-                _nav.RequestedTheme = Theme.ElementTheme;
+                RepaintShell();
                 BuildPage(_currentPage);
             };
             row.Children.Add(button);
@@ -5606,16 +5433,25 @@ internal sealed partial class SettingsWindow : Window
         SettingsUi.SetDescription(everythingCard, version is null ? T("没找到正在运行的 Everything：用 Windows 搜索") : T("找到了 Everything {0}", version));
     }
 
-    /// <summary>剪贴板、启动器的「面板位置」（mac 的值 top / mouse / last，认不出的按屏幕上方）：下次打开面板时生效。</summary>
-    private Border AddPanelPositionCombo(string current, Action<string> store)
+    /// <summary>
+    /// 剪贴板、启动器的「面板位置」、翻译的「浮窗位置」（mac PanelPositionRow，设置焕新 A5：三张缩略图，屏幕上方 / 跟随鼠标 / 上次位置，
+    /// 值 top / mouse / last，认不出的按屏幕上方）：左边那句随选项换；下次打开面板时生效，页头的预览当场滑过去。
+    /// </summary>
+    private Border AddPanelPositionRow(string title, string current, Action<string> store, string? info = null)
     {
         var positions = new[] { "top", "mouse", "last" };
-        return AddSegmented(T("面板位置"), string.Empty,
-            new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") }, Math.Max(0, Array.IndexOf(positions, current)), index =>
+        var captions = new[] { T("每次都在屏幕上方正中"), T("出现在指针旁边"), T("拖到哪，下次还在哪") };
+        return AddCard(Thumbnails.Row(title, index => captions[index],
+            info ?? T("屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"),
+            new[] { T("屏幕上方"), T("跟随鼠标"), T("上次位置") },
+            index => Thumbnails.PanelPosition(positions[index]),
+            Math.Max(0, Array.IndexOf(positions, current)),
+            index =>
             {
                 store(positions[index]);
                 SettingsService.Save();
-            }, T("屏幕上方是鼠标所在屏幕的上方正中，跟随鼠标是光标旁边，上次位置是上次拖到的地方。"));
+                RefreshPreview();
+            }));
     }
 
     /// <summary>

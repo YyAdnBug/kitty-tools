@@ -84,7 +84,8 @@ public sealed class SettingsIndexTests
             }
         }
 
-        CollectionAssert.AreEqual(new[] { "ClipboardShowLens", "ClipboardImageRows", "LinkPreviews", "ClipboardPanelPosition", "ClipboardImageOcr" },
+        // PLAN-v44（同 mac 44d44fe1）：透镜、图片行、链接预览、面板位置挪到页头预览底下的第一组，「剪贴板 · 高级」只剩面板大小和识字
+        CollectionAssert.AreEqual(new[] { "ClipboardImageOcr" },
             SettingsIndex.ResetKeys("clipboard", SettingsIndex.Advanced));
         CollectionAssert.AreEqual(new[] { "ShotHistory" }, SettingsIndex.ResetKeys("screenshot", "history"), "两个上限不进恢复默认");
         CollectionAssert.AreEqual(new[] { "TranslateHistoryEnabled" }, SettingsIndex.ResetKeys("translate", "history"), "条数不进");
@@ -139,8 +140,9 @@ public sealed class SettingsIndexTests
     public void SubpageAndAdvancedNamesFindTheirFirstRow()
     {
         Assert.AreEqual("screenshot.history", SettingsIndex.Matching("截图历史", SidebarPages).First(item => item.Page == "screenshot").Id);
-        Assert.IsTrue(SettingsIndex.Words(SettingsIndex.Find("clipboard.lens")!).Contains("高级"));
-        Assert.IsFalse(SettingsIndex.Words(SettingsIndex.Find("clipboard.imageRows")!).Contains("高级"), "只算第一行");
+        // 「剪贴板 · 高级」的第一行是面板大小（PLAN-v44：透镜挪出来了，同 mac SettingsPlacesTests 换成面板大小）
+        Assert.IsTrue(SettingsIndex.Words(SettingsIndex.Find("clipboard.panelSize")!).Contains("高级"));
+        Assert.IsFalse(SettingsIndex.Words(SettingsIndex.Find("clipboard.ocr")!).Contains("高级"), "只算第一行");
         Assert.IsTrue(SettingsIndex.PageWords("clipboard").Contains("透镜"), "页的词带上它的行");
     }
 
@@ -159,7 +161,7 @@ public sealed class SettingsIndexTests
     [TestMethod]
     public void Locations()
     {
-        Assert.AreEqual("剪贴板 · 高级", SettingsIndex.Location(SettingsIndex.Find("clipboard.lens")!));
+        Assert.AreEqual("剪贴板 · 高级", SettingsIndex.Location(SettingsIndex.Find("clipboard.panelSize")!));
         Assert.AreEqual("截图 › 截图历史", SettingsIndex.Location(SettingsIndex.Find("screenshot.historyDays")!));
         Assert.AreEqual("剪贴板", SettingsIndex.Location(SettingsIndex.Find("clipboard.pastePlain")!));
         Assert.AreEqual("scripts", SettingsIndex.Parent("launcher", "script-guide"));
