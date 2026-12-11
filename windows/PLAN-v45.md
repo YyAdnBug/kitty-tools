@@ -107,6 +107,12 @@
 
 12. **托盘菜单「更新到 x」下面一行灰着的摘要**（复查 C §7.3 1.4）：截到 40 个半角宽；Win32 菜单项不能小一号字、没有逐项悬停提示（自绘菜单会丢系统的深色、读屏、键盘），全句在 设置 › 关于。启动器底栏 mac 也没加。
 
+**提示的默认位置（用户 2026-12-11 定）**
+
+13. **提示默认改到屏幕顶部，照 mac**（用户选「改成顶部，照 mac」，推翻 PLAN-v27 I1 的「默认底部」）：新装和没改过位置的默认顶部，改过的不变；**「没存过」的升级用户也算没改过、会变成顶部**（用户要的）。
+    settings.json 每项都写，原来的默认「底部」和自己选的「底部」分不开：`SettingsService.Load` 的第 5 版迁移把「底部」换成「顶部」，只有开着同步时记过它改动时刻的（`SyncChangedAtWindows` 里有 `pref:NoticePosition`）认作自己选的、不动（ponytail）。
+    同步里没有这一条 = 默认（顶部）；只在 Windows 之间同步，和原来一样。
+
 ## 3. 交接（Windows 那边编译后先核对的、要你们做的）
 
 **R240 资源管理器右键（`0ce769d5`）**
@@ -220,6 +226,8 @@
     "textEn": "Cards dragged on the Note Wall swing like paper; a Quick Note flies into the stack at the screen edge; task boxes pop when clicked and the checkmark draws in" },
   { "type": "ui", "scope": "提醒", "text": "轻提醒到点时闹钟晃两下", "textEn": "The alarm clock wiggles when a light reminder goes off" },
   { "type": "ui", "scope": "提示", "text": "顶部胶囊停上去两边鼓开；接拔显示器后胶囊回到屏幕顶上", "textEn": "The top capsule swells when you hover it and returns to the top of the screen after displays change" },
+  { "type": "ui", "scope": "提示", "text": "提示默认显示在屏幕顶部（黑色胶囊）；改过位置的不变，设置 › 通用「提示显示在」能换回底部", "textEn": "Notices now appear at the top of the screen by default (a black capsule). If you changed the position before, it stays; switch back in Settings › General › Show notices." },
+  { "type": "feat", "scope": "提醒", "text": "开会、通话时（别的程序在用麦克风）到点的提醒能只挂在顶部胶囊上，或等开完再响：设置 › 提醒", "textEn": "Reminders: during meetings and calls (another app using the microphone), due reminders can wait on the top capsule or until the call ends. Choose in Settings › Reminders." },
   { "type": "fix", "scope": "平滑滚动", "text": "在停用了平滑滚动的程序里（远程桌面、虚拟机、游戏）鼠标照样反向", "textEn": "Reversing the mouse now also works in apps where Smooth Scrolling is off (remote desktop, virtual machines, games)" },
   { "type": "fix", "scope": "App 快捷键", "text": "App 快捷键面板不再半透明地卡在屏上", "textEn": "The App Shortcuts panel no longer gets stuck half-transparent" },
   { "type": "fix", "text": "一批修复：恢复默认不再清掉主界面里放的命令；延时截图倒数中进了状态屏不再开框选；状态屏里屏幕边的滚轮不调音量；框选中同步来的快捷键不当场生效；「上次意外退出了」不再顶掉手上的提示",
@@ -246,21 +254,21 @@ summary 里可以加一句：「资源管理器右键每项能选放哪，别的
 - 顶部胶囊：展开前那一缩不跟；内容进出没有模糊（每次换内容要把内容抓成表面再套模糊，做坏了提示全空白，没法在 Mac 上验）；卡片铺满岛宽是刘海屏的事，不适用。
 - 便签：屏幕边缘那叠打开的便签、预览卡整张不淡入淡出（透明窗口没有 DWM 阴影，阴影和淡只能留一样，留了阴影）；墙卡片的立正 / 抬起是 XAML 隐式过渡不是 glide；
   固定钮没有符号替换动画；有便签 ↔ 空状态只淡入新的不交叉；左栏宽度不跨重启；图片改宽是松手才换（mac 拖着实时变）；纸条、药丸：鼓的是药丸里的色条（药丸是亚克力小窗）。
-- 状态屏：动画表情 160 像素 12 帧（换 256 / 24 包 +50 MB、每屏 +16 MB 显存，等用户定）；选状态面板的滚动是 ScrollViewer 自己的缓动，不是 snap 弹簧。
-- 提示默认在屏幕底部：**用户拍板**（PLAN-v27 I1，2026-11-26「全部按推荐」），设置 › 通用「提示显示在」能换成顶部。
+- 状态屏：动画表情 160 像素 12 帧（用户没定、先不换：换 256 / 24 包 +50 MB、每屏 +16 MB 显存）；选状态面板的滚动是 ScrollViewer 自己的缓动，不是 snap 弹簧。
 
 **要删 / 改**
 - 「资源管理器右键」那条开头改成「经典右键菜单里，每一项能放第一层、收进级联「Kitty Tools」或不显示（同 mac 0.11.0）」；删「设置行首是家族色块」「读屏逐行读预览」
   「OneDrive 占位照读」「移动到不列常用文件夹 / 外接盘」「压缩包上照出压缩为」「菜单只有 App 图标」。
 - 外部推送：删「不按发行商认」「专注时照常弹」「提示前面不画来源图标、来源写在说明第一行（不另起一行加细线）」「问的那条收着只露「允许」」。
 - 顶部胶囊的活动：删「右边的数字不滚、不等宽」「展开时没有阴影」「详情在尾巴截断」「收起用 0.14 s 缓入」；「点了展开（同 mac，停上去不展开）」改成
-  「停上去默认不展开（同 mac）；设置开着时停够展开——那两行设置还没接（§9.4）」，后面补「停上去两边鼓开一圈（同 mac 0.11.0）」。
+  「停上去默认不展开；设置 › 通用「停在胶囊上自动展开」开着时停够展开（同 mac）」，后面补「停上去两边鼓开一圈（同 mac 0.11.0）」。
 - 便签：删「工具栏在标题栏下面一行」「分段选中强调色底」「引用没竖线、代码块不是整块圆角底、图片拿不到把手」「方框是字」「纸条不写字没阴影、x / y 不回弹」
   「读屏开着时不飞」「swing 是 SpringEase 近似、换目标不带速度」「打开的便签不从 0.97 放大、墙上不放大 1.02」「全部便签多选的整批按钮在工具栏上」。
 - 提醒：「不认专注模式」改成上面「开会、通话时」那条；边框那条「只熄屏没锁的照旧亮」删。
 - 状态屏：删「标题逐字浮现没有模糊」「标题放不下直接截」「全屏提醒小字不是 medium」「没选表情画色块」「不遮屏收着 56 × 41」（改成要上机核）。
 - 主界面：删「端口页没有项目目录、行 52」和「单色图标」相关的；App 快捷键「按住别的修饰键直接换透明度」删。
 - 「上次意外退出了」的按钮不分站：删（走 GitCode 的是「拷贝崩溃信息」，同 mac）。
+- 提示「默认在屏幕底部（0.1.0 / PLAN-v27 I1）」那条删掉，改成「默认在屏幕顶部（同 mac，用户 2026-12-11）；设置 › 通用「提示显示在」能换到底部（mac 没有这个选项）」。
 - 平滑滚动那条不用改；设置页的说明已经是「照样反向」。
 
 ## 7. 细节核对表
@@ -1104,7 +1112,7 @@ Windows 路径相对 `windows/`，行号是这次改完以后的。**没编译**
 | 鼓开走 pop（带一点弹），缩回走 retract（不过冲） | `IslandView.curve`：`isPeeking ? pop : retract` | 原来两头都走 island → `NoticeActivities.cs:714` `peeking ? Pop : Retract` | **补** |
 | 鼓开时形状照旧两头半圆 | 刘海屏的耳朵另有底角；胶囊 `min(18, h/2)` | 原来半径一直是收着时的 16、鼓开高 37 时不是半圆 → `Notice.cs:981` 用这一刻的高 / 2 | **补** |
 | 正在播放：停上去右边换成播放 / 暂停，点它直接切、不展开 | 右耳是按钮，`hoverExpands(onMedia:)` 右耳不算 | `NoticeActivities.cs:374`（点右边切换）、`FillWings` 停着时换 `_wingPlay` | 有 |
-| 停在耳朵上自动展开（设置「停在刘海上自动展开」打开时） | `hoverExpands` | 机制做了：`NoticeActivities.cs:722` `ArmHoverExpand` / `:746` `HoverExpand`，停够 `IslandHoverDelay`（0.1–3 秒）展开最要紧的活动，停在正在播放右边的播放钮上不展开（mac hoverExpands(onMedia:)）；设置 `Settings.IslandHoverExpands`（默认关）/ `IslandHoverDelay`（0.3）。**同步对照表和设置页那两行没接**：子任务改 SettingsSyncMap / SettingsSyncFields 时被权限挡下，主会话没有替它改，等用户点头（§8 开头） | 机制**复查补上**；开关没接（待用户） |
+| 停在耳朵上自动展开（设置「停在刘海上自动展开」打开时） | `hoverExpands` | `NoticeActivities.cs:722` `ArmHoverExpand` / `:746` `HoverExpand`：停够 `IslandHoverDelay` 展开最要紧的活动，停在正在播放右边的播放钮上不展开；设置 › 通用「顶部胶囊」最后两行「停在胶囊上自动展开」（默认关，同 mac）「停多久展开 0.3 / 0.6 / 1 秒」（关着时停用）；键照 mac `islandHoverExpands` / `islandHoverDelay`（Shared，读进来夹 0.1–3 秒） | **复查补上**（开关用户点头后接上） |
 | 展开成卡片前先往里缩一下（85 ms，每侧 4、上 3，easeIn） | `Island.anticipation`、`anticipates(from:)`：**没刘海的胶囊不缩**；2026-12-10 起点开 / 往下推开也不缩，只留给停着自动展开 | 顶部提示是 mac 的胶囊那一支（不缩）；活动胶囊是点开（mac 点开也不缩） | 不适用（同 mac 不缩） |
 | 减弱动态效果：没有那一缩、鼓开直接到位 | `curve` 为 nil | `Notice.cs:982` `MotionCurves.Effective(curve, Reduced)` 为空时直接到位 | 有 |
 | 滑动切歌时伸出去那一截的箭头位置跟着鼓起的宽 | `wings()` 的 `stretch` | Windows 胶囊上没有两指滑切歌（滚轮在卡片上是换活动） | 不适用 |
@@ -1206,7 +1214,7 @@ D8. **挂着的按钮**：轻提醒到点 → 一出来就并排「稍后 N 分�
 
 三份子任务的报告原样收在这里（提交 `9a3a7943` `eea8ed9f` `92c7f5e7`）。每份：逐处对照、做不到的原因、没做的、MAC-DIFF 去留、编译后先核对的、手测草稿。
 原来要用户定的三件，复查时主会话按 12-11 的规矩定了：① 便签打开时从 0.97 放大、便签墙悬停 / 拖着 1.02 **照 mac 做了**（`fdf1c56b`）；
-② 提示默认位置：查了 PLAN-v27 I1，用户 2026-11-26「全部按推荐」拍的就是「做成选项、默认屏幕底部」，**照留**，MAC-DIFF 写「用户拍板」（那次是整页按推荐，§9.4 再提一句）；
+② 提示默认位置：PLAN-v27 I1 是那一页「全部按推荐」时定的「默认底部」，复查后问了用户，**用户 2026-12-11 选「改成顶部，照 mac」**：默认顶部，改过的不变（§2 第 13 条）；
 ③ 主界面 12 号字、胶囊读数 12 号是 PLAN-v7 §2.1 的换算（13→14、11→12、最小 12），**不算不对齐**。
 下面三份报告是复查前原样收的；它们「做不到 / 没做」里复查后改掉的，见 §9.1「另外 14 条」和各行状态，报告正文不动。
 「归 `Shell/Notice.cs` 的」那几条主会话已经做了（挂着的提醒按钮一开始就并排露着、倒数胶囊画提醒的表情，`92c7f5e7`）；新界面字已经加进英文表、不再用的删了。
@@ -1703,7 +1711,7 @@ H13. **App 快捷键面板**：按住 Ctrl 弹出 → 整块（连顶上一行�
 **B（5 条）**：B1 编辑卡拆三层（阴影和 z 在垫底的纸上，入场只动编辑区的合成层；全仓库 grep 过只有这一处混用）`fdf1c56b`；B2 快捷键面板看外面点击的钩子等头一帧画完再挂、按住时先在藏着的窗口里排好 `ba01a991`；
 B3 没按钮的外来提示不再多宽 10 `5322e120`；B4 方框自己画了、不再读 BaselineOffset，不用核了 `fdf1c56b`；B5 行为同 mac 不改，手测 3263 加了全屏反作弊游戏那一句。
 
-**C（53 条）**：站不住的 33 条改了 32 条，状态在 §7 各行写成「复查补上」；剩下 1 条是 §7.5「停上去自动展开」——机制做了，开关没接（§9.4）。
+**C（53 条）**：站不住的 33 条都改了，状态在 §7 各行写成「复查补上」（§7.5「停上去自动展开」的开关和同步是用户点头后接上的，`9de689a9` 之后那个提交）。
 站得住的 20 条照旧不跟（§7.1 #14 #60 #65；§7.2 #17 #55 #91 #102 #117；§7.3 1.2 日程 5 条、1.1 新开的程序 5 秒看一次那一半；§7.4 鼓的是色条；以及表里原来就写清的几条）。
 §7.3 1.2「后台那句」改成不适用（Windows 的提醒是功能、不是插件，没有插件卡片那一句）。
 
@@ -1724,14 +1732,14 @@ B3 没按钮的外来提示不再多宽 10 `5322e120`；B4 方框自己画了、
 | §8.3 详情只在尾巴截断 | 改了：收着那一行中间截断 |
 | §8.3 收起 0.14 s 缓入 | 改了：retract 弹簧 |
 | §8.3 展开时没阴影、内容进出没模糊 | 阴影做了（LayerVisual + DropShadow，舞台放宽 24）；模糊**没做**（每次换内容要把内容抓成表面再套 Win2D 模糊，抓的那帧不同步会闪、做坏了提示全空白，Mac 上验不了） |
-| §8.3 主界面字号、提示默认位置 | 字号是 PLAN-v7 换算，不算不对齐；提示默认位置照留（用户拍板，见 §8 开头） |
+| §8.3 主界面字号、提示默认位置 | 字号是 PLAN-v7 换算，不算不对齐；提示默认位置用户定了改成顶部（§2 第 13 条） |
 
 主会话另加的几件：开会、通话时那一档照 mac 做了（`5cc30a6c`，§1 第 4 行）；外部推送签名者认发行商、全屏 / D3D / 演示模式不问不弹、一声最多 5 秒（`ca550875`）。
 
 ### 9.2 共用件和同步键
 
-- 同步：**Shared +2**（remindersDuringFocus、remindersDuringCalls → 132），**C 组 −1**（HomeIconStyle → 26）。`SettingsSyncTests` 跟着改了。
-- `App/Settings.cs` 新属性：`FinderRecentFolders`（这台电脑自己的，不导出不同步）、`RemindersDuringFocus` / `RemindersDuringCalls`、`IslandHoverExpands` / `IslandHoverDelay`（没进同步表，§9.4）；删 `HomeIconStyle`。
+- 同步：**Shared +4**（remindersDuringFocus、remindersDuringCalls、islandHoverExpands、islandHoverDelay → 134），**C 组 −1**（HomeIconStyle → 26）。`SettingsSyncTests` 跟着改了。
+- `App/Settings.cs` 新属性：`FinderRecentFolders`（这台电脑自己的，不导出不同步）、`RemindersDuringFocus` / `RemindersDuringCalls`、`IslandHoverExpands` / `IslandHoverDelay`（键照 mac，Shared）；`NoticePosition` 默认改成 top，`Version` 5（迁移见 §2 第 13 条）；删 `HomeIconStyle`。
 - 碰了别的块的文件（最小改动）：`Screenshot/PinWindow.cs`（块 4：只读的 `ImageCenter`、`PinHost.Centers`）、`Settings/SettingsWindow.cs`（块 6：关于页「取消跳过」）、
   `Settings/SettingsWindow.Home.cs`（块 6：删单色那一行）、`Shell/Ui/KindTile.cs`（删单色重载；`Geometry` 改 internal）、`Shell/Ui/TickerText.cs`（加可选字重）、
   `Reminders/ReminderSound.cs`（`Play` 加可选 `limitSeconds`）、`Shell/Motion.cs`（减弱动态效果时 snap / glide 直接出现）。
@@ -1750,10 +1758,9 @@ B3 没按钮的外来提示不再多宽 10 `5322e120`；B4 方框自己画了、
 
 ### 9.4 等用户定 / 没做
 
-1. **「停在胶囊上自动展开」的开关没接**：机制在 `NoticeActivities.cs:722`，读 `Settings.IslandHoverExpands`（默认关，同 mac）/ `IslandHoverDelay`；
-   子任务往 `SettingsSyncMap.cs` / `SettingsSyncFields.cs` 加这两个同步键（键照 mac，Shared +2）时**被权限挡下**，主会话没有替它改。要接的话：两个同步键 + 设置 › 通用「顶部胶囊」两行 + SettingsIndex 登记（现成的代码在 capsule 那份报告里）。
-2. 状态屏动画表情换 256 像素 / 24 帧：包 +50 MB、每屏 +16 MB 显存，表情包要重出重发 release。
-3. 提示默认位置：PLAN-v27 I1 是那一页「全部按推荐」时一起定的；12-11 的规矩下要不要改成新装默认顶部，用户再看一眼。
+1. ~~「停在胶囊上自动展开」的开关没接~~ → 用户 2026-12-11 让接上：两个同步键（Shared +2）、设置 › 通用「顶部胶囊」最后两行「停在胶囊上自动展开」「停多久展开 0.3 / 0.6 / 1 秒」（关着时下一行停用）、SettingsIndex 两行。
+2. 状态屏动画表情换 256 像素 / 24 帧：**用户没定、先不换**（包 +50 MB、每屏 +16 MB 显存，表情包要重出重发 release）。
+3. ~~提示默认位置~~ → 用户定了改成顶部（§2 第 13 条）。
 4. 关于页跳过了的版本 mac 只给「取消跳过」「更新内容」，Windows「更新并重新打开」按钮照旧在（没动）。
 5. 启动器 `port` 的行也带项目目录（mac 带）这次没做，`RunningProcesses.WorkingDirectory` 能直接复用。
 6. HANDTEST 2315、2319、2321 写着主界面「单色图标」，要改（2319 整条作废）。
@@ -1784,3 +1791,7 @@ B3 没按钮的外来提示不再多宽 10 `5322e120`；B4 方框自己画了、
 - V22 便签：Alt+N 记一条，纸条带标题、摘要、色带、阴影沿弧线飞进药丸；讲述人开着照飞、落下念「已记下，在屏幕边缘的便签里」。
 - V23 便签正文：五种任务方框自己画的、点了弹一下；引用左边一条竖线；代码块整块圆角底；点图出把手、拖宽松手生效、Ctrl+Z 回来。
 - V24 系统关了动画效果：提示、主界面、翻译浮窗、快捷键面板直接出现（不淡入）。
+- V25 提示默认位置：新装（删掉数据目录）→ 第一条提示出在屏幕顶部（黑色胶囊），设置 › 通用「提示显示在」选的是「屏幕顶部」。从旧版本升上来、从没改过位置的 → 也变成顶部（日志 `settings.notice-moved-top`）；
+  原来改成顶部的照旧顶部；开着同步时自己改回过「屏幕底部」的 → 照旧底部。再换回底部、重启 → 不会又变回顶部。
+- V26 设置 › 通用「顶部胶囊」最后两行：「停在胶囊上自动展开」默认关、「停多久展开」灰着；打开后放歌时停在胶囊左边约 0.3 秒展开成卡片，停在右边播放 / 暂停那一截不展开；
+  换成「1 秒」要停一秒；关着时停多久都不展开、只鼓一下。设置里搜「悬停」「自动展开」找得到这两行；和 Mac 同步时这两项跟 mac 刘海岛那两项一起变。

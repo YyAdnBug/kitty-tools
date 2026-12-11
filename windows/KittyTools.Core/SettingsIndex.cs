@@ -279,6 +279,8 @@ public static class SettingsIndex
         Row("general.capsuleReminder", null, "一小时内的提醒倒数", "顶部胶囊,灵动岛,刘海,活动,提醒,倒数", "CapsuleReminder");
         Row("general.capsuleNowPlaying", null, "正在播放", "顶部胶囊,灵动岛,刘海,活动,音乐,歌,媒体,播放", "CapsuleNowPlaying");
         Row("general.capsuleMediaColor", null, "跳动条和进度条的颜色", "顶部胶囊,正在播放,封面,颜色", "CapsuleMediaColor");
+        Row("general.capsuleHoverExpands", null, "停在胶囊上自动展开", "顶部胶囊,灵动岛,刘海,悬停,停上去,自动展开", "IslandHoverExpands");
+        Row("general.capsuleHoverDelay", null, "停多久展开", "顶部胶囊,悬停,自动展开,多久", "IslandHoverDelay");
         Row("general.microphone", null, "麦克风", "权限,授权,隐私");
         Row("general.sync", "sync", "在几台电脑之间同步", "OneDrive,云盘,WebDAV,服务器,多台,几台,另一台,同步文件夹");
         Row("general.syncSettings", "sync", "设置与快捷键", "同步设置,同步快捷键");

@@ -799,5 +799,9 @@ public static partial class L10nTable
         ("现在：正在开会，到点的提醒不出声", "Now: on a call, due reminders are silent"),
         ("现在：正在开会，到点的提醒只挂在顶部胶囊上", "Now: on a call, due reminders only show on the top capsule"),
         ("现在：正在开会，到点的提醒等开完再响", "Now: on a call, due reminders wait until it ends"),
+        // 停在胶囊上自动展开（PLAN-v45 复查 C §7.5，英文照 mac「停在刘海上自动展开」那两句，notch 换 capsule）
+        ("停在胶囊上自动展开", "Expand when hovering over the capsule"),
+        ("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。",
+            "When off, hovering only bulges it slightly and you click to expand; when on, if something is showing in the top capsule, a brief hover expands it into a card."),
     ];
 }

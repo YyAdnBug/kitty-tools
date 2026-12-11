@@ -132,6 +132,10 @@ public static class SettingsSyncMap
         // 顶部胶囊上的正在播放和它的颜色（PLAN-v34，mac 刘海岛的「正在播放」，键照 mac）
         Flag("islandNowPlaying", "CapsuleNowPlaying");
         Choice("islandMediaColor", "CapsuleMediaColor", MediaRules.Colors);
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛的「停在刘海上自动展开」，键照 mac；读进来的夹进 0.1–3 秒，同 mac）
+        Flag("islandHoverExpands", "IslandHoverExpands");
+        keys.Add(new(PrefPrefix + "islandHoverDelay", "IslandHoverDelay", SettingType.Double, true, Same,
+            value => double.IsFinite(value.Real) ? SettingValue.Of(Math.Clamp(value.Real, 0.1, 3)) : null));
 
         // 剪贴板
         Number("clipboardHistoryRetentionDays", "ClipboardRetentionDays");

@@ -10,7 +10,7 @@ namespace KittyTools.Infrastructure;
 
 internal sealed class Settings
 {
-    public int Version { get; set; } = 4;
+    public int Version { get; set; } = 5;
 
     public bool StartWithWindows { get; set; } = true;
 
@@ -92,10 +92,11 @@ internal sealed class Settings
     public string LauncherPanelPosition { get; set; } = "top";
 
     /// <summary>
-    /// 轻提示出在哪（PLAN-v27 I1，设置 › 通用「提示显示在」）："bottom" 屏幕底部、任务栏上方（默认，0.1.0 定的 Windows 样子）/
-    /// "top" 屏幕顶部正中、黑色胶囊（灵动岛样式）。Windows 独有，进 windows-settings 一类（Windows 之间同步、跟导出导入）。
+    /// 轻提示出在哪（PLAN-v27 I1，设置 › 通用「提示显示在」）："top" 屏幕顶部正中、黑色胶囊（默认，照 mac 的刘海岛；用户 2026-12-11
+    /// 「改成顶部，照 mac」，原来默认底部）/ "bottom" 屏幕底部、任务栏上方。Windows 独有，进 windows-settings 一类（Windows 之间同步、跟导出导入）。
+    /// 升级上来没改过的在 SettingsService.Load（Version 5）换成顶部。
     /// </summary>
-    public string NoticePosition { get; set; } = "bottom";
+    public string NoticePosition { get; set; } = "top";
 
     /// <summary>
     /// 主界面（PLAN-v29 M1 M2，设置 › 通用 › 主界面；键名、存法同 mac homeOrder / homeHidden / homeGrouped / homeCommands）：
@@ -988,6 +989,20 @@ internal static class SettingsService
                     }
 
                     _current.Version = 4;
+                }
+
+                // 提示默认改到屏幕顶部（PLAN-v45 复查，用户 2026-12-11「改成顶部，照 mac」）：没改过位置的升级用户也换成顶部，改过的不动。
+                // ponytail: settings.json 每项都写，原来的默认「底部」和自己选的「底部」分不开——只有开着同步时记过它改动时刻的
+                // （SyncChangedAtWindows 里有 pref:NoticePosition）认得出是自己选的；要分得清得从这一版起只写改过的项
+                if (_current.Version < 5)
+                {
+                    if (_current.NoticePosition != "top" && _current.SyncChangedAtWindows?.ContainsKey("pref:NoticePosition") != true)
+                    {
+                        _current.NoticePosition = "top";
+                        Log.Info("settings.notice-moved-top");
+                    }
+
+                    _current.Version = 5;
                 }
 
                 // 帧率只剩 30 / 60（PLAN-v9 V3）：以前存的 15 读成 30。

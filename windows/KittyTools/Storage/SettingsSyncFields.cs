@@ -101,7 +101,8 @@ internal static class SettingsSyncFields
         Flag("PanelSqueezeEntrance", s => s.PanelSqueezeEntrance, (s, v) => s.PanelSqueezeEntrance = v);
         Flag("UpdateInstallOnQuit", s => s.UpdateInstallOnQuit, (s, v) => s.UpdateInstallOnQuit = v);
         Flag("UpdateEarlyAccess", s => s.UpdateEarlyAccess, (s, v) => s.UpdateEarlyAccess = v);
-        Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "top" ? "top" : "bottom");
+        // 没有这一条 = 默认（顶部，PLAN-v45 复查起；原来默认底部）
+        Text("NoticePosition", s => s.NoticePosition, (s, v) => s.NoticePosition = v is "bottom" ? "bottom" : "top");
         // 主界面（PLAN-v29 M1 M2）：一行一个编号的字照存，读的时候 HomeLayout.Ids 再过一遍
         Text("HomeOrder", s => s.HomeOrder, (s, v) => s.HomeOrder = v ?? string.Empty);
         Text("HomeHidden", s => s.HomeHidden, (s, v) => s.HomeHidden = v ?? string.Empty);
@@ -116,6 +117,10 @@ internal static class SettingsSyncFields
         Flag("CapsuleReminder", s => s.CapsuleReminder, (s, v) => s.CapsuleReminder = v);
         Flag("CapsuleNowPlaying", s => s.CapsuleNowPlaying, (s, v) => s.CapsuleNowPlaying = v);
         Text("CapsuleMediaColor", s => s.CapsuleMediaColor, (s, v) => s.CapsuleMediaColor = v is "accent" or "white" ? v : "artwork");
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac islandHoverExpands / islandHoverDelay）：读进来的夹进 0.1–3 秒，同 mac
+        Flag("IslandHoverExpands", s => s.IslandHoverExpands, (s, v) => s.IslandHoverExpands = v);
+        fields["IslandHoverDelay"] = new(s => SettingValue.Of(s.IslandHoverDelay),
+            (s, v) => s.IslandHoverDelay = Math.Clamp(v?.Real ?? Defaults.IslandHoverDelay, 0.1, 3));
 
         // 剪贴板
         Number("ClipboardRetentionDays", s => s.ClipboardRetentionDays, (s, v) => s.ClipboardRetentionDays = v);

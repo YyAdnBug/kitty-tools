@@ -1393,6 +1393,27 @@ internal sealed partial class SettingsWindow : Window
                 settings.CapsuleMediaColor = MediaRules.Colors[index];
                 SettingsService.Save();
             }, T("封面的颜色跟着每首歌变，封面太灰时用强调色。")));
+        // 停在胶囊上自动展开、停多久（PLAN-v45 复查 C §7.5，mac 刘海岛「停在刘海上自动展开」+「停多久展开」0.3 / 0.6 / 1 秒，关着时下一行停用）
+        var delays = new[] { 0.3, 0.6, 1.0 };
+        Border? delayCard = null;
+        Anchor("general.capsuleHoverExpands", AddToggle(T("停在胶囊上自动展开"), string.Empty, settings.IslandHoverExpands, isOn =>
+        {
+            settings.IslandHoverExpands = isOn;
+            SettingsService.Save();
+            if (delayCard is not null)
+            {
+                SetCardEnabled(delayCard, isOn);
+            }
+        }, T("关着时停上去只鼓起一点、点一下才展开；打开后顶部胶囊挂着东西时，指针停一下就展开成卡片。")));
+        // 同步、导入来的别的数（0.1–3 秒）显示成最近的那一档
+        var nearest = Array.IndexOf(delays, delays.MinBy(delay => Math.Abs(delay - settings.IslandHoverDelay)));
+        delayCard = Anchor("general.capsuleHoverDelay", AddSegmented(T("停多久展开"), string.Empty,
+            new[] { T("0.3 秒"), T("0.6 秒"), T("1 秒") }, nearest, index =>
+            {
+                settings.IslandHoverDelay = delays[index];
+                SettingsService.Save();
+            }));
+        SetCardEnabled(delayCard, settings.IslandHoverExpands);
     }
 
     /// <summary>通用 › 同步 那一行的行尾（mac SyncSection 的口径）。</summary>
