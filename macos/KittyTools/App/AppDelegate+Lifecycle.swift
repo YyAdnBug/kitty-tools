@@ -129,7 +129,6 @@ extension AppDelegate {
       _ = launcherPanel
       return launcherModel.hasCommand(id)
     }
-    hotKeys.reload()
     try? FileManager.default.removeItem(at: ShotShelf.dragDirectory)
     shelf.copy = { [unowned self] png in await copyPNG(png) }
     // 角落缩略图的「改标注」（X7）：历史里记好了这一条就同截图历史的「改标注」（原图 + 标注接着改、回写那一条），
@@ -184,7 +183,11 @@ extension AppDelegate {
     // 有新版本：菜单栏图标右上角出小圆点，常驻到更新为止
     updater.onAvailableChange = { [weak statusItem] in statusItem?.updateVersion = $0?.version }
     // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键：菜单栏图标右下角出橙色小锁，没了就撤（issue #27）
-    hotKeys.onSecureInputChange = { [weak statusItem] in statusItem?.secureInput = $0 }
+    hotKeys.onSecureInputChange = { [unowned self, weak statusItem] block in
+      statusItem?.secureInput = block
+      if builtHomePanel?.isVisible == true { homeModel.updateSecureInput(block) }
+    }
+    hotKeys.reload()
     updater.start()
     // 刘海岛：点刘海、快捷键「打开刘海岛」叫出那一张。快捷动作每次打开时现取（照 设置 › 刘海岛 的先后和开关，
     // 关着的功能不出，录着时写「停止录屏」）
@@ -493,7 +496,7 @@ extension AppDelegate {
 
     guard !launching else { return }
     // 正在录快捷键时热键停着，录完它自己会重新注册；只是复制即译开关变了不用重新注册
-    if now != before, hotKeys.recording == nil { hotKeys.reload() }
+    if now != before, !hotKeys.suspended { hotKeys.reload() }
     // 同步不跟着功能开关起停（设置那部分一直在合）：关着的功能那部分一轮里跳过（featureOn）；打开的那一刻合一轮。
     // 要在下面「没关掉什么就返回」之前：原来写在后面，只打开功能时走不到
     if !turnedOn.isDisjoint(with: Self.syncFeatures.values.joined()) { noteSyncer?.syncNow() }

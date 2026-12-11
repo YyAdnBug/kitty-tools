@@ -189,13 +189,20 @@ extension AppDelegate {
     // 在状态屏里只给「退出「X」」（StatusMenuLayout），安全输入、更新这几行也不加
     let inStatusScreen = state.statusExitTitle != nil
     // 别的 App 开着安全输入、挡着只带 ⌥ 的快捷键（issue #27）：最上面一行说是谁开着、小字说怎么关。只是说明，点不了
-    // （没有动作的菜单项系统自动画成灰的）；和菜单栏图标的小锁、主界面那行橙字同一份字
+    // （没有动作的菜单项系统自动画成灰的）；和菜单栏图标的小锁、主界面那行橙字同一份字。后台残留时补一项「暂时忽略这次提示」
     if !inStatusScreen, let block = hotKeys.secureInputBlock() {
       let item = NSMenuItem(title: block.summary, action: nil, keyEquivalent: "")
       item.subtitle = [block.instead, block.advice].compactMap(\.self).joined(separator: "\n")
       item.image = NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(hierarchicalColor: .systemOrange))
       menu.addItem(item)
+      if !block.isForeground {
+        menu.addAction(
+          "暂时忽略这次提示", symbol: "bell.slash", color: .secondaryLabelColor
+        ) { [unowned self] in
+          hotKeys.dismissBackgroundSecureInput(block)
+        }
+      }
       menu.addItem(.separator())
     }
     // 有新版本时最上面一项就是更新（强调色：现在该操作的东西）；跳过了的版本不挂（X11）

@@ -350,6 +350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     model.openFeatures = { [unowned self] in
       showSettings(page: .general, path: [FeaturesPage.route])
     }
+    model.dismissSecureInput = { [unowned self] in hotKeys.dismissBackgroundSecureInput($0) }
     // 格子右键「从主界面隐藏」（issue #60 A1）：写偏好、当场重排（面板开着，高度带动画）
     model.hideTile = { [unowned self] id in
       if Home.pinnedCommands().contains(id) {
@@ -1190,7 +1191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       AccentChoice(rawValue: UserDefaults.standard.string(forKey: Prefs.accent) ?? "") ?? .system,
       persists: false)
     // 正在录快捷键时热键停着，录完它自己会重新注册
-    if hotKeys.recording == nil { hotKeys.reload() }
+    if !hotKeys.suspended { hotKeys.reload() }
     launchpad.applySettings()
     if Feature.clipboard.isOn { clipboardStore.recognizePendingImages() }
     // 功能开关变了的，偏好的变化通知到了 applyFeatures 自己跟上

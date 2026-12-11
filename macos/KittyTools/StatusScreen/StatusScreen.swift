@@ -457,7 +457,7 @@ import Observation
       reduceMotion: Style.reduceMotion)
     self.preset = preset
     hidePanels()
-    hotKeysWereActive = hotKeys?.isActive ?? false
+    hotKeysWereActive = hotKeys?.suspended == false
     hotKeys?.suspend()
     // 不遮屏的面板是顶上一枚小胶囊：不从卡片长出来；一进来先展开一会儿，说清楚怎么退出
     arrangePanels(growingFrom: preset.style == .clear ? nil : card)

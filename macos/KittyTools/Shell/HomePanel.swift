@@ -476,7 +476,7 @@ enum Home {
   private(set) var iconStyle: Home.IconStyle
   /// 格子全被藏光了（不是功能全关着）：中间放一颗「编辑主界面…」
   private(set) var emptied: Bool
-  /// 安全输入挡着只带 ⌥ 的快捷键（打开时看的那一眼）；没挡着 nil
+  /// 安全输入挡着只带 ⌥ 的快捷键；面板开着时跟着注册结果更新。
   private(set) var secureInput: HotKeyCenter.SecureInputBlock?
   /// 设置里有只在那里才有入口的新功能（WhatsNew.inSettingsOnly）：底栏「设置」前面一个小圆点
   private(set) var settingsIsNew: Bool
@@ -498,6 +498,8 @@ enum Home {
   @ObservationIgnored var perform: (Home.Tile.Target) -> Void = { _ in }
   /// 「管理…」：设置 › 通用 ›「功能」
   @ObservationIgnored var openFeatures: () -> Void = {}
+  /// 后台残留的安全输入提示里的「忽略」（AppDelegate 接：忽略本次并重排主界面）
+  @ObservationIgnored var dismissSecureInput: (HotKeyCenter.SecureInputBlock) -> Void = { _ in }
   /// 格子右键「从主界面隐藏」（AppDelegate 接：写偏好、重排；面板开着）
   @ObservationIgnored var hideTile: (String) -> Void = { _ in }
   /// 「编辑主界面…」：设置 › 通用 › 菜单栏
@@ -554,6 +556,12 @@ enum Home {
     pinnedTrouble = syncTrouble
     self.selection = selection
     self.hovered = hovered
+  }
+
+  func updateSecureInput(_ block: HotKeyCenter.SecureInputBlock?) {
+    let oldHeight = size.height
+    secureInput = block
+    if size.height != oldHeight { resized() }
   }
 
   var tiles: [Home.Tile] { sections.flatMap(\.tiles) }
@@ -709,19 +717,28 @@ struct HomeView: View {
   }
 
   /// 「「Google Chrome」开着安全输入，⌥ 快捷键暂时不响应」：橙字（同快捷键页注册失败的那行），悬停说为什么、按开着它的 App
-  /// 怎么关、哪些不受影响（SecureInputBlock.explanation）。只是告诉人为什么没反应，不给按钮——能做的是让那个 App 把安全输入关掉，
-  /// 或者把快捷键换成带 ⌘ / ⌃ 的、连按两下
+  /// 怎么关、哪些不受影响（SecureInputBlock.explanation）。后台残留时在行尾给一颗「忽略」按钮，暂时收起这次提示
   private func secureInputNote(_ block: HotKeyCenter.SecureInputBlock) -> some View {
-    // App 名原样显示（Text(String) 不按 Markdown 解析）
-    Text(block.summary)
-      .foregroundStyle(Color(nsColor: .systemOrange))
-      .font(.system(size: 11))
-      .lineLimit(1)
-      .truncationMode(.middle)
-      .help(block.explanation)
-      .padding(.leading, Home.inset + 10)
-      .padding(.trailing, Home.inset)
-      .frame(maxWidth: .infinity, minHeight: Home.noteHeight, alignment: .leading)
+    HStack(spacing: 4) {
+      // App 名原样显示（Text(String) 不按 Markdown 解析）
+      Text(block.summary)
+        .foregroundStyle(Color(nsColor: .systemOrange))
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .help(block.explanation)
+      if !block.isForeground {
+        Button("忽略") { model.dismissSecureInput(block) }
+          .buttonStyle(.plain)
+          .foregroundStyle(Style.brandInk)
+          .pointerStyle(.link)
+          .fixedSize()
+          .accessibilityLabel("暂时忽略这次提示")
+      }
+    }
+    .font(.system(size: 11))
+    .padding(.leading, Home.inset + 10)
+    .padding(.trailing, Home.inset)
+    .frame(maxWidth: .infinity, minHeight: Home.noteHeight, alignment: .leading)
   }
 
   /// 底栏（同启动器的底栏，mac-whisker §3「面板里共用的几件」）：左边有新版本时「更新到 x」，右边两个能点的动作
